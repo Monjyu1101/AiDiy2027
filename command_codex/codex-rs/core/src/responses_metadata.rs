@@ -280,6 +280,12 @@ pub struct CodexResponsesMetadata {
 }
 
 impl CodexResponsesMetadata {
+    /// AiDiy: a detached summary may read a different project than its worker's cwd.
+    pub fn with_aidiy_source_project(mut self, cwd: &std::path::Path) -> Self {
+        self.aidiy_project = Some(cwd.to_path_buf());
+        self
+    }
+
     pub(crate) fn new(
         installation_id: String,
         session_id: String,

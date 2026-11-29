@@ -114,6 +114,8 @@ def 伏せ字(text: str, values: tuple[str, ...]) -> str:
     """重なった一致も元の文字列で判定し、Unicode 文字数分の * にする。"""
     matches = []
     for value in values:
+        if not value:
+            continue
         start = text.find(value)
         if start < 0:
             continue
@@ -192,22 +194,25 @@ def JSONテキスト保護(text: str, values: tuple[str, ...]) -> str:
     return json.dumps(masked, ensure_ascii=True) if masked != data else text
 
 
-def テキスト値保護(data: Any, values: tuple[str, ...], *, key: str = "") -> Any:
+def テキスト値保護(data: Any, values: tuple[str, ...], *, key: str = "", tool_result: bool = False) -> Any:
     """送信コピーの文字列を置換。プロトコル識別子・添付バイトは対象外。"""
     if not values:
         return data
     if isinstance(data, str):
-        if key in {"role", "type", "id", "name", "tool_call_id", "call_id", "mime_type",
+        if key in {"role", "type", "id", "name", "tool_call_id", "tool_use_id", "call_id", "mime_type",
                    "mimeType", "media_type", "image_url", "audio_url", "encrypted_content",
                    "thought_signature", "thinkingSignature", "signature"}:
             return data
-        if key == "arguments":
+        if key in {"arguments", "args"} or (tool_result and key in {"content", "text", "output"}):
             return JSONテキスト保護(data, values)
         return 伏せ字(data, values)
     if isinstance(data, list):
-        return [テキスト値保護(item, values, key=key) for item in data]
+        return [テキスト値保護(item, values, key=key, tool_result=tool_result) for item in data]
     if isinstance(data, dict):
         result = {}
+        tool_result = tool_result or data.get("role") == "tool" or data.get("type") in (
+            "tool_result", "function_call_output", "custom_tool_call_output",
+        )
         for k, v in data.items():
             if k in {"image_url", "audio_url", "inline_data", "input_audio", "encrypted_content",
                      "encrypted_function_args", "inlineData", "fileData"} or (
@@ -215,12 +220,12 @@ def テキスト値保護(data: Any, values: tuple[str, ...], *, key: str = "") 
                                           or "mimeType" in data or "mime_type" in data)
                      ):
                 result[k] = v
-            elif k == "content" and data.get("role") == "tool" and isinstance(v, str):
-                result[k] = JSONテキスト保護(v, values)
-            elif k in {"arguments", "args"} and isinstance(v, dict):
+            elif (k in {"arguments", "args"} or (k == "input" and data.get("type") == "tool_use")) and isinstance(v, (dict, list)):
                 result[k] = _JSON値保護(v, values)
             else:
-                result[k] = テキスト値保護(v, values, key=k)
+                result[k] = テキスト値保護(
+                    v, values, key=k, tool_result=tool_result and k in ("content", "text", "output"),
+                )
         return result
     return data
 

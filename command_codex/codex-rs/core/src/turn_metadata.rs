@@ -137,6 +137,7 @@ pub async fn detached_memory_responses_metadata(
 ) -> CodexResponsesMetadata {
     let turn_id = uuid::Uuid::now_v7().to_string();
     let mut metadata = CodexResponsesMetadata {
+        aidiy_project: Some(cwd.as_path().to_path_buf()),
         turn_id: Some(turn_id.clone()),
         root_turn_id: Some(turn_id),
         request_kind: Some(CodexResponsesRequestKind::Memory),

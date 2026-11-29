@@ -727,6 +727,7 @@ async fn memories_startup_phase1_uses_live_thread_service_tier_and_detached_meta
             &test.config,
             codex_core::Prompt::default(),
             &request_context,
+            test.config.cwd.as_path(),
         )
         .await?;
     let request = wait_for_single_request(&stage_one).await;

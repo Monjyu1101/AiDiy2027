@@ -105,6 +105,7 @@ enum Tier {
 pub(crate) fn serialize_tiered_input(
     items: &[RolloutItem],
     token_limit: usize,
+    protected: &[String],
 ) -> anyhow::Result<String> {
     let mut rows = Vec::new();
     let mut user_input_calls = HashMap::new();
@@ -125,6 +126,8 @@ pub(crate) fn serialize_tiered_input(
             | RolloutItem::EventMsg(_) => None,
         };
         let Some(mut item) = item else { continue };
+        // AiDiy: mask the send copy before converting it into JSON text.
+        codex_core::aidiy_protect_items(std::slice::from_mut(&mut item), protected);
         if let ResponseItem::Message { content, .. } = &mut item {
             for part in content {
                 match part {

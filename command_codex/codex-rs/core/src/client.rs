@@ -1360,7 +1360,12 @@ impl ModelClient {
         let mut prefix = Vec::new();
         let tools = if model_info.use_responses_lite {
             if !prompt.tools.is_empty() {
-                let tools = create_tools_json_for_responses_lite(&prompt.tools)?;
+                let mut tools = create_tools_json_for_responses_lite(&prompt.tools)?;
+                if !protected.is_empty() {
+                    for tool in &mut tools {
+                        crate::aidiy_security::protect_descriptions(tool, &protected);
+                    }
+                }
                 prefix.push(ResponseItem::AdditionalTools {
                     id: Some(ResponseItemId::with_suffix(
                         "at",
@@ -1371,18 +1376,28 @@ impl ModelClient {
                 });
             }
             None
-        } else {
+        } else if protected.is_empty() {
             Some(create_tools_raw_json_for_responses_api(&prompt.tools)?.into())
+        } else {
+            let mut tools = codex_tools::create_tools_json_for_responses_api(&prompt.tools)?;
+            for tool in &mut tools {
+                crate::aidiy_security::protect_descriptions(tool, &protected);
+            }
+            let serialized = Arc::<serde_json::value::RawValue>::from(
+                serde_json::value::to_raw_value(&tools)?,
+            );
+            Some(codex_api::ResponsesApiTools::from(serialized))
         };
         if !instructions.is_empty() {
-            let mut instructions = ContextualUserFragment::into(BaseInstructionsFragment(
+            // AiDiy: Hash the redacted text, not the derived response item.
+            let mut instructions_item = ContextualUserFragment::into(BaseInstructionsFragment(
                 instructions.to_string(),
             ));
-            instructions.set_id(Some(ResponseItemId::with_suffix(
+            instructions_item.set_id(Some(ResponseItemId::with_suffix(
                 "msg",
                 Uuid::new_v5(&prefix_namespace, instructions.as_bytes()),
             )));
-            prefix.push(instructions);
+            prefix.push(instructions_item);
         }
         input.splice(0..0, prefix);
         if !model_info.use_responses_lite {
@@ -1433,9 +1448,15 @@ impl ModelClient {
             }
             None
         };
+        let mut output_schema = prompt.output_schema.clone();
+        if let Some(schema) = &mut output_schema
+            && !protected.is_empty()
+        {
+            crate::aidiy_security::protect_descriptions(schema, &protected);
+        }
         let text = create_text_param_for_request(
             verbosity,
-            &prompt.output_schema,
+            &output_schema,
             prompt.output_schema_strict,
         );
         let service_tier = model_info

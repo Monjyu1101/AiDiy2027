@@ -263,11 +263,14 @@ mod job {
         stage_one_context: &StageOneRequestContext,
     ) -> anyhow::Result<(StageOneOutput, Option<TokenUsage>)> {
         let rollout_items = crate::rollout_input::read_recent_rollout_items(rollout_path).await?;
+        // AiDiy: redact structured history before JSON escaping and truncation.
+        let protected = codex_core::aidiy_protected_values(rollout_cwd)?;
         let rollout_contents = match config.memories.version {
-            MemoryVersion::V1 => serialize_filtered_rollout_response_items(&rollout_items)?,
+            MemoryVersion::V1 => serialize_filtered_rollout_response_items(&rollout_items, &protected)?,
             MemoryVersion::V2 => crate::rollout_input::serialize_tiered_input(
                 &rollout_items,
                 crate::prompts::rollout_token_limit(&stage_one_context.model_info),
+                &protected,
             )?,
         };
 
@@ -311,7 +314,7 @@ mod job {
         prompt.output_schema_strict = true;
 
         let (result, token_usage) = context
-            .stream_stage_one_prompt(config, prompt, stage_one_context)
+            .stream_stage_one_prompt(config, prompt, stage_one_context, rollout_cwd)
             .await?;
 
         let output = StageOneOutput::parse(&result, config.memories.version)?;
@@ -396,8 +399,9 @@ mod job {
     /// Serializes filtered stage-1 memory items for prompt inclusion.
     pub(super) fn serialize_filtered_rollout_response_items(
         items: &[RolloutItem],
+        protected: &[String],
     ) -> codex_protocol::error::Result<String> {
-        let filtered = items
+        let mut filtered = items
             .iter()
             .filter_map(|item| match item {
                 RolloutItem::ResponseItem(item) => sanitize_response_item_for_memories(&item.item),
@@ -417,6 +421,7 @@ mod job {
                 | RolloutItem::EventMsg(_) => None,
             })
             .collect::<Vec<_>>();
+        codex_core::aidiy_protect_items(&mut filtered, protected);
         let serialized = serde_json::to_string(&filtered).map_err(|err| {
             CodexErr::InvalidRequest(format!("failed to serialize rollout memory: {err}"))
         })?;
@@ -640,7 +645,7 @@ mod tests {
                 sampled_at: None,
             }),
             RolloutItem::ResponseItem(subagent_message.clone().into()),
-        ])
+        ], &[])
         .expect("serialize");
         let parsed: Vec<ResponseItem> = serde_json::from_str(&serialized).expect("parse");
 
@@ -675,18 +680,20 @@ mod tests {
                     namespace: None,
                     output: codex_protocol::models::FunctionCallOutputPayload {
                         body: codex_protocol::models::FunctionCallOutputBody::Text(
-                            r#"{"token":"sk-abcdefghijklmnopqrstuvwxyz123456"}"#.to_string(),
+                            r#"{"token":"sk-abcdefghijklmnopqrstuvwxyz123456","target":"test\u002dkey"}"#.to_string(),
                         ),
                         success: Some(true),
                     },
                     internal_chat_message_metadata_passthrough: None,
                 }
                 .into(),
-            )])
+            )], &["test-key".into()])
             .expect("serialize");
 
         assert!(!serialized.contains("sk-abcdefghijklmnopqrstuvwxyz123456"));
         assert!(serialized.contains("[REDACTED_SECRET]"));
+        assert!(!serialized.contains("u002dkey"));
+        assert!(serialized.contains("********"));
     }
 
     #[test]
@@ -713,7 +720,7 @@ mod tests {
         let serialized = job::serialize_filtered_rollout_response_items(&[
             RolloutItem::InterAgentCommunication(plaintext),
             RolloutItem::InterAgentCommunication(encrypted),
-        ])
+        ], &[])
         .expect("serialize");
         let parsed: Vec<ResponseItem> = serde_json::from_str(&serialized).expect("parse");
 
@@ -734,7 +741,7 @@ mod tests {
         let serialized = job::serialize_filtered_rollout_response_items(&[
             RolloutItem::InterAgentCommunicationMetadata { trigger_turn: true },
             RolloutItem::ResponseItem(response_item.clone().into()),
-        ])
+        ], &[])
         .expect("serialize");
         let parsed: Vec<ResponseItem> = serde_json::from_str(&serialized).expect("parse");
 

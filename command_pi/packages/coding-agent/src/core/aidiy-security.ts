@@ -5,6 +5,7 @@ import { readProtectedStrings } from "../../../../../scripts/aidiy-protected-str
 export function redactAiDiyText(text: string, values: string[]): string {
 	let marks: Int16Array | undefined;
 	for (const value of values) {
+		if (!value) continue;
 		for (let at = text.indexOf(value); at >= 0; at = text.indexOf(value, at + 1)) {
 			marks ??= new Int16Array(text.length + 1);
 			marks[at] = (marks[at] ?? 0) + 1;
@@ -21,9 +22,9 @@ export function redactAiDiyText(text: string, values: string[]): string {
 	}).join("");
 }
 
-const opaque = new Set(["type", "role", "id", "name", "model", "provider", "call_id", "tool_call_id", "mimeType",
+const opaque = new Set(["type", "role", "id", "name", "model", "provider", "call_id", "tool_call_id", "tool_use_id", "toolUseId", "mimeType",
 	"mime_type", "image_url", "audio_url", "input_audio", "inlineData", "inline_data", "fileData", "encrypted_content",
-	"encrypted_function_args", "signature", "thinkingSignature"]);
+	"encrypted_function_args", "signature", "thoughtSignature", "thinkingSignature"]);
 export function protectAiDiyPayload<T>(payload: T, cwd: string, home = homedir()): T {
 	const values = readProtectedStrings(cwd, home);
 	if (!values.length) return payload;
@@ -44,20 +45,28 @@ export function protectAiDiyPayload<T>(payload: T, cwd: string, home = homedir()
 		} catch { /* Plain text or malformed JSON: protect the visible text. */ }
 		return redactAiDiyText(text, values);
 	}
-	function redact(value: unknown): unknown {
+	function redact(value: unknown, scope = ""): unknown {
 		if (typeof value === "string") return redactAiDiyText(value, values);
-		if (Array.isArray(value)) return value.map(redact);
+		if (Array.isArray(value)) return value.map(item => redact(item, scope));
 		if (!value || typeof value !== "object" || Object.getPrototypeOf(value) !== Object.prototype) return value;
 		const container = value as Record<string, unknown>;
+		const toolResult = scope === "toolResult" || container.role === "tool" || container.role === "toolResult"
+			|| container.type === "tool_result" || container.type === "function_call_output"
+			|| container.type === "custom_tool_call_output";
 		return Object.fromEntries(Object.entries(container).map(([key, item]) => [
-			key, opaque.has(key) || (key === "data" && ("mimeType" in value || "mime_type" in value))
+			key, opaque.has(key) || (key === "data" && ("mimeType" in value || "mime_type" in value || container.type === "base64"))
 				? item
-				: key === "arguments" || key === "args" || (key === "input" && container.type === "tool_use")
+				: key === "arguments" || key === "args"
+					|| (key === "input" && (container.type === "tool_use" || scope === "toolUse"))
+					|| (key === "json" && toolResult)
 					? (typeof item === "string" ? redactJsonText(item) : redactJson(item))
-					: typeof item === "string" && (
-						(key === "content" && (container.role === "tool" || container.type === "tool_result")) ||
-						(key === "output" && container.type === "function_call_output")
-					) ? redactJsonText(item) : redact(item),
+					: typeof item === "string" && toolResult && (key === "content" || key === "text" || key === "output")
+						? redactJsonText(item)
+						: key === "response" && scope === "functionResponse" && item && typeof item === "object"
+							? Object.fromEntries(Object.entries(item).map(([name, result]) => [
+								name, typeof result === "string" ? redactJsonText(result) : redactJson(result),
+							]))
+							: redact(item, key === "content" || key === "output" ? (toolResult ? "toolResult" : key) : key),
 		]));
 	}
 	return redact(payload) as T;

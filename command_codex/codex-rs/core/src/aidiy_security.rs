@@ -37,7 +37,7 @@ fn blocked() -> CodexErr {
     CodexErr::InvalidRequest("AiDiy の保護設定を読み込めません。要求は送信していません。".into())
 }
 
-pub(crate) fn values(cwd: &Path) -> Result<Vec<String>> {
+pub fn values(cwd: &Path) -> Result<Vec<String>> {
     let path = cwd.canonicalize().map_err(|_| blocked())?;
     let path = path.to_str().ok_or_else(blocked)?;
     #[cfg(windows)]
@@ -130,12 +130,22 @@ fn replace(text: &mut String, values: &[String]) -> bool {
     }
 }
 
-pub(crate) fn protect_items(input: &mut [ResponseItem], values: &[String]) {
+pub fn protect_items(input: &mut [ResponseItem], values: &[String]) {
     if values.is_empty() {
         return;
     }
     for item in input {
         match item {
+            ResponseItem::AdditionalTools { tools, .. } => {
+                for tool in std::sync::Arc::make_mut(tools) {
+                    protect_descriptions(tool, values);
+                }
+            }
+            ResponseItem::ToolSearchOutput { tools, .. } => {
+                for tool in tools {
+                    protect_descriptions(tool, values);
+                }
+            }
             ResponseItem::Message { content, encrypted_content, .. } => {
                 for part in content {
                     match part {
@@ -252,23 +262,70 @@ fn protect_json(data: &mut serde_json::Value, values: &[String]) -> bool {
     match data {
         serde_json::Value::String(text) => replace(text, values),
         serde_json::Value::Array(items) => items.iter_mut().fold(false, |changed, item| protect_json(item, values) || changed),
-        serde_json::Value::Object(items) => items.values_mut().fold(false, |changed, item| protect_json(item, values) || changed),
+        serde_json::Value::Object(items) => {
+            let mut changed = false;
+            for item in items.values_mut() {
+                changed |= protect_json(item, values);
+            }
+            if items.keys().any(|key| matches!(redact(key, values), Cow::Owned(_))) {
+                *items = std::mem::take(items)
+                    .into_iter()
+                    .map(|(key, item)| (redact(&key, values).into_owned(), item))
+                    .collect();
+                changed = true;
+            }
+            changed
+        }
         _ => false,
+    }
+}
+
+pub(crate) fn protect_descriptions(data: &mut serde_json::Value, values: &[String]) {
+    match data {
+        serde_json::Value::Array(items) => {
+            for item in items {
+                protect_descriptions(item, values);
+            }
+        }
+        serde_json::Value::Object(items) => {
+            for (key, item) in items {
+                match (key.as_str(), item) {
+                    ("description" | "title", serde_json::Value::String(text)) => {
+                        replace(text, values);
+                    }
+                    (_, item) => protect_descriptions(item, values),
+                }
+            }
+        }
+        _ => {}
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{protect_json_text, redact};
+    use super::{protect_descriptions, protect_json_text, redact};
 
     #[test]
     fn protects_decoded_tool_output_without_breaking_json() {
-        let mut output = r#"{"database":"prod-key","count":7}"#.to_string();
+        let mut output = r#"{"database":"prod-key","prod\u002dkey":"data","count":7}"#.to_string();
         protect_json_text(&mut output, &["prod-key".into()]);
         assert_eq!(
             serde_json::from_str::<serde_json::Value>(&output).unwrap(),
-            serde_json::json!({"database": "********", "count": 7}),
+            serde_json::json!({"database": "********", "********": "data", "count": 7}),
         );
+    }
+
+    #[test]
+    fn masks_tool_and_schema_descriptions_without_changing_the_contract() {
+        let mut tool = serde_json::json!({
+            "name": "prod-key",
+            "description": "Use prod-key.",
+            "parameters": {"properties": {"prod-key": {"title": "prod-key", "type": "string"}}}
+        });
+        protect_descriptions(&mut tool, &["prod-key".into()]);
+        assert_eq!(tool["description"], "Use ********.");
+        assert_eq!(tool["name"], "prod-key");
+        assert_eq!(tool["parameters"]["properties"]["prod-key"]["title"], "********");
     }
 
     #[test]

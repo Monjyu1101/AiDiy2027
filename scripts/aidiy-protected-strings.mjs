@@ -1,6 +1,6 @@
 // AiDiy のプロジェクト別保護設定。Node のサーバー・CLI だけで読み込む。
 import { createHash } from "node:crypto";
-import { closeSync, fstatSync, lstatSync, openSync, readSync, realpathSync } from "node:fs";
+import { closeSync, fstatSync, lstatSync, openSync, readSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -13,6 +13,7 @@ function missing(err) {
 export function readProtectedStrings(cwd, home = homedir()) {
 	try {
 		let key = realpathSync.native(cwd);
+		if (!statSync(key).isDirectory()) throw new Error();
 		if (process.platform === "win32") {
 			key = key.replaceAll("\\", "/").replace(/^\/\/\?\/UNC\//, "//").replace(/^\/\/\?\//, "");
 			key = Array.from(key, char => char.toLowerCase()).join("");
@@ -28,7 +29,13 @@ export function readProtectedStrings(cwd, home = homedir()) {
 			if (missing(err)) return [];
 			throw err;
 		}
-		const fd = openSync(file, "r");
+		let fd;
+		try {
+			fd = openSync(file, "r");
+		} catch (err) {
+			if (missing(err)) return [];
+			throw err;
+		}
 		let raw;
 		try {
 			const meta = fstatSync(fd);
@@ -59,8 +66,7 @@ export function readProtectedStrings(cwd, home = homedir()) {
 		} catch {
 			return [];
 		}
-	} catch (err) {
-		if (missing(err)) return [];
+	} catch {
 		throw new Error(blocked);
 	}
 }

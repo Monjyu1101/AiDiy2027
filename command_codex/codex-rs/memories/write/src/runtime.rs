@@ -321,6 +321,7 @@ impl MemoryStartupContext {
         config: &Config,
         prompt: Prompt,
         context: &StageOneRequestContext,
+        rollout_cwd: &Path,
     ) -> anyhow::Result<(String, Option<TokenUsage>)> {
         let installation_id = resolve_installation_id(&config.codex_home).await?;
         let config_snapshot = self.thread.config_snapshot().await;
@@ -361,7 +362,8 @@ impl MemoryStartupContext {
             &config_snapshot.permission_profile,
             /*sandbox*/ None,
         )
-        .await;
+        .await
+        .with_aidiy_source_project(rollout_cwd);
         let mut stream = client_session
             .stream(
                 &Arc::new(prompt),
