@@ -21,6 +21,7 @@ import json
 import os
 import time
 from typing import Optional
+from aidiy_security import 保護
 from log_config import get_logger
 
 logger = get_logger(__name__)
@@ -293,6 +294,7 @@ class Live:
                     api_key=api_key or None,
                     system_instruction=self.システム指示,
                 )
+            self.AIインスタンス.保護プロジェクト = lambda: self.絶対パス
             if self.音声受信Ｑ is None:
                 self.音声受信Ｑ = asyncio.Queue()
             if self.テキスト受信Ｑ is None:
@@ -596,6 +598,7 @@ class Live:
         try:
             # 接続準備中は is_alive=False。各プロバイダーの接続待ちを通してから送信する。
             if self.AIインスタンス and not getattr(self.AIインスタンス, "中断停止フラグ", False):
+                text = 保護(text, self.絶対パス)
                 セッションID_短縮 = self.セッションID[:10] if self.セッションID else '不明'
                 logger.info(
                     f"処理要求: チャンネル={self.チャンネル}, ソケット={セッションID_短縮}...,\n{text.rstrip()}\n"

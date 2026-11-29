@@ -3,6 +3,7 @@
 // Commercial use requires prior written consent from all copyright holders.
 // See LICENSE for full terms. Thank you for keeping the rules.
 // https://github.com/monjyu1101/AiDiy2027
+import {rejectProtectedInput} from '../../scripts/aidiy-protected-strings.mjs';
 import {mkdir,readFile,realpath,stat,writeFile} from 'node:fs/promises';
 import {renameSync} from 'node:fs';
 import {basename,isAbsolute,join,relative,sep} from 'node:path';
@@ -105,6 +106,7 @@ export function createBrowserAnalysis(project,{state,runAgent=runSearchAgent,now
  async function start(value,title=''){
   online();const session=state().startedAt,url=await browserAnalysisURL(project,value);
   if(typeof title!=='string'||title.length>1000)throw Error('ページタイトルが長すぎます。');
+  rejectProtectedInput(project,value,url,title);
   if(starting.has(url)||jobs.get(url)&&current(jobs.get(url))&&jobs.get(url).status==='waiting')throw Error('このページは解析中です。');
   if(starting.size+[...jobs.values()].filter(job=>current(job)&&job.status==='waiting').length>=5)throw Error('同時に解析できるページは5件までです。');
   starting.add(url);

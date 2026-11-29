@@ -33,6 +33,7 @@ from AIコア.AI要求相関 import ナビ要求相関
 from AIコア.AI応答 import 応答正規化, エラー応答, エラー応答判定
 from AIコア.AI履歴コンテキスト import 履歴要求コピー, 履歴要求コンテキスト, セッション履歴パス
 from AIコア.AI実行オプション import AI実行オプション, 既定実行オプション, 接続適用, 保存関数適用
+from aidiy_security import 保護
 from log_config import get_logger
 
 logger = get_logger(__name__)
@@ -898,6 +899,8 @@ class CodeAgent:
                 if 選択ファイル情報:
                     メッセージ内容 = メッセージ内容 + f"\n[{選択ファイル情報}]"
                     logger.info(f"[CodeAgent] 選択ファイル情報をメッセージに追加: {選択ファイル情報}")
+
+            メッセージ内容 = 保護(メッセージ内容, self.絶対パス)
 
             # 処理要求ログ
             セッションID_短縮 = self.セッションID[:10] if self.セッションID else '不明'

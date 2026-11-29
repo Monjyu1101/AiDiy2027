@@ -27,6 +27,7 @@ from log_config import get_logger
 
 from . import tasks_db
 from . import tasks_watcher
+from aidiy_security import 保護エラー, 保護文字列あり, 依頼保護検査
 
 logger = get_logger("tasks_api")
 
@@ -442,16 +443,15 @@ async def タスク要求AI登録(request: タスク要求AI登録リクエス�
     if エラー:
         return _NG(エラー)
     try:
-        # 仮登録のみ行う（タスクID: TASK.mmdd.hhmmss、状態: 準備開始）。
-        # 実行は起動監視ループが 5 秒間隔で PID 未設定の仮登録を拾って開始する。
+        # 既定値を含む実行先を確定してから、採番・登録・監視予約より先に検査する。
+        既定 = tasks_db.タスク要求新規既定値(利用者ID)
+        プロジェクト = 既定["プロジェクト"] if request.プロジェクト is None else request.プロジェクト.strip()
+        依頼保護検査(プロジェクト, request.要求内容)
+        # 仮登録を起動監視ループが拾って実行する。
         タスクID = 指定タスクID or tasks_db.新規タスクID()
-        # タスクIDは単独主キーなので、他利用者が使っている場合も重複として弾く
         if tasks_db.タスク要求取得(タスクID):
             return _NG(f"タスク {タスクID} は既に登録されています。")
         タイトル = 要求内容.splitlines()[0][:40]
-        # 未指定（None）の項目は新規時の既定値（更新最終レコード → 規定値）で補完する
-        既定 = tasks_db.タスク要求新規既定値(利用者ID)
-        プロジェクト = 既定["プロジェクト"] if request.プロジェクト is None else request.プロジェクト.strip()
         TASK_AI_NAME = (request.TASK_AI_NAME or "").strip() or 既定["TASK_AI_NAME"]
         モデル = _モデル3種(request, 既定)
         item = tasks_db.仮タスク登録(
@@ -469,6 +469,8 @@ async def タスク要求AI登録(request: タスク要求AI登録リクエス�
         tasks_db.実行条件登録(タスクID, 実行条件.model_dump(), 利用者ID)
         tasks_watcher.実行条件再計算(タスクID)
         return _OK({"item": item}, f"タスク {タスクID} を準備開始として登録しました。")
+    except 保護エラー as error:
+        return {**_NG(str(error)), "code": "PROTECTED_INPUT" if isinstance(error, 保護文字列あり) else "PROTECTION_UNAVAILABLE"}
     except Exception as e:
         logger.error(f"タスク要求のAI登録に失敗: {e}")
         return _NG(f"タスク要求のAI登録に失敗しました: {e}")
@@ -504,6 +506,7 @@ async def タスク要求更新登録(request: タスク要求更新登録リク
         現行 = tasks_db.タスク要求取得(タスクID)
         if not 現行:
             return _NG(f"タスク {タスクID} が見つかりません。")
+        依頼保護検査(request.プロジェクト.strip(), request.要求内容)
         状況 = request.状況.strip()
         明細再開 = False
         if 状況 == "準備開始":
@@ -561,6 +564,8 @@ async def タスク要求更新登録(request: タスク要求更新登録リク
             {"item": item, "次回実行日時": 次回実行日時, "初回即時": 初回即時},
             message,
         )
+    except 保護エラー as error:
+        return {**_NG(str(error)), "code": "PROTECTED_INPUT" if isinstance(error, 保護文字列あり) else "PROTECTION_UNAVAILABLE"}
     except Exception as e:
         logger.error(f"タスク要求の更新登録に失敗: {e}")
         return _NG(f"タスク要求の更新登録に失敗しました: {e}")

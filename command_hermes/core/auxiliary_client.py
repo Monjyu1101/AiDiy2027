@@ -9344,9 +9344,13 @@ def _build_call_kwargs(
     task: Optional[str] = None,
 ) -> dict:
     """Build kwargs for .chat.completions.create() with model/provider adjustments."""
+    from hermes_cli.aidiy_security import read_values, redact_tool_descriptions, redact_values
+
+    protected = read_values(None)
+    tools = redact_tool_descriptions(tools, protected)
     kwargs: Dict[str, Any] = {
         "model": model,
-        "messages": messages,
+        "messages": redact_values(messages, protected),
         "timeout": timeout,
     }
 

@@ -16,6 +16,7 @@ import { join, resolve, basename } from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { internalAuthorization, type InternalAuthorization } from '../../src/internal-auth';
 import { CodeConnection, コード選択 } from '../../src/code-connection';
+import { 保護入力検査 } from '../../src/protected-input';
 import { InputPrediction } from '../../src/input-prediction';
 import { validateFileUpload, fileAttachment, isDuplicateAttachment } from '../../src/file-attachments';
 import { ローカル接続先 } from '../../aidiy_live/local-backend.cjs';
@@ -134,11 +135,27 @@ export async function 単独起動(project: string, backend?: string, initialMod
     let size = 0;
     state.メッセージ = state.メッセージ.slice(-60).reverse().filter(item => (size += 履歴メッセージ長さ(item)) <= 会話本文上限).reverse();
   };
+  let pendingInputId: string | undefined;
   const receive = (packet: Packet | コードパケット) => {
     if (closed) return;
     broadcast(packet);
     const text = typeof packet.メッセージ内容 === 'string' ? packet.メッセージ内容 : '';
     const navigation = navigationRun;
+    const acceptedInput = pendingInputId && '入力要求ID' in packet && packet.入力要求ID === pendingInputId;
+    if (acceptedInput && packet.メッセージ識別 === 'input_text') {
+      pendingInputId = undefined;
+      state.メッセージ.push({ 種別: 'user', 本文: text }); trimHistory();
+      save(); broadcast({type:'accepted', ...(navigation ? { navigationRequestId: navigation.id } : {})});
+      navigationResult('accepted'); notify();
+      return;
+    }
+    if (acceptedInput && packet.メッセージ識別 === 'error') {
+      pendingInputId = undefined;
+      if ('エラーコード' in packet && packet.エラーコード === 'PROTECTED_INPUT') {
+        state.実行中 = false; state.停止中 = false;
+        navigationResult('failed', text, true); notify(); return;
+      }
+    }
     if (navigation) {
       const control = packet.メッセージ識別 === 'output_stream' ? streamControlOf(text) : undefined;
       const requestId = (packet as Packet).navigationRequestId;
@@ -185,7 +202,7 @@ export async function 単独起動(project: string, backend?: string, initialMod
     if (connection.connected) {
       state.セッションID = connection.session;
       state.provider = connection.model.provider; state.model = connection.model.model;
-    } else if (!offlineJob) { state.実行中 = false; state.停止中 = false; navigationResult('failed', 'Codeの接続が切れました。'); }
+    } else if (!offlineJob) { pendingInputId = undefined; state.実行中 = false; state.停止中 = false; navigationResult('failed', 'Codeの接続が切れました。'); }
     notify();
   }, createSocket, undefined, authorization || internalAuthorization(new URL(backend || ローカル接続先(root, folder)), [root, folder]));
   const reconnect = () => {
@@ -233,10 +250,10 @@ export async function 単独起動(project: string, backend?: string, initialMod
       return;
     }
     const self_check_loop = typeof 検証ループ回数 === 'number' && Number.isInteger(検証ループ回数) ? Math.max(0, Math.min(3, 検証ループ回数)) : 1;
-    if (!connection.send({ メッセージ識別: 'input_text', メッセージ内容: text, self_check_loop, ...(navigationRun ? { navigationRequestId: navigationRun.id } : {}) })) throw new Error('AIコアが未接続のため送信できません。');
-    state.実行中 = true; state.進捗 = [];
-    state.メッセージ.push({ 種別: 'user', 本文: text }); trimHistory();
-    save(); broadcast({type:'accepted', ...(navigationRun ? { navigationRequestId: navigationRun.id } : {})}); navigationResult('accepted'); notify();
+    const 入力要求ID = randomUUID();
+    if (!connection.send({ メッセージ識別: 'input_text', メッセージ内容: text, 入力要求ID, self_check_loop, ...(navigationRun ? { navigationRequestId: navigationRun.id } : {}) })) throw new Error('AIコアが未接続のため送信できません。');
+    pendingInputId = 入力要求ID;
+    state.実行中 = true; state.進捗 = []; notify();
   };
   const server = createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -347,6 +364,8 @@ export async function 単独起動(project: string, backend?: string, initialMod
           }
         } else if (type === 'input_text') {
           if (typeof data.メッセージ内容 !== 'string' || !data.メッセージ内容.trim() || data.メッセージ内容.length > 200000) { reply(400, {error:'入力が空か長すぎます。'}); return; }
+          const protectedInput = 保護入力検査(data.メッセージ内容, folder);
+          if (protectedInput) { reply(400, {error: protectedInput, code: 'PROTECTED_INPUT'}); return; }
           if (data.navigationRequestId !== undefined) {
             const displayed = 表示状態();
             if (typeof data.navigationRequestId !== 'string' || !/^[a-zA-Z0-9-]{1,100}$/.test(data.navigationRequestId)) { reply(400, {error:'実行IDが不正です。'}); return; }

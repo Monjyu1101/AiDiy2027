@@ -9,6 +9,7 @@
 # https://github.com/monjyu1101/AiDiy2027
 # -------------------------------------------------------------------------
 
+from aidiy_security import JSONテキスト保護, 保護, 保護エラー, 保護文字列, 伏せ字, ツール説明保護
 from log_config import get_logger
 logger = get_logger(__name__)
 
@@ -288,6 +289,7 @@ class LiveAI:
         外部からのテキスト送信が可能
         """
         try:
+            text = 保護(text, getattr(self, "保護プロジェクト", lambda: None)())
             # データ存在チェック
             if not (text and text.strip()):
                 self._logger.error(f"テキスト送信:データなし text='{text}' length={len(text) if text else 0}")
@@ -969,6 +971,7 @@ class LiveAI:
             pass
 
             # システム指示
+            values = 保護文字列(getattr(self, "保護プロジェクト", lambda: None)())
             instructions = self.SYSTEM_INSTRUCTION
 
             # システム設計資料を取得してシステム指示に追加
@@ -1022,7 +1025,7 @@ class LiveAI:
             session_config = {
                 "type": "realtime",
                 "output_modalities": ["audio"],
-                "instructions": instructions,
+                "instructions": 伏せ字(instructions, values),
                 "audio": {
                     "input": {
                         "format": {"type": "audio/pcm", "rate": self.input_rate},
@@ -1058,7 +1061,7 @@ class LiveAI:
                                 "parameters": 定義.get("parameters", {}),
                             })
                     if tools:
-                        session_config["tools"] = tools
+                        session_config["tools"] = ツール説明保護(tools, values)
                         session_config["tool_choice"] = "auto"
                         # logger.info(f"ツール定義追加: {len(tools)}個")
                         pass
@@ -1069,6 +1072,8 @@ class LiveAI:
             pass
             return session_config
 
+        except 保護エラー:
+            raise
         except Exception as e:
             self._logger.error(f"設定構成作成エラー: {type(e).__name__}: {e}")
             # エラー時は最小設定で復旧を試行
@@ -1172,7 +1177,9 @@ class LiveAI:
                     "item": {
                         "type": "function_call_output",
                         "call_id": f_id,
-                        "output": str(result),
+                        "output": JSONテキスト保護(
+                            str(result), 保護文字列(getattr(self, "保護プロジェクト", lambda: None)()),
+                        ),
                     },
                 }
                 await asyncio.to_thread(self.ws_session.send, json.dumps(result_msg))

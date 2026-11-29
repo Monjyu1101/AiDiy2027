@@ -2005,7 +2005,17 @@ def build_api_kwargs(agent, api_messages: list, tools_for_api: list | None = Non
     """
     from agent.opencode_affinity import merge_opencode_session_headers
 
-    kwargs = _build_api_kwargs_for_mode(agent, api_messages, tools_for_api)
+    # AiDiy: redact the provider copy, not persisted history or authorization.
+    from hermes_cli.aidiy_security import read_values, redact_tool_descriptions, redact_values
+
+    protected = read_values(None)
+    kwargs = _build_api_kwargs_for_mode(
+        agent, redact_values(api_messages, protected), redact_tool_descriptions(tools_for_api, protected),
+    )
+    # Some transports also carry a separate system instruction.
+    for key in ("system", "instructions", "messages", "input"):
+        if key in kwargs:
+            kwargs[key] = redact_values(kwargs[key], protected)
     return merge_opencode_session_headers(
         kwargs,
         getattr(agent, "provider", None),

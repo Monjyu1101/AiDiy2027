@@ -122,6 +122,7 @@ class InputMessage(InputModel):
 
 
 class DecisionRequest(InputModel):
+    project_path: str | None = Field(default=None, min_length=1, max_length=4096)
     input: str | list[InputMessage] = Field(min_length=1)
     questions: list[Question] = Field(min_length=1, max_length=64)
     model: str = "auto"

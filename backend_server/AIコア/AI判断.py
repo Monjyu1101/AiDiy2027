@@ -19,6 +19,7 @@ import time
 import httpx
 from pydantic import ValidationError
 
+from aidiy_security import 保護エラー, 保護文字列あり, 依頼保護検査
 from AIコア.AI判断共通 import DecisionError, DecisionRequest, OPENAI_DECISION_MODEL, FREEAI_DECISION_MODEL, first_configured_api_key, validate_answers
 
 
@@ -47,6 +48,26 @@ PROVIDERS = {
 
 def is_default(value: str) -> bool:
     return value.lower() in ("", "auto")
+
+
+class DecisionProtectionError(DecisionError):
+    def __init__(self, error: 保護エラー):
+        super().__init__(str(error))
+        self.code = "PROTECTED_INPUT" if isinstance(error, 保護文字列あり) else "PROTECTION_UNAVAILABLE"
+
+
+def _判断テキスト(request: DecisionRequest):
+    def strings(value):
+        if isinstance(value, str):
+            yield value
+        elif isinstance(value, dict):
+            for key, item in value.items():
+                if key not in ("type", "role", "image_url"):
+                    yield from strings(item)
+        elif isinstance(value, list):
+            for item in value:
+                yield from strings(item)
+    return strings(request.model_dump(include={"input", "questions"}))
 
 
 class Decision:
@@ -225,6 +246,17 @@ class Decision:
     async def 実行(self, request: DecisionRequest | dict) -> dict:
         request = DecisionRequest.model_validate(request)
         config = self._load_config()
+        try:
+            if request.project_path is not None:
+                project = Path(request.project_path)
+                if not project.is_absolute() or not project.is_dir():
+                    raise 保護エラー("サーバー上の有効な絶対フォルダパスを指定してください。")
+            else:
+                base = str(config.get("CODE_BASE_PATH") or "").strip()
+                project = (self.config_path.resolve().parent / base).resolve() if base else Path(__file__).resolve().parents[2]
+            依頼保護検査(project, *_判断テキスト(request))
+        except 保護エラー as exc:
+            raise DecisionProtectionError(exc) from None
         selected_model = request.model if not is_default(request.model) else request.ai_model
         if is_default(request.ai_name) and "/" not in selected_model and self.availability and not self.get_availability_status()["available"]:
             raise DecisionError(self.get_availability_status()["message"])

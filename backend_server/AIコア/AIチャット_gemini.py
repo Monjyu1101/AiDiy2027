@@ -11,6 +11,8 @@
 
 from AIコア.AI応答 import 応答正規化
 from AIコア.AI実行オプション import 既定実行オプション, 実行オプション取得, 会話継続適用
+from AIコア.AI履歴コンテキスト import 送信保護パス
+from aidiy_security import 保護, 保護文字列, テキスト値保護, ツール説明保護
 from log_config import get_logger
 logger = get_logger(__name__)
 
@@ -346,7 +348,7 @@ class ChatAI:
             # リクエスト作成
             request = []
             parts = []
-            parts.append(types.Part.from_text(text=msg_text))
+            parts.append(types.Part.from_text(text=保護(msg_text, 送信保護パス(self.セッションID, self.cwd_str))))
 
             # ファイル添付がある場合
             if file_path:
@@ -719,7 +721,8 @@ class ChatAI:
         """OpenAI tools を Gemini function calling に変換して実行し、tool_calls を捕捉する"""
         import uuid  # noqa: PLC0415
 
-        openai_tools = completions_tools.get("tools") or []
+        values = 保護文字列(送信保護パス(self.セッションID, self.cwd_str))
+        openai_tools = ツール説明保護(completions_tools.get("tools") or [], values)
         tool_choice = completions_tools.get("tool_choice")
         msgs = completions_tools.get("messages") or []
 
@@ -737,7 +740,7 @@ class ChatAI:
         gemini_tools = [types.Tool(function_declarations=decls)] if decls else None
 
         # 2) messages → contents + system_instruction
-        system_text, contents = self._messages_to_gemini_contents(msgs)
+        system_text, contents = self._messages_to_gemini_contents(テキスト値保護(msgs, values))
 
         # 3) config（tools / tool_config / 自動実行は無効化して function_call を受け取る）
         config = types.GenerateContentConfig(

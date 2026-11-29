@@ -65,6 +65,12 @@ export const coreRoutes: RouteRecordRaw[] = [
 
     // ---- A系 (AiDiy) ----
     {
+        path: '/A保護/編集',
+        name: 'A保護編集',
+        component: () => import('../components/A保護/A保護編集.vue'),
+        meta: { requiresAuth: true, title: 'A保護編集' }
+    },
+    {
         path: '/AiDiy',
         name: 'AiDiy',
         component: AIコア画面,

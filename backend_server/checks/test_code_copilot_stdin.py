@@ -53,6 +53,23 @@ class CopilotStdinTests(unittest.IsolatedAsyncioTestCase):
                             for flag in ('--deny-tool=write', '--deny-tool=shell', '--disable-builtin-mcps'):
                                 self.assertIn(flag, command)
 
+    async def test_registered_string_is_masked_before_cli_spawn(self):
+        from pathlib import Path
+        from aidiy_security import プロジェクト識別, 保存
+
+        self.enterContext(contextlib.redirect_stdout(io.StringIO()))
+        with tempfile.TemporaryDirectory() as work, patch.object(Path, "home", return_value=Path(work)):
+            project = Path(work) / "project"
+            project.mkdir()
+            _, file = プロジェクト識別(project)
+            保存(file, [{"id": "fixture", "値": "fake-api-key"}])
+            ai = self.make(str(project))
+            ai._subprocess実行 = AsyncMock(return_value="fixture answer")
+            self.assertEqual(await ai.実行("依頼 fake-api-key", resume=False), "fixture answer")
+            call = ai._subprocess実行.call_args.kwargs
+            self.assertNotIn("fake-api-key", call["stdin_text"])
+            self.assertIn("依頼 ************", call["stdin_text"])
+
     async def test_native_pipe_writes_exact_utf8_and_eof_without_shell(self):
         self.enterContext(contextlib.redirect_stdout(io.StringIO()))
         prompt = '日本語 "引用"\r\n& | > %PATH%\n' * 4000

@@ -3,6 +3,7 @@
 // Commercial use requires prior written consent from all copyright holders.
 // See LICENSE for full terms. Thank you for keeping the rules.
 // https://github.com/monjyu1101/AiDiy2027
+import {rejectProtectedInput} from '../../scripts/aidiy-protected-strings.mjs';
 import { mkdir, readFile, realpath, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { join, relative, isAbsolute, sep } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
@@ -168,6 +169,7 @@ export function createFileAnalysis(project,{state,runAgent=runSearchAgent,now=Da
   }
   async function start(path,instruction) {
     active();if(!validInstruction(instruction)||!instruction.trim())throw Error('解析指示は1〜4000文字で指定してください。');
+    rejectProtectedInput(project,instruction);
     const session=state().startedAt,file=await source(path);
     // 同一ファイルの二重送信を避け、他のファイルの解析は独立して継続する。
     const previous=jobs.get(path);if(previous&&current(previous)&&(previous.status==='waiting'||previous.monitoring))throw Error('このファイルは解析中です。');

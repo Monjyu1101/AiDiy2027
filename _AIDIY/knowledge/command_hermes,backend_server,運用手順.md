@@ -138,6 +138,10 @@ command_hermes\.venv\Scripts\python.exe -m unittest discover -s command_hermes/c
 
 Linux / macOS は `command_hermes/.venv/bin/python` を使う。
 
+## A保護
+
+`aidiy_hermes` は起動プロジェクトの保護設定を読み、通常推論、タイトル生成・文脈圧縮などの補助推論、外部 CLI への委譲で、AiDiy が渡すテキストの送信コピーを伏せる。外部 CLI の独自のファイル読み取りは制限しない。設定・一時解除は [A保護](./共通,A保護.md) を参照。
+
 ## 対応 provider
 
 - API provider: `ollama`, `openai`, `openrt_chat`, `openrt_free`, `gemini`, `freeai`, `anthropic`, `local_chat`, `openai_oauth`, `grok_oauth`

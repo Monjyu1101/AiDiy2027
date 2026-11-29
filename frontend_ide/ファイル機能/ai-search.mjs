@@ -3,6 +3,7 @@
 // Commercial use requires prior written consent from all copyright holders.
 // See LICENSE for full terms. Thank you for keeping the rules.
 // https://github.com/monjyu1101/AiDiy2027
+import {rejectProtectedInput} from '../../scripts/aidiy-protected-strings.mjs';
 import { mkdir, open, readFile, realpath, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -88,6 +89,7 @@ export function createAISearch(project,{state,runAgent=runSearchAgent,now=Date.n
   async function start(query) {
     if(closed||!state().active)throw Error('利用を開始してください。');
     if(typeof query!=='string'||!query.trim()||query.length>2000)throw Error('検索内容は1〜2000文字で指定してください。');
+    rejectProtectedInput(project,query);
     if(starting)throw Error('検索依頼を準備中です。');
     starting=true;
     try {

@@ -33,6 +33,7 @@ from . import (
     team_work_db,
 )
 from .config import AIモデル, 設定読込
+from aidiy_security import 保護エラー, 保護文字列あり, 依頼保護検査
 from .store import ストア
 
 logger = get_logger("team_api")
@@ -317,6 +318,7 @@ async def エージェント会話(request: エージェント会話要求) -> d
         要求内容 = request.要求内容.strip()
         if not all((要員ID, プロジェクト, task_ai_name, task_ai_model, 要求内容)):
             return ng("要員ID、プロジェクト、TASK_AI_NAME、TASK_AI_MODEL_plan、要求内容を指定してください")
+        依頼保護検査(プロジェクト, request.要求内容)
         item = await asyncio.to_thread(
             team_chat.会話実行,
             要員ID,
@@ -327,6 +329,8 @@ async def エージェント会話(request: エージェント会話要求) -> d
             調査モード=True,
         )
         return ok("エージェントから応答がありました", item)
+    except 保護エラー as error:
+        return {**ng(str(error)), "code": "PROTECTED_INPUT" if isinstance(error, 保護文字列あり) else "PROTECTION_UNAVAILABLE"}
     except ValueError as exc:
         return ng(str(exc))
     except TimeoutError as exc:
@@ -510,6 +514,8 @@ def _依頼データ(request: チーム依頼保存要求, 編集中: bool) -> d
     }
     if not 編集中:
         既定.update(team_work_db.依頼新規既定値(要員ID))
+    プロジェクト = 既定["プロジェクト"] if request.プロジェクト is None else request.プロジェクト.strip()
+    依頼保護検査(プロジェクト, request.要求内容)
     # フェーズ別の指定が無い項目は既定値で埋める
     モデル = {
         カラム: (getattr(request, カラム, None) or "").strip() or 既定[カラム]
@@ -518,7 +524,7 @@ def _依頼データ(request: チーム依頼保存要求, 編集中: bool) -> d
     return {
         "要員ID": 要員ID,
         "依頼ID": 依頼ID,
-        "プロジェクト": 既定["プロジェクト"] if request.プロジェクト is None else request.プロジェクト.strip(),
+        "プロジェクト": プロジェクト,
         "要求内容": 要求内容,
         "TEAM_AI_NAME": (request.TEAM_AI_NAME or "").strip() or 既定["TEAM_AI_NAME"],
         "TASK_AI_NAME": (request.TASK_AI_NAME or "").strip() or 既定["TASK_AI_NAME"],
@@ -533,6 +539,8 @@ async def チーム依頼登録(request: チーム依頼保存要求) -> dict:
     try:
         item = team_work_db.依頼登録(_依頼データ(request, 編集中=False), request.操作者())
         return ok(f"依頼 {item['依頼ID']} を登録しました", {"item": item})
+    except 保護エラー as error:
+        return {**ng(str(error)), "code": "PROTECTED_INPUT" if isinstance(error, 保護文字列あり) else "PROTECTION_UNAVAILABLE"}
     except ValueError as exc:
         return ng(str(exc))
     except Exception as e:
@@ -552,6 +560,8 @@ async def チーム依頼変更(request: チーム依頼保存要求) -> dict:
         return ok(f"依頼 {item['依頼ID']} を変更しました", {"item": item})
     except KeyError:
         return ng("対象依頼が見つかりません")
+    except 保護エラー as error:
+        return {**ng(str(error)), "code": "PROTECTED_INPUT" if isinstance(error, 保護文字列あり) else "PROTECTION_UNAVAILABLE"}
     except ValueError as exc:
         return ng(str(exc))
     except Exception as e:

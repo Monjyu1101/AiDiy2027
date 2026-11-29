@@ -1,3 +1,4 @@
+import {rejectProtectedInput} from '../../scripts/aidiy-protected-strings.mjs';
 import {DEFAULT_NAVIGATION_GOAL} from '../src/components/開発スペース/Navi既定値.js';
 // COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
 // Licensed under "AiDiy 公開利用ライセンス v1.1".
@@ -190,6 +191,7 @@ export function createNavigation(project,{state,defaultModel=navigationDefaultMo
   if(evaluationBasis!==undefined&&!['auto','source','documents'].includes(evaluationBasis))throw Error('評価基準が不正です。');
   active();if(!['navigate','evaluate'].includes(action))throw Error('Navi操作が不正です。');if(state().mode==='offline')throw Error('オンラインで利用を開始してください。');
   if(action==='navigate'&&(typeof goal!=='string'||goal.length>4000||!goal.trim()))throw Error('開発目標を1〜4000文字で入力してください。');
+  if(action==='navigate')rejectProtectedInput(project,goal);
   if(clientRequestId!==undefined&&!validRequest(clientRequestId))throw Error('Navi要求IDが不正です。');
   if(clientRequestId!==undefined&&cancelledRequests.has(clientRequestId))return {job:{id:null,action,clientRequestId,goal,status:'cancelled',message:'処理を中止しました。',deadline:null}};
   if(starting||job?.committing&&job.status==='running'||job&&current(job)&&job.status==='running')throw Error('Naviを作成中です。');
@@ -199,6 +201,7 @@ export function createNavigation(project,{state,defaultModel=navigationDefaultMo
   try{
    const session=j.session,dir=await directory();if(interrupted())return {job:describeJob(j)};active();if(state().startedAt!==session)throw Error('IDEの利用状態が変わりました。');
    const previous=action==='evaluate'?await read():null;if(interrupted())return {job:describeJob(j)};if(action==='evaluate'&&!previous)throw Error('先にNaviで作業項目を作成してください。');
+   if(previous)rejectProtectedInput(project,previous.goal);
    if(previous)goal=previous.goal;
    evaluationBasis=evaluationBasis??previous?.evaluationBasis??'auto';
    const ready=await availability(await readModel());if(interrupted())return {job:describeJob(j)};if(!ready.available)throw Error(ready.reason||'実行環境が利用できません。');

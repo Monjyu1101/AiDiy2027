@@ -107,11 +107,13 @@ pub(crate) async fn stream(
             )
         })?;
     // AiDiy: 外部 CLI がツールを含めたターン全体を実行する。親へツール呼出しは返さない。
+    let text = delegated_prompt(prompt)?;
+    let protected = crate::aidiy_security::values(cwd)?;
     let payload = json!({
         "provider": provider,
         "model": model,
         "project": cwd,
-        "prompt": delegated_prompt(prompt)?,
+        "prompt": crate::aidiy_security::redact(&text, &protected),
         "mode": mode,
     });
     let request =

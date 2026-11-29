@@ -300,6 +300,10 @@ Args:
     # エージェント実行
     # ------------------------------------------------------------------ #
 
+    def check_input_protection(self, project_path, *texts):
+        from .input_protection import check_input
+        return check_input(self._resolve_project_path(project_path), *texts)
+
     async def run_async(
         self,
         prompt: str,
@@ -342,6 +346,9 @@ Args:
             {"status": "OK"/"NG", "result": "...", "project_path": "...", ...}
         """
         self._setup_sys_path()
+
+        if rejection := self.check_input_protection(project_path, prompt, system_instruction):
+            return rejection
 
         resolved_path = self._resolve_project_path(project_path)
         ai_name, ai_model = self._resolve_ai_params(ai_name, ai_model)

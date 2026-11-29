@@ -54,6 +54,11 @@ def 現在履歴パス(セッションID):
     return context[1] if context is not None and context[0] == セッションID else None
 
 
+def 送信保護パス(セッションID, 保存先):
+    """送信用には、保存先と別でも受付時に確定したプロジェクトを使う。"""
+    return 現在履歴パス(セッションID) or 保存先
+
+
 def 内部要求履歴パス(接続):
     """既存要求からのツール呼出しは、その要求のプロジェクトを引き継ぐ。"""
     context = _履歴コンテキスト.get()

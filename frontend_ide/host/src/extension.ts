@@ -23,6 +23,7 @@ import { extensionCoreConnection, extensionSourceRoot } from './extension-instal
 import { CodeConnection, コード選択 } from './code-connection';
 import { InputPrediction } from './input-prediction';
 import { validateFileUpload, fileAttachment, isDuplicateAttachment, type ChatAttachment } from './file-attachments';
+import { 保護入力検査 } from './protected-input';
 import type { Packet } from '../aidiy_live/src/protocol';
 import { streamControlOf, visibleStreamContent, type コードパケット } from './protocol';
 import { 会話保存先, 会話選択読込, 会話選択保存, 会話一覧, 会話書込, 会話削除, 会話本文上限, 履歴メッセージ長さ, type 保存履歴 } from './conversation-store';
@@ -376,10 +377,25 @@ class Hermesチャット implements vscode.WebviewViewProvider, vscode.Disposabl
     this.接続フォルダ = folder.uri.fsPath;
     this.connection.start(folder.uri.fsPath, this.会話, this.会話.コアセッションID, this.会話.メッセージ);
   }
+  private pendingInputId?: string;
   private パケット受信(packet: Packet | コードパケット): void {
     if (this.破棄済み) return;
     void this.view?.webview.postMessage(packet);
     const text = typeof packet.メッセージ内容 === 'string' ? packet.メッセージ内容 : '';
+    const acceptedInput = this.pendingInputId && '入力要求ID' in packet && packet.入力要求ID === this.pendingInputId;
+    if (acceptedInput && packet.メッセージ識別 === 'input_text') {
+      this.pendingInputId = undefined;
+      this.会話.メッセージ.push({ 種別: 'user', 本文: text });
+      this.添付 = undefined; this.保存(); this.通知();
+      void this.view?.webview.postMessage({ type: 'accepted' });
+      return;
+    }
+    if (acceptedInput && packet.メッセージ識別 === 'error') {
+      this.pendingInputId = undefined;
+      if ('エラーコード' in packet && packet.エラーコード === 'PROTECTED_INPUT') {
+        this.実行中 = false; this.通知(); return;
+      }
+    }
     if (['input_file', 'output_file'].includes(packet.メッセージ識別 || '')) {
       const attachment = fileAttachment(packet, this.connection?.session || '', '1');
       if (!attachment || this.会話.メッセージ.some(item => isDuplicateAttachment(item.添付, attachment))) return;
@@ -466,12 +482,24 @@ class Hermesチャット implements vscode.WebviewViewProvider, vscode.Disposabl
     if (本文.length > 200_000 || provider.length > 200 || model.length > 300) throw new Error('入力が長すぎます。文章を分けて送信してください。');
     const folder = this.作業フォルダ();
     const fullPrompt = this.添付 ? `${本文}\n\n--- 選択コード: ${this.添付.名前} ---\n${this.添付.本文}\n--- 選択コードここまで ---` : 本文;
+    const protectedInput = 保護入力検査(fullPrompt, folder.uri.fsPath);
+    if (protectedInput) {
+      void this.view?.webview.postMessage({ type: 'error', message: protectedInput });
+      return;
+    }
     const self_check_loop = typeof 検証ループ回数 === 'number' && Number.isInteger(検証ループ回数) ? Math.max(0, Math.min(3, 検証ループ回数)) : 1;
     const offline = this.オフライン使用();
     const launch = offline ? this.起動設定(folder) : undefined;
     const sessionKey = this.オフラインモデル.provider === 'aidiy_pi' ? 'PiセッションID' : 'HermesセッションID';
-    if (!offline && !this.connection?.send({ メッセージ識別: 'input_text', メッセージ内容: fullPrompt, self_check_loop }))
-      throw new Error('AIコアが未接続のため送信できません。');
+    if (!offline) {
+      const 入力要求ID = randomUUID();
+      if (!this.connection?.send({ メッセージ識別: 'input_text', メッセージ内容: fullPrompt, 入力要求ID, self_check_loop }))
+        throw new Error('AIコアが未接続のため送信できません。');
+      this.pendingInputId = 入力要求ID;
+      this.会話.作業URI = folder.uri.toString();
+      this.実行中 = true; this.進捗 = []; this.ログ.clear(); this.通知();
+      return;
+    }
     this.会話.作業URI = folder.uri.toString();
     this.会話.メッセージ.push({ 種別: 'user', 本文: fullPrompt });
     this.添付 = undefined; this.実行中 = true; this.進捗 = [];

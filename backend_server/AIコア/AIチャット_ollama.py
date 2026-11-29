@@ -11,6 +11,8 @@
 
 from AIコア.AI応答 import 応答正規化, エラー応答
 from AIコア.AI実行オプション import 既定実行オプション, 会話継続適用
+from AIコア.AI履歴コンテキスト import 送信保護パス
+from aidiy_security import 保護文字列, テキスト値保護, ツール説明保護
 from log_config import get_logger
 logger = get_logger(__name__)
 
@@ -241,15 +243,13 @@ class ChatAI:
                     self._履歴追加(role="user", text=要求テキスト, image_data=image_data)
                     メッセージ履歴 = self._メッセージ履歴構築(システムプロンプト=システムプロンプト)
 
-                応答テキスト = await asyncio.get_event_loop().run_in_executor(
-                    None,
-                    lambda: self._同期実行(
-                        メッセージ履歴=メッセージ履歴,
-                        テキスト受信処理Ｑ=テキスト受信処理Ｑ,
-                        タイムアウトフラグ=タイムアウトフラグ,
-                        output_files=output_files,
-                        completions_tools=completions_tools,
-                    ),
+                応答テキスト = await asyncio.to_thread(
+                    self._同期実行,
+                    メッセージ履歴=メッセージ履歴,
+                    テキスト受信処理Ｑ=テキスト受信処理Ｑ,
+                    タイムアウトフラグ=タイムアウトフラグ,
+                    output_files=output_files,
+                    completions_tools=completions_tools,
                 )
 
                 タイムアウトタスク.cancel()
@@ -311,7 +311,13 @@ class ChatAI:
             if completions_tools and completions_tools.get("tools"):
                 parm_kwargs.update(completions_tools)
 
-            response = self.client.chat.completions.create(**parm_kwargs)
+            values = 保護文字列(送信保護パス(self.セッションID, self.cwd_str))
+            if "tools" in parm_kwargs:
+                parm_kwargs["tools"] = ツール説明保護(parm_kwargs["tools"], values)
+
+            response = self.client.chat.completions.create(**{
+                        **parm_kwargs, "messages": テキスト値保護(parm_kwargs["messages"], values),
+                    })
 
             応答テキスト = ""
             if response and response.choices:

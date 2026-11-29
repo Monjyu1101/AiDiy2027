@@ -25,6 +25,7 @@ if _backend not in sys.path:
 
 from AIコア.AI実行オプション import AI実行オプション
 from AIコア.agy_oauth import agy_oauthコマンド
+from aidiy_security import 保護文字列, 伏せ字
 from database_paths import database_path
 from 会話履歴パス import normalize_project_path
 from 会話履歴参照 import HISTORY_MAX_TURNS, HISTORY_WINDOW_SECONDS, read_prediction_history
@@ -281,11 +282,15 @@ class PredictionLLM:
             result["result"] = str(error)
             return result
         result.update(ai_name=name, ai_model=model)
-        history_text = _prediction_prompt(history)
         try:
+            # 拒否対象の新規入力ではなく、内部で組み立てる履歴の送信コピーを伏せる。
+            values = 保護文字列(project)
+            history_text = _prediction_prompt([
+                {**row, "content": 伏せ字(row["content"], values)} for row in history
+            ]) if values else _prediction_prompt(history)
             with prediction_private_logs():
                 run = (self._run_cli(name, model, history_text, timeout_sec, project)
-                       if name in CLI_PROVIDERS else self._run_chat(name, model, history_text, timeout_sec))
+                       if name in CLI_PROVIDERS else self._run_chat(name, model, history_text, timeout_sec, project))
                 content = await asyncio.wait_for(run, timeout=timeout_sec)
             result.update(status="OK", result=content.strip()[:4000])
         except asyncio.CancelledError:
@@ -296,14 +301,14 @@ class PredictionLLM:
             result["result"] = "予測を生成できませんでした。モデルの利用可否と接続状態を確認してください。"
         return result
 
-    async def _run_chat(self, name, model, history_text, timeout_sec):
+    async def _run_chat(self, name, model, history_text, timeout_sec, project_path):
         messages = [
             {"role": "system", "content": _SYSTEM_INSTRUCTION},
             {"role": "user", "content": history_text},
         ]
         response = await self._chat.complete_async(
             messages=messages, ai_name=name, ai_model=model, timeout_sec=timeout_sec,
-            project_path=str(self.root), tools=None, tool_choice=None,
+            project_path=project_path, tools=None, tool_choice=None,
         )
         content = response.get("content")
         if response.get("status") != "OK" or not isinstance(content, str) or not content.strip() or response.get("output_files") or response.get("tool_calls"):

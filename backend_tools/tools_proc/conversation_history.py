@@ -74,7 +74,7 @@ async def _save(turn, *args):
     return task.result()
 
 
-async def run_with_history(runner, source, *, prompt, project_path=None, **kwargs):
+async def run_with_history(runner, source, *, prompt, project_path=None, check_input=None, **kwargs):
     """入力と最終応答を1回だけ保存。予測・complete_async・AIコアは通さない。
 
     DBセッションは呼出し単位。Chatのsession_idは従来のモデル文脈継続用で、
@@ -86,6 +86,9 @@ async def run_with_history(runner, source, *, prompt, project_path=None, **kwarg
     except ValueError:
         return {"status": "NG", "result": "! プロジェクトパスは絶対パスで指定してください。",
                 "history_saved": False, "execution_status": "NOT_STARTED"}
+
+    if check_input and (rejection := check_input(project_path, prompt, kwargs.get("system_instruction"))):
+        return {**rejection, "history_saved": False, "history_input_saved": False}
 
     def response(result, saved=False, history_error=None, execution_status=None):
         value = dict(result)

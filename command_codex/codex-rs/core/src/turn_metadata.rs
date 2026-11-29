@@ -335,6 +335,7 @@ impl TurnMetadataState {
         request_kind: CodexResponsesRequestKind,
     ) -> CodexResponsesMetadata {
         let mut metadata = self.responses_metadata_template();
+        metadata.aidiy_project = Some(self.cwd.as_path().to_path_buf());
         if matches!(request_kind, CodexResponsesRequestKind::Compaction(_))
             && metadata
                 .extra

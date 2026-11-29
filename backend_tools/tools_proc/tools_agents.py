@@ -13,6 +13,7 @@
 import asyncio
 import json
 from typing import Optional
+from .input_protection import raise_mcp_rejection
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
@@ -121,7 +122,7 @@ def register_tools(mcp_ca, code_agents):
             """AIコード.py の CodeAgent を実行する（起動時に description が動的更新される）"""
             try:
                 result = await run_with_history(
-                    code_agents.run_async, "code",
+                    code_agents.run_async, "code", check_input=getattr(code_agents, "check_input_protection", None),
                     prompt=prompt,
                     project_path=project_path,
                     ai_name=ai_name,
@@ -137,6 +138,7 @@ def register_tools(mcp_ca, code_agents):
                 )
             except CodeAgentsError as e:
                 raise ValueError(str(e)) from e
+            raise_mcp_rejection(result)
             return json.dumps(result, ensure_ascii=False)
 
     # description 動的生成
@@ -240,7 +242,7 @@ def create_router(code_agents) -> APIRouter:
                 return info if isinstance(info, dict) else {"result": info}
             elif method_name == "run":
                 result = await run_until_disconnect(request, run_with_history(
-                    code_agents.run_async, "code",
+                    code_agents.run_async, "code", check_input=getattr(code_agents, "check_input_protection", None),
                     prompt=req.prompt,
                     project_path=req.project_path,
                     ai_name=req.ai_name,

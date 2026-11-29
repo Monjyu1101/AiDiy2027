@@ -14,7 +14,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import ValidationError
 
 from log_config import get_logger
-from tools_proc.decisions_check import DecisionError, DecisionRequest
+from tools_proc.decisions_check import DecisionError, DecisionProtectionError, DecisionRequest
 
 logger = get_logger(__name__)
 
@@ -53,7 +53,7 @@ def register_tools(mcp, decisions):
     @mcp.tool()
     async def decisions_check(
         input: str | list[dict], questions: list[dict], model: str = "auto",
-        ai_name: str = "auto", ai_model: str = "auto", timeout_sec: float = 60,
+        ai_name: str = "auto", ai_model: str = "auto", timeout_sec: float = 60, project_path: str | None = None,
     ) -> dict:
         """テキスト・画像をAIで判断する。会話履歴やツール実行は持たない。
 
@@ -70,6 +70,7 @@ def register_tools(mcp, decisions):
         type=predicate は真の確率、choice はchoices=[{value,description}]、
         score はlevels=[{label,description}]を指定する。nameは一意。
         input: テキスト、またはuserメッセージ配列（input_text / input_image）。
+        project_path: 保護設定を引くサーバー上の絶対パス。省略時は設定上のプロジェクト。
         画像はdata:image/...;base64,...のみ。URLやファイルIDは不可。
         戻り値はstatus/message/data。data.answersは共通形式。
         OAuth / FreeAI / Geminiの確率は生成モデルの推定で、Decisions APIと同じ校正値ではない。
@@ -77,10 +78,12 @@ def register_tools(mcp, decisions):
         if not decisions.get_availability_status()["available"]:
             raise ToolError(decisions.get_availability_status()["message"])
         try:
-            return await decisions.実行(DecisionRequest(input=input, questions=questions, model=model, ai_name=ai_name, ai_model=ai_model, timeout_sec=timeout_sec))
+            return await decisions.実行(DecisionRequest(input=input, questions=questions, model=model, ai_name=ai_name, ai_model=ai_model, timeout_sec=timeout_sec, project_path=project_path))
         except ValidationError as exc:
             errors = exc.errors(include_input=False, include_context=False, include_url=False)
             raise ToolError("AI判断の入力が不正です: " + json.dumps(errors, ensure_ascii=False)) from None
+        except DecisionProtectionError as exc:
+            raise ToolError(f"{exc.code}: {exc}") from None
         except DecisionError as exc:
             raise ToolError(str(exc)) from None
 
@@ -122,6 +125,8 @@ def create_router(decisions) -> APIRouter:
             })
         try:
             return await decisions.実行(request)
+        except DecisionProtectionError as exc:
+            return JSONResponse(status_code=400, content={"status": "NG", "message": str(exc), "code": exc.code, "data": None})
         except DecisionError as exc:
             return JSONResponse(status_code=400, content={"status": "NG", "message": str(exc), "data": None})
 

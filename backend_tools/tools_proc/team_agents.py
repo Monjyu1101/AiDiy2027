@@ -102,6 +102,10 @@ class TeamAgents:
         （相談・計画 / 実施 / 評価・改善）、TASK 側は投入する Aタスクの内部フェーズ
         （準備 / 各ステップ / 最終確認）に対応する。
         """
+        # 明示指定は内部 HTTP へ転送する前にも検査。省略時の補完結果は TaskTeam 側で検査する。
+        from .input_protection import check_input
+        if rejection := check_input((project_path or "").strip(), prompt):
+            return rejection
         prompt = (prompt or "").strip()
         member_id = (member_id or "").strip() or "admin"
         if not prompt:
@@ -136,6 +140,7 @@ class TeamAgents:
             return {
                 "status": "NG",
                 "message": str(data.get("message") or "backend_taskteam への依頼投入に失敗しました。"),
+                **({"code": data["code"]} if data.get("code") in {"PROTECTED_INPUT", "PROTECTION_UNAVAILABLE"} else {}),
                 "要員ID": member_id,
             }
 

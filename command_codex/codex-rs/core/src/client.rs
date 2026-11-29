@@ -1325,6 +1325,14 @@ impl ModelClient {
         include_internal: bool,
     ) -> Result<ResponsesApiRequest> {
         let mut input = prompt.get_formatted_input_for_request(model_info);
+        let protected = responses_metadata
+            .aidiy_project
+            .as_deref()
+            .map(crate::aidiy_security::values)
+            .transpose()?
+            .unwrap_or_default();
+        crate::aidiy_security::protect_items(&mut input, &protected);
+        let instructions = crate::aidiy_security::redact(&prompt.base_instructions.text, &protected);
         if !self.reasoning_effort_override_enabled(model_info) {
             // Unsupported models and disabled overrides must also accept saved history.
             // Filter only the request copy; persisted history remains unchanged.
@@ -1366,13 +1374,13 @@ impl ModelClient {
         } else {
             Some(create_tools_raw_json_for_responses_api(&prompt.tools)?.into())
         };
-        if !prompt.base_instructions.text.is_empty() {
+        if !instructions.is_empty() {
             let mut instructions = ContextualUserFragment::into(BaseInstructionsFragment(
-                prompt.base_instructions.text.clone(),
+                instructions.to_string(),
             ));
             instructions.set_id(Some(ResponseItemId::with_suffix(
                 "msg",
-                Uuid::new_v5(&prefix_namespace, prompt.base_instructions.text.as_bytes()),
+                Uuid::new_v5(&prefix_namespace, instructions.as_bytes()),
             )));
             prefix.push(instructions);
         }

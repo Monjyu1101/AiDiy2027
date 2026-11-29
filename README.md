@@ -6,6 +6,7 @@
 
 詳細設計や実装ルールは次を参照してください。
 
+- [A保護：AI 送信前の文字列保護](./_AIDIY/knowledge/共通,A保護.md)（設定・一時解除・適用範囲）
 - [AGENTS.md](./AGENTS.md)
 - [backend_server/AGENTS.md](./backend_server/AGENTS.md)
 - [command_hermes/AGENTS.md](./command_hermes/AGENTS.md)

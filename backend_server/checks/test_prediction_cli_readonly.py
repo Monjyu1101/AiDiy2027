@@ -49,11 +49,12 @@ MODULES = {
 }
 with patch.dict(sys.modules, MODULES):
     cli = load_module("prediction_readonly_cli_under_test", CORE / "AIコード_cli.py")
-    agents = load_module("prediction_readonly_agents_under_test", ROOT / "backend_tools" / "tools_proc" / "code_agents.py")
+    agents = load_module("tools_proc.prediction_readonly_agents_under_test", ROOT / "backend_tools" / "tools_proc" / "code_agents.py")
 
 
 class PredictionReadonlyCommandTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
+        self.enterContext(patch.object(sys, "path", [str(ROOT / "backend_tools"), *sys.path]))
         self.modules = patch.dict(sys.modules, {**MODULES,
             "AIコア.AIコードCLI権限": load_module("cli_permissions_under_test", CORE / "AIコードCLI権限.py")})
         self.modules.start()

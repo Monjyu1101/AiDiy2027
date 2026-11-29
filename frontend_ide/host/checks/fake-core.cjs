@@ -20,7 +20,7 @@ function core(defaultSettings = {}, extraModels = {}) {
   };
   const defaults = { CODE_AI1_NAME: 'aidiy_hermes', CODE_AI1_MODEL: 'openai_oauth/gpt-6.2-sol', ...defaultSettings };
   let unavailable = false, hold = false, holdCancel = false;
-  let catalogWait;
+  let catalogWait, protectedInput;
   class Socket {
     readyState = 0; bufferedAmount = 0; sent = [];
     constructor(url) {
@@ -44,7 +44,12 @@ function core(defaultSettings = {}, extraModels = {}) {
       } else if (packet.メッセージ識別 === 'input_text') {
         const output = sockets.findLast(socket => socket.channel === '1' && socket.session === this.session && socket.readyState === 1);
         queueMicrotask(() => {
-          output.emit({ メッセージ識別: 'input_text', メッセージ内容: packet.メッセージ内容 });
+          if (protectedInput && packet.メッセージ内容.includes(protectedInput)) {
+            this.emit({ メッセージ識別: 'error', エラーコード: 'PROTECTED_INPUT', メッセージ内容: '保護文字列が含まれています。', 入力要求ID: packet.入力要求ID });
+            output.emit({ メッセージ識別: 'output_end', 実行中: false, navigationRequestId: packet.navigationRequestId, navigationStatus: 'failed' });
+            return;
+          }
+          output.emit({ メッセージ識別: 'input_text', メッセージ内容: packet.メッセージ内容, 入力要求ID: packet.入力要求ID });
           output.emit({ メッセージ識別: 'output_stream', メッセージ内容: '\x02', ...(packet.実行状態通知 ? {実行中:true} : {}) });
           output.emit({ メッセージ識別: 'output_stream', メッセージ内容: '日本語の進捗' });
           if (hold) return;
@@ -75,7 +80,7 @@ function core(defaultSettings = {}, extraModels = {}) {
     if (String(url).endsWith(encodeURI('設定'))) Object.assign(session.settings, body.モデル設定);
     return { ok: true, json: async () => ({ status: 'OK', data: { available_models: { code_models: models }, モデル設定: session?.settings || defaults } }) };
   };
-  return { sockets, requests, sessions, Socket, request, set unavailable(value) { unavailable = value; }, set hold(value) { hold = value; }, set holdCancel(value) { holdCancel = value; }, set catalogWait(value) { catalogWait = value; },
+  return { sockets, requests, sessions, Socket, request, set unavailable(value) { unavailable = value; }, set hold(value) { hold = value; }, set holdCancel(value) { holdCancel = value; }, set catalogWait(value) { catalogWait = value; }, set protectedInput(value) { protectedInput = value; },
     install(t) {
       const originalSocket = global.WebSocket; global.WebSocket = Socket;
       t.after(() => { global.WebSocket = originalSocket; });

@@ -49,6 +49,7 @@ test('Code 拡張: 本文上限の日本語履歴をプロジェクトだけに�
       if (name === './file-attachments') return require('../out/file-attachments.cjs');
       if (name === 'vscode') return vscode;
       if (name === './conversation-store') return store;
+      if (name === './protected-input') return { 保護入力検査: () => undefined };
       if (name === './input-prediction') return require('../out/input-prediction.cjs');
       if (name === './code-connection') return { CodeConnection: class { start() {} dispose() {} }, コード選択: value => ({ provider: value.provider, model: value.model }) };
       if (name === './model-preferences') return { モデル保存先: () => 'model.json', コードモデル読込() {}, コード設定保存先: () => 'options.json', 検証回数読込() {} };
@@ -101,6 +102,7 @@ test('Code 拡張: 接続状態ごとのモデル保存・復元、Hermes実行�
       if(name==='./file-attachments') return require('../out/file-attachments.cjs');
       if(name==='vscode') return vscode;
       if(name==='./code-connection') { const actual = require('../out/code-connection.cjs'); return { ...actual, CodeConnection: class extends actual.CodeConnection { constructor(...args) { args[3] = url => new global.WebSocket(url); super(...args); } } }; }
+      if(name==='./protected-input') return { 保護入力検査: () => undefined };
       if(name==='./input-prediction') return require('../out/input-prediction.cjs');
       if(name==='./model-preferences') return {
         モデル保存先:()=> 'online.json', コードモデル読込:(file='online.json')=>preferences.get(file),
@@ -299,7 +301,7 @@ test('Code 拡張添付: 信頼済みonlineの現scopeだけ送信、echo画像�
   }
   const dependencies = { './workspace-folder': { usableFolder: folder => folder?.uri.scheme === 'file', folderRequired: '先にプロジェクトフォルダを開いてください' }, './extension-installation': { extensionCoreConnection: () => ({ backend: 'http://127.0.0.1:18091', authorization: () => ({}) }) }, vscode, './vscode-html': { developmentHtml: () => '' }, './file-attachments': require('../out/file-attachments.cjs'),
     './code-connection': { CodeConnection: Connection, コード選択: value => ({ provider: value.provider || '', model: value.model || '' }) },
-    './input-prediction': { InputPrediction: class { sync() {} clear() {} } }, './protocol': require('../out/protocol.cjs'),
+    './protected-input': { 保護入力検査: () => undefined }, './input-prediction': { InputPrediction: class { sync() {} clear() {} } }, './protocol': require('../out/protocol.cjs'),
     './model-preferences': { モデル保存先: () => 'model', コードモデル読込() {}, コード設定保存先: () => 'options', 検証回数読込() {} },
     './conversation-store': { ...require('../out/conversation-store.cjs'), 会話保存先() {}, 会話一覧: () => [], 会話書込() {} },
     '../aidiy_code/src/offline': { ...require('../out/offline.cjs'), オフライン選択: () => ({ provider: 'aidiy_hermes', model: 'same' }), オフラインモデル保存先: () => 'offline' },

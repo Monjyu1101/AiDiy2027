@@ -98,6 +98,10 @@ SQLite / PostgreSQL は既定 read-only。書き込みが必要でも、まず�
 
 `aidiy_team_agents.submit`は`Aチーム依頼`を`状態=準備開始`で追加する。依頼IDはbackend_taskteamが`TR`＋8桁で自動採番するため指定できない。`member_id`（要員ID、既定`admin`）はAチーム要員の要員IDで、候補は`get_member_list`で確認する。`project_path` / `team_ai_name` / `task_ai_name`と、`team_ai_model_plan` / `_do` / `_check`、`task_ai_model_plan` / `_do` / `_check`は通常は指定不要（null）で、未指定時はbackend_taskteamがAIチーム_依頼編集ダイアログの新規時と同じ条件、つまり要員IDの更新最終レコードの値を引き継ぎ、レコードが無ければ規定値（`AiDiy_key.json`の`CODE_BASE_PATH` / `TEAM_AI_*` / `TASK_AI_*`）を使う。登録後はbackend_taskteamの監視ループ（5秒間隔）が`aidiy_task_agents`へ投入するため、AIタスクを直接作る場合は`aidiy_task_agents`を使う。
 
+## AI 呼び出しの A保護
+
+Code Agents・Chat LLM・Task / Team の依頼、AI判断では対象プロジェクトの有効な保護文字列を検査する。拒否は MCP ではツールエラー、REST では `PROTECTED_INPUT` で識別できる。互換 Chat Completions では HTTP 400 を返し、ストリームも開始しない。入力予測では既存履歴の送信コピーを伏せ、原本を変えない。[A保護](./共通,A保護.md) を参照。
+
 ## MCP トランスポート（3種類）と REST API
 
 接続方式・URL・一覧取得APIは [アクセスインターフェース](./backend_tools,構成.md#アクセスインターフェース) に集約する。CLIへの登録は [Code CLI MCP設定](./command_hermes,backend_tools,CodeCLI_MCP設定.md) を参照する。

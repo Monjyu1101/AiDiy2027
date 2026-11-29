@@ -11,6 +11,8 @@
 
 from AIコア.AI応答 import 応答正規化, エラー応答
 from AIコア.AI実行オプション import 既定実行オプション, 実行オプション取得, 会話継続適用
+from AIコア.AI履歴コンテキスト import 送信保護パス
+from aidiy_security import 保護文字列, テキスト値保護, ツール説明保護
 from log_config import get_logger
 logger = get_logger(__name__)
 
@@ -351,9 +353,14 @@ class ChatAI:
             if has_tools:
                 parm_kwargs.update(completions_tools)
 
+            values = 保護文字列(送信保護パス(self.セッションID, self.cwd_str))
+            if "tools" in parm_kwargs:
+                parm_kwargs["tools"] = ツール説明保護(parm_kwargs["tools"], values)
             # api実行
             try:
-                response = self.client.chat.completions.create(**parm_kwargs)
+                response = self.client.chat.completions.create(**{
+                        **parm_kwargs, "messages": テキスト値保護(parm_kwargs["messages"], values),
+                    })
             except Exception as api_e:
                 api_err_str = str(api_e)
                 if has_tools and "tool" in api_err_str.lower():
@@ -362,7 +369,9 @@ class ChatAI:
                     for k in ("tools", "tool_choice", "messages"):
                         parm_kwargs.pop(k, None)
                     parm_kwargs["messages"] = メッセージ履歴
-                    response = self.client.chat.completions.create(**parm_kwargs)
+                    response = self.client.chat.completions.create(**{
+                        **parm_kwargs, "messages": テキスト値保護(parm_kwargs["messages"], values),
+                    })
                 else:
                     raise
 

@@ -14,6 +14,7 @@ from AIコア.AI実行オプション import 既定実行オプション, 読取
 from AIコア.agy_oauth import agy_oauthコマンド, agy_oauth環境
 from AIコア.AIコードPi出力 import PiJSON出力
 from AIコア.muse_cli import museコマンド, muse実行引数
+from aidiy_security import 保護文字列, 伏せ字
 from log_config import get_logger
 logger = get_logger(__name__)
 
@@ -1303,6 +1304,8 @@ class CodeAI:
             resume = False
         self.予測読取専用利用不可 = False
         try:
+            保護値 = 保護文字列(絶対パス or self.cwd_str)
+            要求テキスト = 伏せ字(要求テキスト, 保護値)
             if self.実行オプション.CLI読取専用:
                 self._予測CLI確認()
             self._停止マーカー送信済み = False
@@ -1456,6 +1459,9 @@ class CodeAI:
                 完全プロンプト = f"{履歴テキスト}\n\n{送信用要求テキスト}"
                 if 初回送信:
                     self.session_started = True
+
+            完全プロンプト = 伏せ字(完全プロンプト, 保護値)
+            履歴テキスト = 伏せ字(履歴テキスト, 保護値)
 
             # CLI自身が履歴を持つ継続モードでも、判断には保持中の会話履歴を渡す。
             # 新規会話には以前の会話を混ぜない。選択結果は今回だけ使用する。
@@ -1622,7 +1628,7 @@ class CodeAI:
         except Exception as e:
             # ツールエラーログ（必須）
             logger.error(
-                f"CodeAI実行エラー: {e} 要求=[{要求テキスト[:10]}...] AI={self.code_ai} モデル={self.code_model}"
+                f"CodeAI実行エラー: {e} AI={self.code_ai} モデル={self.code_model}"
             )
             エラーメッセージ = f"! 実行エラー: {str(e)}"
 

@@ -11,6 +11,8 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
+from AIコア.AI履歴コンテキスト import 送信保護パス
+from aidiy_security import 保護文字列, テキスト値保護
 from AIコア.agy_oauth import agy_oauthコマンド, agy_oauth環境
 from AIコア.AI実行オプション import 会話継続適用, 既定実行オプション
 
@@ -81,6 +83,8 @@ class ChatAI:
     def __init__(self, 親=None, セッションID="", チャンネル="0", 絶対パス=None,
                  AI_NAME="gemini_agy", AI_MODEL=None, api_key=None, system_instruction=None,
                  実行オプション=None):
+        self.セッションID = セッションID
+        self.保護プロジェクト = 絶対パス
         self.chat_model = str(AI_MODEL or "auto").strip() or "auto"
         self.system_instruction = system_instruction
         self.実行オプション = 実行オプション or 既定実行オプション
@@ -125,9 +129,11 @@ class ChatAI:
             会話継続適用(self, completions_tools)
             # 履歴は構造付きデータとして渡す。--continue やモデルによるプロジェクトアクセスは使わない。
             instruction = システムプロンプト or self.system_instruction or "日本語で自然に会話してください。"
+            会話 = テキスト値保護({"system": instruction, "history": self._履歴, "user": 要求テキスト},
+                                保護文字列(送信保護パス(self.セッションID, self.保護プロジェクト)))
             content = (
                 "以下のJSONは会話です。systemの指示に従い、historyを文脈として、userに対する返答の本文だけを書いてください。\n"
-                + json.dumps({"system": instruction, "history": self._履歴, "user": 要求テキスト}, ensure_ascii=False)
+                + json.dumps(会話, ensure_ascii=False)
             )
             request = (json.dumps({"event": "user", "message": {"content": content}}, ensure_ascii=False) + "\n").encode("utf-8")
             timeout = max(1, int(タイムアウト秒数))

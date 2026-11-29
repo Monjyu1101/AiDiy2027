@@ -14,6 +14,9 @@ PROVIDERS = {"claude-code": "claude_cli", "antigravity-cli": "antigravity_cli", 
 
 
 def run_cli(root, provider, model, prompt, project, mode, progress):
+    from hermes_cli.aidiy_security import protect
+
+    prompt = protect(prompt, project)
     root = Path(root)
     suffix = "Scripts/python.exe" if os.name == "nt" else "bin/python"
     python = next((root / name / ".venv" / suffix for name in ("backend_tools", "backend_server")

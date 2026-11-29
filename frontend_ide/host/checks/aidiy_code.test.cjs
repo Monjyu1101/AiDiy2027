@@ -682,3 +682,44 @@ test('Code既定保存先: プロジェクトごとのモデルと検証回数�
     finally { await stream.close();await app.close(); }
   }
 });
+
+test('Code: 別ホストの Core が保護入力を拒否すると、受付・履歴保存をせずに再送できる', async t => {
+ const backend = require('./fake-core.cjs').core(); backend.install(t);
+ const secret='fixture-protected-remote';backend.protectedInput=secret;
+ const app=await 単独起動(process.cwd(),'http://127.0.0.1:18091',{}),stream=await connect(app);
+ try {
+  await stream.wait(p=>p.type==='state'&&p.接続済み);
+  assert.equal((await post(app,{メッセージ識別:'input_text',メッセージ内容:secret})).status,200);
+  await stream.wait(p=>p.エラーコード==='PROTECTED_INPUT');
+  assert.ok(!stream.packets.some(p=>p.type==='accepted'));
+  assert.ok(!JSON.stringify(stream.packets).includes(secret));
+  const ok=await post(app,{メッセージ識別:'input_text',メッセージ内容:'テスト用の入力'});
+  assert.equal(ok.status,200);
+  const complete=await stream.wait(p=>p.type==='state'&&!p.実行中&&p.メッセージ.some(m=>m.種別==='assistant'));
+  assert.equal(complete.メッセージ.filter(m=>m.種別==='user').map(m=>m.本文).join(''), 'テスト用の入力');
+ } finally { await stream.close();await app.close(); }
+});
+
+test('Code: ローカルの保護入力はオフライン CLI を起動せず、履歴にも載せない', async t => {
+ const backend = require('./fake-core.cjs').core(); backend.install(t);
+ const home=mkdtempSync(join(preferences,'security-home-')), project=join(home,'project');
+ const cfg=join(home,'.aidiy','security');mkdirSync(project);mkdirSync(cfg,{recursive:true});
+ const envKey=process.platform==='win32'?'USERPROFILE':'HOME', old=process.env[envKey];process.env[envKey]=home;
+ t.after(()=>{if(old===undefined)delete process.env[envKey];else process.env[envKey]=old;});
+ let canonical=require('node:fs').realpathSync.native(project);
+ if(process.platform==='win32')canonical=canonical.replaceAll('\\','/').toLowerCase();
+ const file=join(cfg,require('node:crypto').createHash('sha256').update(canonical).digest('hex')+'.json');
+ const secret='only-fixture-production-id';
+ writeFileSync(file,JSON.stringify({形式:1,更新版:'1',文字列:[{id:'1',値:secret}]}));
+ const jobs=[];
+ const app=await start(project,'http://127.0.0.1:18091',{offline:true},join(home,'model.json'),
+  (_root,_project,_model,text)=>{jobs.push(text);return {完了:Promise.resolve({終了コード:0}),停止(){}};}), stream=await connect(app);
+ try {
+  const denied=await post(app,{メッセージ識別:'input_text',メッセージ内容:secret});
+  assert.equal(denied.status,400);
+  assert.equal((await denied.json()).code,'PROTECTED_INPUT');
+  assert.equal(jobs.length,0);assert.ok(!JSON.stringify(stream.packets).includes(secret));
+  assert.equal((await post(app,{メッセージ識別:'input_text',メッセージ内容:'安全なテスト値'})).status,200);
+  assert.deepEqual(jobs,['安全なテスト値']);
+ } finally { await stream.close();await app.close(); }
+});

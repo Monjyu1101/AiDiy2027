@@ -127,7 +127,11 @@ def _summarize_arguments(arguments: dict, max_keys: int = 3) -> str:
 
 
 async def _logged_call_tool(self: MCPServer, name: str, arguments: dict, context=None):
-    要約 = "[日誌引数は非表示]" if self.name == tools_diary_control.NAME else _summarize_arguments(arguments)
+    if name in {"code_agents_run", "chat_llms_run", "task_agents_submit", "team_agents_submit", "decisions_check"}:
+        # 保護チェック前に依頼の原文がログに残らないようにする。
+        要約 = "[AI依頼の引数は非表示]"
+    else:
+        要約 = "[日誌引数は非表示]" if self.name == tools_diary_control.NAME else _summarize_arguments(arguments)
     logger.info("ツール呼び出し: %s / %s (%s)", self.name, name, 要約)
     try:
         return await _original_mcpserver_call_tool(self, name, arguments, context)

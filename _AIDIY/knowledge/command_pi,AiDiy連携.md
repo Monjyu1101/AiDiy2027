@@ -109,6 +109,10 @@
 - Navi・予測候補から `codex_cli/same` などの外部CLIモデルを除く。実行側でも同じ制約を検査し、通常実行への退避は行わない。
 - 更新後はDiagでモデル一覧を書き込み直し、起動中のCore / Tools / Naviを再起動して候補・実行コードを反映する。
 
+## A保護
+
+`aidiy_pi` はセッションの作業フォルダの設定を読み、LLM へ送る直前の本文・ツール入出力や、外部 CLI に渡すテキストを伏せる。使用するプロバイダー拡張では送信前に `onPayload` を呼び、その戻り値を使うこと。設定と対象外は [A保護](./共通,A保護.md) を参照。
+
 ## AIコア / Tools / Diag
 
 - Code 実行は `backend_server/AIコア/AIコード_cli.py` の `aidiy_pi` 経路。cmd.exe を経由せず node で入口を直接起動し、`--no-session --mode json -p --model <provider/model | same>` で実行する。完全プロンプトは Hermes と同じく UTF-8 標準入力で渡し、会話履歴は AiDiy 側が毎回送る。

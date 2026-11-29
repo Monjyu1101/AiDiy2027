@@ -365,6 +365,10 @@ Args:
     # 実行（aidiy_chat_llms: code_agents 互換インターフェース）
     # ------------------------------------------------------------------ #
 
+    def check_input_protection(self, project_path, *texts):
+        from .input_protection import check_input
+        return check_input(self._resolve_project_path(project_path), *texts)
+
     async def run_async(
         self,
         prompt: str,
@@ -393,6 +397,9 @@ Args:
              "tool_trace": [...], "turns": ..., ...}
         """
         self._setup_sys_path()
+
+        if rejection := self.check_input_protection(project_path, prompt, system_instruction):
+            return rejection
 
         resolved_path = self._resolve_project_path(project_path)
         ai_name, ai_model = self._resolve_ai_params(ai_name, ai_model)
@@ -714,6 +721,15 @@ Args:
                 turns.append((role, text, images))
 
         system_instruction = "\n".join(system_parts) if system_parts else None
+        # 認証情報や添付データではなく、API の会話テキストを検査する。
+        tool_args = [
+            tc["function"].get("arguments")
+            for m in (messages or []) if isinstance(m, dict) and isinstance(m.get("tool_calls"), list)
+            for tc in m["tool_calls"] if isinstance(tc, dict) and isinstance(tc.get("function"), dict)
+        ]
+        if rejection := self.check_input_protection(resolved_path, system_instruction, *(t for _, t, _ in turns), *tool_args):
+            return {**rejection, "content": rejection["result"], "ai_name": ai_name, "ai_model": ai_model}
+
 
         # 最後のメッセージを要求テキスト・添付画像とし、それ以前を会話履歴にする。
         # （tool calling の 2 巡目では末尾が role="tool" の結果になるため、

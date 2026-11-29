@@ -349,11 +349,11 @@ function receive(packet) {
       custom.value = provider.value === state.provider ? state.model || '' : '';
       catalogBusy.value = false; catalogReady.value = true;
     }
-  } else if (['modelCatalogError', 'transportError', 'error'].includes(packet.type)) {
+  } else if (['modelCatalogError', 'transportError', 'error'].includes(packet.type) || packet.エラーコード === 'PROTECTED_INPUT') {
     if (packet.type !== 'modelCatalogError') { cancelPrediction(); predictionReply = false; predictionFailed = true; }
     if (packet.type !== 'modelCatalogError') replyFold.failed();
     if (packet.type === 'modelCatalogError' && (!picker.value || (packet.provider || '') !== catalogProvider)) return;
-    error.value = packet.message || packet.error || '処理に失敗しました。'; pending.value = false; catalogBusy.value = false;
+    error.value = packet.message || packet.error || packet.メッセージ内容 || '処理に失敗しました。'; pending.value = false; catalogBusy.value = false;
     stopPending.value = false; autoPending.value = false;
     if (packet.type === 'modelCatalogError') catalogReady.value = false;
     arrivals.cancelReservation();

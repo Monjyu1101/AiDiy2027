@@ -10,7 +10,7 @@
 
 ## 構成と切り替え
 
-判断ロジックと入力・応答検証は `backend_server/AIコア/AI判断*.py` に置く。`backend_tools/tools_proc/decisions_check.py` はインポートの接続、`tools_decisions.py` はMCP / HTTPの公開だけを担当する。会話履歴やツール呼び出しは持たない。
+判断ロジックと入力・応答検証は `backend_server/AIコア/AI判断*.py` に置く。`backend_tools/tools_proc/decisions_check.py` はインポートの接続、`tools_decisions.py` はMCP / HTTPの公開だけを担当する。会話履歴やツール呼び出しは持たない。 `project_path` で対象プロジェクトの絶対パスを指定できる。入力・設問にそのプロジェクトの有効な保護文字列が含まれる場合は、AI を呼び出さず `PROTECTED_INPUT` を返す。
 
 | model指定 | 実装 | 通信・認証 |
 |---|---|---|

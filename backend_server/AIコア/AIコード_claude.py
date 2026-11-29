@@ -11,6 +11,7 @@
 
 from AIコア.AI応答 import 応答正規化, エラー応答
 from AIコア.AI実行オプション import 既定実行オプション
+from aidiy_security import 保護文字列, 伏せ字, テキスト値保護
 from log_config import get_logger
 logger = get_logger(__name__)
 
@@ -346,6 +347,8 @@ class CodeAI:
             resume = False
         try:
             self._停止マーカー送信済み = False
+            保護値 = 保護文字列(絶対パス or self.base_abs_path)
+            要求テキスト = 伏せ字(要求テキスト, 保護値)
             aidiy_prompt = self._aidiy参照プロンプト取得(絶対パス)
             # 添付ファイルを後段で埋め込むためのブロックを準備（ログには含めない）
             attachment_block = ""
@@ -414,6 +417,8 @@ class CodeAI:
             if self._強制停止要求あり():
                 await self._停止マーカー送信()
                 return "!"
+            送信用要求テキスト = 伏せ字(送信用要求テキスト, 保護値)
+            最終要求テキスト = 伏せ字(最終要求テキスト, 保護値)
             # CLIと同じ判断を使い、設定のautoは維持して今回のSDKオプションだけへ反映する。
             選択モデル = ""
             モデル選択失敗 = False
@@ -421,7 +426,7 @@ class CodeAI:
             if 実行モデル.lower() == "auto":
                 from AIコア.AIコードモデル選択 import select_model
                 選択モデル = await select_model(
-                    "claude_cli", self._履歴取得() if self.AIセッションID else "", 送信用要求テキスト,
+                    "claude_cli", 伏せ字(self._履歴取得(), 保護値) if self.AIセッションID else "", 送信用要求テキスト,
                 )
                 モデル選択失敗 = not 選択モデル
                 if モデル選択失敗:
@@ -475,7 +480,7 @@ class CodeAI:
                         # 初回：新規セッション作成
                         options_kwargs = {
                             "max_turns": self.base_options["max_turns"],
-                            "system_prompt": self.base_options["system_prompt"],
+                            "system_prompt": テキスト値保護(self.base_options["system_prompt"], 保護値),
                             "cwd": Path(cwd),
                             "allowed_tools": allowed_tools_list,
                             "continue_conversation": False,
@@ -487,7 +492,7 @@ class CodeAI:
                         # 継続会話：読取専用パラメータに応じてallowed_toolsを設定
                         options_kwargs = {
                             "max_turns": self.base_options["max_turns"],
-                            "system_prompt": self.base_options["system_prompt"],
+                            "system_prompt": テキスト値保護(self.base_options["system_prompt"], 保護値),
                             "cwd": Path(cwd),
                             "allowed_tools": allowed_tools_list,  # 毎回正しく設定
                             "continue_conversation": True,
@@ -613,7 +618,7 @@ class CodeAI:
         except Exception as e:
             # ツールエラーログ（必須）
             セッションID_str = (self.セッションID[:10] + '...') if self.セッションID else '新規'
-            logger.error(f"ClaudeSDK実行エラー: {e} 要求=[{要求テキスト[:10]}...] セッション={セッションID_str}")
+            logger.error(f"ClaudeSDK実行エラー: {e} セッション={セッションID_str}")
             エラーメッセージ = f"! 実行エラー: {str(e)}"
 
             return エラーメッセージ

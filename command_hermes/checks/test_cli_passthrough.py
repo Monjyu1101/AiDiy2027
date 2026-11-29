@@ -7,12 +7,14 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 ENTRY = ROOT / "cli_main.py"
 tree = ast.parse(ENTRY.read_text(encoding="utf-8"))
 cls = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "HermesCLI")
@@ -91,6 +93,28 @@ class PassthroughTests(unittest.TestCase):
                 "provider": "copilot_cli", "model": "same", "prompt": "確認して", "project": temp, "mode": "read-only",
             })
             progress.assert_called_once_with("進行中")
+
+
+    def test_shared_rules_apply_at_hermes_api_boundary(self):
+        import hermes_main  # Sets up the same module layout as the CLI.
+        from agent import chat_completion_helpers as helpers
+        from hermes_cli import aidiy_security
+
+        with tempfile.TemporaryDirectory() as work, patch.object(Path, "home", return_value=Path(work)):
+            project = Path(work) / "project"
+            project.mkdir()
+            _, file = aidiy_security._module.プロジェクト識別(project)
+            aidiy_security._module.保存(file, [
+                {"id": "1", "値": "192.0.2.11"}, {"id": "2", "値": "prod-fixture-key"},
+            ])
+            transcript = [{"role": "user", "content": "192.0.2.11 prod-fixture-key test-fixture-key"}]
+            provider = SimpleNamespace(provider="fixture", base_url="https://fixture.invalid", session_id="fixture")
+            def fake_builder(agent, messages, tools):
+                return {"messages": messages}
+            with patch.object(Path, "cwd", return_value=project), patch.object(helpers, "_build_api_kwargs_for_mode", fake_builder):
+                wire = helpers.build_api_kwargs(provider, transcript)
+            self.assertEqual(wire["messages"][0]["content"], "********** **************** test-fixture-key")
+            self.assertTrue(transcript[0]["content"].startswith("192.0.2.11 "))
 
 
 if __name__ == "__main__":

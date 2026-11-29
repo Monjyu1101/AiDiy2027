@@ -132,7 +132,12 @@ class DailyTokenRotator:
 
 def is_internal_credential_path(path):
     """汎用ファイル API へ資格情報を公開しない（別名 symlink も確認）。"""
-    for candidate in (os.fspath(path), os.path.realpath(path)):
+    # A保護の原文は専用管理 API でも読み出さない。汎用ファイル経路からも拒否する。
+    protected_dir = (Path.home() / ".aidiy" / "security").resolve()
+    resolved_path = os.path.realpath(path)
+    if Path(resolved_path).is_relative_to(protected_dir):
+        return True
+    for candidate in (os.fspath(path), resolved_path):
         name = candidate.replace("\\", "/").rsplit("/", 1)[-1].casefold()
         # Windows の末尾点/空白・代替データストリーム表記も同じ資格情報を指す。
         name = name.split(":", 1)[0].rstrip(" .")

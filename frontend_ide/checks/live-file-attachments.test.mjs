@@ -78,7 +78,7 @@ async function fixture(t, host = false, providerError = '') {
     '../../../host/src/file-attachments': attachments, '../添付ファイル/ファイル送信.js': files,
     '../添付ファイル/チャット添付.vue': Attachment,
     '../下書き連携/下書き受け渡し.js': { createDraftReceiver: () => ({ mount: noop, publish: noop, dispose: noop }) },
-    '../コード/会話到着演出': { chatArrival: () => ({ reset: noop, dispose: noop, show: noop }) },
+    '../コード/会話到着演出': { chatArrival: () => ({ reset: noop, dispose: noop, show: noop, reserve: noop, cancelReservation: noop }) },
     '../コード/パネル表示切替.vue': {}, '../共通表示/状態バー.vue': {}, '../ターミナル/開始表示.vue': {}, '../../dialog/共通ダイアログ.vue': {},
   };
   const module = { exports: {} };
@@ -195,4 +195,23 @@ test('Live: 実protocolで音声準備のエラーが届いたら、代替接続
   assert.equal(f.sent.at(-1).packet.Live準備確認, true);
   assert.ok(f.sent.every(({ packet }) => packet.モデル設定.LIVE_AI_NAME === 'freeai_live'));
   assert.ok(f.sockets.every(socket => socket.readyState === 3));
+});
+
+for (const host of [false, true]) test(`Live: 保護入力で拒否された下書きを復元し、会話に追加しない (${host?'拡張':'単独/IDE'})`, async t => {
+  const f = await fixture(t, host), draft = ' fixture-only-protected ';
+  f.data.prompt.value = draft; f.data.submit();
+  const event = f.sent.findLast(item => item.packet.メッセージ識別 === 'input_text');
+  assert.ok(event.packet.入力要求ID);
+  assert.equal(event.packet.メッセージ内容, draft);
+  assert.equal(f.data.prompt.value, '');
+  event.socket.emit({ メッセージ識別: 'error', メッセージ内容: '保護文字列が含まれています。',
+    セッションID: f.session(), エラーコード: 'PROTECTED_INPUT', 入力要求ID: event.packet.入力要求ID });
+  assert.equal(f.data.prompt.value, draft);
+  assert.match(f.data.error.value, /保護文字列が含まれています/);
+  assert.equal(f.data.messages.value.length, 0);
+  f.data.prompt.value = '安全な入力'; f.data.submit();
+  const safe = f.sent.findLast(item => item.packet.メッセージ識別 === 'input_text').packet;
+  f.socket('0').emit({ ...safe });
+  assert.equal(f.data.prompt.value, '');
+  assert.equal(f.data.messages.value.at(-1).text, '安全な入力');
 });

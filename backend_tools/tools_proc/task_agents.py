@@ -97,6 +97,10 @@ class TaskAgents:
         モデルはフェーズごとに指定する。ai_model_plan（準備＝明細分解）/ ai_model_do
         （各ステップの実行）/ ai_model_check（終了時の最終確認）。
         """
+        # 明示指定は内部 HTTP へ転送する前にも検査。省略時の補完結果は TaskTeam 側で検査する。
+        from .input_protection import check_input
+        if rejection := check_input((project_path or "").strip(), prompt):
+            return rejection
         prompt = (prompt or "").strip()
         user_id = (user_id or "").strip() or "admin"
         task_id = (task_id or "").strip()
@@ -126,6 +130,7 @@ class TaskAgents:
             return {
                 "status": "NG",
                 "message": str(data.get("message") or "backend_taskteam へのタスク投入に失敗しました。"),
+                **({"code": data["code"]} if data.get("code") in {"PROTECTED_INPUT", "PROTECTION_UNAVAILABLE"} else {}),
                 "利用者ID": user_id,
             }
 

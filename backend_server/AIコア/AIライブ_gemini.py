@@ -9,6 +9,7 @@
 # https://github.com/monjyu1101/AiDiy2027
 # -------------------------------------------------------------------------
 
+from aidiy_security import JSONテキスト保護, 保護, 保護文字列, 伏せ字, ツール説明保護
 from log_config import get_logger
 logger = get_logger(__name__)
 
@@ -338,6 +339,7 @@ class LiveAI:
         外部からのテキスト送信が可能
         """
         try:
+            text = 保護(text, getattr(self, "保護プロジェクト", lambda: None)())
             # データ存在チェック
             if not (text and text.strip()):
                 self._logger.error(f"テキスト送信:データなし text='{text}' length={len(text) if text else 0}")
@@ -762,6 +764,7 @@ class LiveAI:
             pass
             
             # システム指示
+            values = 保護文字列(getattr(self, "保護プロジェクト", lambda: None)())
             instructions = self.SYSTEM_INSTRUCTION
             
             # システム設計資料を取得してシステム指示に追加
@@ -856,8 +859,10 @@ class LiveAI:
                     # https://aistudio.google.com/docs/live-api/capabilities#change-voice-and-language
                     **({} if self._gemini_38_live else {"language_code": "ja-JP"}),
                 ),
-                system_instruction=types.Content(parts=[types.Part(text=instructions)]),
-                tools=tools,
+                system_instruction=types.Content(parts=[types.Part(
+                    text=伏せ字(instructions, values),
+                )]),
+                tools=ツール説明保護(tools, values),
                 **(生成設定 if self._gemini_38_live else {"generation_config": types.GenerationConfig(**生成設定)}),
             )
         except Exception as e:
@@ -1116,7 +1121,9 @@ class LiveAI:
                             function_responses=[types.FunctionResponse(
                                 name=f_name,
                                 id=f_id,
-                                response={"result": result},
+                                response={"result": JSONテキスト保護(
+                                    result, 保護文字列(getattr(self, "保護プロジェクト", lambda: None)()),
+                                )},
                             )]
                         )
                     except Exception as e:

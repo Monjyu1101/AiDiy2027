@@ -10,6 +10,11 @@
   -------------------------------------------------------------------------
 -->
 
+<script setup lang="ts">
+import { useAuthStore } from '../stores/auth'
+const auth = useAuthStore()
+</script>
+
 <template>
   <div class="menu-view">
     <h2 class="page-title">【 管理 】</h2>
@@ -28,6 +33,10 @@
               マルチAI対話・WebSocket音声認識・画像生成・CodeAgentsによるコード支援
             </div>
           </a>
+          <router-link v-if="auth.isAdmin" class="menu-card menu-card-fixed" to="/A保護/編集">
+            <div class="menu-card-title"><span class="icon">A保</span>A保護</div>
+            <div class="menu-card-description">プロジェクト別の AI 送信文字列保護</div>
+          </router-link>
         </div>
 
         <div class="menu-hairline"></div>

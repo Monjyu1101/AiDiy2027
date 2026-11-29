@@ -41,7 +41,7 @@ function scroll() {
   if (!scrollFrame) scrollFrame = requestAnimationFrame(() => { scrollFrame = 0; if (!disposed && conversation.value) conversation.value.scrollTop = conversation.value.scrollHeight; });
 }
 const environment = new LiveEnvironment(props.config, new URL(props.base || './', location.href).href);
-let cloud, audio, connection, heartbeat, generation = 0, micGeneration = 0, disposed = false, cancelFileBatch;
+let cloud, audio, connection, heartbeat, generation = 0, micGeneration = 0, disposed = false, cancelFileBatch, lastTextInput;
 // 初期化済みソケットの切断はconnectのcatchより先に通知されるため、再接続中の保持方針を共有する。
 let preserveOnConnectionLost = false;
 const geminiLiveModel = 'gemini-3.8-live';
@@ -123,10 +123,16 @@ function receive(packet) {
   else if (type === 'output_audio') { if (props.visible !== false) audio.play(packet); }
   else if (type === 'cancel_audio') audio.cancel();
   else if (['input_text','output_text','output_request','output','recognition_input','recognition_output'].includes(type) && packet.チャンネル === '0') {
+    if (type === 'input_text' && lastTextInput?.id === packet.入力要求ID) lastTextInput = undefined;
     if (type === 'output_text' && text.trim() === '!') { error.value = 'LiveAIに送信できませんでした。再接続してください。'; return; }
     append(['input_text','recognition_input'].includes(type) ? 'user' : 'assistant', text, type);
   } else if (type === 'welcome_text') append('system', text);
   else if (type === 'error') {
+    if (packet.エラーコード === 'PROTECTED_INPUT' && lastTextInput && lastTextInput.id === packet.入力要求ID) {
+      if (!prompt.value) prompt.value = lastTextInput.draft;
+      lastTextInput = undefined;
+      arrivals.cancelReservation();
+    }
     if (['FILE_UPLOAD_FAILED', 'SOCKET_SEND_FAILED'].includes(packet.エラーコード)) {
       if (packet.セッションID && packet.セッションID !== connection?.session) return;
       cancelFileBatch?.(); fileStatus.value = '';
@@ -159,7 +165,7 @@ function connectionSelectionError() {
 }
 function disconnect(clear = true) {
   preserveOnConnectionLost = false;
-  arrivals.reset(); cancelFileBatch?.(); cancelFileBatch = undefined;
+  lastTextInput = undefined; arrivals.reset(); cancelFileBatch?.(); cancelFileBatch = undefined;
   generation++; draftGeneration.value++; draggingFiles.value = false; uploadingFiles.value = false; fileStatus.value = ''; micGeneration++; connected.value = false; busy.value = false; changing.value = false; mic.value = false; micBusy.value = false;
   clearInterval(heartbeat); heartbeat = undefined;
   connection?.send('input', 音声操作(false, false)); audio?.close(); connection?.disconnect();
@@ -222,8 +228,10 @@ function submit() {
   error.value = ''; const run = generation;
   void audio.unlock().catch(e => { if (run === generation && !disposed) error.value = e.message; });
   arrivals.reserve(input.value, prompt.value);
-  if (connection.send('input', { チャンネル: '0', メッセージ識別: 'input_text', メッセージ内容: prompt.value.trim(), 送信モード: 'Live', 出力先チャンネル: '0' })) prompt.value = '';
-  else { arrivals.cancelReservation(); error.value = '送信できませんでした。接続を確認してください。'; }
+  const id = crypto.randomUUID(), draft = prompt.value;
+  if (connection.send('input', { チャンネル: '0', メッセージ識別: 'input_text', メッセージ内容: draft, 送信モード: 'Live', 出力先チャンネル: '0', 入力要求ID: id })) {
+    lastTextInput = { id, draft }; prompt.value = '';
+  } else { arrivals.cancelReservation(); error.value = '送信できませんでした。接続を確認してください。'; }
 }
 function choice(values = {}, selected) { return selected ? Object.hasOwn(values, selected) ? selected : '' : Object.keys(values)[0] || ''; }
 function changeProvider() {

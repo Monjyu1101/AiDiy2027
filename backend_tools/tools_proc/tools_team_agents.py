@@ -13,6 +13,7 @@
 import asyncio
 import json
 from typing import Optional
+from .input_protection import raise_mcp_rejection
 
 from fastapi import APIRouter
 from pydantic import BaseModel
@@ -99,6 +100,7 @@ def register_tools(mcp_te, team_agents):
             return_work_id=return_work_id,
             request_timeout_sec=request_timeout_sec,
         )
+        raise_mcp_rejection(result)
         return json.dumps(result, ensure_ascii=False)
 
     @mcp_te.tool()

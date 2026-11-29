@@ -234,6 +234,8 @@ pub(crate) enum TurnToolSource {
 /// truth.
 #[derive(Clone, Debug)]
 pub struct CodexResponsesMetadata {
+    /// Local project path used only by the AiDiy outbound redactor.
+    pub(crate) aidiy_project: Option<std::path::PathBuf>,
     /// The private reviewer forwards recorded items through its parent's raw-event subscription.
     pub(crate) guardian_recorded_items: bool,
     /// Guardian parent reference; projected only onto a Guardian request.
@@ -285,6 +287,7 @@ impl CodexResponsesMetadata {
         window_id: String,
     ) -> Self {
         Self {
+            aidiy_project: None,
             parent_response_id: None,
             parent_routing_affinity: None,
             guardian_recorded_items: false,

@@ -20,8 +20,9 @@ import os
 from typing import Optional
 
 from AIコア.AI応答 import 応答正規化, エラー応答
-from AIコア.AI履歴コンテキスト import 履歴要求コピー, 履歴要求コンテキスト, セッション履歴パス
+from AIコア.AI履歴コンテキスト import 履歴要求コピー, 履歴要求コンテキスト, セッション履歴パス, 送信保護パス
 from AIコア.AI実行オプション import AI実行オプション, 既定実行オプション, 接続適用, 保存関数適用
+from aidiy_security import 保護
 from log_config import get_logger
 
 logger = get_logger(__name__)
@@ -350,7 +351,8 @@ class Chat:
             import os
             import re
 
-            メッセージ内容 = 受信データ.get("メッセージ内容", "")
+            メッセージ内容 = 保護(受信データ.get("メッセージ内容", ""),
+                       送信保護パス(self.セッションID, self.絶対パス))
 
             # 処理要求ログ
             セッションID_短縮 = self.セッションID[:10] if self.セッションID else '不明'
@@ -511,8 +513,7 @@ class Chat:
                 logger.info(f"[Chat] 選択ファイル情報をメッセージに追加: {選択ファイル情報}")
 
         # AI実行と応答送信（エコーバックは core_router/AIコア.py で既に実施済み）
-        受信データ["メッセージ内容"] = 元のメッセージ内容
-        await self._AI実行と応答送信(受信データ, file_path=file_path)
+        await self._AI実行と応答送信({**受信データ, "メッセージ内容": 元のメッセージ内容}, file_path=file_path)
 
     @staticmethod
     def _添付テキスト読込(パス: str, 上限バイト: int = 200_000):
@@ -548,4 +549,4 @@ class Chat:
         if file_path and not os.path.exists(file_path):
             logger.warning(f"[Chat] 入力ファイルが見つかりません: {file_path}")
             return
-        await self._AI実行と応答送信(受信データ, file_path=file_path)
+        await self._処理_input_text({**受信データ, "添付ファイル一覧": [file_path]})

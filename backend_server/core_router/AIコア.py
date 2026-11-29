@@ -19,6 +19,7 @@ from starlette.websockets import WebSocketState
 from internal_file_access import resolve_session_file, session_temp_directory
 from pydantic import BaseModel
 from typing import Dict, Optional
+from aidiy_security import 保護, 保護エラー, 保護文字列あり
 import uuid
 import json
 import asyncio
@@ -1517,17 +1518,40 @@ async def websocket_endpoint(WebSocket接続: WebSocket):
                 if ソケット番号 not in ("input", "audio"):
                     continue
 
+                入力要求ID = 受信データ.get("入力要求ID")
+                入力相関 = {"入力要求ID": 入力要求ID} if (
+                    isinstance(入力要求ID, str) and 0 < len(入力要求ID) <= 64
+                    and all(ch in "0123456789abcdef-" for ch in 入力要求ID)
+                ) else {}
+
                 # awaitやキュー投入より前に固定。添付・最終応答も同じルートで分析できる。
                 if メッセージ識別 in ("input_text", "input_request", "input_file"):
                     try:
                         受信データ["プロジェクトパス"] = 要求履歴パス確定(セッション, 受信データ)
+                        if メッセージ識別 != "input_file":
+                            入力モード = str(受信データ.get("送信モード", ""))
+                            入力先 = str(受信データ.get("チャンネル", "0"))
+                            コードまたはライブ = (
+                                メッセージ識別 == "input_request" or 入力先 in コードチャンネル一覧
+                                or 入力先 == "input" or 入力モード == "Live"
+                                or (入力モード.startswith("Code") and 入力モード[4:].isdigit())
+                            )
+                            受信データ["メッセージ内容"] = 保護(
+                                受信データ.get("メッセージ内容") or 受信データ.get("text", ""),
+                                受信データ["プロジェクトパス"], 拒否=コードまたはライブ,
+                            )
                     except ValueError as e:
+                        拒否コード = ("PROTECTED_INPUT" if isinstance(e, 保護文字列あり) else
+                                    "PROTECTION_UNAVAILABLE" if isinstance(e, 保護エラー) else "PROJECT_CONTEXT_MISMATCH")
                         await WebSocket接続.send_json({
                             "セッションID": セッションID, "チャンネル": 受信データ.get("チャンネル", "0"),
                             "メッセージ識別": "error", "メッセージ内容": str(e),
-                            "エラーコード": "PROJECT_CONTEXT_MISMATCH",
+                            "エラーコード": 拒否コード, **入力相関,
                             **ナビ要求相関(受信データ),
                         })
+                        # 保護された入力は会話へ追加しない。Code の状態管理用には終端だけ返す。
+                        if isinstance(e, 保護文字列あり) and 受信データ.get("実行状態通知") is not True:
+                            continue
                         # 拒否でも送信待ち状態を解除する。Code拡張には本文を重複表示しない。
                         通知チャンネル = str(受信データ.get("チャンネル", "0"))
                         if 通知チャンネル not in 数値チャンネル一覧:
@@ -1555,7 +1579,7 @@ async def websocket_endpoint(WebSocket接続: WebSocket):
                 elif メッセージ識別 == "input_text":
                     if ソケット番号 != "input":
                         continue
-                    メッセージ内容 = 受信データ.get("メッセージ内容") or 受信データ.get("text", "")
+                    メッセージ内容 = 受信データ["メッセージ内容"]
                     送信モード = str(受信データ.get("送信モード", ""))
                     チャンネル = str(受信データ.get("チャンネル", "0"))
                     # チャンネルでルーティング先を決定
@@ -1645,7 +1669,7 @@ async def websocket_endpoint(WebSocket接続: WebSocket):
                                     "セッションID": セッションID,
                                     "チャンネル": フィードバック表示チャンネル,
                                     "メッセージ識別": "input_request",
-                                    "メッセージ内容": エコーバック用メッセージ,
+                                    "メッセージ内容": エコーバック用メッセージ, **入力相関,
                                     "ファイル名": None,
                                     "サムネイル画像": None
                                 })
@@ -1663,7 +1687,7 @@ async def websocket_endpoint(WebSocket接続: WebSocket):
                                     "セッションID": セッションID,
                                     "チャンネル": フィードバック表示チャンネル,
                                     "メッセージ識別": "input_text",
-                                    "メッセージ内容": エコーバック用メッセージ,
+                                    "メッセージ内容": エコーバック用メッセージ, **入力相関,
                                     "ファイル名": None,
                                     "サムネイル画像": None
                                 })
@@ -1709,7 +1733,7 @@ async def websocket_endpoint(WebSocket接続: WebSocket):
                 elif メッセージ識別 == "input_request":
                     if ソケット番号 != "input":
                         continue
-                    メッセージ内容 = 受信データ.get("メッセージ内容") or 受信データ.get("text", "")
+                    メッセージ内容 = 受信データ["メッセージ内容"]
                     送信モード = str(受信データ.get("送信モード", ""))
                     チャンネル = str(受信データ.get("チャンネル", "1"))
                     # 送信モードからルーティングチャンネルを決定（後方互換: 出力先チャンネルも参照）
@@ -1743,7 +1767,7 @@ async def websocket_endpoint(WebSocket接続: WebSocket):
                         "セッションID": セッションID,
                         "チャンネル": 出力先チャンネル,
                         "メッセージ識別": "input_request",
-                        "メッセージ内容": メッセージ内容,
+                        "メッセージ内容": メッセージ内容, **入力相関,
                         "ファイル名": None,
                         "サムネイル画像": None
                     })

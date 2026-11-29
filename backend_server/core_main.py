@@ -40,6 +40,7 @@ from core_router import files
 
 from core_router import AIコア
 from core_router import A会話履歴
+from core_router import A保護
 
 # テーブル作成（core系のみ）
 database.initialize_core_tables()
@@ -82,6 +83,7 @@ app.include_router(files.router)
 
 app.include_router(AIコア.router)
 app.include_router(A会話履歴.router)
+app.include_router(A保護.router)
 
 @app.on_event("startup")
 def startup_event():

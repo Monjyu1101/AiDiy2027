@@ -20,6 +20,8 @@
 
 ---
 
+Code・Live の入力が A保護で拒否された場合は、`error` パケットの `エラーコード` が `PROTECTED_INPUT` になります。詳細は [AIコア WebSocket 仕様](../_AIDIY/knowledge/backend_server,frontend_avatar,frontend_web,AIコアWebSocket仕様.md) と [A保護](../_AIDIY/knowledge/共通,A保護.md) を参照してください。
+
 ## 2. 接続シーケンス
 
 1. クライアントが `ws://.../core/ws/AIコア` に接続

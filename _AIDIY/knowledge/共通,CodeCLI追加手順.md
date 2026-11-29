@@ -70,6 +70,10 @@
 - `command_hermes/pyproject.toml` の dependencies で CLI 依存を管理する
 - `_setup.py` では `uv sync --upgrade` 後に `~/.local/bin/aidiy_hermes.cmd` を生成し、既存登録済みでもランチャを再生成する
 
+## A保護を維持する
+
+新しい CLI の呼び出しを追加するときは、組み立てたシステム指示・履歴・依頼文を [A保護](./共通,A保護.md) の設定で送信直前に伏せる。標準入力・引数・プロンプトファイルのどれを使う場合も、生の依頼文を渡さない。登録値を模擬 CLI で確認し、原本や認証用のキーには変更を加えない。
+
 ## 注意点
 
 - 自動モデル判定が失敗した場合、GPT系は自身の利用可能候補の `sol` → `terra` → `luna`、候補がなければ `same` へ戻す。Claude CLI / SDKは `sonnet`。設定の `auto` は維持する。
