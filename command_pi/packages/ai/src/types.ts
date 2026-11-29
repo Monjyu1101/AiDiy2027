@@ -101,7 +101,7 @@ export type KnownProvider =
 	| "nvidia"
 	| "deepseek"
 	| "github-copilot"
-	| "xai"
+	| "grok"
 	| "groq"
 	| "cerebras"
 	| "openrouter"

@@ -10,7 +10,7 @@ import threading
 
 PROVIDERS = {"claude-code": "claude_cli", "antigravity-cli": "antigravity_cli", "agy_cli": "agy_cli",
              "codex-cli": "codex_cli", "copilot-cli": "copilot_cli",
-             "opencode": "opencode_cli", "grok-cli": "grok_cli"}
+             "opencode": "opencode_cli", "grok-cli": "grok_cli", "muse-cli": "muse_cli"}
 
 
 def run_cli(root, provider, model, prompt, project, mode, progress):

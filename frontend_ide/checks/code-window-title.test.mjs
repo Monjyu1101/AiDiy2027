@@ -199,17 +199,25 @@ test('IDE Term番号: 共有配置slot・タイトルIPC・閉鎖後の再利用
 });
 
 
-test('Task実host: ログイン後3枚は同格、要求を閉じても継続し他窓から再表示、3枚全閉で終了',async()=>{
+async function openTaskViews(f, record, views) {
+ for (const view of views) {
+  const result=await f.handlers.get('development:task-windows')(f.event(record),'open',{view});
+  assert.equal(result.ok,true);
+ }
+}
+
+test('Task実host: ログイン後に開いた3枚は同格、要求を閉じても継続し他窓から再表示、3枚全閉で終了',async()=>{
  const f=await desktopFixture({kind:'task'});await tick();
  const records=()=>[...f.windows.values()];
  assert.equal(records().length,1);
  await f.handlers.get('development:task-session')(f.event(records()[0]),'set',{token:'test-token',expectedRevision:0});
+ await openTaskViews(f,records()[0],['flow','detail']);
  assert.equal(records().length,3);
  assert.deepEqual(records().map(r=>r.taskView).sort(),['detail','flow','request']);
  for(const r of records()){
   assert.equal(r.owner,undefined);assert.equal(r.server,undefined);assert.equal(r.window.getParentWindow(),null);
   assert.equal(r.window.options.width,520);assert.equal(r.window.options.height,620);
-  assert.ok(r.window.getTitle().startsWith('AiDiy Task / '));assert.ok(!r.window.getTitle().includes('IDE'));
+  assert.equal(r.window.getTitle(),'AiDiy TASK');
  }
  const request=records().find(r=>r.taskView==='request'),flow=records().find(r=>r.taskView==='flow');
  request.window.close();await tick();assert.equal(flow.window.isDestroyed(),false);assert.equal(f.app.quitComplete,undefined);
@@ -225,6 +233,7 @@ test('Mac Task: CmdW closes one peer but application/Dock Quit closes all peers 
  const f=await desktopFixture({platform:'darwin',kind:'task'});await tick();
  const records=()=>[...f.windows.values()];
  await f.handlers.get('development:task-session')(f.event(records()[0]),'set',{token:'test-token',expectedRevision:0});
+ await openTaskViews(f,records()[0],['flow','detail']);
  const request=records().find(r=>r.taskView==='request'),flow=records().find(r=>r.taskView==='flow');
  const closeWindow=f.app.menu[0].submenu.find(item=>item.accelerator==='Command+W');
  closeWindow.click(null,request.window);await tick();assert.equal(records().length,2);assert.equal(f.app.quitComplete,undefined);
@@ -239,6 +248,7 @@ test('Mac Task: CmdW closes one peer but application/Dock Quit closes all peers 
  const records=()=>[...f.windows.values()];const primary=records()[0];
  const session=(record,value)=>f.handlers.get('development:task-session')(f.event(record),'set',value);
  await session(primary,{token:'test-token',expectedRevision:0});
+ await openTaskViews(f,primary,['flow']);
  const flow=records().find(r=>r.taskView==='flow');primary.window.close();await tick();
  await session(flow,{token:'',expectedRevision:1});await tick();
  assert.deepEqual(records().map(r=>r.taskView),['request']);assert.equal(f.app.quitComplete,undefined);
@@ -247,7 +257,7 @@ test('Mac Task: CmdW closes one peer but application/Dock Quit closes all peers 
 
 
 test('CLI Term: native title and title IPC retain the selected display name after page title changes',async()=>{
- for(const name of ['Claude Code','Codex CLI','GitHub Copilot CLI','Antigravity CLI','Grok Build','OpenCode','Hermes']){
+ for(const name of ['Claude Code','Codex CLI','GitHub Copilot CLI','Antigravity CLI','Grok Build','Muse Code','OpenCode','Hermes']){
   const f=await desktopFixture({kind:'term',env:{AIDIY_DEVELOPMENT_CLI_WINDOW:'1',AIDIY_DEVELOPMENT_CLI_NAME:name}});
   const record=f.owner,title=`AiDiy Term / ${name}`;
   assert.equal(record.window.getTitle(),title);
@@ -278,14 +288,14 @@ test('Term browser tab title uses launch metadata and leaves ordinary and linked
 });
 
 test('Navi native Cruise title survives page updates and restores without changing Code or IDE',async()=>{
- const f=await desktopFixture({kind:'navi'}),record=f.owner,change=f.handlers.get('development:ナビ羽衣ライディング3D');
+ const f=await desktopFixture({kind:'navi'}),record=f.owner,change=f.handlers.get('development:navigation-cruise');
  assert.equal((await change(f.event(record),true)).ok,true);assert.equal(record.window.getTitle(),'AiDiy Navi Cruise');
  record.window.webContents.emit('page-title-updated',{preventDefault(){}},'AiDiy Navi');assert.equal(record.window.getTitle(),'AiDiy Navi Cruise');
  assert.equal((await change(f.event(record),false)).ok,true);assert.equal(record.window.getTitle(),'AiDiy Navi');
  record.window.webContents.emit('page-title-updated',{preventDefault(){}},'Navi Cruise');assert.equal(record.window.getTitle(),'AiDiy Navi');record.window.destroy();
  for(const kind of ['ide','code']){
   const other=await desktopFixture({kind});const normal=other.owner.window.getTitle();
-  assert.equal((await other.handlers.get('development:ナビ羽衣ライディング3D')(other.event(other.owner),true)).ok,false);
+  assert.equal((await other.handlers.get('development:navigation-cruise')(other.event(other.owner),true)).ok,false);
   assert.equal(other.owner.window.getTitle(),normal);other.owner.window.destroy();
  }
 });

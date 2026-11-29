@@ -80,7 +80,7 @@ class RemovalStep:
     """How to remove one specific credential source cleanly.
 
     Attributes:
-        provider: Provider pool key (``"xai"``, ``"anthropic"``, ``"nous"``, ...).
+        provider: Provider pool key (``"grok"``, ``"anthropic"``, ``"nous"``, ...).
             Special value ``"*"`` means "matches any provider" — used for
             sources like ``manual`` that aren't provider-specific.
         source_id: Source identifier as it appears in
@@ -273,13 +273,13 @@ def _remove_minimax_oauth(provider: str, removed) -> RemovalResult:
     return result
 
 
-def _remove_xai_oauth_device_code(provider: str, removed) -> RemovalResult:
-    """xAI OAuth tokens live in auth.json providers.xai-oauth — clear them.
+def _remove_grok_oauth_device_code(provider: str, removed) -> RemovalResult:
+    """Grok OAuth tokens live in auth.json providers.grok_oauth — clear them.
 
-    Without this step, ``hermes auth remove xai-oauth <N>`` silently undoes
+    Without this step, ``hermes auth remove grok_oauth <N>`` silently undoes
     itself: the central dispatcher only removes the in-memory pool entry,
-    leaves ``providers.xai-oauth`` in auth.json intact, and on the next
-    ``load_pool("xai-oauth")`` call ``_seed_from_singletons`` re-seeds the
+    leaves ``providers.grok_oauth`` in auth.json intact, and on the next
+    ``load_pool("grok_oauth")`` call ``_seed_from_singletons`` re-seeds the
     entry from the still-present singleton — credentials reappear with no
     user feedback. Clearing the singleton in step with the suppression set
     by the central dispatcher makes the removal stick.
@@ -288,7 +288,7 @@ def _remove_xai_oauth_device_code(provider: str, removed) -> RemovalResult:
     if _clear_auth_store_provider(provider):
         result.cleaned.append(f"Cleared {provider} OAuth tokens from auth store")
     result.hints.append(
-        "Run `hermes model` → xAI Grok OAuth (SuperGrok / Premium+) to re-authenticate if needed."
+        "Run `hermes model` → Grok OAuth (SuperGrok / Premium+) to re-authenticate if needed."
     )
     return result
 
@@ -426,9 +426,9 @@ def _register_all_sources() -> None:
         description="auth.json providers.openai-codex + ~/.codex/auth.json",
     ))
     register(RemovalStep(
-        provider="xai-oauth", source_id="device_code",
-        remove_fn=_remove_xai_oauth_device_code,
-        description="auth.json providers.xai-oauth",
+        provider="grok_oauth", source_id="device_code",
+        remove_fn=_remove_grok_oauth_device_code,
+        description="auth.json providers.grok_oauth",
     ))
     register(RemovalStep(
         provider="qwen-oauth", source_id="qwen-cli",

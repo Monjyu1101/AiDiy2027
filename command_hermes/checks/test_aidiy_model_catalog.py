@@ -31,11 +31,11 @@ def load_picker(directory):
              "_DEFAULT_OLLAMA_HOST", "_OLLAMA_CLOUD_BASE_URL", "_OLLAMA_CLOUD_SUFFIXES", "_OPENAI_BASE_URL",
              "_OPENROUTER_BASE_URL", "_GEMINI_OPENAI_BASE_URL", "_CLAUDE_BASE_URL",
              "_FREEAI_DEFAULT_MODEL", "_OPENAI_OAUTH_SLUG", "_OPENAI_OAUTH_RUNTIME_PROVIDER",
-             "_OPENAI_OAUTH_FALLBACK_MODEL", "_XAI_OAUTH_SLUG", "_XAI_OAUTH_DEFAULT_MODEL"}
+             "_OPENAI_OAUTH_FALLBACK_MODEL", "_GROK_OAUTH_SLUG", "_GROK_OAUTH_DEFAULT_MODEL"}
     functions = {"_aidiy_hermes_catalog_path", "_aidiy_code_model_labels", "_normalize_aidiy_freeai_model",
                  "_is_valid_key", "provider_entry_is_cli", "_load_aidiy_config", "_load_freeai_defaults",
                  "_load_aidiy_hermes_provider_defaults", "_model_from_display_label", "_strip_cloud_suffix", "cli_entry",
-                 "_load_aidiy_hermes_defaults", "_load_openai_chat_defaults", "_openai_oauth_model_from_value", "_xai_oauth_model_from_value",
+                 "_load_aidiy_hermes_defaults", "_load_openai_chat_defaults", "_openai_oauth_model_from_value", "_grok_oauth_model_from_value",
                  "_local_chat_model_from_value", "_freeai_model_from_value"}
     methods = {"_aidiy_provider_slugs", "_aidiy_runtime_provider", "_current_aidiy_provider_slug",
                "_aidiy_provider_default_model", "_get_aidiy_provider_entry", "_list_aidiy_provider_entries",
@@ -90,9 +90,9 @@ class HermesModelCatalogTests(unittest.TestCase):
 
     def test_slugs_read_the_chat_and_code_section_names_used_by_the_catalog_file(self):
         pairs = {"gemini": "gemini_chat", "freeai": "freeai_chat", "claude-code": "claude_cli", "antigravity-cli": "antigravity_cli",
-                 "agy_cli": "agy_cli", "codex-cli": "codex_cli", "copilot-cli": "copilot_cli", "opencode": "opencode_cli", "grok-cli": "grok_cli",
+                 "agy_cli": "agy_cli", "codex-cli": "codex_cli", "copilot-cli": "copilot_cli", "opencode": "opencode_cli", "grok-cli": "grok_cli", "muse-cli": "muse_cli",
                  "openrt_chat": "openrt_chat", "openrt_free": "openrt_free", "openai_chat": "openai_chat", "openai_oauth": "openai_oauth", "claude_chat": "claude_chat",
-                 "xai-oauth": "xai_oauth"}
+                 "grok_oauth": "grok_oauth"}
         for slug, key in pairs.items():
             self.assertEqual(catalog.catalog_key(slug), key)
         # 別名は同じ区分へ。旧スラッグ名のキー（gemini / claude-code など）はファイルにあっても読まない。
@@ -104,9 +104,9 @@ class HermesModelCatalogTests(unittest.TestCase):
         entry = self.picker._get_aidiy_provider_entry("claude-code", True)
         self.assertEqual([model for _, model in entry["models"]], ["same", "haiku"], "same は先頭に1つだけ")
 
-    def test_xai_oauth_lists_the_diag_grok_candidates_not_the_upstream_fixed_list(self):
-        self.path.write_text(json.dumps({"xai_oauth": {"models": {"grok-4.7": "yyyy/mm/dd - grok-4.7", "grok-4.6": "yyyy/mm/dd - grok-4.6"}}}), encoding="utf-8-sig")
-        rows = self.ns["_aidiy_code_model_labels"]("xai-oauth")
+    def test_grok_oauth_lists_the_diag_grok_candidates_not_the_upstream_fixed_list(self):
+        self.path.write_text(json.dumps({"grok_oauth": {"models": {"grok-4.7": "yyyy/mm/dd - grok-4.7", "grok-4.6": "yyyy/mm/dd - grok-4.6"}}}), encoding="utf-8-sig")
+        rows = self.ns["_aidiy_code_model_labels"]("grok_oauth")
         self.assertEqual([model for _, model in rows], ["grok-4.7", "grok-4.6"])
 
     def test_generations_and_generator_approved_vision_model_preserved(self):
@@ -219,10 +219,10 @@ class HermesModelCatalogTests(unittest.TestCase):
 
     def test_every_listed_provider_reads_only_the_file_including_ollama_local_and_oauth(self):
         self.write({"ollama_chat": {"mistral-large-3:675b": "L", "gpt-oss:20b": "S"}, "local_chat": {"google/gemma-4-E2B-it": "Local"},
-                    "openai_oauth": {"gpt-6.2-sol": "O"}, "xai-oauth": {"grok-4.7": "X"}})
+                    "openai_oauth": {"gpt-6.2-sol": "O"}, "grok_oauth": {"grok-4.7": "X"}})
         self.picker._aidiy_config["ollama_host"] = "http://localhost:11434"
         for slug, expected in [("ollama_chat", ["mistral-large-3:675b", "gpt-oss:20b"]), ("local_chat", ["google/gemma-4-E2B-it"]),
-                               ("openai_oauth", ["gpt-6.2-sol"]), ("xai-oauth", ["grok-4.7"])]:
+                               ("openai_oauth", ["gpt-6.2-sol"]), ("grok_oauth", ["grok-4.7"])]:
             entry = self.picker._get_aidiy_provider_entry(slug, include_models=True)
             self.assertEqual([model for _, model in entry["models"]], expected, slug)
         # 候補が無いプロバイダは API を呼ばず、取得・保存の案内を出す。

@@ -45,6 +45,11 @@ rem  user settings in %USERPROFILE%\.grok\config.toml are kept
 
 ECHO;
 ECHO ------------------
+ECHO Muse Code
+ECHO ------------------
+ECHO   Manual removal: use the Muse Code entry in aidiy_diag to check the install directory.
+ECHO;
+ECHO ------------------
 ECHO GitHub Copilot CLI
 ECHO ------------------
 rem  only the npm version is removed. The MSI version and the VS Code copilot-shim are kept, same as Diag
@@ -61,7 +66,7 @@ npm ls -g --depth=0
 
 ECHO;
 ECHO NOTE: PATH change takes effect in a new console (or after sign-out).
-ECHO NOTE: user settings (.claude / .codex / .antigravity / .grok) are NOT removed.
+ECHO NOTE: user settings (.claude / .codex / .antigravity / .grok / .config\muse) are NOT removed.
 
 rem  --------
      PAUSE

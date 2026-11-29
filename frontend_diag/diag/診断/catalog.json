@@ -639,15 +639,27 @@
     "id": "agy-exe",
     "name": "agy.exe",
     "category": "AI CLI",
-    "commands": ["agy.exe"],
-    "platforms": ["win32"],
+    "commands": [
+      "agy.exe"
+    ],
+    "platforms": [
+      "win32"
+    ],
     "version_args": null,
     "description": "PATH・公式の標準配置・VS Code 拡張にある agy.exe を一覧で確認します。",
-    "required_by": ["gemini_agy / agy_cli"],
-    "sources": ["backend_server/AIコア/agy_oauth.py", "frontend_diag/diag/診断/probes.mjs"],
+    "required_by": [
+      "gemini_agy / agy_cli"
+    ],
+    "sources": [
+      "backend_server/AIコア/agy_oauth.py",
+      "frontend_diag/diag/診断/probes.mjs"
+    ],
     "notes": "検出専用です。起動・導入・再導入・削除は行いません。",
     "paths": {
-      "win32": ["$LOCALAPPDATA/agy/bin/agy.exe", "$USERPROFILE/.gemini/bin/agy.exe"]
+      "win32": [
+        "$LOCALAPPDATA/agy/bin/agy.exe",
+        "$USERPROFILE/.gemini/bin/agy.exe"
+      ]
     },
     "priority": 23.1,
     "wholeSystemRequired": false,
@@ -660,8 +672,16 @@
     "usageTier": "cli",
     "installAction": false,
     "evidence": [
-      {"path": "backend_server/AIコア/agy_oauth.py", "line": 22, "kind": "source_text_reference"},
-      {"path": "frontend_diag/diag/診断/probes.mjs", "line": 174, "kind": "source_text_reference"}
+      {
+        "path": "backend_server/AIコア/agy_oauth.py",
+        "line": 22,
+        "kind": "source_text_reference"
+      },
+      {
+        "path": "frontend_diag/diag/診断/probes.mjs",
+        "line": 174,
+        "kind": "source_text_reference"
+      }
     ]
   },
   {
@@ -729,6 +749,71 @@
       {
         "path": "_setup.py",
         "line": 496,
+        "kind": "source_text_reference"
+      }
+    ],
+    "menuGroup": "CLI群",
+    "usageTier": "cli"
+  },
+  {
+    "id": "muse",
+    "name": "Muse Code",
+    "category": "AI CLI",
+    "commands": [
+      "muse"
+    ],
+    "version_args": null,
+    "description": "Meta の Muse Code を使う Code AI とターミナルの導入状況を確認します。",
+    "required_by": [
+      "Code AI（muse_cli）",
+      "Navi の読み取り専用実行",
+      "Hermes・Pi・AiDiy Codex の外部 CLI 委譲"
+    ],
+    "sources": [
+      "frontend_diag/diag/診断/muse.mjs",
+      "backend_server/AIコア/muse_cli.py",
+      "_setup.py"
+    ],
+    "notes": "公式ランチャーの導入記録とバージョン別の本体を照合します。初回の認証はターミナルで muse を開いて行います。",
+    "platforms": [
+      "win32",
+      "darwin",
+      "linux"
+    ],
+    "paths": {
+      "win32": [
+        "$MUSE_INSTALL_DIR/muse.cmd",
+        "$LOCALAPPDATA/Programs/muse/muse.cmd"
+      ],
+      "darwin": [
+        "$MUSE_INSTALL_DIR/muse",
+        "~/.local/bin/muse"
+      ],
+      "linux": [
+        "$MUSE_INSTALL_DIR/muse",
+        "~/.local/bin/muse"
+      ]
+    },
+    "priority": 24.5,
+    "wholeSystemRequired": false,
+    "diagnosticsRequired": false,
+    "featureRequired": true,
+    "allow_version": false,
+    "kind": "external_executable",
+    "evidence": [
+      {
+        "path": "frontend_diag/diag/診断/muse.mjs",
+        "line": 11,
+        "kind": "source_text_reference"
+      },
+      {
+        "path": "backend_server/AIコア/muse_cli.py",
+        "line": 9,
+        "kind": "source_text_reference"
+      },
+      {
+        "path": "_setup.py",
+        "line": 532,
         "kind": "source_text_reference"
       }
     ],
@@ -893,6 +978,229 @@
         "~/.aidiy/bin/aidiy_codex"
       ]
     }
+  },
+  {
+    "id": "github-desktop",
+    "name": "GitHub Desktop",
+    "category": "デスクトップアプリ",
+    "menuGroup": "アプリ",
+    "usageTier": "desktop",
+    "kind": "desktop_app",
+    "description": "GitHub Desktop の導入状況を確認します。",
+    "commands": [],
+    "version_args": null,
+    "allow_version": false,
+    "platforms": [
+      "win32",
+      "darwin"
+    ],
+    "paths": {
+      "win32": [
+        "$LOCALAPPDATA/GitHubDesktop/GitHubDesktop.exe",
+        "$PROGRAMFILES/GitHub Desktop/GitHubDesktop.exe"
+      ],
+      "darwin": [
+        "/Applications/GitHub Desktop.app/Contents/Info.plist",
+        "~/Applications/GitHub Desktop.app/Contents/Info.plist"
+      ]
+    },
+    "windowsAppIds": [
+      "com.squirrel.GitHubDesktop.GitHubDesktop"
+    ],
+    "sources": [
+      "frontend_diag/diag/診断/デスクトップアプリ.mjs"
+    ],
+    "evidence": [
+      {
+        "path": "frontend_diag/diag/診断/デスクトップアプリ.mjs",
+        "line": 17,
+        "kind": "desktop_app_registration"
+      }
+    ]
+  },
+  {
+    "id": "chatgpt-app",
+    "name": "ChatGPT",
+    "category": "デスクトップアプリ",
+    "menuGroup": "アプリ",
+    "usageTier": "desktop",
+    "kind": "desktop_app",
+    "description": "ChatGPT のデスクトップアプリの導入状況を確認します。",
+    "commands": [],
+    "version_args": null,
+    "allow_version": false,
+    "platforms": [
+      "win32",
+      "darwin"
+    ],
+    "paths": {
+      "win32": [
+        "$LOCALAPPDATA/Programs/ChatGPT/ChatGPT.exe"
+      ],
+      "darwin": [
+        "/Applications/ChatGPT.app/Contents/Info.plist",
+        "~/Applications/ChatGPT.app/Contents/Info.plist"
+      ]
+    },
+    "windowsAppIds": [
+      "OpenAI.Codex_2p2nqsd0c76g0!App",
+      "OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0!ChatGPT"
+    ],
+    "registrationNames": [
+      "ChatGPT Classic"
+    ],
+    "sources": [
+      "frontend_diag/diag/診断/デスクトップアプリ.mjs"
+    ],
+    "evidence": [
+      {
+        "path": "frontend_diag/diag/診断/デスクトップアプリ.mjs",
+        "line": 17,
+        "kind": "desktop_app_registration"
+      }
+    ]
+  },
+  {
+    "id": "claude-app",
+    "name": "Claude Desktop",
+    "category": "デスクトップアプリ",
+    "menuGroup": "アプリ",
+    "usageTier": "desktop",
+    "kind": "desktop_app",
+    "description": "Claude Desktop の導入状況を確認します。",
+    "commands": [],
+    "version_args": null,
+    "allow_version": false,
+    "platforms": [
+      "win32",
+      "darwin",
+      "linux"
+    ],
+    "paths": {
+      "win32": [
+        "$LOCALAPPDATA/AnthropicClaude/claude.exe",
+        "$LOCALAPPDATA/Programs/Claude/Claude.exe"
+      ],
+      "darwin": [
+        "/Applications/Claude.app/Contents/Info.plist",
+        "~/Applications/Claude.app/Contents/Info.plist"
+      ],
+      "linux": [
+        "/usr/bin/claude-desktop",
+        "/opt/Claude/claude-desktop"
+      ]
+    },
+    "windowsAppIds": [
+      "Claude_pzs8sxrjxfjjc!Claude",
+      "com.squirrel.Claude.Claude"
+    ],
+    "sources": [
+      "frontend_diag/diag/診断/デスクトップアプリ.mjs"
+    ],
+    "evidence": [
+      {
+        "path": "frontend_diag/diag/診断/デスクトップアプリ.mjs",
+        "line": 17,
+        "kind": "desktop_app_registration"
+      }
+    ],
+    "registrationNames": [
+      "Claude"
+    ]
+  },
+  {
+    "id": "antigravity-ide",
+    "name": "Antigravity IDE",
+    "category": "デスクトップアプリ",
+    "menuGroup": "アプリ",
+    "usageTier": "desktop",
+    "kind": "desktop_app",
+    "description": "Google のエディタ Antigravity IDE の導入状況を確認します。",
+    "commands": [],
+    "version_args": null,
+    "allow_version": false,
+    "platforms": [
+      "win32",
+      "darwin",
+      "linux"
+    ],
+    "paths": {
+      "win32": [
+        "$LOCALAPPDATA/Programs/Antigravity IDE/Antigravity IDE.exe",
+        "$PROGRAMFILES/Antigravity IDE/Antigravity IDE.exe"
+      ],
+      "darwin": [
+        "/Applications/Antigravity IDE.app/Contents/Info.plist",
+        "~/Applications/Antigravity IDE.app/Contents/Info.plist"
+      ],
+      "linux": [
+        "/usr/bin/antigravity-ide",
+        "/usr/share/antigravity-ide/antigravity-ide",
+        "/opt/antigravity-ide/antigravity-ide"
+      ]
+    },
+    "windowsAppIds": [
+      "Google.AntigravityIDE"
+    ],
+    "sources": [
+      "frontend_diag/diag/診断/デスクトップアプリ.mjs"
+    ],
+    "evidence": [
+      {
+        "path": "frontend_diag/diag/診断/デスクトップアプリ.mjs",
+        "line": 17,
+        "kind": "desktop_app_registration"
+      }
+    ],
+    "registrationNames": [
+      "Google Antigravity IDE"
+    ]
+  },
+  {
+    "id": "grok-app",
+    "name": "Grok",
+    "category": "デスクトップアプリ",
+    "menuGroup": "アプリ",
+    "usageTier": "desktop",
+    "kind": "desktop_app",
+    "description": "Grok のデスクトップアプリの導入状況を確認します。",
+    "commands": [],
+    "version_args": null,
+    "allow_version": false,
+    "platforms": [
+      "win32",
+      "darwin",
+      "linux"
+    ],
+    "paths": {
+      "win32": [
+        "$LOCALAPPDATA/Programs/Grok/Grok.exe",
+        "$PROGRAMFILES/Grok/Grok.exe"
+      ],
+      "darwin": [
+        "/Applications/Grok.app/Contents/Info.plist",
+        "~/Applications/Grok.app/Contents/Info.plist",
+        "~/Applications/Chrome Apps.localized/Grok.app/Contents/Info.plist",
+        "~/Applications/Edge Apps.localized/Grok.app/Contents/Info.plist"
+      ],
+      "linux": [
+        "/opt/Grok/grok"
+      ]
+    },
+    "windowsAppIds": [],
+    "registrationNames": [
+      "Grok Desktop"
+    ],
+    "sources": [
+      "frontend_diag/diag/診断/デスクトップアプリ.mjs"
+    ],
+    "evidence": [
+      {
+        "path": "frontend_diag/diag/診断/デスクトップアプリ.mjs",
+        "line": 17,
+        "kind": "desktop_app_registration"
+      }
+    ]
   },
   {
     "id": "ffmpeg",

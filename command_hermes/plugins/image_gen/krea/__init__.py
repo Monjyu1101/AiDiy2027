@@ -875,7 +875,7 @@ class KreaImageGenProvider(ImageGenProvider):
                 )
 
         # Materialise locally — Krea result URLs may expire, mirroring
-        # what we do for xAI / OpenAI URL responses (#26942).
+        # what we do for Grok / OpenAI URL responses (#26942).
         try:
             saved_path = save_url_image(result_image_url, prefix=f"krea_{model_id}")
         except Exception as exc:  # noqa: BLE001

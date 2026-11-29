@@ -1132,6 +1132,10 @@ https://github.com/monjyu1101/AiDiy2027 -->
             background: linear-gradient(135deg, rgba(255, 218, 133, .08), rgba(8, 18, 36, .85));
         }
         .spotlight.memo { border-color: rgba(111, 245, 255, .4); background: linear-gradient(135deg, rgba(111, 245, 255, .08), rgba(8, 18, 36, .85)); }
+        .spotlight.muse { grid-column: 1 / -1; }
+        .muse h3 { display: flex; align-items: center; gap: 14px; }
+        .muse h3 img { flex: none; border-radius: 10px; }
+        .muse a, .feature-description a { color: #6ff5ff; }
         .spotlight-label { display: block; color: #ffda85; font-size: .8rem; letter-spacing: .12em; margin-bottom: 12px; }
         .memo .spotlight-label { color: #6ff5ff; }
         .spotlight h3 { font-size: 1.55rem; margin-bottom: 12px; line-height: 1.5; }
@@ -1225,8 +1229,8 @@ https://github.com/monjyu1101/AiDiy2027 -->
             <span>Vue 3 + Vite + TypeScript</span>
             <span>Electron + VRM + 音声AI</span>
             <span>🧠 自己改善機構 — 使うほど育つ</span>
-            <span>コード AI 10 方式 / 6 パネル / AIハーネス3種</span>
-            <span>MCP — Windows 20 / Linux・macOS 19</span>
+            <span>コード AI 対応 12 方式 / 6 パネル / AIハーネス3種</span>
+            <span>MCP — Windows 21 / Linux・macOS 20</span>
             <span>🤖 AIタスク自動実行 — AI分解 × 条件分岐・合流 × 並行実行</span>
             <span>🌌 9 つのアプリ — IDE / Term / Browser / Navi / Code / Live / Task / Team / CPU</span>
         </div>
@@ -1235,7 +1239,7 @@ https://github.com/monjyu1101/AiDiy2027 -->
 
     <section class="section" id="追加機能" aria-labelledby="追加機能タイトル">
         <h2 class="section-title" id="追加機能タイトル">AI に頼む。思いつきを残す。</h2>
-        <p class="section-subtitle">標準で拡張性の高い Hermes、最小構成で拡張性の高い Pi、Rust による高速性と安定性を重視した Codex。用途に合わせて選べる3種のAIハーネスと、作業のそばに置ける Memo。</p>
+        <p class="section-subtitle">標準で拡張性の高い Hermes、最小構成で拡張性の高い Pi、Rust による高速性と安定性を重視した Codex。3種のAIハーネスに加え、作業を記録する付箋と、Meta の Muse Code を紹介します。</p>
         <div class="spotlight-grid">
             <article class="spotlight" id="Hermes">
                 <span class="spotlight-label">AI HARNESS / AIDIY HERMES</span>
@@ -1284,6 +1288,15 @@ https://github.com/monjyu1101/AiDiy2027 -->
                 </ul>
                 <code class="launch-command">aidiy_memo &nbsp; / &nbsp; aidiy_memo --new</code>
                 <p class="usage-note">単体起動は配置元 AiDiy のシステム付箋を扱います。コマンドを実行したフォルダは保存先になりません。</p>
+            </article>
+            <article class="spotlight muse" id="muse-code">
+                <h3><img src="./icons/muse.png" alt="" width="52" height="52">Muse Code</h3>
+                <p>Meta のコード支援 CLI を AiDiy の Code パネルから使えます。たとえば「この画面で入力内容を保存している箇所はどこ？」と聞き、続けて同じ会話で修正を依頼できます。</p>
+                <ul>
+                    <li>導入後、<code>aidiy_diag</code> の「アプリ起動」で「Muse Code」を開き、初回ログインを済ませます。</li>
+                    <li>「モデル一覧」で Muse Code をテストして「書込」を押し、AI 設定の Code AI で <code>muse_cli</code> を選びます。モデルに <code>same</code> を選ぶと Muse 側の設定を使います。</li>
+                </ul>
+                <p>Tools のセットアップで MCP 設定を書き込むと、Muse からも AiDiy のツールを呼び出せます。<a href="https://dev.meta.ai/products/muse-code" target="_blank" rel="noopener noreferrer">Muse Code 公式ページ</a></p>
             </article>
         </div>
     </section>
@@ -1361,8 +1374,8 @@ https://github.com/monjyu1101/AiDiy2027 -->
                 <h3 class="feature-title">MCP Hub + Multi CLI</h3>
                 <p class="feature-description">
                     browser / capture / sqlite / postgres / logs / check / backup /<br>
-                    image / movie / stt / tts / obs / ffmpeg / notify / agents / chat / decisions / task / team / windows の MCP サーバー同居（Windows は 20、Linux / macOS は 19）。<br>
-                    SDK / CLI の 10 方式を code1〜code6 パネルで並走可能。
+                    image / movie / stt / tts / obs / ffmpeg / notify / agents / chat / decisions / task / team / diary / windows の MCP サーバー同居（Windows は 21、Linux / macOS は 20）。<br>
+                    <a href="#muse-code">Muse Code</a> を含む主な 12 方式を code1〜code6 パネルで並走可能。
                 </p>
             </div>
             <div class="feature-card animate-on-scroll">
@@ -1404,9 +1417,9 @@ https://github.com/monjyu1101/AiDiy2027 -->
                 <span class="stat-sub">code1 から code6</span>
             </div>
             <div class="stat-item animate-on-scroll">
-                <span class="stat-number" data-count="10">10</span>
-                <span class="stat-label">コード AI 接続方式</span>
-                <span class="stat-sub">claude_sdk / claude / copilot / codex_cli / antigravity / grok / opencode / aidiy_hermes / aidiy_pi / aidiy_codex</span>
+                <span class="stat-number" data-count="12">12</span>
+                <span class="stat-label">主なコード AI 接続方式</span>
+                <span class="stat-sub">claude_sdk / claude_cli / copilot_cli / codex_cli / antigravity_cli / agy_cli / grok_cli / muse_cli / opencode_cli / aidiy_hermes / aidiy_pi / aidiy_codex</span>
             </div>
             <div class="stat-item animate-on-scroll">
                 <span class="stat-number" data-count="3">3</span>
@@ -1424,9 +1437,9 @@ https://github.com/monjyu1101/AiDiy2027 -->
                 <span class="stat-sub">Electron / Web</span>
             </div>
             <div class="stat-item animate-on-scroll">
-                <span class="stat-number" data-count="20">20</span>
+                <span class="stat-number" data-count="21">21</span>
                 <span class="stat-label">MCP サーバー（Windows）</span>
-                <span class="stat-sub">Linux / macOS は 19（Windows Control を除く）。browser / capture / sqlite / postgres / logs / check / backup / image / movie / stt / tts / obs / ffmpeg / notify / agents / chat / decisions / task / team / windows</span>
+                <span class="stat-sub">Linux / macOS は 20（Windows Control を除く）。browser / capture / sqlite / postgres / logs / check / backup / image / movie / stt / tts / obs / ffmpeg / notify / agents / chat / decisions / task / team / diary / windows</span>
             </div>
             <div class="stat-item animate-on-scroll">
                 <span class="stat-number" data-count="600">600</span>
@@ -1515,8 +1528,8 @@ Key:   利用者名</pre>
             </div>
             <div class="architecture-item animate-on-scroll">
                 <h3 class="architecture-title">🔌 MCP サーバー (統合)</h3>
-                <p>FastAPI に Windows は 20 個、Linux / macOS は 19 個の MCP サーバーをポート 8095 で同居。AI エージェントのブラウザ操作・画面キャプチャ・DB 観測・ログ監視・型チェック・画像/動画生成・音声認識/合成・OBS 制御・ffmpeg 実行・通知音再生・コードエージェント実行・チャット LLM 実行・AI判断・AIタスク非同期投入・AIチーム依頼投入・Windows デスクトップ操作制御を一手に提供。SSE / Streamable HTTP / stdio gateway（mcp_stdio.py）の 3 トランスポートに加え、HTTP POST（FastAPI /docs）を同一ポートで提供。詳細は下の MCP Hub セクションへ。</p>
-                <div class="meta-tags"><span>tools_main.py:8095</span><span>Windows 20 / その他 19</span><span>HTTP POST</span><span>stdio gateway</span></div>
+                <p>FastAPI に Windows は 21 個、Linux / macOS は 20 個の MCP サーバーをポート 8095 で同居。AI エージェントのブラウザ操作・画面キャプチャ・DB 観測・ログ監視・型チェック・画像/動画生成・音声認識/合成・OBS 制御・ffmpeg 実行・通知音再生・コードエージェント実行・チャット LLM 実行・AI判断・AIタスク非同期投入・AIチーム依頼投入・日誌の検索と更新・Windows デスクトップ操作制御を一手に提供。SSE / Streamable HTTP / stdio gateway（mcp_stdio.py）の 3 トランスポートに加え、HTTP POST（FastAPI /docs）を同一ポートで提供。詳細は下の MCP Hub セクションへ。</p>
+                <div class="meta-tags"><span>tools_main.py:8095</span><span>Windows 21 / その他 20</span><span>HTTP POST</span><span>stdio gateway</span></div>
             </div>
             <div class="architecture-item animate-on-scroll">
                 <h3 class="architecture-title">🤖 backend_taskteam (AIタスク・AIチーム)<span class="fx-new-badge">NEW</span></h3>
@@ -1946,8 +1959,8 @@ Key:   利用者名</pre>
             </div>
             <div class="architecture-item animate-on-scroll">
                 <h3 class="architecture-title">🔌 マルチプロバイダ対応</h3>
-                <p>OpenAI・Claude・Gemini / FreeAI・OpenRouter・Ollama・ローカル Gemma の API に加え、OpenAI / xAI の OAuth と外部 CLI に対応。CLI は Claude Code / Codex / Antigravity / Copilot / OpenCode / Grok。初期モデルは OpenAI OAuth 系で、API 設定と OAuth 認証ストアを分けて扱います。</p>
-                <div class="meta-tags"><span>API / OAuth</span><span>6 CLI bridges</span><span>AiDiy_key.json</span></div>
+                <p>OpenAI・Claude・Gemini / FreeAI・OpenRouter・Ollama・ローカル Gemma の API に加え、OpenAI / Grok の OAuth と外部 CLI に対応。CLI は Claude Code、Codex、Antigravity（antigravity_cli / agy_cli）、Copilot、OpenCode、Grok、Muse Code に対応。初期モデルは OpenAI OAuth 系で、API 設定と OAuth 認証ストアを分けて扱います。</p>
+                <div class="meta-tags"><span>API / OAuth</span><span>8 CLI bridges</span><span>AiDiy_key.json</span></div>
             </div>
             <div class="architecture-item animate-on-scroll">
                 <h3 class="architecture-title">🧩 プラグイン + スキルシステム</h3>
@@ -2026,7 +2039,7 @@ Key:   利用者名</pre>
     <!-- 9. MCP Hub + Multi CLI -->
     <section class="section">
         <h2 class="section-title animate-on-scroll">🔌 MCP Hub + Multi CLI — 実装詳細</h2>
-        <p class="section-subtitle animate-on-scroll">ポート 8095 に Windows は 20 個、Linux / macOS は 19 個の MCP サーバーを同居。SSE / Streamable HTTP / stdio gateway の 3 トランスポートと HTTP POST APIを同一ポートで提供。Python からも直接呼び出し可能。</p>
+        <p class="section-subtitle animate-on-scroll">ポート 8095 に Windows は 21 個、Linux / macOS は 20 個の MCP サーバーを同居。SSE / Streamable HTTP / stdio gateway の 3 トランスポートと HTTP POST APIを同一ポートで提供。Python からも直接呼び出し可能。</p>
         <div class="architecture-grid">
             <div class="architecture-item animate-on-scroll">
                 <h3 class="architecture-title">🌐 aidiy_chrome_devtools</h3>
@@ -2095,7 +2108,7 @@ Key:   利用者名</pre>
             </div>
             <div class="architecture-item animate-on-scroll">
                 <h3 class="architecture-title">🤖 aidiy_code_agents</h3>
-                <p>Claude / Copilot / Codex / Antigravity / Grok / opencode / hermes / pi / aidiy_codex など複数の CodeAI CLI をエージェントとして呼び出し。コード生成・修正・レビューを AI が直接 CLI 経由で実行。</p>
+                <p>Claude / Copilot / Codex / Antigravity / Grok / Muse Code / OpenCode / hermes / pi / aidiy_codex など複数の CodeAI CLI をエージェントとして呼び出し。コード生成・修正・レビューを AI が直接 CLI 経由で実行。</p>
                 <div class="meta-tags"><span>CodeAI CLI</span><span>multi-agent</span><span>subprocess</span></div>
             </div>
             <div class="architecture-item animate-on-scroll">
@@ -2124,6 +2137,10 @@ Key:   利用者名</pre>
                 <div class="meta-tags"><span>submit</span><span>get_work_status</span><span>要員ID</span></div>
             </div>
             <div class="architecture-item animate-on-scroll">
+                <h3 class="architecture-title">📓 aidiy_dialy_control</h3>
+                <p>T日誌から指定した利用者の作業を検索し、作業や明細を登録・変更・削除できます。</p>
+            </div>
+            <div class="architecture-item animate-on-scroll">
                 <h3 class="architecture-title">🖱️ aidiy_windows_control<span class="fx-new-badge">NEW</span></h3>
                 <p>Windows デスクトップを直接操作。マウス/キーボード、ウィンドウ制御、プロセス管理、クリップボードに加え、UI Automation で要素 ID ベースのクリック・入力も可能。</p>
                 <div class="meta-tags"><span>UI Automation</span><span>ctypes</span><span>win32</span></div>
@@ -2150,13 +2167,13 @@ Key:   利用者名</pre>
                 <span class="feature-icon">🔧</span>
                 <h3 class="feature-title">マルチ Code CLI 対応</h3>
                 <p class="feature-description">
-                    SDK / CLI の 10 方式を code1〜code6 パネルへ<br>
+                    主な SDK / CLI の 12 方式を code1〜code6 パネルへ<br>
                     自由に割り当てて並走できます。<br>
                     新しいツールも手順に沿って追加可能。
                 </p>
                 <div class="self-improve-detail" style="border-left-color:#00ffff; color:#aaf0ff;">
-                    claude_sdk &nbsp;/&nbsp; claude_cli &nbsp;/&nbsp; copilot_cli &nbsp;/&nbsp; codex_cli<br>
-                    antigravity_cli &nbsp;/&nbsp; grok_cli &nbsp;/&nbsp; opencode_cli &nbsp;/&nbsp; aidiy_hermes &nbsp;/&nbsp; aidiy_pi &nbsp;/&nbsp; aidiy_codex
+                    claude_sdk / claude_cli / copilot_cli / codex_cli /
+                    antigravity_cli / agy_cli / grok_cli / muse_cli / opencode_cli / aidiy_hermes / aidiy_pi / aidiy_codex
                 </div>
             </div>
         </div>
@@ -2181,7 +2198,7 @@ Key:   利用者名</pre>
             </div>
             <div class="expansion-item animate-on-scroll">
                 <h4>🤖 CLI エコシステム</h4>
-                <p>claude / copilot / codex / antigravity / grok / opencode / hermes / pi / aidiy_codex に続く新 Code CLI も <code style="color:#00ffff">_sdk</code> / <code style="color:#00ffff">_cli</code> 命名規約で追加可能。</p>
+                <p>Muse Code（muse_cli）などの既存の実装を参考に、新しい Code CLI を <code style="color:#00ffff">_sdk</code> / <code style="color:#00ffff">_cli</code> 命名規約で追加可能。</p>
             </div>
             <div class="expansion-item animate-on-scroll">
                 <h4>🧰 hermes 独自エージェント進化</h4>

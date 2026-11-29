@@ -807,7 +807,7 @@ LEGACY_AUTHOR_MAP = {
     "wysie@users.noreply.github.com": "wysie",
     "ronhi@buildabear1.localdomain": "RonHillDev",  # PR #29523 salvage (machine-local commit email)
     "moikapy@devmoi.com": "Moikapy",  # PR #31527 salvage
-    "barany.gabor@gmail.com": "gbarany",  # PR #27907 salvage (xAI sanitizer deepcopy)
+    "barany.gabor@gmail.com": "gbarany",  # PR #27907 salvage (Grok sanitizer deepcopy)
     "hello@nami4d.tech": "Nami4D",  # PR #28490 salvage
     "jkausel@gmail.com": "jkausel-ai",
     "e.silacandmr@gmail.com": "Es1la",
@@ -1778,7 +1778,7 @@ LEGACY_AUTHOR_MAP = {
     # pander: empty email, salvaged via PR #19665 from #16126 by @ms-alan
     "chaithanya.kumar42a@gmail.com": "chaithanyak42",  # PR #15624
     "kartik.labhshetwar@mem0.ai": "kartik-mem0",  # PR #15624
-    "ayman.a.kamal@hotmail.com": "A-kamal",  # PR #18678 (xAI image resolution fix)
+    "ayman.a.kamal@hotmail.com": "A-kamal",  # PR #18678 (Grok image resolution fix)
     # Kanban bug-fix batch salvage (May 2026)
     "frowte3k@gmail.com": "Frowtek",  # salvage of #23206 (gateway --board auto-subscribe)
     "sylw3st3rr@gmail.com": "Sylw3ster",  # salvage of #23252 (HERMES_KANBAN_BOARD restore)
@@ -1813,7 +1813,7 @@ LEGACY_AUTHOR_MAP = {
     "16034932+Arkmusn@users.noreply.github.com": "Arkmusn",  # PR #25559 salvage (approvals.timeout from config)
     "nidhi2894@gmail.com": "nidhi-singh02",  # PR #2752 salvage (slack whitespace-only IndexError guard)
     "38173192+nidhi-singh02@users.noreply.github.com": "nidhi-singh02",
-    "Jaaneek@users.noreply.github.com": "Jaaneek",  # PR #26457 (xAI Grok OAuth provider)
+    "Jaaneek@users.noreply.github.com": "Jaaneek",  # PR #26457 (Grok OAuth provider)
     # v0.14.0 additions
     "chuang.guo@hopechart.com": "wuwuzhijing",  # PR #21063 salvage (gateway docs mention Weixin)
     "nightcityblade@gmail.com": "nightcityblade",  # PR #24138 (docs voice/tts table)
@@ -1872,9 +1872,9 @@ LEGACY_AUTHOR_MAP = {
     "12735938+zwolniony@users.noreply.github.com": "zwolniony",
     "ambuj@dodopayments.com": "that-ambuj",  # PR #26582 (preserve underscores)
     "zccyman@163.com": "zccyman",  # PR #25294 (custom provider api_key_env alias)
-    # xAI cluster batch salvage (May 2026)
-    "lgndscntn@gmail.com": "Fewmanism",  # PR #27420 (threaded xAI OAuth callback)
-    "slimydog@Faisals-Mac-mini.local": "Slimydog21",  # PR #28021 (strip slash enums xAI Responses)
+    # Grok cluster batch salvage (May 2026)
+    "lgndscntn@gmail.com": "Fewmanism",  # PR #27420 (threaded Grok OAuth callback)
+    "slimydog@Faisals-Mac-mini.local": "Slimydog21",  # PR #28021 (strip slash enums Grok Responses)
     "194121339+Slimydog21@users.noreply.github.com": "Slimydog21",  # PR #28021 salvage (noreply form)
     "bitkyc08@gmail.com": "lidge-jun",  # PR #26814 (api server browser security headers)
     "sp_ps@Mac-mini.lan": "phoenixshen",  # PR #26768 (respect user-configured vision model)
@@ -1940,7 +1940,7 @@ LEGACY_AUTHOR_MAP = {
     "maxmilian@gmail.com": "maxmilian",
     "41468846+samggggflynn@users.noreply.github.com": "samggggflynn",  # PR #27952 salvage (dingtalk pre_start)
     "abc401011721@gmail.com": "samggggflynn",
-    "yannsunn@users.noreply.github.com": "yannsunn",  # PR #28064 salvage (xai proxy upstream)
+    "yannsunn@users.noreply.github.com": "yannsunn",  # PR #28064 salvage (grok proxy upstream)
     "yannsunn1116@gmail.com": "yannsunn",
     "asdlem@users.noreply.github.com": "asdlem",  # PR #27852 salvage (clarify full text in body)
     # batch salvage (May 2026 LHF run, group 9)
@@ -2014,7 +2014,7 @@ LEGACY_AUTHOR_MAP = {
     "desg38@gmail.com": "dschnurbusch",  # PR #42373 salvage (archive compressed conversation lineages)
     "bsmith@bramarstrategicservices.com": "bcsmith528",  # PR #20589 salvage (register_slack_action_handler plugin API)
     "sunsky.lau@gmail.com": "liuhao1024",  # PR #45494 salvage (claim session slot before auto-resume task; #45456)
-    "andrewdmwalker@gmail.com": "capt-marbles",  # PR #38440 salvage (resolve xAI OAuth credentials across profiles; #43589)
+    "andrewdmwalker@gmail.com": "capt-marbles",  # PR #38440 salvage (resolve Grok OAuth credentials across profiles; #43589)
     "infinitycrew39@gmail.com": "infinitycrew39",  # PR #47945 salvage (scope langfuse trace state by turn/request ids; #48292)
     "eurekaxun@163.com": "huangxun375-stack",  # PR #37251 / #48894 structured OpenViking sync
     "koshaji@gmail.com": "koshaji",  # PR #49832 salvage (OpenViking runtime autostart shutdown drain)

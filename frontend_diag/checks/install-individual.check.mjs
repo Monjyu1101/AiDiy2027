@@ -63,9 +63,11 @@ test('一括後の個別確認は対象だけ差し替え、別タブの結果�
   assert.equal(models.openai.状態,'OK');assert.equal(integrations.discord.状態,'OK');
 });
 
-test('個別・一括・書込の重複を互いに拒否し、完了後は再確認できる',async()=>{
+test('個別・一括・書込の重複を互いに拒否し、完了後は再確認できる',{timeout:10000},async()=>{
   let finish,mode='probe',calls=0;
-  const handler=create({probeFn:async entry=>{calls++;await new Promise(resolve=>{finish=resolve;});return {id:entry.id,状態:'OK'};},
+  let retryStarted;
+  const retryReady=new Promise(resolve=>{retryStarted=resolve;});
+  const handler=create({probeFn:async entry=>{calls++;await new Promise(resolve=>{finish=resolve;if(calls===2)retryStarted();});return {id:entry.id,状態:'OK'};},
     scanFn:async()=>{if(mode==='scan')await new Promise(resolve=>{finish=resolve;});return entries.map(entry=>({id:entry.id,状態:'OK'}));},
     installWriteFn:async()=>{await new Promise(resolve=>{finish=resolve;});return {件数:3};}});
   const single=request(handler,'api/診断/node');
@@ -73,7 +75,7 @@ test('個別・一括・書込の重複を互いに拒否し、完了後は再�
   assert.equal(calls,1);finish();assert.equal((await single).status,200);
   mode='scan';const bulk=request(handler,'api/診断');assert.equal((await request(handler,'api/診断/node')).status,409);finish();await bulk;
   const writing=request(handler,'api/書込');assert.equal((await request(handler,'api/診断/node')).status,409);finish();await writing;
-  const retry=request(handler,'api/診断/node');finish();assert.equal((await retry).status,200);assert.equal(calls,2);
+  const retry=request(handler,'api/診断/node');await retryReady;finish();assert.equal((await retry).status,200);assert.equal(calls,2);
 });
 
 test('個別確認の例外は安全なエラーを返して結果を維持し、次回確認を妨げない',async()=>{

@@ -12,6 +12,7 @@ export const cliCompletions = Object.freeze({
   agy: agyCompletion,
   'agy.exe': agyCompletion,
   grok: { options: '--yolo', description: '自動承認' },
+  muse: { options: '--yolo', description: '自動承認' },
   aidiy_hermes: { options: '--yolo', description: '自動承認' },
   // aidiy_codex は同梱 Codex をコンパイルしたもの。Codex CLI と同じ承認・サンドボックス省略。
   aidiy_codex: { options: '--dangerously-bypass-approvals-and-sandbox', description: '承認・サンドボックスなし' },

@@ -58,7 +58,7 @@ def make_runtime():
     cli = SimpleNamespace(
         AIAgent=factory,
         provider_entry_is_cli=lambda p: p in {
-            "claude-code", "codex-cli", "copilot-cli", "antigravity-cli", "opencode", "grok-cli",
+            "claude-code", "codex-cli", "copilot-cli", "antigravity-cli", "opencode", "grok-cli", "muse-cli",
         },
         _configure_aidiy_cli_provider=Mock(),
         cli_entry=Mock(return_value=0),

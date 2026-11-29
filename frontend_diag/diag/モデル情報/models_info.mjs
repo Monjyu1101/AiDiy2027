@@ -7,6 +7,7 @@
 // 用途の分け方は本体（backend_server/conf/conf_model.py の get_chat_models / get_live_models / get_code_models）に合わせる。
 // 取得結果を優先し、Chat が空または local のみなら設定モデルを未検証の候補として補う。
 import path from 'node:path';
+import {museModels} from './muse_models.mjs';
 import {NAVI_MODELS_FILE,naviModelsInfo,naviHermesInstalled} from './navi_info.mjs';
 import {readFile} from 'node:fs/promises';
 import { OUTPUT_DIRECTORY, writeResult } from '../診断/headless.mjs';
@@ -24,7 +25,7 @@ import {CODEX_MODELS_FILE, CODEX_CODE_PROVIDER, codexModelsInfo, codexCodeModels
 
 // 順序はHermesの先頭候補にも使う。存在確認のみでCLIは実行しない。
 const CODE_CLIS = Object.freeze({copilot_cli:'copilot', claude_cli:'claude', codex_cli:'codex',
-  antigravity_cli:'agy', grok_cli:'grok', opencode_cli:'opencode'});
+  antigravity_cli:'agy', grok_cli:'grok', muse_cli:'muse', opencode_cli:'opencode'});
 // aidiy_pi は外部CLIではなく command_pi の setup 済み判定（piInstalled）で加える。
 // aidiy_codex は command_codex のコンパイル済み判定（codexInstalled）で加える。
 export async function installedCodeClis({loadEntries = catalog, resolve = resolveProgram, piCheck = piInstalled, codexCheck = codexInstalled, platform = process.platform} = {}) {
@@ -60,6 +61,7 @@ function availableCodeModels(code, installedClis) {
     if (!code[key]) continue;
     code[key] = {...code[key], models:Object.fromEntries(Object.entries(code[key].models).filter(([id]) => {
       const section = id.split('/')[0];
+      if (section === 'muse_cli') return false; // 今回取得した一覧から下で生成する。
       return !section.endsWith('_cli') || installedClis[section] === true;
     }))};
   }
@@ -87,8 +89,8 @@ function availableCodeModels(code, installedClis) {
   const routes = Object.fromEntries(routeProviders.filter(key => installedClis[key] === true)
     .flatMap(key => [
       [`${key}/same`, `yyyy/mm/dd - ${key}/same`],
-      ...(key === 'agy_cli' ? Object.entries(filtered.agy_cli?.models ?? {})
-        .filter(([id]) => id !== 'auto' && id !== 'same').map(([id,label]) => [`agy_cli/${id}`, label]) : []),
+      ...(['agy_cli','muse_cli'].includes(key) ? Object.entries(filtered[key]?.models ?? {})
+        .filter(([id]) => id !== 'auto' && id !== 'same').map(([id,label]) => [`${key}/${id}`, label]) : []),
     ]));
   if (filtered[PI_CODE_PROVIDER]) filtered[PI_CODE_PROVIDER] = {models:routeModels({...routes, ...filtered[PI_CODE_PROVIDER].models})};
   if (Object.keys(routes).length || filtered.aidiy_hermes) {
@@ -107,7 +109,7 @@ export const MODEL_PROVIDER_IDS = Object.freeze(['gemini', 'freeai', 'claude', '
 export const modelsInfoFile = id => `${id}_models_info.json`;
 export const OPENRT_FREE_FILE = 'openrt_free_models_info.json';
 export const GEMINI_AGY_MODELS_FILE = 'gemini_agy_models_info.json';
-export const MODEL_TEST_IDS = Object.freeze([...MODEL_PROVIDER_IDS.slice(0,2), 'gemini_agy', ...MODEL_PROVIDER_IDS.slice(2)]);
+export const MODEL_TEST_IDS = Object.freeze([...MODEL_PROVIDER_IDS.slice(0,2), 'gemini_agy', ...MODEL_PROVIDER_IDS.slice(2,6), 'muse', ...MODEL_PROVIDER_IDS.slice(6)]);
 
 // Grok / local の固定候補も aidiy_diag で管理し、本体は合成ファイルを読む。
 const fixed = (source, models) => Object.freeze({source, models:Object.freeze(models)});
@@ -297,7 +299,7 @@ async function writeMergedModelsInfo(directory, installedClis, providers, result
     catch (error) { if (error?.code !== 'ENOENT') throw error; }
   }
   const saved = [];
-  // xAI OAuth は openai_oauth と同じく、未設定（ログインなし）なら Hermes の一覧に出さない。
+  // Grok OAuth は openai_oauth と同じく、未設定（ログインなし）なら Hermes の一覧に出さない。
   const hermesInfos = infos.filter(info => !(info.プロバイダ === 'grok' && providers.some(row => row.id === 'grok' && row.設定済み === false)));
   let codexInfo = {};
   const merged = mergeModelsInfo(infos);
@@ -318,6 +320,22 @@ async function writeMergedModelsInfo(directory, installedClis, providers, result
       auto:'auto (自動判定)', same:'same (変更なし)',
     }};
   }
+  // Muse はログイン済み CLI が返す現在の一覧だけを採用し、旧候補を復活させない。
+  delete merged.code.muse_cli;
+  const museInstalled = installedClis.muse_cli === true;
+  const museResult = results.muse;
+  const tested = !museResult?.前回結果 && ['OK','NG'].includes(museResult?.状態);
+  const muse = !museInstalled ? {} : tested
+    ? Object.fromEntries((museResult.状態 === 'OK' ? museResult.モデル ?? [] : []).filter(id => typeof id === 'string' &&
+      /^[a-z0-9][a-z0-9._:/-]{0,199}$/i.test(id) && !['auto','same','__proto__','constructor','prototype'].includes(id)).map(id => [id, `yyyy/mm/dd - ${id}`]))
+    : await (options.museModelsReader ?? museModels)();
+  const museFile = modelsInfoFile('muse');
+  await writeResult(path.join(directory, museFile), {
+    プロバイダ:'muse', 取得元:'muse exec --list-models', 確認日時:tested && museResult.確認日時 || new Date().toISOString(),
+    状態:!museInstalled ? '未導入' : Object.keys(muse).length ? 'OK' : '未取得', models:muse,
+  });
+  saved.push(museFile);
+  if (museInstalled) merged.code.muse_cli = {models:{same:'same (変更なし)', ...muse}};
   // 一度取得したOAuth専用一覧を両方の区分に使う。旧CLIやGemini API候補は転用しない。
   delete merged.code.agy_cli;
   delete merged.chat.gemini_agy;

@@ -609,7 +609,7 @@ def strip_pattern_and_format(tools: list[dict]) -> tuple[list[dict], int]:
                 continue
         
         # Responses-format: {"name": "...", "parameters": {...}}
-        # (used by codex_responses API mode — xAI, OpenAI Codex, etc.)
+        # (used by codex_responses API mode — Grok, OpenAI Codex, etc.)
         params = tool.get("parameters")
         if isinstance(params, dict):
             _walk(params)
@@ -627,14 +627,14 @@ def strip_pattern_and_format(tools: list[dict]) -> tuple[list[dict], int]:
 def strip_slash_enum(tools: list[dict]) -> tuple[list[dict], int]:
     """Strip ``enum`` keywords whose string values contain a forward slash.
 
-    xAI's ``/v1/responses`` and ``/v1/chat/completions`` endpoints compile
+    Grok's ``/v1/responses`` and ``/v1/chat/completions`` endpoints compile
     tool schemas to a grammar that rejects ``enum`` values containing ``/``
     (the request fails with HTTP 400 "Invalid arguments passed to the
     model" before any token is emitted). Most commonly hit by MCP-derived
     tools whose enum lists HuggingFace model IDs (``Qwen/Qwen3.5-0.8B``,
     ``openai/gpt-oss-20b``) or owner/name environment IDs. The constraint
     is purely a prompting hint; dropping it lets the model still see the
-    field description and pick a value, without xAI tripping on the slash.
+    field description and pick a value, without Grok tripping on the slash.
 
     Args:
         tools: OpenAI-format or Responses-format tool list, mutated in
@@ -681,7 +681,7 @@ def strip_slash_enum(tools: list[dict]) -> tuple[list[dict], int]:
     if stripped:
         logger.info(
             "schema_sanitizer: stripped %d enum keyword(s) containing '/' "
-            "from tool schemas (xAI Responses grammar-compile recovery)",
+            "from tool schemas (Grok Responses grammar-compile recovery)",
             stripped,
         )
     return tools, stripped

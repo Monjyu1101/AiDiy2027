@@ -50,13 +50,13 @@ test('Code 接続: inputのinit・モデル設定後に出力ソケットを開�
 
 test('Code 接続: AGY follows Antigravity and is applied only to the current session', async () => {
   const model = 'gemini-fixture';
-  const backend = core({}, { antigravity_cli: { same: 'Legacy' }, agy_cli: { [model]: 'Google OAuth' }, grok_cli: { same: 'Grok' } });
+  const backend = core({}, { antigravity_cli: { same: 'Legacy' }, agy_cli: { [model]: 'Google OAuth' }, grok_cli: { same: 'Grok' }, muse_cli: { same: 'Muse' } });
   const { client } = connection(backend);
   try {
     client.start('/project', {provider:'aidiy_hermes',model:'openai_oauth/gpt-6.2-sol'});
     await flush();
     assert.equal(client.connected, true);
-    assert.deepEqual((await client.catalog()).map(item => item.id).slice(-3), ['antigravity_cli', 'agy_cli', 'grok_cli']);
+    assert.deepEqual((await client.catalog()).map(item => item.id).slice(-4), ['antigravity_cli', 'agy_cli', 'grok_cli', 'muse_cli']);
     assert.deepEqual(await client.catalog('agy_cli'), [{id:model,label:'Google OAuth'}]);
     await client.setModel({provider:'agy_cli',model});
     const write = backend.requests.findLast(request => request.path.endsWith('設定'));

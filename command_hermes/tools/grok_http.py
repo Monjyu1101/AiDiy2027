@@ -1,4 +1,4 @@
-"""Shared helpers for direct xAI HTTP integrations."""
+"""Shared helpers for direct Grok HTTP integrations."""
 
 from __future__ import annotations
 
@@ -9,14 +9,14 @@ import uuid
 from typing import Any, Dict, Optional
 
 
-MAX_XAI_STORAGE_EXPIRES_AFTER_SECONDS = 30 * 24 * 60 * 60
-SAFE_XAI_STORAGE_EXPIRES_AFTER_SECONDS = 2 * 24 * 60 * 60
+MAX_GROK_STORAGE_EXPIRES_AFTER_SECONDS = 30 * 24 * 60 * 60
+SAFE_GROK_STORAGE_EXPIRES_AFTER_SECONDS = 2 * 24 * 60 * 60
 
 
-def has_xai_credentials() -> bool:
-    """Cheap probe — return True when xAI credentials are *likely* usable.
+def has_grok_credentials() -> bool:
+    """Cheap probe — return True when Grok credentials are *likely* usable.
 
-    Deliberately avoids :func:`resolve_xai_http_credentials` so callers in
+    Deliberately avoids :func:`resolve_grok_http_credentials` so callers in
     hot-paint paths (``hermes tools`` repaint, tool-registration scans,
     ``WebSearchProvider.is_available()``) don't incur disk locks or — in
     the OAuth path — a network token refresh. The ABC contract on
@@ -26,10 +26,10 @@ def has_xai_credentials() -> bool:
     Resolution order, fast-to-slow:
 
     1. ``XAI_API_KEY`` env var (cheapest; covers explicit-key users).
-    2. ``~/.hermes/auth.json`` has a non-empty ``providers.xai-oauth.tokens.access_token``
+    2. ``~/.hermes/auth.json`` has a non-empty ``providers.grok_oauth.tokens.access_token``
        (single file read, no expiry check, no refresh).
-    3. ``credential_pool.xai-oauth`` has any entry with a non-empty
-       ``access_token`` (covers multi-account ``hermes auth add xai-oauth``
+    3. ``credential_pool.grok_oauth`` has any entry with a non-empty
+       ``access_token`` (covers multi-account ``hermes auth add grok_oauth``
        grants that are pool-only / ``manual:device_code``).
 
     Returns False on any exception so a corrupted auth store can't block
@@ -52,8 +52,8 @@ def has_xai_credentials() -> bool:
             return False
         store = json.loads(auth_path.read_text(encoding="utf-8-sig"))
         providers = store.get("providers") if isinstance(store, dict) else None
-        xai_state = providers.get("xai-oauth") if isinstance(providers, dict) else None
-        tokens = xai_state.get("tokens") if isinstance(xai_state, dict) else None
+        grok_state = providers.get("grok_oauth") if isinstance(providers, dict) else None
+        tokens = grok_state.get("tokens") if isinstance(grok_state, dict) else None
         access_token = tokens.get("access_token") if isinstance(tokens, dict) else None
         if str(access_token or "").strip():
             return True
@@ -61,7 +61,7 @@ def has_xai_credentials() -> bool:
         # providers singleton; still count as present credentials.
         credential_pool = store.get("credential_pool") if isinstance(store, dict) else None
         entries = (
-            credential_pool.get("xai-oauth")
+            credential_pool.get("grok_oauth")
             if isinstance(credential_pool, dict)
             else None
         )
@@ -80,8 +80,8 @@ def get_env_value(name: str, default=None):
     """Read ``name`` from ``~/.hermes/.env`` first, then ``os.environ``.
 
     Wraps :func:`hermes_cli.config.get_env_value` so tests can patch
-    ``tools.xai_http.get_env_value`` to inject dotenv-only secrets into the
-    xAI credential resolver.
+    ``tools.grok_http.get_env_value`` to inject dotenv-only secrets into the
+    Grok credential resolver.
     """
     try:
         from hermes_cli.config import get_env_value as _hermes_get_env_value
@@ -92,8 +92,8 @@ def get_env_value(name: str, default=None):
     return value if value is not None else default
 
 
-def hermes_xai_user_agent() -> str:
-    """Return a stable Hermes-specific User-Agent for xAI HTTP calls."""
+def hermes_grok_user_agent() -> str:
+    """Return a stable Hermes-specific User-Agent for Grok HTTP calls."""
     try:
         from hermes_cli import __version__
     except Exception:
@@ -101,14 +101,14 @@ def hermes_xai_user_agent() -> str:
     return f"Hermes-Agent/{__version__}"
 
 
-def hermes_xai_default_headers() -> Dict[str, str]:
-    """Default headers for OpenAI-SDK and raw HTTP clients talking to xAI.
+def hermes_grok_default_headers() -> Dict[str, str]:
+    """Default headers for OpenAI-SDK and raw HTTP clients talking to Grok.
 
     Replaces the OpenAI Python SDK's identifying ``User-Agent: OpenAI/Python …``
     so chat/completions and Responses traffic is attributed as AiDiy Hermes,
     matching the direct HTTP integrations (search, TTS, STT, image, video).
     """
-    return {"User-Agent": hermes_xai_user_agent()}
+    return {"User-Agent": hermes_grok_user_agent()}
 
 
 def _load_config_section(section_name: str) -> Dict[str, Any]:
@@ -136,7 +136,7 @@ def _coerce_bool(value: Any, default: bool) -> bool:
 
 
 def _coerce_expires_after(value: Any) -> Optional[int]:
-    """Normalize an xAI storage TTL.
+    """Normalize an Grok storage TTL.
 
     Returns:
         int seconds for an expiring file,
@@ -153,33 +153,33 @@ def _coerce_expires_after(value: Any) -> Optional[int]:
         try:
             value = int(normalized)
         except ValueError:
-            return SAFE_XAI_STORAGE_EXPIRES_AFTER_SECONDS
+            return SAFE_GROK_STORAGE_EXPIRES_AFTER_SECONDS
     if isinstance(value, (int, float)):
         seconds = int(value)
         if seconds <= 0:
             return None
-        return min(seconds, MAX_XAI_STORAGE_EXPIRES_AFTER_SECONDS)
-    return SAFE_XAI_STORAGE_EXPIRES_AFTER_SECONDS
+        return min(seconds, MAX_GROK_STORAGE_EXPIRES_AFTER_SECONDS)
+    return SAFE_GROK_STORAGE_EXPIRES_AFTER_SECONDS
 
 
-def read_xai_imagine_storage_config(section_name: str) -> Dict[str, Any]:
-    """Read storage settings for xAI Imagine under image_gen/video_gen config.
+def read_grok_imagine_storage_config(section_name: str) -> Dict[str, Any]:
+    """Read storage settings for Grok Imagine under image_gen/video_gen config.
 
     Supported config shape:
 
         image_gen:
-          xai:
+          grok:
             storage:
               enabled: true
               public_url: true
               expires_after: null     # omit for permanent public URLs
 
-    The same shape is accepted under ``video_gen.xai.storage``. Storage is on
-    by default so xAI returns permanent public URLs instead of short-lived CDN URLs.
+    The same shape is accepted under ``video_gen.grok.storage``. Storage is on
+    by default so Grok returns permanent public URLs instead of short-lived CDN URLs.
     """
     section = _load_config_section(section_name)
-    xai_section = section.get("xai") if isinstance(section, dict) else None
-    storage = xai_section.get("storage") if isinstance(xai_section, dict) else None
+    grok_section = section.get("grok") if isinstance(section, dict) else None
+    storage = grok_section.get("storage") if isinstance(grok_section, dict) else None
     storage = storage if isinstance(storage, dict) else {}
 
     enabled = _coerce_bool(storage.get("enabled"), True)
@@ -193,14 +193,14 @@ def read_xai_imagine_storage_config(section_name: str) -> Dict[str, Any]:
     }
 
 
-def build_xai_storage_options(
+def build_grok_storage_options(
     section_name: str,
     *,
     filename_prefix: str,
     extension: str,
 ) -> Optional[Dict[str, Any]]:
-    """Return an xAI ``storage_options`` payload, or None when disabled."""
-    cfg = read_xai_imagine_storage_config(section_name)
+    """Return an Grok ``storage_options`` payload, or None when disabled."""
+    cfg = read_grok_imagine_storage_config(section_name)
     if not cfg["enabled"]:
         return None
 
@@ -217,9 +217,9 @@ def build_xai_storage_options(
     return payload
 
 
-def xai_storage_notice_text(section_name: str) -> str:
-    """User-facing notice for first xAI Imagine storage use."""
-    cfg = read_xai_imagine_storage_config(section_name)
+def grok_storage_notice_text(section_name: str) -> str:
+    """User-facing notice for first Grok Imagine storage use."""
+    cfg = read_grok_imagine_storage_config(section_name)
     if not cfg["enabled"]:
         return ""
     if cfg["expires_after"] is None:
@@ -228,16 +228,16 @@ def xai_storage_notice_text(section_name: str) -> str:
         days = cfg["expires_after"] / (24 * 60 * 60)
         retention = f"for about {days:g} day{'s' if days != 1 else ''}"
     return (
-        "xAI Imagine storage is enabled so generated media gets a reusable "
-        f"public URL {retention}. xAI may bill for stored files and public URL "
-        f"hosting. Disable this with `{section_name}.xai.storage.enabled: false` "
+        "Grok Imagine storage is enabled so generated media gets a reusable "
+        f"public URL {retention}. Grok may bill for stored files and public URL "
+        f"hosting. Disable this with `{section_name}.grok.storage.enabled: false` "
         "or set `expires_after` to change the retention."
     )
 
 
-def maybe_mark_xai_storage_notice_seen(section_name: str) -> Optional[str]:
+def maybe_mark_grok_storage_notice_seen(section_name: str) -> Optional[str]:
     """Return the storage notice once per Hermes home, then mark it seen."""
-    notice = xai_storage_notice_text(section_name)
+    notice = grok_storage_notice_text(section_name)
     if not notice:
         return None
     try:
@@ -245,7 +245,7 @@ def maybe_mark_xai_storage_notice_seen(section_name: str) -> Optional[str]:
 
         marker_dir = get_hermes_home() / "state"
         marker_dir.mkdir(parents=True, exist_ok=True)
-        marker = marker_dir / f"{section_name}_xai_storage_notice_seen"
+        marker = marker_dir / f"{section_name}_grok_storage_notice_seen"
         if marker.exists():
             return None
         marker.write_text(datetime.datetime.now(datetime.UTC).isoformat() + "\n", encoding="utf-8")
@@ -254,7 +254,7 @@ def maybe_mark_xai_storage_notice_seen(section_name: str) -> Optional[str]:
         return notice
 
 
-def _resolve_explicit_xai_api_key() -> str:
+def _resolve_explicit_grok_api_key() -> str:
     """Read the explicit ``XAI_API_KEY`` through the shared secret machinery.
 
     Delegates to :func:`tools.tool_backend_helpers.resolve_provider_secret`
@@ -266,45 +266,45 @@ def _resolve_explicit_xai_api_key() -> str:
     try:
         from tools.tool_backend_helpers import resolve_provider_secret
 
-        return resolve_provider_secret("XAI_API_KEY", "xai", env_getter=get_env_value)
+        return resolve_provider_secret("XAI_API_KEY", "grok", env_getter=get_env_value)
     except ImportError:  # pragma: no cover — helpers are in-repo
         return str(get_env_value("XAI_API_KEY") or "").strip()
 
 
-def _resolve_explicit_xai_base_url(default: str = "https://api.x.ai/v1") -> str:
+def _resolve_explicit_grok_base_url(default: str = "https://api.x.ai/v1") -> str:
     """Base URL for the explicit-API-key path.
 
-    Honors ``HERMES_XAI_BASE_URL`` then ``XAI_BASE_URL`` (the same override
+    Honors ``HERMES_GROK_BASE_URL`` then ``GROK_BASE_URL`` (the same override
     pair the OAuth branch reads) and pins the origin with
-    :func:`hermes_cli.auth._xai_validate_inference_base_url` so a tampered
+    :func:`hermes_cli.auth._grok_validate_inference_base_url` so a tampered
     env override can't exfiltrate the bearer; on rejection it falls back to
     the default rather than raising.
     """
     override = str(
-        get_env_value("HERMES_XAI_BASE_URL")
-        or get_env_value("XAI_BASE_URL")
+        get_env_value("HERMES_GROK_BASE_URL")
+        or get_env_value("GROK_BASE_URL")
         or ""
     ).strip().rstrip("/")
     try:
         import hermes_cli.auth as auth_mod
 
-        return auth_mod._xai_validate_inference_base_url(override, fallback=default)
+        return auth_mod._grok_validate_inference_base_url(override, fallback=default)
     except Exception:  # pragma: no cover — auth is in-repo
         return override or default
 
 
-def resolve_xai_http_credentials(
+def resolve_grok_http_credentials(
     *,
     force_refresh: bool = False,
     api_key_hint: Optional[str] = None,
     prefer_api_key: bool = False,
 ) -> Dict[str, str]:
-    """Resolve bearer credentials for direct xAI HTTP endpoints.
+    """Resolve bearer credentials for direct Grok HTTP endpoints.
 
-    Prefers Hermes-managed xAI OAuth credentials when available, then falls back
+    Prefers Hermes-managed Grok OAuth credentials when available, then falls back
     to ``XAI_API_KEY`` resolved via ``hermes_cli.config.get_env_value`` so keys
     stored in ``~/.hermes/.env`` (the standard Hermes location) are honored —
-    not just ones already exported into ``os.environ``. This keeps direct xAI
+    not just ones already exported into ``os.environ``. This keeps direct Grok
     endpoints (images, TTS, STT, etc.) aligned with the main runtime auth model
     and preserves the regression contract from PR #17140 / #17163.
 
@@ -316,7 +316,7 @@ def resolve_xai_http_credentials(
     (#87045). The key is read through
     :func:`tools.tool_backend_helpers.resolve_provider_secret` so profile
     secret scoping is identical to the fallback branch, and the base URL
-    honors ``HERMES_XAI_BASE_URL`` / ``XAI_BASE_URL`` behind the same
+    honors ``HERMES_GROK_BASE_URL`` / ``GROK_BASE_URL`` behind the same
     origin-pinning validation as the OAuth branch.
 
     Set ``force_refresh=True`` to perform an unconditional OAuth refresh.
@@ -325,19 +325,19 @@ def resolve_xai_http_credentials(
     not whichever entry its strategy would otherwise select first.
     """
     if prefer_api_key:
-        explicit_key = str(_resolve_explicit_xai_api_key() or "").strip()
+        explicit_key = str(_resolve_explicit_grok_api_key() or "").strip()
         if explicit_key:
             return {
-                "provider": "xai",
+                "provider": "grok",
                 "api_key": explicit_key,
-                "base_url": _resolve_explicit_xai_base_url(),
+                "base_url": _resolve_explicit_grok_base_url(),
             }
 
     try:
         from agent.credential_pool import load_pool
         import hermes_cli.auth as auth_mod
 
-        pool = load_pool("xai-oauth")
+        pool = load_pool("grok_oauth")
         entry = (
             pool.try_refresh_matching(api_key_hint)
             if force_refresh
@@ -355,20 +355,20 @@ def resolve_xai_http_credentials(
         fallback_base_url = str(
             getattr(entry, "runtime_base_url", None)
             or getattr(entry, "base_url", "")
-            or auth_mod.DEFAULT_XAI_OAUTH_BASE_URL
+            or auth_mod.DEFAULT_GROK_OAUTH_BASE_URL
         ).strip().rstrip("/")
         override_base_url = str(
-            get_env_value("HERMES_XAI_BASE_URL")
-            or get_env_value("XAI_BASE_URL")
+            get_env_value("HERMES_GROK_BASE_URL")
+            or get_env_value("GROK_BASE_URL")
             or ""
         ).strip().rstrip("/")
-        base_url = auth_mod._xai_validate_inference_base_url(
+        base_url = auth_mod._grok_validate_inference_base_url(
             override_base_url,
             fallback=fallback_base_url,
         )
         if access_token:
             return {
-                "provider": "xai-oauth",
+                "provider": "grok_oauth",
                 "api_key": access_token,
                 "base_url": base_url,
             }
@@ -378,12 +378,12 @@ def resolve_xai_http_credentials(
     try:
         from tools.tool_backend_helpers import resolve_provider_secret
 
-        api_key = resolve_provider_secret("XAI_API_KEY", "xai", env_getter=get_env_value)
+        api_key = resolve_provider_secret("XAI_API_KEY", "grok", env_getter=get_env_value)
     except ImportError:  # pragma: no cover — helpers are in-repo
         api_key = str(get_env_value("XAI_API_KEY") or "").strip()
-    base_url = str(get_env_value("XAI_BASE_URL") or "https://api.x.ai/v1").strip().rstrip("/")
+    base_url = str(get_env_value("GROK_BASE_URL") or "https://api.x.ai/v1").strip().rstrip("/")
     return {
-        "provider": "xai",
+        "provider": "grok",
         "api_key": api_key,
         "base_url": base_url,
     }

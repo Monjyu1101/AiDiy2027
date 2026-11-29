@@ -724,7 +724,7 @@ def init_agent(
         agent.api_mode = api_mode
     elif agent.provider == "openai-codex":
         agent.api_mode = "codex_responses"
-    elif agent.provider in {"xai", "xai-oauth"}:
+    elif agent.provider in {"grok", "grok_oauth"}:
         agent.api_mode = "codex_responses"
     elif (provider_name is None) and (
         agent._base_url_hostname == "chatgpt.com"
@@ -734,7 +734,7 @@ def init_agent(
         agent.provider = "openai-codex"
     elif (provider_name is None) and agent._base_url_hostname == "api.x.ai":
         agent.api_mode = "codex_responses"
-        agent.provider = "xai"
+        agent.provider = "grok"
     elif agent.provider == "anthropic" or (provider_name is None and agent._base_url_hostname == "api.anthropic.com"):
         agent.api_mode = "anthropic_messages"
         agent.provider = "anthropic"
@@ -1360,9 +1360,9 @@ def init_agent(
                     api_key, base_url=effective_base,
                 )
             elif base_url_host_matches(effective_base, "x.ai"):
-                from tools.xai_http import hermes_xai_default_headers
+                from tools.grok_http import hermes_grok_default_headers
 
-                client_kwargs["default_headers"] = hermes_xai_default_headers()
+                client_kwargs["default_headers"] = hermes_grok_default_headers()
             elif "default_headers" not in client_kwargs:
                 # Fall back to profile.default_headers for providers that
                 # declare custom headers (e.g. Vercel AI Gateway attribution,

@@ -428,7 +428,7 @@ def _safe_session_filename_component(session_id: str) -> str:
 class _StreamErrorEvent(Exception):
     """Synthesized provider error surfaced from a Responses ``error`` SSE frame.
 
-    Some Codex-style Responses backends (xAI for subscription/quota
+    Some Codex-style Responses backends (Grok for subscription/quota
     failures, custom relays under malformed-tool-call conditions) emit a
     standalone ``type=error`` frame instead of routing the failure
     through ``response.failed`` or returning an HTTP 4xx.  The fallback
@@ -1567,7 +1567,7 @@ class AIAgent:
 
         # Reasoning-model floor: auto-mitigation for known reasoning models
         # (Nemotron 3 Ultra, OpenAI o1/o3, Anthropic Opus 4.x thinking,
-        # DeepSeek R1, Qwen QwQ, xAI Grok reasoning, etc.) whose cloud
+        # DeepSeek R1, Qwen QwQ, Grok reasoning, etc.) whose cloud
         # gateways idle-kill before the model's thinking phase ends.
         # uses_implicit_default is False here so the local-endpoint
         # short-circuit in _compute_non_stream_stale_timeout does not
@@ -1773,7 +1773,7 @@ class AIAgent:
         if normalized_provider == "custom":
             # Generic custom endpoints are conservative by default. They may
             # relay GPT-5 models without full Responses semantics, so only
-            # direct OpenAI/xAI URL detection should auto-upgrade them.
+            # direct OpenAI/Grok URL detection should auto-upgrade them.
             return False
         if normalized_provider == "copilot":
             try:
@@ -2817,13 +2817,13 @@ class AIAgent:
         instead of looping the credential pool.
 
         Current matches:
-          * xAI OAuth: "do not have an active Grok subscription" /
+          * Grok OAuth: "do not have an active Grok subscription" /
             "out of available resources" / "does not have permission" + "grok"
 
-        Disambiguator for xAI (#29344): the same ``code`` text ("The caller
+        Disambiguator for Grok (#29344): the same ``code`` text ("The caller
         does not have permission to execute the specified operation") is
         returned for BOTH an unsubscribed account AND a stale OAuth access
-        token.  xAI ships an explicit signal in the ``error`` field that
+        token.  Grok ships an explicit signal in the ``error`` field that
         tells the two apart: a ``[WKE=unauthenticated:...]`` suffix (and/or
         the ``OAuth2 access token could not be validated`` phrasing) means
         the credentials failed validation — that's recoverable by refreshing
@@ -2853,7 +2853,7 @@ class AIAgent:
         haystack = f"{message} {reason} {code} {err}"
         if not haystack.strip():
             return False
-        # xAI's authoritative disambiguator for "stale token" vs
+        # Grok's authoritative disambiguator for "stale token" vs
         # "unsubscribed account".  Both conditions share the same
         # permission-denied ``code`` text; only one carries this suffix.
         # Bail out before the entitlement keyword checks so a stale OAuth
@@ -2873,11 +2873,11 @@ class AIAgent:
         return False
 
     @staticmethod
-    def _decorate_xai_entitlement_error(detail: str) -> str:
-        """Append a neutral hint when xAI's OAuth surface returns the
+    def _decorate_grok_entitlement_error(detail: str) -> str:
+        """Append a neutral hint when Grok's OAuth surface returns the
         permission-denied 403.
 
-        xAI's ``/v1/responses`` endpoint replies to several distinct failure
+        Grok's ``/v1/responses`` endpoint replies to several distinct failure
         modes with the SAME body::
 
             {"code": "The caller does not have permission to execute the
@@ -2887,9 +2887,9 @@ class AIAgent:
              at https://grok.com/supergrok"}
 
         That body covers several real causes we cannot distinguish without
-        more info from xAI.  The most common (and least obvious) one is
+        more info from Grok.  The most common (and least obvious) one is
         that **X Premium+ does NOT include API access** — only standalone
-        SuperGrok subscribers can use Hermes against xai-oauth.  Lots of
+        SuperGrok subscribers can use Hermes against grok_oauth.  Lots of
         users see Grok in their X app, assume it works here too, and hit
         this 403 with no idea why.  Lead the hint with that.
 
@@ -2899,7 +2899,7 @@ class AIAgent:
             grok-4.3 may need a higher tier)
           * Monthly quota exhausted (the ``?_s=usage`` URL hints at this)
 
-        Surface the raw xAI text verbatim and point at
+        Surface the raw Grok text verbatim and point at
         https://grok.com/?_s=usage where the user can see WHICH applies.
 
         Matched once per detail string — won't double-decorate if the
@@ -2916,15 +2916,15 @@ class AIAgent:
         if not is_entitlement:
             return detail
         hint = (
-            " — xAI rejected this OAuth account. NOTE: X Premium+ does NOT "
-            "include xAI API access — only standalone SuperGrok subscribers "
+            " — Grok rejected this OAuth account. NOTE: X Premium+ does NOT "
+            "include Grok API access — only standalone SuperGrok subscribers "
             "can use this provider. Other possible causes: no Grok "
             "subscription, your tier doesn't include this model, or your "
             "quota is exhausted. Check https://grok.com/?_s=usage to see "
             "which, or run `/model` to switch providers."
         )
         # Idempotency: detect prior decoration by a substring unique to the
-        # hint (not present in xAI's own body text).
+        # hint (not present in Grok's own body text).
         if "X Premium+ does NOT include" in detail:
             return detail
         return f"{detail}{hint}"
@@ -3032,7 +3032,7 @@ class AIAgent:
                 status_code = getattr(error, "status_code", None)
                 prefix = f"HTTP {status_code}: " if status_code else ""
                 msg = AIAgent._coerce_api_error_detail(msg)
-                return AIAgent._decorate_xai_entitlement_error(f"{prefix}{msg[:300]}")
+                return AIAgent._decorate_grok_entitlement_error(f"{prefix}{msg[:300]}")
 
         # SDK may leave body empty while httpx still has the payload (#36109).
         # Redact before returning: the raw provider/proxy error body is
@@ -3063,7 +3063,7 @@ class AIAgent:
         # Fallback: truncate the raw string but give more room than 200 chars
         status_code = getattr(error, "status_code", None)
         prefix = f"HTTP {status_code}: " if status_code else ""
-        return AIAgent._decorate_xai_entitlement_error(f"{prefix}{raw[:500]}")
+        return AIAgent._decorate_grok_entitlement_error(f"{prefix}{raw[:500]}")
 
     def _mask_api_key_for_logs(self, key: Any) -> Optional[str]:
         # Azure Foundry Entra ID bearer providers are callables — never
@@ -6339,13 +6339,13 @@ class AIAgent:
         return run_codex_create_stream_fallback(self, api_kwargs, client)
 
     def _try_refresh_codex_client_credentials(self, *, force: bool = True) -> bool:
-        if self.api_mode != "codex_responses" or self.provider not in {"openai-codex", "xai-oauth"}:
+        if self.api_mode != "codex_responses" or self.provider not in {"openai-codex", "grok_oauth"}:
             return False
 
         # Guard against silent account swap.
         #
         # When an agent is using a non-singleton credential — e.g. a manual
-        # pool entry (``hermes auth add xai-oauth``) whose tokens belong to
+        # pool entry (``hermes auth add grok_oauth``) whose tokens belong to
         # a different account than the device_code singleton, or an agent
         # constructed with an explicit ``api_key=`` arg — force-refreshing
         # the singleton here and adopting its tokens silently re-routes the
@@ -6362,9 +6362,9 @@ class AIAgent:
                     refresh_if_expiring=False,
                 )
             else:
-                from hermes_cli.auth import resolve_xai_oauth_runtime_credentials
+                from hermes_cli.auth import resolve_grok_oauth_runtime_credentials
 
-                singleton_now = resolve_xai_oauth_runtime_credentials(
+                singleton_now = resolve_grok_oauth_runtime_credentials(
                     refresh_if_expiring=False,
                 )
         except Exception as exc:
@@ -6389,10 +6389,10 @@ class AIAgent:
                 old_key = str(self.api_key or "").strip()
                 creds = resolve_codex_runtime_credentials(force_refresh=force)
             else:
-                from hermes_cli.auth import resolve_xai_oauth_runtime_credentials
+                from hermes_cli.auth import resolve_grok_oauth_runtime_credentials
 
                 old_key = str(self.api_key or "").strip()
-                creds = resolve_xai_oauth_runtime_credentials(force_refresh=force)
+                creds = resolve_grok_oauth_runtime_credentials(force_refresh=force)
         except Exception as exc:
             logger.debug("%s credential refresh failed: %s", self.provider, exc)
             return False
@@ -6871,10 +6871,10 @@ class AIAgent:
                 self._client_kwargs.get("api_key", ""), base_url=base_url,
             )
         elif base_url_host_matches(base_url, "x.ai"):
-            # Cover both provider=xai and provider=xai-oauth (api.x.ai).
-            from tools.xai_http import hermes_xai_default_headers
+            # Cover both provider=grok and provider=grok_oauth (api.x.ai).
+            from tools.grok_http import hermes_grok_default_headers
 
-            self._client_kwargs["default_headers"] = hermes_xai_default_headers()
+            self._client_kwargs["default_headers"] = hermes_grok_default_headers()
         else:
             # No URL-specific headers — check profile.default_headers before clearing.
             _ph_headers = None

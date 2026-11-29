@@ -64,7 +64,7 @@ export const SECTIONS: Record<string, Section> = {
 	openrt_free: { name: "OpenRouter Free", builtin: "openrouter", api: "openai-completions", baseUrl: () => OPENROUTER, keyName: "openrt_key_id" },
 	openai_chat: { name: "OpenAI API", builtin: "openai", api: "openai-responses", baseUrl: () => "https://api.openai.com/v1", keyName: "openai_key_id" },
 	openai_oauth: { name: "OpenAI (OAuth)", builtin: "openai-codex", api: "openai-codex-responses", baseUrl: () => "https://chatgpt.com/backend-api", oauth: "codex" },
-	xai_oauth: { name: "xAI Grok (OAuth)", builtin: "xai", api: "openai-responses", baseUrl: () => "https://api.x.ai/v1", oauth: "grok" },
+	grok_oauth: { name: "Grok (OAuth)", builtin: "grok", api: "openai-responses", baseUrl: () => "https://api.x.ai/v1", oauth: "grok" },
 	claude_chat: { name: "Claude Chat (Anthropic)", builtin: "anthropic", api: "anthropic-messages", baseUrl: () => "https://api.anthropic.com", keyName: "claude_key_id" },
 	ollama_chat: {
 		name: "Ollama",

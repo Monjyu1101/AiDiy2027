@@ -9,7 +9,7 @@ Built-in TTS providers:
 - MiniMax TTS: High-quality with voice cloning, needs the selected region's key
 - Mistral (Voxtral TTS): Multilingual, native Opus, needs MISTRAL_API_KEY
 - Google Gemini TTS: Controllable, 30 prebuilt voices, needs GEMINI_API_KEY
-- xAI TTS: Grok voices, uses xAI Grok OAuth credentials or XAI_API_KEY
+- Grok TTS: Grok voices, uses Grok OAuth credentials or XAI_API_KEY
 - NeuTTS (local, free, no API key): On-device TTS via neutts
 - KittenTTS (local, free, no API key): On-device 25MB model
 - Piper (local, free, no API key): OHF-Voice/piper1-gpl neural VITS, 44 languages
@@ -100,7 +100,7 @@ from tools.tool_backend_helpers import (
     resolve_openai_audio_api_key,
     selection_error,
 )
-from tools.xai_http import hermes_xai_user_agent
+from tools.grok_http import hermes_grok_user_agent
 
 # ---------------------------------------------------------------------------
 # Lazy imports -- providers are imported only when actually used to avoid
@@ -230,23 +230,23 @@ DEFAULT_MINIMAX_BASE_URL = "https://api.minimax.io/v1/t2a_v2"
 DEFAULT_MINIMAX_CN_BASE_URL = "https://api.minimaxi.com/v1/t2a_v2"
 DEFAULT_MISTRAL_TTS_MODEL = "voxtral-mini-tts-2603"
 DEFAULT_MISTRAL_TTS_VOICE_ID = "c69964a6-ab8b-4f8a-9465-ec0925096ec8"  # Paul - Neutral
-DEFAULT_XAI_VOICE_ID = "eve"
-DEFAULT_XAI_LANGUAGE = "en"
-DEFAULT_XAI_SAMPLE_RATE = 24000
-DEFAULT_XAI_BIT_RATE = 128000
-DEFAULT_XAI_AUTO_SPEECH_TAGS = False
-DEFAULT_XAI_BASE_URL = "https://api.x.ai/v1"
-# xAI TTS `speed` accepts 0.7..1.5; 1.0 is the API default (omitted => default).
-DEFAULT_XAI_SPEED_MIN = 0.7
-DEFAULT_XAI_SPEED_MAX = 1.5
-DEFAULT_XAI_SPEED_DEFAULT = 1.0
-# xAI TTS `optimize_streaming_latency` accepts 0, 1, or 2; 0 (best quality) is
+DEFAULT_GROK_VOICE_ID = "eve"
+DEFAULT_GROK_LANGUAGE = "en"
+DEFAULT_GROK_SAMPLE_RATE = 24000
+DEFAULT_GROK_BIT_RATE = 128000
+DEFAULT_GROK_AUTO_SPEECH_TAGS = False
+DEFAULT_GROK_BASE_URL = "https://api.x.ai/v1"
+# Grok TTS `speed` accepts 0.7..1.5; 1.0 is the API default (omitted => default).
+DEFAULT_GROK_SPEED_MIN = 0.7
+DEFAULT_GROK_SPEED_MAX = 1.5
+DEFAULT_GROK_SPEED_DEFAULT = 1.0
+# Grok TTS `optimize_streaming_latency` accepts 0, 1, or 2; 0 (best quality) is
 # the API default (omitted => default). Values >0 trade quality for time-to-first-audio.
-DEFAULT_XAI_OPTIMIZE_STREAMING_LATENCY_DEFAULT = 0
-# xAI TTS `text_normalization` is a boolean (default False). When enabled,
+DEFAULT_GROK_OPTIMIZE_STREAMING_LATENCY_DEFAULT = 0
+# Grok TTS `text_normalization` is a boolean (default False). When enabled,
 # the model normalizes written-form text (numbers, abbreviations, symbols)
 # into spoken-form before generating audio.
-DEFAULT_XAI_TEXT_NORMALIZATION_DEFAULT = False
+DEFAULT_GROK_TEXT_NORMALIZATION_DEFAULT = False
 DEFAULT_GEMINI_TTS_MODEL = "gemini-3.8-flash-tts"
 DEFAULT_GEMINI_TTS_VOICE = "Kore"
 DEFAULT_GEMINI_TTS_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
@@ -289,7 +289,7 @@ def _default_output_dir() -> str:
 
 # ---------------------------------------------------------------------------
 # Per-provider input-character limits (from official provider docs).
-# A single global cap was wrong: OpenAI is 4096, xAI is 15k, MiniMax is 10k,
+# A single global cap was wrong: OpenAI is 4096, Grok is 15k, MiniMax is 10k,
 # ElevenLabs is model-dependent (5k / 10k / 30k / 40k), Gemini has a 32k-token
 # context window.  Users can override any of these via
 # ``tts.<provider>.max_text_length`` in config.yaml.
@@ -297,7 +297,7 @@ def _default_output_dir() -> str:
 PROVIDER_MAX_TEXT_LENGTH: Dict[str, int] = {
     "edge": 5000,         # edge-tts practical sync limit
     "openai": 4096,       # https://platform.openai.com/docs/guides/text-to-speech
-    "xai": 15000,         # https://docs.x.ai/developers/model-capabilities/audio/text-to-speech
+    "grok": 15000,         # https://docs.x.ai/developers/model-capabilities/audio/text-to-speech
     "minimax": 10000,     # https://platform.minimax.io/docs/api-reference/speech-t2a-http (sync)
     "mistral": 4000,      # conservative; no published per-request cap
     "gemini": 32000,      # Gemini TTS has a 32k-token context window; char cap is conservative
@@ -802,7 +802,7 @@ BUILTIN_TTS_PROVIDERS = frozenset({
     "elevenlabs",
     "openai",
     "minimax",
-    "xai",
+    "grok",
     "mistral",
     "gemini",
     "neutts",
@@ -1494,7 +1494,7 @@ def _ffmpeg_transcode_to_opus(input_path: str, ogg_path: str) -> Optional[str]:
 # ---------------------------------------------------------------------------
 # Container sniffing — class-level guard against "MP3/WAV bytes in a .ogg
 # file". Several TTS backends silently ignore the requested opus format
-# (Edge only emits MP3, Piper writes WAV, xAI writes MP3, some
+# (Edge only emits MP3, Piper writes WAV, Grok writes MP3, some
 # OpenAI-compatible servers reject/ignore response_format="opus"), which
 # breaks native voice bubbles on Telegram/Matrix/Feishu/WhatsApp. Rather
 # than special-casing every provider, sniff the magic bytes once after
@@ -2005,9 +2005,9 @@ def _generate_deepinfra_tts(text: str, output_path: str, tts_config: Dict[str, A
 
 
 # ===========================================================================
-# Provider: xAI TTS
+# Provider: Grok TTS
 # ===========================================================================
-_XAI_INLINE_SPEECH_TAGS = (
+_GROK_INLINE_SPEECH_TAGS = (
     "pause",
     "long-pause",
     "hum-tune",
@@ -2023,7 +2023,7 @@ _XAI_INLINE_SPEECH_TAGS = (
     "exhale",
     "sigh",
 )
-_XAI_WRAPPING_SPEECH_TAGS = (
+_GROK_WRAPPING_SPEECH_TAGS = (
     "soft",
     "whisper",
     "loud",
@@ -2038,24 +2038,24 @@ _XAI_WRAPPING_SPEECH_TAGS = (
     "laugh-speak",
     "emphasis",
 )
-_XAI_SPEECH_TAG_RE = re.compile(
-    r"(\[(?:" + "|".join(_XAI_INLINE_SPEECH_TAGS) + r")\]|</?(?:" + "|".join(_XAI_WRAPPING_SPEECH_TAGS) + r")>)",
+_GROK_SPEECH_TAG_RE = re.compile(
+    r"(\[(?:" + "|".join(_GROK_INLINE_SPEECH_TAGS) + r")\]|</?(?:" + "|".join(_GROK_WRAPPING_SPEECH_TAGS) + r")>)",
     flags=re.IGNORECASE,
 )
-_XAI_FIRST_SENTENCE_RE = re.compile(r"^(.{12,120}?[.!?…])\s+(?=\S)", flags=re.DOTALL)
+_GROK_FIRST_SENTENCE_RE = re.compile(r"^(.{12,120}?[.!?…])\s+(?=\S)", flags=re.DOTALL)
 
 
-def _xai_bool_config(value: Any, default: bool = False) -> bool:
+def _grok_bool_config(value: Any, default: bool = False) -> bool:
     return _config_bool(value, default=default)
 
 
-def _apply_xai_auto_speech_tags(text: str) -> str:
-    """Add xAI speech tags for more natural voice-mode replies.
+def _apply_grok_auto_speech_tags(text: str) -> str:
+    """Add Grok speech tags for more natural voice-mode replies.
 
     First applies a conservative local transform (inserts [pause] between
     paragraphs and after the first sentence). Then, if the result contains
     no explicit user/model speech tags, asks the configured auxiliary model
-    to rewrite the transcript with a richer set of xAI-supported tags
+    to rewrite the transcript with a richer set of Grok-supported tags
     (laughs, sighs, whispers, soft/loud, slow/fast, etc.) so the voice
     output sounds more expressive. Falls back to the local result on any
     auxiliary-model failure.
@@ -2068,20 +2068,20 @@ def _apply_xai_auto_speech_tags(text: str) -> str:
     local = clean
     local = re.sub(r"\n\s*\n+", " [pause] ", local)
     local = re.sub(r"\s*\n\s*", " ", local)
-    if not _XAI_SPEECH_TAG_RE.search(local):
-        local = _XAI_FIRST_SENTENCE_RE.sub(r"\1 [pause] ", local, count=1)
+    if not _GROK_SPEECH_TAG_RE.search(local):
+        local = _GROK_FIRST_SENTENCE_RE.sub(r"\1 [pause] ", local, count=1)
     local = re.sub(r"\s{2,}", " ", local).strip()
 
     # If the user/model already supplied explicit speech tags, trust them
     # and don't re-rewrite.
-    if _XAI_SPEECH_TAG_RE.search(clean):
+    if _GROK_SPEECH_TAG_RE.search(clean):
         return local
 
     # Auxiliary rewrite for richer emotion tags (mirrors the Gemini path).
-    inline = ", ".join(_XAI_INLINE_SPEECH_TAGS)
-    wrapping = ", ".join(_XAI_WRAPPING_SPEECH_TAGS)
+    inline = ", ".join(_GROK_INLINE_SPEECH_TAGS)
+    wrapping = ", ".join(_GROK_WRAPPING_SPEECH_TAGS)
     system_prompt = (
-        "You rewrite transcripts for the xAI /v1/tts endpoint by inserting "
+        "You rewrite transcripts for the Grok /v1/tts endpoint by inserting "
         "expressive speech tags.\n\n"
         "Valid inline tags (use as `[tag]`): " + inline + ".\n"
         "Valid wrapping tags (use as `[tag]...[/tag]`): " + wrapping + ".\n\n"
@@ -2090,7 +2090,7 @@ def _apply_xai_auto_speech_tags(text: str) -> str:
         "- Do not add new spoken sentences or remove existing spoken words.\n"
         "- Use inline `[tag]` for short modifiers (laughs, sighs, pause, etc.).\n"
         "- Use wrapping `[tag]...[/tag]` for sustained effects (whisper, soft, slow, fast, loud, etc.).\n"
-        "- Do not use angle-bracket tags like `<tag>...</tag>` — xAI uses BBCode-style closing tags with `[/tag]`.\n"
+        "- Do not use angle-bracket tags like `<tag>...</tag>` — Grok uses BBCode-style closing tags with `[/tag]`.\n"
         "- Do not use SSML.\n"
         "- Do not explain or comment.\n"
         "- Return only the tagged TTS script."
@@ -2113,53 +2113,53 @@ def _apply_xai_auto_speech_tags(text: str) -> str:
             tagged = fence.group(1).strip()
         return tagged or local
     except Exception as exc:
-        logger.debug("xAI TTS audio tag rewrite failed; using locally-tagged text: %s", exc)
+        logger.debug("Grok TTS audio tag rewrite failed; using locally-tagged text: %s", exc)
         return local
 
 
-def _generate_xai_tts(text: str, output_path: str, tts_config: Dict[str, Any]) -> str:
+def _generate_grok_tts(text: str, output_path: str, tts_config: Dict[str, Any]) -> str:
     """
-    Generate audio using xAI TTS.
+    Generate audio using Grok TTS.
 
-    xAI exposes a dedicated /v1/tts endpoint instead of the OpenAI audio.speech
+    Grok exposes a dedicated /v1/tts endpoint instead of the OpenAI audio.speech
     API shape, so this is implemented as a separate backend.
     """
     import requests
 
-    from tools.xai_http import resolve_xai_http_credentials
+    from tools.grok_http import resolve_grok_http_credentials
 
     # TTS is API-billed: a subscription OAuth bearer can authorize chat while
     # returning 403 for /v1/tts (#87045, same root cause as x_search #88040),
     # so prefer an explicit XAI_API_KEY with OAuth as the fallback.
-    creds = resolve_xai_http_credentials(prefer_api_key=True)
+    creds = resolve_grok_http_credentials(prefer_api_key=True)
     api_key = str(creds.get("api_key") or "").strip()
     if not api_key:
-        raise ValueError("No xAI credentials found. Configure xAI OAuth in `hermes model` or set XAI_API_KEY.")
+        raise ValueError("No Grok credentials found. Configure Grok OAuth in `hermes model` or set XAI_API_KEY.")
 
-    xai_config = tts_config.get("xai") or {}
-    voice_id = str(xai_config.get("voice_id", DEFAULT_XAI_VOICE_ID)).strip() or DEFAULT_XAI_VOICE_ID
-    language = str(xai_config.get("language", DEFAULT_XAI_LANGUAGE)).strip() or DEFAULT_XAI_LANGUAGE
-    sample_rate = int(xai_config.get("sample_rate", DEFAULT_XAI_SAMPLE_RATE))
-    bit_rate = int(xai_config.get("bit_rate", DEFAULT_XAI_BIT_RATE))
-    auto_speech_tags = _xai_bool_config(
-        xai_config.get("auto_speech_tags", xai_config.get("speech_tags")),
-        DEFAULT_XAI_AUTO_SPEECH_TAGS,
+    grok_config = tts_config.get("grok") or {}
+    voice_id = str(grok_config.get("voice_id", DEFAULT_GROK_VOICE_ID)).strip() or DEFAULT_GROK_VOICE_ID
+    language = str(grok_config.get("language", DEFAULT_GROK_LANGUAGE)).strip() or DEFAULT_GROK_LANGUAGE
+    sample_rate = int(grok_config.get("sample_rate", DEFAULT_GROK_SAMPLE_RATE))
+    bit_rate = int(grok_config.get("bit_rate", DEFAULT_GROK_BIT_RATE))
+    auto_speech_tags = _grok_bool_config(
+        grok_config.get("auto_speech_tags", grok_config.get("speech_tags")),
+        DEFAULT_GROK_AUTO_SPEECH_TAGS,
     )
-    # ``tts.xai.speed`` overrides global ``tts.speed``; the xAI TTS API
+    # ``tts.grok.speed`` overrides global ``tts.speed``; the Grok TTS API
     # accepts 0.7..1.5 (1.0 = normal). Out-of-range values are clamped so a
     # misconfigured agent can't 400 the request — the API would reject
     # anything outside the band.
-    speed = xai_config.get("speed", tts_config.get("speed"))
+    speed = grok_config.get("speed", tts_config.get("speed"))
     if speed is not None and speed != "":
         try:
             speed = float(speed)
         except (TypeError, ValueError):
             speed = None
     if speed is not None:
-        speed = max(DEFAULT_XAI_SPEED_MIN, min(DEFAULT_XAI_SPEED_MAX, speed))
-    # ``tts.xai.optimize_streaming_latency`` is 0, 1, or 2 (xAI-specific;
+        speed = max(DEFAULT_GROK_SPEED_MIN, min(DEFAULT_GROK_SPEED_MAX, speed))
+    # ``tts.grok.optimize_streaming_latency`` is 0, 1, or 2 (Grok-specific;
     # trades chunk-boundary quality for time-to-first-audio).
-    optimize_streaming_latency = xai_config.get(
+    optimize_streaming_latency = grok_config.get(
         "optimize_streaming_latency",
         tts_config.get("optimize_streaming_latency"),
     )
@@ -2170,22 +2170,22 @@ def _generate_xai_tts(text: str, output_path: str, tts_config: Dict[str, Any]) -
             optimize_streaming_latency = None
     if optimize_streaming_latency is not None:
         optimize_streaming_latency = max(0, min(2, optimize_streaming_latency))
-    # ``tts.xai.text_normalization`` enables spoken-form normalization
+    # ``tts.grok.text_normalization`` enables spoken-form normalization
     # (numbers, abbreviations, symbols → words). Defaults to False.
-    text_normalization = _xai_bool_config(
-        xai_config.get("text_normalization"),
-        DEFAULT_XAI_TEXT_NORMALIZATION_DEFAULT,
+    text_normalization = _grok_bool_config(
+        grok_config.get("text_normalization"),
+        DEFAULT_GROK_TEXT_NORMALIZATION_DEFAULT,
     )
     if auto_speech_tags:
-        text = _apply_xai_auto_speech_tags(text)
-    if creds.get("provider") == "xai-oauth":
-        base_url = str(creds.get("base_url") or DEFAULT_XAI_BASE_URL).strip().rstrip("/")
+        text = _apply_grok_auto_speech_tags(text)
+    if creds.get("provider") == "grok_oauth":
+        base_url = str(creds.get("base_url") or DEFAULT_GROK_BASE_URL).strip().rstrip("/")
     else:
         base_url = str(
-            xai_config.get("base_url")
+            grok_config.get("base_url")
             or creds.get("base_url")
-            or get_env_value("XAI_BASE_URL")
-            or DEFAULT_XAI_BASE_URL
+            or get_env_value("GROK_BASE_URL")
+            or DEFAULT_GROK_BASE_URL
         ).strip().rstrip("/")
 
     # Match the documented minimal POST /v1/tts shape by default. Only send
@@ -2198,8 +2198,8 @@ def _generate_xai_tts(text: str, output_path: str, tts_config: Dict[str, Any]) -
     }
     if (
         codec != "mp3"
-        or sample_rate != DEFAULT_XAI_SAMPLE_RATE
-        or (codec == "mp3" and bit_rate != DEFAULT_XAI_BIT_RATE)
+        or sample_rate != DEFAULT_GROK_SAMPLE_RATE
+        or (codec == "mp3" and bit_rate != DEFAULT_GROK_BIT_RATE)
     ):
         output_format: Dict[str, Any] = {"codec": codec}
         if sample_rate:
@@ -2210,13 +2210,13 @@ def _generate_xai_tts(text: str, output_path: str, tts_config: Dict[str, Any]) -
     # Only attach `speed` when the caller asked for something other than the
     # API default (1.0). Keeps the existing minimal-payload contract for
     # users who never touch the knob.
-    if speed is not None and speed != DEFAULT_XAI_SPEED_DEFAULT:
+    if speed is not None and speed != DEFAULT_GROK_SPEED_DEFAULT:
         payload["speed"] = speed
     # Only attach `optimize_streaming_latency` when the caller explicitly
     # opts in to a non-default value (anything other than 0).
     if (
         optimize_streaming_latency is not None
-        and optimize_streaming_latency != DEFAULT_XAI_OPTIMIZE_STREAMING_LATENCY_DEFAULT
+        and optimize_streaming_latency != DEFAULT_GROK_OPTIMIZE_STREAMING_LATENCY_DEFAULT
     ):
         payload["optimize_streaming_latency"] = optimize_streaming_latency
     # Only attach `text_normalization` when explicitly enabled (default is False).
@@ -2228,7 +2228,7 @@ def _generate_xai_tts(text: str, output_path: str, tts_config: Dict[str, Any]) -
         headers={
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
-            "User-Agent": hermes_xai_user_agent(),
+            "User-Agent": hermes_grok_user_agent(),
         },
         json=payload,
         timeout=60,
@@ -2236,7 +2236,7 @@ def _generate_xai_tts(text: str, output_path: str, tts_config: Dict[str, Any]) -
     )
     response.raise_for_status()
 
-    _write_tts_response_to_file(response, output_path, label="xAI TTS")
+    _write_tts_response_to_file(response, output_path, label="Grok TTS")
 
     return output_path
 
@@ -3621,9 +3621,9 @@ def _text_to_speech_single(
             logger.info("Generating speech with MiniMax TTS...")
             _generate_minimax_tts(text, file_str, tts_config)
 
-        elif provider == "xai":
-            logger.info("Generating speech with xAI TTS...")
-            _generate_xai_tts(text, file_str, tts_config)
+        elif provider == "grok":
+            logger.info("Generating speech with Grok TTS...")
+            _generate_grok_tts(text, file_str, tts_config)
 
         elif provider == "mistral":
             try:
@@ -3714,7 +3714,7 @@ def _text_to_speech_single(
             }, ensure_ascii=False)
 
         # Class-level container repair: several backends silently write
-        # MP3/WAV bytes into a .ogg output path (Edge, Piper, xAI,
+        # MP3/WAV bytes into a .ogg output path (Edge, Piper, Grok,
         # OpenAI-compatible servers without opus support), which platforms
         # like Telegram render as broken 0-second voice bubbles. Sniff the
         # magic bytes once here — covering every current and future
@@ -3750,7 +3750,7 @@ def _text_to_speech_single(
                 voice_compatible = file_str.endswith(".ogg")
         elif (
             want_opus
-            and provider in {"edge", "neutts", "minimax", "xai", "kittentts", "piper"}
+            and provider in {"edge", "neutts", "minimax", "grok", "kittentts", "piper"}
             and not file_str.endswith(".ogg")
         ):
             opus_path = _convert_to_opus(file_str)
@@ -3815,7 +3815,7 @@ def text_to_speech_tool(
 
     Args:
         text: The text to convert to speech. Provider-specific per-request
-            character caps apply automatically (OpenAI 4096, xAI 15000,
+            character caps apply automatically (OpenAI 4096, Grok 15000,
             MiniMax 10000, ElevenLabs 5k-40k depending on model); longer
             input is split into ordered chunks without silent truncation.
         output_path: Optional custom save path.
@@ -4053,11 +4053,11 @@ def check_tts_requirements() -> bool:
         except ValueError:
             return False
         return True
-    if provider == "xai":
+    if provider == "grok":
         try:
-            from tools.xai_http import resolve_xai_http_credentials
+            from tools.grok_http import resolve_grok_http_credentials
 
-            return bool(resolve_xai_http_credentials().get("api_key"))
+            return bool(resolve_grok_http_credentials().get("api_key"))
         except Exception:
             return False
     if provider == "gemini":
@@ -4803,7 +4803,7 @@ TTS_SCHEMA = {
         "properties": {
             "text": {
                 "type": "string",
-                "description": "The text to convert to speech. Provider-specific per-request character caps apply automatically (OpenAI 4096, xAI 15000, MiniMax 10000, ElevenLabs 5k-40k depending on model); longer input is split into ordered chunks without silent truncation."
+                "description": "The text to convert to speech. Provider-specific per-request character caps apply automatically (OpenAI 4096, Grok 15000, MiniMax 10000, ElevenLabs 5k-40k depending on model); longer input is split into ordered chunks without silent truncation."
             },
             "output_path": {
                 "type": "string",
@@ -4826,7 +4826,7 @@ TTS_SCHEMA = {
                 "type": "string",
                 "description": (
                     "Optional TTS provider override. Accepts built-in names "
-                    "(edge, openai, elevenlabs, minimax, xai, mistral, gemini, "
+                    "(edge, openai, elevenlabs, minimax, grok, mistral, gemini, "
                     "neutts, kittentts, piper), user-declared command provider "
                     "names from tts.providers.<name>, or plugin-registered names. "
                     "When omitted, the configured tts.provider from config.yaml is used."

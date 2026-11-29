@@ -108,6 +108,9 @@ except Exception:
 
 AUTH_STORE_VERSION = 1
 AUTH_LOCK_TIMEOUT_SECONDS = 15.0
+# Only for reading grants saved before the provider rename.
+_LEGACY_GROK_OAUTH_ID = "xai_oauth"
+_GROK_AUTH_STORE_IDS = ("grok_oauth", _LEGACY_GROK_OAUTH_ID)
 
 # Nous Portal defaults
 DEFAULT_NOUS_PORTAL_URL = "https://portal.nousresearch.com"
@@ -122,7 +125,7 @@ ACCESS_TOKEN_REFRESH_SKEW_SECONDS = 120       # refresh 2 min before expiry
 NOUS_INVOKE_JWT_MIN_TTL_SECONDS = ACCESS_TOKEN_REFRESH_SKEW_SECONDS
 DEVICE_AUTH_POLL_INTERVAL_CAP_SECONDS = 1     # poll at most every 1s
 DEFAULT_CODEX_BASE_URL = "https://chatgpt.com/backend-api/codex"
-DEFAULT_XAI_OAUTH_BASE_URL = "https://api.x.ai/v1"
+DEFAULT_GROK_OAUTH_BASE_URL = "https://api.x.ai/v1"
 MINIMAX_OAUTH_CLIENT_ID = "78257093-7e40-4613-99e0-527b14b39113"
 MINIMAX_OAUTH_SCOPE = "group_id profile model.completion"
 MINIMAX_OAUTH_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:user_code"
@@ -147,17 +150,17 @@ except Exception:  # pragma: no cover - version import should always succeed
     _HERMES_CLI_VERSION = "unknown"
 CODEX_OAUTH_USER_AGENT = f"hermes-cli/{_HERMES_CLI_VERSION}"
 CODEX_ACCESS_TOKEN_REFRESH_SKEW_SECONDS = 120
-XAI_OAUTH_ISSUER = "https://auth.x.ai"
-XAI_OAUTH_DISCOVERY_URL = f"{XAI_OAUTH_ISSUER}/.well-known/openid-configuration"
-XAI_OAUTH_CLIENT_ID = "b1a00492-073a-47ea-816f-4c329264a828"
-XAI_OAUTH_SCOPE = "openid profile email offline_access grok-cli:access api:access"
-XAI_OAUTH_DEVICE_CODE_URL = f"{XAI_OAUTH_ISSUER}/oauth2/device/code"
-# xAI/Grok OAuth access tokens are intentionally short-lived (about 6h in
+GROK_OAUTH_ISSUER = "https://auth.x.ai"
+GROK_OAUTH_DISCOVERY_URL = f"{GROK_OAUTH_ISSUER}/.well-known/openid-configuration"
+GROK_OAUTH_CLIENT_ID = "b1a00492-073a-47ea-816f-4c329264a828"
+GROK_OAUTH_SCOPE = "openid profile email offline_access grok-cli:access api:access"
+GROK_OAUTH_DEVICE_CODE_URL = f"{GROK_OAUTH_ISSUER}/oauth2/device/code"
+# Grok OAuth access tokens are intentionally short-lived (about 6h in
 # current SuperGrok flows). A two-minute refresh window is too narrow for
 # gateway/cron workloads that may only touch the provider every 30 minutes,
 # leaving brief but noisy credential-expiry gaps. Refresh up to one hour
 # early so ordinary runtime calls keep the token warm without user reauth.
-XAI_ACCESS_TOKEN_REFRESH_SKEW_SECONDS = 3600
+GROK_ACCESS_TOKEN_REFRESH_SKEW_SECONDS = 3600
 QWEN_OAUTH_CLIENT_ID = "f0304373b74a44d2b584a3fb70ca9e56"
 QWEN_OAUTH_TOKEN_URL = "https://chat.qwen.ai/api/v1/oauth2/token"
 QWEN_ACCESS_TOKEN_REFRESH_SKEW_SECONDS = 120
@@ -270,11 +273,11 @@ PROVIDER_REGISTRY: Dict[str, ProviderConfig] = {
         api_key_env_vars=("OPENAI_API_KEY",),
         base_url_env_var="OPENAI_BASE_URL",
     ),
-    "xai-oauth": ProviderConfig(
-        id="xai-oauth",
-        name="xAI Grok OAuth (SuperGrok / Premium+)",
+    "grok_oauth": ProviderConfig(
+        id="grok_oauth",
+        name="Grok OAuth (SuperGrok / Premium+)",
         auth_type="oauth_external",
-        inference_base_url=DEFAULT_XAI_OAUTH_BASE_URL,
+        inference_base_url=DEFAULT_GROK_OAUTH_BASE_URL,
     ),
     "qwen-oauth": ProviderConfig(
         id="qwen-oauth",
@@ -431,13 +434,13 @@ PROVIDER_REGISTRY: Dict[str, ProviderConfig] = {
         api_key_env_vars=("DEEPSEEK_API_KEY",),
         base_url_env_var="DEEPSEEK_BASE_URL",
     ),
-    "xai": ProviderConfig(
-        id="xai",
-        name="xAI",
+    "grok": ProviderConfig(
+        id="grok",
+        name="Grok",
         auth_type="api_key",
         inference_base_url="https://api.x.ai/v1",
         api_key_env_vars=("XAI_API_KEY",),
-        base_url_env_var="XAI_BASE_URL",
+        base_url_env_var="GROK_BASE_URL",
     ),
     "nvidia": ProviderConfig(
         id="nvidia",
@@ -1389,6 +1392,28 @@ def _auth_store_lock(
         yield
 
 
+def _is_grok_api_key(entry: Any) -> bool:
+    return isinstance(entry, dict) and entry.get("auth_type") == "api_key" and not entry.get("refresh_token")
+
+
+def _normalize_grok_store_names(store: Dict[str, Any]) -> None:
+    if store.get("active_provider") == _LEGACY_GROK_OAUTH_ID:
+        store["active_provider"] = "grok_oauth"
+    # API keys stay in Hermes. Make them visible even when there is no OAuth grant.
+    pool = store.get("credential_pool")
+    old_entries = pool.get(_LEGACY_GROK_OAUTH_ID) if isinstance(pool, dict) else None
+    if not isinstance(old_entries, list) or not isinstance(pool.get("grok_oauth", []), list):
+        return
+    api_keys = [entry for entry in old_entries if _is_grok_api_key(entry)]
+    if api_keys:
+        pool.setdefault("grok_oauth", []).extend(api_keys)
+        remaining = [entry for entry in old_entries if not _is_grok_api_key(entry)]
+        if remaining:
+            pool[_LEGACY_GROK_OAUTH_ID] = remaining
+        else:
+            del pool[_LEGACY_GROK_OAUTH_ID]
+
+
 def _load_auth_store(auth_file: Optional[Path] = None) -> Dict[str, Any]:
     auth_file = auth_file or _auth_file_path()
     if not auth_file.exists():
@@ -1442,6 +1467,7 @@ def _load_auth_store(auth_file: Optional[Path] = None) -> Dict[str, Any]:
         or isinstance(raw.get("credential_pool"), dict)
     ):
         raw.setdefault("providers", {})
+        _normalize_grok_store_names(raw)
         if isinstance(raw.get("providers"), dict):
             _migrate_stale_nous_portal_url(raw["providers"])
         return raw
@@ -1461,7 +1487,7 @@ def _load_auth_store(auth_file: Optional[Path] = None) -> Dict[str, Any]:
 def _save_auth_store(auth_store: Dict[str, Any], target_path: Optional[Path] = None) -> Path:
     # target_path=None preserves the existing contract (write the active
     # store at _auth_file_path()). An explicit path lets callers persist a
-    # specific store — e.g. the global-root write-through for rotating xAI
+    # specific store — e.g. the global-root write-through for rotating Grok
     # OAuth grants (#43589) — reusing this function's atomic O_EXCL + 0o600
     # write so the root auth.json gets the same TOCTOU-safe treatment.
     auth_file = target_path if target_path is not None else _auth_file_path()
@@ -1722,7 +1748,7 @@ def is_runtime_provider_routable(provider_id: str) -> bool:
 SINGLE_USE_REFRESH_POOL_PROVIDERS = frozenset({
     "anthropic",
     "openai-codex",
-    "xai-oauth",
+    "grok_oauth",
 })
 
 # Singleton credential files that hold the same single-use grants outside
@@ -1806,7 +1832,7 @@ def strip_cloned_single_use_oauth_grants(profile_dir: Path) -> Dict[str, Any]:
         # Device-code grants for these providers live under providers.<id>;
         # _load_provider_state has the same root fallback, so dropping the
         # copy keeps the profile working while removing the fork.
-        for provider_id in ("openai-codex", "xai-oauth"):
+        for provider_id in ("openai-codex", "grok_oauth"):
             block = providers.get(provider_id)
             if isinstance(block, dict) and block:
                 del providers[provider_id]
@@ -1872,7 +1898,7 @@ def consume_oauth_heal_notices() -> List[str]:
 def _oauth_identity(entry: Dict[str, Any]) -> Optional[str]:
     """Stable account identity for an OAuth row when the token carries one.
 
-    Codex / xAI access tokens are JWTs with ``sub`` / ``email`` /
+    Codex / Grok access tokens are JWTs with ``sub`` / ``email`` /
     ``chatgpt_account_id`` claims; Anthropic ``sk-ant-oat`` tokens carry no
     claims (returns None — lineage then rests on id / token material).
     """
@@ -2104,8 +2130,8 @@ def _heal_forked_single_use_oauth_grants(provider_id: str) -> Optional[Dict[str,
                 else:
                     p_pool.pop(provider_id, None)
 
-            # ── providers.<id> device-code blocks (Codex / xAI) ─────────
-            if provider_id in ("openai-codex", "xai-oauth"):
+            # ── providers.<id> device-code blocks (Codex / Grok) ─────────
+            if provider_id in ("openai-codex", "grok_oauth"):
                 p_providers = profile_store.get("providers")
                 r_providers = root_store.get("providers")
                 if isinstance(p_providers, dict) and isinstance(r_providers, dict):
@@ -2668,6 +2694,9 @@ def clear_provider_auth(provider_id: Optional[str] = None) -> bool:
     If provider_id is None, clears the active provider.
     Returns True if something was cleared.
     """
+    if (provider_id or get_active_provider()) == "grok_oauth":
+        # Consolidate profile and global copies before removing the shared login.
+        _migrate_legacy_grok_oauth_auth()
     with _auth_store_lock():
         auth_store = _load_auth_store()
         target = provider_id or auth_store.get("active_provider")
@@ -2675,7 +2704,7 @@ def clear_provider_auth(provider_id: Optional[str] = None) -> bool:
             return False
         shared_cleared = (
             _clear_codex_cli_tokens() if target == "openai-codex"
-            else _clear_grok_cli_tokens() if target == "xai-oauth"
+            else _clear_grok_cli_tokens() if target == "grok_oauth"
             else False
         )
 
@@ -2690,12 +2719,14 @@ def clear_provider_auth(provider_id: Optional[str] = None) -> bool:
             auth_store["credential_pool"] = pool
 
         cleared = False
-        if target in providers:
-            del providers[target]
-            cleared = True
-        if target in pool:
-            del pool[target]
-            cleared = True
+        stored_ids = _GROK_AUTH_STORE_IDS if target == "grok_oauth" else (target,)
+        for stored_id in stored_ids:
+            if stored_id in providers:
+                del providers[stored_id]
+                cleared = True
+            if stored_id in pool:
+                del pool[stored_id]
+                cleared = True
 
         if auth_store.get("active_provider") == target:
             auth_store["active_provider"] = None
@@ -2806,8 +2837,8 @@ def resolve_provider(
     _PROVIDER_ALIASES = {
         "glm": "zai", "z-ai": "zai", "z.ai": "zai", "zhipu": "zai",
         "google": "gemini", "google-gemini": "gemini", "google-ai-studio": "gemini",
-        "x-ai": "xai", "x.ai": "xai", "grok": "xai",
-        "xai-oauth": "xai-oauth", "x-ai-oauth": "xai-oauth",
+        "x-ai": "grok", "x.ai": "grok", "grok": "grok",
+        "grok_oauth": "grok_oauth", "x-ai-oauth": "grok_oauth",
         "kimi": "kimi-coding", "kimi-for-coding": "kimi-coding", "moonshot": "kimi-coding",
         "kimi-cn": "kimi-coding-cn", "moonshot-cn": "kimi-coding-cn",
         "step": "stepfun", "stepfun-coding-plan": "stepfun",
@@ -4005,7 +4036,7 @@ def resolve_spotify_runtime_credentials(
                 if exc.relogin_required and state.get("refresh_token"):
                     # Terminal refresh failure — clear dead tokens from auth.json
                     # so subsequent calls fail fast without a network retry.
-                    # Mirrors the Nous / xAI-OAuth / Codex-OAuth / MiniMax pattern.
+                    # Mirrors the Nous / grok_oauth / Codex-OAuth / MiniMax pattern.
                     for _k in ("access_token", "refresh_token", "expires_at", "expires_in", "obtained_at"):
                         state.pop(_k, None)
                     state["last_auth_error"] = {
@@ -4258,7 +4289,7 @@ def _is_remote_session() -> bool:
 
 # Console/text-mode browsers that ``webbrowser`` will happily launch INSIDE
 # the terminal.  Opening one of these is worse than not opening anything —
-# it hijacks the user's TTY with an unusable text browser (the xAI OAuth
+# it hijacks the user's TTY with an unusable text browser (the Grok OAuth
 # "Account Management" page rendered in w3m, reported May 2026) instead of
 # letting them copy the URL to a real browser.  When the resolved browser is
 # one of these we refuse to auto-open and fall back to the print-the-URL
@@ -5269,7 +5300,7 @@ def _pool_codex_access_token() -> str:
 
 
 # =============================================================================
-# xAI Grok OAuth — Grok Build's auth.json is the single token store.
+# Grok OAuth — Grok Build's auth.json is the single token store.
 # =============================================================================
 
 def _grok_cli_auth_path() -> Path:
@@ -5295,7 +5326,7 @@ def _grok_auth_store_lock(timeout_seconds: float = AUTH_LOCK_TIMEOUT_SECONDS):
 
 
 def _grok_auth_entry_key() -> str:
-    return f"{XAI_OAUTH_ISSUER}::{XAI_OAUTH_CLIENT_ID}"
+    return f"{GROK_OAUTH_ISSUER}::{GROK_OAUTH_CLIENT_ID}"
 
 
 def _load_grok_cli_auth() -> Dict[str, Any]:
@@ -5307,12 +5338,12 @@ def _load_grok_cli_auth() -> Dict[str, Any]:
     except (OSError, ValueError) as exc:
         raise AuthError(
             "Grok auth.json could not be read. Check the Grok login store.",
-            provider="xai-oauth", code="xai_auth_invalid_json", relogin_required=True,
+            provider="grok_oauth", code="grok_auth_invalid_json", relogin_required=True,
         ) from exc
     if not isinstance(payload, dict):
         raise AuthError(
             "Grok auth.json must contain a JSON object.",
-            provider="xai-oauth", code="xai_auth_invalid_shape", relogin_required=True,
+            provider="grok_oauth", code="grok_auth_invalid_shape", relogin_required=True,
         )
     return payload
 
@@ -5335,15 +5366,15 @@ def _write_grok_cli_tokens(tokens: Dict[str, Any]) -> None:
         refresh_token = str(tokens.get("refresh_token") or "").strip()
         if not access_token or not refresh_token:
             raise AuthError(
-                "xAI login did not return both OAuth tokens.",
-                provider="xai-oauth", code="xai_auth_invalid_shape", relogin_required=True,
+                "Grok login did not return both OAuth tokens.",
+                provider="grok_oauth", code="grok_auth_invalid_shape", relogin_required=True,
             )
         entry.update({
             "key": access_token,
             "refresh_token": refresh_token,
             "auth_mode": "oidc",
-            "oidc_issuer": XAI_OAUTH_ISSUER,
-            "oidc_client_id": XAI_OAUTH_CLIENT_ID,
+            "oidc_issuer": GROK_OAUTH_ISSUER,
+            "oidc_client_id": GROK_OAUTH_CLIENT_ID,
         })
         entry.setdefault("create_time", datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"))
         expiry = _grok_token_expiry(access_token)
@@ -5368,45 +5399,25 @@ def _clear_grok_cli_tokens() -> bool:
         _write_codex_cli_auth(payload, path)
         return True
 
-def _xai_oauth_state_from_store(auth_store: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """Return usable xAI OAuth state from provider state or credential pool."""
-    state = _load_provider_state(auth_store, "xai-oauth")
-    tokens = state.get("tokens") if isinstance(state, dict) else None
-    if isinstance(tokens, dict):
-        access_token = str(tokens.get("access_token", "") or "").strip()
-        refresh_token = str(tokens.get("refresh_token", "") or "").strip()
-        if access_token and refresh_token:
-            return state
-
-    credential_pool = auth_store.get("credential_pool")
-    entries = (
-        credential_pool.get("xai-oauth")
-        if isinstance(credential_pool, dict)
-        else None
-    )
-    if isinstance(entries, list):
-        for entry in entries:
-            if not isinstance(entry, dict):
-                continue
-            access_token = str(entry.get("access_token", "") or "").strip()
-            refresh_token = str(entry.get("refresh_token", "") or "").strip()
-            if not access_token or not refresh_token:
-                continue
-            merged = dict(state or {})
-            merged["tokens"] = {
-                "access_token": access_token,
-                "refresh_token": refresh_token,
-                "token_type": str(entry.get("token_type") or "Bearer"),
-            }
-            if entry.get("last_refresh"):
-                merged["last_refresh"] = entry.get("last_refresh")
-            merged.setdefault("auth_mode", "oauth_pkce")
-            return merged
-
-    return state if isinstance(state, dict) else None
+def _stored_grok_token_pair(store: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Find a complete grant in this Hermes file, preferring the current ID."""
+    providers = store.get("providers")
+    pool = store.get("credential_pool")
+    for provider_id in _GROK_AUTH_STORE_IDS:
+        state = providers.get(provider_id) if isinstance(providers, dict) else None
+        candidates = [state.get("tokens")] if isinstance(state, dict) else []
+        entries = pool.get(provider_id) if isinstance(pool, dict) else None
+        if isinstance(entries, list):
+            candidates.extend(entries)
+        for entry in candidates:
+            if isinstance(entry, dict) and all(
+                str(entry.get(key) or "").strip() for key in ("access_token", "refresh_token")
+            ):
+                return entry
+    return None
 
 
-def _migrate_legacy_xai_oauth_auth() -> None:
+def _migrate_legacy_grok_oauth_auth() -> None:
     """Import an old Hermes grant once, then remove Hermes token copies."""
     paths = [_auth_file_path()]
     global_path = _global_auth_file_path()
@@ -5421,70 +5432,66 @@ def _migrate_legacy_xai_oauth_auth() -> None:
             continue
         with _auth_store_lock(target_path=path):
             store = _load_auth_store(path)
-            state = _xai_oauth_state_from_store(store)
-            tokens = state.get("tokens") if isinstance(state, dict) else None
             with _grok_auth_store_lock():
                 canonical = _load_grok_cli_auth().get(_grok_auth_entry_key())
                 has_canonical = (
                     isinstance(canonical, dict)
-                    and bool(canonical.get("key"))
-                    and bool(canonical.get("refresh_token"))
+                    and str(canonical.get("key") or "").strip()
+                    and str(canonical.get("refresh_token") or "").strip()
                 )
-                if not has_canonical and isinstance(tokens, dict) and tokens.get("access_token") and tokens.get("refresh_token"):
+                if not has_canonical:
+                    tokens = _stored_grok_token_pair(store)
+                    if tokens is None:
+                        continue
                     _write_grok_cli_tokens(tokens)
-                    has_canonical = True
-            if not has_canonical:
-                continue
             changed = False
             providers = store.get("providers")
-            if isinstance(providers, dict) and "xai-oauth" in providers:
-                del providers["xai-oauth"]
-                changed = True
             pool = store.get("credential_pool")
-            if isinstance(pool, dict) and "xai-oauth" in pool:
-                entries = pool["xai-oauth"]
+            for provider_id in _GROK_AUTH_STORE_IDS:
+                if isinstance(providers, dict) and provider_id in providers:
+                    del providers[provider_id]
+                    changed = True
+                entries = pool.get(provider_id) if isinstance(pool, dict) else None
                 if isinstance(entries, list):
-                    kept = [entry for entry in entries if isinstance(entry, dict)
-                            and entry.get("auth_type") == "api_key"
-                            and not entry.get("refresh_token")]
+                    kept = [entry for entry in entries if _is_grok_api_key(entry)]
                     if len(kept) != len(entries):
                         if kept:
-                            pool["xai-oauth"] = kept
+                            pool[provider_id] = kept
                         else:
-                            del pool["xai-oauth"]
+                            del pool[provider_id]
                         changed = True
             if changed:
                 _save_auth_store(store, target_path=path)
 
 
-def _read_xai_oauth_tokens(*, _lock: bool = True) -> Dict[str, Any]:
+def _read_grok_oauth_tokens(*, _lock: bool = True) -> Dict[str, Any]:
     if _lock:
-        _migrate_legacy_xai_oauth_auth()
+        _migrate_legacy_grok_oauth_auth()
         with _grok_auth_store_lock():
             entry = _load_grok_cli_auth().get(_grok_auth_entry_key())
     else:
         entry = _load_grok_cli_auth().get(_grok_auth_entry_key())
     if not isinstance(entry, dict):
         raise AuthError(
-            "No xAI OAuth credentials stored. Run `grok login` or select xAI Grok OAuth in `hermes model`.",
-            provider="xai-oauth",
-            code="xai_auth_missing",
+            "No Grok OAuth credentials stored. Run `grok login` or select Grok OAuth in `hermes model`.",
+            provider="grok_oauth",
+            code="grok_auth_missing",
             relogin_required=True,
         )
     access_token = str(entry.get("key", "") or "").strip()
     refresh_token = str(entry.get("refresh_token", "") or "").strip()
     if not access_token:
         raise AuthError(
-            "xAI OAuth state is missing access_token. Re-authenticate with `hermes model`.",
-            provider="xai-oauth",
-            code="xai_auth_missing_access_token",
+            "Grok OAuth state is missing access_token. Re-authenticate with `hermes model`.",
+            provider="grok_oauth",
+            code="grok_auth_missing_access_token",
             relogin_required=True,
         )
     if not refresh_token:
         raise AuthError(
-            "xAI OAuth state is missing refresh_token. Re-authenticate with `hermes model`.",
-            provider="xai-oauth",
-            code="xai_auth_missing_refresh_token",
+            "Grok OAuth state is missing refresh_token. Re-authenticate with `hermes model`.",
+            provider="grok_oauth",
+            code="grok_auth_missing_refresh_token",
             relogin_required=True,
         )
     return {
@@ -5495,7 +5502,7 @@ def _read_xai_oauth_tokens(*, _lock: bool = True) -> Dict[str, Any]:
     }
 
 
-def _save_xai_oauth_tokens(
+def _save_grok_oauth_tokens(
     tokens: Dict[str, Any],
     *,
     discovery: Optional[Dict[str, Any]] = None,
@@ -5510,11 +5517,11 @@ def _save_xai_oauth_tokens(
     if set_active:
         with _auth_store_lock():
             auth_store = _load_auth_store()
-            auth_store["active_provider"] = "xai-oauth"
+            auth_store["active_provider"] = "grok_oauth"
             _save_auth_store(auth_store)
 
 
-def _xai_access_token_is_expiring(access_token: str, skew_seconds: int = 0) -> bool:
+def _grok_access_token_is_expiring(access_token: str, skew_seconds: int = 0) -> bool:
     if not isinstance(access_token, str) or "." not in access_token:
         return False
     try:
@@ -5532,18 +5539,18 @@ def _xai_access_token_is_expiring(access_token: str, skew_seconds: int = 0) -> b
         return False
 
 
-def _xai_proactive_refresh_skew_seconds(access_token: str) -> int:
-    """How far before JWT ``exp`` to proactively refresh xAI OAuth tokens.
+def _grok_proactive_refresh_skew_seconds(access_token: str) -> int:
+    """How far before JWT ``exp`` to proactively refresh Grok OAuth tokens.
 
     SuperGrok sessions can still ship multi-hour access tokens, where the
-    gateway-oriented :data:`XAI_ACCESS_TOKEN_REFRESH_SKEW_SECONDS` window
+    gateway-oriented :data:`GROK_ACCESS_TOKEN_REFRESH_SKEW_SECONDS` window
     makes sense. Device-code logins often return ~15-minute JWTs; applying
     the full hour-long skew to those forces a refresh on *every* credential
     resolution (chat turn, Imagine tool call, ``hermes auth status``, …),
     which burns single-use refresh tokens and races concurrent callers into
     ``invalid_grant`` quarantine.
     """
-    max_skew = XAI_ACCESS_TOKEN_REFRESH_SKEW_SECONDS
+    max_skew = GROK_ACCESS_TOKEN_REFRESH_SKEW_SECONDS
     if not isinstance(access_token, str) or "." not in access_token:
         return max_skew
     try:
@@ -5566,16 +5573,16 @@ def _xai_proactive_refresh_skew_seconds(access_token: str) -> int:
         return max_skew
 
 
-def _xai_validate_oauth_endpoint(url: str, *, field: str) -> str:
-    """Refuse any OIDC discovery endpoint that isn't HTTPS on the xAI origin.
+def _grok_validate_oauth_endpoint(url: str, *, field: str) -> str:
+    """Refuse any OIDC discovery endpoint that isn't HTTPS on the Grok origin.
 
     The OIDC discovery response is a long-lived, low-frequency request whose
     output is cached in ``~/.hermes/auth.json``. A single MITM during initial
     login could substitute a malicious ``token_endpoint``; that URL would
     then receive the refresh_token on every subsequent refresh — a permanent
     credential leak from a one-time MITM. Validating scheme + host pins the
-    cached endpoint to the xAI auth origin (or a future ``*.x.ai`` subdomain
-    if xAI migrates) so the cache poisoning loses its persistence guarantee.
+    cached endpoint to the Grok auth origin (or a future ``*.x.ai`` subdomain
+    if Grok migrates) so the cache poisoning loses its persistence guarantee.
 
     RFC 8414 §2 requires the issuer to be ``https://`` and SHOULD-keeps the
     token_endpoint on the same origin; we enforce both. ``x.ai`` is the
@@ -5584,41 +5591,41 @@ def _xai_validate_oauth_endpoint(url: str, *, field: str) -> str:
     parsed = urlparse(url)
     if parsed.scheme != "https":
         raise AuthError(
-            f"xAI OIDC discovery returned a non-HTTPS {field}: {url!r}.",
-            provider="xai-oauth",
-            code="xai_discovery_invalid",
+            f"Grok OIDC discovery returned a non-HTTPS {field}: {url!r}.",
+            provider="grok_oauth",
+            code="grok_discovery_invalid",
         )
     host = (parsed.hostname or "").lower()
     if not host:
         raise AuthError(
-            f"xAI OIDC discovery {field} is missing a hostname: {url!r}.",
-            provider="xai-oauth",
-            code="xai_discovery_invalid",
+            f"Grok OIDC discovery {field} is missing a hostname: {url!r}.",
+            provider="grok_oauth",
+            code="grok_discovery_invalid",
         )
     if host != "x.ai" and not host.endswith(".x.ai"):
         raise AuthError(
-            f"xAI OIDC discovery {field} host {host!r} is not on the xAI origin "
+            f"Grok OIDC discovery {field} host {host!r} is not on the Grok origin "
             f"(expected x.ai or a *.x.ai subdomain). Refusing to use a cached "
             f"endpoint that may have been substituted by a MITM during initial "
             f"discovery; re-authenticate with `hermes model` to re-fetch.",
-            provider="xai-oauth",
-            code="xai_discovery_invalid",
+            provider="grok_oauth",
+            code="grok_discovery_invalid",
         )
     return url
 
 
-def _xai_validate_inference_base_url(value: str, *, fallback: str) -> str:
-    """Refuse a non-xAI base_url for the OAuth-authenticated inference path.
+def _grok_validate_inference_base_url(value: str, *, fallback: str) -> str:
+    """Refuse a non-Grok base_url for the OAuth-authenticated inference path.
 
-    The xAI Grok OAuth bearer is a high-value, long-lived credential tied to
-    the user's SuperGrok subscription. ``XAI_BASE_URL`` / ``HERMES_XAI_BASE_URL``
+    The Grok OAuth bearer is a high-value, long-lived credential tied to
+    the user's SuperGrok subscription. ``GROK_BASE_URL`` / ``HERMES_GROK_BASE_URL``
     let users repoint the inference endpoint (handy for staging or a local
     proxy), but the env override is also a credential-leak vector: a tampered
     ``.env`` or hostile shell init that sets
-    ``XAI_BASE_URL=https://attacker.example/v1`` would ship the OAuth access
+    ``GROK_BASE_URL=https://attacker.example/v1`` would ship the OAuth access
     token to a third party on every request, silently.
 
-    Pin the inference origin to ``api.x.ai`` (or any ``*.x.ai`` subdomain xAI
+    Pin the inference origin to ``api.x.ai`` (or any ``*.x.ai`` subdomain Grok
     may add). On rejection, fall back to the default and log a warning rather
     than raise — a bad env var should not deadlock authentication, but it
     should also never leak the bearer.
@@ -5633,13 +5640,13 @@ def _xai_validate_inference_base_url(value: str, *, fallback: str) -> str:
         parsed = urlparse(candidate)
     except Exception:
         logger.warning(
-            "Ignoring malformed xAI base_url override %r; using %s instead.",
+            "Ignoring malformed Grok base_url override %r; using %s instead.",
             candidate, fallback,
         )
         return fallback
     if parsed.scheme != "https":
         logger.warning(
-            "Refusing non-HTTPS xAI base_url override %r (xai-oauth bearer would "
+            "Refusing non-HTTPS Grok base_url override %r (grok_oauth bearer would "
             "be sent in cleartext); falling back to %s.",
             candidate, fallback,
         )
@@ -5647,15 +5654,15 @@ def _xai_validate_inference_base_url(value: str, *, fallback: str) -> str:
     host = (parsed.hostname or "").lower()
     if not host:
         logger.warning(
-            "Ignoring xAI base_url override %r with no hostname; using %s instead.",
+            "Ignoring Grok base_url override %r with no hostname; using %s instead.",
             candidate, fallback,
         )
         return fallback
     if host != "x.ai" and not host.endswith(".x.ai"):
         logger.warning(
-            "Refusing xAI base_url override %r — host %r is not on the xAI origin "
-            "(expected x.ai or a *.x.ai subdomain). The xai-oauth bearer is only "
-            "valid against xAI's inference API; sending it elsewhere would leak "
+            "Refusing Grok base_url override %r — host %r is not on the Grok origin "
+            "(expected x.ai or a *.x.ai subdomain). The grok_oauth bearer is only "
+            "valid against Grok's inference API; sending it elsewhere would leak "
             "the credential. Falling back to %s.",
             candidate, host, fallback,
         )
@@ -5663,56 +5670,56 @@ def _xai_validate_inference_base_url(value: str, *, fallback: str) -> str:
     return candidate
 
 
-def _xai_oauth_discovery(timeout_seconds: float = 15.0) -> Dict[str, str]:
+def _grok_oauth_discovery(timeout_seconds: float = 15.0) -> Dict[str, str]:
     try:
         response = httpx.get(
-            XAI_OAUTH_DISCOVERY_URL,
+            GROK_OAUTH_DISCOVERY_URL,
             headers={"Accept": "application/json"},
             timeout=timeout_seconds,
         )
     except Exception as exc:
         raise AuthError(
-            f"xAI OIDC discovery failed: {exc}",
-            provider="xai-oauth",
-            code="xai_discovery_failed",
+            f"Grok OIDC discovery failed: {exc}",
+            provider="grok_oauth",
+            code="grok_discovery_failed",
         ) from exc
     if response.status_code != 200:
         raise AuthError(
-            f"xAI OIDC discovery returned status {response.status_code}.",
-            provider="xai-oauth",
-            code="xai_discovery_failed",
+            f"Grok OIDC discovery returned status {response.status_code}.",
+            provider="grok_oauth",
+            code="grok_discovery_failed",
         )
     try:
         payload = response.json()
     except Exception as exc:
         raise AuthError(
-            f"xAI OIDC discovery returned invalid JSON: {exc}",
-            provider="xai-oauth",
-            code="xai_discovery_invalid_json",
+            f"Grok OIDC discovery returned invalid JSON: {exc}",
+            provider="grok_oauth",
+            code="grok_discovery_invalid_json",
         ) from exc
     if not isinstance(payload, dict):
         raise AuthError(
-            "xAI OIDC discovery response was not a JSON object.",
-            provider="xai-oauth",
-            code="xai_discovery_incomplete",
+            "Grok OIDC discovery response was not a JSON object.",
+            provider="grok_oauth",
+            code="grok_discovery_incomplete",
         )
     authorization_endpoint = str(payload.get("authorization_endpoint", "") or "").strip()
     token_endpoint = str(payload.get("token_endpoint", "") or "").strip()
     if not authorization_endpoint or not token_endpoint:
         raise AuthError(
-            "xAI OIDC discovery response was missing required endpoints.",
-            provider="xai-oauth",
-            code="xai_discovery_incomplete",
+            "Grok OIDC discovery response was missing required endpoints.",
+            provider="grok_oauth",
+            code="grok_discovery_incomplete",
         )
-    _xai_validate_oauth_endpoint(authorization_endpoint, field="authorization_endpoint")
-    _xai_validate_oauth_endpoint(token_endpoint, field="token_endpoint")
+    _grok_validate_oauth_endpoint(authorization_endpoint, field="authorization_endpoint")
+    _grok_validate_oauth_endpoint(token_endpoint, field="token_endpoint")
     return {
         "authorization_endpoint": authorization_endpoint,
         "token_endpoint": token_endpoint,
     }
 
 
-def refresh_xai_oauth_pure(
+def refresh_grok_oauth_pure(
     access_token: str,
     refresh_token: str,
     *,
@@ -5722,18 +5729,18 @@ def refresh_xai_oauth_pure(
     del access_token
     if not isinstance(refresh_token, str) or not refresh_token.strip():
         raise AuthError(
-            "xAI OAuth is missing refresh_token. Re-authenticate with `hermes model`.",
-            provider="xai-oauth",
-            code="xai_auth_missing_refresh_token",
+            "Grok OAuth is missing refresh_token. Re-authenticate with `hermes model`.",
+            provider="grok_oauth",
+            code="grok_auth_missing_refresh_token",
             relogin_required=True,
         )
-    endpoint = token_endpoint.strip() or _xai_oauth_discovery(timeout_seconds)["token_endpoint"]
+    endpoint = token_endpoint.strip() or _grok_oauth_discovery(timeout_seconds)["token_endpoint"]
     # Re-validate cached endpoints on the refresh hot path: an auth.json
-    # written by an older Hermes (or hand-edited) may carry a non-xAI
+    # written by an older Hermes (or hand-edited) may carry a non-Grok
     # token_endpoint that would receive every future refresh_token in
     # plaintext if we trusted it blindly. Cheap suffix check; fast-fail
     # with a clear error so the user can re-run `hermes model` to refetch.
-    _xai_validate_oauth_endpoint(endpoint, field="token_endpoint")
+    _grok_validate_oauth_endpoint(endpoint, field="token_endpoint")
     timeout = httpx.Timeout(max(5.0, float(timeout_seconds)))
     with httpx.Client(timeout=timeout, headers={"Accept": "application/json"}) as client:
         response = client.post(
@@ -5741,13 +5748,13 @@ def refresh_xai_oauth_pure(
             headers={"Content-Type": "application/x-www-form-urlencoded"},
             data={
                 "grant_type": "refresh_token",
-                "client_id": XAI_OAUTH_CLIENT_ID,
+                "client_id": GROK_OAUTH_CLIENT_ID,
                 "refresh_token": refresh_token,
             },
         )
     if response.status_code != 200:
         detail = response.text.strip()
-        # ``403`` from xAI's token endpoint is almost always a tier /
+        # ``403`` from Grok's token endpoint is almost always a tier /
         # entitlement gate (the OAuth grant exists but the account isn't
         # on the allowlist for API access).  Re-running ``hermes model``
         # won't fix that — surface a separate error code so
@@ -5756,47 +5763,47 @@ def refresh_xai_oauth_pure(
         # fallback.  See #26847.
         if response.status_code == 403:
             raise AuthError(
-                "xAI token refresh failed with HTTP 403."
+                "Grok token refresh failed with HTTP 403."
                 + (f" Response: {detail}" if detail else "")
-                + " This OAuth account is not authorized for xAI API"
-                  " access — xAI may be restricting API/OAuth use to"
+                + " This OAuth account is not authorized for Grok API"
+                  " access — Grok may be restricting API/OAuth use to"
                   " specific SuperGrok tiers despite the in-app"
                   " subscription being active. Re-logging in won't"
                   " change that; set ``XAI_API_KEY`` and switch to"
-                  " ``provider: xai`` (API-key path) if available, or"
+                  " ``provider: grok`` (API-key path) if available, or"
                   " upgrade your subscription at https://x.ai/grok.",
-                provider="xai-oauth",
-                code="xai_oauth_tier_denied",
+                provider="grok_oauth",
+                code="grok_oauth_tier_denied",
                 relogin_required=False,
             )
         raise AuthError(
-            "xAI token refresh failed."
+            "Grok token refresh failed."
             + (f" Response: {detail}" if detail else ""),
-            provider="xai-oauth",
-            code="xai_refresh_failed",
+            provider="grok_oauth",
+            code="grok_refresh_failed",
             relogin_required=(response.status_code in {400, 401}),
         )
     try:
         payload = response.json()
     except Exception as exc:
         raise AuthError(
-            f"xAI token refresh returned invalid JSON: {exc}",
-            provider="xai-oauth",
-            code="xai_refresh_invalid_json",
+            f"Grok token refresh returned invalid JSON: {exc}",
+            provider="grok_oauth",
+            code="grok_refresh_invalid_json",
         ) from exc
     if not isinstance(payload, dict):
         raise AuthError(
-            "xAI token refresh response was not a JSON object.",
-            provider="xai-oauth",
-            code="xai_refresh_invalid_response",
+            "Grok token refresh response was not a JSON object.",
+            provider="grok_oauth",
+            code="grok_refresh_invalid_response",
             relogin_required=True,
         )
     refreshed_access = str(payload.get("access_token", "") or "").strip()
     if not refreshed_access:
         raise AuthError(
-            "xAI token refresh response was missing access_token.",
-            provider="xai-oauth",
-            code="xai_refresh_missing_access_token",
+            "Grok token refresh response was missing access_token.",
+            provider="grok_oauth",
+            code="grok_refresh_missing_access_token",
             relogin_required=True,
         )
     updated = {
@@ -5810,14 +5817,14 @@ def refresh_xai_oauth_pure(
     return updated
 
 
-def _refresh_xai_oauth_tokens(
+def _refresh_grok_oauth_tokens(
     tokens: Dict[str, Any],
     *,
     token_endpoint: str,
     redirect_uri: str = "",
     timeout_seconds: float,
 ) -> Dict[str, Any]:
-    refreshed = refresh_xai_oauth_pure(
+    refreshed = refresh_grok_oauth_pure(
         str(tokens.get("access_token", "") or ""),
         str(tokens.get("refresh_token", "") or ""),
         token_endpoint=token_endpoint,
@@ -5832,29 +5839,29 @@ def _refresh_xai_oauth_tokens(
         updated_tokens["expires_in"] = refreshed["expires_in"]
     if refreshed.get("token_type"):
         updated_tokens["token_type"] = refreshed["token_type"]
-    _save_xai_oauth_tokens(
+    _save_grok_oauth_tokens(
         updated_tokens,
         discovery={"token_endpoint": token_endpoint},
         redirect_uri=redirect_uri,
         last_refresh=refreshed["last_refresh"],
         auth_mode="oidc",
         # Refresh must not flip active_provider — TTS/side tools can refresh
-        # xAI tokens while chat still routes through another provider.
+        # Grok tokens while chat still routes through another provider.
         set_active=False,
     )
     return updated_tokens
 
 
-def resolve_xai_oauth_runtime_credentials(
+def resolve_grok_oauth_runtime_credentials(
     *,
     force_refresh: bool = False,
     refresh_if_expiring: bool = True,
     refresh_skew_seconds: Optional[int] = None,
 ) -> Dict[str, Any]:
-    data = _read_xai_oauth_tokens()
+    data = _read_grok_oauth_tokens()
     tokens = dict(data["tokens"])
     access_token = str(tokens.get("access_token", "") or "").strip()
-    refresh_timeout_seconds = env_float("HERMES_XAI_REFRESH_TIMEOUT_SECONDS", 20)
+    refresh_timeout_seconds = env_float("HERMES_GROK_REFRESH_TIMEOUT_SECONDS", 20)
     discovery = dict(data.get("discovery") or {})
     token_endpoint = str(discovery.get("token_endpoint", "") or "").strip()
     redirect_uri = str(data.get("redirect_uri", "") or "").strip()
@@ -5862,14 +5869,14 @@ def resolve_xai_oauth_runtime_credentials(
     effective_skew = (
         int(refresh_skew_seconds)
         if refresh_skew_seconds is not None
-        else _xai_proactive_refresh_skew_seconds(access_token)
+        else _grok_proactive_refresh_skew_seconds(access_token)
     )
     should_refresh = bool(force_refresh)
     if (not should_refresh) and refresh_if_expiring:
-        should_refresh = _xai_access_token_is_expiring(access_token, effective_skew)
+        should_refresh = _grok_access_token_is_expiring(access_token, effective_skew)
     if should_refresh:
         with _grok_auth_store_lock(timeout_seconds=max(float(AUTH_LOCK_TIMEOUT_SECONDS), refresh_timeout_seconds + 5.0)):
-            data = _read_xai_oauth_tokens(_lock=False)
+            data = _read_grok_oauth_tokens(_lock=False)
             tokens = dict(data["tokens"])
             access_token = str(tokens.get("access_token", "") or "").strip()
             discovery = dict(data.get("discovery") or {})
@@ -5878,15 +5885,15 @@ def resolve_xai_oauth_runtime_credentials(
             effective_skew = (
                 int(refresh_skew_seconds)
                 if refresh_skew_seconds is not None
-                else _xai_proactive_refresh_skew_seconds(access_token)
+                else _grok_proactive_refresh_skew_seconds(access_token)
             )
             should_refresh = bool(force_refresh)
             if (not should_refresh) and refresh_if_expiring:
-                should_refresh = _xai_access_token_is_expiring(access_token, effective_skew)
+                should_refresh = _grok_access_token_is_expiring(access_token, effective_skew)
             if should_refresh:
                 if not token_endpoint:
-                    token_endpoint = _xai_oauth_discovery(refresh_timeout_seconds)["token_endpoint"]
-                tokens = _refresh_xai_oauth_tokens(
+                    token_endpoint = _grok_oauth_discovery(refresh_timeout_seconds)["token_endpoint"]
+                tokens = _refresh_grok_oauth_tokens(
                     tokens,
                     token_endpoint=token_endpoint,
                     redirect_uri=redirect_uri,
@@ -5894,18 +5901,18 @@ def resolve_xai_oauth_runtime_credentials(
                 )
                 access_token = str(tokens.get("access_token", "") or "").strip()
 
-    base_url = _xai_validate_inference_base_url(
-        os.getenv("HERMES_XAI_BASE_URL", "").strip().rstrip("/")
-        or os.getenv("XAI_BASE_URL", "").strip().rstrip("/"),
-        fallback=DEFAULT_XAI_OAUTH_BASE_URL,
+    base_url = _grok_validate_inference_base_url(
+        os.getenv("HERMES_GROK_BASE_URL", "").strip().rstrip("/")
+        or os.getenv("GROK_BASE_URL", "").strip().rstrip("/"),
+        fallback=DEFAULT_GROK_OAUTH_BASE_URL,
     )
     return {
-        "provider": "xai-oauth",
+        "provider": "grok_oauth",
         "base_url": base_url,
         "api_key": access_token,
         "source": "grok-cli-auth-store",
         "last_refresh": data.get("last_refresh"),
-        # Display/telemetry only. Device-code is the only supported xAI OAuth
+        # Display/telemetry only. Device-code is the only supported Grok OAuth
         # flow, so report it unconditionally — auth.json may still carry a
         # legacy ``oauth_pkce`` label, which the refresh path preserves as-is.
         "auth_mode": "oidc",
@@ -6328,19 +6335,19 @@ def _is_terminal_nous_refresh_error(exc: Exception) -> bool:
     )
 
 
-def _is_terminal_xai_oauth_refresh_error(exc: Exception) -> bool:
-    """True when retrying the same xAI OAuth refresh token cannot succeed.
+def _is_terminal_grok_oauth_refresh_error(exc: Exception) -> bool:
+    """True when retrying the same Grok OAuth refresh token cannot succeed.
 
-    ``xai_refresh_failed`` covers HTTP 400/401/403 from the token endpoint
+    ``grok_refresh_failed`` covers HTTP 400/401/403 from the token endpoint
     (invalid_grant, token revoked, refresh_token_reused).
-    ``xai_auth_missing_refresh_token`` means the pool entry has no refresh
+    ``grok_auth_missing_refresh_token`` means the pool entry has no refresh
     token at all — retrying will never work.
     Both carry ``relogin_required=True``; transient failures (429, 5xx) do not.
     """
     return (
         isinstance(exc, AuthError)
-        and exc.provider == "xai-oauth"
-        and exc.code in {"xai_refresh_failed", "xai_auth_missing_refresh_token"}
+        and exc.provider == "grok_oauth"
+        and exc.code in {"grok_refresh_failed", "grok_auth_missing_refresh_token"}
         and bool(exc.relogin_required)
     )
 
@@ -7760,11 +7767,11 @@ def get_codex_auth_status() -> Dict[str, Any]:
         }
 
 
-def get_xai_oauth_auth_status() -> Dict[str, Any]:
+def get_grok_oauth_auth_status() -> Dict[str, Any]:
     try:
         from agent.credential_pool import load_pool
 
-        pool = load_pool("xai-oauth")
+        pool = load_pool("grok_oauth")
         if pool and pool.has_credentials():
             entry = pool.select()
             if entry is not None:
@@ -7772,12 +7779,12 @@ def get_xai_oauth_auth_status() -> Dict[str, Any]:
                     getattr(entry, "runtime_api_key", None)
                     or getattr(entry, "access_token", "")
                 )
-                if api_key and not _xai_access_token_is_expiring(api_key, 0):
+                if api_key and not _grok_access_token_is_expiring(api_key, 0):
                     return {
                         "logged_in": True,
                         "auth_store": str(_grok_cli_auth_path()),
                         "last_refresh": getattr(entry, "last_refresh", None),
-                        # Display/telemetry only. Device-code is the only xAI
+                        # Display/telemetry only. Device-code is the only Grok
                         # OAuth flow, so report it unconditionally (auth.json
                         # may still carry a legacy ``oauth_pkce`` label).
                         "auth_mode": "oidc",
@@ -7788,7 +7795,7 @@ def get_xai_oauth_auth_status() -> Dict[str, Any]:
         pass
 
     try:
-        creds = resolve_xai_oauth_runtime_credentials()
+        creds = resolve_grok_oauth_runtime_credentials()
         return {
             "logged_in": True,
             "auth_store": str(_grok_cli_auth_path()),
@@ -7973,8 +7980,8 @@ def get_auth_status(provider_id: Optional[str] = None) -> Dict[str, Any]:
         return get_nous_auth_status()
     if target == "openai-codex":
         return get_codex_auth_status()
-    if target == "xai-oauth":
-        return get_xai_oauth_auth_status()
+    if target == "grok_oauth":
+        return get_grok_oauth_auth_status()
     if target == "qwen-oauth":
         return get_qwen_auth_status()
     if target == "minimax-oauth":
@@ -8336,7 +8343,7 @@ def _logout_default_provider_from_config() -> Optional[str]:
     "No provider is currently logged in" and never reset model.provider.
     """
     provider = _get_config_provider()
-    if provider in {"nous", "openai-codex", "xai-oauth"}:
+    if provider in {"nous", "openai-codex", "grok_oauth"}:
         return provider
     return None
 
@@ -8781,7 +8788,7 @@ def _login_openai_codex(
     print(f"  Config updated: {config_path} (model.provider=openai-codex)")
 
 
-def _login_xai_oauth(
+def _login_grok_oauth(
     args,
     pconfig: ProviderConfig,
     *,
@@ -8791,28 +8798,28 @@ def _login_xai_oauth(
 
     if not force_new_login:
         try:
-            existing = resolve_xai_oauth_runtime_credentials()
+            existing = resolve_grok_oauth_runtime_credentials()
             api_key = existing.get("api_key", "")
-            if isinstance(api_key, str) and api_key and not _xai_access_token_is_expiring(api_key, 60):
-                print("Existing xAI OAuth credentials found in Grok auth store.")
+            if isinstance(api_key, str) and api_key and not _grok_access_token_is_expiring(api_key, 60):
+                print("Existing Grok OAuth credentials found in Grok auth store.")
                 try:
                     reuse = input("Use existing credentials? [Y/n]: ").strip().lower()
                 except (EOFError, KeyboardInterrupt):
                     reuse = "y"
                 if reuse in {"", "y", "yes"}:
                     config_path = _update_config_for_provider(
-                        "xai-oauth",
-                        existing.get("base_url", DEFAULT_XAI_OAUTH_BASE_URL),
+                        "grok_oauth",
+                        existing.get("base_url", DEFAULT_GROK_OAUTH_BASE_URL),
                     )
                     print()
                     print("Login successful!")
-                    print(f"  Config updated: {config_path} (model.provider=xai-oauth)")
+                    print(f"  Config updated: {config_path} (model.provider=grok_oauth)")
                     return
         except AuthError:
             pass
 
     print()
-    print("Signing in to xAI Grok OAuth (SuperGrok / Premium+)...")
+    print("Signing in to Grok OAuth (SuperGrok / Premium+)...")
     print("(Login is shared with Grok Build CLI)")
     print()
 
@@ -8821,55 +8828,55 @@ def _login_xai_oauth(
     if _is_remote_session():
         open_browser = False
 
-    creds = _xai_oauth_device_code_login(
+    creds = _grok_oauth_device_code_login(
         timeout_seconds=timeout_seconds,
         open_browser=open_browser,
     )
-    _save_xai_oauth_tokens(
+    _save_grok_oauth_tokens(
         creds["tokens"],
         discovery=creds.get("discovery"),
         redirect_uri=creds.get("redirect_uri", ""),
         last_refresh=creds.get("last_refresh"),
         auth_mode="oauth_device_code",
     )
-    _migrate_legacy_xai_oauth_auth()
+    _migrate_legacy_grok_oauth_auth()
     # An explicit interactive re-login is a strong signal the user wants the
-    # xAI credential re-enabled. ``hermes auth remove xai-oauth`` leaves a
+    # Grok credential re-enabled. ``hermes auth remove grok_oauth`` leaves a
     # ``device_code`` suppression marker that otherwise stops the singleton
     # seed from re-creating the pool entry, so ``hermes auth list`` would show
     # nothing even though the agent still works via the singleton fallback.
     # Clear it here (same helper ``auth_add_command`` uses). This is kept OUT
-    # of ``_save_xai_oauth_tokens`` on purpose — that helper is shared with the
+    # of ``_save_grok_oauth_tokens`` on purpose — that helper is shared with the
     # refresh hot path, which must never mutate suppression state.
-    unsuppress_credential_source("xai-oauth", "device_code")
-    config_path = _update_config_for_provider("xai-oauth", creds.get("base_url", DEFAULT_XAI_OAUTH_BASE_URL))
+    unsuppress_credential_source("grok_oauth", "device_code")
+    config_path = _update_config_for_provider("grok_oauth", creds.get("base_url", DEFAULT_GROK_OAUTH_BASE_URL))
     print()
     print("Login successful!")
     print(f"  Auth state: {_grok_cli_auth_path()}")
-    print(f"  Config updated: {config_path} (model.provider=xai-oauth)")
+    print(f"  Config updated: {config_path} (model.provider=grok_oauth)")
 
 
-def _xai_oauth_request_device_code(
+def _grok_oauth_request_device_code(
     client: httpx.Client,
     *,
-    scope: str = XAI_OAUTH_SCOPE,
+    scope: str = GROK_OAUTH_SCOPE,
 ) -> Dict[str, Any]:
     response = client.post(
-        XAI_OAUTH_DEVICE_CODE_URL,
+        GROK_OAUTH_DEVICE_CODE_URL,
         headers={
             "Content-Type": "application/x-www-form-urlencoded",
             "Accept": "application/json",
         },
         data={
-            "client_id": XAI_OAUTH_CLIENT_ID,
+            "client_id": GROK_OAUTH_CLIENT_ID,
             "scope": scope,
         },
     )
     if response.status_code != 200:
         raise AuthError(
-            f"xAI device-code request failed (HTTP {response.status_code})."
+            f"Grok device-code request failed (HTTP {response.status_code})."
             + (f" Response: {response.text.strip()}" if response.text else ""),
-            provider="xai-oauth",
+            provider="grok_oauth",
             code="device_code_request_failed",
         )
     payload = response.json()
@@ -8884,14 +8891,14 @@ def _xai_oauth_request_device_code(
     missing = [key for key in required if key not in payload]
     if missing:
         raise AuthError(
-            f"xAI device-code response missing fields: {', '.join(missing)}",
-            provider="xai-oauth",
+            f"Grok device-code response missing fields: {', '.join(missing)}",
+            provider="grok_oauth",
             code="device_code_invalid",
         )
     return payload
 
 
-def _xai_oauth_poll_device_token(
+def _grok_oauth_poll_device_token(
     client: httpx.Client,
     *,
     token_endpoint: str,
@@ -8910,7 +8917,7 @@ def _xai_oauth_poll_device_token(
             },
             data={
                 "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
-                "client_id": XAI_OAUTH_CLIENT_ID,
+                "client_id": GROK_OAUTH_CLIENT_ID,
                 "device_code": device_code,
             },
         )
@@ -8918,15 +8925,15 @@ def _xai_oauth_poll_device_token(
             payload = response.json()
             if not payload.get("access_token"):
                 raise AuthError(
-                    "xAI device-code token response did not include an access_token.",
-                    provider="xai-oauth",
-                    code="xai_device_token_invalid",
+                    "Grok device-code token response did not include an access_token.",
+                    provider="grok_oauth",
+                    code="grok_device_token_invalid",
                 )
             if not payload.get("refresh_token"):
                 raise AuthError(
-                    "xAI device-code token response did not include a refresh_token.",
-                    provider="xai-oauth",
-                    code="xai_device_token_invalid",
+                    "Grok device-code token response did not include a refresh_token.",
+                    provider="grok_oauth",
+                    code="grok_device_token_invalid",
                 )
             return payload
 
@@ -8935,9 +8942,9 @@ def _xai_oauth_poll_device_token(
         except Exception:
             response.raise_for_status()
             raise AuthError(
-                "xAI device-code token polling returned a non-JSON error response.",
-                provider="xai-oauth",
-                code="xai_device_token_failed",
+                "Grok device-code token polling returned a non-JSON error response.",
+                provider="grok_oauth",
+                code="grok_device_token_failed",
             )
         error_code = str(error_payload.get("error") or "")
         if error_code == "authorization_pending":
@@ -8953,27 +8960,27 @@ def _xai_oauth_poll_device_token(
             or response.text
         )
         raise AuthError(
-            f"xAI device-code token polling failed: {description}",
-            provider="xai-oauth",
-            code="xai_device_token_failed",
+            f"Grok device-code token polling failed: {description}",
+            provider="grok_oauth",
+            code="grok_device_token_failed",
         )
     raise AuthError(
-        "Timed out waiting for xAI device authorization.",
-        provider="xai-oauth",
+        "Timed out waiting for Grok device authorization.",
+        provider="grok_oauth",
         code="device_code_timeout",
     )
 
 
-def _xai_oauth_device_code_login(
+def _grok_oauth_device_code_login(
     *,
     timeout_seconds: float = 20.0,
     open_browser: bool = True,
 ) -> Dict[str, Any]:
-    discovery = _xai_oauth_discovery(timeout_seconds)
+    discovery = _grok_oauth_discovery(timeout_seconds)
     token_endpoint = discovery["token_endpoint"]
     timeout = httpx.Timeout(max(20.0, timeout_seconds))
     with httpx.Client(timeout=timeout, headers={"Accept": "application/json"}) as client:
-        device_data = _xai_oauth_request_device_code(client)
+        device_data = _grok_oauth_request_device_code(client)
         verification_url = str(
             device_data.get("verification_uri_complete")
             or device_data["verification_uri"]
@@ -8997,7 +9004,7 @@ def _xai_oauth_device_code_login(
                 print("  Could not open browser automatically -- use the URL above.")
         print(f"Waiting for approval (polling every {max(1, interval)}s)...")
 
-        payload = _xai_oauth_poll_device_token(
+        payload = _grok_oauth_poll_device_token(
             client,
             token_endpoint=token_endpoint,
             device_code=str(device_data["device_code"]),
@@ -9009,14 +9016,14 @@ def _xai_oauth_device_code_login(
     refresh_token = str(payload.get("refresh_token", "") or "").strip()
     if not access_token or not refresh_token:
         raise AuthError(
-            "xAI device-code token response was missing required tokens.",
-            provider="xai-oauth",
-            code="xai_device_token_invalid",
+            "Grok device-code token response was missing required tokens.",
+            provider="grok_oauth",
+            code="grok_device_token_invalid",
         )
-    base_url = _xai_validate_inference_base_url(
-        os.getenv("HERMES_XAI_BASE_URL", "").strip().rstrip("/")
-        or os.getenv("XAI_BASE_URL", "").strip().rstrip("/"),
-        fallback=DEFAULT_XAI_OAUTH_BASE_URL,
+    base_url = _grok_validate_inference_base_url(
+        os.getenv("HERMES_GROK_BASE_URL", "").strip().rstrip("/")
+        or os.getenv("GROK_BASE_URL", "").strip().rstrip("/"),
+        fallback=DEFAULT_GROK_OAUTH_BASE_URL,
     )
     return {
         "tokens": {
@@ -9623,7 +9630,7 @@ def _minimax_oauth_quarantine_on_terminal_refresh(state: Dict[str, Any], exc: Au
     """Wipe dead tokens from auth.json after a terminal refresh failure.
 
     Shared by both the eager-resolve path and the lazy per-request token
-    provider. Mirrors the Nous / xAI-OAuth / Codex-OAuth quarantine pattern
+    provider. Mirrors the Nous / grok_oauth / Codex-OAuth quarantine pattern
     so subsequent calls fail fast without a network retry.
     """
     if not (exc.relogin_required and state.get("refresh_token")):

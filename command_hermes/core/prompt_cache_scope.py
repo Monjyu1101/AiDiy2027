@@ -32,7 +32,7 @@ A host that mints one physical ``session_id`` per RESPONSE (Hermes Studio's
 group chat, and ``POST /v1/responses`` with client-managed history, which
 mints ``str(uuid4())`` per request) re-keys every conversation-affinity hint
 Hermes sends — ``prompt_cache_key`` on both OpenAI-wire transports, plus the
-OpenRouter/Nous sticky ``session_id`` and xAI's ``x-grok-conv-id`` through
+OpenRouter/Nous sticky ``session_id`` and Grok's ``x-grok-conv-id`` through
 ``portal_tags`` (issue #96811). Those rows carry no lineage, so the walk
 above correctly returns the physical id and the scope moves every reply.
 
@@ -56,7 +56,7 @@ ids. Two boundaries it must not cross:
 The declared key is hashed into ``gwk_<sha256[:24]>`` before it becomes a
 scope: unlike a session id it embeds platform/chat/user identifiers, and
 this value leaves the process verbatim as OpenRouter's sticky ``session_id``
-and xAI's ``x-grok-conv-id``.
+and Grok's ``x-grok-conv-id``.
 
 The resolution is memoized per (agent, session_id): the lineage walk runs
 once per transcript segment — NOT per API call — and re-runs only when

@@ -5,7 +5,7 @@ OpenCode (opencode.ai Zen/Go/free relay) pins requests that share an
 keeps its prompt cache warm across the turns of one conversation. The value
 only has to be opaque and consistent per conversation, so it is derived the
 same way as the other conversation-affinity hints Hermes already sends
-(OpenRouter's sticky ``session_id``, xAI's ``x-grok-conv-id``): the
+(OpenRouter's sticky ``session_id``, Grok's ``x-grok-conv-id``): the
 host-declared routing scope first, then the ambient conversation root, then
 the physical session id — normalized through ``_cache_scope_from_session_id``
 so cron fires of one job share a scope.

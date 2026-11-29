@@ -14,7 +14,7 @@ import {resolveCliLaunch} from '../../frontend_ide/aidiy_term/cli-launch.mjs';
 import {createCliLauncher} from '../diag/起動/CLI起動.mjs';
 import {createServer} from '../diag/diag_main.mjs';
 import {DIAG_TRANSPORT_BYTE_LIMIT} from '../runtime/transport_limit.mjs';
-const ids=['claude','codex','copilot','agy','grok','opencode','aidiy_hermes','aidiy_pi','aidiy_codex'];
+const ids=['claude','codex','copilot','agy','grok','muse','opencode','aidiy_hermes','aidiy_pi','aidiy_codex'];
 async function fixture(t,options={}){
  const root=await mkdtemp(join(tmpdir(),'diag-cli-fixture-')),project=join(root,`日本語 project ' & $ % ;`);await mkdir(project);
  t.after(()=>rm(root,{recursive:true,force:true,maxRetries:5}));
@@ -163,7 +163,9 @@ test('外部CLI SVGの形状・色を維持し、Hermesはlocal PNGのみ配布�
   for(const [,fill] of original.matchAll(/\bfill="([^"]+)"/g))assert.ok(display.includes(`fill="${fill}"`),id+' preserves '+fill);
   assert.ok(display.includes('viewBox="'+original.match(/viewBox="([^"]+)"/)[1]+'"'),id+' preserves its original viewport');
  }
- for(const [id,label] of Object.entries({claude:'Claude',codex:'Codex',copilot:'Copilot',agy:'Antigravity',grok:'Grok',opencode:'OpenCode'})){
+ const museMark=await readFile(new URL('upstream/muse-mark.png',root));
+ assert.ok((await text('muse.svg')).includes('href="data:image/png;base64,'+museMark.toString('base64')+'"'),'Muse Code displays the handwritten Muse mark');
+ for(const [id,label] of Object.entries({claude:'Claude',codex:'Codex',copilot:'Copilot',agy:'Antigravity',grok:'Grok',muse:'Muse Code',opencode:'OpenCode'})){
   const svg=await text(id+'.svg');assert.match(svg,/width="120" height="120" viewBox="0 0 120 120"/);
   assert.match(svg,/<rect id="caption-band" x="0" y="90" width="120" height="30" fill="#ffffff"/);
   assert.match(svg,new RegExp('<text[^>]*id="caption-label"[^>]*fill="#000000"[^>]*>'+label+'<\\/text>'));

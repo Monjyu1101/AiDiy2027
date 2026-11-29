@@ -35,7 +35,7 @@ from hermes_cli.secret_prompt import masked_secret_prompt
 
 
 # Providers that support OAuth login in addition to API keys.
-_OAUTH_CAPABLE_PROVIDERS = {"nous", "openai-codex", "xai-oauth", "qwen-oauth", "minimax-oauth"}
+_OAUTH_CAPABLE_PROVIDERS = {"nous", "openai-codex", "grok_oauth", "qwen-oauth", "minimax-oauth"}
 
 
 def _get_custom_provider_entries() -> list[dict]:
@@ -112,8 +112,8 @@ def _normalize_provider(provider: str) -> str:
     normalized = (provider or "").strip().lower()
     if normalized in {"or", "open-router"}:
         return "openrouter"
-    if normalized in {"xai-oauth", "x-ai-oauth"}:
-        return "xai-oauth"
+    if normalized in {"grok_oauth", "x-ai-oauth"}:
+        return "grok_oauth"
     # Check if it matches a custom provider name
     custom_key = _resolve_custom_provider_input(normalized)
     if custom_key:
@@ -401,23 +401,23 @@ def auth_add_command(args) -> None:
         print(f"Saved {provider} OAuth credential to the shared Codex auth.json")
         return
 
-    if provider == "xai-oauth":
+    if provider == "grok_oauth":
         try:
-            existing = auth_mod.resolve_xai_oauth_runtime_credentials()
+            existing = auth_mod.resolve_grok_oauth_runtime_credentials()
         except auth_mod.AuthError:
             existing = None
         if existing:
             auth_mod.mark_provider_active_if_unset(provider)
             print("Using the existing shared Grok Build OAuth login.")
             return
-        creds = auth_mod._xai_oauth_device_code_login(
+        creds = auth_mod._grok_oauth_device_code_login(
             timeout_seconds=getattr(args, "timeout", None) or 20.0,
             open_browser=not getattr(args, "no_browser", False),
         )
-        auth_mod._save_xai_oauth_tokens(creds["tokens"], set_active=False)
-        auth_mod._migrate_legacy_xai_oauth_auth()
+        auth_mod._save_grok_oauth_tokens(creds["tokens"], set_active=False)
+        auth_mod._migrate_legacy_grok_oauth_auth()
         auth_mod.mark_provider_active_if_unset(provider)
-        print("Saved xAI OAuth credential to the shared Grok auth.json")
+        print("Saved Grok OAuth credential to the shared Grok auth.json")
         return
 
     if provider == "qwen-oauth":
@@ -526,7 +526,7 @@ def auth_remove_command(args) -> None:
         auth_mod._clear_codex_cli_tokens()
         print("Removed the shared Codex OAuth login (Codex CLI is signed out too).")
         return
-    if provider == "xai-oauth" and matched.source == "device_code":
+    if provider == "grok_oauth" and matched.source == "device_code":
         auth_mod._clear_grok_cli_tokens()
         print("Removed the shared Grok OAuth login (Grok Build CLI is signed out too).")
         return

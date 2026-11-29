@@ -48,8 +48,8 @@ test('Hermes output keys follow Chat/Code section names and openai_oauth sits ri
   const chat = Object.fromEntries(['gemini_chat', 'freeai_chat', 'openrt_chat', 'openrt_free', 'openai_chat', 'ollama_chat', 'local_chat'].map(key => [key, section([`${key}-model`])]));
   const claude = {プロバイダ:'claude', 状態:'OK', chat:{モデル:[{model_id:'claude-sonnet-5-5', モダリティ:'text->text'}]}};
   assert.deepEqual(Object.keys(hermesModelsInfo({chatModels:chat, codeModels:code, providerInfos:[claude, grokOk]})), [
-    'gemini_chat', 'freeai_chat', 'openrt_chat', 'openrt_free', 'openai_chat', 'openai_oauth', 'xai_oauth', 'claude_chat',
-    'ollama_chat', 'local_chat', 'claude_cli', 'antigravity_cli', 'agy_cli', 'codex_cli', 'copilot_cli', 'opencode_cli', 'grok_cli',
+    'gemini_chat', 'freeai_chat', 'openrt_chat', 'openrt_free', 'openai_chat', 'openai_oauth', 'grok_oauth', 'claude_chat',
+    'ollama_chat', 'local_chat', 'claude_cli', 'antigravity_cli', 'agy_cli', 'codex_cli', 'copilot_cli', 'opencode_cli', 'grok_cli', 'muse_cli',
   ]);
 });
 
@@ -79,20 +79,20 @@ test('not installed or unreachable providers are left out; local (fixed candidat
   assert.equal(hermesModelsInfo({chatModels:{ollama_chat:section(['m'])}}).ollama_chat.models.m !== undefined, true);
 });
 
-test('xai_oauth uses the fixed Grok candidates without same, only when the OAuth fetch succeeded', () => {
+test('grok_oauth uses the fixed Grok candidates without same, only when the OAuth fetch succeeded', () => {
   const grok = status => ({プロバイダ:'grok', 状態:status, code:{grok_cli:{models:{same:'same (変更なし)', 'grok-4.7':'yyyy/mm/dd - grok-4.7', 'grok-4.6':'yyyy/mm/dd - grok-4.6'}}}});
   const info = hermesModelsInfo({providerInfos:[grok('OK')], codeModels:{grok_cli:grok('OK').code.grok_cli}});
-  assert.deepEqual(info.xai_oauth, {models:{'grok-4.7':'yyyy/mm/dd - grok-4.7', 'grok-4.6':'yyyy/mm/dd - grok-4.6'}});
+  assert.deepEqual(info.grok_oauth, {models:{'grok-4.7':'yyyy/mm/dd - grok-4.7', 'grok-4.6':'yyyy/mm/dd - grok-4.6'}});
   assert.deepEqual(Object.keys(info.grok_cli.models), ['same', 'grok-4.7', 'grok-4.6']);
-  assert.equal(hermesModelsInfo({providerInfos:[grok('PASS')]}).xai_oauth.models['grok-4.7'] !== undefined, true);
+  assert.equal(hermesModelsInfo({providerInfos:[grok('PASS')]}).grok_oauth.models['grok-4.7'] !== undefined, true);
   // 取得できていない（NG・未実施・grok 情報なし）なら出さない。CLI 一覧だけあっても出さない。
-  for (const state of ['NG', '未実施']) assert.equal(hermesModelsInfo({providerInfos:[grok(state)]}).xai_oauth, undefined, state);
-  assert.equal(hermesModelsInfo({codeModels:{grok_cli:grok('OK').code.grok_cli}}).xai_oauth, undefined);
-  assert.equal(hermesModelsInfo({codeModels:{claude_cli:section(['sonnet'])}}).xai_oauth, undefined);
+  for (const state of ['NG', '未実施']) assert.equal(hermesModelsInfo({providerInfos:[grok(state)]}).grok_oauth, undefined, state);
+  assert.equal(hermesModelsInfo({codeModels:{grok_cli:grok('OK').code.grok_cli}}).grok_oauth, undefined);
+  assert.equal(hermesModelsInfo({codeModels:{claude_cli:section(['sonnet'])}}).grok_oauth, undefined);
   // Grok CLI が未導入（code に grok_cli なし）でも、grok プロバイダの固定候補から出す。
   const fixed = {プロバイダ:'grok', 状態:'OK', code:{grok_cli:{models:{'grok-4.7':'yyyy/mm/dd - grok-4.7'}}}};
   const withoutCli = hermesModelsInfo({providerInfos:[fixed], codeModels:{}});
-  assert.deepEqual(withoutCli.xai_oauth, {models:{'grok-4.7':'yyyy/mm/dd - grok-4.7'}});
+  assert.deepEqual(withoutCli.grok_oauth, {models:{'grok-4.7':'yyyy/mm/dd - grok-4.7'}});
   assert.equal(withoutCli.grok_cli, undefined);
 });
 
@@ -130,7 +130,7 @@ test('Claude uses every full API model ID, never SDK/CLI aliases, and stores no 
 });
 
 test('CLI sources retain their exact IDs, order, labels and same behavior; OAuth uses only its Code routes', () => {
-  assert.deepEqual([...HERMES_CODE_PROVIDERS], ['claude_cli', 'antigravity_cli', 'agy_cli', 'codex_cli', 'copilot_cli', 'opencode_cli', 'grok_cli']);
+  assert.deepEqual([...HERMES_CODE_PROVIDERS], ['claude_cli', 'antigravity_cli', 'agy_cli', 'codex_cli', 'copilot_cli', 'opencode_cli', 'grok_cli', 'muse_cli']);
   const codeModels = Object.fromEntries(HERMES_CODE_PROVIDERS.map((key, i) => [key, section(['same','auto',`${i}-image`,`openai/custom-${i}`])]));
   codeModels.aidiy_hermes = section(['copilot_cli/same', 'openai_oauth/gpt-6-luna', 'openai_oauth/gpt-realtime']);
   codeModels.aidiy_hermes.models['openai_oauth/gpt-6-luna'] = '仮設定（未検証） - openai_oauth/gpt-6-luna';
@@ -196,16 +196,16 @@ test('Hermes respects the existing OpenRouter current-key proof and excludes uns
   assert.equal((await load('hermes')).openrt_chat, undefined);
 }));
 
-test('xai_oauth follows the saved Grok OAuth state like openai_oauth: dropped when not configured or not fetched', async () => fixture(async (directory, load) => {
+test('grok_oauth follows the saved Grok OAuth state like openai_oauth: dropped when not configured or not fetched', async () => fixture(async (directory, load) => {
   const write = (grok, result) => writeModelsInfo([grok], {grok:result}, {...options, directory});
   await write(provider('grok'), {状態:'PASS'});
-  assert.deepEqual(Object.keys((await load('hermes')).xai_oauth.models), ['grok-4.7', 'grok-4.6']);
+  assert.deepEqual(Object.keys((await load('hermes')).grok_oauth.models), ['grok-4.7', 'grok-4.6']);
   // ログインなし（設定済みでない）なら出さない。
   await write({...provider('grok'), 設定済み:false}, {状態:'PASS'});
-  assert.equal((await load('hermes')).xai_oauth, undefined);
+  assert.equal((await load('hermes')).grok_oauth, undefined);
   // 取得に失敗した状態も出さない。ただし Code / CLI 側の固定候補は従来どおり。
   await write(provider('grok'), {状態:'NG'});
   const info = await load('hermes');
-  assert.equal(info.xai_oauth, undefined);
-  assert.equal((await load('chat')).xai_oauth, undefined);
+  assert.equal(info.grok_oauth, undefined);
+  assert.equal((await load('chat')).grok_oauth, undefined);
 }));

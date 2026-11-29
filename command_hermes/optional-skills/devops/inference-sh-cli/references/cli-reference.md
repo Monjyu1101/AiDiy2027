@@ -92,7 +92,7 @@ Apps use the format `namespace/app-name`:
 - `google/veo-3` - Google's Veo 3
 - `infsh/sdxl` - inference.sh's SDXL
 - `bytedance/seedance-1-5-pro` - ByteDance's Seedance
-- `xai/grok-imagine-image` - xAI's Grok
+- `xai/grok-imagine-image` - Grok
 
 Version pinning: `namespace/app-name@version`
 

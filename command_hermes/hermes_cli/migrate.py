@@ -1,7 +1,7 @@
 """CLI handlers for ``hermes migrate ...``.
 
-Currently exposes only ``hermes migrate xai`` — diagnoses and (with --apply)
-rewrites references to xAI models retired on May 15, 2026.
+Currently exposes only ``hermes migrate grok`` — diagnoses and (with --apply)
+rewrites references to Grok models retired on May 15, 2026.
 """
 from __future__ import annotations
 
@@ -16,20 +16,20 @@ from hermes_cli.config import load_config
 def cmd_migrate(args: Any) -> int:
     """Dispatcher for ``hermes migrate <subtype>``."""
     sub = getattr(args, "migrate_type", None)
-    if sub == "xai":
-        return cmd_migrate_xai(args)
+    if sub == "grok":
+        return cmd_migrate_grok(args)
 
-    print("usage: hermes migrate xai [--apply] [--no-backup]", file=sys.stderr)
+    print("usage: hermes migrate grok [--apply] [--no-backup]", file=sys.stderr)
     return 2
 
 
-def cmd_migrate_xai(args: Any) -> int:
-    """Run xAI May-15 model migration in dry-run or apply mode."""
-    from hermes_cli.xai_retirement import (
+def cmd_migrate_grok(args: Any) -> int:
+    """Run Grok May-15 model migration in dry-run or apply mode."""
+    from hermes_cli.grok_retirement import (
         MIGRATION_GUIDE_URL,
         RETIREMENT_DATE,
         apply_migration,
-        find_retired_xai_refs,
+        find_retired_grok_refs,
         format_issue,
     )
 
@@ -37,20 +37,20 @@ def cmd_migrate_xai(args: Any) -> int:
     no_backup = bool(getattr(args, "no_backup", False))
 
     config = load_config()
-    issues = find_retired_xai_refs(config)
+    issues = find_retired_grok_refs(config)
 
     print()
     print(color(
-        f"◆ xAI Model Retirement Migration ({RETIREMENT_DATE})",
+        f"◆ Grok Model Retirement Migration ({RETIREMENT_DATE})",
         Colors.CYAN, Colors.BOLD,
     ))
     print()
 
     if not issues:
-        print(f"  {color('✓', Colors.GREEN)} No retired xAI models in config — nothing to migrate.")
+        print(f"  {color('✓', Colors.GREEN)} No retired Grok models in config — nothing to migrate.")
         return 0
 
-    print(f"  Found {len(issues)} retired xAI model reference(s):")
+    print(f"  Found {len(issues)} retired Grok model reference(s):")
     print()
     for issue in issues:
         print(f"    {color('⚠', Colors.YELLOW)} {format_issue(issue)}")
@@ -63,7 +63,7 @@ def cmd_migrate_xai(args: Any) -> int:
     if not apply:
         print(color("Dry-run mode — no changes written.", Colors.DIM))
         print(color(
-            "Re-run with `hermes migrate xai --apply` to rewrite "
+            "Re-run with `hermes migrate grok --apply` to rewrite "
             f"{config_path} in-place (backup created automatically).",
             Colors.DIM,
         ))
@@ -102,7 +102,7 @@ def cmd_migrate_xai(args: Any) -> int:
     )
     print()
     print(color(
-        "Run `hermes doctor` to confirm no retired xAI models remain.",
+        "Run `hermes doctor` to confirm no retired Grok models remain.",
         Colors.DIM,
     ))
     return 0

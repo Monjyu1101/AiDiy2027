@@ -74,7 +74,7 @@
 | トランスポート | アクセス方法 | 用途 |
 |----------------|-------------|------|
 | **SSE Transport** | `GET /{mcp_name}/sse` + `POST /{mcp_name}/messages/` | Claude や公式 MCP SSE クライアントが接続 |
-| **Streamable HTTP** | `POST\|DELETE /{mcp_name}/sse` および `/{mcp_name}/mcp` | Codex / Antigravity（`/mcp`）、Grok の `type=sse`（initialize を `/sse` へ POST）と Streamable HTTP クライアント。REST の `{method_name}` より先にミドルウェアが受け取る |
+| **Streamable HTTP** | `POST\|DELETE /{mcp_name}/sse` および `/{mcp_name}/mcp` | Muse Code / Codex / Antigravity（`/mcp`）、Grok の `type=sse`（initialize を `/sse` へ POST）と Streamable HTTP クライアント。REST の `{method_name}` より先にミドルウェアが受け取る |
 | **HTTP POST（REST）** | `POST /{mcp_name}/{method_name}` | Python / curl / 自動化スクリプトが直接呼び出し |
 | **stdio gateway** | `mcp_stdio.py --sse-url .../sse` | stdio 接続を選ぶ MCP クライアントが経由 |
 

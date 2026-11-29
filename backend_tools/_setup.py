@@ -12,7 +12,7 @@
 
 このフォルダ (backend_tools) 単体のセットアップを行います。
 依存関係 (uv sync --upgrade / npm install) のインストールに加え、Claude / Copilot /
-Antigravity / OpenCode / Codex / Grok / VS Code 各クライアントの MCP 設定書き込みを行います。
+Antigravity / OpenCode / Codex / Grok / Muse Code / VS Code 各クライアントの MCP 設定書き込みを行います。
 
 ルートの `_setup.py` から import して下記関数を呼び出すことも、
 このスクリプトを直接実行して単体セットアップすることもできます。
@@ -47,6 +47,7 @@ if sys.platform == "win32":
 THIS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(THIS_DIR.parent / "scripts"))
 from _runtime_requirements import python_requirement
+from _cli_mcp_settings import MUSE_MCP_KEYS, get_grok_config_path, get_muse_config_path, mcp_section_key
 PROJECT_ROOT = THIS_DIR.parent
 BASE_DIR = PROJECT_ROOT
 BACKEND_DIR = PROJECT_ROOT / "backend_server"
@@ -238,9 +239,9 @@ def load_json_dict_file(path: Path) -> dict:
     if raw.strip() == "":
         return {}
     loaded = json.loads(raw)
-    if isinstance(loaded, dict):
-        return loaded
-    return {}
+    if not isinstance(loaded, dict):
+        raise ValueError("設定ファイルのルートは JSON オブジェクトで指定してください。")
+    return loaded
 
 
 def load_json_list_file(path: Path) -> list:
@@ -264,12 +265,13 @@ def write_json_list_file(path: Path, data: list) -> bool:
 
 
 def upsert_json_mcp_servers(
-    path: Path, entries: list[tuple[str, dict]], top_key: str = "mcpServers",
+    path: Path, entries: list[tuple[str, dict]], top_key: str | tuple[str, str] = "mcpServers",
     *, remove_keys: tuple[str, ...] = (),
 ) -> bool:
     """複数サーバーをまとめて 1 つの JSON ファイルへ書き込む（読み書き各 1 回）。"""
     try:
         data = load_json_dict_file(path)
+        top_key = mcp_section_key(data, top_key, merge=True)
         servers = data.get(top_key)
         if not isinstance(servers, dict):
             servers = {}
@@ -297,12 +299,13 @@ def upsert_json_mcp_servers(
         return False
 
 
-def remove_json_mcp_servers(path: Path, server_names: set[str], top_key: str = "mcpServers") -> bool:
+def remove_json_mcp_servers(path: Path, server_names: set[str], top_key: str | tuple[str, str] = "mcpServers") -> bool:
     """JSON MCP 設定から指定サーバーを削除する。存在しない場合は成功扱い。"""
     try:
         if not path.exists():
             return True
         data = load_json_dict_file(path)
+        top_key = mcp_section_key(data, top_key, merge=True)
         servers = data.get(top_key)
         if not isinstance(servers, dict):
             return True
@@ -351,10 +354,6 @@ def get_opencode_config_path() -> Path:
 
 def get_antigravity_mcp_config_path() -> Path:
     return Path.home() / ".gemini" / "config" / "mcp_config.json"
-
-
-def get_grok_config_path() -> Path:
-    return Path.home() / ".grok" / "config.toml"
 
 
 def _build_chat_completions_provider() -> dict:
@@ -636,6 +635,19 @@ def upsert_codex_backend_tools_config(module: dict) -> bool:
     return True
 
 
+def upsert_muse_backend_tools_config(servers: list[tuple[str, str]]) -> bool:
+    """Muse は /mcp を利用し、ローカル Tools 停止中も CLI を起動できるようにする。"""
+    path = get_muse_config_path()
+    print_info(f"[Muse Code]   {path}")
+    entries = [
+        (name, {"transport": "streamable_http", "url": url.rstrip("/").removesuffix("/sse") + "/mcp",
+                "mode": "optional"})
+        for name, url in servers
+    ]
+    return upsert_json_mcp_servers(path, entries, top_key=MUSE_MCP_KEYS,
+        remove_keys=("command", "args", "env", "cwd", "framing", "type", "serverUrl", "required"))
+
+
 def upsert_grok_backend_tools_config(module: dict) -> bool:
     """Grok Build CLI は SSE をネイティブ対応するため、stdio ブリッジは使わない。"""
     config_path = get_grok_config_path()
@@ -795,7 +807,8 @@ def show_current_config(module: dict | None = None) -> None:
         ("グローバル ~/.gemini/config/mcp_config.json (Antigravity)", antigravity_mcp,               "mcpServers"),
         ("グローバル ~/.config/opencode/opencode.json (OpenCode)", opencode_mcp,                            "mcp"),
         ("グローバル ~/.codex/config.toml (Codex CLI)",            Path.home() / ".codex" / "config.toml",  "mcpServers"),
-        ("グローバル ~/.grok/config.toml (Grok CLI)",              get_grok_config_path(),                  "mcpServers"),
+        ("グローバル config.toml (Grok CLI)", get_grok_config_path(), "mcp_servers"),
+        ("グローバル Muse settings.json (Muse Code)", get_muse_config_path(), MUSE_MCP_KEYS),
         ("グローバル Code/User/mcp.json (VS Code)",                vscode_mcp,                              "servers"),
     ]
 
@@ -817,6 +830,7 @@ def show_current_config(module: dict | None = None) -> None:
                     top_key = "mcp_servers"
                 else:
                     data = load_json_dict_file(path)
+                    top_key = mcp_section_key(data, top_key)
                 servers = data.get(top_key)
                 if not isinstance(servers, dict):
                     print_warning(f"  [{label}] ファイルあり、{top_key} なし／形式不正")
@@ -837,9 +851,10 @@ def configure_clients(module: dict | None = None) -> bool:
     module = module or MODULE
     label = f"{module['name']} MCP 設定"
     print_header(label)
-    print_info("Claude / GitHub Copilot / Antigravity / OpenCode / Codex / Grok / VS Code 用のグローバル設定ファイルを書き込みます。")
+    print_info("Claude / GitHub Copilot / Antigravity / OpenCode / Codex / Grok / Muse Code / VS Code 用のグローバル設定ファイルを書き込みます。")
     print_info("Codex / Antigravity は Streamable HTTP の /mcp へ直接接続します。")
-    print_info("Grok CLI は ~/.grok/config.toml へ type=sse で直接登録します。")
+    print_info(f"Grok CLI は {get_grok_config_path()} へ type=sse で直接登録します。")
+    print_info(f"Muse Code は {get_muse_config_path()} へ Streamable HTTP の /mcp で登録します。")
 
     servers: list[tuple[str, str]] = []
     main_sn  = module.get("server_name", module["name"])
@@ -875,6 +890,7 @@ def configure_clients(module: dict | None = None) -> bool:
             (copilot_home / "mcp-config.json", "mcpServers"),
             (get_antigravity_mcp_config_path(), "mcpServers"),
             (get_opencode_config_path(), "mcp"),
+            (get_muse_config_path(), MUSE_MCP_KEYS),
             (get_vscode_mcp_path(), "servers"),
         ):
             all_ok &= remove_json_mcp_servers(path, windows_only, top_key=top_key)
@@ -951,6 +967,8 @@ def configure_clients(module: dict | None = None) -> bool:
             all_ok = False
     if grok_written:
         print_success(f"MCP設定を書き込みました: {grok_path} ({', '.join(grok_written)})")
+
+    all_ok &= upsert_muse_backend_tools_config(servers)
 
     # 8) VS Code (servers)
     VSCODE_EXCLUDE = {"aidiy_code_agents", "aidiy_chat_llms"}

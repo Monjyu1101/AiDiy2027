@@ -741,39 +741,39 @@ def _model_flow_openai_codex(config, current_model=""):
     else:
         print("No change.")
 
-def _model_flow_xai_oauth(_config, current_model="", *, args=None):
-    """xAI Grok OAuth (SuperGrok / Premium+) provider: ensure logged in, then pick model."""
+def _model_flow_grok_oauth(_config, current_model="", *, args=None):
+    """Grok OAuth (SuperGrok / Premium+) provider: ensure logged in, then pick model."""
     from hermes_cli.auth import (
-        get_xai_oauth_auth_status,
+        get_grok_oauth_auth_status,
         _prompt_model_selection,
         _save_model_choice,
         _update_config_for_provider,
-        resolve_xai_oauth_runtime_credentials,
-        _login_xai_oauth,
-        DEFAULT_XAI_OAUTH_BASE_URL,
+        resolve_grok_oauth_runtime_credentials,
+        _login_grok_oauth,
+        DEFAULT_GROK_OAUTH_BASE_URL,
         PROVIDER_REGISTRY,
     )
     from hermes_cli.models import provider_model_ids
 
-    status = get_xai_oauth_auth_status()
+    status = get_grok_oauth_auth_status()
     if status.get("logged_in"):
-        print("  xAI Grok OAuth (SuperGrok / Premium+) credentials: ✓")
+        print("  Grok OAuth (SuperGrok / Premium+) credentials: ✓")
         print()
         choice = _prompt_auth_credentials_choice(
-            "xAI Grok OAuth (SuperGrok / Premium+) credentials:"
+            "Grok OAuth (SuperGrok / Premium+) credentials:"
         )
 
         if choice == "reauth":
-            print("Starting a fresh xAI OAuth login...")
+            print("Starting a fresh Grok OAuth login...")
             print()
             try:
                 mock_args = argparse.Namespace(
                     no_browser=bool(getattr(args, "no_browser", False)),
                     timeout=getattr(args, "timeout", None),
                 )
-                _login_xai_oauth(
+                _login_grok_oauth(
                     mock_args,
-                    PROVIDER_REGISTRY["xai-oauth"],
+                    PROVIDER_REGISTRY["grok_oauth"],
                     force_new_login=True,
                 )
             except SystemExit:
@@ -785,14 +785,14 @@ def _model_flow_xai_oauth(_config, current_model="", *, args=None):
         elif choice == "cancel":
             return
     else:
-        print("Not logged into xAI Grok OAuth (SuperGrok / Premium+). Starting login...")
+        print("Not logged into Grok OAuth (SuperGrok / Premium+). Starting login...")
         print()
         try:
             mock_args = argparse.Namespace(
                 no_browser=bool(getattr(args, "no_browser", False)),
                 timeout=getattr(args, "timeout", None),
             )
-            _login_xai_oauth(mock_args, PROVIDER_REGISTRY["xai-oauth"])
+            _login_grok_oauth(mock_args, PROVIDER_REGISTRY["grok_oauth"])
         except SystemExit:
             print("Login cancelled or failed.")
             return
@@ -800,25 +800,25 @@ def _model_flow_xai_oauth(_config, current_model="", *, args=None):
             print(f"Login failed: {exc}")
             return
 
-    # Resolve a usable base URL.  ``resolve_xai_oauth_runtime_credentials``
+    # Resolve a usable base URL.  ``resolve_grok_oauth_runtime_credentials``
     # only reads from the auth.json singleton — but credentials may legitimately
-    # live only in the pool (e.g. after ``hermes auth add xai-oauth``).  Fall
+    # live only in the pool (e.g. after ``hermes auth add grok_oauth``).  Fall
     # back to the default base URL in that case so the model picker still
     # completes successfully instead of bailing out with
-    # ``Could not resolve xAI OAuth credentials``.
-    base_url = DEFAULT_XAI_OAUTH_BASE_URL
+    # ``Could not resolve Grok OAuth credentials``.
+    base_url = DEFAULT_GROK_OAUTH_BASE_URL
     try:
-        creds = resolve_xai_oauth_runtime_credentials()
+        creds = resolve_grok_oauth_runtime_credentials()
         base_url = (creds.get("base_url") or "").strip().rstrip("/") or base_url
     except Exception:
         pass
 
-    models = provider_model_ids("xai-oauth")
+    models = provider_model_ids("grok_oauth")
     selected = _prompt_model_selection(models, current_model=current_model or (models[0] if models else "grok-4.6"))
     if selected:
         _save_model_choice(selected)
-        _update_config_for_provider("xai-oauth", base_url)
-        print(f"Default model set to: {selected} (via xAI Grok OAuth — SuperGrok / Premium+)")
+        _update_config_for_provider("grok_oauth", base_url)
+        print(f"Default model set to: {selected} (via Grok OAuth — SuperGrok / Premium+)")
     else:
         print("No change.")
 

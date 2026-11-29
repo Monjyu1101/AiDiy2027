@@ -211,7 +211,7 @@ test('Term welcome: styles target the current term kind', () => {
 test('Term title: CLI display name is appended once, survives reconnect and exit, and leaves project unchanged',async t=>{
  const f=await fixture(t);
  assert.equal(f.state.title.value,'AiDiy Term');
- for(const name of ['Claude Code','Codex CLI','GitHub Copilot CLI','Antigravity CLI','Grok Build','OpenCode','AiDiy Hermes']){
+ for(const name of ['Claude Code','Codex CLI','GitHub Copilot CLI','Antigravity CLI','Grok Build','Muse Code','OpenCode','AiDiy Hermes']){
   const ready={type:'ready',project:'/日本語 プロジェクト',shell:'fixture',cli:{name},state:'running'};
   f.sockets[0].receive(ready);f.sockets[0].receive(ready);
   assert.equal(f.state.title.value,`AiDiy Term / ${name}`);

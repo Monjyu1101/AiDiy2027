@@ -7,7 +7,7 @@
 //
 // 接続方法は AiDiy Hermes（command_hermes/cli_main.py）・Pi（command_pi/aidiy/aidiy-providers.ts）に合わせる:
 // - openai_chat:  OpenAI API キー（Responses API。Pi と同じ）
-// - xai_oauth:    xAI（Chat Completions。xAI の Responses は Codex の namespace / custom ツールを受け付けない）。
+// - grok_oauth:    Grok（Chat Completions。Grok の Responses は Codex の namespace / custom ツールを受け付けない）。
 //                 トークンは Grok の共有ログインから取る（login の aidiy_grok.rs。Rust 実装）
 // - claude_chat:  Anthropic Messages API（Hermes / Pi と同じ）
 // - gemini_chat / freeai_chat: Google の OpenAI 互換 Chat Completions（Hermes と同じ）
@@ -30,14 +30,14 @@ pub const AIDIY_SETTINGS_FILE: &str = "aidiy_codex_settings.json";
 /// 設定ファイルの AiDiy の場所の項目名。
 const AIDIY_ROOT_KEY: &str = "aidiy_root";
 
-/// xai_oauth のトークン取得に使う内部の名前。`auth.command` がこれなら外部コマンドを起動せず、
+/// grok_oauth のトークン取得に使う内部の名前。`auth.command` がこれなら外部コマンドを起動せず、
 /// codex-login の aidiy_grok.rs が Grok の共有ログイン（~/.grok/auth.json）から取り出す。
 pub const AIDIY_GROK_AUTH_COMMAND: &str = "aidiy:grok-login";
 
 /// openai_oauth 以外の AiDiy の区分。区分名がそのままモデルプロバイダ ID になる。
 pub const AIDIY_SECTIONS: &[&str] = &[
     "openai_chat",
-    "xai_oauth",
+    "grok_oauth",
     "claude_chat",
     "gemini_chat",
     "freeai_chat",
@@ -139,10 +139,10 @@ fn section_provider(section: &str, config: &Value) -> Option<ModelProviderInfo> 
             "experimental_bearer_token": valid_key(config, "openai_key_id"),
         }),
         // Pi / Hermes と同じ Grok の共有ログイン（~/.grok/auth.json）からトークンを取る（Rust 実装）。
-        // xAI の Responses API は Codex のツール（namespace / custom）を受け付けないため、
+        // Grok の Responses API は Codex のツール（namespace / custom）を受け付けないため、
         // ツールを function に変換して戻す Chat Completions で接続する。
-        "xai_oauth" => json!({
-            "name": "xAI Grok OAuth (AiDiy)",
+        "grok_oauth" => json!({
+            "name": "Grok OAuth (AiDiy)",
             "base_url": "https://api.x.ai/v1",
             "wire_api": "chat",
             "auth": {"command": AIDIY_GROK_AUTH_COMMAND, "timeout_ms": 30_000, "refresh_interval_ms": 300_000},
@@ -250,8 +250,13 @@ mod tests {
             split_aidiy_model("openai_oauth/gpt-6-luna"),
             Some(("openai_oauth", "gpt-6-luna"))
         );
+        assert_eq!(
+            split_aidiy_model("grok_oauth/grok-4.6"),
+            Some(("grok_oauth", "grok-4.6"))
+        );
         for model in [
             "gpt-6-luna",
+            "xai_oauth/grok-4.6",
             "openai_oauth/",
             "OPENAI_OAUTH/gpt-6-luna",
             "vendor/model",
@@ -306,10 +311,10 @@ mod tests {
         assert_eq!(claude.wire_api, WireApi::Anthropic);
         let headers = claude.http_headers.expect("headers");
         assert!(headers.contains_key("x-api-key") && headers.contains_key("anthropic-version"));
-        let xai = provider("xai_oauth", &config);
-        assert_eq!(xai.wire_api, WireApi::Chat);
+        let grok = provider("grok_oauth", &config);
+        assert_eq!(grok.wire_api, WireApi::Chat);
         assert!(
-            xai.auth.is_some(),
+            grok.auth.is_some(),
             "token comes from the shared Grok login command"
         );
         for section in ["openrt_chat", "openrt_free"] {

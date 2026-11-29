@@ -107,7 +107,7 @@ Webの「ブラウザで開く」の右に「手動で開く」を置く。Tools
 
 ## ソース調査の基準
 
-`frontend_diag/diag/診断/coverage.json` の基準コミットに対し、対象ソース・設定 3,333 件を全件全文静的走査し、246 候補へ整理した調査履歴を保持しています。現在の診断対象は 19 件（ベース 6、CLI群 7、その他拡張 6）です。AiDiy 起動コマンド、Hermes 専用、Mac 音声、GStreamer、Edge、Brave、OS・任意スキル・開発導入補助等 227 件は確認対象から除外しています。通常の Markdown 本文や画像・音声・モデル等は除外です。各詳細の行番号、`reference/source-manifest.json` の blob SHA、README の調査範囲を照合してください。実行時の導入・認証・接続成功の保証とは別です。
+`frontend_diag/diag/診断/coverage.json` の基準コミットに対し、対象ソース・設定 3,333 件を全件全文静的走査し、246 候補へ整理した調査履歴を保持しています。現在の診断対象は 30 件（ベース 7、開発環境等 4、CLI群 10、アプリ 5、その他拡張 4）です。AiDiy 起動コマンド、Hermes 専用、Mac 音声、GStreamer、Edge、Brave、OS・任意スキル・開発導入補助等 227 件は確認対象から除外しています。通常の Markdown 本文や画像・音声・モデル等は除外です。各詳細の行番号、`reference/source-manifest.json` の blob SHA、README の調査範囲を照合してください。実行時の導入・認証・接続成功の保証とは別です。
 
 ## 設定モデルの手動試行
 
@@ -255,6 +255,9 @@ AIチャット・AIコードの最終応答が空文字・空白だけ、また�
 
 ## 個別確認と導入管理
 
+- 「導入状況」→「アプリ」の「確認」はデスクトップ版の標準配置または OS のアプリ登録を調べる。Antigravity IDE はエディタが対象で、Antigravity CLI と `agy.exe` は「CLI群」で個別に確認する。
+- 「アプリ」の「導入」「削除」は、Windows の GitHub Desktop、ChatGPT、Claude Desktop、Antigravity IDE では公式 WinGet の固定製品 ID と診断結果を照合する。自動操作に対応しない導入元や Grok はボタンで手順を開き、端末側の操作後に「導入状況を再確認」を押す。
+
 導入状況・モデル一覧・外部連携の各行は、別項目なら並行して確認できます。モデル一覧・外部連携のキー確認は公開モデル取得・設定読込と共通の FIFO キューを使い、同時実行は2件までです。3件目以降は「待機中…」、実行枠を得た行は「確認中…」と表示し、同じ行の二重実行を防ぎます。既定25秒のタイムアウトは待機時間を含めず実行開始から計測し、成功・失敗・タイムアウトのいずれでも次の待機項目へ進みます。画面の切断・設定破棄では通信を中止し、未開始の項目は実行・保存しません。 モデル一覧の一括取得と外部連携の一括確認は共通の画面側キューでも送信を2件までに絞り、未送信分を「待機中…」にして進捗取得用の接続枠を残します。個別操作はサーバーの共有キューへ送り、複数画面からでもサーバー全体の同時実行上限2件を守ります。一括確認・結果書込・設定状況の再読込は個別確認の完了を待ちます。導入・再導入・削除は確認対象の実行ファイルを変更するため、導入状況の確認とは同時実行しません。導入管理情報の再読込は個別確認ボタンの解除を待たせません。これら3タブは同じ薄い水色で表示します。
 
 回帰確認は `node --test frontend_diag/checks/{individual-parallel,model-queue,key-queue-ui}.check.*`。実際の `testKey` と runner を通す制御済み fixture で FIFO・2件上限・待機時間の除外・中止・重複・外部連携の保存を確認します。異なる項目の同時実行、同じ項目の重複拒否、完了順の逆転、一方の失敗、切断後の古い応答破棄を確認します。
@@ -285,7 +288,7 @@ AIチャット・AIコードの最終応答が空文字・空白だけ、また�
 
 ## aidiy_codex のモデル一覧
 
-`diag/モデル情報/codex_info.mjs` は `piModelsInfo()` と同じ入力から `aidiy_codex_models_info.json` を生成する。導入済みの `claude_cli` / `antigravity_cli` / `agy_cli` / `codex_cli` / `copilot_cli` / `opencode_cli` / `grok_cli` を含め、候補の順序・表示名・先頭の `same` を Pi と揃える。生成 JSON だけを編集せず、この生成処理を維持する。
+`diag/モデル情報/codex_info.mjs` は `piModelsInfo()` と同じ入力から `aidiy_codex_models_info.json` を生成する。導入済みの `claude_cli` / `antigravity_cli` / `agy_cli` / `codex_cli` / `copilot_cli` / `opencode_cli` / `grok_cli` / `muse_cli` を含め、候補の順序・表示名・先頭の `same` を Pi と揃える。生成 JSON だけを編集せず、この生成処理を維持する。
 
 Code の `aidiy_codex` 候補は、コンパイル済みの場合に `<区分>/<モデル名>` として出す。`codex_cli/same`、`codex_cli/gpt-6-luna`、`opencode_cli/openai/gpt-6-luna` のように渡し、CLI の `same` は保持、`auto` は省く。これは本体側の CLI 委譲対応を前提とした入出力契約で、一覧への掲載だけで実行成功とは扱わない。Navi・入力予測では Pi と同様に外部 CLI 経路を除外する。
 
@@ -380,7 +383,7 @@ Code の `aidiy_codex` 候補は、コンパイル済みの場合に `<区分>/<
 
 ## 導入状況の公式サイト
 
-左の名前直後の角丸の「Web」は公式サイトを既定ブラウザで開きます。URLは `frontend_diag/diag/ui/components/導入状況/公式サイト.json` が所有し、VueのリンクとElectronの許可先で共用します。登録URLとの完全一致だけを外部ブラウザへ渡し、Diag本体のページ遷移・Electron新規ウィンドウは許可しません。ベース・CLI群・その他拡張は初期状態ですべて展開します。URL追加時は診断カタログのIDと照合し、画面反映のbuild・verify、導入状況checksとdesktop.checkを確認します。Electron側の変更反映にはDiagの再起動が必要です。
+左の名前直後の角丸の「Web」は公式サイトを既定ブラウザで開きます。URLは `frontend_diag/diag/ui/components/導入状況/公式サイト.json` が所有し、VueのリンクとElectronの許可先で共用します。登録URLとの完全一致だけを外部ブラウザへ渡し、Diag本体のページ遷移・Electron新規ウィンドウは許可しません。各分類は初期状態ですべて展開します。「その他拡張」の直前の「アプリ」には GitHub Desktop、ChatGPT、Claude Desktop、Antigravity IDE、Grok を表示します。各行の「確認」でアプリの標準配置や OS の登録を調べます。CLI の導入状況は「CLI群」で個別に確認します。URL追加時は診断カタログのIDと照合し、画面反映のbuild・verify、導入状況checksとdesktop.checkを確認します。Electron側の変更反映にはDiagの再起動が必要です。
 
 外部連携タブも同じURL一覧を使用し、公開モデル操作（Hugging Face）・Discord・Slackの見出し横にWebリンク、その下にサービス名を表示します。外部連携のURL追加時は `frontend_diag/diag/ui/components/外部連携/checks` も確認します。
 

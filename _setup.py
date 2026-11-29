@@ -467,6 +467,12 @@ def get_grok_build_install_command() -> str:
     return GROK_BUILD_INSTALL_COMMAND_WINDOWS if sys.platform == "win32" else GROK_BUILD_INSTALL_COMMAND_UNIX
 
 
+def get_muse_install_command() -> str:
+    if sys.platform == "win32":
+        return "irm https://dev.meta.ai/install.ps1 | iex"
+    return "curl -fsSL https://dev.meta.ai/install.sh | bash"
+
+
 def prepare_antigravity_installer():
     import tempfile
     import urllib.request
@@ -492,15 +498,15 @@ def prepare_antigravity_installer():
         return None, None
 
 
-def prepare_grok_build_installer():
+def prepare_cli_script(label: str, url_prefix: str):
     import tempfile
     import urllib.request
-    install_url = "https://x.ai/cli/install.ps1" if sys.platform == "win32" else "https://x.ai/cli/install.sh"
+    install_url = url_prefix + (".ps1" if sys.platform == "win32" else ".sh")
     suffix = ".ps1" if sys.platform == "win32" else ".sh"
     try:
-        with urllib.request.urlopen(install_url) as response:
+        with urllib.request.urlopen(install_url, timeout=60) as response:
             installer_bytes = response.read()
-        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix, prefix="grok_build_install_") as tmp:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix, prefix="aidiy_cli_install_") as tmp:
             tmp.write(installer_bytes)
             installer_path = Path(tmp.name)
         if sys.platform == "win32":
@@ -515,8 +521,16 @@ def prepare_grok_build_installer():
         installer_path.chmod(0o700)
         return ["/bin/bash", str(installer_path)], installer_path
     except Exception as exc:
-        print_error(f"Grok Build インストーラーの準備に失敗しました: {exc}")
+        print_error(f"{label} インストーラーの準備に失敗しました: {exc}")
         return None, None
+
+
+def prepare_grok_build_installer():
+    return prepare_cli_script("Grok Build", "https://x.ai/cli/install")
+
+
+def prepare_muse_installer():
+    return prepare_cli_script("Muse Code", "https://dev.meta.ai/install")
 
 
 def cleanup_temp_file(path) -> None:
@@ -543,6 +557,7 @@ def print_ai_cli_manual_setup():
         print_info("      https://nodejs.org/")
     print_info(f"    Antigravity: {get_antigravity_install_command()}")
     print_info(f"    Grok Build : {get_grok_build_install_command()}")
+    print_info(f"    Muse Code  : {get_muse_install_command()}")
     print_info(f"    Hermes Agent: {HERMES_AGENT_INSTALL_COMMAND}")
     print_info(f"    Ollama     : {OLLAMA_INSTALL_COMMAND}")
 
@@ -550,7 +565,7 @@ def print_ai_cli_manual_setup():
 def start_global_cli_tools_install() -> list[str]:
     """導入を投入し、準備・投入に失敗したパッケージを返す。"""
     print_header("AI CLI: 導入開始")
-    print_info("対象: Claude Code / GitHub Copilot / OpenAI Codex / OpenCode / Antigravity / Grok Build")
+    print_info("対象: Claude Code / GitHub Copilot / OpenAI Codex / OpenCode / Antigravity / Grok Build / Muse Code")
     print_info(f"参考: Hermes Agent: {HERMES_AGENT_INSTALL_COMMAND}")
     print_info(f"参考: Ollama: {OLLAMA_INSTALL_COMMAND}")
     print_info("AI CLI: 並列導入中（完了待ち）")
@@ -578,12 +593,16 @@ def start_global_cli_tools_install() -> list[str]:
         failed_packages.append("antigravity")
         cleanup_temp_file(antigravity_temp_path)
 
-    grok_build_command, grok_build_temp_path = prepare_grok_build_installer()
-    if grok_build_command:
-        targets.append(("grok-build", grok_build_command, get_grok_build_install_command(), grok_build_temp_path))
-    else:
-        failed_packages.append("grok-build")
-        cleanup_temp_file(grok_build_temp_path)
+    for package, prepare, display in (
+        ("grok-build", prepare_grok_build_installer, get_grok_build_install_command()),
+        ("muse-code", prepare_muse_installer, get_muse_install_command()),
+    ):
+        command, temp_path = prepare()
+        if command:
+            targets.append((package, command, display, temp_path))
+        else:
+            failed_packages.append(package)
+            cleanup_temp_file(temp_path)
 
     GLOBAL_CLI_INSTALL_PROCESSES.clear()
     for i, (label, command, display_command, temp_path) in enumerate(targets, 1):
@@ -740,7 +759,7 @@ def collect_setup_choices(auto: bool = False) -> dict | None:
     choices["common"] = ask_yes_no("共通セットアップを実行しますか？", default="y")
     if choices["common"]:
         choices["common_python_upgrade"] = ask_yes_no("共通: グローバル環境 Python ツールをアップグレードしますか？", default="y")
-        choices["common_npm_install"]    = ask_yes_no("共通: グローバル環境の AI CLI ツール(npm + Antigravity + Grok Build)をインストール/アップデートしますか？", default="n")
+        choices["common_npm_install"]    = ask_yes_no("共通: グローバル環境の AI CLI ツール(npm + Antigravity + Grok Build + Muse Code)をインストール/アップデートしますか？", default="n")
 
     choices["diag"] = True
     print_info("Diag / Electron: セットアップ [y]")

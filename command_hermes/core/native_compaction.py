@@ -19,7 +19,7 @@ Hermes' support is deliberately narrow (live verification, Aug 2026):
   explicit model-family check.
 * **Direct OpenAI routes only:** api.openai.com (API key) or the ChatGPT
   Codex backend (subscription OAuth). Every other Responses surface
-  (xAI, GitHub/Copilot, relays, local servers) never sees the field —
+  (Grok, GitHub/Copilot, relays, local servers) never sees the field —
   most would 400 on the unknown parameter, and none can mint or decrypt
   the compaction blob.
 
@@ -173,7 +173,7 @@ def native_compaction_context_management(
     agent: Any,
     *,
     is_codex_backend: bool,
-    is_xai_responses: bool = False,
+    is_grok_responses: bool = False,
     is_github_responses: bool = False,
 ) -> Optional[List[Dict[str, Any]]]:
     """Return the ``context_management`` payload for this request, or None.
@@ -202,7 +202,7 @@ def native_compaction_context_management(
     if getattr(agent, "compression_checkpoint_required", False) is True:
         _warn_native_compaction_suppressed_by_checkpoint_gate()
         return None
-    if is_xai_responses or is_github_responses:
+    if is_grok_responses or is_github_responses:
         return None
     if not is_native_compaction_model(getattr(agent, "model", None)):
         return None

@@ -20,9 +20,19 @@ test('install list keeps categories and badges without search, legend or state f
   assert.match(html, /class="panel install-panel"/);
 });
 
+test('CLI群の Grok Build と OpenCode の間に Muse Code の Web と個別確認を表示する', async () => {
+  const entries = require('../../../../診断/catalog.json').filter(item => item.menuGroup === 'CLI群');
+  const html = await render('components/導入状況/導入状況パネル.vue', {項目:entries,結果:[],接続済み:true});
+  const rows = [...html.matchAll(/data-install-check="([^"]+)"/g)].map(match => match[1]);
+  const start = rows.indexOf('grok');
+  assert.deepEqual(rows.slice(start,start+3),['grok','muse','opencode']);
+  assert.match(html,/href="https:\/\/dev\.meta\.ai\/docs\/muse-code"[^>]*aria-label="Muse Code の公式サイトを開く"/);
+  assert.match(html,/data-install-check="muse"[^>]*aria-label="Muse Code の導入状況を確認"/);
+});
+
 test('導入だけ一覧を広げ、1行目の左に名称・右に確認と状態、2行目の左に導入操作を置く', () => {
   const css = source('components/導入状況/導入状況.css');
-  assert.match(css, /\.install-panel>main\{grid-template-columns:clamp\(400px,34vw,480px\) minmax\(0,1fr\)/);
+  assert.match(css, /\.install-panel>main\{grid-template-columns:clamp\(440px,38vw,540px\) minmax\(0,1fr\)/);
   assert.match(css, /grid-template-columns:minmax\(0,1fr\) auto;grid-template-areas:"name check" "manage manage";align-items:center/);
   assert.match(css, /\.install-name\{grid-area:name;display:flex;align-items:center;flex-wrap:nowrap;/); assert.match(css, /\.install-name>\.item>span\{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap\}/);
   assert.match(css, /\.install-manage\{grid-area:manage;display:flex;justify-content:flex-start;flex-wrap:wrap;gap:4px;padding:0 10px 10px\}/);
@@ -72,12 +82,11 @@ test('Appは個別確認イベントと実行中IDを配線し、全テストの
  assert.match(panel,/@click="選択ID=item.id;\$emit\('個別確認',item.id\)"/);
 });
 
-test('実Vueイベントで選択は確認せず、確認ボタンは対象だけ実行して完了後の選択を保持する',async()=>{
+function panelRuntime() {
  const {createRequire}=require('node:module');
  const path=require('node:path');
  const {createRenderer,h,nextTick,ref}=createRequire(path.join(__dirname,'../../../../../ui/package.json'))('vue');
  const {component}=require('../../../../../checks/ui-components.cjs');
- const {導入状況状態を作成}=await import('../導入状況状態.mjs');
  const make=(tag,text='')=>({tag,text,children:[],props:{},parent:null});
  const renderer=createRenderer({
   createElement:tag=>make(tag),createText:text=>make('#text',text),createComment:text=>make('#comment',text),
@@ -87,12 +96,18 @@ test('実Vueイベントで選択は確認せず、確認ボタンは対象だ�
   insert(node,parent,anchor){if(node.parent)node.parent.children.splice(node.parent.children.indexOf(node),1);node.parent=parent;const index=anchor?parent.children.indexOf(anchor):-1;parent.children.splice(index<0?parent.children.length:index,0,node);},
   remove(node){node.parent?.children.splice(node.parent.children.indexOf(node),1);},
  });
+ const descendants=node=>[node,...node.children.flatMap(descendants)];
+ return {renderer,h,nextTick,ref,component,make,descendants};
+}
+
+test('実Vueイベントで選択は確認せず、確認ボタンは対象だけ実行して完了後の選択を保持する',async()=>{
+ const {renderer,h,nextTick,ref,component,make,descendants}=panelRuntime();
+ const {導入状況状態を作成}=await import('../導入状況状態.mjs');
  let finish;const calls=[],runs=[];
  const state=導入状況状態を作成({api:(url,method)=>{calls.push([url,method]);return new Promise(resolve=>{finish=resolve;});},接続済み:ref(true),通知:ref(''),間隔:0});
  state.一覧を反映({項目:[{id:'node',name:'Node.js',commands:['node'],menuGroup:'ベース'},{id:'ollama',name:'Ollama',commands:['ollama'],menuGroup:'CLI群'}],結果:[{id:'node',状態:'OK'},{id:'ollama',状態:'未検出'}]});
  const root=make('root');
  const app=renderer.createApp({render:()=>h(component('components/導入状況/導入状況パネル.vue').default,{項目:state.項目.value,結果:state.結果.value,確認中:state.確認中.value,個別確認中:state.個別確認中.value,接続済み:true,確認済み:state.確認済み.value,書込中:state.書込中.value,表示中:state.表示中.value,on個別確認:id=>runs.push(state.個別確認(id))})});
- const descendants=node=>[node,...node.children.flatMap(descendants)];
  const select=id=>descendants(root).find(node=>node.props['data-install-check']===id).parent.parent.children.find(node=>node.props.class==='install-name').children.find(node=>node.tag==='button');
  try{
   app.mount(root);select('node').props.onClick();await nextTick();assert.equal(calls.length,0);
@@ -113,5 +128,38 @@ test('実Vueイベントで選択は確認せず、確認ボタンは対象だ�
   assert.ok(descendants(warning).some(node=>node.text.includes('セキュリティパッチ未対応')));
   state.結果.value=[{id:'node',状態:'OK',バージョン:'24.22.1',説明:'正常終了'}];await nextTick();
   assert.equal(descendants(root).some(node=>node.props.class==='security-version-warning'),false);
+ }finally{app.unmount();}
+});
+
+test('アプリの導入・削除と個別確認は GUI の行を操作し、Grok は手動手順から再確認できる',async()=>{
+ const {renderer,h,component,nextTick,make,descendants}=panelRuntime();
+ const {catalog}=await import('../../../../診断/probes.mjs');
+ const entries=(await catalog()).filter(e=>e.kind==='desktop_app'||e.id==='agy-exe');
+ const started=[],checked=[];
+ const operations={
+   可能操作:id=>id==='grok-app'?[]:['削除'],
+   能力:id=>id==='grok-app'?{手動操作:{導入:'Grok のアプリ登録手順'}}:{},
+   開始:(...args)=>started.push(args),
+ };
+ const root=make('root');
+ const app=renderer.createApp({render:()=>h(component('components/導入状況/導入状況パネル.vue').default,{
+   項目:entries,結果:[],操作:operations,接続済み:true,on個別確認:id=>checked.push(id),
+ })});
+ const buttons=id=>descendants(root).filter(n=>n.props['data-install-id']===id);
+ try {
+   app.mount(root);
+   assert.deepEqual(buttons('agy-exe'),[]);
+   for(const entry of entries.filter(e=>e.kind==='desktop_app')){
+     const pair=buttons(entry.id);
+     assert.deepEqual(pair.map(n=>n.text),['導入','削除']);
+     assert.deepEqual(pair.map(n=>n.props.disabled),entry.id==='grok-app'?[false,true]:[true,false]);
+   }
+   buttons('antigravity-ide')[1].props.onClick();await nextTick();
+   assert.deepEqual(started,[['antigravity-ide','削除','Antigravity IDE']]);
+   buttons('grok-app')[0].props.onClick();await nextTick();
+   assert.ok(descendants(root).some(n=>n.text==='Grok のアプリ登録手順'));
+   assert.ok(descendants(root).some(n=>n.text==='公式サイトを開く'&&n.props.href==='https://grok.com/'));
+   descendants(root).find(n=>n.text==='導入状況を再確認').props.onClick();
+   assert.deepEqual(checked,['grok-app']);assert.equal(started.length,1);
  }finally{app.unmount();}
 });

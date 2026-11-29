@@ -304,7 +304,7 @@ class DeepInfraImageGenProvider(ImageGenProvider):
         elif url:
             # Materialise the (often short-lived) delivery URL locally so a
             # downstream consumer (Telegram send_photo, browser fetch) doesn't
-            # get a dead link — mirrors the openai/xai/krea image plugins.
+            # get a dead link — mirrors the openai/grok/krea image plugins.
             # Best-effort: fall back to the bare URL if the download fails.
             try:
                 image_ref = str(save_url_image(url, prefix=f"deepinfra_{short}"))

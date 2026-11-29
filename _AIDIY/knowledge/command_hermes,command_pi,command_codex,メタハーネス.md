@@ -2,7 +2,7 @@
 
 `copilot_cli/same` のような外部CLIモデルを選ぶと、外部CLIに依頼全体を渡すパススルーで動作する。外部CLIの認証・ファイル操作・ツール実行は子CLI側が担当する。親が子を推論専用のチャットエンジンとして扱う機能と、方式を切り替える起動オプションは廃止した。通常のAPI / OAuthモデルの動作は変わらない。
 
-対象は `claude_cli`、`antigravity_cli`、`agy_cli`、`codex_cli`、`copilot_cli`、`opencode_cli`、`grok_cli`。`same` は子のモデル指定を省略し、`openai/gpt-6-luna` のような階層付きモデルIDは保持する。`codex_cli` は通常の `codex` を起動し、`aidiy_codex` には委譲しない。
+対象は `claude_cli`、`antigravity_cli`、`agy_cli`、`codex_cli`、`copilot_cli`、`opencode_cli`、`grok_cli`、`muse_cli`。`same` は子のモデル指定を省略し、`openai/gpt-6-luna` のような階層付きモデルIDは保持する。`codex_cli` は通常の `codex` を起動し、`aidiy_codex` には委譲しない。
 
 ## 共通の実行経路
 
@@ -38,6 +38,7 @@ Pi の read-only 説明は、Pi 内のシェル禁止と、委譲先 CLI の rea
 | Codex CLI | read-only sandbox、承認 never、MCP の検出・無効化・再検証、フック等無効 |
 | Claude CLI | Read / Glob / Grep のみ、MCP・プラグイン・フック等を制限 |
 | Copilot CLI | view / grep / glob のみ、write / shell / 組込み MCP を禁止 |
+| Muse Code | 読み取り専用プロファイルで read_file / search に限定。シェル・書込・Web と各 MCP を無効化。プロジェクトフックがある場合は実行前に停止 |
 | Grok CLI | read_file / grep / list_dir のみ、サブエージェント・MCP メタツール等を禁止 |
 | Antigravity CLI | セッション限定 `--settings` で書込み・command・MCP・Web 操作を deny、plan モード |
 | OpenCode V2 | 私有サーバー `--standalone` に `OPENCODE_CONFIG_CONTENT` を渡し、policy で読取・検索以外のツールと MCP / plugin / skill を禁止 |

@@ -18,6 +18,7 @@ const providerKeys: Record<string, [string, string, string]> = {
   openrt_chat:['chat','openrt_chat','OpenRouter'], openrt_free:['chat','openrt_free','OpenRouter Free'], ollama_chat:['chat','ollama_chat','Ollama'], local_chat:['chat','local_chat','Local'],
   'claude-code':['code','claude_cli','Claude Code (CLI)'], 'codex-cli':['code','codex_cli','Codex CLI'],
   'copilot-cli':['code','copilot_cli','Copilot CLI'], 'grok-cli':['code','grok_cli','Grok CLI'],
+  'muse-cli':['code','muse_cli','Muse Code'],
   opencode:['code','opencode_cli','OpenCode'], 'antigravity-cli':['code','antigravity_cli','Antigravity CLI'], agy_cli:['code','agy_cli','agy_cli (Google OAuth)'],
 };
 
@@ -58,6 +59,6 @@ export function APIコード候補(info: モデル初期情報, provider: string
 export function APIコード初期値(info: モデル初期情報 | undefined, fallback: {provider:string; model:string}) {
   const model = info?.settings.CODE_AIDIY_HERMES_MODEL;
   if (!model) return fallback;
-  const oauth = /^(openai_oauth|xai-oauth)\/(.+)$/.exec(model);
+  const oauth = /^(openai_oauth|grok_oauth)\/(.+)$/.exec(model);
   return {provider:oauth?.[1] || '', model:oauth?.[2] || model};
 }

@@ -1,24 +1,24 @@
 import { openAIResponsesApi } from "../api/openai-responses.lazy.ts";
 import { envApiKeyAuth, lazyOAuth } from "../auth/helpers.ts";
-import { loadXaiOAuth } from "../auth/oauth/load.ts";
+import { loadGrokOAuth } from "../auth/oauth/load.ts";
 import { createProvider, type Provider } from "../models.ts";
-import { XAI_MODELS } from "./xai.models.ts";
+import { GROK_MODELS } from "./grok.models.ts";
 
-export function xaiProvider(): Provider<"openai-responses"> {
+export function grokProvider(): Provider<"openai-responses"> {
 	return createProvider({
-		id: "xai",
-		name: "xAI",
+		id: "grok",
+		name: "Grok",
 		baseUrl: "https://api.x.ai/v1",
 		auth: {
-			apiKey: envApiKeyAuth("xAI API key", ["XAI_API_KEY"]),
+			apiKey: envApiKeyAuth("Grok API key", ["XAI_API_KEY"]),
 			oauth: lazyOAuth({
-				name: "xAI (Grok/X subscription)",
+				name: "Grok (SuperGrok / X subscription)",
 				isSubscription: true,
 				loginLabel: "Sign in with SuperGrok or X Premium",
-				load: loadXaiOAuth,
+				load: loadGrokOAuth,
 			}),
 		},
-		models: Object.values(XAI_MODELS),
+		models: Object.values(GROK_MODELS),
 		api: openAIResponsesApi(),
 	});
 }

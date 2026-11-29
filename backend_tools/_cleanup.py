@@ -39,6 +39,7 @@ THIS_DIR = Path(__file__).resolve().parent
 BACKEND_TOOLS_DIR = THIS_DIR
 sys.path.insert(0, str(THIS_DIR.parent / 'scripts'))
 from _cleanup_processes import process_arguments, stop_matching
+from _cli_mcp_settings import MUSE_MCP_KEYS, get_grok_config_path, get_muse_config_path, mcp_section_key
 BACKEND_TOOLS_ENV_LIST = [".venv", "venv"]
 BACKEND_TOOLS_SERVER_PREFIX = "aidiy_"
 VSCODE_CHAT_PROVIDER_PREFIX = "aidiy_"
@@ -234,12 +235,13 @@ def write_json_list_file(path: Path, data: list) -> bool:
         return False
 
 
-def remove_json_mcp_servers_by_prefix(path: Path, prefix: str, top_key: str = "mcpServers") -> bool:
+def remove_json_mcp_servers_by_prefix(path: Path, prefix: str, top_key: str | tuple[str, str] = "mcpServers") -> bool:
     try:
         if not path.exists():
             print_info(f"MCP 設定ファイルなし: {path}")
             return True
         loaded = load_json_dict_file(path)
+        top_key = mcp_section_key(loaded, top_key, merge=True)
         servers = loaded.get(top_key)
         if not isinstance(servers, dict):
             print_info(f"{prefix}* は未設定です: {path}")
@@ -334,10 +336,6 @@ def get_antigravity_mcp_config_path() -> Path:
     return Path.home() / ".gemini" / "config" / "mcp_config.json"
 
 
-def get_grok_config_path() -> Path:
-    return Path.home() / ".grok" / "config.toml"
-
-
 def remove_toml_table(content: str, table_header: str) -> str:
     lines = content.splitlines()
     table_index = None
@@ -415,6 +413,7 @@ def cleanup_global_mcp_configs(prefix: str = BACKEND_TOOLS_SERVER_PREFIX) -> boo
         (get_antigravity_mcp_config_path(),       "mcpServers"),
         # 以前のセットアップが書き込んだ stdio 設定も解除する。
         (Path.home() / ".gemini" / "antigravity-cli" / "mcp_config.json", "mcpServers"),
+        (get_muse_config_path(),                  MUSE_MCP_KEYS),
         (get_opencode_config_path(),              "mcp"),
         (get_vscode_mcp_path(),                   "servers"),
     ]

@@ -107,7 +107,7 @@ CONFIGURABLE_TOOLSETS = [
     ("video",           "🎬 Video Analysis",            "video_analyze (requires video-capable model)"),
     ("image_gen",       "🎨 Image Generation",          "image_generate"),
     ("video_gen",       "🎬 Video Generation",          "video_generate (text/image/reference)"),
-    ("x_search",        "🐦 X (Twitter) Search",        "x_search (requires xAI OAuth or XAI_API_KEY)"),
+    ("x_search",        "🐦 X (Twitter) Search",        "x_search (requires Grok OAuth or XAI_API_KEY)"),
     ("tts",             "🔊 Text-to-Speech",            "text_to_speech"),
     ("stt",             "🎙️ Speech-to-Text",           "voice transcription (gateway voice messages + voice mode)"),
     ("skills",          "📚 Skills",                    "list, view, manage"),
@@ -150,7 +150,7 @@ def gui_toolset_label(label: str) -> str:
 # who want it opt in via `hermes tools` → Video Generation, which walks
 # them through provider + model selection.
 #
-# X search is off by default for users without xAI credentials, but
+# X search is off by default for users without Grok credentials, but
 # auto-enables when SuperGrok OAuth tokens are stored OR XAI_API_KEY is
 # set — mirroring the HASS_TOKEN → homeassistant auto-enable below. The
 # `hermes tools` → X (Twitter) Search setup walks users through credential
@@ -168,28 +168,28 @@ _DEFAULT_OFF_TOOLSETS = {"homeassistant", "spotify", "discord", "discord_admin",
 _CONFIG_ONLY_TOOLSETS = {"stt"}
 
 
-def _xai_credentials_present() -> bool:
-    """Cheap, side-effect-free check for usable xAI credentials.
+def _grok_credentials_present() -> bool:
+    """Cheap, side-effect-free check for usable Grok credentials.
 
     Used to auto-enable the ``x_search`` toolset when the user has either
-    completed xAI Grok OAuth (SuperGrok / Premium+) or set
+    completed Grok OAuth (SuperGrok / Premium+) or set
     ``XAI_API_KEY``. Does NOT hit the network — only inspects the local
     auth store and environment. The tool's runtime ``check_fn`` still
     gates schema registration if creds later expire or get revoked.
     Also reused by ``provider_readiness_status`` for ``post_setup:
-    "xai_grok"`` picker rows (xAI TTS, Grok OAuth x_search).
+    "grok"`` picker rows (Grok TTS, Grok OAuth x_search).
     """
     try:
-        from hermes_cli.auth import _read_xai_oauth_tokens
+        from hermes_cli.auth import _read_grok_oauth_tokens
 
-        _read_xai_oauth_tokens()
+        _read_grok_oauth_tokens()
         return True
     except Exception:
         pass
     try:
-        from tools.xai_http import get_env_value as _xai_get_env_value
+        from tools.grok_http import get_env_value as _grok_get_env_value
 
-        if str(_xai_get_env_value("XAI_API_KEY") or "").strip():
+        if str(_grok_get_env_value("XAI_API_KEY") or "").strip():
             return True
     except Exception:
         pass
@@ -334,11 +334,11 @@ TOOL_CATEGORIES = {
                 "tts_provider": "openai",
             },
             {
-                "name": "xAI TTS",
-                "tag": "Grok voices — uses xAI Grok OAuth or XAI_API_KEY",
+                "name": "Grok TTS",
+                "tag": "Grok voices — uses Grok OAuth or XAI_API_KEY",
                 "env_vars": [],
-                "tts_provider": "xai",
-                "post_setup": "xai_grok",
+                "tts_provider": "grok",
+                "post_setup": "grok",
             },
             {
                 "name": "ElevenLabs",
@@ -436,11 +436,11 @@ TOOL_CATEGORIES = {
                 "stt_provider": "groq",
             },
             {
-                "name": "xAI",
-                "tag": "grok-stt — uses xAI Grok OAuth or XAI_API_KEY",
+                "name": "Grok",
+                "tag": "grok-stt — uses Grok OAuth or XAI_API_KEY",
                 "env_vars": [],
-                "stt_provider": "xai",
-                "post_setup": "xai_grok",
+                "stt_provider": "grok",
+                "post_setup": "grok",
             },
             {
                 "name": "ElevenLabs Scribe",
@@ -505,7 +505,7 @@ TOOL_CATEGORIES = {
         "name": "Image Generation",
         "icon": "🎨",
         # Per-provider rows for FAL.ai (`plugins/image_gen/fal`), OpenAI,
-        # OpenAI Codex, and xAI are injected at runtime from each
+        # OpenAI Codex, and Grok are injected at runtime from each
         # ``plugins.image_gen.<vendor>`` package via
         # ``_plugin_image_gen_providers()`` in ``_visible_providers``.
         # Only non-provider UX setup-flow rows remain here:
@@ -532,7 +532,7 @@ TOOL_CATEGORIES = {
         "icon": "🎬",
         # "Nous Subscription" row mirrors the image_gen pattern — managed
         # FAL video generation billed via the Nous Portal.  Plugin-backed
-        # provider rows (FAL BYOK, xAI, …) are injected at runtime by
+        # provider rows (FAL BYOK, Grok, …) are injected at runtime by
         # ``_plugin_video_gen_providers()`` in ``_visible_providers``.
         "providers": [
             {
@@ -553,9 +553,9 @@ TOOL_CATEGORIES = {
     },
     "x_search": {
         "name": "X (Twitter) Search",
-        "setup_title": "Select xAI Credential Source",
+        "setup_title": "Select Grok Credential Source",
         "setup_note": (
-            "Hermes routes X searches through xAI's built-in x_search "
+            "Hermes routes X searches through Grok's built-in x_search "
             "Responses tool for read-only public X discovery. Use the xurl "
             "skill for authenticated X API reads and account actions. Both "
             "credential sources hit the same "
@@ -566,20 +566,20 @@ TOOL_CATEGORIES = {
         "icon": "🐦",
         "providers": [
             {
-                "name": "xAI Grok OAuth (SuperGrok / Premium+)",
+                "name": "Grok OAuth (SuperGrok / Premium+)",
                 "badge": "subscription",
                 "tag": "Browser login at accounts.x.ai — no API key required",
                 "env_vars": [],
-                "post_setup": "xai_grok",
+                "post_setup": "grok",
             },
             {
-                "name": "xAI API key",
+                "name": "Grok API key",
                 "badge": "paid",
-                "tag": "Direct xAI API billing via XAI_API_KEY",
+                "tag": "Direct Grok API billing via XAI_API_KEY",
                 "env_vars": [
                     {
                         "key": "XAI_API_KEY",
-                        "prompt": "xAI API key",
+                        "prompt": "Grok API key",
                         "url": "https://console.x.ai/",
                     },
                 ],
@@ -2344,72 +2344,72 @@ def _run_post_setup(post_setup_key: str):
         _print_info("    Restart Hermes for tracing to take effect.")
         _print_info("    Verify: hermes plugins list")
 
-    elif post_setup_key == "xai_grok":
-        # Shared credential bootstrap for any picker entry that talks to xAI
+    elif post_setup_key == "grok":
+        # Shared credential bootstrap for any picker entry that talks to Grok
         # (TTS, Video Gen, future Image Gen, etc.). Accepts either a
         # SuperGrok-tier OAuth bearer token (preferred — billed against the
         # user's existing subscription) or a raw XAI_API_KEY from
         # console.x.ai. The picker entries declare empty env_vars so we
         # drive the full auth UX here.
         try:
-            from hermes_cli.auth import get_xai_oauth_auth_status
-            oauth_logged_in = bool(get_xai_oauth_auth_status().get("logged_in"))
+            from hermes_cli.auth import get_grok_oauth_auth_status
+            oauth_logged_in = bool(get_grok_oauth_auth_status().get("logged_in"))
         except Exception:
             oauth_logged_in = False
         existing_api_key = get_env_value("XAI_API_KEY")
 
         if oauth_logged_in:
             _print_success(
-                "    xAI will use your xAI Grok OAuth (SuperGrok / Premium+) credentials"
+                "    Grok will use your Grok OAuth (SuperGrok / Premium+) credentials"
             )
             return
         if existing_api_key:
-            _print_success("    xAI will use your existing XAI_API_KEY")
+            _print_success("    Grok will use your existing XAI_API_KEY")
             return
 
-        _print_info("    xAI needs credentials. Choose one:")
+        _print_info("    Grok needs credentials. Choose one:")
         try:
             from hermes_cli.setup import (
-                _run_xai_oauth_login_from_setup,
+                _run_grok_oauth_login_from_setup,
                 prompt_choice,
                 prompt as _setup_prompt,
             )
             from hermes_cli.config import save_env_value
         except Exception as exc:
             _print_warning(f"    Could not load setup helpers: {exc}")
-            _print_info("    Run later: hermes auth add xai-oauth   (or set XAI_API_KEY)")
+            _print_info("    Run later: hermes auth add grok_oauth   (or set XAI_API_KEY)")
             return
 
         idx = prompt_choice(
-            "    How do you want xAI to authenticate?",
+            "    How do you want Grok to authenticate?",
             choices=[
-                "Sign in with xAI Grok OAuth (SuperGrok / Premium+) — browser login",
-                "Paste an xAI API key (console.x.ai)",
-                "Skip — configure later via `hermes auth add xai-oauth`",
+                "Sign in with Grok OAuth (SuperGrok / Premium+) — browser login",
+                "Paste an Grok API key (console.x.ai)",
+                "Skip — configure later via `hermes auth add grok_oauth`",
             ],
             default=0,
         )
         if idx == 0:
-            if _run_xai_oauth_login_from_setup():
+            if _run_grok_oauth_login_from_setup():
                 _print_success(
-                    "    Logged in — xAI will use these OAuth credentials"
+                    "    Logged in — Grok will use these OAuth credentials"
                 )
             else:
                 _print_warning(
-                    "    xAI Grok OAuth login did not complete. "
-                    "Run later: hermes auth add xai-oauth"
+                    "    Grok OAuth login did not complete. "
+                    "Run later: hermes auth add grok_oauth"
                 )
         elif idx == 1:
-            api_key = _setup_prompt("    xAI API key", password=True)
+            api_key = _setup_prompt("    Grok API key", password=True)
             if api_key:
                 save_env_value("XAI_API_KEY", api_key)
                 _print_success("    XAI_API_KEY saved")
             else:
                 _print_warning(
-                    "    No API key provided. Run later: hermes auth add xai-oauth"
+                    "    No API key provided. Run later: hermes auth add grok_oauth"
                 )
         else:
-            _print_info("    xAI will remain inactive until credentials are configured.")
+            _print_info("    Grok will remain inactive until credentials are configured.")
 
 
 def valid_post_setup_keys() -> Set[str]:
@@ -2772,7 +2772,7 @@ def _get_platform_tools(
             if ts_tools and ts_tools.issubset(all_tool_names):
                 enabled_toolsets.add(ts_key)
 
-        # Auto-enable ``x_search`` when xAI credentials are configured.
+        # Auto-enable ``x_search`` when Grok credentials are configured.
         # Unlike ``homeassistant`` (whose ``ha_*`` tools live inside the
         # platform composite and thus pass the subset check above),
         # ``x_search`` is its own one-tool toolset that the composite does
@@ -2784,7 +2784,7 @@ def _get_platform_tools(
         # do, the saved list is authoritative.
         x_search_auto_enabled = (
             _toolset_allowed_for_platform("x_search", platform)
-            and _xai_credentials_present()
+            and _grok_credentials_present()
         )
         if x_search_auto_enabled:
             enabled_toolsets.add("x_search")
@@ -3772,7 +3772,7 @@ def _camofox_installed() -> bool:
 # satisfied. Used by ``provider_readiness_status`` to decide whether a keyless
 # post_setup row (KittenTTS, Piper, Local Browser, …) is honestly "ready" or
 # still "needs_setup". Mirrors the installed-checks ``_run_post_setup`` itself
-# performs before installing. ``xai_grok`` is intentionally absent — it is a
+# performs before installing. ``grok`` is intentionally absent — it is a
 # credential bootstrap, not an install, and is handled as an auth check.
 _POST_SETUP_READY: dict = {
     "kittentts": lambda: _module_installed("kittentts"),
@@ -3822,8 +3822,8 @@ def provider_readiness_status(
     - ``"ready"``       — usable as-is (keys set / entitled / installed).
     - ``"needs_keys"``  — declares env vars and at least one is unset.
     - ``"needs_auth"``  — needs a sign-in: Nous Portal login/entitlement for
-      managed Tool Gateway rows, or xAI Grok OAuth / XAI_API_KEY for
-      ``post_setup: "xai_grok"`` rows.
+      managed Tool Gateway rows, or Grok OAuth / XAI_API_KEY for
+      ``post_setup: "grok"`` rows.
     - ``"needs_setup"`` — keyless row whose ``post_setup`` install hook has
       verifiably not run yet (see ``_POST_SETUP_READY``).
 
@@ -3870,8 +3870,8 @@ def provider_readiness_status(
 
     post_setup = provider.get("post_setup")
     if post_setup:
-        if post_setup == "xai_grok":
-            return "ready" if _xai_credentials_present() else "needs_auth"
+        if post_setup == "grok":
+            return "ready" if _grok_credentials_present() else "needs_auth"
         predicate = _POST_SETUP_READY.get(post_setup)
         if predicate is not None:
             try:
@@ -4470,24 +4470,24 @@ def _configure_imagegen_model_for_plugin(plugin_name: str, config: dict) -> None
     _print_success(f"  Model set to: {chosen}")
 
 
-def _configure_xai_imagine_storage(section_name: str, config: dict) -> None:
-    """Prompt for xAI Imagine stored public URL behavior."""
+def _configure_grok_imagine_storage(section_name: str, config: dict) -> None:
+    """Prompt for Grok Imagine stored public URL behavior."""
     section = config.setdefault(section_name, {})
     if not isinstance(section, dict):
         section = {}
         config[section_name] = section
-    xai_cfg = section.setdefault("xai", {})
-    if not isinstance(xai_cfg, dict):
-        xai_cfg = {}
-        section["xai"] = xai_cfg
-    storage_cfg = xai_cfg.setdefault("storage", {})
+    grok_cfg = section.setdefault("grok", {})
+    if not isinstance(grok_cfg, dict):
+        grok_cfg = {}
+        section["grok"] = grok_cfg
+    storage_cfg = grok_cfg.setdefault("storage", {})
     if not isinstance(storage_cfg, dict):
         storage_cfg = {}
-        xai_cfg["storage"] = storage_cfg
+        grok_cfg["storage"] = storage_cfg
 
     _print_warning(
-        "  xAI Imagine can store generated media and create reusable public URLs. "
-        "xAI may bill for stored files and public URL hosting."
+        "  Grok Imagine can store generated media and create reusable public URLs. "
+        "Grok may bill for stored files and public URL hosting."
     )
     idx = _prompt_choice(
         "  Stored public URLs:",
@@ -4500,17 +4500,17 @@ def _configure_xai_imagine_storage(section_name: str, config: dict) -> None:
     )
     if idx == 1:
         storage_cfg["enabled"] = False
-        _print_success("  xAI stored public URLs disabled")
+        _print_success("  Grok stored public URLs disabled")
     elif idx == 2:
         storage_cfg["enabled"] = True
         storage_cfg["public_url"] = True
         storage_cfg["expires_after"] = 2 * 24 * 60 * 60
-        _print_success("  xAI stored public URLs enabled for 2 days")
+        _print_success("  Grok stored public URLs enabled for 2 days")
     else:
         storage_cfg["enabled"] = True
         storage_cfg["public_url"] = True
         storage_cfg["expires_after"] = None
-        _print_success("  xAI stored public URLs enabled without automatic expiry")
+        _print_success("  Grok stored public URLs enabled without automatic expiry")
 
 
 def _select_plugin_image_gen_provider(plugin_name: str, config: dict, *, use_gateway: bool = False) -> None:
@@ -4530,8 +4530,8 @@ def _select_plugin_image_gen_provider(plugin_name: str, config: dict, *, use_gat
     img_cfg.pop("use_gateway", None)
     _print_success(f"  image_gen.provider set to: {img_cfg['provider']}")
     _configure_imagegen_model_for_plugin(plugin_name, config)
-    if plugin_name == "xai":
-        _configure_xai_imagine_storage("image_gen", config)
+    if plugin_name == "grok":
+        _configure_grok_imagine_storage("image_gen", config)
 
 
 # ─── Video Generation Model Pickers ───────────────────────────────────────────
@@ -4643,8 +4643,8 @@ _STT_MODEL_CONFIG_KEY = {"elevenlabs": "model_id"}
 def _configure_stt_model(stt_provider: str, config: dict) -> None:
     """Prompt for the STT model after a provider pick (when a catalog exists).
 
-    Providers without a static catalog (xai, deepinfra) skip the prompt —
-    xAI has a single model and DeepInfra resolves from its live catalog.
+    Providers without a static catalog (grok, deepinfra) skip the prompt —
+    Grok has a single model and DeepInfra resolves from its live catalog.
     """
     catalog = STT_MODEL_CATALOG.get(stt_provider)
     if not catalog:
@@ -4682,8 +4682,8 @@ def _select_plugin_video_gen_provider(plugin_name: str, config: dict, *, use_gat
     vid_cfg.pop("use_gateway", None)
     _print_success(f"  video_gen.provider set to: {vid_cfg['provider']}")
     _configure_videogen_model_for_plugin(plugin_name, config)
-    if plugin_name == "xai":
-        _configure_xai_imagine_storage("video_gen", config)
+    if plugin_name == "grok":
+        _configure_grok_imagine_storage("video_gen", config)
 
 
 def _write_provider_config(provider: dict, config: dict, *, managed_feature) -> None:

@@ -198,10 +198,11 @@ PROVIDER_TO_MODELS_DEV: Dict[str, str] = {
     "huggingface": "huggingface",
     "gemini": "google",
     "google": "google",
-    "xai": "xai",
-    # xAI OAuth is an authentication/transport path for the same xAI model
-    # catalog, so model metadata should resolve through the xAI provider.
-    "xai-oauth": "xai",
+    # models.dev keeps Grok models under its own "xai" provider id.
+    "grok": "xai",
+    # Grok OAuth is an authentication/transport path for the same Grok model
+    # catalog, so model metadata should resolve through the Grok provider.
+    "grok_oauth": "xai",
     "xiaomi": "xiaomi",
     "nvidia": "nvidia",
     # Meta Model API (Muse Spark family, api.meta.ai). models.dev keys these

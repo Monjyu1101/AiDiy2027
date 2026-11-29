@@ -228,7 +228,7 @@ def create_app(adapter: UpstreamAdapter) -> "web.Application":
             # ``_get_credential(force_refresh=True)``, so the refresh POST that
             # ``get_credential`` only performs near expiry is unconditional
             # here — under the same 15s cross-process ``_auth_store_lock()``.
-            # The xAI adapter loads its key pool off disk and rotates it under
+            # The Grok adapter loads its key pool off disk and rotates it under
             # ``self._lock``. Offload it for the same reason as the two above.
             try:
                 retry_cred = await asyncio.to_thread(

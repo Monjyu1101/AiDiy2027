@@ -352,7 +352,7 @@ def _translate_tool_call_to_gemini(
             part["functionCall"]["id"] = tool_call_id
     thought_signature = _tool_call_extra_signature(tool_call)
     # Fallback sentinel for cross-provider tool_calls (e.g. fallback from
-    # xAI/Anthropic to Gemini, where the original tool_call carries no
+    # Grok/Anthropic to Gemini, where the original tool_call carries no
     # Gemini thoughtSignature). Mirrors gemini_cloudcode_adapter.py:106.
     # Without this, Gemini 3 thinking models reject replayed history with
     # 400 INVALID_ARGUMENT on the missing thoughtSignature.

@@ -1281,7 +1281,7 @@ def create_profile(
         for stale in _CLONE_ALL_STRIP:
             (profile_dir / stale).unlink(missing_ok=True)
         # A clone-all copies auth.json and .anthropic_oauth.json verbatim.
-        # Single-use OAuth grants (Anthropic / Codex / xAI) forked that way
+        # Single-use OAuth grants (Anthropic / Codex / Grok) forked that way
         # are one credential with two owners: the first profile to refresh
         # revokes the pair for every sibling (#100339). Drop the copies; the
         # clone reads the root grant through the credential-pool fallback.

@@ -1175,7 +1175,7 @@ def build_cache_parity_fork(
     # effort vocabulary may not be valid for the routed model/provider
     # (e.g. OpenRouter ``extra_body.reasoning.effort`` is forwarded
     # unclamped; codex_responses passes ``max``/``ultra`` through
-    # unmapped except on gpt-5.6/xAI). Let the routed fork use
+    # unmapped except on gpt-5.6/Grok). Let the routed fork use
     # provider defaults — matching the ``not _routed`` gate on
     # _cached_system_prompt below.
     if not _routed:

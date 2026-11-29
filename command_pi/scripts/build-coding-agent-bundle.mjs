@@ -189,7 +189,7 @@ const lazyEntryPoints = {
 	"openai-codex": join(aiDistDir, "auth", "oauth", "openai-codex.js"),
 	openrouter: join(aiDistDir, "auth", "oauth", "openrouter.js"),
 	radius: join(aiDistDir, "auth", "oauth", "radius.js"),
-	xai: join(aiDistDir, "auth", "oauth", "xai.js"),
+	grok: join(aiDistDir, "auth", "oauth", "grok.js"),
 };
 
 // Every OAuth flow loaded through importOAuthModule() must have a lazy entry,

@@ -14,6 +14,7 @@ from pathlib import Path
 import sys
 import tomllib
 from types import ModuleType, SimpleNamespace
+import tempfile
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -40,6 +41,7 @@ MODULES = {
     "AIコア": ModuleType("AIコア"),
     "AIコア.AI実行オプション": options,
     "AIコア.AI応答": response,
+    "AIコア.muse_cli": load_module("muse_cli_under_test", CORE / "muse_cli.py"),
     "AIコア.agy_oauth": load_module("agy_oauth_under_test", CORE / "agy_oauth.py"),
     "AIコア.AIコードPi出力": load_module("prediction_pi_output_under_test", CORE / "AIコードPi出力.py"),
     "log_config": logging_stub,
@@ -73,6 +75,28 @@ class PredictionReadonlyCommandTest(unittest.IsolatedAsyncioTestCase):
 
     def build(self, ai):
         return ai._コマンド構築("fixture prompt", 初回=False, repo_path="/fixture/project")
+
+    def test_muse_readonly_limits_tools_and_overrides_session_environment(self):
+        ai = self.make_cli("muse_cli", permissions="full")
+        command = self.build(ai)
+        self.assertEqual(command[command.index("--permission-profile") + 1], ":read-only")
+        self.assertEqual(command[command.index("--model") + 1], "fixture-model")
+        for flag in ("--disable-shell", "--disable-write", "--disable-web-tools", "--no-session-log",
+                     'run.toolset=["read_file","search"]', "hooks={}", "managed_hooks_path=null"):
+            self.assertIn(flag, command)
+        for flag in ("--yolo", "--session-id"):
+            self.assertNotIn(flag, command)
+        from AIコア.AIコードCLI権限 import CLI実行環境
+        env = {"MUSE_PERMISSION_PROFILE_FAIL_OPEN": "1", "MUSE_ENABLE_SESSION_MCP": "1"}
+        self.assertEqual(set(CLI実行環境(env, "muse_cli", True).values()), {"0"})
+
+    def test_muse_readonly_rejects_a_project_hook_before_launch(self):
+        with tempfile.TemporaryDirectory() as project:
+            folder = Path(project) / ".muse"
+            folder.mkdir()
+            (folder / "hooks.json").write_text("{}", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "プロジェクトフック"):
+                self.make_cli("muse_cli")._コマンド構築("fixture", repo_path=project)
 
     def test_readonly_factory_does_not_change_default_or_oneshot(self):
         self.assertFalse(options.AI実行オプション().CLI読取専用)
@@ -118,7 +142,7 @@ class PredictionReadonlyCommandTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_codex_uses_verified_readonly_config_and_no_resume(self):
         ai = self.make_cli()
-        ai._予測CodexMCP一覧 = AsyncMock(side_effect=[[("server.one/@team", True)], [("server.one/@team", False)]])
+        ai._読取専用MCP一覧 = AsyncMock(side_effect=[[("server.one/@team", True)], [("server.one/@team", False)]])
         await ai._予測CLI準備("/fixture/project")
         cmd = self.build(ai)
         self.assertNotIn("--dangerously-bypass-approvals-and-sandbox", cmd)
@@ -137,7 +161,7 @@ class PredictionReadonlyCommandTest(unittest.IsolatedAsyncioTestCase):
         override = next(value for value in cmd if value.startswith("mcp_servers="))
         self.assertEqual(tomllib.loads(override), {"mcp_servers": {"server.one/@team": {"enabled": False}}})
         self.assertEqual(cmd[-1], "-")
-        first, second = ai._予測CodexMCP一覧.await_args_list
+        first, second = ai._読取専用MCP一覧.await_args_list
         self.assertEqual(first.args[2], "/fixture/project")
         self.assertEqual(second.args[2], "/fixture/project")
         self.assertEqual(second.args[1], first.args[1] + ["-c", override])
@@ -145,7 +169,7 @@ class PredictionReadonlyCommandTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_preflight_cannot_be_reused_for_another_project(self):
         ai = self.make_cli()
-        ai._予測CodexMCP一覧 = AsyncMock(side_effect=[[], []])
+        ai._読取専用MCP一覧 = AsyncMock(side_effect=[[], []])
         await ai._予測CLI準備("/fixture/other-project")
         with self.assertRaises(cli.予測読取専用利用不可):
             self.build(ai)
@@ -160,14 +184,14 @@ class PredictionReadonlyCommandTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_empty_mcp_config_is_verified_not_assumed_cleared(self):
         ai = self.make_cli()
-        ai._予測CodexMCP一覧 = AsyncMock(side_effect=[[], []])
+        ai._読取専用MCP一覧 = AsyncMock(side_effect=[[], []])
         await ai._予測CLI準備("/fixture/project")
-        self.assertEqual(ai._予測CodexMCP一覧.await_count, 2)
+        self.assertEqual(ai._読取専用MCP一覧.await_count, 2)
         self.assertNotIn("mcp_servers={}", self.build(ai))
 
     async def test_mcp_verification_rejects_any_enabled_server(self):
         ai = self.make_cli()
-        ai._予測CodexMCP一覧 = AsyncMock(side_effect=[[('known', True)], [('new', True)]])
+        ai._読取専用MCP一覧 = AsyncMock(side_effect=[[('known', True)], [('new', True)]])
         with self.assertRaises(cli.予測読取専用利用不可):
             await ai._予測CLI準備("/fixture/project")
         with self.assertRaises(cli.予測読取専用利用不可):
@@ -285,6 +309,19 @@ class PredictionReadonlyCommandTest(unittest.IsolatedAsyncioTestCase):
         copilot_full = self.build(self.make_cli("copilot_cli", readonly=False))
         self.assertIn("--allow-all-tools", copilot_full)
 
+    async def test_muse_model_error_survives_long_workspace_warning(self):
+        agent = self.make_cli("muse_cli", readonly=False)
+        stdout, stderr = asyncio.StreamReader(), asyncio.StreamReader()
+        stdout.feed_eof()
+        reason = "agent loop failed: model does not exist or you lack access"
+        stderr.feed_data(("workspace warning: " + "x" * 700 + "\n" + reason + "\n").encode())
+        stderr.feed_eof()
+        process = SimpleNamespace(returncode=1, stdout=stdout, stderr=stderr, wait=AsyncMock())
+        with patch.object(cli.asyncio, "create_subprocess_exec", AsyncMock(return_value=process)):
+            result = await agent._subprocess実行(["fixture-cli"], "/fixture/project", 5)
+        self.assertIn(reason, result)
+        self.assertNotIn("workspace warning", result)
+
     async def test_readonly_exit_two_is_capability_failure_without_raw_stderr(self):
         for provider in ("aidiy_hermes", "codex_cli", "copilot_cli"):
             with self.subTest(provider=provider):
@@ -309,7 +346,7 @@ class PredictionReadonlyCommandTest(unittest.IsolatedAsyncioTestCase):
             {"name": "fixture", "enabled": True, "transport": {"headers": {"secret": "fixture-only"}}},
         ]).encode(), b"ignored stderr")))
         with patch.object(cli.asyncio, "create_subprocess_exec", AsyncMock(return_value=process)) as spawn:
-            result = await ai._予測CodexMCP一覧(["fixture-cli"], ["-c", 'sandbox_mode="read-only"'], "/fixture/project")
+            result = await ai._読取専用MCP一覧(["fixture-cli"], ["-c", 'sandbox_mode="read-only"'], "/fixture/project")
         self.assertEqual(result, [("fixture", True)])
         self.assertEqual(spawn.call_args.kwargs["cwd"], "/fixture/project")
         self.assertEqual(spawn.call_args.args[-3:], ("mcp", "list", "--json"))
@@ -323,7 +360,7 @@ class PredictionReadonlyCommandTest(unittest.IsolatedAsyncioTestCase):
                 process = SimpleNamespace(returncode=code, communicate=AsyncMock(return_value=(output, b"fixture-secret")))
                 with patch.object(cli.asyncio, "create_subprocess_exec", AsyncMock(return_value=process)):
                     with self.assertRaises(cli.予測読取専用利用不可) as error:
-                        await ai._予測CodexMCP一覧(["fixture-cli"], [], "/fixture/project")
+                        await ai._読取専用MCP一覧(["fixture-cli"], [], "/fixture/project")
                 self.assertNotIn("fixture-secret", str(error.exception))
 
     async def test_cancelled_preflight_terminates_owned_process(self):
@@ -333,7 +370,7 @@ class PredictionReadonlyCommandTest(unittest.IsolatedAsyncioTestCase):
         process.kill = Mock()
         with patch.object(cli.asyncio, "create_subprocess_exec", AsyncMock(return_value=process)):
             with self.assertRaises(asyncio.CancelledError):
-                await ai._予測CodexMCP一覧(["fixture-cli"], [], "/fixture/project")
+                await ai._読取専用MCP一覧(["fixture-cli"], [], "/fixture/project")
         process.terminate.assert_called_once()
         self.assertIsNone(ai.current_process)
 
@@ -350,7 +387,7 @@ class PredictionReadonlyCommandTest(unittest.IsolatedAsyncioTestCase):
             return process
 
         with patch.object(cli.asyncio, "create_subprocess_exec", spawn):
-            task = asyncio.create_task(ai._予測CodexMCP一覧(["fixture-cli"], [], "/fixture/project"))
+            task = asyncio.create_task(ai._読取専用MCP一覧(["fixture-cli"], [], "/fixture/project"))
             await started.wait()
             task.cancel()
             release.set()
@@ -366,7 +403,7 @@ class PredictionReadonlyCommandTest(unittest.IsolatedAsyncioTestCase):
         process.kill = Mock()
         with patch.object(cli.asyncio, "create_subprocess_exec", AsyncMock(return_value=process)):
             with self.assertRaises(cli.予測読取専用利用不可):
-                await ai._予測CodexMCP一覧(["fixture-cli"], [], "/fixture/project")
+                await ai._読取専用MCP一覧(["fixture-cli"], [], "/fixture/project")
         process.terminate.assert_called_once()
         self.assertIsNone(ai.current_process)
 

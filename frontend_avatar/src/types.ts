@@ -78,6 +78,7 @@ export interface ModelSettings {
   CODE_CODEX_CLI_MODEL?: string;
   CODE_CODEX_OLLAMA_MODEL?: string;
   CODE_GROK_CLI_MODEL?: string;
+  CODE_MUSE_CLI_MODEL?: string;
   CODE_AIDIY_HERMES_MODEL?: string;
   CODE_AIDIY_PI_MODEL?: string;
   CODE_AIDIY_CODEX_MODEL?: string;

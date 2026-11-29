@@ -9,6 +9,18 @@ import {probe,publicCatalog,status,safeDetails,validatedCache} from '../runtime/
 const now=new Date('2026-10-15T12:00:00Z'),created=now.getTime()/1000;
 const reader=value=>async()=>JSON.stringify(value);
 const forbidden=()=>assert.fail('Unexpected config/network operation');
+test('Muse Code は CLI 導入状態でテストを有効化し、同じ CLI 呼び出しで成功・失敗を判定する', async () => {
+ const base={reader:reader({}),oauthReader:async()=>'',fetch:forbidden};
+ for(const installed of [false,true]){
+  const data=await status({...base,museAvailable:async()=>installed});
+  const muse=data.項目.find(row=>row.id==='muse');
+  assert.equal(muse.テスト可能,installed);assert.equal(muse.キー不要,true);
+ }
+ for(const [models,state,ids] of [[null,'未実施',[]],[{},'NG',[]],[{'muse-fixture':'fixture',same:'default'},'OK',['muse-fixture']]]){
+  const result=await probe('muse',{...base,museModels:async()=>models});
+  assert.equal(result.状態,state);assert.deepEqual(result.モデル,ids);
+ }
+});
 const routerAuth={reader:reader({openrt_key_id:'fixture-key'}),fetch:async(provider,headers)=>{assert.equal(provider,'openrouter-key');assert.deepEqual(headers,{Authorization:'Bearer fixture-key'});return {data:{is_free_tier:false}};}};
 test('invalid configuration is unknown; unset and unsupported keys never fetch',async()=>{
  assert.equal((await status({reader:async()=> '[]'})).設定状態,'読込不可');
@@ -68,7 +80,7 @@ test('fixed config path, provider order and safe status without key values',asyn
   assert.match(file.replaceAll('\\','/'),/\/_config\/AiDiy_key\.json$/);
   return JSON.stringify({openai_key_id:'fixture-secret',gemini_key_id:' < placeholder > ',ollama_key_id:'ollama'});
  }});
- assert.deepEqual(result.項目.map(row=>row.id),['gemini','freeai','gemini_agy','claude','openai','openai_oauth','grok','azure','copilot','openrt_chat','ollama','local','huggingface_read','huggingface_write','discord','slack']);
+ assert.deepEqual(result.項目.map(row=>row.id),['gemini','freeai','gemini_agy','claude','openai','openai_oauth','grok','muse','azure','copilot','openrt_chat','ollama','local','huggingface_read','huggingface_write','discord','slack']);
  assert.ok(!JSON.stringify(result).includes('fixture-secret'));
  const rows=Object.fromEntries(result.項目.map(row=>[row.id,row]));
  assert.equal(rows.openai.設定済み,true);assert.equal(rows.gemini.設定済み,false);

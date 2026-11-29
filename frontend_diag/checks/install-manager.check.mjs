@@ -10,13 +10,34 @@ import {EventEmitter} from 'node:events';
 import {mkdtemp,mkdir,readFile,writeFile,rm,stat,symlink,readdir,unlink} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import {NPM_PACKAGES,LOG_LIMIT,acquireInstallLock,installEnvironment,safeInstallLog,runInstallCommand as actualRunInstallCommand,findNpm,npmCapability,npmCommands,createInstallManager} from '../diag/導入管理/導入管理.mjs';
+import {NPM_PACKAGES,LOG_LIMIT,acquireInstallLock,installEnvironment,safeInstallLog,runInstallCommand as actualRunInstallCommand,findNpm,npmCapability as inspectNpmCapability,npmCommands,createInstallManager} from '../diag/導入管理/導入管理.mjs';
+// 合成 prefix の試験で、この PC の PATH や標準 npm から候補を拾わない。
+const npmCapability=(entry,npm,options)=>inspectNpmCapability(entry,npm,{env:{},...options});
 // Windows はシンボリックリンク権限（開発者モード等）が無いと作成できないため、リンク前提の確認だけ省略する。
 const symlinkSkip=await (async()=>{const temp=await mkdtemp(path.join(os.tmpdir(),'aidiy-diag-link-'));try{await writeFile(path.join(temp,'a'),'');await symlink(path.join(temp,'a'),path.join(temp,'b'));return false;}catch(error){if(error.code==='EPERM')return 'シンボリックリンクを作成できない環境';throw error;}finally{await rm(temp,{recursive:true,force:true});}})();
 
 const entries=[...Object.keys(NPM_PACKAGES).map(id=>({id,name:id,commands:[id]})),{id:'python',name:'Python'}];
 const npm={executable:'/fixture/node',cli:'/fixture/npm-cli.js',prefix:'/fixture/global prefix;not-a-shell',root:'/fixture/global/lib/node_modules'};
 const success={code:0,error:false,cancelled:false,timedOut:false,overflow:false};
+
+test('Muse の削除案内は検出した導入先を使い、検出に失敗しても他の項目を表示する',async t=>{
+  const directory=await temp(t), launcher=path.join(directory,'muse.cmd');
+  await writeFile(launcher,'fixture');
+  for(const file of ['muse-bin-1.0.0-R1.exe','.muse-channel','unrelated.exe','.muse-account']) await writeFile(path.join(directory,file),'fixture');
+  const opts={entries:[{id:'muse'},{id:'python'}],platform:'win32',env:{},findNpmFn:async()=>null};
+  const installed=createInstallManager({...opts,probeFn:async()=>({状態:'OK',パス:launcher,バージョン:'1.2.3-R4'})});
+  const [muse]= (await installed.snapshot()).項目;
+  assert.ok(muse.手動操作.削除.includes(directory));
+  assert.match(muse.手動操作.削除,/muse-bin-1\.2\.3-R4\.exe/);
+  assert.match(muse.手動操作.削除,/muse-bin-1\.0\.0-R1\.exe/);
+  assert.match(muse.手動操作.削除,/\.muse-channel/);
+  assert.doesNotMatch(muse.手動操作.削除,/unrelated|\.muse-account/);
+  const unknown=createInstallManager({...opts,probeFn:async()=>{throw Error('lookup failed');}});
+  const items=(await unknown.snapshot()).項目;
+  assert.deepEqual(items.map(item=>item.id),['muse','python']);
+  assert.equal(items[0].手動操作.削除,undefined);
+  assert.ok(items[0].手動操作.導入);
+});
 // 合成 PID の存在確認さえ実 OS へ送らない。個別の tree 試験だけ判定 hook を上書きする。
 const runInstallCommand=options=>actualRunInstallCommand({isTreeRunning:()=>false,...options});
 const defer=()=>{let resolve;const promise=new Promise(done=>{resolve=done;});return {promise,resolve};};

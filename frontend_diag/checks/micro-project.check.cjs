@@ -143,8 +143,8 @@ test('起動不可の項目は円周と右クリックから消え、復帰す�
  const f=await fixture();let launches=0;const blocked=vue.ref(new Set());
  try{
   const ids=['chrome','slack','discord','cpu','team','task','avatar','browser','live','code','term','navi','ide'];
-  const cliIds=['vscode','opencode','grok','agy','copilot','codex','claude','aidiy_hermes','aidiy_pi'];
-  const expected=['ide','term','browser','navi','code','live','avatar','task','team','cpu','discord','slack','aidiy_hermes','aidiy_pi','claude','codex','copilot','agy','grok','opencode','vscode','chrome'];
+  const cliIds=['vscode','opencode','muse','grok','agy','copilot','codex','claude','aidiy_hermes','aidiy_pi'];
+  const expected=['ide','term','browser','navi','code','live','avatar','task','team','cpu','discord','slack','aidiy_hermes','aidiy_pi','claude','codex','copilot','agy','grok','muse','opencode','vscode','chrome'];
   f.cliState.項目.value=cliIds.map(id=>({id,名前:id,利用可能:true}));
   f.appState.項目.value=ids.map(id=>({id,名前:id}));f.appState.利用可能=id=>!blocked.value.has(id);f.appState.起動=()=>launches++;
   for(const missing of [[],['task','team'],['task','team','browser','chrome'],['task','team','browser','chrome','slack'],[]]){

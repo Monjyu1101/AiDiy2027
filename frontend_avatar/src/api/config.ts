@@ -121,6 +121,7 @@ export function defaultModelSettings(): ModelSettings {
     CODE_CODEX_CLI_MODEL: 'auto',
     CODE_CODEX_OLLAMA_MODEL: 'auto',
     CODE_GROK_CLI_MODEL: 'same',
+    CODE_MUSE_CLI_MODEL: 'same',
     CODE_AIDIY_HERMES_MODEL: 'auto',
     CODE_AIDIY_PI_MODEL: 'auto',
     CODE_AIDIY_CODEX_MODEL: 'auto',

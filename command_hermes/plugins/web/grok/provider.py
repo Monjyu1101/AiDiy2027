@@ -1,6 +1,6 @@
-"""xAI Web Search — plugin form.
+"""Grok Web Search — plugin form.
 
-Routes ``web_search`` tool calls through xAI's agentic Web Search tool
+Routes ``web_search`` tool calls through Grok's agentic Web Search tool
 (server-side ``web_search`` on the Responses API). Grok runs the actual
 searching and page-browsing server-side; we ask it to return the top
 results as structured JSON so we can hand back the same
@@ -12,20 +12,20 @@ Reference: https://docs.x.ai/developers/tools/web-search
 Config keys this provider responds to::
 
     web:
-      search_backend: "xai"           # explicit per-capability
-      backend: "xai"                  # shared fallback
+      search_backend: "grok"           # explicit per-capability
+      backend: "grok"                  # shared fallback
 
-Optional knobs (under ``web.xai`` in ``config.yaml``)::
+Optional knobs (under ``web.grok`` in ``config.yaml``)::
 
     web:
-      xai:
+      grok:
         model: "grok-build-0.1"       # reasoning model required by web_search
         allowed_domains: ["x.ai"]     # max 5 — mutually exclusive with excluded_domains
         excluded_domains: ["bad.com"] # max 5 — mutually exclusive with allowed_domains
         timeout: 90                   # seconds (default 90)
 
-Auth: reuses :func:`tools.xai_http.resolve_xai_http_credentials`, which
-prefers Hermes-managed xAI Grok OAuth (via ``hermes auth``) and falls back
+Auth: reuses :func:`tools.grok_http.resolve_grok_http_credentials`, which
+prefers Hermes-managed Grok OAuth (via ``hermes auth``) and falls back
 to ``XAI_API_KEY`` (resolved through ``~/.hermes/.env``, then
 ``os.environ``).
 """
@@ -38,17 +38,17 @@ import re
 from typing import Any, Dict, List, Optional
 
 from agent.web_search_provider import WebSearchProvider
-from tools.xai_http import (
-    has_xai_credentials,
-    hermes_xai_user_agent,
-    resolve_xai_http_credentials,
+from tools.grok_http import (
+    has_grok_credentials,
+    hermes_grok_user_agent,
+    resolve_grok_http_credentials,
 )
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_MODEL = "grok-build-0.1"
 DEFAULT_TIMEOUT = 90
-_MAX_DOMAIN_FILTERS = 5  # xAI hard cap on allowed_domains / excluded_domains
+_MAX_DOMAIN_FILTERS = 5  # Grok hard cap on allowed_domains / excluded_domains
 
 # Match the JSON object Grok is asked to emit. Tolerates leading/trailing
 # prose since reasoning models occasionally narrate before the JSON block
@@ -61,17 +61,17 @@ _JSON_BLOCK_RE = re.compile(r"\{[\s\S]*\}", re.MULTILINE)
 # ---------------------------------------------------------------------------
 
 
-def _load_xai_web_config() -> Dict[str, Any]:
-    """Read ``web.xai`` from config.yaml (returns {} on miss)."""
+def _load_grok_web_config() -> Dict[str, Any]:
+    """Read ``web.grok`` from config.yaml (returns {} on miss)."""
     try:
         from hermes_cli.config import load_config
 
         cfg = load_config()
         web_section = cfg.get("web") if isinstance(cfg, dict) else None
-        xai_section = web_section.get("xai") if isinstance(web_section, dict) else None
-        return xai_section if isinstance(xai_section, dict) else {}
+        grok_section = web_section.get("grok") if isinstance(web_section, dict) else None
+        return grok_section if isinstance(grok_section, dict) else {}
     except Exception as exc:  # noqa: BLE001
-        logger.debug("Could not load web.xai config: %s", exc)
+        logger.debug("Could not load web.grok config: %s", exc)
         return {}
 
 
@@ -93,8 +93,8 @@ def _coerce_domain_list(value: Any) -> List[str]:
 # ---------------------------------------------------------------------------
 
 
-class XAIWebSearchProvider(WebSearchProvider):
-    """Search-only provider backed by xAI's agentic Web Search tool.
+class GrokWebSearchProvider(WebSearchProvider):
+    """Search-only provider backed by Grok's agentic Web Search tool.
 
     Sends a structured prompt to Grok with ``tools=[{"type": "web_search"}]``
     enabled and asks it to return the top *limit* results as JSON. Falls
@@ -119,23 +119,23 @@ class XAIWebSearchProvider(WebSearchProvider):
 
     @property
     def name(self) -> str:
-        return "xai"
+        return "grok"
 
     @property
     def display_name(self) -> str:
-        return "xAI Web Search (Grok)"
+        return "Grok Web Search (Grok)"
 
     def is_available(self) -> bool:
         """Cheap availability probe — env var OR auth-store has OAuth tokens.
 
-        Delegates to :func:`tools.xai_http.has_xai_credentials`, which is
-        deliberately *not* the same as :func:`resolve_xai_http_credentials`:
+        Delegates to :func:`tools.grok_http.has_grok_credentials`, which is
+        deliberately *not* the same as :func:`resolve_grok_http_credentials`:
         it never triggers OAuth token refresh or acquires the auth-store
         lock. The ABC contract requires this method to be safe to call on
         every ``hermes tools`` repaint and at tool-registration time.
         Token freshness / refresh is handled inside :meth:`search`.
         """
-        return has_xai_credentials()
+        return has_grok_credentials()
 
     def supports_search(self) -> bool:
         return True
@@ -159,15 +159,15 @@ class XAIWebSearchProvider(WebSearchProvider):
         except Exception:  # noqa: BLE001 — interrupt module is best-effort
             pass
 
-        creds = resolve_xai_http_credentials()
+        creds = resolve_grok_http_credentials()
         api_key = str(creds.get("api_key") or "").strip()
         base_url = str(creds.get("base_url") or "https://api.x.ai/v1").strip().rstrip("/")
         if not api_key:
             return {
                 "success": False,
                 "error": (
-                    "No xAI credentials found. Run `hermes auth` to sign in with "
-                    "xAI Grok OAuth, or set XAI_API_KEY."
+                    "No Grok credentials found. Run `hermes auth` to sign in with "
+                    "Grok OAuth, or set XAI_API_KEY."
                 ),
             }
 
@@ -181,7 +181,7 @@ class XAIWebSearchProvider(WebSearchProvider):
             limit = 5
         limit = max(1, min(limit, 100))
 
-        cfg = _load_xai_web_config()
+        cfg = _load_grok_web_config()
         model = cfg.get("model") if isinstance(cfg.get("model"), str) else DEFAULT_MODEL
         model = model.strip() or DEFAULT_MODEL
 
@@ -193,13 +193,13 @@ class XAIWebSearchProvider(WebSearchProvider):
         allowed = _coerce_domain_list(cfg.get("allowed_domains"))
         excluded = _coerce_domain_list(cfg.get("excluded_domains"))
         if allowed and excluded:
-            # xAI explicitly rejects this combo — surface a clear error
+            # Grok explicitly rejects this combo — surface a clear error
             # rather than a 400 from the API.
             return {
                 "success": False,
                 "error": (
-                    "web.xai.allowed_domains and web.xai.excluded_domains "
-                    "cannot both be set (xAI restriction)."
+                    "web.grok.allowed_domains and web.grok.excluded_domains "
+                    "cannot both be set (Grok restriction)."
                 ),
             }
 
@@ -223,7 +223,7 @@ class XAIWebSearchProvider(WebSearchProvider):
         headers = {
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
-            "User-Agent": hermes_xai_user_agent(),
+            "User-Agent": hermes_grok_user_agent(),
         }
 
         try:
@@ -231,18 +231,18 @@ class XAIWebSearchProvider(WebSearchProvider):
         except ImportError:
             return {
                 "success": False,
-                "error": "httpx is not installed (required for xAI web search)",
+                "error": "httpx is not installed (required for Grok web search)",
             }
 
         logger.info(
-            "xAI web search via %s: '%s' (limit=%d, model=%s)",
+            "Grok web search via %s: '%s' (limit=%d, model=%s)",
             base_url, query, limit, model,
         )
 
         # Two-attempt loop: if the first call returns 401 and our creds came
         # from the OAuth path, force-refresh the token once and retry. This
         # closes two gaps the proactive resolver check doesn't cover:
-        # (1) opaque (non-JWT) access tokens — `_xai_access_token_is_expiring`
+        # (1) opaque (non-JWT) access tokens — `_grok_access_token_is_expiring`
         #     can't decode them and returns False, so refresh never fires
         #     until the server hands us a 401.
         # (2) mid-window revocation — admin revoke, refresh-token rotation,
@@ -250,7 +250,7 @@ class XAIWebSearchProvider(WebSearchProvider):
         #     is still in the future.
         # Env-var (`XAI_API_KEY`) credentials skip the retry entirely — we
         # can't refresh those and an immediate retry would just burn quota.
-        is_oauth_path = (creds.get("provider") == "xai-oauth")
+        is_oauth_path = (creds.get("provider") == "grok_oauth")
         resp = None
         for attempt in range(2):
             try:
@@ -266,11 +266,11 @@ class XAIWebSearchProvider(WebSearchProvider):
                 status = exc.response.status_code if exc.response is not None else 0
                 if status == 401 and attempt == 0 and is_oauth_path:
                     logger.info(
-                        "xAI web search got 401 on first attempt; forcing OAuth "
+                        "Grok web search got 401 on first attempt; forcing OAuth "
                         "refresh and retrying once.",
                     )
                     try:
-                        refreshed = resolve_xai_http_credentials(
+                        refreshed = resolve_grok_http_credentials(
                             force_refresh=True,
                             api_key_hint=api_key,
                         )
@@ -283,7 +283,7 @@ class XAIWebSearchProvider(WebSearchProvider):
                         # in retrying. Fall through to the error return below.
                     except Exception as refresh_exc:  # noqa: BLE001
                         logger.warning(
-                            "xAI web search OAuth refresh after 401 failed: %s",
+                            "Grok web search OAuth refresh after 401 failed: %s",
                             refresh_exc,
                         )
                 body = ""
@@ -291,29 +291,29 @@ class XAIWebSearchProvider(WebSearchProvider):
                     body = exc.response.text[:300] if exc.response is not None else ""
                 except Exception:
                     body = ""
-                logger.warning("xAI web search HTTP %d: %s", status, body)
+                logger.warning("Grok web search HTTP %d: %s", status, body)
                 return {
                     "success": False,
-                    "error": f"xAI web search returned HTTP {status}: {body}".rstrip(),
+                    "error": f"Grok web search returned HTTP {status}: {body}".rstrip(),
                 }
             except httpx.RequestError as exc:
-                logger.warning("xAI web search request error: %s", exc)
-                return {"success": False, "error": f"Could not reach xAI: {exc}"}
+                logger.warning("Grok web search request error: %s", exc)
+                return {"success": False, "error": f"Could not reach Grok: {exc}"}
 
         if resp is None:
             # Defensive — both attempts somehow exited the loop without resp.
-            return {"success": False, "error": "xAI web search produced no response"}
+            return {"success": False, "error": "Grok web search produced no response"}
 
         try:
             data = resp.json()
         except Exception as exc:  # noqa: BLE001
-            logger.warning("xAI web search bad JSON: %s", exc)
+            logger.warning("Grok web search bad JSON: %s", exc)
             return {
                 "success": False,
-                "error": "Could not parse xAI Responses API reply as JSON",
+                "error": "Could not parse Grok Responses API reply as JSON",
             }
 
-        # xAI's Responses surface sometimes returns HTTP 200 with an error
+        # Grok's Responses surface sometimes returns HTTP 200 with an error
         # envelope (model overloaded, content-policy refusal, etc.). Without
         # this check, ``_extract_results`` would silently produce an empty
         # list and we'd report success-with-no-rows — masking a real failure
@@ -325,8 +325,8 @@ class XAIWebSearchProvider(WebSearchProvider):
                 or api_error.get("code")
                 or "unknown error"
             )
-            logger.warning("xAI web search returned error envelope: %s", err_msg)
-            return {"success": False, "error": f"xAI returned an error: {err_msg}"}
+            logger.warning("Grok web search returned error envelope: %s", err_msg)
+            return {"success": False, "error": f"Grok returned an error: {err_msg}"}
 
         web_results = self._extract_results(data, limit=limit)
         if not web_results:
@@ -389,7 +389,7 @@ class XAIWebSearchProvider(WebSearchProvider):
 
         # Secondary path: derive results from message annotations + raw text.
         # Only short-circuit when annotations actually yielded usable rows;
-        # otherwise fall through to the citations list. (xAI currently only
+        # otherwise fall through to the citations list. (Grok currently only
         # emits ``url_citation`` annotations, but future annotation types
         # would silently produce an empty result set if we returned here
         # unconditionally — masking real data in ``citations``.)
@@ -545,16 +545,16 @@ class XAIWebSearchProvider(WebSearchProvider):
     # -- Setup picker -----------------------------------------------------
 
     def get_setup_schema(self) -> Dict[str, Any]:
-        # Auth resolution is delegated to the shared ``xai_grok`` post_setup
-        # hook (same one image_gen.xai and tts.xai use) so users see the
-        # familiar OAuth-or-API-key prompt for every xAI service.
+        # Auth resolution is delegated to the shared ``grok`` post_setup
+        # hook (same one image_gen.grok and tts.grok use) so users see the
+        # familiar OAuth-or-API-key prompt for every Grok service.
         return {
-            "name": "xAI Web Search (Grok)",
+            "name": "Grok Web Search (Grok)",
             "badge": "paid",
             "tag": (
-                "Agentic web search via Grok's web_search tool — uses xAI "
+                "Agentic web search via Grok's web_search tool — uses Grok "
                 "Grok OAuth or XAI_API_KEY."
             ),
             "env_vars": [],
-            "post_setup": "xai_grok",
+            "post_setup": "grok",
         }

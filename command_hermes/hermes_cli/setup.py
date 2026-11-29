@@ -657,8 +657,8 @@ def _print_setup_summary(config: dict, hermes_home):
         tool_status.append(("Speech-to-Text (Groq Whisper)", True, None))
     elif stt_provider == "elevenlabs" and get_env_value("ELEVENLABS_API_KEY"):
         tool_status.append(("Speech-to-Text (ElevenLabs Scribe)", True, None))
-    elif stt_provider == "xai":
-        tool_status.append(("Speech-to-Text (xAI)", True, None))
+    elif stt_provider == "grok":
+        tool_status.append(("Speech-to-Text (Grok)", True, None))
     elif stt_provider == "deepinfra" and get_env_value("DEEPINFRA_API_KEY"):
         tool_status.append(("Speech-to-Text (DeepInfra)", True, None))
     else:
@@ -1094,22 +1094,22 @@ def _install_kittentts_deps() -> bool:
     return False
 
 
-def _xai_oauth_logged_in_for_setup() -> bool:
-    """True iff xAI Grok OAuth credentials are already stored locally.
+def _grok_oauth_logged_in_for_setup() -> bool:
+    """True iff Grok OAuth credentials are already stored locally.
 
     Lets TTS / STT setup skip the API-key prompt for users who logged in
-    through ``hermes model`` -> xAI Grok OAuth (SuperGrok / Premium+).
+    through ``hermes model`` -> Grok OAuth (SuperGrok / Premium+).
     """
     try:
-        from hermes_cli.auth import get_xai_oauth_auth_status
+        from hermes_cli.auth import get_grok_oauth_auth_status
 
-        return bool(get_xai_oauth_auth_status().get("logged_in"))
+        return bool(get_grok_oauth_auth_status().get("logged_in"))
     except Exception:
         return False
 
 
-def _run_xai_oauth_login_from_setup() -> bool:
-    """Run the xAI Grok OAuth device-code login from inside the setup wizard.
+def _run_grok_oauth_login_from_setup() -> bool:
+    """Run the Grok OAuth device-code login from inside the setup wizard.
 
     Saves OAuth tokens only. Does **not** switch the active inference
     provider or rewrite ``model.provider`` — callers (TTS setup, tools
@@ -1121,20 +1121,20 @@ def _run_xai_oauth_login_from_setup() -> bool:
     try:
         from hermes_cli.auth import (
             _is_remote_session,
-            _save_xai_oauth_tokens,
-            _xai_oauth_device_code_login,
+            _save_grok_oauth_tokens,
+            _grok_oauth_device_code_login,
             unsuppress_credential_source,
         )
     except Exception as exc:
-        print_warning(f"xAI Grok OAuth helpers unavailable: {exc}")
+        print_warning(f"Grok OAuth helpers unavailable: {exc}")
         return False
 
     open_browser = not _is_remote_session()
     print()
-    print_info("Signing in to xAI Grok OAuth (SuperGrok / Premium+)...")
+    print_info("Signing in to Grok OAuth (SuperGrok / Premium+)...")
     try:
-        creds = _xai_oauth_device_code_login(open_browser=open_browser)
-        _save_xai_oauth_tokens(
+        creds = _grok_oauth_device_code_login(open_browser=open_browser)
+        _save_grok_oauth_tokens(
             creds["tokens"],
             discovery=creds.get("discovery"),
             redirect_uri=creds.get("redirect_uri", ""),
@@ -1144,10 +1144,10 @@ def _run_xai_oauth_login_from_setup() -> bool:
         )
         # Mirror model/dashboard re-login: clear device_code suppression so
         # the pool can seed from the singleton after a prior `auth remove`.
-        unsuppress_credential_source("xai-oauth", "device_code")
+        unsuppress_credential_source("grok_oauth", "device_code")
         return True
     except Exception as exc:
-        print_warning(f"xAI Grok OAuth login failed: {exc}")
+        print_warning(f"Grok OAuth login failed: {exc}")
         return False
 
 
@@ -1161,7 +1161,7 @@ def _setup_tts_provider(config: dict):
         "edge": "Edge TTS",
         "elevenlabs": "ElevenLabs",
         "openai": "OpenAI TTS",
-        "xai": "xAI TTS",
+        "grok": "Grok TTS",
         "minimax": "MiniMax TTS",
         "mistral": "Mistral Voxtral TTS",
         "gemini": "Google Gemini TTS",
@@ -1185,7 +1185,7 @@ def _setup_tts_provider(config: dict):
             "Edge TTS (free, cloud-based, no setup needed)",
             "ElevenLabs (premium quality, needs API key)",
             "OpenAI TTS (good quality, needs API key)",
-            "xAI TTS (Grok voices — OAuth login or API key)",
+            "Grok TTS (Grok voices — OAuth login or API key)",
             "MiniMax TTS (high quality with voice cloning, needs API key)",
             "Mistral Voxtral TTS (multilingual, native Opus, needs API key)",
             "Google Gemini TTS (30 prebuilt voices, prompt-controllable, needs API key)",
@@ -1193,7 +1193,7 @@ def _setup_tts_provider(config: dict):
             "KittenTTS (local on-device, free, lightweight ~25-80MB ONNX)",
         ]
     )
-    providers.extend(["edge", "elevenlabs", "openai", "xai", "minimax", "mistral", "gemini", "neutts", "kittentts"])
+    providers.extend(["edge", "elevenlabs", "openai", "grok", "minimax", "mistral", "gemini", "neutts", "kittentts"])
     choices.append(f"Keep current ({current_label})")
     keep_current_idx = len(choices) - 1
     idx = prompt_choice("Select TTS provider:", choices, keep_current_idx)
@@ -1258,66 +1258,66 @@ def _setup_tts_provider(config: dict):
                 print_warning("No API key provided. Falling back to Edge TTS.")
                 selected = "edge"
 
-    elif selected == "xai":
+    elif selected == "grok":
         # Resolution order: existing OAuth tokens (free for SuperGrok subscribers
         # via the Hermes auth store) > existing XAI_API_KEY > prompt the user.
         # When neither is configured, offer both options instead of forcing the
-        # API-key path — xAI TTS works fine with OAuth bearer tokens too.
-        oauth_logged_in = _xai_oauth_logged_in_for_setup()
+        # API-key path — Grok TTS works fine with OAuth bearer tokens too.
+        oauth_logged_in = _grok_oauth_logged_in_for_setup()
         existing_api_key = get_env_value("XAI_API_KEY")
 
         if oauth_logged_in:
             print_success(
-                "xAI TTS will use your xAI Grok OAuth (SuperGrok / Premium+) "
+                "Grok TTS will use your Grok OAuth (SuperGrok / Premium+) "
                 "credentials"
             )
         elif existing_api_key:
-            print_success("xAI TTS will use your existing XAI_API_KEY")
+            print_success("Grok TTS will use your existing XAI_API_KEY")
         else:
             print()
             choice_idx = prompt_choice(
-                "How do you want xAI TTS to authenticate?",
+                "How do you want Grok TTS to authenticate?",
                 choices=[
-                    "Sign in with xAI Grok OAuth (SuperGrok / Premium+) — browser login",
-                    "Paste an xAI API key (console.x.ai)",
+                    "Sign in with Grok OAuth (SuperGrok / Premium+) — browser login",
+                    "Paste an Grok API key (console.x.ai)",
                     "Skip → fallback to Edge TTS",
                 ],
                 default=0,
             )
             if choice_idx == 0:
-                if _run_xai_oauth_login_from_setup():
+                if _run_grok_oauth_login_from_setup():
                     print_success(
-                        "Logged in — xAI TTS will use these OAuth credentials"
+                        "Logged in — Grok TTS will use these OAuth credentials"
                     )
                 else:
                     print_warning(
-                        "xAI Grok OAuth login did not complete. "
+                        "Grok OAuth login did not complete. "
                         "Falling back to Edge TTS."
                     )
                     selected = "edge"
             elif choice_idx == 1:
-                api_key = prompt("xAI API key for TTS", password=True)
+                api_key = prompt("Grok API key for TTS", password=True)
                 if api_key:
                     save_env_value("XAI_API_KEY", api_key)
-                    print_success("xAI TTS API key saved")
+                    print_success("Grok TTS API key saved")
                 else:
                     from hermes_constants import display_hermes_home as _dhh
                     print_warning(
-                        "No xAI API key provided for TTS. Configure XAI_API_KEY "
-                        f"via hermes setup model or {_dhh()}/.env to use xAI TTS. "
+                        "No Grok API key provided for TTS. Configure XAI_API_KEY "
+                        f"via hermes setup model or {_dhh()}/.env to use Grok TTS. "
                         "Falling back to Edge TTS."
                     )
                     selected = "edge"
             else:
-                print_warning("xAI TTS skipped. Falling back to Edge TTS.")
+                print_warning("Grok TTS skipped. Falling back to Edge TTS.")
                 selected = "edge"
 
-        if selected == "xai":
+        if selected == "grok":
             print()
-            voice_id = prompt("xAI voice_id (Enter for 'eve', or paste a custom voice ID)")
+            voice_id = prompt("Grok voice_id (Enter for 'eve', or paste a custom voice ID)")
             if voice_id and voice_id.strip():
-                config.setdefault("tts", {}).setdefault("xai", {})["voice_id"] = voice_id.strip()
-                print_success(f"xAI voice_id set to: {voice_id.strip()}")
+                config.setdefault("tts", {}).setdefault("grok", {})["voice_id"] = voice_id.strip()
+                print_success(f"Grok voice_id set to: {voice_id.strip()}")
 
 
     elif selected == "minimax":

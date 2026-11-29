@@ -95,6 +95,7 @@ export function 導入操作状態を作成({ api, 接続済み, 操作中 = ref
   }
   function 確認文(id, action, name) {
     const capability = 能力(id);
+    if (capability?.操作確認文) return capability.操作確認文;
     // コンパイル等、サーバーが表示名を返す操作は確認文もその名前で表示する。
     const label = capability?.表示名?.[action] || action;
     const change = action === '削除' ? '対象パッケージを削除します。このプログラムは利用できなくなります。' : action === '再導入' ? (capability?.再導入説明 || '対象パッケージを削除してから、再度インストールします。再導入に失敗すると、このプログラムが利用できなくなる場合があります。') : '診断サーバーの環境へパッケージを導入します。';

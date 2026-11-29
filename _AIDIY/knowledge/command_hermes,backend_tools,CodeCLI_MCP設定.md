@@ -15,7 +15,8 @@
 | Gemini | project `.gemini/settings.json` | BOM なし UTF-8 で保存する |
 | Antigravity | `~\.gemini\config\mcp_config.json` | Streamable HTTP の `/{mcp_name}/mcp` を `serverUrl` で登録する |
 | Codex | `~\.codex\config.toml` | Streamable HTTP の `/{mcp_name}/mcp` を `url` で登録する |
-| Grok | `~\.grok\config.toml` | ネイティブ SSE（`type = "sse"`）。stdio ブリッジは使わない |
+| Grok | `$GROK_HOME/config.toml`（既定は `~/.grok/config.toml`） | `[mcp_servers.<名前>]` に `type = "sse"` と各サーバーの `/sse` を登録 |
+| Muse Code | `$XDG_CONFIG_HOME/muse/settings.json`（既定は `~/.config/muse/settings.json`） | `mcpServers` に `transport: "streamable_http"` と各サーバーの `/mcp` を登録。既存設定が `mcp_servers` の場合はそのキーを使用。AiDiy 停止中も CLI を利用できるよう `mode: "optional"` を指定 |
 | Copilot | `~\.copilot\mcp-config.json` | `_setup.py` / `_cleanup.py` の対象 |
 | OpenCode | `~\.config\opencode\opencode.json` | 公式 docs では `mcp` キー配下。`.opencode/` は agents / commands / plugins などのディレクトリ用途 |
 
@@ -35,7 +36,7 @@
 
 ## Grok へ SSE で直接登録する設定
 
-Grok Build CLI（`grok`）は `~/.grok/config.toml` へ `type = "sse"` で直接書きます。`url` だけだと streamable HTTP 扱いになるので、`type` を省略しない。
+Grok Build CLI（`grok`）の書き込み先は `GROK_HOME` 内の `config.toml` です。未指定時は `~/.grok/config.toml` を使います。`url` だけだと streamable HTTP 扱いになるので、`type = "sse"` を指定します。
 
 Grok の `type=sse` は GET `/sse` のあと、同じ URL へ Streamable HTTP の `initialize` を POST する。サーバー側は GET を従来 SSE、POST/DELETE を Streamable HTTP として扱う。`grok mcp doctor <name>` で handshake が通ることを確認する。
 
@@ -48,6 +49,16 @@ enabled = true
 ```
 
 `grok mcp add --transport sse <name> <sse-url>` でも同じ内容になる。`~/.claude.json` も読むが、同名は `~/.grok/config.toml` が優先する。
+
+## Muse Code の登録と接続を確認する
+
+1. リポジトリ直下で `python _setup.py` を実行する。「Tools のセットアップを実行しますか？」と「Tools: MCP 設定を各クライアントのグローバル設定へ書き込みますか？」の両方で `y` を選ぶ。Windows は21件、Linux / macOS は Windows 専用の `aidiy_windows_control` を除く20件が登録対象。
+2. 新しいターミナルで `muse mcp list --user --json` を実行する。`servers` 配列のうち、名前が `aidiy_` で始まる項目を確認する。たとえば `aidiy_sqlite` の URL は `http://127.0.0.1:8095/aidiy_sqlite/mcp`。Muse の出力では接続方式が `type: "streamable-http"`、任意接続が `required: false` と表示される。プロジェクトの設定も含めた有効な一覧は、そのフォルダで `muse mcp list --json` を実行すると確認できる。
+3. 実際の接続を試すときは `backend_tools` を起動し、Muse の新しい対話セッションで「`aidiy_notification_sounds` の `list_notification_sounds` を `scene=plane` で実行して」と依頼する。ツールの実行結果に通知音の一覧が返れば、Muse から Tools への呼び出しまで確認できる。Navi・予測の読み取り専用モードでは MCP は無効になる。
+
+Windows で `muse` が見つからない場合は、Diag の「導入状況」で Muse Code を確認する。標準配置なら PowerShell で `& "$env:LOCALAPPDATA\Programs\muse\muse.cmd" mcp list --user --json` を実行できる。別の場所に導入した場合は、Diag に表示されたランチャーのパスを使う。
+
+登録が0件なら、手順1の書き込み先と `XDG_CONFIG_HOME` を確認する。`ambiguous_user_key` は `settings.json` に `mcpServers` と `mcp_servers` が併存する場合に発生する。現行セットアップは両方の登録をまとめる。同名のサーバーで内容が異なるときは元のファイルを保持してエラーを表示するので、残す設定を選んでから再実行する。登録済みで接続だけが失敗する場合は、`backend_tools` が `127.0.0.1:8095` で待ち受けているかを確認する。
 
 ## Codex から Streamable HTTP で直接接続する設定
 
@@ -98,7 +109,7 @@ agy mcp list
 
 ## セットアップ/クリーンアップの方針
 
-- `python _setup.py` は必要に応じて Claude / Gemini / Copilot / OpenCode / Codex / Grok / Antigravity 用 MCP 設定を生成する
+- `python _setup.py` は必要に応じて Claude / Gemini / Copilot / OpenCode / Codex / Grok / Muse Code / Antigravity 用 MCP 設定を生成する
 - `python _cleanup.py` は AiDiy が追加した MCP 設定を削除する
 - `.claude/` と `.gemini/` は CLI がローカルで更新するため、project 配下に置く場合は `.gitignore` に入れる
 - Decisions / FFmpegなどの起動チェック結果にかかわらず、外部設定にMCP接続先を登録する。利用不可は接続後の `initialize.instructions` と診断ツールで伝え、実行ツールだけを非公開にする。
@@ -126,6 +137,7 @@ codex mcp list
 agy mcp list
 grok mcp list
 grok inspect
+muse mcp list --user --json
 python _setup.py
 python _cleanup.py
 ```

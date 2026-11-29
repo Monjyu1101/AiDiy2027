@@ -262,7 +262,7 @@ FAL_FAMILIES: Dict[str, Dict[str, Any]] = {
         "display": "Grok Imagine 1.5 (via FAL)",
         "speed": "~30-90s",
         "price": "premium",
-        "strengths": "xAI. Fast stylized video with audio, 1-15s, cheap per second.",
+        "strengths": "Grok. Fast stylized video with audio, 1-15s, cheap per second.",
         "tier": "premium",
         "text_endpoint": "xai/grok-imagine-video/v1.5/text-to-video",
         "image_endpoint": "xai/grok-imagine-video/v1.5/image-to-video",

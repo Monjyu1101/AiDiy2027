@@ -140,8 +140,8 @@ Linux / macOS は `command_hermes/.venv/bin/python` を使う。
 
 ## 対応 provider
 
-- API provider: `ollama`, `openai`, `openrt_chat`, `openrt_free`, `gemini`, `freeai`, `anthropic`, `local_chat`, `openai_oauth`, `xai-oauth`
-- CLI bridge: `claude-code`, `codex-cli`, `antigravity-cli`, `copilot-cli`, `opencode`, `grok-cli`（Hermes の provider slug。本体の Code AI 識別子とは区別する）
+- API provider: `ollama`, `openai`, `openrt_chat`, `openrt_free`, `gemini`, `freeai`, `anthropic`, `local_chat`, `openai_oauth`, `grok_oauth`
+- CLI bridge: `claude-code`, `codex-cli`, `antigravity-cli`, `copilot-cli`, `opencode`, `grok-cli`, `muse-cli`（Hermes の provider slug。本体の Code AI 識別子とは区別する）
 
 選択優先順位・候補生成の正本は [Provider 一覧と選択ロジック](./command_hermes,Provider一覧と選択ロジック.md)。
 
@@ -158,14 +158,14 @@ Set-Location command_hermes
 
 Linux / macOS は `.venv/bin/python hermes_main.py auth add openai-codex` を使う。
 
-xAI OAuth を使う場合は、次で認証してから `xai-oauth / grok-4.6` を選ぶ。
+Grok OAuth を使う場合は、次で認証してから `grok_oauth / grok-4.6` を選ぶ。
 
 ```powershell
 Set-Location command_hermes
-.venv\Scripts\python.exe hermes_main.py auth add xai-oauth
+.venv\Scripts\python.exe hermes_main.py auth add grok_oauth
 ```
 
-Linux / macOS は `.venv/bin/python hermes_main.py auth add xai-oauth` を使う。
+Linux / macOS は `.venv/bin/python hermes_main.py auth add grok_oauth` を使う。
 
 ## AiDiy 連携
 
@@ -174,7 +174,7 @@ Linux / macOS は `.venv/bin/python hermes_main.py auth add xai-oauth` を使う
 ```json
 {
   "CODE_AI1_NAME": "aidiy_hermes",
-  "CODE_AIDIY_HERMES_MODEL": "xai-oauth/grok-4.6"
+  "CODE_AIDIY_HERMES_MODEL": "grok_oauth/grok-4.6"
 }
 ```
 

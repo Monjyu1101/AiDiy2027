@@ -1,19 +1,19 @@
-"""xAI Grok-Imagine video generation backend.
+"""Grok-Imagine video generation backend.
 
 Surface: text-to-video, image-to-video, and reference-to-video through the
-unified video provider. xAI edit/extend are exposed through separate tools.
+unified video provider. Grok edit/extend are exposed through separate tools.
 
 Originally salvaged from PR #10600 by @Jaaneek; reshaped into the
 :class:`VideoGenProvider` plugin interface and trimmed to the
 generate-only surface.
 
-Authentication: xAI Grok OAuth tokens (preferred — billed against the
+Authentication: Grok OAuth tokens (preferred — billed against the
 user's SuperGrok or X Premium+ subscription) or ``XAI_API_KEY``. Both routes are
-resolved through ``tools.xai_http.resolve_xai_http_credentials`` so a
+resolved through ``tools.grok_http.resolve_grok_http_credentials`` so a
 single login covers chat + TTS + image gen + video gen + transcription.
-When xAI storage is enabled, the primary ``video`` / ``public_url`` fields are the
+When Grok storage is enabled, the primary ``video`` / ``public_url`` fields are the
 stored files-cdn HTTPS link. Pass that public MP4 URL as ``video_url`` for
-edit/extend; it is sent to xAI as ``video.url``.
+edit/extend; it is sent to Grok as ``video.url``.
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ logger = logging.getLogger(__name__)
 # Constants
 # ---------------------------------------------------------------------------
 
-DEFAULT_XAI_BASE_URL = "https://api.x.ai/v1"
+DEFAULT_GROK_BASE_URL = "https://api.x.ai/v1"
 DEFAULT_TEXT_TO_VIDEO_MODEL = "grok-imagine-video"
 DEFAULT_IMAGE_TO_VIDEO_MODEL = "grok-imagine-video-1.5"
 DEFAULT_MODEL = DEFAULT_TEXT_TO_VIDEO_MODEL
@@ -69,7 +69,7 @@ _MODELS: Dict[str, Dict[str, Any]] = {
     "grok-imagine-video-1.5": {
         "display": "Grok Imagine Video 1.5",
         "speed": "~60-240s",
-        "strengths": "Latest xAI image-to-video model.",
+        "strengths": "Latest Grok image-to-video model.",
         "price": "see https://docs.x.ai/developers/pricing",
         "modalities": ["image"],
     },
@@ -86,44 +86,44 @@ _IMAGE_TO_VIDEO_COMPAT_MODEL_IDS = {
 # ---------------------------------------------------------------------------
 
 
-def _resolve_xai_credentials() -> Tuple[str, str]:
-    """Return ``(api_key, base_url)`` from the shared xAI credential resolver.
+def _resolve_grok_credentials() -> Tuple[str, str]:
+    """Return ``(api_key, base_url)`` from the shared Grok credential resolver.
 
-    Order: runtime provider (xai-oauth pool entry) → singleton ``auth.json``
+    Order: runtime provider (grok_oauth pool entry) → singleton ``auth.json``
     OAuth tokens → ``XAI_API_KEY`` env var. ``api_key`` is empty when no
     credential source is available; callers must check before using it.
     """
     try:
-        from tools.xai_http import resolve_xai_http_credentials
+        from tools.grok_http import resolve_grok_http_credentials
 
-        creds = resolve_xai_http_credentials() or {}
+        creds = resolve_grok_http_credentials() or {}
     except Exception as exc:
-        logger.debug("xAI credential resolver failed: %s", exc)
+        logger.debug("Grok credential resolver failed: %s", exc)
         creds = {}
 
     api_key = str(creds.get("api_key") or os.getenv("XAI_API_KEY", "")).strip()
     base_url = str(
         creds.get("base_url")
-        or os.getenv("XAI_BASE_URL")
-        or DEFAULT_XAI_BASE_URL
+        or os.getenv("GROK_BASE_URL")
+        or DEFAULT_GROK_BASE_URL
     ).strip().rstrip("/")
     return api_key, base_url
 
 
-def _xai_user_agent() -> str:
+def _grok_user_agent() -> str:
     try:
-        from tools.xai_http import hermes_xai_user_agent
+        from tools.grok_http import hermes_grok_user_agent
 
-        return hermes_xai_user_agent()
+        return hermes_grok_user_agent()
     except Exception:
         return "hermes-agent/video_gen"
 
 
-def _xai_headers(api_key: str) -> Dict[str, str]:
+def _grok_headers(api_key: str) -> Dict[str, str]:
     return {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
-        "User-Agent": _xai_user_agent(),
+        "User-Agent": _grok_user_agent(),
     }
 
 
@@ -131,20 +131,20 @@ def _raise_if_blocked_local_input(ref: str) -> None:
     """Refuse to read a local media path that Hermes' read deny-list blocks.
 
     Thin wrapper over the shared ``agent.file_safety.raise_if_read_blocked``
-    chokepoint so xAI video inputs enforce the same credential-store guard as
+    chokepoint so Grok video inputs enforce the same credential-store guard as
     the image providers. Fails open if the guard machinery is unavailable
     (defense-in-depth, per the denylist's own framing).
     """
     try:
         from agent.file_safety import raise_if_read_blocked
     except Exception as exc:  # noqa: BLE001 - guard must never break loading
-        logger.debug("xAI media input read guard unavailable: %s", exc)
+        logger.debug("Grok media input read guard unavailable: %s", exc)
         return
     raise_if_read_blocked(ref)
 
 
-def _image_ref_to_xai_url(value: str) -> str:
-    """Return a URL/data URI accepted by xAI for image inputs."""
+def _image_ref_to_grok_url(value: str) -> str:
+    """Return a URL/data URI accepted by Grok for image inputs."""
     ref = (value or "").strip()
     if not ref:
         return ""
@@ -166,8 +166,8 @@ def _image_ref_to_xai_url(value: str) -> str:
     return f"data:{mime};base64,{encoded}"
 
 
-def _image_ref_to_xai_input(value: str) -> Optional[Dict[str, str]]:
-    ref = _image_ref_to_xai_url(value)
+def _image_ref_to_grok_input(value: str) -> Optional[Dict[str, str]]:
+    ref = _image_ref_to_grok_url(value)
     if not ref:
         return None
     lower = ref.lower()
@@ -176,13 +176,13 @@ def _image_ref_to_xai_input(value: str) -> Optional[Dict[str, str]]:
     return None
 
 
-def _xai_video_output_urls(
+def _grok_video_output_urls(
     video: Dict[str, Any],
 ) -> Tuple[str, Optional[str], Optional[str]]:
     """Return ``(public_video_url, temporary_url, stored_public_url)``.
 
     ``public_video_url`` is the stored files-cdn HTTPS MP4 (``public_url``) when
-    storage is enabled; otherwise xAI's temporary ``video.url``. Pass this value
+    storage is enabled; otherwise Grok's temporary ``video.url``. Pass this value
     as ``video_url`` for edit/extend chaining.
     """
     file_output = video.get("file_output") if isinstance(video.get("file_output"), dict) else {}
@@ -200,8 +200,8 @@ def _xai_video_output_urls(
     return public_video_url, temporary_out, stored_public
 
 
-def _video_ref_to_xai_url(value: str) -> str:
-    """Return a URL/data URI accepted by xAI for video inputs."""
+def _video_ref_to_grok_url(value: str) -> str:
+    """Return a URL/data URI accepted by Grok for video inputs."""
     ref = (value or "").strip()
     if not ref:
         return ""
@@ -229,14 +229,14 @@ async def _video_input_from_public_url(
     api_key: str,
     base_url: str,
 ) -> Optional[Dict[str, str]]:
-    """Build xAI ``video`` input using a public HTTPS URL (``url`` field only)."""
+    """Build Grok ``video`` input using a public HTTPS URL (``url`` field only)."""
     ref = (value or "").strip()
     if not ref:
         return None
 
     path = Path(ref).expanduser()
     if path.is_file():
-        data_ref = _video_ref_to_xai_url(ref)
+        data_ref = _video_ref_to_grok_url(ref)
         return {"url": data_ref} if data_ref else None
 
     lower = ref.lower()
@@ -254,7 +254,7 @@ def _normalize_reference_images(
         cleaned = (url or "").strip()
         if not cleaned:
             continue
-        normalized = _image_ref_to_xai_input(cleaned)
+        normalized = _image_ref_to_grok_input(cleaned)
         if not normalized:
             return None, (
                 "reference_image_urls must be public HTTPS URLs or data URIs "
@@ -287,7 +287,7 @@ def _resolve_model_for_modality(
     modality: str,
     explicit_model: bool,
 ) -> str:
-    """Select xAI's text/video model without treating config as a prompt override.
+    """Select Grok's text/video model without treating config as a prompt override.
 
     ``grok-imagine-video-1.5`` currently rejects text-only video
     generation, but it is the desired image-to-video backend. Explicit tool
@@ -311,10 +311,10 @@ async def _submit(
     base_url: str,
     endpoint: str = "generations",
 ) -> str:
-    """POST to one of xAI's async video endpoints and return request_id."""
+    """POST to one of Grok's async video endpoints and return request_id."""
     response = await client.post(
         f"{base_url}/videos/{endpoint}",
-        headers={**_xai_headers(api_key), "x-idempotency-key": str(uuid.uuid4())},
+        headers={**_grok_headers(api_key), "x-idempotency-key": str(uuid.uuid4())},
         json=payload,
         timeout=60,
     )
@@ -322,7 +322,7 @@ async def _submit(
     body = response.json()
     request_id = body.get("request_id")
     if not request_id:
-        raise RuntimeError("xAI video response did not include request_id")
+        raise RuntimeError("Grok video response did not include request_id")
     return request_id
 
 
@@ -340,7 +340,7 @@ async def _poll(
     while elapsed < timeout_seconds:
         response = await client.get(
             f"{base_url}/videos/{request_id}",
-            headers=_xai_headers(api_key),
+            headers=_grok_headers(api_key),
             timeout=30,
         )
         response.raise_for_status()
@@ -363,19 +363,19 @@ async def _poll(
 # ---------------------------------------------------------------------------
 
 
-class XAIVideoGenProvider(VideoGenProvider):
-    """xAI Grok Imagine video backend."""
+class GrokVideoGenProvider(VideoGenProvider):
+    """Grok Imagine video backend."""
 
     @property
     def name(self) -> str:
-        return "xai"
+        return "grok"
 
     @property
     def display_name(self) -> str:
-        return "xAI"
+        return "Grok"
 
     def is_available(self) -> bool:
-        api_key, _ = _resolve_xai_credentials()
+        api_key, _ = _resolve_grok_credentials()
         return bool(api_key)
 
     def list_models(self) -> List[Dict[str, Any]]:
@@ -385,33 +385,33 @@ class XAIVideoGenProvider(VideoGenProvider):
         return DEFAULT_MODEL
 
     def get_setup_schema(self) -> Dict[str, Any]:
-        # Auth resolution lives entirely in the shared ``xai_grok`` post_setup
+        # Auth resolution lives entirely in the shared ``grok`` post_setup
         # hook (``hermes_cli/tools_config.py``) so the picker doesn't blindly
-        # prompt for an API key when the user is already signed in via xAI
+        # prompt for an API key when the user is already signed in via Grok
         # Grok OAuth (SuperGrok / Premium+) — TTS / image gen / video gen
         # all share the same credential resolver. The hook offers an
         # OAuth-vs-API-key choice when neither is configured.
         try:
-            from tools.xai_http import xai_storage_notice_text
+            from tools.grok_http import grok_storage_notice_text
 
-            storage_notice = xai_storage_notice_text("video_gen")
+            storage_notice = grok_storage_notice_text("video_gen")
         except Exception:
             storage_notice = ""
         tag = (
             "grok-imagine-video for text/reference; "
             "grok-imagine-video-1.5 for image-to-video; "
             "edit/extend: pass the stored public HTTPS MP4 (`video` / "
-            "`public_url` from a prior Imagine result); uses xAI Grok OAuth "
+            "`public_url` from a prior Imagine result); uses Grok OAuth "
             "or XAI_API_KEY"
         )
         if storage_notice:
             tag += f". {storage_notice}"
         return {
-            "name": "xAI Grok Imagine",
+            "name": "Grok Imagine",
             "badge": "paid",
             "tag": tag,
             "env_vars": [],
-            "post_setup": "xai_grok",
+            "post_setup": "grok",
         }
 
     def capabilities(self) -> Dict[str, Any]:
@@ -443,7 +443,7 @@ class XAIVideoGenProvider(VideoGenProvider):
         seed: Optional[int] = None,
         **kwargs: Any,
     ) -> Dict[str, Any]:
-        return run_xai_video_generation(
+        return run_grok_video_generation(
             prompt=prompt,
             model=model,
             explicit_model=bool(kwargs.get("_model_override_explicit")),
@@ -455,12 +455,12 @@ class XAIVideoGenProvider(VideoGenProvider):
         )
 
 
-def has_xai_video_credentials() -> bool:
-    api_key, _ = _resolve_xai_credentials()
+def has_grok_video_credentials() -> bool:
+    api_key, _ = _resolve_grok_credentials()
     return bool(api_key)
 
 
-def run_xai_video_generation(
+def run_grok_video_generation(
     *,
     prompt: str,
     model: Optional[str],
@@ -471,8 +471,8 @@ def run_xai_video_generation(
     aspect_ratio: str,
     resolution: str,
 ) -> Dict[str, Any]:
-    return _run_xai_video_coroutine(
-        _generate_xai_video_async(
+    return _run_grok_video_coroutine(
+        _generate_grok_video_async(
             prompt=prompt,
             model=model,
             explicit_model=explicit_model,
@@ -489,14 +489,14 @@ def run_xai_video_generation(
     )
 
 
-def run_xai_video_edit(
+def run_grok_video_edit(
     *,
     prompt: str,
     video_url: str,
     model: Optional[str] = None,
 ) -> Dict[str, Any]:
-    return _run_xai_video_coroutine(
-        _edit_xai_video_async(prompt=prompt, video_url=video_url, model=model),
+    return _run_grok_video_coroutine(
+        _edit_grok_video_async(prompt=prompt, video_url=video_url, model=model),
         operation_label="edit",
         model=model,
         prompt=prompt,
@@ -504,15 +504,15 @@ def run_xai_video_edit(
     )
 
 
-def run_xai_video_extend(
+def run_grok_video_extend(
     *,
     prompt: str,
     video_url: str,
     duration: Optional[int] = None,
     model: Optional[str] = None,
 ) -> Dict[str, Any]:
-    return _run_xai_video_coroutine(
-        _extend_xai_video_async(
+    return _run_grok_video_coroutine(
+        _extend_grok_video_async(
             prompt=prompt,
             video_url=video_url,
             duration=duration,
@@ -525,7 +525,7 @@ def run_xai_video_extend(
     )
 
 
-def _run_xai_video_coroutine(
+def _run_grok_video_coroutine(
     coro,
     *,
     operation_label: str,
@@ -540,18 +540,18 @@ def _run_xai_video_coroutine(
         finally:
             loop.close()
     except Exception as exc:
-        logger.warning("xAI video %s unexpected failure: %s", operation_label, exc, exc_info=True)
+        logger.warning("Grok video %s unexpected failure: %s", operation_label, exc, exc_info=True)
         return error_response(
-            error=f"xAI video {operation_label} failed: {exc}",
+            error=f"Grok video {operation_label} failed: {exc}",
             error_type="api_error",
-            provider="xai",
+            provider="grok",
             model=model or DEFAULT_MODEL,
             prompt=prompt,
             aspect_ratio=aspect_ratio,
         )
 
 
-async def _generate_xai_video_async(
+async def _generate_grok_video_async(
     *,
     prompt: str,
     model: Optional[str],
@@ -562,14 +562,14 @@ async def _generate_xai_video_async(
     aspect_ratio: str,
     resolution: str,
 ) -> Dict[str, Any]:
-    api_key, base_url = _resolve_xai_credentials()
+    api_key, base_url = _resolve_grok_credentials()
     if not api_key:
         return _auth_required_response(prompt)
 
     prompt = (prompt or "").strip()
     image_input = None
     if (image_url or "").strip():
-        image_input = _image_ref_to_xai_input(image_url)
+        image_input = _image_ref_to_grok_input(image_url)
         if not image_input:
             return error_response(
                 error=(
@@ -577,7 +577,7 @@ async def _generate_xai_video_async(
                     "(e.g. the `image`/`public_url` from a prior Imagine result)"
                 ),
                 error_type="invalid_image_url",
-                provider="xai",
+                provider="grok",
                 prompt=prompt,
             )
     normalized_aspect_ratio = (aspect_ratio or DEFAULT_ASPECT_RATIO).strip()
@@ -587,27 +587,27 @@ async def _generate_xai_video_async(
         return error_response(
             error=refs_error,
             error_type="invalid_reference_image_urls",
-            provider="xai",
+            provider="grok",
             prompt=prompt,
         )
 
     if not prompt:
         return error_response(
-            error="prompt is required for xAI video generation",
+            error="prompt is required for Grok video generation",
             error_type="missing_prompt",
-            provider="xai", prompt=prompt,
+            provider="grok", prompt=prompt,
         )
     if refs and len(refs) > MAX_REFERENCE_IMAGES:
         return error_response(
-            error=f"reference_image_urls supports at most {MAX_REFERENCE_IMAGES} images on xAI",
+            error=f"reference_image_urls supports at most {MAX_REFERENCE_IMAGES} images on Grok",
             error_type="too_many_references",
-            provider="xai", prompt=prompt,
+            provider="grok", prompt=prompt,
         )
     if image_input and refs:
         return error_response(
-            error="image_url and reference_image_urls cannot be combined on xAI",
+            error="image_url and reference_image_urls cannot be combined on Grok",
             error_type="conflicting_inputs",
-            provider="xai", prompt=prompt,
+            provider="grok", prompt=prompt,
         )
 
     if normalized_aspect_ratio not in VALID_ASPECT_RATIOS:
@@ -625,11 +625,11 @@ async def _generate_xai_video_async(
         if explicit_model:
             return error_response(
                 error=(
-                    "xAI reference-to-video requires "
+                    "Grok reference-to-video requires "
                     f"{DEFAULT_TEXT_TO_VIDEO_MODEL}; got {resolved_model}"
                 ),
                 error_type="unsupported_model",
-                provider="xai",
+                provider="grok",
                 model=resolved_model,
                 prompt=prompt,
             )
@@ -648,7 +648,7 @@ async def _generate_xai_video_async(
     if refs:
         payload["reference_images"] = refs
 
-    return await _submit_xai_video_payload(
+    return await _submit_grok_video_payload(
         api_key=api_key,
         base_url=base_url,
         endpoint="generations",
@@ -663,7 +663,7 @@ async def _generate_xai_video_async(
     )
 
 
-async def _run_xai_video_mutation(
+async def _run_grok_video_mutation(
     *,
     prompt: str,
     video_url: str,
@@ -673,7 +673,7 @@ async def _run_xai_video_mutation(
     duration: int,
 ) -> Dict[str, Any]:
     """Edit or extend using a public HTTPS ``video_url`` input (``url`` on the wire)."""
-    api_key, base_url = _resolve_xai_credentials()
+    api_key, base_url = _resolve_grok_credentials()
     if not api_key:
         return _auth_required_response(prompt)
 
@@ -685,9 +685,9 @@ async def _run_xai_video_mutation(
     )
     if not prompt:
         return error_response(
-            error="prompt is required for xAI video edit/extend",
+            error="prompt is required for Grok video edit/extend",
             error_type="missing_prompt",
-            provider="xai",
+            provider="grok",
             prompt=prompt,
         )
     if not video_input:
@@ -697,7 +697,7 @@ async def _run_xai_video_mutation(
                 "(the `video`/`public_url` from a prior Imagine result)"
             ),
             error_type="missing_video",
-            provider="xai",
+            provider="grok",
             prompt=prompt,
         )
 
@@ -714,7 +714,7 @@ async def _run_xai_video_mutation(
     if endpoint == "extensions":
         payload["duration"] = duration
 
-    return await _submit_xai_video_payload(
+    return await _submit_grok_video_payload(
         api_key=api_key,
         base_url=base_url,
         endpoint=endpoint,
@@ -728,13 +728,13 @@ async def _run_xai_video_mutation(
     )
 
 
-async def _edit_xai_video_async(
+async def _edit_grok_video_async(
     *,
     prompt: str,
     video_url: str,
     model: Optional[str],
 ) -> Dict[str, Any]:
-    return await _run_xai_video_mutation(
+    return await _run_grok_video_mutation(
         prompt=prompt,
         video_url=video_url,
         model=model,
@@ -744,7 +744,7 @@ async def _edit_xai_video_async(
     )
 
 
-async def _extend_xai_video_async(
+async def _extend_grok_video_async(
     *,
     prompt: str,
     video_url: str,
@@ -756,7 +756,7 @@ async def _extend_xai_video_async(
         max_seconds=10,
         default=DEFAULT_EXTEND_DURATION,
     )
-    return await _run_xai_video_mutation(
+    return await _run_grok_video_mutation(
         prompt=prompt,
         video_url=video_url,
         model=model,
@@ -769,16 +769,16 @@ async def _extend_xai_video_async(
 def _auth_required_response(prompt: str) -> Dict[str, Any]:
     return error_response(
         error=(
-            "No xAI credentials found. Sign in via `hermes auth add xai-oauth` "
+            "No Grok credentials found. Sign in via `hermes auth add grok_oauth` "
             "(SuperGrok / Premium+) or set XAI_API_KEY from "
             "https://console.x.ai/."
         ),
         error_type="auth_required",
-        provider="xai", prompt=prompt,
+        provider="grok", prompt=prompt,
     )
 
 
-async def _submit_xai_video_payload(
+async def _submit_grok_video_payload(
     *,
     api_key: str,
     base_url: str,
@@ -793,19 +793,19 @@ async def _submit_xai_video_payload(
     resolution: Optional[str] = None,
 ) -> Dict[str, Any]:
     try:
-        from tools.xai_http import (
-            build_xai_storage_options,
-            maybe_mark_xai_storage_notice_seen,
-            read_xai_imagine_storage_config,
+        from tools.grok_http import (
+            build_grok_storage_options,
+            maybe_mark_grok_storage_notice_seen,
+            read_grok_imagine_storage_config,
         )
 
-        storage_options = build_xai_storage_options(
+        storage_options = build_grok_storage_options(
             "video_gen",
-            filename_prefix="hermes-xai-video",
+            filename_prefix="hermes-grok-video",
             extension="mp4",
         )
-        storage_notice = maybe_mark_xai_storage_notice_seen("video_gen")
-        storage_cfg = read_xai_imagine_storage_config("video_gen")
+        storage_notice = maybe_mark_grok_storage_notice_seen("video_gen")
+        storage_cfg = read_grok_imagine_storage_config("video_gen")
     except Exception:
         storage_options = None
         storage_notice = None
@@ -826,9 +826,9 @@ async def _submit_xai_video_payload(
             except Exception:
                 pass
             return error_response(
-                error=f"xAI submit failed ({exc.response.status_code}): {detail or exc}",
+                error=f"Grok submit failed ({exc.response.status_code}): {detail or exc}",
                 error_type="api_error",
-                provider="xai",
+                provider="grok",
                 model=resolved_model,
                 prompt=prompt,
             )
@@ -849,12 +849,12 @@ async def _submit_xai_video_payload(
             video = {}
         file_output = video.get("file_output") if isinstance(video.get("file_output"), dict) else {}
         file_output = file_output or {}
-        public_video_url, temporary_url, stored_public_url = _xai_video_output_urls(video)
+        public_video_url, temporary_url, stored_public_url = _grok_video_output_urls(video)
         if not public_video_url:
             return error_response(
-                error="xAI video request completed without a video URL",
+                error="Grok video request completed without a video URL",
                 error_type="empty_response",
-                provider="xai",
+                provider="grok",
                 model=body.get("model") or resolved_model,
                 prompt=prompt,
             )
@@ -890,15 +890,15 @@ async def _submit_xai_video_payload(
             modality=modality,
             aspect_ratio=aspect_ratio,
             duration=video.get("duration") or duration,
-            provider="xai",
+            provider="grok",
             extra=extra,
         )
 
     if status == "timeout":
         return error_response(
-            error=f"Timed out waiting for xAI video request after {DEFAULT_TIMEOUT_SECONDS}s",
+            error=f"Timed out waiting for Grok video request after {DEFAULT_TIMEOUT_SECONDS}s",
             error_type="timeout",
-            provider="xai",
+            provider="grok",
             model=resolved_model,
             prompt=prompt,
         )
@@ -906,12 +906,12 @@ async def _submit_xai_video_payload(
     message = (
         (body.get("error", {}) or {}).get("message")
         or body.get("message")
-        or f"xAI video request ended with status '{status}'"
+        or f"Grok video request ended with status '{status}'"
     )
     return error_response(
         error=message,
-        error_type=f"xai_{status}",
-        provider="xai",
+        error_type=f"grok_{status}",
+        provider="grok",
         model=resolved_model,
         prompt=prompt,
     )
@@ -923,5 +923,5 @@ async def _submit_xai_video_payload(
 
 
 def register(ctx) -> None:
-    """Plugin entry point — wire ``XAIVideoGenProvider`` into the registry."""
-    ctx.register_video_gen_provider(XAIVideoGenProvider())
+    """Plugin entry point — wire ``GrokVideoGenProvider`` into the registry."""
+    ctx.register_video_gen_provider(GrokVideoGenProvider())

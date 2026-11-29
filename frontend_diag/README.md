@@ -65,23 +65,26 @@ aidiy_diag --auto           # 画面を開き、保存済みの起動設定で�
 
 ### 各項目の導入・再導入・削除
 
-各項目の1行目は左に名称、右に「確認」と状態を表示します。CLI群7項目は2行目の左に「導入・更新」を常に表示し、未導入なら導入、導入済みなら既存の再導入処理で更新します。所有元不明・未対応OS・確認中の場合は無効にして理由を行内に表示します。「削除」とCLI群以外の導入操作は、安全な導入方法と所有元を確認できた場合だけ表示します。初期表示・全テスト・headless は導入操作を実行しません。
+各項目の1行目は左に名称、右に「確認」と状態を表示します。CLI群7項目は2行目の左に「導入・更新」を常に表示し、未導入なら導入、導入済みなら既存の再導入処理で更新します。所有元不明・未対応OS・確認中の場合は無効にして理由を行内に表示します。アプリ欄には「導入」「削除」を表示し、現在の状態で使えるボタンが有効になります。その他の導入操作は、安全な導入方法と所有元を確認できた場合だけ表示します。初期表示・全テスト・headless は導入操作を実行しません。
 
 | 対象 | 導入方法・制限 |
 |---|---|
+| GitHub Desktop / ChatGPT / Claude Desktop / Antigravity IDE | Windows では GUI 本体の検出と公式 WinGet の製品登録を照合し、対象製品を固定 ID で導入・削除します。自動操作に対応しない導入元では公式サイトまたは OS の操作手順を表示します。ChatGPT Classic だけが登録されている場合は Windows の設定から削除します。 |
+| Grok | 「導入」で公式サイトと Chrome・Edge のアプリ登録手順を表示します。「削除」は登録したブラウザーのアプリ管理から行い、「導入状況を再確認」で結果を反映します。 |
 | Claude Code / Codex / Copilot / OpenCode | 固定 npm グローバルパッケージ（OpenCode は 2.x の公式名 `@opencode/cli`）。標準 prefix / root と実体・shim を照合します。導入・更新は `npm install --global <パッケージ>@latest` を使用し、通常の更新に先立つ削除は行いません。Windows で PATH 上の別配布が優先されても、npm の導入先が一つだけ確認できれば、その npm 版だけを更新できます（別配布の更新や削除は行いません）。 Copilot は npm の Windows 用子パッケージと親を照合し、PATH 上に別配布があっても、確認できた npm 版だけを削除できます。削除後も別配布が残る場合、通常の診断は引き続き検出します。 VS Code の Copilot 起動用ファイルだけがある場合は、npm の登録済み導入先が空であることを確認して npm 版を追加できます。VS Code 側の起動用ファイルと PATH の順序は変更しません。 |
 | FFmpeg 一式 | Windows の `Gyan.FFmpeg`。ffmpeg / ffprobe / ffplay のどの行からもパッケージ操作は1回だけ。終了後は3行を各1回確認します。 |
 | Ollama | Windows の `Ollama.Ollama`。新規導入と `winget upgrade` による上書き更新。公式 Inno 登録・標準配置・有効署名を確認し、更新時にアンインストールしません。削除は対象外です。 |
 | Chrome | Windows の `Google.Chrome` の新規導入のみ。プロファイル・拡張機能を保護するため再導入・削除は表示しません。 |
 | OBS | Windows の `OBSProject.OBSStudio`。標準配置と導入記録を確認できる場合のみ再導入・削除。設定・プロファイル・シーンを保持しますが、OBS 本体内の追加プラグインは再導入が必要になる場合があります。 |
 | Antigravity CLI | Windows の公式 `https://antigravity.google/cli/install.cmd`。標準の `%LOCALAPPDATA%\agy\bin\agy.exe` の Google 署名（製品情報がある版はその一致も）または一致する導入記録を照合します。 |
+| Muse Code | Meta 公式サイトから「導入・更新」。削除は検出した導入先を確認して手動で行います。初回ログインは「アプリ起動」の Muse Code で行います。 |
 | Grok Build | Windows の公式 `https://x.ai/cli/install.ps1`（stable）。`~/.grok/bin` の grok.exe / agent.exe（配布がある版は grove 系も）の X.AI / X Corp. 署名を照合します。 |
 
 導入状況の「Antigravity CLI」は Windows の標準インストール先 `%LOCALAPPDATA%/agy/bin` だけを管理します。PATH や VS Code 拡張に別コピーがあっても、そのファイルには触れず標準配置の導入・再導入が可能です。その直下の「agy.exe」は、PATH・標準配置・`%USERPROFILE%/.gemini/bin` の実行ファイルを起動せず調べ、検出したフォルダを詳細に一覧表示します。導入・再導入・削除ボタンは出しません。Antigravity CLI の導入・再導入・削除が終わると、agy.exe の一覧も自動で再確認します（成否の判定には使いません）。
 
 ベース（Python / uv / Node.js / npm / npx / Electron）と VS Code は手動導入とし、導入ボタンを出しません。一覧での表示・確認・バージョン表記はほかの項目と同じです。
 
-WinGet の一覧に出るだけでは所有確認にしません。公式 source、登録されたパッケージ・導入先・実行ファイル・アンインストーラーを照合し、native アプリはこの Diag が導入して記録したものだけを変更します。App Installer の `winget.exe` は実行エイリアスのため、標準位置（`%LOCALAPPDATA%\Microsoft\WindowsApps`）だけ lstat で存在を確認して使います。別の PATH 上の実行ファイル、手動導入、複数 scope、portable / Insiders、リンク・junction・所有不明の場合は再導入・削除を出しません。稼働中の対象・関連プロセスは利用者が終了してから再確認してください。自動でアプリを終了しません。Windows 以外の追加対象は確認だけです。
+FFmpeg・Ollama・Chrome・OBS の管理では、WinGet の一覧に出るだけでは所有確認にしません。公式 source、登録されたパッケージ・導入先・実行ファイル・アンインストーラーを照合し、native アプリはこの Diag が導入して記録したものだけを変更します。App Installer の `winget.exe` は実行エイリアスのため、標準位置（`%LOCALAPPDATA%\Microsoft\WindowsApps`）だけ lstat で存在を確認して使います。別の PATH 上の実行ファイル、手動導入、複数 scope、portable / Insiders、リンク・junction・所有不明の場合は再導入・削除を出しません。稼働中の対象・関連プロセスは利用者が終了してから再確認してください。自動でアプリを終了しません。Windows 以外の追加対象は確認だけです。
 
 Grok Build の公式インストーラーは削除用のサブコマンドを持ちません。再導入では所有確認済みの実行ファイルを退避してから実行し、失敗・中止時は元に戻します。公式インストーラーは `~/.grok/config.toml` の `[cli]` installer 行を更新し、ユーザー PATH に `~/.grok/bin` が無ければ追加します。`GROK_*` の環境変数は渡さず、stable と既定の導入先に固定します。削除は署名を確認した実行ファイルだけを対象とし、認証・設定・セッション・PATH・同梱 git（`%LOCALAPPDATA%\grok`）を残します。レビュー済み installer の SHA256 が変わった場合は安全確認の更新まで停止します。
 
@@ -112,9 +115,11 @@ Ollama の「導入・更新」は、導入済みなら公式の `winget upgrade
 - `chat`: API から取得し本体と同じ条件で絞り込んだ一覧。`モデル` は作成日・トークン数・モダリティ付きの詳細配列として残します。選択候補は `gemini_chat` など本体の区分名をキーにした要素の `models` に置き、「モデルID: YYYY/MM/DD - モデルID」の一覧（作成日が無いものは `yyyy/mm/dd`、backend_local は固定候補の表示名）にします。詳細・選択候補とも作成日の新しい順です。Claude / Grok は本体に chat の選択区分がないため詳細だけを残し、CLI の選択候補は `code` に置きます。
 - `live`（gemini / freeai / openai）: API で取得した live 対応モデル（Gemini は `bidiGenerateContent` 対応、OpenAI は `realtime`）から、`gemini_live` などの区分名をキーにした要素の `models` を直接生成します。Gemini / FreeAI はモデルIDに `native-audio` または `live` を含み、`transcribe` または `translate` を含むものを除外し、モデルIDの文字列降順で並べます。OpenAI は `whisper` または `translate` を含むものを除外し、作成日の新しい順です。表示名は「YYYY/MM/DD - モデルID」で、日付は API / OpenRouter の作成日 → モデル名の日付 → `yyyy/mm/dd` の順に採用します。設定ファイル由来のボイス・設定案・差分は保存しません。
 - `code`: `claude_sdk` / `claude_cli` は Claude、`codex_cli` は OpenAI API / OpenAI OAuth の取得モデルから `models` を生成します。プロバイダ別 Ollama ファイルにも `opencode_cli` を持ちますが、合成版の OpenCode は Codex 用候補を元にします。Antigravity は Gemini API ではなく、導入済みの `agy models` の一覧を使い、取得できなければ `auto` / `same` だけを残します。`codex_cli` は `realtime` を含むモデルを除外し、同じ系列（`sol` / `luna` / `pro` など）は数値として比較した最新バージョンだけを残します。例: `gpt-6.2-sol` があれば `gpt-5.6-sol` は除外します。`-900k` 別名は廃止し、Hermes / Pi / Codex / Copilotとも標準モデル名だけを表示します。900K補正はHermes内部の対象モデル判定で適用します。`aidiy_hermes` も OpenAI OAuth の取得モデルを使い、モデルIDに `openai_oauth/` を付けます。合成の `aidiy_hermes.models` には、導入済みCLIの `xx/same`（CLI のモデルを維持して呼び出す選択肢）を追加します（下記）。Claude SDK / CLI はモデルIDから `haiku`・`sonnet`・`opus`・`fable` などの名前を抽出してキーに使い、同名は最新の1件へまとめます。表示名は「YYYY/MM/DD - バージョン付きモデルID」とし、最新バージョンを残します。`copilot_cli` は Claude / OpenAI / OpenAI OAuth のファイルに出力し、Claude は系列ごとの最新モデルをバージョン付きIDのキーで保存し、数字間の `-` を `.` に変換します（キー・表示名とも `claude-haiku-5.5` など）。OpenAI / OpenAI OAuth は `codex_cli` と同じ候補で保存します。詳細配列には元のモデルIDを保持します。作成日・並び順は chat と共通です。
+- Muse Code（`muse_cli`）は、インストールした本体の `muse exec --list-models` から候補を取得し、`muse_models_info.json` に保存します。未取得・未導入はファイルの「状態」で区別します。
+  モデルを試すには「モデル一覧」で Muse Code の「テスト」→「書込」を行います。AI 設定で対象の Code AI に `muse_cli` とモデルを指定し、設定を反映した Code パネルから短い依頼を送ります。CLI に登録されたツールは `muse mcp list --user --json` で確認できます。[Muse Code の MCP 設定](../_AIDIY/knowledge/command_hermes,backend_tools,CodeCLI_MCP設定.md#muse-code-の登録と接続を確認する)
 - Grok（`grok_cli`）と backend_local（`local_chat`）の固定候補は Diag が管理します。取得失敗時の OAuth、合成時の Copilot / OpenCode、候補が空の場合の共通設定由来の補完もあります。未検証候補を認証・生成の成功と扱わないでください（下記「空候補の仮補完」）。
 
-`openrt_free` は同じ OpenRouter キーを使う追加の Chat 区分です。既存の `openrt_chat` は変えず、認証済みの取得結果から、`pricing.prompt` / `pricing.completion` と記載された追加料金がすべて明示的に 0、かつ出力がテキストのみの会話モデルを抽出します。不明な料金・非空の条件付き料金・画像／音声出力・専用の安全判定モデルは除き、`:free` の名前だけでは無料と判定しません。API のモデルIDを変更せず、既存の日付条件（Google / OpenAI / Anthropic / xAI は240日、Perplexity は365日、その他は90日）と新しい順を使います。
+`openrt_free` は同じ OpenRouter キーを使う追加の Chat 区分です。既存の `openrt_chat` は変えず、認証済みの取得結果から、`pricing.prompt` / `pricing.completion` と記載された追加料金がすべて明示的に 0、かつ出力がテキストのみの会話モデルを抽出します。不明な料金・非空の条件付き料金・画像／音声出力・専用の安全判定モデルは除き、`:free` の名前だけでは無料と判定しません。API のモデルIDを変更せず、既存の日付条件（Google / OpenAI / Anthropic / Grok は240日、Perplexity は365日、その他は90日）と新しい順を使います。
 
 OpenRouter のプロバイダ別ファイルは `openrt_chat_models_info.json`（旧 `openrt_models_info.json`、旧名の読み込みは行いません）と `openrt_free_models_info.json` の2つです。価格・出力・対応パラメータは `openrt_chat_models_info.json` の `chat.モデル` に `pricing` / `output_modalities` / `supported_parameters` として残し、`openrt_free_models_info.json` には無料と判定した行の詳細を同じ形式で保存します。選択候補は `openrt_free_models_info.json` の `chat.openrt_free.models` と `chat_models_info.json` の `openrt_free.models`、Hermes対応候補は `hermes_models_info.json` の `openrt_free.models` に保存します。キー変更・削除・認証失敗後は以前の候補を合成しません。反映するには Diag を再起動して公開情報を取り直し、OpenRouter 行の「テスト」→「書込」を実行します。設定モデル試行は他の区分と同じ処理で `CHAT_OPENRT_FREE_MODEL` を参照します。料金の絞り込みは一覧生成時に行い、実行時は通常の OpenRouter モデルと同じ処理を使います。
 
@@ -122,7 +127,7 @@ Gemini / FreeAI はモデルIDに `lyria` を含むものを詳細・chat・live
 
 用途別のモデル設定ファイルは使わず、Diag の取得・合成規則を正本とします。API 接続用のキー・ログイン情報の読み取りは従来どおりです。保存値はサーバーで保持する確認結果・固定候補・合成規則から作り、画面から候補一覧そのものは送りません。空候補の補完には共通設定の `CHAT_*` / `LIVE_*` も使用します。
 
-プロバイダ別ファイルへ `xx/same` は挿入しません（旧表記 `xx/auto` が残っていても合成時に除外します）。合成の `code_models_info.json` は導入済みCLIの区分だけを出力します（`claude_sdk` もClaude CLIの導入が必要）。`aidiy_hermes.models` だけは特別に、導入済みCLIの `xx/same` をCopilot → Claude → Codex → Antigravity → Grok → OpenCodeの順で先頭へ追加し、その後に取得したモデルを並べます。導入判定はインストール診断と同じ探索先での実行ファイルの存在確認です。
+プロバイダ別ファイルへ `xx/same` は挿入しません（旧表記 `xx/auto` が残っていても合成時に除外します）。合成の `code_models_info.json` は導入済みCLIの区分だけを出力します（`claude_sdk` もClaude CLIの導入が必要）。`aidiy_hermes.models` だけは特別に、導入済みCLIの `xx/same` をCopilot → Claude → Codex → Antigravity → agy.exe → Grok → Muse Code → OpenCodeの順で先頭へ追加し、その後に取得したモデルを並べます。導入判定はインストール診断と同じ探索先での実行ファイルの存在確認です。
 
 音声候補は `live_voices_info.json` に `{gemini_live: {voices: {...}}, freeai_live: {voices: {...}}, openai_live: {voices: {...}}}` の形式で保存します。固定定義は `diag/モデル情報/voices_info.mjs` で管理します。認証・取得状態によらず FreeAI / Gemini / OpenAI の3区分を常に出力します。FreeAIの声はGeminiと同じ定義です。音声候補の存在は認証や音声生成の成功を意味しません。
 
@@ -236,7 +241,7 @@ Playwright と Chromium が利用できる検証環境では `node frontend_diag
 
 ## カタログの調査範囲
 
-基準コミット `8adbdb484cafe31e145c4fe362897d2af1077eb1` の Git tree 全 4,950 ファイルから、対象ソース・設定・スクリプト・テンプレート・テスト・manifest/lockfile **3,333 件**を列挙し、全件の全文を静的走査しました。未取得・未読は 0 件。当初は 246 候補から 19 項目を採用し、その後の追加を含めて、現在は 24 項目の各詳細に参照パスと行番号を表示します。コードの実行・インストール試験を行ったという意味ではありません。
+基準コミット `8adbdb484cafe31e145c4fe362897d2af1077eb1` の Git tree 全 4,950 ファイルから、対象ソース・設定・スクリプト・テンプレート・テスト・manifest/lockfile **3,333 件**を列挙し、全件の全文を静的走査しました。未取得・未読は 0 件。当初は 246 候補から 19 項目を採用し、その後の追加を含めて、現在は 30 項目の各詳細に参照パスと行番号を表示します。コードの実行・インストール試験を行ったという意味ではありません。
 
 通常の Markdown ガイド・skill 本文（README/AGENTS を除く）、画像・音声・モデル・Office/PDF、LaTeX 文書資産、ライセンス・非実行テキスト等は対象外です。実行可能な skill スクリプトやコード例は含めます。省略のある Python 教材 3 件は AST 解析できませんでしたが、全文テキストを走査済みです。全リポジトリの全バイトを検証したという主張ではありません。
 
@@ -252,11 +257,11 @@ AntigravityのCode候補はモデル情報を書き込む際に、導入済み�
 
 「キー設定状況」は診断サーバーの TypeScript 実装から固定ファイル `_config/AiDiy_key.json` の既知キーだけを読み取り、設定済 / 未設定を表示します。設定 JSON の値、長さ、末尾、ハッシュはブラウザに返しません。ファイル未作成は未設定、JSON 不正や読込不可は確認不可です。既存 conf クラスの初期化・設定変更は行いません。
 
-一覧は固定順（Gemini (API)、FreeAI (Gemini)、Gemini (Agy)、Claude、OpenAI、OpenAI OAuth、Grok（xAI）、OpenRouter、Ollama（ローカル）、ローカル（backend_local）、Hugging Face 読取・書込、Discord、Slack）です。Azure OpenAI と GitHub Copilot はモデル一覧の確認に対応しないため画面に表示しません（サーバーの登録とモデル名からのキー値秘匿の対象には残します）。表示対象外の設定項目は省き、JSON の任意の並べ替えには追従しません。左側でキーを選択し、右側で説明・テスト結果・モデル一覧を確認できます。キーの存在だけでは OK にしません。起動時には匿名の公開 OpenRouter 一覧だけを取得します。タブ移動だけでは個別キーの API は呼びません。「全テスト」はモデル一覧・外部連携のテスト可能な行を確認し、結果を書き込みます。各行の「テスト」は明示操作時だけ固定プロバイダーのモデル一覧 API を読み取ります。会話生成は別の「設定モデル」で明示操作した場合だけです。 Gemini (Agy) は API キーを使わず、agy を検出したときに `agy models` で Google OAuth の一覧を取得します。個別テストまたは一括取得のあと「書込」で `gemini_agy_models_info.json` と用途別候補へ反映します。テストしなかった場合は Agy の保存済み一覧を保持し、書込では CLI を再実行しません。
+一覧は固定順（Gemini (API)、FreeAI (Gemini)、Gemini (Agy)、Claude、OpenAI、OpenAI OAuth、Grok、Muse Code、OpenRouter、Ollama（ローカル）、ローカル（backend_local）、Hugging Face 読取・書込、Discord、Slack）です。Azure OpenAI と GitHub Copilot はモデル一覧の確認に対応しないため画面に表示しません（サーバーの登録とモデル名からのキー値秘匿の対象には残します）。表示対象外の設定項目は省き、JSON の任意の並べ替えには追従しません。左側でキーを選択し、右側で説明・テスト結果・モデル一覧を確認できます。キーの存在だけでは OK にしません。起動時には匿名の公開 OpenRouter 一覧だけを取得します。タブ移動だけでは個別キーの API は呼びません。「全テスト」はモデル一覧・外部連携のテスト可能な行を確認し、結果を書き込みます。各行の「テスト」は明示操作時だけ固定プロバイダーのモデル一覧 API を読み取ります。会話生成は別の「設定モデル」で明示操作した場合だけです。 Gemini (Agy) は API キーを使わず、agy を検出したときに `agy models` で Google OAuth の一覧を取得します。個別テストまたは一括取得のあと「書込」で `gemini_agy_models_info.json` と用途別候補へ反映します。テストしなかった場合は Agy の保存済み一覧を保持し、書込では CLI を再実行しません。
 
 - キー試験の表示は未実施 / OK / NG。未設定・未対応の項目は未実施で、理由を表示します。OpenRouter の個別テストは設定キーを固定 GET `https://openrouter.ai/api/v1/key` で確認し、成功時だけ公開キャッシュから候補を表示します。公開 `/models` の応答だけでは認証成功にしません。キー未設定は未実施、認証・通信・応答形式の確認失敗は NG です。起動時・明示再取得の公開要求にはキーを送りません。
 - OK はモデル一覧 API の応答確認であり、生成可能性・課金状態の保証ではありません。公開モデル一覧の場合はキー有効性の検証にもなりません。
-- Gemini / FreeAI / Claude / OpenAI / OpenRouter / Ollama Cloud（外部連携は Hugging Face / Discord / Slack）の固定 HTTPS 宛先だけを使います。OpenAI OAuth は `~/.codex/auth.json`（`CODEX_HOME`）、Grok（xAI）は `~/.grok/auth.json` のログイン情報があれば API キーが無くても設定済とし、それぞれ `chatgpt.com/backend-api/codex/models`（本体と同じく非表示・廃止モデルを除き優先度順）と `cli-chat-proxy.grok.com/v1/models`（非表示を除き、作成日が分かるものは 240 日以内）からモデル一覧を取得します。ログイン情報は読むだけで、トークンの更新（ファイルの書換え）はしません。期限切れのときは各 CLI での再ログインを案内します。
+- Gemini / FreeAI / Claude / OpenAI / OpenRouter / Ollama Cloud（外部連携は Hugging Face / Discord / Slack）の固定 HTTPS 宛先だけを使います。OpenAI OAuth は `~/.codex/auth.json`（`CODEX_HOME`）、Grokは `~/.grok/auth.json` のログイン情報があれば API キーが無くても設定済とし、それぞれ `chatgpt.com/backend-api/codex/models`（本体と同じく非表示・廃止モデルを除き優先度順）と `cli-chat-proxy.grok.com/v1/models`（非表示を除き、作成日が分かるものは 240 日以内）からモデル一覧を取得します。ログイン情報は読むだけで、トークンの更新（ファイルの書換え）はしません。期限切れのときは各 CLI での再ログインを案内します。
 - 絞り込み・並び順は本体（`backend_server/conf/conf_model.py` の取得関数と `get_chat_models`、OAuth は `command_hermes/hermes_cli/codex_models.py`）に合わせています。OpenAI / OpenRouter の表示一覧は旧 Sol（`gpt-6-sol` 系）を除き、補完用の公開一覧は除きません。OpenRouter の別名（`~provider/model`）も本体と同じく表示します。OpenAI OAuth は非表示・廃止を除いて優先度順に並べ、将来版を補完し、標準モデル名だけを表示します。API で取れないときや空一覧の場合は、Copilot 既定の OpenAI 系4モデルで補完し、PASS（補完・実応答未検証）として表示します。OAuth 未設定時は補完しません。Grok は本体がもともと固定候補（`grok-4.7` / `grok-4.6`）を流し込む系統のため、API で取れない場合は固定候補を表示して PASS（黄）とし、取れなかった理由を説明に残します。backend_local も本体は API を使わず固定候補（`CHAT_LOCAL_MODELS`）を流し込む系統のため、aidiy_diag が持つ同じ固定候補を表示して PASS（黄）とします。Ollama は本体と同じくキーを使わず、ローカルの Ollama（`ollama list` と同じ一覧、新しい順）を `127.0.0.1:11434/api/tags` から読みます（プロセスは起動しません）。
 - 「一括取得」は設定状況を読み直し、モデル一覧のテストできる行を上から順に取得します。取得中の行へ選択と右側のモデル一覧が追従し、終わると1項目目を表示します。Azure / Copilot のモデル一覧確認は未対応です。Hugging Face / Discord / Slack の認証確認は外部連携タブで行います。
 - キーは当該サービスへのモデル一覧要求または後述の読み取り専用認証確認（OpenRouter はキー確認 GET）にだけ使用し、任意 URL / 環境変数の base URL は採用しません。外部 HTTPS は既存の HTTP_PROXY / HTTPS_PROXY / NO_PROXY（小文字優先）に従い、TLS 検証を維持して CONNECT します。proxy 失敗時の直接接続への切替はしません。loopback は常に直接接続です。ALL_PROXY / SOCKS / OS proxy 自動読取は対象外です。詳細は [Node.js 外部 API 通信の注意点](../_AIDIY/knowledge/共通,Node.js外部API通信の注意点.md) を参照してください。リダイレクト禁止、要求ごとに期限・応答上限を設けます。モデル処理全体は 25 秒・同時2件、HTTPS 要求ごとは8秒・応答1 MiB、設定ファイルは128 KiB、表示モデルは500件上限です。終了・期限切れでは通信を中止し、Google のページ取得は最大20回です。表示の取得範囲・警告を確認してください。エラー本文やヘッダーは返しません。
@@ -317,22 +322,23 @@ npm run check
 
 ## インストール確認の表示分類
 
-左の最上位は「状況確認」で、その下に次の 22 項目を表示します。
+「導入状況」には次の 30 項目を表示します。
 
-- ベース（6）: Python、uv、Node.js、npm、npx、Electron。
+- ベース（7）: Python、uv、Node.js、npm、npx、Git、Electron。
 - 開発環境等（4）: Chrome、VS Code、Rust、llvm-mingw。Chrome は VS Code のすぐ上に表示します。
-- CLI群（9）: Claude Code、OpenAI Codex CLI、GitHub Copilot CLI、Antigravity CLI、agy.exe、Grok Build、OpenCode、Ollama、AiDiy Codex。
+- CLI群（10）: Claude Code、OpenAI Codex CLI、GitHub Copilot CLI、Antigravity CLI、agy.exe、Grok Build、Muse Code、OpenCode、Ollama、AiDiy Codex。
+- アプリ（5）: GitHub Desktop、ChatGPT、Claude Desktop、Antigravity IDE、Grok。各行の「確認」で、アプリを起動せずに標準配置や OS のアプリ登録を調べます。
 - その他拡張（4）: ffmpeg、ffprobe、ffplay、OBS Studio。
 
 この分類は導入状況と導入状況JSONの表示用です。アプリ起動ランチャーの並び順は変更しません。
 
 Python の検出では WindowsApps の Store エイリアスを除外します。実在する実行ファイル・仮想環境を優先し、必要に応じて `py.exe -3 --version` で確認します。エイリアスだけでは Python 導入済みとは判定しません。
 
-Python、uv を先頭に表示します。CLI や拡張は利用する機能に応じて確認するもので、全 19 件が共通の起動必須条件ではありません。未検出は全体の故障判定ではありません。
+Python、uv を先頭に表示します。CLI や拡張は利用する機能に応じて確認するもので、アプリの導入は任意です。未検出は全体の故障判定ではありません。
 
 ### 今回の確認対象からの除外
 
-旧静的調査の抽出結果をもとに、現在は 24 項目を診断します。ベースでは Electron の直前に Git を表示し、PATH 上の実行ファイルとバージョンを確認します。AiDiy 起動コマンド群、Hermes 本体・専用プラグイン・スキル・補助依存、macOS 音声再生（afplay）、GStreamer、Edge、Brave、OS 補助・シェル・開発・導入・配置用の補助ツール（pip 等）は診断カタログに含めません。任意項目を再表示するチェックもありません。
+旧静的調査の抽出結果をもとに、現在は 30 項目を診断します。ベースでは Electron の直前に Git を表示し、PATH 上の実行ファイルとバージョンを確認します。AiDiy 起動コマンド群、Hermes 本体・専用プラグイン・スキル・補助依存、macOS 音声再生（afplay）、GStreamer、Edge、Brave、OS 補助・シェル・開発・導入・配置用の補助ツール（pip 等）は診断カタログに含めません。任意項目を再表示するチェックもありません。
 実際のプログラムや機能を削除する変更ではありません。共通依存は非 Hermes の利用根拠で保持し、Hermes 専用の探索パスも除外します。
 対象ソース・設定 3,333 件の調査履歴・マニフェストは保持します。調査範囲と今回の診断対象は異なり、除外内容は `diag/診断/coverage.json` の catalogSelection に記録しています。
 モデル一覧と外部連携は上部の独立タブです。「設定モデル」と「AIモデル」は Tools 接続中だけ操作できます。
@@ -498,7 +504,7 @@ Liveの応答テキストと1秒以上のWAVを表示し、受信時に認証付
 
 ## ミニ表示からCLIを開く
 
-タイトル欄左側の「ランチャー表示」は、接続中はどのタブからでも使えます。ミニ内の上段にAiDiy6アプリと導入済みHermes、下段に実行ファイルが見つかったClaude / Codex / Copilot / Agy / Grok / OpenCodeを表示します。外部CLIが0件なら下段ごと非表示にし、ある場合はAiDiyと同じ幅のボタンを中央寄せします。更新ボタンは置かず、ミニ表示時・再接続時に存在確認を自動更新します。表示・確認ではCLIを実行せず、インストールやログインも行いません。存在確認は認証成功・動作保証ではありません。
+タイトル欄左側の「ランチャー表示」は、接続中はどのタブからでも使えます。ミニ内の上段にAiDiy6アプリと導入済みHermes、下段に実行ファイルが見つかったClaude / Codex / Copilot / Agy / Grok / Muse Code / OpenCodeを表示します。外部CLIが0件なら下段ごと非表示にし、ある場合はAiDiyと同じ幅のボタンを中央寄せします。更新ボタンは置かず、ミニ表示時・再接続時に存在確認を自動更新します。表示・確認ではCLIを実行せず、インストールやログインも行いません。存在確認は認証成功・動作保証ではありません。
 
 「アプリ起動」で選択中のプロジェクトフォルダを共有します。フォルダ未選択・切断中は起動できません。ミニのアプリ・CLIアイコンは起動確認ダイアログを出さず、1回のクリックで起動します。CLIは同じフォルダを作業ディレクトリとした `aidiy_term` を開き、従来の自動承認モードで対話CLIを開始します。プロンプトやモデル引数は付けず、CLI自身の既定モデルと既存ログインを使います。起動成功後の説明はミニに表示せず、失敗時のエラーと処理中の表示は残します。選択中のフォルダと未選択時の案内は引き続き表示します。ファイル変更・コマンド実行が自動承認され、Codexではサンドボックスも解除されるため、信頼できるプロジェクトだけで使用してください。CLIの契約や設定によって利用料金が発生する場合があります。
 
@@ -509,7 +515,8 @@ Liveの応答テキストと1秒以上のWAVを表示し、受信時に認証付
 - Copilot: `--yolo`（ツール・パス・URLを含む `--allow-all` 相当）。[GitHub公式参考](https://github.com/github/docs/blob/main/content/copilot/reference/copilot-cli-reference/cli-command-reference.md)
 - Antigravity (`agy`): `--dangerously-skip-permissions`。[公式CLI利用方法](https://antigravity.google/docs/cli/using)
 - `agy.exe`（Windows）: VS Code 拡張の `%USERPROFILE%/.gemini/bin/agy.exe`、PATH、標準配置の順に探し、Antigravity CLI と同じ承認省略の引数を付けて開きます。標準サイズでは Antigravity CLI と別の項目として表示し、未検出の項目は無効にします。ミニとアイコン表示では、Antigravity CLI が利用可能ならそちらだけを、使えなければ検出済みの `agy.exe` だけを表示します。拡張側の agy.exe だけが PATH にあっても、通常の Antigravity CLI 枠には割り当てません。
-- Grok: `--yolo`。[xAI公式参考](https://docs.x.ai/build/cli/reference)
+- Grok: `--yolo`。[Grok公式参考](https://docs.x.ai/build/cli/reference)
+- Muse Code: `--yolo`。公式ランチャーのバージョン記録で照合した実行ファイルを使い、モデルは CLI の選択に従います。
 - OpenCode: `--auto`。[公式TUI参考](https://opencode.ai/docs/cli/#tui)、[自動承認の範囲](https://opencode.ai/docs/permissions/#auto-mode)
 - AiDiy Hermes: `--yolo`。ローカルの `command_hermes/cli_main.py` が対応しています。provider / model は渡さず、対話CLIの前回選択、未保存ならHermesの自動解決を使います。PATHまたはユーザーの `~/.local/bin` に配置済みのランチャーが対象です。
 
@@ -589,7 +596,7 @@ Toolsの一括試験は、通常タブの「全テスト」および `--headless
 
 ### Navi用のread-onlyモデル候補
 
-モデル情報の通常書出しは、Code一覧から `navi_models_info.json` も同じ `_AIDIY/aidiy_diag/` へ生成します。Hermes・Pi・Codex CLI・Copilot CLI・Claude CLI・Grok CLI・agy_cliのうち、書出し時に必要な実行環境が存在する方式だけをCodeと同じ順序で掲載し、Hermes / Piから外部CLIへ転送する候補は除きます。Code用一覧は変更しません。形式1/readOnlyのメタ情報を持ちますが、候補掲載は認証や実行許可の証明ではありません。Naviの方式選択肢は保存済み一覧から作り、後からCLIをアンインストールした場合はDiagで一覧を更新します。Naviは実行時にもread-onlyを強制し、欠損・旧形式・破損時は更新案内を表示します。Tools接続やモデルへの試験送信は一覧読込に必要ありません。
+モデル情報の通常書出しは、Code一覧から `navi_models_info.json` も同じ `_AIDIY/aidiy_diag/` へ生成します。Hermes・Pi・Codex CLI・Copilot CLI・Claude CLI・Grok CLI・Muse Code・agy_cliのうち、書出し時に必要な実行環境が存在する方式だけをCodeと同じ順序で掲載し、Hermes / Piから外部CLIへ転送する候補は除きます。Code用一覧は変更しません。形式1/readOnlyのメタ情報を持ちますが、候補掲載は認証や実行許可の証明ではありません。Naviの方式選択肢は保存済み一覧から作り、後からCLIをアンインストールした場合はDiagで一覧を更新します。Naviは実行時にもread-onlyを強制し、欠損・旧形式・破損時は更新案内を表示します。Tools接続やモデルへの試験送信は一覧読込に必要ありません。
 
 ## Pi（aidiy_pi）の連携
 

@@ -13,7 +13,7 @@ mod storage;
 mod util;
 mod workload_identity;
 
-// AiDiy: xai_oauth のトークン取り出し（Grok の共有ログイン）。
+// AiDiy: grok_oauth のトークン取り出し（Grok の共有ログイン）。
 mod aidiy_grok;
 mod external_bearer;
 mod manager;

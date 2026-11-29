@@ -1872,11 +1872,11 @@ DEFAULT_CONFIG = {
     # Text-to-speech configuration
     # Each provider supports an optional `max_text_length:` override for the
     # per-request input-character cap. Omit it to use the provider's documented
-    # limit (OpenAI 4096, xAI 15000, MiniMax 10000, ElevenLabs 5k-40k model-aware,
+    # limit (OpenAI 4096, Grok 15000, MiniMax 10000, ElevenLabs 5k-40k model-aware,
     # Gemini 32000, Edge 5000, Mistral 4000, NeuTTS/KittenTTS 2000).
     "tts": {
         # Set explicitly to pin a backend:
-        # "edge" (free) | "elevenlabs" (premium) | "openai" | "xai" | "minimax" | "mistral" | "gemini" | "deepinfra" | "neutts" (local) | "kittentts" (local) | "piper" (local)
+        # "edge" (free) | "elevenlabs" (premium) | "openai" | "grok" | "minimax" | "mistral" | "gemini" | "deepinfra" | "neutts" (local) | "kittentts" (local) | "piper" (local)
         "provider": "edge",
         "edge": {
             "voice": "en-US-AriaNeural",
@@ -1906,7 +1906,7 @@ DEFAULT_CONFIG = {
             # transcript section; Hermes appends the live transcript when absent.
             "persona_prompt_file": "",
         },
-        "xai": {
+        "grok": {
             "voice_id": "eve",  # or custom voice ID — see https://docs.x.ai/developers/model-capabilities/audio/custom-voices
             "language": "en",  # BCP-47 code ("en", "pt-BR") or "auto"
             "speed": 1.0,  # 0.7–1.5, playback speed
@@ -1971,7 +1971,7 @@ DEFAULT_CONFIG = {
         # auto-detect, or to your language code ("es", "zh", "uk", ...).
         "language": "en",
         # Pre-upload silence trim for cloud providers (groq/openai/mistral/
-        # xai/elevenlabs/deepinfra). Local whisper gets Silero VAD; cloud
+        # grok/elevenlabs/deepinfra). Local whisper gets Silero VAD; cloud
         # endpoints otherwise receive raw audio — silence inflates upload
         # time, per-audio-minute billing, and hallucination risk. Collapses
         # pauses with ffmpeg client-side; any failure uploads the original.
@@ -2002,7 +2002,7 @@ DEFAULT_CONFIG = {
             "model": "voxtral-mini-latest",  # voxtral-mini-latest, voxtral-mini-2602
             "language": "",  # auto-detect by default; set to "en", "es", "fr", etc. to force
         },
-        "xai": {
+        "grok": {
             "language": "",  # auto-detect by default; set to "en", "es", "fr", etc. to force
         },
         "elevenlabs": {
@@ -3763,16 +3763,16 @@ DEFAULT_CONFIG = {
     },
 
 
-    # X (Twitter) Search via xAI's built-in x_search Responses tool.
-    # The tool registers when xAI credentials are available (SuperGrok
+    # X (Twitter) Search via Grok's built-in x_search Responses tool.
+    # The tool registers when Grok credentials are available (SuperGrok
     # OAuth or XAI_API_KEY) AND the x_search toolset is enabled in
     # `hermes tools`. These settings tune the backing Responses API call.
     "x_search": {
-        # xAI model used for the Responses call. grok-4.5 is the
+        # Grok model used for the Responses call. grok-4.5 is the
         # recommended default; any Grok model with x_search tool
         # access works.
         "model": "grok-4.5",
-        # Optional reasoning effort sent to xAI Responses API models that
+        # Optional reasoning effort sent to Grok Responses API models that
         # support it. Leave null to preserve the selected model's default.
         "reasoning_effort": None,
         # Request timeout in seconds (minimum 30). x_search can take
@@ -3994,7 +3994,7 @@ DEFAULT_CONFIG = {
         # tests that need to reach a loopback upstream).
         "upstream_deny_cidrs": None,
         # Extra allowed upstream hosts beyond the bundled defaults (which
-        # cover OpenRouter, OpenAI, Anthropic, Google, xAI, Mistral, Groq,
+        # cover OpenRouter, OpenAI, Anthropic, Google, Grok, Mistral, Groq,
         # Together, DeepSeek, Nous).  Wildcards (`*.foo.com`) are supported.
         "extra_allowed_hosts": [],
     },
@@ -4174,16 +4174,16 @@ OPTIONAL_ENV_VARS = {
         "advanced": True,
     },
     "XAI_API_KEY": {
-        "description": "xAI API key",
-        "prompt": "xAI API key",
+        "description": "Grok API key",
+        "prompt": "Grok API key",
         "url": "https://console.x.ai/",
         "password": True,
         "category": "provider",
         "advanced": True,
     },
-    "XAI_BASE_URL": {
-        "description": "xAI base URL override",
-        "prompt": "xAI base URL (leave empty for default)",
+    "GROK_BASE_URL": {
+        "description": "Grok base URL override",
+        "prompt": "Grok base URL (leave empty for default)",
         "url": None,
         "password": False,
         "category": "provider",

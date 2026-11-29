@@ -2267,7 +2267,7 @@ def check_voice_requirements() -> Dict[str, Any]:
         "groq",
         "openai",
         "mistral",
-        "xai",
+        "grok",
         "elevenlabs",
     }
     command_stt_config = None
@@ -2316,8 +2316,8 @@ def check_voice_requirements() -> Dict[str, Any]:
         details_parts.append("STT provider: OK (OpenAI)")
     elif stt_provider == "mistral":
         details_parts.append("STT provider: OK (Mistral Voxtral)")
-    elif stt_provider == "xai":
-        details_parts.append("STT provider: OK (xAI Grok STT)")
+    elif stt_provider == "grok":
+        details_parts.append("STT provider: OK (Grok STT)")
     elif stt_provider == "elevenlabs":
         details_parts.append("STT provider: OK (ElevenLabs Scribe)")
     elif command_stt_config is not None:

@@ -667,7 +667,7 @@ FAL_MODELS: Dict[str, Dict[str, Any]] = {
     "xai/grok-imagine-image/v2.0/text-to-image": {
         "display": "Grok Imagine Image 2.0",
         "speed": "~5s",
-        "strengths": "xAI. Design-grade typography/layout, instruction following",
+        "strengths": "Grok. Design-grade typography/layout, instruction following",
         "price": "$0.06/image (1K medium)",
         "size_style": "aspect_ratio",
         "sizes": {

@@ -18,8 +18,8 @@ const reads=[];
 const read=async name=>{reads.push(name);throw Error('must not read model configuration: '+name);};
 const now=()=>new Date('2026-10-15T00:00:00Z');
 const emptyDefaults={chat:{},live:{},code:{aidiy_hermes:{models:{auto:'仮設定（未検証） - auto'}}}};
-const allClis={copilot_cli:true,claude_cli:true,codex_cli:true,antigravity_cli:true,grok_cli:true,opencode_cli:true};
-const writeModelsInfo=(providers,results,options={})=>saveModelsInfo(providers,results,{installedClis:allClis,configReader:()=> '{}',antigravityModelsReader:async()=>({'gemini-cli':'yyyy/mm/dd - gemini-cli'}),...options});
+const allClis={copilot_cli:true,claude_cli:true,codex_cli:true,antigravity_cli:true,grok_cli:true,muse_cli:true,opencode_cli:true};
+const writeModelsInfo=(providers,results,options={})=>saveModelsInfo(providers,results,{installedClis:allClis,museModelsReader:async()=>({'muse-fixture':'yyyy/mm/dd - muse-fixture'}),configReader:()=> '{}',antigravityModelsReader:async()=>({'gemini-cli':'yyyy/mm/dd - gemini-cli'}),...options});
 const ok=(extra={})=>({状態:'OK',説明:'ok',確認日時:'2026-10-15T00:00:00Z',モデル:['m1'],モデル詳細:[{model_id:'m1',作成日:'2026/10/01',トークン数:'100',モダリティ:'text'}],...extra});
 
 test('no provider inserts xx/auto and partial merges discard old inserted records',async()=>{
@@ -73,7 +73,8 @@ test('merged code includes only installed CLIs and Hermes starts with installed 
  try{
   await writeModelsInfo(providers,results,{directory,now});
   let code=await load();
-  assert.deepEqual(Object.keys(code.aidiy_hermes.models),[...Object.keys(allClis).map(key=>key+'/same'),'openai_oauth/m1']);
+  const routes = key => key === 'muse_cli' ? ['muse_cli/same','muse_cli/muse-fixture'] : [key+'/same'];
+  assert.deepEqual(Object.keys(code.aidiy_hermes.models),[...Object.keys(allClis).flatMap(routes),'openai_oauth/m1']);
   for(const cli of Object.keys(allClis)){
    // 保存済みデータも、今回の導入状況に合わせて絞る。
    await writeModelsInfo([{id:'openai_oauth',名前:'OAuth'}],{openai_oauth:ok()},{directory,now,installedClis:{...allClis,[cli]:false}});
@@ -81,7 +82,7 @@ test('merged code includes only installed CLIs and Hermes starts with installed 
    assert.equal(Object.hasOwn(code,cli),false,cli);
    if(['codex_cli','copilot_cli'].includes(cli))assert.equal(Object.hasOwn(JSON.parse(await readFile(path.join(directory,'navi_models_info.json'),'utf8')),cli),false,cli+' Navi');
    if(cli==='claude_cli')assert.equal(Object.hasOwn(code,'claude_sdk'),false);
-   assert.deepEqual(Object.keys(code.aidiy_hermes.models),[...Object.keys(allClis).filter(key=>key!==cli).map(key=>key+'/same'),'openai_oauth/m1']);
+   assert.deepEqual(Object.keys(code.aidiy_hermes.models),[...Object.keys(allClis).filter(key=>key!==cli).flatMap(routes),'openai_oauth/m1']);
   }
   await writeModelsInfo([{id:'openai_oauth',名前:'OAuth'}],{openai_oauth:ok()},{directory,now,installedClis:{}});
   code=await load();
@@ -155,7 +156,7 @@ test('NG keeps the reason and Grok fixed candidates; only tested providers are w
  try{
   const providers=[{id:'grok',名前:'Grok'},{id:'gemini',名前:'Gemini'},{id:'discord',名前:'Discord'},{id:'openrt_chat',名前:'OpenRouter'}];
   const saved=await writeModelsInfo(providers,{grok:{...ok(),状態:'NG',説明:'expired',警告:['fallback']},gemini:ok(),discord:ok(),openrt_chat:{状態:'未実施'}},{directory,read,now});
-  assert.deepEqual(saved,['grok_models_info.json','gemini_models_info.json','antigravity_models_info.json','gemini_agy_models_info.json','chat_models_info.json','live_models_info.json','code_models_info.json','navi_models_info.json','hermes_models_info.json','pi_models_info.json','aidiy_codex_models_info.json','prediction_models_info.json','decisions_models_info.json','live_voices_info.json']);assert.deepEqual((await readdir(directory)).sort(),['aidiy_codex_models_info.json','antigravity_models_info.json','chat_models_info.json','code_models_info.json','decisions_models_info.json','gemini_agy_models_info.json','gemini_models_info.json','grok_models_info.json','hermes_models_info.json','live_models_info.json','live_voices_info.json','navi_models_info.json','pi_models_info.json','prediction_models_info.json']);
+  assert.deepEqual(saved,['grok_models_info.json','gemini_models_info.json','antigravity_models_info.json','muse_models_info.json','gemini_agy_models_info.json','chat_models_info.json','live_models_info.json','code_models_info.json','navi_models_info.json','hermes_models_info.json','pi_models_info.json','aidiy_codex_models_info.json','prediction_models_info.json','decisions_models_info.json','live_voices_info.json']);assert.deepEqual((await readdir(directory)).sort(),['aidiy_codex_models_info.json','antigravity_models_info.json','chat_models_info.json','code_models_info.json','decisions_models_info.json','gemini_agy_models_info.json','gemini_models_info.json','grok_models_info.json','hermes_models_info.json','live_models_info.json','live_voices_info.json','muse_models_info.json','navi_models_info.json','pi_models_info.json','prediction_models_info.json']);
   const grok=JSON.parse(await readFile(path.join(directory,modelsInfoFile('grok')),'utf8'));
   assert.equal(grok.状態,'NG');assert.equal(grok.説明,'expired');assert.match(grok.chat.取得元,/固定候補/);assert.deepEqual(grok.警告,['fallback']);
   assert.deepEqual(Object.keys(grok.code.grok_cli.models),['grok-4.7','grok-4.6']);
@@ -516,4 +517,38 @@ test('Gemini tiers survive merged chat, Hermes and Pi catalogs without adding ot
   const code=JSON.parse(await readFile(path.join(directory,'code_models_info.json'),'utf8'));
   assert.equal(code.copilot_cli,undefined);assert.equal(code.antigravity_cli,undefined);
  }finally{await rm(directory,{recursive:true,force:true});}
+});
+
+test('Muse の一覧取得・更新・取得失敗・未導入を専用ファイルと各選択画面に反映する', async () => {
+ const {museModels} = await import('../diag/モデル情報/muse_models.mjs');
+ const directory = await mkdtemp(path.join(os.tmpdir(), 'diag-muse-models-'));
+ const load = async name => JSON.parse(await readFile(path.join(directory, modelsInfoFile(name)), 'utf8'));
+ let stdout = 'muse-first\r\nmuse-second\nmuse-first\nstatus: informational line\n';
+ const reader = () => museModels({resolve:async()=>({binary:'fixture-muse'}),run:async(exe,argv,opts)=>{
+   assert.equal(exe,'fixture-muse'); assert.deepEqual(argv,['exec','--list-models']); assert.equal(opts.shell,false);
+   return {stdout};
+ }});
+ try {
+  const fresh={状態:'OK',モデル:['muse-live'],確認日時:new Date().toISOString()};
+  await writeModelsInfo([],{muse:fresh},{directory,installedClis:{muse_cli:true},museModelsReader:()=>assert.fail('取得済みのCLIを二度呼ばない')});
+  assert.equal((await load('muse')).確認日時,fresh.確認日時);
+  assert.deepEqual(Object.keys((await load('muse')).models),['muse-live']);
+  for(const [installed,models,status] of [[true,['muse-first','muse-second'],'OK'],[true,['muse-new'],'OK'],[true,[],'未取得'],[false,[],'未導入']]){
+   if(models.length===1)stdout='muse-new\n';
+   if(!models.length)stdout='';
+   await writeModelsInfo([],{}, {directory,installedClis:{muse_cli:installed,aidiy_pi:true,aidiy_codex:true},
+     museModelsReader:installed ? reader : ()=>assert.fail('未導入時は起動しない')});
+   const info=await load('muse');
+   assert.equal(info.状態,status); assert.deepEqual(Object.keys(info.models),models);
+   for(const name of ['code','navi','hermes','pi','aidiy_codex']){
+    const result=await load(name);
+    assert.deepEqual(Object.keys(result.muse_cli?.models??{}),installed?['same',...models]:[],name);
+   }
+   const code=await load('code');
+   for(const provider of ['aidiy_hermes','aidiy_pi','aidiy_codex']){
+    const routes=Object.keys(code[provider]?.models??{}).filter(id=>id.startsWith('muse_cli/'));
+    assert.deepEqual(routes,installed?['same',...models].map(id=>'muse_cli/'+id):[],provider);
+   }
+  }
+ } finally { await rm(directory,{recursive:true,force:true}); }
 });

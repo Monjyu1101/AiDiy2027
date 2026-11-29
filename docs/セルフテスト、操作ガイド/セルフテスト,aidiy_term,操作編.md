@@ -48,6 +48,10 @@ Hermesが選択プロジェクトのTerm内で起動しました。画面は先�
 
 Hermesの会話・モデル・コマンドは[Hermes操作編](セルフテスト,aidiy_hermes,操作編.md)で扱います。Mac／Linux実機と長時間連続運転は未実施・判定対象外です。
 
+### Muse Code を開く
+
+Diag の「アプリ起動」で Grok の右隣の「Muse Code」を押します。開いたウィンドウのタイトルが「AiDiy Term / Muse Code」で、選んだ作業フォルダと `YOLO` が表示されていれば、自動承認モードで起動しています。通常承認で開くには、作業フォルダのターミナルで `aidiy_term --project "." --cli muse` を実行します。[Muse Code の起動画面とモデル一覧](./セルフテスト,aidiy_diag,ランチャー編.md)
+
 ## 3. 追加テスト
 
 ### 長押しドラッグの実機確認（2026-11-02）

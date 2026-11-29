@@ -98,7 +98,7 @@ OPENROUTER_MODELS: list[tuple[str, str]] = [
     ("google/gemini-3.1-pro-preview",          ""),
     ("google/gemini-3.8-flash",                ""),
     ("google/gemini-3.7-flash",                ""),
-    # xAI
+    # Grok
     ("x-ai/grok-4.6",                          ""),
     # DeepSeek
     ("deepseek/deepseek-v4-pro",               ""),
@@ -184,17 +184,17 @@ def _codex_curated_models() -> list[str]:
     return _finalize_codex_models(list(DEFAULT_CODEX_MODELS))
 
 
-# Static fallback for xAI when the models.dev disk cache is empty (fresh
-# install, offline first run, etc.). Mirrors the xAI-direct model IDs from
-# $HERMES_HOME/models_dev_cache.json as of 2026-04-28. Whenever xAI renames
+# Static fallback for Grok when the models.dev disk cache is empty (fresh
+# install, offline first run, etc.). Mirrors the Grok-direct model IDs from
+# $HERMES_HOME/models_dev_cache.json as of 2026-04-28. Whenever Grok renames
 # or retires a model, the disk cache picks it up on the next refresh and the
 # fallback here only matters until that refresh lands.
 #
-# Models retired by xAI on May 15, 2026 are excluded — see
+# Models retired by Grok on May 15, 2026 are excluded — see
 # https://docs.x.ai/developers/migration/may-15-retirement
 # (grok-4, grok-4-0709, grok-4-fast{,-reasoning,-non-reasoning},
 #  grok-4-1-fast{,-reasoning,-non-reasoning}, grok-code-fast-1 → grok-4.3).
-_XAI_STATIC_FALLBACK: list[str] = [
+_GROK_STATIC_FALLBACK: list[str] = [
     "grok-4.6",
     "grok-build-0.1",
     "grok-4.5",
@@ -204,60 +204,60 @@ _XAI_STATIC_FALLBACK: list[str] = [
     "grok-4.20-multi-agent-0309",
 ]
 
-# Callable via xAI OAuth but omitted from models.dev and /v1/models listings.
-_XAI_CURATED_EXTRAS: list[str] = [
+# Callable via Grok OAuth but omitted from models.dev and /v1/models listings.
+_GROK_CURATED_EXTRAS: list[str] = [
     "grok-4.6",  # GA 2026-08 — kept until the models.dev disk cache refreshes
     "grok-4.5",  # GA 2026-07 — kept until the models.dev disk cache refreshes
     "grok-composer-2.5-fast",
 ]
 
 
-_XAI_TOP_MODEL = "grok-4.6"
+_GROK_TOP_MODEL = "grok-4.6"
 
 
-def _xai_promote_top(ids: list[str]) -> list[str]:
-    """Pin the headline xAI model to the top of the curated list."""
-    if _XAI_TOP_MODEL in ids:
-        return [_XAI_TOP_MODEL] + [m for m in ids if m != _XAI_TOP_MODEL]
+def _grok_promote_top(ids: list[str]) -> list[str]:
+    """Pin the headline Grok model to the top of the curated list."""
+    if _GROK_TOP_MODEL in ids:
+        return [_GROK_TOP_MODEL] + [m for m in ids if m != _GROK_TOP_MODEL]
     return ids
 
 
-def _xai_merge_curated_extras(ids: list[str]) -> list[str]:
-    """Append Hermes-curated xAI models that are missing from models.dev."""
+def _grok_merge_curated_extras(ids: list[str]) -> list[str]:
+    """Append Hermes-curated Grok models that are missing from models.dev."""
     out = list(ids)
-    for extra in _XAI_CURATED_EXTRAS:
+    for extra in _GROK_CURATED_EXTRAS:
         if extra in out:
             continue
         # Keep the headline model pinned; slot extras immediately after it.
-        insert_at = 1 if out and out[0] == _XAI_TOP_MODEL else len(out)
+        insert_at = 1 if out and out[0] == _GROK_TOP_MODEL else len(out)
         out.insert(insert_at, extra)
     return out
 
 
-def _xai_finalize_catalog(ids: list[str]) -> list[str]:
-    return _xai_promote_top(_xai_merge_curated_extras(ids))
+def _grok_finalize_catalog(ids: list[str]) -> list[str]:
+    return _grok_promote_top(_grok_merge_curated_extras(ids))
 
 
-def _xai_curated_models() -> list[str]:
-    """Offline curated floor for xAI / xAI OAuth pickers.
+def _grok_curated_models() -> list[str]:
+    """Offline curated floor for Grok / Grok OAuth pickers.
 
     Reads $HERMES_HOME/models_dev_cache.json directly (no network). Falls
-    back to ``_XAI_STATIC_FALLBACK`` when the cache is empty or unreadable.
+    back to ``_GROK_STATIC_FALLBACK`` when the cache is empty or unreadable.
     """
     try:
         from agent.models_dev import _load_disk_cache
         data = _load_disk_cache()
-        xai = data.get("xai") if isinstance(data, dict) else None
-        models = xai.get("models") if isinstance(xai, dict) else None
+        grok = data.get("xai") if isinstance(data, dict) else None
+        models = grok.get("models") if isinstance(grok, dict) else None
         if isinstance(models, dict) and models:
             ids = [mid for mid in models.keys() if isinstance(mid, str)]
             if ids:
-                return _xai_finalize_catalog(sorted(ids))
+                return _grok_finalize_catalog(sorted(ids))
     except Exception:
         # Any failure (missing file, malformed JSON, import error)
         # falls through to the static list.
         pass
-    return _xai_finalize_catalog(list(_XAI_STATIC_FALLBACK))
+    return _grok_finalize_catalog(list(_GROK_STATIC_FALLBACK))
 
 
 _PROVIDER_MODELS: dict[str, list[str]] = {
@@ -279,7 +279,7 @@ _PROVIDER_MODELS: dict[str, list[str]] = {
         "google/gemini-3.1-pro-preview",
         "google/gemini-3.8-flash",
         "google/gemini-3.7-flash",
-        # xAI
+        # Grok
         "x-ai/grok-4.6",
         # DeepSeek
         "deepseek/deepseek-v4-pro",
@@ -332,7 +332,7 @@ _PROVIDER_MODELS: dict[str, list[str]] = {
         "gpt-6-luna-pro",
     ],
     "openai-codex": _codex_curated_models(),
-    "xai-oauth": _xai_curated_models(),
+    "grok_oauth": _grok_curated_models(),
     "copilot-acp": [
         "copilot-acp",
     ],
@@ -367,7 +367,7 @@ _PROVIDER_MODELS: dict[str, list[str]] = {
         "glm-4.5",
         "glm-4.5-flash",
     ],
-    "xai": _xai_curated_models(),
+    "grok": _grok_curated_models(),
     "nvidia": [
         # NVIDIA flagship reasoning models
         "nvidia/nemotron-3-ultra-550b-a55b",
@@ -1302,7 +1302,7 @@ CANONICAL_PROVIDERS: list[ProviderEntry] = [
     ProviderEntry("openai-codex",   "ChatGPT or Codex Subscription", "ChatGPT or Codex Subscription (Sign in with your ChatGPT account, uses Codex models)"),
     ProviderEntry("openai-api",     "OpenAI API",               "OpenAI API (api.openai.com, API key)"),
     ProviderEntry("alibaba",        "Qwen Cloud",               "Qwen Cloud / DashScope (Qwen + multi-provider)"),
-    ProviderEntry("xai-oauth",      "xAI Grok OAuth (SuperGrok / Premium+)", "xAI Grok OAuth (SuperGrok / Premium+ subscription)"),
+    ProviderEntry("grok_oauth",      "Grok OAuth (SuperGrok / Premium+)", "Grok OAuth (SuperGrok / Premium+ subscription)"),
     ProviderEntry("xiaomi",         "Xiaomi MiMo",              "Xiaomi MiMo (MiMo-V2.5 and V2 models: pro, omni, flash)"),
     ProviderEntry("tencent-tokenhub", "Tencent TokenHub",       "Tencent TokenHub (Hy4 preview via tokenhub.tencentmaas.com)"),
     ProviderEntry("tencent-tokenplan", "Tencent TokenPlan",     "Tencent TokenPlan (Hy4 preview via api.lkeap.cloud.tencent.com, Anthropic Messages)"),
@@ -1313,7 +1313,7 @@ CANONICAL_PROVIDERS: list[ProviderEntry] = [
     ProviderEntry("gemini",         "Google AI Studio",         "Google AI Studio (Native Gemini API)"),
     ProviderEntry("vertex",         "Google Vertex AI",         "Google Vertex AI (Gemini via GCP; OAuth2 service account or ADC, GCP billing/quotas)"),
     ProviderEntry("deepseek",       "DeepSeek",                 "DeepSeek (V3, R1, coder, direct API)"),
-    ProviderEntry("xai",            "xAI",                      "xAI Grok (Direct API)"),
+    ProviderEntry("grok",            "Grok",                      "Grok (Direct API)"),
     ProviderEntry("zai",            "Z.AI / GLM",               "Z.AI / GLM (Zhipu direct API)"),
     ProviderEntry("kimi-coding",    "Kimi / Kimi Coding Plan",  "Kimi Coding Plan (api.kimi.com & Moonshot API)"),
     ProviderEntry("kimi-coding-cn", "Kimi / Moonshot (China)",  "Kimi / Moonshot China (Domestic direct API)"),
@@ -1382,7 +1382,7 @@ _PROVIDER_LABELS["custom"] = "Custom endpoint"  # special case: not a named prov
 PROVIDER_GROUPS: dict[str, tuple[str, str, list[str]]] = {
     "kimi":     ("Kimi / Moonshot", "Coding Plan, Moonshot global & China endpoints", ["kimi-coding", "kimi-coding-cn"]),
     "minimax":  ("MiniMax",         "Global, OAuth Coding Plan & China endpoints",     ["minimax", "minimax-oauth", "minimax-cn"]),
-    "xai":      ("xAI Grok",        "Direct API or SuperGrok / Premium+ OAuth",        ["xai", "xai-oauth"]),
+    "grok":      ("Grok",        "Direct API or SuperGrok / Premium+ OAuth",        ["grok", "grok_oauth"]),
     "google":   ("Google Gemini",   "Google AI Studio (API key)",                     ["gemini"]),
     "openai":   ("OpenAI",          "ChatGPT/Codex subscription or direct OpenAI API", ["openai-codex", "openai-api"]),
     "qwen":     ("Qwen",            "Qwen Cloud / DashScope, Coding Plan, Token Plan & Qwen CLI OAuth", ["alibaba", "alibaba-cn", "alibaba-coding-plan", "alibaba-coding-plan-cn", "alibaba-token-plan", "alibaba-token-plan-cn", "qwen-oauth"]),
@@ -1542,11 +1542,11 @@ _PROVIDER_ALIASES = {
     "aws-bedrock": "bedrock",
     "amazon-bedrock": "bedrock",
     "amazon": "bedrock",
-    "grok": "xai",
-    "xai-oauth": "xai-oauth",
-    "x-ai-oauth": "xai-oauth",
-    "x-ai": "xai",
-    "x.ai": "xai",
+    "grok": "grok",
+    "grok_oauth": "grok_oauth",
+    "x-ai-oauth": "grok_oauth",
+    "x-ai": "grok",
+    "x.ai": "grok",
     "nim": "nvidia",
     "nvidia-nim": "nvidia",
     "build-nvidia": "nvidia",
@@ -4130,7 +4130,7 @@ def _fast_mode_route_supported(
     if _is_anthropic_fast_model(model_id):
         allowed = {"anthropic": "api.anthropic.com"}
     elif is_grok_46_family(str(model_id or "")):
-        allowed = {"xai": "api.x.ai"}
+        allowed = {"grok": "api.x.ai"}
     else:
         allowed = {"openai": "api.openai.com", "openai-codex": "chatgpt.com"}
     if provider and normalize_provider(provider) not in allowed:
@@ -4150,7 +4150,7 @@ def resolve_fast_mode_overrides(
     Returns provider-appropriate overrides:
     - OpenAI models: ``{"service_tier": "priority"}`` (Priority Processing)
     - Anthropic models: ``{"speed": "fast"}`` (Anthropic Fast Mode beta)
-    - Grok 4.6: ``{"service_tier": "priority"}`` (xAI Priority Processing)
+    - Grok 4.6: ``{"service_tier": "priority"}`` (Grok Priority Processing)
 
     When ``provider``/``base_url`` are given the result is also gated on the
     route (see ``_fast_mode_route_supported``) so proxies never see the
@@ -4304,8 +4304,8 @@ _MODELS_DEV_PREFERRED: frozenset[str] = frozenset({
     "zai",
     "gemini",
     "google",
-    "xai",
-    "xai-oauth",
+    "grok",
+    "grok_oauth",
 })
 
 
@@ -4699,8 +4699,8 @@ def _provider_model_ids(provider: Optional[str], *, force_refresh: bool = False)
     curated_static = list(_PROVIDER_MODELS.get(normalized, []))
     if normalized in _MODELS_DEV_PREFERRED:
         merged = _merge_with_models_dev(normalized, curated_static)
-        if normalized in {"xai", "xai-oauth"}:
-            return _xai_finalize_catalog(merged)
+        if normalized in {"grok", "grok_oauth"}:
+            return _grok_finalize_catalog(merged)
         return merged
     return curated_static
 
@@ -7287,7 +7287,7 @@ def validate_requested_model(
         }
 
     # Providers with non-standard catalog validation — /v1/models probing is not the right path.
-    if normalized in {"openai-codex", "xai-oauth"}:
+    if normalized in {"openai-codex", "grok_oauth"}:
         try:
             catalog_models = provider_model_ids(normalized)
         except Exception:
@@ -7349,11 +7349,11 @@ def validate_requested_model(
             suggestion_text = ""
             if suggestions:
                 suggestion_text = "\n  Similar models: " + ", ".join(f"`{s}`" for s in suggestions)
-            provider_label = "OpenAI Codex" if normalized == "openai-codex" else "xAI Grok OAuth (SuperGrok / Premium+)"
+            provider_label = "OpenAI Codex" if normalized == "openai-codex" else "Grok OAuth (SuperGrok / Premium+)"
             # Plausibility gate (#45006): the soft-accept (#16172 / #19729) exists
             # for entitlement-gated *hidden* slugs the curated listing hasn't
             # caught up with — but those are always the provider's own family
-            # (openai-codex -> gpt-*; xai-oauth -> grok-*). Accepting an
+            # (openai-codex -> gpt-*; grok_oauth -> grok-*). Accepting an
             # unrelated typed name (e.g. `qwen3.5-4b`, `llama-3.1-8b`) here turns
             # what should be an actionable "did you mean --provider <x>?" error
             # into a confusing success that 400s on the next turn. Only soft-
@@ -7361,7 +7361,7 @@ def validate_requested_model(
             # rest with guidance to pin the right provider.
             _family_prefixes = {
                 "openai-codex": ("gpt-", "codex-", "o1", "o3", "o4"),
-                "xai-oauth": ("grok-",),
+                "grok_oauth": ("grok-",),
             }.get(normalized, ())
             _lower = requested_for_lookup.strip().lower()
             _plausible = (not _family_prefixes) or any(

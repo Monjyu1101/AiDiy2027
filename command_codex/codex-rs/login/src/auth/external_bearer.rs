@@ -109,13 +109,13 @@ async fn run_provider_auth_command(
     config: &ModelProviderAuthInfo,
     env: &HashMap<String, OsString>,
 ) -> io::Result<String> {
-    // AiDiy: xai_oauth は外部コマンドを起動せず、Grok の共有ログインから Rust で取り出す。
+    // AiDiy: grok_oauth は外部コマンドを起動せず、Grok の共有ログインから Rust で取り出す。
     if config.command == codex_model_provider_info::AIDIY_GROK_AUTH_COMMAND {
         return tokio::time::timeout(config.timeout(), super::aidiy_grok::grok_access_token())
             .await
             .map_err(|_| {
                 io::Error::other(format!(
-                    "xAI OAuth（grok login）のトークン取得が {} ms で終わりませんでした",
+                    "Grok OAuth（grok login）のトークン取得が {} ms で終わりませんでした",
                     config.timeout_ms.get()
                 ))
             })?;

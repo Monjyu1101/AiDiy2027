@@ -84,7 +84,7 @@ infsh app run google/gemini-2-5-flash-image --input '{"prompt": "futuristic city
 # Seedream (ByteDance)
 infsh app run bytedance/seedream-5-lite --input '{"prompt": "nature scene"}' --json
 
-# Grok Imagine (xAI)
+# Grok Imagine (Grok)
 infsh app run xai/grok-imagine-image --input '{"prompt": "abstract art"}' --json
 ```
 

@@ -37,6 +37,7 @@ class McpMessageTests(unittest.TestCase):
             stack.enter_context(patch.object(module, "CONFIG_DIR", home / "project"))
             stack.enter_context(patch.dict(module.os.environ, {"COPILOT_HOME": str(home / "copilot")}))
             for function, relative in (
+                ("get_muse_config_path", "muse/settings.json"),
                 ("get_grok_config_path", "grok/config.toml"),
                 ("get_antigravity_mcp_config_path", "antigravity.json"),
                 ("get_opencode_config_path", "opencode.json"),
@@ -79,6 +80,90 @@ class McpMessageTests(unittest.TestCase):
                 self.assertEqual(path.read_text(encoding="utf-8"), expected)
             self.assertNotIn("Codex の aidiy_", output.getvalue())
             self.assertNotIn("Grok の aidiy_", output.getvalue())
+
+    def test_muse_uses_optional_http_and_preserves_user_settings_on_repeated_setup(self):
+        with self.execution() as (module, home, _):
+            path = module.get_muse_config_path()
+            path.parent.mkdir(parents=True)
+            original = {"mcp_servers": {"my-tool": {"command": "fixture", "transport": "stdio"}}}
+            path.write_text(json.dumps(original), encoding="utf-8")
+            self.assertTrue(module.configure_clients())
+            first = json.loads(path.read_text(encoding="utf-8"))
+            self.assertTrue(module.configure_clients())
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), first)
+            servers = first["mcp_servers"]
+            self.assertEqual(servers["my-tool"], original["mcp_servers"]["my-tool"])
+            self.assertEqual(servers[module.MODULE["server_name"]], {
+                "transport": "streamable_http", "mode": "optional",
+                "url": module.MODULE["sse_url"].removesuffix("/sse") + "/mcp",
+            })
+
+    def test_muse_cleanup_removes_only_aidiy_registrations(self):
+        with self.execution() as (module, home, _):
+            path = module.get_muse_config_path()
+            original = {"model": "muse-spark-fixture", "mcp_servers": {"external": {"transport": "stdio", "command": "fixture"}}}
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps(original), encoding="utf-8")
+            self.assertTrue(module.configure_clients())
+            spec = importlib.util.spec_from_file_location("mcp_cleanup_test", ROOT / "backend_tools/_cleanup.py")
+            cleanup = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(cleanup)
+            with patch.dict(module.os.environ, {"XDG_CONFIG_HOME": str(home)}):
+                self.assertEqual(cleanup.get_muse_config_path(), path)
+            self.assertTrue(cleanup.remove_json_mcp_servers_by_prefix(path, "aidiy_", top_key=cleanup.MUSE_MCP_KEYS))
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), original)
+
+    def test_native_muse_settings_and_legacy_registrations_remain_readable(self):
+        with self.execution() as (module, _, output):
+            path = module.get_muse_config_path()
+            path.parent.mkdir(parents=True)
+            external = {"type": "streamable-http", "url": "http://localhost:9090/mcp"}
+            name = module.MODULE["server_name"]
+            native = {"schema_version": 1, "mcpServers": {"external": external}}
+            for has_legacy in (False, True):
+                settings = dict(native)
+                if has_legacy:
+                    settings["mcp_servers"] = {name: {"transport": "stdio", "command": "old", "required": True}}
+                path.write_text(json.dumps(settings), encoding="utf-8")
+                self.assertTrue(module.configure_clients())
+                first = path.read_bytes()
+                self.assertTrue(module.configure_clients())
+                self.assertEqual(path.read_bytes(), first)
+                data = json.loads(first)
+                self.assertNotIn("mcp_servers", data)
+                self.assertEqual(data["schema_version"], 1)
+                self.assertEqual(data["mcpServers"]["external"], external)
+                self.assertEqual(data["mcpServers"][name], {"transport": "streamable_http",
+                    "url": module.MODULE["sse_url"].removesuffix("/sse") + "/mcp", "mode": "optional"})
+                status = next(line for line in self.status_lines(module, output) if "(Muse Code)" in line)
+                self.assertIn("未設定0件", status)
+
+    def test_conflicting_muse_user_entries_preserve_original_file(self):
+        with self.execution() as (module, _, _):
+            path = module.get_muse_config_path()
+            path.parent.mkdir(parents=True)
+            original = json.dumps({"mcpServers": {"external": {"command": "a"}},
+                                   "mcp_servers": {"external": {"command": "b"}}})
+            path.write_text(original, encoding="utf-8")
+            self.assertFalse(module.configure_clients())
+            self.assertEqual(path.read_text(encoding="utf-8"), original)
+
+    def test_grok_home_and_muse_xdg_paths_are_shared_by_setup_and_cleanup(self):
+        module = load_setup()
+        spec = importlib.util.spec_from_file_location("cli_cleanup_paths", ROOT / "backend_tools/_cleanup.py")
+        cleanup = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cleanup)
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            grok, xdg = home / "grok custom", home / "config custom"
+            for env, expected_grok, expected_muse in (
+                ({}, home / ".grok", home / ".config"),
+                ({"GROK_HOME": str(grok), "XDG_CONFIG_HOME": str(xdg)}, grok, xdg),
+            ):
+                with patch.object(Path, "home", return_value=home), patch.dict(module.os.environ, env, clear=True):
+                    for tool in (module, cleanup):
+                        self.assertEqual(tool.get_grok_config_path(), expected_grok / "config.toml")
+                        self.assertEqual(tool.get_muse_config_path(), expected_muse / "muse/settings.json")
 
     def test_diary_uses_standard_transport_and_preserves_optional_codex_auth_only_at_same_url(self):
         with self.execution() as (module, home, _):
@@ -147,7 +232,7 @@ class McpMessageTests(unittest.TestCase):
     def test_status_missing_files_has_one_line_per_client(self):
         with self.execution() as (module, _, output):
             lines = self.status_lines(module, output)
-            self.assertEqual(len(lines), 7)
+            self.assertEqual(len(lines), 8)
             self.assertTrue(all("未設定 (ファイルなし)" in line for line in lines))
 
     def test_status_missing_sections_and_malformed_files_are_not_repeated(self):
@@ -159,7 +244,7 @@ class McpMessageTests(unittest.TestCase):
                 json_path.write_text("{broken" if invalid else "{}", encoding="utf-8")
                 toml_path.write_text("[broken" if invalid else 'model = "fixture"', encoding="utf-8")
                 lines = self.status_lines(module, output)
-                self.assertEqual(len(lines), 7)
+                self.assertEqual(len(lines), 8)
                 affected = [line for line in lines if "(Claude Code)" in line or "(Codex CLI)" in line]
                 self.assertEqual(len(affected), 2)
                 self.assertTrue(all("読み取りエラー" in line if invalid else "なし／形式不正" in line for line in affected))
@@ -168,7 +253,7 @@ class McpMessageTests(unittest.TestCase):
         with self.execution() as (module, home, output):
             self.assertTrue(module.configure_clients())
             lines = self.status_lines(module, output)
-            self.assertEqual(len(lines), 7)
+            self.assertEqual(len(lines), 8)
             total = 1 + sum(module.sys.platform in item.get("platforms", [module.sys.platform]) for item in module.MODULE["extra_servers"])
             for line in lines:
                 excluded = 1 if "(Codex CLI)" in line or "(Antigravity)" in line else 2 if "(VS Code)" in line else 0
@@ -201,7 +286,7 @@ class McpMessageTests(unittest.TestCase):
                 # TOML解析不能でも既存の書込処理と全体結果は変えない。
                 self.assertTrue(module.configure_clients())
                 lines = self.status_lines(module, output)
-                self.assertEqual(len(lines), 7)
+                self.assertEqual(len(lines), 8)
                 toml_lines = [line for line in lines if "(Codex CLI)" in line or "(Grok CLI)" in line]
                 self.assertEqual(len(toml_lines), 2)
                 self.assertTrue(all("[WARN]" in line and "設定確認をスキップ" in line for line in toml_lines))

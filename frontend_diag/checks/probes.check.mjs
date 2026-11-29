@@ -5,10 +5,10 @@
 // https://github.com/monjyu1101/AiDiy2027
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import {probe,resolveProgram,scan,catalog,expandPath} from '../diag/診断/probes.mjs';
+import {probe,resolveProgram,resolveMuseInstallation,scan,catalog,expandPath} from '../diag/診断/probes.mjs';
 
 async function fixture(code,options={}) {
  const directory=await mkdtemp(path.join(os.tmpdir(),'diag-test-'));
@@ -18,6 +18,48 @@ async function fixture(code,options={}) {
 test('missing and unsupported are separate',async()=>{
  assert.equal((await probe({id:'absent',commands:['no-such-aidiy-tool'],version_args:['--version']})).状態,'未検出');
  assert.equal((await probe({id:'other',platforms:['imaginary']})).状態,'未確認');
+});
+
+test('Muse Code は Grok Build の次にあり、公式ランチャーを起動せず3 OSの本体を検出する', async t => {
+ const entries = await catalog(), index = entries.findIndex(entry => entry.id === 'grok');
+ const muse = entries[index+1];
+ assert.equal(muse.id,'muse'); assert.equal(muse.name,'Muse Code'); assert.equal(muse.menuGroup,'CLI群');
+ assert.equal(entries[index+2].id,'opencode'); assert.equal(muse.usageTier,'cli'); assert.equal(muse.featureRequired,true);
+ const root = await mkdtemp(path.join(os.tmpdir(),'diag-muse-'));
+ t.after(() => rm(root,{recursive:true,force:true}));
+ for(const platform of ['win32','darwin','linux']){
+   const home = path.join(root,platform), windows = platform === 'win32';
+   const directory = windows ? path.join(home,'Programs','muse') : path.join(home,'.local','bin');
+   const env = {PATH:'',LOCALAPPDATA:home}, opts = {platform,env,home};
+   const version = '1.2.3-R456.7', receipt = path.join(directory,'.muse-version');
+   const cli = path.join(directory,windows?'muse.cmd':'muse');
+   assert.equal((await probe(muse,opts)).状態,'未検出');
+   await mkdir(directory,{recursive:true});
+   await writeFile(cli,'not an executable script',{mode:0o755});
+   assert.equal((await probe(muse,opts)).状態,'未確認');
+   if(windows){
+     await writeFile(path.join(directory,'.muse-launcher.ps1'),'fixture');
+     await writeFile(path.join(directory,'muse.exe'),'unrelated');
+   }
+   await writeFile(receipt,version+'\n');
+   assert.equal((await probe(muse,opts)).状態,'未確認');
+   await writeFile(path.join(directory,`muse-bin-${version}${windows?'.exe':''}`),'fixture',{mode:0o755});
+   const found = await probe(muse,opts);
+   assert.deepEqual([found.状態,found.バージョン,found.パス],['OK',version,cli]);
+   assert.equal(await resolveProgram(muse,opts), (await resolveMuseInstallation(opts)).binary);
+   const relative = path.relative(process.cwd(),directory);
+   if (!path.isAbsolute(relative)) {
+     const relativeOptions = {platform,home:root,env:{PATH:relative,MUSE_INSTALL_DIR:relative}};
+     assert.equal(await resolveProgram(muse,relativeOptions),null);
+     assert.equal((await probe(muse,relativeOptions)).状態,'未検出');
+   }
+   for(const variables of [{PATH:directory},{PATH:'',MUSE_INSTALL_DIR:directory}]){
+     const alternate = await probe(muse,{platform,home:root,env:variables});
+     assert.equal(alternate.状態,'OK'); assert.equal(alternate.パス,cli);
+   }
+   await writeFile(receipt,'../other');
+   assert.equal((await probe(muse,opts)).状態,'未確認');
+ }
 });
 test('GUI/no version and Windows wrappers only discover',async()=>{
  for(const entry of [{id:'gui',version_args:null},{id:'wrapper',version_args:['--version']}]) {
@@ -54,12 +96,68 @@ test('standard paths expand supported environment syntax',()=>{
 });
 test('catalog identifiers unique; fixed version args and source evidence required',async()=>{
  const entries=await catalog();assert.ok(entries.length>=24);assert.equal(entries[0].id,'python');assert.equal(entries[1].id,'uv');assert.equal(new Set(entries.map(e=>e.id)).size,entries.length);
- for(const entry of entries) {assert.ok(entry.sources.length);assert.ok(entry.commands.length);assert.ok(entry.version_args===null || (Array.isArray(entry.version_args)&&entry.version_args.every(v=>typeof v==='string')));}
+ for(const entry of entries) {assert.ok(entry.sources.length);if (entry.kind === 'desktop_app') {assert.deepEqual(entry.commands,[]);assert.ok(entry.paths);} else assert.ok(entry.commands.length);assert.ok(entry.version_args===null || (Array.isArray(entry.version_args)&&entry.version_args.every(v=>typeof v==='string')));}
 });
 test('Windows disk converter is not ImageMagick',async()=>{
  const directory=await mkdtemp(path.join(os.tmpdir(),'diag-convert-'));const {mkdir}=await import('node:fs/promises');
  try {const system=path.join(directory,'Windows','System32');await mkdir(system,{recursive:true});await writeFile(path.join(system,'convert.exe'),'fixture');assert.equal(await resolveProgram({id:'convert',commands:['convert']},{platform:'win32',env:{PATH:system}}),null);}
  finally {await rm(directory,{recursive:true,force:true});}
+});
+
+test('アプリは指定順で表示し、PATH に CLI だけがあっても導入済みにしない', async t => {
+ const apps = (await catalog()).filter(entry => entry.menuGroup === 'アプリ');
+ assert.deepEqual(apps.map(entry => entry.name), ['GitHub Desktop','ChatGPT','Claude Desktop','Antigravity IDE','Grok']);
+ const directory = await mkdtemp(path.join(os.tmpdir(),'diag-ai-app-'));
+ t.after(() => rm(directory,{recursive:true,force:true}));
+ for (const name of ['git.exe','gh.exe','codex.exe','claude.exe','agy.exe','grok.exe']) await writeFile(path.join(directory,name),'CLI');
+ const opts = {platform:'win32',env:{PATH:directory,LOCALAPPDATA:directory,PROGRAMFILES:directory},readWindowsApps:async()=>[]};
+ for (const app of apps) {
+   assert.equal((await probe(app,opts)).状態,'未検出',app.name);
+   assert.deepEqual(app.commands,[]);
+ }
+ const {mkdir} = await import('node:fs/promises');
+ const folder = path.join(directory,'Programs','Antigravity IDE');
+ await mkdir(folder,{recursive:true});
+ await writeFile(path.join(folder,'Antigravity IDE.exe'),'GUI');
+ assert.equal((await probe(apps[3],opts)).パス,path.join(folder,'Antigravity IDE.exe'));
+});
+
+test('Windows は現在のユーザーの GUI 登録を使い、列挙失敗・アプリの別製品の登録を区別する', async () => {
+ const apps = (await catalog()).filter(entry => entry.menuGroup === 'アプリ');
+ const records = [
+   {Name:'ChatGPT Classic',AppID:'OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0!ChatGPT'},
+   {Name:'ChatGPT',AppID:'OpenAI.Codex_2p2nqsd0c76g0!App'},
+   {Name:'Claude',AppID:'Claude_pzs8sxrjxfjjc!Claude'},
+   {Name:'Antigravity IDE',AppID:'Google.AntigravityIDE'},
+   {Name:'GitHub Desktop',AppID:'com.squirrel.GitHubDesktop.GitHubDesktop'},
+   {Name:'Grok',AppID:'Chrome._crx_'+'a'.repeat(32)},
+ ];
+ const opts = {platform:'win32',resolve:async()=>null,readWindowsApps:async()=>records};
+ const results = await scan(apps, app => probe(app,opts));
+ assert.deepEqual(results.map(row=>row.状態),['OK','OK','OK','OK','OK']);
+ const ide = apps.find(app => app.id === 'antigravity-ide');
+ const otherAntigravity = [{Name:'Antigravity',AppID:'com.google.antigravity'},{Name:'Antigravity IDE',AppID:'com.google.antigravity'}];
+ assert.equal((await probe(ide,{...opts,readWindowsApps:async()=>otherAntigravity})).状態,'未検出');
+ assert.match(results[4].説明,/ブラウザーからアプリとして登録/);
+ assert.equal((await probe(apps[4],{...opts,readWindowsApps:async()=>[{Name:'Grok',AppID:'OtherVendor.OtherProduct_123!App'}]})).状態,'未検出');
+ assert.equal(results[1].パス,'shell:AppsFolder\\'+records[1].AppID);
+ const unavailable = await probe(apps[0],{...opts,readWindowsApps:async()=>{throw Error('unavailable');}});
+ assert.equal(unavailable.状態,'未確認');
+});
+
+test('Linux の Grok はブラウザでアプリ登録されたランチャーを検出する', async t => {
+ const app = (await catalog()).find(entry=>entry.id==='grok-app');
+ const directory = await mkdtemp(path.join(os.tmpdir(),'diag-grok-app-'));
+ t.after(() => rm(directory,{recursive:true,force:true}));
+ const {mkdir} = await import('node:fs/promises');
+ const folder = path.join(directory,'applications');
+ await mkdir(folder);
+ const id = 'a'.repeat(32), file = path.join(folder,`chrome-${id}-Default.desktop`);
+ const opts = {platform:'linux',env:{XDG_DATA_HOME:directory},resolve:async()=>null};
+ await writeFile(file,'[Desktop Entry]\nName=Grok\nExec=grok --version\n');
+ assert.equal((await probe(app,opts)).状態,'未検出');
+ await writeFile(file,`[Desktop Entry]\nName=Grok\nExec=/usr/bin/google-chrome --app-id=${id}\n`);
+ assert.equal((await probe(app,opts)).パス,file);
 });
 test('coverage is pinned to complete selected-source manifest and exact catalog bytes',async()=>{
  const {readFile}=await import('node:fs/promises');const {createHash}=await import('node:crypto');
@@ -70,7 +168,7 @@ test('coverage is pinned to complete selected-source manifest and exact catalog 
  const catalogBytes=lf(await readFile(new URL('../diag/診断/catalog.json',import.meta.url)));
  assert.equal(coverage.complete,true);assert.equal(coverage.sourceTargetFiles,3333);assert.equal(coverage.scannedSourceFiles,3333);
  assert.equal(JSON.parse(manifestBytes).length,3333);assert.equal(createHash('sha256').update(manifestBytes).digest('hex'),coverage.sourceTargetManifestSha256);
- assert.equal(JSON.parse(catalogBytes).length,24);assert.equal(createHash('sha256').update(catalogBytes).digest('hex'),coverage.catalogSha256);
+ assert.equal(JSON.parse(catalogBytes).length,30);assert.equal(createHash('sha256').update(catalogBytes).digest('hex'),coverage.catalogSha256);
  for (const entry of JSON.parse(catalogBytes)) assert.ok(entry.evidence?.length && entry.evidence.every(e=>e.path && Number.isInteger(e.line) && e.line>0));
 });
 
@@ -79,13 +177,13 @@ test('menu classification keeps base minimal and all source evidence',async()=>{
  assert.deepEqual(entries.filter(e=>e.menuGroup==='ベース').map(e=>e.id),['python','uv','node','npm','npx','git','electron']);
  assert.ok(entries.every(e=>!['optional','reference'].includes(e.usageTier)));
  assert.ok(entries.every(e=>!['pip','bash','docker','curl','winget'].includes(e.id)));
- for(const e of entries) {assert.ok(['ベース','開発環境等','CLI群','その他拡張'].includes(e.menuGroup));assert.ok(e.usageTier);}
+ for(const e of entries) {assert.ok(['ベース','開発環境等','CLI群','アプリ','その他拡張'].includes(e.menuGroup));assert.ok(e.usageTier);}
  assert.equal(entries.find(e=>e.id==='ffmpeg').usageTier,'integration');
  assert.equal(entries.find(e=>e.id==='chrome').name,'Chrome');
  assert.equal(entries.find(e=>e.id==='code').name,'VS Code');
  assert.deepEqual(entries.filter(e=>e.menuGroup==='その他拡張').map(e=>e.id),['ffmpeg','ffprobe','ffplay','obs']);
  assert.equal(entries.find(e=>e.id==='codex').menuGroup,'CLI群');
- assert.deepEqual(entries.filter(e=>e.menuGroup==='CLI群').map(e=>e.id),['claude','codex','copilot','agy','agy-exe','grok','opencode','ollama','aidiy_codex']);
+ assert.deepEqual(entries.filter(e=>e.menuGroup==='CLI群').map(e=>e.id),['claude','codex','copilot','agy','agy-exe','grok','muse','opencode','ollama','aidiy_codex']);
  assert.deepEqual(entries.filter(e=>e.menuGroup==='開発環境等').map(e=>e.id),['chrome','code','rust','llvm-mingw']);
  // aidiy_codex は起動コマンドではなく、同梱ソースをコンパイルした実行ファイルの有無を診断する例外。
  assert.ok(entries.every(e=>(e.id==='aidiy_codex' || !e.id.startsWith('aidiy_')) && !['hermes','afplay','gst-launch','pwsh','edge','brave'].includes(e.id)));

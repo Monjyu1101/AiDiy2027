@@ -94,7 +94,7 @@ test('Code: 完了・停止・エラー後の遅延生パケットは新しい�
 });
 
 test('Code: モデル選択・接続通知では新しい実行とせず、state復元と全Provider・Web/拡張で同じ切替', async () => {
-  for (const host of [false, true]) for (const provider of ['aidiy_hermes', 'claude_sdk', 'claude_cli', 'copilot_cli', 'codex_cli', 'antigravity_cli', 'grok_cli', 'opencode_cli']) {
+  for (const host of [false, true]) for (const provider of ['aidiy_hermes', 'claude_sdk', 'claude_cli', 'copilot_cli', 'codex_cli', 'antigravity_cli', 'grok_cli', 'muse_cli', 'opencode_cli']) {
     const f = fixture(provider, host); try {
       await f.state({ 実行中: true, 進捗: ['再接続時に復元した本文'] }); assert.equal(f.motion(), false);
       await f.state({ モデル変更中: true }); assert.equal(f.motion(), false);

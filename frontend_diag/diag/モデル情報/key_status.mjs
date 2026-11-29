@@ -4,6 +4,8 @@
 // See LICENSE for full terms. Thank you for keeping the rules.
 // https://github.com/monjyu1101/AiDiy2027
 // 設定値を返さず、UI用の固定スキーマだけを公開する。
+import {museModels} from './muse_models.mjs';
+import {resolveMuseInstallation} from '../../../scripts/muse-installation.mjs';
 import {antigravityModels,resolveAgyOAuth} from './antigravity_models.mjs';
 import {oauthModelFallback} from './model_fallbacks.mjs';
 import {safeRouterMetadata} from '../../runtime/model_catalog.mjs';
@@ -14,7 +16,7 @@ const reason=code=>({timeout:'モデル確認がタイムアウトしました�
 const text=(value,limit=1000)=>typeof value==='string'?value.slice(0,limit):'';
 export async function getKeyStatus(options={}) {
   const resolveAgy=options.resolveAgy ?? resolveAgyOAuth;
-  const response=await (options.run || runModels)('status',undefined,{agyAvailable:async()=>Boolean(await resolveAgy())});
+  const response=await (options.run || runModels)('status',undefined,{agyAvailable:async()=>Boolean(await resolveAgy()),museAvailable:async()=>Boolean(await (options.resolveMuse ?? resolveMuseInstallation)())});
   if(response.error || !Array.isArray(response.data?.項目))return {設定状態:'確認不可',説明:reason(response.error),項目:KEY_PROVIDERS.map(p=>({id:p.id,名前:p.名前,キー名:p.キー名,設定済み:null,状態:'未実施',キー不要:false,説明:'設定有無は未確認です。',テスト可能:false,理由:reason(response.error)})),モデル:[]};
   return {設定状態:['読込済み','未作成','読込不可'].includes(response.data.設定状態)?response.data.設定状態:'読込不可',項目:KEY_PROVIDERS.map(p=>{
     const row=response.data.項目.find(r=>r && r.id===p.id) || {};
@@ -30,7 +32,11 @@ export async function testKey(id,options={}) {
     const executable=await (options.resolveAgy ?? resolveAgyOAuth)();
     return executable ? (options.readAgyModels ?? antigravityModels)({oauthOnly:true,executable,signal}) : null;
   };
-  const response=await (options.run || runModels)('test',id,{agyModels,input:options.publicCache || {公開モデル:{},公開状態:'未取得'},signal:options.signal,onState:options.onState});
+  const readMuse=async signal=>{
+    const installation=await (options.resolveMuse ?? resolveMuseInstallation)();
+    return installation ? (options.readMuseModels ?? museModels)({installation,signal}) : null;
+  };
+  const response=await (options.run || runModels)('test',id,{agyModels,museModels:readMuse,input:options.publicCache || {公開モデル:{},公開状態:'未取得'},signal:options.signal,onState:options.onState});
   if(response.error)return {...result,説明:reason(response.error)};
   const data=response.data;
   if(!data || data.id!==id || !['未実施','OK','NG','PASS'].includes(data.状態) || !Array.isArray(data.モデル))return {...result,説明:reason('invalid')};

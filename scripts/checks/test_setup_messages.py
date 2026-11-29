@@ -51,7 +51,7 @@ class SetupMessageTests(unittest.TestCase):
 
     def test_install_path_keeps_one_existing_header_without_skip_section(self):
         module = load("")
-        with patch.object(module, "check_npm_installed", return_value=True), patch.object(module, "npm_command", return_value="npm"), patch.object(module, "prepare_antigravity_installer", return_value=(None, None)), patch.object(module, "prepare_grok_build_installer", return_value=(None, None)), patch.object(module.subprocess, "Popen") as popen, contextlib.redirect_stdout(io.StringIO()) as output:
+        with patch.object(module, "check_npm_installed", return_value=True), patch.object(module, "npm_command", return_value="npm"), patch.object(module, "prepare_antigravity_installer", return_value=(None, None)), patch.object(module, "prepare_grok_build_installer", return_value=(None, None)), patch.object(module, "prepare_muse_installer", return_value=(None, None)), patch.object(module.subprocess, "Popen") as popen, contextlib.redirect_stdout(io.StringIO()) as output:
             module.setup_common_global_tools({"common_python_upgrade": False, "common_npm_install": True})
         clean = re.sub(r"\x1b\[[0-9;]*m", "", output.getvalue())
         self.assertEqual(clean.count("AI CLI: 導入開始"), 1)

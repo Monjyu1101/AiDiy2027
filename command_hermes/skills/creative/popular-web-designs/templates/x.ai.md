@@ -1,4 +1,4 @@
-# Design System: xAI
+# Design System: Grok
 
 
 > **AiDiy Hermes — Implementation Notes**
@@ -15,9 +15,9 @@
 
 ## 1. Visual Theme & Atmosphere
 
-xAI's website is a masterclass in dark-first, monospace-driven brutalist minimalism -- a design system that feels like it was built by engineers who understand that restraint is the ultimate form of sophistication. The entire experience is anchored to an almost-black background (`#1f2228`) with pure white text (`#ffffff`), creating a high-contrast, terminal-inspired aesthetic that signals deep technical credibility. There are no gradients, no decorative illustrations, no color accents competing for attention. This is a site that communicates through absence.
+Grok's website is a masterclass in dark-first, monospace-driven brutalist minimalism -- a design system that feels like it was built by engineers who understand that restraint is the ultimate form of sophistication. The entire experience is anchored to an almost-black background (`#1f2228`) with pure white text (`#ffffff`), creating a high-contrast, terminal-inspired aesthetic that signals deep technical credibility. There are no gradients, no decorative illustrations, no color accents competing for attention. This is a site that communicates through absence.
 
-The typographic system is split between two carefully chosen typefaces. `GeistMono` (Vercel's monospace font) handles display-level headlines at an extraordinary 320px with weight 300, and also serves as the button typeface in uppercase with tracked-out letter-spacing (1.4px). `universalSans` handles all body and secondary heading text with a clean, geometric sans-serif voice. The monospace-as-display-font choice is the defining aesthetic decision -- it positions xAI not as a consumer product but as infrastructure, as something built by people who live in terminals.
+The typographic system is split between two carefully chosen typefaces. `GeistMono` (Vercel's monospace font) handles display-level headlines at an extraordinary 320px with weight 300, and also serves as the button typeface in uppercase with tracked-out letter-spacing (1.4px). `universalSans` handles all body and secondary heading text with a clean, geometric sans-serif voice. The monospace-as-display-font choice is the defining aesthetic decision -- it positions Grok not as a consumer product but as infrastructure, as something built by people who live in terminals.
 
 The spacing system operates on an 8px base grid with values concentrated at the small end (4px, 8px, 24px, 48px), reflecting a dense, information-focused layout philosophy. Border radius is minimal -- the site barely rounds anything, maintaining sharp, architectural edges. There are no decorative shadows, no gradients, no layered elevation. Depth is communicated purely through contrast and whitespace.
 
@@ -34,7 +34,7 @@ The spacing system operates on an 8px base grid with values concentrated at the 
 ## 2. Color Palette & Roles
 
 ### Primary
-- **Pure White** (`#ffffff`): The singular text color, link color, and all foreground elements. In xAI's system, white is not a background -- it is the voice.
+- **Pure White** (`#ffffff`): The singular text color, link color, and all foreground elements. In Grok's system, white is not a background -- it is the voice.
 - **Dark Background** (`#1f2228`): The canvas. A warm near-black with a subtle blue undertone (not pure black, not neutral gray). This specific hue prevents the harsh eye strain of `#000000` while maintaining deep darkness.
 
 ### Interactive
@@ -113,7 +113,7 @@ The spacing system operates on an 8px base grid with values concentrated at the 
 - Background: `rgba(255, 255, 255, 0.03)` or transparent
 - Border: `1px solid rgba(255, 255, 255, 0.1)`
 - Radius: 0px (sharp) or 4px (subtle)
-- Shadow: none -- xAI does not use box shadows
+- Shadow: none -- Grok does not use box shadows
 - Hover: border shifts to `rgba(255, 255, 255, 0.2)`
 
 ### Navigation
@@ -147,7 +147,7 @@ The spacing system operates on an 8px base grid with values concentrated at the 
 ### Spacing System
 - Base unit: 8px
 - Scale: 4px, 8px, 24px, 48px
-- The scale is deliberately sparse -- xAI avoids granular spacing distinctions, preferring large jumps that create clear visual hierarchy through whitespace alone
+- The scale is deliberately sparse -- Grok avoids granular spacing distinctions, preferring large jumps that create clear visual hierarchy through whitespace alone
 
 ### Grid & Container
 - Max content width: approximately 1200px
@@ -157,7 +157,7 @@ The spacing system operates on an 8px base grid with values concentrated at the 
 - Full-width dark sections maintain the single dark background throughout
 
 ### Whitespace Philosophy
-- **Extreme generosity**: xAI uses vast amounts of whitespace. The 320px headline with 48px+ surrounding padding creates a sense of emptiness that is itself a design statement -- the content is so important it needs room to breathe.
+- **Extreme generosity**: Grok uses vast amounts of whitespace. The 320px headline with 48px+ surrounding padding creates a sense of emptiness that is itself a design statement -- the content is so important it needs room to breathe.
 - **Vertical rhythm over horizontal density**: Content stacks vertically with large gaps between sections rather than packing horizontally. This creates a scroll-driven experience that feels deliberate and cinematic.
 - **No visual noise**: The absence of decorative elements, borders between sections, and color variety means whitespace is the primary structural tool.
 
@@ -180,7 +180,7 @@ The spacing system operates on an 8px base grid with values concentrated at the 
 | Active (Level 3) | `1px solid rgba(255,255,255,0.2)` border | Hover states, active elements |
 | Focus (Accessibility) | `ring` with `rgb(59,130,246)/0.5` | Keyboard focus indicator |
 
-**Elevation Philosophy**: xAI rejects the conventional shadow-based elevation system entirely. There are no box-shadows anywhere on the site. Instead, depth is communicated through three mechanisms: (1) opacity-based borders that brighten on interaction, creating a sense of elements "activating" rather than lifting; (2) extremely subtle background opacity shifts (`0.03` to `0.08`) that create barely-perceptible surface differentiation; and (3) the massive scale contrast between the 320px display type and 16px body text, which creates typographic depth. This is elevation through contrast and opacity, not through simulated light and shadow.
+**Elevation Philosophy**: Grok rejects the conventional shadow-based elevation system entirely. There are no box-shadows anywhere on the site. Instead, depth is communicated through three mechanisms: (1) opacity-based borders that brighten on interaction, creating a sense of elements "activating" rather than lifting; (2) extremely subtle background opacity shifts (`0.03` to `0.08`) that create barely-perceptible surface differentiation; and (3) the massive scale contrast between the 320px display type and 16px body text, which creates typographic depth. This is elevation through contrast and opacity, not through simulated light and shadow.
 
 ## 7. Do's and Don'ts
 
@@ -195,11 +195,11 @@ The spacing system operates on an 8px base grid with values concentrated at the 
 - Use universalSans for all body and reading text at 16px/1.5
 
 ### Don't
-- Don't use box-shadows -- xAI has zero shadow elevation
+- Don't use box-shadows -- Grok has zero shadow elevation
 - Don't introduce color accents beyond white and the dark background -- the monochromatic palette is sacred
 - Don't use large border-radius (8px+, pill shapes) -- the sharp edge is intentional
 - Don't use bold weights (600-700) for headlines -- weight 300-400 only
-- Don't brighten elements on hover -- xAI dims to `0.5` opacity instead
+- Don't brighten elements on hover -- Grok dims to `0.5` opacity instead
 - Don't add decorative gradients, illustrations, or color blocks
 - Don't use proportional fonts for buttons -- GeistMono uppercase is mandatory
 - Don't use colored status indicators unless absolutely necessary -- keep everything in the white/dark spectrum

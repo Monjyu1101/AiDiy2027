@@ -10,6 +10,7 @@ import {join} from 'node:path';
 import {access} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {resolveAgyOAuth} from '../../frontend_diag/diag/モデル情報/antigravity_models.mjs';
+import {resolveMuseInstallation} from '../../scripts/muse-installation.mjs';
 const root=fileURLToPath(new URL('../../',import.meta.url));
 // HTTPの通常code_agents/runには読取専用境界がないため使わない。
 // セットアップ済みPythonから既存CLI読取専用オプションを固定した入口だけを呼ぶ。
@@ -34,7 +35,9 @@ export async function runNavigationAgent({project,prompt,signal,selection}){
 // 常駐Tools/Coreへの接続は要求しない。ローカル実行依存だけを確認する。
 export async function navigationAvailability(selection){
  try{await access(join(root,'backend_tools','.venv',process.platform==='win32'?'Scripts/python.exe':'bin/python'));}catch{return {available:false,reason:'Navi用のPython環境が見つかりません。セットアップ後に再確認してください。'};}
- if(selection.provider==='aidiy_hermes'){
+ if(selection.provider==='muse_cli'){
+  if (!await resolveMuseInstallation()) return {available:false,reason:'Muse Code 本体が見つかりません。導入状況を確認してください。'};
+ }else if(selection.provider==='aidiy_hermes'){
   try{await access(join(root,'command_hermes','prediction_main.py'));await access(join(root,'command_hermes','.venv',process.platform==='win32'?'Scripts/python.exe':'bin/python'));}catch{return {available:false,reason:'Hermesの実行環境が見つかりません。セットアップ後に再確認してください。'};}
  }else if(selection.provider==='aidiy_codex'){
   // command_codex/_compile.py が配置する実行ファイルだけを使う（PATH 上の同名は使わない）。

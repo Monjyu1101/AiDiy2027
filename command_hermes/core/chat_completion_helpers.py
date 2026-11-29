@@ -2078,7 +2078,7 @@ def _build_api_kwargs_for_mode(agent, api_messages: list, tools_for_api: list | 
         _ct = agent._get_transport()
         from agent.codex_responses_adapter import classify_responses_route
 
-        is_codex_backend, is_xai_responses, is_github_responses = (
+        is_codex_backend, is_grok_responses, is_github_responses = (
             classify_responses_route(agent)
         )
         _msgs_for_codex = agent._prepare_messages_for_non_vision_model(api_messages)
@@ -2090,11 +2090,11 @@ def _build_api_kwargs_for_mode(agent, api_messages: list, tools_for_api: list | 
         _context_management = native_compaction_context_management(
             agent,
             is_codex_backend=is_codex_backend,
-            is_xai_responses=is_xai_responses,
+            is_grok_responses=is_grok_responses,
             is_github_responses=is_github_responses,
         )
 
-        # xAI's /responses endpoint rejects ``pattern`` and ``format`` keywords
+        # Grok's /responses endpoint rejects ``pattern`` and ``format`` keywords
         # in tool schemas (HTTP 400 "Invalid arguments passed to the model").
         # Most commonly hit when MCP-derived tools carry JSON Schema validation
         # keywords through. Strip them before building kwargs. See #27197.
@@ -2105,12 +2105,12 @@ def _build_api_kwargs_for_mode(agent, api_messages: list, tools_for_api: list | 
         # Deep-copy ``tools_for_api`` before sanitizing: the sanitizers
         # mutate in place (documented contract on ``strip_slash_enum`` /
         # ``strip_pattern_and_format``), and ``tools_for_api`` is a direct
-        # reference to ``agent.tools``.  Without the copy, the first xAI
+        # reference to ``agent.tools``.  Without the copy, the first Grok
         # request permanently strips constraints from the shared per-agent
-        # tool registry — every subsequent non-xAI call from the same
+        # tool registry — every subsequent non-Grok call from the same
         # agent (auxiliary task routed to Anthropic, OpenRouter fallback,
         # main-model swap) sees the already-stripped schema.  See #27907.
-        if is_xai_responses:
+        if is_grok_responses:
             try:
                 import copy as _copy
                 from tools.schema_sanitizer import (
@@ -2122,7 +2122,7 @@ def _build_api_kwargs_for_mode(agent, api_messages: list, tools_for_api: list | 
                 tools_for_api, _ = strip_slash_enum(tools_for_api)
             except Exception as exc:
                 logger.warning(
-                    "%s⚠️ Failed to sanitize tool schemas for xAI: %s",
+                    "%s⚠️ Failed to sanitize tool schemas for Grok: %s",
                     getattr(agent, "log_prefix", ""), exc,
                 )
 
@@ -2140,7 +2140,7 @@ def _build_api_kwargs_for_mode(agent, api_messages: list, tools_for_api: list | 
             provider=getattr(agent, "provider", None),
             is_github_responses=is_github_responses,
             is_codex_backend=is_codex_backend,
-            is_xai_responses=is_xai_responses,
+            is_grok_responses=is_grok_responses,
             github_reasoning_extra=agent._github_models_reasoning_extra_body() if is_github_responses else None,
             replay_encrypted_reasoning=bool(
                 getattr(agent, "_codex_reasoning_replay_enabled", True)
@@ -2151,7 +2151,7 @@ def _build_api_kwargs_for_mode(agent, api_messages: list, tools_for_api: list | 
     # ── chat_completions (default) ─────────────────────────────────────
     _ct = agent._get_transport()
 
-    # xAI's chat-completions endpoint reserves the function name
+    # Grok's chat-completions endpoint reserves the function name
     # ``tool_search`` for its native server-side tool and rejects the whole
     # request when the client Tool Search bridge declares it (HTTP 400
     # "The function name tool_search is reserved for the tool_search tool",
@@ -2160,9 +2160,9 @@ def _build_api_kwargs_for_mode(agent, api_messages: list, tools_for_api: list | 
     # declaration to an alias; normalize_response maps model calls back.
     # Deep-copy first (the #27907 in-place-mutation lesson): tools_for_api
     # aliases agent.tools, and renaming in place would corrupt the shared
-    # per-agent tool registry for every later non-xAI request.
-    _is_xai_chat = (
-        agent.provider in {"xai", "xai-oauth"}
+    # per-agent tool registry for every later non-Grok request.
+    _is_grok_chat = (
+        agent.provider in {"grok", "grok_oauth"}
         or agent._base_url_hostname == "api.x.ai"
     )
     # Reset request-local alias provenance for THIS request; the rewrite
@@ -2171,12 +2171,12 @@ def _build_api_kwargs_for_mode(agent, api_messages: list, tools_for_api: list | 
     # could reverse-map a name this request never aliased.
     if _ct is not None and hasattr(_ct, "_last_wire_aliases"):
         _ct._last_wire_aliases = {}
-    if _is_xai_chat and tools_for_api:
+    if _is_grok_chat and tools_for_api:
         try:
-            import copy as _copy_xai
+            import copy as _copy_grok
 
             from agent.transports.chat_completions import (
-                _rename_tool_search_bridge_for_xai,
+                _rename_tool_search_bridge_for_grok,
             )
 
             _has_bridge = any(
@@ -2185,17 +2185,17 @@ def _build_api_kwargs_for_mode(agent, api_messages: list, tools_for_api: list | 
                 if isinstance(t, dict)
             )
             if _has_bridge:
-                tools_for_api = _copy_xai.deepcopy(tools_for_api)
-                tools_for_api, _xai_alias_map = _rename_tool_search_bridge_for_xai(
+                tools_for_api = _copy_grok.deepcopy(tools_for_api)
+                tools_for_api, _grok_alias_map = _rename_tool_search_bridge_for_grok(
                     tools_for_api
                 )
                 # Record provenance so normalize_response reverses ONLY the
                 # aliases this request put on the wire.
                 if _ct is not None:
-                    _ct._last_wire_aliases = _xai_alias_map
+                    _ct._last_wire_aliases = _grok_alias_map
         except Exception as exc:
             logger.warning(
-                "%s⚠️ Failed to alias tool_search bridge for xAI: %s",
+                "%s⚠️ Failed to alias tool_search bridge for Grok: %s",
                 getattr(agent, "log_prefix", ""), exc,
             )
 
@@ -5512,7 +5512,7 @@ def interruptible_streaming_api_call(agent, api_kwargs: dict, *, on_first_delta=
             _stream_stale_timeout = _stream_stale_timeout_base
         # Reasoning-model floor: known reasoning models (Nemotron 3 Ultra,
         # OpenAI o1/o3, Anthropic Opus 4.x thinking, DeepSeek R1, Qwen QwQ,
-        # xAI Grok reasoning, etc.) routinely exceed the default 180s chat-
+        # Grok reasoning, etc.) routinely exceed the default 180s chat-
         # model threshold during their thinking phase.  The cloud gateway
         # upstream kills the socket first, surfacing as BrokenPipeError.
         # Raises the floor only — never overrides explicit user config

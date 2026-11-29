@@ -190,21 +190,26 @@ async function removeReceipt(group,proof,env,io){
   await io.unlink(win.join(receiptRoot(env),`${group}.json`));
 }
 
+export async function officialWinget({env,run,resolve=resolveProgram,io=filesystem}){
+  const alias=join(environment(env,'LOCALAPPDATA'),'Microsoft','WindowsApps','winget.exe');
+  let executable=await resolve({id:'winget',commands:['winget.exe'],paths:{win32:['$LOCALAPPDATA/Microsoft/WindowsApps/winget.exe']}},{env,platform:'win32'});
+  // App Installer の実行エイリアスは stat が EACCES になる場合がある。
+  if(!executable&&alias){try{const info=await io.lstat(alias);if(info.isFile()||info.isSymbolicLink())executable=alias;}catch{}}
+  if(!executable||!same(executable,alias))throw failure('標準の winget が見つかりません。Windows の App Installer を確認してください。');
+  const sourceRead=await readCommand(run,executable,['source','export','--name','winget','--disable-interactivity'],env);
+  if(!commandOK(sourceRead.result))throw failure('winget の配布元を確認できません。利用規約や権限を確認してください。');
+  const source=JSON.parse(sourceRead.text);
+  if(source.Name!=='winget'||(source.Argument??source.Arg)!==SOURCE_URL||source.Type!=='Microsoft.PreIndexed.Package'||source.Identifier!==SOURCE)throw failure('winget という名前の配布元が公式と一致しないため、自動操作しません。');
+  return executable;
+}
+
 export async function inspectWinget({entries=[],env=process.env,platform=process.platform,run,resolve=resolveProgram,io=filesystem}={}){
   const supported=entries.filter(entry=>packageFor(entry.id)),disabled=reason=>({items:supported.map(entry=>({...baseFor(entry.id),操作:[],理由:reason})),context:null});
   if(!supported.length)return {items:[],context:null};
   if(platform!=='win32')return disabled('winget による操作は Windows 専用です。');
   if(typeof run!=='function')return disabled('winget の実行環境を確認できません。');
   try{
-    let executable=await resolve({id:'winget',commands:['winget.exe'],paths:{win32:['$LOCALAPPDATA/Microsoft/WindowsApps/winget.exe']}},{env,platform});
-    const alias=join(environment(env,'LOCALAPPDATA'),'Microsoft','WindowsApps','winget.exe');
-    // App Installer の実行エイリアスは stat が EACCES になり探索で見つからない。標準位置だけ lstat で存在を確認して使う。
-    if(!executable&&alias){try{const info=await io.lstat(alias);if(info.isFile()||info.isSymbolicLink())executable=alias;}catch{}}
-    if(!executable||!same(executable,alias))return disabled('標準の winget が見つかりません。Windows の App Installer を確認してください。');
-    const sourceRead=await readCommand(run,executable,['source','export','--name','winget','--disable-interactivity'],env);
-    if(!commandOK(sourceRead.result))return disabled('winget の配布元を確認できません。利用規約や権限を確認してください。');
-    const source=JSON.parse(sourceRead.text);
-    if(source.Name!=='winget'||(source.Argument??source.Arg)!==SOURCE_URL||source.Type!=='Microsoft.PreIndexed.Package'||source.Identifier!==SOURCE)return disabled('winget という名前の配布元が公式と一致しないため、自動操作しません。');
+    const executable=await officialWinget({env,run,resolve,io});
     const system=environment(env,'SystemRoot');if(!absolute(system))return disabled('Windows の標準システムパスを確認できません。');
     const metadataRead=await readCommand(run,win.join(system,'System32','WindowsPowerShell','v1.0','powershell.exe'),['-NoLogo','-NoProfile','-NonInteractive','-Command',WINGET_INSPECTION_SCRIPT],env);
     if(!commandOK(metadataRead.result))return disabled('Windows の導入元と実行中プロセスを確認できません。');
@@ -251,7 +256,7 @@ export async function inspectWinget({entries=[],env=process.env,platform=process
     const context=Object.freeze({executable,lockKey:win.join(system,'AiDiy-winget-package-management'),evidence});
     contexts.set(context,{env,io,entries,resolve,run,refresh:(reader=run)=>inspectWinget({entries,env,platform,run:reader,resolve,io})});
     return {items,context};
-  }catch{return disabled('winget の導入元を安全に確認できません。Windows の権限と登録情報を確認してください。');}
+  }catch(error){return disabled(error.status===409?error.message:'winget の導入元を安全に確認できません。Windows の権限と登録情報を確認してください。');}
 }
 
 export async function executeWinget(entry,action,context,{env,platform=process.platform,run,signal,timeout=300000,onData=()=>{},onUncertain=()=>{}}={}){

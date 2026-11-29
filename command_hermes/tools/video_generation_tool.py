@@ -213,7 +213,7 @@ def _missing_provider_error(configured: Optional[str]) -> str:
         ))
     msg = (
         "No video generation backend is configured. Run `hermes tools` → "
-        "Video Generation to enable one (xAI, FAL, or Google Veo)."
+        "Video Generation to enable one (Grok, FAL, or Google Veo)."
     )
     return json.dumps(error_response(
         error=msg, error_type="no_provider_configured",
@@ -490,7 +490,7 @@ def _build_dynamic_video_schema() -> Dict[str, Any]:
     elif not can_i2v:
         parts.append("- text-to-video only (no image input)")
 
-    if provider.name == "xai":
+    if provider.name == "grok":
         parts.append(
             "- chaining: for edit/extend pass the public HTTPS MP4 in `video` "
             "or `public_url` from the prior Imagine result (files-cdn). For "
@@ -498,9 +498,9 @@ def _build_dynamic_video_schema() -> Dict[str, Any]:
             "same way"
         )
         try:
-            from tools.xai_http import xai_storage_notice_text
+            from tools.grok_http import grok_storage_notice_text
 
-            notice = xai_storage_notice_text("video_gen")
+            notice = grok_storage_notice_text("video_gen")
         except Exception:
             notice = ""
         if notice:

@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""X Search tool backed by xAI's built-in ``x_search`` Responses API tool.
+"""X Search tool backed by Grok's built-in ``x_search`` Responses API tool.
 
 Authentication
 --------------
-The tool registers when **either** xAI credential path is available:
+The tool registers when **either** Grok credential path is available:
 
 * ``XAI_API_KEY`` is set in ``~/.hermes/.env`` or the process environment
-  (paid xAI API key), OR
-* The user is signed in via xAI Grok OAuth — SuperGrok subscription —
-  i.e. ``hermes auth add xai-oauth`` has been run and the stored refresh
+  (paid Grok API key), OR
+* The user is signed in via Grok OAuth — SuperGrok subscription —
+  i.e. ``hermes auth add grok_oauth`` has been run and the stored refresh
   token still works.
 
 Credential preference at call time uses
-:func:`tools.xai_http.resolve_xai_http_credentials` with
+:func:`tools.grok_http.resolve_grok_http_credentials` with
 ``prefer_api_key=True``: an explicit ``XAI_API_KEY`` wins when configured
 (x_search is API-metered; the subscription OAuth bearer answers
 ``/v1/responses`` in a degraded no-citation mode — #88040), with SuperGrok
@@ -23,7 +23,7 @@ non-empty.
 
 Defensive output
 ----------------
-The tool surfaces two additional signals beyond xAI's raw response so callers
+The tool surfaces two additional signals beyond Grok's raw response so callers
 can tell a real citation-backed answer from an unsourced one:
 
 * ``from_date`` / ``to_date`` are validated client-side before the HTTP call.
@@ -34,7 +34,7 @@ can tell a real citation-backed answer from an unsourced one:
   tomorrow".
 * Successful responses carry ``degraded`` and ``degraded_reason`` fields.
   ``degraded`` is ``True`` when any narrowing filter (handles or dates) was
-  active AND xAI returned no citations in either the top-level ``citations``
+  active AND Grok returned no citations in either the top-level ``citations``
   array or the inline ``url_citation`` annotations. In that case the
   ``answer`` came from the model's own knowledge rather than the X index,
   and the caller should treat the result as unsourced.
@@ -54,11 +54,11 @@ from typing import Any, Dict, List, Optional, Tuple
 import requests
 
 from tools.registry import registry, tool_error
-from tools.xai_http import hermes_xai_user_agent, resolve_xai_http_credentials
+from tools.grok_http import hermes_grok_user_agent, resolve_grok_http_credentials
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_XAI_BASE_URL = "https://api.x.ai/v1"
+DEFAULT_GROK_BASE_URL = "https://api.x.ai/v1"
 DEFAULT_X_SEARCH_MODEL = "grok-4.5"
 DEFAULT_X_SEARCH_TIMEOUT_SECONDS = 180
 DEFAULT_X_SEARCH_RETRIES = 2
@@ -122,10 +122,10 @@ def _get_x_search_retries() -> int:
 # Credential resolution
 # ---------------------------------------------------------------------------
 
-def _resolve_xai_bearer() -> Tuple[str, str, str]:
+def _resolve_grok_bearer() -> Tuple[str, str, str]:
     """Return ``(api_key, base_url, source)``.
 
-    ``source`` is one of ``"xai-oauth"`` or ``"xai"`` so callers (and tests)
+    ``source`` is one of ``"grok_oauth"`` or ``"grok"`` so callers (and tests)
     can tell which credential path won. Raises ``RuntimeError`` if no usable
     credential is available — the registered :func:`check_x_search_requirements`
     gate makes that case unreachable in normal operation, but the runtime
@@ -140,28 +140,28 @@ def _resolve_xai_bearer() -> Tuple[str, str, str]:
     key first — same root cause as the TTS fix for #87045 (#87081) —
     keeping OAuth as the fallback when no API key is configured.
     """
-    creds = resolve_xai_http_credentials(prefer_api_key=True)
+    creds = resolve_grok_http_credentials(prefer_api_key=True)
     api_key = str(creds.get("api_key") or "").strip()
     if not api_key:
         raise RuntimeError(
-            "No xAI credentials available. Run `hermes auth add xai-oauth` "
+            "No Grok credentials available. Run `hermes auth add grok_oauth` "
             "to sign in with your SuperGrok subscription, or set XAI_API_KEY."
         )
-    base_url = str(creds.get("base_url") or DEFAULT_XAI_BASE_URL).strip().rstrip("/")
-    source = str(creds.get("provider") or "xai")
+    base_url = str(creds.get("base_url") or DEFAULT_GROK_BASE_URL).strip().rstrip("/")
+    source = str(creds.get("provider") or "grok")
     return api_key, base_url, source
 
 
 def check_x_search_requirements() -> bool:
-    """Return True when xAI credentials are available AND valid.
+    """Return True when Grok credentials are available AND valid.
 
-    ``resolve_xai_http_credentials`` calls
-    :func:`hermes_cli.auth.resolve_xai_oauth_runtime_credentials` which
+    ``resolve_grok_http_credentials`` calls
+    :func:`hermes_cli.auth.resolve_grok_oauth_runtime_credentials` which
     auto-refreshes the OAuth access token if it's expiring; a successful
     return therefore implies a usable bearer.
     """
     try:
-        creds = resolve_xai_http_credentials()
+        creds = resolve_grok_http_credentials()
         return bool(str(creds.get("api_key") or "").strip())
     except Exception:
         return False
@@ -185,7 +185,7 @@ def _normalize_handles(handles: Optional[List[str]], field_name: str) -> List[st
 def _parse_iso_date(value: str, field_name: str) -> date:
     """Parse a strict YYYY-MM-DD string into a ``date``.
 
-    xAI accepts any string in the ``from_date``/``to_date`` slots and silently
+    Grok accepts any string in the ``from_date``/``to_date`` slots and silently
     returns an answer with no citations when the value is malformed or refers
     to a window where no posts can exist. That behavior burns a billable API
     call and produces a confident-sounding fluff answer that's hard for callers
@@ -202,7 +202,7 @@ def _parse_iso_date(value: str, field_name: str) -> date:
 
 
 def _validate_date_range(from_date: str, to_date: str) -> None:
-    """Validate ``from_date`` / ``to_date`` before they reach xAI.
+    """Validate ``from_date`` / ``to_date`` before they reach Grok.
 
     Rules:
       * Either field, if non-empty, must parse as ``YYYY-MM-DD``.
@@ -312,7 +312,7 @@ def x_search_tool(
         return tool_error("query is required for x_search")
 
     try:
-        api_key, base_url, source = _resolve_xai_bearer()
+        api_key, base_url, source = _resolve_grok_bearer()
     except RuntimeError as exc:
         return tool_error(str(exc))
 
@@ -370,7 +370,7 @@ def x_search_tool(
                     headers={
                         "Authorization": f"Bearer {api_key}",
                         "Content-Type": "application/json",
-                        "User-Agent": hermes_xai_user_agent(),
+                        "User-Agent": hermes_grok_user_agent(),
                     },
                     json=payload,
                     timeout=timeout_seconds,
@@ -410,7 +410,7 @@ def x_search_tool(
 
         # Degraded-result detection.
         #
-        # xAI returns 200 OK with a synthesized answer even when its X index
+        # Grok returns 200 OK with a synthesized answer even when its X index
         # has no posts matching the caller's narrowing filters. The answer
         # then comes from the model's training data, which is misleading
         # because it looks identical to a real, citation-backed result. When
@@ -436,7 +436,7 @@ def x_search_tool(
         return json.dumps(
             {
                 "success": True,
-                "provider": "xai",
+                "provider": "grok",
                 "credential_source": source,
                 "tool": "x_search",
                 "model": payload["model"],
@@ -454,7 +454,7 @@ def x_search_tool(
         return json.dumps(
             {
                 "success": False,
-                "provider": "xai",
+                "provider": "grok",
                 "tool": "x_search",
                 "error": _http_error_message(e),
                 "error_type": type(e).__name__,
@@ -466,9 +466,9 @@ def x_search_tool(
         return json.dumps(
             {
                 "success": False,
-                "provider": "xai",
+                "provider": "grok",
                 "tool": "x_search",
-                "error": f"xAI x_search timed out after {_get_x_search_timeout_seconds()} seconds",
+                "error": f"Grok x_search timed out after {_get_x_search_timeout_seconds()} seconds",
                 "error_type": type(e).__name__,
             },
             ensure_ascii=False,
@@ -478,7 +478,7 @@ def x_search_tool(
         return json.dumps(
             {
                 "success": False,
-                "provider": "xai",
+                "provider": "grok",
                 "tool": "x_search",
                 "error": str(e),
                 "error_type": type(e).__name__,
@@ -490,13 +490,13 @@ def x_search_tool(
 X_SEARCH_SCHEMA = {
     "name": "x_search",
     "description": (
-        "Search X (Twitter) posts, profiles, and threads using xAI's built-in "
+        "Search X (Twitter) posts, profiles, and threads using Grok's built-in "
         "X Search tool. Read-only discovery only: use this for current "
         "discussion, reactions, or claims on public X rather than general web "
         "pages. Do not use it to post, reply, like, DM, upload media, delete, "
         "or inspect the user's authenticated X account — those require a "
         "separate authenticated X API surface outside this tool. Available "
-        "when xAI credentials are configured (SuperGrok OAuth or XAI_API_KEY)."
+        "when Grok credentials are configured (SuperGrok OAuth or XAI_API_KEY)."
     ),
     "parameters": {
         "type": "object",
@@ -525,12 +525,12 @@ X_SEARCH_SCHEMA = {
             },
             "enable_image_understanding": {
                 "type": "boolean",
-                "description": "Whether xAI should analyze images attached to matching X posts.",
+                "description": "Whether Grok should analyze images attached to matching X posts.",
                 "default": False,
             },
             "enable_video_understanding": {
                 "type": "boolean",
-                "description": "Whether xAI should analyze videos attached to matching X posts.",
+                "description": "Whether Grok should analyze videos attached to matching X posts.",
                 "default": False,
             },
         },

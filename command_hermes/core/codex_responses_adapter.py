@@ -1,7 +1,7 @@
 """Codex Responses API adapter.
 
 Pure format-conversion and normalization logic for the OpenAI Responses API
-(used by OpenAI Codex, xAI, GitHub Models, and other Responses-compatible endpoints).
+(used by OpenAI Codex, Grok, GitHub Models, and other Responses-compatible endpoints).
 
 Extracted from run_agent.py to isolate Responses API-specific logic from the
 core agent loop. All functions are stateless — they operate on the data passed
@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 def _classify_responses_issuer(
     *,
-    is_xai_responses: bool = False,
+    is_grok_responses: bool = False,
     is_github_responses: bool = False,
     is_codex_backend: bool = False,
     base_url: Optional[str] = None,
@@ -35,14 +35,14 @@ def _classify_responses_issuer(
     """Stable identifier for the Responses endpoint that mints encrypted_content.
 
     ``reasoning.encrypted_content`` is sealed to the endpoint that issued it:
-    replaying a Codex-minted blob against xAI (or vice versa) deterministically
+    replaying a Codex-minted blob against Grok (or vice versa) deterministically
     returns HTTP 400 ``invalid_encrypted_content``. Stamping the issuer on
     persisted reasoning items and filtering at replay time lets a single
     conversation switch models without poisoning history with un-decryptable
     reasoning blocks.
     """
-    if is_xai_responses:
-        return "xai_responses"
+    if is_grok_responses:
+        return "grok_responses"
     if is_github_responses:
         return "github_responses"
     if is_codex_backend:
@@ -434,7 +434,7 @@ def _responses_tools(tools: Optional[List[Dict[str, Any]]] = None) -> Optional[L
 # Responses ``tools`` array.  These are declared by ``type`` alone (no
 # client-side name/parameters schema) and run server-side — the provider
 # owns the implementation and reports progress via the matching ``*_call``
-# output items.  Hermes injects xAI's native ``web_search`` for the xAI
+# output items.  Hermes injects Grok's native ``web_search`` for the Grok
 # transport (see agent/transports/codex.py); the rest are listed so the
 # preflight validator passes them through rather than rejecting them as
 # "unsupported type".  Mirrors the ``*_call`` item-type set used in
@@ -481,7 +481,7 @@ def _normalize_responses_message_status(value: Any, *, default: str = "completed
 def _chat_messages_to_responses_input(
     messages: List[Dict[str, Any]],
     *,
-    is_xai_responses: bool = False,
+    is_grok_responses: bool = False,
     is_github_responses: bool = False,
     replay_encrypted_reasoning: bool = True,
     current_issuer_kind: Optional[str] = None,
@@ -489,15 +489,15 @@ def _chat_messages_to_responses_input(
 ) -> List[Dict[str, Any]]:
     """Convert internal chat-style messages to Responses input items.
 
-    ``is_xai_responses`` is kept for transport signature compatibility but
+    ``is_grok_responses`` is kept for transport signature compatibility but
     no longer suppresses encrypted reasoning replay.  Earlier (PR #26644,
-    May 2026) we believed xAI's OAuth/SuperGrok ``/v1/responses`` surface
+    May 2026) we believed Grok's OAuth/SuperGrok ``/v1/responses`` surface
     rejected replayed ``encrypted_content`` reasoning items minted by
-    prior turns, and we stripped them.  That decision was wrong — xAI
+    prior turns, and we stripped them.  That decision was wrong — Grok
     explicitly relies on Hermes threading encrypted reasoning back across
     turns for cross-turn coherence (the whole point of their partnership
     integration).  We now replay encrypted reasoning on every Responses
-    transport (xAI, native Codex, custom relays) and let xAI tell us
+    transport (Grok, native Codex, custom relays) and let Grok tell us
     explicitly if a specific surface ever rejects a payload.
 
     ``replay_encrypted_reasoning`` is the per-session kill switch.  Some
@@ -520,7 +520,7 @@ def _chat_messages_to_responses_input(
 
     ``current_issuer_kind`` enables a per-item cross-issuer guard. The
     Responses API's ``encrypted_content`` blob is decryptable only by the
-    endpoint that minted it — replaying a Codex-issued blob against xAI
+    endpoint that minted it — replaying a Codex-issued blob against Grok
     (or vice versa) always yields HTTP 400 ``invalid_encrypted_content``
     and breaks every subsequent turn in the same session.  When this
     argument is provided and a reasoning item carries an ``_issuer_kind``
@@ -581,8 +581,8 @@ def _chat_messages_to_responses_input(
                 # Replay encrypted reasoning items from previous turns
                 # so the API can maintain coherent reasoning chains.
                 # This applies to every Responses transport including
-                # xAI — see _chat_messages_to_responses_input docstring
-                # for the May 2026 reversal of the earlier xAI gate.
+                # Grok — see _chat_messages_to_responses_input docstring
+                # for the May 2026 reversal of the earlier Grok gate.
                 codex_reasoning = (
                     msg.get("codex_reasoning_items")
                     if replay_encrypted_reasoning
@@ -842,7 +842,7 @@ def _chat_messages_to_responses_input(
 class ResponsesRouteFlags(NamedTuple):
     """Which special Responses-API route an agent is talking to.
 
-    Single owner of the codex/xai/github route predicates. Every site that
+    Single owner of the codex/grok/github route predicates. Every site that
     needs these flags (request kwargs build, preflight estimation, silent-
     reject hints) must call :func:`classify_responses_route` instead of
     re-implementing the string comparisons inline — inline copies drift
@@ -850,7 +850,7 @@ class ResponsesRouteFlags(NamedTuple):
     """
 
     is_codex_backend: bool
-    is_xai_responses: bool
+    is_grok_responses: bool
     is_github_responses: bool
 
 
@@ -877,10 +877,10 @@ def classify_responses_route(agent: Any) -> ResponsesRouteFlags:
         _host_is("chatgpt.com") and "/backend-api/codex" in lower
     )
     is_github_responses = _host_is("models.github.ai") or _host_is("githubcopilot.com")
-    is_xai_responses = provider in {"xai", "xai-oauth"} or hostname == "api.x.ai"
+    is_grok_responses = provider in {"grok", "grok_oauth"} or hostname == "api.x.ai"
     return ResponsesRouteFlags(
         is_codex_backend=is_codex_backend,
-        is_xai_responses=is_xai_responses,
+        is_grok_responses=is_grok_responses,
         is_github_responses=is_github_responses,
     )
 
@@ -908,14 +908,14 @@ def estimate_native_responses_preflight_tokens(
     if not isinstance(messages, list):
         return None
 
-    is_codex_backend, is_xai_responses, is_github_responses = classify_responses_route(agent)
+    is_codex_backend, is_grok_responses, is_github_responses = classify_responses_route(agent)
 
     from agent.native_compaction import native_compaction_context_management
 
     context_management = native_compaction_context_management(
         agent,
         is_codex_backend=is_codex_backend,
-        is_xai_responses=is_xai_responses,
+        is_grok_responses=is_grok_responses,
         is_github_responses=is_github_responses,
     )
     if not context_management:
@@ -924,13 +924,13 @@ def estimate_native_responses_preflight_tokens(
     try:
         items = _chat_messages_to_responses_input(
             messages,
-            is_xai_responses=is_xai_responses,
+            is_grok_responses=is_grok_responses,
             is_github_responses=is_github_responses,
             replay_encrypted_reasoning=bool(
                 getattr(agent, "_codex_reasoning_replay_enabled", True)
             ),
             current_issuer_kind=_classify_responses_issuer(
-                is_xai_responses=is_xai_responses,
+                is_grok_responses=is_grok_responses,
                 is_github_responses=is_github_responses,
                 is_codex_backend=is_codex_backend,
                 base_url=getattr(agent, "base_url", None),
@@ -1259,13 +1259,13 @@ def _preflight_codex_api_kwargs(
 
             tool_type = tool.get("type")
 
-            # Provider-executed built-in tools (xAI native web_search, code
+            # Provider-executed built-in tools (Grok native web_search, code
             # interpreter, etc.) are declared by ``type`` alone and carry no
             # ``name``/``parameters`` schema — the provider owns the
             # implementation.  Pass them through verbatim instead of forcing
             # them through the function-tool validation below (which would
             # otherwise reject them with "unsupported type").  See
-            # agent/transports/codex.py for where xAI's native web_search is
+            # agent/transports/codex.py for where Grok's native web_search is
             # injected.
             if tool_type in _RESPONSES_BUILTIN_TOOL_TYPES:
                 normalized_tools.append(dict(tool))
@@ -1386,7 +1386,7 @@ def _preflight_codex_api_kwargs(
     if extra_body is not None:
         if not isinstance(extra_body, dict):
             raise ValueError("Codex Responses request 'extra_body' must be an object.")
-        # Pass extra_body through verbatim — used by xAI Responses to
+        # Pass extra_body through verbatim — used by Grok Responses to
         # carry `prompt_cache_key` as a body-level field (the documented
         # cache-routing surface on /v1/responses). The openai SDK
         # serializes extra_body into the JSON body without per-field
@@ -1405,20 +1405,20 @@ def _preflight_codex_api_kwargs(
     elif "stream" in api_kwargs:
         raise ValueError("Codex Responses stream flag is only allowed in fallback streaming requests.")
 
-    # Safety-net sanitization for xAI Responses (#28490): defense-in-depth
+    # Safety-net sanitization for Grok Responses (#28490): defense-in-depth
     # for the same slash-enum strip that ``chat_completion_helpers`` and
     # ``auxiliary_client`` apply at request-build time.  If a future code
     # path forgets to sanitize before calling us, this catches the bypass
-    # so xAI doesn't 400 with ``Invalid arguments passed to the model``
+    # so Grok doesn't 400 with ``Invalid arguments passed to the model``
     # (HuggingFace IDs like ``Qwen/Qwen3.5-0.8B`` from MCP tool schemas).
     #
     # Gated on the model name pattern because native Codex (OpenAI) DOES
     # accept slash-containing enum values — stripping them there would
-    # silently degrade tool-schema constraints.  xAI is the only
+    # silently degrade tool-schema constraints.  Grok is the only
     # Responses-API surface that rejects the shape.
     model_name_for_provider_check = str(api_kwargs.get("model") or "").lower()
-    is_xai_model = model_name_for_provider_check.startswith(("grok-", "x-ai/grok-"))
-    if is_xai_model and normalized.get("tools"):
+    is_grok_model = model_name_for_provider_check.startswith(("grok-", "x-ai/grok-"))
+    if is_grok_model and normalized.get("tools"):
         try:
             from tools.schema_sanitizer import strip_slash_enum
             normalized["tools"], _ = strip_slash_enum(normalized["tools"])
@@ -1590,9 +1590,9 @@ def _normalize_codex_response(
     saw_final_answer_phase = False
     saw_reasoning_item = False
 
-    # Server-side built-in tool calls (xAI's native web_search, code
+    # Server-side built-in tool calls (Grok's native web_search, code
     # interpreter, etc.) are executed by the provider and reported as
-    # discrete ``*_call`` output items.  xAI's /v1/responses surface
+    # discrete ``*_call`` output items.  Grok's /v1/responses surface
     # (e.g. grok-composer-2.5-fast on SuperGrok OAuth) routinely leaves
     # these items at ``status="in_progress"`` even when the overall
     # ``response.status == "completed"`` — the search ran to completion
@@ -1808,8 +1808,8 @@ def _normalize_codex_response(
         # so the model keeps its chain-of-thought on the retry.
         final_text = ""
 
-    # ── Reasoning-channel answer salvage (xAI grok) ──────────────
-    # grok-4.x on the xAI /v1/responses surface sometimes emits its final
+    # ── Reasoning-channel answer salvage (Grok) ──────────────
+    # grok-4.x on the Grok /v1/responses surface sometimes emits its final
     # answer inside the reasoning item instead of as a ``message`` output
     # item, marking where the answer starts with grok's internal
     # ``<response>`` delimiter.  Without salvage, the reasoning-only rule
@@ -1819,11 +1819,11 @@ def _normalize_codex_response(
     # byte-identical to the one that just failed.  The turn burns its 3
     # retries and dies with "Codex response remained incomplete after 3
     # continuation attempts" even though the answer was produced on the
-    # first attempt.  Observed live with grok-4.20 on xai-oauth
+    # first attempt.  Observed live with grok-4.20 on grok_oauth
     # (2026-07-13).  Promote the delimited tail to assistant content and
     # keep the untagged prefix as thinking text.
     if (
-        issuer_kind == "xai_responses"
+        issuer_kind == "grok_responses"
         and not final_text
         and not tool_calls
         and reasoning_parts
@@ -1838,7 +1838,7 @@ def _normalize_codex_response(
             salvaged = salvaged.strip()
             if salvaged:
                 logger.warning(
-                    "xAI response delivered its final answer inside the "
+                    "Grok response delivered its final answer inside the "
                     "reasoning channel (<response> delimiter); promoting "
                     "%d chars to assistant content.",
                     len(salvaged),
@@ -1871,7 +1871,7 @@ def _normalize_codex_response(
         # Response contains only reasoning (encrypted thinking state and/or
         # human-readable summary) with no visible content or tool calls.
         #
-        # For the specially-handled backends (Codex, xAI, GitHub/Copilot),
+        # For the specially-handled backends (Codex, Grok, GitHub/Copilot),
         # reasoning-only with status="completed" means "the model is still
         # thinking and needs another turn" — treat it as incomplete so the
         # Codex continuation path retries instead of falling into the
@@ -1885,7 +1885,7 @@ def _normalize_codex_response(
         # See https://github.com/NousResearch/hermes-agent/issues/64434
         if response_status == "completed" and issuer_kind not in (
             "codex_backend",
-            "xai_responses",
+            "grok_responses",
             "github_responses",
         ):
             finish_reason = "stop"

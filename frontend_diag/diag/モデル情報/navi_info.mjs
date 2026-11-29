@@ -9,7 +9,7 @@ import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import {NAVI_PROVIDERS} from './navi_providers.mjs';
 export const NAVI_MODELS_FILE='navi_models_info.json';
-const nestedCLI=/^(?:[a-z0-9_-]*_cli|codex|copilot|claude|claude-code|codex-cli|copilot-cli|opencode|opencode-cli|antigravity|grok)[/:]/i;
+const nestedCLI=/^(?:[a-z0-9_-]*_cli|codex|copilot|claude|claude-code|codex-cli|copilot-cli|opencode|opencode-cli|antigravity|grok|muse|muse-cli)[/:]/i;
 export async function naviHermesInstalled(){
  const root=fileURLToPath(new URL('../../../',import.meta.url));
  const python=process.platform==='win32'?'Scripts/python.exe':'bin/python';

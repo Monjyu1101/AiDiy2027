@@ -61,7 +61,7 @@ _conversation_id: ContextVar[Optional[str]] = ContextVar(
 # Separate from the conversation id above, which is an ATTRIBUTION value: it
 # names the conversation a request belongs to and is sent to the Portal as
 # ``conversation=<id>``. The affinity scope is a ROUTING value — OpenRouter's
-# sticky ``session_id``, Nous Portal's sticky key and xAI's ``x-grok-conv-id``
+# sticky ``session_id``, Nous Portal's sticky key and Grok's ``x-grok-conv-id``
 # use it to pin one conversation to one backend/prompt cache.
 #
 # The two agree for every host that keeps one session id per conversation, so

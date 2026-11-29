@@ -284,7 +284,7 @@ def save_url_image(
 ) -> Path:
     """Download an image URL and write it under ``$HERMES_HOME/cache/images/``.
 
-    Used by providers (xAI, fallback OpenAI) whose API returns an *ephemeral*
+    Used by providers (Grok, fallback OpenAI) whose API returns an *ephemeral*
     URL instead of inline base64 — those URLs frequently expire before a
     downstream consumer (Telegram ``send_photo``, browser fetch) can resolve
     them, so we materialise the bytes locally at tool-completion time.
@@ -300,7 +300,7 @@ def save_url_image(
     response.raise_for_status()
 
     # Infer extension from the response content-type, falling back to the
-    # URL suffix when xAI / OpenAI omit a precise type (some CDNs return
+    # URL suffix when Grok / OpenAI omit a precise type (some CDNs return
     # ``application/octet-stream``).  Defaults to ``png``.
     content_type = (response.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
     extension = _URL_IMAGE_CONTENT_TYPES.get(content_type)

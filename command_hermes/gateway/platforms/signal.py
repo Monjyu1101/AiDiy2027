@@ -141,7 +141,7 @@ def _remux_aac_to_m4a(aac_data: bytes) -> Optional[Tuple[bytes, str]]:
     """Losslessly remux raw ADTS AAC bytes into an MP4 (.m4a) container.
 
     Used by the Signal attachment cache so Android voice notes land on disk
-    in a container that every major STT API (Groq, OpenAI, xAI, Mistral
+    in a container that every major STT API (Groq, OpenAI, Grok, Mistral
     Voxtral) will accept. ``ffmpeg -c:a copy`` is a single demux/remux —
     no re-encode, no quality loss, sub-100ms for typical voice-note sizes.
 

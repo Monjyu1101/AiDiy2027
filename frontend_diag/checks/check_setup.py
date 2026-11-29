@@ -92,7 +92,7 @@ class RootIntegrationTests(unittest.TestCase):
                 self.assertEqual([prompt for prompt,_ in calls[:3]],[
                     '共通セットアップを実行しますか？',
                     '共通: グローバル環境 Python ツールをアップグレードしますか？',
-                    '共通: グローバル環境の AI CLI ツール(npm + Antigravity + Grok Build)をインストール/アップデートしますか？',
+                    '共通: グローバル環境の AI CLI ツール(npm + Antigravity + Grok Build + Muse Code)をインストール/アップデートしますか？',
                 ])
                 self.assertEqual([default for _,default in calls[:3]],['y','y','n'])
                 self.assertFalse(any('Diag' in prompt for prompt,_ in calls))
@@ -109,7 +109,8 @@ class RootIntegrationTests(unittest.TestCase):
             '3. Tools','4. Core / Apps',
             '5. Task / Team','6. Web',
             '7. Avatar','8. Hermes',
-            '9. Navi / Term / Code / Live / IDE / Task / Team','10. Discord','11. Slack',
+            '9. Pi','10. Codex (aidiy_codex コンパイル)',
+            '11. IDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU','12. Channels (Discord / Slack)',
         ])
     def test_cleanup_auto_includes_diag_first(self):
         module=self.root_module('_cleanup');calls=[];original=module.ask_yes_no
@@ -140,14 +141,12 @@ class RootIntegrationTests(unittest.TestCase):
                     self.assertEqual(len(calls),1)
                     self.assertEqual(values,(False,)*6+(True,)+(False,)*7)
                 else:
-                    self.assertEqual(len(calls),15)
-                    self.assertIn('Slack',calls[14][0]);self.assertFalse(calls[14][1])
-                    self.assertIn('aidiy_task',calls[7][0]);self.assertFalse(calls[7][1])
-                    self.assertIn('aidiy_team',calls[8][0]);self.assertFalse(calls[8][1])
-                    self.assertIn('Term',calls[9][0])
-                    # Task / Team の質問はAvatar直後だが、返却タプルは既存要素を保持して末尾へ追加する。
-                    # Slack（最後の質問）は返却タプルに含めず、モジュール変数で保持する。
-                    self.assertEqual(values[:6]+values[12:]+values[7:12],tuple(default for _,default in calls[1:-1]))
+                    names=[prompt.split(':')[0].strip() for prompt,_ in calls]
+                    self.assertEqual(names[7:],['IDE','Term','Code','Live','aidiy_task','aidiy_team','CPU','Discord','Slack'])
+                    # CPU と Slack はモジュール変数、Task / Team は互換タプルの末尾に保持する。
+                    order=[1,2,3,4,5,6,0,8,9,10,7,14,11,12]
+                    self.assertEqual(values,tuple(selected if index==0 else calls[index][1] for index in order))
+                    self.assertEqual(module.CPU_ENABLED,calls[13][1])
                     self.assertEqual(module.SLACK_ENABLED,calls[-1][1])
 
     def test_start_choices_do_not_run_headless(self):
@@ -299,6 +298,8 @@ class SetupOrderingTests(unittest.TestCase):
             'backend_local':SimpleNamespace(setup=lambda selected:record('local'),launch_model_download=lambda selected:record('download')),
         }
         with ExitStack() as stack:
+            stack.enter_context(patch('scripts.local_git_setup.ensure_local_git',return_value=('existing','fixture')))
+            stack.enter_context(patch.object(module,'setup_codex_launcher',return_value=True))
             for name,value in [('AUTO_MODE',auto),('GLOBAL_CLI_INSTALL_PROCESSES',['pending'])]:stack.enter_context(patch.object(module,name,value))
             stack.enter_context(patch.object(module,'collect_setup_choices',return_value=choices))
             stack.enter_context(patch.object(module,'stop_setup_apps',side_effect=lambda:record('stop')))
@@ -372,7 +373,7 @@ class SetupOrderingTests(unittest.TestCase):
                 from types import SimpleNamespace
                 fake=SimpleNamespace(setup=lambda *a,**kw:True,setup_desktop=lambda **kwargs:True)
                 def diagnose():events.append('diag');return success
-                with patch.object(module,'collect_setup_choices',return_value=choices),patch.object(module,'stop_setup_apps'),patch.object(module,'_load_folder_module',return_value=fake),patch.object(module,'ensure_prerequisites'),patch.object(module,'remove_folder_import_caches',side_effect=lambda:events.append('clear')),patch.object(module,'run_diag_headless',side_effect=diagnose),patch.object(module,'print_header',side_effect=lambda text:events.append(text)),patch.object(module,'print_setup_summary') as summary,patch.object(module.time,'sleep'),patch('builtins.print'):
+                with patch('scripts.local_git_setup.ensure_local_git',return_value=('existing','fixture')),patch.object(module,'setup_codex_launcher',return_value=True),patch.object(module,'collect_setup_choices',return_value=choices),patch.object(module,'stop_setup_apps'),patch.object(module,'_load_folder_module',return_value=fake),patch.object(module,'ensure_prerequisites'),patch.object(module,'remove_folder_import_caches',side_effect=lambda:events.append('clear')),patch.object(module,'run_diag_headless',side_effect=diagnose),patch.object(module,'print_header',side_effect=lambda text:events.append(text)),patch.object(module,'print_setup_summary') as summary,patch.object(module.time,'sleep'),patch('builtins.print'):
                     if not success:
                         with self.assertRaises(SystemExit) as result:module.main()
                         self.assertEqual(result.exception.code,1)
@@ -434,9 +435,11 @@ class SetupDisplayTests(unittest.TestCase):
             stack.enter_context(patch.object(Path,'home',return_value=Path(directory)))
             stack.enter_context(patch.object(setup._path_helper,'launcher_directory',return_value=Path(directory)/'bin'))
             stack.enter_context(patch.object(setup,'ensure_launcher_path',return_value=True))
+            stack.enter_context(patch('scripts.local_git_setup.ensure_local_git',return_value=('existing','fixture')))
+            stack.enter_context(patch.object(module,'setup_codex_launcher',return_value=True))
             stack.enter_context(patch.object(module,'GLOBAL_CLI_INSTALL_PROCESSES',['fixture']))
             stack.enter_context(patch.object(module,'stop_setup_apps'))
-            for name,value in [('collect_setup_choices',lambda:choices),('ensure_prerequisites',lambda:True),('setup_common_global_tools',lambda _:print('common-fixture') or []),('wait_global_cli_tools_install',lambda:print('common-wait-fixture') or []),('_load_folder_module',lambda name:setup if name=='frontend_diag' else local),('remove_folder_import_caches',lambda:None),('run_diag_headless',lambda:True),('print_setup_summary',lambda *_:None)]:
+            for name,value in [('collect_setup_choices',lambda **_:choices),('ensure_prerequisites',lambda:True),('setup_common_global_tools',lambda _:print('common-fixture') or []),('wait_global_cli_tools_install',lambda:print('common-wait-fixture') or []),('_load_folder_module',lambda name:setup if name=='frontend_diag' else local),('remove_folder_import_caches',lambda:None),('run_diag_headless',lambda:True),('print_setup_summary',lambda *_:None)]:
                 stack.enter_context(patch.object(module,name,value))
             stack.enter_context(patch.object(module.time,'sleep'))
             stack.enter_context(patch.object(setup,'setup_desktop',side_effect=lambda **kwargs:print('desktop-fixture') or True))

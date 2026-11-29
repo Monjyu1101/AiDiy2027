@@ -14,6 +14,7 @@ pub const AIDIY_CLI_SECTIONS: &[&str] = &[
     "copilot_cli",
     "opencode_cli",
     "grok_cli",
+    "muse_cli",
 ];
 
 pub fn split_aidiy_cli_model(model: &str) -> Option<(&str, &str)> {

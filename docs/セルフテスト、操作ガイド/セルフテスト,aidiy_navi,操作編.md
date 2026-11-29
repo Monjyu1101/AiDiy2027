@@ -143,7 +143,7 @@ AIの数値は推定で、試験の合格率ではありません。既存の専
 
 結果原文と判定は[実プロジェクト分析](evidence/.aidiy_cache/selftest/セルフテスト,aidiy_navi,操作編/Navigator_302_実プロジェクト分析.json)に保存しました。初期画面はCodeと同じ開始表示部品を使用し、AiDiyマークと回転する二重四角を表示します。結果作成・履歴選択後は結果へ切り替わります。
 
-モデル候補はDiagがCode一覧から生成する navi_models_info.json を参照し、Naviはread-only対応を確認した `aidiy_hermes`・`codex_cli`・`copilot_cli`・`claude_cli`・`grok_cli` の5方式だけを許可します。Hermesから編集可能な外部CLIへ転送する候補は除外します。Codeの全方式に対応したという意味ではありません。Code本体・認証設定は変更しません。Copilotを含むread-onlyの許可ツール・変更禁止・取消し等の隔離23テストも成功しました。既存の操作セルフテストでは実AI確認を利用可能な方式で行い、各方式の認証や利用枠は判定対象に含めません。
+モデル候補はDiagがCode一覧から生成する navi_models_info.json を参照し、Naviはread-only対応を確認した `aidiy_hermes`・`codex_cli`・`copilot_cli`・`claude_cli`・`grok_cli` のほか、現行実装では `aidiy_pi`・`aidiy_codex`・`agy_cli`・`muse_cli` にも対応します。Hermesから編集可能な外部CLIへ転送する候補は除外します。Codeの全方式に対応したという意味ではありません。Code本体・認証設定は変更しません。Copilotを含むread-onlyの許可ツール・変更禁止・取消し等の隔離23テストも成功しました。既存の操作セルフテストでは実AI確認を利用可能な方式で行い、各方式の認証や利用枠は判定対象に含めません。
 
 ## 4. 履歴とプロジェクト分離
 
@@ -161,7 +161,7 @@ AIの数値は推定で、試験の合格率ではありません。既存の専
 
 目標入力欄の直下の「モデル」を押し、Codeと共通のダイアログで選択します。未保存時は aidiy_hermes とCode共通設定 CODE_AIDIY_HERMES_MODEL（省略時auto）を使い、保存済みの最後の選択（`~/.aidiy/aidiy_navi_model.json`。Codeの `aidiy_code_model.json` と同じ方式で、Code・Liveの値は変更しません）を優先します。新しく開く窓は最後の選択で始まり、開いている窓どうしは共有しません。保存・再読込と、この独立を確認します。ナビと評価は開始時の選択を使い、実行中は変更できません。読取専用対応providerだけを表示し、Codeの編集権限は引き継ぎません。
 
-実画面では、「モデル」を押すと「コードAIとモデル」のダイアログが開きます。コードAIの候補は、claude_cli・copilot_cli・codex_cli・aidiy_hermes・grok_cli の5方式です。「この窓の選択だけを保存」します。
+実画面では、「モデル」を押すと「コードAIとモデル」のダイアログが開きます。一覧には導入済みで読み取り専用に対応する方式が表示されます。Meta の Muse Code を使う場合は `muse_cli` を選びます。「この窓の選択だけを保存」します。
 
 図501 モデル選択（コードAIの候補）
 

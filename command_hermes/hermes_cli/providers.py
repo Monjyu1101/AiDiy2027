@@ -70,11 +70,11 @@ HERMES_OVERLAYS: Dict[str, HermesOverlay] = {
         base_url_override="https://api.openai.com/v1",
         base_url_env_var="OPENAI_BASE_URL",
     ),
-    "xai-oauth": HermesOverlay(
+    "grok_oauth": HermesOverlay(
         transport="codex_responses",
         auth_type="oauth_external",
         base_url_override="https://api.x.ai/v1",
-        base_url_env_var="XAI_BASE_URL",
+        base_url_env_var="GROK_BASE_URL",
     ),
     "qwen-oauth": HermesOverlay(
         transport="openai_chat",
@@ -178,10 +178,10 @@ HERMES_OVERLAYS: Dict[str, HermesOverlay] = {
         is_aggregator=True,
         base_url_env_var="NOVITA_BASE_URL",
     ),
-    "xai": HermesOverlay(
+    "grok": HermesOverlay(
         transport="codex_responses",
         base_url_override="https://api.x.ai/v1",
-        base_url_env_var="XAI_BASE_URL",
+        base_url_env_var="GROK_BASE_URL",
     ),
     "nvidia": HermesOverlay(
         transport="openai_chat",
@@ -299,12 +299,12 @@ ALIASES: Dict[str, str] = {
     "z.ai": "zai",
     "zhipu": "zai",
 
-    # xai
-    "x-ai": "xai",
-    "x.ai": "xai",
-    "grok": "xai",
-    "xai-oauth": "xai-oauth",
-    "x-ai-oauth": "xai-oauth",
+    # grok
+    "x-ai": "grok",
+    "x.ai": "grok",
+    "grok": "grok",
+    "grok_oauth": "grok_oauth",
+    "x-ai-oauth": "grok_oauth",
 
     # nvidia
     "nim": "nvidia",
@@ -456,7 +456,7 @@ _LABEL_OVERRIDES: Dict[str, str] = {
     "bedrock": "AWS Bedrock",
     "vertex": "Google Vertex AI",
     "ollama-cloud": "Ollama Cloud",
-    "xai-oauth": "xAI Grok OAuth (SuperGrok / Premium+)",
+    "grok_oauth": "Grok OAuth (SuperGrok / Premium+)",
     "opencode-free": "OpenCode Free",
 }
 

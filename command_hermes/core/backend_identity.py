@@ -6,7 +6,7 @@ along the axis that failure invalidated?"**  Before this module, that
 question was re-implemented inline at six call sites across four subsystems,
 each comparing whatever string was locally convenient (provider label,
 provider+model, base_url+model, ...).  Each incident fixed one site while the
-others kept the bug: #22548 (same-shim aliases), #70893 (xai-oauth vs xai —
+others kept the bug: #22548 (same-shim aliases), #70893 (grok_oauth vs grok —
 same host, distinct credential), #59561 (aux chain skipped sibling models),
 #72468 (aux main-model safety net, same bug three weeks later), #62984 /
 #54250 / #57584 (dedup ignoring base_url strands multi-endpoint pools).
@@ -115,7 +115,7 @@ def _both_first_class(a: BackendIdentity, b: BackendIdentity) -> bool:
     """True when both providers are distinct registered first-class providers.
 
     Two different registry providers have distinct credential surfaces even
-    when they share an inference host (xai-oauth vs xai, openai-codex vs
+    when they share an inference host (grok_oauth vs grok, openai-codex vs
     openai-api) — #70893.  Custom/shim aliases are NOT in the registry, so
     two aliases pointing at one URL still count as the same backend (#22548).
     """

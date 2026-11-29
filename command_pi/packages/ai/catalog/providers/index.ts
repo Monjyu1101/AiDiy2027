@@ -37,7 +37,7 @@ import radius from "./radius.ts";
 import together from "./together.ts";
 import typesafe from "./typesafe.ts";
 import vercelAiGateway from "./vercel-ai-gateway.ts";
-import xai from "./xai.ts";
+import grok from "./grok.ts";
 import xiaomi from "./xiaomi.ts";
 import xiaomiTokenPlanAms from "./xiaomi-token-plan-ams.ts";
 import xiaomiTokenPlanCn from "./xiaomi-token-plan-cn.ts";
@@ -82,7 +82,7 @@ export const PROVIDERS: readonly ProviderDefinition[] = [
 	together,
 	typesafe,
 	vercelAiGateway,
-	xai,
+	grok,
 	xiaomiTokenPlanAms,
 	xiaomiTokenPlanCn,
 	xiaomiTokenPlanSgp,

@@ -32,8 +32,8 @@ def _cache_scope_from_session_id(session_id: Optional[str]) -> str:
 
 from agent.reasoning_effort import (
     ACTUAL_RELAY_EFFORTS,
-    XAI_GROK46_EFFORTS,
-    XAI_LEGACY_EFFORTS,
+    GROK46_EFFORTS,
+    GROK_LEGACY_EFFORTS,
     clamp_effort,
     codex_supported_efforts,
 )
@@ -55,23 +55,23 @@ def _bounded_prompt_cache_key(value: Any) -> Optional[str]:
     return f"pck_{digest}"
 
 
-# Wire-name used when Hermes keeps client-side web_search on xAI Responses.
+# Wire-name used when Hermes keeps client-side web_search on Grok Responses.
 # A function literally named ``web_search`` collides with Grok's native
 # server-side tool (incomplete hang or HTTP 400 duplicate names); this alias
 # avoids that while still dispatching through Hermes's configured provider
 # (Firecrawl / Tavily / …). Mapped back to ``web_search`` in normalize_response.
-_XAI_CLIENT_WEB_SEARCH_ALIAS = "hermes_web_search"
+_GROK_CLIENT_WEB_SEARCH_ALIAS = "hermes_web_search"
 
 # OpenCode's /v1/responses endpoints (Zen and Go, including custom providers
 # pointing at opencode.ai) reserve certain function names server-side and
 # reject client tools that use them with HTTP 400 ("custom function name
 # 'X' is reserved"). Reported for grok-4.5 on Go with `search_files` and
-# `web_search` (#85589). Same treatment as the xAI web_search collision:
+# `web_search` (#85589). Same treatment as the Grok web_search collision:
 # rename on the wire (hermes_<name>), map back in normalize_response so
 # Hermes dispatch is unaffected.
 _OPENCODE_RESERVED_TOOL_NAMES = ("web_search", "search_files")
 
-# xAI reserves ``tool_search`` server-side for Grok's own native Tool Search
+# Grok reserves ``tool_search`` server-side for Grok's own native Tool Search
 # and rejects *any* client function declared with that name:
 #   HTTP 400 {"code":"invalid-argument","error":"The function name
 #   tool_search is reserved for the tool_search tool"}
@@ -82,12 +82,12 @@ _OPENCODE_RESERVED_TOOL_NAMES = ("web_search", "search_files")
 # sessions large enough to activate the bridge. Same treatment as the two
 # collisions above. ``tool_describe`` / ``tool_call`` are not reserved.
 # Refs #95003.
-_XAI_RESERVED_TOOL_NAMES = ("tool_search",)
+_GROK_RESERVED_TOOL_NAMES = ("tool_search",)
 
 _RESERVED_TOOL_ALIAS_PREFIX = "hermes_"
 _RESERVED_ALIAS_TO_NAME = {
     f"{_RESERVED_TOOL_ALIAS_PREFIX}{name}": name
-    for name in (*_OPENCODE_RESERVED_TOOL_NAMES, *_XAI_RESERVED_TOOL_NAMES)
+    for name in (*_OPENCODE_RESERVED_TOOL_NAMES, *_GROK_RESERVED_TOOL_NAMES)
 }
 
 # Legacy reverse map used ONLY when normalize_response runs on a transport
@@ -165,12 +165,12 @@ def _alias_reserved_tools(
     return rewritten, alias_map
 
 
-def _xai_prefers_native_web_search() -> bool:
-    """True when xAI Responses should use Grok's native ``web_search`` built-in.
+def _grok_prefers_native_web_search() -> bool:
+    """True when Grok Responses should use Grok's native ``web_search`` built-in.
 
     Delegates to the web-search registry's provider resolution (which reads
     ``web.search_backend`` / ``web.backend`` from config) and checks whether
-    the resolved provider is xAI. Falls back to the legacy ``_get_search_backend``
+    the resolved provider is Grok. Falls back to the legacy ``_get_search_backend``
     probe when the registry has no providers loaded. On any resolution failure,
     returns True (fail-closed to native — preserves the #48108 incomplete-hang
     fix rather than risk reintroducing it).
@@ -180,23 +180,23 @@ def _xai_prefers_native_web_search() -> bool:
 
         provider = get_active_search_provider()
         if provider is not None:
-            return getattr(provider, "name", None) == "xai"
+            return getattr(provider, "name", None) == "grok"
 
         from tools.web_tools import _get_search_backend
 
-        return (_get_search_backend() or "").strip().lower() == "xai"
+        return (_get_search_backend() or "").strip().lower() == "grok"
     except Exception:
         # Fail closed to native — same behavior as pre-fix main.
         return True
 
 
-def _rename_client_web_search_for_xai(response_tools: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Rename client ``web_search`` → alias so xAI won't hijack it server-side."""
+def _rename_client_web_search_for_grok(response_tools: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Rename client ``web_search`` → alias so Grok won't hijack it server-side."""
     rewritten: List[Dict[str, Any]] = []
     for tool in response_tools:
         if isinstance(tool, dict) and tool.get("name") == "web_search":
             aliased = dict(tool)
-            aliased["name"] = _XAI_CLIENT_WEB_SEARCH_ALIAS
+            aliased["name"] = _GROK_CLIENT_WEB_SEARCH_ALIAS
             rewritten.append(aliased)
         else:
             rewritten.append(tool)
@@ -475,7 +475,7 @@ class ResponsesApiTransport(ProviderTransport):
         """Classify the current Responses endpoint from transport params."""
         from agent.codex_responses_adapter import _classify_responses_issuer
         return _classify_responses_issuer(
-            is_xai_responses=params.get("is_xai_responses") is True,
+            is_grok_responses=params.get("is_grok_responses") is True,
             is_github_responses=params.get("is_github_responses") is True,
             is_codex_backend=params.get("is_codex_backend") is True,
             base_url=params.get("base_url"),
@@ -488,7 +488,7 @@ class ResponsesApiTransport(ProviderTransport):
         self._last_issuer_kind = issuer
         return _chat_messages_to_responses_input(
             messages,
-            is_xai_responses=kwargs.get("is_xai_responses") is True,
+            is_grok_responses=kwargs.get("is_grok_responses") is True,
             is_github_responses=kwargs.get("is_github_responses") is True,
             replay_encrypted_reasoning=bool(
                 kwargs.get("replay_encrypted_reasoning", True)
@@ -524,7 +524,7 @@ class ResponsesApiTransport(ProviderTransport):
             cache_scope_id: str | None — rotation-stable logical scope id
                 (compression-lineage root; see agent/prompt_cache_scope.py).
                 Preferred over session_id when deriving the prompt_cache_key
-                content hash and the xAI x-grok-conv-id header; the Codex
+                content hash and the Grok x-grok-conv-id header; the Codex
                 x-client-request-id header mirrors the resulting body key.
                 Keeps the cache warm across context-compression session
                 rotation (#79017)
@@ -536,7 +536,7 @@ class ResponsesApiTransport(ProviderTransport):
             base_url_hostname: str | None — hostname for backend detection
             is_github_responses: bool — Copilot/GitHub models backend
             is_codex_backend: bool — chatgpt.com/backend-api/codex
-            is_xai_responses: bool — xAI/Grok backend
+            is_grok_responses: bool — Grok backend
             github_reasoning_extra: dict | None — Copilot reasoning params
         """
         from agent.codex_responses_adapter import (
@@ -557,7 +557,7 @@ class ResponsesApiTransport(ProviderTransport):
 
         is_github_responses = params.get("is_github_responses") is True
         is_codex_backend = params.get("is_codex_backend") is True
-        is_xai_responses = params.get("is_xai_responses") is True
+        is_grok_responses = params.get("is_grok_responses") is True
         replay_encrypted_reasoning = bool(
             params.get("replay_encrypted_reasoning", True)
         )
@@ -608,14 +608,14 @@ class ResponsesApiTransport(ProviderTransport):
         # repeatedly leaked internal levels like "ultra" to the wire
         # (#89503 class) or clamped one rung below a model's real ceiling
         # (#87279).
-        if params.get("is_xai_responses", False):
+        if params.get("is_grok_responses", False):
             from agent.model_metadata import is_grok_46_family
 
             # Grok 4.6 accepts xhigh as a wire value; older Grok tops out
             # at high.
             _supported = (
-                XAI_GROK46_EFFORTS if is_grok_46_family(model)
-                else XAI_LEGACY_EFFORTS
+                GROK46_EFFORTS if is_grok_46_family(model)
+                else GROK_LEGACY_EFFORTS
             )
         elif (params.get("provider") or "").strip().lower() == "actual":
             # Actual Computer relays to SGLang/vLLM backends:
@@ -646,9 +646,9 @@ class ResponsesApiTransport(ProviderTransport):
 
         response_tools = _responses_tools(tools)
 
-        # xAI server-side web search vs Hermes web providers.
+        # Grok server-side web search vs Hermes web providers.
         #
-        # grok models on xAI's /v1/responses surface have a *native*,
+        # grok models on Grok's /v1/responses surface have a *native*,
         # server-executed web search.  A client-side function literally named
         # ``web_search`` collides with that engine: declared as a plain
         # ``function`` rather than ``{"type": "web_search"}``, the search
@@ -657,9 +657,9 @@ class ResponsesApiTransport(ProviderTransport):
         #
         # Two modes, chosen by the user's web-search backend config:
         #
-        # 1. **Native** (active/configured backend is ``xai``, or resolution
+        # 1. **Native** (active/configured backend is ``grok``, or resolution
         #    fails): drop the client ``web_search`` function and declare
-        #    xAI's built-in instead. 1:1 swap only when client ``web_search``
+        #    Grok's built-in instead. 1:1 swap only when client ``web_search``
         #    was already present — never an additive grant.
         # 2. **Client** (Firecrawl / Tavily / Exa / … configured or resolved):
         #    keep Hermes dispatch so ``web.backend`` / ``web.search_backend``
@@ -672,13 +672,13 @@ class ResponsesApiTransport(ProviderTransport):
         # that were actually sent (never to a real tool that merely shares
         # an alias-shaped name).
         wire_aliases: Dict[str, str] = {}
-        if is_xai_responses and response_tools:
+        if is_grok_responses and response_tools:
             has_client_web_search = any(
                 isinstance(t, dict) and t.get("name") == "web_search"
                 for t in response_tools
             )
             if has_client_web_search:
-                if _xai_prefers_native_web_search():
+                if _grok_prefers_native_web_search():
                     filtered = [
                         t for t in response_tools
                         if not (isinstance(t, dict) and t.get("name") == "web_search")
@@ -686,8 +686,8 @@ class ResponsesApiTransport(ProviderTransport):
                     filtered.append({"type": "web_search"})
                     response_tools = filtered
                 else:
-                    response_tools = _rename_client_web_search_for_xai(response_tools)
-                    wire_aliases[_XAI_CLIENT_WEB_SEARCH_ALIAS] = "web_search"
+                    response_tools = _rename_client_web_search_for_grok(response_tools)
+                    wire_aliases[_GROK_CLIENT_WEB_SEARCH_ALIAS] = "web_search"
 
         # OpenCode Responses backends reserve web_search / search_files as
         # function names (HTTP 400 "custom function name 'X' is reserved",
@@ -698,14 +698,14 @@ class ResponsesApiTransport(ProviderTransport):
             )
             wire_aliases.update(_oc_aliases)
 
-        # xAI reserves ``tool_search`` for its native server-side tool and
+        # Grok reserves ``tool_search`` for its native server-side tool and
         # rejects the client declaration outright (#95003). Alias it on the
         # wire; normalize_response maps it back before dispatch.
-        if is_xai_responses and response_tools:
-            response_tools, _xai_aliases = _alias_reserved_tools(
-                response_tools, _XAI_RESERVED_TOOL_NAMES
+        if is_grok_responses and response_tools:
+            response_tools, _grok_aliases = _alias_reserved_tools(
+                response_tools, _GROK_RESERVED_TOOL_NAMES
             )
-            wire_aliases.update(_xai_aliases)
+            wire_aliases.update(_grok_aliases)
 
         # Stash for normalize_response (same request/response pairing model
         # as ``_last_issuer_kind``). An empty dict is meaningful: it means
@@ -734,7 +734,7 @@ class ResponsesApiTransport(ProviderTransport):
             "instructions": instructions,
             "input": _chat_messages_to_responses_input(
                 payload_messages,
-                is_xai_responses=is_xai_responses,
+                is_grok_responses=is_grok_responses,
                 is_github_responses=is_github_responses,
                 replay_encrypted_reasoning=replay_encrypted_reasoning,
                 current_issuer_kind=issuer_kind,
@@ -770,9 +770,9 @@ class ResponsesApiTransport(ProviderTransport):
         cache_key = _content_cache_key(
             instructions, response_tools, _cache_scope
         ) or _cache_scope
-        # xAI Responses takes prompt_cache_key in extra_body (set further
+        # Grok Responses takes prompt_cache_key in extra_body (set further
         # down); GitHub Models opts out of cache-key routing entirely.
-        if not is_github_responses and not is_xai_responses and cache_key:
+        if not is_github_responses and not is_grok_responses and cache_key:
             kwargs["prompt_cache_key"] = cache_key
 
         cache_retention = _default_prompt_cache_retention_for_request(
@@ -782,17 +782,17 @@ class ResponsesApiTransport(ProviderTransport):
         if cache_retention:
             kwargs.setdefault("prompt_cache_retention", cache_retention)
 
-        if reasoning_enabled and is_xai_responses:
+        if reasoning_enabled and is_grok_responses:
             from agent.model_metadata import grok_supports_reasoning_effort
 
-            # Ask xAI to echo back encrypted reasoning items so we can
+            # Ask Grok to echo back encrypted reasoning items so we can
             # replay them on subsequent turns for cross-turn coherence.
             # See agent/codex_responses_adapter._chat_messages_to_responses_input
             # for the May 2026 reversal of the earlier suppression gate.
             kwargs["include"] = (
                 ["reasoning.encrypted_content"] if replay_encrypted_reasoning else []
             )
-            # xAI rejects `reasoning.effort` on grok-4 / grok-4-fast / grok-3
+            # Grok rejects `reasoning.effort` on grok-4 / grok-4-fast / grok-3
             # / grok-code-fast / grok-4.20-0309-* with HTTP 400 even though
             # those models reason natively. Only send the effort dial when
             # the target model is on the allowlist; otherwise send no
@@ -809,7 +809,7 @@ class ResponsesApiTransport(ProviderTransport):
                 kwargs["include"] = (
                     ["reasoning.encrypted_content"] if replay_encrypted_reasoning else []
                 )
-        elif not is_github_responses and not is_xai_responses:
+        elif not is_github_responses and not is_grok_responses:
             kwargs["include"] = []
 
         request_overrides = params.get("request_overrides")
@@ -823,11 +823,11 @@ class ResponsesApiTransport(ProviderTransport):
             else:
                 kwargs.pop("prompt_cache_key", None)
 
-        # Older xAI Responses models reject ``service_tier`` (HTTP 400
+        # Older Grok Responses models reject ``service_tier`` (HTTP 400
         # "Argument not supported: service_tier"). Grok 4.6 accepts Priority
         # Processing, but continue stripping stale or unsupported tier values
-        # on every other xAI path. See #28490 and #84799.
-        if is_xai_responses:
+        # on every other Grok path. See #28490 and #84799.
+        if is_grok_responses:
             from agent.model_metadata import is_grok_46_family
 
             if not (
@@ -880,7 +880,7 @@ class ResponsesApiTransport(ProviderTransport):
         if max_tokens is not None and not is_codex_backend:
             kwargs["max_output_tokens"] = max_tokens
 
-        if is_xai_responses and session_id:
+        if is_grok_responses and session_id:
             existing_extra_headers = kwargs.get("extra_headers")
             merged_extra_headers: Dict[str, str] = {}
             if isinstance(existing_extra_headers, dict):
@@ -893,17 +893,17 @@ class ResponsesApiTransport(ProviderTransport):
                 )
             # Scoped like the body cache key below — otherwise cron's
             # per-fire timestamp in session_id (cron_<id>_<ts>) pins every
-            # fire of the same job to a different xAI backend server (#78941).
+            # fire of the same job to a different Grok backend server (#78941).
             merged_extra_headers["x-grok-conv-id"] = _cache_scope
             kwargs["extra_headers"] = merged_extra_headers
 
-            # xAI Responses cache-routing — body-level field per
+            # Grok Responses cache-routing — body-level field per
             # https://docs.x.ai/developers/advanced-api-usage/prompt-caching/maximizing-cache-hits.
             # Sent via extra_body (not the typed kwarg) so it survives openai
             # SDK builds whose Responses.stream() signature has dropped the field.
             # A caller's request_overrides={"prompt_cache_key": ...} lands on
             # the top-level kwarg set above — read it back here so an explicit
-            # override actually governs the field xAI reads, instead of being
+            # override actually governs the field Grok reads, instead of being
             # silently outrun by the auto-derived cache_key (#78941).
             existing_extra_body = kwargs.get("extra_body")
             merged_extra_body: Dict[str, Any] = {}
@@ -958,7 +958,7 @@ class ResponsesApiTransport(ProviderTransport):
                 # this transport instance.
                 alias_map = self._last_wire_aliases
                 if alias_map is None:
-                    if name == _XAI_CLIENT_WEB_SEARCH_ALIAS:
+                    if name == _GROK_CLIENT_WEB_SEARCH_ALIAS:
                         name = "web_search"
                     elif name in _LEGACY_ALIAS_FALLBACK:
                         name = _LEGACY_ALIAS_FALLBACK[name]

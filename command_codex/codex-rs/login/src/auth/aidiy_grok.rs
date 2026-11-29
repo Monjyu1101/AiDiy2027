@@ -1,4 +1,4 @@
-// AiDiy: xai_oauth 用。xAI OAuth（SuperGrok / X Premium+）のアクセストークンを取り出す。
+// AiDiy: grok_oauth 用。Grok OAuth（SuperGrok / X Premium+）のアクセストークンを取り出す。
 //
 // Pi（command_pi/aidiy/aidiy-oauth.ts）・Hermes と同じ共有ログイン `${GROK_HOME:-~/.grok}/auth.json` を読み、
 // 期限切れ（5分前）ならリフレッシュして同じファイルへ書き戻す。モデルプロバイダの `auth.command` が
@@ -24,8 +24,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 const REFRESH_SKEW_SECONDS: i64 = 5 * 60;
-const XAI_CLIENT_ID: &str = "b1a00492-073a-47ea-816f-4c329264a828";
-const XAI_TOKEN_URL: &str = "https://auth.x.ai/oauth2/token";
+const GROK_CLIENT_ID: &str = "b1a00492-073a-47ea-816f-4c329264a828";
+const GROK_TOKEN_URL: &str = "https://auth.x.ai/oauth2/token";
 const GROK_ENTRY_KEY: &str = "https://auth.x.ai::b1a00492-073a-47ea-816f-4c329264a828";
 const REFRESH_TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -35,7 +35,7 @@ pub(crate) async fn grok_access_token() -> io::Result<String> {
     let entry = read_entry(&read_json(&path));
     let access = entry_text(&entry, "key").ok_or_else(|| {
         io::Error::other(
-            "xAI OAuth（grok login）が未ログインです。Grok CLI または aidiy_pi でログインしてください。",
+            "Grok OAuth（grok login）が未ログインです。Grok CLI または aidiy_pi でログインしてください。",
         )
     })?;
     let refresh = entry_text(&entry, "refresh_token");
@@ -60,7 +60,7 @@ pub(crate) async fn grok_access_token() -> io::Result<String> {
     let mut latest = read_json(&path);
     let mut updated = read_entry(&latest);
     updated.insert("key".to_string(), Value::String(new_access.clone()));
-    // xAI はローテーションしない場合 refresh_token を省略する。
+    // Grok はローテーションしない場合 refresh_token を省略する。
     if let Some(rotated) = body
         .get("refresh_token")
         .and_then(Value::as_str)
@@ -163,8 +163,8 @@ async fn refresh_access_token(refresh: &str) -> io::Result<Map<String, Value>> {
     let client = OAuthClient::new(
         &http_client,
         TokenEndpoint {
-            url: XAI_TOKEN_URL,
-            client_id: XAI_CLIENT_ID,
+            url: GROK_TOKEN_URL,
+            client_id: GROK_CLIENT_ID,
             encoding: TokenEncoding::Form,
             timeout: Some(REFRESH_TIMEOUT),
             error_body_limit: ErrorBodyLimit::Bytes(4096),
@@ -179,11 +179,11 @@ async fn refresh_access_token(refresh: &str) -> io::Result<Map<String, Value>> {
         .await
         .map_err(|error| match error {
             OAuthError::Rejected(rejection) => io::Error::other(format!(
-                "xAI OAuth（grok login）のトークン更新に失敗しました（HTTP {}）。ログインし直してください。",
+                "Grok OAuth（grok login）のトークン更新に失敗しました（HTTP {}）。ログインし直してください。",
                 rejection.status.as_u16()
             )),
             other => io::Error::other(format!(
-                "xAI OAuth（grok login）のトークン更新に失敗しました: {other}"
+                "Grok OAuth（grok login）のトークン更新に失敗しました: {other}"
             )),
         })
 }

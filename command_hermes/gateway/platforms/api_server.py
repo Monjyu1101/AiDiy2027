@@ -2299,7 +2299,7 @@ class APIServerAdapter(BasePlatformAdapter):
         forward, so the handlers used to mint a fresh id per request — and
         every conversation-affinity hint Hermes sends off that id
         (``prompt_cache_key`` on both OpenAI-wire transports, the
-        OpenRouter/Nous sticky ``session_id``, and xAI's ``x-grok-conv-id``)
+        OpenRouter/Nous sticky ``session_id``, and Grok's ``x-grok-conv-id``)
         re-keyed on every single reply (#96811).
 
         This is the same reset-fenced recovery every native gateway platform

@@ -47,7 +47,7 @@ logger = logging.getLogger(__name__)
 # emitted for every account, including accounts where image generation works.
 # A previous version of this file translated that 400 into "Image generation is
 # not enabled for the current Codex account. Switch the image provider to
-# OpenAI API key, FAL, or xAI.", which reported a universal bug in our own
+# OpenAI API key, FAL, or Grok.", which reported a universal bug in our own
 # payload as the user's entitlement problem and sent people away from a
 # provider that was never actually tried. The request-shape bug is fixed by
 # omitting tool_choice (see ``_build_responses_payload``); any remaining HTTP

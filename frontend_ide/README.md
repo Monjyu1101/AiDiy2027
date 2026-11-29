@@ -123,6 +123,7 @@ Code / Live は、これまでどおり単独起動（`aidiy_code` / `aidiy_live
 - `copilot`: `--yolo`
 - `agy` / `agy_exe`（後者は Windows の直接起動用）: `--dangerously-skip-permissions`
 - `grok`: `--yolo`
+- `muse`（Muse Code）は自動承認時に `--yolo` を渡します。通常承認で開く例は `aidiy_term --project "." --cli muse` です。Code AI の設定では `muse_cli` を選びます。
 - `opencode`: `--auto`（明示的なdenyは維持）
 - `aidiy_hermes`: `--yolo`（provider / モデルは指定せず、Hermesの前回選択、未保存なら自動解決）
 - `aidiy_pi`: 追加フラグなし（Pi標準のYOLO。provider / モデルは指定せず、Piの前回選択または初期モデルを使用）

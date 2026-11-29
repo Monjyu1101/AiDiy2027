@@ -39,12 +39,12 @@ logger = logging.getLogger(__name__)
 
 # Wire shapes the desktop knows how to speak. Anything else → relay.
 #   openai-multipart : POST {base_url}/audio/transcriptions (multipart, Bearer)
-#   xai-stt          : POST {base_url}/stt (multipart, Bearer, format=true)
+#   grok-stt          : POST {base_url}/stt (multipart, Bearer, format=true)
 #   elevenlabs-stt   : POST {base_url}/speech-to-text (multipart, xi-api-key)
 #   openai-speech    : POST {base_url}/audio/speech (JSON, Bearer) → audio bytes
 #   elevenlabs-tts   : POST {base_url}/text-to-speech/{voice_id} (JSON, xi-api-key)
 STT_WIRE_OPENAI = "openai-multipart"
-STT_WIRE_XAI = "xai-stt"
+STT_WIRE_GROK = "grok-stt"
 STT_WIRE_ELEVENLABS = "elevenlabs-stt"
 TTS_WIRE_OPENAI = "openai-speech"
 TTS_WIRE_ELEVENLABS = "elevenlabs-tts"
@@ -148,21 +148,21 @@ def _resolve_stt_client_config() -> Dict[str, Any]:
             "language": language,
         }
 
-    if provider == "xai":
-        # API key only. An xAI OAuth bearer refreshes server-side mid-session;
+    if provider == "grok":
+        # API key only. An Grok OAuth bearer refreshes server-side mid-session;
         # handing it out strands the client on the first 401. Relay instead.
         api_key = str(tt.get_env_value("XAI_API_KEY") or "").strip()
         if not api_key:
-            return _relay("xai oauth (server-managed) or no credentials")
+            return _relay("grok oauth (server-managed) or no credentials")
         base_url = str(
             section.get("base_url")
-            or tt.get_env_value("XAI_STT_BASE_URL")
-            or tt.XAI_STT_BASE_URL
+            or tt.get_env_value("GROK_STT_BASE_URL")
+            or tt.GROK_STT_BASE_URL
         ).strip().rstrip("/")
         return {
             "mode": "direct",
-            "wire": STT_WIRE_XAI,
-            "provider": "xai",
+            "wire": STT_WIRE_GROK,
+            "provider": "grok",
             "base_url": base_url,
             "api_key": api_key,
             "model": None,
@@ -301,7 +301,7 @@ def _resolve_tts_client_config() -> Dict[str, Any]:
             "speed": None,
         }
 
-    # edge / minimax / xai / mistral / gemini / neutts / kittentts / piper:
+    # edge / minimax / grok / mistral / gemini / neutts / kittentts / piper:
     # either server-host-only engines or wire shapes the desktop doesn't
     # speak yet. The relay path (speak-stream WS + POST fallback) serves them.
     return _relay(f"provider {provider!r} has no client wire")

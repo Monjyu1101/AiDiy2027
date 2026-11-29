@@ -87,9 +87,9 @@ def codex_supported_efforts(model: Optional[str]) -> tuple[str, ...]:
 #: Backward-compat alias (pre-#68365-verification name).
 CODEX_RESPONSES_EFFORTS: tuple[str, ...] = CODEX_GPT56_EFFORTS
 
-#: xAI Responses — Grok 4.6+ accepts xhigh; older Grok tops out at high.
-XAI_GROK46_EFFORTS: tuple[str, ...] = ("low", "medium", "high", "xhigh")
-XAI_LEGACY_EFFORTS: tuple[str, ...] = ("low", "medium", "high")
+#: Grok Responses — Grok 4.6+ accepts xhigh; older Grok tops out at high.
+GROK46_EFFORTS: tuple[str, ...] = ("low", "medium", "high", "xhigh")
+GROK_LEGACY_EFFORTS: tuple[str, ...] = ("low", "medium", "high")
 
 #: Actual Computer relays (SGLang/vLLM): none/low/medium/high/max.
 ACTUAL_RELAY_EFFORTS: tuple[str, ...] = ("none", "low", "medium", "high", "max")

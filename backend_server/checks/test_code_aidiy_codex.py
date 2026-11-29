@@ -10,6 +10,7 @@
 import importlib.util
 import contextlib
 import io
+import os
 from pathlib import Path
 import sys
 from types import ModuleType
@@ -40,6 +41,7 @@ MODULES = {
     "AIコア": ModuleType("AIコア"),
     "AIコア.AI実行オプション": options,
     "AIコア.AI応答": response,
+    "AIコア.muse_cli": load_module("muse_cli_under_test", CORE / "muse_cli.py"),
     "AIコア.agy_oauth": load_module("agy_oauth_under_test", CORE / "agy_oauth.py"),
     "AIコア.AIコードPi出力": load_module("aidiy_codex_pi_output_under_test", CORE / "AIコードPi出力.py"),
     "log_config": logging_stub,
@@ -50,6 +52,67 @@ with patch.dict(sys.modules, MODULES):
     agents = load_module("aidiy_codex_agents_under_test", ROOT / "backend_tools" / "tools_proc" / "code_agents.py")
 with patch.dict(sys.modules, {"httpx": ModuleType("httpx"), "log_config": logging_stub}):
     selection = load_module("aidiy_codex_selection_under_test", CORE / "AIコードモデル選択.py")
+
+
+class MuseCodeSessionTest(unittest.IsolatedAsyncioTestCase):
+    def test_resolver_checks_absolute_install_directory_and_receipt(self):
+        muse = MODULES["AIコア.muse_cli"]
+        with tempfile.TemporaryDirectory() as root:
+            home = Path(root)
+            directory = home / "custom bin"
+            directory.mkdir()
+            windows = os.name == "nt"
+            version = "1.2.3-R4"
+            launcher = directory / ("muse.cmd" if windows else "muse")
+            launcher.touch(mode=0o755)
+            if windows:
+                (directory / ".muse-launcher.ps1").touch()
+            binary = directory / ("muse-bin-" + version + (".exe" if windows else ""))
+            binary.touch(mode=0o755)
+            receipt = directory / ".muse-version"
+            receipt.write_text(version, encoding="utf-8")
+            with (patch.object(Path, "home", return_value=home),
+                  patch.dict(os.environ, {"PATH":"", "MUSE_INSTALL_DIR":str(directory), "LOCALAPPDATA":root}, clear=True)):
+                self.assertEqual(muse.museコマンド(), str(binary.resolve()))
+                receipt.write_text(version + " " * 81, encoding="utf-8")
+                self.assertEqual(muse.museコマンド(), "")
+                receipt.write_text(version, encoding="utf-8")
+                with contextlib.chdir(home):
+                    os.environ["MUSE_INSTALL_DIR"] = directory.name
+                    self.assertEqual(muse.museコマンド(), "")
+
+    async def test_prompt_files_cleanup_and_conversation_scope(self):
+        with tempfile.TemporaryDirectory() as root:
+            project = Path(root)
+            other = project / "別のプロジェクト"
+            other.mkdir()
+            agent = cli.CodeAI(AI_NAME="muse_cli", AI_MODEL="same", code_permissions="none", 絶対パス=root)
+            agent.is_alive = True
+            requests = []
+            outcomes = iter(["OK", "OK", "OK", "! fixture", "OK"])
+            async def run(command, cwd, timeout):
+                prompt_file = Path(command[command.index("--prompt-file") + 1])
+                requests.append((prompt_file, prompt_file.read_bytes().decode("utf-8"), command))
+                return next(outcomes)
+            with (patch.object(agent, "_CLI起動コマンド先頭", return_value=(["fixture-muse"], False)),
+                  patch.object(agent, "_subprocess実行", side_effect=run),
+                  contextlib.redirect_stdout(io.StringIO())):
+                long_prompt = '複数行 "\n' * 8000
+                for directory, message in [(project,long_prompt),(project,"継続"),(other,"新規"),(other,"失敗"),(other,"再試行")]:
+                    await agent.実行(message, 絶対パス=str(directory))
+            self.assertEqual(len(requests), 5)
+            self.assertIn(long_prompt.strip(), requests[0][1])
+            ids = []
+            for prompt_file, _, command in requests:
+                self.assertFalse(prompt_file.exists())
+                self.assertNotIn("--model", command)
+                self.assertNotIn("--yolo", command)
+                self.assertNotIn(long_prompt, command)
+                ids.append(command[command.index("--session-id") + 1])
+            self.assertEqual(ids[0], ids[1])
+            self.assertNotEqual(ids[1], ids[2])
+            self.assertEqual(ids[2], ids[3])
+            self.assertNotEqual(ids[3], ids[4])
 
 
 class AiDiyCodexCommandTest(unittest.TestCase):

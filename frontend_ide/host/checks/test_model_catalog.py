@@ -89,6 +89,21 @@ class ModelCatalogTest(unittest.TestCase):
             models,
         )
 
+    def test_missing_muse_catalog_does_not_fall_back_to_bat(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bat_dir = root / "scripts" / "cli_bat"
+            bat_dir.mkdir(parents=True)
+            (bat_dir / "_muse_cli.bat").write_text(
+                'if "%MODEL_NUMBER%"=="1" set "MODEL=muse-wonder-1.0"\n', encoding="utf-8"
+            )
+            models = catalog._cli_models(root, "muse-cli")
+
+        self.assertEqual(
+            [{"label": "same (変更なし)", "id": "same"}],
+            models,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

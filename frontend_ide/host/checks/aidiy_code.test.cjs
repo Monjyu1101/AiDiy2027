@@ -400,7 +400,7 @@ test('Code 会話履歴: 本文上限の日本語回答を保存し、再起動�
 });
 
 test('Code offline: CLI組み合わせモデルはHermesのCLI Providerへ渡す', async () => {
-  for (const provider of ['codex','copilot','claude','antigravity','grok','opencode']) {
+  for (const provider of ['codex','copilot','claude','antigravity','grok','muse','opencode']) {
     const job = オフライン実行(process.cwd(), process.cwd(), `${provider}_cli/same`, '引数確認', undefined, ()=>{},
       {実行ファイル:process.execPath,引数:[resolve('checks/fake-cli.cjs'),'echo']});
     const result = await job.完了;

@@ -30,6 +30,7 @@ X自己紹介ページの「Powered by」バッジや関連技術の装飾画像
 | 11 | **Microsoft** | AI企業 | GitHub / Copilot | `https://microsoft.com` | ✅ | `https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/microsoft.svg` |
 | 12 | **GitHub** | 開発プラットフォーム | Copilot CLI / Code Review | `https://github.com` | ✅ | `https://cdn.simpleicons.org/github` |
 | 13 | **GitHub Copilot** | AI製品 | Copilot CLI 専用 | `https://github.com/features/copilot` | ✅ | `https://cdn.simpleicons.org/githubcopilot` |
+| 53 | **Muse Code** | AI製品（CLI） | Meta の Muse を表す手書き風の小文字 m | [製品ページ](https://dev.meta.ai/products/muse-code) | [掲載画像](./icons/muse.png) | [Muse from Meta（App Store）](https://apps.apple.com/us/app/muse-from-meta/id6760173601) |
 
 ## プロトコル・規格
 

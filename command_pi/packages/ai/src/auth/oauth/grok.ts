@@ -1,14 +1,14 @@
 /**
- * xAI OAuth device-code flow.
+ * Grok OAuth device-code flow.
  */
 
 import type { OAuthAuth, OAuthCredential, ProviderAuthInteraction } from "../types.ts";
 import { pollOAuthDeviceCodeFlow } from "./device-code.ts";
 
-const XAI_CLIENT_ID = "b1a00492-073a-47ea-816f-4c329264a828";
-const XAI_SCOPE = "openid profile email offline_access grok-cli:access api:access";
-const XAI_DEVICE_CODE_URL = "https://auth.x.ai/oauth2/device/code";
-const XAI_TOKEN_URL = "https://auth.x.ai/oauth2/token";
+const GROK_CLIENT_ID = "b1a00492-073a-47ea-816f-4c329264a828";
+const GROK_SCOPE = "openid profile email offline_access grok-cli:access api:access";
+const GROK_DEVICE_CODE_URL = "https://auth.x.ai/oauth2/device/code";
+const GROK_TOKEN_URL = "https://auth.x.ai/oauth2/token";
 // Refresh slightly before the reported expiry to avoid using a token that dies mid-request.
 const REFRESH_SKEW_MS = 5 * 60 * 1000;
 const DEFAULT_TOKEN_LIFETIME_SECONDS = 3600;
@@ -21,7 +21,7 @@ type OAuthHttpResponse = {
 	body: JsonObject;
 };
 
-type XaiDeviceCode = {
+type GrokDeviceCode = {
 	deviceCode: string;
 	userCode: string;
 	verificationUri: string;
@@ -33,7 +33,7 @@ type XaiDeviceCode = {
 function requiredString(body: JsonObject, field: string): string {
 	const value = body[field];
 	if (typeof value !== "string" || value.length === 0) {
-		throw new Error(`Invalid xAI OAuth response field: ${field}`);
+		throw new Error(`Invalid Grok OAuth response field: ${field}`);
 	}
 	return value;
 }
@@ -41,7 +41,7 @@ function requiredString(body: JsonObject, field: string): string {
 function positiveNumber(body: JsonObject, field: string): number {
 	const value = body[field];
 	if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
-		throw new Error(`Invalid xAI OAuth response field: ${field}`);
+		throw new Error(`Invalid Grok OAuth response field: ${field}`);
 	}
 	return value;
 }
@@ -53,10 +53,10 @@ function validateVerificationUri(raw: string): string {
 	try {
 		url = new URL(raw);
 	} catch {
-		throw new Error("Untrusted verification URI in xAI OAuth response");
+		throw new Error("Untrusted verification URI in Grok OAuth response");
 	}
 	if (url.protocol !== "https:") {
-		throw new Error("Untrusted verification URI in xAI OAuth response");
+		throw new Error("Untrusted verification URI in Grok OAuth response");
 	}
 	return url.href;
 }
@@ -88,7 +88,7 @@ async function postForm(url: string, fields: Record<string, string>, signal: Abo
 		if (signal.aborted) {
 			throw new Error("Login cancelled");
 		}
-		throw new Error(`xAI OAuth returned invalid JSON (HTTP ${response.status})`);
+		throw new Error(`Grok OAuth returned invalid JSON (HTTP ${response.status})`);
 	}
 	return {
 		ok: response.ok,
@@ -102,10 +102,10 @@ function requestFailure(action: string, response: OAuthHttpResponse): Error {
 	const description =
 		typeof response.body.error_description === "string" ? response.body.error_description : undefined;
 	const detail = [error, description].filter(Boolean).join(": ");
-	return new Error(`xAI OAuth ${action} failed (HTTP ${response.status})${detail ? `: ${detail}` : ""}`);
+	return new Error(`Grok OAuth ${action} failed (HTTP ${response.status})${detail ? `: ${detail}` : ""}`);
 }
 
-function parseDeviceCode(body: JsonObject): XaiDeviceCode {
+function parseDeviceCode(body: JsonObject): GrokDeviceCode {
 	// RFC 8628 allows interval 0 (no minimum wait); fall back to the poller's
 	// default instead of failing on non-positive or malformed values.
 	const interval = body.interval;
@@ -127,7 +127,7 @@ function parseDeviceCode(body: JsonObject): XaiDeviceCode {
 
 function credentialsFromTokenResponse(body: JsonObject, previousRefreshToken?: string): OAuthCredential {
 	const access = requiredString(body, "access_token");
-	// xAI may omit refresh_token on refresh when the token is not rotated.
+	// Grok may omit refresh_token on refresh when the token is not rotated.
 	const refresh =
 		body.refresh_token === undefined && previousRefreshToken
 			? previousRefreshToken
@@ -142,12 +142,12 @@ function credentialsFromTokenResponse(body: JsonObject, previousRefreshToken?: s
 	};
 }
 
-async function requestDeviceCode(signal: AbortSignal): Promise<XaiDeviceCode> {
+async function requestDeviceCode(signal: AbortSignal): Promise<GrokDeviceCode> {
 	const response = await postForm(
-		XAI_DEVICE_CODE_URL,
+		GROK_DEVICE_CODE_URL,
 		{
-			client_id: XAI_CLIENT_ID,
-			scope: XAI_SCOPE,
+			client_id: GROK_CLIENT_ID,
+			scope: GROK_SCOPE,
 			referrer: "pi",
 		},
 		signal,
@@ -158,7 +158,7 @@ async function requestDeviceCode(signal: AbortSignal): Promise<XaiDeviceCode> {
 	return parseDeviceCode(response.body);
 }
 
-async function pollForTokens(device: XaiDeviceCode, signal: AbortSignal): Promise<OAuthCredential> {
+async function pollForTokens(device: GrokDeviceCode, signal: AbortSignal): Promise<OAuthCredential> {
 	return pollOAuthDeviceCodeFlow<OAuthCredential>({
 		intervalSeconds: device.intervalSeconds,
 		expiresInSeconds: device.expiresInSeconds,
@@ -166,10 +166,10 @@ async function pollForTokens(device: XaiDeviceCode, signal: AbortSignal): Promis
 		signal,
 		poll: async () => {
 			const response = await postForm(
-				XAI_TOKEN_URL,
+				GROK_TOKEN_URL,
 				{
 					grant_type: "urn:ietf:params:oauth:grant-type:device_code",
-					client_id: XAI_CLIENT_ID,
+					client_id: GROK_CLIENT_ID,
 					device_code: device.deviceCode,
 				},
 				signal,
@@ -188,17 +188,17 @@ async function pollForTokens(device: XaiDeviceCode, signal: AbortSignal): Promis
 				return { status: "slow_down", intervalSeconds: typeof interval === "number" ? interval : undefined };
 			}
 			if (error === "access_denied" || error === "authorization_denied") {
-				return { status: "failed", message: "xAI device authorization was denied" };
+				return { status: "failed", message: "Grok device authorization was denied" };
 			}
 			if (error === "expired_token") {
-				return { status: "failed", message: "xAI device code expired" };
+				return { status: "failed", message: "Grok device code expired" };
 			}
 			return { status: "failed", message: requestFailure("device token polling", response).message };
 		},
 	});
 }
 
-async function loginXai(interaction: ProviderAuthInteraction): Promise<OAuthCredential> {
+async function loginGrok(interaction: ProviderAuthInteraction): Promise<OAuthCredential> {
 	const device = await requestDeviceCode(interaction.signal);
 	interaction.notify({
 		type: "device_code",
@@ -210,12 +210,12 @@ async function loginXai(interaction: ProviderAuthInteraction): Promise<OAuthCred
 	return pollForTokens(device, interaction.signal);
 }
 
-async function refreshXaiToken(refreshToken: string, signal: AbortSignal): Promise<OAuthCredential> {
+async function refreshGrokToken(refreshToken: string, signal: AbortSignal): Promise<OAuthCredential> {
 	const response = await postForm(
-		XAI_TOKEN_URL,
+		GROK_TOKEN_URL,
 		{
 			grant_type: "refresh_token",
-			client_id: XAI_CLIENT_ID,
+			client_id: GROK_CLIENT_ID,
 			refresh_token: refreshToken,
 		},
 		signal,
@@ -226,12 +226,12 @@ async function refreshXaiToken(refreshToken: string, signal: AbortSignal): Promi
 	return credentialsFromTokenResponse(response.body, refreshToken);
 }
 
-export const xaiOAuth: OAuthAuth = {
-	name: "xAI (Grok/X subscription)",
+export const grokOAuth: OAuthAuth = {
+	name: "Grok (SuperGrok / X subscription)",
 	isSubscription: true,
 	loginLabel: "Sign in with SuperGrok or X Premium",
-	login: loginXai,
-	refresh: (credential, signal) => refreshXaiToken(credential.refresh, signal),
+	login: loginGrok,
+	refresh: (credential, signal) => refreshGrokToken(credential.refresh, signal),
 
 	async toAuth(credential) {
 		return { apiKey: credential.access };

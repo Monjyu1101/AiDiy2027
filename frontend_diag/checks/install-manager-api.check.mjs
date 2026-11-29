@@ -118,7 +118,7 @@ test('API の npm 再導入は固定 install 1回だけで更新し、個別確�
   await request(handler,'api/診断');
   assert.equal((await request(handler,'api/導入管理/codex/再導入')).status,200);
   const job=await settled(manager);assert.equal(job.状態,'完了');assert.equal(job.確認済み,true);
-  assert.deepEqual(commands.map(command=>[command.args[1],command.args.at(-1)]),[['install','@openai/codex']]);assert.deepEqual(probes,['codex']);assert.doesNotMatch(job.ログ,/uninstall/);assert.equal(writes.length,0);
+  assert.deepEqual(commands.map(command=>[command.args[1],command.args.at(-1)]),[['install','@openai/codex@latest']]);assert.deepEqual(probes,['codex']);assert.doesNotMatch(job.ログ,/uninstall/);assert.equal(writes.length,0);
   const list=(await request(handler,'api/一覧',{method:'GET'})).body;
   assert.deepEqual(list.結果.map(row=>[row.id,row.バージョン]),[['codex','new'],['claude','bulk'],['python','bulk']]);
 });

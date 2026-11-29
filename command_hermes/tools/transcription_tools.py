@@ -9,7 +9,7 @@ Provides speech-to-text transcription with six providers:
   - **groq** (free tier) — Groq Whisper API, requires ``GROQ_API_KEY``.
   - **openai** (paid) — OpenAI Whisper API, requires ``VOICE_TOOLS_OPENAI_KEY``.
   - **mistral** — Mistral Voxtral Transcribe API, requires ``MISTRAL_API_KEY``.
-  - **xai** — xAI Grok STT API, requires ``XAI_API_KEY``. High accuracy,
+  - **grok** — Grok STT API, requires ``XAI_API_KEY``. High accuracy,
     Inverse Text Normalization, diarization, 21 languages.
   - **elevenlabs** — ElevenLabs Scribe API, requires ``ELEVENLABS_API_KEY``.
 
@@ -119,7 +119,7 @@ COMMON_LOCAL_BIN_DIRS = ("/opt/homebrew/bin", "/usr/local/bin")
 
 GROQ_BASE_URL = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1")
 OPENAI_BASE_URL = os.getenv("STT_OPENAI_BASE_URL", "https://api.openai.com/v1")
-XAI_STT_BASE_URL = os.getenv("XAI_STT_BASE_URL", "https://api.x.ai/v1")
+GROK_STT_BASE_URL = os.getenv("GROK_STT_BASE_URL", "https://api.x.ai/v1")
 ELEVENLABS_STT_BASE_URL = os.getenv("ELEVENLABS_STT_BASE_URL", "https://api.elevenlabs.io/v1")
 # DeepInfra STT base URL now resolved via hermes_cli.models.deepinfra_base_url (shared).
 
@@ -382,7 +382,7 @@ BUILTIN_STT_PROVIDERS = frozenset({
     "groq",
     "openai",
     "mistral",
-    "xai",
+    "grok",
     "elevenlabs",
     "deepinfra",
 })
@@ -399,7 +399,7 @@ BUILTIN_STT_PROVIDERS = frozenset({
 #
 # Resolution order:
 #   1. Built-in (``local``, ``local_command``, ``groq``, ``openai``,
-#      ``mistral``, ``xai``)              → native handler. **Always wins.**
+#      ``mistral``, ``grok``)              → native handler. **Always wins.**
 #   2. ``stt.providers.<name>: type: command``  → command-provider runner.
 #   3. Plugin-registered TranscriptionProvider  → plugin dispatch.
 #   4. No match                                 → "No STT provider available".
@@ -1112,13 +1112,13 @@ def _get_provider(stt_config: dict) -> str:
             )
             return "none"
 
-        if provider == "xai":
-            from tools.xai_http import resolve_xai_http_credentials
+        if provider == "grok":
+            from tools.grok_http import resolve_grok_http_credentials
 
-            if resolve_xai_http_credentials().get("api_key"):
-                return "xai"
+            if resolve_grok_http_credentials().get("api_key"):
+                return "grok"
             logger.warning(
-                "STT provider 'xai' configured but no xAI credentials are available"
+                "STT provider 'grok' configured but no Grok credentials are available"
             )
             return "none"
 
@@ -1142,9 +1142,9 @@ def _get_provider(stt_config: dict) -> str:
         return provider  # Unknown — let it fail downstream
 
     # --- Auto-detect (no explicit provider):
-    #     local > groq > openai > mistral > xai > elevenlabs > deepinfra ---
+    #     local > groq > openai > mistral > grok > elevenlabs > deepinfra ---
     # DeepInfra is tried LAST so adding DEEPINFRA_API_KEY (commonly set for the
-    # chat surface) never silently displaces an existing xAI/ElevenLabs STT
+    # chat surface) never silently displaces an existing Grok/ElevenLabs STT
     # auto-selection; a DeepInfra-only box still resolves to it. mistral is
     # intentionally skipped while `mistralai` is quarantined on PyPI (malicious
     # 2.4.6 release on 2026-05-12).
@@ -1169,11 +1169,11 @@ def _get_provider(stt_config: dict) -> str:
         logger.info("No local STT available, using Mistral Voxtral Transcribe API")
         return "mistral"
     try:
-        from tools.xai_http import resolve_xai_http_credentials
+        from tools.grok_http import resolve_grok_http_credentials
 
-        if resolve_xai_http_credentials().get("api_key"):
-            logger.info("No local STT available, using xAI Grok STT API")
-            return "xai"
+        if resolve_grok_http_credentials().get("api_key"):
+            logger.info("No local STT available, using Grok STT API")
+            return "grok"
     except Exception:
         pass
     if _resolve_provider_key("ELEVENLABS_API_KEY", "elevenlabs"):
@@ -2431,82 +2431,82 @@ def _transcribe_mistral(
 
 
 # ---------------------------------------------------------------------------
-# Provider: xAI (Grok STT API)
+# Provider: Grok (STT API)
 # ---------------------------------------------------------------------------
 
 
-def _transcribe_xai(
+def _transcribe_grok(
     file_path: str,
     model_name: str,
     *,
     language: Optional[str] = None,
     prompt: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Transcribe using xAI Grok STT API.
+    """Transcribe using Grok STT API.
 
     Uses the ``POST /v1/stt`` REST endpoint with multipart/form-data.
     Supports Inverse Text Normalization, diarization, and word-level timestamps.
     Requires ``XAI_API_KEY`` environment variable.
     """
-    from tools.xai_http import resolve_xai_http_credentials
+    from tools.grok_http import resolve_grok_http_credentials
 
     if prompt:
         logger.debug(
-            "STT provider 'xai' does not support transcription prompts — "
+            "STT provider 'grok' does not support transcription prompts — "
             "proceeding without the prompt."
         )
 
     # STT is an API-billed endpoint. Prefer the explicit XAI_API_KEY over the
-    # general xAI OAuth/Grok-subscription credential; subscription OAuth may be
+    # general Grok OAuth/Grok-subscription credential; subscription OAuth may be
     # valid for Grok while returning personal-team spending-limit errors for
-    # /v1/stt. Other xAI integrations keep their existing resolver precedence.
+    # /v1/stt. Other Grok integrations keep their existing resolver precedence.
     direct_api_key = str(get_env_value("XAI_API_KEY") or "").strip()
     if direct_api_key:
         creds = {
-            "provider": "xai",
+            "provider": "grok",
             "api_key": direct_api_key,
             "base_url": str(
-                get_env_value("XAI_BASE_URL") or "https://api.x.ai/v1"
+                get_env_value("GROK_BASE_URL") or "https://api.x.ai/v1"
             ).strip().rstrip("/"),
         }
     else:
-        creds = resolve_xai_http_credentials()
+        creds = resolve_grok_http_credentials()
     api_key = str(creds.get("api_key") or "").strip()
     if not api_key:
         return {
             "success": False,
             "transcript": "",
-            "error": "No xAI credentials found. Configure xAI OAuth in `hermes model` or set XAI_API_KEY",
+            "error": "No Grok credentials found. Configure Grok OAuth in `hermes model` or set XAI_API_KEY",
         }
 
     stt_config = _load_stt_config()
-    xai_config = stt_config.get("xai") or {}
+    grok_config = stt_config.get("grok") or {}
 
     def _resolve_base_url(resolved_creds: Dict[str, str]) -> str:
-        # OAuth bearers are pinned to the resolver-validated xAI origin;
+        # OAuth bearers are pinned to the resolver-validated Grok origin;
         # config/env base URL overrides only apply to API-key credentials.
-        if resolved_creds.get("provider") == "xai-oauth":
+        if resolved_creds.get("provider") == "grok_oauth":
             return str(
-                resolved_creds.get("base_url") or XAI_STT_BASE_URL
+                resolved_creds.get("base_url") or GROK_STT_BASE_URL
             ).strip().rstrip("/")
         return str(
-            xai_config.get("base_url")
-            or get_env_value("XAI_STT_BASE_URL")
+            grok_config.get("base_url")
+            or get_env_value("GROK_STT_BASE_URL")
             or resolved_creds.get("base_url")
-            or XAI_STT_BASE_URL
+            or GROK_STT_BASE_URL
         ).strip().rstrip("/")
 
     base_url = _resolve_base_url(creds)
-    # Language: hook override > stt.xai.language > stt.language > env.
-    language = language or _resolve_stt_language("xai", stt_config) or ""
+    # Language: hook override > stt.grok.language > stt.language > env.
+    language = language or _resolve_stt_language("grok", stt_config) or ""
     # .get("format", True) already defaults to True when the key is absent;
     # is_truthy_value only normalizes truthy/falsy strings from config.
-    use_format = is_truthy_value(xai_config.get("format", True))
-    use_diarize = is_truthy_value(xai_config.get("diarize", False))
+    use_format = is_truthy_value(grok_config.get("format", True))
+    use_diarize = is_truthy_value(grok_config.get("diarize", False))
 
     try:
         import requests
-        from tools.xai_http import hermes_xai_user_agent
+        from tools.grok_http import hermes_grok_user_agent
 
         data: Dict[str, str] = {}
         if language:
@@ -2522,7 +2522,7 @@ def _transcribe_xai(
                     f"{endpoint_base_url}/stt",
                     headers={
                         "Authorization": f"Bearer {bearer}",
-                        "User-Agent": hermes_xai_user_agent(),
+                        "User-Agent": hermes_grok_user_agent(),
                     },
                     files={
                         "file": (Path(file_path).name, audio_file),
@@ -2535,14 +2535,14 @@ def _transcribe_xai(
 
         if (
             response.status_code in {401, 403}
-            and creds.get("provider") == "xai-oauth"
+            and creds.get("provider") == "grok_oauth"
         ):
             logger.info(
-                "xAI STT got HTTP %d; refreshing OAuth credentials and retrying once",
+                "Grok STT got HTTP %d; refreshing OAuth credentials and retrying once",
                 response.status_code,
             )
             try:
-                refreshed_creds = resolve_xai_http_credentials(
+                refreshed_creds = resolve_grok_http_credentials(
                     force_refresh=True,
                     api_key_hint=api_key,
                 )
@@ -2554,7 +2554,7 @@ def _transcribe_xai(
                     )
             except Exception as retry_exc:
                 logger.warning(
-                    "xAI STT OAuth refresh-and-retry after HTTP %d failed: %s",
+                    "Grok STT OAuth refresh-and-retry after HTTP %d failed: %s",
                     response.status_code,
                     retry_exc,
                 )
@@ -2569,7 +2569,7 @@ def _transcribe_xai(
             return {
                 "success": False,
                 "transcript": "",
-                "error": f"xAI STT API error (HTTP {response.status_code}): {detail}",
+                "error": f"Grok STT API error (HTTP {response.status_code}): {detail}",
             }
 
         result = response.json()
@@ -2579,25 +2579,25 @@ def _transcribe_xai(
             return {
                 "success": False,
                 "transcript": "",
-                "error": "xAI STT returned empty transcript",
+                "error": "Grok STT returned empty transcript",
                 "no_speech": True,
             }
 
         logger.info(
-            "Transcribed %s via xAI Grok STT (lang=%s, %.1fs audio, %d chars)",
+            "Transcribed %s via Grok STT (lang=%s, %.1fs audio, %d chars)",
             Path(file_path).name,
             result.get("language", language),
             result.get("duration", 0),
             len(transcript_text),
         )
 
-        return {"success": True, "transcript": transcript_text, "provider": "xai"}
+        return {"success": True, "transcript": transcript_text, "provider": "grok"}
 
     except PermissionError:
         return {"success": False, "transcript": "", "error": f"Permission denied: {file_path}"}
     except Exception as e:
-        logger.error("xAI STT transcription failed: %s", e, exc_info=True)
-        return {"success": False, "transcript": "", "error": f"xAI STT transcription failed: {e}"}
+        logger.error("Grok STT transcription failed: %s", e, exc_info=True)
+        return {"success": False, "transcript": "", "error": f"Grok STT transcription failed: {e}"}
 
 
 # ---------------------------------------------------------------------------
@@ -2944,7 +2944,7 @@ def _transcribe_prepared_audio(
 
     Provider priority:
       1. User config (``stt.provider`` in config.yaml)
-      2. Auto-detect: local > Groq > OpenAI > Mistral > xAI > ElevenLabs
+      2. Auto-detect: local > Groq > OpenAI > Mistral > Grok > ElevenLabs
 
     Args:
         file_path: Absolute path to the audio file to transcribe.
@@ -2963,7 +2963,7 @@ def _transcribe_prepared_audio(
     # Refuse to feed a credential / secret store (auth.json, .env, OAuth
     # tokens, mcp-tokens/, ...) to an STT provider: an external provider would
     # ship its plaintext contents to a third-party API. Mirrors the local-input
-    # read guard added to image-gen (587be5b5b) and xAI video-gen (104232979).
+    # read guard added to image-gen (587be5b5b) and Grok video-gen (104232979).
     from agent.file_safety import get_read_block_error
     blocked = get_read_block_error(file_path)
     if blocked:
@@ -3093,10 +3093,10 @@ def _dispatch_stt_provider(
             file_path, model_name, language=language, prompt=prompt,
         )
 
-    if provider == "xai":
-        # xAI Grok STT doesn't use a model parameter — pass through for logging
+    if provider == "grok":
+        # Grok STT doesn't use a model parameter — pass through for logging
         model_name = model or "grok-stt"
-        return _transcribe_xai(
+        return _transcribe_grok(
             file_path, model_name, language=language, prompt=prompt,
         )
 
@@ -3187,7 +3187,7 @@ def _dispatch_stt_provider(
             "No STT provider available. Install faster-whisper for free local "
             f"transcription, configure {LOCAL_STT_COMMAND_ENV} or install a local whisper CLI, "
             "set GROQ_API_KEY for free Groq Whisper, set MISTRAL_API_KEY for Mistral "
-            "Voxtral Transcribe, configure xAI OAuth or set XAI_API_KEY for xAI Grok STT, "
+            "Voxtral Transcribe, configure Grok OAuth or set XAI_API_KEY for Grok STT, "
             "set ELEVENLABS_API_KEY for ElevenLabs Scribe, or set VOICE_TOOLS_OPENAI_KEY "
             "or OPENAI_API_KEY for the OpenAI Whisper API."
         ),

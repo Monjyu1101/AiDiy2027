@@ -14,6 +14,16 @@
 - `CODE_<CLI名>_MODEL` のようなキーは CLI 種別ごとのデフォルトや候補管理に使う。スロットキーと混同しない
 - Code AI パネルは現行 `code1`〜`code6`。新CLI追加だけならパネル数は増やさない
 
+## Muse Code での確認
+
+実装の詳細は [`backend_server,muse_cli追加と実行パターン.md`](./backend_server,muse_cli追加と実行パターン.md) を参照する。
+
+1. ターミナルで `muse` を起動し、初回ログインを済ませる。`muse exec --list-models` でモデル候補を確認する。この結果は Diag の書込で `_AIDIY/aidiy_diag/muse_models_info.json` に保存される。
+2. aidiy_diag の「導入状況」で Grok Build の次の「Muse Code」を確認する。「モデル一覧」の一括取得と書込を行い、AI 設定の Code AI で `muse_cli` とモデルを選ぶ。`same` は Muse 側の設定を使う。
+3. Hermes / Pi / AiDiy Codex のモデルには `muse_cli/same` または `muse_cli/<モデルID>` を指定する。モデル ID は一覧から選び、短い依頼を送ってそのアカウントでの利用を確認する。直接起動は「アプリ起動」の Muse Code から行う。
+4. Code AI に合言葉を伝え、同じ会話で聞き返して継続を確認する。別のプロジェクトでは新しい会話になる。Navi の読み取り専用モードではファイルの読み取りと検索に限定する。
+5. Tools のセットアップで MCP のグローバル設定を書き込み、`muse mcp list --user --json` に `aidiy_*` が出ることを確認する。[Muse Code の登録と接続を確認する](./command_hermes,backend_tools,CodeCLI_MCP設定.md#muse-code-の登録と接続を確認する)
+
 ## 関連ファイル
 
 ### backend_server
@@ -39,7 +49,7 @@
 4. OS 依存の起動条件やパス変換が必要なら同ファイル内で分岐する
 5. `AIコード.py` の welcome 文言、候補一覧、未インストール案内を更新する
 6. `frontend_diag/diag/モデル情報/` に候補の取得・固定定義と合成ロジックを追加する。`conf_model.py` は合成JSONを読むだけにする
-7. `code_models_info.json` へ候補が出ることを確認する。`auto` / `same` は `get_code_models()` が付加し、合成JSONへ入れない
+7. `code_models_info.json` へ候補が出ることを確認する。`auto` / `same` は `get_code_models()` が付加し、合成JSONへ入れない。例外として、CLI の取得一覧から毎回作り直す `agy_cli` / `muse_cli` は合成JSONに `same`（`agy_cli` は `auto` も）を含む。`conf_model.py` は重複させない
 8. `conf_json.DEFAULT_CONFIG` と `AiDiy_key.json` に必要な `CODE_<CLI名>_MODEL` を追加する
 9. frontend の `CODE_MODEL_KEYS` に CLI 名と保存キーの対応を追加する
 10. 設定 UI で `availableModels.code_models` から新CLIが選べることを確認する

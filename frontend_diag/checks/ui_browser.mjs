@@ -39,7 +39,10 @@ try{
  const page=await browser.newPage({viewport:{width:1360,height:950}}),errors=[],requests=[];
  page.on('pageerror',error=>errors.push(String(error)));page.on('request',request=>{if(!decodeURIComponent(request.url()).endsWith('/起動/ログ'))requests.push([request.method(),request.url()]);});
  await page.goto(`http://127.0.0.1:${port}/proxy/8097/#token=synthetic-ui-test`);await page.getByRole('button',{name:'導入状況',exact:true}).click();await page.waitForSelector('#list .item');assert.ok(!page.url().includes('#'));
- assert.equal(await page.locator('#list .item').count(),22);
+ assert.equal(await page.locator('#list .item').count(),30);
+ const groups=page.locator('#list > details > details');
+ assert.deepEqual((await groups.locator(':scope > summary').allTextContents()).slice(-2),['アプリ · 5','その他拡張 · 4']);
+ assert.deepEqual(await groups.nth(3).locator('.item').allTextContents(),['GitHub Desktop','ChatGPT','Claude Desktop','Antigravity IDE','Grok']);
  assert.ok(!requests.some(([method])=>method==='POST'));
  assert.ok(await page.locator('#install-write').isDisabled(),'write must wait for a completed check');
  // 全テスト: 全項目が確認中で回り、上から順に結果へ変わり、確認後に書き込む。
@@ -100,6 +103,6 @@ try{
  await page.getByRole('button',{name:'外部連携',exact:true}).click();await page.screenshot({path:path.join(output,'mobile-integrations.png'),fullPage:true});
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'external horizontal overflow');
  await page.reload();await page.waitForSelector('#login');assert.ok(await page.locator('#run').isDisabled());assert.deepEqual(errors,[]);
- console.log('PASS: Chromium Vue mount, strict CSP, prefix URL/auth hash removal, installation 19 items, detail, separated settings tabs and selection persistence, explicit-only tests, disabled unset key, escaped models, refresh invalidation, all-test scope, mobile, reload login. external disabled test/no model UI, model metadata; POST requests:',posts.length);
+ console.log('PASS: Chromium Vue mount, strict CSP, prefix URL/auth hash removal, installation 30 items, detail, separated settings tabs and selection persistence, explicit-only tests, disabled unset key, escaped models, refresh invalidation, all-test scope, mobile, reload login. external disabled test/no model UI, model metadata; POST requests:',posts.length);
 }finally{await browser.close();stop();}
 console.log('Synthetic screenshots:',output);

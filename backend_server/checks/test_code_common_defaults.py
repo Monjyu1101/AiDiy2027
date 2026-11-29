@@ -155,6 +155,7 @@ class CodeCommonDefaultsTests(unittest.TestCase):
                 exec(compile(ast.Module(body=[node], type_ignores=[]), str(routes), 'exec'), env)
 
         settings = {'CHAT_AI_NAME': 'gemini_agy', 'CHAT_GEMINI_AGY_MODEL': 'chat-custom',
+                    'CODE_AI5_NAME': 'muse_cli', 'CODE_AI5_MODEL': 'muse-slot', 'CODE_MUSE_CLI_MODEL': 'muse-default',
                     'CODE_AI4_NAME': 'agy_cli', 'CODE_AI4_MODEL': 'slot-custom', 'CODE_AGY_CLI_MODEL': 'code-custom',
                     'PREDICTION_OPENAI_OAUTH_MODEL': 'prediction-oauth', 'DECISION_OPENAI_OAUTH_MODEL': 'decision-oauth',
                     'LIVE_AI_NAME': 'openai_live', 'LIVE_OPENAI_MODEL': 'fixture-realtime', 'LIVE_OPENAI_VOICE': 'marin'}
@@ -201,27 +202,29 @@ class CodeCommonDefaultsTests(unittest.TestCase):
             'codex_cli': {'codex-fixture': 'Codex'},
             'antigravity_cli': {'legacy-fixture': 'Legacy'},
             'grok_cli': {'grok-fixture': 'Grok'},
+            'muse_cli': {'same': 'same (変更なし)', 'muse-fixture': 'Muse'},
         } if kind == 'code' else {})), patch.dict(sys.modules, {'AIコア.AI判断': fake_decision}):
             models = asyncio.run(env['モデル情報取得'](
                 context, SimpleNamespace(セッションID='fixture', 保存済み=True)
             ))['data']['available_models']['code_models']
-            self.assertEqual(list(models), ['codex_cli', 'antigravity_cli', 'agy_cli', 'grok_cli'])
+            self.assertEqual(list(models), ['codex_cli', 'antigravity_cli', 'agy_cli', 'grok_cli', 'muse_cli'])
+            self.assertEqual(list(models['muse_cli']).count('same'), 1)
             self.assertIn('slot-custom', models['agy_cli'])
             task = asyncio.run(env['TASKモデル選択肢取得'](context))['data']['available_models']['code_models']
             self.assertNotIn('agy_cli', task)
 
         candidates = {'agy_cli': {'agy-fixture': 'AGY'}, 'codex_cli': {'x': 'Codex'},
-                      'antigravity_cli': {'y': 'Legacy'}, 'grok_cli': {'z': 'Grok'}}
+                      'antigravity_cli': {'y': 'Legacy'}, 'grok_cli': {'z': 'Grok'}, 'muse_cli': {'m': 'Muse'}}
         with patch.object(catalog, '_get_diag_models', return_value=candidates):
             models = catalog.get_code_models()
-            self.assertEqual(list(models), ['codex_cli', 'antigravity_cli', 'agy_cli', 'grok_cli'])
+            self.assertEqual(list(models), ['codex_cli', 'antigravity_cli', 'agy_cli', 'grok_cli', 'muse_cli'])
             task = asyncio.run(env['TASKモデル選択肢取得'](context))['data']['available_models']['code_models']
             position = list(task).index('antigravity_cli')
             self.assertEqual(list(task)[position:position+2], ['antigravity_cli', 'agy_cli'])
             self.assertEqual(task['agy_cli'], models['agy_cli'])
 
     def test_provider_order_does_not_create_missing_choices(self):
-        for candidates in ({'agy_cli': {'x': 'AGY'}, 'grok_cli': {}}, {'antigravity_cli': {}, 'codex_cli': {}}, {}):
+        for candidates in ({'agy_cli': {'x': 'AGY'}, 'grok_cli': {}, 'muse_cli': {}}, {'antigravity_cli': {}, 'codex_cli': {}}, {}):
             self.assertEqual(list(model_module.code_provider_order(candidates).items()), list(candidates.items()))
 
     def test_reloading_new_file_does_not_rewrite(self):

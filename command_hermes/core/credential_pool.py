@@ -79,7 +79,7 @@ STATUS_DEAD = "dead"
 
 # OAuth error reasons that indicate the credential is permanently invalid
 # server-side and cannot be recovered by retry/refresh.  Sourced from
-# OpenAI Codex Responses API, Anthropic, xAI, and Google OAuth spec.
+# OpenAI Codex Responses API, Anthropic, Grok, and Google OAuth spec.
 _TERMINAL_AUTH_REASONS = frozenset({
     "token_invalidated",   # OpenAI Codex: "Your authentication token has been invalidated."
     "token_revoked",        # OAuth 2.0 RFC 7009: token explicitly revoked
@@ -341,7 +341,7 @@ def _exhausted_ttl(
 
     *failure_reason* is the classified semantics from
     ``agent/error_classifier.py``. The raw status alone can't size the
-    cooldown: an OpenRouter ``key limit exceeded`` and an xAI spending-limit
+    cooldown: an OpenRouter ``key limit exceeded`` and an Grok spending-limit
     block both arrive as **403** but classify as ``billing``, and a 60s retry
     on a spent account just re-fails every minute. Billing keeps the full
     bench regardless of status; 402 does too, since it is billing by
@@ -864,7 +864,7 @@ def persist_pool_entries(
     """Persist a provider's pool rows to the store that OWNS them.
 
     A named profile that sees a single-use-refresh provider (Anthropic,
-    Codex, xAI OAuth) only through the global-root fallback must not
+    Codex, Grok OAuth) only through the global-root fallback must not
     materialize a local ``credential_pool.<provider>`` copy on its first
     persist: that copy forks the single-use refresh token, the first profile
     to rotate commits the new pair only to its own file, and root plus every
@@ -1063,7 +1063,7 @@ class CredentialPool:
         # concurrent rotation when called from the deferred refresh path.
         with self._lock:
             entries = self._entries
-            if self.provider == "xai-oauth":
+            if self.provider == "grok_oauth":
                 # Preserve separately configured API keys, never copy Grok OAuth tokens.
                 entries = [entry for entry in entries if entry.auth_type == AUTH_TYPE_API_KEY]
             persist_pool_entries(
@@ -1210,7 +1210,7 @@ class CredentialPool:
         every *pool-owned* Anthropic source - ``hermes_pkce`` and
         dashboard-issued ``manual:dashboard_pkce`` entries alike. Called
         while the shared cross-process auth-store lock is held, mirroring
-        ``_sync_xai_oauth_entry_from_pool_store``.
+        ``_sync_grok_oauth_entry_from_pool_store``.
 
         Borrowed sources (``claude_code``) are deliberately excluded: they
         are reference-only rows, so ``sanitize_borrowed_credential_payload``
@@ -1345,12 +1345,12 @@ class CredentialPool:
             logger.debug("Failed to sync Codex entry from auth.json: %s", exc)
         return entry
 
-    def _sync_xai_oauth_entry_from_auth_store(self, entry: PooledCredential) -> PooledCredential:
-        """Sync an xAI OAuth pool entry from auth.json if tokens differ.
+    def _sync_grok_oauth_entry_from_auth_store(self, entry: PooledCredential) -> PooledCredential:
+        """Sync an Grok OAuth pool entry from auth.json if tokens differ.
 
-        xAI OAuth refresh tokens are single-use.  When another Hermes process
+        Grok OAuth refresh tokens are single-use.  When another Hermes process
         (or another profile sharing the same auth.json) refreshes the token,
-        it writes the new pair to ``providers["xai-oauth"]["tokens"]`` under
+        it writes the new pair to ``providers["grok_oauth"]["tokens"]`` under
         ``_auth_store_lock``.  Without this resync, our in-memory pool entry
         keeps the consumed refresh_token and the next ``_refresh_entry`` call
         would replay it and get a ``refresh_token_reused``-style 4xx.
@@ -1359,12 +1359,12 @@ class CredentialPool:
         manually added entries are independent credentials with their own
         refresh-token lifecycle.
         """
-        if self.provider != "xai-oauth" or entry.source != "device_code":
+        if self.provider != "grok_oauth" or entry.source != "device_code":
             return entry
         try:
             with _auth_store_lock():
                 auth_store = _load_auth_store()
-                state = _load_provider_state(auth_store, "xai-oauth")
+                state = _load_provider_state(auth_store, "grok_oauth")
             if not isinstance(state, dict):
                 return entry
             tokens = state.get("tokens")
@@ -1379,7 +1379,7 @@ class CredentialPool:
                 or (store_refresh and store_refresh != entry_refresh)
             ):
                 logger.debug(
-                    "Pool entry %s: syncing xAI OAuth tokens from auth.json "
+                    "Pool entry %s: syncing Grok OAuth tokens from auth.json "
                     "(refreshed by another process)",
                     entry.id,
                 )
@@ -1400,21 +1400,21 @@ class CredentialPool:
                 self._persist()
                 return updated
         except Exception as exc:
-            logger.debug("Failed to sync xAI OAuth entry from auth.json: %s", exc)
+            logger.debug("Failed to sync Grok OAuth entry from auth.json: %s", exc)
         return entry
 
-    def _sync_xai_oauth_entry_from_pool_store(
+    def _sync_grok_oauth_entry_from_pool_store(
         self, entry: PooledCredential
     ) -> PooledCredential:
         """Adopt a token pair rotated by another pool instance.
 
-        Direct xAI integrations load a fresh ``CredentialPool`` for each
-        request. Their in-memory locks therefore cannot protect xAI's
+        Direct Grok integrations load a fresh ``CredentialPool`` for each
+        request. Their in-memory locks therefore cannot protect Grok's
         single-use refresh token across concurrent requests or processes.
         This helper is called while the shared auth-store lock is held and
         re-reads the exact persisted row before a refresh POST is attempted.
         """
-        if self.provider != "xai-oauth":
+        if self.provider != "grok_oauth":
             return entry
         try:
             persisted = next(
@@ -1433,13 +1433,13 @@ class CredentialPool:
                 or stored.refresh_token != entry.refresh_token
             ):
                 logger.debug(
-                    "Pool entry %s: adopting xAI OAuth tokens rotated by another pool instance",
+                    "Pool entry %s: adopting Grok OAuth tokens rotated by another pool instance",
                     entry.id,
                 )
                 self._replace_entry(entry, stored)
                 return stored
         except Exception as exc:
-            logger.debug("Failed to sync xAI OAuth entry from credential pool: %s", exc)
+            logger.debug("Failed to sync Grok OAuth entry from credential pool: %s", exc)
         return entry
 
     def _sync_nous_entry_from_auth_store(self, entry: PooledCredential) -> PooledCredential:
@@ -1524,12 +1524,12 @@ class CredentialPool:
         re-seeding a consumed single-use refresh token.
 
         Applies to any OAuth provider whose singleton lives in auth.json
-        (currently Nous, OpenAI Codex, and xAI Grok OAuth).
+        (currently Nous, OpenAI Codex, and Grok OAuth).
 
         ``set_active=False`` on every write: a pool sync-back is a
         token-rotation side effect, not the user choosing a provider.
         Using ``_save_provider_state`` (which sets ``active_provider``)
-        here would mean every Nous/Codex/xAI refresh in a multi-provider
+        here would mean every Nous/Codex/Grok refresh in a multi-provider
         setup silently flips the ``active_provider`` flag — the next
         ``hermes`` invocation that defaults to the active provider
         (e.g. setup wizard, ``hermes auth status``) would land on
@@ -1539,7 +1539,7 @@ class CredentialPool:
         # Only sync entries that were seeded *from* a singleton.  Manually
         # added pool entries (source="manual:*") are independent credentials
         # and must not write back to the singleton.  All singleton-seeded
-        # device-code sources (nous, openai-codex, xAI) use ``device_code``.
+        # device-code sources (nous, openai-codex, Grok) use ``device_code``.
         if entry.source != "device_code":
             return
         try:
@@ -1548,7 +1548,7 @@ class CredentialPool:
                 _wt_provider_id = {
                     "nous": "nous",
                     "openai-codex": "openai-codex",
-                    "xai-oauth": "xai-oauth",
+                    "grok_oauth": "grok_oauth",
                 }.get(self.provider)
                 # Resolve state and track which store it came from — the
                 # source path tells us whether this profile genuinely owns
@@ -1580,9 +1580,9 @@ class CredentialPool:
                     )
                     if not isinstance(state, dict):
                         return
-                elif self.provider == "xai-oauth":
+                elif self.provider == "grok_oauth":
                     state, source_path = _load_provider_state_with_source(
-                        auth_store, "xai-oauth"
+                        auth_store, "grok_oauth"
                     )
                     if not isinstance(state, dict):
                         return
@@ -1625,7 +1625,7 @@ class CredentialPool:
                     if entry.last_refresh:
                         state["last_refresh"] = entry.last_refresh
 
-                elif self.provider == "xai-oauth":
+                elif self.provider == "grok_oauth":
                     tokens = state.get("tokens")
                     if not isinstance(tokens, dict):
                         return
@@ -1676,11 +1676,11 @@ class CredentialPool:
             except Exception as exc:
                 logger.debug("Codex shared credential refresh failed: %s", exc)
                 return None
-        if self.provider == "xai-oauth":
+        if self.provider == "grok_oauth":
             try:
-                from hermes_cli.auth import _read_xai_oauth_tokens, resolve_xai_oauth_runtime_credentials
-                creds = resolve_xai_oauth_runtime_credentials(force_refresh=force)
-                tokens = _read_xai_oauth_tokens()["tokens"]
+                from hermes_cli.auth import _read_grok_oauth_tokens, resolve_grok_oauth_runtime_credentials
+                creds = resolve_grok_oauth_runtime_credentials(force_refresh=force)
+                tokens = _read_grok_oauth_tokens()["tokens"]
                 return replace(
                     entry,
                     access_token=creds["api_key"],
@@ -1699,7 +1699,7 @@ class CredentialPool:
                 self._mark_exhausted(entry, None)
             return None
 
-        # Codex and xAI OAuth refresh tokens are single-use.  The
+        # Codex and Grok OAuth refresh tokens are single-use.  The
         # sync→POST→write-back sequence below must run atomically across Hermes
         # processes: otherwise two processes can both adopt the same on-disk
         # token, both POST it, and the loser gets ``refresh_token_reused``.
@@ -1710,19 +1710,19 @@ class CredentialPool:
         # winner persisted and skips the POST.
         # Anthropic's OAuth refresh tokens are single-use too (see
         # agent/anthropic_credentials.py::_refresh_oauth_token), so the same
-        # cross-process serialization Codex/xAI get is required here.
+        # cross-process serialization Codex/Grok get is required here.
         # Previously "anthropic" was excluded from this tuple: two Hermes
         # processes racing to refresh the same stale token would both POST,
         # the loser got invalid_grant, and — for any source other than
         # "claude_code" (hermes_pkce, dashboard-issued manual entries) —
         # there was no recovery path at all, so the loser was marked
         # exhausted despite a valid token existing on disk from the winner.
-        if self.provider in ("openai-codex", "xai-oauth", "anthropic"):
+        if self.provider in ("openai-codex", "grok_oauth", "anthropic"):
             sync_entry = (
                 self._sync_codex_entry_from_auth_store
                 if self.provider == "openai-codex"
-                else self._sync_xai_oauth_entry_from_pool_store
-                if self.provider == "xai-oauth"
+                else self._sync_grok_oauth_entry_from_pool_store
+                if self.provider == "grok_oauth"
                 else self._sync_anthropic_entry_from_pool_store
             )
             with _auth_store_lock(
@@ -1862,8 +1862,8 @@ class CredentialPool:
         env_var = (
             "HERMES_CODEX_REFRESH_TIMEOUT_SECONDS"
             if self.provider == "openai-codex"
-            else "HERMES_XAI_REFRESH_TIMEOUT_SECONDS"
-            if self.provider == "xai-oauth"
+            else "HERMES_GROK_REFRESH_TIMEOUT_SECONDS"
+            if self.provider == "grok_oauth"
             else "HERMES_ANTHROPIC_REFRESH_TIMEOUT_SECONDS"
         )
         refresh_timeout_seconds = auth_mod.env_float(env_var, 20)
@@ -1977,16 +1977,16 @@ class CredentialPool:
                     refresh_token=refreshed["refresh_token"],
                     last_refresh=refreshed.get("last_refresh"),
                 )
-            elif self.provider == "xai-oauth":
+            elif self.provider == "grok_oauth":
                 # Adopt fresher tokens from auth.json before spending the
                 # refresh_token — single-use tokens consumed by another
                 # process (or another profile sharing the singleton) would
                 # otherwise trigger ``refresh_token_reused`` on the next
                 # POST.  Only meaningful for singleton-seeded entries.
-                synced = self._sync_xai_oauth_entry_from_auth_store(entry)
+                synced = self._sync_grok_oauth_entry_from_auth_store(entry)
                 if synced is not entry:
                     entry = synced
-                refreshed = auth_mod.refresh_xai_oauth_pure(
+                refreshed = auth_mod.refresh_grok_oauth_pure(
                     entry.access_token,
                     entry.refresh_token,
                 )
@@ -2088,17 +2088,17 @@ class CredentialPool:
                     self._replace_entry(synced, updated)
                     self._persist()
                     return updated
-            # For xai-oauth: same race as nous — another process may have
+            # For grok_oauth: same race as nous — another process may have
             # consumed the refresh token between our proactive sync and the
             # HTTP call.  Re-check auth.json and adopt the fresh tokens if
             # they have rotated since.  Only meaningful for singleton-seeded
             # (device_code) entries; manual entries don't share
             # state with the singleton.
-            if self.provider == "xai-oauth":
-                synced = self._sync_xai_oauth_entry_from_auth_store(entry)
+            if self.provider == "grok_oauth":
+                synced = self._sync_grok_oauth_entry_from_auth_store(entry)
                 if synced.refresh_token != entry.refresh_token:
                     logger.debug(
-                        "xAI OAuth refresh failed but auth.json has newer tokens — adopting"
+                        "Grok OAuth refresh failed but auth.json has newer tokens — adopting"
                     )
                     updated = replace(
                         synced,
@@ -2115,16 +2115,16 @@ class CredentialPool:
                 # Terminal error: auth.json has no newer tokens — the stored
                 # refresh_token is dead.  Clear it from auth.json so the next
                 # session does not re-seed the same revoked credentials, and
-                # remove all singleton-seeded xAI entries from the in-memory
+                # remove all singleton-seeded Grok entries from the in-memory
                 # pool. Mirrors the Nous quarantine path above.
-                if auth_mod._is_terminal_xai_oauth_refresh_error(exc):
+                if auth_mod._is_terminal_grok_oauth_refresh_error(exc):
                     logger.debug(
-                        "xAI OAuth refresh token is terminally invalid; clearing local token state"
+                        "Grok OAuth refresh token is terminally invalid; clearing local token state"
                     )
                     try:
                         with _auth_store_lock():
                             auth_store = _load_auth_store()
-                            state = _load_provider_state(auth_store, "xai-oauth") or {}
+                            state = _load_provider_state(auth_store, "grok_oauth") or {}
                             if isinstance(state, dict):
                                 tokens = state.get("tokens") or {}
                                 if isinstance(tokens, dict):
@@ -2135,18 +2135,18 @@ class CredentialPool:
                                         tokens.pop("refresh_token", None)
                                         state["tokens"] = tokens
                                         state["last_auth_error"] = {
-                                            "provider": "xai-oauth",
+                                            "provider": "grok_oauth",
                                             "code": getattr(exc, "code", "unknown"),
                                             "message": str(exc),
                                             "reason": "credential_pool_refresh_failure",
                                             "relogin_required": True,
                                             "at": datetime.now(timezone.utc).isoformat(),
                                         }
-                                        _save_provider_state(auth_store, "xai-oauth", state)
+                                        _save_provider_state(auth_store, "grok_oauth", state)
                                         _save_auth_store(auth_store)
                     except Exception as clear_exc:
                         logger.debug(
-                            "Failed to clear terminal xAI OAuth state: %s", clear_exc
+                            "Failed to clear terminal Grok OAuth state: %s", clear_exc
                         )
                     # Read-modify-write of self._entries: must be atomic.
                     # This runs on the DEFERRED refresh path (outside the
@@ -2165,7 +2165,7 @@ class CredentialPool:
                             self._current_id = None
                         self._persist(removed_ids=removed_ids)
                     return None
-            # For openai-codex: same race as xAI/nous — another Hermes process
+            # For openai-codex: same race as Grok/nous — another Hermes process
             # may have consumed the refresh token between our proactive sync
             # and the HTTP call.  Re-check auth.json and adopt the fresh tokens
             # if they have rotated since.
@@ -2191,7 +2191,7 @@ class CredentialPool:
                 # refresh_token is dead.  Clear it from auth.json so the next
                 # session does not re-seed the same revoked credentials, and
                 # remove all singleton-seeded (device_code) entries from the
-                # in-memory pool.  Mirrors the xAI and Nous quarantine paths.
+                # in-memory pool.  Mirrors the Grok and Nous quarantine paths.
                 if auth_mod._is_terminal_codex_oauth_refresh_error(exc):
                     logger.debug(
                         "Codex OAuth refresh token is terminally invalid; clearing local token state"
@@ -2387,10 +2387,10 @@ class CredentialPool:
                 entry.access_token,
                 CODEX_ACCESS_TOKEN_REFRESH_SKEW_SECONDS,
             )
-        if self.provider == "xai-oauth":
-            return auth_mod._xai_access_token_is_expiring(
+        if self.provider == "grok_oauth":
+            return auth_mod._grok_access_token_is_expiring(
                 entry.access_token,
-                auth_mod._xai_proactive_refresh_skew_seconds(entry.access_token),
+                auth_mod._grok_proactive_refresh_skew_seconds(entry.access_token),
             )
         if self.provider == "nous":
             # Nous refresh can require network access and should happen when
@@ -2444,7 +2444,7 @@ class CredentialPool:
         reset to STATUS_OK and persisted.  When *refresh* is True, entries
         that need a token refresh are refreshed (skipped on failure).
 
-        Single-use-token refreshes (openai-codex, xai-oauth) are returned as
+        Single-use-token refreshes (openai-codex, grok_oauth) are returned as
         *pending_refresh* tuples so the caller can execute them outside the
         lock, avoiding stalling all pool consumers during cross-process flock
         acquisition + OAuth network I/O.
@@ -2454,7 +2454,7 @@ class CredentialPool:
         entries_to_prune: List[str] = []
         available: List[PooledCredential] = []
         # Entries that need an OAuth refresh via a single-use token provider
-        # (openai-codex, xai-oauth).  These require a cross-process file lock
+        # (openai-codex, grok_oauth).  These require a cross-process file lock
         # that can block for 20+ seconds.  We collect them under self._lock
         # and refresh outside the lock to avoid stalling all pool consumers.
         pending_refresh: List[tuple] = []  # (entry, sync_entry_fn)
@@ -2502,14 +2502,14 @@ class CredentialPool:
                 if synced is not entry:
                     entry = synced
                     cleared_any = True
-            # For xai-oauth singleton-seeded entries, identical pattern:
+            # For grok_oauth singleton-seeded entries, identical pattern:
             # an entry frozen as exhausted may simply be holding stale
             # tokens that another process (or a fresh `hermes model` ->
-            # xAI Grok OAuth login) has since rotated in auth.json.
-            if (self.provider == "xai-oauth"
+            # Grok OAuth login) has since rotated in auth.json.
+            if (self.provider == "grok_oauth"
                     and entry.source == "device_code"
                     and entry.last_status in {STATUS_EXHAUSTED, STATUS_DEAD}):
-                synced = self._sync_xai_oauth_entry_from_auth_store(entry)
+                synced = self._sync_grok_oauth_entry_from_auth_store(entry)
                 if synced is not entry:
                     entry = synced
                     cleared_any = True
@@ -2572,13 +2572,13 @@ class CredentialPool:
                     entry = cleared
                     cleared_any = True
             if refresh and self._entry_needs_refresh(entry):
-                if self.provider in ("openai-codex", "xai-oauth"):
+                if self.provider in ("openai-codex", "grok_oauth"):
                     # Defer single-use-token refresh to avoid holding the
                     # threading lock during cross-process flock + network I/O.
                     sync_fn = (
                         self._sync_codex_entry_from_auth_store
                         if self.provider == "openai-codex"
-                        else self._sync_xai_oauth_entry_from_pool_store
+                        else self._sync_grok_oauth_entry_from_pool_store
                     )
                     pending_refresh.append((entry, sync_fn))
                     continue
@@ -3453,24 +3453,24 @@ def _seed_from_singletons(provider: str, entries: List[PooledCredential]) -> Tup
         except Exception as exc:
             logger.debug("MiniMax OAuth token seed failed: %s", exc)
 
-    elif provider == "xai-oauth":
-        # When the user logs in via ``hermes model`` -> xAI Grok OAuth,
+    elif provider == "grok_oauth":
+        # When the user logs in via ``hermes model`` -> Grok OAuth,
         # tokens are written to the auth.json singleton
-        # (``providers["xai-oauth"]``).  Surface them in the pool too so
+        # (``providers["grok_oauth"]``).  Surface them in the pool too so
         # ``hermes auth list`` reflects the logged-in state and so the pool
         # is the single source of truth for refresh during runtime resolution.
-        state = _load_provider_state(auth_store, "xai-oauth")
+        state = _load_provider_state(auth_store, "grok_oauth")
         tokens = state.get("tokens") if isinstance(state, dict) else None
         if isinstance(tokens, dict) and tokens.get("access_token"):
-            # Device code is the only supported xAI OAuth flow; the singleton is
+            # Device code is the only supported Grok OAuth flow; the singleton is
             # always surfaced as ``device_code`` (consistent with nous/codex).
             source = "device_code"
             if _is_suppressed(provider, source):
                 return changed, active_sources
             active_sources.add(source)
-            from hermes_cli.auth import DEFAULT_XAI_OAUTH_BASE_URL
+            from hermes_cli.auth import DEFAULT_GROK_OAUTH_BASE_URL
 
-            base_url = DEFAULT_XAI_OAUTH_BASE_URL
+            base_url = DEFAULT_GROK_OAUTH_BASE_URL
             changed |= _upsert_entry(
                 entries,
                 provider,
@@ -3839,7 +3839,7 @@ def load_pool(provider: str) -> CredentialPool:
             return CredentialPool(provider, [entry])
         except Exception:
             return CredentialPool(provider, [])
-    if provider == "xai-oauth":
+    if provider == "grok_oauth":
         # Grok Build owns the OAuth grant; Hermes may still store API keys.
         entries = [PooledCredential.from_dict(provider, payload)
                    for payload in read_credential_pool(provider)
@@ -3847,8 +3847,8 @@ def load_pool(provider: str) -> CredentialPool:
                    and payload.get("auth_type") == AUTH_TYPE_API_KEY
                    and not payload.get("refresh_token")]
         try:
-            from hermes_cli.auth import _read_xai_oauth_tokens
-            state = _read_xai_oauth_tokens()
+            from hermes_cli.auth import _read_grok_oauth_tokens
+            state = _read_grok_oauth_tokens()
             tokens = state["tokens"]
             entry = PooledCredential(
                 provider=provider, id="grok-shared", label="Grok shared auth",

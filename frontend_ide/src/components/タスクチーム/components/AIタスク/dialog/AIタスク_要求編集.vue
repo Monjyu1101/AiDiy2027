@@ -52,6 +52,7 @@ const TASK_CODE_MODELS既定 = {
   codex_cli: { auto: 'auto' },
   antigravity_cli: { auto: 'auto' },
   grok_cli: { auto: 'auto' },
+  muse_cli: { auto: 'auto' },
   opencode_cli: { auto: 'auto' },
   aidiy_hermes: { auto: 'auto' },
   aidiy_pi: { auto: 'auto' },

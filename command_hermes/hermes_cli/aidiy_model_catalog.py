@@ -30,7 +30,7 @@ _CATALOG_KEYS = {
     "copilot-cli": "copilot_cli",
     "opencode": "opencode_cli",
     "grok-cli": "grok_cli",
-    "xai-oauth": "xai_oauth",
+    "muse-cli": "muse_cli",
 }
 _MODEL_ID = re.compile(r"~?[A-Za-z0-9][A-Za-z0-9._:/@+\-]{0,199}\Z")
 _MAX_CATALOG_BYTES = 4 * 1024 * 1024

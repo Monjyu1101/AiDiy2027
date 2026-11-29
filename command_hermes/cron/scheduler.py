@@ -6506,7 +6506,7 @@ def run_job(
             #      discovery (e.g. macOS morning DNS blip → httpx.ConnectError
             #      "[Errno 8] nodename nor servname provided").
             # Previously only AuthError tried the chain; a ConnectError during
-            # xai-oauth token refresh killed agent crons even when XAI_API_KEY
+            # grok_oauth token refresh killed agent crons even when XAI_API_KEY
             # / Anthropic fallbacks were healthy (Daily Focus Kickoff 2026-08-11).
             # Keeping provider+model atomic still applies — never swap only the
             # provider while retaining a paid primary model.

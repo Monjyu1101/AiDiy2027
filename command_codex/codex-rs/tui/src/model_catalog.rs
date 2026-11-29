@@ -324,7 +324,7 @@ mod aidiy_tests {
             "openrt_chat/openai/model",
             "ollama_chat/model",
             "local_chat/model",
-            "xai_oauth/model",
+            "grok_oauth/model",
         ] {
             assert!(!aidiy_effort_selection_allowed(id, "custom"));
         }

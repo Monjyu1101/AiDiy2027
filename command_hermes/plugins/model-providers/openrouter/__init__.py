@@ -181,8 +181,8 @@ class OpenRouterProfile(ProviderProfile):
     ) -> tuple[dict[str, Any], dict[str, Any]]:
         """OpenRouter passes the full reasoning_config dict as extra_body.reasoning.
 
-        For xAI Grok models routed through OpenRouter, attach the
-        ``x-grok-conv-id`` header so that xAI's prompt cache stays pinned to
+        For Grok models routed through OpenRouter, attach the
+        ``x-grok-conv-id`` header so that Grok's prompt cache stays pinned to
         the same backend server across turns.
         """
         extra_body: dict[str, Any] = {}
@@ -232,7 +232,7 @@ class OpenRouterProfile(ProviderProfile):
             else:
                 extra_body["reasoning"] = {"enabled": True, "effort": "medium"}
 
-        # Same resolution as build_extra_body: xAI's prompt cache is pinned per
+        # Same resolution as build_extra_body: Grok's prompt cache is pinned per
         # backend server via this header, and aux calls pass no session_id, so
         # reading the ambient conversation keeps compression/vision/MoA traffic
         # on the same Grok backend as the conversation it belongs to.

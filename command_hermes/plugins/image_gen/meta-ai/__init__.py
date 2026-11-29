@@ -87,7 +87,7 @@ def _resolve_model(caller_model: Optional[str] = None) -> Tuple[str, Dict[str, A
 
     ``caller_model`` is the ``model`` kwarg the dispatcher forwards from the
     top-level ``image_gen.model`` config key (what ``hermes tools`` writes).
-    It wins when it names one of our models, mirroring the xai/krea/openrouter
+    It wins when it names one of our models, mirroring the grok/krea/openrouter
     providers, so a user's picker choice is never silently dropped.
     """
     if caller_model and caller_model in _MODELS:

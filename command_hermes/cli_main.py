@@ -5014,8 +5014,8 @@ def _aidiy_hermes_catalog_path() -> Path:
 
 # hermes_models_info.json から一覧を引く CLI / OAuth のスラッグ。キーへの変換は aidiy_model_catalog.catalog_key が行う。
 _AIDIY_CODE_CATALOG_PROVIDERS = frozenset({
-    "claude-code", "antigravity-cli", "agy_cli", "codex-cli", "copilot-cli", "opencode", "grok-cli",
-    "openai_oauth", "xai-oauth",
+    "claude-code", "antigravity-cli", "agy_cli", "codex-cli", "copilot-cli", "opencode", "grok-cli", "muse-cli",
+    "openai_oauth", "grok_oauth",
 })
 
 
@@ -5040,8 +5040,8 @@ _CLAUDE_BASE_URL = "https://api.anthropic.com"
 # 資格情報は AiDiy_key.json ではなく hermes 自身の auth store が解決する。
 _OPENAI_OAUTH_SLUG = "openai_oauth"
 _OPENAI_OAUTH_RUNTIME_PROVIDER = "openai-codex"
-_XAI_OAUTH_SLUG = "xai-oauth"
-_XAI_OAUTH_DEFAULT_MODEL = "grok-4.6"
+_GROK_OAUTH_SLUG = "grok_oauth"
+_GROK_OAUTH_DEFAULT_MODEL = "grok-4.6"
 _AIDIY_INITIAL_MODEL = "openai_oauth/gpt-6.2-sol"
 from hermes_cli.aidiy_model_preferences import load_model_choice, save_model_choice, model_display_name, status_model_display_name
 # Codex backend が返す一覧を取れなかったときだけ使う保険。ChatGPT アカウントで
@@ -5081,24 +5081,24 @@ def _should_start_aidiy_openai_oauth(
     )
 
 
-def _should_start_aidiy_xai_oauth(
+def _should_start_aidiy_grok_oauth(
     aidiy_slug: Any,
     requested_provider: Any,
 ) -> bool:
-    """AiDiy xAI OAuth 経路の未認証起動かを判定する。"""
+    """AiDiy Grok OAuth 経路の未認証起動かを判定する。"""
     slug = str(aidiy_slug or "").strip().lower()
     runtime_provider = str(requested_provider or "").strip().lower()
-    return slug == _XAI_OAUTH_SLUG or (
-        not slug and runtime_provider == _XAI_OAUTH_SLUG
+    return slug == _GROK_OAUTH_SLUG or (
+        not slug and runtime_provider == _GROK_OAUTH_SLUG
     )
 
 
-def _xai_oauth_is_authenticated() -> bool:
-    """xAI OAuth の有効な認証情報が保存されているか確認する。"""
+def _grok_oauth_is_authenticated() -> bool:
+    """Grok OAuth の有効な認証情報が保存されているか確認する。"""
     try:
-        from hermes_cli.auth import get_xai_oauth_auth_status
+        from hermes_cli.auth import get_grok_oauth_auth_status
 
-        return bool((get_xai_oauth_auth_status() or {}).get("logged_in"))
+        return bool((get_grok_oauth_auth_status() or {}).get("logged_in"))
     except Exception:
         return False
 
@@ -5200,9 +5200,16 @@ _AIDIY_CLI_PROVIDERS = [
         "is_cli": True,
     },
     {
+        "slug": "muse-cli",
+        "name": "Muse Code",
+        "runtime_provider": "muse-cli",
+        "api_mode": "chat_completions",
+        "is_cli": True,
+    },
+    {
         "slug": "grok-cli",
         "name": "Grok CLI",
-        "runtime_provider": "xai",
+        "runtime_provider": "grok",
         "api_mode": "codex_responses",
         "is_cli": True,
     },
@@ -12250,7 +12257,7 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
             "ollama_chat", "openai", "openrouter", "gemini", "freeai", "anthropic",
             "openrt_chat", "openrt_free",
             "openai_chat", "claude_chat", "anthropic_chat", "gemini_chat", "freeai_chat",
-            "local_chat", _OPENAI_OAUTH_SLUG, _XAI_OAUTH_SLUG,
+            "local_chat", _OPENAI_OAUTH_SLUG, _GROK_OAUTH_SLUG,
             "claude-code", "antigravity-cli", "agy_cli", "codex-cli", "copilot-cli", "opencode",
         }
 
@@ -12259,8 +12266,8 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
         slug = _normalize_aidiy_chat_provider(slug)
         if slug == _OPENAI_OAUTH_SLUG:
             return _OPENAI_OAUTH_RUNTIME_PROVIDER
-        if slug == _XAI_OAUTH_SLUG:
-            return _XAI_OAUTH_SLUG
+        if slug == _GROK_OAUTH_SLUG:
+            return _GROK_OAUTH_SLUG
         if slug in {"openrt_chat", "openrt_free"}:
             return "openrouter"
         if slug in {"claude_chat", "claude-code", "antigravity-cli", "agy_cli"}:
@@ -12328,8 +12335,8 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
         if provider == _OPENAI_OAUTH_SLUG:
             models = _aidiy_code_model_labels(provider)
             return models[0][1] if models else _OPENAI_OAUTH_FALLBACK_MODEL
-        if provider == _XAI_OAUTH_SLUG:
-            return _XAI_OAUTH_DEFAULT_MODEL
+        if provider == _GROK_OAUTH_SLUG:
+            return _GROK_OAUTH_DEFAULT_MODEL
         return cfg.get("CODE_AIDIY_HERMES_MODEL") or cfg.get("CHAT_OLLAMA_MODEL") or "deepseek-v4-flash:cloud"
 
     def _get_aidiy_provider_entry(self, provider: str, include_models: bool = False) -> Optional[Dict[str, Any]]:
@@ -12430,17 +12437,17 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
                 # 資格情報を AiDiy_key.json ではなく hermes ランタイムから取る印。
                 "auth_runtime": True,
             }
-        elif provider == _XAI_OAUTH_SLUG:
+        elif provider == _GROK_OAUTH_SLUG:
             # SuperGrok / X Premium+ の OAuth を使う。資格情報は
             # AiDiy_key.json ではなく Hermes の auth store から解決する。
             entry = {
-                "slug": _XAI_OAUTH_SLUG,
-                "name": "xAI Grok (OAuth)",
-                "runtime_provider": _XAI_OAUTH_SLUG,
+                "slug": _GROK_OAUTH_SLUG,
+                "name": "Grok (OAuth)",
+                "runtime_provider": _GROK_OAUTH_SLUG,
                 "base_url": "",
                 "api_key": "",
                 "api_mode": "codex_responses",
-                "default_model": _XAI_OAUTH_DEFAULT_MODEL,
+                "default_model": _GROK_OAUTH_DEFAULT_MODEL,
                 "auth_runtime": True,
             }
         else:
@@ -12474,7 +12481,7 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
         current = self._current_aidiy_provider_slug()
         providers: List[Dict[str, Any]] = []
         for slug in (
-            _OPENAI_OAUTH_SLUG, _XAI_OAUTH_SLUG, "ollama_chat", "openai_chat", "openrt_chat", "openrt_free",
+            _OPENAI_OAUTH_SLUG, _GROK_OAUTH_SLUG, "ollama_chat", "openai_chat", "openrt_chat", "openrt_free",
             "gemini", "freeai", "claude_chat", "local_chat",
         ):
             entry = self._get_aidiy_provider_entry(slug, include_models=include_models)
@@ -12596,51 +12603,51 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
         thread.start()
         return False
 
-    def _ensure_xai_oauth_auth(self) -> bool:
-        """xAI OAuth ログイン状態を確認し、未認証なら開始する。"""
+    def _ensure_grok_oauth_auth(self) -> bool:
+        """Grok OAuth ログイン状態を確認し、未認証なら開始する。"""
         try:
-            from hermes_cli.auth import get_xai_oauth_auth_status
+            from hermes_cli.auth import get_grok_oauth_auth_status
 
-            if (get_xai_oauth_auth_status() or {}).get("logged_in"):
+            if (get_grok_oauth_auth_status() or {}).get("logged_in"):
                 return True
         except Exception:
-            logger.debug("xAI OAuth status check failed", exc_info=True)
+            logger.debug("Grok OAuth status check failed", exc_info=True)
             return True
 
-        if getattr(self, "_xai_oauth_login_thread", None) is not None:
-            if self._xai_oauth_login_thread.is_alive():
-                _cprint("  xAI Grok サインインを待機中です。ブラウザで承認してください。")
+        if getattr(self, "_grok_oauth_login_thread", None) is not None:
+            if self._grok_oauth_login_thread.is_alive():
+                _cprint("  Grok サインインを待機中です。ブラウザで承認してください。")
                 return False
 
-        _cprint("  xAI Grok にサインインしていません。OAuth サインインを開始します...")
+        _cprint("  Grok にサインインしていません。OAuth サインインを開始します...")
 
         def _run_login() -> None:
             try:
                 import argparse as _argparse
                 from hermes_cli.auth import (
-                    _login_xai_oauth,
+                    _login_grok_oauth,
                     PROVIDER_REGISTRY,
-                    get_xai_oauth_auth_status as _status,
+                    get_grok_oauth_auth_status as _status,
                 )
 
-                _login_xai_oauth(
+                _login_grok_oauth(
                     _argparse.Namespace(timeout=None, no_browser=False),
-                    PROVIDER_REGISTRY[_XAI_OAUTH_SLUG],
+                    PROVIDER_REGISTRY[_GROK_OAUTH_SLUG],
                     force_new_login=True,
                 )
                 if (_status() or {}).get("logged_in"):
-                    _cprint("  xAI Grok サインイン完了。そのまま送信できます。")
+                    _cprint("  Grok サインイン完了。そのまま送信できます。")
                 else:
-                    _cprint("  xAI Grok サインインを完了できませんでした。")
+                    _cprint("  Grok サインインを完了できませんでした。")
             except SystemExit:
-                _cprint("  xAI Grok サインインを中止しました。")
+                _cprint("  Grok サインインを中止しました。")
             except Exception as exc:
-                _cprint(f"  xAI Grok サインインに失敗しました: {exc}")
+                _cprint(f"  Grok サインインに失敗しました: {exc}")
 
         thread = threading.Thread(
-            target=_run_login, name="aidiy-xai-oauth-login", daemon=True,
+            target=_run_login, name="aidiy-grok_oauth-login", daemon=True,
         )
-        self._xai_oauth_login_thread = thread
+        self._grok_oauth_login_thread = thread
         thread.start()
         return False
 
@@ -12703,8 +12710,8 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
         # 切り替え直後にサインインを促す（ブラウザは自動で開く）。
         if provider_entry.get("slug") == _OPENAI_OAUTH_SLUG:
             self._ensure_openai_oauth_auth()
-        elif provider_entry.get("slug") == _XAI_OAUTH_SLUG:
-            self._ensure_xai_oauth_auth()
+        elif provider_entry.get("slug") == _GROK_OAUTH_SLUG:
+            self._ensure_grok_oauth_auth()
 
     def _show_aidiy_model_picker_fallback(self) -> None:
         current = self._current_aidiy_provider_slug() or self.provider
@@ -12727,7 +12734,7 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
         _cprint("    /model gpt-5.2 --provider openai_chat")
         _cprint("    /model --provider claude_chat")
         _cprint("    /model --provider openrt_free")
-        _cprint("    /model grok-4.6 --provider xai-oauth")
+        _cprint("    /model grok-4.6 --provider grok_oauth")
         _cprint("    /model --provider claude-code")
         _cprint("    /model openrt_chat:anthropic/claude-sonnet-4.5")
 
@@ -19220,11 +19227,11 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
                     requested_provider,
                 ):
                     self._ensure_openai_oauth_auth()
-                elif _should_start_aidiy_xai_oauth(
+                elif _should_start_aidiy_grok_oauth(
                     aidiy_slug,
                     requested_provider,
                 ):
-                    self._ensure_xai_oauth_auth()
+                    self._ensure_grok_oauth_auth()
                 else:
                     self._offer_first_run_setup()
         except Exception:
@@ -23748,23 +23755,23 @@ def _load_openai_oauth_defaults(cfg: dict[str, Any], model_override: str | None 
     }
 
 
-def _xai_oauth_model_from_value(value: str) -> str | None:
-    """``xai-oauth`` / ``xai-oauth/<model>`` を検出しモデル名を返す。"""
+def _grok_oauth_model_from_value(value: str) -> str | None:
+    """``grok_oauth`` / ``grok_oauth/<model>`` を検出しモデル名を返す。"""
     model = (value or "").strip()
     lower_model = model.lower()
-    for prefix in (f"{_XAI_OAUTH_SLUG}/", f"{_XAI_OAUTH_SLUG}:"):
+    for prefix in (f"{_GROK_OAUTH_SLUG}/", f"{_GROK_OAUTH_SLUG}:"):
         if lower_model.startswith(prefix):
             return model[len(prefix):].strip() or ""
-    if lower_model == _XAI_OAUTH_SLUG:
+    if lower_model == _GROK_OAUTH_SLUG:
         return ""
     return None
 
 
-def _load_xai_oauth_defaults(model_override: str | None = None) -> dict[str, str]:
-    """SuperGrok / X Premium+ OAuth 用のxAI provider 既定値。"""
+def _load_grok_oauth_defaults(model_override: str | None = None) -> dict[str, str]:
+    """SuperGrok / X Premium+ OAuth 用のGrok provider 既定値。"""
     return {
-        "provider": _XAI_OAUTH_SLUG,
-        "model": str(model_override or _XAI_OAUTH_DEFAULT_MODEL).strip(),
+        "provider": _GROK_OAUTH_SLUG,
+        "model": str(model_override or _GROK_OAUTH_DEFAULT_MODEL).strip(),
     }
 
 
@@ -23812,10 +23819,10 @@ def _load_aidiy_hermes_defaults(requested_model: str | None = None) -> dict[str,
             return _load_openai_oauth_defaults(cfg, openai_oauth_model or None)
         # 別 PC の初回起動や OAuth 切れでは、FreeAI の現行既定へ退避する。
         return _load_freeai_defaults(cfg)
-    xai_oauth_model = _xai_oauth_model_from_value(model)
-    if xai_oauth_model is not None:
-        if _xai_oauth_is_authenticated():
-            return _load_xai_oauth_defaults(xai_oauth_model or None)
+    grok_oauth_model = _grok_oauth_model_from_value(model)
+    if grok_oauth_model is not None:
+        if _grok_oauth_is_authenticated():
+            return _load_grok_oauth_defaults(grok_oauth_model or None)
         # Code AI の非対話起動では OAuth 承認を開始できないため FreeAI へ退避する。
         return _load_freeai_defaults(cfg)
     local_chat_model = _local_chat_model_from_value(model)
@@ -23883,8 +23890,8 @@ def _load_aidiy_hermes_provider_defaults(provider: str | None, api_key_override:
     if provider_slug in {_OPENAI_OAUTH_SLUG, "openai-oauth", "openai-codex"}:
         return _load_openai_oauth_defaults(cfg)
 
-    if provider_slug == _XAI_OAUTH_SLUG:
-        return _load_xai_oauth_defaults()
+    if provider_slug == _GROK_OAUTH_SLUG:
+        return _load_grok_oauth_defaults()
 
     return {}
 
@@ -23994,7 +24001,7 @@ def cli_entry(argv: list[str] | None = None) -> int:
     # AiDiy: Pi / Codex と同じ区分付き CLI モデルをそのまま受け取る。
     cli_aliases = {"claude_cli": "claude-code", "antigravity_cli": "antigravity-cli",
                    "codex_cli": "codex-cli", "copilot_cli": "copilot-cli",
-                   "opencode_cli": "opencode", "grok_cli": "grok-cli"}
+                   "opencode_cli": "opencode", "grok_cli": "grok-cli", "muse_cli": "muse-cli"}
     if args.model and not args.provider:
         prefix, separator, suffix = args.model.partition("/")
         if separator and (prefix in cli_aliases or provider_entry_is_cli(prefix)):

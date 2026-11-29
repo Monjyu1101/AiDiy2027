@@ -13,7 +13,7 @@ For NVIDIA Nemotron 3 Ultra on the hosted NIM gateway the empirical
 upstream idle kill is ~120s (first-party reproduction at
 NVIDIA/NemoClaw#4846 — TTFB ~31s, stream dies at 120s). The same
 failure mode exists on OpenAI o1/o3, Anthropic Opus 4.x thinking,
-DeepSeek R1, Qwen QwQ, xAI Grok reasoning — every cloud reasoning
+DeepSeek R1, Qwen QwQ, Grok reasoning — every cloud reasoning
 model hits upstream-proxies / load-balancers with idle timeouts
 shorter than the model's thinking phase. Result: the stale detector
 kills the connection mid-think, surfacing as
@@ -115,7 +115,7 @@ _REASONING_STALE_TIMEOUT_FLOORS: tuple[tuple[str, int], ...] = (
     # at the default 180s (300s with context scaling), tripping the
     # cross-turn circuit breaker after 5 consecutive stale kills.
     ("claude-fable", 600),
-    # xAI Grok reasoning variants.  Explicit reasoning-only keys
+    # Grok reasoning variants.  Explicit reasoning-only keys
     # plus one for the ``non-reasoning`` variant so users picking
     # the fast variant don't get the 300s floor.  Bare ``grok-3``,
     # ``grok-4`` etc. don't match — only the explicit reasoning /

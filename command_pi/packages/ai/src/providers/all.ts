@@ -38,7 +38,7 @@ import { radiusProvider } from "./radius.ts";
 import { togetherProvider } from "./together.ts";
 import { typesafeProvider } from "./typesafe.ts";
 import { vercelAIGatewayProvider } from "./vercel-ai-gateway.ts";
-import { xaiProvider } from "./xai.ts";
+import { grokProvider } from "./grok.ts";
 import { xiaomiProvider } from "./xiaomi.ts";
 import { xiaomiTokenPlanAmsProvider } from "./xiaomi-token-plan-ams.ts";
 import { xiaomiTokenPlanCnProvider } from "./xiaomi-token-plan-cn.ts";
@@ -172,7 +172,7 @@ export function builtinProviders(): Provider[] {
 		togetherProvider(),
 		typesafeProvider(),
 		vercelAIGatewayProvider(),
-		xaiProvider(),
+		grokProvider(),
 		xiaomiProvider(),
 		xiaomiTokenPlanAmsProvider(),
 		xiaomiTokenPlanCnProvider(),

@@ -842,7 +842,7 @@ def _billing_or_entitlement_message(
             ]
         return "\n".join(lines)
 
-    # Provider-agnostic billing URL derivation (OpenAI, DeepSeek, xAI, Groq,
+    # Provider-agnostic billing URL derivation (OpenAI, DeepSeek, Grok, Groq,
     # OpenRouter, …) so every text surface — CLI, gateway messaging, TUI
     # transcript — shows the same actionable link, not just OpenRouter.
     try:
@@ -1353,7 +1353,7 @@ def _get_continuation_prompt(is_partial_stub: bool, dropped_tools: Optional[List
 # assistant message also carries no encrypted reasoning items and no
 # replayable message items, _chat_messages_to_responses_input emits nothing
 # for it — a bare retry would be byte-identical to the request that just
-# failed, so the model (observed: grok-4.20 on xai-oauth) deterministically
+# failed, so the model (observed: grok-4.20 on grok_oauth) deterministically
 # repeats the reasoning-only response until the retry budget is exhausted.
 _CODEX_INCOMPLETE_NUDGE = (
     "[System: Your previous response contained only internal reasoning and "
@@ -5395,7 +5395,7 @@ def run_conversation(
                         )
 
                 # Image-corrupt recovery: the provider decoded the request but
-                # rejected the image bytes themselves (e.g. xAI's "Invalid PNG
+                # rejected the image bytes themselves (e.g. Grok's "Invalid PNG
                 # image." on a re-serialized image part from replayed
                 # history). Shrinking corrupt bytes doesn't help, so strip the
                 # image parts and retry once instead of routing through the
@@ -5456,13 +5456,13 @@ def run_conversation(
 
                 if (
                     agent.api_mode == "codex_responses"
-                    and agent.provider in {"openai-codex", "xai-oauth"}
+                    and agent.provider in {"openai-codex", "grok_oauth"}
                     and status_code == 401
                     and not _retry.codex_auth_retry_attempted
                 ):
                     _retry.codex_auth_retry_attempted = True
                     if agent._try_refresh_codex_client_credentials(force=True):
-                        _label = "xAI OAuth" if agent.provider == "xai-oauth" else "Codex"
+                        _label = "Grok OAuth" if agent.provider == "grok_oauth" else "Codex"
                         agent._buffer_vprint(f"🔐 {_label} auth refreshed after 401. Retrying request...")
                         continue
                 if (
@@ -6877,15 +6877,15 @@ def run_conversation(
                             "Nous model access",
                         ):
                             pass
-                        elif _provider in {"openai-codex", "xai-oauth", "nous"} and status_code == 401:
+                        elif _provider in {"openai-codex", "grok_oauth", "nous"} and status_code == 401:
                             if _provider == "openai-codex":
                                 agent._vprint(f"{agent.log_prefix}   💡 Codex OAuth token was rejected (HTTP 401). Your token may have been", force=True)
                                 agent._vprint(f"{agent.log_prefix}      refreshed by another client (Codex CLI, VS Code). To fix:", force=True)
                                 agent._vprint(f"{agent.log_prefix}      1. Run `codex` in your terminal to generate fresh tokens.", force=True)
                                 agent._vprint(f"{agent.log_prefix}      2. Then run `hermes auth` to re-authenticate.", force=True)
-                            elif _provider == "xai-oauth":
-                                agent._vprint(f"{agent.log_prefix}   💡 xAI OAuth token was rejected (HTTP 401). To fix:", force=True)
-                                agent._vprint(f"{agent.log_prefix}      re-authenticate with xAI Grok OAuth (SuperGrok / Premium+) from `hermes model`.", force=True)
+                            elif _provider == "grok_oauth":
+                                agent._vprint(f"{agent.log_prefix}   💡 Grok OAuth token was rejected (HTTP 401). To fix:", force=True)
+                                agent._vprint(f"{agent.log_prefix}      re-authenticate with Grok OAuth (SuperGrok / Premium+) from `hermes model`.", force=True)
                             else:  # nous
                                 agent._vprint(f"{agent.log_prefix}   💡 Nous Portal OAuth token was rejected (HTTP 401). Your token may be", force=True)
                                 agent._vprint(f"{agent.log_prefix}      expired, revoked, or your account may be out of credits. To fix:", force=True)
@@ -7655,7 +7655,7 @@ def run_conversation(
                     # items — plain-text reasoning only), a bare retry is
                     # byte-identical to the request that just came back
                     # incomplete and fails the same way every time
-                    # (observed with grok-4.20 on xai-oauth, whose
+                    # (observed with grok-4.20 on grok_oauth, whose
                     # reasoning items lack encrypted_content).  Append a
                     # user-role nudge so the retry actually differs and
                     # explicitly asks for the final answer.

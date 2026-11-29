@@ -107,6 +107,7 @@ def 初期モデル設定生成(app_conf, *, 候補に正規化: bool = True) ->
         "CODE_AGY_CLI_MODEL": app_conf.json.get("CODE_AGY_CLI_MODEL", "auto"),
         "CODE_CODEX_CLI_MODEL": app_conf.json.get("CODE_CODEX_CLI_MODEL", "auto"),
         "CODE_GROK_CLI_MODEL": app_conf.json.get("CODE_GROK_CLI_MODEL", "auto"),
+        "CODE_MUSE_CLI_MODEL": app_conf.json.get("CODE_MUSE_CLI_MODEL", "same"),
         "CODE_AIDIY_HERMES_MODEL": app_conf.json.get("CODE_AIDIY_HERMES_MODEL", "auto"),
         "CODE_AIDIY_PI_MODEL": app_conf.json.get("CODE_AIDIY_PI_MODEL", "auto"),
         "CODE_AIDIY_CODEX_MODEL": app_conf.json.get("CODE_AIDIY_CODEX_MODEL", "auto"),

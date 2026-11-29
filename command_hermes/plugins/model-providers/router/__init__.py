@@ -3,7 +3,7 @@
 Provider profile for `Ramp Router <https://docs.router.com>`_, Ramp's LLM
 gateway: one OpenAI Responses-compatible endpoint at
 ``https://api.router.com/v1`` that routes each request across upstream
-providers (OpenAI, Anthropic, xAI, Fireworks, ...) and handles fallbacks and
+providers (OpenAI, Anthropic, Grok, Fireworks, ...) and handles fallbacks and
 spend controls server-side.
 
 Wire notes (verified live against api.router.com, Aug 2026):

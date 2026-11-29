@@ -592,13 +592,13 @@ DEFAULT_CONTEXT_LENGTHS = {
     "glm-5.2:free": 256_000,
     "glm-5.3": 1_048_576,
     "glm": 202752,
-    # xAI Grok — xAI /v1/models does not return context_length metadata,
+    # Grok — Grok /v1/models does not return context_length metadata,
     # so these hardcoded fallbacks prevent Hermes from probing-down to
     # the default 128k when the user points at https://api.x.ai/v1
     # via a custom provider. Values sourced from models.dev (2026-04).
     # Keys use substring matching (longest-first), so e.g. "grok-4.20"
     # matches "grok-4.20-0309-reasoning" / "-non-reasoning" / "-multi-agent-0309".
-    # OAuth-only slug; absent from GET /v1/models. xAI publishes a 200k
+    # OAuth-only slug; absent from GET /v1/models. Grok publishes a 200k
     # usable context window for Composer 2.5 on Grok Build (SuperGrok /
     # Premium+); /v1/responses additionally enforces a ~262144 input+output
     # budget, but the usable context (what we track here) is 200k.
@@ -686,7 +686,7 @@ DEFAULT_CONTEXT_LENGTHS = {
     "muse-spark": 1_048_576,
 }
 
-# xAI Grok models that ACCEPT the `reasoning.effort` parameter on
+# Grok models that ACCEPT the `reasoning.effort` parameter on
 # api.x.ai. Verified live against /v1/responses 2026-05-10:
 #
 #   ACCEPTS effort:  grok-3-mini, grok-3-mini-fast, grok-4.20-multi-agent-0309,
@@ -714,7 +714,7 @@ _GROK_EFFORT_CAPABLE_PREFIXES = (
 
 
 def grok_supports_reasoning_effort(model: str) -> bool:
-    """Return True when an xAI Grok model accepts ``reasoning.effort``.
+    """Return True when an Grok model accepts ``reasoning.effort``.
 
     Allowlist by substring (matches both bare ``grok-3-mini`` and
     aggregator-prefixed ``x-ai/grok-3-mini``). Conservative by design:
@@ -824,7 +824,7 @@ _URL_TO_PROVIDER: Dict[str, str] = {
     "models.inference.ai.azure.com": "copilot",
     "api.fireworks.ai": "fireworks",
     "opencode.ai": "opencode-go",
-    "api.x.ai": "xai",
+    "api.x.ai": "grok",
     "integrate.api.nvidia.com": "nvidia",
     "api.xiaomimimo.com": "xiaomi",
     "xiaomimimo.com": "xiaomi",

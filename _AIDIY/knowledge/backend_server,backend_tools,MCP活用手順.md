@@ -163,6 +163,7 @@ Tools（8095）の標準起動は `127.0.0.1` のみに待ち受けます。ル�
 - 8095 が反応しない場合は `curl http://127.0.0.1:8095/` で本体起動を確認する
 - SSE だけ確認する場合は `curl http://127.0.0.1:8095/aidiy_sqlite/sse` を使う
 - Grok の handshake は `grok mcp doctor aidiy_sqlite` で確認する（`type=sse` は `/sse` へ initialize を POST する。405 なら `tools_main.py` の POST `/sse` 受け口を疑う）
+- Muse Code は `muse mcp list --user --json` で `aidiy_*` の登録を確認する。URL の末尾は `/mcp`。一覧に表示されてもツールが応答しない場合は、Tools の起動状態と対話セッションでの呼び出しを確認する。[Muse Code の接続確認](./command_hermes,backend_tools,CodeCLI_MCP設定.md#muse-code-の登録と接続を確認する)
 - Chrome DevTools が不安定な場合は `curl http://127.0.0.1:9222/json` でデバッグポートを確認する
 - PostgreSQL MCP だけ失敗する場合は、`psycopg` 未導入、DSN 未設定、外部 DB 接続不可を切り分ける
 - `Transport closed` や timeout が続く場合は同じ MCP 呼び出しを繰り返さず、代替確認と未確認範囲を明示する

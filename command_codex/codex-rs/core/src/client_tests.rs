@@ -2996,10 +2996,10 @@ async fn aidiy_provider_switch_isolates_credentials_and_connection_state() {
     assert_eq!(claude.state.provider.info().wire_api, WireApi::Anthropic);
     assert!(claude.state.provider.auth_manager().is_none());
     let grok = claude
-        .for_aidiy_model(&config, "xai_oauth/test", Arc::clone(&auth))
+        .for_aidiy_model(&config, "grok_oauth/test", Arc::clone(&auth))
         .unwrap();
     let grok_again = claude
-        .for_aidiy_model(&config, "xai_oauth/test", Arc::clone(&auth))
+        .for_aidiy_model(&config, "grok_oauth/test", Arc::clone(&auth))
         .unwrap();
     assert_eq!(grok.auth_owner(), grok_again.auth_owner());
     assert!(!Arc::ptr_eq(

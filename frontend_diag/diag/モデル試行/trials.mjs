@@ -28,7 +28,7 @@ const DECISION = new Set(['auto','openai_oauth','openai_jsonchat','freeai_chat',
 import {TRIAL_PROMPT,DECISION_CHOICES,decisionQuestions,TRIAL_FAMILIES,PREDICTION_PROVIDERS,PREDICTION_AUTO_PROVIDERS,PREDICTION_MODEL_KEYS,geminiPurposeDefault,PREDICTION_CLI_PROVIDERS,PREDICTION_STORY_PROMPTS,predictionPerfect} from './defaults.mjs';
 export {DECISION_CHOICES} from './defaults.mjs';
 // aidiy_pi は Tools の code_agents_run（AIコード_cli.py の aidiy_pi 経路）で Pi を実行する。aidiy_codex も同じ経路。
-const CODE = new Set(['auto','same','claude_sdk','claude_cli','claude_ollama','copilot_cli','codex_cli','codex_ollama','antigravity_cli','agy_cli','grok_cli','opencode_cli','aidiy_hermes','aidiy_pi','aidiy_codex']);
+const CODE = new Set(['auto','same','claude_sdk','claude_cli','claude_ollama','copilot_cli','codex_cli','codex_ollama','antigravity_cli','agy_cli','grok_cli','muse_cli','opencode_cli','aidiy_hermes','aidiy_pi','aidiy_codex']);
 const text = value => typeof value === 'string' ? value.trim() : '';
 const label = value => /^[\w./:@+-]{1,180}$/.test(text(value)) && !/^(?:sk-|AIza|Bearer )/i.test(text(value)) ? text(value) : '';
 const failure = (message, status=409) => Object.assign(new Error(message),{status,trialFailure:true});
@@ -211,7 +211,7 @@ export function createModelTrials({reader,statusFn=getToolsStatus,request=localR
   const readCatalog=async name=>{try{const value=await catalogReader(name);return value&&typeof value==='object'&&!Array.isArray(value)?value:{};}catch{return {};}};
   // 保存済みモデル一覧・認証状態ではなく、現在の実行ファイルの存在だけで判定する。
   // SDK・Hermes本体・auto/sameの自動選択は外部CLIの未導入と混同しない。
-  const cliKeys=new Set(['claude_cli','copilot_cli','codex_cli','antigravity_cli','agy_cli','grok_cli','opencode_cli']);
+  const cliKeys=new Set(['claude_cli','copilot_cli','codex_cli','antigravity_cli','agy_cli','grok_cli','muse_cli','opencode_cli']);
   const installationRow=(row,installed)=>{
     if(!['CODE','TASK','TEAM'].includes(row.区分)||row.状態!=='未実行')return row;
     let provider=({claude_ollama:'claude_cli',codex_ollama:'codex_cli'})[row.プロバイダ]||row.プロバイダ;

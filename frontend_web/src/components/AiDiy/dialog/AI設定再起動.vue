@@ -103,6 +103,7 @@ const CODE_MODEL_KEYS: Record<string, string> = {
   agy_cli: 'CODE_AGY_CLI_MODEL',
   codex_cli: 'CODE_CODEX_CLI_MODEL',
   grok_cli: 'CODE_GROK_CLI_MODEL',
+  muse_cli: 'CODE_MUSE_CLI_MODEL',
   opencode_cli: 'CODE_OPENCODE_CLI_MODEL',
   aidiy_hermes: 'CODE_AIDIY_HERMES_MODEL',
   aidiy_pi: 'CODE_AIDIY_PI_MODEL',

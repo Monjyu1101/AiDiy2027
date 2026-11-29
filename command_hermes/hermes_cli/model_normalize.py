@@ -107,7 +107,7 @@ _MATCHING_PREFIX_STRIP_PROVIDERS: frozenset[str] = frozenset({
     "nebius-token-factory",
     "custom",
     "gemini",
-    "xai",
+    "grok",
 })
 
 # Providers whose API serves ``vendor/model`` ids but whose endpoint can also
@@ -262,7 +262,7 @@ def _strip_matching_provider_prefix(model_name: str, target_provider: str) -> st
     ``zai/glm-5.1`` for the ``zai`` provider.
 
     ``custom`` is a generic bucket for arbitrary user-defined endpoints, not
-    a vendor identity like ``zai``/``gemini``/``xai``. An alias that merely
+    a vendor identity like ``zai``/``gemini``/``grok``. An alias that merely
     *resolves to* ``custom`` (e.g. ``ollama``, via ``_PROVIDER_ALIASES``)
     does not mean a ``ollama/`` prefix is redundant -- it may be the actual
     routing prefix a proxy in front of the custom endpoint (e.g. LiteLLM)

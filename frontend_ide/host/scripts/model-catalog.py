@@ -29,6 +29,7 @@ PROVIDERS = {
     "codex-cli": ("code", "codex_cli", "Codex CLI"),
     "copilot-cli": ("code", "copilot_cli", "Copilot CLI"),
     "grok-cli": ("code", "grok_cli", "Grok CLI"),
+    "muse-cli": ("code", "muse_cli", "Muse Code"),
     "opencode": ("code", "opencode_cli", "OpenCode"),
     "antigravity-cli": ("code", "antigravity_cli", "Antigravity CLI"),
 }

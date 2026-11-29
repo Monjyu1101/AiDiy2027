@@ -17,6 +17,7 @@ export const CLI_LAUNCHERS = Object.freeze([
   ['copilot', 'GitHub Copilot CLI', '--yolo', 'YOLO'],
   ['agy', 'Antigravity CLI', '--dangerously-skip-permissions', '承認省略'],
   ['grok', 'Grok Build', '--yolo', 'YOLO'],
+  ['muse', 'Muse Code', '--yolo', 'YOLO'],
   ['opencode', 'OpenCode', '--auto', '自動承認（deny維持）'],
   ['aidiy_hermes', 'AiDiy Hermes', '--yolo', 'YOLO'],
   // Pi は許可確認の仕組みを持たない（常に確認なし）。承認省略フラグは付けない。
@@ -150,6 +151,12 @@ export async function resolveCliLaunch(id, { autoApprove = false, env = process.
     return { ...definition, ...invocation, env: { ...env }, autoApprove, mode: definition.mode };
   }
   const get = key => envValue(env, key, platform);
+  if (id === 'muse') {
+    const {resolveMuseInstallation} = await import('../../scripts/muse-installation.mjs');
+    const installed = await resolveMuseInstallation({env,platform,home:get(windows?'USERPROFILE':'HOME')});
+    if (!installed) throw Error('Muse Code 本体が見つかりません。導入状況を確認してください。');
+    return {...definition,executable:installed.binary,args:autoApprove?[...definition.args]:[],env:{...env},autoApprove,mode:autoApprove?definition.mode:'通常承認'};
+  }
   if (id === 'aidiy_codex') {
     const invocation = await codexInvocation(get(windows ? 'USERPROFILE' : 'HOME'), platform);
     return { ...definition, ...invocation, args: [...invocation.args, ...(autoApprove ? definition.args : [])], env: { ...env }, autoApprove, mode: autoApprove ? definition.mode : '通常承認' };

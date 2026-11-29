@@ -1,10 +1,10 @@
-"""Detect xAI models retired on May 15, 2026.
+"""Detect Grok models retired on May 15, 2026.
 
 Source: https://docs.x.ai/developers/migration/may-15-retirement
 
 Pure logic: walks a Hermes config dict, returns issues for any reference
-to a retired xAI model. No I/O, no CLI dependencies — testable in isolation
-and reusable from both `hermes doctor` and a future `hermes migrate xai`.
+to a retired Grok model. No I/O, no CLI dependencies — testable in isolation
+and reusable from both `hermes doctor` and a future `hermes migrate grok`.
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ MIGRATION_GUIDE_URL = "https://docs.x.ai/developers/migration/may-15-retirement"
 RETIREMENT_DATE = "May 15, 2026"
 
 
-# Official mapping per xAI migration guide.
+# Official mapping per Grok migration guide.
 # Some entries set ``reasoning_effort`` because non-reasoning variants don't
 # have a one-to-one replacement: ``grok-4.3`` reasons by default, so emulating
 # ``*-non-reasoning`` behavior on it requires ``reasoning_effort="none"``.
@@ -34,11 +34,11 @@ _RETIRED_MODELS: Dict[str, Dict[str, Optional[str]]] = {
 
 @dataclass(frozen=True)
 class RetirementIssue:
-    """A reference to a retired xAI model found in a Hermes config."""
+    """A reference to a retired Grok model found in a Hermes config."""
 
     config_path: str            # e.g. "principal.model" or "auxiliary.vision.model"
     current_model: str          # exact value found in config (preserves casing/prefix)
-    replacement: str            # recommended xAI replacement
+    replacement: str            # recommended Grok replacement
     reasoning_effort: Optional[str] = None  # set if non-reasoning variant migration
     note: Optional[str] = None  # disambiguation note when applicable
 
@@ -53,26 +53,26 @@ def _normalize(model_id: str) -> str:
     return m
 
 
-def _looks_like_xai(model_id: Optional[str]) -> bool:
+def _looks_like_grok(model_id: Optional[str]) -> bool:
     if not isinstance(model_id, str) or not model_id.strip():
         return False
     return _normalize(model_id).startswith("grok-")
 
 
-def find_retired_xai_refs(config: Dict[str, Any]) -> List[RetirementIssue]:
+def find_retired_grok_refs(config: Dict[str, Any]) -> List[RetirementIssue]:
     """Walk all model slots in a Hermes config and return retirement issues.
 
     Slots scanned:
       - ``principal.model``
       - ``auxiliary.<any>.model`` (introspective — covers future aux slots)
       - ``delegation.model``
-      - ``tts.xai.model``
-      - ``plugins.image_gen.xai.model``
+      - ``tts.grok.model``
+      - ``plugins.image_gen.grok.model``
     """
     issues: List[RetirementIssue] = []
 
     def _check(path: str, model: Any) -> None:
-        if not _looks_like_xai(model):
+        if not _looks_like_grok(model):
             return
         norm = _normalize(model)
         entry = _RETIRED_MODELS.get(norm)
@@ -105,17 +105,17 @@ def find_retired_xai_refs(config: Dict[str, Any]) -> List[RetirementIssue]:
 
     tts = config.get("tts")
     if isinstance(tts, dict):
-        tts_xai = tts.get("xai")
-        if isinstance(tts_xai, dict):
-            _check("tts.xai.model", tts_xai.get("model"))
+        tts_grok = tts.get("grok")
+        if isinstance(tts_grok, dict):
+            _check("tts.grok.model", tts_grok.get("model"))
 
     plugins = config.get("plugins")
     if isinstance(plugins, dict):
         image_gen = plugins.get("image_gen")
         if isinstance(image_gen, dict):
-            ig_xai = image_gen.get("xai")
-            if isinstance(ig_xai, dict):
-                _check("plugins.image_gen.xai.model", ig_xai.get("model"))
+            ig_grok = image_gen.get("grok")
+            if isinstance(ig_grok, dict):
+                _check("plugins.image_gen.grok.model", ig_grok.get("model"))
 
     return issues
 
@@ -185,7 +185,7 @@ def apply_migration(
     and type literals (booleans, ints) are preserved.
 
     A backup copy is written to
-    ``<config_path>.bak-pre-migrate-xai-YYYYMMDD-HHMMSS`` before rewriting,
+    ``<config_path>.bak-pre-migrate-grok-YYYYMMDD-HHMMSS`` before rewriting,
     unless ``backup=False``.
     """
     from ruamel.yaml import YAML  # local import — avoid hard dep at module load
@@ -239,7 +239,7 @@ def apply_migration(
     if backup:
         ts = _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
         backup_path = config_path.with_name(
-            f"{config_path.name}.bak-pre-migrate-xai-{ts}"
+            f"{config_path.name}.bak-pre-migrate-grok-{ts}"
         )
         shutil.copy2(config_path, backup_path)
 
@@ -254,7 +254,7 @@ def apply_migration(
     # SIGINT mid-write leaves config.yaml empty or half-written -- and
     # ``--no-backup`` is a documented flag, so on that path the truncated file
     # is the only copy left. The load half above returns early when ``doc is
-    # None``, so the next `hermes migrate xai` reports nothing to migrate
+    # None``, so the next `hermes migrate grok` reports nothing to migrate
     # rather than surfacing the damage. atomic_replace also keeps a symlinked
     # config.yaml (dotfiles repo / managed deployment) intact (GitHub #16743).
     buf = io.StringIO()

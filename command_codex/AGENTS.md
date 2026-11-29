@@ -25,7 +25,7 @@ OpenAI Codex（openai/codex、Apache-2.0）の Rust ワークスペース `codex
 |---|---|---|
 | `openai_oauth` | Responses | 組み込みの openai（ChatGPT ログイン、`~/.codex`）。明示区分ではAPIキーへの代替を拒否 |
 | `openai_chat` | Responses（Pi と同じ） | `api.openai.com/v1`、`openai_key_id` |
-| `xai_oauth` | Chat Completions（xAI の Responses は Codex の namespace / custom ツールを受け付けないため） | `api.x.ai/v1`、Grok の共有ログイン `~/.grok/auth.json` を読み、期限前に更新して書き戻す（`codex-rs/login/src/auth/aidiy_grok.rs`。Rust 実装で外部コマンドは起動しない） |
+| `grok_oauth` | Chat Completions（Grok の Responses は Codex の namespace / custom ツールを受け付けないため） | `api.x.ai/v1`、Grok の共有ログイン `~/.grok/auth.json` を読み、期限前に更新して書き戻す（`codex-rs/login/src/auth/aidiy_grok.rs`。Rust 実装で外部コマンドは起動しない） |
 | `claude_chat` | Anthropic Messages（`wire_api = "anthropic"`） | `api.anthropic.com/v1`、`claude_key_id`（`x-api-key` / `anthropic-version`） |
 | `gemini_chat` / `freeai_chat` | Chat Completions（Hermes と同じ OpenAI 互換） | `generativelanguage.googleapis.com/v1beta/openai`、`gemini_key_id` / `freeai_key_id` |
 | `openrt_chat` / `openrt_free` | Chat Completions | `openrouter.ai/api/v1`、`openrt_key_id`（両区分共通）。Hermes と同じく利用元表示 `HTTP-Referer`（同梱元 `https://github.com/openai/codex`）・`X-Title: AiDiy Codex` を付ける |
@@ -69,7 +69,7 @@ Hermes / Pi と同じく、AI コア（Code）・AIタスク・入力予測・Na
 | `codex-rs/rust-toolchain.toml` | Rust の版。初回ビルド時に rustup が取得する |
 | `codex-rs/.cargo/config.toml` | ビルド環境変数とリンク設定（upstream ルートの `.cargo/` から移設） |
 | `codex-rs/login/src/aidiy_settings.rs` | aidiy_codex の設定（`~/.aidiy/bin/aidiy_codex_settings.json`）のうち、サーバーへ送る版番号 `client_version`（既定 `0.169.0`）を読む。`login` の User-Agent と `models-manager` の `client_version_to_whole()` から使う。`aidiy_root` は `aidiy_sections.rs` が読む |
-| `codex-rs/login/src/auth/aidiy_grok.rs` | xai_oauth のトークン取り出し（Grok の共有ログインを読み、期限前に更新して書き戻す。Pi と同じ処理）。接続先の `auth.command` が内部名 `aidiy:grok-login` のとき、`external_bearer.rs` が外部コマンドの代わりに呼ぶ（キャッシュ・401 時の再取得は Codex のまま） |
+| `codex-rs/login/src/auth/aidiy_grok.rs` | grok_oauth のトークン取り出し（Grok の共有ログインを読み、期限前に更新して書き戻す。Pi と同じ処理）。接続先の `auth.command` が内部名 `aidiy:grok-login` のとき、`external_bearer.rs` が外部コマンドの代わりに呼ぶ（キャッシュ・401 時の再取得は Codex のまま） |
 | `codex-rs/model-provider-info/src/aidiy_sections.rs` | `--model <区分>/<モデル名>` の区分から内部の接続先を作る（`aidiy_model_provider`。接続先・キー・AiDiy の場所の読み取り）と、API へ送るモデル名（`aidiy_api_model`）。`core/src/config/mod.rs` のプロバイダ確定箇所と `core/src/client.rs` の送信箇所（`AiDiy:` コメント）から呼ぶ。モデル情報は models-manager 既存の `namespace/model` 検索で引く |
 | `codex-rs/codex-api/src/endpoint/chat_completions.rs` / `anthropic_messages.rs` | AiDiy が追加した Chat Completions / Anthropic Messages の接続（`model-provider-info` の `WireApi::Chat` / `Anthropic`、`core/src/client.rs` で切り替え） |
 

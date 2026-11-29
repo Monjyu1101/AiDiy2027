@@ -1,7 +1,7 @@
 """OpenAI Chat Completions transport.
 
 Handles the default api_mode ('chat_completions') used by ~16 OpenAI-compatible
-providers (OpenRouter, Nous, NVIDIA, Qwen, Ollama, DeepSeek, xAI, Kimi, etc.).
+providers (OpenRouter, Nous, NVIDIA, Qwen, Ollama, DeepSeek, Grok, Kimi, etc.).
 
 Messages and tools are already in OpenAI format — convert_messages and
 convert_tools are near-identity.  The complexity lives in build_kwargs
@@ -27,27 +27,27 @@ from agent.prompt_builder import DEVELOPER_ROLE_MODELS
 from agent.transports.base import ProviderTransport
 from agent.transports.types import NormalizedResponse, ToolCall, Usage
 
-# xAI's chat-completions API reserves the function name ``tool_search`` for
+# Grok's chat-completions API reserves the function name ``tool_search`` for
 # its own server-side tool and rejects any request declaring a client
 # function with that name (HTTP 400 "The function name tool_search is
 # reserved for the tool_search tool", #95003). The Tool Search bridge
 # (tools/tool_search.py) assembles its client-side discovery tool under the
 # same literal name for every provider, so Grok providers are unusable
 # whenever the bridge is active. Mirror the web_search treatment in
-# transports/codex.py (_rename_client_web_search_for_xai): alias the wire
+# transports/codex.py (_rename_client_web_search_for_grok): alias the wire
 # declaration and map the alias back in normalize_response. The alias value
 # matches _CODEX_TOOL_SEARCH_ALIAS from the Codex-side fix for the same
 # reserved-name class (#83122) so the two transports stay consistent.
-_XAI_TOOL_SEARCH_ALIAS = "hermes_tool_search"
+_GROK_TOOL_SEARCH_ALIAS = "hermes_tool_search"
 
 
-def _rename_tool_search_bridge_for_xai(
+def _rename_tool_search_bridge_for_grok(
     tools: list[dict[str, Any]],
 ) -> tuple[list[dict[str, Any]], dict[str, str]]:
     """Rename the client ``tool_search`` bridge declaration to a wire alias.
 
     Only the wire name changes: descriptions, schemas, and the other two
-    bridge names (``tool_describe`` / ``tool_call`` — not reserved by xAI)
+    bridge names (``tool_describe`` / ``tool_call`` — not reserved by Grok)
     pass through untouched. Returns ``(rewritten_tools, alias_map)`` where
     ``alias_map`` maps each alias THIS request emits back to the original
     name; the caller stashes it on the transport so ``normalize_response``
@@ -68,10 +68,10 @@ def _rename_tool_search_bridge_for_xai(
             isinstance(tool, dict)
             and (tool.get("function") or {}).get("name") == "tool_search"
         ):
-            alias = _XAI_TOOL_SEARCH_ALIAS
+            alias = _GROK_TOOL_SEARCH_ALIAS
             suffix = 2
             while alias in taken:
-                alias = f"{_XAI_TOOL_SEARCH_ALIAS}_{suffix}"
+                alias = f"{_GROK_TOOL_SEARCH_ALIAS}_{suffix}"
                 suffix += 1
             taken.add(alias)
             alias_map[alias] = "tool_search"
@@ -1018,7 +1018,7 @@ class ChatCompletionsTransport(ProviderTransport):
                 # normalize-only call sites with no recorded request.
                 _alias_map = self._last_wire_aliases
                 if _alias_map is None:
-                    if function_name == _XAI_TOOL_SEARCH_ALIAS:
+                    if function_name == _GROK_TOOL_SEARCH_ALIAS:
                         function_name = "tool_search"
                 elif function_name in _alias_map:
                     function_name = _alias_map[function_name]

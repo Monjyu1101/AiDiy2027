@@ -10,12 +10,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createRequire } = require('node:module');
 const root = path.resolve(__dirname, '../..');
-const providers = ['claude_sdk', 'claude_cli', 'claude_ollama', 'copilot_cli', 'codex_cli', 'codex_ollama', 'antigravity_cli', 'agy_cli', 'grok_cli', 'opencode_cli', 'aidiy_hermes'];
+const providers = ['claude_sdk', 'claude_cli', 'claude_ollama', 'copilot_cli', 'codex_cli', 'codex_ollama', 'antigravity_cli', 'agy_cli', 'grok_cli', 'muse_cli', 'opencode_cli', 'aidiy_hermes'];
 
 function fixture() {
   const settings = {CODE_BASE_PATH: '../', CODE_PERMISSIONS: 'auto', TASK_AI_NAME: 'codex_cli', TEAM_AI_NAME: 'aidiy_hermes'};
   const code_models = Object.fromEntries(providers.map(provider => {
-    settings[`CODE_${provider.toUpperCase()}_MODEL`] = provider === 'grok_cli' ? 'same' : provider === 'opencode_cli' ? 'openai/custom' : 'auto';
+    settings[`CODE_${provider.toUpperCase()}_MODEL`] = ['grok_cli', 'muse_cli'].includes(provider) ? 'same' : provider === 'opencode_cli' ? 'openai/custom' : 'auto';
     return [provider, {auto: 'auto', same: 'same', custom: 'Custom', 'openai/custom': 'OpenCode', 'openai_oauth/custom': 'Hermes'}];
   }));
   for (let index = 1; index <= 6; index++) {
@@ -253,6 +253,20 @@ for (const [project, filename] of [['frontend_web', 'frontend_web/src/components
       assert.equal(sent.モデル設定.CODE_GROK_CLI_MODEL, undefined);
       assert.equal(sent.モデル設定.TASK_AI_MODEL_plan, 'same');
       assert.ok(Object.values(sent.再起動要求).every(value => value === false));
+    } finally {app.close();}
+  });
+
+  test(`${project}: Muse starts from same and save payloads do not write the Muse default key`, async () => {
+    const app = load(project, filename, fixture());
+    try {
+      await app.loadConfig();
+      app.selections.codeAi2 = 'muse_cli';app.handleCodeAiChange(2);await app.nextTick();
+      assert.equal(app.selections.codeModel2, 'same');
+      await app.handleSaveOnly();
+      const sent = app.calls.at(-1).body;
+      assert.equal(sent.モデル設定.CODE_AI2_NAME, 'muse_cli');
+      assert.equal(sent.モデル設定.CODE_AI2_MODEL, 'same');
+      assert.equal(sent.モデル設定.CODE_MUSE_CLI_MODEL, undefined);
     } finally {app.close();}
   });
 }

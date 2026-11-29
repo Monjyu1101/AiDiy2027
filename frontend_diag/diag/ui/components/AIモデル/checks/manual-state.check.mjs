@@ -14,8 +14,8 @@ const deferred=()=>{let resolve;return {promise:new Promise(r=>resolve=r),resolv
 const settle=()=>new Promise(r=>setImmediate(r));
 
 test('Code provider switch uses configured default, while CODE1 initial value and manual choices are preserved',async()=>{
- const config={CODE_AI1_NAME:'codex_cli',CODE_AI1_MODEL:'panel-model',CODE_CODEX_CLI_MODEL:'auto',CODE_GROK_CLI_MODEL:'same',CODE_OPENCODE_CLI_MODEL:'openai/custom'};
- const before=JSON.stringify(config),trials=createModelTrials({reader:()=>JSON.stringify(config),request:()=>assert.fail('network'),catalogReader:async name=>name==='code_models'?{codex_cli:{models:{'panel-model':'Panel'}},grok_cli:{models:{'grok-test':'Grok'}},opencode_cli:{models:{'openai/listed':'Listed'}}}:{}});
+ const config={CODE_AI1_NAME:'codex_cli',CODE_AI1_MODEL:'panel-model',CODE_CODEX_CLI_MODEL:'auto',CODE_GROK_CLI_MODEL:'same',CODE_MUSE_CLI_MODEL:'muse-default',CODE_OPENCODE_CLI_MODEL:'openai/custom'};
+ const before=JSON.stringify(config),trials=createModelTrials({reader:()=>JSON.stringify(config),request:()=>assert.fail('network'),catalogReader:async name=>name==='code_models'?{codex_cli:{models:{'panel-model':'Panel'}},grok_cli:{models:{'grok-test':'Grok'}},muse_cli:{models:{'muse-test':'Muse'}},opencode_cli:{models:{'openai/listed':'Listed'}}}:{}});
  const s=AIモデル状態を作成({接続可能:()=>true,api:()=>trials.catalogs()});
  try{
   await s.読込();s.区分変更('CODE');assert.equal(s.入力.model,'panel-model');
@@ -24,7 +24,11 @@ test('Code provider switch uses configured default, while CODE1 initial value an
   s.変更('model','grok-test');s.変更('provider','opencode_cli');assert.equal(s.入力.model,'openai/custom');
   assert.ok(s.モデル.value.find(m=>m.id==='openai/custom').保存値);
   s.変更('provider','grok_cli');assert.equal(s.入力.model,'grok-test');
+  s.変更('provider','muse_cli');assert.equal(s.入力.model,'muse-default');
+  s.変更('model','muse-test');s.変更('provider','grok_cli');assert.equal(s.入力.model,'grok-test');
+  s.変更('provider','muse_cli');assert.equal(s.入力.model,'muse-test');
   await s.読込();s.変更('provider','grok_cli');assert.equal(s.入力.model,'same');
+  s.変更('provider','muse_cli');assert.equal(s.入力.model,'muse-default');
   assert.equal(JSON.stringify(config),before);
  }finally{s.終了();await trials.close();}
 });

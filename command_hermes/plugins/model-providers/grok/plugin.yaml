@@ -1,5 +1,5 @@
-name: xai-provider
+name: grok-provider
 kind: model-provider
 version: 1.0.0
-description: xAI Grok (Responses API)
+description: Grok (Responses API)
 author: Nous Research

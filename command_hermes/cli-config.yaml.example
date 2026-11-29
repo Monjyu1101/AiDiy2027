@@ -1208,7 +1208,7 @@ agent:
   #   "deepseek/deepseek-v4-pro": "xhigh" # dots and dashes are interchangeable
   reasoning_overrides: {}
 
-  # Fast mode (OpenAI Priority Processing / xAI Grok 4.6 / Anthropic Fast Mode
+  # Fast mode (OpenAI Priority Processing / Grok 4.6 / Anthropic Fast Mode
   # on Opus 4.8+). Premium pricing; only sent to first-party endpoints.
   #   "" / "normal" - off (default)
   #   "fast"        - every request
@@ -1499,8 +1499,8 @@ platform_toolsets:
 #     voice: "Kore"
 #     audio_tags: false
 #     persona_prompt_file: ""  # e.g. ~/.hermes/tts/radio-host.md
-#   xai:
-#     voice_id: "eve"       # built-in or custom voice ID from xAI Console
+#   grok:
+#     voice_id: "eve"       # built-in or custom voice ID from Grok Console
 #     language: "en"        # BCP-47 code ("en", "pt-BR") or "auto"
 #     speed: 1.0            # 0.7-1.5 playback speed
 #     auto_speech_tags: false  # insert expressive audio tags via LLM rewrite
@@ -1518,7 +1518,7 @@ platform_toolsets:
 stt:
   enabled: true
   # provider: "local"          # auto-detected if omitted
-  # --- Cloud pre-upload silence trim (groq/openai/mistral/xai/elevenlabs/deepinfra) ---
+  # --- Cloud pre-upload silence trim (groq/openai/mistral/grok/elevenlabs/deepinfra) ---
   # Local whisper gets Silero VAD; cloud endpoints otherwise receive raw audio —
   # silence inflates upload time, per-audio-minute billing, and hallucination risk.
   # Collapses pauses with ffmpeg client-side; clips under 12s skip the trim, and
@@ -1545,7 +1545,7 @@ stt:
   #   openai / groq          -> `prompt`, forwarded unchanged
   #   mistral                -> `prompt`, forwarded unchanged
   #   deepinfra              -> OpenAI-compatible `prompt`, unchanged
-  #   local_command/xai/
+  #   local_command/grok/
   #   elevenlabs             -> unsupported; DEBUG log, then continue
   #   plugin providers       -> `prompt` in `**extra`; plugin owns limits
   # prompt: "Hermes, Teknium, Nous Research, kanban"
@@ -1576,7 +1576,7 @@ stt:
   #   model: ""
 
 # Text-to-speech. Only the deepinfra block is documented here — the
-# remaining providers (edge, openai, xai, minimax, mistral, gemini,
+# remaining providers (edge, openai, grok, minimax, mistral, gemini,
 # elevenlabs, neutts, kittentts, piper) inherit sensible defaults from
 # DEFAULT_CONFIG in hermes_cli/config.py.
 # tts:

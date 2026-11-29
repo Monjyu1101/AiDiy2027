@@ -63,9 +63,9 @@
 ## モデル一覧・キー・OAuth
 
 - モデル候補は aidiy_diag が生成する `_AIDIY/aidiy_diag/pi_models_info.json`。Hermesと同じ区分・順序・標準モデル名を使う（`frontend_diag/diag/モデル情報/pi_info.mjs`）。両者とも `-900k` 別名は表示せず、旧一覧に残っていても除外する。Hermesの900K補正はHermes内部だけの処理で、Piのコンテキスト設定は変更しない。
-- 区分名がそのまま Pi のプロバイダ名になる（`openai_oauth` / `gemini_chat` / `freeai_chat` / `openrt_chat` / `openrt_free` / `openai_chat` / `xai_oauth` / `claude_chat` / `ollama_chat` / `local_chat`）。コンテキスト長などは Pi 組込みのモデル情報を流用し、無いものは控えめな既定値を使う。
+- 区分名がそのまま Pi のプロバイダ名になる（`openai_oauth` / `gemini_chat` / `freeai_chat` / `openrt_chat` / `openrt_free` / `openai_chat` / `grok_oauth` / `claude_chat` / `ollama_chat` / `local_chat`）。コンテキスト長などは Pi 組込みのモデル情報を流用し、無いものは控えめな既定値を使う。
 - API キーは `_config/AiDiy_key.json`（`gemini_key_id` / `freeai_key_id` / `openai_key_id` / `claude_key_id` / `openrt_key_id` / `ollama_key_id`）を要求ごとに読み直す。Pi の `auth.json` には保存しない。
-- `openai_oauth` は Codex CLI の `${CODEX_HOME:-~/.codex}/auth.json`、`xai_oauth` は Grok CLI の `${GROK_HOME:-~/.grok}/auth.json` を Hermes と同じく共有する。期限5分前を過ぎたらリフレッシュし、同じファイルへ書き戻す（他の項目は保持）。トークンは表示・ログ出力しない。
+- `openai_oauth` は Codex CLI の `${CODEX_HOME:-~/.codex}/auth.json`、`grok_oauth` は Grok CLI の `${GROK_HOME:-~/.grok}/auth.json` を Hermes と同じく共有する。期限5分前を過ぎたらリフレッシュし、同じファイルへ書き戻す（他の項目は保持）。トークンは表示・ログ出力しない。
 - 一覧ファイルが無い場合は、aidiy_diag でモデル一覧を取得・保存するよう案内する。
 
 ## 初期モデルと最終選択
@@ -94,7 +94,7 @@
 
 ## 外部CLIへの委譲
 
-- `claude_cli` / `antigravity_cli` / `agy_cli` / `codex_cli` / `copilot_cli` / `opencode_cli` / `grok_cli` をPiのモデル一覧に登録する。例: `aidiy_pi --model codex_cli/same -p "修正して"`。TUIの `/model` でも選択でき、最終選択を保存する。
+- `claude_cli` / `antigravity_cli` / `agy_cli` / `codex_cli` / `copilot_cli` / `opencode_cli` / `grok_cli` / `muse_cli` をPiのモデル一覧に登録する。例: `aidiy_pi --model codex_cli/same -p "修正して"`。TUIの `/model` でも選択でき、最終選択を保存する。
 - 外部CLIモデルを選ぶと追加フラグなしで子CLIに処理全体を委譲する。 `codex_cli` は PATH 上の通常の `codex` を使い、`aidiy_codex` は起動しない。詳細は [メタハーネス運用](./command_hermes,command_pi,command_codex,メタハーネス.md) を参照。
 - `backend_tools` または `backend_server` のPython環境と、委譲先CLIの導入・認証が必要。常駐Core/ToolsやHermesの起動は不要。
 - Piの会話履歴をテキストで渡し、委譲先は毎回新規会話として開始する。Piの再開会話へ、別のCLIセッションを混ぜない。モデルがsameなら委譲先のモデル指定を省略し、autoならCodeAIのモデル選択を使う。
@@ -137,7 +137,7 @@
 
 - 新しい版を取り込んだら、`command_pi/aidiy/` と `_setup.py` / `_cleanup.py` を残し、ロゴの変更（上記3ファイル）を移植する。
 - test フォルダを削除する場合は、`package.json` の workspaces と `package-lock.json` からワークスペース登録（例: `packages/chord/test/examples/...`）も外す。外さないと `npm ci` が失敗する。
-- Pi の拡張 API（`pi.registerProvider` / `pi.registerMcpServer` / `model_select`）、Codex / xAI OAuth のクライアント ID、`main(args, { extensionFactories })` の形が変わっていないか確認する。
+- Pi の拡張 API（`pi.registerProvider` / `pi.registerMcpServer` / `model_select`）、Codex / Grok OAuth のクライアント ID、`main(args, { extensionFactories })` の形が変わっていないか確認する。
 
 ## フッターと切替通知のモデル表示
 

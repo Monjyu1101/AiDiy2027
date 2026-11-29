@@ -47,10 +47,10 @@ test('モデル自動選択では --model を付けず CLI 既定へ任せる', 
   }
 });
 
-test('xAI OAuth の provider とモデルを Hermes へ渡す', () => {
-  assert.deepEqual(会話引数('xai-oauth', 'grok-4.6', 30), [
+test('Grok OAuth の provider とモデルを Hermes へ渡す', () => {
+  assert.deepEqual(会話引数('grok_oauth', 'grok-4.6', 30), [
     '-Q', '--oneshot-stdin', '--max-turns', '30',
-    '--provider', 'xai-oauth', '--model', 'grok-4.6'
+    '--provider', 'grok_oauth', '--model', 'grok-4.6'
   ]);
 });
 test('非ゼロ終了と stderr を呼び出し元へ返す', async () => {
@@ -78,7 +78,7 @@ test('最後の受信後に制限時間が経過すると停止する', { timeou
 test('保存済みセッションが消えた場合だけ resume を外して再実行する', async () => {
   const { コード要求実行, STREAM_START, STREAM_END, STREAM_CANCEL } = require('../out/protocol.cjs');
   const id = '20260929_140445_a8bbc2';
-  const args = 会話引数('xai-oauth', 'grok-4.6', 30, id);
+  const args = 会話引数('grok_oauth', 'grok-4.6', 30, id);
   const first = await run('missing-session', [], { 本文: '続き', 引数: args }).完了;
   assert.equal(再開セッション不在(first, id), true);
   assert.equal(再開セッション不在(first, 'different-id'), false);

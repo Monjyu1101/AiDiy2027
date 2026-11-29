@@ -19,7 +19,7 @@ test('通常のCLIアイコンは確認なしで起動し、未導入は灰色�
  const state={項目:vue.ref([]),フォルダ:vue.ref('/fixture/project'),処理中:vue.ref(''),選択中:vue.ref(false),一覧:vue.ref(null),通知:vue.ref(''),結果:vue.ref({}),読込(){},利用可能:()=>true,不可理由:()=>'',接続(){},終了(){}};
  let prompts=0,failLaunch=false;const launches=[];
  const cliState=CLI状態を作成({アプリ:state,確認:()=>{prompts++;return false;},api:async(route,_method,_signal,_format,body)=>{
-  if(route==='api/CLI起動')return {対象:[{id:'codex',名前:'Codex CLI',利用可能:true},{id:'grok',名前:'Grok Build',利用可能:false}]};
+  if(route==='api/CLI起動')return {対象:[{id:'codex',名前:'Codex CLI',利用可能:true},{id:'grok',名前:'Grok Build',利用可能:false},{id:'muse',名前:'Muse Code',利用可能:true}]};
   launches.push(body);if(failLaunch)throw Error('fixture CLI failure');return {通知:'fixture launch'};
  }});
  const ui=mount(compile('components/アプリ起動/アプリ起動パネル.vue',{modules:{'./アプリアイコン.mjs':icons}}),()=>({state,cliState,online:true,visible:true}));
@@ -28,6 +28,8 @@ test('通常のCLIアイコンは確認なしで起動し、未導入は灰色�
   await cliState.起動('grok',{確認省略:true});await flush();assert.equal(launches.length,0);assert.equal(prompts,0);
   ui.button('Codex CLI をTermで起動').props.onClick();await flush();
   assert.equal(prompts,0);assert.deepEqual(launches,[{対象:'codex',フォルダ:'/fixture/project',自動承認確認:true}]);
+  ui.button('Muse Code をTermで起動').props.onClick();await flush();
+  assert.deepEqual(launches.at(-1),{対象:'muse',フォルダ:'/fixture/project',自動承認確認:true});
   assert.doesNotMatch(text(ui.root),/fixture launch/);
   failLaunch=true;ui.button('Codex CLI をTermで起動').props.onClick();await flush();assert.match(text(ui.root),/fixture CLI failure/);
  }finally{ui.app.unmount();}

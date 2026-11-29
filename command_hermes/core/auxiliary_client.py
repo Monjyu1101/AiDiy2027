@@ -791,9 +791,9 @@ _PROVIDER_ALIASES = {
     "google": "gemini",
     "google-gemini": "gemini",
     "google-ai-studio": "gemini",
-    "x-ai": "xai",
-    "x.ai": "xai",
-    "grok": "xai",
+    "x-ai": "grok",
+    "x.ai": "grok",
+    "grok": "grok",
     "glm": "zai",
     "z-ai": "zai",
     "z.ai": "zai",
@@ -1824,19 +1824,19 @@ class _CodexCompletionsAdapter:
             # Fast mode / Priority Processing is a top-level Responses field.
             # Auxiliary callers express provider controls through
             # auxiliary.<task>.extra_body, so project service_tier here just as
-            # the main Codex transport projects request_overrides. xAI's
-            # Responses endpoint rejects this field; keep the same xAI-only
+            # the main Codex transport projects request_overrides. Grok's
+            # Responses endpoint rejects this field; keep the same Grok-only
             # guard as agent/transports/codex.py.
             service_tier = extra_body.get("service_tier")
             client_base_url = str(getattr(self._client, "base_url", "") or "")
-            is_xai_responses = (
+            is_grok_responses = (
                 base_url_host_matches(client_base_url, "x.ai")
                 or base_url_host_matches(client_base_url, "api.x.ai")
             )
             if (
                 isinstance(service_tier, str)
                 and service_tier.strip()
-                and not is_xai_responses
+                and not is_grok_responses
             ):
                 resp_kwargs["service_tier"] = service_tier.strip()
 
@@ -1874,15 +1874,15 @@ class _CodexCompletionsAdapter:
         # Tools support for auxiliary callers (e.g. skills_hub) that pass function schemas
         tools = kwargs.get("tools")
         if tools:
-            # xAI's Responses endpoint rejects ``pattern`` and ``format`` JSON Schema
+            # Grok's Responses endpoint rejects ``pattern`` and ``format`` JSON Schema
             # keywords (HTTP 400). Strip them here to match the parity guarantee that
-            # chat_completion_helpers.py provides for the main-agent xAI path.
+            # chat_completion_helpers.py provides for the main-agent Grok path.
             #
             # Deep-copy before sanitizing — ``list(tools)`` is only a shallow
             # copy of the outer list, but the sanitizers mutate the inner
             # parameter dicts in place.  Without a deep copy the caller's
             # tool registry permanently loses its slash-containing enum
-            # constraints after the first auxiliary xAI call.  See #27907.
+            # constraints after the first auxiliary Grok call.  See #27907.
             try:
                 import copy as _copy
                 from tools.schema_sanitizer import (
@@ -1895,7 +1895,7 @@ class _CodexCompletionsAdapter:
             except Exception as exc:
                 logger.warning(
                     "Auxiliary client: failed to sanitize tool schemas for "
-                    "Codex/xAI Responses path: %s", exc,
+                    "Codex/Grok Responses path: %s", exc,
                 )
             converted = []
             for t in tools:
@@ -1919,7 +1919,7 @@ class _CodexCompletionsAdapter:
         # cache-cold while the main Responses transport is warm (issue #53735).
         # The key is content-addressed from the static prefix (instructions +
         # tool schemas) so it stays warm across turns/fires. Guard the top-level
-        # field the same way the main transport does: xAI Responses takes the
+        # field the same way the main transport does: Grok Responses takes the
         # key in extra_body (not top-level) and GitHub/Copilot Responses opts
         # out of cache-key routing entirely — for those hosts, skip it here.
         try:
@@ -1931,12 +1931,12 @@ class _CodexCompletionsAdapter:
             from utils import base_url_host_matches
 
             _host_src = str(getattr(self._client, "base_url", "") or "")
-            _is_xai = base_url_host_matches(_host_src, "x.ai") or base_url_host_matches(_host_src, "api.x.ai")
+            _is_grok = base_url_host_matches(_host_src, "x.ai") or base_url_host_matches(_host_src, "api.x.ai")
             _is_github = (
                 base_url_host_matches(_host_src, "githubcopilot.com")
                 or base_url_host_matches(_host_src, "models.github.ai")
             )
-            if not _is_xai and not _is_github and "prompt_cache_key" not in resp_kwargs:
+            if not _is_grok and not _is_github and "prompt_cache_key" not in resp_kwargs:
                 # Scope by the owning turn's conversation so two unrelated
                 # sessions with the same instructions/tools (e.g. compression,
                 # MoA, flush_memories firing back-to-back on different
@@ -3085,26 +3085,26 @@ def _resolve_nous_runtime_api(
     return api_key, base_url
 
 
-def _resolve_xai_oauth_for_aux() -> Optional[Tuple[str, str]]:
-    """Resolve a fresh xAI OAuth (api_key, base_url) for auxiliary clients.
+def _resolve_grok_oauth_for_aux() -> Optional[Tuple[str, str]]:
+    """Resolve a fresh Grok OAuth (api_key, base_url) for auxiliary clients.
 
     Prefer the credential pool, matching the main runtime/provider status
-    path.  Some xAI OAuth logins live only as pool entries; falling straight
+    path.  Some Grok OAuth logins live only as pool entries; falling straight
     to the singleton auth-store resolver would make auxiliary tasks such as
     compression report "no provider configured" even though ``hermes auth
-    status`` shows xAI OAuth as logged in.
+    status`` shows Grok OAuth as logged in.
 
     Falls back to ``hermes_cli.auth``'s singleton runtime resolver for older
     auth-store-only logins. Returns ``None`` if the user is not authenticated
-    with xAI Grok OAuth.
+    with Grok OAuth.
     """
     try:
         from hermes_cli.auth import (
-            DEFAULT_XAI_OAUTH_BASE_URL,
-            _xai_validate_inference_base_url,
+            DEFAULT_GROK_OAUTH_BASE_URL,
+            _grok_validate_inference_base_url,
         )
 
-        pool = load_pool("xai-oauth")
+        pool = load_pool("grok_oauth")
         if pool and pool.has_credentials():
             entry = pool.select()
             if entry is not None:
@@ -3113,24 +3113,24 @@ def _resolve_xai_oauth_for_aux() -> Optional[Tuple[str, str]]:
                     or getattr(entry, "access_token", "")
                     or ""
                 ).strip()
-                base_url = _xai_validate_inference_base_url(
-                    os.getenv("HERMES_XAI_BASE_URL", "").strip().rstrip("/")
-                    or os.getenv("XAI_BASE_URL", "").strip().rstrip("/")
+                base_url = _grok_validate_inference_base_url(
+                    os.getenv("HERMES_GROK_BASE_URL", "").strip().rstrip("/")
+                    or os.getenv("GROK_BASE_URL", "").strip().rstrip("/")
                     or str(getattr(entry, "runtime_base_url", None) or "").strip().rstrip("/")
                     or str(getattr(entry, "base_url", None) or "").strip().rstrip("/"),
-                    fallback=DEFAULT_XAI_OAUTH_BASE_URL,
+                    fallback=DEFAULT_GROK_OAUTH_BASE_URL,
                 )
                 if api_key and base_url:
                     return api_key, base_url
     except Exception as exc:
-        logger.debug("Auxiliary xAI OAuth pool credential resolution failed: %s", exc)
+        logger.debug("Auxiliary Grok OAuth pool credential resolution failed: %s", exc)
 
     try:
-        from hermes_cli.auth import resolve_xai_oauth_runtime_credentials
+        from hermes_cli.auth import resolve_grok_oauth_runtime_credentials
 
-        creds = resolve_xai_oauth_runtime_credentials()
+        creds = resolve_grok_oauth_runtime_credentials()
     except Exception as exc:
-        logger.debug("Auxiliary xAI OAuth runtime credential resolution failed: %s", exc)
+        logger.debug("Auxiliary Grok OAuth runtime credential resolution failed: %s", exc)
         return None
 
     api_key = str(creds.get("api_key") or "").strip()
@@ -4195,34 +4195,34 @@ def _try_custom_endpoint() -> Tuple[Optional[Any], Optional[str]]:
     return _fallback_client, model
 
 
-def _build_xai_oauth_aux_client(model: str) -> Tuple[Optional[Any], Optional[str]]:
-    """Build a CodexAuxiliaryClient for an xAI Grok OAuth-authenticated session.
+def _build_grok_oauth_aux_client(model: str) -> Tuple[Optional[Any], Optional[str]]:
+    """Build a CodexAuxiliaryClient for an Grok OAuth-authenticated session.
 
-    xAI's ``/v1/responses`` endpoint speaks the OpenAI Responses API, so we
+    Grok's ``/v1/responses`` endpoint speaks the OpenAI Responses API, so we
     wrap a plain ``OpenAI`` client in ``CodexAuxiliaryClient`` to translate
     ``chat.completions.create()`` calls into ``responses.stream()`` requests.
 
     The caller must pass an explicit model — pinning a default for Grok
-    would silently rot when xAI's allowlist drifts.  Returns ``(None, None)``
-    when the user has not authenticated with xAI Grok OAuth.
+    would silently rot when Grok's allowlist drifts.  Returns ``(None, None)``
+    when the user has not authenticated with Grok OAuth.
     """
     if not model:
         logger.warning(
-            "Auxiliary client: xai-oauth requested without a model; "
+            "Auxiliary client: grok_oauth requested without a model; "
             "pass model explicitly (auxiliary.<task>.model in config.yaml)."
         )
         return None, None
-    resolved = _resolve_xai_oauth_for_aux()
+    resolved = _resolve_grok_oauth_for_aux()
     if resolved is None:
         return None, None
     api_key, base_url = resolved
-    logger.debug("Auxiliary client: xAI OAuth (%s via Responses API)", model)
-    from tools.xai_http import hermes_xai_default_headers
+    logger.debug("Auxiliary client: Grok OAuth (%s via Responses API)", model)
+    from tools.grok_http import hermes_grok_default_headers
 
     real_client = _create_openai_client(
         api_key=api_key,
         base_url=base_url,
-        default_headers=hermes_xai_default_headers(),
+        default_headers=hermes_grok_default_headers(),
     )
     return CodexAuxiliaryClient(real_client, model), model
 
@@ -4829,7 +4829,7 @@ def _is_auth_error(exc: Exception) -> bool:
     err_lower = str(exc).lower()
     if "error code: 401" in err_lower or "authenticationerror" in type(exc).__name__.lower():
         return True
-    # xAI returns HTTP 403 with "unauthenticated:bad-credentials" when an OAuth2
+    # Grok returns HTTP 403 with "unauthenticated:bad-credentials" when an OAuth2
     # access token has expired or is invalid — semantically a 401 auth failure,
     # even though the status code is 403 (PermissionDenied).
     if status == 403 and "bad-credentials" in err_lower:
@@ -5194,7 +5194,7 @@ def _recoverable_pool_provider(
     if base_url_host_matches(base, "api.kimi.com"):
         return "kimi-coding"
     if base_url_host_matches(base, "api.x.ai"):
-        return "xai-oauth"
+        return "grok_oauth"
     # For api_key providers not in the hardcoded list (e.g. opencode-go), match
     # the client base URL against all registered api_key providers so that
     # credential-pool rotation works for any provider the user configured.
@@ -5455,7 +5455,7 @@ def _refresh_provider_credentials(provider: str) -> bool:
             return True
         if normalized == "anthropic":
             return False  # AiDiy does not acquire or refresh Claude OAuth.
-        if normalized == "xai-oauth":
+        if normalized == "grok_oauth":
             # Preference: pool-level refresh (uses refresh_token from pool entry),
             # then fall back to singleton auth-store resolver.
             pool = load_pool(normalized)
@@ -5466,9 +5466,9 @@ def _refresh_provider_credentials(provider: str) -> bool:
                 if refreshed is not None and str(getattr(refreshed, "runtime_api_key", "") or "").strip():
                     _evict_cached_clients(normalized)
                     return True
-            from hermes_cli.auth import resolve_xai_oauth_runtime_credentials
+            from hermes_cli.auth import resolve_grok_oauth_runtime_credentials
 
-            creds = resolve_xai_oauth_runtime_credentials(force_refresh=True)
+            creds = resolve_grok_oauth_runtime_credentials(force_refresh=True)
             if not str(creds.get("api_key", "") or "").strip():
                 return False
             _evict_cached_clients(normalized)
@@ -6750,9 +6750,9 @@ def _to_async_client(sync_client, model: str, is_vision: bool = False):
             sync_client.api_key, base_url=sync_base_url,
         )
     elif base_url_host_matches(sync_base_url, "x.ai"):
-        from tools.xai_http import hermes_xai_default_headers
+        from tools.grok_http import hermes_grok_default_headers
 
-        async_kwargs["default_headers"] = hermes_xai_default_headers()
+        async_kwargs["default_headers"] = hermes_grok_default_headers()
     else:
         # Fall back to profile.default_headers for providers that declare
         # client-level headers on their ProviderProfile (e.g. attribution
@@ -6881,11 +6881,11 @@ def resolve_provider_client(
     #   2. Provider's catalog default — cheap/fast model the provider
     #      registered via ``ProviderProfile.default_aux_model`` or the
     #      legacy ``_API_KEY_PROVIDER_AUX_MODELS_FALLBACK`` dict.  Empty
-    #      string for OAuth-gated providers (openai-codex, xai-oauth)
+    #      string for OAuth-gated providers (openai-codex, grok_oauth)
     #      whose accepted-model lists drift on the backend, so we don't
     #      pin a default that can silently rot.
     #   3. User's main model from ``model.model`` in config.yaml.  This is
-    #      the load-bearing step for OAuth providers: an xai-oauth user
+    #      the load-bearing step for OAuth providers: an grok_oauth user
     #      with grok-4.3 configured gets grok-4.3 for title generation
     #      instead of silently dropping to whatever Step-2 fallback (#31845).
     #      When the main provider is MoA, ``_read_main_model_for_aux()``
@@ -7074,20 +7074,20 @@ def resolve_provider_client(
         return (_to_async_client(client, final_model, is_vision=is_vision) if async_mode
                 else (client, final_model))
 
-    # ── xAI Grok OAuth (device code → Responses API) ───────────────
-    # Without this branch, an xai-oauth main provider falls through to the
+    # ── Grok OAuth (device code → Responses API) ───────────────
+    # Without this branch, an grok_oauth main provider falls through to the
     # generic ``oauth_external`` arm below and returns ``(None, None)``,
     # silently re-routing every auxiliary task (compression, web extract,
     # session search, curator, etc.) to whatever Step-2 fallback the user
-    # has configured.  Users on xAI Grok OAuth would then see surprise
+    # has configured.  Users on Grok OAuth would then see surprise
     # OpenRouter / Nous bills for side tasks they thought were running on
-    # their xAI subscription.
-    if provider == "xai-oauth":
-        client, default = _build_xai_oauth_aux_client(model)
+    # their Grok subscription.
+    if provider == "grok_oauth":
+        client, default = _build_grok_oauth_aux_client(model)
         if client is None:
             logger.warning(
-                "resolve_provider_client: xai-oauth requested but no xAI "
-                "OAuth token found (run: hermes model -> xAI Grok OAuth — SuperGrok / Premium+)"
+                "resolve_provider_client: grok_oauth requested but no Grok "
+                "OAuth token found (run: hermes model -> Grok OAuth — SuperGrok / Premium+)"
             )
             return None, None
         final_model = _normalize_resolved_model(model or default, provider)
@@ -7485,9 +7485,9 @@ def resolve_provider_client(
         elif base_url_host_matches(base_url, "integrate.api.nvidia.com"):
             headers.update(build_nvidia_nim_headers(base_url))
         elif base_url_host_matches(base_url, "x.ai"):
-            from tools.xai_http import hermes_xai_default_headers
+            from tools.grok_http import hermes_grok_default_headers
 
-            headers.update(hermes_xai_default_headers())
+            headers.update(hermes_grok_default_headers())
         else:
             # Fall back to profile.default_headers for providers that declare
             # client-level attribution headers on their profile (e.g. GMI
@@ -7720,8 +7720,8 @@ def resolve_provider_client(
             return resolve_provider_client("nous", model, async_mode)
         if provider == "openai-codex":
             return resolve_provider_client("openai-codex", model, async_mode)
-        if provider == "xai-oauth":
-            return resolve_provider_client("xai-oauth", model, async_mode)
+        if provider == "grok_oauth":
+            return resolve_provider_client("grok_oauth", model, async_mode)
         # Other OAuth providers not directly supported
         if provider not in _LOGGED_UNSUPPORTED_OAUTH_KEYS:
             _LOGGED_UNSUPPORTED_OAUTH_KEYS.add(provider)
@@ -8827,7 +8827,7 @@ def _resolve_task_provider_model(
                 "nous",
                 "openai-codex",
                 "qwen-oauth",
-                "xai-oauth",
+                "grok_oauth",
             }
 
     if provider:
@@ -10623,7 +10623,7 @@ def _call_llm_impl(
         if stream_options:
             kwargs["stream_options"] = stream_options
         if task == "moa_aggregator" and isinstance(client, CodexAuxiliaryClient):
-            # CodexAuxiliaryClient (openai-codex, xai-oauth, and any other
+            # CodexAuxiliaryClient (openai-codex, grok_oauth, and any other
             # Responses-shim provider) consumes the provider stream internally
             # and returns a completed response object. Routing that nested
             # MoA stream through Relay's generic managed stream makes the

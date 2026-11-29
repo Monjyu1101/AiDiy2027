@@ -182,7 +182,7 @@ export function codexFallbackCatalog(defaultModel:string|null,cacheIds:readonly 
 export const GROK_CLI_MODELS=Object.freeze(['grok-4.7','grok-4.6']);
 // backend_server/conf/conf_model.py の CHAT_LOCAL_MODELS（backend_local の既定値）。本体は _config/AiDiy_chat_local.json を固定候補として流し込む。
 export const LOCAL_CHAT_MODELS=Object.freeze(['google/gemma-4-E2B-it','google/gemma-4-E4B-it','google/gemma-4-E2B-it-qat-mobile-transformers','google/gemma-4-E4B-it-qat-mobile-transformers']);
-// Grok（xAI）OAuth の /v1/models。本体に API 一覧の絞り込みは無いため、非表示モデルの除外だけを行う。
+// GrokOAuth の /v1/models。本体に API 一覧の絞り込みは無いため、非表示モデルの除外だけを行う。
 export function grokCatalog(body:unknown):Catalog {
  const source=row(body),list=Array.isArray(source.data)?source.data:Array.isArray(source.models)?source.models:null;
  if(!list)throw new Error('shape');

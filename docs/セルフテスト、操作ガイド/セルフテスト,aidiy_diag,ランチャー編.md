@@ -201,6 +201,14 @@ Grok Buildの開始画面です。
 
 ![図617 Grok起動画面](images/セルフテスト,aidiy_diag,ランチャー編/Diag-ランチャー_617_Grok起動画面.png)
 
+Grok の右隣にある **Muse Code** を押します。別ウィンドウのタイトルが「AiDiy Term / Muse Code」になり、入力欄の下にモデル名と選択したプロジェクトのパスが表示されます。このランチャーからの起動では同じ行に `YOLO`（自動承認）が表示されます。
+
+![図617b Muse Code の入力画面](images/セルフテスト,aidiy_diag,ランチャー編/Diag-ランチャー_617b_Muse起動画面.jpg)
+
+候補を調べるには Diag の「モデル一覧」を開き、Grok の次の「Muse Code」で **テスト** を押します。結果が「OK」になると、その環境で CLI が返したモデル ID を確認できます。「書込」で `_AIDIY/aidiy_diag/muse_models_info.json` と各画面のモデル選択肢に反映します。`same` は CLI の現在の選択を使う指定です。モデルごとの利用権限は、使いたいモデルを選んで短い依頼を送ると確認できます。候補に出ても、実行時に Muse が `does not exist or you lack access` を返す場合があります。
+
+![図617c Muse Code のモデル一覧](images/セルフテスト,aidiy_diag,ランチャー編/Diag-ランチャー_617c_Museモデル一覧.jpg)
+
 OpenCodeの開始画面です。
 
 **図618：OpenCode起動画面**

@@ -13,14 +13,15 @@ CLI 素材は 120×120px の自己完結した SVG と PNG 派生物です。外
 | `copilot.svg` / `copilot.png` | Copilot | `upstream/copilot-24.svg` |
 | `agy.svg` / `agy.png` | Antigravity | `upstream/antigravity-logo-mark.svg` |
 | `grok.svg` / `grok.png` | Grok | `upstream/Grok_Logomark_Light.svg` |
+| `muse.svg` / `muse.png` | Muse Code | `upstream/muse-mark.png`（Muse の青い手書き風の小文字 m）。[素材の記録](./LICENSE_ICONS.md#muse-code-ランチャー) |
 | `opencode.svg` / `opencode.png` | OpenCode | `upstream/opencode-logo-dark-square.svg` |
 | `vscode.svg` / `vscode.png` | VS Code（青帯・白文字） | `upstream/vscode-stable.svg` / `upstream/vscode-stable.png` |
 | `aidiy_hermes.png`（配布コピー） | HERMES | `command_hermes/assets/AiDiy_hermes.svg` / `.png`（人物素材: `_icons/AiDiy.png`） |
 | `aidiy_pi.png`（配布コピー） | PI（金地の帯・Pi ロゴ付き） | `command_pi/aidiy/assets/AiDiy_pi.svg` / `.png`（人物素材: `_icons/AiDiy.png`、ロゴ: `command_pi/aidiy/assets/upstream/pi-logo.svg`） |
 | `aidiy_codex.png`（配布コピー） | CODEX（金地の帯・文字のみ） | `command_codex/aidiy/assets/AiDiy_codex.svg` / `.png`（人物素材: `_icons/AiDiy.png`） |
 
-- 共通の外枠は `viewBox="0 0 120 120"`。外部CLI6件は上部の x=18、y=3、84×84px に原本を縦横比を維持して配置します。元のパス、グラデーション、色、viewBox は保持し、トレース・描き直し・切り抜きは行いません。Copilot は従来の暗色 UI 用 `#f0f6fc` を維持します。
-- 名前帯は x=0、y=90、120×30px、白 `#ffffff`。外部CLIの名前は中央揃え・黒 `#000000`・22px 太字です。フォント指定は Arial / Liberation Sans / sans-serif で、フォントファイルの埋め込み・配布はありません。
+- 共通の外枠は `viewBox="0 0 120 120"`。外部CLI7件は上部の x=18、y=3、84×84px に原本を縦横比を維持して配置します。ベクター原本はパス、グラデーション、色、viewBox を保ち、Muse Code は原本の PNG を埋め込みます。Copilot は従来の暗色 UI 用 `#f0f6fc` を維持します。
+- 名前帯は x=0、y=90、120×30px、白 `#ffffff`。外部CLIの名前は中央揃え・黒 `#000000`・22px 太字です。「Muse Code」は両端に余白を残すため20pxです。フォント指定は Arial / Liberation Sans / sans-serif で、フォントファイルの埋め込み・配布はありません。
 - 外部CLIの40px 表示時はロゴの最大表示枠が28px、名前帯が10px、文字指定が約7.3pxです。長い OpenCode も省略せず表示します。より大きい表示では同じ SVG を等比拡大してください。
 - ロゴ領域の背景は透明です。Copilot / Grok / OpenCode は明るい図形を含むため、暗色 UI 上で表示します。外部CLIの白い名前帯は1つだけで、元の図形と重なりません。
 - Claude Code / Codex は LobeHub が配布する製品専用の第三者素材です。合成画像をベンダーの公式配布ファイルとは称しません。Antigravity は Antigravity 公式サイトのヘッダーにある虹色の山形マークです。

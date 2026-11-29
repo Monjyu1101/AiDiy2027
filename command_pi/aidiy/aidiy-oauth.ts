@@ -6,7 +6,7 @@
 //
 // AiDiy Pi: OAuth 資格情報を Hermes と同じ共有ログインから読む。
 // - openai_oauth: Codex CLI の `${CODEX_HOME:-~/.codex}/auth.json`
-// - xai_oauth   : Grok Build CLI の `${GROK_HOME:-~/.grok}/auth.json`
+// - grok_oauth   : Grok Build CLI の `${GROK_HOME:-~/.grok}/auth.json`
 // 期限切れ（5分前）ならリフレッシュし、同じファイルへ書き戻す。トークンは表示・ログ出力しない。
 
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -15,13 +15,13 @@ import { join } from "node:path";
 
 const REFRESH_SKEW_MS = 5 * 60 * 1000;
 
-// Pi 組込みの OpenAI Codex / xAI OAuth と同じクライアント（Codex CLI / Grok CLI と共通）。
+// Pi 組込みの OpenAI Codex / Grok OAuth と同じクライアント（Codex CLI / Grok CLI と共通）。
 const CODEX_CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann";
 const CODEX_TOKEN_URL = "https://auth.openai.com/oauth/token";
-const XAI_CLIENT_ID = "b1a00492-073a-47ea-816f-4c329264a828";
-const XAI_ISSUER = "https://auth.x.ai";
-const XAI_TOKEN_URL = "https://auth.x.ai/oauth2/token";
-const GROK_ENTRY_KEY = `${XAI_ISSUER}::${XAI_CLIENT_ID}`;
+const GROK_CLIENT_ID = "b1a00492-073a-47ea-816f-4c329264a828";
+const GROK_ISSUER = "https://auth.x.ai";
+const GROK_TOKEN_URL = "https://auth.x.ai/oauth2/token";
+const GROK_ENTRY_KEY = `${GROK_ISSUER}::${GROK_CLIENT_ID}`;
 
 type Json = Record<string, unknown>;
 
@@ -111,7 +111,7 @@ export async function codexAccessToken(signal?: AbortSignal): Promise<string | u
 	return codexRefresh;
 }
 
-/** xAI OAuth（SuperGrok / X Premium+）のアクセストークン。未ログインなら undefined。 */
+/** Grok OAuth（SuperGrok / X Premium+）のアクセストークン。未ログインなら undefined。 */
 export async function grokAccessToken(signal?: AbortSignal): Promise<string | undefined> {
 	const data = readJson(grokAuthPath());
 	const entry = data?.[GROK_ENTRY_KEY] as Json | undefined;
@@ -124,15 +124,15 @@ export async function grokAccessToken(signal?: AbortSignal): Promise<string | un
 	grokRefresh ??= (async () => {
 		try {
 			const body = await postToken(
-				XAI_TOKEN_URL,
-				{ grant_type: "refresh_token", client_id: XAI_CLIENT_ID, refresh_token: refresh },
+				GROK_TOKEN_URL,
+				{ grant_type: "refresh_token", client_id: GROK_CLIENT_ID, refresh_token: refresh },
 				signal,
-				"xAI OAuth（grok login）",
+				"Grok OAuth（grok login）",
 			);
 			const latest = readJson(grokAuthPath()) ?? {};
 			const next: Json = { ...((latest[GROK_ENTRY_KEY] as Json | undefined) ?? {}) };
 			next.key = body.access_token;
-			// xAI はローテーションしない場合 refresh_token を省略する。
+			// Grok はローテーションしない場合 refresh_token を省略する。
 			if (typeof body.refresh_token === "string" && body.refresh_token) next.refresh_token = body.refresh_token;
 			const expiry = jwtExpiryMs(body.access_token as string);
 			if (expiry) next.expires_at = new Date(expiry).toISOString().replace(/\.\d{3}Z$/, "Z");

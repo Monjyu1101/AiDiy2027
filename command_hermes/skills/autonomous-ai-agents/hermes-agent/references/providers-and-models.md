@@ -17,7 +17,7 @@ Full docs: https://hermes-agent.nousresearch.com/docs/integrations/providers
 | copilot | Token | `COPILOT_GITHUB_TOKEN` / `GH_TOKEN` (Copilot device flow — `gh auth login` tokens do NOT work) |
 | copilot-acp | External CLI | Copilot CLI on PATH or `COPILOT_CLI_PATH` |
 | gemini | API key | `GOOGLE_API_KEY` or `GEMINI_API_KEY` |
-| xai | API key | `XAI_API_KEY` (SuperGrok OAuth also supported) |
+| grok | API key | `XAI_API_KEY` (SuperGrok OAuth also supported) |
 | deepseek | API key | `DEEPSEEK_API_KEY` |
 | zai (GLM) | API key | `GLM_API_KEY` / `ZAI_API_KEY` |
 | minimax / minimax-cn | API key | `MINIMAX_API_KEY` / `MINIMAX_CN_API_KEY` |

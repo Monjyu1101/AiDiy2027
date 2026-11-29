@@ -60,7 +60,7 @@
 ### 主な特徴
 
 - **開発スペース（宇宙をテーマにした IDE 開発環境）** — プロジェクトを宇宙に見立て、フォルダは銀河、ファイルは星・惑星として浮かびます。目指すのは「ソースをほぼ触らない IDE」。宇宙で全体を眺め、エクスプローラーで辿り、読み取り専用のビューアで中身を読み、変更は Code（コード支援）と Live（音声会話）に頼んで AI に任せます。起点日時より後に AI が更新したファイルは明滅し、どこが変わったかをひと目で見つけられます。Code / Live は単独起動・VS Code 拡張のまま使え、さらに開発スペースの部品として IDE の中から同じプロジェクトで呼び出せるため、IDE 開発への応用が広がります。`aidiy_ide` で起動します
-- **マルチ Code CLI 対応** — `claude_sdk` / `claude_cli` / `copilot_cli` / `codex_cli` / `antigravity_cli` / `agy_cli` / `grok_cli` / `opencode_cli` / `aidiy_hermes` / `aidiy_pi` / `aidiy_codex`（コンパイル済みの場合）を切り替えて、`code1`〜`code6` の6コードパネルで同時並走
+- **マルチ Code CLI 対応** — `claude_sdk` / `claude_cli` / `copilot_cli` / `codex_cli` / `antigravity_cli` / `agy_cli` / `grok_cli` / `muse_cli` / `opencode_cli` / `aidiy_hermes` / `aidiy_pi` / `aidiy_codex`（コンパイル済みの場合）を切り替えて、`code1`〜`code6` の6コードパネルで同時並走
 - **Antigravity / Agy** — Windows の実行ファイルは `agy.exe`。従来の Code AI は `antigravity_cli`、保存済み Google ログインを使う場合はコードで `agy_cli`、テキストチャットで `gemini_agy` を選びます。Diag の「導入状況」では「Antigravity CLI」が標準配置を管理し、「agy.exe」が PATH・標準配置・VS Code 拡張の検出結果を表示します。[Agy の運用手順](./_AIDIY/knowledge/backend_server,AGY-Googleログイン運用.md)
 - **AIタスク自動実行** — 要求を登録すると AI が明細タスクへ分解し、`backend_taskteam` が Code CLI で実行。カンバン方式でも垂直の流れ作業だけでもなく、先行SEQ（複数指定可）で水平の並行分岐を含む**自由なタスクフロー**を定義でき、**クリティカルパス**基準のフロー図で可視化・実行（単独アプリ aidiy_task から操作）
 - **自己改善機構** — コードエージェントが修正後に変更を検出した場合、`_AIDIY/knowledge/` への知見整理を続け、次の作業で参照できるようにする
@@ -108,7 +108,7 @@ python _setup.py
 1. 共通の Python / npm ツール確認と、選択したグローバルツールの導入・更新
 2. Diag / Memo の UI・Electron・`aidiy_diag` / `aidiy_memo` ランチャーの準備（通常セットアップでは必須）
 3. `backend_local` の `uv sync --upgrade`、選択した場合だけモデルの事前ダウンロード
-4. `backend_tools` の依存導入、選択した場合だけ各クライアントのグローバル MCP 設定への書き込み
+4. `backend_tools` の依存導入。「MCP 設定を各クライアントのグローバル設定へ書き込みますか？」で `y` を選ぶと、Muse Code を含む各クライアントに `aidiy_*` を登録します。[Code CLI の MCP 設定](./_AIDIY/knowledge/command_hermes,backend_tools,CodeCLI_MCP設定.md#muse-code-の登録と接続を確認する)
 5. `backend_server` の `uv sync --upgrade`
 6. `backend_taskteam` の `uv sync --upgrade`
 7. `frontend_web` の `npm install` と `npm update`
@@ -120,6 +120,8 @@ python _setup.py
 13. Channels (Discord / Slack) を一括選択し、`frontend_channels/discord` と `frontend_channels/slack` の依存・パネル・ランチャーを準備
 
 通常セットアップでは、Git 未管理の配置先に `.git_local` を準備します。変更履歴の用途と扱いは [ローカル Git 管理](./_AIDIY/knowledge/共通,ローカルGit管理.md) を参照してください。
+
+**Meta の Muse Code を使う場合**は、`aidiy_diag` の「アプリ起動」から「Muse Code」を開き、初回ログインを済ませます。「モデル一覧」で Muse Code をテストして「書込」を押すと、AI 設定で Code AI に `muse_cli` を選べます。モデルの `same` は Muse 側の選択を使います。[Muse Code の導入とモデル選択](./_AIDIY/knowledge/backend_server,muse_cli追加と実行パターン.md)
 
 最後に Diag の headless 診断で導入状況とモデル情報を書き込みます。外部連携の認証試験は headless 対象外ですが、モデル一覧の取得など外部通信を行う処理はあります。Diag UI の開発用依存は `frontend_diag/ui` で `npm ci` により導入します。
 
@@ -232,6 +234,7 @@ npm run dev
 | Backend MCP 一覧 | http://127.0.0.1:8095/ |
 | Backend MCP ツール一覧 | http://127.0.0.1:8095/{mcp_name}/list |
 | Backend MCP SSE 接続 | http://127.0.0.1:8095/{mcp_name}/sse （例: `aidiy_chrome_devtools`） |
+| Backend MCP Streamable HTTP 接続（Muse Code など） | http://127.0.0.1:8095/{mcp_name}/mcp |
 | Avatar Web モード | http://127.0.0.1:8092 |
 | Avatar Electron モード | `npm run dev` で Electron アプリ起動 |
 

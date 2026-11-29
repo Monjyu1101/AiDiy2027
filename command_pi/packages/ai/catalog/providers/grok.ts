@@ -11,7 +11,7 @@ const EXCLUDED_MODEL_IDS = new Set([
 ]);
 
 export default defineProvider({
-	id: "xai",
+	id: "grok",
 	models: (ctx) =>
 		modelsDevModels(ctx, "xai", {
 			api: "openai-responses",

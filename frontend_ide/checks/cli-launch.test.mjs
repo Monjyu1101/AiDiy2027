@@ -5,7 +5,8 @@
 // https://github.com/monjyu1101/AiDiy2027
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, chmod, rm, symlink, realpath } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, chmod, rm, symlink, realpath, copyFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { CLI_LAUNCHERS, resolveCliLaunch, validateCliOptions } from '../aidiy_term/cli-launch.mjs';
@@ -35,16 +36,47 @@ async function hermesFixture(directory) {
   return { home, bin, root, python, cli, shim };
 }
 
-test('CLI許可リスト: 8種類の固定argv、モデル指定なし、通常承認と自動承認', async () => fixture(async directory => {
+test('Term は Diag のない配置でも Grok と Muse を列挙し、それぞれ独立して解決する', async () => fixture(async directory => {
+  const copy = async relative => {
+    const target = path.join(directory, relative);
+    await mkdir(path.dirname(target), {recursive:true});
+    await copyFile(new URL('../../' + relative, import.meta.url), target);
+    return target;
+  };
+  const source = await copy('frontend_ide/aidiy_term/cli-launch.mjs');
+  await copy('scripts/opencode-npm.mjs');
+  const {CLI_LAUNCHERS, resolveCliLaunch} = await import(pathToFileURL(source).href);
+  assert.ok(CLI_LAUNCHERS.some(item => item.id === 'muse'));
+  const windows = process.platform === 'win32', env = {PATH:directory};
+  const grok = path.join(directory, windows ? 'grok.exe' : 'grok');
+  await executable(grok);
+  assert.equal((await resolveCliLaunch('grok', {env})).executable, grok);
+  await copy('scripts/muse-installation.mjs');
+  await executable(path.join(directory, windows ? 'muse.cmd' : 'muse'));
+  if (windows) await writeFile(path.join(directory, '.muse-launcher.ps1'), 'fixture');
+  await writeFile(path.join(directory, '.muse-version'), '1.2.3-R45');
+  const muse = path.join(directory, 'muse-bin-1.2.3-R45' + (windows ? '.exe' : ''));
+  await executable(muse);
+  assert.equal((await resolveCliLaunch('muse', {env})).executable, muse);
+}));
+
+test('CLI許可リスト: 各 CLI の固定argv、モデル指定なし、通常承認と自動承認', async () => fixture(async directory => {
   assert.ok(Object.isFrozen(CLI_LAUNCHERS));
-  assert.deepEqual(CLI_LAUNCHERS.map(item => item.id), ['claude', 'codex', 'copilot', 'agy', 'grok', 'opencode', 'aidiy_hermes', 'aidiy_pi', 'aidiy_codex']);
+  assert.deepEqual(CLI_LAUNCHERS.map(item => item.id), ['claude', 'codex', 'copilot', 'agy', 'grok', 'muse', 'opencode', 'aidiy_hermes', 'aidiy_pi', 'aidiy_codex']);
   // aidiy_pi は PATH を探さず、この配置先の command_pi を node で直接起動する（承認フラグなし）。
   const pi = CLI_LAUNCHERS.find(item => item.id === 'aidiy_pi');
   assert.ok(Object.isFrozen(pi) && Object.isFrozen(pi.args)); assert.deepEqual(pi.args, []);
-  const flags = ['--dangerously-skip-permissions', '--dangerously-bypass-approvals-and-sandbox', '--yolo', '--dangerously-skip-permissions', '--yolo', '--auto', '--yolo'];
+  const flags = ['--dangerously-skip-permissions', '--dangerously-bypass-approvals-and-sandbox', '--yolo', '--dangerously-skip-permissions', '--yolo', '--yolo', '--auto', '--yolo'];
   for (const [index, item] of CLI_LAUNCHERS.filter(item => !['aidiy_pi', 'aidiy_codex'].includes(item.id)).entries()) {
     assert.ok(Object.isFrozen(item) && Object.isFrozen(item.args));
-    const file = path.join(directory, item.id + (process.platform === 'win32' ? '.exe' : ''));
+    const windows = process.platform === 'win32';
+    let file = path.join(directory, item.id + (windows ? '.exe' : ''));
+    if (item.id === 'muse') {
+      await executable(path.join(directory, windows ? 'muse.cmd' : 'muse'));
+      if (windows) await writeFile(path.join(directory, '.muse-launcher.ps1'), 'fixture');
+      await writeFile(path.join(directory, '.muse-version'), '1.2.3-R456.7');
+      file = path.join(directory, 'muse-bin-1.2.3-R456.7' + (windows ? '.exe' : ''));
+    }
     await executable(file);
     const options = { env: { PATH: directory }, platform: process.platform };
     const normal = await resolveCliLaunch(item.id, options), automatic = await resolveCliLaunch(item.id, { ...options, autoApprove: true });

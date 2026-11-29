@@ -12,6 +12,10 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {recordProbeFailure} from '../起動/desktop-log.mjs';
 import {applySecurityVersionWarning} from './セキュリティバージョン.mjs';
+import {windowsAppRegistration, linuxGrokWebApp} from './デスクトップアプリ.mjs';
+import {resolveMuseInstallation} from '../../../scripts/muse-installation.mjs';
+export {resolveMuseInstallation};
+import {inspectMuse} from './muse.mjs';
 
 const activeProbes = new Set();
 let shuttingDown = false;
@@ -59,7 +63,7 @@ export async function resolveProgramPaths(entry, options = {}) {
   for (const command of entry.commands) for (const directory of directories) for (const extension of (/\.(exe|com|cmd|bat|ps1)$/i.test(command) ? [''] : extensions)) {
     candidates.push(path.join(directory.replace(/^"(.*)"$/, '$1'), command + extension));
   }
-  for (const value of entry.paths?.[platform] || []) { const expanded=expandPath(value,env,undefined,platform); if(expanded) candidates.push(expanded); }
+  for (const value of entry.paths?.[platform] || []) { const expanded=expandPath(value,env,options.home,platform); if(expanded) candidates.push(expanded); }
   for (const value of entry.project_paths?.[platform] || []) candidates.push(path.resolve(REPO_ROOT, value));
   // Store の実行エイリアスは起動せず、実体・venv・従来の py launcher を探す。
   if (entry.id === 'python' && platform === 'win32') {
@@ -70,12 +74,14 @@ export async function resolveProgramPaths(entry, options = {}) {
     }
   }
   const usable = [...new Set(candidates)].filter(candidate =>
+    (entry.id !== 'muse' || path.isAbsolute(candidate)) &&
     !(entry.id === 'python' && platform === 'win32' && /[\\/]Microsoft[\\/]WindowsApps[\\/]/i.test(candidate)) &&
     // Windows 標準 convert.exe はディスク変換ツールで ImageMagick ではない。
     !(entry.id === 'convert' && platform === 'win32' && /[\\/](System32|SysWOW64)[\\/]convert(?:\.exe)?$/i.test(candidate)));
   // 候補（PATH × コマンド × 拡張子で数百件）を並列に確認し、優先順で先頭の実在ファイルを採用する。
   const found = await Promise.all(usable.map(async candidate => {
-    try { await access(candidate, platform === 'win32' ? constants.F_OK : constants.X_OK); return (await stat(candidate)).isFile(); } catch { return false; }
+    const bundleInfo = entry.kind === 'desktop_app' && platform === 'darwin' && path.basename(candidate) === 'Info.plist';
+    try { await access(candidate, platform === 'win32' || bundleInfo ? constants.F_OK : constants.X_OK); return (await stat(candidate)).isFile(); } catch { return false; }
   }));
   return usable.filter((_, index) => found[index]).map(candidate=>path.resolve(candidate));
 }
@@ -101,6 +107,7 @@ async function copilotBehindVsCodeShim(entry, options) {
 }
 
 export async function resolveProgram(entry, options = {}) {
+  if (entry.id === 'muse') return (await resolveMuseInstallation(options))?.binary ?? null;
   return (await resolveProgramPaths(entry, options))[0] ?? null;
 }
 
@@ -203,8 +210,27 @@ export async function probe(entry, options = {}) {
     }
   }
   let executable;
-  try { executable = await (options.resolve || resolveProgram)(installProbeEntry(entry, options.platform), options); }
+  try {
+    if (entry.id === 'muse') {
+      const candidates = await resolveProgramPaths(entry, options);
+      return {...result, ...await inspectMuse(candidates, options.platform || process.platform)};
+    }
+    executable = await (options.resolve || resolveProgram)(installProbeEntry(entry, options.platform), options);
+  }
   catch (error) { logProbeFailure(entry.id, 'resolve_error', {errorCode:safeCode(error.code)}); return {...result,状態:'ERR',説明:'実行ファイルの探索に失敗しました。'}; }
+  if (entry.kind === 'desktop_app') {
+    const platform = options.platform || process.platform;
+    try {
+      if (!executable && platform === 'win32') executable = await windowsAppRegistration(entry, options.readWindowsApps);
+      if (!executable && platform === 'linux' && entry.id === 'grok-app') executable = await linuxGrokWebApp(options.env);
+    } catch {
+      return {...result, 状態:'未確認', 説明:'標準配置に見つからず、OS のアプリ登録を確認できませんでした。'};
+    }
+    if (!executable) return {...result, 説明:'このユーザーのアプリ登録・標準配置に見つかりません。'};
+    const webApp = entry.id === 'grok-app' && /_crx_|\.desktop$|(?:Chrome|Edge) Apps\.localized/i.test(executable);
+    return {...result, 状態:'OK', パス:executable, 説明:webApp
+      ? 'ブラウザーからアプリとして登録された Grok を確認しました。' : 'デスクトップアプリの配置または登録を確認しました。'};
+  }
   if (!executable) return result;
   if (entry.id === 'copilot' && (options.platform || process.platform) === 'win32' && isVsCodeCopilotShimPath(executable, options.env || process.env)) {
     const actual = await copilotBehindVsCodeShim(entry, options);

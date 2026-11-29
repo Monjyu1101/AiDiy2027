@@ -495,7 +495,7 @@ def _(rid, params: dict) -> dict:
     """Save an API key for a provider, then return its refreshed model list.
 
     Params:
-        slug: provider slug (e.g. "deepseek", "xai")
+        slug: provider slug (e.g. "deepseek", "grok")
         api_key: the key value to save
 
     Returns the provider dict with models populated (same shape as
@@ -575,7 +575,7 @@ def _(rid, params: dict) -> dict:
     """Remove credentials for a provider.
 
     Params:
-        slug: provider slug (e.g. "deepseek", "xai")
+        slug: provider slug (e.g. "deepseek", "grok")
 
     Returns success status and the provider's slug.
     """

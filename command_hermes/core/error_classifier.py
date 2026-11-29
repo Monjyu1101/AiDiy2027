@@ -161,13 +161,13 @@ def _billing_ambiguity_context(error_msg: str) -> Dict[str, Any]:
         return {"billing_unverified": True, "possible_content_filter": True}
     return {}
 
-# xAI's explicit Grok credit-exhaustion code. Keep the HTTP 403 special case
+# Grok's explicit Grok credit-exhaustion code. Keep the HTTP 403 special case
 # provider-scoped: other providers' generic billing codes historically remain
 # auth failures when they arrive as 403.
-_XAI_SPENDING_LIMIT_ERROR_CODE = "personal-team-blocked:spending-limit"
+_GROK_SPENDING_LIMIT_ERROR_CODE = "personal-team-blocked:spending-limit"
 
 # Structured provider codes that mean the account cannot serve paid traffic
-# until credits/subscription capacity is restored. xAI returns its explicit
+# until credits/subscription capacity is restored. Grok returns its explicit
 # Grok spending-limit signal as HTTP 403 rather than 402.
 _BILLING_ERROR_CODES = frozenset({
     "insufficient_quota",
@@ -178,7 +178,7 @@ _BILLING_ERROR_CODES = frozenset({
     "balance_depleted",
     "model_not_supported_on_free_tier",
     "member_spend_cap_exceeded",
-    _XAI_SPENDING_LIMIT_ERROR_CODE,
+    _GROK_SPENDING_LIMIT_ERROR_CODE,
 })
 
 # Patterns that indicate rate limiting (transient, will resolve)
@@ -306,13 +306,13 @@ _IMAGE_TOO_LARGE_PATTERNS = [
 # corruption, so this list is routed to the strip-and-retry path
 # (FailoverReason.image_corrupt), never to the shrink path.
 #
-# xAI wording: {"code":"invalid-argument","error":"...Invalid PNG image."}
-# xAI has a second wording for the same failure class depending on where
+# Grok wording: {"code":"invalid-argument","error":"...Invalid PNG image."}
+# Grok has a second wording for the same failure class depending on where
 # the truncation lands: "Invalid PNG image." for aligned truncation,
 # "base64 string of provided image cannot be decoded" for unaligned
 # truncation (confirmed by the issue reporter — same root cause, two wire
 # messages).
-# A third xAI wording covers the URL-image path — the provider downloads
+# A third Grok wording covers the URL-image path — the provider downloads
 # the image itself and rejects the fetched bytes:
 # {"code":"invalid-argument","error":"code: 'Client specified an invalid
 # argument', message: \"Downloaded response does not contain a valid JPG,
@@ -1061,9 +1061,9 @@ def classify_api_error(
             should_compress=False,
         )
 
-    # xAI Grok subscription entitlement errors.
+    # Grok subscription entitlement errors.
     #
-    # xAI returns "You have either run out of available resources or do not
+    # Grok returns "You have either run out of available resources or do not
     # have an active Grok subscription" through two distinct code paths:
     #
     #   • HTTP 403 — status_code is set; _classify_by_status (step 2) routes
@@ -1279,8 +1279,8 @@ def _classify_by_status(
         # providers also use 403 for account-plan or credit exhaustion.
         if (
             (
-                provider == "xai-oauth"
-                and error_code.lower() == _XAI_SPENDING_LIMIT_ERROR_CODE
+                provider == "grok_oauth"
+                and error_code.lower() == _GROK_SPENDING_LIMIT_ERROR_CODE
             )
             or "key limit exceeded" in error_msg
             or "spending limit" in error_msg
@@ -1631,7 +1631,7 @@ def _classify_400(
             retryable=True,
         )
 
-    # Image-corruption from 400 (xAI's undecodable-image check fires this way).
+    # Image-corruption from 400 (Grok's undecodable-image check fires this way).
     # Must be checked BEFORE image_too_large: both are image-shaped 400s, but
     # corrupt bytes need strip-and-retry, not shrink-and-retry — shrinking
     # can't repair a truncated/malformed PNG.

@@ -220,12 +220,13 @@ class SetupResultTests(unittest.TestCase):
                 with patch.object(module, "check_npm_installed", return_value=True), \
                      patch.object(module, "prepare_antigravity_installer", return_value=(None, None)), \
                      patch.object(module, "prepare_grok_build_installer", return_value=(None, None)), \
+                     patch.object(module, "prepare_muse_installer", return_value=(None, None)), \
                      patch.object(module.subprocess, "Popen", side_effect=OSError("fixture spawn failure")) as spawn:
                     with self.assertRaises(SystemExit) as caught:
                         module.main()
                 self.assertEqual(caught.exception.code, 1)
                 self.assertEqual(spawn.call_count, 4)
-                for package in ("@anthropic-ai/claude-code", "@github/copilot", "@openai/codex", "@opencode/cli", "antigravity", "grok-build"):
+                for package in ("@anthropic-ai/claude-code", "@github/copilot", "@openai/codex", "@opencode/cli", "antigravity", "grok-build", "muse-code"):
                     self.assertIn(f"  - 共通: AI CLI ツール導入 ({package})", output.getvalue())
                 self.assertEqual(component("frontend_diag").setup.call_count, int(continue_on_error))
                 self.assertNotIn("セットアップは正常終了しました。", output.getvalue())
@@ -243,6 +244,7 @@ class SetupResultTests(unittest.TestCase):
             with patch.object(module, "check_npm_installed", return_value=True), \
                  patch.object(module, "prepare_antigravity_installer", return_value=(["fixture"], temp)), \
                  patch.object(module, "prepare_grok_build_installer", return_value=(None, None)), \
+                 patch.object(module, "prepare_muse_installer", return_value=(None, None)), \
                  patch.object(module.subprocess, "Popen", side_effect=[success, OSError("spawn"), failed, opencode, OSError("spawn")]):
                 with self.assertRaises(SystemExit) as caught:
                     module.main()
@@ -252,7 +254,7 @@ class SetupResultTests(unittest.TestCase):
             opencode.communicate.assert_called_once_with(timeout=None)
             temp.unlink.assert_called_once()
             self.assertEqual(module.GLOBAL_CLI_INSTALL_PROCESSES, [])
-            for package in ("@github/copilot", "@openai/codex", "antigravity", "grok-build"):
+            for package in ("@github/copilot", "@openai/codex", "antigravity", "grok-build", "muse-code"):
                 self.assertIn(f"  - 共通: AI CLI ツール導入 ({package})", output.getvalue())
             self.assertNotIn("  - 共通: AI CLI ツール導入 (@opencode/cli)", output.getvalue())
             component("frontend_diag").setup.assert_not_called()
@@ -266,6 +268,7 @@ class SetupResultTests(unittest.TestCase):
             with patch.object(module, "check_npm_installed", return_value=True), \
                  patch.object(module, "prepare_antigravity_installer", return_value=(None, None)), \
                  patch.object(module, "prepare_grok_build_installer", return_value=(["fixture"], None)), \
+                 patch.object(module, "prepare_muse_installer", return_value=(None, None)), \
                  patch.object(module.subprocess, "Popen", side_effect=[OSError("spawn"), *processes]):
                 with self.assertRaises(SystemExit) as caught:
                     module.main()
@@ -281,12 +284,13 @@ class SetupResultTests(unittest.TestCase):
     def test_all_cli_success_keeps_success_result(self):
         with self.execution(real_common=True) as (module, choices, _component, output, _git):
             choices["common_npm_install"] = True
-            processes = [Mock(returncode=0) for _ in range(6)]
+            processes = [Mock(returncode=0) for _ in range(7)]
             for process in processes:
                 process.communicate.return_value = ("", "")
             with patch.object(module, "check_npm_installed", return_value=True), \
                  patch.object(module, "prepare_antigravity_installer", return_value=(["fixture"], None)), \
                  patch.object(module, "prepare_grok_build_installer", return_value=(["fixture"], None)), \
+                 patch.object(module, "prepare_muse_installer", return_value=(["fixture"], None)), \
                  patch.object(module.subprocess, "Popen", side_effect=processes):
                 self.assertIsNone(module.main())
             for process in processes:
@@ -300,9 +304,10 @@ class SetupResultTests(unittest.TestCase):
              patch.object(module, "check_npm_installed", return_value=False), \
              patch.object(module, "prepare_antigravity_installer", return_value=(None, None)), \
              patch.object(module, "prepare_grok_build_installer", return_value=(None, None)), \
+             patch.object(module, "prepare_muse_installer", return_value=(None, None)), \
              patch.object(module.subprocess, "Popen", side_effect=AssertionError("process forbidden")) as spawn:
             failures = module.start_global_cli_tools_install()
-        self.assertEqual(set(failures), {"@anthropic-ai/claude-code", "@github/copilot", "@openai/codex", "@opencode/cli", "antigravity", "grok-build"})
+        self.assertEqual(set(failures), {"@anthropic-ai/claude-code", "@github/copilot", "@openai/codex", "@opencode/cli", "antigravity", "grok-build", "muse-code"})
         spawn.assert_not_called()
 
     def test_build_and_launcher_modes_keep_failure_exit(self):

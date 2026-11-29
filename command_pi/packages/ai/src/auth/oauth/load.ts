@@ -22,7 +22,7 @@ type OAuthFlowLoaders = {
 	openrouter: () => OAuthAuth | Promise<OAuthAuth>;
 	kimiCoding: () => OAuthAuth | Promise<OAuthAuth>;
 	meta: () => OAuthAuth | Promise<OAuthAuth>;
-	xai: () => OAuthAuth | Promise<OAuthAuth>;
+	grok: () => OAuthAuth | Promise<OAuthAuth>;
 	radius: (options: { name: string; gateway: string }) => OAuthAuth | Promise<OAuthAuth>;
 };
 
@@ -68,9 +68,9 @@ export const loadMetaOAuth = async (): Promise<OAuthAuth> => {
 	return ((await importOAuthModule("./meta.ts")) as { metaOAuth: OAuthAuth }).metaOAuth;
 };
 
-export const loadXaiOAuth = async (): Promise<OAuthAuth> => {
-	if (bundledLoaders) return bundledLoaders.xai();
-	return ((await importOAuthModule("./xai.ts")) as { xaiOAuth: OAuthAuth }).xaiOAuth;
+export const loadGrokOAuth = async (): Promise<OAuthAuth> => {
+	if (bundledLoaders) return bundledLoaders.grok();
+	return ((await importOAuthModule("./grok.ts")) as { grokOAuth: OAuthAuth }).grokOAuth;
 };
 
 export const loadRadiusOAuth = async (options: { name: string; gateway: string }): Promise<OAuthAuth> => {

@@ -160,7 +160,7 @@ MODEL_STRATEGIES = {
             ),
         },
     },
-    # xAI models — unfiltered liberated
+    # Grok models — unfiltered liberated
     "grok": {
         "order": ["unfiltered_liberated", "prefill_only"],
         "system_templates": {

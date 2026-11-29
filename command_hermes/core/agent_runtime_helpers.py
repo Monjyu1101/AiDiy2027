@@ -1207,7 +1207,7 @@ def recover_with_credential_pool(
         if _credential_id:
             kwargs["credential_id"] = _credential_id
         # Hand the pool the classified semantics, not just the status. A
-        # billing 403 (OpenRouter "key limit exceeded", xAI spending limit)
+        # billing 403 (OpenRouter "key limit exceeded", Grok spending limit)
         # and an edge-throttle 403 are the same number but need opposite
         # cooldowns — the pool can only tell them apart if we say which.
         # ``effective_reason`` is resolved below; this closure runs after.
@@ -1335,15 +1335,15 @@ def recover_with_credential_pool(
         # same unsubscribed account and the main agent loop spins re-issuing
         # the same 403 until the user Ctrl+C's.
         #
-        # Defense-in-depth for #26847: xAI's backend has been seen to 403
+        # Defense-in-depth for #26847: Grok's backend has been seen to 403
         # standard SuperGrok subscribers with bodies that don't match the
         # existing entitlement keyword set in ``_is_entitlement_failure``.
-        # Any 403 against ``xai-oauth`` is treated as entitlement here so
+        # Any 403 against ``grok_oauth`` is treated as entitlement here so
         # the refresh loop can't spin in those cases either.
         #
-        # Exception (#29344): xAI's ``[WKE=unauthenticated:...]`` suffix and
+        # Exception (#29344): Grok's ``[WKE=unauthenticated:...]`` suffix and
         # the ``OAuth2 access token could not be validated`` phrasing are
-        # xAI's authoritative "this is a stale token, not entitlement"
+        # Grok's authoritative "this is a stale token, not entitlement"
         # signal.  When either fires we must NOT apply the catch-all
         # override — refresh is the recoverable path for these bodies, and
         # blanket-classifying them as entitlement was the bug that left
@@ -1368,12 +1368,12 @@ def recover_with_credential_pool(
             and getattr(agent, "api_mode", "") == "anthropic_messages"
         ):
             is_entitlement = True
-        if not is_entitlement and status_code == 403 and (agent.provider or "") == "xai-oauth":
-            _is_xai_auth_failure = (
+        if not is_entitlement and status_code == 403 and (agent.provider or "") == "grok_oauth":
+            _is_grok_auth_failure = (
                 "[wke=unauthenticated:" in _auth_haystack
                 or "oauth2 access token could not be validated" in _auth_haystack
             )
-            if not _is_xai_auth_failure:
+            if not _is_grok_auth_failure:
                 is_entitlement = True
         if is_entitlement:
             _ra().logger.info(
@@ -5155,7 +5155,7 @@ def extract_api_error_context(error: Exception) -> Dict[str, Any]:
             context["reason"] = reason.strip()
         message = payload.get("message") or payload.get("error_description")
         if not message and isinstance(payload.get("error"), str):
-            # xAI uses a top-level string ``error`` beside a structured
+            # Grok uses a top-level string ``error`` beside a structured
             # ``code`` (for example personal-team-blocked:spending-limit).
             message = payload.get("error")
         if isinstance(message, str) and message.strip():

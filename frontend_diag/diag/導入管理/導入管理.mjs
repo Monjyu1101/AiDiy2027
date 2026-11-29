@@ -7,7 +7,7 @@
 import {acquireProcessInstallLock} from './process_lock.mjs';
 import {createInstallProcessTracker,readWindowsInstallProcesses} from './process_state.mjs';
 import {spawn,execFile} from 'node:child_process';
-import {readFile,realpath,stat,lstat,mkdtemp,writeFile,rm,open,unlink} from 'node:fs/promises';
+import {readFile,readdir,realpath,stat,lstat,mkdtemp,writeFile,rm,open,unlink} from 'node:fs/promises';
 import {randomUUID,createHash} from 'node:crypto';
 import {stripVTControlCharacters} from 'node:util';
 import {StringDecoder} from 'node:string_decoder';
@@ -15,6 +15,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {resolveProgram,resolveProgramPaths,probe,isVsCodeCopilotShimPath} from '../診断/probes.mjs';
 import {WINGET_PACKAGES,inspectWinget,executeWinget} from './winget.mjs';
+import {isDesktopApp,inspectDesktopApps,executeDesktopApp} from './デスクトップアプリ.mjs';
 import {inspectAntigravity,executeAntigravity} from './antigravity.mjs';
 import {inspectGrok,executeGrok} from './grok.mjs';
 import {inspectRust,executeRust,inspectLlvmMingw,executeLlvmMingw} from './rust.mjs';
@@ -26,7 +27,7 @@ import {OPENCODE_LEGACY_PACKAGE,inspectOpenCodeNpm} from '../../../scripts/openc
 export const NPM_PACKAGES=Object.freeze({claude:'@anthropic-ai/claude-code',codex:'@openai/codex',copilot:'@github/copilot',opencode:'@opencode/cli'});
 const packageFor=id=>typeof id==='string'&&Object.hasOwn(NPM_PACKAGES,id)?NPM_PACKAGES[id]:null;
 const ACTIONS=['導入','再導入','削除'];
-const providerFor=id=>packageFor(id)?'npm':typeof id==='string'&&Object.hasOwn(WINGET_PACKAGES,id)?'winget':id==='agy'?'antigravity':id==='grok'?'grok':id==='rust'?'rust':id==='llvm-mingw'?'llvmMingw':id===CODEX_COMPILE_ID?'codexCompile':null;
+const providerFor=id=>isDesktopApp(id)?'desktop':packageFor(id)?'npm':typeof id==='string'&&Object.hasOwn(WINGET_PACKAGES,id)?'winget':id==='agy'?'antigravity':id==='grok'?'grok':id==='rust'?'rust':id==='llvm-mingw'?'llvmMingw':id===CODEX_COMPILE_ID?'codexCompile':null;
 const affectedIds=id=>['ffmpeg','ffprobe','ffplay'].includes(id)?['ffmpeg','ffprobe','ffplay']:[id];
 // 操作後に状態だけ確認し直す項目。成否の判定・排他には含めない（agy.exe は VS Code 拡張側にも残り得る）。
 export const followUpIds=id=>id==='agy'?['agy-exe']:[];
@@ -289,7 +290,7 @@ export function npmCommands(npm,id,action,configFile,capability) {
   return [command(step,[step==='install'?pkg+'@latest':pkg])];
 }
 
-export function createInstallManager({entries,probeFn=probe,onResult=()=>({}),env=process.env,platform=process.platform,findNpmFn=findNpm,capabilityFn=npmCapability,inspectWingetFn=inspectWinget,executeWingetFn=executeWinget,inspectAntigravityFn=inspectAntigravity,executeAntigravityFn=executeAntigravity,inspectGrokFn=inspectGrok,executeGrokFn=executeGrok,inspectRustFn=inspectRust,executeRustFn=executeRust,inspectLlvmMingwFn=inspectLlvmMingw,executeLlvmMingwFn=executeLlvmMingw,inspectCodexCompileFn=inspectCodexCompile,executeCodexCompileFn=executeCodexCompile,run=runInstallCommand,timeout=300000,acquireLock=acquireInstallLock}={}) {
+export function createInstallManager({entries,probeFn=probe,onResult=()=>({}),env=process.env,platform=process.platform,findNpmFn=findNpm,capabilityFn=npmCapability,inspectWingetFn=inspectWinget,inspectDesktopAppsFn=inspectDesktopApps,executeWingetFn=executeWinget,inspectAntigravityFn=inspectAntigravity,executeAntigravityFn=executeAntigravity,inspectGrokFn=inspectGrok,executeGrokFn=executeGrok,inspectRustFn=inspectRust,executeRustFn=executeRust,inspectLlvmMingwFn=inspectLlvmMingw,executeLlvmMingwFn=executeLlvmMingw,inspectCodexCompileFn=inspectCodexCompile,executeCodexCompileFn=executeCodexCompile,run=runInstallCommand,timeout=300000,acquireLock=acquireInstallLock}={}) {
   // 実行は項目ごとに独立して持つ。同じ項目（関連項目を含む）だけを排他し、別項目は並行して実行する。
   const jobs=[],tasks=new Set();let closed=false,cache=null,loading=null,generation=0;
   // Diag の外で動く独立プロセス（aidiy_codex のコンパイル）の終了を検知し、自動で確認するための記録。
@@ -298,12 +299,14 @@ export function createInstallManager({entries,probeFn=probe,onResult=()=>({}),en
   const busy=()=>jobs.some(active);
   const append=(job,text)=>{job.raw=(job.raw+String(text)).slice(-LOG_LIMIT*2);};
   async function inspect(){
-    let npm,reason,winget,antigravity,grok,rust,llvmMingw,codexCompile;
+    let npm,reason,winget,desktop,antigravity,grok,rust,llvmMingw,codexCompile;
+    const apps=entries.filter(entry=>isDesktopApp(entry.id));
     const windowsEntries=entries.filter(entry=>providerFor(entry.id)==='winget');
     const agy=entries.find(entry=>entry.id==='agy'),grokEntry=entries.find(entry=>entry.id==='grok');
     const rustEntry=entries.find(entry=>entry.id==='rust'),llvmEntry=entries.find(entry=>entry.id==='llvm-mingw'),codexEntry=entries.find(entry=>entry.id===CODEX_COMPILE_ID);
     // 導入元ごとの読み取り確認は互いに独立しているため並行して行う。
     await Promise.all([
+      (async()=>{if(apps.length)desktop=await inspectDesktopAppsFn(apps,{env,platform,probeFn,run:command=>run({...command,env:installEnvironment(env)})});})(),
       (async()=>{if(entries.some(entry=>packageFor(entry.id)))try{npm=await findNpmFn({env,platform,run});}catch(error){reason=error.status?error.message:'npm の導入先を確認できません。';}})(),
       (async()=>{if(windowsEntries.length)try{winget=await inspectWingetFn({entries:windowsEntries,env:installEnvironment(env,{ollama:windowsEntries.some(entry=>entry.id==='ollama')}),platform,run});}catch{winget={items:windowsEntries.map(entry=>({id:entry.id,操作:[],理由:'WinGet の導入元を確認できません。'}))};}})(),
       (async()=>{if(agy)try{antigravity=await inspectAntigravityFn(agy,{env:installEnvironment(env),platform,run});}catch{antigravity={item:{id:'agy',操作:[],理由:'Antigravity の導入元を確認できません。'}};}})(),
@@ -314,8 +317,32 @@ export function createInstallManager({entries,probeFn=probe,onResult=()=>({}),en
     ]);
     const items=await Promise.all(entries.map(async entry=>{
       const provider=providerFor(entry.id);
+      if(provider==='desktop')return desktop.items.find(item=>item.id===entry.id);
       if(provider==='winget')return winget.items.find(item=>item.id===entry.id)||{id:entry.id,操作:[],理由:'WinGet の導入元を確認できません。'};
       if(provider==='antigravity')return antigravity.item;
+      if(entry.id==='muse') {
+        const steps = {導入:'「公式サイトを開く」で Meta の手順を開き、この OS のインストールコマンドを実行してください。導入済みの場合も同じ手順で更新できます。'};
+        try {
+          const result = await probeFn(entry,{env,platform});
+          if(result.状態==='OK' && result.パス) {
+            const launcher = await realpath(result.パス);
+            const directory = path.dirname(launcher);
+            const windows = platform==='win32';
+            const files = [`muse-bin-${result.バージョン}${windows?'.exe':''}`, '.muse-version',
+              path.basename(launcher), ...(windows ? ['.muse-launcher.ps1'] : [])];
+            const metadata = ['.muse-channel','.muse-release-info.json','.muse-update-checked-at','.muse-update-notice','.muse-launcher.previous'];
+            const binaryName = windows ? /^muse-bin-\d+\.\d+\.\d+-R\d+(?:\.\d+)?\.exe$/ : /^muse-bin-\d+\.\d+\.\d+-R\d+(?:\.\d+)?$/;
+            for(const file of await readdir(directory,{withFileTypes:true})) {
+              if(file.isFile() && !files.includes(file.name) && (metadata.includes(file.name) || binaryName.test(file.name))) files.push(file.name);
+            }
+            steps.削除 = `Muse Code を終了してください。確認した導入先は「${directory}」です。この中の ${files.join('、')} を取り除いてください。設定・認証はそのまま利用できます。`;
+            if((await lstat(result.パス)).isSymbolicLink()) steps.削除 += ` ランチャーへのリンク「${result.パス}」も取り除いてください。`;
+          }
+        } catch {
+          return {id:entry.id,操作:[],手動操作:steps,理由:'Muse Code の導入先を確認できません。導入状況を再確認してください。'};
+        }
+        return {id:entry.id,操作:[],手動操作:steps,説明:'Meta の公式インストーラーによる導入・更新と、導入先を確認して行う削除の手順を表示します。'};
+      }
       if(provider==='grok')return grok.item;
       if(provider==='rust')return rust.item;
       if(provider==='llvmMingw')return llvmMingw.item;
@@ -330,7 +357,7 @@ export function createInstallManager({entries,probeFn=probe,onResult=()=>({}),en
       try{const result=await probeFn(codexEntry);onResult(result);codexItem.最終確認=result;}catch{}
     }
     if(codexItem){externalRunning=nowRunning;externalChecked=true;}
-    return {npm,winget:winget?.context,antigravity:antigravity?.context,grok:grok?.context,rust:rust?.context,llvmMingw:llvmMingw?.context,codexCompile:codexCompile?.context,items};
+    return {npm,winget:winget?.context,desktop:desktop?.context,antigravity:antigravity?.context,grok:grok?.context,rust:rust?.context,llvmMingw:llvmMingw?.context,codexCompile:codexCompile?.context,items};
   }
   async function capabilities(){
     if(cache)return cache;
@@ -427,7 +454,7 @@ export function createInstallManager({entries,probeFn=probe,onResult=()=>({}),en
           message='指定した npm 版 Copilot を削除しました。別経路の Copilot は変更していません。';
         }
       }else{
-        const executeProvider=provider==='winget'?executeWingetFn:provider==='grok'?executeGrokFn:provider==='rust'?executeRustFn:provider==='llvmMingw'?executeLlvmMingwFn:provider==='codexCompile'?executeCodexCompileFn:executeAntigravityFn;
+        const executeProvider=provider==='desktop'?executeDesktopApp:provider==='winget'?executeWingetFn:provider==='grok'?executeGrokFn:provider==='rust'?executeRustFn:provider==='llvmMingw'?executeLlvmMingwFn:provider==='codexCompile'?executeCodexCompileFn:executeAntigravityFn;
         // 実コマンドは共通の期限・中止・終了確認を通す。プロバイダー内の照会も実行中として排他する。
         const result=await executeProvider(entry,action,fresh[provider],{env:installEnvironment(env,{ollama:entry.id==='ollama'}),platform,run:operationRun,signal:controller.signal,timeout,cwd:directory,onData:log,onUncertain});
         if(result?.code!==undefined)job.終了コード=result.code;
@@ -446,7 +473,11 @@ export function createInstallManager({entries,probeFn=probe,onResult=()=>({}),en
           const result=await probeFn(target);checked.push(result);Object.assign(job,onResult(result));
           if(target.id===entry.id)job.結果=result;
           log(`確認結果 [${target.name||target.id}]: ${result.状態}\n${result.説明||''}\n`);
-          if(status==='完了'&&!detached&&((action==='削除'&&result.パス&&!scopedCopilotRemoval)||(action!=='削除'&&result.状態!=='OK'))){status='失敗';message=action==='削除'?'別の導入先を含め、実行ファイルが残っています。確認結果を参照してください。':'コマンドは終了しましたが、導入を確認できませんでした。PATH の反映や確認結果を参照してください。';log(`${message}\n`);}
+          if(status==='完了'&&provider==='desktop'&&action==='削除'){
+            if(entry.id==='chatgpt-app'&&result.パス?.includes('OpenAI.ChatGPT-Desktop_')){
+              message='ChatGPT の削除処理が終了しました。ChatGPT Classic の登録が残っています。';log(`${message}\n`);
+            }else if(result.状態!=='未検出'){status='失敗';message='削除後にアプリが未検出になったことを確認できませんでした。';log(`${message}\n`);}
+          }else if(status==='完了'&&!detached&&((action==='削除'&&result.パス&&!scopedCopilotRemoval)||(action!=='削除'&&result.状態!=='OK'))){status='失敗';message=action==='削除'?'別の導入先を含め、実行ファイルが残っています。確認結果を参照してください。':'コマンドは終了しましたが、導入を確認できませんでした。PATH の反映や確認結果を参照してください。';log(`${message}\n`);}
         }catch{status='失敗';message='操作後の導入確認に失敗しました。確認ボタンで再試行してください。';log(`${target.name||target.id}: ${message}\n`);}
       }
       for(const target of entries.filter(item=>followUpIds(entry.id).includes(item.id))){

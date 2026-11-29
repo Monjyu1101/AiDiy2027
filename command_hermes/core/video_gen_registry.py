@@ -18,7 +18,7 @@ If unset, :func:`get_active_provider` applies fallback logic:
 Mirrors ``agent/image_gen_registry.py`` so the two surfaces behave the
 same: the unconfigured fallback is filtered by ``is_available()`` so a box
 that has credentials for only one backend (e.g. DeepInfra, while the
-``fal``/``xai`` plugins also register unconditionally) auto-selects it
+``fal``/``grok`` plugins also register unconditionally) auto-selects it
 instead of returning ``None``.
 """
 
@@ -168,7 +168,7 @@ def get_active_provider() -> Optional[VideoGenProvider]:
 
     # Fallback: single *available* provider — filter by is_available() so a
     # box with credentials for only one backend auto-selects it even when
-    # other providers (fal/xai) register unconditionally without keys.
+    # other providers (fal/grok) register unconditionally without keys.
     # Mirrors agent/image_gen_registry.get_active_provider().
     available = [p for p in snapshot.values() if _is_available_safe(p)]
     if len(available) == 1:

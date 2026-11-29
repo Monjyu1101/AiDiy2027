@@ -343,8 +343,8 @@ impl ModelsEndpointClient for OpenAiModelsEndpoint {
     }
 
     fn has_command_auth(&self) -> bool {
-        // AiDiy: xai_oauth の内部トークン取得（Grok の共有ログイン）は独自ゲートウェイではないため、
-        // Codex 形式のモデル一覧を取りに行かない（xAI の /models は形式が違い、取得エラーになる）。
+        // AiDiy: grok_oauth の内部トークン取得（Grok の共有ログイン）は独自ゲートウェイではないため、
+        // Codex 形式のモデル一覧を取りに行かない（Grok の /models は形式が違い、取得エラーになる）。
         self.provider_info.auth.as_ref().is_some_and(|auth| {
             auth.command != codex_model_provider_info::AIDIY_GROK_AUTH_COMMAND
         })

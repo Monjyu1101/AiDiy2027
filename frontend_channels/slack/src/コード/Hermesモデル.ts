@@ -36,7 +36,7 @@ const 固定候補: モデル候補[] = [{ id: 'auto', label: 'auto（自動判�
 // AIコア（AIコード_cli.py の cli_providers）と同じ、外部 CLI の Hermes provider 名。
 const 外部CLI: Record<string, string> = {
   copilot_cli: 'copilot-cli', claude_cli: 'claude-code', codex_cli: 'codex-cli',
-  antigravity_cli: 'antigravity-cli', agy_cli: 'agy_cli', opencode_cli: 'opencode', grok_cli: 'grok-cli',
+  antigravity_cli: 'antigravity-cli', agy_cli: 'agy_cli', opencode_cli: 'opencode', grok_cli: 'grok-cli', muse_cli: 'muse-cli',
 };
 
 export function Hermesモデル検証(value: unknown): string {
@@ -53,7 +53,7 @@ export function Hermes会話引数(model: string, maxTurns: number, resume?: str
   const [head, ...rest] = value.split('/'), tail = rest.join('/');
   if (rest.length && 外部CLI[head] && tail) return 会話引数(外部CLI[head], tail, maxTurns, resume);
   // OAuth 指定時は provider も明示し、認証切れを別 provider への退避で隠さない。
-  const oauth = /^(openai_oauth|xai-oauth)\/(.+)$/.exec(value);
+  const oauth = /^(openai_oauth|grok_oauth)\/(.+)$/.exec(value);
   if (oauth) return 会話引数(oauth[1], oauth[2], maxTurns, resume);
   return 会話引数('', value, maxTurns, resume);
 }

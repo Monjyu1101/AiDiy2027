@@ -17,7 +17,7 @@ import {codexModelsInfo} from '../diag/モデル情報/codex_info.mjs';
 const section = (...ids) => ({models:Object.fromEntries(ids.map(id=>[id,`2026/11/19 - ${id}`]))});
 const providers=[{id:'gemini',名前:'Gemini',設定済み:true,テスト可能:true}];
 const result={状態:'OK',モデル詳細:[{model_id:'gemini-current'}]};
-const options={configReader:()=> '{}',naviHermesAvailable:false};
+const options={museModelsReader:async()=>({'muse-fixture':'Muse'}),configReader:()=> '{}',naviHermesAvailable:false};
 const load=async(directory,name)=>JSON.parse(await readFile(path.join(directory,`${name}_models_info.json`),'utf8'));
 async function fixture(run){const directory=await mkdtemp(path.join(os.tmpdir(),'diag-cli-models-'));try{await run(directory);}finally{await rm(directory,{recursive:true,force:true});}}
 async function seed(directory){
@@ -57,7 +57,7 @@ test('各専用一覧は導入判定でCLIを除外し、API/OAuthは維持す�
 test('画面共通writerは個別更新とアンインストール後の再書込でも旧CLI委譲経路を復活させない',async()=>fixture(async directory=>{
  await seed(directory);
  const all={...Object.fromEntries(HERMES_CODE_PROVIDERS.map(key=>[key,true])),aidiy_pi:true,aidiy_codex:true};
- for(const installedClis of [all,{...all,claude_cli:false,copilot_cli:false,grok_cli:false},{aidiy_pi:true,aidiy_codex:true}]){
+ for(const installedClis of [all,{...all,claude_cli:false,copilot_cli:false,grok_cli:false,muse_cli:false},{aidiy_pi:true,aidiy_codex:true}]){
   await writeModelsInfo(providers,{gemini:result},{...options,directory,installedClis,antigravityModelsReader:async()=>({'agy-current':'agy-current'})});
   await verify(directory,installedClis);
  }

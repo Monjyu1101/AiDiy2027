@@ -13,6 +13,7 @@ from AIコア.AI応答 import 応答正規化, エラー応答
 from AIコア.AI実行オプション import 既定実行オプション, 読取専用CLI対応方式
 from AIコア.agy_oauth import agy_oauthコマンド, agy_oauth環境
 from AIコア.AIコードPi出力 import PiJSON出力
+from AIコア.muse_cli import museコマンド, muse実行引数
 from log_config import get_logger
 logger = get_logger(__name__)
 
@@ -24,6 +25,8 @@ import asyncio
 import base64
 import shutil
 import subprocess
+import tempfile
+import uuid
 import sys
 from pathlib import Path
 from typing import Optional
@@ -36,6 +39,7 @@ import json
 # Copilot は stdout の JSONL を解析し、他の CLI は stderr を進捗として扱う。
 # stdout を output_stream にも流すと、正式回答が途中表示と最終表示で重複する。
 _STDERR_STREAM_STDOUT_FINAL_AI = frozenset({
+    "muse_cli",
     "aidiy_pi",
     "copilot_cli",
     "opencode_cli",
@@ -309,6 +313,7 @@ class CodeAI:
         self.codex_セッションID = None
         # OAuth 専用。ワークスペース全体の「直近の会話」は継続に使わない。
         self._agy会話 = None
+        self._muse会話 = None
 
         # 最終実行のstderr出力（セッションID抽出用）
         self.last_stderr_output = ""
@@ -454,6 +459,8 @@ class CodeAI:
                 if os.path.isfile(candidate):
                     return candidate
             return "agy"
+        if self.code_ai == "muse_cli":
+            return museコマンド()
         if self.code_ai == "grok_cli":
             # 公式 Grok Build CLI（xai-org/grok-build）。npm ではなく ~/.grok/bin へ入る
             userprofile = os.environ.get('USERPROFILE', os.path.expanduser('~'))
@@ -547,7 +554,7 @@ class CodeAI:
                 return バージョン
 
         cmd = self._コマンドパス取得()
-        if self.code_ai == "agy_cli" and not cmd:
+        if self.code_ai in ("agy_cli", "muse_cli") and not cmd:
             return ""
         if self.code_ai == "aidiy_pi" and not os.environ.get("AIDIY_PI_CLI_PATH"):
             # cmd.exe（.cmd ランチャー）を経由せず node で直接確認する。
@@ -662,7 +669,7 @@ class CodeAI:
             args.extend(["--disable", feature])
         return args
 
-    async def _予測CodexMCP一覧(self, base: list, args: list, repo_path: str) -> list:
+    async def _読取専用MCP一覧(self, base: list, args: list, repo_path: str) -> list:
         """CLIの有効MCP設定だけを取得。モデルやMCPツールは起動しない。"""
         process = None
         try:
@@ -687,6 +694,8 @@ class CodeAI:
                 raise ValueError("mcp list failed")
             # transport には環境変数や認証ヘッダーが含まれ得る。生JSONはログに出さない。
             entries = json.loads(stdout.decode("utf-8"))
+            if self.code_ai == "muse_cli" and isinstance(entries, dict):
+                entries = entries.get("servers")
             if not isinstance(entries, list) or any(
                 not isinstance(entry, dict)
                 or not isinstance(entry.get("name"), str) or not entry["name"]
@@ -699,7 +708,7 @@ class CodeAI:
             raise
         except Exception:
             raise 予測読取専用利用不可(
-                "Codex の読取専用設定を検証できませんでした。"
+                f"{self.code_ai} の読取専用設定を検証できませんでした。"
                 "必要なCLI機能とMCP設定を確認してください。"
             ) from None
         finally:
@@ -720,7 +729,7 @@ class CodeAI:
             custom_cmd or self._コマンドパス取得(), custom=bool(custom_cmd),
         )
         args = self._予測Codex共通引数()
-        entries = await self._予測CodexMCP一覧(base, args, repo_path)
+        entries = await self._読取専用MCP一覧(base, args, repo_path)
         # 空マップによる上書きは再帰mergeで無効。発見した各サーバーを明示無効化する。
         # サーバー名の '.' 等を階層区切りにしないため、引用付きのinline tableを使う。
         names = sorted({name for name, _ in entries})
@@ -728,7 +737,7 @@ class CodeAI:
             f"{json.dumps(name, ensure_ascii=False)}={{enabled=false}}" for name in names
         ) + "}" if names else ""
         verify_args = args + (["-c", override] if override else [])
-        verified = await self._予測CodexMCP一覧(base, verify_args, repo_path)
+        verified = await self._読取専用MCP一覧(base, verify_args, repo_path)
         if any(enabled for _, enabled in verified):
             raise 予測読取専用利用不可("Codex のMCPを無効化できないため予測を中止しました。")
         self._予測CodexMCP設定 = override
@@ -736,6 +745,8 @@ class CodeAI:
 
     def _予測読取専用コマンド構築(self, base: list, プロンプト: str, repo_path: str) -> list:
         self._予測CLI確認()
+        if self.code_ai == "muse_cli":
+            return muse実行引数(base, self.code_model, repo_path, readonly=True, auto_approve=False)
         if self.code_ai in _CODEX系AI:
             if self._予測CodexMCP設定 is None or self._予測Codex検証パス != repo_path:
                 raise 予測読取専用利用不可("Codex の読取専用設定が未検証です。")
@@ -851,7 +862,7 @@ class CodeAI:
             cli_providers = {
                 "copilot_cli": "copilot-cli", "claude_cli": "claude-code",
                 "codex_cli": "codex-cli", "antigravity_cli": "antigravity-cli", "agy_cli": "agy_cli",
-                "opencode_cli": "opencode", "grok_cli": "grok-cli",
+                "opencode_cli": "opencode", "grok_cli": "grok-cli", "muse_cli": "muse-cli",
             }
             provider, separator, model = (self.code_model or "").partition("/")
             if separator and provider in cli_providers and model:
@@ -878,6 +889,18 @@ class CodeAI:
         base, cmd_exe経由 = self._CLI起動コマンド先頭(cmd_str, custom=bool(custom_cmd))
         if cmd_exe経由:
             プロンプト = self._CLI送信用テキスト正規化(プロンプト)
+
+        if self.code_ai == "muse_cli":
+            args = muse実行引数(base, self.code_model, repo_path, readonly=読取専用, auto_approve=self.code_permissions != "none")
+            if self.実行オプション.会話継続 and not 読取専用:
+                if 初回 or not self._muse会話 or self._muse会話[0] != repo_path:
+                    session_id = str(uuid.uuid4())
+                else:
+                    session_id = self._muse会話[1]
+                args.extend(["--session-id", session_id])
+            elif "--no-session-log" not in args:
+                args.append("--no-session-log")
+            return args
 
         if self.code_ai == "opencode_cli":
             _model = self._ollama_cloud_suffix除去(self.code_model)
@@ -1385,6 +1408,10 @@ class CodeAI:
             repo_path = Path(作業ディレクトリ).resolve().as_posix()
 
             # 履歴管理
+            if self.code_ai == "muse_cli" and (not self._muse会話 or self._muse会話[0] != repo_path):
+                resume = False
+            if self.code_ai == "muse_cli" and not resume:
+                self._muse会話 = None
             if not resume or (self.code_ai == "agy_cli" and self._agy会話 and self._agy会話[0] != repo_path):
                 self.履歴辞書 = {}
                 self.履歴最終番号 = 0
@@ -1401,7 +1428,7 @@ class CodeAI:
             履歴テキスト = self._履歴取得()
 
             # 完全なプロンプト構築（プロバイダー別）
-            if self.code_ai in ["claude_cli", "copilot_cli", "antigravity_cli", "agy_cli", "codex_cli", "aidiy_codex", "opencode_cli", "grok_cli"]:
+            if self.code_ai in ["claude_cli", "copilot_cli", "antigravity_cli", "agy_cli", "codex_cli", "aidiy_codex", "opencode_cli", "grok_cli", "muse_cli"]:
                 # 履歴送信不要。初回のみ system_prompt を付与して方針を伝える
                 if 初回送信:
                     完全プロンプト = f"{self.system_prompt}\n\n{送信用要求テキスト}"
@@ -1499,7 +1526,26 @@ class CodeAI:
                 pass
 
             # subprocess実行（antigravity_cli も共通の非表示起動を使用）
-            if self.code_ai == "antigravity_cli":
+            if self.code_ai == "muse_cli":
+                # exec は標準入力の本文を受け付けない。改行・長文を保持し、終了・取消時に回収する。
+                if "--permission-profile" in command:
+                    # MCP はツール選択前にプロセスを起動するため、有効な各サーバーを個別に止める。
+                    servers = await self._読取専用MCP一覧(command[:1], [], repo_path)
+                    for name, enabled in servers:
+                        if enabled:
+                            if not re.fullmatch(r"[A-Za-z0-9_-]+", name):
+                                raise 予測読取専用利用不可("Muse の MCP サーバーを個別に無効化できません。")
+                            command.extend(["-c", f"mcp_servers.{name}.enabled=false"])
+                with tempfile.TemporaryDirectory(prefix="aidiy-muse-") as folder:
+                    prompt_file = Path(folder) / "prompt.txt"
+                    prompt_file.write_bytes(完全プロンプト.encode("utf-8"))
+                    result_text = await self._subprocess実行(
+                        command=command + ["--prompt-file", str(prompt_file)], cwd=repo_path, timeout=タイムアウト秒数)
+                if "--session-id" in command and not (result_text or "!").startswith("!"):
+                    self._muse会話 = (repo_path, command[command.index("--session-id") + 1])
+                else:
+                    self._muse会話 = None
+            elif self.code_ai == "antigravity_cli":
                 result_text = await self._antigravity実行(
                     command=command,
                     cwd=作業ディレクトリ,
@@ -1613,7 +1659,8 @@ class CodeAI:
             cli_env = os.environ.copy()
             if self.code_ai == "agy_cli":
                 cli_env = agy_oauth環境(cli_env)
-            if self.code_ai == "opencode_cli" and self.実行オプション.CLI読取専用:
+            if (self.code_ai == "opencode_cli" and self.実行オプション.CLI読取専用
+                    or self.code_ai == "muse_cli" and "--permission-profile" in command):
                 from AIコア.AIコードCLI権限 import CLI実行環境
                 cli_env = CLI実行環境(cli_env, self.code_ai, True)
             spawn_task = asyncio.create_task(asyncio.create_subprocess_exec(
@@ -1864,6 +1911,9 @@ class CodeAI:
             if process.returncode != 0:
                 stderr_text = [line.strip() for line in re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", stderr_output).splitlines() if line.strip()]
                 detail = [line for line in stderr_text if re.match(r"(?i)error\b", line)] or stderr_text[-3:]
+                if self.code_ai == "muse_cli":
+                    # Muse は終了理由を長いワークスペース警告の後に出す。モデル拒否の詳細を先に返す。
+                    detail = [line for line in stderr_text if line.lower().startswith("agent loop failed:")] or detail
                 reason = ' / '.join(detail) or result or f'終了コード {process.returncode}'
                 return エラー応答(f"実行エラー: {self.code_ai} {reason[:500]}")
             # stdout を正式回答とする CLI では stderr を最終回答へ混ぜない。

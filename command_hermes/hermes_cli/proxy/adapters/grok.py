@@ -1,4 +1,4 @@
-"""xAI Grok OAuth upstream adapter."""
+"""Grok OAuth upstream adapter."""
 
 from __future__ import annotations
 
@@ -7,15 +7,15 @@ import threading
 from typing import FrozenSet, Optional
 
 from agent.credential_pool import CredentialPool, PooledCredential, load_pool
-from hermes_cli.auth import DEFAULT_XAI_OAUTH_BASE_URL
+from hermes_cli.auth import DEFAULT_GROK_OAUTH_BASE_URL
 from hermes_cli.proxy.adapters.base import UpstreamAdapter, UpstreamCredential
 
 logger = logging.getLogger(__name__)
 
-_POOL_PROVIDER = "xai-oauth"
+_POOL_PROVIDER = "grok_oauth"
 
-# xAI's public API is OpenAI-compatible for the endpoints Hermes commonly
-# uses. The Responses endpoint is included because Hermes' native xAI runtime
+# Grok's public API is OpenAI-compatible for the endpoints Hermes commonly
+# uses. The Responses endpoint is included because Hermes' native Grok runtime
 # uses codex_responses mode.
 _ALLOWED_PATHS: FrozenSet[str] = frozenset(
     {
@@ -28,10 +28,10 @@ _ALLOWED_PATHS: FrozenSet[str] = frozenset(
 )
 
 
-class XAIGrokAdapter(UpstreamAdapter):
-    """Proxy upstream for xAI Grok via Hermes-managed OAuth credentials."""
+class GrokAdapter(UpstreamAdapter):
+    """Proxy upstream for Grok via Hermes-managed OAuth credentials."""
 
-    auth_hint = "hermes auth add xai-oauth --type oauth"
+    auth_hint = "hermes auth add grok_oauth --type oauth"
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -39,11 +39,11 @@ class XAIGrokAdapter(UpstreamAdapter):
 
     @property
     def name(self) -> str:
-        return "xai"
+        return "grok"
 
     @property
     def display_name(self) -> str:
-        return "xAI Grok OAuth"
+        return "Grok OAuth"
 
     @property
     def allowed_paths(self) -> FrozenSet[str]:
@@ -58,16 +58,16 @@ class XAIGrokAdapter(UpstreamAdapter):
             pool = self._load_pool()
             if pool is None or not pool.has_credentials():
                 raise RuntimeError(
-                    "No xAI OAuth credentials found. Run "
-                    "`hermes auth add xai-oauth --type oauth` first."
+                    "No Grok OAuth credentials found. Run "
+                    "`hermes auth add grok_oauth --type oauth` first."
                 )
 
             entry = pool.select()
             if entry is None:
                 raise RuntimeError(
-                    "No available xAI OAuth credentials found. Run "
-                    "`hermes auth reset xai-oauth` or re-authenticate with "
-                    "`hermes auth add xai-oauth --type oauth`."
+                    "No available Grok OAuth credentials found. Run "
+                    "`hermes auth reset grok_oauth` or re-authenticate with "
+                    "`hermes auth add grok_oauth --type oauth`."
                 )
 
             self._pool = pool
@@ -103,7 +103,7 @@ class XAIGrokAdapter(UpstreamAdapter):
             if retry_cred.bearer == failed_credential.bearer:
                 return None
             logger.info(
-                "proxy: xAI upstream returned %s; retrying with rotated pool credential",
+                "proxy: Grok upstream returned %s; retrying with rotated pool credential",
                 status_code,
             )
             return retry_cred
@@ -112,7 +112,7 @@ class XAIGrokAdapter(UpstreamAdapter):
         try:
             return load_pool(_POOL_PROVIDER)
         except Exception as exc:
-            logger.warning("proxy: failed to load xAI OAuth credential pool: %s", exc)
+            logger.warning("proxy: failed to load Grok OAuth credential pool: %s", exc)
             return None
 
     def _credential_from_entry(self, entry: PooledCredential) -> UpstreamCredential:
@@ -124,22 +124,22 @@ class XAIGrokAdapter(UpstreamAdapter):
         bearer = str(bearer).strip()
         if not bearer:
             raise RuntimeError(
-                "xAI OAuth credential pool entry did not contain an access token. "
-                "Re-authenticate with `hermes auth add xai-oauth --type oauth`."
+                "Grok OAuth credential pool entry did not contain an access token. "
+                "Re-authenticate with `hermes auth add grok_oauth --type oauth`."
             )
 
         base_url = (
             getattr(entry, "runtime_base_url", None)
             or getattr(entry, "base_url", None)
-            or DEFAULT_XAI_OAUTH_BASE_URL
+            or DEFAULT_GROK_OAUTH_BASE_URL
         )
-        base_url = str(base_url or DEFAULT_XAI_OAUTH_BASE_URL).strip().rstrip("/")
+        base_url = str(base_url or DEFAULT_GROK_OAUTH_BASE_URL).strip().rstrip("/")
 
         return UpstreamCredential(
             bearer=bearer,
-            base_url=base_url or DEFAULT_XAI_OAUTH_BASE_URL,
+            base_url=base_url or DEFAULT_GROK_OAUTH_BASE_URL,
             expires_at=getattr(entry, "expires_at", None),
         )
 
 
-__all__ = ["XAIGrokAdapter"]
+__all__ = ["GrokAdapter"]

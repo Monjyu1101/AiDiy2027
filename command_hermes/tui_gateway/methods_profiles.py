@@ -468,7 +468,7 @@ def _(rid, params: dict) -> dict:
                 except OSError:
                     pass
                 # Mirroring must not fork single-use OAuth grants (Anthropic /
-                # Codex / xAI): the first profile to refresh strands every
+                # Codex / Grok): the first profile to refresh strands every
                 # sibling (#100339). API keys stay; OAuth rows are dropped
                 # and read from the root grant via the pool fallback.
                 try:

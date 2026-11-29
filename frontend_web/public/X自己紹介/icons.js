@@ -49,6 +49,12 @@ const ICON_DATA = [
     category: 'AI Provider',
   },
   {
+    name: 'Muse Code',
+    iconUrl: './icons/muse.png',
+    linkUrl: 'https://dev.meta.ai/products/muse-code',
+    category: 'AI Provider',
+  },
+  {
     name: 'Google',
     iconUrl: 'https://cdn.simpleicons.org/google',
     linkUrl: 'https://www.google.com',
@@ -97,7 +103,7 @@ const ICON_DATA = [
     category: 'AI Provider',
   },
   {
-    name: 'xAI',
+    name: 'Grok',
     iconUrl: 'https://cdn.simpleicons.org/x',
     linkUrl: 'https://x.ai',
     category: 'AI Provider',

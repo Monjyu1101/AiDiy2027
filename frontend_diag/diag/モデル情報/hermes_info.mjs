@@ -12,7 +12,7 @@ const CHAT_PROVIDERS = Object.freeze(['gemini_chat', 'freeai_chat', 'openrt_chat
 const LOCAL_CHAT_PROVIDERS = Object.freeze(['ollama_chat', 'local_chat']);
 // CLI は same（モデル指定なし）を先頭に置く。--model を付けず、各 CLI が最後に使ったモデルで動く。
 export const HERMES_SAME_LABEL = 'same (変更なし)';
-export const HERMES_CODE_PROVIDERS = Object.freeze(['claude_cli', 'antigravity_cli', 'agy_cli', 'codex_cli', 'copilot_cli', 'opencode_cli', 'grok_cli']);
+export const HERMES_CODE_PROVIDERS = Object.freeze(['claude_cli', 'antigravity_cli', 'agy_cli', 'codex_cli', 'copilot_cli', 'opencode_cli', 'grok_cli', 'muse_cli']);
 // command_hermes/cli_main.py の非対話モデル判定と同じ。画像入力・テキスト出力は許可する。
 const NON_CHAT_MODEL = /image|imagen|nano-banana|realtime|audio|transcribe|tts|whisper|embed|moderation|search|translate|computer-use|dall-e|sora|veo|lyria|aqa|robotics|deep-research|antigravity|davinci|babbage|(?:^|[-/])live(?:-|$)|:batch$/i;
 // 出力モダリティが text でも、専用の実行方式を必要とするモデルは対象外。
@@ -57,11 +57,11 @@ export function hermesModelsInfo({chatModels = {}, codeModels = {}, providerInfo
   add('openai_oauth', modelEntries(codeModels.aidiy_hermes)
     .filter(([id]) => id.startsWith(oauthPrefix) && id.length > oauthPrefix.length)
     .map(([id, label]) => [id.slice(oauthPrefix.length), label]));
-  // xAI OAuth（SuperGrok）は Grok の固定候補を使う。上流 Hermes の固定リストは使わない。
+  // Grok OAuth（SuperGrok）は Grok の固定候補を使う。上流 Hermes の固定リストは使わない。
   // OAuth の取得に成功した（grok プロバイダが OK / PASS の）ときだけ出す。Grok CLI の導入有無には左右されない。CLI ではないので same は付けない。
   const grok = infos.get('grok');
   if (['OK', 'PASS'].includes(grok?.状態)) {
-    add('xai_oauth', modelEntries(grok.code?.grok_cli).filter(([id]) => id !== 'same' && id !== 'auto'));
+    add('grok_oauth', modelEntries(grok.code?.grok_cli).filter(([id]) => id !== 'same' && id !== 'auto'));
   }
   // Claude の chat 区分は作らず、API 取得詳細から日付付きの完全なモデル ID を使う。
   const claude = infos.get('claude');

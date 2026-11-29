@@ -1374,14 +1374,14 @@ _SCHEMA_OVERRIDES: Dict[str, Dict[str, Any]] = {
     "tts.provider": {
         "type": "select",
         "description": "Text-to-speech provider",
-        "options": ["edge", "elevenlabs", "openai", "xai", "minimax", "mistral", "gemini", "neutts", "kittentts", "piper"],
+        "options": ["edge", "elevenlabs", "openai", "grok", "minimax", "mistral", "gemini", "neutts", "kittentts", "piper"],
     },
     "stt.provider": {
         "type": "select",
         "description": "Speech-to-text provider",
         # "mistral" temporarily removed — mistralai PyPI package quarantined
         # (malicious 2.4.6 release on 2026-05-12). Restore once available.
-        "options": ["local", "groq", "openai", "xai", "elevenlabs"],
+        "options": ["local", "groq", "openai", "grok", "elevenlabs"],
     },
     "stt.local.model": {
         "type": "select",
@@ -11241,15 +11241,15 @@ _OAUTH_PROVIDER_CATALOG: tuple[Dict[str, Any], ...] = (
         "status_fn": None,  # dispatched via auth.get_minimax_oauth_auth_status
     },
     {
-        "id": "xai-oauth",
-        "name": "xAI Grok OAuth (SuperGrok / Premium+)",
+        "id": "grok_oauth",
+        "name": "Grok OAuth (SuperGrok / Premium+)",
         # Device code is the default because it works in remote shells,
         # containers, and desktop installs without requiring a reachable
         # 127.0.0.1 callback.
         "flow": "device_code",
-        "cli_command": "hermes auth add xai-oauth",
+        "cli_command": "hermes auth add grok_oauth",
         "docs_url": "https://hermes-agent.nousresearch.com/docs/guides/xai-grok-oauth",
-        "status_fn": None,  # dispatched via auth.get_xai_oauth_auth_status
+        "status_fn": None,  # dispatched via auth.get_grok_oauth_auth_status
     },
     {
         "id": "copilot-acp",
@@ -11345,15 +11345,15 @@ def _resolve_provider_status(provider_id: str, status_fn) -> Dict[str, Any]:
                 "expires_at": raw.get("expires_at"),
                 "has_refresh_token": True,
             }
-        if provider_id == "xai-oauth":
-            raw = hauth.get_xai_oauth_auth_status()
+        if provider_id == "grok_oauth":
+            raw = hauth.get_grok_oauth_auth_status()
             # source_label is meant to be a human-readable origin (auth-store
             # path / credential source), not the internal auth_mode string
             # ("oauth_pkce"). Prefer the store path, then the source slug.
             return {
                 "logged_in": bool(raw.get("logged_in")),
-                "source": raw.get("source") or "xai_oauth",
-                "source_label": raw.get("auth_store") or raw.get("source") or "xAI Grok OAuth",
+                "source": raw.get("source") or "grok_oauth",
+                "source_label": raw.get("auth_store") or raw.get("source") or "Grok OAuth",
                 "token_preview": _truncate_token(raw.get("api_key")),
                 "expires_at": None,
                 "has_refresh_token": True,
@@ -11697,7 +11697,7 @@ async def _start_device_code_flow(
     provider_id: str,
     profile: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Initiate a device-code flow (Nous, OpenAI Codex, MiniMax, or xAI).
+    """Initiate a device-code flow (Nous, OpenAI Codex, MiniMax, or Grok).
 
     Calls the provider's device-auth endpoint via the existing CLI helpers,
     then spawns a background poller. Returns the user-facing display fields
@@ -11866,26 +11866,26 @@ async def _start_device_code_flow(
             "poll_interval": max(2, (sess["interval_ms"] or 2000) // 1000),
         }
 
-    if provider_id == "xai-oauth":
-        from hermes_cli.auth import _xai_oauth_request_device_code
+    if provider_id == "grok_oauth":
+        from hermes_cli.auth import _grok_oauth_request_device_code
         import httpx
 
-        def _do_xai_device_request():
+        def _do_grok_device_request():
             with httpx.Client(
                 timeout=httpx.Timeout(20.0),
                 headers={"Accept": "application/json"},
             ) as client:
-                return _xai_oauth_request_device_code(client)
+                return _grok_oauth_request_device_code(client)
 
         device_data = await asyncio.get_running_loop().run_in_executor(
-            None, _do_xai_device_request
+            None, _do_grok_device_request
         )
-        sid, sess = _new_oauth_session("xai-oauth", "device_code", profile=profile)
+        sid, sess = _new_oauth_session("grok_oauth", "device_code", profile=profile)
         sess["device_code"] = str(device_data["device_code"])
         sess["interval"] = int(device_data["interval"])
         sess["expires_at"] = time.time() + int(device_data["expires_in"])
         threading.Thread(
-            target=_xai_device_poller,
+            target=_grok_device_poller,
             args=(sid,),
             daemon=True,
             name=f"oauth-poll-{sid[:6]}",
@@ -12053,13 +12053,13 @@ def _minimax_poller(session_id: str) -> None:
             sess["error_message"] = str(e)
 
 
-def _xai_device_poller(session_id: str) -> None:
-    """Background poller for xAI's OAuth device-code flow."""
+def _grok_device_poller(session_id: str) -> None:
+    """Background poller for Grok's OAuth device-code flow."""
     import httpx
     from hermes_cli.auth import (
-        _save_xai_oauth_tokens,
-        _xai_oauth_discovery,
-        _xai_oauth_poll_device_token,
+        _save_grok_oauth_tokens,
+        _grok_oauth_discovery,
+        _grok_oauth_poll_device_token,
         mark_provider_active_if_unset,
         unsuppress_credential_source,
     )
@@ -12072,12 +12072,12 @@ def _xai_device_poller(session_id: str) -> None:
     interval = int(sess["interval"])
     expires_in = max(60, int(sess["expires_at"] - time.time()))
     try:
-        discovery = _xai_oauth_discovery(20.0)
+        discovery = _grok_oauth_discovery(20.0)
         with httpx.Client(
             timeout=httpx.Timeout(20.0),
             headers={"Accept": "application/json"},
         ) as client:
-            token_data = _xai_oauth_poll_device_token(
+            token_data = _grok_oauth_poll_device_token(
                 client,
                 token_endpoint=discovery["token_endpoint"],
                 device_code=device_code,
@@ -12092,7 +12092,7 @@ def _xai_device_poller(session_id: str) -> None:
             "token_type": str(token_data.get("token_type") or "Bearer").strip() or "Bearer",
         }
         with _profile_scope(_oauth_session_profile(session_id)):
-            _save_xai_oauth_tokens(
+            _save_grok_oauth_tokens(
                 tokens,
                 discovery=discovery,
                 last_refresh=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
@@ -12101,9 +12101,9 @@ def _xai_device_poller(session_id: str) -> None:
                 # chat provider.
                 set_active=False,
             )
-            # Mirror `hermes auth add xai-oauth`: first credential may become
+            # Mirror `hermes auth add grok_oauth`: first credential may become
             # active when none is set yet; never overwrite an existing choice.
-            mark_provider_active_if_unset("xai-oauth")
+            mark_provider_active_if_unset("grok_oauth")
             # The singleton write above is the single source of truth: the
             # credential-pool load seeds it as the canonical ``device_code``
             # entry. Do NOT also insert a parallel ``manual:dashboard_*`` pool
@@ -12111,14 +12111,14 @@ def _xai_device_poller(session_id: str) -> None:
             # entries and triggers rotation churn / ``refresh_token_reused``.
             # An interactive dashboard login is also an explicit re-enable
             # signal, so clear any ``device_code`` suppression left by a
-            # prior ``hermes auth remove xai-oauth`` (mirrors auth_add_command
-            # and the ``hermes model`` re-login path in _login_xai_oauth).
-            unsuppress_credential_source("xai-oauth", "device_code")
+            # prior ``hermes auth remove grok_oauth`` (mirrors auth_add_command
+            # and the ``hermes model`` re-login path in _login_grok_oauth).
+            unsuppress_credential_source("grok_oauth", "device_code")
         with _oauth_sessions_lock:
             sess["status"] = "approved"
-        _log.info("oauth/device: xai login completed (session=%s)", session_id)
+        _log.info("oauth/device: grok login completed (session=%s)", session_id)
     except Exception as e:
-        _log.warning("xai device-code poll failed (session=%s): %s", session_id, e)
+        _log.warning("grok device-code poll failed (session=%s): %s", session_id, e)
         with _oauth_sessions_lock:
             sess["status"] = "error"
             sess["error_message"] = str(e)
@@ -12365,7 +12365,7 @@ async def poll_oauth_session(
 ):
     """Poll a session's status (no auth — read-only state).
 
-    Shared by the device-code flows (Nous, OpenAI Codex, MiniMax, xAI).
+    Shared by the device-code flows (Nous, OpenAI Codex, MiniMax, Grok).
     Each surfaces progress through the same background-worker-updated
     ``status`` field, so a single poll endpoint serves them all.
     """

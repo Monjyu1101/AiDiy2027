@@ -1,0 +1,7 @@
+name: web-grok
+version: 1.0.0
+description: "Grok Web Search — search the web via Grok's agentic web_search tool (Responses API). Requires Grok OAuth (via `hermes auth`) or XAI_API_KEY (https://x.ai)."
+author: NousResearch
+kind: backend
+provides_web_providers:
+  - grok

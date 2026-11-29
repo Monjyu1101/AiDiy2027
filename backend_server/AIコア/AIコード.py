@@ -453,6 +453,8 @@ class CodeAgent:
                         tool = "aidiy_codex"
                     elif ai_name == "opencode_cli":
                         tool = "opencode"
+                    elif ai_name == "muse_cli":
+                        tool = "Muse Code"
                     elif ai_name == "grok_cli":
                         tool = "grok"
                     else:
