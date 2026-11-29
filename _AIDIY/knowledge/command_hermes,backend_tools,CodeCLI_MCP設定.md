@@ -56,6 +56,8 @@ enabled = true
 2. 新しいターミナルで `muse mcp list --user --json` を実行する。`servers` 配列のうち、名前が `aidiy_` で始まる項目を確認する。たとえば `aidiy_sqlite` の URL は `http://127.0.0.1:8095/aidiy_sqlite/mcp`。Muse の出力では接続方式が `type: "streamable-http"`、任意接続が `required: false` と表示される。プロジェクトの設定も含めた有効な一覧は、そのフォルダで `muse mcp list --json` を実行すると確認できる。
 3. 実際の接続を試すときは `backend_tools` を起動し、Muse の新しい対話セッションで「`aidiy_notification_sounds` の `list_notification_sounds` を `scene=plane` で実行して」と依頼する。ツールの実行結果に通知音の一覧が返れば、Muse から Tools への呼び出しまで確認できる。Navi・予測の読み取り専用モードでは MCP は無効になる。
 
+非対話で実接続を試す場合は、空の試験用フォルダで Muse の `--trust-workspace` をその実行にだけ指定し、`-c 'run.toolset=["mcp__aidiy_notification_sounds__list_notification_sounds"]'` で通知音の一覧だけを公開する。応答中のファイル名を Tools の一覧と照合する。Muse 1.4.25 は未信頼のフォルダでは登録済み MCP の起動を保留する。[Muse のツール選択](https://dev.meta.ai/docs/muse-code/extending)
+
 Windows で `muse` が見つからない場合は、Diag の「導入状況」で Muse Code を確認する。標準配置なら PowerShell で `& "$env:LOCALAPPDATA\Programs\muse\muse.cmd" mcp list --user --json` を実行できる。別の場所に導入した場合は、Diag に表示されたランチャーのパスを使う。
 
 登録が0件なら、手順1の書き込み先と `XDG_CONFIG_HOME` を確認する。`ambiguous_user_key` は `settings.json` に `mcpServers` と `mcp_servers` が併存する場合に発生する。現行セットアップは両方の登録をまとめる。同名のサーバーで内容が異なるときは元のファイルを保持してエラーを表示するので、残す設定を選んでから再実行する。登録済みで接続だけが失敗する場合は、`backend_tools` が `127.0.0.1:8095` で待ち受けているかを確認する。

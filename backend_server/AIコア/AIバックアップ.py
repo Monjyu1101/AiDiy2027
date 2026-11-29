@@ -44,6 +44,8 @@ _バックアップ除外フォルダ = (
     "node_modules",
     "dist",
     "build",
+    "target",
+    "bin",
     ".output",
     ".nuxt",
     ".next",

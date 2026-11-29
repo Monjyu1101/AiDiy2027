@@ -322,6 +322,25 @@ class PredictionReadonlyCommandTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn(reason, result)
         self.assertNotIn("workspace warning", result)
 
+    async def test_muse_registered_mcp_refusal_marks_only_readonly_as_unavailable(self):
+        for readonly in (True, False):
+            with self.subTest(readonly=readonly):
+                agent = self.make_cli("muse_cli", readonly=readonly)
+                stdout, stderr = asyncio.StreamReader(), asyncio.StreamReader()
+                stdout.feed_eof()
+                stderr.feed_data(b"muse: -c mcpServers.aidiy_backup.enabled: refusing run: the server name is reserved\n")
+                stderr.feed_eof()
+                process = SimpleNamespace(returncode=1, stdout=stdout, stderr=stderr, wait=AsyncMock())
+                command = ["fixture-cli", "exec"]
+                if readonly:
+                    command.extend(["--permission-profile", ":read-only", "-c", "mcp_servers.aidiy_backup.enabled=false"])
+                with patch.object(cli.asyncio, "create_subprocess_exec", AsyncMock(return_value=process)):
+                    result = await agent._subprocess実行(command, "/fixture/project", 5)
+                self.assertEqual(agent.予測読取専用利用不可, readonly)
+                if readonly:
+                    self.assertIn("登録済み MCP", result)
+                    self.assertNotIn("aidiy_backup", result)
+
     async def test_readonly_exit_two_is_capability_failure_without_raw_stderr(self):
         for provider in ("aidiy_hermes", "codex_cli", "copilot_cli"):
             with self.subTest(provider=provider):

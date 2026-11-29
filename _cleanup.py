@@ -572,6 +572,67 @@ def cleanup_temp_directories(base_dir: Path) -> bool:
     return ok
 
 
+def find_cargo_target_directories(base_dir: Path) -> list[Path]:
+    """全階層の Rust（cargo）ビルド成果物 `target/` を集める。
+
+    `Cargo.toml` と同じ階層にある `target` だけを対象にし、依存フォルダ・Git 管理情報・
+    保存版・リンク先は巡回しない。共有キャッシュ（~/.aidiy/cache/codex/target）はプロジェクト外のため対象外。
+    """
+    root = base_dir.resolve(strict=True)
+    if not root.is_dir():
+        raise NotADirectoryError(root)
+    targets: list[Path] = []
+
+    def scan_error(error):
+        raise error
+
+    for current, directories, files in os.walk(root, followlinks=False, onerror=scan_error):
+        current_path = Path(current)
+        has_manifest = "Cargo.toml" in files
+        for name in list(directories):
+            path = current_path / name
+            lower = name.lower()
+            if (lower in {".git", ".git_local", BACKUP_PATH, ".backup_local", ".aidiy_cache"}
+                    or lower in DEPENDENCY_DIR_NAMES or _is_directory_link(path)):
+                directories.remove(name)
+                continue
+            if has_manifest and name == "target":
+                # 成果物の内側は巡回しない。
+                directories.remove(name)
+                targets.append(path)
+    return sorted(targets)
+
+
+def cleanup_cargo_target_directories(base_dir: Path) -> bool:
+    """実体パスを削除直前にも検証し、プロジェクト内の cargo の target/ を削除する。"""
+    print_header("全階層の Rust ビルド成果物（target）のクリーンアップ")
+    try:
+        root = base_dir.resolve(strict=True)
+        targets = find_cargo_target_directories(root)
+    except (OSError, RuntimeError) as e:
+        print_error(f"Rust ビルド成果物の検索に失敗しました: {e}")
+        return False
+    if not targets:
+        print_info("Rust ビルド成果物（target）はありません")
+        return True
+
+    ok = True
+    for path in targets:
+        try:
+            resolved = path.resolve(strict=True)
+            if (_is_directory_link(path) or resolved != path
+                    or resolved == root or not resolved.is_relative_to(root)):
+                raise ValueError(f"削除対象がプロジェクト内の通常フォルダではありません: {path}")
+            if not remove_directory(path, f"Rust ビルド成果物 ({path.relative_to(root)})"):
+                ok = False
+        except FileNotFoundError:
+            continue
+        except (OSError, RuntimeError, ValueError) as e:
+            print_error(f"Rust ビルド成果物の削除に失敗しました: {e}")
+            ok = False
+    return ok
+
+
 def cleanup_backup(base_dir: Path, choices: dict) -> bool:
     backup_dir = base_dir / BACKUP_PATH
     if not backup_dir.exists():
@@ -635,6 +696,7 @@ def collect_cleanup_choices(base_dir: Path, auto: bool = False) -> dict | None:
     print_info("最初に実行項目をまとめて選択してください。処理はまとめて一括実行されます。")
     print_info("削除開始前に、この配置先の AiDiy サービス・単独実行を停止します（Code / IDE も対象）。")
     print_info(f"全階層の {TEMP_TARGET_LABEL} はフォルダ選択に関係なく、最後にまとめて削除します（ダウンロード済みモデルを含む）。")
+    print_info("Cargo.toml と同じ階層の Rust ビルド成果物（target）も、最後にまとめて削除します。")
 
     choices: dict = {
         "npm_uninstall":  False,
@@ -846,7 +908,7 @@ def execute_cleanup(base_dir: Path, choices: dict) -> bool:
     else:
         print_info("コマンド(pi) のクリーンアップをスキップしました")
 
-    print_info("Electron と Rust/Codex の共有キャッシュは保持します")
+    print_info("Electron と Rust/Codex の共有キャッシュ（~/.aidiy/cache）は保持します")
 
     print()
     if choices.get("ide"):
@@ -865,6 +927,10 @@ def execute_cleanup(base_dir: Path, choices: dict) -> bool:
     print()
     if not cleanup_temp_directories(base_dir):
         cleanup_errors.append(f"全階層の {TEMP_TARGET_LABEL}")
+
+    print()
+    if not cleanup_cargo_target_directories(base_dir):
+        cleanup_errors.append("全階層の Rust ビルド成果物（target）")
 
     print()
     # スキップしたフォルダにも `_start.py` の import キャッシュが残るため、最後に掃う。

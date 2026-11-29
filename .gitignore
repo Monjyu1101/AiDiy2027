@@ -229,6 +229,8 @@ command_pi/packages/ai/src/providers/data/
 
 # Rust（cargo）: ビルド成果物は保管しない。command_codex 以外の Rust ワークスペースにも共通で適用する。
 # Cargo.lock はアプリの依存固定に使うため除外しない。
+# target/ は全体 _cleanup.py の削除対象（Cargo.toml と同じ階層）で、バックアップからも除外する。
+# bin/ は Rust の src/bin・npm の bin にソースがあるため、ここでは除外しない（バックアップだけ除外）。
 **/target/
 **/*.rs.bk
 *.pdb

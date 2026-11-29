@@ -102,12 +102,14 @@ function panelRuntime() {
 
 test('実Vueイベントで選択は確認せず、確認ボタンは対象だけ実行して完了後の選択を保持する',async()=>{
  const {renderer,h,nextTick,ref,component,make,descendants}=panelRuntime();
- const {導入状況状態を作成}=await import('../導入状況状態.mjs');
+ const {dependency}=require('../../../../../checks/ui-components.cjs');
+ // パネルと状態を同じ Vue で動かし、確認開始・完了の再描画を検証する。
+ const {導入状況状態を作成}=dependency('components/導入状況/導入状況状態.mjs');
  let finish;const calls=[],runs=[];
  const state=導入状況状態を作成({api:(url,method)=>{calls.push([url,method]);return new Promise(resolve=>{finish=resolve;});},接続済み:ref(true),通知:ref(''),間隔:0});
  state.一覧を反映({項目:[{id:'node',name:'Node.js',commands:['node'],menuGroup:'ベース'},{id:'ollama',name:'Ollama',commands:['ollama'],menuGroup:'CLI群'}],結果:[{id:'node',状態:'OK'},{id:'ollama',状態:'未検出'}]});
  const root=make('root');
- const app=renderer.createApp({render:()=>h(component('components/導入状況/導入状況パネル.vue').default,{項目:state.項目.value,結果:state.結果.value,確認中:state.確認中.value,個別確認中:state.個別確認中.value,接続済み:true,確認済み:state.確認済み.value,書込中:state.書込中.value,表示中:state.表示中.value,on個別確認:id=>runs.push(state.個別確認(id))})});
+ const app=renderer.createApp({render:()=>h(component('components/導入状況/導入状況パネル.vue').default,{項目:state.項目.value,結果:state.結果.value,確認中:state.確認中.value,個別確認中:state.個別確認中.value,個別確認Ids:state.個別確認IDs.value,接続済み:true,確認済み:state.確認済み.value,書込中:state.書込中.value,表示中:state.表示中.value,on個別確認:id=>runs.push(state.個別確認(id))})});
  const select=id=>descendants(root).find(node=>node.props['data-install-check']===id).parent.parent.children.find(node=>node.props.class==='install-name').children.find(node=>node.tag==='button');
  try{
   app.mount(root);select('node').props.onClick();await nextTick();assert.equal(calls.length,0);

@@ -1885,6 +1885,16 @@ class CodeAI:
                     return "!"
                 return self._agy回答(full_output, cwd, process.returncode)
 
+            # Muse 1.4.25 は登録済み MCP の実行時上書きを終了コード 1 で拒否する。
+            # 予測 / Navi に能力エラーとして返し、MCP を有効にした再実行を防ぐ。
+            if (self.code_ai == "muse_cli" and process.returncode == 1
+                    and "--permission-profile" in command and ":read-only" in command
+                    and any(re.fullmatch(r"muse: -c mcpServers\.[A-Za-z0-9_-]+\.enabled: refusing run: the server name is reserved",
+                                         line.strip()) for line in stderr_lines)):
+                self.予測読取専用利用不可 = True
+                self.last_stderr_output = ""
+                return "! この版の Muse Code では登録済み MCP を一時停止できないため、読み取り専用で実行できません。"
+
             if self.実行オプション.CLI読取専用 and process.returncode == 2:
                 # adapterの未対応transportやCLIの未対応引数を、本文とは別の能力エラーにする。
                 # 設定・認証情報を含み得るstdout/stderrをログや戻り値へ出さない。

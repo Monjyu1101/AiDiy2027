@@ -6,6 +6,7 @@ import subprocess
 import sys
 import os
 import tempfile
+import venv
 import unittest
 import json
 
@@ -73,7 +74,12 @@ class BatchStructureTests(unittest.TestCase):
     def test_backup_output_is_in_checkout_temp_not_git_metadata(self):
         self.assertIn('set "CONTROL=%TARGET%\\temp\\_auto"', TEXT)
         self.assertNotIn('set "CONTROL=%AIDIY_GIT_DIR%', TEXT)
-        self.assertIn('\ntemp/\n', (ROOT / '.gitignore').read_text())
+        with tempfile.TemporaryDirectory() as folder:
+            subprocess.run(['git', 'init', '--quiet', folder], check=True)
+            (Path(folder) / '.gitignore').write_bytes((ROOT / '.gitignore').read_bytes())
+            match = subprocess.check_output(['git', '-C', folder, 'check-ignore', '--no-index', '--verbose',
+                                             'temp/_auto/run.log'], encoding='utf-8')
+            self.assertTrue(match.startswith('.gitignore:'), match)
         guard = TEXT.index('Launcher temp path must be a normal directory')
         self.assertLess(guard, TEXT.index('mkdir "%CONTROL%"'))
         self.assertLess(guard, TEXT.index('call :prepare_overwrite'))
@@ -319,8 +325,12 @@ class BatchStructureTests(unittest.TestCase):
         code = re.search(r'-c "([^"]+)"', line).group(1)
         compile(code, '<batch Python probe>', 'exec')
         with tempfile.TemporaryDirectory(prefix='python probe 日本語 ') as folder:
-            executable = Path(folder) / 'python'
-            executable.symlink_to(sys.executable)
+            if os.name == 'nt':
+                venv.EnvBuilder(with_pip=False, symlinks=False).create(folder)
+                executable = Path(folder) / 'Scripts' / 'python.exe'
+            else:
+                executable = Path(folder) / 'python'
+                executable.symlink_to(sys.executable)
             result = subprocess.run([str(executable), '-X', 'utf8', '-c', code],
                                     capture_output=True, env={**os.environ, 'PYTHONIOENCODING': 'ascii'})
             self.assertEqual(result.returncode, 0)

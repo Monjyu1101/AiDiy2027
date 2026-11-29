@@ -1,6 +1,6 @@
 {
   "count": 29,
-  "pages": 438,
+  "pages": 444,
   "generation": "docs/セルフテスト、操作ガイド/_tools/総合テストPDF.mjs",
   "files": [
     {
@@ -30,20 +30,20 @@
     },
     {
       "file": "セルフテスト,aidiy_code,操作編.pdf",
-      "pages": 11,
-      "sha256": "7e385bf4cd5e2c8a53eb6540c97689abfbd1bf426808883fefc79f68cfb0c28a",
-      "source_sha256": "fab28dae29c581821e39de92fc183afbc2248971e941f1ae7a453c5fc677b260",
+      "pages": 12,
+      "sha256": "78b2f028e19a2baedb46488806f9d66faa16036c2e53b1329e150fb62a8aa742",
+      "source_sha256": "349768569e8e4c52706675b7538fefcbec30b97af768100de400a4323e4fe856",
       "review": "2026-11-28: 11月15日以降の変更に合わせて操作手順を更新。",
-      "alignment_review": "2026-11-28: 全ページの縮小表示、更新箇所の表示、PDFの相対参照先を確認。",
+      "alignment_review": "2026-11-29: 11月の追記を含むページを画像で確認。Markdown・PDF・掲載図・ローカルリンクを照合。",
       "generation": "総合テストPDF.mjs / Headless Chrome、pypdfでリンクを相対化"
     },
     {
       "file": "セルフテスト,aidiy_codex,操作編.pdf",
-      "pages": 7,
-      "sha256": "afe13536ada026a897bc81c561cce9d22afa436debafa7829c1b34ce4d6ea841",
-      "source_sha256": "fd877d4f34f94a91530dca662ab383a3a655355c782edd825ec9ccd929acaec5",
+      "pages": 8,
+      "sha256": "6fa4a3232647134142211004add081b001f7a66d041e829c3111df9d248d77ac",
+      "source_sha256": "ab7d1aa8f25e73549a65f4830d9b7fe8b0e2648d77c57ead919ce7582c069173",
       "review": "現行のモデル選択またはCPUへの操作案内を反映。",
-      "alignment_review": "2026-11-28: 再生成したPDFの全ページを画像化して全体を目視。ローカルリンクと本文・PDFのハッシュを照合。",
+      "alignment_review": "2026-11-29: 11月の追記を含むページを画像で確認。Markdown・PDF・掲載図・ローカルリンクを照合。",
       "generation": "総合テストPDF.mjs / Headless Chrome、pdf-libでローカルリンクを相対化"
     },
     {
@@ -58,28 +58,28 @@
     {
       "file": "セルフテスト,aidiy_diag,システム起動編.pdf",
       "pages": 15,
-      "sha256": "ab99a6409f8ae7f17f7c905a590d81a99ae0f159bb1200434b954e5d8b8b6dfb",
-      "source_sha256": "8e1894b1e07b9eb627a2eeaafacae104f86a3a1535addfe7d2df22fd10be0469",
+      "sha256": "a6f60aade79d4c9c0aa7ea3d5b2f0b15093953f3f3466c02e045e7e725d63c3c",
+      "source_sha256": "34cbd2343d67941ed7f9de4a7b782dca4e1d6bf58572090caf6b34cf1d6d0a9c",
       "review": "2026-11-28: 11月15日以降の変更に合わせて操作手順を更新。",
-      "alignment_review": "2026-11-28: 全ページの縮小表示、更新箇所の表示、PDFの相対参照先を確認。",
+      "alignment_review": "2026-11-29: 11月の追記を含むページを画像で確認。Markdown・PDF・掲載図・ローカルリンクを照合。",
       "generation": "総合テストPDF.mjs / Headless Chrome、pypdfでリンクを相対化"
     },
     {
       "file": "セルフテスト,aidiy_diag,ランチャー編.pdf",
-      "pages": 30,
-      "sha256": "2028b72b72f07b503c68e6735b6f7eb67d4bf9ab6979a4888101b5e447918d3c",
-      "source_sha256": "9b34afcd643fd62767219ea692085d45d404ebb03663646cbde3e5ee2c26269c",
+      "pages": 32,
+      "sha256": "2c57c7b0517a3eda5b86403bc5cc23698c720e3f3ce9e4ca5155245b899cae94",
+      "source_sha256": "dfa6ce86760e25b83a79b1da815e0dc5f5e171e1aad1d41fa7ddcaaeaed749d3",
       "review": "現行のモデル選択またはCPUへの操作案内を反映。",
-      "alignment_review": "2026-11-28: 再生成したPDFの全ページを画像化して全体を目視。ローカルリンクと本文・PDFのハッシュを照合。",
+      "alignment_review": "2026-11-29: 11月の追記を含むページを画像で確認。Markdown・PDF・掲載図・ローカルリンクを照合。",
       "generation": "総合テストPDF.mjs / Headless Chrome、pdf-libでローカルリンクを相対化"
     },
     {
       "file": "セルフテスト,aidiy_diag,環境確認編.pdf",
-      "pages": 21,
-      "sha256": "395a1340d81b3c5e6970282c4b970e4346389d631e0f078394123510c35664a7",
-      "source_sha256": "42a06341f722b2e5323be2e340f4b2bafe1722b3fc3a7f70262bafe9dc2c6a69",
+      "pages": 22,
+      "sha256": "62a08b3287a158f402cfdcf8986b1367a1c7f240209ae09d55bc78c329a2ce21",
+      "source_sha256": "386749941ffd28cfe71ff5e81cc753d2b3f43688b5a1c09fbcef5e912631de4b",
       "review": "2026-11-28: 11月15日以降の変更に合わせて操作手順を更新。",
-      "alignment_review": "2026-11-28: 全ページの縮小表示、更新箇所の表示、PDFの相対参照先を確認。",
+      "alignment_review": "2026-11-29: 11月の追記を含むページを画像で確認。Markdown・PDF・掲載図・ローカルリンクを照合。",
       "generation": "総合テストPDF.mjs / Headless Chrome、pypdfでリンクを相対化"
     },
     {
@@ -102,10 +102,10 @@
     {
       "file": "セルフテスト,aidiy_hermes,操作編.pdf",
       "pages": 3,
-      "sha256": "4b67aefdb6d4bfdfa2c8a4976078a03fb3caa52c07f8564137cc6db925415dbd",
-      "source_sha256": "442ee0f3c509752bcf6c91bd0a62cc2cb7444a283e51464167f280c9fd3bc062",
+      "sha256": "47d15e70d9c856c900847a4d5484efc7aa901ead2c16cb56184d42673fd3e762",
+      "source_sha256": "dbcae1af0c542372637c08fdd8c65a7e5e48a134cb58cba17320b975ddf85fa9",
       "review": "現行のモデル選択またはCPUへの操作案内を反映。",
-      "alignment_review": "2026-11-28: 再生成したPDFの全ページを画像化して全体を目視。ローカルリンクと本文・PDFのハッシュを照合。",
+      "alignment_review": "2026-11-29: 11月の追記を含むページを画像で確認。Markdown・PDF・掲載図・ローカルリンクを照合。",
       "generation": "総合テストPDF.mjs / Headless Chrome、pdf-libでローカルリンクを相対化"
     },
     {
@@ -129,19 +129,19 @@
     {
       "file": "セルフテスト,aidiy_navi,操作編.pdf",
       "pages": 30,
-      "sha256": "1ec3d116924ab8da0642e391e74265a9f2693ff17ca4830c7ddecade8340fb65",
-      "source_sha256": "18f7a191483877713f785c157a19590fb1b5a3347d66e04bf1e83c06a9759821",
+      "sha256": "e297e69370998ac634f97a26fa3cdf86c8bca57eae00c38c62d6c76ff2026c5d",
+      "source_sha256": "816d5bf9db707cf2ff5996dd5fc18c008a67e25fff8309320a434a03691c537a",
       "review": "現行のメニュー構成と折り紙3Dの手順・画面を掲載。",
-      "alignment_review": "2026-11-28: 再生成したPDFの全ページを画像化して全体を目視。ローカルリンクと本文・PDFのハッシュを照合。",
+      "alignment_review": "2026-11-29: 11月の追記を含むページを画像で確認。Markdown・PDF・掲載図・ローカルリンクを照合。",
       "generation": "総合テストPDF.mjs / Headless Chrome、pdf-libでローカルリンクを相対化"
     },
     {
       "file": "セルフテスト,aidiy_pi,操作編.pdf",
       "pages": 8,
-      "sha256": "3e0f6ba3df23956af0635add761bab0804b6f8deb93c444082f3314a443af35e",
-      "source_sha256": "9aad40ee9c5bd895e03e7516e930fbf072f64c6d2ad4210b0de47f74dc8a4992",
+      "sha256": "dfdecf5e3b6d78d25b00a9363477fcee64b1639cdaa506c3b604b3f473c42ba4",
+      "source_sha256": "83204281a7aa13b82f51643aeec305f16c51e9c878e6ac382c73c2b83c2ae33a",
       "review": "現行のモデル選択またはCPUへの操作案内を反映。",
-      "alignment_review": "2026-11-28: 再生成したPDFの全ページを画像化して全体を目視。ローカルリンクと本文・PDFのハッシュを照合。",
+      "alignment_review": "2026-11-29: 11月の追記を含むページを画像で確認。Markdown・PDF・掲載図・ローカルリンクを照合。",
       "generation": "総合テストPDF.mjs / Headless Chrome、pdf-libでローカルリンクを相対化"
     },
     {
@@ -172,28 +172,28 @@
     {
       "file": "セルフテスト,aidiy_term,操作編.pdf",
       "pages": 4,
-      "sha256": "ff9ced83ee8743e20bef5a83a995e8a8f663b6c74c5e29e9052344b5b2d38e5f",
-      "source_sha256": "4b3572b72b60766c988aff2df3b7c95debcf46e89666b5a89df175066da3ab04",
+      "sha256": "5c457cf8ef28d7be1ba75dc860ad2acaf58223427e177a7c61df15d7b5198ba7",
+      "source_sha256": "afc44e9bbebeb5a597311e94e0cc1222e5649ceb52268c447e8b3939a28c3679",
       "review": "窓幅に応じた文字サイズ調整、日本語入力位置と試験範囲を追記。",
-      "alignment_review": "2026-11-28: 再生成したPDFの全ページを画像化して全体を目視。ローカルリンクと本文・PDFのハッシュを照合。",
+      "alignment_review": "2026-11-29: 11月の追記を含むページを画像で確認。Markdown・PDF・掲載図・ローカルリンクを照合。",
       "generation": "総合テストPDF.mjs / Headless Chrome、pdf-libでローカルリンクを相対化"
     },
     {
       "file": "セルフテスト,backend_tools,主要メソッド編.pdf",
       "pages": 12,
-      "sha256": "a3a76c9dc9f8a3ae71ac139a7c037e682c642f03a528277d20c30b0b3dfb798b",
-      "source_sha256": "ff71aebe566dba0308e7f5d7478860e4afe0e1db6da5a108e45b511fcc0e4279",
+      "sha256": "efd7af4b0967151a487f1d1eaf877bcbda31c02db59e052f68f151d8efaacf27",
+      "source_sha256": "5bc9dd84e5126938cfedb660a076a1aaa25679802e4237dfde29b673f50bfeab",
       "review": "2026-11-28: 11月15日以降の変更に合わせて操作手順を更新。",
-      "alignment_review": "2026-11-28: 全ページの縮小表示、更新箇所の表示、PDFの相対参照先を確認。",
+      "alignment_review": "2026-11-29: 11月の追記を含むページを画像で確認。Markdown・PDF・掲載図・ローカルリンクを照合。",
       "generation": "総合テストPDF.mjs / Headless Chrome、pypdfでリンクを相対化"
     },
     {
       "file": "セルフテスト,frontend_web,AiDiy編.pdf",
       "pages": 18,
-      "sha256": "34e203b0dc1483dbc2869ca57266249418cd5352606c57de88a709064ad2c60d",
-      "source_sha256": "d490d71217fe6af08bd8b0d13e6fdc48ffcf5b9fdd4bca0bf0090bab81b2d371",
+      "sha256": "bcbcad992bb2b95fc1a0edcc27a9f22258f179b871e4e55caf8b5163fcf12598",
+      "source_sha256": "272e332cef7e3eb3216d257cb78d695da80571dbfd5c9bc814d773e213b48158",
       "review": "通常WebからT日誌編への案内を追加。",
-      "alignment_review": "2026-11-28: 再生成したPDFの全ページを画像化して全体を目視。ローカルリンクと本文・PDFのハッシュを照合。",
+      "alignment_review": "2026-11-29: 11月の追記を含むページを画像で確認。Markdown・PDF・掲載図・ローカルリンクを照合。",
       "generation": "総合テストPDF.mjs / Headless Chrome、pdf-libでローカルリンクを相対化"
     },
     {
@@ -214,11 +214,11 @@
     },
     {
       "file": "セルフテスト,共通,確認結果.pdf",
-      "pages": 21,
-      "sha256": "3039328cc8d6084c78dffdda91e91286e71d00e3121daa6cdba264bd9392a548",
-      "source_sha256": "7f1971dca28b8b72c755670544744beae77bf926e96d6d2e4191452d5c5a49f4",
-      "review": "28冊の初版から再試験し、冊子別照合表と業務DBの回帰結果を追記。",
-      "alignment_review": "2026-11-28: 確認結果の全ページを画像化。冒頭・末尾の実施件数、PDF注釈の参照先を確認。",
+      "pages": 22,
+      "sha256": "1d6d0491dfe0527766a5aa8c821f87cd9c48748111e831ce0869efc794190cf2",
+      "source_sha256": "de495b6e21016978b73b45d8305e11fc2417799ce72e7bc1ba52c79d021dc367",
+      "review": "2026-11-29: Muse CLI の実機応答・MCP 実接続・読み取り専用の制約と関連試験結果を追記。",
+      "alignment_review": "2026-11-29: 11月の追記を含むページを画像で確認。Markdown・PDF・掲載図・ローカルリンクを照合。",
       "generation": "総合テストPDF.mjs / Headless Chrome、pdf-libでローカルリンクを相対化"
     },
     {
@@ -283,5 +283,15 @@
     "regenerated_books": 4,
     "regenerated_pages": 65,
     "scope": "Discord・Slack・配車管理・付箋の操作ガイドを再生成。全29冊の見出し・ローカルリンク先・PDFとMarkdownのハッシュを確認。"
+  },
+  "november_coverage_review": {
+    "date": "2026-11-29",
+    "books": 29,
+    "pages": 444,
+    "refreshed_books": 12,
+    "unique_images": 339,
+    "local_pdf_links": 311,
+    "index": "_index.md",
+    "scope": "全冊の本文とPDFを照合し、更新した12冊の該当ページを画像で確認。"
   }
 }

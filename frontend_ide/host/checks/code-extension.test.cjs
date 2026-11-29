@@ -52,7 +52,7 @@ test('Code 拡張: 本文上限の日本語履歴をプロジェクトだけに�
       if (name === './input-prediction') return require('../out/input-prediction.cjs');
       if (name === './code-connection') return { CodeConnection: class { start() {} dispose() {} }, コード選択: value => ({ provider: value.provider, model: value.model }) };
       if (name === './model-preferences') return { モデル保存先: () => 'model.json', コードモデル読込() {}, コード設定保存先: () => 'options.json', 検証回数読込() {} };
-      if (name === '../aidiy_code/src/offline') return { オフラインモデル候補: () => [{ id: 'same' }], Hermes既定モデル: () => 'same', オフラインモデル保存先: () => 'offline.json' };
+      if (name === '../aidiy_code/src/offline') return { ...require('../out/offline.cjs'), オフライン選択: () => ({ provider: 'aidiy_hermes', model: 'same' }), オフラインモデル保存先: () => 'offline.json' };
       if (name.endsWith('/vscode-html') || name === './runner' || name === './protocol' || name.endsWith('/local-backend.cjs')) return {};
       return require(name);
     },
@@ -111,9 +111,9 @@ test('Code 拡張: 接続状態ごとのモデル保存・復元、Hermes実行�
       if(name==='./conversation-store') return {...require('../out/conversation-store.cjs'),会話保存先:()=>undefined,会話一覧:()=>[],会話書込(){},会話削除(){}};
       if(name==='./runner') return {起動解決:()=>({実行ファイル:'fake-hermes',引数:[]})};
       if(name==='../aidiy_code/src/offline') return {
-        ...require('../out/offline.cjs'),Hermes既定モデル:()=> 'openai_oauth/gpt-6.2-astra',
+        ...require('../out/offline.cjs'),オフライン選択:saved=>saved ?? {provider:'aidiy_hermes',model:'same'},
         // この試験は選択・保存を検証する。利用者のDiag保存済み候補に依存させない。
-        オフラインモデル候補:()=>[{id:'same',label:'変更なし'},{id:'openai_oauth/gpt-6.2-sol',label:'fixture Sol'},{id:'copilot_cli/auto',label:'fixture Copilot'}],
+        単独モデル候補:()=>[{id:'same',label:'変更なし'},{id:'openai_oauth/gpt-6.2-sol',label:'fixture Sol'},{id:'copilot_cli/auto',label:'fixture Copilot'}],
         オフライン実行(root,project,model,text,session,receive,launch) {
           let finish;
           const run={root,project,model,text,session,launch,receive,stops:0,
@@ -223,7 +223,7 @@ test('Code 拡張: 接続状態ごとのモデル保存・復元、Hermes実行�
     assert.equal(latest().model,'openai_oauth/gpt-6.2-sol');
     const requestsBefore = backend.requests.length;
     receive({type:'chooseModel',provider:''});await flush();
-    assert.deepEqual(posts.findLast(p=>p.type==='modelCatalog').items.map(m=>m.id),['aidiy_hermes']);
+    assert.deepEqual(posts.findLast(p=>p.type==='modelCatalog').items.map(m=>m.id),['aidiy_hermes','aidiy_pi']);
     receive({type:'chooseModel',provider:'aidiy_hermes'});await flush();
     assert.ok(posts.findLast(p=>p.type==='modelCatalog').items.some(m=>m.id==='copilot_cli/auto'));
     receive({type:'setModel',provider:'aidiy_hermes',model:'copilot_cli/auto'});await flush();
@@ -302,7 +302,7 @@ test('Code 拡張添付: 信頼済みonlineの現scopeだけ送信、echo画像�
     './input-prediction': { InputPrediction: class { sync() {} clear() {} } }, './protocol': require('../out/protocol.cjs'),
     './model-preferences': { モデル保存先: () => 'model', コードモデル読込() {}, コード設定保存先: () => 'options', 検証回数読込() {} },
     './conversation-store': { ...require('../out/conversation-store.cjs'), 会話保存先() {}, 会話一覧: () => [], 会話書込() {} },
-    '../aidiy_code/src/offline': { オフラインモデル候補: () => [{ id: 'same' }], Hermes既定モデル: () => 'same', オフラインモデル保存先: () => 'offline' },
+    '../aidiy_code/src/offline': { ...require('../out/offline.cjs'), オフライン選択: () => ({ provider: 'aidiy_hermes', model: 'same' }), オフラインモデル保存先: () => 'offline' },
     '../aidiy_live/local-backend.cjs': { ローカル接続先: () => 'http://127.0.0.1:18091' }, './runner': {},
   };
   const loaded = { exports: {} };

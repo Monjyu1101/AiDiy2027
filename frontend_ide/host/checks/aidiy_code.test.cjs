@@ -86,7 +86,8 @@ function post(app, data, origin = new URL(app.url).origin) {
 
 test('Code IDE埋め込み: オフラインのHermes実行を維持し接続モード変更を拒否する', async t => {
   const backend = require('./fake-core.cjs').core(); backend.install(t);
-  const run = (...args) => オフライン実行(...args, {実行ファイル:process.execPath,引数:[resolve('checks/fake-cli.cjs'),'echo']});
+  const run = (root, folder, model, text, session, receive, _launch, provider) =>
+    オフライン実行(root, folder, model, text, session, receive, {実行ファイル:process.execPath,引数:[resolve('checks/fake-cli.cjs'),'echo']}, provider);
   const app = await start(process.cwd(), 'http://127.0.0.1:18091', {offline:true, lockedMode:true}, join(preferences,'dev-locked.json'), run);
   const stream = await connect(app);
   try {
@@ -305,9 +306,9 @@ test('Code offline: コアなしでHermesを直接実行し、モデル保存・
   const online = {provider:'copilot_cli',model:'gpt-6-sol'};
   writeFileSync(file,JSON.stringify(online));
   const calls = [];
-  const run = (...args) => {
-    calls.push({model:args[2],session:args[4]});
-    return オフライン実行(...args,{実行ファイル:process.execPath,引数:[resolve('checks/fake-cli.cjs'),'echo']});
+  const run = (root, folder, model, text, session, receive, _launch, provider) => {
+    calls.push({model,session});
+    return オフライン実行(root, folder, model, text, session, receive, {実行ファイル:process.execPath,引数:[resolve('checks/fake-cli.cjs'),'echo']}, provider);
   };
   const history = join(preferences, 'history-reopen');
   const app = await start(project,'http://127.0.0.1:18091',{offline:true},file,run,history), stream = await connect(app);
@@ -316,7 +317,7 @@ test('Code offline: コアなしでHermesを直接実行し、モデル保存・
     initial = await stream.wait(p=>p.type==='state' && p.実行モード==='offline');
     assert.equal(initial.provider,'aidiy_hermes'); assert.equal(initial.model,Hermes既定モデル(project).replace(/^auto$/, 'same'));
     assert.equal(backend.sockets.length,0); assert.equal(backend.requests.length,0);
-    assert.deepEqual((await (await fetch(app.url+'catalog')).json()).providers.map(p=>p.id),['aidiy_hermes']);
+    assert.deepEqual((await (await fetch(app.url+'catalog')).json()).providers.map(p=>p.id),['aidiy_hermes','aidiy_pi']);
     const catalog = await (await fetch(app.url+'catalog?provider=aidiy_hermes')).json();
     const expected=オフラインモデル候補(project).map(item=>item.id);
     assert.deepEqual(catalog.models.map(p=>p.id),expected);
@@ -467,7 +468,7 @@ test('Code: 未接続はHermesへ送信し、実行中も自動再接続、完�
     const initial = await stream.wait(p=>p.type==='state' && Boolean(p.接続エラー));
     assert.equal(initial.実行モード,'offline'); assert.equal(initial.provider,'aidiy_hermes');
     assert.equal((await post(app,{メッセージ識別:'input_text',メッセージ内容:' '})).status,400);
-    assert.deepEqual((await (await fetch(app.url+'catalog')).json()).providers.map(p=>p.id),['aidiy_hermes']);
+    assert.deepEqual((await (await fetch(app.url+'catalog')).json()).providers.map(p=>p.id),['aidiy_hermes','aidiy_pi']);
     assert.equal((await post(app,{type:'model',provider:'aidiy_hermes',model:'same'})).status,200);
     assert.deepEqual(JSON.parse(readFileSync(file,'utf8')),online);
     assert.equal(JSON.parse(readFileSync(オフラインモデル保存先(file),'utf8')).model,'same');

@@ -51,6 +51,7 @@ Muse Code サブスクリプションの資格情報は Muse Code クライア�
 - `--permission-profile :read-only --disable-shell --disable-write --disable-web-tools --disable-reminders --no-foreign-personal-context --no-session-log`
 - `-c run.toolset=["read_file","search"]`、`-c hooks={}`、`-c managed_hooks_path=null`
 - 実行前に `muse mcp list` の有効なサーバーを `-c mcp_servers.<名前>.enabled=false` で個別に止める。名前が想定外なら実行しない
+- 現行実装では、Muse 1.4.25 が登録済み MCP の一時停止を `the server name is reserved` で拒否した場合、Navi などの呼び出し元に読み取り専用が利用できない旨を返す。通常の Code パネルでは登録済み MCP を利用できる。入力予測の標準モデル一覧は Muse / Grok への CLI 委譲を除外する。
 - 環境変数 `MUSE_ENABLE_SESSION_MCP=0` / `MUSE_PERMISSION_PROFILE_FAIL_OPEN=0`（`AIコードCLI権限.py`）
 - プロジェクトに `.muse/hooks.json` がある場合はフックがツール権限と独立して動くため、読み取り専用では実行しない
 

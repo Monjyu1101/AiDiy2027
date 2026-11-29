@@ -171,6 +171,10 @@ desktop_captureで取得したウィンドウ画像です。前面に重なっ�
 
 ![起動したOBSの画面です。シーンを取得でき、配信と録画は停止中です。](images/セルフテスト,backend_tools,主要メソッド編/Tools_804_OBS起動確認.png)
 
+### Windows の長押しドラッグ
+
+`aidiy_windows_control` の `mouse_long_press_drag` は、開始位置でボタンを押し、`hold_duration` 秒待ってから終点へ移動し、ボタンを離します。練習用の窓で、長押し対象が選択されてから移動することを確認します。一時環境では押下・待機・移動・解放の順、途中エラー時の解放、範囲外の引数を検査できます。[隔離テスト](../../backend_tools/checks/test_windows_drag.py)・[Code の長押しドラッグ実機記録](./セルフテスト,aidiy_code,操作編.md)
+
 ## 9. 画像・動画生成と環境条件
 
 画像は`generate_image`（REST `/aidiy_image_generation/generate`）へ`prompt`、`provider=openai`、`model=auto`、`quality=low`、`save_path`を渡しました。PNGファイルの保存と青い円の画像を確認しました。`save_path`を指定した場合はbase64ではなくファイル参照が返ります。

@@ -15,6 +15,9 @@ import {
 
 type CatalogEntry = ModelCatalogEntry & Record<string, unknown>;
 
+/** AiDiy の provider ID → 公開カタログ（上流）の provider ID。 */
+const AIDIY_CATALOG_PROVIDER_ALIASES: Record<string, string> = { grok: "xai" };
+
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -45,7 +48,9 @@ export function hydrateModelCatalog(
 	const files: Record<string, string> = {};
 	const structure: ModelDataStructure = {};
 	for (const provider of readModelDataProviderIds(packageRoot)) {
-		const models = catalog[provider];
+		// AiDiy: 公開カタログは上流の provider ID（例: xai）のまま。AiDiy 側の ID に読み替える。
+		const catalogProvider = AIDIY_CATALOG_PROVIDER_ALIASES[provider] ?? provider;
+		const models = catalog[provider] ?? catalog[catalogProvider];
 		if (models === undefined) throw new Error(`Model catalog is missing provider: ${provider}`);
 		if (!Array.isArray(models) || models.length === 0) {
 			throw new Error(`Model catalog has no typed model list for provider: ${provider}`);
@@ -53,7 +58,7 @@ export function hydrateModelCatalog(
 		const entries: CatalogEntry[] = [];
 		for (const model of models) {
 			if (!isCatalogEntry(model)) throw new Error(`Model catalog has an invalid entry for provider ${provider}`);
-			entries.push(model);
+			entries.push(model.provider === catalogProvider ? { ...model, provider } : model);
 		}
 		const grouped = groupProviderModelData(provider, entries);
 		structure[provider] = grouped.structure;
