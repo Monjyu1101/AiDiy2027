@@ -200,6 +200,13 @@ class T日誌内容キー(T日誌作業キー):
     行番号: int = Field(ge=1, le=最大明細数)
 
 
+class T日誌添付取得要求(T日誌内容キー):
+    利用者ID: str = Field(min_length=1, max_length=255)
+    添付番号: int = Field(ge=1, le=明細添付件数上限)
+    ファイル名: str = Field(min_length=1, max_length=255)
+    縮小: bool = False
+
+
 class T日誌内容変更要求(T日誌内容キー, 日誌明細項目):
     @model_validator(mode="after")
     def _変更項目(self) -> Self:

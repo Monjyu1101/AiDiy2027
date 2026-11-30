@@ -47,3 +47,18 @@ export function 添付Blob(base64: string, type = 'application/octet-stream'): B
   }
   return new Blob(parts, { type });
 }
+
+export function 添付を保存(ファイル名: string, base64: string) {
+  // 保存したファイルは常にダウンロード。HTMLやSVGを同一オリジンで開かない。
+  const url = URL.createObjectURL(添付Blob(base64));
+  const anchor = document.createElement('a');
+  try {
+    anchor.href = url;
+    anchor.download = ファイル名.replace(/[\\/]/g, '_');
+    document.body.append(anchor);
+    anchor.click();
+  } finally {
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+}

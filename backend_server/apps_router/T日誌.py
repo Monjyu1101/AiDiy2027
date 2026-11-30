@@ -2,7 +2,7 @@
 # Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE for full terms.
 import re
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
@@ -14,7 +14,7 @@ from apps_crud import T日誌 as crud
 from apps_schema.common import ResponseBase
 from apps_schema.T日誌 import (
     T日誌一覧検索要求, T日誌一覧要求, T日誌変更要求, T日誌作業キー, T日誌作業変更要求, T日誌作業登録要求, T日誌登録要求,
-    T日誌内容キー, T日誌内容変更要求, T日誌内容登録要求, T日誌検索要求, T日誌キー, 日誌本文上限,
+    T日誌内容キー, T日誌内容変更要求, T日誌内容登録要求, T日誌検索要求, T日誌キー, T日誌添付取得要求, 日誌本文上限,
 )
 from core_models import C利用者
 from deps import get_db, get_現在利用者
@@ -126,6 +126,18 @@ def 一覧(要求: T日誌一覧要求 | None = None, 操作者=Depends(_操作�
 @router.post("/一覧検索", response_model=ResponseBase)
 def 一覧検索(要求: T日誌一覧検索要求, _=Depends(_操作主体), db: Session = Depends(_日誌DB)):
     return ResponseBase(message="日誌一覧を検索しました。", data=crud.一覧検索(db, 要求))
+
+
+@router.post("/添付取得", response_model=ResponseBase)
+def 添付取得(要求: T日誌添付取得要求, response: Response, _=Depends(_操作主体), db: Session = Depends(_日誌DB)):
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        data = crud.添付取得(db, 要求)
+    except crud.日誌操作エラー as exc:
+        return _NG(exc.コード, str(exc))
+    if data is None:
+        return _NG("ATTACHMENT_NOT_FOUND", "添付が見つかりません。一覧を再検索してください。")
+    return ResponseBase(message="添付ファイルを取得しました。", data=data)
 
 
 @router.post("/一覧候補", response_model=ResponseBase)

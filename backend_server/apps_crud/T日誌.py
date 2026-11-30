@@ -1,9 +1,12 @@
 # COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
 # Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE for full terms.
+import base64
 from hashlib import sha256
+from io import BytesIO
 import json
 from collections.abc import Sequence
 
+from PIL import Image, ImageOps
 from sqlalchemy import and_, delete, func, insert, or_, select, true, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Engine
@@ -82,13 +85,81 @@ def 一覧検索(db: Session, 要求: T日誌一覧検索要求):
         T日誌作業.利用者ID == 日別.c.利用者ID,
     )).where(T日誌作業.有効.is_(True), *作業条件).order_by(T日誌作業.作業ID)
     作業一覧 = {(行["日誌日付"], 行["利用者ID"]): [] for 行 in 結果["items"]}
+    if not 作業一覧:
+        return 結果
+    添付一覧 = {}
+    対象作業 = 作業行.with_only_columns(T日誌作業.作業ID).order_by(None).subquery()
+    添付要素 = func.json_each(T日誌明細.添付).table_valued("key", "value")
+    添付行 = select(
+        T日誌明細.作業ID, T日誌明細.行番号, 添付要素.c.key,
+        func.json_extract(添付要素.c.value, '$.ファイル名'),
+        func.substr(func.json_extract(添付要素.c.value, '$.base64内容'), 1, 16),
+    ).select_from(T日誌明細.__table__.join(対象作業, T日誌明細.作業ID == 対象作業.c.作業ID).join(添付要素, true())).order_by(
+        T日誌明細.作業ID, T日誌明細.行番号, 添付要素.c.key,
+    )
+    for 作業ID, 行番号, index, ファイル名, 先頭 in db.execute(添付行):
+        添付一覧.setdefault(作業ID, []).append({
+            "行番号": 行番号, "添付番号": index + 1, "ファイル名": ファイル名, "画像": bool(_画像形式(先頭)),
+        })
     for 日付, 利用者ID, 作業ID, プロジェクト, タイトル, 時間, 件数 in db.execute(作業行):
         作業一覧[(日付, 利用者ID)].append({
             "作業ID": 作業ID, "プロジェクト": プロジェクト, "作業タイトル": タイトル, "作業時間": 時間, "新規更新ファイル数": 件数,
+            "添付": 添付一覧.get(作業ID, []),
         })
     for 行 in 結果["items"]:
         行["作業一覧"] = 作業一覧[(行["日誌日付"], 行["利用者ID"])]
     return 結果
+
+
+_画像MIME = {"PNG": "image/png", "JPEG": "image/jpeg", "GIF": "image/gif", "WEBP": "image/webp"}
+
+
+def _画像形式(先頭: str | None) -> str:
+    try:
+        header = base64.b64decode((先頭 or "")[:16], validate=True)
+    except ValueError:
+        return ""
+    if header.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "PNG"
+    if header.startswith(b"\xff\xd8\xff"):
+        return "JPEG"
+    if header.startswith((b"GIF87a", b"GIF89a")):
+        return "GIF"
+    if header.startswith(b"RIFF") and header[8:12] == b"WEBP":
+        return "WEBP"
+    return ""
+
+
+def 添付取得(db: Session, 要求):
+    index = 要求.添付番号 - 1
+    要素 = func.json_extract(T日誌明細.添付, f"$[{index}]")
+    名前 = func.json_extract(要素, '$.ファイル名')
+    内容 = db.scalar(select(func.json_extract(要素, '$.base64内容')).select_from(T日誌明細).join(
+        T日誌作業, T日誌作業.作業ID == T日誌明細.作業ID,
+    ).where(
+        *_所有者条件(T日誌作業, 要求.利用者ID, 要求.日誌日付),
+        T日誌作業.有効.is_(True), T日誌明細.作業ID == 要求.作業ID,
+        T日誌明細.行番号 == 要求.行番号, 名前 == 要求.ファイル名,
+    ))
+    if not 内容:
+        return None
+    形式 = _画像形式(内容)
+    MIME = _画像MIME.get(形式, "application/octet-stream")
+    if 要求.縮小:
+        try:
+            if not 形式:
+                raise ValueError()
+            with Image.open(BytesIO(base64.b64decode(内容, validate=True)), formats=[形式]) as 画像:
+                if 画像.width * 画像.height > 40_000_000:
+                    raise ValueError()
+                画像.thumbnail((240, 160), Image.Resampling.LANCZOS)
+                out = BytesIO()
+                ImageOps.exif_transpose(画像).convert("RGBA").save(out, "PNG")
+                内容 = base64.b64encode(out.getvalue()).decode("ascii")
+                MIME = "image/png"
+        except (OSError, ValueError, Image.DecompressionBombError) as exc:
+            raise 日誌操作エラー("この画像の縮小表示はできません。", "PREVIEW_UNAVAILABLE") from exc
+    return {"ファイル名": 要求.ファイル名, "base64内容": 内容, "MIME": MIME}
 
 
 def _一覧結果(db: Session, query, 要求: T日誌一覧要求):

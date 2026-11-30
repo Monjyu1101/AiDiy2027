@@ -3,12 +3,14 @@ COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
 Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE for full terms.
 -->
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import QTable from '../../_share/qTublerFrame.vue';
+import DiaryAttachmentItem from './日誌添付一覧項目.vue';
+import { 画像形式, 添付Blob } from './添付';
 import type { Column } from '../../../types/qTubler';
-import { エラー表示, 日誌操作, ローカル日付 } from './日誌API';
-import type { 日誌一覧, 日誌一覧候補 } from './日誌API';
+import { エラー表示, 日誌添付取得, 日誌操作, ローカル日付 } from './日誌API';
+import type { 日誌一覧, 日誌一覧候補, 日誌添付対象, 日誌一覧作業 } from './日誌API';
 import { 日付値, 日付範囲を移動 } from './日誌画面';
 import { 画面遷移先 } from '../../../utils/画面遷移先';
 
@@ -42,6 +44,8 @@ const 候補エラー = ref('');
 const 件数制限 = ref(route.query.件数制限 !== 'false');
 const 結果 = ref<日誌一覧>({ items: [], total: 0, limit: null });
 const 読込中 = ref(false);
+const 添付一覧版 = ref(0);
+const 添付エラー = ref('');
 const エラー = ref('');
 const 並び列 = ref('日誌日付');
 const 昇順 = ref(false);
@@ -53,16 +57,17 @@ const 作業時間表示 = (時間: number | null) => 時間 === null ? '未入�
 const ファイル数表示 = (数: number | null) => 数 === null ? '未入力' : 件数表示.format(数);
 const 新規日付 = computed(() => 同一日.value ? 開始日付.value : ローカル日付());
 const columns = [
-  { key: '日誌日付', label: '日誌日付', align: 'center', width: '150px' },
+  { key: '日誌日付', label: '日誌日付', align: 'center', width: '128px' },
   { key: '利用者ID', label: '利用者', width: 'var(--user-column-width)' },
-  { key: '記録件数', label: '記録件数', align: 'right', width: '100px' },
+  { key: '記録件数', label: '作業数', align: 'right', width: '88px' },
   { key: 'プロジェクト', label: 'プロジェクト', align: 'left', width: 'var(--project-width)', sortable: false },
-  { key: '作業タイトル', label: '作業タイトル', align: 'left', width: 'var(--work-title-width)', sortable: false },
-  { key: '作業時間', label: '作業時間(h)', align: 'right', width: '110px', sortable: false },
-  { key: '新規更新ファイル数', label: '新規・更新ファイル数', align: 'right', width: '150px', sortable: false },
+  { key: '作業タイトル', label: '作業タイトル', align: 'left', sortable: false },
+  { key: '作業時間', label: '作業時間(h)', align: 'right', width: '106px', sortable: false },
+  { key: '新規更新ファイル数', label: '新規・更新数', align: 'right', width: '128px', sortable: false },
+  { key: '添付', label: '添付ファイル', width: 'var(--attachment-width)', sortable: false },
 ] satisfies Column[];
 const 空の列条件 = {
-  日誌日付: '', 利用者ID: '', 記録件数: '', プロジェクト: '', 作業タイトル: '', 作業時間: '', 新規更新ファイル数: '',
+  日誌日付: '', 利用者ID: '', 記録件数: '', プロジェクト: '', 作業タイトル: '', 作業時間: '', 新規更新ファイル数: '', 添付: '',
 };
 const 列フィルタ = ref({ ...空の列条件 });
 const { URLメニュー, URL戻り先, 現在URL戻り先, saveListSession, resetOrRestoreListSession } = useListSessionState(route, router, {
@@ -129,12 +134,13 @@ const 列条件 = computed(() => {
     プロジェクト: 条件.プロジェクト.trim().toLowerCase(),
     作業タイトル: 条件.作業タイトル.trim().toLowerCase(),
     作業時間: 条件.作業時間.trim(),
+    添付: 条件.添付.trim().toLowerCase(),
     新規更新ファイル数: 条件.新規更新ファイル数.trim().replace(/,/g, ''),
   };
 });
 const 作業フィルタあり = computed(() => {
   const 条件 = 列条件.value;
-  return Boolean(条件.プロジェクト || 条件.作業タイトル || 条件.作業時間 || 条件.新規更新ファイル数);
+  return Boolean(条件.プロジェクト || 条件.作業タイトル || 条件.作業時間 || 条件.新規更新ファイル数 || 条件.添付);
 });
 const 絞込行 = computed(() => {
   const 条件 = 列条件.value;
@@ -148,7 +154,8 @@ const 絞込行 = computed(() => {
       作業.プロジェクト.toLowerCase().includes(条件.プロジェクト) &&
       作業.作業タイトル.toLowerCase().includes(条件.作業タイトル) &&
       作業時間表示(作業.作業時間).includes(条件.作業時間) &&
-      ファイル数表示(作業.新規更新ファイル数).replace(/,/g, '').includes(条件.新規更新ファイル数));
+      ファイル数表示(作業.新規更新ファイル数).replace(/,/g, '').includes(条件.新規更新ファイル数) &&
+      (!条件.添付 || 作業.添付.some(file => file.ファイル名.toLowerCase().includes(条件.添付))));
     return 作業一覧.length ? [{ ...row, 作業一覧 }] : [];
   });
 });
@@ -182,7 +189,7 @@ function 日付を移動(範囲: ReturnType<typeof 日付範囲を移動>) {
 let 最新検索 = 0;
 async function 一覧取得(表示ページ = 1) {
   const 検索番号 = ++最新検索;
-  エラー.value = '';
+  エラー.value = 添付エラー.value = '';
   if (!日付値(開始日付.value) || !日付値(終了日付.value)) {
     読込中.value = false;
     エラー.value = '日付範囲の開始日付と終了日付を入力してください。';
@@ -205,6 +212,7 @@ async function 一覧取得(表示ページ = 1) {
     });
     if (検索番号 !== 最新検索) return;
     結果.value = data;
+    添付一覧版.value++;
     ページ.value = Math.min(表示ページ, ページ数.value);
   } catch (e) {
     if (検索番号 === 最新検索) エラー.value = エラー表示(e, '日誌一覧を取得できませんでした。');
@@ -231,6 +239,45 @@ function 検索() {
   if (候補エラー.value) void 候補取得();
   void 一覧取得();
 }
+const 画像ダイアログ = ref<HTMLDialogElement | null>(null);
+const 拡大対象 = ref<日誌添付対象 | null>(null);
+const 拡大URL = ref('');
+const 拡大エラー = ref('');
+let 拡大番号 = 0;
+
+function 作業高さ(作業: 日誌一覧作業): string {
+  const files = Math.max(1, 作業.添付.length);
+  const images = 作業.添付.filter(file => file.画像).length;
+  return `calc(${files} * var(--diary-file-height) + ${images} * var(--diary-thumb-height) + 1px)`;
+}
+
+function 拡大を解除() {
+  拡大番号++;
+  if (拡大URL.value) URL.revokeObjectURL(拡大URL.value);
+  拡大URL.value = '';
+  拡大対象.value = null;
+  拡大エラー.value = '';
+}
+
+async function 画像を拡大(添付: 日誌添付対象) {
+  const dialog = 画像ダイアログ.value;
+  if (!dialog || dialog.open) return;
+  拡大を解除();
+  const 番号 = 拡大番号;
+  拡大対象.value = 添付;
+  dialog.showModal();
+  try {
+    const file = await 日誌添付取得(添付);
+    if (番号 !== 拡大番号 || !dialog.open) return;
+    const MIME = 画像形式(file.base64内容);
+    if (!MIME) throw new Error('このファイルは画像として表示できません。');
+    拡大URL.value = URL.createObjectURL(添付Blob(file.base64内容, MIME));
+  } catch (error) {
+    if (番号 === 拡大番号) 拡大エラー.value = エラー表示(error, '画像を表示できませんでした。');
+  }
+}
+
+onUnmounted(拡大を解除);
 onMounted(() => {
   表示結果メッセージ();
   void 候補取得();
@@ -314,7 +361,8 @@ onMounted(() => {
         <p v-if="結果.limit && 結果.total > 結果.items.length" role="status">
           {{ 結果.total }}件中、先頭{{ 結果.items.length }}件を表示しています。
         </p>
-        <QTable :columns="columns" :rows="表示行" row-key="日誌行キー" caption="日誌一覧"
+        <p v-if="添付エラー" role="alert" class="message-error">{{ 添付エラー }}</p>
+        <QTable class="diary-list-table" :columns="columns" :rows="表示行" row-key="日誌行キー" caption="日誌一覧"
           :sort-key="並び列" :sort-order="昇順 ? 'asc' : 'desc'" :total-count="絞込行.length" :total-all="結果.total"
           :has-filter="Object.values(列条件).some(Boolean)"
           :current-page="ページ" :total-pages="ページ数" :empty-text="読込中 ? '読み込み中…' : '日誌がありません。'"
@@ -330,17 +378,33 @@ onMounted(() => {
             </RouterLink>
             <span v-else-if="column.key === '利用者ID'" class="user-cell"
               :title="利用者表示(row.利用者ID, row.利用者名)">{{ 利用者表示(row.利用者ID, row.利用者名) }}</span>
-            <div v-else-if="column.key === 'プロジェクト' || column.key === '作業タイトル' || column.key === '作業時間' || column.key === '新規更新ファイル数'" class="work-list">
-              <div v-for="作業 in row.作業一覧" :key="作業.作業ID" class="work-line">
+            <div v-else-if="column.key === 'プロジェクト' || column.key === '作業タイトル' || column.key === '作業時間' || column.key === '新規更新ファイル数' || column.key === '添付'" class="work-list">
+              <div v-for="作業 in row.作業一覧" :key="作業.作業ID" class="work-line" :style="{ height: 作業高さ(作業) }">
                 <span v-if="column.key === 'プロジェクト'" class="work-project" :title="作業.プロジェクト">{{ 作業.プロジェクト }}</span>
                 <span v-else-if="column.key === '作業タイトル'" class="work-title" :title="作業.作業タイトル">{{ 作業.作業タイトル }}</span>
                 <span v-else-if="column.key === '作業時間'">{{ 作業時間表示(作業.作業時間) }}</span>
-                <span v-else>{{ ファイル数表示(作業.新規更新ファイル数) }}</span>
+                <span v-else-if="column.key === '新規更新ファイル数'">{{ ファイル数表示(作業.新規更新ファイル数) }}</span>
+                <div v-else-if="作業.添付.length" class="attachment-list">
+                  <DiaryAttachmentItem v-for="file in 作業.添付" :key="`${添付一覧版}:${file.行番号}:${file.添付番号}`"
+                    :添付="{ ...file, 日誌日付: row.日誌日付, 利用者ID: row.利用者ID, 作業ID: 作業.作業ID }"
+                    @拡大="画像を拡大" @エラー="添付エラー = $event" />
+                </div>
+                <span v-else class="attachment-empty">—</span>
               </div>
             </div>
             <template v-else>{{ value }}</template>
           </template>
         </QTable>
+        <dialog ref="画像ダイアログ" class="diary-image-dialog" aria-labelledby="diary-image-title" @close="拡大を解除">
+          <div class="image-dialog-header">
+            <h3 id="diary-image-title">{{ 拡大対象?.ファイル名 }}</h3>
+            <form method="dialog"><button type="submit" class="btn btn-secondary" autofocus>閉じる</button></form>
+          </div>
+          <p v-if="拡大エラー" role="alert" class="message-error">{{ 拡大エラー }}</p>
+          <img v-else-if="拡大URL" :src="拡大URL" :alt="拡大対象?.ファイル名"
+            @error="拡大エラー = '画像を表示できませんでした。'">
+          <p v-else role="status">読み込み中…</p>
+        </dialog>
       </section>
     </div>
   </div>
@@ -350,20 +414,26 @@ onMounted(() => {
 <style scoped src="./日誌.css"></style>
 <style scoped>
 .page-container {
-  --work-title-width: clamp(300px, 60vw, 680px);
-  --project-width: clamp(160px, 25vw, 320px);
+  --project-width: clamp(180px, 16vw, 300px);
+  --attachment-width: clamp(200px, 20vw, 360px);
+  --diary-file-height: 26px;
+  --diary-thumb-height: 84px;
 }
 .section {
   container-type: inline-size;
   --search-panel-width: 570px;
   --search-label-width: 160px;
   --search-value-padding: 12px;
-  --user-column-width: max(90px, calc(min(var(--search-panel-width), 100cqw) - var(--search-label-width) - 2 * var(--search-value-padding) - 1px));
+  --user-column-width: clamp(145px, 12vw, 220px);
 }
 .list-toolbar { gap: 12px; }
 .list-toolbar .btn { border: 0; }
 .list-toolbar .toolbar-right { display: flex; }
 .table-options .checkbox-label { user-select: none; }
+.diary-list-table :deep(table) { table-layout: fixed; min-width: 1100px; }
+.diary-list-table :deep(th), .diary-list-table :deep(td) { box-sizing: border-box; }
+.diary-list-table :deep(td) { vertical-align: top; }
+.diary-list-table :deep(.dummy-column) { width: 0; }
 /* 配車一覧と同じ2段ヘッダー。テーブル名は読み上げ用に残す。 */
 :deep(.common-table caption) {
   position: absolute;
@@ -418,12 +488,16 @@ onMounted(() => {
   .search-panel .date-input { padding-inline: 2px; font-size: 12px; }
   .range-nav { min-width: 19px; padding: 0 1px; font-size: 11px; }
 }
-.work-line { display: flex; align-items: center; min-height: 26px; }
-.work-line + .work-line { border-top: 1px solid #e2e8f0; }
-.work-list { display: grid; justify-content: stretch; }
-.work-line > span { width: 100%; }
-.work-project { display: block; overflow: hidden; text-overflow: ellipsis; max-width: calc(var(--project-width) - 21px); }
-.work-title { display: block; overflow: hidden; text-overflow: ellipsis; max-width: var(--work-title-width); }
+.work-line { box-sizing: border-box; border-top: 1px solid transparent; min-width: 0; }
+.work-line + .work-line { border-top-color: #e2e8f0; }
+.work-line > span { display: block; line-height: var(--diary-file-height); overflow: hidden; text-overflow: ellipsis; }
+.attachment-list { display: flex; flex-direction: column; min-width: 0; }
+.attachment-empty { color: #64748b; }
+.diary-image-dialog { box-sizing: border-box; width: max-content; max-width: min(96vw, 1280px); max-height: 94vh; }
+.diary-image-dialog::backdrop { background: rgb(0 0 0 / 65%); }
+.image-dialog-header { display: flex; justify-content: space-between; gap: 16px; align-items: center; margin-bottom: 8px; }
+.image-dialog-header h3 { margin: 0; overflow-wrap: anywhere; }
+.diary-image-dialog img { display: block; max-width: 100%; max-height: 76vh; margin: auto; object-fit: contain; }
 .user-cell {
   display: block;
   overflow: hidden;

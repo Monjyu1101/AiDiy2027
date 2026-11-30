@@ -11,7 +11,7 @@ import { 画面遷移先 } from '../../../utils/画面遷移先';
 import { saveReturnMessage } from '../../../utils/listSessionState';
 import { エラー表示, 日誌操作, ローカル日付 } from './日誌API';
 import type { 日誌, 日誌明細, 日誌記録, 日誌保存, 日誌添付 } from './日誌API';
-import { 画像形式, 添付Blob, 添付サイズ, 添付を読む, 添付上限, 添付合計上限 } from './添付';
+import { 画像形式, 添付Blob, 添付を保存, 添付サイズ, 添付を読む, 添付上限, 添付合計上限 } from './添付';
 
 type 編集添付 = 日誌添付 & { key: number; preview: string };
 type 編集行 = { key: number; 展開: boolean; 作業内容: string; 添付: 編集添付[]; ドラッグ数: number };
@@ -183,15 +183,7 @@ async function 添付を追加(files: File[], 行: 編集行) {
 }
 function ダウンロード(行: 編集添付) {
   try {
-    // 保存したファイルは常にダウンロード。HTMLやSVGを同一オリジンで開かない。
-    const url = URL.createObjectURL(添付Blob(行.base64内容));
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = 行.ファイル名.replace(/[\\/]/g, '_');
-    document.body.append(anchor);
-    anchor.click();
-    anchor.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    添付を保存(行.ファイル名, 行.base64内容);
   } catch {
     エラー.value = '添付ファイルをダウンロードできませんでした。';
   }
@@ -256,7 +248,7 @@ function 保存内容(): 日誌保存 {
     const item = 記録.value[不正時間]!;
     item.展開 = true;
     void nextTick(() => document.getElementById(`diary-hours-${item.key}`)?.focus());
-    throw new Error(`作業 ${不正時間 + 1} の作業時間(h)は0〜99.99の範囲で、小数第2位まで入力してください。`);
+    throw new Error(`作業 ${不正時間 + 1} の時間(h)は0〜99.99の範囲で、小数第2位まで入力してください。`);
   }
   const 不正件数 = 記録.value.findIndex(item => item.件数入力.trim() !== '' && (
     !/^[0-9]+$/.test(item.件数入力.trim()) || !Number.isSafeInteger(Number(item.件数入力))
@@ -265,7 +257,7 @@ function 保存内容(): 日誌保存 {
     const item = 記録.value[不正件数]!;
     item.展開 = true;
     void nextTick(() => document.getElementById(`diary-count-${item.key}`)?.focus());
-    throw new Error(`作業 ${不正件数 + 1} の新規・更新ファイル数は0以上の整数を入力してください。`);
+    throw new Error(`作業 ${不正件数 + 1} の新規・更新数は0以上の整数を入力してください。`);
   }
   return {
     日誌日付: 日誌日付.value, 利用者ID: 選択利用者ID.value, ...(編集.value ? { 更新版: 更新版.value } : {}),
@@ -415,14 +407,14 @@ onBeforeUnmount(() => {
                     </span>
                   </label>
                   <label class="detail-row record-hours">
-                    <span class="detail-label">作業時間(h)</span>
+                    <span class="detail-label">時間(h)</span>
                     <span class="detail-value">
                       <input :id="`diary-hours-${item.key}`" v-model="item.時間入力" type="text" inputmode="decimal"
                         placeholder="n.nn" @input="変更した">
                     </span>
                   </label>
                   <label class="detail-row record-count">
-                    <span class="detail-label">新規・更新F数</span>
+                    <span class="detail-label">新規・更新数</span>
                     <span class="detail-value">
                       <input :id="`diary-count-${item.key}`" v-model="item.件数入力" type="text" inputmode="numeric"
                         maxlength="16" @input="変更した">
@@ -501,6 +493,9 @@ onBeforeUnmount(() => {
 .fold-body{border-top:1px solid var(--border-color,#c8d0d6);display:grid;gap:10px;min-width:0;justify-items:start}
 .fold-bar{display:flex;align-items:center;min-width:0;background:var(--diary-fold-bg)}
 .fold-bar > .fold-toggle[aria-expanded="true"]{width:auto;flex:none}
+.line-bar{--diary-fold-bg:#e1f5fe;border-bottom:1px solid #b3e5fc}
+.line-bar .fold-toggle{color:#1e293b}
+.line-bar .fold-toggle:hover{background:#cbeffb}
 .record-bar > input{flex:1;min-width:0;margin-inline-end:12px}
 .fold-toggle{display:flex;align-items:center;gap:8px;width:100%;min-width:0;padding:8px 12px;border:0;
   color:#fff;background:var(--diary-fold-bg);font:inherit;text-align:left;cursor:pointer}
@@ -515,6 +510,7 @@ onBeforeUnmount(() => {
 .record-heading .detail-value{padding:4px 6px}
 .record-heading .record-project{flex:1 0 min(100%,240px);min-width:0}
 .record-project input{width:100%}
+.record-hours input,.record-count input{text-align:center}
 .record-hours input{width:4.5em}
 .record-count input{width:5em}
 .btn-add-row{background:#2563eb;color:#fff}

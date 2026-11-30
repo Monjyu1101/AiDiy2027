@@ -12,6 +12,20 @@ export interface 日誌添付 {
   ファイル名: string;
   base64内容: string;
 }
+export interface 日誌一覧添付 {
+  行番号: number;
+  添付番号: number;
+  ファイル名: string;
+  画像: boolean;
+}
+export interface 日誌添付対象 extends 日誌一覧添付 {
+  日誌日付: string;
+  利用者ID: string;
+  作業ID: number;
+}
+export type 日誌一覧作業 = Pick<日誌記録, '作業ID' | 'プロジェクト' | '作業タイトル' | '作業時間' | '新規更新ファイル数'> & {
+  添付: 日誌一覧添付[];
+};
 export interface 日誌明細 {
   行番号: number;
   作業内容: string;
@@ -29,7 +43,7 @@ export interface 日誌 extends 日誌見出し { 記録: 日誌記録[]; 更新
 export interface 日誌一覧 {
   items: (日誌見出し & {
     記録件数: number;
-    作業一覧: Pick<日誌記録, '作業ID' | 'プロジェクト' | '作業タイトル' | '作業時間' | '新規更新ファイル数'>[];
+    作業一覧: 日誌一覧作業[];
   })[];
   total: number;
   limit: number | null;
@@ -39,12 +53,17 @@ export interface 日誌一覧候補 {
   利用者: { 利用者ID: string; 利用者名: string }[];
   プロジェクト: string[];
 }
-type 操作名 = '利用者候補' | '一覧検索' | '一覧候補' | '取得' | '登録' | '変更' | '削除';
+type 操作名 = '利用者候補' | '一覧検索' | '一覧候補' | '取得' | '添付取得' | '登録' | '変更' | '削除';
 
 export async function 日誌操作<T>(操作: 操作名, body: object = {}): Promise<T> {
   const { data } = await apiClient.post<{status: string; message: string; data: T}>('/apps/T日誌/' + 操作, body);
   if (data.status !== 'OK') throw new Error(data.message || `日誌の${操作}に失敗しました。`);
   return data.data;
+}
+
+export function 日誌添付取得(添付: 日誌添付対象, 縮小 = false) {
+  const { 日誌日付, 利用者ID, 作業ID, 行番号, 添付番号, ファイル名 } = 添付;
+  return 日誌操作<日誌添付 & { MIME: string }>('添付取得', { 日誌日付, 利用者ID, 作業ID, 行番号, 添付番号, ファイル名, 縮小 });
 }
 
 export function エラー表示(error: unknown, message: string): string {

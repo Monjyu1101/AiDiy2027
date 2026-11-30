@@ -10,11 +10,13 @@ import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, closing
+from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from fastapi.testclient import TestClient
+from PIL import Image
 from sqlalchemy import URL, create_engine, inspect
 from sqlalchemy.orm import sessionmaker
 
@@ -430,7 +432,7 @@ class 日誌Tests(unittest.TestCase):
         self.assertEqual([w["プロジェクト"] for w in all_rows[1]["作業一覧"]], ["D:/project-c", ""])
         self.assertEqual([w["作業タイトル"] for w in work], ["作業メモ", "見出しだけ"])
         self.assertEqual([w["新規更新ファイル数"] for w in work], [0, None])
-        self.assertEqual(set(work[0]), {"作業ID", "プロジェクト", "作業タイトル", "作業時間", "新規更新ファイル数"})
+        self.assertEqual(set(work[0]), {"作業ID", "プロジェクト", "作業タイトル", "作業時間", "新規更新ファイル数", "添付"})
         self.assertEqual(items(プロジェクト="C:/project-b")[0]["作業一覧"], work[1:])
         self.assertEqual([r["利用者ID"] for r in items(利用者ID="two")], ["two"])
         self.assertEqual([r["利用者ID"] for r in items(プロジェクト="D:/project-c", キーワード="画像.png")], ["two"])
@@ -445,6 +447,41 @@ class 日誌Tests(unittest.TestCase):
         for endpoint in ("一覧検索", "一覧候補"):
             self.assertEqual(self.call(endpoint, {}, user=None).status_code, 401)
             self.assertEqual(self.call(endpoint, {}, user="internal").status_code, 403)
+
+    def test_一覧添付はメタデータのみ_原本と縮小画像を取得(self):
+        photo = BytesIO()
+        Image.new("RGB", (640, 480), "orange").save(photo, "JPEG")
+        encoded = base64.b64encode(photo.getvalue()).decode()
+        body = sample()
+        body["記録"][0]["明細"][1]["添付"] = [
+            {"ファイル名": "試験.jpg", "base64内容": encoded},
+            {"ファイル名": "説明.svg", "base64内容": "PHN2Zz48L3N2Zz4="},
+        ]
+        self.assertEqual(self.call("登録", body).json()["status"], "OK")
+        result = self.call("一覧検索", {"キーワード": "説明.svg"})
+        self.assertNotIn(encoded, result.text)
+        self.assertNotIn("base64内容", result.text)
+        work, = result.json()["data"]["items"][0]["作業一覧"]
+        self.assertEqual(work["添付"], [
+            {"行番号": 2, "添付番号": 1, "ファイル名": "試験.jpg", "画像": True},
+            {"行番号": 2, "添付番号": 2, "ファイル名": "説明.svg", "画像": False},
+        ])
+        req = {"日誌日付": DATE, "利用者ID": "one", "作業ID": work["作業ID"],
+               "行番号": 2, "添付番号": 1, "ファイル名": "試験.jpg"}
+        original = self.call("添付取得", req, user="two")
+        self.assertEqual(original.headers["Cache-Control"], "no-store")
+        self.assertEqual(original.json()["data"]["base64内容"], encoded)
+        thumb = self.call("添付取得", {**req, "縮小": True}).json()["data"]
+        self.assertEqual(thumb["MIME"], "image/png")
+        with Image.open(BytesIO(base64.b64decode(thumb["base64内容"]))) as image:
+            self.assertEqual(image.size, (213, 160))
+        for wrong in ({"利用者ID": "two"}, {"日誌日付": "2026-11-25"}, {"添付番号": 3}, {"ファイル名": "古い名前.jpg"}):
+            self.assertEqual(self.call("添付取得", {**req, **wrong}).json()["error"]["code"], "ATTACHMENT_NOT_FOUND")
+        svg = {**req, "添付番号": 2, "ファイル名": "説明.svg"}
+        self.assertEqual(self.call("添付取得", svg).json()["data"]["MIME"], "application/octet-stream")
+        self.assertEqual(self.call("添付取得", {**svg, "縮小": True}).json()["error"]["code"], "PREVIEW_UNAVAILABLE")
+        for user, status in ((None, 401), ("internal", 403), ("off", 403)):
+            self.assertEqual(self.call("添付取得", req, user=user).status_code, status)
 
     def test_部分操作_不正添付と空の新規を保存しない(self):
         bad = self.call("作業登録", {"日誌日付": DATE, "作業タイトル": "   "}).json()
