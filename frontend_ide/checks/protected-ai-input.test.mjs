@@ -22,7 +22,8 @@ test('Navi・AI検索・解析・固定 Task/Team は保護入力で AI を起�
  if(process.platform==='win32')path=path.replaceAll('\\','/').toLowerCase();
  const settings=join(dir,createHash('sha256').update(path).digest('hex')+'.json');
  const secret='fixture-only-production-value';
- writeFileSync(settings,JSON.stringify({形式:1,更新版:'fixture',文字列:[{id:'1',値:secret}]}));
+ writeFileSync(settings,JSON.stringify({形式:1,更新版:'fixture',文字列:[{id:'1',ラベル:'試験ルール',値:secret}]}));
+ const warning='試験ルールの保護文字列が含まれています。AIへの送信は出来ません。';
  const calls=[];
  const options={state:()=>({active:true,mode:'online',startedAt:1,connected:true}),runAgent:async arg=>{calls.push(arg);}};
  const navi=createNavigation(project,{...options,stateRoot:join(project,'nav'),modelFile:join(project,'nav-model.json')});
@@ -32,10 +33,10 @@ test('Navi・AI検索・解析・固定 Task/Team は保護入力で AI を起�
   ()=>navi.start('目標 '+secret),()=>search.start('検索 '+secret),
   ()=>file.start('source.txt','解析 '+secret),
   ()=>browser.start('http://localhost:3000/form','題名 '+secret),
- ])await assert.rejects(start,error=>error.message.includes('保護文字列が含まれています')&&!error.message.includes(secret));
+ ])await assert.rejects(start,error=>error.message===warning&&!error.message.includes(secret));
  const fixed=createFixedProject(project);
- assert.throws(()=>fixed.validate('/task/タスク要求/AI登録',{プロジェクト:project,要求内容:secret}),/保護文字列が含まれています/);
- assert.throws(()=>fixed.validate('/team/依頼/登録',{プロジェクト:project,要求内容:secret}),/保護文字列が含まれています/);
+ assert.throws(()=>fixed.validate('/task/タスク要求/AI登録',{プロジェクト:project,要求内容:secret}),{message:warning});
+ assert.throws(()=>fixed.validate('/team/依頼/登録',{プロジェクト:project,要求内容:secret}),{message:warning});
  assert.equal(calls.length,0);
  assert.equal(existsSync(join(project,'temp')),false);
  const safe=await search.start('テスト用の未登録値');

@@ -45,7 +45,7 @@ function core(defaultSettings = {}, extraModels = {}) {
         const output = sockets.findLast(socket => socket.channel === '1' && socket.session === this.session && socket.readyState === 1);
         queueMicrotask(() => {
           if (protectedInput && packet.メッセージ内容.includes(protectedInput)) {
-            this.emit({ メッセージ識別: 'error', エラーコード: 'PROTECTED_INPUT', メッセージ内容: '保護文字列が含まれています。', 入力要求ID: packet.入力要求ID });
+            this.emit({ メッセージ識別: 'error', エラーコード: 'PROTECTED_INPUT', メッセージ内容: '遠隔ルールの保護文字列が含まれています。AIへの送信は出来ません。', 入力要求ID: packet.入力要求ID });
             output.emit({ メッセージ識別: 'output_end', 実行中: false, navigationRequestId: packet.navigationRequestId, navigationStatus: 'failed' });
             return;
           }

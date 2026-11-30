@@ -105,7 +105,7 @@ class PassthroughTests(unittest.TestCase):
             project.mkdir()
             _, file = aidiy_security._module.プロジェクト識別(project)
             aidiy_security._module.保存(file, [
-                {"id": "1", "値": "192.0.2.11"}, {"id": "2", "値": "prod-fixture-key"},
+                {"id": "1", "ラベル": "接続先", "値": "192.0.2.11"}, {"id": "2", "ラベル": "鍵", "値": "prod-fixture-key"},
             ])
             transcript = [{"role": "user", "content": "192.0.2.11 prod-fixture-key test-fixture-key"}]
             provider = SimpleNamespace(provider="fixture", base_url="https://fixture.invalid", session_id="fixture")
@@ -113,7 +113,7 @@ class PassthroughTests(unittest.TestCase):
                 return {"messages": messages}
             with patch.object(Path, "cwd", return_value=project), patch.object(helpers, "_build_api_kwargs_for_mode", fake_builder):
                 wire = helpers.build_api_kwargs(provider, transcript)
-            self.assertEqual(wire["messages"][0]["content"], "********** **************** test-fixture-key")
+            self.assertEqual(wire["messages"][0]["content"], "*****接続先は保護されています***** *****鍵は保護されています***** test-fixture-key")
             self.assertTrue(transcript[0]["content"].startswith("192.0.2.11 "))
 
 

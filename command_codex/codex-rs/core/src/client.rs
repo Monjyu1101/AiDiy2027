@@ -1331,8 +1331,8 @@ impl ModelClient {
             .map(crate::aidiy_security::values)
             .transpose()?
             .unwrap_or_default();
-        crate::aidiy_security::protect_items(&mut input, &protected);
-        let instructions = crate::aidiy_security::redact(&prompt.base_instructions.text, &protected);
+        crate::aidiy_security::protect_items(&mut input, &protected)?;
+        let instructions = crate::aidiy_security::redact(&prompt.base_instructions.text, &protected)?;
         if !self.reasoning_effort_override_enabled(model_info) {
             // Unsupported models and disabled overrides must also accept saved history.
             // Filter only the request copy; persisted history remains unchanged.
@@ -1363,7 +1363,7 @@ impl ModelClient {
                 let mut tools = create_tools_json_for_responses_lite(&prompt.tools)?;
                 if !protected.is_empty() {
                     for tool in &mut tools {
-                        crate::aidiy_security::protect_descriptions(tool, &protected);
+                        crate::aidiy_security::protect_descriptions(tool, &protected)?;
                     }
                 }
                 prefix.push(ResponseItem::AdditionalTools {
@@ -1381,7 +1381,7 @@ impl ModelClient {
         } else {
             let mut tools = codex_tools::create_tools_json_for_responses_api(&prompt.tools)?;
             for tool in &mut tools {
-                crate::aidiy_security::protect_descriptions(tool, &protected);
+                crate::aidiy_security::protect_descriptions(tool, &protected)?;
             }
             let serialized = Arc::<serde_json::value::RawValue>::from(
                 serde_json::value::to_raw_value(&tools)?,
@@ -1452,7 +1452,7 @@ impl ModelClient {
         if let Some(schema) = &mut output_schema
             && !protected.is_empty()
         {
-            crate::aidiy_security::protect_descriptions(schema, &protected);
+            crate::aidiy_security::protect_descriptions(schema, &protected)?;
         }
         let text = create_text_param_for_request(
             verbosity,

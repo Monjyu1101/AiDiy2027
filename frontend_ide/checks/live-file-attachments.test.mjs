@@ -204,10 +204,10 @@ for (const host of [false, true]) test(`Live: 保護入力で拒否された下�
   assert.ok(event.packet.入力要求ID);
   assert.equal(event.packet.メッセージ内容, draft);
   assert.equal(f.data.prompt.value, '');
-  event.socket.emit({ メッセージ識別: 'error', メッセージ内容: '保護文字列が含まれています。',
+  event.socket.emit({ メッセージ識別: 'error', メッセージ内容: '試験ルールの保護文字列が含まれています。AIへの送信は出来ません。',
     セッションID: f.session(), エラーコード: 'PROTECTED_INPUT', 入力要求ID: event.packet.入力要求ID });
   assert.equal(f.data.prompt.value, draft);
-  assert.match(f.data.error.value, /保護文字列が含まれています/);
+  assert.equal(f.data.error.value, '試験ルールの保護文字列が含まれています。AIへの送信は出来ません。');
   assert.equal(f.data.messages.value.length, 0);
   f.data.prompt.value = '安全な入力'; f.data.submit();
   const safe = f.sent.findLast(item => item.packet.メッセージ識別 === 'input_text').packet;

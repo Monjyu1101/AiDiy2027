@@ -529,7 +529,7 @@ def _フォルダ参照ダイアログ表示(初期パス: Optional[str]) -> str
     root.update()
     try:
         selected_dir = filedialog.askdirectory(
-            title="CODE_BASE_PATH を選択",
+            title="フォルダを選択",
             initialdir=resolved_initial_dir if os.path.isdir(resolved_initial_dir) else プロジェクトルート,
             mustexist=True,
             parent=root,

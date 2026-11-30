@@ -113,7 +113,7 @@ pub(crate) async fn stream(
         "provider": provider,
         "model": model,
         "project": cwd,
-        "prompt": crate::aidiy_security::redact(&text, &protected),
+        "prompt": crate::aidiy_security::redact(&text, &protected)?,
         "mode": mode,
     });
     let request =

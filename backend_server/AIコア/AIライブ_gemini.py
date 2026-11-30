@@ -9,7 +9,7 @@
 # https://github.com/monjyu1101/AiDiy2027
 # -------------------------------------------------------------------------
 
-from aidiy_security import JSONテキスト保護, 保護, 保護文字列, 伏せ字, ツール説明保護
+from aidiy_security import JSONテキスト保護, 保護, 保護エラー, 保護文字列, 伏せ字, ツール説明保護
 from log_config import get_logger
 logger = get_logger(__name__)
 
@@ -383,8 +383,11 @@ class LiveAI:
             )
             return True
             
+        except 保護エラー as e:
+            self._logger.warning("テキスト送信中止: %s", e)
+            return False
         except Exception as e:
-            self._logger.error(f"テキスト送信:エラー text={text[:30] if text else 'None'} error={e}")
+            self._logger.error(f"テキスト送信:エラー {e}")
             self._エラーフラグ制限設定(f"テキスト送信エラー: {e}")
             return False
     

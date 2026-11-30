@@ -341,8 +341,11 @@ class LiveAI:
             pass
             return True
             
+        except 保護エラー as e:
+            self._logger.warning("テキスト送信中止: %s", e)
+            return False
         except Exception as e:
-            self._logger.error(f"テキスト送信:エラー text={text[:30] if text else 'None'} error={e}")
+            self._logger.error(f"テキスト送信:エラー {e}")
             self._エラーフラグ制限設定(f"テキスト送信エラー: {e}")
             return False
     
@@ -1065,6 +1068,8 @@ class LiveAI:
                         session_config["tool_choice"] = "auto"
                         # logger.info(f"ツール定義追加: {len(tools)}個")
                         pass
+                except 保護エラー:
+                    raise
                 except Exception as e:
                     self._logger.warning(f"ツール呼び出し機能取得エラー: {e}")
 
@@ -1081,7 +1086,8 @@ class LiveAI:
             return {
                 "type": "realtime",
                 "output_modalities": ["audio"],
-                "instructions": "あなたは、美しい日本語を話す賢いAIアシスタントです。",
+                "instructions": 保護("あなたは、美しい日本語を話す賢いAIアシスタントです。",
+                                 getattr(self, "保護プロジェクト", lambda: None)()),
                 "audio": {
                     "input": {
                         "format": {"type": "audio/pcm", "rate": self.input_rate},

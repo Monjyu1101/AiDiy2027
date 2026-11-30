@@ -21,8 +21,8 @@ class 保護エラー(ValueError):
 
 
 class 保護文字列あり(保護エラー):
-    def __init__(self) -> None:
-        super().__init__("保護文字列が含まれています。該当箇所を削除してから送信してください。")
+    def __init__(self, label: str) -> None:
+        super().__init__(f"{label}の保護文字列が含まれています。AIへの送信は出来ません。")
 
 
 def プロジェクト識別(フォルダ: str | Path) -> tuple[str, Path]:
@@ -110,91 +110,122 @@ def 保存(path: Path, rows: list[dict]) -> dict:
     return data
 
 
-def 伏せ字(text: str, values: tuple[str, ...]) -> str:
-    """重なった一致も元の文字列で判定し、Unicode 文字数分の * にする。"""
+def 保護マーカー(label: str) -> str:
+    return f"*****{label}は保護されています*****"
+
+
+def 有効なラベル(label: object) -> bool:
+    return isinstance(label, str) and len(label) <= 120 and 有効な値(label)
+
+
+def マーカーに保護値あり(rows: list[dict]) -> bool:
+    needles = {row["値"] for row in rows}
+    return any(needle in 保護マーカー(row["ラベル"]) for row in rows for needle in needles)
+
+
+def 伏せ字(text: str, values: dict[str, str]) -> str:
+    """重なった一致は一つにまとめ、最初（同位置なら最長）のラベルを表示する。"""
     matches = []
-    for value in values:
-        if not value:
-            continue
+    for value, label in values.items():
         start = text.find(value)
         if start < 0:
             continue
         first, end = start, start + len(value)
         while (start := text.find(value, start + 1)) >= 0:
-            if start > end:
-                matches.append((first, end))
+            if start >= end:
+                matches.append((first, end, len(value), label))
                 first = start
             end = start + len(value)
-        matches.append((first, end))
+        matches.append((first, end, len(value), label))
     if not matches:
         return text
-    matches.sort()
+    matches.sort(key=lambda match: (match[0], -match[2]))
     chunks = []
     cursor = 0
-    start, end = matches[0]
-    for next_start, next_end in matches[1:]:
-        if next_start <= end:
+    start, end, _, label = matches[0]
+    for next_start, next_end, _, next_label in matches[1:]:
+        if next_start < end:
             end = max(end, next_end)
         else:
-            chunks.extend((text[cursor:start], "*" * (end - start)))
+            chunks.extend((text[cursor:start], 保護マーカー(label)))
             cursor = end
-            start, end = next_start, next_end
-    chunks.extend((text[cursor:start], "*" * (end - start), text[end:]))
-    return "".join(chunks)
+            start, end, label = next_start, next_end, next_label
+    chunks.extend((text[cursor:start], 保護マーカー(label), text[end:]))
+    result = "".join(chunks)
+    if any(value in result for value in values):
+        raise 保護エラー("保護ラベルによる置換後に保護値が残るため、要求を送信していません。")
+    return result
 
 
-def 保護文字列(フォルダ: str | Path | None) -> tuple[str, ...]:
+def 保護文字列(フォルダ: str | Path | None) -> dict[str, str]:
     if not フォルダ:
         フォルダ = Path.cwd()
     _, path = プロジェクト識別(Path(フォルダ).absolute())
-    return tuple(row["値"] for row in 読込(path)["文字列"] if not row.get("無効", False))
+    rows = 読込(path)["文字列"]
+    if any(not 有効なラベル(row.get("ラベル")) for row in rows) or マーカーに保護値あり(rows):
+        raise 保護エラー("保護設定のラベルが未入力または不正です。要求は送信していません。")
+    return {row["値"]: row["ラベル"] for row in rows if not row.get("無効", False)}
+
+
+def _一致を拒否(values: dict[str, str], *texts: str | None) -> None:
+    # 複数の一致があるときは登録順の先頭を案内する。
+    for value, label in values.items():
+        if any(value in text for text in texts if isinstance(text, str)):
+            raise 保護文字列あり(label)
 
 
 def 依頼保護検査(フォルダ: str | Path | None, *本文: str | None) -> None:
     """AI 受付時に、本文を返さずまとめて拒否する。既定プロジェクトは呼び出し側で解決する。"""
     if not フォルダ or not Path(フォルダ).is_dir():
         return
-    values = 保護文字列(フォルダ)
-    if any(value in text for text in 本文 if isinstance(text, str) for value in values):
-        raise 保護文字列あり()
+    _一致を拒否(保護文字列(フォルダ), *本文)
 
 
 def 保護(text: str, フォルダ: str | Path | None, *, 拒否: bool = False) -> str:
     if not isinstance(text, str):
         raise 保護エラー("依頼文は文字列で指定してください。")
     values = 保護文字列(フォルダ)
-    if 拒否 and any(value in text for value in values):
-        raise 保護文字列あり()
+    if 拒否:
+        _一致を拒否(values, text)
     return 伏せ字(text, values)
 
 
-def _JSON値保護(data: Any, values: tuple[str, ...]) -> Any:
+def _JSON値保護(data: Any, values: dict[str, str]) -> Any:
     # ツール引数はプロバイダーの封筒ではないので、name 等も普通の値として扱う。
     if isinstance(data, str):
         return 伏せ字(data, values)
     if isinstance(data, list):
         return [_JSON値保護(item, values) for item in data]
     if isinstance(data, dict):
-        return {伏せ字(k, values): _JSON値保護(v, values) for k, v in data.items()}
+        result = {}
+        for key, value in data.items():
+            masked = 伏せ字(key, values)
+            if masked in result:
+                raise 保護エラー("置換後の JSON に同じ項目名ができるため、要求を送信していません。")
+            result[masked] = _JSON値保護(value, values)
+        return result
     return data
 
 
-def JSONテキスト保護(text: str, values: tuple[str, ...]) -> str:
+def JSONテキスト保護(text: str, values: dict[str, str]) -> str:
     if not values:
         return text
     try:
         data = json.loads(text)
-        masked = _JSON値保護(data, values)
     except RecursionError:
         raise 保護エラー("保護対象の JSON が深すぎるため、送信できません。") from None
     except ValueError:
         return 伏せ字(text, values)
     if not isinstance(data, (dict, list, str)):
         return 伏せ字(text, values)
+    try:
+        masked = _JSON値保護(data, values)
+    except RecursionError:
+        raise 保護エラー("保護対象の JSON が深すぎるため、送信できません。") from None
     return json.dumps(masked, ensure_ascii=True) if masked != data else text
 
 
-def テキスト値保護(data: Any, values: tuple[str, ...], *, key: str = "", tool_result: bool = False) -> Any:
+def テキスト値保護(data: Any, values: dict[str, str], *, key: str = "", tool_result: bool = False) -> Any:
     """送信コピーの文字列を置換。プロトコル識別子・添付バイトは対象外。"""
     if not values:
         return data
@@ -230,7 +261,7 @@ def テキスト値保護(data: Any, values: tuple[str, ...], *, key: str = "", 
     return data
 
 
-def ツール説明保護(data: Any, values: tuple[str, ...]) -> Any:
+def ツール説明保護(data: Any, values: dict[str, str]) -> Any:
     """ツール名や引数の契約は維持し、AI が読む説明文だけを伏せる。"""
     if not values:
         return data

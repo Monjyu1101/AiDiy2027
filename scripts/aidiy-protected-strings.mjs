@@ -10,6 +10,8 @@ function missing(err) {
 	return err?.code === "ENOENT";
 }
 
+export const protectedMarker = label => `*****${label}は保護されています*****`;
+
 export function readProtectedStrings(cwd, home = homedir()) {
 	try {
 		let key = realpathSync.native(cwd);
@@ -24,22 +26,22 @@ export function readProtectedStrings(cwd, home = homedir()) {
 			if (lstatSync(folder).isSymbolicLink()) throw new Error();
 			const meta = lstatSync(file);
 			if (meta.isSymbolicLink()) throw new Error();
-			if (!meta.isFile() || meta.size > limit) return [];
+			if (!meta.isFile() || meta.size > limit) return new Map();
 		} catch (err) {
-			if (missing(err)) return [];
+			if (missing(err)) return new Map();
 			throw err;
 		}
 		let fd;
 		try {
 			fd = openSync(file, "r");
 		} catch (err) {
-			if (missing(err)) return [];
+			if (missing(err)) return new Map();
 			throw err;
 		}
 		let raw;
 		try {
 			const meta = fstatSync(fd);
-			if (!meta.isFile() || meta.size > limit) return [];
+			if (!meta.isFile() || meta.size > limit) return new Map();
 			raw = Buffer.alloc(meta.size + 1);
 			let size = 0;
 			while (size < raw.length) {
@@ -47,37 +49,49 @@ export function readProtectedStrings(cwd, home = homedir()) {
 				if (!bytes) break;
 				size += bytes;
 			}
-			if (size !== meta.size) return [];
+			if (size !== meta.size) return new Map();
 			raw = raw.subarray(0, size);
 		} finally {
 			closeSync(fd);
 		}
+		let rows;
 		try {
 			const data = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw));
-			if (data.形式 !== 1 || typeof data.更新版 !== "string" || !Array.isArray(data.文字列) || data.文字列.length > 128) return [];
+			if (data.形式 !== 1 || typeof data.更新版 !== "string" || !Array.isArray(data.文字列) || data.文字列.length > 128) return new Map();
 			const ids = new Set();
-			return data.文字列.flatMap(row => {
+			rows = data.文字列;
+			for (const row of rows) {
 				if (!row || typeof row.id !== "string" || ids.has(row.id) || typeof row.値 !== "string" ||
 					(Object.hasOwn(row, "無効") && typeof row.無効 !== "boolean") ||
-					!row.値.trim() || [...row.値].length > 2048 || /[\u0000\uD800-\uDFFF]/u.test(row.値)) throw new Error();
+					!row.値.trim() || [...row.値].length > 2048 || /[\u0000\uD800-\uDFFF]/u.test(row.値)) return new Map();
 				ids.add(row.id);
-				return row.無効 === true ? [] : [row.値];
-			});
+			}
 		} catch {
-			return [];
+			return new Map();
 		}
+		for (const row of rows) {
+			if (typeof row.ラベル !== "string" || !row.ラベル.trim() || [...row.ラベル].length > 120 ||
+				/[\u0000\uD800-\uDFFF]/u.test(row.ラベル) ||
+				rows.some(other => protectedMarker(row.ラベル).includes(other.値))) throw new Error(blocked);
+		}
+		return new Map(rows.filter(row => !row.無効).map(row => [row.値, row.ラベル]));
 	} catch {
 		throw new Error(blocked);
 	}
 }
 
-export const protectedInputMessage = "保護文字列が含まれています。該当箇所を削除してから送信してください。";
-
-export function containsProtectedInput(cwd, ...texts) {
-	const textsToCheck = texts.filter(text => typeof text === "string" && text.length);
-	return textsToCheck.length > 0 && readProtectedStrings(cwd).some(value => textsToCheck.some(text => text.includes(value)));
+export function protectedInputWarning(cwd, ...texts) {
+	const candidates = texts.filter(text => typeof text === "string" && text.length);
+	if (candidates.length === 0) return undefined;
+	for (const [value, label] of readProtectedStrings(cwd)) {
+		if (candidates.some(text => text.includes(value))) {
+			return `${label}の保護文字列が含まれています。AIへの送信は出来ません。`;
+		}
+	}
+	return undefined;
 }
 
 export function rejectProtectedInput(cwd, ...texts) {
-	if (containsProtectedInput(cwd, ...texts)) throw new Error(protectedInputMessage);
+	const message = protectedInputWarning(cwd, ...texts);
+	if (message) throw new Error(message);
 }

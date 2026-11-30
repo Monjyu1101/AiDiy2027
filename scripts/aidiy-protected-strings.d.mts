@@ -1,4 +1,4 @@
-export function readProtectedStrings(cwd: string, home?: string): string[];
-export const protectedInputMessage: string;
-export function containsProtectedInput(cwd: string, ...texts: unknown[]): boolean;
+export function readProtectedStrings(cwd: string, home?: string): Map<string, string>;
+export function protectedInputWarning(cwd: string, ...texts: unknown[]): string | undefined;
 export function rejectProtectedInput(cwd: string, ...texts: unknown[]): void;
+export function protectedMarker(label: string): string;

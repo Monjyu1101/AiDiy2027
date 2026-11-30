@@ -1,25 +1,44 @@
 // AiDiy の保護設定を、送信用コピーだけに適用する（認証ヘッダーや履歴は変更しない）。
 import { homedir } from "node:os";
-import { readProtectedStrings } from "../../../../../scripts/aidiy-protected-strings.mjs";
+import { protectedMarker, readProtectedStrings } from "../../../../../scripts/aidiy-protected-strings.mjs";
 
-export function redactAiDiyText(text: string, values: string[]): string {
-	let marks: Int16Array | undefined;
-	for (const value of values) {
+export function redactAiDiyText(text: string, values: Map<string, string>): string {
+	const matches: [start: number, end: number, length: number, label: string][] = [];
+	for (const [value, label] of values) {
 		if (!value) continue;
-		for (let at = text.indexOf(value); at >= 0; at = text.indexOf(value, at + 1)) {
-			marks ??= new Int16Array(text.length + 1);
-			marks[at] = (marks[at] ?? 0) + 1;
-			marks[at + value.length] = (marks[at + value.length] ?? 0) - 1;
+		let first = text.indexOf(value);
+		if (first < 0) continue;
+		let end = first + value.length;
+		for (let at = text.indexOf(value, first + 1); at >= 0; at = text.indexOf(value, at + 1)) {
+			if (at >= end) {
+				matches.push([first, end, value.length, label]);
+				first = at;
+			}
+			end = at + value.length;
+		}
+		matches.push([first, end, value.length, label]);
+	}
+	matches.sort((a, b) => a[0] - b[0] || b[2] - a[2]);
+	const first = matches[0];
+	if (!first) return text;
+	let [start, end, , label] = first;
+	let cursor = 0;
+	const chunks: string[] = [];
+	for (let i = 1; i < matches.length; i++) {
+		const [nextStart, nextEnd, , nextLabel] = matches[i]!;
+		if (nextStart < end) end = Math.max(end, nextEnd);
+		else {
+			chunks.push(text.slice(cursor, start), protectedMarker(label));
+			cursor = end;
+			[start, end, label] = [nextStart, nextEnd, nextLabel];
 		}
 	}
-	if (!marks) return text;
-	let active = 0;
-	let i = 0;
-	return Array.from(text, char => {
-		active += marks?.[i] ?? 0;
-		i += char.length;
-		return active ? "*" : char;
-	}).join("");
+	chunks.push(text.slice(cursor, start), protectedMarker(label), text.slice(end));
+	const result = chunks.join("");
+	for (const value of values.keys()) {
+		if (value && result.includes(value)) throw new Error("保護ラベルによる置換後に保護値が残るため、要求を送信していません。");
+	}
+	return result;
 }
 
 const opaque = new Set(["type", "role", "id", "name", "model", "provider", "call_id", "tool_call_id", "tool_use_id", "toolUseId", "mimeType",
@@ -27,22 +46,29 @@ const opaque = new Set(["type", "role", "id", "name", "model", "provider", "call
 	"encrypted_function_args", "signature", "thoughtSignature", "thinkingSignature"]);
 export function protectAiDiyPayload<T>(payload: T, cwd: string, home = homedir()): T {
 	const values = readProtectedStrings(cwd, home);
-	if (!values.length) return payload;
+	if (!values.size) return payload;
 	function redactJson(value: unknown): unknown {
 		if (typeof value === "string") return redactAiDiyText(value, values);
 		if (Array.isArray(value)) return value.map(redactJson);
 		if (!value || typeof value !== "object" || Object.getPrototypeOf(value) !== Object.prototype) return value;
-		return Object.fromEntries(Object.entries(value).map(([key, item]) => [redactAiDiyText(key, values), redactJson(item)]));
+		const entries = Object.entries(value).map(([key, item]) => [redactAiDiyText(key, values), redactJson(item)] as const);
+		if (new Set(entries.map(([key]) => key)).size !== entries.length) {
+			throw new Error("置換後の JSON に同じ項目名ができるため、要求を送信していません。");
+		}
+		return Object.fromEntries(entries);
 	}
 	function redactJsonText(text: string): string {
+		let parsed: unknown;
 		try {
-			const parsed: unknown = JSON.parse(text);
-			if (typeof parsed === "string" || (parsed !== null && typeof parsed === "object")) {
-				const original = JSON.stringify(parsed);
-				const masked = JSON.stringify(redactJson(parsed));
-				return masked === original ? text : masked;
-			}
-		} catch { /* Plain text or malformed JSON: protect the visible text. */ }
+			parsed = JSON.parse(text);
+		} catch {
+			return redactAiDiyText(text, values);
+		}
+		if (typeof parsed === "string" || (parsed !== null && typeof parsed === "object")) {
+			const original = JSON.stringify(parsed);
+			const masked = JSON.stringify(redactJson(parsed));
+			return masked === original ? text : masked;
+		}
 		return redactAiDiyText(text, values);
 	}
 	function redact(value: unknown, scope = ""): unknown {

@@ -399,7 +399,7 @@ mod job {
     /// Serializes filtered stage-1 memory items for prompt inclusion.
     pub(super) fn serialize_filtered_rollout_response_items(
         items: &[RolloutItem],
-        protected: &[String],
+        protected: &[(String, String)],
     ) -> codex_protocol::error::Result<String> {
         let mut filtered = items
             .iter()
@@ -421,7 +421,7 @@ mod job {
                 | RolloutItem::EventMsg(_) => None,
             })
             .collect::<Vec<_>>();
-        codex_core::aidiy_protect_items(&mut filtered, protected);
+        codex_core::aidiy_protect_items(&mut filtered, protected)?;
         let serialized = serde_json::to_string(&filtered).map_err(|err| {
             CodexErr::InvalidRequest(format!("failed to serialize rollout memory: {err}"))
         })?;
@@ -687,13 +687,13 @@ mod tests {
                     internal_chat_message_metadata_passthrough: None,
                 }
                 .into(),
-            )], &["test-key".into()])
+            )], &[("test-key".into(), "テスト鍵".into())])
             .expect("serialize");
 
         assert!(!serialized.contains("sk-abcdefghijklmnopqrstuvwxyz123456"));
         assert!(serialized.contains("[REDACTED_SECRET]"));
         assert!(!serialized.contains("u002dkey"));
-        assert!(serialized.contains("********"));
+        assert!(serialized.contains("*****テスト鍵は保護されています*****"));
     }
 
     #[test]
