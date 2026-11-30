@@ -1,20 +1,33 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import apiClient from '../../api/client'
 import { useAuthStore } from '../../stores/auth'
+import { qConfirm } from '../../utils/qAlert'
+import { 画面遷移先 } from '../../utils/画面遷移先'
 
 type 保存済み = { id: string; 文字数: number; 無効: boolean }
 type 行 = 保存済み | { 値: string; 無効: boolean }
 type 設定 = { プロジェクトパス: string; 更新版: string; 文字列: 保存済み[] }
 
 const auth = useAuthStore()
+const route = useRoute()
+const router = useRouter()
+const メニュー先 = computed(() => 画面遷移先(router, route.query.URLメニュー) || '/C管理')
+const 戻り先 = computed(() => 画面遷移先(router, route.query.URL戻り先))
 const フォルダ = ref('')
 const 読込済み = ref<設定>()
 const 行一覧 = ref<行[]>([])
 const 処理中 = ref(false)
 const 状態 = ref('')
 const エラー = ref('')
-const 保存可能 = computed(() => 読込済み.value?.プロジェクトパス === フォルダ.value &&
+const 選択済み = computed(() => 読込済み.value?.プロジェクトパス === フォルダ.value)
+const 未保存 = computed(() => {
+  const 保存行 = 読込済み.value?.文字列
+  return !!保存行 && (保存行.length !== 行一覧.value.length || 行一覧.value.some((行, i) =>
+    !('id' in 行) || 行.id !== 保存行[i]?.id || 行.無効 !== 保存行[i]?.無効))
+})
+const 保存可能 = computed(() => 選択済み.value &&
   行一覧.value.every(行 => 'id' in 行 || (行.値.trim() && [...行.値].length <= 2048)))
 
 function 反映(設定: 設定) {
@@ -31,6 +44,8 @@ async function 実行(保存する: boolean) {
   状態.value = ''
   エラー.value = ''
   try {
+    if (!保存する && 未保存.value &&
+      !await qConfirm('未保存の変更を破棄して読み込みますか？')) return
     const { data } = await apiClient.post('/core/A保護/' + (保存する ? '保存' : '取得'),
       保存する ? {
         プロジェクトパス: project, 更新版: 読込済み.value?.更新版,
@@ -47,72 +62,115 @@ async function 実行(保存する: boolean) {
 }
 
 function フォルダ変更() {
-  読込済み.value = undefined
-  行一覧.value = []
   状態.value = ''
   エラー.value = ''
 }
+
+onBeforeRouteLeave(() => {
+  if (!auth.isAuthenticated) return true
+  if (処理中.value) return false
+  return !未保存.value || qConfirm('未保存の変更を破棄して移動しますか？')
+})
+function ページ離脱(event: BeforeUnloadEvent) {
+  if (!未保存.value) return
+  event.preventDefault()
+  event.returnValue = true
+}
+onMounted(() => window.addEventListener('beforeunload', ページ離脱))
+onBeforeUnmount(() => window.removeEventListener('beforeunload', ページ離脱))
 </script>
 
 <template>
-  <section class="画面">
-    <header>
-      <h2>【 A保護 ／ 編集 】</h2>
-      <router-link to="/C管理">メニュー</router-link>
-    </header>
-    <p v-if="!auth.isAdmin">システム管理者のみ操作できます。</p>
-    <template v-else>
-      <p>本番 DB の IP アドレスやパスワードなど、AI に渡さない文字列を登録できます。
-        一致した文字列だけを同じ文字数の「*」に置き換えます。</p>
-      <form class="行" @submit.prevent="実行(false)">
-        <label for="project-folder">プロジェクト</label>
-        <input id="project-folder" v-model="フォルダ" type="text" autocomplete="off"
-          :disabled="処理中" placeholder="サーバー上の絶対フォルダパス" @input="フォルダ変更" />
-        <button type="submit" :disabled="処理中 || !フォルダ.trim()">読込</button>
-      </form>
-      <form v-if="読込済み" class="設定" autocomplete="off" @submit.prevent="実行(true)">
-        <h3>文字列</h3>
-        <p v-if="!行一覧.length">登録されている文字列はありません。</p>
-        <div v-for="(行, i) in 行一覧" :key="'id' in 行 ? 行.id : 'new-' + i" class="行">
-          <label :for="'secret-' + i">{{ i + 1 }}</label>
-          <input v-if="'id' in 行" :id="'secret-' + i" readonly type="text" :value="'登録済み（' + 行.文字数 + '文字）'" />
-          <input v-else :id="'secret-' + i" v-model="行.値" type="password" autocomplete="new-password"
-            spellcheck="false" :disabled="処理中" placeholder="保護する文字列" />
-          <label class="無効切替" :for="'disabled-' + i">
-            <input :id="'disabled-' + i" v-model="行.無効" type="checkbox"
-              :disabled="処理中" :aria-label="(i + 1) + '行目を無効にする'" />
-            無効
-          </label>
-          <button type="button" :disabled="処理中" :aria-label="(i + 1) + '行目を外す'" @click="行一覧.splice(i, 1)">外す</button>
+  <div class="page-container">
+    <h2 class="page-title">
+      <span class="title-text">【 A保護 】編集</span>
+      <span class="header-actions">
+        <button type="button" class="btn-menu" :disabled="処理中" @click="router.push(メニュー先)">メニュー</button>
+        <button v-if="戻り先 && 戻り先 !== メニュー先" type="button" class="btn-return"
+          :disabled="処理中" @click="router.push(戻り先)">戻る</button>
+      </span>
+    </h2>
+
+    <div class="content editor-content">
+      <section class="section">
+        <p v-if="!auth.isAdmin" class="message-error" role="alert">システム管理者のみ操作できます。</p>
+        <div v-else class="protection-panel">
+          <p class="guide">本番 DB の IP アドレスやパスワードなど、AI に渡さない文字列を登録できます。
+            一致した文字列を同じ文字数の「*」に置き換えます。</p>
+          <form class="detail-form" @submit.prevent="実行(false)">
+            <div class="detail-row">
+              <label class="detail-label" for="project-folder">プロジェクト<span class="required-mark">*</span></label>
+              <div class="detail-value field-controls">
+                <input id="project-folder" v-model="フォルダ" class="detail-input" type="text" autocomplete="off"
+                  spellcheck="false" aria-required="true" :disabled="処理中"
+                  placeholder="サーバー上の絶対フォルダパス" @input="フォルダ変更" />
+                <button class="btn btn-primary compact-btn" type="submit" :disabled="処理中 || !フォルダ.trim()">読込</button>
+              </div>
+            </div>
+          </form>
+          <div class="feedback" aria-live="polite">
+            <p v-if="処理中" class="guide" role="status">処理中…</p>
+            <p v-else-if="状態" class="message-success" role="status">{{ 状態 }}</p>
+            <p v-if="エラー" class="message-error" role="alert">{{ エラー }}</p>
+          </div>
+          <p v-if="未保存" class="guide" role="status">
+            {{ 選択済み ? '未保存の変更があります。' : '読み込み済みのプロジェクトに未保存の変更があります。' }}
+          </p>
+          <form v-if="選択済み" class="detail-form secret-form" autocomplete="off" @submit.prevent="実行(true)">
+            <h3 class="section-title">保護文字列</h3>
+            <p v-if="!行一覧.length" class="guide">登録されている文字列はありません。</p>
+            <div v-for="(行, i) in 行一覧" :key="'id' in 行 ? 行.id : 'new-' + i" class="detail-row secret-row">
+              <label class="detail-label" :for="'secret-' + i">文字列 {{ i + 1 }}</label>
+              <div class="detail-value field-controls">
+                <input v-if="'id' in 行" :id="'secret-' + i" class="detail-input" readonly type="text"
+                  :value="'登録済み（' + 行.文字数 + '文字）'" />
+                <input v-else :id="'secret-' + i" v-model="行.値" class="detail-input" type="password"
+                  autocomplete="new-password" spellcheck="false" :disabled="処理中" placeholder="保護する文字列" />
+                <label class="disable-toggle" :for="'disabled-' + i">
+                  <input :id="'disabled-' + i" v-model="行.無効" type="checkbox"
+                    :disabled="処理中" :aria-label="(i + 1) + '行目を無効にする'" />
+                  無効
+                </label>
+                <button class="btn btn-danger compact-btn" type="button" :disabled="処理中"
+                  :aria-label="(i + 1) + '行目を外す'" @click="行一覧.splice(i, 1)">外す</button>
+              </div>
+            </div>
+            <div class="form-buttons">
+              <button class="btn btn-primary" type="button" :disabled="処理中 || 行一覧.length >= 128"
+                @click="行一覧.push({ 値: '', 無効: false })">＋ 文字列追加</button>
+              <button class="btn btn-success" type="submit" :disabled="処理中 || !保存可能">保存</button>
+            </div>
+            <p class="guide notes">登録済みの値は再表示されません。「無効」をチェックして保存すると一時解除でき、
+              チェックを外して保存すると再有効化できます。値を変える場合は、古い行を外して新しい値を追加してください。<br />
+              値はサーバー上の JSON に平文で保存されます。未設定や壊れた設定は置換しません。
+              画像・音声の元データ、外部 CLI の独自のファイル読み取りや DB への接続自体は制限しません。</p>
+          </form>
         </div>
-        <div class="操作">
-          <button type="button" :disabled="処理中 || 行一覧.length >= 128" @click="行一覧.push({ 値: '', 無効: false })">＋ 文字列追加</button>
-          <button class="保存" type="submit" :disabled="処理中 || !保存可能">保存</button>
-        </div>
-        <p class="注意">登録済みの値は再表示されません。「無効」をチェックして保存すると一時解除できます。
-          チェックを外して保存すると元に戻ります。値の変更は、古い行を外して新しい値を追加してください。
-          値はサーバー上の JSON に平文で保存されます。未設定や壊れた設定は置換しません。
-          画像・音声の元データ、外部 CLI の独自のファイル読み取りや、DB への接続自体は制限しません。</p>
-      </form>
-      <p v-if="状態" role="status">{{ 状態 }}</p>
-      <p v-if="エラー" role="alert">{{ エラー }}</p>
-    </template>
-  </section>
+      </section>
+    </div>
+  </div>
 </template>
 
+<style scoped src="../../assets/edit-common.css"></style>
 <style scoped>
-.画面 { max-width: 840px; margin: 0 auto; padding: 16px; }
-header, .行, .操作 { display: flex; align-items: center; gap: 8px; }
-header { justify-content: space-between; }
-.行 { margin-block: 8px; }
-.行 label { background: #dff4fc; color: #163747; border: 1px solid #90bdd0; padding: 5px 8px; }
-.行 input { min-width: 0; flex: 1; padding: 6px; }
-.行 .無効切替 { display: inline-flex; align-items: center; gap: 4px; flex: none; white-space: nowrap; padding: 3px 5px; color: #a91e29; background: #fff4f4; border-color: #d88989; }
-.行 .無効切替 input { flex: none; margin: 0; accent-color: #bd2727; }
-.設定 { border: 1px solid #b7c4ca; margin-top: 16px; padding: 12px; }
-button, header a { border: 1px solid #78919c; border-radius: 0; padding: 5px 10px; }
-button:disabled { opacity: .55; }
-.保存 { background: #1675a5; color: white; }
-.注意 { font-size: .875rem; }
-[role="alert"] { color: #bd2727; }
+.protection-panel { width: 100%; max-width: 760px; }
+.guide { margin: 0 0 8px; color: #555; font-size: 14px; }
+.section-title { margin: 12px 0 8px; padding-bottom: 5px; border-bottom: 2px solid #007bff; color: #333; font-size: 16px; }
+.detail-label { white-space: nowrap; }
+.field-controls { gap: 8px; flex-wrap: wrap; }
+.field-controls .detail-input { flex: 1 0 120px; min-width: 0; height: 28px; margin: 0; padding-block: 0; }
+.detail-input[readonly] { color: #555; background: #f8f9fa; }
+.secret-row + .secret-row { margin-top: -1px; }
+.compact-btn { padding: 4px 8px; white-space: nowrap; }
+.disable-toggle { display: inline-flex; align-items: center; gap: 4px; color: #b52a37; font-size: 14px; white-space: nowrap; cursor: pointer; }
+.disable-toggle input { width: 16px; height: 16px; padding: 0; margin: 0; accent-color: #dc3545; }
+.feedback:not(:empty) { margin-top: 8px; }
+.message-success { margin: 0 0 8px; padding: 10px; border: 1px solid #c3e6cb; background: #d4edda; color: #155724; }
+.form-buttons { flex-wrap: wrap; }
+.notes { margin-top: 10px; line-height: 1.5; }
+
+@media (max-width: 640px) {
+  .detail-label { width: 110px; }
+  .field-controls { padding-inline: 8px; }
+}
 </style>

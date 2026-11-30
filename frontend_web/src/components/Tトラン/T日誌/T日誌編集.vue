@@ -7,7 +7,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '../../../stores/auth';
 import { qConfirm } from '../../../utils/qAlert';
-import { 画面遷移先 } from './日誌画面';
+import { 画面遷移先 } from '../../../utils/画面遷移先';
 import { saveReturnMessage } from '../../../utils/listSessionState';
 import { エラー表示, 日誌操作, ローカル日付 } from './日誌API';
 import type { 日誌, 日誌明細, 日誌記録, 日誌保存, 日誌添付 } from './日誌API';
@@ -486,6 +486,7 @@ onBeforeUnmount(() => {
   </div>
 </template>
 
+<style scoped src="../../../assets/edit-common.css"></style>
 <style scoped src="./日誌.css"></style>
 <style scoped>
 .diary-editor{--diary-input-height:28px;--diary-fold-bg:#37474f}

@@ -9,7 +9,8 @@ import QTable from '../../_share/qTublerFrame.vue';
 import type { Column } from '../../../types/qTubler';
 import { エラー表示, 日誌操作, ローカル日付 } from './日誌API';
 import type { 日誌一覧, 日誌一覧候補 } from './日誌API';
-import { 日付値, 日付範囲を移動, 画面遷移先 } from './日誌画面';
+import { 日付値, 日付範囲を移動 } from './日誌画面';
+import { 画面遷移先 } from '../../../utils/画面遷移先';
 
 import { consumeReturnMessage, useListSessionState } from '../../../utils/listSessionState';
 import { qMessage } from '../../../utils/qAlert';
@@ -345,6 +346,7 @@ onMounted(() => {
   </div>
 </template>
 
+<style scoped src="../../../assets/edit-common.css"></style>
 <style scoped src="./日誌.css"></style>
 <style scoped>
 .page-container {

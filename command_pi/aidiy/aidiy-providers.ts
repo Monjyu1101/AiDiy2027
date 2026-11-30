@@ -25,7 +25,7 @@ import {
 } from "@earendil-works/pi-ai/compat";
 import { getBuiltinModels } from "@earendil-works/pi-ai/providers/all";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { codexAccessToken, grokAccessToken } from "./aidiy-oauth.ts";
+import { codexAccessToken, grokAccessToken, grokBuildInstalled, grokOAuthConfigured } from "./aidiy-oauth.ts";
 import { setAidiyModelOrder } from "../packages/coding-agent/src/core/aidiy-model-order.ts";
 import { CLI_PROVIDERS, registerCliProviders } from "./aidiy-cli.ts";
 
@@ -112,6 +112,8 @@ export function validKey(value: unknown): string | undefined {
 export function readPiModels(path = PI_MODELS_JSON): Record<string, Record<string, string>> {
 	const result: Record<string, Record<string, string>> = {};
 	for (const [section, entry] of Object.entries(readJsonFile(path))) {
+		if (section === "grok_cli" && !grokBuildInstalled()) continue;
+		if (section === "grok_oauth" && !grokOAuthConfigured()) continue;
 		const models = (entry as Json | undefined)?.models;
 		if ((!Object.hasOwn(SECTIONS, section) && !CLI_PROVIDERS.includes(section)) || !models || typeof models !== "object" || Array.isArray(models)) continue;
 		const valid = Object.entries(models as Json).filter(
@@ -196,6 +198,12 @@ function providerAuth(id: string, section: Section) {
 		return {
 			apiKey: {
 				name: `${section.name}（${label}）`,
+				// モデル一覧の取得で OAuth トークンを更新しない。実際のリクエスト時にのみ resolve する。
+				...(section.oauth === "grok" ? {
+					async check() {
+						return grokOAuthConfigured() ? { source: label, type: "api_key" as const } : undefined;
+					},
+				} : {}),
 				async resolve({ signal }: { signal: AbortSignal }) {
 					const token = section.oauth === "codex" ? await codexAccessToken(signal) : await grokAccessToken(signal);
 					return token ? { auth: { apiKey: token }, source: label } : undefined;
@@ -219,7 +227,7 @@ export function aidiyProviders(piModels = readPiModels(), config = readAidiyConf
 	const providers = [];
 	for (const [id, models] of Object.entries(piModels)) {
 		const section = SECTIONS[id];
-		if (!section) continue;
+		if (!section || (id === "grok_oauth" && !grokOAuthConfigured())) continue;
 		const definitions = modelDefinitions(id, section, models, config);
 		const apis = [...new Set(definitions.map((model) => model.api as SupportedApi))];
 		providers.push(
@@ -281,8 +289,9 @@ export function aidiyExtension(pi: ExtensionAPI, { readOnly = false }: { readOnl
 				"           aidiy_diag でモデル一覧を取得・保存してください（python _start.py でも生成されます）。",
 		);
 	}
-	for (const provider of aidiyProviders()) pi.registerProvider(provider as never);
-	registerCliProviders(pi, AIDIY_ROOT, readPiModels(), readOnly);
+	const models = readPiModels();
+	for (const provider of aidiyProviders(models)) pi.registerProvider(provider as never);
+	registerCliProviders(pi, AIDIY_ROOT, models, readOnly);
 	if (readOnly) return;
 
 	// /model・Ctrl+P などで選んだ AiDiy モデルを保存し、次回の起動で復元する。

@@ -33,7 +33,7 @@ const auth = useAuthStore()
               マルチAI対話・WebSocket音声認識・画像生成・CodeAgentsによるコード支援
             </div>
           </a>
-          <router-link v-if="auth.isAdmin" class="menu-card menu-card-fixed" to="/A保護/編集">
+          <router-link v-if="auth.isAdmin" class="menu-card menu-card-fixed" to="/A保護/編集?URLメニュー=／C管理">
             <div class="menu-card-title"><span class="icon">A保</span>A保護</div>
             <div class="menu-card-description">プロジェクト別の AI 送信文字列保護</div>
           </router-link>

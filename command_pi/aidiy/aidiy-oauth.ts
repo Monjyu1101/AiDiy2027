@@ -9,9 +9,9 @@
 // - grok_oauth   : Grok Build CLI の `${GROK_HOME:-~/.grok}/auth.json`
 // 期限切れ（5分前）ならリフレッシュし、同じファイルへ書き戻す。トークンは表示・ログ出力しない。
 
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { accessSync, constants, existsSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { delimiter, isAbsolute, join } from "node:path";
 
 const REFRESH_SKEW_MS = 5 * 60 * 1000;
 
@@ -29,8 +29,35 @@ export function codexAuthPath(): string {
 	return join(process.env.CODEX_HOME?.trim() || join(homedir(), ".codex"), "auth.json");
 }
 
+const defaultGrokHome = () => join(homedir(), ".grok");
+const grokHome = () => process.env.GROK_HOME?.trim() || defaultGrokHome();
+
 export function grokAuthPath(): string {
-	return join(process.env.GROK_HOME?.trim() || join(homedir(), ".grok"), "auth.json");
+	return join(grokHome(), "auth.json");
+}
+
+/** PATH と公式の配置を確認するだけ。Grok の起動・通信はしない。 */
+export function grokBuildInstalled(): boolean {
+	const windows = process.platform === "win32";
+	const names = windows ? ["grok.exe", "grok.com", "grok.cmd", "grok.bat"] : ["grok"];
+	const directories = [
+		...(process.env.PATH ?? "").split(delimiter).map((path) => path.replace(/^"(.*)"$/, "$1")),
+		join(defaultGrokHome(), "bin"),
+		join(grokHome(), "bin"),
+	];
+	for (const directory of new Set(directories)) {
+		if (!isAbsolute(directory)) continue;
+		for (const name of names) {
+			const path = join(directory, name);
+			try {
+				accessSync(path, windows ? constants.F_OK : constants.X_OK);
+				if (statSync(path).isFile()) return true;
+			} catch {
+				// 見つからない・実行できない候補は飛ばす。
+			}
+		}
+	}
+	return false;
 }
 
 function readJson(path: string): Json | undefined {
@@ -111,8 +138,20 @@ export async function codexAccessToken(signal?: AbortSignal): Promise<string | u
 	return codexRefresh;
 }
 
+/** 一覧更新と初期モデル選択では、導入と共有ログインの有無だけ確認する。 */
+export function grokOAuthConfigured(): boolean {
+	if (!grokBuildInstalled()) return false;
+	try {
+		const entry = readJson(grokAuthPath())?.[GROK_ENTRY_KEY] as Json | undefined;
+		return typeof entry?.key === "string" && entry.key.trim().length > 0;
+	} catch {
+		return false;
+	}
+}
+
 /** Grok OAuth（SuperGrok / X Premium+）のアクセストークン。未ログインなら undefined。 */
 export async function grokAccessToken(signal?: AbortSignal): Promise<string | undefined> {
+	if (!grokBuildInstalled()) return undefined;
 	const data = readJson(grokAuthPath());
 	const entry = data?.[GROK_ENTRY_KEY] as Json | undefined;
 	const access = typeof entry?.key === "string" ? entry.key : "";
