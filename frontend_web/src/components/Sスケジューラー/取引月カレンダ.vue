@@ -4,6 +4,7 @@ Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE for full te
 -->
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import type { AxiosRequestConfig } from 'axios';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { 日付値, 日付範囲を移動, ローカル日付 } from '../../utils/暦日';
 import { useListSessionState } from '../../utils/listSessionState';
@@ -16,7 +17,7 @@ const props = defineProps<{
   タイトル: string;
   対象名: string;
   一覧名: string;
-  取得: (範囲: { 開始日付: string; 終了日付: string }) => Promise<表示行[]>;
+  取得: (範囲: { 開始日付: string; 終了日付: string }, 通信: AxiosRequestConfig) => Promise<表示行[]>;
 }>();
 
 const route = useRoute();
@@ -79,25 +80,45 @@ function 一覧先(日付: string) {
   } };
 }
 
-async function 一覧取得(範囲: typeof 期間.value, 有効: () => boolean) {
+const 更新確認間隔 = 30_000;
+watch(対象月, (_, __, onCleanup) => {
+  const { 開始, 終了 } = 期間.value;
+  const 範囲 = { 開始日付: 開始, 終了日付: 終了 };
+  const controller = new AbortController();
+  let 取得中 = false;
+  let 前回表示 = '';
   集計.value = [];
-  読込中.value = true;
   エラー.value = '';
-  try {
-    const 結果 = await props.取得({
-      開始日付: 範囲.開始, 終了日付: 範囲.終了,
-    });
-    if (有効()) 集計.value = 結果;
-  } catch (e) {
-    if (有効()) エラー.value = e instanceof Error ? e.message : `${props.対象名}の集計を取得できませんでした。`;
-  } finally {
-    if (有効()) 読込中.value = false;
+
+  async function 取得(初回: boolean) {
+    if (取得中) return;
+    取得中 = true;
+    if (初回) 読込中.value = true;
+    try {
+      const 結果 = await props.取得(範囲, { signal: controller.signal, timeout: 15_000 });
+      if (controller.signal.aborted) return;
+      // 更新日時ではなく表示値を比較し、追加・削除・0件への変化も拾う。
+      const 今回表示 = JSON.stringify(結果);
+      if (今回表示 !== 前回表示) {
+        集計.value = 結果;
+        前回表示 = 今回表示;
+      }
+      エラー.value = '';
+    } catch (e) {
+      if (初回 && !controller.signal.aborted) {
+        エラー.value = e instanceof Error ? e.message : `${props.対象名}の集計を取得できませんでした。`;
+      }
+    } finally {
+      取得中 = false;
+      if (!controller.signal.aborted) 読込中.value = false;
+    }
   }
-}
-watch(期間, (範囲, _, onCleanup) => {
-  let 有効 = true;
-  onCleanup(() => { 有効 = false; });
-  void 一覧取得(範囲, () => 有効);
+
+  const timer = window.setInterval(() => {
+    if (!document.hidden) void 取得(false);
+  }, 更新確認間隔);
+  onCleanup(() => { window.clearInterval(timer); controller.abort(); });
+  void 取得(true);
 }, { immediate: true });
 
 // 外部先へは年だけを指定し、業務データや認証情報は送らない。

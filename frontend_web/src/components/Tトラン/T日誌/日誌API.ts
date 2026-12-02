@@ -2,6 +2,7 @@
 // Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE for full terms.
 import axios from 'axios';
 import apiClient from '../../../api/client';
+import type { AxiosRequestConfig } from 'axios';
 
 export interface 日誌見出し {
   日誌日付: string;
@@ -60,8 +61,8 @@ export interface 日誌カレンダ項目 {
 }
 type 操作名 = 'カレンダ集計' | '利用者候補' | '一覧検索' | '一覧候補' | '取得' | '添付取得' | '登録' | '変更' | '削除';
 
-export async function 日誌操作<T>(操作: 操作名, body: object = {}): Promise<T> {
-  const { data } = await apiClient.post<{status: string; message: string; data: T}>('/apps/T日誌/' + 操作, body);
+export async function 日誌操作<T>(操作: 操作名, body: object = {}, 通信?: AxiosRequestConfig): Promise<T> {
+  const { data } = await apiClient.post<{status: string; message: string; data: T}>('/apps/T日誌/' + 操作, body, 通信);
   if (data.status !== 'OK') throw new Error(data.message || `日誌の${操作}に失敗しました。`);
   return data.data;
 }

@@ -22,6 +22,10 @@ try {
   const searches = [];
   const movements = [];
   let 外部障害 = false;
+  let 集計障害 = false;
+  let 更新後 = false;
+  let 全削除 = false;
+  let 集計要求 = 0;
   await page.route('https://holidays-jp.github.io/**', async route => {
     assert.equal(route.request().method(), 'GET');
     assert.equal(route.request().headers().authorization, undefined);
@@ -32,6 +36,13 @@ try {
   await page.route(url => url.origin === origin && /^\/(core|apps)\//.test(url.pathname), async route => {
     const path = decodeURI(new URL(route.request().url()).pathname);
     let data = {};
+    if (path.endsWith('/カレンダ集計')) {
+      集計要求++;
+      if (集計障害) {
+        await route.fulfill({ status: 503, json: {} });
+        return;
+      }
+    }
     if (path.endsWith('/現在利用者')) data = user;
     if (path.endsWith('/トークン更新')) data = { access_token: 'training-only' };
     if (path.endsWith('/一覧候補')) data = { 利用者: [user], プロジェクト: [] };
@@ -46,15 +57,15 @@ try {
       const body = route.request().postDataJSON();
       movements.push({ kind, action, body });
       data = action === '一覧' ? { items: [], total: 0, limit: 1000 }
-        : body.開始日付 === '2026-11-01' ? [
-          { 日付: '2026-11-23', 伝票件数: kind === '入庫' ? 2 : 4, 明細件数: kind === '入庫' ? 5 : 9 },
+        : !全削除 && body.開始日付 === '2026-11-01' ? [
+          { 日付: '2026-11-23', 伝票件数: kind === '入庫' ? 2 : 4, 明細件数: 更新後 ? 12 : kind === '入庫' ? 5 : 9 },
         ] : [];
     }
     if (path === '/apps/T日誌/カレンダ集計') {
       const body = route.request().postDataJSON();
       months.push(body);
-      data = body.開始日付 === '2026-11-01' ? [
-        { 日誌日付: '2026-11-23', プロジェクト: 'C:/第一プロジェクト', 明細件数: 7 },
+      data = !全削除 && body.開始日付 === '2026-11-01' ? [
+        { 日誌日付: '2026-11-23', プロジェクト: 'C:/第一プロジェクト', 明細件数: 更新後 ? 12 : 7 },
         { 日誌日付: '2026-11-23', プロジェクト: '', 明細件数: 0 },
         ...[4, 5].flatMap((rows, week) => Array.from({ length: rows }, (_, i) => ({
           日誌日付: week === 0 ? '2026-11-09' : '2026-11-16',
@@ -217,6 +228,45 @@ try {
     await stock.getByText(`${tickets}伝票、${details}明細`, { exact: true }).waitFor();
     assert.equal(await page.getByRole('alert').count(), 0);
   }
+  await page.clock.install();
+  async function 次回更新確認() {
+    const response = page.waitForResponse(res => decodeURI(new URL(res.url()).pathname).endsWith('/カレンダ集計'));
+    await page.clock.fastForward(30_000);
+    await (await response).finished();
+  }
+  for (const [name, before, after] of [
+    ['日誌', '明細 7件', '明細 12件'],
+    ['商品入庫', '2伝票、5明細', '2伝票、12明細'],
+    ['商品出庫', '4伝票、9明細', '4伝票、12明細'],
+  ]) {
+    集計障害 = 更新後 = 全削除 = false;
+    await page.goto(origin + `/Sスケジュール/S${name}_カレンダ表示?年月=2026-11`);
+    const find = text => name === '日誌' ? page.getByLabel(text, { exact: true }) : page.getByText(text, { exact: true });
+    await find(before).waitFor();
+    const initialURL = page.url();
+    // 変更なしのポーリングと、サービス一時停止中も最後の表示を維持。
+    await 次回更新確認();
+    await find(before).waitFor();
+    集計障害 = true;
+    await 次回更新確認();
+    await find(before).waitFor();
+    assert.equal(await page.getByRole('alert').count(), 0);
+    集計障害 = false;
+    更新後 = true;
+    await 次回更新確認();
+    await find(after).waitFor();
+    assert.equal(page.url(), initialURL);
+    全削除 = true;
+    await 次回更新確認();
+    await find(after).waitFor({ state: 'detached' });
+    assert.equal(await page.locator('.project-row').count(), 0);
+    await page.getByRole('main').getByRole('link', { name: 'メニュー', exact: true }).click();
+    await page.getByRole('link', { name: /S日誌_カレンダ表示/ }).waitFor();
+    const previous = 集計要求;
+    await page.clock.fastForward(60_000);
+    assert.equal(集計要求, previous);
+  }
+  console.log('月別カレンダ3画面: 30秒の変更確認・一時障害・更新・全削除・離脱後停止 OK');
   console.log('商品入出庫カレンダ: メニュー・月移動・異なる集計値・日別一覧と復帰 OK');
   console.log('日誌カレンダ: 月移動・集計表示・週末/祝日色・日別一覧と復帰・祝日障害時の継続 OK');
 } finally {
