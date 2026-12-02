@@ -8,8 +8,9 @@
 # https://github.com/monjyu1101/AiDiy2027
 # -------------------------------------------------------------------------
 
-from sqlalchemy import Column, BigInteger, Boolean, Text
+from sqlalchemy import Column, BigInteger, Boolean, Numeric, Text
 from database import AppsBase as Base
+
 
 class M商品(Base):
     __tablename__ = "M商品"
@@ -17,14 +18,14 @@ class M商品(Base):
     商品ID = Column(Text, primary_key=True)
     商品名 = Column(Text, nullable=False)
     単位 = Column(Text, nullable=False)
-    売上単価 = Column(BigInteger, nullable=False, default=0)
+    売上単価 = Column(Numeric(14, 2), nullable=False, default=0)
     入数 = Column(BigInteger, nullable=False, default=1)
     入数単位 = Column(Text, nullable=False)
-    入数単価 = Column(BigInteger, nullable=False, default=0)
+    入数単価 = Column(Numeric(14, 2), nullable=False, default=0)
     換算単位 = Column(Text, nullable=False)
     換算分子 = Column(BigInteger, nullable=False, default=1)
     換算分母 = Column(BigInteger, nullable=False, default=1)
-    仕入単価 = Column(BigInteger, nullable=False, default=0)
+    仕入単価 = Column(Numeric(14, 2), nullable=False, default=0)
     商品分類ID = Column(Text, nullable=False)
     商品備考 = Column(Text)
     有効 = Column(Boolean, nullable=False, default=True)

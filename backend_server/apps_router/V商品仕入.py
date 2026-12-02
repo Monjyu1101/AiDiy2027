@@ -14,7 +14,7 @@ from sqlalchemy import text
 from typing import Optional
 import apps_schema as schemas, deps, apps_models as models
 from apps_schema.月間範囲 import 月間範囲要求
-from apps_schema.伝票金額 import 金額文字列
+from apps_schema.伝票金額 import 単価文字列
 from apps_router.商品移動カレンダ import カレンダ集計
 from list_controls import append_active_condition, get_limit_clause
 
@@ -113,8 +113,8 @@ def list_V商品仕入(
             "換算分母": row.換算分母,
             "換算数量": row.換算数量,
             "換算単位": row.換算単位,
-            "単価": 金額文字列(row.単価),
-            "金額": 金額文字列(row.金額),
+            "単価": 単価文字列(row.単価),
+            "金額": str(row.金額),
             "仕入備考": row.仕入備考,
             "有効": bool(row.有効) if row.有効 is not None else True,
             "登録日時": row.登録日時,

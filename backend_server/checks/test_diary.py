@@ -57,7 +57,7 @@ class 日誌Tests(unittest.TestCase):
         self.home = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         self.path = self.home / ".aidiy" / "datas" / "diary_v20261128.db"
         self.business_path = self.home / "core_v20261101.db"
-        self.apps_path = self.home / "apps_v20261202.db"
+        self.apps_path = self.home / "apps_v20261203.db"
         core_engine = create_engine(URL.create("sqlite+pysqlite", database=str(self.business_path)))
         apps_engine = create_engine(URL.create("sqlite+pysqlite", database=str(self.apps_path)))
         stack.callback(core_engine.dispose)
@@ -195,18 +195,22 @@ class 日誌Tests(unittest.TestCase):
         item = {"商品ID": "NEW", "商品名": "試験商品", "単位": "個", "商品分類ID": "TEST"}
         data = self.post_apps("M商品/登録", {**item, "売上単価": "", "入数単価": None, "入数単位": "  "})
         fields = ("売上単価", "入数", "入数単位", "入数単価", "換算単位", "換算分子", "換算分母", "仕入単価")
-        self.assertEqual([data[key] for key in fields], [0, 1, "個", 0, "個", 1, 1, 0])
-        updates = dict(zip(fields, [123456, 12, "箱", 1200000, "袋", 1, 20, 70000]))
+        self.assertEqual([data[key] for key in fields], ["0.00", 1, "個", "0.00", "個", 1, 1, "0.00"])
+        updates = dict(zip(fields, ["123456.25", 12, "箱", "1200000.60", "袋", 1, 20, "70000.03"]))
         data = self.post_apps("M商品/変更", {"商品ID": "NEW", **updates})
         self.assertEqual({key: data[key] for key in fields}, updates)
+        with closing(sqlite3.connect(self.apps_path)) as db:
+            self.assertEqual(db.execute(
+                "SELECT 売上単価, 入数単価, 仕入単価 FROM M商品 WHERE 商品ID='NEW'"
+            ).fetchone(), (123456.25, 1200000.60, 70000.03))
         self.post_apps("M商品/変更", {"商品ID": "NEW", "商品名": "商品名のみ変更"})
         for data in [self.post_apps("M商品/取得", {"商品ID": "NEW"}),
                      self.post_apps("M商品/一覧", {})["items"][0],
                      self.post_apps("V商品/一覧", {"商品分類ID": "TEST"})["items"][0]]:
             self.assertEqual({key: data[key] for key in fields}, updates)
         data = self.post_apps("M商品/変更", {"商品ID": "NEW", "単位": "本", "入数単位": "", "換算単位": "", "仕入単価": ""})
-        self.assertEqual([data[key] for key in fields], [123456, 12, "本", 1200000, "本", 1, 20, 0])
-        for key, value in [("入数", 0), ("入数", None), ("売上単価", 1.25), ("仕入単価", -1), ("換算分子", 0), ("換算分母", 0), ("換算分母", -1), ("換算分子", 1.25), ("換算分母", True)]:
+        self.assertEqual([data[key] for key in fields], ["123456.25", 12, "本", "1200000.60", "本", 1, 20, "0.00"])
+        for key, value in [("入数", 0), ("入数", None), ("売上単価", 1.005), ("仕入単価", -1), ("換算分子", 0), ("換算分母", 0), ("換算分母", -1), ("換算分子", 1.25), ("換算分母", True)]:
             response = self.client.post("/apps/M商品/変更",
                 json={"商品ID": "NEW", key: value}, headers={"Authorization": "Bearer " + self.tokens["one"]})
             self.assertEqual(response.status_code, 422, response.text)
@@ -230,8 +234,8 @@ class 日誌Tests(unittest.TestCase):
                 """).fetchall()
                 self.assertTrue(rows)
                 for price, amount, quantity, master_price in rows:
-                    self.assertEqual(price, master_price * 100)
-                    self.assertEqual(amount, price * quantity)
+                    self.assertEqual(price, master_price)
+                    self.assertEqual(amount, int(price * quantity))
                 headers = db.execute(f"""
                     SELECT H.合計金額, sum(D.金額) FROM T商品{kind} H
                     JOIN T商品{kind} D ON D.{kind}伝票ID = H.{kind}伝票ID AND D.明細SEQ > 0
@@ -255,8 +259,8 @@ class 日誌Tests(unittest.TestCase):
         data = self.post_apps("T商品仕入/登録", body)
         detail, = data["明細一覧"]
         fields = ("仕入数量", "単位", "換算分子", "換算分母", "換算数量", "換算単位", "単価", "金額")
-        self.assertEqual(tuple(detail[k] for k in fields), (40, "Kg", 1, 20, 2, "袋", "1000.00", "2000.00"))
-        self.assertEqual(data["合計金額"], "2000.00")
+        self.assertEqual(tuple(detail[k] for k in fields), (40, "Kg", 1, 20, 2, "袋", "1000.00", "2000"))
+        self.assertEqual(data["合計金額"], "2000")
         self.assertEqual(self.post_apps("V商品仕入/一覧", {})["items"][0]["換算数量"], 2)
         self.post_apps("M商品/変更", {"商品ID": "BAG", "換算分子": 2, "換算分母": 6, "換算単位": "箱"})
         endpoint = "T商品仕入/変更?仕入伝票ID=TEST"
@@ -268,12 +272,12 @@ class 日誌Tests(unittest.TestCase):
         self.assertEqual(self.post_apps("T商品仕入/取得", {"仕入伝票ID": "TEST"})["明細一覧"], [detail])
         saved = self.post_apps(endpoint, {"明細一覧": [{**body["明細一覧"][0],
             "明細SEQ": 2, "元明細SEQ": 1, "仕入数量": 60, "換算数量": 3, "金額": "2950"}]})
-        self.assertEqual(saved["合計金額"], "2950.00")
+        self.assertEqual(saved["合計金額"], "2950")
         self.assertEqual(saved["明細一覧"][0]["換算単位"], "袋")
         data = self.post_apps("T商品仕入/登録", {**body, "仕入伝票ID": "NEW", "明細一覧": [
             {**body["明細一覧"][0], "仕入数量": 6, "換算数量": 2},
         ]})
-        self.assertEqual(data["合計金額"], "2000.00")
+        self.assertEqual(data["合計金額"], "2000")
         self.assertEqual((data["明細一覧"][0]["換算分子"], data["明細一覧"][0]["換算分母"]), (2, 6))
         # 2/6 は約分しない。3→1 は整数の組でも入出力の倍数条件を満たさない。
         for qty, converted, message in [(3, 1, "換算分母（6）"), (6, 1, "換算分子（2）")]:
@@ -300,37 +304,37 @@ class 日誌Tests(unittest.TestCase):
                 key = kind + "伝票ID"
                 day = "2026-12-01"
                 data = self.post_apps(root + "/登録", {
-                    kind + "日": day, "明細一覧": [item(1, 3, "0.10"), item(2, 2, "1.25")],
+                    kind + "日": day, "明細一覧": [item(1, 3, "0.10"), item(2, 2, "1.25"), item(3, 1, "0.75")],
                 })
                 self.assertTrue(data[key].startswith(prefix), data[key])
-                self.assertEqual(data["合計金額"], "2.80")
+                self.assertEqual(data["合計金額"], "2")
                 self.assertEqual([(row["単価"], row["金額"]) for row in data["明細一覧"]],
-                                 [("0.10", "0.30"), ("1.25", "2.50")])
+                                 [("0.10", "0"), ("1.25", "2"), ("0.75", "0")])
                 with closing(sqlite3.connect(self.apps_path)) as db:
                     details = db.execute(f"SELECT 単価, 金額 FROM {root} WHERE 明細SEQ > 0 ORDER BY 明細SEQ").fetchall()
-                    self.assertEqual(details, [(10, 30), (125, 250)])
+                    self.assertEqual(details, [(0.10, 0), (1.25, 2), (0.75, 0)])
                     self.assertEqual(db.execute(
                         f"SELECT 単価, 金額, 合計金額 FROM {root} WHERE 明細SEQ = 0"
-                    ).fetchone(), (None, None, 280))
+                    ).fetchone(), (None, None, 2))
                 updated = self.post_apps(root + "/変更?" + key + "=" + data[key], {"明細一覧": [item(1, 4, "1.75")]})
-                self.assertEqual(updated["合計金額"], "7.00")
+                self.assertEqual(updated["合計金額"], "7")
                 metadata = self.post_apps(root + "/変更?" + key + "=" + data[key], {kind + "備考": "備考"})
                 self.assertEqual(metadata["明細一覧"][0]["単価"], "1.75")
-                self.assertEqual(self.post_apps(root + "/取得", {key: data[key]})["合計金額"], "7.00")
+                self.assertEqual(self.post_apps(root + "/取得", {key: data[key]})["合計金額"], "7")
                 listed, = self.post_apps("V商品" + kind + "/一覧", {"開始日付": day, "終了日付": day})["items"]
-                self.assertEqual((listed["単価"], listed["金額"]), ("1.75", "7.00"))
+                self.assertEqual((listed["単価"], listed["金額"]), ("1.75", "7"))
                 override = {**item(1, 4, "1.75"), "金額": "6.25"}
                 changed = self.post_apps(root + "/変更?" + key + "=" + data[key], {"明細一覧": [override]})
-                self.assertEqual(changed["合計金額"], "6.25")
+                self.assertEqual(changed["合計金額"], "6")
                 metadata = self.post_apps(root + "/変更?" + key + "=" + data[key], {kind + "備考": "手入力を維持"})
-                self.assertEqual(metadata["明細一覧"][0]["金額"], "6.25")
-                self.assertEqual(self.post_apps(root + "/取得", {key: data[key]})["合計金額"], "6.25")
+                self.assertEqual(metadata["明細一覧"][0]["金額"], "6")
+                self.assertEqual(self.post_apps(root + "/取得", {key: data[key]})["合計金額"], "6")
                 with closing(sqlite3.connect(self.apps_path)) as db:
                     stored = db.execute(
                         f"SELECT 明細SEQ, 金額, 合計金額 FROM {root} ORDER BY 明細SEQ"
                     ).fetchall()
-                    self.assertEqual(stored, [(0, None, 625), (1, 625, None)])
-                self.assertEqual(self.post_apps(root + "/一覧", {})["items"][0]["合計金額"], "6.25")
+                    self.assertEqual(stored, [(0, None, 6), (1, 6, None)])
+                self.assertEqual(self.post_apps(root + "/一覧", {})["items"][0]["合計金額"], "6")
                 for qty, bad in [(1, "-1"), (1, "1.005"), (101, "999999999999.99")]:
                     failure = self.client.post("/apps/" + root + "/登録",
                         json={kind + "日": day, "明細一覧": [item(1, qty, bad)]},

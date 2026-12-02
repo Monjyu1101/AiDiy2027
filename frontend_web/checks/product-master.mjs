@@ -75,25 +75,25 @@ try {
   await page.waitForFunction(() => document.getElementById('form-product-id')?.value === 'NEW');
   await pricingTab.click();
   await page.waitForFunction(() => document.getElementById('form-product-入数単位')?.value === '個');
-  assert.deepEqual([saved.売上単価, saved.入数, saved.入数単位, saved.入数単価, saved.仕入単価], [0, 1, '個', 0, 0]);
+  assert.deepEqual([saved.売上単価, saved.入数, saved.入数単位, saved.入数単価, saved.仕入単価], ['0.00', 1, '個', '0.00', '0.00']);
   assert.deepEqual([saved.換算単位, saved.換算分子, saved.換算分母], ['個', 1, 1]);
-  await price.fill('１２３４５６');
+  await price.fill('１２３４５６．２５');
   await pack.fill('12');
-  assert.equal(await price.inputValue(), '123,456');
+  assert.equal(await price.inputValue(), '123,456.25');
   await unit.fill('箱');
-  await field('入数単価').fill('1,200,000');
-  await field('仕入単価').fill('70000');
+  await field('入数単価').fill('1,200,000.60');
+  await field('仕入単価').fill('70000.03');
   await field('換算単位').fill('袋');
   await field('換算分子').fill('1');
   await field('換算分母').fill('20');
   await page.getByRole('button', { name: '更新', exact: true }).click();
   await page.waitForURL(url => decodeURI(url.pathname) === list);
   for (const label of ['入数', '入数単価']) await page.locator('thead').getByText(label, { exact: true }).waitFor();
-  for (const value of ['123,456円', '1,200,000円', '70,000円', '箱']) {
+  for (const value of ['123,456.25円', '1,200,000.60円', '70,000.03円', '箱']) {
     await page.getByRole('cell', { name: value, exact: true }).waitFor();
   }
   assert.deepEqual([saved.売上単価, saved.入数, saved.入数単位, saved.入数単価, saved.仕入単価],
-    [123456, 12, '箱', 1200000, 70000]);
+    ['123456.25', 12, '箱', '1200000.60', '70000.03']);
   assert.deepEqual([saved.換算単位, saved.換算分子, saved.換算分母], ['袋', 1, 20]);
   console.log('M商品マスタ: 単価等タブ・換算の1行表示・入力チェック・登録編集・一覧 OK');
 } finally {

@@ -11,6 +11,7 @@
 -->
 
 <script setup lang="ts">
+import { 単価表示 } from '../../../../utils/伝票金額';
 import { ref, reactive, computed, onMounted } from 'vue';
 import type { PropType } from 'vue';
 import { useListTableSession, type ListTableState } from '../../../../utils/listTableSession';
@@ -230,7 +231,7 @@ defineExpose({
         <a href="#" class="id-link" @click.prevent="openDetail(row)">{{ value ?? '' }}</a>
       </template>
       <template v-else-if="円項目.includes(column.key)">
-        {{ value == null ? '' : 数値書式.format(Number(value)) + '円' }}
+        {{ value == null ? '' : 単価表示(value) + '円' }}
       </template>
       <template v-else-if="column.key === '入数'">
         {{ value == null ? '' : 数値書式.format(Number(value)) }}

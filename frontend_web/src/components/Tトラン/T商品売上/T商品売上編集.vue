@@ -17,7 +17,7 @@ import apiClient from '../../../api/client';
 import { qConfirm, qMessage } from '../../../utils/qAlert';
 import { saveReturnMessage } from '../../../utils/listSessionState';
 
-import { 単価最小単位, 明細金額, 金額最小単位, 金額文字列, 金額書式, 最大明細金額 } from '../../../utils/伝票金額';
+import { 単価最小単位, 明細金額, 円金額入力, 単価入力整形, 単価表示, 金額書式, 最大明細金額 } from '../../../utils/伝票金額';
 
 type 売上明細Form = {
   明細SEQ: number
@@ -66,14 +66,19 @@ const touched = reactive({
 
 const 明細一覧 = ref<売上明細Form[]>([]);
 const 行金額 = (row: 売上明細Form) => row.手入力金額?.trim()
-  ? 金額最小単位(row.手入力金額)
+  ? 円金額入力(row.手入力金額)
   : 明細金額(row.売上数量, row.単価);
 const 行金額表示 = (row: 売上明細Form) => {
   const 金額 = 行金額(row);
-  return 金額 === null ? '' : 金額文字列(金額);
+  return 金額 === null ? '' : String(金額);
 };
 const 金額入力終了 = (row: 売上明細Form) => {
-  if (!row.手入力金額?.trim()) row.手入力金額 = null;
+  if (!row.手入力金額?.trim()) {
+    row.手入力金額 = null;
+    return;
+  }
+  const 円 = 円金額入力(row.手入力金額);
+  if (円 !== null) row.手入力金額 = String(円);
 };
 const 合計金額表示 = computed(() => 金額書式(明細一覧.value.reduce((sum, row) => sum + (行金額(row) ?? 0n), 0n)));
 
@@ -105,7 +110,7 @@ const createEmptyDetail = (明細SEQ = 1, 商品ID = ''): 売上明細Form => ({
   明細SEQ,
   商品ID,
   売上数量: '',
-  単価: 商品ID ? String(get商品(商品ID)?.売上単価 ?? 0) : '',
+  単価: 商品ID ? 単価入力整形(String(get商品(商品ID)?.売上単価 ?? 0)) : '',
   手入力金額: null,
   明細備考: ''
 });
@@ -144,25 +149,25 @@ const handleQuantityInput = (row: 売上明細Form, event: Event) => {
 };
 
 const 商品選択 = (row: 売上明細Form) => {
-  row.単価 = row.商品ID ? String(get商品(row.商品ID)?.売上単価 ?? 0) : '';
+  row.単価 = row.商品ID ? 単価入力整形(String(get商品(row.商品ID)?.売上単価 ?? 0)) : '';
   row.手入力金額 = null;
 };
 
 const 入数に応じた単価 = (row: 売上明細Form, 前の数量: string) => {
   const 商品 = get商品(row.商品ID);
-  if (!商品 || 商品.入数単価 <= 0 || 商品.入数 <= 0) return;
+  if (!商品 || 商品.入数 <= 0) return;
   const 入数単価 = String(商品.入数単価);
   const 現単価 = 単価最小単位(row.単価);
   const 入数単価最小単位 = 単価最小単位(入数単価);
-  if (入数単価最小単位 === null) return;
+  if (入数単価最小単位 === null || 入数単価最小単位 === 0n) return;
   const 数量 = Number(row.売上数量);
   if (!Number.isSafeInteger(数量) || 数量 < 0) return;
   if (数量 >= 商品.入数) {
     if (現単価 === 入数単価最小単位) return;
     row.単価 = 入数単価;
-    void qMessage(`単価を入数単価（${numberFormatter.format(商品.入数単価)}円）に変更しました。`, 'info', 1200);
+    void qMessage(`単価を入数単価（${単価表示(商品.入数単価)}円）に変更しました。`, 'info', 1200);
   } else if (Number(前の数量) >= 商品.入数 && 現単価 === 入数単価最小単位) {
-    row.単価 = String(商品.売上単価 ?? 0);
+    row.単価 = 単価入力整形(String(商品.売上単価 ?? 0));
   }
 };
 
@@ -201,7 +206,7 @@ const applyDataToForm = (data: any) => {
         明細SEQ: Number(item?.明細SEQ ?? index + 1),
         商品ID: item?.商品ID || '',
         売上数量: item?.売上数量 === null || item?.売上数量 === undefined ? '' : String(item.売上数量),
-        単価: String(item?.単価 ?? ''),
+        単価: 単価入力整形(String(item?.単価 ?? '')),
         手入力金額: item?.金額 == null ? null : String(item.金額),
         明細備考: item?.明細備考 || ''
       }))
@@ -279,9 +284,9 @@ const validateDetails = () => {
       detailError.value = `${rowNo}行目の単価は0以上、小数2桁までで入力してください。`;
       return null;
     }
-    const amount = row.手入力金額 === null ? BigInt(数量) * price : 金額最小単位(row.手入力金額);
+    const amount = row.手入力金額 === null ? BigInt(数量) * price / 100n : 円金額入力(row.手入力金額);
     if (amount === null) {
-      detailError.value = `${rowNo}行目の金額は0以上、小数2桁までで入力してください。`;
+      detailError.value = `${rowNo}行目の金額は0以上の数値を入力してください。`;
       return null;
     }
     if (amount > 最大明細金額) {
@@ -295,8 +300,8 @@ const validateDetails = () => {
     明細SEQ: index + 1,
     商品ID: row.商品ID,
     売上数量: Number(row.売上数量),
-    単価: row.単価.normalize("NFKC") || "0",
-    金額: row.手入力金額?.normalize("NFKC") ?? null,
+    単価: 単価入力整形(row.単価) || "0.00",
+    金額: row.手入力金額 === null ? null : String(円金額入力(row.手入力金額)),
     明細備考: row.明細備考 || null
   }));
 };
@@ -623,10 +628,11 @@ watch(() => route.query, async (query) => {
                         <td class="cell-center">{{ get商品(row.商品ID)?.単位 || '' }}</td>
                         <td>
                           <input v-model="row.単価" type="text" inputmode="decimal" aria-label="単価"
-                                 class="table-input number-cell" :readonly="isViewMode" @input="row.手入力金額 = null" />
+                                 class="table-input number-cell" :readonly="isViewMode" @input="row.手入力金額 = null"
+                                 @blur="row.単価 = 単価入力整形(row.単価)" />
                         </td>
                         <td class="cell-money">
-                          <input :value="row.手入力金額 ?? 行金額表示(row)" type="text" inputmode="decimal"
+                          <input :value="row.手入力金額 ?? 行金額表示(row)" type="text" inputmode="numeric"
                                  aria-label="金額" class="table-input number-cell" :readonly="isViewMode"
                                  @input="row.手入力金額 = ($event.target as HTMLInputElement).value"
                                  @blur="金額入力終了(row)" />

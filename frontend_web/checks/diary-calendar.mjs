@@ -52,7 +52,7 @@ try {
       data = { items: [], total: 0, limit: 1000 };
     }
     if (path === '/apps/M商品/一覧') data = { items: [
-      { 商品ID: 'ITEM', 商品名: '試験商品', 単位: '個', 売上単価: 100, 入数: 4, 入数単価: 250, 換算分子: 1, 換算分母: 20, 換算単位: '袋', 仕入単価: 1000 },
+      { 商品ID: 'ITEM', 商品名: '試験商品', 単位: '個', 売上単価: '100.25', 入数: 4, 入数単価: '250.24', 換算分子: 1, 換算分母: 20, 換算単位: '袋', 仕入単価: '1000.40' },
       { 商品ID: 'ITEM0', 商品名: '入数単価なし', 単位: '本', 売上単価: 70, 入数: 2, 入数単価: 0, 換算分子: 2, 換算分母: 6, 換算単位: '箱', 仕入単価: 300 },
     ] };
     const stock = path.match(/^\/apps\/V商品(仕入|売上)\/(カレンダ集計|一覧)$/);
@@ -73,11 +73,11 @@ try {
       assert.equal(item.単価, '1.25');
       assert.equal(item[kind + '数量'], kind === '仕入' ? 60 : 3);
       if (kind === '仕入') assert.equal(item.換算数量, 3);
-      assert.equal(item.金額, '2.95');
+      assert.equal(item.金額, '2');
       savedVouchers.set(kind, {
         一覧行ID: 'fixture', [kind + '伝票ID']: 'NEW-0001', [kind + '日']: body[kind + '日'],
         商品ID: 'ITEM', 商品名: '試験商品', [kind + '数量']: item[kind + '数量'],
-        ...(kind === '仕入' ? { 単位: '個', 換算数量: 3, 換算単位: '袋', 換算分子: 1, 換算分母: 20 } : {}), 明細SEQ: 1, 単価: '1.25', 金額: '2.95', 有効: true,
+        ...(kind === '仕入' ? { 単位: '個', 換算数量: 3, 換算単位: '袋', 換算分子: 1, 換算分母: 20 } : {}), 明細SEQ: 1, 単価: '1.25', 金額: item.金額, 有効: true,
       });
     }
     if (path === '/apps/T日誌/カレンダ集計') {
@@ -248,35 +248,47 @@ try {
     assert.equal(await page.getByRole('alert').count(), 0);
   }
   await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto(origin + '/Sスケジュール');
+  const カード位置 = locator => locator.evaluate(el => ({ x: el.offsetLeft, y: el.offsetTop }));
+  const 配車日表示 = page.getByRole('link', { name: /S配車_日表示/ });
+  await 配車日表示.waitFor();
+  const 日誌カレンダ = await カード位置(page.getByRole('link', { name: /S日誌_カレンダ表示/ }));
+  const 配車日枠 = await カード位置(配車日表示);
+  assert.ok(日誌カレンダ && 配車日枠 && 配車日枠.x < 日誌カレンダ.x && Math.abs(配車日枠.y - 日誌カレンダ.y) < 1);
   for (const [kind, short] of [['仕入', 'T入'], ['売上', 'T出']]) {
     await page.goto(origin + '/Tトラン');
     const card = page.getByRole('link', { name: new RegExp(`T商品${kind}`) });
+    const 配車リンク = page.getByRole('link', { name: /T配車/ });
+    await 配車リンク.waitFor();
+    const 配車 = await カード位置(配車リンク);
+    const 日誌 = await カード位置(page.getByRole('link', { name: /T日誌/ }));
+    assert.ok(配車 && 日誌 && 配車.x < 日誌.x && Math.abs(配車.y - 日誌.y) < 1);
     await card.getByText(short, { exact: true }).waitFor();
     await card.click();
     await page.getByRole('button', { name: '新規', exact: true }).click();
     const detail = page.locator('.composition-table tbody tr').first();
     await detail.locator('select option[value="ITEM"]').waitFor({state: 'attached'});
     const selector = detail.locator('select');
-    const quantity = kind === '仕入' ? detail.getByRole('textbox', { name: '数量', exact: true }) : detail.locator('input[inputmode="numeric"]');
+    const quantity = kind === '仕入' ? detail.getByRole('textbox', { name: '数量', exact: true }) : detail.locator('input[inputmode="numeric"]').first();
     const price = detail.getByRole('textbox', { name: kind === '仕入' ? '仕入単価' : '単価', exact: true });
     const amount = detail.getByRole('textbox', { name: kind === '仕入' ? '仕入金額' : '金額', exact: true });
     await selector.selectOption('ITEM');
     if (kind === '売上') {
-      assert.equal(await price.inputValue(), '100');
+      assert.equal(await price.inputValue(), '100.25');
       await detail.getByText('個', { exact: true }).waitFor();
       await quantity.fill('3');
-      assert.equal(await amount.inputValue(), '300.00');
+      assert.equal(await amount.inputValue(), '300');
       await quantity.fill('4');
-      assert.equal(await price.inputValue(), '250');
-      await page.getByText('単価を入数単価（250円）に変更しました。', { exact: true }).waitFor();
-      assert.equal(await amount.inputValue(), '1000.00');
+      assert.equal(await price.inputValue(), '250.24');
+      await page.getByText('単価を入数単価（250.24円）に変更しました。', { exact: true }).waitFor();
+      assert.equal(await amount.inputValue(), '1000');
       await quantity.fill('3');
-      assert.equal(await price.inputValue(), '100');
+      assert.equal(await price.inputValue(), '100.25');
       await selector.selectOption('ITEM0');
-      assert.equal(await price.inputValue(), '70');
-      assert.equal(await amount.inputValue(), '210.00');
+      assert.equal(await price.inputValue(), '70.00');
+      assert.equal(await amount.inputValue(), '210');
       await quantity.fill('4');
-      assert.equal(await price.inputValue(), '70');
+      assert.equal(await price.inputValue(), '70.00');
       await selector.selectOption('ITEM');
     }
     let quantityInput = quantity;
@@ -285,8 +297,8 @@ try {
       await detail.getByRole('cell', { name: '1/20', exact: true }).waitFor();
       await quantity.fill('40');
       assert.equal(await converted.inputValue(), '2');
-      assert.equal(await price.inputValue(), '1000');
-      assert.equal(await amount.inputValue(), '2000.00');
+      assert.equal(await price.inputValue(), '1000.40');
+      assert.equal(await amount.inputValue(), '2000');
       await quantity.fill('39');
       assert.equal(await converted.inputValue(), '');
       await detail.getByRole('alert').waitFor();
@@ -309,18 +321,18 @@ try {
     }
     await quantityInput.fill('2');
     await price.fill('1.50');
-    assert.equal(await amount.inputValue(), '3.00');
+    assert.equal(await amount.inputValue(), '3');
     await amount.fill('2.90');
     await quantityInput.fill('3');
-    assert.equal(await amount.inputValue(), '4.50');
+    assert.equal(await amount.inputValue(), '4');
     await amount.fill('2.90');
     await price.fill('1.25');
-    assert.equal(await amount.inputValue(), '3.75');
+    assert.equal(await amount.inputValue(), '3');
     await amount.fill('2.95');
-    await page.locator('.composition-table tfoot').getByText('2.95', { exact: true }).waitFor();
+    await page.locator('.composition-table tfoot').getByText('2', { exact: true }).waitFor();
     await page.getByRole('button', { name: '登録', exact: true }).click();
     await page.waitForURL(url => decodeURI(url.pathname) === `/Tトラン/T商品${kind}/一覧`);
-    await page.getByRole('cell', { name: '2.95', exact: true }).waitFor();
+    await page.getByRole('cell', { name: '2', exact: true }).waitFor();
     await page.getByRole('cell', { name: '1.25', exact: true }).waitFor();
   }
   console.log('仕入・売上: 単価切替・金額再計算と手入力・登録後一覧 OK');

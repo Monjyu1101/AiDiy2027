@@ -9,8 +9,7 @@
 # -------------------------------------------------------------------------
 
 from sqlalchemy.orm import Session
-from decimal import Decimal
-from apps_schema.伝票金額 import 最小単位, 金額文字列
+from apps_schema.伝票金額 import 単価文字列
 from typing import Optional, Dict
 import apps_models as models, apps_schema as schemas
 from apps_crud.utils import create_audit_fields, update_audit_fields
@@ -82,8 +81,8 @@ def _build_明細一覧(db: Session, 明細行一覧):
             "商品名": 商品.商品名 if 商品 else None,
             "単位": 商品.単位 if 商品 else None,
             "売上数量": int(item.売上数量 or 0),
-            "単価": 金額文字列(item.単価),
-            "金額": 金額文字列(item.金額),
+            "単価": 単価文字列(item.単価),
+            "金額": str(item.金額),
             "明細備考": item.売上備考,
         })
 
@@ -106,7 +105,7 @@ def build_T商品売上_data(db: Session, 行一覧):
         "有効": bool(見出し.有効),
         "売上商品件数": len(明細一覧),
         "合計売上数量": sum(item["売上数量"] for item in 明細一覧),
-        "合計金額": 金額文字列(見出し.合計金額),
+        "合計金額": str(見出し.合計金額),
         "明細一覧": 明細一覧,
         "登録日時": 見出し.登録日時,
         "登録利用者ID": 見出し.登録利用者ID,
@@ -131,7 +130,7 @@ def _create_行一覧(
     db.add(models.T商品売上(
         売上伝票ID=売上伝票ID,
         明細SEQ=0,
-        合計金額=sum(明細.金額最小単位() for 明細 in 明細一覧),
+        合計金額=sum(明細.円金額() for 明細 in 明細一覧),
         売上日=売上日,
         商品ID=None,
         売上数量=None,
@@ -141,15 +140,14 @@ def _create_行一覧(
     ))
 
     for 明細 in 明細一覧:
-        単価 = 最小単位(明細.単価)
         db.add(models.T商品売上(
             売上伝票ID=売上伝票ID,
             明細SEQ=明細.明細SEQ,
             売上日=売上日,
             商品ID=明細.商品ID,
             売上数量=明細.売上数量,
-            単価=単価,
-            金額=明細.金額最小単位(),
+            単価=明細.単価,
+            金額=明細.円金額(),
             売上備考=明細.明細備考,
             有効=有効,
             **監査項目,
@@ -190,8 +188,8 @@ def update_T商品売上(db: Session, 売上伝票ID: str, 商品売上: schemas
             明細SEQ=item.明細SEQ,
             商品ID=item.商品ID,
             売上数量=item.売上数量,
-            単価=Decimal(item.単価).scaleb(-2),
-            金額=Decimal(item.金額).scaleb(-2),
+            単価=item.単価,
+            金額=item.金額,
             明細備考=item.売上備考,
         )
         for item in 既存一覧

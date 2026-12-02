@@ -10,7 +10,7 @@
 
 from decimal import Decimal
 from pydantic import AfterValidator, BaseModel, Field, model_validator
-from apps_schema.伝票金額 import 伝票単価, 伝票金額, 最小単位, 最大明細金額, 伝票合計の検証
+from apps_schema.伝票金額 import 伝票単価, 手入力金額, 円金額, 最小単位, 最大明細金額, 伝票合計の検証
 from typing import Annotated, Optional, List
 
 # --- 商品売上 (T商品売上) ---
@@ -20,21 +20,26 @@ class T商品売上明細Base(BaseModel):
     商品ID: str
     売上数量: int = Field(gt=0, le=9_007_199_254_740_991)
     単価: 伝票単価 = Decimal("0.00")
-    金額: Optional[伝票金額] = None
+    金額: Optional[手入力金額] = None
     明細備考: Optional[str] = None
 
-    def 金額最小単位(self) -> int:
-        return 最小単位(self.金額) if self.金額 is not None else self.売上数量 * 最小単位(self.単価)
+    def 円金額(self) -> int:
+        return 円金額(self.売上数量, 最小単位(self.単価), self.金額)
 
     @model_validator(mode="after")
     def 明細金額を検証(self):
-        if self.金額最小単位() > 最大明細金額:
-            raise ValueError("明細金額が上限（99,999,999,999,999.99）を超えています。")
+        if self.円金額() > 最大明細金額:
+            raise ValueError("明細金額が上限（99,999,999,999,999円）を超えています。")
         return self
 
 
-class T商品売上明細(T商品売上明細Base):
-    金額: 伝票金額
+class T商品売上明細(BaseModel):
+    明細SEQ: int
+    商品ID: str
+    売上数量: int
+    単価: 伝票単価
+    金額: str
+    明細備考: Optional[str] = None
     商品名: Optional[str] = None
     単位: Optional[str] = None
 
@@ -72,7 +77,7 @@ class T商品売上(T商品売上Base):
     売上伝票ID: str
     売上商品件数: int = 0
     合計売上数量: int = 0
-    合計金額: str = "0.00"
+    合計金額: str = "0"
     明細一覧: List[T商品売上明細] = Field(default_factory=list)
     有効: bool
     登録日時: str

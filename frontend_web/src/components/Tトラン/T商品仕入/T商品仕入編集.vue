@@ -17,7 +17,7 @@ import apiClient from '../../../api/client';
 import { qConfirm, qMessage } from '../../../utils/qAlert';
 import { saveReturnMessage } from '../../../utils/listSessionState';
 
-import { 単価最小単位, 明細金額, 金額最小単位, 金額文字列, 金額書式, 最大明細金額 } from '../../../utils/伝票金額';
+import { 単価最小単位, 明細金額, 円金額入力, 単価入力整形, 金額書式, 最大明細金額 } from '../../../utils/伝票金額';
 
 import { 相手数量 } from '../../../utils/数量換算';
 
@@ -76,14 +76,19 @@ const touched = reactive({
 
 const 明細一覧 = ref<仕入明細Form[]>([]);
 const 行金額 = (row: 仕入明細Form) => row.手入力金額?.trim()
-  ? 金額最小単位(row.手入力金額)
+  ? 円金額入力(row.手入力金額)
   : 明細金額(row.換算数量, row.単価);
 const 行金額表示 = (row: 仕入明細Form) => {
   const 金額 = 行金額(row);
-  return 金額 === null ? '' : 金額文字列(金額);
+  return 金額 === null ? '' : String(金額);
 };
 const 金額入力終了 = (row: 仕入明細Form) => {
-  if (!row.手入力金額?.trim()) row.手入力金額 = null;
+  if (!row.手入力金額?.trim()) {
+    row.手入力金額 = null;
+    return;
+  }
+  const 円 = 円金額入力(row.手入力金額);
+  if (円 !== null) row.手入力金額 = String(円);
 };
 const 合計金額表示 = computed(() => 金額書式(明細一覧.value.reduce((sum, row) => sum + (行金額(row) ?? 0n), 0n)));
 
@@ -123,7 +128,7 @@ const createEmptyDetail = (明細SEQ = 1, 商品ID = ''): 仕入明細Form => ({
   換算分子: get商品(商品ID)?.換算分子 ?? null,
   換算分母: get商品(商品ID)?.換算分母 ?? null,
   換算単位: get商品(商品ID)?.換算単位 ?? '',
-  単価: String(get商品(商品ID)?.仕入単価 ?? ''),
+  単価: 単価入力整形(String(get商品(商品ID)?.仕入単価 ?? '')),
   手入力金額: null,
   明細備考: ''
 });
@@ -150,7 +155,7 @@ const handleProductChange = (row: 仕入明細Form) => {
   row.換算単位 = 商品?.換算単位 ?? '';
   row.換算分子 = 商品?.換算分子 ?? null;
   row.換算分母 = 商品?.換算分母 ?? null;
-  row.単価 = String(商品?.仕入単価 ?? '');
+  row.単価 = 単価入力整形(String(商品?.仕入単価 ?? ''));
   row.手入力金額 = null;
   row.換算数量 = 相手数量(row.仕入数量, row.換算分子, row.換算分母);
   row.数量エラー = row.仕入数量 && !row.換算数量
@@ -195,7 +200,7 @@ const applyDataToForm = (data: any) => {
       換算単位: item.換算単位,
       数量エラー: '',
       仕入数量: item?.仕入数量 === null || item?.仕入数量 === undefined ? '' : String(item.仕入数量),
-        単価: String(item?.単価 ?? ''),
+        単価: 単価入力整形(String(item?.単価 ?? '')),
         手入力金額: item?.金額 == null ? null : String(item.金額),
       明細備考: item?.明細備考 || ''
     }))
@@ -280,9 +285,9 @@ const validateDetails = () => {
       detailError.value = `${rowNo}行目の単価は0以上、小数2桁までで入力してください。`;
       return null;
     }
-    const amount = row.手入力金額 === null ? BigInt(換算数量) * price : 金額最小単位(row.手入力金額);
+    const amount = row.手入力金額 === null ? BigInt(換算数量) * price / 100n : 円金額入力(row.手入力金額);
     if (amount === null) {
-      detailError.value = `${rowNo}行目の金額は0以上、小数2桁までで入力してください。`;
+      detailError.value = `${rowNo}行目の金額は0以上の数値を入力してください。`;
       return null;
     }
     if (amount > 最大明細金額) {
@@ -298,8 +303,8 @@ const validateDetails = () => {
     元明細SEQ: row.元明細SEQ,
     仕入数量: Number(row.仕入数量),
     換算数量: Number(row.換算数量),
-    単価: row.単価.normalize("NFKC") || "0",
-    金額: row.手入力金額?.normalize("NFKC") ?? null,
+    単価: 単価入力整形(row.単価) || "0.00",
+    金額: row.手入力金額 === null ? null : String(円金額入力(row.手入力金額)),
     明細備考: row.明細備考 || null
   }));
 };
@@ -672,10 +677,11 @@ watch(() => route.query, async (query) => {
                         </td>
                         <td>
                           <input v-model="row.単価" type="text" inputmode="decimal" aria-label="仕入単価"
-                                 class="table-input number-cell" :readonly="isViewMode" @input="row.手入力金額 = null" />
+                                 class="table-input number-cell" :readonly="isViewMode" @input="row.手入力金額 = null"
+                                 @blur="row.単価 = 単価入力整形(row.単価)" />
                         </td>
                         <td class="cell-money">
-                          <input :value="row.手入力金額 ?? 行金額表示(row)" type="text" inputmode="decimal"
+                          <input :value="row.手入力金額 ?? 行金額表示(row)" type="text" inputmode="numeric"
                                  aria-label="仕入金額" class="table-input number-cell" :readonly="isViewMode"
                                  @input="row.手入力金額 = ($event.target as HTMLInputElement).value"
                                  @blur="金額入力終了(row)" />

@@ -322,14 +322,14 @@ export interface M商品CreateRequest {
   商品ID: string
   商品名: string
   単位: string
-  売上単価?: number
+  売上単価?: string | number
   入数?: number
   入数単位?: string
-  入数単価?: number
+  入数単価?: string | number
   換算単位?: string
   換算分子?: number
   換算分母?: number
-  仕入単価?: number
+  仕入単価?: string | number
   商品分類ID: string
   商品備考?: string
   有効?: boolean
@@ -339,14 +339,14 @@ export interface M商品UpdateRequest {
   商品ID: string
   商品名?: string
   単位?: string
-  売上単価?: number
+  売上単価?: string | number
   入数?: number
   入数単位?: string
-  入数単価?: number
+  入数単価?: string | number
   換算単位?: string
   換算分子?: number
   換算分母?: number
-  仕入単価?: number
+  仕入単価?: string | number
   商品分類ID?: string
   商品備考?: string
   有効?: boolean

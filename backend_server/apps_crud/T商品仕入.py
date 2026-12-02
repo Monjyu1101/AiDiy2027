@@ -9,8 +9,7 @@
 # -------------------------------------------------------------------------
 
 from sqlalchemy.orm import Session
-from decimal import Decimal
-from apps_schema.伝票金額 import 最小単位, 金額文字列, 最大明細金額
+from apps_schema.伝票金額 import 最小単位, 単価文字列, 円金額, 最大明細金額, 最大合計金額
 from apps_schema.M商品 import 最大整数
 from typing import Optional, Dict
 import apps_models as models, apps_schema as schemas
@@ -88,8 +87,8 @@ def _build_明細一覧(db: Session, 明細行一覧):
             "換算数量": item.換算数量,
             "換算単位": item.換算単位,
             "仕入数量": int(item.仕入数量 or 0),
-            "単価": 金額文字列(item.単価),
-            "金額": 金額文字列(item.金額),
+            "単価": 単価文字列(item.単価),
+            "金額": str(item.金額),
             "明細備考": item.仕入備考,
         })
 
@@ -112,7 +111,7 @@ def build_T商品仕入_data(db: Session, 行一覧):
         "有効": bool(見出し.有効),
         "仕入商品件数": len(明細一覧),
         "合計仕入数量": sum(item["仕入数量"] for item in 明細一覧),
-        "合計金額": 金額文字列(見出し.合計金額),
+        "合計金額": str(見出し.合計金額),
         "明細一覧": 明細一覧,
         "登録日時": 見出し.登録日時,
         "登録利用者ID": 見出し.登録利用者ID,
@@ -151,17 +150,16 @@ def _確定明細(db: Session, 明細一覧, 既存一覧=()):
                 raise ValueError(f"明細{SEQ}: 換算数量は換算分子（{商品.換算分子}）の倍数を入力してください。")
             if 明細.換算数量 != 換算数量:
                 raise ValueError(f"明細{SEQ}: 数量と換算数量が換算係数に一致しません。")
-        単価 = 最小単位(明細.単価)
-        金額 = 換算数量 * 単価 if 明細.金額 is None else 最小単位(明細.金額)
+        金額 = 円金額(換算数量, 最小単位(明細.単価), 明細.金額)
         if 金額 > 最大明細金額:
             raise ValueError(f"明細{SEQ}: 仕入金額が上限を超えています。")
         結果.append(dict(
             明細SEQ=SEQ, 商品ID=明細.商品ID, 仕入数量=明細.仕入数量,
             単位=商品.単位, 換算分子=商品.換算分子, 換算分母=商品.換算分母,
             換算数量=換算数量, 換算単位=商品.換算単位,
-            単価=単価, 金額=金額, 仕入備考=明細.明細備考,
+            単価=明細.単価, 金額=金額, 仕入備考=明細.明細備考,
         ))
-    if sum(明細["金額"] for 明細 in 結果) > 9_223_372_036_854_775_807:
+    if sum(明細["金額"] for 明細 in 結果) > 最大合計金額:
         raise ValueError("伝票の合計金額が上限を超えています。")
     return 結果
 
@@ -234,8 +232,8 @@ def update_T商品仕入(db: Session, 仕入伝票ID: str, 商品仕入: schemas
             商品ID=item.商品ID,
             仕入数量=item.仕入数量,
             換算数量=item.換算数量,
-            単価=Decimal(item.単価).scaleb(-2),
-            金額=Decimal(item.金額).scaleb(-2),
+            単価=item.単価,
+            金額=item.金額,
             明細備考=item.仕入備考,
         )
         for item in 既存一覧

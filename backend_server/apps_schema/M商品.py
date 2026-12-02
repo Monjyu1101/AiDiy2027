@@ -8,6 +8,8 @@
 # https://github.com/monjyu1101/AiDiy2027
 # -------------------------------------------------------------------------
 
+from decimal import Decimal
+from apps_schema.伝票金額 import 伝票単価
 from typing import Annotated, Optional
 
 from pydantic import BaseModel, BeforeValidator, Field, model_validator
@@ -16,10 +18,10 @@ from pydantic import BaseModel, BeforeValidator, Field, model_validator
 
 
 def _空欄をゼロ(値):
-    return 0 if 値 is None or isinstance(値, str) and not 値.strip() else 値
+    return Decimal("0.00") if 値 is None or isinstance(値, str) and not 値.strip() else 値
 
 
-円価格 = Annotated[int, BeforeValidator(_空欄をゼロ), Field(ge=0, le=最大整数)]
+円価格 = Annotated[伝票単価, BeforeValidator(_空欄をゼロ)]
 入数値 = Annotated[int, Field(gt=0, le=最大整数)]
 換算整数 = Annotated[int, Field(strict=True, gt=0, le=最大整数)]
 
@@ -28,14 +30,14 @@ def _空欄をゼロ(値):
 class M商品Base(BaseModel):
     商品名: str
     単位: str
-    売上単価: 円価格 = 0
+    売上単価: 円価格 = Decimal("0.00")
     入数: 入数値 = 1
     入数単位: Optional[str] = ""
-    入数単価: 円価格 = 0
+    入数単価: 円価格 = Decimal("0.00")
     換算単位: Optional[str] = None
     換算分子: 換算整数 = 1
     換算分母: 換算整数 = 1
-    仕入単価: 円価格 = 0
+    仕入単価: 円価格 = Decimal("0.00")
     商品分類ID: str
     商品備考: Optional[str] = None
     有効: bool = True
@@ -55,14 +57,14 @@ class M商品Update(BaseModel):
     商品ID: str
     商品名: Optional[str] = None
     単位: Optional[str] = None
-    売上単価: 円価格 = 0
+    売上単価: 円価格 = Decimal("0.00")
     入数: 入数値 = 1
     入数単位: Optional[str] = None
-    入数単価: 円価格 = 0
+    入数単価: 円価格 = Decimal("0.00")
     換算単位: Optional[str] = None
     換算分子: 換算整数 = 1
     換算分母: 換算整数 = 1
-    仕入単価: 円価格 = 0
+    仕入単価: 円価格 = Decimal("0.00")
     商品分類ID: Optional[str] = None
     商品備考: Optional[str] = None
     有効: Optional[bool] = None

@@ -23,10 +23,6 @@ import { RouterLink } from 'vue-router';
 
       <div class="transaction-menu-sections">
         <div class="menu-row">
-          <RouterLink class="menu-card menu-card-fixed" to="/Tトラン/T日誌/一覧?URLメニュー=／Tトラン">
-            <div class="menu-card-title"><span class="icon">T日</span> T日誌</div>
-            <div class="menu-card-description">自分の日誌に本文・画像・ファイルを記録</div>
-          </RouterLink>
           <RouterLink class="menu-card menu-card-fixed" to="/Tトラン/T配車/一覧?URLメニュー=／Tトラン">
             <div class="menu-card-title">
               <span class="icon">T配</span>
@@ -35,6 +31,10 @@ import { RouterLink } from 'vue-router';
             <div class="menu-card-description">
               配車日・車両・担当・積荷情報の登録・編集・ステータス管理
             </div>
+          </RouterLink>
+          <RouterLink class="menu-card menu-card-fixed" to="/Tトラン/T日誌/一覧?URLメニュー=／Tトラン">
+            <div class="menu-card-title"><span class="icon">T日</span> T日誌</div>
+            <div class="menu-card-description">自分の日誌に本文・画像・ファイルを記録</div>
           </RouterLink>
         </div>
 

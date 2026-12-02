@@ -13,6 +13,7 @@
 <script setup lang="ts">
 import { ref, onMounted, reactive, computed, watch, nextTick } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { 単価表示, 単価入力整形, 単価最小単位 } from '../../../utils/伝票金額';
 import apiClient from '../../../api/client';
 import { qConfirm, qMessage } from '../../../utils/qAlert';
 import { saveReturnMessage } from '../../../utils/listSessionState';
@@ -121,6 +122,7 @@ function 入力整数(value: string): number | null {
 function 数値表示(field: keyof typeof form): string {
   const value = String(form[field]);
   if (['入数単位', '換算単位'].includes(field) || 編集中.value === field || !value) return value;
+  if (円項目.includes(field)) return 単価表示(value) || value;
   const number = 入力整数(value);
   return number === null ? value : 数値書式.format(number);
 }
@@ -199,11 +201,11 @@ const validateField = (field) => {
     return valid;
   }
   if (円項目.includes(field) || field === '入数') {
-    const number = value ? 入力整数(value) : null;
-    const valid = 円項目.includes(field) ? !value || number !== null : number !== null && number > 0;
+    const 単価欄 = 円項目.includes(field);
+    const valid = 単価欄 ? !value || 単価最小単位(value) !== null : (入力整数(value) ?? 0) > 0;
     errors[field] = valid ? '' : field === '入数'
       ? '入数は1以上の整数を入力してください。'
-      : `${field}は0以上の整数を入力してください。`;
+      : `${field}は0以上、小数2桁までで入力してください。`;
     return valid;
   }
   if (!requiredFields.value.includes(field)) {
@@ -369,14 +371,14 @@ const saveData = async () => {
       商品ID: form.商品ID,
       商品名: form.商品名,
       単位: form.単位,
-      売上単価: 入力整数(form.売上単価) ?? 0,
+      売上単価: 単価入力整形(form.売上単価.trim()) || '0.00',
       入数: 入力整数(form.入数),
       入数単位: form.入数単位.trim() || form.単位,
-      入数単価: 入力整数(form.入数単価) ?? 0,
+      入数単価: 単価入力整形(form.入数単価.trim()) || '0.00',
       換算単位: form.換算単位.trim() || form.単位,
       換算分子: 入力整数(form.換算分子),
       換算分母: 入力整数(form.換算分母),
-      仕入単価: 入力整数(form.仕入単価) ?? 0,
+      仕入単価: 単価入力整形(form.仕入単価.trim()) || '0.00',
       商品分類ID: form.商品分類ID,
       商品備考: form.商品備考,
       有効: form.有効,
@@ -602,7 +604,7 @@ watch(() => route.query, async (query) => {
                         <input
                           :id="`form-product-${field.key}`"
                           type="text"
-                          :inputmode="field.key.endsWith('単位') ? undefined : 'numeric'"
+                          :inputmode="'円' in field ? 'decimal' : field.key.endsWith('単位') ? undefined : 'numeric'"
                           :value="数値表示(field.key)"
                           :placeholder="field.key.endsWith('単位') ? form.単位 || '単位をコピー' : undefined"
                           class="detail-input"

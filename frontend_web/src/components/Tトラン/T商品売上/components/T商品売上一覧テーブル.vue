@@ -20,7 +20,7 @@ import qTublerFrame from '../../../_share/qTublerFrame.vue';
 import qBooleanCheckbox from '../../../_share/qBooleanCheckbox.vue';
 import type { Column } from '../../../../types/qTubler';
 
-import { 金額表示, 金額最小単位 } from '../../../../utils/伝票金額';
+import { 金額表示, 円金額入力, 単価表示, 単価最小単位 } from '../../../../utils/伝票金額';
 
 const router = useRouter();
 
@@ -158,8 +158,9 @@ const sortedRows = computed(() => {
     const aValue = a?.[sortKey.value] ?? '';
     const bValue = b?.[sortKey.value] ?? '';
     if (sortKey.value === '単価' || sortKey.value === '金額') {
-      const aMoney = 金額最小単位(aValue) ?? 0n;
-      const bMoney = 金額最小単位(bValue) ?? 0n;
+      const 解析 = sortKey.value === '単価' ? 単価最小単位 : 円金額入力;
+      const aMoney = 解析(aValue) ?? 0n;
+      const bMoney = 解析(bValue) ?? 0n;
       const result = aMoney < bMoney ? -1 : aMoney > bMoney ? 1 : 0;
       return sortOrder.value === 'desc' ? -result : result;
     }
@@ -285,7 +286,7 @@ defineExpose({
         {{ value === null || value === undefined || value === '' ? '' : numberFormatter.format(Number(value)) }}
       </template>
       <template v-else-if="column.key === '単価' || column.key === '金額'">
-        {{ 金額表示(value) }}
+        {{ column.key === '単価' ? 単価表示(value) : 金額表示(value) }}
       </template>
       <template v-else-if="column.key === '有効'">
         <qBooleanCheckbox :checked="Boolean(row.有効)" ariaLabel="有効状態" />

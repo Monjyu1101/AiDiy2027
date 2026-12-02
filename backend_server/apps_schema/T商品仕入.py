@@ -11,7 +11,7 @@
 from decimal import Decimal
 from pydantic import BaseModel, Field
 from apps_schema.M商品 import 換算整数, 入数値
-from apps_schema.伝票金額 import 伝票単価, 伝票金額
+from apps_schema.伝票金額 import 伝票単価, 手入力金額
 from typing import Optional, List
 
 # --- 商品仕入 (T商品仕入) ---
@@ -23,11 +23,11 @@ class T商品仕入明細Base(BaseModel):
     仕入数量: 入数値
     換算数量: Optional[入数値] = None
     単価: 伝票単価 = Decimal("0.00")
-    金額: Optional[伝票金額] = None
+    金額: Optional[手入力金額] = None
     明細備考: Optional[str] = None
 
 class T商品仕入明細(T商品仕入明細Base):
-    金額: 伝票金額
+    金額: str
     商品名: Optional[str] = None
     単位: str
     換算分子: 換算整数
@@ -69,7 +69,7 @@ class T商品仕入(T商品仕入Base):
     仕入伝票ID: str
     仕入商品件数: int = 0
     合計仕入数量: int = 0
-    合計金額: str = "0.00"
+    合計金額: str = "0"
     明細一覧: List[T商品仕入明細] = Field(default_factory=list)
     有効: bool
     登録日時: str

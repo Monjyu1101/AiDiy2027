@@ -113,14 +113,14 @@ export interface M商品 extends AuditFields {
   商品ID: string
   商品名: string
   単位: string
-  売上単価: number
+  売上単価: string
   入数: number
   入数単位: string
-  入数単価: number
+  入数単価: string
   換算単位: string
   換算分子: number
   換算分母: number
-  仕入単価: number
+  仕入単価: string
   商品分類ID: string
   商品備考: string | null
   有効: boolean

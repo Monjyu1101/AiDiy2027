@@ -8,6 +8,7 @@
 # https://github.com/monjyu1101/AiDiy2027
 # -------------------------------------------------------------------------
 
+from apps_schema.伝票金額 import 単価文字列
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from sqlalchemy import text
@@ -57,14 +58,14 @@ def list_V商品(
             "商品ID": row.商品ID,
             "商品名": row.商品名,
             "単位": row.単位,
-            "売上単価": row.売上単価,
+            "売上単価": 単価文字列(row.売上単価),
             "入数": row.入数,
             "入数単位": row.入数単位,
-            "入数単価": row.入数単価,
+            "入数単価": 単価文字列(row.入数単価),
             "換算単位": row.換算単位,
             "換算分子": row.換算分子,
             "換算分母": row.換算分母,
-            "仕入単価": row.仕入単価,
+            "仕入単価": 単価文字列(row.仕入単価),
             "商品分類ID": row.商品分類ID,
             "商品分類名": row.商品分類名,
             "商品備考": row.商品備考,
