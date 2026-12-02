@@ -56,12 +56,23 @@ try {
       data = body.開始日付 === '2026-11-01' ? [
         { 日誌日付: '2026-11-23', プロジェクト: 'C:/第一プロジェクト', 明細件数: 7 },
         { 日誌日付: '2026-11-23', プロジェクト: '', 明細件数: 0 },
+        ...[3, 4].flatMap((rows, week) => Array.from({ length: rows }, (_, i) => ({
+          日誌日付: week === 0 ? '2026-11-09' : '2026-11-16',
+          プロジェクト: String.fromCharCode(65 + i),
+          明細件数: 1,
+        }))),
       ] : [];
     }
     await route.fulfill({ json: { status: 'OK', message: '', data } });
   });
 
   await page.goto(origin + '/Sスケジュール');
+  const lastRow = page.locator('.schedule-menu-sections > .menu-row').last();
+  await lastRow.getByRole('link', { name: /S商品出庫_カレンダ表示/ }).waitFor();
+  const lastRowCards = await lastRow.getByRole('link').allTextContents();
+  assert.equal(lastRowCards.length, 2);
+  assert.match(lastRowCards[0], /S商品入庫_カレンダ表示/);
+  assert.match(lastRowCards[1], /S商品出庫_カレンダ表示/);
   await page.getByRole('link', { name: /S日誌_カレンダ表示/ }).click();
   await page.getByRole('table').waitFor();
   await page.goto(origin + '/Sスケジュール/S日誌_カレンダ表示?年月=2026-12');
@@ -74,10 +85,57 @@ try {
   assert.equal(await day.getByLabel('明細 0件').count(), 1);
   assert.equal(await calendar.locator('tbody .calendar-day').count(), 30);
   assert.deepEqual(months.at(-1), { 開始日付: '2026-11-01', 終了日付: '2026-11-30' });
+  const checkDayHeading = async (link, holidayExpected) => {
+    const layout = await link.evaluate(el => {
+      const heading = el.querySelector('.day-heading').getBoundingClientRect();
+      const number = el.querySelector('.day-number').getBoundingClientRect();
+      const holidayLabel = el.querySelector('.holiday-name');
+      const holiday = holidayLabel?.getBoundingClientRect();
+      const row = el.querySelector('.project-row')?.getBoundingClientRect();
+      return {
+        right: Math.abs(number.right - heading.right) <= 1,
+        holidayLeft: holiday ? Math.abs(holiday.left - heading.left) <= 1 : null,
+        holidaySameLine: holiday ? holiday.top < number.bottom && holiday.bottom > number.top : null,
+        holidayFits: holiday ? holiday.right <= number.left : null,
+        contentBelow: row ? row.top >= heading.bottom : null,
+        title: holidayLabel?.title ?? null,
+      };
+    });
+    assert.equal(layout.right, true);
+    assert.equal(layout.holidayLeft, holidayExpected ? true : null);
+    assert.equal(layout.holidaySameLine, holidayExpected ? true : null);
+    assert.equal(layout.holidayFits, holidayExpected ? true : null);
+    assert.equal(layout.contentBelow, holidayExpected ? true : null);
+    assert.equal(layout.title, holidayExpected ? '勤労感謝の日' : null);
+  };
+  await checkDayHeading(day, true);
+  await checkDayHeading(calendar.getByRole('link', { name: '1日', exact: true }), false);
+  const checkDayHeight = async (desktop) => {
+    const metrics = async date => calendar.locator('.calendar-day').filter({
+      has: page.getByText(date, { exact: true }),
+    }).evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      const rows = Array.from(el.querySelectorAll('.project-row'));
+      const last = rows.at(-1)?.getBoundingClientRect();
+      return { height: rect.height, rows: rows.length, fits: !last || last.bottom <= rect.bottom };
+    });
+    const empty = await metrics('1日');
+    const three = await metrics('9日');
+    const four = await metrics('16日');
+    assert.deepEqual([empty.rows, three.rows, four.rows], [0, 3, 4]);
+    assert.ok(empty.height <= three.height && four.height > three.height);
+    assert.ok(three.fits && four.fits);
+    if (desktop) assert.equal(empty.height, three.height);
+  };
+  await checkDayHeight(true);
   const color = selector => calendar.locator(selector).first().evaluate(el => getComputedStyle(el).backgroundColor);
   assert.equal(await color('td.saturday:not(.outside)'), 'rgb(224, 247, 250)');
   assert.equal(await color('td.sunday:not(.outside)'), 'rgb(255, 235, 238)');
   assert.equal(await color('td.holiday'), 'rgb(255, 235, 238)');
+  assert.equal(await color('.project-row'), 'rgb(241, 232, 252)');
+  assert.equal(await calendar.getByRole('link', { name: '1日', exact: true }).locator('.project-row').count(), 0);
+  const heading = () => page.locator('.current-period').textContent();
+  assert.equal(await heading(), '2026年11月 (日誌)');
   await day.click();
   await page.getByText('日誌がありません。', { exact: true }).waitFor();
   assert.deepEqual(searches.at(-1), { 開始日付: '2026-11-23', 終了日付: '2026-11-23', 件数制限: true });
@@ -108,7 +166,8 @@ try {
   await page.getByRole('table', { name: '2026年12月の日誌' }).waitFor();
   assert.equal(await page.getByText('C:/第一プロジェクト').count(), 0);
   await page.getByRole('button', { name: '翌月▶', exact: true }).click();
-  await page.getByRole('table', { name: '2027年1月の日誌' }).waitFor();
+  await page.getByRole('table', { name: '2027年01月の日誌' }).waitFor();
+  assert.equal(await heading(), '2027年01月 (日誌)');
   assert.equal(await page.locator('.calendar-day').count(), 31);
 
   外部障害 = true;
@@ -121,9 +180,13 @@ try {
   assert.equal(await calendar.locator('.holiday').count(), 0);
   assert.equal(await page.getByRole('alert').count(), 0);
   assert.equal(await page.locator('.calendar-container').evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
+  await page.setViewportSize({ width: 320, height: 700 });
+  await checkLayout();
+  await checkDayHeight(false);
   await calendar.getByRole('link', { name: '1日', exact: true }).click();
   await page.getByText('日誌がありません。', { exact: true }).waitFor();
   assert.equal(searches.at(-1).開始日付, '2026-11-01');
+  外部障害 = false;
   for (const [kind, tickets, details] of [['入庫', 2, 5], ['出庫', 4, 9]]) {
     await page.goto(origin + '/Sスケジュール');
     await page.getByRole('link', { name: new RegExp(`S商品${kind}_カレンダ表示`) }).click();
@@ -132,8 +195,15 @@ try {
     await page.getByRole('button', { name: '◀前月', exact: true }).click();
     const stock = page.getByRole('table', { name: `2026年11月の商品${kind}` });
     const entry = stock.getByRole('link').filter({ has: page.getByText('23日', { exact: true }) });
-    await entry.getByLabel(`伝票 ${tickets}件`).waitFor();
-    await entry.getByLabel(`明細 ${details}件`).waitFor();
+    await entry.getByText(`${tickets}伝票、${details}明細`, { exact: true }).waitFor();
+    await entry.getByText('勤労感謝の日', { exact: true }).waitFor();
+    await checkDayHeading(entry, true);
+    await checkDayHeading(stock.getByRole('link', { name: '1日', exact: true }), false);
+    assert.equal(await entry.locator('.project-row').count(), 1);
+    assert.equal(await entry.locator('.project-row').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(241, 232, 252)');
+    assert.equal(await heading(), `2026年11月 (商品${kind})`);
+    assert.equal(await page.locator('.navigation').evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
+    assert.equal(await stock.evaluate(el => el.parentElement.scrollWidth <= el.parentElement.clientWidth + 1), true);
     assert.deepEqual(movements.at(-1), { kind, action: 'カレンダ集計', body: { 開始日付: '2026-11-01', 終了日付: '2026-11-30' } });
     const daily = page.waitForRequest(req => {
       const path = decodeURI(new URL(req.url()).pathname);
@@ -144,7 +214,7 @@ try {
     assert.equal(開始日付, '2026-11-23');
     assert.equal(終了日付, 開始日付);
     await page.getByRole('button', { name: '戻る', exact: true }).click();
-    await stock.getByLabel(`明細 ${details}件`).waitFor();
+    await stock.getByText(`${tickets}伝票、${details}明細`, { exact: true }).waitFor();
     assert.equal(await page.getByRole('alert').count(), 0);
   }
   console.log('商品入出庫カレンダ: メニュー・月移動・異なる集計値・日別一覧と復帰 OK');

@@ -9,7 +9,9 @@ import { 日付値, 日付範囲を移動, ローカル日付 } from '../../util
 import { useListSessionState } from '../../utils/listSessionState';
 import { 画面遷移先 } from '../../utils/画面遷移先';
 
-type 表示行 = { 日付: string; ラベル: string; 件数: number; 件数名: string };
+type 表示行 = { 日付: string } & (
+  { ラベル: string; 件数: number; 件数名: string } | { 集計表示: string }
+);
 const props = defineProps<{
   タイトル: string;
   対象名: string;
@@ -32,7 +34,7 @@ const 前月 = computed(() => 日付範囲を移動(期間.value.開始, '月', 
 const 翌月 = computed(() => 日付範囲を移動(期間.value.開始, '月', 1));
 const 年月表示 = computed(() => {
   const [year, month] = 対象月.value.split('-');
-  return `${Number(year)}年${Number(month)}月`;
+  return `${year}年${month}月`;
 });
 const 曜日 = ['日', '月', '火', '水', '木', '金', '土'];
 const 今日 = ローカル日付();
@@ -139,7 +141,7 @@ watch(() => 対象月.value.slice(0, 4), async (年, _, onCleanup) => {
 
     <div class="navigation">
       <button type="button" class="nav-button" :disabled="!前月" @click="月移動(前月)">◀前月</button>
-      <div class="current-period" aria-live="polite">{{ 年月表示 }}</div>
+      <div class="current-period" aria-live="polite">{{ 年月表示 }} ({{ 対象名 }})</div>
       <button type="button" class="nav-button" :disabled="!翌月" @click="月移動(翌月)">翌月▶</button>
     </div>
 
@@ -159,11 +161,17 @@ watch(() => 対象月.value.slice(0, 4), async (年, _, onCleanup) => {
                 :class="{ outside: !cell, sunday: i === 0, saturday: i === 6, holiday: cell && 祝日.has(cell.日付) }">
               <RouterLink v-if="cell" class="calendar-day" :to="一覧先(cell.日付)"
                           :aria-current="cell.日付 === 今日 ? 'date' : undefined">
-                <span class="day-number">{{ cell.日 }}日</span>
-                <span v-if="祝日.has(cell.日付)" class="holiday-name">{{ 祝日.get(cell.日付) }}</span>
+                <span class="day-heading">
+                  <span v-if="祝日.has(cell.日付)" class="holiday-name"
+                        :title="祝日.get(cell.日付)">{{ 祝日.get(cell.日付) }}</span>
+                  <span class="day-number">{{ cell.日 }}日</span>
+                </span>
                 <span v-for="(row, j) in 日別.get(cell.日付)" :key="j" class="project-row">
-                  <span class="project" :title="row.ラベル">{{ row.ラベル }}</span>
-                  <span class="count" :aria-label="row.件数名 + ' ' + row.件数 + '件'">{{ 件数書式.format(row.件数) }}件</span>
+                  <span v-if="'集計表示' in row" class="count summary-count">{{ row.集計表示 }}</span>
+                  <template v-else>
+                    <span class="project" :title="row.ラベル">{{ row.ラベル }}</span>
+                    <span class="count" :aria-label="row.件数名 + ' ' + row.件数 + '件'">{{ 件数書式.format(row.件数) }}件</span>
+                  </template>
                 </span>
               </RouterLink>
             </td>
@@ -258,39 +266,73 @@ watch(() => 対象月.value.slice(0, 4), async (年, _, onCleanup) => {
 .calendar td.sunday, .calendar td.holiday { background: #ffebee; }
 .calendar td.outside { background: #f5f0e8; }
 .calendar-day {
+  --day-heading-height: 24px;
+  --day-row-height: 22px;
+  --day-gap: 4px;
+  --day-padding: 5px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  min-height: 88px;
-  padding: 5px;
+  box-sizing: border-box;
+  gap: var(--day-gap);
+  /* 見出しと内容3行分を確保し、4行目以降や折り返しは自然に広げる。 */
+  min-height: calc(var(--day-heading-height) + 3 * (var(--day-row-height) + var(--day-gap)) + 2 * var(--day-padding));
+  padding: var(--day-padding);
   color: inherit;
   text-decoration: none;
 }
 .calendar-day:hover { background: #37658010; }
 .calendar-day:focus-visible { outline: 2px solid #176085; outline-offset: -2px; }
-.day-number { align-self: flex-start; padding: 1px 4px; border-radius: 4px; font-weight: 700; }
+.day-heading { display: flex; align-items: baseline; gap: 2px; min-width: 0; min-height: var(--day-heading-height); }
+.day-number {
+  flex: none;
+  margin-left: auto;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-weight: 700;
+  line-height: calc(var(--day-heading-height) - 2px);
+  white-space: nowrap;
+}
 .calendar-day[aria-current="date"] .day-number { background: #225e76; color: #fff; }
-.holiday-name { color: #972e3f; font-size: 12px; overflow-wrap: anywhere; }
+.holiday-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #972e3f;
+  font-size: 12px;
+}
 .project-row {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 2px 5px;
+  box-sizing: border-box;
+  min-height: var(--day-row-height);
+  line-height: 16px;
   padding: 2px 4px;
-  border: 1px solid #c5d4dc;
+  border: 1px solid #d7c8eb;
   border-radius: 3px;
-  background-color: #ffffffb3;
+  background-color: #f1e8fc;
   font-size: 12px;
 }
 .project { min-width: 0; overflow-wrap: anywhere; }
 .count { margin-left: auto; color: #30576b; font-weight: 700; white-space: nowrap; }
+.summary-count { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .calendar-error, .calendar-status { margin: 0 8px 8px; padding: 5px 8px; }
 .calendar-error { background: #f8d7da; color: #721c24; }
 .calendar-status { color: #5a4a3a; }
 @media (max-width: 600px) {
   .navigation, .calendar-container { margin-inline: 3px; }
-  .calendar-day { min-height: 64px; padding: 3px; }
+  .current-period { font-size: clamp(16px, 4.2vw, 24px); }
+  .nav-button { padding-inline: 8px; }
+  .calendar-day {
+    --day-heading-height: 20px;
+    --day-row-height: 21px;
+    --day-padding: 3px;
+  }
+  .project-row { line-height: 15px; }
+  .day-number { padding-inline: 2px; font-size: 12px; }
   .project-row, .holiday-name { font-size: 11px; }
 }
 </style>
