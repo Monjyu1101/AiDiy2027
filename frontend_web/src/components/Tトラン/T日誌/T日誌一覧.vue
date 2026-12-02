@@ -50,6 +50,7 @@ const エラー = ref('');
 const 並び列 = ref('日誌日付');
 const 昇順 = ref(false);
 const ページ = ref(1);
+let 初回表示ページ = 1;
 const ページ件数 = 30;
 const 件数表示 = new Intl.NumberFormat('ja-JP');
 const 利用者表示 = (id: string, name: string) => `${id} : ${name}`;
@@ -88,7 +89,7 @@ const { URLメニュー, URL戻り先, 現在URL戻り先, saveListSession, rese
     for (const key of Object.keys(空の列条件) as (keyof typeof 空の列条件)[]) {
       if (typeof state.列フィルタ?.[key] === 'string') 列フィルタ.value[key] = state.列フィルタ[key];
     }
-    if (Number.isSafeInteger(state.ページ) && state.ページ >= 1) ページ.value = state.ページ;
+    if (Number.isSafeInteger(state.ページ) && state.ページ >= 1) 初回表示ページ = state.ページ;
     if (columns.some(column => column.key === state.並び列 && !('sortable' in column && !column.sortable))) {
       並び列.value = state.並び列;
       昇順.value = state.昇順 === true;
@@ -116,6 +117,7 @@ function パネル初期化() {
   並び列.value = '日誌日付';
   昇順.value = false;
   ページ.value = 1;
+  初回表示ページ = 1;
   resetOrRestoreListSession();
 }
 
@@ -224,7 +226,7 @@ watch(() => route.fullPath, () => {
   if (route.name !== 'T日誌一覧') return;
   パネル初期化();
   表示結果メッセージ();
-  void 一覧取得(ページ.value);
+  void 一覧取得(初回表示ページ);
 });
 async function 候補取得() {
   候補エラー.value = '';
@@ -281,7 +283,7 @@ onUnmounted(拡大を解除);
 onMounted(() => {
   表示結果メッセージ();
   void 候補取得();
-  void 一覧取得(ページ.value);
+  void 一覧取得(初回表示ページ);
 });
 </script>
 

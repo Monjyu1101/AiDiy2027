@@ -15,11 +15,13 @@ import { ref, onMounted, watch, computed } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import apiClient from '../../../api/client';
 import 商品売上一覧テーブル from './components/T商品売上一覧テーブル.vue';
+import type { ListTableState } from '../../../utils/listTableSession';
 import { qMessage } from '../../../utils/qAlert';
 import { useListSessionState, consumeReturnMessage } from '../../../utils/listSessionState';
 
 const router = useRouter();
 const route = useRoute();
+const 初期一覧表状態 = ref<ListTableState>();
 const 商品売上一覧テーブルRef = ref<any>(null);
 const 件数制限 = ref(true);
 const 無効も表示 = ref(false);
@@ -44,7 +46,8 @@ const {
     無効も表示: 無効も表示.value,
     開始日付: 開始日付.value,
     終了日付: 終了日付.value,
-    商品ID: 商品ID.value
+    商品ID: 商品ID.value,
+    一覧表: 商品売上一覧テーブルRef.value?.getTableState() ?? 初期一覧表状態.value
   }),
   applyState: (state) => {
     件数制限.value = state.件数制限 ?? true;
@@ -52,6 +55,7 @@ const {
     開始日付.value = state.開始日付 ?? '';
     終了日付.value = state.終了日付 ?? '';
     商品ID.value = state.商品ID ?? '';
+    初期一覧表状態.value = state.一覧表;
   }
 });
 
@@ -210,6 +214,8 @@ watch([件数制限, 無効も表示, 開始日付, 終了日付, 商品ID], () 
         <component
           :is="商品売上一覧テーブル"
           ref="商品売上一覧テーブルRef"
+          :初期一覧表状態="初期一覧表状態"
+          @before-edit="saveListSession"
           :開始日付="開始日付"
           :終了日付="終了日付"
           :商品ID="商品ID"

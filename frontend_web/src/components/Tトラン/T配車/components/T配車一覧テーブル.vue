@@ -12,6 +12,8 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted } from 'vue';
+import type { PropType } from 'vue';
+import { useListTableSession, type ListTableState } from '../../../../utils/listTableSession';
 import { useRouter } from 'vue-router';
 import apiClient from '../../../../api/client';
 import qTublerFrame from '../../../_share/qTublerFrame.vue';
@@ -20,7 +22,10 @@ import type { Column } from '../../../../types/qTubler';
 
 const router = useRouter();
 
+const emit = defineEmits<{ 'before-edit': [] }>();
+
 const props = defineProps({
+  初期一覧表状態: Object as PropType<ListTableState>,
   開始日付: {
     type: String,
     default: ''
@@ -97,6 +102,8 @@ const formatDateTime = (val: string | null | undefined) => {
   }
   return s;
 };
+
+const { getTableState, restoreTableState } = useListTableSession(filters, sortKey, sortOrder, currentPage, columns);
 
 const message = ref('');
 const messageType = ref('success');
@@ -193,6 +200,7 @@ const goToPage = (page) => {
 };
 
 const openDetail = (row) => {
+  emit('before-edit');
   const query: Record<string, any> = { モード: '編集', 配車伝票ID: row.配車伝票ID };
   if (props.URLメニュー) {
     query.URLメニュー = props.URLメニュー;
@@ -206,7 +214,7 @@ const openDetail = (row) => {
 // ==================================================
 // 一覧データ取得
 // ==================================================
-const loadData = async () => {
+const loadData = async (表示ページ = 1) => {
   message.value = '';
   try {
     const payload: Record<string, string | boolean> = {
@@ -224,7 +232,7 @@ const loadData = async () => {
       const items = Array.isArray(data) ? data : data?.items ?? [];
       配車一覧.value = items;
       serverTotal.value = Array.isArray(data) ? items.length : Number(data?.total ?? items.length);
-      currentPage.value = 1;
+      currentPage.value = Math.min(表示ページ, totalPages.value);
     } else {
       setMessage(res.data.message || 'T配車一覧の取得に失敗しました。', 'error');
     }
@@ -237,10 +245,11 @@ const loadData = async () => {
 // 初期化
 // ==================================================
 onMounted(async () => {
-  await loadData();
+  await loadData(restoreTableState(props.初期一覧表状態));
 });
 
 defineExpose({
+  getTableState,
   loadData
 });
 </script>

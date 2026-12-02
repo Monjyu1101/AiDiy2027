@@ -15,12 +15,14 @@ import { ref, onMounted, watch, computed } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import apiClient from '../../../api/client';
 import 商品一覧テーブル from './components/M商品一覧テーブル.vue';
+import type { ListTableState } from '../../../utils/listTableSession';
 import { qMessage } from '../../../utils/qAlert';
 import { useListSessionState, consumeReturnMessage } from '../../../utils/listSessionState';
 import type { M商品分類 } from '../../../types';
 
 const router = useRouter();
 const route = useRoute();
+const 初期一覧表状態 = ref<ListTableState>();
 const 商品一覧テーブルRef = ref(null);
 const 件数制限 = ref(true);
 const 無効も表示 = ref(false);
@@ -40,12 +42,14 @@ const {
   getState: () => ({
     件数制限: 件数制限.value,
     無効も表示: 無効も表示.value,
-    商品分類ID: 商品分類ID.value
+    商品分類ID: 商品分類ID.value,
+    一覧表: 商品一覧テーブルRef.value?.getTableState() ?? 初期一覧表状態.value
   }),
   applyState: (state) => {
     件数制限.value = state.件数制限 ?? true;
     無効も表示.value = state.無効も表示 ?? false;
     商品分類ID.value = state.商品分類ID ?? '';
+    初期一覧表状態.value = state.一覧表;
   }
 });
 resetOrRestoreListSession();
@@ -179,6 +183,8 @@ watch([件数制限, 無効も表示, 商品分類ID], () => {
         <component
           :is="商品一覧テーブル"
           ref="商品一覧テーブルRef"
+          :初期一覧表状態="初期一覧表状態"
+          @before-edit="saveListSession"
           :商品分類ID="商品分類ID"
           :件数制限="件数制限"
           :無効も表示="無効も表示"

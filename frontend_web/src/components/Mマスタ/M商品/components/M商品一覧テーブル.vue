@@ -12,13 +12,18 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted } from 'vue';
+import type { PropType } from 'vue';
+import { useListTableSession, type ListTableState } from '../../../../utils/listTableSession';
 import { useRouter } from 'vue-router';
 import apiClient from '../../../../api/client';
 import qTublerFrame from '../../../_share/qTublerFrame.vue';
 import qBooleanCheckbox from '../../../_share/qBooleanCheckbox.vue';
 import type { Column, V商品 } from '../../../../types';
 
+const emit = defineEmits<{ 'before-edit': [] }>();
+
 const props = defineProps({
+  初期一覧表状態: Object as PropType<ListTableState>,
   商品分類ID: { type: String, default: '' },
   件数制限: { type: Boolean, default: true },
   無効も表示: { type: Boolean, default: false },
@@ -79,6 +84,8 @@ const columns = computed<Column[]>(() => {
   }
   return baseColumns;
 });
+
+const { getTableState, restoreTableState } = useListTableSession(filters, sortKey, sortOrder, currentPage, columns);
 
 const message = ref('');
 const messageType = ref('success');
@@ -144,6 +151,7 @@ const goToPage = (page) => {
 };
 
 const openDetail = (row) => {
+  emit('before-edit');
   const query: Record<string, string> = { モード: '編集', 商品ID: row.商品ID };
   if (props.URLメニュー) {
     query.URLメニュー = props.URLメニュー;
@@ -157,7 +165,7 @@ const openDetail = (row) => {
 // ==================================================
 // 一覧データ取得
 // ==================================================
-const loadData = async () => {
+const loadData = async (表示ページ = 1) => {
   message.value = '';
   try {
     const res = await apiClient.post('/apps/V商品/一覧', {
@@ -170,7 +178,7 @@ const loadData = async () => {
       const items = Array.isArray(data) ? data : data?.items ?? [];
       商品一覧.value = items;
       serverTotal.value = Array.isArray(data) ? items.length : Number(data?.total ?? items.length);
-      currentPage.value = 1;
+      currentPage.value = Math.min(表示ページ, totalPages.value);
     } else {
       setMessage(res.data.message || 'M商品一覧の取得に失敗しました。', 'error');
     }
@@ -183,10 +191,11 @@ const loadData = async () => {
 // 初期化
 // ==================================================
 onMounted(async () => {
-  await loadData();
+  await loadData(restoreTableState(props.初期一覧表状態));
 });
 
 defineExpose({
+  getTableState,
   loadData
 });
 </script>

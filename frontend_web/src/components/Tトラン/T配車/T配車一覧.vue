@@ -15,11 +15,13 @@ import { ref, onMounted, watch, computed } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import apiClient from '../../../api/client';
 import 配車一覧テーブル from './components/T配車一覧テーブル.vue';
+import type { ListTableState } from '../../../utils/listTableSession';
 import { qMessage } from '../../../utils/qAlert';
 import { useListSessionState, consumeReturnMessage } from '../../../utils/listSessionState';
 
 const router = useRouter();
 const route = useRoute();
+const 初期一覧表状態 = ref<ListTableState>();
 const 配車一覧テーブルRef = ref<any>(null);
 const 件数制限 = ref(true);
 const 無効も表示 = ref(false);
@@ -44,7 +46,8 @@ const {
     無効も表示: 無効も表示.value,
     開始日付: 開始日付.value,
     終了日付: 終了日付.value,
-    車両ID: 車両ID.value
+    車両ID: 車両ID.value,
+    一覧表: 配車一覧テーブルRef.value?.getTableState() ?? 初期一覧表状態.value
   }),
   applyState: (state) => {
     件数制限.value = state.件数制限 ?? true;
@@ -52,6 +55,7 @@ const {
     開始日付.value = state.開始日付 ?? '';
     終了日付.value = state.終了日付 ?? '';
     車両ID.value = state.車両ID ?? '';
+    初期一覧表状態.value = state.一覧表;
   }
 });
 
@@ -210,6 +214,8 @@ watch([件数制限, 無効も表示, 開始日付, 終了日付, 車両ID], () 
         <component
           :is="配車一覧テーブル"
           ref="配車一覧テーブルRef"
+          :初期一覧表状態="初期一覧表状態"
+          @before-edit="saveListSession"
           :開始日付="開始日付"
           :終了日付="終了日付"
           :車両ID="車両ID"
