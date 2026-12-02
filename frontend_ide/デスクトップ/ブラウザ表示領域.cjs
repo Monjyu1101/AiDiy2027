@@ -7,7 +7,7 @@ const {setWindowBounds}=require('./全画面横断.cjs');
 const PRESETS={fhd:{width:1920,height:945},portrait:{width:1080,height:1785}};
 
 // 本文の寸法と外窓の寸法を分離する。Electronの窓/ViewはDIP、hostの測定値はCSS px。
-function createBrowserSizing({window,view,screen,now=()=>performance.now(),setTimer=setTimeout,clearTimer=clearTimeout,duration=220}){
+function createBrowserSizing({window,view,screen,resetPageZoom=()=>view.webContents.setZoomFactor?.(1),now=()=>performance.now(),setTimer=setTimeout,clearTimer=clearTimeout,duration=220}){
  let panelCollapsed=false;
  let insets,request,expected,applying=false,fullscreenTransition,fullscreenTarget,waitingRestore=false,waitingMaximize=false,pendingMaximize,disposed=false,latestMeasurement=-Infinity,flight;
  function stop(){if(flight){clearTimer(flight.timer);flight=undefined;}}
@@ -90,7 +90,7 @@ function createBrowserSizing({window,view,screen,now=()=>performance.now(),setTi
   const size=PRESETS[name];if(!size)throw Error('対応していないウィンドウサイズです。');
   actual();let resolve,reject;const result=new Promise((a,b)=>{resolve=a;reject=b;});request={...size,animate:true,completion:{resolve,reject},area:screen.getDisplayMatching(window.getBounds()).workArea};
   // プリセットは本文のCSS viewportを等倍にする。DPR・UA・touchは変更しない。
-  try{view.webContents.setZoomFactor?.(1);if(window.isFullScreen()||fullscreenTransition)setFullscreen(false);else normal();}catch(error){complete(error);request=undefined;}
+  try{resetPageZoom();if(window.isFullScreen()||fullscreenTransition)setFullscreen(false);else normal();}catch(error){complete(error);request=undefined;}
   return result;
  }
  function restore(){waitingRestore=true;window.unmaximize();}

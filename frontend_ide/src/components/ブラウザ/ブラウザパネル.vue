@@ -17,7 +17,7 @@ const panelCollapsed=ref(false),panelHidden=ref(false);
 const contentFold=createContentFoldTone();
 watch(panelCollapsed,value=>contentFold.collapsed(value),{flush:'sync'});
 onBeforeUnmount(contentFold.dispose);
-const page=ref({url:'',title:'',loading:false,back:false,forward:false,error:'',tabs:[],activeTabId:''}),address=ref(''),surface=ref(),chrome=ref(),chromeHeight=ref(100),error=ref(''),capturing=ref(false),captureMessage=ref('');
+const page=ref({url:'',title:'',loading:false,back:false,forward:false,error:'',tabs:[],activeTabId:'',zoomPercent:100}),address=ref(''),surface=ref(),chrome=ref(),chromeHeight=ref(100),error=ref(''),capturing=ref(false),captureMessage=ref('');
 // 公開識別子だけを表示する。CDPの認証情報や接続URLは含めない。
 const infoTabId=ref(''),tabInfoFeedback=ref('');
 let keyboardInput=false,clickedInfoTabId='',copyAttempt=0;
@@ -182,6 +182,11 @@ onBeforeUnmount(()=>{disposed=true;analysisMonitor.dispose();stop();stopFrame();
      <button type="button" title="Web表示領域を1080×1785にしてパネルを拡大（画面外へはみ出しても縮小しません）" @click="action('size','portrait')">縦表示</button>
      <button type="button" :title="page.fullscreen?'全画面表示を終了':'現在の画面全体に表示'" :aria-pressed="!!page.fullscreen" @click="action('fullscreen')">F11</button>
     </span>
+    <span class="browser-page-zoom" role="group" aria-label="ページのズーム">
+     <button type="button" title="縮小（Ctrl＋ホイール下）" aria-label="縮小" :disabled="!page.available||page.pageLoadFailed||(!headerOnly&&panelCollapsed)||page.zoomPercent<=50" @click="action('zoom',-1)">−</button>
+     <output aria-label="ズーム倍率">{{page.zoomPercent??100}}</output>
+     <button type="button" title="拡大（Ctrl＋ホイール上）" aria-label="拡大" :disabled="!page.available||page.pageLoadFailed||(!headerOnly&&panelCollapsed)||page.zoomPercent>=150" @click="action('zoom',1)">+</button>
+    </span>
    </template>
   </StatusBar>
   <div class="browser-navigation" @mouseleave="navigationLeave" @focusout="navigationBlur">
@@ -249,6 +254,11 @@ onBeforeUnmount(()=>{disposed=true;analysisMonitor.dispose();stop();stopFrame();
 .browser-header-only .browser-toolbar input::placeholder{color:#6aa0b5}
 .browser-header-only .browser-error{color:#631d28;background:#ffe9efcf;text-shadow:none}
 .browser-window-sizes{display:flex;gap:4px;flex:none;-webkit-app-region:no-drag}
+.browser-page-zoom{display:inline-flex;align-items:center;gap:4px;font-size:11px;-webkit-app-region:no-drag}
+.browser-page-zoom button{display:inline-grid;place-items:center;width:18px;height:18px;min-width:18px;padding:0;border:1px solid currentColor;border-radius:50%;background:transparent;color:inherit;line-height:1;font-size:13px;cursor:pointer}
+.browser-page-zoom button:disabled{opacity:.4;cursor:default}
+.browser-page-zoom button:hover:not(:disabled){background:color-mix(in srgb,currentColor 15%,transparent)}
+.browser-page-zoom output{min-width:29px;text-align:center;font-variant-numeric:tabular-nums}
 .browser-window-sizes button{width:auto;min-width:42px;height:24px;padding:0 7px;font-size:11px;white-space:nowrap}
 /* 接続マークは共通状態バーの寸法・配色をそのまま使う。 */
 .browser-tabs-row{display:flex;align-items:stretch;gap:4px;padding:4px 9px 0;border-bottom:1px solid #2c4055;-webkit-app-region:no-drag}

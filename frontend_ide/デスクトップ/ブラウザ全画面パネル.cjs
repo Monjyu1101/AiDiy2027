@@ -7,7 +7,7 @@ const {join}=require('node:path');
 const {attachNativeWindowMove}=require('./長押し窓移動.cjs');
 
 // WebContentsViewの上に重ねる、全画面時だけの独立ヘッダー。本文の矩形は変更しない。
-function createBrowserHeader({BrowserWindow,screen,record,entry,notify,fullscreenKey,headers}){
+function createBrowserHeader({BrowserWindow,screen,record,entry,notify,fullscreenKey,headers,pageZoomWheel}){
  let window,contents,ready=false,shown=false,animation,stopMove,position,placing=false,disposed=false;
  let height=100,progress=0,placed;
  const zoom=()=>record.window.webContents.getZoomFactor();
@@ -36,11 +36,12 @@ function createBrowserHeader({BrowserWindow,screen,record,entry,notify,fullscree
   window=new BrowserWindow({parent:record.window,show:false,frame:false,roundedCorners:false,transparent:true,backgroundColor:'#00000000',hasShadow:false,resizable:false,minimizable:false,maximizable:false,skipTaskbar:true,alwaysOnTop:true,...bounds(),webPreferences:{preload:join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}});
   contents=window.webContents;headers.set(contents,record);
   window.setAlwaysOnTop(true,process.platform==='win32'?'pop-up-menu':'floating');
+  if(pageZoomWheel){contents.setZoomMode?.('manual');contents.on('zoom-changed',pageZoomWheel);}
   contents.setZoomFactor(zoom());contents.on('before-input-event',fullscreenKey);
   contents.setWindowOpenHandler(()=>({action:'deny'}));
   contents.on('will-navigate',event=>event.preventDefault());
   window.on('move',()=>{if(!placing&&progress===1){const b=window.getBounds();if(b.x!==placed?.x||b.y!==placed?.y)position={x:b.x,y:b.y};}});
-  window.on('closed',()=>{headers.delete(contents);stopMove?.();contents.removeListener('before-input-event',fullscreenKey);window=undefined;ready=false;});
+  window.on('closed',()=>{headers.delete(contents);stopMove?.();contents.removeListener('before-input-event',fullscreenKey);if(pageZoomWheel)contents.removeListener('zoom-changed',pageZoomWheel);window=undefined;ready=false;});
   stopMove=attachNativeWindowMove(window,screen,'browser',{onMoveStart(){entry.headerPinned=true;notify();}});
   void window.loadURL(record.url+'#browser-header').then(()=>{
    if(disposed||!window||window.isDestroyed())return;ready=true;notify();if(shown)animate(true);

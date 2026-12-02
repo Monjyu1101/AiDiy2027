@@ -80,13 +80,27 @@ function createBrowserViews({BrowserWindow,WebContentsView,session,screen,window
   let stateRevision=0;
   const snapshot=()=>{
    const tab=entry.active,contents=tab.view.webContents;
-   return{stateRevision:++stateRevision,navigationRevision:entry.navigationRevision,homeURL:entry.homeURL,activeTabId:tab.id,pageLoadFailed:!!tab.pageLoadFailed,tabs:entry.tabs.map(t=>({id:t.id,url:t.view.webContents.getURL()||t.target,title:t.view.webContents.getTitle(),loading:t.view.webContents.isLoading()})),url:contents.getURL()||tab.target,title:contents.getTitle(),session:record.browserSession,available:entry.available,connected:entry.connected,mode:entry.mode,elementPicking:!!entry.elementLink?.active,fullscreen:record.window.isFullScreen(),headerVisible:!!entry.headerVisible,headerPinned:!!entry.headerPinned,capturePath:entry.capture?.path||'',loading:contents.isLoading(),back:contents.navigationHistory.canGoBack(),forward:contents.navigationHistory.canGoForward(),error:entry.available?entry.error:'利用を開始してください。'};
+   return{stateRevision:++stateRevision,navigationRevision:entry.navigationRevision,homeURL:entry.homeURL,activeTabId:tab.id,zoomPercent:tab.zoomPercent,pageLoadFailed:!!tab.pageLoadFailed,tabs:entry.tabs.map(t=>({id:t.id,url:t.view.webContents.getURL()||t.target,title:t.view.webContents.getTitle(),loading:t.view.webContents.isLoading()})),url:contents.getURL()||tab.target,title:contents.getTitle(),session:record.browserSession,available:entry.available,connected:entry.connected,mode:entry.mode,elementPicking:!!entry.elementLink?.active,fullscreen:record.window.isFullScreen(),headerVisible:!!entry.headerVisible,headerPinned:!!entry.headerPinned,capturePath:entry.capture?.path||'',loading:contents.isLoading(),back:contents.navigationHistory.canGoBack(),forward:contents.navigationHistory.canGoForward(),error:entry.available?entry.error:'利用を開始してください。'};
   };
   const notify=()=>{if(!entry.disposed&&entry.active&&!record.window.isDestroyed()&&!entry.view.webContents.isDestroyed()){const value=entry.snapshot();hostContents.send('development:browser-changed',value);entry.header?.send('development:browser-changed',value);analysisWindows.notify(record,'development:browser-changed',value);}};
   entry.snapshot=()=>({...snapshot(),contentRevision:entry.contentRevision});entry.notify=notify;
+  function setPageZoom(tab,percent,force=false){
+   if(!tab||tab.closed||tab.contents.isDestroyed())return;
+   const next=Math.max(50,Math.min(150,percent));
+   if(next===tab.zoomPercent&&!force)return;
+   tab.contents.setZoomFactor?.(next/100);
+   tab.zoomPercent=next;notify();
+  }
+  entry.stepPageZoom=value=>setPageZoom(entry.active,entry.active.zoomPercent+value*10);
+  function pageZoomWheel(_event,direction,tab=entry.active){
+   if(entry.disposed||entry.panelCollapsed||!entry.available||!tab||tab!==entry.active||tab.pageLoadFailed)return;
+   if(direction!=='in'&&direction!=='out')return;
+   try{setPageZoom(tab,tab.zoomPercent+(direction==='in'?10:-10));}
+   catch(error){entry.error=error.message;notify();}
+  }
   // サイズ操作は窓ごとに一つ。タブ切替後も同じ測定値を選択中Viewへ適用する。
   const statusView=createBrowserStatusView({WebContentsView,session:isolated,window:record.window,onKey:fullscreenKey});
-  const sizing=createBrowserSizing({window:record.window,view:{setBounds:bounds=>{entry.view?.setBounds(bounds);statusView.setBounds(bounds);},get webContents(){return entry.view?.webContents;}},screen});entry.sizing=sizing;
+  const sizing=createBrowserSizing({window:record.window,view:{setBounds:bounds=>{entry.view?.setBounds(bounds);statusView.setBounds(bounds);},get webContents(){return entry.view?.webContents;}},screen,resetPageZoom:()=>setPageZoom(entry.active,100,true)});entry.sizing=sizing;
   const toggleFullscreen=()=>{if(!entry.panelCollapsed)sizing.toggleFullscreen();};
   entry.toggleFullscreen=toggleFullscreen;
   let pointerTimer;
@@ -118,9 +132,11 @@ function createBrowserViews({BrowserWindow,WebContentsView,session,screen,window
    if(isVRActive(record)){if(leaveVR){event.preventDefault();if(!key.isAutoRepeat)leaveVR(record);}return;}
    event.preventDefault();if(!key.isAutoRepeat)toggleFullscreen();
   }
-  entry.header=createBrowserHeader({BrowserWindow,screen,record,entry,notify,fullscreenKey,headers});
+  entry.header=createBrowserHeader({BrowserWindow,screen,record,entry,notify,fullscreenKey,headers,pageZoomWheel});
   entry.pointer=pointer;
   hostContents.on('before-input-event',fullscreenKey);
+  hostContents.setZoomMode?.('manual');
+  hostContents.on('zoom-changed',pageZoomWheel);
   function closeHelpers(){draftWindows.close(record);analysisWindows.close(record);void entry.elementLink?.stop();}
   function selectTab(id){
    const tab=entry.tabs.find(t=>t.id===id);if(!tab)throw Error('タブが見つかりません。');
@@ -131,7 +147,7 @@ function createBrowserViews({BrowserWindow,WebContentsView,session,screen,window
   function disposeTab(tab){
    if(tab.closed)return;
    tab.closed=true;tab.run++;tab.contentMonitor.dispose();tab.elementLink.dispose();
-   const contents=tab.contents;contents.removeListener('before-input-event',fullscreenKey);
+   const contents=tab.contents;contents.removeListener('before-input-event',fullscreenKey);contents.removeListener('zoom-changed',tab.zoomWheel);
    // closed後は親窓とViewのnativeハンドルが既に破棄されている場合がある。
    if(!record.window.isDestroyed()){tab.view.setVisible(false);record.window.contentView.removeChildView?.(tab.view);}
    if(!contents.isDestroyed())contents.close({waitForBeforeUnload:false});
@@ -149,7 +165,10 @@ function createBrowserViews({BrowserWindow,WebContentsView,session,screen,window
    if(entry.tabs.length>=32)throw Error('タブは32個まで開けます。不要なタブを閉じてください。');
    const target=browserURL(value);if(!allowed(target))throw Error('このURLはブラウザパネルでは開けません。');
    const view=new WebContentsView({webPreferences:{session:isolated,sandbox:true,contextIsolation:true,nodeIntegration:false,nodeIntegrationInSubFrames:false,webSecurity:true}}),contents=view.webContents;
-   const tab={id:entry.tabs.length===0&&record.browserTabId?record.browserTabId:randomUUID(),view,contents,target,error:'',run:0,navigationEpoch:0,closed:false,pendingTarget:entry.available?null:target};
+   const tab={id:entry.tabs.length===0&&record.browserTabId?record.browserTabId:randomUUID(),view,contents,target,zoomPercent:100,error:'',run:0,navigationEpoch:0,closed:false,pendingTarget:entry.available?null:target};
+   contents.setZoomMode?.('manual');
+   tab.zoomWheel=(event,direction)=>pageZoomWheel(event,direction,tab);
+   contents.on('zoom-changed',tab.zoomWheel);
    tab.contentMonitor=createBrowserContentMonitor({contents,changed:()=>{if(!entry.disposed&&!tab.closed){entry.contentRevision++;notify();}}});
    tab.contentMonitor.setEnabled(!!entry.panelCollapsed);
    record.window.contentView.addChildView(view);view.setVisible(false);
@@ -192,7 +211,7 @@ function createBrowserViews({BrowserWindow,WebContentsView,session,screen,window
   record.openBrowserTab=value=>({record,tabId:newTab(value).id});
   record.window.on('minimize',()=>draftWindows.close(record));
   record.window.on('enter-full-screen',fullscreenChanged);record.window.on('leave-full-screen',fullscreenChanged);
-  record.window.once('closed',()=>{entry.disposed=true;statusView.dispose();sizing.dispose();clearInterval(pointerTimer);entry.header.close();hostContents.removeListener('before-input-event',fullscreenKey);for(const tab of entry.tabs)disposeTab(tab);entry.tabs=[];entries.delete(record);delete record.openBrowserTab;});
+  record.window.once('closed',()=>{entry.disposed=true;statusView.dispose();sizing.dispose();clearInterval(pointerTimer);entry.header.close();hostContents.removeListener('before-input-event',fullscreenKey);hostContents.removeListener('zoom-changed',pageZoomWheel);for(const tab of entry.tabs)disposeTab(tab);entry.tabs=[];entries.delete(record);delete record.openBrowserTab;});
   return newTab(entry.homeURL).view.webContents;
  }
 
@@ -216,6 +235,11 @@ function createBrowserViews({BrowserWindow,WebContentsView,session,screen,window
    }
    else if(name==='draft-window-context')return{ok:true,request:draftWindowRequest(event)};
    else if(name==='draft-window-close'){if(!draftWindows.trusted(event))throw Error('連携先選択ウィンドウから操作してください。');draftWindows.close(record);return{ok:true};}
+   else if(name==='zoom'){
+    if(entry.panelCollapsed||tab.pageLoadFailed)throw Error('ページを表示してから倍率を変更してください。');
+    if(value!==1&&value!==-1)throw Error('倍率の操作が不正です。');
+    entry.stepPageZoom(value);
+   }
    else if(name==='tab-new')entry.newTab(value);
    else if(name==='tab-select')entry.selectTab(value);
    else if(name==='tab-close')entry.closeTab(value);

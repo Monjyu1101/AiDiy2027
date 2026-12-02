@@ -205,3 +205,19 @@ test('clipboard fallback copies in place, reports failure, and never copies a di
   assert.equal(infoInput(f),undefined,'late activation must not reopen a dismissed overlay');
  }finally{f.close();}
 });
+
+for(const header of [false,true])test(`右タイトルバーのズーム欄は数字だけを表示し、上限下限は操作できない: header=${header}`,async()=>{
+ const f=fixture(header);
+ try{
+  const controls=()=>nodes(nodes(f.render()).find(v=>v.children?.['window-tools']).children['window-tools']());
+  const button=name=>controls().find(v=>v.props?.['aria-label']===name);
+  const display=()=>controls().find(v=>v.type==='output').children;
+  f.notify(snapshot(2,'a',{zoomPercent:100}));
+  assert.equal(display(),'100');
+  const click=button('拡大').props.onClick();
+  const job=f.pending.at(-1);assert.equal(job.name,'zoom');assert.equal(job.value,1);
+  job.resolve(snapshot(3,'a',{zoomPercent:110}));await click;assert.equal(display(),'110');
+  f.notify(snapshot(4,'a',{zoomPercent:150}));assert.equal(button('拡大').props.disabled,true);
+  f.notify(snapshot(5,'a',{zoomPercent:50}));assert.equal(display(),'50');assert.equal(button('縮小').props.disabled,true);
+ }finally{f.close();}
+});
