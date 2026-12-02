@@ -56,7 +56,7 @@ try {
       data = body.開始日付 === '2026-11-01' ? [
         { 日誌日付: '2026-11-23', プロジェクト: 'C:/第一プロジェクト', 明細件数: 7 },
         { 日誌日付: '2026-11-23', プロジェクト: '', 明細件数: 0 },
-        ...[3, 4].flatMap((rows, week) => Array.from({ length: rows }, (_, i) => ({
+        ...[4, 5].flatMap((rows, week) => Array.from({ length: rows }, (_, i) => ({
           日誌日付: week === 0 ? '2026-11-09' : '2026-11-16',
           プロジェクト: String.fromCharCode(65 + i),
           明細件数: 1,
@@ -120,19 +120,19 @@ try {
       return { height: rect.height, rows: rows.length, fits: !last || last.bottom <= rect.bottom };
     });
     const empty = await metrics('1日');
-    const three = await metrics('9日');
-    const four = await metrics('16日');
-    assert.deepEqual([empty.rows, three.rows, four.rows], [0, 3, 4]);
-    assert.ok(empty.height <= three.height && four.height > three.height);
-    assert.ok(three.fits && four.fits);
-    if (desktop) assert.equal(empty.height, three.height);
+    const four = await metrics('9日');
+    const five = await metrics('16日');
+    assert.deepEqual([empty.rows, four.rows, five.rows], [0, 4, 5]);
+    assert.ok(empty.height <= four.height && five.height > four.height);
+    assert.ok(four.fits && five.fits);
+    if (desktop) assert.equal(empty.height, four.height);
   };
   await checkDayHeight(true);
   const color = selector => calendar.locator(selector).first().evaluate(el => getComputedStyle(el).backgroundColor);
   assert.equal(await color('td.saturday:not(.outside)'), 'rgb(224, 247, 250)');
   assert.equal(await color('td.sunday:not(.outside)'), 'rgb(255, 235, 238)');
   assert.equal(await color('td.holiday'), 'rgb(255, 235, 238)');
-  assert.equal(await color('.project-row'), 'rgb(241, 232, 252)');
+  assert.equal(await color('.project-row'), 'rgb(233, 219, 248)');
   assert.equal(await calendar.getByRole('link', { name: '1日', exact: true }).locator('.project-row').count(), 0);
   const heading = () => page.locator('.current-period').textContent();
   assert.equal(await heading(), '2026年11月 (日誌)');
@@ -200,7 +200,7 @@ try {
     await checkDayHeading(entry, true);
     await checkDayHeading(stock.getByRole('link', { name: '1日', exact: true }), false);
     assert.equal(await entry.locator('.project-row').count(), 1);
-    assert.equal(await entry.locator('.project-row').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(241, 232, 252)');
+    assert.equal(await entry.locator('.project-row').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(233, 219, 248)');
     assert.equal(await heading(), `2026年11月 (商品${kind})`);
     assert.equal(await page.locator('.navigation').evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
     assert.equal(await stock.evaluate(el => el.parentElement.scrollWidth <= el.parentElement.clientWidth + 1), true);

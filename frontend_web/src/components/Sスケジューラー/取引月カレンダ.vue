@@ -274,8 +274,8 @@ watch(() => 対象月.value.slice(0, 4), async (年, _, onCleanup) => {
   flex-direction: column;
   box-sizing: border-box;
   gap: var(--day-gap);
-  /* 見出しと内容3行分を確保し、4行目以降や折り返しは自然に広げる。 */
-  min-height: calc(var(--day-heading-height) + 3 * (var(--day-row-height) + var(--day-gap)) + 2 * var(--day-padding));
+  /* 見出しと内容4行分を確保し、5行目以降や折り返しは自然に広げる。 */
+  min-height: calc(var(--day-heading-height) + 4 * (var(--day-row-height) + var(--day-gap)) + 2 * var(--day-padding));
   padding: var(--day-padding);
   color: inherit;
   text-decoration: none;
@@ -313,7 +313,7 @@ watch(() => 対象月.value.slice(0, 4), async (年, _, onCleanup) => {
   padding: 2px 4px;
   border: 1px solid #d7c8eb;
   border-radius: 3px;
-  background-color: #f1e8fc;
+  background-color: #e9dbf8;
   font-size: 12px;
 }
 .project { min-width: 0; overflow-wrap: anywhere; }
