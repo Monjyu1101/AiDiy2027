@@ -13,9 +13,23 @@ from sqlalchemy.orm import Session
 from sqlalchemy import text
 from typing import Optional
 import apps_schema as schemas, deps, apps_models as models
+from apps_schema.月間範囲 import 月間範囲要求
+from apps_router.商品移動カレンダ import カレンダ集計
 from list_controls import append_active_condition, get_limit_clause
 
 router = APIRouter(prefix="/apps/V商品入庫", tags=["V商品入庫"])
+
+
+@router.post("/カレンダ集計", response_model=schemas.ResponseBase)
+def 商品入庫カレンダ集計(
+    要求: 月間範囲要求,
+    db: Session = Depends(deps.get_apps_db),
+    現在利用者: models.C利用者 = Depends(deps.get_現在利用者),
+):
+    return schemas.ResponseBase(
+        message="商品入庫の月別集計を取得しました。",
+        data=カレンダ集計(db, 要求, models.T商品入庫, "入庫日", "入庫伝票ID"),
+    )
 
 
 @router.post("/一覧", response_model=schemas.ResponseBase)

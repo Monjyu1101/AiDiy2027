@@ -1,0 +1,14 @@
+<!--
+COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
+Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE for full terms.
+-->
+<script setup lang="ts">
+import MonthlyCalendar from './取引月カレンダ.vue';
+import { 商品移動集計取得 } from './商品移動カレンダ';
+
+const 取得 = (範囲: { 開始日付: string; 終了日付: string }) => 商品移動集計取得('出庫', 範囲);
+</script>
+
+<template>
+  <MonthlyCalendar タイトル="S商品出庫_カレンダ表示" 対象名="商品出庫" 一覧名="T商品出庫一覧" :取得="取得" />
+</template>

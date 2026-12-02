@@ -20,6 +20,7 @@ try {
   }, user);
   const months = [];
   const searches = [];
+  const movements = [];
   let 外部障害 = false;
   await page.route('https://holidays-jp.github.io/**', async route => {
     assert.equal(route.request().method(), 'GET');
@@ -38,7 +39,18 @@ try {
       searches.push(route.request().postDataJSON());
       data = { items: [], total: 0, limit: 1000 };
     }
-    if (path.endsWith('/カレンダ集計')) {
+    if (path === '/apps/M商品/一覧') data = { items: [] };
+    const stock = path.match(/^\/apps\/V商品(入庫|出庫)\/(カレンダ集計|一覧)$/);
+    if (stock) {
+      const [, kind, action] = stock;
+      const body = route.request().postDataJSON();
+      movements.push({ kind, action, body });
+      data = action === '一覧' ? { items: [], total: 0, limit: 1000 }
+        : body.開始日付 === '2026-11-01' ? [
+          { 日付: '2026-11-23', 伝票件数: kind === '入庫' ? 2 : 4, 明細件数: kind === '入庫' ? 5 : 9 },
+        ] : [];
+    }
+    if (path === '/apps/T日誌/カレンダ集計') {
       const body = route.request().postDataJSON();
       months.push(body);
       data = body.開始日付 === '2026-11-01' ? [
@@ -112,6 +124,30 @@ try {
   await calendar.getByRole('link', { name: '1日', exact: true }).click();
   await page.getByText('日誌がありません。', { exact: true }).waitFor();
   assert.equal(searches.at(-1).開始日付, '2026-11-01');
+  for (const [kind, tickets, details] of [['入庫', 2, 5], ['出庫', 4, 9]]) {
+    await page.goto(origin + '/Sスケジュール');
+    await page.getByRole('link', { name: new RegExp(`S商品${kind}_カレンダ表示`) }).click();
+    await page.getByRole('heading', { name: `【 S商品${kind}_カレンダ表示 】` }).waitFor();
+    await page.goto(origin + `/Sスケジュール/S商品${kind}_カレンダ表示?年月=2026-12`);
+    await page.getByRole('button', { name: '◀前月', exact: true }).click();
+    const stock = page.getByRole('table', { name: `2026年11月の商品${kind}` });
+    const entry = stock.getByRole('link').filter({ has: page.getByText('23日', { exact: true }) });
+    await entry.getByLabel(`伝票 ${tickets}件`).waitFor();
+    await entry.getByLabel(`明細 ${details}件`).waitFor();
+    assert.deepEqual(movements.at(-1), { kind, action: 'カレンダ集計', body: { 開始日付: '2026-11-01', 終了日付: '2026-11-30' } });
+    const daily = page.waitForRequest(req => {
+      const path = decodeURI(new URL(req.url()).pathname);
+      return path === `/apps/V商品${kind}/一覧`;
+    });
+    await entry.click();
+    const { 開始日付, 終了日付 } = (await daily).postDataJSON();
+    assert.equal(開始日付, '2026-11-23');
+    assert.equal(終了日付, 開始日付);
+    await page.getByRole('button', { name: '戻る', exact: true }).click();
+    await stock.getByLabel(`明細 ${details}件`).waitFor();
+    assert.equal(await page.getByRole('alert').count(), 0);
+  }
+  console.log('商品入出庫カレンダ: メニュー・月移動・異なる集計値・日別一覧と復帰 OK');
   console.log('日誌カレンダ: 月移動・集計表示・週末/祝日色・日別一覧と復帰・祝日障害時の継続 OK');
 } finally {
   await browser.close();

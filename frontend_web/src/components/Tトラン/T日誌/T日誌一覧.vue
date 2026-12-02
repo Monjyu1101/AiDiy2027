@@ -9,9 +9,9 @@ import QTable from '../../_share/qTublerFrame.vue';
 import DiaryAttachmentItem from './日誌添付一覧項目.vue';
 import { 画像形式, 添付Blob } from './添付';
 import type { Column } from '../../../types/qTubler';
-import { エラー表示, 日誌添付取得, 日誌操作, ローカル日付 } from './日誌API';
+import { エラー表示, 日誌添付取得, 日誌操作 } from './日誌API';
 import type { 日誌一覧, 日誌一覧候補, 日誌添付対象, 日誌一覧作業 } from './日誌API';
-import { 日付値, 日付範囲を移動 } from './日誌画面';
+import { 日付値, 日付範囲を移動, ローカル日付 } from '../../../utils/暦日';
 import { 画面遷移先 } from '../../../utils/画面遷移先';
 
 import { consumeReturnMessage, useListSessionState } from '../../../utils/listSessionState';

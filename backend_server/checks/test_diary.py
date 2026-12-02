@@ -159,6 +159,37 @@ class 日誌Tests(unittest.TestCase):
         self.assertEqual([row["推定在庫"] for row in days], [0, 10, 7, 8])
         self.assertEqual((days[1]["入庫数量"], days[2]["出庫数量"], days[3]["棚卸数量"]), (10, 3, 8))
 
+    def test_入出庫カレンダの伝票数と明細数は対象月の有効な一覧明細と一致する(self):
+        from core_crud.C採番 import init_C採番_data
+        with database.SessionLocal() as db:
+            init_C採番_data(db)
+        self.post_apps("M商品分類/登録", {"商品分類ID": "TEST", "商品分類名": "テスト"})
+        self.post_apps("M商品/登録", {"商品ID": "ITEM", "商品名": "在庫品", "単位": "個", "商品分類ID": "TEST"})
+        period = {"開始日付": "2026-11-01", "終了日付": "2026-11-30"}
+        for kind in ("入庫", "出庫"):
+            with self.subTest(種別=kind):
+                endpoint = f"V商品{kind}/カレンダ集計"
+                self.assertEqual(self.post_apps(endpoint, period), [])
+                for day, count in [("2026-11-01", 2), ("2026-11-01", 1), ("2026-11-30", 1), ("2026-12-01", 1)]:
+                    self.post_apps(f"T商品{kind}/登録", {
+                        kind + "日": day, "明細一覧": [
+                            {"明細SEQ": i + 1, "商品ID": "ITEM", kind + "数量": i + 5} for i in range(count)
+                        ],
+                    })
+                with closing(sqlite3.connect(self.apps_path)) as db:
+                    db.execute(f"UPDATE T商品{kind} SET 有効 = 0 WHERE 明細SEQ = 2")
+                    db.commit()
+                self.assertEqual(self.post_apps(endpoint, period), [
+                    {"日付": "2026-11-01", "伝票件数": 2, "明細件数": 2},
+                    {"日付": "2026-11-30", "伝票件数": 1, "明細件数": 1},
+                ])
+                list_result = self.post_apps(f"V商品{kind}/一覧", {**period, "終了日付": "2026-11-01"})
+                self.assertEqual(list_result["total"], 2)
+                self.assertEqual(self.client.post("/apps/" + endpoint, json=period).status_code, 401)
+                invalid = self.client.post("/apps/" + endpoint, json={**period, "終了日付": "2026-12-01"},
+                                           headers={"Authorization": "Bearer " + self.tokens["one"]})
+                self.assertEqual(invalid.status_code, 422)
+
     def test_業務DBを分離してもCore認証と伝票採番が動く(self):
         from fastapi import FastAPI
         from core_crud.C採番 import init_C採番_data

@@ -61,6 +61,8 @@ const rows = ref<MenuRow[]>([
     axis: 'S', title: 'スケジュール', accent: '#3f6f78', panelBg: '#cfeaf0', panelBgStrong: '#b8dce5',
     items: [
       { code: 'S日誌', label: 'S日誌_カレンダ表示', desc: '月ごとのプロジェクトと日誌明細件数を確認', to: q('/Sスケジュール/S日誌_カレンダ表示') },
+      { code: 'S入庫', label: 'S商品入庫_カレンダ表示', desc: '月ごとの商品入庫の伝票・明細件数を確認', to: q('/Sスケジュール/S商品入庫_カレンダ表示') },
+      { code: 'S出庫', label: 'S商品出庫_カレンダ表示', desc: '月ごとの商品出庫の伝票・明細件数を確認', to: q('/Sスケジュール/S商品出庫_カレンダ表示') },
       { code: 'S配週', label: 'S配車_週表示', desc: '配車週表示・週単位管理',    to: q('/Sスケジュール/S配車_週表示') },
       { code: 'S配日', label: 'S配車_日表示', desc: '配車日表示・詳細管理',      to: q('/Sスケジュール/S配車_日表示') },
       { code: 'S生週', label: 'S生産_週表示', desc: '生産週表示・週単位管理',    to: q('/Sスケジュール/S生産_週表示') },

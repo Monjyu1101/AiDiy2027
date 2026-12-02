@@ -3,13 +3,14 @@ COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
 Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE for full terms.
 -->
 <script setup lang="ts">
+import { ローカル日付 } from '../../../utils/暦日';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '../../../stores/auth';
 import { qConfirm } from '../../../utils/qAlert';
 import { 画面遷移先 } from '../../../utils/画面遷移先';
 import { saveReturnMessage } from '../../../utils/listSessionState';
-import { エラー表示, 日誌操作, ローカル日付 } from './日誌API';
+import { エラー表示, 日誌操作 } from './日誌API';
 import type { 日誌, 日誌明細, 日誌記録, 日誌保存, 日誌添付 } from './日誌API';
 import { 画像形式, 添付Blob, 添付を保存, 添付サイズ, 添付を読む, 添付上限, 添付合計上限 } from './添付';
 

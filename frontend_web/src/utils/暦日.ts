@@ -24,3 +24,8 @@ export function 日付範囲を移動(日付: string, 単位: '日' | '月', 差
   if (単位 === '月') date.setUTCMonth(date.getUTCMonth() + 1, 0);
   return { 開始, 終了: date.toISOString().slice(0, 10) };
 }
+
+export function ローカル日付(): string {
+  const now = new Date();
+  return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+}

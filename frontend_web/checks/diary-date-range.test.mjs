@@ -2,7 +2,7 @@
 // Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE for full terms.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { 日付値, 日付範囲を移動 } from '../src/components/Tトラン/T日誌/日誌画面.ts';
+import { 日付値, 日付範囲を移動 } from '../src/utils/暦日.ts';
 
 test('日誌の月範囲は月初から末日まで。31日やうるう年でも月を飛ばさない', () => {
   assert.deepEqual(日付範囲を移動('2026-11-27', '月', 0), { 開始: '2026-11-01', 終了: '2026-11-30' });
