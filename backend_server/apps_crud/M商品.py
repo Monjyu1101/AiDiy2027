@@ -8,7 +8,6 @@
 # https://github.com/monjyu1101/AiDiy2027
 # -------------------------------------------------------------------------
 
-from decimal import Decimal
 from sqlalchemy.orm import Session
 from typing import Optional, Dict
 import apps_models as models, apps_schema as schemas
@@ -35,7 +34,8 @@ def create_M商品(db: Session, 商品: schemas.M商品Create, 認証情報: Opt
         入数単位=商品.入数単位,
         入数売価=商品.入数売価,
         換算単位=商品.換算単位,
-        換算係数=商品.換算係数,
+        換算分子=商品.換算分子,
+        換算分母=商品.換算分母,
         仕入単価=商品.仕入単価,
         商品分類ID=商品.商品分類ID,
         商品備考=商品.商品備考,
@@ -72,7 +72,8 @@ def init_M商品_data(db: Session, 認証情報: Optional[Dict] = None):
                 入数単位="袋" if 袋商品 else 単位,
                 入数売価=売上単価 * 標準入数,
                 換算単位="袋" if 袋商品 else 単位,
-                換算係数=Decimal("0.05") if 袋商品 else Decimal("1"),
+                換算分子=1,
+                換算分母=20 if 袋商品 else 1,
                 仕入単価=仕入単価,
                 商品分類ID=商品ID[:1],
                 商品備考=商品備考

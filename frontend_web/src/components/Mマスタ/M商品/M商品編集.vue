@@ -11,7 +11,6 @@
 -->
 
 <script setup lang="ts">
-import { 換算係数千分率 } from '../../../utils/数量換算';
 import { ref, onMounted, reactive, computed, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import apiClient from '../../../api/client';
@@ -52,7 +51,8 @@ const form = reactive({
   入数単位: '',
   入数売価: '',
   換算単位: '',
-  換算係数: '',
+  換算分子: '',
+  換算分母: '',
   仕入単価: '',
   商品分類ID: '',
   商品備考: '',
@@ -68,7 +68,8 @@ const errors = reactive({
   入数単位: '',
   入数売価: '',
   換算単位: '',
-  換算係数: '',
+  換算分子: '',
+  換算分母: '',
   仕入単価: '',
   商品分類ID: '',
   商品備考: ''
@@ -83,7 +84,8 @@ const touched = reactive({
   入数単位: false,
   入数売価: false,
   換算単位: false,
-  換算係数: false,
+  換算分子: false,
+  換算分母: false,
   仕入単価: false,
   商品分類ID: false,
   商品備考: false
@@ -95,7 +97,7 @@ const touched = reactive({
 const isCreateMode = computed(() => mode.value === 'create');
 const isEditMode = computed(() => mode.value === 'edit');
 const isViewMode = computed(() => mode.value === 'view');
-const requiredFields = computed(() => ['商品ID', '商品名', '単位', '標準入数', '換算係数', '商品分類ID']);
+const requiredFields = computed(() => ['商品ID', '商品名', '単位', '標準入数', '換算分子', '換算分母', '商品分類ID']);
 const 円項目 = ['売上単価', '入数売価', '仕入単価'];
 const 検証項目 = computed(() => [...requiredFields.value, ...円項目]);
 const 数値書式 = new Intl.NumberFormat('ja-JP');
@@ -106,7 +108,8 @@ const 追加項目 = [
   { key: '入数単位', 必須: true },
   { key: '入数売価', 円: true },
   { key: '換算単位', 必須: true },
-  { key: '換算係数', 必須: true },
+  { key: '換算分子', 必須: true },
+  { key: '換算分母', 必須: true },
   { key: '仕入単価', 円: true },
 ] as const;
 function 入力整数(value: string): number | null {
@@ -117,7 +120,7 @@ function 入力整数(value: string): number | null {
 }
 function 数値表示(field: keyof typeof form): string {
   const value = String(form[field]);
-  if (['入数単位', '換算単位', '換算係数'].includes(field) || 編集中.value === field || !value) return value;
+  if (['入数単位', '換算単位'].includes(field) || 編集中.value === field || !value) return value;
   const number = 入力整数(value);
   return number === null ? value : 数値書式.format(number);
 }
@@ -158,7 +161,8 @@ const resetForm = () => {
   form.入数単位 = '';
   form.入数売価 = '';
   form.換算単位 = '';
-  form.換算係数 = '1';
+  form.換算分子 = '1';
+  form.換算分母 = '1';
   form.仕入単価 = '';
   form.商品分類ID = '';
   form.商品備考 = '';
@@ -174,7 +178,8 @@ const applyDataToForm = (data) => {
   form.入数単位 = String(data?.入数単位 ?? '');
   form.入数売価 = String(data?.入数売価 ?? '');
   form.換算単位 = String(data?.換算単位 ?? '');
-  form.換算係数 = String(data?.換算係数 ?? '');
+  form.換算分子 = String(data?.換算分子 ?? '');
+  form.換算分母 = String(data?.換算分母 ?? '');
   form.仕入単価 = String(data?.仕入単価 ?? '');
   form.商品分類ID = data?.商品分類ID || '';
   form.商品備考 = data?.商品備考 || '';
@@ -187,9 +192,10 @@ const applyDataToForm = (data) => {
 const validateField = (field, showMessage = true) => {
   const value = String(form[field] ?? '').trim();
 
-  if (field === '換算係数') {
-    const valid = 換算係数千分率(value) !== null;
-    errors[field] = valid ? '' : showMessage ? '換算係数は0より大きく、整数3桁・小数3桁までで入力してください。' : 'ERROR';
+  if (field === '換算分子' || field === '換算分母') {
+    const number = 入力整数(value);
+    const valid = number !== null && number > 0;
+    errors[field] = valid ? '' : showMessage ? `${field}は1以上の整数を入力してください。` : 'ERROR';
     return valid;
   }
   if (円項目.includes(field) || field === '標準入数') {
@@ -377,7 +383,8 @@ const saveData = async () => {
       入数単位: form.入数単位.trim() || form.単位,
       入数売価: 入力整数(form.入数売価) ?? 0,
       換算単位: form.換算単位.trim() || form.単位,
-      換算係数: form.換算係数.normalize('NFKC').trim(),
+      換算分子: 入力整数(form.換算分子),
+      換算分母: 入力整数(form.換算分母),
       仕入単価: 入力整数(form.仕入単価) ?? 0,
       商品分類ID: form.商品分類ID,
       商品備考: form.商品備考,
@@ -542,7 +549,7 @@ watch(() => route.query, async (query) => {
                       <input
                         :id="`form-product-${field.key}`"
                         type="text"
-                        :inputmode="field.key.endsWith('単位') ? undefined : field.key === '換算係数' ? 'decimal' : 'numeric'"
+                        :inputmode="field.key.endsWith('単位') ? undefined : 'numeric'"
                         :value="数値表示(field.key)"
                         :placeholder="field.key.endsWith('単位') ? form.単位 || '単位をコピー' : undefined"
                         class="detail-input"

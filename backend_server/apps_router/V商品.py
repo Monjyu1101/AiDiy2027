@@ -8,7 +8,6 @@
 # https://github.com/monjyu1101/AiDiy2027
 # -------------------------------------------------------------------------
 
-from decimal import Decimal
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from sqlalchemy import text
@@ -38,7 +37,7 @@ def list_V商品(
         params["limit"] = limit_value
 
     sql = f"""
-    SELECT M.商品ID, M.商品名, M.単位, M.売上単価, M.標準入数, M.入数単位, M.入数売価, M.換算単位, M.換算係数, M.仕入単価,
+    SELECT M.商品ID, M.商品名, M.単位, M.売上単価, M.標準入数, M.入数単位, M.入数売価, M.換算単位, M.換算分子, M.換算分母, M.仕入単価,
            M.商品分類ID, C.商品分類名, M.商品備考,
            M.有効,
            M.登録日時, M.登録利用者ID, M.登録利用者名, M.登録端末ID,
@@ -63,7 +62,8 @@ def list_V商品(
             "入数単位": row.入数単位,
             "入数売価": row.入数売価,
             "換算単位": row.換算単位,
-            "換算係数": format(Decimal(row.換算係数).scaleb(-3), "f"),
+            "換算分子": row.換算分子,
+            "換算分母": row.換算分母,
             "仕入単価": row.仕入単価,
             "商品分類ID": row.商品分類ID,
             "商品分類名": row.商品分類名,

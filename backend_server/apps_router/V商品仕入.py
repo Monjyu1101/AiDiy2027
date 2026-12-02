@@ -8,7 +8,6 @@
 # https://github.com/monjyu1101/AiDiy2027
 # -------------------------------------------------------------------------
 
-from decimal import Decimal
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from sqlalchemy import text
@@ -69,7 +68,8 @@ def list_V商品仕入(
         H.仕入日,
         D.商品ID,
         D.仕入数量,
-        D.換算係数,
+        D.換算分子,
+        D.換算分母,
         D.換算数量,
         D.換算単位,
         D.単価,
@@ -109,7 +109,8 @@ def list_V商品仕入(
             "仕入日": row.仕入日,
             "商品ID": row.商品ID,
             "仕入数量": row.仕入数量,
-            "換算係数": format(Decimal(row.換算係数).scaleb(-3), "f"),
+            "換算分子": row.換算分子,
+            "換算分母": row.換算分母,
             "換算数量": row.換算数量,
             "換算単位": row.換算単位,
             "単価": 金額文字列(row.単価),

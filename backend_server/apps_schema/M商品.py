@@ -8,7 +8,6 @@
 # https://github.com/monjyu1101/AiDiy2027
 # -------------------------------------------------------------------------
 
-from decimal import Decimal
 from typing import Annotated, Optional
 
 from pydantic import BaseModel, BeforeValidator, Field, model_validator
@@ -22,7 +21,7 @@ def _空欄をゼロ(値):
 
 円価格 = Annotated[int, BeforeValidator(_空欄をゼロ), Field(ge=0, le=最大整数)]
 入数値 = Annotated[int, Field(gt=0, le=最大整数)]
-換算係数値 = Annotated[Decimal, Field(gt=0, max_digits=6, decimal_places=3)]
+換算整数 = Annotated[int, Field(strict=True, gt=0, le=最大整数)]
 
 # --- 商品 (M商品) ---
 
@@ -34,7 +33,8 @@ class M商品Base(BaseModel):
     入数単位: Optional[str] = ""
     入数売価: 円価格 = 0
     換算単位: Optional[str] = None
-    換算係数: 換算係数値 = Decimal("1")
+    換算分子: 換算整数 = 1
+    換算分母: 換算整数 = 1
     仕入単価: 円価格 = 0
     商品分類ID: str
     商品備考: Optional[str] = None
@@ -60,7 +60,8 @@ class M商品Update(BaseModel):
     入数単位: Optional[str] = None
     入数売価: 円価格 = 0
     換算単位: Optional[str] = None
-    換算係数: 換算係数値 = Decimal("1")
+    換算分子: 換算整数 = 1
+    換算分母: 換算整数 = 1
     仕入単価: 円価格 = 0
     商品分類ID: Optional[str] = None
     商品備考: Optional[str] = None

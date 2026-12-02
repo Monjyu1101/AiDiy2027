@@ -327,7 +327,8 @@ export interface M商品CreateRequest {
   入数単位?: string
   入数売価?: number
   換算単位?: string
-  換算係数?: string
+  換算分子?: number
+  換算分母?: number
   仕入単価?: number
   商品分類ID: string
   商品備考?: string
@@ -343,7 +344,8 @@ export interface M商品UpdateRequest {
   入数単位?: string
   入数売価?: number
   換算単位?: string
-  換算係数?: string
+  換算分子?: number
+  換算分母?: number
   仕入単価?: number
   商品分類ID?: string
   商品備考?: string

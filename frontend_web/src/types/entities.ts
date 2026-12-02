@@ -118,7 +118,8 @@ export interface M商品 extends AuditFields {
   入数単位: string
   入数売価: number
   換算単位: string
-  換算係数: string
+  換算分子: number
+  換算分母: number
   仕入単価: number
   商品分類ID: string
   商品備考: string | null
@@ -197,7 +198,8 @@ export interface T商品仕入明細 {
   商品名?: string | null
   単位?: string | null
   仕入数量: number
-  換算係数: string
+  換算分子: number
+  換算分母: number
   換算数量: number
   換算単位: string
   単価: string

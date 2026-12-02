@@ -27,7 +27,8 @@ type 仕入明細Form = {
   元明細SEQ: number | null
   仕入数量: string
   単位: string
-  換算係数: string
+  換算分子: number | null
+  換算分母: number | null
   換算数量: string
   換算単位: string
   数量エラー: string
@@ -119,7 +120,8 @@ const createEmptyDetail = (明細SEQ = 1, 商品ID = ''): 仕入明細Form => ({
   換算数量: '',
   数量エラー: '',
   単位: get商品(商品ID)?.単位 ?? '',
-  換算係数: String(get商品(商品ID)?.換算係数 ?? ''),
+  換算分子: get商品(商品ID)?.換算分子 ?? null,
+  換算分母: get商品(商品ID)?.換算分母 ?? null,
   換算単位: get商品(商品ID)?.換算単位 ?? '',
   単価: String(get商品(商品ID)?.仕入単価 ?? ''),
   手入力金額: null,
@@ -134,10 +136,10 @@ const handleQuantityInput = (row: 仕入明細Form, field: '仕入数量' | '換
   const opposite = reverse ? '仕入数量' : '換算数量';
   if (row[field] !== value) row.手入力金額 = null;
   row[field] = value;
-  const converted = 相手数量(value, row.換算係数, reverse);
+  const converted = 相手数量(value, row.換算分子, row.換算分母, reverse);
   row[opposite] = converted;
   row.数量エラー = !value || converted ? '' : row.商品ID
-    ? '数量・換算数量ともに1以上の整数になるよう入力してください。'
+    ? `${reverse ? '換算数量' : '数量'}は${reverse ? row.換算分子 : row.換算分母}の倍数を入力してください（上限あり）。`
     : '商品を選択してください。';
 };
 
@@ -146,12 +148,13 @@ const handleProductChange = (row: 仕入明細Form) => {
   row.元明細SEQ = null;
   row.単位 = 商品?.単位 ?? '';
   row.換算単位 = 商品?.換算単位 ?? '';
-  row.換算係数 = String(商品?.換算係数 ?? '');
+  row.換算分子 = 商品?.換算分子 ?? null;
+  row.換算分母 = 商品?.換算分母 ?? null;
   row.単価 = String(商品?.仕入単価 ?? '');
   row.手入力金額 = null;
-  row.換算数量 = 相手数量(row.仕入数量, row.換算係数);
+  row.換算数量 = 相手数量(row.仕入数量, row.換算分子, row.換算分母);
   row.数量エラー = row.仕入数量 && !row.換算数量
-    ? '数量・換算数量ともに1以上の整数になるよう入力してください。' : '';
+    ? (商品 ? `数量は${row.換算分母}の倍数を入力してください（上限あり）。` : '商品を選択してください。') : '';
 };
 
 const renumberDetails = () => {
@@ -186,7 +189,8 @@ const applyDataToForm = (data: any) => {
       商品ID: item?.商品ID || '',
       元明細SEQ: Number(item.明細SEQ),
       単位: item.単位,
-      換算係数: String(item.換算係数),
+      換算分子: item.換算分子,
+      換算分母: item.換算分母,
       換算数量: String(item.換算数量),
       換算単位: item.換算単位,
       数量エラー: '',
@@ -239,7 +243,8 @@ const sanitizeDetails = () => {
       元明細SEQ: row.元明細SEQ,
       仕入数量: row.仕入数量,
       換算数量: row.換算数量,
-      換算係数: row.換算係数,
+      換算分子: row.換算分子,
+      換算分母: row.換算分母,
       単価: row.単価.trim(),
       手入力金額: row.手入力金額?.trim() || null,
       明細備考: String(row.明細備考 || '').trim()
@@ -265,9 +270,9 @@ const validateDetails = () => {
       detailError.value = `${rowNo}行目の数量または換算数量を入力してください。`;
       return null;
     }
-    const 換算数量 = 相手数量(row.仕入数量, row.換算係数);
+    const 換算数量 = 相手数量(row.仕入数量, row.換算分子, row.換算分母);
     if (!換算数量 || Number(換算数量) !== Number(row.換算数量)) {
-      detailError.value = `${rowNo}行目の数量・換算数量は両方とも1以上の整数になるよう入力してください。`;
+      detailError.value = `${rowNo}行目の数量・換算数量を、それぞれ換算分母・換算分子の倍数で入力してください。`;
       return null;
     }
     const price = 単価最小単位(row.単価);
@@ -654,7 +659,7 @@ watch(() => route.query, async (query) => {
                           />
                         </td>
                         <td class="cell-center">{{ row.単位 }}</td>
-                        <td class="cell-center">{{ row.換算係数 }}</td>
+                        <td class="cell-center">{{ row.換算分子 !== null && row.換算分母 !== null ? `${row.換算分子}/${row.換算分母}` : '' }}</td>
                         <td>
                           <div class="converted-cell">
                             <input :value="row.換算数量" type="text" inputmode="numeric" aria-label="換算数量"

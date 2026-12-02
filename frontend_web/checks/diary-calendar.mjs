@@ -52,8 +52,8 @@ try {
       data = { items: [], total: 0, limit: 1000 };
     }
     if (path === '/apps/M商品/一覧') data = { items: [
-      { 商品ID: 'ITEM', 商品名: '試験商品', 単位: '個', 売上単価: 100, 標準入数: 4, 入数売価: 250, 換算係数: '0.050', 換算単位: '袋', 仕入単価: 1000 },
-      { 商品ID: 'ITEM0', 商品名: '入数売価なし', 単位: '本', 売上単価: 70, 標準入数: 2, 入数売価: 0, 換算係数: '0.070', 換算単位: '箱', 仕入単価: 300 },
+      { 商品ID: 'ITEM', 商品名: '試験商品', 単位: '個', 売上単価: 100, 標準入数: 4, 入数売価: 250, 換算分子: 1, 換算分母: 20, 換算単位: '袋', 仕入単価: 1000 },
+      { 商品ID: 'ITEM0', 商品名: '入数売価なし', 単位: '本', 売上単価: 70, 標準入数: 2, 入数売価: 0, 換算分子: 2, 換算分母: 6, 換算単位: '箱', 仕入単価: 300 },
     ] };
     const stock = path.match(/^\/apps\/V商品(仕入|売上)\/(カレンダ集計|一覧)$/);
     if (stock) {
@@ -77,7 +77,7 @@ try {
       savedVouchers.set(kind, {
         一覧行ID: 'fixture', [kind + '伝票ID']: 'NEW-0001', [kind + '日']: body[kind + '日'],
         商品ID: 'ITEM', 商品名: '試験商品', [kind + '数量']: item[kind + '数量'],
-        ...(kind === '仕入' ? { 単位: '個', 換算数量: 3, 換算単位: '袋', 換算係数: '0.050' } : {}), 明細SEQ: 1, 単価: '1.25', 金額: '2.95', 有効: true,
+        ...(kind === '仕入' ? { 単位: '個', 換算数量: 3, 換算単位: '袋', 換算分子: 1, 換算分母: 20 } : {}), 明細SEQ: 1, 単価: '1.25', 金額: '2.95', 有効: true,
       });
     }
     if (path === '/apps/T日誌/カレンダ集計') {
@@ -282,6 +282,7 @@ try {
     let quantityInput = quantity;
     if (kind === '仕入') {
       const converted = detail.getByRole('textbox', { name: '換算数量', exact: true });
+      await detail.getByRole('cell', { name: '1/20', exact: true }).waitFor();
       await quantity.fill('40');
       assert.equal(await converted.inputValue(), '2');
       assert.equal(await price.inputValue(), '1000');
@@ -292,13 +293,17 @@ try {
       await converted.fill('3');
       assert.equal(await quantity.inputValue(), '60');
       await selector.selectOption('ITEM0');
-      await quantity.fill('100');
-      assert.equal(await converted.inputValue(), '7');
+      await detail.getByRole('cell', { name: '2/6', exact: true }).waitFor();
+      await quantity.fill('6');
+      assert.equal(await converted.inputValue(), '2');
+      await quantity.fill('3');
+      assert.equal(await converted.inputValue(), '');
+      await detail.getByRole('alert').waitFor();
       await converted.fill('1');
       assert.equal(await quantity.inputValue(), '');
       await detail.getByRole('alert').waitFor();
-      await converted.fill('7');
-      assert.equal(await quantity.inputValue(), '100');
+      await converted.fill('2');
+      assert.equal(await quantity.inputValue(), '6');
       await selector.selectOption('ITEM');
       quantityInput = converted;
     }

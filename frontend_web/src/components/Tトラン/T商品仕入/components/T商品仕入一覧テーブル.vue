@@ -158,6 +158,11 @@ const sortedRows = computed(() => {
   rows.sort((a, b) => {
     const aValue = a?.[sortKey.value] ?? '';
     const bValue = b?.[sortKey.value] ?? '';
+    if (sortKey.value === '換算係数') {
+      const diff = BigInt(a.換算分子) * BigInt(b.換算分母) - BigInt(b.換算分子) * BigInt(a.換算分母);
+      const order = diff > 0n ? 1 : diff < 0n ? -1 : 0;
+      return sortOrder.value === 'desc' ? -order : order;
+    }
     if (sortKey.value === '単価' || sortKey.value === '金額') {
       const aMoney = 金額最小単位(aValue) ?? 0n;
       const bMoney = 金額最小単位(bValue) ?? 0n;
@@ -228,7 +233,7 @@ const loadData = async () => {
     if (res.data.status === 'OK') {
       const data = res.data.data;
       const items = Array.isArray(data) ? data : data?.items ?? [];
-      商品仕入一覧.value = items;
+      商品仕入一覧.value = items.map((row) => ({ ...row, 換算係数: `${row.換算分子}/${row.換算分母}` }));
       serverTotal.value = Array.isArray(data) ? items.length : Number(data?.total ?? items.length);
       currentPage.value = 1;
     } else {

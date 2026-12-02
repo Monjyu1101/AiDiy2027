@@ -10,7 +10,7 @@
 
 from decimal import Decimal
 from pydantic import BaseModel, Field
-from apps_schema.M商品 import 換算係数値, 入数値
+from apps_schema.M商品 import 換算整数, 入数値
 from apps_schema.伝票金額 import 伝票単価, 伝票金額
 from typing import Optional, List
 
@@ -30,7 +30,8 @@ class T商品仕入明細(T商品仕入明細Base):
     金額: 伝票金額
     商品名: Optional[str] = None
     単位: str
-    換算係数: 換算係数値
+    換算分子: 換算整数
+    換算分母: 換算整数
     換算数量: 入数値
     換算単位: str
 

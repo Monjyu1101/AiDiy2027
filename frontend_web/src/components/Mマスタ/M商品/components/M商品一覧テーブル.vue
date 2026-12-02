@@ -46,7 +46,8 @@ const filters = reactive({
   入数単位: '',
   入数売価: '',
   換算単位: '',
-  換算係数: '',
+  換算分子: '',
+  換算分母: '',
   仕入単価: '',
 
   商品分類名: '',
@@ -65,7 +66,8 @@ const columns = computed<Column[]>(() => {
     { key: '入数単位', label: '入数単位', width: '120px', sortable: true, align: 'center' },
     { key: '入数売価', label: '入数売価', width: '120px', sortable: true, align: 'right' },
     { key: '換算単位', label: '換算単位', width: '90px', sortable: true, align: 'center' },
-    { key: '換算係数', label: '換算係数', width: '100px', sortable: true, align: 'right' },
+    { key: '換算分子', label: '換算分子', width: '100px', sortable: true, align: 'right' },
+    { key: '換算分母', label: '換算分母', width: '100px', sortable: true, align: 'right' },
     { key: '仕入単価', label: '仕入単価', width: '120px', sortable: true, align: 'right' },
     { key: '商品分類名', label: '商品分類名', width: '140px', sortable: true, align: 'center' },
     { key: '商品備考', label: '商品備考', width: '220px', sortable: true },
@@ -73,7 +75,7 @@ const columns = computed<Column[]>(() => {
     { key: '更新利用者名', label: '更新利用者名', width: '130px', sortable: true }
   ];
   if (props.有効列表示) {
-    baseColumns.splice(10, 0, { key: '有効', label: '有効', width: '60px', sortable: true, align: 'center' });
+    baseColumns.splice(11, 0, { key: '有効', label: '有効', width: '60px', sortable: true, align: 'center' });
   }
   return baseColumns;
 });

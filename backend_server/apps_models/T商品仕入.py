@@ -9,7 +9,6 @@
 # -------------------------------------------------------------------------
 
 from sqlalchemy import Boolean, Column, BigInteger, Integer, Text
-from apps_models.数量換算 import 換算係数型
 from database import AppsBase as Base
 
 class T商品仕入(Base):
@@ -26,7 +25,8 @@ class T商品仕入(Base):
     商品ID = Column(Text)
     仕入数量 = Column(Integer)
     単位 = Column(Text)
-    換算係数 = Column(換算係数型())
+    換算分子 = Column(BigInteger)
+    換算分母 = Column(BigInteger)
     換算数量 = Column(Integer)
     換算単位 = Column(Text)
     単価 = Column(BigInteger)  # 1/100 単位の整数。ヘッダは NULL。
