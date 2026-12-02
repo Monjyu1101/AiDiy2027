@@ -25,7 +25,7 @@
             V商品推移表
           </div>
           <div class="menu-card-description">
-            商品ごとの入出庫・在庫量を時系列グラフで可視化するビュー（生SQL集計）
+            商品ごとの仕入・売上・在庫量を時系列グラフで可視化するビュー（生SQL集計）
           </div>
         </router-link>
       </div>

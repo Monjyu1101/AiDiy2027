@@ -181,28 +181,28 @@ export const appsRoutes: RouteRecordRaw[] = [
         meta: { requiresAuth: true, title: 'T生産払出一覧' }
     },
     {
-        path: '/Tトラン/T商品入庫/一覧',
-        name: 'T商品入庫一覧',
-        component: () => import('../components/Tトラン/T商品入庫/T商品入庫一覧.vue'),
-        meta: { requiresAuth: true, title: 'T商品入庫一覧' }
+        path: '/Tトラン/T商品仕入/一覧',
+        name: 'T商品仕入一覧',
+        component: () => import('../components/Tトラン/T商品仕入/T商品仕入一覧.vue'),
+        meta: { requiresAuth: true, title: 'T商品仕入一覧' }
     },
     {
-        path: '/Tトラン/T商品入庫/編集',
-        name: 'T商品入庫編集',
-        component: () => import('../components/Tトラン/T商品入庫/T商品入庫編集.vue'),
-        meta: { requiresAuth: true, title: 'T商品入庫編集' }
+        path: '/Tトラン/T商品仕入/編集',
+        name: 'T商品仕入編集',
+        component: () => import('../components/Tトラン/T商品仕入/T商品仕入編集.vue'),
+        meta: { requiresAuth: true, title: 'T商品仕入編集' }
     },
     {
-        path: '/Tトラン/T商品出庫/一覧',
-        name: 'T商品出庫一覧',
-        component: () => import('../components/Tトラン/T商品出庫/T商品出庫一覧.vue'),
-        meta: { requiresAuth: true, title: 'T商品出庫一覧' }
+        path: '/Tトラン/T商品売上/一覧',
+        name: 'T商品売上一覧',
+        component: () => import('../components/Tトラン/T商品売上/T商品売上一覧.vue'),
+        meta: { requiresAuth: true, title: 'T商品売上一覧' }
     },
     {
-        path: '/Tトラン/T商品出庫/編集',
-        name: 'T商品出庫編集',
-        component: () => import('../components/Tトラン/T商品出庫/T商品出庫編集.vue'),
-        meta: { requiresAuth: true, title: 'T商品出庫編集' }
+        path: '/Tトラン/T商品売上/編集',
+        name: 'T商品売上編集',
+        component: () => import('../components/Tトラン/T商品売上/T商品売上編集.vue'),
+        meta: { requiresAuth: true, title: 'T商品売上編集' }
     },
     {
         path: '/Tトラン/T商品棚卸/一覧',
@@ -245,16 +245,16 @@ export const appsRoutes: RouteRecordRaw[] = [
         meta: { requiresAuth: true, title: 'S日誌_カレンダ表示' }
     },
     {
-        path: '/Sスケジュール/S商品入庫_カレンダ表示',
-        name: 'S商品入庫カレンダ表示',
-        component: () => import('../components/Sスケジューラー/S商品入庫_カレンダ表示.vue'),
-        meta: { requiresAuth: true, title: 'S商品入庫_カレンダ表示' }
+        path: '/Sスケジュール/S商品仕入_カレンダ表示',
+        name: 'S商品仕入カレンダ表示',
+        component: () => import('../components/Sスケジューラー/S商品仕入_カレンダ表示.vue'),
+        meta: { requiresAuth: true, title: 'S商品仕入_カレンダ表示' }
     },
     {
-        path: '/Sスケジュール/S商品出庫_カレンダ表示',
-        name: 'S商品出庫カレンダ表示',
-        component: () => import('../components/Sスケジューラー/S商品出庫_カレンダ表示.vue'),
-        meta: { requiresAuth: true, title: 'S商品出庫_カレンダ表示' }
+        path: '/Sスケジュール/S商品売上_カレンダ表示',
+        name: 'S商品売上カレンダ表示',
+        component: () => import('../components/Sスケジューラー/S商品売上_カレンダ表示.vue'),
+        meta: { requiresAuth: true, title: 'S商品売上_カレンダ表示' }
     },
     {
         path: '/Sスケジュール/S配車_週表示',

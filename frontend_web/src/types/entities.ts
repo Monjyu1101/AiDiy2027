@@ -113,6 +113,13 @@ export interface M商品 extends AuditFields {
   商品ID: string
   商品名: string
   単位: string
+  売上単価: number
+  標準入数: number
+  入数単位: string
+  入数売価: number
+  換算単位: string
+  換算係数: string
+  仕入単価: number
   商品分類ID: string
   商品備考: string | null
   有効: boolean
@@ -182,47 +189,56 @@ export interface T配車 extends AuditFields {
 }
 
 /**
- * T商品入庫（商品入庫トランザクション）
+ * T商品仕入（商品仕入トランザクション）
  */
-export interface T商品入庫明細 {
+export interface T商品仕入明細 {
   明細SEQ: number
   商品ID: string
   商品名?: string | null
   単位?: string | null
-  入庫数量: number
+  仕入数量: number
+  換算係数: string
+  換算数量: number
+  換算単位: string
+  単価: string
+  金額: string
   明細備考?: string | null
 }
 
-export interface T商品入庫 extends AuditFields {
-  入庫伝票ID: string
-  入庫日: string
-  入庫備考: string | null
+export interface T商品仕入 extends AuditFields {
+  仕入伝票ID: string
+  仕入日: string
+  仕入備考: string | null
   有効: boolean
-  入庫商品件数?: number
-  合計入庫数量?: number
-  明細一覧: T商品入庫明細[]
+  仕入商品件数?: number
+  合計仕入数量?: number
+  合計金額: string
+  明細一覧: T商品仕入明細[]
 }
 
 /**
- * T商品出庫（商品出庫トランザクション）
+ * T商品売上（商品売上トランザクション）
  */
-export interface T商品出庫明細 {
+export interface T商品売上明細 {
   明細SEQ: number
   商品ID: string
   商品名?: string | null
   単位?: string | null
-  出庫数量: number
+  売上数量: number
+  単価: string
+  金額: string
   明細備考?: string | null
 }
 
-export interface T商品出庫 extends AuditFields {
-  出庫伝票ID: string
-  出庫日: string
-  出庫備考: string | null
+export interface T商品売上 extends AuditFields {
+  売上伝票ID: string
+  売上日: string
+  売上備考: string | null
   有効: boolean
-  出庫商品件数?: number
-  合計出庫数量?: number
-  明細一覧: T商品出庫明細[]
+  売上商品件数?: number
+  合計売上数量?: number
+  合計金額: string
+  明細一覧: T商品売上明細[]
 }
 
 /**
@@ -333,20 +349,20 @@ export interface V配車 extends T配車 {
 }
 
 /**
- * V商品入庫（商品入庫ビュー）
+ * V商品仕入（商品仕入ビュー）
  */
-export interface V商品入庫 extends T商品入庫 {
+export interface V商品仕入 extends T商品仕入 {
   商品ID?: string | null
   商品名?: string | null
   単位?: string | null
   商品備考?: string | null
-  入庫内容?: string
+  仕入内容?: string
 }
 
 /**
- * V商品出庫（商品出庫ビュー）
+ * V商品売上（商品売上ビュー）
  */
-export interface V商品出庫 extends T商品出庫 {
+export interface V商品売上 extends T商品売上 {
   一覧行ID?: string
   明細SEQ?: number
   商品ID?: string | null
@@ -373,8 +389,8 @@ export interface V商品棚卸 extends T商品棚卸 {
 export interface V商品推移表 {
   商品ID: string
   商品名: string
-  入庫合計: number
-  出庫合計: number
+  仕入合計: number
+  売上合計: number
   棚卸合計: number
   在庫数: number
 }

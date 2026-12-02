@@ -20,9 +20,9 @@ from apps_crud.M商品 import init_M商品_data
 from apps_crud.M商品構成 import init_M商品構成_data
 from apps_crud.T配車 import init_T配車_data
 from apps_crud.T生産 import init_T生産_data
-from apps_crud.T商品出庫 import init_T商品出庫_data
+from apps_crud.T商品売上 import init_T商品売上_data
 from apps_crud.T商品棚卸 import init_T商品棚卸_data
-from apps_crud.T商品入庫 import init_T商品入庫_data
+from apps_crud.T商品仕入 import init_T商品仕入_data
 
 
 def init_db_data(db: Session):
@@ -41,6 +41,6 @@ def init_db_data(db: Session):
     init_M商品構成_data(db, 認証情報=初期認証情報)
     init_T配車_data(db)
     init_T生産_data(db)
-    init_T商品出庫_data(db)
+    init_T商品売上_data(db)
     init_T商品棚卸_data(db)
-    init_T商品入庫_data(db)
+    init_T商品仕入_data(db)

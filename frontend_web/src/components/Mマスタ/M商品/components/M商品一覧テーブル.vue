@@ -29,6 +29,8 @@ const props = defineProps({
 
 const router = useRouter();
 
+const 円項目 = ['売上単価', '入数売価', '仕入単価'];
+const 数値書式 = new Intl.NumberFormat('ja-JP');
 const 商品一覧 = ref<V商品[]>([]);
 const serverTotal = ref(0);
 const pageSize = ref(100);
@@ -39,6 +41,14 @@ const filters = reactive({
   商品ID: '',
   商品名: '',
   単位: '',
+  売上単価: '',
+  標準入数: '',
+  入数単位: '',
+  入数売価: '',
+  換算単位: '',
+  換算係数: '',
+  仕入単価: '',
+
   商品分類名: '',
   商品備考: '',
   更新日時: '',
@@ -50,13 +60,20 @@ const columns = computed<Column[]>(() => {
     { key: '商品ID', label: '商品ID', width: '120px', sortable: true, align: 'center' },
     { key: '商品名', label: '商品名', width: '200px', sortable: true },
     { key: '単位', label: '単位', width: '100px', sortable: true, align: 'center' },
+    { key: '売上単価', label: '売上単価', width: '120px', sortable: true, align: 'right' },
+    { key: '標準入数', label: '標準入数', width: '120px', sortable: true, align: 'right' },
+    { key: '入数単位', label: '入数単位', width: '120px', sortable: true, align: 'center' },
+    { key: '入数売価', label: '入数売価', width: '120px', sortable: true, align: 'right' },
+    { key: '換算単位', label: '換算単位', width: '90px', sortable: true, align: 'center' },
+    { key: '換算係数', label: '換算係数', width: '100px', sortable: true, align: 'right' },
+    { key: '仕入単価', label: '仕入単価', width: '120px', sortable: true, align: 'right' },
     { key: '商品分類名', label: '商品分類名', width: '140px', sortable: true, align: 'center' },
     { key: '商品備考', label: '商品備考', width: '220px', sortable: true },
     { key: '更新日時', label: '更新日時', width: '160px', sortable: true },
     { key: '更新利用者名', label: '更新利用者名', width: '130px', sortable: true }
   ];
   if (props.有効列表示) {
-    baseColumns.splice(5, 0, { key: '有効', label: '有効', width: '60px', sortable: true, align: 'center' });
+    baseColumns.splice(10, 0, { key: '有効', label: '有効', width: '60px', sortable: true, align: 'center' });
   }
   return baseColumns;
 });
@@ -200,6 +217,12 @@ defineExpose({
     <template #cell="{ row, column, value }">
       <template v-if="column.key === '商品ID' || column.key === '商品名'">
         <a href="#" class="id-link" @click.prevent="openDetail(row)">{{ value ?? '' }}</a>
+      </template>
+      <template v-else-if="円項目.includes(column.key)">
+        {{ value == null ? '' : 数値書式.format(Number(value)) + '円' }}
+      </template>
+      <template v-else-if="column.key === '標準入数'">
+        {{ value == null ? '' : 数値書式.format(Number(value)) }}
       </template>
       <template v-else-if="column.key === '有効'">
         <qBooleanCheckbox :checked="Boolean(row.有効)" ariaLabel="有効状態" />

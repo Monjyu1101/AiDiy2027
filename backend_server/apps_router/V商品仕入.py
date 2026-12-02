@@ -8,32 +8,34 @@
 # https://github.com/monjyu1101/AiDiy2027
 # -------------------------------------------------------------------------
 
+from decimal import Decimal
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 from typing import Optional
 import apps_schema as schemas, deps, apps_models as models
 from apps_schema.月間範囲 import 月間範囲要求
+from apps_schema.伝票金額 import 金額文字列
 from apps_router.商品移動カレンダ import カレンダ集計
 from list_controls import append_active_condition, get_limit_clause
 
-router = APIRouter(prefix="/apps/V商品出庫", tags=["V商品出庫"])
+router = APIRouter(prefix="/apps/V商品仕入", tags=["V商品仕入"])
 
 
 @router.post("/カレンダ集計", response_model=schemas.ResponseBase)
-def 商品出庫カレンダ集計(
+def 商品仕入カレンダ集計(
     要求: 月間範囲要求,
     db: Session = Depends(deps.get_apps_db),
     現在利用者: models.C利用者 = Depends(deps.get_現在利用者),
 ):
     return schemas.ResponseBase(
-        message="商品出庫の月別集計を取得しました。",
-        data=カレンダ集計(db, 要求, models.T商品出庫, "出庫日", "出庫伝票ID"),
+        message="商品仕入の月別集計を取得しました。",
+        data=カレンダ集計(db, 要求, models.T商品仕入, "仕入日", "仕入伝票ID"),
     )
 
 
 @router.post("/一覧", response_model=schemas.ResponseBase)
-def list_V商品出庫(
+def list_V商品仕入(
     request: Optional[schemas.ListRequest] = None,
     db: Session = Depends(deps.get_apps_db),
     現在利用者: models.C利用者 = Depends(deps.get_現在利用者)
@@ -43,11 +45,11 @@ def list_V商品出庫(
     append_active_condition(conditions, request, "D.有効")
 
     if request and request.開始日付:
-        conditions.append("date(H.出庫日) >= :start_date")
+        conditions.append("date(H.仕入日) >= :start_date")
         filter_params["start_date"] = request.開始日付
 
     if request and request.終了日付:
-        conditions.append("date(H.出庫日) <= :end_date")
+        conditions.append("date(H.仕入日) <= :end_date")
         filter_params["end_date"] = request.終了日付
 
     if request and request.商品ID:
@@ -61,13 +63,18 @@ def list_V商品出庫(
     limit_sql, limit_value = get_limit_clause(request)
     sql = f"""
     SELECT
-        (D.出庫伝票ID || '-' || D.明細SEQ) AS 一覧行ID,
-        D.出庫伝票ID,
+        (D.仕入伝票ID || '-' || D.明細SEQ) AS 一覧行ID,
+        D.仕入伝票ID,
         D.明細SEQ,
-        H.出庫日,
+        H.仕入日,
         D.商品ID,
-        D.出庫数量,
-        COALESCE(D.出庫備考, H.出庫備考) AS 出庫備考,
+        D.仕入数量,
+        D.換算係数,
+        D.換算数量,
+        D.換算単位,
+        D.単価,
+        D.金額,
+        COALESCE(D.仕入備考, H.仕入備考) AS 仕入備考,
         D.有効,
         H.登録日時,
         H.登録利用者ID,
@@ -78,13 +85,13 @@ def list_V商品出庫(
         D.更新利用者名,
         D.更新端末ID,
         M.商品名,
-        M.単位,
+        D.単位,
         M.商品備考
-    FROM T商品出庫 D
-    LEFT JOIN T商品出庫 H ON D.出庫伝票ID = H.出庫伝票ID AND H.明細SEQ = 0
+    FROM T商品仕入 D
+    LEFT JOIN T商品仕入 H ON D.仕入伝票ID = H.仕入伝票ID AND H.明細SEQ = 0
     LEFT JOIN M商品 M ON D.商品ID = M.商品ID
     {where_sql}
-    ORDER BY H.出庫日 DESC, D.出庫伝票ID DESC, D.明細SEQ
+    ORDER BY H.仕入日 DESC, D.仕入伝票ID DESC, D.明細SEQ
     {limit_sql}
     """
 
@@ -97,12 +104,17 @@ def list_V商品出庫(
     for row in result:
         items.append({
             "一覧行ID": row.一覧行ID,
-            "出庫伝票ID": row.出庫伝票ID,
+            "仕入伝票ID": row.仕入伝票ID,
             "明細SEQ": row.明細SEQ,
-            "出庫日": row.出庫日,
+            "仕入日": row.仕入日,
             "商品ID": row.商品ID,
-            "出庫数量": row.出庫数量,
-            "出庫備考": row.出庫備考,
+            "仕入数量": row.仕入数量,
+            "換算係数": format(Decimal(row.換算係数).scaleb(-3), "f"),
+            "換算数量": row.換算数量,
+            "換算単位": row.換算単位,
+            "単価": 金額文字列(row.単価),
+            "金額": 金額文字列(row.金額),
+            "仕入備考": row.仕入備考,
             "有効": bool(row.有効) if row.有効 is not None else True,
             "登録日時": row.登録日時,
             "登録利用者ID": row.登録利用者ID,
@@ -119,8 +131,8 @@ def list_V商品出庫(
 
     count_sql = f"""
     SELECT count(*)
-    FROM T商品出庫 D
-    LEFT JOIN T商品出庫 H ON D.出庫伝票ID = H.出庫伝票ID AND H.明細SEQ = 0
+    FROM T商品仕入 D
+    LEFT JOIN T商品仕入 H ON D.仕入伝票ID = H.仕入伝票ID AND H.明細SEQ = 0
     LEFT JOIN M商品 M ON D.商品ID = M.商品ID
     {where_sql}
     """
@@ -128,7 +140,7 @@ def list_V商品出庫(
 
     return schemas.ResponseBase(
         status="OK",
-        message="V商品出庫一覧を取得しました",
+        message="V商品仕入一覧を取得しました",
         data={
             "items": items,
             "total": total,

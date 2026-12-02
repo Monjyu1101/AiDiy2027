@@ -21,6 +21,7 @@ try {
   const months = [];
   const searches = [];
   const movements = [];
+  const savedVouchers = new Map();
   let 外部障害 = false;
   let 集計障害 = false;
   let 更新後 = false;
@@ -50,16 +51,34 @@ try {
       searches.push(route.request().postDataJSON());
       data = { items: [], total: 0, limit: 1000 };
     }
-    if (path === '/apps/M商品/一覧') data = { items: [] };
-    const stock = path.match(/^\/apps\/V商品(入庫|出庫)\/(カレンダ集計|一覧)$/);
+    if (path === '/apps/M商品/一覧') data = { items: [
+      { 商品ID: 'ITEM', 商品名: '試験商品', 単位: '個', 売上単価: 100, 標準入数: 4, 入数売価: 250, 換算係数: '0.050', 換算単位: '袋', 仕入単価: 1000 },
+      { 商品ID: 'ITEM0', 商品名: '入数売価なし', 単位: '本', 売上単価: 70, 標準入数: 2, 入数売価: 0, 換算係数: '0.070', 換算単位: '箱', 仕入単価: 300 },
+    ] };
+    const stock = path.match(/^\/apps\/V商品(仕入|売上)\/(カレンダ集計|一覧)$/);
     if (stock) {
       const [, kind, action] = stock;
       const body = route.request().postDataJSON();
       movements.push({ kind, action, body });
-      data = action === '一覧' ? { items: [], total: 0, limit: 1000 }
+      data = action === '一覧' ? { items: savedVouchers.has(kind) ? [savedVouchers.get(kind)] : [], total: Number(savedVouchers.has(kind)), limit: 1000 }
         : !全削除 && body.開始日付 === '2026-11-01' ? [
-          { 日付: '2026-11-23', 伝票件数: kind === '入庫' ? 2 : 4, 明細件数: 更新後 ? 12 : kind === '入庫' ? 5 : 9 },
+          { 日付: '2026-11-23', 伝票件数: kind === '仕入' ? 2 : 4, 明細件数: 更新後 ? 12 : kind === '仕入' ? 5 : 9 },
         ] : [];
+    }
+    const voucher = path.match(/^\/apps\/T商品(仕入|売上)\/登録$/);
+    if (voucher) {
+      const kind = voucher[1];
+      const body = route.request().postDataJSON();
+      const item = body.明細一覧[0];
+      assert.equal(item.単価, '1.25');
+      assert.equal(item[kind + '数量'], kind === '仕入' ? 60 : 3);
+      if (kind === '仕入') assert.equal(item.換算数量, 3);
+      assert.equal(item.金額, '2.95');
+      savedVouchers.set(kind, {
+        一覧行ID: 'fixture', [kind + '伝票ID']: 'NEW-0001', [kind + '日']: body[kind + '日'],
+        商品ID: 'ITEM', 商品名: '試験商品', [kind + '数量']: item[kind + '数量'],
+        ...(kind === '仕入' ? { 単位: '個', 換算数量: 3, 換算単位: '袋', 換算係数: '0.050' } : {}), 明細SEQ: 1, 単価: '1.25', 金額: '2.95', 有効: true,
+      });
     }
     if (path === '/apps/T日誌/カレンダ集計') {
       const body = route.request().postDataJSON();
@@ -79,11 +98,11 @@ try {
 
   await page.goto(origin + '/Sスケジュール');
   const lastRow = page.locator('.schedule-menu-sections > .menu-row').last();
-  await lastRow.getByRole('link', { name: /S商品出庫_カレンダ表示/ }).waitFor();
+  await lastRow.getByRole('link', { name: /S商品売上_カレンダ表示/ }).waitFor();
   const lastRowCards = await lastRow.getByRole('link').allTextContents();
   assert.equal(lastRowCards.length, 2);
-  assert.match(lastRowCards[0], /S商品入庫_カレンダ表示/);
-  assert.match(lastRowCards[1], /S商品出庫_カレンダ表示/);
+  assert.match(lastRowCards[0], /S商品仕入_カレンダ表示/);
+  assert.match(lastRowCards[1], /S商品売上_カレンダ表示/);
   await page.getByRole('link', { name: /S日誌_カレンダ表示/ }).click();
   await page.getByRole('table').waitFor();
   await page.goto(origin + '/Sスケジュール/S日誌_カレンダ表示?年月=2026-12');
@@ -198,7 +217,7 @@ try {
   await page.getByText('日誌がありません。', { exact: true }).waitFor();
   assert.equal(searches.at(-1).開始日付, '2026-11-01');
   外部障害 = false;
-  for (const [kind, tickets, details] of [['入庫', 2, 5], ['出庫', 4, 9]]) {
+  for (const [kind, tickets, details] of [['仕入', 2, 5], ['売上', 4, 9]]) {
     await page.goto(origin + '/Sスケジュール');
     await page.getByRole('link', { name: new RegExp(`S商品${kind}_カレンダ表示`) }).click();
     await page.getByRole('heading', { name: `【 S商品${kind}_カレンダ表示 】` }).waitFor();
@@ -228,6 +247,78 @@ try {
     await stock.getByText(`${tickets}伝票、${details}明細`, { exact: true }).waitFor();
     assert.equal(await page.getByRole('alert').count(), 0);
   }
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  for (const [kind, short] of [['仕入', 'T入'], ['売上', 'T出']]) {
+    await page.goto(origin + '/Tトラン');
+    const card = page.getByRole('link', { name: new RegExp(`T商品${kind}`) });
+    await card.getByText(short, { exact: true }).waitFor();
+    await card.click();
+    await page.getByRole('button', { name: '新規', exact: true }).click();
+    const detail = page.locator('.composition-table tbody tr').first();
+    await detail.locator('select option[value="ITEM"]').waitFor({state: 'attached'});
+    const selector = detail.locator('select');
+    const quantity = kind === '仕入' ? detail.getByRole('textbox', { name: '数量', exact: true }) : detail.locator('input[inputmode="numeric"]');
+    const price = detail.getByRole('textbox', { name: kind === '仕入' ? '仕入単価' : '単価', exact: true });
+    const amount = detail.getByRole('textbox', { name: kind === '仕入' ? '仕入金額' : '金額', exact: true });
+    await selector.selectOption('ITEM');
+    if (kind === '売上') {
+      assert.equal(await price.inputValue(), '100');
+      await detail.getByText('個', { exact: true }).waitFor();
+      await quantity.fill('3');
+      assert.equal(await amount.inputValue(), '300.00');
+      await quantity.fill('4');
+      assert.equal(await price.inputValue(), '250');
+      await page.getByText('単価を入数売価（250円）に変更しました。', { exact: true }).waitFor();
+      assert.equal(await amount.inputValue(), '1000.00');
+      await quantity.fill('3');
+      assert.equal(await price.inputValue(), '100');
+      await selector.selectOption('ITEM0');
+      assert.equal(await price.inputValue(), '70');
+      assert.equal(await amount.inputValue(), '210.00');
+      await quantity.fill('4');
+      assert.equal(await price.inputValue(), '70');
+      await selector.selectOption('ITEM');
+    }
+    let quantityInput = quantity;
+    if (kind === '仕入') {
+      const converted = detail.getByRole('textbox', { name: '換算数量', exact: true });
+      await quantity.fill('40');
+      assert.equal(await converted.inputValue(), '2');
+      assert.equal(await price.inputValue(), '1000');
+      assert.equal(await amount.inputValue(), '2000.00');
+      await quantity.fill('39');
+      assert.equal(await converted.inputValue(), '');
+      await detail.getByRole('alert').waitFor();
+      await converted.fill('3');
+      assert.equal(await quantity.inputValue(), '60');
+      await selector.selectOption('ITEM0');
+      await quantity.fill('100');
+      assert.equal(await converted.inputValue(), '7');
+      await converted.fill('1');
+      assert.equal(await quantity.inputValue(), '');
+      await detail.getByRole('alert').waitFor();
+      await converted.fill('7');
+      assert.equal(await quantity.inputValue(), '100');
+      await selector.selectOption('ITEM');
+      quantityInput = converted;
+    }
+    await quantityInput.fill('2');
+    await price.fill('1.50');
+    assert.equal(await amount.inputValue(), '3.00');
+    await amount.fill('2.90');
+    await quantityInput.fill('3');
+    assert.equal(await amount.inputValue(), '4.50');
+    await amount.fill('2.90');
+    await price.fill('1.25');
+    assert.equal(await amount.inputValue(), '3.75');
+    await amount.fill('2.95');
+    await page.locator('.composition-table tfoot').getByText('2.95', { exact: true }).waitFor();
+    await page.getByRole('button', { name: '登録', exact: true }).click();
+    await page.waitForURL(url => decodeURI(url.pathname) === `/Tトラン/T商品${kind}/一覧`);
+    await page.getByRole('cell', { name: '2.95', exact: true }).waitFor();
+    await page.getByRole('cell', { name: '1.25', exact: true }).waitFor();
+  }
+  console.log('仕入・売上: 単価切替・金額再計算と手入力・登録後一覧 OK');
   await page.clock.install();
   async function 次回更新確認() {
     const response = page.waitForResponse(res => decodeURI(new URL(res.url()).pathname).endsWith('/カレンダ集計'));
@@ -236,8 +327,8 @@ try {
   }
   for (const [name, before, after] of [
     ['日誌', '明細 7件', '明細 12件'],
-    ['商品入庫', '2伝票、5明細', '2伝票、12明細'],
-    ['商品出庫', '4伝票、9明細', '4伝票、12明細'],
+    ['商品仕入', '2伝票、5明細', '2伝票、12明細'],
+    ['商品売上', '4伝票、9明細', '4伝票、12明細'],
   ]) {
     集計障害 = 更新後 = 全削除 = false;
     await page.goto(origin + `/Sスケジュール/S${name}_カレンダ表示?年月=2026-11`);
@@ -267,7 +358,7 @@ try {
     assert.equal(集計要求, previous);
   }
   console.log('月別カレンダ3画面: 30秒の変更確認・一時障害・更新・全削除・離脱後停止 OK');
-  console.log('商品入出庫カレンダ: メニュー・月移動・異なる集計値・日別一覧と復帰 OK');
+  console.log('商品仕入・売上カレンダ: メニュー・月移動・異なる集計値・日別一覧と復帰 OK');
   console.log('日誌カレンダ: 月移動・集計表示・週末/祝日色・日別一覧と復帰・祝日障害時の継続 OK');
 } finally {
   await browser.close();

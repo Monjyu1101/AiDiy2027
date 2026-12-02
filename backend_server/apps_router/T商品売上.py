@@ -17,26 +17,26 @@ from core_crud.C採番 import 次の採番値
 
 MAX_ITEMS = 10000
 
-router = APIRouter(prefix="/apps/T商品入庫", tags=["T商品入庫"])
-明細行 = aliased(models.T商品入庫)
+router = APIRouter(prefix="/apps/T商品売上", tags=["T商品売上"])
+明細行 = aliased(models.T商品売上)
 
 
 @router.post("/一覧", response_model=schemas.ResponseBase)
-def list_T商品入庫(
+def list_T商品売上(
     request: Optional[schemas.ListRequest] = None,
     db: Session = Depends(deps.get_apps_db),
     現在利用者: models.C利用者 = Depends(deps.get_現在利用者)
 ):
-    query = db.query(models.T商品入庫).filter(models.T商品入庫.明細SEQ == 0)
+    query = db.query(models.T商品売上).filter(models.T商品売上.明細SEQ == 0)
     if request and request.開始日付:
-        query = query.filter(func.date(models.T商品入庫.入庫日) >= request.開始日付)
+        query = query.filter(func.date(models.T商品売上.売上日) >= request.開始日付)
     if request and request.終了日付:
-        query = query.filter(func.date(models.T商品入庫.入庫日) <= request.終了日付)
+        query = query.filter(func.date(models.T商品売上.売上日) <= request.終了日付)
     if request and request.商品ID:
         query = query.filter(
             db.query(明細行)
             .filter(
-                明細行.入庫伝票ID == models.T商品入庫.入庫伝票ID,
+                明細行.売上伝票ID == models.T商品売上.売上伝票ID,
                 明細行.明細SEQ > 0,
                 明細行.商品ID == request.商品ID,
             )
@@ -44,97 +44,97 @@ def list_T商品入庫(
         )
 
     total = query.count()
-    headers = query.order_by(models.T商品入庫.入庫日.desc()).limit(MAX_ITEMS).all()
-    items = [crud.build_T商品入庫_data(db, crud.get_T商品入庫(db, item.入庫伝票ID)) for item in headers]
+    headers = query.order_by(models.T商品売上.売上日.desc()).limit(MAX_ITEMS).all()
+    items = [crud.build_T商品売上_data(db, crud.get_T商品売上(db, item.売上伝票ID)) for item in headers]
 
     return schemas.ResponseBase(
         status="OK",
-        message="商品入庫一覧を取得しました",
+        message="商品売上一覧を取得しました",
         data={"items": items, "total": total, "limit": MAX_ITEMS}
     )
 
 
 @router.post("/取得", response_model=schemas.ResponseBase)
-def get_T商品入庫(
-    request: schemas.T商品入庫Get,
+def get_T商品売上(
+    request: schemas.T商品売上Get,
     db: Session = Depends(deps.get_apps_db),
     現在利用者: models.C利用者 = Depends(deps.get_現在利用者)
 ):
-    行一覧 = crud.get_T商品入庫(db, request.入庫伝票ID)
+    行一覧 = crud.get_T商品売上(db, request.売上伝票ID)
     if not 行一覧:
-        return schemas.ResponseBase(status="NG", message="指定された入庫伝票が見つかりません", error={"code": "NOT_FOUND"})
+        return schemas.ResponseBase(status="NG", message="指定された売上伝票が見つかりません", error={"code": "NOT_FOUND"})
 
     return schemas.ResponseBase(
         status="OK",
-        message="商品入庫情報を取得しました",
-        data=crud.build_T商品入庫_data(db, 行一覧)
+        message="商品売上情報を取得しました",
+        data=crud.build_T商品売上_data(db, 行一覧)
     )
 
 
 @router.post("/登録", response_model=schemas.ResponseBase)
-def create_T商品入庫(
-    request: schemas.T商品入庫Create,
+def create_T商品売上(
+    request: schemas.T商品売上Create,
     db: Session = Depends(deps.get_apps_db),
     現在利用者: models.C利用者 = Depends(deps.get_現在利用者)
 ):
-    if not request.入庫伝票ID:
-        番号 = 次の採番値("T商品入庫", 現在利用者)
+    if not request.売上伝票ID:
+        番号 = 次の採番値("T商品売上", 現在利用者)
         if 番号 is None:
             return schemas.ResponseBase(status="NG", message="有効な採番設定が見つかりません", error={"code": "NUMBERING_NOT_FOUND"})
-        request.入庫伝票ID = f"HI{番号:08d}"
+        request.売上伝票ID = f"HO{番号:08d}"
 
-    existing = crud.get_T商品入庫ヘッダ(db, request.入庫伝票ID)
+    existing = crud.get_T商品売上ヘッダ(db, request.売上伝票ID)
     if existing:
-        return schemas.ResponseBase(status="NG", message="この入庫伝票IDは既に登録されています", error={"code": "DUPLICATE"})
+        return schemas.ResponseBase(status="NG", message="この売上伝票IDは既に登録されています", error={"code": "DUPLICATE"})
 
     認証情報 = {"利用者ID": 現在利用者.利用者ID, "利用者名": 現在利用者.利用者名}
-    行一覧 = crud.create_T商品入庫(db, request, 認証情報=認証情報)
+    行一覧 = crud.create_T商品売上(db, request, 認証情報=認証情報)
     return schemas.ResponseBase(
         status="OK",
-        message=f"商品入庫を作成しました（伝票ID: {request.入庫伝票ID}）",
-        data=crud.build_T商品入庫_data(db, 行一覧)
+        message=f"商品売上を作成しました（伝票ID: {request.売上伝票ID}）",
+        data=crud.build_T商品売上_data(db, 行一覧)
     )
 
 
 @router.post("/変更", response_model=schemas.ResponseBase)
-def update_T商品入庫(
-    request: schemas.T商品入庫Update,
-    入庫伝票ID: str,
+def update_T商品売上(
+    request: schemas.T商品売上Update,
+    売上伝票ID: str,
     db: Session = Depends(deps.get_apps_db),
     現在利用者: models.C利用者 = Depends(deps.get_現在利用者)
 ):
-    header = crud.get_T商品入庫ヘッダ(db, 入庫伝票ID)
+    header = crud.get_T商品売上ヘッダ(db, 売上伝票ID)
     if not header:
-        return schemas.ResponseBase(status="NG", message="指定された入庫伝票が見つかりません", error={"code": "NOT_FOUND"})
+        return schemas.ResponseBase(status="NG", message="指定された売上伝票が見つかりません", error={"code": "NOT_FOUND"})
 
     認証情報 = {"利用者ID": 現在利用者.利用者ID, "利用者名": 現在利用者.利用者名}
-    行一覧 = crud.update_T商品入庫(db, 入庫伝票ID, request, 認証情報=認証情報)
+    行一覧 = crud.update_T商品売上(db, 売上伝票ID, request, 認証情報=認証情報)
 
     return schemas.ResponseBase(
         status="OK",
-        message="商品入庫を更新しました",
-        data=crud.build_T商品入庫_data(db, 行一覧)
+        message="商品売上を更新しました",
+        data=crud.build_T商品売上_data(db, 行一覧)
     )
 
 
 @router.post("/削除", response_model=schemas.ResponseBase)
-def delete_T商品入庫(
-    request: schemas.T商品入庫Delete,
+def delete_T商品売上(
+    request: schemas.T商品売上Delete,
     db: Session = Depends(deps.get_apps_db),
     現在利用者: models.C利用者 = Depends(deps.get_現在利用者)
 ):
-    header = crud.get_T商品入庫ヘッダ(db, request.入庫伝票ID)
+    header = crud.get_T商品売上ヘッダ(db, request.売上伝票ID)
     if not header:
-        return schemas.ResponseBase(status="NG", message="指定された入庫伝票が見つかりません", error={"code": "NOT_FOUND"})
+        return schemas.ResponseBase(status="NG", message="指定された売上伝票が見つかりません", error={"code": "NOT_FOUND"})
 
     認証情報 = {"利用者ID": 現在利用者.利用者ID, "利用者名": 現在利用者.利用者名}
-    success = crud.delete_T商品入庫(db, request.入庫伝票ID, 認証情報=認証情報)
+    success = crud.delete_T商品売上(db, request.売上伝票ID, 認証情報=認証情報)
     if not success:
-        return schemas.ResponseBase(status="NG", message="商品入庫の削除に失敗しました", error={"code": "DELETE_FAILED"})
+        return schemas.ResponseBase(status="NG", message="商品売上の削除に失敗しました", error={"code": "DELETE_FAILED"})
 
-    行一覧 = crud.get_T商品入庫(db, request.入庫伝票ID)
+    行一覧 = crud.get_T商品売上(db, request.売上伝票ID)
     return schemas.ResponseBase(
         status="OK",
-        message="商品入庫の有効をオフにしました",
-        data=crud.build_T商品入庫_data(db, 行一覧)
+        message="商品売上の有効をオフにしました",
+        data=crud.build_T商品売上_data(db, 行一覧)
     )

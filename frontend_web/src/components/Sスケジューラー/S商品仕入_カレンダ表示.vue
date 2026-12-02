@@ -7,9 +7,9 @@ import type { AxiosRequestConfig } from 'axios';
 import MonthlyCalendar from './取引月カレンダ.vue';
 import { 商品移動集計取得 } from './商品移動カレンダ';
 
-const 取得 = (範囲: { 開始日付: string; 終了日付: string }, 通信: AxiosRequestConfig) => 商品移動集計取得('入庫', 範囲, 通信);
+const 取得 = (範囲: { 開始日付: string; 終了日付: string }, 通信: AxiosRequestConfig) => 商品移動集計取得('仕入', 範囲, 通信);
 </script>
 
 <template>
-  <MonthlyCalendar タイトル="S商品入庫_カレンダ表示" 対象名="商品入庫" 一覧名="T商品入庫一覧" :取得="取得" />
+  <MonthlyCalendar タイトル="S商品仕入_カレンダ表示" 対象名="商品仕入" 一覧名="T商品仕入一覧" :取得="取得" />
 </template>

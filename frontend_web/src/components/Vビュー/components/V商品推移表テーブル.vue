@@ -15,14 +15,14 @@ import { computed } from 'vue';
 import { useRouter } from 'vue-router';
 
 interface 日別データ型 {
-  入庫数量?: number
-  出庫数量?: number
+  仕入数量?: number
+  売上数量?: number
   推定在庫?: number
   棚卸数量?: number | null
   生産受入数量?: number
   生産払出数量?: number
-  入庫最終更新日時?: string
-  出庫最終更新日時?: string
+  仕入最終更新日時?: string
+  売上最終更新日時?: string
   棚卸最終更新日時?: string
   生産受入最終更新日時?: string
   生産払出最終更新日時?: string
@@ -157,8 +157,8 @@ const openList = (type: string, product: 商品型, date: string) => {
   if (!date || !product?.商品ID) return;
 
   const pathMap = {
-    入庫: '/Tトラン/T商品入庫/一覧',
-    出庫: '/Tトラン/T商品出庫/一覧',
+    仕入: '/Tトラン/T商品仕入/一覧',
+    売上: '/Tトラン/T商品売上/一覧',
     棚卸: '/Tトラン/T商品棚卸/一覧'
   };
 
@@ -217,7 +217,7 @@ const isRecentUpdate = (updatedStr: any): boolean => {
       </thead>
       <tbody>
         <template v-for="product in 商品データ" :key="product.商品ID">
-          <!-- 入庫行 -->
+          <!-- 仕入行 -->
           <tr>
             <td class="product-cell" rowspan="5">
               {{ product.商品名 }}
@@ -230,11 +230,11 @@ const isRecentUpdate = (updatedStr: any): boolean => {
               class="data-cell inbound-data"
               :class="[
                 getDayClass(date),
-                { 'recent-update': isRecentUpdate(getDayData(product, index).入庫最終更新日時) }
+                { 'recent-update': isRecentUpdate(getDayData(product, index).仕入最終更新日時) }
               ]"
-              @dblclick="openList('入庫', product, date)"
+              @dblclick="openList('仕入', product, date)"
             >
-              {{ getDayData(product, index).入庫数量 > 0 ? getDayData(product, index).入庫数量 : '' }}
+              {{ getDayData(product, index).仕入数量 > 0 ? getDayData(product, index).仕入数量 : '' }}
             </td>
           </tr>
           <!-- 生産受入行 -->
@@ -269,7 +269,7 @@ const isRecentUpdate = (updatedStr: any): boolean => {
               {{ getDayData(product, index).生産払出数量 > 0 ? getDayData(product, index).生産払出数量 : '' }}
             </td>
           </tr>
-          <!-- 出庫行 -->
+          <!-- 売上行 -->
           <tr>
             <td class="type-cell outbound">出</td>
             <td
@@ -278,11 +278,11 @@ const isRecentUpdate = (updatedStr: any): boolean => {
               class="data-cell outbound-data"
               :class="[
                 getDayClass(date),
-                { 'recent-update': isRecentUpdate(getDayData(product, index).出庫最終更新日時) }
+                { 'recent-update': isRecentUpdate(getDayData(product, index).売上最終更新日時) }
               ]"
-              @dblclick="openList('出庫', product, date)"
+              @dblclick="openList('売上', product, date)"
             >
-              {{ getDayData(product, index).出庫数量 > 0 ? getDayData(product, index).出庫数量 : '' }}
+              {{ getDayData(product, index).売上数量 > 0 ? getDayData(product, index).売上数量 : '' }}
             </td>
           </tr>
           <!-- 在庫行 -->

@@ -11,6 +11,7 @@
 -->
 
 <script setup lang="ts">
+import { 換算係数千分率 } from '../../../utils/数量換算';
 import { ref, onMounted, reactive, computed, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import apiClient from '../../../api/client';
@@ -46,6 +47,13 @@ const form = reactive({
   商品ID: '',
   商品名: '',
   単位: '',
+  売上単価: '',
+  標準入数: '1',
+  入数単位: '',
+  入数売価: '',
+  換算単位: '',
+  換算係数: '',
+  仕入単価: '',
   商品分類ID: '',
   商品備考: '',
   有効: true
@@ -55,6 +63,13 @@ const errors = reactive({
   商品ID: '',
   商品名: '',
   単位: '',
+  売上単価: '',
+  標準入数: '',
+  入数単位: '',
+  入数売価: '',
+  換算単位: '',
+  換算係数: '',
+  仕入単価: '',
   商品分類ID: '',
   商品備考: ''
 });
@@ -63,6 +78,13 @@ const touched = reactive({
   商品ID: false,
   商品名: false,
   単位: false,
+  売上単価: false,
+  標準入数: false,
+  入数単位: false,
+  入数売価: false,
+  換算単位: false,
+  換算係数: false,
+  仕入単価: false,
   商品分類ID: false,
   商品備考: false
 });
@@ -73,7 +95,32 @@ const touched = reactive({
 const isCreateMode = computed(() => mode.value === 'create');
 const isEditMode = computed(() => mode.value === 'edit');
 const isViewMode = computed(() => mode.value === 'view');
-const requiredFields = computed(() => ['商品ID', '商品名', '単位', '商品分類ID']);
+const requiredFields = computed(() => ['商品ID', '商品名', '単位', '標準入数', '換算係数', '商品分類ID']);
+const 円項目 = ['売上単価', '入数売価', '仕入単価'];
+const 検証項目 = computed(() => [...requiredFields.value, ...円項目]);
+const 数値書式 = new Intl.NumberFormat('ja-JP');
+const 編集中 = ref('');
+const 追加項目 = [
+  { key: '売上単価', 円: true },
+  { key: '標準入数', 必須: true },
+  { key: '入数単位', 必須: true },
+  { key: '入数売価', 円: true },
+  { key: '換算単位', 必須: true },
+  { key: '換算係数', 必須: true },
+  { key: '仕入単価', 円: true },
+] as const;
+function 入力整数(value: string): number | null {
+  const text = value.normalize('NFKC').trim();
+  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(text)) return null;
+  const number = Number(text.replace(/,/g, ''));
+  return Number.isSafeInteger(number) ? number : null;
+}
+function 数値表示(field: keyof typeof form): string {
+  const value = String(form[field]);
+  if (['入数単位', '換算単位', '換算係数'].includes(field) || 編集中.value === field || !value) return value;
+  const number = 入力整数(value);
+  return number === null ? value : 数値書式.format(number);
+}
 const 表示用商品分類一覧 = computed(() => {
   if (!isCreateMode.value) {
     return 商品分類一覧.value;
@@ -106,6 +153,13 @@ const resetForm = () => {
   form.商品ID = '';
   form.商品名 = '';
   form.単位 = '';
+  form.売上単価 = '';
+  form.標準入数 = '1';
+  form.入数単位 = '';
+  form.入数売価 = '';
+  form.換算単位 = '';
+  form.換算係数 = '1';
+  form.仕入単価 = '';
   form.商品分類ID = '';
   form.商品備考 = '';
   form.有効 = true;
@@ -115,6 +169,13 @@ const applyDataToForm = (data) => {
   form.商品ID = data?.商品ID || '';
   form.商品名 = data?.商品名 || '';
   form.単位 = data?.単位 || '';
+  form.売上単価 = String(data?.売上単価 ?? '');
+  form.標準入数 = String(data?.標準入数 ?? '');
+  form.入数単位 = String(data?.入数単位 ?? '');
+  form.入数売価 = String(data?.入数売価 ?? '');
+  form.換算単位 = String(data?.換算単位 ?? '');
+  form.換算係数 = String(data?.換算係数 ?? '');
+  form.仕入単価 = String(data?.仕入単価 ?? '');
   form.商品分類ID = data?.商品分類ID || '';
   form.商品備考 = data?.商品備考 || '';
   form.有効 = data?.有効 ?? true;
@@ -126,6 +187,19 @@ const applyDataToForm = (data) => {
 const validateField = (field, showMessage = true) => {
   const value = String(form[field] ?? '').trim();
 
+  if (field === '換算係数') {
+    const valid = 換算係数千分率(value) !== null;
+    errors[field] = valid ? '' : showMessage ? '換算係数は0より大きく、整数3桁・小数3桁までで入力してください。' : 'ERROR';
+    return valid;
+  }
+  if (円項目.includes(field) || field === '標準入数') {
+    const number = value ? 入力整数(value) : null;
+    const valid = 円項目.includes(field) ? !value || number !== null : number !== null && number > 0;
+    errors[field] = valid ? '' : showMessage ? field === '標準入数'
+      ? '標準入数は1以上の整数を入力してください。'
+      : `${field}は0以上の整数を入力してください。` : 'ERROR';
+    return valid;
+  }
   if (!requiredFields.value.includes(field)) {
     errors[field] = '';
     return true;
@@ -154,7 +228,7 @@ const validateForm = () => {
   let isValid = true;
   let firstErrorField = null;
 
-  requiredFields.value.forEach((field) => {
+  検証項目.value.forEach((field) => {
     touched[field] = true;
     if (!validateField(field, false)) {
       isValid = false;
@@ -169,7 +243,7 @@ const validateForm = () => {
       '単位': 'form-product-unit',
       '商品分類ID': 'form-product-category-id'
     };
-    const elementId = fieldMap[firstErrorField];
+    const elementId = fieldMap[firstErrorField] ?? `form-product-${firstErrorField}`;
     if (elementId) {
       const element = document.getElementById(elementId);
       if (element) element.focus();
@@ -294,26 +368,22 @@ const saveData = async () => {
     return;
   }
   try {
-    let res;
-    if (isCreateMode.value) {
-      res = await apiClient.post('/apps/M商品/登録', {
-        商品ID: form.商品ID,
-        商品名: form.商品名,
-        単位: form.単位,
-        商品分類ID: form.商品分類ID,
-        商品備考: form.商品備考,
-        有効: form.有効
-      });
-    } else {
-      res = await apiClient.post('/apps/M商品/変更', {
-        商品ID: form.商品ID,
-        商品名: form.商品名,
-        単位: form.単位,
-        商品分類ID: form.商品分類ID,
-        商品備考: form.商品備考,
-        有効: form.有効
-      });
-    }
+    const payload = {
+      商品ID: form.商品ID,
+      商品名: form.商品名,
+      単位: form.単位,
+      売上単価: 入力整数(form.売上単価) ?? 0,
+      標準入数: 入力整数(form.標準入数),
+      入数単位: form.入数単位.trim() || form.単位,
+      入数売価: 入力整数(form.入数売価) ?? 0,
+      換算単位: form.換算単位.trim() || form.単位,
+      換算係数: form.換算係数.normalize('NFKC').trim(),
+      仕入単価: 入力整数(form.仕入単価) ?? 0,
+      商品分類ID: form.商品分類ID,
+      商品備考: form.商品備考,
+      有効: form.有効,
+    };
+    const res = await apiClient.post(isCreateMode.value ? '/apps/M商品/登録' : '/apps/M商品/変更', payload);
 
     if (res.data.status === 'OK') {
       handleSuccess(res.data.message);
@@ -458,6 +528,34 @@ watch(() => route.query, async (query) => {
                       <span v-if="errors.単位" class="input-alert">!</span>
                     </div>
                     <div v-if="errors.単位 && errors.単位 !== 'ERROR'" class="field-error">{{ errors.単位 }}</div>
+                  </div>
+                </div>
+              </div>
+
+              <div v-for="field in 追加項目" :key="field.key" class="detail-row">
+                <label :for="`form-product-${field.key}`" class="detail-label">
+                  {{ field.key }}<span v-if="'必須' in field" class="required-mark">*</span>
+                </label>
+                <div class="detail-value">
+                  <div class="value-column">
+                    <div class="input-wrap master-number-wrap">
+                      <input
+                        :id="`form-product-${field.key}`"
+                        type="text"
+                        :inputmode="field.key.endsWith('単位') ? undefined : field.key === '換算係数' ? 'decimal' : 'numeric'"
+                        :value="数値表示(field.key)"
+                        :placeholder="field.key.endsWith('単位') ? form.単位 || '単位をコピー' : undefined"
+                        class="detail-input"
+                        :class="{ 'input-error': errors[field.key], 'master-number-input': !field.key.endsWith('単位') }"
+                        :readonly="isViewMode"
+                        @focus="編集中 = field.key"
+                        @input="form[field.key] = ($event.target as HTMLInputElement).value; handleInput(field.key)"
+                        @blur="編集中 = ''; handleBlur(field.key)"
+                      />
+                      <span v-if="'円' in field" class="master-yen">円</span>
+                      <span v-if="errors[field.key]" class="input-alert">!</span>
+                    </div>
+                    <div v-if="errors[field.key] && errors[field.key] !== 'ERROR'" class="field-error">{{ errors[field.key] }}</div>
                   </div>
                 </div>
               </div>
@@ -628,6 +726,10 @@ watch(() => route.query, async (query) => {
 </template>
 
 <style scoped>
+.master-number-wrap { align-items: center; }
+.detail-input.master-number-input { width: 160px; max-width: 100%; text-align: right; }
+.master-yen { margin-left: 6px; white-space: nowrap; }
+
 .page-container {
   width: 100%;
   height: 100%;

@@ -14,26 +14,27 @@ from sqlalchemy import text
 from typing import Optional
 import apps_schema as schemas, deps, apps_models as models
 from apps_schema.月間範囲 import 月間範囲要求
+from apps_schema.伝票金額 import 金額文字列
 from apps_router.商品移動カレンダ import カレンダ集計
 from list_controls import append_active_condition, get_limit_clause
 
-router = APIRouter(prefix="/apps/V商品入庫", tags=["V商品入庫"])
+router = APIRouter(prefix="/apps/V商品売上", tags=["V商品売上"])
 
 
 @router.post("/カレンダ集計", response_model=schemas.ResponseBase)
-def 商品入庫カレンダ集計(
+def 商品売上カレンダ集計(
     要求: 月間範囲要求,
     db: Session = Depends(deps.get_apps_db),
     現在利用者: models.C利用者 = Depends(deps.get_現在利用者),
 ):
     return schemas.ResponseBase(
-        message="商品入庫の月別集計を取得しました。",
-        data=カレンダ集計(db, 要求, models.T商品入庫, "入庫日", "入庫伝票ID"),
+        message="商品売上の月別集計を取得しました。",
+        data=カレンダ集計(db, 要求, models.T商品売上, "売上日", "売上伝票ID"),
     )
 
 
 @router.post("/一覧", response_model=schemas.ResponseBase)
-def list_V商品入庫(
+def list_V商品売上(
     request: Optional[schemas.ListRequest] = None,
     db: Session = Depends(deps.get_apps_db),
     現在利用者: models.C利用者 = Depends(deps.get_現在利用者)
@@ -43,11 +44,11 @@ def list_V商品入庫(
     append_active_condition(conditions, request, "D.有効")
 
     if request and request.開始日付:
-        conditions.append("date(H.入庫日) >= :start_date")
+        conditions.append("date(H.売上日) >= :start_date")
         filter_params["start_date"] = request.開始日付
 
     if request and request.終了日付:
-        conditions.append("date(H.入庫日) <= :end_date")
+        conditions.append("date(H.売上日) <= :end_date")
         filter_params["end_date"] = request.終了日付
 
     if request and request.商品ID:
@@ -61,13 +62,15 @@ def list_V商品入庫(
     limit_sql, limit_value = get_limit_clause(request)
     sql = f"""
     SELECT
-        (D.入庫伝票ID || '-' || D.明細SEQ) AS 一覧行ID,
-        D.入庫伝票ID,
+        (D.売上伝票ID || '-' || D.明細SEQ) AS 一覧行ID,
+        D.売上伝票ID,
         D.明細SEQ,
-        H.入庫日,
+        H.売上日,
         D.商品ID,
-        D.入庫数量,
-        COALESCE(D.入庫備考, H.入庫備考) AS 入庫備考,
+        D.売上数量,
+        D.単価,
+        D.金額,
+        COALESCE(D.売上備考, H.売上備考) AS 売上備考,
         D.有効,
         H.登録日時,
         H.登録利用者ID,
@@ -80,11 +83,11 @@ def list_V商品入庫(
         M.商品名,
         M.単位,
         M.商品備考
-    FROM T商品入庫 D
-    LEFT JOIN T商品入庫 H ON D.入庫伝票ID = H.入庫伝票ID AND H.明細SEQ = 0
+    FROM T商品売上 D
+    LEFT JOIN T商品売上 H ON D.売上伝票ID = H.売上伝票ID AND H.明細SEQ = 0
     LEFT JOIN M商品 M ON D.商品ID = M.商品ID
     {where_sql}
-    ORDER BY H.入庫日 DESC, D.入庫伝票ID DESC, D.明細SEQ
+    ORDER BY H.売上日 DESC, D.売上伝票ID DESC, D.明細SEQ
     {limit_sql}
     """
 
@@ -97,12 +100,14 @@ def list_V商品入庫(
     for row in result:
         items.append({
             "一覧行ID": row.一覧行ID,
-            "入庫伝票ID": row.入庫伝票ID,
+            "売上伝票ID": row.売上伝票ID,
             "明細SEQ": row.明細SEQ,
-            "入庫日": row.入庫日,
+            "売上日": row.売上日,
             "商品ID": row.商品ID,
-            "入庫数量": row.入庫数量,
-            "入庫備考": row.入庫備考,
+            "売上数量": row.売上数量,
+            "単価": 金額文字列(row.単価),
+            "金額": 金額文字列(row.金額),
+            "売上備考": row.売上備考,
             "有効": bool(row.有効) if row.有効 is not None else True,
             "登録日時": row.登録日時,
             "登録利用者ID": row.登録利用者ID,
@@ -119,8 +124,8 @@ def list_V商品入庫(
 
     count_sql = f"""
     SELECT count(*)
-    FROM T商品入庫 D
-    LEFT JOIN T商品入庫 H ON D.入庫伝票ID = H.入庫伝票ID AND H.明細SEQ = 0
+    FROM T商品売上 D
+    LEFT JOIN T商品売上 H ON D.売上伝票ID = H.売上伝票ID AND H.明細SEQ = 0
     LEFT JOIN M商品 M ON D.商品ID = M.商品ID
     {where_sql}
     """
@@ -128,7 +133,7 @@ def list_V商品入庫(
 
     return schemas.ResponseBase(
         status="OK",
-        message="V商品入庫一覧を取得しました",
+        message="V商品売上一覧を取得しました",
         data={
             "items": items,
             "total": total,

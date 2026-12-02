@@ -18,6 +18,8 @@ import qTublerFrame from '../../../_share/qTublerFrame.vue';
 import qBooleanCheckbox from '../../../_share/qBooleanCheckbox.vue';
 import type { Column } from '../../../../types/qTubler';
 
+import { 金額表示, 金額最小単位 } from '../../../../utils/伝票金額';
+
 const router = useRouter();
 
 const props = defineProps({
@@ -55,36 +57,48 @@ const props = defineProps({
   }
 });
 
-const 商品出庫一覧 = ref([]);
+const 商品仕入一覧 = ref([]);
 const serverTotal = ref(0);
 const pageSize = ref(100);
 const currentPage = ref(1);
-const sortKey = ref('出庫日');
+const sortKey = ref('仕入日');
 const sortOrder = ref('desc');
 const filters = reactive({
-  出庫伝票ID: '',
-  出庫日: '',
+  仕入伝票ID: '',
+  明細SEQ: '',
+  仕入日: '',
   商品ID: '',
   商品名: '',
-  出庫数量: '',
-  出庫備考: '',
+  仕入数量: '',
+  単位: '',
+  換算係数: '',
+  換算数量: '',
+  単価: '',
+  金額: '',
+  仕入備考: '',
   更新日時: '',
   更新利用者名: ''
 });
 const rowKey = '一覧行ID';
 const columns = computed<Column[]>(() => {
   const baseColumns: Column[] = [
-    { key: '出庫伝票ID', label: '出庫伝票ID', width: '120px', sortable: true, align: 'center' },
-    { key: '出庫日', label: '出庫日', width: '120px', sortable: true, align: 'center' },
+    { key: '仕入伝票ID', label: '仕入伝票ID', width: '120px', sortable: true, align: 'center' },
+    { key: '明細SEQ', label: '行', width: '48px', sortable: true, align: 'center' },
+    { key: '仕入日', label: '仕入日', width: '120px', sortable: true, align: 'center' },
     { key: '商品ID', label: '商品ID', width: '100px', sortable: true, align: 'center' },
     { key: '商品名', label: '商品名', width: '150px', sortable: true },
-    { key: '出庫数量', label: '出庫数量', width: '100px', sortable: true, align: 'right' },
-    { key: '出庫備考', label: '出庫備考', width: '220px', sortable: true },
+    { key: '仕入数量', label: '数量', width: '100px', sortable: true, align: 'right' },
+    { key: '単位', label: '単位', width: '65px', sortable: true, align: 'center' },
+    { key: '換算係数', label: '換算係数', width: '90px', sortable: true, align: 'right' },
+    { key: '換算数量', label: '換算数量', width: '110px', sortable: true, align: 'right' },
+    { key: '単価', label: '仕入単価', width: '145px', sortable: true, align: 'right' },
+    { key: '金額', label: '仕入金額', width: '155px', sortable: true, align: 'right' },
+    { key: '仕入備考', label: '仕入備考', width: '220px', sortable: true },
     { key: '更新日時', label: '更新日時', width: '160px', sortable: true },
     { key: '更新利用者名', label: '更新利用者名', width: '130px', sortable: true }
   ];
   if (props.有効列表示) {
-    baseColumns.splice(6, 0, { key: '有効', label: '有効', width: '60px', sortable: true, align: 'center' });
+    baseColumns.splice(12, 0, { key: '有効', label: '有効', width: '60px', sortable: true, align: 'center' });
   }
   return baseColumns;
 });
@@ -105,7 +119,7 @@ const hasFilter = computed((): boolean => {
     props.商品ID);
 });
 const filteredRows = computed(() => {
-  return 商品出庫一覧.value.filter((row) => {
+  return 商品仕入一覧.value.filter((row) => {
     // 列フィルタのチェック
     const columnMatch = columns.value.every((column) => {
       const filterValue = (filters[column.key] || '').trim();
@@ -117,7 +131,7 @@ const filteredRows = computed(() => {
     if (!columnMatch) return false;
 
     // 日付条件のチェック
-    const rowDate = String(row?.['出庫日'] ?? '').slice(0, 10);
+    const rowDate = String(row?.['仕入日'] ?? '').slice(0, 10);
 
     if (props.開始日付) {
       if (!rowDate || rowDate < props.開始日付) return false;
@@ -144,6 +158,12 @@ const sortedRows = computed(() => {
   rows.sort((a, b) => {
     const aValue = a?.[sortKey.value] ?? '';
     const bValue = b?.[sortKey.value] ?? '';
+    if (sortKey.value === '単価' || sortKey.value === '金額') {
+      const aMoney = 金額最小単位(aValue) ?? 0n;
+      const bMoney = 金額最小単位(bValue) ?? 0n;
+      const result = aMoney < bMoney ? -1 : aMoney > bMoney ? 1 : 0;
+      return sortOrder.value === 'desc' ? -result : result;
+    }
     const aNum = Number(aValue);
     const bNum = Number(bValue);
     const isNumeric = !Number.isNaN(aNum) && !Number.isNaN(bNum);
@@ -178,14 +198,14 @@ const goToPage = (page) => {
 };
 
 const openDetail = (row) => {
-  const query: Record<string, any> = { モード: '編集', 出庫伝票ID: row.出庫伝票ID };
+  const query: Record<string, any> = { モード: '編集', 仕入伝票ID: row.仕入伝票ID };
   if (props.URLメニュー) {
     query.URLメニュー = props.URLメニュー;
   }
   if (props.URL戻り先) {
     query.URL戻り先 = props.URL戻り先;
   }
-  router.push({ path: '/Tトラン/T商品出庫/編集', query });
+  router.push({ path: '/Tトラン/T商品仕入/編集', query });
 };
 
 // ==================================================
@@ -202,20 +222,20 @@ const loadData = async () => {
     if (props.終了日付) payload.終了日付 = String(props.終了日付);
     if (props.商品ID) payload.商品ID = String(props.商品ID);
     const res = await apiClient.post(
-      '/apps/V商品出庫/一覧',
+      '/apps/V商品仕入/一覧',
       Object.keys(payload).length ? payload : undefined
     );
     if (res.data.status === 'OK') {
       const data = res.data.data;
       const items = Array.isArray(data) ? data : data?.items ?? [];
-      商品出庫一覧.value = items;
+      商品仕入一覧.value = items;
       serverTotal.value = Array.isArray(data) ? items.length : Number(data?.total ?? items.length);
       currentPage.value = 1;
     } else {
-      setMessage(res.data.message || 'T商品出庫一覧の取得に失敗しました。', 'error');
+      setMessage(res.data.message || 'T商品仕入一覧の取得に失敗しました。', 'error');
     }
   } catch (e) {
-    setMessage('T商品出庫一覧の取得でエラーが発生しました。', 'error');
+    setMessage('T商品仕入一覧の取得でエラーが発生しました。', 'error');
   }
 };
 
@@ -257,11 +277,17 @@ defineExpose({
       />
     </template>
     <template #cell="{ row, column, value }">
-      <template v-if="column.key === '出庫伝票ID'">
-        <a href="#" class="id-link" @click.prevent="openDetail(row)">{{ row.出庫伝票ID }}</a>
+      <template v-if="column.key === '仕入伝票ID'">
+        <a href="#" class="id-link" @click.prevent="openDetail(row)">{{ row.仕入伝票ID }}</a>
       </template>
-      <template v-else-if="column.key === '出庫数量'">
+      <template v-else-if="column.key === '仕入数量'">
         {{ value === null || value === undefined || value === '' ? '' : numberFormatter.format(Number(value)) }}
+      </template>
+      <template v-else-if="column.key === '換算数量'">
+        {{ value == null ? '' : numberFormatter.format(Number(value)) + ' ' + (row.換算単位 || '') }}
+      </template>
+      <template v-else-if="column.key === '単価' || column.key === '金額'">
+        {{ 金額表示(value) }}
       </template>
       <template v-else-if="column.key === '有効'">
         <qBooleanCheckbox :checked="Boolean(row.有効)" ariaLabel="有効状態" />

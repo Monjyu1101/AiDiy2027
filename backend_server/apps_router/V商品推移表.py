@@ -40,14 +40,14 @@ class 日付範囲Request(BaseModel):
 
 class DayData(BaseModel):
     日付: str
-    入庫数量: int = 0
-    出庫数量: int = 0
+    仕入数量: int = 0
+    売上数量: int = 0
     棚卸数量: Optional[int] = None
     生産受入数量: int = 0
     生産払出数量: int = 0
     推定在庫: int = 0
-    入庫最終更新日時: Optional[str] = None
-    出庫最終更新日時: Optional[str] = None
+    仕入最終更新日時: Optional[str] = None
+    売上最終更新日時: Optional[str] = None
     棚卸最終更新日時: Optional[str] = None
     生産受入最終更新日時: Optional[str] = None
     生産払出最終更新日時: Optional[str] = None
@@ -86,11 +86,11 @@ def list_transition(
         # 2. 全トランザクション取得（効率のため全件取得してからメモリで処理）
         # ※データ量が膨大になった場合はSQLで期間絞り込みと集計を行うべきですが、
         #   在庫推移計算のためには期間前のデータも必要なため、今回は全件取得方式を採用
-        inbounds = db.query(models.T商品入庫).filter(
-            models.T商品入庫.明細SEQ > 0, models.T商品入庫.有効 == True
+        inbounds = db.query(models.T商品仕入).filter(
+            models.T商品仕入.明細SEQ > 0, models.T商品仕入.有効 == True
         ).all()
-        outbounds = db.query(models.T商品出庫).filter(
-            models.T商品出庫.明細SEQ > 0, models.T商品出庫.有効 == True
+        outbounds = db.query(models.T商品売上).filter(
+            models.T商品売上.明細SEQ > 0, models.T商品売上.有効 == True
         ).all()
         inventories = db.query(models.T商品棚卸).filter(
             models.T商品棚卸.明細SEQ > 0, models.T商品棚卸.有効 == True
@@ -141,9 +141,9 @@ def list_transition(
             # type: in/out/inv/prod_in/prod_out
             events = []
             for x in p_inbounds:
-                events.append({"date": x.入庫日, "type": "in", "qty": int(x.入庫数量 or 0), "updated": x.更新日時})
+                events.append({"date": x.仕入日, "type": "in", "qty": int(x.仕入数量 or 0), "updated": x.更新日時})
             for x in p_outbounds:
-                events.append({"date": x.出庫日, "type": "out", "qty": int(x.出庫数量 or 0), "updated": x.更新日時})
+                events.append({"date": x.売上日, "type": "out", "qty": int(x.売上数量 or 0), "updated": x.更新日時})
             for x in p_inventories:
                 events.append({"date": x.棚卸日, "type": "inv", "qty": int(x.実棚数量 or 0), "updated": x.更新日時})
             for x in p_prod_in:
@@ -188,9 +188,9 @@ def list_transition(
 
                 # 在庫推移計算（同日優先度に従い処理）
                 current_stock -= prod_out_qty   # 払出（生産開始日）
-                current_stock += in_qty         # 仕入入庫
+                current_stock += in_qty         # 商品仕入
                 current_stock += prod_in_qty    # 生産受入（生産終了日）
-                current_stock -= out_qty        # 仕入出庫
+                current_stock -= out_qty        # 商品売上
 
                 inv_qty = None
                 if inv_event:
@@ -199,14 +199,14 @@ def list_transition(
 
                 product_daily_data.append(DayData(
                     日付=d_str,
-                    入庫数量=in_qty,
-                    出庫数量=out_qty,
+                    仕入数量=in_qty,
+                    売上数量=out_qty,
                     棚卸数量=inv_qty,
                     生産受入数量=prod_in_qty,
                     生産払出数量=prod_out_qty,
                     推定在庫=current_stock,
-                    入庫最終更新日時=in_updated,
-                    出庫最終更新日時=out_updated,
+                    仕入最終更新日時=in_updated,
+                    売上最終更新日時=out_updated,
                     棚卸最終更新日時=inv_updated,
                     生産受入最終更新日時=prod_in_updated,
                     生産払出最終更新日時=prod_out_updated,
@@ -249,15 +249,15 @@ def get_transition_last_modified(
             error={"code": "MISSING_PARAMS"}
         )
 
-    入庫最終更新日時 = db.query(func.max(models.T商品入庫.更新日時)).filter(
-        models.T商品入庫.明細SEQ > 0,
-        models.T商品入庫.有効 == True,
-        func.date(models.T商品入庫.入庫日).between(request.開始日付, request.終了日付)
+    仕入最終更新日時 = db.query(func.max(models.T商品仕入.更新日時)).filter(
+        models.T商品仕入.明細SEQ > 0,
+        models.T商品仕入.有効 == True,
+        func.date(models.T商品仕入.仕入日).between(request.開始日付, request.終了日付)
     ).scalar()
-    出庫最終更新日時 = db.query(func.max(models.T商品出庫.更新日時)).filter(
-        models.T商品出庫.明細SEQ > 0,
-        models.T商品出庫.有効 == True,
-        func.date(models.T商品出庫.出庫日).between(request.開始日付, request.終了日付)
+    売上最終更新日時 = db.query(func.max(models.T商品売上.更新日時)).filter(
+        models.T商品売上.明細SEQ > 0,
+        models.T商品売上.有効 == True,
+        func.date(models.T商品売上.売上日).between(request.開始日付, request.終了日付)
     ).scalar()
     棚卸最終更新日時 = db.query(func.max(models.T商品棚卸.更新日時)).filter(
         models.T商品棚卸.明細SEQ > 0,
@@ -271,7 +271,7 @@ def get_transition_last_modified(
         ).between(request.開始日付, request.終了日付)
     ).scalar()
 
-    候補リスト = [値 for 値 in [入庫最終更新日時, 出庫最終更新日時, 棚卸最終更新日時, 生産最終更新日時] if 値 is not None]
+    候補リスト = [値 for 値 in [仕入最終更新日時, 売上最終更新日時, 棚卸最終更新日時, 生産最終更新日時] if 値 is not None]
     if not 候補リスト:
         最終更新日時 = None
     else:

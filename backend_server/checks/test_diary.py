@@ -57,7 +57,7 @@ class 日誌Tests(unittest.TestCase):
         self.home = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         self.path = self.home / ".aidiy" / "datas" / "diary_v20261128.db"
         self.business_path = self.home / "core_v20261101.db"
-        self.apps_path = self.home / "apps_v20261101.db"
+        self.apps_path = self.home / "apps_v20261201.db"
         core_engine = create_engine(URL.create("sqlite+pysqlite", database=str(self.business_path)))
         apps_engine = create_engine(URL.create("sqlite+pysqlite", database=str(self.apps_path)))
         stack.callback(core_engine.dispose)
@@ -134,7 +134,7 @@ class 日誌Tests(unittest.TestCase):
                 self.assertEqual(row[id_key], key)
                 self.assertEqual(row[kind + "開始日時"].replace("T", " ")[:16], "2026-11-27 08:00")
 
-    def test_業務DBを分離しても入出庫と棚卸が在庫推移に反映される(self):
+    def test_業務DBを分離しても仕入と売上と棚卸が在庫推移に反映される(self):
         from core_crud.C採番 import init_C採番_data
         with database.SessionLocal() as db:
             init_C採番_data(db)
@@ -142,8 +142,8 @@ class 日誌Tests(unittest.TestCase):
         self.post_apps("M商品分類/登録", {"商品分類ID": "TEST", "商品分類名": "テスト"})
         self.post_apps("M商品/登録", {"商品ID": "ITEM", "商品名": "在庫品", "単位": "個", "商品分類ID": "TEST"})
         for kind, day, field, quantity in [
-            ("入庫", "2026-11-25", "入庫数量", 10),
-            ("出庫", "2026-11-26", "出庫数量", 3),
+            ("仕入", "2026-11-25", "仕入数量", 10),
+            ("売上", "2026-11-26", "売上数量", 3),
             ("棚卸", "2026-11-27", "実棚数量", 8),
         ]:
             with self.subTest(伝票=kind):
@@ -157,16 +157,16 @@ class 日誌Tests(unittest.TestCase):
         self.assertEqual(product["商品ID"], "ITEM")
         days = product["日別データ"]
         self.assertEqual([row["推定在庫"] for row in days], [0, 10, 7, 8])
-        self.assertEqual((days[1]["入庫数量"], days[2]["出庫数量"], days[3]["棚卸数量"]), (10, 3, 8))
+        self.assertEqual((days[1]["仕入数量"], days[2]["売上数量"], days[3]["棚卸数量"]), (10, 3, 8))
 
-    def test_入出庫カレンダの伝票数と明細数は対象月の有効な一覧明細と一致する(self):
+    def test_仕入と売上カレンダの伝票数と明細数は対象月の有効な一覧明細と一致する(self):
         from core_crud.C採番 import init_C採番_data
         with database.SessionLocal() as db:
             init_C採番_data(db)
         self.post_apps("M商品分類/登録", {"商品分類ID": "TEST", "商品分類名": "テスト"})
         self.post_apps("M商品/登録", {"商品ID": "ITEM", "商品名": "在庫品", "単位": "個", "商品分類ID": "TEST"})
         period = {"開始日付": "2026-11-01", "終了日付": "2026-11-30"}
-        for kind in ("入庫", "出庫"):
+        for kind in ("仕入", "売上"):
             with self.subTest(種別=kind):
                 endpoint = f"V商品{kind}/カレンダ集計"
                 self.assertEqual(self.post_apps(endpoint, period), [])
@@ -189,6 +189,147 @@ class 日誌Tests(unittest.TestCase):
                 invalid = self.client.post("/apps/" + endpoint, json={**period, "終了日付": "2026-12-01"},
                                            headers={"Authorization": "Bearer " + self.tokens["one"]})
                 self.assertEqual(invalid.status_code, 422)
+
+    def test_商品マスタの初期値と価格を保存し一覧と取得に返す(self):
+        self.post_apps("M商品分類/登録", {"商品分類ID": "TEST", "商品分類名": "テスト"})
+        item = {"商品ID": "NEW", "商品名": "試験商品", "単位": "個", "商品分類ID": "TEST"}
+        data = self.post_apps("M商品/登録", {**item, "売上単価": "", "入数売価": None, "入数単位": "  "})
+        fields = ("売上単価", "標準入数", "入数単位", "入数売価", "換算単位", "換算係数", "仕入単価")
+        self.assertEqual([data[key] for key in fields], [0, 1, "個", 0, "個", "1.000", 0])
+        updates = dict(zip(fields, [123456, 12, "箱", 1200000, "袋", "0.050", 70000]))
+        data = self.post_apps("M商品/変更", {"商品ID": "NEW", **updates})
+        self.assertEqual({key: data[key] for key in fields}, updates)
+        self.post_apps("M商品/変更", {"商品ID": "NEW", "商品名": "商品名のみ変更"})
+        for data in [self.post_apps("M商品/取得", {"商品ID": "NEW"}),
+                     self.post_apps("M商品/一覧", {})["items"][0],
+                     self.post_apps("V商品/一覧", {"商品分類ID": "TEST"})["items"][0]]:
+            self.assertEqual({key: data[key] for key in fields}, updates)
+        data = self.post_apps("M商品/変更", {"商品ID": "NEW", "単位": "本", "入数単位": "", "換算単位": "", "仕入単価": ""})
+        self.assertEqual([data[key] for key in fields], [123456, 12, "本", 1200000, "本", "0.050", 0])
+        for key, value in [("標準入数", 0), ("標準入数", None), ("売上単価", 1.25), ("仕入単価", -1), ("換算係数", 0), ("換算係数", "0.0001"), ("換算係数", "1000")]:
+            response = self.client.post("/apps/M商品/変更",
+                json={"商品ID": "NEW", key: value}, headers={"Authorization": "Bearer " + self.tokens["one"]})
+            self.assertEqual(response.status_code, 422, response.text)
+
+    def test_新規業務DBのサンプル商品と仕入売上伝票の金額が一致する(self):
+        from apps_crud.init import init_db_data
+        with database.AppsSessionLocal() as db:
+            init_db_data(db)
+            init_db_data(db)
+        with closing(sqlite3.connect(self.apps_path)) as db:
+            product = db.execute(
+                "SELECT 売上単価, 標準入数, 入数単位, 入数売価, 換算単位, 換算係数, 仕入単価 FROM M商品 WHERE 商品ID='A001'"
+            ).fetchone()
+            self.assertEqual(product, (100, 20, "袋", 2000, "袋", 50, 70))
+            self.assertTrue(db.execute("SELECT 1 FROM T商品仕入 WHERE 商品ID='A001' AND 換算数量 * 20 = 仕入数量").fetchone())
+            for kind, key in (("仕入", "仕入単価"), ("売上", "売上単価")):
+                qty = "換算数量" if kind == "仕入" else "売上数量"
+                rows = db.execute(f"""
+                    SELECT D.単価, D.金額, D.{qty}, M.{key}
+                    FROM T商品{kind} D JOIN M商品 M ON D.商品ID = M.商品ID WHERE 明細SEQ > 0
+                """).fetchall()
+                self.assertTrue(rows)
+                for price, amount, quantity, master_price in rows:
+                    self.assertEqual(price, master_price * 100)
+                    self.assertEqual(amount, price * quantity)
+                headers = db.execute(f"""
+                    SELECT H.合計金額, sum(D.金額) FROM T商品{kind} H
+                    JOIN T商品{kind} D ON D.{kind}伝票ID = H.{kind}伝票ID AND D.明細SEQ > 0
+                    WHERE H.明細SEQ = 0 GROUP BY H.{kind}伝票ID
+                """).fetchall()
+                self.assertTrue(headers)
+                self.assertTrue(all(total == expected for total, expected in headers))
+                self.assertEqual(db.execute(
+                    f"SELECT count(*) FROM T商品{kind} WHERE 明細SEQ>0 AND 合計金額 IS NOT NULL"
+                ).fetchone()[0], 0)
+
+    def test_仕入は整数の換算数量で金額を計算し換算情報を伝票に保持する(self):
+        self.post_apps("M商品分類/登録", {"商品分類ID": "TEST", "商品分類名": "テスト"})
+        self.post_apps("M商品/登録", {
+            "商品ID": "BAG", "商品名": "袋入り", "単位": "Kg", "商品分類ID": "TEST",
+            "換算単位": "袋", "換算係数": "0.050", "仕入単価": 1000,
+        })
+        body = {"仕入日": "2026-12-01", "仕入伝票ID": "TEST", "明細一覧": [
+            {"明細SEQ": 1, "商品ID": "BAG", "仕入数量": 40, "換算数量": 2, "単価": "1000"},
+        ]}
+        data = self.post_apps("T商品仕入/登録", body)
+        detail, = data["明細一覧"]
+        fields = ("仕入数量", "単位", "換算係数", "換算数量", "換算単位", "単価", "金額")
+        self.assertEqual(tuple(detail[k] for k in fields), (40, "Kg", "0.050", 2, "袋", "1000.00", "2000.00"))
+        self.assertEqual(data["合計金額"], "2000.00")
+        self.assertEqual(self.post_apps("V商品仕入/一覧", {})["items"][0]["換算数量"], 2)
+        self.post_apps("M商品/変更", {"商品ID": "BAG", "換算係数": "0.070", "換算単位": "箱"})
+        endpoint = "T商品仕入/変更?仕入伝票ID=TEST"
+        for invalid in ({"仕入数量": 39}, {"換算数量": 3}):
+            response = self.client.post("/apps/" + endpoint,
+                json={"明細一覧": [{**body["明細一覧"][0], **invalid}]},
+                headers={"Authorization": "Bearer " + self.tokens["one"]})
+            self.assertEqual(response.json()["error"]["code"], "VALIDATION_ERROR")
+        self.assertEqual(self.post_apps("T商品仕入/取得", {"仕入伝票ID": "TEST"})["明細一覧"], [detail])
+        saved = self.post_apps(endpoint, {"明細一覧": [{**body["明細一覧"][0],
+            "明細SEQ": 2, "元明細SEQ": 1, "仕入数量": 60, "換算数量": 3, "金額": "2950"}]})
+        self.assertEqual(saved["合計金額"], "2950.00")
+        self.assertEqual(saved["明細一覧"][0]["換算単位"], "袋")
+        data = self.post_apps("T商品仕入/登録", {**body, "仕入伝票ID": "NEW", "明細一覧": [
+            {**body["明細一覧"][0], "仕入数量": 100, "換算数量": 7},
+        ]})
+        self.assertEqual(data["合計金額"], "7000.00")
+
+    def test_仕入と売上の単価と金額を正確に保存し一覧と取得に返す(self):
+        from core_crud.C採番 import init_C採番_data
+        with database.SessionLocal() as db:
+            init_C採番_data(db)
+        self.post_apps("M商品分類/登録", {"商品分類ID": "TEST", "商品分類名": "テスト"})
+        self.post_apps("M商品/登録", {"商品ID": "ITEM", "商品名": "在庫品", "単位": "個", "商品分類ID": "TEST"})
+        tables = set(inspect(database.apps_engine).get_table_names())
+        self.assertTrue({"T商品仕入", "T商品売上"}.issubset(tables))
+        self.assertFalse({"T商品入庫", "T商品出庫"} & tables)
+        for kind, prefix in [("仕入", "HI"), ("売上", "HO")]:
+            with self.subTest(種別=kind):
+                item = lambda seq, qty, price: {"明細SEQ": seq, "商品ID": "ITEM", kind + "数量": qty, "単価": price}
+                root = "T商品" + kind
+                key = kind + "伝票ID"
+                day = "2026-12-01"
+                data = self.post_apps(root + "/登録", {
+                    kind + "日": day, "明細一覧": [item(1, 3, "0.10"), item(2, 2, "1.25")],
+                })
+                self.assertTrue(data[key].startswith(prefix), data[key])
+                self.assertEqual(data["合計金額"], "2.80")
+                self.assertEqual([(row["単価"], row["金額"]) for row in data["明細一覧"]],
+                                 [("0.10", "0.30"), ("1.25", "2.50")])
+                with closing(sqlite3.connect(self.apps_path)) as db:
+                    details = db.execute(f"SELECT 単価, 金額 FROM {root} WHERE 明細SEQ > 0 ORDER BY 明細SEQ").fetchall()
+                    self.assertEqual(details, [(10, 30), (125, 250)])
+                    self.assertEqual(db.execute(
+                        f"SELECT 単価, 金額, 合計金額 FROM {root} WHERE 明細SEQ = 0"
+                    ).fetchone(), (None, None, 280))
+                updated = self.post_apps(root + "/変更?" + key + "=" + data[key], {"明細一覧": [item(1, 4, "1.75")]})
+                self.assertEqual(updated["合計金額"], "7.00")
+                metadata = self.post_apps(root + "/変更?" + key + "=" + data[key], {kind + "備考": "備考"})
+                self.assertEqual(metadata["明細一覧"][0]["単価"], "1.75")
+                self.assertEqual(self.post_apps(root + "/取得", {key: data[key]})["合計金額"], "7.00")
+                listed, = self.post_apps("V商品" + kind + "/一覧", {"開始日付": day, "終了日付": day})["items"]
+                self.assertEqual((listed["単価"], listed["金額"]), ("1.75", "7.00"))
+                override = {**item(1, 4, "1.75"), "金額": "6.25"}
+                changed = self.post_apps(root + "/変更?" + key + "=" + data[key], {"明細一覧": [override]})
+                self.assertEqual(changed["合計金額"], "6.25")
+                metadata = self.post_apps(root + "/変更?" + key + "=" + data[key], {kind + "備考": "手入力を維持"})
+                self.assertEqual(metadata["明細一覧"][0]["金額"], "6.25")
+                self.assertEqual(self.post_apps(root + "/取得", {key: data[key]})["合計金額"], "6.25")
+                with closing(sqlite3.connect(self.apps_path)) as db:
+                    stored = db.execute(
+                        f"SELECT 明細SEQ, 金額, 合計金額 FROM {root} ORDER BY 明細SEQ"
+                    ).fetchall()
+                    self.assertEqual(stored, [(0, None, 625), (1, 625, None)])
+                self.assertEqual(self.post_apps(root + "/一覧", {})["items"][0]["合計金額"], "6.25")
+                for qty, bad in [(1, "-1"), (1, "1.005"), (101, "999999999999.99")]:
+                    failure = self.client.post("/apps/" + root + "/登録",
+                        json={kind + "日": day, "明細一覧": [item(1, qty, bad)]},
+                        headers={"Authorization": "Bearer " + self.tokens["one"]})
+                    if kind == "仕入" and qty == 101:
+                        self.assertEqual(failure.json()["error"]["code"], "VALIDATION_ERROR")
+                    else:
+                        self.assertEqual(failure.status_code, 422, failure.text)
 
     def test_業務DBを分離してもCore認証と伝票採番が動く(self):
         from fastapi import FastAPI

@@ -8,23 +8,31 @@
 # https://github.com/monjyu1101/AiDiy2027
 # -------------------------------------------------------------------------
 
-from sqlalchemy import Boolean, Column, Integer, Text
+from sqlalchemy import Boolean, Column, BigInteger, Integer, Text
+from apps_models.数量換算 import 換算係数型
 from database import AppsBase as Base
 
-class T商品出庫(Base):
-    """T商品出庫テーブル（商品出庫伝票トランザクション、明細付き）
+class T商品仕入(Base):
+    """T商品仕入テーブル（商品仕入伝票トランザクション、明細付き）
     明細SEQ=0: ヘッダ行（伝票日付・伝票備考）
-    明細SEQ>0: 明細行（商品・数量）
+    明細SEQ>0: 明細行（商品・数量・単価・金額）
     """
-    __tablename__ = "T商品出庫"
+    __tablename__ = "T商品仕入"
     __table_args__ = {'extend_existing': True}
 
-    出庫伝票ID = Column(Text, primary_key=True)
+    仕入伝票ID = Column(Text, primary_key=True)
     明細SEQ = Column(Integer, primary_key=True)
-    出庫日 = Column(Text, nullable=False)
+    仕入日 = Column(Text, nullable=False)
     商品ID = Column(Text)
-    出庫数量 = Column(Integer)
-    出庫備考 = Column(Text)
+    仕入数量 = Column(Integer)
+    単位 = Column(Text)
+    換算係数 = Column(換算係数型())
+    換算数量 = Column(Integer)
+    換算単位 = Column(Text)
+    単価 = Column(BigInteger)  # 1/100 単位の整数。ヘッダは NULL。
+    金額 = Column(BigInteger)  # 明細金額。ヘッダは NULL。
+    合計金額 = Column(BigInteger)  # ヘッダ行だけに保存する。明細は NULL。
+    仕入備考 = Column(Text)
     有効 = Column(Boolean, nullable=False, default=True)
     登録日時 = Column(Text, nullable=False)
     登録利用者ID = Column(Text, nullable=False)

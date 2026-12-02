@@ -41,23 +41,23 @@ import { RouterLink } from 'vue-router';
         <div class="menu-hairline"></div>
 
         <div class="menu-row">
-          <RouterLink class="menu-card menu-card-fixed" to="/Tトラン/T商品入庫/一覧?URLメニュー=／Tトラン">
+          <RouterLink class="menu-card menu-card-fixed" to="/Tトラン/T商品仕入/一覧?URLメニュー=／Tトラン">
             <div class="menu-card-title">
               <span class="icon">T入</span>
-              T商品入庫
+              T商品仕入
             </div>
             <div class="menu-card-description">
-              入庫日・仕入先・商品・数量・ロットの登録と在庫反映
+              仕入日・商品・数量・単価の登録と在庫反映
             </div>
           </RouterLink>
 
-          <RouterLink class="menu-card menu-card-fixed" to="/Tトラン/T商品出庫/一覧?URLメニュー=／Tトラン">
+          <RouterLink class="menu-card menu-card-fixed" to="/Tトラン/T商品売上/一覧?URLメニュー=／Tトラン">
             <div class="menu-card-title">
               <span class="icon">T出</span>
-              T商品出庫
+              T商品売上
             </div>
             <div class="menu-card-description">
-              出庫日・得意先・商品・数量の登録と在庫引き当て
+              売上日・商品・数量・単価の登録と在庫反映
             </div>
           </RouterLink>
 

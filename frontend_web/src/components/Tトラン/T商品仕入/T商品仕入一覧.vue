@@ -14,13 +14,13 @@
 import { ref, onMounted, watch, computed } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import apiClient from '../../../api/client';
-import 商品出庫一覧テーブル from './components/T商品出庫一覧テーブル.vue';
+import 商品仕入一覧テーブル from './components/T商品仕入一覧テーブル.vue';
 import { qMessage } from '../../../utils/qAlert';
 import { useListSessionState, consumeReturnMessage } from '../../../utils/listSessionState';
 
 const router = useRouter();
 const route = useRoute();
-const 商品出庫一覧テーブルRef = ref<any>(null);
+const 商品仕入一覧テーブルRef = ref<any>(null);
 const 件数制限 = ref(true);
 const 無効も表示 = ref(false);
 const 有効列表示 = computed(() => 無効も表示.value);
@@ -57,18 +57,20 @@ const {
 
 const handleReload = () => {
   saveListSession();
-  商品出庫一覧テーブルRef.value?.loadData();
+  商品仕入一覧テーブルRef.value?.loadData();
 };
 
 const openCreate = () => {
   saveListSession();
   const query: Record<string, string> = { モード: '新規', URL戻り先: 現在URL戻り先.value };
   if (URLメニュー.value) query.URLメニュー = URLメニュー.value;
-  if (開始日付.value && 開始日付.value === 終了日付.value && 商品ID.value) {
-    query.出庫日 = 開始日付.value;
+  if (開始日付.value && 開始日付.value === 終了日付.value) {
+    query.仕入日 = 開始日付.value;
+  }
+  if (商品ID.value) {
     query.商品ID = 商品ID.value;
   }
-  router.push({ path: '/Tトラン/T商品出庫/編集', query });
+  router.push({ path: '/Tトラン/T商品仕入/編集', query });
 };
 
 const showMessage = (msg: string, type: string) => {
@@ -142,7 +144,7 @@ watch(() => route.query.message, (newMessage) => {
 
 watch(() => [route.query.開始日付, route.query.終了日付, route.query.商品ID], () => {
   applyQueryParams(route.query);
-  if (商品出庫一覧テーブルRef.value) {
+  if (商品仕入一覧テーブルRef.value) {
     handleReload();
   }
 });
@@ -155,7 +157,7 @@ watch([件数制限, 無効も表示, 開始日付, 終了日付, 商品ID], () 
 <template>
   <div class="page-container">
     <h2 class="page-title">
-      <span class="title-text">【 T商品出庫 】</span>
+      <span class="title-text">【 T商品仕入 】</span>
       <div class="header-actions">
         <button v-if="URLメニュー" class="btn-menu" @click="handleMenu">メニュー</button>
         <button v-if="URL戻り先 && URL戻り先 !== URLメニュー" class="btn-return" @click="handleCancel">戻る</button>
@@ -208,8 +210,8 @@ watch([件数制限, 無効も表示, 開始日付, 終了日付, 商品ID], () 
         </div>
 
         <component
-          :is="商品出庫一覧テーブル"
-          ref="商品出庫一覧テーブルRef"
+          :is="商品仕入一覧テーブル"
+          ref="商品仕入一覧テーブルRef"
           :開始日付="開始日付"
           :終了日付="終了日付"
           :商品ID="商品ID"

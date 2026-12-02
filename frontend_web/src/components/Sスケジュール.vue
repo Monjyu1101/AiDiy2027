@@ -89,22 +89,22 @@ import { RouterLink } from 'vue-router';
         <div class="menu-hairline"></div>
 
         <div class="menu-row">
-          <RouterLink class="menu-card menu-card-fixed" to="/Sスケジュール/S商品入庫_カレンダ表示?URLメニュー=／Sスケジュール">
+          <RouterLink class="menu-card menu-card-fixed" to="/Sスケジュール/S商品仕入_カレンダ表示?URLメニュー=／Sスケジュール">
             <div class="menu-card-title">
               <span class="icon">S入庫</span>
-              S商品入庫_カレンダ表示
+              S商品仕入_カレンダ表示
             </div>
             <div class="menu-card-description">
-              月ごとの商品入庫の伝票・明細件数を確認
+              月ごとの商品仕入の伝票・明細件数を確認
             </div>
           </RouterLink>
-          <RouterLink class="menu-card menu-card-fixed" to="/Sスケジュール/S商品出庫_カレンダ表示?URLメニュー=／Sスケジュール">
+          <RouterLink class="menu-card menu-card-fixed" to="/Sスケジュール/S商品売上_カレンダ表示?URLメニュー=／Sスケジュール">
             <div class="menu-card-title">
               <span class="icon">S出庫</span>
-              S商品出庫_カレンダ表示
+              S商品売上_カレンダ表示
             </div>
             <div class="menu-card-description">
-              月ごとの商品出庫の伝票・明細件数を確認
+              月ごとの商品売上の伝票・明細件数を確認
             </div>
           </RouterLink>
         </div>

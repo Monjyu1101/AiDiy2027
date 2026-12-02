@@ -50,8 +50,8 @@ const rows = ref<MenuRow[]>([
     items: [
       { code: 'T日', label: 'T日誌',     desc: '日誌・画像・ファイルの記録',     to: q('/Tトラン/T日誌/一覧') },
       { code: 'T配', label: 'T配車',     desc: '配車情報登録・スケジュール',     to: q('/Tトラン/T配車/一覧') },
-      { code: 'T入', label: 'T商品入庫', desc: '入庫情報登録',                   to: q('/Tトラン/T商品入庫/一覧') },
-      { code: 'T出', label: 'T商品出庫', desc: '出庫情報登録',                   to: q('/Tトラン/T商品出庫/一覧') },
+      { code: 'T入', label: 'T商品仕入', desc: '仕入情報登録',                   to: q('/Tトラン/T商品仕入/一覧') },
+      { code: 'T出', label: 'T商品売上', desc: '売上情報登録',                   to: q('/Tトラン/T商品売上/一覧') },
       { code: 'T棚', label: 'T商品棚卸', desc: '棚卸情報登録',                   to: q('/Tトラン/T商品棚卸/一覧') },
       { code: 'T生', label: 'T生産',     desc: '生産情報登録・工程管理',         to: q('/Tトラン/T生産/一覧') },
       { code: 'T払', label: 'T生産払出', desc: '払出商品・原材料確認',           to: q('/Tトラン/T生産払出/一覧') },
@@ -61,8 +61,8 @@ const rows = ref<MenuRow[]>([
     axis: 'S', title: 'スケジュール', accent: '#3f6f78', panelBg: '#cfeaf0', panelBgStrong: '#b8dce5',
     items: [
       { code: 'S日誌', label: 'S日誌_カレンダ表示', desc: '月ごとのプロジェクトと日誌明細件数を確認', to: q('/Sスケジュール/S日誌_カレンダ表示') },
-      { code: 'S入庫', label: 'S商品入庫_カレンダ表示', desc: '月ごとの商品入庫の伝票・明細件数を確認', to: q('/Sスケジュール/S商品入庫_カレンダ表示') },
-      { code: 'S出庫', label: 'S商品出庫_カレンダ表示', desc: '月ごとの商品出庫の伝票・明細件数を確認', to: q('/Sスケジュール/S商品出庫_カレンダ表示') },
+      { code: 'S入庫', label: 'S商品仕入_カレンダ表示', desc: '月ごとの商品仕入の伝票・明細件数を確認', to: q('/Sスケジュール/S商品仕入_カレンダ表示') },
+      { code: 'S出庫', label: 'S商品売上_カレンダ表示', desc: '月ごとの商品売上の伝票・明細件数を確認', to: q('/Sスケジュール/S商品売上_カレンダ表示') },
       { code: 'S配週', label: 'S配車_週表示', desc: '配車週表示・週単位管理',    to: q('/Sスケジュール/S配車_週表示') },
       { code: 'S配日', label: 'S配車_日表示', desc: '配車日表示・詳細管理',      to: q('/Sスケジュール/S配車_日表示') },
       { code: 'S生週', label: 'S生産_週表示', desc: '生産週表示・週単位管理',    to: q('/Sスケジュール/S生産_週表示') },

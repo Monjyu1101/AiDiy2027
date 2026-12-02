@@ -35,17 +35,17 @@ from apps_schema.T生産 import (
     T生産Base, T生産Create, T生産Update, T生産Delete, T生産Get, T生産,
     V生産ListRequest, T生産払出ListRequest,
 )
-from apps_schema.T商品出庫 import (
-    T商品出庫明細Base, T商品出庫明細,
-    T商品出庫Base, T商品出庫Create, T商品出庫Update, T商品出庫Delete, T商品出庫Get, T商品出庫,
+from apps_schema.T商品売上 import (
+    T商品売上明細Base, T商品売上明細,
+    T商品売上Base, T商品売上Create, T商品売上Update, T商品売上Delete, T商品売上Get, T商品売上,
 )
 from apps_schema.T商品棚卸 import (
     T商品棚卸明細Base, T商品棚卸明細,
     T商品棚卸Base, T商品棚卸Create, T商品棚卸Update, T商品棚卸Delete, T商品棚卸Get, T商品棚卸,
 )
-from apps_schema.T商品入庫 import (
-    T商品入庫明細Base, T商品入庫明細,
-    T商品入庫Base, T商品入庫Create, T商品入庫Update, T商品入庫Delete, T商品入庫Get, T商品入庫,
+from apps_schema.T商品仕入 import (
+    T商品仕入明細Base, T商品仕入明細,
+    T商品仕入Base, T商品仕入Create, T商品仕入Update, T商品仕入Delete, T商品仕入Get, T商品仕入,
 )
 
 __all__ = [
@@ -64,10 +64,10 @@ __all__ = [
     'T生産明細Base', 'T生産明細',
     'T生産Base', 'T生産Create', 'T生産Update', 'T生産Delete', 'T生産Get', 'T生産',
     'V生産ListRequest', 'T生産払出ListRequest',
-    'T商品出庫明細Base', 'T商品出庫明細',
-    'T商品出庫Base', 'T商品出庫Create', 'T商品出庫Update', 'T商品出庫Delete', 'T商品出庫Get', 'T商品出庫',
+    'T商品売上明細Base', 'T商品売上明細',
+    'T商品売上Base', 'T商品売上Create', 'T商品売上Update', 'T商品売上Delete', 'T商品売上Get', 'T商品売上',
     'T商品棚卸明細Base', 'T商品棚卸明細',
     'T商品棚卸Base', 'T商品棚卸Create', 'T商品棚卸Update', 'T商品棚卸Delete', 'T商品棚卸Get', 'T商品棚卸',
-    'T商品入庫明細Base', 'T商品入庫明細',
-    'T商品入庫Base', 'T商品入庫Create', 'T商品入庫Update', 'T商品入庫Delete', 'T商品入庫Get', 'T商品入庫',
+    'T商品仕入明細Base', 'T商品仕入明細',
+    'T商品仕入Base', 'T商品仕入Create', 'T商品仕入Update', 'T商品仕入Delete', 'T商品仕入Get', 'T商品仕入',
 ]

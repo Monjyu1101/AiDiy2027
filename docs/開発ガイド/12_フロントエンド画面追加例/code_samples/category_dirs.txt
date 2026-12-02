@@ -15,7 +15,7 @@ M系（Master）:
 T系（Transaction）:
  components/Tトラン/<テーブル名>/
  例: components/Tトラン/T配車/
- components/Tトラン/T商品入庫/
+ components/Tトラン/T商品仕入/
 
 S系（Scheduler）:
  components/Sスケジューラー/ 直下に画面.vue、components/ に表示テーブルをまとめて配置

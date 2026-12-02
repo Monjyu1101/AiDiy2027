@@ -17,10 +17,14 @@ import apiClient from '../../../api/client';
 import { qConfirm, qMessage } from '../../../utils/qAlert';
 import { saveReturnMessage } from '../../../utils/listSessionState';
 
-type 入庫明細Form = {
+import { 単価最小単位, 明細金額, 金額最小単位, 金額文字列, 金額書式, 最大明細金額 } from '../../../utils/伝票金額';
+
+type 売上明細Form = {
   明細SEQ: number
   商品ID: string
-  入庫数量: string
+  売上数量: string
+  単価: string
+  手入力金額: string | null
   明細備考: string
 }
 
@@ -37,9 +41,6 @@ const URL戻り先 = computed(() => {
   return value ? String(value) : '';
 });
 
-// ==================================================
-// 状態管理
-// ==================================================
 const mode = ref('edit');
 const activeTab = ref('content');
 const detailData = ref<any>(null);
@@ -49,29 +50,37 @@ const numberFormatter = new Intl.NumberFormat('ja-JP');
 const 数量編集中 = reactive<Record<number, boolean>>({});
 
 const form = reactive({
-  入庫伝票ID: '',
-  入庫日: '',
-  入庫備考: '',
+  売上伝票ID: '',
+  売上日: '',
+  売上備考: '',
   有効: true
 });
 
 const errors = reactive({
-  入庫日: ''
+  売上日: ''
 });
 
 const touched = reactive({
-  入庫日: false
+  売上日: false
 });
 
-const 明細一覧 = ref<入庫明細Form[]>([]);
+const 明細一覧 = ref<売上明細Form[]>([]);
+const 行金額 = (row: 売上明細Form) => row.手入力金額?.trim()
+  ? 金額最小単位(row.手入力金額)
+  : 明細金額(row.売上数量, row.単価);
+const 行金額表示 = (row: 売上明細Form) => {
+  const 金額 = 行金額(row);
+  return 金額 === null ? '' : 金額文字列(金額);
+};
+const 金額入力終了 = (row: 売上明細Form) => {
+  if (!row.手入力金額?.trim()) row.手入力金額 = null;
+};
+const 合計金額表示 = computed(() => 金額書式(明細一覧.value.reduce((sum, row) => sum + (行金額(row) ?? 0n), 0n)));
 
-// ==================================================
-// 計算プロパティ
-// ==================================================
 const isCreateMode = computed(() => mode.value === 'create');
 const isEditMode = computed(() => mode.value === 'edit');
 const isViewMode = computed(() => mode.value === 'view');
-const requiredFields = computed(() => ['入庫日']);
+const requiredFields = computed(() => ['売上日']);
 const 表示用商品一覧 = computed(() => isCreateMode.value
   ? 商品一覧.value.filter((item: any) => item?.有効 !== false)
   : 商品一覧.value);
@@ -81,9 +90,6 @@ const 商品マップ = computed<Record<string, any>>(() => {
   return result;
 });
 
-// ==================================================
-// ユーティリティ
-// ==================================================
 const showMessage = (text: string, type = 'success') => {
   void qMessage(text, type);
 };
@@ -95,10 +101,12 @@ const toNumber = (value: any) => {
 
 const get商品 = (商品ID: string) => 商品マップ.value[String(商品ID)] || null;
 
-const createEmptyDetail = (明細SEQ = 1, 商品ID = ''): 入庫明細Form => ({
+const createEmptyDetail = (明細SEQ = 1, 商品ID = ''): 売上明細Form => ({
   明細SEQ,
   商品ID,
-  入庫数量: '',
+  売上数量: '',
+  単価: 商品ID ? String(get商品(商品ID)?.売上単価 ?? 0) : '',
+  手入力金額: null,
   明細備考: ''
 });
 
@@ -117,21 +125,49 @@ const clearQuantityEditing = () => {
 
 const isQuantityEditing = (明細SEQ: number) => Boolean(数量編集中[明細SEQ]);
 
-const handleQuantityFocus = async (row: 入庫明細Form, event: FocusEvent) => {
+const handleQuantityFocus = async (row: 売上明細Form, event: FocusEvent) => {
   数量編集中[row.明細SEQ] = true;
-  row.入庫数量 = normalizeNumericInput(row.入庫数量);
+  row.売上数量 = normalizeNumericInput(row.売上数量);
   await nextTick();
   const target = event.target as HTMLInputElement | null;
   target?.select();
 };
 
-const handleQuantityInput = (row: 入庫明細Form, event: Event) => {
+const handleQuantityInput = (row: 売上明細Form, event: Event) => {
   const target = event.target as HTMLInputElement | null;
-  row.入庫数量 = normalizeNumericInput(target?.value ?? '');
+  const 次の数量 = normalizeNumericInput(target?.value ?? '');
+  if (次の数量 === row.売上数量) return;
+  const 前の数量 = row.売上数量;
+  row.売上数量 = 次の数量;
+  row.手入力金額 = null;
+  入数に応じた単価(row, 前の数量);
 };
 
-const handleQuantityBlur = (row: 入庫明細Form) => {
-  row.入庫数量 = normalizeNumericInput(row.入庫数量);
+const 商品選択 = (row: 売上明細Form) => {
+  row.単価 = row.商品ID ? String(get商品(row.商品ID)?.売上単価 ?? 0) : '';
+  row.手入力金額 = null;
+};
+
+const 入数に応じた単価 = (row: 売上明細Form, 前の数量: string) => {
+  const 商品 = get商品(row.商品ID);
+  if (!商品 || 商品.入数売価 <= 0 || 商品.標準入数 <= 0) return;
+  const 入数売価 = String(商品.入数売価);
+  const 現単価 = 単価最小単位(row.単価);
+  const 入数単価 = 単価最小単位(入数売価);
+  if (入数単価 === null) return;
+  const 数量 = Number(row.売上数量);
+  if (!Number.isSafeInteger(数量) || 数量 < 0) return;
+  if (数量 >= 商品.標準入数) {
+    if (現単価 === 入数単価) return;
+    row.単価 = 入数売価;
+    void qMessage(`単価を入数売価（${numberFormatter.format(商品.入数売価)}円）に変更しました。`, 'info', 1200);
+  } else if (Number(前の数量) >= 商品.標準入数 && 現単価 === 入数単価) {
+    row.単価 = String(商品.売上単価 ?? 0);
+  }
+};
+
+const handleQuantityBlur = (row: 売上明細Form) => {
+  row.売上数量 = normalizeNumericInput(row.売上数量);
   delete 数量編集中[row.明細SEQ];
 };
 
@@ -139,9 +175,6 @@ const renumberDetails = () => {
   明細一覧.value.forEach((row, index) => { row.明細SEQ = index + 1; });
 };
 
-// ==================================================
-// フォームリセット・適用
-// ==================================================
 const resetValidation = () => {
   Object.keys(errors).forEach((key) => { errors[key] = ''; });
   Object.keys(touched).forEach((key) => { touched[key] = false; });
@@ -149,9 +182,9 @@ const resetValidation = () => {
 };
 
 const resetForm = () => {
-  form.入庫伝票ID = '';
-  form.入庫日 = '';
-  form.入庫備考 = '';
+  form.売上伝票ID = '';
+  form.売上日 = '';
+  form.売上備考 = '';
   form.有効 = true;
   明細一覧.value = [];
   clearQuantityEditing();
@@ -159,17 +192,19 @@ const resetForm = () => {
 
 const applyDataToForm = (data: any) => {
   clearQuantityEditing();
-  form.入庫伝票ID = data?.入庫伝票ID || '';
-  form.入庫日 = data?.入庫日 || '';
-  form.入庫備考 = data?.入庫備考 || '';
+  form.売上伝票ID = data?.売上伝票ID || '';
+  form.売上日 = data?.売上日 || '';
+  form.売上備考 = data?.売上備考 || '';
   form.有効 = data?.有効 ?? true;
   明細一覧.value = Array.isArray(data?.明細一覧) && data.明細一覧.length
     ? data.明細一覧.map((item: any, index: number) => ({
-      明細SEQ: Number(item?.明細SEQ ?? index + 1),
-      商品ID: item?.商品ID || '',
-      入庫数量: item?.入庫数量 === null || item?.入庫数量 === undefined ? '' : String(item.入庫数量),
-      明細備考: item?.明細備考 || ''
-    }))
+        明細SEQ: Number(item?.明細SEQ ?? index + 1),
+        商品ID: item?.商品ID || '',
+        売上数量: item?.売上数量 === null || item?.売上数量 === undefined ? '' : String(item.売上数量),
+        単価: String(item?.単価 ?? ''),
+        手入力金額: item?.金額 == null ? null : String(item.金額),
+        明細備考: item?.明細備考 || ''
+      }))
     : [];
   if (!明細一覧.value.length && !isViewMode.value) {
     明細一覧.value = [createEmptyDetail(1)];
@@ -177,9 +212,6 @@ const applyDataToForm = (data: any) => {
   renumberDetails();
 };
 
-// ==================================================
-// バリデーション
-// ==================================================
 const validateField = (field: string, showError = true) => {
   const value = String(form[field] ?? '').trim();
   if (!requiredFields.value.includes(field)) {
@@ -211,10 +243,12 @@ const sanitizeDetails = () => {
     .map((row, index) => ({
       明細SEQ: index + 1,
       商品ID: String(row.商品ID || '').trim(),
-      入庫数量: String(row.入庫数量 || '').trim(),
+      売上数量: String(row.売上数量 || '').trim(),
+      単価: row.単価.trim(),
+      手入力金額: row.手入力金額?.trim() || null,
       明細備考: String(row.明細備考 || '').trim()
     }))
-    .filter((row) => row.商品ID || row.入庫数量 || row.明細備考);
+    .filter((row) => row.商品ID || row.売上数量 || row.単価 || row.手入力金額 || row.明細備考);
 };
 
 const validateDetails = () => {
@@ -231,13 +265,27 @@ const validateDetails = () => {
       detailError.value = `${rowNo}行目の商品を選択してください。`;
       return null;
     }
-    if (!row.入庫数量) {
-      detailError.value = `${rowNo}行目の入庫数量を入力してください。`;
+    if (!row.売上数量) {
+      detailError.value = `${rowNo}行目の売上数量を入力してください。`;
       return null;
     }
-    const 数量 = toNumber(row.入庫数量);
-    if (!Number.isInteger(数量) || 数量 <= 0) {
-      detailError.value = `${rowNo}行目の入庫数量は1以上の整数を入力してください。`;
+    const 数量 = toNumber(row.売上数量);
+    if (!Number.isSafeInteger(数量) || 数量 <= 0) {
+      detailError.value = `${rowNo}行目の売上数量は1以上の整数を入力してください。`;
+      return null;
+    }
+    const price = 単価最小単位(row.単価);
+    if (price === null) {
+      detailError.value = `${rowNo}行目の単価は0以上、小数2桁までで入力してください。`;
+      return null;
+    }
+    const amount = row.手入力金額 === null ? BigInt(数量) * price : 金額最小単位(row.手入力金額);
+    if (amount === null) {
+      detailError.value = `${rowNo}行目の金額は0以上、小数2桁までで入力してください。`;
+      return null;
+    }
+    if (amount > 最大明細金額) {
+      detailError.value = `${rowNo}行目の金額が上限を超えています。`;
       return null;
     }
   }
@@ -246,7 +294,9 @@ const validateDetails = () => {
   return rows.map((row, index) => ({
     明細SEQ: index + 1,
     商品ID: row.商品ID,
-    入庫数量: Number(row.入庫数量),
+    売上数量: Number(row.売上数量),
+    単価: row.単価.normalize("NFKC") || "0",
+    金額: row.手入力金額?.normalize("NFKC") ?? null,
     明細備考: row.明細備考 || null
   }));
 };
@@ -264,9 +314,7 @@ const validateForm = () => {
   });
 
   if (firstErrorField) {
-    const fieldMap: Record<string, string> = {
-      '入庫日': 'form-date'
-    };
+    const fieldMap: Record<string, string> = { '売上日': 'form-date' };
     const el = document.getElementById(fieldMap[firstErrorField]);
     if (el) el.focus();
   }
@@ -274,9 +322,6 @@ const validateForm = () => {
   return isValid;
 };
 
-// ==================================================
-// 明細操作
-// ==================================================
 const addDetailRow = () => {
   明細一覧.value.push(createEmptyDetail(明細一覧.value.length + 1));
   detailError.value = '';
@@ -293,9 +338,6 @@ const removeDetailRow = (index: number) => {
   detailError.value = '';
 };
 
-// ==================================================
-// マスターデータ取得
-// ==================================================
 const loadMasterData = async () => {
   try {
     const res = await apiClient.post('/apps/M商品/一覧');
@@ -308,26 +350,20 @@ const loadMasterData = async () => {
   }
 };
 
-// ==================================================
-// 詳細データ取得
-// ==================================================
 const loadDetail = async (id: string) => {
   try {
-    const res = await apiClient.post('/apps/T商品入庫/取得', { 入庫伝票ID: String(id) });
+    const res = await apiClient.post('/apps/T商品売上/取得', { 売上伝票ID: String(id) });
     if (res.data.status === 'OK' && res.data.data) {
       detailData.value = res.data.data;
       applyDataToForm(res.data.data);
     } else {
-      showMessage(res.data.message || '商品入庫情報の取得に失敗しました。', 'error');
+      showMessage(res.data.message || '商品売上情報の取得に失敗しました。', 'error');
     }
   } catch (_e) {
-    showMessage('商品入庫情報の取得でエラーが発生しました。', 'error');
+    showMessage('商品売上情報の取得でエラーが発生しました。', 'error');
   }
 };
 
-// ==================================================
-// ルーティング処理
-// ==================================================
 const applyQueryParams = async (query: any) => {
   resetValidation();
   activeTab.value = 'content';
@@ -338,25 +374,25 @@ const applyQueryParams = async (query: any) => {
     resetForm();
 
     const now = new Date();
-    form.入庫日 = now.toISOString().slice(0, 10);
-    const queryDate = normalizeQueryValue(query.入庫日);
+    form.売上日 = now.toISOString().slice(0, 10);
+    const queryDate = normalizeQueryValue(query.売上日);
     const queryProductId = normalizeQueryValue(query.商品ID);
     if (queryDate) {
-      form.入庫日 = String(queryDate);
+      form.売上日 = String(queryDate);
     }
     明細一覧.value = [createEmptyDetail(1, queryProductId ? String(queryProductId) : '')];
     return;
   }
 
-  if (query.モード === '表示' && query.入庫伝票ID) {
+  if (query.モード === '表示' && query.売上伝票ID) {
     mode.value = 'view';
-    await loadDetail(String(query.入庫伝票ID));
+    await loadDetail(String(query.売上伝票ID));
     return;
   }
 
-  if (query.入庫伝票ID) {
+  if (query.売上伝票ID) {
     mode.value = 'edit';
-    await loadDetail(String(query.入庫伝票ID));
+    await loadDetail(String(query.売上伝票ID));
     return;
   }
 
@@ -368,9 +404,7 @@ const applyQueryParams = async (query: any) => {
 
 const buildListQuery = (extra = {}) => {
   const query: Record<string, any> = { ...extra };
-  if (URLメニュー.value) {
-    query.URLメニュー = URLメニュー.value;
-  }
+  if (URLメニュー.value) query.URLメニュー = URLメニュー.value;
   return Object.keys(query).length ? query : undefined;
 };
 
@@ -386,14 +420,14 @@ const pushReturnTarget = (messageText?: string): boolean => {
 const handleSuccess = (messageText: string) => {
   if (pushReturnTarget(messageText)) return;
   router.push({
-    path: '/Tトラン/T商品入庫/一覧',
+    path: '/Tトラン/T商品売上/一覧',
     query: buildListQuery({ message: messageText, type: 'success' })
   });
 };
 
 const backToList = () => {
   if (pushReturnTarget()) return;
-  router.push({ path: '/Tトラン/T商品入庫/一覧', query: buildListQuery() });
+  router.push({ path: '/Tトラン/T商品売上/一覧', query: buildListQuery() });
 };
 
 const handleMenu = () => {
@@ -406,9 +440,6 @@ const handleReturn = () => {
   router.push(toHalfwidthUrl(URL戻り先.value));
 };
 
-// ==================================================
-// CRUD操作
-// ==================================================
 const saveData = async () => {
   if (!validateForm()) {
     showMessage('入力内容を確認してください。', 'error');
@@ -424,8 +455,8 @@ const saveData = async () => {
   }
 
   const payload = {
-    入庫日: form.入庫日,
-    入庫備考: form.入庫備考 || null,
+    売上日: form.売上日,
+    売上備考: form.売上備考 || null,
     有効: form.有効,
     明細一覧: detailPayload
   };
@@ -433,10 +464,10 @@ const saveData = async () => {
   try {
     let res;
     if (isCreateMode.value) {
-      res = await apiClient.post('/apps/T商品入庫/登録', payload);
+      res = await apiClient.post('/apps/T商品売上/登録', payload);
     } else {
-      res = await apiClient.post('/apps/T商品入庫/変更', payload, {
-        params: { 入庫伝票ID: form.入庫伝票ID }
+      res = await apiClient.post('/apps/T商品売上/変更', payload, {
+        params: { 売上伝票ID: form.売上伝票ID }
       });
     }
 
@@ -451,13 +482,13 @@ const saveData = async () => {
 };
 
 const deleteData = async () => {
-  if (!form.入庫伝票ID) return;
+  if (!form.売上伝票ID) return;
 
-  const confirmed = await qConfirm(`T商品入庫「${form.入庫伝票ID}」の有効をオフにしますか？`);
+  const confirmed = await qConfirm(`T商品売上「${form.売上伝票ID}」の有効をオフにしますか？`);
   if (!confirmed) return;
 
   try {
-    const res = await apiClient.post('/apps/T商品入庫/削除', { 入庫伝票ID: form.入庫伝票ID });
+    const res = await apiClient.post('/apps/T商品売上/削除', { 売上伝票ID: form.売上伝票ID });
     if (res.data.status === 'OK') {
       handleSuccess(res.data.message);
     } else {
@@ -468,9 +499,6 @@ const deleteData = async () => {
   }
 };
 
-// ==================================================
-// 初期化
-// ==================================================
 onMounted(async () => {
   await loadMasterData();
   await applyQueryParams(route.query);
@@ -484,7 +512,7 @@ watch(() => route.query, async (query) => {
 <template>
   <div class="page-container">
     <h2 class="page-title">
-      <span class="title-text">【 T商品入庫 】{{ isCreateMode ? '新規登録' : '編集' }}</span>
+      <span class="title-text">【 T商品売上 】{{ isCreateMode ? '新規登録' : '編集' }}</span>
       <div class="header-actions">
         <button v-if="URLメニュー" class="btn-menu" @click="handleMenu">メニュー</button>
         <button v-if="URL戻り先 && URL戻り先 !== URLメニュー" class="btn-return" @click="handleReturn">戻る</button>
@@ -499,60 +527,46 @@ watch(() => route.query, async (query) => {
 
         <form class="detail-form" @submit.prevent="saveData">
           <div class="tab-header">
-            <button
-              type="button"
-              class="tab-btn"
-              :class="{ active: activeTab === 'content' }"
-              @click="activeTab = 'content'"
-            >
-              内容
-            </button>
-            <button
-              type="button"
-              class="tab-btn"
-              :class="{ active: activeTab === 'others' }"
-              @click="activeTab = 'others'"
-            >
-              その他
-            </button>
+            <button type="button" class="tab-btn" :class="{ active: activeTab === 'content' }" @click="activeTab = 'content'">内容</button>
+            <button type="button" class="tab-btn" :class="{ active: activeTab === 'others' }" @click="activeTab = 'others'">その他</button>
           </div>
 
           <div class="detail-panel">
             <template v-if="activeTab === 'content'">
               <div v-if="!isCreateMode" class="detail-row row-id">
-                <div class="detail-label">入庫伝票ID</div>
+                <div class="detail-label">売上伝票ID</div>
                 <div class="detail-value">
-                  <input type="text" v-model="form.入庫伝票ID" class="detail-input id-input center-input" readonly />
+                  <input type="text" v-model="form.売上伝票ID" class="detail-input id-input center-input" readonly />
                 </div>
               </div>
 
               <div class="detail-row row-date">
-                <div class="detail-label">入庫日<span class="required-mark">*</span></div>
+                <div class="detail-label">売上日<span class="required-mark">*</span></div>
                 <div class="detail-value">
                   <div class="value-column">
                     <div class="input-wrap">
                       <input
                         id="form-date"
                         type="date"
-                        v-model="form.入庫日"
+                        v-model="form.売上日"
                         class="detail-input date-input"
-                        :class="{ 'input-error': errors.入庫日 }"
+                        :class="{ 'input-error': errors.売上日 }"
                         :readonly="isViewMode"
-                        @blur="handleBlur('入庫日')"
-                        @input="handleInput('入庫日')"
+                        @blur="handleBlur('売上日')"
+                        @input="handleInput('売上日')"
                       />
-                      <span v-if="errors.入庫日" class="input-alert">!</span>
+                      <span v-if="errors.売上日" class="input-alert">!</span>
                     </div>
-                    <div v-if="errors.入庫日 && errors.入庫日 !== 'ERROR'" class="field-error">{{ errors.入庫日 }}</div>
+                    <div v-if="errors.売上日 && errors.売上日 !== 'ERROR'" class="field-error">{{ errors.売上日 }}</div>
                   </div>
                 </div>
               </div>
 
               <div class="detail-row row-remarks">
-                <div class="detail-label">入庫備考</div>
+                <div class="detail-label">売上備考</div>
                 <div class="detail-value">
                   <textarea
-                    v-model="form.入庫備考"
+                    v-model="form.売上備考"
                     class="detail-textarea remarks-textarea"
                     rows="2"
                     :readonly="isViewMode"
@@ -562,7 +576,7 @@ watch(() => route.query, async (query) => {
 
               <div class="composition-block">
                 <div class="composition-header">
-                  <div class="composition-title">入庫明細</div>
+                  <div class="composition-title">売上明細</div>
                   <button v-if="!isViewMode" type="button" class="btn btn-add-row" @click="addDetailRow">行追加</button>
                 </div>
 
@@ -572,20 +586,22 @@ watch(() => route.query, async (query) => {
                       <tr>
                         <th class="w-seq">SEQ</th>
                         <th class="w-product">商品</th>
-                        <th class="w-qty">入庫数量</th>
+                        <th class="w-qty">売上数量</th>
                         <th class="w-unit">単位</th>
+                        <th class="w-price">単価</th>
+                        <th class="w-amount">金額</th>
                         <th class="w-note">明細備考</th>
                         <th v-if="!isViewMode" class="w-action">操作</th>
                       </tr>
                     </thead>
                     <tbody>
                       <tr v-if="明細一覧.length === 0">
-                        <td :colspan="isViewMode ? 5 : 6" class="cell-center no-data">明細なし</td>
+                        <td :colspan="isViewMode ? 7 : 8" class="cell-center no-data">明細なし</td>
                       </tr>
                       <tr v-for="(row, index) in 明細一覧" :key="`detail-${index}`">
                         <td class="cell-center">{{ row.明細SEQ }}</td>
                         <td>
-                          <select v-model="row.商品ID" class="table-input select-cell" :disabled="isViewMode">
+                          <select v-model="row.商品ID" class="table-input select-cell" :disabled="isViewMode" @change="商品選択(row)">
                             <option value="">選択</option>
                             <option v-for="item in 表示用商品一覧" :key="`${index}-${item.商品ID}`" :value="item.商品ID">
                               {{ item.商品ID }}:{{ item.商品名 }}
@@ -594,7 +610,7 @@ watch(() => route.query, async (query) => {
                         </td>
                         <td>
                           <input
-                            :value="isQuantityEditing(row.明細SEQ) ? row.入庫数量 : formatNumericDisplay(row.入庫数量)"
+                            :value="isQuantityEditing(row.明細SEQ) ? row.売上数量 : formatNumericDisplay(row.売上数量)"
                             type="text"
                             inputmode="numeric"
                             class="table-input number-cell"
@@ -605,6 +621,16 @@ watch(() => route.query, async (query) => {
                           />
                         </td>
                         <td class="cell-center">{{ get商品(row.商品ID)?.単位 || '' }}</td>
+                        <td>
+                          <input v-model="row.単価" type="text" inputmode="decimal" aria-label="単価"
+                                 class="table-input number-cell" :readonly="isViewMode" @input="row.手入力金額 = null" />
+                        </td>
+                        <td class="cell-money">
+                          <input :value="row.手入力金額 ?? 行金額表示(row)" type="text" inputmode="decimal"
+                                 aria-label="金額" class="table-input number-cell" :readonly="isViewMode"
+                                 @input="row.手入力金額 = ($event.target as HTMLInputElement).value"
+                                 @blur="金額入力終了(row)" />
+                        </td>
                         <td>
                           <input
                             v-model="row.明細備考"
@@ -618,6 +644,13 @@ watch(() => route.query, async (query) => {
                         </td>
                       </tr>
                     </tbody>
+                    <tfoot>
+                      <tr>
+                        <th colspan="5" scope="row">合計金額</th>
+                        <td class="cell-money">{{ 合計金額表示 }}</td>
+                        <td :colspan="isViewMode ? 1 : 2"></td>
+                      </tr>
+                    </tfoot>
                   </table>
                 </div>
                 <div v-if="detailError" class="detail-error">{{ detailError }}</div>
@@ -629,52 +662,34 @@ watch(() => route.query, async (query) => {
                 <div class="detail-label">有効</div>
                 <div class="detail-value">
                   <label class="valid-checkbox-label" :class="{ 'valid-checkbox-label-disabled': isViewMode }">
-                    <input
-                      type="checkbox"
-                      v-model="form.有効"
-                      :disabled="isViewMode"
-                      class="valid-checkbox"
-                      aria-label="有効の切り替え"
-                    />
+                    <input type="checkbox" v-model="form.有効" :disabled="isViewMode" class="valid-checkbox" aria-label="有効の切り替え" />
                     <span class="valid-checkbox-mark" :class="{ 'valid-checkbox-inactive': !form.有効 }">{{ form.有効 ? '✅' : '☐' }}</span>
                   </label>
                 </div>
               </div>
               <div class="detail-row row-datetime">
                 <div class="detail-label">登録日時</div>
-                <div class="detail-value">
-                  <input type="text" :value="detailData?.登録日時 || ''" class="detail-input w-2x center-input" readonly />
-                </div>
+                <div class="detail-value"><input type="text" :value="detailData?.登録日時 || ''" class="detail-input w-2x center-input" readonly /></div>
               </div>
               <div class="detail-row row-user">
                 <div class="detail-label">登録利用者</div>
-                <div class="detail-value">
-                  <input type="text" :value="detailData?.登録利用者名 || ''" class="detail-input w-2x center-input" readonly />
-                </div>
+                <div class="detail-value"><input type="text" :value="detailData?.登録利用者名 || ''" class="detail-input w-2x center-input" readonly /></div>
               </div>
               <div class="detail-row row-terminal">
                 <div class="detail-label">登録端末</div>
-                <div class="detail-value">
-                  <input type="text" :value="detailData?.登録端末ID || ''" class="detail-input w-2x center-input" readonly />
-                </div>
+                <div class="detail-value"><input type="text" :value="detailData?.登録端末ID || ''" class="detail-input w-2x center-input" readonly /></div>
               </div>
               <div class="detail-row row-datetime">
                 <div class="detail-label">更新日時</div>
-                <div class="detail-value">
-                  <input type="text" :value="detailData?.更新日時 || ''" class="detail-input w-2x center-input" readonly />
-                </div>
+                <div class="detail-value"><input type="text" :value="detailData?.更新日時 || ''" class="detail-input w-2x center-input" readonly /></div>
               </div>
               <div class="detail-row row-user">
                 <div class="detail-label">更新利用者</div>
-                <div class="detail-value">
-                  <input type="text" :value="detailData?.更新利用者名 || ''" class="detail-input w-2x center-input" readonly />
-                </div>
+                <div class="detail-value"><input type="text" :value="detailData?.更新利用者名 || ''" class="detail-input w-2x center-input" readonly /></div>
               </div>
               <div class="detail-row row-terminal">
                 <div class="detail-label">更新端末</div>
-                <div class="detail-value">
-                  <input type="text" :value="detailData?.更新端末ID || ''" class="detail-input w-2x center-input" readonly />
-                </div>
+                <div class="detail-value"><input type="text" :value="detailData?.更新端末ID || ''" class="detail-input w-2x center-input" readonly /></div>
               </div>
             </template>
           </div>
@@ -1029,6 +1044,9 @@ watch(() => route.query, async (query) => {
 
 .w-seq { width: 50px; }
 .w-unit { width: 70px; }
+.w-price { width: 140px; }
+.w-amount { width: 160px; }
+.cell-money { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .w-note { width: 180px; }
 .w-action { width: 70px; }
 

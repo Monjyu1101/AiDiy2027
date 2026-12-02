@@ -55,12 +55,12 @@ from apps_router import V配車
 from apps_router import T生産
 from apps_router import V生産
 from apps_router import V生産払出
-from apps_router import T商品出庫
-from apps_router import V商品出庫
+from apps_router import T商品売上
+from apps_router import V商品売上
 from apps_router import T商品棚卸
 from apps_router import V商品棚卸
-from apps_router import T商品入庫
-from apps_router import V商品入庫
+from apps_router import T商品仕入
+from apps_router import V商品仕入
 from apps_router import V商品推移表
 from apps_router import S配車_週表示
 from apps_router import S配車_日表示
@@ -121,12 +121,12 @@ app.include_router(V配車.router)
 app.include_router(T生産.router)
 app.include_router(V生産.router)
 app.include_router(V生産払出.router)
-app.include_router(T商品出庫.router)
-app.include_router(V商品出庫.router)
+app.include_router(T商品売上.router)
+app.include_router(V商品売上.router)
 app.include_router(T商品棚卸.router)
 app.include_router(V商品棚卸.router)
-app.include_router(T商品入庫.router)
-app.include_router(V商品入庫.router)
+app.include_router(T商品仕入.router)
+app.include_router(V商品仕入.router)
 app.include_router(V商品推移表.router)
 app.include_router(S配車_週表示.router)
 app.include_router(S配車_日表示.router)
