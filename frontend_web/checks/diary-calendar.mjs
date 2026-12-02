@@ -53,7 +53,7 @@ try {
   await page.getByRole('link', { name: /S日誌_カレンダ表示/ }).click();
   await page.getByRole('table').waitFor();
   await page.goto(origin + '/Sスケジュール/S日誌_カレンダ表示?年月=2026-12');
-  await page.getByRole('button', { name: '前月' }).click();
+  await page.getByRole('button', { name: '◀前月', exact: true }).click();
   const calendar = page.getByRole('table', { name: '2026年11月の日誌' });
   const day = calendar.getByRole('link', { name: /勤労感謝の日/ });
   await day.getByText('C:/第一プロジェクト').waitFor();
@@ -71,10 +71,31 @@ try {
   assert.deepEqual(searches.at(-1), { 開始日付: '2026-11-23', 終了日付: '2026-11-23', 件数制限: true });
   await page.getByRole('link', { name: '戻る', exact: true }).click();
   await calendar.getByText('C:/第一プロジェクト').waitFor();
-  await page.getByRole('button', { name: '翌月' }).click();
+  const checkLayout = async () => {
+    const result = await calendar.evaluate(table => {
+      const nav = table.closest('.page-container').querySelector('.navigation');
+      const [prev, month, next] = [...nav.children].map(el => el.getBoundingClientRect());
+      const frame = table.parentElement.getBoundingClientRect();
+      return {
+        left: Math.abs(prev.left - frame.left),
+        right: Math.abs(next.right - frame.right),
+        center: Math.abs((month.left + month.right - frame.left - frame.right) / 2),
+        buttons: [...nav.querySelectorAll('button')].map(el => getComputedStyle(el).backgroundColor),
+        headings: [...table.querySelectorAll('thead th')].map(el => {
+          const { backgroundColor, textAlign } = getComputedStyle(el);
+          return [backgroundColor, textAlign];
+        }),
+      };
+    });
+    assert.ok(result.left <= 2 && result.right <= 2 && result.center <= 2, JSON.stringify(result));
+    assert.deepEqual(result.buttons, ['rgb(0, 123, 255)', 'rgb(0, 123, 255)']);
+    assert.deepEqual(result.headings, Array.from({ length: 7 }, () => ['rgb(44, 62, 80)', 'center']));
+  };
+  await checkLayout();
+  await page.getByRole('button', { name: '翌月▶', exact: true }).click();
   await page.getByRole('table', { name: '2026年12月の日誌' }).waitFor();
   assert.equal(await page.getByText('C:/第一プロジェクト').count(), 0);
-  await page.getByRole('button', { name: '翌月' }).click();
+  await page.getByRole('button', { name: '翌月▶', exact: true }).click();
   await page.getByRole('table', { name: '2027年1月の日誌' }).waitFor();
   assert.equal(await page.locator('.calendar-day').count(), 31);
 
@@ -84,6 +105,7 @@ try {
   await page.goto(origin + '/Sスケジュール/S日誌_カレンダ表示?年月=2026-11');
   await failure;
   await calendar.getByText('C:/第一プロジェクト').waitFor();
+  await checkLayout();
   assert.equal(await calendar.locator('.holiday').count(), 0);
   assert.equal(await page.getByRole('alert').count(), 0);
   assert.equal(await page.locator('.calendar-container').evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);

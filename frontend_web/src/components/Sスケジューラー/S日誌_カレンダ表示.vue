@@ -131,9 +131,9 @@ watch(() => 対象月.value.slice(0, 4), async (年, _, onCleanup) => {
     </h2>
 
     <div class="navigation">
-      <button type="button" class="nav-button" aria-label="前月" :disabled="!前月" @click="月移動(前月)">&lt;</button>
+      <button type="button" class="nav-button" :disabled="!前月" @click="月移動(前月)">◀前月</button>
       <div class="current-period" aria-live="polite">{{ 年月表示 }}</div>
-      <button type="button" class="nav-button" aria-label="翌月" :disabled="!翌月" @click="月移動(翌月)">&gt;</button>
+      <button type="button" class="nav-button" :disabled="!翌月" @click="月移動(翌月)">翌月▶</button>
     </div>
 
     <div v-if="エラー" class="calendar-error" role="alert">{{ エラー }}</div>
@@ -143,7 +143,7 @@ watch(() => 対象月.value.slice(0, 4), async (年, _, onCleanup) => {
       <table class="calendar" :aria-label="年月表示 + 'の日誌'" :aria-busy="読込中">
         <thead>
           <tr>
-            <th v-for="(label, i) in 曜日" :key="label" scope="col" :class="{ sunday: i === 0, saturday: i === 6 }">{{ label }}</th>
+            <th v-for="label in 曜日" :key="label" scope="col">{{ label }}</th>
           </tr>
         </thead>
         <tbody>
@@ -205,23 +205,27 @@ watch(() => 対象月.value.slice(0, 4), async (年, _, onCleanup) => {
 .btn-return { background: #dc3545; }
 .btn-return:hover { background: #c82333; }
 .navigation {
-  display: flex;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  gap: 15px;
-  padding: 5px 10px 10px;
+  gap: 8px;
+  margin: 0 8px;
+  padding: 5px 0 10px;
 }
-.current-period { min-width: 8rem; text-align: center; font-weight: bold; font-size: 24px; color: #5a4a3a; }
+.current-period { text-align: center; font-weight: bold; font-size: 24px; color: #5a4a3a; }
 .nav-button {
-  min-width: 40px;
-  padding: 5px 12px;
-  border: 1px solid #9ac6dc;
+  justify-self: start;
+  padding: 5px 15px;
+  border: none;
   border-radius: 3px;
-  background: #bfe3f6;
-  color: #1f3b57;
+  background: #007bff;
+  color: #fff;
   cursor: pointer;
+  font-size: 14px;
+  white-space: nowrap;
 }
-.nav-button:hover:not(:disabled) { background: #a9d4ee; }
+.nav-button:last-child { justify-self: end; }
+.nav-button:hover:not(:disabled) { background: #0056b3; }
 .nav-button:disabled { opacity: .45; cursor: default; }
 .calendar-container { flex: 1; overflow: auto; margin: 0 8px 8px; }
 .calendar {
@@ -231,10 +235,20 @@ watch(() => 対象月.value.slice(0, 4), async (年, _, onCleanup) => {
   background: #fff;
 }
 .calendar th, .calendar td { border: 1px solid #d8cec1; }
-.calendar th { padding: 4px; background: #eee5d7; color: #5a4a3a; }
+.calendar th {
+  height: 32px;
+  padding: 0 4px;
+  background: #2c3e50;
+  color: #fff;
+  border-bottom: 2px solid #007bff;
+  text-align: center;
+  vertical-align: middle;
+  font-size: 16px;
+  font-weight: bold;
+}
 .calendar td { padding: 0; vertical-align: top; }
-.calendar .saturday { background: #e0f7fa; }
-.calendar .sunday, .calendar .holiday { background: #ffebee; }
+.calendar td.saturday { background: #e0f7fa; }
+.calendar td.sunday, .calendar td.holiday { background: #ffebee; }
 .calendar td.outside { background: #f5f0e8; }
 .calendar-day {
   display: flex;
@@ -268,7 +282,7 @@ watch(() => 対象月.value.slice(0, 4), async (年, _, onCleanup) => {
 .calendar-error { background: #f8d7da; color: #721c24; }
 .calendar-status { color: #5a4a3a; }
 @media (max-width: 600px) {
-  .calendar-container { margin-inline: 3px; }
+  .navigation, .calendar-container { margin-inline: 3px; }
   .calendar-day { min-height: 64px; padding: 3px; }
   .project-row, .holiday-name { font-size: 11px; }
 }
