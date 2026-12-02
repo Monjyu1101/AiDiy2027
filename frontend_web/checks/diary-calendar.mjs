@@ -97,12 +97,12 @@ try {
   });
 
   await page.goto(origin + '/Sスケジュール');
-  const lastRow = page.locator('.schedule-menu-sections > .menu-row').last();
-  await lastRow.getByRole('link', { name: /S商品売上_カレンダ表示/ }).waitFor();
-  const lastRowCards = await lastRow.getByRole('link').allTextContents();
-  assert.equal(lastRowCards.length, 2);
-  assert.match(lastRowCards[0], /S商品仕入_カレンダ表示/);
-  assert.match(lastRowCards[1], /S商品売上_カレンダ表示/);
+  const stockRow = page.locator('.schedule-menu-sections > .menu-row').nth(2);
+  await stockRow.getByRole('link', { name: /S商品売上_カレンダ表示/ }).waitFor();
+  const stockRowCards = await stockRow.getByRole('link').allTextContents();
+  assert.equal(stockRowCards.length, 2);
+  assert.match(stockRowCards[0], /S商品仕入_カレンダ表示/);
+  assert.match(stockRowCards[1], /S商品売上_カレンダ表示/);
   await page.getByRole('link', { name: /S日誌_カレンダ表示/ }).click();
   await page.getByRole('table').waitFor();
   await page.goto(origin + '/Sスケジュール/S日誌_カレンダ表示?年月=2026-12');
@@ -248,21 +248,23 @@ try {
     assert.equal(await page.getByRole('alert').count(), 0);
   }
   await page.setViewportSize({ width: 1920, height: 1080 });
-  await page.goto(origin + '/Sスケジュール');
-  const カード位置 = locator => locator.evaluate(el => ({ x: el.offsetLeft, y: el.offsetTop }));
-  const 配車日表示 = page.getByRole('link', { name: /S配車_日表示/ });
-  await 配車日表示.waitFor();
-  const 日誌カレンダ = await カード位置(page.getByRole('link', { name: /S日誌_カレンダ表示/ }));
-  const 配車日枠 = await カード位置(配車日表示);
-  assert.ok(日誌カレンダ && 配車日枠 && 配車日枠.x < 日誌カレンダ.x && Math.abs(配車日枠.y - 日誌カレンダ.y) < 1);
+  async function 日誌カードが最下段(menu, title, routePath) {
+    await page.goto(origin + '/' + menu);
+    const card = page.locator('.menu-row').getByRole('link', { name: title });
+    await card.scrollIntoViewIfNeeded();
+    const rows = page.locator('.schedule-menu-sections > .menu-row, .transaction-menu-sections > .menu-row');
+    assert.equal(await rows.count(), 4);
+    assert.equal(await rows.nth(3).getByRole('link').count(), 1);
+    assert.equal(await rows.nth(3).getByRole('link', { name: title }).count(), 1);
+    const bottoms = await rows.evaluateAll(elements => elements.map(el => el.getBoundingClientRect().top));
+    assert.ok(bottoms.every((y, i) => i === 0 || y > bottoms[i - 1]));
+    assert.equal(decodeURI(new URL(await card.getAttribute('href'), origin).pathname), routePath);
+  }
+  await 日誌カードが最下段('Sスケジュール', /S日誌_カレンダ表示/, '/Sスケジュール/S日誌_カレンダ表示');
+  await 日誌カードが最下段('Tトラン', /T日誌/, '/Tトラン/T日誌/一覧');
   for (const [kind, short] of [['仕入', 'T入'], ['売上', 'T出']]) {
     await page.goto(origin + '/Tトラン');
     const card = page.getByRole('link', { name: new RegExp(`T商品${kind}`) });
-    const 配車リンク = page.getByRole('link', { name: /T配車/ });
-    await 配車リンク.waitFor();
-    const 配車 = await カード位置(配車リンク);
-    const 日誌 = await カード位置(page.getByRole('link', { name: /T日誌/ }));
-    assert.ok(配車 && 日誌 && 配車.x < 日誌.x && Math.abs(配車.y - 日誌.y) < 1);
     await card.getByText(short, { exact: true }).waitFor();
     await card.click();
     await page.getByRole('button', { name: '新規', exact: true }).click();
