@@ -23,6 +23,19 @@ import { RouterLink } from 'vue-router';
 
       <div class="schedule-menu-sections">
         <div class="menu-row">
+          <RouterLink class="menu-card menu-card-fixed" to="/Sスケジュール/S日誌_カレンダ表示?URLメニュー=／Sスケジュール">
+            <div class="menu-card-title">
+              <span class="icon">S日誌</span>
+              S日誌_カレンダ表示
+            </div>
+            <div class="menu-card-description">
+              月ごとのプロジェクトと日誌明細件数を確認
+            </div>
+          </RouterLink>
+        </div>
+
+        <div class="menu-hairline"></div>
+        <div class="menu-row">
           <!-- S配車_週表示カード -->
           <RouterLink class="menu-card menu-card-fixed" to="/Sスケジュール/S配車_週表示?URLメニュー=／Sスケジュール">
             <div class="menu-card-title">

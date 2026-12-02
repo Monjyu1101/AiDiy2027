@@ -239,6 +239,12 @@ export const appsRoutes: RouteRecordRaw[] = [
         meta: { requiresAuth: true, title: 'スケジュール' }
     },
     {
+        path: '/Sスケジュール/S日誌_カレンダ表示',
+        name: 'S日誌カレンダ表示',
+        component: () => import('../components/Sスケジューラー/S日誌_カレンダ表示.vue'),
+        meta: { requiresAuth: true, title: 'S日誌_カレンダ表示' }
+    },
+    {
         path: '/Sスケジュール/S配車_週表示',
         name: 'S配車週表示',
         component: () => import('../components/Sスケジューラー/S配車_週表示.vue'),

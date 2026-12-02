@@ -104,6 +104,17 @@ def _作業時間の桁数(値: float) -> float:
 日誌作業時間 = Annotated[float, Field(ge=0, le=99.99, allow_inf_nan=False), AfterValidator(_作業時間の桁数)]
 
 
+class 日誌カレンダ要求(日誌要求):
+    開始日付: 日誌日付
+    終了日付: 日誌日付
+
+    @model_validator(mode="after")
+    def _対象月(self) -> Self:
+        if self.開始日付[:7] != self.終了日付[:7] or self.開始日付 > self.終了日付:
+            raise ValueError("同じ月の開始日付と終了日付を順番に指定してください。")
+        return self
+
+
 class T日誌一覧要求(日誌期間要求):
     件数制限: bool = True
 

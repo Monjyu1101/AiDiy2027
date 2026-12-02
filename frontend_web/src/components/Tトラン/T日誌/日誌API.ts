@@ -53,7 +53,12 @@ export interface 日誌一覧候補 {
   利用者: { 利用者ID: string; 利用者名: string }[];
   プロジェクト: string[];
 }
-type 操作名 = '利用者候補' | '一覧検索' | '一覧候補' | '取得' | '添付取得' | '登録' | '変更' | '削除';
+export interface 日誌カレンダ項目 {
+  日誌日付: string;
+  プロジェクト: string;
+  明細件数: number;
+}
+type 操作名 = 'カレンダ集計' | '利用者候補' | '一覧検索' | '一覧候補' | '取得' | '添付取得' | '登録' | '変更' | '削除';
 
 export async function 日誌操作<T>(操作: 操作名, body: object = {}): Promise<T> {
   const { data } = await apiClient.post<{status: string; message: string; data: T}>('/apps/T日誌/' + 操作, body);

@@ -448,6 +448,32 @@ class 日誌Tests(unittest.TestCase):
             self.assertEqual(self.call(endpoint, {}, user=None).status_code, 401)
             self.assertEqual(self.call(endpoint, {}, user="internal").status_code, 403)
 
+    def test_カレンダ集計は日付とプロジェクト別に利用者横断で明細だけを数える(self):
+        period = {"開始日付": "2026-11-01", "終了日付": "2026-11-30"}
+        self.assertEqual(self.call("カレンダ集計", period).json()["data"], [])
+        one, two, other = sample(), sample(), sample("2026-12-01")
+        for diary in (one, two, other):
+            diary["記録"][0]["プロジェクト"] = "C:/proj"
+        one["記録"][1]["プロジェクト"] = "D:/zero"
+        two["記録"].append({"プロジェクト": "C:/proj", "作業タイトル": "同じプロジェクト", "明細": [
+            {"行番号": 1, "作業内容": "追加の一行"},
+        ]})
+        for diary, user in [(one, "one"), (two, "two"), (other, "one")]:
+            self.assertEqual(self.call("登録", diary, user=user).json()["status"], "OK")
+        self.assertEqual(self.call("登録", sample("2026-11-27")).json()["status"], "OK")
+        self.assertEqual(self.call("削除", {"日誌日付": "2026-11-27"}).json()["status"], "OK")
+        reply = self.call("カレンダ集計", period)
+        self.assertEqual(reply.status_code, 200, reply.text)
+        self.assertEqual(reply.json()["data"], [
+            {"日誌日付": DATE, "プロジェクト": "", "明細件数": 0},
+            {"日誌日付": DATE, "プロジェクト": "C:/proj", "明細件数": 5},
+            {"日誌日付": DATE, "プロジェクト": "D:/zero", "明細件数": 0},
+        ])
+        for user, status in [(None, 401), ("off", 403), ("internal", 403)]:
+            self.assertEqual(self.call("カレンダ集計", period, user=user).status_code, status)
+        for invalid in ({}, {**period, "終了日付": "2026-12-01"}, {**period, "開始日付": "2026-11-30", "終了日付": "2026-11-01"}):
+            self.assertEqual(self.call("カレンダ集計", invalid).status_code, 422)
+
     def test_一覧添付はメタデータのみ_原本と縮小画像を取得(self):
         photo = BytesIO()
         Image.new("RGB", (640, 480), "orange").save(photo, "JPEG")

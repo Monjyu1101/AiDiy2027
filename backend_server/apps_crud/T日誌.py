@@ -60,6 +60,17 @@ def _キーワード一致(語: str):
                T日誌作業.プロジェクト.icontains(語, autoescape=True), 明細一致)
 
 
+def カレンダ集計(db: Session, 要求):
+    """利用者横断で日付・プロジェクトごとの明細行を数える。添付や本文は読まない。"""
+    作業, 明細 = T日誌作業, T日誌明細
+    query = select(作業.日誌日付, 作業.プロジェクト, func.count(明細.行番号).label("明細件数")).outerjoin(
+        明細, 明細.作業ID == 作業.作業ID,
+    ).where(*_日付条件(要求)).group_by(作業.日誌日付, 作業.プロジェクト).order_by(
+        作業.日誌日付, 作業.プロジェクト,
+    )
+    return [dict(row) for row in db.execute(query).mappings()]
+
+
 def 一覧(db: Session, 利用者ID: str, 要求: T日誌一覧要求):
     結果, _ = _一覧結果(db, _日別一覧(_日付条件(要求, 利用者ID)), 要求)
     return 結果

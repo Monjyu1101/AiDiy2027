@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from apps_crud import T日誌 as crud
 from apps_schema.common import ResponseBase
 from apps_schema.T日誌 import (
-    T日誌一覧検索要求, T日誌一覧要求, T日誌変更要求, T日誌作業キー, T日誌作業変更要求, T日誌作業登録要求, T日誌登録要求,
+    日誌カレンダ要求, T日誌一覧検索要求, T日誌一覧要求, T日誌変更要求, T日誌作業キー, T日誌作業変更要求, T日誌作業登録要求, T日誌登録要求,
     T日誌内容キー, T日誌内容変更要求, T日誌内容登録要求, T日誌検索要求, T日誌キー, T日誌添付取得要求, 日誌本文上限,
 )
 from core_models import C利用者
@@ -121,6 +121,11 @@ def _見つからない():
 def 一覧(要求: T日誌一覧要求 | None = None, 操作者=Depends(_操作主体), db: Session = Depends(_日誌DB)):
     data = crud.一覧(db, 操作者.利用者ID, 要求 or T日誌一覧要求())
     return ResponseBase(message="日誌一覧を取得しました。", data=data)
+
+
+@router.post("/カレンダ集計", response_model=ResponseBase)
+def カレンダ集計(要求: 日誌カレンダ要求, _=Depends(_操作主体), db: Session = Depends(_日誌DB)):
+    return ResponseBase(message="日誌の月別集計を取得しました。", data=crud.カレンダ集計(db, 要求))
 
 
 @router.post("/一覧検索", response_model=ResponseBase)
