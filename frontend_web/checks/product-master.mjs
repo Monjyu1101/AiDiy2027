@@ -38,8 +38,10 @@ try {
 
   const field = key => page.locator('[id="form-product-' + key + '"]');
   const price = field('売上単価');
-  const pack = field('標準入数');
+  const pack = field('入数');
   const unit = field('入数単位');
+  const pricingTab = page.getByRole('button', { name: '単価等', exact: true });
+  const contentTab = page.getByRole('button', { name: '内容', exact: true });
   await page.goto(origin + list);
   await page.getByRole('button', { name: '新規', exact: true }).click();
   await page.waitForURL(url => decodeURI(url.pathname) === edit);
@@ -49,35 +51,51 @@ try {
   const select = field('category-id');
   await select.locator('option[value="TEST"]').waitFor({ state: 'attached' });
   await select.selectOption('TEST');
+  assert.equal(await price.count(), 0);
+  await pricingTab.click();
+  assert.equal(await field('name').count(), 0);
   assert.equal(await pack.inputValue(), '1');
   assert.equal(await field('換算分子').inputValue(), '1');
   assert.equal(await field('換算分母').inputValue(), '1');
   assert.equal(await unit.getAttribute('placeholder'), '個');
+  const numerator = await field('換算分子').boundingBox();
+  const denominator = await field('換算分母').boundingBox();
+  assert.ok(numerator && denominator && Math.abs(numerator.y - denominator.y) < 1 && numerator.x < denominator.x);
+  await field('換算分母').fill('0');
+  await contentTab.click();
+  await page.getByRole('button', { name: '登録', exact: true }).click();
+  await page.getByText('換算分母は1以上の整数を入力してください。', { exact: true }).waitFor();
+  assert.equal(await field('換算分母').evaluate(el => el === document.activeElement), true);
+  assert.equal(saved, undefined);
+  await field('換算分母').fill('1');
   await page.getByRole('button', { name: '登録', exact: true }).click();
   await page.waitForURL(url => decodeURI(url.pathname) === list);
   await page.getByRole('link', { name: 'NEW', exact: true }).click();
   await page.waitForURL(url => decodeURI(url.pathname) === edit);
+  await page.waitForFunction(() => document.getElementById('form-product-id')?.value === 'NEW');
+  await pricingTab.click();
   await page.waitForFunction(() => document.getElementById('form-product-入数単位')?.value === '個');
-  assert.deepEqual([saved.売上単価, saved.標準入数, saved.入数単位, saved.入数売価, saved.仕入単価], [0, 1, '個', 0, 0]);
+  assert.deepEqual([saved.売上単価, saved.入数, saved.入数単位, saved.入数単価, saved.仕入単価], [0, 1, '個', 0, 0]);
   assert.deepEqual([saved.換算単位, saved.換算分子, saved.換算分母], ['個', 1, 1]);
   await price.fill('１２３４５６');
   await pack.fill('12');
   assert.equal(await price.inputValue(), '123,456');
   await unit.fill('箱');
-  await field('入数売価').fill('1,200,000');
+  await field('入数単価').fill('1,200,000');
   await field('仕入単価').fill('70000');
   await field('換算単位').fill('袋');
   await field('換算分子').fill('1');
   await field('換算分母').fill('20');
   await page.getByRole('button', { name: '更新', exact: true }).click();
   await page.waitForURL(url => decodeURI(url.pathname) === list);
+  for (const label of ['入数', '入数単価']) await page.locator('thead').getByText(label, { exact: true }).waitFor();
   for (const value of ['123,456円', '1,200,000円', '70,000円', '箱']) {
     await page.getByRole('cell', { name: value, exact: true }).waitFor();
   }
-  assert.deepEqual([saved.売上単価, saved.標準入数, saved.入数単位, saved.入数売価, saved.仕入単価],
+  assert.deepEqual([saved.売上単価, saved.入数, saved.入数単位, saved.入数単価, saved.仕入単価],
     [123456, 12, '箱', 1200000, 70000]);
   assert.deepEqual([saved.換算単位, saved.換算分子, saved.換算分母], ['袋', 1, 20]);
-  console.log('M商品マスタ: 初期値・登録・編集・3桁区切りと円表示・一覧 OK');
+  console.log('M商品マスタ: 単価等タブ・換算の1行表示・入力チェック・登録編集・一覧 OK');
 } finally {
   await browser.close();
 }

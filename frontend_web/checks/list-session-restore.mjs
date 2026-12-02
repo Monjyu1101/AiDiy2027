@@ -21,7 +21,7 @@ const fixtureID = (prefix, index) => prefix + String(index).padStart(4,'0')
 const fixtureRow = (id, field, label) => ({
  [field]:id, [label]:'検証用', 一覧行ID:id, 明細SEQ:1, 単位:'個', 換算分子:1, 換算分母:1, 有効:true,
  配車開始日時:date+' 08:00', 配車終了日時:date+' 09:00',
- 仕入日:date, 売上日:date, 作業一覧:[], 明細一覧:[], 標準入数:1,
+ 仕入日:date, 売上日:date, 作業一覧:[], 明細一覧:[], 入数:1,
 })
 const rows = Array.from({length:31},(_,i)=>({
   日誌日付:date, 利用者ID:'U'+i.toString().padStart(3,'0'), 利用者名:'共有テスト', 記録件数:1,

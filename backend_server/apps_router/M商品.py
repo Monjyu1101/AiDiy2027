@@ -85,13 +85,13 @@ def update_M商品(
         item.商品名 = request.商品名
     if request.単位 is not None:
         item.単位 = request.単位
-    if "標準入数" in request.model_fields_set:
-        item.標準入数 = request.標準入数
+    if "入数" in request.model_fields_set:
+        item.入数 = request.入数
     if "入数単位" in request.model_fields_set:
         item.入数単位 = (request.入数単位 or "").strip() or item.単位
     if "換算単位" in request.model_fields_set:
         item.換算単位 = (request.換算単位 or "").strip() or item.単位
-    for field in ("売上単価", "入数売価", "仕入単価", "換算分子", "換算分母"):
+    for field in ("売上単価", "入数単価", "仕入単価", "換算分子", "換算分母"):
         if field in request.model_fields_set:
             setattr(item, field, getattr(request, field))
     if request.商品分類ID is not None:

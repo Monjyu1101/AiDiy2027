@@ -34,7 +34,7 @@ const props = defineProps({
 
 const router = useRouter();
 
-const 円項目 = ['売上単価', '入数売価', '仕入単価'];
+const 円項目 = ['売上単価', '入数単価', '仕入単価'];
 const 数値書式 = new Intl.NumberFormat('ja-JP');
 const 商品一覧 = ref<V商品[]>([]);
 const serverTotal = ref(0);
@@ -47,9 +47,9 @@ const filters = reactive({
   商品名: '',
   単位: '',
   売上単価: '',
-  標準入数: '',
+  入数: '',
   入数単位: '',
-  入数売価: '',
+  入数単価: '',
   換算単位: '',
   換算分子: '',
   換算分母: '',
@@ -67,9 +67,9 @@ const columns = computed<Column[]>(() => {
     { key: '商品名', label: '商品名', width: '200px', sortable: true },
     { key: '単位', label: '単位', width: '100px', sortable: true, align: 'center' },
     { key: '売上単価', label: '売上単価', width: '120px', sortable: true, align: 'right' },
-    { key: '標準入数', label: '標準入数', width: '120px', sortable: true, align: 'right' },
+    { key: '入数', label: '入数', width: '120px', sortable: true, align: 'right' },
     { key: '入数単位', label: '入数単位', width: '120px', sortable: true, align: 'center' },
-    { key: '入数売価', label: '入数売価', width: '120px', sortable: true, align: 'right' },
+    { key: '入数単価', label: '入数単価', width: '120px', sortable: true, align: 'right' },
     { key: '換算単位', label: '換算単位', width: '90px', sortable: true, align: 'center' },
     { key: '換算分子', label: '換算分子', width: '100px', sortable: true, align: 'right' },
     { key: '換算分母', label: '換算分母', width: '100px', sortable: true, align: 'right' },
@@ -232,7 +232,7 @@ defineExpose({
       <template v-else-if="円項目.includes(column.key)">
         {{ value == null ? '' : 数値書式.format(Number(value)) + '円' }}
       </template>
-      <template v-else-if="column.key === '標準入数'">
+      <template v-else-if="column.key === '入数'">
         {{ value == null ? '' : 数値書式.format(Number(value)) }}
       </template>
       <template v-else-if="column.key === '有効'">

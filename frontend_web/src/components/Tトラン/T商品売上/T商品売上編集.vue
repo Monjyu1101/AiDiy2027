@@ -150,18 +150,18 @@ const 商品選択 = (row: 売上明細Form) => {
 
 const 入数に応じた単価 = (row: 売上明細Form, 前の数量: string) => {
   const 商品 = get商品(row.商品ID);
-  if (!商品 || 商品.入数売価 <= 0 || 商品.標準入数 <= 0) return;
-  const 入数売価 = String(商品.入数売価);
+  if (!商品 || 商品.入数単価 <= 0 || 商品.入数 <= 0) return;
+  const 入数単価 = String(商品.入数単価);
   const 現単価 = 単価最小単位(row.単価);
-  const 入数単価 = 単価最小単位(入数売価);
-  if (入数単価 === null) return;
+  const 入数単価最小単位 = 単価最小単位(入数単価);
+  if (入数単価最小単位 === null) return;
   const 数量 = Number(row.売上数量);
   if (!Number.isSafeInteger(数量) || 数量 < 0) return;
-  if (数量 >= 商品.標準入数) {
-    if (現単価 === 入数単価) return;
-    row.単価 = 入数売価;
-    void qMessage(`単価を入数売価（${numberFormatter.format(商品.入数売価)}円）に変更しました。`, 'info', 1200);
-  } else if (Number(前の数量) >= 商品.標準入数 && 現単価 === 入数単価) {
+  if (数量 >= 商品.入数) {
+    if (現単価 === 入数単価最小単位) return;
+    row.単価 = 入数単価;
+    void qMessage(`単価を入数単価（${numberFormatter.format(商品.入数単価)}円）に変更しました。`, 'info', 1200);
+  } else if (Number(前の数量) >= 商品.入数 && 現単価 === 入数単価最小単位) {
     row.単価 = String(商品.売上単価 ?? 0);
   }
 };

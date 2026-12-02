@@ -11,7 +11,7 @@
 -->
 
 <script setup lang="ts">
-import { ref, onMounted, reactive, computed, watch } from 'vue';
+import { ref, onMounted, reactive, computed, watch, nextTick } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import apiClient from '../../../api/client';
 import { qConfirm, qMessage } from '../../../utils/qAlert';
@@ -47,9 +47,9 @@ const form = reactive({
   商品名: '',
   単位: '',
   売上単価: '',
-  標準入数: '1',
+  入数: '1',
   入数単位: '',
-  入数売価: '',
+  入数単価: '',
   換算単位: '',
   換算分子: '',
   換算分母: '',
@@ -64,9 +64,9 @@ const errors = reactive({
   商品名: '',
   単位: '',
   売上単価: '',
-  標準入数: '',
+  入数: '',
   入数単位: '',
-  入数売価: '',
+  入数単価: '',
   換算単位: '',
   換算分子: '',
   換算分母: '',
@@ -80,9 +80,9 @@ const touched = reactive({
   商品名: false,
   単位: false,
   売上単価: false,
-  標準入数: false,
+  入数: false,
   入数単位: false,
-  入数売価: false,
+  入数単価: false,
   換算単位: false,
   換算分子: false,
   換算分母: false,
@@ -97,20 +97,20 @@ const touched = reactive({
 const isCreateMode = computed(() => mode.value === 'create');
 const isEditMode = computed(() => mode.value === 'edit');
 const isViewMode = computed(() => mode.value === 'view');
-const requiredFields = computed(() => ['商品ID', '商品名', '単位', '標準入数', '換算分子', '換算分母', '商品分類ID']);
-const 円項目 = ['売上単価', '入数売価', '仕入単価'];
-const 検証項目 = computed(() => [...requiredFields.value, ...円項目]);
+const requiredFields = computed(() => ['商品ID', '商品名', '単位', '入数', '換算分子', '換算分母', '商品分類ID']);
+const 円項目 = ['売上単価', '入数単価', '仕入単価'];
+const 内容検証項目 = ['商品ID', '商品名', '単位', '商品分類ID'] as const;
+const 検証項目 = [...内容検証項目, '売上単価', '入数', '入数単価', '換算分子', '換算分母', '仕入単価'] as const;
 const 数値書式 = new Intl.NumberFormat('ja-JP');
 const 編集中 = ref('');
-const 追加項目 = [
-  { key: '売上単価', 円: true },
-  { key: '標準入数', 必須: true },
-  { key: '入数単位', 必須: true },
-  { key: '入数売価', 円: true },
-  { key: '換算単位', 必須: true },
-  { key: '換算分子', 必須: true },
-  { key: '換算分母', 必須: true },
-  { key: '仕入単価', 円: true },
+const 単価等項目行 = [
+  [{ key: '売上単価', 円: true }],
+  [{ key: '入数', 必須: true }],
+  [{ key: '入数単位', 必須: true }],
+  [{ key: '入数単価', 円: true }],
+  [{ key: '換算単位', 必須: true }],
+  [{ key: '換算分子', 必須: true }, { key: '換算分母', 必須: true }],
+  [{ key: '仕入単価', 円: true }],
 ] as const;
 function 入力整数(value: string): number | null {
   const text = value.normalize('NFKC').trim();
@@ -157,9 +157,9 @@ const resetForm = () => {
   form.商品名 = '';
   form.単位 = '';
   form.売上単価 = '';
-  form.標準入数 = '1';
+  form.入数 = '1';
   form.入数単位 = '';
-  form.入数売価 = '';
+  form.入数単価 = '';
   form.換算単位 = '';
   form.換算分子 = '1';
   form.換算分母 = '1';
@@ -174,9 +174,9 @@ const applyDataToForm = (data) => {
   form.商品名 = data?.商品名 || '';
   form.単位 = data?.単位 || '';
   form.売上単価 = String(data?.売上単価 ?? '');
-  form.標準入数 = String(data?.標準入数 ?? '');
+  form.入数 = String(data?.入数 ?? '');
   form.入数単位 = String(data?.入数単位 ?? '');
-  form.入数売価 = String(data?.入数売価 ?? '');
+  form.入数単価 = String(data?.入数単価 ?? '');
   form.換算単位 = String(data?.換算単位 ?? '');
   form.換算分子 = String(data?.換算分子 ?? '');
   form.換算分母 = String(data?.換算分母 ?? '');
@@ -189,21 +189,21 @@ const applyDataToForm = (data) => {
 // ==================================================
 // バリデーション
 // ==================================================
-const validateField = (field, showMessage = true) => {
+const validateField = (field) => {
   const value = String(form[field] ?? '').trim();
 
   if (field === '換算分子' || field === '換算分母') {
     const number = 入力整数(value);
     const valid = number !== null && number > 0;
-    errors[field] = valid ? '' : showMessage ? `${field}は1以上の整数を入力してください。` : 'ERROR';
+    errors[field] = valid ? '' : `${field}は1以上の整数を入力してください。`;
     return valid;
   }
-  if (円項目.includes(field) || field === '標準入数') {
+  if (円項目.includes(field) || field === '入数') {
     const number = value ? 入力整数(value) : null;
     const valid = 円項目.includes(field) ? !value || number !== null : number !== null && number > 0;
-    errors[field] = valid ? '' : showMessage ? field === '標準入数'
-      ? '標準入数は1以上の整数を入力してください。'
-      : `${field}は0以上の整数を入力してください。` : 'ERROR';
+    errors[field] = valid ? '' : field === '入数'
+      ? '入数は1以上の整数を入力してください。'
+      : `${field}は0以上の整数を入力してください。`;
     return valid;
   }
   if (!requiredFields.value.includes(field)) {
@@ -211,7 +211,7 @@ const validateField = (field, showMessage = true) => {
     return true;
   }
   if (!value) {
-    errors[field] = showMessage ? `${field}は必須です。` : 'ERROR';
+    errors[field] = `${field}は必須です。`;
     return false;
   }
 
@@ -230,33 +230,25 @@ const handleInput = (field) => {
   }
 };
 
-const validateForm = () => {
-  let isValid = true;
-  let firstErrorField = null;
+const validateForm = async () => {
+  let firstErrorField: (typeof 検証項目)[number] | undefined;
 
-  検証項目.value.forEach((field) => {
+  for (const field of 検証項目) {
     touched[field] = true;
-    if (!validateField(field, false)) {
-      isValid = false;
-      if (!firstErrorField) firstErrorField = field;
-    }
-  });
-
-  if (firstErrorField) {
-    const fieldMap = {
-      '商品ID': 'form-product-id',
-      '商品名': 'form-product-name',
-      '単位': 'form-product-unit',
-      '商品分類ID': 'form-product-category-id'
-    };
-    const elementId = fieldMap[firstErrorField] ?? `form-product-${firstErrorField}`;
-    if (elementId) {
-      const element = document.getElementById(elementId);
-      if (element) element.focus();
-    }
+    if (!validateField(field)) firstErrorField ??= field;
   }
+  if (!firstErrorField) return true;
 
-  return isValid;
+  const fieldMap = {
+    商品ID: 'form-product-id',
+    商品名: 'form-product-name',
+    単位: 'form-product-unit',
+    商品分類ID: 'form-product-category-id'
+  };
+  activeTab.value = firstErrorField in fieldMap ? 'content' : 'pricing';
+  await nextTick();
+  document.getElementById(fieldMap[firstErrorField] ?? `form-product-${firstErrorField}`)?.focus();
+  return false;
 };
 
 // ==================================================
@@ -368,9 +360,8 @@ const handleReturn = () => {
 // ==================================================
 const saveData = async () => {
   message.value = '';
-  if (!validateForm()) {
+  if (!await validateForm()) {
     showMessage('入力内容を確認してください。', 'error');
-    activeTab.value = 'content';
     return;
   }
   try {
@@ -379,9 +370,9 @@ const saveData = async () => {
       商品名: form.商品名,
       単位: form.単位,
       売上単価: 入力整数(form.売上単価) ?? 0,
-      標準入数: 入力整数(form.標準入数),
+      入数: 入力整数(form.入数),
       入数単位: form.入数単位.trim() || form.単位,
-      入数売価: 入力整数(form.入数売価) ?? 0,
+      入数単価: 入力整数(form.入数単価) ?? 0,
       換算単位: form.換算単位.trim() || form.単位,
       換算分子: 入力整数(form.換算分子),
       換算分母: 入力整数(form.換算分母),
@@ -464,6 +455,14 @@ watch(() => route.query, async (query) => {
             <button
               type="button"
               class="tab-btn"
+              :class="{ active: activeTab === 'pricing' }"
+              @click="activeTab = 'pricing'"
+            >
+              単価等
+            </button>
+            <button
+              type="button"
+              class="tab-btn"
               :class="{ active: activeTab === 'others' }"
               @click="activeTab = 'others'"
             >
@@ -490,7 +489,7 @@ watch(() => route.query, async (query) => {
                       />
                       <span v-if="errors.商品ID" class="input-alert">!</span>
                     </div>
-                    <div v-if="errors.商品ID && errors.商品ID !== 'ERROR'" class="field-error">{{ errors.商品ID }}</div>
+                    <div v-if="errors.商品ID" class="field-error">{{ errors.商品ID }}</div>
                   </div>
                 </div>
               </div>
@@ -512,7 +511,7 @@ watch(() => route.query, async (query) => {
                       />
                       <span v-if="errors.商品名" class="input-alert">!</span>
                     </div>
-                    <div v-if="errors.商品名 && errors.商品名 !== 'ERROR'" class="field-error">{{ errors.商品名 }}</div>
+                    <div v-if="errors.商品名" class="field-error">{{ errors.商品名 }}</div>
                   </div>
                 </div>
               </div>
@@ -534,35 +533,7 @@ watch(() => route.query, async (query) => {
                       />
                       <span v-if="errors.単位" class="input-alert">!</span>
                     </div>
-                    <div v-if="errors.単位 && errors.単位 !== 'ERROR'" class="field-error">{{ errors.単位 }}</div>
-                  </div>
-                </div>
-              </div>
-
-              <div v-for="field in 追加項目" :key="field.key" class="detail-row">
-                <label :for="`form-product-${field.key}`" class="detail-label">
-                  {{ field.key }}<span v-if="'必須' in field" class="required-mark">*</span>
-                </label>
-                <div class="detail-value">
-                  <div class="value-column">
-                    <div class="input-wrap master-number-wrap">
-                      <input
-                        :id="`form-product-${field.key}`"
-                        type="text"
-                        :inputmode="field.key.endsWith('単位') ? undefined : 'numeric'"
-                        :value="数値表示(field.key)"
-                        :placeholder="field.key.endsWith('単位') ? form.単位 || '単位をコピー' : undefined"
-                        class="detail-input"
-                        :class="{ 'input-error': errors[field.key], 'master-number-input': !field.key.endsWith('単位') }"
-                        :readonly="isViewMode"
-                        @focus="編集中 = field.key"
-                        @input="form[field.key] = ($event.target as HTMLInputElement).value; handleInput(field.key)"
-                        @blur="編集中 = ''; handleBlur(field.key)"
-                      />
-                      <span v-if="'円' in field" class="master-yen">円</span>
-                      <span v-if="errors[field.key]" class="input-alert">!</span>
-                    </div>
-                    <div v-if="errors[field.key] && errors[field.key] !== 'ERROR'" class="field-error">{{ errors[field.key] }}</div>
+                    <div v-if="errors.単位" class="field-error">{{ errors.単位 }}</div>
                   </div>
                 </div>
               </div>
@@ -592,7 +563,7 @@ watch(() => route.query, async (query) => {
                       </select>
                       <span v-if="errors.商品分類ID" class="input-alert">!</span>
                     </div>
-                    <div v-if="errors.商品分類ID && errors.商品分類ID !== 'ERROR'" class="field-error">{{ errors.商品分類ID }}</div>
+                    <div v-if="errors.商品分類ID" class="field-error">{{ errors.商品分類ID }}</div>
                   </div>
                 </div>
               </div>
@@ -608,6 +579,47 @@ watch(() => route.query, async (query) => {
                       rows="3"
                       :readonly="isViewMode"
                     ></textarea>
+                  </div>
+                </div>
+              </div>
+            </template>
+
+            <template v-if="activeTab === 'pricing'">
+              <div v-for="fields in 単価等項目行" :key="fields[0].key" class="detail-row">
+                <div v-if="fields.length === 2" class="detail-label">
+                  <label for="form-product-換算分子">換算分子<span class="required-mark">*</span></label>
+                  <span class="fraction-divider" aria-hidden="true">/</span>
+                  <label for="form-product-換算分母">分母<span class="required-mark">*</span></label>
+                </div>
+                <label v-else :for="`form-product-${fields[0].key}`" class="detail-label">
+                  {{ fields[0].key }}<span v-if="'必須' in fields[0]" class="required-mark">*</span>
+                </label>
+                <div class="detail-value">
+                  <div class="value-column">
+                    <div class="input-wrap master-number-wrap" :class="{ 'conversion-inputs': fields.length === 2 }">
+                      <template v-for="(field, index) in fields" :key="field.key">
+                        <span v-if="index > 0" class="fraction-divider" aria-hidden="true">/</span>
+                        <input
+                          :id="`form-product-${field.key}`"
+                          type="text"
+                          :inputmode="field.key.endsWith('単位') ? undefined : 'numeric'"
+                          :value="数値表示(field.key)"
+                          :placeholder="field.key.endsWith('単位') ? form.単位 || '単位をコピー' : undefined"
+                          class="detail-input"
+                          :class="{ 'input-error': errors[field.key], 'master-number-input': !field.key.endsWith('単位') }"
+                          :aria-label="field.key"
+                          :readonly="isViewMode"
+                          @focus="編集中 = field.key"
+                          @input="form[field.key] = ($event.target as HTMLInputElement).value; handleInput(field.key)"
+                          @blur="編集中 = ''; handleBlur(field.key)"
+                        />
+                        <span v-if="'円' in field" class="master-yen">円</span>
+                        <span v-if="errors[field.key] && fields.length === 1" class="input-alert">!</span>
+                      </template>
+                    </div>
+                    <template v-for="field in fields" :key="field.key">
+                      <div v-if="errors[field.key]" class="field-error">{{ errors[field.key] }}</div>
+                    </template>
                   </div>
                 </div>
               </div>
@@ -736,6 +748,9 @@ watch(() => route.query, async (query) => {
 .master-number-wrap { align-items: center; }
 .detail-input.master-number-input { width: 160px; max-width: 100%; text-align: right; }
 .master-yen { margin-left: 6px; white-space: nowrap; }
+.conversion-inputs { gap: 6px; }
+.conversion-inputs .detail-input.master-number-input { width: 96px; min-width: 0; padding: 0 8px; text-align: center; }
+.fraction-divider { flex: 0 0 auto; margin-inline: 2px; }
 
 .page-container {
   width: 100%;

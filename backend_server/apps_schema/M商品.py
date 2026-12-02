@@ -29,9 +29,9 @@ class M商品Base(BaseModel):
     商品名: str
     単位: str
     売上単価: 円価格 = 0
-    標準入数: 入数値 = 1
+    入数: 入数値 = 1
     入数単位: Optional[str] = ""
-    入数売価: 円価格 = 0
+    入数単価: 円価格 = 0
     換算単位: Optional[str] = None
     換算分子: 換算整数 = 1
     換算分母: 換算整数 = 1
@@ -56,9 +56,9 @@ class M商品Update(BaseModel):
     商品名: Optional[str] = None
     単位: Optional[str] = None
     売上単価: 円価格 = 0
-    標準入数: 入数値 = 1
+    入数: 入数値 = 1
     入数単位: Optional[str] = None
-    入数売価: 円価格 = 0
+    入数単価: 円価格 = 0
     換算単位: Optional[str] = None
     換算分子: 換算整数 = 1
     換算分母: 換算整数 = 1

@@ -52,8 +52,8 @@ try {
       data = { items: [], total: 0, limit: 1000 };
     }
     if (path === '/apps/M商品/一覧') data = { items: [
-      { 商品ID: 'ITEM', 商品名: '試験商品', 単位: '個', 売上単価: 100, 標準入数: 4, 入数売価: 250, 換算分子: 1, 換算分母: 20, 換算単位: '袋', 仕入単価: 1000 },
-      { 商品ID: 'ITEM0', 商品名: '入数売価なし', 単位: '本', 売上単価: 70, 標準入数: 2, 入数売価: 0, 換算分子: 2, 換算分母: 6, 換算単位: '箱', 仕入単価: 300 },
+      { 商品ID: 'ITEM', 商品名: '試験商品', 単位: '個', 売上単価: 100, 入数: 4, 入数単価: 250, 換算分子: 1, 換算分母: 20, 換算単位: '袋', 仕入単価: 1000 },
+      { 商品ID: 'ITEM0', 商品名: '入数単価なし', 単位: '本', 売上単価: 70, 入数: 2, 入数単価: 0, 換算分子: 2, 換算分母: 6, 換算単位: '箱', 仕入単価: 300 },
     ] };
     const stock = path.match(/^\/apps\/V商品(仕入|売上)\/(カレンダ集計|一覧)$/);
     if (stock) {
@@ -268,7 +268,7 @@ try {
       assert.equal(await amount.inputValue(), '300.00');
       await quantity.fill('4');
       assert.equal(await price.inputValue(), '250');
-      await page.getByText('単価を入数売価（250円）に変更しました。', { exact: true }).waitFor();
+      await page.getByText('単価を入数単価（250円）に変更しました。', { exact: true }).waitFor();
       assert.equal(await amount.inputValue(), '1000.00');
       await quantity.fill('3');
       assert.equal(await price.inputValue(), '100');

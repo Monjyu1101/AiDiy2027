@@ -57,7 +57,7 @@ class 日誌Tests(unittest.TestCase):
         self.home = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         self.path = self.home / ".aidiy" / "datas" / "diary_v20261128.db"
         self.business_path = self.home / "core_v20261101.db"
-        self.apps_path = self.home / "apps_v20261201.db"
+        self.apps_path = self.home / "apps_v20261202.db"
         core_engine = create_engine(URL.create("sqlite+pysqlite", database=str(self.business_path)))
         apps_engine = create_engine(URL.create("sqlite+pysqlite", database=str(self.apps_path)))
         stack.callback(core_engine.dispose)
@@ -193,8 +193,8 @@ class 日誌Tests(unittest.TestCase):
     def test_商品マスタの初期値と価格を保存し一覧と取得に返す(self):
         self.post_apps("M商品分類/登録", {"商品分類ID": "TEST", "商品分類名": "テスト"})
         item = {"商品ID": "NEW", "商品名": "試験商品", "単位": "個", "商品分類ID": "TEST"}
-        data = self.post_apps("M商品/登録", {**item, "売上単価": "", "入数売価": None, "入数単位": "  "})
-        fields = ("売上単価", "標準入数", "入数単位", "入数売価", "換算単位", "換算分子", "換算分母", "仕入単価")
+        data = self.post_apps("M商品/登録", {**item, "売上単価": "", "入数単価": None, "入数単位": "  "})
+        fields = ("売上単価", "入数", "入数単位", "入数単価", "換算単位", "換算分子", "換算分母", "仕入単価")
         self.assertEqual([data[key] for key in fields], [0, 1, "個", 0, "個", 1, 1, 0])
         updates = dict(zip(fields, [123456, 12, "箱", 1200000, "袋", 1, 20, 70000]))
         data = self.post_apps("M商品/変更", {"商品ID": "NEW", **updates})
@@ -206,7 +206,7 @@ class 日誌Tests(unittest.TestCase):
             self.assertEqual({key: data[key] for key in fields}, updates)
         data = self.post_apps("M商品/変更", {"商品ID": "NEW", "単位": "本", "入数単位": "", "換算単位": "", "仕入単価": ""})
         self.assertEqual([data[key] for key in fields], [123456, 12, "本", 1200000, "本", 1, 20, 0])
-        for key, value in [("標準入数", 0), ("標準入数", None), ("売上単価", 1.25), ("仕入単価", -1), ("換算分子", 0), ("換算分母", 0), ("換算分母", -1), ("換算分子", 1.25), ("換算分母", True)]:
+        for key, value in [("入数", 0), ("入数", None), ("売上単価", 1.25), ("仕入単価", -1), ("換算分子", 0), ("換算分母", 0), ("換算分母", -1), ("換算分子", 1.25), ("換算分母", True)]:
             response = self.client.post("/apps/M商品/変更",
                 json={"商品ID": "NEW", key: value}, headers={"Authorization": "Bearer " + self.tokens["one"]})
             self.assertEqual(response.status_code, 422, response.text)
@@ -218,7 +218,7 @@ class 日誌Tests(unittest.TestCase):
             init_db_data(db)
         with closing(sqlite3.connect(self.apps_path)) as db:
             product = db.execute(
-                "SELECT 売上単価, 標準入数, 入数単位, 入数売価, 換算単位, 換算分子, 換算分母, 仕入単価 FROM M商品 WHERE 商品ID='A001'"
+                "SELECT 売上単価, 入数, 入数単位, 入数単価, 換算単位, 換算分子, 換算分母, 仕入単価 FROM M商品 WHERE 商品ID='A001'"
             ).fetchone()
             self.assertEqual(product, (100, 20, "袋", 2000, "袋", 1, 20, 70))
             self.assertTrue(db.execute("SELECT 1 FROM T商品仕入 WHERE 商品ID='A001' AND 換算数量 * 20 = 仕入数量").fetchone())
