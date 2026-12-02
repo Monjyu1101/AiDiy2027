@@ -99,6 +99,8 @@ router.push({
 ```
 
 - `qTublerFrame` は枠、ヘッダー、スロット、ページャを提供する。並び替え、フィルタ、ページ切替後の配列作成は呼び出し側で行う。
+- 結果が0件のときは `qTublerFrame` が表の表示領域の中央に案内を置く。列見出し・フィルタ・ページャはそのまま使える。個別の文言は `empty-text` で渡し、画面ごとに空行を追加しない。
+- 絞り込み等で現在ページが最終ページを超えた場合、`qTublerFrame` は `page` イベントで最終ページへの移動を要求する。呼び出し側で現在ページを更新し、そのページの行を渡す。
 - 主な props は `columns`, `rows`, `rowKey`, `sortKey`, `sortOrder`、events は `sort`, `page`, `row-click`, `row-dblclick`。`headers/items/selectedId` 形式は使わない。
 - `Column` は `src/types/qTubler.ts` の `key`, `label`, `width`, `align`, `sortable`。幅は固定値を入れ、数値や日付は `align: 'right'` / `'center'` を明示する。
 

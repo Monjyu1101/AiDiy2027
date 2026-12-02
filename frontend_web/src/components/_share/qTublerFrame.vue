@@ -82,6 +82,15 @@ const changePage = (page: number) => {
   emit('page', page);
 };
 
+// 絞り込みで現在ページがなくなったら、呼び出し側に有効な最終ページを要求する。
+watch(
+  () => [props.currentPage, props.totalPages] as const,
+  ([page, pages]) => {
+    if (page > pages) changePage(pages);
+  },
+  { immediate: true }
+);
+
 const resolveRowKey = (row: Record<string, any>, index: number): string | number => {
   if (typeof props.rowKey === 'function') {
     return props.rowKey(row, index);
@@ -174,13 +183,9 @@ watch(
               <td class="dummy-column"></td>
             </tr>
           </tbody>
-          <tbody v-else>
-            <tr>
-              <td class="empty" :colspan="columns.length + 1">{{ emptyText }}</td>
-            </tr>
-          </tbody>
         </table>
       </div>
+      <div v-if="!rows.length && currentPage <= totalPages" class="table-empty" role="status">{{ emptyText }}</div>
     </div>
     <div class="table-footer">
       <div class="table-count">
@@ -219,6 +224,7 @@ watch(
 }
 
 .table-container {
+  position: relative;
   overflow: auto;
   flex: 1;
   min-height: 0;
@@ -349,10 +355,15 @@ tbody td {
   color: #475569;
 }
 
-.empty {
+.table-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
   text-align: center;
-  padding: 40px 20px;
-  color: #94a3b8;
+  padding-inline: 12px;
+  color: #475569;
   font-size: 14px;
 }
 </style>

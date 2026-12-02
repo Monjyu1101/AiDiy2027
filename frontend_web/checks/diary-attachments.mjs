@@ -21,6 +21,23 @@ const second = { 作業ID: 43, プロジェクト: '第二作業', 作業タイ�
 const files = [{ 行番号: 1, 添付番号: 1, ファイル名: '試験.png', 画像: true },
   { 行番号: 1, 添付番号: 2, ファイル名: textFile, 画像: false }];
 
+async function expectEmptyCentered(table, text) {
+  const notice = table.getByRole('status').filter({ hasText: text });
+  await notice.waitFor();
+  const position = await notice.evaluate(el => {
+    const text = document.createRange();
+    text.selectNodeContents(el);
+    const label = text.getBoundingClientRect();
+    const table = el.parentElement.getBoundingClientRect();
+    return {
+      height: table.height,
+      dx: (label.left + label.right - table.left - table.right) / 2,
+      dy: (label.top + label.bottom - table.top - table.bottom) / 2,
+    };
+  });
+  assert.ok(position.height > 100 && Math.abs(position.dx) <= 2 && Math.abs(position.dy) <= 2, JSON.stringify(position));
+}
+
 try {
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, acceptDownloads: true });
   await page.addInitScript(user => {
@@ -35,8 +52,22 @@ try {
     if (path.endsWith('/トークン更新')) data = { access_token: 'training-only' };
     if (path.endsWith('/一覧候補')) data = { 利用者: [user], プロジェクト: [] };
     if (path.endsWith('/利用者候補')) data = [user];
-    if (path.endsWith('/一覧検索')) data = { items: [{ ...day, 記録件数: 2,
-      作業一覧: [{ ...first, 添付: files }, { ...second, 添付: [] }] }], total: 1, limit: 1000 };
+    if (path.endsWith('/一覧検索')) {
+      data = route.request().postDataJSON().キーワード === '該当なし'
+        ? { items: [], total: 0, limit: 1000 }
+        : { items: [{ ...day, 記録件数: 2,
+          作業一覧: [{ ...first, 添付: files }, { ...second, 添付: [] }] }], total: 1, limit: 1000 };
+    }
+    if (path === '/apps/V配車/一覧' || path === '/apps/V商品/一覧') {
+      const isDispatch = path.includes('V配車');
+      const items = Array.from({ length: 101 }, (_, i) => {
+        const id = String(i + 1).padStart(4, '0');
+        return isDispatch
+          ? { 配車伝票ID: 'T' + id, 車両名: '試験車両' }
+          : { 商品ID: 'P' + id, 商品名: '試験商品' };
+      });
+      data = { items, total: items.length };
+    }
     if (path.endsWith('/添付取得')) {
       const body = route.request().postDataJSON();
       requested.push(body);
@@ -102,6 +133,48 @@ try {
   assert.equal(colors.record, 'rgb(55, 71, 79)');
   assert.equal(colors.line, colors.label);
   console.log('日誌: 1920px の列幅、添付の縦並び・拡大・ダウンロード、編集の見出し配色を確認');
+
+  await page.goto(origin + '/Tトラン/T日誌/一覧');
+  const diaryTable = page.locator('.diary-list-table');
+  await diaryTable.getByRole('link', { name: day.日誌日付 }).waitFor();
+  const diaryQuery = page.getByLabel('文字検索', { exact: true });
+  const diarySearch = page.getByRole('button', { name: '検索', exact: true });
+  await diaryQuery.fill('該当なし');
+  await diarySearch.click();
+  await expectEmptyCentered(diaryTable, '日誌がありません。');
+  await page.setViewportSize({ width: 390, height: 900 });
+  const scroll = await diaryTable.locator('.common-table').evaluate(el => {
+    el.scrollLeft = el.scrollWidth;
+    return el.scrollLeft;
+  });
+  assert.ok(scroll > 0, '狭い表示幅では表だけ横スクロールできる');
+  await expectEmptyCentered(diaryTable, '日誌がありません。');
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await diaryQuery.clear();
+  await diarySearch.click();
+  await diaryTable.getByRole('link', { name: day.日誌日付 }).waitFor();
+  assert.equal(await diaryTable.getByRole('status').count(), 0);
+
+  for (const [path, id] of [['/Tトラン/T配車/一覧', 'T0001'], ['/Mマスタ/M商品/一覧', 'P0001']]) {
+    await page.goto(origin + path);
+    const table = page.locator('.table-wrapper');
+    await table.locator('tbody td').first().waitFor();
+    await table.getByRole('button', { name: '>', exact: true }).click();
+    assert.equal(await table.locator('.pager-current').innerText(), '2');
+    const filter = table.locator('thead .filter-input').first();
+    await filter.fill(id);
+    assert.match(await table.locator('.table-count').innerText(), /絞込 1 件 \/ 全 101 件/);
+    assert.equal(await table.locator('.pager-current').innerText(), '1', `${path}: 絞り込み後は有効なページに戻る`);
+    await table.getByRole('link', { name: id, exact: true }).waitFor();
+    assert.equal(await table.getByRole('status').count(), 0);
+    await filter.fill('該当なし');
+    await expectEmptyCentered(table, 'データがありません。');
+    assert.match(await table.locator('.table-count').innerText(), /絞込 0 件 \/ 全 101 件/);
+    await filter.clear();
+    await table.getByRole('link', { name: id, exact: true }).waitFor();
+    assert.equal(await table.getByRole('status').count(), 0);
+  }
+  console.log('日誌・配車・商品: 0件表示の中央配置、ページ補正、絞り込み解除を確認');
 } finally {
   await browser.close();
 }
