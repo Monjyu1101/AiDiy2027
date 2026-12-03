@@ -211,19 +211,26 @@ for(const header of [false,true])test(`右タイトルバーのズーム欄は�
  try{
   const controls=()=>nodes(nodes(f.render()).find(v=>v.children?.['window-tools']).children['window-tools']());
   const button=name=>controls().find(v=>v.props?.['aria-label']===name);
-  const display=()=>controls().find(v=>v.type==='output').children;
+  const select=()=>controls().find(v=>v.type==='select');
+  const display=()=>select().props.value;
   f.notify(snapshot(2,'a',{zoomPercent:100}));
-  assert.equal(display(),'100');
+  assert.equal(display(),100);
   const layout=controls();
   const group=layout.find(v=>v.props?.class==='browser-page-zoom');
   const sizes=layout.find(v=>v.props?.class==='browser-window-sizes');
   assert.ok(layout.indexOf(group)>=0&&layout.indexOf(group)<layout.indexOf(sizes));
-  assert.deepEqual(Array.from(group.children,v=>v.type),['button','output','button']);
+  assert.deepEqual(Array.from(group.children,v=>v.type),['button','select','button']);
   assert.deepEqual(Array.from(sizes.children,v=>v.children),['FHD','縦表示','F11']);
+  assert.deepEqual(nodes(select()).filter(v=>v.type==='option').map(v=>v.props.value),[50,60,70,80,90,100,110,120,130,140,150]);
+  const selecting=select().props.onChange({currentTarget:{value:'130'}});
+  const picked=f.pending.at(-1);assert.equal(picked.name,'zoom-set');assert.equal(picked.value,130);
+  picked.resolve(snapshot(3,'a',{zoomPercent:130}));await selecting;assert.equal(display(),130);
+  const rejected={value:'140'},selectingRejected=select().props.onChange({currentTarget:rejected});
+  f.pending.at(-1).resolve({ok:false,error:'failed'});await selectingRejected;assert.equal(rejected.value,'130');
   const click=button('拡大').props.onClick();
   const job=f.pending.at(-1);assert.equal(job.name,'zoom');assert.equal(job.value,1);
-  job.resolve(snapshot(3,'a',{zoomPercent:110}));await click;assert.equal(display(),'110');
-  f.notify(snapshot(4,'a',{zoomPercent:150}));assert.equal(button('拡大').props.disabled,true);
-  f.notify(snapshot(5,'a',{zoomPercent:50}));assert.equal(display(),'50');assert.equal(button('縮小').props.disabled,true);
+  job.resolve(snapshot(4,'a',{zoomPercent:140}));await click;assert.equal(display(),140);
+  f.notify(snapshot(5,'a',{zoomPercent:150}));assert.equal(button('拡大').props.disabled,true);
+  f.notify(snapshot(6,'a',{zoomPercent:50}));assert.equal(display(),50);assert.equal(button('縮小').props.disabled,true);
  }finally{f.close();}
 });

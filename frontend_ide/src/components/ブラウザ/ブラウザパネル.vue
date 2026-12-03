@@ -119,6 +119,11 @@ async function action(name,value){
  if(!result?.ok){error.value=result?.error||'ブラウザを操作できません。';return false;}
  error.value='';update(result);return true;
 }
+const zoomChoices=Array.from({length:11},(_,index)=>50+index*10);
+async function chooseZoom(event){
+ const select=event.currentTarget,chosen=select.value;
+ if(!await action('zoom-set',Number(chosen))&&select.value===chosen)select.value=String(page.value.zoomPercent??100);
+}
 async function tabAction(name,id,focus=false){
  if(!page.value.available)return;
  const ok=await action(name,id);if(!ok||disposed)return;
@@ -179,7 +184,9 @@ onBeforeUnmount(()=>{disposed=true;analysisMonitor.dispose();stop();stopFrame();
    <template #window-tools>
     <span class="browser-page-zoom" role="group" aria-label="ページのズーム">
      <button type="button" title="縮小（Ctrl＋ホイール下）" aria-label="縮小" :disabled="!page.available||page.pageLoadFailed||(!headerOnly&&panelCollapsed)||page.zoomPercent<=50" @click="action('zoom',-1)"><span class="browser-zoom-icon" aria-hidden="true">−</span></button>
-     <output aria-label="ズーム倍率">{{page.zoomPercent??100}}</output>
+     <select class="browser-zoom-value" aria-label="ズーム倍率" title="倍率を選択（50〜150）" :value="page.zoomPercent??100" :disabled="!page.available||page.pageLoadFailed||(!headerOnly&&panelCollapsed)" @change="chooseZoom">
+      <option v-for="倍率 in zoomChoices" :key="倍率" :value="倍率">{{倍率}}</option>
+     </select>
      <button type="button" title="拡大（Ctrl＋ホイール上）" aria-label="拡大" :disabled="!page.available||page.pageLoadFailed||(!headerOnly&&panelCollapsed)||page.zoomPercent>=150" @click="action('zoom',1)"><span class="browser-zoom-icon browser-zoom-plus" aria-hidden="true">+</span></button>
     </span>
     <span class="browser-window-sizes">
@@ -269,7 +276,12 @@ onBeforeUnmount(()=>{disposed=true;analysisMonitor.dispose();stop();stopFrame();
 .browser-zoom-icon::before,.browser-zoom-plus::after{content:"";position:absolute;inset:0;margin:auto;background:currentColor}
 .browser-zoom-icon::before{width:8px;height:2px}
 .browser-zoom-plus::after{width:2px;height:8px}
-.browser-page-zoom output{width:3ch;text-align:center;font-variant-numeric:tabular-nums}
+.browser-page-zoom .browser-zoom-value{appearance:none;box-sizing:content-box;width:3ch;height:20px;padding:0 2px;border:0;border-radius:3px;background:transparent;color:inherit;font:inherit;text-align:center;text-align-last:center;font-variant-numeric:tabular-nums;cursor:pointer;-webkit-app-region:no-drag}
+.browser-page-zoom .browser-zoom-value:hover:not(:disabled){background:#27455d}
+.browser-page-zoom .browser-zoom-value:focus-visible{outline:1px solid #6bc6e9;outline-offset:-1px}
+.browser-page-zoom .browser-zoom-value:disabled{cursor:default}
+.browser-page-zoom .browser-zoom-value option{background:#152638;color:#e2ecf8}
+.browser-header-only .browser-page-zoom .browser-zoom-value:hover:not(:disabled){background:rgba(195,242,246,.30)}
 /* 接続マークは共通状態バーの寸法・配色をそのまま使う。 */
 .browser-tabs-row{display:flex;align-items:stretch;gap:4px;padding:4px 9px 0;border-bottom:1px solid #2c4055;-webkit-app-region:no-drag}
 /* タブが少ない時は末尾の直後に＋。溢れる時はタブ列だけ縮め、＋を常に操作可能にする。 */

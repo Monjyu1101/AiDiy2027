@@ -212,6 +212,10 @@ test('ページズーム: ボタンとホイールを同じ10刻みで制御し�
  const host=f.window.webContents,first=f.page;
  assert.equal(f.views[0].options.webPreferences.zoomMode,'isolated');assert.equal(host.zoomMode,'manual');
  const initial=await f.action('state');assert.equal(initial.zoomPercent,100);
+ assert.equal((await f.action('zoom-set',120)).zoomPercent,120);assert.equal(first.zoomFactor,1.2);
+ for(const value of [40,160,105,107.5,'120',undefined])assert.equal((await f.action('zoom-set',value)).ok,false);
+ assert.equal((await f.action('state')).zoomPercent,120);
+ await f.action('zoom-set',100);
  assert.equal((await f.action('zoom',-1)).zoomPercent,90);assert.equal(first.zoomFactor,.9);
  first.emit('zoom-changed',{},'in');assert.equal(f.sent.at(-1).zoomPercent,100);
  for(let n=0;n<10;n++)first.emit('zoom-changed',{},'in');
@@ -228,6 +232,7 @@ test('ページズーム: ボタンとホイールを同じ10刻みで制御し�
  assert.equal((await f.action('tab-select',initial.activeTabId)).zoomPercent,150);
  f.control.setPanelCollapsed(f.record,true);
  assert.equal((await f.action('zoom',-1)).ok,false);
+ assert.equal((await f.action('zoom-set',100)).ok,false);
  first.emit('zoom-changed',{},'out');assert.equal(first.zoomFactor,1.5);
  await f.action('tab-close',second.activeTabId);assert.equal(f.views[1].webContents.listenerCount('zoom-changed'),0);
 });

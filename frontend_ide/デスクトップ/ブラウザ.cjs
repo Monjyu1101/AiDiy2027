@@ -91,7 +91,7 @@ function createBrowserViews({BrowserWindow,WebContentsView,session,screen,window
    tab.contents.setZoomFactor?.(next/100);
    tab.zoomPercent=next;notify();
   }
-  entry.stepPageZoom=value=>setPageZoom(entry.active,entry.active.zoomPercent+value*10);
+  entry.setPageZoom=(tab,percent)=>setPageZoom(tab,percent);
   function pageZoomWheel(_event,direction,tab=entry.active){
    if(entry.disposed||entry.panelCollapsed||!entry.available||!tab||tab!==entry.active||tab.pageLoadFailed)return;
    if(direction!=='in'&&direction!=='out')return;
@@ -237,10 +237,15 @@ function createBrowserViews({BrowserWindow,WebContentsView,session,screen,window
    }
    else if(name==='draft-window-context')return{ok:true,request:draftWindowRequest(event)};
    else if(name==='draft-window-close'){if(!draftWindows.trusted(event))throw Error('連携先選択ウィンドウから操作してください。');draftWindows.close(record);return{ok:true};}
-   else if(name==='zoom'){
+   else if(name==='zoom'||name==='zoom-set'){
     if(entry.panelCollapsed||tab.pageLoadFailed)throw Error('ページを表示してから倍率を変更してください。');
-    if(value!==1&&value!==-1)throw Error('倍率の操作が不正です。');
-    entry.stepPageZoom(value);
+    if(name==='zoom'){
+     if(value!==1&&value!==-1)throw Error('倍率の操作が不正です。');
+     entry.setPageZoom(tab,tab.zoomPercent+value*10);
+    }else{
+     if(!Number.isInteger(value)||value<50||value>150||value%10!==0)throw Error('倍率は50〜150の10刻みで指定してください。');
+     entry.setPageZoom(tab,value);
+    }
    }
    else if(name==='tab-new')entry.newTab(value);
    else if(name==='tab-select')entry.selectTab(value);
