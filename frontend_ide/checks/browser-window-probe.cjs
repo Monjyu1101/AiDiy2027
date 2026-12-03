@@ -78,6 +78,33 @@ app.whenReady().then(async()=>{
   async function until(check){for(let i=0;i<60;i++){if(await check())return;await delay(50);}throw Error('画面遷移が完了しません。');}
   for(let i=0;i<100;i++){if(await evaluate(`document.querySelectorAll('.browser-window-sizes button').length===3`))break;await delay(100);}
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('.browser-window-sizes button')].map(b=>b.textContent)`),['FHD','縦表示','F11']);
+  if(process.env.AIDIY_BROWSER_ZOOM_UI_IMAGE){
+   const layout=await evaluate(`(()=>{
+    const zoom=document.querySelector('.browser-page-zoom'),sizes=document.querySelector('.browser-window-sizes');
+    const buttons=[...zoom.querySelectorAll('button'),...sizes.querySelectorAll('button')];
+    const range=element=>element.getBoundingClientRect();
+    const [minus,value,plus]=zoom.children;
+    return {
+     order:zoom.nextElementSibling===sizes, value:value.textContent,
+     gaps:[range(value).left-range(minus).right,range(plus).left-range(value).right],
+     rounded:buttons.every(button=>getComputedStyle(button).borderRadius==='5px'&&getComputedStyle(button).borderTopWidth==='1px'),
+     centered:[minus,plus].every(button=>{const b=range(button),i=range(button.firstElementChild);return Math.abs(b.left+b.width/2-i.left-i.width/2)<1&&Math.abs(b.top+b.height/2-i.top-i.height/2)<1;}),
+     visible:range(buttons.at(-1)).right<=range(sizes.parentElement).right,
+    };
+   })()`);
+   assert.deepEqual(layout,{order:true,value:'100',gaps:[0,0],rounded:true,centered:true,visible:true});
+   await until(async()=>await page.executeJavaScript('document.readyState')==='complete');
+   const before=await pageMetrics();
+   await evaluate(`document.querySelector('[aria-label="拡大"]').click()`);
+   await until(async()=>await evaluate(`document.querySelector('.browser-page-zoom output').textContent`)==='110'&&Math.abs((await pageMetrics()).dpr-before.dpr*1.1)<.003);
+   assert.ok((await pageMetrics()).width<before.width,'本文のCSSビューポートがズームに追従する');
+   const header=await win.webContents.capturePage({x:0,y:0,width:win.getContentBounds().width,height:36},{stayHidden:true,stayAwake:true});
+   writeFileSync(process.env.AIDIY_BROWSER_ZOOM_UI_IMAGE,header.toPNG());
+   await evaluate(`document.querySelector('[aria-label="縮小"]').click()`);
+   await until(async()=>await evaluate(`document.querySelector('.browser-page-zoom output').textContent`)==='100'&&Math.abs((await pageMetrics()).dpr-before.dpr)<.003);
+   console.log('Browser zoom UI: toolbar placement, rounded controls, and rendered zoom in/out passed.');
+   app.exit(0);return;
+  }
   for(const [index,width,height,label] of [[0,1920,945,'fhd'],[1,1080,1785,'portrait']]){
    const area=screen.getDisplayMatching(win.getBounds()).workArea;
    await evaluate(`document.querySelectorAll('.browser-window-sizes button')[${index}].click()`);await delay(500);

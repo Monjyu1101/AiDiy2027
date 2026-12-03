@@ -13,7 +13,7 @@ const image={isEmpty:()=>false,toPNG:()=>Buffer.from('png'),getSize:()=>({width:
 function fixture(options={}){
  let page;const views=[],registered=[],sent=[],writes=[],images=[];
  class View{
-  constructor(){views.push(this);page=this.webContents=Object.assign(new EventEmitter(),{url:'',setZoomMode(mode){this.zoomMode=mode;},setZoomFactor(factor){this.zoomFactor=factor;},getURL(){return this.url;},getTitle:()=>'',isLoading:()=>false,isDestroyed(){return !!this.destroyed;},navigationHistory:{canGoBack:()=>false,canGoForward:()=>false},loadURL:async function(url){this.url=url;},setWindowOpenHandler(handler){this.popup=handler;},stop(){this.stopped=true;},close(){this.destroyed=true;this.emit('destroyed');},capturePage(){const job=deferred();images.push(job);return job.promise;}});}
+  constructor(options){this.options=options;views.push(this);page=this.webContents=Object.assign(new EventEmitter(),{url:'',setZoomMode(mode){this.zoomMode=mode;},setZoomFactor(factor){this.zoomFactor=factor;},getURL(){return this.url;},getTitle:()=>'',isLoading:()=>false,isDestroyed(){return !!this.destroyed;},navigationHistory:{canGoBack:()=>false,canGoForward:()=>false},loadURL:async function(url){this.url=url;},setWindowOpenHandler(handler){this.popup=handler;},stop(){this.stopped=true;},close(){this.destroyed=true;this.emit('destroyed');},capturePage(){const job=deferred();images.push(job);return job.promise;}});}
   setVisible(value){this.visible=value;}setBounds(value){this.bounds=value;}
  }
  const window=Object.assign(new EventEmitter(),{isDestroyed:()=>false,isFullScreen:()=>false,getContentBounds:()=>({x:0,y:0,width:900,height:700}),contentView:{addChildView(){}},webContents:Object.assign(new EventEmitter(),{send:(_channel,value)=>sent.push(value),setZoomMode(mode){this.zoomMode=mode;}})});
@@ -210,7 +210,7 @@ for(const synchronousStart of [false,true])test('Browser delayed loadURL reject 
 test('ページズーム: ボタンとホイールを同じ10刻みで制御し、タブを跨がない',async t=>{
  const f=fixture();t.after(f.close);
  const host=f.window.webContents,first=f.page;
- assert.equal(first.zoomMode,'manual');assert.equal(host.zoomMode,'manual');
+ assert.equal(f.views[0].options.webPreferences.zoomMode,'isolated');assert.equal(host.zoomMode,'manual');
  const initial=await f.action('state');assert.equal(initial.zoomPercent,100);
  assert.equal((await f.action('zoom',-1)).zoomPercent,90);assert.equal(first.zoomFactor,.9);
  first.emit('zoom-changed',{},'in');assert.equal(f.sent.at(-1).zoomPercent,100);
@@ -219,6 +219,7 @@ test('ページズーム: ボタンとホイールを同じ10刻みで制御し�
  assert.equal((await f.action('zoom',0)).ok,false);
  await f.action('navigate','https://other.test/');
  assert.equal((await f.action('state')).zoomPercent,150);
+ first.zoomFactor=1;first.emit('did-finish-load');assert.equal(first.zoomFactor,1.5);
  const second=await f.action('tab-new','https://other.test/');
  assert.equal(second.zoomPercent,100);
  first.emit('zoom-changed',{},'out');assert.equal((await f.action('state')).zoomPercent,100);

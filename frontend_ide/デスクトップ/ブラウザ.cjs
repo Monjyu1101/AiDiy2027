@@ -164,9 +164,9 @@ function createBrowserViews({BrowserWindow,WebContentsView,session,screen,window
    if(entry.disposed||record.window.isDestroyed())throw Error('Browserが終了しています。');
    if(entry.tabs.length>=32)throw Error('タブは32個まで開けます。不要なタブを閉じてください。');
    const target=browserURL(value);if(!allowed(target))throw Error('このURLはブラウザパネルでは開けません。');
-   const view=new WebContentsView({webPreferences:{session:isolated,sandbox:true,contextIsolation:true,nodeIntegration:false,nodeIntegrationInSubFrames:false,webSecurity:true}}),contents=view.webContents;
+   // manual は倍率の内部値だけを更新する。isolated で実際の本文をタブ単位に拡縮する。
+   const view=new WebContentsView({webPreferences:{session:isolated,sandbox:true,contextIsolation:true,nodeIntegration:false,nodeIntegrationInSubFrames:false,webSecurity:true,zoomMode:'isolated'}}),contents=view.webContents;
    const tab={id:entry.tabs.length===0&&record.browserTabId?record.browserTabId:randomUUID(),view,contents,target,zoomPercent:100,error:'',run:0,navigationEpoch:0,closed:false,pendingTarget:entry.available?null:target};
-   contents.setZoomMode?.('manual');
    tab.zoomWheel=(event,direction)=>pageZoomWheel(event,direction,tab);
    contents.on('zoom-changed',tab.zoomWheel);
    tab.contentMonitor=createBrowserContentMonitor({contents,changed:()=>{if(!entry.disposed&&!tab.closed){entry.contentRevision++;notify();}}});
@@ -192,6 +192,8 @@ function createBrowserViews({BrowserWindow,WebContentsView,session,screen,window
    for(const name of ['did-start-loading','did-stop-loading','page-title-updated'])contents.on(name,notify);
    contents.on('did-start-navigation',(_event,_url,_inPlace,isMainFrame)=>{if(isMainFrame!==false){tab.navigationEpoch++;tab.loadingURL=_url;const recovering=tab.pageLoadFailed;tab.pageLoadFailed=false;tab.error='';if(recovering&&entry.active===tab)entry.layout();resetCapture();}});
    contents.on('did-navigate',resetCapture);
+   // 初回読込中など、描画フレームの準備前に操作された倍率も読み込み完了後に反映する。
+   contents.on('did-finish-load',()=>setPageZoom(tab,tab.zoomPercent,true));
    contents.on('did-navigate-in-page',(_event,_url,isMainFrame)=>{if(isMainFrame!==false)resetCapture();});
    contents.on('render-process-gone',()=>{if(entry.active===tab)closeHelpers();failPage();});
    contents.on('before-input-event',fullscreenKey);

@@ -214,6 +214,12 @@ for(const header of [false,true])test(`右タイトルバーのズーム欄は�
   const display=()=>controls().find(v=>v.type==='output').children;
   f.notify(snapshot(2,'a',{zoomPercent:100}));
   assert.equal(display(),'100');
+  const layout=controls();
+  const group=layout.find(v=>v.props?.class==='browser-page-zoom');
+  const sizes=layout.find(v=>v.props?.class==='browser-window-sizes');
+  assert.ok(layout.indexOf(group)>=0&&layout.indexOf(group)<layout.indexOf(sizes));
+  assert.deepEqual(Array.from(group.children,v=>v.type),['button','output','button']);
+  assert.deepEqual(Array.from(sizes.children,v=>v.children),['FHD','縦表示','F11']);
   const click=button('拡大').props.onClick();
   const job=f.pending.at(-1);assert.equal(job.name,'zoom');assert.equal(job.value,1);
   job.resolve(snapshot(3,'a',{zoomPercent:110}));await click;assert.equal(display(),'110');

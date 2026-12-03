@@ -177,15 +177,15 @@ onBeforeUnmount(()=>{disposed=true;analysisMonitor.dispose();stop();stopFrame();
    <template #leading><PanelToggle v-if="!headerOnly" :collapsed="panelCollapsed" :tone="contentFold.tone.value" black-expanded desktop @toggle="panelCollapsed=!panelCollapsed" @hidden="setPanelHidden" /></template>
    <template #connection-tools><span v-if="page.mode === 'offline'" class="browser-isolated-label" title="Toolsへの接続を試行しない孤立利用">スタンドアロン</span><button v-if="page.mode !== 'offline'" type="button" class="browser-analysis" :disabled="openingAnalysis||handing||capturing||!page.available||page.connected!==true" :title="analysisStatus.message||(analysisStatus.status==='waiting'?'このページをバックグラウンド解析中。クリックで進行状況を確認':analysisStatus.status==='complete'?'このページの解析結果を表示':'表示中URLに対応する関連ソースをAIで解析')" @click="openAnalysis">{{analysisStatus.status==='waiting'?'解析中…':openingAnalysis?'準備中…':analysisStatus.status==='complete'?'AI解析済':analysisStatus.status==='failed'?'AI解析 要確認':'AI解析'}}</button><span v-if="page.mode !== 'offline'" class="browser-capture-tools"><button type="button" class="browser-capture" :disabled="capturing||!page.available" :title="captureMessage||'表示中のWeb画面をtemp/inputに保存'" aria-label="Web画面を撮影" @click="capture">{{capturing?'撮影中…':'📷'}}</button><span v-if="captureMessage&&!capturing" class="browser-capture-status" :title="captureMessage" role="status">保存済み</span></span><button v-if="page.mode !== 'offline'" type="button" class="browser-handoff" aria-label="Codeへ下書きを追加" :disabled="handing||capturing||!page.available" title="session・tab_id・URLと1分以内の撮影画像パスを下書きへ追加" @click="handoff">Codeへ</button><button v-if="page.mode !== 'offline'" type="button" class="browser-element-link" :aria-label="page.elementPicking?'要素連携を終了（Escでも解除）':'要素連携を開始'" :disabled="openingAnalysis||handing||capturing||!page.available" :aria-pressed="!!page.elementPicking" title="ホバーで要素のHTML/CSSを表示し、クリックでCode / Liveの下書きへ。Escで解除" @click="action('element-toggle')">{{page.elementPicking?'要素中':'要素'}}</button></template>
    <template #window-tools>
+    <span class="browser-page-zoom" role="group" aria-label="ページのズーム">
+     <button type="button" title="縮小（Ctrl＋ホイール下）" aria-label="縮小" :disabled="!page.available||page.pageLoadFailed||(!headerOnly&&panelCollapsed)||page.zoomPercent<=50" @click="action('zoom',-1)"><span class="browser-zoom-icon" aria-hidden="true">−</span></button>
+     <output aria-label="ズーム倍率">{{page.zoomPercent??100}}</output>
+     <button type="button" title="拡大（Ctrl＋ホイール上）" aria-label="拡大" :disabled="!page.available||page.pageLoadFailed||(!headerOnly&&panelCollapsed)||page.zoomPercent>=150" @click="action('zoom',1)"><span class="browser-zoom-icon browser-zoom-plus" aria-hidden="true">+</span></button>
+    </span>
     <span class="browser-window-sizes">
      <button type="button" title="Web表示領域を1920×945にしてパネルを拡大（画面外へはみ出しても縮小しません）" @click="action('size','fhd')">FHD</button>
      <button type="button" title="Web表示領域を1080×1785にしてパネルを拡大（画面外へはみ出しても縮小しません）" @click="action('size','portrait')">縦表示</button>
      <button type="button" :title="page.fullscreen?'全画面表示を終了':'現在の画面全体に表示'" :aria-pressed="!!page.fullscreen" @click="action('fullscreen')">F11</button>
-    </span>
-    <span class="browser-page-zoom" role="group" aria-label="ページのズーム">
-     <button type="button" title="縮小（Ctrl＋ホイール下）" aria-label="縮小" :disabled="!page.available||page.pageLoadFailed||(!headerOnly&&panelCollapsed)||page.zoomPercent<=50" @click="action('zoom',-1)">−</button>
-     <output aria-label="ズーム倍率">{{page.zoomPercent??100}}</output>
-     <button type="button" title="拡大（Ctrl＋ホイール上）" aria-label="拡大" :disabled="!page.available||page.pageLoadFailed||(!headerOnly&&panelCollapsed)||page.zoomPercent>=150" @click="action('zoom',1)">+</button>
     </span>
    </template>
   </StatusBar>
@@ -253,13 +253,23 @@ onBeforeUnmount(()=>{disposed=true;analysisMonitor.dispose();stop();stopFrame();
 .browser-header-only .browser-toolbar input{background:rgba(239,255,255,.10);color:#4b8eaa;border-color:rgba(76,137,148,.32);border-radius:0;text-shadow:0 1px 2px rgba(255,255,255,.25);color-scheme:light}
 .browser-header-only .browser-toolbar input::placeholder{color:#6aa0b5}
 .browser-header-only .browser-error{color:#631d28;background:#ffe9efcf;text-shadow:none}
-.browser-window-sizes{display:flex;gap:4px;flex:none;-webkit-app-region:no-drag}
-.browser-page-zoom{display:inline-flex;align-items:center;gap:4px;font-size:11px;-webkit-app-region:no-drag}
-.browser-page-zoom button{display:inline-grid;place-items:center;width:18px;height:18px;min-width:18px;padding:0;border:1px solid currentColor;border-radius:50%;background:transparent;color:inherit;line-height:1;font-size:13px;cursor:pointer}
-.browser-page-zoom button:disabled{opacity:.4;cursor:default}
-.browser-page-zoom button:hover:not(:disabled){background:color-mix(in srgb,currentColor 15%,transparent)}
-.browser-page-zoom output{min-width:29px;text-align:center;font-variant-numeric:tabular-nums}
-.browser-window-sizes button{width:auto;min-width:42px;height:24px;padding:0 7px;font-size:11px;white-space:nowrap}
+/* ズームは隙間なしで並べ、OSの文字フォントに依存せず符号の中心を揃える。 */
+.browser-window-sizes,.browser-page-zoom{display:inline-flex;align-items:center;flex:none;-webkit-app-region:no-drag}
+.browser-window-sizes{gap:3px;margin-left:3px}
+.browser-page-zoom{gap:0;font-size:11px}
+.browser-panel .browser-window-sizes button,.browser-panel .browser-page-zoom button{display:inline-grid;place-items:center;box-sizing:border-box;border:1px solid #54718c;border-radius:5px;background:#152638;color:inherit;line-height:1;cursor:pointer}
+.browser-panel .browser-page-zoom button{width:18px;min-width:18px;height:20px;padding:0}
+.browser-panel .browser-window-sizes button{width:auto;min-width:34px;height:22px;padding:0 6px;font-size:11px;white-space:nowrap}
+.browser-panel .browser-page-zoom button:disabled{opacity:.4;cursor:default}
+.browser-panel .browser-window-sizes button:hover,.browser-panel .browser-page-zoom button:hover:not(:disabled){background:#27455d}
+.browser-panel .browser-window-sizes button[aria-pressed="true"]{border-color:#6bc6e9;background:#24405a}
+.browser-header-only .browser-window-sizes button,.browser-header-only .browser-page-zoom button{background:rgba(229,252,255,.14);border-color:rgba(59,122,133,.52)}
+.browser-header-only .browser-window-sizes button:hover,.browser-header-only .browser-page-zoom button:hover:not(:disabled),.browser-header-only .browser-window-sizes button[aria-pressed="true"]{background:rgba(195,242,246,.30);border-color:#4b8eaa}
+.browser-zoom-icon{position:relative;display:block;width:8px;height:8px;font-size:0}
+.browser-zoom-icon::before,.browser-zoom-plus::after{content:"";position:absolute;inset:0;margin:auto;background:currentColor}
+.browser-zoom-icon::before{width:8px;height:2px}
+.browser-zoom-plus::after{width:2px;height:8px}
+.browser-page-zoom output{width:3ch;text-align:center;font-variant-numeric:tabular-nums}
 /* 接続マークは共通状態バーの寸法・配色をそのまま使う。 */
 .browser-tabs-row{display:flex;align-items:stretch;gap:4px;padding:4px 9px 0;border-bottom:1px solid #2c4055;-webkit-app-region:no-drag}
 /* タブが少ない時は末尾の直後に＋。溢れる時はタブ列だけ縮め、＋を常に操作可能にする。 */
@@ -292,11 +302,11 @@ onBeforeUnmount(()=>{disposed=true;analysisMonitor.dispose();stop();stopFrame();
 .browser-panel :deep(.connection-label>*),.browser-panel :deep(.window-actions>*){flex-shrink:0}
 @container browser-panel (max-width:900px){
  .browser-element-link,.browser-analysis,.browser-capture,.browser-handoff{margin-left:3px;padding:0 3px}
- .browser-window-sizes button{min-width:32px;padding:0 3px}
+ .browser-panel .browser-window-sizes button{min-width:30px;padding:0 3px}
 }
 @container browser-header (max-width:900px){
  .browser-element-link,.browser-analysis,.browser-capture,.browser-handoff{margin-left:3px;padding:0 3px}
- .browser-window-sizes button{min-width:32px;padding:0 3px}
+ .browser-panel .browser-window-sizes button{min-width:30px;padding:0 3px}
 }
 </style>
 <style>
