@@ -32,7 +32,7 @@ if(ade||navi)window.fetch=async(url,options={})=>({ok:true,json:async()=>{
 window.aidiyWindow={childWindows:async()=>({runningApps:[]}),allDisplays:async()=>({ok:true,active:false}),onAllDisplaysChanged:fn=>{window.__hubTest.allChanged=fn;return()=>{};},projectHub:async(action,value)=>{
  if(action==='navigation'){action=value.action;value=value.value;}
  if(action==='start'){board.状態='稼働';board.enabled=true;board.窓.forEach(m=>m.有効=true);}
- if(action==='diagnosis'){window.__hubTest.runs++;board.依頼=[{id:'sent',元:'1',宛先:'2',状態:'完了',本文:'診断した不足箇所の実装',結果:'通常Codeで実装・確認しました。',範囲:[{path:'.',mode:'write'}]}];}
+ if(action==='diagnosis'){window.__hubTest.target=value.target;window.__hubTest.runs++;board.依頼=[{id:'sent',元:'1',宛先:value.target,状態:'完了',本文:'診断した不足箇所の実装',結果:'通常Codeで実装・確認しました。',範囲:[{path:'.',mode:'write'}]}];}
  if(action==='state'&&window.__hubTest.rejectState)throw Error('通信が切れました');
  if(action==='toggle'){if(window.__hubTest.failToggle)return{ok:false,error:'連携設定に失敗しました'};board.enabled=value;}
  return structuredClone(board);
@@ -114,10 +114,20 @@ try{
  await until(()=>evaluate("Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='Code実行'&&!b.disabled)"));
  assert.equal(await evaluate('window.__hubTest.runs'),0,'診断が完了しても手動Code実行まで待つ');
  assert.equal(await evaluate("Array.from(document.querySelector('[aria-label=HUBの実行先]').options).some(o=>o.textContent==='Code 1')"),true);
+ const targetSelect="document.querySelector('[aria-label=HUBの実行先]')";
+ const runButton="Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Code実行')";
+ await evaluate(targetSelect+".value='2';"+targetSelect+".dispatchEvent(new Event('change',{bubbles:true}))");
+ await evaluate("window.__hubTest.board.窓[1].有効=false;window.__hubTest.board.窓.push({id:'3',番号:3,名称:'Code 2',有効:true,provider:'codex_cli'});");
+ await until(()=>evaluate("Array.from("+targetSelect+".options).some(o=>o.value==='3')"));
+ assert.equal(await evaluate(runButton+".disabled"),true,'指定先が離脱したら別の窓に無断で実行しない');
+ assert.match(await evaluate(targetSelect+".selectedOptions[0]?.textContent||''"),/参加していません/);
+ assert.equal(await evaluate('window.__hubTest.runs'),0);
+ await evaluate(targetSelect+".value='3';"+targetSelect+".dispatchEvent(new Event('change',{bubbles:true}))");
+ await until(()=>evaluate("!"+runButton+".disabled"));
  await capture('navi-hub-diagnosis');
  await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Code実行').click()");
  await until(()=>evaluate("document.querySelector('[aria-label=HUB実行結果]')?.textContent.includes('通常Codeで実装・確認しました。')"));
- assert.equal(await evaluate('window.__hubTest.runs'),1);assert.deepEqual(await evaluate('window.__errors'),[]);
+ assert.equal(await evaluate('window.__hubTest.runs'),1);assert.equal(await evaluate('window.__hubTest.target'),'3');assert.deepEqual(await evaluate('window.__errors'),[]);
  await evaluate("document.querySelector('[aria-label=HUB実行結果] details').open=true");await capture('navi-hub-result');
  console.log('PASS: Code/ADE UI, TASK前のHUB、ALL共有パネル、Navi内蔵Code登録・HUB開始・診断後の手動Code実行・結果表示。');
 }finally{

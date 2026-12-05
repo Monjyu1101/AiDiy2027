@@ -12,6 +12,7 @@ import { createRequire } from 'node:module';
 import vm from 'node:vm';
 import { createSpace } from '../src/components/開発スペース/宇宙描画.js';
 import { createFolderMonitor } from '../src/components/ファイル閲覧/フォルダ監視.js';
+import * as foldTone from '../src/components/共通表示/内容変更折畳配色.js';
 import * as floatingDialog from '../src/components/共通表示/浮動ダイアログ.js';
 import * as selectedFiles from '../src/components/ファイル閲覧/選択ファイル.js';
 import * as viewerIdle from '../src/components/ファイル閲覧/閲覧待機.js';
@@ -105,6 +106,7 @@ async function workspace(t, { auto = false, fetcher, hash = '', mode = '2d', act
   }
   t.mock.method(performance, 'now', () => clock);
   const moduleMap = {
+    '../共通表示/内容変更折畳配色.js': foldTone,
     '../コード/パネル切替ドラッグ.js':panelToggleDrag,
     '../ファイル閲覧/ファイル解析状態.js':fileAnalysisStatus,
     '../共通表示/浮動ダイアログ.js': floatingDialog,

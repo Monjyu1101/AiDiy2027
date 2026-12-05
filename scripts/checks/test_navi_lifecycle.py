@@ -74,7 +74,8 @@ class NaviLifecycle(unittest.TestCase):
             starts['frontend_ade/aidiy_navi'].kill_ports.assert_called_once_with()
             starts['frontend_ade/viewer'].kill_ports.assert_called_once_with()
             order = list(starts)
-            self.assertEqual(order.index('frontend_ade/aidiy_navi') + 1, order.index('frontend_ade/aidiy_term'))
+            self.assertLess(order.index('frontend_ade/aidiy_navi'), order.index('frontend_ade/aidiy_term'))
+            self.assertLess(order.index('frontend_ade/aidiy_git'), order.index('frontend_ade/aidiy_term'))
             starts['frontend_ade/aidiy_navi'].kill_ports.return_value = False
             with self.assertRaises(RuntimeError):
                 cleanup.stop_all_services({'ade': False})

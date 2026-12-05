@@ -45,6 +45,7 @@ class EditEnabledTests(unittest.TestCase):
         watcher = Mock()
         watcher.実行条件再計算.return_value = ""
         ns = {"tasks_db": db, "tasks_watcher": watcher, "logger": Mock(),
+              "依頼保護検査": Mock(), "保護エラー": type("保護エラー", (ValueError,), {}),
               "_モデル3種": lambda *_: {"TASK_AI_MODEL_"+p: "auto" for p in ("plan", "do", "check")},
               "_OK": lambda *a: ("OK", a), "_NG": lambda *a: ("NG", a)}
         exec(compile(ast.Module(body=[fn], type_ignores=[]), str(path), "exec"), ns)
@@ -59,6 +60,7 @@ class EditEnabledTests(unittest.TestCase):
             self.fail("APIに非同期待機が追加されたため試験方法の更新が必要")
         finally:
             coroutine.close()
+        ns["依頼保護検査"].assert_called_once_with("test", "試験")
         return flags, current, db
 
     def test_reenable_after_bulk_disable_enables_details(self):

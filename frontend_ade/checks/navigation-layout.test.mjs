@@ -90,10 +90,10 @@ test('おすすめプロンプトはAI本文をそのまま表示し機械的な
  const alert=walk(section).find(node=>hasClass(node,'navigation-copy-error'));assert.equal(attr(alert,'role'),'alert');
 });
 
-test('転記ボタンは見出しのすぐ右で共通の「Codeへ」ラベルを使う',()=>{
+test('HUBの実行操作と切り分けて、転記には共通の「Codeへ」ラベルを使う',()=>{
  const nodes=walk(baseParse(descriptor.template.content)),row=nodes.find(node=>hasClass(node,'navigation-prompt-actions'));
- const children=elements(row);assert.equal(children[0].tag,'h2');assert.equal(children[1].children[0].content,'Codeへ');
- assert.equal(children[1].props.find(p=>p.type===7&&p.name==='if').exp.content,'nextItem');
+ const children=elements(row);assert.equal(children[0].tag,'h2');const handoff=children.find(node=>hasClass(node,'navigation-handoff'));assert.equal(handoff.children[0].content,'Codeへ');
+ assert.equal(handoff.props.find(p=>p.type===7&&p.name==='if').exp.content,'nextItem');
  const dialog=nodes.find(node=>node.tag==='DraftHandoffDialog');assert.ok(dialog);assert.match(source,/:insert-draft="draftActions.insertDraft"/);assert.match(source,/:load-targets="draftActions.loadTargets"/);
  assert.doesNotMatch(source,/postMessage|BroadcastChannel|localStorage/);
 });

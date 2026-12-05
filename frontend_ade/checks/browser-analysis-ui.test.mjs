@@ -4,6 +4,8 @@
 // See LICENSE for full terms. Thank you for keeping the rules.
 // https://github.com/monjyu1101/AiDiy2027
 import test from 'node:test';
+import * as contentChange from '../src/components/ブラウザ/ブラウザ内容変更.js';
+import * as foldTone from '../src/components/共通表示/内容変更折畳配色.js';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
@@ -35,7 +37,7 @@ function fixture(type='dialog',props={context},options={}){
  vm.runInNewContext(transformSync(script.content+'\n'+template.code+'\ncomponent.render=render;module.exports=component;',{format:'cjs'}).code,{module,console,URLSearchParams,AbortController,AbortSignal,Date,
   fetch:(url,init)=>{const pending=deferred();requests.push({url,init,...pending});return pending.promise;},setTimeout:fn=>{const id=next++;timers.set(id,fn);return id;},clearTimeout:id=>timers.delete(id),
   window:{aidiyWindow:api},document:{documentElement:{classList:{add(){},remove(){}}}},requestAnimationFrame:()=>1,cancelAnimationFrame(){},ResizeObserver:class{observe(){}disconnect(){}},
-  require:id=>id.endsWith('/ブラウザ解析状態.js')?statusTools:id==='./URL表示.js'?addresses:id==='vue'?{...vue,withDirectives:node=>node,onMounted:fn=>mounted.push(fn),onBeforeUnmount:fn=>unmounted.push(fn)}:{},
+  require:id=>id==='./ブラウザ内容変更.js'?contentChange:id.endsWith('/内容変更折畳配色.js')?foldTone:id.endsWith('/ブラウザ解析状態.js')?statusTools:id==='./URL表示.js'?addresses:id==='vue'?{...vue,withDirectives:node=>node,onMounted:fn=>mounted.push(fn),onBeforeUnmount:fn=>unmounted.push(fn)}:{},
  });
  const state=module.exports.setup(props,{expose(){},emit:(...args)=>emitted.push(args)});
  if(type==='dialog')state.dialog.value={showModal(){},close(){}};
@@ -239,6 +241,12 @@ for(const standalone of [false,true])for(const headerOnly of [false,true])test(`
   f.state.infoTabId.value='tab-test';assert.equal(nodes(f.render()).find(n=>n.props?.class==='browser-connection-target').props.value,'session="aidiy_browser test" ,tab_id="tab-test", title="Example"');
   assert.equal(rendered.find(n=>n.type==='input').props.disabled,false);
   for(const label of ['戻る','進む'])assert.equal(rendered.find(n=>n.props?.['aria-label']===label).props.disabled,false);
-  const windowTools=nodes({children:bar.children['window-tools']()});assert.equal(windowTools.filter(n=>n.type==='button').length,3,'通常の表示サイズ・全画面操作は維持');
+  const windowTools=nodes({children:bar.children['window-tools']()});
+  const sizes=windowTools.find(n=>n.props?.class==='browser-window-sizes');
+  assert.deepEqual(Array.from(sizes.children,n=>n.children),['FHD','縦表示','F11'],'通常の表示サイズ・全画面操作は維持');
+  for(const label of ['縮小','拡大'])assert.equal(windowTools.find(n=>n.props?.['aria-label']===label).props.disabled,false);
+  const zoom=windowTools.find(n=>n.type==='select'&&n.props?.['aria-label']==='ズーム倍率');
+  assert.equal(zoom.props.disabled,false);
+  assert.deepEqual(nodes(zoom).filter(n=>n.type==='option').map(n=>n.props.value),Array.from({length:11},(_,i)=>50+i*10));
  }
 });

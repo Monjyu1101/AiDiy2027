@@ -4,6 +4,8 @@
 // See LICENSE for full terms. Thank you for keeping the rules.
 // https://github.com/monjyu1101/AiDiy2027
 import test from 'node:test';
+import * as contentChange from '../src/components/ブラウザ/ブラウザ内容変更.js';
+import * as foldTone from '../src/components/共通表示/内容変更折畳配色.js';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
@@ -20,7 +22,7 @@ function fixture(headerOnly=false,response){
  const script=compileScript(descriptor,{id:'element-ui',genDefaultAs:'component'}),template=compileTemplate({source:descriptor.template.content,filename:'Browser.vue',id:'element-ui',compilerOptions:{bindingMetadata:script.bindings}});assert.deepEqual(template.errors,[]);
  const api={onBrowserChanged:fn=>{listeners.changed=fn;return()=>delete listeners.changed;},onBrowserElementSelected:fn=>{listeners.selected=fn;return()=>delete listeners.selected;},browserAction:async(name,value)=>{calls.push({name,value});if(response&&name==='open-draft')return response();return ['draft','element-draft'].includes(name)?{ok:true,request:name==='element-draft'?request:{...request,browserElementId:undefined,selection:false}}:{ok:true,url:request.path,available:true};},insertDraft:async value=>{sent.push(value);return{ok:true};}};
  const module={exports:{}};
- vm.runInNewContext(transformSync(script.content+'\n'+template.code+'\ncomponent.render=render;module.exports=component;',{format:'cjs'}).code,{module,console,window:{aidiyWindow:api},document:{documentElement:{classList:{add(){},remove(){}}}},requestAnimationFrame:()=>1,cancelAnimationFrame(){},ResizeObserver:class{observe(){}disconnect(){}},require:id=>id==='./ブラウザ解析状態.js'?{...analysisStatus,createBrowserAnalysisStatus:()=>({setPage(){},refresh(){},dispose(){}})}:id==='./URL表示.js'?addresses:id==='vue'?{...vue,withDirectives:node=>node,onMounted:fn=>mounted.push(fn),onBeforeUnmount:fn=>unmounted.push(fn)}:{}});
+ vm.runInNewContext(transformSync(script.content+'\n'+template.code+'\ncomponent.render=render;module.exports=component;',{format:'cjs'}).code,{module,console,window:{aidiyWindow:api},document:{documentElement:{classList:{add(){},remove(){}}}},requestAnimationFrame:()=>1,cancelAnimationFrame(){},ResizeObserver:class{observe(){}disconnect(){}},require:id=>id==='./ブラウザ内容変更.js'?contentChange:id.endsWith('/内容変更折畳配色.js')?foldTone:id==='./ブラウザ解析状態.js'?{...analysisStatus,createBrowserAnalysisStatus:()=>({setPage(){},refresh(){},dispose(){}})}:id==='./URL表示.js'?addresses:id==='vue'?{...vue,withDirectives:node=>node,onMounted:fn=>mounted.push(fn),onBeforeUnmount:fn=>unmounted.push(fn)}:{}});
  const props={standalone:true,headerOnly},state=module.exports.setup(props,{expose(){}});for(const fn of mounted)fn();
  return{state,calls,sent,listeners,render:()=>module.exports.render({},[],props,vue.proxyRefs(state),{},{}),dispose:()=>unmounted.forEach(fn=>fn())};
 }

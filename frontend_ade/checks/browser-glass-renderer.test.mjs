@@ -4,6 +4,8 @@
 // See LICENSE for full terms. Thank you for keeping the rules.
 // https://github.com/monjyu1101/AiDiy2027
 import test from 'node:test';
+import * as contentChange from '../src/components/ブラウザ/ブラウザ内容変更.js';
+import * as foldTone from '../src/components/共通表示/内容変更折畳配色.js';
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
 import {EventEmitter} from 'node:events';
@@ -41,7 +43,7 @@ for(const headerOnly of [false,true])test(`Browserすりガラス: ${headerOnly?
  vm.runInNewContext(transformSync(script.content+'\nmodule.exports=component;',{format:'cjs'}).code,{
   module,console,requestAnimationFrame:()=>1,cancelAnimationFrame(){},ResizeObserver:class{observe(){}disconnect(){}},document:{documentElement:{classList:{add:value=>classes.add(value),remove:value=>classes.delete(value)}}},
   window:{aidiyWindow:{onBrowserChanged:()=>()=>{},browserAction:async(name,value)=>{actions.push([name,value]);return name==='capture'?{ok:true,path:'temp/input/browser.png',message:'撮影しました。'}:{ok:true,url:'about:blank',fullscreen:headerOnly,available:true};},onBrowserHeaderFrame(fn){frameHandler=fn;return()=>{frameStops++;};},onBrowserHeaderGlass(){glassSubscriptions++;return()=>{};}}},
-  require:id=>id==='./ブラウザ解析状態.js'?analysisTools:id==='./URL表示.js'?addressTools:id==='vue'?{...vue,onMounted:fn=>mounted.push(fn),onBeforeUnmount:fn=>unmounted.push(fn)}:{},
+  require:id=>id==='./ブラウザ内容変更.js'?contentChange:id.endsWith('/内容変更折畳配色.js')?foldTone:id==='./ブラウザ解析状態.js'?analysisTools:id==='./URL表示.js'?addressTools:id==='vue'?{...vue,onMounted:fn=>mounted.push(fn),onBeforeUnmount:fn=>unmounted.push(fn)}:{},
  });
  const state=module.exports.setup({headerOnly},{expose(){}});mounted.forEach(fn=>fn());await Promise.resolve();
  assert.equal(glassSubscriptions,0);assert.equal(classes.has('browser-header-document'),headerOnly);

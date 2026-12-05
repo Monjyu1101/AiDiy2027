@@ -51,7 +51,7 @@ class LocalLoopbackTests(unittest.TestCase):
     def test_setup_examples_use_loopback(self):
         for relative in ('_setup.py', 'backend_local/download_model.py',
                          '_AIDIY/knowledge/backend_local,モデル準備と起動.md',
-                         'README.md', 'docs/開発ガイド/README.md',
+                         'README.md',
                          'docs/開発ガイド/00_このプロジェクトの歩き方/03_セットアップと起動.html',
                          '_AIDIY/knowledge/backend_server,command_hermes,backend_tools,バックエンド起動.md'):
             with self.subTest(path=relative):

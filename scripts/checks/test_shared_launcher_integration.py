@@ -1,6 +1,6 @@
 # COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
 # Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE for full terms.
-"""通常登録の15コマンドが旧共有bin優先でも同じ配置元を起動する回帰。"""
+"""通常登録の16コマンドが旧共有bin優先でも同じ配置元を起動する回帰。"""
 import base64
 from contextlib import contextmanager, ExitStack
 import importlib.util
@@ -60,7 +60,7 @@ class SharedLauncherIntegration(unittest.TestCase):
                 'live': 'frontend_ade/host/aidiy_live/launch.mjs',
             }
             entries.update({name: 'frontend_ade/' + ('viewer' if name == 'ade' else 'aidiy_' + name) + '/launch.mjs'
-                            for name in ('ade', 'term', 'browser', 'navi', 'task', 'team', 'cpu')})
+                            for name in ('ade', 'term', 'browser', 'navi', 'task', 'team', 'git', 'cpu')})
             for relative in entries.values():
                 script = checkout / relative; script.parent.mkdir(parents=True, exist_ok=True)
                 script.write_text('// fixture', encoding='utf-8')
@@ -90,16 +90,16 @@ class SharedLauncherIntegration(unittest.TestCase):
         self.assertTrue(modules['diag'].setup(desktop=False))
         self.assertTrue(modules['avatar'].install_standalone_launcher())
         self.assertTrue(modules['hermes'].install_standalone_launcher())
-        # 通常ADE setupと同じ一括登録。内部はregister_path=Falseで9コマンドを生成。
+        # 通常ADE setupと同じ一括登録。内部はregister_path=Falseで10コマンドを生成。
         self.assertTrue(modules['ade'].register_launchers(modules['host']))
         modules['discord'].install_launcher(modules['diag'].THIS_DIR.parent / 'frontend_channels/discord')
         modules['slack'].install_launcher(modules['diag'].THIS_DIR.parent / 'frontend_channels/slack')
 
-    def test_all_fifteen_shared_first_launchers_refresh_twice(self):
+    def test_all_sixteen_shared_first_launchers_refresh_twice(self):
         for windows in (False, True):
             with self.subTest(windows=windows), self.fixture(windows) as (modules, checkout, shared, entries, paths, _, stack):
                 self.register_all(modules)
-                self.assertEqual(len(paths), 15)
+                self.assertEqual(len(paths), 16)
                 original = {name: path.read_bytes() for name, path in paths.items()}
                 for name, path in paths.items():
                     if name == 'hermes':
@@ -140,6 +140,7 @@ class SharedLauncherIntegration(unittest.TestCase):
                 stack.enter_context(patch('scripts.local_git_setup.ensure_local_git', return_value=('existing', 'fixture')))
                 stack.enter_context(patch.object(root, '_load_folder_module', return_value=diag))
                 stack.enter_context(patch.object(root, 'setup_channels', return_value=[]))
+                stack.enter_context(patch.object(root, 'setup_codex_launcher', return_value=True))
                 stack.enter_context(patch.object(root, 'remove_folder_import_caches'))
                 stack.enter_context(patch.object(root, 'run_diag_headless', return_value=True))
                 stack.enter_context(patch.object(root.time, 'sleep'))

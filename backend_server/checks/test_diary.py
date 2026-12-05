@@ -351,7 +351,10 @@ class 日誌Tests(unittest.TestCase):
 
         with database.SessionLocal() as db:
             init_C採番_data(db)
-        self.assertEqual(set(inspect(database.engine).get_table_names()), {"C利用者", "C権限", "C採番", "A会話履歴"})
+        ハブテーブル = {"Aハブ_管理", "Aハブ_窓", "Aハブ_依頼", "Aハブ_確保", "Aハブ_掲示"}
+        self.assertEqual(set(inspect(database.engine).get_table_names()),
+                         {"C利用者", "C権限", "C採番", "A会話履歴"} | ハブテーブル)
+        self.assertTrue(ハブテーブル.isdisjoint(inspect(database.apps_engine).get_table_names()))
         self.assertIn("T配車", inspect(database.apps_engine).get_table_names())
         self.assertNotIn("C採番", inspect(database.apps_engine).get_table_names())
         self.assertNotIn("C利用者", inspect(database.apps_engine).get_table_names())

@@ -31,10 +31,13 @@ function fixture(opened, browser = true, desktopFailure = false) {
     './viewer/launch-options.mjs': { projectFolder: () => '/fixture', useBrowser: () => browser, electronExecutable: () => 'fixture-electron' },
     './host/scripts/launch-project.mjs': { ウィンドウ: size, ブラウザで開く: async (_url, value) => { browserOptions = value; openCalls++; return opened; } },
     './デスクトップ/desktop-process.mjs': { spawnDesktop(_executable,_args,{env}) { desktopEnv=env;desktopArgs=_args;const child=new EventEmitter();child.kill=()=>{};queueMicrotask(()=>desktopFailure?child.emit('error',Error('Electron unavailable')):child.emit('message',{windowShown:true}));return child; } },
+    './デスクトップ/ナビハブ通信.cjs': { attachNavigationHubServer: () => () => {} },
     './デスクトップ/project-profile.cjs': { projectIdentity: value => ({ path: value }) },
   };
   let source = readFileSync(new URL('../launch.mjs', import.meta.url), 'utf8');
   source = source.slice(0, source.indexOf('if(process.argv[1]'));
+  // VM内のESM遅延ロードも他の外部依存と同じfixtureへ向ける。
+  source = source.replace("import('./server.mjs')", "Promise.resolve(require('./server.mjs'))");
   const module = { exports: {} };
   vm.runInNewContext(transformSync(source, { format: 'cjs', define: { 'import.meta.url': JSON.stringify(new URL('../launch.mjs', import.meta.url).href) } }).code,
     { module, exports: module.exports, process, URL, queueMicrotask, setTimeout, clearTimeout, console: { log() {}, warn() {} }, require: id => { if (!(id in modules)) throw Error(id); return modules[id]; } });

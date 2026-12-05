@@ -96,7 +96,7 @@ class LifecycleResultsTests(unittest.TestCase):
                 patch.object(cleanup, 'cleanup_stop_request', return_value=contextlib.nullcontext()), \
                 patch.object(cleanup, 'execute_cleanup', return_value=False):
             with self.assertRaises(SystemExit) as result:
-                cleanup.main()
+                cleanup.main([])
             self.assertEqual(result.exception.code, 1)
 
     def test_build_metadata_warning_does_not_refuse_old_or_unknown_node(self):

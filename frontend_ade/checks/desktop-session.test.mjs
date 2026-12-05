@@ -77,8 +77,10 @@ test('Electron IPC: 同じメインフレーム・正確なURLだけを信用し
 
 function launchFixture(running=new Set(),occupied=new Set()){
  const source=readFileSync(new URL('../desktop.cjs',import.meta.url),'utf8');
- const body=source.slice(source.indexOf(' async function openApp(event,type,displayId){'),source.indexOf(" const {createLayoutManager}=require('./デスクトップ/配置保存.cjs');"))
-  .replace("const {startDevelopment}=await import('./server.mjs');","const {startDevelopment}=testServer;");
+ const start=source.indexOf(' async function openApp('),end=source.indexOf(" const {createLayoutManager}=require('./デスクトップ/配置保存.cjs');");
+ assert.ok(start>=0&&end>start,'起動ハンドラを読み取れる');
+ const body=source.slice(start,end).replace("import('./server.mjs')","Promise.resolve(testServer)");
+ assert.notEqual(body,source.slice(start,end),'サーバー起動を隔離する');
  const windows=new Map(),state={...valid,project:{...valid.project}},starts=[],created=[],focused=[],closed=[];let launch,hold;
  const owner={kind:'ade',window:{isDestroyed:()=>false},revision:0,pending:new Map()},viewer={kind:'viewer',owner,linkKey:'online:10',window:{isDestroyed:()=>false}};
  const avatar={active:false,calls:[],open:async(record,path)=>{avatar.active=true;avatar.calls.push(path);await hold;return{ok:true};}};

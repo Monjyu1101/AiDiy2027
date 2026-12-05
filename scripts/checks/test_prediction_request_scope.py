@@ -31,6 +31,8 @@ def load():
                _CLI_MARKER='[[PREDICTION]]', _CLI_INSTRUCTION='readonly', _SYSTEM_INSTRUCTION='predict',
                normalize_project_path=lambda p: str(Path(p)) if p and Path(p).is_absolute() else None,
                AI実行オプション=types.SimpleNamespace(読取専用予測=lambda: 'readonly'))
+    env['保護文字列'] = Mock(return_value=[])
+    env['伏せ字'] = Mock(side_effect=lambda content, values: content.replace(values[0], '[保護]'))
     env['read_prediction_history'] = Mock(return_value=[dict(role='user',turn_id=1,content='rename file')])
     env['database_path'] = Mock(return_value=Path('fixture-core.db'))
     exec(compile(ast.Module(body=nodes,type_ignores=[]),str(SOURCE),'exec'),env)
