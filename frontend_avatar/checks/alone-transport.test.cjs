@@ -46,7 +46,7 @@ test('fresh header only for trusted main frame; redirects blocked; CORS isolated
   hooks.onHeadersReceived({ id: 3, statusCode: 200 }, value => result = value)
   assert.deepEqual(Object.keys(result), [])
 })
-test('credential rotation, expiry, config mismatch and symlink reject using temporary fixtures', () => {
+test('credential rotation, expiry, config mismatch and symlink reject using temporary fixtures', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'avatar-auth-fixture-'))
   try {
     fs.mkdirSync(path.join(root, '_config'))
@@ -61,7 +61,11 @@ test('credential rotation, expiry, config mismatch and symlink reject using temp
     assert.throws(() => readInternalAuthorization('http://127.0.0.1:9999', root))
     write('synthetic-fixture-token-two', true)
     assert.throws(() => readInternalAuthorization(base, root))
-    fs.unlinkSync(file); fs.symlinkSync(path.join(root, '_config/AiDiy_key.json'), file)
-    assert.throws(() => readInternalAuthorization(base, root))
+    await t.test('file symlink rejection', child => {
+      fs.unlinkSync(file);
+      try { fs.symlinkSync(path.join(root, '_config/AiDiy_key.json'), file) }
+      catch(error){if(process.platform==='win32'&&error.code==='EPERM'){child.skip('Windowsのファイルsymlink作成権限なし');return;}throw error;}
+      assert.throws(() => readInternalAuthorization(base, root))
+    })
   } finally { fs.rmSync(root, { recursive: true, force: true }) }
 })

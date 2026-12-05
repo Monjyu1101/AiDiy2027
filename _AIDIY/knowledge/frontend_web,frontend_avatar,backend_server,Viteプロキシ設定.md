@@ -61,7 +61,7 @@ proxy: {
 | `backend_local/local_main.py` | 8096 |
 | `backend_tools/tools_main.py` | 8095 |
 
-Task / Team は `frontend_ade` の独立アプリが担当します。接続・内部認証は [Vue共通画面変更手順](./frontend_ade,Vue共通画面変更手順.md) を参照し、Web / Avatar に旧プロキシを復活させないでください。
+Task / Team は `frontend_aide` の独立アプリが担当します。接続・内部認証は [Vue共通画面変更手順](./frontend_aide,Vue共通画面変更手順.md) を参照し、Web / Avatar に旧プロキシを復活させないでください。
 
 ## ポート変更時の手順
 1. `frontend_web/vite.config.ts` または `frontend_avatar/vite.config.mts` の `server.port` を更新する。

@@ -13,7 +13,7 @@ import {join} from 'node:path';
 import {spawn,execFileSync} from 'node:child_process';
 import {createAppLauncher,アプリタスク,タスク一覧} from '../diag/起動/アプリ起動.mjs';
 import {createServer} from '../diag/diag_main.mjs';
-import draftBridge from '../../frontend_ade/デスクトップ/下書き共有.cjs';
+import draftBridge from '../../frontend_aide/デスクトップ/下書き共有.cjs';
 
 async function fixture(t,{getLaunchDisplay}={}){
  const root=await mkdtemp(join(tmpdir(),'diag-app-test-')),project=join(root,'日本語 空白 project');await mkdir(project);
@@ -26,26 +26,26 @@ async function fixture(t,{getLaunchDisplay}={}){
 test('unconfigured channel apps hidden; missing/relative/file/unknown inputs never launch or check tasks',async t=>{
  const f=await fixture(t);let reads=0;
  const manager=createAppLauncher({chromeInstalled:async()=>true,root:f.root,portStatusFn:async()=>({対象:[]}),taskTeamStatus:async()=>({利用可能:false}),tasks:async()=>{reads++;return [];}});
- assert.deepEqual((await manager.catalog()).対象.map(x=>x.id),['avatar','task','team','git','ade','cpu','navi','term','code','live','chrome','browser']);
- for(const id of ['cpu','avatar','ade','term','code','live','discord'])for(const path of ['',undefined,'relative',join(f.root,'missing')])await assert.rejects(manager.launch(id,path),{status:400});
+ assert.deepEqual((await manager.catalog()).対象.map(x=>x.id),['avatar','task','team','git','aide','hub','cpu','navi','term','code','live','chrome','browser']);
+ for(const id of ['cpu','avatar','aide','term','code','live','discord'])for(const path of ['',undefined,'relative',join(f.root,'missing')])await assert.rejects(manager.launch(id,path),{status:400});
  await writeFile(join(f.root,'file'),'x');await assert.rejects(manager.launch('avatar',join(f.root,'file')),{status:400});
  await assert.rejects(manager.launch('arbitrary-command',f.project),{status:400});assert.equal(reads,0);
 });
 test('project argument/cwd remain exact; Avatar retains app base; detached logs and no IPC ownership',async t=>{
  const f=await fixture(t);
- for(const id of ['cpu','avatar','ade','term','code','live','discord']){
+ for(const id of ['cpu','avatar','aide','term','code','live','discord']){
   assert.equal((await f.manager.launch(id,f.project)).受付,true);
   const call=f.calls.at(-1);assert.equal(call.options.cwd,id==='avatar'?f.root:f.project);
   assert.equal(call.options.detached,true);assert.equal(call.options.shell,false);assert.equal(call.options.windowsHide,true);assert.equal(call.options.stdio[0],'ignore');assert.equal(call.options.stdio.includes('ipc'),false);assert.equal(call.child.unreferenced,true);
   if(id==='discord')assert.equal(call.args[0],join(f.root,'frontend_channels','discord','panel','launch.mjs'));
   if(id==='avatar'){assert.equal(call.command,process.execPath);assert.equal(call.args.at(-1),join(f.root,'frontend_avatar','launch.mjs'));}
-  else {assert.equal(call.args[call.args.indexOf('--project')+1],f.project);assert.equal(call.args.includes('--new-window'),['ade','term','code'].includes(id));}
+  else {assert.equal(call.args[call.args.indexOf('--project')+1],f.project);assert.equal(call.args.includes('--new-window'),['aide','term','code'].includes(id));}
  }
  assert.equal(f.calls.length,7);
 });
-test('singleton checks run only on click, block existing tasks, permit ADE/Term/Code repeats and serialize races',async t=>{
+test('singleton checks run only on click, block existing tasks, permit AIDE/Term/Code repeats and serialize races',async t=>{
  const f=await fixture(t);let reads=0,calls=0,release;
- const tasks=[{command:'python "C:/AiDiy/frontend_avatar/_start.py"'},{command:'electron "C:/AiDiy/frontend_ade/desktop.cjs" --app live'},{command:'node "/a/frontend_channels/discord/src/web-server.ts"'}];
+ const tasks=[{command:'python "C:/AiDiy/frontend_avatar/_start.py"'},{command:'electron "C:/AiDiy/frontend_aide/desktop.cjs" --app live'},{command:'node "/a/frontend_channels/discord/src/web-server.ts"'}];
  const manager=createAppLauncher({chromeInstalled:async()=>true,root:f.root,portStatusFn:async()=>({対象:[]}),taskTeamStatus:async()=>({利用可能:false}),linkedLiveRunning:async()=>false,tasks:async()=>{reads++;return tasks;},spawnFn(){calls++;throw Error();}});
  manager.catalog();assert.equal(reads,0);
  for(const id of ['avatar','live','discord'])assert.equal((await manager.launch(id,f.project)).起動済み,true);
@@ -53,34 +53,34 @@ test('singleton checks run only on click, block existing tasks, permit ADE/Term/
  const racing=createAppLauncher({chromeInstalled:async()=>true,linkedLiveRunning:async()=>false,tasks:()=>new Promise(resolve=>{release=resolve;})});
  const one=racing.launch('live',f.project);while(!release)await new Promise(resolve=>setImmediate(resolve));
  await assert.rejects(racing.launch('live',f.project),{status:409});release(tasks);await one;
- for(const id of ['ade','term','code']){await f.manager.launch(id,f.project);await f.manager.launch(id,f.project);}
+ for(const id of ['aide','term','code']){await f.manager.launch(id,f.project);await f.manager.launch(id,f.project);}
  assert.equal(f.calls.length,6);assert.equal(reads,3);
 });
 test('Windows/macOS/Linux task entries and legacy Live match without matching other apps or tests',()=>{
  for(const command of ['python "C:\\work space\\frontend_avatar\\_start.py"','/usr/bin/python3 /home/x/frontend_avatar/_start.py','/Applications/Electron.app/Contents/MacOS/Electron /work/frontend_avatar/dist-electron/main.js'])assert.equal(アプリタスク('avatar',{command}),true,command);
- for(const command of ['electron "C:\\x\\frontend_ade\\desktop.cjs" --app live','node /work/frontend_ade/launch.mjs --app live --project /tmp/a','node /work/frontend_ade/host/aidiy_live/launch.mjs'])assert.equal(アプリタスク('live',{command}),true,command);
+ for(const command of ['electron "C:\\x\\frontend_aide\\desktop.cjs" --app live','node /work/frontend_aide/launch.mjs --app live --project /tmp/a','node /work/frontend_aide/host/aidiy_live/launch.mjs'])assert.equal(アプリタスク('live',{command}),true,command);
  for(const command of ['electron /work/frontend_channels/discord/panel/desktop.cjs','node --import /loader.mjs /work/frontend_channels/discord/src/web-server.ts'])assert.equal(アプリタスク('discord',{command}),true,command);
- for(const command of ['electron /work/frontend_ade/desktop.cjs --app code','node --test /work/frontend_ade/host/aidiy_live/launch.mjs','node -e "frontend_avatar/_start.py"','editor /work/project.txt'])for(const id of ['avatar','live','discord'])assert.equal(アプリタスク(id,{command}),false,command);
+ for(const command of ['electron /work/frontend_aide/desktop.cjs --app code','node --test /work/frontend_aide/host/aidiy_live/launch.mjs','node -e "frontend_avatar/_start.py"','editor /work/project.txt'])for(const id of ['avatar','live','discord'])assert.equal(アプリタスク(id,{command}),false,command);
 });
-test('Task / Team / CPUはADE側の起動枠または単独版を見つけたらDiagから追加起動しない',async t=>{
+test('Task / Team / CPUはAIDE側の起動枠または単独版を見つけたらDiagから追加起動しない',async t=>{
  const f=await fixture(t);
  for(const id of ['task','team','cpu']){
   for(const occupied of [true,false]){
    const manager=createAppLauncher({root:f.root,taskTeamStatus:async()=>({利用可能:true}),appSlotInUse:async()=>occupied,
-    tasks:async()=>{assert.equal(occupied,false);return[{command:`electron "${join(f.root,'frontend_ade','desktop.cjs')}" --app ${id}`}];},spawnFn:()=>assert.fail('起動済みのアプリを生成した')});
+    tasks:async()=>{assert.equal(occupied,false);return[{command:`electron "${join(f.root,'frontend_aide','desktop.cjs')}" --app ${id}`}];},spawnFn:()=>assert.fail('起動済みのアプリを生成した')});
    assert.equal((await manager.launch(id,f.project)).起動済み,true);
   }
  }
 });
-test('DiagはAvatarとLiveを独立に判定し、ADE連携Liveも稼働中として扱う',async t=>{
+test('DiagはAvatarとLiveを独立に判定し、AIDE連携Liveも稼働中として扱う',async t=>{
  const f=await fixture(t),directory=join(f.root,'links'),window={isDestroyed:()=>false};
- const owner={kind:'ade',window,pending:new Map()},records=new Map([['ade',owner]]);
+ const owner={kind:'aide',window,pending:new Map()},records=new Map([['aide',owner]]);
  const bridge=await draftBridge.createSharedDraftBridge({directory,records});
  let avatar=false,soloLive=false;const launched=[];
  const manager=createAppLauncher({root:f.root,linkedLiveRunning:()=>draftBridge.linkedLiveRunning(directory),
   tasks:async()=>[
    ...(avatar?[{command:'node /work/frontend_avatar/launch.mjs'}]:[]),
-   ...(soloLive?[{command:'electron /work/frontend_ade/desktop.cjs --app live'}]:[]),
+   ...(soloLive?[{command:'electron /work/frontend_aide/desktop.cjs --app live'}]:[]),
   ],
   spawnFn(_command,args){
    launched.push(args.includes('--app')?'live':'avatar');
@@ -123,7 +123,7 @@ test('authenticated API rejects arbitrary commands/methods/oversized payloads',a
  const base=`http://127.0.0.1:${server.address().port}/`,headers={Authorization:'Bearer fixture','Content-Type':'application/json'};
  assert.equal((await fetch(base+'api/アプリ起動')).status,401);
  assert.equal((await fetch(base+'api/アプリ起動',{headers})).status,200);
- for(const id of ['cpu','avatar','ade','term','code','live','discord']){
+ for(const id of ['cpu','avatar','aide','term','code','live','discord']){
   const response=await fetch(base+`AiDiy_${id}.png`);assert.equal(response.status,200);assert.equal(response.headers.get('content-type'),'image/png');
   assert.deepEqual(Buffer.from(await response.arrayBuffer()),await readFile(new URL(`../diag/ui/components/アプリ起動/アイコン/AiDiy_${id}.png`,import.meta.url)));
  }
@@ -133,8 +133,8 @@ test('authenticated API rejects arbitrary commands/methods/oversized payloads',a
  const response=await fetch(base+'api/アプリ起動/開始',{method:'POST',headers,body:JSON.stringify({対象:'term',フォルダ:f.project})});assert.equal(response.status,202);assert.equal(f.calls.length,1);
 });
 test('real detached app survives Diag server shutdown and inherits chosen cwd',async t=>{
- const f=await fixture(t);await mkdir(join(f.root,'frontend_ade'));const marker=join(f.root,'alive.json');
- await writeFile(join(f.root,'frontend_ade','launch.mjs'),`import{writeFileSync}from'node:fs';setInterval(()=>writeFileSync(${JSON.stringify(marker)},JSON.stringify({cwd:process.cwd(),pid:process.pid,time:Date.now()})),50);`);
+ const f=await fixture(t);await mkdir(join(f.root,'frontend_aide'));const marker=join(f.root,'alive.json');
+ await writeFile(join(f.root,'frontend_aide','launch.mjs'),`import{writeFileSync}from'node:fs';setInterval(()=>writeFileSync(${JSON.stringify(marker)},JSON.stringify({cwd:process.cwd(),pid:process.pid,time:Date.now()})),50);`);
  let child;const manager=createAppLauncher({chromeInstalled:async()=>true,root:f.root,spawnFn:(...args)=>(child=spawn(...args))});
  const server=createServer({token:'fixture',appLauncher:manager,modelTrials:{close(){}},startManager:{close(){}}});await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  try{
@@ -182,7 +182,7 @@ test('configured ../ and relative folders resolve against backend_server for val
 test('Navi is between Browser and Code and launches only selected project in a separate window',async t=>{
  const {起動項目を整列,アプリアイコン}=await import('../diag/ui/components/アプリ起動/アプリアイコン.mjs');const f=await fixture(t);
  const items=起動項目を整列((await f.manager.catalog()).対象);assert.equal(items.findIndex(x=>x.id==='browser')+1,items.findIndex(x=>x.id==='navi'));assert.equal(items.findIndex(x=>x.id==='navi')+1,items.findIndex(x=>x.id==='code'));assert.equal(items.find(x=>x.id==='navi').名前,'Navi');assert.equal(アプリアイコン.navi,'AiDiy_navi.png');
- await f.manager.launch('navi',f.project);assert.deepEqual(f.calls[0].args,[join(f.root,'frontend_ade','launch.mjs'),'--app','navi','--project',f.project,'--new-window']);assert.equal(f.calls[0].options.cwd,f.project);
+ await f.manager.launch('navi',f.project);assert.deepEqual(f.calls[0].args,[join(f.root,'frontend_aide','launch.mjs'),'--app','navi','--project',f.project,'--new-window']);assert.equal(f.calls[0].options.cwd,f.project);
 });
 
 test('Discord detection uses its sibling directory on Windows and POSIX',()=>{
@@ -202,7 +202,7 @@ test('CPUだけにDiagの実画面を渡し、既存の環境指定を持ち越�
  const key='AIDIY_DEVELOPMENT_DISPLAY_AREA',old=process.env[key];process.env[key]='stale';
  try{
   await f.manager.launch('cpu',f.project);assert.equal(reads,1);assert.deepEqual(JSON.parse(f.calls.at(-1).options.env[key]),area);
-  await f.manager.launch('ade',f.project);assert.equal(reads,1);assert.equal(f.calls.at(-1).options.env[key],undefined);
+  await f.manager.launch('aide',f.project);assert.equal(reads,1);assert.equal(f.calls.at(-1).options.env[key],undefined);
   const browser=await fixture(t);await browser.manager.launch('cpu',browser.project);assert.equal(browser.calls.at(-1).options.env[key],undefined);
  }finally{if(old===undefined)delete process.env[key];else process.env[key]=old;}
 });
@@ -217,9 +217,9 @@ test('Diagの画面読取失敗はCPU起動を止め、再試行できる',async
 
 test('Git recognizes a root or its direct workspace children, accepts a linked worktree, and rechecks before launch',async t=>{
  const f=await fixture(t);
- const launchEntry=join(f.root,'frontend_ade','aidiy_git','launch.mjs');
+ const launchEntry=join(f.root,'frontend_aide','aidiy_git','launch.mjs');
  assert.equal((await f.manager.gitStatus(f.project)).無効表示,'未導入');
- await mkdir(join(f.root,'frontend_ade','aidiy_git'),{recursive:true});
+ await mkdir(join(f.root,'frontend_aide','aidiy_git'),{recursive:true});
  await writeFile(launchEntry,'fixture entry');
  assert.equal((await f.manager.catalog()).対象.find(app=>app.id==='git').利用可能,false);
  assert.equal((await f.manager.gitStatus('')).無効表示,'未選択');

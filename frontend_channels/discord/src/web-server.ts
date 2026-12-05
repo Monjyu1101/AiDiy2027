@@ -18,8 +18,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Socket } from 'node:net';
 import { WebSocketServer, WebSocket } from 'ws';
 import { パネルサービス, type パネル通知 } from './接続パネル/パネル中継';
-import { 接続元許可 } from './共通連携/ADE連携';
-import instanceLock from '../../../frontend_ade/host/scripts/single-instance.cjs';
+import { 接続元許可 } from './共通連携/AIDE連携';
+import instanceLock from '../../../frontend_aide/host/scripts/single-instance.cjs';
 
 // ブラウザ版パネル（GitHub Codespaces・画面のない Linux 用）。画面は Electron 版と同じ panel/ のファイルを使い、
 // IPC の代わりに WebSocket で panel-service.ts へ中継する。接続元の確認は aidiy_code / aidiy_live と共通。

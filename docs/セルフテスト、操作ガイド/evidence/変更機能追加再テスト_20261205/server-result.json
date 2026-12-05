@@ -1,0 +1,239 @@
+{
+  "group": "server",
+  "files": [
+    "checks/test_auth_keyring.py",
+    "checks/test_avatar_session_shutdown.py",
+    "checks/test_code_agy_cli.py",
+    "checks/test_code_aidiy_codex.py",
+    "checks/test_code_common_defaults.py",
+    "checks/test_code_generated_files.py",
+    "checks/test_code_navigation_correlation.py",
+    "checks/test_code_pi_output.py",
+    "checks/test_file_preview.py",
+    "checks/test_folder_baseline.py",
+    "checks/test_gemini_agy.py",
+    "checks/test_gemini_chat_defaults.py",
+    "checks/test_input_file_storage.py",
+    "checks/test_internal_auth.py",
+    "checks/test_internal_file_access.py",
+    "checks/test_live_gemini_lifecycle.py",
+    "checks/test_live_openai_item_events.py",
+    "checks/test_openrt_free_runtime.py",
+    "checks/test_openrt_free_settings.py",
+    "checks/test_prediction_hermes_adapter.py",
+    "checks/test_prediction_model_catalog.py"
+  ],
+  "elapsedSeconds": 62.23,
+  "entries": [
+    {
+      "file": "checks/test_auth_keyring.py",
+      "exitCode": 0,
+      "elapsedSeconds": 9.11,
+      "log": "server-test_auth_keyring.log",
+      "summary": [
+        "Ran 20 tests in 7.041s",
+        "OK (skipped=2)"
+      ]
+    },
+    {
+      "file": "checks/test_avatar_session_shutdown.py",
+      "exitCode": 0,
+      "elapsedSeconds": 2.38,
+      "log": "server-test_avatar_session_shutdown.log",
+      "summary": [
+        "Ran 6 tests in 0.594s",
+        "OK"
+      ]
+    },
+    {
+      "file": "checks/test_code_agy_cli.py",
+      "exitCode": 0,
+      "elapsedSeconds": 16.45,
+      "log": "server-test_code_agy_cli.log",
+      "summary": [
+        "Ran 4 tests in 14.405s",
+        "OK"
+      ]
+    },
+    {
+      "file": "checks/test_code_aidiy_codex.py",
+      "exitCode": 0,
+      "elapsedSeconds": 1.97,
+      "log": "server-test_code_aidiy_codex.log",
+      "summary": [
+        "Ran 9 tests in 1.024s",
+        "OK"
+      ]
+    },
+    {
+      "file": "checks/test_code_common_defaults.py",
+      "exitCode": 0,
+      "elapsedSeconds": 1.78,
+      "log": "server-test_code_common_defaults.log",
+      "summary": [
+        "Ran 11 tests in 0.860s",
+        "OK"
+      ]
+    },
+    {
+      "file": "checks/test_code_generated_files.py",
+      "exitCode": 1,
+      "elapsedSeconds": 2.72,
+      "log": "server-test_code_generated_files.log",
+      "summary": [
+        "Ran 12 tests in 1.587s",
+        "FAILED (failures=10, skipped=1)"
+      ]
+    },
+    {
+      "file": "checks/test_code_navigation_correlation.py",
+      "exitCode": 0,
+      "elapsedSeconds": 2.53,
+      "log": "server-test_code_navigation_correlation.log",
+      "summary": [
+        "Ran 8 tests in 1.061s",
+        "OK"
+      ]
+    },
+    {
+      "file": "checks/test_code_pi_output.py",
+      "exitCode": 0,
+      "elapsedSeconds": 0.93,
+      "log": "server-test_code_pi_output.log",
+      "summary": [
+        "Ran 4 tests in 0.003s",
+        "OK"
+      ]
+    },
+    {
+      "file": "checks/test_file_preview.py",
+      "exitCode": 0,
+      "elapsedSeconds": 3.75,
+      "log": "server-test_file_preview.log",
+      "summary": [
+        "Ran 4 tests in 2.544s",
+        "OK"
+      ]
+    },
+    {
+      "file": "checks/test_folder_baseline.py",
+      "exitCode": 1,
+      "elapsedSeconds": 0.84,
+      "log": "server-test_folder_baseline.log",
+      "summary": [
+        "Ran 4 tests in 0.233s",
+        "FAILED (errors=1)"
+      ]
+    },
+    {
+      "file": "checks/test_gemini_agy.py",
+      "exitCode": 1,
+      "elapsedSeconds": 10.87,
+      "log": "server-test_gemini_agy.log",
+      "summary": [
+        "Ran 12 tests in 10.226s",
+        "FAILED (errors=1)"
+      ]
+    },
+    {
+      "file": "checks/test_gemini_chat_defaults.py",
+      "exitCode": 0,
+      "elapsedSeconds": 0.54,
+      "log": "server-test_gemini_chat_defaults.log",
+      "summary": [
+        "Ran 5 tests in 0.216s",
+        "OK"
+      ]
+    },
+    {
+      "file": "checks/test_input_file_storage.py",
+      "exitCode": 1,
+      "elapsedSeconds": 0.89,
+      "log": "server-test_input_file_storage.log",
+      "summary": [
+        "Ran 8 tests in 0.442s",
+        "FAILED (errors=4)"
+      ]
+    },
+    {
+      "file": "checks/test_internal_auth.py",
+      "exitCode": 1,
+      "elapsedSeconds": 1.47,
+      "log": "server-test_internal_auth.log",
+      "summary": [
+        "Ran 18 tests in 0.178s",
+        "FAILED (failures=1, skipped=1)"
+      ]
+    },
+    {
+      "file": "checks/test_internal_file_access.py",
+      "exitCode": 1,
+      "elapsedSeconds": 1.35,
+      "log": "server-test_internal_file_access.log",
+      "summary": [
+        "Ran 8 tests in 0.291s",
+        "FAILED (errors=2)"
+      ]
+    },
+    {
+      "file": "checks/test_live_gemini_lifecycle.py",
+      "exitCode": 0,
+      "elapsedSeconds": 1.66,
+      "log": "server-test_live_gemini_lifecycle.log",
+      "summary": [
+        "Ran 13 tests in 0.173s",
+        "OK"
+      ]
+    },
+    {
+      "file": "checks/test_live_openai_item_events.py",
+      "exitCode": 0,
+      "elapsedSeconds": 0.68,
+      "log": "server-test_live_openai_item_events.log",
+      "summary": [
+        "Ran 5 tests in 0.059s",
+        "OK"
+      ]
+    },
+    {
+      "file": "checks/test_openrt_free_runtime.py",
+      "exitCode": 0,
+      "elapsedSeconds": 0.47,
+      "log": "server-test_openrt_free_runtime.log",
+      "summary": [
+        "Ran 8 tests in 0.048s",
+        "OK"
+      ]
+    },
+    {
+      "file": "checks/test_openrt_free_settings.py",
+      "exitCode": 0,
+      "elapsedSeconds": 0.48,
+      "log": "server-test_openrt_free_settings.log",
+      "summary": [
+        "Ran 8 tests in 0.123s",
+        "OK"
+      ]
+    },
+    {
+      "file": "checks/test_prediction_hermes_adapter.py",
+      "exitCode": 0,
+      "elapsedSeconds": 0.96,
+      "log": "server-test_prediction_hermes_adapter.log",
+      "summary": [
+        "Ran 16 tests in 0.534s",
+        "OK"
+      ]
+    },
+    {
+      "file": "checks/test_prediction_model_catalog.py",
+      "exitCode": 0,
+      "elapsedSeconds": 0.38,
+      "log": "server-test_prediction_model_catalog.log",
+      "summary": [
+        "Ran 4 tests in 0.026s",
+        "OK"
+      ]
+    }
+  ]
+}

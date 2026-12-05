@@ -1,0 +1,76 @@
+{
+  "initial": {
+    "title": "AiDiy HUB",
+    "bounds": {
+      "x": 468,
+      "y": 113,
+      "width": 601,
+      "height": 600
+    },
+    "text": "▽\nエージェントハブ\nAiDiy HUB\n📌\nプロジェクト: project-3o5nuB\n待機\nエージェント\n0 / 0 連携\n\n参加するエージェントが\nここに並びます。\n\n＋\n\nCode・Navi内蔵Codeを\n2つ以上開いて連携します。\n\n進行中\n0\n完了\n0\n要確認\n0\n依頼の進行\nすべて\n進行中\n要確認\nエージェントをつなぐ\n\nCode・Navi内蔵Codeを開いて、連携を始めましょう。\n\nTask / Team・Term・手作業の変更は検出できません。\n連携を開始\n全停止"
+  },
+  "snapshot": {
+    "ok": true,
+    "id": "2c982a5b-e68f-47fd-a528-f8b9b49d59d2",
+    "状態": "稼働",
+    "版": 99,
+    "共有": true,
+    "自動参加": true,
+    "起動中": true,
+    "生存": 1796483232.4386837,
+    "窓": [
+      {
+        "id": "b98c31b1-1d09-4fad-8ba1-d5084a09eea0",
+        "有効": true,
+        "番号": 2,
+        "名称": "Code 2",
+        "種別": "code",
+        "provider": "codex_cli",
+        "model": "auto",
+        "会話ID": "50a1fa70-a5c8-4435-85fb-e71b501d0fa5",
+        "実行中": false,
+        "準備済": true
+      },
+      {
+        "id": "e39f7e75-ae60-4e7a-b822-bce4d7107622",
+        "有効": true,
+        "番号": 1,
+        "名称": "Navi 1",
+        "種別": "navi-code",
+        "provider": "codex_cli",
+        "model": "auto",
+        "会話ID": "bd605168-f825-46fd-9207-3e1f63744863",
+        "実行中": false,
+        "準備済": true
+      },
+      {
+        "id": "a266a4f7-7567-4f8e-ab8f-8eeceed7ddec",
+        "有効": true,
+        "番号": 1,
+        "名称": "AIDE / Code 1",
+        "種別": "code",
+        "provider": "codex_cli",
+        "model": "auto",
+        "会話ID": "9b3d6f81-2044-4886-9797-47aee8e33878",
+        "実行中": false,
+        "準備済": true
+      },
+      {
+        "id": "662c7536-967d-4e2b-a3bb-9911b57f0de2",
+        "有効": true,
+        "番号": 1,
+        "名称": "AIDE / Navi 1",
+        "種別": "navi-code",
+        "provider": "",
+        "model": "",
+        "会話ID": "a89e93be-0ade-4088-8e4c-5d8d050f5b35",
+        "実行中": false,
+        "準備済": false
+      }
+    ],
+    "依頼": [],
+    "掲示": [],
+    "enabled": false
+  },
+  "project": "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\temp\\hub-shared-desktop\\project-3o5nuB"
+}

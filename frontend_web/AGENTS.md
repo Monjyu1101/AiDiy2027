@@ -96,7 +96,7 @@ JWT token と user は `frontend_web` では `localStorage` に保存します�
 401 は Axios response interceptor でログアウト処理へ流します。
 認証延長対象は [JWT認証フロー](../_AIDIY/knowledge/backend_server,frontend_web,frontend_avatar,JWT認証フロー.md) と `src/api/client.ts` を参照してください。
 
-Task / Team は `frontend_ade` の独立アプリ `aidiy_task` / `aidiy_team` で操作し、この Web UI に画面・メニュー・API プロキシは持たせません。
+Task / Team は `frontend_aide` の独立アプリ `aidiy_task` / `aidiy_team` で操作し、この Web UI に画面・メニュー・API プロキシは持たせません。
 
 ## AI コア
 

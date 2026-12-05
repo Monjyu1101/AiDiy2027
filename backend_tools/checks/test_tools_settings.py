@@ -107,6 +107,7 @@ class SettingsTests(unittest.TestCase):
         env = {"asynccontextmanager": asynccontextmanager, "AsyncIterator": AsyncIterator,
                "FastAPI": object, "AsyncExitStack": AsyncExitStack, "MCP_MAP": {},
                "load_tools_settings": lambda: settings.load_tools_settings(self.path),
+               "tools_hub_control": SimpleNamespace(auth_token=Mock(), service=Mock()),
                "tools_decisions": SimpleNamespace(check_startup=AsyncMock(), register_tools=Mock()),
                "decisions": object(), "mcp_dj": object(), "logger": Mock(), "tools_management": Mock()}
         for name in ("tts", "stt", "ig", "mg"):

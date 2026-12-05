@@ -13,12 +13,12 @@ const end=source.indexOf("app.setPath('sessionData', avatarProfile)")+"app.setPa
 test('Avatar profile stays under its installation root, without consulting home or cwd',()=>{
  assert.ok(start>=0&&end>start);
  assert.ok(end<source.indexOf('app.requestSingleInstanceLock('));
- for(const root of ['/fixture/aidiy','/fixture/日本語 project']){
+ for(const root of ['/fixture/aidiy','/fixture/日本語 project'].map(value=>path.resolve(value))){
   const calls=[],created=[];
   vm.runInNewContext(source.slice(start,end),{
    process:{env:{}},
    __dirname:path.join(root,'frontend_avatar','dist-electron'),path,
-   require:id=>{assert.equal(id,path.join(root,'frontend_ade/host/scripts/project-storage.cjs'));return {programDataDirectory:(project,program,base,children)=>{assert.equal(project,root);assert.equal(base,root);assert.equal(program,'aidiy_avatar');return path.join(project,'_AIDIY',program,...children);},preparePrivateDirectory:folder=>created.push(folder)};},
+   require:id=>{assert.equal(id,path.join(root,'frontend_aide/host/scripts/project-storage.cjs'));return {programDataDirectory:(project,program,base,children)=>{assert.equal(project,root);assert.equal(base,root);assert.equal(program,'aidiy_avatar');return path.join(project,'_AIDIY',program,...children);},preparePrivateDirectory:folder=>created.push(folder)};},
    mkdirSync:(folder,options)=>{assert.equal(options.recursive,true);created.push(folder);},
    app:{getPath(){throw Error('home lookup forbidden');},setPath:(name,value)=>calls.push([name,value])},
   });
@@ -28,8 +28,8 @@ test('Avatar profile stays under its installation root, without consulting home 
  }
 });
 test('Alone profile is isolated by canonical project and program before instance lock',()=>{
- for(const project of ['/fixture/project-a','/fixture/project-b','/fixture/aidiy']){
-  const root='/fixture/aidiy', calls=[];
+ for(const project of ['/fixture/project-a','/fixture/project-b','/fixture/aidiy'].map(value=>path.resolve(value))){
+  const root=path.resolve('/fixture/aidiy'), calls=[];
   vm.runInNewContext(source.slice(start,end),{
    __dirname:path.join(root,'frontend_avatar','dist-electron'),path,
    process:{env:{AIDIY_AVATAR_ALONE:'1',AIDIY_AVATAR_PROJECT:project}},

@@ -1,0 +1,73 @@
+{
+  "date": "2026-12-05",
+  "platform": "Windows",
+  "method": "Initial results with targeted retests; repeated test cases counted once. Overlaps earlier report.",
+  "groups": [
+    {
+      "group": "ade",
+      "tests": 694,
+      "passed": 691,
+      "skipped": 2,
+      "environmentErrors": 1
+    },
+    {
+      "group": "diag",
+      "tests": 331,
+      "passed": 325,
+      "skipped": 2,
+      "environmentErrors": 4
+    },
+    {
+      "group": "hermes",
+      "tests": 82,
+      "passed": 81,
+      "skipped": 1,
+      "environmentErrors": 0
+    },
+    {
+      "group": "pi",
+      "tests": 54,
+      "passed": 50,
+      "skipped": 4,
+      "environmentErrors": 0
+    },
+    {
+      "group": "server",
+      "tests": 187,
+      "passed": 180,
+      "skipped": 4,
+      "environmentErrors": 3
+    },
+    {
+      "group": "taskteam",
+      "tests": 46,
+      "passed": 45,
+      "skipped": 1,
+      "environmentErrors": 0
+    },
+    {
+      "group": "tools",
+      "tests": 82,
+      "passed": 81,
+      "skipped": 0,
+      "environmentErrors": 1
+    }
+  ],
+  "total": {
+    "tests": 1476,
+    "passed": 1453,
+    "skipped": 14,
+    "environmentErrors": 9
+  },
+  "priorReportRemainingIssuesNotCleared": true,
+  "retestLogs": [
+    "tools-input-protection-final.log",
+    "tools-settings-recheck.log",
+    "server-fixtures-recheck.log",
+    "server-generated-files-final.log",
+    "server-auth-final.log",
+    "ade-panel-final.log",
+    "diag-fixtures-final.log",
+    "ade-analysis-wait-final.log"
+  ]
+}

@@ -35,7 +35,7 @@ from log_config import get_logger
 
 from tools_proc.chrome_manager import ChromeManager
 from tools_proc.chrome_devtools import CDPClient
-from tools_proc.ade_browser_session import is_ade_session, is_reserved_browser_session, read_ade_session, ADEBrowserManager, ADEBrowserClient
+from tools_proc.aide_browser_session import is_aide_session, is_reserved_browser_session, read_aide_session, AIDEBrowserManager, AIDEBrowserClient
 
 logger = get_logger(__name__)
 
@@ -75,8 +75,8 @@ class ChromeSessionRegistry:
         self._next_seq: int = 1
         # name -> (ChromeManager, CDPClient)
         self._instances: dict[str, tuple[ChromeManager, CDPClient]] = {}
-        self._ade_directory = self.sessions_file.parent / "_ade_browser_sessions"
-        self._ade_instances = {}
+        self._aide_directory = self.sessions_file.parent / "_aide_browser_sessions"
+        self._aide_instances = {}
         self._load()
 
     # ------------------------------------------------------------------ #
@@ -202,17 +202,17 @@ class ChromeSessionRegistry:
                       （稼働中の Chrome には次回起動から反映）
         """
         name = name or DEFAULT_SESSION
-        if is_reserved_browser_session(name) or (is_ade_session(name) and name not in self._sessions):
-            entry = read_ade_session(self._ade_directory, name)
+        if is_reserved_browser_session(name) or (is_aide_session(name) and name not in self._sessions):
+            entry = read_aide_session(self._aide_directory, name)
             if entry is None:
-                raise RuntimeError('aidiy_browserを起動するか、ADEをtoolsへ接続し「＋ Browser」を開いてください。')
+                raise RuntimeError('aidiy_browserを起動するか、AIDEをtoolsへ接続し「＋ Browser」を開いてください。')
             with self._lock:
-                inst = self._ade_instances.get(name)
+                inst = self._aide_instances.get(name)
                 if inst is None or inst[0].entry != entry:
-                    manager, cdp = ADEBrowserManager(entry), ADEBrowserClient(entry)
+                    manager, cdp = AIDEBrowserManager(entry), AIDEBrowserClient(entry)
                     cdp._on_unreachable = manager.mark_unreachable
                     inst = (manager, cdp)
-                    self._ade_instances[name] = inst
+                    self._aide_instances[name] = inst
                 return inst
         with self._lock:
             entry = self._resolve_entry(name, headless)
@@ -236,7 +236,7 @@ class ChromeSessionRegistry:
         未起動の場合は None を返すので、その場合は get() を使うこと。
         """
         name = name or DEFAULT_SESSION
-        if is_reserved_browser_session(name) or (is_ade_session(name) and name not in self._sessions):
+        if is_reserved_browser_session(name) or (is_aide_session(name) and name not in self._sessions):
             try:
                 return self.get(name)
             except RuntimeError:
@@ -260,15 +260,15 @@ class ChromeSessionRegistry:
                 "running": self._chrome_responding(entry["port"]),
                 "profile_dir": self._profile_dir(entry["key"]),
             })
-        for path in self._ade_directory.glob("aidiy_*.json"):
+        for path in self._aide_directory.glob("aidiy_*.json"):
             name = path.stem
             if name in self._sessions and not is_reserved_browser_session(name):
                 continue
-            entry = read_ade_session(self._ade_directory, name)
+            entry = read_aide_session(self._aide_directory, name)
             if entry:
                 result.append({"session": name, "key": name, "port": entry["port"],
-                               "headless": False, "running": ADEBrowserManager(entry).is_running(),
-                               "profile_dir": "", "owner": "aidiy_browser" if name.startswith("aidiy_browser") else "aidiy_ade"})
+                               "headless": False, "running": AIDEBrowserManager(entry).is_running(),
+                               "profile_dir": "", "owner": "aidiy_browser" if name.startswith("aidiy_browser") else "aidiy_aide"})
         return result
 
     def close(self, name: str) -> bool:
@@ -281,7 +281,7 @@ class ChromeSessionRegistry:
             True = 停止した / False = 稼働していなかった
         """
         name = name or DEFAULT_SESSION
-        if is_reserved_browser_session(name) or (is_ade_session(name) and name not in self._sessions):
+        if is_reserved_browser_session(name) or (is_aide_session(name) and name not in self._sessions):
             try:
                 manager, _ = self.get(name)
                 return manager.close()
@@ -289,7 +289,7 @@ class ChromeSessionRegistry:
                 return False
             finally:
                 with self._lock:
-                    self._ade_instances.pop(name, None)
+                    self._aide_instances.pop(name, None)
         with self._lock:
             entry = self._sessions.get(name)
         if entry is None:
@@ -314,8 +314,8 @@ class ChromeSessionRegistry:
         プロファイルディレクトリは残す（必要なら手動削除）。
         """
         name = name or DEFAULT_SESSION
-        if is_reserved_browser_session(name) or (is_ade_session(name) and name not in self._sessions):
-            # 登録ファイルはADEが所有する。削除要求もBrowserパネルだけを閉じる。
+        if is_reserved_browser_session(name) or (is_aide_session(name) and name not in self._sessions):
+            # 登録ファイルはAIDEが所有する。削除要求もBrowserパネルだけを閉じる。
             return self.close(name)
         self.close(name)
         time.sleep(0.2)

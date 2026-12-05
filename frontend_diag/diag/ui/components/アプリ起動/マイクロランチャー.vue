@@ -53,7 +53,7 @@ onBeforeUnmount(()=>{removeMenu?.();disposed=true;labelObserver?.disconnect();mo
  <div class="micro-deploy" :inert="!expanded">
   <div v-for="ring in rings" :key="String(ring.outer)" class="micro-orbit micro-app-orbit" :class="{'micro-outer-orbit':ring.outer}" :style="{'--radius':`${ring.radius}px`}" :aria-label="ring.outer?'外側の起動アイコン':'内側の起動アイコン'">
    <div v-for="(item,index) in ring.items" :key="item.kind+item.id" class="micro-position" :style="順序スタイル(ring,index)">
-    <div class="micro-upright"><button data-micro-hit class="micro-app" :data-app="item.kind==='app'?item.id:undefined" :data-cli="item.kind==='cli'?item.id:undefined" :disabled="disabled(item)" :title="(item.kind==='app'&&appState.不可理由(item.id))||item.名前+' を起動 — '+appState.フォルダ.value" :aria-label="item.名前+' を起動'+(item.kind==='app'&&appState.不可理由(item.id)?' — '+appState.不可理由(item.id):'')" @click="launch(item,$event)"><span class="launch-frame launch-frame-40" aria-hidden="true"><img :src="item.icon" alt="" width="40" height="40"><span class="launch-trace"></span></span></button></div>
+    <div class="micro-upright"><button data-micro-hit class="micro-app" :data-app="item.kind==='app'?item.id:undefined" :data-cli="item.kind==='cli'?item.id:undefined" :disabled="disabled(item)" :title="(item.kind==='app'&&appState.不可理由(item.id))||item.名前+' を起動 — '+appState.フォルダ.value" :aria-label="item.名前+' を起動'+(item.kind==='app'&&appState.不可理由(item.id)?' — '+appState.不可理由(item.id):'')" @click="launch(item,$event)"><span class="launch-frame launch-frame-40" aria-hidden="true"><img :src="item.icon" alt="" width="40" height="40"><span v-if="item.id==='hub'" class="hub-icon-label">HUB</span><span class="launch-trace"></span></span></button></div>
    </div>
   </div>
  </div>

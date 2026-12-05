@@ -5,24 +5,45 @@
 // https://github.com/monjyu1101/AiDiy2027
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import "../packages/coding-agent/src/experimental/source-resolver.ts";
 const { registerCliProviders } = await import("../aidiy/aidiy-cli.ts");
 
-const skip = process.platform === "win32";
+const windows = process.platform === "win32";
+const pythonEnvironment = ["backend_tools", "backend_server"]
+	.map((name) => fileURLToPath(new URL(`../../${name}/.venv/`, import.meta.url)))
+	.find((path) => existsSync(join(path, "Scripts/python.exe")));
+const skip = windows && !pythonEnvironment ? "Windows用の既存Python環境がありません" : false;
 async function fixture(run, { readOnly = false, hang = false } = {}) {
 	const root = mkdtempSync(join(tmpdir(), "pi-cli-delegate-"));
 	try {
-		const bin = join(root, "backend_tools/.venv/bin");
-		mkdirSync(bin, { recursive: true });
-		writeFileSync(join(bin, "python"), `#!/bin/sh
+		if (windows) {
+			// 既存Pythonへのjunctionは一時fixture内だけ。実CLI・認証・サービスは呼ばない。
+			const tools = join(root, "backend_tools");
+			mkdirSync(join(tools, "tools_proc"), { recursive: true });
+			symlinkSync(pythonEnvironment, join(tools, ".venv"), "junction");
+			writeFileSync(join(tools, "tools_proc/process_lifetime.py"), `import sys, time
+from pathlib import Path
+with Path('calls.txt').open('a', encoding='utf-8') as output:
+    output.write('invoked\\n')
+Path('request.json').write_text(sys.stdin.read(), encoding='utf-8')
+sys.stdout.write(Path('answer.json').read_text(encoding='utf-8'))
+sys.stdout.flush()
+${hang ? "time.sleep(30)" : ""}
+`);
+		} else {
+			const bin = join(root, "backend_tools/.venv/bin");
+			mkdirSync(bin, { recursive: true });
+			writeFileSync(join(bin, "python"), `#!/bin/sh
 echo invoked >> calls.txt
 cat > request.json
 cat answer.json
 ${hang ? "exec sleep 30" : ""}
 `, { mode: 0o700 });
+		}
 		let config, before;
 		registerCliProviders({
 			on(_name, callback) { before = callback; },
@@ -38,7 +59,11 @@ ${hang ? "exec sleep 30" : ""}
 		const request = () => JSON.parse(readFileSync(join(root, "request.json"), "utf8"));
 		const calls = () => existsSync(join(root, "calls.txt")) ? readFileSync(join(root, "calls.txt"), "utf8").trim().split("\n").length : 0;
 		await run({ config, model, context, root, answer, request, calls });
-	} finally { rmSync(root, { recursive: true, force: true }); }
+	} finally {
+		// AbortSignalのerrorはWindows子プロセスのcloseより先に届くことがある。
+		// fixtureの作業フォルダのロックが解放されるまで、上限付きで待つ。
+		rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+	}
 }
 
 test("external CLI runs once, returns text verbatim and never turns JSON into Pi tool calls", { skip }, async () => {

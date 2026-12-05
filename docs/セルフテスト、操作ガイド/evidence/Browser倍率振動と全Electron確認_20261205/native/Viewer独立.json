@@ -1,0 +1,21 @@
+{
+  "label": "Viewer独立",
+  "scale": 1.25,
+  "bounds": {
+    "x": 813,
+    "y": 57,
+    "width": 681,
+    "height": 650
+  },
+  "rectangles": [
+    {
+      "x": 813,
+      "y": 57,
+      "width": 681,
+      "height": 650
+    }
+  ],
+  "moves": 0,
+  "resizes": 0,
+  "setBounds": 0
+}

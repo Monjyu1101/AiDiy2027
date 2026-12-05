@@ -16,13 +16,13 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { プロジェクトルート, 設定ファイル } from '../src/接続/接続設定';
-import { 起動解決, コード要求実行, LiveConnection, ライブモデル読込, 接続元許可 } from '../src/共通連携/ADE連携';
+import { 起動解決, コード要求実行, LiveConnection, ライブモデル読込, 接続元許可 } from '../src/共通連携/AIDE連携';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const source = join(root, 'src');
 const features: Record<string, string[]> = {
   接続: ['Core認証.ts', 'Bot接続.ts', 'コマンド処理.ts', '接続設定.ts', 'ネットワーク接続.ts', '接続エラー.ts'],
   コード: ['コード会話.ts', 'Hermesモデル.ts'], ライブ: ['Coreソケット.ts', 'ライブ会話.ts', '音声処理.ts', 'ライブモデル候補.ts'],
-  モデル情報: ['モデル情報.ts'], 接続パネル: ['パネル操作.ts', 'パネル中継.ts', 'パネル設定.ts'], 共通連携: ['ADE連携.ts'],
+  モデル情報: ['モデル情報.ts'], 接続パネル: ['パネル操作.ts', 'パネル中継.ts', 'パネル設定.ts'], 共通連携: ['AIDE連携.ts'],
 };
 test('内部実装は日本語の機能フォルダーへ集約し、公開起動入口を維持する', () => {
   const entries = readdirSync(source, { withFileTypes: true });
@@ -31,7 +31,7 @@ test('内部実装は日本語の機能フォルダーへ集約し、公開起�
   for (const [folder, files] of Object.entries(features)) assert.deepEqual(readdirSync(join(source, folder)).sort(), [...files].sort());
   for (const file of ['launch.mjs', 'desktop.cjs', 'preload.cjs', 'index.html', 'view.js', 'web-bridge.js', 'visualizer.js', 'style.css']) assert.ok(existsSync(join(root, 'panel', file)), file);
 });
-test('移動後の設定ルートと ADE の CommonJS 共有 export を維持する', () => {
+test('移動後の設定ルートと AIDE の CommonJS 共有 export を維持する', () => {
   assert.equal(プロジェクトルート, resolve(root, '../..'));
   assert.equal(設定ファイル, join(プロジェクトルート, '_config/AiDiy_key.json'));
   for (const exported of [起動解決, コード要求実行, LiveConnection, ライブモデル読込, 接続元許可]) assert.equal(typeof exported, 'function');

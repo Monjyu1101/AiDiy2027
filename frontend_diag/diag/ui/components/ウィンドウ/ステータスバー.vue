@@ -5,7 +5,7 @@ See LICENSE for full terms. Thank you for keeping the rules.
 https://github.com/monjyu1101/AiDiy2027 -->
 <script setup>
 import {ref,computed,onMounted,onBeforeUnmount} from 'vue';
-import パネル表示切替 from '../../../../../frontend_ade/src/components/コード/パネル表示切替.vue';
+import パネル表示切替 from '../../../../../frontend_aide/src/components/コード/パネル表示切替.vue';
 const props=defineProps({serverState:String,connected:Boolean,compact:Boolean,switching:Boolean,microAvailable:Boolean,collapsed:Boolean,hidden:Boolean});
 defineEmits(['restore','mini','micro','toggle','hidden','memo']);
 // 接続バーの配色。折畳中は同じ配色を▶の背景で示す（全起動=シアン、1つでも停止・再起動中=赤、全停止=黒）。

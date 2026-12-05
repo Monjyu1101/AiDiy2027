@@ -50,7 +50,7 @@ Hermes の `/model` は `_AIDIY/aidiy_diag/hermes_models_info.json` を使用し
 
 Ollama / Local / Grok OAuth の候補・接続処理は今回変更しません。`_fetch_aidiy_provider_model_labels()` などの旧API取得ヘルパーはこれらの既存経路や互換コードとして残りますが、上記5種類のAPIプロバイダの `/model` 候補には使いません。
 
-`frontend_ade/host/scripts/model-catalog.py` は Hermes の picker メソッドを抽出・実行せず、`_AIDIY/aidiy_diag/chat_models_info.json` / `code_models_info.json` と同スクリプトの `PROVIDERS` 対応表から候補を読みます。CLI 自身の picker と画面側の一覧は取得経路を区別します。画面側の確認は Python で `frontend_ade/host/scripts/model-catalog.py command_hermes/cli_main.py <provider>` を実行します。
+`frontend_aide/host/scripts/model-catalog.py` は Hermes の picker メソッドを抽出・実行せず、`_AIDIY/aidiy_diag/chat_models_info.json` / `code_models_info.json` と同スクリプトの `PROVIDERS` 対応表から候補を読みます。CLI 自身の picker と画面側の一覧は取得経路を区別します。画面側の確認は Python で `frontend_aide/host/scripts/model-catalog.py command_hermes/cli_main.py <provider>` を実行します。
 
 ## OpenAI Chat の API キー
 
@@ -134,7 +134,7 @@ OpenAI OAuthは専用一覧の `openai_oauth.models` を読みます。生成時
 1. `hermes_cli/providers.py` の `HERMES_OVERLAYS` にエントリ追加
 2. 必要に応じて `ALIASES` にエイリアス追加
 3. AiDiy picker に出す場合は `cli_main.py` の `_aidiy_provider_slugs()`、provider 定義と認証・モデル候補取得の経路も追加
-4. AiDiy 画面にも出す場合は診断のモデル合成処理と `frontend_ade/host/scripts/model-catalog.py` の対応表を確認する。`backend_server/conf/conf_model.py` は合成 JSON の読込専用とし、外部 API 取得を追加しない
+4. AiDiy 画面にも出す場合は診断のモデル合成処理と `frontend_aide/host/scripts/model-catalog.py` の対応表を確認する。`backend_server/conf/conf_model.py` は合成 JSON の読込専用とし、外部 API 取得を追加しない
 
 ## 注意点
 

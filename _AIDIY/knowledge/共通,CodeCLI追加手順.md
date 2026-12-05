@@ -55,7 +55,7 @@
 10. 設定 UI で `availableModels.code_models` から新CLIが選べることを確認する
 11. `AIセッション管理.py` のセッション設定と `core_router/AIコア.py` の設定保存キー一覧へ `CODE_<CLI名>_MODEL` を追加する
 12. `core_router/AIコア.py` の `/モデル情報/TASK選択肢` フォールバック一覧に CLI 名を追加する
-13. Task / Teamの現行画面は `frontend_ade`。そのモデル取得・候補フォールバックと設定画面を確認する（旧Web / Avatar内の画面は使わない）
+13. Task / Teamの現行画面は `frontend_aide`。そのモデル取得・候補フォールバックと設定画面を確認する（旧Web / Avatar内の画面は使わない）
 14. 手動起動が要る場合は `scripts/cli_bat/_<CLI名>.bat` と `__install_cli.bat` / `__uninstall_cli.bat` を追加する
 
 11〜13 は API 失敗時やセッション未確立時のフォールバック経路で、通常操作では気づけない。追加漏れの実績があるため、既存 CLI 名（`codex_cli` など）で全文検索して対応箇所を突き合わせる。

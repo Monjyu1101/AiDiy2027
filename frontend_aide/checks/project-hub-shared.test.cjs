@@ -1,0 +1,43 @@
+// COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
+// Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE for full terms.
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const {spawn}=require('node:child_process'),{once}=require('node:events'),{createInterface}=require('node:readline');
+const {mkdtempSync,mkdirSync}=require('node:fs'),{tmpdir}=require('node:os'),{resolve,join}=require('node:path');
+const {createProjectHub}=require('../デスクトップ/エージェントハブ.cjs');
+const tick=()=>new Promise(r=>setImmediate(r));
+test('別プロセス相当のHUB・AIDE Code・単独Code・単独Naviが実HTTPで自動合流し実行・配達・停止する', {timeout:45000},async()=>{
+ const folder=mkdtempSync(join(tmpdir(),'aidiy-shared-http-'));
+ const python=spawn(resolve('../backend_tools/.venv/Scripts/python.exe'),['-u','../backend_tools/checks/hub_http_fixture.py',folder],{windowsHide:true,env:{...process.env,PYTHONIOENCODING:'utf-8'},stdio:['ignore','pipe','inherit']});
+ const exited=once(python,'exit');const lines=createInterface({input:python.stdout});
+ const [line]=await once(lines,'line'),{url}=JSON.parse(line);const clients=[];
+ for(let i=0;i<50;i++){try{await fetch(url+'/docs');break;}catch{await new Promise(r=>setTimeout(r,100));}}
+ const makeCode=()=>{let done;return{starts:0,stops:0,delivered:[],state:()=>({準備済:true,実行中:false,provider:'fixture',会話ID:'original'}),hold(){},run(t){this.starts++;this.task=t;return new Promise(r=>done=r);},finish(){done({成功:true,終了確認:true,結果:'HTTP経由の回答'});},stop(){this.stops++;done?.({成功:false,終了確認:true,結果:'停止済'});},deliver(id,text,conversation){this.delivered.push({id,text,conversation});return true;},diagnosis:()=>({result:{schemaVersion:3,requestId:'d1',checkedAt:10,nextPrompt:'診断から依頼',nextItemId:'x',items:[{id:'x',progress:0}]}})};};
+ function client(kind,project=folder){
+  const records=new Map(),window={isDestroyed:()=>false},owner={kind,window},code=makeCode();
+  const record=kind==='aide'?{kind:'code',owner,window,slot:0,linkKey:'online:1',server:{hubCode:code}}:owner;
+  if(kind==='code')record.server={hubCode:code};
+  records.set(1,owner);if(record!==owner)records.set(2,record);
+  const manager=createProjectHub({shared:true,windows:records,trustedEvent:e=>e,readState:async()=>({active:true,mode:'online',connected:true,startedAt:1,project:{path:project}}),sessionKey:()=> 'online:1',tokenReader:async()=> 'fixture-hub-token-no-user-credentials',targetResolver:async()=>url,pollMs:0,...(kind==='navi'?{navigationCode:()=>code}:{})});
+  const call=(action,value)=>manager.handle(record,kind==='navi'?'navigation':action,kind==='navi'?{instance:'navi-3',action,value}:value);
+  const c={owner,record,manager,code,call};clients.push(c);return c;
+ }
+ try{
+  const hub=client('hub'),aide=client('aide'),code=client('code'),navi=client('navi');
+  assert.equal((await code.call('state')).状態,'未開始');
+  const initial=await hub.call('start');assert.equal(initial.ok,true,initial.error);assert.equal(initial.状態,'待機');
+  const a=await aide.call('state');assert.equal(a.enabled,true);
+  const b=await code.call('state');assert.equal(b.状態,'稼働');assert.equal(b.enabled,true);
+  const n=await navi.call('state');assert.equal(n.ok,true,n.error);assert.equal(n.窓.length,3);
+  assert.deepEqual(n.窓.map(m=>m.名称).sort(),['AIDE / Code 1','Code 2','Navi 3']);
+  const otherPath=join(folder,'other');mkdirSync(otherPath);assert.equal((await client('code',otherPath).call('state')).状態,'未開始');
+  const req=await aide.call('request',{requestId:'one',target:b.self,text:'別プロセスへ依頼',scopes:[{path:'.',mode:'read'}]});assert.equal(req.ok,true,req.error);
+  await code.call('state');await tick();assert.equal(code.code.starts,1);
+  code.code.finish();await tick();await code.call('state');await aide.call('state');
+  assert.equal(aide.code.delivered.length,1);assert.equal(aide.code.delivered[0].conversation,'original');
+  assert.equal((await navi.call('diagnosis',{requestId:'d1',checkedAt:10,target:a.self})).ok,true);
+  await aide.call('state');await tick();assert.equal(aide.code.starts,1);
+  await hub.manager.close();await aide.call('state');await tick();
+  const stopped=await aide.call('state');assert.equal(stopped.起動中,false);assert.equal(stopped.enabled,false);assert.ok(aide.code.stops>0);
+  await code.call('state');assert.equal(code.code.starts,1,'HUB停止後の通知で再実行しない');
+ }finally{await Promise.all(clients.map(c=>c.manager.close()));python.kill();await exited;lines.close();}
+});

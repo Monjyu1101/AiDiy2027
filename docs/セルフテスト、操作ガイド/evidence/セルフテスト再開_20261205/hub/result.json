@@ -1,0 +1,67 @@
+{
+  "passed": true,
+  "initial": {
+    "x": 343,
+    "y": 163,
+    "width": 850,
+    "height": 500
+  },
+  "moved": {
+    "x": 391,
+    "y": 191,
+    "width": 850,
+    "height": 499
+  },
+  "drag": {
+    "label": "HUB_native_hold",
+    "before": {
+      "x": 343,
+      "y": 163,
+      "width": 850,
+      "height": 500
+    },
+    "after": {
+      "x": 391,
+      "y": 191,
+      "width": 850,
+      "height": 499
+    },
+    "originalPressDelivered": true,
+    "pointerGestureCancelled": true,
+    "originalReleaseDelivered": true,
+    "noClickOnRelease": true,
+    "noMoveBeforeMs": 400,
+    "holdDetectedAfterMs": 619.5579000000016,
+    "markerShot": "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\temp\\window-move-check\\markers\\HUB_native_hold.png",
+    "ending": "release"
+  },
+  "sizes": [
+    {
+      "x": 391,
+      "y": 191,
+      "width": 850,
+      "height": 499
+    },
+    {
+      "x": 391,
+      "y": 191,
+      "width": 850,
+      "height": 499
+    },
+    {
+      "x": 391,
+      "y": 191,
+      "width": 850,
+      "height": 499
+    }
+  ],
+  "saved": {
+    "version": 1,
+    "bounds": {
+      "x": 391,
+      "y": 191,
+      "width": 850,
+      "height": 499
+    }
+  }
+}

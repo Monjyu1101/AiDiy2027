@@ -1,0 +1,133 @@
+{
+  "scannedTextAndSvgFiles": 9304,
+  "matches": [
+    {
+      "file": "command_hermes\\tools\\terminal_tool.py",
+      "line": 1425,
+      "text": "    WebUI). Commit a270c4ade added a session-key fallback to",
+      "classification": "ハッシュ・アドレス等の部分一致（アプリ名ではない）"
+    },
+    {
+      "file": "command_hermes\\gateway\\platforms\\base.py",
+      "line": 1653,
+      "text": "    sandboxes created while commit a270c4ade's ungated session fallback was",
+      "classification": "ハッシュ・アドレス等の部分一致（アプリ名ではない）"
+    },
+    {
+      "file": "command_hermes\\optional-skills\\creative\\comfyui\\workflows\\animatediff_video.json",
+      "line": 54,
+      "text": "    \"class_type\": \"ADE_AnimateDiffLoaderWithContext\",",
+      "classification": "第三者AnimateDiff Evolvedの正式なノード名"
+    },
+    {
+      "file": "command_hermes\\optional-skills\\creative\\comfyui\\scripts\\_common.py",
+      "line": 152,
+      "text": "    \"ADE_LoadAnimateDiffModel\": [(\"model_name\", \"animatediff_models\")],",
+      "classification": "第三者AnimateDiff Evolvedの正式なノード名"
+    },
+    {
+      "file": "command_hermes\\optional-skills\\creative\\comfyui\\scripts\\_common.py",
+      "line": 153,
+      "text": "    \"ADE_AnimateDiffLoaderWithContext\": [(\"model_name\", \"animatediff_models\")],",
+      "classification": "第三者AnimateDiff Evolvedの正式なノード名"
+    },
+    {
+      "file": "command_hermes\\optional-skills\\creative\\comfyui\\scripts\\_common.py",
+      "line": 154,
+      "text": "    \"ADE_AnimateDiffLoaderGen1\": [(\"model_name\", \"animatediff_models\")],",
+      "classification": "第三者AnimateDiff Evolvedの正式なノード名"
+    },
+    {
+      "file": "command_hermes\\optional-skills\\creative\\comfyui\\scripts\\_common.py",
+      "line": 280,
+      "text": "    (\"ADE_AnimateDiffLoaderWithContext\", \"motion_scale\", \"motion_scale\"),",
+      "classification": "第三者AnimateDiff Evolvedの正式なノード名"
+    },
+    {
+      "file": "command_hermes\\optional-skills\\creative\\comfyui\\scripts\\_common.py",
+      "line": 281,
+      "text": "    (\"ADE_AnimateDiffLoaderGen1\", \"motion_scale\", \"motion_scale\"),",
+      "classification": "第三者AnimateDiff Evolvedの正式なノード名"
+    },
+    {
+      "file": "command_hermes\\optional-skills\\creative\\comfyui\\scripts\\check_deps.py",
+      "line": 74,
+      "text": "    \"ADE_AnimateDiffLoaderWithContext\": \"comfyui-animatediff-evolved\",",
+      "classification": "第三者AnimateDiff Evolvedの正式なノード名"
+    },
+    {
+      "file": "command_hermes\\optional-skills\\creative\\comfyui\\scripts\\check_deps.py",
+      "line": 75,
+      "text": "    \"ADE_AnimateDiffLoaderGen1\": \"comfyui-animatediff-evolved\",",
+      "classification": "第三者AnimateDiff Evolvedの正式なノード名"
+    },
+    {
+      "file": "command_hermes\\optional-skills\\creative\\comfyui\\scripts\\check_deps.py",
+      "line": 76,
+      "text": "    \"ADE_LoadAnimateDiffModel\": \"comfyui-animatediff-evolved\",",
+      "classification": "第三者AnimateDiff Evolvedの正式なノード名"
+    },
+    {
+      "file": "command_hermes\\optional-skills\\creative\\comfyui\\references\\workflow-format.md",
+      "line": 121,
+      "text": "| `ADE_AnimateDiffLoaderWithContext` | `model_name`, `motion_scale` | `animatediff_models` |",
+      "classification": "第三者AnimateDiff Evolvedの正式なノード名"
+    },
+    {
+      "file": "command_hermes\\optional-skills\\blockchain\\evm\\scripts\\evm_client.py",
+      "line": 132,
+      "text": "        \"CAKE\":  \"0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82\",",
+      "classification": "ハッシュ・アドレス等の部分一致（アプリ名ではない）"
+    },
+    {
+      "file": "frontend_diag\\diag\\ui\\components\\アプリ起動\\CLIアイコン\\LICENSE_ICONS.md",
+      "line": 43,
+      "text": "- Pi ロゴの引用元: 同梱の Pi リポジトリ（earendil-works/pi、MIT License、`Copyright (c) 2025 Mario Zechner`、[`command_pi/LICENSE`](https://github.com/Monjyu1101/AiDiy2027/blob/main/command_pi/LICENSE)）の [`apps/p2/src/web/PiLogo.tsx`](https://github.com/Monj",
+      "classification": "ハッシュ・アドレス等の部分一致（アプリ名ではない）"
+    },
+    {
+      "file": "frontend_channels\\slack\\panel\\build-manifest.json",
+      "line": 10,
+      "text": "  \"panel/components/接続/機能切替.vue\": \"2d9a368fef8e11b98cff072ade805e175eeb9beb0e4c0b5f12cbba889acf975b\",",
+      "classification": "ハッシュ・アドレス等の部分一致（アプリ名ではない）"
+    },
+    {
+      "file": "frontend_channels\\discord\\panel\\build-manifest.json",
+      "line": 9,
+      "text": "  \"panel/components/接続/パネル状態.js\": \"11d232d7a9ade508996042c66d0dc1183304333ee297c59aca3fae0ff1c1c63e\",",
+      "classification": "ハッシュ・アドレス等の部分一致（アプリ名ではない）"
+    },
+    {
+      "file": "frontend_channels\\discord\\panel\\build-manifest.json",
+      "line": 11,
+      "text": "  \"panel/components/接続/機能切替.vue\": \"2d9a368fef8e11b98cff072ade805e175eeb9beb0e4c0b5f12cbba889acf975b\",",
+      "classification": "ハッシュ・アドレス等の部分一致（アプリ名ではない）"
+    },
+    {
+      "file": "docs\\セルフテスト、操作ガイド\\セルフテスト,aidiy_aide,操作編.md",
+      "line": 290,
+      "text": "![図311 エージェントハブ](images/セルフテスト,aidiy_aide,操作編/ADE_311_エージェントハブ.png)",
+      "classification": "過去の実機試験の証跡ID・画像参照"
+    },
+    {
+      "file": "docs\\セルフテスト、操作ガイド\\セルフテスト,aidiy_aide,操作編.md",
+      "line": 300,
+      "text": "![図312 Navi診断後の実行先とCode実行](images/セルフテスト,aidiy_aide,操作編/ADE_312_Navi診断とCode実行.png)",
+      "classification": "過去の実機試験の証跡ID・画像参照"
+    },
+    {
+      "file": "docs\\セルフテスト、操作ガイド\\セルフテスト,aidiy_aide,操作編.md",
+      "line": 304,
+      "text": "![図313 NaviのHUB実行結果](images/セルフテスト,aidiy_aide,操作編/ADE_313_Naviハブ実行結果.png)",
+      "classification": "過去の実機試験の証跡ID・画像参照"
+    },
+    {
+      "file": "docs\\セルフテスト、操作ガイド\\セルフテスト,aidiy_aide,操作編.md",
+      "line": 498,
+      "text": "- **確認済み**：第5章の実機・隔離試験表と各図を維持します。後続のOfficeは[結果](evidence/_work_records/selftest-20261102/office-view-results.json)、コピー・ごみ箱・一括PDFは[結果](evidence/_work_records/selftest-20261102/explorer-file-results.json)、通常AI検索は[ADE_204](evidence/.aidiy_cach",
+      "classification": "過去の実機試験の証跡ID・画像参照"
+    }
+  ],
+  "currentApplicationOldNameMatches": 0,
+  "excludedHistoricalAndGeneratedData": "履歴・証跡・凍結比較資料・依存物・実行キャッシュ等は別扱い。過去PDFや画像内の旧表示は維持。配布JSの圧縮変数ade等は製品名ではない。"
+}

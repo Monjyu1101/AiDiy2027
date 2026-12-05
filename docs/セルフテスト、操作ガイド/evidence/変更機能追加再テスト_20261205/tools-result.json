@@ -1,0 +1,140 @@
+{
+  "group": "tools",
+  "files": [
+    "checks/test_diary_control.py",
+    "checks/test_harness_cli.py",
+    "checks/test_live_model_check.py",
+    "checks/test_prediction_session_scope.py",
+    "checks/test_taskteam_auth.py",
+    "checks/test_tools_management.py",
+    "checks/test_tools_management_integration.py",
+    "checks/test_tools_outbound.py",
+    "checks/test_tools_settings.py",
+    "checks/test_tools_settings_integration.py",
+    "checks/test_transport_limits.py",
+    "checks/test_tts_gemini_migration.py"
+  ],
+  "elapsedSeconds": 74.88,
+  "entries": [
+    {
+      "file": "checks/test_diary_control.py",
+      "exitCode": 0,
+      "elapsedSeconds": 17.8,
+      "log": "tools-test_diary_control.log",
+      "summary": [
+        "Ran 5 tests in 7.440s",
+        "OK"
+      ]
+    },
+    {
+      "file": "checks/test_harness_cli.py",
+      "exitCode": 0,
+      "elapsedSeconds": 1.56,
+      "log": "tools-test_harness_cli.log",
+      "summary": [
+        "Ran 5 tests in 0.223s",
+        "OK"
+      ]
+    },
+    {
+      "file": "checks/test_live_model_check.py",
+      "exitCode": 0,
+      "elapsedSeconds": 4.21,
+      "log": "tools-test_live_model_check.log",
+      "summary": [
+        "Ran 2 tests in 0.173s",
+        "OK"
+      ]
+    },
+    {
+      "file": "checks/test_prediction_session_scope.py",
+      "exitCode": 0,
+      "elapsedSeconds": 4.64,
+      "log": "tools-test_prediction_session_scope.log",
+      "summary": [
+        "Ran 2 tests in 0.241s",
+        "OK"
+      ]
+    },
+    {
+      "file": "checks/test_taskteam_auth.py",
+      "exitCode": 1,
+      "elapsedSeconds": 1.88,
+      "log": "tools-test_taskteam_auth.log",
+      "summary": [
+        "Ran 7 tests in 0.260s",
+        "FAILED (errors=1)"
+      ]
+    },
+    {
+      "file": "checks/test_tools_management.py",
+      "exitCode": 0,
+      "elapsedSeconds": 10.4,
+      "log": "tools-test_tools_management.log",
+      "summary": [
+        "Ran 11 tests in 2.080s",
+        "OK"
+      ]
+    },
+    {
+      "file": "checks/test_tools_management_integration.py",
+      "exitCode": 1,
+      "elapsedSeconds": 9.35,
+      "log": "tools-test_tools_management_integration.log",
+      "summary": [
+        "Ran 6 tests in 1.089s",
+        "FAILED (errors=6)"
+      ]
+    },
+    {
+      "file": "checks/test_tools_outbound.py",
+      "exitCode": 0,
+      "elapsedSeconds": 2.0,
+      "log": "tools-test_tools_outbound.log",
+      "summary": [
+        "Ran 3 tests in 0.034s",
+        "OK"
+      ]
+    },
+    {
+      "file": "checks/test_tools_settings.py",
+      "exitCode": 1,
+      "elapsedSeconds": 3.7,
+      "log": "tools-test_tools_settings.log",
+      "summary": [
+        "Ran 16 tests in 2.103s",
+        "FAILED (errors=1)"
+      ]
+    },
+    {
+      "file": "checks/test_tools_settings_integration.py",
+      "exitCode": 1,
+      "elapsedSeconds": 9.64,
+      "log": "tools-test_tools_settings_integration.log",
+      "summary": [
+        "Ran 6 tests in 2.141s",
+        "FAILED (errors=4)"
+      ]
+    },
+    {
+      "file": "checks/test_transport_limits.py",
+      "exitCode": 0,
+      "elapsedSeconds": 8.33,
+      "log": "tools-test_transport_limits.log",
+      "summary": [
+        "Ran 7 tests in 4.070s",
+        "OK"
+      ]
+    },
+    {
+      "file": "checks/test_tts_gemini_migration.py",
+      "exitCode": 0,
+      "elapsedSeconds": 1.38,
+      "log": "tools-test_tts_gemini_migration.log",
+      "summary": [
+        "Ran 6 tests in 0.043s",
+        "OK"
+      ]
+    }
+  ]
+}

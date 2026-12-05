@@ -15,8 +15,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
-const { sanitizeSnapshot } = require('./electron/ADE窓配置.cjs');
-const { sanitizeMotion } = require('../frontend_ade/デスクトップ/配置移動.cjs');
+const { sanitizeSnapshot } = require('./electron/AIDE窓配置.cjs');
+const { sanitizeMotion } = require('../frontend_aide/デスクトップ/配置移動.cjs');
 export const PORT_AVATAR = 8092;
 const RENDERER_URL = `http://127.0.0.1:${PORT_AVATAR}`;
 
@@ -128,7 +128,7 @@ function electronEnv({ alone, project, initialPinned, owner }, url) {
   delete env.AIDIY_AVATAR_CORE_URL;
   // 親の初期ピン指定は継承せず、今回の明示引数だけを使う。
   delete env.AIDIY_AVATAR_INITIAL_PINNED;
-  // 初期配置はADE所有の直接起動だけ。単独起動・別アプリの環境から継承しない。
+  // 初期配置はAIDE所有の直接起動だけ。単独起動・別アプリの環境から継承しない。
   if (!owner || !alone) delete env.AIDIY_AVATAR_INITIAL_LAYOUT;
   if (initialPinned) env.AIDIY_AVATAR_INITIAL_PINNED = '1';
   if (alone) { env.AIDIY_AVATAR_ALONE = '1'; env.AIDIY_AVATAR_PROJECT = project; }
@@ -160,7 +160,7 @@ export async function runAvatar({
   if (owner) owner.once('disconnect', interrupted);
   for (const signal of signals) process.once(signal, interrupted);
   try {
-    if (owner && !owner.connected) throw Error('ADEとの接続が終了しました。');
+    if (owner && !owner.connected) throw Error('AIDEとの接続が終了しました。');
     // 単一起動の所有者を先に確定する。ポート占有だけを起動済みとは判定しない。
     desktop = spawnOwned(launch, electron, [join(root, 'dist-electron', 'main.js')], { cwd: root, env: electronEnv({ alone, project, initialPinned, owner }, url), windowsHide: false, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
     const code = await new Promise((done, reject) => {
@@ -234,7 +234,7 @@ export async function runAvatar({
 // 呼出元から切り離した子プロセスを起動し、表示完了の通知を受けたら戻る。
 export async function launchDetached({ alone = false, initialPinned = false, project, launch = spawn, stop = stopTree, timeout = 120000, log = console.log } = {}) {
   const child = launch(process.execPath, [fileURLToPath(import.meta.url), '--foreground', ...(initialPinned ? ['--initial-pinned'] : []), ...(alone ? ['--internal-auth', '--project', project] : [])], {
-    cwd: root, env: { ...process.env, AIDIY_LAUNCHER_CHILD: '1', AIDIY_AVATAR_ADE_OWNED: '' }, detached: true, windowsHide: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+    cwd: root, env: { ...process.env, AIDIY_LAUNCHER_CHILD: '1', AIDIY_AVATAR_AIDE_OWNED: '' }, detached: true, windowsHide: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
   });
   try {
     const result = await new Promise((done, reject) => {
@@ -264,7 +264,7 @@ export async function main(args = process.argv.slice(2)) {
   const options = parseOptions(args);
   if (!options.foreground) { await launchDetached(options); return; }
   const child = process.env.AIDIY_LAUNCHER_CHILD === '1' && !!process.send;
-  const owned = child && process.env.AIDIY_AVATAR_ADE_OWNED === '1';
+  const owned = child && process.env.AIDIY_AVATAR_AIDE_OWNED === '1';
   const ready = message => {
     if (child && process.connected) { process.send?.({ launchReady: true, ...message }); if (!owned) process.disconnect?.(); }
     else console.log(message.existingWindow ? '起動済みのAvatar画面を前面に表示しました。' : `AiDiy Avatarを起動しました（${message.url ?? RENDERER_URL}/）。`);

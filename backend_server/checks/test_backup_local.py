@@ -75,14 +75,17 @@ class BackupLocalTest(unittest.TestCase):
 
     def test_aidiy_runtime_directories_match_git_in_scan_and_saved_snapshot(self):
         apps = ('avatar', 'browser', 'code', 'console', 'diag', 'discord', 'hermes',
-                'ade', 'live', 'navi', 'slack', 'task', 'team')
-        names = [f'aidiy_{app}' for app in apps] + ['aidiy_custom', 'aidiy_ade_extra', 'aidiy_', 'aidiy_新機能', 'aidiy_with space']
+                'aide', 'live', 'navi', 'slack', 'task', 'team')
+        names = [f'aidiy_{app}' for app in apps] + ['aidiy_custom', 'aidiy_aide_extra', 'aidiy_', 'aidiy_新機能', 'aidiy_with space']
         excluded = {f'{prefix}_AIDIY/{name}/record.md' for name in names for prefix in ('', 'nested/')}
         excluded |= {'_AIDIY/aidiy_custom/electron/profile.json', '_AIDIY/aidiy_custom/browser-profile/profile.json'}
         included = {'_AIDIY/knowledge/guide.md', '_AIDIY/histories/entry.md', '_AIDIY/custom/note.md',
                     '_AIDIY/aidiy-custom/note.md', '_AIDIY/AIDIY_custom/note.md', '_aidiy/aidiy_custom/note.md',
                     '_AIDIY/knowledge/aidiy_custom/note.md', '_AIDIY/subdir/aidiy_custom/note.md',
-                    '_AIDIY/aidiy_note.md', 'nested/_AIDIY/aidiy_note.md', 'frontend_ade/aidiy_custom/source.py'}
+                    '_AIDIY/aidiy_note.md', 'nested/_AIDIY/aidiy_note.md', 'frontend_aide/aidiy_custom/source.py'}
+        if os.name == 'nt':
+            # 同じディレクトリになる大小文字違いの別物fixtureはWindowsに作れない。
+            included -= {'_AIDIY/AIDIY_custom/note.md', '_aidiy/aidiy_custom/note.md'}
         for relative in included | excluded:
             self.write(relative)
         self.write('.gitignore', (ROOT / '.gitignore').read_text(encoding='utf-8'))
@@ -103,7 +106,7 @@ class BackupLocalTest(unittest.TestCase):
         self.assertTrue(result['ok'])
         target = Path(result['バックアップ先'])
         self.assertEqual({p.relative_to(target).as_posix() for p in target.rglob('*') if p.is_file()}, expected)
-        for folder in ('_AIDIY/aidiy_custom', 'nested/_AIDIY/aidiy_', '_AIDIY/aidiy_ade_extra'):
+        for folder in ('_AIDIY/aidiy_custom', 'nested/_AIDIY/aidiy_', '_AIDIY/aidiy_aide_extra'):
             with self.assertRaises(ValueError):
                 folder_status.状態走査(self.root, folder)
             self.assertFalse(folder_status.状態走査(self.root, folder, フィルター='')['不完全'])

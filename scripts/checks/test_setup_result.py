@@ -30,7 +30,7 @@ class SetupResultTests(unittest.TestCase):
         module = load_setup()
         choices = dict.fromkeys((
             "common", "local", "mcp", "mcp_config", "backend", "taskteam",
-            "web", "avatar", "hermes", "ade", "diag", "channels",
+            "web", "avatar", "hermes", "aide", "diag", "channels",
         ), True)
         choices.update(continue_on_error=continue_on_error, local_download="no")
         components = {}

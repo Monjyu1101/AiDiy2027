@@ -1,6 +1,6 @@
 # Live 操作編 — 操作ガイドとセルフテスト
 
-> 名称はADEに更新しています。掲載画像・試験証拠とPDFは改名前の記録で、今回の改名に伴うPDF再生成は未実施です。
+> 名称はAIDEに更新しています。掲載画像・試験証拠とPDFは改名前の記録で、今回の改名に伴うPDF再生成は未実施です。
 
 > 確認範囲：本文には過去の実機・自動試験結果と今回の追補を含みます。今回の実施状況は[確認結果](セルフテスト,共通,確認結果.md)の章別台帳を参照してください。今回の全章再実行・全条件合格を示すものではありません。
 
@@ -16,19 +16,19 @@
 
 ### 単独ブラウザ版（--browser）の前提と起動
 
-Electron窓ではなく通常のブラウザへ同じ単独アプリを表示する方式です。通常Webの8090、Avatar Webの8092、VS Code拡張、ADE連携とは別に確認します。Node.js、frontend_adeのVue配布物、hostのCode／Live配布物、対象の実在フォルダ、通常のCore接続・内部認証の準備が必要です。認証値をURLへ手入力したり表示したりしません。
+Electron窓ではなく通常のブラウザへ同じ単独アプリを表示する方式です。通常Webの8090、Avatar Webの8092、VS Code拡張、AIDE連携とは別に確認します。Node.js、frontend_aideのVue配布物、hostのCode／Live配布物、対象の実在フォルダ、通常のCore接続・内部認証の準備が必要です。認証値をURLへ手入力したり表示したりしません。
 
 PowerShellで最初に作業ディレクトリを指定し、その下の起動コマンドのどちらか一方を実行します。登録済みコマンドの解決先もこのチェックアウトのhost入口であることを確認します。
 
 ```powershell
 Set-Location "C:\Users\admin\Desktop\AiDiy2027_dev"
 aidiy_live --browser --project "C:\Users\admin\Desktop\AiDiy2027_dev"
-node frontend_ade/launch.mjs --app live --browser --project "C:\Users\admin\Desktop\AiDiy2027_dev"
+node frontend_aide/launch.mjs --app live --browser --project "C:\Users\admin\Desktop\AiDiy2027_dev"
 ```
 
 位置引数でもフォルダを指定でき、省略時は実行したフォルダを使います。ポートは自動割当で、起動時に表示されたURLを使います。8090／8092を代入しません。WindowsではChrome／Edgeのアプリ表示になる場合もあります。`aidiy_browser`（Electron専用の閲覧アプリ）を起動する指定ではありません。
 
-根拠は `frontend_ade/launch.mjs`、`viewer/launch-options.mjs`、`viewer/panels.mjs` と `host/aidiy_live/launch.mjs` です。2026-11-02の文書整備では現在の `aidiy_live --help` で引数を確認しました。実機試験の結果と未確認範囲は末尾の --browser実機試験に記載します。
+根拠は `frontend_aide/launch.mjs`、`viewer/launch-options.mjs`、`viewer/panels.mjs` と `host/aidiy_live/launch.mjs` です。2026-11-02の文書整備では現在の `aidiy_live --help` で引数を確認しました。実機試験の結果と未確認範囲は末尾の --browser実機試験に記載します。
 
 ## 1. 起動・モデル選択・会話
 
@@ -194,7 +194,7 @@ Windows実機で `mouse_long_press_drag`（保持0.8秒、移動0.6秒。Browser
 | 単独Electron | 本文の既存応答試験と今回の長押し実機確認を区別 | 全モデル・全章を今回通した結果ではない |
 | 単独 --browser | ルートcwdの正式起動入口から接続・挨拶1返信・専用窓と配信終了を実機確認。以前のWeb添付結果とは別記録 | 第1・4章のブラウザ基本経路は確認済み。添付・実マイク・全モデル・異常復旧は未確認 |
 | VS Code拡張 | フォルダ未選択ガードと今回の短い文字応答を該当箇所に記録 | 複数フォルダ実機・添付・全モデルは未確認 |
-| ADE連携 | ADEガイドの起動・プロジェクト・窓管理記録を参照 | 連携形態での各章・全会話試験を単独版から流用しない |
+| AIDE連携 | AIDEガイドの起動・プロジェクト・窓管理記録を参照 | 連携形態での各章・全会話試験を単独版から流用しない |
 | 通常Web8090／Avatar Web8092 | それぞれ別ガイド | この冊子の単独 --browser 合格には数えない |
 
 実演・実機試験・隔離自動試験・過去結果の全体照合は[共通確認結果](セルフテスト,共通,確認結果.md#electron系の章別照合2026-11-02)を参照します。文書整備後に、後掲の単独ブラウザ実機試験を追加しました。全テストの再実行ではありません。PDFは今回再生成していません。
@@ -222,11 +222,11 @@ Windows実機で `mouse_long_press_drag`（保持0.8秒、移動0.6秒。Browser
 - **モデル切替・復帰の読取監査（2026-11-03）**：第1章は「未接続で選択→接続→返信」、第5章ケース405は「モデル再接続失敗と復旧、非表示・再表示」の条件です。接続中に特定モデルへ変更して元へ戻す同条件の実機PASSは、今回照合した文書・結果JSONには見つかりません。接続中切替→元値復帰を独立した必須ケースとして全実行形態へ追加する根拠も確認できませんでした。当時はケース405の証拠が未確認でしたが、現在は下記の隔離試験を採用しています。当時、失敗を発生させる具体的操作・切替先・元値復帰手順は未定義で、勝手な障害注入や設定変更で補いません。
 - **現在値と実施範囲**：`~/.aidiy/aidiy_live_model.json` の保存値は `gemini_live / gemini-2.5-flash-native-audio-preview-12-2025 / Zephyr`。稼働中接続のモデルを示す証拠とは区別します。通常操作で再試験するなら、対象実行形態・利用可能な切替先・ケース405の再接続失敗条件を先に具体化し、会話・下書き保持と元設定復帰を照合する必要があります。現状では未定義の条件を満たす最小実機操作を確定できません。今回の接続変更・モデル保存・AI送信・画像再送は0回、ソース・サービス変更なし。OpenAI画像認識の既済結果を未実施へ戻していません。
 
-- **今回の条件再照合**：ケース405の期待結果（会話・下書き保持、非表示時マイク停止）は当初から定義されています。`frontend_ade/checks/panel-recovery.test.mjs` の96〜177行には、models取得・socket・sessionModels取得の失敗、初期化済みinput/0ソケットの切断を使う隔離試験の具体的定義があります。現行`ライブパネル.vue`207〜225行は設定保存後`disconnect(false)`→`connect(true)`、243〜248行は非表示時に音声停止・mic=falseです。これは仕様・自動試験定義の確認であり、今回の実行や過去PASSの証明ではありません。同ファイルの隔離試験は下記Live_405で確認済み。同条件の実機成功は未確認です。実機の失敗誘発操作・切替モデル・復帰条件は未定義のままなので、プロセス停止や設定変更を後付けしません。 [条件照合記録](evidence/_work_records/selftest-20261102/code-live-condition-review.json)。今回のAI送信・接続変更・新試験は0回です。
+- **今回の条件再照合**：ケース405の期待結果（会話・下書き保持、非表示時マイク停止）は当初から定義されています。`frontend_aide/checks/panel-recovery.test.mjs` の96〜177行には、models取得・socket・sessionModels取得の失敗、初期化済みinput/0ソケットの切断を使う隔離試験の具体的定義があります。現行`ライブパネル.vue`207〜225行は設定保存後`disconnect(false)`→`connect(true)`、243〜248行は非表示時に音声停止・mic=falseです。これは仕様・自動試験定義の確認であり、今回の実行や過去PASSの証明ではありません。同ファイルの隔離試験は下記Live_405で確認済み。同条件の実機成功は未確認です。実機の失敗誘発操作・切替モデル・復帰条件は未定義のままなので、プロセス停止や設定変更を後付けしません。 [条件照合記録](evidence/_work_records/selftest-20261102/code-live-condition-review.json)。今回のAI送信・接続変更・新試験は0回です。
 
 ### ケース405の既存隔離テスト結果
 
-2026-11-03、既存手順のNodeテストランナーで `node --test --test-reporter=tap frontend_ade/checks/panel-recovery.test.mjs` の1ファイルだけを実行し、17件PASS・失敗0・skip0・終了コード0でした。Vue実部品をコンパイルしますが、API・モデル保存・ソケット・音声・fetchはメモリ内fixtureです。実サービスへの通信、AI送信、ユーザーデータ・設定・ソース変更、依存導入はありません。
+2026-11-03、既存手順のNodeテストランナーで `node --test --test-reporter=tap frontend_aide/checks/panel-recovery.test.mjs` の1ファイルだけを実行し、17件PASS・失敗0・skip0・終了コード0でした。Vue実部品をコンパイルしますが、API・モデル保存・ソケット・音声・fetchはメモリ内fixtureです。実サービスへの通信、AI送信、ユーザーデータ・設定・ソース変更、依存導入はありません。
 
 | TAP番号 | 確認できた条件 |
 |---|---|

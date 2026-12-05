@@ -5,10 +5,10 @@ import path from 'node:path';
 // Production Diag imports these shared modules at startup, even in headless mode.
 // Keep fixture dependencies real; only individual tests replace network transport.
 export async function copySharedFixture(workspace){
- for(const relative of ['scripts','frontend_ade/デスクトップ','frontend_ade/host/scripts']){
+ for(const relative of ['scripts','frontend_aide/デスクトップ','frontend_aide/host/scripts']){
   await cp(new URL('../../'+relative,import.meta.url),path.join(workspace,relative),{recursive:true,filter:source=>!/(?:^|[/\\])(?:node_modules|checks|__pycache__)(?:[/\\]|$)/.test(source)});
  }
  for(const name of ['コード/パネル表示切替.vue','コード/パネル切替ドラッグ.js','共通表示/パネル折り畳み.js']){
-  await cp(new URL('../../frontend_ade/src/components/'+name,import.meta.url),path.join(workspace,'frontend_ade/src/components',name));
+  await cp(new URL('../../frontend_aide/src/components/'+name,import.meta.url),path.join(workspace,'frontend_aide/src/components',name));
  }
 }

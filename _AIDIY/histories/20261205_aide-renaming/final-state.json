@@ -1,0 +1,9 @@
+{
+  "serviceListeners": 0,
+  "aidiyAppProcesses": 0,
+  "oldFrontendExists": false,
+  "newFrontendExists": true,
+  "oldCommandExists": false,
+  "aideLauncherExists": true,
+  "hubPositionPreserved": true
+}

@@ -57,7 +57,7 @@
       "available": 55,
       "target": 55
     },
-    "frontend_ade": {
+    "frontend_aide": {
       "available": 313,
       "target": 313
     },
@@ -144,7 +144,7 @@
   "executionReferenceCount": 10439,
   "literalCandidateCount": 321,
   "uniqueSelectedBlobs": 3283,
-  "catalogSha256": "eb5666d944016807c6f4646f60d63834eab5ab9ca261858f17ab2a8b3708341d",
+  "catalogSha256": "d229ed7eab2d994294d732e94978f9f0298eceb09a49d1daddbc50387931ab93",
   "shellAudit": {
     "shellBatchDockerfileFiles": 66,
     "makefiles": 1,
@@ -166,7 +166,7 @@
       "aidiy_code",
       "aidiy_live",
       "aidiy_term",
-      "aidiy_ade",
+      "aidiy_aide",
       "aidiy_discord",
       "ripgrep",
       "agent-browser",
@@ -387,5 +387,12 @@
       "findstr",
       "where"
     ]
+  },
+  "localCatalogVerification": {
+    "date": "2026-12-05",
+    "previousSha256": "eb5666d944016807c6f4646f60d63834eab5ab9ca261858f17ab2a8b3708341d",
+    "entries": 30,
+    "evidencePathsVerified": 89,
+    "note": "現行カタログのLF正規化後のハッシュを同期。参照89件の実在を確認。元コミットの全ソース走査記録は保持し、現行全ソースを再走査したとは扱わない。"
   }
 }

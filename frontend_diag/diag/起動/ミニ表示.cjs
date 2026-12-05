@@ -4,7 +4,7 @@
 // See LICENSE for full terms. Thank you for keeping the rules.
 // https://github.com/monjyu1101/AiDiy2027
 'use strict';
-const {setWindowBounds}=require('../../../frontend_ade/デスクトップ/全画面横断.cjs');
+const {setWindowBounds}=require('../../../frontend_aide/デスクトップ/全画面横断.cjs');
 const {表示切替基準を作成,初期右下位置}=require('./表示切替位置.cjs');
 
 const ミニ幅=400,ミニの余白=8;

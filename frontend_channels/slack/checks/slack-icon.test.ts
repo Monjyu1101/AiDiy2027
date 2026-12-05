@@ -23,6 +23,6 @@ test('Slack は公式ロゴを保持し、黒い名称帯だけ白枠・白文�
   assert.doesNotMatch(svg, /<script|<filter/);
   const image = svg.match(/xlink:href="data:image\/svg\+xml;base64,([^"]+)"/)!; assert.ok(image);
   const original = await readFile(new URL('panel/upstream/slack-symbol.svg', root));
-  assert.equal(createHash('sha256').update(Buffer.from(image[1], 'base64')).digest('hex'), createHash('sha256').update(original).digest('hex'));
+  assert.equal(createHash('sha256').update(Buffer.from(image[1], 'base64').toString('utf8').replace(/\r\n/g, '\n')).digest('hex'), createHash('sha256').update(original.toString('utf8').replace(/\r\n/g, '\n')).digest('hex'));
   const png = await readFile(new URL('panel/AiDiy_slack.png', root)); assert.equal(png.readUInt32BE(16), 512); assert.equal(png.readUInt32BE(20), 512);
 });

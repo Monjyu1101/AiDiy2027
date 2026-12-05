@@ -283,7 +283,7 @@
     ],
     "sources": [
       "_auto.bat",
-      "frontend_ade/aidiy_git/リポジトリ.cjs"
+      "frontend_aide/aidiy_git/リポジトリ.cjs"
     ],
     "notes": "Git パネルと AiDiy の同期には PATH 上の Git が必要です。実行ファイルとバージョンのみ確認し、Git 本体やリポジトリは変更しません。",
     "priority": 6,
@@ -313,14 +313,14 @@
       "electron.exe"
     ],
     "version_args": null,
-    "description": "Avatar・ADE・Discordのデスクトップモード",
+    "description": "Avatar・AIDE・Discordのデスクトップモード",
     "required_by": [
-      "Avatar・ADE・Discordのデスクトップモード"
+      "Avatar・AIDE・Discordのデスクトップモード"
     ],
     "sources": [
       "scripts/_setup_electron.py",
       "frontend_avatar/_start.py",
-      "frontend_ade/package.json",
+      "frontend_aide/package.json",
       "frontend_channels/discord/package.json"
     ],
     "notes": "プロジェクトのnode_modules内バイナリーを利用。PATHにないのが通常。Web版では不要。起動しない。 Diag 通常起動も Electron を利用。--browser / Codespaces / GUI なしでは不要。scripts/_setup_electron.py の共有 ZIP / 同版 dist を再利用します。",
@@ -333,25 +333,25 @@
     "project_paths": {
       "win32": [
         "frontend_diag/node_modules/electron/dist/electron.exe",
-        "frontend_ade/node_modules/electron/dist/electron.exe",
-        "frontend_ade/host/node_modules/electron/dist/electron.exe",
-        "frontend_ade/viewer/node_modules/electron/dist/electron.exe",
+        "frontend_aide/node_modules/electron/dist/electron.exe",
+        "frontend_aide/host/node_modules/electron/dist/electron.exe",
+        "frontend_aide/viewer/node_modules/electron/dist/electron.exe",
         "frontend_avatar/node_modules/electron/dist/electron.exe",
         "frontend_channels/discord/node_modules/electron/dist/electron.exe"
       ],
       "linux": [
         "frontend_diag/node_modules/electron/dist/electron",
-        "frontend_ade/node_modules/electron/dist/electron",
-        "frontend_ade/host/node_modules/electron/dist/electron",
-        "frontend_ade/viewer/node_modules/electron/dist/electron",
+        "frontend_aide/node_modules/electron/dist/electron",
+        "frontend_aide/host/node_modules/electron/dist/electron",
+        "frontend_aide/viewer/node_modules/electron/dist/electron",
         "frontend_avatar/node_modules/electron/dist/electron",
         "frontend_channels/discord/node_modules/electron/dist/electron"
       ],
       "darwin": [
         "frontend_diag/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron",
-        "frontend_ade/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron",
-        "frontend_ade/host/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron",
-        "frontend_ade/viewer/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron",
+        "frontend_aide/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron",
+        "frontend_aide/host/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron",
+        "frontend_aide/viewer/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron",
         "frontend_avatar/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron",
         "frontend_channels/discord/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron"
       ]
@@ -1475,8 +1475,8 @@
       "VS Code拡張のインストール/利用"
     ],
     "sources": [
-      "frontend_ade/host/_setup.py",
-      "frontend_ade/host/_cleanup.py"
+      "frontend_aide/host/_setup.py",
+      "frontend_aide/host/_cleanup.py"
     ],
     "notes": "ブラウザー版・単独Web版では不要。VS Code remote-cliやVSCODE_CWD経由も既存セットアップが検出。 オフライン・認証なしで終了する保証未確認のため存在確認のみ。",
     "priority": 35,
@@ -1502,32 +1502,32 @@
     "kind": "external_executable",
     "evidence": [
       {
-        "path": "frontend_ade/host/_setup.py",
+        "path": "frontend_aide/host/_setup.py",
         "line": 145,
         "kind": "source_text_reference"
       },
       {
-        "path": "frontend_ade/host/_setup.py",
+        "path": "frontend_aide/host/_setup.py",
         "line": 160,
         "kind": "source_text_reference"
       },
       {
-        "path": "frontend_ade/host/_setup.py",
+        "path": "frontend_aide/host/_setup.py",
         "line": 164,
         "kind": "source_text_reference"
       },
       {
-        "path": "frontend_ade/host/_cleanup.py",
+        "path": "frontend_aide/host/_cleanup.py",
         "line": 181,
         "kind": "source_text_reference"
       },
       {
-        "path": "frontend_ade/host/_cleanup.py",
+        "path": "frontend_aide/host/_cleanup.py",
         "line": 186,
         "kind": "source_text_reference"
       },
       {
-        "path": "frontend_ade/host/_cleanup.py",
+        "path": "frontend_aide/host/_cleanup.py",
         "line": 189,
         "kind": "source_text_reference"
       }

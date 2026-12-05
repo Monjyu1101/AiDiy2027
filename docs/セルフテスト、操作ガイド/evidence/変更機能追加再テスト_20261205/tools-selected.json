@@ -1,0 +1,14 @@
+[
+  "checks/test_diary_control.py",
+  "checks/test_harness_cli.py",
+  "checks/test_live_model_check.py",
+  "checks/test_prediction_session_scope.py",
+  "checks/test_taskteam_auth.py",
+  "checks/test_tools_management.py",
+  "checks/test_tools_management_integration.py",
+  "checks/test_tools_outbound.py",
+  "checks/test_tools_settings.py",
+  "checks/test_tools_settings_integration.py",
+  "checks/test_transport_limits.py",
+  "checks/test_tts_gemini_migration.py"
+]

@@ -32,7 +32,7 @@ test('standalone Browser receives exact project and independent window args with
  await assert.rejects(manager.launch('browser',''),{status:400});
  await manager.launch('browser',project);await manager.launch('browser',project);
  toolsOnline=false;assert.equal((await manager.catalog()).対象.find(x=>x.id==='browser').利用可能,false);await assert.rejects(manager.launch('browser',project),{status:409});
- assert.equal(calls.length,2);for(const call of calls){assert.deepEqual(call.args,[join(root,'frontend_ade','launch.mjs'),'--app','browser','--project',project,'--new-window']);assert.equal(call.options.cwd,project);assert.equal(call.options.detached,true);assert.equal(call.options.shell,false);}
+ assert.equal(calls.length,2);for(const call of calls){assert.deepEqual(call.args,[join(root,'frontend_aide','launch.mjs'),'--app','browser','--project',project,'--new-window']);assert.equal(call.options.cwd,project);assert.equal(call.options.detached,true);assert.equal(call.options.shell,false);}
  assert.equal(アプリアイコン.browser,'AiDiy_browser.png');assert.equal(アプリアイコン.chrome,'Chrome.svg');
 });
 test('all launcher sizes share Chrome state: exact manual endpoint, no project requirement, duplicate lock, disconnect fail closed',async()=>{

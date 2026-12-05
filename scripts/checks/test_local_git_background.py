@@ -130,7 +130,12 @@ class LocalGitBackgroundTests(unittest.TestCase):
                     marker.rmdir() if kind == 'dir' else marker.unlink()
 
     def test_broken_git_link_and_ancestor_git_prevent_git_worker(self):
-        (self.root / '.git').symlink_to(self.root / 'absent')
+        try:
+            (self.root / '.git').symlink_to(self.root / 'absent')
+        except OSError as error:
+            if getattr(error, 'winerror', None) == 1314:
+                self.skipTest('Windowsのsymlink作成権限なし')
+            raise
         self.assertFalse(worker.queue_local_backup(self.root, ['file.txt'], logger=self.log))
         (self.root / '.git').unlink()
         (self.root / '.git').mkdir()

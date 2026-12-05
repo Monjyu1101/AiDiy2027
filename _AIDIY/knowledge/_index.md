@@ -11,7 +11,7 @@
 - cleanup と残留確認: [クリーンアップ手順](./共通,クリーンアップ手順.md)
 - AI に送信するテキストの伏せ字: [A保護](./共通,A保護.md)
 - ローカルモデル: [モデル準備と起動](./backend_local,モデル準備と起動.md)
-- 通常Code・Navi内蔵Codeの連携と自動分担: [ADEエージェントハブ連携](./frontend_ade,エージェントハブ連携.md)
+- 通常Code・Navi内蔵Codeの連携と自動分担: [AIDEエージェントハブ連携](./frontend_aide,エージェントハブ連携.md)
 - アイコン: [原本と配布](./共通,アイコン原本と配布.md)
 
 Toolsが利用できる場合の作業中の音声案内は [MCP活用手順](./backend_server,backend_tools,MCP活用手順.md#作業中の音声案内) を参照します。
@@ -52,19 +52,19 @@ Toolsが利用できる場合の作業中の音声案内は [MCP活用手順](./
 | 冊子・本文 | PDF | 役割 | 対象実行形態 |
 |---|---|---|---|
 | [aidiy_memo ／ 操作編](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_memo,操作編.md) | [PDF](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_memo,操作編.pdf) | 付箋の作成・保存・期限の設定と解除・復元・ゴミ箱 | Windows Electron（Diag／単独Memo） |
-| [aidiy_cpu ／ 操作編](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_cpu,操作編.md) | [PDF](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_cpu,操作編.pdf) | ホストのCPU・GPU・RAMの使用率、欠測時の読み方と背景切替 | 単独CPU／ADE子窓 |
-| [aidiy_git ／ 操作編](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_git,操作編.md) | [PDF](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_git,操作編.pdf) | リポジトリ選択、差分、履歴、コミット、同期 | ローカルGitパネル（単独／Diag／ADE） |
-| [aidiy_navi ／ 操作編](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_navi,操作編.md) | [PDF](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_navi,操作編.pdf) | 開発目標・作業項目・推定達成率・次の提案 | 単独／ADE・Web。評価は読み取り専用、自動航行オン時はCodeが変更 |
+| [aidiy_cpu ／ 操作編](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_cpu,操作編.md) | [PDF](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_cpu,操作編.pdf) | ホストのCPU・GPU・RAMの使用率、欠測時の読み方と背景切替 | 単独CPU／AIDE子窓 |
+| [aidiy_git ／ 操作編](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_git,操作編.md) | [PDF](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_git,操作編.pdf) | リポジトリ選択、差分、履歴、コミット、同期 | ローカルGitパネル（単独／Diag／AIDE） |
+| [aidiy_navi ／ 操作編](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_navi,操作編.md) | [PDF](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_navi,操作編.pdf) | 開発目標・作業項目・推定達成率・次の提案 | 単独／AIDE・Web。評価は読み取り専用、自動航行オン時はCodeが変更 |
 | [aidiy_term ／ 操作編](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_term,操作編.md) | [PDF](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_term,操作編.pdf) | CLIを開く入口とTerm画面 | 単独Electron（CLI個別操作はHermes編等） |
 | [aidiy_hermes ／ 操作編](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_hermes,操作編.md) | [PDF](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_hermes,操作編.pdf) | ヘルプ・状態確認とCLI会話 | CLI。Electronアプリではありません |
 | [aidiy_pi ／ 操作編](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_pi,操作編.md) | [PDF](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_pi,操作編.pdf) | 起動・コマンド一覧・状態確認・CLI会話・終了 | CLI。Electronアプリではありません |
 | [aidiy_codex ／ 操作編](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_codex,操作編.md) | [PDF](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_codex,操作編.pdf) | 起動・警告・コマンド一覧・状態確認・CLI会話・終了 | CLI。Electronアプリではありません |
 | [aidiy_code ／ 操作編](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_code,操作編.md) | [PDF](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_code,操作編.pdf) | コード支援チャットの起動・入力・応答 | 単独Electron／--browser／VS Code拡張 |
 | [aidiy_live ／ 操作編](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_live,操作編.md) | [PDF](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_live,操作編.pdf) | Live接続、文字・音声会話 | 単独Electron／--browser／VS Code拡張 |
-| [aidiy_ade ／ 操作編](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_ade,操作編.md) | [PDF](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_ade,操作編.pdf) | 閲覧・検索・銀河表示・ハブ・オーケストレーション | ADE Electron／ブラウザ。呼び出し・受渡しを扱う |
+| [aidiy_aide ／ 操作編](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_aide,操作編.md) | [PDF](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_aide,操作編.pdf) | 閲覧・検索・銀河表示・ハブ・オーケストレーション | AIDE Electron／ブラウザ。呼び出し・受渡しを扱う |
 | [aidiy_browser ／ 操作編](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_browser,操作編.md) | [PDF](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_browser,操作編.pdf) | ページ閲覧、表示サイズ、パネルと連携 | 専用Browser Electron。Code/Liveの--browserとは別 |
-| [aidiy_task ／ 操作編](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_task,操作編.md) | [PDF](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_task,操作編.pdf) | 要求・明細・開始条件と実行結果 | 単独Task／ADE連携起動 |
-| [aidiy_team ／ 操作編](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_team,操作編.md) | [PDF](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_team,操作編.pdf) | 要員・依頼・作業ループと結果 | 単独Team／ADE連携起動 |
+| [aidiy_task ／ 操作編](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_task,操作編.md) | [PDF](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_task,操作編.pdf) | 要求・明細・開始条件と実行結果 | 単独Task／AIDE連携起動 |
+| [aidiy_team ／ 操作編](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_team,操作編.md) | [PDF](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_team,操作編.pdf) | 要員・依頼・作業ループと結果 | 単独Team／AIDE連携起動 |
 | [aidiy_avatar ／ Electron実行編](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_avatar,Electron実行編.md) | [PDF](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_avatar,Electron実行編.pdf) | 独立窓の認証・会話・表示・ファイル閲覧 | Avatar Electron（8092） |
 | [aidiy_avatar ／ Web実行編](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_avatar,Web実行編.md) | [PDF](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_avatar,Web実行編.pdf) | 左右パネル・タブの認証と会話 | Avatar Web（8092）。通常Web8090とは別 |
 | [aidiy_discord ／ 操作編](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_discord,操作編.md) | [PDF](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_discord,操作編.pdf) | Discord接続・会話・設定・終了 | Discordパネル／Bot。外部投稿・音声は別条件 |
@@ -127,7 +127,7 @@ Toolsが利用できる場合の作業中の音声案内は [MCP活用手順](./
 | frontend_web の UI ルール、qTubler、明細型編集 | [`frontend_web,画面追加手順.md`](./frontend_web,画面追加手順.md) |
 | 画面コンポーネントを直す（Web / Avatar の対応実装と共通契約を確認） | [`frontend_web,画面追加手順.md`](./frontend_web,画面追加手順.md)（「共通実装を変更するとき」）、[`frontend_web,frontend_avatar,共通ユーティリティ.md`](./frontend_web,frontend_avatar,共通ユーティリティ.md) |
 | frontend_avatar、Electron、VRM / VRMA、音声 | [`frontend_avatar,変更チェック.md`](./frontend_avatar,変更チェック.md)、[`frontend_avatar,ElectronIPC追加手順.md`](./frontend_avatar,ElectronIPC追加手順.md)、[`frontend_avatar,VRM_VRMA追加手順.md`](./frontend_avatar,VRM_VRMA追加手順.md)、[`frontend_avatar,frontend_web,アバター表示とVRMA.md`](./frontend_avatar,frontend_web,アバター表示とVRMA.md)、[`backend_server,frontend_avatar,AI音声処理.md`](./backend_server,frontend_avatar,AI音声処理.md) |
-| VS Code の AiDiy Code / AiDiy Live 拡張を変更・検証・配布する | [`frontend_ade,VSCodeチャット拡張変更手順.md`](./frontend_ade,VSCodeチャット拡張変更手順.md) |
+| VS Code の AiDiy Code / AiDiy Live 拡張を変更・検証・配布する | [`frontend_aide,VSCodeチャット拡張変更手順.md`](./frontend_aide,VSCodeチャット拡張変更手順.md) |
 | Discord の Code / Live 接続、Bot 設定、音声中継を変更・検証する | [`frontend_channels,Discord接続変更手順.md`](./frontend_channels,Discord接続変更手順.md) |
 | command_hermes の CLI 起動・確認 | [`command_hermes,backend_server,運用手順.md`](./command_hermes,backend_server,運用手順.md) |
 | backend_tools の起動・SSE・環境変数 | [`backend_tools,backend_server,運用手順.md`](./backend_tools,backend_server,運用手順.md) |
@@ -217,14 +217,14 @@ Toolsが利用できる場合の作業中の音声案内は [MCP活用手順](./
 |------|--------------|
 | aidiy_diag の診断・Vue 画面・配布物・起動を変更・検証する | [`frontend_diag,環境診断運用.md`](./frontend_diag,環境診断運用.md) |
 
-## Frontend ADE
+## Frontend AIDE
 
 | 目的 | 参照ファイル |
 |------|--------------|
-| Term / Code / Live / ADE の日本語機能フォルダ・共通 Vue 部品・配布・検証を確認する | [`frontend_ade,Vue共通画面変更手順.md`](./frontend_ade,Vue共通画面変更手順.md) |
-| Code / Live の画面隅・複数窓、Term の縦横別サイズを調整する | [`frontend_ade,初期ウィンドウ配置.md`](./frontend_ade,初期ウィンドウ配置.md) |
-| ADE の今日・本日最新の強調、銀河の光輪・ラベル、描画負荷を確認する | [`frontend_ade,更新の目印と電子表示.md`](./frontend_ade,更新の目印と電子表示.md) |
-| ADE の文書表示（Word / Excel / PowerPoint / PDF）を変更する | [`frontend_ade,文書ビューア.md`](./frontend_ade,文書ビューア.md) |
+| Term / Code / Live / AIDE の日本語機能フォルダ・共通 Vue 部品・配布・検証を確認する | [`frontend_aide,Vue共通画面変更手順.md`](./frontend_aide,Vue共通画面変更手順.md) |
+| Code / Live の画面隅・複数窓、Term の縦横別サイズを調整する | [`frontend_aide,初期ウィンドウ配置.md`](./frontend_aide,初期ウィンドウ配置.md) |
+| AIDE の今日・本日最新の強調、銀河の光輪・ラベル、描画負荷を確認する | [`frontend_aide,更新の目印と電子表示.md`](./frontend_aide,更新の目印と電子表示.md) |
+| AIDE の文書表示（Word / Excel / PowerPoint / PDF）を変更する | [`frontend_aide,文書ビューア.md`](./frontend_aide,文書ビューア.md) |
 
 ## Frontend Channels / Discord / Slack
 
@@ -238,7 +238,7 @@ Toolsが利用できる場合の作業中の音声案内は [MCP活用手順](./
 
 | 目的 | 参照ファイル |
 |------|--------------|
-| VS Code 拡張（Code / Live）と単独起動版を変更・検証・VSIX 配布する | [`frontend_ade,VSCodeチャット拡張変更手順.md`](./frontend_ade,VSCodeチャット拡張変更手順.md) |
+| VS Code 拡張（Code / Live）と単独起動版を変更・検証・VSIX 配布する | [`frontend_aide,VSCodeチャット拡張変更手順.md`](./frontend_aide,VSCodeチャット拡張変更手順.md) |
 | 拡張機能をセットアップして VS Code へ配置する | [`共通,開発環境運用手順.md`](./共通,開発環境運用手順.md) |
 | 配置済み拡張機能と生成物を解除する | [`共通,クリーンアップ手順.md`](./共通,クリーンアップ手順.md) |
 
@@ -301,7 +301,7 @@ Toolsが利用できる場合の作業中の音声案内は [MCP活用手順](./
 - [自動更新起動](./共通,自動更新起動手順.md)
 - [TaskTeam内部認証と通常ログイン](./backend_taskteam,内部認証と通常ログイン.md)
 - [小説解説ビデオ](./frontend_web,X系小説解説ビデオ作成手順.md)
-- [ADEエクスプローラーファイル操作](./frontend_ade,エクスプローラーファイル操作.md)
+- [AIDEエクスプローラーファイル操作](./frontend_aide,エクスプローラーファイル操作.md)
 
 ## ドキュメント・共通
 
@@ -310,7 +310,7 @@ Toolsが利用できる場合の作業中の音声案内は [MCP活用手順](./
 | Markdown を現行実装へ追従させる | [`共通,ナレッジ更新手順.md`](./共通,ナレッジ更新手順.md) |
 | UTF-8 BOM を検出・除去する | [`共通,UTF8BOM問題対処.md`](./共通,UTF8BOM問題対処.md) |
 | 一時ファイル・バックアップを整理する | [`共通,クリーンアップ手順.md`](./共通,クリーンアップ手順.md) |
-| ADE・Diag・単独起動で Git パネルを使う | [Git パネル（aidiy_git）](../../frontend_ade/README.md#git-パネルaidiy_git) |
+| AIDE・Diag・単独起動で Git パネルを使う | [Git パネル（aidiy_git）](../../frontend_aide/README.md#git-パネルaidiy_git) |
 | Git 未管理フォルダにローカル履歴を用意する | [`共通,ローカルGit管理.md`](./共通,ローカルGit管理.md) |
 | GitHub issue を確認・close する | [`共通,GitHubIssue運用手順.md`](./共通,GitHubIssue運用手順.md) |
 

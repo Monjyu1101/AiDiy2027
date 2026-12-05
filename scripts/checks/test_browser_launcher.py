@@ -14,7 +14,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[2]
-BROWSER = ROOT / 'frontend_ade/aidiy_browser'
+BROWSER = ROOT / 'frontend_aide/aidiy_browser'
 
 
 def load(path):
@@ -26,10 +26,11 @@ def load(path):
 
 class BrowserLauncherTests(unittest.TestCase):
     def test_registration_and_owned_removal_on_all_platforms(self):
-        launcher = load(ROOT / 'frontend_ade/viewer/launcher.py')
+        launcher = load(ROOT / 'frontend_aide/viewer/launcher.py')
         for platform in ('win32', 'linux', 'darwin'):
             with self.subTest(platform=platform), tempfile.TemporaryDirectory() as tmp:
-                with patch.object(launcher._path_helper, 'launcher_directory', side_effect=lambda name: Path(tmp) / '_AIDIY' / name / 'bin'), patch.object(launcher.sys, 'platform', platform), patch.object(launcher.shutil, 'which', return_value='/node path/node'), patch.object(launcher, 'ensure_launcher_path', return_value=True), patch.object(launcher, 'remove_launcher_path', return_value=True):
+                # 共有ランチャーの同期先も一時ホームへ閉じ込める。
+                with patch.object(Path, 'home', return_value=Path(tmp)), patch.object(launcher._path_helper, 'launcher_directory', side_effect=lambda name: Path(tmp) / '_AIDIY' / name / 'bin'), patch.object(launcher.sys, 'platform', platform), patch.object(launcher.shutil, 'which', return_value='/node path/node'), patch.object(launcher, 'ensure_launcher_path', return_value=True), patch.object(launcher, 'remove_launcher_path', return_value=True):
                     launcher.install_launcher(BROWSER, 'browser')
                     target = launcher.launcher_path('browser')
                     content = target.read_text(encoding='utf-8')
@@ -60,22 +61,22 @@ class BrowserLauncherTests(unittest.TestCase):
             self.assertFalse(cleanup.cleanup())
         launcher.remove_launcher.assert_not_called()
 
-    def test_browser_processes_are_not_ade_or_other_repository(self):
-        start = load(ROOT / 'frontend_ade/viewer/_start.py')
+    def test_browser_processes_are_not_aide_or_other_repository(self):
+        start = load(ROOT / 'frontend_aide/viewer/_start.py')
         scope = load(ROOT / 'scripts/_setup_processes.py')
-        for entry in ('frontend_ade/launch.mjs', 'frontend_ade/aidiy_browser/launch.mjs'):
+        for entry in ('frontend_aide/launch.mjs', 'frontend_aide/aidiy_browser/launch.mjs'):
             proc = {'Name': 'node', 'CommandLine': f'node "{ROOT / entry}" --app browser'}
-            self.assertTrue(start.is_dev_process(proc, ROOT / 'frontend_ade/viewer', False, 'browser'))
-            self.assertFalse(start.is_dev_process(proc, ROOT / 'frontend_ade/viewer', False, 'ade'))
-            self.assertFalse(start.is_dev_process(proc, ROOT / 'other/frontend_ade/viewer', False, 'browser'))
+            self.assertTrue(start.is_dev_process(proc, ROOT / 'frontend_aide/viewer', False, 'browser'))
+            self.assertFalse(start.is_dev_process(proc, ROOT / 'frontend_aide/viewer', False, 'aide'))
+            self.assertFalse(start.is_dev_process(proc, ROOT / 'other/frontend_aide/viewer', False, 'browser'))
             # ROOT は実行環境のパス表記なので、Windows ではその規則で照合する。
             self.assertEqual(scope.process_role(proc, ROOT, os.name == 'nt'), 'browser')
 
     def test_public_commands_and_no_automatic_service(self):
-        package = json.loads((ROOT / 'frontend_ade/package.json').read_text())
+        package = json.loads((ROOT / 'frontend_aide/package.json').read_text())
         self.assertEqual(package['scripts']['browser'], 'node launch.mjs --app browser')
         self.assertIn("launch('browser')", (BROWSER / 'launch.mjs').read_text())
-        self.assertIn('aidiy_browser\\launch.mjs', (ROOT / 'frontend_ade/aidiy_browser.cmd').read_text())
+        self.assertIn('aidiy_browser\\launch.mjs', (ROOT / 'frontend_aide/aidiy_browser.cmd').read_text())
         self.assertNotIn('aidiy_browser', (ROOT / 'scripts/起動対象.json').read_text())
 
 

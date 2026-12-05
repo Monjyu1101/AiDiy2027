@@ -4,7 +4,7 @@
  * See LICENSE for full terms. Thank you for keeping the rules.
  * https://github.com/monjyu1101/AiDiy2027 */
 /* 起動受付時だけ枠の光が二周する。アイコンや操作領域は動かさない。
- * ADE の自動探索と同じ conic-gradient の彗星（暗い尾→シアン→白い先頭）で、真下から時計回りに二周する。
+ * AIDE の自動探索と同じ conic-gradient の彗星（暗い尾→シアン→白い先頭）で、真下から時計回りに二周する。
  * 要素は発光と明滅、::before は mask で縁だけを残したリング。角度は登録済みプロパティとして補間する。 */
 @property --launch-spin{syntax:'<angle>';inherits:true;initial-value:0deg}
 .launch-frame{position:relative;z-index:1;display:inline-block;flex:none;vertical-align:middle;width:40px;height:40px;pointer-events:none}
@@ -16,3 +16,9 @@
 
 /* 受付の光が回っている間だけ、他の起動アイコンを暗くする。操作は妨げない。 */
 :root:has(.launch-frame.launch-active) .launch-frame:not(.launch-active)>img{filter:brightness(.3)}
+
+/* HUBは共通のAiDiy画像に名称を重ね、AIDEとの取り違えを防ぐ。 */
+.launch-frame>.hub-icon-label{position:absolute;inset:auto 0 0;height:25%;display:flex;align-items:center;justify-content:center;background:#00b8d4;color:#07151b;font:bold 10px/1 sans-serif;letter-spacing:.04em}
+.launch-frame-standard>.hub-icon-label{font-size:15px}
+.launch-frame-36>.hub-icon-label{font-size:8px}
+:root:has(.launch-frame.launch-active) .launch-frame:not(.launch-active)>.hub-icon-label{filter:brightness(.3)}

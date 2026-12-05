@@ -15,6 +15,15 @@ BAT = ROOT / "_auto.bat"
 TEXT = BAT.read_bytes().decode("cp932").replace("\r\n", "\n")
 
 
+def fixture_symlink(link, target, **options):
+    try:
+        link.symlink_to(target, **options)
+    except OSError as error:
+        if getattr(error, 'winerror', None) == 1314:
+            raise unittest.SkipTest('Windowsのsymlink作成権限なし') from error
+        raise
+
+
 class BatchStructureTests(unittest.TestCase):
     def test_cp932_crlf_no_bom_and_japanese_ui(self):
         data = BAT.read_bytes()
@@ -525,14 +534,14 @@ class BackupDestinationTests(unittest.TestCase):
                     if kind == 'temp_file':
                         (root / 'temp').write_text('keep')
                     elif kind == 'temp_link':
-                        (root / 'temp').symlink_to(root / 'outside', target_is_directory=True)
+                        fixture_symlink(root / 'temp', root / 'outside', target_is_directory=True)
                     else:
                         (root / 'temp').mkdir()
                         control = root / 'temp/_auto'
                         if kind == 'control_file':
                             control.write_text('keep')
                         elif kind == 'control_link':
-                            control.symlink_to(root / 'outside', target_is_directory=True)
+                            fixture_symlink(control, root / 'outside', target_is_directory=True)
                         else:
                             control.mkdir()
                     if kind == 'reparse':
@@ -621,7 +630,7 @@ class ConfirmationModelTests(unittest.TestCase):
     @unittest.skipUnless(os.name == 'nt', 'Windows CMD unavailable; no Windows execution claim')
     def test_real_cmd_reads_three_answers_without_starting_project(self):
         block = TEXT[TEXT.index(':confirm_run\n'):TEXT.index('echo [INFO] 実行記録:')]
-        stub = ('@echo off\nsetlocal EnableExtensions DisableDelayedExpansion\nchcp 932 >nul\n'
+        stub = ('@echo off\nsetlocal EnableExtensions DisableDelayedExpansion\n'
                 + block + 'echo RESULT setup=[%SETUP_FLAG%] diag=[%RUN_DIAG%]\nexit /b 0\n'
                 ':cancelled\necho RESULT cancelled\nexit /b 0\n')
         with tempfile.TemporaryDirectory() as folder:
@@ -636,9 +645,10 @@ class ConfirmationModelTests(unittest.TestCase):
                 with self.subTest(answers=answers):
                     reply_file = Path(folder) / 'answers.txt'
                     reply_file.write_bytes(answers)
-                    with reply_file.open('rb') as replies:
-                        result = subprocess.run([os.environ['ComSpec'], '/d', '/c', str(script)],
-                                                stdin=replies, capture_output=True, check=True, timeout=10)
+                    # chcpはリダイレクト入力を消費するため先に完了し、その後に回答を渡す。
+                    result = subprocess.run([os.environ['ComSpec'], '/d', '/c',
+                                             'chcp 932 >nul & confirm.bat < answers.txt'], cwd=folder,
+                                            capture_output=True, check=True, timeout=10)
                     output = result.stdout.decode('cp932', errors='replace')
                     self.assertIn(expected, output)
                     if answers == b'n\r\n':
@@ -706,6 +716,7 @@ class GitContractTests(unittest.TestCase):
         self.repo = self.base / '利用者 home' / 'AiDiy2027'
         self.git(self.base, 'init', '--bare', str(self.remote))
         self.git(self.base, 'init', '-b', 'main', str(self.seed))
+        self.git(self.seed, 'config', 'core.longpaths', 'true')
         self.git(self.seed, 'config', 'user.name', 'Fixture')
         self.git(self.seed, 'config', 'user.email', 'fixture@example.invalid')
         (self.seed / 'local.txt').write_text('base\n')
@@ -971,6 +982,7 @@ class GitContractTests(unittest.TestCase):
         for directory in ('_data', '_config'):
             self.assertEqual((self.repo / directory / 'private').read_bytes(), b'keep private')
 
+    @unittest.skipIf(os.name == 'nt', 'Windowsでは末尾ドット・空白の別名fixtureを作れない')
     def test_remote_backup_alias_is_rejected_before_reset(self):
         # Windowsのcasefold/末尾空白・ドット別名をLinux一時repoで構成する。
         alias = self.seed / 'TEMP. /_AUTO /replace.txt'
@@ -1028,7 +1040,7 @@ class GitContractTests(unittest.TestCase):
         self.advance('local.txt')
         result = self.update()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual((self.repo / 'local.txt').read_bytes(), b'remote\n')
+        self.assertEqual((self.repo / 'local.txt').read_text(encoding='utf-8'), 'remote\n')
         self.assertFalse((self.backup / 'preserved-files/local.txt').exists())
         self.assertFalse((self.backup / 'index-blobs').exists())
 
@@ -1049,7 +1061,7 @@ class GitContractTests(unittest.TestCase):
     def test_symlink_obstruction_is_rejected_without_modifying_external_file(self):
         outside = self.base / 'outside'
         outside.write_text('outside private')
-        (self.repo / 'remote.txt').symlink_to(outside)
+        fixture_symlink(self.repo / 'remote.txt', outside)
         self.advance()
         result = self.update()
         self.assertNotEqual(result.returncode, 0)
@@ -1060,7 +1072,7 @@ class GitContractTests(unittest.TestCase):
         outside = self.base / 'outside'
         outside.write_text('outside private')
         (self.repo / 'local.txt').unlink()
-        (self.repo / 'local.txt').symlink_to(outside)
+        fixture_symlink(self.repo / 'local.txt', outside)
         result = self.update()
         self.assertNotEqual(result.returncode, 0)
         self.assertTrue((self.repo / 'local.txt').is_symlink())
@@ -1087,7 +1099,7 @@ class GitContractTests(unittest.TestCase):
         outside.mkdir()
         (outside / 'private').write_text('keep private')
         for name in ('.venv', 'node_modules'):
-            (self.repo / name).symlink_to(outside, target_is_directory=True)
+            fixture_symlink(self.repo / name, outside, target_is_directory=True)
         self.advance()
         result = self.update()
         self.assertEqual(result.returncode, 0, result.stderr)

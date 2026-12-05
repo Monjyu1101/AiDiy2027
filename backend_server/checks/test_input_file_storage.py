@@ -101,6 +101,7 @@ def route_fixture(folder):
     endpoint = next(n for n in tree.body if isinstance(n, ast.AsyncFunctionDef) and n.name == 'websocket_endpoint')
     branch = next(n for n in ast.walk(endpoint) if isinstance(n, ast.If)
         and isinstance(n.test, ast.Compare) and isinstance(n.test.left, ast.Name)
+        and len(n.test.ops) == 1 and isinstance(n.test.ops[0], ast.Eq)
         and n.test.left.id == 'メッセージ識別' and len(n.test.comparators) == 1
         and isinstance(n.test.comparators[0], ast.Constant) and n.test.comparators[0].value == 'input_file')
     wrapper = ast.parse('async def route(受信データ, セッション, ソケット番号="input"):\n    セッションID=セッション.identity\n    for _ in [0]:\n        pass\n').body[0]

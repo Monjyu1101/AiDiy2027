@@ -42,7 +42,7 @@ test('POSIX: 自分のグループ内の終了拒否する孫も回収し、別�
   }
 });
 
-for (const reason of ['ADE切断', 'ADE通常停止', 'Avatarメイン終了']) {
+for (const reason of ['AIDE切断', 'AIDE通常停止', 'Avatarメイン終了']) {
   test(`実プロセス: ${reason}でElectronとrendererだけが終了する`, { timeout: 10000 }, async () => {
     const code = `import {runAvatar} from ${JSON.stringify(launchUrl)};
       import {spawn} from 'node:child_process';
@@ -61,11 +61,13 @@ for (const reason of ['ADE切断', 'ADE通常停止', 'Avatarメイン終了']) 
     try {
       [{ pids }] = await once(harness, 'message');
       const exited = once(harness, 'exit');
-      if (reason === 'ADE切断') harness.disconnect();
-      else if (reason === 'ADE通常停止') harness.kill('SIGTERM');
+      if (reason === 'AIDE切断') harness.disconnect();
+      else if (reason === 'AIDE通常停止') harness.kill('SIGTERM');
       else process.kill(pids[0], 'SIGTERM');
-      const [exitCode] = await exited;
-      assert.equal(exitCode, 0);
+      const [exitCode, signal] = await exited;
+      if (process.platform === 'win32' && reason === 'AIDE通常停止') {
+        assert.equal(exitCode, null); assert.equal(signal, 'SIGTERM');
+      } else assert.equal(exitCode, 0);
       for (const pid of pids) await stopped(pid);
       assert.equal(running(unrelated.pid), true);
     } finally {

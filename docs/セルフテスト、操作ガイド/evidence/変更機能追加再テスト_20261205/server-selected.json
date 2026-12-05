@@ -1,0 +1,23 @@
+[
+  "checks/test_auth_keyring.py",
+  "checks/test_avatar_session_shutdown.py",
+  "checks/test_code_agy_cli.py",
+  "checks/test_code_aidiy_codex.py",
+  "checks/test_code_common_defaults.py",
+  "checks/test_code_generated_files.py",
+  "checks/test_code_navigation_correlation.py",
+  "checks/test_code_pi_output.py",
+  "checks/test_file_preview.py",
+  "checks/test_folder_baseline.py",
+  "checks/test_gemini_agy.py",
+  "checks/test_gemini_chat_defaults.py",
+  "checks/test_input_file_storage.py",
+  "checks/test_internal_auth.py",
+  "checks/test_internal_file_access.py",
+  "checks/test_live_gemini_lifecycle.py",
+  "checks/test_live_openai_item_events.py",
+  "checks/test_openrt_free_runtime.py",
+  "checks/test_openrt_free_settings.py",
+  "checks/test_prediction_hermes_adapter.py",
+  "checks/test_prediction_model_catalog.py"
+]

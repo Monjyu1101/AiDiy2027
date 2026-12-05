@@ -198,18 +198,18 @@ class ComponentCleanupTests(unittest.TestCase):
             self.assertEqual(profile.read_text(encoding="utf-8"), "# user settings\n")
 
     def test_tools_global_config_failure_does_not_skip_later_targets(self):
-        # JSON 6件、Codex、Grok、VS Code chat の対象と順序を増減しない。
-        for failure_index in range(9):
+        # JSON 7件、Codex、Grok、VS Code chat の対象と順序を増減しない。
+        for failure_index in range(10):
             with self.subTest(failure_index=failure_index), self.fixture("backend_tools", mock_global_configs=False) as (module, _, _, _, output):
-                results = [index != failure_index for index in range(9)]
-                with patch.object(module, "remove_json_mcp_servers_by_prefix", side_effect=results[:6]) as json_configs, \
-                     patch.object(module, "remove_codex_mcp_servers_by_prefix", return_value=results[6]) as codex, \
-                     patch.object(module, "remove_grok_mcp_servers_by_prefix", return_value=results[7]) as grok, \
-                     patch.object(module, "remove_vscode_aidiy_chat_models", return_value=results[8]) as vscode, \
+                results = [index != failure_index for index in range(10)]
+                with patch.object(module, "remove_json_mcp_servers_by_prefix", side_effect=results[:7]) as json_configs, \
+                     patch.object(module, "remove_codex_mcp_servers_by_prefix", return_value=results[7]) as codex, \
+                     patch.object(module, "remove_grok_mcp_servers_by_prefix", return_value=results[8]) as grok, \
+                     patch.object(module, "remove_vscode_aidiy_chat_models", return_value=results[9]) as vscode, \
                      patch.object(Path, "read_text", side_effect=AssertionError("read forbidden")), \
                      patch.object(Path, "write_text", side_effect=AssertionError("write forbidden")):
                     self.assertFalse(module.cleanup_global_mcp_configs("aidiy_"))
-                self.assertEqual(json_configs.call_count, 6)
+                self.assertEqual(json_configs.call_count, 7)
                 codex.assert_called_once_with("aidiy_")
                 grok.assert_called_once_with("aidiy_")
                 vscode.assert_called_once()

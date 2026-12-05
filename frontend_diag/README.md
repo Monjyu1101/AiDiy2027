@@ -137,9 +137,9 @@ Copilot CLI が導入済みで取得候補が空なら、`COPILOT_FALLBACK_MODEL
 
 `python frontend_diag/_setup.py` または全体の `python _setup.py` で、AiDiy 本体の `_AIDIY/aidiy_diag/bin` にランチャーを作成します（Windows は `aidiy_diag.cmd`）。全体セットアップのDiagは `[y]` の表示だけで選択入力はありません。シェルプロファイル・レジストリは変更しません。フルパスかセットアップが表示する現在のシェル限定の PATH 設定で使ってください。既存のホーム配下ランチャーは移行・削除しません。`frontend_diag/aidiy_diag` / `frontend_diag/aidiy_diag.cmd` からも直接起動できます。
 
-Electron の初回表示は Code / Live / Term / ADE / Discord / Slack と共通の `frontend_ade/host/scripts/window-opening.cjs` を使います。中央55%から750msで拡大し、描画を待ってから本画面を表示、内容を450msでフェード表示します。実ウィンドウを連続リサイズしないため、Windowsの未描画の白い縁を避けます。ブラウザ版・headlessには適用しません。`desktop-opening` 中は内容を隠し、演出完了後に起動済みを通知します。共通演出の仕様を変更する場合は共有する各アプリへの影響を確認してください。`node --test frontend_diag/checks/desktop.check.mjs` で読込・演出・表示通知の順序、演出中の終了・描画失敗と既存IPCの安全境界を確認できます。実OSでの拡大・DPI・最前面表示は別途目視確認が必要です。
+Electron の初回表示は Code / Live / Term / AIDE / Discord / Slack と共通の `frontend_aide/host/scripts/window-opening.cjs` を使います。中央55%から750msで拡大し、描画を待ってから本画面を表示、内容を450msでフェード表示します。実ウィンドウを連続リサイズしないため、Windowsの未描画の白い縁を避けます。ブラウザ版・headlessには適用しません。`desktop-opening` 中は内容を隠し、演出完了後に起動済みを通知します。共通演出の仕様を変更する場合は共有する各アプリへの影響を確認してください。`node --test frontend_diag/checks/desktop.check.mjs` で読込・演出・表示通知の順序、演出中の終了・描画失敗と既存IPCの安全境界を確認できます。実OSでの拡大・DPI・最前面表示は別途目視確認が必要です。
 
-上部は Term と同じ高さのタイトルバー・ウィンドウ操作・接続バーです。シアンバーは `frontend_ade/src/components/共通表示/シアンバー.css` を共有し、Web / Code / Live と同じ正弦波（4.5秒周期、黒→シアン→黒）で明滅します。透明度の `ease-in-out` へ戻さず、標本化したRGB値を `linear` で補間します。共有CSSも配布UIの整合性検証に含みます。シアンの接続バーはWindowsのアニメーション設定がOFF（`prefers-reduced-motion: reduce`）でも明滅を維持します。ブラウザ確認ではreduce / no-preferenceの両条件で、時間経過による色の変化を検査します。シアンの線は Tools の接続成功、黒は未接続を示します（Tools の確認は常に有効で、ON/OFF・再確認の操作はありません）。診断自体の接続とは別です。Tools は `_config/AiDiy_key.json` の `PORT_TOOLS`（省略時8095）に対して、固定 loopback の `/aidiy_code_agents/ping` だけを10秒間隔で確認します。キー・モデル・エージェントの実行は行いません。切断・画面破棄で確認を停止します。
+上部は Term と同じ高さのタイトルバー・ウィンドウ操作・接続バーです。シアンバーは `frontend_aide/src/components/共通表示/シアンバー.css` を共有し、Web / Code / Live と同じ正弦波（4.5秒周期、黒→シアン→黒）で明滅します。透明度の `ease-in-out` へ戻さず、標本化したRGB値を `linear` で補間します。共有CSSも配布UIの整合性検証に含みます。シアンの接続バーはWindowsのアニメーション設定がOFF（`prefers-reduced-motion: reduce`）でも明滅を維持します。ブラウザ確認ではreduce / no-preferenceの両条件で、時間経過による色の変化を検査します。シアンの線は Tools の接続成功、黒は未接続を示します（Tools の確認は常に有効で、ON/OFF・再確認の操作はありません）。診断自体の接続とは別です。Tools は `_config/AiDiy_key.json` の `PORT_TOOLS`（省略時8095）に対して、固定 loopback の `/aidiy_code_agents/ping` だけを10秒間隔で確認します。キー・モデル・エージェントの実行は行いません。切断・画面破棄で確認を停止します。
 
 Vue タブの全体構成は前述の表を参照してください。導入状況・モデル一覧・外部連携は保存済みの前回結果があれば初期表示し、なければ未確認です。各パネルの実行ボタン左側に「前回実行日時」を表示します。導入状況パネル右上の「状況確認」で検出・更新します。タブ欄右の「全テスト」は、導入状況・モデル一覧・外部連携をそれぞれ確認して書き込みます（前述）。左側でカテゴリを開閉し、項目を選ぶと右側でパス・バージョン・利用機能・参照ソースを表示します。
 
@@ -183,15 +183,15 @@ Windows では、Tools の事前 headless 診断や各機能の環境確認・�
 
 ランチャーでは Discord / Slack は各先頭キー（`discord_bot_token` / `slack_bot_token`）が設定済みの場合だけ表示します。既存の設定済み判定を使い、空欄・空白のみ・`<` で始まる仮設定は非表示です。ID類や接続成功は表示条件にせず、キー値を画面へ返しません。Chrome・VS Code・各CLIも、既存の実行ファイル探索で利用可能と確認できた項目だけを表示します。Chrome と AiDiy Browser は別の項目です。未導入・未設定を調べる導入状況／外部連携の診断画面は引き続き表示します。
 
-各アプリの既存アイコンを同梱し、通常画面のカードとミニ表示の起動ボタンで表示します。ミニの「○ / ○ 稼働中」の集計行は表示しません。ミニの起動ボタンはアイコンのみとし、重複する機能名の文字を表示しません。名称はマウスを重ねると確認できます。ミニ表示は通常画面で選択したプロジェクトを共用します。プロジェクト未選択時は英語の案内「SELECT YOUR PROJECT ▸▸ READY FOR LAUNCH」を赤い電光掲示板風（黒い格子線で縦12マスのドット文字）で右端から左端へ15秒かけて流し（titleは「プロジェクト選択してね」）、プロジェクトを必要とするアプリ・CLIの起動ボタンを無効にします（Chromeはプロジェクト不要）。通常画面のプロジェクト欄も、未選択時は赤い枠と赤いフォルダ選択ボタンで選択を促します。稼働中のサービスは、ミニでは項目全体、通常画面ではタブの下線を緑で非線形に明滅させます。周期は約4.5秒で、項目ごとに4.32〜4.68秒とわずかにずらし、表示のたびに小さな揺らぎと開始位置（0〜周期）を乱数で加えて、そろわず同じ模様も繰り返さないようにします。明るさはタイトルバーのシアン帯と同じ |sin(πt)| の非線形で変化させ、ポート確認が未確認（タイムアウト）のときは直前の表示を保ちます。ミニのサービスを押すと、通常画面のシステム起動タブでその機能を選んだ状態に戻ります。「□」で通常表示へ戻り、アプリ起動タブでフォルダを選ぶと、ミニ表示のボタンも有効になります。ミニ表示からの起動も同じ重複確認・非同期起動を使い、定時監視は増やしません。起動ボタンをクリックして起動要求を受け付けると、アイコンの枠を光が一周します（受付の表示で、起動完了は表しません）。光は ADE の自動探索と同じ conic-gradient の彗星状（暗い尾→シアン→白い先頭、発光付き）で、真下から時計回りに約0.9秒で一周し、加速しながら真下へ戻って消えます。シアンバーと同じく、Windows のアニメーション設定が OFF でも省略しません。
+各アプリの既存アイコンを同梱し、通常画面のカードとミニ表示の起動ボタンで表示します。ミニの「○ / ○ 稼働中」の集計行は表示しません。ミニの起動ボタンはアイコンのみとし、重複する機能名の文字を表示しません。名称はマウスを重ねると確認できます。ミニ表示は通常画面で選択したプロジェクトを共用します。プロジェクト未選択時は英語の案内「SELECT YOUR PROJECT ▸▸ READY FOR LAUNCH」を赤い電光掲示板風（黒い格子線で縦12マスのドット文字）で右端から左端へ15秒かけて流し（titleは「プロジェクト選択してね」）、プロジェクトを必要とするアプリ・CLIの起動ボタンを無効にします（Chromeはプロジェクト不要）。通常画面のプロジェクト欄も、未選択時は赤い枠と赤いフォルダ選択ボタンで選択を促します。稼働中のサービスは、ミニでは項目全体、通常画面ではタブの下線を緑で非線形に明滅させます。周期は約4.5秒で、項目ごとに4.32〜4.68秒とわずかにずらし、表示のたびに小さな揺らぎと開始位置（0〜周期）を乱数で加えて、そろわず同じ模様も繰り返さないようにします。明るさはタイトルバーのシアン帯と同じ |sin(πt)| の非線形で変化させ、ポート確認が未確認（タイムアウト）のときは直前の表示を保ちます。ミニのサービスを押すと、通常画面のシステム起動タブでその機能を選んだ状態に戻ります。「□」で通常表示へ戻り、アプリ起動タブでフォルダを選ぶと、ミニ表示のボタンも有効になります。ミニ表示からの起動も同じ重複確認・非同期起動を使い、定時監視は増やしません。起動ボタンをクリックして起動要求を受け付けると、アイコンの枠を光が一周します（受付の表示で、起動完了は表しません）。光は AIDE の自動探索と同じ conic-gradient の彗星状（暗い尾→シアン→白い先頭、発光付き）で、真下から時計回りに約0.9秒で一周し、加速しながら真下へ戻って消えます。シアンバーと同じく、Windows のアニメーション設定が OFF でも省略しません。
 
-上部の「フォルダ選択」でプロジェクトフォルダを指定し、Avatar / Task / Team / Git / ADE / Navi / Term / Code / Live / Discord / Slack / aidiy_browser を個別に開きます。Chrome はプロジェクト不要で、Tools と Web の稼働時に開けます。Task / Team はバックエンドの利用可否、aidiy_browser は Tools の稼働も確認します。Git は Task / Team の直後に並び、選択フォルダのルートまたは直下に利用可能な Git リポジトリがある場合だけ起動できます。ルートの `.git` を優先し、なければ直下だけを探索します。通常の `.git` ディレクトリと linked worktree の参照ファイルに対応し、親・孫階層・シンボリックリンクは対象外です。標準表示では起動不可でもアイコンを表示し、ミニ・アイコン化表示では起動可能な場合のみ表示します。Electron は OS のフォルダ選択、ブラウザ版は診断サーバー側のフォルダ一覧を使います。選択したフォルダはタブを移動しても保持し、ページを開き直すと `_config/AiDiy_key.json` の `CODE_BASE_PATH` を初期値にコピーします。`../` も含め、設定された文字列をそのまま表示します。未設定・読込不可の場合は未選択のままです。相対パスは起動時だけ AIコアと同じ `backend_server/` 基準の絶対パスへ解決します（`../` は AiDiy のルート）。空欄・不正なパスから起動先を補完しません。画面内で選択・解除した後は定期更新や再接続で上書きしません。設定ファイルへの書込みやアプリの自動起動は行わず、起動時の実在フォルダ確認は維持します。
+上部の「フォルダ選択」でプロジェクトフォルダを指定し、Avatar / Task / Team / Git / AIDE / Navi / Term / Code / Live / Discord / Slack / aidiy_browser を個別に開きます。Chrome はプロジェクト不要で、Tools と Web の稼働時に開けます。Task / Team はバックエンドの利用可否、aidiy_browser は Tools の稼働も確認します。Git は Task / Team の直後に並び、選択フォルダのルートまたは直下に利用可能な Git リポジトリがある場合だけ起動できます。ルートの `.git` を優先し、なければ直下だけを探索します。通常の `.git` ディレクトリと linked worktree の参照ファイルに対応し、親・孫階層・シンボリックリンクは対象外です。標準表示では起動不可でもアイコンを表示し、ミニ・アイコン化表示では起動可能な場合のみ表示します。Electron は OS のフォルダ選択、ブラウザ版は診断サーバー側のフォルダ一覧を使います。選択したフォルダはタブを移動しても保持し、ページを開き直すと `_config/AiDiy_key.json` の `CODE_BASE_PATH` を初期値にコピーします。`../` も含め、設定された文字列をそのまま表示します。未設定・読込不可の場合は未選択のままです。相対パスは起動時だけ AIコアと同じ `backend_server/` 基準の絶対パスへ解決します（`../` は AiDiy のルート）。空欄・不正なパスから起動先を補完しません。画面内で選択・解除した後は定期更新や再接続で上書きしません。設定ファイルへの書込みやアプリの自動起動は行わず、起動時の実在フォルダ確認は維持します。
 
 Avatar は AiDiy 本体のパスから起動します。Chrome を除く他のアプリは、選択したフォルダを作業パスとして既存ランチャーへ渡します。別プロセスとして非同期に起動するため、Diag の終了やシステム起動タブの停止でこれらのアプリは停止しません。各アプリの画面から終了してください。起動要求を受け付けたことと、アプリの表示完了は区別します。表示されない場合はカードの「起動ログの保存先」に表示するファイル（`temp/aidiy_diag/アプリ起動/`）を確認してください。
 
-Avatar・Live・Discord・Slack・Task・Team・CPU は、ボタンを押した時に稼働状況を確認します。Task・Team・CPU では、単独版に加えて ADE 内の窓も確認し、稼働中なら「起動済み」と表示します。確認できない場合は理由を表示します。ADE・Navi・Term・Code・aidiy_browser は同じプロジェクトでも `--new-window` で別の画面を開けます。
+Avatar・Live・Discord・Slack・Task・Team・CPU は、ボタンを押した時に稼働状況を確認します。Task・Team・CPU では、単独版に加えて AIDE 内の窓も確認し、稼働中なら「起動済み」と表示します。確認できない場合は理由を表示します。AIDE・Navi・Term・Code・aidiy_browser は同じプロジェクトでも `--new-window` で別の画面を開けます。
 
-全テスト・headless・初期画面表示ではアプリを起動しません。検証は `node --test frontend_diag/checks/app-launch.check.mjs frontend_diag/checks/desktop.check.mjs frontend_ade/checks/project-instance.test.mjs`、実ブラウザの画面確認は `node frontend_diag/checks/app-launch-browser.mjs` です。アプリを実際に起動せず、合成タスク・合成プロセスで起動先、重複防止、定時監視なし、画面幅、フォルダ選択を確認します。終了独立性のテストのみ無害な Node.js プロセスを起動し、必ずテスト内で回収します。
+全テスト・headless・初期画面表示ではアプリを起動しません。検証は `node --test frontend_diag/checks/app-launch.check.mjs frontend_diag/checks/desktop.check.mjs frontend_aide/checks/project-instance.test.mjs`、実ブラウザの画面確認は `node frontend_diag/checks/app-launch-browser.mjs` です。アプリを実際に起動せず、合成タスク・合成プロセスで起動先、重複防止、定時監視なし、画面幅、フォルダ選択を確認します。終了独立性のテストのみ無害な Node.js プロセスを起動し、必ずテスト内で回収します。
 
 ## Codespaces / リモートブラウザ
 
@@ -218,7 +218,7 @@ node frontend_diag/diag_main.mjs --browser --no-open --port 8097
 
 ## 終了・解除
 
-通常の Electron 起動は表示確認後にコマンドプロンプトへ戻ります。Electron 版のウィンドウは1つだけで、起動中にもう一度 `aidiy_diag` を実行すると、新しいウィンドウ・サーバーは作らず既存のウィンドウを前面に表示して終了コード 0 で戻ります（Electron の単一インスタンスロック。ブラウザ版・headless は対象外）。ウィンドウを閉じると HTTP・診断子プロセスも終了します。`--foreground` / `--wait`、`--browser` / `--no-open`、Codespaces・GUI のない環境では起動ターミナルの Ctrl+C で終了します。キーも失効します。`python frontend_diag/_cleanup.py` または全体クリーンアップで、この作業コピーのランチャーだけを解除します。別コピーのランチャーは削除しません。全体起動 `python _start.py` では、最初の質問「Diag : 開始しますか? [y]/n」で y（既定）を選ぶと、後続の質問をすべて省き、Code / ADE / Discord / Slack 以外の AiDiy プロセスを停止してから `aidiy_diag --auto` を起動して終了します。n を選んだ場合は従来どおり機能ごとに起動を選択し、Tools の起動前に `aidiy_diag --headless` の完了を待ってモデル合成JSONを生成します。診断の実行・保存に失敗した場合はサービス起動を中止します。単独ランチャーで起動した診断も、同じ作業コピーのクリーンアップで終了します。停止通知は `.stop-request` の短いランダム識別子のみで、PID・認証キー・診断結果は保存しません。
+通常の Electron 起動は表示確認後にコマンドプロンプトへ戻ります。Electron 版のウィンドウは1つだけで、起動中にもう一度 `aidiy_diag` を実行すると、新しいウィンドウ・サーバーは作らず既存のウィンドウを前面に表示して終了コード 0 で戻ります（Electron の単一インスタンスロック。ブラウザ版・headless は対象外）。ウィンドウを閉じると HTTP・診断子プロセスも終了します。`--foreground` / `--wait`、`--browser` / `--no-open`、Codespaces・GUI のない環境では起動ターミナルの Ctrl+C で終了します。キーも失効します。`python frontend_diag/_cleanup.py` または全体クリーンアップで、この作業コピーのランチャーだけを解除します。別コピーのランチャーは削除しません。全体起動 `python _start.py` では、最初の質問「Diag : 開始しますか? [y]/n」で y（既定）を選ぶと、後続の質問をすべて省き、Code / AIDE / Discord / Slack 以外の AiDiy プロセスを停止してから `aidiy_diag --auto` を起動して終了します。n を選んだ場合は従来どおり機能ごとに起動を選択し、Tools の起動前に `aidiy_diag --headless` の完了を待ってモデル合成JSONを生成します。診断の実行・保存に失敗した場合はサービス起動を中止します。単独ランチャーで起動した診断も、同じ作業コピーのクリーンアップで終了します。停止通知は `.stop-request` の短いランダム識別子のみで、PID・認証キー・診断結果は保存しません。
 
 ## 追加と検証
 
@@ -508,7 +508,7 @@ Liveの応答テキストと1秒以上のWAVを表示し、受信時に認証付
 
 「アプリ起動」で選択中のプロジェクトフォルダを共有します。フォルダ未選択・切断中は起動できません。ミニのアプリ・CLIアイコンは起動確認ダイアログを出さず、1回のクリックで起動します。CLIは同じフォルダを作業ディレクトリとした `aidiy_term` を開き、従来の自動承認モードで対話CLIを開始します。プロンプトやモデル引数は付けず、CLI自身の既定モデルと既存ログインを使います。起動成功後の説明はミニに表示せず、失敗時のエラーと処理中の表示は残します。選択中のフォルダと未選択時の案内は引き続き表示します。ファイル変更・コマンド実行が自動承認され、Codexではサンドボックスも解除されるため、信頼できるプロジェクトだけで使用してください。CLIの契約や設定によって利用料金が発生する場合があります。
 
-固定起動定義は `frontend_ade/aidiy_term/cli-launch.mjs` をTermとDiagで共用します（2026-10-20 公式資料確認）。
+固定起動定義は `frontend_aide/aidiy_term/cli-launch.mjs` をTermとDiagで共用します（2026-10-20 公式資料確認）。
 
 - Claude: `--dangerously-skip-permissions`。[公式CLI参考](https://code.claude.com/docs/en/cli-reference)
 - Codex: `--dangerously-bypass-approvals-and-sandbox`。[公式CLI参考](https://developers.openai.com/codex/cli/reference/)
@@ -528,7 +528,7 @@ Hermes・外部CLIは、同じDiag・同じプロジェクトでもクリック�
 
 素材の著作権ライセンスとブランド・商標の条件は別です。Codex / Claude Code画像はベンダー公式配布ではなく第三者のLobeHub素材です。AiDiyは各社・各開発チームの提供・承認・提携を示しません。MIT等の全文と素材ごとの制約は `LICENSE_ICONS.md` に保持し、商標利用の包括的な許諾とは記載しません。
 
-自動検証は `checks/cli-launch.check.mjs`、`checks/cli-launch-state.check.mjs`、`checks/mini-cli-ui.check.cjs`、`frontend_ade/checks/cli-launch.test.mjs`、`frontend_ade/checks/cli-term.test.mjs`、`frontend_ade/checks/cli-owner-launch.test.mjs`、`frontend_ade/checks/cli-parallel-lifecycle.test.mjs` を使います。合成プロセス・WebSocket fixture・Vueイベントで全タブの切替、ミニの確認なし起動、成功説明の非表示、連続・同時起動、部分失敗、個別終了、ポート・セッション分離、引数と作業パスを検証し、実CLIの認証・有料API・自動作業は実行しません。実Windows窓・DPI・実CLIバージョンとの互換性は別途確認してください。
+自動検証は `checks/cli-launch.check.mjs`、`checks/cli-launch-state.check.mjs`、`checks/mini-cli-ui.check.cjs`、`frontend_aide/checks/cli-launch.test.mjs`、`frontend_aide/checks/cli-term.test.mjs`、`frontend_aide/checks/cli-owner-launch.test.mjs`、`frontend_aide/checks/cli-parallel-lifecycle.test.mjs` を使います。合成プロセス・WebSocket fixture・Vueイベントで全タブの切替、ミニの確認なし起動、成功説明の非表示、連続・同時起動、部分失敗、個別終了、ポート・セッション分離、引数と作業パスを検証し、実CLIの認証・有料API・自動作業は実行しません。実Windows窓・DPI・実CLIバージョンとの互換性は別途確認してください。
 
 
 ## アイコン化ランチャー
@@ -582,7 +582,7 @@ npm --prefix frontend_diag/ui run check
 
 通常・ミニ・アイコン化のアプリ一覧に Chrome と `aidiy_browser` を表示します。Chrome はシステム起動 Web タブの「手動で開く」と同じ認証付き API を使い、Tools / MCP と Web が稼働中の場合だけ `http://localhost:8090/` を開きます。プロジェクト選択は不要で、起動対象設定・サービスは変更しません。連打は既存の手動操作と共通の排他で防ぎます。
 
-`aidiy_browser` は他の単独アプリと同じ実在プロジェクトを指定し、`frontend_ade/launch.mjs --app browser --project <folder> --new-window` で ADE 内 Browser の単独窓を開きます。AiDiy アイコンを使用します。Chrome 用の新規 remote-debugging 設定や MCP 設定は追加せず、既存の chrome_devtools 接続を利用します。全体一括起動の対象には追加しません。
+`aidiy_browser` は他の単独アプリと同じ実在プロジェクトを指定し、`frontend_aide/launch.mjs --app browser --project <folder> --new-window` で AIDE 内 Browser の単独窓を開きます。AiDiy アイコンを使用します。Chrome 用の新規 remote-debugging 設定や MCP 設定は追加せず、既存の chrome_devtools 接続を利用します。全体一括起動の対象には追加しません。
 
 検証: `node --test frontend_diag/checks/browser-launcher.check.mjs frontend_diag/checks/web-browser.check.mjs frontend_diag/checks/app-launch*.check.mjs`。配布 UI は `npm --prefix frontend_diag/ui run build` と `npm --prefix frontend_diag/ui run check` で同期します。
 

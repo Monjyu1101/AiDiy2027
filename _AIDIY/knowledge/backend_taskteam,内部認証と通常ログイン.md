@@ -2,7 +2,7 @@
 
 ## 認証の境界
 
-- 単独起動のTask / TeamはCoreの通常ログインを使う。ADE連携起動はCoreの既存内部トークンをサーバー側で利用し、画面へ資格情報を渡さない。API は受け取った Bearer を同居 Core の `/core/auth/現在利用者` で検証する。Core内部主体は `internal_core` として識別し、利用者IDを他人やadminへ置換しない。Core が利用不能なら 503、無効なログインなら 401。localhost や任意の利用者IDヘッダーだけで認証しない。
+- 単独起動のTask / TeamはCoreの通常ログインを使う。AIDE連携起動はCoreの既存内部トークンをサーバー側で利用し、画面へ資格情報を渡さない。API は受け取った Bearer を同居 Core の `/core/auth/現在利用者` で検証する。Core内部主体は `internal_core` として識別し、利用者IDを他人やadminへ置換しない。Core が利用不能なら 503、無効なログインなら 401。localhost や任意の利用者IDヘッダーだけで認証しない。
 - `/task/*`、`/team/*`、`/task_check_okng` の業務 POST はすべて認証対象。root / health は最小限の稼働情報として公開する。待受 `0.0.0.0:8093` は維持し、Tools の loopback 制限とは分ける。
 - 通常利用者・Core内部主体が本文へ指定する `利用者ID` / `操作利用者ID` はログイン利用者と一致が必要。省略された操作情報も実際の利用者で補完する。既存のタスクID単独CRUD・共有Teamの操作契約は変更しない（新たなレコード所有者ACLを導入したわけではない）。
 
@@ -26,7 +26,7 @@ TaskTeam 起動時は永続化した最新の鍵・tokenが有効ならそのま
 - Tools の Task Agents / Team Agents は自身の配置先からTaskTeamファイルを読み、同じ再読込規則でPOSTする。Toolsに新たなissuerは作らない。Tools自身のlocal実行境界は別途維持する。
 - 内部tokenを外部URL・環境proxy・redirect先へ送らない。リモートのTaskTeamへ接続する任意設定には内部tokenを転送しない。
 - AIからの完了報告は認証helperを使う。helperの案内だけをプロンプトへ渡し、tokenそのものは渡さない。既存custom promptを使う場合にも実行時に案内を追加する。
-- TaskTeamには現状WebSocket/SSEエンドポイントがない。単独画面は既存axiosのBearer付与・401時ログイン破棄を維持する。ADE連携はNode側で要求ごとにCore内部ファイルを再読込し、401時だけ一度再読込・再試行する。RendererのstorageやURLには内部トークンを置かない。
+- TaskTeamには現状WebSocket/SSEエンドポイントがない。単独画面は既存axiosのBearer付与・401時ログイン破棄を維持する。AIDE連携はNode側で要求ごとにCore内部ファイルを再読込し、401時だけ一度再読込・再試行する。RendererのstorageやURLには内部トークンを置かない。
 
 ## 安全な検証
 

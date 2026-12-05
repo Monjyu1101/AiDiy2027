@@ -10,7 +10,7 @@ import path from 'node:path';
 import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {recordDesktopFailure} from './desktop-log.mjs';
-import launchDisplay from '../../../frontend_ade/デスクトップ/起動画面.cjs';
+import launchDisplay from '../../../frontend_aide/デスクトップ/起動画面.cjs';
 // CPU起動時だけ既存の親子IPCでDiagの画面を読む。renderer/APIに座標入力は追加しない。
 export function readDesktopDisplay(child,timeout=1500){
   if(!child)return Promise.resolve(undefined); // Web版にはネイティブDiag窓がない。
@@ -51,7 +51,7 @@ const failures={
   RENDERER:'画面プロセスが終了しました。',
 };
 export function openDesktop(executable, url, onClose, spawnFn=spawn, timeout=15000, onReady=()=>{}, onExisting=()=>{}, {memoOnly=false,newMemo=false,onPromote=async()=>false}={}) {
-  // Windows Electron の stdin は常に EOF。ADE と同じ専用 IPC を使い、秘密 URL は argv/env/log に出さない。
+  // Windows Electron の stdin は常に EOF。AIDE と同じ専用 IPC を使い、秘密 URL は argv/env/log に出さない。
   // GUI には SW_HIDE を引き継がせない（windowsHide:true だと Windows で show() 後も非表示のまま）。
   const env={...process.env};
   for(const key of Object.keys(env))if(/^(ELECTRON_RUN_AS_NODE|NODE_OPTIONS|NODE_PATH)$/i.test(key))delete env[key];

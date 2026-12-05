@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import micro from '../diag/起動/マイクロ表示.cjs';
-import pinModule from '../../frontend_ade/デスクトップ/最前面ピン.cjs';
+import pinModule from '../../frontend_aide/デスクトップ/最前面ピン.cjs';
 import layout from '../diag/ui/components/アプリ起動/円周配置.cjs';
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 test('透過判定のDOM応答待ちにカーソルが変わったら古い判定を捨てる',async()=>{

@@ -40,16 +40,30 @@ class InternalFileAccessTests(unittest.TestCase):
         self.session.モデル設定 = {}
         with self.assertRaises(HTTPException): self.resolve(self.file)
 
-    def test_escape_symlinks_and_internal_credentials(self):
+    def link(self, name, target, directory=False):
+        try:
+            (self.root / name).symlink_to(target, target_is_directory=directory)
+        except OSError as error:
+            if getattr(error, 'winerror', None) == 1314:
+                self.skipTest('Windowsのsymlink作成権限なし')
+            raise
+
+    def test_escape_and_internal_credentials(self):
         outside = self.base / 'outside.txt'
         outside.write_text('outside')
-        (self.root / 'alias.txt').symlink_to(outside)
-        (self.root / 'inside-alias.txt').symlink_to(self.file)
-        (self.root / 'outside-dir').symlink_to(self.base, target_is_directory=True)
         for name in ('internal_auth.json', 'INTERNAL_AUTH_KEYS.JSON', '.internal_auth.json.test.tmp'):
             (self.root / name).write_text('synthetic')
-        for name in (outside, '../outside.txt', 'alias.txt', 'inside-alias.txt', 'outside-dir/outside.txt',
+        for name in (outside, '../outside.txt',
                      'internal_auth.json', 'INTERNAL_AUTH_KEYS.JSON', '.internal_auth.json.test.tmp'):
+            with self.subTest(name=name), self.assertRaises(HTTPException): self.resolve(name)
+
+    def test_symlinks_are_rejected(self):
+        outside = self.base / 'outside.txt'
+        outside.write_text('outside', encoding='utf-8')
+        self.link('alias.txt', outside)
+        self.link('inside-alias.txt', self.file)
+        self.link('outside-dir', self.base, True)
+        for name in ('alias.txt', 'inside-alias.txt', 'outside-dir/outside.txt'):
             with self.subTest(name=name), self.assertRaises(HTTPException): self.resolve(name)
 
     def test_capture_temp_stays_inside_project(self):
@@ -60,7 +74,7 @@ class InternalFileAccessTests(unittest.TestCase):
         self.assertEqual(self.resolve('temp/input/capture.png'), str(capture))
 
     def test_capture_temp_rejects_symlink(self):
-        (self.root / 'temp').symlink_to(self.base, target_is_directory=True)
+        self.link('temp', self.base, True)
         with self.assertRaises(ValueError): session_temp_directory(self.session, self.base, create_input=True)
 
     def test_routes_use_session_guard_and_preserve_normal_resolution(self):

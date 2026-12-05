@@ -8,8 +8,8 @@ const path=require('node:path');
 const http=require('node:http');
 const {randomUUID}=require('node:crypto');
 const {期限は有効}=require('./期限.cjs');
-const {createCodeDrag}=require('../../frontend_ade/デスクトップ/code-drag.cjs');
-const {createWindowPins}=require('../../frontend_ade/デスクトップ/最前面ピン.cjs');
+const {createCodeDrag}=require('../../frontend_aide/デスクトップ/code-drag.cjs');
+const {createWindowPins}=require('../../frontend_aide/デスクトップ/最前面ピン.cjs');
 function メモ一覧を読む(value,scope='normal'){
  const url=new URL(value),token=new URLSearchParams(url.hash.slice(1)).get('token');
  if(url.protocol!=='http:'||url.hostname!=='127.0.0.1'||!url.port||url.username||url.password||!token)throw Error('invalid memo URL');

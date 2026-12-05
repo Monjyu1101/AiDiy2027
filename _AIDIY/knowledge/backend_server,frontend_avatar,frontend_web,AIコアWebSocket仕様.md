@@ -48,7 +48,7 @@ Avatar / Web の音声接続は、core ソケットの `init` に含まれるモ
 
 ```bash
 backend_server/.venv/bin/python -X utf8 -m unittest discover -s backend_server/checks -p 'test_live_*.py'
-node --test frontend_ade/host/checks/code-connection.test.cjs
+node --test frontend_aide/host/checks/code-connection.test.cjs
 ```
 
 Python 側は Live の終了・受信待ち・送受信を検証する。モデル設定APIによる再開始条件と音声タスクの再作成には専用の自動テストがないため、実画面で設定変更・保存・適用・切断と再接続を確認する。

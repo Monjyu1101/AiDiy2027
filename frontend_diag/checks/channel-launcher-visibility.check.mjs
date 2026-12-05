@@ -54,7 +54,7 @@ test('normal keeps configured channels; mini shows only available channels in Di
  const f=await fixture(t),ref=value=>({value});
  for(const enabled of [[],['discord'],['slack'],['discord','slack']]){
   await f.write(Object.fromEntries(enabled.map(id=>[`${id}_bot_token`,'fixture-token'])));
-  const data=await f.manager.catalog(),state={項目:ref(data.対象),フォルダ:ref('/work'),処理中:ref(''),選択中:ref(false),通知:ref(''),結果:ref({}),一覧:ref(null),利用可能:()=>false,不可理由:()=>'',読込(){},起動(){assert.fail('render must not launch');}};
+  const data=await f.manager.catalog(),state={項目:ref(data.対象),フォルダ:ref('/work'),処理中:ref(''),選択中:ref(false),通知:ref(''),結果:ref({}),一覧:ref(null),利用可能:()=>false,不可理由:()=>'',Git無効表示:()=>false,読込(){},起動(){assert.fail('render must not launch');}};
   for(const available of [false,true]) for(const name of ['アプリ起動パネル.vue','ミニアプリ起動.vue']){
    state.利用可能=()=>available;
    const visible=name==='ミニアプリ起動.vue'&&!available?[]:enabled;

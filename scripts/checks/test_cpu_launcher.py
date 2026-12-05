@@ -14,7 +14,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[2]
-CPU = ROOT / 'frontend_ade/aidiy_cpu'
+CPU = ROOT / 'frontend_aide/aidiy_cpu'
 
 
 def load(path):
@@ -26,7 +26,7 @@ def load(path):
 
 class CPULauncherTests(unittest.TestCase):
     def test_registration_and_owned_removal_on_all_platforms(self):
-        launcher = load(ROOT / 'frontend_ade/viewer/launcher.py')
+        launcher = load(ROOT / 'frontend_aide/viewer/launcher.py')
         for platform in ('win32', 'linux', 'darwin'):
             with self.subTest(platform=platform), tempfile.TemporaryDirectory() as tmp:
                 with patch.object(launcher._path_helper, 'launcher_directory', side_effect=lambda name: Path(tmp) / '_AIDIY' / name / 'bin'), patch.object(launcher.sys, 'platform', platform), patch.object(launcher.shutil, 'which', return_value='/node path/node'), patch.object(launcher, 'ensure_launcher_path', return_value=True), patch.object(launcher, 'remove_launcher_path', return_value=True):
@@ -58,22 +58,22 @@ class CPULauncherTests(unittest.TestCase):
             self.assertFalse(cleanup.cleanup())
         launcher.remove_launcher.assert_not_called()
 
-    def test_cpu_processes_are_not_ade_or_other_repository(self):
-        start = load(ROOT / 'frontend_ade/viewer/_start.py')
+    def test_cpu_processes_are_not_aide_or_other_repository(self):
+        start = load(ROOT / 'frontend_aide/viewer/_start.py')
         scope = load(ROOT / 'scripts/_setup_processes.py')
-        for entry in ('frontend_ade/launch.mjs', 'frontend_ade/aidiy_cpu/launch.mjs'):
+        for entry in ('frontend_aide/launch.mjs', 'frontend_aide/aidiy_cpu/launch.mjs'):
             proc = {'Name': 'node', 'CommandLine': f'node "{ROOT / entry}" --app cpu'}
-            self.assertTrue(start.is_dev_process(proc, ROOT / 'frontend_ade/viewer', False, 'cpu'))
-            self.assertFalse(start.is_dev_process(proc, ROOT / 'frontend_ade/viewer', False, 'ade'))
-            self.assertFalse(start.is_dev_process(proc, ROOT / 'other/frontend_ade/viewer', False, 'cpu'))
+            self.assertTrue(start.is_dev_process(proc, ROOT / 'frontend_aide/viewer', False, 'cpu'))
+            self.assertFalse(start.is_dev_process(proc, ROOT / 'frontend_aide/viewer', False, 'aide'))
+            self.assertFalse(start.is_dev_process(proc, ROOT / 'other/frontend_aide/viewer', False, 'cpu'))
             # ROOT は実行環境のパス表記なので、Windows ではその規則で照合する。
             self.assertEqual(scope.process_role(proc, ROOT, os.name == 'nt'), 'cpu')
 
     def test_public_commands_and_no_automatic_service(self):
-        package = json.loads((ROOT / 'frontend_ade/package.json').read_text())
+        package = json.loads((ROOT / 'frontend_aide/package.json').read_text())
         self.assertEqual(package['scripts']['cpu'], 'node launch.mjs --app cpu')
         self.assertIn("launch('cpu')", (CPU / 'launch.mjs').read_text())
-        self.assertIn('aidiy_cpu\\launch.mjs', (ROOT / 'frontend_ade/aidiy_cpu.cmd').read_text())
+        self.assertIn('aidiy_cpu\\launch.mjs', (ROOT / 'frontend_aide/aidiy_cpu.cmd').read_text())
         entry = next(item for item in json.loads((ROOT / 'scripts/起動対象.json').read_text()) if item['id'] == 'cpu')
         self.assertFalse(entry['初期設定']['起動対象'])
         self.assertFalse(entry['起動管理'])
@@ -102,7 +102,7 @@ class CPUStartTests(unittest.TestCase):
     def test_setup_defers_and_cpu_cleanup_preserves_shared_dependencies(self):
         setup = load(CPU / '_setup.py')
         with patch.object(setup.importlib.util, 'spec_from_file_location') as loader:
-            self.assertTrue(setup.setup({'_defer_ade_launchers': True}))
+            self.assertTrue(setup.setup({'_defer_aide_launchers': True}))
             loader.assert_not_called()
         cleanup = load(CPU / '_cleanup.py')
         starter, launcher = Mock(), Mock()

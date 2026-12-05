@@ -14,7 +14,7 @@
 -->
 <script setup>
 // AiDiy マーク（welcome-mark）。マウスが近づくほど加速して左右へ逃げ、離れたらホームポジションへ戻る。
-// frontend_ade の 逃げるマーク.vue と同じ動き。Slack 版 panel にも同じ内容を置く。
+// frontend_aide の 逃げるマーク.vue と同じ動き。Slack 版 panel にも同じ内容を置く。
 import { ref, onMounted, onBeforeUnmount } from 'vue';
 defineProps({ icon: String });
 const escapeOffset = ref(0);

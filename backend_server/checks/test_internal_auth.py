@@ -18,6 +18,7 @@ from fastapi import HTTPException
 from internal_auth import InternalTokenAuthority, DailyTokenRotator, write_token_file, TOKEN_TTL, AUDIENCE, is_internal_credential_path
 from internal_api_auth import authenticate, Principal, require_session_owner, require_session_settings, require_manager_owner, bind_session_owner
 from auth_keyring import KeyringError
+from conf.conf_model import code_provider_order
 
 TEST_KEY = 'test-only-never-a-runtime-key'
 READ = '/core/AIコア/モデル情報/取得'
@@ -280,7 +281,7 @@ class RouteCompatibilityTests(unittest.IsolatedAsyncioTestCase):
         manager.ensure_session = lambda *a, **k: scope['ensure_session'](manager, *a, **k)
         conf_json = SimpleNamespace(get=lambda key, default=None: default, update=Mock(return_value=True))
         request_context = SimpleNamespace(app=SimpleNamespace(conf=SimpleNamespace(models=None, json=conf_json)))
-        scope.update(dict(Request=object, 初期化リクエスト=object, モデル情報取得リクエスト=object,
+        scope.update(dict(Request=object, 初期化リクエスト=object, モデル情報取得リクエスト=object, code_provider_order=code_provider_order,
                           モデル設定リクエスト=object, 初期化レスポンス=lambda **kw: SimpleNamespace(**kw),
                           authenticate=lambda *_: (principal, None), AIセッション管理=manager,
                           require_session_owner=require_session_owner, require_manager_owner=require_manager_owner,

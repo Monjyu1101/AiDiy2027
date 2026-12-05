@@ -1,0 +1,21 @@
+{
+  "label": "navi_折畳",
+  "scale": 1.25,
+  "bounds": {
+    "x": 8,
+    "y": 8,
+    "width": 482,
+    "height": 31
+  },
+  "rectangles": [
+    {
+      "x": 8,
+      "y": 8,
+      "width": 482,
+      "height": 31
+    }
+  ],
+  "moves": 0,
+  "resizes": 0,
+  "setBounds": 0
+}

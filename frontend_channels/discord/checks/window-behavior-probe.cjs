@@ -10,7 +10,7 @@ const {readFileSync}=require('node:fs');
 const {createRequire}=require('node:module');
 const path=require('node:path');
 const electron=require('electron'),{app,BrowserWindow}=electron;
-const {holdMove,holdUnmoved,checkNativeControls,until}=require('../../../frontend_ade/checks/window-move-probe.cjs');
+const {holdMove,holdUnmoved,checkNativeControls,until}=require('../../../frontend_aide/checks/window-move-probe.cjs');
 app.setPath('appData',process.env.DISCORD_WINDOW_PROFILE);app.disableHardwareAcceleration();
 delete process.env.AIDIY_DISCORD_CONNECT;delete process.env.AIDIY_DISCORD_READY;
 const show=BrowserWindow.prototype.showInactive,opacity=BrowserWindow.prototype.setOpacity;

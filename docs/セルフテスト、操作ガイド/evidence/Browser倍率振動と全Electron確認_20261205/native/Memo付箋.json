@@ -1,0 +1,21 @@
+{
+  "label": "Memo付箋",
+  "scale": 1.25,
+  "bounds": {
+    "x": 40,
+    "y": 40,
+    "width": 285,
+    "height": 234
+  },
+  "rectangles": [
+    {
+      "x": 40,
+      "y": 40,
+      "width": 285,
+      "height": 234
+    }
+  ],
+  "moves": 0,
+  "resizes": 0,
+  "setBounds": 0
+}

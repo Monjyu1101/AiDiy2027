@@ -2,7 +2,7 @@
 
 > Discord 版（`frontend_channels/discord/`、`aidiy_discord`）から音声会話を除いた双子のプログラムです。ファイル構成・画面・起動引数・試験をそろえ、接続部品とモデル設定だけが異なります。
 
-自分と AiDiy の専用チャンネルに普通に投稿すると、`aidiy_hermes` がスレッドで返信します。スレッド内の続きは同じ会話として続きます。チャットは `frontend_ade/host` の Code と同じ CLI 実行処理を使います。
+自分と AiDiy の専用チャンネルに普通に投稿すると、`aidiy_hermes` がスレッドで返信します。スレッド内の続きは同じ会話として続きます。チャットは `frontend_aide/host` の Code と同じ CLI 実行処理を使います。
 
 ## ウィンドウ操作
 
@@ -12,7 +12,7 @@ Electron のタイトルバーは「ー □ 📌 ×」で最小化・最大化�
 
 - Node.js 22.12 以降。
 - `command_hermes` をセットアップし、使う Provider を認証しておきます。
-- `frontend_ade/host` のソースを同じプロジェクトに保持します。
+- `frontend_aide/host` のソースを同じプロジェクトに保持します。
 
 プロジェクトルートで実行します。
 
@@ -74,7 +74,7 @@ Diag の Slack ボタン、ルート `_start.py` で Slack を Yes にした場�
 
 ### ブラウザ版（Codespaces など）
 
-`aidiy_slack --browser` で、Electron の代わりにブラウザでパネルを開きます。画面・操作は Electron 版と同じで、パネルのサーバー（`src/web-server.ts`）と WebSocket でやり取りします。規則は Discord 版と共通です（`frontend_ade/host/scripts/launch-project.mjs`）。
+`aidiy_slack --browser` で、Electron の代わりにブラウザでパネルを開きます。画面・操作は Electron 版と同じで、パネルのサーバー（`src/web-server.ts`）と WebSocket でやり取りします。規則は Discord 版と共通です（`frontend_aide/host/scripts/launch-project.mjs`）。
 
 ## クリーンアップ
 

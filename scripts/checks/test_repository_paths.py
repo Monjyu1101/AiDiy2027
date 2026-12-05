@@ -15,6 +15,8 @@ MAX_FILENAME = 70
 
 
 def checkout_paths():
+    if not (ROOT / '.git').exists():
+        raise unittest.SkipTest('Git管理情報のない配布ツリーではcheckout一覧を検証できない')
     result = subprocess.check_output(
         ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
         cwd=ROOT,
@@ -80,7 +82,7 @@ class RepositoryPathTests(unittest.TestCase):
                 old_suffix = Path(entry["old"]).stem.partition("@")[2]
                 new_suffix = Path(entry["new"]).stem.partition("@")[2]
                 self.assertEqual(old_suffix, new_suffix)
-        actual = {str(p.relative_to(ROOT)).casefold()
+        actual = {p.relative_to(ROOT).as_posix().casefold()
                   for p in (ROOT / "command_codex/codex-rs").rglob("*.snap")}
         self.assertEqual(seen, actual)
 

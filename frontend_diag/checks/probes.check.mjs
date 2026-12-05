@@ -135,9 +135,9 @@ test('Windows は現在のユーザーの GUI 登録を使い、列挙失敗・�
  const opts = {platform:'win32',resolve:async()=>null,readWindowsApps:async()=>records};
  const results = await scan(apps, app => probe(app,opts));
  assert.deepEqual(results.map(row=>row.状態),['OK','OK','OK','OK','OK']);
- const ade = apps.find(app => app.id === 'antigravity-ide');
+ const aide = apps.find(app => app.id === 'antigravity-ide');
  const otherAntigravity = [{Name:'Antigravity',AppID:'com.google.antigravity'},{Name:'Antigravity IDE',AppID:'com.google.antigravity'}];
- assert.equal((await probe(ade,{...opts,readWindowsApps:async()=>otherAntigravity})).状態,'未検出');
+ assert.equal((await probe(aide,{...opts,readWindowsApps:async()=>otherAntigravity})).状態,'未検出');
  assert.match(results[4].説明,/ブラウザーからアプリとして登録/);
  assert.equal((await probe(apps[4],{...opts,readWindowsApps:async()=>[{Name:'Grok',AppID:'OtherVendor.OtherProduct_123!App'}]})).状態,'未検出');
  assert.equal(results[1].パス,'shell:AppsFolder\\'+records[1].AppID);

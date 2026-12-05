@@ -7,6 +7,7 @@
 """ローカル Git 管理情報を走査・クリーンアップから保護する回帰試験。"""
 import ast
 import importlib.util
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -21,9 +22,12 @@ class LocalGitExclusionTests(unittest.TestCase):
     def test_parent_repository_ignores_local_git_at_every_depth(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
+            # 実 Git fixture は外部の credential/config 注入や他試験の環境に依存させない。
+            env = {k: v for k, v in os.environ.items() if not k.upper().startswith('GIT_')}
+            env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull)
             shutil.copyfile(ROOT / '.gitignore', root / '.gitignore')
-            subprocess.run(['git', 'init', '-q', str(root)], check=True)
-            paths = ['.git_local/HEAD', 'frontend_ade/.git_local/config',
+            subprocess.run(['git', 'init', '-q', str(root)], check=True, env=env)
+            paths = ['.git_local/HEAD', 'frontend_aide/.git_local/config',
                      'nested/project/.git_local/objects/ab/example']
             for name in paths + ['nested/project/source.py']:
                 target = root / name
@@ -32,10 +36,10 @@ class LocalGitExclusionTests(unittest.TestCase):
             # text=True は Windows で入力の改行を CRLF に変えるため、バイト列で渡す。
             result = subprocess.run(['git', '-C', str(root), 'check-ignore', '--stdin'],
                                     input=('\n'.join(paths) + '\n').encode('utf-8'),
-                                    capture_output=True, check=True)
+                                    capture_output=True, check=True, env=env)
             self.assertEqual(result.stdout.decode('utf-8').splitlines(), paths)
-            subprocess.run(['git', '-C', str(root), 'add', '.'], check=True)
-            tracked = subprocess.check_output(['git', '-C', str(root), 'ls-files'], text=True)
+            subprocess.run(['git', '-C', str(root), 'add', '.'], check=True, env=env)
+            tracked = subprocess.check_output(['git', '-C', str(root), 'ls-files'], text=True, env=env)
             self.assertIn('nested/project/source.py', tracked.splitlines())
             self.assertFalse(any('.git_local/' in p for p in tracked.splitlines()))
 

@@ -1,0 +1,21 @@
+{
+  "label": "軌跡パネル",
+  "scale": 1.25,
+  "bounds": {
+    "x": 426,
+    "y": 119,
+    "width": 451,
+    "height": 41
+  },
+  "rectangles": [
+    {
+      "x": 426,
+      "y": 119,
+      "width": 451,
+      "height": 41
+    }
+  ],
+  "moves": 0,
+  "resizes": 0,
+  "setBounds": 0
+}

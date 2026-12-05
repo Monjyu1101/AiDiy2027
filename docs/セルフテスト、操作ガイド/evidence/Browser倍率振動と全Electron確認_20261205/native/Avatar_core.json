@@ -1,0 +1,21 @@
+{
+  "label": "Avatar_core",
+  "scale": 1.25,
+  "bounds": {
+    "x": 556,
+    "y": 131,
+    "width": 520,
+    "height": 621
+  },
+  "rectangles": [
+    {
+      "x": 556,
+      "y": 131,
+      "width": 520,
+      "height": 621
+    }
+  ],
+  "moves": 0,
+  "resizes": 0,
+  "setBounds": 0
+}

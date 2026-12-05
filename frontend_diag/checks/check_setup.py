@@ -110,7 +110,7 @@ class RootIntegrationTests(unittest.TestCase):
             '5. Task / Team','6. Web',
             '7. Avatar','8. Hermes',
             '9. Pi','10. Codex (aidiy_codex コンパイル)',
-            '11. ADE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU','12. Channels (Discord / Slack)',
+            '11. AIDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU','12. Channels (Discord / Slack)',
         ])
     def test_cleanup_auto_includes_diag_first(self):
         module=self.root_module('_cleanup');calls=[];original=module.ask_yes_no
@@ -142,7 +142,7 @@ class RootIntegrationTests(unittest.TestCase):
                     self.assertEqual(values,(False,)*6+(True,)+(False,)*7)
                 else:
                     names=[prompt.split(':')[0].strip() for prompt,_ in calls]
-                    self.assertEqual(names[7:],['ADE','Term','Code','Live','aidiy_task','aidiy_team','CPU','Discord','Slack'])
+                    self.assertEqual(names[7:],['AIDE','Term','Code','Live','aidiy_task','aidiy_team','CPU','Discord','Slack'])
                     # CPU と Slack はモジュール変数、Task / Team は互換タプルの末尾に保持する。
                     order=[1,2,3,4,5,6,0,8,9,10,7,14,11,12]
                     self.assertEqual(values,tuple(selected if index==0 else calls[index][1] for index in order))
@@ -281,7 +281,7 @@ class SetupOrderingTests(unittest.TestCase):
         from contextlib import ExitStack
         from types import SimpleNamespace
         module=self.root_module('_setup');events=[];exit_code=0
-        choices=dict.fromkeys(['common','diag','local','mcp','backend','taskteam','web','avatar','hermes','ade','discord'],False)
+        choices=dict.fromkeys(['common','diag','local','mcp','backend','taskteam','web','avatar','hermes','aide','discord'],False)
         choices.update(common=common,diag=diag,local=local,continue_on_error=keep_going)
         def record(name):
             events.append(name)
@@ -368,7 +368,7 @@ class SetupOrderingTests(unittest.TestCase):
         for success,keep_going in [(True,False),(False,True),(False,False)]:
             with self.subTest(success=success,keep_going=keep_going):
                 module=self.root_module('_setup');events=[]
-                choices=dict.fromkeys(['common','local','mcp','backend','taskteam','web','avatar','hermes','ade','discord','diag'],False)
+                choices=dict.fromkeys(['common','local','mcp','backend','taskteam','web','avatar','hermes','aide','discord','diag'],False)
                 choices.update(diag=True,continue_on_error=keep_going)
                 from types import SimpleNamespace
                 fake=SimpleNamespace(setup=lambda *a,**kw:True,setup_desktop=lambda **kwargs:True)
@@ -428,7 +428,7 @@ class SetupDisplayTests(unittest.TestCase):
     def test_root_display_after_common_before_local_without_duplicate_header(self):
         from types import SimpleNamespace
         module=self.root_module('_setup');output=io.StringIO()
-        choices=dict.fromkeys(['common','diag','local','mcp','backend','taskteam','web','avatar','hermes','ade','discord'],False)
+        choices=dict.fromkeys(['common','diag','local','mcp','backend','taskteam','web','avatar','hermes','aide','discord'],False)
         choices.update(common=True,diag=True,local=True,continue_on_error=False)
         local=SimpleNamespace(setup=lambda _:print('local-fixture') or True,launch_model_download=lambda _:True)
         with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:

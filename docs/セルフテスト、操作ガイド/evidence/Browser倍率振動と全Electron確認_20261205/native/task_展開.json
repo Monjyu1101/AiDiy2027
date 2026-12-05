@@ -1,0 +1,21 @@
+{
+  "label": "task_展開",
+  "scale": 1.25,
+  "bounds": {
+    "x": 16,
+    "y": 16,
+    "width": 522,
+    "height": 621
+  },
+  "rectangles": [
+    {
+      "x": 16,
+      "y": 16,
+      "width": 522,
+      "height": 621
+    }
+  ],
+  "moves": 0,
+  "resizes": 0,
+  "setBounds": 0
+}

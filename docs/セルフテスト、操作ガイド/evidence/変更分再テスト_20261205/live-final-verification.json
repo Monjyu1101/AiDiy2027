@@ -1,0 +1,18 @@
+{
+  "databaseOpenedReadOnly": true,
+  "hubs": [
+    {
+      "hubState": "終了",
+      "requests": {
+        "完了": 3
+      },
+      "remainingClaims": 0
+    }
+  ],
+  "investigatedFilesUnchanged": {
+    "backend_tools/checks/test_project_hub.py": true,
+    "backend_tools/checks/test_project_hub_stress.py": true,
+    "frontend_ade/checks/project-hub-faults.test.cjs": true,
+    "frontend_ade/checks/child-process-monitor.test.cjs": true
+  }
+}

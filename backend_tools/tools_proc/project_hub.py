@@ -112,9 +112,13 @@ class エージェントハブ:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT ハブID FROM Aハブ_管理 WHERE プロジェクト=? ORDER BY rowid DESC LIMIT 1", (project,)).fetchone()
             board = self._読込(db, row[0]) if row else None
+            if not ticket:
+                from tools_proc.project_hub_shared import 操作名, 制御
+                if operation in 操作名:
+                    return 制御(self, db, project, board, owner, operation, data)
             if not ticket and operation == "復旧確認":
                 if not board or (board["状態"] != "復旧確認" and self.clock() - board.get("生存", 0) < 30):
-                    raise ValueError("稼働中のADEのエージェントハブは引き継げません。")
+                    raise ValueError("稼働中のAIDEのエージェントハブは引き継げません。")
                 for t in board["依頼"]:
                     if t["状態"] not in 終了:
                         t["状態"], t["理由"] = "失敗", "人が前回の実行終了を確認"
@@ -133,7 +137,7 @@ class エージェントハブ:
                 owner = board["所有者"]
                 data = {**data, "元": task["宛先"], "親": task["id"]}
                 if operation not in {"一覧", "依頼", "計画", "取消", "掲示", "範囲追加"}:
-                    raise ValueError("この操作はADE専用です。")
+                    raise ValueError("この操作はAIDE専用です。")
             if operation == "同期" and (not board or board["状態"] == "終了"):
                 if sum(m.get("有効") is True for m in data["窓"]) < 2:
                     return {"状態": "未開始", "窓": data["窓"], "依頼": [], "掲示": []}
@@ -143,7 +147,7 @@ class エージェントハブ:
             if board["所有者"] != owner:
                 if not ticket and operation in {"一覧", "同期"}:
                     return {**self._表示(board), "操作不可": True, "復旧可能": board["状態"] == "復旧確認" or self.clock() - board.get("生存", 0) >= 30}
-                raise ValueError("別のADEまたは前回のエージェントハブがこのプロジェクトを所有しています。復旧確認が必要です。")
+                raise ValueError("別のAIDEまたは前回のエージェントハブがこのプロジェクトを所有しています。復旧確認が必要です。")
             now = self.clock()
             before = json.dumps(board, ensure_ascii=False)
             for t in board["依頼"]:
@@ -159,7 +163,7 @@ class エージェントハブ:
 
     @staticmethod
     def _表示(board):
-        return {k: v for k, v in board.items() if k not in {"所有者", "札", "再送", "取得再送"}}
+        return {k: v for k, v in board.items() if k not in {"所有者", "札", "再送", "取得再送", "管理接続", "参加接続"}}
 
     @staticmethod
     def _再開文(t, heading, entries):

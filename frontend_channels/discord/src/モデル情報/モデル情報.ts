@@ -4,7 +4,7 @@
 // See LICENSE for full terms. Thank you for keeping the rules.
 // https://github.com/monjyu1101/AiDiy2027
 import { Coreモデル要求, type Core復旧設定 } from '../接続/Core認証';
-import type { LiveCatalog } from '../../../../frontend_ade/host/aidiy_live/src/model-catalog';
+import type { LiveCatalog } from '../../../../frontend_aide/host/aidiy_live/src/model-catalog';
 
 type Choices = Record<string, Record<string, string>>;
 export type モデル初期情報 = {

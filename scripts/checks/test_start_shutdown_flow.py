@@ -128,10 +128,10 @@ class ShutdownFlowTests(unittest.TestCase):
             self.assertTrue(module.stop_all_tasks())
         self.assertEqual(stop.call_args.args[0], ROOT)
 
-    def test_normal_stop_preserves_code_ade_and_discord(self):
+    def test_normal_stop_preserves_code_aide_and_discord(self):
         module = load()
         processes = {f'フロントエンド({name})': Mock(pid=10 + index)
-                     for index, name in enumerate(('code', 'ADE', 'term', 'Discord', 'Slack'))}
+                     for index, name in enumerate(('code', 'AIDE', 'term', 'Discord', 'Slack'))}
         original = dict(processes)
         with patch.object(module.sys, 'platform', 'win32'), \
                 patch.object(module.subprocess, 'run') as run, \
@@ -145,7 +145,7 @@ class ShutdownFlowTests(unittest.TestCase):
         discord.kill_ports.assert_not_called()
         slack.kill_ports.assert_not_called()
         original['フロントエンド(code)'].wait.assert_not_called()
-        original['フロントエンド(ADE)'].wait.assert_not_called()
+        original['フロントエンド(AIDE)'].wait.assert_not_called()
         original['フロントエンド(Discord)'].wait.assert_not_called()
         original['フロントエンド(Slack)'].wait.assert_not_called()
         self.assertFalse(processes)

@@ -1,0 +1,446 @@
+[
+  {
+    "zoom": 1,
+    "actualHostZoom": 1,
+    "preset": "fhd",
+    "scale": 1.25,
+    "frames": 62,
+    "idleSetBounds": 0,
+    "bounds": [
+      {
+        "x": 0,
+        "y": 0,
+        "width": 1925,
+        "height": 1058
+      }
+    ],
+    "view": {
+      "x": 1,
+      "y": 111,
+      "width": 1922,
+      "height": 946
+    },
+    "page": {
+      "width": 1922,
+      "height": 946,
+      "dpr": 1.25
+    },
+    "lastCalls": [
+      {
+        "at": 1796480078625,
+        "requested": {
+          "x": 1,
+          "y": 0,
+          "width": 1917,
+          "height": 1055
+        }
+      },
+      {
+        "at": 1796480078630,
+        "requested": {
+          "x": 1,
+          "y": 0,
+          "width": 1918,
+          "height": 1055
+        }
+      },
+      {
+        "at": 1796480078656,
+        "requested": {
+          "x": 0,
+          "y": 0,
+          "width": 1924,
+          "height": 1058
+        }
+      },
+      {
+        "at": 1796480078662,
+        "requested": {
+          "x": 0,
+          "y": 0,
+          "width": 1922,
+          "height": 1058
+        }
+      },
+      {
+        "at": 1796480078666,
+        "requested": {
+          "x": 0,
+          "y": 0,
+          "width": 1923,
+          "height": 1058
+        }
+      }
+    ]
+  },
+  {
+    "zoom": 1,
+    "actualHostZoom": 1,
+    "preset": "portrait",
+    "scale": 1.25,
+    "frames": 67,
+    "idleSetBounds": 0,
+    "bounds": [
+      {
+        "x": 226,
+        "y": 0,
+        "width": 1083,
+        "height": 1897
+      }
+    ],
+    "view": {
+      "x": 1,
+      "y": 111,
+      "width": 1080,
+      "height": 1784
+    },
+    "page": {
+      "width": 1080,
+      "height": 1784,
+      "dpr": 1.25
+    },
+    "lastCalls": [
+      {
+        "at": 1796480084194,
+        "requested": {
+          "x": 213,
+          "y": 0,
+          "width": 1130,
+          "height": 1847
+        }
+      },
+      {
+        "at": 1796480084232,
+        "requested": {
+          "x": 226,
+          "y": 0,
+          "width": 1083,
+          "height": 1897
+        }
+      },
+      {
+        "at": 1796480084281,
+        "requested": {
+          "x": 226,
+          "y": 0,
+          "width": 1082,
+          "height": 1896
+        }
+      },
+      {
+        "at": 1796480084313,
+        "requested": {
+          "x": 226,
+          "y": 0,
+          "width": 1083,
+          "height": 1897
+        }
+      },
+      {
+        "at": 1796480084322,
+        "requested": {
+          "x": 226,
+          "y": 0,
+          "width": 1082,
+          "height": 1896
+        }
+      }
+    ]
+  },
+  {
+    "zoom": 1,
+    "actualHostZoom": 1,
+    "preset": "fhd",
+    "scale": 1.25,
+    "frames": 66,
+    "idleSetBounds": 0,
+    "bounds": [
+      {
+        "x": 0,
+        "y": 0,
+        "width": 1923,
+        "height": 1058
+      }
+    ],
+    "view": {
+      "x": 1,
+      "y": 111,
+      "width": 1919,
+      "height": 946
+    },
+    "page": {
+      "width": 1919,
+      "height": 946,
+      "dpr": 1.25
+    },
+    "lastCalls": [
+      {
+        "at": 1796480089689,
+        "requested": {
+          "x": 9,
+          "y": 0,
+          "width": 1888,
+          "height": 1091
+        }
+      },
+      {
+        "at": 1796480089713,
+        "requested": {
+          "x": 2,
+          "y": 0,
+          "width": 1915,
+          "height": 1066
+        }
+      },
+      {
+        "at": 1796480089726,
+        "requested": {
+          "x": 2,
+          "y": 0,
+          "width": 1914,
+          "height": 1066
+        }
+      },
+      {
+        "at": 1796480089757,
+        "requested": {
+          "x": 0,
+          "y": 0,
+          "width": 1923,
+          "height": 1058
+        }
+      },
+      {
+        "at": 1796480089776,
+        "requested": {
+          "x": 0,
+          "y": 0,
+          "width": 1921,
+          "height": 1058
+        }
+      }
+    ]
+  },
+  {
+    "zoom": 1.25,
+    "actualHostZoom": 1.25,
+    "preset": "fhd",
+    "scale": 1.25,
+    "frames": 66,
+    "idleSetBounds": 0,
+    "bounds": [
+      {
+        "x": 0,
+        "y": 0,
+        "width": 1925,
+        "height": 1057
+      }
+    ],
+    "view": {
+      "x": 1,
+      "y": 111,
+      "width": 1922,
+      "height": 944
+    },
+    "page": {
+      "width": 1922,
+      "height": 944,
+      "dpr": 1.25
+    },
+    "lastCalls": [
+      {
+        "at": 1796480095932,
+        "requested": {
+          "x": 0,
+          "y": 0,
+          "width": 1922,
+          "height": 1056
+        }
+      },
+      {
+        "at": 1796480095938,
+        "requested": {
+          "x": 0,
+          "y": 0,
+          "width": 1923,
+          "height": 1056
+        }
+      },
+      {
+        "at": 1796480095971,
+        "requested": {
+          "x": 0,
+          "y": 0,
+          "width": 1924,
+          "height": 1057
+        }
+      },
+      {
+        "at": 1796480095978,
+        "requested": {
+          "x": 0,
+          "y": 0,
+          "width": 1922,
+          "height": 1056
+        }
+      },
+      {
+        "at": 1796480095985,
+        "requested": {
+          "x": 0,
+          "y": 0,
+          "width": 1923,
+          "height": 1056
+        }
+      }
+    ]
+  },
+  {
+    "zoom": 1.25,
+    "actualHostZoom": 1.25,
+    "preset": "portrait",
+    "scale": 1.25,
+    "frames": 67,
+    "idleSetBounds": 0,
+    "bounds": [
+      {
+        "x": 226,
+        "y": 0,
+        "width": 1083,
+        "height": 1898
+      }
+    ],
+    "view": {
+      "x": 1,
+      "y": 111,
+      "width": 1080,
+      "height": 1786
+    },
+    "page": {
+      "width": 1080,
+      "height": 1786,
+      "dpr": 1.25
+    },
+    "lastCalls": [
+      {
+        "at": 1796480101568,
+        "requested": {
+          "x": 222,
+          "y": 0,
+          "width": 1097,
+          "height": 1883
+        }
+      },
+      {
+        "at": 1796480101597,
+        "requested": {
+          "x": 226,
+          "y": 0,
+          "width": 1083,
+          "height": 1898
+        }
+      },
+      {
+        "at": 1796480101605,
+        "requested": {
+          "x": 226,
+          "y": 0,
+          "width": 1082,
+          "height": 1898
+        }
+      },
+      {
+        "at": 1796480101650,
+        "requested": {
+          "x": 226,
+          "y": 0,
+          "width": 1083,
+          "height": 1898
+        }
+      },
+      {
+        "at": 1796480101658,
+        "requested": {
+          "x": 226,
+          "y": 0,
+          "width": 1082,
+          "height": 1898
+        }
+      }
+    ]
+  },
+  {
+    "zoom": 1.25,
+    "actualHostZoom": 1.25,
+    "preset": "fhd",
+    "scale": 1.25,
+    "frames": 68,
+    "idleSetBounds": 0,
+    "bounds": [
+      {
+        "x": 0,
+        "y": 0,
+        "width": 1923,
+        "height": 1057
+      }
+    ],
+    "view": {
+      "x": 1,
+      "y": 111,
+      "width": 1919,
+      "height": 944
+    },
+    "page": {
+      "width": 1919,
+      "height": 944,
+      "dpr": 1.25
+    },
+    "lastCalls": [
+      {
+        "at": 1796480107036,
+        "requested": {
+          "x": 0,
+          "y": 0,
+          "width": 1922,
+          "height": 1058
+        }
+      },
+      {
+        "at": 1796480107039,
+        "requested": {
+          "x": 0,
+          "y": 0,
+          "width": 1921,
+          "height": 1058
+        }
+      },
+      {
+        "at": 1796480107041,
+        "requested": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1058
+        }
+      },
+      {
+        "at": 1796480107067,
+        "requested": {
+          "x": 0,
+          "y": 0,
+          "width": 1923,
+          "height": 1057
+        }
+      },
+      {
+        "at": 1796480107071,
+        "requested": {
+          "x": 0,
+          "y": 0,
+          "width": 1921,
+          "height": 1056
+        }
+      }
+    ]
+  }
+]

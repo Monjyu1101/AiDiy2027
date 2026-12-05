@@ -4,7 +4,7 @@
 // See LICENSE for full terms. Thank you for keeping the rules.
 // https://github.com/monjyu1101/AiDiy2027
 'use strict';
-const {setWindowBounds}=require('../../../frontend_ade/デスクトップ/全画面横断.cjs');
+const {setWindowBounds}=require('../../../frontend_aide/デスクトップ/全画面横断.cjs');
 
 // Windowsの透明フレームレス窓ではmaximize後もisMaximizedがfalseとなる
 // 環境がある。復元寸法を保持し、既存のDPI補正で作業領域へ広げる。

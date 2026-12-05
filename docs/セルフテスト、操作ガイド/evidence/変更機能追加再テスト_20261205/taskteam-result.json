@@ -1,0 +1,52 @@
+{
+  "group": "taskteam",
+  "files": [
+    "checks/test_internal_client.py",
+    "checks/test_pdca_raw_handoff.py",
+    "checks/test_persisted_auth.py",
+    "checks/test_taskteam_auth.py"
+  ],
+  "elapsedSeconds": 14.38,
+  "entries": [
+    {
+      "file": "checks/test_internal_client.py",
+      "exitCode": 0,
+      "elapsedSeconds": 2.6,
+      "log": "taskteam-test_internal_client.log",
+      "summary": [
+        "Ran 13 tests in 1.039s",
+        "OK (skipped=1)"
+      ]
+    },
+    {
+      "file": "checks/test_pdca_raw_handoff.py",
+      "exitCode": 0,
+      "elapsedSeconds": 3.62,
+      "log": "taskteam-test_pdca_raw_handoff.log",
+      "summary": [
+        "Ran 11 tests in 1.579s",
+        "OK"
+      ]
+    },
+    {
+      "file": "checks/test_persisted_auth.py",
+      "exitCode": 0,
+      "elapsedSeconds": 4.72,
+      "log": "taskteam-test_persisted_auth.log",
+      "summary": [
+        "Ran 13 tests in 3.435s",
+        "OK"
+      ]
+    },
+    {
+      "file": "checks/test_taskteam_auth.py",
+      "exitCode": 0,
+      "elapsedSeconds": 3.44,
+      "log": "taskteam-test_taskteam_auth.log",
+      "summary": [
+        "Ran 9 tests in 0.604s",
+        "OK"
+      ]
+    }
+  ]
+}

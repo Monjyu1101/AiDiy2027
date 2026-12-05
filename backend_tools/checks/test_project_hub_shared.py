@@ -1,0 +1,132 @@
+# COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
+# Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE for full terms.
+import tempfile
+import unittest
+from pathlib import Path
+from tools_proc.project_hub import エージェントハブ
+
+
+class プロジェクト共有検証(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.now = 1000
+        self.hub = エージェントハブ(Path(self.tmp.name) / 'core.db', clock=lambda: self.now)
+        self.generation = None
+
+    def call(self, owner, op, data=None, project=None):
+        return self.hub.操作(project or self.tmp.name, owner, op, data)
+
+    def start(self, owner='hub'):
+        result = self.call(owner, 'ハブ起動')
+        self.generation = result['id']
+        return result
+
+    def sync(self, owner, *ids):
+        return self.call(owner, '参加同期', {'ハブID': self.generation, '窓': [
+            {'id': id, '種別': 'code', '番号': 0, '有効': True, '準備済': True, 'provider': 'fixture'} for id in ids]})
+
+    def action(self, owner, op, data=None):
+        return self.call(owner, '参加操作', {'ハブID': self.generation, '操作': op, '内容': data})
+
+    def request(self):
+        return self.action('aide', '依頼', {'元': 'a', '宛先': 'b', '要求ID': 'one', '本文': '依頼', '範囲': [{'path': '.', 'mode': 'read'}]})
+
+    def ready(self):
+        self.start()
+        self.sync('aide', 'a')
+        return self.sync('diag', 'b')
+
+    def test_hub_starts_empty_and_auto_merges_processes(self):
+        self.assertEqual(self.sync('diag', 'b')['状態'], '未開始')
+        self.assertEqual(self.start()['状態'], '待機')
+        self.assertEqual(self.sync('aide', 'a')['状態'], '待機')
+        result = self.sync('diag', 'b')
+        self.assertEqual(result['状態'], '稼働')
+        self.assertEqual({m['id'] for m in result['窓']}, {'a', 'b'})
+        self.assertTrue(all(m['有効'] for m in result['窓']))
+        self.assertEqual(len({m['番号'] for m in result['窓']}), 2)
+        self.assertNotIn('参加接続', result)
+        self.assertNotIn('管理接続', result)
+
+    def test_cross_process_request_claim_result_delivery(self):
+        self.ready()
+        task = self.request()
+        claim = {'窓': 'b', '要求ID': 'claim', '札': 'x' * 40}
+        run = self.action('diag', '取得', claim)
+        self.assertEqual(run['id'], task['id'])
+        self.assertEqual(self.action('diag', '取得', claim)['実行ID'], run['実行ID'])
+        self.assertEqual(self.hub.操作(self.tmp.name, None, '一覧', ticket=run['札'])['状態'], '稼働')
+        result = self.action('diag', '終了報告', {'id': run['id'], '実行ID': run['実行ID'], '終了確認': True, '成功': True, '結果': '完了'})
+        self.assertEqual(result['依頼'][0]['状態'], '完了')
+        self.assertTrue(self.action('aide', '配達確認', {'id': task['id']})['依頼'][0]['配達済'])
+
+    def test_member_owner_cannot_impersonate_another_process(self):
+        self.ready()
+        task = self.request()
+        for action, data in [('取得', {'窓': 'b'}), ('終了報告', {'id': task['id'], '実行ID': None})]:
+            with self.assertRaises(ValueError):
+                self.action('aide', action, data)
+        with self.assertRaises(ValueError):
+            self.sync('third', 'a')
+
+    def test_project_isolation_and_canonical_paths(self):
+        self.ready()
+        self.assertEqual(self.call('other', '参加同期', {'窓': []}, project=str(Path(self.tmp.name) / 'other'))['状態'], '未開始')
+        same = self.call('aide', '参加操作', {'ハブID': self.generation, '操作': '一覧'}, project=str(Path(self.tmp.name) / '.'))
+        self.assertEqual(same['id'], self.generation)
+
+    def test_hub_lease_not_extended_by_participants(self):
+        self.ready()
+        self.now += 31
+        result = self.sync('diag', 'b')
+        self.assertFalse(result['起動中'])
+        self.assertFalse(any(m['有効'] for m in result['窓']))
+        self.assertEqual(self.call('hub', 'ハブ生存')['状態'], '未開始')
+
+    def test_stop_does_not_resume_on_member_heartbeat(self):
+        self.ready()
+        self.action('hub', '全停止')
+        self.assertFalse(any(m['有効'] for m in self.sync('diag', 'b')['窓']))
+        self.start()
+        self.assertEqual(self.sync('diag', 'b')['状態'], '稼働')
+
+    def test_participant_exit_preserves_other_members_and_hub(self):
+        self.ready()
+        result = self.call('aide', '参加離脱', {'ハブID': self.generation})
+        self.assertTrue(result['起動中'])
+        self.assertEqual([m['id'] for m in result['窓']], ['b'])
+
+    def test_last_hub_exit_stops_active_work_until_confirmed(self):
+        self.ready()
+        self.request()
+        run = self.action('diag', '取得', {'窓': 'b'})
+        result = self.call('hub', 'ハブ離脱')
+        self.assertFalse(result['起動中'])
+        self.assertEqual(result['依頼'][0]['状態'], '停止中')
+        result = self.action('diag', '終了報告', {'id': run['id'], '実行ID': run['実行ID'], '終了確認': True, '成功': False})
+        self.assertEqual(result['依頼'][0]['状態'], '取消')
+        self.assertEqual(result['状態'], '終了')
+
+    def test_multiple_panels_and_stale_generation(self):
+        self.ready()
+        self.start('aide-panel')
+        self.assertTrue(self.call('hub', 'ハブ離脱')['起動中'])
+        self.call('aide-panel', 'ハブ離脱')
+        old = self.generation
+        self.start('new-hub')
+        self.assertNotEqual(self.generation, old)
+        self.assertTrue(self.call('diag', '参加同期', {'ハブID': old, '窓': []})['世代変更'])
+        with self.assertRaises(ValueError):
+            self.call('diag', '参加操作', {'ハブID': old, '操作': '全停止'})
+
+    def test_tools_restart_requires_recovery(self):
+        self.ready()
+        self.hub = エージェントハブ(self.hub.file, clock=lambda: self.now)
+        result = self.start('new-hub')
+        self.assertEqual(result['状態'], '復旧確認')
+        self.assertTrue(result['復旧可能'])
+
+
+if __name__ == '__main__':
+    unittest.main()

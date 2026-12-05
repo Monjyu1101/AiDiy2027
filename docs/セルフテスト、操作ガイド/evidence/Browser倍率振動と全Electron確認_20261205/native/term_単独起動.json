@@ -1,0 +1,21 @@
+{
+  "label": "term 単独起動",
+  "scale": 1.25,
+  "bounds": {
+    "x": 56,
+    "y": 446,
+    "width": 602,
+    "height": 400
+  },
+  "rectangles": [
+    {
+      "x": 56,
+      "y": 446,
+      "width": 602,
+      "height": 400
+    }
+  ],
+  "moves": 0,
+  "resizes": 0,
+  "setBounds": 0
+}

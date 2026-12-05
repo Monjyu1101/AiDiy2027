@@ -54,8 +54,8 @@ Hermes / Pi と同じく、AI コア（Code）・AIタスク・入力予測・Na
 - 候補の正本は Diag が書き出す `_AIDIY/aidiy_diag/aidiy_codex_models_info.json`。Pi と同じ API / OAuth / 外部 CLI 区分を保存する。Code の `aidiy_codex` 区分は `<区分>/<モデル名>` に変換し、`openai_oauth` を先頭に置く。CLI の `xx/same` と明示モデルも渡す。CLI 委譲は `core/src/aidiy_cli.rs` と共通 `backend_tools/tools_proc/harness_cli.py` で行う。Navi・入力予測では外部 CLI 区分を除外する。
 - 他社の区分（`gemini_chat/…` など）も候補に出て、上の「区分ごとの接続」で実行する。AiDiy 側（Diag・backend・画面）は `<区分>/<モデル名>` をそのまま渡す。
 - 設定キーは `CODE_AIDIY_CODEX_MODEL`（既定 `auto`）と `PREDICTION_AIDIY_CODEX_MODEL`（既定 `openai_oauth/gpt-6-luna`）。
-- 主な連携箇所: `backend_server/AIコア/AIコード_cli.py`（`_CODEX系AI`）、`AIコードモデル選択.py`、`AI実行オプション.py`、`frontend_diag/diag/モデル情報/models_info.mjs` / `codex_info.mjs`、`backend_tools/tools_proc/code_agents.py` / `prediction_llm.py`、`frontend_ade/ファイル機能/navigation-agent.mjs`、`scripts/cli_bat/_aidiy_codex_cli.bat`。
-- ADE の Code オフライン直接実行と Discord / Slack は Hermes / Pi 専用のため対象外。
+- 主な連携箇所: `backend_server/AIコア/AIコード_cli.py`（`_CODEX系AI`）、`AIコードモデル選択.py`、`AI実行オプション.py`、`frontend_diag/diag/モデル情報/models_info.mjs` / `codex_info.mjs`、`backend_tools/tools_proc/code_agents.py` / `prediction_llm.py`、`frontend_aide/ファイル機能/navigation-agent.mjs`、`scripts/cli_bat/_aidiy_codex_cli.bat`。
+- AIDE の Code オフライン直接実行と Discord / Slack は Hermes / Pi 専用のため対象外。
 
 ## 構成と責務
 

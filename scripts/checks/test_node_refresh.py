@@ -27,7 +27,7 @@ def load(name, path):
 
 setup = load("node_refresh_root", "_setup.py")
 common = load("node_refresh_electron", "scripts/_setup_electron.py")
-host = load("node_refresh_host", "frontend_ade/host/_setup.py")
+host = load("node_refresh_host", "frontend_aide/host/_setup.py")
 
 
 class NodeRefreshTests(unittest.TestCase):
@@ -132,15 +132,15 @@ class NodeRefreshTests(unittest.TestCase):
             "frontend_avatar": SimpleNamespace(install_standalone_launcher=Mock(return_value=True)),
             # Pi は依存同期・モデルデータ・ランチャーを個別 setup() がまとめて行う。
             "command_pi": SimpleNamespace(setup=Mock(return_value=True)),
-            "frontend_ade/host": SimpleNamespace(setup_assets=Mock(return_value=True), install_standalone_launcher=Mock(return_value=True)),
-            "frontend_ade/viewer": SimpleNamespace(install_launcher=Mock(return_value=None)),
-            "frontend_ade/aidiy_navi": SimpleNamespace(setup=Mock(return_value=True)),
-            "frontend_ade/aidiy_term": SimpleNamespace(setup=Mock(return_value=True)),
-            "frontend_ade/aidiy_task": SimpleNamespace(setup=Mock(return_value=True)),
-            "frontend_ade/aidiy_team": SimpleNamespace(setup=Mock(return_value=True)),
-            "frontend_ade/aidiy_browser": SimpleNamespace(setup=Mock(return_value=True)),
-            "frontend_ade/aidiy_git": SimpleNamespace(setup=Mock(return_value=True)),
-            "frontend_ade/aidiy_cpu": SimpleNamespace(setup=Mock(return_value=True)),
+            "frontend_aide/host": SimpleNamespace(setup_assets=Mock(return_value=True), install_standalone_launcher=Mock(return_value=True)),
+            "frontend_aide/viewer": SimpleNamespace(install_launcher=Mock(return_value=None)),
+            "frontend_aide/aidiy_navi": SimpleNamespace(setup=Mock(return_value=True)),
+            "frontend_aide/aidiy_term": SimpleNamespace(setup=Mock(return_value=True)),
+            "frontend_aide/aidiy_task": SimpleNamespace(setup=Mock(return_value=True)),
+            "frontend_aide/aidiy_team": SimpleNamespace(setup=Mock(return_value=True)),
+            "frontend_aide/aidiy_browser": SimpleNamespace(setup=Mock(return_value=True)),
+            "frontend_aide/aidiy_git": SimpleNamespace(setup=Mock(return_value=True)),
+            "frontend_aide/aidiy_cpu": SimpleNamespace(setup=Mock(return_value=True)),
             # setup()やconf_jsonは用意しない。設定補完経路へ入れば失敗する。
             "frontend_channels/discord": SimpleNamespace(install_launcher=Mock(return_value=None)),
             "frontend_channels/slack": SimpleNamespace(install_launcher=Mock(return_value=None)),
@@ -176,22 +176,22 @@ class NodeRefreshTests(unittest.TestCase):
         self.assertEqual(prepare.call_count, 12)
         modules["frontend_diag"].setup.assert_called_with(desktop=False)
         self.assertEqual(modules["command_pi"].setup.call_count, 2)
-        self.assertEqual(modules["frontend_ade/host"].setup_assets.call_count, 2)
-        modules["frontend_ade/host"].setup_assets.assert_called_with("npm", choices={"_defer_ade_launchers": True})
+        self.assertEqual(modules["frontend_aide/host"].setup_assets.call_count, 2)
+        modules["frontend_aide/host"].setup_assets.assert_called_with("npm", choices={"_defer_aide_launchers": True})
         self.assertEqual(modules["frontend_channels/discord"].install_launcher.call_count, 2)
         self.assertEqual(modules["frontend_channels/slack"].install_launcher.call_count, 2)
 
     def test_refresh_registers_apps_in_canonical_order_after_assets(self):
         _, _, modules = self.fixture()
         events = []
-        host = modules['frontend_ade/host']
+        host = modules['frontend_aide/host']
         host.setup_assets.side_effect = lambda *args, **kwargs: events.append('assets') or True
         host.install_standalone_launcher.side_effect = lambda: events.extend(['code', 'live']) or True
-        modules['frontend_ade/viewer'].install_launcher.side_effect = lambda *args: events.append('ade') or True
+        modules['frontend_aide/viewer'].install_launcher.side_effect = lambda *args: events.append('aide') or True
         for kind in ('term', 'browser', 'navi', 'task', 'team', 'git', 'cpu'):
-            modules['frontend_ade/aidiy_' + kind].setup.side_effect = lambda kind=kind: events.append(kind) or True
+            modules['frontend_aide/aidiy_' + kind].setup.side_effect = lambda kind=kind: events.append(kind) or True
         self.assertEqual(setup.setup_node_refresh(), [])
-        self.assertEqual(events, ['assets', 'ade', 'term', 'browser', 'navi', 'code', 'live', 'task', 'team', 'git', 'cpu'])
+        self.assertEqual(events, ['assets', 'aide', 'term', 'browser', 'navi', 'code', 'live', 'task', 'team', 'git', 'cpu'])
 
     def test_browser_environment_skips_electron_binary_but_builds(self):
         run, prepare, _ = self.fixture(desktop=False)
@@ -204,7 +204,7 @@ class NodeRefreshTests(unittest.TestCase):
         run.side_effect = lambda command, **kwargs: not (command[1] == "run" and kwargs["cwd"].name == "frontend_web")
         self.assertEqual(setup.setup_node_refresh(), ["Web: ビルド"])
         modules["frontend_avatar"].install_standalone_launcher.assert_not_called()
-        modules["frontend_ade/host"].setup_assets.assert_not_called()
+        modules["frontend_aide/host"].setup_assets.assert_not_called()
 
     def test_launcher_exception_is_not_reported_as_success(self):
         _, _, modules = self.fixture()
@@ -256,7 +256,7 @@ class NodeRefreshTests(unittest.TestCase):
                 self.assertEqual(launcher.call_count, int(success))
                 self.assertEqual(extensions.call_count, int(success and cli is not None))
         # 共通UIのビルドを省略しない既存compile経路を維持する。
-        self.assertIn("../../scripts/build.mjs", (ROOT / "frontend_ade/host/scripts/build.mjs").read_text(encoding="utf-8"))
+        self.assertIn("../../scripts/build.mjs", (ROOT / "frontend_aide/host/scripts/build.mjs").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

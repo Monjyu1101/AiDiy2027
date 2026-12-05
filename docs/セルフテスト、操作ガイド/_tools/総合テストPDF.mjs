@@ -19,7 +19,7 @@ const runtimeCandidates=[
 ];
 const runtime=process.env.AIDIY_DOCUMENT_NODE_MODULES||runtimeCandidates.find(path=>existsSync(join(path,'playwright-core','index.mjs'))&&existsSync(join(path,'pdf-lib')));
 if(!runtime)throw Error('playwright-core と pdf-lib を含む node_modules を AIDIY_DOCUMENT_NODE_MODULES に指定してください。');
-const require=createRequire(join(root,'frontend_ade','package.json'));
+const require=createRequire(join(root,'frontend_aide','package.json'));
 const MarkdownIt=require('markdown-it');
 const {PDFDocument,PDFName,PDFString,PDFHexString}=require(join(runtime,'pdf-lib'));
 const {chromium}=await import(pathToFileURL(join(runtime,'playwright-core','index.mjs')).href);

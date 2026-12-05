@@ -127,8 +127,8 @@ Discord・Slack は下表の公式 CDN の SVG を外部参照します。旧同
 | Google Chrome | 任意のブラウザMCP利用時の主対象 | `backend_tools/tools_proc/chrome_manager.py` の実行ファイル探索・CDP起動、`README.md` のChrome並行セッション説明 |
 | nginx | 任意のDocker配布構成でHTTPS・Web/API配信 | `docker/docker-compose.yml`、`docker/nginx.conf`。通常のローカル起動では不要 |
 | Google Maps | 任意の「X世界の絶景」デモの地図iframe | `frontend_web/public/X世界の絶景/index.js` の `buildMapUrl()` |
-| Mermaid | Task画面のタスクフロー図 | `frontend_ade/package.json`、`frontend_ade/src/components/タスクチーム/components/AIタスク/components/AIタスク_フロー図.vue` |
-| xterm.js | Console画面の端末表示 | `frontend_ade/package.json`、`frontend_ade/src/components/コンソール/コンソールパネル.vue` |
+| Mermaid | Task画面のタスクフロー図 | `frontend_aide/package.json`、`frontend_aide/src/components/タスクチーム/components/AIタスク/components/AIタスク_フロー図.vue` |
+| xterm.js | Console画面の端末表示 | `frontend_aide/package.json`、`frontend_aide/src/components/コンソール/コンソールパネル.vue` |
 | Git | 通常の開発・リポジトリ操作 | `README.md` の開発前提、`scripts/local_git_setup.py` |
 | Wikipedia | 任意の「X世界の絶景」デモの写真取得API | `frontend_web/public/X世界の絶景/index.js` のWikipedia summary取得処理 |
 | uv | 通常のPython環境セットアップ | `README.md` の開発前提、`backend_server/_setup.py` の `uv sync` |

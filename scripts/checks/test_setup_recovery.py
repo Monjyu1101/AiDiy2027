@@ -19,21 +19,27 @@ class DiagRecovery(unittest.TestCase):
     def test_regular_launchers_always_replaced_and_links_rejected(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
+            suffix = '.cmd' if diag.sys.platform == 'win32' else ''
             def directory(program):
                 path = root / program
                 path.mkdir(exist_ok=True)
                 return path
             with patch.object(diag._path_helper, 'launcher_directory', side_effect=directory), patch.object(diag._path_helper, 'sync_shared_launcher'), patch.object(diag, 'ensure_launcher_path', return_value=True):
                 for program in ('aidiy_diag', 'aidiy_memo'):
-                    (directory(program)/program).write_bytes(b'foreign or invalid \xff')
+                    (directory(program)/(program+suffix)).write_bytes(b'foreign or invalid \xff')
                 self.assertTrue(diag.setup(desktop=False))
                 for program in ('aidiy_diag', 'aidiy_memo'):
-                    self.assertIn(b'node', (directory(program)/program).read_bytes())
-                path = directory('aidiy_diag')/'aidiy_diag'
+                    self.assertIn(b'node', (directory(program)/(program+suffix)).read_bytes())
+                path = directory('aidiy_diag')/('aidiy_diag'+suffix)
                 path.unlink()
                 target = root/'unrelated'
                 target.write_text('protected')
-                path.symlink_to(target)
+                try:
+                    path.symlink_to(target)
+                except OSError as error:
+                    if getattr(error, 'winerror', None) == 1314:
+                        self.skipTest('シンボリックリンク作成権限のないWindows')
+                    raise
                 self.assertFalse(diag.setup(desktop=False))
                 self.assertEqual(target.read_text(), 'protected')
 

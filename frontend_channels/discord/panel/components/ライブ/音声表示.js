@@ -11,7 +11,7 @@
  */
 
 
-// aidiy_live の frontend_ade/host/aidiy_live/src/visualizer.ts（AudioCloud）と同じ描画。
+// aidiy_live の frontend_aide/host/aidiy_live/src/visualizer.ts（AudioCloud）と同じ描画。
 // 描画を変える場合は共有元と両方を揃える。
 // 違いは中心位置と半径だけ: 小型パネルに合わせて呼出し元で指定できる。
 export class 音声表示 {

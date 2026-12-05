@@ -27,7 +27,7 @@ const manager=createStartManager({root,python:'fixture-python',spawnFn(_command,
  return child;
 }});
 const project=join(root,'日本語 空白 project');mkdirSync(project);mkdirSync(join(project,'subfolder'));
-let taskChecks=0,gitEnabled=false;const appCalls=[],appLauncher=createAppLauncher({root,gitAvailable:async path=>gitEnabled&&path===project,pythonCommand:'fixture-python',chromeInstalled:async()=>true,linkedLiveRunning:async()=>false,taskTeamStatus:async()=>({利用可能:false,無効理由:'試験用バックエンド停止'}),portStatusFn:async()=>portStatusFn(),tasks:async()=>{taskChecks++;return [{command:'node /fixture/frontend_ade/launch.mjs --app live'}];},spawnFn(command,args,options){appCalls.push({command,args,cwd:options.cwd});const child=new EventEmitter();child.unref=()=>{};queueMicrotask(()=>child.emit('spawn'));return child;}});
+let taskChecks=0,gitEnabled=false;const appCalls=[],appLauncher=createAppLauncher({root,gitAvailable:async path=>gitEnabled&&path===project,pythonCommand:'fixture-python',chromeInstalled:async()=>true,linkedLiveRunning:async()=>false,taskTeamStatus:async()=>({利用可能:false,無効理由:'試験用バックエンド停止'}),portStatusFn:async()=>portStatusFn(),tasks:async()=>{taskChecks++;return [{command:'node /fixture/frontend_aide/launch.mjs --app live'}];},spawnFn(command,args,options){appCalls.push({command,args,cwd:options.cwd});const child=new EventEmitter();child.unref=()=>{};queueMicrotask(()=>child.emit('spawn'));return child;}});
 const portCatalog=JSON.parse(readFileSync(new URL('../../scripts/起動対象.json',import.meta.url),'utf8')).filter(item=>item.起動管理!==false);
 const openPorts=new Set(['core','tools','web']);const portSamples=[];
 const portStatusFn=async()=>{portSamples.push(Date.now());return {対象:portCatalog.map(({id,名前,ポート})=>({id,名前,ポート,開放:openPorts.has(id)}))};};
@@ -67,8 +67,8 @@ try{
  async function verifyGit(){
  const gitCard='[data-app="git"] .app-launch-button';
  assert.equal(await evaluate(`document.querySelector(${JSON.stringify(gitCard)}).disabled`),true);
- mkdirSync(join(root,'frontend_ade','aidiy_git'),{recursive:true});
- const gitEntry=join(root,'frontend_ade','aidiy_git','launch.mjs');
+ mkdirSync(join(root,'frontend_aide','aidiy_git'),{recursive:true});
+ const gitEntry=join(root,'frontend_aide','aidiy_git','launch.mjs');
  writeFileSync(gitEntry,'mock launch');gitEnabled=true;
  await click('フォルダ選択');await until(`document.querySelector('.app-folder-dialog')`);
  await evaluate(`document.querySelector('.app-folder-dialog input').value=${JSON.stringify(project)};document.querySelector('.app-folder-dialog input').dispatchEvent(new Event('input',{bubbles:true}))`);
@@ -193,7 +193,7 @@ try{
  assert.equal(await evaluate(`document.querySelector('.app-project').classList.contains('required')`),false);
  assert.equal(await evaluate(`document.querySelectorAll('.app-launch-button:not(:disabled)').length`),10);
  await sleep(900);assert.equal(taskChecks,0,'フォルダ選択・表示・待機ではアプリの稼働中確認をしない');
- for(const name of ['Avatar','ADE','Term','Code','Live','Discord']){
+ for(const name of ['Avatar','AIDE','Term','Code','Live','Discord']){
   await click(`${name} を起動`);await until(`![...document.querySelectorAll('.app-launch-state')].some(state=>state.textContent==='起動確認中…')`);
  }
  assert.deepEqual(appCalls.map(item=>item.args.includes('--project')?item.args[item.args.indexOf('--project')+1]:item.cwd),[root,project,project,project,project]);

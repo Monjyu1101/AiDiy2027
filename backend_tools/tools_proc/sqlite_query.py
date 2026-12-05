@@ -21,6 +21,7 @@ Core / Apps の現行 SQLite ファイルに対し、AIエージェントが
 - 結果は最大 `max_rows` 件まで返す（デフォルト 200）
 """
 
+from contextlib import closing
 import os
 from pathlib import Path
 import re
@@ -81,7 +82,7 @@ class SqliteQuery:
 
     def list_tables(self) -> list[dict]:
         """全テーブル・VIEW 一覧を返す"""
-        with self._connect() as conn:
+        with closing(self._connect()) as conn, conn:
             rows = conn.execute(
                 "SELECT name, type FROM sqlite_master "
                 "WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' "
@@ -92,7 +93,7 @@ class SqliteQuery:
     def describe_table(self, table_name: str) -> dict:
         """PRAGMA table_info + 件数を返す"""
         self._assert_identifier(table_name)
-        with self._connect() as conn:
+        with closing(self._connect()) as conn, conn:
             cols = conn.execute(f"PRAGMA table_info({table_name})").fetchall()
             if not cols:
                 raise SqliteQueryError(f"テーブルが存在しません: {table_name}")
@@ -117,7 +118,7 @@ class SqliteQuery:
             if ";" in where:
                 raise SqliteQueryError("where 句に ';' は使えません")
             sql += f" WHERE {where}"
-        with self._connect() as conn:
+        with closing(self._connect()) as conn, conn:
             row = conn.execute(sql, params).fetchone()
         return {"table": table_name, "count": row["c"]}
 
@@ -150,7 +151,7 @@ class SqliteQuery:
         max_rows = max(1, min(int(max_rows or 200), self.MAX_ROWS_LIMIT))
         params_t = tuple(params or [])
 
-        with self._connect(read_only=not is_write) as conn:
+        with closing(self._connect(read_only=not is_write)) as conn, conn:
             try:
                 cursor = conn.execute(trimmed, params_t)
             except sqlite3.Error as e:
@@ -178,7 +179,7 @@ class SqliteQuery:
         """直近の登録／更新を返す（監査フィールドのあるテーブル向け）"""
         self._assert_identifier(table_name)
         limit = max(1, min(int(limit or 5), 100))
-        with self._connect() as conn:
+        with closing(self._connect()) as conn, conn:
             cols = [r["name"] for r in conn.execute(f"PRAGMA table_info({table_name})")]
             has_audit = "更新日時" in cols and "更新利用者名" in cols
             if not has_audit:

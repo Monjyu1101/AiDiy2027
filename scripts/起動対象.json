@@ -88,8 +88,8 @@
   {
     "id": "term",
     "名前": "Term",
-    "区分": "ADE",
-    "フォルダ": "frontend_ade/aidiy_term",
+    "区分": "AIDE",
+    "フォルダ": "frontend_aide/aidiy_term",
     "監視名": "フロントエンド(term)",
     "初期設定": {
       "起動対象": false,
@@ -100,8 +100,8 @@
   {
     "id": "code",
     "名前": "Code",
-    "区分": "ADE",
-    "フォルダ": "frontend_ade/host",
+    "区分": "AIDE",
+    "フォルダ": "frontend_aide/host",
     "監視名": "フロントエンド(code)",
     "初期設定": {
       "起動対象": false,
@@ -112,8 +112,8 @@
   {
     "id": "live",
     "名前": "Live",
-    "区分": "ADE",
-    "フォルダ": "frontend_ade/host",
+    "区分": "AIDE",
+    "フォルダ": "frontend_aide/host",
     "監視名": "フロントエンド(live)",
     "初期設定": {
       "起動対象": false,
@@ -123,11 +123,11 @@
     "起動管理": false
   },
   {
-    "id": "ade",
-    "名前": "ADE",
-    "区分": "ADE",
-    "フォルダ": "frontend_ade/viewer",
-    "監視名": "フロントエンド(ADE)",
+    "id": "aide",
+    "名前": "AIDE",
+    "区分": "AIDE",
+    "フォルダ": "frontend_aide/viewer",
+    "監視名": "フロントエンド(AIDE)",
     "初期設定": {
       "起動対象": false,
       "自動再起動": false
@@ -137,8 +137,8 @@
   {
     "id": "cpu",
     "名前": "CPU",
-    "区分": "ADE",
-    "フォルダ": "frontend_ade/aidiy_cpu",
+    "区分": "AIDE",
+    "フォルダ": "frontend_aide/aidiy_cpu",
     "監視名": "フロントエンド(cpu)",
     "初期設定": {
       "起動対象": false,

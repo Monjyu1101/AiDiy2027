@@ -21,7 +21,7 @@ def proc(pid, command, parent=1, name='node', executable='', cwd=''):
                 ExecutablePath=executable, WorkingDirectory=cwd)
 
 def app(pid, kind, parent=1):
-    return proc(pid, f'node {ROOT}/frontend_ade/launch.mjs --app {kind}', parent)
+    return proc(pid, f'node {ROOT}/frontend_aide/launch.mjs --app {kind}', parent)
 
 class SetupProcessesTest(unittest.TestCase):
     def setUp(self):
@@ -107,7 +107,7 @@ class SetupProcessesTest(unittest.TestCase):
         initial = proc(10, r'python C:\repo\backend_tools\tools_main.py', name='python.exe')
         late = proc(3536, r'python C:\repo\command_hermes\cli_main.py', parent=10792, name='python.exe')
         unrelated = proc(10792, r'cmd.exe', name='cmd.exe')
-        code = proc(80, r'node C:\repo\frontend_ade\launch.mjs --app code')
+        code = proc(80, r'node C:\repo\frontend_aide\launch.mjs --app code')
         protected = proc(81, r'python C:\repo\command_hermes\cli_main.py', parent=80, name='python.exe')
         records = [initial, unrelated, code, protected]
         stopped = []
@@ -163,8 +163,8 @@ class SetupProcessesTest(unittest.TestCase):
                    proc(21, 'electron --type=renderer', 20)]
         self.assertEqual(set(subject.select_targets(records, ROOT, current_pid=999)), {20, 21})
 
-    def test_all_components_except_code_ade_discord(self):
-        records = [app(10, 'code'), app(11, 'ade'), app(12, 'live'), app(13, 'term')]
+    def test_all_components_except_code_aide_discord(self):
+        records = [app(10, 'code'), app(11, 'aide'), app(12, 'live'), app(13, 'term')]
         for i, folder in enumerate(subject.COMPONENTS[:-1], 20):
             records.append(proc(i, f'node {ROOT}/{folder}/launch.mjs'))
         # 27 は frontend_channels（保護）。28 = command_hermes、29 = command_pi は停止対象。
@@ -182,7 +182,7 @@ class SetupProcessesTest(unittest.TestCase):
                                proc(11, f'python "{root}/command_hermes/cli_main.py"', 10, 'python'),
                                proc(12, f'python "{root}/backend_tools/mcp_stdio.py"', 11, 'python'),
                                proc(13, 'electron --type=renderer', 10, 'electron'),
-                               proc(20, f'node "{root}/frontend_ade/launch.mjs" --app live', 10),
+                               proc(20, f'node "{root}/frontend_aide/launch.mjs" --app live', 10),
                                proc(21, 'electron --type=renderer', 20, 'electron')]
                     self.assertEqual(set(subject.select_targets(records, root, windows, 999)), {5, 20, 21})
 
@@ -243,7 +243,7 @@ class SetupProcessesTest(unittest.TestCase):
 
     def test_unknown_supervisor_cannot_claim_own_code_and_unrelated_child(self):
         records=[proc(10,'python _start.py',name='python.exe'),
-                 proc(11,r'node C:\AiDiy\frontend_ade\launch.mjs --app code',parent=10),
+                 proc(11,r'node C:\AiDiy\frontend_aide\launch.mjs --app code',parent=10),
                  proc(12,r'node C:\Other\worker.mjs',parent=10)]
         self.assertEqual(subject.select_targets(records,r'C:\AiDiy',True,999),{})
 
@@ -267,23 +267,23 @@ class SetupProcessesTest(unittest.TestCase):
                 self.assertFalse(record.exists())
             self.assertEqual(old.read_bytes(), old_contents)
 
-    def test_keep_code_ade_helpers_but_stop_explicit_other_apps(self):
-        records = [app(10,'code'), app(20,'ade'), proc(11,'python worker.py',10,'python'),
+    def test_keep_code_aide_helpers_but_stop_explicit_other_apps(self):
+        records = [app(10,'code'), app(20,'aide'), proc(11,'python worker.py',10,'python'),
                    proc(21,'electron --type=renderer',20,'electron'), app(22,'live',20),
                    proc(23,'electron --type=renderer',22,'electron'), app(24,'term',20)]
         self.assertEqual(set(subject.select_targets(records, ROOT, current_pid=999)), {22,23,24})
 
-    def test_standalone_git_is_stopped_without_stopping_ade_other_checkouts_or_git_itself(self):
-        records = [app(10,'ade'), app(20,'git',10),
+    def test_standalone_git_is_stopped_without_stopping_aide_other_checkouts_or_git_itself(self):
+        records = [app(10,'aide'), app(20,'git',10),
                    proc(21,'electron --type=renderer',20,'electron'),
-                   proc(30,f'node {ROOT}/frontend_ade/aidiy_git/launch.mjs'),
-                   proc(40,f'node {ROOT}-other/frontend_ade/aidiy_git/launch.mjs'),
+                   proc(30,f'node {ROOT}/frontend_aide/aidiy_git/launch.mjs'),
+                   proc(40,f'node {ROOT}-other/frontend_aide/aidiy_git/launch.mjs'),
                    proc(50,'git status',name='git')]
         self.assertEqual(set(subject.select_targets(records, ROOT, current_pid=999)), {20,21,30})
 
     def test_stop_supervisor_without_killing_kept_descendants(self):
         records = [proc(5,f'python {ROOT}/_start.py',name='python'), app(10,'code',5),
-                   app(20,'ade',5), app(30,'term',5), proc(11,'python mcp.py',10,'python')]
+                   app(20,'aide',5), app(30,'term',5), proc(11,'python mcp.py',10,'python')]
         self.assertEqual(set(subject.select_targets(records,ROOT,current_pid=999)), {5,30})
 
     def test_current_process_ancestors_and_children_protected(self):
@@ -299,31 +299,31 @@ class SetupProcessesTest(unittest.TestCase):
             self.assertIsNone(subject.process_role(proc(10,command),ROOT))
 
     def test_windows_spaces_case_and_app_option(self):
-        p = proc(10, 'node "C:\\Space Dir\\AiDiy\\frontend_ade\\desktop.cjs" --app=code')
+        p = proc(10, 'node "C:\\Space Dir\\AiDiy\\frontend_aide\\desktop.cjs" --app=code')
         self.assertEqual(subject.process_role(p,r'c:\space dir\aidiy',True),'code')
         p['CommandLine'] = p['CommandLine'].replace('code','live')
         self.assertEqual(subject.process_role(p,r'c:\space dir\aidiy',True),'live')
 
     def test_term_process_is_term_cleanup_boundary(self):
         # 共通 launch.mjs と Term 個別の launch.mjs のどちらから起動しても Term と判定する。
-        for command in (f'node {ROOT}/frontend_ade/launch.mjs --app term',
-                        f'node {ROOT}/frontend_ade/aidiy_term/launch.mjs'):
+        for command in (f'node {ROOT}/frontend_aide/launch.mjs --app term',
+                        f'node {ROOT}/frontend_aide/aidiy_term/launch.mjs'):
             self.assertEqual(subject.process_role(proc(31, command), ROOT), 'term')
 
     def test_legacy_app_entries(self):
         for entry, kind in (('host/aidiy_code/desktop.cjs','code'),('host/dist/aidiy_live/server.cjs','live'),
-                            ('viewer/launch.mjs','ade'),('aidiy_term/launch.mjs','term')):
-            self.assertEqual(subject.process_role(proc(10,f'node {ROOT}/frontend_ade/{entry}'),ROOT),kind)
+                            ('viewer/launch.mjs','aide'),('aidiy_term/launch.mjs','term')):
+            self.assertEqual(subject.process_role(proc(10,f'node {ROOT}/frontend_aide/{entry}'),ROOT),kind)
 
     def test_orphan_dedicated_electron_but_not_shared(self):
         for component in ('frontend_avatar','frontend_diag','frontend_channels/discord','frontend_channels/slack'):
             exe=f'{ROOT}/{component}/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'
             self.assertEqual(subject.process_role(proc(10,f'"{exe}" --type=gpu-process',name='Electron',executable=exe),ROOT),component.split('/')[0])
-        exe=f'{ROOT}/frontend_ade/node_modules/electron/dist/electron'
+        exe=f'{ROOT}/frontend_aide/node_modules/electron/dist/electron'
         self.assertIsNone(subject.process_role(proc(10,f'{exe} --type=renderer',name='electron'),ROOT))
 
     def test_shared_electron_profile_identifies_live_not_code(self):
-        exe=f'{ROOT}/frontend_ade/node_modules/electron/dist/electron'
+        exe=f'{ROOT}/frontend_aide/node_modules/electron/dist/electron'
         for kind in ('live', 'term', 'code'):
             p=proc(10,f'{exe} --type=renderer --user-data-dir=/tmp/aidiy_{kind}_vue',name='electron')
             self.assertEqual(subject.process_role(p,ROOT),kind)
@@ -349,7 +349,7 @@ class SetupProcessesTest(unittest.TestCase):
         self.assertIsNone(subject.process_role(p,ROOT))
 
     def test_windows_never_taskkills_tree(self):
-        p=app(10,'live'); p['CommandLine']=r'node C:\repo\frontend_ade\launch.mjs --app live'
+        p=app(10,'live'); p['CommandLine']=r'node C:\repo\frontend_aide\launch.mjs --app live'
         with patch.object(subject.sys,'platform','win32'),patch.object(subject,'snapshot',side_effect=[[p],[p],[]]), \
              patch.object(subject.subprocess,'CREATE_NO_WINDOW',0,create=True),patch.object(subject.subprocess,'run') as run:
             self.assertTrue(subject.stop_setup_processes(r'C:\repo',lambda _:None,lambda _:None))
@@ -420,7 +420,7 @@ class StopOutputTest(unittest.TestCase):
         with patch.object(subject, 'snapshot', side_effect=[[p], [p], []]), patch.object(subject.os, 'kill'):
             self.assertTrue(subject.stop_setup_processes(ROOT, info.append, errors.append))
         self.assertIn('この配置先で確認した停止対象', info[-1])
-        self.assertIn('Code / ADE / Discord / Slack は継続', info[-1])
+        self.assertIn('Code / AIDE / Discord / Slack は継続', info[-1])
         self.assertEqual(errors, [])
 
     def test_remaining_and_snapshot_error_never_claim_success_or_setup(self):

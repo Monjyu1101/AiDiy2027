@@ -18,7 +18,8 @@ test('startup retrieval is nonblocking, single-flight and distinguishable while 
  let release,calls=0;const cache=createPublicModelCache({run:()=>{calls++;return new Promise(resolve=>{release=resolve;});}});
  const first=cache.refresh();assert.equal(cache.snapshot().状態,'取得中');assert.equal(cache.refresh(),first);assert.equal(calls,1);assert.deepEqual(cache.input().公開モデル,{});
  release(success);await first;assert.equal(cache.snapshot().状態,'取得済');assert.equal(cache.snapshot().世代,2);
- const source=await readFile(new URL('../diag/diag_main.mjs',import.meta.url),'utf8');assert.equal((source.match(/void publicCache.refresh\(\)/g)||[]).length,1);
+ // Memo単独から通常Diagへ切り替える経路にもrefreshがあるため、通常起動の条件を照合する。
+ const source=await readFile(new URL('../diag/diag_main.mjs',import.meta.url),'utf8');assert.match(source,/if\(normalEnabled\)void publicCache.refresh\(\)/);
 });
 test('failure invalidates old success and explicit retry can recover',async()=>{
  let result=success;const cache=createPublicModelCache({run:async()=>result});await cache.refresh();result={error:'timeout'};await cache.refresh();assert.equal(cache.snapshot().状態,'失敗');assert.equal(cache.snapshot().件数,0);assert.deepEqual(cache.input().公開モデル,{});

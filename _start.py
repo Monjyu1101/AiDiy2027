@@ -11,7 +11,7 @@
 """開発環境起動スクリプト（まとめ役）
 
 各フォルダの `_start.py` を import し、バックエンド(local/tools/core/apps/task,team)・
-フロントエンド(Web/Avatar/task/team/term/code/live/ADE/Discord) を統一手順で起動します。各サービスの環境確認・
+フロントエンド(Web/Avatar/task/team/term/code/live/AIDE/Discord) を統一手順で起動します。各サービスの環境確認・
 起動コマンドはフォルダ側に委譲し、このスクリプトは起動順序・出力集約・
 ブラウザ表示・自動再起動監視・一括停止を一元管理します。
 
@@ -23,21 +23,21 @@
 - backend_taskteam/_start.py PORT_TASKTEAM / check_environment / start / kill_ports
 - frontend_web/_start.py     PORT_WEB / check_environment / start / kill_ports
 - frontend_avatar/_start.py  PORT_AVATAR / check_environment / start / kill_electron_processes
-- frontend_ade/aidiy_task/_start.py  check_environment / start / kill_ports
-- frontend_ade/aidiy_team/_start.py  check_environment / start / kill_ports
-- frontend_ade/aidiy_term/_start.py  check_environment / start / kill_ports
-- frontend_ade/host/_start.py  check_environment / start_code / start_live / kill_ports
-- frontend_ade/viewer/_start.py     check_environment / start / kill_ports（空きポート）
+- frontend_aide/aidiy_task/_start.py  check_environment / start / kill_ports
+- frontend_aide/aidiy_team/_start.py  check_environment / start / kill_ports
+- frontend_aide/aidiy_term/_start.py  check_environment / start / kill_ports
+- frontend_aide/host/_start.py  check_environment / start_code / start_live / kill_ports
+- frontend_aide/viewer/_start.py     check_environment / start / kill_ports（空きポート）
 - frontend_channels/discord/_start.py check_environment / start / kill_ports（パネルから自動接続）
 - frontend_channels/slack/_start.py check_environment / start / kill_ports（パネルから自動接続）
 
 開始承認後と Ctrl+C 終了時は、setupと共通のプロセス照合で停止します。
-この配置先の aidiy_code / aidiy_ade / aidiy_discord / aidiy_slack と必要な補助プロセスを保持します。
-独立して起動された Live / Term 等は、Code / ADE / Discord / Slack の子でも停止対象です。
+この配置先の aidiy_code / aidiy_aide / aidiy_discord / aidiy_slack と必要な補助プロセスを保持します。
+独立して起動された Live / Term 等は、Code / AIDE / Discord / Slack の子でも停止対象です。
 cleanupの全停止とは別の保持方針です。
 
 標準の起動順:
-0. 開始承認後に既存プロセス整理（aidiy_code / aidiy_ade を継続。サービス起動直前の再停止なし）
+0. 開始承認後に既存プロセス整理（aidiy_code / aidiy_aide を継続。サービス起動直前の再停止なし）
 1. バックエンド(local)
 2. バックエンド(tools)
 3. バックエンド(core)
@@ -50,7 +50,7 @@ cleanupの全停止とは別の保持方針です。
 10. フロントエンド(term)
 11. フロントエンド(code)
 12. フロントエンド(live、選択時に自動接続)
-13. フロントエンド(ADE・選択時)
+13. フロントエンド(AIDE・選択時)
 14. フロントエンド(Discord、選択時にパネルを開いて自動接続)
 15. フロントエンド(Slack、選択時にパネルを開いて自動接続)
 16. ページ表示
@@ -199,17 +199,17 @@ def _init_modules() -> None:
     TASKTEAM = _load_folder_module("backend_taskteam")
     WEB = _load_folder_module("frontend_web")
     AVATAR = _load_folder_module("frontend_avatar")
-    TASK = _load_folder_module("frontend_ade/aidiy_task")
-    TEAM = _load_folder_module("frontend_ade/aidiy_team")
-    CPU = _load_folder_module("frontend_ade/aidiy_cpu")
-    TERM = _load_folder_module("frontend_ade/aidiy_term")
-    VSCODE = _load_folder_module("frontend_ade/host")
-    DEV = _load_folder_module("frontend_ade/viewer")
+    TASK = _load_folder_module("frontend_aide/aidiy_task")
+    TEAM = _load_folder_module("frontend_aide/aidiy_team")
+    CPU = _load_folder_module("frontend_aide/aidiy_cpu")
+    TERM = _load_folder_module("frontend_aide/aidiy_term")
+    VSCODE = _load_folder_module("frontend_aide/host")
+    DEV = _load_folder_module("frontend_aide/viewer")
     DISCORD = _load_folder_module("frontend_channels/discord")
     SLACK = _load_folder_module("frontend_channels/slack")
 
     # 起動そのものには不要なので、import で残ったキャッシュは畳んでおく。
-    for folder in ("frontend_diag", "frontend_web", "frontend_avatar", "frontend_ade/host", "frontend_ade/viewer", "frontend_channels/discord", "frontend_channels/slack"):
+    for folder in ("frontend_diag", "frontend_web", "frontend_avatar", "frontend_aide/host", "frontend_aide/viewer", "frontend_channels/discord", "frontend_channels/slack"):
         _remove_folder_import_cache(folder)
 
 
@@ -523,8 +523,8 @@ def collect_startup_choices() -> tuple[bool, ...]:
     print("フロントエンド")
     web_enabled           = prompt_choice("  Web       : 起動しますか?", default_yes=STARTUP_DEFAULTS['web'])
     avatar_enabled        = prompt_choice("  Avatar    : 起動しますか?", default_yes=STARTUP_DEFAULTS['avatar'])
-    print("フロントエンド(ADE)")
-    dev_enabled           = prompt_choice("  ADE       : 起動しますか?", default_yes=STARTUP_DEFAULTS['ade'])
+    print("フロントエンド(AIDE)")
+    dev_enabled           = prompt_choice("  AIDE       : 起動しますか?", default_yes=STARTUP_DEFAULTS['aide'])
     term_enabled       = prompt_choice("  Term      : 起動しますか?", default_yes=STARTUP_DEFAULTS['term'])
     # Browser / Navi は従来どおり独立コマンド・Diagから手動起動する。
     code_enabled          = prompt_choice("  Code      : 起動しますか?", default_yes=STARTUP_DEFAULTS['code'])
@@ -591,7 +591,7 @@ def open_browser_via_tools(port: int) -> bool:
 # ============================================================
 def stop_processes(processes: dict[str, subprocess.Popen[bytes]], *, keep_standalone: bool = True) -> None:
     avatar_was_running = "フロントエンド(Avatar)" in processes
-    # 通常終了では Code / ADE / Discord / Slack を継続し、明示的な cleanup 要求では停止する。
+    # 通常終了では Code / AIDE / Discord / Slack を継続し、明示的な cleanup 要求では停止する。
     standalone_modules = [module for module in (("live",) if keep_standalone else ("code", "live"))
                           if f"フロントエンド({module})" in processes]
     discord_was_running = not keep_standalone and "フロントエンド(Discord)" in processes
@@ -599,13 +599,13 @@ def stop_processes(processes: dict[str, subprocess.Popen[bytes]], *, keep_standa
     task_windows = [module for label, module in (("task", TASK), ("team", TEAM), ("cpu", CPU))
                     if f"フロントエンド({label})" in processes and module is not None]
     term_was_running = "フロントエンド(term)" in processes
-    dev_was_running = not keep_standalone and "フロントエンド(ADE)" in processes
+    dev_was_running = not keep_standalone and "フロントエンド(AIDE)" in processes
     for name, process in list(processes.items()):
         if name == "フロントエンド(Avatar)":
             # 起動通知後のランチャーPIDは終了済み。所有する8092とElectronを後段で回収する。
             processes.pop(name, None)
             continue
-        if keep_standalone and name in ("フロントエンド(code)", "フロントエンド(ADE)", "フロントエンド(Discord)", "フロントエンド(Slack)"):
+        if keep_standalone and name in ("フロントエンド(code)", "フロントエンド(AIDE)", "フロントエンド(Discord)", "フロントエンド(Slack)"):
             print_info(f"[{name}] 全体停止の対象外として継続します")
             processes.pop(name, None)
             continue
@@ -655,10 +655,10 @@ def stop_processes(processes: dict[str, subprocess.Popen[bytes]], *, keep_standa
 
 
 def stop_all_tasks(title: str = "起動中サービスの一括停止") -> bool:
-    """setupと共通の照合で、この配置先のCode / ADE / Discord / Slack以外を停止する。
+    """setupと共通の照合で、この配置先のCode / AIDE / Discord / Slack以外を停止する。
 
     cleanupの全停止とは分ける。ポート番号だけでは判定せず、呼出元と
-    Code / ADE / Discord / Slackを保護した個別PID停止を使う。
+    Code / AIDE / Discord / Slackを保護した個別PID停止を使う。
     """
     print_header(title)
     try:
@@ -765,13 +765,13 @@ def validate_initial_environment(
             print_error(f"バックエンド(Diag): 未準備 ({detail})")
             has_error = True
     if dev_enabled or term_enabled or code_enabled or live_enabled or task_enabled or team_enabled or cpu_enabled:
-        print_header("ADE群(ADE / Term / Code / Live / Task / Team / CPU)")
+        print_header("AIDE群(AIDE / Term / Code / Live / Task / Team / CPU)")
     if dev_enabled:
         ok, detail = DEV.check_environment()
         if ok:
-            print_success(f"フロントエンド(ADE): OK ({detail})")
+            print_success(f"フロントエンド(AIDE): OK ({detail})")
         else:
-            print_error(f"フロントエンド(ADE): 未準備 ({detail})")
+            print_error(f"フロントエンド(AIDE): 未準備 ({detail})")
             has_error = True
     if term_enabled:
         ok, detail = TERM.check_environment()
@@ -900,7 +900,7 @@ def start_service(
             process = DISCORD.start(auto_connect=True)
         elif name == "フロントエンド(Slack)":
             process = SLACK.start(auto_connect=True)
-        elif name == "フロントエンド(ADE)":
+        elif name == "フロントエンド(AIDE)":
             # 全体終了後も継続する独立プロセスとして起動する。
             process = DEV.start()
         else:
@@ -946,7 +946,7 @@ def start_initial_services(
         "フロントエンド(Avatar)": False,
         # 手動で閉じた単独ウィンドウ・パネルは自動で開き直さない。
         "バックエンド(Diag)": False,
-        "フロントエンド(ADE)": False,
+        "フロントエンド(AIDE)": False,
         "フロントエンド(term)": False,
         "フロントエンド(code)": False,
         "フロントエンド(live)": False,
@@ -1001,8 +1001,8 @@ def start_initial_services(
             wait_for_services_quiet(last_output_times, ["バックエンド(Diag)"], label="バックエンド(Diag)")
 
     if dev_enabled or term_enabled or code_enabled or live_enabled or task_enabled or team_enabled or cpu_enabled:
-        print_header("ADE群(ADE / Term / Code / Live / Task / Team / CPU)")
-    for module, enabled in (("ADE", dev_enabled), ("term", term_enabled),
+        print_header("AIDE群(AIDE / Term / Code / Live / Task / Team / CPU)")
+    for module, enabled in (("AIDE", dev_enabled), ("term", term_enabled),
                             ("code", code_enabled), ("live", live_enabled),
                             ("task", task_enabled), ("team", team_enabled), ("cpu", cpu_enabled)):
         if enabled:
@@ -1170,7 +1170,7 @@ def main(*, diag_only: bool = False) -> None:
     cpu_enabled = CPU_ENABLED and not diag_enabled
 
     # 開始承認後に一度だけ停止する。各サービスの起動直前には重ねて停止しない。
-    if stop_all_tasks("AiDiy プロセスの停止（Code / ADE / Discord / Slack は継続）") is False:
+    if stop_all_tasks("AiDiy プロセスの停止（Code / AIDE / Discord / Slack は継続）") is False:
         print_error("既存プロセスを停止できないため、起動を中止します。")
         raise SystemExit(1)
 
@@ -1255,8 +1255,8 @@ def main(*, diag_only: bool = False) -> None:
             for module in ("term", "code", "live"):
                 if f"フロントエンド({module})" in processes:
                     print_success(f"フロントエンド({module}): aidiy_{module} 起動済み")
-            if "フロントエンド(ADE)" in processes:
-                print_success("フロントエンド(ADE): 空きポートで起動済み（URL は起動ログを参照）")
+            if "フロントエンド(AIDE)" in processes:
+                print_success("フロントエンド(AIDE): 空きポートで起動済み（URL は起動ログを参照）")
             if "フロントエンド(Discord)" in processes:
                 print_success("フロントエンド(Discord): パネル起動済み（接続状態はパネルで確認してください）")
             if "フロントエンド(Slack)" in processes:
@@ -1266,10 +1266,10 @@ def main(*, diag_only: bool = False) -> None:
 
         except KeyboardInterrupt:
             print_header("停止処理")
-            print_info("Ctrl+C を検出しました。Code / ADE / Discord / Slack を継続し、この配置先の他の AiDiy プロセスを停止します")
+            print_info("Ctrl+C を検出しました。Code / AIDE / Discord / Slack を継続し、この配置先の他の AiDiy プロセスを停止します")
             stop_processes(processes)
-            print_info("Code / ADE / Discord / Slack と必要な補助プロセスを保持し、残る停止対象を確認します")
-            shutdown_verified = stop_all_tasks("終了時の既存プロセス整理（Code / ADE / Discord / Slack は継続）")
+            print_info("Code / AIDE / Discord / Slack と必要な補助プロセスを保持し、残る停止対象を確認します")
+            shutdown_verified = stop_all_tasks("終了時の既存プロセス整理（Code / AIDE / Discord / Slack は継続）")
 
             if sys.platform == "win32":
                 clear_keyboard_buffer()
@@ -1293,7 +1293,7 @@ def main(*, diag_only: bool = False) -> None:
 
         if shutdown_verified is True:
             print_header("停止完了")
-            print_success("この配置先の停止対象を確認しました（Code / ADE / Discord / Slack と必要な補助プロセスは継続）")
+            print_success("この配置先の停止対象を確認しました（Code / AIDE / Discord / Slack と必要な補助プロセスは継続）")
         elif shutdown_verified is False:
             print_header("停止確認未完了")
             print_warning("停止できなかったプロセス、または確認できない対象があります。上記の警告を確認してください")

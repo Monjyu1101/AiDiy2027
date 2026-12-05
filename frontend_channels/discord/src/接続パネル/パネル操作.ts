@@ -13,7 +13,7 @@
 import { basename } from 'node:path';
 import { DiscordBot } from '../接続/Bot接続';
 import { 設定読込, 設定エラー, type Discord設定 } from '../接続/接続設定';
-import { ライブ選択エラー, コード起動解決 } from '../共通連携/ADE連携';
+import { ライブ選択エラー, コード起動解決 } from '../共通連携/AIDE連携';
 import { ライブ候補読込, ライブ初期値 } from '../ライブ/ライブモデル候補';
 import { モデル情報取得, type モデル初期情報 } from '../モデル情報/モデル情報';
 import { 接続失敗案内, 接続エラー詳細, type 接続段階 } from '../接続/接続エラー';

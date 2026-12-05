@@ -13,7 +13,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { プロジェクトルート } from '../接続/接続設定';
-import { 会話引数, 単独コード名 } from '../共通連携/ADE連携';
+import { 会話引数, 単独コード名 } from '../共通連携/AIDE連携';
 import type { モデル初期情報 } from '../モデル情報/モデル情報';
 
 // コードは Hermes / Pi から選択。モデルは aidiy_code / AIコアと同じ1つの文字列

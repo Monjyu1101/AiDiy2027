@@ -11,14 +11,14 @@ function fixture(){
  class Window extends EventEmitter{constructor(options){super();this.options=options;this.webContents=new EventEmitter();this.webContents.mainFrame={};this.webContents.setWindowOpenHandler=()=>{};this.webContents.send=()=>{};created.push(this);}isDestroyed(){return !!this.dead;}close(){this.dead=true;this.emit('closed');}setAlwaysOnTop(){}loadURL(value){this.url=value;return Promise.resolve();}}
  const parent=new EventEmitter();parent.close=()=>parent.emit('close');
  const module={exports:{}};vm.runInNewContext(fs.readFileSync(path.join(directory,'アイコンメニュー.cjs'),'utf8'),{module,exports:module.exports,__dirname:directory,process,setTimeout,clearTimeout,require:name=>name==='electron'?{BrowserWindow:Window,ipcMain,screen:{getCursorScreenPoint:()=>({x:990,y:790}),getDisplayNearestPoint:()=>({workArea:{x:0,y:0,width:1000,height:800}})},nativeImage:{createFromPath:file=>{imagePaths.push(file);return {resize:()=>({toDataURL:()=> 'data:image/png;base64,fixture'})};}}}:require(name)});
- const menu=module.exports.アイコンメニューを作成(parent),events=[];menu.open([{key:'app:ade',label:'ADE'}],value=>events.push(value));
+ const menu=module.exports.アイコンメニューを作成(parent),events=[];menu.open([{key:'app:aide',label:'AIDE'}],value=>events.push(value));
  return {ipcMain,parent,menu,events,imagePaths,target:created.at(-1),latest:()=>created.at(-1),bounds:module.exports.メニュー範囲};
 }
 test('メニューは画面内に置き、選択は表示項目と送信元に限定する',()=>{
  const f=fixture(),event={sender:f.target.webContents,senderFrame:f.target.webContents.mainFrame};
  assert.ok(f.target.options.x+f.target.options.width<=1000);assert.ok(f.target.options.y+f.target.options.height<=800);
- f.ipcMain.emit('diag:icon-menu-action',{sender:{}},'app:ade');f.ipcMain.emit('diag:icon-menu-action',event,'app:chrome');assert.equal(f.events.length,0);
- f.ipcMain.emit('diag:icon-menu-action',event,'app:ade');assert.deepEqual(f.events.map(v=>JSON.parse(JSON.stringify(v))),[{type:'launch',key:'app:ade'}]);assert.equal(f.ipcMain.listenerCount('diag:icon-menu-action'),0);
+ f.ipcMain.emit('diag:icon-menu-action',{sender:{}},'app:aide');f.ipcMain.emit('diag:icon-menu-action',event,'app:chrome');assert.equal(f.events.length,0);
+ f.ipcMain.emit('diag:icon-menu-action',event,'app:aide');assert.deepEqual(f.events.map(v=>JSON.parse(JSON.stringify(v))),[{type:'launch',key:'app:aide'}]);assert.equal(f.ipcMain.listenerCount('diag:icon-menu-action'),0);
 });
 test('閉じるは親の既存close処理を呼び、サイズ変更は既存イベントに渡す',()=>{
  for(const action of ['mini','normal','memo','close','dismiss']){const f=fixture();let closes=0;f.parent.on('close',()=>closes++);f.ipcMain.emit('diag:icon-menu-action',{sender:f.target.webContents,senderFrame:f.target.webContents.mainFrame},action);assert.equal(closes,action==='close'?1:0);assert.deepEqual(f.events,['mini','normal','memo'].includes(action)?[action]:[]);}
@@ -54,7 +54,7 @@ test('メニューpreloadはSlackをAiDiy列へ置き、disabledと安全な理�
  ipcRenderer.emit('diag:icon-menu-items',{},[{key:'app:discord',label:'Discord',icon:'local'},{key:'app:slack',label:'Slack',icon:'local',enabled:false,reason:'未導入 <plain text>'}]);
  const discord=list.children[0].children[1],slack=list.children[0].children[2];assert.equal(discord.disabled,false);assert.equal(slack.disabled,true);assert.equal(slack.title,'未導入 <plain text>');assert.equal(slack.children[1].textContent,'Slack');assert.equal(list.children[1].children.length,1);
  listeners.click({target:{closest:()=>slack}});assert.equal(sent.length,0);listeners.click({target:{closest:()=>discord}});assert.deepEqual(sent[0],['diag:icon-menu-action','app:discord']);
- const firstParty=['ade','term','browser','navi','code','live','avatar','task','team','git','cpu','discord','slack'].map(id=>(id==='aidiy_hermes'?'cli:':'app:')+id);
+ const firstParty=['aide','term','browser','navi','code','live','avatar','task','team','git','cpu','discord','slack'].map(id=>(id==='aidiy_hermes'?'cli:':'app:')+id);
  const external=['cli:aidiy_hermes','cli:aidiy_pi','cli:claude','cli:vscode','app:chrome'];
  ipcRenderer.emit('diag:icon-menu-items',{},[...firstParty,...external].map(key=>({key,label:key,icon:'local'})));
  assert.deepEqual(list.children[0].children.slice(1).map(n=>n.dataset.action),firstParty);

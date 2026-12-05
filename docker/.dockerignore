@@ -28,7 +28,7 @@ env/
 backend_server/.venv/
 backend_server/venv/
 
-# ADE
+# AIDE
 .vscode/
 .idea/
 *.swp

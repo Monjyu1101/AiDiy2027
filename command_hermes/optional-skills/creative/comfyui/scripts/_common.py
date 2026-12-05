@@ -759,7 +759,7 @@ def looks_like_video_workflow(workflow: dict) -> bool:
     for _, node in iter_nodes(workflow):
         if node["class_type"] in SLOW_OUTPUT_NODES:
             return True
-        if node["class_type"].lower().startswith(("animatediff", "ade_", "wanvideo", "hunyuanvideo", "ltxvideo", "cogvideo")):
+        if node["class_type"].lower().startswith(("animatediff", "aide_", "wanvideo", "hunyuanvideo", "ltxvideo", "cogvideo")):
             return True
     return False
 

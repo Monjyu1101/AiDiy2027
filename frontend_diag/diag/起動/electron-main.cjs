@@ -8,20 +8,20 @@ const {メモ窓を作成}=require('../../memo/ウィンドウ.cjs');
 const {app,BrowserWindow,session,ipcMain,dialog,Menu,screen,shell}=require('electron');
 const path=require('node:path');
 const {randomUUID}=require('node:crypto');
-const {programDataDirectory,preparePrivateDirectory}=require('../../../frontend_ade/host/scripts/project-storage.cjs');
+const {programDataDirectory,preparePrivateDirectory}=require('../../../frontend_aide/host/scripts/project-storage.cjs');
 const {アイコンメニューを作成}=require('./アイコンメニュー.cjs');
-const {拡大表示}=require('../../../frontend_ade/host/scripts/window-opening.cjs');
+const {拡大表示}=require('../../../frontend_aide/host/scripts/window-opening.cjs');
 const {ミニ表示を作成,ミニ高さは有効,ミニ寸法}=require('./ミニ表示.cjs');
 const {マイクロ表示を作成,閉じた幅}=require('./マイクロ表示.cjs');
 const {画面サイズ演出を作成}=require('./サイズ切替.cjs');
 const {通常窓サイズを作成}=require('./通常窓サイズ.cjs');
 const {表示切替基準を作成,初期右下位置}=require('./表示切替位置.cjs');
 const {標準タイトル操作を取り付け}=require('./標準タイトル操作.cjs');
-const {createPanelCollapse}=require('../../../frontend_ade/デスクトップ/パネル折り畳み.cjs');
-const {createCodeDrag}=require('../../../frontend_ade/デスクトップ/code-drag.cjs');
+const {createPanelCollapse}=require('../../../frontend_aide/デスクトップ/パネル折り畳み.cjs');
+const {createCodeDrag}=require('../../../frontend_aide/デスクトップ/code-drag.cjs');
 const {checkPort}=require('./ポート接続.cjs');
-const {attachNativeWindowMove}=require('../../../frontend_ade/デスクトップ/長押し窓移動.cjs');
-const {createWindowPins,pinLevel}=require('../../../frontend_ade/デスクトップ/最前面ピン.cjs');
+const {attachNativeWindowMove}=require('../../../frontend_aide/デスクトップ/長押し窓移動.cjs');
+const {createWindowPins,pinLevel}=require('../../../frontend_aide/デスクトップ/最前面ピン.cjs');
 const {起動状態を読む,終了確認を作成}=require('./終了確認.cjs');
 const {アプリ名,Macメニューを設定}=require('./MacOS-Menu.cjs');
 if(process.platform==='darwin')app.setName(アプリ名);
@@ -217,7 +217,7 @@ async function start(value,{memoOnly=false,newMemo=false}={}) {
    return false;
   }
   if(failed || window.isDestroyed())return;
-  // Code / Live / Term / ADE と同じ共通演出。内容は拡大完了後にフェード表示する。
+  // Code / Live / Term / AIDE と同じ共通演出。内容は拡大完了後にフェード表示する。
   await window.webContents.executeJavaScript("document.documentElement.classList.add('desktop-opening','desktop-window')");
   opening=true;
   const shown=await 拡大表示(BrowserWindow,window,{background:'#080b10'});opening=false;

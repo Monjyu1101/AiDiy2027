@@ -7,7 +7,7 @@
 
 
 
-"""Diag / Avatar / ADE / Discord / Slack 共通の Electron 事前セットアップと ZIP キャッシュ。"""
+"""Diag / Avatar / AIDE / Discord / Slack 共通の Electron 事前セットアップと ZIP キャッシュ。"""
 
 import json
 import os
@@ -218,7 +218,7 @@ def prepare_electron_binary(frontend_dir: Path, label: str, *, allow_download: b
         if continue_on_error:
             info(f"[WARN] {label}: 実行中でも Electron の配置を試行します。セットアップ後は再起動推奨です。失敗は記録して次の処理へ進みます。")
         elif _runtime_in_use(frontend_dir):
-            error(f"{label}: Electron が使用中のため修復・置換できません。Code / ADE 等を閉じて再実行してください。")
+            error(f"{label}: Electron が使用中のため修復・置換できません。Code / AIDE 等を閉じて再実行してください。")
             return False
 
         # npm 更新後も dist が一致する場合は path.txt の修復だけでよい。
@@ -227,8 +227,8 @@ def prepare_electron_binary(frontend_dir: Path, label: str, *, allow_download: b
             (electron_dir / "path.txt").write_bytes(electron_executable_name().encode("utf-8"))
             return True
 
-        project_root = frontend_dir.parent.parent if frontend_dir.parent.name in ('frontend_ade', 'frontend_channels') else frontend_dir.parent
-        for name in ("frontend_diag", "frontend_avatar", "frontend_ade/host", "frontend_ade/viewer", "frontend_channels/discord", "frontend_channels/slack"):
+        project_root = frontend_dir.parent.parent if frontend_dir.parent.name in ('frontend_aide', 'frontend_channels') else frontend_dir.parent
+        for name in ("frontend_diag", "frontend_avatar", "frontend_aide/host", "frontend_aide/viewer", "frontend_channels/discord", "frontend_channels/slack"):
             peer = project_root / name
             if peer.resolve() == frontend_dir.resolve():
                 continue
@@ -273,13 +273,13 @@ def _runtime_in_use(frontend_dir: Path) -> bool:
     import ntpath
     from _cleanup_processes import list_processes, process_arguments
     roots = [frontend_dir]
-    if frontend_dir.name == "frontend_ade":
+    if frontend_dir.name == "frontend_aide":
         roots += [frontend_dir / "host", frontend_dir / "viewer"]
     executables = {ntpath.normcase(str(root.resolve() / "node_modules" / "electron" / "dist" / "electron.exe")) for root in roots}
     for process in list_processes():
-        if frontend_dir.name == "frontend_ade":
+        if frontend_dir.name == "frontend_aide":
             from _setup_processes import process_role
-            if process_role(process, frontend_dir.parent, windows=True) in ("code", "ade", "navi", "term", "live"):
+            if process_role(process, frontend_dir.parent, windows=True) in ("code", "aide", "navi", "term", "live"):
                 return True
         executable = process.get("ExecutablePath") or ""
         if not executable:
@@ -356,9 +356,9 @@ def frontend_dependency_guard(frontend_dir: Path, label: str, *, info=print, war
                 "dxcompiler.dll", "ffmpeg.dll", "icudtl.dat", "resources.pak",
             ))
         if not _locked_dependencies_ready(frontend_dir) or not binary_ready:
-            error(f"{label}: 使用中の Electron / 共有依存に欠損・版違いがあります。Code / ADE を閉じてセットアップを再実行してください。依存更新は実施していません。")
+            error(f"{label}: 使用中の Electron / 共有依存に欠損・版違いがあります。Code / AIDE を閉じてセットアップを再実行してください。依存更新は実施していません。")
             return False
-        warning(f"{label}: Code / ADE 等が使用中のため、整合を確認した既存依存を再利用します。npm 導入・更新は保留です。更新する場合は画面を閉じてセットアップを再実行してください。")
+        warning(f"{label}: Code / AIDE 等が使用中のため、整合を確認した既存依存を再利用します。npm 導入・更新は保留です。更新する場合は画面を閉じてセットアップを再実行してください。")
         return True
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         error(f"{label}: 使用中プロセスを確認できないため依存更新を中止します: {exc}")

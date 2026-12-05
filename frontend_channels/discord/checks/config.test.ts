@@ -17,13 +17,13 @@ import { 設定解析, プロジェクトルート } from '../src/接続/接続�
 import { defaults } from './helpers';
 
 test('PORT_CORE、共通モデル、作業フォルダを読み込み、元設定は変更しない', () => {
-  const data = { ...defaults, PORT_CORE: '18091', CODE_BASE_PATH: '../frontend_ade/host', LIVE_AI_NAME: 'openai_live',
+  const data = { ...defaults, PORT_CORE: '18091', CODE_BASE_PATH: '../frontend_aide/host', LIVE_AI_NAME: 'openai_live',
     CODE_AIDIY_HERMES_MODEL: 'openai_oauth/gpt-6.2-sol', CODE_MAX_TURNS: 999 };
   const before = JSON.stringify(data);
   const result = 設定解析(data);
   assert.equal(new URL(result.coreUrl).port, '18091');
   assert.equal(decodeURI(new URL(result.coreUrl).pathname), '/core/ws/AIコア');
-  assert.equal(result.folder, resolve(プロジェクトルート, 'frontend_ade/host'));
+  assert.equal(result.folder, resolve(プロジェクトルート, 'frontend_aide/host'));
   assert.equal(result.liveModels.LIVE_AI_NAME, 'openai_live');
   assert.equal(JSON.stringify(data), before);
   assert.equal(result.hermesModel, 'openai_oauth/gpt-6.2-sol');

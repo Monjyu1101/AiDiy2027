@@ -12,7 +12,7 @@ const path=require('node:path');
 const vm=require('node:vm');
 const electron=require('electron');
 const {app,BrowserWindow}=electron;
-const {holdMove,checkNativeControls,probeBackground,until}=require('../../frontend_ade/checks/window-move-probe.cjs');
+const {holdMove,checkNativeControls,probeBackground,until}=require('../../frontend_aide/checks/window-move-probe.cjs');
 app.setPath('userData',process.env.AVATAR_MOVE_PROFILE);
 app.setPath('sessionData',process.env.AVATAR_MOVE_PROFILE);
 app.disableHardwareAcceleration();
@@ -63,4 +63,4 @@ app.whenReady().then(async()=>{
   assert.equal(results.length,12);process.send({testPassed:true,roles:roles.map(([role])=>role),openingCount:openings.length,results},()=>app.exit(0));
  }catch(error){console.error(error);app.exit(1);}
 });
-setTimeout(()=>app.exit(1),90000).unref();
+setTimeout(()=>app.exit(1),process.env.AIDIY_TEST_ELECTRON_IDLE_OUTPUT?180000:90000).unref();

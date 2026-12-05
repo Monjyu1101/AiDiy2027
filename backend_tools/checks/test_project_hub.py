@@ -102,12 +102,12 @@ class エージェントハブ検証(unittest.TestCase):
         self.request('next', '3')
         self.assertFalse(self.call('取得', {"窓": '3'}))
 
-    def test_other_ade_rejected(self):
+    def test_other_aide_rejected(self):
         self.assertTrue(self.b.操作(self.tmp.name, 'other', '同期', {"窓": self.members})['操作不可'])
         with self.assertRaises(ValueError):
             self.b.操作(self.tmp.name, 'other', '全停止')
 
-    def test_simultaneous_ade_start_uses_one_hub_for_project_aliases(self):
+    def test_simultaneous_aide_start_uses_one_hub_for_project_aliases(self):
         # 独立した制御インスタンスを同時に使い、SQLite側の排他も確認する。
         database = Path(self.tmp.name) / 'parallel-core.db'
         hubs = [エージェントハブ(database), エージェントハブ(database)]
@@ -118,14 +118,14 @@ class エージェントハブ検証(unittest.TestCase):
 
         def start(index):
             barrier.wait(timeout=5)
-            return hubs[index].操作(aliases[index], 'ade-' + str(index), '同期', {'窓': self.members})
+            return hubs[index].操作(aliases[index], 'aide-' + str(index), '同期', {'窓': self.members})
 
         with concurrent.futures.ThreadPoolExecutor(2) as pool:
             results = list(pool.map(start, range(2)))
         self.assertEqual(len({r['id'] for r in results}), 1)
         self.assertEqual(sum(not r.get('操作不可', False) for r in results), 1)
         winner = next(i for i, r in enumerate(results) if not r.get('操作不可', False))
-        owner = 'ade-' + str(winner)
+        owner = 'aide-' + str(winner)
         self.assertEqual(hubs[0].操作(aliases[1], owner, '同期', {'窓': self.members})['id'], results[0]['id'])
         with closing(sqlite3.connect(database)) as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM Aハブ_管理 WHERE 状態 != '終了'").fetchone()[0], 1)

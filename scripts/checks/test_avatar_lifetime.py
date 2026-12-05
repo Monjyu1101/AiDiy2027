@@ -4,7 +4,7 @@
 # See LICENSE for full terms. Thank you for keeping the rules.
 # https://github.com/monjyu1101/AiDiy2027
 
-"""Avatarは全体終了でも停止し、Code/ADEは通常終了で継続する。実プロセスは停止しない。"""
+"""Avatarは全体終了でも停止し、Code/AIDEは通常終了で継続する。実プロセスは停止しない。"""
 import importlib.util
 from pathlib import Path
 import unittest
@@ -42,16 +42,16 @@ class AvatarLifetimeTest(unittest.TestCase):
         self.assertEqual(raised.exception.code, 1)
         self.assertIn('セットアップを中止', error.call_args.args[0])
 
-    def test_normal_stop_closes_avatar_but_preserves_code_and_ade(self):
+    def test_normal_stop_closes_avatar_but_preserves_code_and_aide(self):
         start = load('_start')
         avatar = Mock()
         process = Mock()
         with patch.object(start, 'AVATAR', avatar), patch.object(start.subprocess, 'run') as run:
-            start.stop_processes({'フロントエンド(Avatar)': process, 'フロントエンド(code)': Mock(), 'フロントエンド(ADE)': Mock()})
+            start.stop_processes({'フロントエンド(Avatar)': process, 'フロントエンド(code)': Mock(), 'フロントエンド(AIDE)': Mock()})
         run.assert_not_called()
         avatar.kill_ports.assert_called_once_with()
 
-    def test_cleanup_stops_avatar_even_when_code_and_ade_are_preserved(self):
+    def test_cleanup_stops_avatar_even_when_code_and_aide_are_preserved(self):
         cleanup = load('_cleanup')
         for keep in (True, False):
             calls = []
@@ -66,7 +66,7 @@ class AvatarLifetimeTest(unittest.TestCase):
                     patch.object(cleanup._opencode_service, 'stop_opencode_service'):
                 cleanup.stop_all_services(keep_code=keep, keep_dev=keep, keep_discord=True)
             self.assertIn('frontend_avatar', calls)
-            self.assertEqual('frontend_ade/viewer' in calls, not keep)
+            self.assertEqual('frontend_aide/viewer' in calls, not keep)
 
 
 if __name__ == '__main__':

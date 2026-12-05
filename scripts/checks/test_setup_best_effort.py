@@ -11,7 +11,7 @@ spec.loader.exec_module(helper)
 
 class BestEffortElectronTests(unittest.TestCase):
     def test_continue_message_recommends_restart_for_each_component(self):
-        for label in ('Diag', 'Avatar', 'Code / Live', 'ADE'):
+        for label in ('Diag', 'Avatar', 'Code / Live', 'AIDE'):
             with self.subTest(label=label):
                 warning = Mock()
                 self.assertIsNone(helper.frontend_dependency_guard(
@@ -87,8 +87,8 @@ class RootWarningSummaryTests(unittest.TestCase):
         success.assert_not_called()
         self.assertTrue(any('locked copy' in str(c) for c in warning.call_args_list))
         warning.reset_mock()
-        namespace['print_setup_summary'](['ADE: build'], ['Diag: locked copy'])
-        self.assertTrue(any('ADE: build' in str(c) for c in warning.call_args_list))
+        namespace['print_setup_summary'](['AIDE: build'], ['Diag: locked copy'])
+        self.assertTrue(any('AIDE: build' in str(c) for c in warning.call_args_list))
         self.assertTrue(any('locked copy' in str(c) for c in warning.call_args_list))
 
 if __name__ == '__main__': unittest.main()

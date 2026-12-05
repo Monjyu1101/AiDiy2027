@@ -4,7 +4,7 @@
 
 配置フォルダは `frontend_channels/discord` です。`frontend_channels/slack` と同階層の独立したチャンネルです。Discord 機能・内部モジュール名・`aidiy_discord` コマンドは変わりません。
 
-自分と AiDiy の専用テキストチャンネルに普通に話しかけると、`aidiy_hermes` が返信します。専用ボイスチャンネルに参加すると、AIコアの LiveAI と音声会話できます。チャットは `frontend_ade/host` の Code と同じ CLI 実行処理、ライブは同じ Live WebSocket 処理を使います。
+自分と AiDiy の専用テキストチャンネルに普通に話しかけると、`aidiy_hermes` が返信します。専用ボイスチャンネルに参加すると、AIコアの LiveAI と音声会話できます。チャットは `frontend_aide/host` の Code と同じ CLI 実行処理、ライブは同じ Live WebSocket 処理を使います。
 
 ## ウィンドウ操作
 
@@ -15,7 +15,7 @@ Electron のタイトルバーは「ー □ 📌 ×」で最小化・最大化�
 - Node.js 22.12 以降（`package.json` の `engines.node`）。
 - `command_hermes` をセットアップし、使う Provider を認証しておきます。
 - ライブを使う場合は `backend_server` の Core と LiveAI の設定が必要です。
-- `frontend_ade/host` のソースを同じプロジェクトに保持します。VS Code 本体、拡張の導入、VSIX 生成は不要です。
+- `frontend_aide/host` のソースを同じプロジェクトに保持します。VS Code 本体、拡張の導入、VSIX 生成は不要です。
 
 プロジェクトルートで実行します。
 
@@ -115,7 +115,7 @@ aidiy_discord
 
 接続中のパネルは設定欄の代わりに、AiDiy の絵と、最後のやり取り（発言者と本文）を1件だけ表示し、約1分で消します。プロジェクト行の下の右寄せに「LIVE ON/OFF」「CODE ON/OFF」を表示し、Live が ON の間は背景に入力（赤）と AI の声（水色）の円型インジケーターを描きます。画面下部右端の「モニター」を ON にすると、通過する音声（許可ユーザーの入力と AI の声）をこの PC で聞けます。スピーカーの音を Discord のマイクが拾うとエコーになるため、モニターは接続ごとに OFF から始まります。Live が OFF の間はインジケーターとモニターを表示しません。
 
-`aidiy_discord`、Diag の Discord ボタン、ルート `_start.py` で Discord を Yes にした場合のいずれも、前回のモデルで自動接続します。未接続で開く場合は `aidiy_discord --no-connect` を使います（`--connect` は従来の指定として受け付けます）。起動引数は Slack 版（`aidiy_slack`）と同じです。全体起動からのパネルも手動で停止・終了でき、閉じたパネルを監視ループで再表示しません。setup / start 開始時と全体の Ctrl+C 終了時も、Discord と必要な CLI / MCP 子プロセスは Code / ADE と同じく継続します。Core 停止中は Live の接続機能が使えません。明示的な cleanup、またはパネルからの停止・終了では従来どおり停止します。
+`aidiy_discord`、Diag の Discord ボタン、ルート `_start.py` で Discord を Yes にした場合のいずれも、前回のモデルで自動接続します。未接続で開く場合は `aidiy_discord --no-connect` を使います（`--connect` は従来の指定として受け付けます）。起動引数は Slack 版（`aidiy_slack`）と同じです。全体起動からのパネルも手動で停止・終了でき、閉じたパネルを監視ループで再表示しません。setup / start 開始時と全体の Ctrl+C 終了時も、Discord と必要な CLI / MCP 子プロセスは Code / AIDE と同じく継続します。Core 停止中は Live の接続機能が使えません。明示的な cleanup、またはパネルからの停止・終了では従来どおり停止します。
 
 どちらの起動方法でも、パネルを開く前に共通設定・Hermes の起動パスを確認します。トークンが空欄・1文字・`<` で始まる仮設定の場合は、設定項目名を示すエラーを表示して終了コード1で中止します。トークンそのものは表示せず、この確認で Discord には接続しません。
 
@@ -127,7 +127,7 @@ aidiy_discord
 
 ### ブラウザ版（Codespaces など）
 
-`aidiy_discord --browser` で、Electron の代わりにブラウザでパネルを開きます。画面・操作は Electron 版と同じで、パネルのサーバー（`src/web-server.ts`）と WebSocket でやり取りします。GitHub Codespaces（`CODESPACES=true`）と画面のない Linux（`DISPLAY` / `WAYLAND_DISPLAY` なし）では、`--browser` を省略してもブラウザ版で開きます。ブラウザは VS Code / Codespaces が設定する `$BROWSER` を優先して手元の PC で開き、Codespaces の `$BROWSER` には元の localhost URL を渡し、VS Code にポート転送と外部 URI の解決を任せます。手動用にはトークン付き転送先 URL（`https://<名前>-<ポート>.app.github.dev/…`）を表示します。開けない場合は URL を表示します。判定と起動は `frontend_ade/host/scripts/launch-project.mjs`、接続元の許可は `frontend_ade/host/src/forwarded-origin.ts` で aidiy_code / aidiy_live / aidiy_discord / aidiy_slack 共通です。Electron 版でパネルを閉じた時と同じく、画面を閉じると60秒後（初回は120秒後、Codespaces では初回接続まで終了しない）に Bot も終了します。4本（aidiy_code / aidiy_live / aidiy_discord / aidiy_slack）の起動規則は `frontend_ade/host/scripts/launch-project.mjs` の冒頭に一覧し、そこで共通化しています。Electron の専用ウィンドウを開けない場合（未セットアップ・起動失敗）は、理由を表示してブラウザ版に切り替えます。通常のブラウザ版は初回120秒、最後の画面切断後60秒で終了します。Codespaces では初回接続まで終了しません。Bot の音声は Discord の UDP 通信を使うため、Codespaces で音声会話がつながるかは環境によります。
+`aidiy_discord --browser` で、Electron の代わりにブラウザでパネルを開きます。画面・操作は Electron 版と同じで、パネルのサーバー（`src/web-server.ts`）と WebSocket でやり取りします。GitHub Codespaces（`CODESPACES=true`）と画面のない Linux（`DISPLAY` / `WAYLAND_DISPLAY` なし）では、`--browser` を省略してもブラウザ版で開きます。ブラウザは VS Code / Codespaces が設定する `$BROWSER` を優先して手元の PC で開き、Codespaces の `$BROWSER` には元の localhost URL を渡し、VS Code にポート転送と外部 URI の解決を任せます。手動用にはトークン付き転送先 URL（`https://<名前>-<ポート>.app.github.dev/…`）を表示します。開けない場合は URL を表示します。判定と起動は `frontend_aide/host/scripts/launch-project.mjs`、接続元の許可は `frontend_aide/host/src/forwarded-origin.ts` で aidiy_code / aidiy_live / aidiy_discord / aidiy_slack 共通です。Electron 版でパネルを閉じた時と同じく、画面を閉じると60秒後（初回は120秒後、Codespaces では初回接続まで終了しない）に Bot も終了します。4本（aidiy_code / aidiy_live / aidiy_discord / aidiy_slack）の起動規則は `frontend_aide/host/scripts/launch-project.mjs` の冒頭に一覧し、そこで共通化しています。Electron の専用ウィンドウを開けない場合（未セットアップ・起動失敗）は、理由を表示してブラウザ版に切り替えます。通常のブラウザ版は初回120秒、最後の画面切断後60秒で終了します。Codespaces では初回接続まで終了しません。Bot の音声は Discord の UDP 通信を使うため、Codespaces で音声会話がつながるかは環境によります。
 
 ## クリーンアップ
 

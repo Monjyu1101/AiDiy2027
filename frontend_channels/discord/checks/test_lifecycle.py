@@ -200,7 +200,7 @@ class DiscordLifecycleTest(unittest.TestCase):
         self.assertEqual(len(flags), 14)
         self.assertFalse(flags[11])
         # Slack は戻り値の並びを変えず、Discord の直後に尋ねる。
-        self.assertIn('ADE', ask.call_args_list[-3].args[0])
+        self.assertIn('AIDE', ask.call_args_list[-3].args[0])
         self.assertIn('Discord', ask.call_args_list[-2].args[0])
         self.assertIn('Slack', ask.call_args_list[-1].args[0])
         with tempfile.TemporaryDirectory() as folder, patch.object(cleanup, 'ask_start_mode', return_value=(True, False)), patch.object(
@@ -355,8 +355,8 @@ class DiscordLifecycleTest(unittest.TestCase):
     def test_start_stop_preserves_discord_and_code_descendants(self):
         for keep_code in (False, True):
             modules = {folder: Mock() for _, folder, _, _ in cleanup.SERVICE_CLEANUP_TARGETS}
-            modules['frontend_ade/host'] = Mock()
-            modules['frontend_ade/host'].process_tree_pids.return_value = {100, 101}
+            modules['frontend_aide/host'] = Mock()
+            modules['frontend_aide/host'].process_tree_pids.return_value = {100, 101}
             modules['frontend_channels/discord'].process_tree_pids.return_value = {200, 201, 202}
             modules['frontend_channels/slack'].process_tree_pids.return_value = set()
             tools = Mock()

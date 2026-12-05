@@ -1,0 +1,116 @@
+{
+  "group": "hermes",
+  "files": [
+    "checks/test_aidiy_model_catalog.py",
+    "checks/test_cli_passthrough.py",
+    "checks/test_current_model_defaults.py",
+    "checks/test_gemini_tts_38.py",
+    "checks/test_grok_oauth_rename.py",
+    "checks/test_meta_harness_mode.py",
+    "checks/test_status_model_label.py",
+    "checks/test_transport_body_limits.py",
+    "checks/test_usage_pricing_gemini_hydrogen.py",
+    "checks/test_yolo_deletion.py"
+  ],
+  "elapsedSeconds": 93.85,
+  "entries": [
+    {
+      "file": "checks/test_aidiy_model_catalog.py",
+      "exitCode": 0,
+      "elapsedSeconds": 8.93,
+      "log": "hermes-test_aidiy_model_catalog.log",
+      "summary": [
+        "Ran 25 tests in 5.074s",
+        "OK"
+      ]
+    },
+    {
+      "file": "checks/test_cli_passthrough.py",
+      "exitCode": 0,
+      "elapsedSeconds": 16.5,
+      "log": "hermes-test_cli_passthrough.log",
+      "summary": [
+        "Ran 4 tests in 13.005s",
+        "OK"
+      ]
+    },
+    {
+      "file": "checks/test_current_model_defaults.py",
+      "exitCode": 0,
+      "elapsedSeconds": 1.67,
+      "log": "hermes-test_current_model_defaults.log",
+      "summary": [
+        "Ran 2 tests in 0.869s",
+        "OK"
+      ]
+    },
+    {
+      "file": "checks/test_gemini_tts_38.py",
+      "exitCode": 0,
+      "elapsedSeconds": 2.77,
+      "log": "hermes-test_gemini_tts_38.log",
+      "summary": [
+        "Ran 8 tests in 1.465s",
+        "OK"
+      ]
+    },
+    {
+      "file": "checks/test_grok_oauth_rename.py",
+      "exitCode": 0,
+      "elapsedSeconds": 3.11,
+      "log": "hermes-test_grok_oauth_rename.log",
+      "summary": [
+        "Ran 7 tests in 1.123s",
+        "OK"
+      ]
+    },
+    {
+      "file": "checks/test_meta_harness_mode.py",
+      "exitCode": 0,
+      "elapsedSeconds": 3.12,
+      "log": "hermes-test_meta_harness_mode.log",
+      "summary": [
+        "OK"
+      ]
+    },
+    {
+      "file": "checks/test_status_model_label.py",
+      "exitCode": 0,
+      "elapsedSeconds": 12.5,
+      "log": "hermes-test_status_model_label.log",
+      "summary": [
+        "Ran 3 tests in 9.712s",
+        "OK"
+      ]
+    },
+    {
+      "file": "checks/test_transport_body_limits.py",
+      "exitCode": 0,
+      "elapsedSeconds": 20.13,
+      "log": "hermes-test_transport_body_limits.log",
+      "summary": [
+        "Ran 17 tests in 19.003s",
+        "OK (skipped=1)"
+      ]
+    },
+    {
+      "file": "checks/test_usage_pricing_gemini_hydrogen.py",
+      "exitCode": 0,
+      "elapsedSeconds": 2.26,
+      "log": "hermes-test_usage_pricing_gemini_hydrogen.log",
+      "summary": [
+        "OK"
+      ]
+    },
+    {
+      "file": "checks/test_yolo_deletion.py",
+      "exitCode": 0,
+      "elapsedSeconds": 22.86,
+      "log": "hermes-test_yolo_deletion.log",
+      "summary": [
+        "Ran 14 tests in 12.228s",
+        "OK"
+      ]
+    }
+  ]
+}

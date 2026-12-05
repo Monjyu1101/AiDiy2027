@@ -181,14 +181,14 @@ test('初期ピンは明示引数だけをElectronへ渡し親環境から漏ら
 });
 
 
-test('既にADEとのIPCが切れている場合は子プロセスを起動しない', async () => {
+test('既にAIDEとのIPCが切れている場合は子プロセスを起動しない', async () => {
   const f = fixture(), owner = Object.assign(new EventEmitter(), { connected: false });
-  await assert.rejects(runAvatar({ ...f.options, owner }), /ADEとの接続/);
+  await assert.rejects(runAvatar({ ...f.options, owner }), /AIDEとの接続/);
   assert.equal(f.calls.length, 0);
   assert.equal(owner.listenerCount('disconnect'), 0);
 });
 
-test('ADE所有起動では終了までIPCの監視を維持し、通常終了で解除する', async () => {
+test('AIDE所有起動では終了までIPCの監視を維持し、通常終了で解除する', async () => {
   const f = fixture(), owner = Object.assign(new EventEmitter(), { connected: true });
   const running = runAvatar({ ...f.options, owner });
   await flush();
@@ -199,7 +199,7 @@ test('ADE所有起動では終了までIPCの監視を維持し、通常終了�
   await running;
   assert.equal(owner.listenerCount('disconnect'), 0);
 });
-test('ADE layout IPC relays only owned ready allowlisted geometry and removes listeners on exit', async () => {
+test('AIDE layout IPC relays only owned ready allowlisted geometry and removes listeners on exit', async () => {
   const f = fixture(), owner = Object.assign(new EventEmitter(), { connected: true });
   const replies = []; owner.send = message => replies.push(message);
   const running = runAvatar({ ...f.options, alone: true, project: process.cwd(), allocatePort: async () => 19876, owner });

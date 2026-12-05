@@ -15,13 +15,13 @@ const BOOK_NAMES = Object.freeze({
   system: 'Diag-システム起動',
   apps: 'Diag-アプリ起動',
   environment: 'Diag-環境確認',
-  ade: 'ADE',
+  aide: 'AIDE',
 });
 const BOOK_DOCUMENTS = Object.freeze({
   system: 'セルフテスト,aidiy_diag,システム起動編',
   apps: 'セルフテスト,aidiy_diag,ランチャー編',
   environment: 'セルフテスト,aidiy_diag,環境確認編',
-  ade: 'セルフテスト,aidiy_ade,操作編',
+  aide: 'セルフテスト,aidiy_aide,操作編',
 });
 
 async function readRecords(manifest) {
@@ -102,7 +102,7 @@ async function replaceImageAndManifest(destination, bytes, commit) {
 // 例: createEvidenceRecorder('20261019-1039-computer-use', 'environment', { toPng })
 export async function createEvidenceRecorder(runId, book = 'environment', { toPng, lockTimeoutMs = 10000 } = {}) {
   const prefix = BOOK_NAMES[book];
-  if (!prefix) throw new Error('冊子は system / apps / environment / ade を指定してください');
+  if (!prefix) throw new Error('冊子は system / apps / environment / aide を指定してください');
   if (typeof runId !== 'string' || !/^[\p{L}\p{N}][\p{L}\p{N}_-]{0,100}$/u.test(runId)) throw new Error('実施IDは日付・時刻などの名前を指定してください（パスは不可）');
   if (!Number.isFinite(lockTimeoutMs) || lockTimeoutMs < 0) throw new Error('ロック待機時間は0以上の有限数にしてください');
   const images = fileURLToPath(new URL('../../docs/セルフテスト、操作ガイド/images/', import.meta.url));

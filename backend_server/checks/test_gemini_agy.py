@@ -78,11 +78,12 @@ class AGYPredictionConfigTests(unittest.TestCase):
 class AGYProcessTests(unittest.IsolatedAsyncioTestCase):
     async def test_prediction_reuses_isolated_agy_text_path(self):
         prediction = PredictionLLM()
-        answer = await prediction._run_chat("gemini_agy", "gemini-4-hydrogen", "昨日の作業を確認", 5)
+        answer = await prediction._run_chat("gemini_agy", "gemini-4-hydrogen", "昨日の作業を確認", 5, self.project)
         self.assertEqual(answer, "履歴なし:昨日の作業を確認")
 
     async def asyncSetUp(self):
         directory = TemporaryDirectory()
+        self.project = directory.name
         self.addCleanup(directory.cleanup)
         path = Path(directory.name) / ("agy.exe" if os.name == "nt" else "agy")
         path.write_text(f"#!{sys.executable}\n" + _FAKE, encoding="utf-8")

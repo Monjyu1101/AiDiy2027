@@ -1,0 +1,5 @@
+.\_AIDIY\aidiy_aide\electron\Session Storage\LOG.old
+.\_AIDIY\aidiy_aide\electron\Local Storage\leveldb\LOG.old
+.\_AIDIY\aidiy_aide\electron\Cache\Cache_Data\f_000022
+.\_AIDIY\aidiy_aide\electron\Cache\Cache_Data\f_000016
+.\_AIDIY\aidiy_aide\electron\Cache\Cache_Data\f_00000c

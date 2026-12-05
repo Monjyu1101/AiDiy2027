@@ -11,6 +11,7 @@
 """aidiy_codex の setup（既定 n・独立プロセスでコンパイル）と start（起動せず案内のみ）。"""
 
 import contextlib
+import os
 import importlib.util
 import io
 import re
@@ -99,7 +100,7 @@ class CodexLauncherTests(unittest.TestCase):
                     shared.write_text("old", encoding="utf-8")
                     self.assertTrue(module.install_standalone_launcher())
                     self.assertEqual(local.read_bytes(), shared.read_bytes())
-                    if not windows:
+                    if not windows and os.name != 'nt':
                         binary = root / ".aidiy/bin/aidiy_codex"
                         binary.parent.mkdir(parents=True)
                         binary.write_text('#!/bin/sh\npwd\nprintf "%s\\n" "$@"\nexit 7\n', encoding="utf-8")

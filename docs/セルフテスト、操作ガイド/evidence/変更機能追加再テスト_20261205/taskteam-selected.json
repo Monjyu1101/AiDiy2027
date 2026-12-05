@@ -1,0 +1,6 @@
+[
+  "checks/test_internal_client.py",
+  "checks/test_pdca_raw_handoff.py",
+  "checks/test_persisted_auth.py",
+  "checks/test_taskteam_auth.py"
+]

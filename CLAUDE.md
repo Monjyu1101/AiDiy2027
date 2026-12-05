@@ -21,11 +21,11 @@ AiDiy は、日本語を第一言語とするフルスタック業務システ�
 - Frontend Diag: `aidiy_diag` の環境診断・設定・起動管理（ポート自動割り当て）。付箋メモ `aidiy_memo` も同梱。
 - Frontend Web: Vue 3 + Vite + TypeScript の業務 UI。T日誌の一覧・編集は Apps の日誌 API と専用 SQLite DB を利用（8090）。
 - Frontend Avatar: Electron / Web デュアルモードの AI Avatar UI（ポート 8092）。
-- Frontend VS Code: VS Code 拡張 2 種（AIコアの各 Code CLI を選択し、未接続時は Hermes / Pi を選択して直接実行する AiDiy (Code)、AIコアへ接続する音声会話の AiDiy (Live)）と単独起動版（常駐なし）。どちらも開発スペース（`aidiy_ade`）の部品としても動作。
+- Frontend VS Code: VS Code 拡張 2 種（AIコアの各 Code CLI を選択し、未接続時は Hermes / Pi を選択して直接実行する AiDiy (Code)、AIコアへ接続する音声会話の AiDiy (Live)）と単独起動版（常駐なし）。どちらも開発スペース（`aidiy_aide`）の部品としても動作。
 - Frontend Discord: Hermes / Pi チャットと AIコア Live 音声会話をつなぐ任意起動の Discord Bot（接続パネル付き）。
 - Frontend Slack: HTTPS の定期取得で Hermes / Pi チャットへ接続する任意起動の Slack Bot（音声なし）。Discord 版と双子の接続パネルで、両方をそろえて保守する。
-- Frontend Navi: `aidiy_navi` の開発案内。ナビ・再評価は読み取り専用。「自動航行」を明示的にオンにすると、専用 Code がファイルを変更し、再評価を繰り返す。ADE の「＋ Navi」からも開ける。
-- Frontend ADE: 開発スペース（宇宙をテーマにした ADE 開発環境）。宇宙表示・左側エクスプローラー・読み取り専用ビューアの AiDiy ADE。Code / Live や Git パネルを開ける。Git パネルは `aidiy_git` で単独起動もできる（ポート自動割り当て）。
+- Frontend Navi: `aidiy_navi` の開発案内。ナビ・再評価は読み取り専用。「自動航行」を明示的にオンにすると、専用 Code がファイルを変更し、再評価を繰り返す。AIDE の「＋ Navi」からも開ける。
+- Frontend AIDE: 開発スペース（宇宙をテーマにした AIDE 開発環境）。宇宙表示・左側エクスプローラー・読み取り専用ビューアの AiDiy AIDE。Code / Live や Git パネルを開ける。Git パネルは `aidiy_git` で単独起動もできる（ポート自動割り当て）。
 - AI コア: チャット、音声、画像、ファイル、code1〜code6 のコード支援パネル。
 - AIタスク: 要求を AI が明細へ分解し Code CLI で自動実行する画面と実行基盤。
 - AIチーム: 複数の AI エージェントが目標を共有し、依頼と作業ループで協働する画面と実行基盤。

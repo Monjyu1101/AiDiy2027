@@ -177,7 +177,7 @@ test('接続失敗は秘密を表示せず回収し、再試行できる。タ�
   } finally { await panel.終了(); f.cleanup(); }
 });
 
-test('Hermes確認で失敗した場合はBotに接続せず原因を表示する', async () => {
+test('コード確認で失敗した場合はBotに接続せず原因を表示する', async () => {
   const f = fixture();
   const panel = new Discordパネル(() => {}, f.read, f.create, f.file, () => {
     throw new Error('Python が見つかりません。Python Path を確認してください。');
@@ -186,7 +186,7 @@ test('Hermes確認で失敗した場合はBotに接続せず原因を表示す�
     await panel.開始();
     assert.equal(panel.状態.phase, 'error'); assert.deepEqual(f.counts(), [0, 0]);
     assert.match(panel.状態.message, /Hermes用のPython/);
-    assert.match(panel.状態.details || '', /失敗段階: Hermes確認/);
+    assert.match(panel.状態.details || '', /失敗段階: コード確認/);
     assert.match(panel.状態.details || '', /Python Path/);
   } finally { await panel.終了(); f.cleanup(); }
 });

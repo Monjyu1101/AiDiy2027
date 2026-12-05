@@ -39,7 +39,7 @@ class InUseTest(unittest.TestCase):
             (dist / name).write_bytes(b'fixture')
         run=Mock();warning=Mock()
         with patch.object(subject,'_runtime_in_use',return_value=True),patch.object(subject,'electron_binary_ready',return_value=True),patch.object(subject,'prepare_electron_binary') as prepare:
-            self.assertTrue(subject.setup_dependencies(self.root,'npm','ADE',run,warning=warning))
+            self.assertTrue(subject.setup_dependencies(self.root,'npm','AIDE',run,warning=warning))
         run.assert_not_called();prepare.assert_not_called()
         self.assertIn('保留',warning.call_args.args[0])
 
@@ -50,37 +50,37 @@ class InUseTest(unittest.TestCase):
             else: target.unlink()
             run=Mock();error=Mock()
             with patch.object(subject,'_runtime_in_use',return_value=True),patch.object(subject,'electron_binary_ready',return_value=True):
-                self.assertFalse(subject.setup_dependencies(self.root,'npm','ADE',run,error=error))
+                self.assertFalse(subject.setup_dependencies(self.root,'npm','AIDE',run,error=error))
             run.assert_not_called();self.assertIn('閉じて',error.call_args.args[0])
 
     def test_changed_manifest_or_missing_binary_not_reused(self):
         with patch.object(subject,'_runtime_in_use',return_value=True),patch.object(subject,'electron_binary_ready',return_value=False):
-            self.assertFalse(subject.frontend_dependency_guard(self.root,'ADE',error=lambda _:None))
+            self.assertFalse(subject.frontend_dependency_guard(self.root,'AIDE',error=lambda _:None))
         (self.root/'package.json').write_text('{}')
         self.assertFalse(subject._locked_dependencies_ready(self.root))
 
     def test_fresh_install_without_running_runtime_uses_normal_path(self):
         run=Mock(return_value=True)
         with patch.object(subject,'_runtime_in_use',return_value=False),patch.object(subject,'prepare_electron_binary',return_value=True):
-            self.assertTrue(subject.setup_dependencies(self.root,'npm','ADE',run))
+            self.assertTrue(subject.setup_dependencies(self.root,'npm','AIDE',run))
         self.assertEqual([c.args[0][1] for c in run.call_args_list],['install','update'])
 
     def test_process_enumeration_failure_does_not_mutate(self):
         run=Mock()
         with patch.object(subject,'_runtime_in_use',side_effect=OSError('unavailable')):
-            self.assertFalse(subject.setup_dependencies(self.root,'npm','ADE',run,error=lambda _:None))
+            self.assertFalse(subject.setup_dependencies(self.root,'npm','AIDE',run,error=lambda _:None))
         run.assert_not_called()
 
     def test_windows_matches_exact_runtime_and_shared_parent(self):
-        root=WindowsPathFixture(r'C:\fixture\frontend_ade')
+        root=WindowsPathFixture(r'C:\fixture\frontend_aide')
         exe=str(root/'viewer/node_modules/electron/dist/electron.exe')
         with patch.object(subject.sys,'platform','win32'),patch.object(_cleanup_processes,'list_processes',return_value=[{'ExecutablePath':exe,'Name':'electron.exe'}]):
             self.assertTrue(subject._runtime_in_use(root))
             self.assertTrue(subject._runtime_in_use(root/'viewer'))
-            self.assertFalse(subject._runtime_in_use(root.parent/'other/frontend_ade/viewer'))
+            self.assertFalse(subject._runtime_in_use(root.parent/'other/frontend_aide/viewer'))
 
     def test_shared_node_pty_protected_for_browser_or_worker(self):
-        root=WindowsPathFixture(r'C:\fixture\frontend_ade')
+        root=WindowsPathFixture(r'C:\fixture\frontend_aide')
         for entry in ('launch.mjs --app navi --browser','launch.mjs --app code --browser','aidiy_term/term-worker.mjs'):
             records=[{'Name':'node.exe','CommandLine':f'node "{root}/{entry.split()[0]}" '+ ' '.join(entry.split()[1:])}]
             with patch.object(subject.sys,'platform','win32'),patch.object(_cleanup_processes,'list_processes',return_value=records):
@@ -98,15 +98,15 @@ class InUseTest(unittest.TestCase):
 
     def test_missing_windows_dll_is_not_healthy(self):
         with patch.object(subject.sys,'platform','win32'),patch.object(subject,'_runtime_in_use',return_value=True),patch.object(subject,'electron_binary_ready',return_value=True):
-            self.assertFalse(subject.frontend_dependency_guard(self.root,'ADE',error=lambda _:None))
+            self.assertFalse(subject.frontend_dependency_guard(self.root,'AIDE',error=lambda _:None))
             dist=self.root/'node_modules/electron/dist';dist.mkdir(parents=True)
             for name in ('dxcompiler.dll','ffmpeg.dll','icudtl.dat','resources.pak'):
                 (dist/name).write_bytes(b'fixture')
-            self.assertTrue(subject.frontend_dependency_guard(self.root,'ADE',warning=lambda _:None))
+            self.assertTrue(subject.frontend_dependency_guard(self.root,'AIDE',warning=lambda _:None))
 
     def test_active_broken_binary_never_replaced(self):
         with patch.object(subject,'get_electron_version',return_value='44.7.0'),patch.object(subject,'electron_binary_ready',return_value=False),patch.object(subject,'_runtime_in_use',return_value=True),patch.object(subject,'_place_dist') as place:
-            self.assertFalse(subject.prepare_electron_binary(self.root,'ADE',error=lambda _:None))
+            self.assertFalse(subject.prepare_electron_binary(self.root,'AIDE',error=lambda _:None))
         place.assert_not_called()
 
 if __name__=='__main__': unittest.main()

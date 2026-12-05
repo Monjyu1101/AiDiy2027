@@ -1,0 +1,35 @@
+{
+  "group": "pi",
+  "files": [
+    "aidiy/aidiy-grok.test.ts",
+    "aidiy/aidiy-model-order.test.ts",
+    "aidiy/aidiy-security.test.ts",
+    "scripts/aidiy-cli-stream.test.mjs",
+    "scripts/aidiy-footer.test.mjs",
+    "scripts/aidiy-ime-cursor.test.mjs",
+    "scripts/aidiy-layout.test.mjs",
+    "scripts/aidiy-mode.test.mjs",
+    "scripts/aidiy-model-notice.test.mjs",
+    "scripts/aidiy-model-selector.test.mjs",
+    "scripts/aidiy-node-search.test.mjs",
+    "scripts/aidiy-openai-auth.test.mjs",
+    "scripts/aidiy-self-update.test.mjs",
+    "scripts/aidiy-stdin-replies.test.mjs"
+  ],
+  "elapsedSeconds": 33.25,
+  "entries": [
+    {
+      "file": "suite",
+      "exitCode": 0,
+      "elapsedSeconds": 33.25,
+      "log": "pi-suite.log",
+      "summary": [
+        "ℹ tests 54",
+        "ℹ pass 50",
+        "ℹ fail 0",
+        "ℹ cancelled 0",
+        "ℹ skipped 4"
+      ]
+    }
+  ]
+}

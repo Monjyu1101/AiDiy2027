@@ -27,7 +27,7 @@ Code は `aidiy_hermes` / `aidiy_pi` CLI を選択して直接起動し、Live �
 | `src/コード/Hermesモデル.ts` | aidiy_hermes のモデル文字列の検証・候補・Hermes 引数への変換（AIコアと同じ規則）、`code_name` の既定と対応一覧 |
 | `src/ライブ/ライブ会話.ts` | ボイスチャンネルと AIコアの双方向中継、切断回収 |
 | `src/ライブ/音声処理.ts` | PCM 変換、話者混合、Opus 再生 |
-| `src/共通連携/ADE連携.ts` | `frontend_ade/host` の既存 CLI / Live protocol の直接共有 |
+| `src/共通連携/AIDE連携.ts` | `frontend_aide/host` の既存 CLI / Live protocol の直接共有 |
 | `checks/` | Discord に接続せずに行う動作検証 |
 | `_setup.py` | 依存導入と共通設定の不足キー補完 |
 | `_start.py` / `launcher.py` | パネル単独起動、PATH コマンド登録、cleanup 用停止 API |
@@ -38,8 +38,8 @@ Code は `aidiy_hermes` / `aidiy_pi` CLI を選択して直接起動し、Live �
 - Bot トークン、サーバー・チャンネル・ユーザー ID は `AiDiy_key.json` の `discord_*` を参照する。
 - `discord_allowed_user_id`、`discord_text_channel_id`、`discord_voice_channel_id` はそれぞれ単一の文字列で指定し、利用者1人・テキスト1チャンネル・ボイス1チャンネルに限定する。
 - Discord 専用設定は接続情報の5項目だけとし、Live は `LIVE_*`、接続先は `PORT_CORE`、Code / Live の作業フォルダは `CODE_BASE_PATH`、Hermes は `CODE_AIDIY_HERMES_MODEL` と `CODE_MAX_TURNS` を共用する。
-- `frontend_ade/host/src/runner.ts`、`src/protocol.ts`、`aidiy_live/src/protocol.ts` を再利用し、CLI 実行・通信仕様を複製しない。
-- CommonJS の日本語 export は `src/共通連携/ADE連携.ts` の `createRequire` 経由で読み込む。
+- `frontend_aide/host/src/runner.ts`、`src/protocol.ts`、`aidiy_live/src/protocol.ts` を再利用し、CLI 実行・通信仕様を複製しない。
+- CommonJS の日本語 export は `src/共通連携/AIDE連携.ts` の `createRequire` 経由で読み込む。
 - Code はシェルを介さず UTF-8 stdin で渡す。`--yolo` を追加しない。
 - Discord の受信イベントはサーバー・チャンネル・ユーザーの許可を確認してから処理する。
 - 専用テキストチャンネルの通常投稿を選択したエンジンに渡し、同じ会話の連続投稿は送信順に処理する。接頭辞やメンションを必須にしない。
@@ -49,7 +49,7 @@ Code は `aidiy_hermes` / `aidiy_pi` CLI を選択して直接起動し、Live �
 - `aidiy_discord` は画面中央上部に小さなパネルを開き、前回のモデルで自動接続する（`--no-connect` で未接続）。初回（`aidiy_discord.json` が未保存）は自動接続せずモデル設定画面から始め、Live の初期値は OFF（`パネル操作.ts` の `設定済み` / `自動開始`、起動時の要求は `auto-start`）。切断・接続失敗ではモデル選択の画面に戻る。ルート `_start.py` の Discord 選択は既定 No とし、Yes の場合も同じく自動接続する。停止・終了はパネルから操作できる。
 - 画面下部は aidiy_code / aidiy_live と同じ「モデル ▾」と現在のモデル表示。接続中に押すと設定を開き、「適用して再接続」で切断・保存・再接続する（`panel/components/接続/パネル状態.js` の `モデル設定` / `設定適用` / `設定取消`）。
 - パネルの選択は `プロジェクト/_AIDIY/aidiy_discord/aidiy_discord.json` の1ファイル（`live` / `live_models` / `code_name` / `code_model`）に保存し、両方の起動方法で共通設定より優先する（`src/接続パネル/パネル設定.ts`）。Slack 版の `aidiy_slack.json` と同じ作り。`code_name` は `aidiy_hermes` / `aidiy_pi` の選択を保存する（ない・不正な保存は未保存として扱い、未対応の値では接続しない）。
-- コードは aidiy_hermes / aidiy_pi から選択し、モデルは1つの文字列（`auto` / `same` / `codex_cli/same` / `openai_oauth/gpt-…`）。Hermes への引数は AIコア（`AIコード_cli.py`）と同じ規則で `src/コード/Hermesモデル.ts` の `Hermes会話引数` が作る。未保存時はHermesを選択し、エンジン別の初期値は `CODE_AIDIY_HERMES_MODEL` / `CODE_AIDIY_PI_MODEL` を使う。Piの起動引数とJSON出力処理は `frontend_ade/host/src/runner.ts` を共有する。
+- コードは aidiy_hermes / aidiy_pi から選択し、モデルは1つの文字列（`auto` / `same` / `codex_cli/same` / `openai_oauth/gpt-…`）。Hermes への引数は AIコア（`AIコード_cli.py`）と同じ規則で `src/コード/Hermesモデル.ts` の `Hermes会話引数` が作る。未保存時はHermesを選択し、エンジン別の初期値は `CODE_AIDIY_HERMES_MODEL` / `CODE_AIDIY_PI_MODEL` を使う。Piの起動引数とJSON出力処理は `frontend_aide/host/src/runner.ts` を共有する。
 - 接続中（接続処理中・再接続待ちを含む）に閉じると `panel/desktop.cjs` が終了を確認する。切断中はそのまま終了する。
 - Live の ON/OFF は `aidiy_discord.json` の `live`（未保存時は OFF）に保存し、Bot へは `Discord設定.liveEnabled` / `codeEnabled` で渡す。Code は現在 ON 固定（`src/接続パネル/パネル操作.ts` の `コード固定ON`）。OFF の機能は接続前の確認も Bot 側の処理も行わず、両方 OFF では接続しない。
 - 接続中のパネルへは音量と帯域分布だけを送る。PCM は「モニター」を ON にした間だけ渡し、モニターは接続ごとに OFF から始める（スピーカー音のエコー防止）。

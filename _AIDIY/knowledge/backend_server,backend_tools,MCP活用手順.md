@@ -22,17 +22,17 @@
 
 提供サーバーと接続URLの正本は [backend_tools 構成の提供 MCP](./backend_tools,構成.md#提供-mcp)。用途ごとの選択は本書の「ツール選択基準」を参照する。
 
-## ADEのBrowserパネル・単独Browserを操作するとき
+## AIDEのBrowserパネル・単独Browserを操作するとき
 
-Electron版ADEをtoolsへ接続し、「Browser」を開いてから、`aidiy_chrome_devtools` の各操作に `session="aidiy_ade"` を指定します。`list_tabs` でBrowserのIDを取得し、`navigate`、`click`、`type_text`、`eval_js`、`screenshot` へ `tab_id` を渡します。複数ADEを起動した場合はパネルに表示された `aidiy_ade-2` 以降の名前を使います。
+Electron版AIDEをtoolsへ接続し、「Browser」を開いてから、`aidiy_chrome_devtools` の各操作に `session="aidiy_aide"` を指定します。`list_tabs` でBrowserのIDを取得し、`navigate`、`click`、`type_text`、`eval_js`、`screenshot` へ `tab_id` を渡します。複数AIDEを起動した場合はパネルに表示された `aidiy_aide-2` 以降の名前を使います。
 
-Browserのページ操作は `session` と `tab_id` の組で対象を指定します（`tabid` ではなく `tab_id`）。例えば `eval_js(session="aidiy_ade 1", tab_id="12345", expression="document.title")` のように、実際の連携値または `list_tabs(session=...)` の `id` をそのまま使います。Browserでは1タブだけでも `tab_id` の省略・空文字・`auto` を拒否し、閉じたタブや別セッションのIDから別タブへ自動で切り替えません。通常Chromeの自動解決は従来通りです。`list_tabs` / `new_tab` はタブID不要で、`new_tab` の戻り値 `session` と `id` を次の操作へ渡します。
+Browserのページ操作は `session` と `tab_id` の組で対象を指定します（`tabid` ではなく `tab_id`）。例えば `eval_js(session="aidiy_aide 1", tab_id="12345", expression="document.title")` のように、実際の連携値または `list_tabs(session=...)` の `id` をそのまま使います。Browserでは1タブだけでも `tab_id` の省略・空文字・`auto` を拒否し、閉じたタブや別セッションのIDから別タブへ自動で切り替えません。通常Chromeの自動解決は従来通りです。`list_tabs` / `new_tab` はタブID不要で、`new_tab` の戻り値 `session` と `id` を次の操作へ渡します。
 
-このセッションはADE所有のBrowser専用です。`new_tab` は選んだBrowserセッション内に新しいタブを開き、`close_session` はBrowserパネルだけを閉じます。ADE本体やCode・Termは閉じません。未起動時に別Chromeを自動起動せず、tools切断中は操作を拒否します。接続先はADEが `backend_tools/temp/_ade_browser_sessions/` へ自動登録するため、通常のChrome用ポート設定は不要です。Web版のブラウザタブはこの登録の対象外です。
+このセッションはAIDE所有のBrowser専用です。`new_tab` は選んだBrowserセッション内に新しいタブを開き、`close_session` はBrowserパネルだけを閉じます。AIDE本体やCode・Termは閉じません。未起動時に別Chromeを自動起動せず、tools切断中は操作を拒否します。接続先はAIDEが `backend_tools/temp/_aide_browser_sessions/` へ自動登録するため、通常のChrome用ポート設定は不要です。Web版のブラウザタブはこの登録の対象外です。
 
-単独 `aidiy_browser` は同じ操作で `session="aidiy_browser"`（複数起動は `aidiy_browser-2` 以降）を使います。通常Chromeの `default` やADEのセッションとは別です。起動単位の一時プロファイルと専用ページだけのCDPを使い、最後の窓を閉じると登録を削除します。DiagのChromeボタンは従来のシステム起動Webタブ「手動で開く」と同じ `new_page` を使い、Tools / MCPとWebが稼働中のときに固定 `http://localhost:8090/` を開きます。
+単独 `aidiy_browser` は同じ操作で `session="aidiy_browser"`（複数起動は `aidiy_browser-2` 以降）を使います。通常Chromeの `default` やAIDEのセッションとは別です。起動単位の一時プロファイルと専用ページだけのCDPを使い、最後の窓を閉じると登録を削除します。DiagのChromeボタンは従来のシステム起動Webタブ「手動で開く」と同じ `new_page` を使い、Tools / MCPとWebが稼働中のときに固定 `http://localhost:8090/` を開きます。
 
-実装と確認方法は [Vue共通画面変更手順](./frontend_ade,Vue共通画面変更手順.md) のBrowser節を参照してください。
+実装と確認方法は [Vue共通画面変更手順](./frontend_aide,Vue共通画面変更手順.md) のBrowser節を参照してください。
 
 ## AiDiy_mcp.json の形式
 

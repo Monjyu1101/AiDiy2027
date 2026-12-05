@@ -14,6 +14,36 @@ from tools_proc import sqlite_query, tools_db
 
 
 class SqliteDatabaseSelectionTests(unittest.TestCase):
+    def test_connections_close_after_success_write_and_error(self):
+        with tempfile.TemporaryDirectory(prefix="aidiy-sqlite-close-") as directory:
+            file = Path(directory) / 'fixture.db'
+            with closing(sqlite3.connect(file)) as conn:
+                conn.execute('CREATE TABLE T試験 (id INTEGER PRIMARY KEY, 更新日時 TEXT, 更新利用者名 TEXT)')
+            query = sqlite_query.SqliteQuery(str(file))
+            original = query._connect
+            connections = []
+
+            def connect(*args, **kwargs):
+                conn = original(*args, **kwargs)
+                connections.append(conn)
+                return conn
+
+            with patch.object(query, '_connect', side_effect=connect):
+                query.list_tables()
+                query.describe_table('T試験')
+                query.count('T試験')
+                query.audit_summary('T試験')
+                query.query('INSERT INTO T試験 VALUES (?, ?, ?)', [1, '2026-12-05', 'fixture'], allow_write=True)
+                self.assertEqual(query.query('SELECT id FROM T試験')['rows'], [{'id': 1}])
+                with self.assertRaises(sqlite_query.SqliteQueryError):
+                    query.query('SELECT missing FROM T試験')
+                with self.assertRaises(sqlite_query.SqliteQueryError):
+                    query.describe_table('不存在')
+                for conn in connections:
+                    with self.assertRaises(sqlite3.ProgrammingError):
+                        conn.execute('SELECT 1')
+            self.assertEqual(len(connections), 8)
+
     def test_http_selects_only_current_apps_or_core(self):
         with tempfile.TemporaryDirectory(prefix="AiDiy 日本語 ") as directory:
             root = Path(directory)

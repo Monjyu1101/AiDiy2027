@@ -44,9 +44,9 @@ test('相対パス・パストラバーサル・不正サイズは拒否',async 
  assert.equal((await createMemoStore({launchRoot:'relative'}).list()).保存先.length,0);
 });
 test('symlink保存先・ファイル・hardlinkを拒否',async t=>{
- const {launch,project}=await fixture(t);await symlink(project,path.join(launch,'_AIDIY'),'dir');let store=createMemoStore({launchRoot:launch}),list=await store.list();assert.equal(list.警告.length,1);await assert.rejects(store.create(memo(list.保存先[0].id)));assert.deepEqual(await readdir(project),[]);
- await rm(path.join(launch,'_AIDIY'));const directory=path.join(launch,'_AIDIY','aidiy_memo');await mkdir(directory,{recursive:true});const outside=path.join(project,'outside.txt');await writeFile(outside,'保護');await symlink(outside,path.join(directory,'link.txt'));await link(outside,path.join(directory,'hard.txt'));
- list=await store.list();assert.equal(list.メモ.length,0);assert.equal(list.警告.length,2);assert.equal(await readFile(outside,'utf8'),'保護');
+ const {launch,project}=await fixture(t);await symlink(project,path.join(launch,'_AIDIY'),process.platform==='win32'?'junction':'dir');let store=createMemoStore({launchRoot:launch}),list=await store.list();assert.equal(list.警告.length,1);await assert.rejects(store.create(memo(list.保存先[0].id)));assert.deepEqual(await readdir(project),[]);
+ await rm(path.join(launch,'_AIDIY'));const directory=path.join(launch,'_AIDIY','aidiy_memo');await mkdir(directory,{recursive:true});const outside=path.join(project,'outside.txt');await writeFile(outside,'保護');let linked=false;await t.test('ファイルsymlinkを拒否',async child=>{try{await symlink(outside,path.join(directory,'link.txt'));linked=true;}catch(error){if(process.platform==='win32'&&error.code==='EPERM'){child.skip('Windowsのファイルsymlink作成権限なし');return;}throw error;}});await link(outside,path.join(directory,'hard.txt'));
+ list=await store.list();assert.equal(list.メモ.length,0);assert.equal(list.警告.length,linked?2:1);assert.equal(await readFile(outside,'utf8'),'保護');
 });
 test('同一revisionの並列保存で後続を競合扱いにする',async t=>{
  const {launch}=await fixture(t),store=createMemoStore({launchRoot:launch}),source=(await store.list()).保存先[0],note=await store.create(memo(source.id));
@@ -64,7 +64,7 @@ test('既存textは本文を触らずsidecarへ配置・色保存、sidecar競�
  note=await store.save({...edit(note,note.本文),色:'blue',位置:{x:90,y:50},サイズ:{width:400,height:300}});assert.equal((await lstat(file)).mtimeMs,before.mtimeMs);assert.equal(await readFile(file,'utf8'),'\uFEFF本文\r\n');
  let restored=(await store.list()).メモ[0];assert.equal(restored.色,'blue');assert.deepEqual(restored.位置,{x:90,y:50});assert.notEqual(note.revision,old.revision);await assert.rejects(store.save(edit(old,'stale')),{status:409});
  const sidecar=path.join(directory,(await readdir(directory)).find(name=>name.startsWith('.memo-')));await writeFile(sidecar,'{"version":1,"色":"pink"}');await assert.rejects(store.save(edit(note,'stale')),{status:409});assert.equal(await readFile(file,'utf8'),'\uFEFF本文\r\n');
- await rm(sidecar);const outside=path.join(project,'保護.json');await writeFile(outside,'private');await symlink(outside,sidecar);assert.equal((await store.list()).メモ.length,0);assert.equal(await readFile(outside,'utf8'),'private');
+ await rm(sidecar);const outside=path.join(project,'保護.json');await writeFile(outside,'private');await t.test('sidecarのファイルsymlinkを拒否',async child=>{try{await symlink(outside,sidecar);}catch(error){if(process.platform==='win32'&&error.code==='EPERM'){child.skip('Windowsのファイルsymlink作成権限なし');return;}throw error;}assert.equal((await store.list()).メモ.length,0);assert.equal(await readFile(outside,'utf8'),'private');});
 });
 test('新規空メモは保存先も作成せず、既存を空にする編集は削除しない',async t=>{
  const {launch}=await fixture(t),store=createMemoStore({launchRoot:launch}),source=(await store.list()).保存先[0];
@@ -88,7 +88,7 @@ test('一覧で認識済みの保存先は切替後も元の付箋のみ保存�
 test('既知rootが差し替わった場合は旧sourceの保存を拒否する',async t=>{
  const {launch,project}=await fixture(t);let selected=project;const store=createMemoStore({launchRoot:launch,getProjectRoot:()=>selected}),source=(await store.list()).保存先[1],note=await store.create(memo(source.id));selected=launch;
  await rename(project,project+'-old');await mkdir(project);await assert.rejects(store.save(edit(note,'wrong target')),{status:409});assert.deepEqual(await readdir(project),[]);
- await rm(project,{recursive:true});await symlink(project+'-old',project,'dir');await assert.rejects(store.save(edit(note,'wrong link')),{status:409});assert.equal(JSON.parse(await readFile(path.join(project+'-old','_AIDIY','aidiy_memo',note.id),'utf8')).本文,note.本文);
+ await rm(project,{recursive:true});await symlink(project+'-old',project,process.platform==='win32'?'junction':'dir');await assert.rejects(store.save(edit(note,'wrong link')),{status:409});assert.equal(JSON.parse(await readFile(path.join(project+'-old','_AIDIY','aidiy_memo',note.id),'utf8')).本文,note.本文);
 });
 test('readは現在/既知の旧保存先だけに限定し、フォルダ越境・未知root・差替えを拒否',async t=>{
  const {launch,project}=await fixture(t);let selected=project;const options={launchRoot:launch,getProjectRoot:()=>selected},store=createMemoStore(options),sources=(await store.list()).保存先,note=await store.create(memo(sources[1].id)),body={保存先:note.保存先,id:note.id};
@@ -136,7 +136,7 @@ test('テキストメモの本文とsidecarを退避しリンクのゴミ箱を�
  const source=(await store.list()).保存先[0];await mkdir(source.パス,{recursive:true});
  await writeFile(path.join(source.パス,'old.txt'),'legacy\r\n');
  let note=(await store.list()).メモ[0];note=await store.save({...edit(note,note.本文),色:'pink'});
- await symlink(project,path.join(source.パス,'.trash'));
+ await symlink(project,path.join(source.パス,'.trash'),process.platform==='win32'?'junction':'dir');
  await assert.rejects(store.trash({保存先:source.id,id:note.id,revision:note.revision}),{status:400});
  await rm(path.join(source.パス,'.trash'));
  await store.trash({保存先:source.id,id:note.id,revision:note.revision});

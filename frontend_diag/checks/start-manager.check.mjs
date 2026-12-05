@@ -103,7 +103,7 @@ test('settings persist across manager instances and reject arbitrary commands',a
  for(const value of [{起動対象:true,自動再起動:true,command:'evil'},{起動対象:'true',自動再起動:true}])await assert.rejects(()=>manager.save('local',value),{status:400});
  await assert.rejects(()=>manager.save('../unknown',defaults),{status:400});assert.equal(calls.length,0);
  await assert.rejects(()=>manager.restart('avatar'),{status:400});
- await assert.rejects(()=>manager.restart('ade'),{status:400});
+ await assert.rejects(()=>manager.restart('aide'),{status:400});
 });
 
 test('Web has one browser option and migrates saved chrome_devtools settings',async t=>{

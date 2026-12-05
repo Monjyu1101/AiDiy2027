@@ -8,7 +8,7 @@
 # https://github.com/monjyu1101/AiDiy2027
 # -------------------------------------------------------------------------
 
-"""読み取り専用のフォルダ状態。ADEと同じ除外規則を使い、内容は読み込まない。"""
+"""読み取り専用のフォルダ状態。AIDEと同じ除外規則を使い、内容は読み込まない。"""
 import hashlib
 from fnmatch import fnmatchcase
 import json

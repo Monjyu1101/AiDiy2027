@@ -101,9 +101,18 @@ class TaskTeamAuthTests(unittest.TestCase):
         self.file.unlink()
         with self.assertRaises(requests.RequestException):
             self.call()
+        self.session.post.assert_not_called()
+
+    def test_symlink_file_never_sends(self):
+        self.file.unlink(missing_ok=True)
         target = self.file.with_name('fixture.json')
         target.write_text('{"access_token":"fixture"}')
-        self.file.symlink_to(target)
+        try:
+            self.file.symlink_to(target)
+        except OSError as error:
+            if getattr(error, 'winerror', None) == 1314:
+                self.skipTest('Windowsのsymlink作成権限なし')
+            raise
         with self.assertRaises(requests.RequestException):
             self.call()
         self.session.post.assert_not_called()

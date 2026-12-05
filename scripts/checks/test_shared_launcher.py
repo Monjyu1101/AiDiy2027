@@ -62,7 +62,12 @@ class SharedLauncherTests(unittest.TestCase):
 
     def test_preserves_linked_launcher_and_parent(self):
         target = self.home / 'other'; target.write_text('untouched')
-        self.shared.symlink_to(target)
+        try:
+            self.shared.symlink_to(target)
+        except OSError as error:
+            if getattr(error, 'winerror', None) == 1314:
+                self.skipTest('シンボリックリンク作成権限のないWindows')
+            raise
         with self.assertRaises(OSError): helper.sync_shared_launcher(self.canonical, self.script)
         self.assertEqual(target.read_text(), 'untouched')
         self.shared.unlink(); self.shared.parent.rmdir()
@@ -89,6 +94,7 @@ class SharedLauncherTests(unittest.TestCase):
         self.shared.write_text('#!/usr/bin/env sh\nexec /old/node '+shlex.quote(str(self.script))+' "$@"\n')
         helper.sync_shared_launcher(self.canonical, self.script)
         self.assertEqual(self.shared.read_bytes(), self.canonical.read_bytes())
-        self.assertTrue(self.shared.stat().st_mode & 0o111)
+        if os.name != 'nt':
+            self.assertTrue(self.shared.stat().st_mode & 0o111)
 
 if __name__ == '__main__': unittest.main()

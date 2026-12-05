@@ -25,9 +25,11 @@ function transportFixture() {
   vm.runInNewContext(compile(fs.readFileSync(path.join(project, 'electron/alone-transport.ts'), 'utf8')), {
     exports, URL, require: id => id === 'node:fs' ? {
       readFileSync(file) {
-        assert.ok(file.endsWith('/_config/AiDiy_key.json'), 'fixture must never read real credentials');
-        return JSON.stringify({ PORT_CORE: 18091 });
+        if(file.endsWith(path.join('_config','AiDiy_key.json')))return JSON.stringify({ PORT_CORE: 18091 });
+        assert.ok(file.endsWith(path.join('_AIDIY','backend_core','internal_auth.json')), 'fixture must never read real credentials');
+        return JSON.stringify({token_type:'bearer',access_token:'synthetic-fixture-token',expires_at:new Date(Date.now()+60000).toISOString()});
       },
+      lstatSync(){return{isSymbolicLink:()=>false,isFile:()=>true,size:100};},
     } : load(id),
   });
   return exports;
@@ -390,7 +392,7 @@ test('Alone main/preload: all panels and settings, safe synchronous metadata and
 });
 
 
-test('ADE起動の初回コアだけピンON、単独はOFF、解除後の再表示・再生成では戻さない', async () => {
+test('AIDE起動の初回コアだけピンON、単独はOFF、解除後の再表示・再生成では戻さない', async () => {
   for (const initialPinned of [false, true]) {
     const f = mainFixture(true, initialPinned);
     await flush();

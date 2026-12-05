@@ -1,0 +1,12 @@
+[
+  "checks/test_aidiy_model_catalog.py",
+  "checks/test_cli_passthrough.py",
+  "checks/test_current_model_defaults.py",
+  "checks/test_gemini_tts_38.py",
+  "checks/test_grok_oauth_rename.py",
+  "checks/test_meta_harness_mode.py",
+  "checks/test_status_model_label.py",
+  "checks/test_transport_body_limits.py",
+  "checks/test_usage_pricing_gemini_hydrogen.py",
+  "checks/test_yolo_deletion.py"
+]

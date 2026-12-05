@@ -12,7 +12,7 @@ import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import assert from 'node:assert/strict';
-import WebSocket from '../../frontend_ade/node_modules/ws/wrapper.mjs';
+import WebSocket from '../../frontend_aide/node_modules/ws/wrapper.mjs';
 
 const root=fileURLToPath(new URL('../..',import.meta.url));
 const output=join(root,'frontend_diag/temp/titlebar-check');mkdirSync(output,{recursive:true});

@@ -9,11 +9,11 @@ const assert=require('node:assert/strict');
 const {writeFileSync}=require('node:fs');
 const {app,BrowserWindow,screen}=require('electron');
 const {初期右下位置,表示切替位置}=require('../diag/起動/表示切替位置.cjs');
-const {holdMove,checkNativeControls,probeBackground}=require('../../frontend_ade/checks/window-move-probe.cjs');
+const {holdMove,checkNativeControls,probeBackground}=require('../../frontend_aide/checks/window-move-probe.cjs');
 app.setPath('appData',process.env.DIAG_TEST_PROFILE);
 app.setPath('userData',process.env.DIAG_TEST_PROFILE);
 app.setPath('sessionData',process.env.DIAG_TEST_PROFILE);
-const storage=require('../../frontend_ade/host/scripts/project-storage.cjs');
+const storage=require('../../frontend_aide/host/scripts/project-storage.cjs');
 const programDataDirectory=storage.programDataDirectory;
 storage.programDataDirectory=(project,name,root,children)=>
  programDataDirectory(name==='aidiy_diag'?process.env.DIAG_TEST_PROFILE:project,name,root,children);
@@ -79,6 +79,7 @@ app.on('browser-window-created',(_event,window)=>{
    await until(()=>!window.isAlwaysOnTop()&&window.webContents.executeJavaScript("document.querySelector('.window-pin').getAttribute('aria-pressed')==='false'"));
    const normalControls=await checkNativeControls(window,window.webContents,'Diag通常');
    const normalMove=await holdMove(window,window.webContents,await probeBackground(window.webContents),'Diag通常背景','escape');
+   if(process.env.AIDIY_TEST_ELECTRON_IDLE_OUTPUT){process.send({testPassed:true,scope:'静止表示・ミニ通常切替・native入力・長押し',miniMove,normalMove},()=>app.exit(0));return;}
    const movedNormal=window.getNormalBounds();
    const restoredNormal=表示切替位置(movedNormal,movedNormal,screen);
    await window.webContents.executeJavaScript("document.querySelector('#move-probe-background')?.remove();document.querySelector('.title-mini-switch').click()");
@@ -96,5 +97,5 @@ app.on('browser-window-created',(_event,window)=>{
   }catch(error){console.error(error);app.exit(1);}
  });
 });
-setTimeout(()=>app.exit(1),30000).unref();
+setTimeout(()=>app.exit(1),process.env.AIDIY_TEST_ELECTRON_IDLE_OUTPUT?60000:30000).unref();
 require('../diag/起動/electron-main.cjs');

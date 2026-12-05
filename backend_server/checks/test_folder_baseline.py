@@ -79,7 +79,12 @@ class FolderBaselineTest(unittest.TestCase):
 
     def test_alias_directories_and_files_are_not_traversed(self):
         hidden = self.write('node_modules/hidden.txt')
-        (self.root / 'alias.txt').symlink_to(hidden)
+        try:
+            (self.root / 'alias.txt').symlink_to(hidden)
+        except OSError as error:
+            if getattr(error, 'winerror', None) == 1314:
+                self.skipTest('Windowsのsymlink作成権限なし')
+            raise
         (self.root / 'alias-dir').symlink_to(hidden.parent, target_is_directory=True)
         for mode in ('', 'backup'):
             self.assertEqual(folders.状態走査(self.root, フィルター=mode)['ファイル数'], 0)

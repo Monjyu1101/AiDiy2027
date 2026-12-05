@@ -16,10 +16,10 @@
   - `taskteam_main.py` : `8093`（AIタスク実行 + 定期タスク + 複数AIエージェントのチーム活動）
 - Web フロントは `frontend_web`、ポート `8090`
 - Avatar フロントは `frontend_avatar`、ポート `8092`
-- VS Code 拡張は `frontend_ade/host`。AiDiy (Code) はオンライン時に Core（`8091`）の AIコアへ接続して各 Code CLI を選び、未接続時は `aidiy_hermes` / `aidiy_pi` を選んで直接起動する。AiDiy (Live) は同じ AIコアへ接続する。どちらも常駐ポートなし（単独起動版は `aidiy_code` / `aidiy_live`）
+- VS Code 拡張は `frontend_aide/host`。AiDiy (Code) はオンライン時に Core（`8091`）の AIコアへ接続して各 Code CLI を選び、未接続時は `aidiy_hermes` / `aidiy_pi` を選んで直接起動する。AiDiy (Live) は同じ AIコアへ接続する。どちらも常駐ポートなし（単独起動版は `aidiy_code` / `aidiy_live`）
 - Discord Bot は `frontend_channels/discord`（任意起動、待受ポートなし）。専用テキストチャンネルを `aidiy_hermes` / `aidiy_pi`、専用ボイスチャンネルを Core（`8091`）の AIコア Live へ接続する。起動は `aidiy_discord`
 - Slack Bot は `frontend_channels/slack`。HTTPS の定期取得で専用チャンネルの投稿を Hermes / Pi へ渡し、スレッドへ返信する（音声なし）。起動は `aidiy_slack`
-- ADE / Term / Browser / Navi / Code / Live / Task / Team / CPU の共通 Vue 画面は `frontend_ade/src/`、Git パネルは `frontend_ade/aidiy_git/`
+- AIDE / Term / Browser / Navi / Code / Live / Task / Team / CPU の共通 Vue 画面は `frontend_aide/src/`、Git パネルは `frontend_aide/aidiy_git/`
 - Diag は `frontend_diag`。環境診断に加え、設定・導入操作とサービス起動管理を提供する
 - DB は **SQLite**
   - `~/.aidiy/datas/`（`core_v20261101.db`、`apps_v20261203.db`、`diary_v20261128.db`）
@@ -77,7 +77,7 @@ AiDiy2027/
 │   ├── src/
 │   ├── public/
 │   └── AGENTS.md
-├── frontend_ade/              # Git を含む10種類の単独アプリ
+├── frontend_aide/              # Git を含む10種類の単独アプリ
 │   ├── src/
 │   ├── host/                 # Code / Live の拡張・通信・CLI基盤
 │   ├── viewer/               # ファイル API・Office 表示
@@ -102,7 +102,7 @@ AiDiy2027/
 python _setup.py
 ```
 
-通常セットアップでは Diag を必ず準備します。ADE群を選ぶと、ADE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU の依存・ランチャーを準備し、VS Code CLI がある場合は Code / Live の VSIX を生成・配置します。Channels (Discord / Slack) を選ぶと両 Bot の依存・パネル・ランチャーを準備します。
+通常セットアップでは Diag を必ず準備します。AIDE群を選ぶと、AIDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU の依存・ランチャーを準備し、VS Code CLI がある場合は Code / Live の VSIX を生成・配置します。Channels (Discord / Slack) を選ぶと両 Bot の依存・パネル・ランチャーを準備します。
 
 依存更新、MCP 設定、モデルダウンロードなどの選択と注意点は [ルート README のセットアップ](../../README.md#1-セットアップ) を参照してください。接続情報は [Discord README](../../frontend_channels/discord/README.md) と [Slack README](../../frontend_channels/slack/README.md) にまとめています。
 
@@ -112,9 +112,9 @@ python _setup.py
 python _start.py
 ```
 
-最初の Diag 選択は既定 Yes です。Yes では `aidiy_diag --auto` へ起動管理を渡し、保存済みの設定で起動します。No ではバックエンド、Web / Avatar、ADE / Term / Code / Live / Task / Team / CPU、Discord / Slack を個別選択します。Browser / Navi / Git はランチャーなどから手動で起動します。
+最初の Diag 選択は既定 Yes です。Yes では `aidiy_diag --auto` へ起動管理を渡し、保存済みの設定で起動します。No ではバックエンド、Web / Avatar、AIDE / Term / Code / Live / Task / Team / CPU、Discord / Slack を個別選択します。Browser / Navi / Git はランチャーなどから手動で起動します。
 
-個別起動コマンド、OS ごとの Python パス、停止対象は [ルート README の起動](../../README.md#2-起動) と [停止](../../README.md#3-停止) を参照してください。ADE 群の単独起動コマンドは [ADE の起動手順](../../frontend_ade/README.md#起動) を参照してください。
+個別起動コマンド、OS ごとの Python パス、停止対象は [ルート README の起動](../../README.md#2-起動) と [停止](../../README.md#3-停止) を参照してください。AIDE 群の単独起動コマンドは [AIDE の起動手順](../../frontend_aide/README.md#起動) を参照してください。
 
 ---
 
@@ -174,7 +174,7 @@ python _start.py
 - 認証: `frontend_web/src/stores/auth.ts`
 - API: `frontend_web/src/api/client.ts`
 - AI 画面ルート: `/AiDiy`
-- AIタスク / AIチーム: Web / Avatar 内ではなく `aidiy_task` / `aidiy_team` の単独画面。`frontend_ade/タスクチーム/api-proxy.mjs` が `/taskteam-api` を 8093 の `/task/*` / `/team/*` へ中継
+- AIタスク / AIチーム: Web / Avatar 内ではなく `aidiy_task` / `aidiy_team` の単独画面。`frontend_aide/タスクチーム/api-proxy.mjs` が `/taskteam-api` を 8093 の `/task/*` / `/team/*` へ中継
 - Vite proxy: `/core`→8091、`/apps`→8098、`/mcp`→8095。`/task`・`/team` の proxy は設けない（`frontend_web/vite.config.ts`）
 - 一覧画面は主に `qTublerFrame` ベース。日誌のルートと API は [Web の日誌](../../frontend_web/AGENTS.md#日誌) を参照
 
@@ -207,20 +207,20 @@ python _start.py
 
 ---
 
-## 8. ADE 共通画面 / VS Code / Channels の見方
+## 8. AIDE 共通画面 / VS Code / Channels の見方
 
 AiDiy (Code) と AiDiy (Live) の 2 つの独立した拡張と、同じ画面を使う単独起動版（`aidiy_code` / `aidiy_live`）で構成します。
 
-- Code 拡張エントリと会話状態: `frontend_ade/host/src/extension.ts`
-- Hermes / Pi の解決・起動・停止: `frontend_ade/host/src/runner.ts`
-- AIコード互換 packet: `frontend_ade/host/src/protocol.ts`
-- 共通 Vue 画面: `frontend_ade/src/`。拡張の画面読込は `frontend_ade/host/src/extension.ts` と `frontend_ade/host/aidiy_live/src/extension.ts`
-- Code / Live 単独起動: `frontend_ade/launch.mjs` / `desktop.cjs`。各 `host/aidiy_code/launch.mjs` / `host/aidiy_live/launch.mjs` は共通起動へ委譲
-- 単独版の通信: `frontend_ade/host/aidiy_code/src/server.ts` / `frontend_ade/host/aidiy_live/src/server.ts`。Live 拡張の入口は `frontend_ade/host/aidiy_live/src/extension.ts`
+- Code 拡張エントリと会話状態: `frontend_aide/host/src/extension.ts`
+- Hermes / Pi の解決・起動・停止: `frontend_aide/host/src/runner.ts`
+- AIコード互換 packet: `frontend_aide/host/src/protocol.ts`
+- 共通 Vue 画面: `frontend_aide/src/`。拡張の画面読込は `frontend_aide/host/src/extension.ts` と `frontend_aide/host/aidiy_live/src/extension.ts`
+- Code / Live 単独起動: `frontend_aide/launch.mjs` / `desktop.cjs`。各 `host/aidiy_code/launch.mjs` / `host/aidiy_live/launch.mjs` は共通起動へ委譲
+- 単独版の通信: `frontend_aide/host/aidiy_code/src/server.ts` / `frontend_aide/host/aidiy_live/src/server.ts`。Live 拡張の入口は `frontend_aide/host/aidiy_live/src/extension.ts`
 
-Code はオンライン時に `frontend_ade/host/src/code-connection.ts` から AIコア WebSocket へ接続し、未接続時は `aidiy_hermes` / `aidiy_pi` を選んで直接実行します。Live は `backend_server`（8091）の AIコア WebSocket とモデル情報 API へ接続し、音声・文字のライブ会話を行います。詳細は [frontend_ade/host/AGENTS.md](../../frontend_ade/host/AGENTS.md) を参照してください。
+Code はオンライン時に `frontend_aide/host/src/code-connection.ts` から AIコア WebSocket へ接続し、未接続時は `aidiy_hermes` / `aidiy_pi` を選んで直接実行します。Live は `backend_server`（8091）の AIコア WebSocket とモデル情報 API へ接続し、音声・文字のライブ会話を行います。詳細は [frontend_aide/host/AGENTS.md](../../frontend_aide/host/AGENTS.md) を参照してください。
 
-`frontend_channels/discord` は Discord Bot から同じ Code / Live を使う任意起動のクライアントです。`frontend_ade/host` の `src/runner.ts`、`src/protocol.ts`、`aidiy_live/src/protocol.ts`、`src/model-preferences.ts` を `frontend_channels/discord/src/共通連携/ADE連携.ts` 経由で直接共有するため、これらを変更すると Discord 側にも影響します。
+`frontend_channels/discord` は Discord Bot から同じ Code / Live を使う任意起動のクライアントです。`frontend_aide/host` の `src/runner.ts`、`src/protocol.ts`、`aidiy_live/src/protocol.ts`、`src/model-preferences.ts` を `frontend_channels/discord/src/共通連携/AIDE連携.ts` 経由で直接共有するため、これらを変更すると Discord 側にも影響します。
 
 - 起動・設定確認: `frontend_channels/discord/src/main.ts`
 - 接続パネル: `frontend_channels/discord/panel/`、`src/接続パネル/パネル操作.ts`、`src/接続パネル/パネル中継.ts`、`src/panel-worker.ts`（Electron 版）、`src/web-server.ts`（ブラウザ版）
@@ -232,7 +232,7 @@ Discord の接続情報は `_config/AiDiy_key.json` の小文字 `discord_*` 5�
 
 ---
 
-Slack は `frontend_channels/slack/` に配置し、Discord と双子の接続パネルを持ちます。共有範囲と HTTPS 定期取得は [Slack AGENTS](../../frontend_channels/slack/AGENTS.md) を参照してください。Navi のナビ・再評価は読み取り専用ですが、「自動航行」を明示的にオンにすると専用 Code が変更と再評価を繰り返します。画面・単独アプリの入口は [frontend_ade/AGENTS.md](../../frontend_ade/AGENTS.md) です。
+Slack は `frontend_channels/slack/` に配置し、Discord と双子の接続パネルを持ちます。共有範囲と HTTPS 定期取得は [Slack AGENTS](../../frontend_channels/slack/AGENTS.md) を参照してください。Navi のナビ・再評価は読み取り専用ですが、「自動航行」を明示的にオンにすると専用 Code が変更と再評価を繰り返します。画面・単独アプリの入口は [frontend_aide/AGENTS.md](../../frontend_aide/AGENTS.md) です。
 
 ## 9. 変更反映と再起動
 
@@ -252,13 +252,13 @@ New-Item -ItemType File -Force backend_server/temp/reboot_apps.txt | Out-Null
 
 ## 10. テスト方針
 
-自動テストは `backend_server/checks/` の `unittest`（AIコア・バックアップ・予測まわり）と、`frontend_ade/host/checks/`（Code）・`frontend_ade/host/aidiy_live/checks/`（Live）の Node.js テスト、`frontend_ade/host/checks/` の Python テスト、`frontend_channels/discord/checks/`・`frontend_channels/slack/checks/` の Node.js / Python テストがあります。`command_hermes/checks/`、`scripts/checks/`（セットアップ・起動・停止・Task / Team）にも `unittest` があります。`frontend_avatar/checks/` の Web / Avatar 接続テスト、`frontend_ade/checks/` の共通画面・Navi・Term テスト、`frontend_diag/checks/` の診断・起動管理の検証もあります。実行方法は [開発環境運用手順](../../_AIDIY/knowledge/共通,開発環境運用手順.md) の「自動テスト」を参照してください。画面操作は手動でも確認します。
+自動テストは `backend_server/checks/` の `unittest`（AIコア・バックアップ・予測まわり）と、`frontend_aide/host/checks/`（Code）・`frontend_aide/host/aidiy_live/checks/`（Live）の Node.js テスト、`frontend_aide/host/checks/` の Python テスト、`frontend_channels/discord/checks/`・`frontend_channels/slack/checks/` の Node.js / Python テストがあります。`command_hermes/checks/`、`scripts/checks/`（セットアップ・起動・停止・Task / Team）にも `unittest` があります。`frontend_avatar/checks/` の Web / Avatar 接続テスト、`frontend_aide/checks/` の共通画面・Navi・Term テスト、`frontend_diag/checks/` の診断・起動管理の検証もあります。実行方法は [開発環境運用手順](../../_AIDIY/knowledge/共通,開発環境運用手順.md) の「自動テスト」を参照してください。画面操作は手動でも確認します。
 
 ```powershell
 cd backend_server
 .venv\Scripts\python.exe -X utf8 -m unittest discover -s checks -v
 
-cd ../frontend_ade/host
+cd ../frontend_aide/host
 npm run check
 npm test
 npm run live:test
@@ -274,7 +274,7 @@ npm test
 - Avatar: Electron / Web の両モード確認
 - フロント型チェック: `npm run type-check`（`npm run build` は配布物作成・成果物確認・明示依頼など、実行理由がある場合のみ）
 - VS Code 拡張: `npm run check` / `npm test` / `npm run live:test`。配布物確認時は `npm run package`（Code / Live の 2 つの VSIX を生成）
-- ADE 共通画面: `frontend_ade` で `npm test`。Task / Team は `npm run taskteam:type-check` も実行
+- AIDE 共通画面: `frontend_aide` で `npm test`。Task / Team は `npm run taskteam:type-check` も実行
 - Discord / Slack Bot: 各モジュールで `npm run check` / `npm test`（外部 Bot 接続なし）。通常の単体確認ではビルド不要。パネルソース・依存変更時は `npm run build:panel` で配布物を同期してから確認
 
 実装追加後は最低でも以下を確認します。
@@ -300,10 +300,10 @@ npm test
 7. [command_hermes/AGENTS.md](../../command_hermes/AGENTS.md)
 8. [frontend_web/AGENTS.md](../../frontend_web/AGENTS.md)
 9. [frontend_avatar/AGENTS.md](../../frontend_avatar/AGENTS.md)
-10. [frontend_ade/host/AGENTS.md](../../frontend_ade/host/AGENTS.md)
+10. [frontend_aide/host/AGENTS.md](../../frontend_aide/host/AGENTS.md)
 11. [frontend_channels/discord/AGENTS.md](../../frontend_channels/discord/AGENTS.md)
 12. [frontend_channels/slack/AGENTS.md](../../frontend_channels/slack/AGENTS.md)
-13. [frontend_ade/AGENTS.md](../../frontend_ade/AGENTS.md)
+13. [frontend_aide/AGENTS.md](../../frontend_aide/AGENTS.md)
 14. [frontend_diag/AGENTS.md](../../frontend_diag/AGENTS.md)
 
 ---

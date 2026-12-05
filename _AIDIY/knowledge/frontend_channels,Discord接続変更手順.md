@@ -1,6 +1,6 @@
 # Discord 接続変更手順
 
-> 文書: `frontend_channels,Discord接続変更手順.md` | 実装: `frontend_channels/discord/src/ライブ/音声処理.ts`, `frontend_channels/discord/checks/audio.test.ts`, `frontend_channels/discord/src/`, `frontend_ade/host/src/runner.ts`, `frontend_ade/host/src/protocol.ts`, `frontend_ade/host/aidiy_live/src/protocol.ts`, `backend_server/conf/conf_json.py`
+> 文書: `frontend_channels,Discord接続変更手順.md` | 実装: `frontend_channels/discord/src/ライブ/音声処理.ts`, `frontend_channels/discord/checks/audio.test.ts`, `frontend_channels/discord/src/`, `frontend_aide/host/src/runner.ts`, `frontend_aide/host/src/protocol.ts`, `frontend_aide/host/aidiy_live/src/protocol.ts`, `backend_server/conf/conf_json.py`
 
 ## このメモを使う場面
 
@@ -11,7 +11,7 @@
 
 ## 開発中の受付窓口を維持する停止方針
 
-- Discord は、開発中にも外部から調整依頼を受け付けるための窓口として使う。通常の setup / start 開始時と全体 start の Ctrl+C 終了時は、Code / ADE と同じく強制終了から除外する。
+- Discord は、開発中にも外部から調整依頼を受け付けるための窓口として使う。通常の setup / start 開始時と全体 start の Ctrl+C 終了時は、Code / AIDE と同じく強制終了から除外する。
 - パネル、Bot worker、ブラウザ版サーバーだけでなく、依頼処理に必要な Hermes / CLI / MCP の子孫も保持する。共通判定は `scripts/_setup_processes.py`、全体 start の通常終了は `_start.py::stop_processes` で揃える。
 - Core 停止中の Live など、停止したバックエンドに依存する機能まで利用できることは保証しない。独立した Live / Term 等を Discord 配下という理由だけで保持しない。
 - 明示的な `_cleanup.py` とパネルからの停止・終了は従来どおり対象を停止する。cleanup の停止要求は自動再起動を抑止する。
@@ -24,7 +24,7 @@ Electronの基本操作・表示は [共通,Electronウィンドウ基本方針.
 
 1. `frontend_channels/discord/AGENTS.md` で構成を確認し、導入・操作は `frontend_channels/discord/README.md` を参照する。
 2. Discord 専用設定はトークン、サーバー ID、`discord_allowed_user_id`、`discord_text_channel_id`、`discord_voice_channel_id` の5項目とする。ID は配列ではなく単一文字列で指定する。`backend_server/conf/conf_json.py` の `DEFAULT_CONFIG`、`frontend_channels/discord/src/接続/接続設定.ts`、README を揃える。旧キーの移行・読み替えは行わない。実トークンの内容は出力しない。
-3. CLI 実行・停止・resume は `frontend_ade/host` の共通実装を使用する。CommonJS の日本語 export は `src/共通連携/ADE連携.ts` を通す。コードの実行環境は aidiy_hermes / aidiy_pi をパネルで選択する。Piの引数とJSONイベント処理は共通の `runner.ts` を使う。モデルは aidiy_code と同じ1つの文字列（`auto` / `same` / `codex_cli/same` / `openai_oauth/gpt-…`）で選び、Hermes への引数は AIコア（`backend_server/AIコア/AIコード_cli.py`）と同じ規則で `src/コード/Hermesモデル.ts` の `Hermes会話引数` が作る。OAuth の provider は CLI に明示し、認証切れを別 provider への退避で隠さない。候補は AIコアのモデル情報API（選択した `code_models.aidiy_hermes` / `code_models.aidiy_pi`）を優先し、停止中は `_AIDIY/aidiy_diag/code_models_info.json` を読む。未保存時の初期表示は共通 `CODE_AIDIY_HERMES_MODEL`（既定 `auto`）、実行回数は `CODE_MAX_TURNS`、作業フォルダは `CODE_BASE_PATH` を使う。
+3. CLI 実行・停止・resume は `frontend_aide/host` の共通実装を使用する。CommonJS の日本語 export は `src/共通連携/AIDE連携.ts` を通す。コードの実行環境は aidiy_hermes / aidiy_pi をパネルで選択する。Piの引数とJSONイベント処理は共通の `runner.ts` を使う。モデルは aidiy_code と同じ1つの文字列（`auto` / `same` / `codex_cli/same` / `openai_oauth/gpt-…`）で選び、Hermes への引数は AIコア（`backend_server/AIコア/AIコード_cli.py`）と同じ規則で `src/コード/Hermesモデル.ts` の `Hermes会話引数` が作る。OAuth の provider は CLI に明示し、認証切れを別 provider への退避で隠さない。候補は AIコアのモデル情報API（選択した `code_models.aidiy_hermes` / `code_models.aidiy_pi`）を優先し、停止中は `_AIDIY/aidiy_diag/code_models_info.json` を読む。未保存時の初期表示は共通 `CODE_AIDIY_HERMES_MODEL`（既定 `auto`）、実行回数は `CODE_MAX_TURNS`、作業フォルダは `CODE_BASE_PATH` を使う。
 4. Live は既存の input / 0 / audio 接続を使用する。入力レートは `init` のモデル設定に追従する。
    接続先はローカルの `PORT_CORE`、初回の AI とモデル・音声は共通の `LIVE_AI_NAME` / `LIVE_*_MODEL` / `LIVE_*_VOICE` を使う。手動選択は後述の `_AIDIY/aidiy_discord/aidiy_discord.json` の `live_models` に保存し、次回以降は優先する。共通キー JSON に Discord 専用のモデル項目を追加しない。
 5. 専用チャンネルの通常投稿をチャットとして受け付ける。`src/接続/コマンド処理.ts` と `src/接続/Bot接続.ts` の許可判定より前に外部操作・返信を行わない。短縮コマンドは後述の共通カタログに従い、旧 `!aidiy ...` 形式は受け付けない。通常投稿にコマンドを要求しない。
@@ -63,9 +63,9 @@ Electronの基本操作・表示は [共通,Electronウィンドウ基本方針.
 
 全体スクリプトの検証はルートで `python -X utf8 -m unittest discover -s frontend_channels/discord/checks -p "test_*.py"` を実行する。プロセス停止はモック、削除は一時ディレクトリで確認し、実環境の `_cleanup.py` を検証目的で実行しない。全体 `_setup.py` は Discord 既定 Yes、`_start.py` の Discord 選択は既定 No、`_cleanup.py` の削除選択は既定 Yes。
 
-`aidiy_discord` / `npm start` は `panel/launch.mjs` から Electron の小型パネルを開く。プロジェクトフォルダ（Code の作業フォルダ）は aidiy_code / aidiy_live と共通の `frontend_ade/host/scripts/launch-project.mjs` で決め、`[作業フォルダ]` / `--project` 未指定時は起動したフォルダとする。worker へは `AIDIY_DISCORD_PROJECT` で渡し、未設定（`src/main.ts` 直接実行など）の場合だけ `CODE_BASE_PATH` を使う。全体起動はリポジトリ直下で起動する。画面位置はマウスのあるディスプレイの workArea 上部中央とする。単独起動・全体起動とも保存済み設定があれば自動接続し、初回はモデル設定画面から始める。`--no-connect` では未接続で開く。`--wait` を付けず独立起動する。全体の起動前整理・Ctrl+C 終了では Discord と必要な CLI / MCP 子孫を保持し、明示的な `_cleanup.py` では停止する。接続開始時に共通設定を再読込し、前回のモデルを適用する。接続・再接続中でも停止でき、終了時は worker に shutdown を送り、Code CLI・Live・Gateway を回収する。正常終了に応答しない場合だけ worker の子孫を停止する。Electron はセットアップで事前配置し、起動中にはダウンロードしない。
+`aidiy_discord` / `npm start` は `panel/launch.mjs` から Electron の小型パネルを開く。プロジェクトフォルダ（Code の作業フォルダ）は aidiy_code / aidiy_live と共通の `frontend_aide/host/scripts/launch-project.mjs` で決め、`[作業フォルダ]` / `--project` 未指定時は起動したフォルダとする。worker へは `AIDIY_DISCORD_PROJECT` で渡し、未設定（`src/main.ts` 直接実行など）の場合だけ `CODE_BASE_PATH` を使う。全体起動はリポジトリ直下で起動する。画面位置はマウスのあるディスプレイの workArea 上部中央とする。単独起動・全体起動とも保存済み設定があれば自動接続し、初回はモデル設定画面から始める。`--no-connect` では未接続で開く。`--wait` を付けず独立起動する。全体の起動前整理・Ctrl+C 終了では Discord と必要な CLI / MCP 子孫を保持し、明示的な `_cleanup.py` では停止する。接続開始時に共通設定を再読込し、前回のモデルを適用する。接続・再接続中でも停止でき、終了時は worker に shutdown を送り、Code CLI・Live・Gateway を回収する。正常終了に応答しない場合だけ worker の子孫を停止する。Electron はセットアップで事前配置し、起動中にはダウンロードしない。
 
-ブラウザ版（`--browser`、または Codespaces・画面のない Linux で自動）は Electron の代わりに `src/web-server.ts` を Node で起動し、同じ `panel/` の画面へ `panel/web-bridge.js` が `window.discordPanel` を WebSocket で提供する。操作の中継は Electron 版の `src/panel-worker.ts` と共通の `src/接続パネル/パネル中継.ts` に置き、通信路だけを入口ごとに分ける。接続元は aidiy_code / aidiy_live と共通の `frontend_ade/host/src/forwarded-origin.ts`（127.0.0.1、Codespaces ではポート転送先と localhost 転送も）だけを許可し、画面は推測できないトークン付きパスで配信する。Electron 版でパネルを閉じた時と同じく、画面を閉じると60秒（初回は120秒）後に Bot も終了する（`--wait` でも同じ）。専用ウィンドウを開けなければ理由を表示してブラウザ版に切り替える。4本（aidiy_code / aidiy_live / aidiy_discord / aidiy_slack）の起動規則は `frontend_ade/host/scripts/launch-project.mjs` 冒頭に一覧し、共通の関数（`ブラウザ自動判定` / `ブラウザ版表示` / `ブラウザ版へ切替`）を使う。入口ごとに独自の判定や案内文を追加しない。`checks/launch-restart.test.ts` で Electron 不可時のブラウザ版への切替と転送先 URL を確認する。`checks/web-server.test.ts` で接続元の拒否、要求・通知の中継、終了を確認する。Codespaces 実機と音声UDPは別途確認する。
+ブラウザ版（`--browser`、または Codespaces・画面のない Linux で自動）は Electron の代わりに `src/web-server.ts` を Node で起動し、同じ `panel/` の画面へ `panel/web-bridge.js` が `window.discordPanel` を WebSocket で提供する。操作の中継は Electron 版の `src/panel-worker.ts` と共通の `src/接続パネル/パネル中継.ts` に置き、通信路だけを入口ごとに分ける。接続元は aidiy_code / aidiy_live と共通の `frontend_aide/host/src/forwarded-origin.ts`（127.0.0.1、Codespaces ではポート転送先と localhost 転送も）だけを許可し、画面は推測できないトークン付きパスで配信する。Electron 版でパネルを閉じた時と同じく、画面を閉じると60秒（初回は120秒）後に Bot も終了する（`--wait` でも同じ）。専用ウィンドウを開けなければ理由を表示してブラウザ版に切り替える。4本（aidiy_code / aidiy_live / aidiy_discord / aidiy_slack）の起動規則は `frontend_aide/host/scripts/launch-project.mjs` 冒頭に一覧し、共通の関数（`ブラウザ自動判定` / `ブラウザ版表示` / `ブラウザ版へ切替`）を使う。入口ごとに独自の判定や案内文を追加しない。`checks/launch-restart.test.ts` で Electron 不可時のブラウザ版への切替と転送先 URL を確認する。`checks/web-server.test.ts` で接続元の拒否、要求・通知の中継、終了を確認する。Codespaces 実機と音声UDPは別途確認する。
 
 起動引数のソースパスは絶対パスにし、`discord_processes.py` の照合と同期する。動作確認は `aidiy_discord --check` で行う（Discord への接続なし）。
 
@@ -94,7 +94,7 @@ Electronの基本操作・表示は [共通,Electronウィンドウ基本方針.
 - `panel/components/接続/接続パネル.vue` と `機能切替.vue` が描画、`panel/components/接続/パネル状態.js` が状態管理、`panel/components/ライブ/音声表示.js` が音声インジケーター。内部状態名は「接続状態」「コードAI」「ライブAI」「ライブモデル」「音声」「ウィンドウ操作」に揃える。IPC と `LIVE_*` 設定キーは外部互換のため維持する。
 - `panel/view.js` は SFC を事前コンパイルした配布物。Electron の file:// とブラウザの token 配下で同じ静的 URL を使い、CSP に unsafe-eval や CDN を追加しない。`panel/visualizer.js` は旧 URL の互換入口として残す。
 - シアン接続バー上のタイトル行は module 内の `panel/titlebar.css` の変数を使い、`style.css` から import します。共通配色と同じ内容を保守作業でコピーしますが、通常buildは他moduleのCSSを読みません。Web は固定 allowlist にあるコピーだけを配信し、原本フォルダは公開しません。配色変更後は ローカルコピー更新後に `build:panel` と `check:panel` で module 内の manifest を同期します。タイトルは背景 `#30343a`・文字 `#fff` に統一し、1px外枠も共通 `--aidiy-panel-border` でタイトルと同色にします。シアンバーより下の外側・通常の応答表示面は未接続・接続中とも真黒 `#000` に揃えます。入力・警告・機能状態・内容本来の色、接続バー、ピンの状態色は識別のため維持します。
-- Discord / Slack とも左上の ▽ で窓をタイトル行の高さへ折り畳む。窓の高さ変更は `frontend_ade/デスクトップ/パネル折り畳み.cjs` を共用し（種類 `discord` / `slack`）、preload は `collapse` / `expand` だけを追加で通す。折畳中は隠れた `#activity-bar` と同じ色・明滅（未接続 `#ff4500`、接続済 `#00ff00`）を ▶ の背景に付けて接続状況を示す。ブラウザ版では窓操作と同様に表示しない。ADE 側の Live は `パネル表示切替.vue` の `tone` で接続バーと同じシアン／赤／黒を付ける。
+- Discord / Slack とも左上の ▽ で窓をタイトル行の高さへ折り畳む。窓の高さ変更は `frontend_aide/デスクトップ/パネル折り畳み.cjs` を共用し（種類 `discord` / `slack`）、preload は `collapse` / `expand` だけを追加で通す。折畳中は隠れた `#activity-bar` と同じ色・明滅（未接続 `#ff4500`、接続済 `#00ff00`）を ▶ の背景に付けて接続状況を示す。ブラウザ版では窓操作と同様に表示しない。AIDE 側の Live は `パネル表示切替.vue` の `tone` で接続バーと同じシアン／赤／黒を付ける。
 - `checks/panel-vue.test.ts` は実バンドルを模擬 DOM・IPC・音声で検証する。保存中の連打、開始応答待ち中の停止、再接続、候補欠落、Live OFF、音声モニターの初期 OFF、終了時の購読・タイマー・AudioContext の回収も確認する。OS の実描画と Discord の実通話は別途検証する。
 
 ## 音声変更時の注意
@@ -140,8 +140,8 @@ Electronの基本操作・表示は [共通,Electronウィンドウ基本方針.
 
 ## ウィンドウの大きさと初回演出（4本共通）
 
-- 大きさは `frontend_ade/host/scripts/window-size.cjs`（幅480・最小幅360、高さは会話画面600／Discord・Slack パネル414の2種類）だけを使い、各 `desktop.cjs` に数値を書かない。ブラウザ版のアプリ表示も同じ値を使う。
-- 初回の拡大演出は `frontend_ade/host/scripts/window-opening.cjs` の `拡大表示`（frontend_avatar のログイン・コア画面も `electron/main.ts` の `主ウィンドウ表示` から同じものを使う）。実ウィンドウを毎フレーム `setBounds` で広げると、Windows では未描画の縁が白くちらつく（`backgroundColor` も届かない）。そのため、最終位置・最終サイズの透明なキャンバス用ウィンドウの中で矩形を CSS で拡大し、実ウィンドウは大きさを変えずに透明のまま表示して、描画後に見せる。
+- 大きさは `frontend_aide/host/scripts/window-size.cjs`（幅480・最小幅360、高さは会話画面600／Discord・Slack パネル414の2種類）だけを使い、各 `desktop.cjs` に数値を書かない。ブラウザ版のアプリ表示も同じ値を使う。
+- 初回の拡大演出は `frontend_aide/host/scripts/window-opening.cjs` の `拡大表示`（frontend_avatar のログイン・コア画面も `electron/main.ts` の `主ウィンドウ表示` から同じものを使う）。実ウィンドウを毎フレーム `setBounds` で広げると、Windows では未描画の縁が白くちらつく（`backgroundColor` も届かない）。そのため、最終位置・最終サイズの透明なキャンバス用ウィンドウの中で矩形を CSS で拡大し、実ウィンドウは大きさを変えずに透明のまま表示して、描画後に見せる。
 - キャンバス用ウィンドウに `setIgnoreMouseEvents` / `focusable: false` を付けると、透明部分が白く描かれる環境がある。付けない。
 - 変更時は画面を連続キャプチャして白い画素が出ないことを実機で確認する。単体テスト（`checks/desktop.test.*`）は呼び出し順・透明度・大きさを変えないことだけを確認する。
 
@@ -159,7 +159,7 @@ Electronの基本操作・表示は [共通,Electronウィンドウ基本方針.
 
 Discord / Slack の正本はそれぞれ `frontend_channels/discord/panel/AiDiy_discord.{svg,png}`、`frontend_channels/slack/panel/AiDiy_slack.{svg,png}` です。Discord の `panel/AiDiy_discord.png` は同じモジュールの正本です。Diag の PNG は配布コピーで、別の SVG 原本を置きません。
 
-名称帯は黒・白文字、8px白枠は下の帯だけ。人物原画は無改変です。`build:panel` は現行 module 内の Discord PNG を配布します。Diag へのコピーは明示的な保守作業で行い、通常 Diag build / verify / test / 起動に他 module の asset を必要としません。welcome 原画も `panel/AiDiy.png` を使い、旧 frontend_ade 素材パスを公開しません。
+名称帯は黒・白文字、8px白枠は下の帯だけ。人物原画は無改変です。`build:panel` は現行 module 内の Discord PNG を配布します。Diag へのコピーは明示的な保守作業で行い、通常 Diag build / verify / test / 起動に他 module の asset を必要としません。welcome 原画も `panel/AiDiy.png` を使い、旧 frontend_aide 素材パスを公開しません。
 
 [共通,アイコン原本と配布](./共通,アイコン原本と配布.md) に全所有者と検証手順をまとめています。アイコン素材の変更は、Slack・Discord の接続処理の変更とは別作業です。
 

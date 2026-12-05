@@ -15,6 +15,7 @@ from types import SimpleNamespace
 from typing import Optional
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
+from aidiy_security import 保護
 
 SOURCE = Path(__file__).resolve().parents[1] / 'AIコア/AIコード.py'
 METHODS = {'_基本AI処理', '_生成画像属性', '_生成画像安全パス', '_生成画像一覧取得', '_生成ファイル通知'}
@@ -29,7 +30,7 @@ def fixture(root, action, explicit=None):
                  and any(isinstance(target, ast.Name) and target.id.startswith('_生成画像') for target in node.targets)]
     preview = Mock(return_value=PNG)
     namespace = dict(os=os, stat=stat, hashlib=hashlib, Optional=Optional, logger=logging.getLogger('fixture-code-generated'),
-                     画像プレビュー生成=preview, 応答正規化=lambda value: str(value or ''),
+                     画像プレビュー生成=preview, 保護=保護, 応答正規化=lambda value: str(value or ''),
                      エラー応答=lambda error: '! ' + str(error), エラー応答判定=lambda text: text.startswith('!'))
     exec(compile(ast.fix_missing_locations(ast.Module(body=constants + [cls], type_ignores=[])), str(SOURCE), 'exec'), namespace)
     agent = namespace['CodeAgent']()
@@ -117,8 +118,13 @@ class CodeGeneratedFilesTest(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as folder:
             write(folder, 'images/existing.png')
             for root in [folder, '', 'relative-project']:
-                agent, messages, _, preview, _, _ = fixture(root, lambda: None)
-                await self.run_request(agent)
+                agent, messages, _, preview, _, ai = fixture(root, lambda: None)
+                if root in (folder, ''):
+                    await self.run_request(agent)
+                else:
+                    answer = await agent._基本AI処理({'メッセージ識別': 'input_text', 'メッセージ内容': 'make an image', 'self_check_loop': 0})
+                    self.assertIn('有効な絶対フォルダパス', answer)
+                    ai.実行.assert_not_awaited()
                 self.assertFalse(any(packet['メッセージ識別'] == 'output_file' for _, packet in messages))
                 preview.assert_not_called()
 

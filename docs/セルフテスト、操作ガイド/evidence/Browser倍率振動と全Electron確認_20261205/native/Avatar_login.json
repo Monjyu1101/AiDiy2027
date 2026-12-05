@@ -1,0 +1,21 @@
+{
+  "label": "Avatar_login",
+  "scale": 1.25,
+  "bounds": {
+    "x": 656,
+    "y": 321,
+    "width": 320,
+    "height": 242
+  },
+  "rectangles": [
+    {
+      "x": 656,
+      "y": 321,
+      "width": 320,
+      "height": 242
+    }
+  ],
+  "moves": 0,
+  "resizes": 0,
+  "setBounds": 0
+}

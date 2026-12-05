@@ -1,0 +1,5 @@
+@echo off
+setlocal EnableExtensions DisableDelayedExpansion
+rem aidiy-launcher-owner: "C:\Users\admin\Desktop\AiDiy2027_dev\frontend_ide\viewer\launch.mjs"
+node.exe -e "const{spawnSync}=require('node:child_process');const[c,...a]=JSON.parse(Buffer.from('WyJDOlxcUHJvZ3JhbSBGaWxlc1xcbm9kZWpzXFxub2RlLkVYRSIsICJDOlxcVXNlcnNcXGFkbWluXFxEZXNrdG9wXFxBaURpeTIwMjdfZGV2XFxmcm9udGVuZF9pZGVcXHZpZXdlclxcbGF1bmNoLm1qcyJd','base64').toString('utf8'));const r=spawnSync(c,[...a,...process.argv.slice(1)],{stdio:'inherit',windowsHide:true,shell:false});if(r.error)console.error(r.error.message);process.exitCode=r.status===null?1:r.status;" -- %*
+exit /b %errorlevel%

@@ -20,6 +20,7 @@ from tools_proc.task_agents import TaskAgents
 from tools_proc.team_agents import TeamAgents
 
 SECRET = "fixture-only-prod-key"
+LABEL = "試験用の保護値"
 
 
 class ProtectionTests(unittest.IsolatedAsyncioTestCase):
@@ -31,7 +32,7 @@ class ProtectionTests(unittest.IsolatedAsyncioTestCase):
         self.project.mkdir()
         self.enterContext(patch.object(Path, "home", return_value=home))
         _, file = protection.プロジェクト識別(self.project)
-        protection.保存(file, [{"id": "id", "値": SECRET}])
+        protection.保存(file, [{"id": "id", "ラベル": LABEL, "値": SECRET}])
         self.code = CodeAgents(str(self.project))
         self.chat = ChatLLM(str(self.project))
         self.code.version_info = {"aidiy_pi": {"ok": True, "version": "fixture"}}
@@ -89,21 +90,21 @@ class ProtectionTests(unittest.IsolatedAsyncioTestCase):
                 prediction_llm, "read_prediction_history", return_value=history):
             for disabled in (False, True, False):
                 _, file = protection.プロジェクト識別(self.project)
-                protection.保存(file, [{"id": "id", "値": SECRET, "無効": disabled}])
+                protection.保存(file, [{"id": "id", "ラベル": LABEL, "値": SECRET, "無効": disabled}])
                 for name, expected in (("openai_chat", chat), ("aidiy_pi", cli)):
                     with patch.object(worker, "_resolve", return_value=(name, "fixture")):
                         result = await worker.run_async(str(self.project))
                         other_result = await worker.run_async(str(other))
                     self.assertEqual((result["status"], other_result["status"]), ("OK", "OK"))
                     args, args_other = [call.kwargs for call in expected.call_args_list[-2:]]
-                    self.assertEqual(args["project_path"], str(self.project))
+                    self.assertEqual(Path(args["project_path"]).resolve(), self.project.resolve())
                     prompt = args["messages"][-1]["content"] if "messages" in args else args["prompt"]
                     prompt_other = args_other["messages"][-1]["content"] if "messages" in args_other else args_other["prompt"]
                     self.assertIn("demo-db", prompt)
                     self.assertIn(SECRET, prompt_other)
                     self.assertEqual(SECRET in prompt, disabled)
                     if not disabled:
-                        self.assertEqual(prompt.count("*" * len(SECRET)), 2)
+                        self.assertEqual(prompt.count(f"*****{LABEL}は保護されています*****"), 2)
             self.assertIn(SECRET, history[0]["content"])
 
     async def test_direct_runs_are_protected_before_ai_initialization(self):

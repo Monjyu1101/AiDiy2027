@@ -10,7 +10,7 @@ const config={DECISION_AI_NAME:'freeai_chat',DECISION_FREEAI_MODEL:'gemini-flash
 const answer=choice=>({status:'OK',data:{model:'freeai_chat/gemini-flash-lite-latest',answers:[{type:'choice',name:'politeness',choice,confidence:.9,probabilities:DECISION_CHOICES.map(value=>({value,probability:value===choice?1:0}))}]}});
 function fixture(payload,{online=true,timeoutMs=1000,requestHook}={}){
  const calls=[];
- const trials=createModelTrials({reader:()=>JSON.stringify(config),statusFn:async()=>({online}),timeoutMs,request:async request=>{
+ const trials=createModelTrials({reader:()=>JSON.stringify(config),installedClisFn:async()=>[],statusFn:async()=>({online}),timeoutMs,request:async request=>{
   calls.push(request);if(requestHook)return requestHook(request);
   assert.equal(request.path,'/aidiy_decisions_check/mcp');
   if(request.method==='DELETE')return {body:null};

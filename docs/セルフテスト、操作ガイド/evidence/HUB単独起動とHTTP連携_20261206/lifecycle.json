@@ -1,0 +1,51 @@
+{
+  "remaining": {
+    "ok": true,
+    "id": "2c982a5b-e68f-47fd-a528-f8b9b49d59d2",
+    "状態": "稼働",
+    "版": 138,
+    "共有": true,
+    "自動参加": true,
+    "起動中": true,
+    "生存": 1796483243.8923979,
+    "窓": [
+      {
+        "id": "b98c31b1-1d09-4fad-8ba1-d5084a09eea0",
+        "有効": true,
+        "番号": 2,
+        "名称": "Code 2",
+        "種別": "code",
+        "provider": "codex_cli",
+        "model": "auto",
+        "会話ID": "50a1fa70-a5c8-4435-85fb-e71b501d0fa5",
+        "実行中": false,
+        "準備済": true
+      },
+      {
+        "id": "e39f7e75-ae60-4e7a-b822-bce4d7107622",
+        "有効": true,
+        "番号": 1,
+        "名称": "Navi 1",
+        "種別": "navi-code",
+        "provider": "codex_cli",
+        "model": "auto",
+        "会話ID": "bd605168-f825-46fd-9207-3e1f63744863",
+        "実行中": false,
+        "準備済": true
+      }
+    ],
+    "依頼": [],
+    "掲示": [],
+    "enabled": false
+  },
+  "stopped": {
+    "ok": true,
+    "状態": "未開始",
+    "起動中": false,
+    "窓": [],
+    "依頼": [],
+    "掲示": [],
+    "self": "b98c31b1-1d09-4fad-8ba1-d5084a09eea0",
+    "enabled": false
+  }
+}

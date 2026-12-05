@@ -55,7 +55,7 @@ async function desktop(platform = 'win32', owned = true, project: string | undef
     setMenu() {} setPosition() {} setBounds() {} setMinimumSize() {} show() {} focus() {} restore() {} minimize() { this.minimized = true; }
     isMaximized() { return this.maximized; } maximize() { this.maximized = true; } unmaximize() { this.maximized = false; }
     setAlwaysOnTop(value: boolean) { this.top = value; } moveTop() { this.raised++; }
-    // 初回演出（frontend_ade/host/scripts/window-opening.cjs）の透明キャンバスと透明度。
+    // 初回演出（frontend_aide/host/scripts/window-opening.cjs）の透明キャンバスと透明度。
     showInactive() {} setOpacity() {} destroy() { this.destroyed = true; }
     getBounds() { return { x: 722, y: 8, width: 476, height: 414 }; }
     isDestroyed() { return this.destroyed; } isMinimized() { return false; } isVisible() { return !this.destroyed; }
@@ -73,14 +73,14 @@ async function desktop(platform = 'win32', owned = true, project: string | undef
     clearTimeout(id: number) { timers.delete(id); },
     require(name: string) {
       if (name === 'node:path') return path;
-      if (name === '../../../frontend_ade/デスクトップ/長押し窓移動.cjs') return {attachNativeWindowMove: (window: any, screen: any, kind: string) => moves.push({window, screen, kind})};
-      if (name === '../../../frontend_ade/デスクトップ/最前面ピン.cjs') return createRequire(import.meta.url)(name);
-      // 窓の高さ変更は ADE 共通処理の責務。ここでは信頼判定と種類・方向の受け渡しだけを確認する。
-      if (name === '../../../frontend_ade/デスクトップ/パネル折り畳み.cjs') return { createPanelCollapse: ({ trustedEvent }: any) => (event: any, collapsed: boolean) => { const record = trustedEvent(event); collapses.push({ window: record?.window, kind: record?.kind, collapsed }); return { ok: !!record }; } };
-      if (name === '../../../frontend_ade/host/scripts/single-instance.cjs') return { 起動ロック: async () => owned ? { close: async () => {} } : null };
+      if (name === '../../../frontend_aide/デスクトップ/長押し窓移動.cjs') return {attachNativeWindowMove: (window: any, screen: any, kind: string) => moves.push({window, screen, kind})};
+      if (name === '../../../frontend_aide/デスクトップ/最前面ピン.cjs') return createRequire(import.meta.url)(name);
+      // 窓の高さ変更は AIDE 共通処理の責務。ここでは信頼判定と種類・方向の受け渡しだけを確認する。
+      if (name === '../../../frontend_aide/デスクトップ/パネル折り畳み.cjs') return { createPanelCollapse: ({ trustedEvent }: any) => (event: any, collapsed: boolean) => { const record = trustedEvent(event); collapses.push({ window: record?.window, kind: record?.kind, collapsed }); return { ok: !!record }; } };
+      if (name === '../../../frontend_aide/host/scripts/single-instance.cjs') return { 起動ロック: async () => owned ? { close: async () => {} } : null };
       // 3本共通のウィンドウ大きさ・初回演出は実物を使う。
       if (name.endsWith('/project-storage.cjs')) return { ...createRequire(import.meta.url)(name), preparePrivateDirectory() {} };
-      if (name.startsWith('../../../frontend_ade/host/scripts/')) return createRequire(import.meta.url)(name);
+      if (name.startsWith('../../../frontend_aide/host/scripts/')) return createRequire(import.meta.url)(name);
       if (name === 'node:url') return url;
       if (name === 'node:fs') return { mkdirSync() {}, writeFileSync(file: string, value: string) { files.set(file, JSON.parse(value)); } };
       if (name === 'node:child_process') return { fork: () => worker, spawn: (...args: any[]) => {
@@ -222,7 +222,7 @@ test('接続中の終了は確認し、キャンセルなら続ける。切断�
   const aidiyRoot = fileURLToPath(new URL('../../../', import.meta.url));
   for (const project of [undefined, '', '/tmp/channel-project-A', '/tmp/channel-project-B']) {
     const f = await desktop('linux', true, project);
-    const expected = path.join(project || aidiyRoot, '_AIDIY', 'aidiy_discord', 'electron');
+    const expected = path.join(path.resolve(project || aidiyRoot), '_AIDIY', 'aidiy_discord', 'electron');
     assert.equal(f.app.paths.get('userData'), expected);
     assert.equal(f.app.paths.get('sessionData'), expected);
   }

@@ -97,13 +97,13 @@ Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8091/core/auth/トーク�
 認証とセッション所有者の照合は `backend_server/internal_api_auth.py` と `core_router/AIコア.py` を確認します。未認証は401、所有者不一致は403とし、CORSや接続元名だけを認証の代わりにしません。TaskTeamの別サービス認証は [内部認証と通常ログイン](./backend_taskteam,内部認証と通常ログイン.md) を参照します。
 
 - クライアント用 JSON は `access_token`、`token_type: "bearer"`、UTC ISO 8601 の `issued_at` / `expires_at`。パスは起動 CWD に依存しない。
-- ローカル Code / Live / Discord / Slack とADE連携Task / Teamは接続・HTTP要求ごとにトークンファイルを再読込する。トークンを URL、ログ、ブラウザー storage、リモート宛先へ流さない。
-- 有効な内部トークンは通常ログインと共通の認証依存で扱い、内部という理由だけのAPI別許可表は設けない。署名・issuer・audience・subject・token_kind・発行時刻・期限・scope形式の検証は維持する。内部主体は `backend_core:code_live` / `ADE 内部連携` として表し、通常利用者やadminを偽装せず、権限IDは空とする。既存のロール条件・セッション所有者照合は共通に適用する。現在利用者APIは内部主体の識別に必要な項目だけを返す。
+- ローカル Code / Live / Discord / Slack とAIDE連携Task / Teamは接続・HTTP要求ごとにトークンファイルを再読込する。トークンを URL、ログ、ブラウザー storage、リモート宛先へ流さない。
+- 有効な内部トークンは通常ログインと共通の認証依存で扱い、内部という理由だけのAPI別許可表は設けない。署名・issuer・audience・subject・token_kind・発行時刻・期限・scope形式の検証は維持する。内部主体は `backend_core:code_live` / `AIDE 内部連携` として表し、通常利用者やadminを偽装せず、権限IDは空とする。既存のロール条件・セッション所有者照合は共通に適用する。現在利用者APIは内部主体の識別に必要な項目だけを返す。
 - Web / Avatar / Diag は通常ログインJWTを使用する。初期化APIも共通認証を使用する。モデル情報の対象セッションとWebSocket接続には認証主体の一致を要求する。同じ通常利用者は再発行JWTでも同じセッションを利用できるが、通常利用者と内部連携のセッションは混用しない。
 - HTTP と Node WebSocket は `Authorization: Bearer ...`。ブラウザー WebSocket は `['aidiy-auth', 'bearer.<JWT>']` のサブプロトコルで渡し、サーバーは認証成功後だけ `aidiy-auth` を選択して accept する。HTTP要求とWS接続時に期限を確認し、接続済みWSのハンドシェイクJWT期限による強制切断はしない。
 - 秘密鍵一覧の原子的保存を先に完了し、クライアント用トークンを後から公開する。後段の保存失敗・ファイル欠落時は、同じ最新世代の保存済みトークンを再公開する。不要な再生成はしない。
 - POSIXでは保存ディレクトリ0700・ファイル0600。WindowsではOS側ACLも管理する。Core/Apps間の競合はOSファイルロックと原子的置換で防ぐ。ログへ鍵・トークン・例外引数を出さない。
-- 全階層の `internal_auth.json`、`internal_auth_keys.json` と対応する非公開一時ファイルは Git・AIバックアップ対象外。汎用ファイル内容取得/更新APIとADEの閲覧経路も拒否する。Git除外は暗号化ではなく、同じOSユーザーのファイルアクセスを禁止するものでもない。
+- 全階層の `internal_auth.json`、`internal_auth_keys.json` と対応する非公開一時ファイルは Git・AIバックアップ対象外。汎用ファイル内容取得/更新APIとAIDEの閲覧経路も拒否する。Git除外は暗号化ではなく、同じOSユーザーのファイルアクセスを禁止するものでもない。
 - `/core/サーバー状態` はログイン前のシアンバー用に公開を維持する。パスワード管理・MFA・全APIの権限再設計はこの変更の対象ではない。
 
 実サービス・実DB・実資格情報を使わない確認:

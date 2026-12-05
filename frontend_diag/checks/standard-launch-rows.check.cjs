@@ -9,14 +9,14 @@ const {readFileSync}=require('node:fs');
 const {render}=require('./ui-components.cjs');
 const value=value=>({value});
 function props(cli=true,online=true,folder='/project'){
- return {online,visible:true,state:{一覧:value(null),フォルダ:value(folder),処理中:value(''),選択中:value(false),通知:value(''),項目:value([{id:'chrome',名前:'Chrome'},{id:'code',名前:'Code'},{id:'ade',名前:'ADE'}]),結果:value({}),読込:async()=>{},利用可能:()=>true,不可理由:()=>''},
+ return {online,visible:true,state:{一覧:value(null),フォルダ:value(folder),処理中:value(''),選択中:value(false),通知:value(''),項目:value([{id:'chrome',名前:'Chrome'},{id:'code',名前:'Code'},{id:'aide',名前:'AIDE'}]),結果:value({}),読込:async()=>{},利用可能:()=>true,不可理由:()=>''},
  cliState:{全項目:value(cli?[{id:'copilot',名前:'Copilot',利用可能:false},{id:'aidiy_pi',名前:'Pi',利用可能:true}]:[]),失敗:value(false),通知:value(''),処理中:value(''),読込:async()=>{}}};
 }
 test('標準ランチャーはアプリと全CLIを別段に保ち、各段の既存順序と未導入表示を維持',async()=>{
  const html=await render('components/アプリ起動/アプリ起動パネル.vue',props());
  assert.equal((html.match(/data-launch-row=/g)||[]).length,2);
  const [app,cli]=html.split('data-launch-row="app"')[1].split('data-launch-row="cli"');
- assert.deepEqual([...app.matchAll(/data-app="([^"]+)"/g)].map(m=>m[1]),['ade','code']);
+ assert.deepEqual([...app.matchAll(/data-app="([^"]+)"/g)].map(m=>m[1]),['aide','code']);
  assert.doesNotMatch(app,/data-cli=/);
  assert.deepEqual([...cli.matchAll(/data-cli="([^"]+)"/g)].map(m=>m[1]),['aidiy_pi','copilot']);
  assert.deepEqual([...cli.matchAll(/data-(?:cli|app)="([^"]+)"/g)].map(m=>m[1]),['aidiy_pi','copilot','chrome']);
@@ -62,7 +62,7 @@ test('標準のプロジェクト欄はラベル・読取専用入力・操作�
 
 test('最大構成はアプリ14件とCLI・外部アプリ13件を別グループで維持する',async()=>{
  const p=props();
- p.state.項目.value=['ade','term','browser','navi','code','live','avatar','task','team','git','memo','cpu','discord','slack','chrome'].map(id=>({id,名前:id}));
+ p.state.項目.value=['aide','term','browser','navi','code','live','avatar','task','team','git','memo','cpu','discord','slack','chrome'].map(id=>({id,名前:id}));
  p.cliState.全項目.value=['aidiy_hermes','aidiy_pi','aidiy_codex','claude','codex','copilot','agy','agy_exe','grok','muse','opencode','vscode'].map(id=>({id,名前:id,利用可能:false}));
  const html=await render('components/アプリ起動/アプリ起動パネル.vue',p);
  const [app,cli]=html.split('data-launch-row="app"')[1].split('data-launch-row="cli"');
