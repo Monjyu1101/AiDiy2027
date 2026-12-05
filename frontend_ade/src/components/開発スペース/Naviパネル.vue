@@ -6,6 +6,7 @@ https://github.com/monjyu1101/AiDiy2027 -->
 <script setup>
 import {h,ref,computed,inject,nextTick,onBeforeUnmount,watch,onMounted} from 'vue';
 import CodePanel from '../コード/コードパネル.vue';
+import ProjectHub from '../コード/エージェントハブ.vue';
 import {runNavigationAutopilot,navigationWait} from './Navi自動運転.js';
 import {DEFAULT_NAVIGATION_GOAL} from './Navi既定値.js';
 import {createNavigationPopupSizer} from './Navi窓サイズ.js';
@@ -57,6 +58,17 @@ const overall=computed(()=>result.value?.overall);
 const checkedAt=computed(()=>{const at=result.value?.checkedAt,text=localDateTimeInput(at).replace('T',' ');return text?{text,iso:new Date(at).toISOString()}:null;});
 const nextItem=computed(()=>result.value?.items.find(item=>item.progress<100));
 const recommendedPrompt=computed(()=>result.value&&nextItem.value?result.value.nextPrompt:'');
+const hubPanel=ref(),hubState=ref({窓:[],依頼:[],状態:'未開始'}),hubSubmitting=ref(false),hubTarget=ref('自動'),hubSubmitted=ref('');
+const hubContext=computed(()=>native&&!props.standalone&&detached.value&&codeBase.value?{instance:props.instance,name:panel.value?.ownerDocument.defaultView?.name}:null);
+const hubPeers=computed(()=>hubState.value.窓.filter(m=>m.id!==hubState.value.self&&m.有効));
+const hubTasks=computed(()=>hubState.value.依頼.filter(t=>t.元===hubState.value.self));
+const hubPending=computed(()=>hubTasks.value.some(t=>!['完了','失敗','取消'].includes(t.状態)));
+const canHubExecute=computed(()=>!!hubContext.value&&hubState.value.状態==='稼働'&&!hubState.value.操作不可&&hubState.value.enabled&&hubPeers.value.length>0&&!hubSubmitting.value&&!hubPending.value&&!busy.value&&!autopilot.value&&!history.value&&matchesResult.value&&!!recommendedPrompt.value&&hubSubmitted.value!==result.value?.requestId);
+async function executeWithHub(){
+ if(!canHubExecute.value)return;hubSubmitting.value=true;
+ try{const current=result.value;if(await hubPanel.value?.diagnosis({requestId:current.requestId,checkedAt:current.checkedAt,target:hubTarget.value}))hubSubmitted.value=current.requestId;}
+ finally{hubSubmitting.value=false;}
+}
 const draftActions=inject('fileDraftActions',null),draftRequest=ref(null),handoffBusy=ref(false),handoffError=ref('');
 // 表示中はこのNavi専用Codeだけへ渡す。準備不足でも外部Code / Liveへ戻さない。
 const embeddedDraftTarget=computed(()=>{
@@ -138,7 +150,7 @@ async function refresh(){
 }
 async function open(){
  visible.value=true;request=new AbortController();void refresh();await nextTick();
- if(!props.standalone){try{await pin();}finally{openingWindow.value=false;emit('opened');}}
+ if(!props.standalone){try{await pin();if(native&&detached.value)await ensureCode();}catch(e){error.value=e.message;}finally{openingWindow.value=false;emit('opened');}}
 }
 let layoutOpening;
 onMounted(()=>{layoutOpening=open();});
@@ -250,7 +262,8 @@ const naviFold=createActivityFoldTone();let autopilotFailed=false;
 const naviActive=computed(()=>routing.value||autopilot.value||!!codePanel.value?.isRunning?.());
 watch(naviActive,value=>naviFold.activity(value,job.value?.status==='failed'||!!error.value||autopilotFailed),{immediate:true});
 watch(panelCollapsed,value=>naviFold.collapsed(value));
-const canAutopilot=computed(()=>!busy.value&&!history.value&&matchesResult.value&&availability.value.available&&overall.value?.progress<100&&!!recommendedPrompt.value);
+watch(()=>hubState.value.enabled,enabled=>{if(enabled)stopAutopilot('HUBへ参加したため自動航行を停止しました。診断後にCode実行を押してください。');});
+const canAutopilot=computed(()=>!hubPending.value&&!hubState.value.enabled&&!busy.value&&!history.value&&matchesResult.value&&availability.value.available&&overall.value?.progress<100&&!!recommendedPrompt.value);
 const codeEndpoint=session=>'/api/navigation/code?instance='+encodeURIComponent(props.instance)+'&session='+encodeURIComponent(session);
 async function ensureCode(){
  if(codeReleaseUncertain)throw Error('Codeを閉じた結果を確認できません。Naviを開き直してください。');
@@ -377,6 +390,7 @@ onBeforeUnmount(()=>{void fetch('/api/navigation?instance='+encodeURIComponent(p
   <DraftHandoffDialog v-if="draftRequest" :request="draftRequest" :load-targets="draftActions.loadTargets" :insert-draft="draftActions.insertDraft" :launch-target="standalone?undefined:draftActions.launchTarget" :empty-hint="standalone?'同じプロジェクトで aidiy_code または aidiy_live を起動してください。':undefined" @close="draftRequest=null" />
   <StatusBar :hide-connection-bar="panelHidden" v-if="standalone" :title="title" :desktop="native" :connected="toolsState.connected" :mode="toolsState.mode" clock-pulse><template #leading><PanelToggle :collapsed="panelCollapsed" :tone="naviFold.tone.value || undefined" :desktop="native" @toggle="panelCollapsed=!panelCollapsed" @hidden="panelHidden=$event" /></template><template #connection-tools><button type="button" class="navigation-code-toggle" :disabled="panelCollapsed" role="switch" :aria-label="codeToggleLabel" :aria-checked="codeOpen" @click="toggleCode">{{codeToggleLabel}}</button></template></StatusBar>
   <header class="navigation-local-header" v-else-if="!detached||!native"><span class="navigation-emblem" aria-hidden="true">◇</span><strong>{{title}}</strong><span class="navigation-header-space"></span><button type="button" class="navigation-code-toggle" role="switch" :aria-label="codeToggleLabel" :aria-checked="codeOpen" @click="toggleCode">{{codeToggleLabel}}</button><button v-if="!detached" aria-label="Naviを別窓にピン留め" title="別窓にピン留め" @click="pin">📌</button><button aria-label="Naviを閉じる" @click="close">×</button></header>
+  <div v-if="hubContext" class="navigation-hub"><ProjectHub ref="hubPanel" :navigation="hubContext" :prompt="recommendedPrompt" @state="hubState=$event" /><span>HUB · {{hubState.状態}}</span></div>
   <div class="component-toolbar navigation-project"><span :title="project?.path">プロジェクト: {{project?.name || project?.path}}</span><nav><small>評価は読取専用</small><button :disabled="busy||autopilot" @click="selectHistory()">＋ 新規</button><button :disabled="busy||autopilot" :aria-expanded="history" @click="toggleHistory">{{history?'戻る':'一覧'}}</button></nav></div>
    <form class="navigation-goal-form" @submit.prevent="navigate()">
     <label :for="instance+'-goal'">目標<small v-if="result?.inferred&&matchesResult">（AIの推測・編集できます）</small></label>
@@ -417,9 +431,10 @@ onBeforeUnmount(()=>{void fetch('/api/navigation?instance='+encodeURIComponent(p
      <span class="navigation-progress" :style="progressStyle(overall.progress)" role="progressbar" aria-label="総合評価" :aria-valuenow="overall.progress" :aria-valuetext="overall.progress+'%（AIの工数比率による加重評価）'" aria-valuemin="0" aria-valuemax="100"><span class="navigation-fill" aria-hidden="true"></span><span class="navigation-disclosure-arrow" aria-hidden="true"></span><span class="navigation-name">総合評価</span><strong>{{overall.progress}}<small>%</small></strong></span>
      </summary><div class="navigation-reasons"><small>AIが見積もった工数比率による総合評価。実測値ではありません。</small><p class="navigation-overall-reason">{{overall.reason}}</p></div></details><p v-if="codeDriving" class="navigation-overall-cruise-status" role="status">自動航行中</p>
     </section>
-    <section v-if="autopilot||(result&&!history)" v-show="!routing||autopilot" class="navigation-next" aria-label="プロンプト(案)"><div class="navigation-prompt-actions"><h2>プロンプト(案)</h2><button v-if="nextItem" class="navigation-handoff" :disabled="!canHandoff" :title="handoffTitle" @click="handoff">Codeへ</button><button v-if="nextItem" :disabled="copying" @click="copy">{{copied?'コピーしました':'コピー'}}</button><button type="button" class="navigation-autopilot-toggle" role="switch" title="Navi Cruise" aria-label="自動航行（Navi Cruise）" :aria-checked="autopilot" :disabled="!autopilot&&(!canAutopilot||!!autopilotController)" @click="toggleAutopilot"><span>自動航行</span> <span class="motion-switch" aria-hidden="true"></span><span class="navigation-autopilot-state" aria-hidden="true">{{autopilot?'オン':'オフ'}}</span></button></div><p v-if="handoffError" class="navigation-copy-error" role="alert">{{handoffError}}</p><p v-if="copyError" class="navigation-copy-error" role="alert">{{copyError}}</p><p class="navigation-prompt"><span v-if="nextItem">{{recommendedPrompt}}</span><span v-else>{{result?.items.length?'全項目が100%です。おすすめの追加作業はありません。':'作業項目がないため、おすすめプロンプトはありません。'}}</span></p></section>
+    <section v-if="autopilot||(result&&!history)" v-show="!routing||autopilot" class="navigation-next" aria-label="プロンプト(案)"><div class="navigation-prompt-actions"><h2>プロンプト(案)</h2><template v-if="hubContext"><select v-model="hubTarget" aria-label="HUBの実行先" :disabled="hubSubmitting||hubPending"><option value="自動">実行先：自動</option><option v-for="m in hubPeers" :key="m.id" :value="m.id">{{m.名称}}</option></select><button :disabled="!canHubExecute" title="診断結果をHUBの仲間へ渡して実行します" @click="executeWithHub">{{hubSubmitting?'受付中…':hubSubmitted===result?.requestId?'依頼済み':'Code実行'}}</button></template><button v-if="nextItem" class="navigation-handoff" :disabled="!canHandoff" :title="handoffTitle" @click="handoff">Codeへ</button><button v-if="nextItem" :disabled="copying" @click="copy">{{copied?'コピーしました':'コピー'}}</button><button type="button" class="navigation-autopilot-toggle" role="switch" title="Navi Cruise" aria-label="自動航行（Navi Cruise）" :aria-checked="autopilot" :disabled="!autopilot&&(!canAutopilot||!!autopilotController)" @click="toggleAutopilot"><span>自動航行</span> <span class="motion-switch" aria-hidden="true"></span><span class="navigation-autopilot-state" aria-hidden="true">{{autopilot?'オン':'オフ'}}</span></button></div><p v-if="handoffError" class="navigation-copy-error" role="alert">{{handoffError}}</p><p v-if="copyError" class="navigation-copy-error" role="alert">{{copyError}}</p><p class="navigation-prompt"><span v-if="nextItem">{{recommendedPrompt}}</span><span v-else>{{result?.items.length?'全項目が100%です。おすすめの追加作業はありません。':'作業項目がないため、おすすめプロンプトはありません。'}}</span></p></section>
 
   <p v-if="autopilotStatus" class="navigation-autopilot-status" role="status" aria-live="polite">{{autopilotStatus}}</p>
+  <section v-if="hubContext&&hubTasks.length" class="navigation-hub-results" aria-label="HUB実行結果"><details v-for="t in hubTasks" :key="t.id"><summary>{{t.状態}} · {{t.本文.slice(0,60)}}</summary><p>{{t.理由}}</p><pre>{{t.結果||'実行結果を待っています。'}}</pre></details></section>
   <aside v-show="codeOpen" class="navigation-code" :class="{driving:codeDriving}" aria-label="Navi専用Code"><p v-if="codeOpening">Codeを準備しています…</p><CodePanel v-if="codeBase" ref="codePanel" :key="codeBase" :base="codeBase" icon="/development/AiDiy.png" embedded hide-status-bar project-notice="Navi制御下です。自動航行オンならここで実行し、完了後に再評価します。評価が3回改善しない場合は停止します。" /></aside>
   <NavigationSceneMenu v-if="sceneAction" :request="sceneRequest" :action="sceneAction" @select="runWithScene" @close="sceneAction=''" />
   <ModalDialog v-if="failureDialog!==null" label="ナビの実行に失敗しました" @close="failureDialog=null">
@@ -567,4 +582,8 @@ onBeforeUnmount(()=>{void fetch('/api/navigation?instance='+encodeURIComponent(p
 
 <style>
 .navigation-evaluation-basis{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;border:0;padding:0;margin:0 0 6px;font-size:12px}.navigation-evaluation-basis legend{float:left;margin-right:12px;padding:0}.navigation-goal-form .navigation-evaluation-basis label{display:inline-flex;align-items:center;gap:4px;font-weight:normal;margin:0}.navigation-evaluation-basis input{margin:0;accent-color:#7de2cf}
+</style>
+
+<style scoped>
+.navigation-hub{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px;flex-wrap:wrap}.navigation-hub-results{padding:6px;overflow:auto;max-height:200px}.navigation-hub-results pre{white-space:pre-wrap;overflow-wrap:anywhere}
 </style>

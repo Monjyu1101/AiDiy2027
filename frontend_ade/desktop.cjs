@@ -166,7 +166,8 @@ function closeServer(server){
  void pending.finally(()=>closing.delete(pending));
 }
 const sessionKey=state=>state.active?`${state.mode}:${state.startedAt}`:'';
-const projectHub=require('./デスクトップ/エージェントハブ.cjs').createProjectHub({windows,trustedEvent,readState,sessionKey});
+const navigationHub=require('./デスクトップ/ナビハブ通信.cjs').createNavigationHubClient();
+const projectHub=require('./デスクトップ/エージェントハブ.cjs').createProjectHub({windows,trustedEvent,readState,sessionKey,navigationRecord:(owner,name)=>panelWindows.dragTarget(owner,name),navigationCode:(instance,session)=>navigationHub.code(instance,session)});
 async function readState(record){return readDevelopmentState(record);}
 function closeChildren(owner){
  const hubClosing=projectHub.end(owner);closing.add(hubClosing);

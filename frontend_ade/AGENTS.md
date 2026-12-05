@@ -11,7 +11,7 @@ ADE / Term / Browser / Navi / Code / Live / Task / Team / CPU は AiDiy の正�
 - ADEのElectron版は「＋ Term」「＋ Code」「＋ Live」で同じプロジェクトの別ウィンドウを開く。Web版は画面内タブ。別窓はADEの利用モード・セッションとの連携を必須とする。「終了」は子窓を閉じて起動画面へ戻す。タイトルバーの×は確認後にADE全体を閉じる。オンライン判定はTermと同じtoolsポートのpingを使う。toolsの接続喪失では作業セッションと子窓を維持し、tools復帰時に再接続する。起動・権限・終了連携はElectronメインプロセスで管理する。
 - ADEの利用開始は手動。利用開始後は Term / Browser / Code / CPU と、Git 管理を確認できたプロジェクトの Git パネルを開ける。オンラインでは Navi / Live / Avatar / Task / Team も使う。Browserはオフラインでも起動・操作でき、AI解析だけtools接続中に有効とする。宇宙表示と文書ビューアは読み取り専用。
 - コンポーネント破棄時は購読、タイマー、描画、マイク、接続を片付ける。
-- Electron版ADEのCode連携は2窓以上の明示オンでエージェントハブを開始する。デスクトップの `エージェントハブ.cjs` が窓と実行を管理し、Toolsの `aidiy_hub_control` がcoredbに保存する。操作と初版の範囲は [エージェントハブ連携](../_AIDIY/knowledge/frontend_ade,エージェントハブ連携.md) を参照。
+- Electron版ADEのCode連携は通常Code・Navi内蔵Codeを合わせて2つ以上でエージェントハブを開始する。HUBボタンは開いているCodeを参加させ、Naviの診断後は「Code実行」を押して仲間へ委任する。診断完了だけでは実行しない。デスクトップの `エージェントハブ.cjs` が窓と実行を管理し、Toolsの `aidiy_hub_control` がcoredbに保存する。操作と初版の範囲は [エージェントハブ連携](../_AIDIY/knowledge/frontend_ade,エージェントハブ連携.md) を参照。
 - 自作ソースには既存の著作権・利用条件の定型文を維持する。第三者ライセンスは配布物へ含める。
 - 実装変更は画面を撮影して確認する。手順はREADMEと `_AIDIY/knowledge/` に記載する。
 

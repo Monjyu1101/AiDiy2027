@@ -52,7 +52,7 @@ const viewerPath=config.kind==='ade'&&location.hash.startsWith('#viewer=')?decod
 const cpuWindow=config.kind==='cpu'||config.kind==='ade'&&location.hash==='#cpu';
 const cpuOpen=ref(false), gitOpen=ref(false), gitAvailable=ref(false), gitFolded=ref(false), gitFrame=ref(null);
 const runningApps=ref([]),projectHub=ref(),hubError=ref('');
-function openProjectHub(){projectHub.value?.open();}
+function openProjectHub(){projectHub.value?.open({start:true});}
 function openCpu(){if(desktop)return openWindow('cpu');cpuOpen.value=true;}
 const browserHeader=location.hash==='#browser-header';
 const browserDraft=location.hash==='#browser-draft'&&!!window.aidiyWindow;
@@ -211,7 +211,7 @@ async function layoutRequest(request){
   }
   return{panels};
 }
-function hubItem(){return{key:'hub',text:hubError.value?'エージェントハブ（エラー）':'エージェントハブ',title:hubError.value||'現在のプロジェクトのエージェントハブを開く',disabled:!!launching.value,run:openProjectHub};}
+function hubItem(){return{key:'hub',text:hubError.value?'HUB（エラー）':'HUB',title:hubError.value||'現在のプロジェクトのエージェントハブを開く',disabled:!!launching.value,run:openProjectHub};}
 const desktopLaunchItems=computed(()=>[
   ...(layoutAvailable.value&&layoutState.value.count===0&&layoutState.value.saved?[layoutItem('load')]:[]),
   {key:'term',text:launchText('term','Term'),title:'ターミナルを別ウィンドウで開く',disabled:!!launching.value,run:()=>openWindow('term')},

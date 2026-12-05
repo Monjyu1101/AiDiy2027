@@ -117,5 +117,18 @@ export async function startDevelopment(project,{kind='ade',linked=false,projectF
  app.server.once('close',()=>{gitPanel?.close();systemMetrics?.close();void navigationSlot?.close();taskTeamProxy?.close();aiSearch.close();navigation.close();fileAnalysis.close();browserAnalysis.close();});
  const close=app.close;app.close=async()=>{gitPanel?.close();await navigationSlot?.close();taskTeamProxy?.close();aiSearch.close();navigation.close();fileAnalysis.close();browserAnalysis.close();await close();};
  Object.defineProperty(app,'hubCode',{get:()=>codeServer?.hub});
+ // 起動元とElectronの専用IPCだけから呼ぶ。renderer向けHTTPへは公開しない。
+ app.navigationHub=async({instance,session,method,data})=>{
+  const verify=()=>{const state=connection.state();if(kind!=='ade'||!state.active||state.mode!=='online'||String(state.startedAt)!==session||!/^navi-[1-9][0-9]{0,5}$/.test(instance))throw Error('Naviの利用セッションが変わりました。');};
+  verify();
+  if(method==='diagnosis'){const value=await navigation.get(instance);verify();return value;}
+  const hub=await panels.codeHub(instance);verify();
+  if(method==='state')return hub.state();
+  if(method==='hold'&&typeof data==='boolean')return hub.hold(data);
+  if(method==='run'&&data&&typeof data==='object')return hub.run(data);
+  if(method==='stop')return hub.stop();
+  if(method==='deliver'&&typeof data?.id==='string'&&typeof data.text==='string')return hub.deliver(data.id,data.text,data.conversation);
+  throw Error('NaviのHUB操作が不正です。');
+ };
  return app;
 }

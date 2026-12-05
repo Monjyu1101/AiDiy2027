@@ -6,17 +6,18 @@ const {homedir}=require('node:os');
 const {join}=require('node:path');
 const {pathToFileURL}=require('node:url');
 
-function createProjectHub({windows,trustedEvent,readState,sessionKey,request=fetch,
+function createProjectHub({windows,trustedEvent,readState,sessionKey,request=fetch,navigationRecord=()=>null,navigationCode,
  tokenReader=()=>readFile(join(homedir(),'.aidiy/security/project_hub.token'),'utf8'),
  targetResolver=async project=>(await import(pathToFileURL(join(__dirname,'../ファイル機能/ai-search.mjs')).href)).toolsTarget(project),
  pollMs=1000,stateCacheMs=pollMs?750:0,now=()=>performance.now()}){
  const sessions=new Map();let closed=false;
- const codeRecords=owner=>[...windows.values()].filter(r=>r.owner===owner&&r.kind==='code'&&!r.window.isDestroyed());
+ const codeFor=r=>r?.hubNavigation?.code||r?.server?.hubCode;
+ const codeRecords=owner=>[...windows.values()].filter(r=>r.owner===owner&&(r.kind==='code'||r.kind==='panel-navigation'&&r.hubNavigation?.key===r.linkKey)&&!r.window.isDestroyed());
  function entry(owner,key){
   let s=sessions.get(owner);
   if(!s||s.key!==key){
    if(s)void finish(s);
-   s={owner,key,id:randomUUID(),members:new Map(),outbox:[],running:new Map(),claims:new Map(),cancels:new Set(),
+   s={owner,key,id:randomUUID(),members:new Map(),outbox:[],running:new Map(),claims:new Map(),cancels:new Set(),stops:new Set(),
     snapshot:{状態:'未開始',窓:[],依頼:[],掲示:[]},tail:Promise.resolve(),lastSync:-Infinity,controlRevision:0};
    sessions.set(owner,s);
   }
@@ -32,22 +33,30 @@ function createProjectHub({windows,trustedEvent,readState,sessionKey,request=fet
   return result;
  }
  function serialize(s,work){const next=s.tail.then(work);s.tail=next.catch(()=>{});return next;}
+ function stopCode(s,r){
+  let pending;
+  try{pending=Promise.resolve(codeFor(r)?.stop());}catch(error){pending=Promise.reject(error);}
+  const tracked=pending.catch(error=>{s.stopError=error.message;}).finally(()=>s.stops.delete(tracked));s.stops.add(tracked);
+ }
  function localStop(s,id){
+  s.stopError='';
   if(id){
    const selected=new Set([id]);
    for(let i=0;i<4;i++)for(const t of s.snapshot.依頼)if(selected.has(t.親))selected.add(t.id);
    for(const [member,t] of s.running)if(selected.has(t.id)){
-    const record=[...s.members].find(([,m])=>m.id===member)?.[0];record?.server?.hubCode?.stop();
+    const record=[...s.members].find(([,m])=>m.id===member)?.[0];stopCode(s,record);
    }
    s.cancels.add(id);
   }else{
    s.controlRevision++;
    s.stopPending=true;
    for(const m of s.members.values())m.有効=false;
-   for(const r of codeRecords(s.owner))r.server?.hubCode?.stop();
+   for(const r of codeRecords(s.owner))stopCode(s,r);
   }
  }
  async function controls(s){
+  await Promise.all([...s.stops]);if(s.stopError)throw Error('Codeの停止を確認できません: '+s.stopError);
+  if(!s.started){s.stopPending=false;s.cancels.clear();return;}
   if(s.stopPending){s.snapshot=await call(s,'全停止');s.stopPending=false;s.cancels.clear();}
   for(const id of s.cancels){s.snapshot=await call(s,'取消',{id});s.cancels.delete(id);}
  }
@@ -70,6 +79,7 @@ function createProjectHub({windows,trustedEvent,readState,sessionKey,request=fet
  }
  async function sync(s){
   if(closed||s.closing)return;
+  const syncRevision=s.controlRevision;
   const state=await readState(s.owner);
   if(!state.active||sessionKey(state)!==s.key){await finish(s);throw Error('ADEの利用状態が変わりました。');}
   // 既存のエージェントハブは専用APIの応答で生存を確認する。別のpingの遅延で止めない。
@@ -77,36 +87,39 @@ function createProjectHub({windows,trustedEvent,readState,sessionKey,request=fet
   s.project=state.project.path;s.target=await targetResolver(s.project);
   if(s.closing||closed)return;
   const records=codeRecords(s.owner);
-  const members=records.map(r=>{
+  const members=await Promise.all(records.map(async r=>{
    let m=s.members.get(r);if(!m){m={id:randomUUID(),有効:false};s.members.set(r,m);}
-   return{...m,番号:r.slot+1,...(r.server?.hubCode?.state()||{準備済:false,実行中:false})};
-  });
+   const navi=r.hubNavigation,number=navi?Number(navi.instance.slice(5)):r.slot+1;
+   return{...m,番号:number,名称:navi?'Navi '+number+' / Code':'Code '+number,種別:navi?'navi-code':'code',...(await codeFor(r)?.state()||{準備済:false,実行中:false})};
+  }));
+  if(s.controlRevision!==syncRevision)return;
   if(!s.started&&members.filter(m=>m.有効).length<2){s.snapshot={状態:'未開始',窓:members,依頼:[],掲示:[]};return;}
   if(s.started&&!s.snapshot.操作不可)await controls(s);
+  if(s.controlRevision!==syncRevision)return;
   s.snapshot=await call(s,'同期',{窓:members});s.started=s.snapshot.状態!=='未開始';
   if(s.snapshot.操作不可){s.stopPending=false;s.cancels.clear();return;}
   await controls(s);
   await reconcileClaims(s);
   await flush(s); // Tools再起動後も、相関した実終了の報告は確定できる。
-  if(s.snapshot.状態==='復旧確認'||s.closing||closed)return;
+  if(s.snapshot.状態==='復旧確認'||s.closing||closed||s.controlRevision!==syncRevision)return;
   for(const r of records){
-   const m=s.members.get(r),code=r.server?.hubCode;if(!code)continue;
+   const m=s.members.get(r),code=codeFor(r);if(!code)continue;
    const owned=s.snapshot.依頼.filter(t=>t.宛先===m.id&&!['完了','失敗','取消'].includes(t.状態));
-   code.hold(owned.length>0||s.claims.has(m.id));
-   if(owned.some(t=>t.状態==='停止中'))code.stop();
+   await code.hold(owned.length>0||s.claims.has(m.id));
+   if(owned.some(t=>t.状態==='停止中'))await code.stop();
    if(m.有効)for(const t of s.snapshot.依頼.filter(t=>!t.親&&t.元===m.id&&!t.配達済&&['完了','失敗','取消'].includes(t.状態))){
-    if(code.deliver(t.配達ID,t.状態+'\n'+t.結果,t.元会話))s.snapshot=await call(s,'配達確認',{id:t.id});
+    if(await code.deliver(t.配達ID,t.状態+'\n'+t.結果,t.元会話))s.snapshot=await call(s,'配達確認',{id:t.id});
    }
    if(s.closing||closed||s.stopPending||s.cancels.size)break;
-   if(s.snapshot.状態!=='稼働'||!m.有効||s.running.has(m.id)||!code.state().準備済)continue;
+   if(s.snapshot.状態!=='稼働'||!m.有効||s.running.has(m.id)||!(await code.state()).準備済)continue;
    const pending=s.claims.get(m.id);
    if(!pending&&!s.snapshot.依頼.some(t=>['順番待ち','子待ち','再開待ち'].includes(t.状態)&&(t.宛先==='自動'||t.宛先===m.id)))continue;
    const claim=pending||{窓:m.id,要求ID:randomUUID(),札:randomBytes(32).toString('base64url')};
-   s.claims.set(m.id,claim);code.hold(true);
+   s.claims.set(m.id,claim);await code.hold(true);
    // 応答喪失時も同じ取得要求と札を再送する。未確認の取得中は手動送信を保留する。
    const t=await call(s,'取得',claim);
    s.claims.delete(m.id);
-   if(!t.id){code.hold(owned.length>0);continue;}
+   if(!t.id){await code.hold(owned.length>0);continue;}
    const {札,...visible}=t;
    s.snapshot.依頼=s.snapshot.依頼.map(item=>item.id===t.id?visible:item);
    if(t.開始不可||s.closing||closed||s.stopPending||s.cancels.size){
@@ -142,16 +155,26 @@ function createProjectHub({windows,trustedEvent,readState,sessionKey,request=fet
  }
  const view=(s,r)=>({ok:true,...s.snapshot,self:s.members.get(r)?.id,enabled:!!s.members.get(r)?.有効});
  async function handle(event,action,value){
-  const r=trustedEvent(event),owner=r?.kind==='ade'?r:r?.owner;
-  if(!owner||owner.kind!=='ade'||!['code','ade'].includes(r.kind))return{ok:false,error:'ADEのCode窓から利用してください。'};
-  const current=sessions.get(owner);
-  const revision=current?.controlRevision;
-  // 停止要求は遅いHTTPや状態照会の待ち行列より先に、ローカルの実行を止める。
-  if(current&&(!r.owner||r.linkKey===current.key)){
-   if(action==='stop')localStop(current);
-   if(action==='cancel'&&typeof value?.id==='string')localStop(current,value.id);
-  }
+  let r=trustedEvent(event);const owner=r?.kind==='ade'?r:r?.owner;
   try{
+   if(action==='navigation'){
+    const input=value;
+    if(r?.kind!=='ade'||!navigationCode||!/^navi-[1-9][0-9]{0,5}$/.test(input?.instance))throw Error('ADEのNaviから利用してください。');
+    r=navigationRecord(owner,input.name);
+    const state=await readState(owner),key=sessionKey(state);
+    if(!r||r.owner!==owner||r.kind!=='panel-navigation'||r.window.isDestroyed()||!key||r.linkKey!==key)throw Error('Naviの利用状態が変わりました。');
+    if(r.hubNavigation&&(r.hubNavigation.instance!==input.instance||r.hubNavigation.key!==key))throw Error('Naviの参加情報が一致しません。');
+    if([...windows.values()].some(other=>other!==r&&other.owner===owner&&!other.window.isDestroyed()&&other.hubNavigation?.instance===input.instance))throw Error('同じNaviのCodeは既に参加しています。');
+    r.hubNavigation??={instance:input.instance,key,code:navigationCode(input.instance,String(state.startedAt))};
+    action=input.action;value=input.value;
+   }
+   if(!owner||owner.kind!=='ade'||!['code','ade','panel-navigation'].includes(r?.kind)||r.kind==='panel-navigation'&&!r.hubNavigation)throw Error('ADEのCode窓から利用してください。');
+   const current=sessions.get(owner),revision=current?.controlRevision;
+   // 停止は同期処理より先に通常CodeとNavi内蔵Codeの双方へ送る。
+   if(current&&(!r.owner||r.linkKey===current.key)){
+    if(action==='stop')localStop(current);
+    if(action==='cancel'&&typeof value?.id==='string')localStop(current,value.id);
+   }
    let s=current;
    if(!s||action!=='state'){
     const state=await readState(owner),key=sessionKey(state);
@@ -160,31 +183,48 @@ function createProjectHub({windows,trustedEvent,readState,sessionKey,request=fet
    }
    if(r!==owner&&r.linkKey!==s.key)throw Error('ADEの利用状態が変わりました。');
    if(action==='state'){await refresh(s);return view(s,r);}
+   const commandRevision=current===s?revision:0;
+   const checkControl=()=>{if(!['stop','cancel'].includes(action)&&commandRevision!==s.controlRevision)throw Error('停止操作より前の要求は取り消しました。');};
    return await serialize(s,async()=>{
     if(s.closing||closed)throw Error('エージェントハブは終了中です。');
-    if(current&&!['stop','cancel'].includes(action)&&revision!==s.controlRevision)throw Error('停止操作より前の要求は取り消しました。');
-    let toggled,previousEnabled;
+    checkControl();
+    let toggled,previousEnabled,previousMembers;
+    if(action==='start'){
+     if(r!==owner)throw Error('HUBはADEから開始してください。');
+     const records=codeRecords(owner);if(records.length<2)throw Error('通常CodeとNavi内蔵Codeを合わせて2つ以上開いてください。');
+     if(!s.started){const states=await Promise.all(records.map(record=>codeFor(record)?.state()));if(states.some(state=>state?.実行中))throw Error('実行中のCodeが終わってからHUBを開始してください。');}
+     checkControl();
+     previousMembers=new Map([...s.members].map(([record,m])=>[record,m.有効]));
+     for(const record of records){let m=s.members.get(record);if(!m){m={id:randomUUID(),有効:false};s.members.set(record,m);}m.有効=true;}
+    }
     if(action==='toggle'){
-     if(r.kind!=='code'||typeof value!=='boolean')throw Error('Codeの連携設定が不正です。');
+     if(!['code','panel-navigation'].includes(r.kind)||typeof value!=='boolean')throw Error('Codeの連携設定が不正です。');
      let m=s.members.get(r);if(!m){m={id:randomUUID(),有効:false};s.members.set(r,m);}
      toggled=m;previousEnabled=m.有効;m.有効=value;
     }
-    try{await sync(s);}catch(error){if(toggled)toggled.有効=previousEnabled;throw error;}
+    try{await sync(s);}catch(error){if(commandRevision===s.controlRevision){if(toggled)toggled.有効=previousEnabled;if(previousMembers)for(const [record,m]of s.members)m.有効=previousMembers.get(record)||false;}throw error;}
+    checkControl();
     if(s.closing)throw Error('ADEの利用状態が変わりました。');
     if(s.snapshot.操作不可&&!['toggle','recover'].includes(action))throw Error('別のADEが所有するエージェントハブは操作できません。');
     const self=s.members.get(r);
     if(action==='recover'){
      await call(s,'復旧確認');s.started=false;s.snapshot={状態:'未開始',窓:[],依頼:[],掲示:[]};s.claims.clear();s.outbox=[];s.stopPending=false;s.cancels.clear();
+    }else if(action==='diagnosis'){
+     if(!r.hubNavigation||!self?.有効)throw Error('NaviのCodeをHUBへ参加させてください。');
+     const diagnosis=await codeFor(r).diagnosis(),result=diagnosis.result;
+     if(!result||result.schemaVersion!==3||result.requestId!==value?.requestId||result.checkedAt!==value.checkedAt||!result.nextPrompt?.trim()||!result.items?.some(item=>item.id===result.nextItemId&&item.progress<100)||diagnosis.job&&(diagnosis.job.status!=='complete'||diagnosis.job.id!==result.requestId))throw Error('最新のNavi診断を完了してからCode実行を押してください。');
+     if(s.closing||commandRevision!==s.controlRevision||r.window.isDestroyed())throw Error('Naviの実行要求は取り消されました。');
+     s.snapshot=await call(s,'依頼',{元:self.id,要求ID:'navi-'+result.requestId,宛先:value.target||'自動',本文:result.nextPrompt,範囲:[{path:'.',mode:'write'}],先行:[],CLI:[]}).then(()=>call(s,'一覧'));
     }else if(action==='request'){
      if(!self?.有効)throw Error('連携をオンにしてください。');
-     s.snapshot=await call(s,'依頼',{元:self.id,会話:r.server?.hubCode?.state().会話ID,要求ID:value.requestId,
+     s.snapshot=await call(s,'依頼',{元:self.id,会話:(await codeFor(r)?.state())?.会話ID,要求ID:value.requestId,
       宛先:value.target||'自動',本文:value.text,範囲:value.scopes,先行:[],CLI:[]}).then(()=>call(s,'一覧'));
     }else if(action==='stop'||action==='cancel'){
      if(!current)localStop(s,action==='cancel'?value.id:undefined);
-     if(s.started)await controls(s);
+     await controls(s);
     }else if(['release','answer'].includes(action)){
      s.snapshot=await call(s,action==='release'?'解放':'掲示',action==='answer'?{id:value.id,種別:'返答',本文:value.text,元:self?.id}:{id:value.id});
-    }else if(action!=='toggle')throw Error('不明な操作です。');
+    }else if(!['toggle','start'].includes(action))throw Error('不明な操作です。');
     s.lastSync=-Infinity;return view(s,r);
    });
   }catch(error){return{ok:false,error:error.message};}

@@ -9,7 +9,7 @@
 // -------------------------------------------------------------------------
 
 // 文書ごとの iframe 内で描画する。Monaco の AMD ローダーや星図のキー操作と分離する。
-// 表示ライブラリは frontend_ide/viewer 自身の node_modules から遅延ロードする。
+// 表示ライブラリは frontend_ade/viewer 自身の node_modules から遅延ロードする。
 const $ = id => document.getElementById(id);
 const content = $('content');
 const documentPage = $('document-page');
@@ -44,7 +44,7 @@ function loadScript(src) {
     };
     script.src = src;
     script.onload = () => finish();
-    script.onerror = () => finish(new Error('表示ライブラリを読み込めません。frontend_ide/viewer のセットアップを実行してください。'));
+    script.onerror = () => finish(new Error('表示ライブラリを読み込めません。frontend_ade/viewer のセットアップを実行してください。'));
     abort.signal.addEventListener('abort', cancel, { once: true });
     document.head.append(script);
   });

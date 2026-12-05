@@ -2,19 +2,21 @@
 Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE for full terms. -->
 <script setup>
 import {ref,computed,watch,nextTick,onMounted,onBeforeUnmount} from 'vue';
-const props=defineProps({prompt:{type:String,default:''},overview:Boolean,panelOnly:Boolean});
-const emit=defineEmits(['draft','error']);
+const props=defineProps({prompt:{type:String,default:''},overview:Boolean,panelOnly:Boolean,navigation:Object});
+const emit=defineEmits(['draft','error','state']);
 const board=ref({窓:[],依頼:[],状態:'未開始'}),actionError=ref(''),connectionError=ref(''),opened=ref(false),busy=ref(false);
 const error=computed(()=>actionError.value||connectionError.value),panel=ref();
 watch(error,value=>emit('error',value),{immediate:true});
-async function open(){opened.value=true;await nextTick();panel.value?.focus();}
-defineExpose({open});
+const api=(action,value)=>window.aidiyWindow.projectHub(props.navigation?'navigation':action,props.navigation?{...props.navigation,action,value}:value);
+watch(board,value=>emit('state',value));
+async function open({start=false}={}){opened.value=true;await nextTick();panel.value?.focus();if(start&&board.value.状態!=='稼働')await act('start');}
+defineExpose({open,diagnosis:value=>act('diagnosis',value)});
 const target=ref('自動'),scope=ref('.'),mode=ref('write'),answers=ref({});
 let timer,disposed=false,requestId;
 async function refresh(){
  if(disposed)return;
  try{
-  const result=await window.aidiyWindow.projectHub('state');
+  const result=await api('state');
   if(disposed)return;
   if(result.ok){board.value=result;connectionError.value='';}else connectionError.value=result.error;
  }catch(e){if(!disposed)connectionError.value=e.message;}
@@ -22,7 +24,7 @@ async function refresh(){
 }
 async function act(action,value){
  if(busy.value)return;busy.value=true;
- try{const result=await window.aidiyWindow.projectHub(action,value);if(!result.ok)throw Error(result.error);board.value=result;actionError.value='';connectionError.value='';return true;}
+ try{const result=await api(action,value);if(!result.ok)throw Error(result.error);board.value=result;actionError.value='';connectionError.value='';return true;}
  catch(e){actionError.value=e.message;}finally{busy.value=false;}
 }
 async function toggle(event){
@@ -36,7 +38,7 @@ async function submit(){
  requestId??=crypto.randomUUID();
  if(await act('request',{requestId,target:target.value,text:props.prompt,scopes:[{path:scope.value,mode:mode.value}]}))requestId=undefined;
 }
-const number=m=>m.番号>0?(m.番号<=20?String.fromCodePoint(0x2460+m.番号-1):String(m.番号)):'—';
+const number=m=>m.名称||(m.番号>0?(m.番号<=20?String.fromCodePoint(0x2460+m.番号-1):String(m.番号)):'—');
 onMounted(()=>{void refresh();});onBeforeUnmount(()=>{disposed=true;clearTimeout(timer);});
 </script>
 <template>
@@ -53,14 +55,14 @@ onMounted(()=>{void refresh();});onBeforeUnmount(()=>{disposed=true;clearTimeout
     <p v-if="error" role="alert">{{error}}</p>
     <p v-if="board.操作不可">別のADEまたは前回のエージェントハブが所有しています。</p>
     <button v-if="board.状態==='復旧確認'||board.復旧可能" :disabled="busy" @click="act('recover')">前回のすべての実行終了を確認してエージェントハブを閉じる</button>
-    <p v-if="board.状態==='未開始'||board.状態==='待機'">連携オンのCodeが2窓以上になると開始します。</p>
+    <p v-if="board.状態==='未開始'||board.状態==='待機'">通常Code・Navi内蔵Codeの参加が2つ以上になると開始します。</p>
     <div class="hub-members"><span v-for="m in board.窓" :key="m.id">{{number(m)}} {{m.provider||'未接続'}} · {{m.有効?(m.実行中?'実行中':'待機'):'連携オフ'}}</span></div>
     <fieldset v-if="!overview"><legend>入力欄の依頼を送る</legend>
      <label>担当 <select v-model="target"><option value="自動">自動割当</option><option v-for="m in board.窓.filter(m=>m.id!==board.self&&m.有効)" :key="m.id" :value="m.id">{{number(m)}} {{m.provider}}</option></select></label>
      <label>範囲 <input v-model="scope" placeholder="frontend_ade/ または ."></label>
      <select v-model="mode" aria-label="操作範囲の権限"><option value="write">書く</option><option value="read">読む</option></select>
      <p class="hub-preview">{{prompt||'Codeの入力欄に依頼を書いてください。'}}</p>
-     <button :disabled="busy||!prompt.trim()||board.状態!=='稼働'||!board.enabled" @click="submit">依頼を登録</button>
+     <button :disabled="busy||!prompt.trim()||board.状態!=='稼働'||board.操作不可||!board.enabled" @click="submit">依頼を登録</button>
     </fieldset>
     <article v-for="t in board.依頼" :key="t.id">
      <strong>{{t.状態}}</strong> <span>{{t.宛先==='自動'?'自動割当待ち':number(board.窓.find(m=>m.id===t.宛先)||{番号:0})}}</span>

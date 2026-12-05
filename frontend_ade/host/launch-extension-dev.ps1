@@ -22,7 +22,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $extensionRoot 'dist/extension.js'))
     Push-Location -LiteralPath $extensionRoot
     try {
         & npm.cmd run compile
-        if ($LASTEXITCODE -ne 0) { throw 'Compile failed. Run npm ci in frontend_ide/host first.' }
+        if ($LASTEXITCODE -ne 0) { throw 'Compile failed. Run npm ci in frontend_ade/host first.' }
     } finally { Pop-Location }
 }
 Write-Host "Project folder: $projectRoot"

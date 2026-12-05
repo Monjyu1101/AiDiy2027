@@ -14,13 +14,14 @@ import {startDevelopment} from '../server.mjs';
 test('Navi Code is isolated from normal Code and every other instance',async()=>{
  let state={active:true,mode:'offline',startedAt:1};const starts=[],closed=[];
  const panels=createPanels('.',()=>state,async(kind,folder,snapshot,{instance})=>{
-  starts.push(instance);return {url:`http://127.0.0.1:12345/token-${starts.length}/`,close:async()=>closed.push(instance)};
+  starts.push(instance);return {hub:{instance},url:`http://127.0.0.1:12345/token-${starts.length}/`,close:async()=>closed.push(instance)};
  });
  try{
   const normal=await panels.open('code');
   const [a,repeated,b]=await Promise.all([panels.open('code','navi-1'),panels.open('code','navi-1'),panels.open('code','navi-2')]);
+  assert.equal((await panels.codeHub('navi-1')).instance,'navi-1');assert.notEqual(await panels.codeHub('navi-1'),await panels.codeHub('navi-2'));
   assert.equal(a,repeated);assert.notEqual(a,b);assert.notEqual(a,normal);assert.deepEqual(starts,['','navi-1','navi-2']);
-  await panels.release('code','navi-1');assert.deepEqual(closed,['navi-1']);
+  await panels.release('code','navi-1');assert.deepEqual(closed,['navi-1']);await assert.rejects(panels.codeHub('navi-1'),/準備/);
   assert.equal(await panels.open('code'),normal);assert.equal(await panels.open('code','navi-2'),b);
   assert.notEqual(await panels.open('code','navi-1'),a);
   await assert.rejects(panels.open('live','navi-1'));await assert.rejects(panels.open('code','../navi-1'));
@@ -40,12 +41,33 @@ test('releasing pending Navi Code cannot resurrect it or close a replacement',as
  await panels.close();assert.deepEqual(closed,['old','new']);
 });
 
+test('ADE起動元は既存Navi CodeのHUB APIだけを中継し、セッション違いと解放後を拒否する',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'navi-hub-host-'));
+ let snapshot={active:true,mode:'online',startedAt:72,connected:true,project:{name:'fixture',path:root}};
+ const connection={state:()=>snapshot,connect:async()=>snapshot,close(){snapshot={...snapshot,active:false};}};
+ const app=await startDevelopment(root,{kind:'ade',connection});
+ const call=(method,data,session='72')=>app.navigationHub({instance:'navi-1',session,method,data});
+ const endpoint=app.url+'api/navigation/code?instance=navi-1&session=72';
+ try{
+  await assert.rejects(call('state'),/準備/);
+  assert.equal((await fetch(endpoint,{method:'POST'})).status,200);
+  const current=await call('state');assert.equal(typeof current.準備済,'boolean');
+  await call('hold',true);await call('hold',false);
+  assert.equal(await call('deliver',{id:'fixture-delivery',text:'検証用の結果'}),true);
+  await assert.rejects(call('state',undefined,'71'),/セッション/);
+  await assert.rejects(call('unknown'),/操作が不正/);
+  assert.equal((await fetch(endpoint,{method:'DELETE'})).status,200);
+  await assert.rejects(call('state'),/準備/);
+ }finally{await app.close();await rm(root,{recursive:true,force:true});}
+});
+
 for(const kind of ['ade','navi'])test(`${kind} Navi Code endpoint enforces instance/session/origin and preserves Code mode guard`,async()=>{
  const root=await mkdtemp(join(tmpdir(),'navi-code-host-'));let app;
  let snapshot={active:true,mode:'offline',startedAt:42,connected:false,project:{name:'fixture',path:root}};
  const connection={state:()=>snapshot,offline:()=>snapshot,connect:async()=>snapshot,close(){snapshot={...snapshot,active:false};}};
  try{
   app=await startDevelopment(root,{kind,offline:true,connection});
+  await assert.rejects(app.navigationHub({instance:'navi-1',session:'42',method:'state'}),/セッション/);
   const config=await fetch(app.url+'development/config').then(r=>r.json());
   const instance=config.navigationInstance||'navi-1';
   const endpoint=`${app.url}api/navigation/code?instance=${instance}&session=42`;

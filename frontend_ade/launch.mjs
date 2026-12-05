@@ -15,6 +15,7 @@ import { projectFolder,useBrowser,electronExecutable } from './viewer/launch-opt
 import { ブラウザで開く, ウィンドウ } from './host/scripts/launch-project.mjs';
 import { spawnDesktop } from './デスクトップ/desktop-process.mjs';
 import projectProfiles from './デスクトップ/project-profile.cjs';
+import {attachNavigationHubServer} from './デスクトップ/ナビハブ通信.cjs';
 const {projectIdentity}=projectProfiles;
 // サーバーとElectronは別のNodeプロセスに所有させ、表示完了後に呼出元へ戻る。
 async function launchDetached(defaultKind,args){
@@ -85,6 +86,7 @@ export async function launch(defaultKind='ade',args=process.argv.slice(2)){
    const env={...process.env,AIDIY_DEVELOPMENT_URL:app.url,AIDIY_DEVELOPMENT_KIND:kind,AIDIY_DEVELOPMENT_PROJECT:project,AIDIY_DEVELOPMENT_PROJECT_FIXED:values['project-fixed']?'1':'0',AIDIY_DEVELOPMENT_CLI_WINDOW:values.cli?'1':'0',AIDIY_DEVELOPMENT_CLI_NAME:cliTitleName(cliLaunch),AIDIY_DEVELOPMENT_NEW_WINDOW:values['new-window']&&kind!=='live'?'1':'0'};delete env.ELECTRON_RUN_AS_NODE;
    let executable;try{executable=electronExecutable();}catch{executable=electronExecutable(new URL('./host/package.json',import.meta.url));}
    desktop=spawnDesktop(executable,[fileURLToPath(new URL('./desktop.cjs',import.meta.url)),'--app',kind],{cwd:project,env,background:launcherChild});
+   if(kind==='ade')attachNavigationHubServer(desktop,request=>app.navigationHub(request));
    const shown=await new Promise((done,reject)=>{const timer=setTimeout(()=>reject(Error('Electronの表示がタイムアウトしました。')),20000);desktop.once('error',error=>{clearTimeout(timer);reject(error);});desktop.once('exit',code=>{clearTimeout(timer);reject(Error(`Electron終了: ${code}`));});desktop.on('message',message=>{if(message?.windowShown===true||message?.existingWindow===true){clearTimeout(timer);done(message);}});});
    if(shown.existingWindow){await stop();notifyReady({existingWindow:true,alreadyRunning:shown.alreadyRunning});console.log(shown.alreadyRunning?'このアプリはすでに起動中です。':'起動済みの画面を前面に表示しました。');return;}
    desktop.once('exit',code=>{if(code)process.exitCode=code;void stop();});

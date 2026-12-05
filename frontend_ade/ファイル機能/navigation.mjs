@@ -249,6 +249,7 @@ export function createNavigationInstances(project,options){
  const instances=new Map();
  return {
   close(){for(const service of instances.values())service.close();instances.clear();},
+  async get(instance){const service=instances.get(instance);if(!service)throw Error('Naviを開いてください。');return service.get();},
   async handle(req,res,url){
    if(url.pathname!=='/api/navigation')return false;
    const id=url.searchParams.get('instance');

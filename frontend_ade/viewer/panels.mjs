@@ -132,5 +132,14 @@ export function createPanels(project, state, launchPanel = launch) {
     socket.on('error', () => proxy.destroy()); socket.on('close', () => proxy.destroy());
     proxy.end();
   }
-  return { open, release, http, upgrade, sync, async close() { disposed = true; clearInterval(timer); await reset(); await Promise.allSettled([...resetting]); } };
+  async function codeHub(instance) {
+    sync();
+    if(disposed||!permitted('code')||!/^navi-[1-9][0-9]{0,5}$/.test(instance))throw Error('NaviのCodeを利用できません。');
+    const id='code:'+instance,pending=entries.get(id);
+    if(!pending)throw Error('NaviのCodeを準備してください。');
+    const entry=await pending;sync();
+    if(disposed||entries.get(id)!==pending||!entry.app.hub)throw Error('NaviのCodeの利用状態が変わりました。');
+    return entry.app.hub;
+  }
+  return { open, release, http, upgrade, sync, codeHub, async close() { disposed = true; clearInterval(timer); await reset(); await Promise.allSettled([...resetting]); } };
 }
