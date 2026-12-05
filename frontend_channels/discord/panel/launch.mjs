@@ -17,8 +17,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { parseArgs } from 'node:util';
-import { programDataDirectory, preparePrivateDirectory } from '../../../frontend_ide/host/scripts/project-storage.cjs';
-import { プロジェクト引数書式, プロジェクトフォルダ決定, ブラウザ自動判定, ブラウザ版表示, ブラウザ版へ切替, ウィンドウ } from '../../../frontend_ide/host/scripts/launch-project.mjs';
+import { programDataDirectory, preparePrivateDirectory } from '../../../frontend_ade/host/scripts/project-storage.cjs';
+import { プロジェクト引数書式, プロジェクトフォルダ決定, ブラウザ自動判定, ブラウザ版表示, ブラウザ版へ切替, ウィンドウ } from '../../../frontend_ade/host/scripts/launch-project.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const usage = `aidiy_discord ${プロジェクト引数書式} [--browser] [--check] [--no-connect]`;

@@ -17,7 +17,7 @@ from task_proc import tasks_db
 class ProjectTests(unittest.TestCase):
     def test_tools_project_resolution_without_mutating_request(self):
         for endpoint in ('aidiy_code_agents/run', 'aidiy_task_agents/submit'):
-            for value in ('../', '../frontend_ide', str(client.PROJECT_ROOT), ''):
+            for value in ('../', '../frontend_ade', str(client.PROJECT_ROOT), ''):
                 payload = {'project_path': value, 'prompt': 'fixture'}
                 with patch.object(client._HTTP, 'open', return_value=io.BytesIO(b'{}')) as send:
                     client.post_json('http://127.0.0.1:8095/' + endpoint, payload)

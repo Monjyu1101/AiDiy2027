@@ -12,7 +12,7 @@ const vm = require('node:vm');
 const { createRequire } = require('node:module');
 const project = path.resolve(__dirname, '..');
 const own = createRequire(path.join(project, 'package.json'));
-const shared = createRequire(path.join(project, '../frontend_ide/package.json'));
+const shared = createRequire(path.join(project, '../frontend_ade/package.json'));
 const dependency = name => { try { return own(name); } catch (error) { if (error.code !== 'MODULE_NOT_FOUND') throw error; return shared(name); } };
 const ts = dependency('typescript'), vue = dependency('vue'), compiler = dependency('@vue/compiler-sfc');
 const mainSource = fs.readFileSync(path.join(project, 'electron/main.ts'), 'utf8');
@@ -34,7 +34,7 @@ function mainFixture({ platform = 'win32', values = [], createFailure = false } 
     app: { on(event, callback) { assert.equal(event, 'before-quit'); quitHandler = callback; } },
     require(id) {
       if (id === 'systeminformation') return si;
-      assert.equal(id, path.resolve(project, '../frontend_ide/aidiy_cpu/systeminformation-cpu.cjs'));
+      assert.equal(id, path.resolve(project, '../frontend_ade/aidiy_cpu/systeminformation-cpu.cjs'));
       return { createSystemInformationCpuMonitor(options) {
         assert.equal(typeof options.getLoad, 'function'); getLoad = options.getLoad; created++;
         if (createFailure) throw Error('cannot create');
@@ -81,7 +81,7 @@ test('Avatar自身のSI currentLoad()を関数として注入し、IPCが直接�
   assert.equal(fixture.read(), null); assert.equal(fixture.counts().siReads, 0);
   assert.deepEqual(await fixture.load(), { currentLoad: 67.25 }); assert.equal(fixture.counts().siReads, 1);
   assert.match(mainSource, /require\('systeminformation'\)/);
-  assert.doesNotMatch(mainSource, /frontend_ide[^\n]*node_modules/);
+  assert.doesNotMatch(mainSource, /frontend_ade[^\n]*node_modules/);
 });
 
 test('Avatar単独セットアップにSIの正確な依存版と公式tarballが記録されている', () => {

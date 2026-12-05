@@ -12,7 +12,7 @@
 - Codex / Antigravity は Streamable HTTP の `/mcp` へ直接接続する。stdio 接続を選ぶクライアント向けの SSE 変換入口は `backend_tools/mcp_stdio.py`
 - 再利用ロジックは `backend_tools/tools_proc/` に置く
 - `tools_main.py` からは `tools_proc.<module>` として import する
-- `tools_main.py` は MCP SDK 2.x の `MCPServer` インスタンスを Starlette の `Mount` で合成し、`tools_main:app` として uvicorn に渡す。Windows では 21 本、Linux / macOS では 20 本
+- `tools_main.py` は MCP SDK 2.x の `MCPServer` インスタンスを Starlette の `Mount` で合成し、`tools_main:app` として uvicorn に渡す。Windows では 22 本、Linux / macOS では 21 本
 
 ## 起動チェックに失敗したMCPの扱い
 

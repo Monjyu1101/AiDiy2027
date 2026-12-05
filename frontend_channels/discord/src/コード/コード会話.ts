@@ -11,8 +11,8 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import type { 起動設定 } from '../../../../frontend_ide/host/src/runner';
-import { コード起動解決, Pi会話引数, コード要求実行 } from '../共通連携/IDE連携';
+import type { 起動設定 } from '../../../../frontend_ade/host/src/runner';
+import { コード起動解決, Pi会話引数, コード要求実行 } from '../共通連携/ADE連携';
 import { Hermes会話引数 } from './Hermesモデル';
 import type { Discord設定 } from '../接続/接続設定';
 

@@ -34,8 +34,8 @@ test('起動（自動接続・--no-connect）は無効なトークンを Electro
       mkdirSync(dirname(target), { recursive: true });
       symlinkSync(join(source, 'node_modules', name), target, 'junction');
     }
-    mkdirSync(join(root, 'frontend_ide'));
-    symlinkSync(join(プロジェクトルート, 'frontend_ide/host'), join(root, 'frontend_ide/host'), 'junction');
+    mkdirSync(join(root, 'frontend_ade'));
+    symlinkSync(join(プロジェクトルート, 'frontend_ade/host'), join(root, 'frontend_ade/host'), 'junction');
     for (const args of [[], ['--connect'], ['--no-connect']]) {
       for (const token of ['', '<', '<secret-placeholder>', 'xapp-secret-placeholder']) {
         writeFileSync(join(root, '_config/AiDiy_key.json'), JSON.stringify({ ...defaults, slack_bot_token: token }));

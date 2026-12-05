@@ -164,7 +164,7 @@ router.push({
 - Vue 3 Composition API / `<script setup lang="ts">` を使い、API項目名はバックエンドと揃える。
 - `qAlert` / `qConfirm` は `@/utils/qAlert` から使い、標準 `alert` / `confirm` を画面ごとに追加しない。
 - `_share`、AiDiy関連部品、`utils`、`api` を変える場合は、Web / Avatar の現存する対応実装を検索し、共有する契約の変更だけを両方へ反映する。画面固有の差分を無条件にコピーしない。
-- Task / Team の画面は `frontend_ide/src/components/タスクチーム/` が所有する。Web / Avatar に旧画面を追加し直さない。
+- Task / Team の画面は `frontend_ade/src/components/タスクチーム/` が所有する。Web / Avatar に旧画面を追加し直さない。
 - CSS のコピーは自動同期されない。共通UIの変更後は両方の型検査と表示を確認する。
 - 認証の保存・遷移は [Pinia Store](./frontend_web,Pinia Storeパターン.md)、[APIクライアント](./frontend_web,frontend_avatar,共通APIクライアントパターン.md)、[JWT認証](./backend_server,frontend_web,frontend_avatar,JWT認証フロー.md) を正本とし、画面へ再実装しない。権限IDは文字列として比較する。
 

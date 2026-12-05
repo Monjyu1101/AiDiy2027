@@ -4,7 +4,7 @@
 // See LICENSE for full terms. Thank you for keeping the rules.
 // https://github.com/monjyu1101/AiDiy2027
 'use strict';
-const {Macメニューを設定:共通メニュー}=require('../../../frontend_ide/host/scripts/MacOS-Menu.cjs');
+const {Macメニューを設定:共通メニュー}=require('../../../frontend_ade/host/scripts/MacOS-Menu.cjs');
 
 const アプリ名='AiDiy 診断';
 

@@ -23,7 +23,7 @@ class LocalGitExclusionTests(unittest.TestCase):
             root = Path(tmp)
             shutil.copyfile(ROOT / '.gitignore', root / '.gitignore')
             subprocess.run(['git', 'init', '-q', str(root)], check=True)
-            paths = ['.git_local/HEAD', 'frontend_ide/.git_local/config',
+            paths = ['.git_local/HEAD', 'frontend_ade/.git_local/config',
                      'nested/project/.git_local/objects/ab/example']
             for name in paths + ['nested/project/source.py']:
                 target = root / name

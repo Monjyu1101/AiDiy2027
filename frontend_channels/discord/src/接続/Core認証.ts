@@ -1,7 +1,7 @@
 // COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
 // Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE for full terms.
 import { setTimeout as delay } from 'node:timers/promises';
-import { internalAuthorization } from '../共通連携/IDE連携';
+import { internalAuthorization } from '../共通連携/ADE連携';
 import { プロジェクトルート } from './接続設定';
 
 /** 設定を解決した配置先だけを参照する。作業フォルダや画面入力から秘密を探索しない。 */

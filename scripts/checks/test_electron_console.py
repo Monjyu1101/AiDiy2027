@@ -95,7 +95,7 @@ class ElectronConsoleTest(unittest.TestCase):
         self.assertEqual(json.loads(result['stdout']), {'console': 0, 'log': '起動ログ'})
 
     def test_code_and_live_start(self):
-        module = load('frontend_ide/host/_start.py')
+        module = load('frontend_ade/host/_start.py')
         for action in (module.start_code, lambda: module.start_live(True)):
             with self.subTest(action=action):
                 self.check_child(module, action)
@@ -104,10 +104,10 @@ class ElectronConsoleTest(unittest.TestCase):
         module = load('frontend_channels/discord/_start.py')
         self.check_child(module, lambda: module.start(True))
 
-    def test_ide_and_term_detached_start(self):
-        module = load('frontend_ide/viewer/_start.py')
+    def test_ade_and_term_detached_start(self):
+        module = load('frontend_ade/viewer/_start.py')
         with tempfile.TemporaryDirectory() as directory, patch.object(module, 'THIS_DIR', Path(directory) / 'viewer'):
-            for kind in ('ide', 'term'):
+            for kind in ('ade', 'term'):
                 with self.subTest(kind=kind):
                     self.check_child(module, lambda: module.start(kind=kind))
 
@@ -156,7 +156,7 @@ class ElectronConsoleTest(unittest.TestCase):
             self.assertTrue(options['creationflags'] & subprocess.CREATE_NO_WINDOW)
 
     def test_viewer_stop_helper(self):
-        module = load('frontend_ide/viewer/_start.py')
+        module = load('frontend_ade/viewer/_start.py')
         with patch.object(module.subprocess, 'run') as run:
             module._stop(Mock(pid=987654321, poll=Mock(return_value=None)))
         self.assertTrue(run.call_args.kwargs['creationflags'] & subprocess.CREATE_NO_WINDOW)
@@ -166,7 +166,7 @@ class PosixLaunchOptionsTest(unittest.TestCase):
     def test_windows_flags_are_not_used_on_mac_or_linux(self):
         for relative, name, args in (
             ('frontend_diag/_start.py', 'start', ()),
-            ('frontend_ide/host/_start.py', 'start_code', ()),
+            ('frontend_ade/host/_start.py', 'start_code', ()),
             ('frontend_channels/discord/_start.py', 'start', ()),
         ):
             module = load(relative)

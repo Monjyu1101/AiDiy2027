@@ -55,7 +55,7 @@ test('Grok の手動操作、Classic のみ、所有元不一致、未確認を�
   assert.match((await inspect('grok-app','未検出')).手動操作.導入,/アプリとしてインストール/);
   assert.match((await inspect('grok-app','OK','PWA')).手動操作.削除,/アンインストール/);
   for(const item of [
-    await inspect('antigravity-ide','OK','IDE','Antigravity Google.Antigravity 1.0'),
+    await inspect('antigravity-ide','OK','ADE','Antigravity Google.Antigravity 1.0'),
     await inspect('chatgpt-app','OK','shell:AppsFolder\\OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0!ChatGPT'),
   ]) { assert.deepEqual(item.操作,[]);assert.ok(item.手動操作.削除); }
   const unknown = await inspect('grok-app','未確認');

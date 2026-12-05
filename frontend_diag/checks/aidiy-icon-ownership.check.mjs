@@ -9,7 +9,7 @@ import {readFile} from 'node:fs/promises';
 import {アプリアイコン} from '../diag/ui/components/アプリ起動/アプリアイコン.mjs';
 import {createHandler} from '../diag/diag_main.mjs';
 const root=new URL('../',import.meta.url),bytes=name=>readFile(new URL(name,root));
-const icons=[...['cpu','navi','term','code','live','ide','task','team','git','browser','avatar','diag','discord','slack'].map(id=>({id,source:`アイコン/AiDiy_${id}.png`,file:`AiDiy_${id}.png`})),...['aidiy_hermes','aidiy_pi','aidiy_codex'].map(id=>({id,source:`CLIアイコン/${id}.png`,file:`CLI_${id}.png`}))];
+const icons=[...['cpu','navi','term','code','live','ade','task','team','git','browser','avatar','diag','discord','slack'].map(id=>({id,source:`アイコン/AiDiy_${id}.png`,file:`AiDiy_${id}.png`})),...['aidiy_hermes','aidiy_pi','aidiy_codex'].map(id=>({id,source:`CLIアイコン/${id}.png`,file:`CLI_${id}.png`}))];
 
 test('AiDiy 17 種は Diag 内の PNG コピーだけで配布を検証できる',async()=>{
  assert.equal(icons.length,17);assert.equal(new Set(icons.map(icon=>icon.id)).size,17);
@@ -23,7 +23,7 @@ test('AiDiy 17 種は Diag 内の PNG コピーだけで配布を検証できる
  }
  for(const name of ['task','team','git','browser'])await assert.rejects(bytes(`diag/ui/components/アプリ起動/アプリアイコン/${name}.svg`),{code:'ENOENT'});
  assert.equal(アプリアイコン.chrome,'Chrome.svg');
- for(const name of ['ui/build.mjs','ui/verify.mjs','diag/ui/style.css'])assert.doesNotMatch((await bytes(name)).toString('utf8').replaceAll('../../frontend_ide/src/components','shared-title-components'),/frontend_(?:ide|channels|avatar)|command_hermes|aidiy-icon-sources|_icons\/AiDiy/,'外部 module の asset を参照しない');
+ for(const name of ['ui/build.mjs','ui/verify.mjs','diag/ui/style.css'])assert.doesNotMatch((await bytes(name)).toString('utf8').replaceAll('../../frontend_ade/src/components','shared-title-components'),/frontend_(?:ade|channels|avatar)|command_hermes|aidiy-icon-sources|_icons\/AiDiy/,'外部 module の asset を参照しない');
 });
 test('AiDiy は固定 PNG 配布のみ、第三者 SVG と認証境界は維持（実待受なし）',async()=>{
  const handler=createHandler({token:'fixture',prefix:'/fixture/',installManagerFactory:()=>({close(){}})});
@@ -31,7 +31,7 @@ test('AiDiy は固定 PNG 配布のみ、第三者 SVG と認証境界は維持�
  try{
   for(const icon of icons){const response=await request(icon.file);assert.equal(response.status,200,icon.id);assert.equal(response.headers['Content-Type'],'image/png');assert.deepEqual(response.body,await bytes('diag/ui/components/アプリ起動/'+icon.source));assert.equal((await request(icon.file.replace(/\.png$/,'.svg'))).status,404);}
   for(const file of ['Chrome.svg','CLI_codex.svg'])assert.equal((await request(file)).status,200);
-  for(const file of ['AiDiy_unknown.png','%2e%2e/frontend_ide/aidiy_code/AiDiy_code.svg'])assert.equal((await request(file)).status,404);
+  for(const file of ['AiDiy_unknown.png','%2e%2e/frontend_ade/aidiy_code/AiDiy_code.svg'])assert.equal((await request(file)).status,404);
   assert.equal((await request('api/status')).status,401);
  }finally{await handler.close();}
 });

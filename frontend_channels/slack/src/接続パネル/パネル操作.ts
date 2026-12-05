@@ -14,7 +14,7 @@ import { basename } from 'node:path';
 import { SlackBot, エラー案内 } from '../接続/Bot接続';
 import { 設定読込, 設定エラー, type Slack設定 } from '../接続/接続設定';
 import { SlackAPIエラー } from '../接続/ネットワーク接続';
-import { コード起動解決 } from '../共通連携/IDE連携';
+import { コード起動解決 } from '../共通連携/ADE連携';
 import { モデル情報取得, type モデル初期情報 } from '../モデル情報/モデル情報';
 import { Hermesモデル候補, Hermesモデル検証, 実行コード名検証, 既定コード名, 対応コード名 } from '../コード/Hermesモデル';
 import { パネル設定保存先, パネル設定読込, パネル設定保存 } from './パネル設定';

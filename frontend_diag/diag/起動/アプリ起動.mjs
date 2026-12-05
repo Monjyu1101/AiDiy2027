@@ -9,18 +9,18 @@ import {join,dirname,isAbsolute,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {randomUUID} from 'node:crypto';
 import appProcesses from '../../../scripts/アプリプロセス.cjs';
-import draftBridge from '../../../frontend_ide/デスクトップ/下書き共有.cjs';
+import draftBridge from '../../../frontend_ade/デスクトップ/下書き共有.cjs';
 import {readConfig,configured} from '../../runtime/model_probe.mjs';
 import {catalog as programCatalog,resolveProgram} from '../診断/probes.mjs';
 import {createPortStatusChecker} from './ポート状態.mjs';
 import {createWebBrowserOpener} from './Webブラウザ.mjs';
 import {createTaskTeamStatus} from './TaskTeam接続.mjs';
-import launchDisplay from '../../../frontend_ide/デスクトップ/起動画面.cjs';
+import launchDisplay from '../../../frontend_ade/デスクトップ/起動画面.cjs';
 
 const ROOT=fileURLToPath(new URL('../../../',import.meta.url));
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const {単一起動部品,単独起動中の部品,起動枠の使用中}=appProcesses;
-export const アプリ一覧=Object.freeze(['avatar','task','team','git','ide','cpu','navi','term','code','live','discord','slack','chrome','browser'].map(id=>Object.freeze({id,名前:({avatar:'Avatar',task:'Task',team:'Team',git:'Git',ide:'IDE',cpu:'CPU',navi:'Navi',term:'Term',code:'Code',live:'Live',discord:'Discord',slack:'Slack',chrome:'Chrome',browser:'aidiy_browser'})[id],単一起動:[...単一起動部品,'avatar','live','discord','slack'].includes(id)})));
+export const アプリ一覧=Object.freeze(['avatar','task','team','git','ade','cpu','navi','term','code','live','discord','slack','chrome','browser'].map(id=>Object.freeze({id,名前:({avatar:'Avatar',task:'Task',team:'Team',git:'Git',ade:'ADE',cpu:'CPU',navi:'Navi',term:'Term',code:'Code',live:'Live',discord:'Discord',slack:'Slack',chrome:'Chrome',browser:'aidiy_browser'})[id],単一起動:[...単一起動部品,'avatar','live','discord','slack'].includes(id)})));
 const execute=(command,args,options={})=>new Promise((resolve,reject)=>execFile(command,args,{encoding:'utf8',windowsHide:true,timeout:10000,maxBuffer:8*1024*1024,...options},(error,stdout)=>error?reject(error):resolve(stdout)));
 
 export const {タスク一覧}=appProcesses;
@@ -30,7 +30,7 @@ export function アプリタスク(id,{command=''}){
  if(/(?:^|\s)(?:--eval|-e|--test)(?:\s|$)/.test(text))return false;
  const entry=path=>new RegExp('(?:^|[\\s"\'])[^\\s"\']*'+path+'(?=[\\s"\']|$)','i').test(text);
  if(id==='avatar')return entry('frontend_avatar/(?:launch\\.mjs|_start\\.py|dist-electron/main\\.js)')||entry('frontend_avatar/node_modules/[^\\s"\']*electron[^\\s"\']*')&&/\s\.\s*$/.test(text);
- if(id==='live')return (entry('frontend_ide/desktop\\.cjs')||entry('frontend_ide/launch\\.mjs'))&&/--app(?:=|\s+)live(?:[\s"']|$)/.test(text)||entry('frontend_ide/(?:host/)?aidiy_live/(?:launch\\.mjs|desktop\\.cjs)');
+ if(id==='live')return (entry('frontend_ade/desktop\\.cjs')||entry('frontend_ade/launch\\.mjs'))&&/--app(?:=|\s+)live(?:[\s"']|$)/.test(text)||entry('frontend_ade/(?:host/)?aidiy_live/(?:launch\\.mjs|desktop\\.cjs)');
  if(id==='discord')return entry('frontend_channels/discord/(?:panel/(?:desktop\\.cjs|launch\\.mjs)|src/(?:web-server|panel-worker|main)\\.ts)');
  if(id==='slack')return entry('frontend_channels/slack/(?:panel/(?:desktop\\.cjs|launch\\.mjs)|src/(?:web-server|panel-worker|main)\\.ts)');
  return false;
@@ -40,12 +40,12 @@ export async function isChromeInstalled({resolveFn=resolveProgram}={}){
  try{return Boolean(await resolveFn((await programCatalog()).find(item=>item.id==='chrome')));}catch{return false;}
 }
 async function defaultGitAvailable(project){
- const {gitAvailable}=(await import('../../../frontend_ide/aidiy_git/リポジトリ.cjs')).default;
+ const {gitAvailable}=(await import('../../../frontend_ade/aidiy_git/リポジトリ.cjs')).default;
  return gitAvailable(project);
 }
 export function createAppLauncher({root=ROOT,spawnFn=spawn,tasks=タスク一覧,appSlotInUse=起動枠の使用中,linkedLiveRunning=draftBridge.linkedLiveRunning,node=process.execPath,pythonCommand,taskTeamStatus,gitAvailable=defaultGitAvailable,chromeInstalled=isChromeInstalled,portStatusFn=createPortStatusChecker(),webBrowserOpenFn=createWebBrowserOpener({portStatusFn}),getLaunchDisplay=async()=>undefined}={}){
  const pending=new Set();
- const gitEntry=join(root,'frontend_ide','aidiy_git','launch.mjs');
+ const gitEntry=join(root,'frontend_ade','aidiy_git','launch.mjs');
  const slackEntry=join(root,'frontend_channels','slack','panel','launch.mjs');
  async function slackAvailability(){try{if((await stat(slackEntry)).isFile())return {利用可能:true,無効理由:'',無効表示:''};}catch{}return {利用可能:false,無効理由:'Slack の起動ファイルが見つかりません。セットアップを確認してください。',無効表示:'未導入'};}
  const checkTaskTeam=taskTeamStatus||createTaskTeamStatus({root});
@@ -113,7 +113,7 @@ export function createAppLauncher({root=ROOT,spawnFn=spawn,tasks=タスク一覧
     let running;
     try{
      running=単一起動部品.includes(id)
-      ?await appSlotInUse(id)||(await 単独起動中の部品(join(root,'frontend_ide'),tasks)).has(id)
+      ?await appSlotInUse(id)||(await 単独起動中の部品(join(root,'frontend_ade'),tasks)).has(id)
       :(id==='live'&&await linkedLiveRunning())||(await tasks()).some(task=>アプリタスク(id,task));
     }catch{throw fail('起動中のタスクを確認できませんでした。もう一度お試しください。',503);}
     if(running)return {起動済み:true,通知:`${app.名前} は起動済みです。`};
@@ -123,7 +123,7 @@ export function createAppLauncher({root=ROOT,spawnFn=spawn,tasks=タスク一覧
    else if(id==='discord')args=[join(root,'frontend_channels','discord','panel','launch.mjs'),'--project',path];
    else if(id==='slack')args=[slackEntry,'--project',path];
    else if(id==='git')args=[gitEntry,'--project',path];
-   else args=[join(root,'frontend_ide','launch.mjs'),'--app',id,'--project',path,...(app.単一起動?[]:['--new-window'])];
+   else args=[join(root,'frontend_ade','launch.mjs'),'--app',id,'--project',path,...(app.単一起動?[]:['--new-window'])];
    const env={...process.env,PYTHONIOENCODING:'utf-8',PYTHONUNBUFFERED:'1'};
    for(const key of Object.keys(env))if(/^(ELECTRON_RUN_AS_NODE|NODE_OPTIONS|NODE_PATH|AIDIY_(?:DIAG_LAUNCHER_CHILD|LAUNCHER_CHILD|DIAG_SETTINGS|DIAG_RUN))$/i.test(key))delete env[key];
    // 前の起動から画面指定を引き継がず、今回のCPUだけにDiagの実画面を渡す。

@@ -48,7 +48,7 @@ AI エージェントは、本書に個別手順や一時的な作業メモを�
 
 Task と Team の旧 `app.py` / `routes.py` / `runtime.py` は統合先へ持ち込みません。root / health、lifespan、再起動監視は `taskteam_proc/` に一元化し、二重初期化や同名 route の衝突を防ぎます。
 
-通常画面のトークンは `taskteam_proc/api_auth.py` が Core の `/core/auth/現在利用者` で検証します。Task / Team サブプロセスと Tools からの内部呼び出しは TaskTeam 専用トークンを使い、IDE 連携起動は Core の内部認証を使います。本文の利用者IDを通常利用者の認証代わりには扱いません。
+通常画面のトークンは `taskteam_proc/api_auth.py` が Core の `/core/auth/現在利用者` で検証します。Task / Team サブプロセスと Tools からの内部呼び出しは TaskTeam 専用トークンを使い、ADE 連携起動は Core の内部認証を使います。本文の利用者IDを通常利用者の認証代わりには扱いません。
 
 ## 統合 lifespan
 
@@ -264,7 +264,7 @@ Task と Team の全 DB モジュールは実行ユーザーの `~/.aidiy/datas/
 - `CODE_BASE_PATH`。
 - `TASK_AI_NAME` / `TASK_AI_MODEL_plan` / `TASK_AI_MODEL_do` / `TASK_AI_MODEL_check`。
 - `TEAM_AI_NAME` / `TEAM_AI_MODEL_plan` / `TEAM_AI_MODEL_do` / `TEAM_AI_MODEL_check`。
-- `PORT_TASKTEAM`。frontend_ide の接続先解決で参照する。サーバーの `taskteam_main.py` / `_start.py` と内部ワーカーの接続先は現行実装では `8093` 固定。
+- `PORT_TASKTEAM`。frontend_ade の接続先解決で参照する。サーバーの `taskteam_main.py` / `_start.py` と内部ワーカーの接続先は現行実装では `8093` 固定。
 
 Task が AI へ渡すプロンプトの定型部は `_config/AiDiy_task__context.json` に外だししています。
 無ければ `task_sub/sub_context.py` が初回実行時にひな形を書き出し、あればその内容を使います
@@ -380,8 +380,8 @@ Task ID と Team 依頼IDが同じ文字列になる連携があるため、Task
 
 ## フロントエンドと MCP からの利用
 
-- 操作画面は `frontend_ide` の単独アプリ `aidiy_task` / `aidiy_team` と IDE 連携起動版です。共通 Vue 画面は `frontend_ide/src/components/タスクチーム/` にあります。
-- `frontend_ide/タスクチーム/api-proxy.mjs` が `/taskteam-api/task/*` / `/taskteam-api/team/*` を同じ TaskTeam サーバーへ転送します。共通の `taskClient` / `teamClient` はこの proxy を使います。
+- 操作画面は `frontend_ade` の単独アプリ `aidiy_task` / `aidiy_team` と ADE 連携起動版です。共通 Vue 画面は `frontend_ade/src/components/タスクチーム/` にあります。
+- `frontend_ade/タスクチーム/api-proxy.mjs` が `/taskteam-api/task/*` / `/taskteam-api/team/*` を同じ TaskTeam サーバーへ転送します。共通の `taskClient` / `teamClient` はこの proxy を使います。
 - 現行の `frontend_web` / `frontend_avatar` の Vite proxy に `/task` / `/team` はありません。
 - `backend_tools/tools_proc/task_agents.py` と `team_agents.py` も同じ 8093 の統合サーバーへ接続します。
 - Team のサブプロセスが Task API を呼ぶ場合も、`/team` と `/task` の両方を 8093 で使用します。

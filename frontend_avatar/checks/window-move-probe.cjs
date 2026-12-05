@@ -12,7 +12,7 @@ const path=require('node:path');
 const vm=require('node:vm');
 const electron=require('electron');
 const {app,BrowserWindow}=electron;
-const {holdMove,checkNativeControls,probeBackground,until}=require('../../frontend_ide/checks/window-move-probe.cjs');
+const {holdMove,checkNativeControls,probeBackground,until}=require('../../frontend_ade/checks/window-move-probe.cjs');
 app.setPath('userData',process.env.AVATAR_MOVE_PROFILE);
 app.setPath('sessionData',process.env.AVATAR_MOVE_PROFILE);
 app.disableHardwareAcceleration();

@@ -13,8 +13,8 @@
 各フォルダの `_cleanup.py` を import し、不要なキャッシュ・ビルド成果物・
 仮想環境などを対話的に一括削除します。クリーンアップを実行する場合は、削除開始前に
 全常駐サービス（Discord Bot を含む）を各フォルダの `_start.py` が公開する `kill_ports()` で停止し、
-Code / Live / Term / IDE の単独実行と tools の MCP 接続プロセスも強制終了・確認します。
-setup / start の Code / IDE / Discord 継続方針とは異なります。ルート固有の
+Code / Live / Term / ADE の単独実行と tools の MCP 接続プロセスも強制終了・確認します。
+setup / start の Code / ADE / Discord 継続方針とは異なります。ルート固有の
 処理（全階層の temp / _temp / .temp / tmp / test / _test / .test とルート .aidiy_backup の削除、グローバル npm ツールの
 アンインストール）のみこのスクリプトが直接担当し、フォルダ固有の処理は
 各フォルダの `_cleanup.py` に委譲します。
@@ -29,7 +29,7 @@ setup / start の Code / IDE / Discord 継続方針とは異なります。ル�
 - frontend_avatar/_cleanup.py  cleanup(choices)
 - command_hermes/_cleanup.py   cleanup(choices)（ランチャー/PATH も解除）
 - command_pi/_cleanup.py       cleanup(choices)（ランチャー/PATH 解除・依存物削除）
-- frontend_ide/_cleanup.py   cleanup(choices)（IDE群の拡張・ランチャー・依存物・共通UIを解除）
+- frontend_ade/_cleanup.py   cleanup(choices)（ADE群の拡張・ランチャー・依存物・共通UIを解除）
 - frontend_channels/discord/_cleanup.py / slack/_cleanup.py cleanup(choices)
   （Channels の1項目で両 Bot の停止確認・依存物削除）
 
@@ -240,11 +240,11 @@ SERVICE_CLEANUP_TARGETS = (
         "フロントエンド(Avatar)",
         ("フロントエンド(Avatar)",),
     ),
-    ("ide", "frontend_ide/viewer", "フロントエンド(IDE)", ("フロントエンド(IDE)",)),
-    ("ide", "frontend_ide/aidiy_term", "フロントエンド(term)", ("フロントエンド(term)",)),
-    ("ide", "frontend_ide/aidiy_navi", "フロントエンド(Navi)", ("フロントエンド(navi)", "フロントエンド(Navigator)")),
-    ("ide", "frontend_ide/aidiy_git", "フロントエンド(Git)", ("フロントエンド(git)",)),
-    ("ide", "frontend_ide/aidiy_cpu", "フロントエンド(cpu)", ("フロントエンド(cpu)",)),
+    ("ade", "frontend_ade/viewer", "フロントエンド(ADE)", ("フロントエンド(ADE)",)),
+    ("ade", "frontend_ade/aidiy_term", "フロントエンド(term)", ("フロントエンド(term)",)),
+    ("ade", "frontend_ade/aidiy_navi", "フロントエンド(Navi)", ("フロントエンド(navi)", "フロントエンド(Navigator)")),
+    ("ade", "frontend_ade/aidiy_git", "フロントエンド(Git)", ("フロントエンド(git)",)),
+    ("ade", "frontend_ade/aidiy_cpu", "フロントエンド(cpu)", ("フロントエンド(cpu)",)),
     ("channels", "frontend_channels/discord", "フロントエンド(Discord)", ("フロントエンド(Discord)",)),
     ("channels", "frontend_channels/slack", "フロントエンド(Slack)", ("フロントエンド(Slack)",)),
 )
@@ -254,7 +254,7 @@ CHANNEL_FOLDERS = ("frontend_channels/discord", "frontend_channels/slack")
 # `_start.py` / `_cleanup.py` を import するフォルダ（= `__pycache__` が生成される）。
 IMPORT_CACHE_FOLDERS = tuple(
     folder for _choice_key, folder, _description, _service_names in SERVICE_CLEANUP_TARGETS
-) + ("frontend_diag", BACKEND_HERMES_PATH, COMMAND_PI_PATH, "frontend_ide", "frontend_ide/host")
+) + ("frontend_diag", BACKEND_HERMES_PATH, COMMAND_PI_PATH, "frontend_ade", "frontend_ade/host")
 
 # フォルダ別 `_cleanup.py` の担当外になる、ルート側の Python キャッシュ。
 ROOT_CACHE_SCAN_PATHS = ("scripts",)
@@ -268,9 +268,9 @@ def cleanup_stop_request(choices: dict, services: list[str] | None = None):
         services = [
             service_name
             for _choice_key, _folder, _description, service_names in SERVICE_CLEANUP_TARGETS
-            if _folder not in ("frontend_ide/aidiy_term", "frontend_ide/viewer", *CHANNEL_FOLDERS)
+            if _folder not in ("frontend_ade/aidiy_term", "frontend_ade/viewer", *CHANNEL_FOLDERS)
             for service_name in service_names
-        ] + ["バックエンド(Diag)", "フロントエンド(term)", "フロントエンド(code)", "フロントエンド(live)", "フロントエンド(IDE)", "フロントエンド(Discord)", "フロントエンド(Slack)"]
+        ] + ["バックエンド(Diag)", "フロントエンド(term)", "フロントエンド(code)", "フロントエンド(live)", "フロントエンド(ADE)", "フロントエンド(Discord)", "フロントエンド(Slack)"]
     payload = {
         "owner_pid": os.getpid(),
         "services": services,
@@ -314,7 +314,7 @@ def stop_all_services(
     1 件失敗しても残りの停止は続け、最後に `strict` なら RuntimeError、そうでなければ
     警告だけ出して False を返す。`keep_code` なら aidiy_code の単独実行とその配下
     （hermes が使う tools の MCP 接続など）は止めず、aidiy_live は停止対象とする。
-    `keep_dev` / `keep_discord` は互換オプションで、Term・IDE / Discord 本体とその配下も停止しない。
+    `keep_dev` / `keep_discord` は互換オプションで、Term・ADE / Discord 本体とその配下も停止しない。
     keep_diag=True は Diag を維持する互換オプション。全体cleanupはkeep_diag=Falseで停止する。
     """
     _ = choices  # 呼び出し側との互換性を維持する。停止対象は常に全サービス。
@@ -341,7 +341,7 @@ def stop_all_services(
         run_stop("Memo", lambda: _load_folder_module("frontend_diag").stop_memo_processes())
 
     for _choice_key, folder, description, _service_names in SERVICE_CLEANUP_TARGETS:
-        if folder in ("frontend_ide/aidiy_term", "frontend_ide/aidiy_cpu", "frontend_ide/viewer", *CHANNEL_FOLDERS):
+        if folder in ("frontend_ade/aidiy_term", "frontend_ade/aidiy_cpu", "frontend_ade/viewer", *CHANNEL_FOLDERS):
             continue
         print_info(f"{description} の既存プロセスを停止します")
         run_stop(description, lambda folder=folder: _load_folder_start_module(folder).kill_ports())
@@ -350,21 +350,21 @@ def stop_all_services(
         print_info("フロントエンド(term) は継続します")
     else:
         print_info("フロントエンド(term) の既存プロセスを停止します")
-        run_stop("Term の単独実行", lambda: _load_folder_start_module("frontend_ide/aidiy_term").kill_ports())
+        run_stop("Term の単独実行", lambda: _load_folder_start_module("frontend_ade/aidiy_term").kill_ports())
     print_info("フロントエンド(cpu) の既存プロセスを停止します")
-    run_stop("CPU の単独実行", lambda: _load_folder_start_module("frontend_ide/aidiy_cpu").kill_ports())
+    run_stop("CPU の単独実行", lambda: _load_folder_start_module("frontend_ade/aidiy_cpu").kill_ports())
     if keep_code:
         # aidiy_live は通常 core 無しに動作できないため、core と一緒に止めてよい。
         print_info("フロントエンド(Code / Live) aidiy_code は継続します")
         print_info("フロントエンド(Code / Live) Live 実行を停止します")
-        run_stop("Live の単独実行", lambda: _load_folder_start_module("frontend_ide/host").kill_ports("live"))
+        run_stop("Live の単独実行", lambda: _load_folder_start_module("frontend_ade/host").kill_ports("live"))
     else:
         print_info("フロントエンド(Code / Live) の Code / Live 単独実行を停止します")
         run_stop(
             "Code / Live の単独実行",
-            lambda: _load_folder_module("frontend_ide/host").stop_standalone_processes(),
+            lambda: _load_folder_module("frontend_ade/host").stop_standalone_processes(),
         )
-    for folder, description, keep in (("frontend_ide/viewer", "フロントエンド(IDE)", keep_dev),
+    for folder, description, keep in (("frontend_ade/viewer", "フロントエンド(ADE)", keep_dev),
                                       ("frontend_channels/discord", "フロントエンド(Discord)", keep_discord),
                                       ("frontend_channels/slack", "フロントエンド(Slack)", keep_discord)):
         if keep:
@@ -377,10 +377,10 @@ def stop_all_services(
         try:
             protected_pids: set[int] = set()
             if keep_code:
-                protected_pids.update(_load_folder_start_module("frontend_ide/host").process_tree_pids("code"))
+                protected_pids.update(_load_folder_start_module("frontend_ade/host").process_tree_pids("code"))
             if keep_dev:
-                protected_pids.update(_load_folder_start_module("frontend_ide/aidiy_term").process_tree_pids())
-                protected_pids.update(_load_folder_start_module("frontend_ide/viewer").process_tree_pids())
+                protected_pids.update(_load_folder_start_module("frontend_ade/aidiy_term").process_tree_pids())
+                protected_pids.update(_load_folder_start_module("frontend_ade/viewer").process_tree_pids())
             if keep_discord:
                 protected_pids.update(_load_folder_start_module("frontend_channels/discord").process_tree_pids())
                 protected_pids.update(_load_folder_start_module("frontend_channels/slack").process_tree_pids())
@@ -694,7 +694,7 @@ def collect_cleanup_choices(base_dir: Path, auto: bool = False) -> dict | None:
 
     print_header("クリーンアップ内容の選択")
     print_info("最初に実行項目をまとめて選択してください。処理はまとめて一括実行されます。")
-    print_info("削除開始前に、この配置先の AiDiy サービス・単独実行を停止します（Code / IDE も対象）。")
+    print_info("削除開始前に、この配置先の AiDiy サービス・単独実行を停止します（Code / ADE も対象）。")
     print_info(f"全階層の {TEMP_TARGET_LABEL} はフォルダ選択に関係なく、最後にまとめて削除します（ダウンロード済みモデルを含む）。")
     print_info("Cargo.toml と同じ階層の Rust ビルド成果物（target）も、最後にまとめて削除します。")
 
@@ -718,7 +718,7 @@ def collect_cleanup_choices(base_dir: Path, auto: bool = False) -> dict | None:
         "web":            False,
         "avatar":         False,
         "hermes":         False,
-        "ide":            False,
+        "ade":            False,
         "channels":       False,
         "hermes_envs":    {},
         "hermes_temp":    None,
@@ -799,7 +799,7 @@ def collect_cleanup_choices(base_dir: Path, auto: bool = False) -> dict | None:
                 f"  {COMMAND_PI_PATH} の依存物（node_modules / 生成モデルデータ）を削除しますか？", default="y",
             )
 
-    choices["ide"] = ask_yes_no("IDE群(IDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU)をクリーンアップしますか？", default="y")
+    choices["ade"] = ask_yes_no("ADE群(ADE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU)をクリーンアップしますか？", default="y")
     choices["channels"] = ask_yes_no("Channels (Discord / Slack)をクリーンアップしますか？", default="y")
 
     return choices
@@ -911,11 +911,11 @@ def execute_cleanup(base_dir: Path, choices: dict) -> bool:
     print_info("Electron と Rust/Codex の共有キャッシュ（~/.aidiy/cache）は保持します")
 
     print()
-    if choices.get("ide"):
-        if not _run_folder_cleanup("frontend_ide", choices):
-            cleanup_errors.append("IDE群(IDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU)")
+    if choices.get("ade"):
+        if not _run_folder_cleanup("frontend_ade", choices):
+            cleanup_errors.append("ADE群(ADE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU)")
     else:
-        print_info("IDE群(IDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU)のクリーンアップをスキップしました")
+        print_info("ADE群(ADE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU)のクリーンアップをスキップしました")
 
     print()
     cleanup_errors.extend(cleanup_channels(choices))
@@ -979,7 +979,7 @@ def main(argv=None):
     print_info("  7. フロントエンド(Avatar)")
     print_info("  8. コマンド(hermes)")
     print_info("  9. コマンド(pi)")
-    print_info(" 10. IDE群(IDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU)")
+    print_info(" 10. ADE群(ADE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU)")
     print_info(" 11. Channels (Discord / Slack)")
     print_info(f" 12. 全階層の {TEMP_TARGET_LABEL} フォルダ（最後にまとめて削除）")
     print()

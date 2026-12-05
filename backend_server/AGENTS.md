@@ -74,7 +74,7 @@ AI エージェントは、本書に個別手順や一時的な作業メモを�
 | `apps_crud/日誌DB.py` | Apps 専用の日誌 DB を初期化（`apps_models/T日誌.py` の独立した metadata を使用） |
 | `deps.py` | 認証 dependency |
 | `auth.py` / `auth_keyring.py` | 通常 JWT の生成・検証、Core の通常 / 内部認証鍵の永続化・更新 |
-| `internal_auth.py` | IDE などの内部連携用トークンの発行・検証 |
+| `internal_auth.py` | ADE などの内部連携用トークンの発行・検証 |
 | `internal_api_auth.py` / `internal_file_access.py` | Code / Live 連携 API だけの認証境界と、単独 Avatar のファイル操作を所有セッションのプロジェクトへ限定する処理 |
 | `list_controls.py` | 一覧 API 共通の件数上限（1000 件）・無効データ表示の判定 |
 | `会話履歴パス.py` / `会話履歴参照.py` / `会話履歴記録.py` | 会話履歴のプロジェクト識別パス、次入力予測用の読み取り専用参照、MCP からの共通会話履歴記録（DB・テーブルは作成しない） |
@@ -117,6 +117,7 @@ Apps:
 ## DB と初期化
 
 現行 DB ファイル名の正本は `scripts/業務DB.json` です。
+Code間連携の `Aハブ_管理`・`Aハブ_窓`・`Aハブ_依頼`・`Aハブ_確保`・`Aハブ_掲示` もCore DBに保存する。共通DDLは `scripts/エージェントハブ.sql`、処理の所有元は `backend_tools/tools_proc/project_hub.py`。
 `create_all()` は新規テーブル作成には効きますが、既存テーブルのカラム追加・削除・型変更には効きません。
 
 破壊的なスキーマ変更では該当 DB のファイル名を日付版に更新します。起動時は新規テーブル作成と初期データ投入に留め、既存 DB の削除・構造変換は行いません。判断と確認方法は `_AIDIY/knowledge` の手順を参照してください。
@@ -137,7 +138,7 @@ Apps:
 
 通常のログインは JWT を使い、`deps.get_現在利用者` が DB の利用者を取得します。
 `auth_keyring.CoreKeyring` が通常用と内部連携用の別々の署名鍵を永続管理し、Core 起動時に有効な鍵を再利用して定期更新します。Apps は鍵の生成・更新をせず、検証側として利用します。
-IDE 内部連携のトークンは通常利用者とは別のサービス主体として扱い、DB の `admin` へ置き換えません。
+ADE 内部連携のトークンは通常利用者とは別のサービス主体として扱い、DB の `admin` へ置き換えません。
 
 ## A保護
 

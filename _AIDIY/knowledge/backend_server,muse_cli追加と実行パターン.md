@@ -81,7 +81,7 @@ Muse Code サブスクリプションの資格情報は Muse Code クライア�
 | `AIコア/AIセッション管理.py` / `core_router/AIコア.py` / `conf/conf_json.py` | `CODE_MUSE_CLI_MODEL`（既定 `same`）・`TASK選択肢` フォールバック |
 | `frontend_diag/diag/モデル情報/` | `muse_models.mjs`・`models_info.mjs`・Hermes / Navi / 予測の候補 |
 | `command_hermes` / `command_pi` / `command_codex` | `muse-cli` / `muse_cli` 区分の CLI 委譲 |
-| 各フロントの `AI設定再起動.vue` ・ IDE の Code / Navi / AIタスク | `CODE_MODEL_KEYS` と候補 |
+| 各フロントの `AI設定再起動.vue` ・ ADE の Code / Navi / AIタスク | `CODE_MODEL_KEYS` と候補 |
 | `scripts/cli_bat/_muse_cli.bat` | 手動起動用ランチャ |
 
 ## 確認方法

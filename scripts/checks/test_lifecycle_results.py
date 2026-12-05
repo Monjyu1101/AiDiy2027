@@ -74,9 +74,9 @@ class LifecycleResultsTests(unittest.TestCase):
     def test_root_aggregates_every_module_and_auxiliary_failure(self):
         functions = ('stop_all_services', 'cleanup_backup', 'uninstall_global_npm_tools', '_run_folder_cleanup',
                      'remove_launcher_path', 'cleanup_temp_directories', '_remove_folder_import_cache', '_remove_root_python_caches')
-        choices = dict.fromkeys(('diag', 'npm_uninstall', 'local', 'tools', 'backend', 'taskteam', 'web', 'avatar', 'hermes', 'ide', 'channels'), True)
+        choices = dict.fromkeys(('diag', 'npm_uninstall', 'local', 'tools', 'backend', 'taskteam', 'web', 'avatar', 'hermes', 'ade', 'channels'), True)
         modules = ('frontend_diag', 'backend_local', 'backend_tools', 'backend_server', 'backend_taskteam',
-                   'frontend_web', 'frontend_avatar', 'command_hermes', 'frontend_ide', 'frontend_channels/discord', 'frontend_channels/slack')
+                   'frontend_web', 'frontend_avatar', 'command_hermes', 'frontend_ade', 'frontend_channels/discord', 'frontend_channels/slack')
         cases = [(None, None)] + [('_run_folder_cleanup', name) for name in modules] + [(name, None) for name in functions if name not in ('stop_all_services', '_run_folder_cleanup')]
         for failure, folder in cases:
             with self.subTest(failure=failure, folder=folder), contextlib.ExitStack() as stack:

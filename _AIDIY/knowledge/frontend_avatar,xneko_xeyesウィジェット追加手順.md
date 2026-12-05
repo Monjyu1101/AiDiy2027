@@ -100,7 +100,7 @@ IPC を呼ぶ箇所は optional chaining にし、戻り値がない場合の We
 - Electron では renderer だけでウィンドウ外カーソルを追えないため、main process 側で `screen.getCursorScreenPoint()` と対象 `BrowserWindow.getBounds()` を返す。
 - `window:get-pointer-snapshot` の `role` / `bounds` / `mouse` / `insideWindow` とステージの矩形からローカル座標へ変換する。CPU使用率は `system:get-cpu-usage` で取得する。
 - Web ではステージ内の `pointermove` を使う。画面外は追えない前提にする。
-- ElectronのCPUは全OSで `systeminformation@5.33.19` の `currentLoad()` を使う。Avatar自身のpackage依存から読み、`getLoad: () => si.currentLoad()` をCPU画面と共有する `frontend_ide/aidiy_cpu/systeminformation-cpu.cjs` へ渡す。IDEのnode_modulesへは依存しない。main processは最初のIPCでmonitorを遅延作成し、`read()?.cpu` をそのまま返す。
+- ElectronのCPUは全OSで `systeminformation@5.33.19` の `currentLoad()` を使う。Avatar自身のpackage依存から読み、`getLoad: () => si.currentLoad()` をCPU画面と共有する `frontend_ade/aidiy_cpu/systeminformation-cpu.cjs` へ渡す。ADEのnode_modulesへは依存しない。main processは最初のIPCでmonitorを遅延作成し、`read()?.cpu` をそのまま返す。
 - 採取は約1秒周期、500ms IPCは最新値の読込だけ。SIの初回呼出しは内部で約500msの基準更新・差分採取を行うため、返された `currentLoad` を有効値として使う。採取済み百分率を500ms/1秒などの周期比やコア数で割り直さない。暖機・失敗・未取得は `null`、実測0%は有効な数値。Avatar終了時は `close()` で解放する。
 - 独自のWindows Time/Utility選択や非Windows `os.cpus()` 差分処理へは切り替えない。SI自身は内部でOSカウンターを読むので、この方式への変更だけでTask Managerとの一致や実機の精度を確定しない。通常WebにはOS計測IPCを追加しない。
 - xeyesは500ms間隔、12枠（約6秒）の平均と色変化を維持する。1秒標本を2回読む場合も縮小せず同じ率として扱う。欠損は `null` の枠として進めて平均から除外し、最新枠が未取得なら数値を「—」、棒を空白にする。目の色は直前の状態を保ち、復帰時は直近12枠の有効値平均へ戻る。6秒以上前の値を欠損期間の後まで平均に残さない。
@@ -130,4 +130,4 @@ IPC を呼ぶ箇所は optional chaining にし、戻り値がない場合の We
 4. Electron と Web の両方で、IPC 不在時に Term エラーが出ないことを確認する。
 5. アニメーションや interval が画面切替後に残らないことを DevTools で確認する。
 
-CPUの隔離試験はリポジトリ直下で `node --test frontend_avatar/checks/xeyes-cpu.test.cjs`。実際のmain/preload/Vueを使い、Windows/非Windowsの分岐、nullと0%、欠損・復帰、12枠平均、500ms予定、終了・破棄をmockで確認する。Avatarの依存物が未配置でも、導入済みのfrontend_ideのVue/TypeScriptがあればコンパイル試験に利用する。これは本番実行時の依存解決を変更せず、通常の `npm run type-check` やWindows実機の数値・色の確認を代替しない。
+CPUの隔離試験はリポジトリ直下で `node --test frontend_avatar/checks/xeyes-cpu.test.cjs`。実際のmain/preload/Vueを使い、Windows/非Windowsの分岐、nullと0%、欠損・復帰、12枠平均、500ms予定、終了・破棄をmockで確認する。Avatarの依存物が未配置でも、導入済みのfrontend_adeのVue/TypeScriptがあればコンパイル試験に利用する。これは本番実行時の依存解決を変更せず、通常の `npm run type-check` やWindows実機の数値・色の確認を代替しない。

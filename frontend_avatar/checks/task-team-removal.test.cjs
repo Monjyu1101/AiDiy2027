@@ -20,5 +20,5 @@ test('Avatar preserves its 3D core dependencies and standalone screens remain av
   assert.ok(pkg.dependencies.three);
   assert.ok(pkg.dependencies['@pixiv/three-vrm']);
   assert.equal(pkg.dependencies.mermaid, undefined);
-  for (const kind of ['task', 'team']) assert.ok(fs.existsSync(path.join(root, '../frontend_ide', `aidiy_${kind}`)));
+  for (const kind of ['task', 'team']) assert.ok(fs.existsSync(path.join(root, '../frontend_ade', `aidiy_${kind}`)));
 });

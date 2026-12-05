@@ -186,10 +186,10 @@ class LocalBackupTests(unittest.TestCase):
             self.assertEqual(self.snapshot()[0], "skipped")
 
     def test_aidiy_wildcard_excludes_directories_not_regular_files(self):
-        excluded = {'_AIDIY/aidiy_custom/record.md', 'nested/_AIDIY/aidiy_ide_extra/record.md',
+        excluded = {'_AIDIY/aidiy_custom/record.md', 'nested/_AIDIY/aidiy_ade_extra/record.md',
                     '_AIDIY/aidiy_/record.md'}
         included = {'_AIDIY/knowledge/guide.md', '_AIDIY/histories/entry.md', '_AIDIY/aidiy_note.md',
-                    '_AIDIY/knowledge/aidiy_custom/guide.md', 'frontend_ide/aidiy_custom/source.py'}
+                    '_AIDIY/knowledge/aidiy_custom/guide.md', 'frontend_ade/aidiy_custom/source.py'}
         for relative in included | excluded:
             target = self.root / relative
             target.parent.mkdir(parents=True, exist_ok=True)

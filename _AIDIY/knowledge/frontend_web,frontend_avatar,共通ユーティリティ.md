@@ -97,7 +97,7 @@ const color = await qColorPicker('#ff0000', '色を選択')
 ## AI 会話表示とメッセージ入力の文字サイズ
 
 - 会話本文とストリーム本文は `11px`、メッセージ入力欄は `12px` に揃える。
-- Web / Avatar の対象は `AIチャット.vue`、`AIコード.vue`、`AIイメージ.vue`。Task / Team は `frontend_ide/src/components/タスクチーム/`、VS Code / 単独 Code / Live は `frontend_ide/src/components/コード/`・`ライブ/` と `共通表示/会話表示.css` を確認する。撤去済みのhost/mediaのCSSを編集しない。
+- Web / Avatar の対象は `AIチャット.vue`、`AIコード.vue`、`AIイメージ.vue`。Task / Team は `frontend_ade/src/components/タスクチーム/`、VS Code / 単独 Code / Live は `frontend_ade/src/components/コード/`・`ライブ/` と `共通表示/会話表示.css` を確認する。撤去済みのhost/mediaのCSSを編集しない。
 - Web / Avatar の入力欄は通常 `12px` とし、高さ上限に達した `.at-limit` 状態では従来どおり `8px` へ縮小する。
 - VS Code テーマの基本文字サイズを継承させず、会話本文と入力欄に上記サイズを明示する。文字送りカーソルは本文のサイズを継承する。
 
@@ -131,7 +131,7 @@ const color = await qColorPicker('#ff0000', '色を選択')
 | `api/websocket.ts` | 同一インターフェース、実装に若干の差異あり |
 | Webの `components/_share/*.vue` とAvatarの `_share/*.vue`（現存する対応部品） | ほぼ同一 |
 
-Task／Teamは `frontend_ide/src/components/タスクチーム/` が所有します。Web／Avatar内の旧実装は撤去済みで、上記のコピー同期対象には含めません。
+Task／Teamは `frontend_ade/src/components/タスクチーム/` が所有します。Web／Avatar内の旧実装は撤去済みで、上記のコピー同期対象には含めません。
 
 コンポーネントは `<template>` だけでなく **`<style scoped>` も両方に書く**こと。
 scoped CSS は片方に入れても他方へ波及しないため、見た目だけ片側に残る差異が生まれやすい。

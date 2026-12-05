@@ -4,12 +4,12 @@
 // See LICENSE for full terms. Thank you for keeping the rules.
 // https://github.com/monjyu1101/AiDiy2027
 'use strict';
-const {pinLevel}=require('../../../frontend_ide/デスクトップ/最前面ピン.cjs');
+const {pinLevel}=require('../../../frontend_ade/デスクトップ/最前面ピン.cjs');
 const {表示切替基準を作成}=require('./表示切替位置.cjs');
 // 名前上端: 中央アイコン中心(64px)+回転枠の外側(48px)。CSS の .micro-project と合わせる。
 const 閉じた幅=128,開いた幅=320,名前上端=112;
 const {円周配置}=require('../ui/components/アプリ起動/円周配置.cjs');
-const {createCodeDrag}=require('../../../frontend_ide/デスクトップ/code-drag.cjs');
+const {createCodeDrag}=require('../../../frontend_ade/デスクトップ/code-drag.cjs');
 function マイクロ表示を作成(window,{screen,pins,位置=表示切替基準を作成(screen)}={}){
  let saved,expanded=false,timer,busy=false,generation=0,ignored=false,foldedBounds,expandedBounds;
  // closed 後は BrowserWindow.webContents の取得自体が失敗するため、生存中に保持する。

@@ -12,7 +12,7 @@
 
 Node.js のバージョンと使用クライアント（標準 `http/https`、組込み `fetch`、Undici、SDK）の設定を区別する。`HTTP_PROXY` が存在するだけで全クライアントが従うとは限らない。標準 HTTP の `proxyEnv` は Node.js 24.5.0 / 22.21.0 以降の機能で、global agent で使う場合は `NODE_USE_ENV_PROXY=1` 等の有効化条件がある。個別 agent / dispatcher を使う処理にも適用されたか実通信で確かめる。[Node.js 公式 HTTP ドキュメント](https://nodejs.org/api/http.html#built-in-proxy-support)
 
-OS のプロキシ画面、PAC / 自動検出、ブラウザの設定と、実行プロセスが継承した環境変数は別物。ターミナル、Electron、サービス、IDE、子プロセスで環境が異なる場合がある。OS 設定や資格情報を診断コードから書き換えず、対象プロセスに変数があるかを値を表示せず確認する。
+OS のプロキシ画面、PAC / 自動検出、ブラウザの設定と、実行プロセスが継承した環境変数は別物。ターミナル、Electron、サービス、ADE、子プロセスで環境が異なる場合がある。OS 設定や資格情報を診断コードから書き換えず、対象プロセスに変数があるかを値を表示せず確認する。
 
 ## AiDiy の明示的な経路規則
 

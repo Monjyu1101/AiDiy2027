@@ -1,0 +1,131 @@
+# COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
+# Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE for full terms.
+"""エージェントハブの認証付きHTTPと、番に限定したMCP。"""
+import importlib.util
+import secrets
+import asyncio
+import threading
+from pathlib import Path
+
+from fastapi import APIRouter, HTTPException, Request
+from tools_proc.project_hub import エージェントハブ
+
+NAME = "aidiy_hub_control"
+DESCRIPTION = "Code間の非同期委任。実行時に渡されたプロジェクトと札が必須。子へ依頼したら待ち続けず番を終える。"
+_service = None
+_service_lock = threading.Lock()
+
+
+def _create_service():
+    path = Path(__file__).resolve().parents[2] / "backend_server" / "aidiy_security.py"
+    spec = importlib.util.spec_from_file_location("hub_security", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    paths_spec = importlib.util.spec_from_file_location("hub_database_paths", path.parent / "database_paths.py")
+    paths = importlib.util.module_from_spec(paths_spec)
+    paths_spec.loader.exec_module(paths)
+    return エージェントハブ(paths.database_path("core"), module.依頼保護検査)
+
+
+def service():
+    global _service
+    # MCPの複数スレッドによる初回同時呼出しでも、復旧処理を一度だけ実行する。
+    with _service_lock:
+        if _service is None:
+            _service = _create_service()
+        return _service
+
+
+def auth_token():
+    path = Path.home() / ".aidiy/security/project_hub.token"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with path.open("x", encoding="utf-8") as stream:
+            stream.write(secrets.token_urlsafe(48))
+        path.chmod(0o600)
+    except FileExistsError:
+        pass
+    token = path.read_text(encoding="utf-8").strip()
+    if len(token) < 32:
+        raise ValueError("エージェントハブの認証ファイルが不正です。")
+    return token
+
+
+def create_router():
+    router = APIRouter()
+
+    @router.post("/aidiy_hub_control/control")
+    async def control(request: Request):
+        expected = "Bearer " + auth_token()
+        if request.headers.get("origin") or not secrets.compare_digest(request.headers.get("authorization", ""), expected):
+            raise HTTPException(401, "エージェントハブの認証が必要です。")
+        raw = bytearray()
+        async for chunk in request.stream():
+            raw.extend(chunk)
+            if len(raw) > 1024 * 1024:
+                raise HTTPException(413, "要求が長すぎます。")
+        try:
+            import json
+            data = json.loads(raw)
+            return await asyncio.to_thread(service().操作, data["project"], data["owner"], data["operation"], data.get("data"))
+        except (ValueError, KeyError, TypeError) as error:
+            raise HTTPException(409, str(error)) from None
+
+    return router
+
+
+def register_tools(mcp):
+    def call(project, ticket, op, data=None):
+        if not ticket:
+            raise ValueError("この番の札が必要です。")
+        return service().操作(project, None, op, data, ticket=ticket)
+
+    @mcp.tool()
+    def hub_members(project: str, ticket: str) -> dict:
+        """連携窓、CLI、状態、範囲を確認する。"""
+        result = call(project, ticket, "一覧")
+        return {"窓": result["窓"], "状態": result["状態"]}
+
+    @mcp.tool()
+    def hub_capabilities(project: str, ticket: str) -> dict:
+        """現在の窓のCLI・モデル・接続状態・空き状況。未確認の能力は推測しない。"""
+        result = call(project, ticket, "一覧")
+        return {"窓": result["窓"], "状態": result["状態"]}
+
+    @mcp.tool()
+    def hub_plan(project: str, ticket: str, request_id: str, tasks: list[dict]) -> dict:
+        """仕事を一括委任。各仕事はkey,text,target(省略時自動),scopes,providers,after(先行key一覧)。循環・不正な計画は全件拒否。受付後は番を終える。"""
+        return call(project, ticket, "計画", {"要求ID": request_id, "仕事": tasks})
+
+    @mcp.tool()
+    def hub_request(project: str, ticket: str, request_id: str, text: str, target: str = "自動",
+                    scopes: list[dict] | None = None, dependencies: list[str] | None = None,
+                    providers: list[str] | None = None) -> dict:
+        """別の窓へ非同期委任。request_idは再送時も同じ値。scopesはpathとmode(read/write)。投稿後は番を終える。"""
+        return call(project, ticket, "依頼", {"要求ID": request_id, "本文": text, "宛先": target,
+                                            "範囲": scopes, "先行": dependencies or [], "CLI": providers or []})
+
+    @mcp.tool()
+    def hub_status(project: str, ticket: str) -> dict:
+        """依頼の状態と結果を確認する。"""
+        return call(project, ticket, "一覧")
+
+    @mcp.tool()
+    def hub_cancel(project: str, ticket: str, task_id: str) -> dict:
+        """自分が出した依頼と子孫を取消する。"""
+        return call(project, ticket, "取消", {"id": task_id})
+
+    @mcp.tool()
+    def hub_claim(project: str, ticket: str, scopes: list[dict]) -> dict:
+        """範囲追加を即時判定。確保できない場合は待たずに番を終える。"""
+        return call(project, ticket, "範囲追加", {"範囲": scopes})
+
+    @mcp.tool()
+    def hub_post(project: str, ticket: str, text: str, kind: str = "連絡", task_id: str = "") -> dict:
+        """連絡・質問・返答を掲示する。質問したら番を終える。"""
+        return call(project, ticket, "掲示", {"本文": text, "種別": kind, "id": task_id})
+
+    @mcp.tool()
+    def hub_read(project: str, ticket: str) -> dict:
+        """掲示と依頼履歴を読む。"""
+        return call(project, ticket, "一覧")

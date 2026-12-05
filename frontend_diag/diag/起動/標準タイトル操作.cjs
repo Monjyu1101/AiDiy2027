@@ -5,7 +5,7 @@
 // https://github.com/monjyu1101/AiDiy2027
 'use strict';
 const {randomUUID}=require('node:crypto');
-const {setWindowBounds}=require('../../../frontend_ide/デスクトップ/全画面横断.cjs');
+const {setWindowBounds}=require('../../../frontend_ade/デスクトップ/全画面横断.cjs');
 // 透明なアイコン表示と窓を共用するため、標準タイトルだけ同じ最大化状態で扱う。
 // IPCやrenderer指定座標は追加せず、mainが受け取った入力とscreenのDIP座標を使う。
 function 標準タイトル対象(x,y){

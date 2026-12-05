@@ -35,8 +35,8 @@ test('単独起動・自動接続は無効なトークンを Electron 起動前�
       mkdirSync(dirname(target), { recursive: true });
       symlinkSync(join(source, 'node_modules', name), target, 'junction');
     }
-    mkdirSync(join(root, 'frontend_ide'));
-    symlinkSync(join(プロジェクトルート, 'frontend_ide/host'), join(root, 'frontend_ide/host'), 'junction');
+    mkdirSync(join(root, 'frontend_ade'));
+    symlinkSync(join(プロジェクトルート, 'frontend_ade/host'), join(root, 'frontend_ade/host'), 'junction');
     for (const args of [[], ['--connect'], ['--wait', '--connect']]) {
       for (const token of ['', '<', '<secret-placeholder>', '>']) {
         writeFileSync(join(root, '_config/AiDiy_key.json'), JSON.stringify({ ...defaults, discord_bot_token: token }));

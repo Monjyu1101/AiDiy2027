@@ -19,7 +19,7 @@ import { Hermesモデル検証, コード名検証, 既定コード名 } from '.
 
 // パネルの保存は1ファイル（プロジェクト/_AIDIY/aidiy_discord/aidiy_discord.json）。このファイルがあれば起動時に自動接続する。
 // Slack 版の aidiy_slack.json と同じ作りで、code_name / code_model に加えて音声会話（live / live_models）も持つ。
-const { programDataDirectory, projectRoot } = createRequire(import.meta.url)('../../../../frontend_ide/host/scripts/project-storage.cjs') as {
+const { programDataDirectory, projectRoot } = createRequire(import.meta.url)('../../../../frontend_ade/host/scripts/project-storage.cjs') as {
   programDataDirectory: (project: string, programName: string, aidiyRoot: string) => string;
   projectRoot: (project: string, aidiyRoot: string) => string;
 };

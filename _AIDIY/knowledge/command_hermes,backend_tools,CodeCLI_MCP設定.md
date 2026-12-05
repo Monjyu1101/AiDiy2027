@@ -52,7 +52,7 @@ enabled = true
 
 ## Muse Code の登録と接続を確認する
 
-1. リポジトリ直下で `python _setup.py` を実行する。「Tools のセットアップを実行しますか？」と「Tools: MCP 設定を各クライアントのグローバル設定へ書き込みますか？」の両方で `y` を選ぶ。Windows は21件、Linux / macOS は Windows 専用の `aidiy_windows_control` を除く20件が登録対象。
+1. リポジトリ直下で `python _setup.py` を実行する。「Tools のセットアップを実行しますか？」と「Tools: MCP 設定を各クライアントのグローバル設定へ書き込みますか？」の両方で `y` を選ぶ。Windows は22件、Linux / macOS は Windows 専用の `aidiy_windows_control` を除く21件が登録対象。
 2. 新しいターミナルで `muse mcp list --user --json` を実行する。`servers` 配列のうち、名前が `aidiy_` で始まる項目を確認する。たとえば `aidiy_sqlite` の URL は `http://127.0.0.1:8095/aidiy_sqlite/mcp`。Muse の出力では接続方式が `type: "streamable-http"`、任意接続が `required: false` と表示される。プロジェクトの設定も含めた有効な一覧は、そのフォルダで `muse mcp list --json` を実行すると確認できる。
 3. 実際の接続を試すときは `backend_tools` を起動し、Muse の新しい対話セッションで「`aidiy_notification_sounds` の `list_notification_sounds` を `scene=plane` で実行して」と依頼する。ツールの実行結果に通知音の一覧が返れば、Muse から Tools への呼び出しまで確認できる。Navi・予測の読み取り専用モードでは MCP は無効になる。
 

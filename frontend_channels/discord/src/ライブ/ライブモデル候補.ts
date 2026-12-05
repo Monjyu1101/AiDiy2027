@@ -12,7 +12,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { LiveCatalog } from '../../../../frontend_ide/host/aidiy_live/src/model-catalog';
+import type { LiveCatalog } from '../../../../frontend_ade/host/aidiy_live/src/model-catalog';
 import { プロジェクトルート, 設定エラー } from '../接続/接続設定';
 
 export function ライブ候補読込(directory = join(プロジェクトルート, '_config')): LiveCatalog {

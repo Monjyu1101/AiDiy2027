@@ -1,5 +1,5 @@
 {
-  "package-lock.json": "836bbd78cbbab443f668660ea2c3ded19f9577ddd8103f423c4387e1a9ad7e5a",
+  "package-lock.json": "cd56a017594deb3b062a91637d2340f1db385e70171a0ed169e61646053da02c",
   "package.json": "fcb98127180ebfa382e25a8a67953987933c47cfa951fca7e8caa50c1732f6e5",
   "panel/AiDiy.png": "3b580e91b8e91a2accd55675c07f2b2b8c3c9cf85677da804ef6b74ae8267042",
   "panel/AiDiy_slack.png": "3ad4201ea8da4c3770bae87f7e15028fc7242abfa505a1adcfde9ce09ac35dd4",
@@ -8,7 +8,7 @@
   "panel/components/接続/パネル状態.js": "c28488dc0dec10dd7dedfd5e3725fbd1999a962a06a1df9c3705d5d97bf14d40",
   "panel/components/接続/接続パネル.vue": "aefa95c8af77ed88315162fad9f6f89457c8dafa7e381034018cf30cba05687b",
   "panel/components/接続/機能切替.vue": "2d9a368fef8e11b98cff072ade805e175eeb9beb0e4c0b5f12cbba889acf975b",
-  "panel/components/接続/逃げるマーク.vue": "5a1e8974766d2dcec020eb830ffd4510f286a7ce2b75118ad5dd6ad310aefa15",
+  "panel/components/接続/逃げるマーク.vue": "59cc88e54aba28cd5fcd9d116b4550780ef3fc7a9a8805242309bf7e63ab0fd0",
   "panel/index.html": "3dc10b8a20cd588e1f4a76473ae4d991988a75d41500614ae53b118b4e85f855",
   "panel/main.js": "bc9b7ea29c435bf7e1beacbb15091a0b272447e787e614509610831952b54c21",
   "panel/style.css": "e5a8e5edda53fb58e29a63d08f8ca43c90704c5ad7b05f8b1dfc050d59d13328",

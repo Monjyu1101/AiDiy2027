@@ -12,7 +12,7 @@
 
 import { 設定読込 } from './接続/接続設定';
 import type { DiscordBot } from './接続/Bot接続';
-import { コード起動解決 } from './共通連携/IDE連携';
+import { コード起動解決 } from './共通連携/ADE連携';
 import { 接続失敗案内, 接続エラー詳細, type 接続段階 } from './接続/接続エラー';
 
 import { パネル設定読込 } from './接続パネル/パネル設定';

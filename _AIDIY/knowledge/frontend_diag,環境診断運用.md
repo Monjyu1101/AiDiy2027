@@ -16,7 +16,7 @@ Electronの長押し操作と表示開始ズームは [共通の基本方針](./
 
 総合テストでは、キー未登録・機器未接続・任意サービス未起動を `PASS (別途環境調整必要)` として報告する。診断画面が実際に検出したNGの記録は保持し、環境条件と製品不具合を区別する。総合評価は `✅ OK (PASS n件含む)` とし、nの内訳を併記する。
 
-専用Electron窓は通常・ミニ表示とも左ボタンを同じ位置で0.5秒押すとドラッグ移動できる。`起動/electron-main.cjs` が窓の生成時に `frontend_ide/デスクトップ/長押し窓移動.cjs` の `attachNativeWindowMove(window,screen,'diag')` を一度取り付ける。短押しはクリック、0.5秒前の移動は通常のログ選択・ドラッグとして扱い、移動後の解放でボタンを押さない。解放・Esc・フォーカス喪失・破棄で解除し、最大化・全画面では開始しない。ミニ状態の位置と通常表示への復元は `ミニ表示.cjs`、最前面ピンは共通の `最前面ピン.cjs` が管理する。通常・ミニとも起動時はOFFで、切替中もユーザーのON/OFF選択を維持する。Web / headlessには適用しない。`node frontend_diag/checks/initial-mini-desktop.mjs` は合成Tools状態と隔離プロファイルで初期ミニ表示・通常復元に加え、実Electron入力による両表示の長押し移動とサイズ維持・誤クリック防止・Esc解除を確認する。
+専用Electron窓は通常・ミニ表示とも左ボタンを同じ位置で0.5秒押すとドラッグ移動できる。`起動/electron-main.cjs` が窓の生成時に `frontend_ade/デスクトップ/長押し窓移動.cjs` の `attachNativeWindowMove(window,screen,'diag')` を一度取り付ける。短押しはクリック、0.5秒前の移動は通常のログ選択・ドラッグとして扱い、移動後の解放でボタンを押さない。解放・Esc・フォーカス喪失・破棄で解除し、最大化・全画面では開始しない。ミニ状態の位置と通常表示への復元は `ミニ表示.cjs`、最前面ピンは共通の `最前面ピン.cjs` が管理する。通常・ミニとも起動時はOFFで、切替中もユーザーのON/OFF選択を維持する。Web / headlessには適用しない。`node frontend_diag/checks/initial-mini-desktop.mjs` は合成Tools状態と隔離プロファイルで初期ミニ表示・通常復元に加え、実Electron入力による両表示の長押し移動とサイズ維持・誤クリック防止・Esc解除を確認する。
 
 - 通常の全体setupではDiagを質問なしで対象にし、共通処理の後に準備します。全体cleanupではDiagの解除を最初に確認し、既定 `[y]/n`・a=autoでも対象です。全体startでは最初のDiag起動質問（既定Yes）で、Diag経由と個別サービス起動を分けます。
 - 通常は `aidiy_diag` で Electron 起動、`aidiy_diag --browser` で Web 起動します。Codespaces / GUI なしでは Web です。Electron は既存 `scripts/_setup_electron.py` の共有 ZIP / 同版 dist を使ってセットアップします。Node.js 自体が無い場合はランチャーが理由と公式導入先を表示します。Python は診断アプリ起動には不要です。
@@ -78,7 +78,7 @@ Webの「ブラウザで開く」の右に「手動で開く」を置く。Tools
 - コンソールは機能別にメモリ上で最大120,000文字を保持し、ログ位置を指定して差分を取得する。個別再起動の受理時は対象のログをクリアし、位置の基点を以前の末尾より先へ進めて古いカーソルにも置換を通知する。UIも対象のキャッシュとカーソルを消し、取得中の古い応答を無効にする。一括起動では履歴を維持する。ANSI 制御文字を除去し、画面はテキスト補間で表示する。HTTP の起動要求を全診断・headless・画面初期表示から呼ばない。起動画面の表示だけでは Python を探索・起動しない。
 - ログは `white-space: pre` で折り返さず横スクロールできるようにする。幅は画面内に収め、ページ全体を横へ広げない。新着ログ・対象切替・起動画面の再表示時は描画後にコンソールを最下部へスクロールする。手動で上へスクロールしても新着時は最下部へ戻す。実ブラウザ試験は長い合成ログで縦横の内部スクロールを発生させ、手動スクロール後の追従も確認する。
 - 専用窓の終了確認は `起動/終了確認.cjs` と Electron の `close` イベントで扱う。タイトルバー・OS の閉じる・ミニ表示に共通で、renderer の表示タブやポーリング済み状態には依存させない。固定 loopback の認証付き `api/起動` を3秒以内に再取得し、`終了時停止あり` が true のときだけ停止の確認を表示する。この値は順次起動の実行中または未終了の管理子プロセスがある間 true とし、起動処理の完了後も稼働中なら true のまま。状態取得失敗時も確認し、既定と Escape はキャンセルとする。連打中は同じ確認を共有する。親サーバーの切断は既存の自動終了を継続する。検証は `close-confirm.check.cjs` と `desktop.check.mjs` で、未起動・稼働中・キャンセル・承認・二重操作・状態取得失敗・認証・外部 redirect の非追従を確認する。
-- Mac のアプリ名とメニューは `起動/MacOS-Menu.cjs` から全7アプリ共通の `frontend_ide/host/scripts/MacOS-Menu.cjs` を使う。`electron-main.cjs` が ready 前に `app.setName('AiDiy 診断')`、ウィンドウと終了確認の作成後に最小メニューと Dock のアイコンを設定する。独自メニューの閉じる・⌘Q / ⌘W は `window.close()` を呼び、確認を飛ばす `app.exit()` は呼ばない。編集メニューを表示せず、非表示の native role と `acceleratorWorksWhenHidden` でコピー・貼付・選択・元に戻す等を維持する。`before-input-event` でキー入力を横取りしない。Windows / Linux へは適用しない。`desktop.check.mjs` で終了キャンセル・承認と編集メニュー構成を確認する。`app.setName` は OS 側の Dock 名を変更しない。Dock 名の変更にはアプリバンドルの名称・Info.plist 等の配布設定が必要で、[Electron 公式のパッケージ化手順](https://www.electronjs.org/docs/latest/tutorial/application-distribution)を参照する。
+- Mac のアプリ名とメニューは `起動/MacOS-Menu.cjs` から全7アプリ共通の `frontend_ade/host/scripts/MacOS-Menu.cjs` を使う。`electron-main.cjs` が ready 前に `app.setName('AiDiy 診断')`、ウィンドウと終了確認の作成後に最小メニューと Dock のアイコンを設定する。独自メニューの閉じる・⌘Q / ⌘W は `window.close()` を呼び、確認を飛ばす `app.exit()` は呼ばない。編集メニューを表示せず、非表示の native role と `acceleratorWorksWhenHidden` でコピー・貼付・選択・元に戻す等を維持する。`before-input-event` でキー入力を横取りしない。Windows / Linux へは適用しない。`desktop.check.mjs` で終了キャンセル・承認と編集メニュー構成を確認する。`app.setName` は OS 側の Dock 名を変更しない。Dock 名の変更にはアプリバンドルの名称・Info.plist 等の配布設定が必要で、[Electron 公式のパッケージ化手順](https://www.electronjs.org/docs/latest/tutorial/application-distribution)を参照する。
 - 順次起動の表示追従は `api/起動` の `起動表示: {対象, 実行ID}` を使う。サーバーは各機能の再起動開始前に実行IDを更新し、完了・失敗後も最後の対象を保持する。UI は未反映の実行IDだけでタブを選択し、同じ対象の再起動にも対応する。通知文の解析や状態配列の先頭検索で対象を推測しない。定期取得のたびに選択を上書きせず、手動で別タブを見た場合は次の開始まで維持する。ミニ表示を解除せず、表示追従から起動・停止 API を呼ばない。単体確認は `start-follow.check.mjs`、実画面は `start-browser.mjs` で6機能の準備完了を順に保留・解放し、途中の自動表示と手動選択の保持を確認する。
 - 起動画面のミニ表示は `ui/src/components/起動/起動ミニパネル.vue`、切替状態は `ui/src/components/ウィンドウ/起動ミニ表示.mjs`、専用窓の寸法管理は `起動/ミニ表示.cjs` が担当する。上部の条件を満たすアプリ、利用可能なCLIのアイコンと名称帯、下部の6機能の状態を初期寸法400×180 DIP（最小300×150 DIP）で表示する。リサイズ後のミニ寸法は同じ起動中の通常↔ミニ切替で保持し、新規起動では初期寸法へ戻す。通常表示では現在の左上座標と保存した通常寸法へ戻し、自動で再最大化しない。ミニ中はログの取得を止め、管理状態とポート開放状態を約5秒ごとに取得する。画面切替は起動・停止 API を呼ばない。どのタブからでもミニに入り、復帰は元タブを保持する。切断や画面再読込では通常の窓寸法を復元する。切替IPCは主フレームからの真偽値だけを受け付ける。旧画面との互換用の高さIPCはミニ中だけ80〜360の整数を受理する。窓寸法は `起動/ミニ表示.cjs` が初期表示と切替時に決め、アイコン件数の変更では更新しない。検証は `start-mini.check.mjs` と既存 `desktop.check.mjs`、実ブラウザの `start-browser.mjs` で行う。
 - ミニのサーバー表示は管理プロセスの状態に依存させず、認証付き `GET /api/起動/ポート` と `起動/ポート状態.mjs` を使う。`scripts/起動対象.json` の管理対象6機能のポートだけを127.0.0.1へ並列TCP接続し、1接続500msで打ち切る。任意のホスト・ポート・入力は受け付けず、HTTP本文や認証情報を送らない。開放は緑、未開放・確認不可は灰色。tooltipにポート番号と状態を出す。確認不可を過去の開放結果で補わない。
@@ -227,18 +227,18 @@ Liveの応答テキストと1秒以上のWAVを表示し、受信時に認証付
 
 - ミニの初期幅は400 DIP。アプリと外部CLIは幅48px・高さ42pxのボタンを2px間隔で並べ、36pxの枠に30pxの画像を表示する。初期幅では各行に7個分の枠を確保し、Electronで幅を広げると表示できる数が増える。初期高さ180 DIPはタイトル・接続線・外枠36、アイコン2行84、2区画の余白と案内27.2、状態列31の合計を切り上げた値。サービス状態の6列は下部に表示する。
 
-- CPUはIDEの直後に表示し、`aidiy_cpu` の独立計測画面を開く。Core / Toolsの稼働を条件にしない。選択したプロジェクトを既存の固定起動経路へ渡し、Diag終了後も継続する。アイコン原本は `frontend_ide/aidiy_cpu/AiDiy_cpu.svg` / `.png`、濃緑帯の白いCPU文字。通常・ミニ・マイクロはDiag内のPNGコピーを使用する。
+- CPUはADEの直後に表示し、`aidiy_cpu` の独立計測画面を開く。Core / Toolsの稼働を条件にしない。選択したプロジェクトを既存の固定起動経路へ渡し、Diag終了後も継続する。アイコン原本は `frontend_ade/aidiy_cpu/AiDiy_cpu.svg` / `.png`、濃緑帯の白いCPU文字。通常・ミニ・マイクロはDiag内のPNGコピーを使用する。
 
 - ミニ表示は `ui/src/components/アプリ起動/ミニアプリ起動.vue` を使い、Appの同じアプリ状態（選択フォルダ・処理中・結果）を共有する。初期プロジェクトは `CODE_BASE_PATH` から読み、表示は設定値を保持し、起動用の相対パスは `backend_server` 基準で解決する。空欄・不正値は別フォルダで補完しない。稼働数の集計行を置かず、「□」の復帰操作はタイトルバーから同じミニ解除イベントを呼ぶ。ミニの表示対象の起動ボタンはアイコンのみ、名称はtitleとaria-labelへ残す。サービス状態は6列1行の短い名称と色で表示し、詳細はtitleで確認する。稼働中はミニの項目全体（`起動ミニ.css` の `mini-blink`）と通常画面のタブ下線（`起動.css` の `start-bar-blink`）を緑で非線形に明滅させる。表示灯の丸印は置かない。周期（約4.5秒、項目ごとに4.32〜4.68秒）と開始位置は `ui/src/components/起動/明滅.mjs` が項目ごとにずらし、表示のたびに乱数の揺らぎを加える。明るさはタイトルバーのシアン帯と同じ |sin(πt)| を2.5%刻みで直線補間する。ミニはポート確認が未確認のとき直前の表示を保つ。プロジェクト未選択時は赤字の英語案内「SELECT YOUR PROJECT ▸▸ READY FOR LAUNCH」を電光掲示板風に右端から左端へ流し（`mini-marquee`、黒い格子線を `::after` で重ねたドット文字、titleは「プロジェクト選択してね」）、プロジェクト必須の無効な起動ボタンを表示する。通常画面のプロジェクト欄も未選択時は赤い枠で選択を促す（`アプリ起動.css` の `app-project-alert`）。アプリ一覧の読込だけを表示時に行い、タスク確認・起動は押下時だけ。ミニと通常で起動経路を複製しない。
 - AiDiy系アイコンは各所有moduleの原本から `ui/src/components/アプリ起動/アイコン/` へコピーしたPNGを使い、Chromeは `アプリアイコン/chrome.svg` を使う。ビルドでstaticへ同梱し、認証情報を含まない13アプリ分の画像とCLI画像を固定の公開対象にする。ソースと配布PNGをmanifestで照合し、起動時に他アプリのフォルダを配信しない。アイコン更新後はUIビルドと一致確認を行う。`app-launch-browser.mjs` が合成カタログの10アイコン（条件による無効4件）の表示・画像読込、ミニ幅360px・内容高の収まり、赤字・不活性、選択フォルダの共有、ミニからの起動・排他を確認する。
 - 画面は `ui/src/components/アプリ起動/`、固定起動対象・タスク確認・プロセス生成は `起動/アプリ起動.mjs`、認証付き API は `/api/アプリ起動` と `/api/アプリ起動/{開始,フォルダ}`。システム起動の管理・停止・終了確認に参加させない。
 - Chrome以外の起動には存在する絶対パスのフォルダが必要。Avatarにも選択を必須とするが、Avatar自体のcwdはAiDiy本体にする。他のアプリは選択したパスを `cwd` と `--project` の単一引数へ渡す。Chromeはプロジェクト不要で、Tools経由でWebを開く。シェル文字列や任意コマンド・引数は受け付けない。共有設定の `CODE_BASE_PATH` を書き換えない。
 - Electron の `selectProject` は主ウィンドウの主フレームだけが呼べる固定フォルダダイアログ。Web はサーバー側フォルダだけを列挙する。手動選択は画面内だけで保持し、再読込時は共通設定の初期値を読み直す。
-- Avatar / Live / Discord / Slack / Task / Team / CPU は、押下時に既知の実行入口と照合し、起動済みなら通知する。Task / Team / CPU は IDE 内の窓と単独 Electron 版が共有するループバックの起動枠も確認する。起動枠はアプリごとに TCP 18437〜18439 を使い、窓の終了時に解放する。Task は要求・フロー図・明細のすべてが閉じた時に解放する。タスク内容はサーバー内で扱い、画面には判定結果を返す。
-- Diag は Avatar と Live の稼働を個別に判定し、同種の起動済み通知を返す。Live は IDE が所有する窓と起動処理中の状態も既存のループバック連携から確認する。IDE 内の Live / Avatar はペアで相互排他を維持する。
+- Avatar / Live / Discord / Slack / Task / Team / CPU は、押下時に既知の実行入口と照合し、起動済みなら通知する。Task / Team / CPU は ADE 内の窓と単独 Electron 版が共有するループバックの起動枠も確認する。起動枠はアプリごとに TCP 18437〜18439 を使い、窓の終了時に解放する。Task は要求・フロー図・明細のすべてが閉じた時に解放する。タスク内容はサーバー内で扱い、画面には判定結果を返す。
+- Diag は Avatar と Live の稼働を個別に判定し、同種の起動済み通知を返す。Live は ADE が所有する窓と起動処理中の状態も既存のループバック連携から確認する。ADE 内の Live / Avatar はペアで相互排他を維持する。
 - 起動は `detached: true` / 標準入力 EOF / ログファイル出力 / `unref()`。aidiy_diag と IPC で所有関係を結ばない。ログは `temp/aidiy_diag/アプリ起動/` に起動ごとに分ける。画面の通知は「起動要求」とし、表示成功として扱わない。
-- IDE / Code は既存 `frontend_ide/launch.mjs --new-window` から一時プロファイルで別窓を開く。通常起動の既存窓再利用や Live の排他は変えない。Term は従来から複数起動を許可する。一時プロファイルはアプリ終了時に回収する。
-- 検証は `checks/app-launch.check.mjs`（実フォルダ・パス・タスク判定・認証・入力制限・aidiy_diag終了後の無害な子プロセス継続）、`checks/desktop.check.mjs`（フォルダ選択の限定IPC）、`frontend_ide/checks/project-instance.test.mjs`（通常起動と複数窓）。`checks/app-launch-browser.mjs` は合成プロセスで390/1280pxの実画面、フォルダ必須、押下時だけの確認、起動先、定時監視がないことを確認する。
+- ADE / Code は既存 `frontend_ade/launch.mjs --new-window` から一時プロファイルで別窓を開く。通常起動の既存窓再利用や Live の排他は変えない。Term は従来から複数起動を許可する。一時プロファイルはアプリ終了時に回収する。
+- 検証は `checks/app-launch.check.mjs`（実フォルダ・パス・タスク判定・認証・入力制限・aidiy_diag終了後の無害な子プロセス継続）、`checks/desktop.check.mjs`（フォルダ選択の限定IPC）、`frontend_ade/checks/project-instance.test.mjs`（通常起動と複数窓）。`checks/app-launch-browser.mjs` は合成プロセスで390/1280pxの実画面、フォルダ必須、押下時だけの確認、起動先、定時監視がないことを確認する。
 
 
 ## 総合テストの補足確認
@@ -298,10 +298,10 @@ Code の `aidiy_codex` 候補は、コンパイル済みの場合に `<区分>/<
 
 - 通常のアプリ起動パネルも同じ `CLI状態.mjs` と起動APIを使う。`全項目` は未導入を含む全7CLIを保持し、通常画面ではアプリ・Hermes・外部CLI・Chromeを共通の整列処理で並べる。未導入は「未導入」と表示して無効化し、状態処理でも起動要求を送らない。ミニは従来の導入済みだけの `項目` を使う。通常画面のアイコンは72pxで名称は画像内の帯を使い、別の名前ラベルを重ねない。通常・ミニとも明示クリックでは起動確認ダイアログを出さず、固定の起動APIへ直接送る。起動受付・成功・起動済みの通知やログ保存先は表示せず、通常画面は処理中とエラーだけ表示する。ミニ画面は処理中・成功・失敗の一時メッセージを表示せず、起動中もプロジェクト表示を保ち、通知行の追加による高さ変更を起こさない。エラー内容は通常画面の同じ状態から確認する。
 - `ui/src/components/アプリ起動/CLI状態.mjs` と `ミニCLI起動.vue` が確認・利用可能項目・名称帯を管理する。プロジェクトは既存アプリ状態を共有する。Hermes・外部CLIは起動中も追加起動でき、要求ごとの処理中状態を管理する。確認ダイアログ・他アプリの起動・フォルダ選択は重ねない。ミニ表示時と再接続時は存在確認だけで、CLI・ログイン・導入を実行しない。
-- `起動/CLI起動.mjs` は固定ID・絶対プロジェクト・自動承認指定だけを受け付け、固定 `frontend_ide/launch.mjs --app term --cli <ID> --cli-auto-approve` へ渡す。ミニの明示クリックは確認ダイアログなしで従来の起動指定を送り、成功後の説明を表示しない。エラー・処理中の状態は通常画面で確認できるまま保持し、ミニには表示しない。同じCLI・プロジェクトでもクリックごとに別のTerm窓を開く。モデル・コマンド文字列を受け付けず、実行ファイルの探索と引数は `frontend_ide/aidiy_term/cli-launch.mjs` を共有する。公式フラグ・出典・古いCLIでの失敗時の扱いは frontend_diag/README.md の「ミニ表示からCLIを開く」を参照する。
+- `起動/CLI起動.mjs` は固定ID・絶対プロジェクト・自動承認指定だけを受け付け、固定 `frontend_ade/launch.mjs --app term --cli <ID> --cli-auto-approve` へ渡す。ミニの明示クリックは確認ダイアログなしで従来の起動指定を送り、成功後の説明を表示しない。エラー・処理中の状態は通常画面で確認できるまま保持し、ミニには表示しない。同じCLI・プロジェクトでもクリックごとに別のTerm窓を開く。モデル・コマンド文字列を受け付けず、実行ファイルの探索と引数は `frontend_ade/aidiy_term/cli-launch.mjs` を共有する。公式フラグ・出典・古いCLIでの失敗時の扱いは frontend_diag/README.md の「ミニ表示からCLIを開く」を参照する。
 - 起動通知はIPCでTerm窓の準備完了を待つ。CLI自身の起動結果はTermに表示する。同じDiagで同じCLI・正規化済みプロジェクトでも並行起動し、既存窓へ戻らない。Termごとに動的ポート・端末セッション・起動ログを分ける。1つの窓の起動失敗・終了では他の窓のCLIやサーバーを止めない。ブラウザの最後の有効な端末接続が切れて30秒戻らない場合と、表示後30秒以内に初回端末接続が始まらない場合はその窓のCLIと所有サーバーだけを終了する。Diag終了とTerm終了は連動させない。Avatar・Live・Discord・Slackの単一起動制限は維持する。
 - タイトル欄はdrag、ボタンはno-dragを維持する。ミニは初期寸法400×180 DIP、最小300×150 DIPで開き、初期幅では上下のアイコン行は7個を欠けずに表示する。ミニCSSは `#app > .diag-panel > .start-mini` の実際のラッパー階層に合わせ、タイトル・接続線は縮めず、状態列を窓の下端に保つ。外部CLIのSVG・PNG・出典・ライセンスは `ui/src/components/アプリ起動/CLIアイコン/` に保持する。AiDiy系は各所有moduleが正本を持ち、DiagはローカルPNGコピーだけを使う（[共通手順](./共通,アイコン原本と配布.md)）。CopilotはGitHub Octicons、Codex / Claude CodeはLobeHub、Grok / OpenCodeは公式配布元の実素材。Hermesは既存AiDiy画像、AgyはAntigravity公式サイトの山形マーク。画像はSVGで作ってPNG化し、生成スクリプトは常設しない。外部CLIのSVGとPNG派生物、HermesのPNG、出典・ライセンス全文 `LICENSE_ICONS.md` をstaticへ配布する。Hermesの正本は `command_hermes/assets/`、Diagでは保守時にコピーしたPNGだけを表示する。通常build/verifyでは他moduleのassetを読まない。アプリアイコンも画像内の名称を使い、HTMLの名前は重ねない。上段は利用可能なアプリ（Chrome以外）、下段はHermes・Pi・導入済み外部CLIと利用可能なChromeを表示する。高さ・幅に全件が収まる時だけ各一覧を必要な段数に増やし、自動送りを停止する。収まらない場合は1段の循環を維持する。300×150への縮小時は状態列を下端に保ち、起動一覧の縦スクロールで内容に到達できる。外部CLIもChromeもなければ下段と余白を出さず、更新ボタンも置かない。ミニの画像は名称帯込みの36px枠・30px表示（縦横比維持）、稼働インジケーター6件は1行。変更後はUIビルドとmanifest照合を行う。
-- 回帰確認: `node --test frontend_diag/checks/{cli-launch,cli-launch-state,mini-cli-ui,start-mini}.check.*` と frontend_ide のCLI/端末テスト（`cli-parallel-lifecycle.test.mjs`を含む）。全タブ復帰・ミニの確認なし起動と成功説明の非表示・連続／同時起動・個別終了・切断・起動失敗・日本語と記号付きパス・モデル引数なし・再接続での再実行なしをfixtureで確認する。実CLI自動作業や有料APIを回帰テストに使わない。
+- 回帰確認: `node --test frontend_diag/checks/{cli-launch,cli-launch-state,mini-cli-ui,start-mini}.check.*` と frontend_ade のCLI/端末テスト（`cli-parallel-lifecycle.test.mjs`を含む）。全タブ復帰・ミニの確認なし起動と成功説明の非表示・連続／同時起動・個別終了・切断・起動失敗・日本語と記号付きパス・モデル引数なし・再接続での再実行なしをfixtureで確認する。実CLI自動作業や有料APIを回帰テストに使わない。
 
 
 ## アイコン化ランチャー
@@ -332,7 +332,7 @@ Code の `aidiy_codex` 候補は、コンパイル済みの場合に `<区分>/<
 
 ### Task / Team のアプリ起動
 
-アプリ起動の並びは Avatar、Task、Team、CPU、Discord、Slack の順です。Task / Team は `frontend_ide` の独立ランチャーを使用し、旧Web / Avatar内のTask / Team画面は使用しません。通常・ミニ・アイコン表示とも、配置先 `_config/AiDiy_key.json` の `PORT_TASKTEAM`（省略時8093）にある TaskTeam バックエンドの `/health` が正常な場合だけ選択できます。停止・接続不明・設定不正時は無効となり、受付時にも再確認します。Core の起動・認証はアプリ側で確認してください。
+アプリ起動の並びは Avatar、Task、Team、CPU、Discord、Slack の順です。Task / Team は `frontend_ade` の独立ランチャーを使用し、旧Web / Avatar内のTask / Team画面は使用しません。通常・ミニ・アイコン表示とも、配置先 `_config/AiDiy_key.json` の `PORT_TASKTEAM`（省略時8093）にある TaskTeam バックエンドの `/health` が正常な場合だけ選択できます。停止・接続不明・設定不正時は無効となり、受付時にも再確認します。Core の起動・認証はアプリ側で確認してください。
 
 これは手動アプリ起動への追加です。一括起動や `--auto` の既定対象を増やしません。
 
@@ -353,7 +353,7 @@ Code の `aidiy_codex` 候補は、コンパイル済みの場合に `<区分>/<
 
 ### アイコン配置と起動受付
 
-- IDE → Term → Browser → Navi → Code → Live → Hermes → Avatar → Task → Team → CPU → Discord → Slack の順に表示し、その後に外部CLI・VS Code、最後にChromeを表示します。Browser と Hermes の表示名には aidiy / AiDiy を付けません。両方に名前の帯を表示します。
+- ADE → Term → Browser → Navi → Code → Live → Hermes → Avatar → Task → Team → CPU → Discord → Slack の順に表示し、その後に外部CLI・VS Code、最後にChromeを表示します。Browser と Hermes の表示名には aidiy / AiDiy を付けません。両方に名前の帯を表示します。
 - Browser は Tools / MCP 稼働中のみ起動できます。Chrome は従来どおり Tools / MCP と Web の両方が必要です。状態取得失敗・切断時は起動不可とします。
 - 円形表示は10個以下で一重円、11個以上で二重円です。表示順の先頭から約40%（四捨五入）を内側、残りを外側へ配置します。現在の18個では内側7個・外側11個です。
 - 内側は時計回り、外側は反時計回りです。画像は正立を維持し、円の間隔も確保します。
@@ -389,15 +389,15 @@ Code の `aidiy_codex` 候補は、コンパイル済みの場合に `<区分>/<
 
 ## ランチャーの起動可否と表示
 
-アプリ候補は `起動/アプリ起動.mjs` の avatar / task / team / ide / navi / term / code / live / discord / slack / chrome / browser の12種です。Discord / SlackはBot tokenの設定有無、Chromeは実行ファイルの有無でカタログへの掲載を判定します。Bot tokenの設定は接続成功を意味しません。標準のアプリ起動画面はこのカタログの全項目を表示し、起動条件を満たさない項目を薄く表示します。ミニランチャー・アイコン展開・その右クリック一覧は、バックエンドや導入状態により起動できない項目を表示対象から外します。処理中の一時的な操作禁止やフォルダ未選択だけで並びを変えないよう、表示対象の判定とボタンの押下可否を分けます。
+アプリ候補は `起動/アプリ起動.mjs` の avatar / task / team / ade / navi / term / code / live / discord / slack / chrome / browser の12種です。Discord / SlackはBot tokenの設定有無、Chromeは実行ファイルの有無でカタログへの掲載を判定します。Bot tokenの設定は接続成功を意味しません。標準のアプリ起動画面はこのカタログの全項目を表示し、起動条件を満たさない項目を薄く表示します。ミニランチャー・アイコン展開・その右クリック一覧は、バックエンドや導入状態により起動できない項目を表示対象から外します。処理中の一時的な操作禁止やフォルダ未選択だけで並びを変えないよう、表示対象の判定とボタンの押下可否を分けます。
 
-Task / Team停止時はTask・Team、Tools停止時はBrowser・Chromeが非表示になります。Core停止だけではオフライン利用できるIDE・Term・Code・Live等を隠しません。サービス復帰後は元の順序へ戻し、円周配置とミニ表示の各行を件数に合わせて更新します。
+Task / Team停止時はTask・Team、Tools停止時はBrowser・Chromeが非表示になります。Core停止だけではオフライン利用できるADE・Term・Code・Live等を隠しません。サービス復帰後は元の順序へ戻し、円周配置とミニ表示の各行を件数に合わせて更新します。
 
 ## アイコンメニュー
 
 実装: `frontend_diag/diag/起動/アイコンメニュー.cjs`、`frontend_diag/diag/起動/アイコンメニュー-preload.cjs`、`frontend_diag/diag/起動/アイコンメニュー.css`。
 
-回転メニューを閉じた小さいアイコンの状態でも右クリックから使える。ミニサイズ・標準サイズ・閉じると、表示対象のアプリだけを並べるランチメニューを備える。右クリック時から一覧を展開し、表示操作とアプリ一覧を一体のパネルに収める。全体幅は264px。表示操作は上部の1行に集約し、アプリ行は32px。高さは表示件数から計算し、クリックしたモニターの作業領域内へ位置・サイズを補正する（タスクバーを避け、負座標のモニターにも対応）。画面が小さい場合は一覧内をスクロールする。左列はIDE〜Slack（Browser・Navi・Hermesを含む）、右列はClaudeなどの外部ツール〜Chrome。項目が未表示でも列の所属は変えず、表示対象だけを載せる。多い場合は一覧内をスクロールする。Esc、外側クリック、フォーカス離脱で閉じる。
+回転メニューを閉じた小さいアイコンの状態でも右クリックから使える。ミニサイズ・標準サイズ・閉じると、表示対象のアプリだけを並べるランチメニューを備える。右クリック時から一覧を展開し、表示操作とアプリ一覧を一体のパネルに収める。全体幅は264px。表示操作は上部の1行に集約し、アプリ行は32px。高さは表示件数から計算し、クリックしたモニターの作業領域内へ位置・サイズを補正する（タスクバーを避け、負座標のモニターにも対応）。画面が小さい場合は一覧内をスクロールする。左列はADE〜Slack（Browser・Navi・Hermesを含む）、右列はClaudeなどの外部ツール〜Chrome。項目が未表示でも列の所属は変えず、表示対象だけを載せる。多い場合は一覧内をスクロールする。Esc、外側クリック、フォーカス離脱で閉じる。
 
 専用のsandbox付きElectron窓で表示する。起動キーは親から渡された一覧に限定し、送信元とmainFrameを照合する。閉じるは親の `window.close()` を呼び、既存のサーバー稼働時の終了確認を通す。表示変更は既存のmini／normalイベント、アプリ起動は既存のlaunchイベントへ渡す。
 
@@ -415,7 +415,7 @@ Windows 11 22H2以降ではElectronのbackgroundMaterial（acrylic）で背後�
 
 確認は `checks/server-status-bar.check.mjs`、`statusbar.check.cjs`、`start-bulk-state.check.mjs`、`tools-ui.check.mjs`、`tools-status.check.mjs` と、UIビルド・manifest照合を使います。
 
-折畳中は接続バーが隠れるため、`ステータスバー.vue` の `barTone`（全起動=online、1つでも停止・再起動中=disconnected、全停止=offline）を通常表示・ミニ表示の両方の ▽ へ `tone` として渡し、▶ の背景を同じ色・明滅（`cyan-bar-breathe` / `disconnected-bar-breathe`）にします。共通部品 `frontend_ide/.../パネル表示切替.vue` のscoped CSSはDiagの配布CSSへ入らないため、配色は `diag/ui/style.css` に置きます。検証は `node --test frontend_diag/checks/collapsed-tone.check.mjs`。変更後は `frontend_diag/ui` で `npm run build` と `npm run check` を実行します。
+折畳中は接続バーが隠れるため、`ステータスバー.vue` の `barTone`（全起動=online、1つでも停止・再起動中=disconnected、全停止=offline）を通常表示・ミニ表示の両方の ▽ へ `tone` として渡し、▶ の背景を同じ色・明滅（`cyan-bar-breathe` / `disconnected-bar-breathe`）にします。共通部品 `frontend_ade/.../パネル表示切替.vue` のscoped CSSはDiagの配布CSSへ入らないため、配色は `diag/ui/style.css` に置きます。検証は `node --test frontend_diag/checks/collapsed-tone.check.mjs`。変更後は `frontend_diag/ui` で `npm run build` と `npm run check` を実行します。
 
 ## パフォーマンスチューニング
 
@@ -461,7 +461,7 @@ Windows 11 22H2以降ではElectronのbackgroundMaterial（acrylic）で背後�
 
 - セットアップ見出しは「Diag, Memo セットアップ」。ルート setup / start は監視親を先に止め、Diag → 単体 Memo の順に強制停止する。cleanup も Diag の直後に Memo・共用残留プロセスを停止確認する。片方の停止に失敗しても次を試し、失敗時は依存物削除へ進まない。
 - Diag と Memo は Electron を共有するため、同一プロセス内の付箋は Diag と同時に終了する。Memo 単体から Diag へ昇格したプロセスも最終 Memo 確認で停止する。親のない共用 Electron 補助プロセスは Diag 段階で整理する。
-- 配置先・実行入口を照合し、他 checkout や名前だけが同じ Node / Electron は止めない。setup / start は Code / IDE / Discord / Slack と起動元の保護を維持し、Windows でも個別 PID を再照合する。cleanup は従来の所有確認付きプロセスツリー停止を使う。
+- 配置先・実行入口を照合し、他 checkout や名前だけが同じ Node / Electron は止めない。setup / start は Code / ADE / Discord / Slack と起動元の保護を維持し、Windows でも個別 PID を再照合する。cleanup は従来の所有確認付きプロセスツリー停止を使う。
 - 強制終了は通常の窓終了と異なり、保存 flush の完了を保証しない。フォーカス中の未保存入力や保存送信中の変更は失われる可能性があるので、付箋からフォーカスを外して保存完了を確認する。保存済み JSON は削除しない。新規空付箋は従来どおり保存しない。
 - 回帰確認: `python -m unittest discover -s scripts/checks -p 'test_setup_processes.py'` と `python -m unittest discover -s frontend_diag/checks -p 'test_cleanup_processes.py'`。停止対象・順序は Windows / POSIX の合成プロセスで確認し、利用中の実プロセスをテストから停止しない。
 

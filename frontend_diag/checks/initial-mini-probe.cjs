@@ -9,11 +9,11 @@ const assert=require('node:assert/strict');
 const {writeFileSync}=require('node:fs');
 const {app,BrowserWindow,screen}=require('electron');
 const {初期右下位置,表示切替位置}=require('../diag/起動/表示切替位置.cjs');
-const {holdMove,checkNativeControls,probeBackground}=require('../../frontend_ide/checks/window-move-probe.cjs');
+const {holdMove,checkNativeControls,probeBackground}=require('../../frontend_ade/checks/window-move-probe.cjs');
 app.setPath('appData',process.env.DIAG_TEST_PROFILE);
 app.setPath('userData',process.env.DIAG_TEST_PROFILE);
 app.setPath('sessionData',process.env.DIAG_TEST_PROFILE);
-const storage=require('../../frontend_ide/host/scripts/project-storage.cjs');
+const storage=require('../../frontend_ade/host/scripts/project-storage.cjs');
 const programDataDirectory=storage.programDataDirectory;
 storage.programDataDirectory=(project,name,root,children)=>
  programDataDirectory(name==='aidiy_diag'?process.env.DIAG_TEST_PROFILE:project,name,root,children);

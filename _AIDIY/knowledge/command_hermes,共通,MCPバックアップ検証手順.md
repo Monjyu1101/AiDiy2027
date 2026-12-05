@@ -1,6 +1,6 @@
 # MCP バックアップツールを使ったファイル検証手順
 
-> 文書: `command_hermes,共通,MCPバックアップ検証手順.md` | 実装: `backend_tools/tools_proc/backup.py`, `backend_server/AIコア/AIバックアップ.py`, `frontend_ide/launch.mjs`, `backend_server/core_router/AIコア.py`
+> 文書: `command_hermes,共通,MCPバックアップ検証手順.md` | 実装: `backend_tools/tools_proc/backup.py`, `backend_server/AIコア/AIバックアップ.py`, `frontend_ade/launch.mjs`, `backend_server/core_router/AIコア.py`
 
 ## このメモを使う場面
 
@@ -21,14 +21,14 @@
 
 ### 保存先とプロジェクトルートの確認
 
-- 保存先は対象プロジェクト直下の `.aidiy_backup/YYYYMMDD/HHMMSS[.all]/`。`_AIDIY/` はナレッジ・会話履歴などの保存先であり、プロジェクト直下から起動したIDEのバックアップ先ではない。
-- `aidiy_ide` の対象は起動時の作業フォルダ、または位置引数 / `--project` で指定したフォルダ。IDEを開くだけではバックアップしない。Codeのオンライン接続で新規inputセッションを作ると、WebSocket初回メッセージの `CODE_BASE_PATH` を確定してから保存する。配置側の共通設定よりセッションの指定を優先する。
+- 保存先は対象プロジェクト直下の `.aidiy_backup/YYYYMMDD/HHMMSS[.all]/`。`_AIDIY/` はナレッジ・会話履歴などの保存先であり、プロジェクト直下から起動したADEのバックアップ先ではない。
+- `aidiy_ade` の対象は起動時の作業フォルダ、または位置引数 / `--project` で指定したフォルダ。ADEを開くだけではバックアップしない。Codeのオンライン接続で新規inputセッションを作ると、WebSocket初回メッセージの `CODE_BASE_PATH` を確定してから保存する。配置側の共通設定よりセッションの指定を優先する。
 - MCP / HTTPの保存処理は `project_root` を対象とし、省略時はAiDiy配置先のルートを使う。ネイティブ実装は常にAiDiy配置先から読み込み、保存と差分確認の両方へ対象の絶対パスを明示する。対象側の `backend_server/` は不要。
 - Codeの検証ループ（`self_check_loop >= 1`）は全CLI / SDK共通の `AIコード.py` を使う。バックアップ対象は実際のエージェント実行パスを優先し、実行パス未指定時はセッション・共通設定で解決する。セッション設定をコピーして対象を固定し、保存とAI検証に同じ絶対パスを渡す。元のセッション設定は変更しない。
 - 検証指示へはプロジェクトルート・保存済みバックアップ・その親フォルダの絶対パスを渡す。時刻フォルダ名だけでリネームを依頼しない。コメント追記のリネームは同じ日付フォルダ内に限定し、`HHMMSS` と初回の `.all` を維持する。`_AIDIY/.aidiy_backup` や旧 `_AIDIY/backup` などへの移動・複製・再作成を依頼しない。ログの `バックアップ保存先:`（保存直後）と `検証後バックアップ保存先:` を照合する。検証後に同じ親内の元名・コメント付きの保存版がなければ警告を出す。共通ルーチンの保存と、その後のAIによるファイル操作を分けて切り分け、警告だけで移動先を断定しない。
-- 別環境だけ保存先が違う場合は、IDE画面のプロジェクトパス、実際に呼ばれたPATHランチャー（Windows: `where aidiy_ide`、Linux / macOS: `command -v aidiy_ide`）、バックエンドログの `バックアップ開始(対象パス)` を照合する。ランチャー・Code配布物・稼働中バックエンドが同じ更新済み配置先を使っているか確認し、配布物更新後はIDEとバックエンドを再起動する。
+- 別環境だけ保存先が違う場合は、ADE画面のプロジェクトパス、実際に呼ばれたPATHランチャー（Windows: `where aidiy_ade`、Linux / macOS: `command -v aidiy_ade`）、バックエンドログの `バックアップ開始(対象パス)` を照合する。ランチャー・Code配布物・稼働中バックエンドが同じ更新済み配置先を使っているか確認し、配布物更新後はADEとバックエンドを再起動する。
 - `python -m unittest discover -s backend_server/checks -p 'test_backup_local.py'` は新保存先 `.aidiy_backup/` と旧 `backup/` の扱いを一時プロジェクトで検証する。実プロジェクトのバックアップを読まず、新保存先で保存・差分確認できることと、旧保存先へフォールバックしないことを確認する。
-- `python -m unittest discover -s backend_server/checks -p 'test_backup*.py'` は一時プロジェクトでの保存・参照・除外と、バックアップの非阻塞・二重起動・結果反映を検証する。IDE起動経路の確認には一時プロジェクトを用意し、起動だけの状態とCodeオンライン接続後の状態を分けて保存先を調べる。
+- `python -m unittest discover -s backend_server/checks -p 'test_backup*.py'` は一時プロジェクトでの保存・参照・除外と、バックアップの非阻塞・二重起動・結果反映を検証する。ADE起動経路の確認には一時プロジェクトを用意し、起動だけの状態とCodeオンライン接続後の状態を分けて保存先を調べる。
 - 各CLI / SDKの共通検証ループ（初回・差分保存先、設定不一致時の実行先優先、同じ親内のコメント追記と再保存判定）には専用の自動テストがない。変更時は一時プロジェクトで Code 要求を実行し、保存先とフォルダ名のコメント追記を確認する。
 
 ### 旧保存先からの移行に関する注意
@@ -38,7 +38,7 @@
 
 - 旧ルート `backup/` は他用途のフォルダと衝突する可能性があるため、自動移動・互換フォールバック・AiDiy バックアップとしての自動削除は行わない。既存の保存版を引き継ぐ場合は、利用者が対象プロジェクトの AiDiy 保存版であることを確認してから、該当する `YYYYMMDD/HHMMSS[.all][.コメント]/` だけを `.aidiy_backup/` へ手動で移す。新旧に同じ日時の保存版がある場合は上書きしない。
 - 旧 `backup/` は通常のプロジェクトフォルダとして扱われ、新規バックアップの入力・検索・Git 管理の対象になり得る。過去の AiDiy 保存版を残している場合は、利用者が内容と用途を判別し、実行前に手動移行・プロジェクト外への退避、または利用者側の除外設定を行う。他用途のファイルを一括移動・削除しない。
-- 新規保存・差分確認・IDE の履歴参照は `.aidiy_backup/` を使う。`aidiy_backup`、`files_backup`、`backup_*` 関数名、および API の `filter=backup` / `フィルター: "backup"` は機能識別子なので変更しない。
+- 新規保存・差分確認・ADE の履歴参照は `.aidiy_backup/` を使う。`aidiy_backup`、`files_backup`、`backup_*` 関数名、および API の `filter=backup` / `フィルター: "backup"` は機能識別子なので変更しない。
 
 ### 1. バックアップと現行ファイルの内容比較
 
@@ -84,11 +84,11 @@
 
 ## 注意点
 
-- 一時領域は全階層で、フォルダ名が `temp`・`_temp`・`tmp`・`_tmp` と完全一致する場合、ファイル名が `temp_`・`_temp_`・`tmp_`・`_tmp_` で始まる場合に、大文字・小文字を区別せず新規バックアップとローカルGit記録から除外する。IDEのバックアップ対象ONとリポジトリの `.gitignore` も同じ名前条件を使う。たとえば `temp_notes/` のような接頭辞付きフォルダと、`template.html` や `temp.txt` はこの条件では除外しない。`.gitignore` の既存の明示例外・追跡済みファイルは従来どおり。元ファイルや過去の保存版を消す操作ではない。
+- 一時領域は全階層で、フォルダ名が `temp`・`_temp`・`tmp`・`_tmp` と完全一致する場合、ファイル名が `temp_`・`_temp_`・`tmp_`・`_tmp_` で始まる場合に、大文字・小文字を区別せず新規バックアップとローカルGit記録から除外する。ADEのバックアップ対象ONとリポジトリの `.gitignore` も同じ名前条件を使う。たとえば `temp_notes/` のような接頭辞付きフォルダと、`template.html` や `temp.txt` はこの条件では除外しない。`.gitignore` の既存の明示例外・追跡済みファイルは従来どおり。元ファイルや過去の保存版を消す操作ではない。
 
-- Microsoft Officeが文書と同じフォルダに作る `~$` 始まりの一時ロックファイルは、全階層でバックアップの件数・最新時刻・全件保存・差分保存から除外する。IDEのバックアップ対象フィルターと `.gitignore` も同じ条件にする。通常の `.docx` / `.xlsx` / `.pptx` と、`~` だけで始まる通常ファイルは対象に残す。Office使用中のロック自体は削除しない。
+- Microsoft Officeが文書と同じフォルダに作る `~$` 始まりの一時ロックファイルは、全階層でバックアップの件数・最新時刻・全件保存・差分保存から除外する。ADEのバックアップ対象フィルターと `.gitignore` も同じ条件にする。通常の `.docx` / `.xlsx` / `.pptx` と、`~` だけで始まる通常ファイルは対象に残す。Office使用中のロック自体は削除しない。
 
-- `_AIDIY` 直下の `aidiy_` で始まるフォルダは、全階層でバックアップ・件数判定・ローカルGit記録から除外する。IDEのバックアップ対象フィルターONと `.gitignore` の `**/_AIDIY/aidiy_*/` も同じ条件で、未知の `aidiy_custom/` や `aidiy_ide_extra/` を含む。`_AIDIY/knowledge/`、直下の `histories/`、`frontend_ide/aidiy_code/` などのソース、`_AIDIY/aidiy_note.md` のような通常ファイルはこの条件では除外しない。
+- `_AIDIY` 直下の `aidiy_` で始まるフォルダは、全階層でバックアップ・件数判定・ローカルGit記録から除外する。ADEのバックアップ対象フィルターONと `.gitignore` の `**/_AIDIY/aidiy_*/` も同じ条件で、未知の `aidiy_custom/` や `aidiy_ade_extra/` を含む。`_AIDIY/knowledge/`、直下の `histories/`、`frontend_ade/aidiy_code/` などのソース、`_AIDIY/aidiy_note.md` のような通常ファイルはこの条件では除外しない。
 
 - 保存処理は、除外後の全対象ファイル数が100,000件以上になると走査中にキャンセルする（差分コピー件数ではない）。`backend_server/AIコア/AIバックアップ.py` の `_バックアップキャンセル件数` が判定値で、対象パスと検出件数を ERROR ログへ出力する。コピーや保存先フォルダ作成は行わず、MCP / HTTP の保存結果は `ok: false` と `error` を返す。
 - `backup_get_before_after` は各ファイルを最大512 KiBまで読み、超過時は `truncated: true` を返す（`BackupCheck.MAX_CONTENT_BYTES`）。`backup_diff_stats` も同じ読み取り範囲から集計し、切り詰めの情報を返さないため、大きいファイルの全体一致判定には使わない

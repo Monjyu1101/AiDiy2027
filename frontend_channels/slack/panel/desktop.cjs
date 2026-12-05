@@ -15,13 +15,13 @@ const { fork, spawn } = require('node:child_process');
 const { join } = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { writeFileSync } = require('node:fs');
-const { programDataDirectory, preparePrivateDirectory } = require('../../../frontend_ide/host/scripts/project-storage.cjs');
-const size = require('../../../frontend_ide/host/scripts/window-size.cjs');
-const { 拡大表示 } = require('../../../frontend_ide/host/scripts/window-opening.cjs');
-const { attachNativeWindowMove } = require('../../../frontend_ide/デスクトップ/長押し窓移動.cjs');
-const { createWindowPins } = require('../../../frontend_ide/デスクトップ/最前面ピン.cjs');
-const { createPanelCollapse } = require('../../../frontend_ide/デスクトップ/パネル折り畳み.cjs');
-const { 起動ロック } = require('../../../frontend_ide/host/scripts/single-instance.cjs');
+const { programDataDirectory, preparePrivateDirectory } = require('../../../frontend_ade/host/scripts/project-storage.cjs');
+const size = require('../../../frontend_ade/host/scripts/window-size.cjs');
+const { 拡大表示 } = require('../../../frontend_ade/host/scripts/window-opening.cjs');
+const { attachNativeWindowMove } = require('../../../frontend_ade/デスクトップ/長押し窓移動.cjs');
+const { createWindowPins } = require('../../../frontend_ade/デスクトップ/最前面ピン.cjs');
+const { createPanelCollapse } = require('../../../frontend_ade/デスクトップ/パネル折り畳み.cjs');
+const { 起動ロック } = require('../../../frontend_ade/host/scripts/single-instance.cjs');
 
 const root = join(__dirname, '..');
 const page = pathToFileURL(join(__dirname, 'index.html')).href;
@@ -143,7 +143,7 @@ if (!app.requestSingleInstanceLock({ readyFile, autoConnect })) {
     };
     worker.on('exit', failed); worker.on('error', failed);
     const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
-    // 幅は aidiy_code / aidiy_live と共通、高さは設定パネル用（frontend_ide/host/scripts/window-size.cjs）。
+    // 幅は aidiy_code / aidiy_live と共通、高さは設定パネル用（frontend_ade/host/scripts/window-size.cjs）。
     const width = Math.min(size.幅, area.width), height = Math.min(size.パネル高さ, area.height);
     window = new BrowserWindow({
       title: 'AiDiy Slack', width, height, minWidth: size.最小幅, minHeight: size.パネル高さ,
@@ -167,7 +167,7 @@ if (!app.requestSingleInstanceLock({ readyFile, autoConnect })) {
         title: 'AiDiy Slack', message: 'Slack に接続中です。終了しますか？', detail: '終了すると Slack から切断し、実行中のコード要求も止まります。',
       }).then(({ response }) => { closeAsking = false; if (response === 0) app.quit(); }, () => { closeAsking = false; });
     });
-    if (process.platform === 'darwin') require('../../../frontend_ide/host/scripts/MacOS-Menu.cjs').Macメニューを設定({ app, Menu, 名前: 'AiDiy Slack', 閉じる: () => window.close(), icon: join(__dirname, 'AiDiy_slack.png'), platform: process.platform });
+    if (process.platform === 'darwin') require('../../../frontend_ade/host/scripts/MacOS-Menu.cjs').Macメニューを設定({ app, Menu, 名前: 'AiDiy Slack', 閉じる: () => window.close(), icon: join(__dirname, 'AiDiy_slack.png'), platform: process.platform });
     window.webContents.session.setPermissionCheckHandler(() => false);
     window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     const trusted = event => window && !window.isDestroyed() && event.sender === window.webContents && event.senderFrame === window.webContents.mainFrame && event.senderFrame.url === page;

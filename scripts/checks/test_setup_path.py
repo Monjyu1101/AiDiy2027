@@ -215,16 +215,16 @@ class WindowsProjectPathTests(unittest.TestCase):
         self.assertEqual(os.environ['PATH'], r'C:\SystemOnly')
         self.assertIn('登録できません', self.output.getvalue())
 
-    def test_normal_ide_setup_registers_all_ten_commands_without_home_files(self):
-        group = load(ROOT / 'frontend_ide/_setup.py')
-        launcher = load(ROOT / 'frontend_ide/viewer/launcher.py')
+    def test_normal_ade_setup_registers_all_ten_commands_without_home_files(self):
+        group = load(ROOT / 'frontend_ade/_setup.py')
+        launcher = load(ROOT / 'frontend_ade/viewer/launcher.py')
         with patch.object(helper.sys, 'platform', 'linux'):
-            host = load(ROOT / 'frontend_ide/host/_setup.py')
+            host = load(ROOT / 'frontend_ade/host/_setup.py')
         local = lambda name: self.root / 'checkout/_AIDIY' / name / 'bin'
         def child(name):
-            if name == 'frontend_ide/viewer/launcher.py':
+            if name == 'frontend_ade/viewer/launcher.py':
                 return launcher
-            return host if name == 'frontend_ide/host/_setup.py' else SimpleNamespace(setup=Mock(return_value=True))
+            return host if name == 'frontend_ade/host/_setup.py' else SimpleNamespace(setup=Mock(return_value=True))
         with patch.object(group, 'load_setup_module', side_effect=child), \
                 patch.object(host, 'setup', return_value=True), \
                 patch.object(launcher._path_helper, 'launcher_directory', side_effect=local), \
@@ -234,7 +234,7 @@ class WindowsProjectPathTests(unittest.TestCase):
             for _ in range(2):
                 self.assertTrue(group.setup())
         self.assertEqual(self.winreg.SetValueEx.call_count, 10)
-        for kind in ('ide', 'term', 'browser', 'navi', 'code', 'live', 'task', 'team', 'git', 'cpu'):
+        for kind in ('ade', 'term', 'browser', 'navi', 'code', 'live', 'task', 'team', 'git', 'cpu'):
             directory = local('aidiy_' + kind)
             self.assertIn(str(directory), self.registry['Path'][0].split(';'))
             self.assertTrue((directory / f'aidiy_{kind}.cmd').is_file())
@@ -243,14 +243,14 @@ class WindowsProjectPathTests(unittest.TestCase):
 
     def test_code_live_cleanup_removes_only_the_selected_app_path(self):
         with patch.object(helper.sys, 'platform', 'linux'):
-            cleanup = load(ROOT / 'frontend_ide/host/_cleanup.py')
+            cleanup = load(ROOT / 'frontend_ade/host/_cleanup.py')
         local = lambda name: self.root / 'checkout/_AIDIY' / name / 'bin'
         for kind in ('code', 'live'):
             directory = local('aidiy_' + kind)
             directory.mkdir(parents=True)
             (directory / f'aidiy_{kind}.cmd').write_text('fixture', encoding='utf-8')
             self.assertTrue(helper.ensure_launcher_path(directory))
-        with patch.object(cleanup, 'FRONTEND_VSCODE_DIR', self.root / 'checkout/frontend_ide/host'), \
+        with patch.object(cleanup, 'FRONTEND_VSCODE_DIR', self.root / 'checkout/frontend_ade/host'), \
                 patch.object(cleanup, 'launcher_directory', side_effect=local), \
                 patch.object(cleanup, 'uninstall_extension', return_value=(True, 0)), \
                 patch.object(cleanup, 'stop_standalone_processes', return_value=True), \
@@ -291,8 +291,8 @@ class WindowsProjectPathTests(unittest.TestCase):
 
 class LauncherIntegrationTests(unittest.TestCase):
     def test_git_cleanup_removes_only_its_synced_launcher(self):
-        launcher = load(ROOT / 'frontend_ide/viewer/launcher.py')
-        git = ROOT / 'frontend_ide/aidiy_git'
+        launcher = load(ROOT / 'frontend_ade/viewer/launcher.py')
+        git = ROOT / 'frontend_ade/aidiy_git'
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory) / 'home'
             local = Path(directory) / 'project/bin/aidiy_git'
@@ -312,15 +312,15 @@ class LauncherIntegrationTests(unittest.TestCase):
                     self.assertFalse(local.exists())
                     self.assertEqual(shared.exists(), other)
 
-    def test_all_ide_launchers_stay_project_local(self):
-        viewer = load(ROOT / 'frontend_ide/viewer/launcher.py')
-        host = load(ROOT / 'frontend_ide/host/_setup.py')
+    def test_all_ade_launchers_stay_project_local(self):
+        viewer = load(ROOT / 'frontend_ade/viewer/launcher.py')
+        host = load(ROOT / 'frontend_ade/host/_setup.py')
         with tempfile.TemporaryDirectory() as directory, patch.object(helper.sys, 'platform', 'linux'), patch.object(Path, 'home', return_value=Path(directory) / 'empty-home'), patch.dict(os.environ):
             def local(name):
                 return Path(directory) / '_AIDIY' / name / 'bin'
             with patch.object(viewer._path_helper, 'launcher_directory', side_effect=local), patch.object(host, 'launcher_directory', side_effect=local), patch.object(viewer.shutil, 'which', return_value='/usr/bin/node'):
-                for kind, folder in [('ide', 'viewer'), ('navi', 'aidiy_navi'), ('term', 'aidiy_term'), ('task', 'aidiy_task'), ('team', 'aidiy_team'), ('browser', 'aidiy_browser'), ('git', 'aidiy_git'), ('cpu', 'aidiy_cpu')]:
-                    root = ROOT / 'frontend_ide' / folder
+                for kind, folder in [('ade', 'viewer'), ('navi', 'aidiy_navi'), ('term', 'aidiy_term'), ('task', 'aidiy_task'), ('team', 'aidiy_team'), ('browser', 'aidiy_browser'), ('git', 'aidiy_git'), ('cpu', 'aidiy_cpu')]:
+                    root = ROOT / 'frontend_ade' / folder
                     viewer.install_launcher(root, kind)
                     self.assertTrue(viewer.launcher_path(kind).is_file())
                     self.assertTrue(viewer.remove_launcher(root, kind))

@@ -10,7 +10,7 @@ import {spawn} from 'node:child_process';
 import {mkdtemp,mkdir,rm,readFile,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {resolveCliLaunch} from '../../frontend_ide/aidiy_term/cli-launch.mjs';
+import {resolveCliLaunch} from '../../frontend_ade/aidiy_term/cli-launch.mjs';
 import {createCliLauncher} from '../diag/起動/CLI起動.mjs';
 import {createServer} from '../diag/diag_main.mjs';
 import {DIAG_TRANSPORT_BYTE_LIMIT} from '../runtime/transport_limit.mjs';
@@ -30,7 +30,7 @@ test('CLI catalog is fixed; availability uses resolver only, no process executio
 });
 test('all CLI launches pass only fixed id, approval, and exact cwd; omit models and shell strings',async t=>{
  const f=await fixture(t);
- for(const id of ids){const result=await f.manager.launch(id,f.project,true);assert.equal(result.受付,true);assert.equal(result.通知,'');const c=f.calls.at(-1);assert.equal(c.opts.cwd,f.project);assert.equal(c.opts.shell,false);assert.equal(c.opts.detached,true);assert.equal(c.opts.env.AIDIY_LAUNCHER_CHILD,'1');assert.deepEqual(c.args,[join(f.root,'frontend_ide','launch.mjs'),'--app','term','--project',f.project,'--new-window','--cli',id,'--cli-auto-approve','--foreground']);assert.equal(c.opts.stdio.at(-1),'ipc');assert.equal(c.child.connected,false);assert.doesNotMatch(c.args.join(' '),/--model|--provider|--prompt/);}
+ for(const id of ids){const result=await f.manager.launch(id,f.project,true);assert.equal(result.受付,true);assert.equal(result.通知,'');const c=f.calls.at(-1);assert.equal(c.opts.cwd,f.project);assert.equal(c.opts.shell,false);assert.equal(c.opts.detached,true);assert.equal(c.opts.env.AIDIY_LAUNCHER_CHILD,'1');assert.deepEqual(c.args,[join(f.root,'frontend_ade','launch.mjs'),'--app','term','--project',f.project,'--new-window','--cli',id,'--cli-auto-approve','--foreground']);assert.equal(c.opts.stdio.at(-1),'ipc');assert.equal(c.child.connected,false);assert.doesNotMatch(c.args.join(' '),/--model|--provider|--prompt/);}
 });
 test('invalid ids, unconfirmed mode, missing project and missing executable never spawn',async t=>{
  const f=await fixture(t,{missing:'grok'});
@@ -70,8 +70,8 @@ test('one concurrent startup failure kills only its own unfinished child and lea
 });
 test('real IPC launchers keep separate processes and ports; closing one owner or Diag does not stop the other', {timeout:10000},async t=>{
  const root=await mkdtemp(join(tmpdir(),'diag-cli-process-')),project=join(root,'日本語 project &'),children=[];
- await mkdir(project);await mkdir(join(root,'frontend_ide'));
- await writeFile(join(root,'frontend_ide','launch.mjs'),`
+ await mkdir(project);await mkdir(join(root,'frontend_ade'));
+ await writeFile(join(root,'frontend_ade','launch.mjs'),`
   import {createServer} from 'node:http';
   const server=createServer((req,res)=>{
    res.setHeader('Content-Type','application/json');
@@ -143,7 +143,7 @@ test('missing optional Term files do not prevent Diag construction and fail only
 });
 test('missing shared CLI module returns safe actionable 503 through authenticated API',async t=>{
  const server=createServer({token:'fixture',cliLauncher:createCliLauncher({loadDefinitions:async()=>{throw Error('private filepath');}}),modelTrials:{close(){}},startManager:{close(){}}});await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise(resolve=>{server.close(resolve);server.closeAllConnections();}));
- const response=await fetch(`http://127.0.0.1:${server.address().port}/api/CLI起動`,{headers:{Authorization:'Bearer fixture'}});assert.equal(response.status,503);const body=await response.json();assert.match(body.エラー,/frontend_ide/);assert.doesNotMatch(body.エラー,/private/);
+ const response=await fetch(`http://127.0.0.1:${server.address().port}/api/CLI起動`,{headers:{Authorization:'Bearer fixture'}});assert.equal(response.status,503);const body=await response.json();assert.match(body.エラー,/frontend_ade/);assert.doesNotMatch(body.エラー,/private/);
 });
 
 

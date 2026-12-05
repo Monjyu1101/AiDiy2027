@@ -40,8 +40,8 @@ http://127.0.0.1:8098/docs  # Apps API (M系, T系, V系, S系)
 ## この構成に含まれないサービス
 
 - `backend_tools`（`8095`）はローカルで別途起動します。ブラウザ自動操作や日誌 MCP の接続先と利用条件は [MCP の構成](../_AIDIY/knowledge/backend_tools,構成.md) を参照してください。
-- `backend_taskteam`（`8093`、AIタスク実行 + AIチーム）と `backend_local`（`8096`、ローカル LLM）も含みません。Task / Team は `frontend_ide` の独立アプリであり、この構成にその画面・バックエンドはありません。
-- Diag、Avatar、IDEの単独アプリ、Channels、Hermes CLIもイメージには含めません。nginx のAPI転送は `/core/`・`/apps/`・`/ws/` で、`/mcp/`・`/task/`・`/team/` は未定義です。
+- `backend_taskteam`（`8093`、AIタスク実行 + AIチーム）と `backend_local`（`8096`、ローカル LLM）も含みません。Task / Team は `frontend_ade` の独立アプリであり、この構成にその画面・バックエンドはありません。
+- Diag、Avatar、ADEの単独アプリ、Channels、Hermes CLIもイメージには含めません。nginx のAPI転送は `/core/`・`/apps/`・`/ws/` で、`/mcp/`・`/task/`・`/team/` は未定義です。
 
 ## 🔧 基本操作
 

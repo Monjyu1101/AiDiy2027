@@ -4,7 +4,7 @@
  * See LICENSE for full terms. Thank you for keeping the rules.
  * https://github.com/monjyu1101/AiDiy2027 */
 /* 起動受付時だけ枠の光が二周する。アイコンや操作領域は動かさない。
- * IDE の自動探索と同じ conic-gradient の彗星（暗い尾→シアン→白い先頭）で、真下から時計回りに二周する。
+ * ADE の自動探索と同じ conic-gradient の彗星（暗い尾→シアン→白い先頭）で、真下から時計回りに二周する。
  * 要素は発光と明滅、::before は mask で縁だけを残したリング。角度は登録済みプロパティとして補間する。 */
 @property --launch-spin{syntax:'<angle>';inherits:true;initial-value:0deg}
 .launch-frame{position:relative;z-index:1;display:inline-block;flex:none;vertical-align:middle;width:40px;height:40px;pointer-events:none}

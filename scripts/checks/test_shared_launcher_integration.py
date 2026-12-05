@@ -45,10 +45,10 @@ class SharedLauncherIntegration(unittest.TestCase):
             checkout = home / 'checkout'; checkout.mkdir()
             shared = home / '.local/bin'; shared.mkdir(parents=True)
             modules = {name: load(path) for name, path in {
-                'diag': 'frontend_diag/_setup.py', 'viewer': 'frontend_ide/viewer/launcher.py',
-                'host': 'frontend_ide/host/_setup.py', 'avatar': 'frontend_avatar/_setup.py',
+                'diag': 'frontend_diag/_setup.py', 'viewer': 'frontend_ade/viewer/launcher.py',
+                'host': 'frontend_ade/host/_setup.py', 'avatar': 'frontend_avatar/_setup.py',
                 'discord': 'frontend_channels/discord/launcher.py', 'slack': 'frontend_channels/slack/launcher.py',
-                'hermes': 'command_hermes/_setup.py', 'ide': 'frontend_ide/_setup.py',
+                'hermes': 'command_hermes/_setup.py', 'ade': 'frontend_ade/_setup.py',
                 'root': '_setup.py',
             }.items()}
             entries = {
@@ -56,11 +56,11 @@ class SharedLauncherIntegration(unittest.TestCase):
                 'avatar': 'frontend_avatar/launch.mjs', 'hermes': 'command_hermes/cli_main.py',
                 'discord': 'frontend_channels/discord/panel/launch.mjs',
                 'slack': 'frontend_channels/slack/panel/launch.mjs',
-                'code': 'frontend_ide/host/aidiy_code/launch.mjs',
-                'live': 'frontend_ide/host/aidiy_live/launch.mjs',
+                'code': 'frontend_ade/host/aidiy_code/launch.mjs',
+                'live': 'frontend_ade/host/aidiy_live/launch.mjs',
             }
-            entries.update({name: 'frontend_ide/' + ('viewer' if name == 'ide' else 'aidiy_' + name) + '/launch.mjs'
-                            for name in ('ide', 'term', 'browser', 'navi', 'task', 'team', 'cpu')})
+            entries.update({name: 'frontend_ade/' + ('viewer' if name == 'ade' else 'aidiy_' + name) + '/launch.mjs'
+                            for name in ('ade', 'term', 'browser', 'navi', 'task', 'team', 'cpu')})
             for relative in entries.values():
                 script = checkout / relative; script.parent.mkdir(parents=True, exist_ok=True)
                 script.write_text('// fixture', encoding='utf-8')
@@ -76,11 +76,11 @@ class SharedLauncherIntegration(unittest.TestCase):
                 if name != 'hermes':
                     stack.enter_context(patch.object(getattr(module, '_path_helper', module), 'launcher_directory', side_effect=local))
             stack.enter_context(patch.object(modules['diag'], 'THIS_DIR', checkout / 'frontend_diag'))
-            stack.enter_context(patch.object(modules['host'], 'FRONTEND_VSCODE_DIR', checkout / 'frontend_ide/host'))
+            stack.enter_context(patch.object(modules['host'], 'FRONTEND_VSCODE_DIR', checkout / 'frontend_ade/host'))
             stack.enter_context(patch.object(modules['avatar'], 'FRONTEND_AVATAR_DIR', checkout / 'frontend_avatar'))
             stack.enter_context(patch.object(modules['hermes'], 'BACKEND_HERMES_DIR', checkout / 'command_hermes'))
-            stack.enter_context(patch.object(modules['ide'], 'ROOT', checkout / 'frontend_ide'))
-            stack.enter_context(patch.object(modules['ide'], 'load_setup_module', return_value=modules['viewer']))
+            stack.enter_context(patch.object(modules['ade'], 'ROOT', checkout / 'frontend_ade'))
+            stack.enter_context(patch.object(modules['ade'], 'load_setup_module', return_value=modules['viewer']))
             suffix = '.cmd' if windows else ''
             paths = {name: (shared if name == 'hermes' else local('aidiy_' + name)) / ('aidiy_' + name + suffix)
                      for name in entries}
@@ -90,8 +90,8 @@ class SharedLauncherIntegration(unittest.TestCase):
         self.assertTrue(modules['diag'].setup(desktop=False))
         self.assertTrue(modules['avatar'].install_standalone_launcher())
         self.assertTrue(modules['hermes'].install_standalone_launcher())
-        # 通常IDE setupと同じ一括登録。内部はregister_path=Falseで9コマンドを生成。
-        self.assertTrue(modules['ide'].register_launchers(modules['host']))
+        # 通常ADE setupと同じ一括登録。内部はregister_path=Falseで9コマンドを生成。
+        self.assertTrue(modules['ade'].register_launchers(modules['host']))
         modules['discord'].install_launcher(modules['diag'].THIS_DIR.parent / 'frontend_channels/discord')
         modules['slack'].install_launcher(modules['diag'].THIS_DIR.parent / 'frontend_channels/slack')
 
@@ -131,7 +131,7 @@ class SharedLauncherIntegration(unittest.TestCase):
                 for name in ('diag', 'memo'):
                     current = diag.launcher_content(checkout / 'frontend_diag' / (name + '_main.mjs'), windows).encode()
                     (shared / paths[name].name).write_bytes(stale_runtime(current, windows))
-                choices = dict.fromkeys(('common', 'local', 'mcp', 'backend', 'taskteam', 'web', 'avatar', 'hermes', 'ide', 'continue_on_error'), False)
+                choices = dict.fromkeys(('common', 'local', 'mcp', 'backend', 'taskteam', 'web', 'avatar', 'hermes', 'ade', 'continue_on_error'), False)
                 choices['diag'] = True
                 stack.enter_context(patch.object(root.sys, 'argv', ['_setup.py']))
                 stack.enter_context(patch.object(root, 'collect_setup_choices', return_value=choices))

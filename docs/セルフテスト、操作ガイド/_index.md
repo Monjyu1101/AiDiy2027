@@ -1,5 +1,7 @@
 # セルフテスト・操作ガイド
 
+> 名称はADEに更新しています。掲載画像・試験証拠とPDFは改名前の記録で、今回の改名に伴うPDF再生成は未実施です。
+
 T日誌・AiDiy Git・CPU・Naviを含む操作・検証ガイド28冊と結果台帳1冊を掲載しています。実施結果、残件、日時とエビデンスは本フォルダで管理します。
 
 2026年11月28日の再点検では、28冊の初版と前身、作成後に変わった操作、再実行したテストと未確認範囲を一冊ずつ記録しました。 [全操作ガイドの再テスト結果](evidence/全操作ガイド再テスト_20261128.md)
@@ -20,7 +22,7 @@ T日誌・AiDiy Git・CPU・Naviを含む操作・検証ガイド28冊と結果�
 | [セルフテスト,aidiy_hermes,操作編](./セルフテスト,aidiy_hermes,操作編.md) | [PDF](./セルフテスト,aidiy_hermes,操作編.pdf) |
 | [セルフテスト,aidiy_pi,操作編](./セルフテスト,aidiy_pi,操作編.md) | [PDF](./セルフテスト,aidiy_pi,操作編.pdf) |
 | [セルフテスト,aidiy_codex,操作編](./セルフテスト,aidiy_codex,操作編.md) | [PDF](./セルフテスト,aidiy_codex,操作編.pdf) |
-| [セルフテスト,aidiy_ide,操作編](./セルフテスト,aidiy_ide,操作編.md) | [PDF](./セルフテスト,aidiy_ide,操作編.pdf) |
+| [セルフテスト,aidiy_ade,操作編](./セルフテスト,aidiy_ade,操作編.md) | [PDF](./セルフテスト,aidiy_ide,操作編.pdf) |
 | [セルフテスト,aidiy_cpu,操作編](./セルフテスト,aidiy_cpu,操作編.md) | [PDF](./セルフテスト,aidiy_cpu,操作編.pdf) |
 | [セルフテスト,aidiy_git,操作編](./セルフテスト,aidiy_git,操作編.md) | [PDF](./セルフテスト,aidiy_git,操作編.pdf) |
 | [セルフテスト,aidiy_live,操作編](./セルフテスト,aidiy_live,操作編.md) | [PDF](./セルフテスト,aidiy_live,操作編.pdf) |
@@ -56,8 +58,8 @@ node "docs/セルフテスト、操作ガイド/_tools/総合テストPDF.mjs" "
 
 | 変更の記録 | 操作・確認する内容 | 操作ガイド・検証記録 |
 |---|---|---|
-| 11月1～4日 | Explorer の複数選択と一括操作、Task・Team のプロジェクト連携と PDCA、Windows の長押しドラッグ、Navi の評価と引き渡し | [IDE](./セルフテスト,aidiy_ide,操作編.md)・[Task](./セルフテスト,aidiy_task,操作編.md)・[Team](./セルフテスト,aidiy_team,操作編.md)・[Tools](./セルフテスト,backend_tools,主要メソッド編.md)・[Navi](./セルフテスト,aidiy_navi,操作編.md) |
-| 11月9～12日 | Browser の要素選択・下書き連携、CPU/GPU の表示、Avatar の IDE 起動、Navi の待機画面 | [Browser](./セルフテスト,aidiy_browser,操作編.md)・[CPU](./セルフテスト,aidiy_cpu,操作編.md)・[Avatar](./セルフテスト,aidiy_avatar,Electron実行編.md)・[Navi](./セルフテスト,aidiy_navi,操作編.md) |
+| 11月1～4日 | Explorer の複数選択と一括操作、Task・Team のプロジェクト連携と PDCA、Windows の長押しドラッグ、Navi の評価と引き渡し | [ADE](./セルフテスト,aidiy_ade,操作編.md)・[Task](./セルフテスト,aidiy_task,操作編.md)・[Team](./セルフテスト,aidiy_team,操作編.md)・[Tools](./セルフテスト,backend_tools,主要メソッド編.md)・[Navi](./セルフテスト,aidiy_navi,操作編.md) |
+| 11月9～12日 | Browser の要素選択・下書き連携、CPU/GPU の表示、Avatar の ADE 起動、Navi の待機画面 | [Browser](./セルフテスト,aidiy_browser,操作編.md)・[CPU](./セルフテスト,aidiy_cpu,操作編.md)・[Avatar](./セルフテスト,aidiy_avatar,Electron実行編.md)・[Navi](./セルフテスト,aidiy_navi,操作編.md) |
 | 11月13～16日 | 付箋の独立起動・画像・保存、Pi と AiDiy Codex の追加、Console から Term への改名、Windows 自動更新ランチャー、Pi のオフライン用カタログ | [付箋](./セルフテスト,aidiy_memo,操作編.md)・[Pi](./セルフテスト,aidiy_pi,操作編.md)・[Codex](./セルフテスト,aidiy_codex,操作編.md)・[Term](./セルフテスト,aidiy_term,操作編.md)・[システム起動](./セルフテスト,aidiy_diag,システム起動編.md)・[Pi カタログ試験](../../scripts/checks/test_pi_bundled_catalog.py) |
 | 11月17～20日 | Diag の標準・ミニランチャー、外部 CLI への委譲、混在応答の JSON 処理、予測モデルの単独試験、Term の日本語入力、音声モデル更新 | [ランチャー](./セルフテスト,aidiy_diag,ランチャー編.md)・[Hermes](./セルフテスト,aidiy_hermes,操作編.md)・[AIモデル・Tools](./セルフテスト,aidiy_diag,AIモデル・Tools編.md)・[Term](./セルフテスト,aidiy_term,操作編.md)・[日別の変更根拠](../../_AIDIY/histories/20261120.md) |
 | 11月24～28日までに確認した変更 | 自動起動後のミニ表示、Code の入力予測、Antigravity IDE / CLI / agy.exe の選別、Git の差分、付箋の期限モーション、T日誌、Discord・Slack のエンジン選択 | [環境確認](./セルフテスト,aidiy_diag,環境確認編.md)・[Code](./セルフテスト,aidiy_code,操作編.md)・[Git](./セルフテスト,aidiy_git,操作編.md)・[期限の実演](./evidence/付箋期限の実演_20261128.mp4)・[T日誌](./セルフテスト,frontend_web,T日誌編.md)・[全28冊の照合と残件](./evidence/全操作ガイド再テスト_20261128.md) |

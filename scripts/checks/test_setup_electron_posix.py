@@ -87,8 +87,8 @@ class ElectronPosixTests(unittest.TestCase):
 
     def test_all_component_paths_reuse_new_cache_on_windows_and_posix(self):
         for platform_name in ('win32', 'darwin', 'linux'):
-            for name in ('frontend_diag', 'frontend_avatar', 'frontend_ide/host',
-                         'frontend_ide/viewer', 'frontend_channels/discord'):
+            for name in ('frontend_diag', 'frontend_avatar', 'frontend_ade/host',
+                         'frontend_ade/viewer', 'frontend_channels/discord'):
                 with self.subTest(platform=platform_name, component=name), \
                         patch.object(setup.sys, 'platform', platform_name), \
                         patch.object(setup.platform, 'machine', return_value='x86_64'), \
@@ -115,7 +115,7 @@ class ElectronPosixTests(unittest.TestCase):
                 archive = self.cache / f'electron-v{VERSION}-{platform_id}-{arch}.zip'
                 archive.write_bytes(payload(platform_name))
                 self.assertTrue(setup.prepare_electron_binary(source, 'fixture', allow_download=False))
-                peer = self.project(platform_name + machine + '/frontend_ide/host')
+                peer = self.project(platform_name + machine + '/frontend_ade/host')
                 self.assertTrue(setup.prepare_electron_binary(peer, 'fixture', allow_download=False))
                 for project in (source, peer):
                     dist = project / 'node_modules/electron/dist'

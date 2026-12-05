@@ -18,7 +18,7 @@ test('Avatar profile stays under its installation root, without consulting home 
   vm.runInNewContext(source.slice(start,end),{
    process:{env:{}},
    __dirname:path.join(root,'frontend_avatar','dist-electron'),path,
-   require:id=>{assert.equal(id,path.join(root,'frontend_ide/host/scripts/project-storage.cjs'));return {programDataDirectory:(project,program,base,children)=>{assert.equal(project,root);assert.equal(base,root);assert.equal(program,'aidiy_avatar');return path.join(project,'_AIDIY',program,...children);},preparePrivateDirectory:folder=>created.push(folder)};},
+   require:id=>{assert.equal(id,path.join(root,'frontend_ade/host/scripts/project-storage.cjs'));return {programDataDirectory:(project,program,base,children)=>{assert.equal(project,root);assert.equal(base,root);assert.equal(program,'aidiy_avatar');return path.join(project,'_AIDIY',program,...children);},preparePrivateDirectory:folder=>created.push(folder)};},
    mkdirSync:(folder,options)=>{assert.equal(options.recursive,true);created.push(folder);},
    app:{getPath(){throw Error('home lookup forbidden');},setPath:(name,value)=>calls.push([name,value])},
   });

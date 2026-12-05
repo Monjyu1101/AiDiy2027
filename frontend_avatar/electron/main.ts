@@ -17,7 +17,7 @@ const APP_USER_MODEL_ID = 'AiDiy.frontend_avatar'
 const AVATAR_ICON_PATH = path.resolve(__dirname, '../public/icons/AiDiy_avatar.png')
 if (process.platform === 'darwin') app.setName('AiDiy Avatar')
 // Avatar は選択プロジェクトを持たず、配置元だけにプロファイルを保存する。
-const { programDataDirectory, preparePrivateDirectory } = require(path.join(__dirname, '../../frontend_ide/host/scripts/project-storage.cjs'))
+const { programDataDirectory, preparePrivateDirectory } = require(path.join(__dirname, '../../frontend_ade/host/scripts/project-storage.cjs'))
 const avatarProjectRoot = path.resolve(__dirname, '../..')
 const avatarAlone = process.env.AIDIY_AVATAR_ALONE === '1'
 // 起動時に作るコアだけに適用。再表示やピン解除を上書きしない。
@@ -32,15 +32,15 @@ app.setPath('userData', avatarProfile)
 app.setPath('sessionData', avatarProfile)
 // aidiy_code / aidiy_live / aidiy_discord と共通の初回演出（透明キャンバスの中で中央から拡大してから表示する）。
 // ウィンドウを毎フレーム広げると Windows で未描画の縁が白くちらつくため、共通実装を使う。
-const { 拡大表示 } = require(path.join(__dirname, '../../frontend_ide/host/scripts/window-opening.cjs')) as {
+const { 拡大表示 } = require(path.join(__dirname, '../../frontend_ade/host/scripts/window-opening.cjs')) as {
   拡大表示: (browserWindow: typeof BrowserWindow, window: BrowserWindow, options?: { background?: string; canShow?: () => boolean }) => Promise<boolean>
 }
-const { attachNativeWindowMove } = require(path.join(__dirname, '../../frontend_ide/デスクトップ/長押し窓移動.cjs')) as {
+const { attachNativeWindowMove } = require(path.join(__dirname, '../../frontend_ade/デスクトップ/長押し窓移動.cjs')) as {
   attachNativeWindowMove: (window: BrowserWindow, screen: typeof import('electron').screen, kind: 'avatar') => () => void
 }
 
 type WindowPinState = { pinned: boolean; locked: boolean }
-const { createWindowPins } = require(path.join(__dirname, '../../frontend_ide/デスクトップ/最前面ピン.cjs')) as {
+const { createWindowPins } = require(path.join(__dirname, '../../frontend_ade/デスクトップ/最前面ピン.cjs')) as {
   createWindowPins: (options: { onChanged: (window: BrowserWindow, state: WindowPinState) => void }) => {
     register: (window: BrowserWindow, options?: Partial<WindowPinState>) => WindowPinState
     state: (window: BrowserWindow) => WindowPinState
@@ -122,28 +122,28 @@ const windowMinSizes = new Map<number, { minWidth: number; minHeight: number }>(
 const 表示処理 = new WeakMap<BrowserWindow, Promise<boolean>>()
 const 表示希望 = new WeakMap<BrowserWindow, boolean>()
 
-// IDEから起動されたプロセスの専用IPC。rendererの公開APIには追加しない。
-const ideManagedAvatar = avatarAlone && process.env.AIDIY_AVATAR_IDE_OWNED === '1' && process.env.AIDIY_AVATAR_MANAGED === '1'
-type IdeLayoutSnapshot = { windows: { role: 'core' | PanelKey; bounds: WindowBounds }[]; visiblePanels?: PanelKey[]; coreDisplay?: string }
-const { createLayoutController, showInitialPanels, readInitialLayout, isCoreDisplay } = require(path.join(__dirname, '../electron/IDE窓配置.cjs')) as {
+// ADEから起動されたプロセスの専用IPC。rendererの公開APIには追加しない。
+const adeManagedAvatar = avatarAlone && process.env.AIDIY_AVATAR_ADE_OWNED === '1' && process.env.AIDIY_AVATAR_MANAGED === '1'
+type AdeLayoutSnapshot = { windows: { role: 'core' | PanelKey; bounds: WindowBounds }[]; visiblePanels?: PanelKey[]; coreDisplay?: string }
+const { createLayoutController, showInitialPanels, readInitialLayout, isCoreDisplay } = require(path.join(__dirname, '../electron/ADE窓配置.cjs')) as {
   createLayoutController: (options: {
     windows: () => BrowserWindow[]; roleOf: (window: BrowserWindow) => WindowRole | undefined
     screen: typeof screen; initialBoundsOf: (window: BrowserWindow) => WindowBounds; panelOpen: (role: PanelKey) => boolean
     coreDisplay: () => string
   }) => { capture: () => unknown; restore: (value: unknown, motion: unknown, guard: () => void) => Promise<boolean> }
   isCoreDisplay: (value: unknown) => value is string
-  readInitialLayout: (value: unknown) => IdeLayoutSnapshot | null
-  showInitialPanels: (value: IdeLayoutSnapshot, actions: {
+  readInitialLayout: (value: unknown) => AdeLayoutSnapshot | null
+  showInitialPanels: (value: AdeLayoutSnapshot, actions: {
     show: (role: PanelKey) => Promise<void>; isVisible: (role: 'core' | PanelKey) => boolean
   }) => Promise<boolean>
 }
-const initialIdeLayout = ideManagedAvatar && process.connected ? readInitialLayout(process.env.AIDIY_AVATAR_INITIAL_LAYOUT) : null
-let coreDisplay = initialIdeLayout?.coreDisplay ?? 'アバター'
+const initialAdeLayout = adeManagedAvatar && process.connected ? readInitialLayout(process.env.AIDIY_AVATAR_INITIAL_LAYOUT) : null
+let coreDisplay = initialAdeLayout?.coreDisplay ?? 'アバター'
 const layoutWindowVisible = (role: 'core' | PanelKey) => {
   const window = getWindowByRole(role)
   return !!window && !window.isDestroyed() && !window.isMinimized() && window.isVisible()
 }
-const ideLayout = createLayoutController({
+const adeLayout = createLayoutController({
   windows: () => BrowserWindow.getAllWindows(),
   roleOf: (window: BrowserWindow) => windowRoles.get(window.id),
   screen,
@@ -159,16 +159,16 @@ const ideLayout = createLayoutController({
     return { ...position, width: bounds.width, height: bounds.height }
   },
 })
-if (ideManagedAvatar && process.connected) {
+if (adeManagedAvatar && process.connected) {
   process.on('message', async (message: any) => {
     const request = message?.avatarLayout
     if (!Number.isSafeInteger(request?.id) || !app.isReady() || !process.connected) return
-    if (request.action === 'capture') process.send?.({ avatarLayoutResult: { id: request.id, ok: true, snapshot: ideLayout.capture() } })
+    if (request.action === 'capture') process.send?.({ avatarLayoutResult: { id: request.id, ok: true, snapshot: adeLayout.capture() } })
     else if (request.action === 'restore') {
       let ok = false
       try {
-        ok = await ideLayout.restore(request.snapshot, request.motion, () => {
-          if (isQuitting || !process.connected) throw new Error('IDEとの接続が終了しました。')
+        ok = await adeLayout.restore(request.snapshot, request.motion, () => {
+          if (isQuitting || !process.connected) throw new Error('ADEとの接続が終了しました。')
         })
       } catch { /* 部分復元は成功として返さない。 */ }
       if (process.connected) process.send?.({ avatarLayoutResult: { id: request.id, ok } })
@@ -192,7 +192,7 @@ function getSystemCpuUsagePercent(): number | null {
     // 1秒の採取はmonitor側、500ms IPCは最新の率を読み、周期比で割り直さない。
     if (!systemCpuMonitor) {
       const si = require('systeminformation') as typeof import('systeminformation')
-      const { createSystemInformationCpuMonitor } = require(path.join(__dirname, '../../frontend_ide/aidiy_cpu/systeminformation-cpu.cjs')) as {
+      const { createSystemInformationCpuMonitor } = require(path.join(__dirname, '../../frontend_ade/aidiy_cpu/systeminformation-cpu.cjs')) as {
         createSystemInformationCpuMonitor: (options: { getLoad: () => Promise<{ currentLoad: number }> }) => SystemCpuMonitor
       }
       systemCpuMonitor = createSystemInformationCpuMonitor({ getLoad: () => si.currentLoad() })
@@ -773,11 +773,11 @@ app.whenReady().then(async () => {
     const valid = window && windowRoles.has(window.id) && event.senderFrame === event.sender.mainFrame
       && (!avatarAlone || aloneWindows.get(event.sender.id)?.url === event.senderFrame.url)
     event.returnValue = valid
-      ? { avatarAlone, projectPath, coreBaseUrl, ...(ideManagedAvatar && windowRoles.get(window.id) === 'core' ? { initialCoreDisplay: coreDisplay } : {}) }
+      ? { avatarAlone, projectPath, coreBaseUrl, ...(adeManagedAvatar && windowRoles.get(window.id) === 'core' ? { initialCoreDisplay: coreDisplay } : {}) }
       : { avatarAlone: false, projectPath: '', coreBaseUrl: '' }
   })
   if (process.platform === 'darwin') {
-    const { Macメニューを設定 } = require(path.join(__dirname, '../../frontend_ide/host/scripts/MacOS-Menu.cjs'))
+    const { Macメニューを設定 } = require(path.join(__dirname, '../../frontend_ade/host/scripts/MacOS-Menu.cjs'))
     Macメニューを設定({ app, Menu, 名前: 'AiDiy Avatar', 閉じる: () => app.quit(), icon: AVATAR_ICON_PATH, platform: process.platform })
   }
   if (process.platform === 'win32') {
@@ -945,9 +945,9 @@ app.whenReady().then(async () => {
 
   ipcMain.handle('panel:get-states', () => ({ ...panelStates }))
 
-  // Sv/Ld対象のIDE所有コアだけ。画面種別以外のデータは取得・保存しない。
+  // Sv/Ld対象のADE所有コアだけ。画面種別以外のデータは取得・保存しない。
   const ownedCoreSender = (event: IpcMainInvokeEvent) => {
-    const window = ideManagedAvatar ? currentControlWindow(event) : null
+    const window = adeManagedAvatar ? currentControlWindow(event) : null
     return !!window && windowRoles.get(window.id) === 'core'
   }
   ipcMain.handle('avatar:get-core-display', event => ownedCoreSender(event) ? coreDisplay : null)
@@ -1002,7 +1002,7 @@ app.whenReady().then(async () => {
   void (async () => {
     if (!await ウィンドウ表示(startupLogin)) return
     // 下書き・接続内容は受け取らず、保存されていた画面だけを通常の初期位置で表示する。
-    if (initialIdeLayout && !await showInitialPanels(initialIdeLayout, {
+    if (initialAdeLayout && !await showInitialPanels(initialAdeLayout, {
       show: async role => {
         createPanelWindow(role, false)
         await setPanelVisibility(role, true)

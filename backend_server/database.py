@@ -49,3 +49,6 @@ def initialize_core_tables():
             core_models.C採番.__table__, core_models.C権限.__table__,
             core_models.C利用者.__table__, core_models.A会話履歴.__table__,
         ])
+        for statement in (Path(__file__).resolve().parents[1] / "scripts/エージェントハブ.sql").read_text(encoding="utf-8").split(";"):
+            if statement.strip():
+                conn.exec_driver_sql(statement)

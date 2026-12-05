@@ -4,7 +4,7 @@
 # See LICENSE for full terms. Thank you for keeping the rules.
 # https://github.com/monjyu1101/AiDiy2027
 
-"""setup前に、この配置先のAiDiyだけを停止する。Code / IDE / Discord / Slackと起動元は保護する。"""
+"""setup前に、この配置先のAiDiyだけを停止する。Code / ADE / Discord / Slackと起動元は保護する。"""
 from contextlib import contextmanager
 import json
 import shlex
@@ -22,9 +22,9 @@ from _opencode_service import stop_opencode_service
 
 COMPONENTS = ('frontend_diag', 'backend_local', 'backend_tools', 'backend_server',
               'backend_taskteam', 'frontend_web', 'frontend_avatar', 'frontend_channels',
-              'command_hermes', 'command_pi', 'frontend_ide')
+              'command_hermes', 'command_pi', 'frontend_ade')
 # frontend_channels 配下の Discord と Slack をまとめて保護する。
-KEEP = frozenset(('code', 'ide', 'frontend_channels'))
+KEEP = frozenset(('code', 'ade', 'frontend_channels'))
 
 
 def process_role(process, root, windows=False):
@@ -69,8 +69,8 @@ def process_role(process, root, windows=False):
         if python and parts[1].startswith(('.venv', 'venv')):
             return parts[0]
         if electron and '/node_modules/electron/dist/' in '/' + binary:
-            # IDEのElectronはCode/Live/Termと共用。入口/親子関係不明なら保護。
-            if parts[0] != 'frontend_ide':
+            # ADEのElectronはCode/Live/Termと共用。入口/親子関係不明なら保護。
+            if parts[0] != 'frontend_ade':
                 if parts[0] == 'frontend_diag' and '--aidiy-memo-only' in args:
                     return 'memo'
                 return parts[0]
@@ -112,21 +112,21 @@ def process_role(process, root, windows=False):
     if component == 'frontend_diag' and (entry == 'frontend_diag/memo_main.mjs' or
             '--memo-only' in args[index + 1:] or '--aidiy-memo-only' in args[index + 1:]):
         return 'memo'
-    if component == 'frontend_ide':
-        if entry in ('frontend_ide/launch.mjs', 'frontend_ide/desktop.cjs'):
+    if component == 'frontend_ade':
+        if entry in ('frontend_ade/launch.mjs', 'frontend_ade/desktop.cjs'):
             tail = args[index + 1:]
-            selected = 'ide'
+            selected = 'ade'
             for position, arg in enumerate(tail):
                 if arg == '--app' and position + 1 < len(tail):
                     selected = tail[position + 1]
                 elif arg.startswith('--app='):
                     selected = arg.split('=', 1)[1]
-            return selected if selected in ('code', 'live', 'ide', 'term', 'task', 'team', 'browser', 'navi', 'git', 'cpu') else None
-        for kind in ('code', 'live', 'term', 'ide', 'task', 'team', 'browser', 'navi', 'git', 'cpu'):
+            return selected if selected in ('code', 'live', 'ade', 'term', 'task', 'team', 'browser', 'navi', 'git', 'cpu') else None
+        for kind in ('code', 'live', 'term', 'ade', 'task', 'team', 'browser', 'navi', 'git', 'cpu'):
             if f'/aidiy_{kind}/' in '/' + entry:
                 return kind
-        if entry.startswith('frontend_ide/viewer/'):
-            return 'ide'
+        if entry.startswith('frontend_ade/viewer/'):
+            return 'ade'
         # 共用runtimeは所有元の親プロセスから判別し、単体では止めない。
         return None
     return component
@@ -148,7 +148,7 @@ def select_targets(processes, root, windows=False, current_pid=None):
     for process in processes:
         if roles[process['ProcessId']] is None and registered_supervisor(process, root):
             roles[process['ProcessId']] = 'supervisor'
-    # Code/IDE/Discord/Slackの補助/MCP子孫を保護。ただし独立アプリLive等は保護の境界にする。
+    # Code/ADE/Discord/Slackの補助/MCP子孫を保護。ただし独立アプリLive等は保護の境界にする。
     boundaries = {'live', 'term', 'task', 'team', 'browser', 'navi', 'git', 'cpu', 'frontend_avatar', 'frontend_diag', 'memo', 'supervisor'}
     protected = {pid for pid, role in roles.items() if role in KEEP}
     while True:
@@ -302,9 +302,9 @@ def _stop_aidiy_processes(root, info=print, error=print):
                 return False
             ancestor = process.get('ParentProcessId', 0)
         if not targets:
-            info('この配置先で確認できる停止対象の AiDiy プロセスはありません（Code / IDE / Discord / Slack は継続）。')
+            info('この配置先で確認できる停止対象の AiDiy プロセスはありません（Code / ADE / Discord / Slack は継続）。')
             return True
-        # 監視親を先に止め、自動再起動を防ぐ。Code/IDE/Discord/Slack子孫は個別に除外済み。
+        # 監視親を先に止め、自動再起動を防ぐ。Code/ADE/Discord/Slack子孫は個別に除外済み。
         def depth(process):
             seen = set()
             while process.get('ParentProcessId') in targets and process['ProcessId'] not in seen:
@@ -360,7 +360,7 @@ def _stop_aidiy_processes(root, info=print, error=print):
             remaining.update({p['ProcessId']: p for p in current_processes
                               if p['ProcessId'] in targets and identity(p) == identity(targets[p['ProcessId']])})
             if not remaining:
-                info('この配置先で確認した停止対象の AiDiy プロセスの終了を確認しました（Code / IDE / Discord / Slack は継続）。')
+                info('この配置先で確認した停止対象の AiDiy プロセスの終了を確認しました（Code / ADE / Discord / Slack は継続）。')
                 return True
             pending = [p for p in remaining.values() if identity(p) not in attempted]
             # Windowsの一覧取得だけで5秒を超えても、未試行対象の停止を省略しない。

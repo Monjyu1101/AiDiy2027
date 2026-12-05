@@ -16,12 +16,12 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { プロジェクトルート, 設定ファイル } from '../src/接続/接続設定';
-import { 起動解決, コード要求実行, CLI実行, コードモデル読込, 接続元許可 } from '../src/共通連携/IDE連携';
+import { 起動解決, コード要求実行, CLI実行, コードモデル読込, 接続元許可 } from '../src/共通連携/ADE連携';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const source = join(root, 'src');
 const features: Record<string, string[]> = {
   接続: ['Core認証.ts', 'Bot接続.ts', 'コマンド処理.ts', '接続設定.ts', 'ネットワーク接続.ts'], コード: ['コード会話.ts', 'Hermesモデル.ts'],
-  モデル情報: ['モデル情報.ts'], 接続パネル: ['パネル操作.ts', 'パネル中継.ts', 'パネル設定.ts'], 共通連携: ['IDE連携.ts'],
+  モデル情報: ['モデル情報.ts'], 接続パネル: ['パネル操作.ts', 'パネル中継.ts', 'パネル設定.ts'], 共通連携: ['ADE連携.ts'],
 };
 test('Discord 版と同じ日本語の機能フォルダーに集約し、音声会話の部品を持たない', () => {
   const entries = readdirSync(source, { withFileTypes: true });
@@ -31,7 +31,7 @@ test('Discord 版と同じ日本語の機能フォルダーに集約し、音声
   for (const file of ['launch.mjs', 'desktop.cjs', 'preload.cjs', 'index.html', 'view.js', 'web-bridge.js', 'style.css', 'titlebar.css', 'AiDiy.png', 'AiDiy_slack.png']) assert.ok(existsSync(join(root, 'panel', file)), file);
   for (const file of ['visualizer.js', 'ライブ']) assert.equal(existsSync(join(root, 'panel', file)), false, file);
 });
-test('設定ルートと IDE の CommonJS 共有 export を維持し、Discord 側の部品を経由しない', () => {
+test('設定ルートと ADE の CommonJS 共有 export を維持し、Discord 側の部品を経由しない', () => {
   assert.equal(プロジェクトルート, resolve(root, '../..'));
   assert.equal(設定ファイル, join(プロジェクトルート, '_config/AiDiy_key.json'));
   for (const exported of [起動解決, コード要求実行, CLI実行, コードモデル読込, 接続元許可]) assert.equal(typeof exported, 'function');

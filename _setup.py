@@ -26,7 +26,7 @@ AI CLI ツール導入）のみこのスクリプトが直接担当し、フォ�
 - command_hermes/_setup.py   コマンド(hermes)
 - command_pi/_setup.py       コマンド(pi)（Hermes の後に導入）
 - command_codex/_compile.py  コマンド(aidiy_codex)（Pi の後。既定は実行しない。独立プロセスでコンパイル）
-- frontend_ide/_setup.py     IDE群(IDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU)
+- frontend_ade/_setup.py     ADE群(ADE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU)
 - frontend_channels/discord/_setup.py / slack/_setup.py Channels (Discord / Slack、まとめて選択)
 
 Usage:
@@ -147,8 +147,8 @@ def _load_folder_module(folder: str, entry: str = "_setup.py"):
 
 
 def stop_setup_apps() -> None:
-    """Code / IDE / Discord / Slack以外の、この作業コピーのAiDiy実行を依存物更新前に停止する。"""
-    print_header("AiDiy プロセスの停止（Code / IDE / Discord / Slack は継続）")
+    """Code / ADE / Discord / Slack以外の、この作業コピーのAiDiy実行を依存物更新前に停止する。"""
+    print_header("AiDiy プロセスの停止（Code / ADE / Discord / Slack は継続）")
     sys.path.insert(0, str(BASE_DIR / "scripts"))
     from _setup_processes import stop_setup_processes
     if not stop_setup_processes(BASE_DIR, print_info, print_error):
@@ -184,9 +184,9 @@ IMPORT_CACHE_FOLDERS = (
     "command_hermes",
     "command_pi",
     "command_codex",
-    "frontend_ide",
-    "frontend_ide/host",
-    "frontend_ide/viewer",
+    "frontend_ade",
+    "frontend_ade/host",
+    "frontend_ade/viewer",
     "frontend_channels/discord",
     "frontend_channels/slack",
 )
@@ -750,7 +750,7 @@ def collect_setup_choices(auto: bool = False) -> dict | None:
         "hermes":                False,
         "pi":                    False,
         "codex":                 False,
-        "ide":                   False,
+        "ade":                   False,
         "diag":                  False,
         "channels":              False,
         "continue_on_error":     False,
@@ -786,7 +786,7 @@ def collect_setup_choices(auto: bool = False) -> dict | None:
     choices["pi"] = ask_yes_no("Pi のセットアップを実行しますか？", default="y")
     # aidiy_codex は Rust / llvm-mingw が前提で、初回は1時間以上かかるため既定では実行しない。
     choices["codex"] = ask_yes_no("aidiy_codex のコンパイルを実行しますか？（不足する Rust / Windows LLVM も公式配布元から導入。独立プロセスで実行）", default="n")
-    choices["ide"] = ask_yes_no("IDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU のセットアップを実行しますか？", default="y")
+    choices["ade"] = ask_yes_no("ADE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU のセットアップを実行しますか？", default="y")
     choices["channels"] = ask_yes_no("Channels (Discord / Slack) のセットアップを実行しますか？", default="y")
 
     choices["continue_on_error"] = ask_yes_no("エラーが発生しても続行しますか？", default="y")
@@ -829,7 +829,7 @@ def setup_channels(choices: dict) -> list[str]:
 def check_refresh_node_runtime(version: str) -> bool:
     """一括buildの実package条件を案内。版数だけでは停止しない。"""
     projects = ("frontend_diag", "frontend_diag/ui", "frontend_web", "frontend_avatar",
-                "frontend_ide", "frontend_ide/host", "frontend_ide/viewer", "frontend_channels/discord")
+                "frontend_ade", "frontend_ade/host", "frontend_ade/viewer", "frontend_channels/discord")
     try:
         for folder in projects:
             directory = BASE_DIR / folder
@@ -849,7 +849,7 @@ def check_refresh_node_runtime(version: str) -> bool:
 def setup_node_refresh() -> list[str]:
     """依存同期・既存ビルド・ランチャー再配置のみ。初期設定や診断は実行しない。"""
     print_header("Node.js系の再ビルド")
-    print_info("対象: Diag / Web / Avatar / Pi / IDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU / Channels (Discord / Slack)")
+    print_info("対象: Diag / Web / Avatar / Pi / ADE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU / Channels (Discord / Slack)")
     print_info("依存同期 / 再ビルド / 起動コマンド登録")
     print_info("Python環境・モデル・共通設定・グローバルCLIは変更しません。")
     node_version = get_node_version()
@@ -895,20 +895,20 @@ def setup_node_refresh() -> list[str]:
         ("Avatar: aidiy_avatar", lambda: _load_folder_module("frontend_avatar").install_standalone_launcher()),
         # Pi は依存同期・モデルデータ・ランチャーを個別 setup がまとめて行う（ビルドなし）。
         ("Pi: 依存 / aidiy_pi", lambda: _load_folder_module("command_pi").setup()),
-        ("IDE UI: 依存", lambda: dependencies("frontend_ide")),
-        ("Code / Live: 依存", lambda: dependencies("frontend_ide/host", electron=True)),
+        ("ADE UI: 依存", lambda: dependencies("frontend_ade")),
+        ("Code / Live: 依存", lambda: dependencies("frontend_ade/host", electron=True)),
         # hostの既存compile/packageは共通Vueのビルドも行うため、二重ビルドしない。
-        ("Code / Live / IDE: ビルド・配置", lambda: _load_folder_module("frontend_ide/host").setup_assets(npm, choices={"_defer_ide_launchers": True})),
-        ("IDE Viewer: 依存", lambda: dependencies("frontend_ide/viewer", electron=True)),
-        ("IDE: aidiy_ide", lambda: _load_folder_module("frontend_ide/viewer").install_launcher(BASE_DIR / "frontend_ide/viewer")),
-        ("Term: aidiy_term", lambda: _load_folder_module("frontend_ide/aidiy_term").setup()),
-        ("Browser: aidiy_browser", lambda: _load_folder_module("frontend_ide/aidiy_browser").setup()),
-        ("Navi: aidiy_navi", lambda: _load_folder_module("frontend_ide/aidiy_navi").setup()),
-        ("Code / Live: ランチャー", lambda: _load_folder_module("frontend_ide/host").install_standalone_launcher()),
-        ("Task: aidiy_task", lambda: _load_folder_module("frontend_ide/aidiy_task").setup()),
-        ("Team: aidiy_team", lambda: _load_folder_module("frontend_ide/aidiy_team").setup()),
-        ("Git: aidiy_git", lambda: _load_folder_module("frontend_ide/aidiy_git").setup()),
-        ("CPU: aidiy_cpu", lambda: _load_folder_module("frontend_ide/aidiy_cpu").setup()),
+        ("Code / Live / ADE: ビルド・配置", lambda: _load_folder_module("frontend_ade/host").setup_assets(npm, choices={"_defer_ade_launchers": True})),
+        ("ADE Viewer: 依存", lambda: dependencies("frontend_ade/viewer", electron=True)),
+        ("ADE: aidiy_ade", lambda: _load_folder_module("frontend_ade/viewer").install_launcher(BASE_DIR / "frontend_ade/viewer")),
+        ("Term: aidiy_term", lambda: _load_folder_module("frontend_ade/aidiy_term").setup()),
+        ("Browser: aidiy_browser", lambda: _load_folder_module("frontend_ade/aidiy_browser").setup()),
+        ("Navi: aidiy_navi", lambda: _load_folder_module("frontend_ade/aidiy_navi").setup()),
+        ("Code / Live: ランチャー", lambda: _load_folder_module("frontend_ade/host").install_standalone_launcher()),
+        ("Task: aidiy_task", lambda: _load_folder_module("frontend_ade/aidiy_task").setup()),
+        ("Team: aidiy_team", lambda: _load_folder_module("frontend_ade/aidiy_team").setup()),
+        ("Git: aidiy_git", lambda: _load_folder_module("frontend_ade/aidiy_git").setup()),
+        ("CPU: aidiy_cpu", lambda: _load_folder_module("frontend_ade/aidiy_cpu").setup()),
         ("Discord: 依存", lambda: dependencies("frontend_channels/discord", electron=True)),
         ("Discord: ビルド", lambda: build("frontend_channels/discord", "build:panel")),
         ("Discord: aidiy_discord", lambda: _load_folder_module("frontend_channels/discord").install_launcher(BASE_DIR / "frontend_channels/discord")),
@@ -938,15 +938,15 @@ def setup_launchers_only() -> list[str]:
         ('Avatar', lambda: _load_folder_module('frontend_avatar').install_standalone_launcher()),
         ('Hermes', lambda: _load_folder_module('command_hermes').install_standalone_launcher()),
         ('Pi', lambda: _load_folder_module('command_pi').install_standalone_launcher()),
-        ('IDE', lambda: _load_folder_module('frontend_ide/viewer').install_launcher(BASE_DIR / 'frontend_ide/viewer')),
-        ('Term', lambda: _load_folder_module('frontend_ide/aidiy_term').setup()),
-        ('Browser', lambda: _load_folder_module('frontend_ide/aidiy_browser').setup()),
-        ('Navi', lambda: _load_folder_module('frontend_ide/aidiy_navi').setup()),
-        ('Code / Live', lambda: _load_folder_module('frontend_ide/host').install_standalone_launcher()),
-        ('Task', lambda: _load_folder_module('frontend_ide/aidiy_task').setup()),
-        ('Team', lambda: _load_folder_module('frontend_ide/aidiy_team').setup()),
-        ('Git', lambda: _load_folder_module('frontend_ide/aidiy_git').setup()),
-        ('CPU', lambda: _load_folder_module('frontend_ide/aidiy_cpu').setup()),
+        ('ADE', lambda: _load_folder_module('frontend_ade/viewer').install_launcher(BASE_DIR / 'frontend_ade/viewer')),
+        ('Term', lambda: _load_folder_module('frontend_ade/aidiy_term').setup()),
+        ('Browser', lambda: _load_folder_module('frontend_ade/aidiy_browser').setup()),
+        ('Navi', lambda: _load_folder_module('frontend_ade/aidiy_navi').setup()),
+        ('Code / Live', lambda: _load_folder_module('frontend_ade/host').install_standalone_launcher()),
+        ('Task', lambda: _load_folder_module('frontend_ade/aidiy_task').setup()),
+        ('Team', lambda: _load_folder_module('frontend_ade/aidiy_team').setup()),
+        ('Git', lambda: _load_folder_module('frontend_ade/aidiy_git').setup()),
+        ('CPU', lambda: _load_folder_module('frontend_ade/aidiy_cpu').setup()),
         ('Discord', lambda: _load_folder_module('frontend_channels/discord').install_launcher(BASE_DIR / 'frontend_channels/discord')),
         ('Slack', lambda: _load_folder_module('frontend_channels/slack').install_launcher(BASE_DIR / 'frontend_channels/slack')),
     ]
@@ -1001,7 +1001,7 @@ def print_app_launch_commands():
         ('Hermes', 'aidiy_hermes'),
         ('Pi', 'aidiy_pi'),
         ('Codex', 'aidiy_codex （コンパイル後。~/.aidiy/bin）'),
-        ('IDE', 'aidiy_ide'),
+        ('ADE', 'aidiy_ade'),
         ('Term', 'aidiy_term'),
         ('Browser', 'aidiy_browser'),
         ('Navi', 'aidiy_navi'),
@@ -1038,7 +1038,7 @@ def main():
     print_info("  8. Hermes")
     print_info("  9. Pi")
     print_info(" 10. Codex (aidiy_codex コンパイル)")
-    print_info(" 11. IDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU")
+    print_info(" 11. ADE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU")
     print_info(" 12. Channels (Discord / Slack)")
     print()
 
@@ -1248,14 +1248,14 @@ def main():
         print_warning("aidiy_codex のコンパイルをスキップしました（aidiy_diag の「コンパイル」または python command_codex/_compile.py で後から実行できます）。")
 
     print()
-    if choices.get("ide"):
-        if not _load_folder_module("frontend_ide").setup(choices):
-            error_locations.append("IDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU")
+    if choices.get("ade"):
+        if not _load_folder_module("frontend_ade").setup(choices):
+            error_locations.append("ADE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU")
             if not continue_on_error:
                 print_setup_summary(error_locations)
                 sys.exit(1)
     else:
-        print_warning("IDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU のセットアップをスキップしました。")
+        print_warning("ADE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU のセットアップをスキップしました。")
 
     print()
     channel_errors = setup_channels(choices)

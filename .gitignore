@@ -165,7 +165,7 @@ ehthumbs.db
 Thumbs.db
 
 # Project specific directories
-# Code / IDE がプロジェクト内に保存する会話・検索・解析の実行記録。
+# Code / ADE がプロジェクト内に保存する会話・検索・解析の実行記録。
 **/_AIDIY/aidiy_*/
 # 旧保存先も公開しない。読込・自動移行はしない。
 .aidiy/

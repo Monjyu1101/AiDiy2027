@@ -18,7 +18,7 @@ AI エージェントは、本書に個別手順や一時的な作業メモを�
 
 ## 概要
 
-`backend_tools` はポート `8095` 上で Windows では 21 個、Linux / macOS では 20 個の MCP サーバーを同居させる MCP SDK 2.x の `MCPServer` アプリケーションです。
+`backend_tools` はポート `8095` 上で Windows では 22 個、Linux / macOS では 21 個の MCP サーバーを同居させる MCP SDK 2.x の `MCPServer` アプリケーションです。
 ブラウザ操作、デスクトップキャプチャ、DB確認、ログ確認、コードチェック、バックアップ確認、画像/動画生成、音声認識/合成、OBS / ffmpeg 制御、通知音再生、コードエージェント実行、チャット LLM 実行、AIタスク非同期投入、AIチーム依頼投入、Windows デスクトップ操作制御を AI エージェントから利用できるようにします。
 加えて OpenAI / Ollama 互換の標準チャットインターフェース `aidiy_chat_completions` を HTTP で提供します。
 
@@ -46,6 +46,7 @@ AI エージェントは、本書に個別手順や一時的な作業メモを�
 | `aidiy_task_agents` | backend_taskteam の `/task` API への AIタスク非同期投入。`submit`の`task_id`は通常省略し、外部IDを引き継ぐ場合だけ指定。`project_path` / `ai_name` / `ai_model_plan` / `ai_model_do` / `ai_model_check` も通常省略（null）で、統合サーバーが更新最終レコードの値 → 規定値で補完 |
 | `aidiy_team_agents` | backend_taskteam の `/team` API への AIチーム依頼投入。`submit`は`Aチーム依頼`を準備開始で登録し、依頼IDは統合サーバーが自動採番。`project_path` / `team_ai_*` / `task_ai_*` は通常省略（null）で、統合サーバーが更新最終レコードの値 → 規定値で補完 |
 | `aidiy_dialy_control` | 指定利用者の日誌検索、作業・明細の登録 / 変更 / 削除（Apps API） |
+| `aidiy_hub_control` | ADEのCode間委任・計画・範囲調整・結果配達。coredbのAハブ_xxへ保存。HTTPは専用認証、MCPは番ごとの札が必須 |
 | `aidiy_windows_control` | Windows でのみ公開するデスクトップ操作制御（マウス/キーボード、ウィンドウ、プロセス、クリップボード、UI Automation 要素操作） |
 
 `aidiy_chat_llms` は SSE / Streamable HTTP / stdio の 3 トランスポートに対応します。
@@ -65,7 +66,7 @@ OpenAI SDK / Ollama クライアントの `base_url` に `http://127.0.0.1:8095/
 
 | パス | 役割 |
 |------|------|
-| `tools_main.py` | FastAPI 上に Windows では 21 個、Linux / macOS では 20 個の `MCPServer` を同居 |
+| `tools_main.py` | FastAPI 上に Windows では 22 個、Linux / macOS では 21 個の `MCPServer` を同居 |
 | `mcp_stdio.py` | stdio <-> SSE bridge |
 | `tools_proc/process_lifetime.py` | AIコード・Hermes・stdio MCP 共通の親プロセス監視と子孫の終了管理 |
 | `aidiy_automations/` | MCP / HTTP API を組み合わせる自動化スクリプト |
@@ -105,7 +106,7 @@ OpenAI SDK / Ollama クライアントの `base_url` に `http://127.0.0.1:8095/
 | `tools_proc/tools_*.py`（`tools_agents` / `tools_backup` / `tools_chrome` / `tools_db` / `tools_desktop` / `tools_dev` / `tools_ffmpeg` / `tools_media` / `tools_notification_sounds` / `tools_obs`） | 各 MCP のツール登録と HTTP ルート（`tools_db` は sqlite / postgres、`tools_dev` は logs / code_check、`tools_media` は画像・動画・音声認識・音声合成をまとめて登録） |
 | `tools_proc/conversation_history.py` | 通常の Chat / Code の MCP・REST 実行だけを共通会話履歴へ記録する境界 |
 | `tools_proc/harness_cli.py` | AiDiy ハーネスから外部 CLI へ委譲する共通 JSONL 入口（サーバー・DB・Hermes を起動しない） |
-| `tools_proc/ide_browser_session.py` | IDE が所有する Browser への接続（Chrome の新規起動・IDE プロセス停止は行わない） |
+| `tools_proc/ade_browser_session.py` | ADE が所有する Browser への接続（Chrome の新規起動・ADE プロセス停止は行わない） |
 | `tools_proc/live_model_check.py` | Diag 専用の非公開 Live 試行（MCP 登録・設定書き込み・会話文脈なし） |
 | `tools_proc/prediction_privacy.py` | 予測呼出し中だけ本文・例外を通常ログへ残さない制御 |
 | `tools_proc/media_output.py` / `tools_proc/request_lifetime.py` / `tools_proc/tool_availability.py` | メディア返却（base64 / ファイル）の共通規則、HTTP 呼び出し元の切断に合わせた処理終了、登録を維持した利用可否の通知 |

@@ -18,12 +18,12 @@
 - [frontend_web/AGENTS.md](./frontend_web/AGENTS.md)
 - [frontend_avatar/AGENTS.md](./frontend_avatar/AGENTS.md)
 - [frontend_diag/AGENTS.md](./frontend_diag/AGENTS.md)
-- [frontend_ide/AGENTS.md](./frontend_ide/AGENTS.md)
+- [frontend_ade/AGENTS.md](./frontend_ade/AGENTS.md)
 - [frontend_channels/slack/AGENTS.md](./frontend_channels/slack/AGENTS.md)
-- [frontend_ide/host/AGENTS.md](./frontend_ide/host/AGENTS.md)
+- [frontend_ade/host/AGENTS.md](./frontend_ade/host/AGENTS.md)
 - [frontend_channels/AGENTS.md](./frontend_channels/AGENTS.md)
 - [frontend_channels/discord/AGENTS.md](./frontend_channels/discord/AGENTS.md)
-- [frontend_ide/viewer/AGENTS.md](./frontend_ide/viewer/AGENTS.md)
+- [frontend_ade/viewer/AGENTS.md](./frontend_ade/viewer/AGENTS.md)
 - [docs/](./docs/)
 
 ---
@@ -42,11 +42,11 @@
 - バックエンド TaskTeam: `backend_taskteam`（ポート 8093、AIタスク実行 + 定期タスクと複数AIエージェントのチーム活動を統合した FastAPI）
 - フロントエンド Web: Node.js + Vue 3 + Vite + TypeScript + Pinia
 - フロントエンド Avatar: Node.js + Vue 3 + Vite + TypeScript + Electron
-- フロントエンド VS Code: Node.js + Vue 3 共通画面 + TypeScript + VS Code Extension API + Electron（AiDiy (Code) / AiDiy (Live) の 2 拡張と単独起動版。さらに開発スペース `aidiy_ide` の部品としても動作、常駐なし）
+- フロントエンド VS Code: Node.js + Vue 3 共通画面 + TypeScript + VS Code Extension API + Electron（AiDiy (Code) / AiDiy (Live) の 2 拡張と単独起動版。さらに開発スペース `aidiy_ade` の部品としても動作、常駐なし）
 - フロントエンド Slack: Node.js + Vue 3 接続パネル + Electron / Web + TypeScript（HTTPS定期取得によるHermes / Piチャット、音声なし）
 - フロントエンド Discord: Node.js + Vue 3 接続パネル + Electron / Web + TypeScript + discord.js（Hermes / Pi チャットと AIコア Live 音声接続、任意起動の Bot）
 - フロントエンド Navi: `aidiy_navi` で開く開発案内画面。ナビ・再評価は読み取り専用で、目標・作業項目・推定達成率・次のプロンプトを表示します。「自動航行」を明示的にオンにすると、専用 Code がファイルを変更し、完了後に再評価します
-- フロントエンド IDE（開発スペース）: Node.js + Vue 3 + Canvas 2D + Monaco Editor + Electron（宇宙をテーマにした IDE 開発環境。Code / Live を部品として組み込んだ `aidiy_ide`、ポート自動割り当て）
+- フロントエンド ADE（開発スペース）: Node.js + Vue 3 + Canvas 2D + Monaco Editor + Electron（宇宙をテーマにした ADE 開発環境。Code / Live を部品として組み込んだ `aidiy_ade`、ポート自動割り当て）
 - 常駐バックエンドは **5 サーバー構成**
   - `core_main.py` : `8091`
   - `apps_main.py` : `8098`
@@ -60,7 +60,7 @@
 
 ### 主な特徴
 
-- **開発スペース（宇宙をテーマにした IDE 開発環境）** — プロジェクトを宇宙に見立て、フォルダは銀河、ファイルは星・惑星として浮かびます。目指すのは「ソースをほぼ触らない IDE」。宇宙で全体を眺め、エクスプローラーで辿り、読み取り専用のビューアで中身を読み、変更は Code（コード支援）と Live（音声会話）に頼んで AI に任せます。起点日時より後に AI が更新したファイルは明滅し、どこが変わったかをひと目で見つけられます。Code / Live は単独起動・VS Code 拡張のまま使え、さらに開発スペースの部品として IDE の中から同じプロジェクトで呼び出せるため、IDE 開発への応用が広がります。`aidiy_ide` で起動します
+- **開発スペース（宇宙をテーマにした ADE 開発環境）** — プロジェクトを宇宙に見立て、フォルダは銀河、ファイルは星・惑星として浮かびます。目指すのは「ソースをほぼ触らない ADE」。宇宙で全体を眺め、エクスプローラーで辿り、読み取り専用のビューアで中身を読み、変更は Code（コード支援）と Live（音声会話）に頼んで AI に任せます。起点日時より後に AI が更新したファイルは明滅し、どこが変わったかをひと目で見つけられます。Code / Live は単独起動・VS Code 拡張のまま使え、さらに開発スペースの部品として ADE の中から同じプロジェクトで呼び出せるため、ADE 開発への応用が広がります。`aidiy_ade` で起動します
 - **マルチ Code CLI 対応** — `claude_sdk` / `claude_cli` / `copilot_cli` / `codex_cli` / `antigravity_cli` / `agy_cli` / `grok_cli` / `muse_cli` / `opencode_cli` / `aidiy_hermes` / `aidiy_pi` / `aidiy_codex`（コンパイル済みの場合）を切り替えて、`code1`〜`code6` の6コードパネルで同時並走
 - **Antigravity / Agy** — Windows の実行ファイルは `agy.exe`。従来の Code AI は `antigravity_cli`、保存済み Google ログインを使う場合はコードで `agy_cli`、テキストチャットで `gemini_agy` を選びます。Diag の「導入状況」では「Antigravity CLI」が標準配置を管理し、「agy.exe」が PATH・標準配置・VS Code 拡張の検出結果を表示します。[Agy の運用手順](./_AIDIY/knowledge/backend_server,AGY-Googleログイン運用.md)
 - **AIタスク自動実行** — 要求を登録すると AI が明細タスクへ分解し、`backend_taskteam` が Code CLI で実行。カンバン方式でも垂直の流れ作業だけでもなく、先行SEQ（複数指定可）で水平の並行分岐を含む**自由なタスクフロー**を定義でき、**クリティカルパス**基準のフロー図で可視化・実行（単独アプリ aidiy_task から操作）
@@ -68,7 +68,7 @@
 - **T日誌** — Web の「Tトラン」から、利用者・日付ごとの作業や作業時間、明細本文、画像・ファイルを記録します。一覧では日付範囲・利用者・プロジェクト・文字検索で全利用者の日誌を探せます。AI は `aidiy_dialy_control` から同じ日誌を検索し、作業・明細を登録・変更・削除できます。[日誌 MCP の仕様](./_AIDIY/knowledge/backend_tools,構成.md#t日誌の操作)
 - **日本語ネイティブ** — テーブル名・API・コンポーネント名まで日本語で統一
 - **AI 音声対話コーディング** — Avatar に話しかけながらコードを書き進められる
-- **VS Code 拡張** — AiDiy (Code) はセカンダリサイドバーから AIコアへ接続して各 Code CLI を選び、未接続時は `aidiy_hermes` / `aidiy_pi` を選択して直接実行します。選択コード添付、モデル選択、会話継続、停止、実行ログを利用できます。AiDiy (Live) は AIコアへ接続し、作業フォルダを共有した音声・文字のライブ会話を利用。どちらも `aidiy_code` / `aidiy_live` で単独ウィンドウ起動が可能。さらに開発スペース（`aidiy_ide`）の部品としても動作し、IDE の「＋ Code」「＋ Live」から同じプロジェクトの Code / Live を開けます
+- **VS Code 拡張** — AiDiy (Code) はセカンダリサイドバーから AIコアへ接続して各 Code CLI を選び、未接続時は `aidiy_hermes` / `aidiy_pi` を選択して直接実行します。選択コード添付、モデル選択、会話継続、停止、実行ログを利用できます。AiDiy (Live) は AIコアへ接続し、作業フォルダを共有した音声・文字のライブ会話を利用。どちらも `aidiy_code` / `aidiy_live` で単独ウィンドウ起動が可能。さらに開発スペース（`aidiy_ade`）の部品としても動作し、ADE の「＋ Code」「＋ Live」から同じプロジェクトの Code / Live を開けます
 
 ---
 
@@ -117,7 +117,7 @@ python _setup.py
 9. `command_hermes` の `.venv` 作成 / `uv sync --upgrade` / `aidiy_hermes` 登録試行
 10. `command_pi` の `npm ci --ignore-scripts`、モデルデータ準備、`aidiy_pi` ランチャー登録（ソースから起動）
 11. `command_codex` の `aidiy_codex` コンパイル（既定 No。Rust・llvm-mingw が前提で、独立プロセスで実行し完了を待たない。release は 1 時間以上）
-12. `frontend_ide` の共通 Vue 依存、IDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU のセットアップ、ランチャー登録、VS Code CLI がある場合の Code / Live 拡張配置
+12. `frontend_ade` の共通 Vue 依存、ADE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU のセットアップ、ランチャー登録、VS Code CLI がある場合の Code / Live 拡張配置
 13. Channels (Discord / Slack) を一括選択し、`frontend_channels/discord` と `frontend_channels/slack` の依存・パネル・ランチャーを準備
 
 通常セットアップでは、Git 未管理の配置先に `.git_local` を準備します。変更履歴の用途と扱いは [ローカル Git 管理](./_AIDIY/knowledge/共通,ローカルGit管理.md) を参照してください。
@@ -126,7 +126,7 @@ python _setup.py
 
 最後に Diag の headless 診断で導入状況とモデル情報を書き込みます。外部連携の認証試験は headless 対象外ですが、モデル一覧の取得など外部通信を行う処理はあります。Diag UI の開発用依存は `frontend_diag/ui` で `npm ci` により導入します。
 
-依存導入はモジュールごとに異なり、Web・Code / Live などの `npm update` は宣言範囲内で依存を更新します。`package-lock.json` が変わる場合があるため、セットアップ前後の差分も確認してください。ランチャーだけの修復は `python _setup.py --launchers-only` です。確認なしで各項目を既定値のまま実行する場合は `python _setup.py --auto`（開始確認の `a=auto` と同じ）を使います。Node.js 系（Diag / Web / Avatar / Pi / IDE 群 / Channels）の依存同期・再ビルド・ランチャー再配置だけを行う場合は `python _setup.py --build`（開始確認の `b=build` と同じ。Python 環境・モデル・共通設定・グローバル CLI は変更しない）を使います。
+依存導入はモジュールごとに異なり、Web・Code / Live などの `npm update` は宣言範囲内で依存を更新します。`package-lock.json` が変わる場合があるため、セットアップ前後の差分も確認してください。ランチャーだけの修復は `python _setup.py --launchers-only` です。確認なしで各項目を既定値のまま実行する場合は `python _setup.py --auto`（開始確認の `a=auto` と同じ）を使います。Node.js 系（Diag / Web / Avatar / Pi / ADE 群 / Channels）の依存同期・再ビルド・ランチャー再配置だけを行う場合は `python _setup.py --build`（開始確認の `b=build` と同じ。Python 環境・モデル・共通設定・グローバル CLI は変更しない）を使います。
 
 補足:
 
@@ -151,10 +151,10 @@ Diag を No にした場合は、以下を個別に選びます。
 
 - バックエンド local（既定 No）、tools、core / apps、task / team
 - Web（既定 Yes）、Avatar（既定 No）
-- IDE / Term / Code / Live / Task / Team / CPU の各単独画面（既定 No、ポート自動割り当て）
+- ADE / Term / Code / Live / Task / Team / CPU の各単独画面（既定 No、ポート自動割り当て）
 - Discord / Slack（既定 No）
 
-Diag の選択にかかわらず、この配置先の既存プロセスを照合して停止対象を整理します。Diag を使う場合はその後に画面を開き、使わない場合は選択したサービスを順に起動します。Code / IDE / Discord / Slack は通常の全体停止対象から除外されます。既定値は `scripts/起動対象.json` と `_start.py` の `collect_startup_choices()` を参照してください。
+Diag の選択にかかわらず、この配置先の既存プロセスを照合して停止対象を整理します。Diag を使う場合はその後に画面を開き、使わない場合は選択したサービスを順に起動します。Code / ADE / Discord / Slack は通常の全体停止対象から除外されます。既定値は `scripts/起動対象.json` と `_start.py` の `collect_startup_choices()` を参照してください。
 
 `aidiy_hermes` / `aidiy_pi` / `aidiy_codex` は、AIコードパネルまたは端末から必要に応じて起動する CLI です。`aidiy_codex` はコンパイル後に利用できます。
 Code / Live は全体起動の個別選択のほか、VS Code のコマンドパレットの **AiDiy Code: チャットを開く** / **AiDiy Live: ライブ会話を開く**、または `aidiy_code` / `aidiy_live` で起動できます。Code のオンライン利用と Live は `backend_server`（8091）が必要です。Code は AIコア未接続時に Hermes / Pi を選択して直接実行でき、選んだ AI サービスの認証・通信は別途必要です。
@@ -165,9 +165,9 @@ Code / Live は全体起動の個別選択のほか、VS Code のコマンドパ
 
 `frontend_channels/slack` は `_config/AiDiy_key.json` の `slack_*` を設定後、同じく全体 `_start.py` で選択するか `aidiy_slack` で起動します（デフォルト No）。Discord 版と双子の接続パネルで、専用チャンネルへの投稿にスレッドで返信します（HTTPS の定期取得、音声なし）。保存は `_AIDIY/aidiy_slack/aidiy_slack.json` です。導入は [frontend_channels/slack/README.md](./frontend_channels/slack/README.md) を参照してください。
 
-Navi はセットアップ後に `aidiy_navi` で単独起動するか、IDE の「＋ Navi」から開きます。全体 `_start.py` の自動起動対象ではありません。使い方は [frontend_ide/README.md](./frontend_ide/README.md) を参照してください。
+Navi はセットアップ後に `aidiy_navi` で単独起動するか、ADE の「＋ Navi」から開きます。全体 `_start.py` の自動起動対象ではありません。使い方は [frontend_ade/README.md](./frontend_ade/README.md) を参照してください。
 
-Git パネルは IDE の「＋」、Diag のアプリ起動、または `aidiy_git` から開きます。差分・履歴の確認、ステージ、コミット、リモートとの同期に使います。単独起動は Core / Tools への接続が不要です。[Git パネルの使い方](./frontend_ide/README.md#git-パネルaidiy_git)
+Git パネルは ADE の「＋」、Diag のアプリ起動、または `aidiy_git` から開きます。差分・履歴の確認、ステージ、コミット、リモートとの同期に使います。単独起動は Core / Tools への接続が不要です。[Git パネルの使い方](./frontend_ade/README.md#git-パネルaidiy_git)
 
 Memo は通常の Diag 起動で保存済み付箋を復元し、`aidiy_memo` で付箋だけを起動することもできます。単体起動の保存先は配置元 AiDiy の `_AIDIY/aidiy_memo/` です。`aidiy_memo --new` は新規付箋を追加します。タイトル横の時計から期限を設定でき、15分前から期限欄が光り、到達すると付箋全体も明滅します。OSの動き軽減設定が有効でも表示します。[付箋の期限の使い方](./frontend_diag/README.md#付箋の期限)
 
@@ -259,7 +259,7 @@ npm run dev
 
 ## 3. 停止
 
-全体起動の通常停止では Code / IDE / Discord / Slack は継続します。IDE は自動再起動せず、cleanup 時に停止します。
+全体起動の通常停止では Code / ADE / Discord / Slack は継続します。ADE は自動再起動せず、cleanup 時に停止します。
 
 ### `_start.py` で起動した場合
 
@@ -308,12 +308,12 @@ python _cleanup.py
 
 現行のクリーンアップは、同じ OS ユーザーの別クローンも使う `~/.aidiy/datas/` の Core / Apps / 日誌 DB を保持します。DB の再作成は利用者が手動で行います。[DB 管理](./_AIDIY/knowledge/共通,開発環境運用手順.md#db-管理)
 
-`_cleanup.py` は `command_hermes` の `.venv` / `venv` と Python キャッシュに加え、`frontend_ide/host` の配置済み拡張機能（Code / Live）、単独起動ランチャー（`aidiy_code` / `aidiy_live`）、`node_modules`、`dist`、`out` も削除対象として確認します。
+`_cleanup.py` は `command_hermes` の `.venv` / `venv` と Python キャッシュに加え、`frontend_ade/host` の配置済み拡張機能（Code / Live）、単独起動ランチャー（`aidiy_code` / `aidiy_live`）、`node_modules`、`dist`、`out` も削除対象として確認します。
 `command_pi` はランチャー / PATH、依存物と生成モデルデータを解除・削除し、利用者の `~/.pi/agent` の設定・認証・セッションは保持します。Diag の cleanup は `aidiy_memo` のランチャーも解除しますが、保存済み付箋は保持します。
 `command_codex` は実行中のコンパイルを最初に中止し、選択に応じてコンパイル中間ファイル `~/.aidiy/cache/codex/target` を削除します（配置済みの `aidiy_codex`・設定・状態・ログは保持）。Electron の共有キャッシュ `~/.aidiy/cache/electron` も選択に応じて削除します。
 Channels (Discord / Slack) は1項目として一括選択します（既定 Yes）。`frontend_channels/discord` と `frontend_channels/slack` の依存物・生成物・キャッシュが対象です。削除前に両方の実行パスを照合して Bot を停止し、全体監視の自動再起動も止めます。共通 `AiDiy_key.json` の Discord / Slack 設定は保持します。各フォルダの `_setup.py` / `_cleanup.py` を直接実行する場合は、その機能だけが対象です。
 
-IDE 群は全体クリーンアップで一括選択します（既定 Yes）。この配置先の各アプリの停止・ランチャー解除、Code / Live 拡張の解除、共有依存物の削除を行います。対象には `aidiy_git` も含みます。[クリーンアップ手順](./_AIDIY/knowledge/共通,クリーンアップ手順.md)
+ADE 群は全体クリーンアップで一括選択します（既定 Yes）。この配置先の各アプリの停止・ランチャー解除、Code / Live 拡張の解除、共有依存物の削除を行います。対象には `aidiy_git` も含みます。[クリーンアップ手順](./_AIDIY/knowledge/共通,クリーンアップ手順.md)
 クリーンアップを実行すると、ファイル削除の前に、選択した対象に限らず全常駐サービスの待受プロセス（Avatar は残留 Electron も含む）を停止します。この作業コピーの Code / Live 単独実行と、tools の MCP 接続プロセスも終了します。ルート `_start.py` の監視中でも全常駐サービスが自動再起動の対象から外れ、クリーンアップ中や直後に再起動しません。
 
 cleanup のために新しい Python / Node.js や対象仮想環境は要求しません（管理スクリプト自体を実行できる Python は必要）。選択したグローバル npm ツール・VS Code 拡張の解除には対応 CLI を使いますが、OS の Python / Node.js / VS Code 本体は削除しません。削除・解除に失敗した場合は場所を表示して終了コード 1 を返し、成功扱いにしません。
@@ -328,7 +328,7 @@ cleanup のために新しい Python / Node.js や対象仮想環境は要求し
 - Claude 系のブラウザ自動操作を使う場合は `backend_tools` も起動してください。
 - `_start.py` 起動時のバックエンドは `uvicorn --reload` なしです。コード変更を即反映したい場合は個別起動か reboot 機構を使います。
 - `command_hermes` / `command_pi` / `command_codex` は `_start.py` では起動しません。`python _setup.py` で導入（Codex はコンパイル）し、`aidiy_hermes` / `aidiy_pi` / `aidiy_codex` を必要時に実行します。
-- Code / Live の単独画面は `_start.py` の個別起動対象です。VS Code 拡張自体は VS Code から開きます。拡張の設定や対応範囲は Code が `frontend_ide/host/README.md`、Live が `frontend_ide/host/aidiy_live/README.md` を参照してください。
+- Code / Live の単独画面は `_start.py` の個別起動対象です。VS Code 拡張自体は VS Code から開きます。拡張の設定や対応範囲は Code が `frontend_ade/host/README.md`、Live が `frontend_ade/host/aidiy_live/README.md` を参照してください。
 - Web フロントの AI 画面ルートは **`/AiDiy`** です。
 - Avatar は Electron と Web の両モードがあります。Web モードでは認証情報を `sessionStorage` に保持します。
 - DB ファイルは `~/.aidiy/datas/core_v20261101.db`（Core・Task / Team）、`~/.aidiy/datas/apps_v20261203.db`（Apps）、`~/.aidiy/datas/diary_v20261128.db`（日誌）です。
@@ -346,11 +346,11 @@ cleanup のために新しい Python / Node.js や対象仮想環境は要求し
 7. [frontend_web/AGENTS.md](./frontend_web/AGENTS.md)
 8. [frontend_avatar/AGENTS.md](./frontend_avatar/AGENTS.md)
 9. [frontend_diag/AGENTS.md](./frontend_diag/AGENTS.md) — Diag の診断・Vue 画面と Memo の付箋
-10. [frontend_ide/AGENTS.md](./frontend_ide/AGENTS.md) — IDE / Term / Browser / Navi / Code / Live / Task / Team / CPU の共通 Vue 画面と Git パネル
-11. [frontend_ide/host/AGENTS.md](./frontend_ide/host/AGENTS.md) — Code / Live の拡張ホスト・通信
+10. [frontend_ade/AGENTS.md](./frontend_ade/AGENTS.md) — ADE / Term / Browser / Navi / Code / Live / Task / Team / CPU の共通 Vue 画面と Git パネル
+11. [frontend_ade/host/AGENTS.md](./frontend_ade/host/AGENTS.md) — Code / Live の拡張ホスト・通信
 12. [frontend_channels/discord/AGENTS.md](./frontend_channels/discord/AGENTS.md) — Discord の接続・Vue パネル
 13. [frontend_channels/slack/AGENTS.md](./frontend_channels/slack/AGENTS.md) — Slack の接続・Vue パネル（Discord の双子）
-14. [frontend_ide/viewer/AGENTS.md](./frontend_ide/viewer/AGENTS.md) — ファイルAPI・Office表示
+14. [frontend_ade/viewer/AGENTS.md](./frontend_ade/viewer/AGENTS.md) — ファイルAPI・Office表示
 15. [docs/開発ガイド/README.md](./docs/開発ガイド/README.md)
 16. [セルフテスト・操作ガイド](./docs/セルフテスト、操作ガイド/_index.md) — 各アプリの操作手順、画面例、実施結果
 
@@ -361,4 +361,4 @@ Copyright (c) 2014-2027 Mitsuo KONDOU and contributors
 
 AiDiy 独自部分の利用条件は [AiDiy 公開利用ライセンス v1.1](./LICENSE) を参照してください。非商用利用に限る公開ライセンスで、OSI が定義するオープンソースライセンスではありません。商用利用には事前に全著作権者の書面承諾が必要です。再配布時はライセンス全文と著作権表示を含めてください。
 
-第三者のコード・ライブラリ・画像等は、それぞれのライセンスと表示を確認・保持してください。主な確認先は [Hermes の出典](./command_hermes/NOTICE.md)、[Pi 本体の MIT ライセンス](./command_pi/LICENSE)、[IDE ビューアの第三者表記](./frontend_ide/viewer/web/THIRD_PARTY_NOTICES.txt)、[Discord パネル](./frontend_channels/discord/panel/THIRD_PARTY_NOTICES.txt)、[Slack パネル](./frontend_channels/slack/panel/THIRD_PARTY_NOTICES.txt)、[Diag UI](./frontend_diag/ui/THIRD_PARTY_NOTICES.txt) および各資材に付属する LICENSE / NOTICE です。この一覧は第三者資材の全件一覧ではありません。
+第三者のコード・ライブラリ・画像等は、それぞれのライセンスと表示を確認・保持してください。主な確認先は [Hermes の出典](./command_hermes/NOTICE.md)、[Pi 本体の MIT ライセンス](./command_pi/LICENSE)、[ADE ビューアの第三者表記](./frontend_ade/viewer/web/THIRD_PARTY_NOTICES.txt)、[Discord パネル](./frontend_channels/discord/panel/THIRD_PARTY_NOTICES.txt)、[Slack パネル](./frontend_channels/slack/panel/THIRD_PARTY_NOTICES.txt)、[Diag UI](./frontend_diag/ui/THIRD_PARTY_NOTICES.txt) および各資材に付属する LICENSE / NOTICE です。この一覧は第三者資材の全件一覧ではありません。

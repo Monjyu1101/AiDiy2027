@@ -144,7 +144,7 @@ test('実Vue CLI行: 確認なしで並行起動し、処理中・成功・失�
 });
 test('実Vue AiDiy行: 6アプリは確認なしで起動し、処理中・成功・失敗でもプロジェクト表示を保つ',async()=>{
  const {アプリ状態を作成}=await import('../diag/ui/components/アプリ起動/アプリ状態.mjs'),icons=await import('../diag/ui/components/アプリ起動/アプリアイコン.mjs');
- const ids=['avatar','ide','term','code','live','discord'],launches=[];let release,prompts=0;
+ const ids=['avatar','ade','term','code','live','discord'],launches=[];let release,prompts=0;
  const state=アプリ状態を作成({api:async(route,method,_signal,format,body)=>{
   if(route==='api/アプリ起動')return {対象:ids.map(id=>({id,名前:id}))};
   assert.equal(route,'api/アプリ起動/開始');launches.push({method,format,body});return new Promise((resolve,reject)=>release={resolve,reject});
@@ -206,13 +206,13 @@ test('CLI0件は行ごと非表示、Hermes・Piを含む1・3・8件を表示�
 
 test('アイコンは上段AiDiy7種、下段Hermes・Pi・外部CLI6種。HermesとCLIは並行起動・成功非表示',async()=>{
  const {CLI状態を作成}=await import('../diag/ui/components/アプリ起動/CLI状態.mjs');const icons=await import('../diag/ui/components/アプリ起動/アプリアイコン.mjs');
- const ids=['aidiy_hermes','aidiy_pi','claude','codex','copilot','agy','grok','opencode'],apps=['avatar','ide','cpu','term','code','live','discord'];let prompts=0;const launches=[],appLaunches=[],pending=[];
- const app={項目:vue.ref(apps.map((id,i)=>({id,名前:['Avatar','IDE','CPU','Term','Code','Live','Discord'][i]}))),結果:vue.ref({}),フォルダ:vue.ref(''),処理中:vue.ref(''),選択中:vue.ref(false),読込(){},利用可能:()=>true,不可理由:()=>'',接続(){},終了(){},利用可能:()=>true,不可理由:()=>'',起動:id=>appLaunches.push(id)};
+ const ids=['aidiy_hermes','aidiy_pi','claude','codex','copilot','agy','grok','opencode'],apps=['avatar','ade','cpu','term','code','live','discord'];let prompts=0;const launches=[],appLaunches=[],pending=[];
+ const app={項目:vue.ref(apps.map((id,i)=>({id,名前:['Avatar','ADE','CPU','Term','Code','Live','Discord'][i]}))),結果:vue.ref({}),フォルダ:vue.ref(''),処理中:vue.ref(''),選択中:vue.ref(false),読込(){},利用可能:()=>true,不可理由:()=>'',接続(){},終了(){},利用可能:()=>true,不可理由:()=>'',起動:id=>appLaunches.push(id)};
  const state=CLI状態を作成({アプリ:app,確認:()=>{prompts++;return false;},api:async(route,_method,_signal,_format,body)=>route==='api/CLI起動'?{対象:ids.map(id=>({id,名前:id,モード:'YOLO',利用可能:true}))}:(launches.push(body),new Promise((resolve,reject)=>pending.push({resolve,reject})))});
  const upper=mount(compile('components/アプリ起動/ミニアプリ起動.vue',{modules:{'./アプリアイコン.mjs':icons}}),()=>({state:app,cliState:state,online:true}));
  const lower=mount(compile('components/アプリ起動/ミニCLI起動.vue'),()=>({state,appState:app,online:true}));
  const upperButtons=()=>upper.nodes().filter(n=>n.props['data-app']||n.props['data-cli']),lowerButtons=()=>lower.nodes().filter(n=>n.props['data-cli']),hermes=()=>lower.nodes().find(n=>n.props['data-cli']==='aidiy_hermes');
- try{await flush();assert.equal(upperButtons().length,7);assert.deepEqual(upperButtons().map(n=>n.props['data-app']||n.props['data-cli']),['ide','term','code','live','avatar','cpu','discord']);assert.deepEqual(lowerButtons().map(n=>n.props['data-cli']),ids);assert.equal(lowerButtons().length,8);assert.ok(!upperButtons().some(n=>n.props['data-cli']));assert.equal(hermes().props.disabled,true);
+ try{await flush();assert.equal(upperButtons().length,7);assert.deepEqual(upperButtons().map(n=>n.props['data-app']||n.props['data-cli']),['ade','term','code','live','avatar','cpu','discord']);assert.deepEqual(lowerButtons().map(n=>n.props['data-cli']),ids);assert.equal(lowerButtons().length,8);assert.ok(!upperButtons().some(n=>n.props['data-cli']));assert.equal(hermes().props.disabled,true);
   assert.ok([...upper.nodes(),...lower.nodes()].every(n=>!n.props.class?.includes('mini-icon-caption')));
   for(const button of [...upperButtons(),...lowerButtons()]){
    const img=descendants(button).find(n=>n.tag==='img'),appId=button.props['data-app'],cliId=button.props['data-cli'];

@@ -25,7 +25,7 @@ const manager=createStartManager({root,python:'fixture-python',spawnFn(_command,
  child.ready=()=>{child.stdout.write(JSON.stringify({type:'log',data:'合成コンソールの日本語出力\n<文字列はHTMLとして実行しません>\n'})+'\n');child.stdout.write(JSON.stringify({type:'ready'})+'\n');};
  return child;
 }});
-const project=resolve('frontend_ide/temp/navigator-launch-fixture');mkdirSync(project,{recursive:true});writeFileSync(join(project,'red.txt'),'赤：りんごに使われる色です。');
+const project=resolve('frontend_ade/temp/navigator-launch-fixture');mkdirSync(project,{recursive:true});writeFileSync(join(project,'red.txt'),'赤：りんごに使われる色です。');
 let taskChecks=0;const appCalls=[],appLauncher=createAppLauncher({root:resolve('.'),portStatusFn:async()=>portStatusFn()});
 const portCatalog=JSON.parse(readFileSync(new URL('../../scripts/起動対象.json',import.meta.url),'utf8')).filter(item=>item.起動管理!==false);
 const openPorts=new Set(['core']);const portSamples=[];

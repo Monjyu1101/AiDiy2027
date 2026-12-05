@@ -57,7 +57,7 @@
       "available": 55,
       "target": 55
     },
-    "frontend_ide": {
+    "frontend_ade": {
       "available": 313,
       "target": 313
     },
@@ -166,7 +166,7 @@
       "aidiy_code",
       "aidiy_live",
       "aidiy_term",
-      "aidiy_ide",
+      "aidiy_ade",
       "aidiy_discord",
       "ripgrep",
       "agent-browser",

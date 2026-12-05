@@ -390,7 +390,7 @@ test('Alone main/preload: all panels and settings, safe synchronous metadata and
 });
 
 
-test('IDE起動の初回コアだけピンON、単独はOFF、解除後の再表示・再生成では戻さない', async () => {
+test('ADE起動の初回コアだけピンON、単独はOFF、解除後の再表示・再生成では戻さない', async () => {
   for (const initialPinned of [false, true]) {
     const f = mainFixture(true, initialPinned);
     await flush();

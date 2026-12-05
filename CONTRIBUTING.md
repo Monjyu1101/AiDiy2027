@@ -17,12 +17,12 @@
   - `command_hermes/AGENTS.md`
   - `frontend_web/AGENTS.md`
   - `frontend_avatar/AGENTS.md`
-  - `frontend_ide/host/AGENTS.md`
+  - `frontend_ade/host/AGENTS.md`
   - `frontend_channels/AGENTS.md`
   - `frontend_channels/discord/AGENTS.md`
   - `frontend_channels/slack/AGENTS.md`
-  - `frontend_ide/AGENTS.md`
-  - `frontend_ide/viewer/AGENTS.md`
+  - `frontend_ade/AGENTS.md`
+  - `frontend_ade/viewer/AGENTS.md`
   - `frontend_diag/AGENTS.md`
 
 ## ライセンス（重要）
@@ -38,13 +38,13 @@
 
 ## テスト
 
-主な自動テストは `backend_server/checks/` の `unittest` と、`frontend_ide/host/checks/`（Code）・`frontend_ide/host/aidiy_live/checks/`（Live）の Node.js テスト、`frontend_ide/host/checks/` の Python テスト、`frontend_channels/discord/checks/`・`frontend_channels/slack/checks/` の Node.js / Python テストです。通常の単体テストでは外部 Bot 接続は不要です。`command_hermes/checks/`、`scripts/checks/` にも `unittest` があります。
+主な自動テストは `backend_server/checks/` の `unittest` と、`frontend_ade/host/checks/`（Code）・`frontend_ade/host/aidiy_live/checks/`（Live）の Node.js テスト、`frontend_ade/host/checks/` の Python テスト、`frontend_channels/discord/checks/`・`frontend_channels/slack/checks/` の Node.js / Python テストです。通常の単体テストでは外部 Bot 接続は不要です。`command_hermes/checks/`、`scripts/checks/` にも `unittest` があります。
 
 ```powershell
 cd backend_server
 .venv\Scripts\python.exe -X utf8 -m unittest discover -s checks -v
 
-cd ../frontend_ide/host
+cd ../frontend_ade/host
 npm run check
 npm test
 npm run live:test
@@ -55,13 +55,13 @@ npm run check
 npm test
 ```
 
-`frontend_ide/checks/` には共通 Vue 画面・Navigator・Term・Task / Team の Node.js テスト、`frontend_diag/checks/` には診断・設定・起動管理の検証、`backend_tools/checks/`・`backend_taskteam/checks/` には Python テストがあります。`frontend_avatar/checks/` には Web / Avatar の接続を検証する Node.js テスト、`frontend_web/checks/` には日誌の日付範囲・Task / Team 単独起動などの Node.js テスト、`scripts/checks/` にはルート起動・停止・セットアップのテストもあります。実行方法は [開発環境運用手順](./_AIDIY/knowledge/共通,開発環境運用手順.md) の「自動テスト」を参照し、変更対象に応じて実行してください。画面操作は手動でも確認します。
+`frontend_ade/checks/` には共通 Vue 画面・Navigator・Term・Task / Team の Node.js テスト、`frontend_diag/checks/` には診断・設定・起動管理の検証、`backend_tools/checks/`・`backend_taskteam/checks/` には Python テストがあります。`frontend_avatar/checks/` には Web / Avatar の接続を検証する Node.js テスト、`frontend_web/checks/` には日誌の日付範囲・Task / Team 単独起動などの Node.js テスト、`scripts/checks/` にはルート起動・停止・セットアップのテストもあります。実行方法は [開発環境運用手順](./_AIDIY/knowledge/共通,開発環境運用手順.md) の「自動テスト」を参照し、変更対象に応じて実行してください。画面操作は手動でも確認します。
 
 - API: http://127.0.0.1:8091/docs / http://127.0.0.1:8098/docs / http://127.0.0.1:8093/docs
 - UI: http://127.0.0.1:8090
 - 型チェック: `frontend_web` / `frontend_avatar` は `npm run type-check`（`npm run build` は配布物作成・成果物確認・明示依頼など、実行理由がある場合のみ）
-- IDE 共通画面変更時: `frontend_ide` で `npm test`。Task / Team の型確認は `npm run taskteam:type-check`。模擬画面試験・実画面試験は単体テストと分けて実施・報告
-- VS Code 拡張変更時: `frontend_ide/host` で `npm run check` / `npm test` / `npm run live:test`。配布物確認時は `npm run package`（Code / Live の 2 つの VSIX を生成）。`frontend_channels/discord` は `frontend_ide/host` の CLI 実行・Live 通信・モデル保存処理を共有するため、これらを変えた場合は Discord のテストも実行。Slack が共有する CLI 実行・モデル保存処理を変えた場合は Slack のテストも実行
+- ADE 共通画面変更時: `frontend_ade` で `npm test`。Task / Team の型確認は `npm run taskteam:type-check`。模擬画面試験・実画面試験は単体テストと分けて実施・報告
+- VS Code 拡張変更時: `frontend_ade/host` で `npm run check` / `npm test` / `npm run live:test`。配布物確認時は `npm run package`（Code / Live の 2 つの VSIX を生成）。`frontend_channels/discord` は `frontend_ade/host` の CLI 実行・Live 通信・モデル保存処理を共有するため、これらを変えた場合は Discord のテストも実行。Slack が共有する CLI 実行・モデル保存処理を変えた場合は Slack のテストも実行
 - Discord Bot 変更時: `frontend_channels/discord` で `npm run check` / `npm test`。通常の単体確認ではビルド不要ですが、パネルソース・依存変更時は `npm run build:panel` で配布物を同期してから確認します。ルートで `python -X utf8 -m unittest discover -s frontend_channels/discord/checks -p "test_*.py"`
 - Slack Bot 変更時: `frontend_channels/slack` で `npm run check` / `npm test`。パネルソース・依存変更時は `npm run build:panel` で配布物を同期してから確認します。ルートで `python -X utf8 -m unittest discover -s frontend_channels/slack/checks -p "test_*.py"`
 - MCP 連携変更時: `backend_tools` の MCP サーバー（Windows は21、Linux / macOS は20）（一覧は `GET http://127.0.0.1:8095/`、SSE は `http://127.0.0.1:8095/<mcp_name>/sse`）も確認

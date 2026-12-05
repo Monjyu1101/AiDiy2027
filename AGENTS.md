@@ -27,8 +27,8 @@
 | Backend API / DB 追加、スキーマ変更、設定管理 | [`backend_server,M系マスタ追加手順.md`](./_AIDIY/knowledge/backend_server,M系マスタ追加手順.md) ほか T系・V系・S系の追加手順、[`backend_server,スキーマ変更手順.md`](./_AIDIY/knowledge/backend_server,スキーマ変更手順.md)、[`backend_server,設定管理(conf).md`](<./_AIDIY/knowledge/backend_server,設定管理(conf).md>) |
 | frontend_web 画面追加・Router・Store | [`frontend_web,画面追加手順.md`](./_AIDIY/knowledge/frontend_web,画面追加手順.md)、[`frontend_web,Vue Routerパターン.md`](./_AIDIY/knowledge/frontend_web,Vue Routerパターン.md)、[`frontend_web,Pinia Storeパターン.md`](./_AIDIY/knowledge/frontend_web,Pinia Storeパターン.md) |
 | frontend_avatar / Electron / VRM / 音声 | [`frontend_avatar,ElectronIPC追加手順.md`](./_AIDIY/knowledge/frontend_avatar,ElectronIPC追加手順.md)、[`frontend_avatar,VRM_VRMA追加手順.md`](./_AIDIY/knowledge/frontend_avatar,VRM_VRMA追加手順.md)、[`backend_server,frontend_avatar,AI音声処理.md`](./_AIDIY/knowledge/backend_server,frontend_avatar,AI音声処理.md) |
-| frontend_ide の Vue 共通画面（IDE / Term / Navi / Code / Live ほか） | [`frontend_ide,Vue共通画面変更手順.md`](./_AIDIY/knowledge/frontend_ide,Vue共通画面変更手順.md) |
-| VS Code 拡張（Code / Live） | [`frontend_ide,VSCodeチャット拡張変更手順.md`](./_AIDIY/knowledge/frontend_ide,VSCodeチャット拡張変更手順.md) |
+| frontend_ade の Vue 共通画面（ADE / Term / Navi / Code / Live ほか） | [`frontend_ade,Vue共通画面変更手順.md`](./_AIDIY/knowledge/frontend_ade,Vue共通画面変更手順.md) |
+| VS Code 拡張（Code / Live） | [`frontend_ade,VSCodeチャット拡張変更手順.md`](./_AIDIY/knowledge/frontend_ade,VSCodeチャット拡張変更手順.md) |
 | frontend_diag / 環境診断・付箋メモ | [`frontend_diag,環境診断運用.md`](./_AIDIY/knowledge/frontend_diag,環境診断運用.md) |
 | Discord・Slack | [`frontend_channels,Discord接続変更手順.md`](./_AIDIY/knowledge/frontend_channels,Discord接続変更手順.md) |
 | AI コア / Code CLI / MCP | [`AIコアWebSocket仕様.md`](./_AIDIY/knowledge/backend_server,frontend_avatar,frontend_web,AIコアWebSocket仕様.md)、[`CodeCLI追加手順.md`](./_AIDIY/knowledge/共通,CodeCLI追加手順.md)、[`MCP活用手順.md`](./_AIDIY/knowledge/backend_server,backend_tools,MCP活用手順.md) |
@@ -57,7 +57,7 @@
 |----------------|------|--------|------|
 | `frontend_diag` | 環境診断・設定・導入・サービス起動管理（`aidiy_diag`）、付箋メモ（`aidiy_memo`） | 自動・loopback | [AGENTS.md](./frontend_diag/AGENTS.md) |
 | `backend_server` core / apps | core: C系・対応V系・A系・認証・AIコア／apps: M系・T系・V系・S系 | 8091 / 8098 | [AGENTS.md](./backend_server/AGENTS.md) |
-| `backend_tools` | MCP サーバー群（Windows 21 個・Linux / macOS 20 個）と OpenAI / Ollama 互換 Chat Completions | 8095 | [AGENTS.md](./backend_tools/AGENTS.md) |
+| `backend_tools` | MCP サーバー群（Windows 22 個・Linux / macOS 21 個）と OpenAI / Ollama 互換 Chat Completions | 8095 | [AGENTS.md](./backend_tools/AGENTS.md) |
 | `backend_local` | ローカル LLM（OpenAI 互換 Gemma 推論） | 8096 | [AGENTS.md](./backend_local/AGENTS.md) |
 | `backend_taskteam` | AIタスク実行・定期タスク・複数AIエージェントのチーム活動 | 8093 | [AGENTS.md](./backend_taskteam/AGENTS.md) |
 | `command_hermes` | `aidiy_hermes` CLI 基盤 | 常駐なし | [AGENTS.md](./command_hermes/AGENTS.md) |
@@ -65,10 +65,10 @@
 | `command_codex` | `aidiy_codex` CLI 基盤（Apache-2.0 の Codex を内包し、`_compile.py` でコンパイルして `~/.aidiy/bin` に配置） | 常駐なし | [AGENTS.md](./command_codex/AGENTS.md)、[変更点と最新版再移行要点](./command_codex/変更点と最新版再移行要点.md) |
 | `frontend_web` | 通常 Web UI（Vue 3 + Vite + TypeScript） | 8090 | [AGENTS.md](./frontend_web/AGENTS.md) |
 | `frontend_avatar` | Electron / Web デュアルモードの AI Avatar | 8092 | [AGENTS.md](./frontend_avatar/AGENTS.md) |
-| `frontend_ide` | IDE / Term / Browser / Navi / Code / Live / Task / Team / CPU の共通 Vue 画面、Git パネルと各単独起動 | 自動 | [AGENTS.md](./frontend_ide/AGENTS.md)、[host](./frontend_ide/host/AGENTS.md)（VS Code 拡張 Code / Live）、[viewer](./frontend_ide/viewer/AGENTS.md)（ファイルAPI・Office表示） |
+| `frontend_ade` | ADE / Term / Browser / Navi / Code / Live / Task / Team / CPU の共通 Vue 画面、Git パネルと各単独起動 | 自動 | [AGENTS.md](./frontend_ade/AGENTS.md)、[host](./frontend_ade/host/AGENTS.md)（VS Code 拡張 Code / Live）、[viewer](./frontend_ade/viewer/AGENTS.md)（ファイルAPI・Office表示） |
 | `frontend_channels` | Discord（Hermes / Pi チャット・AIコア Live 音声）と Slack（双子、音声なし）の任意起動 Bot | 待受なし | [AGENTS.md](./frontend_channels/AGENTS.md)、[discord](./frontend_channels/discord/AGENTS.md)、[slack](./frontend_channels/slack/AGENTS.md) |
 
-Core / TaskTeam と Apps は別々の SQLite DB を使用し、Apps の T日誌はさらに専用 DB に保存します。保存先は実行ユーザーの `~/.aidiy/datas/`、現行ファイル名の正本は `scripts/業務DB.json` です。frontend_web の Vite proxy は `/core/*` を 8091、`/apps/*` を 8098、`/mcp/*` を先頭の `/mcp` を除いて 8095 へ転送します。現行実装では Task / Team は Web・Avatar 内に画面やプロキシを持たず、frontend_ide の独立アプリから専用プロキシ経由で 8093 の `/task/*`・`/team/*` に接続します。
+Core / TaskTeam と Apps は別々の SQLite DB を使用し、Apps の T日誌はさらに専用 DB に保存します。保存先は実行ユーザーの `~/.aidiy/datas/`、現行ファイル名の正本は `scripts/業務DB.json` です。frontend_web の Vite proxy は `/core/*` を 8091、`/apps/*` を 8098、`/mcp/*` を先頭の `/mcp` を除いて 8095 へ転送します。現行実装では Task / Team は Web・Avatar 内に画面やプロキシを持たず、frontend_ade の独立アプリから専用プロキシ経由で 8093 の `/task/*`・`/team/*` に接続します。
 
 その他のフォルダ：`_config/`（API キー・AI モデル・MCP などの共通設定）、`_icons/`（共通アイコン）、`docs/`（開発ガイド・[セルフテストと操作ガイド](./docs/セルフテスト、操作ガイド/_index.md)）、`_AIDIY/knowledge/`（HowTo と再利用ナレッジ）、`scripts/`（補助スクリプト）、`docker/`（Docker + nginx 構成）。最小入口は [_AIDIY.md](./_AIDIY.md) と [CLAUDE.md](./CLAUDE.md)、人間向けの紹介資料は [X自己紹介](./frontend_web/public/X自己紹介/index.html) です。
 

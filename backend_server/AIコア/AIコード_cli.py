@@ -585,7 +585,8 @@ class CodeAI:
             else:
                 version_args = [cmd, "--version"]
                 cmd_label = cmd
-                timeout_sec = 30.0 if self.code_ai == "aidiy_hermes" else 10.0
+                # WindowsのClaude初回起動は10秒を超えることがある。実行前の確認だけ猶予を設ける。
+                timeout_sec = 30.0 if self.code_ai in ("aidiy_hermes", "claude_cli") else 10.0
             proc = await asyncio.create_subprocess_exec(
                 *version_args,
                 stdout=asyncio.subprocess.PIPE,

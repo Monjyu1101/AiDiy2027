@@ -40,7 +40,7 @@ class TaskTeamStartTests(unittest.TestCase):
                 labels = [call.args[0] for call in prompt.call_args_list]
                 i = next(i for i, label in enumerate(labels) if 'Avatar' in label)
                 self.assertEqual([label.strip().split(':')[0].strip() for label in labels[i + 1:i + 8]],
-                                 ['IDE', 'Term', 'Code', 'Live', 'aidiy_task', 'aidiy_team', 'CPU'])
+                                 ['ADE', 'Term', 'Code', 'Live', 'aidiy_task', 'aidiy_team', 'CPU'])
                 self.assertEqual(choices[-2:], (task, team))
 
     def test_enter_and_n_do_not_enable_optional_windows(self):
@@ -53,8 +53,8 @@ class TaskTeamStartTests(unittest.TestCase):
         module = load()
         with patch.object(module, '_load_folder_module', side_effect=lambda path: path), patch.object(module, '_remove_folder_import_cache'):
             module._init_modules()
-        self.assertEqual(module.TASK, 'frontend_ide/aidiy_task')
-        self.assertEqual(module.TEAM, 'frontend_ide/aidiy_team')
+        self.assertEqual(module.TASK, 'frontend_ade/aidiy_task')
+        self.assertEqual(module.TEAM, 'frontend_ade/aidiy_team')
 
     def test_start_service_routes_to_task_and_team(self):
         module = load()
@@ -77,13 +77,13 @@ class TaskTeamStartTests(unittest.TestCase):
             self.assertFalse(flags['フロントエンド(task)'])
             self.assertFalse(flags['フロントエンド(team)'])
 
-    def test_all_ide_windows_use_canonical_start_order(self):
+    def test_all_ade_windows_use_canonical_start_order(self):
         module = load()
         with patch.object(module, 'start_service', return_value=True) as start, patch.object(module, 'wait_for_services_quiet'), redirect_stdout(io.StringIO()):
             flags = module.start_initial_services(False, False, False, False, False, False, {}, {}, 'npm',
                 dev_enabled=True, term_enabled=True, code_enabled=True, live_enabled=True,
                 task_enabled=True, team_enabled=True, cpu_enabled=True)
-        expected = [f'フロントエンド({kind})' for kind in ('IDE', 'term', 'code', 'live', 'task', 'team', 'cpu')]
+        expected = [f'フロントエンド({kind})' for kind in ('ADE', 'term', 'code', 'live', 'task', 'team', 'cpu')]
         self.assertEqual([call.args[0] for call in start.call_args_list], expected)
         self.assertTrue(all(flags[name] is False for name in expected))
 
@@ -94,7 +94,7 @@ class TaskTeamStartTests(unittest.TestCase):
             checked.append(name)
             return True, 'ready'
         modules = {name: Mock() for name in ('DEV', 'TERM', 'VSCODE', 'TASK', 'TEAM', 'CPU')}
-        for name, kind in (('DEV', 'IDE'), ('TERM', 'term'), ('TASK', 'task'), ('TEAM', 'team'), ('CPU', 'cpu')):
+        for name, kind in (('DEV', 'ADE'), ('TERM', 'term'), ('TASK', 'task'), ('TEAM', 'team'), ('CPU', 'cpu')):
             modules[name].check_environment.side_effect = lambda kind=kind: checker(kind)
         modules['VSCODE'].check_environment.side_effect = checker
         with patch.multiple(module, **modules), patch.object(module, 'get_npm_command', return_value='npm'), redirect_stdout(io.StringIO()):
@@ -102,7 +102,7 @@ class TaskTeamStartTests(unittest.TestCase):
                 dev_enabled=True, term_enabled=True, code_enabled=True, live_enabled=True,
                 task_enabled=True, team_enabled=True, cpu_enabled=True)
         self.assertTrue(ok)
-        self.assertEqual(checked, ['IDE', 'term', 'code', 'live', 'task', 'team', 'cpu'])
+        self.assertEqual(checked, ['ADE', 'term', 'code', 'live', 'task', 'team', 'cpu'])
 
     def test_environment_checks_only_selected_windows(self):
         module = load()

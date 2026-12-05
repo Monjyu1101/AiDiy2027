@@ -28,7 +28,7 @@ const apiClient = axios.create({
 
 ### Task / Team の境界
 
-Task / Team は `frontend_ide` の独立アプリ `aidiy_task` / `aidiy_team` へ移設済みです。Web / Avatar の `client.ts` に `taskClient` / `teamClient` を追加せず、[Vue共通画面変更手順](./frontend_ide,Vue共通画面変更手順.md#task--team-の独立版avatarからの移設) で接続処理を確認します。両Vite設定にも `/task` / `/team` はありません。
+Task / Team は `frontend_ade` の独立アプリ `aidiy_task` / `aidiy_team` へ移設済みです。Web / Avatar の `client.ts` に `taskClient` / `teamClient` を追加せず、[Vue共通画面変更手順](./frontend_ade,Vue共通画面変更手順.md#task--team-の独立版avatarからの移設) で接続処理を確認します。両Vite設定にも `/task` / `/team` はありません。
 
 ## 共通構成
 

@@ -120,14 +120,14 @@
 - `AIコードPi出力.py` がJSONLのthinking・ツール開始／進捗／完了を `output_stream` へ送り、最後のassistantのtextだけを正式回答にする。受信ごとに待機時間を更新し、生JSON・思考・ツール結果は正式回答へ混ぜない。JSON内のerror/aborted/lengthと完了イベント欠落は、プロセス終了コードが0でも失敗扱いにする。
 - 設定キーは `CODE_AIDIY_PI_MODEL`。モデル設定更新APIの許可キーとセッション初期読込の両方で扱う。AIコアの `auto` は Hermes と同じ Decisions 選択を使い、Piの一覧にある `openai_oauth/` の最新GPT系列から選ぶ。判断失敗時は一覧内の既定候補、候補なしなら `same` を使う。`code_models_info.json` の `aidiy_pi` 区分（OAuthモデルと導入済み外部CLIのsame経路）は command_pi が setup 済みのときだけ生成される。
 - Tools の利用可否確認（`code_agents.py`）とバージョン確認も node の直接起動を使う。
-- Diag の CLI 起動は Term と共用の `frontend_ide/aidiy_term/cli-launch.mjs`。`aidiy_pi` は PATH を探さず、この配置先の `command_pi` を node で起動する。通常は追加フラグ不要で、モードは「YOLO（Pi標準）」。
+- Diag の CLI 起動は Term と共用の `frontend_ade/aidiy_term/cli-launch.mjs`。`aidiy_pi` は PATH を探さず、この配置先の `command_pi` を node で起動する。通常は追加フラグ不要で、モードは「YOLO（Pi標準）」。
 - Diag のアイコンは Hermes と同じく PNG（`CLI_aidiy_pi.png`）。並び順は Hermes の次。
 
 ## Discord / Slack・オフラインCode
 
 - Discord / Slack のコード欄で `aidiy_hermes` / `aidiy_pi` を選び、エンジン別のモデル候補を使う。選択は既存のプロジェクト設定の `code_name` / `code_model` に保存する。接続中の変更は「適用して再接続」で反映する。
-- Codeのオフライン用モデル選択は、VS Code拡張・単独画面・IDE・Navi用Codeで共通。オンライン用とは別の `aidiy_code_model_offline.json` にエンジンとモデルを保存する。
-- 共通実行は `frontend_ide/host/src/runner.ts`。Piはこの配置のNodeソースを直接起動し、`--mode json -p --session-id <UUID>` へUTF-8標準入力を送る。JSONのセッションID・進捗・最終回答・エラーを分離し、受信中は待機時間を更新する。
+- Codeのオフライン用モデル選択は、VS Code拡張・単独画面・ADE・Navi用Codeで共通。オンライン用とは別の `aidiy_code_model_offline.json` にエンジンとモデルを保存する。
+- 共通実行は `frontend_ade/host/src/runner.ts`。Piはこの配置のNodeソースを直接起動し、`--mode json -p --session-id <UUID>` へUTF-8標準入力を送る。JSONのセッションID・進捗・最終回答・エラーを分離し、受信中は待機時間を更新する。
 - HermesとPiの再開IDは別々に保持する。Piの `same` で既存会話を再開するときは、そのセッションのモデルを使う。
 - PiのOAuthは上記の共有ログインを使う。オフラインはAIコアを経由しない意味であり、クラウドモデルの通信は必要。
 
@@ -157,7 +157,7 @@
 - プロバイダ確認: `aidiy_pi --no-session --model <区分>/<モデル> -p "おはよう"`。
 - MCP 確認: Tools 起動中に `aidiy_pi --no-session -p "通知音を鳴らして"` で `play_notification_sound` が呼ばれる。
 - Diag のチェック: `node --test frontend_diag/checks/pi-info.check.mjs`（一覧生成・導入判定・Code テスト）、`cli-launch.check.mjs` / `aidiy-icon-ownership.check.mjs`（起動一覧・アイコン）。
-- Term / CLI 起動: `node --test frontend_ide/checks/cli-launch.test.mjs`。
+- Term / CLI 起動: `node --test frontend_ade/checks/cli-launch.test.mjs`。
 - setup 系: `python -B -X utf8 -m unittest discover -s scripts/checks`（`test_setup_messages` / `test_setup_processes` / `test_setup_posix` / `test_node_refresh` に Pi を含む）。
 
 ## 同梱ルートの整理方針

@@ -47,8 +47,8 @@ function 起動枠の使用中(id,{timeout=1000}={}){
  });
 }
 
-async function 単独起動中の部品(ideRoot,tasks=()=>タスク一覧(process.platform,{python:false})){
- const path=join(ideRoot).replaceAll('\\','/').replace(/[.*+?^$\{\}()|[\]\\]/g,'\\$&');
+async function 単独起動中の部品(adeRoot,tasks=()=>タスク一覧(process.platform,{python:false})){
+ const path=join(adeRoot).replaceAll('\\','/').replace(/[.*+?^$\{\}()|[\]\\]/g,'\\$&');
  const entry=new RegExp('(?:^|[\\s"])'+path+'/(?:desktop\\.cjs|launch\\.mjs)"?\\s+--app(?:=|\\s+)(task|team|cpu)(?=\\s|$)',process.platform==='win32'?'i':'');
  const running=new Set();
  for(const {command=''} of await tasks()){

@@ -32,8 +32,8 @@ test('Diag は機能内の関連ソースを components に保ち、再起動 di
   absent([base + 'components/AI設定/AI設定再起動.vue']);
 });
 
-test('IDE 共通 renderer は機能別 components と共通 dialog を持つ', () => {
-  const base = 'frontend_ide/src/';
+test('ADE 共通 renderer は機能別 components と共通 dialog を持つ', () => {
+  const base = 'frontend_ade/src/';
   const features = ['ファイル検索', 'ターミナル', '下書き連携', '開発スペース', '共通表示', 'ブラウザ', 'ファイル閲覧', 'コード', '添付ファイル', 'ライブ', 'タスクチーム'];
   present(features.map(name => base + 'components/' + name));
   absent(features.map(name => base + name));
@@ -41,9 +41,9 @@ test('IDE 共通 renderer は機能別 components と共通 dialog を持つ', (
 });
 
 test('Task / Team は専用 bundle と機能内 dialog / windows の境界を保持する', () => {
-  const base = 'frontend_ide/src/components/タスクチーム/';
+  const base = 'frontend_ade/src/components/タスクチーム/';
   present(['起動.js', 'api/client.ts', 'components/AIタスク/dialog', 'components/AIタスク/windows', 'components/AIチーム/dialog'].map(name => base + name));
-  const config = JSON.parse(readFileSync(resolve(root, 'frontend_ide/tsconfig.taskteam.json'), 'utf8'));
+  const config = JSON.parse(readFileSync(resolve(root, 'frontend_ade/tsconfig.taskteam.json'), 'utf8'));
   assert.deepEqual(config.compilerOptions.paths['@taskteam/*'], ['src/components/タスクチーム/*']);
 });
 
@@ -58,14 +58,14 @@ for (const [name, base] of [['Discord', 'frontend_channels/discord/panel/'], ['S
 
 test('main / preload、拡張ホストと viewer API は renderer 整理で移さない', () => {
   present(['frontend_avatar/electron/main.ts', 'frontend_avatar/electron/preload.ts',
-    'frontend_diag/diag/起動/electron-main.cjs', 'frontend_ide/desktop.cjs',
-    'frontend_ide/host/src', 'frontend_ide/viewer', 'frontend_channels/discord/src/main.ts', 'frontend_channels/slack/src/main.ts']);
+    'frontend_diag/diag/起動/electron-main.cjs', 'frontend_ade/desktop.cjs',
+    'frontend_ade/host/src', 'frontend_ade/viewer', 'frontend_channels/discord/src/main.ts', 'frontend_channels/slack/src/main.ts']);
 });
 
-for (const kind of ['term', 'code', 'live', 'ide', 'task', 'team', 'browser']) {
+for (const kind of ['term', 'code', 'live', 'ade', 'task', 'team', 'browser']) {
   test(`${kind} の独立起動入口を省略せず共通 renderer へ接続する`, () => {
-    const entry = `frontend_ide/aidiy_${kind}/launch.mjs`;
-    present([entry, `frontend_ide/aidiy_${kind}.cmd`]);
+    const entry = `frontend_ade/aidiy_${kind}/launch.mjs`;
+    present([entry, `frontend_ade/aidiy_${kind}.cmd`]);
     const source = readFileSync(resolve(root, entry), 'utf8');
     assert.match(source, new RegExp(`launch\\(['"]${kind}['"]\\)`));
     assert.match(source, /from ['"]\.\.\/launch\.mjs['"]/);
@@ -75,10 +75,10 @@ for (const kind of ['term', 'code', 'live', 'ide', 'task', 'team', 'browser']) {
 test('11 アプリの所有元を網羅し、互換入口・補助 worker を別 renderer に複製しない', () => {
   present(['frontend_diag/diag_main.mjs', 'frontend_avatar/launch.mjs',
     'frontend_channels/discord/panel/launch.mjs', 'frontend_channels/slack/panel/launch.mjs',
-    'frontend_ide/host/aidiy_code/launch.mjs', 'frontend_ide/host/aidiy_live/launch.mjs',
-    'frontend_ide/ファイル機能/MarkdownPDF-worker.cjs']);
+    'frontend_ade/host/aidiy_code/launch.mjs', 'frontend_ade/host/aidiy_live/launch.mjs',
+    'frontend_ade/ファイル機能/MarkdownPDF-worker.cjs']);
   for (const kind of ['code', 'live']) {
-    const source = readFileSync(resolve(root, `frontend_ide/host/aidiy_${kind}/launch.mjs`), 'utf8');
+    const source = readFileSync(resolve(root, `frontend_ade/host/aidiy_${kind}/launch.mjs`), 'utf8');
     assert.match(source, /from ['"]\.\.\/\.\.\/launch\.mjs['"]/);
   }
 });

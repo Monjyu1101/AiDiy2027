@@ -8,8 +8,8 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { previewAllowed } from '../../frontend_ide/viewer/preview.mjs';
-import { routesFor } from '../../frontend_ide/viewer/vue-preview.mjs';
+import { previewAllowed } from '../../frontend_ade/viewer/preview.mjs';
+import { routesFor } from '../../frontend_ade/viewer/vue-preview.mjs';
 
 test('Git管理情報をプレビュー配信しない', () => {
   for (const path of ['.git_local/config', 'nested/.git_local/objects/a', '.git/config']) {
