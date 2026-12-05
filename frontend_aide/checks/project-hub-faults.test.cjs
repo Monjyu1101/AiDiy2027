@@ -5,12 +5,13 @@ const assert=require('node:assert/strict');
 const {spawn}=require('node:child_process');
 const {createInterface}=require('node:readline');
 const {once}=require('node:events');
-const {resolve}=require('node:path');
+
+const {hubPython,hubFixture}=require('./hub-python.cjs');
 const {createProjectHub}=require('../デスクトップ/エージェントハブ.cjs');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
 async function fixture(options={}){
- const python=spawn(resolve('../backend_tools/.venv/Scripts/python.exe'),['-u','../backend_tools/checks/hub_fixture.py'],
+ const python=spawn(hubPython,['-u',hubFixture('hub_fixture.py')],
   {env:{...process.env,PYTHONIOENCODING:'utf-8'},windowsHide:true,stdio:['pipe','pipe','inherit']});
  const exited=once(python,'exit'),pending=[];
  createInterface({input:python.stdout}).on('line',line=>pending.shift()(JSON.parse(line)));

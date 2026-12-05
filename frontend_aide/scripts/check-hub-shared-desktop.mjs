@@ -7,13 +7,14 @@ import {mkdtempSync,mkdirSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
+import hubTest from '../checks/hub-python.cjs';
 import {startDevelopment} from '../server.mjs';
 import {electronExecutable} from '../viewer/launch-options.mjs';
 import {attachNavigationHubServer} from '../デスクトップ/ナビハブ通信.cjs';
 const root=fileURLToPath(new URL('..',import.meta.url)),output=join(root,'../temp/hub-shared-desktop');mkdirSync(output,{recursive:true});
 const project=mkdtempSync(join(output,'project-')),clients=[];writeFileSync(join(project,'sample.txt'),'単独HUB連携の表示試験\n');
 const database=mkdtempSync(join(output,'database-'));
-const python=spawn(join(root,'../backend_tools/.venv/Scripts/python.exe'),['-u',join(root,'../backend_tools/checks/hub_http_fixture.py'),database],{windowsHide:true,env:{...process.env,PYTHONIOENCODING:'utf-8'},stdio:['ignore','pipe','inherit']});
+const python=spawn(hubTest.hubPython,['-u',hubTest.hubFixture('hub_http_fixture.py'),database],{windowsHide:true,env:{...process.env,PYTHONIOENCODING:'utf-8'},stdio:['ignore','pipe','inherit']});
 const pythonExit=once(python,'exit'),lines=createInterface({input:python.stdout}),[line]=await once(lines,'line'),{url}=JSON.parse(line);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function until(check,label){for(let i=0;i<100;i++){const result=await check();if(result)return result;await sleep(200);}throw Error(label+'の待機上限');}

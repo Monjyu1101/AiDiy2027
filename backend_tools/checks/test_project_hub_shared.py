@@ -70,6 +70,19 @@ class プロジェクト共有検証(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.sync('third', 'a')
 
+    def test_invalid_shared_payloads_are_rejected_without_changing_members(self):
+        self.ready()
+        invalid = (
+            ('参加同期', ['not-an-object']),
+            ('参加同期', {'窓': [None]}),
+            ('参加同期', {'窓': [{'id': 'b', '種別': [], '有効': True}]}),
+            ('参加操作', {'ハブID': self.generation, '操作': '依頼', '内容': ['not-an-object']}),
+        )
+        for op, data in invalid:
+            with self.subTest(op=op, data=data), self.assertRaises(ValueError):
+                self.call('diag', op, data)
+        self.assertEqual({m['id'] for m in self.action('diag', '一覧')['窓']}, {'a', 'b'})
+
     def test_project_isolation_and_canonical_paths(self):
         self.ready()
         self.assertEqual(self.call('other', '参加同期', {'窓': []}, project=str(Path(self.tmp.name) / 'other'))['状態'], '未開始')

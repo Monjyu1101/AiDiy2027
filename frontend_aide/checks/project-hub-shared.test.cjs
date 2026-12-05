@@ -2,12 +2,13 @@
 // Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE for full terms.
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {spawn}=require('node:child_process'),{once}=require('node:events'),{createInterface}=require('node:readline');
-const {mkdtempSync,mkdirSync}=require('node:fs'),{tmpdir}=require('node:os'),{resolve,join}=require('node:path');
+const {mkdtempSync,mkdirSync}=require('node:fs'),{tmpdir}=require('node:os'),{join}=require('node:path');
+const {hubPython,hubFixture}=require('./hub-python.cjs');
 const {createProjectHub}=require('../デスクトップ/エージェントハブ.cjs');
 const tick=()=>new Promise(r=>setImmediate(r));
 test('別プロセス相当のHUB・AIDE Code・単独Code・単独Naviが実HTTPで自動合流し実行・配達・停止する', {timeout:45000},async()=>{
  const folder=mkdtempSync(join(tmpdir(),'aidiy-shared-http-'));
- const python=spawn(resolve('../backend_tools/.venv/Scripts/python.exe'),['-u','../backend_tools/checks/hub_http_fixture.py',folder],{windowsHide:true,env:{...process.env,PYTHONIOENCODING:'utf-8'},stdio:['ignore','pipe','inherit']});
+ const python=spawn(hubPython,['-u',hubFixture('hub_http_fixture.py'),folder],{windowsHide:true,env:{...process.env,PYTHONIOENCODING:'utf-8'},stdio:['ignore','pipe','inherit']});
  const exited=once(python,'exit');const lines=createInterface({input:python.stdout});
  const [line]=await once(lines,'line'),{url}=JSON.parse(line);const clients=[];
  for(let i=0;i<50;i++){try{await fetch(url+'/docs');break;}catch{await new Promise(r=>setTimeout(r,100));}}
@@ -25,6 +26,11 @@ test('別プロセス相当のHUB・AIDE Code・単独Code・単独Naviが実HTT
   const hub=client('hub'),aide=client('aide'),code=client('code'),navi=client('navi');
   assert.equal((await code.call('state')).状態,'未開始');
   const initial=await hub.call('start');assert.equal(initial.ok,true,initial.error);assert.equal(initial.状態,'待機');
+  const invalid=await fetch(url+'/aidiy_hub_control/control',{method:'POST',
+   headers:{'content-type':'application/json',authorization:'Bearer fixture-hub-token-no-user-credentials'},
+   body:JSON.stringify({project:folder,owner:'bad-fixture',operation:'参加同期',data:{窓:[null]}})});
+  assert.equal(invalid.status,409);
+  assert.match((await invalid.json()).detail,/参加する窓が不正/);
   const a=await aide.call('state');assert.equal(a.enabled,true);
   const b=await code.call('state');assert.equal(b.状態,'稼働');assert.equal(b.enabled,true);
   const n=await navi.call('state');assert.equal(n.ok,true,n.error);assert.equal(n.窓.length,3);

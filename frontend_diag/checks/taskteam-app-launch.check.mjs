@@ -17,7 +17,7 @@ async function fixture(t){const root=await mkdtemp(join(tmpdir(),'diag-taskteam-
 test('catalog order and backend availability update without disabling other apps',async t=>{
  const root=await fixture(t);let online=false;
  const m=createAppLauncher({chromeInstalled:async()=>true,root,taskTeamStatus:async()=>({利用可能:online,無効理由:online?'':'backend stopped'})});
- let data=await m.catalog();assert.deepEqual(data.対象.map(x=>x.id),['avatar','task','team','git','aide','cpu','navi','term','code','live','chrome','browser']);
+ let data=await m.catalog();assert.deepEqual(data.対象.map(x=>x.id),['avatar','task','team','git','aide','hub','cpu','navi','term','code','live','chrome','browser']);
  assert.equal(data.対象[1].利用可能,false);assert.equal(data.対象[2].利用可能,false);assert.equal(data.対象[0].利用可能,undefined);assert.equal(data.対象[3].利用可能,false);
  online=true;data=await m.catalog();assert.equal(data.対象[1].利用可能,true);assert.equal(data.対象[2].利用可能,true);
 });

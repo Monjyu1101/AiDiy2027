@@ -437,15 +437,41 @@ def _unique_op_id(route: APIRoute) -> str:
     tag = route.tags[0] if route.tags else "root"
     return f"{tag}_{route.name}"
 
+MCP_MAP: dict = {
+    "aidiy_chrome_devtools":    mcp,
+    "aidiy_desktop_capture":    mcp_dc,
+    "aidiy_sqlite":             mcp_sq,
+    "aidiy_postgres":           mcp_pg,
+    "aidiy_logs":               mcp_lg,
+    "aidiy_code_check":         mcp_cc,
+    "aidiy_backup":             mcp_bk,
+    "aidiy_image_generation":   mcp_ig,
+    "aidiy_movie_generation":   mcp_mg,
+    "aidiy_speech_to_text":     mcp_st,
+    "aidiy_text_to_speech":     mcp_ts,
+    "aidiy_obs_studio_control": mcp_ob,
+    "aidiy_ffmpeg_control":     mcp_ff,
+    "aidiy_notification_sounds": mcp_ns,
+    "aidiy_code_agents":        mcp_ca,
+    "aidiy_chat_llms":          mcp_cl,
+    "aidiy_decisions_check":    mcp_dj,
+    "aidiy_task_agents":        mcp_ta,
+    "aidiy_team_agents":        mcp_tm,
+    tools_diary_control.NAME:    mcp_diary,
+    tools_hub_control.NAME:      mcp_hub,
+}
+if sys.platform == "win32":
+    MCP_MAP["aidiy_windows_control"] = mcp_wc
+
 app = FastAPI(
     title="AiDiy TOOLs Server",
     description=(
         "AiDiy MCP サーバー — Chrome DevTools / Desktop Capture / SQLite / PostgreSQL / "
         "Logs / Code Check / Backup / Image Generation / Movie Generation / "
         "Speech-to-Text / Text-to-Speech / OBS Studio / FFmpeg / Code Agents / Chat LLM / "
-        "Decisions Check / Task Agents / Team Agents / Notification Sounds / Diary Control"
+        "Decisions Check / Task Agents / Team Agents / Notification Sounds / Diary Control / Agent Hub Control"
         + (" / Windows Control" if sys.platform == "win32" else "")
-        + f" の {21 if sys.platform == 'win32' else 20} MCP ツールを HTTP POST で直接呼び出せます。\n\n"
+        + f" の {len(MCP_MAP)} MCP サーバーを HTTP POST で直接呼び出せます。\n\n"
         + "加えて OpenAI / Ollama 互換の標準チャットインターフェース "
         "`POST /aidiy_chat_completions/v1/chat/completions` を提供します。\n\n"
         "各 MCP のツール一覧と引数仕様は `GET /{mcp_name}/list` を参照してください。"
@@ -473,9 +499,6 @@ app.add_middleware(_ClientDisconnectMiddleware)
 # ------------------------------------------------------------------ #
 # MCP_MAP: initialize / list / ping 共通エンドポイント用
 # ------------------------------------------------------------------ #
-
-MCP_MAP: dict = {}  # mcp_name -> MCPServer instance (下部で設定)
-
 
 @app.get("/")
 async def root() -> Response:
@@ -526,31 +549,6 @@ def _register_mcp_http_meta(mcp_name: str, mcp_instance) -> None:
 # 汎用の /{method_name} REST ルートより前に置き、静的パスを優先する。
 # ------------------------------------------------------------------ #
 
-MCP_MAP.update({
-    "aidiy_chrome_devtools":    mcp,
-    "aidiy_desktop_capture":    mcp_dc,
-    "aidiy_sqlite":             mcp_sq,
-    "aidiy_postgres":           mcp_pg,
-    "aidiy_logs":               mcp_lg,
-    "aidiy_code_check":         mcp_cc,
-    "aidiy_backup":             mcp_bk,
-    "aidiy_image_generation":   mcp_ig,
-    "aidiy_movie_generation":   mcp_mg,
-    "aidiy_speech_to_text":     mcp_st,
-    "aidiy_text_to_speech":     mcp_ts,
-    "aidiy_obs_studio_control": mcp_ob,
-    "aidiy_ffmpeg_control":     mcp_ff,
-    "aidiy_notification_sounds": mcp_ns,
-    "aidiy_code_agents":        mcp_ca,
-    "aidiy_chat_llms":          mcp_cl,
-    "aidiy_decisions_check":    mcp_dj,
-    "aidiy_task_agents":        mcp_ta,
-    "aidiy_team_agents":        mcp_tm,
-    tools_diary_control.NAME:    mcp_diary,
-    tools_hub_control.NAME:      mcp_hub,
-})
-if sys.platform == "win32":
-    MCP_MAP["aidiy_windows_control"] = mcp_wc
 from tools_proc.chrome_manager import ChromeManager
 for _name in MCP_MAP:
     tools_management.availability[_name] = lambda: True

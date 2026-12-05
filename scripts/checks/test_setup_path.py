@@ -215,7 +215,7 @@ class WindowsProjectPathTests(unittest.TestCase):
         self.assertEqual(os.environ['PATH'], r'C:\SystemOnly')
         self.assertIn('登録できません', self.output.getvalue())
 
-    def test_normal_aide_setup_registers_all_ten_commands_without_home_files(self):
+    def test_normal_aide_setup_registers_all_eleven_commands_without_home_files(self):
         group = load(ROOT / 'frontend_aide/_setup.py')
         launcher = load(ROOT / 'frontend_aide/viewer/launcher.py')
         with patch.object(helper.sys, 'platform', 'linux'):
@@ -233,8 +233,8 @@ class WindowsProjectPathTests(unittest.TestCase):
                 patch.object(launcher.shutil, 'which', return_value='node.exe'):
             for _ in range(2):
                 self.assertTrue(group.setup())
-        self.assertEqual(self.winreg.SetValueEx.call_count, 10)
-        for kind in ('aide', 'term', 'browser', 'navi', 'code', 'live', 'task', 'team', 'git', 'cpu'):
+        self.assertEqual(self.winreg.SetValueEx.call_count, 11)
+        for kind in ('aide', 'hub', 'term', 'browser', 'navi', 'code', 'live', 'task', 'team', 'git', 'cpu'):
             directory = local('aidiy_' + kind)
             self.assertIn(str(directory), self.registry['Path'][0].split(';'))
             self.assertTrue((directory / f'aidiy_{kind}.cmd').is_file())

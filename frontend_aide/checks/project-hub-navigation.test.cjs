@@ -5,7 +5,8 @@ const assert=require('node:assert/strict');
 const {EventEmitter,once}=require('node:events');
 const {spawn}=require('node:child_process');
 const {createInterface}=require('node:readline');
-const {resolve}=require('node:path');
+
+const {hubPython,hubFixture}=require('./hub-python.cjs');
 const {createProjectHub}=require('../デスクトップ/エージェントハブ.cjs');
 const {attachNavigationHubServer,createNavigationHubClient}=require('../デスクトップ/ナビハブ通信.cjs');
 const tick=()=>new Promise(done=>setImmediate(done));
@@ -25,7 +26,7 @@ function worker(provider){
  };
 }
 async function fixture(t){
- const python=spawn(resolve('../backend_tools/.venv/Scripts/python.exe'),['-u','../backend_tools/checks/hub_fixture.py'],{windowsHide:true,env:{...process.env,PYTHONIOENCODING:'utf-8'},stdio:['pipe','pipe','inherit']});
+ const python=spawn(hubPython,['-u',hubFixture('hub_fixture.py')],{windowsHide:true,env:{...process.env,PYTHONIOENCODING:'utf-8'},stdio:['pipe','pipe','inherit']});
  const exited=once(python,'exit'),pending=[];
  createInterface({input:python.stdout}).on('line',line=>pending.shift()(JSON.parse(line)));
  const request=async(_url,options)=>{const result=await new Promise(done=>{pending.push(done);python.stdin.write(options.body+'\n');});return{ok:result.ok,json:async()=>result.data};};

@@ -1,10 +1,11 @@
 // COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
 // Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE for full terms.
 const {test}=require('node:test');const assert=require('node:assert/strict');
-const {spawn}=require('node:child_process');const {createInterface}=require('node:readline');const {once}=require('node:events');const {resolve}=require('node:path');
+const {spawn}=require('node:child_process');const {createInterface}=require('node:readline');const {once}=require('node:events');
+const {hubPython,hubFixture}=require('./hub-python.cjs');
 const {createProjectHub}=require('../デスクトップ/エージェントハブ.cjs');
 test('AIDE → 実SQLiteエージェントハブ → Code実行 → 結果配達、2窓開始と同一エージェントハブ再開',async()=>{
- const python=spawn(resolve('../backend_tools/.venv/Scripts/python.exe'),['-u','../backend_tools/checks/hub_fixture.py'],{env:{...process.env,PYTHONIOENCODING:'utf-8'},windowsHide:true,stdio:['pipe','pipe','inherit']});
+ const python=spawn(hubPython,['-u',hubFixture('hub_fixture.py')],{env:{...process.env,PYTHONIOENCODING:'utf-8'},windowsHide:true,stdio:['pipe','pipe','inherit']});
  const pending=[];createInterface({input:python.stdout}).on('line',line=>pending.shift()(JSON.parse(line)));
  let members=[],failSync=false,claims=0;
  const request=async(_url,options)=>{

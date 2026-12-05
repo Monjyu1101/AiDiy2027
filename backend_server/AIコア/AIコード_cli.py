@@ -315,6 +315,7 @@ class CodeAI:
         # OAuth 専用。ワークスペース全体の「直近の会話」は継続に使わない。
         self._agy会話 = None
         self._muse会話 = None
+        self._copilot会話 = None
 
         # 最終実行のstderr出力（セッションID抽出用）
         self.last_stderr_output = ""
@@ -949,10 +950,12 @@ class CodeAI:
                 common.extend(["--model", self.code_model])
             if repo_path:
                 common.extend(["--add-dir", repo_path])
-            if 初回:
-                return common
-            else:
-                return common + ["--continue"]
+            # --continue は同じプロジェクトの別窓を再開し得るため、会話固有IDを指定する。
+            if self.実行オプション.会話継続:
+                state = self._copilot会話
+                session_id = state[1] if not 初回 and state and state[0] == repo_path else str(uuid.uuid4())
+                common.extend(["--session-id", session_id])
+            return common
 
         elif self.code_ai == "agy_cli":
             # 1回分の会話をstdinへ渡し、公式の構造化結果からこの接続専用のIDを取得する。
@@ -1412,6 +1415,9 @@ class CodeAI:
             repo_path = Path(作業ディレクトリ).resolve().as_posix()
 
             # 履歴管理
+            if self.code_ai == "copilot_cli" and (not resume or not self._copilot会話 or self._copilot会話[0] != repo_path):
+                resume = False
+                self._copilot会話 = None
             if self.code_ai == "muse_cli" and (not self._muse会話 or self._muse会話[0] != repo_path):
                 resume = False
             if self.code_ai == "muse_cli" and not resume:
@@ -1604,6 +1610,9 @@ class CodeAI:
                         timeout=タイムアウト秒数,
                         stdin_text=完全プロンプト if self.code_ai in _STDINプロンプトAI else None,
                     )
+
+            if self.code_ai == "copilot_cli" and "--session-id" in command and not (result_text or "!").startswith("!"):
+                self._copilot会話 = (repo_path, command[command.index("--session-id") + 1])
 
             # codexの場合、セッションIDを抽出して保存（stderr から抽出）
             if self.code_ai in _CODEX系AI:

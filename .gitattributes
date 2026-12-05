@@ -14,3 +14,6 @@
 
 # 単体配布 bat は CP932 / CRLF を維持する。
 /_auto.bat -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+
+# AIDE の配布用 Windows コマンドは Git の設定にかかわらず CRLF で展開する。
+/frontend_aide/aidiy_*.cmd text eol=crlf

@@ -12,6 +12,8 @@ from uuid import uuid4
 def 制御(service, db, project, b, owner, op, d):
     if not isinstance(owner, str) or not owner or len(owner) > 128:
         raise ValueError("接続元の識別子が不正です。")
+    if not isinstance(d, dict):
+        raise ValueError("HUB操作のデータはオブジェクトで指定してください。")
     now = service.clock()
     empty = {"状態": "未開始", "起動中": False, "窓": [], "依頼": [], "掲示": []}
     if not b or b["状態"] == "終了":
@@ -48,7 +50,7 @@ def 制御(service, db, project, b, owner, op, d):
         if d.get("ハブID") and d["ハブID"] != b["id"]:
             return {**service._表示(b), "世代変更": True}
         members = d.get("窓")
-        if not isinstance(members, list) or len(members) > 100:
+        if not isinstance(members, list) or len(members) > 100 or any(not isinstance(m, dict) for m in members):
             raise ValueError("参加する窓が不正です。")
         ids = [m.get("id") for m in members]
         if any(not isinstance(id, str) or not id or len(id) > 128 for id in ids) or len(ids) != len(set(ids)):
@@ -62,7 +64,7 @@ def 制御(service, db, project, b, owner, op, d):
         old = {m["id"]: m for m in peers.get(owner, {}).get("窓", [])}
         used = {m.get("番号") for key, p in peers.items() if key != owner and p["接続"] for m in p["窓"] if m.get("種別") == "code"}
         for m in members:
-            if m.get("種別") not in {"code", "navi-code"} or type(m.get("有効")) is not bool:
+            if m.get("種別") not in ("code", "navi-code") or type(m.get("有効")) is not bool:
                 raise ValueError("参加窓の種別・有効状態が不正です。")
             if m["種別"] == "code" and not m.get("番号"):
                 number = old.get(m["id"], {}).get("番号", 1)
@@ -89,11 +91,15 @@ def 制御(service, db, project, b, owner, op, d):
     if op == "参加操作":
         if d.get("ハブID") != b["id"]:
             raise ValueError("HUBの利用世代が変わりました。")
-        action, data = d.get("操作"), d.get("内容") or {}
+        action, data = d.get("操作"), d.get("内容")
+        if data is None:
+            data = {}
+        if not isinstance(data, dict):
+            raise ValueError("参加操作の内容はオブジェクトで指定してください。")
         mine = {m["id"] for m in peers.get(owner, {}).get("窓", [])}
         manager = owner in managers
         task = next((t for t in b["依頼"] if t["id"] == data.get("id")), None)
-        if action not in {"一覧", "依頼", "取得", "終了報告", "配達確認", "取消", "全停止", "解放", "掲示"}:
+        if action not in ("一覧", "依頼", "取得", "終了報告", "配達確認", "取消", "全停止", "解放", "掲示"):
             raise ValueError("参加者の操作が不正です。")
         if action == "依頼" and (data.get("元") not in mine or not peers[owner]["接続"]):
             raise ValueError("自分の窓から依頼してください。")

@@ -13,6 +13,7 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
+from uuid import UUID
 
 from test_code_aidiy_codex import cli, options
 
@@ -47,11 +48,40 @@ class CopilotStdinTests(unittest.IsolatedAsyncioTestCase):
                         self.assertLess(sum(map(len, command)), 5000)
                         self.assertIn(prompt, sent['stdin_text'])
                         self.assertEqual(command[command.index('--model') + 1], 'claude-sonnet-5.5')
-                        self.assertEqual('--continue' in command, resume and not readonly)
+                        self.assertNotIn('--continue', command)
+                        self.assertEqual('--session-id' in command, not readonly)
                         self.assertEqual('--allow-all-tools' in command, not readonly)
                         if readonly:
                             for flag in ('--deny-tool=write', '--deny-tool=shell', '--disable-builtin-mcps'):
                                 self.assertIn(flag, command)
+
+    async def test_alternating_windows_keep_exact_conversation_ids(self):
+        self.enterContext(contextlib.redirect_stdout(io.StringIO()))
+        with tempfile.TemporaryDirectory() as project, tempfile.TemporaryDirectory() as other:
+            a, b = self.make(project), self.make(project)
+            for ai in (a, b):
+                ai._subprocess実行 = AsyncMock(return_value='fixture answer')
+
+            async def turn(ai, text, **kwargs):
+                await ai.実行(text, **kwargs)
+                sent = ai._subprocess実行.call_args.kwargs
+                args = sent['command']
+                self.assertNotIn('--continue', args)
+                self.assertIn(text, sent['stdin_text'])
+                session = args[args.index('--session-id') + 1]
+                self.assertEqual(UUID(session).version, 4)
+                return session
+
+            first = await turn(a, 'Aの目印', resume=False)
+            second = await turn(b, 'Bの目印', resume=False)
+            self.assertNotEqual(first, second)
+            self.assertEqual(await turn(a, 'Aの続き'), first)
+            self.assertEqual(await turn(b, 'Bの続き'), second)
+            moved = await turn(a, '別プロジェクト', 絶対パス=other)
+            self.assertNotIn(moved, (first, second))
+            reset = await turn(a, '新規チャット', 絶対パス=other, resume=False)
+            self.assertNotIn(reset, (first, second, moved))
+            self.assertEqual(await turn(a, '新規チャットの続き', 絶対パス=other), reset)
 
     async def test_registered_string_is_masked_before_cli_spawn(self):
         from pathlib import Path
