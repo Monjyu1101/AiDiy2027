@@ -179,6 +179,8 @@ _cache/
 !/docs/セルフテスト、操作ガイド/evidence/.aidiy_cache/**
 # 実画面試験の保存領域に混入する GPU キャッシュは証拠に含めない。
 /docs/セルフテスト、操作ガイド/evidence/**/LocalLow/Intel/ShaderCache/
+# 旧アイコン描画スクリプトのローカルプロファイル。撮影画像や音声・資料は収録する。
+/_AIDIY/histories/20261205_aide-renaming/icon-render-profile/
 
 _controls/
 _datas/

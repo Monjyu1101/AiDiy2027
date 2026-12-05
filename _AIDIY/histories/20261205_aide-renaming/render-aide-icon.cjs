@@ -1,10 +1,18 @@
 const {app,BrowserWindow}=require('electron');
 const fs=require('node:fs');
+const os=require('node:os');
 const path=require('node:path');
 const root=path.resolve(__dirname,'../../..');
 app.disableHardwareAcceleration();
 app.commandLine.appendSwitch('force-device-scale-factor','1');
-app.setPath('userData',path.join(__dirname,'icon-render-profile'));
+// レンダリング専用のプロファイルを、証跡や通常のElectronプロファイルと分離する。
+const profile=fs.mkdtempSync(path.join(os.tmpdir(),'aidiy-aide-icon-'));
+process.once('exit',()=>{
+ try {fs.rmSync(profile,{recursive:true,force:true});}
+ catch { /* Windowsで使用中ならOSの一時フォルダに残す。 */ }
+});
+app.setPath('userData',profile);
+app.setPath('sessionData',profile);
 app.whenReady().then(async()=>{
  try {
  const window=new BrowserWindow({width:512,height:512,show:false,frame:false,useContentSize:true,webPreferences:{offscreen:true,contextIsolation:true,nodeIntegration:false}});
