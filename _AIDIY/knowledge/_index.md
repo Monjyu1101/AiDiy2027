@@ -11,7 +11,7 @@
 - cleanup と残留確認: [クリーンアップ手順](./共通,クリーンアップ手順.md)
 - AI に送信するテキストの伏せ字: [A保護](./共通,A保護.md)
 - ローカルモデル: [モデル準備と起動](./backend_local,モデル準備と起動.md)
-- Code窓の自動分担・エージェントハブ: [ADEエージェントハブ連携](./frontend_ade,エージェントハブ連携.md)
+- 通常Code・Navi内蔵Codeの連携と自動分担: [ADEエージェントハブ連携](./frontend_ade,エージェントハブ連携.md)
 - アイコン: [原本と配布](./共通,アイコン原本と配布.md)
 
 Toolsが利用できる場合の作業中の音声案内は [MCP活用手順](./backend_server,backend_tools,MCP活用手順.md#作業中の音声案内) を参照します。
@@ -61,7 +61,7 @@ Toolsが利用できる場合の作業中の音声案内は [MCP活用手順](./
 | [aidiy_codex ／ 操作編](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_codex,操作編.md) | [PDF](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_codex,操作編.pdf) | 起動・警告・コマンド一覧・状態確認・CLI会話・終了 | CLI。Electronアプリではありません |
 | [aidiy_code ／ 操作編](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_code,操作編.md) | [PDF](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_code,操作編.pdf) | コード支援チャットの起動・入力・応答 | 単独Electron／--browser／VS Code拡張 |
 | [aidiy_live ／ 操作編](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_live,操作編.md) | [PDF](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_live,操作編.pdf) | Live接続、文字・音声会話 | 単独Electron／--browser／VS Code拡張 |
-| [aidiy_ade ／ 操作編](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_ade,操作編.md) | [PDF](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_ide,操作編.pdf) | 閲覧・検索・銀河表示とアプリ連携 | ADE Electron／ブラウザ。呼び出し・受渡しを扱う |
+| [aidiy_ade ／ 操作編](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_ade,操作編.md) | [PDF](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_ade,操作編.pdf) | 閲覧・検索・銀河表示・ハブ・オーケストレーション | ADE Electron／ブラウザ。呼び出し・受渡しを扱う |
 | [aidiy_browser ／ 操作編](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_browser,操作編.md) | [PDF](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_browser,操作編.pdf) | ページ閲覧、表示サイズ、パネルと連携 | 専用Browser Electron。Code/Liveの--browserとは別 |
 | [aidiy_task ／ 操作編](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_task,操作編.md) | [PDF](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_task,操作編.pdf) | 要求・明細・開始条件と実行結果 | 単独Task／ADE連携起動 |
 | [aidiy_team ／ 操作編](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_team,操作編.md) | [PDF](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_team,操作編.pdf) | 要員・依頼・作業ループと結果 | 単独Team／ADE連携起動 |

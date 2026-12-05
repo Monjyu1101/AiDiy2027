@@ -49,10 +49,11 @@ Tools内の更新はFIFOで処理し、別プロセスとの排他はSQLiteの�
 - Toolsのセットアップ定義と `_config/AiDiy_mcp.json` にエージェントハブを登録済み。既存CLIのグローバルMCP設定はToolsのセットアップで更新する。ADE・Toolsは更新後のコードで起動し直す。
 - Python: `backend_tools` で `.venv/Scripts/python.exe -m unittest discover -s checks -p test_project_hub.py -v`。
 - 負荷試験: `backend_tools` で `.venv/Scripts/python.exe -m unittest discover -s checks -p test_project_hub_stress.py`。一時SQLite、16ワーカー、128依頼で範囲排他・再送・一度だけの実行・確保解放を確認する。通常のエージェントハブ試験には24時間の時刻進行試験も含む（実時間24時間の連続運転とは区別する）。
-- ADE連携: `frontend_ade` で `node --test checks/project-hub.test.cjs checks/project-hub-faults.test.cjs checks/child-process-monitor.test.cjs`。Windowsの同梱venvを使用し、一時SQLiteと模擬Codeを接続する。
-- Code実行: `frontend_ade/host` の `out/aidiy_code/server.cjs` を現行ソースで作成し、`node --test checks/project-hub.test.cjs checks/aidiy_code.test.cjs checks/prediction-scope.test.cjs`。
+- ADE連携: `frontend_ade` で `node --test checks/project-hub.test.cjs checks/project-hub-faults.test.cjs checks/project-hub-navigation.test.cjs checks/child-process-monitor.test.cjs`。Windowsの同梱venvを使用し、一時SQLiteと模擬Codeを接続する。
+- Code実行: `frontend_ade/host` で `node aidiy_code/build.mjs` を実行して `dist/aidiy_code/server.cjs` を作成し、`node --test checks/project-hub.test.cjs checks/aidiy_code.test.cjs checks/prediction-scope.test.cjs`。
+- Navi起動元: 上のCodeサーバーを作成し、`frontend_ade` で `node --test checks/navigation-code-host.test.mjs`。セッション分離・中継・Navi終了後の拒否を確認する。
 - 実CLI: `frontend_ade` で `node scripts/check-project-hub-live.mjs --execute --soak-ms 180000`。先に `aidiy_diag --auto` でCore/Toolsを起動する。Claude/CodexのMCP設定と認証が必要で、利用料金が発生する。4窓を開き、親による2件の並列委任・集約・元会話への配達、100件の同時照会、完了後3分間の継続監視を実測する。結果はリポジトリの `temp/project-hub-live/` に保存する。
-- 画面: `frontend_ade` で `node scripts/check-project-hub.mjs`。実Vue部品と模擬状態を使い、360px・1000pxで撮影する。成果物は `temp/project-hub-check/`。
+- 画面: `frontend_ade` で `node scripts/check-project-hub.mjs`。実Vue部品と模擬状態を使い、360px・1000pxのCode表示、ADEとNaviの手動実行・結果を確認し撮影する。成果物は `temp/project-hub-check/`。
 
 初版は共有フォルダの範囲調整まで。worktree、成果の自動マージ、独立した品質審査、変更ファイルの範囲外照合、窓番号の配置復元は後続。任意のCLIの範囲外書込みやTask / Team・Term・手作業は強制的には防げない。各CLIとの実MCP呼出しと性能比較は、自動試験・模擬AIコア試験と分けて確認する。
 

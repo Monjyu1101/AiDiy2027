@@ -37,7 +37,7 @@
 - Command Pi: `command_pi` / `aidiy_pi`（MIT の Pi を同梱したコード支援 CLI。モデル一覧・キー・OAuth・MCP を AiDiy と連携）
 - Command Codex: `command_codex` / `aidiy_codex`（Apache-2.0 の OpenAI Codex を同梱し、Rust でコンパイルして `~/.aidiy/bin` に配置するコード支援 CLI。Hermes / Pi と同じ区分名でモデル・キーを使う）
 - フロントエンド Diag / Memo: `aidiy_diag` の環境診断・設定・起動管理と、`aidiy_memo` の付箋メモ（Node.js + Vue 3 + Electron / Web）
-- バックエンド Tools: FastAPI + Python MCP SDK。MCP サーバーは Windows で21、Linux / macOS で20。SSE / Streamable HTTP と stdio bridge に対応し、OpenAI / Ollama 互換の Chat Completions も提供します。全サーバーの一覧は [backend_tools/AGENTS.md](./backend_tools/AGENTS.md) を参照してください。
+- バックエンド Tools: FastAPI + Python MCP SDK。MCP サーバーは Windows で22、Linux / macOS で21。SSE / Streamable HTTP と stdio bridge に対応し、OpenAI / Ollama 互換の Chat Completions も提供します。全サーバーの一覧は [backend_tools/AGENTS.md](./backend_tools/AGENTS.md) を参照してください。
 - バックエンド Local: `backend_local`（ポート 8096、OpenAI 互換の Gemma ローカル推論サーバー）
 - バックエンド TaskTeam: `backend_taskteam`（ポート 8093、AIタスク実行 + 定期タスクと複数AIエージェントのチーム活動を統合した FastAPI）
 - フロントエンド Web: Node.js + Vue 3 + Vite + TypeScript + Pinia
@@ -61,6 +61,7 @@
 ### 主な特徴
 
 - **開発スペース（宇宙をテーマにした ADE 開発環境）** — プロジェクトを宇宙に見立て、フォルダは銀河、ファイルは星・惑星として浮かびます。目指すのは「ソースをほぼ触らない ADE」。宇宙で全体を眺め、エクスプローラーで辿り、読み取り専用のビューアで中身を読み、変更は Code（コード支援）と Live（音声会話）に頼んで AI に任せます。起点日時より後に AI が更新したファイルは明滅し、どこが変わったかをひと目で見つけられます。Code / Live は単独起動・VS Code 拡張のまま使え、さらに開発スペースの部品として ADE の中から同じプロジェクトで呼び出せるため、ADE 開発への応用が広がります。`aidiy_ade` で起動します
+- **エージェントハブとオーケストレーション** — Electron版ADEで通常CodeとNavi内蔵Codeを含む2つ以上の参加者を「HUB」で連携し、依頼・進捗・結果を共有。Naviの診断後は「Code実行」を押して仲間へ委任できます。親AIが仕事を分けて委任し、重ならない範囲を並行実行して結果を集約します。重なる書込みは待機し、自動マージはしません。[使い方](./_AIDIY/knowledge/frontend_ade,エージェントハブ連携.md)・[現行実装と将来設計](./aidiy_adeのオーケストレーション対応.md)。
 - **マルチ Code CLI 対応** — `claude_sdk` / `claude_cli` / `copilot_cli` / `codex_cli` / `antigravity_cli` / `agy_cli` / `grok_cli` / `muse_cli` / `opencode_cli` / `aidiy_hermes` / `aidiy_pi` / `aidiy_codex`（コンパイル済みの場合）を切り替えて、`code1`〜`code6` の6コードパネルで同時並走
 - **Antigravity / Agy** — Windows の実行ファイルは `agy.exe`。従来の Code AI は `antigravity_cli`、保存済み Google ログインを使う場合はコードで `agy_cli`、テキストチャットで `gemini_agy` を選びます。Diag の「導入状況」では「Antigravity CLI」が標準配置を管理し、「agy.exe」が PATH・標準配置・VS Code 拡張の検出結果を表示します。[Agy の運用手順](./_AIDIY/knowledge/backend_server,AGY-Googleログイン運用.md)
 - **AIタスク自動実行** — 要求を登録すると AI が明細タスクへ分解し、`backend_taskteam` が Code CLI で実行。カンバン方式でも垂直の流れ作業だけでもなく、先行SEQ（複数指定可）で水平の並行分岐を含む**自由なタスクフロー**を定義でき、**クリティカルパス**基準のフロー図で可視化・実行（単独アプリ aidiy_task から操作）
@@ -239,7 +240,7 @@ npm run dev
 | Avatar Web モード | http://127.0.0.1:8092 |
 | Avatar Electron モード | `npm run dev` で Electron アプリ起動 |
 
-現行実装では、`aidiy_dialy_control` を含めて Windows で21、Linux / macOS で20の MCP サーバーを提供します。`aidiy_windows_control` は Windows のみです。[MCP の構成と接続先](./_AIDIY/knowledge/backend_tools,構成.md#提供-mcp)
+現行実装では、`aidiy_dialy_control` と `aidiy_hub_control` を含めて Windows で22、Linux / macOS で21の MCP サーバーを提供します。`aidiy_windows_control` は Windows のみです。[MCP の構成と接続先](./_AIDIY/knowledge/backend_tools,構成.md#提供-mcp)
 `aidiy_chrome_devtools` は `session` パラメータ（省略時 `default`）で複数の Chrome を並行セッション管理でき、システムテストの自動実行など並行実行が可能です（使用後は `close_session` で破棄）。
 
 ### 初期ログイン

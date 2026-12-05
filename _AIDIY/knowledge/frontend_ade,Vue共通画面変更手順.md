@@ -822,6 +822,10 @@ Naviはパネル表示・VR移行だけではAIを呼びません。「Navi」�
 Naviの外枠はCodeと同じ状態バー・窓操作とプロジェクト表示を使います。入力説明の下のモデルボタンは共通ダイアログを開き、Diagが生成するread-only専用の `navi_models_info.json` に含まれるコードAI、same/auto、モデル候補、任意のモデルIDを選択します。Diagの書出し時に未導入のCLIとHermesの実行環境がない方式を除き、読取専用非対応のHermes外部CLI候補も除外します。選択肢はCodeの合成一覧と同じ順序で、保存済み一覧を使い、導入状態をリアルタイムに再判定しません。認証・利用枠は一覧だけでは確認できません。許可するAI方式は既存read-only対応の5方式に限定し、選択を他のNaviやCodeへ反映しません。
 
 
+### ADEのHUBからCodeへ委任
+
+Electron版ADEの接続利用では、Navi内蔵Codeを通常Codeと同じ参加者として扱います。「HUB」で開始し、診断後に「実行先」を選んで「Code実行」を押すと、最新の診断案を委任します。「Codeへ」は従来の下書き転記、「Code実行」はハブ経由の実行で、別の操作です。HUB参加中はNavi自身の自動航行を停止します。詳細は[ハブ連携](./frontend_ade,エージェントハブ連携.md)。
+
 ### Naviの単独起動と履歴
 
 初期サイズは `host/scripts/window-size.cjs` の幅480・ナビ高さ900を使います。Code / Liveの会話高さ600とは分けます。単独・ADE・VRは `windowBounds('navi', area)` で小画面の作業領域へ縮小し、Webパネルも高さ900を上限に、上部バーと下端16pxの余白を除く表示領域へ収めます。初期寸法だけを変更し、手動サイズ、Codeオン／オフの別々のサイズ保持、VR復帰時の既存窓の寸法は上書きしません。`checks/navigation-size.test.cjs`、`checks/panel-windows.test.mjs`、`checks/navigation-code-window.test.cjs`、`checks/navigation-popup-size.test.mjs` で確認します。

@@ -1804,6 +1804,16 @@ Key:   利用者名</pre>
                 <p>コードは Monaco Editor、画像・Office 文書・PDF も表示。HTML / SVG のプレビューにも対応。frontend_web の Vue 画面は開発サーバー起動中に対応ルートを表示できます。バックアップと現在のファイルを左右に並べる「更新履歴」、📌 で別ウィンドウに並べるピン留めにも対応。</p>
                 <div class="meta-tags"><span>Monaco</span><span>Office / PDF</span><span>更新履歴</span></div>
             </div>
+            <div class="architecture-item animate-on-scroll" id="エージェントハブ">
+                <h3 class="architecture-title">🔗 エージェントハブ<span class="fx-new-badge">NEW</span></h3>
+                <p>Electron版ADEで同じプロジェクトのNaviとCodeを開き、「HUB」で連携。Naviの診断後は「Code実行」を押して仲間へ委任できます。依頼・進捗・質問・結果を共有し、重なる書込みは順番待ちにします。</p>
+                <div class="meta-tags"><span>同じプロジェクト</span><span>明示オン</span><span>作業範囲の調整</span></div>
+            </div>
+            <div class="architecture-item animate-on-scroll" id="オーケストレーション">
+                <h3 class="architecture-title">🧭 AIオーケストレーション<span class="fx-new-badge">NEW</span></h3>
+                <p>ひとつの依頼を親AIが小さな仕事に分け、子のCode窓へ委任。重ならない調査は並行し、先行作業が必要なら完了を待ちます。結果が揃うと親AIがまとめ、元の会話へ返します。変更の自動マージは行いません。</p>
+                <div class="meta-tags"><span>aidiy_hub_control</span><span>並行実行と結果集約</span><span>Electron版ADE</span></div>
+            </div>
         </div>
         <div class="advanced-grid" style="margin-top:30px;">
             <div class="feature-card animate-on-scroll">
