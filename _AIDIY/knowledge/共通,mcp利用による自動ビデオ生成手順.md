@@ -111,7 +111,7 @@ frontend_web/public/Xビデオ/
     "AGENTS.md",
     "backend_tools/AGENTS.md"
   ],
-  "source_summary": "backend_tools は port 8095 上で MCP SDK 2.x の Windows 21 / Linux・macOS 20 個の MCPServer を同居させるアプリケーション。",
+  "source_summary": "backend_tools は port 8095 上で MCP SDK 2.x の Windows 22 / Linux・macOS 21 個の MCPServer を同居させるアプリケーション。",
   "factual_bullets": [
     "Chrome DevTools",
     "desktop_capture",

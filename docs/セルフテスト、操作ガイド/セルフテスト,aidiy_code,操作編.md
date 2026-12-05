@@ -84,7 +84,7 @@ Web版の実画面でPNGのドロップイベントを使い、通常の添付�
 
 ### AIDEのCode窓を連携する
 
-Electron版AIDEの同一プロジェクトで「HUB」を押すと、通常CodeとNavi内蔵Codeを含む2つ以上の参加者でエージェントハブを使えます。通常CodeからNavi内蔵Codeへも依頼できます。親AIが複数の子へ委任し結果を集約する流れは[AIDE操作編](./セルフテスト,aidiy_aide,操作編.md#エージェントハブ)に記載しています。単独Code・ブラウザ版・VS Code拡張では動きません。
+AIDEの「HUB」、Diag、または単独の `aidiy_hub` を開くと、同じプロジェクトのAIDE配下・単独Code／Naviが自動参加します。HUBの起動に参加者は不要で、依頼の実行は2参加者以上です。通常CodeからNavi内蔵Codeへも依頼できます。親AIが複数の子へ委任し結果を集約する流れは[AIDE操作編](./セルフテスト,aidiy_aide,操作編.md#エージェントハブ)に記載しています。単独Code・ブラウザ版・VS Code拡張では動きません。
 
 ## 3. VS Code拡張で使う
 

@@ -38,7 +38,7 @@ AIDEのSV／LDにもHUBを含め、こちらは折りたたみ状態も保存・
 
 HUB窓は `ハブ起動`・`ハブ生存`・`ハブ離脱` で管理する。生存期限は30秒で、Code / Naviの同期だけではHUBの期限を延長しない。最後のHUB終了・期限切れでは新しい割当を止め、実行中は停止を要求し、終了確認まで範囲を保持する。HTTP切断中の実行停止を即時には保証しない。「全停止」後は自動参加通知だけで再開せず、HUBから開始し直す。Tools再起動後の不明な実行は従来どおり終了確認と復旧が必要。
 
-共有情報は既存の管理JSONに保存し、DBスキーマ変更や既存DBの作り直しは行わない。
+共有状態は下記の既存Core DBのHUB用テーブルに保存する。窓の位置・寸法は別途プロジェクト内のJSONに保存する。既存DBの作り直しは行わない。
 
 ## MCPでの自動分担
 
@@ -77,7 +77,7 @@ Tools内の更新はFIFOで処理し、別プロセスとの排他はSQLiteの�
 - Toolsのセットアップ定義と `_config/AiDiy_mcp.json` にエージェントハブを登録済み。既存CLIのグローバルMCP設定はToolsのセットアップで更新する。AIDE・Toolsは更新後のコードで起動し直す。
 - Python: `backend_tools` で `.venv/Scripts/python.exe -m unittest discover -s checks -p test_project_hub.py -v`。
 - 負荷試験: `backend_tools` で `.venv/Scripts/python.exe -m unittest discover -s checks -p test_project_hub_stress.py`。一時SQLite、16ワーカー、128依頼で範囲排他・再送・一度だけの実行・確保解放を確認する。通常のエージェントハブ試験には24時間の時刻進行試験も含む（実時間24時間の連続運転とは区別する）。
-- AIDE連携: `frontend_aide` で `node --test checks/project-hub.test.cjs checks/project-hub-faults.test.cjs checks/project-hub-navigation.test.cjs checks/child-process-monitor.test.cjs`。Windowsの同梱venvを使用し、一時SQLiteと模擬Codeを接続する。
+- AIDE連携: `frontend_aide` で `node --test checks/project-hub.test.cjs checks/project-hub-faults.test.cjs checks/project-hub-navigation.test.cjs checks/child-process-monitor.test.cjs`。セットアップ済みのTools用venv（Windowsは `.venv/Scripts/python.exe`、Linux / macOSは `.venv/bin/python`）を使用し、一時SQLiteと模擬Codeを接続する。
 - Code実行: `frontend_aide/host` で `node scripts/test.mjs`。現行のテストは `out/` のモジュールを読むため、このスクリプトで試験用モジュールを作成してから実行する。`aidiy_code/build.mjs` が作る配布用 `dist/` だけではテストの前提を満たさない。
 - Navi起動元: 実サーバー用の `dist/aidiy_code/server.cjs` が必要な場合は `frontend_aide/host` で `node aidiy_code/build.mjs` を実行し、`frontend_aide` で `node --test checks/navigation-code-host.test.mjs`。セッション分離・中継・Navi終了後の拒否を確認する。
 - 実CLI: `frontend_aide` で `node scripts/check-project-hub-live.mjs --execute --soak-ms 180000`。先に `aidiy_diag --auto` でCore/Toolsを起動する。Claude/CodexのMCP設定と認証が必要で、利用料金が発生する。4窓を開き、親による2件の並列委任・集約・元会話への配達、100件の同時照会、完了後3分間の継続監視を実測する。結果はリポジトリの `temp/project-hub-live/` に保存する。

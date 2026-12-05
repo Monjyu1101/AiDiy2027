@@ -10,7 +10,7 @@
 ## 関連ファイル
 - `_config/AiDiy_mcp.json` — Claude Agent SDK に渡す MCP 接続定義
 - `backend_server/AIコア/AIコード_claude.py` — Claude Agent SDK で MCP を使う処理
-- `backend_tools/tools_main.py` — Windows は21個、Linux / macOS は20個の MCP サーバー入口
+- `backend_tools/tools_main.py` — Windows は22個、Linux / macOS は21個の MCP サーバー入口
 - `backend_tools/mcp_stdio.py` — SSE を stdio client へ中継
 - `backend_tools/tools_proc/` — 各 MCP のロジック
 
