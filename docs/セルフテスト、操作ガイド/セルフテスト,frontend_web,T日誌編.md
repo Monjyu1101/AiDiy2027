@@ -39,7 +39,7 @@ WebのT日誌で、利用者と日付ごとの作業を検索し、作業内容�
 
 ## 4. MCPから記録する
 
-`aidiy_dialy_control` はWebと同じ日誌を参照します。利用者IDと日付を指定し、`diary_search` で対象を確認します。作業を追加する場合は `diary_work_create` の返す作業IDを使い、`diary_content_create` で明細を付けます。変更・削除の前には作業IDと行番号を検索し直します。 [日誌MCPの操作と引数](../../_AIDIY/knowledge/backend_tools,構成.md#t日誌の操作)
+`aidiy_dialy_control` はWebと同じ日誌を参照します。`user_id` と日付範囲（`start_date`・`end_date`）を指定し、`diary_search` で対象を確認します。作業を追加する場合は `diary_work_create` の返す作業IDを `work_id` に指定し、`diary_content_create` で明細を付けます。変更・削除の前には作業IDと行番号を検索し直します。 [日誌MCPの操作と引数](../../_AIDIY/knowledge/backend_tools,構成.md#t日誌の操作)
 
 ## 証拠照合と残る確認
 

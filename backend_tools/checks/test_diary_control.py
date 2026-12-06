@@ -3,6 +3,7 @@
 """日誌の REST / HTTP / SSE を検証。実日誌・外部通信を使わない。"""
 import asyncio
 import json
+import re
 import socket
 import tempfile
 from pathlib import Path
@@ -40,6 +41,17 @@ class DiaryControlTests(unittest.IsolatedAsyncioTestCase):
         self.factory = client
         self.app = FastAPI()
         self.app.include_router(diary.create_router())
+
+    def assert_provider_input_schema(self, schema):
+        # Copilot の入力スキーマ検証と同じ文字制約。入れ子や $defs の入力も検査する。
+        if isinstance(schema, dict):
+            for key in schema.get("properties", {}):
+                self.assertIsNotNone(re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", key), key)
+            for value in schema.values():
+                self.assert_provider_input_schema(value)
+        elif isinstance(schema, list):
+            for value in schema:
+                self.assert_provider_input_schema(value)
 
     def apps(self, request):
         self.calls.append(request)
@@ -125,11 +137,13 @@ class DiaryControlTests(unittest.IsolatedAsyncioTestCase):
                                     await client.initialize()
                                     tools = await client.list_tools()
                                     self.assertEqual({tool.name for tool in tools.tools}, set(diary._OPERATIONS))
-                                    result = await client.call_tool("diary_search", {"利用者ID": "other"})
+                                    for tool in tools.tools:
+                                        self.assert_provider_input_schema(tool.input_schema)
+                                    result = await client.call_tool("diary_search", {"user_id": "other"})
                                     response = result.structured_content or json.loads(result.content[0].text)
                                     self.assertEqual(response["status"], "OK")
                                     if not token:
-                                        await client.call_tool("diary_work_create", {"日誌日付": "2026-11-26", "作業タイトル": "既定"})
+                                        await client.call_tool("diary_work_create", {"diary_date": "2026-11-26", "work_title": "既定"})
                         self.assertEqual([r.headers["authorization"] for r in self.calls],
                                          ["Bearer internal.fixture.token", "Bearer internal.fixture.token", "Bearer aaa.bbb.ccc"])
                         self.assertEqual(json.loads(self.calls[1].content)["利用者ID"], "admin")
@@ -175,12 +189,13 @@ class DiaryControlTests(unittest.IsolatedAsyncioTestCase):
                 tools = result.json()["result"]["tools"]
                 self.assertEqual({tool["name"] for tool in tools}, set(diary._OPERATIONS))
                 for tool in tools:
+                    self.assert_provider_input_schema(tool["inputSchema"])
                     self.assertNotIn("ctx", tool["inputSchema"]["properties"])
                     self.assertNotIn("Authorization", tool["inputSchema"]["properties"])
                 for i, token in enumerate([None, "aaa.bbb.ccc", "ddd.eee.fff", None], 3):
                     auth = {"Authorization": f"Bearer {token}"} if token else {}
                     result = await client.post("/mcp", json={"jsonrpc": "2.0", "id": i, "method": "tools/call",
-                        "params": {"name": "diary_search", "arguments": {"利用者ID": "other"}},
+                        "params": {"name": "diary_search", "arguments": {"user_id": "other", "start_date": "2026-11-01", "end_date": "2026-11-26", "keyword": "作業"}},
                     }, headers={**headers, **auth})
                     self.assertEqual(result.status_code, 200, result.text)
                     wire = result.json()["result"]
@@ -188,28 +203,59 @@ class DiaryControlTests(unittest.IsolatedAsyncioTestCase):
                     content = wire.get("structuredContent") or json.loads(wire["content"][0]["text"])
                     self.assertEqual(content["status"], "OK" if token else "NG")
                 self.assertEqual([r.headers["authorization"] for r in self.calls], ["Bearer aaa.bbb.ccc", "Bearer ddd.eee.fff"])
+                self.assertEqual(json.loads(self.calls[0].content), {
+                    "利用者ID": "other", "開始日付": "2026-11-01", "終了日付": "2026-11-26",
+                    "キーワード": "作業", "limit": 5, "offset": 0,
+                })
                 auth = {"Authorization": "Bearer aaa.bbb.ccc"}
-                添付 = [{"ファイル名": "a.txt", "base64内容": "YQ=="}, {"ファイル名": "b.txt", "base64内容": "Yg=="}]
-                result = await client.post("/mcp", json={"jsonrpc": "2.0", "id": 7, "method": "tools/call",
-                    "params": {"name": "diary_content_create", "arguments": {"日誌日付": "2026-11-26", "作業ID": 1, "添付": 添付, "利用者ID": "other"}},
-                }, headers={**headers, **auth})
-                self.assertFalse(result.json()["result"].get("isError", False), result.text)
-                self.assertEqual(json.loads(self.calls[-1].content)["添付"], 添付)
 
-                create = {"利用者ID": "other", "日誌日付": "2026-11-26", "作業タイトル": "作業", "プロジェクト": r"C:\作業場所\工程", "作業時間": 7.75, "新規更新ファイル数": 0}
-                for i, (name, arguments) in enumerate([
-                    ("diary_work_create", create),
-                    ("diary_work_update", {"利用者ID": "other", "日誌日付": create["日誌日付"], "作業ID": 1, "作業タイトル": "別名"}),
-                    ("diary_work_update", {"利用者ID": "other", "日誌日付": create["日誌日付"], "作業ID": 1, "作業タイトル": "別名", "プロジェクト": ""}),
-                ], 8):
-                    result = await client.post("/mcp", json={"jsonrpc": "2.0", "id": i, "method": "tools/call",
+                async def call(name, arguments):
+                    result = await client.post("/mcp", json={
+                        "jsonrpc": "2.0", "id": 7, "method": "tools/call",
                         "params": {"name": name, "arguments": arguments},
                     }, headers={**headers, **auth})
-                    self.assertFalse(result.json()["result"].get("isError", False), result.text)
-                    self.assertEqual(json.loads(self.calls[-1].content), arguments)
-                update = {"利用者ID": "other", "日誌日付": create["日誌日付"], "作業ID": 1, "作業タイトル": "別名"}
-                result = await client.post("/mcp", json={"jsonrpc": "2.0", "id": 11, "method": "tools/call",
-                    "params": {"name": "diary_work_update", "arguments": {**update, "作業時間を解除": True}},
-                }, headers={**headers, **auth})
-                self.assertFalse(result.json()["result"].get("isError", False), result.text)
-                self.assertEqual(json.loads(self.calls[-1].content), {**update, "作業時間": None})
+                    self.assertEqual(result.status_code, 200, result.text)
+                    return result.json()["result"]
+
+                work = {"user_id": "other", "diary_date": "2026-11-26", "work_id": 1}
+                作業 = {"利用者ID": "other", "日誌日付": "2026-11-26", "作業ID": 1}
+                attachments = [
+                    {"file_name": "写真.png", "content_base64": "YQ=="},
+                    {"file_name": "b.txt", "content_base64": "Yg=="},
+                ]
+                for name, arguments, expected in [
+                    ("diary_content_create", {**work, "attachments": attachments}, {
+                        **作業, "作業内容": "", "添付": [
+                            {"ファイル名": "写真.png", "base64内容": "YQ=="},
+                            {"ファイル名": "b.txt", "base64内容": "Yg=="},
+                        ],
+                    }),
+                    ("diary_content_update", {**work, "line_number": 2, "content": "本文", "attachments": []}, {
+                        **作業, "行番号": 2, "作業内容": "本文", "添付": [],
+                    }),
+                    ("diary_content_delete", {**work, "line_number": 2}, {**作業, "行番号": 2}),
+                    ("diary_work_create", {
+                        "user_id": "other", "diary_date": "2026-11-26", "work_title": "作業",
+                        "project": "作業場所/工程", "work_hours": 7.75, "changed_file_count": 0,
+                    }, {
+                        "利用者ID": "other", "日誌日付": "2026-11-26", "作業タイトル": "作業",
+                        "プロジェクト": "作業場所/工程", "作業時間": 7.75, "新規更新ファイル数": 0,
+                    }),
+                    ("diary_work_update", {**work, "work_title": "別名"}, {**作業, "作業タイトル": "別名"}),
+                    ("diary_work_update", {
+                        **work, "work_title": "別名", "project": "",
+                        "clear_work_hours": True, "clear_changed_file_count": True,
+                    }, {
+                        **作業, "作業タイトル": "別名", "プロジェクト": "", "作業時間": None, "新規更新ファイル数": None,
+                    }),
+                    ("diary_work_delete", work, 作業),
+                ]:
+                    with self.subTest(name=name, arguments=arguments):
+                        wire = await call(name, arguments)
+                        self.assertFalse(wire.get("isError", False), wire)
+                        self.assertEqual(json.loads(self.calls[-1].content), expected)
+
+                count = len(self.calls)
+                wire = await call("diary_content_create", {**work, "attachments": [{"ファイル名": "旧入力", "base64内容": "YQ=="}]})
+                self.assertTrue(wire.get("isError", False), wire)
+                self.assertEqual(len(self.calls), count)

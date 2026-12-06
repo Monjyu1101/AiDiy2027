@@ -134,17 +134,19 @@ Linux / macOS では `aidiy_windows_control` の import、MCP 登録、REST ル�
 
 `aidiy_dialy_control` は Apps の `/apps/T日誌` を使い、Web の T日誌と同じ SQLite に読み書きする。Tools からファイルを直接操作しない。
 
-| ツール | 引数と動作 |
-|---|---|
-| `diary_search` | `開始日付`・`終了日付`（両端を含む）、`キーワード`（プロジェクトのフォルダパス、作業タイトル、明細本文、添付名の部分一致）、`limit`・`offset`。日付の降順。明細本文は先頭1000文字、添付一覧は名前のみ、作業ごとの作業時間・自己申告数も返す |
-| `diary_work_create` | `日誌日付`・`作業タイトル`、任意の `プロジェクト`、`作業時間`（h、小数第2位まで）、`新規更新ファイル数`。その日に日誌がなければ作成し、C採番で払い出した固定の `作業ID` を返す |
-| `diary_work_update` | `日誌日付`・`作業ID`・`作業タイトル`。作業タイトルを変更。プロジェクトは省略で維持、空文字で解除。作業時間は省略で維持、MCPでは `作業時間を解除:true` で未入力に戻す。件数省略は維持、MCPでは `自己申告を解除:true` で未入力に戻す |
-| `diary_work_delete` | `日誌日付`・`作業ID`。指定作業とその明細を削除。最後の作業を削除するとその日の日誌は一覧から消える |
-| `diary_content_create` | `日誌日付`・`作業ID`、本文 `作業内容` または `添付`（`{ファイル名, base64内容}` の配列）。新しい `行番号` を返す |
-| `diary_content_update` | `日誌日付`・`作業ID`・`行番号` と変更項目。省略した本文・添付は維持。`添付` 指定で一覧を置換、空配列で全添付を解除 |
-| `diary_content_delete` | `日誌日付`・`作業ID`・`行番号`。指定明細とその添付だけを削除 |
+SSE / Streamable HTTP / stdio の **MCP 入力だけ**英字キーを使う。Copilot はツール実行前に全ツールの入力スキーマを検証するため、日誌を依頼していなくても日本語のプロパティ名があると HTTP 400 になる。新規・変更する MCP スキーマでは、添付など入れ子も含めプロパティ名を `[A-Za-z0-9_.-]{1,64}` に収める。Tools が Apps への転送時に日本語キーへ変換する。既存の REST リクエスト・応答、Web 表示と DB 項目は日本語のまま。
 
-- 日付は `YYYY-MM-DD`。`利用者ID` は対象者。作業・明細の登録で省略すると `admin`、それ以外は指定が必要。変更・削除の直前に検索して利用者ID・日誌日付・作業ID・行番号を確認する。作業IDは固定。明細を削除した場合だけ、同じ作業内の後続明細の行番号が詰まる。
+| ツール | MCP引数と動作 |
+|---|---|
+| `diary_search` | `start_date`・`end_date`（両端を含む）、`keyword`（プロジェクトのフォルダパス、作業タイトル、明細本文、添付名の部分一致）、`limit`・`offset`。日付の降順。明細本文は先頭1000文字、添付一覧は名前のみ。作業時間・自己申告数も返す |
+| `diary_work_create` | `diary_date`・`work_title`、任意の `project`、`work_hours`（h、小数第2位まで）、`changed_file_count`（新規・更新ファイル数）。C採番で発行した固定の `作業ID` を返す |
+| `diary_work_update` | `diary_date`・`work_id`・`work_title`。省略した `project`、`work_hours`、`changed_file_count` は維持。プロジェクトは空文字で解除。時間・件数は `clear_work_hours: true`・`clear_changed_file_count: true` でそれぞれ未入力に戻す |
+| `diary_work_delete` | `diary_date`・`work_id`。指定作業とその明細を削除。最後の作業を削除するとその日の日誌は一覧から消える |
+| `diary_content_create` | `diary_date`・`work_id`、本文 `content` または `attachments`（各要素は `file_name` と `content_base64`）。新しい `行番号` を返す |
+| `diary_content_update` | `diary_date`・`work_id`・`line_number` と変更項目。省略した本文・添付は維持。 `attachments` 指定で一覧を置換、空配列で全添付を解除 |
+| `diary_content_delete` | `diary_date`・`work_id`・`line_number`。指定明細とその添付だけを削除 |
+
+- 日付は `YYYY-MM-DD`。MCP の `user_id` は対象者。作業・明細の登録で省略すると `admin`、それ以外は指定が必要。変更・削除の直前に検索して利用者ID・日誌日付・作業ID・行番号を確認する。作業IDは固定。明細を削除した場合だけ、同じ作業内の後続明細の行番号が詰まる。
 - Tools のセットアップで MCP 接続先が登録される。Apps と Tools を再起動し、MCP クライアントを再接続する。Diag の代表試験は7ツールの一覧だけを確認する。
 - 接続設定は他の MCP と共通。SSE は `/aidiy_dialy_control/sse`、Streamable HTTP は `/aidiy_dialy_control/mcp`。認証ヘッダーを付けないローカル CLI の直接接続では、Tools が Core の生成した内部認証 JSON からトークンを読み、固定のローカル Apps API に送る。トークンは CLI へ渡さず、ログ・応答・設定・プロンプトに書かない。Core・Apps・Tools は同じ AiDiy 環境で起動する。
 - ブラウザー・プロキシ経由のリクエストには内部認証を付けない。必要な場合は通常ログインの認証ヘッダーをクライアントから送る。HTTP/SSE の公開・外部転送は行わない。Vite の Web 転送は転送ヘッダーを付け、Tools の直接接続と区別する。Apps でも内部トークンを受け付けるのは、直接接続で固定の連携ヘッダーを持つ検索・作業・明細の7操作だけ。日誌の対象者と操作主体は区別し、監査項目に操作主体を記録する。

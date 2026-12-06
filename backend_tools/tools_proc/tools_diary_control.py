@@ -31,11 +31,14 @@ _OPERATIONS = {
 _JWT = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
 
 
-class 日誌添付(BaseModel):
+class DiaryAttachment(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    ファイル名: str
-    base64内容: str
+    file_name: str
+    content_base64: str
+
+    def apps_payload(self) -> dict[str, str]:
+        return {"ファイル名": self.file_name, "base64内容": self.content_base64}
 
 
 def bearer(headers: Mapping[str, str] | None) -> str:
@@ -149,68 +152,69 @@ def register_tools(mcp):
         _, result = await _call(method, payload, bearer(ctx.headers), request=ctx.request_context.request)
         return result
 
+    # 外部AIが受理する英数字キーはMCP境界だけ。Appsの日本語キーへ明示的に変換する。
     @mcp.tool()
     async def diary_search(
-        ctx: Context, 開始日付: str | None = None, 終了日付: str | None = None,
-        キーワード: str = "", limit: int = 5, offset: int = 0, 利用者ID: str | None = None,
+        ctx: Context, start_date: str | None = None, end_date: str | None = None,
+        keyword: str = "", limit: int = 5, offset: int = 0, user_id: str | None = None,
     ) -> dict:
         """指定した利用者の日誌を日付範囲、プロジェクトのフォルダパス、タイトル、本文、添付名で検索する。日付はYYYY-MM-DD。本文は先頭1000文字。添付データは返さない。"""
-        return await run("diary_search", ctx, 利用者ID=利用者ID, 開始日付=開始日付, 終了日付=終了日付, キーワード=キーワード,
+        return await run("diary_search", ctx, 利用者ID=user_id, 開始日付=start_date, 終了日付=end_date, キーワード=keyword,
                          limit=limit, offset=offset)
 
     @mcp.tool()
     async def diary_work_create(
-        ctx: Context, 日誌日付: str, 作業タイトル: str,
-        新規更新ファイル数: int | None = None, プロジェクト: str = "", 作業時間: float | None = None, 利用者ID: str | None = None,
+        ctx: Context, diary_date: str, work_title: str,
+        changed_file_count: int | None = None, project: str = "", work_hours: float | None = None, user_id: str | None = None,
     ) -> dict:
         """指定日に作業を追加してC採番で発行した固定の作業IDを返す。その日の日誌がなければ同時に1件だけ作る。作業時間は時間単位の0〜99.99。"""
-        return await run("diary_work_create", ctx, 利用者ID=利用者ID, 日誌日付=日誌日付, 作業タイトル=作業タイトル,
-                         作業時間=作業時間, 新規更新ファイル数=新規更新ファイル数, プロジェクト=プロジェクト)
+        return await run("diary_work_create", ctx, 利用者ID=user_id, 日誌日付=diary_date, 作業タイトル=work_title,
+                         作業時間=work_hours, 新規更新ファイル数=changed_file_count, プロジェクト=project)
 
     @mcp.tool()
     async def diary_work_update(
-        ctx: Context, 日誌日付: str, 作業ID: int, 作業タイトル: str,
-        新規更新ファイル数: int | None = None, 自己申告を解除: bool = False,
-        プロジェクト: str | None = None, 作業時間: float | None = None, 作業時間を解除: bool = False, 利用者ID: str | None = None,
+        ctx: Context, diary_date: str, work_id: int, work_title: str,
+        changed_file_count: int | None = None, clear_changed_file_count: bool = False,
+        project: str | None = None, work_hours: float | None = None, clear_work_hours: bool = False, user_id: str | None = None,
     ) -> dict:
-        """作業タイトルを変更する。プロジェクトは省略で維持、空文字で解除。自己申告件数は省略で維持、自己申告を解除=true で解除。作業時間は省略で維持、作業時間を解除=true で解除。"""
-        任意項目 = {"新規更新ファイル数": 新規更新ファイル数} if 新規更新ファイル数 is not None else {}
-        if 作業時間 is not None:
-            任意項目["作業時間"] = 作業時間
-        if プロジェクト is not None:
-            任意項目["プロジェクト"] = プロジェクト
-        return await run("diary_work_update", ctx, 利用者ID=利用者ID, 日誌日付=日誌日付, 作業ID=作業ID, 作業タイトル=作業タイトル,
-                         自己申告を解除=自己申告を解除, 作業時間を解除=作業時間を解除, **任意項目)
+        """作業タイトルを変更する。プロジェクトは省略で維持、空文字で解除。自己申告件数は省略で維持、clear_changed_file_count=true で解除。作業時間は省略で維持、clear_work_hours=true で解除。"""
+        任意項目 = {"新規更新ファイル数": changed_file_count} if changed_file_count is not None else {}
+        if work_hours is not None:
+            任意項目["作業時間"] = work_hours
+        if project is not None:
+            任意項目["プロジェクト"] = project
+        return await run("diary_work_update", ctx, 利用者ID=user_id, 日誌日付=diary_date, 作業ID=work_id, 作業タイトル=work_title,
+                         自己申告を解除=clear_changed_file_count, 作業時間を解除=clear_work_hours, **任意項目)
 
     @mcp.tool()
-    async def diary_work_delete(ctx: Context, 日誌日付: str, 作業ID: int, 利用者ID: str | None = None) -> dict:
+    async def diary_work_delete(ctx: Context, diary_date: str, work_id: int, user_id: str | None = None) -> dict:
         """指定した作業と配下の全明細を削除する。最後の作業ならその日の日誌もなくなる。必ず削除対象を確認してから呼び、後続の操作前に再検索する。"""
-        return await run("diary_work_delete", ctx, 利用者ID=利用者ID, 日誌日付=日誌日付, 作業ID=作業ID)
+        return await run("diary_work_delete", ctx, 利用者ID=user_id, 日誌日付=diary_date, 作業ID=work_id)
 
     @mcp.tool()
     async def diary_content_create(
-        ctx: Context, 日誌日付: str, 作業ID: int, 作業内容: str = "",
-        添付: list[日誌添付] | None = None, 利用者ID: str | None = None,
+        ctx: Context, diary_date: str, work_id: int, content: str = "",
+        attachments: list[DiaryAttachment] | None = None, user_id: str | None = None,
     ) -> dict:
-        """指定した作業に明細を1行追加して行番号を返す。本文または添付が必要。複数ファイルは添付にファイル名・base64内容の組を並べて指定する。"""
-        return await run("diary_content_create", ctx, 利用者ID=利用者ID, 日誌日付=日誌日付, 作業ID=作業ID,
-                         作業内容=作業内容,
-                         添付=[file.model_dump() for file in 添付] if 添付 is not None else None)
+        """指定した作業に明細を1行追加して行番号を返す。本文または添付が必要。複数ファイルは attachments に file_name・content_base64 の組を並べて指定する。"""
+        return await run("diary_content_create", ctx, 利用者ID=user_id, 日誌日付=diary_date, 作業ID=work_id,
+                         作業内容=content,
+                         添付=[file.apps_payload() for file in attachments] if attachments is not None else None)
 
     @mcp.tool()
     async def diary_content_update(
-        ctx: Context, 日誌日付: str, 作業ID: int, 行番号: int, 作業内容: str | None = None,
-        添付: list[日誌添付] | None = None, 利用者ID: str | None = None,
+        ctx: Context, diary_date: str, work_id: int, line_number: int, content: str | None = None,
+        attachments: list[DiaryAttachment] | None = None, user_id: str | None = None,
     ) -> dict:
         """指定した明細1行を変更する。省略した項目は維持し、添付一覧指定で置換し、空配列で全添付を外す。"""
-        return await run("diary_content_update", ctx, 利用者ID=利用者ID, 日誌日付=日誌日付, 作業ID=作業ID, 行番号=行番号,
-                         作業内容=作業内容,
-                         添付=[file.model_dump() for file in 添付] if 添付 is not None else None)
+        return await run("diary_content_update", ctx, 利用者ID=user_id, 日誌日付=diary_date, 作業ID=work_id, 行番号=line_number,
+                         作業内容=content,
+                         添付=[file.apps_payload() for file in attachments] if attachments is not None else None)
 
     @mcp.tool()
-    async def diary_content_delete(ctx: Context, 日誌日付: str, 作業ID: int, 行番号: int, 利用者ID: str | None = None) -> dict:
+    async def diary_content_delete(ctx: Context, diary_date: str, work_id: int, line_number: int, user_id: str | None = None) -> dict:
         """指定した明細とその添付だけを削除する。必ず削除対象を確認し、後続の操作前に再検索する。"""
-        return await run("diary_content_delete", ctx, 利用者ID=利用者ID, 日誌日付=日誌日付, 作業ID=作業ID, 行番号=行番号)
+        return await run("diary_content_delete", ctx, 利用者ID=user_id, 日誌日付=diary_date, 作業ID=work_id, 行番号=line_number)
 
 
 def create_router() -> APIRouter:
