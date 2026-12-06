@@ -1,0 +1,35 @@
+{
+  "ready_seconds": 0.29,
+  "registered_name": "aidiy_agents_hub_control",
+  "mcp_count": 22,
+  "old_routes": {
+    "ping": 404,
+    "list": 404,
+    "sse": 404,
+    "mcp": 404,
+    "control": 404
+  },
+  "unauthorized_http": 401,
+  "authenticated_http_without_board": 409,
+  "services": {
+    "Web": 200,
+    "Core": 200,
+    "Apps": 200,
+    "TaskTeam": 200
+  },
+  "transports": [
+    {
+      "transport": "Streamable HTTP",
+      "initialized": true,
+      "tools": 9,
+      "ticket_required": true
+    },
+    {
+      "transport": "SSE",
+      "initialized": true,
+      "tools": 9,
+      "ticket_required": true
+    }
+  ],
+  "passed": true
+}

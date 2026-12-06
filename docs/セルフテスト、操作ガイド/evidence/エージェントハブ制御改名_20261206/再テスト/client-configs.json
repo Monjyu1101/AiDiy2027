@@ -1,0 +1,82 @@
+[
+  {
+    "path": "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\_config\\AiDiy_mcp.json",
+    "status": "already-current-or-unregistered",
+    "replacements": 0,
+    "before_sha256": "fc12ec522b6107167c908cb79f694546d4ec9bc0c35f2e6cc072f394698eb683",
+    "after_sha256": "fc12ec522b6107167c908cb79f694546d4ec9bc0c35f2e6cc072f394698eb683",
+    "new_name_count": 2
+  },
+  {
+    "path": "C:\\Users\\admin\\.claude.json",
+    "status": "renamed",
+    "replacements": 2,
+    "before_sha256": "cf5550ea886aca6d8dc8538faa100799107d6f0c0933be2a33b971f8547255b8",
+    "after_sha256": "09bfe6638cca37bb6e9b8f1b291f7344b42198938eded7c3b15734447fe7c93c",
+    "new_name_count": 2
+  },
+  {
+    "path": "C:\\Users\\admin\\.copilot\\mcp-config.json",
+    "status": "renamed",
+    "replacements": 2,
+    "before_sha256": "d29a8b18f878c24a540c027c7beb20726d292b10a44881e679b2a0e111fdd154",
+    "after_sha256": "602a61b74d1448af243c71853bbd96cc749d440b8a28aed723ceaae5367d54b3",
+    "new_name_count": 2
+  },
+  {
+    "path": "C:\\Users\\admin\\.gemini\\config\\mcp_config.json",
+    "status": "renamed",
+    "replacements": 2,
+    "before_sha256": "71d7688475d4782ffabc42b7d9b78c11d71f46fd9a891cffe53b0748c09b975c",
+    "after_sha256": "c257e30cdcdb63af5a317596d9b15067a09cd42bb375a4ab4e6459e8556cec10",
+    "new_name_count": 2
+  },
+  {
+    "path": "C:\\Users\\admin\\.config\\opencode\\opencode.json",
+    "status": "renamed",
+    "replacements": 2,
+    "before_sha256": "73d5d3972876175b0219eaf1e407ffd79fa212924aca89ee38a13b580dc7d5fb",
+    "after_sha256": "083c5105f2246e1731d212d9b08d9fd0b32147af30f0536c2c7388e9167ec736",
+    "new_name_count": 2
+  },
+  {
+    "path": "C:\\Users\\admin\\.codex\\config.toml",
+    "status": "renamed",
+    "replacements": 2,
+    "before_sha256": "2c5c5df405da0c33c8eca365bf5d78962f97ae0e8ea6e837d15d7ecf90d513bf",
+    "after_sha256": "faf33073519b0343617b275ad3b50fe8b184f9a77da4e539a1ad6d90254a93b5",
+    "new_name_count": 2
+  },
+  {
+    "path": "C:\\Users\\admin\\.grok\\config.toml",
+    "status": "renamed",
+    "replacements": 2,
+    "before_sha256": "c4067b6f5ae27301c72f09d370185d5da8b6998870ee0322fc9bfe0047dfb1e2",
+    "after_sha256": "1e613902a8e1914f1ccedaf715c46b82d02f3906b5fbb382483417528469ab55",
+    "new_name_count": 2
+  },
+  {
+    "path": "C:\\Users\\admin\\.config\\muse\\settings.json",
+    "status": "renamed",
+    "replacements": 2,
+    "before_sha256": "bf375cfc76c422c42ebb65d5f3efcec818bfdb71dee2f4d3859e2da45bb8c3db",
+    "after_sha256": "fc1ece9ffc7d7d9c1bc2facbbab0bd64154c5ee461b6a95d304e4b1d6ba954c1",
+    "new_name_count": 2
+  },
+  {
+    "path": "C:\\Users\\admin\\AppData\\Roaming\\Code\\User\\mcp.json",
+    "status": "renamed",
+    "replacements": 2,
+    "before_sha256": "a1c7659b647986509911b5e7613d58c5e8a4b59fd5012f6a843785ca868c2618",
+    "after_sha256": "2221a562b8a3490f67d820760c5bbd2d18c22b2090e1bbd10d9f110325714777",
+    "new_name_count": 2
+  },
+  {
+    "path": "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\.mcp.json",
+    "status": "absent"
+  },
+  {
+    "path": "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\.vscode\\mcp.json",
+    "status": "absent"
+  }
+]

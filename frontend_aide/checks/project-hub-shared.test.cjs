@@ -26,7 +26,7 @@ test('別プロセス相当のHUB・AIDE Code・単独Code・単独Naviが実HTT
   const hub=client('hub'),aide=client('aide'),code=client('code'),navi=client('navi');
   assert.equal((await code.call('state')).状態,'未開始');
   const initial=await hub.call('start');assert.equal(initial.ok,true,initial.error);assert.equal(initial.状態,'待機');
-  const invalid=await fetch(url+'/aidiy_hub_control/control',{method:'POST',
+  const invalid=await fetch(url+'/aidiy_agents_hub_control/control',{method:'POST',
    headers:{'content-type':'application/json',authorization:'Bearer fixture-hub-token-no-user-credentials'},
    body:JSON.stringify({project:folder,owner:'bad-fixture',operation:'参加同期',data:{窓:[null]}})});
   assert.equal(invalid.status,409);

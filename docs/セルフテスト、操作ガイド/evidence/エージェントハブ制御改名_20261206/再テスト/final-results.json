@@ -1,0 +1,135 @@
+[
+  {
+    "name": "test_project_hub.py",
+    "exit": 0,
+    "counts": {
+      "tests": 28,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 28
+    },
+    "seconds": 18.37,
+    "log": "logs/test_project_hub.py.log"
+  },
+  {
+    "name": "test_project_hub_stress.py",
+    "exit": 0,
+    "counts": {
+      "tests": 1,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 1
+    },
+    "seconds": 13.4,
+    "log": "logs/test_project_hub_stress.py.log"
+  },
+  {
+    "name": "test_tools_settings.py",
+    "exit": 0,
+    "counts": {
+      "tests": 16,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 16
+    },
+    "seconds": 1.03,
+    "log": "logs/test_tools_settings.py.log"
+  },
+  {
+    "name": "test_tools_settings_integration.py",
+    "exit": 0,
+    "counts": {
+      "tests": 6,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 6
+    },
+    "seconds": 2.95,
+    "log": "logs/test_tools_settings_integration.py.log"
+  },
+  {
+    "name": "test_tools_management_integration.py",
+    "exit": 0,
+    "counts": {
+      "tests": 6,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 6
+    },
+    "seconds": 2.96,
+    "log": "logs/test_tools_management_integration.py.log"
+  },
+  {
+    "name": "setup-mcp",
+    "exit": 0,
+    "counts": {
+      "tests": 13,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 13
+    },
+    "seconds": 4.35,
+    "log": "logs/setup-mcp.log"
+  },
+  {
+    "name": "aide-hub",
+    "exit": 0,
+    "counts": {
+      "tests": 18,
+      "pass": 18,
+      "fail": 0,
+      "skipped": 0
+    },
+    "seconds": 9.38,
+    "log": "logs/aide-hub.log"
+  },
+  {
+    "name": "host",
+    "exit": 0,
+    "counts": {
+      "tests": 149,
+      "pass": 145,
+      "fail": 0,
+      "skipped": 4
+    },
+    "seconds": 29.92,
+    "log": "logs/host.log"
+  },
+  {
+    "name": "host-typecheck",
+    "exit": 0,
+    "counts": {},
+    "seconds": 6.0,
+    "log": "logs/host-typecheck.log"
+  },
+  {
+    "name": "hub-shared-desktop",
+    "exit": 0,
+    "counts": {},
+    "log": "logs/hub-shared-normal-after.log",
+    "時間記録": "成功時の所要時間は未計測"
+  },
+  {
+    "name": "desktop-session/panel-lifecycle",
+    "exit": 0,
+    "counts": {
+      "tests": 25,
+      "pass": 25,
+      "fail": 0,
+      "skipped": 0
+    },
+    "log": "logs/exit-race-after.log"
+  },
+  {
+    "name": "hub-shared-delayed",
+    "exit": 0,
+    "counts": {},
+    "log": "logs/hub-shared-delayed-after.log"
+  },
+  {
+    "name": "core-stop",
+    "exit": 0,
+    "counts": {},
+    "log": "logs/core-stop-after.log"
+  }
+]

@@ -1,0 +1,713 @@
+{
+  "testPassed": true,
+  "scope": "Code / Live / Term の単独・AIDE起動、独立ファイルビューア",
+  "input": "Electron実入力。カーソル位置とフォーカスだけfixture、OS窓サイズは実測。",
+  "results": [
+    {
+      "label": "code 単独起動背景",
+      "before": {
+        "x": 8,
+        "y": 8,
+        "width": 482,
+        "height": 810
+      },
+      "after": {
+        "x": 56,
+        "y": 36,
+        "width": 482,
+        "height": 810
+      },
+      "originalPressDelivered": true,
+      "pointerGestureCancelled": true,
+      "originalReleaseDelivered": true,
+      "noClickOnRelease": true,
+      "noMoveBeforeMs": 400,
+      "holdDetectedAfterMs": 536.2134000000001,
+      "markerShot": "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\temp\\window-move-check\\markers\\code_単独起動背景.png",
+      "ending": "release"
+    },
+    {
+      "label": "code 単独起動",
+      "controls": [
+        {
+          "label": "code 単独起動_button",
+          "bounds": {
+            "x": 56,
+            "y": 36,
+            "width": 482,
+            "height": 810
+          },
+          "originalPressDelivered": true,
+          "noDrag": true,
+          "noSyntheticPress": true
+        },
+        {
+          "label": "code 単独起動_textarea",
+          "bounds": {
+            "x": 56,
+            "y": 36,
+            "width": 482,
+            "height": 810
+          },
+          "originalPressDelivered": true,
+          "noDrag": true,
+          "noSyntheticPress": true
+        },
+        {
+          "label": "code 単独起動_select",
+          "bounds": {
+            "x": 56,
+            "y": 36,
+            "width": 482,
+            "height": 810
+          },
+          "originalPressDelivered": true,
+          "noDrag": true,
+          "noSyntheticPress": true
+        }
+      ],
+      "nativeSelectKeyboardChanged": true,
+      "modalBackground": {
+        "label": "code 単独起動_modal_background",
+        "bounds": {
+          "x": 56,
+          "y": 36,
+          "width": 482,
+          "height": 810
+        },
+        "originalPressDelivered": true,
+        "noDrag": true,
+        "noSyntheticPress": true
+      },
+      "popupSelectKeyboardChanged": true,
+      "twoRowSelectMouseChanged": true
+    },
+    {
+      "label": "code 単独起動",
+      "controls": {
+        "label": "code 単独起動_maximized",
+        "controls": [
+          {
+            "label": "code 単独起動_maximized_button",
+            "bounds": {
+              "x": -6,
+              "y": -6,
+              "width": 1550,
+              "height": 839
+            },
+            "originalPressDelivered": true,
+            "noDrag": true,
+            "noSyntheticPress": true
+          },
+          {
+            "label": "code 単独起動_maximized_textarea",
+            "bounds": {
+              "x": -6,
+              "y": -6,
+              "width": 1550,
+              "height": 839
+            },
+            "originalPressDelivered": true,
+            "noDrag": true,
+            "noSyntheticPress": true
+          },
+          {
+            "label": "code 単独起動_maximized_select",
+            "bounds": {
+              "x": -6,
+              "y": -6,
+              "width": 1550,
+              "height": 839
+            },
+            "originalPressDelivered": true,
+            "noDrag": true,
+            "noSyntheticPress": true
+          }
+        ],
+        "nativeSelectKeyboardChanged": true,
+        "modalBackground": {
+          "label": "code 単独起動_maximized_modal_background",
+          "bounds": {
+            "x": -6,
+            "y": -6,
+            "width": 1550,
+            "height": 839
+          },
+          "originalPressDelivered": true,
+          "noDrag": true,
+          "noSyntheticPress": true
+        },
+        "popupSelectKeyboardChanged": true,
+        "twoRowSelectMouseChanged": true
+      },
+      "background": {
+        "label": "code 単独起動_maximized_background",
+        "bounds": {
+          "x": -6,
+          "y": -6,
+          "width": 1550,
+          "height": 839
+        },
+        "originalPressDelivered": true,
+        "noDrag": true,
+        "noSyntheticPress": true
+      }
+    },
+    {
+      "label": "code 単独起動入力欄",
+      "bounds": {
+        "x": 56,
+        "y": 36,
+        "width": 482,
+        "height": 810
+      },
+      "originalPressDelivered": true,
+      "noDrag": true,
+      "noSyntheticPress": true
+    },
+    {
+      "label": "code AIDE起動背景",
+      "before": {
+        "x": 8,
+        "y": 8,
+        "width": 482,
+        "height": 810
+      },
+      "after": {
+        "x": 56,
+        "y": 36,
+        "width": 482,
+        "height": 810
+      },
+      "originalPressDelivered": true,
+      "pointerGestureCancelled": true,
+      "originalReleaseDelivered": true,
+      "noClickOnRelease": true,
+      "noMoveBeforeMs": 400,
+      "holdDetectedAfterMs": 536.9519,
+      "markerShot": "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\temp\\window-move-check\\markers\\code_AIDE起動背景.png",
+      "ending": "release"
+    },
+    {
+      "label": "code AIDE起動",
+      "controls": [
+        {
+          "label": "code AIDE起動_button",
+          "bounds": {
+            "x": 56,
+            "y": 36,
+            "width": 482,
+            "height": 810
+          },
+          "originalPressDelivered": true,
+          "noDrag": true,
+          "noSyntheticPress": true
+        },
+        {
+          "label": "code AIDE起動_textarea",
+          "bounds": {
+            "x": 56,
+            "y": 36,
+            "width": 482,
+            "height": 810
+          },
+          "originalPressDelivered": true,
+          "noDrag": true,
+          "noSyntheticPress": true
+        },
+        {
+          "label": "code AIDE起動_select",
+          "bounds": {
+            "x": 56,
+            "y": 36,
+            "width": 482,
+            "height": 810
+          },
+          "originalPressDelivered": true,
+          "noDrag": true,
+          "noSyntheticPress": true
+        }
+      ],
+      "nativeSelectKeyboardChanged": true,
+      "modalBackground": {
+        "label": "code AIDE起動_modal_background",
+        "bounds": {
+          "x": 56,
+          "y": 36,
+          "width": 482,
+          "height": 810
+        },
+        "originalPressDelivered": true,
+        "noDrag": true,
+        "noSyntheticPress": true
+      },
+      "popupSelectKeyboardChanged": true,
+      "twoRowSelectMouseChanged": true
+    },
+    {
+      "label": "code AIDE起動入力欄",
+      "bounds": {
+        "x": 56,
+        "y": 36,
+        "width": 482,
+        "height": 810
+      },
+      "originalPressDelivered": true,
+      "noDrag": true,
+      "noSyntheticPress": true
+    },
+    {
+      "label": "live 単独起動背景",
+      "before": {
+        "x": 1048,
+        "y": 8,
+        "width": 482,
+        "height": 810
+      },
+      "after": {
+        "x": 1096,
+        "y": 36,
+        "width": 482,
+        "height": 810
+      },
+      "originalPressDelivered": true,
+      "pointerGestureCancelled": true,
+      "originalReleaseDelivered": true,
+      "noClickOnRelease": true,
+      "noMoveBeforeMs": 400,
+      "holdDetectedAfterMs": 637.7032999999938,
+      "markerShot": "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\temp\\window-move-check\\markers\\live_単独起動背景.png",
+      "ending": "release"
+    },
+    {
+      "label": "live 単独起動",
+      "controls": [
+        {
+          "label": "live 単独起動_button",
+          "bounds": {
+            "x": 1096,
+            "y": 36,
+            "width": 482,
+            "height": 810
+          },
+          "originalPressDelivered": true,
+          "noDrag": true,
+          "noSyntheticPress": true
+        },
+        {
+          "label": "live 単独起動_textarea",
+          "bounds": {
+            "x": 1096,
+            "y": 36,
+            "width": 482,
+            "height": 810
+          },
+          "originalPressDelivered": true,
+          "noDrag": true,
+          "noSyntheticPress": true
+        },
+        {
+          "label": "live 単独起動_select",
+          "bounds": {
+            "x": 1096,
+            "y": 36,
+            "width": 482,
+            "height": 810
+          },
+          "originalPressDelivered": true,
+          "noDrag": true,
+          "noSyntheticPress": true
+        }
+      ],
+      "nativeSelectKeyboardChanged": true,
+      "modalBackground": {
+        "label": "live 単独起動_modal_background",
+        "bounds": {
+          "x": 1096,
+          "y": 36,
+          "width": 482,
+          "height": 810
+        },
+        "originalPressDelivered": true,
+        "noDrag": true,
+        "noSyntheticPress": true
+      },
+      "popupSelectKeyboardChanged": true,
+      "twoRowSelectMouseChanged": true
+    },
+    {
+      "label": "live 単独起動入力欄",
+      "bounds": {
+        "x": 1096,
+        "y": 36,
+        "width": 482,
+        "height": 810
+      },
+      "originalPressDelivered": true,
+      "noDrag": true,
+      "noSyntheticPress": true
+    },
+    {
+      "label": "live AIDE起動背景",
+      "before": {
+        "x": 1048,
+        "y": 8,
+        "width": 482,
+        "height": 810
+      },
+      "after": {
+        "x": 1096,
+        "y": 36,
+        "width": 482,
+        "height": 810
+      },
+      "originalPressDelivered": true,
+      "pointerGestureCancelled": true,
+      "originalReleaseDelivered": true,
+      "noClickOnRelease": true,
+      "noMoveBeforeMs": 400,
+      "holdDetectedAfterMs": 714.9478000000017,
+      "markerShot": "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\temp\\window-move-check\\markers\\live_AIDE起動背景.png",
+      "ending": "release"
+    },
+    {
+      "label": "live AIDE起動",
+      "controls": [
+        {
+          "label": "live AIDE起動_button",
+          "bounds": {
+            "x": 1096,
+            "y": 36,
+            "width": 482,
+            "height": 810
+          },
+          "originalPressDelivered": true,
+          "noDrag": true,
+          "noSyntheticPress": true
+        },
+        {
+          "label": "live AIDE起動_textarea",
+          "bounds": {
+            "x": 1096,
+            "y": 36,
+            "width": 482,
+            "height": 810
+          },
+          "originalPressDelivered": true,
+          "noDrag": true,
+          "noSyntheticPress": true
+        },
+        {
+          "label": "live AIDE起動_select",
+          "bounds": {
+            "x": 1096,
+            "y": 36,
+            "width": 482,
+            "height": 810
+          },
+          "originalPressDelivered": true,
+          "noDrag": true,
+          "noSyntheticPress": true
+        }
+      ],
+      "nativeSelectKeyboardChanged": true,
+      "modalBackground": {
+        "label": "live AIDE起動_modal_background",
+        "bounds": {
+          "x": 1096,
+          "y": 36,
+          "width": 482,
+          "height": 810
+        },
+        "originalPressDelivered": true,
+        "noDrag": true,
+        "noSyntheticPress": true
+      },
+      "popupSelectKeyboardChanged": true,
+      "twoRowSelectMouseChanged": true
+    },
+    {
+      "label": "live AIDE起動入力欄",
+      "bounds": {
+        "x": 1096,
+        "y": 36,
+        "width": 482,
+        "height": 810
+      },
+      "originalPressDelivered": true,
+      "noDrag": true,
+      "noSyntheticPress": true
+    },
+    {
+      "label": "term 単独起動背景",
+      "before": {
+        "x": 8,
+        "y": 418,
+        "width": 602,
+        "height": 401
+      },
+      "after": {
+        "x": 56,
+        "y": 446,
+        "width": 602,
+        "height": 400
+      },
+      "originalPressDelivered": true,
+      "pointerGestureCancelled": true,
+      "originalReleaseDelivered": true,
+      "noClickOnRelease": true,
+      "noMoveBeforeMs": 400,
+      "holdDetectedAfterMs": 540.0283000000054,
+      "markerShot": "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\temp\\window-move-check\\markers\\term_単独起動背景.png",
+      "ending": "release"
+    },
+    {
+      "label": "term 単独起動",
+      "controls": [
+        {
+          "label": "term 単独起動_button",
+          "bounds": {
+            "x": 56,
+            "y": 446,
+            "width": 602,
+            "height": 400
+          },
+          "originalPressDelivered": true,
+          "noDrag": true,
+          "noSyntheticPress": true
+        },
+        {
+          "label": "term 単独起動_textarea",
+          "bounds": {
+            "x": 56,
+            "y": 446,
+            "width": 602,
+            "height": 400
+          },
+          "originalPressDelivered": true,
+          "noDrag": true,
+          "noSyntheticPress": true
+        },
+        {
+          "label": "term 単独起動_select",
+          "bounds": {
+            "x": 56,
+            "y": 446,
+            "width": 602,
+            "height": 400
+          },
+          "originalPressDelivered": true,
+          "noDrag": true,
+          "noSyntheticPress": true
+        }
+      ],
+      "nativeSelectKeyboardChanged": true,
+      "modalBackground": {
+        "label": "term 単独起動_modal_background",
+        "bounds": {
+          "x": 56,
+          "y": 446,
+          "width": 602,
+          "height": 400
+        },
+        "originalPressDelivered": true,
+        "noDrag": true,
+        "noSyntheticPress": true
+      },
+      "popupSelectKeyboardChanged": true,
+      "twoRowSelectMouseChanged": true
+    },
+    {
+      "label": "term 単独起動端末入力",
+      "bounds": {
+        "x": 56,
+        "y": 446,
+        "width": 602,
+        "height": 400
+      },
+      "originalPressDelivered": true,
+      "noDrag": true,
+      "noSyntheticPress": true
+    },
+    {
+      "label": "term AIDE起動背景",
+      "before": {
+        "x": 8,
+        "y": 418,
+        "width": 602,
+        "height": 401
+      },
+      "after": {
+        "x": 56,
+        "y": 446,
+        "width": 602,
+        "height": 400
+      },
+      "originalPressDelivered": true,
+      "pointerGestureCancelled": true,
+      "originalReleaseDelivered": true,
+      "noClickOnRelease": true,
+      "noMoveBeforeMs": 400,
+      "holdDetectedAfterMs": 529.6877999999997,
+      "markerShot": "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\temp\\window-move-check\\markers\\term_AIDE起動背景.png",
+      "ending": "release"
+    },
+    {
+      "label": "term AIDE起動",
+      "controls": [
+        {
+          "label": "term AIDE起動_button",
+          "bounds": {
+            "x": 56,
+            "y": 446,
+            "width": 602,
+            "height": 400
+          },
+          "originalPressDelivered": true,
+          "noDrag": true,
+          "noSyntheticPress": true
+        },
+        {
+          "label": "term AIDE起動_textarea",
+          "bounds": {
+            "x": 56,
+            "y": 446,
+            "width": 602,
+            "height": 400
+          },
+          "originalPressDelivered": true,
+          "noDrag": true,
+          "noSyntheticPress": true
+        },
+        {
+          "label": "term AIDE起動_select",
+          "bounds": {
+            "x": 56,
+            "y": 446,
+            "width": 602,
+            "height": 400
+          },
+          "originalPressDelivered": true,
+          "noDrag": true,
+          "noSyntheticPress": true
+        }
+      ],
+      "nativeSelectKeyboardChanged": true,
+      "modalBackground": {
+        "label": "term AIDE起動_modal_background",
+        "bounds": {
+          "x": 56,
+          "y": 446,
+          "width": 602,
+          "height": 400
+        },
+        "originalPressDelivered": true,
+        "noDrag": true,
+        "noSyntheticPress": true
+      },
+      "popupSelectKeyboardChanged": true,
+      "twoRowSelectMouseChanged": true
+    },
+    {
+      "label": "term AIDE起動端末入力",
+      "bounds": {
+        "x": 56,
+        "y": 446,
+        "width": 602,
+        "height": 400
+      },
+      "originalPressDelivered": true,
+      "noDrag": true,
+      "noSyntheticPress": true
+    },
+    {
+      "label": "独立ファイルビューアeditor",
+      "bounds": {
+        "x": 813,
+        "y": 57,
+        "width": 681,
+        "height": 650
+      },
+      "originalPressDelivered": true,
+      "noDrag": true,
+      "noSyntheticPress": true
+    },
+    {
+      "label": "独立ファイルビューア背景",
+      "before": {
+        "x": 813,
+        "y": 57,
+        "width": 681,
+        "height": 650
+      },
+      "after": {
+        "x": 861,
+        "y": 85,
+        "width": 681,
+        "height": 650
+      },
+      "originalPressDelivered": true,
+      "pointerGestureCancelled": true,
+      "originalReleaseDelivered": true,
+      "noClickOnRelease": true,
+      "noMoveBeforeMs": 400,
+      "holdDetectedAfterMs": 530.8914999999979,
+      "markerShot": "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\temp\\window-move-check\\markers\\独立ファイルビュ_ア背景.png",
+      "ending": "release"
+    },
+    {
+      "label": "独立Viewer取消_escape",
+      "before": {
+        "x": 861,
+        "y": 85,
+        "width": 681,
+        "height": 650
+      },
+      "after": {
+        "x": 909,
+        "y": 113,
+        "width": 681,
+        "height": 650
+      },
+      "originalPressDelivered": true,
+      "pointerGestureCancelled": true,
+      "originalReleaseDelivered": true,
+      "noClickOnRelease": true,
+      "noMoveBeforeMs": 400,
+      "holdDetectedAfterMs": 538.9790999999968,
+      "markerShot": "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\temp\\window-move-check\\markers\\独立Viewer取消_escape.png",
+      "ending": "escape"
+    },
+    {
+      "label": "独立Viewer取消_blur",
+      "before": {
+        "x": 909,
+        "y": 113,
+        "width": 681,
+        "height": 650
+      },
+      "after": {
+        "x": 957,
+        "y": 141,
+        "width": 681,
+        "height": 650
+      },
+      "originalPressDelivered": true,
+      "pointerGestureCancelled": true,
+      "originalReleaseDelivered": true,
+      "noClickOnRelease": true,
+      "noMoveBeforeMs": 400,
+      "holdDetectedAfterMs": 582.8705999999947,
+      "markerShot": "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\temp\\window-move-check\\markers\\独立Viewer取消_blur.png",
+      "ending": "blur"
+    }
+  ],
+  "shots": [
+    "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\temp\\window-move-check\\code-standalone.png",
+    "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\temp\\window-move-check\\code-aide.png",
+    "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\temp\\window-move-check\\live-standalone.png",
+    "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\temp\\window-move-check\\live-aide.png",
+    "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\temp\\window-move-check\\term-standalone.png",
+    "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\temp\\window-move-check\\term-aide.png"
+  ]
+}

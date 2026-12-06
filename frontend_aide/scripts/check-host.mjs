@@ -65,7 +65,8 @@ try {
   }
   const fixture=readFileSync(new URL('../checks/host-fixture.js',import.meta.url),'utf8');
   const codeInit=await send('Page.addScriptToEvaluateOnNewDocument',{source:"window.fixtureKind='code';\n"+fixture});
-  await send('Page.navigate',{url});await sleep(1400);
+  await send('Page.navigate',{url});
+  for(let i=0;i<300;i++){if(await evaluate(`document.querySelector('textarea')?.value==='保存された依頼'`))break;await sleep(100);}
   assert.equal(await evaluate(`document.querySelector('textarea').value`),'保存された依頼');
   await evaluate(`document.querySelector('form').requestSubmit()`);await sleep(250);
   assert.equal(await evaluate(`document.querySelector('textarea').value`),'');
@@ -125,7 +126,8 @@ try {
   assert.equal(await evaluate(`document.querySelector('.connection-bar').classList.contains('offline')`),true);
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('.connection-bar')).backgroundColor`),'rgb(0, 0, 0)');
   await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='モデル ▾').click()`);await sleep(100);
-  assert.equal(await evaluate(`document.querySelector('.model-dialog select').disabled`),true);
+  assert.equal(await evaluate(`document.querySelector('.model-dialog select').disabled`),false);
+  assert.deepEqual(await evaluate(`[...document.querySelector('.model-dialog select').options].map(o=>o.value)`),['aidiy_hermes','aidiy_pi']);
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('.model-dialog select')[1].options].map(o=>o.value)`),['auto']);
   await send('Page.removeScriptToEvaluateOnNewDocument',{identifier:codeInit.result.identifier});
   await send('Page.addScriptToEvaluateOnNewDocument',{source:"window.fixtureKind='live';\n"+`window.fixtureCaptureUrl=URL.createObjectURL(new Blob([${JSON.stringify(readFileSync('frontend_aide/host/aidiy_live/media/capture.js','utf8'))}],{type:'text/javascript'}));\n`+fixture});
@@ -137,6 +139,7 @@ try {
   await evaluate(`document.querySelector('.microphone').click()`);await sleep(650);
   assert.equal(await evaluate(`document.querySelector('.microphone').getAttribute('aria-pressed')`),'true');
   assert.match(await evaluate(`document.querySelector('.connection-label').textContent`),/会話中/);
+  for(let i=0;i<50;i++){if(await evaluate(`fixtureMessages.some(m=>m.type==='socket-send'&&JSON.parse(m.data).メッセージ識別==='input_audio')`))break;await sleep(100);}
   assert.equal(await evaluate(`fixtureMessages.some(m=>m.type==='socket-send'&&JSON.parse(m.data).メッセージ識別==='input_audio')`),true,'共通WorkletからPCMを送信する');
 
   assert.equal(await evaluate(`document.querySelector('.connection-bar').classList.contains('online')`),true);
@@ -195,7 +198,11 @@ try {
 
   // マイク準備中にホスト停止が届いたら、遅い応答でマイクを再開しない。
   await evaluate(`document.querySelector('.live-connect').click()`);await sleep(300);
+  for(let i=0;i<100;i++){if(await evaluate(`!document.querySelector('.microphone').disabled`))break;await sleep(50);}
+  // 再接続時のマイクON復元を終え、明示OFFから準備中の中断を試験する。
+  await evaluate(`if(document.querySelector('.microphone').getAttribute('aria-pressed')==='true')document.querySelector('.microphone').click()`);await sleep(80);
   await evaluate(`fixtureHold=p=>p.type==='reply';document.querySelector('.microphone').click()`);await sleep(80);
+  if(await evaluate(`document.querySelector('.microphone').getAttribute('aria-busy')!=='true'`))console.log('マイク準備診断',await evaluate(`({connect:document.querySelector('.live-connect').textContent,disabled:document.querySelector('.microphone').disabled,pressed:document.querySelector('.microphone').getAttribute('aria-pressed'),error:document.querySelector('.composer .error')?.textContent,last:fixtureMessages.slice(-8).map(m=>m.type),held:fixtureReplies.length})`));
   assert.equal(await evaluate(`document.querySelector('.microphone').getAttribute('aria-busy')`),'true');
   assert.equal(await evaluate(`document.querySelector('.microphone strong').textContent`),'OFF');
   await evaluate(`fixtureNotify({type:'host-stop'})`);await sleep(60);
@@ -234,7 +241,7 @@ try {
   assert.equal(await evaluate(`document.querySelectorAll('article').length`),historyBeforeVoice);
   // 音声だけ変更し、APIを遅延させて再接続中の表示と操作ロックを確認する。
   await evaluate(`fixtureSaveError=null;fixtureHold=p=>p.type==='reply'&&p.value?.status==='OK';document.querySelector('.apply-model').click()`);await sleep(80);
-  assert.equal(await evaluate(`document.querySelector('.connection-label').textContent.trim()`),'再接続中');
+  assert.equal(await evaluate(`Array.from(document.querySelector('.connection-label').childNodes).filter(n=>n.nodeType===Node.TEXT_NODE).map(n=>n.textContent).join('').trim()`),'再接続中');
   assert.equal(await evaluate(`document.querySelector('.apply-model').textContent`),'再接続中…');
   assert.equal(await evaluate(`document.querySelector('.picker-close').disabled`),true);
   await evaluate(`fixtureHold=null;fixtureFlush()`);await sleep(350);

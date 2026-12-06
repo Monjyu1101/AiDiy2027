@@ -1,0 +1,209 @@
+{
+  "確認日時": "2026-12-06T21:09:27.474940+09:00",
+  "状態": "完了",
+  "集計": {
+    "tests": 262,
+    "pass": 258,
+    "fail": 0,
+    "skipped": 4
+  },
+  "画像状態証拠ハッシュ確認": [
+    "hub-desktop/aide-exit-trace.jsonl",
+    "hub-desktop/aide.png",
+    "hub-desktop/code-exit-trace.jsonl",
+    "hub-desktop/code.png",
+    "hub-desktop/hub-exit-trace.jsonl",
+    "hub-desktop/hub.png",
+    "hub-desktop/lifecycle.json",
+    "hub-desktop/navi-exit-trace.jsonl",
+    "hub-desktop/navi.png",
+    "hub-desktop/result.json"
+  ],
+  "PDF29冊台帳照合": [
+    {
+      "file": "セルフテスト,aidiy_avatar,Electron実行編.pdf",
+      "pages": 16,
+      "pdf_hash_match": true,
+      "source_hash_match": true
+    },
+    {
+      "file": "セルフテスト,aidiy_avatar,Web実行編.pdf",
+      "pages": 11,
+      "pdf_hash_match": true,
+      "source_hash_match": true
+    },
+    {
+      "file": "セルフテスト,aidiy_browser,操作編.pdf",
+      "pages": 17,
+      "pdf_hash_match": true,
+      "source_hash_match": true
+    },
+    {
+      "file": "セルフテスト,aidiy_code,操作編.pdf",
+      "pages": 13,
+      "pdf_hash_match": true,
+      "source_hash_match": true
+    },
+    {
+      "file": "セルフテスト,aidiy_codex,操作編.pdf",
+      "pages": 8,
+      "pdf_hash_match": true,
+      "source_hash_match": true
+    },
+    {
+      "file": "セルフテスト,aidiy_diag,AIモデル・Tools編.pdf",
+      "pages": 29,
+      "pdf_hash_match": true,
+      "source_hash_match": true
+    },
+    {
+      "file": "セルフテスト,aidiy_diag,システム起動編.pdf",
+      "pages": 15,
+      "pdf_hash_match": true,
+      "source_hash_match": true
+    },
+    {
+      "file": "セルフテスト,aidiy_diag,ランチャー編.pdf",
+      "pages": 32,
+      "pdf_hash_match": true,
+      "source_hash_match": true
+    },
+    {
+      "file": "セルフテスト,aidiy_diag,環境確認編.pdf",
+      "pages": 22,
+      "pdf_hash_match": true,
+      "source_hash_match": true
+    },
+    {
+      "file": "セルフテスト,aidiy_diag,設定再起動編.pdf",
+      "pages": 16,
+      "pdf_hash_match": true,
+      "source_hash_match": true
+    },
+    {
+      "file": "セルフテスト,aidiy_discord,操作編.pdf",
+      "pages": 24,
+      "pdf_hash_match": true,
+      "source_hash_match": true
+    },
+    {
+      "file": "セルフテスト,aidiy_hermes,操作編.pdf",
+      "pages": 3,
+      "pdf_hash_match": true,
+      "source_hash_match": true
+    },
+    {
+      "file": "セルフテスト,aidiy_aide,操作編.pdf",
+      "pages": 34,
+      "pdf_hash_match": true,
+      "source_hash_match": true
+    },
+    {
+      "file": "セルフテスト,aidiy_live,操作編.pdf",
+      "pages": 17,
+      "pdf_hash_match": true,
+      "source_hash_match": true
+    },
+    {
+      "file": "セルフテスト,aidiy_navi,操作編.pdf",
+      "pages": 31,
+      "pdf_hash_match": true,
+      "source_hash_match": true
+    },
+    {
+      "file": "セルフテスト,aidiy_pi,操作編.pdf",
+      "pages": 8,
+      "pdf_hash_match": true,
+      "source_hash_match": true
+    },
+    {
+      "file": "セルフテスト,aidiy_slack,操作編.pdf",
+      "pages": 24,
+      "pdf_hash_match": true,
+      "source_hash_match": true
+    },
+    {
+      "file": "セルフテスト,aidiy_task,操作編.pdf",
+      "pages": 18,
+      "pdf_hash_match": true,
+      "source_hash_match": true
+    },
+    {
+      "file": "セルフテスト,aidiy_team,操作編.pdf",
+      "pages": 16,
+      "pdf_hash_match": true,
+      "source_hash_match": true
+    },
+    {
+      "file": "セルフテスト,aidiy_term,操作編.pdf",
+      "pages": 4,
+      "pdf_hash_match": true,
+      "source_hash_match": true
+    },
+    {
+      "file": "セルフテスト,backend_tools,主要メソッド編.pdf",
+      "pages": 12,
+      "pdf_hash_match": true,
+      "source_hash_match": true
+    },
+    {
+      "file": "セルフテスト,frontend_web,AiDiy編.pdf",
+      "pages": 18,
+      "pdf_hash_match": true,
+      "source_hash_match": true
+    },
+    {
+      "file": "セルフテスト,frontend_web,生産・在庫管理編.pdf",
+      "pages": 16,
+      "pdf_hash_match": true,
+      "source_hash_match": true
+    },
+    {
+      "file": "セルフテスト,frontend_web,配車管理編.pdf",
+      "pages": 9,
+      "pdf_hash_match": true,
+      "source_hash_match": true
+    },
+    {
+      "file": "セルフテスト,共通,確認結果.pdf",
+      "pages": 2,
+      "pdf_hash_match": true,
+      "source_hash_match": true
+    },
+    {
+      "file": "セルフテスト,aidiy_memo,操作編.pdf",
+      "pages": 8,
+      "pdf_hash_match": true,
+      "source_hash_match": true
+    },
+    {
+      "file": "セルフテスト,frontend_web,T日誌編.pdf",
+      "pages": 3,
+      "pdf_hash_match": true,
+      "source_hash_match": true
+    },
+    {
+      "file": "セルフテスト,aidiy_git,操作編.pdf",
+      "pages": 2,
+      "pdf_hash_match": true,
+      "source_hash_match": true
+    },
+    {
+      "file": "セルフテスト,aidiy_cpu,操作編.pdf",
+      "pages": 2,
+      "pdf_hash_match": true,
+      "source_hash_match": true
+    }
+  ],
+  "修正": [
+    "共通確認結果MD/PDFの最新結果反映",
+    "成功したHUB試験に残っていた失敗時の所要時間を削除",
+    "遅延HUB・終了確認を最終機械集計に追加",
+    "旧版結果と重複エビデンスを整理"
+  ],
+  "リンク確認件数": 190,
+  "ごみ箱移動パス数": 20,
+  "共通台帳PDFページ数": 2,
+  "備考": "同じ試験の旧版を整理。今回再実施していない別項目の唯一の証拠は保持。",
+  "PDF目視確認": "共通台帳の全2ページを確認。文字欠け・表の見切れなし。"
+}

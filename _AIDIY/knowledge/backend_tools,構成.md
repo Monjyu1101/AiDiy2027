@@ -121,14 +121,14 @@ print(res.json())  # {"save_path": "..."}
 | `aidiy_task_agents` | backend_taskteam の Task API への AIタスク非同期投入、要求/明細状態取得 | `http://127.0.0.1:8095/aidiy_task_agents/sse` |
 | `aidiy_team_agents` | backend_taskteam の Team API への AIチーム依頼投入、依頼/要員状態取得 | `http://127.0.0.1:8095/aidiy_team_agents/sse` |
 | `aidiy_dialy_control` | 利用者ID指定の日誌検索と作業・明細の登録 / 変更 / 削除 | `http://127.0.0.1:8095/aidiy_dialy_control/sse` |
-| `aidiy_hub_control` | AIDEのCode窓間の委任・作業範囲・結果管理 | `http://127.0.0.1:8095/aidiy_hub_control/sse` |
+| `aidiy_agents_hub_control` | AIDEのCode窓間の委任・作業範囲・結果管理 | `http://127.0.0.1:8095/aidiy_agents_hub_control/sse` |
 | `aidiy_windows_control` | Windows環境でComputer Use（computer-use）が利用できない場合の代替機能。Windows でのみ公開するデスクトップ操作制御（マウス/キーボード、ウィンドウ、プロセス、クリップボード、UI Automation） | `http://127.0.0.1:8095/aidiy_windows_control/sse` |
 
 Linux / macOS では `aidiy_windows_control` の import、MCP 登録、REST ルート、SSE マウントを行わない。`GET /` の `mcps` は 21 件で、Windows 操作の URL は 404 を返す。`uiautomation` も Windows だけにインストールする。`_config/AiDiy_mcp.json` はローカル生成設定であり、Windows で `_setup.py` の MCP 設定を実行すると Windows 操作 MCP を追加する。非 Windows で設定を実行すると、以前登録した Windows 操作 MCP をプロジェクト設定と各 CLI 設定から削除する。画面のない Linux 環境では `pyautogui` の初期化失敗を `desktop_capture.py` が保持し、キャプチャ呼び出し時にエラーを返す。
 
-## AIDE エージェントハブ
+## プロジェクト共有エージェントハブ
 
-`aidiy_hub_control` は、同一プロジェクトのAIDE参加者（通常Code・Navi内蔵Code）間で依頼と範囲を管理します。親AIの計画・委任、子待ちと結果集約がオーケストレーションに当たります。HTTP用認証と、実行の番ごとに発行するMCP用認証は別です。[現行仕様と確認方法](./frontend_aide,エージェントハブ連携.md)を参照してください。
+`aidiy_agents_hub_control` は、同一プロジェクトの参加者（AIDE配下・単独・Diag起動のCode／Navi）間で依頼と範囲を管理します。親AIの計画・委任、子待ちと結果集約がオーケストレーションに当たります。HTTP用認証と、実行の番ごとに発行するMCP用認証は別です。[現行仕様と確認方法](./frontend_aide,エージェントハブ連携.md)を参照してください。
 
 ## T日誌の操作
 

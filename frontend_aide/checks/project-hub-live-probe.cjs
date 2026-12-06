@@ -31,6 +31,11 @@ app.on('browser-window-created',(_,w)=>{
   try{
    await until(()=>evaluate(w,`!!document.querySelector('.aide-start-actions button:not(:disabled)')`),'AIDE起動');
    await until(()=>evaluate(w,`{const b=document.querySelector('.aide-start-actions button:not(:disabled)');if(b)b.click();!!document.querySelector('.aide-toolbar-right')}`),'接続利用',300000);
+   // 現行の連携はHUBの起動中だけ有効。参加者より先に実HUBを開始する。
+   const openedHub=await evaluate(w,`window.aidiyWindow.openApp('hub')`);
+   assert.equal(openedHub.ok,true,openedHub.error);
+   await until(async()=>{const s=await hub(w,'state');return s.ok&&s.起動中;},'HUB起動通知');
+   record({kind:'hub-opened'});
    w.minimize();
    for(let n=1;n<=4;n++){
     for(let attempt=0;attempt<3&&codes().length<n;attempt++){

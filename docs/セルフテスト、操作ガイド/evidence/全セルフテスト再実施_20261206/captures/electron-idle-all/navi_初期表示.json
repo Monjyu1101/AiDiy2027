@@ -1,0 +1,21 @@
+{
+  "label": "navi_初期表示",
+  "scale": 1.25,
+  "bounds": {
+    "x": 8,
+    "y": 8,
+    "width": 482,
+    "height": 810
+  },
+  "rectangles": [
+    {
+      "x": 8,
+      "y": 8,
+      "width": 482,
+      "height": 810
+    }
+  ],
+  "moves": 0,
+  "resizes": 0,
+  "setBounds": 0
+}

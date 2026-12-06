@@ -60,7 +60,7 @@ test('AIDEの同一公開元から実Codeのオフライン画面・SSEを使い
     // Code サーバーは API だけを返す（画面は AIDE の Vue 画面）。同一公開元の中継で API を使える。
     const catalog = await fetch(base + 'catalog');
     assert.equal(catalog.status, 200);
-    assert.deepEqual((await catalog.json()).providers.map(item => item.id), ['aidiy_hermes']);
+    assert.deepEqual((await catalog.json()).providers.map(item => item.id), ['aidiy_hermes', 'aidiy_pi']);
     const events = await fetch(base + 'events'); reader = events.body.getReader();
     const first = new TextDecoder().decode((await reader.read()).value);
     assert.match(first, /"実行モード":"offline"/);

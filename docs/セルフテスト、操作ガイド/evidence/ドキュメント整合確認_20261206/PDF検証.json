@@ -1,0 +1,210 @@
+{
+  "count": 29,
+  "pages": 452,
+  "regenerated": 25,
+  "files": [
+    {
+      "file": "セルフテスト,aidiy_avatar,Electron実行編.pdf",
+      "pages": 16,
+      "empty_or_replacement_pages": [],
+      "source_sha256": "235f402d82a2064e8cea953e7c9636d6af62714c48690c759576129e3026ebe8",
+      "sha256": "812da9f9e916edf63268a61eec4f10f99a15185c549f3723a1a045af7055eb87"
+    },
+    {
+      "file": "セルフテスト,aidiy_avatar,Web実行編.pdf",
+      "pages": 11,
+      "empty_or_replacement_pages": [],
+      "source_sha256": "70666a6a62a9c475039acb13ba14aa1652eb96a188c88b815b702b3680b93f71",
+      "sha256": "dfb4f7eb1c67df2f936846487c5d143eca3f0808f0d8a8b48fecc5a58f5b2c3c"
+    },
+    {
+      "file": "セルフテスト,aidiy_browser,操作編.pdf",
+      "pages": 17,
+      "empty_or_replacement_pages": [],
+      "source_sha256": "43786e5de5e67ca9ef93609e7770afeee3a15027df41311a5ee218d24b787d43",
+      "sha256": "d9371bc9d8b2f90cb73d4c9aa9e9159d240fc4e7f22fb511df133836ed0b893a"
+    },
+    {
+      "file": "セルフテスト,aidiy_code,操作編.pdf",
+      "pages": 13,
+      "empty_or_replacement_pages": [],
+      "source_sha256": "eb400001c6360e5518dc8c93ebc917d4af30dd1be78e0180eb35bf7fb052cd22",
+      "sha256": "7a5437c4b488eb3bd5a57685cf9dff733e561e0e92d9d278d1c8ccaa64eaf275"
+    },
+    {
+      "file": "セルフテスト,aidiy_codex,操作編.pdf",
+      "pages": 8,
+      "empty_or_replacement_pages": [],
+      "source_sha256": "ab7d1aa8f25e73549a65f4830d9b7fe8b0e2648d77c57ead919ce7582c069173",
+      "sha256": "6fa4a3232647134142211004add081b001f7a66d041e829c3111df9d248d77ac"
+    },
+    {
+      "file": "セルフテスト,aidiy_diag,AIモデル・Tools編.pdf",
+      "pages": 29,
+      "empty_or_replacement_pages": [],
+      "source_sha256": "cc0caaa1f06940e83cbebf843820392287811480078e6560c66bc6f159127465",
+      "sha256": "d448fe0b361568b088cf2854e23e258feeb9ca57311e8aac5bfe3b7db420c4bd"
+    },
+    {
+      "file": "セルフテスト,aidiy_diag,システム起動編.pdf",
+      "pages": 15,
+      "empty_or_replacement_pages": [],
+      "source_sha256": "34cbd2343d67941ed7f9de4a7b782dca4e1d6bf58572090caf6b34cf1d6d0a9c",
+      "sha256": "609bc8c036071e85a452745543a09b1e685f7ef2777a20462278f8c20057adcb"
+    },
+    {
+      "file": "セルフテスト,aidiy_diag,ランチャー編.pdf",
+      "pages": 32,
+      "empty_or_replacement_pages": [],
+      "source_sha256": "4513ea87b37afe225605f88b1934dd625447fb73adae9d7439898bc1501deb9f",
+      "sha256": "ba21941a883d89eb1d67059b8cbc9b0420cb01ebd889b5e0ce1cfbcc8315b571"
+    },
+    {
+      "file": "セルフテスト,aidiy_diag,環境確認編.pdf",
+      "pages": 22,
+      "empty_or_replacement_pages": [],
+      "source_sha256": "20c1c3540a32856e12764bc08a20eeb30ac391aa3bc4437c123e9807d5fb40d5",
+      "sha256": "ee11dcfbc4c1c563911bd77f325b73f169728daa9e72f32481672eb5e5e3ecd6"
+    },
+    {
+      "file": "セルフテスト,aidiy_diag,設定再起動編.pdf",
+      "pages": 16,
+      "empty_or_replacement_pages": [],
+      "source_sha256": "affcf8e88e09edd4704f51054472a1a202d0916f5fc219d25f6a5d61305ceb3c",
+      "sha256": "3ee11c3178aa8290f9d40490312ff2d31385c3361d685fb5860efc8137d079cb"
+    },
+    {
+      "file": "セルフテスト,aidiy_discord,操作編.pdf",
+      "pages": 24,
+      "empty_or_replacement_pages": [],
+      "source_sha256": "3fb1022ecdb9e7e2fa62ef32438bad7a562a6bed5855ecae5647a59e77bf36c3",
+      "sha256": "e8513ac9cab0c144b4ba88d7ff8829680c77583eb47aa60005ed74b8c33d53e3"
+    },
+    {
+      "file": "セルフテスト,aidiy_hermes,操作編.pdf",
+      "pages": 3,
+      "empty_or_replacement_pages": [],
+      "source_sha256": "dbcae1af0c542372637c08fdd8c65a7e5e48a134cb58cba17320b975ddf85fa9",
+      "sha256": "e8ac98dc231c14d3920ebbd265b61f35199af6ef82c04fccc40eae51001df5ea"
+    },
+    {
+      "file": "セルフテスト,aidiy_aide,操作編.pdf",
+      "pages": 34,
+      "empty_or_replacement_pages": [],
+      "source_sha256": "88a103070a5a128ba075b76e331f13c1ecbfba113432fe072ba1cf4d034dcfd4",
+      "sha256": "65538f17d1d7558c33b675cb7ee91447a0df24f5256df46a90aa4f162a992ce7"
+    },
+    {
+      "file": "セルフテスト,aidiy_live,操作編.pdf",
+      "pages": 17,
+      "empty_or_replacement_pages": [],
+      "source_sha256": "9d32a5ccd7b7f79fcf46601016af67493216fde3b104a59c9225183a6558ee13",
+      "sha256": "daa145aabb82d2164cd4caf5f69ab832eb08ebe912b720ed557bafde0dc8c5a3"
+    },
+    {
+      "file": "セルフテスト,aidiy_navi,操作編.pdf",
+      "pages": 31,
+      "empty_or_replacement_pages": [],
+      "source_sha256": "545ba4d205906b666a2a6b9bca7a5ce283e836acfb1185b8db99b1e2f744bf88",
+      "sha256": "10bbcdf5e1aa728b7f9cf144fed2a2233d0cb161cff1e161c649951b2ecfeed5"
+    },
+    {
+      "file": "セルフテスト,aidiy_pi,操作編.pdf",
+      "pages": 8,
+      "empty_or_replacement_pages": [],
+      "source_sha256": "83204281a7aa13b82f51643aeec305f16c51e9c878e6ac382c73c2b83c2ae33a",
+      "sha256": "dfdecf5e3b6d78d25b00a9363477fcee64b1639cdaa506c3b604b3f473c42ba4"
+    },
+    {
+      "file": "セルフテスト,aidiy_slack,操作編.pdf",
+      "pages": 24,
+      "empty_or_replacement_pages": [],
+      "source_sha256": "7c5ba920dea33ee18e7ad60630043d886f79330fcdbf13260306db8cd9a9782f",
+      "sha256": "2b1c456143a1bdcd9ea1ada1e856dc43cfcbdbcd386a8295996c3256ff287056"
+    },
+    {
+      "file": "セルフテスト,aidiy_task,操作編.pdf",
+      "pages": 18,
+      "empty_or_replacement_pages": [],
+      "source_sha256": "76e82ee6e3708431246e195f53efd4b1c58bf2367fd2e8fc48e21bc143d88e78",
+      "sha256": "7fa4c6e7ecdfd8d3c70582b881bdae344fdf91be17ded8566a8c40444c968010"
+    },
+    {
+      "file": "セルフテスト,aidiy_team,操作編.pdf",
+      "pages": 16,
+      "empty_or_replacement_pages": [],
+      "source_sha256": "06cb630527bd0d39caa794d754aa67bc0058de80569fd23ba54bad63b9815780",
+      "sha256": "b20705c25780f5fe6055810f46c6c9e601b835cc316c2d949aa305cd0a205630"
+    },
+    {
+      "file": "セルフテスト,aidiy_term,操作編.pdf",
+      "pages": 4,
+      "empty_or_replacement_pages": [],
+      "source_sha256": "d84a3ebb503e09c8eed869739c43522e84a9165484b5e11c5ac7973897298cfe",
+      "sha256": "22ea6d2391a14271a378e56e1ff62f7715f78dda9bda066ae00b1b3eeb7ce5fe"
+    },
+    {
+      "file": "セルフテスト,backend_tools,主要メソッド編.pdf",
+      "pages": 12,
+      "empty_or_replacement_pages": [],
+      "source_sha256": "897658dfec6c552927e2ef62a308742a24bf4ba0496cec78e6b0bce11b6bafea",
+      "sha256": "a8cc8cb01d4bdaf4845e52e4bb6443a641bded9beb824986aa564e5e7bdc2b7f"
+    },
+    {
+      "file": "セルフテスト,frontend_web,AiDiy編.pdf",
+      "pages": 18,
+      "empty_or_replacement_pages": [],
+      "source_sha256": "cdfadb72d09b5fa6f81bf420f77426eed4956910d6922e76b51f5c666b42e29b",
+      "sha256": "0e6a0c9a08c08948fd680a9b8cf76bbd511388507419266e7c2b7f5f96c4b11f"
+    },
+    {
+      "file": "セルフテスト,frontend_web,生産・在庫管理編.pdf",
+      "pages": 16,
+      "empty_or_replacement_pages": [],
+      "source_sha256": "3b4fd1978bbc2c8563236281f50e13db2769206f491e48502e8f0829f5dd79a5",
+      "sha256": "7a89ca26756f46114e1d1bfa8e408f9799c973e5ab4535a1d554a0c2b51a6824"
+    },
+    {
+      "file": "セルフテスト,frontend_web,配車管理編.pdf",
+      "pages": 9,
+      "empty_or_replacement_pages": [],
+      "source_sha256": "2a300f38f02e41c3cd7cd160698a80af85a7cbdc7083bd05e668e8abc443d50d",
+      "sha256": "66d12b551c7066e8acd07c3dd85950365f09710f5885364c4cc6b4b108730d07"
+    },
+    {
+      "file": "セルフテスト,共通,確認結果.pdf",
+      "pages": 24,
+      "empty_or_replacement_pages": [],
+      "source_sha256": "bf6fcc89ccf5d506e12b8391f5713268d2b30c51e5173fa3f1990f7b23370aaf",
+      "sha256": "e6f7c50fa2d1f88f0f4964a686e3b8d489e88e345e14563ca58c825012e22374"
+    },
+    {
+      "file": "セルフテスト,aidiy_memo,操作編.pdf",
+      "pages": 8,
+      "empty_or_replacement_pages": [],
+      "source_sha256": "24910c6c63a4dacef62942677b0a0eba3890869423f0a3fbd8a1c65ed051b7ce",
+      "sha256": "a71088d2a3ca44d7c7a64d63c2525fdce7cc38bf59816cd53b3bf86a0c8b8c5b"
+    },
+    {
+      "file": "セルフテスト,frontend_web,T日誌編.pdf",
+      "pages": 3,
+      "empty_or_replacement_pages": [],
+      "source_sha256": "8c70f3222b45f3bbf2ee3bb2503c886b79d94965fe9b7c1e461182615f4d84e0",
+      "sha256": "b357e2b53d8f6a9d40e85ec38f196ba18e42a9a557acb6c58c734e3fcef3a153"
+    },
+    {
+      "file": "セルフテスト,aidiy_git,操作編.pdf",
+      "pages": 2,
+      "empty_or_replacement_pages": [],
+      "source_sha256": "e106cc5d17e2d2478fb066b61e4cb1aaca303e9d089f92961e3eaafe6028660d",
+      "sha256": "cc18bd49b7de039252668287aeeca683eab54b749dbaeca67ea70f4054c72893"
+    },
+    {
+      "file": "セルフテスト,aidiy_cpu,操作編.pdf",
+      "pages": 2,
+      "empty_or_replacement_pages": [],
+      "source_sha256": "ea5eb7835fe7094696807f51d05e9ffa5c0d5ae12f70f1b9e98017d0533cca0c",
+      "sha256": "575a299acf71327da14b50e99a30d43dac9f8bd0c9891905a2f5d4f025234bd6"
+    }
+  ]
+}

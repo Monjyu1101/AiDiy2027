@@ -1,0 +1,164 @@
+{
+  "ok": true,
+  "id": "a3617930-3807-4732-a025-44484f94ebc4",
+  "状態": "稼働",
+  "版": 336,
+  "共有": true,
+  "自動参加": true,
+  "起動中": true,
+  "生存": 1796519692.715174,
+  "窓": [
+    {
+      "id": "5280611b-cca6-499d-acf5-1ef60cb13d67",
+      "有効": true,
+      "番号": 1,
+      "名称": "AIDE / Code 1",
+      "種別": "code",
+      "provider": "codex_cli",
+      "model": "auto",
+      "会話ID": "74ee443b-a2db-410d-9b34-0e8f8eeddea2",
+      "実行中": false,
+      "準備済": true
+    },
+    {
+      "id": "ef78a84e-8aab-44b9-a811-db31b74ca81a",
+      "有効": true,
+      "番号": 2,
+      "名称": "AIDE / Code 2",
+      "種別": "code",
+      "provider": "claude_cli",
+      "model": "",
+      "会話ID": "5043a1e6-0cb3-4bf6-9773-4074551b2fc7",
+      "実行中": false,
+      "準備済": true
+    },
+    {
+      "id": "34fb09c5-6cd6-4175-af4b-8103d75cbaa4",
+      "有効": true,
+      "番号": 3,
+      "名称": "AIDE / Code 3",
+      "種別": "code",
+      "provider": "codex_cli",
+      "model": "auto",
+      "会話ID": "8d20f7be-43f7-4b78-950f-6036a61378a0",
+      "実行中": false,
+      "準備済": true
+    },
+    {
+      "id": "d71b3ecc-59b6-4fa0-ae09-e1e267d74a0e",
+      "有効": true,
+      "番号": 4,
+      "名称": "AIDE / Code 4",
+      "種別": "code",
+      "provider": "claude_cli",
+      "model": "",
+      "会話ID": "7d93ee08-4524-45e8-94ac-fffaf6fdb755",
+      "実行中": false,
+      "準備済": true
+    }
+  ],
+  "依頼": [
+    {
+      "id": "d1bbc588-a189-4207-8352-a1bc72123daa",
+      "元": "5280611b-cca6-499d-acf5-1ef60cb13d67",
+      "宛先": "ef78a84e-8aab-44b9-a811-db31b74ca81a",
+      "指定宛先": "ef78a84e-8aab-44b9-a811-db31b74ca81a",
+      "親": null,
+      "起点": "d1bbc588-a189-4207-8352-a1bc72123daa",
+      "段数": 1,
+      "本文": "修正版のエージェントハブオーケストレーションを実際のCLIで確認します。あなたは親担当です。読み取りだけで行い、ファイル変更、設定変更、試験実行、追加委譲は禁止です。hub_membersの後にhub_planを1回呼び、依存なしで2件を並列委譲してください。番号3のCodexにはbackend_tools/checks/test_project_hub.pyとtest_project_hub_stress.pyだけを読み、取得の再送・停止・元依頼の引継ぎ・16ワーカー負荷試験の有無を300字以内で報告させます。番号4のClaudeにはfrontend_aide/checks/project-hub-faults.test.cjsとchild-process-monitor.test.cjsだけを読み、応答喪失・停止優先・100窓照会・子窓監視の試験の有無を300字以内で報告させます。双方scopes:[{path:'.',mode:'read'}]。計画登録後は番を終えてください。子の完了後に再開したら、元の依頼に従い、必ず300字以内の最終報告にまとめてください。表は不要です。試験実行結果ではなく静的確認と明記し、確認したファイル名を必ず含めてください。",
+      "範囲": [
+        {
+          "path": ".",
+          "mode": "read"
+        }
+      ],
+      "先行": [],
+      "候補": [],
+      "除外": [
+        "5280611b-cca6-499d-acf5-1ef60cb13d67"
+      ],
+      "状態": "完了",
+      "理由": "開始可能な連携窓へ割当",
+      "結果": "子2件の静的確認の結果です（試験は実行していません）。確認した8項目すべてに試験があります。\n・backend_tools/checks/test_project_hub.py：取得の再送、停止、元依頼の引継ぎ\n・backend_tools/checks/test_project_hub_stress.py：16ワーカー負荷試験\n・frontend_aide/checks/project-hub-faults.test.cjs：応答喪失、停止優先、100窓照会\n・frontend_aide/checks/child-process-monitor.test.cjs：子窓監視",
+      "作成": 1796519522.3780758,
+      "実行ID": "de88ab1b-5fd9-4795-9b53-ba4aff5670f6",
+      "配達ID": "64310154-8992-4c74-9271-b6d720661a90",
+      "配達済": true,
+      "質問": null,
+      "元会話": "74ee443b-a2db-410d-9b34-0e8f8eeddea2",
+      "実行回数": 2,
+      "開始": 1796519660.0428605,
+      "再開本文": "元の依頼（制約・提出形式を引き継ぐ）:\n修正版のエージェントハブオーケストレーションを実際のCLIで確認します。あなたは親担当です。読み取りだけで行い、ファイル変更、設定変更、試験実行、追加委譲は禁止です。hub_membersの後にhub_planを1回呼び、依存なしで2件を並列委譲してください。番号3のCodexにはbackend_tools/checks/test_project_hub.pyとtest_project_hub_stress.pyだけを読み、取得の再送・停止・元依頼の引継ぎ・16ワーカー負荷試験の有無を300字以内で報告させます。番号4のClaudeにはfrontend_aide/checks/project-hub-faults.test.cjsとchild-process-monitor.test.cjsだけを読み、応答喪失・停止優先・100窓照会・子窓監視の試験の有無を300字以内で報告させます。双方scopes:[{path:'.',mode:'read'}]。計画登録後は番を終えてください。子の完了後に再開したら、元の依頼に従い、必ず300字以内の最終報告にまとめてください。表は不要です。試験実行結果ではなく静的確認と明記し、確認したファイル名を必ず含めてください。\n\n子の結果を根拠にまとめ、元の依頼の提出形式・長さに従って報告してください。\nd99a4530-e74b-43a4-845f-0ed44af9c212 完了\n担当内容: 読み取り専用の静的確認です。ファイル変更・設定変更・試験実行・追加委譲は禁止です。backend_tools/checks/test_project_hub.py と backend_tools/checks/test_project_hub_stress.py の2ファイルだけを読み、次の試験が存在するかを確認してください: (1)取得の再送 (2)停止 (3)元依頼の引継ぎ (4)16ワーカー負荷試験。各項目の有無と該当する試験名を、確認したファイル名を含めて300字以内の日本語で報告してください。表は不要です。試験実行結果ではなく静的確認である旨を明記してください。\n静的確認（試験未実行）。全4項目あり。\n\ntest_project_hub.py\n① test_claim_receipt_replays_once_and_never_claims_next_job\n② test_cancel_waits_for_actual_exit\n③ test_resume_retains_original_instructions_and_caps_large_children\n\ntest_project_hub_stress.py\n④ test_16_workers_128_jobs_exclude_conflicts_and_finish_once\n\n72d5e280-0402-44b8-93d2-570157b3121a 完了\n担当内容: 読み取り専用の静的確認です。ファイル変更・設定変更・試験実行・追加委譲は禁止です。frontend_aide/checks/project-hub-faults.test.cjs と frontend_aide/checks/child-process-monitor.test.cjs の2ファイルだけを読み、次の試験が存在するかを確認してください: (1)応答喪失 (2)停止優先 (3)100窓照会 (4)子窓監視。各項目の有無と該当する試験名を、確認したファイル名を含めて300字以内の日本語で報告してください。表は不要です。試験実行結果ではなく静的確認である旨を明記してください。\nfrontend_aide/checks/project-hub-faults.test.cjs と frontend_aide/checks/child-process-monitor.test.cjs の2ファイルを読み、試験名を確かめました。試験は実行していません。\n\n(1) 応答喪失：あり。project-hub-faults に「割当・終了・配達の応答喪失を再送してもCLIと表示結果を重複させない」。\n(2) 停止優先：あり。同ファイルに「停止は遅い同期を待たずCodeへ届き、停止後に取得済みの仕事を開始しない」。\n(3) 100窓照会：あり。同ファイルに「100窓の同時照会を共有し、無通信で24時間経過しても待ち行列を増やさない」。\n(4) 子窓監視：あり。child-process-monitor に「子窓の確認は起動枠を並列に読み、不明を停止済みと扱わない」。"
+    },
+    {
+      "id": "d99a4530-e74b-43a4-845f-0ed44af9c212",
+      "元": "ef78a84e-8aab-44b9-a811-db31b74ca81a",
+      "宛先": "34fb09c5-6cd6-4175-af4b-8103d75cbaa4",
+      "指定宛先": "34fb09c5-6cd6-4175-af4b-8103d75cbaa4",
+      "親": "d1bbc588-a189-4207-8352-a1bc72123daa",
+      "起点": "d1bbc588-a189-4207-8352-a1bc72123daa",
+      "段数": 2,
+      "本文": "読み取り専用の静的確認です。ファイル変更・設定変更・試験実行・追加委譲は禁止です。backend_tools/checks/test_project_hub.py と backend_tools/checks/test_project_hub_stress.py の2ファイルだけを読み、次の試験が存在するかを確認してください: (1)取得の再送 (2)停止 (3)元依頼の引継ぎ (4)16ワーカー負荷試験。各項目の有無と該当する試験名を、確認したファイル名を含めて300字以内の日本語で報告してください。表は不要です。試験実行結果ではなく静的確認である旨を明記してください。",
+      "範囲": [
+        {
+          "path": ".",
+          "mode": "read"
+        }
+      ],
+      "先行": [],
+      "候補": [],
+      "除外": [
+        "ef78a84e-8aab-44b9-a811-db31b74ca81a",
+        "5280611b-cca6-499d-acf5-1ef60cb13d67"
+      ],
+      "状態": "完了",
+      "理由": "開始可能な連携窓へ割当",
+      "結果": "静的確認（試験未実行）。全4項目あり。\n\ntest_project_hub.py\n① test_claim_receipt_replays_once_and_never_claims_next_job\n② test_cancel_waits_for_actual_exit\n③ test_resume_retains_original_instructions_and_caps_large_children\n\ntest_project_hub_stress.py\n④ test_16_workers_128_jobs_exclude_conflicts_and_finish_once",
+      "作成": 1796519565.8281965,
+      "実行ID": "a3e88041-1287-43d3-a1e4-10bc4616984f",
+      "配達ID": "015e7b70-383f-41b3-b102-45cf93c89e81",
+      "配達済": true,
+      "質問": null,
+      "元会話": null,
+      "実行回数": 1,
+      "開始": 1796519566.016742
+    },
+    {
+      "id": "72d5e280-0402-44b8-93d2-570157b3121a",
+      "元": "ef78a84e-8aab-44b9-a811-db31b74ca81a",
+      "宛先": "d71b3ecc-59b6-4fa0-ae09-e1e267d74a0e",
+      "指定宛先": "d71b3ecc-59b6-4fa0-ae09-e1e267d74a0e",
+      "親": "d1bbc588-a189-4207-8352-a1bc72123daa",
+      "起点": "d1bbc588-a189-4207-8352-a1bc72123daa",
+      "段数": 2,
+      "本文": "読み取り専用の静的確認です。ファイル変更・設定変更・試験実行・追加委譲は禁止です。frontend_aide/checks/project-hub-faults.test.cjs と frontend_aide/checks/child-process-monitor.test.cjs の2ファイルだけを読み、次の試験が存在するかを確認してください: (1)応答喪失 (2)停止優先 (3)100窓照会 (4)子窓監視。各項目の有無と該当する試験名を、確認したファイル名を含めて300字以内の日本語で報告してください。表は不要です。試験実行結果ではなく静的確認である旨を明記してください。",
+      "範囲": [
+        {
+          "path": ".",
+          "mode": "read"
+        }
+      ],
+      "先行": [],
+      "候補": [],
+      "除外": [
+        "ef78a84e-8aab-44b9-a811-db31b74ca81a",
+        "5280611b-cca6-499d-acf5-1ef60cb13d67"
+      ],
+      "状態": "完了",
+      "理由": "開始可能な連携窓へ割当",
+      "結果": "frontend_aide/checks/project-hub-faults.test.cjs と frontend_aide/checks/child-process-monitor.test.cjs の2ファイルを読み、試験名を確かめました。試験は実行していません。\n\n(1) 応答喪失：あり。project-hub-faults に「割当・終了・配達の応答喪失を再送してもCLIと表示結果を重複させない」。\n(2) 停止優先：あり。同ファイルに「停止は遅い同期を待たずCodeへ届き、停止後に取得済みの仕事を開始しない」。\n(3) 100窓照会：あり。同ファイルに「100窓の同時照会を共有し、無通信で24時間経過しても待ち行列を増やさない」。\n(4) 子窓監視：あり。child-process-monitor に「子窓の確認は起動枠を並列に読み、不明を停止済みと扱わない」。",
+      "作成": 1796519565.8281965,
+      "実行ID": "53fc7acb-51ef-423e-9612-321bcc41faa0",
+      "配達ID": "c9af070e-3a76-42b0-927a-d1a35654c6cd",
+      "配達済": true,
+      "質問": null,
+      "元会話": null,
+      "実行回数": 1,
+      "開始": 1796519566.134748
+    }
+  ],
+  "掲示": [],
+  "self": "5280611b-cca6-499d-acf5-1ef60cb13d67",
+  "enabled": true
+}

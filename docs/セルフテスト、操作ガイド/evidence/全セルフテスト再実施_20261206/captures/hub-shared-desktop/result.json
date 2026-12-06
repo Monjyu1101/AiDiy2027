@@ -1,0 +1,76 @@
+{
+  "initial": {
+    "title": "AiDiy HUB",
+    "bounds": {
+      "x": 468,
+      "y": 113,
+      "width": 601,
+      "height": 600
+    },
+    "text": "▽\nエージェントハブ\nAiDiy HUB\n📌\nプロジェクト: project-f1RPMp\n待機\nエージェント\n0 / 0 連携\n\n参加するエージェントが\nここに並びます。\n\n＋\n\nCode・Navi内蔵Codeを\n2つ以上開いて連携します。\n\n進行中\n0\n完了\n0\n要確認\n0\n依頼の進行\nすべて\n進行中\n要確認\nエージェントをつなぐ\n\nCode・Navi内蔵Codeを開いて、連携を始めましょう。\n\nTask / Team・Term・手作業の変更は検出できません。\n連携を開始\n全停止"
+  },
+  "snapshot": {
+    "ok": true,
+    "id": "4101dabc-d277-4ed0-b2fb-faf0d135c127",
+    "状態": "稼働",
+    "版": 88,
+    "共有": true,
+    "自動参加": true,
+    "起動中": true,
+    "生存": 1796518888.791839,
+    "窓": [
+      {
+        "id": "878b519c-0104-4052-af00-572103603aa3",
+        "有効": true,
+        "番号": 2,
+        "名称": "Code 2",
+        "種別": "code",
+        "provider": "codex_cli",
+        "model": "auto",
+        "会話ID": "bdb92781-24e8-41ea-b792-e2fca34d75a2",
+        "実行中": false,
+        "準備済": true
+      },
+      {
+        "id": "89dd464d-49d4-47d8-bf51-b3dec2896096",
+        "有効": true,
+        "番号": 1,
+        "名称": "Navi 1",
+        "種別": "navi-code",
+        "provider": "codex_cli",
+        "model": "auto",
+        "会話ID": "d76a2c6e-c010-4067-8540-899b6186f180",
+        "実行中": false,
+        "準備済": true
+      },
+      {
+        "id": "6598634d-f3c5-41b4-993f-8c9b331b4a20",
+        "有効": true,
+        "番号": 1,
+        "名称": "AIDE / Code 1",
+        "種別": "code",
+        "provider": "codex_cli",
+        "model": "auto",
+        "会話ID": "c9264461-405a-40da-89df-817c6f86e4eb",
+        "実行中": false,
+        "準備済": true
+      },
+      {
+        "id": "7fb12c9f-1af4-4635-94ea-acff41f9cdca",
+        "有効": true,
+        "番号": 1,
+        "名称": "AIDE / Navi 1",
+        "種別": "navi-code",
+        "provider": "",
+        "model": "",
+        "会話ID": "477afb39-5c66-4f70-8f77-3213354011ca",
+        "実行中": false,
+        "準備済": false
+      }
+    ],
+    "依頼": [],
+    "掲示": [],
+    "enabled": false
+  },
+  "project": "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\temp\\hub-shared-desktop\\project-f1RPMp"
+}

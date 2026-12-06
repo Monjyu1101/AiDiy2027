@@ -49,7 +49,7 @@ class ManagementIntegrationTests(unittest.IsolatedAsyncioTestCase):
                    AsyncExitStack=AsyncExitStack, FastAPI=FastAPI, MCPServer=MCPServer,
                    StreamableHTTPSessionManager=StreamableHTTPSessionManager,
                    tools_management=self.manager, MCP_MAP={},
-                   tools_hub_control=SimpleNamespace(auth_token=Mock(), service=Mock()),
+                   tools_agents_hub_control=SimpleNamespace(auth_token=Mock(), service=Mock()),
                    tools_decisions=SimpleNamespace(check_startup=AsyncMock(), register_tools=Mock()),
                    decisions=object(), mcp_dj=object(), logger=Mock(),
                    load_tools_settings=lambda: tools_settings.load_tools_settings(self.path),

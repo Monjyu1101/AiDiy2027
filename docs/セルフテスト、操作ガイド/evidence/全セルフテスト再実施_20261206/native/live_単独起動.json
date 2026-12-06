@@ -1,0 +1,21 @@
+{
+  "label": "live 単独起動",
+  "scale": 1.25,
+  "bounds": {
+    "x": 1096,
+    "y": 36,
+    "width": 482,
+    "height": 810
+  },
+  "rectangles": [
+    {
+      "x": 1096,
+      "y": 36,
+      "width": 482,
+      "height": 810
+    }
+  ],
+  "moves": 0,
+  "resizes": 0,
+  "setBounds": 0
+}

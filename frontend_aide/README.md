@@ -11,7 +11,7 @@ AIDE群全体は **Node.js 22.13 以降と npm** を使用してください。`
 
 - Vue 3はプロジェクトのnpm依存です。グローバルのVue CLIは不要です。共有画面・依存物の復旧は `python frontend_aide/_setup.py` を使います。
 - VS Codeは **Code / Liveの拡張配置時だけ** 必要です（`^1.106.0`）。CLI未導入では通常setupは単独画面だけを準備します。版数不足・版数不明は警告して従来の配置処理へ進み、`--extensions-only` も実際のCLI結果に従います。
-- Electronは各プロジェクトで宣言されたnpmパッケージと同版の本体を使います。AIDE / Term / Navi / Code / Live / Task / Team / Git / CPU は Web 起動にも対応します。**BrowserだけはElectron必須**で、viewerまたはhostに準備された本体を利用します。
+- Electronは各プロジェクトで宣言されたnpmパッケージと同版の本体を使います。AIDE / Term / Navi / Code / Live / Task / Team / Git / CPU は Web 起動にも対応します。**HUB / BrowserはElectron必須**で、viewerまたはhostに準備された本体を利用します。
 - cleanupにはNode.js・Electron・VS Codeの最低版チェックを追加しません。Code / Liveの拡張解除は従来どおりVS Code CLIで確認し、確認不能なら生成物を残して失敗を報告します。依存を直す前にcleanupする必要はありません。
 
 ## ソースの配置
@@ -19,7 +19,7 @@ AIDE群全体は **Node.js 22.13 以降と npm** を使用してください。`
 - `launch.mjs` / `server.mjs` / `desktop.cjs`: 共通起動・HTTPサーバー・Electronの入口。既存のコマンドと起動パスを維持します。
 - `デスクトップ/`: preload、ウィンドウ配置、プロジェクト別プロファイル、下書き受け渡し、ネイティブプレビュー。
 - `ファイル機能/`: AI検索、ファイル解析、履歴と記録保存。
-- `aidiy_term/`: Termの入口とPTY・端末プロセス。`aidiy_code/` / `aidiy_live/` / `aidiy_aide/` は各コマンドの入口です。
+- `aidiy_term/`: Termの入口とPTY・端末プロセス。`aidiy_code/` / `aidiy_live/` / `aidiy_aide/` / `aidiy_hub/` は各コマンドの入口です。
 - `src/`: 共通Vue画面。通常部品と機能内処理は `src/components/<日本語機能名>/`、独立ダイアログは `src/dialog/`。Task / Team は専用 bundle の機能内構成を維持。`host/`: Code / Live通信とVS Code拡張。`viewer/`: ファイルAPIと文書表示。
 - `aidiy_git/`: Git パネルとローカルサーバー。
 - `scripts/` / `checks/`: 開発用スクリプトとテスト。

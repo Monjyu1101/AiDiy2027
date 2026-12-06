@@ -11,7 +11,7 @@ const {source,render,component,dependency}=require('./ui-components.cjs');
 require('./ui-vue.cjs');
 const flush=async()=>{for(let i=0;i<20;i++)await Promise.resolve();await vue.nextTick();};
 const descendants=node=>[node,...node.children.flatMap(descendants)];
-const text=node=>node.text+node.children.map(text).join('');
+const text=node=>node.tag==='#comment'?'':node.text+node.children.map(text).join('');
 
 test('通常のCLIアイコンは確認なしで起動し、未導入は灰色（押せない）にして起動要求を送らない',async()=>{
  const {CLI状態を作成}=await import('../diag/ui/components/アプリ起動/CLI状態.mjs');

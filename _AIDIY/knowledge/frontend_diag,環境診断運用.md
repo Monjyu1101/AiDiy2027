@@ -503,3 +503,9 @@ Windows では Rust / llvm-mingw の排他に所有者 PID とプロセス開始
 のりしろは1文字（1em）幅で、本文色に黒14%を重ねます。高さ/幅が2/3未満なら左側、それ以外は上側に表示します。どちらも押した直後から移動でき、左側表示時は入力欄が帯に重ならない余白を設けます。
 
 タイトル・本文は、短いドラッグを文字選択として維持し、静止した0.5秒の長押しで移動マーカーを表示します。本文が短く textarea が縮んだ場合も、本文下や付箋余白の入力再開操作から同じ長押し移動を開始します。タイトル・ボタン・画像・のりしろ等は既存の操作を優先します。入力欄間のフォーカス切替で発生する要素のblurでは中止しません。窓自体のblur、ボタン解放、取消、スクロール、キー入力、IME開始では解除します。回帰試験は `checks/memo-longpress.check.mjs`、画面試験は `checks/memo-ui-browser.cjs`（検証用Electron指定）を使います。合成IPCの画面試験と実Windowsの窓移動確認は区別してください。
+
+### Vue 部品試験で実行時ライブラリを統一する
+
+`frontend_diag/node_modules` と `frontend_diag/ui/node_modules` の両方に Vue がある環境では、同じバージョンでも別の実行時ライブラリとして読み込まれます。Node の部品試験で一方の `watch` が他方の `ref` を監視すると、配布画面では起きない反映待ちの失敗が発生します。
+
+プロジェクトルートで `node --import ./frontend_diag/checks/ui-runtime.mjs --test <試験ファイル>` を使って、ESM / CommonJS の Vue を UI 側へ統一してください。対象は `frontend_diag/diag/ui` 配下の `.check.mjs` などです。これは Node 試験専用の解決フックであり、製品起動には追加しません。実画面試験と `node frontend_diag/ui/verify.mjs` の配布物照合も別途行います。

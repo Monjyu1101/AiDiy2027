@@ -1,0 +1,4693 @@
+[
+  {
+    "name": "aide-01",
+    "cwd": "frontend_aide",
+    "args": [
+      "node",
+      "--test",
+      "--test-concurrency=1",
+      "--test-timeout=90000",
+      "--test-reporter=tap",
+      "checks/ai-action-labels.test.mjs",
+      "checks/ai-search.test.mjs",
+      "checks/aide-identity.test.mjs",
+      "checks/aide-start-actions.test.mjs",
+      "checks/aidiy-git.test.mjs",
+      "checks/all-displays.test.mjs",
+      "checks/analysis-table-style.test.mjs",
+      "checks/auto-orbit.test.mjs",
+      "checks/avatar-launch.test.cjs",
+      "checks/avatar-menu.test.mjs",
+      "checks/browser-address.test.mjs",
+      "checks/browser-analysis-background.test.mjs",
+      "checks/browser-analysis-launch-ui.test.mjs",
+      "checks/browser-analysis-prompt.test.mjs",
+      "checks/browser-analysis-recovery.test.mjs",
+      "checks/browser-analysis-source.test.mjs",
+      "checks/browser-analysis-status.test.mjs",
+      "checks/browser-analysis-ui.test.mjs",
+      "checks/browser-analysis-window.test.mjs",
+      "checks/browser-analysis.test.mjs",
+      "checks/browser-capture-navigation.test.mjs",
+      "checks/browser-capture-ui.test.mjs",
+      "checks/browser-cdp.test.mjs",
+      "checks/browser-display-url.test.mjs",
+      "checks/browser-draft-style.test.mjs"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\ai-action-labels.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\ai-search.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\aide-identity.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\aide-start-actions.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\aidiy-git.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\all-displays.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\analysis-table-style.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\auto-orbit.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\avatar-launch.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\avatar-menu.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser-address.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser-analysis-background.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser-analysis-launch-ui.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser-analysis-prompt.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser-analysis-recovery.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser-analysis-source.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser-analysis-status.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser-analysis-ui.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser-analysis-window.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser-analysis.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser-capture-navigation.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser-capture-ui.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser-cdp.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser-display-url.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser-draft-style.test.mjs"
+    ],
+    "timeout": 900
+  },
+  {
+    "name": "aide-02",
+    "cwd": "frontend_aide",
+    "args": [
+      "node",
+      "--test",
+      "--test-concurrency=1",
+      "--test-timeout=90000",
+      "--test-reporter=tap",
+      "checks/browser-draft-window.test.mjs",
+      "checks/browser-draft.test.mjs",
+      "checks/browser-element-collector.test.mjs",
+      "checks/browser-element-link.test.mjs",
+      "checks/browser-element-tooltip.test.mjs",
+      "checks/browser-element-ui.test.mjs",
+      "checks/browser-fullscreen-state.test.mjs",
+      "checks/browser-glass-native.test.mjs",
+      "checks/browser-glass-renderer.test.mjs",
+      "checks/browser-header-style.test.mjs",
+      "checks/browser-integration-regressions.test.mjs",
+      "checks/browser-loading.test.mjs",
+      "checks/browser-size-motion.test.mjs",
+      "checks/browser-startup.test.mjs",
+      "checks/browser-tabs-native.test.mjs",
+      "checks/browser-tabs-ui.test.mjs",
+      "checks/browser-viewer-guidance.test.mjs",
+      "checks/browser-viewport.test.mjs",
+      "checks/browser-window-title.test.mjs",
+      "checks/browser.test.mjs",
+      "checks/chat-attachments.test.mjs",
+      "checks/child-process-monitor.test.cjs",
+      "checks/cli-launch.test.mjs",
+      "checks/cli-owner-launch.test.mjs",
+      "checks/cli-parallel-lifecycle.test.mjs"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser-draft-window.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser-draft.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser-element-collector.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser-element-link.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser-element-tooltip.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser-element-ui.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser-fullscreen-state.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser-glass-native.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser-glass-renderer.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser-header-style.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser-integration-regressions.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser-loading.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser-size-motion.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser-startup.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser-tabs-native.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser-tabs-ui.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser-viewer-guidance.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser-viewport.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser-window-title.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\browser.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\chat-attachments.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\child-process-monitor.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\cli-launch.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\cli-owner-launch.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\cli-parallel-lifecycle.test.mjs"
+    ],
+    "timeout": 900
+  },
+  {
+    "name": "aide-03",
+    "cwd": "frontend_aide",
+    "args": [
+      "node",
+      "--test",
+      "--test-concurrency=1",
+      "--test-timeout=90000",
+      "--test-reporter=tap",
+      "checks/cli-term.test.mjs",
+      "checks/code-drag.test.mjs",
+      "checks/code-file-attachments.test.mjs",
+      "checks/code-fold-tone.test.mjs",
+      "checks/code-handoff-label.test.mjs",
+      "checks/code-model-picker.test.mjs",
+      "checks/code-navigation-run.test.mjs",
+      "checks/code-navigation-server.test.mjs",
+      "checks/code-notification-ownership.test.mjs",
+      "checks/code-panel-toggle.test.mjs",
+      "checks/code-progress-motion.test.mjs",
+      "checks/code-transition-handoff.test.mjs",
+      "checks/code-window-title.test.mjs",
+      "checks/collapsed-status-bar.test.mjs",
+      "checks/collapsed-tone.test.mjs",
+      "checks/connection-bar-size.test.mjs",
+      "checks/connection-label.test.mjs",
+      "checks/content-fold-tone.test.mjs",
+      "checks/cpu-chart.test.mjs",
+      "checks/cpu-diagnostics.test.mjs",
+      "checks/cpu-icons.test.mjs",
+      "checks/cpu-launch-display.test.mjs",
+      "checks/cpu-metrics.test.mjs",
+      "checks/cpu-native-counter.test.cjs",
+      "checks/cpu-os-monitor.test.mjs"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\cli-term.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\code-drag.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\code-file-attachments.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\code-fold-tone.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\code-handoff-label.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\code-model-picker.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\code-navigation-run.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\code-navigation-server.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\code-notification-ownership.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\code-panel-toggle.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\code-progress-motion.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\code-transition-handoff.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\code-window-title.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\collapsed-status-bar.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\collapsed-tone.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\connection-bar-size.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\connection-label.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\content-fold-tone.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\cpu-chart.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\cpu-diagnostics.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\cpu-icons.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\cpu-launch-display.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\cpu-metrics.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\cpu-native-counter.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\cpu-os-monitor.test.mjs"
+    ],
+    "timeout": 900
+  },
+  {
+    "name": "aide-04",
+    "cwd": "frontend_aide",
+    "args": [
+      "node",
+      "--test",
+      "--test-concurrency=1",
+      "--test-timeout=90000",
+      "--test-reporter=tap",
+      "checks/cpu-panel.test.mjs",
+      "checks/cpu-runtime-probe.test.mjs",
+      "checks/cpu-server-discovery.test.mjs",
+      "checks/cpu-server.test.mjs",
+      "checks/cpu-systeminformation.test.cjs",
+      "checks/cpu-windows-command.test.mjs",
+      "checks/cpu-windows-process.test.mjs",
+      "checks/desktop-process.test.mjs",
+      "checks/desktop-session.test.mjs",
+      "checks/display-urls.test.mjs",
+      "checks/draft-handoff.test.mjs",
+      "checks/draft-target-registry.test.mjs",
+      "checks/draft-target-selection.test.mjs",
+      "checks/embedded-pin-size.test.mjs",
+      "checks/explorer-actions.test.mjs",
+      "checks/explorer-drag.test.mjs",
+      "checks/explorer-files.test.mjs",
+      "checks/explorer-navigation.test.mjs",
+      "checks/explorer-viewer-collapse.test.mjs",
+      "checks/file-actions.test.mjs",
+      "checks/file-analysis-monitor-ui.test.mjs",
+      "checks/file-analysis-parallel.test.mjs",
+      "checks/file-analysis-status.test.mjs",
+      "checks/file-analysis-summary.test.mjs",
+      "checks/file-analysis.test.mjs"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\cpu-panel.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\cpu-runtime-probe.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\cpu-server-discovery.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\cpu-server.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\cpu-systeminformation.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\cpu-windows-command.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\cpu-windows-process.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\desktop-process.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\desktop-session.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\display-urls.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\draft-handoff.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\draft-target-registry.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\draft-target-selection.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\embedded-pin-size.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\explorer-actions.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\explorer-drag.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\explorer-files.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\explorer-navigation.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\explorer-viewer-collapse.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\file-actions.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\file-analysis-monitor-ui.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\file-analysis-parallel.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\file-analysis-status.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\file-analysis-summary.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\file-analysis.test.mjs"
+    ],
+    "timeout": 900
+  },
+  {
+    "name": "aide-05",
+    "cwd": "frontend_aide",
+    "args": [
+      "node",
+      "--test",
+      "--test-concurrency=1",
+      "--test-timeout=90000",
+      "--test-reporter=tap",
+      "checks/file-dates.test.mjs",
+      "checks/file-history.test.mjs",
+      "checks/file-icons.test.mjs",
+      "checks/file-reference.test.mjs",
+      "checks/floating-dialog.test.mjs",
+      "checks/folder-monitor.test.mjs",
+      "checks/folder-pages.test.mjs",
+      "checks/hub-window-position.test.cjs",
+      "checks/layout-fold-renderer.test.mjs",
+      "checks/layout-motion.test.cjs",
+      "checks/layout-renderer.test.mjs",
+      "checks/layout-save.test.cjs",
+      "checks/live-file-attachments.test.mjs",
+      "checks/live-model-picker.test.mjs",
+      "checks/live-visibility.test.mjs",
+      "checks/local-cmd-launchers.test.mjs",
+      "checks/manual-drag.test.mjs",
+      "checks/markdown-pdf.test.mjs",
+      "checks/markdown-preview.test.mjs",
+      "checks/module-layout.test.mjs",
+      "checks/monaco.test.mjs",
+      "checks/monitoring.test.mjs",
+      "checks/native-preview-actions.test.mjs",
+      "checks/native-window-move.test.mjs",
+      "checks/navi-fold-tone.test.mjs"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\file-dates.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\file-history.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\file-icons.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\file-reference.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\floating-dialog.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\folder-monitor.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\folder-pages.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\hub-window-position.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\layout-fold-renderer.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\layout-motion.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\layout-renderer.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\layout-save.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\live-file-attachments.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\live-model-picker.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\live-visibility.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\local-cmd-launchers.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\manual-drag.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\markdown-pdf.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\markdown-preview.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\module-layout.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\monaco.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\monitoring.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\native-preview-actions.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\native-window-move.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\navi-fold-tone.test.mjs"
+    ],
+    "timeout": 900
+  },
+  {
+    "name": "aide-06",
+    "cwd": "frontend_aide",
+    "args": [
+      "node",
+      "--test",
+      "--test-concurrency=1",
+      "--test-timeout=90000",
+      "--test-reporter=tap",
+      "checks/navigation-aquarium3d.test.mjs",
+      "checks/navigation-autopilot-ui.test.mjs",
+      "checks/navigation-autopilot.test.mjs",
+      "checks/navigation-browser-collapse.test.mjs",
+      "checks/navigation-button-input.test.mjs",
+      "checks/navigation-cancel-ui.test.mjs",
+      "checks/navigation-cancel.test.mjs",
+      "checks/navigation-clock.test.mjs",
+      "checks/navigation-code-host.test.mjs",
+      "checks/navigation-code-window.test.cjs",
+      "checks/navigation-cruise-title.test.cjs",
+      "checks/navigation-draft.test.mjs",
+      "checks/navigation-embedded-draft.test.mjs",
+      "checks/navigation-kaleidoscope.test.mjs",
+      "checks/navigation-launch-size.test.mjs",
+      "checks/navigation-layout.test.mjs",
+      "checks/navigation-maze-ui.test.mjs",
+      "checks/navigation-maze.test.mjs",
+      "checks/navigation-message.test.mjs",
+      "checks/navigation-origami.test.mjs",
+      "checks/navigation-parity.test.mjs",
+      "checks/navigation-popup-size.test.mjs",
+      "checks/navigation-recovery.test.mjs",
+      "checks/navigation-request.test.mjs",
+      "checks/navigation-retry-ui.test.mjs"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\navigation-aquarium3d.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\navigation-autopilot-ui.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\navigation-autopilot.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\navigation-browser-collapse.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\navigation-button-input.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\navigation-cancel-ui.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\navigation-cancel.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\navigation-clock.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\navigation-code-host.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\navigation-code-window.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\navigation-cruise-title.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\navigation-draft.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\navigation-embedded-draft.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\navigation-kaleidoscope.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\navigation-launch-size.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\navigation-layout.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\navigation-maze-ui.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\navigation-maze.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\navigation-message.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\navigation-origami.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\navigation-parity.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\navigation-popup-size.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\navigation-recovery.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\navigation-request.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\navigation-retry-ui.test.mjs"
+    ],
+    "timeout": 900
+  },
+  {
+    "name": "aide-07",
+    "cwd": "frontend_aide",
+    "args": [
+      "node",
+      "--test",
+      "--test-concurrency=1",
+      "--test-timeout=90000",
+      "--test-reporter=tap",
+      "checks/navigation-retry.test.mjs",
+      "checks/navigation-scene-menu.test.mjs",
+      "checks/navigation-scene-picker.test.mjs",
+      "checks/navigation-scenery.test.mjs",
+      "checks/navigation-size.test.cjs",
+      "checks/navigation-sound.test.mjs",
+      "checks/navigation-standalone.test.mjs",
+      "checks/navigation.test.mjs",
+      "checks/orbit-guide.test.mjs",
+      "checks/panel-black-base.test.mjs",
+      "checks/panel-collapse.test.cjs",
+      "checks/panel-lifecycle.test.mjs",
+      "checks/panel-perimeter.test.mjs",
+      "checks/panel-recovery.test.mjs",
+      "checks/panel-windows.test.mjs",
+      "checks/preview-actions.test.mjs",
+      "checks/private-storage.test.mjs",
+      "checks/project-hub-faults.test.cjs",
+      "checks/project-hub-navigation.test.cjs",
+      "checks/project-hub-shared.test.cjs",
+      "checks/project-hub.test.cjs",
+      "checks/project-instance.test.mjs",
+      "checks/project-storage.test.mjs",
+      "checks/protected-ai-input.test.mjs",
+      "checks/registered-html.test.mjs"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\navigation-retry.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\navigation-scene-menu.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\navigation-scene-picker.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\navigation-scenery.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\navigation-size.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\navigation-sound.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\navigation-standalone.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\navigation.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\orbit-guide.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\panel-black-base.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\panel-collapse.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\panel-lifecycle.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\panel-perimeter.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\panel-recovery.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\panel-windows.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\preview-actions.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\private-storage.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\project-hub-faults.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\project-hub-navigation.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\project-hub-shared.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\project-hub.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\project-instance.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\project-storage.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\protected-ai-input.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\registered-html.test.mjs"
+    ],
+    "timeout": 900
+  },
+  {
+    "name": "aide-08",
+    "cwd": "frontend_aide",
+    "args": [
+      "node",
+      "--test",
+      "--test-concurrency=1",
+      "--test-timeout=90000",
+      "--test-reporter=tap",
+      "checks/route-expansion.test.mjs",
+      "checks/route-records.test.mjs",
+      "checks/route-tree.test.mjs",
+      "checks/runtime.test.mjs",
+      "checks/search-route-records.test.mjs",
+      "checks/shell-history.test.mjs",
+      "checks/space-mode.test.mjs",
+      "checks/standalone-browser-desktop.test.mjs",
+      "checks/standalone-browser-server.test.mjs",
+      "checks/star-depth.test.mjs",
+      "checks/task-login-feedback.test.mjs",
+      "checks/task-session.test.mjs",
+      "checks/task-team-icons.test.mjs",
+      "checks/task-team-launchers.test.mjs",
+      "checks/task-windows.test.mjs",
+      "checks/taskteam-auth-expiry.test.mjs",
+      "checks/taskteam-project.test.mjs",
+      "checks/taskteam-proxy.test.mjs",
+      "checks/taskteam-root.test.mjs",
+      "checks/taskteam-server.test.mjs",
+      "checks/taskteam-ui.test.mjs",
+      "checks/term-encoding.test.mjs",
+      "checks/term-enter-pty.test.mjs",
+      "checks/term-focus.test.mjs",
+      "checks/term-fold-tone.test.mjs"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\route-expansion.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\route-records.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\route-tree.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\runtime.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\search-route-records.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\shell-history.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\space-mode.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\standalone-browser-desktop.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\standalone-browser-server.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\star-depth.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\task-login-feedback.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\task-session.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\task-team-icons.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\task-team-launchers.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\task-windows.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\taskteam-auth-expiry.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\taskteam-project.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\taskteam-proxy.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\taskteam-root.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\taskteam-server.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\taskteam-ui.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\term-encoding.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\term-enter-pty.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\term-focus.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\term-fold-tone.test.mjs"
+    ],
+    "timeout": 900
+  },
+  {
+    "name": "aide-09",
+    "cwd": "frontend_aide",
+    "args": [
+      "node",
+      "--test",
+      "--test-concurrency=1",
+      "--test-timeout=90000",
+      "--test-reporter=tap",
+      "checks/term-font.test.mjs",
+      "checks/term-icon-title.test.mjs",
+      "checks/term-ime.test.mjs",
+      "checks/term-keyboard.test.mjs",
+      "checks/term-size.test.mjs",
+      "checks/term-window-title.test.mjs",
+      "checks/term.test.mjs",
+      "checks/titlebar-theme.test.mjs",
+      "checks/transport-limits.test.mjs",
+      "checks/update-marks.test.mjs",
+      "checks/viewer-browse.test.mjs",
+      "checks/viewer-idle.test.mjs",
+      "checks/viewer-title-label.test.mjs",
+      "checks/vr-panel-placement.test.mjs",
+      "checks/vr-panel-stacking.test.mjs",
+      "checks/warp-camera.test.mjs",
+      "checks/warp-framing.test.mjs",
+      "checks/window-layout.test.mjs",
+      "checks/window-opening.test.mjs",
+      "checks/window-pin-renderer.test.mjs",
+      "checks/window-pin.test.mjs",
+      "checks/workflow-components.test.mjs"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\term-font.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\term-icon-title.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\term-ime.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\term-keyboard.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\term-size.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\term-window-title.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\term.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\titlebar-theme.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\transport-limits.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\update-marks.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\viewer-browse.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\viewer-idle.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\viewer-title-label.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\vr-panel-placement.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\vr-panel-stacking.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\warp-camera.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\warp-framing.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\window-layout.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\window-opening.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\window-pin-renderer.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\window-pin.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\checks\\workflow-components.test.mjs"
+    ],
+    "timeout": 900
+  },
+  {
+    "name": "diag-01",
+    "cwd": ".",
+    "args": [
+      "node",
+      "--test",
+      "--test-concurrency=1",
+      "--test-timeout=90000",
+      "--test-reporter=tap",
+      "frontend_diag/checks/ai-settings-api.check.mjs",
+      "frontend_diag/checks/ai-settings-form.check.cjs",
+      "frontend_diag/checks/ai-settings-scroll.check.cjs",
+      "frontend_diag/checks/ai-settings-state.check.cjs",
+      "frontend_diag/checks/aidiy-icon-ownership.check.mjs",
+      "frontend_diag/checks/antigravity-models.check.mjs",
+      "frontend_diag/checks/app-backend-state.check.mjs",
+      "frontend_diag/checks/app-launch-state.check.mjs",
+      "frontend_diag/checks/app-launch.check.mjs",
+      "frontend_diag/checks/auth-session.check.mjs",
+      "frontend_diag/checks/browser-launcher.check.mjs",
+      "frontend_diag/checks/bundled-models.check.mjs",
+      "frontend_diag/checks/channel-icons.check.mjs",
+      "frontend_diag/checks/channel-launcher-visibility.check.mjs",
+      "frontend_diag/checks/chat-fallback.check.mjs",
+      "frontend_diag/checks/cli-launch-state.check.mjs",
+      "frontend_diag/checks/cli-launch.check.mjs",
+      "frontend_diag/checks/cli-model-availability.check.mjs",
+      "frontend_diag/checks/close-confirm.check.cjs",
+      "frontend_diag/checks/codex-info.check.mjs",
+      "frontend_diag/checks/collapsed-display-mode.check.mjs",
+      "frontend_diag/checks/collapsed-tone.check.mjs",
+      "frontend_diag/checks/compact-tabs.check.cjs",
+      "frontend_diag/checks/config-file.check.mjs",
+      "frontend_diag/checks/decision-errors.check.mjs"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\ai-settings-api.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\ai-settings-form.check.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\ai-settings-scroll.check.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\ai-settings-state.check.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\aidiy-icon-ownership.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\antigravity-models.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\app-backend-state.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\app-launch-state.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\app-launch.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\auth-session.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\browser-launcher.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\bundled-models.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\channel-icons.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\channel-launcher-visibility.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\chat-fallback.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\cli-launch-state.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\cli-launch.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\cli-model-availability.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\close-confirm.check.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\codex-info.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\collapsed-display-mode.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\collapsed-tone.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\compact-tabs.check.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\config-file.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\decision-errors.check.mjs"
+    ],
+    "timeout": 900
+  },
+  {
+    "name": "diag-02",
+    "cwd": ".",
+    "args": [
+      "node",
+      "--test",
+      "--test-concurrency=1",
+      "--test-timeout=90000",
+      "--test-reporter=tap",
+      "frontend_diag/checks/decision-sdk.check.mjs",
+      "frontend_diag/checks/decision-trials.check.mjs",
+      "frontend_diag/checks/decisions-info.check.mjs",
+      "frontend_diag/checks/desktop-log.check.mjs",
+      "frontend_diag/checks/desktop.check.mjs",
+      "frontend_diag/checks/display-anchor.check.cjs",
+      "frontend_diag/checks/environment-proxy.check.mjs",
+      "frontend_diag/checks/feature-names.check.cjs",
+      "frontend_diag/checks/full-launch-controls.check.cjs",
+      "frontend_diag/checks/git-launcher.check.cjs",
+      "frontend_diag/checks/headless.check.mjs",
+      "frontend_diag/checks/hermes-info.check.mjs",
+      "frontend_diag/checks/icon-band-palette.check.mjs",
+      "frontend_diag/checks/icon-drag.check.mjs",
+      "frontend_diag/checks/icon-menu.check.cjs",
+      "frontend_diag/checks/individual-parallel.check.mjs",
+      "frontend_diag/checks/install-antigravity.check.mjs",
+      "frontend_diag/checks/install-codex-compile.check.mjs",
+      "frontend_diag/checks/install-desktop-apps.check.mjs",
+      "frontend_diag/checks/install-extended.check.mjs",
+      "frontend_diag/checks/install-feature.check.cjs",
+      "frontend_diag/checks/install-grok.check.mjs",
+      "frontend_diag/checks/install-individual.check.mjs",
+      "frontend_diag/checks/install-manager-api.check.mjs",
+      "frontend_diag/checks/install-manager.check.mjs"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\decision-sdk.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\decision-trials.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\decisions-info.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\desktop-log.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\desktop.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\display-anchor.check.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\environment-proxy.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\feature-names.check.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\full-launch-controls.check.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\git-launcher.check.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\headless.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\hermes-info.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\icon-band-palette.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\icon-drag.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\icon-menu.check.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\individual-parallel.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\install-antigravity.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\install-codex-compile.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\install-desktop-apps.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\install-extended.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\install-feature.check.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\install-grok.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\install-individual.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\install-manager-api.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\install-manager.check.mjs"
+    ],
+    "timeout": 900
+  },
+  {
+    "name": "diag-03",
+    "cwd": ".",
+    "args": [
+      "node",
+      "--test",
+      "--test-concurrency=1",
+      "--test-timeout=90000",
+      "--test-reporter=tap",
+      "frontend_diag/checks/install-persist.check.mjs",
+      "frontend_diag/checks/install-process-state.check.mjs",
+      "frontend_diag/checks/install-rust.check.mjs",
+      "frontend_diag/checks/install-winget.check.mjs",
+      "frontend_diag/checks/key-features.check.cjs",
+      "frontend_diag/checks/key-queue-ui.check.mjs",
+      "frontend_diag/checks/key-status.check.mjs",
+      "frontend_diag/checks/launch-motion.check.mjs",
+      "frontend_diag/checks/launcher.check.mjs",
+      "frontend_diag/checks/layout.check.mjs",
+      "frontend_diag/checks/lifecycle.check.mjs",
+      "frontend_diag/checks/live-fallback.check.mjs",
+      "frontend_diag/checks/manual-models.check.mjs",
+      "frontend_diag/checks/memo-api.check.mjs",
+      "frontend_diag/checks/memo-autosave.check.mjs",
+      "frontend_diag/checks/memo-browser.check.mjs",
+      "frontend_diag/checks/memo-deadline.check.mjs",
+      "frontend_diag/checks/memo-editor.check.mjs",
+      "frontend_diag/checks/memo-icon.check.mjs",
+      "frontend_diag/checks/memo-image-storage.check.mjs",
+      "frontend_diag/checks/memo-launcher.check.mjs",
+      "frontend_diag/checks/memo-longpress.check.mjs",
+      "frontend_diag/checks/memo-standalone-api.check.mjs",
+      "frontend_diag/checks/memo-storage.check.mjs",
+      "frontend_diag/checks/memo-target.check.mjs"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\install-persist.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\install-process-state.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\install-rust.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\install-winget.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\key-features.check.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\key-queue-ui.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\key-status.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\launch-motion.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\launcher.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\layout.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\lifecycle.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\live-fallback.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\manual-models.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\memo-api.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\memo-autosave.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\memo-browser.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\memo-deadline.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\memo-editor.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\memo-icon.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\memo-image-storage.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\memo-launcher.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\memo-longpress.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\memo-standalone-api.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\memo-storage.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\memo-target.check.mjs"
+    ],
+    "timeout": 900
+  },
+  {
+    "name": "diag-04",
+    "cwd": ".",
+    "args": [
+      "node",
+      "--test",
+      "--test-concurrency=1",
+      "--test-timeout=90000",
+      "--test-reporter=tap",
+      "frontend_diag/checks/memo-window.check.cjs",
+      "frontend_diag/checks/micro-project.check.cjs",
+      "frontend_diag/checks/micro-window.check.mjs",
+      "frontend_diag/checks/mini-cli-ui.check.cjs",
+      "frontend_diag/checks/mini-icon-track.check.cjs",
+      "frontend_diag/checks/mini-titlebar.check.cjs",
+      "frontend_diag/checks/model-catalog.check.mjs",
+      "frontend_diag/checks/model-http.check.mjs",
+      "frontend_diag/checks/model-parity.check.mjs",
+      "frontend_diag/checks/model-probe.check.mjs",
+      "frontend_diag/checks/model-queue.check.mjs",
+      "frontend_diag/checks/model-trial-audio.check.mjs",
+      "frontend_diag/checks/model-trials-api.check.mjs",
+      "frontend_diag/checks/model-trials-sdk.check.mjs",
+      "frontend_diag/checks/model-trials.check.mjs",
+      "frontend_diag/checks/models-62.check.mjs",
+      "frontend_diag/checks/models-info.check.mjs",
+      "frontend_diag/checks/navi-models.check.mjs",
+      "frontend_diag/checks/node-only-startup.check.mjs",
+      "frontend_diag/checks/normal-size.check.cjs",
+      "frontend_diag/checks/normal-title.check.cjs",
+      "frontend_diag/checks/oauth-fallback.check.mjs",
+      "frontend_diag/checks/oauth.check.mjs",
+      "frontend_diag/checks/openrt-free.check.mjs",
+      "frontend_diag/checks/panel-palette.check.cjs"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\memo-window.check.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\micro-project.check.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\micro-window.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\mini-cli-ui.check.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\mini-icon-track.check.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\mini-titlebar.check.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\model-catalog.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\model-http.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\model-parity.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\model-probe.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\model-queue.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\model-trial-audio.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\model-trials-api.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\model-trials-sdk.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\model-trials.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\models-62.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\models-info.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\navi-models.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\node-only-startup.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\normal-size.check.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\normal-title.check.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\oauth-fallback.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\oauth.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\openrt-free.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\panel-palette.check.cjs"
+    ],
+    "timeout": 900
+  },
+  {
+    "name": "diag-05",
+    "cwd": ".",
+    "args": [
+      "node",
+      "--test",
+      "--test-concurrency=1",
+      "--test-timeout=90000",
+      "--test-reporter=tap",
+      "frontend_diag/checks/pi-info.check.mjs",
+      "frontend_diag/checks/port-status.check.mjs",
+      "frontend_diag/checks/prediction-routes.check.mjs",
+      "frontend_diag/checks/prediction-trials.check.mjs",
+      "frontend_diag/checks/previous-results.check.mjs",
+      "frontend_diag/checks/probes.check.mjs",
+      "frontend_diag/checks/process-lock.check.mjs",
+      "frontend_diag/checks/public-models.check.mjs",
+      "frontend_diag/checks/runtime-storage.check.mjs",
+      "frontend_diag/checks/rust-remove.check.mjs",
+      "frontend_diag/checks/security-version.check.mjs",
+      "frontend_diag/checks/server-status-bar.check.mjs",
+      "frontend_diag/checks/server.check.mjs",
+      "frontend_diag/checks/settings-model-row.check.cjs",
+      "frontend_diag/checks/single-test-buttons.check.cjs",
+      "frontend_diag/checks/size-transition.check.cjs",
+      "frontend_diag/checks/slack-integration-ui.check.mjs",
+      "frontend_diag/checks/slack-launcher.check.mjs",
+      "frontend_diag/checks/standard-launch-rows.check.cjs",
+      "frontend_diag/checks/start-auto-navigation.check.mjs",
+      "frontend_diag/checks/start-bulk-state.check.mjs",
+      "frontend_diag/checks/start-follow.check.mjs",
+      "frontend_diag/checks/start-manager.check.mjs",
+      "frontend_diag/checks/start-mini.check.mjs",
+      "frontend_diag/checks/start-performance.check.mjs"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\pi-info.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\port-status.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\prediction-routes.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\prediction-trials.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\previous-results.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\probes.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\process-lock.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\public-models.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\runtime-storage.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\rust-remove.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\security-version.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\server-status-bar.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\server.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\settings-model-row.check.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\single-test-buttons.check.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\size-transition.check.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\slack-integration-ui.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\slack-launcher.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\standard-launch-rows.check.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\start-auto-navigation.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\start-bulk-state.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\start-follow.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\start-manager.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\start-mini.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\start-performance.check.mjs"
+    ],
+    "timeout": 900
+  },
+  {
+    "name": "diag-06",
+    "cwd": ".",
+    "args": [
+      "node",
+      "--test",
+      "--test-concurrency=1",
+      "--test-timeout=90000",
+      "--test-reporter=tap",
+      "frontend_diag/checks/start-progress.check.mjs",
+      "frontend_diag/checks/startup.check.mjs",
+      "frontend_diag/checks/status-badge.check.cjs",
+      "frontend_diag/checks/statusbar.check.cjs",
+      "frontend_diag/checks/taskteam-app-launch.check.mjs",
+      "frontend_diag/checks/tools-backup-run.check.mjs",
+      "frontend_diag/checks/tools-layout.check.cjs",
+      "frontend_diag/checks/tools-panel.check.cjs",
+      "frontend_diag/checks/tools-representative.check.mjs",
+      "frontend_diag/checks/tools-route.check.mjs",
+      "frontend_diag/checks/tools-settings-api.check.mjs",
+      "frontend_diag/checks/tools-status.check.mjs",
+      "frontend_diag/checks/tools-ui.check.mjs",
+      "frontend_diag/checks/transport-caps.check.mjs",
+      "frontend_diag/checks/ui.check.cjs",
+      "frontend_diag/checks/uninstalled-cli-trials.check.mjs",
+      "frontend_diag/checks/voices-info.check.mjs",
+      "frontend_diag/checks/vscode-launch.check.mjs",
+      "frontend_diag/checks/web-browser.check.mjs",
+      "frontend_diag/checks/windows-version.check.mjs"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\start-progress.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\startup.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\status-badge.check.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\statusbar.check.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\taskteam-app-launch.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\tools-backup-run.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\tools-layout.check.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\tools-panel.check.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\tools-representative.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\tools-route.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\tools-settings-api.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\tools-status.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\tools-ui.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\transport-caps.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\ui.check.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\uninstalled-cli-trials.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\voices-info.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\vscode-launch.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\web-browser.check.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\windows-version.check.mjs"
+    ],
+    "timeout": 900
+  },
+  {
+    "name": "avatar-01",
+    "cwd": "frontend_avatar",
+    "args": [
+      "node",
+      "--test",
+      "--test-concurrency=1",
+      "--test-timeout=90000",
+      "--test-reporter=tap",
+      "checks/ai-settings-models.test.cjs",
+      "checks/ai-settings-popup.test.cjs",
+      "checks/aide-layout.test.cjs",
+      "checks/alone-renderer.test.cjs",
+      "checks/alone-transport.test.cjs",
+      "checks/alone-websocket.test.cjs",
+      "checks/audio-connection.test.cjs",
+      "checks/browser-auth.test.cjs",
+      "checks/browser-http-auth.test.cjs",
+      "checks/chat-history-reconnect.test.cjs",
+      "checks/dev-start.test.cjs",
+      "checks/macos-menu.test.cjs",
+      "checks/panel-border.test.cjs",
+      "checks/panel-close.test.cjs",
+      "checks/project-profile.test.cjs",
+      "checks/task-team-removal.test.cjs",
+      "checks/websocket-handshake.test.cjs",
+      "checks/window-opening.test.cjs",
+      "checks/window-pin.test.cjs",
+      "checks/xeyes-cpu.test.cjs"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_avatar\\checks\\ai-settings-models.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_avatar\\checks\\ai-settings-popup.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_avatar\\checks\\aide-layout.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_avatar\\checks\\alone-renderer.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_avatar\\checks\\alone-transport.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_avatar\\checks\\alone-websocket.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_avatar\\checks\\audio-connection.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_avatar\\checks\\browser-auth.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_avatar\\checks\\browser-http-auth.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_avatar\\checks\\chat-history-reconnect.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_avatar\\checks\\dev-start.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_avatar\\checks\\macos-menu.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_avatar\\checks\\panel-border.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_avatar\\checks\\panel-close.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_avatar\\checks\\project-profile.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_avatar\\checks\\task-team-removal.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_avatar\\checks\\websocket-handshake.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_avatar\\checks\\window-opening.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_avatar\\checks\\window-pin.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_avatar\\checks\\xeyes-cpu.test.cjs"
+    ],
+    "timeout": 900
+  },
+  {
+    "name": "web-01",
+    "cwd": "frontend_web",
+    "args": [
+      "node",
+      "--test",
+      "--test-concurrency=1",
+      "--test-timeout=90000",
+      "--test-reporter=tap",
+      "checks/diary-date-range.test.mjs",
+      "checks/edit-return-url.test.mjs",
+      "checks/standalone-task-team.test.mjs"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_web\\checks\\diary-date-range.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_web\\checks\\edit-return-url.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_web\\checks\\standalone-task-team.test.mjs"
+    ],
+    "timeout": 900
+  },
+  {
+    "name": "scripts-node-01",
+    "cwd": ".",
+    "args": [
+      "node",
+      "--test",
+      "--test-concurrency=1",
+      "--test-timeout=90000",
+      "--test-reporter=tap",
+      "scripts/checks/antigravity-install.test.mjs",
+      "scripts/checks/decision-settings.test.cjs",
+      "scripts/checks/electron-console.test.cjs",
+      "scripts/checks/electron-renderer-layout.test.cjs",
+      "scripts/checks/local-git-exclusions.test.mjs",
+      "scripts/checks/muse-launch.test.mjs"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\antigravity-install.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\decision-settings.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\electron-console.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\electron-renderer-layout.test.cjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\local-git-exclusions.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\muse-launch.test.mjs"
+    ],
+    "timeout": 900
+  },
+  {
+    "name": "hermes-node-01",
+    "cwd": "command_hermes",
+    "args": [
+      "node",
+      "--test",
+      "--test-concurrency=1",
+      "--test-timeout=90000",
+      "--test-reporter=tap",
+      "checks/node-body-limits.test.mjs"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_hermes\\checks\\node-body-limits.test.mjs"
+    ],
+    "timeout": 900
+  },
+  {
+    "name": "pi-01",
+    "cwd": "command_pi",
+    "args": [
+      "node",
+      "--import",
+      "./packages/coding-agent/src/experimental/source-resolver.ts",
+      "--test",
+      "--test-concurrency=1",
+      "--test-timeout=90000",
+      "--test-reporter=tap",
+      "aidiy/aidiy-grok.test.ts",
+      "aidiy/aidiy-model-order.test.ts",
+      "aidiy/aidiy-security.test.ts",
+      "scripts/aidiy-cli-stream.test.mjs",
+      "scripts/aidiy-footer.test.mjs",
+      "scripts/aidiy-ime-cursor.test.mjs",
+      "scripts/aidiy-layout.test.mjs",
+      "scripts/aidiy-mode.test.mjs",
+      "scripts/aidiy-model-notice.test.mjs",
+      "scripts/aidiy-model-selector.test.mjs",
+      "scripts/aidiy-node-search.test.mjs",
+      "scripts/aidiy-openai-auth.test.mjs",
+      "scripts/aidiy-self-update.test.mjs",
+      "scripts/aidiy-stdin-replies.test.mjs",
+      "scripts/check-pinned-deps.test.mjs",
+      "scripts/check-released-changelogs.test.mjs",
+      "scripts/check-runtime-deps.test.mjs",
+      "scripts/coding-agent-smoke.test.mjs",
+      "scripts/local-package-install.test.mjs",
+      "scripts/package-artifact-cli.test.mjs",
+      "scripts/package-artifacts.test.mjs",
+      "scripts/package-files.test.mjs",
+      "scripts/preview-packages.test.mjs",
+      "scripts/publish-model-catalog.test.mjs",
+      "scripts/publish-release-announcement.test.mjs"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_pi\\aidiy\\aidiy-grok.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_pi\\aidiy\\aidiy-model-order.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_pi\\aidiy\\aidiy-security.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_pi\\scripts\\aidiy-cli-stream.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_pi\\scripts\\aidiy-footer.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_pi\\scripts\\aidiy-ime-cursor.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_pi\\scripts\\aidiy-layout.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_pi\\scripts\\aidiy-mode.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_pi\\scripts\\aidiy-model-notice.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_pi\\scripts\\aidiy-model-selector.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_pi\\scripts\\aidiy-node-search.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_pi\\scripts\\aidiy-openai-auth.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_pi\\scripts\\aidiy-self-update.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_pi\\scripts\\aidiy-stdin-replies.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_pi\\scripts\\check-pinned-deps.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_pi\\scripts\\check-released-changelogs.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_pi\\scripts\\check-runtime-deps.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_pi\\scripts\\coding-agent-smoke.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_pi\\scripts\\local-package-install.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_pi\\scripts\\package-artifact-cli.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_pi\\scripts\\package-artifacts.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_pi\\scripts\\package-files.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_pi\\scripts\\preview-packages.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_pi\\scripts\\publish-model-catalog.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_pi\\scripts\\publish-release-announcement.test.mjs"
+    ],
+    "timeout": 900
+  },
+  {
+    "name": "pi-02",
+    "cwd": "command_pi",
+    "args": [
+      "node",
+      "--import",
+      "./packages/coding-agent/src/experimental/source-resolver.ts",
+      "--test",
+      "--test-concurrency=1",
+      "--test-timeout=90000",
+      "--test-reporter=tap",
+      "scripts/release-packages.test.mjs",
+      "scripts/sync-versions.test.mjs",
+      "scripts/update-model-catalog-pin.test.mjs"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_pi\\scripts\\release-packages.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_pi\\scripts\\sync-versions.test.mjs",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_pi\\scripts\\update-model-catalog-pin.test.mjs"
+    ],
+    "timeout": 900
+  },
+  {
+    "name": "discord-01",
+    "cwd": "frontend_channels/discord",
+    "args": [
+      "node",
+      "--import",
+      "tsx",
+      "--test",
+      "--test-concurrency=1",
+      "--test-timeout=90000",
+      "--test-reporter=tap",
+      "checks/audio.test.ts",
+      "checks/bot.test.ts",
+      "checks/code.test.ts",
+      "checks/commands.test.ts",
+      "checks/config.test.ts",
+      "checks/connection-error.test.ts",
+      "checks/desktop.test.ts",
+      "checks/discord-icon.test.ts",
+      "checks/hermes-model.test.ts",
+      "checks/internal-auth.test.ts",
+      "checks/launch-restart.test.ts",
+      "checks/launch.test.ts",
+      "checks/layout.test.ts",
+      "checks/live-catalog.test.ts",
+      "checks/live.test.ts",
+      "checks/lock.test.ts",
+      "checks/model-info.test.ts",
+      "checks/network.test.ts",
+      "checks/panel-manifest.test.ts",
+      "checks/panel-vue.test.ts",
+      "checks/panel.test.ts",
+      "checks/project-settings.test.ts",
+      "checks/titlebar.test.ts",
+      "checks/transport-limits.test.ts",
+      "checks/web-server.test.ts"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\discord\\checks\\audio.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\discord\\checks\\bot.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\discord\\checks\\code.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\discord\\checks\\commands.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\discord\\checks\\config.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\discord\\checks\\connection-error.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\discord\\checks\\desktop.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\discord\\checks\\discord-icon.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\discord\\checks\\hermes-model.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\discord\\checks\\internal-auth.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\discord\\checks\\launch-restart.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\discord\\checks\\launch.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\discord\\checks\\layout.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\discord\\checks\\live-catalog.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\discord\\checks\\live.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\discord\\checks\\lock.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\discord\\checks\\model-info.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\discord\\checks\\network.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\discord\\checks\\panel-manifest.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\discord\\checks\\panel-vue.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\discord\\checks\\panel.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\discord\\checks\\project-settings.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\discord\\checks\\titlebar.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\discord\\checks\\transport-limits.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\discord\\checks\\web-server.test.ts"
+    ],
+    "timeout": 900
+  },
+  {
+    "name": "slack-01",
+    "cwd": "frontend_channels/slack",
+    "args": [
+      "node",
+      "--import",
+      "tsx",
+      "--test",
+      "--test-concurrency=1",
+      "--test-timeout=90000",
+      "--test-reporter=tap",
+      "checks/bot.test.ts",
+      "checks/code.test.ts",
+      "checks/commands.test.ts",
+      "checks/config.test.ts",
+      "checks/desktop.test.ts",
+      "checks/hermes-model.test.ts",
+      "checks/internal-auth.test.ts",
+      "checks/launch-restart.test.ts",
+      "checks/launch.test.ts",
+      "checks/layout.test.ts",
+      "checks/model-info.test.ts",
+      "checks/network.test.ts",
+      "checks/panel-manifest.test.ts",
+      "checks/panel-vue.test.ts",
+      "checks/panel.test.ts",
+      "checks/project-settings.test.ts",
+      "checks/slack-icon.test.ts",
+      "checks/titlebar.test.ts",
+      "checks/transport-limits.test.ts",
+      "checks/web-server.test.ts"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\slack\\checks\\bot.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\slack\\checks\\code.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\slack\\checks\\commands.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\slack\\checks\\config.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\slack\\checks\\desktop.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\slack\\checks\\hermes-model.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\slack\\checks\\internal-auth.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\slack\\checks\\launch-restart.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\slack\\checks\\launch.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\slack\\checks\\layout.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\slack\\checks\\model-info.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\slack\\checks\\network.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\slack\\checks\\panel-manifest.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\slack\\checks\\panel-vue.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\slack\\checks\\panel.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\slack\\checks\\project-settings.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\slack\\checks\\slack-icon.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\slack\\checks\\titlebar.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\slack\\checks\\transport-limits.test.ts",
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\slack\\checks\\web-server.test.ts"
+    ],
+    "timeout": 900
+  },
+  {
+    "name": "backend_server-test_aidiy_security",
+    "cwd": "backend_server",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_aidiy_security.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\checks\\test_aidiy_security.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_server-test_aidiy_security_payload",
+    "cwd": "backend_server",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_aidiy_security_payload.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\checks\\test_aidiy_security_payload.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_server-test_auth_keyring",
+    "cwd": "backend_server",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_auth_keyring.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\checks\\test_auth_keyring.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_server-test_avatar_session_shutdown",
+    "cwd": "backend_server",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_avatar_session_shutdown.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\checks\\test_avatar_session_shutdown.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_server-test_backup_local",
+    "cwd": "backend_server",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_backup_local.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\checks\\test_backup_local.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_server-test_backup_thread",
+    "cwd": "backend_server",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_backup_thread.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\checks\\test_backup_thread.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_server-test_code_agy_cli",
+    "cwd": "backend_server",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_code_agy_cli.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\checks\\test_code_agy_cli.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_server-test_code_aidiy_codex",
+    "cwd": "backend_server",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_code_aidiy_codex.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\checks\\test_code_aidiy_codex.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_server-test_code_common_defaults",
+    "cwd": "backend_server",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_code_common_defaults.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\checks\\test_code_common_defaults.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_server-test_code_copilot_stdin",
+    "cwd": "backend_server",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_code_copilot_stdin.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\checks\\test_code_copilot_stdin.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_server-test_code_generated_files",
+    "cwd": "backend_server",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_code_generated_files.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\checks\\test_code_generated_files.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_server-test_code_navigation_correlation",
+    "cwd": "backend_server",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_code_navigation_correlation.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\checks\\test_code_navigation_correlation.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_server-test_code_pi_output",
+    "cwd": "backend_server",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_code_pi_output.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\checks\\test_code_pi_output.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_server-test_code_version_startup",
+    "cwd": "backend_server",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_code_version_startup.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\checks\\test_code_version_startup.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_server-test_component_cleanup",
+    "cwd": "backend_server",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_component_cleanup.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\checks\\test_component_cleanup.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_server-test_component_runtime",
+    "cwd": "backend_server",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_component_runtime.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\checks\\test_component_runtime.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_server-test_database_home_paths",
+    "cwd": "backend_server",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_database_home_paths.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\checks\\test_database_home_paths.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_server-test_diary",
+    "cwd": "backend_server",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_diary.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\checks\\test_diary.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_server-test_file_preview",
+    "cwd": "backend_server",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_file_preview.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\checks\\test_file_preview.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_server-test_folder_baseline",
+    "cwd": "backend_server",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_folder_baseline.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\checks\\test_folder_baseline.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_server-test_gemini_agy",
+    "cwd": "backend_server",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_gemini_agy.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\checks\\test_gemini_agy.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_server-test_gemini_chat_defaults",
+    "cwd": "backend_server",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_gemini_chat_defaults.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\checks\\test_gemini_chat_defaults.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_server-test_input_file_storage",
+    "cwd": "backend_server",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_input_file_storage.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\checks\\test_input_file_storage.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_server-test_internal_auth",
+    "cwd": "backend_server",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_internal_auth.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\checks\\test_internal_auth.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_server-test_internal_file_access",
+    "cwd": "backend_server",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_internal_file_access.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\checks\\test_internal_file_access.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_server-test_live_gemini_lifecycle",
+    "cwd": "backend_server",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_live_gemini_lifecycle.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\checks\\test_live_gemini_lifecycle.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_server-test_live_openai_item_events",
+    "cwd": "backend_server",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_live_openai_item_events.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\checks\\test_live_openai_item_events.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_server-test_openrt_free_runtime",
+    "cwd": "backend_server",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_openrt_free_runtime.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\checks\\test_openrt_free_runtime.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_server-test_openrt_free_settings",
+    "cwd": "backend_server",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_openrt_free_settings.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\checks\\test_openrt_free_settings.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_server-test_prediction_cli_readonly",
+    "cwd": "backend_server",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_prediction_cli_readonly.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\checks\\test_prediction_cli_readonly.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_server-test_prediction_hermes_adapter",
+    "cwd": "backend_server",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_prediction_hermes_adapter.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\checks\\test_prediction_hermes_adapter.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_server-test_prediction_model_catalog",
+    "cwd": "backend_server",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_prediction_model_catalog.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\checks\\test_prediction_model_catalog.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_server-test_slack_config_defaults",
+    "cwd": "backend_server",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_slack_config_defaults.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\checks\\test_slack_config_defaults.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_tools-test_backup_batch",
+    "cwd": "backend_tools",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_backup_batch.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\checks\\test_backup_batch.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_tools-test_backup_empty",
+    "cwd": "backend_tools",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_backup_empty.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\checks\\test_backup_empty.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_tools-test_diary_control",
+    "cwd": "backend_tools",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_diary_control.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\checks\\test_diary_control.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_tools-test_harness_cli",
+    "cwd": "backend_tools",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_harness_cli.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\checks\\test_harness_cli.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_tools-test_live_model_check",
+    "cwd": "backend_tools",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_live_model_check.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\checks\\test_live_model_check.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_tools-test_mcp_input_protection",
+    "cwd": "backend_tools",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_mcp_input_protection.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\checks\\test_mcp_input_protection.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_tools-test_prediction_session_scope",
+    "cwd": "backend_tools",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_prediction_session_scope.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\checks\\test_prediction_session_scope.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_tools-test_project_hub",
+    "cwd": "backend_tools",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_project_hub.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\checks\\test_project_hub.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_tools-test_project_hub_shared",
+    "cwd": "backend_tools",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_project_hub_shared.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\checks\\test_project_hub_shared.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_tools-test_project_hub_stress",
+    "cwd": "backend_tools",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_project_hub_stress.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\checks\\test_project_hub_stress.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_tools-test_sqlite_database_selection",
+    "cwd": "backend_tools",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_sqlite_database_selection.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\checks\\test_sqlite_database_selection.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_tools-test_taskteam_auth",
+    "cwd": "backend_tools",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_taskteam_auth.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\checks\\test_taskteam_auth.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_tools-test_tools_management",
+    "cwd": "backend_tools",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_tools_management.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\checks\\test_tools_management.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_tools-test_tools_management_integration",
+    "cwd": "backend_tools",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_tools_management_integration.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\checks\\test_tools_management_integration.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_tools-test_tools_outbound",
+    "cwd": "backend_tools",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_tools_outbound.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\checks\\test_tools_outbound.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_tools-test_tools_settings",
+    "cwd": "backend_tools",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_tools_settings.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\checks\\test_tools_settings.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_tools-test_tools_settings_integration",
+    "cwd": "backend_tools",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_tools_settings_integration.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\checks\\test_tools_settings_integration.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_tools-test_transport_limits",
+    "cwd": "backend_tools",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_transport_limits.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\checks\\test_transport_limits.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_tools-test_tts_gemini_migration",
+    "cwd": "backend_tools",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_tts_gemini_migration.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\checks\\test_tts_gemini_migration.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_tools-test_windows_drag",
+    "cwd": "backend_tools",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_windows_drag.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_tools\\checks\\test_windows_drag.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_taskteam-test_internal_client",
+    "cwd": "backend_taskteam",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_taskteam\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_internal_client.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_taskteam\\checks\\test_internal_client.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_taskteam-test_pdca_raw_handoff",
+    "cwd": "backend_taskteam",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_taskteam\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_pdca_raw_handoff.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_taskteam\\checks\\test_pdca_raw_handoff.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_taskteam-test_persisted_auth",
+    "cwd": "backend_taskteam",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_taskteam\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_persisted_auth.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_taskteam\\checks\\test_persisted_auth.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_taskteam-test_project_and_failure",
+    "cwd": "backend_taskteam",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_taskteam\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_project_and_failure.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_taskteam\\checks\\test_project_and_failure.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_taskteam-test_protected_ai_requests",
+    "cwd": "backend_taskteam",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_taskteam\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_protected_ai_requests.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_taskteam\\checks\\test_protected_ai_requests.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "backend_taskteam-test_taskteam_auth",
+    "cwd": "backend_taskteam",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_taskteam\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_taskteam_auth.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_taskteam\\checks\\test_taskteam_auth.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "command_hermes-test_aidiy_model_catalog",
+    "cwd": "command_hermes",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_hermes\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_aidiy_model_catalog.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_hermes\\checks\\test_aidiy_model_catalog.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "command_hermes-test_cli_passthrough",
+    "cwd": "command_hermes",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_hermes\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_cli_passthrough.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_hermes\\checks\\test_cli_passthrough.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "command_hermes-test_current_model_defaults",
+    "cwd": "command_hermes",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_hermes\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_current_model_defaults.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_hermes\\checks\\test_current_model_defaults.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "command_hermes-test_gemini_tts_38",
+    "cwd": "command_hermes",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_hermes\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_gemini_tts_38.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_hermes\\checks\\test_gemini_tts_38.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "command_hermes-test_grok_oauth_rename",
+    "cwd": "command_hermes",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_hermes\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_grok_oauth_rename.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_hermes\\checks\\test_grok_oauth_rename.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "command_hermes-test_meta_harness_mode",
+    "cwd": "command_hermes",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_hermes\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_meta_harness_mode.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_hermes\\checks\\test_meta_harness_mode.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "command_hermes-test_status_model_label",
+    "cwd": "command_hermes",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_hermes\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_status_model_label.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_hermes\\checks\\test_status_model_label.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "command_hermes-test_transport_body_limits",
+    "cwd": "command_hermes",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_hermes\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_transport_body_limits.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_hermes\\checks\\test_transport_body_limits.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "command_hermes-test_usage_pricing_gemini_hydrogen",
+    "cwd": "command_hermes",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_hermes\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_usage_pricing_gemini_hydrogen.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_hermes\\checks\\test_usage_pricing_gemini_hydrogen.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "command_hermes-test_yolo_deletion",
+    "cwd": "command_hermes",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_hermes\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_yolo_deletion.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\command_hermes\\checks\\test_yolo_deletion.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_auto",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_auto.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_auto.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_avatar_lifetime",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_avatar_lifetime.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_avatar_lifetime.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_backup_local_paths",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_backup_local_paths.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_backup_local_paths.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_browser_launcher",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_browser_launcher.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_browser_launcher.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_business_datetime_range",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_business_datetime_range.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_business_datetime_range.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_channels_lifecycle_group",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_channels_lifecycle_group.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_channels_lifecycle_group.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_cleanup_auto",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_cleanup_auto.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_cleanup_auto.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_cleanup_cargo_target",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_cleanup_cargo_target.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_cleanup_cargo_target.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_cleanup_residuals",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_cleanup_residuals.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_cleanup_residuals.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_cleanup_shared_caches",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_cleanup_shared_caches.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_cleanup_shared_caches.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_codex_compile_cancel",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_codex_compile_cancel.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_codex_compile_cancel.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_codex_compile_tools",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_codex_compile_tools.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_codex_compile_tools.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_codex_model_picker",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_codex_model_picker.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_codex_model_picker.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_codex_runtime_tools",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_codex_runtime_tools.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_codex_runtime_tools.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_codex_upstream_updates",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_codex_upstream_updates.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_codex_upstream_updates.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_cpu_launcher",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_cpu_launcher.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_cpu_launcher.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_decision_provider_routes",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_decision_provider_routes.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_decision_provider_routes.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_diag_start",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_diag_start.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_diag_start.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_diag_stop",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_diag_stop.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_diag_stop.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_electron_console",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_electron_console.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_electron_console.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_ffmpeg_args",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_ffmpeg_args.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_ffmpeg_args.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_lifecycle_results",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_lifecycle_results.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_lifecycle_results.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_local_git_background",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_local_git_background.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_local_git_background.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_local_git_backup",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_local_git_backup.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_local_git_backup.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_local_git_exclusions",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_local_git_exclusions.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_local_git_exclusions.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_local_git_setup",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_local_git_setup.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_local_git_setup.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_local_loopback",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_local_loopback.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_local_loopback.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_navi_lifecycle",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_navi_lifecycle.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_navi_lifecycle.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_node_refresh",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_node_refresh.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_node_refresh.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_opencode_service",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_opencode_service.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_opencode_service.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_pi_bundled_catalog",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_pi_bundled_catalog.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_pi_bundled_catalog.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_pi_shared_install",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_pi_shared_install.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_pi_shared_install.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_prediction_catalog_routes",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_prediction_catalog_routes.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_prediction_catalog_routes.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_prediction_completion_prompt",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_prediction_completion_prompt.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_prediction_completion_prompt.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_prediction_history_budget",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_prediction_history_budget.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_prediction_history_budget.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_prediction_latest_reply",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_prediction_latest_reply.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_prediction_latest_reply.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_prediction_request_scope",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_prediction_request_scope.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_prediction_request_scope.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_repository_paths",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_repository_paths.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_repository_paths.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_request_lifetime",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_request_lifetime.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_request_lifetime.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_runtime_requirements",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_runtime_requirements.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_runtime_requirements.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_server_transport_limits",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_server_transport_limits.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_server_transport_limits.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_setup_best_effort",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_setup_best_effort.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_setup_best_effort.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_setup_codex",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_setup_codex.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_setup_codex.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_setup_electron_posix",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_setup_electron_posix.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_setup_electron_posix.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_setup_in_use",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_setup_in_use.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_setup_in_use.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_setup_mcp_messages",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_setup_mcp_messages.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_setup_mcp_messages.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_setup_messages",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_setup_messages.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_setup_messages.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_setup_path",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_setup_path.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_setup_path.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_setup_posix",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_setup_posix.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_setup_posix.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_setup_processes",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_setup_processes.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_setup_processes.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_setup_recovery",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_setup_recovery.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_setup_recovery.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_setup_result",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_setup_result.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_setup_result.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_shared_launcher",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_shared_launcher.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_shared_launcher.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_shared_launcher_integration",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_shared_launcher_integration.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_shared_launcher_integration.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_slack_lifecycle_messages",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_slack_lifecycle_messages.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_slack_lifecycle_messages.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_start_native_output",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_start_native_output.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_start_native_output.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_start_shutdown_flow",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_start_shutdown_flow.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_start_shutdown_flow.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_start_task_team",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_start_task_team.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_start_task_team.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_task_cycle_lifetime",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_task_cycle_lifetime.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_task_cycle_lifetime.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_task_edit_enabled",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_task_edit_enabled.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_task_edit_enabled.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_task_schedule_calendar",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_task_schedule_calendar.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_task_schedule_calendar.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_task_team_launchers",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_task_team_launchers.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_task_team_launchers.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_task_timeout_stopped",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_task_timeout_stopped.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_task_timeout_stopped.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_task_watch_initial_fire",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_task_watch_initial_fire.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_task_watch_initial_fire.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_team_remaining",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_team_remaining.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_team_remaining.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_team_task_control",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_team_task_control.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_team_task_control.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_terra_model",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_terra_model.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_terra_model.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "scripts-test_tools_loopback",
+    "cwd": "scripts",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_tools_loopback.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\scripts\\checks\\test_tools_loopback.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "frontend_diag-check_setup",
+    "cwd": "frontend_diag",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "check_setup.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\check_setup.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "frontend_diag-test_cleanup_processes",
+    "cwd": "frontend_diag",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_cleanup_processes.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\test_cleanup_processes.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "frontend_diag-test_memo_launchers",
+    "cwd": "frontend_diag",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_memo_launchers.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_diag\\checks\\test_memo_launchers.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "frontend_aide-viewer-test_launcher",
+    "cwd": "frontend_aide/viewer",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_launcher.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\viewer\\checks\\test_launcher.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "frontend_aide-viewer-test_setup",
+    "cwd": "frontend_aide/viewer",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_setup.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\viewer\\checks\\test_setup.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "frontend_aide-viewer-test_start",
+    "cwd": "frontend_aide/viewer",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_start.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\viewer\\checks\\test_start.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "frontend_aide-host-test_cleanup_processes",
+    "cwd": "frontend_aide/host",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_cleanup_processes.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\host\\checks\\test_cleanup_processes.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "frontend_aide-host-test_extensions",
+    "cwd": "frontend_aide/host",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_extensions.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\host\\checks\\test_extensions.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "frontend_aide-host-test_model_catalog",
+    "cwd": "frontend_aide/host",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_model_catalog.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\host\\checks\\test_model_catalog.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "frontend_aide-host-test_setup",
+    "cwd": "frontend_aide/host",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_setup.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\host\\checks\\test_setup.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "frontend_aide-host-test_start",
+    "cwd": "frontend_aide/host",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_start.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\host\\checks\\test_start.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "frontend_aide-host-test_tools_cleanup",
+    "cwd": "frontend_aide/host",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_tools_cleanup.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_aide\\host\\checks\\test_tools_cleanup.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "frontend_channels-discord-test_lifecycle",
+    "cwd": "frontend_channels/discord",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_lifecycle.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\discord\\checks\\test_lifecycle.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "frontend_channels-discord-test_setup_active",
+    "cwd": "frontend_channels/discord",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_setup_active.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\discord\\checks\\test_setup_active.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "frontend_channels-discord-test_setup_continue",
+    "cwd": "frontend_channels/discord",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_setup_continue.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\discord\\checks\\test_setup_continue.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "frontend_channels-slack-test_lifecycle",
+    "cwd": "frontend_channels/slack",
+    "args": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\backend_server\\.venv\\Scripts\\python.exe",
+      "-B",
+      "-X",
+      "utf8",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "checks",
+      "-p",
+      "test_lifecycle.py",
+      "-v"
+    ],
+    "files": [
+      "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_channels\\slack\\checks\\test_lifecycle.py"
+    ],
+    "timeout": 240
+  },
+  {
+    "name": "frontend_web-typecheck",
+    "cwd": "frontend_web",
+    "args": [
+      "npm.cmd",
+      "run",
+      "type-check"
+    ],
+    "files": [],
+    "timeout": 240
+  },
+  {
+    "name": "frontend_avatar-typecheck",
+    "cwd": "frontend_avatar",
+    "args": [
+      "npm.cmd",
+      "run",
+      "type-check"
+    ],
+    "files": [],
+    "timeout": 240
+  },
+  {
+    "name": "frontend_channels-discord-typecheck",
+    "cwd": "frontend_channels/discord",
+    "args": [
+      "npm.cmd",
+      "run",
+      "check"
+    ],
+    "files": [],
+    "timeout": 240
+  },
+  {
+    "name": "frontend_channels-slack-typecheck",
+    "cwd": "frontend_channels/slack",
+    "args": [
+      "npm.cmd",
+      "run",
+      "check"
+    ],
+    "files": [],
+    "timeout": 240
+  },
+  {
+    "name": "aide-taskteam-typecheck",
+    "cwd": "frontend_aide",
+    "args": [
+      "npm.cmd",
+      "run",
+      "taskteam:type-check"
+    ],
+    "files": [],
+    "timeout": 240
+  }
+]

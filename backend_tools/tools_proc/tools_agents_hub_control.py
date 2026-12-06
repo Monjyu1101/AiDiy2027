@@ -10,7 +10,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from tools_proc.project_hub import エージェントハブ
 
-NAME = "aidiy_hub_control"
+NAME = "aidiy_agents_hub_control"
 DESCRIPTION = "Code間の非同期委任。実行時に渡されたプロジェクトと札が必須。子へ依頼したら待ち続けず番を終える。"
 _service = None
 _service_lock = threading.Lock()
@@ -54,7 +54,7 @@ def auth_token():
 def create_router():
     router = APIRouter()
 
-    @router.post("/aidiy_hub_control/control")
+    @router.post(f"/{NAME}/control")
     async def control(request: Request):
         expected = "Bearer " + auth_token()
         if request.headers.get("origin") or not secrets.compare_digest(request.headers.get("authorization", ""), expected):

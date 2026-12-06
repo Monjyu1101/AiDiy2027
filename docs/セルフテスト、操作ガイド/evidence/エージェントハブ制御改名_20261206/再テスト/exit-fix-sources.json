@@ -1,0 +1,22 @@
+[
+  {
+    "path": "frontend_aide/desktop.cjs",
+    "sha256": "960b1bd34a38aeb1f2b30da1b36ac40210d8f2b6dfcd32abc6a86daa214e1c59"
+  },
+  {
+    "path": "frontend_aide/checks/desktop-session.test.mjs",
+    "sha256": "d6f86d823d704c4485c24289518f6b7d318d1c6482a8c99835bab7694556e86e"
+  },
+  {
+    "path": "frontend_aide/checks/hub-shared-desktop.cjs",
+    "sha256": "7b9c1d4b640c4ca1f7bf38cab6f77ef29078e9521698b0633a968d8d12d186cd"
+  },
+  {
+    "path": "frontend_aide/scripts/check-hub-shared-desktop.mjs",
+    "sha256": "2146ad6fd7835016467ad1c77066f9d5ddf6fe15d10fb7a831d0837c3503f128"
+  },
+  {
+    "path": "_AIDIY/knowledge/frontend_aide,エージェントハブ連携.md",
+    "sha256": "29643275f53fa728b5324aec99af0e529dad934d4dc2caf0a40ec850847b70a8"
+  }
+]

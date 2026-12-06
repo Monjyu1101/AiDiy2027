@@ -116,7 +116,7 @@ try{
  await send('Emulation.setDeviceMetricsOverride',{width:850,height:500,deviceScaleFactor:1,mobile:false});
  await pause(350);
  assert.equal(await evaluate("document.querySelector('.hub-work').getBoundingClientRect().left>=document.querySelector('.hub-roster').getBoundingClientRect().right"),true,'HUB標準幅は左右分割');
- await evaluate("Object.assign(window.__hubTest.board.窓[0],{名称:'Navi 1 / Code',種別:'navi-code'});Object.assign(window.__hubTest.board.窓[1],{名称:'Code 1',番号:1});window.__hubTest.board.窓.push({id:'3',番号:2,名称:'Code 2',種別:'code',有効:true,provider:'claude_cli'});");
+ await evaluate("Object.assign(window.__hubTest.board.窓[0],{名称:'Navi 1',種別:'navi'});Object.assign(window.__hubTest.board.窓[1],{名称:'Code 1',番号:1});window.__hubTest.board.窓.push({id:'3',番号:2,名称:'Code 2',種別:'code',有効:true,provider:'claude_cli'});");
  await until(()=>evaluate("document.querySelectorAll('.hub-member').length===3 && document.querySelector('.hub-origin')?.textContent==='司令: Navi 1'"));
  assert.equal(await evaluate("document.querySelector('.hub-assignee').textContent"),'司令: Navi 1 → 担当: Code 1');
  assert.equal(await evaluate("document.querySelectorAll('.hub-node').length"),0,'左側の装飾番号を表示しない');

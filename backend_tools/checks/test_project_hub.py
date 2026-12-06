@@ -270,15 +270,15 @@ class エージェントハブ検証(unittest.TestCase):
         from unittest.mock import patch
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
-        from tools_proc import tools_hub_control
+        from tools_proc import tools_agents_hub_control
         app = FastAPI()
-        app.include_router(tools_hub_control.create_router())
+        app.include_router(tools_agents_hub_control.create_router())
         data = {"project": self.tmp.name, "owner": 'owner', "operation": '一覧'}
-        with patch.object(tools_hub_control, '_service', self.b), patch.object(tools_hub_control, 'auth_token', return_value='fixture-secret'), TestClient(app) as client:
-            self.assertEqual(client.post('/aidiy_hub_control/control', json=data).status_code, 401)
-            self.assertEqual(client.post('/aidiy_hub_control/control', json=data, headers={'Authorization': 'Bearer fixture-secret', 'Origin': 'https://example.com'}).status_code, 401)
-            self.assertEqual(client.post('/aidiy_hub_control/control', json=data, headers={'Authorization': 'Bearer fixture-secret'}).status_code, 200)
-            for old_name in ('aidiy_bbs', 'aidiy_project_bbs', 'aidiy_hub'):
+        with patch.object(tools_agents_hub_control, '_service', self.b), patch.object(tools_agents_hub_control, 'auth_token', return_value='fixture-secret'), TestClient(app) as client:
+            self.assertEqual(client.post('/aidiy_agents_hub_control/control', json=data).status_code, 401)
+            self.assertEqual(client.post('/aidiy_agents_hub_control/control', json=data, headers={'Authorization': 'Bearer fixture-secret', 'Origin': 'https://example.com'}).status_code, 401)
+            self.assertEqual(client.post('/aidiy_agents_hub_control/control', json=data, headers={'Authorization': 'Bearer fixture-secret'}).status_code, 200)
+            for old_name in ('aidiy_bbs', 'aidiy_project_bbs', 'aidiy_hub', 'aidiy_hub_control'):
                 self.assertEqual(client.post(f'/{old_name}/control', json=data, headers={'Authorization': 'Bearer fixture-secret'}).status_code, 404)
         with closing(sqlite3.connect(self.path)) as db:
             names = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -291,18 +291,18 @@ class エージェントハブ検証(unittest.TestCase):
     def test_mcp_uses_hub_names_and_current_ticket(self):
         from types import SimpleNamespace
         from unittest.mock import patch
-        from tools_proc import tools_hub_control
+        from tools_proc import tools_agents_hub_control
         functions = {}
         def register(function):
             functions[function.__name__] = function
             return function
-        tools_hub_control.register_tools(SimpleNamespace(tool=lambda: register))
-        self.assertEqual(tools_hub_control.NAME, 'aidiy_hub_control')
+        tools_agents_hub_control.register_tools(SimpleNamespace(tool=lambda: register))
+        self.assertEqual(tools_agents_hub_control.NAME, 'aidiy_agents_hub_control')
         self.assertEqual(set(functions), {f'hub_{name}' for name in
                          ('members', 'capabilities', 'plan', 'request', 'status', 'cancel', 'claim', 'post', 'read')})
         self.request()
         run = self.call('取得', {'窓': '2'})
-        with patch.object(tools_hub_control, '_service', self.b):
+        with patch.object(tools_agents_hub_control, '_service', self.b):
             result = functions['hub_members'](self.tmp.name, run['札'])
             self.assertEqual(len(result['窓']), 4)
             with self.assertRaises(ValueError):
@@ -388,13 +388,13 @@ class エージェントハブ検証(unittest.TestCase):
 
     def test_parallel_first_calls_initialize_service_once(self):
         from unittest.mock import patch
-        from tools_proc import tools_hub_control
+        from tools_proc import tools_agents_hub_control
         def create():
             time.sleep(.02)
             return self.b
-        with patch.object(tools_hub_control, '_service', None), patch.object(tools_hub_control, '_create_service', side_effect=create) as factory:
+        with patch.object(tools_agents_hub_control, '_service', None), patch.object(tools_agents_hub_control, '_create_service', side_effect=create) as factory:
             with concurrent.futures.ThreadPoolExecutor(8) as pool:
-                values = list(pool.map(lambda _: tools_hub_control.service(), range(32)))
+                values = list(pool.map(lambda _: tools_agents_hub_control.service(), range(32)))
             self.assertTrue(all(value is self.b for value in values))
             factory.assert_called_once()
 

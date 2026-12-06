@@ -1,0 +1,72 @@
+[
+  {
+    "name": "web-ui-配車編集読込",
+    "cwd": ".",
+    "args": [
+      "node",
+      "frontend_web/checks/配車編集読込.mjs"
+    ],
+    "timeout": 300,
+    "env": {}
+  },
+  {
+    "name": "web-ui-product-master",
+    "cwd": ".",
+    "args": [
+      "node",
+      "frontend_web/checks/product-master.mjs"
+    ],
+    "timeout": 300,
+    "env": {}
+  },
+  {
+    "name": "web-ui-list-session-restore",
+    "cwd": ".",
+    "args": [
+      "node",
+      "frontend_web/checks/list-session-restore.mjs"
+    ],
+    "timeout": 300,
+    "env": {}
+  },
+  {
+    "name": "web-ui-diary-calendar",
+    "cwd": ".",
+    "args": [
+      "node",
+      "frontend_web/checks/diary-calendar.mjs"
+    ],
+    "timeout": 300,
+    "env": {}
+  },
+  {
+    "name": "web-ui-diary-attachments",
+    "cwd": ".",
+    "args": [
+      "node",
+      "frontend_web/checks/diary-attachments.mjs"
+    ],
+    "timeout": 300,
+    "env": {}
+  },
+  {
+    "name": "web-ui-a-protection-edit",
+    "cwd": ".",
+    "args": [
+      "node",
+      "frontend_web/checks/a-protection-edit.mjs"
+    ],
+    "timeout": 300,
+    "env": {}
+  },
+  {
+    "name": "web-ui-Xテトリス表示",
+    "cwd": ".",
+    "args": [
+      "node",
+      "frontend_web/checks/Xテトリス表示.mjs"
+    ],
+    "timeout": 300,
+    "env": {}
+  }
+]

@@ -1,0 +1,29 @@
+[
+  {
+    "name": "Web",
+    "url": "http://127.0.0.1:8090/",
+    "status": 200
+  },
+  {
+    "name": "Core",
+    "url": "http://127.0.0.1:8091/openapi.json",
+    "status": 200
+  },
+  {
+    "name": "Apps",
+    "url": "http://127.0.0.1:8098/openapi.json",
+    "status": 200
+  },
+  {
+    "name": "TaskTeam",
+    "url": "http://127.0.0.1:8093/health",
+    "status": 200
+  },
+  {
+    "name": "Tools",
+    "url": "http://127.0.0.1:8095/aidiy_agents_hub_control/ping",
+    "status": 200,
+    "verification_source": "../エージェントハブ制御改名_20261206/再テスト/live-endpoints.json",
+    "note": "資料修正後の再テストで疎通を再確認済み。"
+  }
+]

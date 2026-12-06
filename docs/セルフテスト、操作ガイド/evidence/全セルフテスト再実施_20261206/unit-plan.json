@@ -1,0 +1,122 @@
+[
+  {
+    "name": "diag-ui-extra",
+    "cwd": ".",
+    "args": [
+      "node",
+      "--test",
+      "--test-concurrency=1",
+      "frontend_diag\\diag\\ui\\components\\設定モデル\\checks\\設定モデル.check.cjs",
+      "frontend_diag\\diag\\ui\\components\\設定モデル\\checks\\設定モデル音声.check.cjs",
+      "frontend_diag\\diag\\ui\\components\\導入状況\\checks\\導入操作パネル.check.cjs",
+      "frontend_diag\\diag\\ui\\components\\導入状況\\checks\\導入操作状態.check.cjs",
+      "frontend_diag\\diag\\ui\\components\\導入状況\\checks\\導入状況パネル.check.cjs",
+      "frontend_diag\\diag\\ui\\components\\導入状況\\checks\\導入状況状態.check.cjs",
+      "frontend_diag\\diag\\ui\\components\\外部連携\\checks\\外部連携.check.cjs",
+      "frontend_diag\\diag\\ui\\components\\モデル一覧\\checks\\モデル一覧.check.cjs",
+      "frontend_diag\\diag\\ui\\components\\キー設定共通\\checks\\キー設定状態.check.cjs",
+      "frontend_diag\\diag\\ui\\components\\AIモデル\\checks\\manual-select-events.check.cjs",
+      "frontend_diag\\diag\\ui\\components\\AIモデル\\checks\\manual-state.check.mjs",
+      "frontend_diag\\diag\\ui\\components\\AIモデル\\checks\\provider-priority.check.cjs",
+      "frontend_diag\\diag\\ui\\components\\AIモデル\\checks\\result-retention.check.mjs"
+    ],
+    "timeout": 300,
+    "env": {}
+  },
+  {
+    "name": "viewer-extra",
+    "cwd": "frontend_aide/viewer",
+    "args": [
+      "node",
+      "--test",
+      "--test-concurrency=1",
+      "checks\\always-excluded-files.test.mjs",
+      "checks\\backup-filter.test.mjs",
+      "checks\\connection.test.mjs",
+      "checks\\file-scan.test.mjs",
+      "checks\\folder-state.test.mjs",
+      "checks\\grep.test.mjs",
+      "checks\\internal-credential-files.test.mjs",
+      "checks\\latest.test.mjs",
+      "checks\\launch.test.mjs",
+      "checks\\layout.test.mjs",
+      "checks\\office-pagination.test.mjs",
+      "checks\\office.test.mjs",
+      "checks\\panels.test.mjs",
+      "checks\\preview.test.mjs",
+      "checks\\vue-preview.test.mjs",
+      "checks\\warp.test.mjs"
+    ],
+    "timeout": 300,
+    "env": {}
+  },
+  {
+    "name": "host-extra",
+    "cwd": "frontend_aide/host",
+    "args": [
+      "node",
+      "scripts/test.mjs"
+    ],
+    "timeout": 300,
+    "env": {}
+  },
+  {
+    "name": "live-extra",
+    "cwd": "frontend_aide/host",
+    "args": [
+      "node",
+      "aidiy_live/test.mjs"
+    ],
+    "timeout": 300,
+    "env": {}
+  },
+  {
+    "name": "host-typecheck",
+    "cwd": "frontend_aide/host",
+    "args": [
+      "npm.cmd",
+      "run",
+      "check"
+    ],
+    "timeout": 300,
+    "env": {}
+  },
+  {
+    "name": "pi-protocol-extra",
+    "cwd": "command_pi",
+    "args": [
+      "node",
+      "--import",
+      "./packages/coding-agent/src/experimental/source-resolver.ts",
+      "--test",
+      "scripts/model-catalog-protocol.test.ts"
+    ],
+    "timeout": 300,
+    "env": {}
+  },
+  {
+    "name": "avatar-prepare",
+    "cwd": "frontend_avatar",
+    "args": [
+      "node",
+      "--input-type=module",
+      "-e",
+      "import {buildMain} from './launch.mjs'; console.log({compiled:buildMain()})"
+    ],
+    "timeout": 300,
+    "env": {}
+  },
+  {
+    "name": "avatar-retest",
+    "cwd": "frontend_avatar",
+    "args": [
+      "node",
+      "--test",
+      "--test-concurrency=1",
+      "checks/macos-menu.test.cjs",
+      "checks/window-opening.test.cjs"
+    ],
+    "timeout": 300,
+    "env": {}
+  }
+]

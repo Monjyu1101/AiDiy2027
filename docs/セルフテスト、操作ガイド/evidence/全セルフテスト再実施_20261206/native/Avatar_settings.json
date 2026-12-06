@@ -1,0 +1,21 @@
+{
+  "label": "Avatar_settings",
+  "scale": 1.25,
+  "bounds": {
+    "x": 455,
+    "y": 149,
+    "width": 724,
+    "height": 586
+  },
+  "rectangles": [
+    {
+      "x": 455,
+      "y": 149,
+      "width": 724,
+      "height": 586
+    }
+  ],
+  "moves": 0,
+  "resizes": 0,
+  "setBounds": 0
+}

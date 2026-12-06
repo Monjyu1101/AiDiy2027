@@ -123,7 +123,9 @@ try {
   await save.click();
   await page.getByText('保存しました。').waitFor();
   await page.getByRole('button', { name: '1行目を外す' }).click();
+  const removed = page.waitForResponse(response => decodedPath(response.url()) === '/core/A保護/保存');
   await save.click();
+  await removed;
   await page.getByText('登録されている文字列はありません。').waitFor();
   assert.deepEqual(保存要求.map(q => q.文字列), [
     [{ ラベル: label, 値: secret, 無効: false }],

@@ -26,6 +26,7 @@ AiDiy は、日本語を第一言語とするフルスタック業務システ�
 - Frontend Slack: HTTPS の定期取得で Hermes / Pi チャットへ接続する任意起動の Slack Bot（音声なし）。Discord 版と双子の接続パネルで、両方をそろえて保守する。
 - Frontend Navi: `aidiy_navi` の開発案内。ナビ・再評価は読み取り専用。「自動航行」を明示的にオンにすると、専用 Code がファイルを変更し、再評価を繰り返す。AIDE の「＋ Navi」からも開ける。
 - Frontend AIDE: 開発スペース（宇宙をテーマにした AIDE 開発環境）。宇宙表示・左側エクスプローラー・読み取り専用ビューアの AiDiy AIDE。Code / Live や Git パネルを開ける。Git パネルは `aidiy_git` で単独起動もできる（ポート自動割り当て）。
+- Frontend HUB: `aidiy_hub` でプロジェクトのハブを単独起動。AIDE配下・単独・Diag起動のCode／Naviが認証付きHTTPで参加し、依頼・範囲・進捗・結果を共有。司令・担当は依頼ごとに決まる（Electron専用）。
 - AI コア: チャット、音声、画像、ファイル、code1〜code6 のコード支援パネル。
 - AIタスク: 要求を AI が明細へ分解し Code CLI で自動実行する画面と実行基盤。
 - AIチーム: 複数の AI エージェントが目標を共有し、依頼と作業ループで協働する画面と実行基盤。

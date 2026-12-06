@@ -1,0 +1,21 @@
+{
+  "label": "Explorer",
+  "scale": 1.25,
+  "bounds": {
+    "x": 68,
+    "y": 28,
+    "width": 374,
+    "height": 810
+  },
+  "rectangles": [
+    {
+      "x": 68,
+      "y": 28,
+      "width": 374,
+      "height": 810
+    }
+  ],
+  "moves": 0,
+  "resizes": 0,
+  "setBounds": 0
+}

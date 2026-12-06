@@ -1,0 +1,107 @@
+[
+  {
+    "name": "hub-shared-retest",
+    "exit": 0,
+    "seconds": 42.3,
+    "counts": {},
+    "log": "logs/hub-shared-retest.log"
+  },
+  {
+    "name": "hub-window",
+    "exit": 0,
+    "seconds": 18.51,
+    "counts": {},
+    "log": "logs/hub-window.log"
+  },
+  {
+    "name": "browser-scale",
+    "exit": 0,
+    "seconds": 34.53,
+    "counts": {},
+    "log": "logs/browser-scale.log"
+  },
+  {
+    "name": "electron-idle",
+    "exit": 0,
+    "seconds": 76.64,
+    "counts": {},
+    "log": "logs/electron-idle.log"
+  },
+  {
+    "name": "module-move",
+    "exit": 0,
+    "seconds": 101.1,
+    "counts": {},
+    "log": "logs/module-move.log"
+  },
+  {
+    "name": "panel-desktop",
+    "exit": 0,
+    "seconds": 43.3,
+    "counts": {},
+    "log": "logs/panel-desktop.log"
+  },
+  {
+    "name": "task-desktop",
+    "exit": 1,
+    "seconds": 22.07,
+    "counts": {},
+    "log": "logs/task-desktop.log"
+  },
+  {
+    "name": "core-stop",
+    "exit": 1,
+    "seconds": 16.0,
+    "counts": {},
+    "log": "logs/core-stop.log"
+  },
+  {
+    "name": "frontend_avatar-window-move-desktop",
+    "exit": 0,
+    "seconds": 115.97,
+    "counts": {},
+    "log": "logs/frontend_avatar-window-move-desktop.log"
+  },
+  {
+    "name": "frontend_diag-memo-idle-desktop",
+    "exit": 0,
+    "seconds": 5.68,
+    "counts": {},
+    "log": "logs/frontend_diag-memo-idle-desktop.log"
+  },
+  {
+    "name": "frontend_channels-discord-window-behavior-desktop",
+    "exit": 0,
+    "seconds": 12.87,
+    "counts": {},
+    "log": "logs/frontend_channels-discord-window-behavior-desktop.log"
+  },
+  {
+    "name": "frontend_channels-slack-window-behavior-desktop",
+    "exit": 0,
+    "seconds": 12.19,
+    "counts": {},
+    "log": "logs/frontend_channels-slack-window-behavior-desktop.log"
+  },
+  {
+    "name": "diag-desktop-full",
+    "exit": 0,
+    "seconds": 21.81,
+    "counts": {},
+    "log": "logs/diag-desktop-full.log"
+  },
+  {
+    "name": "diag-desktop-idle",
+    "exit": 0,
+    "seconds": 22.77,
+    "counts": {},
+    "log": "logs/diag-desktop-idle.log"
+  },
+  {
+    "name": "avatar-lifecycle",
+    "exit": 0,
+    "seconds": 50.36,
+    "counts": {},
+    "log": "logs/avatar-lifecycle.log"
+  }
+]

@@ -200,7 +200,9 @@ class DiscordLifecycleTest(unittest.TestCase):
         self.assertEqual(len(flags), 14)
         self.assertFalse(flags[11])
         # Slack は戻り値の並びを変えず、Discord の直後に尋ねる。
-        self.assertIn('AIDE', ask.call_args_list[-3].args[0])
+        prompts = [call.args[0] for call in ask.call_args_list]
+        self.assertLess(next(i for i, text in enumerate(prompts) if 'AIDE' in text),
+                        next(i for i, text in enumerate(prompts) if 'Discord' in text))
         self.assertIn('Discord', ask.call_args_list[-2].args[0])
         self.assertIn('Slack', ask.call_args_list[-1].args[0])
         with tempfile.TemporaryDirectory() as folder, patch.object(cleanup, 'ask_start_mode', return_value=(True, False)), patch.object(

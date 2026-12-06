@@ -44,7 +44,8 @@ class StartTests(unittest.TestCase):
                 self.assertEqual(call.kwargs["stdin"], dev.subprocess.DEVNULL)
                 self.assertNotEqual(call.kwargs["stdout"], dev.subprocess.PIPE)
                 if dev.sys.platform == "win32":
-                    self.assertTrue(call.kwargs["creationflags"] & dev.subprocess.DETACHED_PROCESS)
+                    self.assertTrue(call.kwargs["creationflags"] & dev.subprocess.CREATE_NEW_PROCESS_GROUP)
+                    self.assertTrue(call.kwargs["creationflags"] & dev.subprocess.CREATE_NO_WINDOW)
                 else:
                     self.assertTrue(call.kwargs["start_new_session"])
             dev.start(open_window=False)
@@ -98,7 +99,7 @@ class StartTests(unittest.TestCase):
             flags = start.start_initial_services(False, False, False, False, False, False, {}, {}, None,
                                                  term_enabled=True, code_enabled=True, live_enabled=True, dev_enabled=True, discord_enabled=True)
         self.assertEqual([c.args[0] for c in launch.call_args_list],
-                         [f"フロントエンド({name})" for name in ("term", "code", "live", "AIDE", "Discord")])
+                         [f"フロントエンド({name})" for name in ("AIDE", "term", "code", "live", "Discord")])
         self.assertFalse(flags["フロントエンド(term)"])
         self.assertFalse(flags["フロントエンド(AIDE)"])
 

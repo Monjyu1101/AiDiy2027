@@ -6,7 +6,7 @@
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {createServer} from 'node:http';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -14,11 +14,12 @@ import {startDevelopment} from '../server.mjs';
 import {createCoreConnection} from '../viewer/core-connection.mjs';
 import {electronExecutable} from '../viewer/launch-options.mjs';
 // 利用者のバックエンドは停止せず、検証用コアのHTTPサーバーだけを停止・再起動する。
-const core=createServer((req,res)=>{req.resume();res.setHeader('content-type','application/json');res.end(JSON.stringify({status:'OK',data:{available_models:{},モデル設定:{}}}));});
+const core=createServer((req,res)=>{req.resume();res.setHeader('content-type','application/json');res.end(JSON.stringify(req.url==='/aidiy_code_agents/ping'?{status:'ok',name:'aidiy_code_agents'}:{status:'OK',data:{available_models:{},モデル設定:{}}}));});
 const listen=port=>new Promise((done,reject)=>{core.once('error',reject);core.listen(port,'127.0.0.1',()=>{core.off('error',reject);done();});});
 const closeCore=async()=>{if(core.listening){core.closeAllConnections();await new Promise(done=>core.close(done));}};
 await listen(0);const port=core.address().port;
-const project=fileURLToPath(new URL('../',import.meta.url));
+const project=mkdtempSync(join(tmpdir(),'aidiy-core-stop-project-'));
+writeFileSync(join(project,'sample.txt'),'接続切断・復帰で閲覧を維持する試験用ファイル');
 const connection=createCoreConnection(project,{target:`http://127.0.0.1:${port}`,interval:200,timeout:300});
 const server=await startDevelopment(project,{connection});
 const profile=mkdtempSync(join(tmpdir(),'aidiy-core-stop-check-'));
@@ -34,4 +35,6 @@ try{
  await server.close();connection.close();await closeCore();
  if(!resolve(profile).startsWith(resolve(tmpdir())+sep))throw Error('一時パスが不正です');
  rmSync(profile,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+ if(!resolve(project).startsWith(resolve(tmpdir())+sep))throw Error('一時プロジェクトが不正です');
+ rmSync(project,{recursive:true,force:true,maxRetries:5,retryDelay:200});
 }

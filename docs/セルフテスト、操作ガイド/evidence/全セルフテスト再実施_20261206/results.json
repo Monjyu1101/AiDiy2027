@@ -1,0 +1,2167 @@
+[
+  {
+    "name": "aide-02",
+    "exit": 0,
+    "seconds": 59.39,
+    "counts": {
+      "tests": 271,
+      "pass": 271,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    "log": "logs/aide-02.log"
+  },
+  {
+    "name": "aide-03",
+    "exit": 1,
+    "seconds": 157.96,
+    "counts": {
+      "tests": 325,
+      "pass": 324,
+      "fail": 1,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    "log": "logs/aide-03.log"
+  },
+  {
+    "name": "aide-01",
+    "exit": 0,
+    "seconds": 279.4,
+    "counts": {
+      "tests": 221,
+      "pass": 220,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 1
+    },
+    "log": "logs/aide-01.log"
+  },
+  {
+    "name": "aide-04",
+    "exit": 0,
+    "seconds": 113.2,
+    "counts": {
+      "tests": 299,
+      "pass": 297,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 2
+    },
+    "log": "logs/aide-04.log"
+  },
+  {
+    "name": "aide-05",
+    "exit": 0,
+    "seconds": 61.38,
+    "counts": {
+      "tests": 286,
+      "pass": 280,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 6
+    },
+    "log": "logs/aide-05.log"
+  },
+  {
+    "name": "aide-07",
+    "exit": 0,
+    "seconds": 60.63,
+    "counts": {
+      "tests": 469,
+      "pass": 468,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 1
+    },
+    "log": "logs/aide-07.log"
+  },
+  {
+    "name": "aide-06",
+    "exit": 0,
+    "seconds": 77.01,
+    "counts": {
+      "tests": 337,
+      "pass": 337,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    "log": "logs/aide-06.log"
+  },
+  {
+    "name": "aide-08",
+    "exit": 0,
+    "seconds": 33.48,
+    "counts": {
+      "tests": 210,
+      "pass": 209,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 1
+    },
+    "log": "logs/aide-08.log"
+  },
+  {
+    "name": "aide-09",
+    "exit": 0,
+    "seconds": 37.7,
+    "counts": {
+      "tests": 223,
+      "pass": 223,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    "log": "logs/aide-09.log"
+  },
+  {
+    "name": "diag-01",
+    "exit": 0,
+    "seconds": 31.83,
+    "counts": {
+      "tests": 164,
+      "pass": 163,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 1
+    },
+    "log": "logs/diag-01.log"
+  },
+  {
+    "name": "diag-02",
+    "exit": 1,
+    "seconds": 76.99,
+    "counts": {
+      "tests": 281,
+      "pass": 274,
+      "fail": 1,
+      "cancelled": 0,
+      "skipped": 6
+    },
+    "log": "logs/diag-02.log"
+  },
+  {
+    "name": "diag-03",
+    "exit": 0,
+    "seconds": 56.87,
+    "counts": {
+      "tests": 205,
+      "pass": 201,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 4
+    },
+    "log": "logs/diag-03.log"
+  },
+  {
+    "name": "diag-04",
+    "exit": 1,
+    "seconds": 36.7,
+    "counts": {
+      "tests": 251,
+      "pass": 249,
+      "fail": 1,
+      "cancelled": 0,
+      "skipped": 1
+    },
+    "log": "logs/diag-04.log"
+  },
+  {
+    "name": "diag-05",
+    "exit": 0,
+    "seconds": 51.25,
+    "counts": {
+      "tests": 223,
+      "pass": 222,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 1
+    },
+    "log": "logs/diag-05.log"
+  },
+  {
+    "name": "avatar-01",
+    "exit": 1,
+    "seconds": 40.69,
+    "counts": {
+      "tests": 161,
+      "pass": 150,
+      "fail": 10,
+      "cancelled": 0,
+      "skipped": 1
+    },
+    "log": "logs/avatar-01.log"
+  },
+  {
+    "name": "web-01",
+    "exit": 0,
+    "seconds": 1.72,
+    "counts": {
+      "tests": 7,
+      "pass": 7,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    "log": "logs/web-01.log"
+  },
+  {
+    "name": "diag-06",
+    "exit": 0,
+    "seconds": 58.33,
+    "counts": {
+      "tests": 237,
+      "pass": 237,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    "log": "logs/diag-06.log"
+  },
+  {
+    "name": "hermes-node-01",
+    "exit": 0,
+    "seconds": 1.19,
+    "counts": {
+      "tests": 6,
+      "pass": 6,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    "log": "logs/hermes-node-01.log"
+  },
+  {
+    "name": "scripts-node-01",
+    "exit": 0,
+    "seconds": 13.18,
+    "counts": {
+      "tests": 39,
+      "pass": 39,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    "log": "logs/scripts-node-01.log"
+  },
+  {
+    "name": "pi-02",
+    "exit": 0,
+    "seconds": 2.76,
+    "counts": {
+      "tests": 16,
+      "pass": 16,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    "log": "logs/pi-02.log"
+  },
+  {
+    "name": "pi-01",
+    "exit": 1,
+    "seconds": 52.63,
+    "counts": {
+      "tests": 97,
+      "pass": 90,
+      "fail": 7,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    "log": "logs/pi-01.log"
+  },
+  {
+    "name": "discord-01",
+    "exit": 0,
+    "seconds": 70.51,
+    "counts": {
+      "tests": 147,
+      "pass": 147,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    "log": "logs/discord-01.log"
+  },
+  {
+    "name": "slack-01",
+    "exit": 0,
+    "seconds": 42.32,
+    "counts": {
+      "tests": 98,
+      "pass": 98,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    "log": "logs/slack-01.log"
+  },
+  {
+    "name": "backend_server-test_aidiy_security_payload",
+    "exit": 0,
+    "seconds": 0.48,
+    "counts": {
+      "tests": 3,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 3
+    },
+    "log": "logs/backend_server-test_aidiy_security_payload.log"
+  },
+  {
+    "name": "backend_server-test_aidiy_security",
+    "exit": 0,
+    "seconds": 13.47,
+    "counts": {
+      "tests": 15,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 15
+    },
+    "log": "logs/backend_server-test_aidiy_security.log"
+  },
+  {
+    "name": "backend_server-test_avatar_session_shutdown",
+    "exit": 0,
+    "seconds": 0.93,
+    "counts": {
+      "tests": 6,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 6
+    },
+    "log": "logs/backend_server-test_avatar_session_shutdown.log"
+  },
+  {
+    "name": "backend_server-test_auth_keyring",
+    "exit": 0,
+    "seconds": 7.07,
+    "counts": {
+      "tests": 20,
+      "fail": 0,
+      "skipped": 2,
+      "pass": 18
+    },
+    "log": "logs/backend_server-test_auth_keyring.log"
+  },
+  {
+    "name": "backend_server-test_backup_thread",
+    "exit": 0,
+    "seconds": 2.06,
+    "counts": {
+      "tests": 14,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 14
+    },
+    "log": "logs/backend_server-test_backup_thread.log"
+  },
+  {
+    "name": "backend_server-test_backup_local",
+    "exit": 0,
+    "seconds": 7.32,
+    "counts": {
+      "tests": 9,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 9
+    },
+    "log": "logs/backend_server-test_backup_local.log"
+  },
+  {
+    "name": "backend_server-test_code_aidiy_codex",
+    "exit": 0,
+    "seconds": 1.72,
+    "counts": {
+      "tests": 9,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 9
+    },
+    "log": "logs/backend_server-test_code_aidiy_codex.log"
+  },
+  {
+    "name": "backend_server-test_code_common_defaults",
+    "exit": 0,
+    "seconds": 1.24,
+    "counts": {
+      "tests": 11,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 11
+    },
+    "log": "logs/backend_server-test_code_common_defaults.log"
+  },
+  {
+    "name": "backend_server-test_code_copilot_stdin",
+    "exit": 0,
+    "seconds": 1.0,
+    "counts": {
+      "tests": 4,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 4
+    },
+    "log": "logs/backend_server-test_code_copilot_stdin.log"
+  },
+  {
+    "name": "backend_server-test_code_agy_cli",
+    "exit": 0,
+    "seconds": 8.26,
+    "counts": {
+      "tests": 4,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 4
+    },
+    "log": "logs/backend_server-test_code_agy_cli.log"
+  },
+  {
+    "name": "backend_server-test_code_generated_files",
+    "exit": 0,
+    "seconds": 2.15,
+    "counts": {
+      "tests": 12,
+      "fail": 0,
+      "skipped": 1,
+      "pass": 11
+    },
+    "log": "logs/backend_server-test_code_generated_files.log"
+  },
+  {
+    "name": "backend_server-test_code_pi_output",
+    "exit": 0,
+    "seconds": 0.41,
+    "counts": {
+      "tests": 4,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 4
+    },
+    "log": "logs/backend_server-test_code_pi_output.log"
+  },
+  {
+    "name": "backend_server-test_code_navigation_correlation",
+    "exit": 0,
+    "seconds": 1.17,
+    "counts": {
+      "tests": 8,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 8
+    },
+    "log": "logs/backend_server-test_code_navigation_correlation.log"
+  },
+  {
+    "name": "backend_server-test_code_version_startup",
+    "exit": 0,
+    "seconds": 0.75,
+    "counts": {
+      "tests": 2,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 2
+    },
+    "log": "logs/backend_server-test_code_version_startup.log"
+  },
+  {
+    "name": "backend_server-test_component_cleanup",
+    "exit": 0,
+    "seconds": 2.69,
+    "counts": {
+      "tests": 17,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 17
+    },
+    "log": "logs/backend_server-test_component_cleanup.log"
+  },
+  {
+    "name": "backend_server-test_component_runtime",
+    "exit": 0,
+    "seconds": 5.21,
+    "counts": {
+      "tests": 13,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 13
+    },
+    "log": "logs/backend_server-test_component_runtime.log"
+  },
+  {
+    "name": "backend_server-test_database_home_paths",
+    "exit": 0,
+    "seconds": 3.78,
+    "counts": {
+      "tests": 1,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 1
+    },
+    "log": "logs/backend_server-test_database_home_paths.log"
+  },
+  {
+    "name": "backend_server-test_file_preview",
+    "exit": 0,
+    "seconds": 2.45,
+    "counts": {
+      "tests": 4,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 4
+    },
+    "log": "logs/backend_server-test_file_preview.log"
+  },
+  {
+    "name": "backend_server-test_folder_baseline",
+    "exit": 0,
+    "seconds": 1.08,
+    "counts": {
+      "tests": 4,
+      "fail": 0,
+      "skipped": 1,
+      "pass": 3
+    },
+    "log": "logs/backend_server-test_folder_baseline.log"
+  },
+  {
+    "name": "backend_server-test_gemini_agy",
+    "exit": 0,
+    "seconds": 18.78,
+    "counts": {
+      "tests": 12,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 12
+    },
+    "log": "logs/backend_server-test_gemini_agy.log"
+  },
+  {
+    "name": "backend_server-test_gemini_chat_defaults",
+    "exit": 0,
+    "seconds": 1.27,
+    "counts": {
+      "tests": 5,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 5
+    },
+    "log": "logs/backend_server-test_gemini_chat_defaults.log"
+  },
+  {
+    "name": "backend_server-test_input_file_storage",
+    "exit": 0,
+    "seconds": 2.36,
+    "counts": {
+      "tests": 8,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 8
+    },
+    "log": "logs/backend_server-test_input_file_storage.log"
+  },
+  {
+    "name": "backend_server-test_diary",
+    "exit": 0,
+    "seconds": 28.29,
+    "counts": {
+      "tests": 33,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 33
+    },
+    "log": "logs/backend_server-test_diary.log"
+  },
+  {
+    "name": "backend_server-test_internal_auth",
+    "exit": 0,
+    "seconds": 2.3,
+    "counts": {
+      "tests": 18,
+      "fail": 0,
+      "skipped": 1,
+      "pass": 17
+    },
+    "log": "logs/backend_server-test_internal_auth.log"
+  },
+  {
+    "name": "backend_server-test_internal_file_access",
+    "exit": 0,
+    "seconds": 2.17,
+    "counts": {
+      "tests": 9,
+      "fail": 0,
+      "skipped": 2,
+      "pass": 7
+    },
+    "log": "logs/backend_server-test_internal_file_access.log"
+  },
+  {
+    "name": "backend_server-test_live_openai_item_events",
+    "exit": 0,
+    "seconds": 1.11,
+    "counts": {
+      "tests": 5,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 5
+    },
+    "log": "logs/backend_server-test_live_openai_item_events.log"
+  },
+  {
+    "name": "backend_server-test_openrt_free_runtime",
+    "exit": 0,
+    "seconds": 0.66,
+    "counts": {
+      "tests": 8,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 8
+    },
+    "log": "logs/backend_server-test_openrt_free_runtime.log"
+  },
+  {
+    "name": "backend_server-test_live_gemini_lifecycle",
+    "exit": 0,
+    "seconds": 3.39,
+    "counts": {
+      "tests": 13,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 13
+    },
+    "log": "logs/backend_server-test_live_gemini_lifecycle.log"
+  },
+  {
+    "name": "backend_server-test_openrt_free_settings",
+    "exit": 0,
+    "seconds": 0.71,
+    "counts": {
+      "tests": 8,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 8
+    },
+    "log": "logs/backend_server-test_openrt_free_settings.log"
+  },
+  {
+    "name": "backend_server-test_prediction_cli_readonly",
+    "exit": 1,
+    "seconds": 1.33,
+    "counts": {
+      "tests": 34,
+      "fail": 1,
+      "skipped": 0,
+      "pass": 33
+    },
+    "log": "logs/backend_server-test_prediction_cli_readonly.log"
+  },
+  {
+    "name": "backend_server-test_prediction_hermes_adapter",
+    "exit": 0,
+    "seconds": 1.46,
+    "counts": {
+      "tests": 16,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 16
+    },
+    "log": "logs/backend_server-test_prediction_hermes_adapter.log"
+  },
+  {
+    "name": "backend_server-test_prediction_model_catalog",
+    "exit": 0,
+    "seconds": 0.6,
+    "counts": {
+      "tests": 4,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 4
+    },
+    "log": "logs/backend_server-test_prediction_model_catalog.log"
+  },
+  {
+    "name": "backend_server-test_slack_config_defaults",
+    "exit": 0,
+    "seconds": 0.86,
+    "counts": {
+      "tests": 8,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 8
+    },
+    "log": "logs/backend_server-test_slack_config_defaults.log"
+  },
+  {
+    "name": "backend_tools-test_backup_empty",
+    "exit": 0,
+    "seconds": 0.94,
+    "counts": {
+      "tests": 11,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 11
+    },
+    "log": "logs/backend_tools-test_backup_empty.log"
+  },
+  {
+    "name": "backend_tools-test_backup_batch",
+    "exit": 0,
+    "seconds": 4.79,
+    "counts": {
+      "tests": 22,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 22
+    },
+    "log": "logs/backend_tools-test_backup_batch.log"
+  },
+  {
+    "name": "backend_tools-test_harness_cli",
+    "exit": 0,
+    "seconds": 0.64,
+    "counts": {
+      "tests": 5,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 5
+    },
+    "log": "logs/backend_tools-test_harness_cli.log"
+  },
+  {
+    "name": "backend_tools-test_live_model_check",
+    "exit": 0,
+    "seconds": 1.7,
+    "counts": {
+      "tests": 2,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 2
+    },
+    "log": "logs/backend_tools-test_live_model_check.log"
+  },
+  {
+    "name": "backend_tools-test_diary_control",
+    "exit": 0,
+    "seconds": 6.32,
+    "counts": {
+      "tests": 5,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 5
+    },
+    "log": "logs/backend_tools-test_diary_control.log"
+  },
+  {
+    "name": "backend_tools-test_prediction_session_scope",
+    "exit": 0,
+    "seconds": 2.41,
+    "counts": {
+      "tests": 2,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 2
+    },
+    "log": "logs/backend_tools-test_prediction_session_scope.log"
+  },
+  {
+    "name": "backend_tools-test_mcp_input_protection",
+    "exit": 0,
+    "seconds": 6.5,
+    "counts": {
+      "tests": 6,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 6
+    },
+    "log": "logs/backend_tools-test_mcp_input_protection.log"
+  },
+  {
+    "name": "backend_tools-test_project_hub_shared",
+    "exit": 0,
+    "seconds": 2.58,
+    "counts": {
+      "tests": 11,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 11
+    },
+    "log": "logs/backend_tools-test_project_hub_shared.log"
+  },
+  {
+    "name": "backend_tools-test_project_hub",
+    "exit": 0,
+    "seconds": 32.32,
+    "counts": {
+      "tests": 28,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 28
+    },
+    "log": "logs/backend_tools-test_project_hub.log"
+  },
+  {
+    "name": "backend_tools-test_sqlite_database_selection",
+    "exit": 0,
+    "seconds": 4.03,
+    "counts": {
+      "tests": 2,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 2
+    },
+    "log": "logs/backend_tools-test_sqlite_database_selection.log"
+  },
+  {
+    "name": "backend_tools-test_taskteam_auth",
+    "exit": 0,
+    "seconds": 1.89,
+    "counts": {
+      "tests": 8,
+      "fail": 0,
+      "skipped": 1,
+      "pass": 7
+    },
+    "log": "logs/backend_tools-test_taskteam_auth.log"
+  },
+  {
+    "name": "backend_tools-test_project_hub_stress",
+    "exit": 0,
+    "seconds": 33.3,
+    "counts": {
+      "tests": 1,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 1
+    },
+    "log": "logs/backend_tools-test_project_hub_stress.log"
+  },
+  {
+    "name": "backend_tools-test_tools_management",
+    "exit": 0,
+    "seconds": 5.59,
+    "counts": {
+      "tests": 11,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 11
+    },
+    "log": "logs/backend_tools-test_tools_management.log"
+  },
+  {
+    "name": "backend_tools-test_tools_outbound",
+    "exit": 0,
+    "seconds": 1.38,
+    "counts": {
+      "tests": 3,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 3
+    },
+    "log": "logs/backend_tools-test_tools_outbound.log"
+  },
+  {
+    "name": "backend_tools-test_tools_management_integration",
+    "exit": 0,
+    "seconds": 6.32,
+    "counts": {
+      "tests": 6,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 6
+    },
+    "log": "logs/backend_tools-test_tools_management_integration.log"
+  },
+  {
+    "name": "backend_tools-test_tools_settings",
+    "exit": 0,
+    "seconds": 2.81,
+    "counts": {
+      "tests": 16,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 16
+    },
+    "log": "logs/backend_tools-test_tools_settings.log"
+  },
+  {
+    "name": "backend_tools-test_tools_settings_integration",
+    "exit": 0,
+    "seconds": 6.71,
+    "counts": {
+      "tests": 6,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 6
+    },
+    "log": "logs/backend_tools-test_tools_settings_integration.log"
+  },
+  {
+    "name": "backend_tools-test_tts_gemini_migration",
+    "exit": 0,
+    "seconds": 0.95,
+    "counts": {
+      "tests": 6,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 6
+    },
+    "log": "logs/backend_tools-test_tts_gemini_migration.log"
+  },
+  {
+    "name": "backend_tools-test_transport_limits",
+    "exit": 0,
+    "seconds": 5.7,
+    "counts": {
+      "tests": 7,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 7
+    },
+    "log": "logs/backend_tools-test_transport_limits.log"
+  },
+  {
+    "name": "backend_taskteam-test_internal_client",
+    "exit": 0,
+    "seconds": 3.13,
+    "counts": {
+      "tests": 13,
+      "fail": 0,
+      "skipped": 1,
+      "pass": 12
+    },
+    "log": "logs/backend_taskteam-test_internal_client.log"
+  },
+  {
+    "name": "backend_taskteam-test_pdca_raw_handoff",
+    "exit": 0,
+    "seconds": 5.15,
+    "counts": {
+      "tests": 11,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 11
+    },
+    "log": "logs/backend_taskteam-test_pdca_raw_handoff.log"
+  },
+  {
+    "name": "backend_taskteam-test_persisted_auth",
+    "exit": 0,
+    "seconds": 6.14,
+    "counts": {
+      "tests": 13,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 13
+    },
+    "log": "logs/backend_taskteam-test_persisted_auth.log"
+  },
+  {
+    "name": "backend_tools-test_windows_drag",
+    "exit": 0,
+    "seconds": 16.76,
+    "counts": {
+      "tests": 7,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 7
+    },
+    "log": "logs/backend_tools-test_windows_drag.log"
+  },
+  {
+    "name": "backend_taskteam-test_project_and_failure",
+    "exit": 0,
+    "seconds": 2.24,
+    "counts": {
+      "tests": 3,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 3
+    },
+    "log": "logs/backend_taskteam-test_project_and_failure.log"
+  },
+  {
+    "name": "backend_taskteam-test_taskteam_auth",
+    "exit": 0,
+    "seconds": 5.14,
+    "counts": {
+      "tests": 9,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 9
+    },
+    "log": "logs/backend_taskteam-test_taskteam_auth.log"
+  },
+  {
+    "name": "backend_taskteam-test_protected_ai_requests",
+    "exit": 0,
+    "seconds": 5.8,
+    "counts": {
+      "tests": 3,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 3
+    },
+    "log": "logs/backend_taskteam-test_protected_ai_requests.log"
+  },
+  {
+    "name": "command_hermes-test_aidiy_model_catalog",
+    "exit": 0,
+    "seconds": 5.12,
+    "counts": {
+      "tests": 25,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 25
+    },
+    "log": "logs/command_hermes-test_aidiy_model_catalog.log"
+  },
+  {
+    "name": "command_hermes-test_current_model_defaults",
+    "exit": 0,
+    "seconds": 1.14,
+    "counts": {
+      "tests": 2,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 2
+    },
+    "log": "logs/command_hermes-test_current_model_defaults.log"
+  },
+  {
+    "name": "command_hermes-test_gemini_tts_38",
+    "exit": 0,
+    "seconds": 2.0,
+    "counts": {
+      "tests": 8,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 8
+    },
+    "log": "logs/command_hermes-test_gemini_tts_38.log"
+  },
+  {
+    "name": "command_hermes-test_cli_passthrough",
+    "exit": 0,
+    "seconds": 8.45,
+    "counts": {
+      "tests": 4,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 4
+    },
+    "log": "logs/command_hermes-test_cli_passthrough.log"
+  },
+  {
+    "name": "command_hermes-test_meta_harness_mode",
+    "exit": 0,
+    "seconds": 1.36,
+    "counts": {
+      "tests": 1,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 1
+    },
+    "log": "logs/command_hermes-test_meta_harness_mode.log"
+  },
+  {
+    "name": "command_hermes-test_grok_oauth_rename",
+    "exit": 0,
+    "seconds": 1.76,
+    "counts": {
+      "tests": 7,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 7
+    },
+    "log": "logs/command_hermes-test_grok_oauth_rename.log"
+  },
+  {
+    "name": "command_hermes-test_status_model_label",
+    "exit": 0,
+    "seconds": 4.4,
+    "counts": {
+      "tests": 3,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 3
+    },
+    "log": "logs/command_hermes-test_status_model_label.log"
+  },
+  {
+    "name": "command_hermes-test_usage_pricing_gemini_hydrogen",
+    "exit": 0,
+    "seconds": 2.11,
+    "counts": {
+      "tests": 1,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 1
+    },
+    "log": "logs/command_hermes-test_usage_pricing_gemini_hydrogen.log"
+  },
+  {
+    "name": "command_hermes-test_transport_body_limits",
+    "exit": 0,
+    "seconds": 17.69,
+    "counts": {
+      "tests": 17,
+      "fail": 0,
+      "skipped": 1,
+      "pass": 16
+    },
+    "log": "logs/command_hermes-test_transport_body_limits.log"
+  },
+  {
+    "name": "command_hermes-test_yolo_deletion",
+    "exit": 0,
+    "seconds": 31.96,
+    "counts": {
+      "tests": 14,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 14
+    },
+    "log": "logs/command_hermes-test_yolo_deletion.log"
+  },
+  {
+    "name": "scripts-test_avatar_lifetime",
+    "exit": 0,
+    "seconds": 1.29,
+    "counts": {
+      "tests": 4,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 4
+    },
+    "log": "logs/scripts-test_avatar_lifetime.log"
+  },
+  {
+    "name": "scripts-test_backup_local_paths",
+    "exit": 0,
+    "seconds": 2.31,
+    "counts": {
+      "tests": 5,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 5
+    },
+    "log": "logs/scripts-test_backup_local_paths.log"
+  },
+  {
+    "name": "scripts-test_browser_launcher",
+    "exit": 0,
+    "seconds": 1.99,
+    "counts": {
+      "tests": 5,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 5
+    },
+    "log": "logs/scripts-test_browser_launcher.log"
+  },
+  {
+    "name": "scripts-test_business_datetime_range",
+    "exit": 0,
+    "seconds": 1.36,
+    "counts": {
+      "tests": 2,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 2
+    },
+    "log": "logs/scripts-test_business_datetime_range.log"
+  },
+  {
+    "name": "scripts-test_channels_lifecycle_group",
+    "exit": 0,
+    "seconds": 3.05,
+    "counts": {
+      "tests": 11,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 11
+    },
+    "log": "logs/scripts-test_channels_lifecycle_group.log"
+  },
+  {
+    "name": "scripts-test_cleanup_auto",
+    "exit": 0,
+    "seconds": 1.17,
+    "counts": {
+      "tests": 3,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 3
+    },
+    "log": "logs/scripts-test_cleanup_auto.log"
+  },
+  {
+    "name": "scripts-test_cleanup_cargo_target",
+    "exit": 0,
+    "seconds": 0.83,
+    "counts": {
+      "tests": 2,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 2
+    },
+    "log": "logs/scripts-test_cleanup_cargo_target.log"
+  },
+  {
+    "name": "scripts-test_cleanup_residuals",
+    "exit": 0,
+    "seconds": 1.4,
+    "counts": {
+      "tests": 8,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 8
+    },
+    "log": "logs/scripts-test_cleanup_residuals.log"
+  },
+  {
+    "name": "scripts-test_cleanup_shared_caches",
+    "exit": 0,
+    "seconds": 1.12,
+    "counts": {
+      "tests": 2,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 2
+    },
+    "log": "logs/scripts-test_cleanup_shared_caches.log"
+  },
+  {
+    "name": "scripts-test_codex_compile_cancel",
+    "exit": 0,
+    "seconds": 1.67,
+    "counts": {
+      "tests": 7,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 7
+    },
+    "log": "logs/scripts-test_codex_compile_cancel.log"
+  },
+  {
+    "name": "scripts-test_codex_compile_tools",
+    "exit": 0,
+    "seconds": 1.72,
+    "counts": {
+      "tests": 26,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 26
+    },
+    "log": "logs/scripts-test_codex_compile_tools.log"
+  },
+  {
+    "name": "scripts-test_codex_model_picker",
+    "exit": 0,
+    "seconds": 15.94,
+    "counts": {
+      "tests": 2,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 2
+    },
+    "log": "logs/scripts-test_codex_model_picker.log"
+  },
+  {
+    "name": "scripts-test_codex_runtime_tools",
+    "exit": 0,
+    "seconds": 1.41,
+    "counts": {
+      "tests": 3,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 3
+    },
+    "log": "logs/scripts-test_codex_runtime_tools.log"
+  },
+  {
+    "name": "scripts-test_codex_upstream_updates",
+    "exit": 0,
+    "seconds": 2.17,
+    "counts": {
+      "tests": 2,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 2
+    },
+    "log": "logs/scripts-test_codex_upstream_updates.log"
+  },
+  {
+    "name": "scripts-test_cpu_launcher",
+    "exit": 0,
+    "seconds": 1.61,
+    "counts": {
+      "tests": 7,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 7
+    },
+    "log": "logs/scripts-test_cpu_launcher.log"
+  },
+  {
+    "name": "scripts-test_decision_provider_routes",
+    "exit": 0,
+    "seconds": 2.13,
+    "counts": {
+      "tests": 7,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 7
+    },
+    "log": "logs/scripts-test_decision_provider_routes.log"
+  },
+  {
+    "name": "scripts-test_diag_start",
+    "exit": 0,
+    "seconds": 15.54,
+    "counts": {
+      "tests": 28,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 28
+    },
+    "log": "logs/scripts-test_diag_start.log"
+  },
+  {
+    "name": "scripts-test_diag_stop",
+    "exit": 0,
+    "seconds": 1.07,
+    "counts": {
+      "tests": 3,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 3
+    },
+    "log": "logs/scripts-test_diag_stop.log"
+  },
+  {
+    "name": "scripts-test_electron_console",
+    "exit": 0,
+    "seconds": 5.32,
+    "counts": {
+      "tests": 11,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 11
+    },
+    "log": "logs/scripts-test_electron_console.log"
+  },
+  {
+    "name": "scripts-test_ffmpeg_args",
+    "exit": 0,
+    "seconds": 0.64,
+    "counts": {
+      "tests": 3,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 3
+    },
+    "log": "logs/scripts-test_ffmpeg_args.log"
+  },
+  {
+    "name": "scripts-test_lifecycle_results",
+    "exit": 0,
+    "seconds": 30.73,
+    "counts": {
+      "tests": 10,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 10
+    },
+    "log": "logs/scripts-test_lifecycle_results.log"
+  },
+  {
+    "name": "scripts-test_local_git_background",
+    "exit": 0,
+    "seconds": 2.61,
+    "counts": {
+      "tests": 14,
+      "fail": 0,
+      "skipped": 1,
+      "pass": 13
+    },
+    "log": "logs/scripts-test_local_git_background.log"
+  },
+  {
+    "name": "scripts-test_local_git_backup",
+    "exit": 0,
+    "seconds": 74.92,
+    "counts": {
+      "tests": 27,
+      "fail": 0,
+      "skipped": 2,
+      "pass": 25
+    },
+    "log": "logs/scripts-test_local_git_backup.log"
+  },
+  {
+    "name": "scripts-test_local_git_exclusions",
+    "exit": 0,
+    "seconds": 3.53,
+    "counts": {
+      "tests": 3,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 3
+    },
+    "log": "logs/scripts-test_local_git_exclusions.log"
+  },
+  {
+    "name": "scripts-test_local_git_setup",
+    "exit": 0,
+    "seconds": 8.49,
+    "counts": {
+      "tests": 11,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 11
+    },
+    "log": "logs/scripts-test_local_git_setup.log"
+  },
+  {
+    "name": "scripts-test_local_loopback",
+    "exit": 0,
+    "seconds": 1.51,
+    "counts": {
+      "tests": 5,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 5
+    },
+    "log": "logs/scripts-test_local_loopback.log"
+  },
+  {
+    "name": "scripts-test_navi_lifecycle",
+    "exit": 0,
+    "seconds": 1.97,
+    "counts": {
+      "tests": 6,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 6
+    },
+    "log": "logs/scripts-test_navi_lifecycle.log"
+  },
+  {
+    "name": "scripts-test_node_refresh",
+    "exit": 0,
+    "seconds": 2.62,
+    "counts": {
+      "tests": 17,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 17
+    },
+    "log": "logs/scripts-test_node_refresh.log"
+  },
+  {
+    "name": "scripts-test_opencode_service",
+    "exit": 0,
+    "seconds": 2.38,
+    "counts": {
+      "tests": 9,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 9
+    },
+    "log": "logs/scripts-test_opencode_service.log"
+  },
+  {
+    "name": "scripts-test_pi_bundled_catalog",
+    "exit": 0,
+    "seconds": 14.01,
+    "counts": {
+      "tests": 4,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 4
+    },
+    "log": "logs/scripts-test_pi_bundled_catalog.log"
+  },
+  {
+    "name": "scripts-test_pi_shared_install",
+    "exit": 0,
+    "seconds": 2.46,
+    "counts": {
+      "tests": 3,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 3
+    },
+    "log": "logs/scripts-test_pi_shared_install.log"
+  },
+  {
+    "name": "scripts-test_prediction_catalog_routes",
+    "exit": 0,
+    "seconds": 1.78,
+    "counts": {
+      "tests": 4,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 4
+    },
+    "log": "logs/scripts-test_prediction_catalog_routes.log"
+  },
+  {
+    "name": "scripts-test_prediction_completion_prompt",
+    "exit": 0,
+    "seconds": 2.22,
+    "counts": {
+      "tests": 6,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 6
+    },
+    "log": "logs/scripts-test_prediction_completion_prompt.log"
+  },
+  {
+    "name": "scripts-test_prediction_history_budget",
+    "exit": 0,
+    "seconds": 3.03,
+    "counts": {
+      "tests": 5,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 5
+    },
+    "log": "logs/scripts-test_prediction_history_budget.log"
+  },
+  {
+    "name": "scripts-test_auto",
+    "exit": 124,
+    "seconds": 241.39,
+    "counts": {},
+    "log": "logs/scripts-test_auto.log"
+  },
+  {
+    "name": "scripts-test_prediction_request_scope",
+    "exit": 0,
+    "seconds": 3.11,
+    "counts": {
+      "tests": 9,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 9
+    },
+    "log": "logs/scripts-test_prediction_request_scope.log"
+  },
+  {
+    "name": "scripts-test_prediction_latest_reply",
+    "exit": 0,
+    "seconds": 8.14,
+    "counts": {
+      "tests": 19,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 19
+    },
+    "log": "logs/scripts-test_prediction_latest_reply.log"
+  },
+  {
+    "name": "scripts-test_request_lifetime",
+    "exit": 0,
+    "seconds": 1.94,
+    "counts": {
+      "tests": 4,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 4
+    },
+    "log": "logs/scripts-test_request_lifetime.log"
+  },
+  {
+    "name": "scripts-test_runtime_requirements",
+    "exit": 0,
+    "seconds": 1.34,
+    "counts": {
+      "tests": 9,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 9
+    },
+    "log": "logs/scripts-test_runtime_requirements.log"
+  },
+  {
+    "name": "scripts-test_server_transport_limits",
+    "exit": 0,
+    "seconds": 1.05,
+    "counts": {
+      "tests": 5,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 5
+    },
+    "log": "logs/scripts-test_server_transport_limits.log"
+  },
+  {
+    "name": "scripts-test_repository_paths",
+    "exit": 0,
+    "seconds": 4.81,
+    "counts": {
+      "tests": 6,
+      "fail": 0,
+      "skipped": 3,
+      "pass": 3
+    },
+    "log": "logs/scripts-test_repository_paths.log"
+  },
+  {
+    "name": "scripts-test_setup_best_effort",
+    "exit": 0,
+    "seconds": 1.14,
+    "counts": {
+      "tests": 10,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 10
+    },
+    "log": "logs/scripts-test_setup_best_effort.log"
+  },
+  {
+    "name": "scripts-test_setup_codex",
+    "exit": 0,
+    "seconds": 2.38,
+    "counts": {
+      "tests": 7,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 7
+    },
+    "log": "logs/scripts-test_setup_codex.log"
+  },
+  {
+    "name": "scripts-test_setup_in_use",
+    "exit": 0,
+    "seconds": 2.13,
+    "counts": {
+      "tests": 10,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 10
+    },
+    "log": "logs/scripts-test_setup_in_use.log"
+  },
+  {
+    "name": "scripts-test_setup_electron_posix",
+    "exit": 0,
+    "seconds": 3.95,
+    "counts": {
+      "tests": 7,
+      "fail": 0,
+      "skipped": 6,
+      "pass": 1
+    },
+    "log": "logs/scripts-test_setup_electron_posix.log"
+  },
+  {
+    "name": "scripts-test_setup_messages",
+    "exit": 0,
+    "seconds": 1.95,
+    "counts": {
+      "tests": 5,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 5
+    },
+    "log": "logs/scripts-test_setup_messages.log"
+  },
+  {
+    "name": "scripts-test_setup_path",
+    "exit": 0,
+    "seconds": 3.55,
+    "counts": {
+      "tests": 18,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 18
+    },
+    "log": "logs/scripts-test_setup_path.log"
+  },
+  {
+    "name": "scripts-test_setup_posix",
+    "exit": 0,
+    "seconds": 1.78,
+    "counts": {
+      "tests": 6,
+      "fail": 0,
+      "skipped": 2,
+      "pass": 4
+    },
+    "log": "logs/scripts-test_setup_posix.log"
+  },
+  {
+    "name": "scripts-test_setup_processes",
+    "exit": 0,
+    "seconds": 1.84,
+    "counts": {
+      "tests": 40,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 40
+    },
+    "log": "logs/scripts-test_setup_processes.log"
+  },
+  {
+    "name": "scripts-test_setup_recovery",
+    "exit": 0,
+    "seconds": 1.78,
+    "counts": {
+      "tests": 5,
+      "fail": 0,
+      "skipped": 1,
+      "pass": 4
+    },
+    "log": "logs/scripts-test_setup_recovery.log"
+  },
+  {
+    "name": "scripts-test_setup_result",
+    "exit": 0,
+    "seconds": 4.43,
+    "counts": {
+      "tests": 18,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 18
+    },
+    "log": "logs/scripts-test_setup_result.log"
+  },
+  {
+    "name": "scripts-test_shared_launcher",
+    "exit": 0,
+    "seconds": 3.5,
+    "counts": {
+      "tests": 7,
+      "fail": 0,
+      "skipped": 1,
+      "pass": 6
+    },
+    "log": "logs/scripts-test_shared_launcher.log"
+  },
+  {
+    "name": "scripts-test_setup_mcp_messages",
+    "exit": 0,
+    "seconds": 20.69,
+    "counts": {
+      "tests": 13,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 13
+    },
+    "log": "logs/scripts-test_setup_mcp_messages.log"
+  },
+  {
+    "name": "scripts-test_slack_lifecycle_messages",
+    "exit": 0,
+    "seconds": 2.26,
+    "counts": {
+      "tests": 2,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 2
+    },
+    "log": "logs/scripts-test_slack_lifecycle_messages.log"
+  },
+  {
+    "name": "scripts-test_shared_launcher_integration",
+    "exit": 0,
+    "seconds": 7.52,
+    "counts": {
+      "tests": 2,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 2
+    },
+    "log": "logs/scripts-test_shared_launcher_integration.log"
+  },
+  {
+    "name": "scripts-test_start_shutdown_flow",
+    "exit": 0,
+    "seconds": 1.86,
+    "counts": {
+      "tests": 9,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 9
+    },
+    "log": "logs/scripts-test_start_shutdown_flow.log"
+  },
+  {
+    "name": "scripts-test_start_native_output",
+    "exit": 0,
+    "seconds": 9.74,
+    "counts": {
+      "tests": 3,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 3
+    },
+    "log": "logs/scripts-test_start_native_output.log"
+  },
+  {
+    "name": "scripts-test_start_task_team",
+    "exit": 0,
+    "seconds": 4.08,
+    "counts": {
+      "tests": 11,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 11
+    },
+    "log": "logs/scripts-test_start_task_team.log"
+  },
+  {
+    "name": "scripts-test_task_cycle_lifetime",
+    "exit": 0,
+    "seconds": 1.57,
+    "counts": {
+      "tests": 2,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 2
+    },
+    "log": "logs/scripts-test_task_cycle_lifetime.log"
+  },
+  {
+    "name": "scripts-test_task_edit_enabled",
+    "exit": 0,
+    "seconds": 1.59,
+    "counts": {
+      "tests": 5,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 5
+    },
+    "log": "logs/scripts-test_task_edit_enabled.log"
+  },
+  {
+    "name": "scripts-test_task_schedule_calendar",
+    "exit": 0,
+    "seconds": 0.69,
+    "counts": {
+      "tests": 2,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 2
+    },
+    "log": "logs/scripts-test_task_schedule_calendar.log"
+  },
+  {
+    "name": "scripts-test_task_team_launchers",
+    "exit": 0,
+    "seconds": 1.11,
+    "counts": {
+      "tests": 2,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 2
+    },
+    "log": "logs/scripts-test_task_team_launchers.log"
+  },
+  {
+    "name": "scripts-test_task_timeout_stopped",
+    "exit": 0,
+    "seconds": 0.81,
+    "counts": {
+      "tests": 1,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 1
+    },
+    "log": "logs/scripts-test_task_timeout_stopped.log"
+  },
+  {
+    "name": "scripts-test_task_watch_initial_fire",
+    "exit": 0,
+    "seconds": 1.05,
+    "counts": {
+      "tests": 3,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 3
+    },
+    "log": "logs/scripts-test_task_watch_initial_fire.log"
+  },
+  {
+    "name": "scripts-test_team_remaining",
+    "exit": 0,
+    "seconds": 1.41,
+    "counts": {
+      "tests": 4,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 4
+    },
+    "log": "logs/scripts-test_team_remaining.log"
+  },
+  {
+    "name": "scripts-test_team_task_control",
+    "exit": 0,
+    "seconds": 0.91,
+    "counts": {
+      "tests": 6,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 6
+    },
+    "log": "logs/scripts-test_team_task_control.log"
+  },
+  {
+    "name": "scripts-test_tools_loopback",
+    "exit": 0,
+    "seconds": 1.11,
+    "counts": {
+      "tests": 5,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 5
+    },
+    "log": "logs/scripts-test_tools_loopback.log"
+  },
+  {
+    "name": "scripts-test_terra_model",
+    "exit": 0,
+    "seconds": 3.49,
+    "counts": {
+      "tests": 4,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 4
+    },
+    "log": "logs/scripts-test_terra_model.log"
+  },
+  {
+    "name": "frontend_diag-test_cleanup_processes",
+    "exit": 1,
+    "seconds": 1.79,
+    "counts": {
+      "tests": 21,
+      "fail": 12,
+      "skipped": 0,
+      "pass": 9
+    },
+    "log": "logs/frontend_diag-test_cleanup_processes.log"
+  },
+  {
+    "name": "frontend_diag-check_setup",
+    "exit": 0,
+    "seconds": 8.28,
+    "counts": {
+      "tests": 39,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 39
+    },
+    "log": "logs/frontend_diag-check_setup.log"
+  },
+  {
+    "name": "frontend_diag-test_memo_launchers",
+    "exit": 1,
+    "seconds": 5.33,
+    "counts": {
+      "tests": 4,
+      "fail": 1,
+      "skipped": 1,
+      "pass": 2
+    },
+    "log": "logs/frontend_diag-test_memo_launchers.log"
+  },
+  {
+    "name": "frontend_aide-viewer-test_launcher",
+    "exit": 0,
+    "seconds": 1.76,
+    "counts": {
+      "tests": 2,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 2
+    },
+    "log": "logs/frontend_aide-viewer-test_launcher.log"
+  },
+  {
+    "name": "frontend_aide-viewer-test_setup",
+    "exit": 1,
+    "seconds": 5.65,
+    "counts": {
+      "tests": 23,
+      "fail": 3,
+      "skipped": 0,
+      "pass": 20
+    },
+    "log": "logs/frontend_aide-viewer-test_setup.log"
+  },
+  {
+    "name": "frontend_aide-viewer-test_start",
+    "exit": 1,
+    "seconds": 5.44,
+    "counts": {
+      "tests": 9,
+      "fail": 2,
+      "skipped": 0,
+      "pass": 7
+    },
+    "log": "logs/frontend_aide-viewer-test_start.log"
+  },
+  {
+    "name": "frontend_aide-host-test_extensions",
+    "exit": 0,
+    "seconds": 1.9,
+    "counts": {
+      "tests": 11,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 11
+    },
+    "log": "logs/frontend_aide-host-test_extensions.log"
+  },
+  {
+    "name": "frontend_aide-host-test_model_catalog",
+    "exit": 0,
+    "seconds": 0.95,
+    "counts": {
+      "tests": 5,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 5
+    },
+    "log": "logs/frontend_aide-host-test_model_catalog.log"
+  },
+  {
+    "name": "frontend_aide-host-test_cleanup_processes",
+    "exit": 0,
+    "seconds": 6.13,
+    "counts": {
+      "tests": 15,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 15
+    },
+    "log": "logs/frontend_aide-host-test_cleanup_processes.log"
+  },
+  {
+    "name": "frontend_aide-host-test_start",
+    "exit": 0,
+    "seconds": 1.53,
+    "counts": {
+      "tests": 9,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 9
+    },
+    "log": "logs/frontend_aide-host-test_start.log"
+  },
+  {
+    "name": "frontend_aide-host-test_tools_cleanup",
+    "exit": 0,
+    "seconds": 1.09,
+    "counts": {
+      "tests": 10,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 10
+    },
+    "log": "logs/frontend_aide-host-test_tools_cleanup.log"
+  },
+  {
+    "name": "frontend_aide-host-test_setup",
+    "exit": 1,
+    "seconds": 6.65,
+    "counts": {
+      "tests": 41,
+      "fail": 1,
+      "skipped": 0,
+      "pass": 40
+    },
+    "log": "logs/frontend_aide-host-test_setup.log"
+  },
+  {
+    "name": "frontend_channels-discord-test_lifecycle",
+    "exit": 1,
+    "seconds": 1.98,
+    "counts": {
+      "tests": 31,
+      "fail": 1,
+      "skipped": 0,
+      "pass": 30
+    },
+    "log": "logs/frontend_channels-discord-test_lifecycle.log"
+  },
+  {
+    "name": "frontend_channels-discord-test_setup_active",
+    "exit": 0,
+    "seconds": 0.92,
+    "counts": {
+      "tests": 10,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 10
+    },
+    "log": "logs/frontend_channels-discord-test_setup_active.log"
+  },
+  {
+    "name": "frontend_channels-discord-test_setup_continue",
+    "exit": 0,
+    "seconds": 0.96,
+    "counts": {
+      "tests": 7,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 7
+    },
+    "log": "logs/frontend_channels-discord-test_setup_continue.log"
+  },
+  {
+    "name": "frontend_channels-slack-test_lifecycle",
+    "exit": 0,
+    "seconds": 1.15,
+    "counts": {
+      "tests": 14,
+      "fail": 0,
+      "skipped": 0,
+      "pass": 14
+    },
+    "log": "logs/frontend_channels-slack-test_lifecycle.log"
+  },
+  {
+    "name": "frontend_avatar-typecheck",
+    "exit": 0,
+    "seconds": 27.15,
+    "counts": {},
+    "log": "logs/frontend_avatar-typecheck.log"
+  },
+  {
+    "name": "frontend_web-typecheck",
+    "exit": 0,
+    "seconds": 37.02,
+    "counts": {},
+    "log": "logs/frontend_web-typecheck.log"
+  },
+  {
+    "name": "frontend_channels-discord-typecheck",
+    "exit": 0,
+    "seconds": 15.53,
+    "counts": {},
+    "log": "logs/frontend_channels-discord-typecheck.log"
+  },
+  {
+    "name": "frontend_channels-slack-typecheck",
+    "exit": 0,
+    "seconds": 9.72,
+    "counts": {},
+    "log": "logs/frontend_channels-slack-typecheck.log"
+  },
+  {
+    "name": "aide-taskteam-typecheck",
+    "exit": 0,
+    "seconds": 13.37,
+    "counts": {},
+    "log": "logs/aide-taskteam-typecheck.log"
+  }
+]

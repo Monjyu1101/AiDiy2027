@@ -1,0 +1,178 @@
+[
+  {
+    "name": "hub-shared-retest",
+    "cwd": "frontend_aide",
+    "args": [
+      "node",
+      "scripts/check-hub-shared-desktop.mjs"
+    ],
+    "timeout": 600,
+    "env": {
+      "AIDIY_TEST_ELECTRON_IDLE_OUTPUT": "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\docs\\セルフテスト、操作ガイド\\evidence\\全セルフテスト再実施_20261206\\native"
+    }
+  },
+  {
+    "name": "hub-window",
+    "cwd": "frontend_aide",
+    "args": [
+      "node",
+      "scripts/check-hub-window-desktop.mjs"
+    ],
+    "timeout": 600,
+    "env": {
+      "AIDIY_TEST_ELECTRON_IDLE_OUTPUT": "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\docs\\セルフテスト、操作ガイド\\evidence\\全セルフテスト再実施_20261206\\native"
+    }
+  },
+  {
+    "name": "browser-scale",
+    "cwd": "frontend_aide",
+    "args": [
+      "node",
+      "scripts/check-browser-scale.mjs"
+    ],
+    "timeout": 600,
+    "env": {
+      "AIDIY_TEST_ELECTRON_IDLE_OUTPUT": "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\docs\\セルフテスト、操作ガイド\\evidence\\全セルフテスト再実施_20261206\\native"
+    }
+  },
+  {
+    "name": "electron-idle",
+    "cwd": "frontend_aide",
+    "args": [
+      "node",
+      "scripts/check-electron-idle.mjs"
+    ],
+    "timeout": 600,
+    "env": {
+      "AIDIY_TEST_ELECTRON_IDLE_OUTPUT": "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\docs\\セルフテスト、操作ガイド\\evidence\\全セルフテスト再実施_20261206\\native"
+    }
+  },
+  {
+    "name": "module-move",
+    "cwd": "frontend_aide",
+    "args": [
+      "node",
+      "scripts/check-module-move.mjs"
+    ],
+    "timeout": 600,
+    "env": {
+      "AIDIY_TEST_ELECTRON_IDLE_OUTPUT": "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\docs\\セルフテスト、操作ガイド\\evidence\\全セルフテスト再実施_20261206\\native"
+    }
+  },
+  {
+    "name": "panel-desktop",
+    "cwd": "frontend_aide",
+    "args": [
+      "node",
+      "scripts/check-panel-desktop.mjs"
+    ],
+    "timeout": 600,
+    "env": {
+      "AIDIY_TEST_ELECTRON_IDLE_OUTPUT": "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\docs\\セルフテスト、操作ガイド\\evidence\\全セルフテスト再実施_20261206\\native"
+    }
+  },
+  {
+    "name": "task-desktop",
+    "cwd": "frontend_aide",
+    "args": [
+      "node",
+      "scripts/check-task-desktop.mjs"
+    ],
+    "timeout": 600,
+    "env": {
+      "AIDIY_TEST_ELECTRON_IDLE_OUTPUT": "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\docs\\セルフテスト、操作ガイド\\evidence\\全セルフテスト再実施_20261206\\native"
+    }
+  },
+  {
+    "name": "core-stop",
+    "cwd": "frontend_aide",
+    "args": [
+      "node",
+      "scripts/check-core-stop.mjs"
+    ],
+    "timeout": 600,
+    "env": {
+      "AIDIY_TEST_ELECTRON_IDLE_OUTPUT": "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\docs\\セルフテスト、操作ガイド\\evidence\\全セルフテスト再実施_20261206\\native"
+    }
+  },
+  {
+    "name": "frontend_avatar-window-move-desktop",
+    "cwd": "frontend_avatar",
+    "args": [
+      "node",
+      "checks/window-move-desktop.mjs"
+    ],
+    "timeout": 300,
+    "env": {
+      "AIDIY_TEST_ELECTRON_IDLE_OUTPUT": "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\docs\\セルフテスト、操作ガイド\\evidence\\全セルフテスト再実施_20261206\\native"
+    }
+  },
+  {
+    "name": "frontend_diag-memo-idle-desktop",
+    "cwd": "frontend_diag",
+    "args": [
+      "node",
+      "checks/memo-idle-desktop.mjs"
+    ],
+    "timeout": 300,
+    "env": {
+      "AIDIY_TEST_ELECTRON_IDLE_OUTPUT": "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\docs\\セルフテスト、操作ガイド\\evidence\\全セルフテスト再実施_20261206\\native"
+    }
+  },
+  {
+    "name": "frontend_channels-discord-window-behavior-desktop",
+    "cwd": "frontend_channels/discord",
+    "args": [
+      "node",
+      "checks/window-behavior-desktop.mjs"
+    ],
+    "timeout": 300,
+    "env": {
+      "AIDIY_TEST_ELECTRON_IDLE_OUTPUT": "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\docs\\セルフテスト、操作ガイド\\evidence\\全セルフテスト再実施_20261206\\native"
+    }
+  },
+  {
+    "name": "frontend_channels-slack-window-behavior-desktop",
+    "cwd": "frontend_channels/slack",
+    "args": [
+      "node",
+      "checks/window-behavior-desktop.mjs"
+    ],
+    "timeout": 300,
+    "env": {
+      "AIDIY_TEST_ELECTRON_IDLE_OUTPUT": "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\docs\\セルフテスト、操作ガイド\\evidence\\全セルフテスト再実施_20261206\\native"
+    }
+  },
+  {
+    "name": "diag-desktop-full",
+    "cwd": "frontend_diag",
+    "args": [
+      "node",
+      "checks/initial-mini-desktop.mjs"
+    ],
+    "timeout": 180,
+    "env": {}
+  },
+  {
+    "name": "diag-desktop-idle",
+    "cwd": "frontend_diag",
+    "args": [
+      "node",
+      "checks/initial-mini-desktop.mjs"
+    ],
+    "timeout": 180,
+    "env": {
+      "AIDIY_TEST_ELECTRON_IDLE_OUTPUT": "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\docs\\セルフテスト、操作ガイド\\evidence\\全セルフテスト再実施_20261206\\native"
+    }
+  },
+  {
+    "name": "avatar-lifecycle",
+    "cwd": "frontend_avatar",
+    "args": [
+      "node",
+      "checks/lifecycle-desktop.mjs"
+    ],
+    "timeout": 180,
+    "env": {}
+  }
+]

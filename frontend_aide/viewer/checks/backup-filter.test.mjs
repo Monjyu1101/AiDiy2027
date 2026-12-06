@@ -41,7 +41,8 @@ test('_AIDIY内の未知aidiy_*はGitと同じ除外で、通常名・ファイ�
     ...['avatar','browser','code','term','diag','discord','hermes','aide','live','navi','slack','task','team'].map(name => `aidiy_${name}`)]
     .flatMap(name => [`_AIDIY/${name}/record.md`, `nested/_AIDIY/${name}/record.md`]);
   const included = ['_AIDIY/knowledge/guide.md', '_AIDIY/histories/entry.md', '_AIDIY/custom/note.md',
-    '_AIDIY/aidiy-custom/note.md', '_AIDIY/AIDIY_custom/note.md', '_aidiy/aidiy_custom/note.md',
+    // 大小文字だけが違うフォルダを同じ親に作るとWindowsでは同一実体になる。
+    '_AIDIY/aidiy-custom/note.md', 'upper-dir/_AIDIY/AIDIY_custom/note.md', 'lower-root/_aidiy/aidiy_custom/note.md',
     '_AIDIY/knowledge/aidiy_custom/note.md', '_AIDIY/subdir/aidiy_custom/note.md',
     '_AIDIY/aidiy_note.md', 'nested/_AIDIY/aidiy_note.md', 'frontend_aide/aidiy_custom/source.py'];
   for (const path of [...excluded, ...included]) {

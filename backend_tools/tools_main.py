@@ -80,7 +80,7 @@ from tools_proc import tools_chrome, tools_desktop, tools_db, tools_dev
 from tools_proc import tools_backup, tools_media, tools_obs, tools_ffmpeg
 from tools_proc import tools_notification_sounds, tools_agents, tools_chat
 from tools_proc import tools_diary_control, tools_task_agents, tools_team_agents
-from tools_proc import tools_hub_control
+from tools_proc import tools_agents_hub_control
 from tools_proc import tools_decisions
 if sys.platform == "win32":
     from tools_proc import tools_windows_control
@@ -132,7 +132,7 @@ async def _logged_call_tool(self: MCPServer, name: str, arguments: dict, context
         # 保護チェック前に依頼の原文がログに残らないようにする。
         要約 = "[AI依頼の引数は非表示]"
     else:
-        要約 = "[引数は非表示]" if self.name in (tools_diary_control.NAME, tools_hub_control.NAME) else _summarize_arguments(arguments)
+        要約 = "[引数は非表示]" if self.name in (tools_diary_control.NAME, tools_agents_hub_control.NAME) else _summarize_arguments(arguments)
     logger.info("ツール呼び出し: %s / %s (%s)", self.name, name, 要約)
     try:
         return await _original_mcpserver_call_tool(self, name, arguments, context)
@@ -285,7 +285,7 @@ mcp_dj = _make_mcp("aidiy_decisions_check")
 mcp_ta = _make_mcp("aidiy_task_agents")
 mcp_tm = _make_mcp("aidiy_team_agents")
 mcp_diary = _make_mcp(tools_diary_control.NAME, instructions=tools_diary_control.DESCRIPTION)
-mcp_hub = _make_mcp(tools_hub_control.NAME, instructions=tools_hub_control.DESCRIPTION)
+mcp_hub = _make_mcp(tools_agents_hub_control.NAME, instructions=tools_agents_hub_control.DESCRIPTION)
 if sys.platform == "win32":
     mcp_wc = _make_mcp("aidiy_windows_control", instructions=tools_windows_control.DESCRIPTION)
 
@@ -313,7 +313,7 @@ tools_chat.register_tools(mcp_cl, chat_llm)
 tools_task_agents.register_tools(mcp_ta, task_agents)
 tools_team_agents.register_tools(mcp_tm, team_agents)
 tools_diary_control.register_tools(mcp_diary)
-tools_hub_control.register_tools(mcp_hub)
+tools_agents_hub_control.register_tools(mcp_hub)
 if sys.platform == "win32":
     tools_windows_control.register_tools(mcp_wc, winctl)
 
@@ -410,8 +410,8 @@ class _ClientDisconnectMiddleware:
 
 @asynccontextmanager
 async def _mcp_lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    tools_hub_control.auth_token()
-    tools_hub_control.service()
+    tools_agents_hub_control.auth_token()
+    tools_agents_hub_control.service()
     settings = load_tools_settings()
     for name, instance in (("text_to_speech", tts), ("speech_to_text", stt),
                            ("image_generation", ig), ("movie_generation", mg)):
@@ -458,7 +458,7 @@ MCP_MAP: dict = {
     "aidiy_task_agents":        mcp_ta,
     "aidiy_team_agents":        mcp_tm,
     tools_diary_control.NAME:    mcp_diary,
-    tools_hub_control.NAME:      mcp_hub,
+    tools_agents_hub_control.NAME:      mcp_hub,
 }
 if sys.platform == "win32":
     MCP_MAP["aidiy_windows_control"] = mcp_wc
@@ -584,7 +584,7 @@ app.include_router(tools_decisions.create_router(decisions))
 app.include_router(tools_task_agents.create_router(task_agents))
 app.include_router(tools_team_agents.create_router(team_agents))
 app.include_router(tools_diary_control.create_router())
-app.include_router(tools_hub_control.create_router())
+app.include_router(tools_agents_hub_control.create_router())
 if sys.platform == "win32":
     app.include_router(tools_windows_control.create_router(winctl))
 app.include_router(tools_chat.create_completions_router(chat_llm))
@@ -613,7 +613,7 @@ app.mount(MOUNT_DJ, _mcp_transport_app(mcp_dj))
 app.mount(MOUNT_TA, _mcp_transport_app(mcp_ta))
 app.mount(MOUNT_TM, _mcp_transport_app(mcp_tm))
 app.mount(MOUNT_DIARY, _mcp_transport_app(mcp_diary))
-app.mount('/' + tools_hub_control.NAME, _mcp_transport_app(mcp_hub))
+app.mount('/' + tools_agents_hub_control.NAME, _mcp_transport_app(mcp_hub))
 if sys.platform == "win32":
     app.mount(MOUNT_WC, _mcp_transport_app(mcp_wc))
 

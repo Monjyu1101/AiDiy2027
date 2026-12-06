@@ -1,0 +1,12 @@
+{
+  "command_hermes/scripts/whatsapp-bridge/allowlist.test.mjs": "同梱Hermes上流の任意WhatsAppブリッジ。AiDiy所有のchecks外、今回の再実施範囲外。",
+  "command_hermes/scripts/whatsapp-bridge/bridge.native.test.mjs": "同梱Hermes上流の任意WhatsAppブリッジ。AiDiy所有のchecks外、今回の再実施範囲外。",
+  "command_hermes/scripts/whatsapp-bridge/bridge.reconnect.test.mjs": "同梱Hermes上流の任意WhatsAppブリッジ。AiDiy所有のchecks外、今回の再実施範囲外。",
+  "command_hermes/scripts/whatsapp-bridge/bridge.sendqueue.test.mjs": "同梱Hermes上流の任意WhatsAppブリッジ。AiDiy所有のchecks外、今回の再実施範囲外。",
+  "command_hermes/scripts/whatsapp-bridge/outbound_ids.test.mjs": "同梱Hermes上流の任意WhatsAppブリッジ。AiDiy所有のchecks外、今回の再実施範囲外。",
+  "command_hermes/scripts/whatsapp-bridge/owner_message_gate.test.mjs": "同梱Hermes上流の任意WhatsAppブリッジ。AiDiy所有のchecks外、今回の再実施範囲外。",
+  "command_pi/scripts/biome-check.mjs": "テスト起動器・補助モジュール・静的検査スクリプト。単独のテストケースファイルではない。",
+  "frontend_aide/host/aidiy_live/test.mjs": "テスト起動器・補助モジュール・静的検査スクリプト。単独のテストケースファイルではない。",
+  "frontend_aide/host/scripts/test.mjs": "テスト起動器・補助モジュール・静的検査スクリプト。単独のテストケースファイルではない。",
+  "frontend_aide/scripts/navigation-step4-check.mjs": "テスト起動器・補助モジュール・静的検査スクリプト。単独のテストケースファイルではない。"
+}

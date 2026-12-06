@@ -1,0 +1,21 @@
+{
+  "label": "aide_初期表示",
+  "scale": 1.25,
+  "bounds": {
+    "x": 21,
+    "y": 21,
+    "width": 1496,
+    "height": 786
+  },
+  "rectangles": [
+    {
+      "x": 21,
+      "y": 21,
+      "width": 1496,
+      "height": 786
+    }
+  ],
+  "moves": 0,
+  "resizes": 0,
+  "setBounds": 0
+}

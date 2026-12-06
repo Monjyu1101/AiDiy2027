@@ -14,6 +14,23 @@ import appProcesses from '../../scripts/アプリプロセス.cjs';
 const {validateDevelopmentState,readDevelopmentState}=sessionModule;
 const valid={active:true,mode:'online',startedAt:10,project:{path:'/fixture'}};
 
+test('Electron終了: 窓破棄による再入と重複終了要求でもHUB離脱・サーバー終了を待つ',async()=>{
+ const source=readFileSync(new URL('../desktop.cjs',import.meta.url),'utf8');
+ const body=source.slice(source.indexOf("app.on('window-all-closed'"),source.indexOf('app.whenReady()'));
+ const handlers={},events=[];let finishHub,finishServer;
+ const hubDone=new Promise(resolve=>finishHub=resolve),serverDone=new Promise(resolve=>finishServer=resolve);
+ const app={on:(name,fn)=>handlers[name]=fn,quit(){let prevented=false;handlers['before-quit']({preventDefault(){prevented=true;}});if(!prevented)events.push('quit');}};
+ const window={destroy(){events.push('destroy');handlers['window-all-closed']();}};
+ const context={app,quitting:false,quitReady:false,forcedQuit:true,process:{platform:'win32'},windows:new Map([[1,{window}]]),closing:new Set([serverDone]),projectHub:{close(){events.push('hub-close');return hubDone;}}};
+ vm.runInNewContext(body,context);
+ app.quit();app.quit();
+ assert.deepEqual(events,['destroy','hub-close'],'離脱待ち中の再入は終了させない');
+ finishHub();await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(events,['destroy','hub-close'],'HUB離脱だけでサーバー終了待ちを飛ばさない');
+ finishServer();await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(events,['destroy','hub-close','quit']);
+});
+
 test('AIDE終了確認: 連携ピンの前に表示し、取消・失敗でも元のロックを復元する',async()=>{
  const source=readFileSync(new URL('../desktop.cjs',import.meta.url),'utf8');
  const body=source.slice(source.indexOf('const previousPin=windowPins.state(window);'),source.indexOf('if(response===0&&!window.isDestroyed())'));

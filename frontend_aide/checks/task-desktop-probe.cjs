@@ -10,12 +10,15 @@ const { mkdirSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 app.setPath('appData', process.env.AIDIY_TEST_PROFILE);
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-const evaluate = (w, source) => w.webContents.executeJavaScript(source, true);
+const evaluate = async (w, source) => {
+ try{return await w.webContents.executeJavaScript(source, true);}
+ catch(error){console.error('試験操作失敗:',source,'画面:',w.getTitle());console.error(await w.webContents.executeJavaScript('document.body.innerText').catch(()=>''));throw error;}
+};
 async function until(check, label, attempts=250) { for(let i=0;i<attempts;i++){try{if(await check())return;}catch{}await sleep(100);}throw Error('Task実機確認期限: '+label); }
 // 表示アニメーション用の一時窓は主画面数へ含めない。
 const peers = () => BrowserWindow.getAllWindows().filter(w => !w.isDestroyed() && w.webContents.getURL().startsWith(process.env.AIDIY_DEVELOPMENT_URL));
 const view = name => peers().find(w => w.webContents.getURL().endsWith('#task-view='+name));
-const ready = w => until(() => evaluate(w, `!!document.querySelector('.taskteam-content')&&!document.documentElement.classList.contains('desktop-opening')`), '画面準備');
+const ready = w => until(() => evaluate(w, `!!document.querySelector('.taskteam-content')&&!document.querySelector('.taskteam-login')&&[...document.querySelectorAll('.component-toolbar button')].some(b=>b.textContent.trim()==='ログアウト')&&!document.documentElement.classList.contains('desktop-opening')`), '認証完了後の画面準備');
 let running=false,shown=false;
 const send=process.send.bind(process);process.send=(message,...args)=>{if(message?.windowShown)shown=true;return send(message,...args);};
 app.on('browser-window-created',(_,owner)=>{
@@ -52,7 +55,8 @@ app.on('browser-window-created',(_,owner)=>{
    }
    console.log('Task: 要求・フロー図・明細の個別終了／再表示・連打重複防止 OK');
    view('request').close();await until(()=>!view('request'),'要求終了');
-   await evaluate(view('flow'),`Array.from(document.querySelectorAll('.component-toolbar button')).find(b=>b.textContent==='ログアウト').click()`);
+   await until(()=>evaluate(view('flow'),`Array.from(document.querySelectorAll('.component-toolbar button')).some(b=>b.textContent.trim()==='ログアウト')`),'フロー画面のログアウトボタン');
+   await evaluate(view('flow'),`Array.from(document.querySelectorAll('.component-toolbar button')).find(b=>b.textContent.trim()==='ログアウト').click()`);
    await until(()=>peers().length===1&&!!view('request'),'主画面再作成');
    const primary=view('request');
    await until(()=>evaluate(primary,`!!document.querySelector('.taskteam-login button:not(:disabled)')`),'ログアウト後ログイン');

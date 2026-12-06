@@ -1,0 +1,58 @@
+[
+  {
+    "name": "diag-ui-extra",
+    "exit": 1,
+    "seconds": 24.7,
+    "counts": {},
+    "log": "logs/diag-ui-extra.log"
+  },
+  {
+    "name": "viewer-extra",
+    "exit": 1,
+    "seconds": 29.71,
+    "counts": {},
+    "log": "logs/viewer-extra.log"
+  },
+  {
+    "name": "host-extra",
+    "exit": 0,
+    "seconds": 38.0,
+    "counts": {},
+    "log": "logs/host-extra.log"
+  },
+  {
+    "name": "live-extra",
+    "exit": 0,
+    "seconds": 36.28,
+    "counts": {},
+    "log": "logs/live-extra.log"
+  },
+  {
+    "name": "host-typecheck",
+    "exit": 0,
+    "seconds": 17.08,
+    "counts": {},
+    "log": "logs/host-typecheck.log"
+  },
+  {
+    "name": "pi-protocol-extra",
+    "exit": 0,
+    "seconds": 0.9,
+    "counts": {},
+    "log": "logs/pi-protocol-extra.log"
+  },
+  {
+    "name": "avatar-prepare",
+    "exit": 0,
+    "seconds": 6.47,
+    "counts": {},
+    "log": "logs/avatar-prepare.log"
+  },
+  {
+    "name": "avatar-retest",
+    "exit": 0,
+    "seconds": 2.51,
+    "counts": {},
+    "log": "logs/avatar-retest.log"
+  }
+]

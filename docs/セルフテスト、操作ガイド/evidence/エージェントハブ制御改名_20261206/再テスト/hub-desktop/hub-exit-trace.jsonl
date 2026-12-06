@@ -1,0 +1,9 @@
+{"at":1796558302905,"event":"close-command"}
+{"at":1796558302906,"event":"before-quit"}
+{"at":1796558302926,"event":"before-quit"}
+{"at":1796558302929,"event":"request","operation":"ハブ離脱"}
+{"at":1796558303013,"event":"response","operation":"ハブ離脱","status":200}
+{"at":1796558303015,"event":"request","operation":"参加離脱"}
+{"at":1796558303032,"event":"response","operation":"参加離脱","status":200}
+{"at":1796558303033,"event":"before-quit"}
+{"at":1796558303034,"event":"will-quit"}

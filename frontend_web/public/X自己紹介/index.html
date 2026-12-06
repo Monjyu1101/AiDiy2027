@@ -9,7 +9,7 @@ https://github.com/monjyu1101/AiDiy2027 -->
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AiDiy - 日本語ファースト AI開発プラットフォーム</title>
-    <meta name="description" content="日本語で設計し、AIと育てる開発環境 AiDiy。宇宙を眺めるAIDE、Hermes / Pi / Codexの3種のAIハーネス、Memoの付箋、音声会話と業務サンプルを紹介します。">
+    <meta name="description" content="日本語で設計し、AIと育てる開発環境 AiDiy。宇宙を眺めるAIDE、同じプロジェクトのAIをつなぐHUB、Hermes / Pi / Codexの3種のAIハーネス、Memoの付箋、音声会話と業務サンプルを紹介します。">
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Noto+Sans+JP:wght@300;400;700;900&display=swap');
 
@@ -1230,9 +1230,9 @@ https://github.com/monjyu1101/AiDiy2027 -->
             <span>Electron + VRM + 音声AI</span>
             <span>🧠 自己改善機構 — 使うほど育つ</span>
             <span>コード AI 対応 12 方式 / 6 パネル / AIハーネス3種</span>
-            <span>MCP — Windows 21 / Linux・macOS 20</span>
+            <span>MCP — Windows 22 / Linux・macOS 21</span>
             <span>🤖 AIタスク自動実行 — AI分解 × 条件分岐・合流 × 並行実行</span>
-            <span>🌌 9 つのアプリ — AIDE / Term / Browser / Navi / Code / Live / Task / Team / CPU</span>
+            <span>🌌 11 の独立アプリ — AIDE / HUB / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU</span>
         </div>
         <div class="typing-text" id="typing-text"></div>
     </section>
@@ -1374,7 +1374,7 @@ https://github.com/monjyu1101/AiDiy2027 -->
                 <h3 class="feature-title">MCP Hub + Multi CLI</h3>
                 <p class="feature-description">
                     browser / capture / sqlite / postgres / logs / check / backup /<br>
-                    image / movie / stt / tts / obs / ffmpeg / notify / agents / chat / decisions / task / team / diary / windows の MCP サーバー同居（Windows は 21、Linux / macOS は 20）。<br>
+                    image / movie / stt / tts / obs / ffmpeg / notify / agents / chat / decisions / task / team / diary / hub / windows の MCP サーバー同居（Windows は 22、Linux / macOS は 21）。<br>
                     <a href="#muse-code">Muse Code</a> を含む主な 12 方式を code1〜code6 パネルで並走可能。
                 </p>
             </div>
@@ -1427,9 +1427,9 @@ https://github.com/monjyu1101/AiDiy2027 -->
                 <span class="stat-sub">aidiy_hermes / aidiy_pi / aidiy_codex — 必要なときに起動して利用</span>
             </div>
             <div class="stat-item animate-on-scroll">
-                <span class="stat-number" data-count="9">9</span>
+                <span class="stat-number" data-count="11">11</span>
                 <span class="stat-label">frontend_aide の独立アプリ</span>
-                <span class="stat-sub">AIDE / Term / Browser / Navi / Code / Live / Task / Team / CPU。Code / Live は VS Code 拡張でも利用</span>
+                <span class="stat-sub">AIDE / HUB / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU。Code / Live は VS Code 拡張でも利用</span>
             </div>
             <div class="stat-item animate-on-scroll">
                 <span class="stat-number" data-count="2">2</span>
@@ -1437,9 +1437,9 @@ https://github.com/monjyu1101/AiDiy2027 -->
                 <span class="stat-sub">Electron / Web</span>
             </div>
             <div class="stat-item animate-on-scroll">
-                <span class="stat-number" data-count="21">21</span>
+                <span class="stat-number" data-count="22">22</span>
                 <span class="stat-label">MCP サーバー（Windows）</span>
-                <span class="stat-sub">Linux / macOS は 20（Windows Control を除く）。browser / capture / sqlite / postgres / logs / check / backup / image / movie / stt / tts / obs / ffmpeg / notify / agents / chat / decisions / task / team / diary / windows</span>
+                <span class="stat-sub">Linux / macOS は 21（Windows Control を除く）。browser / capture / sqlite / postgres / logs / check / backup / image / movie / stt / tts / obs / ffmpeg / notify / agents / chat / decisions / task / team / diary / hub / windows</span>
             </div>
             <div class="stat-item animate-on-scroll">
                 <span class="stat-number" data-count="600">600</span>
@@ -1528,8 +1528,8 @@ Key:   利用者名</pre>
             </div>
             <div class="architecture-item animate-on-scroll">
                 <h3 class="architecture-title">🔌 MCP サーバー (統合)</h3>
-                <p>FastAPI に Windows は 21 個、Linux / macOS は 20 個の MCP サーバーをポート 8095 で同居。AI エージェントのブラウザ操作・画面キャプチャ・DB 観測・ログ監視・型チェック・画像/動画生成・音声認識/合成・OBS 制御・ffmpeg 実行・通知音再生・コードエージェント実行・チャット LLM 実行・AI判断・AIタスク非同期投入・AIチーム依頼投入・日誌の検索と更新・Windows デスクトップ操作制御を一手に提供。SSE / Streamable HTTP / stdio gateway（mcp_stdio.py）の 3 トランスポートに加え、HTTP POST（FastAPI /docs）を同一ポートで提供。詳細は下の MCP Hub セクションへ。</p>
-                <div class="meta-tags"><span>tools_main.py:8095</span><span>Windows 21 / その他 20</span><span>HTTP POST</span><span>stdio gateway</span></div>
+                <p>FastAPI に Windows は 22 個、Linux / macOS は 21 個の MCP サーバーをポート 8095 で同居。AI エージェントのブラウザ操作・画面キャプチャ・DB 観測・ログ監視・型チェック・画像/動画生成・音声認識/合成・OBS 制御・ffmpeg 実行・通知音再生・コードエージェント実行・チャット LLM 実行・AI判断・AIタスク非同期投入・AIチーム依頼投入・日誌の検索と更新・同一プロジェクトのHUB制御・Windows デスクトップ操作制御を一手に提供。SSE / Streamable HTTP / stdio gateway（mcp_stdio.py）の 3 トランスポートに加え、HTTP POST（FastAPI /docs）を同一ポートで提供。詳細は下の MCP Hub セクションへ。</p>
+                <div class="meta-tags"><span>tools_main.py:8095</span><span>Windows 22 / その他 21</span><span>HTTP POST</span><span>stdio gateway</span></div>
             </div>
             <div class="architecture-item animate-on-scroll">
                 <h3 class="architecture-title">🤖 backend_taskteam (AIタスク・AIチーム)<span class="fx-new-badge">NEW</span></h3>
@@ -1552,9 +1552,9 @@ Key:   利用者名</pre>
                 <div class="meta-tags"><span>Electron</span><span>Web Mode</span><span>BroadcastChannel</span></div>
             </div>
             <div class="architecture-item animate-on-scroll">
-                <h3 class="architecture-title">🌌 frontend_aide — 9 つのアプリ<span class="fx-new-badge">NEW</span></h3>
-                <p>AIDE / Term / Browser / Navi / Code / Live / Task / Team / CPU の画面を Vue 3 の共通部品で統一。VS Code 拡張ホストと Code / Live の通信は host/、ファイル API と Office 表示は viewer/ に集約。Electron と Web で共通画面を使い、ポートは自動割り当て。単独 Browser は Electron 専用です。</p>
-                <div class="meta-tags"><span>aidiy_navi / aidiy_code / aidiy_live / aidiy_aide</span><span>Vue 3 共通部品</span><span>VSIX × 2</span></div>
+                <h3 class="architecture-title">🌌 frontend_aide — 11 の独立アプリ<span class="fx-new-badge">NEW</span></h3>
+                <p>AIDE / HUB / Term / Browser / Navi / Code / Live / Task / Team / CPU の10画面を Vue 3 の共通部品で統一し、Git パネルと合わせて11の独立アプリを提供。VS Code 拡張ホストと Code / Live の通信は host/、ファイル API と Office 表示は viewer/ に集約。Electron と Web で共通画面を使い、ポートは自動割り当て。HUB / Browser は Electron 専用で、Git は専用パネルとして起動します。</p>
+                <div class="meta-tags"><span>aidiy_aide / aidiy_hub / aidiy_code / aidiy_navi</span><span>Vue 3 共通部品</span><span>VSIX × 2</span></div>
             </div>
             <div class="architecture-item animate-on-scroll">
                 <h3 class="architecture-title">💬 frontend_channels<span class="fx-new-badge">NEW</span></h3>
@@ -1772,6 +1772,7 @@ Key:   利用者名</pre>
     <!-- 6. 開発スペース -->
     <section class="section" id="開発スペース">
         <h2 class="section-title animate-on-scroll">🌌 AiDiy AIDE — AI と開発する場所</h2>
+        <p class="section-subtitle animate-on-scroll">AIDE = Agent Integrated Development Equipment</p>
         <p class="section-subtitle animate-on-scroll">人は書かずに、眺めて・辿って・読んで・頼む。その作業の場を、宇宙という一つの空間にまとめました。</p>
         <div class="architecture-grid">
             <div class="architecture-item animate-on-scroll">
@@ -1806,13 +1807,13 @@ Key:   利用者名</pre>
             </div>
             <div class="architecture-item animate-on-scroll" id="エージェントハブ">
                 <h3 class="architecture-title">🔗 エージェントハブ<span class="fx-new-badge">NEW</span></h3>
-                <p>AIDEやDiagから、または単独でHUBを開くと、同じプロジェクトのCode・Naviが自動参加。依頼は2参加者から実行できます。Naviの診断後は「Code実行」を押して仲間へ委任できます。依頼・進捗・質問・結果を共有し、重なる書込みは順番待ちにします。</p>
+                <p>AIDEやDiagから、または単独でHUBを開くと、同じプロジェクトのCode・Naviが自動参加。HUBは参加者0でも起動でき、依頼は2参加者から実行できます。Naviの診断後は「Code実行」を押して仲間へ委任できます。依頼・進捗・質問・結果を共有し、重なる書込みは順番待ちにします。</p>
                 <div class="meta-tags"><span>単独起動</span><span>同じプロジェクトで自動参加</span><span>作業範囲の調整</span></div>
             </div>
             <div class="architecture-item animate-on-scroll" id="オーケストレーション">
                 <h3 class="architecture-title">🧭 AIオーケストレーション<span class="fx-new-badge">NEW</span></h3>
-                <p>ひとつの依頼を親AIが小さな仕事に分け、子のCode窓へ委任。重ならない調査は並行し、先行作業が必要なら完了を待ちます。結果が揃うと親AIがまとめ、元の会話へ返します。変更の自動マージは行いません。</p>
-                <div class="meta-tags"><span>aidiy_hub_control</span><span>並行実行と結果集約</span><span>Electron版AIDE</span></div>
+                <p>ひとつの依頼を親AIが小さな仕事に分け、子のCode窓へ委任。重ならない調査は並行し、先行作業が必要なら完了を待ちます。結果が揃うと親AIがまとめ、元の会話へ返します。司令・担当は依頼ごとに決まり、Naviも担当になれます。司令は紫、担当は緑のバッジで表示。変更の自動マージは行いません。</p>
+                <div class="meta-tags"><span>aidiy_agents_hub_control</span><span>並行実行と結果集約</span><span>Electron版Code・Navi</span></div>
             </div>
         </div>
         <div class="advanced-grid" style="margin-top:30px;">
@@ -1851,11 +1852,21 @@ Key:   利用者名</pre>
 
     <section class="section" id="独立アプリ">
         <h2 class="section-title animate-on-scroll">🧩 作業に合わせて、必要なアプリを開く</h2>
-        <p class="section-subtitle animate-on-scroll">Navi で次の作業を考え、Term・Code・Live・AIDE・Task・Team・Browser で進め、CPU でホストの負荷を確認。9 つの独立アプリが開発の各場面を支えます。</p>
+        <p class="section-subtitle animate-on-scroll">Navi で次の作業を考え、HUB で分担し、Term・Code・Live・AIDE・Task・Team・Browser で進め、Git で変更、CPU で負荷を確認。11 の独立アプリが開発の各場面を支えます。</p>
         <div class="architecture-grid">
+            <div class="architecture-item animate-on-scroll" id="HUB">
+                <h3 class="architecture-title">🔗 HUB — プロジェクトの仲間をつなぐ</h3>
+                <p><code>aidiy_hub --project 作業フォルダ</code> で単独起動。同じプロジェクトのCode・Naviは、AIDEやDiagから開いても自動参加します。「AIDE / Code 1」と「Code 1」で起動元を区別し、Naviも画面と同じ番号で表示。約600×600の初期サイズから、保存した位置・サイズへ復元します。最後のHUBを閉じると連携を停止します。</p>
+                <div class="meta-tags"><span>aidiy_hub</span><span>HTTPでプロジェクト共有</span><span>司令・担当は依頼ごと</span></div>
+            </div>
+            <div class="architecture-item animate-on-scroll">
+                <h3 class="architecture-title">🌿 Git — 変更を確認する</h3>
+                <p>プロジェクトのGit状態や差分を専用パネルで確認。AIDEやDiagからも、単独コマンドからも開けます。</p>
+                <div class="meta-tags"><span>aidiy_git</span><span>変更と差分</span><span>単独起動</span></div>
+            </div>
             <div class="architecture-item animate-on-scroll">
                 <h3 class="architecture-title">🧭 Navi — 次の一歩を考える</h3>
-                <p>開発目標・作業項目・推定達成率・プロンプト案を表示。「ナビ」と「再評価」は読み取り専用で、手動の受け渡しは Code / Live の入力欄への追加までです。自動航行を明示的にオンにすると、内蔵の専用 Code が提案を実行し、完了後に再評価します。ファイル変更を伴い、達成率 100% または 3 回連続で改善なしなら終了。非表示・終了でも停止し、再開にはオン操作が必要です。</p>
+                <p>開発目標・作業項目・推定達成率・プロンプト案を表示。「ナビ」と「再評価」は読み取り専用で、手動の受け渡しは Code / Live の入力欄への追加までです。自動航行を明示的にオンにすると、内蔵の専用 Code が提案を実行し、完了後に再評価します。ファイル変更を伴い、達成率 100% または 3 回連続で改善なしなら終了。非表示・終了でも停止し、再開にはオン操作が必要です。HUB参加中は自動航行を止め、診断後に「Code実行」で委任します。</p>
                 <div class="meta-tags"><span>aidiy_navi</span><span>単独 / AIDE から起動</span><span>ナビ・再評価は読取専用</span><span>自動航行は明示オン</span></div>
             </div>
             <div class="architecture-item animate-on-scroll">
@@ -2049,8 +2060,13 @@ Key:   利用者名</pre>
     <!-- 9. MCP Hub + Multi CLI -->
     <section class="section">
         <h2 class="section-title animate-on-scroll">🔌 MCP Hub + Multi CLI — 実装詳細</h2>
-        <p class="section-subtitle animate-on-scroll">ポート 8095 に Windows は 21 個、Linux / macOS は 20 個の MCP サーバーを同居。SSE / Streamable HTTP / stdio gateway の 3 トランスポートと HTTP POST APIを同一ポートで提供。Python からも直接呼び出し可能。</p>
+        <p class="section-subtitle animate-on-scroll">ポート 8095 に Windows は 22 個、Linux / macOS は 21 個の MCP サーバーを同居。SSE / Streamable HTTP / stdio gateway の 3 トランスポートと HTTP POST APIを同一ポートで提供。Python からも直接呼び出し可能。</p>
         <div class="architecture-grid">
+            <div class="architecture-item animate-on-scroll">
+                <h3 class="architecture-title">🔗 aidiy_agents_hub_control</h3>
+                <p>同じプロジェクトのCode・Naviの依頼、作業範囲、進捗、質問、結果を共有。認証付きHTTPで各画面を接続し、実行ごとの認証でAIの委任と結果集約を扱います。</p>
+                <div class="meta-tags"><span>プロジェクト共有</span><span>HTTP / MCP</span><span>オーケストレーション</span></div>
+            </div>
             <div class="architecture-item animate-on-scroll">
                 <h3 class="architecture-title">🌐 aidiy_chrome_devtools</h3>
                 <p>Chrome DevTools Protocol を Python 純正実装で MCP 化。navigate / click / screenshot / DOM 取得・JS 実行まで。</p>

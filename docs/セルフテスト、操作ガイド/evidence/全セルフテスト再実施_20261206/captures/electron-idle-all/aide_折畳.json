@@ -1,0 +1,21 @@
+{
+  "label": "aide_折畳",
+  "scale": 1.25,
+  "bounds": {
+    "x": 21,
+    "y": 21,
+    "width": 1496,
+    "height": 31
+  },
+  "rectangles": [
+    {
+      "x": 21,
+      "y": 21,
+      "width": 1496,
+      "height": 31
+    }
+  ],
+  "moves": 0,
+  "resizes": 0,
+  "setBounds": 0
+}

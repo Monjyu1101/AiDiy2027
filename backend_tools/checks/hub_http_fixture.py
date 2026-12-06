@@ -8,13 +8,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import uvicorn
 from fastapi import FastAPI
-from tools_proc import tools_hub_control
+from tools_proc import tools_agents_hub_control
 from tools_proc.project_hub import エージェントハブ
 
-tools_hub_control._service = エージェントハブ(Path(sys.argv[1]) / 'fixture.db')
-tools_hub_control.auth_token = lambda: 'fixture-hub-token-no-user-credentials'
+tools_agents_hub_control._service = エージェントハブ(Path(sys.argv[1]) / 'fixture.db')
+tools_agents_hub_control.auth_token = lambda: 'fixture-hub-token-no-user-credentials'
 app = FastAPI()
-app.include_router(tools_hub_control.create_router())
+app.include_router(tools_agents_hub_control.create_router())
 sock = socket.socket()
 sock.bind(('127.0.0.1', 0))
 print(json.dumps({'url': 'http://127.0.0.1:' + str(sock.getsockname()[1])}), flush=True)

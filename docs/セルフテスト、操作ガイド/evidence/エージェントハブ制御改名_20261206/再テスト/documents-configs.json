@@ -1,0 +1,227 @@
+{
+  "configs": [
+    {
+      "path": "C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\_config\\AiDiy_mcp.json",
+      "old_name": 0,
+      "new_name": 2
+    },
+    {
+      "path": "C:\\Users\\admin\\.claude.json",
+      "old_name": 0,
+      "new_name": 2
+    },
+    {
+      "path": "C:\\Users\\admin\\.copilot\\mcp-config.json",
+      "old_name": 0,
+      "new_name": 2
+    },
+    {
+      "path": "C:\\Users\\admin\\.gemini\\config\\mcp_config.json",
+      "old_name": 0,
+      "new_name": 2
+    },
+    {
+      "path": "C:\\Users\\admin\\.config\\opencode\\opencode.json",
+      "old_name": 0,
+      "new_name": 2
+    },
+    {
+      "path": "C:\\Users\\admin\\.codex\\config.toml",
+      "old_name": 0,
+      "new_name": 2
+    },
+    {
+      "path": "C:\\Users\\admin\\.grok\\config.toml",
+      "old_name": 0,
+      "new_name": 2
+    },
+    {
+      "path": "C:\\Users\\admin\\.config\\muse\\settings.json",
+      "old_name": 0,
+      "new_name": 2
+    },
+    {
+      "path": "C:\\Users\\admin\\AppData\\Roaming\\Code\\User\\mcp.json",
+      "old_name": 0,
+      "new_name": 2
+    }
+  ],
+  "pdfs": [
+    {
+      "path": "docs/セルフテスト、操作ガイド/セルフテスト,aidiy_aide,操作編.pdf",
+      "pages": 34,
+      "old_name_pages": [],
+      "sha256": "65538f17d1d7558c33b675cb7ee91447a0df24f5256df46a90aa4f162a992ce7"
+    },
+    {
+      "path": "docs/セルフテスト、操作ガイド/セルフテスト,aidiy_avatar,Electron実行編.pdf",
+      "pages": 16,
+      "old_name_pages": [],
+      "sha256": "812da9f9e916edf63268a61eec4f10f99a15185c549f3723a1a045af7055eb87"
+    },
+    {
+      "path": "docs/セルフテスト、操作ガイド/セルフテスト,aidiy_avatar,Web実行編.pdf",
+      "pages": 11,
+      "old_name_pages": [],
+      "sha256": "dfb4f7eb1c67df2f936846487c5d143eca3f0808f0d8a8b48fecc5a58f5b2c3c"
+    },
+    {
+      "path": "docs/セルフテスト、操作ガイド/セルフテスト,aidiy_browser,操作編.pdf",
+      "pages": 17,
+      "old_name_pages": [],
+      "sha256": "d9371bc9d8b2f90cb73d4c9aa9e9159d240fc4e7f22fb511df133836ed0b893a"
+    },
+    {
+      "path": "docs/セルフテスト、操作ガイド/セルフテスト,aidiy_code,操作編.pdf",
+      "pages": 13,
+      "old_name_pages": [],
+      "sha256": "7a5437c4b488eb3bd5a57685cf9dff733e561e0e92d9d278d1c8ccaa64eaf275"
+    },
+    {
+      "path": "docs/セルフテスト、操作ガイド/セルフテスト,aidiy_codex,操作編.pdf",
+      "pages": 8,
+      "old_name_pages": [],
+      "sha256": "6fa4a3232647134142211004add081b001f7a66d041e829c3111df9d248d77ac"
+    },
+    {
+      "path": "docs/セルフテスト、操作ガイド/セルフテスト,aidiy_cpu,操作編.pdf",
+      "pages": 2,
+      "old_name_pages": [],
+      "sha256": "575a299acf71327da14b50e99a30d43dac9f8bd0c9891905a2f5d4f025234bd6"
+    },
+    {
+      "path": "docs/セルフテスト、操作ガイド/セルフテスト,aidiy_diag,AIモデル・Tools編.pdf",
+      "pages": 29,
+      "old_name_pages": [],
+      "sha256": "d448fe0b361568b088cf2854e23e258feeb9ca57311e8aac5bfe3b7db420c4bd"
+    },
+    {
+      "path": "docs/セルフテスト、操作ガイド/セルフテスト,aidiy_diag,システム起動編.pdf",
+      "pages": 15,
+      "old_name_pages": [],
+      "sha256": "609bc8c036071e85a452745543a09b1e685f7ef2777a20462278f8c20057adcb"
+    },
+    {
+      "path": "docs/セルフテスト、操作ガイド/セルフテスト,aidiy_diag,ランチャー編.pdf",
+      "pages": 32,
+      "old_name_pages": [],
+      "sha256": "ba21941a883d89eb1d67059b8cbc9b0420cb01ebd889b5e0ce1cfbcc8315b571"
+    },
+    {
+      "path": "docs/セルフテスト、操作ガイド/セルフテスト,aidiy_diag,環境確認編.pdf",
+      "pages": 22,
+      "old_name_pages": [],
+      "sha256": "ee11dcfbc4c1c563911bd77f325b73f169728daa9e72f32481672eb5e5e3ecd6"
+    },
+    {
+      "path": "docs/セルフテスト、操作ガイド/セルフテスト,aidiy_diag,設定再起動編.pdf",
+      "pages": 16,
+      "old_name_pages": [],
+      "sha256": "3ee11c3178aa8290f9d40490312ff2d31385c3361d685fb5860efc8137d079cb"
+    },
+    {
+      "path": "docs/セルフテスト、操作ガイド/セルフテスト,aidiy_discord,操作編.pdf",
+      "pages": 24,
+      "old_name_pages": [],
+      "sha256": "e8513ac9cab0c144b4ba88d7ff8829680c77583eb47aa60005ed74b8c33d53e3"
+    },
+    {
+      "path": "docs/セルフテスト、操作ガイド/セルフテスト,aidiy_git,操作編.pdf",
+      "pages": 2,
+      "old_name_pages": [],
+      "sha256": "cc18bd49b7de039252668287aeeca683eab54b749dbaeca67ea70f4054c72893"
+    },
+    {
+      "path": "docs/セルフテスト、操作ガイド/セルフテスト,aidiy_hermes,操作編.pdf",
+      "pages": 3,
+      "old_name_pages": [],
+      "sha256": "e8ac98dc231c14d3920ebbd265b61f35199af6ef82c04fccc40eae51001df5ea"
+    },
+    {
+      "path": "docs/セルフテスト、操作ガイド/セルフテスト,aidiy_live,操作編.pdf",
+      "pages": 17,
+      "old_name_pages": [],
+      "sha256": "daa145aabb82d2164cd4caf5f69ab832eb08ebe912b720ed557bafde0dc8c5a3"
+    },
+    {
+      "path": "docs/セルフテスト、操作ガイド/セルフテスト,aidiy_memo,操作編.pdf",
+      "pages": 8,
+      "old_name_pages": [],
+      "sha256": "a71088d2a3ca44d7c7a64d63c2525fdce7cc38bf59816cd53b3bf86a0c8b8c5b"
+    },
+    {
+      "path": "docs/セルフテスト、操作ガイド/セルフテスト,aidiy_navi,操作編.pdf",
+      "pages": 31,
+      "old_name_pages": [],
+      "sha256": "10bbcdf5e1aa728b7f9cf144fed2a2233d0cb161cff1e161c649951b2ecfeed5"
+    },
+    {
+      "path": "docs/セルフテスト、操作ガイド/セルフテスト,aidiy_pi,操作編.pdf",
+      "pages": 8,
+      "old_name_pages": [],
+      "sha256": "dfdecf5e3b6d78d25b00a9363477fcee64b1639cdaa506c3b604b3f473c42ba4"
+    },
+    {
+      "path": "docs/セルフテスト、操作ガイド/セルフテスト,aidiy_slack,操作編.pdf",
+      "pages": 24,
+      "old_name_pages": [],
+      "sha256": "2b1c456143a1bdcd9ea1ada1e856dc43cfcbdbcd386a8295996c3256ff287056"
+    },
+    {
+      "path": "docs/セルフテスト、操作ガイド/セルフテスト,aidiy_task,操作編.pdf",
+      "pages": 18,
+      "old_name_pages": [],
+      "sha256": "7fa4c6e7ecdfd8d3c70582b881bdae344fdf91be17ded8566a8c40444c968010"
+    },
+    {
+      "path": "docs/セルフテスト、操作ガイド/セルフテスト,aidiy_team,操作編.pdf",
+      "pages": 16,
+      "old_name_pages": [],
+      "sha256": "b20705c25780f5fe6055810f46c6c9e601b835cc316c2d949aa305cd0a205630"
+    },
+    {
+      "path": "docs/セルフテスト、操作ガイド/セルフテスト,aidiy_term,操作編.pdf",
+      "pages": 4,
+      "old_name_pages": [],
+      "sha256": "22ea6d2391a14271a378e56e1ff62f7715f78dda9bda066ae00b1b3eeb7ce5fe"
+    },
+    {
+      "path": "docs/セルフテスト、操作ガイド/セルフテスト,backend_tools,主要メソッド編.pdf",
+      "pages": 12,
+      "old_name_pages": [],
+      "sha256": "f8a9a862f8adb26e7b81157a1ae868390a3c46f6f988e43a116869f4641c4994"
+    },
+    {
+      "path": "docs/セルフテスト、操作ガイド/セルフテスト,frontend_web,AiDiy編.pdf",
+      "pages": 18,
+      "old_name_pages": [],
+      "sha256": "0e6a0c9a08c08948fd680a9b8cf76bbd511388507419266e7c2b7f5f96c4b11f"
+    },
+    {
+      "path": "docs/セルフテスト、操作ガイド/セルフテスト,frontend_web,T日誌編.pdf",
+      "pages": 3,
+      "old_name_pages": [],
+      "sha256": "b357e2b53d8f6a9d40e85ec38f196ba18e42a9a557acb6c58c734e3fcef3a153"
+    },
+    {
+      "path": "docs/セルフテスト、操作ガイド/セルフテスト,frontend_web,生産・在庫管理編.pdf",
+      "pages": 16,
+      "old_name_pages": [],
+      "sha256": "7a89ca26756f46114e1d1bfa8e408f9799c973e5ab4535a1d554a0c2b51a6824"
+    },
+    {
+      "path": "docs/セルフテスト、操作ガイド/セルフテスト,frontend_web,配車管理編.pdf",
+      "pages": 9,
+      "old_name_pages": [],
+      "sha256": "66d12b551c7066e8acd07c3dd85950365f09710f5885364c4cc6b4b108730d07"
+    },
+    {
+      "path": "docs/セルフテスト、操作ガイド/セルフテスト,共通,確認結果.pdf",
+      "pages": 2,
+      "old_name_pages": [],
+      "sha256": "d0a5b29e6d0356179fbea56883fb10b10fbe383b7e28dfaacbe109d8f65128f6"
+    }
+  ],
+  "passed": true,
+  "資料最終照合日": "2026-12-06"
+}

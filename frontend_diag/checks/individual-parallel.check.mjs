@@ -17,19 +17,21 @@ test('API: 別項目の確認を並行し、同じ項目・一括・保存・再
  const pending=new Map();const run=id=>{const d=deferred();pending.set(id,d);return d.promise;};
  const h=createHandler({token:'fixture',entries:[{id:'python'},{id:'node'}],probeFn:e=>run(e.id),keyTestFn:run,keyStatusFn:async()=>({項目:[]})});
  const a=request(h,'診断/python'),b=request(h,'診断/node');
+ await new Promise(resolve=>setImmediate(resolve)); // 共通の非同期ルート判定を通過してprobeが始まるまで待つ。
  assert.equal(pending.size,2);
  for(const path of ['診断/python','診断','書込'])assert.equal((await request(h,path)).status,409);
  pending.get('node').resolve({id:'node',状態:'OK'});assert.equal((await b).status,200);
  pending.get('python').reject(Error('failure'));assert.equal((await a).status,500);
  assert.equal((await request(h,'一覧','GET')).body.結果[0].id,'node');
  const c=request(h,'キーテスト/openai'),d=request(h,'キーテスト/gemini'),e=request(h,'キーテスト/discord');
+ await new Promise(resolve=>setImmediate(resolve));
  assert.ok(pending.has('openai')&&pending.has('gemini')&&pending.has('discord'));
  for(const path of ['キーテスト/openai','モデル書込','外部連携書込'])assert.equal((await request(h,path)).status,409);
  assert.equal((await request(h,'キー設定','GET')).status,409);
  pending.get('gemini').resolve({id:'gemini',状態:'OK'});await d;
  pending.get('openai').reject(Error('failure'));await c;
  pending.get('discord').resolve({id:'discord',状態:'OK'});await e;
- const retry=request(h,'キーテスト/openai');pending.get('openai').resolve({id:'openai',状態:'OK'});assert.equal((await retry).status,200);
+ const retry=request(h,'キーテスト/openai');await new Promise(resolve=>setImmediate(resolve));pending.get('openai').resolve({id:'openai',状態:'OK'});assert.equal((await retry).status,200);
 });
 
 test('導入状況: 逆順完了・一方の失敗で他行を巻き戻さず、能力読込を待たず解除',async()=>{

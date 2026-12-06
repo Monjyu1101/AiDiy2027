@@ -19,7 +19,7 @@
 - VS Code 拡張は `frontend_aide/host`。AiDiy (Code) はオンライン時に Core（`8091`）の AIコアへ接続して各 Code CLI を選び、未接続時は `aidiy_hermes` / `aidiy_pi` を選んで直接起動する。AiDiy (Live) は同じ AIコアへ接続する。どちらも常駐ポートなし（単独起動版は `aidiy_code` / `aidiy_live`）
 - Discord Bot は `frontend_channels/discord`（任意起動、待受ポートなし）。専用テキストチャンネルを `aidiy_hermes` / `aidiy_pi`、専用ボイスチャンネルを Core（`8091`）の AIコア Live へ接続する。起動は `aidiy_discord`
 - Slack Bot は `frontend_channels/slack`。HTTPS の定期取得で専用チャンネルの投稿を Hermes / Pi へ渡し、スレッドへ返信する（音声なし）。起動は `aidiy_slack`
-- AIDE / Term / Browser / Navi / Code / Live / Task / Team / CPU の共通 Vue 画面は `frontend_aide/src/`、Git パネルは `frontend_aide/aidiy_git/`
+- AIDE / HUB / Term / Browser / Navi / Code / Live / Task / Team / CPU の共通 Vue 画面は `frontend_aide/src/`、Git パネルは `frontend_aide/aidiy_git/`
 - Diag は `frontend_diag`。環境診断に加え、設定・導入操作とサービス起動管理を提供する
 - DB は **SQLite**
   - `~/.aidiy/datas/`（`core_v20261101.db`、`apps_v20261203.db`、`diary_v20261128.db`）
@@ -77,7 +77,7 @@ AiDiy2027/
 │   ├── src/
 │   ├── public/
 │   └── AGENTS.md
-├── frontend_aide/              # Git を含む10種類の単独アプリ
+├── frontend_aide/              # Git を含む11種類の単独アプリ
 │   ├── src/
 │   ├── host/                 # Code / Live の拡張・通信・CLI基盤
 │   ├── viewer/               # ファイル API・Office 表示
@@ -102,7 +102,7 @@ AiDiy2027/
 python _setup.py
 ```
 
-通常セットアップでは Diag を必ず準備します。AIDE群を選ぶと、AIDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU の依存・ランチャーを準備し、VS Code CLI がある場合は Code / Live の VSIX を生成・配置します。Channels (Discord / Slack) を選ぶと両 Bot の依存・パネル・ランチャーを準備します。
+通常セットアップでは Diag を必ず準備します。AIDE群を選ぶと、AIDE / HUB / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU の依存・ランチャーを準備し、VS Code CLI がある場合は Code / Live の VSIX を生成・配置します。Channels (Discord / Slack) を選ぶと両 Bot の依存・パネル・ランチャーを準備します。
 
 依存更新、MCP 設定、モデルダウンロードなどの選択と注意点は [ルート README のセットアップ](../../README.md#1-セットアップ) を参照してください。接続情報は [Discord README](../../frontend_channels/discord/README.md) と [Slack README](../../frontend_channels/slack/README.md) にまとめています。
 
@@ -127,7 +127,7 @@ python _start.py
 | Apps API Docs | http://127.0.0.1:8098/docs |
 | Task / Team API Docs | http://127.0.0.1:8093/docs |
 | Local API Docs | http://127.0.0.1:8096/docs |
-| Backend MCP 一覧（Windows 21 / Linux・macOS 20） | http://127.0.0.1:8095/ |
+| Backend MCP 一覧（Windows 22 / Linux・macOS 21） | http://127.0.0.1:8095/ |
 | Backend MCP ツール一覧 | http://127.0.0.1:8095/{mcp_name}/list |
 | Backend MCP SSE 接続 | http://127.0.0.1:8095/{mcp_name}/sse （例: `aidiy_chrome_devtools`） |
 | Avatar Web モード | http://127.0.0.1:8092 |

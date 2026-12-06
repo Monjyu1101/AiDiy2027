@@ -480,7 +480,7 @@ export async function 単独起動(project: string, backend?: string, initialMod
       }
       if (hubCancelled) return beforeStart('開始前に取消されました。', false);
       const text = original + '\n\n[エージェントハブ]\nproject: ' + folder + '\n窓: ' + task.宛先 + '\n範囲: ' + JSON.stringify(task.範囲) +
-        '\n札: ' + task.札 + '\n他の窓への委任はaidiy_hub_controlのhub_requestを使用。投稿・質問後は待たずに番を終えてください。範囲外の変更前にhub_claimで申請してください。';
+        '\n札: ' + task.札 + '\n他の窓への委任はaidiy_agents_hub_controlのhub_requestを使用。投稿・質問後は待たずに番を終えてください。範囲外の変更前にhub_claimで申請してください。';
       return new Promise(resolve => {
         hubRun = { id: task.実行ID, ticket: task.札, original, result: '', errors: [], resolve };
         navigationRun = { id: task.実行ID, offline: false, started: false, reply: false, failed: false };

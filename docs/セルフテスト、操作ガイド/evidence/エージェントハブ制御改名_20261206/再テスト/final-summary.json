@@ -1,0 +1,69 @@
+{
+  "状態": "完了",
+  "開始日時": "2026-12-06T20:49:16.802171+09:00",
+  "完了日時": "2026-12-06T20:59:33.033774+09:00",
+  "件数": {
+    "tests": 262,
+    "pass": 258,
+    "fail": 0,
+    "skipped": 4
+  },
+  "型検査": "Code / Live 成功",
+  "実Electron": "共有4明細・AIDE退出後2明細継続・最後のHUB終了で解除",
+  "HTTP_MCP": "新URL・旧URL拒否・SSE / Streamable HTTPの9ツール確認成功",
+  "設定確認": 9,
+  "PDF確認": 29,
+  "アーカイブ確認": 3,
+  "旧名称": "実行系0件、拒否試験1件",
+  "スキップ理由": [
+    "﹣ Codespaces のブラウザヘルパーへ localhost のポート・トークン付きパスを渡す (15.5731ms) # SKIP",
+    "﹣ 配置元: marker/root/秘密ファイルのsymlinkを拒否する (0.58ms) # SKIP",
+    "﹣ 内部認証: secretファイルのsymlinkを拒否する (7.8036ms) # SKIP",
+    "﹣ 内部認証: token親ディレクトリのsymlinkも拒否する (1.477ms) # SKIP"
+  ],
+  "証拠": [
+    {
+      "path": "hub-desktop/aide-exit-trace.jsonl",
+      "sha256": "eb293f7e3dc716ed5fa95e78a770bd138a6a58c900d83ccbd3912fd0f69fb41d"
+    },
+    {
+      "path": "hub-desktop/aide.png",
+      "sha256": "2402f741b2b1c337d2fc2d7f1cabfaac17383ab30d266138173eebe19aff9a4e"
+    },
+    {
+      "path": "hub-desktop/code-exit-trace.jsonl",
+      "sha256": "5741d7fafd38e9a1c9beea97d0ec2a9b8bf73c38b93125c6065f01e6320afa47"
+    },
+    {
+      "path": "hub-desktop/code.png",
+      "sha256": "5f4c2ac3573fe0bb9d8be9057a261496c1f58e23b287b4092cfab3f18aed29a5"
+    },
+    {
+      "path": "hub-desktop/hub-exit-trace.jsonl",
+      "sha256": "3e7e42cb288dd7e983e02bc59f58097ef89c072da4311c040339515de79d86bb"
+    },
+    {
+      "path": "hub-desktop/hub.png",
+      "sha256": "46970fa6073a4c962b8d6fa60be2ae45fcfef709da8e71a4ed719418e98538c8"
+    },
+    {
+      "path": "hub-desktop/lifecycle.json",
+      "sha256": "f113fee01ebd4b7505965b29b6b27d580ff6c78d90d04c366016554afcb51009"
+    },
+    {
+      "path": "hub-desktop/navi-exit-trace.jsonl",
+      "sha256": "11859fe2496452f8a638eb2eb2ce775630c2857f364505440df507060680340a"
+    },
+    {
+      "path": "hub-desktop/navi.png",
+      "sha256": "3ee922ce4f5820d39e6116cc90f79ae75e5ebf1eb9c08bd707282f6a8c7ade79"
+    },
+    {
+      "path": "hub-desktop/result.json",
+      "sha256": "b3e534073143abc1f5c38942c1a452f1cf69389f63bd4bae66a975325c269c32"
+    }
+  ],
+  "テスト結果": "final-results.json",
+  "実接続結果": "live-endpoints.json",
+  "終了回帰": "再入を防ぎHUB離脱・子サーバー終了を待つ。通常・500ms遅延・終了確認の実Electron試験成功。"
+}

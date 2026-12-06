@@ -313,7 +313,8 @@ def stage_extension_package(source: Path, destination: Path, root: Path) -> None
             raise ValueError("VSIX のサイズが上限を超えています。")
         names = set()
         for item in entries:
-            name = item.filename
+            # WindowsのZipInfo.filenameは逆スラッシュを正規化するため原名で検証する。
+            name = item.orig_filename
             if (not name or "\\" in name or name.startswith("/")
                     or ".." in PurePosixPath(name).parts or ":" in name or item.flag_bits & 1):
                 raise ValueError("VSIX のエントリが不正です。")

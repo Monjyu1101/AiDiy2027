@@ -2,9 +2,19 @@
 // Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE for full terms.
 // 本番desktopを読み、HUBの送信先だけ隔離HTTPへ差し替える実画面試験。
 const {app,BrowserWindow}=require('electron');
-const {writeFileSync}=require('node:fs'),{join}=require('node:path');
+const {writeFileSync,appendFileSync}=require('node:fs'),{join}=require('node:path');
 const hub=require('../デスクトップ/エージェントハブ.cjs'),original=hub.createProjectHub;
-hub.createProjectHub=options=>original({...options,targetResolver:async()=>process.env.AIDIY_FIXTURE_HUB_URL,tokenReader:async()=> 'fixture-hub-token-no-user-credentials'});
+const tracePath=join(process.env.AIDIY_FIXTURE_HUB_OUTPUT,process.env.AIDIY_DEVELOPMENT_KIND+'-exit-trace.jsonl');
+writeFileSync(tracePath,'');
+const trace=value=>appendFileSync(tracePath,JSON.stringify({at:Date.now(),...value})+'\n');
+hub.createProjectHub=options=>original({...options,targetResolver:async()=>process.env.AIDIY_FIXTURE_HUB_URL,tokenReader:async()=> 'fixture-hub-token-no-user-credentials',request:async(url,options)=>{
+ const {operation}=JSON.parse(options.body),leaving=['参加離脱','ハブ離脱'].includes(operation);
+ if(leaving){trace({event:'request',operation});await new Promise(r=>setTimeout(r,Number(process.env.AIDIY_HUB_EXIT_DELAY_MS)||0));}
+ try{const response=await fetch(url,options);if(leaving)trace({event:'response',operation,status:response.status});return response;}
+ catch(error){if(leaving)trace({event:'error',operation,error:error.message});throw error;}
+}});
+app.on('before-quit',()=>trace({event:'before-quit'}));
+app.on('will-quit',()=>trace({event:'will-quit'}));
 let main;
 const js=code=>main.webContents.executeJavaScript(code,true);
 app.on('browser-window-created',(_,win)=>{if(!main)main=win;});
@@ -21,7 +31,7 @@ process.on('message',async message=>{
    main.showInactive();
    value={title:main.getTitle(),bounds:main.getBounds(),text:await js('document.body.innerText')};
    writeFileSync(join(process.env.AIDIY_FIXTURE_HUB_OUTPUT,process.env.AIDIY_DEVELOPMENT_KIND+'.png'),(await main.webContents.capturePage()).toPNG());
-  }else if(message.action==='close'){app.quit();return;}
+  }else if(message.action==='close'){trace({event:'close-command'});app.quit();return;}
   else throw Error('不明な試験操作');
   process.send({channel:'hub-display-test',id:message.id,ok:true,value});
  }catch(error){process.send({channel:'hub-display-test',id:message.id,ok:false,error:error.message});}

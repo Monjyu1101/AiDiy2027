@@ -1,0 +1,21 @@
+{
+  "label": "team_展開",
+  "scale": 1.25,
+  "bounds": {
+    "x": 168,
+    "y": 8,
+    "width": 1202,
+    "height": 810
+  },
+  "rectangles": [
+    {
+      "x": 168,
+      "y": 8,
+      "width": 1202,
+      "height": 810
+    }
+  ],
+  "moves": 0,
+  "resizes": 0,
+  "setBounds": 0
+}

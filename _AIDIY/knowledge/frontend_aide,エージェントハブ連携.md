@@ -1,4 +1,4 @@
-# AIDEのCodeエージェントハブ連携
+# AIDE・単独Code／Naviのエージェントハブ連携
 
 ## 開始と依頼
 
@@ -34,7 +34,7 @@ AIDEのSV／LDにもHUBを含め、こちらは折りたたみ状態も保存・
 
 ## HTTPでのプロジェクト共有
 
-各画面のElectronメインプロセスが `/aidiy_hub_control/control` に接続する。`project` は実体パスで正規化し、`owner` はプロセス単位の接続ID。画面にBearerトークンを渡さない。各プロセスは自分の窓だけを `参加同期` し、Toolsが一覧を合成する。依頼・取得・終了報告は `参加操作` の `ハブID`・`操作`・`内容` で世代と窓の所有関係を検証する。
+各画面のElectronメインプロセスが `/aidiy_agents_hub_control/control` に接続する。`project` は実体パスで正規化し、`owner` はプロセス単位の接続ID。画面にBearerトークンを渡さない。各プロセスは自分の窓だけを `参加同期` し、Toolsが一覧を合成する。依頼・取得・終了報告は `参加操作` の `ハブID`・`操作`・`内容` で世代と窓の所有関係を検証する。
 
 HUB窓は `ハブ起動`・`ハブ生存`・`ハブ離脱` で管理する。生存期限は30秒で、Code / Naviの同期だけではHUBの期限を延長しない。最後のHUB終了・期限切れでは新しい割当を止め、実行中は停止を要求し、終了確認まで範囲を保持する。HTTP切断中の実行停止を即時には保証しない。「全停止」後は自動参加通知だけで再開せず、HUBから開始し直す。Tools再起動後の不明な実行は従来どおり終了確認と復旧が必要。
 
@@ -42,7 +42,7 @@ HUB窓は `ハブ起動`・`ハブ生存`・`ハブ離脱` で管理する。生
 
 ## MCPでの自動分担
 
-`aidiy_hub_control` は9ツールを公開する。`hub_members` / `hub_capabilities` / `hub_plan` / `hub_request` / `hub_status` / `hub_cancel` / `hub_claim` / `hub_post` / `hub_read`。
+`aidiy_agents_hub_control` は9ツールを公開する。`hub_members` / `hub_capabilities` / `hub_plan` / `hub_request` / `hub_status` / `hub_cancel` / `hub_claim` / `hub_post` / `hub_read`。
 
 エージェントハブから開始された番には、プロジェクトと短期間の札を付ける。親は `hub_request` または `hub_plan` で仕事を委任して番を終える。子の結果が揃うと、範囲を確保し直して親を再開する。質問は `hub_post` の `質問`、答えは `返答` を使う。札は番の終了で失効し、表示履歴へは保存しない。
 
@@ -66,7 +66,7 @@ ToolsのHTTP制御は `~/.aidiy/security/project_hub.token` の専用Bearer認�
 
 Tools内の更新はFIFOで処理し、別プロセスとの排他はSQLiteのトランザクションで保つ。初回のサービス生成は共有ロックで一度だけ行う。
 
-各Codeの状態照会はAIDEごとに共有し、短時間の重複照会は同じ状態を返す。停止操作はHTTPの待ち行列より先にローカルCodeへ届き、停止より前にキューへ入った依頼では再始動しない。AIDE終了時は自分の参加者を離脱させる処理も待つ。別のpingの一時失敗だけでは既存エージェントハブを停止せず、専用APIの成否で通信状態を確認する。
+各Codeの状態照会はAIDEごとに共有し、短時間の重複照会は同じ状態を返す。停止操作はHTTPの待ち行列より先にローカルCodeへ届き、停止より前にキューへ入った依頼では再始動しない。AIDE終了時は自分の参加者を離脱させる処理も待つ。窓破棄中の `window-all-closed` や重複した終了要求で `before-quit` が再入しても、離脱と子サーバー終了が完了するまで終了を許可しない。`checks/desktop-session.test.mjs` で再入を確認し、`AIDIY_HUB_EXIT_DELAY_MS=500` を指定した `scripts/check-hub-shared-desktop.mjs` で離脱通信を遅らせた実Electron終了を確認できる。別のpingの一時失敗だけでは既存エージェントハブを停止せず、専用APIの成否で通信状態を確認する。
 
 操作に失敗したときは通常Code・Navi右側の内蔵Codeのプロジェクト表示直下の連携行に「連携エラー」を表示し、エージェントハブで詳細を確認できる。状態更新だけでは操作エラーを消さない。途中出力があっても実行失敗の理由を結果に残す。
 
@@ -85,7 +85,7 @@ Tools内の更新はFIFOで処理し、別プロセスとの排他はSQLiteの�
 
 初版は共有フォルダの範囲調整まで。worktree、成果の自動マージ、独立した品質審査、変更ファイルの範囲外照合、窓番号の配置復元は後続。任意のCLIの範囲外書込みやTask / Team・Term・手作業は強制的には防げない。各CLIとの実MCP呼出しと性能比較は、自動試験・模擬AIコア試験と分けて確認する。
 
-Navi内蔵CodeはAIDEの起動元Nodeが所有し、通常CodeはElectronが所有する。専用IPC `ナビハブ通信.cjs` がstate / hold / run / stop / deliverを中継する。札をrendererやHTTPへ公開しない。参加登録はAIDEが所有するNavi窓・利用セッション・instanceを照合する。診断依頼も起動元で最新の結果を読み直し、結果IDと診断時刻を確認する。Naviを閉じると参加を外し、AIDE終了時は双方のCodeへ停止を送る。
+Navi内蔵Codeは各Naviの起動元Nodeが所有する。AIDE配下・単独のどちらも、専用IPC `ナビハブ通信.cjs` がstate / hold / run / stop / deliverを中継する。HTTP認証情報はNode側で保持し、rendererへ公開しない。参加登録は所有するNavi窓・利用セッション・instanceを照合する。診断依頼も起動元で最新の結果を読み直し、結果IDと診断時刻を確認する。Naviを閉じるとその参加を外す。AIDE終了時は自分が所有するCode・Naviを停止・離脱させ、別のAIDEや単独起動の参加者は残す。
 
 - 共有HTTP: `node --test checks/project-hub-shared.test.cjs`（隔離HTTP / SQLiteと模擬Code）。
 - 共有実画面: `node scripts/check-hub-shared-desktop.mjs`（隔離HTTP / SQLite、本番ElectronとCode / Navi。AI送信なし）。4明細とAIDE退出・最後のHUB終了を確認する。

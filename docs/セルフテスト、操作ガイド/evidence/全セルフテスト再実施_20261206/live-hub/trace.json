@@ -1,0 +1,507 @@
+[
+  {
+    "at": "2026-12-06T01:11:38.633Z",
+    "kind": "hub-opened"
+  },
+  {
+    "at": "2026-12-06T01:11:41.092Z",
+    "kind": "open",
+    "number": 1,
+    "ok": true
+  },
+  {
+    "at": "2026-12-06T01:11:41.094Z",
+    "kind": "window-ready",
+    "number": 1
+  },
+  {
+    "at": "2026-12-06T01:11:43.603Z",
+    "kind": "open",
+    "number": 2,
+    "ok": true
+  },
+  {
+    "at": "2026-12-06T01:11:43.609Z",
+    "kind": "window-ready",
+    "number": 2
+  },
+  {
+    "at": "2026-12-06T01:11:46.551Z",
+    "kind": "open",
+    "number": 3,
+    "ok": true
+  },
+  {
+    "at": "2026-12-06T01:11:46.554Z",
+    "kind": "window-ready",
+    "number": 3
+  },
+  {
+    "at": "2026-12-06T01:11:49.524Z",
+    "kind": "open",
+    "number": 4,
+    "ok": true
+  },
+  {
+    "at": "2026-12-06T01:11:49.528Z",
+    "kind": "window-ready",
+    "number": 4
+  },
+  {
+    "at": "2026-12-06T01:11:49.869Z",
+    "kind": "toggle",
+    "window": "AiDiy AIDE / Code 1",
+    "ok": true,
+    "state": "稼働"
+  },
+  {
+    "at": "2026-12-06T01:11:50.278Z",
+    "kind": "toggle",
+    "window": "AiDiy AIDE / Code 2",
+    "ok": true,
+    "state": "稼働"
+  },
+  {
+    "at": "2026-12-06T01:11:50.722Z",
+    "kind": "toggle",
+    "window": "AiDiy AIDE / Code 3",
+    "ok": true,
+    "state": "稼働"
+  },
+  {
+    "at": "2026-12-06T01:11:50.968Z",
+    "kind": "toggle",
+    "window": "AiDiy AIDE / Code 4",
+    "ok": true,
+    "state": "稼働"
+  },
+  {
+    "at": "2026-12-06T01:11:52.204Z",
+    "kind": "providers",
+    "window": "AiDiy AIDE / Code 2",
+    "options": [
+      {
+        "id": "",
+        "label": "自動（AIコアの設定）"
+      },
+      {
+        "id": "claude_sdk",
+        "label": "claude_sdk"
+      },
+      {
+        "id": "claude_cli",
+        "label": "claude_cli"
+      },
+      {
+        "id": "copilot_cli",
+        "label": "copilot_cli"
+      },
+      {
+        "id": "codex_cli",
+        "label": "codex_cli"
+      },
+      {
+        "id": "aidiy_hermes",
+        "label": "aidiy_hermes"
+      },
+      {
+        "id": "aidiy_pi",
+        "label": "aidiy_pi"
+      },
+      {
+        "id": "aidiy_codex",
+        "label": "aidiy_codex"
+      },
+      {
+        "id": "grok_cli",
+        "label": "grok_cli"
+      },
+      {
+        "id": "opencode_cli",
+        "label": "opencode_cli"
+      },
+      {
+        "id": "muse_cli",
+        "label": "muse_cli"
+      },
+      {
+        "id": "antigravity_cli",
+        "label": "antigravity_cli"
+      },
+      {
+        "id": "agy_cli",
+        "label": "agy_cli"
+      }
+    ]
+  },
+  {
+    "at": "2026-12-06T01:11:56.378Z",
+    "kind": "providers",
+    "window": "AiDiy AIDE / Code 3",
+    "options": [
+      {
+        "id": "",
+        "label": "自動（AIコアの設定）"
+      },
+      {
+        "id": "claude_sdk",
+        "label": "claude_sdk"
+      },
+      {
+        "id": "claude_cli",
+        "label": "claude_cli"
+      },
+      {
+        "id": "copilot_cli",
+        "label": "copilot_cli"
+      },
+      {
+        "id": "codex_cli",
+        "label": "codex_cli"
+      },
+      {
+        "id": "aidiy_hermes",
+        "label": "aidiy_hermes"
+      },
+      {
+        "id": "aidiy_pi",
+        "label": "aidiy_pi"
+      },
+      {
+        "id": "aidiy_codex",
+        "label": "aidiy_codex"
+      },
+      {
+        "id": "grok_cli",
+        "label": "grok_cli"
+      },
+      {
+        "id": "opencode_cli",
+        "label": "opencode_cli"
+      },
+      {
+        "id": "muse_cli",
+        "label": "muse_cli"
+      },
+      {
+        "id": "antigravity_cli",
+        "label": "antigravity_cli"
+      },
+      {
+        "id": "agy_cli",
+        "label": "agy_cli"
+      }
+    ]
+  },
+  {
+    "at": "2026-12-06T01:11:59.152Z",
+    "kind": "providers",
+    "window": "AiDiy AIDE / Code 4",
+    "options": [
+      {
+        "id": "",
+        "label": "自動（AIコアの設定）"
+      },
+      {
+        "id": "claude_sdk",
+        "label": "claude_sdk"
+      },
+      {
+        "id": "claude_cli",
+        "label": "claude_cli"
+      },
+      {
+        "id": "copilot_cli",
+        "label": "copilot_cli"
+      },
+      {
+        "id": "codex_cli",
+        "label": "codex_cli"
+      },
+      {
+        "id": "aidiy_hermes",
+        "label": "aidiy_hermes"
+      },
+      {
+        "id": "aidiy_pi",
+        "label": "aidiy_pi"
+      },
+      {
+        "id": "aidiy_codex",
+        "label": "aidiy_codex"
+      },
+      {
+        "id": "grok_cli",
+        "label": "grok_cli"
+      },
+      {
+        "id": "opencode_cli",
+        "label": "opencode_cli"
+      },
+      {
+        "id": "muse_cli",
+        "label": "muse_cli"
+      },
+      {
+        "id": "antigravity_cli",
+        "label": "antigravity_cli"
+      },
+      {
+        "id": "agy_cli",
+        "label": "agy_cli"
+      }
+    ]
+  },
+  {
+    "at": "2026-12-06T01:12:01.213Z",
+    "kind": "members",
+    "members": [
+      {
+        "id": "5280611b-cca6-499d-acf5-1ef60cb13d67",
+        "有効": true,
+        "番号": 1,
+        "名称": "AIDE / Code 1",
+        "種別": "code",
+        "provider": "codex_cli",
+        "model": "auto",
+        "会話ID": "74ee443b-a2db-410d-9b34-0e8f8eeddea2",
+        "実行中": false,
+        "準備済": true
+      },
+      {
+        "id": "ef78a84e-8aab-44b9-a811-db31b74ca81a",
+        "有効": true,
+        "番号": 2,
+        "名称": "AIDE / Code 2",
+        "種別": "code",
+        "provider": "claude_cli",
+        "model": "",
+        "会話ID": "4f9c0060-2458-4d1d-843c-35b721f6e549",
+        "実行中": false,
+        "準備済": true
+      },
+      {
+        "id": "34fb09c5-6cd6-4175-af4b-8103d75cbaa4",
+        "有効": true,
+        "番号": 3,
+        "名称": "AIDE / Code 3",
+        "種別": "code",
+        "provider": "codex_cli",
+        "model": "auto",
+        "会話ID": "dfb0845a-04b9-449d-80ff-73402086c02a",
+        "実行中": false,
+        "準備済": true
+      },
+      {
+        "id": "d71b3ecc-59b6-4fa0-ae09-e1e267d74a0e",
+        "有効": true,
+        "番号": 4,
+        "名称": "AIDE / Code 4",
+        "種別": "code",
+        "provider": "claude_cli",
+        "model": "",
+        "会話ID": "eeb6e095-0e5e-463b-8321-19393d97bc62",
+        "実行中": false,
+        "準備済": true
+      }
+    ]
+  },
+  {
+    "at": "2026-12-06T01:12:01.611Z",
+    "kind": "read-burst",
+    "count": 100,
+    "elapsedMs": 120
+  },
+  {
+    "at": "2026-12-06T01:12:02.467Z",
+    "kind": "requested"
+  },
+  {
+    "at": "2026-12-06T01:12:02.686Z",
+    "kind": "tasks",
+    "tasks": [
+      {
+        "id": "d1bbc588-a189-4207-8352-a1bc72123daa",
+        "parent": null,
+        "target": "ef78a84e-8aab-44b9-a811-db31b74ca81a",
+        "state": "実行中",
+        "reason": "開始可能な連携窓へ割当",
+        "run": "59547f23-54f1-43d9-a6e3-e51498480419"
+      }
+    ]
+  },
+  {
+    "at": "2026-12-06T01:12:52.866Z",
+    "kind": "tasks",
+    "tasks": [
+      {
+        "id": "d1bbc588-a189-4207-8352-a1bc72123daa",
+        "parent": null,
+        "target": "ef78a84e-8aab-44b9-a811-db31b74ca81a",
+        "state": "実行中",
+        "reason": "開始可能な連携窓へ割当",
+        "run": "59547f23-54f1-43d9-a6e3-e51498480419"
+      },
+      {
+        "id": "d99a4530-e74b-43a4-845f-0ed44af9c212",
+        "parent": "d1bbc588-a189-4207-8352-a1bc72123daa",
+        "target": "34fb09c5-6cd6-4175-af4b-8103d75cbaa4",
+        "state": "実行中",
+        "reason": "開始可能な連携窓へ割当",
+        "run": "a3e88041-1287-43d3-a1e4-10bc4616984f"
+      },
+      {
+        "id": "72d5e280-0402-44b8-93d2-570157b3121a",
+        "parent": "d1bbc588-a189-4207-8352-a1bc72123daa",
+        "target": "d71b3ecc-59b6-4fa0-ae09-e1e267d74a0e",
+        "state": "実行中",
+        "reason": "開始可能な連携窓へ割当",
+        "run": "53fc7acb-51ef-423e-9612-321bcc41faa0"
+      }
+    ]
+  },
+  {
+    "at": "2026-12-06T01:12:59.334Z",
+    "kind": "tasks",
+    "tasks": [
+      {
+        "id": "d1bbc588-a189-4207-8352-a1bc72123daa",
+        "parent": null,
+        "target": "ef78a84e-8aab-44b9-a811-db31b74ca81a",
+        "state": "子待ち",
+        "reason": "開始可能な連携窓へ割当",
+        "run": "59547f23-54f1-43d9-a6e3-e51498480419"
+      },
+      {
+        "id": "d99a4530-e74b-43a4-845f-0ed44af9c212",
+        "parent": "d1bbc588-a189-4207-8352-a1bc72123daa",
+        "target": "34fb09c5-6cd6-4175-af4b-8103d75cbaa4",
+        "state": "実行中",
+        "reason": "開始可能な連携窓へ割当",
+        "run": "a3e88041-1287-43d3-a1e4-10bc4616984f"
+      },
+      {
+        "id": "72d5e280-0402-44b8-93d2-570157b3121a",
+        "parent": "d1bbc588-a189-4207-8352-a1bc72123daa",
+        "target": "d71b3ecc-59b6-4fa0-ae09-e1e267d74a0e",
+        "state": "実行中",
+        "reason": "開始可能な連携窓へ割当",
+        "run": "53fc7acb-51ef-423e-9612-321bcc41faa0"
+      }
+    ]
+  },
+  {
+    "at": "2026-12-06T01:13:30.309Z",
+    "kind": "tasks",
+    "tasks": [
+      {
+        "id": "d1bbc588-a189-4207-8352-a1bc72123daa",
+        "parent": null,
+        "target": "ef78a84e-8aab-44b9-a811-db31b74ca81a",
+        "state": "子待ち",
+        "reason": "開始可能な連携窓へ割当",
+        "run": "59547f23-54f1-43d9-a6e3-e51498480419"
+      },
+      {
+        "id": "d99a4530-e74b-43a4-845f-0ed44af9c212",
+        "parent": "d1bbc588-a189-4207-8352-a1bc72123daa",
+        "target": "34fb09c5-6cd6-4175-af4b-8103d75cbaa4",
+        "state": "実行中",
+        "reason": "開始可能な連携窓へ割当",
+        "run": "a3e88041-1287-43d3-a1e4-10bc4616984f"
+      },
+      {
+        "id": "72d5e280-0402-44b8-93d2-570157b3121a",
+        "parent": "d1bbc588-a189-4207-8352-a1bc72123daa",
+        "target": "d71b3ecc-59b6-4fa0-ae09-e1e267d74a0e",
+        "state": "完了",
+        "reason": "開始可能な連携窓へ割当",
+        "run": "53fc7acb-51ef-423e-9612-321bcc41faa0"
+      }
+    ]
+  },
+  {
+    "at": "2026-12-06T01:14:20.064Z",
+    "kind": "tasks",
+    "tasks": [
+      {
+        "id": "d1bbc588-a189-4207-8352-a1bc72123daa",
+        "parent": null,
+        "target": "ef78a84e-8aab-44b9-a811-db31b74ca81a",
+        "state": "実行中",
+        "reason": "開始可能な連携窓へ割当",
+        "run": "de88ab1b-5fd9-4795-9b53-ba4aff5670f6"
+      },
+      {
+        "id": "d99a4530-e74b-43a4-845f-0ed44af9c212",
+        "parent": "d1bbc588-a189-4207-8352-a1bc72123daa",
+        "target": "34fb09c5-6cd6-4175-af4b-8103d75cbaa4",
+        "state": "完了",
+        "reason": "開始可能な連携窓へ割当",
+        "run": "a3e88041-1287-43d3-a1e4-10bc4616984f"
+      },
+      {
+        "id": "72d5e280-0402-44b8-93d2-570157b3121a",
+        "parent": "d1bbc588-a189-4207-8352-a1bc72123daa",
+        "target": "d71b3ecc-59b6-4fa0-ae09-e1e267d74a0e",
+        "state": "完了",
+        "reason": "開始可能な連携窓へ割当",
+        "run": "53fc7acb-51ef-423e-9612-321bcc41faa0"
+      }
+    ]
+  },
+  {
+    "at": "2026-12-06T01:14:49.264Z",
+    "kind": "tasks",
+    "tasks": [
+      {
+        "id": "d1bbc588-a189-4207-8352-a1bc72123daa",
+        "parent": null,
+        "target": "ef78a84e-8aab-44b9-a811-db31b74ca81a",
+        "state": "完了",
+        "reason": "開始可能な連携窓へ割当",
+        "run": "de88ab1b-5fd9-4795-9b53-ba4aff5670f6"
+      },
+      {
+        "id": "d99a4530-e74b-43a4-845f-0ed44af9c212",
+        "parent": "d1bbc588-a189-4207-8352-a1bc72123daa",
+        "target": "34fb09c5-6cd6-4175-af4b-8103d75cbaa4",
+        "state": "完了",
+        "reason": "開始可能な連携窓へ割当",
+        "run": "a3e88041-1287-43d3-a1e4-10bc4616984f"
+      },
+      {
+        "id": "72d5e280-0402-44b8-93d2-570157b3121a",
+        "parent": "d1bbc588-a189-4207-8352-a1bc72123daa",
+        "target": "d71b3ecc-59b6-4fa0-ae09-e1e267d74a0e",
+        "state": "完了",
+        "reason": "開始可能な連携窓へ割当",
+        "run": "53fc7acb-51ef-423e-9612-321bcc41faa0"
+      }
+    ]
+  },
+  {
+    "at": "2026-12-06T01:14:55.795Z",
+    "kind": "finished",
+    "roots": [
+      {
+        "state": "完了",
+        "result": "子2件の静的確認の結果です（試験は実行していません）。確認した8項目すべてに試験があります。\n・backend_tools/checks/test_project_hub.py：取得の再送、停止、元依頼の引継ぎ\n・backend_tools/checks/test_project_hub_stress.py：16ワーカー負荷試験\n・frontend_aide/checks/project-hub-faults.test.cjs：応答喪失、停止優先、100窓照会\n・frontend_aide/checks/child-process-monitor.test.cjs：子窓監視",
+        "delivered": true
+      }
+    ],
+    "children": 2
+  },
+  {
+    "at": "2026-12-06T01:17:56.296Z",
+    "kind": "soak",
+    "elapsedMs": 180498,
+    "reads": 130,
+    "worstMonitorMs": 13240
+  },
+  {
+    "at": "2026-12-06T01:17:56.297Z",
+    "kind": "passed",
+    "parallel": true
+  }
+]

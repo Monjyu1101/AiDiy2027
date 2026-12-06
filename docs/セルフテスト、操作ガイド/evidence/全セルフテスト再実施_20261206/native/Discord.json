@@ -1,0 +1,21 @@
+{
+  "label": "Discord",
+  "scale": 1.25,
+  "bounds": {
+    "x": 574,
+    "y": 36,
+    "width": 486,
+    "height": 418
+  },
+  "rectangles": [
+    {
+      "x": 574,
+      "y": 36,
+      "width": 486,
+      "height": 418
+    }
+  ],
+  "moves": 0,
+  "resizes": 0,
+  "setBounds": 0
+}

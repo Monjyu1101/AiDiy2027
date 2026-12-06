@@ -1,0 +1,5 @@
+rg -n --hidden --no-ignore aidiy_hub_control|tools_hub_control -g *.{py,ts,js,mjs,cjs,vue,json,md,html,svg,toml,yaml,yml,ps1,cmd,sh,txt} -g !**/.aidiy_backup/** -g !**/node_modules/** -g !**/.venv/** -g !**/.git/** -g !**/.git_local/** -g !**/target/** -g !**/temp/** -g !**/tmp/** -g !**/__pycache__/** -g !**/histories/** -g !**/vendor/** -g !docs/**/evidence/** -g !_AIDIY/aidiy_*/** -g !command_codex/**
+
+backend_tools\checks\test_project_hub.py:281:            for old_name in ('aidiy_bbs', 'aidiy_project_bbs', 'aidiy_hub', 'aidiy_hub_control'):
+
+実行系・設定・現行文書・配布テキスト: 旧名称0件。上記1件は旧HTTPパスの404拒否試験。

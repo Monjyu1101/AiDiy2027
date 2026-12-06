@@ -1,0 +1,21 @@
+{
+  "label": "Diag通常",
+  "scale": 1.25,
+  "bounds": {
+    "x": 736,
+    "y": 220,
+    "width": 800,
+    "height": 606
+  },
+  "rectangles": [
+    {
+      "x": 736,
+      "y": 220,
+      "width": 800,
+      "height": 606
+    }
+  ],
+  "moves": 0,
+  "resizes": 0,
+  "setBounds": 0
+}

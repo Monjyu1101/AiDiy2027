@@ -40,19 +40,17 @@ class MemoLaunchers(unittest.TestCase):
                     self.assertFalse((local(program) / (program + suffix)).exists())
                 self.assertTrue((root / 'memo_main.mjs').exists())
 
-    def test_foreign_memo_blocks_setup_before_diag_change_and_is_not_removed(self):
+    def test_foreign_regular_memo_is_updated_and_owned_cleanup_removes_it(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder); local = lambda program: root / program / 'bin'
             memo = local('aidiy_memo') / 'aidiy_memo'; memo.parent.mkdir(parents=True)
             memo.write_text(setup.launcher_content(root / 'other' / 'memo_main.mjs', False), encoding='utf-8')
-            before = memo.read_bytes()
             with patch.object(setup, 'THIS_DIR', root), patch.object(setup.sys, 'platform', 'linux'), patch.object(setup._path_helper, 'launcher_directory', side_effect=local), patch.object(setup, 'ensure_launcher_path') as register, patch('builtins.print'):
-                self.assertFalse(setup.setup(desktop=False)); register.assert_not_called()
-            self.assertFalse((local('aidiy_diag') / 'aidiy_diag').exists()); self.assertEqual(memo.read_bytes(), before)
-            with patch.object(cleanup, '__file__', str(root / '_cleanup.py')), patch.object(cleanup._path_helper, 'launcher_directory', side_effect=local), patch.object(cleanup, 'stop_processes', return_value=True), patch.object(cleanup, 'cleanup_dependencies', return_value=True), patch.object(cleanup, 'remove_launcher_path', return_value=True) as remove, patch('builtins.print'):
+                self.assertTrue(setup.setup(desktop=False)); self.assertEqual(register.call_count, 2)
+            self.assertTrue(setup.owns_launcher(memo.read_text(encoding='utf-8'), root / 'memo_main.mjs'))
+            with patch.object(cleanup, '__file__', str(root / '_cleanup.py')), patch.object(cleanup._path_helper, 'launcher_directory', side_effect=local), patch.object(cleanup, 'stop_processes', return_value=True), patch.object(cleanup, 'cleanup_dependencies', return_value=True), patch.object(cleanup, 'remove_launcher_path', return_value=True), patch('builtins.print'):
                 self.assertTrue(cleanup.cleanup())
-                self.assertNotIn(local('aidiy_memo'), [call.args[0] for call in remove.call_args_list])
-            self.assertEqual(memo.read_bytes(), before)
+            self.assertFalse(memo.exists())
 
     def test_symlink_launcher_never_overwrites_or_unlinks_target(self):
         with tempfile.TemporaryDirectory() as folder:

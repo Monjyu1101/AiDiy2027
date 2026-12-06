@@ -1,0 +1,51 @@
+[
+  {
+    "name": "web-ui-配車編集読込",
+    "exit": 0,
+    "seconds": 11.55,
+    "counts": {},
+    "log": "logs/web-ui-配車編集読込.log"
+  },
+  {
+    "name": "web-ui-product-master",
+    "exit": 0,
+    "seconds": 10.32,
+    "counts": {},
+    "log": "logs/web-ui-product-master.log"
+  },
+  {
+    "name": "web-ui-list-session-restore",
+    "exit": 0,
+    "seconds": 66.0,
+    "counts": {},
+    "log": "logs/web-ui-list-session-restore.log"
+  },
+  {
+    "name": "web-ui-diary-calendar",
+    "exit": 0,
+    "seconds": 63.98,
+    "counts": {},
+    "log": "logs/web-ui-diary-calendar.log"
+  },
+  {
+    "name": "web-ui-diary-attachments",
+    "exit": 0,
+    "seconds": 20.32,
+    "counts": {},
+    "log": "logs/web-ui-diary-attachments.log"
+  },
+  {
+    "name": "web-ui-a-protection-edit",
+    "exit": 1,
+    "seconds": 11.92,
+    "counts": {},
+    "log": "logs/web-ui-a-protection-edit.log"
+  },
+  {
+    "name": "web-ui-Xテトリス表示",
+    "exit": 0,
+    "seconds": 7.3,
+    "counts": {},
+    "log": "logs/web-ui-Xテトリス表示.log"
+  }
+]

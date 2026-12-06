@@ -1,0 +1,7 @@
+{"at":1796558301246,"event":"close-command"}
+{"at":1796558301248,"event":"before-quit"}
+{"at":1796558301322,"event":"before-quit"}
+{"at":1796558301373,"event":"request","operation":"参加離脱"}
+{"at":1796558301671,"event":"response","operation":"参加離脱","status":200}
+{"at":1796558301675,"event":"before-quit"}
+{"at":1796558301677,"event":"will-quit"}

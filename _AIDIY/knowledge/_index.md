@@ -11,7 +11,7 @@
 - cleanup と残留確認: [クリーンアップ手順](./共通,クリーンアップ手順.md)
 - AI に送信するテキストの伏せ字: [A保護](./共通,A保護.md)
 - ローカルモデル: [モデル準備と起動](./backend_local,モデル準備と起動.md)
-- 通常Code・Navi内蔵Codeの連携と自動分担: [AIDEエージェントハブ連携](./frontend_aide,エージェントハブ連携.md)
+- 通常Code・Navi内蔵Codeの連携と自動分担: [AIDE・単独Code／Naviのエージェントハブ連携](./frontend_aide,エージェントハブ連携.md)
 - アイコン: [原本と配布](./共通,アイコン原本と配布.md)
 
 Toolsが利用できる場合の作業中の音声案内は [MCP活用手順](./backend_server,backend_tools,MCP活用手順.md#作業中の音声案内) を参照します。

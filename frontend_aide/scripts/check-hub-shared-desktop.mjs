@@ -47,7 +47,10 @@ try{
  writeFileSync(join(output,'result.json'),JSON.stringify({initial,snapshot,project},null,2));
  // AIDE終了は単独HUBと単独Code/Naviを止めない。
  aide.child.send({channel:'hub-display-test',action:'close'});await aide.exited;await aide.server.close();
- const remaining=await until(async()=>{const s=await hub.call('state');return s.窓.length===2?s:false;},'AIDE退出後の単独2明細');assert.equal(remaining.状態,'稼働');
+ let remaining,lastRemaining;
+ try{remaining=await until(async()=>{lastRemaining=await hub.call('state');return lastRemaining.窓.length===2?lastRemaining:false;},'AIDE退出後の単独2明細');}
+ catch(error){console.log(JSON.stringify({lastRemaining}));throw error;}
+ assert.equal(remaining.状態,'稼働');
  hub.child.send({channel:'hub-display-test',action:'close'});await hub.exited;
  const stopped=await until(async()=>{const s=await code.call('state');return s.ok&&!s.enabled&&!s.起動中?s:false;},'最後のHUB終了による連携解除');
  writeFileSync(join(output,'lifecycle.json'),JSON.stringify({remaining,stopped},null,2));console.log('PASS: 単独HUB / AIDE Code・Navi / 単独Code・Navi、4明細、AIDE退出後継続、HUB終了で解除');

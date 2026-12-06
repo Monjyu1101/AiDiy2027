@@ -11,6 +11,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { request } from 'node:http';
 import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
 import { projectFolder, useBrowser, forwardedOrigin } from '../launch-options.mjs';
 import { startServer } from '../server.mjs';
 
@@ -22,7 +23,7 @@ test('起動したフォルダを採用し、明示指定と不正な引数を�
   assert.equal(projectFolder([], undefined, codeRoot), projectFolder(['web'], undefined, root));
   assert.equal(projectFolder([], codeRoot, root), projectFolder([], undefined, codeRoot));
   assert.throws(() => projectFolder(['web'], root), /1つ/);
-  assert.equal(projectFolder([], ''), new URL('../../../', import.meta.url).pathname.replace(/\/$/, ''));
+  assert.equal(projectFolder([], ''), resolve(fileURLToPath(new URL('../../../', import.meta.url))));
   assert.equal(projectFolder([''], undefined), projectFolder([], ''));
   assert.throws(() => projectFolder(['not-existing-aidiy-folder'], undefined, root), /ありません/);
 });

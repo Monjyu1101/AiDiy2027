@@ -30,7 +30,7 @@ app.on('browser-window-created',(_event,aide)=>{
    await until(async()=>await evaluate(code,`!!document.querySelector('textarea')`));
    await evaluate(code,`const input=document.querySelector('textarea');input.value='開発中の下書きを保持する';input.dispatchEvent(new Event('input',{bubbles:true}));`);
    await until(async()=>await evaluate(aide,`!!window.aidiyAIDE?.world`));
-   await evaluate(aide,`window.aidiyAIDE.goTo({type:'file',path:'package.json'})`);
+   await evaluate(aide,`window.aidiyAIDE.goTo({type:'file',path:'sample.txt'})`);
    await until(async()=>await evaluate(aide,`!!document.querySelector('.viewer-popup')`));
    process.send({core:'stop'});
    await until(async()=>!(await state()).connected);
@@ -50,13 +50,13 @@ app.on('browser-window-created',(_event,aide)=>{
    const extra=await evaluate(aide,`window.aidiyWindow.openApp('code')`);assert.equal(extra.ok,true);
    assert.equal((await evaluate(aide,`window.aidiyWindow.openApp('live')`)).ok,true);
    const children=BrowserWindow.getAllWindows().filter(window=>window!==aide&&window.webContents.getURL().startsWith('http://127.0.0.1:'));
-   assert.equal(children.length,3);
+   assert.equal(children.length,3); // Code 2窓・Live。
    assert.equal(aide.isAlwaysOnTop(),false);
    assert.ok(children.every(window=>window.isAlwaysOnTop()),'AIDE配下のCode / Liveは常に最前面');
    const urls=children.map(window=>window.webContents.getURL());
    console.log('CORE STOP PASS: コア停止・復帰でAIDEのファイル表示とCodeの窓・下書きを維持');
    // 「終了」は全子窓を閉じ、AIDE本体とサーバーは起動画面のまま残す。
-   await evaluate(aide,`document.querySelector('.component-toolbar nav button').click()`);
+   await evaluate(aide,`[...document.querySelectorAll('.aide-toolbar-right button')].find(button=>button.textContent.trim()==='終了').click()`);
    await until(async()=>!(await state()).active&&children.every(window=>window.isDestroyed()));
    await until(async()=>await evaluate(aide,`Array.from(document.querySelectorAll('.aide-start-actions button')).some(b=>b.textContent==='AiDiy接続利用'&&!b.disabled)`));
    assert.equal(aide.isDestroyed(),false);assert.equal(confirmationCount,0);
@@ -76,7 +76,7 @@ app.on('browser-window-created',(_event,aide)=>{
    confirmation.resolve({response:1});confirmation=undefined;await sleep(100);
    assert.ok(reopened.every(window=>!window.isDestroyed()));assert.equal((await state()).active,true);
    // 「終了」で起動画面へ戻った後の×は、確認なしで閉じる。
-   await evaluate(aide,`document.querySelector('.component-toolbar nav button').click()`);
+   await evaluate(aide,`[...document.querySelectorAll('.aide-toolbar-right button')].find(button=>button.textContent.trim()==='終了').click()`);
    await until(async()=>!(await state()).active&&reopened.every(window=>window.isDestroyed()));
    aide.once('closed',()=>{try{assert.equal(confirmationCount,1,'起動画面の×は確認しない');process.send({testPassed:true,urls});}catch(error){console.error(error);app.exit(1);}});
    await evaluate(aide,`document.querySelector('.window-actions button[aria-label="終了"]').click()`);

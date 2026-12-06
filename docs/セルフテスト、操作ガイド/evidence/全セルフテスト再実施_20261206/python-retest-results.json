@@ -1,0 +1,38 @@
+[
+  {
+    "name": "frontend_aide-host-test_setup-retest",
+    "exit": 0,
+    "seconds": 9.71,
+    "log": "logs/frontend_aide-host-test_setup-retest.log"
+  },
+  {
+    "name": "frontend_aide-viewer-test_setup-retest",
+    "exit": 0,
+    "seconds": 4.03,
+    "log": "logs/frontend_aide-viewer-test_setup-retest.log"
+  },
+  {
+    "name": "frontend_aide-viewer-test_start-retest",
+    "exit": 0,
+    "seconds": 4.3,
+    "log": "logs/frontend_aide-viewer-test_start-retest.log"
+  },
+  {
+    "name": "frontend_diag-test_memo_launchers-retest",
+    "exit": 0,
+    "seconds": 6.49,
+    "log": "logs/frontend_diag-test_memo_launchers-retest.log"
+  },
+  {
+    "name": "frontend_channels-discord-test_lifecycle-retest",
+    "exit": 1,
+    "seconds": 0.62,
+    "log": "logs/frontend_channels-discord-test_lifecycle-retest.log"
+  },
+  {
+    "name": "scripts-test_auto-retest",
+    "exit": 0,
+    "seconds": 124.8,
+    "log": "logs/scripts-test_auto-retest.log"
+  }
+]

@@ -7,6 +7,7 @@
 (()=>{
  const kind=window.fixtureKind, original=window.fetch;
  const settings={LIVE_AI_NAME:'freeai_live',LIVE_FREEAI_MODEL:'test-model',LIVE_FREEAI_VOICE:'Zephyr'};
+ const sessionSettings=new Map();
  window.fixtureMessages=[];window.fixtureSession=0;window.fixtureReplies=[];window.fixtureSettings=settings;
  const notify=packet=>{if(window.fixtureHold?.(packet)){window.fixtureReplies.push(packet);return;}setTimeout(()=>window.postMessage(packet,'*'),0);};
  window.fixtureFlush=()=>{const replies=window.fixtureReplies.splice(0);for(const packet of replies)notify(packet);};
@@ -20,7 +21,7 @@
   if(kind==='code'){
    if(message.type==='ready')notify(state);
    if(message.type==='input_text'&&!window.fixtureManual){state.メッセージ=[{種別:'user',本文:message.メッセージ内容},{種別:'assistant',本文:'**テスト回答**'}];notify({type:'accepted'});notify({...state});}
-   if(message.type==='chooseModel')notify({type:'modelCatalog',provider:message.provider||'',items:message.provider?[{id:'auto',label:'自動'}]:[{id:'codex_cli',label:'Codex'}]});
+   if(message.type==='chooseModel')notify({type:'modelCatalog',provider:message.provider||'',items:message.provider?[{id:'auto',label:'自動'}]:state.実行モード==='offline'?[{id:'aidiy_hermes',label:'Hermes'},{id:'aidiy_pi',label:'Pi'}]:[{id:'codex_cli',label:'Codex'}]});
    // 現在の会話を削除したホストは、切替完了と新しい状態を両方通知する。
    if(message.type==='deleteHistory'){
     state.履歴=state.履歴.filter(item=>item.id!==message.id);
@@ -28,9 +29,14 @@
     notify({...state});
    }
   }else{
-   if(message.type==='mic-start')notify({type:'reply',id:message.id,value:{ok:true}});
+   if(message.type==='mic-start'){
+    notify({type:'reply',id:message.id,value:{ok:true}});
+    const bytes=new Uint8Array(new Int16Array(3072).fill(1000).buffer);
+    const data=btoa(String.fromCharCode(...bytes));
+    for(let i=1;i<=8;i++)setTimeout(()=>notify({type:'mic-data',id:message.id,rate:48000,data}),i*64);
+   }
    if(message.type==='api'&&window.fixtureApiError)notify({type:'reply',id:message.id,error:window.fixtureApiError});
-   else if(message.type==='api')notify({type:'reply',id:message.id,value:{status:'OK',data:{モデル設定:window.fixtureSettings,available_models:{live_models:{freeai_live:{'test-model':'試験モデル','other-model':'別の試験モデル'}},live_voices:{freeai_live:{Zephyr:'Zephyr',Puck:'Puck'}}}}}});
+   else if(message.type==='api')notify({type:'reply',id:message.id,value:{status:'OK',data:{モデル設定:sessionSettings.get(message.body?.セッションID)||window.fixtureSettings,available_models:{live_models:{freeai_live:{'test-model':'試験モデル','other-model':'別の試験モデル'}},live_voices:{freeai_live:{Zephyr:'Zephyr',Puck:'Puck'}}}}}});
    if(message.type==='save-model'&&window.fixtureSaveError)notify({type:'reply',id:message.id,error:window.fixtureSaveError});
    else if(message.type==='save-model'){window.fixtureSettings={...window.fixtureSettings,...message.settings};notify({type:'reply',id:message.id,value:{ok:true}});}
    if(message.type==='socket-open')notify({type:'socket-opened',id:message.id});
@@ -38,7 +44,11 @@
    if(message.type==='socket-send'){
     const packet=JSON.parse(message.data);
     if(packet.type==='connect'){
-     if(packet.ソケット番号==='input')window.fixtureSession++;
+     if(packet.ソケット番号==='input'){
+      window.fixtureSession++;
+      // 保存設定と、その接続で指定したモデルは別管理。保存中断後の再接続も実Coreと揃える。
+      sessionSettings.set('fixture-'+window.fixtureSession,{...window.fixtureSettings,...packet.モデル設定});
+     }
      notify({type:'socket-data',id:message.id,data:JSON.stringify({メッセージ識別:'init',セッションID:'fixture-'+window.fixtureSession})});
      if(packet.Live準備確認)notify({type:'socket-data',id:message.id,data:JSON.stringify({メッセージ識別:'live_ready',セッションID:'fixture-'+window.fixtureSession})});
     }

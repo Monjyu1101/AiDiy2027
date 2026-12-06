@@ -1,0 +1,21 @@
+{
+  "label": "HUB独立",
+  "scale": 1.25,
+  "bounds": {
+    "x": 468,
+    "y": 113,
+    "width": 601,
+    "height": 600
+  },
+  "rectangles": [
+    {
+      "x": 468,
+      "y": 113,
+      "width": 601,
+      "height": 600
+    }
+  ],
+  "moves": 0,
+  "resizes": 0,
+  "setBounds": 0
+}

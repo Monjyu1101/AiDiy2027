@@ -107,4 +107,4 @@
 
 ## Vue共通画面
 
-現行のAIDE / Term / Browser / Navi / Code / Live / Task / Team / CPUの画面は `frontend_aide` のVue部品を使用します。VS Code拡張はCode / Liveのみ、単独実行は Git パネルを含めて10種類です。エクスプローラーは `ファイル一覧.vue` に集約し、選択と検索マークを宇宙表示へ通知します。既存の `frontend_aide/host` は拡張ホスト・Code/Hermes・Live音声基盤、`frontend_aide/viewer` はファイルAPI・Office表示資産を提供します。旧起動入口からもVue版へ進みます。詳細は `frontend_aide/AGENTS.md` と `_AIDIY/knowledge/frontend_aide,Vue共通画面変更手順.md` を参照してください。
+現行のAIDE / HUB / Term / Browser / Navi / Code / Live / Task / Team / CPUの画面は `frontend_aide` のVue部品を使用します。VS Code拡張はCode / Liveのみ、単独実行は Git パネルを含めて11種類です。エクスプローラーは `ファイル一覧.vue` に集約し、選択と検索マークを宇宙表示へ通知します。既存の `frontend_aide/host` は拡張ホスト・Code/Hermes・Live音声基盤、`frontend_aide/viewer` はファイルAPI・Office表示資産を提供します。旧起動入口からもVue版へ進みます。詳細は `frontend_aide/AGENTS.md` と `_AIDIY/knowledge/frontend_aide,Vue共通画面変更手順.md` を参照してください。

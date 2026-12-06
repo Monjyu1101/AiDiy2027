@@ -65,7 +65,7 @@ const sharedDrafts=()=>sharedDraftBridge??=createSharedDraftBridge({directory:jo
 app.on('quit',()=>{void sharedDraftBridge?.then(bridge=>bridge.close(),()=>{});});
 const {createNativePreviewActions}=require('./デスクトップ/native-preview-actions.cjs');
 const nativePreviewActions=createNativePreviewActions({records:windows,trustedEvent,readState,sessionKey:state=>sessionKey(state),clipboard,shell,dialog,isQuitting:()=>quitting});
-let quitting=false,forcedQuit=false,layoutManager;
+let quitting=false,quitReady=false,forcedQuit=false,layoutManager;
 function closeApplication(){
  if(kind==='task'){
   const peers=[...windows.values()].filter(record=>record.kind==='task'&&['request','flow','detail'].includes(record.taskView)&&!record.window.isDestroyed());
@@ -307,14 +307,15 @@ async function createWindow(kind,url,server,owner,linkKey,anchor,displayId,brows
 process.on('disconnect',()=>{forcedQuit=true;app.quit();});
 app.on('window-all-closed',()=>app.quit());
 app.on('before-quit',event=>{
- if(quitting)return;
+ // 窓破棄中のwindow-all-closedや重複した終了要求でも、離脱・サーバー終了を飛ばさない。
+ if(quitting){if(!quitReady)event.preventDefault();return;}
  // Mac の Dock「終了」でも、AIDE本体の close にある利用中確認を経由する。
  if(process.platform==='darwin'&&!forcedQuit&&[...windows.values()].some(record=>!record.owner&&!record.window.isDestroyed())){
   event.preventDefault();closeApplication();return;
  }
  event.preventDefault();quitting=true;
  for(const {window} of windows.values())window.destroy();
- void Promise.allSettled([...closing,projectHub.close()]).finally(()=>app.quit());
+ void Promise.allSettled([...closing,projectHub.close()]).finally(()=>{quitReady=true;app.quit();});
 });
 app.whenReady().then(async()=>{
  if(!independent&&単一起動部品.includes(kind)){

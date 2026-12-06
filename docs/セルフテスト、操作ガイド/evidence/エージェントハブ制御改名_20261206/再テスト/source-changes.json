@@ -1,0 +1,211 @@
+{
+  "changes": [
+    {
+      "path": "backend_tools/_setup.py",
+      "before": "e90219489a4e6e00744035269e724c65daf6fbbb9068ea85291064d91e01503f",
+      "after": "0a38e6c8d7fec909fa085abbc5ca093237fab4d9ff0c397db3bc794f0a36ee74",
+      "replacements": 2,
+      "final_path": "backend_tools/_setup.py",
+      "final_sha256": "0a38e6c8d7fec909fa085abbc5ca093237fab4d9ff0c397db3bc794f0a36ee74"
+    },
+    {
+      "path": "_config/AiDiy_mcp.json",
+      "before": "3d608b876c846db90f2e9481a79715b0f27747ba99a3e9c3646a679b37d98787",
+      "after": "fc12ec522b6107167c908cb79f694546d4ec9bc0c35f2e6cc072f394698eb683",
+      "replacements": 2,
+      "final_path": "_config/AiDiy_mcp.json",
+      "final_sha256": "fc12ec522b6107167c908cb79f694546d4ec9bc0c35f2e6cc072f394698eb683"
+    },
+    {
+      "path": "backend_tools/tools_proc/tools_hub_control.py",
+      "before": "de9dd0a4358e44fb719350fcfa05a3c3f2fc1a6bdc7d005956bc92bc73a5535d",
+      "after": "4d587a18808748510e2319722abc8ee7116b2c22113bf33d9d7f8cf8a723e8c4",
+      "replacements": 2,
+      "final_path": "backend_tools/tools_proc/tools_agents_hub_control.py",
+      "final_sha256": "b68c13ddd809d6fb7c761be9e36ab81687015ae7edea28cd4b7ec52e54aa9397"
+    },
+    {
+      "path": "backend_tools/tools_main.py",
+      "before": "f967b98af67d0562564c76285ab89fa958dea0ad34a6f4e3fb3e1db033fedd2e",
+      "after": "418ef372f11de036c425c61e011d41fb81e592fecf1d877b3c1336a0c9cabd72",
+      "replacements": 10,
+      "final_path": "backend_tools/tools_main.py",
+      "final_sha256": "418ef372f11de036c425c61e011d41fb81e592fecf1d877b3c1336a0c9cabd72"
+    },
+    {
+      "path": "docs/セルフテスト、操作ガイド/セルフテスト,backend_tools,主要メソッド編.md",
+      "before": "897658dfec6c552927e2ef62a308742a24bf4ba0496cec78e6b0bce11b6bafea",
+      "after": "44027b58d1eaefa7a2e461ee1e46d2cd8e4cea9c8bffa57da1939d2c48de8f24",
+      "replacements": 2,
+      "final_path": "docs/セルフテスト、操作ガイド/セルフテスト,backend_tools,主要メソッド編.md",
+      "final_sha256": "44027b58d1eaefa7a2e461ee1e46d2cd8e4cea9c8bffa57da1939d2c48de8f24"
+    },
+    {
+      "path": "_AIDIY/knowledge/共通,ナレッジ更新手順.md",
+      "before": "84f23cf5be7da559376152089fb49d2532dd8c9f2c67995e83171fb1818f8d11",
+      "after": "1e9bdf359ab339280d140eaa4b11817327a5fa85837d76b7dc5dad0626ec8ff7",
+      "replacements": 1,
+      "final_path": "_AIDIY/knowledge/共通,ナレッジ更新手順.md",
+      "final_sha256": "1e9bdf359ab339280d140eaa4b11817327a5fa85837d76b7dc5dad0626ec8ff7"
+    },
+    {
+      "path": "backend_tools/checks/test_tools_settings_integration.py",
+      "before": "d2d34362862bde08552c5c75f3ca1dc1826435ff40d32f535b0417d70a04524c",
+      "after": "6078a98f5254618d629eaea8a7f705388107b2cf80dd695fcbd20192558949c2",
+      "replacements": 1,
+      "final_path": "backend_tools/checks/test_tools_settings_integration.py",
+      "final_sha256": "6078a98f5254618d629eaea8a7f705388107b2cf80dd695fcbd20192558949c2"
+    },
+    {
+      "path": "backend_tools/checks/test_tools_settings.py",
+      "before": "b8830e3853f3a9ccde582a44de508d10b32bcd63534d2cc42214d7d19d7a63c9",
+      "after": "0814bcba35ebd0b84ebb725ab13b1629027778f4155dedb99e28d4cb7564945b",
+      "replacements": 1,
+      "final_path": "backend_tools/checks/test_tools_settings.py",
+      "final_sha256": "0814bcba35ebd0b84ebb725ab13b1629027778f4155dedb99e28d4cb7564945b"
+    },
+    {
+      "path": "backend_tools/checks/test_tools_management_integration.py",
+      "before": "2cbdf55c866956442c6c1599bf4ae50d25703d7c005b4de96679ef5c2c5f0a7e",
+      "after": "1df769d0247f78acdfaa5c1e100414567f0c22df7f2cfca5f6d43db75ea5ad6d",
+      "replacements": 1,
+      "final_path": "backend_tools/checks/test_tools_management_integration.py",
+      "final_sha256": "1df769d0247f78acdfaa5c1e100414567f0c22df7f2cfca5f6d43db75ea5ad6d"
+    },
+    {
+      "path": "backend_tools/checks/test_project_hub.py",
+      "before": "8968991b92843fc116d07feef6dc1bb482a797dd669af8c597eee39ebec3ca6d",
+      "after": "68e6f52e0a898bbc64d64eac4bf8eb25f3db69a8445625a01f1a625445f673aa",
+      "replacements": 16,
+      "final_path": "backend_tools/checks/test_project_hub.py",
+      "final_sha256": "6cf0beb0592eaed5959c38715109d9b7a2a392a31b9127f9ea83e20af68d6094"
+    },
+    {
+      "path": "backend_tools/checks/hub_http_fixture.py",
+      "before": "35b420f8658f55af3cc9f2931b85d295e073eeb28e499f8f15e804a8b5896d5a",
+      "after": "cf0fc099f7d22cff7ce0717ba9c90c80e09cffd0956f83f42a72631b3b556869",
+      "replacements": 4,
+      "final_path": "backend_tools/checks/hub_http_fixture.py",
+      "final_sha256": "cf0fc099f7d22cff7ce0717ba9c90c80e09cffd0956f83f42a72631b3b556869"
+    },
+    {
+      "path": "_AIDIY/knowledge/frontend_aide,エージェントハブ連携.md",
+      "before": "8eeb8b54f2cac931ae034a4c4a8a57bc4a061f6d0e3730e20fa77e1aae5c909e",
+      "after": "c9e3ea9e305b088a230815b03fd48c88c502592cc4f3507d0a45058d60df6b12",
+      "replacements": 2,
+      "final_path": "_AIDIY/knowledge/frontend_aide,エージェントハブ連携.md",
+      "final_sha256": "29643275f53fa728b5324aec99af0e529dad934d4dc2caf0a40ec850847b70a8"
+    },
+    {
+      "path": "_AIDIY/knowledge/backend_tools,構成.md",
+      "before": "4f37746aaa65a4c417c555b19b1a415d659de28fb7b245406076613f97ed5a4a",
+      "after": "3b80974fd631900e55a25d1a9df4b98676e8880f3d1fa5de0580bb08624c62bd",
+      "replacements": 3,
+      "final_path": "_AIDIY/knowledge/backend_tools,構成.md",
+      "final_sha256": "3b80974fd631900e55a25d1a9df4b98676e8880f3d1fa5de0580bb08624c62bd"
+    },
+    {
+      "path": "README.md",
+      "before": "2d5ec8de51b749e224adc9ce8f738aab31b78c14c21940751b5958f649e0ff36",
+      "after": "180e1e8fc121dec78ddd16bcf524b3c652b9cee167f5fd946f0450a0414df367",
+      "replacements": 1,
+      "final_path": "README.md",
+      "final_sha256": "180e1e8fc121dec78ddd16bcf524b3c652b9cee167f5fd946f0450a0414df367"
+    },
+    {
+      "path": "backend_tools/AGENTS.md",
+      "before": "d465c86ef3cb59ff2b079c95136655177da698dc5d4980cb0916d30f74ca3aaa",
+      "after": "dccb74a77e6ce28d600353f6522ca25a00e8ececa9f2abb35727e455a8c7a83d",
+      "replacements": 1,
+      "final_path": "backend_tools/AGENTS.md",
+      "final_sha256": "dccb74a77e6ce28d600353f6522ca25a00e8ececa9f2abb35727e455a8c7a83d"
+    },
+    {
+      "path": "frontend_aide/デスクトップ/エージェントハブ.cjs",
+      "before": "a4afe4b00e12c7ea1b3b88b06b63ff9db22f059c769e31a74f28782780482d25",
+      "after": "d569be96efc56d09f9a512a9d6300f0c3b5f541ea3256ba21c824ad78654044e",
+      "replacements": 1,
+      "final_path": "frontend_aide/デスクトップ/エージェントハブ.cjs",
+      "final_sha256": "d569be96efc56d09f9a512a9d6300f0c3b5f541ea3256ba21c824ad78654044e"
+    },
+    {
+      "path": "frontend_web/public/X自己紹介/index.html",
+      "before": "f7912e37cc50d2062483920fab78629a0a03728773847db1df4e2b230e718766",
+      "after": "2d5d76dc4c8fc19ecc0bb9056e6362b07ce32a77fb1164d4ab20d585e002eac2",
+      "replacements": 2,
+      "final_path": "frontend_web/public/X自己紹介/index.html",
+      "final_sha256": "2d5d76dc4c8fc19ecc0bb9056e6362b07ce32a77fb1164d4ab20d585e002eac2"
+    },
+    {
+      "path": "frontend_aide/AGENTS.md",
+      "before": "6afd1c4174c33b08ca0df791014248445814451d3f3f317ed55e7a5494f978e2",
+      "after": "67b9da4b58c678e9aaba617bc9390b314ea4fd6e1ffd6ae5705d699f2c0141d4",
+      "replacements": 1,
+      "final_path": "frontend_aide/AGENTS.md",
+      "final_sha256": "67b9da4b58c678e9aaba617bc9390b314ea4fd6e1ffd6ae5705d699f2c0141d4"
+    },
+    {
+      "path": "frontend_aide/host/aidiy_code/src/server.ts",
+      "before": "e5dfbcbd8aa27266b2f006b53637028ff4f0eb918c0c1cb518389825ed3d2e19",
+      "after": "30a1e0ff0ce9fbffdbaeec3ebc2053f10c1428436d12fbecfebba6df977b8e56",
+      "replacements": 1,
+      "final_path": "frontend_aide/host/aidiy_code/src/server.ts",
+      "final_sha256": "30a1e0ff0ce9fbffdbaeec3ebc2053f10c1428436d12fbecfebba6df977b8e56"
+    },
+    {
+      "path": "frontend_aide/checks/project-hub-shared.test.cjs",
+      "before": "eb0f84d60e644c2b3b37eed541817e13e8dcbb8656453d75137206997184bc24",
+      "after": "0f8441084f0319822917360b292b3f4885a842de6db91cc37ab2ff633f814570",
+      "replacements": 1,
+      "final_path": "frontend_aide/checks/project-hub-shared.test.cjs",
+      "final_sha256": "0f8441084f0319822917360b292b3f4885a842de6db91cc37ab2ff633f814570"
+    }
+  ],
+  "rename": [
+    "backend_tools/tools_proc/tools_hub_control.py",
+    "backend_tools/tools_proc/tools_agents_hub_control.py"
+  ],
+  "search_command": [
+    "rg",
+    "-l",
+    "--hidden",
+    "--no-ignore",
+    "aidiy_hub_control|tools_hub_control",
+    "-g",
+    "*.{py,ts,js,mjs,cjs,vue,json,md,html,svg,toml,yaml,yml,ps1,cmd,sh,txt}",
+    "-g",
+    "!**/.aidiy_backup/**",
+    "-g",
+    "!**/node_modules/**",
+    "-g",
+    "!**/.venv/**",
+    "-g",
+    "!**/.git/**",
+    "-g",
+    "!**/.git_local/**",
+    "-g",
+    "!**/target/**",
+    "-g",
+    "!**/temp/**",
+    "-g",
+    "!**/tmp/**",
+    "-g",
+    "!**/dist/**",
+    "-g",
+    "!**/out/**",
+    "-g",
+    "!**/dist-electron/**",
+    "-g",
+    "!**/__pycache__/**",
+    "-g",
+    "!**/histories/**",
+    "-g",
+    "!**/vendor/**",
+    "-g",
+    "!docs/**/evidence/**",
+    "-g",
+    "!_AIDIY/aidiy_*/**",
+    "-g",
+    "!command_codex/**"
+  ]
+}

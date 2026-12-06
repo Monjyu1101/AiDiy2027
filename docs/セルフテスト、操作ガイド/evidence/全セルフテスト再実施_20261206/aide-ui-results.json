@@ -1,0 +1,20 @@
+[
+  {
+    "name": "check-host",
+    "exit": 1,
+    "seconds": 8.17,
+    "log": "logs/check-host.log"
+  },
+  {
+    "name": "check-project-hub",
+    "exit": 1,
+    "seconds": 52.67,
+    "log": "logs/check-project-hub.log"
+  },
+  {
+    "name": "check-navigation-guide",
+    "exit": 0,
+    "seconds": 41.17,
+    "log": "logs/check-navigation-guide.log"
+  }
+]

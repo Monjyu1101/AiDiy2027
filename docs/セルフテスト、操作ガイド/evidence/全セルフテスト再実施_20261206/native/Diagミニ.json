@@ -1,0 +1,21 @@
+{
+  "label": "Diagミニ",
+  "scale": 1.25,
+  "bounds": {
+    "x": 1128,
+    "y": 638,
+    "width": 400,
+    "height": 181
+  },
+  "rectangles": [
+    {
+      "x": 1128,
+      "y": 638,
+      "width": 400,
+      "height": 181
+    }
+  ],
+  "moves": 0,
+  "resizes": 0,
+  "setBounds": 0
+}

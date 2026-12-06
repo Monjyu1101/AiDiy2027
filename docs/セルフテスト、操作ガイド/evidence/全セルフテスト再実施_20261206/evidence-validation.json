@@ -1,0 +1,15 @@
+{
+  "report_links": "PASS",
+  "source_hashes": 680,
+  "screenshots": 102,
+  "read_only_project_files": 4,
+  "services_http200": 5,
+  "unit_counts": {
+    "tests": 6513,
+    "pass": 6450,
+    "fail": 0,
+    "skipped": 63,
+    "cancelled": 0
+  },
+  "scenario_count": 26
+}

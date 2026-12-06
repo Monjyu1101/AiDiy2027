@@ -1,0 +1,21 @@
+{
+  "label": "code 単独起動_maximized",
+  "scale": 1.25,
+  "bounds": {
+    "x": -6,
+    "y": -6,
+    "width": 1550,
+    "height": 839
+  },
+  "rectangles": [
+    {
+      "x": -6,
+      "y": -6,
+      "width": 1550,
+      "height": 839
+    }
+  ],
+  "moves": 0,
+  "resizes": 0,
+  "setBounds": 0
+}

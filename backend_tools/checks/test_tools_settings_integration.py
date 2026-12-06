@@ -75,7 +75,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         env = dict(asynccontextmanager=asynccontextmanager, AsyncIterator=AsyncIterator, AsyncExitStack=AsyncExitStack,
                    FastAPI=FastAPI, MCPServer=MCPServer, StreamableHTTPSessionManager=StreamableHTTPSessionManager,
                    MCP_MAP=servers, tools_management=Mock(), tools_decisions=decisions, decisions=object(), mcp_dj=object(), logger=Mock(),
-                   tools_hub_control=SimpleNamespace(auth_token=Mock(), service=Mock()),
+                   tools_agents_hub_control=SimpleNamespace(auth_token=Mock(), service=Mock()),
                    load_tools_settings=lambda: tools_settings.load_tools_settings(self.path),
                    ig=self.ig, mg=self.mg, stt=self.stt, tts=self.tts)
         exec(compile(ast.Module(body=functions, type_ignores=[]), str(filename), 'exec'), env)

@@ -28,7 +28,7 @@ function createProjectHub({windows,trustedEvent,readState,sessionKey,request=fet
    data={ハブID:s.snapshot.id,操作:operation,内容:data};operation='参加操作';
   }
   const token=(await tokenReader()).trim();
-  const response=await request(new URL('/aidiy_hub_control/control',s.target),{method:'POST',
+  const response=await request(new URL('/aidiy_agents_hub_control/control',s.target),{method:'POST',
    headers:{'content-type':'application/json',authorization:'Bearer '+token},
    body:JSON.stringify({project:s.project,owner:s.id,operation,data}),signal:AbortSignal.timeout(5000)});
   const result=await response.json();

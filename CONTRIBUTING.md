@@ -64,7 +64,7 @@ npm test
 - VS Code 拡張変更時: `frontend_aide/host` で `npm run check` / `npm test` / `npm run live:test`。配布物確認時は `npm run package`（Code / Live の 2 つの VSIX を生成）。`frontend_channels/discord` は `frontend_aide/host` の CLI 実行・Live 通信・モデル保存処理を共有するため、これらを変えた場合は Discord のテストも実行。Slack が共有する CLI 実行・モデル保存処理を変えた場合は Slack のテストも実行
 - Discord Bot 変更時: `frontend_channels/discord` で `npm run check` / `npm test`。通常の単体確認ではビルド不要ですが、パネルソース・依存変更時は `npm run build:panel` で配布物を同期してから確認します。ルートで `python -X utf8 -m unittest discover -s frontend_channels/discord/checks -p "test_*.py"`
 - Slack Bot 変更時: `frontend_channels/slack` で `npm run check` / `npm test`。パネルソース・依存変更時は `npm run build:panel` で配布物を同期してから確認します。ルートで `python -X utf8 -m unittest discover -s frontend_channels/slack/checks -p "test_*.py"`
-- MCP 連携変更時: `backend_tools` の MCP サーバー（Windows は21、Linux / macOS は20）（一覧は `GET http://127.0.0.1:8095/`、SSE は `http://127.0.0.1:8095/<mcp_name>/sse`）も確認
+- MCP 連携変更時: `backend_tools` の MCP サーバー（Windows は22、Linux / macOS は21）（一覧は `GET http://127.0.0.1:8095/`、SSE は `http://127.0.0.1:8095/<mcp_name>/sse`）も確認
 
 ## セキュリティ
 

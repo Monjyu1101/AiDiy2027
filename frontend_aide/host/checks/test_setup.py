@@ -508,7 +508,9 @@ class ElectronSetupTest(unittest.TestCase):
                 live = self.root / 'dist' / 'aidiy-live-0.1.0.vsix'
                 with zipfile.ZipFile(live, 'a') as archive, warnings.catch_warnings():
                     warnings.simplefilter('ignore', UserWarning)
-                    archive.writestr(invalid, b'fixture')
+                    entry = zipfile.ZipInfo(invalid)
+                    entry.filename = invalid  # WindowsでもZIP内に未正規化の名前を残す。
+                    archive.writestr(entry, b'fixture')
                 with patch.object(vscode, 'FRONTEND_VSCODE_DIR', self.root), patch.object(vscode, 'uninstall_aidiy_extensions') as remove:
                     self.assertFalse(vscode.install_extensions('code'))
                 remove.assert_not_called()
