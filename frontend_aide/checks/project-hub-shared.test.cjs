@@ -65,5 +65,12 @@ test('別プロセス相当のHUB・AIDE Code・単独Code・単独Naviが実HTT
   await hub.manager.close();await aide.call('state');await tick();
   const stopped=await aide.call('state');assert.equal(stopped.起動中,false);assert.equal(stopped.enabled,false);assert.ok(aide.code.stops>0);
   await code.call('state');assert.equal(code.code.starts,2,'HUB停止後の通知で再実行しない');
+  const reopened=client('hub');
+  assert.equal((await reopened.call('start')).ok,true);
+  const history=await reopened.call('history',{offset:0});
+  assert.equal(history.ok,true,history.error);
+  assert.ok(history.依頼.some(t=>t.結果==='HTTP経由の回答'&&t.状態==='完了'));
+  assert.equal((await code.call('history',{offset:0})).ok,false,'履歴IPCはHUB窓専用');
+  assert.deepEqual((await client('hub',otherPath).call('history',{offset:0})).依頼,[]);
  }finally{await Promise.all(clients.map(c=>c.manager.close()));python.kill();await exited;lines.close();}
 });

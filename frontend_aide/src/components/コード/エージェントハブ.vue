@@ -43,17 +43,55 @@ async function submit(){
 const number=m=>m.名称||(m.種別==='navi-code'&&m.番号>0?'Navi '+m.番号:m.番号>0?String(m.番号):'—');
 const finished=t=>['完了','失敗','取消'].includes(t.状態);
 const needsAttention=t=>['返答待ち','不明','失敗'].includes(t.状態);
-const filter=ref('all');
+const filter=ref('all'),tab=ref('status');
+const tabs=[{id:'status',label:'AI状況'},{id:'requests',label:'依頼'},{id:'history',label:'履歴'}];
+const history=ref([]),historyOffset=ref(0),historyNext=ref(null),historyBusy=ref(false),historyError=ref('');
+let historySerial=0;
+const dateLabel=value=>Number.isFinite(value)?new Date(value*1000).toLocaleString('ja-JP',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
+const brief=value=>String(value||'').trim().replace(/\s+/g,' ').slice(0,120);
+async function loadHistory(offset=0){
+ const serial=++historySerial;historyBusy.value=true;historyError.value='';
+ try{
+  const result=await api('history',{offset});
+  if(disposed||serial!==historySerial)return;
+  if(!result.ok||!Array.isArray(result.依頼))throw Error(result.error||'履歴を取得できません。');
+  history.value=result.依頼;historyOffset.value=result.offset;historyNext.value=result.nextOffset;
+ }catch(e){if(!disposed&&serial===historySerial)historyError.value=e.message;}
+ finally{if(!disposed&&serial===historySerial)historyBusy.value=false;}
+}
+function chooseTab(id){
+ if(tab.value===id)return;
+ tab.value=id;
+ if(id==='history')void loadHistory();
+}
 const activeTasks=computed(()=>board.value.依頼.filter(t=>!finished(t)));
 const completedTasks=computed(()=>board.value.依頼.filter(t=>t.状態==='完了'));
 const attentionTasks=computed(()=>board.value.依頼.filter(needsAttention));
-const visibleTasks=computed(()=>board.value.依頼.filter(t=>filter.value==='active'?!finished(t):filter.value==='attention'?needsAttention(t):true));
+const visibleTasks=computed(()=>props.overview?activeTasks.value:board.value.依頼.filter(t=>filter.value==='active'?!finished(t):filter.value==='attention'?needsAttention(t):true));
 const enabledMembers=computed(()=>board.value.窓.filter(m=>m.有効));
 const commanders=computed(()=>new Set(board.value.依頼.filter(t=>!finished(t)).map(t=>t.元).filter(Boolean)));
 const assignees=computed(()=>new Set(board.value.依頼.filter(t=>!finished(t)).map(t=>t.宛先).filter(Boolean)));
 const memberName=id=>{const member=board.value.窓.find(m=>m.id===id);return member?number(member):id?'退出済み':'不明';};
 const taskTone=t=>needsAttention(t)?'attention':t.状態==='完了'?'complete':finished(t)?'muted':'active';
 const memberStatus=m=>!m.有効?'連携オフ':m.実行中?'実行中':'待機';
+const memberTask=m=>activeTasks.value.find(t=>t.宛先===m.id&&['返答待ち','不明','実行中','停止中'].includes(t.状態))
+ ||activeTasks.value.find(t=>t.宛先===m.id);
+function rosterStatus(m){
+ const task=memberTask(m);
+ if(!m.有効)return '連携オフ';
+ if(task&&['返答待ち','不明','停止中'].includes(task.状態))return task.状態;
+ return m.実行中||task?.状態==='実行中'?'実行中':m.準備済===false?'未接続':'待機';
+}
+const taskPosts=computed(()=>{
+ const byId=new Map();
+ for(const post of board.value.掲示||[])if(post.依頼ID){
+  if(!byId.has(post.依頼ID))byId.set(post.依頼ID,[]);
+  byId.get(post.依頼ID).push(post);
+ }
+ return byId;
+});
+const generalPosts=computed(()=>(board.value.掲示||[]).filter(p=>!props.overview||!p.依頼ID));
+
 onMounted(async()=>{await refresh();if(props.embedded&&!disposed)await open({start:true});});onBeforeUnmount(()=>{disposed=true;clearTimeout(timer);});
 </script>
 <template>
@@ -71,13 +109,49 @@ onMounted(async()=>{await refresh();if(props.embedded&&!disposed)await open({sta
      <span class="hub-session" :class="{'is-active':board.状態==='稼働'}"><i aria-hidden="true"></i>{{board.状態}}</span>
      <button v-if="!embedded" class="hub-close" @click="opened=false" aria-label="閉じる">×</button>
     </header>
+    <nav v-if="overview" class="hub-tabs" aria-label="HUBの画面">
+     <button v-for="item in tabs" :key="item.id" type="button" :aria-pressed="tab===item.id" @click="chooseTab(item.id)">{{item.label}}<small v-if="item.id==='requests'&&activeTasks.length" class="hub-tab-count">{{activeTasks.length}}</small></button>
+    </nav>
     <div v-if="error||board.操作不可||board.復旧可能||board.状態==='復旧確認'" class="hub-alerts">
      <p v-if="error" role="alert">{{error}}</p>
      <p v-if="board.操作不可">別のAIDEまたは前回のエージェントハブが所有しています。</p>
      <button v-if="board.状態==='復旧確認'||board.復旧可能" :disabled="busy" @click="act('recover')">前回のすべての実行終了を確認してエージェントハブを閉じる</button>
     </div>
-    <div class="hub-workspace">
-     <aside class="hub-roster" aria-label="参加エージェント">
+    <section v-if="overview&&tab==='status'" class="hub-tab-content hub-overview-status" aria-label="AI状況">
+     <div class="hub-overview-count"><strong>エージェント</strong><span>{{enabledMembers.length}} / {{board.窓.length}} 連携</span></div>
+     <p v-if="!board.窓.length" class="hub-hint">同じプロジェクトのCode・Naviを開くと、ここに並びます。</p>
+     <div v-for="m in board.窓" :key="m.id" class="hub-agent-row" :class="{'is-working':m.有効&&m.実行中,'is-off':!m.有効}">
+      <strong>{{number(m)}}</strong>
+      <span class="hub-member-state"><i aria-hidden="true"></i>{{rosterStatus(m)}}</span>
+      <span class="hub-agent-task" :title="memberTask(m)?.本文">{{brief(memberTask(m)?.本文)||'担当なし'}}</span>
+     </div>
+    </section>
+    <section v-else-if="overview&&tab==='history'" class="hub-tab-content" aria-label="履歴">
+     <div class="hub-history-actions">
+      <strong>完了・失敗・取消</strong>
+      <button type="button" :disabled="historyBusy" @click="loadHistory(historyOffset)">更新</button>
+     </div>
+     <p v-if="historyError" class="hub-history-error" role="alert">{{historyError}}</p>
+     <p v-if="historyBusy" class="hub-hint" role="status">履歴を読み込んでいます…</p>
+     <p v-else-if="!historyError&&!history.length" class="hub-hint">このプロジェクトに終了した依頼はありません。</p>
+     <div class="hub-task-list">
+      <details v-for="t in history" :key="t.ハブID+':'+t.id" class="hub-task hub-history-item" :class="'tone-'+taskTone(t)">
+       <summary><span class="hub-task-state"><i aria-hidden="true"></i>{{t.状態}}</span><span class="hub-history-title">{{brief(t.本文)}}</span><time>{{dateLabel(t.作成)}}</time></summary>
+       <p v-if="t.司令名||t.担当名" class="hub-hint">司令: {{t.司令名||'不明'}} → 担当: {{t.担当名||'不明'}}</p>
+       <p class="hub-task-text">{{t.本文}}</p>
+       <p v-if="t.理由" class="hub-task-reason">{{t.理由}}</p>
+       <div v-if="t.結果" class="hub-result"><strong>実行結果</strong><pre>{{t.結果}}</pre></div>
+      </details>
+     </div>
+     <div v-if="historyOffset>0||historyNext!==null" class="hub-history-actions hub-history-pagination">
+      <button type="button" :disabled="historyBusy||historyOffset===0" @click="loadHistory(Math.max(0,historyOffset-30))">前へ</button>
+      <span>{{historyOffset+1}}〜{{historyOffset+history.length}}件目</span>
+      <button type="button" :disabled="historyBusy||historyNext===null" @click="loadHistory(historyNext)">次へ</button>
+     </div>
+    </section>
+    <div v-else class="hub-workspace" :class="{'hub-overview-workspace':overview}">
+
+     <aside v-if="!overview" class="hub-roster" aria-label="参加エージェント">
       <div class="hub-section-title"><h2>エージェント</h2><span>{{enabledMembers.length}} / {{board.窓.length}} 連携</span></div>
       <TransitionGroup name="hub-entry" tag="div" class="hub-members">
        <div v-for="m in board.窓" :key="m.id" class="hub-member" :class="{'is-working':m.有効&&m.実行中,'is-off':!m.有効}">
@@ -88,8 +162,8 @@ onMounted(async()=>{await refresh();if(props.embedded&&!disposed)await open({sta
       <div class="hub-roster-note"><span class="hub-note-mark" aria-hidden="true">＋</span><p>Code・Navi内蔵Codeを<br>2つ以上開き「連携」をオンにします。</p></div>
      </aside>
      <section class="hub-work" aria-label="依頼と進捗">
-      <div class="hub-progress-summary"><div><span>進行中</span><strong>{{activeTasks.length}}</strong></div><div><span>完了</span><strong>{{completedTasks.length}}</strong></div><div :class="{'has-attention':attentionTasks.length}"><span>要確認</span><strong>{{attentionTasks.length}}</strong></div></div>
-      <div class="hub-task-toolbar"><h2>依頼の進行</h2><nav aria-label="依頼の表示"><button v-for="f in [{id:'all',label:'すべて'},{id:'active',label:'進行中'},{id:'attention',label:'要確認'}]" :key="f.id" :aria-pressed="filter===f.id" @click="filter=f.id">{{f.label}}</button></nav></div>
+      <div v-if="!overview" class="hub-progress-summary"><div><span>進行中</span><strong>{{activeTasks.length}}</strong></div><div><span>完了</span><strong>{{completedTasks.length}}</strong></div><div :class="{'has-attention':attentionTasks.length}"><span>要確認</span><strong>{{attentionTasks.length}}</strong></div></div>
+      <div class="hub-task-toolbar"><h2>{{overview?'進行中の依頼':'依頼の進行'}}</h2><nav v-if="!overview" aria-label="依頼の表示"><button v-for="f in [{id:'all',label:'すべて'},{id:'active',label:'進行中'},{id:'attention',label:'要確認'}]" :key="f.id" :aria-pressed="filter===f.id" @click="filter=f.id">{{f.label}}</button></nav></div>
       <div class="hub-task-scroll">
        <details v-if="!overview" class="hub-request" :open="!board.依頼.length"><summary>入力欄の依頼を送る<span aria-hidden="true">＋</span></summary><fieldset>
         <legend class="hub-visually-hidden">依頼の登録</legend>
@@ -105,20 +179,23 @@ onMounted(async()=>{await refresh();if(props.embedded&&!disposed)await open({sta
          <p class="hub-task-text">{{t.本文}}</p><small class="hub-task-reason">{{t.理由}}</small>
          <div class="hub-scopes"><span v-for="(s,i) in t.範囲" :key="i">{{s.mode==='write'?'書込':'読取'}} <b>{{s.path}}</b></span></div>
          <details v-if="t.結果" class="hub-result"><summary>実行結果</summary><pre>{{t.結果}}</pre><button v-if="!overview" @click="emit('draft',t.結果);opened=false">AIへ渡す（入力欄へ）</button></details>
-         <div v-if="t.質問" class="hub-question"><p>質問：{{t.質問}}</p><div><input v-model="answers[t.id]" aria-label="質問への返答"><button :disabled="busy||!answers[t.id]?.trim()||t.状態!=='返答待ち'" @click="reply(t.id)">返答</button></div></div>
+         <div v-if="overview&&taskPosts.get(t.id)?.length" class="hub-task-messages" aria-label="依頼のやり取り">
+          <p v-for="(post,i) in taskPosts.get(t.id)" :key="i"><strong>{{post.種別}}</strong> {{post.本文}}</p>
+         </div>
+         <div v-if="t.質問" class="hub-question"><p v-if="!overview||!taskPosts.get(t.id)?.some(p=>p.種別==='質問'&&p.本文===t.質問)">質問：{{t.質問}}</p><div><input v-model="answers[t.id]" aria-label="質問への返答"><button :disabled="busy||!answers[t.id]?.trim()||t.状態!=='返答待ち'" @click="reply(t.id)">返答</button></div></div>
          <div v-if="!finished(t)" class="hub-task-actions"><button :disabled="busy" @click="act('cancel',{id:t.id})">取消</button><button v-if="t.状態==='不明'" :disabled="busy" @click="act('release',{id:t.id})">実行の終了を確認したので解放</button></div>
         </article>
        </TransitionGroup>
        <div v-if="!visibleTasks.length" class="hub-empty">
         <svg v-if="!board.依頼.length" class="hub-orbit" width="156" height="90" viewBox="0 0 156 90" fill="none" aria-hidden="true"><path d="M30 45H62M94 45H126M78 19V29M78 61V75"/><circle cx="78" cy="45" r="16"/><circle cx="30" cy="45" r="7"/><circle cx="126" cy="45" r="7"/><circle cx="78" cy="14" r="5"/><circle cx="78" cy="80" r="5"/><path d="m78 38 7 7-7 7-7-7Z" class="hub-orbit-check"/></svg>
-        <h3>{{board.依頼.length?'該当する依頼はありません':board.状態==='稼働'?'チームの準備ができました':'エージェントをつなぐ'}}</h3>
-        <p>{{board.依頼.length?'表示を切り替えると、ほかの依頼を確認できます。':board.状態==='稼働'?'Codeから依頼を送ると、担当と進捗がここに届きます。':'Code・Navi内蔵Codeを開いて、連携を始めましょう。'}}</p>
+        <h3>{{overview?'進行中の依頼はありません':board.依頼.length?'該当する依頼はありません':board.状態==='稼働'?'チームの準備ができました':'エージェントをつなぐ'}}</h3>
+        <p>{{overview?'NaviまたはCodeからHUB連携で送信すると、ここに表示されます。':board.依頼.length?'表示を切り替えると、ほかの依頼を確認できます。':board.状態==='稼働'?'Codeから依頼を送ると、担当と進捗がここに届きます。':'Code・Navi内蔵Codeを開いて、連携を始めましょう。'}}</p>
        </div>
-       <div v-if="board.掲示?.length" class="hub-posts"><h3>連携のお知らせ</h3><p v-for="(post,i) in board.掲示" :key="i">{{post.本文}}</p></div>
+       <div v-if="generalPosts.length" class="hub-posts"><h3>連携のお知らせ</h3><p v-for="(post,i) in generalPosts" :key="i">{{post.本文}}</p></div>
       </div>
      </section>
     </div>
-    <footer class="hub-footer"><span>Task / Team・Term・手作業の変更は検出できません。</span><div><button v-if="overview && (board.状態==='未開始'||board.状態==='待機')" class="hub-primary" :disabled="busy" @click="act('start')">連携を開始</button><button class="hub-stop" :disabled="busy||board.状態==='未開始'" @click="act('stop')">全停止</button></div></footer>
+    <footer class="hub-footer"><span v-if="!overview">Task / Team・Term・手作業の変更は検出できません。</span><div><button v-if="overview && (board.状態==='未開始'||board.状態==='待機')" class="hub-primary" :disabled="busy" @click="act('start')">連携を開始</button><button class="hub-stop" :disabled="busy||board.状態==='未開始'" @click="act('stop')">全停止</button></div></footer>
    </section>
   </div>
  </Teleport>
@@ -137,4 +214,27 @@ onMounted(async()=>{await refresh();if(props.embedded&&!disposed)await open({sta
 @container(min-width:521px) and (max-width:720px){.hub-workspace{grid-template-columns:170px minmax(0,1fr)}.hub-roster{padding:12px 10px}.hub-progress-summary{gap:14px;padding:12px}.hub-progress-summary>div{gap:6px}.hub-progress-summary strong{font-size:24px}.hub-task-toolbar{padding:12px}.hub-task-scroll{padding:0 12px 14px}.hub-task{padding:12px}.hub-task-meta{flex-wrap:wrap;gap:6px}.hub-assignee{margin-left:auto}.hub-footer{padding:8px 12px;gap:8px}.hub-footer>span{max-width:65%}}
 @container(max-width:520px){.hub-workspace{grid-template-columns:1fr;overflow:auto;display:block}.hub-roster{border-right:0;border-bottom:1px solid var(--hub-line);padding:12px 14px;overflow:visible}.hub-section-title{margin-bottom:9px}.hub-members{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:7px}.hub-roster-note{display:none}.hub-roster-empty{padding:5px 0}.hub-roster-empty br{display:none}.hub-member{padding:9px 7px}.hub-work{min-height:280px}.hub-progress-summary{gap:20px;padding:13px 16px}.hub-progress-summary>div{gap:8px;font-size:10px}.hub-progress-summary strong{font-size:22px}.hub-task-toolbar{padding:12px 14px}.hub-task-scroll{overflow:visible;padding:0 14px 16px}.hub-heading{padding:4px 8px}.hub-footer{flex-wrap:wrap;padding:10px 14px}.hub-footer>div{margin-left:auto}.hub-task{padding:12px}.hub-task-toolbar nav{gap:1px}.hub-task-toolbar button{padding:4px 6px}}
 @media(prefers-reduced-motion:reduce){.hub-panel,.hub-empty,.is-working .hub-member-state i{animation:none}.hub-entry-enter-active,.hub-entry-leave-active,.hub-entry-move,.hub-panel button{transition:none}}
+.hub-tabs{display:flex;gap:4px;padding:4px 8px 0;border-bottom:1px solid var(--hub-line);flex:none}
+.hub-tabs button{padding:6px 10px;border-bottom-left-radius:0;border-bottom-right-radius:0;border-color:transparent;color:var(--hub-muted);white-space:nowrap}
+.hub-tabs button[aria-pressed=true]{color:var(--hub-accent);border-color:var(--hub-line);border-bottom-color:var(--hub-accent);background:var(--input-surface)}
+.hub-tab-count{margin-left:4px;color:var(--hub-accent)}
+.hub-tab-content{overflow:auto;min-height:0;flex:1;padding:12px}
+.hub-overview-count,.hub-history-actions{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:8px}
+.hub-overview-count span,.hub-hint,.hub-history-item time{color:var(--hub-muted);font-size:11px}
+.hub-agent-row{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,2fr);gap:8px;align-items:center;padding:9px 0;border-bottom:1px solid var(--hub-line)}
+.hub-agent-row strong,.hub-agent-task,.hub-history-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hub-agent-row .hub-member-state{margin:0;white-space:nowrap}
+.hub-agent-task{color:var(--muted)}
+.hub-workspace.hub-overview-workspace{display:flex;flex-direction:column;overflow:hidden}
+.hub-overview-workspace .hub-work{flex:1;min-height:0}
+.hub-overview-workspace .hub-task-scroll{overflow:auto}
+.hub-history-item summary{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center}
+.hub-history-item[open] summary{margin-bottom:8px}
+.hub-history-error{color:var(--hub-error)}
+.hub-history-pagination{margin-top:12px;justify-content:center}
+.hub-task-messages{border-top:1px solid var(--hub-line);margin-top:10px;padding-top:6px;white-space:pre-wrap}
+.hub-task-messages p{padding:3px 0}
+.hub-task-messages strong{color:var(--hub-accent)}
+.hub-footer>div{margin-left:auto}
+@container(max-width:380px){.hub-agent-row{grid-template-columns:minmax(0,1fr) auto}.hub-agent-task{grid-column:1/-1}.hub-history-item time{grid-column:2;font-size:10px}}
 </style>

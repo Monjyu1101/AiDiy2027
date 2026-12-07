@@ -61,6 +61,27 @@ class プロジェクト共有検証(unittest.TestCase):
         self.assertEqual(result['依頼'][0]['状態'], '完了')
         self.assertTrue(self.action('aide', '配達確認', {'id': task['id']})['依頼'][0]['配達済'])
 
+    def test_history_survives_reopening_and_is_project_scoped(self):
+        self.ready()
+        first_generation = self.generation
+        task = self.request()
+        run = self.action('diag', '取得', {'窓': 'b'})
+        self.assertEqual(self.call('reader', '履歴')['依頼'], [])
+        with self.assertRaises(ValueError):
+            self.hub.操作(self.tmp.name, None, '履歴', ticket=run['札'])
+        self.action('diag', '終了報告', {'id': run['id'], '実行ID': run['実行ID'],
+                    '終了確認': True, '成功': True, '結果': '過去の結果'})
+        self.call('hub', 'ハブ離脱')
+        self.start('other-hub')
+        self.assertNotEqual(self.generation, first_generation)
+        self.assertEqual(self.call('reader', '履歴', project=str(Path(self.tmp.name) / 'other'))['依頼'], [])
+        item, = self.call('reader', '履歴')['依頼']
+        self.assertEqual((item['id'], item['ハブID'], item['結果']), (task['id'], first_generation, '過去の結果'))
+        self.assertNotIn('実行ID', item)
+        self.assertEqual(self.call('reader', '履歴', {'offset': 30})['依頼'], [])
+        with self.assertRaises(ValueError):
+            self.call('reader', '履歴', {'offset': -1})
+
     def test_ordinary_input_starts_orchestration_in_the_origin_conversation(self):
         self.start()
         self.sync('diag', 'b')

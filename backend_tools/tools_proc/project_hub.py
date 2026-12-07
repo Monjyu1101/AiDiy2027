@@ -90,6 +90,31 @@ class エージェントハブ:
         sync("確保", ["ハブID", "依頼ID", "実行ID", "範囲"], [(id, t["id"], t["実行ID"], encode(t["範囲"])) for t in board["依頼"] if t["状態"] in 占有])
         sync("掲示", ["ハブID", "明細SEQ", "内容"], [(id, index, encode(item)) for index, item in enumerate(board["掲示"])])
 
+    def _履歴(self, project, data):
+        offset = data.get("offset", 0)
+        if type(offset) is not int or offset < 0 or offset > 2147483647:
+            raise ValueError("履歴の位置が不正です。")
+        limit = 30
+        # 表示用だけを返す。番の札、再開用の本文、配達情報は含めない。
+        with closing(sqlite3.connect(self.file, timeout=10)) as db:
+            rows = db.execute("""
+                SELECT d.ハブID, d.内容, a.内容, b.内容
+                FROM Aハブ_管理 h JOIN Aハブ_依頼 d USING(ハブID)
+                LEFT JOIN Aハブ_窓 a ON a.ハブID=d.ハブID AND a.窓ID=d.依頼元
+                LEFT JOIN Aハブ_窓 b ON b.ハブID=d.ハブID AND b.窓ID=d.宛先
+                WHERE h.プロジェクト=? AND d.状態 IN ('完了','失敗','取消')
+                ORDER BY d.作成日時 DESC, d.rowid DESC
+                LIMIT ? OFFSET ?
+            """, (project, limit + 1, offset)).fetchall()
+        tasks = []
+        for hub_id, raw, sender, receiver in rows[:limit]:
+            task = json.loads(raw)
+            item = {k: task[k] for k in ("id", "親", "起点", "本文", "理由", "結果", "状態", "作成") if k in task}
+            item.update(ハブID=hub_id, 司令名=json.loads(sender).get("名称") if sender else None,
+                        担当名=json.loads(receiver).get("名称") if receiver else None)
+            tasks.append(item)
+        return {"依頼": tasks, "offset": offset, "nextOffset": offset + limit if len(rows) > limit else None}
+
     @contextmanager
     def _順番待機(self):
         # 同一Tools内の要求をFIFOで処理し、SQLiteの書込ロック争奪と飢餓を防ぐ。
@@ -108,6 +133,10 @@ class エージェントハブ:
     def 操作(self, project, owner, operation, data=None, ticket=None):
         project = os.path.normcase(os.path.realpath(project))
         data = data or {}
+        if not ticket and operation == "履歴":
+            if not isinstance(data, dict):
+                raise ValueError("履歴の要求が不正です。")
+            return self._履歴(project, data)
         with self._順番待機(), closing(sqlite3.connect(self.file, timeout=10)) as db, db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT ハブID FROM Aハブ_管理 WHERE プロジェクト=? ORDER BY rowid DESC LIMIT 1", (project,)).fetchone()
@@ -453,17 +482,22 @@ class エージェントハブ:
             self.protect(project, d["本文"])
             if len(d["本文"]) > 10000:
                 raise ValueError("掲示が長すぎます。")
-            if d.get("種別") == "質問":
+            post_kind = d.get("種別") or "連絡"
+            post_task = None
+            if post_kind == "質問":
                 if not agent:
                     raise ValueError("実行中の依頼から質問してください。")
-                task(d["親"])["質問"] = d["本文"]
+                post_task = d["親"]
+                task(post_task)["質問"] = d["本文"]
                 task(d["親"])["質問配達済"] = False
-            elif d.get("種別") == "返答":
-                t = task(d["id"])
+            elif post_kind == "返答":
+                post_task = d["id"]
+                t = task(post_task)
                 if t["状態"] != "返答待ち" or (agent and t["元"] != d["元"]):
                     raise ValueError("返答できる依頼ではありません。")
                 t.update(状態="再開待ち", 再開本文=self._再開文(t, "質問への返答を反映して作業を続けてください。", [("返答", d["本文"])]), 質問=None)
-            b["掲示"] = (b["掲示"] + [{"元": d.get("元"), "本文": d["本文"], "時刻": now}])[-200:]
+            b["掲示"] = (b["掲示"] + [{"元": d.get("元"), "本文": d["本文"], "時刻": now,
+                                         **({"依頼ID": post_task, "種別": post_kind} if post_task else {})}])[-200:]
         elif op == "範囲追加":
             t = task(d["親"])
             added = 範囲正規化(d["範囲"])

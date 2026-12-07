@@ -12,9 +12,11 @@ import {parse,compileScript,compileStyle} from '@vue/compiler-sfc';
 import WebSocket from 'ws';
 import assert from 'node:assert/strict';
 const root=fileURLToPath(new URL('..',import.meta.url)),temp=mkdtempSync(join(tmpdir(),'aidiy-hub-ui-'));
+const naviOnly=process.argv.includes('--navi-only');
 const output=join(root,'temp/project-hub-check');mkdirSync(output,{recursive:true});
 const source=`import {createApp,h} from 'vue';import Code from './src/components/コード/コードパネル.vue';import Status from './src/components/共通表示/状態バー.vue';import App from './src/App.vue';import Navi from './src/components/開発スペース/Naviパネル.vue';
 const board={ok:true,状態:'稼働',self:'1',enabled:true,窓:[{id:'1',番号:1,有効:true,provider:'claude_cli'},{id:'2',番号:2,有効:true,実行中:true,provider:'codex_cli'}],依頼:[{id:'task',状態:'実行中',元:'1',宛先:'2',本文:'APIと画面を分担して実装してください。',範囲:[{path:'frontend_aide/',mode:'write'}],理由:'開始可能な連携窓へ割当'}],掲示:[]};
+if(location.hash==='#hub'&&sessionStorage.naviHubTestBoard)Object.assign(board,JSON.parse(sessionStorage.naviHubTestBoard));
 window.__hubTest={board,failToggle:false,rejectState:false};
 const aide=location.search==='?aide',navi=location.search==='?navi',project={name:'ハブ確認',path:'C:/fixture/project'};
 window.__errors=[];addEventListener('error',e=>window.__errors.push(e.message));addEventListener('unhandledrejection',e=>window.__errors.push(String(e.reason)));
@@ -33,6 +35,9 @@ window.aidiyWindow={title:async()=> 'AiDiy AIDE / Code 1',openApp:async kind=>{(
  if(action==='navigation'){action=value.action;value=value.value;}
  if(action==='start'){board.状態='稼働';if(!navi){board.enabled=true;board.窓.forEach(m=>m.有効=true);}else board.窓[1].有効=true;}
  if(action==='diagnosis'){window.__hubTest.target=value.target;window.__hubTest.runs++;board.依頼=[{id:'sent',元:'1',宛先:value.target,状態:'実行中',本文:'診断した不足箇所の実装',範囲:[{path:'.',mode:'write'}]}];}
+ if(action==='history')return {ok:true,依頼:board.依頼.filter(t=>['完了','失敗','取消'].includes(t.状態)).map(t=>({...t,ハブID:'fixture',作成:1500})),offset:0,nextOffset:null};
+ if(action==='answer'){const task=board.依頼.find(t=>t.id===value.id);if(task){task.質問=null;task.状態='再開待ち';board.掲示.push({依頼ID:task.id,種別:'返答',本文:value.text});}}
+ if(action==='cancel'){window.__hubTest.cancelled=value.id;const task=board.依頼.find(t=>t.id===value.id);if(task)Object.assign(task,{状態:'取消',理由:'HUBで取り消しました。'});}
  if(action==='state'&&window.__hubTest.rejectState)throw Error('通信が切れました');
  if(action==='toggle'){if(window.__hubTest.failToggle)return{ok:false,error:'連携設定に失敗しました'};board.enabled=value;if(navi)board.窓[0].有効=value;}
  return structuredClone(board);
@@ -52,7 +57,10 @@ try{
  socket.on('message',raw=>{const data=JSON.parse(raw);if(data.id){pending.get(data.id)?.(data);pending.delete(data.id);}});
  send=(method,params={})=>new Promise(resolve=>{pending.set(++id,resolve);socket.send(JSON.stringify({id,method,params}));});
  const evaluate=async expression=>{const r=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});assert.equal(r.result?.exceptionDetails,undefined);return r.result.result.value;};
- await send('Page.enable');await send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/`});
+ await send('Page.enable');
+ const capture=async name=>{if(naviOnly)return;const r=await send('Page.captureScreenshot');writeFileSync(join(output,name+'.png'),Buffer.from(r.result.data,'base64'));};
+ if(!naviOnly){
+ await send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/`});
  await until(()=>evaluate("document.querySelectorAll('.hub-controls button').length===3"));
  assert.equal(await evaluate("document.querySelector('.hub-controls button').textContent"),'エージェントハブ');
  assert.equal(await evaluate("document.querySelector('.hub-controls').scrollWidth<=document.querySelector('.hub-controls').clientWidth"),true,'2窓の連携表示はハブ名と番号を同時に表示する');
@@ -88,7 +96,6 @@ try{
  const order="Array.from(document.querySelectorAll('.ai-launchers button')).map(b=>b.textContent)";
  let labels=await evaluate(order);assert.equal(labels[labels.indexOf('TASK')-1],'HUB');
  assert.equal(await evaluate("document.querySelectorAll('.hub-controls').length"),0,'AIDE接続バーに旧配置の操作を残さない');
- const capture=async name=>{const r=await send('Page.captureScreenshot');writeFileSync(join(output,name+'.png'),Buffer.from(r.result.data,'base64'));};
  await capture('aide-hub-toolbar');
  const openHub="Array.from(document.querySelectorAll('.ai-launchers button')).find(b=>b.textContent==='HUB').click()";
  await evaluate(openHub);await until(()=>evaluate("window.__hubTest.opened?.includes('hub')"));
@@ -113,53 +120,11 @@ try{
  assert.equal(await evaluate("document.querySelectorAll('.hub-shade,[role=dialog]').length"),0,'独立HUBは余白長押しを妨げるモーダル属性を持たない');
  assert.equal(await evaluate("document.querySelector('.hub-project').textContent.trim()"),'プロジェクト: ハブ確認','独立HUBも起動プロジェクトを表示');
  assert.equal(await evaluate("document.querySelector('.hub-project').title"),'C:/fixture/project');
- await send('Emulation.setDeviceMetricsOverride',{width:850,height:500,deviceScaleFactor:1,mobile:false});
- await pause(350);
- assert.equal(await evaluate("document.querySelector('.hub-work').getBoundingClientRect().left>=document.querySelector('.hub-roster').getBoundingClientRect().right"),true,'HUB標準幅は左右分割');
- await evaluate("Object.assign(window.__hubTest.board.窓[0],{名称:'Navi 1',種別:'navi'});Object.assign(window.__hubTest.board.窓[1],{名称:'Code 1',番号:1});window.__hubTest.board.窓.push({id:'3',番号:2,名称:'Code 2',種別:'code',有効:true,provider:'claude_cli'});");
- await until(()=>evaluate("document.querySelectorAll('.hub-member').length===3 && document.querySelector('.hub-origin')?.textContent==='司令: Navi 1'"));
- assert.equal(await evaluate("document.querySelector('.hub-assignee').textContent"),'司令: Navi 1 → 担当: Code 1');
- assert.equal(await evaluate("document.querySelectorAll('.hub-node').length"),0,'左側の装飾番号を表示しない');
- assert.equal(await evaluate("[['.hub-role-command','rgb(124, 58, 237)'],['.hub-role-assigned','rgb(21, 128, 61)']].every(([selector,color])=>[...document.querySelectorAll(selector)].every(badge=>{const style=getComputedStyle(badge);return style.backgroundColor===color&&style.color==='rgb(255, 255, 255)';}))"),true,'司令は紫地、担当は緑地、両方白文字');
- assert.equal(await evaluate("document.querySelectorAll('.hub-commander').length"),1);
- assert.equal(await evaluate("document.querySelector('.hub-commander').closest('.hub-member').textContent.includes('Navi 1')"),true);
- assert.equal(await evaluate("document.querySelector('.hub-roster').textContent.includes('/ Code')"),false);
+ await send('Emulation.setDeviceMetricsOverride',{width:360,height:600,deviceScaleFactor:1,mobile:false});
+ await until(()=>evaluate("document.querySelectorAll('.hub-window .hub-agent-row').length===2"));
+ assert.equal(await evaluate("document.querySelector('.hub-window .hub-tabs button[aria-pressed=true]').textContent.trim()"),'AI状況');
  await capture('hub-independent');
- await evaluate("window.__hubTest.board.依頼.push({id:'done',状態:'完了',元:'1',宛先:'3',本文:'APIの確認と結果の集約',理由:'担当の結果を受け取りました',範囲:[{path:'backend_tools/',mode:'read'}],結果:'関連する処理の確認が完了しました。'},{id:'question',状態:'返答待ち',元:'1',宛先:'2',本文:'画面の確認',理由:'確認内容への返答を待っています',範囲:[{path:'frontend_aide/',mode:'read'}],質問:'狭い画面も対象にしますか？'});");
- await until(()=>evaluate("document.querySelectorAll('.hub-task').length===3"));
- await pause(250);await capture('hub-redesign-tasks');
- await evaluate("Array.from(document.querySelectorAll('.hub-task-toolbar button')).find(b=>b.textContent==='要確認').click()");
- await until(()=>evaluate("document.querySelectorAll('.hub-task').length===1"));
- assert.equal(await evaluate("document.querySelector('.hub-task').textContent.includes('返答待ち')"),true);
- await evaluate("Array.from(document.querySelectorAll('.hub-task-toolbar button')).find(b=>b.textContent==='すべて').click()");
- await until(()=>evaluate("document.querySelectorAll('.hub-task').length===3"));
- await evaluate("document.querySelector('.hub-result').open=true");
- assert.equal(await evaluate("document.querySelector('.hub-result pre').textContent.includes('確認が完了')"),true);
- await send('Emulation.setDeviceMetricsOverride',{width:360,height:780,deviceScaleFactor:1,mobile:false});
- await pause(250);
- assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true,'狭幅のHUBを横にはみ出させない');
- assert.equal(await evaluate("document.querySelector('.hub-work').getBoundingClientRect().top>=document.querySelector('.hub-roster').getBoundingClientRect().bottom"),true,'狭幅では縦配置');
- await capture('hub-redesign-narrow');
- await evaluate("Object.assign(window.__hubTest.board.依頼.find(t=>t.id==='question'),{元:'2',宛先:'1'});");
- await until(()=>evaluate("document.querySelectorAll('.hub-commander').length===2"));
- assert.equal(await evaluate("Array.from(document.querySelectorAll('.hub-assignee')).some(n=>n.textContent==='司令: Code 1 → 担当: Navi 1')"),true,'Naviも担当、通常Codeも司令になれる');
- await send('Emulation.setDeviceMetricsOverride',{width:1000,height:780,deviceScaleFactor:1,mobile:false});await capture('hub-dynamic-commanders');
- await send('Emulation.setDeviceMetricsOverride',{width:600,height:600,deviceScaleFactor:1,mobile:false});await pause(250);
- assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true,'600px幅でも横にはみ出さない');
- assert.equal(await evaluate("document.querySelector('.hub-work').getBoundingClientRect().left>=document.querySelector('.hub-roster').getBoundingClientRect().right"),true,'600×600では左右配置を維持');
- assert.equal(await evaluate("document.querySelector('.hub-footer').getBoundingClientRect().bottom<=innerHeight"),true,'600×600でも下部操作を表示');
- await capture('hub-600-commanders');
- await evaluate("window.__hubTest.board.依頼.forEach(t=>t.状態='完了');window.__hubTest.board.窓.forEach(m=>m.実行中=false)");
- await until(()=>evaluate("document.querySelectorAll('.hub-task.tone-complete').length===3 && document.querySelectorAll('.hub-commander').length===0"));
- assert.equal(await evaluate("document.querySelectorAll('.hub-members .hub-role-assigned').length"),0,'完了後は参加者の担当バッジも外す');
- assert.equal(await evaluate("Array.from(document.querySelectorAll('.hub-origin')).some(n=>n.textContent==='司令: Code 1')"),true,'完了後も各依頼の司令元は保持する');
- await evaluate("window.__hubTest.board.窓=[];window.__hubTest.board.依頼=[];window.__hubTest.board.状態='未開始'");
- await until(()=>evaluate("!!document.querySelector('.hub-roster-empty')"));
- await send('Emulation.setDeviceMetricsOverride',{width:850,height:500,deviceScaleFactor:1,mobile:false});
- await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
- assert.equal(await evaluate("getComputedStyle(document.querySelector('.hub-panel')).animationName"),'none','動きを減らす設定を尊重');
- await capture('hub-redesign-empty');
- await send('Emulation.setEmulatedMedia',{features:[]});
+ }
  await send('Emulation.setDeviceMetricsOverride',{width:600,height:900,deviceScaleFactor:1,mobile:false});
  await send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/?navi'});
  await until(()=>evaluate("!!document.querySelector('.navigation-hub .hub-controls')"));
@@ -192,14 +157,40 @@ try{
  await until(()=>evaluate("!"+runButton+".disabled"));
  await capture('navi-hub-diagnosis');
  await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Code実行').click()");
- await until(()=>evaluate("document.querySelector('[aria-label=HUB実行結果] summary')?.textContent.startsWith('実行中')"));
- await evaluate("Object.assign(window.__hubTest.board.依頼[0],{状態:'完了',結果:'通常Codeで実装・確認しました。'})");
- await until(()=>evaluate("!document.querySelector('[aria-label=HUB実行結果]')"));
+ const noNaviResults="!document.querySelector('[aria-label=HUB実行結果],.navigation-hub-results')";
+ await until(()=>evaluate(runButton.replace("'Code実行'","'依頼済み'")+'?.disabled'));
+ assert.equal(await evaluate(noNaviResults),true,'実行中の依頼をNavi上部に出さない');
+ assert.equal(await evaluate(targetSelect+'.disabled'),true,'表示を消しても実行中の重複依頼を防ぐ');
  assert.equal(await evaluate('window.__hubTest.runs'),1);assert.equal(await evaluate('window.__hubTest.target'),'3');assert.deepEqual(await evaluate('window.__errors'),[]);
  await evaluate("document.querySelector('.navigation-hub button[title=エージェントハブ]').click()");
- await until(()=>evaluate("document.querySelector('.hub-panel .hub-task.tone-complete .hub-result pre')?.textContent.includes('通常Codeで実装・確認しました。')"));
+ await until(()=>evaluate("document.querySelector('.hub-panel .hub-task-state')?.textContent==='実行中'"));
+ await evaluate("Array.from(document.querySelectorAll('.hub-panel .hub-task-actions button')).find(b=>b.textContent==='取消').click()");
+ await until(()=>evaluate("window.__hubTest.cancelled==='sent'&&document.querySelector('.hub-panel .hub-task-state')?.textContent==='取消'"));
+ assert.equal(await evaluate(noNaviResults),true,'取消もHUBだけに表示する');
+ await until(()=>evaluate("!"+targetSelect+".disabled"));
+ await evaluate("window.__hubTest.board.依頼.push({id:'failed',元:'1',宛先:'3',状態:'失敗',本文:'模擬の失敗',理由:'テスト用の失敗理由'},{id:'done',元:'1',宛先:'3',状態:'完了',本文:'模擬の完了',結果:'通常Codeで実装・確認しました。'});");
+ await until(()=>evaluate("document.querySelector('.hub-panel .hub-task.tone-complete .hub-result pre')?.textContent.includes('通常Codeで実装・確認しました。') && document.querySelector('.hub-panel .hub-task.tone-attention .hub-task-reason')?.textContent==='テスト用の失敗理由'"));
+ assert.equal(await evaluate(noNaviResults),true,'失敗・完了もHUBだけに表示する');
  await evaluate("document.querySelector('.hub-panel .hub-task.tone-complete .hub-result').open=true");await capture('navi-hub-result');
- console.log('PASS: Code/AIDE UI, TASK前のHUB、ALL独立パネル起動、Navi内蔵Code登録・HUB開始・診断後の手動Code実行・結果表示。');
+ await evaluate("window.__hubTest.board.依頼.push({id:'waiting',元:'1',宛先:'3',状態:'返答待ち',本文:'進行中の依頼',質問:'次へ進めますか？'});sessionStorage.naviHubTestBoard=JSON.stringify(window.__hubTest.board)");
+ await send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/hub?aide#hub'});
+ const clickTab=label=>evaluate("Array.from(document.querySelectorAll('.hub-tabs button')).find(b=>b.textContent.startsWith("+JSON.stringify(label)+")).click()");
+ await until(()=>evaluate("document.querySelector('.hub-window [aria-label=AI状況]')?.textContent.includes('返答待ち')"));
+ assert.equal(await evaluate("Array.from(document.querySelectorAll('.hub-tabs button')).map(b=>b.textContent.trim().replace(/\\d+$/,'')).join('/')"),'AI状況/依頼/履歴');
+ assert.equal(await evaluate("document.querySelectorAll('.hub-window .hub-task').length"),0);
+ await clickTab('依頼');
+ await until(()=>evaluate("document.querySelector('.hub-window .hub-task')?.textContent.includes('次へ進めますか？')"));
+ await evaluate("const field=document.querySelector('[aria-label=質問への返答]');field.value='進めてください';field.dispatchEvent(new Event('input',{bubbles:true}))");
+ await until(()=>evaluate("document.querySelector('.hub-question button')?.disabled===false"));
+ await evaluate("document.querySelector('.hub-question button').click()");
+ await until(()=>evaluate("document.querySelector('.hub-task-messages')?.textContent.includes('進めてください')"));
+ await clickTab('履歴');
+ await until(()=>evaluate("document.querySelectorAll('.hub-window .hub-history-item').length===3"));
+ assert.equal(await evaluate("document.querySelector('.hub-window .hub-task.tone-muted .hub-task-state')?.textContent"),'取消');
+ assert.equal(await evaluate("document.querySelector('.hub-window .hub-task.tone-attention .hub-task-reason')?.textContent"),'テスト用の失敗理由');
+ assert.equal(await evaluate("document.querySelector('.hub-window .hub-task.tone-complete .hub-result pre')?.textContent"),'通常Codeで実装・確認しました。');
+ assert.equal(await evaluate("document.querySelectorAll('.hub-window .hub-task-actions').length"),0,'履歴は参照のみ');
+ console.log(naviOnly?'PASS: NaviはHUBの依頼表示なし。HUBの実行中・取消・失敗理由・完了結果を確認。':'PASS: Code/AIDE UI, TASK前のHUB、ALL独立パネル起動、Navi依頼の進行・取消・結果はHUBに表示。');
 }catch(error){console.error('HUB画面検証:',error);throw error;}finally{
  // Windowsでも専用Chromeの終了を待ち続けない。まずブラウザ自身へ終了を依頼する。
  if(socket?.readyState===WebSocket.OPEN)await Promise.race([send('Browser.close').catch(()=>{}),pause(3000)]);

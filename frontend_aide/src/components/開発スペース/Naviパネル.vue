@@ -62,9 +62,8 @@ const hubPanel=ref(),hubState=ref({窓:[],依頼:[],状態:'未開始'}),hubSubm
 const hubContext=computed(()=>native&&(props.standalone||detached.value)&&codeBase.value?{instance:props.instance,name:panel.value?.ownerDocument.defaultView?.name}:null);
 const hubPeers=computed(()=>hubState.value.窓.filter(m=>m.id!==hubState.value.self&&m.有効));
 const hubTargetMissing=computed(()=>hubTarget.value!=='自動'&&!hubPeers.value.some(m=>m.id===hubTarget.value));
-// 完了した依頼と結果はHUB側に残し、Navi上部には重ねて表示しない。
-const hubTasks=computed(()=>hubState.value.依頼.filter(t=>t.元===hubState.value.self&&t.状態!=='完了'));
-const hubPending=computed(()=>hubTasks.value.some(t=>!['失敗','取消'].includes(t.状態)));
+// 進行と結果の表示はHUBに任せ、Naviでは重複実行の判定だけに使う。
+const hubPending=computed(()=>hubState.value.依頼.some(t=>t.元===hubState.value.self&&!['完了','失敗','取消'].includes(t.状態)));
 const canHubExecute=computed(()=>!!hubContext.value&&hubState.value.状態==='稼働'&&!hubState.value.操作不可&&hubState.value.enabled&&hubPeers.value.length>0&&!hubTargetMissing.value&&!hubSubmitting.value&&!hubPending.value&&!busy.value&&!autopilot.value&&!history.value&&matchesResult.value&&!!recommendedPrompt.value&&hubSubmitted.value!==result.value?.requestId);
 async function executeWithHub(){
  if(!canHubExecute.value)return;hubSubmitting.value=true;
@@ -445,7 +444,6 @@ onBeforeUnmount(()=>{void fetch('/api/navigation?instance='+encodeURIComponent(p
     <section v-if="autopilot||(result&&!history)" v-show="!routing||autopilot" class="navigation-next" aria-label="プロンプト(案)"><div class="navigation-prompt-actions"><h2>プロンプト(案)</h2><template v-if="hubContext"><select v-model="hubTarget" aria-label="HUBの実行先" :disabled="hubSubmitting||hubPending"><option value="自動">実行先：自動</option><option v-if="hubTargetMissing" :value="hubTarget" disabled>指定した実行先は参加していません</option><option v-for="m in hubPeers" :key="m.id" :value="m.id">{{m.名称}}</option></select><button :disabled="!canHubExecute" :title="hubTargetMissing?'実行先を選び直してください。':'診断結果をHUBの仲間へ渡して実行します'" @click="executeWithHub">{{hubSubmitting?'受付中…':hubSubmitted===result?.requestId?'依頼済み':'Code実行'}}</button></template><button v-if="nextItem" class="navigation-handoff" :disabled="!canHandoff" :title="handoffTitle" @click="handoff">Codeへ</button><button v-if="nextItem" :disabled="copying" @click="copy">{{copied?'コピーしました':'コピー'}}</button><button type="button" class="navigation-autopilot-toggle" role="switch" title="Navi Cruise" aria-label="自動航行（Navi Cruise）" :aria-checked="autopilot" :disabled="!autopilot&&(!canAutopilot||!!autopilotController)" @click="toggleAutopilot"><span>自動航行</span> <span class="motion-switch" aria-hidden="true"></span><span class="navigation-autopilot-state" aria-hidden="true">{{autopilot?'オン':'オフ'}}</span></button></div><p v-if="handoffError" class="navigation-copy-error" role="alert">{{handoffError}}</p><p v-if="copyError" class="navigation-copy-error" role="alert">{{copyError}}</p><p class="navigation-prompt"><span v-if="nextItem">{{recommendedPrompt}}</span><span v-else>{{result?.items.length?'全項目が100%です。おすすめの追加作業はありません。':'作業項目がないため、おすすめプロンプトはありません。'}}</span></p></section>
 
   <p v-if="autopilotStatus" class="navigation-autopilot-status" role="status" aria-live="polite">{{autopilotStatus}}</p>
-  <section v-if="hubContext&&hubTasks.length" class="navigation-hub-results" aria-label="HUB実行結果"><details v-for="t in hubTasks" :key="t.id"><summary>{{t.状態}} · {{t.本文.slice(0,60)}}</summary><p>{{t.理由}}</p><pre>{{t.結果||'実行結果を待っています。'}}</pre></details></section>
   <aside v-show="codeOpen" class="navigation-code" :class="{driving:codeDriving}" aria-label="Navi専用Code"><p v-if="codeOpening">Codeを準備しています…</p><CodePanel v-if="codeBase" ref="codePanel" :key="codeBase" :base="codeBase" icon="/development/AiDiy.png" :hub-navigation="hubContext" embedded hide-status-bar project-notice="Navi制御下です。自動航行オンならここで実行し、完了後に再評価します。評価が3回改善しない場合は停止します。"><template v-if="hubContext" #project-hub="{ onHubState, linkLocked }"><div class="navigation-hub"><ProjectHub ref="hubPanel" :project="project" :navigation="hubContext" :link-locked="linkLocked" :prompt="recommendedPrompt" @state="hubState=$event; onHubState($event)" /><span>HUB · {{hubState.状態}}</span></div></template></CodePanel></aside>
   <NavigationSceneMenu v-if="sceneAction" :request="sceneRequest" :action="sceneAction" @select="runWithScene" @close="sceneAction=''" />
   <ModalDialog v-if="failureDialog!==null" label="ナビの実行に失敗しました" @close="failureDialog=null">
@@ -596,5 +594,5 @@ onBeforeUnmount(()=>{void fetch('/api/navigation?instance='+encodeURIComponent(p
 </style>
 
 <style scoped>
-.navigation-hub{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}.navigation-hub-results{padding:6px;overflow:auto;max-height:200px}.navigation-hub-results pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.navigation-hub{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
 </style>

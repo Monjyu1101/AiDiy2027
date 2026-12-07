@@ -21,7 +21,7 @@ function createProjectHub({windows,trustedEvent,readState,sessionKey,request=fet
   return s;
  }
  async function call(s,operation,data){
-  if(shared&&!['ハブ起動','ハブ生存','ハブ離脱','参加同期','参加離脱','復旧確認'].includes(operation)){
+  if(shared&&!['ハブ起動','ハブ生存','ハブ離脱','参加同期','参加離脱','復旧確認','履歴'].includes(operation)){
    data={ハブID:s.snapshot.id,操作:operation,内容:data};operation='参加操作';
   }
   const response=await request(new URL('/aidiy_agents_hub_control/control',s.target),{method:'POST',
@@ -194,6 +194,13 @@ function createProjectHub({windows,trustedEvent,readState,sessionKey,request=fet
     action=input.action;value=input.value;
    }
    if(!owner||!['aide',...(shared?['hub','code','navi']:[])].includes(owner.kind)||!['hub','code','aide','panel-navigation',...(shared?['navi']:[])].includes(r?.kind)||r.kind==='panel-navigation'&&!r.hubNavigation)throw Error('Code・Navi・HUBの画面から利用してください。');
+   if(action==='history'){
+    if(r.kind!=='hub'||r.window.isDestroyed())throw Error('履歴はHUB画面から確認してください。');
+    const state=await readState(owner),project=state?.project?.path;
+    if(!project||r.window.isDestroyed())throw Error('HUBのプロジェクトを確認してください。');
+    const target=await targetResolver(project);
+    return {ok:true,...await call({project,target,id:'history'},'履歴',{offset:value?.offset??0})};
+   }
    const current=sessions.get(owner),revision=current?.controlRevision;
    // 停止は同期処理より先に通常CodeとNavi内蔵Codeの双方へ送る。
    if(current&&(!r.owner||r.linkKey===current.key)){
