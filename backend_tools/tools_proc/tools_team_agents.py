@@ -22,6 +22,12 @@ from log_config import get_logger
 
 logger = get_logger(__name__)
 
+DESCRIPTION = (
+    "TEAMは backend_taskteam のチーム要員へ依頼を登録し、チームの作業ループに任せる。"
+    "登録後の実行完了は待たない。"
+    "HUB参加窓への委任は行わない。窓間のAIオーケストレーションは aidiy_agents_hub_control を使う。"
+)
+
 
 class TeamAgentsRequest(BaseModel):
     prompt: str = ""
@@ -76,6 +82,7 @@ def register_tools(mcp_te, team_agents):
         backend_taskteam の Aチーム依頼へ非同期依頼を投入する。
         登録だけを行い、AIタスク要求への投入や実行完了は待たない
         （登録後は backend_taskteam の起動監視ループが AIタスク要求へ投入する）。
+        HUB参加窓への委任には aidiy_agents_hub_control を使う。
         依頼IDは backend_taskteam が TR+8桁で自動採番する。
         project_path / team_ai_name / task_ai_name / *_ai_model_* は通常指定不要。
         モデルは TEAM が作業ループの段（相談・計画 / 実施 / 評価・改善）、
@@ -153,7 +160,7 @@ def create_router(team_agents) -> APIRouter:
     async def http_team_agents_docs() -> dict:
         return {
             "service": "aidiy_team_agents",
-            "description": "backend_taskteam API に疎結合で接続し、Aチーム依頼を非同期投入する。登録後のAIタスク投入・実行完了は待たない。",
+            "description": DESCRIPTION,
             "endpoint": "POST /aidiy_team_agents/{method_name}",
             "content_type": "application/json",
             "methods": {

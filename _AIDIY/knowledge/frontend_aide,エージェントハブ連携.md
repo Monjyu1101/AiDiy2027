@@ -1,5 +1,17 @@
 # AIDE・単独Code／Naviのエージェントハブ連携
 
+## AIオーケストレーションとTASK／TEAMの使い分け
+
+AiDiyのAIオーケストレーションは **`aidiy_agents_hub_control`** が制御する。同じプロジェクトのHUBに参加しているCode／Naviの間で、仕事を分けて委任し、作業範囲と依存順を調整して結果を集約する。
+
+| 目的 | 使う機能 |
+|---|---|
+| 開いている同一プロジェクトのCode／Naviに仕事を分担させ、現在の依頼へ結果を戻す | **HUB**（`aidiy_agents_hub_control`）。親は委任後に番を終え、子の結果が揃うと結果を受け取って再開する |
+| 要求を登録して、明細分解・実行・最終確認をバックエンドに任せる | **TASK**（`aidiy_task_agents`）。HUBの窓や札は使わない。定期・条件付き実行はTASK側で設定する |
+| 登録済みのチーム要員に依頼し、チームの相談・計画、実施、評価・改善の流れで進める | **TEAM**（`aidiy_team_agents`）。チームの作業ループから必要に応じてTASKへ投入する。HUBの窓間委任とは別 |
+
+たとえば、今開いている2つのCodeに別々のファイルの調査を依頼して結果をまとめるならHUB。画面の参加者とは独立して実行する仕事の登録はTASK／TEAMを使う。HUBが使えないときにTASK／TEAMへ自動で振り替えない。
+
 ## 開始と依頼
 
 Electron版AIDEの「HUB」、または `aidiy_hub --project 作業フォルダ` で開始する。DiagのHUBも同じ単独起動入口を使う。Core / Toolsが必要。HUBは参加者0でも開け、同じプロジェクトのAIDE配下Code / Navi、単独・Diag起動のCode / NaviがHTTP経由で自動参加する。後からHUBを開いた場合も参加する。Naviの内蔵Codeは自動で準備するが、AIへの依頼は送信しない。連携設定は保存しない。Web版・VS Code拡張は対象外。実行は通常Code・Navi内蔵Codeを合わせて2参加者以上で行う。

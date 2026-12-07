@@ -11,7 +11,15 @@ from fastapi import APIRouter, HTTPException, Request
 from tools_proc.project_hub import エージェントハブ
 
 NAME = "aidiy_agents_hub_control"
-DESCRIPTION = "Code間の非同期委任。実行時に渡されたプロジェクトと札が必須。子へ依頼したら待ち続けず番を終える。"
+DESCRIPTION = (
+    "AiDiyのAIオーケストレーションは aidiy_agents_hub_control で制御する。"
+    "同じプロジェクトのHUBに参加中のCode／Naviの間で、仕事の分担・非同期委任・"
+    "作業範囲の調整・結果の集約を行う。"
+    "TASK（aidiy_task_agents）はバックエンドのAIタスク要求、"
+    "TEAM（aidiy_team_agents）はバックエンドのチーム要員への依頼を登録する別機能。"
+    "HUB参加者への分担をTASK／TEAMで代用しない。"
+    "実行時に渡されたプロジェクトと番ごとの札が必須。子に委任したら待ち続けず番を終える。"
+)
 _service = None
 _service_lock = threading.Lock()
 
@@ -82,7 +90,7 @@ def register_tools(mcp):
 
     @mcp.tool()
     def hub_members(project: str, ticket: str) -> dict:
-        """連携窓、CLI、状態、範囲を確認する。"""
+        """AiDiyのAIオーケストレーションに参加中の同一プロジェクトの窓・CLI・状態・作業範囲を確認する。TASKの要求やTEAMの要員の一覧ではない。"""
         result = call(project, ticket, "一覧")
         return {"窓": result["窓"], "状態": result["状態"]}
 
@@ -94,14 +102,18 @@ def register_tools(mcp):
 
     @mcp.tool()
     def hub_plan(project: str, ticket: str, request_id: str, tasks: list[dict]) -> dict:
-        """仕事を一括委任。各仕事はkey,text,target(省略時自動),scopes,providers,after(先行key一覧)。循環・不正な計画は全件拒否。受付後は番を終える。"""
+        """AiDiyのAIオーケストレーションとして、HUB参加窓へ仕事を一括委任する。TASK／TEAMには登録しない。
+        各仕事はkey,text,target(省略時自動),scopes,providers,after(先行key一覧)。循環・不正な計画は全件拒否。受付後は番を終える。
+        """
         return call(project, ticket, "計画", {"要求ID": request_id, "仕事": tasks})
 
     @mcp.tool()
     def hub_request(project: str, ticket: str, request_id: str, text: str, target: str = "自動",
                     scopes: list[dict] | None = None, dependencies: list[str] | None = None,
                     providers: list[str] | None = None) -> dict:
-        """別の窓へ非同期委任。request_idは再送時も同じ値。scopesはpathとmode(read/write)。投稿後は番を終える。"""
+        """同じプロジェクトのHUB参加窓へ非同期委任する。TASK／TEAMには登録しない。
+        request_idは再送時も同じ値。scopesはpathとmode(read/write)。投稿後は番を終える。
+        """
         return call(project, ticket, "依頼", {"要求ID": request_id, "本文": text, "宛先": target,
                                             "範囲": scopes, "先行": dependencies or [], "CLI": providers or []})
 

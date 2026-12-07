@@ -22,6 +22,12 @@ from log_config import get_logger
 
 logger = get_logger(__name__)
 
+DESCRIPTION = (
+    "TASKは backend_taskteam のAIタスク要求を登録し、明細分解・実行・最終確認を任せる。"
+    "登録後の実行完了は待たない。"
+    "HUB参加窓への委任は行わない。窓間のAIオーケストレーションは aidiy_agents_hub_control を使う。"
+)
+
 
 class TaskAgentsRequest(BaseModel):
     prompt: str = ""
@@ -66,7 +72,7 @@ def register_tools(mcp_ta, task_agents):
     ) -> str:
         """
         backend_taskteam の AIタスク要求へ非同期タスクを投入する。
-        登録だけを行い、タスク分解や実行完了は待たない。
+        登録だけを行い、タスク分解や実行完了は待たない。HUB参加窓への委任には aidiy_agents_hub_control を使う。
         project_path / ai_name / ai_model_* は通常指定不要。未指定なら AIタスク画面の新規時と同じ条件
         （利用者IDの更新最終レコードの値、無ければ規定値）で補完される。
         モデルは plan（準備＝明細分解）/ do（各ステップの実行）/ check（終了時の最終確認）で指定する。
@@ -128,7 +134,7 @@ def create_router(task_agents) -> APIRouter:
     async def http_task_agents_docs() -> dict:
         return {
             "service": "aidiy_task_agents",
-            "description": "backend_taskteam API に疎結合で接続し、AIタスク要求を非同期投入する。登録後の分解・実行完了は待たない。",
+            "description": DESCRIPTION,
             "endpoint": "POST /aidiy_task_agents/{method_name}",
             "content_type": "application/json",
             "methods": {

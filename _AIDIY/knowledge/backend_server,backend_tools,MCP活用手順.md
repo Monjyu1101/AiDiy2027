@@ -84,9 +84,12 @@ Toolsが起動中のときは、作業の経緯や判断理由も要点を短く
 | AI コードエージェント実行（CodeAI CLI 経由） | `aidiy_code_agents` |
 | AIチャット の ChatAI をツール／OpenAI 互換 API として呼ぶ | `aidiy_chat_llms` |
 | 真偽の確率・候補選択・段階評価を共通形式で取得 | `aidiy_decisions_check`（[AI判断の利用と追加](./backend_server,backend_tools,AI判断追加手順.md)） |
-| AIタスクへ依頼を投入して非同期実行させる | `aidiy_task_agents` |
-| AIチームの要員へ依頼を投入して非同期実行させる | `aidiy_team_agents` |
+| 同一プロジェクトで開いているCode／Naviに仕事を分担し、作業範囲を調整して結果をまとめる（AIオーケストレーション） | `aidiy_agents_hub_control`（HUB。実行の番ごとの札が必要） |
+| バックエンドへAIタスク要求を登録し、明細分解・実行・最終確認を任せる | `aidiy_task_agents`（TASK。HUBの窓には依頼しない） |
+| 登録済み要員へ依頼し、チームの作業ループで進める | `aidiy_team_agents`（TEAM。HUBの窓には依頼しない） |
 | マウス/キーボード操作、ウィンドウ制御、プロセス管理 | `aidiy_windows_control`（MCP未接続でも HTTP で使える。[HTTP操作手順](./backend_tools,WindowsControl_HTTP操作手順.md)） |
+
+AiDiyのAIオーケストレーションの制御口は `aidiy_agents_hub_control`。HUBへの委任をTASK／TEAMへの登録で代用しない。[HUB・TASK・TEAMの使い分け](./frontend_aide,エージェントハブ連携.md#aiオーケストレーションとtaskteamの使い分け)を参照する。
 
 次のユーザー入力予測 `aidiy_prediction_llms` はMCP非公開で、各CLIのMCP設定には追加しない。内部処理から `POST /internal/prediction_llms` を使う。必須引数・接続制限は [backend_tools 構成](./backend_tools,構成.md#次のユーザー入力予測) を参照する。
 
