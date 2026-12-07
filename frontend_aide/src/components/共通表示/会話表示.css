@@ -186,9 +186,20 @@
 /* Code は「予測」「検証」「送信」の順。Live は従来の2列のまま。 */
 .code-component .composer-actions { grid-template-columns: minmax(0, 1fr) auto auto 34px; }
 .code-component .send, .code-component .stop { grid-column: 4; }
-.code-component .hub-composer-actions { grid-template-columns: minmax(0, 1fr) auto auto minmax(34px, max-content); }
-.code-component .send.hub-send { width: auto; padding: 0 7px; font-size: 11px; font-weight: 700; white-space: nowrap; }
-.code-component .send.hub-send:not(:disabled) { color: #fff; }
+.code-component .send.hub-send { position: relative; }
+.code-component .hub-send-label {
+  position: absolute;
+  top: calc(50% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 1px;
+  border-radius: 2px;
+  background: #fff;
+  color: #aa001b;
+  font: 700 7.5px/9px system-ui, sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+}
 /* 予測は1行。検証と同じ2段の枠（22px＋説明11px）にして、検証のラベル・回数と同じ高さに並べる。 */
 .code-component .prediction-options { grid-column: 2; grid-row: 1 / span 2; display: grid; grid-template-columns: auto auto; grid-template-rows: 22px 11px; align-content: center; align-items: center; gap: 1px 6px; color: var(--muted); font-size: 10px; white-space: nowrap; }
 .code-component .prediction-options .auto-suggest { gap: 4px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 10px; }

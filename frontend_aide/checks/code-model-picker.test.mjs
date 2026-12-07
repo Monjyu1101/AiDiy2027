@@ -146,7 +146,9 @@ test('Codeのいつもの送信でHUBに登録し、失敗時の下書き・再�
     const send = f.walk(f.render(), n => n?.props?.['aria-label'] === 'HUB連携');
     assert.ok(send); assert.equal(Boolean(send.props.disabled), false);
     assert.equal(f.walk(send, n => n?.type === 'span')?.children, 'HUB連携');
-    assert.equal(f.walk(send, n => n?.type === 'img'), undefined);
+    const sendIconSrc = f.walk(send, n => n?.type === 'img')?.props.src;
+    assert.ok(sendIconSrc?.endsWith('/sending.png'));
+    assert.equal(f.walk(send, n => n?.props?.class === 'hub-send-label')?.props['aria-hidden'], 'true');
     await f.walk(f.render(), n => n?.type === 'form').props.onSubmit({ preventDefault() {} });
     assert.equal(f.data.prompt.value, 'おはようと送って');
     assert.equal(f.data.error.value, 'HUBの応答なし');
@@ -167,7 +169,7 @@ test('Codeのいつもの送信でHUBに登録し、失敗時の下書き・再�
     f.data.acceptHubState({ enabled: false, id: 'board', 依頼: [] });
     f.data.prompt.value = '通常チャット';
     const sendNormal = f.walk(f.render(), n => n?.type === 'button' && n.props?.['aria-label'] === '送信');
-    assert.ok(f.walk(sendNormal, n => n?.type === 'img'));
+    assert.equal(f.walk(sendNormal, n => n?.type === 'img')?.props.src, sendIconSrc);
     assert.equal(f.walk(sendNormal, n => n?.type === 'span'), undefined);
     await f.data.submit();
     assert.equal(f.calls.at(-1).type, 'input_text');
@@ -187,6 +189,7 @@ test('Navi内蔵Codeも通常の入力欄から自身のHUBへ送る', async () 
     f.data.prompt.value = 'Naviから挨拶';
     const send = f.walk(f.render(), n => n?.type === 'button' && n.props?.['aria-label'] === 'HUB連携');
     assert.equal(f.walk(send, n => n?.type === 'span')?.children, 'HUB連携');
+    assert.ok(f.walk(send, n => n?.type === 'img')?.props.src.endsWith('/sending.png'));
     await f.data.submit();
     assert.equal(calls[0].action, 'navigation');
     assert.equal(calls[0].value.instance, 'navi-1');
