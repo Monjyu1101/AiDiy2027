@@ -125,15 +125,24 @@ class エージェントハブ:
                 board["札"], board["状態"] = {}, "終了"
                 self._保存(db, project, board)
                 return self._表示(board)
+            now = self.clock()
+            before = json.dumps(board, ensure_ascii=False)
             if ticket:
                 key = hashlib.sha256(ticket.encode()).hexdigest()
                 authority = board and board["札"].get(key)
-                if not authority or authority["期限"] < self.clock():
+                if not authority or authority["期限"] < now:
                     raise ValueError("札が失効しています。")
+                if board.get("共有"):
+                    # 画面側の次の同期を待たず、MCP呼び出し時点の接続期限を反映する。
+                    from tools_proc.project_hub_shared import 接続期限を反映, 参加窓を反映
+                    接続期限を反映(board, now)
+                    参加窓を反映(self, board, project, now)
                 task = next((t for t in board["依頼"] if t["id"] == authority["依頼"]), None)
                 if (not task or task["状態"] != "実行中" or task["実行ID"] != authority["実行ID"]
-                        or self.clock() - board.get("生存", 0) > 30 or self.clock() - task["開始"] > 3600):
+                        or now - board.get("生存", 0) > 30 or now - task["開始"] > 3600):
                     raise ValueError("この番は終了しています。")
+                if board.get("共有") and not any(m["id"] == task["宛先"] and m["有効"] for m in board["窓"]):
+                    raise ValueError("この番のCode／NaviはHUBに参加していません。")
                 owner = board["所有者"]
                 data = {**data, "元": task["宛先"], "親": task["id"]}
                 if operation not in {"一覧", "依頼", "計画", "取消", "掲示", "範囲追加"}:
@@ -148,8 +157,6 @@ class エージェントハブ:
                 if not ticket and operation in {"一覧", "同期"}:
                     return {**self._表示(board), "操作不可": True, "復旧可能": board["状態"] == "復旧確認" or self.clock() - board.get("生存", 0) >= 30}
                 raise ValueError("別のAIDEまたは前回のエージェントハブがこのプロジェクトを所有しています。復旧確認が必要です。")
-            now = self.clock()
-            before = json.dumps(board, ensure_ascii=False)
             for t in board["依頼"]:
                 if t["状態"] in {"実行中", "停止中"} and (now - board.get("生存", now) > 30 or now - t["開始"] > 3600):
                     t["状態"] = "不明"

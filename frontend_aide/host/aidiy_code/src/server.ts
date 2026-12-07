@@ -480,7 +480,10 @@ export async function 単独起動(project: string, backend?: string, initialMod
       }
       if (hubCancelled) return beforeStart('開始前に取消されました。', false);
       const text = original + '\n\n[エージェントハブ]\nproject: ' + folder + '\n窓: ' + task.宛先 + '\n範囲: ' + JSON.stringify(task.範囲) +
-        '\n札: ' + task.札 + '\n他の窓への委任はaidiy_agents_hub_controlのhub_requestを使用。投稿・質問後は待たずに番を終えてください。範囲外の変更前にhub_claimで申請してください。';
+        '\n札: ' + task.札 +
+        '\nこれはHUBから割り当てられた実行です。利用可否や委任先を決める前に、このprojectと札でaidiy_agents_hub_controlのhub_membersを必ず呼び、現在の接続・空き状況を確認してください。以前の会話の参加状況は使わないでください。' +
+        '\n他の参加窓への委任はhub_request／hub_planを使用し、受付後は待ち続けず番を終えてください。再開時はhub_statusで結果を確認して整理してください。接続や札のエラーが返った場合は、その時点の確認結果として伝え、送っていない依頼を送信済みと報告しないでください。' +
+        '\n質問後も待たずに番を終え、範囲外の変更前にhub_claimで申請してください。';
       return new Promise(resolve => {
         hubRun = { id: task.実行ID, ticket: task.札, original, result: '', errors: [], resolve };
         navigationRun = { id: task.実行ID, offline: false, started: false, reply: false, failed: false };

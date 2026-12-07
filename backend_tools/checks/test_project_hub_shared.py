@@ -61,6 +61,60 @@ class プロジェクト共有検証(unittest.TestCase):
         self.assertEqual(result['依頼'][0]['状態'], '完了')
         self.assertTrue(self.action('aide', '配達確認', {'id': task['id']})['依頼'][0]['配達済'])
 
+    def test_mcp_roster_rechecks_peer_expiry_without_http_poll(self):
+        self.ready()
+        self.sync('third', 'c')
+        self.request()
+        run = self.action('diag', '取得', {'窓': 'b'})
+        def mcp(op, data=None):
+            return self.hub.操作(self.tmp.name, None, op, data, ticket=run['札'])
+        self.assertEqual({m['id'] for m in mcp('一覧')['窓']}, {'a', 'b', 'c'})
+        self.now += 29
+        self.call('hub', 'ハブ生存')
+        self.sync('aide', 'a')
+        self.sync('diag', 'b')
+        self.now += 2
+        # 期限経過後はHTTP同期を挟まなくてもMCPの一覧・依頼判定に反映される。
+        with self.assertRaisesRegex(ValueError, '連携オンの窓'):
+            mcp('依頼', {'要求ID': 'child', '本文': 'おはよう', '宛先': 'c'})
+        self.assertEqual({m['id'] for m in mcp('一覧')['窓']}, {'a', 'b'})
+        self.sync('third', 'd')
+        self.assertEqual({m['id'] for m in mcp('一覧')['窓']}, {'a', 'b', 'd'})
+        child = mcp('依頼', {'要求ID': 'child', '本文': 'おはよう', '宛先': 'd', '範囲': [{'path': '.', 'mode': 'read'}]})
+        self.assertEqual((child['宛先'], child['親']), ('d', run['id']))
+        def report(owner, turn, text):
+            return self.action(owner, '終了報告', {
+                'id': turn['id'], '実行ID': turn['実行ID'], '終了確認': True, '成功': True, '結果': text,
+            })
+        self.assertEqual(report('diag', run, '挨拶を委任しました')['依頼'][0]['状態'], '子待ち')
+        child_run = self.action('third', '取得', {'窓': 'd'})
+        self.assertEqual(child_run['本文'], 'おはよう')
+        report('third', child_run, 'おはようございます。')
+        resumed = self.action('diag', '取得', {'窓': 'b'})
+        self.assertIn('おはようございます。', resumed['再開本文'])
+        self.assertNotEqual(resumed['札'], run['札'])
+        with self.assertRaisesRegex(ValueError, '札が失効'):
+            mcp('一覧')
+        result = report('diag', resumed, 'Code d: おはようございます。')
+        self.assertEqual(result['依頼'][0]['結果'], 'Code d: おはようございます。')
+
+    def test_mcp_does_not_extend_hub_lease_or_allow_disabled_sender(self):
+        self.ready()
+        self.request()
+        run = self.action('diag', '取得', {'窓': 'b'})
+        def mcp():
+            return self.hub.操作(self.tmp.name, None, '一覧', ticket=run['札'])
+        b = next(m for m in mcp()['窓'] if m['id'] == 'b')
+        self.call('diag', '参加同期', {'ハブID': self.generation, '窓': [{**b, '有効': False}]})
+        with self.assertRaisesRegex(ValueError, '参加していません'):
+            mcp()
+        self.sync('diag', 'b')
+        self.now += 29
+        self.assertEqual(mcp()['状態'], '稼働')
+        self.now += 2
+        with self.assertRaisesRegex(ValueError, 'この番は終了'):
+            mcp()
+
     def test_member_owner_cannot_impersonate_another_process(self):
         self.ready()
         task = self.request()

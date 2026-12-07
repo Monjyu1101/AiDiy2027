@@ -9,6 +9,31 @@ from uuid import uuid4
 占有 = {"実行中", "停止中", "不明"}
 
 
+def 接続期限を反映(b, now):
+    for id, alive in list(b["管理接続"].items()):
+        if now - alive > 30:
+            del b["管理接続"][id]
+    # 終了報告の認可に必要な所有情報は切断後も残す。
+    for peer in b["参加接続"].values():
+        if now - peer["生存"] > 30:
+            peer["接続"] = False
+
+
+def 参加窓を反映(service, b, project, now):
+    was_running = b.get("起動中", False)
+    managers, peers = b["管理接続"], b["参加接続"]
+    b["起動中"] = bool(managers) and b["状態"] != "復旧確認"
+    if was_running and not b["起動中"]:
+        service._更新(b, project, "全停止", {}, now, False)
+        b["自動参加"] = False
+    members = [{**m, "有効": m["有効"] and b["起動中"] and b["自動参加"]}
+               for p in peers.values() if p["接続"] for m in p["窓"]]
+    if b["状態"] != "復旧確認":
+        service._更新(b, project, "同期", {"窓": members}, now, False)
+    # 参加者の通知やMCPからの照会で管理側の生存を延長しない。
+    b["生存"] = max(managers.values(), default=0)
+
+
 def 制御(service, db, project, b, owner, op, d):
     if not isinstance(owner, str) or not owner or len(owner) > 128:
         raise ValueError("接続元の識別子が不正です。")
@@ -25,14 +50,7 @@ def 制御(service, db, project, b, owner, op, d):
         return {**service._表示(b), "操作不可": True, "復旧可能": b["状態"] == "復旧確認" or now - b.get("生存", 0) >= 30}
     before = json.dumps(b, ensure_ascii=False)
     managers, peers = b["管理接続"], b["参加接続"]
-    was_running = b.get("起動中", False)
-    for id, alive in list(managers.items()):
-        if now - alive > 30:
-            del managers[id]
-    # 所有情報は終了報告の認可に必要。切断した接続も窓IDとの対応は保持する。
-    for peer in peers.values():
-        if now - peer["生存"] > 30:
-            peer["接続"] = False
+    接続期限を反映(b, now)
     if op == "ハブ起動":
         if b["状態"] == "復旧確認":
             return {**service._表示(b), "復旧可能": True}
@@ -78,15 +96,7 @@ def 制御(service, db, project, b, owner, op, d):
             return service._表示(b)
         if owner in peers:
             peers[owner]["接続"] = False
-    b["起動中"] = bool(managers) and b["状態"] != "復旧確認"
-    if was_running and not b["起動中"]:
-        service._更新(b, project, "全停止", {}, now, False)
-        b["自動参加"] = False
-    # 各プロセスの一覧を合成する。他プロセスの参加者を上書きしない。
-    members = [{**m, "有効": m["有効"] and b["起動中"] and b["自動参加"]}
-               for p in peers.values() if p["接続"] for m in p["窓"]]
-    if b["状態"] != "復旧確認":
-        service._更新(b, project, "同期", {"窓": members}, now, False)
+    参加窓を反映(service, b, project, now)
     result = None
     if op == "参加操作":
         if d.get("ハブID") != b["id"]:
@@ -116,8 +126,6 @@ def 制御(service, db, project, b, owner, op, d):
                 raise ValueError("参加中の画面から停止してください。")
             b["自動参加"] = False
         result = service._更新(b, project, action, data, now, False)
-    # MCP札もHUB生存期限を使う。参加者の通知だけではHUBの生存を延長しない。
-    b["生存"] = max(managers.values(), default=0)
     for t in b["依頼"]:
         if t["状態"] in {"実行中", "停止中"} and now - t["開始"] > 3600:
             t["状態"] = "不明"

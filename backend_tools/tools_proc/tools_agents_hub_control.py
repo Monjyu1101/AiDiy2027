@@ -18,7 +18,9 @@ DESCRIPTION = (
     "TASK（aidiy_task_agents）はバックエンドのAIタスク要求、"
     "TEAM（aidiy_team_agents）はバックエンドのチーム要員への依頼を登録する別機能。"
     "HUB参加者への分担をTASK／TEAMで代用しない。"
-    "実行時に渡されたプロジェクトと番ごとの札が必須。子に委任したら待ち続けず番を終える。"
+    "ツールが見えるだけでは操作できない。通常送信では札は付かず、HUBから受けた実行の番でだけ付く。"
+    "札がある場合も、依頼のたびに hub_members で現在の接続・空き状況を確認し、以前の回答や窓IDを使い回さない。"
+    "子に委任したら待ち続けず番を終え、再開時は hub_status で最新の結果を確認する。"
 )
 _service = None
 _service_lock = threading.Lock()
@@ -85,12 +87,12 @@ def create_router():
 def register_tools(mcp):
     def call(project, ticket, op, data=None):
         if not ticket:
-            raise ValueError("この番の札が必要です。")
+            raise ValueError("この番の札がありません。Codeの通常送信ではなく、エージェントハブの依頼として開始してください。")
         return service().操作(project, None, op, data, ticket=ticket)
 
     @mcp.tool()
     def hub_members(project: str, ticket: str) -> dict:
-        """AiDiyのAIオーケストレーションに参加中の同一プロジェクトの窓・CLI・状態・作業範囲を確認する。TASKの要求やTEAMの要員の一覧ではない。"""
+        """依頼のたびに、同じプロジェクトのHUB参加窓の接続・空き状況、CLI、作業範囲を確認する。TASKの要求やTEAMの要員の一覧ではない。"""
         result = call(project, ticket, "一覧")
         return {"窓": result["窓"], "状態": result["状態"]}
 
