@@ -62,8 +62,9 @@ const hubPanel=ref(),hubState=ref({窓:[],依頼:[],状態:'未開始'}),hubSubm
 const hubContext=computed(()=>native&&(props.standalone||detached.value)&&codeBase.value?{instance:props.instance,name:panel.value?.ownerDocument.defaultView?.name}:null);
 const hubPeers=computed(()=>hubState.value.窓.filter(m=>m.id!==hubState.value.self&&m.有効));
 const hubTargetMissing=computed(()=>hubTarget.value!=='自動'&&!hubPeers.value.some(m=>m.id===hubTarget.value));
-const hubTasks=computed(()=>hubState.value.依頼.filter(t=>t.元===hubState.value.self));
-const hubPending=computed(()=>hubTasks.value.some(t=>!['完了','失敗','取消'].includes(t.状態)));
+// 完了した依頼と結果はHUB側に残し、Navi上部には重ねて表示しない。
+const hubTasks=computed(()=>hubState.value.依頼.filter(t=>t.元===hubState.value.self&&t.状態!=='完了'));
+const hubPending=computed(()=>hubTasks.value.some(t=>!['失敗','取消'].includes(t.状態)));
 const canHubExecute=computed(()=>!!hubContext.value&&hubState.value.状態==='稼働'&&!hubState.value.操作不可&&hubState.value.enabled&&hubPeers.value.length>0&&!hubTargetMissing.value&&!hubSubmitting.value&&!hubPending.value&&!busy.value&&!autopilot.value&&!history.value&&matchesResult.value&&!!recommendedPrompt.value&&hubSubmitted.value!==result.value?.requestId);
 async function executeWithHub(){
  if(!canHubExecute.value)return;hubSubmitting.value=true;

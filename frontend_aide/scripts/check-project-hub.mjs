@@ -32,7 +32,7 @@ if(aide||navi)window.fetch=async(url,options={})=>({ok:true,json:async()=>{
 window.aidiyWindow={title:async()=> 'AiDiy AIDE / Code 1',openApp:async kind=>{(window.__hubTest.opened||=[]).push(kind);return{ok:true};},childWindows:async()=>({runningApps:[]}),allDisplays:async()=>({ok:true,active:false}),onAllDisplaysChanged:fn=>{window.__hubTest.allChanged=fn;return()=>{};},projectHub:async(action,value)=>{
  if(action==='navigation'){action=value.action;value=value.value;}
  if(action==='start'){board.状態='稼働';board.enabled=true;board.窓.forEach(m=>m.有効=true);}
- if(action==='diagnosis'){window.__hubTest.target=value.target;window.__hubTest.runs++;board.依頼=[{id:'sent',元:'1',宛先:value.target,状態:'完了',本文:'診断した不足箇所の実装',結果:'通常Codeで実装・確認しました。',範囲:[{path:'.',mode:'write'}]}];}
+ if(action==='diagnosis'){window.__hubTest.target=value.target;window.__hubTest.runs++;board.依頼=[{id:'sent',元:'1',宛先:value.target,状態:'実行中',本文:'診断した不足箇所の実装',範囲:[{path:'.',mode:'write'}]}];}
  if(action==='state'&&window.__hubTest.rejectState)throw Error('通信が切れました');
  if(action==='toggle'){if(window.__hubTest.failToggle)return{ok:false,error:'連携設定に失敗しました'};board.enabled=value;}
  return structuredClone(board);
@@ -189,9 +189,13 @@ try{
  await until(()=>evaluate("!"+runButton+".disabled"));
  await capture('navi-hub-diagnosis');
  await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Code実行').click()");
- await until(()=>evaluate("document.querySelector('[aria-label=HUB実行結果]')?.textContent.includes('通常Codeで実装・確認しました。')"));
+ await until(()=>evaluate("document.querySelector('[aria-label=HUB実行結果] summary')?.textContent.startsWith('実行中')"));
+ await evaluate("Object.assign(window.__hubTest.board.依頼[0],{状態:'完了',結果:'通常Codeで実装・確認しました。'})");
+ await until(()=>evaluate("!document.querySelector('[aria-label=HUB実行結果]')"));
  assert.equal(await evaluate('window.__hubTest.runs'),1);assert.equal(await evaluate('window.__hubTest.target'),'3');assert.deepEqual(await evaluate('window.__errors'),[]);
- await evaluate("document.querySelector('[aria-label=HUB実行結果] details').open=true");await capture('navi-hub-result');
+ await evaluate("document.querySelector('.navigation-hub button[title=エージェントハブ]').click()");
+ await until(()=>evaluate("document.querySelector('.hub-panel .hub-task.tone-complete .hub-result pre')?.textContent.includes('通常Codeで実装・確認しました。')"));
+ await evaluate("document.querySelector('.hub-panel .hub-task.tone-complete .hub-result').open=true");await capture('navi-hub-result');
  console.log('PASS: Code/AIDE UI, TASK前のHUB、ALL独立パネル起動、Navi内蔵Code登録・HUB開始・診断後の手動Code実行・結果表示。');
 }catch(error){console.error('HUB画面検証:',error);throw error;}finally{
  // Windowsでも専用Chromeの終了を待ち続けない。まずブラウザ自身へ終了を依頼する。
