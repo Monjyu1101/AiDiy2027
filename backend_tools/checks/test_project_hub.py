@@ -274,12 +274,25 @@ class エージェントハブ検証(unittest.TestCase):
         app = FastAPI()
         app.include_router(tools_agents_hub_control.create_router())
         data = {"project": self.tmp.name, "owner": 'owner', "operation": '一覧'}
-        with patch.object(tools_agents_hub_control, '_service', self.b), patch.object(tools_agents_hub_control, 'auth_token', return_value='fixture-secret'), TestClient(app) as client:
-            self.assertEqual(client.post('/aidiy_agents_hub_control/control', json=data).status_code, 401)
-            self.assertEqual(client.post('/aidiy_agents_hub_control/control', json=data, headers={'Authorization': 'Bearer fixture-secret', 'Origin': 'https://example.com'}).status_code, 401)
-            self.assertEqual(client.post('/aidiy_agents_hub_control/control', json=data, headers={'Authorization': 'Bearer fixture-secret'}).status_code, 200)
-            for old_name in ('aidiy_bbs', 'aidiy_project_bbs', 'aidiy_hub', 'aidiy_hub_control'):
-                self.assertEqual(client.post(f'/{old_name}/control', json=data, headers={'Authorization': 'Bearer fixture-secret'}).status_code, 404)
+        path = '/aidiy_agents_hub_control/control'
+        with patch.object(tools_agents_hub_control, '_service', self.b):
+            with TestClient(app, base_url='http://127.0.0.1:8095', client=('127.0.0.1', 12345)) as client:
+                self.assertEqual(client.post(path, json=data).status_code, 200)
+                self.assertEqual(client.post(path, json=data, headers={'Host': 'localhost:8095'}).status_code, 200)
+                self.assertEqual(client.post(path, json=data, headers={'Sec-Fetch-Mode': 'cors'}).status_code, 200)
+                self.assertEqual(client.post(path, data={'operation': '一覧'}).status_code, 415)
+                for headers in (
+                    {'Origin': 'http://127.0.0.1:8095'}, {'Host': 'example.org'},
+                    {'Forwarded': 'for=127.0.0.1'}, {'X-Forwarded-For': '127.0.0.1'},
+                    {'Via': 'proxy'}, {'Sec-Fetch-Site': 'same-origin'},
+                    [('Host', '127.0.0.1:8095'), ('Host', 'localhost:8095')],
+                ):
+                    with self.subTest(headers=headers):
+                        self.assertEqual(client.post(path, json=data, headers=headers).status_code, 403)
+                for old_name in ('aidiy_bbs', 'aidiy_project_bbs', 'aidiy_hub', 'aidiy_hub_control'):
+                    self.assertEqual(client.post(f'/{old_name}/control', json=data).status_code, 404)
+            with TestClient(app, base_url='http://127.0.0.1:8095', client=('192.0.2.12', 12345)) as remote:
+                self.assertEqual(remote.post(path, json=data).status_code, 403)
         with closing(sqlite3.connect(self.path)) as db:
             names = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             for name in names:

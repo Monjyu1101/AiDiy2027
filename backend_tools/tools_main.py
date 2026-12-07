@@ -410,7 +410,6 @@ class _ClientDisconnectMiddleware:
 
 @asynccontextmanager
 async def _mcp_lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    tools_agents_hub_control.auth_token()
     tools_agents_hub_control.service()
     settings = load_tools_settings()
     for name, instance in (("text_to_speech", tts), ("speech_to_text", stt),

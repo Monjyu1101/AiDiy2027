@@ -18,7 +18,7 @@ test('別プロセス相当のHUB・AIDE Code・単独Code・単独Naviが実HTT
   const record=kind==='aide'?{kind:'code',owner,window,slot:0,linkKey:'online:1',server:{hubCode:code}}:owner;
   if(kind==='code')record.server={hubCode:code};
   records.set(1,owner);if(record!==owner)records.set(2,record);
-  const manager=createProjectHub({shared:true,windows:records,trustedEvent:e=>e,readState:async()=>({active:true,mode:'online',connected:true,startedAt:1,project:{path:project}}),sessionKey:()=> 'online:1',tokenReader:async()=> 'fixture-hub-token-no-user-credentials',targetResolver:async()=>url,pollMs:0,...(kind==='navi'?{navigationCode:()=>code}:{})});
+  const manager=createProjectHub({shared:true,windows:records,trustedEvent:e=>e,readState:async()=>({active:true,mode:'online',connected:true,startedAt:1,project:{path:project}}),sessionKey:()=> 'online:1',targetResolver:async()=>url,pollMs:0,...(kind==='navi'?{navigationCode:()=>code}:{})});
   const call=(action,value)=>manager.handle(record,kind==='navi'?'navigation':action,kind==='navi'?{instance:'navi-3',action,value}:value);
   const c={owner,record,manager,code,call};clients.push(c);return c;
  }
@@ -27,7 +27,7 @@ test('別プロセス相当のHUB・AIDE Code・単独Code・単独Naviが実HTT
   assert.equal((await code.call('state')).状態,'未開始');
   const initial=await hub.call('start');assert.equal(initial.ok,true,initial.error);assert.equal(initial.状態,'待機');
   const invalid=await fetch(url+'/aidiy_agents_hub_control/control',{method:'POST',
-   headers:{'content-type':'application/json',authorization:'Bearer fixture-hub-token-no-user-credentials'},
+   headers:{'content-type':'application/json'},
    body:JSON.stringify({project:folder,owner:'bad-fixture',operation:'参加同期',data:{窓:[null]}})});
   assert.equal(invalid.status,409);
   assert.match((await invalid.json()).detail,/参加する窓が不正/);

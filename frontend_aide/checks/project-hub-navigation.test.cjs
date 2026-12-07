@@ -42,7 +42,7 @@ async function fixture(t){
   return embedded[method](data);
  });
  const client=createNavigationHubClient(child);
- const manager=createProjectHub({windows:records,trustedEvent:event=>event,readState:async()=>({active:true,mode:'online',connected:true,startedAt:1,project:{path:'fixture'}}),sessionKey:()=> 'online:1',navigationRecord:(source,name)=>source===owner&&name===navi.name?navi:null,navigationCode:client.code,request,tokenReader:async()=> 'fixture',targetResolver:async()=> 'http://127.0.0.1:8095',pollMs:0});
+ const manager=createProjectHub({windows:records,trustedEvent:event=>event,readState:async()=>({active:true,mode:'online',connected:true,startedAt:1,project:{path:'fixture'}}),sessionKey:()=> 'online:1',navigationRecord:(source,name)=>source===owner&&name===navi.name?navi:null,navigationCode:client.code,request,targetResolver:async()=> 'http://127.0.0.1:8095',pollMs:0});
  const nav=(action,value)=>manager.handle(owner,'navigation',{name:navi.name,instance:'navi-1',action,value});
  t.after(async()=>{await manager.close();client.close();detach();python.stdin.end();await exited;});
  return{manager,owner,code,navi,records,normal,embedded,diagnosis,nav,child};

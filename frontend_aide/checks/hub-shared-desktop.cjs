@@ -7,7 +7,7 @@ const hub=require('../デスクトップ/エージェントハブ.cjs'),original
 const tracePath=join(process.env.AIDIY_FIXTURE_HUB_OUTPUT,process.env.AIDIY_DEVELOPMENT_KIND+'-exit-trace.jsonl');
 writeFileSync(tracePath,'');
 const trace=value=>appendFileSync(tracePath,JSON.stringify({at:Date.now(),...value})+'\n');
-hub.createProjectHub=options=>original({...options,targetResolver:async()=>process.env.AIDIY_FIXTURE_HUB_URL,tokenReader:async()=> 'fixture-hub-token-no-user-credentials',request:async(url,options)=>{
+hub.createProjectHub=options=>original({...options,targetResolver:async()=>process.env.AIDIY_FIXTURE_HUB_URL,request:async(url,options)=>{
  const {operation}=JSON.parse(options.body),leaving=['参加離脱','ハブ離脱'].includes(operation);
  if(leaving){trace({event:'request',operation});await new Promise(r=>setTimeout(r,Number(process.env.AIDIY_HUB_EXIT_DELAY_MS)||0));}
  try{const response=await fetch(url,options);if(leaving)trace({event:'response',operation,status:response.status});return response;}

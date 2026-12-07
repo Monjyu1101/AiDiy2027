@@ -1,13 +1,10 @@
 // COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
 // Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE for full terms.
 const {randomUUID,randomBytes}=require('node:crypto');
-const {readFile}=require('node:fs/promises');
-const {homedir}=require('node:os');
 const {join}=require('node:path');
 const {pathToFileURL}=require('node:url');
 
 function createProjectHub({windows,trustedEvent,readState,sessionKey,request=fetch,navigationRecord=()=>null,navigationCode,shared=false,
- tokenReader=()=>readFile(join(homedir(),'.aidiy/security/project_hub.token'),'utf8'),
  targetResolver=async project=>(await import(pathToFileURL(join(__dirname,'../ファイル機能/ai-search.mjs')).href)).toolsTarget(project),
  pollMs=1000,stateCacheMs=pollMs?750:0,now=()=>performance.now()}){
  const sessions=new Map(),linkPreferences=new WeakMap();let closed=false;
@@ -27,9 +24,8 @@ function createProjectHub({windows,trustedEvent,readState,sessionKey,request=fet
   if(shared&&!['ハブ起動','ハブ生存','ハブ離脱','参加同期','参加離脱','復旧確認'].includes(operation)){
    data={ハブID:s.snapshot.id,操作:operation,内容:data};operation='参加操作';
   }
-  const token=(await tokenReader()).trim();
   const response=await request(new URL('/aidiy_agents_hub_control/control',s.target),{method:'POST',
-   headers:{'content-type':'application/json',authorization:'Bearer '+token},
+   headers:{'content-type':'application/json'},redirect:'error',
    body:JSON.stringify({project:s.project,owner:s.id,operation,data}),signal:AbortSignal.timeout(5000)});
   const result=await response.json();
   if(!response.ok)throw Error(result.detail||'エージェントハブに接続できません。');

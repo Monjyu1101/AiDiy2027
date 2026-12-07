@@ -42,7 +42,7 @@ async function fixture(options={}){
  const a=make(0),b=make(1);
  const manager=createProjectHub({windows:records,trustedEvent:e=>e,
   readState:async()=>{reads++;return{active:true,mode:'online',connected,project:{path:'fixture'}};},sessionKey:()=> 'session',
-  request,tokenReader:async()=> 'fixture',targetResolver:async()=> 'http://127.0.0.1:8095',pollMs:0,now:()=>time,...options});
+  request,targetResolver:async()=> 'http://127.0.0.1:8095',pollMs:0,now:()=>time,...options});
  await manager.handle(a,'toggle',true);const initial=await manager.handle(b,'toggle',true);
  assert.equal(initial.ok,true);
  return{a,b,owner,records,make,manager,counters,lost,claimBodies,request,initial,
@@ -142,7 +142,7 @@ test('既存エージェントハブは別pingの失敗で止まらず、終了�
   f.a.owner=newOwner;f.b.owner=newOwner;
   const manager=createProjectHub({windows:f.records,trustedEvent:e=>e,
    readState:async()=>({active:true,mode:'online',connected:true,project:{path:'fixture'}}),sessionKey:()=> 'session',
-   request:f.request,tokenReader:async()=> 'fixture',targetResolver:async()=> 'http://127.0.0.1:8095',pollMs:0});
+   request:f.request,targetResolver:async()=> 'http://127.0.0.1:8095',pollMs:0});
   assert.equal(f.counters.閉じる,1);
   try{
    await manager.handle(f.a,'toggle',true);
@@ -157,7 +157,7 @@ test('別AIDEへの停止拒否後も、所有AIDEの正常終了後に新規開
  const a={...f.a,owner},b={...f.b,owner},records=new Map([[0,a],[1,b]]);
  const other=createProjectHub({windows:records,trustedEvent:e=>e,
   readState:async()=>({active:true,mode:'online',connected:true,project:{path:'fixture'}}),sessionKey:()=> 'session',
-  request:f.request,tokenReader:async()=> 'fixture',targetResolver:async()=> 'http://127.0.0.1:8095',pollMs:0});
+  request:f.request,targetResolver:async()=> 'http://127.0.0.1:8095',pollMs:0});
  try{
   await other.handle(a,'toggle',true);
   const readonly=await other.handle(b,'toggle',true);assert.equal(readonly.操作不可,true);

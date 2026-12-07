@@ -46,11 +46,23 @@ AIDEのSV／LDにもHUBを含め、こちらは折りたたみ状態も保存・
 
 ## HTTPでのプロジェクト共有
 
-各画面のElectronメインプロセスが `/aidiy_agents_hub_control/control` に接続する。`project` は実体パスで正規化し、`owner` はプロセス単位の接続ID。画面にBearerトークンを渡さない。各プロセスは自分の窓だけを `参加同期` し、Toolsが一覧を合成する。依頼・取得・終了報告は `参加操作` の `ハブID`・`操作`・`内容` で世代と窓の所有関係を検証する。
+各画面のElectronメインプロセスが `/aidiy_agents_hub_control/control` に接続する。`project` は実体パスで正規化し、`owner` はプロセス単位の接続ID。Bearerは使用しない。各プロセスは自分の窓だけを `参加同期` し、Toolsが一覧を合成する。依頼・取得・終了報告は `参加操作` の `ハブID`・`操作`・`内容` で世代と窓の所有関係を検証する。
 
 HUB窓は `ハブ起動`・`ハブ生存`・`ハブ離脱` で管理する。生存期限は30秒で、Code / Naviの同期だけではHUBの期限を延長しない。最後のHUB終了・期限切れでは新しい割当を止め、実行中は停止を要求し、終了確認まで範囲を保持する。HTTP切断中の実行停止を即時には保証しない。「全停止」後は自動参加通知だけで再開せず、HUBから開始し直す。Tools再起動後の不明な実行は従来どおり終了確認と復旧が必要。
 
 共有状態は下記の既存Core DBのHUB用テーブルに保存する。窓の位置・寸法は別途プロジェクト内のJSONに保存する。既存DBの作り直しは行わない。
+
+## ローカルHTTP接続と認証の切り分け
+
+Toolsの既定は `127.0.0.1:8095`（IPv4）。`localhost` がIPv6を先に引く環境では `127.0.0.1` を指定する。次の三つは別の確認で、HUBに参加しているかどうかは、疎通だけでは分からない。
+
+| 確認したいこと | 接続経路 | 必要なもの |
+|---|---|---|
+| サービスの疎通・ツールの検出 | `GET /aidiy_agents_hub_control/ping`・`GET /aidiy_agents_hub_control/list`、またはMCPの `tools/list` | 専用Bearer・番の札は不要。応答してもHUBの参加・空き状況が取れたことにはならない |
+| AIが参加窓を照会・委任する | `/aidiy_agents_hub_control/mcp`（Streamable HTTP）または `/aidiy_agents_hub_control/sse`（SSE）に接続し、MCPの `tools/call` で `hub_members`・`hub_request` などを呼ぶ | ツール引数に同じプロジェクトと現在の番の `ticket`（札）。接続用Bearerとは別で、連携オンのCodeからHUBの番を開始すると発行される |
+| AIDE／単独Code／Naviの画面間連携 | `POST /aidiy_agents_hub_control/control` | 画面間連携用の内部API。ループバックへの直接接続とJSONのみを受け付け、Bearer不要。直接接続の条件に合わなければHTTP 403。MCPツールの呼び出し先ではない |
+
+更新前のToolsが返す `/control` の401から、MCP障害や参加者ゼロとは判断しない。更新後はTools・AIDEを再起動する。通常のターミナルやHUBの外から開いたCLIでは、一覧にツールが出ても番の札は発行されない。対象プロジェクトでHUBを起動し、使うCode／Naviの「連携」をオンにして、Codeの入力欄から「HUB連携」で送る。その番で `hub_members` を呼び、最新の接続・空き状況を確認してから必要に応じて `hub_request` を使う。Bearerや札の手入力・転用は不要。
 
 ## MCPでの自動分担
 
@@ -74,7 +86,7 @@ HUB窓は `ハブ起動`・`ハブ生存`・`ハブ離脱` で管理する。生
 
 保存先は `scripts/業務DB.json` の `core` が指す `~/.aidiy/datas/` のSQLite。DDLは `scripts/エージェントハブ.sql`。テーブルは `Aハブ_管理`、`Aハブ_窓`、`Aハブ_依頼`、`Aハブ_確保`、`Aハブ_掲示`。CoreとToolsの初期化は未作成テーブルだけを追加し、既存業務テーブルを作り直さない。
 
-ToolsのHTTP制御は `~/.aidiy/security/project_hub.token` の専用Bearer認証を使う。トークンはElectronメインプロセスで読み、画面へ渡さない。MCPは番ごとの札で権限を識別する。
+ToolsのHTTP制御は同一PC上の直接接続が前提で、専用Bearerの生成・読込みは行わない。以前のトークンファイルが残っていても使わない。外部への公開やプロキシ転送はサポートしない。同一PCの他プロセスからも到達できる。既存のハブID・操作ごとの所有関係とMCPの番ごとの札は変えない。
 
 割当後の接続変化など、Codeへ入力を送る前と確認できた失敗だけは2秒待って最大3回再試行する。初回の自動割当は別の空き窓を選べる。親の再開時は子の結果と同じ会話を保持する。送信済みか不明な失敗は再試行しない。
 
@@ -101,7 +113,7 @@ Tools内の更新はFIFOで処理し、別プロセスとの排他はSQLiteの�
 
 初版は共有フォルダの範囲調整まで。worktree、成果の自動マージ、独立した品質審査、変更ファイルの範囲外照合、窓番号の配置復元は後続。任意のCLIの範囲外書込みやTask / Team・Term・手作業は強制的には防げない。各CLIとの実MCP呼出しと性能比較は、自動試験・模擬AIコア試験と分けて確認する。
 
-Navi内蔵Codeは各Naviの起動元Nodeが所有する。AIDE配下・単独のどちらも、専用IPC `ナビハブ通信.cjs` がstate / hold / run / stop / deliverを中継する。HTTP認証情報はNode側で保持し、rendererへ公開しない。参加登録は所有するNavi窓・利用セッション・instanceを照合する。診断依頼も起動元で最新の結果を読み直し、結果IDと診断時刻を確認する。Naviを閉じるとその参加を外す。AIDE終了時は自分が所有するCode・Naviを停止・離脱させ、別のAIDEや単独起動の参加者は残す。
+Navi内蔵Codeは各Naviの起動元Nodeが所有する。AIDE配下・単独のどちらも、専用IPC `ナビハブ通信.cjs` がstate / hold / run / stop / deliverを中継する。HTTP接続はNode側から行う。参加登録は所有するNavi窓・利用セッション・instanceを照合する。診断依頼も起動元で最新の結果を読み直し、結果IDと診断時刻を確認する。Naviを閉じるとその参加を外す。AIDE終了時は自分が所有するCode・Naviを停止・離脱させ、別のAIDEや単独起動の参加者は残す。
 
 - 共有HTTP: `node --test checks/project-hub-shared.test.cjs`（隔離HTTP / SQLiteと模擬Code）。
 - 共有実画面: `node scripts/check-hub-shared-desktop.mjs`（隔離HTTP / SQLite、本番ElectronとCode / Navi。AI送信なし）。4明細とAIDE退出・最後のHUB終了を確認する。

@@ -83,7 +83,7 @@ MCP一覧: `GET http://127.0.0.1:8095/` — 全 MCP 名を返す。
 死活確認: `GET http://127.0.0.1:8095/{mcp_name}/ping` — `{"status":"ok"}` を返す。  
 初期化: `POST http://127.0.0.1:8095/{mcp_name}/initialize` — capabilities を返す。
 
-HTTP POST は SSE とまったく同じロジックを呼ぶ。AI エージェント経由でなくても Python スクリプトや `backend_tools/aidiy_automations/` から直接利用できる。
+REST APIが提供されている操作は、AIエージェントを介さず Python スクリプトや `backend_tools/aidiy_automations/` から呼べる。疎通・一覧取得と個々の操作の認証要件は別。HUBの `/control` は画面間連携用の別APIで、MCPツールを実行する入口ではない。
 
 ```python
 import requests
@@ -130,7 +130,7 @@ Linux / macOS では `aidiy_windows_control` の import、MCP 登録、REST ル�
 
 AiDiyのAIオーケストレーションは `aidiy_agents_hub_control` が制御します。同一プロジェクトのHUB参加者（AIDE配下・単独・Diag起動のCode／Navi）間で、親AIの計画・委任、作業範囲の調整、子の結果集約を扱います。TASKはバックエンドのAIタスク要求、TEAMはバックエンドのチーム要員への依頼を登録する機能で、HUB参加窓への委任とは別です。
 
-MCPの初期化応答の `instructions` とツール一覧の説明でも使い分けを案内します。HTTP用認証と実行の番ごとに発行するMCP用の札は別です。[使い分けと現行仕様](./frontend_aide,エージェントハブ連携.md#aiオーケストレーションとtaskteamの使い分け)を参照してください。
+MCPの初期化・ツール一覧取得にHUB専用Bearerや番の札は不要です。ただし、`hub_members`・`hub_request` などのMCPツール実行には現在の番の札が必要です。別経路の画面間連携API `POST /aidiy_agents_hub_control/control` は同一PCのローカル直接接続に限りBearer不要です。ブラウザー・プロキシ経由には開放しません。MCPには `/mcp` または `/sse` を使ってください。[ローカルHTTP接続と認証の切り分け](./frontend_aide,エージェントハブ連携.md#ローカルhttp接続と認証の切り分け)を参照してください。
 
 ## T日誌の操作
 

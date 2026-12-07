@@ -20,7 +20,7 @@ test('AIDE → 実SQLiteエージェントハブ → Code実行 → 結果配達
  const win={isDestroyed:()=>false},owner={kind:'aide',window:win},records=new Map();let finish;
  const make=(slot,provider)=>{const code={state:()=>({準備済:true,実行中:false,provider,会話ID:'conversation'+slot}),hold(value){this.held=value;},stop(){},run:()=>new Promise(resolve=>finish=resolve),deliver(id,text,conversation){this.delivered={id,text,conversation};return true;}};return{kind:'code',owner,window:win,slot,linkKey:'session',server:{hubCode:code}};};
  const a=make(0,'claude_cli'),b=make(1,'codex_cli');records.set(1,a);records.set(2,b);
- const manager=createProjectHub({windows:records,trustedEvent:e=>e,readState:async()=>({active:true,mode:'online',connected:true,project:{path:'fixture'}}),sessionKey:()=> 'session',request,tokenReader:async()=> 'fixture',targetResolver:async()=> 'http://127.0.0.1:8095',pollMs:0});
+ const manager=createProjectHub({windows:records,trustedEvent:e=>e,readState:async()=>({active:true,mode:'online',connected:true,project:{path:'fixture'}}),sessionKey:()=> 'session',request,targetResolver:async()=> 'http://127.0.0.1:8095',pollMs:0});
  try{
   assert.equal((await manager.handle(a,'toggle',true)).状態,'未開始');
   const initial=await manager.handle(b,'toggle',true);assert.equal(initial.状態,'稼働');

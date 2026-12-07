@@ -1,8 +1,8 @@
 # COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
 # Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE for full terms.
-"""エージェントハブの認証付きHTTPと、番に限定したMCP。"""
+"""エージェントハブのローカル直接接続のHTTPと、番に限定したMCP。"""
 import importlib.util
-import secrets
+import re
 import asyncio
 import threading
 from pathlib import Path
@@ -46,19 +46,22 @@ def service():
         return _service
 
 
-def auth_token():
-    path = Path.home() / ".aidiy/security/project_hub.token"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        with path.open("x", encoding="utf-8") as stream:
-            stream.write(secrets.token_urlsafe(48))
-        path.chmod(0o600)
-    except FileExistsError:
-        pass
-    token = path.read_text(encoding="utf-8").strip()
-    if len(token) < 32:
-        raise ValueError("エージェントハブの認証ファイルが不正です。")
-    return token
+_LOCAL_HOST = re.compile(r"(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?", re.IGNORECASE)
+_PROXY_HEADERS = {"origin", "forwarded", "x-real-ip", "via", "x-original-host",
+                  "x-original-url", "x-rewrite-url", "x-client-ip", "x-proxy-id"}
+
+
+def _direct_loopback(request: Request) -> bool:
+    headers = request.headers
+    hosts = headers.getlist("host")
+    # Node/ElectronのfetchもSec-Fetch-Modeだけは自動で付ける。
+    return (
+        request.client is not None and request.client.host in {"127.0.0.1", "::1"}
+        and len(hosts) == 1 and _LOCAL_HOST.fullmatch(hosts[0]) is not None
+        and not any(key in _PROXY_HEADERS or key.startswith("x-forwarded-")
+                    or (key.startswith("sec-fetch-") and key != "sec-fetch-mode")
+                    for key in headers)
+    )
 
 
 def create_router():
@@ -66,9 +69,10 @@ def create_router():
 
     @router.post(f"/{NAME}/control")
     async def control(request: Request):
-        expected = "Bearer " + auth_token()
-        if request.headers.get("origin") or not secrets.compare_digest(request.headers.get("authorization", ""), expected):
-            raise HTTPException(401, "エージェントハブの認証が必要です。")
+        if not _direct_loopback(request):
+            raise HTTPException(403, "エージェントハブの制御はローカル直接接続専用です。")
+        if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+            raise HTTPException(415, "エージェントハブの制御には application/json が必要です。")
         raw = bytearray()
         async for chunk in request.stream():
             raw.extend(chunk)
