@@ -17,6 +17,10 @@ function restore(project,fallback,screen){
   return onScreen(target,screen.getAllDisplays().map(d=>d.workArea))?target:fallback;
  }catch{return fallback;}
 }
+// LDでは前回の単独位置を飛ばし、標準位置から共通の移動モーションで復元する。
+function initialBounds(project,fallback,screen,{displayId,layoutLoad}={}){
+ return layoutLoad||displayId!==undefined?fallback:restore(project,fallback,screen);
+}
 function save(project,value){
  const target=bounds(value),file=filename(project);
  const folder=preparePrivateDirectory(programDataDirectory(project,'aidiy_aide'));
@@ -41,4 +45,4 @@ function track(record,project,capture){
  win.once('closed',()=>{clearTimeout(timer);win.removeListener('move',schedule);win.removeListener('resize',schedule);win.removeListener('close',persist);});
  return persist;
 }
-module.exports={restore,save,track};
+module.exports={restore,initialBounds,save,track};

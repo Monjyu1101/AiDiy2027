@@ -38,6 +38,9 @@ try{
  const initial=await hub.call('capture');assert.equal(initial.title,'AiDiy HUB');assert.ok(Math.abs(initial.bounds.width-600)<=1);
  const code=await open('code'),navi=await open('navi'),aide=await open('aide');
  await aide.call('connect');await sleep(1200);const opened=await aide.call('code');assert.equal(opened.ok,true,opened.error);await aide.call('navi');
+ const unlinked=await until(async()=>{const s=await hub.call('state');return s.窓.length===4?s:false;},'Code/Navi 4窓を検出');
+ assert.ok(unlinked.窓.every(m=>!m.有効),'起動時は全窓が連携オフ');
+ for(const c of [code,navi,aide])assert.ok(await c.call('enable-links')>0);
  let snapshot;
  try{snapshot=await until(async()=>{lastHub=await hub.call('state');return lastHub.ok&&lastHub.窓.length===4&&lastHub.窓.every(m=>m.有効)?lastHub:false;},'AIDEと単独のCode/Navi 4明細');}
  catch(error){console.log(JSON.stringify({lastHub}));for(const c of clients)console.log(JSON.stringify({kind:c.kind,...await c.call('capture')}));throw error;}

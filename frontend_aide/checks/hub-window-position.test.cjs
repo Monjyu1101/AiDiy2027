@@ -2,7 +2,7 @@
 // Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE for full terms.
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),{join}=require('node:path'),{tmpdir}=require('node:os'),{EventEmitter}=require('node:events');
-const {restore,save,track}=require('../デスクトップ/ハブ窓配置.cjs');
+const {restore,initialBounds,save,track}=require('../デスクトップ/ハブ窓配置.cjs');
 const {windowBounds}=require('../デスクトップ/window-layout.cjs');
 const area={x:0,y:0,width:1920,height:1080},screen={getAllDisplays:()=>[{workArea:area}]};
 test('初回中央・移動先保存・プロジェクト分離・画面消失と壊れた保存データ',()=>{
@@ -12,6 +12,9 @@ test('初回中央・移動先保存・プロジェクト分離・画面消失�
   assert.equal(fallback.x,(area.width-fallback.width)/2);assert.equal(fallback.y,(area.height-fallback.height)/2);
   assert.deepEqual(restore(project,fallback,screen),fallback);
   const moved={x:150,y:230,width:850,height:500};save(project,moved);assert.deepEqual(restore(project,fallback,screen),moved);
+  assert.deepEqual(initialBounds(project,fallback,screen),moved,'通常起動のみ前回位置');
+  assert.deepEqual(initialBounds(project,fallback,screen,{layoutLoad:true}),fallback,'LDでは保存位置を飛ばす');
+  assert.deepEqual(initialBounds(project,fallback,screen,{displayId:0}),fallback,'画面指定の起動は指定位置');
   assert.deepEqual(restore(join(project,'other'),fallback,screen),fallback);
   save(project,{...moved,x:-2000});assert.deepEqual(restore(project,fallback,screen),fallback);
   fs.writeFileSync(join(project,'_AIDIY/aidiy_aide/hub-window.json'),'{broken','utf8');assert.deepEqual(restore(project,fallback,screen),fallback);

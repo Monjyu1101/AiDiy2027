@@ -27,7 +27,14 @@ process.on('message',async message=>{
   else if(message.action==='connect')value=await js("[...document.querySelectorAll('button')].find(b=>b.textContent==='AiDiy接続利用')?.click(); true");
   else if(message.action==='code')value=await js("window.aidiyWindow.openApp('code')");
   else if(message.action==='navi')value=await js("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Navi')?.click(); true");
-  else if(message.action==='capture'){
+  else if(message.action==='enable-links'){
+   const input="document.querySelector('.hub-controls input[type=checkbox]')";
+   value=0;
+   for(const win of BrowserWindow.getAllWindows()){
+    if(win.isDestroyed()||!await win.webContents.executeJavaScript(`!!${input}`))continue;
+    await win.webContents.executeJavaScript(`{const input=${input};if(!input.checked)input.click();}`,true);value++;
+   }
+  }else if(message.action==='capture'){
    main.showInactive();
    value={title:main.getTitle(),bounds:main.getBounds(),text:await js('document.body.innerText')};
    writeFileSync(join(process.env.AIDIY_FIXTURE_HUB_OUTPUT,process.env.AIDIY_DEVELOPMENT_KIND+'.png'),(await main.webContents.capturePage()).toPNG());

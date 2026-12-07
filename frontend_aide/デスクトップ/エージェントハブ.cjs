@@ -10,7 +10,7 @@ function createProjectHub({windows,trustedEvent,readState,sessionKey,request=fet
  tokenReader=()=>readFile(join(homedir(),'.aidiy/security/project_hub.token'),'utf8'),
  targetResolver=async project=>(await import(pathToFileURL(join(__dirname,'../ファイル機能/ai-search.mjs')).href)).toolsTarget(project),
  pollMs=1000,stateCacheMs=pollMs?750:0,now=()=>performance.now()}){
- const sessions=new Map();let closed=false;
+ const sessions=new Map(),linkPreferences=new WeakMap();let closed=false;
  const codeFor=r=>r?.hubNavigation?.code||r?.server?.hubCode||r?.hubCode;
  const codeRecords=owner=>[...windows.values()].filter(r=>(r.owner===owner||shared&&r===owner)&&(r.kind==='code'||['panel-navigation','navi'].includes(r.kind)&&r.hubNavigation?.key===(r===owner?sessions.get(owner)?.key:r.linkKey))&&!r.window.isDestroyed());
  function entry(owner,key){
@@ -53,7 +53,7 @@ function createProjectHub({windows,trustedEvent,readState,sessionKey,request=fet
   }else{
    s.controlRevision++;
    s.stopPending=true;
-   for(const m of s.members.values())m.有効=false;
+   for(const [record,m] of s.members){m.有効=false;linkPreferences.delete(record);}
    for(const r of codeRecords(s.owner))stopCode(s,r);
   }
  }
@@ -92,7 +92,7 @@ function createProjectHub({windows,trustedEvent,readState,sessionKey,request=fet
   if(s.closing||closed)return;
   const records=codeRecords(s.owner);
   const members=await Promise.all(records.map(async r=>{
-   let m=s.members.get(r);if(!m){m={id:randomUUID(),有効:shared};s.members.set(r,m);}
+   let m=s.members.get(r);if(!m){m={id:randomUUID(),有効:linkPreferences.get(r)===true};s.members.set(r,m);}
    const navi=r.hubNavigation,number=navi?Number(navi.instance.slice(5)):shared&&!r.owner?0:r.slot+1;
    return{...m,番号:number,名称:(shared&&r.owner?'AIDE / ':'')+(navi?'Navi ':'Code ')+number,種別:navi?'navi-code':'code',...(await codeFor(r)?.state()||{準備済:false,実行中:false})};
   }));
@@ -178,7 +178,10 @@ function createProjectHub({windows,trustedEvent,readState,sessionKey,request=fet
    }
   })();
  }
- const view=(s,r)=>({ok:true,...s.snapshot,self:s.members.get(r)?.id,enabled:shared?!!s.snapshot.窓.some(m=>m.id===s.members.get(r)?.id&&m.有効):!!s.members.get(r)?.有効});
+ const view=(s,r)=>({ok:true,...s.snapshot,self:s.members.get(r)?.id,
+  // 連携の選択はHUB稼働可否と分ける。待機中や未起動でも選択を表示する。
+  linkEnabled:!!s.members.get(r)?.有効,
+  enabled:shared?!!s.snapshot.窓.some(m=>m.id===s.members.get(r)?.id&&m.有効):!!s.members.get(r)?.有効});
  async function handle(event,action,value){
   let r=trustedEvent(event);const owner=r?.owner||(r?.kind==='aide'||shared&&['hub','code','navi'].includes(r?.kind)?r:null);
   try{
@@ -221,8 +224,10 @@ function createProjectHub({windows,trustedEvent,readState,sessionKey,request=fet
      const records=codeRecords(owner);if(!shared&&records.length<2)throw Error('通常CodeとNavi内蔵Codeを合わせて2つ以上開いてください。');
      if(!s.started){const states=await Promise.all(records.map(record=>codeFor(record)?.state()));if(states.some(state=>state?.実行中))throw Error('実行中のCodeが終わってからHUBを開始してください。');}
      checkControl();
-     previousMembers=new Map([...s.members].map(([record,m])=>[record,m.有効]));
-     for(const record of records){let m=s.members.get(record);if(!m){m={id:randomUUID(),有効:false};s.members.set(record,m);}m.有効=true;}
+     if(!shared){
+      previousMembers=new Map([...s.members].map(([record,m])=>[record,m.有効]));
+      for(const record of records){let m=s.members.get(record);if(!m){m={id:randomUUID(),有効:false};s.members.set(record,m);}m.有効=true;}
+     }
      if(shared){
       const state=await readState(owner);s.project=state.project.path;s.target=await targetResolver(s.project);
       s.snapshot=await call(s,'ハブ起動');s.started=!!s.snapshot.id;s.announced=!s.snapshot.操作不可&&s.snapshot.状態!=='復旧確認';
@@ -237,6 +242,7 @@ function createProjectHub({windows,trustedEvent,readState,sessionKey,request=fet
     checkControl();
     if(s.closing)throw Error('AIDEの利用状態が変わりました。');
     if(s.snapshot.操作不可&&!['toggle','recover'].includes(action))throw Error('別のAIDEが所有するエージェントハブは操作できません。');
+    if(toggled)linkPreferences.set(r,value);
     const self=s.members.get(r);
     if(action==='rootInput'){
      const code=codeFor(r);
@@ -287,6 +293,18 @@ function createProjectHub({windows,trustedEvent,readState,sessionKey,request=fet
  },pollMs):null;timer?.unref();
  return{
   handle,
+  captureLink(record){return linkPreferences.get(record)===true;},
+  restoreLink(record,value,guard){
+   const s=sessions.get(record.owner||record);
+   const apply=()=>{
+    guard();
+    if(record.window.isDestroyed())throw Error('連携設定の復元先が閉じられました。');
+    linkPreferences.set(record,value===true);
+    const member=s?.members.get(record);if(member)member.有効=value===true;
+    if(s)s.lastSync=-Infinity;
+   };
+   return s?serialize(s,apply):Promise.resolve().then(apply);
+  },
   end(owner){
    const s=sessions.get(owner);if(!s)return Promise.resolve();
    sessions.delete(owner);s.closing=true;localStop(s);

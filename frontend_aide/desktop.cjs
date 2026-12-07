@@ -201,11 +201,11 @@ function selectedAllDisplay(owner,displayId){
  if(!display)throw Error('選んだディスプレイが見つかりません。');
  return display;
 }
-async function createWindow(kind,url,server,owner,linkKey,anchor,displayId,browserTarget,taskOptions){
+async function createWindow(kind,url,server,owner,linkKey,anchor,displayId,browserTarget,windowOptions){
  // ピン留めのビューアは #viewer=ファイル で開く。照合・遷移の判定は # より前の URL で行う。
  const [base,hash='']=url.split('#');
  const viewerPath=kind==='viewer'&&hash.startsWith('viewer=')?decodeURIComponent(hash.slice('viewer='.length)):'';
- const taskView=kind==='task'?(taskOptions?.view||'request'):undefined;
+ const taskView=kind==='task'?(windowOptions?.view||'request'):undefined;
  const ownerBounds=owner?.window.getBounds();
  // CPUはDiagが渡した画面、未指定なら従来の主画面。AIDE子窓は親の画面を優先する。
  const area=(ownerBounds?screen.getDisplayMatching(ownerBounds):kind==='cpu'?(launchDisplayArea?screen.getDisplayMatching(launchDisplayArea):screen.getPrimaryDisplay()):screen.getDisplayNearestPoint(screen.getCursorScreenPoint())).workArea;
@@ -222,7 +222,7 @@ async function createWindow(kind,url,server,owner,linkKey,anchor,displayId,brows
  }catch(error){placement?.close();throw error;}
  if(kind==='task')bounds=taskWindowBounds(taskView,area);
  const hubProject=kind==='hub'?(owner?(await readState(owner)).project.path:project):undefined;
- if(hubProject&&displayId===undefined)bounds=require('./デスクトップ/ハブ窓配置.cjs').restore(hubProject,bounds,screen);
+ if(hubProject)bounds=require('./デスクトップ/ハブ窓配置.cjs').initialBounds(hubProject,bounds,screen,{displayId,layoutLoad:windowOptions?.layoutLoad});
  const baseTitle=kind==='hub'?(owner?'AiDiy AIDE / HUB':'AiDiy HUB'):kind==='git'?`AiDiy ${owner?'AIDE / ':''}Git`:['task','team'].includes(kind)?`AiDiy ${(owner||projectFixed)?'AIDE / ':''}${kind.toUpperCase()}`:kind==='browser'?(owner?`AiDiy AIDE / Browser ${slot+1}`:'AiDiy Browser'):kind==='viewer'?`AiDiy AIDE / Viewer - ${viewerPath.split('/').at(-1)}`:`AiDiy ${owner?'AIDE / ':''}${kind==='cpu'?'CPU':kind==='navi'?'Navi':kind==='aide'?'AIDE':kind==='code'?`Code${owner?' '+(slot+1):''}`:kind==='term'?`Term${owner?' '+(slot+1):''}`:kind==='task'?'Task':kind==='team'?'Team':'Live'}`;
  let window;
  let title=baseTitle+(kind==='term'&&!owner&&cliTermWindow&&process.env.AIDIY_DEVELOPMENT_CLI_NAME?' / '+process.env.AIDIY_DEVELOPMENT_CLI_NAME:'');
@@ -234,7 +234,7 @@ async function createWindow(kind,url,server,owner,linkKey,anchor,displayId,brows
  const contents=window.webContents;
  contents.on('page-title-updated',event=>{event.preventDefault();window.setTitle(kind==='navi'?navigationWindowTitle(record,title):title);});
  // 窓番号は全体で一意、重ね位置は選択した画面ごとに数える。
- const record={window,kind,...(kind==='navi'?{navigationNormalTitle:title}:{}),url:base,viewerPath,server,owner,linkKey,slot,displayId,displaySlot,taskView,taskController:taskOptions?.controller||taskWindows,taskPayload:taskOptions?.payload,revision:0,pending:new Map()};windows.set(contents,record);
+ const record={window,kind,...(kind==='navi'?{navigationNormalTitle:title}:{}),url:base,viewerPath,server,owner,linkKey,slot,displayId,displaySlot,taskView,taskController:windowOptions?.controller||taskWindows,taskPayload:windowOptions?.payload,revision:0,pending:new Map()};windows.set(contents,record);
  let browserReady;
  if(kind==='browser')record.browserReady=new Promise(resolve=>{browserReady=resolve;});
  // 起動元・寿命はrecord.ownerで管理し、OS上は独立したパネルのままピンを設定する。
@@ -466,7 +466,7 @@ app.whenReady().then(async()=>{
      if(quitting||trustedEvent(event)!==source||record.revision!==revision||record.window.isDestroyed())throw Error('AIDEの利用状態が変わりました。');
     }
     if(type==='hub'){
-     await createWindow('hub',record.url+'#hub',undefined,record,key,undefined,displayId);
+     await createWindow('hub',record.url+'#hub',undefined,record,key,undefined,displayId,undefined,{layoutLoad:layoutOptions?.layoutLoad});
      return{ok:true};
     }
     if(type==='cpu'){
@@ -501,6 +501,7 @@ app.whenReady().then(async()=>{
  layoutManager=createLayoutManager({windows,trustedEvent,readState,sessionKey,screen,allDisplays,avatarLauncher,isQuitting:()=>quitting,
   browserURL:record=>browserViews?.analysisContext(record)?.url,
   captureCollapse:record=>panelCollapse.capture(record),restoreCollapse:(record,value)=>panelCollapse.restore(record,value),
+  captureHubLink:record=>projectHub.captureLink(record),restoreHubLink:(record,value,guard)=>projectHub.restoreLink(record,value,guard),
   async openNative(event,panels){
    const owner=trustedEvent(event),panel=panels[0],before=new Set(windows.values());
    const state=await readState(owner),key=sessionKey(state),revision=owner.revision;
@@ -516,6 +517,7 @@ app.whenReady().then(async()=>{
    else if(panel.kind==='viewer')await createWindow('viewer',owner.url+'#viewer='+encodeURIComponent(panel.path),undefined,owner,key);
    else{
     const result=await openApp(event,panel.kind,undefined,{
+     layoutLoad:true,
      ...(panel.kind==='avatar'?{avatar:panel.snapshot}:{}),
      ...(panel.kind==='task'?{taskViews:panels.map(item=>item.view)}:{}),
     });

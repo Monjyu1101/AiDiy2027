@@ -90,6 +90,28 @@ test('DOM restored names map to native bounds and Avatar participates in count/c
  const g=fixture();g.avatar(true);g.add();g.add();assert.equal((await g.run('state')).count,3);assert.equal((await g.run('save')).ok,true);assert.equal(g.written[0].avatar.windows[0].role,'core');
 });
 
+test('SVとLDはCode／Naviの連携オン・オフをそれぞれの復元先に対応させる',async()=>{
+ const links=[];
+ const f=fixture({captureHubLink:record=>record.linkFixture===true,restoreHubLink:async(record,linked,guard)=>{
+  guard();links.push([record.kind,record.name,linked,{...record.window.getBounds()}]);
+ }});
+ const nav=f.add('panel-navigation',{name:'navi-before',linkFixture:true}),on=f.add('code',{name:'code-on',linkFixture:true}),
+  off=f.add('code',{name:'code-off'}),hub=f.add('hub',{linkFixture:true});
+ f.capture({...renderer(),navigation:[{name:'navi-before',code:true}]});
+ assert.equal((await f.run('save')).ok,true);
+ const value=f.written[0];
+ assert.deepEqual(value.panels.map(p=>[p.kind,p.hubLinked]),[['panel-navigation',true],['code',true],['code',false],['hub',undefined]]);
+ assert.deepEqual(validate(value),value);
+ assert.throws(()=>validate({...value,panels:[{kind:'code',bounds:rect,hubLinked:'yes'}]}),/連携状態/);
+ for(const r of [nav,on,off,hub])r.window.destroy();
+ f.owner.window.webContents.send=(_channel,request)=>{
+  const panels=request.payload?.navigation.length?[{previousName:'navi-before',name:'navi-after'}]:[];
+  if(panels.length)f.add('panel-navigation',{name:'navi-after'});
+  f.manager.reply({record:f.owner},{requestId:request.requestId,ok:true,result:{panels}});
+ };
+ assert.equal((await f.run('load')).ok,true);
+ assert.deepEqual(links,[['panel-navigation','navi-after',true,initial],['code',undefined,true,initial],['code',undefined,false,initial]]);
+});
 test('corrupt stored layout still reports children so Save can repair it',async()=>{
  const f=fixture();f.fill();f.readError(Error('broken'));const state=await f.run('state');assert.equal(state.ok,true);assert.equal(state.count,3);assert.equal(state.saved,false);assert.equal((await f.run('save')).ok,true);
 });
@@ -133,10 +155,10 @@ test('Load opens panels in the + menu order and moves them only after every pane
 });
 test('Load moves position and size together in 20 steps, so farther windows take larger steps',async()=>{
  const f=fixture(),far={x:860,y:270,width:880,height:750};
- f.save({...snapshot(),aide:{bounds:far,maximized:false},panels:[{kind:'code',bounds:far,maximized:false},{kind:'term',bounds:{...initial,x:initial.x+40},maximized:false}]});
+ f.save({...snapshot(),aide:{bounds:far,maximized:false},panels:[{kind:'code',bounds:far,maximized:false},{kind:'hub',bounds:far,maximized:false},{kind:'term',bounds:{...initial,x:initial.x+40},maximized:false}]});
  assert.equal((await f.run('load')).ok,true);
  const moves=kind=>[...f.windows.values()].find(record=>record.kind===kind).window.moves;
- for(const kind of ['aide','code']){
+ for(const kind of ['aide','code','hub']){
   const list=moves(kind);assert.equal(list.length,20,kind);
   assert.deepEqual({x:list[0].x,y:list[0].y,width:list[0].width,height:list[0].height},{x:100,y:80,width:500,height:655});
   assert.deepEqual({...list[19],count:undefined},{...far,count:undefined});
@@ -235,7 +257,7 @@ test('SV captures expanded bounds instead of title height and preserves per-pane
  const f=fixture({captureCollapse:record=>record.panelCollapsed?{bounds:rect,maximized:true,collapsed:true}:null});
  const [first]=f.fill();first.panelCollapsed=true;first.window.rectangle.height=31;
  assert.equal((await f.run('save')).ok,true);
- assert.deepEqual(f.written[0].panels[0],{kind:'code',bounds:rect,maximized:true,collapsed:true});
+ assert.deepEqual(f.written[0].panels[0],{kind:'code',bounds:rect,maximized:true,collapsed:true,hubLinked:false});
  assert.equal(f.written[0].panels[1].collapsed,false);
 });
 test('SV during animation rejects rather than overwrites a good layout',async()=>{

@@ -177,6 +177,23 @@ test('Codeのいつもの送信でHUBに登録し、失敗時の下書き・再�
   } finally { f.dispose(); }
 });
 
+test('復元された連携オンはHUBが待機でも保持し、通常送信に流さない', async () => {
+  const calls=[];
+  const f=fixture({projectHub:async action=>{
+    calls.push(action);return {ok:false,error:'HUBは待機中です。'};
+  }});
+  try{
+    await f.start();
+    f.data.acceptHubState({ linkEnabled:true, enabled:false, 状態:'待機', 依頼:[] });
+    f.data.prompt.value='HUBへの依頼';
+    assert.ok(f.walk(f.render(), n=>n?.props?.['aria-label']==='HUB連携'));
+    await f.data.submit();
+    assert.deepEqual(calls,['rootInput']);
+    assert.equal(f.data.prompt.value,'HUBへの依頼');
+    assert.equal(f.calls.filter(p=>p.type==='input_text').length,0);
+  }finally{f.dispose();}
+});
+
 test('Navi内蔵Codeも通常の入力欄から自身のHUBへ送る', async () => {
   const calls = [], hubNavigation = { instance: 'navi-1', name: 'fixture' };
   const f = fixture({ hubNavigation, projectHub: async (action, value) => {

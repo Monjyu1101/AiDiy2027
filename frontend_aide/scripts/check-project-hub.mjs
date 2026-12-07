@@ -31,10 +31,10 @@ if(aide||navi)window.fetch=async(url,options={})=>({ok:true,json:async()=>{
 }});
 window.aidiyWindow={title:async()=> 'AiDiy AIDE / Code 1',openApp:async kind=>{(window.__hubTest.opened||=[]).push(kind);return{ok:true};},childWindows:async()=>({runningApps:[]}),allDisplays:async()=>({ok:true,active:false}),onAllDisplaysChanged:fn=>{window.__hubTest.allChanged=fn;return()=>{};},projectHub:async(action,value)=>{
  if(action==='navigation'){action=value.action;value=value.value;}
- if(action==='start'){board.状態='稼働';board.enabled=true;board.窓.forEach(m=>m.有効=true);}
+ if(action==='start'){board.状態='稼働';if(!navi){board.enabled=true;board.窓.forEach(m=>m.有効=true);}else board.窓[1].有効=true;}
  if(action==='diagnosis'){window.__hubTest.target=value.target;window.__hubTest.runs++;board.依頼=[{id:'sent',元:'1',宛先:value.target,状態:'実行中',本文:'診断した不足箇所の実装',範囲:[{path:'.',mode:'write'}]}];}
  if(action==='state'&&window.__hubTest.rejectState)throw Error('通信が切れました');
- if(action==='toggle'){if(window.__hubTest.failToggle)return{ok:false,error:'連携設定に失敗しました'};board.enabled=value;}
+ if(action==='toggle'){if(window.__hubTest.failToggle)return{ok:false,error:'連携設定に失敗しました'};board.enabled=value;if(navi)board.窓[0].有効=value;}
  return structuredClone(board);
 }};createApp(navi?{render:()=>h(Navi,{ref:value=>window.__navi=value,instance:'navi-1',startedAt:1,project})}:aide?{render:()=>h(App,{config:{kind:'aide',project}})}:{render:()=>h(Code,{desktop:true,linked:true})}).mount('#app');`;
 const bundle=await build({stdin:{contents:source,resolveDir:root},bundle:true,write:false,format:'iife',plugins:[{name:'vue',setup(b){b.onLoad({filter:/コード通信\.js$/},()=>({contents:`export function codeTransport(props,receive){return{draft:()=> 'APIと画面を分担して実装してください。',saveDraft(){},dispose(){},async send(){},async start(){receive({type:'state',会話ID:'fixture',作業フォルダ:{名前:'ハブ確認',パス:'C:/fixture/project'},信頼済み:true,画面接続済み:true,接続済み:true,自動接続:true,メッセージ:[],履歴:[],進捗:[]});}};}`}));b.onLoad({filter:/パネル別窓\.js$/},()=>({contents:"export function createPanelWindow(options){return {async pin(){options.changed(true);},close(){},dismiss(){options.closed();}}}"}));b.onLoad({filter:/\.vue$/},args=>{if(!['進捗表示.vue','パネル表示切替.vue','コードパネル.vue','App.vue','ハブウィンドウ.vue','Naviパネル.vue','ナビ実行ボタン.vue','エージェントハブ.vue','状態バー.vue','起動メニュー.vue'].includes(args.path.split(/[\\/]/).at(-1)))return{contents:'export default {render(){return null;}}',resolveDir:dirname(args.path)};const {descriptor}=parse(readFileSync(args.path,'utf8'));const id='data-v-hub-'+Buffer.from(args.path).toString('hex').slice(-32),compiled=compileScript(descriptor,{id,inlineTemplate:true});const styles=descriptor.styles.map(s=>compileStyle({source:s.content,filename:args.path,id,scoped:s.scoped}).code).join('\n');return{contents:compiled.content.replace('export default','const component =')+`\ncomponent.__scopeId=${JSON.stringify(id)};export default component;{const s=document.createElement('style');s.textContent=${JSON.stringify(styles)};document.head.append(s);}`,resolveDir:dirname(args.path)};});}}]});
@@ -173,6 +173,9 @@ try{
  assert.equal(await evaluate('window.__hubTest.runs'),0,'Navi起動だけでは実行しない');
  await evaluate("window.aidiyWindow.projectHub('start')");
  await until(()=>evaluate("document.querySelector('.navigation-hub').textContent.includes('稼働')"));
+ assert.equal(await evaluate("document.querySelector('.navigation-hub .hub-controls input').checked"),false,'HUBを起動してもNaviは既定オフ');
+ await evaluate("document.querySelector('.navigation-hub .hub-controls input').click()");
+ await until(()=>evaluate("document.querySelector('.navigation-hub .hub-controls input').checked"));
  await evaluate("document.querySelector('.navigation-goal-form textarea').value='不足箇所を実装する';document.querySelector('.navigation-goal-form textarea').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.navigation-goal-form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))");
  await until(()=>evaluate("Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='Code実行'&&!b.disabled)"));
  assert.equal(await evaluate('window.__hubTest.runs'),0,'診断が完了しても手動Code実行まで待つ');

@@ -29,7 +29,7 @@ const state = reactive({ メッセージ: [], 履歴: [], 進捗: [], 信頼済�
 const prompt = ref(''), error = ref(''), pending = ref(false), history = ref(false), picker = ref(false), catalogBusy = ref(false);
 const stopPending = ref(false);
 const hubBoard = ref(), hubRoot = ref(null), hubStarting = ref(false), hubNotice = ref('');
-const hubSending = computed(() => hubBoard.value?.enabled === true);
+const hubSending = computed(() => (hubBoard.value?.linkEnabled ?? hubBoard.value?.enabled) === true);
 const hubTerminal = status => ['完了', '失敗', '取消'].includes(status);
 const hubRootBusy = computed(() => !!hubRoot.value && !hubTerminal(hubRoot.value.status));
 let hubAttempt;

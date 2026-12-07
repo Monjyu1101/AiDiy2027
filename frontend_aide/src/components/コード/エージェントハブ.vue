@@ -5,6 +5,7 @@ import {ref,computed,watch,nextTick,onMounted,onBeforeUnmount} from 'vue';
 const props=defineProps({prompt:{type:String,default:''},project:Object,overview:Boolean,panelOnly:Boolean,embedded:Boolean,navigation:Object,linkLocked:Boolean});
 const emit=defineEmits(['draft','error','state']);
 const board=ref({窓:[],依頼:[],状態:'未開始'}),actionError=ref(''),connectionError=ref(''),opened=ref(false),busy=ref(false);
+const linkEnabled=computed(()=>board.value.linkEnabled??board.value.enabled??false);
 const error=computed(()=>actionError.value||connectionError.value),panel=ref();
 watch(error,value=>emit('error',value),{immediate:true});
 const api=(action,value)=>window.aidiyWindow.projectHub(props.navigation?'navigation':action,props.navigation?{...props.navigation,action,value}:value);
@@ -30,9 +31,9 @@ async function act(action,value){
 async function toggle(event){
  if(props.linkLocked)return;
  const input=event.target,requested=input.checked;
- input.checked=!!board.value.enabled;
+ input.checked=linkEnabled.value;
  await act('toggle',requested);
- input.checked=!!board.value.enabled;
+ input.checked=linkEnabled.value;
 }
 async function reply(id){if(await act('answer',{id,text:answers.value[id]}))delete answers.value[id];}
 async function submit(){
@@ -57,7 +58,7 @@ onMounted(async()=>{await refresh();if(props.embedded&&!disposed)await open({sta
 </script>
 <template>
  <span v-if="!panelOnly" class="hub-controls">
-  <label v-if="!overview"><input type="checkbox" :checked="board.enabled" :disabled="busy||linkLocked" @change="toggle">連携</label>
+  <label v-if="!overview"><input type="checkbox" :checked="linkEnabled" :disabled="busy||linkLocked" @change="toggle">連携</label>
   <button v-if="error" type="button" class="hub-error" role="alert" :title="error" @click="opened=true">連携エラー</button>
   <button type="button" title="エージェントハブ" @click="opened=true">エージェントハブ</button>
   <button v-for="m in board.窓" :key="m.id" type="button" :class="{self:m.id===board.self,off:!m.有効}" :title="`${m.provider||'未接続'} ${m.model||''}`" @click="target=m.id;opened=true">{{number(m)}}</button>
@@ -84,7 +85,7 @@ onMounted(async()=>{await refresh();if(props.embedded&&!disposed)await open({sta
        </div>
       </TransitionGroup>
       <p v-if="!board.窓.length" class="hub-roster-empty">参加するエージェントが<br>ここに並びます。</p>
-      <div class="hub-roster-note"><span class="hub-note-mark" aria-hidden="true">＋</span><p>Code・Navi内蔵Codeを<br>2つ以上開いて連携します。</p></div>
+      <div class="hub-roster-note"><span class="hub-note-mark" aria-hidden="true">＋</span><p>Code・Navi内蔵Codeを<br>2つ以上開き「連携」をオンにします。</p></div>
      </aside>
      <section class="hub-work" aria-label="依頼と進捗">
       <div class="hub-progress-summary"><div><span>進行中</span><strong>{{activeTasks.length}}</strong></div><div><span>完了</span><strong>{{completedTasks.length}}</strong></div><div :class="{'has-attention':attentionTasks.length}"><span>要確認</span><strong>{{attentionTasks.length}}</strong></div></div>

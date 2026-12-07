@@ -6,7 +6,7 @@ const {mkdtempSync,mkdirSync}=require('node:fs'),{tmpdir}=require('node:os'),{jo
 const {hubPython,hubFixture}=require('./hub-python.cjs');
 const {createProjectHub}=require('../デスクトップ/エージェントハブ.cjs');
 const tick=()=>new Promise(r=>setImmediate(r));
-test('別プロセス相当のHUB・AIDE Code・単独Code・単独Naviが実HTTPで自動合流し実行・配達・停止する', {timeout:45000},async()=>{
+test('別プロセス相当のHUB・AIDE Code・単独Code・単独Naviが実HTTPで既定オフ、復元・明示連携で実行・配達・停止する', {timeout:45000},async()=>{
  const folder=mkdtempSync(join(tmpdir(),'aidiy-shared-http-'));
  const python=spawn(hubPython,['-u',hubFixture('hub_http_fixture.py'),folder],{windowsHide:true,env:{...process.env,PYTHONIOENCODING:'utf-8'},stdio:['ignore','pipe','inherit']});
  const exited=once(python,'exit');const lines=createInterface({input:python.stdout});
@@ -31,10 +31,23 @@ test('別プロセス相当のHUB・AIDE Code・単独Code・単独Naviが実HTT
    body:JSON.stringify({project:folder,owner:'bad-fixture',operation:'参加同期',data:{窓:[null]}})});
   assert.equal(invalid.status,409);
   assert.match((await invalid.json()).detail,/参加する窓が不正/);
+  for(const c of [aide,code,navi]){
+   const before=await c.call('state');assert.equal(before.ok,true,before.error);
+   assert.equal(before.linkEnabled,false);assert.equal(before.enabled,false);
+   assert.equal(c.manager.captureLink(c.record),false);
+  }
+  assert.equal((await hub.call('start')).窓.every(m=>!m.有効),true,'HUBを開き直しても一律オンにしない');
+  await aide.manager.restoreLink(aide.record,true,()=>{});
+  assert.equal(aide.manager.captureLink(aide.record),true);
   const a=await aide.call('state');assert.equal(a.enabled,true);
-  const b=await code.call('state');assert.equal(b.状態,'稼働');assert.equal(b.enabled,true);
-  const n=await navi.call('state');assert.equal(n.ok,true,n.error);assert.equal(n.窓.length,3);
+  const b=await code.call('toggle',true);assert.equal(b.状態,'稼働');assert.equal(b.linkEnabled,true);assert.equal(b.enabled,true);
+  assert.equal(code.manager.captureLink(code.record),true);
+  const n=await navi.call('toggle',true);assert.equal(n.ok,true,n.error);assert.equal(n.窓.length,3);
   assert.deepEqual(n.窓.map(m=>m.名称).sort(),['AIDE / Code 1','Code 2','Navi 3']);
+  await navi.manager.restoreLink(navi.record,false,()=>{});
+  assert.equal((await navi.call('state')).linkEnabled,false);
+  await navi.manager.restoreLink(navi.record,true,()=>{});
+  assert.equal((await navi.call('state')).enabled,true);
   const otherPath=join(folder,'other');mkdirSync(otherPath);assert.equal((await client('code',otherPath).call('state')).状態,'未開始');
   const req=await aide.call('request',{requestId:'one',target:b.self,text:'別プロセスへ依頼',scopes:[{path:'.',mode:'read'}]});assert.equal(req.ok,true,req.error);
   await code.call('state');await tick();assert.equal(code.code.starts,1);

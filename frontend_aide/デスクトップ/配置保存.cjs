@@ -13,6 +13,7 @@ const {glide,defaults:motionDefaults}=require('./配置移動.cjs');
 const {sanitizeSnapshot:sanitizeAvatarSnapshot}=require('../../frontend_avatar/electron/AIDE窓配置.cjs');
 const kinds=new Set(['term','browser','code','live','cpu','hub','task','team','git','viewer','explorer','panel-viewer','panel-routes','panel-navigation']);
 const foldKinds=new Set(['term','browser','code','live','hub','task','team','git','viewer','explorer','panel-viewer','panel-navigation']);
+const hubLinkKinds=new Set(['code','panel-navigation']);
 const domKinds=new Set(['explorer','panel-viewer','panel-routes','panel-navigation']);
 const limit=1024*1024;
 function bounds(value){
@@ -77,11 +78,12 @@ function validateRenderer(value){
  return{version:1,viewMode:value.viewMode,navigation:value.navigation.map(item=>({name:text(item.name,200),...(item.code===true?{code:true}:{})})),space:{explorer:{...(typeof explorer.routesExpanded==='boolean'?{routesExpanded:explorer.routesExpanded}:{}),...(explorer.explorerName?{explorerName:text(explorer.explorerName,200)}:{}),...(explorer.routesName?{routesName:text(explorer.routesName,200)}:{})},viewers:value.space.viewers.map(item=>({name:text(item.name,200),file:{path:text(item.file?.path),name:text(item.file?.name),type:text(item.file?.type,100)}}))}};
 }
 function foldField(value){if(value?.collapsed===undefined)return{};if(typeof value.collapsed!=='boolean')throw Error('保存された折りたたみ状態が不正です。');return{collapsed:value.collapsed};}
+function hubLinkField(item){if(item.hubLinked===undefined)return{};if(typeof item.hubLinked!=='boolean')throw Error('保存されたHUB連携状態が不正です。');return{hubLinked:item.hubLinked};}
 function validate(value){
  if(!value||value.version!==1||!Array.isArray(value.panels)||value.panels.length>100)throw Error('保存された配置の形式に対応していません。');
  const result={version:1,aide:{bounds:bounds(value.aide?.bounds),maximized:value.aide?.maximized===true},panels:value.panels.map(item=>{
   if(!kinds.has(item.kind)||item.kind==='task'&&!['request','flow','detail'].includes(item.view))throw Error('保存されたパネル種別が不正です。');
-  return{kind:item.kind,bounds:bounds(item.bounds),maximized:item.maximized===true,...(foldKinds.has(item.kind)?foldField(item):{}),...(domKinds.has(item.kind)?{name:text(item.name,200)}:{}),...(item.kind==='viewer'?{path:text(item.path)}:{}),...(item.kind==='browser'&&item.url!=null?{url:text(item.url)}:{}),...(item.kind==='task'?{view:item.view}:{})};
+  return{kind:item.kind,bounds:bounds(item.bounds),maximized:item.maximized===true,...(foldKinds.has(item.kind)?foldField(item):{}),...(hubLinkKinds.has(item.kind)?hubLinkField(item):{}),...(domKinds.has(item.kind)?{name:text(item.name,200)}:{}),...(item.kind==='viewer'?{path:text(item.path)}:{}),...(item.kind==='browser'&&item.url!=null?{url:text(item.url)}:{}),...(item.kind==='task'?{view:item.view}:{})};
  }),renderer:validateRenderer(value.renderer)};
  if(value.avatar!=null){
   const avatar=sanitizeAvatarSnapshot(value.avatar);
@@ -104,7 +106,7 @@ function writeLayout(project,value,guard=()=>{}){
  try{fs.writeFileSync(temporary,serialized+'\n',{encoding:'utf8',mode:0o600,flag:'wx'});guard();fs.renameSync(temporary,filename);}
  finally{try{fs.unlinkSync(temporary);}catch(error){if(error.code!=='ENOENT')throw error;}}
 }
-function createLayoutManager({windows,trustedEvent,readState,sessionKey,screen,allDisplays,avatarLauncher,openNative,browserURL=()=>null,captureCollapse=()=>null,restoreCollapse=async()=>({ok:false}),isQuitting=()=>false,read=readLayout,write=writeLayout,timeout=60000,steps=motionDefaults.steps,stepDelay=motionDefaults.stepDelay,moveDuration=motionDefaults.duration}){
+function createLayoutManager({windows,trustedEvent,readState,sessionKey,screen,allDisplays,avatarLauncher,openNative,browserURL=()=>null,captureCollapse=()=>null,restoreCollapse=async()=>({ok:false}),captureHubLink=()=>false,restoreHubLink=async()=>{},isQuitting=()=>false,read=readLayout,write=writeLayout,timeout=60000,steps=motionDefaults.steps,stepDelay=motionDefaults.stepDelay,moveDuration=motionDefaults.duration}){
  const busy=new WeakMap(),requests=new Map();
  const capturePlacement=record=>captureCollapse(record)||{...placement(record),...(foldKinds.has(record.kind)?{collapsed:false}:{})};
  // Browserは保存時に表示していたURLも残す。取得できない・空白ページは従来どおりホームから開く。
@@ -160,7 +162,7 @@ function createLayoutManager({windows,trustedEvent,readState,sessionKey,screen,a
     const avatar=ownedAvatar(owner)?await avatarLauncher.capture(owner):null;
     if(!avatar&&ownedAvatar(owner))throw Error('Avatarの配置を取得できませんでした。保存済みの配置は変更していません。');
     await confirm();
-    const panels=inOpenOrder(children(owner).map(record=>({kind:record.kind,...capturePlacement(record),...(domKinds.has(record.kind)?{name:record.name}:{}),...(record.kind==='viewer'?{path:record.viewerPath}:{}),...(record.kind==='browser'?savedURL(record):{}),...(record.kind==='task'?{view:record.taskView}:{})})));
+    const panels=inOpenOrder(children(owner).map(record=>({kind:record.kind,...capturePlacement(record),...(hubLinkKinds.has(record.kind)?{hubLinked:captureHubLink(record)===true}:{}),...(domKinds.has(record.kind)?{name:record.name}:{}),...(record.kind==='viewer'?{path:record.viewerPath}:{}),...(record.kind==='browser'?savedURL(record):{}),...(record.kind==='task'?{view:record.taskView}:{})})));
     const snapshot={version:1,aide:capturePlacement(owner),panels,renderer,...(avatar?{avatar}:{})};
     write(project,snapshot,guard);return{ok:true,count:count(owner),saved:true};
    }
@@ -221,6 +223,12 @@ function createLayoutManager({windows,trustedEvent,readState,sessionKey,screen,a
     try{guard();record.layoutRestoringFold=true;const result=await restoreCollapse(record,true);guard();if(!result?.ok)throw Error('折りたたみ状態を復元できません。');}
     catch(error){guard();failures.push(record.kind+': '+error.message);}
     finally{record.layoutRestoringFold=false;}
+   }
+   // 通常起動はオフ。全パネルが開いた後、SV時の選択だけを対応する窓へ復元。
+   for(const {record,value} of moves){
+    if(!hubLinkKinds.has(record.kind)||value.hubLinked===undefined||record.window.isDestroyed())continue;
+    try{await restoreHubLink(record,value.hubLinked,guard);guard();}
+    catch(error){guard();failures.push(record.kind+' HUB連携: '+error.message);}
    }
    if(typeof saved.space.explorer.routesExpanded==='boolean')try{await ask(owner,'restore-folds',saved);await confirm();}catch(error){guard();failures.push('軌跡バー: '+error.message);}
    return failures.length?{ok:false,error:'一部のパネルを復元できませんでした。'+failures.join(' / '),count:count(owner),restored}:{ok:true,count:count(owner),restored};

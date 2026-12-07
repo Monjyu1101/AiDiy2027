@@ -14,7 +14,7 @@ AiDiyのAIオーケストレーションは **`aidiy_agents_hub_control`** が�
 
 ## 開始と依頼
 
-Electron版AIDEの「HUB」、または `aidiy_hub --project 作業フォルダ` で開始する。DiagのHUBも同じ単独起動入口を使う。Core / Toolsが必要。HUBは参加者0でも開け、同じプロジェクトのAIDE配下Code / Navi、単独・Diag起動のCode / NaviがHTTP経由で自動参加する。後からHUBを開いた場合も参加する。Naviの内蔵Codeは自動で準備するが、AIへの依頼は送信しない。連携設定は保存しない。Web版・VS Code拡張は対象外。実行は通常Code・Navi内蔵Codeを合わせて2参加者以上で行う。
+Electron版AIDEの「HUB」、または `aidiy_hub --project 作業フォルダ` で開始する。DiagのHUBも同じ単独起動入口を使う。Core / Toolsが必要。HUBは参加者0でも開け、同じプロジェクトのAIDE配下Code / Navi、単独・Diag起動のCode / NaviをHTTP経由で検出する。新しく開いたCode／Naviの連携はオフで、HUB起動時にも一律オンにしない。参加させる窓で「連携」をオンにする。Naviの内蔵Codeは自動で準備するが、AIへの依頼は送信しない。通常起動には連携状態を引き継がない。AIDEのSVでは、配下のCode／Naviごとに連携オン・オフを保存し、LDでのみ復元する。HUBのLDは通常起動時の前回位置保存を使わず標準位置に表示し、全パネルが揃ってから共通の20ステップで移動・拡縮する。Web版・VS Code拡張は対象外。実行は通常Code・Navi内蔵Codeを合わせて2参加者以上で行う。
 
 標準フローは「Navi起動 → Code起動 → HUB開始 → Navi診断 → Code実行」。診断後にNaviの「実行先」を選び「Code実行」を押すと、検証済みの最新おすすめプロンプトを仲間へ委任する。診断完了だけでは実行しない。指定した実行先が離脱した場合は「Code実行」を無効にし、別の実行先を選び直す。自動割当に切り替えない。同じ診断を連打しても依頼は1件だけで、もう一度実装するには再評価する。完了した依頼と結果はHUBの「すべて」から確認でき、結果は内蔵Codeの会話にも届く。Navi上部には進行中・失敗・取消などの状況だけを表示し、完了は重複表示しない。通常CodeからNavi内蔵Codeへも委任できる。Navi自身の自動航行はHUB参加中には開始しない。
 
