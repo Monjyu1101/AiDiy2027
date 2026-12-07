@@ -19,7 +19,7 @@ import { createDraftReceiver } from '../下書き連携/下書き受け渡し.js
 import ChatAttachment from '../添付ファイル/チャット添付.vue';
 import { readDroppedFiles } from '../添付ファイル/ファイル送信.js';
 import { createReplyFoldTone } from './折畳配色.js';
-const props = defineProps({ base: String, host: Boolean, icon: String, embedded: Boolean, hideStatusBar: Boolean, linked: Boolean, desktop: Boolean, pageNotifications: Boolean, projectNotice: String });
+const props = defineProps({ base: String, host: Boolean, icon: String, embedded: Boolean, hideStatusBar: Boolean, linked: Boolean, desktop: Boolean, pageNotifications: Boolean, projectNotice: String, hubNavigation: Object });
 const windowTitle = ref('');
 const panelCollapsed = ref(false), panelHidden = ref(false);
 // 折畳アイコンの配色（依頼中シアン脈動／回答で緑・「!」の回答やエラーで赤。未実行で折畳・展開時は無色）。
@@ -28,6 +28,28 @@ watch(panelCollapsed, collapsed => replyFold.collapsed(collapsed, !!state.実行
 const state = reactive({ メッセージ: [], 履歴: [], 進捗: [], 信頼済み: false, 自動接続: true });
 const prompt = ref(''), error = ref(''), pending = ref(false), history = ref(false), picker = ref(false), catalogBusy = ref(false);
 const stopPending = ref(false);
+const hubBoard = ref(), hubRoot = ref(null), hubStarting = ref(false), hubNotice = ref('');
+const hubSending = computed(() => hubBoard.value?.enabled === true);
+const hubTerminal = status => ['完了', '失敗', '取消'].includes(status);
+const hubRootBusy = computed(() => !!hubRoot.value && !hubTerminal(hubRoot.value.status));
+let hubAttempt;
+function acceptHubState(snapshot) {
+  hubBoard.value = snapshot;
+  if (hubRoot.value?.boardId && hubRoot.value.boardId !== snapshot.id) {
+    if (hubRootBusy.value) hubNotice.value = 'HUBの実行状態が変わりました。';
+    hubRoot.value = null;
+  }
+  const task = snapshot.依頼?.find(task => task.id === hubRoot.value?.id)
+    || snapshot.依頼?.find(task => task.起点入力 && task.元 === snapshot.self && task.元会話 === state.会話ID && !hubTerminal(task.状態));
+  if (!task) return;
+  hubRoot.value = { id: task.id, status: task.状態, boardId: snapshot.id };
+  hubNotice.value = task.状態 === '完了' ? '' : 'HUB: ' + task.状態;
+}
+function hubCommand(action, value) {
+  return window.aidiyWindow.projectHub(props.hubNavigation ? 'navigation' : action,
+    props.hubNavigation ? { ...props.hubNavigation, action, value } : value);
+}
+
 const navigationRunning = ref(false), navigationCancelling = ref(false);
 // 自動送信は入力欄にも表示する。人間の下書きとは分け、受付・停止後に元へ戻す。
 const navigationPrompt = ref(null);
@@ -56,7 +78,7 @@ function scroll() { if (conversation.value) conversation.value.scrollTop = conve
 const markdown = new MarkdownIt({ html: false, linkify: false, breaks: true });
 markdown.renderer.rules.image = (tokens, index) => markdown.utils.escapeHtml(tokens[index].content);
 const offline = computed(() => state.実行モード === 'offline' || (state.オフライン対応 && !state.接続済み));
-const busy = computed(() => !!state.実行中 || !!state.モデル変更中 || pending.value || changingConversation.value || uploading.value || navigationRunning.value || navigationCancelling.value);
+const busy = computed(() => !!state.実行中 || !!state.モデル変更中 || pending.value || hubStarting.value || hubRootBusy.value || changingConversation.value || uploading.value || navigationRunning.value || navigationCancelling.value);
 // 一度本文が届いた依頼では、進捗100件の窓から本文が消えても待機演出へ戻さない。
 // ストリーム枠が開いている間は、光をストリーム枠側（共通表示/会話表示.css）で流す。
 const waitingForStream = computed(() => !!state.実行中 && !hasStreamContent.value && !stream.value?.visible);
@@ -65,7 +87,7 @@ const operable = computed(() => state.信頼済み && state.画面接続済み !
 watch(folderMissing, missing => { if (missing) { picker.value = false; history.value = false; prompt.value = ''; error.value = ''; } });
 const allowed = computed(() => state.信頼済み && state.画面接続済み !== false && !!state.作業フォルダ && (offline.value || state.接続済み));
 const canSend = computed(() => allowed.value && !busy.value && !predicting.value && prompt.value.trim());
-const canStop = computed(() => allowed.value && state.実行中 && !state.停止中 && !stopPending.value);
+const canStop = computed(() => (hubRootBusy.value ? operable.value : allowed.value && state.実行中) && !state.停止中 && !stopPending.value);
 const modelLabel = computed(() => `${state.provider || '自動'} - ${state.model || (state.provider ? '既定モデル' : 'AIコアの設定')}`);
 const sortedHistory = computed(() => [...state.履歴].sort((a, b) => b.更新日時 - a.更新日時));
 const canApplyModel = computed(() => catalogReady.value && !catalogBusy.value && !busy.value && operable.value &&
@@ -76,7 +98,7 @@ const predictionScope = () => JSON.stringify([state.作業フォルダ?.パス, 
 const fileScope = predictionScope;
 function invalidateFiles() { fileGeneration++; fileNotice.value = ''; transport.cancelFiles?.(); }
 const fileAllowed = () => allowed.value && !offline.value && !!state.接続プロジェクトパス && !!(state.セッションID || state.コアセッションID)
-  && Number.isSafeInteger(state.接続世代) && !state.実行中 && !state.モデル変更中 && !pending.value && !changingConversation.value && !navigationRunning.value;
+  && Number.isSafeInteger(state.接続世代) && !state.実行中 && !state.モデル変更中 && !pending.value && !hubStarting.value && !hubRootBusy.value && !changingConversation.value && !navigationRunning.value;
 const canAttach = computed(() => fileAllowed() && !uploading.value);
 // 添付はドロップだけで受け付ける。ドラッグ中は入力欄の外側の欄全体を受け口として表示する。
 function dragFiles(event) {
@@ -411,11 +433,47 @@ async function send(type, data = {}) {
 }
 async function submit() {
   if (!canSend.value) return;
+  const text = prompt.value;
+  if (hubSending.value) {
+    hubStarting.value = true; error.value = ''; hubNotice.value = 'HUB: 受付中';
+    cancelPrediction(); predictionReply = false; hasStreamContent.value = false;
+    const conversationId = state.会話ID;
+    if (!hubAttempt || hubAttempt.text !== text || hubAttempt.conversationId !== conversationId) {
+      hubAttempt = { requestId: crypto.randomUUID(), text, conversationId };
+    }
+    arrivals.reserve(input.value, text, state.メッセージ.length);
+    try {
+      const result = await hubCommand('rootInput', hubAttempt);
+      if (disposed) return;
+      if (!result.ok || !result.rootTaskId) throw Error(result.error || 'HUBの受付を確認できません。');
+      if (state.会話ID !== conversationId) throw Error('Codeの会話が変わりました。HUBで受付状況を確認してください。');
+      if (hubRoot.value?.id !== result.rootTaskId) {
+        hubRoot.value = { id: result.rootTaskId, status: result.rootTaskState, boardId: result.id };
+      }
+      hubNotice.value = hubRoot.value.status === '完了' ? '' : 'HUB: ' + hubRoot.value.status;
+      if (prompt.value === text) prompt.value = '';
+      hubAttempt = undefined;
+    } catch (failure) {
+      if (!disposed) { error.value = failure.message; hubNotice.value = ''; arrivals.cancelReservation(); }
+    } finally { hubStarting.value = false; }
+    return;
+  }
   pending.value = true; hasStreamContent.value = false;
-  arrivals.reserve(input.value, prompt.value, state.メッセージ.length);
+  arrivals.reserve(input.value, text, state.メッセージ.length);
   if (!await send('input_text', { メッセージ識別: 'input_text', メッセージ内容: prompt.value, self_check_loop: offline.value ? 0 : Number(checks.value) })) arrivals.cancelReservation();
 }
 async function stop() {
+  if (hubRootBusy.value) {
+    if (!canStop.value) return;
+    stopPending.value = true;
+    try {
+      const result = await hubCommand('cancel', { id: hubRoot.value.id });
+      if (!result.ok) throw Error(result.error || 'HUBに停止を送れませんでした。');
+      acceptHubState(result);
+    } catch (failure) { if (!disposed) error.value = failure.message; }
+    finally { stopPending.value = false; }
+    return;
+  }
   if (navigationRunning.value) { finishNavigation(new Error('Codeの実行を停止しました。'), true); return; }
   if (prediction && !state.実行中) { cancelPrediction(); return; }
   if (!canStop.value) return;
@@ -478,7 +536,7 @@ onBeforeUnmount(() => { finishNavigation(new Error('Code画面を閉じたため
       <button v-if="!embedded" class="auto-connect" role="switch" :aria-checked="state.自動接続" :title="`自動接続 ${state.自動接続 ? 'ON' : 'OFF'}`" :disabled="busy || autoPending || !operable" @click="toggleAuto"><span>自動接続</span><span class="auto-connect-track" aria-hidden="true"><span class="auto-connect-thumb"></span></span></button>
       <button :disabled="busy || autoPending || !operable || (!offline && !state.接続済み) || (!state.作業フォルダ && !state.新規可能)" @click="send('new')">＋ 新規</button><button :disabled="!operable" :aria-expanded="history" @click="arrivals.reset(); history = !history">{{ history ? '戻る' : '一覧' }}</button>
     </nav></div>
-    <div v-if="(desktop && (linked || !embedded)) || $slots['project-hub']" class="code-project-hub"><slot name="project-hub"><ProjectHub :project="{name:state.作業フォルダ?.名前,path:state.作業フォルダ?.パス}" :prompt="prompt" @draft="prompt = $event" /></slot></div>
+    <div v-if="(desktop && (linked || !embedded)) || $slots['project-hub']" class="code-project-hub"><slot name="project-hub" :on-hub-state="acceptHubState" :link-locked="hubStarting || hubRootBusy"><ProjectHub :project="{name:state.作業フォルダ?.名前,path:state.作業フォルダ?.パス}" :prompt="prompt" :link-locked="hubStarting || hubRootBusy" @state="acceptHubState" @draft="prompt = $event" /></slot></div>
     <p v-if="projectNotice" class="code-project-notice">{{ projectNotice }}</p>
     <p v-if="navigationCancelling" role="status" class="error">Codeの停止受付を確認しています。確認後、手動操作に戻ります。</p>
     <p v-if="changingConversation" role="status" class="error">会話の切り替えを確認しています。完了しない場合は、下書きを控えてから画面を再読み込みしてください。</p>
@@ -504,13 +562,14 @@ onBeforeUnmount(() => { finishNavigation(new Error('Code画面を閉じたため
       <div v-if="state.添付" class="attachment">{{ state.添付 }} <button :disabled="busy || !operable" aria-label="添付を外す" @click="send('removeAttachment')"><span class="close-icon" aria-hidden="true"></span></button></div>
       <p v-if="!state.信頼済み && host" class="error">VS Codeでワークスペースを信頼してください。</p><p v-if="error" role="alert" class="error">{{ error }}</p>
       <p v-if="folderMissing" class="workspace-required" role="alert">先にプロジェクトフォルダを開いてください <button type="button" @click="transport.send({ type: 'openFolder' })">フォルダを開く</button></p>
-      <form :class="{ running: waitingForStream || predicting, predicting }" @submit.prevent="submit"><div class="prompt-frame"><textarea ref="input" :disabled="folderMissing" v-model="displayedPrompt" rows="3" maxlength="200000" :readonly="predicting || navigationRunning" :aria-busy="predicting || navigationRunning" :placeholder="predicting ? '予測中、、、' : 'AiDiyに依頼する…'" aria-label="Codeへの依頼" @keydown.tab="event => { if (!event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey && !event.isComposing && canSend) { event.preventDefault(); sendButton.focus(); } }"></textarea><span v-if="predicting && prompt" class="prediction-status" aria-hidden="true">予測中、、、</span></div>
+      <p v-if="hubNotice" class="file-transfer-status" role="status">{{ hubNotice }}</p>
+      <form :class="{ running: waitingForStream || predicting, predicting }" @submit.prevent="submit"><div class="prompt-frame"><textarea ref="input" :disabled="folderMissing" v-model="displayedPrompt" rows="3" maxlength="200000" :readonly="predicting || navigationRunning" :aria-busy="predicting || navigationRunning" :placeholder="predicting ? '予測中、、、' : hubSending ? 'HUBに依頼する…' : 'AiDiyに依頼する…'" aria-label="Codeへの依頼" @keydown.tab="event => { if (!event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey && !event.isComposing && canSend) { event.preventDefault(); sendButton.focus(); } }"></textarea><span v-if="predicting && prompt" class="prediction-status" aria-hidden="true">予測中、、、</span></div>
         <div class="composer-actions"><div class="keyboard-hint">Enter で改行 · Tab → Enter で送信</div><div class="composer-meta"><button type="button" :disabled="busy || autoPending || !operable || (!offline && !state.作業フォルダ)" @click="openModels"><span class="model-caption">モデル</span> <span class="model-chevron">▾</span></button><span class="model-label" :title="modelLabel">{{ modelLabel }}</span></div>
           <div class="prediction-options"><label class="prediction-caption">予測</label><button type="button" class="auto-connect auto-suggest" :disabled="!operable" role="switch" :aria-checked="autoSuggest" aria-label="予測" :title="`予測 ${autoSuggest ? 'ON' : 'OFF'}`" @click="toggleSuggestion"><span class="auto-connect-track" aria-hidden="true"><span class="auto-connect-thumb"></span></span><span>{{ autoSuggest ? 'ON' : 'OFF' }}</span></button></div>
           <div class="verification-options"><label>検証</label><select :value="offline ? 0 : checks" :disabled="offline || !operable || navigationRunning || navigationCancelling" aria-label="検証回数" @change="checks = Number($event.target.value); checksRestored = true; send('setSelfCheckLoop', { count: checks })"><option v-for="n in [0,1,2,3]" :key="n" :value="n">{{ n }}回</option></select><span class="verification-hint">0回:バックアップ・検証無</span></div>
-          <button v-if="state.実行中" type="button" class="stop" :disabled="!canStop" aria-label="実行を停止" title="実行を停止" @click="stop"><img class="stop-icon" :src="stopIcon" alt=""><span class="stop-label" aria-hidden="true">STOP</span></button>
+          <button v-if="state.実行中 || hubRootBusy" type="button" class="stop" :disabled="!canStop" aria-label="実行を停止" title="実行を停止" @click="stop"><img class="stop-icon" :src="stopIcon" alt=""><span class="stop-label" aria-hidden="true">STOP</span></button>
           <button v-else-if="predicting" type="button" class="stop" aria-label="予測を停止" title="予測を停止" @click="stop"><img class="stop-icon" :src="stopIcon" alt=""><span class="stop-label" aria-hidden="true">STOP</span></button>
-          <button v-else ref="sendButton" type="submit" class="send" :class="{ 'ws-disabled': !allowed }" :disabled="!canSend" aria-label="送信"><img :src="sendIcon" alt=""></button>
+          <button v-else ref="sendButton" type="submit" class="send" :class="{ 'ws-disabled': !allowed }" :disabled="!canSend" :aria-label="hubSending ? 'HUBへ送信' : '送信'" :title="hubSending ? 'HUBへ送信' : '送信'"><img :src="sendIcon" alt=""></button>
         </div>
       </form>
     </footer>

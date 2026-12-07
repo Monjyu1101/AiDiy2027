@@ -18,7 +18,7 @@ DESCRIPTION = (
     "TASK（aidiy_task_agents）はバックエンドのAIタスク要求、"
     "TEAM（aidiy_team_agents）はバックエンドのチーム要員への依頼を登録する別機能。"
     "HUB参加者への分担をTASK／TEAMで代用しない。"
-    "ツールが見えるだけでは操作できない。通常送信では札は付かず、HUBから受けた実行の番でだけ付く。"
+    "ツールが見えるだけでは操作できない。札は連携オンのCode入力など、HUBから起動した実行の番にだけ付く。"
     "札がある場合も、依頼のたびに hub_members で現在の接続・空き状況を確認し、以前の回答や窓IDを使い回さない。"
     "子に委任したら待ち続けず番を終え、再開時は hub_status で最新の結果を確認する。"
 )
@@ -87,7 +87,7 @@ def create_router():
 def register_tools(mcp):
     def call(project, ticket, op, data=None):
         if not ticket:
-            raise ValueError("この番の札がありません。Codeの通常送信ではなく、エージェントハブの依頼として開始してください。")
+            raise ValueError("この番の札がありません。HUBを開始し、同じプロジェクトのCodeで連携をオンにして送信してください。")
         return service().操作(project, None, op, data, ticket=ticket)
 
     @mcp.tool()

@@ -109,10 +109,14 @@ def 制御(service, db, project, b, owner, op, d):
         mine = {m["id"] for m in peers.get(owner, {}).get("窓", [])}
         manager = owner in managers
         task = next((t for t in b["依頼"] if t["id"] == data.get("id")), None)
-        if action not in ("一覧", "依頼", "取得", "終了報告", "配達確認", "取消", "全停止", "解放", "掲示"):
+        if action not in ("一覧", "依頼", "起点依頼", "取得", "終了報告", "配達確認", "取消", "全停止", "解放", "掲示"):
             raise ValueError("参加者の操作が不正です。")
-        if action == "依頼" and (data.get("元") not in mine or not peers[owner]["接続"]):
+        if action in {"依頼", "起点依頼"} and (data.get("元") not in mine or not peers[owner]["接続"]):
             raise ValueError("自分の窓から依頼してください。")
+        if action == "起点依頼":
+            member = next((m for m in b["窓"] if m["id"] == data["元"] and m["有効"]), None)
+            if not member or member.get("会話ID") != data.get("会話"):
+                raise ValueError("HUBの参加状態またはCodeの会話が変わりました。")
         if action == "取得" and (data.get("窓") not in mine or not peers[owner]["接続"]):
             raise ValueError("自分の窓だけ取得できます。")
         if action == "終了報告" and (not task or task["宛先"] not in mine):

@@ -123,7 +123,8 @@ function createProjectHub({windows,trustedEvent,readState,sessionKey,request=fet
    await code.hold(owned.length>0||s.claims.has(m.id));
    if(owned.some(t=>t.状態==='停止中'))await code.stop();
    if(m.有効)for(const t of s.snapshot.依頼.filter(t=>!t.親&&t.元===m.id&&!t.配達済&&['完了','失敗','取消'].includes(t.状態))){
-    if(await code.deliver(t.配達ID,t.状態+'\n'+t.結果,t.元会話))s.snapshot=await call(s,'配達確認',{id:t.id});
+    // 起点の成功応答は同じ会話にすでに表示されている。失敗・取消だけを配達する。
+    if(t.起点入力&&t.状態==='完了'||await code.deliver(t.配達ID,t.状態+'\n'+t.結果,t.元会話))s.snapshot=await call(s,'配達確認',{id:t.id});
    }
    if(s.closing||closed||s.stopPending||s.cancels.size)break;
    if(s.snapshot.状態!=='稼働'||!m.有効||shared&&!s.snapshot.窓.some(v=>v.id===m.id&&v.有効)||s.running.has(m.id)||!(await code.state()).準備済)continue;
@@ -237,7 +238,26 @@ function createProjectHub({windows,trustedEvent,readState,sessionKey,request=fet
     if(s.closing)throw Error('AIDEの利用状態が変わりました。');
     if(s.snapshot.操作不可&&!['toggle','recover'].includes(action))throw Error('別のAIDEが所有するエージェントハブは操作できません。');
     const self=s.members.get(r);
-    if(action==='recover'){
+    if(action==='rootInput'){
+     const code=codeFor(r);
+     if(!self?.有効||!s.snapshot.窓.some(m=>m.id===self.id&&m.有効)||s.snapshot.状態!=='稼働'||!code)
+      throw Error('HUBで依頼できる状態ではありません。参加窓を確認するか、連携をオフにしてください。');
+     if(typeof value?.requestId!=='string'||!/^[-a-zA-Z0-9]{1,100}$/.test(value.requestId)||
+        typeof value.text!=='string'||!value.text.trim()||value.text.length>100000||
+        typeof value.conversationId!=='string'||!value.conversationId)
+      throw Error('HUB依頼の入力または会話が不正です。');
+     const currentCode=await code.state();
+     checkControl();
+     if(s.closing||r.window.isDestroyed()||currentCode?.会話ID!==value.conversationId)
+      throw Error('Codeの会話が変わりました。');
+     const task=await call(s,'起点依頼',{元:self.id,宛先:self.id,会話:value.conversationId,要求ID:'root-'+value.requestId,
+      本文:value.text,範囲:[{path:'.',mode:'write'}]});
+     if(!task.id)throw Error('HUBは依頼を受け付けませんでした。');
+     await code.hold(!['完了','失敗','取消'].includes(task.状態));
+     s.lastSync=-Infinity;
+     // 受付応答には札が含まれない。画面へはIDと表示状態だけ返す。
+     return {...view(s,r),rootTaskId:task.id,rootTaskState:task.状態};
+    }else if(action==='recover'){
      await call(s,'復旧確認');s.started=false;s.snapshot={状態:'未開始',窓:[],依頼:[],掲示:[]};s.claims.clear();s.outbox=[];s.stopPending=false;s.cancels.clear();
     }else if(action==='diagnosis'){
      if(!r.hubNavigation||!self?.有効)throw Error('NaviのCodeをHUBへ参加させてください。');

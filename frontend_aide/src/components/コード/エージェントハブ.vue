@@ -2,7 +2,7 @@
 Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE for full terms. -->
 <script setup>
 import {ref,computed,watch,nextTick,onMounted,onBeforeUnmount} from 'vue';
-const props=defineProps({prompt:{type:String,default:''},project:Object,overview:Boolean,panelOnly:Boolean,embedded:Boolean,navigation:Object});
+const props=defineProps({prompt:{type:String,default:''},project:Object,overview:Boolean,panelOnly:Boolean,embedded:Boolean,navigation:Object,linkLocked:Boolean});
 const emit=defineEmits(['draft','error','state']);
 const board=ref({窓:[],依頼:[],状態:'未開始'}),actionError=ref(''),connectionError=ref(''),opened=ref(false),busy=ref(false);
 const error=computed(()=>actionError.value||connectionError.value),panel=ref();
@@ -28,6 +28,7 @@ async function act(action,value){
  catch(e){actionError.value=e.message;}finally{busy.value=false;}
 }
 async function toggle(event){
+ if(props.linkLocked)return;
  const input=event.target,requested=input.checked;
  input.checked=!!board.value.enabled;
  await act('toggle',requested);
@@ -56,7 +57,7 @@ onMounted(async()=>{await refresh();if(props.embedded&&!disposed)await open({sta
 </script>
 <template>
  <span v-if="!panelOnly" class="hub-controls">
-  <label v-if="!overview"><input type="checkbox" :checked="board.enabled" :disabled="busy" @change="toggle">連携</label>
+  <label v-if="!overview"><input type="checkbox" :checked="board.enabled" :disabled="busy||linkLocked" @change="toggle">連携</label>
   <button v-if="error" type="button" class="hub-error" role="alert" :title="error" @click="opened=true">連携エラー</button>
   <button type="button" title="エージェントハブ" @click="opened=true">エージェントハブ</button>
   <button v-for="m in board.窓" :key="m.id" type="button" :class="{self:m.id===board.self,off:!m.有効}" :title="`${m.provider||'未接続'} ${m.model||''}`" @click="target=m.id;opened=true">{{number(m)}}</button>

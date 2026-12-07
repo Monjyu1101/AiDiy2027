@@ -248,7 +248,10 @@ class エージェントハブ:
                     created.append(result)
                     pending.remove(n)
             return {"依頼": created}
-        elif op == "依頼":
+        elif op in {"依頼", "起点依頼"}:
+            root = op == "起点依頼"
+            if root and (agent or d.get("宛先") != d.get("元") or not isinstance(d.get("会話"), str) or not d["会話"]):
+                raise ValueError("起点依頼は元のCode会話からのみ登録できます。")
             if b["状態"] != "稼働":
                 raise ValueError("エージェントハブは待機中です。")
             key = str(d["要求ID"])
@@ -261,6 +264,8 @@ class エージェントハブ:
                 if old[0] != signature:
                     raise ValueError("同じ要求IDで内容を変更できません。")
                 return task(old[1])
+            if root and any(t.get("起点入力") and t["元"] == d["元"] and t["状態"] not in 終了 for t in tasks):
+                raise ValueError("このCodeのHUB依頼が進行中です。")
             text = d["本文"]
             if not isinstance(text, str) or not text.strip() or len(text) > 100000:
                 raise ValueError("本文が空か長すぎます。")
@@ -268,7 +273,7 @@ class エージェントハブ:
             active = {m["id"] for m in b["窓"] if m.get("有効")}
             if d["元"] not in active or (d.get("宛先", "自動") != "自動" and d["宛先"] not in active):
                 raise ValueError("連携オンの窓を指定してください。")
-            if d.get("宛先") == d["元"]:
+            if not root and d.get("宛先") == d["元"]:
                 raise ValueError("自分へは依頼できません。")
             parent = task(d["親"]) if agent else None
             ancestors = {d["元"]}
@@ -278,7 +283,7 @@ class エージェントハブ:
                 ancestors.add(cursor["元"])
                 ancestor_tasks.add(cursor["id"])
                 cursor = task(cursor["親"]) if cursor["親"] else None
-            if d.get("宛先") in ancestors:
+            if not root and d.get("宛先") in ancestors:
                 raise ValueError("親の連鎖へ戻る依頼はできません。")
             if parent and parent["段数"] >= 3:
                 raise ValueError("依頼は3段までです。")
@@ -299,6 +304,8 @@ class エージェントハブ:
                     "本文": text, "範囲": 範囲正規化(d.get("範囲")), "先行": deps, "候補": d.get("CLI", []),
                     "除外": list(ancestors), "状態": "順番待ち", "理由": "", "結果": "", "作成": now,
                     "実行ID": None, "配達ID": 識別(), "配達済": False, "質問": None, "元会話": d.get("会話")}
+            if root:
+                item["起点入力"] = True
             tasks.append(item)
             b["再送"][key] = [signature, id]
             return item

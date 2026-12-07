@@ -103,7 +103,7 @@ export async function 単独起動(project: string, backend?: string, initialMod
   const broadcast = (packet: unknown) => { for (const client of clients) client.write(`data: ${JSON.stringify(packet)}\n\n`); };
   type NavigationRun = { id: string; offline: boolean; started: boolean; reply: boolean; failed: boolean; cancelling?: boolean };
   let navigationRun: NavigationRun | undefined;
-  let hubRun: { id: string; ticket: string; original: string; result: string; errors: string[]; resolve: (result: any) => void } | undefined;
+  let hubRun: { id: string; ticket: string; original: string; result: string; errors: string[]; resumeRoot?: boolean; resolve: (result: any) => void } | undefined;
   let hubHeld = false;
   let hubCancelled = false;
   // 中止要求が送信要求より先に届いても、遅延した送信を実行しない。IDは再利用不可。
@@ -146,7 +146,15 @@ export async function 単独起動(project: string, backend?: string, initialMod
   let pendingInputId: string | undefined;
   const receive = (packet: Packet | コードパケット) => {
     if (closed) return;
-    if (hubRun && packet.メッセージ識別 === 'input_text') packet = { ...packet, メッセージ内容: hubRun.original };
+    if (hubRun && packet.メッセージ識別 === 'input_text') {
+      if (hubRun.resumeRoot) {
+        if ('入力要求ID' in packet && pendingInputId === packet.入力要求ID) {
+          pendingInputId = undefined; navigationResult('accepted'); notify();
+        }
+        return;
+      }
+      packet = { ...packet, メッセージ内容: hubRun.original };
+    }
     if (hubRun && typeof packet.メッセージ内容 === 'string') packet = { ...packet, メッセージ内容: packet.メッセージ内容.replaceAll(hubRun.ticket, '[札は非表示]') };
     if (hubRun && packet.メッセージ識別 === 'error' && packet.メッセージ内容) hubRun.errors = [...hubRun.errors, String(packet.メッセージ内容).slice(0,4000)].slice(-5);
     if (hubRun && ['output_text','output'].includes(packet.メッセージ識別 || '') && String(packet.メッセージ内容 || '').trim() !== '!') hubRun.result = (hubRun.result + '\n' + (packet.メッセージ内容 || '')).slice(-90000);
@@ -472,7 +480,8 @@ export async function 単独起動(project: string, backend?: string, initialMod
       if (warning) return beforeStart(warning, false);
       hubHeld = true;
       hubCancelled = false;
-      if (!task.再開本文) {
+      if (task.起点入力 && task.元会話 !== state.会話ID) return beforeStart('起点のCode会話が変わりました。', false);
+      if (!task.起点入力 && !task.再開本文) {
         newConversation();
         const deadline = Date.now() + 15000;
         while (!hub.state().準備済 && !closed && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 50));
@@ -485,7 +494,7 @@ export async function 単独起動(project: string, backend?: string, initialMod
         '\n他の参加窓への委任はhub_request／hub_planを使用し、受付後は待ち続けず番を終えてください。再開時はhub_statusで結果を確認して整理してください。接続や札のエラーが返った場合は、その時点の確認結果として伝え、送っていない依頼を送信済みと報告しないでください。' +
         '\n質問後も待たずに番を終え、範囲外の変更前にhub_claimで申請してください。';
       return new Promise(resolve => {
-        hubRun = { id: task.実行ID, ticket: task.札, original, result: '', errors: [], resolve };
+        hubRun = { id: task.実行ID, ticket: task.札, original, result: '', errors: [], resumeRoot: !!(task.起点入力 && task.再開本文), resolve };
         navigationRun = { id: task.実行ID, offline: false, started: false, reply: false, failed: false };
         try { execute(text, 0); }
         catch (error) {

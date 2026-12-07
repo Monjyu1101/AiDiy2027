@@ -61,6 +61,44 @@ class プロジェクト共有検証(unittest.TestCase):
         self.assertEqual(result['依頼'][0]['状態'], '完了')
         self.assertTrue(self.action('aide', '配達確認', {'id': task['id']})['依頼'][0]['配達済'])
 
+    def test_ordinary_input_starts_orchestration_in_the_origin_conversation(self):
+        self.start()
+        self.sync('diag', 'b')
+        self.call('aide', '参加同期', {'ハブID': self.generation, '窓': [{
+            'id': 'a', '種別': 'code', '番号': 1, '有効': True, '準備済': True, '会話ID': 'original',
+        }]})
+        data = {'元': 'a', '宛先': 'a', '要求ID': 'input1', '本文': '挨拶を送り、返事を整理して',
+                '会話': 'original', '範囲': [{'path': '.', 'mode': 'write'}]}
+        for owner, bad in [('diag', data), ('aide', {**data, '会話': 'other'}), ('aide', {**data, '宛先': 'b'})]:
+            with self.subTest(owner=owner, payload=bad), self.assertRaises(ValueError):
+                self.action(owner, '起点依頼', bad)
+        with self.assertRaises(ValueError):
+            self.action('aide', '依頼', data)
+        root = self.action('aide', '起点依頼', data)
+        self.assertTrue(root['起点入力'])
+        self.assertEqual((root['宛先'], root['元会話']), ('a', 'original'))
+        self.assertNotIn('札', root)
+        self.assertEqual(self.action('aide', '起点依頼', data)['id'], root['id'])
+        with self.assertRaisesRegex(ValueError, '進行中'):
+            self.action('aide', '起点依頼', {**data, '要求ID': 'input2'})
+        self.assertFalse(self.action('diag', '取得', {'窓': 'b'}))
+        parent = self.action('aide', '取得', {'窓': 'a'})
+        child_data = {'要求ID': 'greeting', '本文': 'おはよう', '宛先': 'b', '範囲': [{'path': '.', 'mode': 'read'}]}
+        with self.assertRaises(ValueError):
+            self.hub.操作(self.tmp.name, None, '起点依頼', data, ticket=parent['札'])
+        child = self.hub.操作(self.tmp.name, None, '依頼', child_data, ticket=parent['札'])
+        self.assertEqual(child['親'], root['id'])
+        def end(owner, t, result):
+            return self.action(owner, '終了報告', {'id': t['id'], '実行ID': t['実行ID'], '成功': True, '終了確認': True, '結果': result})
+        self.assertEqual(end('aide', parent, '受付')['依頼'][0]['状態'], '子待ち')
+        target = self.action('diag', '取得', {'窓': 'b'})
+        self.assertEqual(target['本文'], 'おはよう')
+        end('diag', target, 'おはようございます')
+        resumed = self.action('aide', '取得', {'窓': 'a'})
+        self.assertEqual(resumed['元会話'], 'original')
+        self.assertIn('おはようございます', resumed['再開本文'])
+        self.assertEqual(end('aide', resumed, '返事：おはようございます')['依頼'][0]['状態'], '完了')
+
     def test_mcp_roster_rechecks_peer_expiry_without_http_poll(self):
         self.ready()
         self.sync('third', 'c')

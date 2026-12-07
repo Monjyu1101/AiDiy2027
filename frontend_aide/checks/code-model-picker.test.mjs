@@ -18,13 +18,13 @@ const hermesModels = ['copilot_cli/same', 'openai_oauth/gpt-6.2-sol', 'openai_oa
   'openai_oauth/gpt-5.6-sol', 'openai_oauth/gpt-6.1-terra', 'openai_oauth/gpt-6.1-terra-900k',
   'openai_oauth/gpt-5.6-luna'].map(id => ({ id, label: `????/??/?? - ${id.split('/')[1]}` }));
 
-function fixture({ host = false, offline = false } = {}) {
+function fixture({ host = false, offline = false, projectHub, hubNavigation } = {}) {
   const calls = [], unmounted = [], noop = () => {};
   let receive, events, listener;
   const items = provider => provider ? [{ id: 'same', label: 'same (変更なし)' }, ...hermesModels]
     : (offline ? ['aidiy_hermes'] : ['codex_cli', 'aidiy_hermes']).map(id => ({ id, label: id }));
-  const globals = { URL, console, location: { href: 'http://localhost/code/' },
-    window: { addEventListener: (_type, fn) => { listener = fn; }, removeEventListener: noop,
+  const globals = { URL, console, crypto: globalThis.crypto, location: { href: 'http://localhost/code/' },
+    window: { aidiyWindow: { projectHub }, addEventListener: (_type, fn) => { listener = fn; }, removeEventListener: noop,
       acquireVsCodeApi: () => ({ getState: noop, setState: noop, postMessage(packet) {
         calls.push(packet);
         if (packet.type === 'chooseModel') queueMicrotask(() => listener({ data: { type: 'modelCatalog', provider: packet.provider, items: items(packet.provider) } }));
@@ -50,10 +50,10 @@ function fixture({ host = false, offline = false } = {}) {
       : id === 'markdown-it' ? require('markdown-it')
       : id === '../コード/コード通信.js' ? { codeTransport: (props, fn) => { receive = fn; return transport.exports.codeTransport(props, fn); } }
       : id === '../../../host/src/stream-control' ? { visibleStreamContent: text => text }
-      : id === '../コード/会話到着演出' ? { chatArrival: () => ({ reset: noop, dispose: noop, show: noop }) }
+      : id === '../コード/会話到着演出' ? { chatArrival: () => ({ reset: noop, dispose: noop, show: noop, reserve: noop, cancelReservation: noop }) }
       : id === '../下書き連携/下書き受け渡し.js' ? { createDraftReceiver: () => ({ publish: noop, dispose: noop }) } : {},
   });
-  const scope = vue.effectScope(), component = module.exports, props = { host, base: '/code/' };
+  const scope = vue.effectScope(), component = module.exports, props = { host, base: '/code/', hubNavigation };
   const data = scope.run(() => component.setup(props, { expose: noop }));
   const state = { type: 'state', 会話ID: 'one', 作業フォルダ: { パス: '/project' }, 信頼済み: true,
     接続済み: !offline, 実行モード: offline ? 'offline' : 'online', 進捗: [], メッセージ: [], 履歴: [],
@@ -130,3 +130,60 @@ for (const host of [false, true]) for (const offline of [false, true]) {
     } finally { f.dispose(); }
   });
 }
+
+test('Codeのいつもの送信でHUBに登録し、失敗時の下書き・再送ID・停止を保つ', async () => {
+  const calls = [];
+  const f = fixture({ projectHub: async (action, value) => {
+    calls.push({ action, value });
+    if (action === 'cancel') return { ok: true, id: 'board', 依頼: [{ id: 'root', 状態: '取消' }] };
+    if (calls.length === 1) return { ok: false, error: 'HUBの応答なし' };
+    return { ok: true, id: 'board', rootTaskId: 'root', rootTaskState: '順番待ち' };
+  } });
+  try {
+    await f.start();
+    f.data.acceptHubState({ enabled: true, id: 'board', self: 'member', 依頼: [] });
+    f.data.prompt.value = 'おはようと送って';
+    const send = f.walk(f.render(), n => n?.props?.['aria-label'] === 'HUBへ送信');
+    assert.ok(send); assert.equal(Boolean(send.props.disabled), false);
+    await f.walk(f.render(), n => n?.type === 'form').props.onSubmit({ preventDefault() {} });
+    assert.equal(f.data.prompt.value, 'おはようと送って');
+    assert.equal(f.data.error.value, 'HUBの応答なし');
+    await f.data.submit();
+    assert.equal(calls[0].action, 'rootInput');
+    assert.equal(calls[1].value.requestId, calls[0].value.requestId);
+    assert.equal(calls[1].value.conversationId, 'one');
+    assert.equal(f.data.prompt.value, '');
+    assert.ok(f.data.hubRootBusy.value);
+    assert.equal(f.calls.filter(p => p.type === 'input_text').length, 0, '通常チャットに送信しない');
+    f.data.acceptHubState({ enabled: true, id: 'board', 依頼: [{ id: 'root', 状態: '子待ち' }] });
+    assert.ok(f.walk(f.render(), n => n?.props?.['aria-label'] === '実行を停止'));
+    await f.data.stop();
+    assert.equal(calls.at(-1).action, 'cancel');
+    assert.equal(calls.at(-1).value.id, 'root');
+    assert.equal(f.data.hubRootBusy.value, false);
+    assert.equal(f.data.hubNotice.value, 'HUB: 取消');
+    f.data.acceptHubState({ enabled: false, id: 'board', 依頼: [] });
+    f.data.prompt.value = '通常チャット';
+    await f.data.submit();
+    assert.equal(f.calls.at(-1).type, 'input_text');
+    assert.equal(calls.length, 3);
+  } finally { f.dispose(); }
+});
+
+test('Navi内蔵Codeも通常の入力欄から自身のHUBへ送る', async () => {
+  const calls = [], hubNavigation = { instance: 'navi-1', name: 'fixture' };
+  const f = fixture({ hubNavigation, projectHub: async (action, value) => {
+    calls.push({ action, value });
+    return { ok: true, id: 'board', rootTaskId: 'root', rootTaskState: '順番待ち' };
+  } });
+  try {
+    await f.start();
+    f.data.acceptHubState({ enabled: true, id: 'board', 依頼: [] });
+    f.data.prompt.value = 'Naviから挨拶';
+    await f.data.submit();
+    assert.equal(calls[0].action, 'navigation');
+    assert.equal(calls[0].value.instance, 'navi-1');
+    assert.equal(calls[0].value.action, 'rootInput');
+    assert.equal(calls[0].value.value.text, 'Naviから挨拶');
+  } finally { f.dispose(); }
+});

@@ -78,3 +78,33 @@ test('開始前の未接続は送信せず再試行可能と報告する',async 
   assert.equal(core.sockets.some(s=>s.sent.some(p=>p.メッセージ識別==='input_text')),false);
  }finally{await app.close();rmSync(dir,{recursive:true,force:true});}
 });
+
+test('通常入力を起点とするHUBは同じ会話で親を再開し、入力を二重表示しない',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'aidiy-hub-root-'));
+ const core=require('./fake-core.cjs').core();core.install(t);core.hold=true;
+ const app=await 単独起動(dir,'http://127.0.0.1:18091',{},join(dir,'model.json'),undefined,join(dir,'history'),()=>({Authorization:'Bearer fixture'}),url=>new global.WebSocket(url));
+ const reader=(await fetch(app.url+'events')).body.getReader(),packets=[];
+ const pump=(async()=>{let buffer='';const decoder=new TextDecoder();for(;;){const {value,done}=await reader.read();if(done)return;buffer+=decoder.decode(value,{stream:true});let end;while((end=buffer.indexOf('\n\n'))>=0){const line=buffer.slice(0,end);buffer=buffer.slice(end+2);if(line.startsWith('data: '))packets.push(JSON.parse(line.slice(6)));}}})();
+ try{
+  await until(()=>app.hub.state().準備済);
+  const id=app.hub.state().会話ID,task={起点入力:true,元会話:id,本文:'おはようと送って',宛先:'1',範囲:[]};
+  const stale=await app.hub.run({...task,元会話:'old',実行ID:'stale',札:'NO-TICKET'});
+  assert.equal(stale.開始前,true);assert.equal(stale.再試行,false);
+  async function turn(execution,extra){
+   const run=app.hub.run({...task,...extra,実行ID:execution,札:'ROOT-'+execution});
+   await until(()=>core.sockets.some(s=>s.sent.some(p=>p.navigationRequestId===execution)));
+   const source=core.sockets.findLast(s=>s.sent.some(p=>p.navigationRequestId===execution));
+   const out=core.sockets.findLast(s=>s.channel==='1'&&s.session===source.session);
+   out.emit({メッセージ識別:'output_stream',メッセージ内容:'\x02',navigationRequestId:execution});
+   out.emit({メッセージ識別:'output_text',メッセージ内容:'結果'});
+   out.emit({メッセージ識別:'output_end',実行中:false,navigationRequestId:execution,navigationStatus:'succeeded'});
+   assert.equal((await run).成功,true);
+   assert.equal(app.hub.state().会話ID,id);
+   return source.session;
+  }
+  assert.equal(await turn('first',{}),await turn('resume',{再開本文:'子の返事をまとめて'}));
+  await until(()=>packets.filter(p=>p.メッセージ識別==='output_text').length===2);
+  assert.deepEqual(packets.filter(p=>p.メッセージ識別==='input_text').map(p=>p.メッセージ内容),['おはようと送って']);
+  assert.doesNotMatch(JSON.stringify(packets),/ROOT-resume|ROOT-first/);
+ }finally{await reader.cancel();await pump;await app.close();rmSync(dir,{recursive:true,force:true});}
+});

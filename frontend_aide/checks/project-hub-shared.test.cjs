@@ -40,10 +40,17 @@ test('別プロセス相当のHUB・AIDE Code・単独Code・単独Naviが実HTT
   await code.call('state');await tick();assert.equal(code.code.starts,1);
   code.code.finish();await tick();await code.call('state');await aide.call('state');
   assert.equal(aide.code.delivered.length,1);assert.equal(aide.code.delivered[0].conversation,'original');
+  const root=await code.call('rootInput',{requestId:'root-test',text:'同じ窓から挨拶を委任',conversationId:'original'});
+  assert.equal(root.ok,true,root.error);assert.ok(root.rootTaskId);assert.equal(root.rootTaskState,'順番待ち');
+  assert.ok(!JSON.stringify(root).includes('札'));
+  await code.call('state');await tick();assert.equal(code.code.starts,2);
+  assert.equal(code.code.task.起点入力,true);assert.equal(code.code.task.元会話,'original');
+  code.code.finish();await tick();await code.call('state');
+  assert.equal(code.code.delivered.length,0,'元会話に同じ成功応答を二重配達しない');
   assert.equal((await navi.call('diagnosis',{requestId:'d1',checkedAt:10,target:a.self})).ok,true);
   await aide.call('state');await tick();assert.equal(aide.code.starts,1);
   await hub.manager.close();await aide.call('state');await tick();
   const stopped=await aide.call('state');assert.equal(stopped.起動中,false);assert.equal(stopped.enabled,false);assert.ok(aide.code.stops>0);
-  await code.call('state');assert.equal(code.code.starts,1,'HUB停止後の通知で再実行しない');
+  await code.call('state');assert.equal(code.code.starts,2,'HUB停止後の通知で再実行しない');
  }finally{await Promise.all(clients.map(c=>c.manager.close()));python.kill();await exited;lines.close();}
 });
