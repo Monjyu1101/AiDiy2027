@@ -18,6 +18,8 @@ import unittest
 from unittest.mock import AsyncMock, Mock, patch
 import tempfile
 
+import httpx  # Load before temporary sys.modules isolation for the real HUB HTTP types.
+
 
 ROOT = Path(__file__).resolve().parents[2]
 CORE = ROOT / "backend_server" / "AIコア"
@@ -39,6 +41,7 @@ pil_stub = ModuleType("PIL")
 pil_stub.Image = Mock()
 MODULES = {
     "AIコア": ModuleType("AIコア"),
+    "AIコア.AIハブ番": load_module("aidiy_hub_turn_under_test", CORE / "AIハブ番.py"),
     "AIコア.AI実行オプション": options,
     "AIコア.AI応答": response,
     "AIコア.muse_cli": load_module("muse_cli_under_test", CORE / "muse_cli.py"),

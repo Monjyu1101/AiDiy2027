@@ -14,6 +14,7 @@ from AIコア.AI実行オプション import 既定実行オプション, 読取
 from AIコア.agy_oauth import agy_oauthコマンド, agy_oauth環境
 from AIコア.AIコードPi出力 import PiJSON出力
 from AIコア.muse_cli import museコマンド, muse実行引数
+from AIコア.AIハブ番 import HUB付加, HUB環境, HUB伏せ字, HUB送信中
 from aidiy_security import 保護文字列, 伏せ字
 from log_config import get_logger
 logger = get_logger(__name__)
@@ -1496,6 +1497,11 @@ class CodeAI:
             # 履歴に今回の要求を追加（完全プロンプト生成後：重複送信を避ける）
             self._履歴追加(要求テキスト, "user")
 
+            ログ用プロンプト = 完全プロンプト
+            完全プロンプト = HUB付加(完全プロンプト, 今回の依頼=伏せ字(送信用要求テキスト, 保護値))
+            if HUB送信中.get():
+                完全プロンプト = 伏せ字(完全プロンプト, 保護値)
+
             # コマンド構築（プロバイダー別・初回判定付き）
             if self.実行オプション.CLI読取専用:
                 await self._予測CLI準備(repo_path)
@@ -1533,7 +1539,7 @@ class CodeAI:
                 print("送信コンテキスト（完全プロンプト）")
                 print(f"AI={self.code_ai} model={実行モデル} resume={resume} 初回送信={初回送信}")
                 print("-" * 80)
-                print(完全プロンプト)
+                print(ログ用プロンプト)
                 print("=" * 80 + "\n")
             except Exception:
                 pass
@@ -1627,7 +1633,7 @@ class CodeAI:
                     logger.info(f"codexセッションID保存: {セッションID}")
 
             # 履歴に結果を追加
-            final_result = 応答正規化(result_text)
+            final_result = 応答正規化(HUB伏せ字(result_text or ""))
             self._履歴追加(final_result, "agent")
 
             return final_result
@@ -1679,6 +1685,7 @@ class CodeAI:
                     or self.code_ai == "muse_cli" and "--permission-profile" in command):
                 from AIコア.AIコードCLI権限 import CLI実行環境
                 cli_env = CLI実行環境(cli_env, self.code_ai, True)
+            cli_env.update(HUB環境())
             spawn_task = asyncio.create_task(asyncio.create_subprocess_exec(
                 sys.executable, str(_PROCESS_LIFETIME),
                 "--parent-pid", str(os.getpid()),
@@ -1760,7 +1767,7 @@ class CodeAI:
                             break
 
                         last_output_time = time.monotonic()
-                        line_text = line.decode('utf-8', errors='replace').rstrip()
+                        line_text = HUB伏せ字(line.decode('utf-8', errors='replace').rstrip())
                         stdout_line_count += 1
                         if json_output is not None:
                             await JSON進捗送信(json_output.解析(line_text))
@@ -1805,7 +1812,7 @@ class CodeAI:
                             break
 
                         last_output_time = time.monotonic()
-                        line_text = line.decode('utf-8', errors='replace').rstrip()
+                        line_text = HUB伏せ字(line.decode('utf-8', errors='replace').rstrip())
                         stderr_lines.append(line_text)
 
                         # 強制停止チェック（送信前にも再確認）
@@ -1960,6 +1967,10 @@ class CodeAI:
         except Exception as e:
             if self.code_ai == "agy_cli":
                 return エラー応答("agy_cli を起動できません。agy の導入を確認してください。")
+            if HUB送信中.get():
+                # argv型のCLIではcommandや例外が送信文を含む場合がある。
+                logger.error("HUB連携のCLI起動に失敗 (%s): %s", self.code_ai, type(e).__name__)
+                return "! HUB連携: CLIを起動できません。"
             logger.error(f"subprocess実行エラー (command={command}, cwd={cwd}): {e}")
             return f"! subprocess実行エラー: {str(e)}"
 

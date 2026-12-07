@@ -19,10 +19,9 @@ test('エージェントハブの実行は専用会話・相関IDで終了を確
   const run=app.hub.run({実行ID:'attempt-1',本文:'依頼本文',宛先:'2',範囲:[{path:'src',mode:'write'}],札:'SECRET-TICKET'});
   await until(()=>core.sockets.some(s=>s.sent.some(p=>p.navigationRequestId==='attempt-1')));
   assert.notEqual(app.hub.state().会話ID,old);
-  const prompt=core.sockets.flatMap(s=>s.sent).find(p=>p.navigationRequestId==='attempt-1').メッセージ内容;
-  assert.match(prompt,/札: SECRET-TICKET/);
-  assert.match(prompt,/hub_membersを必ず呼び、現在の接続・空き状況を確認/);
-  assert.match(prompt,/再開時はhub_statusで結果を確認/);
+  const payload=core.sockets.flatMap(s=>s.sent).find(p=>p.navigationRequestId==='attempt-1');
+  assert.equal(payload.メッセージ内容,'依頼本文');
+  assert.deepEqual(payload.HUB番,{札:'SECRET-TICKET',窓:'2',範囲:[{path:'src',mode:'write'}]});
   const input=core.sockets.findLast(s=>s.sent.some(p=>p.navigationRequestId==='attempt-1'));
   const output=core.sockets.findLast(s=>s.channel==='1'&&s.session===input.session);
   output.emit({メッセージ識別:'output_stream',メッセージ内容:'\x02',navigationRequestId:'attempt-1'});

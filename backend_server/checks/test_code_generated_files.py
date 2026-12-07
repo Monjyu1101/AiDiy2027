@@ -16,6 +16,7 @@ from typing import Optional
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 from aidiy_security import 保護
+from AIコア.AIハブ番 import HUB送信中, HUB伏せ字
 
 SOURCE = Path(__file__).resolve().parents[1] / 'AIコア/AIコード.py'
 METHODS = {'_基本AI処理', '_生成画像属性', '_生成画像安全パス', '_生成画像一覧取得', '_生成ファイル通知'}
@@ -31,6 +32,7 @@ def fixture(root, action, explicit=None):
     preview = Mock(return_value=PNG)
     namespace = dict(os=os, stat=stat, hashlib=hashlib, Optional=Optional, logger=logging.getLogger('fixture-code-generated'),
                      画像プレビュー生成=preview, 保護=保護, 応答正規化=lambda value: str(value or ''),
+                     HUB送信中=HUB送信中, HUB伏せ字=HUB伏せ字,
                      エラー応答=lambda error: '! ' + str(error), エラー応答判定=lambda text: text.startswith('!'))
     exec(compile(ast.fix_missing_locations(ast.Module(body=constants + [cls], type_ignores=[])), str(SOURCE), 'exec'), namespace)
     agent = namespace['CodeAgent']()
@@ -70,6 +72,16 @@ class CodeGeneratedFilesTest(unittest.IsolatedAsyncioTestCase):
     async def run_request(self, agent, kind='input_text'):
         answer = await agent._基本AI処理({'メッセージ識別': kind, 'メッセージ内容': 'make an image', 'self_check_loop': 0})
         self.assertEqual(answer, 'fixture finished')
+
+    async def test_hub_snapshot_failure_does_not_launch_cli(self):
+        with tempfile.TemporaryDirectory() as folder:
+            agent, _, _, _, ns, ai = fixture(folder, lambda: None)
+            ns["HUB状況取得"] = AsyncMock(side_effect=ValueError("HUB連携: 最新状況を取得できません。"))
+            packet = {"メッセージ識別": "input_text", "メッセージ内容": "おはよう", "HUB番": {"札": "fixture"}}
+            self.assertIn("最新状況を取得できません", await agent._基本AI処理(packet))
+            ai.実行.assert_not_awaited()
+            ns["HUB状況取得"].assert_awaited_once_with(folder, packet["HUB番"])
+            self.assertEqual(packet["メッセージ内容"], "おはよう")
 
     async def test_real_request_only_reports_created_or_changed_images_in_requested_project(self):
         with tempfile.TemporaryDirectory() as folder:

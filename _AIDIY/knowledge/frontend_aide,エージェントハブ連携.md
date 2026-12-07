@@ -60,15 +60,19 @@ HUB窓は `ハブ起動`・`ハブ生存`・`ハブ離脱` で管理する。生
 
 ## ローカルHTTP接続と認証の切り分け
 
-Toolsの既定は `127.0.0.1:8095`（IPv4）。`localhost` がIPv6を先に引く環境では `127.0.0.1` を指定する。次の三つは別の確認で、HUBに参加しているかどうかは、疎通だけでは分からない。
+Toolsの既定は `127.0.0.1:8095`（IPv4）。`localhost` がIPv6を先に引く環境では `127.0.0.1` を指定する。次の経路は別の確認で、HUBに参加しているかどうかは、疎通だけでは分からない。
 
 | 確認したいこと | 接続経路 | 必要なもの |
 |---|---|---|
 | サービスの疎通・ツールの検出 | `GET /aidiy_agents_hub_control/ping`・`GET /aidiy_agents_hub_control/list`、またはMCPの `tools/list` | 専用Bearer・番の札は不要。応答してもHUBの参加・空き状況が取れたことにはならない |
-| AIが参加窓を照会・委任する | `/aidiy_agents_hub_control/mcp`（Streamable HTTP）または `/aidiy_agents_hub_control/sse`（SSE）に接続し、MCPの `tools/call` で `hub_members`・`hub_request` などを呼ぶ | ツール引数に同じプロジェクトと現在の番の `ticket`（札）。接続用Bearerとは別で、連携オンのCodeからHUBの番を開始すると発行される |
+| MCPで参加窓を照会・委任する | `/aidiy_agents_hub_control/mcp`（Streamable HTTP）または `/aidiy_agents_hub_control/sse`（SSE）に接続し、MCPの `tools/call` で `hub_members`・`hub_request` などを呼ぶ | ツール引数に同じプロジェクトと現在の番の `ticket`（札）。接続用Bearerとは別で、連携オンのCodeからHUBの番を開始すると発行される |
+| MCP非対応のCLIから照会・委任する | `POST /aidiy_agents_hub_control/turn` | ループバックへの直接接続とJSONのみ。本文に `project`・`tool`・`arguments`、ヘッダーに現在の番の `X-AiDiy-Hub-Ticket`。MCPと同じ9ツール・権限で、画面専用操作は不可 |
 | AIDE／単独Code／Naviの画面間連携 | `POST /aidiy_agents_hub_control/control` | 画面間連携用の内部API。ループバックへの直接接続とJSONのみを受け付け、Bearer不要。直接接続の条件に合わなければHTTP 403。MCPツールの呼び出し先ではない |
 
-更新前のToolsが返す `/control` の401から、MCP障害や参加者ゼロとは判断しない。更新後はTools・AIDEを再起動する。通常のターミナルやHUBの外から開いたCLIでは、一覧にツールが出ても番の札は発行されない。対象プロジェクトでHUBを起動し、使うCode／Naviの「連携」をオンにして、Codeの入力欄から「HUB連携」で送る。その番で `hub_members` を呼び、最新の接続・空き状況を確認してから必要に応じて `hub_request` を使う。Bearerや札の手入力・転用は不要。
+CodeとNavi右側の内蔵Codeでは、「HUB連携」で実行する各ターン（子の実行・親の再開を含む）の直前に、AiDiyのCode実行側が上記HTTPの `hub_members` で最新の参加・空き状況を取得する。CLIに登録があるかどうかは前提にしない。既存の会話と今回の依頼の間に最新状況と操作手順を付けるが、依頼本文やAiDiyの履歴には付けない。CLIへは `AIDIY_HUB_URL`・`AIDIY_HUB_PROJECT`・`AIDIY_HUB_TICKET` をその実行の環境変数として渡し、札の値はプロンプトに展開しない。CLI自身の履歴保存は各CLIの設定に従う。連携オフでは付加もHTTP呼出しもしない。
+
+Tools・Core・AIDEを同じ版に更新して再起動する。通常のターミナルやHUBの外から開いたCLIでは、一覧にツールが出ても番の札は発行されない。対象プロジェクトでHUBを起動し、Code／Naviの「連携」をオンにし、入力欄から「HUB連携」で送る。状態取得が失敗した場合は以前の状態を使い回さず、エラーを表示する。委任直前に `hub_members` で再確認し、必要に応じて `hub_request` を使う。Bearerや札の手入力・転用は不要。
+
 
 ## MCPでの自動分担
 

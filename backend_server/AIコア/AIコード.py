@@ -33,6 +33,7 @@ from AIコア.AI要求相関 import ナビ要求相関
 from AIコア.AI応答 import 応答正規化, エラー応答, エラー応答判定
 from AIコア.AI履歴コンテキスト import 履歴要求コピー, 履歴要求コンテキスト, セッション履歴パス
 from AIコア.AI実行オプション import AI実行オプション, 既定実行オプション, 接続適用, 保存関数適用
+from AIコア.AIハブ番 import HUB状況取得, HUB送信中, HUB伏せ字
 from aidiy_security import 保護
 from log_config import get_logger
 
@@ -916,10 +917,25 @@ class CodeAgent:
             try:
                 ai_instance = await self._ensure_ai_instance()
                 if ai_instance:
-                    出力メッセージ内容 = await ai_instance.実行(
-                        要求テキスト=メッセージ内容,
-                        絶対パス=self.絶対パス or None,
-                    )
+                    # 本文・履歴とは別に、この実行時点のHUB情報を送信層だけへ渡す。
+                    token = None
+                    if "HUB番" in 受信データ:
+                        info = await HUB状況取得(self.絶対パス, 受信データ["HUB番"])
+                        token = HUB送信中.set(info)
+                    try:
+                        出力メッセージ内容 = await ai_instance.実行(
+                            要求テキスト=メッセージ内容,
+                            絶対パス=self.絶対パス or None,
+                        )
+                        if token is not None and isinstance(出力メッセージ内容, str):
+                            出力メッセージ内容 = HUB伏せ字(出力メッセージ内容)
+                    except Exception as error:
+                        if token is None:
+                            raise
+                        出力メッセージ内容 = エラー応答(HUB伏せ字(str(error)))
+                    finally:
+                        if token is not None:
+                            HUB送信中.reset(token)
             except Exception as e:
                 logger.error(f"[CodeAgent] AI実行エラー: {e}")
                 出力メッセージ内容 = エラー応答(e)

@@ -11,6 +11,7 @@
 
 from AIコア.AI応答 import 応答正規化, エラー応答
 from AIコア.AI実行オプション import 既定実行オプション
+from AIコア.AIハブ番 import HUB付加, HUB環境, HUB伏せ字, HUB送信中
 from aidiy_security import 保護文字列, 伏せ字, テキスト値保護
 from log_config import get_logger
 logger = get_logger(__name__)
@@ -503,6 +504,10 @@ class CodeAI:
                             options_kwargs["permission_mode"] = perm_mode
                     if self.最終実行モデル:
                         options_kwargs["model"] = self.最終実行モデル
+                    AI送信用 = 送信用要求テキスト
+                    if HUB送信中.get():
+                        AI送信用 = 伏せ字(HUB付加(AI送信用, 今回の依頼=AI送信用), 保護値)
+                        options_kwargs["env"] = HUB環境()
                     options = ClaudeAgentOptions(**options_kwargs)
                      
                     # テスト用：初回のみ system_prompt、毎回「今回の依頼」（送信用）を標準出力に表示（平文）
@@ -527,7 +532,7 @@ class CodeAI:
                         pass
 
                     # queryメソッドで実行（ストリーミング対応）
-                    async for message in query(prompt=送信用要求テキスト, options=options):
+                    async for message in query(prompt=AI送信用, options=options):
                         # 強制停止チェック（is_aliveがFalseならストリーム中断）
                         if self._強制停止要求あり():
                             logger.info("[CodeAI] 強制停止要求検出、ストリーム中断")
@@ -545,7 +550,7 @@ class CodeAI:
                                 pass
 
                         # ストリーミングコンテンツを抽出
-                        content = self.メッセージ内容抽出(message)
+                        content = HUB伏せ字(self.メッセージ内容抽出(message) or "")
 
                         # parent_manager経由でoutput_stream送信（ストリーム出力のみ）
                         # 強制停止チェック（送信前にも再確認）
@@ -610,7 +615,7 @@ class CodeAI:
                 result_text = "!"
 
             # 履歴に結果を追加
-            final_result = 応答正規化(result_text)
+            final_result = 応答正規化(HUB伏せ字(result_text or ""))
             self._履歴追加(final_result, "agent")
 
             return final_result

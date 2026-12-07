@@ -233,7 +233,7 @@ export async function 単独起動(project: string, backend?: string, initialMod
     state.会話ID = randomUUID(); state.メッセージ = []; state.進捗 = []; state.セッションID = undefined; state.HermesセッションID = undefined; state.PiセッションID = undefined;
     Object.assign(state, modeModels[state.実行モード]); reconnect(); notify();
   };
-  const execute = (text: string, 検証ループ回数: unknown = 1) => {
+  const execute = (text: string, 検証ループ回数: unknown = 1, HUB番?: { 札: string; 窓: string; 範囲: unknown }) => {
     if (オフライン使用()) {
       // 検証回数に関係なく選択したCLIを1回だけ直接実行する。バックアップ・検証ループはない。
       state.実行中 = true; state.進捗 = [];
@@ -271,7 +271,7 @@ export async function 単独起動(project: string, backend?: string, initialMod
     }
     const self_check_loop = typeof 検証ループ回数 === 'number' && Number.isInteger(検証ループ回数) ? Math.max(0, Math.min(3, 検証ループ回数)) : 1;
     const 入力要求ID = randomUUID();
-    if (!connection.send({ メッセージ識別: 'input_text', メッセージ内容: text, 入力要求ID, self_check_loop, ...(navigationRun ? { navigationRequestId: navigationRun.id } : {}) })) throw Object.assign(new Error('AIコアが未接続のため送信できません。'), { code: 'INPUT_NOT_SENT' });
+    if (!connection.send({ メッセージ識別: 'input_text', メッセージ内容: text, 入力要求ID, self_check_loop, ...(HUB番 ? { HUB番 } : {}), ...(navigationRun ? { navigationRequestId: navigationRun.id } : {}) })) throw Object.assign(new Error('AIコアが未接続のため送信できません。'), { code: 'INPUT_NOT_SENT' });
     pendingInputId = 入力要求ID;
     state.実行中 = true; state.進捗 = []; notify();
   };
@@ -469,7 +469,7 @@ export async function 単独起動(project: string, backend?: string, initialMod
   allowed = new 接続元許可(address.port);
   if (allowed.初回待機時間 !== undefined && !initialModel.lockedMode && !initialModel.keepAlive) idle = setTimeout(() => { void close(); }, allowed.初回待機時間);
   const hub = {
-    state: () => ({ provider: state.provider, model: state.model, 会話ID: state.会話ID, 実行中: !!(state.実行中 || offlineJob || navigationRun),
+    state: () => ({ provider: state.provider, model: state.model, 会話ID: state.会話ID, 接続済: connection.connected, 実行中: !!(state.実行中 || offlineJob || navigationRun),
       準備済: !closed && !state.実行中 && !offlineJob && !navigationRun && !prediction.busy && !state.停止中 && !connection.modelChanging && connection.connected }),
     hold: (value: boolean) => { hubHeld = value; },
     async run(task: any) {
@@ -488,15 +488,11 @@ export async function 単独起動(project: string, backend?: string, initialMod
         if (!hub.state().準備済) return beforeStart('委任専用の会話に接続できません。', true);
       }
       if (hubCancelled) return beforeStart('開始前に取消されました。', false);
-      const text = original + '\n\n[エージェントハブ]\nproject: ' + folder + '\n窓: ' + task.宛先 + '\n範囲: ' + JSON.stringify(task.範囲) +
-        '\n札: ' + task.札 +
-        '\nこれはHUBから割り当てられた実行です。利用可否や委任先を決める前に、このprojectと札でaidiy_agents_hub_controlのhub_membersを必ず呼び、現在の接続・空き状況を確認してください。以前の会話の参加状況は使わないでください。' +
-        '\n他の参加窓への委任はhub_request／hub_planを使用し、受付後は待ち続けず番を終えてください。再開時はhub_statusで結果を確認して整理してください。接続や札のエラーが返った場合は、その時点の確認結果として伝え、送っていない依頼を送信済みと報告しないでください。' +
-        '\n質問後も待たずに番を終え、範囲外の変更前にhub_claimで申請してください。';
+      if (オフライン使用()) return beforeStart('HUB連携にはAIコアへの接続が必要です。', true);
       return new Promise(resolve => {
         hubRun = { id: task.実行ID, ticket: task.札, original, result: '', errors: [], resumeRoot: !!(task.起点入力 && task.再開本文), resolve };
         navigationRun = { id: task.実行ID, offline: false, started: false, reply: false, failed: false };
-        try { execute(text, 0); }
+        try { execute(original, 0, { 札: task.札, 窓: String(task.宛先 ?? ""), 範囲: task.範囲 }); }
         catch (error) {
           const message = String(error instanceof Error ? error.message : error).replaceAll(task.札, '[札は非表示]');
           if ((error as { code?: string })?.code === 'INPUT_NOT_SENT') {
