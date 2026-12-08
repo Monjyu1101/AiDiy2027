@@ -68,7 +68,14 @@ impl StartupDraftPump {
                 TuiEvent::Key(_) => false,
             };
             if continues_paste && started_at.elapsed() <= STARTUP_PASTE_NEWLINE_TIMEOUT {
-                self.bottom_pane.handle_paste(newlines);
+                if !newlines.is_empty() {
+                    self.bottom_pane.handle_paste(newlines);
+                }
+                if matches!(&event, TuiEvent::Key(_)) {
+                    // A text key confirmed the raw paste. Keep accepting its trailing
+                    // Enter/Tab even if a redraw flushes the composer's character buffer.
+                    self.pending_paste_newline = Some((Instant::now(), String::new()));
+                }
             }
         }
         match event {
