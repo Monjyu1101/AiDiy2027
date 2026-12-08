@@ -59,6 +59,7 @@ import {
 	APP_NAME,
 	APP_TITLE,
 	CONFIG_DIR_NAME,
+	DISPLAY_VERSION,
 	detectInstallChange,
 	getAgentDir,
 	getAuthPath,
@@ -1059,9 +1060,9 @@ export class InteractiveMode {
 			// "Pi vX" line instead, with the key hints below it.
 			const showLogo = supportsPiLogo();
 			const withLogo = (hints: string) => {
-				if (!showLogo) return `${aidiyPiWordmark()} ${theme.fg("dim", `v${this.version}`)}\n${hints}`;
+				if (!showLogo) return `${aidiyPiWordmark()} ${theme.fg("dim", `v${DISPLAY_VERSION}`)}\n${hints}`;
 				const [top, bottom] = aidiyPiLogoLines();
-				return `${top} ${theme.fg("dim", `v${this.version}`)}\n${bottom} ${hints}`;
+				return `${top} ${theme.fg("dim", `v${DISPLAY_VERSION}`)}\n${bottom} ${hints}`;
 			};
 
 			// Build startup instructions using keybinding hint helpers
@@ -4475,6 +4476,7 @@ export class InteractiveMode {
 			this.themeController.disableAutoSync();
 			await this.ui.terminal.drainInput(1000);
 			this.stop();
+			killTrackedDetachedChildren();
 			process.exit(0);
 		}
 
@@ -4494,6 +4496,7 @@ export class InteractiveMode {
 			process.stdout.write(`${chalk.dim("To resume this session:")} ${resumeCommand}\n`);
 		}
 
+		killTrackedDetachedChildren();
 		process.exit(0);
 	}
 
@@ -4556,10 +4559,9 @@ export class InteractiveMode {
 	private registerSignalHandlers(): void {
 		this.unregisterSignalHandlers();
 
-		const signals: NodeJS.Signals[] = ["SIGTERM"];
-		if (process.platform !== "win32") {
-			signals.push("SIGHUP");
-		}
+		const signals: NodeJS.Signals[] = ["SIGTERM", "SIGHUP"];
+		// Restore the console through the same shutdown path on Windows Ctrl+Break.
+		if (process.platform === "win32") signals.push("SIGBREAK");
 
 		for (const signal of signals) {
 			const handler = () => {

@@ -14,9 +14,46 @@
 `command_pi` は MIT ライセンスの AI エージェントハーネス Pi を同梱したものです。`aidiy_hermes` と同じく常駐しない Code CLI で、AiDiy では「Hermes と同じように使える」ことを基準にします。
 
 - Pi 本体（`packages/`・`apps/` など upstream 由来）はできるだけ変更しない。AiDiy 独自の処理は `command_pi/aidiy/` に置く。
-- ランタイムについて upstream 由来で変更しているのは、起動画面のロゴ（`packages/coding-agent/src/modes/interactive/components/pi-logo.ts` に AiDiy-Pi ロゴを追加、`interactive-mode.ts` と `first-time-setup.ts` から使用）、検索・補完の Node.js 化と本体自己更新の無効化（後述）、test フォルダの削除に伴う `package.json` / `package-lock.json` のワークスペース登録の削除。
+- upstream 由来ランタイムの主な AiDiy 差分は、起動画面のロゴ（`packages/coding-agent/src/modes/interactive/components/pi-logo.ts` に AiDiy-Pi ロゴを追加、`interactive-mode.ts` と `first-time-setup.ts` から使用）、検索・補完の Node.js 化と本体自己更新の無効化（後述）、test フォルダの削除に伴う `package.json` / `package-lock.json` のワークスペース登録の削除。
 - 起動ロゴは2行のまま、AiDiy部分をHermesと同じ黄金色 `#FFD700` に揃える。yはCodexと同じく裾を左へ曲げた小文字風にし、高さは増やさない。文字版の代替表示もAiDiy部分を黄金色にする。ハイフンはグレー、Piマークは元の配色を維持する。
 - Discord / Slack、オフラインCode（Navi用Codeを含む）、Navi自身の案内／再評価、次入力予測で Hermes / Pi を選択できる。外部 Code CLI のモデル区分も共通化し、Piからは既存CodeAIの実行基盤へ委譲する。Navi・予測では外部CLIへの委譲を除外する。
+
+## upstream v1.8.0 までの選択取り込み
+
+同梱版 [v1.5.2（11/10）](https://github.com/earendil-works/pi/releases/tag/v1.5.2) を起点に、
+[v1.6.0（11/20）](https://github.com/earendil-works/pi/releases/tag/v1.6.0)、
+[v1.6.1（11/25）](https://github.com/earendil-works/pi/releases/tag/v1.6.1)、
+[v1.7.0（11/27）](https://github.com/earendil-works/pi/releases/tag/v1.7.0) と、
+[11月末時点の main](https://github.com/earendil-works/pi/commit/25c51388)、
+[v1.8.0（12/3）](https://github.com/earendil-works/pi/releases/tag/v1.8.0) の CLI 関連差分を確認した。
+対話画面と `aidiy_pi --version` は `1.8.0+aidiy` と表示する。これは v1.8.0 までの必要な修正を
+取り込んだ AiDiy 版の識別子で、上流配布物を丸ごと差し替えたという意味ではない。
+同梱パッケージの基盤は v1.5.2。モデルカタログ、AiDiy の設定形式、内部パッケージ版は維持する。
+
+| 項目 | 反映内容 |
+|---|---|
+| Windows | 設定済みシェルと標準の Git Bash を優先。未検出なら PATH の Git 2.47 以降から Git Bash を探索し、最後に汎用 bash を探す。Ctrl+Break／コンソール終了を処理し、終了直前に追跡対象の子プロセスの後片付けを待つ |
+| セッション・RPC | 圧縮後の明細が非常に多い場合の引数上限を回避。長い JSONL やファイル行の既読部分を読み直さない |
+| 操作・表示 | キャンセル済みツールを呼び出さず中止結果を記録。末尾が空行でも長い Bash 出力の有効部分を残す。HTML エクスポートのドル記号と埋め込みスクリプトを維持 |
+| AI 通信 | URLセーフな Gemini 思考署名を同一モデル・プロバイダ間で保持。SSE の一時障害と Gemini の一時的な不正応答を既存の制限内で再試行し、利用枠切れ・中止・不正なツール呼び出しは再試行しない |
+
+月末分の主な出典: [HTML エクスポート](https://github.com/earendil-works/pi/pull/12609)、
+[Google 思考署名](https://github.com/earendil-works/pi/pull/12689)、
+[SSE 再試行](https://github.com/earendil-works/pi/pull/12688)、
+[Google 一時エラー](https://github.com/earendil-works/pi/commit/db5ee1b18e2c2b334181a07a858ba0d093b636b6)。
+
+v1.8.0 までで追加反映した内容:
+
+- Windows ネイティブ Bash では長いコマンドを引数にせず環境変数で渡し、実行前にその一時変数を解除する。WSL ランチャーの標準入力受け渡し、Unix の従来動作は維持する。拡張で `getShellConfig()` を直接使う場合は `commandTransport` を参照し、`"env"` では `SHELL_COMMAND_ENV_VAR` にコマンドを設定する。
+- モデル検索など既に文字が入った入力欄は末尾から編集し、再入力の取り消し、xterm の修飾キー文字、Shift 付き削除を扱う。
+- Google SDK を `3.6.1` に更新。モデルが対応を宣言した場合に Gemini のネイティブ `XHIGH` を送る。Codex の応答長変更でも WebSocket の会話継続を維持し、OAuth のループバックを閉じる際は残留接続を閉じる。
+- `!!` のローカル出力をコンテキスト見積もりに含めず、プロバイダの本文サイズ超過は圧縮側へ通知する。
+- 起動・MCP の `cross-spawn` を `7.1.2`、glob 処理の `minimatch` を `11.0.9` に更新。ルートと配布用の lockfile を同期した。
+
+デスクトップ関連、端末側の自動再開、上流のモデル一覧への置き換えは対象外。AiDiy Tools の現行 HTTP MCP 接続は維持し、新しい stateless MCP 規格への切り替えやセッション保存場所の仕様変更は行わない。
+AiDiy の検索・日本語カーソル・共有認証・読み取り専用・外部 CLI 委譲の仕様は維持する。
+回帰試験は `node --test scripts/aidiy-upstream-november.test.mjs scripts/aidiy-upstream-1.8.test.mjs`（`command_pi` 内）。
+
 
 ## 構成
 

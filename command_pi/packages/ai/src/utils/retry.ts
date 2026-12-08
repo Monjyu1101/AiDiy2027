@@ -63,6 +63,9 @@ const RETRYABLE_PROVIDER_ERROR_PATTERN = buildProviderErrorPattern([
 	"upstream_stream_read_error",
 	"stream was interrupted",
 	"http/?2 stream failed",
+	// Upstream SSE failures and transient native Gemini response errors.
+	"upstream.?sse.?stream.?failed",
+	"provider stopped with: malformed_response",
 
 	// Network, proxy, and fetch transport failures. This includes OpenAI Codex
 	// raw-fetch failures such as "upstream connect", "connection refused", and
