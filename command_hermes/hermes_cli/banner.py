@@ -65,7 +65,7 @@ def _skin_color(key: str, fallback: str) -> str:
 # ASCII Art & Branding
 # =========================================================================
 
-from hermes_cli import __version__ as VERSION, __release_date__ as RELEASE_DATE
+from hermes_cli import AIDIY_DISPLAY_VERSION, __version__ as VERSION
 
 # AiDiy branding: the AIDIY-HERMES wordmark replaces upstream's HERMES-AGENT logo.
 HERMES_AGENT_LOGO = """[bold #FFD700] █████╗ ██╗██████╗ ██╗██╗   ██╗      ██╗  ██╗███████╗██████╗ ███╗   ███╗███████╗███████╗[/]
@@ -659,7 +659,7 @@ def get_latest_release_tag(repo_dir: Optional[Path] = None) -> Optional[tuple]:
 def format_banner_version_label() -> str:
     """Return the version label shown in the startup banner title."""
     # AiDiy branding: the banner title carries the AiDiy name, not upstream's.
-    base = f"AiDiy Hermes v{VERSION} ({RELEASE_DATE})"
+    base = f"AiDiy Hermes v{AIDIY_DISPLAY_VERSION}"
     state = get_git_banner_state()
     if not state:
         return base

@@ -1,10 +1,12 @@
 """Local execution environment — spawn-per-call with session snapshot."""
 
+import contextlib
 import logging
 import ntpath
 import os
 import platform
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -236,6 +238,32 @@ def _quote_bash_path(path: str) -> str:
     import shlex
 
     return shlex.quote(_bash_safe_path(path))
+
+
+_STAGED_COMMAND_VAR = "__hermes_staged_command"
+
+
+def _stage_bash_command(cmd_string: str, temp_dir: str) -> tuple[str, str]:
+    """Write *cmd_string* to a file in *temp_dir*; return ``(path, wrapper)`` where the short
+    ``bash -c`` *wrapper* runs it with stdin, positional parameters and status intact.
+    The file unlinks itself before user code runs. A file bash cannot read fails the command
+    with 126 and says so: a bare ``eval "$(< file)"`` evaluated nothing and returned 0."""
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", newline="\n", delete=False,
+        dir=temp_dir, prefix="hermes-command-", suffix=".sh",
+    ) as script:
+        try:
+            quoted = _quote_bash_path(script.name)
+            script.write(f"unset {_STAGED_COMMAND_VAR}; command rm -f -- {quoted}\n{cmd_string}")
+        except BaseException:
+            script.close()
+            with contextlib.suppress(OSError):
+                os.unlink(script.name)
+            raise
+    unreadable = shlex.quote(f"hermes: staged command {script.name} is missing or unreadable")
+    wrapper = (f'if {_STAGED_COMMAND_VAR}="$(< {quoted})"; then eval "${_STAGED_COMMAND_VAR}"; '
+               f"else printf '%s\\n' {unreadable} >&2; (exit 126); fi")
+    return script.name, wrapper
 
 
 def _cwd_usable(path: str) -> bool:
@@ -2112,7 +2140,6 @@ class LocalEnvironment(BaseEnvironment):
             init_files = _resolve_shell_init_files()
             if init_files:
                 cmd_string = _prepend_shell_init(cmd_string, init_files)
-        args = [bash, "-l", "-c", cmd_string] if login else [bash, "-c", cmd_string]
         run_env = _make_run_env(self.env)
 
         # Recover when the cwd has been deleted out from under us — usually by
@@ -2144,19 +2171,32 @@ class LocalEnvironment(BaseEnvironment):
 
         _popen_kwargs = {"creationflags": windows_hide_flags()} if _IS_WINDOWS else {}
 
-        proc = subprocess.Popen(
-            args,
-            text=True,
-            env=run_env,
-            encoding="utf-8",
-            errors="replace",
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            stdin=subprocess.PIPE if stdin_data is not None else subprocess.DEVNULL,
-            start_new_session=True,
-            cwd=_popen_cwd,
-            **_popen_kwargs,
-        )
+        command_file = None
+        if _IS_WINDOWS and len(cmd_string.encode("utf-16-le", errors="surrogatepass")) > 16_000:
+            command_file, cmd_string = _stage_bash_command(cmd_string, self.get_temp_dir())
+        args = [bash, *(["-l"] if login else []), "-c", cmd_string]
+        try:
+            proc = subprocess.Popen(
+                args,
+                text=True,
+                env=run_env,
+                encoding="utf-8",
+                errors="replace",
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                stdin=subprocess.PIPE if stdin_data is not None else subprocess.DEVNULL,
+                start_new_session=True,
+                cwd=_popen_cwd,
+                **_popen_kwargs,
+            )
+        except BaseException:
+            if command_file is not None:
+                with contextlib.suppress(OSError):
+                    os.unlink(command_file)
+            raise
+        if command_file is not None:
+            proc._hermes_command_file = command_file
+
         if not _IS_WINDOWS:
             try:
                 proc._hermes_pgid = os.getpgid(proc.pid)
@@ -2167,6 +2207,14 @@ class LocalEnvironment(BaseEnvironment):
             _pipe_stdin(proc, stdin_data)
 
         return proc
+
+    def _wait_for_process(self, proc, *args, **kwargs):
+        try:
+            return super()._wait_for_process(proc, *args, **kwargs)
+        finally:
+            if command_file := getattr(proc, "_hermes_command_file", None):
+                with contextlib.suppress(OSError):
+                    os.unlink(command_file)
 
     def _kill_process(self, proc):
         """Kill the entire process group (all children)."""

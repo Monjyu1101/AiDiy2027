@@ -199,10 +199,10 @@ def print_fast_version_info(*, check_updates: bool = True) -> None:
 
         print(format_banner_version_label())
     except Exception:
-        from hermes_cli import __release_date__, __version__
+        from hermes_cli import AIDIY_DISPLAY_VERSION
 
         # AiDiy branding — mirrors banner.format_banner_version_label().
-        print(f"AiDiy Hermes v{__version__} ({__release_date__})")
+        print(f"AiDiy Hermes v{AIDIY_DISPLAY_VERSION}")
 
     print(f"Install directory: {project_root_str()}")
 

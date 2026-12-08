@@ -17,6 +17,9 @@ import sys
 __version__ = "0.21.0"
 __release_date__ = "2026.8.31"
 
+# Selective upstream backports; keep the underlying package/runtime version.
+AIDIY_DISPLAY_VERSION = "0.23.6+aidiy"
+
 
 def _ensure_utf8():
     """Force UTF-8 stdout/stderr to prevent UnicodeEncodeError crashes.

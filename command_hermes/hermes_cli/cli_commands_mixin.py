@@ -1189,6 +1189,20 @@ class CLICommandsMixin:
             _cprint("  Already on that session.")
             return
 
+        # Prepare both histories before ending the current session. If the
+        # database read fails, the current ID, agent and transcript stay paired.
+        try:
+            model_history, display_history = self._session_db.get_resume_conversations(
+                target_id
+            )
+            restored = [m for m in (model_history or []) if m.get("role") != "session_meta"]
+            display_restored = [
+                m for m in (display_history or []) if m.get("role") != "session_meta"
+            ]
+        except Exception as exc:
+            _cprint(f"  Could not restore session history: {exc}")
+            return
+
         old_session_id = self.session_id
         # Flush un-persisted messages before ending the old session (#47202).
         if self.agent:
@@ -1211,25 +1225,8 @@ class CLICommandsMixin:
         self._pending_title = None
         _sync_process_session_id(target_id)
 
-        # Load conversation history (strip transcript-only metadata entries).
-        # repair_alternation: this /resume feeds LIVE REPLAY — ``restored``
-        # becomes ``self.conversation_history`` for subsequent turns. Heal a
-        # durable ``user;user`` violation once here instead of re-firing the
-        # pre-request repair on every request for the rest of the session.
-        #
-        # Both projections come from one lineage SELECT: model_history is
-        # alternation-repaired for live replay; display_history is the full
-        # lineage verbatim, used by _display_resumed_history() so timeline
-        # events and ancestor rows render correctly (matching the startup
-        # --resume path in _preload_resumed_session).
-        model_history, display_history = self._session_db.get_resume_conversations(
-            target_id
-        )
-        restored = [m for m in (model_history or []) if m.get("role") != "session_meta"]
         self.conversation_history = restored
-        self._resume_display_history = [
-            m for m in (display_history or []) if m.get("role") != "session_meta"
-        ]
+        self._resume_display_history = display_restored
 
         # Re-open the target session so it's not marked as ended
         try:
