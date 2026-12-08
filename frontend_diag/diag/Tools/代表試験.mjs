@@ -6,8 +6,8 @@ const query = value => value.rows?.length === 1 && value.rows[0]?.diag_test === 
 const count = (value, key, label) => `${label}: ${value[key].length}件`;
 export const 代表試験 = {
  aidiy_desktop_capture: {method:'screen_info', body:{}, check:r=>array(r,'monitors')&&r.monitors.length>0, summary:r=>count(r,'monitors','モニター')},
- aidiy_sqlite: {method:'query',body:{sql:'SELECT 1 AS diag_test',max_rows:1,allow_write:false},check:query,summary:()=> 'SELECT 1 の結果: 1（読取専用）'},
- aidiy_postgres: {method:'query',body:{sql:'SELECT 1 AS diag_test',max_rows:1,allow_write:false},check:query,summary:()=> 'SELECT 1 の結果: 1（読取専用）'},
+ aidiy_sqlite_control: {method:'query',body:{sql:'SELECT 1 AS diag_test',max_rows:1,allow_write:false},check:query,summary:()=> 'SELECT 1 の結果: 1（読取専用）'},
+ aidiy_postgres_control: {method:'query',body:{sql:'SELECT 1 AS diag_test',max_rows:1,allow_write:false},check:query,summary:()=> 'SELECT 1 の結果: 1（読取専用）'},
  aidiy_logs: {method:'list',body:{},check:r=>array(r.logs,'server')&&array(r.logs,'mcp'),summary:r=>`ログ登録: ${r.logs.server.length+r.logs.mcp.length}件`},
  aidiy_code_check: {method:'python_syntax',body:{file_path:'backend_tools/tools_main.py',venv_project:'backend_tools'},check:r=>r.ok===true,summary:()=> 'tools_main.py の Python 構文チェックに成功しました。'},
  aidiy_backup: {method:'save/run',body:{batch:false},check:r=>r.ok===true&&typeof r.batch==='boolean'&&Number.isSafeInteger(r.バックアップ件数)&&r.バックアップ件数>=0&&Number.isSafeInteger(r.全件数)&&r.全件数>=r.バックアップ件数,summary:r=>r.batch?`バックアップ受付: 予定 ${r.バックアップ件数}件（コピー完了は未確認）。完了・失敗はToolsログで確認してください。`:`バックアップ完了: ${r.バックアップ件数}件。`},

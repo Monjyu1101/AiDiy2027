@@ -162,7 +162,7 @@ _COMMON_INSTRUCTION_TEMPLATE_LINES = [
     "- AiDiy の MCP ツールが HTTP で利用できます。",
     "  ツール一覧の確認: GET http://127.0.0.1:8095/<mcp名>/list",
     "  ツールの実行: POST http://127.0.0.1:8095/<mcp名>/<メソッド> （JSON ボディ）",
-    "  例: aidiy_notification_sounds, aidiy_sqlite, aidiy_chrome_devtools など",
+    "  例: aidiy_notification_sounds, aidiy_sqlite_control, aidiy_chrome_devtools など",
     "",
     "[タイトル]:",
     "{タスクタイトル}",

@@ -45,8 +45,8 @@
 - `backend_tools/tools_proc/chrome_sessions.py`（セッション名 → ポート/プロファイルの辞書管理、`temp/_chrome_sessions.json` に永続化）
 - `backend_tools/tools_proc/chrome_devtools.py`
 - `backend_tools/tools_proc/desktop_capture.py`
-- `backend_tools/tools_proc/sqlite_query.py`
-- `backend_tools/tools_proc/postgres_query.py`
+- `backend_tools/aidiy_sqlite_control/query.py`
+- `backend_tools/aidiy_postgres_control/query.py`
 - `backend_tools/tools_proc/log_tailer.py`
 - `backend_tools/tools_proc/code_checker.py`
 - `backend_tools/tools_proc/backup.py`
@@ -88,7 +88,7 @@ REST APIが提供されている操作は、AIエージェントを介さず Pyt
 ```python
 import requests
 # SQLite のテーブル一覧を取得する例
-res = requests.post("http://127.0.0.1:8095/aidiy_sqlite/list_tables", json={})
+res = requests.post("http://127.0.0.1:8095/aidiy_sqlite_control/list_tables", json={})
 print(res.json())
 
 # TTS でテキストを読み上げる例（サーバー側ローカル再生）
@@ -103,8 +103,8 @@ print(res.json())  # {"save_path": "..."}
 |-----|------|---------|
 | `aidiy_chrome_devtools` | Chrome CDP で画面検証（`session` パラメータで複数 Chrome 並行セッション。自動テストの並行実行可。使用後は `close_session` で破棄） | `http://127.0.0.1:8095/aidiy_chrome_devtools/sse` |
 | `aidiy_desktop_capture` | デスクトップ/ウィンドウのスクリーンショット | `http://127.0.0.1:8095/aidiy_desktop_capture/sse` |
-| `aidiy_sqlite` | AiDiy SQLite DB の確認 | `http://127.0.0.1:8095/aidiy_sqlite/sse` |
-| `aidiy_postgres` | 外部 PostgreSQL の確認 | `http://127.0.0.1:8095/aidiy_postgres/sse` |
+| `aidiy_sqlite_control` | AiDiy SQLite DB の確認 | `http://127.0.0.1:8095/aidiy_sqlite_control/sse` |
+| `aidiy_postgres_control` | 外部 PostgreSQL の確認 | `http://127.0.0.1:8095/aidiy_postgres_control/sse` |
 | `aidiy_logs` | backend_server / backend_tools のログ確認 | `http://127.0.0.1:8095/aidiy_logs/sse` |
 | `aidiy_code_check` | Python 構文、ruff、TypeScript 型チェック | `http://127.0.0.1:8095/aidiy_code_check/sse` |
 | `aidiy_backup` | 差分バックアップ保存 / 確認。HTTP は `save` / `check` に分岐 | `http://127.0.0.1:8095/aidiy_backup/sse` |
@@ -241,7 +241,7 @@ Chrome DevTools 系ツールは `_ensure_chrome()` で Chrome の起動状態を
 
 ## PostgreSQL の遅延初期化
 
-`aidiy_postgres` は `psycopg` 未導入や DSN 未設定でも他 MCP の起動を妨げない。起動時の `PgQuery()` 例外を保存し、PostgreSQL ツール呼び出し時にだけ `_get_pg()` でエラー化する。
+`aidiy_postgres_control` は `psycopg` 未導入や DSN 未設定でも他 MCP の起動を妨げない。起動時の `PgQuery()` 例外を保存し、PostgreSQL ツール呼び出し時にだけ `_get_pg()` でエラー化する。
 
 ## stdio bridge の注意点
 
@@ -266,7 +266,7 @@ Chrome DevTools 系ツールは `_ensure_chrome()` で Chrome の起動状態を
 cd backend_tools
 .venv\Scripts\python.exe -c "import tools_main"
 .venv\Scripts\python.exe mcp_stdio.py --help
-curl http://127.0.0.1:8095/aidiy_sqlite/sse
+curl http://127.0.0.1:8095/aidiy_sqlite_control/sse
 curl http://127.0.0.1:9222/json
 ```
 

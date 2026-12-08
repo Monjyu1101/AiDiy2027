@@ -22,7 +22,7 @@ test('two fixed routes forward JWT, write false stays false and payload is filte
 });
 test('strict input rejects arbitrary URL command path secret settings and absent login',async()=>{
  let calls=0;const bridge=createToolsSettingsBridge({reader,requestFn:async()=>{calls++;return ok({});}});
- for(const [action,input] of [['test',envelope()],['enabled',{data:{}}],['enabled',envelope({},'x\r\ny')],['enabled',envelope({enabled:{x:true}})],['enabled',envelope({enabled:{aidiy_sqlite:'false'}})],['enabled',envelope({url:'http://invalid'})],['defaults',envelope({defaults:{API_KEY:'secret'}})],['defaults',envelope({defaults:{text_to_speech:{command:'whoami'}}})],['defaults',envelope({defaults:{movie_generation:{auto_model:[]}}})],['defaults',envelope({write:1})],['enabled',{...envelope(),url:'http://invalid'}]]){
+ for(const [action,input] of [['test',envelope()],['enabled',{data:{}}],['enabled',envelope({},'x\r\ny')],['enabled',envelope({enabled:{x:true}})],['enabled',envelope({enabled:{aidiy_sqlite_control:'false'}})],['enabled',envelope({url:'http://invalid'})],['defaults',envelope({defaults:{API_KEY:'secret'}})],['defaults',envelope({defaults:{text_to_speech:{command:'whoami'}}})],['defaults',envelope({defaults:{movie_generation:{auto_model:[]}}})],['defaults',envelope({write:1})],['enabled',{...envelope(),url:'http://invalid'}]]){
   await assert.rejects(bridge(action,input),e=>[400,403,404].includes(e.status));
  }
  assert.equal(calls,0);

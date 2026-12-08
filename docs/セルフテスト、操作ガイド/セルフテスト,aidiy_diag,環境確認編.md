@@ -57,7 +57,7 @@ Meta の Muse Code は「CLI群」の Grok Build の直後にあります。行�
 
 **Muse Code の MCP 登録を確認する手順**
 
-セットアップで Tools の MCP 設定を書き込んだら、新しいターミナルで `muse mcp list --user --json` を実行します。`servers` 配列から `aidiy_` で始まる名前を数えます。現行実装では Windows は22件、Linux / macOS は21件です。たとえば `aidiy_sqlite` の URL が `http://127.0.0.1:8095/aidiy_sqlite/mcp` なら、Muse がその接続先を読み込んでいます。Tools を起動してツールの呼び出しまで試す手順は、[Muse Code の登録と接続を確認する](../../_AIDIY/knowledge/command_hermes,backend_tools,CodeCLI_MCP設定.md#muse-code-の登録と接続を確認する)を参照してください。
+セットアップで Tools の MCP 設定を書き込んだら、新しいターミナルで `muse mcp list --user --json` を実行します。`servers` 配列から `aidiy_` で始まる名前を数えます。現行実装では Windows は22件、Linux / macOS は21件です。たとえば `aidiy_sqlite_control` の URL が `http://127.0.0.1:8095/aidiy_sqlite_control/mcp` なら、Muse がその接続先を読み込んでいます。Tools を起動してツールの呼び出しまで試す手順は、[Muse Code の登録と接続を確認する](../../_AIDIY/knowledge/command_hermes,backend_tools,CodeCLI_MCP設定.md#muse-code-の登録と接続を確認する)を参照してください。
 
 **デスクトップ版を確認する手順**
 

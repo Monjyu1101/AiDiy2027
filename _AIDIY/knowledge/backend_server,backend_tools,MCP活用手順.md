@@ -43,9 +43,9 @@ Browserのページ操作は `session` と `tab_id` の組で対象を指定し�
       "type": "sse",
       "url": "http://127.0.0.1:8095/aidiy_chrome_devtools/sse"
     },
-    "aidiy_sqlite": {
+    "aidiy_sqlite_control": {
       "type": "sse",
-      "url": "http://127.0.0.1:8095/aidiy_sqlite/sse"
+      "url": "http://127.0.0.1:8095/aidiy_sqlite_control/sse"
     }
   }
 }
@@ -68,9 +68,9 @@ Toolsが起動中のときは、作業の経緯や判断理由も要点を短く
 | Web 画面の DOM、URL、クリック、スクリーンショット確認 | `aidiy_chrome_devtools` |
 | 複数 Chrome でのシステムテスト自動実行・並行実行 | `aidiy_chrome_devtools`（`session` 指定。終了後 `close_session`） |
 | Electron やブラウザ外を含む画面確認 | `aidiy_desktop_capture` |
-| AiDiy SQLite のテーブル、件数、監査項目確認 | `aidiy_sqlite` |
+| AiDiy SQLite のテーブル、件数、監査項目確認 | `aidiy_sqlite_control` |
 | T日誌の検索、作業・明細の登録 / 変更 / 削除 | `aidiy_dialy_control`（[T日誌の操作](./backend_tools,構成.md#t日誌の操作)） |
-| 外部 PostgreSQL のスキーマ、件数確認 | `aidiy_postgres` |
+| 外部 PostgreSQL のスキーマ、件数確認 | `aidiy_postgres_control` |
 | サーバーログや Traceback 確認 | `aidiy_logs` |
 | Python 構文、ruff、TypeScript 型チェック | `aidiy_code_check` |
 | 差分バックアップ保存 / 確認 | `aidiy_backup` |
@@ -118,7 +118,7 @@ SSE クライアントを使わなくても、`requests` で HTTP POST を直接
 import requests
 
 # SQLite テーブル一覧
-res = requests.post("http://127.0.0.1:8095/aidiy_sqlite/list_tables", json={})
+res = requests.post("http://127.0.0.1:8095/aidiy_sqlite_control/list_tables", json={})
 print(res.json())
 
 # Python 構文チェック
@@ -137,7 +137,7 @@ res = requests.post("http://127.0.0.1:8095/aidiy_chrome_devtools/navigate",
 print(res.json())
 ```
 
-ツール一覧は `GET http://127.0.0.1:8095/{mcp_name}/list` で確認できる（例: `http://127.0.0.1:8095/aidiy_sqlite/list`）。
+ツール一覧は `GET http://127.0.0.1:8095/{mcp_name}/list` で確認できる（例: `http://127.0.0.1:8095/aidiy_sqlite_control/list`）。
 
 ## Claude Agent SDK から使う場合
 
@@ -150,7 +150,7 @@ print(res.json())
 stdio 接続を選ぶクライアントは `backend_tools/mcp_stdio.py` を使う。
 
 ```powershell
-backend_tools\.venv\Scripts\python.exe backend_tools\mcp_stdio.py --sse-url http://127.0.0.1:8095/aidiy_sqlite/sse
+backend_tools\.venv\Scripts\python.exe backend_tools\mcp_stdio.py --sse-url http://127.0.0.1:8095/aidiy_sqlite_control/sse
 ```
 
 Codex / Antigravity のセットアップは Streamable HTTP の `/mcp` へ直接接続する設定を生成する（Codex は `url`、Antigravity は `serverUrl`）。詳細は [`Code CLI の MCP 設定`](./command_hermes,backend_tools,CodeCLI_MCP設定.md) を参照する。
@@ -168,8 +168,8 @@ Tools（8095）の標準起動は `127.0.0.1` のみに待ち受けます。ル�
 ## 不調時の切り分け
 
 - 8095 が反応しない場合は `curl http://127.0.0.1:8095/` で本体起動を確認する
-- SSE だけ確認する場合は `curl http://127.0.0.1:8095/aidiy_sqlite/sse` を使う
-- Grok の handshake は `grok mcp doctor aidiy_sqlite` で確認する（`type=sse` は `/sse` へ initialize を POST する。405 なら `tools_main.py` の POST `/sse` 受け口を疑う）
+- SSE だけ確認する場合は `curl http://127.0.0.1:8095/aidiy_sqlite_control/sse` を使う
+- Grok の handshake は `grok mcp doctor aidiy_sqlite_control` で確認する（`type=sse` は `/sse` へ initialize を POST する。405 なら `tools_main.py` の POST `/sse` 受け口を疑う）
 - Muse Code は `muse mcp list --user --json` で `aidiy_*` の登録を確認する。URL の末尾は `/mcp`。一覧に表示されてもツールが応答しない場合は、Tools の起動状態と対話セッションでの呼び出しを確認する。[Muse Code の接続確認](./command_hermes,backend_tools,CodeCLI_MCP設定.md#muse-code-の登録と接続を確認する)
 - Chrome DevTools が不安定な場合は `curl http://127.0.0.1:9222/json` でデバッグポートを確認する
 - PostgreSQL MCP だけ失敗する場合は、`psycopg` 未導入、DSN 未設定、外部 DB 接続不可を切り分ける
@@ -195,7 +195,7 @@ Tools（8095）の標準起動は `127.0.0.1` のみに待ち受けます。ル�
 
 ```powershell
 curl http://127.0.0.1:8095/
-curl http://127.0.0.1:8095/aidiy_sqlite/sse
+curl http://127.0.0.1:8095/aidiy_sqlite_control/sse
 curl http://127.0.0.1:9222/json
 ```
 

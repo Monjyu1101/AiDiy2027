@@ -34,7 +34,7 @@
 - `backend_server/core_crud/C採番.py`: 新規 DB 向け採番初期値。
 - `backend_taskteam/task_proc/tasks_db.py`: Task の現行 DDL と初期化。
 - `backend_taskteam/team_proc/*_db.py`: Team の現行 DDL と初期化。
-- `backend_tools/tools_proc/sqlite_query.py`: 読み取り中心のスキーマ診断。診断のための列一覧取得は旧構造互換処理とは区別する。
+- `backend_tools/aidiy_sqlite_control/query.py`: 読み取り中心のスキーマ診断。診断のための列一覧取得は旧構造互換処理とは区別する。
 
 ## 実装手順
 

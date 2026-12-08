@@ -532,7 +532,7 @@ window.SCENARIO = {
           "lines": [
             "aidiy_chrome_devtools (CDP)",
             "aidiy_desktop_capture",
-            "aidiy_sqlite / aidiy_postgres / aidiy_logs"
+            "aidiy_sqlite_control / aidiy_postgres_control / aidiy_logs"
           ]
         },
         {

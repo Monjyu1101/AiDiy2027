@@ -182,7 +182,7 @@ def create_router(chat_llm) -> APIRouter:
                 },
                 "run": {
                     "summary": "AIチャット実行（ツール自律実行対応）",
-                    "description": "指定プロンプトを ChatAI に渡してテキスト応答を生成する。use_tools=True のときは自前 MCP 群（aidiy_sqlite / aidiy_logs / aidiy_code_check 等）をツールとして LLM に渡し、LLM が返した tool_calls をサーバー側で self-call 実行し、結果を戻して応答が確定するまで最大 max_turns 回ループする（aidiy_chat_llms / aidiy_code_agents 自身はツールから除外）。gemini_agy はテキスト専用のためツールを呼び出さない。tool_calls を返すだけのローレベル動作が必要なら aidiy_chat_completions を使う。",
+                    "description": "指定プロンプトを ChatAI に渡してテキスト応答を生成する。use_tools=True のときは自前 MCP 群（aidiy_sqlite_control / aidiy_logs / aidiy_code_check 等）をツールとして LLM に渡し、LLM が返した tool_calls をサーバー側で self-call 実行し、結果を戻して応答が確定するまで最大 max_turns 回ループする（aidiy_chat_llms / aidiy_code_agents 自身はツールから除外）。gemini_agy はテキスト専用のためツールを呼び出さない。tool_calls を返すだけのローレベル動作が必要なら aidiy_chat_completions を使う。",
                     "parameters": {
                         "prompt": {"type": "string", "required": True, "description": "AI への入力テキスト（日本語可）"},
                         "project_path": {"type": "string", "required": False, "description": "プロジェクト絶対パス。実行先は省略時 CODE_BASE_PATH、DB履歴の所属は未指定ならNULL"},

@@ -92,7 +92,7 @@ from tools.file_tools import read_file_tool, search_tool, write_file_tool, patch
 
 統合確認:
 
-- `--list-tools -t aidiy_sqlite` で MCP ツールだけが列挙される
+- `--list-tools -t aidiy_sqlite_control` で MCP ツールだけが列挙される
 - `-Q -z` の stdout に応答テキストしか出ない（session_id は stderr）
 - AiDiy 連携のコマンド配列に完全プロンプトが含まれず、`--oneshot-stdin` が含まれる
 - 数 MB の stdin / stdout を同時に扱っても停止せず、stdin を読まない子プロセスはタイムアウト後に残留しない

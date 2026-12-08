@@ -40,7 +40,7 @@ HUBのMCP名は `aidiy_agents_hub_control` です。現行の一覧で名前を�
 ```python
 import requests
 response = requests.post(
-    "http://127.0.0.1:8095/aidiy_sqlite/query",
+    "http://127.0.0.1:8095/aidiy_sqlite_control/query",
     json={"sql": "SELECT ? AS 確認値", "params": ["主要メソッド確認"],
           "max_rows": 1, "allow_write": False},
     timeout=30,
@@ -93,7 +93,7 @@ MCP名は共通の `aidiy_` を省略しています。記載したメソッド�
 
 | MCPメソッド → RESTパス（POST） | 主なパラメータ | 動作・結果 |
 |---|---|---|
-| sqlite_query → /aidiy_sqlite/query | sql：SELECT文、params：値の配列、max_rows：上限、allow_write=false | columns／rows／returnedを返す。SQL中の`?`にparamsを対応させる |
+| sqlite_query → /aidiy_sqlite_control/query | sql：SELECT文、params：値の配列、max_rows：上限、allow_write=false | columns／rows／returnedを返す。SQL中の`?`にparamsを対応させる |
 | logs_tail → /aidiy_logs/tail | server=mcp、lines=3、grep：省略可 | linesにログ末尾。今回は取得処理を確認し、ログ全体の無エラー判定は行わない |
 | check_python_syntax → /aidiy_code_check/python_syntax | file_path：絶対パス、venv_project=backend_tools | 指定venvで構文確認。returncode=0を成功とする |
 | backup_run → /aidiy_backup/save/run | project_root：専用試験フォルダ（REST指定） | .aidiy_backupへ保存。バックアップ件数を返す |
@@ -188,7 +188,7 @@ desktop_captureで取得したウィンドウ画像です。前面に重なっ�
 
 動画は`generate_movie`（REST `/aidiy_movie_generation/generate`）へ`prompt`、`provider=gemini`、`duration_seconds=4`、`aspect_ratio=16:9`、`save_path`を渡します。今回の既定モデルは外部サービスで提供終了しており、**PASS（環境依存・判定対象外）**です。生成ファイルはありません。利用可能なモデルとAPI対応を確認してから実行対象に戻します。
 
-PostgreSQLの`postgres_server_info`（REST `/aidiy_postgres/server_info`）には、引数`dsn`または環境変数の接続設定が必要です。今回DSN未設定のため、外部DBの参照は**PASS（環境依存・判定対象外）**です。
+PostgreSQLの`postgres_server_info`（REST `/aidiy_postgres_control/server_info`）には、引数`dsn`または環境変数の接続設定が必要です。今回DSN未設定のため、外部DBの参照は**PASS（環境依存・判定対象外）**です。
 
 画像の成功条件と、動画・PostgreSQLを判定対象外にした環境条件です。
 

@@ -28,8 +28,8 @@ AI エージェントは、本書に個別手順や一時的な作業メモを�
 |-----|------|
 | `aidiy_chrome_devtools` | Chrome を CDP で操作するブラウザ自動化（`session` パラメータで複数 Chrome の並行セッション管理。通常は省略= `default`。指定時は使用後に `close_session` で破棄） |
 | `aidiy_desktop_capture` | OS スクリーンショット取得 |
-| `aidiy_sqlite` | AiDiy SQLite DB の read-only 中心クエリ |
-| `aidiy_postgres` | 外部 PostgreSQL の read-only 中心クエリ |
+| `aidiy_sqlite_control` | AiDiy SQLite DB の read-only 中心クエリ |
+| `aidiy_postgres_control` | 外部 PostgreSQL の read-only 中心クエリ |
 | `aidiy_logs` | `backend_server` / `backend_tools` のログ観測 |
 | `aidiy_code_check` | Python 構文、ruff、TypeScript 型チェック |
 | `aidiy_backup` | 差分バックアップ保存 / 確認（HTTP は `save` / `check` に分岐） |
@@ -80,8 +80,8 @@ OpenAI SDK / Ollama クライアントの `base_url` に `http://127.0.0.1:8095/
 | `tools_proc/chrome_sessions.py` | Chrome セッションレジストリ（session 名 → ポート・プロファイルの辞書管理、`temp/_chrome_sessions.json` に永続化） |
 | `tools_proc/chrome_devtools.py` | CDP client |
 | `tools_proc/desktop_capture.py` | スクリーンショット取得 |
-| `tools_proc/sqlite_query.py` | SQLite query |
-| `tools_proc/postgres_query.py` | PostgreSQL query |
+| `aidiy_sqlite_control/query.py` | SQLite query |
+| `aidiy_postgres_control/query.py` | PostgreSQL query |
 | `tools_proc/log_tailer.py` | ログ tail / error 抽出 |
 | `tools_proc/code_checker.py` | 構文 / 型チェック |
 | `tools_proc/backup.py` | 差分バックアップ保存 / 確認 |
@@ -103,7 +103,8 @@ OpenAI SDK / Ollama クライアントの `base_url` に `http://127.0.0.1:8095/
 | `tools_proc/tools_settings.py` / `tools_proc/tools_management.py` | `_config/AiDiy_tools.json` の非秘密設定、認証付き管理 API、利用可否の制御 |
 | `tools_proc/windows_control.py` / `tools_proc/tools_windows_control.py` | Windows デスクトップ操作制御（マウス/キーボード/ウィンドウ/プロセス/クリップボード/UI Automation） |
 | `tools_proc/notification_sounds.py` | 通知音のローカル再生 |
-| `tools_proc/tools_*.py`（`tools_agents` / `tools_backup` / `tools_chrome` / `tools_db` / `tools_desktop` / `tools_dev` / `tools_ffmpeg` / `tools_media` / `tools_notification_sounds` / `tools_obs`） | 各 MCP のツール登録と HTTP ルート（`tools_db` は sqlite / postgres、`tools_dev` は logs / code_check、`tools_media` は画像・動画・音声認識・音声合成をまとめて登録） |
+| `aidiy_sqlite_control/` / `aidiy_postgres_control/` | SQLite / PostgreSQL の MCP ツール、HTTP ルート、クエリ実装 |
+| `tools_proc/tools_*.py`（`tools_agents` / `tools_backup` / `tools_chrome` / `tools_desktop` / `tools_dev` / `tools_ffmpeg` / `tools_media` / `tools_notification_sounds` / `tools_obs`） | 各 MCP のツール登録と HTTP ルート（`tools_dev` は logs / code_check、`tools_media` は画像・動画・音声認識・音声合成をまとめて登録） |
 | `tools_proc/conversation_history.py` | 通常の Chat / Code の MCP・REST 実行だけを共通会話履歴へ記録する境界 |
 | `tools_proc/harness_cli.py` | AiDiy ハーネスから外部 CLI へ委譲する共通 JSONL 入口（サーバー・DB・Hermes を起動しない） |
 | `tools_proc/aide_browser_session.py` | AIDE が所有する Browser への接続（Chrome の新規起動・AIDE プロセス停止は行わない） |
@@ -130,7 +131,7 @@ Python から `requests` で直接呼び出す例:
 
 ```python
 import requests
-res = requests.post("http://127.0.0.1:8095/aidiy_sqlite/list_tables", json={})
+res = requests.post("http://127.0.0.1:8095/aidiy_sqlite_control/list_tables", json={})
 print(res.json())
 ```
 

@@ -10,7 +10,7 @@ from unittest.mock import patch
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from tools_proc import sqlite_query, tools_db
+from aidiy_sqlite_control import query as sqlite_query, routes as sqlite_routes
 
 
 class SqliteDatabaseSelectionTests(unittest.TestCase):
@@ -63,9 +63,9 @@ class SqliteDatabaseSelectionTests(unittest.TestCase):
                     with closing(sqlite3.connect(query.db_path)) as conn:
                         conn.execute(f"CREATE TABLE {table} (id INTEGER PRIMARY KEY)")
                 app = FastAPI()
-                app.include_router(tools_db.create_sqlite_router(apps))
+                app.include_router(sqlite_routes.create_sqlite_router(apps))
                 with TestClient(app) as client:
-                    url = "/aidiy_sqlite/list_tables"
+                    url = "/aidiy_sqlite_control/list_tables"
                     self.assertEqual(client.post(url, json={}).json()["tables"], [{"name": "T配車", "type": "table"}])
                     self.assertEqual(client.post(url, json={"database": "core"}).json()["tables"], [{"name": "C採番", "type": "table"}])
                     self.assertEqual(client.post(url, json={"database": "database.db"}).status_code, 422)

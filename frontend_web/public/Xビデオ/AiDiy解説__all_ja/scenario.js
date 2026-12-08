@@ -404,7 +404,7 @@ window.SCENARIO = {
           "speaker": "male",
           "expression": "neutral",
           "telop_text": "19 の MCP はブラウザ・データ・AI 生成・自動化の 4 カテゴリに整理されています。",
-          "naration_text": "19 の MCP サーバーは 4 つのカテゴリに分かれています。ブラウザ・画面操作系の aidiy_chrome_devtools と aidiy_desktop_capture。データ管理・開発補助系の aidiy_sqlite、aidiy_postgres、aidiy_logs、aidiy_code_check、aidiy_backup。AI 生成系の aidiy_image_generation、aidiy_movie_generation、aidiy_speech_to_text、aidiy_text_to_speech。運用自動化系の aidiy_obs_studio_control、aidiy_ffmpeg_control、aidiy_code_agents です。",
+          "naration_text": "19 の MCP サーバーは 4 つのカテゴリに分かれています。ブラウザ・画面操作系の aidiy_chrome_devtools と aidiy_desktop_capture。データ管理・開発補助系の aidiy_sqlite_control、aidiy_postgres_control、aidiy_logs、aidiy_code_check、aidiy_backup。AI 生成系の aidiy_image_generation、aidiy_movie_generation、aidiy_speech_to_text、aidiy_text_to_speech。運用自動化系の aidiy_obs_studio_control、aidiy_ffmpeg_control、aidiy_code_agents です。",
           "audio": "audio/dlg_006_02_male.mp3",
           "duration_sec": 29.664
         },

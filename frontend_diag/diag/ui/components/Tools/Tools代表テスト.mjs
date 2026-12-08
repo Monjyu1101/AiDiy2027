@@ -14,8 +14,8 @@ export const Tools代表テスト={
 
 const 簡単な試験={
  aidiy_desktop_capture:['モニター情報の取得','モニターの数を取得します。画面撮影・保存は行いません。'],
- aidiy_sqlite:['SQLite 読取試験','SELECT 1 を実行します。業務テーブルの読取・更新は行いません。'],
- aidiy_postgres:['PostgreSQL 読取試験','設定済み接続先で SELECT 1 を実行します。接続設定が必要です。データは更新しません。'],
+ aidiy_sqlite_control:['SQLite 読取試験','SELECT 1 を実行します。業務テーブルの読取・更新は行いません。'],
+ aidiy_postgres_control:['PostgreSQL 読取試験','設定済み接続先で SELECT 1 を実行します。接続設定が必要です。データは更新しません。'],
  aidiy_logs:['ログ一覧の取得','ログ登録の件数を確認します。ログ本文やパスは画面に表示しません。'],
  aidiy_code_check:['Python 構文チェック','backend_tools/tools_main.py の構文を確認します。ソースは変更しません。Python のキャッシュが作成される場合があります。'],
  aidiy_obs_studio_control:['OBS シーン一覧の取得','起動済みOBSからシーン件数を取得します。配信・録画・シーン切替は行いません。'],

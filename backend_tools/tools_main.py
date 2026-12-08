@@ -54,8 +54,8 @@ from tools_proc.chrome_devtools import ChromeDevToolsError
 from tools_proc.desktop_capture import DesktopCapture
 if sys.platform == "win32":
     from tools_proc.windows_control import WindowsControl
-from tools_proc.sqlite_query import SqliteQuery
-from tools_proc.postgres_query import PgQuery, PgQueryError
+from aidiy_sqlite_control.query import SqliteQuery
+from aidiy_postgres_control.query import PgQuery, PgQueryError
 from tools_proc.log_tailer import LogTailer
 from tools_proc.code_checker import CodeChecker
 from tools_proc.backup import BackupCheck, BackupSave
@@ -76,7 +76,9 @@ from tools_proc.decisions_check import Decision
 from tools_proc.task_agents import TaskAgents
 from tools_proc.team_agents import TeamAgents
 
-from tools_proc import tools_chrome, tools_desktop, tools_db, tools_dev
+from aidiy_sqlite_control import routes as sqlite_routes
+from aidiy_postgres_control import routes as postgres_routes
+from tools_proc import tools_chrome, tools_desktop, tools_dev
 from tools_proc import tools_backup, tools_media, tools_obs, tools_ffmpeg
 from tools_proc import tools_notification_sounds, tools_agents, tools_chat
 from tools_proc import tools_diary_control, tools_task_agents, tools_team_agents
@@ -158,8 +160,8 @@ CHROME_PORT = int(os.environ.get("CHROME_DEBUG_PORT", "9222"))
 PORT_TOOLS  = int(os.environ.get("PORT_TOOLS", os.environ.get("MCP_PORT", "8095")))
 MOUNT       = os.environ.get("MCP_MOUNT_PATH", "/aidiy_chrome_devtools")
 MOUNT_DC    = os.environ.get("MCP_DC_MOUNT_PATH", "/aidiy_desktop_capture")
-MOUNT_SQ    = os.environ.get("MCP_SQ_MOUNT_PATH", "/aidiy_sqlite")
-MOUNT_PG    = os.environ.get("MCP_PG_MOUNT_PATH", "/aidiy_postgres")
+MOUNT_SQ    = "/aidiy_sqlite_control"
+MOUNT_PG    = "/aidiy_postgres_control"
 MOUNT_LG    = os.environ.get("MCP_LG_MOUNT_PATH", "/aidiy_logs")
 MOUNT_CC    = os.environ.get("MCP_CC_MOUNT_PATH", "/aidiy_code_check")
 MOUNT_BK    = os.environ.get("MCP_BK_MOUNT_PATH", "/aidiy_backup")
@@ -219,7 +221,7 @@ except PgQueryError as _e:
 def _get_pg() -> PgQuery:
     if _pg_q is None:
         raise ValueError(
-            f"aidiy_postgres は初期化されていません: {_pg_init_error or '未知の理由'}"
+            f"aidiy_postgres_control は初期化されていません: {_pg_init_error or '未知の理由'}"
         )
     return _pg_q
 
@@ -267,8 +269,8 @@ def _make_mcp(name: str, *, instructions: str | None = None) -> MCPServer:
 
 mcp    = _make_mcp("aidiy_chrome_devtools")
 mcp_dc = _make_mcp("aidiy_desktop_capture")
-mcp_sq = _make_mcp("aidiy_sqlite")
-mcp_pg = _make_mcp("aidiy_postgres")
+mcp_sq = _make_mcp("aidiy_sqlite_control")
+mcp_pg = _make_mcp("aidiy_postgres_control")
 mcp_lg = _make_mcp("aidiy_logs")
 mcp_cc = _make_mcp("aidiy_code_check")
 mcp_bk = _make_mcp("aidiy_backup")
@@ -295,8 +297,8 @@ if sys.platform == "win32":
 
 _ensure_chrome = tools_chrome.register_tools(mcp, chrome_sessions)
 tools_desktop.register_tools(mcp_dc, capture)
-tools_db.register_sqlite_tools(mcp_sq, sqlite_q)
-tools_db.register_postgres_tools(mcp_pg, _get_pg)
+sqlite_routes.register_sqlite_tools(mcp_sq, sqlite_q)
+postgres_routes.register_postgres_tools(mcp_pg, _get_pg)
 tools_dev.register_logs_tools(mcp_lg, log_t)
 tools_dev.register_code_check_tools(mcp_cc, checker)
 tools_backup.register_tools(mcp_bk, bsave, bchk)
@@ -439,8 +441,8 @@ def _unique_op_id(route: APIRoute) -> str:
 MCP_MAP: dict = {
     "aidiy_chrome_devtools":    mcp,
     "aidiy_desktop_capture":    mcp_dc,
-    "aidiy_sqlite":             mcp_sq,
-    "aidiy_postgres":           mcp_pg,
+    "aidiy_sqlite_control":             mcp_sq,
+    "aidiy_postgres_control":           mcp_pg,
     "aidiy_logs":               mcp_lg,
     "aidiy_code_check":         mcp_cc,
     "aidiy_backup":             mcp_bk,
@@ -554,7 +556,7 @@ for _name in MCP_MAP:
 tools_management.availability["aidiy_chrome_devtools"] = lambda: bool(ChromeManager().find_chrome())
 tools_management.availability["aidiy_ffmpeg_control"] = lambda: bool(ffmpeg_c.version_info.get("ffmpeg", {}).get("ok"))
 # OBS is a registered client; startup connection snapshots are not an installation gate.
-tools_management.availability["aidiy_postgres"] = lambda: _pg_q is not None
+tools_management.availability["aidiy_postgres_control"] = lambda: _pg_q is not None
 tools_management.availability["aidiy_desktop_capture"] = lambda: sys.platform in ("win32", "darwin") or bool(os.environ.get("DISPLAY"))
 register_management(app, tools_management)
 app.add_middleware(ToolsGateMiddleware, manager=tools_management)
@@ -568,8 +570,8 @@ for _mcp_name, _mcp_instance in MCP_MAP.items():
 
 app.include_router(tools_chrome.create_router(chrome_sessions, _ensure_chrome))
 app.include_router(tools_desktop.create_router(capture))
-app.include_router(tools_db.create_sqlite_router(sqlite_q))
-app.include_router(tools_db.create_postgres_router(_get_pg))
+app.include_router(sqlite_routes.create_sqlite_router(sqlite_q))
+app.include_router(postgres_routes.create_postgres_router(_get_pg))
 app.include_router(tools_dev.create_logs_router(log_t))
 app.include_router(tools_dev.create_code_check_router(checker))
 app.include_router(tools_backup.create_router(bsave, bchk))
@@ -671,8 +673,8 @@ if __name__ == "__main__":
     logger.info(f"--- initialize[POST] / list[GET] / ping[GET] / {{method}}[POST] ---")
     logger.info(f"Chrome               : {base}/aidiy_chrome_devtools/  SSE:{MOUNT}/sse")
     logger.info(f"DesktopCapture       : {base}/aidiy_desktop_capture/  SSE:{MOUNT_DC}/sse")
-    logger.info(f"Sqlite               : {base}/aidiy_sqlite/  SSE:{MOUNT_SQ}/sse")
-    logger.info(f"Postgres             : {base}/aidiy_postgres/  SSE:{MOUNT_PG}/sse"
+    logger.info(f"Sqlite               : {base}/aidiy_sqlite_control/  SSE:{MOUNT_SQ}/sse")
+    logger.info(f"Postgres             : {base}/aidiy_postgres_control/  SSE:{MOUNT_PG}/sse"
                 + (" [psycopg 未導入]" if _pg_init_error else ""))
     logger.info(f"Logs                 : {base}/aidiy_logs/  SSE:{MOUNT_LG}/sse")
     logger.info(f"CodeCheck            : {base}/aidiy_code_check/  SSE:{MOUNT_CC}/sse")

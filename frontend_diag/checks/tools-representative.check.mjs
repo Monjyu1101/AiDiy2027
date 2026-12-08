@@ -8,7 +8,7 @@ import {Tools代表テスト} from '../diag/ui/components/Tools/Tools代表テ�
 const reader=async()=>JSON.stringify({PORT_CORE:8091,PORT_TOOLS:8095});
 const fixtures={
  aidiy_desktop_capture:{monitors:[{width:1920,height:1080}]},
- aidiy_sqlite:{rows:[{diag_test:1}]},aidiy_postgres:{rows:[{diag_test:1}]},
+ aidiy_sqlite_control:{rows:[{diag_test:1}]},aidiy_postgres_control:{rows:[{diag_test:1}]},
  aidiy_logs:{logs:{server:[],mcp:[]}},aidiy_code_check:{ok:true},aidiy_backup:{ok:true,batch:false,全件数:0,バックアップ件数:0},
  aidiy_obs_studio_control:{scenes:[]},aidiy_ffmpeg_control:{returncode:0},
  aidiy_notification_sounds:{status:'ok',scene:'legacy',notification_type:'完了'},
@@ -65,14 +65,14 @@ for(const [id,definition] of Object.entries(代表試験)){
  });
 }
 test('任意URL/SQL/コマンド・未知Tool・headless混在は実行前に拒否する',async()=>{
- const {bridge,calls}=setup('aidiy_sqlite',fixtures.aidiy_sqlite);
- for(const data of [{operation:'test',tool:'../bad'},{operation:'test',tool:'__proto__'},...['url','sql','args_str','headless'].map(key=>({...envelope('aidiy_sqlite').data,[key]:'bad'}))]){
+ const {bridge,calls}=setup('aidiy_sqlite_control',fixtures.aidiy_sqlite_control);
+ for(const data of [{operation:'test',tool:'../bad'},{operation:'test',tool:'__proto__'},...['url','sql','args_str','headless'].map(key=>({...envelope('aidiy_sqlite_control').data,[key]:'bad'}))]){
   await assert.rejects(bridge({token:'fixture.jwt',data}),e=>e.status===400);
  }
  assert.equal(calls.length,0);
 });
 test('期限切れ・中止・同時実行を扱い、次の試験でロックを解放する',async()=>{
- const id='aidiy_sqlite';const {bridge}=setup(id,{authExpired:true});assert.equal((await bridge(envelope(id))).authExpired,true);
+ const id='aidiy_sqlite_control';const {bridge}=setup(id,{authExpired:true});assert.equal((await bridge(envelope(id))).authExpired,true);
  let release;const pending=createToolsRepresentativeBridge({reader,requestFn:()=>new Promise(resolve=>release=resolve),timeoutMs:1000});
  const controller=new AbortController();const first=pending(envelope(id),{signal:controller.signal});
  await new Promise(resolve=>setImmediate(resolve));

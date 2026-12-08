@@ -27,6 +27,7 @@ Antigravity / OpenCode / Codex / Grok / Muse Code / VS Code 各クライアン�
 
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -45,7 +46,9 @@ if sys.platform == "win32":
 # 設定
 # ============================================================
 THIS_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(THIS_DIR))
 sys.path.insert(0, str(THIS_DIR.parent / "scripts"))
+from db_mcp_names import DB_MCP_RENAMES, migrated_db_endpoint
 from _runtime_requirements import python_requirement
 from _cli_mcp_settings import MUSE_MCP_KEYS, get_grok_config_path, get_muse_config_path, mcp_section_key
 PROJECT_ROOT = THIS_DIR.parent
@@ -275,13 +278,26 @@ def upsert_json_mcp_servers(
         servers = data.get(top_key)
         if not isinstance(servers, dict):
             servers = {}
+        written_names = {name for name, _ in entries}
+        for old, new in DB_MCP_RENAMES.items():
+            if new not in written_names:
+                continue
+            previous = servers.pop(old, None)
+            if new not in servers and isinstance(previous, dict) and any(
+                migrated_db_endpoint(previous.get(key), old, new)
+                for key in ("url", "serverUrl", "httpUrl")
+            ):
+                servers[new] = previous
         for server_name, server_config in entries:
             current = servers.get(server_name)
             if isinstance(current, dict):
                 merged = dict(current)
                 for key in remove_keys:
                     merged.pop(key, None)
+                enabled = merged.get("enabled")
                 merged.update(server_config)
+                if server_name in DB_MCP_RENAMES.values() and enabled is False:
+                    merged["enabled"] = False
                 servers[server_name] = merged
             else:
                 servers[server_name] = dict(server_config)
@@ -602,6 +618,43 @@ def ensure_python_module_attribute(
     return False
 
 
+def migrate_toml_db_mcp_names(path: Path, names: set[str]) -> bool:
+    if not path.is_file():
+        return True
+    try:
+        content = path.read_text(encoding="utf-8-sig")
+        if tomllib is None:
+            return True  # セットアップ本体は Python 3.11 以上を要求する。
+        servers = tomllib.loads(content).get("mcp_servers", {})
+        updated = content
+        for old, new in DB_MCP_RENAMES.items():
+            if new not in names or old not in servers:
+                continue
+            previous = servers[old]
+            old_url = previous.get("url") if isinstance(previous, dict) else None
+            new_url = migrated_db_endpoint(old_url, old, new)
+            if new not in servers and new_url:
+                # 既存の無効化やヘッダー設定を、ローカルの新名称へ移す。
+                updated = re.sub(rf"(?m)^(\s*\[\[?mcp_servers\.){old}(?=[.\]])",
+                                 rf"\g<1>{new}", updated)
+                # URL の引用形式に依存しないよう、対象テーブル内だけ書き換える。
+                header = rf"(\[mcp_servers\.{new}\][^\n]*\n)([\s\S]*?)(?=^\s*\[|\Z)"
+                updated = re.sub(header, lambda m: m[1] + re.sub(
+                    r"(?m)^\s*url\s*=.*$", f'url = "{new_url}"', m[2], count=1),
+                    updated, count=1, flags=re.M)
+            else:
+                headers = re.findall(rf"(?m)^\s*(\[mcp_servers\.{old}(?:\.[^\]]+)?\])[^\n]*", updated)
+                for header in headers:
+                    updated = remove_toml_table(updated, header)
+        if updated != content:
+            tomllib.loads(updated)
+            path.write_text(updated, encoding="utf-8")
+        return True
+    except (AttributeError, OSError, TypeError, ValueError) as exc:
+        print_error(f"MCP設定の名称更新エラー: {path} ({exc})")
+        return False
+
+
 def upsert_codex_backend_tools_config(module: dict) -> bool:
     """Codex CLI へ Streamable HTTP の /mcp 接続を登録する。"""
     config_path = Path.home() / ".codex" / "config.toml"
@@ -620,6 +673,8 @@ def upsert_codex_backend_tools_config(module: dict) -> bool:
             existing = tomllib.loads(config_path.read_text(encoding="utf-8-sig"))
             server = existing.get("mcp_servers", {}).get(server_name, {})
             if isinstance(server, dict) and server.get("url") == mcp_url:
+                if server_name in DB_MCP_RENAMES.values() and server.get("enabled") is False:
+                    body_lines.append("enabled = false")
                 env_headers = server.get("env_http_headers")
                 if isinstance(env_headers, dict) and all(isinstance(value, str) for value in env_headers.values()):
                     if env_headers:
@@ -659,6 +714,14 @@ def upsert_grok_backend_tools_config(module: dict) -> bool:
         'type = "sse"',
         "enabled = true",
     ]
+    if server_name in DB_MCP_RENAMES.values() and tomllib is not None and config_path.is_file():
+        try:
+            existing = tomllib.loads(config_path.read_text(encoding="utf-8-sig"))
+            server = existing.get("mcp_servers", {}).get(server_name, {})
+            if server.get("url") == sse_url and server.get("enabled") is False:
+                body_lines[-1] = "enabled = false"
+        except (AttributeError, OSError, ValueError):
+            pass
     if not upsert_toml_table(config_path, table_header, body_lines):
         return False
     return True
@@ -679,8 +742,8 @@ MCP_MODULES = [
         # 同一プロセスで追加公開するサーバー（uv sync は不要、設定書き込みのみ）
         "extra_servers": [
             {"server_name": "aidiy_desktop_capture",   "sse_url": "http://127.0.0.1:8095/aidiy_desktop_capture/sse"},
-            {"server_name": "aidiy_sqlite",            "sse_url": "http://127.0.0.1:8095/aidiy_sqlite/sse"},
-            {"server_name": "aidiy_postgres",          "sse_url": "http://127.0.0.1:8095/aidiy_postgres/sse"},
+            {"server_name": "aidiy_sqlite_control",            "sse_url": "http://127.0.0.1:8095/aidiy_sqlite_control/sse"},
+            {"server_name": "aidiy_postgres_control",          "sse_url": "http://127.0.0.1:8095/aidiy_postgres_control/sse"},
             {"server_name": "aidiy_logs",              "sse_url": "http://127.0.0.1:8095/aidiy_logs/sse"},
             {"server_name": "aidiy_code_check",        "sse_url": "http://127.0.0.1:8095/aidiy_code_check/sse"},
             {"server_name": "aidiy_decisions_check",   "sse_url": "http://127.0.0.1:8095/aidiy_decisions_check/sse"},
@@ -946,6 +1009,7 @@ def configure_clients(module: dict | None = None) -> bool:
     codex_path = Path.home() / ".codex" / "config.toml"
     print_info(f"[Codex CLI]   {codex_path}")
     all_ok &= remove_codex_mcp_servers(CODE_CLI_MCP_EXCLUDE)
+    all_ok &= migrate_toml_db_mcp_names(codex_path, {sn for sn, _ in code_cli_servers})
     codex_written: list[str] = []
     for sn, url in code_cli_servers:
         codex_module = {**module, "server_name": sn, "sse_url": url}
@@ -959,6 +1023,7 @@ def configure_clients(module: dict | None = None) -> bool:
     # 7) Grok CLI (TOML, native SSE)
     grok_path = get_grok_config_path()
     print_info(f"[Grok CLI]    {grok_path}")
+    all_ok &= migrate_toml_db_mcp_names(grok_path, {sn for sn, _ in servers})
     grok_written: list[str] = []
     for sn, url in servers:
         grok_module = {**module, "server_name": sn, "sse_url": url}

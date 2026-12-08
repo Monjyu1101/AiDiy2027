@@ -14,6 +14,7 @@ from threading import RLock
 import httpx
 from fastapi import HTTPException, Request
 from starlette.responses import JSONResponse
+from db_mcp_names import migrate_enabled
 from tools_proc.tools_settings import CONFIG_PATH, CHOICES, load_tools_settings
 
 logger = logging.getLogger(__name__)
@@ -41,7 +42,7 @@ class ToolsManagement:
             self.defaults = load_tools_settings(self.path)
             try:
                 data = json.loads(self.path.read_text(encoding="utf-8-sig"))
-                enabled = data.get("enabled", {}) if isinstance(data, dict) else {}
+                enabled = migrate_enabled(data.get("enabled")) if isinstance(data, dict) else {}
                 self.enabled = {k: v for k, v in enabled.items() if k in self.availability and type(v) is bool} if isinstance(enabled, dict) else {}
             except (OSError, ValueError):
                 self.enabled = {}
@@ -107,8 +108,7 @@ class ToolsManagement:
             except (OSError, ValueError):
                 raise HTTPException(409, "既存設定を読めません。修復後に保存してください。") from None
             if action == "enabled":
-                old = current.get("enabled", {})
-                current["enabled"] = {**(old if isinstance(old, dict) else {}), **patch}
+                current["enabled"] = {**migrate_enabled(current.get("enabled")), **patch}
             else:
                 for name, fields in patch.items():
                     old = current.get(name, {})
