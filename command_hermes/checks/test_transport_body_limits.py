@@ -123,7 +123,6 @@ class TransportConfigurationTests(unittest.TestCase):
                 self.assertEqual(evaluate(value,{'_WS_MAX_MESSAGE_BYTES':CAP}),CAP)
 
     def test_higher_and_semantic_limits_are_not_lowered(self):
-        self.assertEqual(constant('hermes_cli/web_server.py','_DESKTOP_ATTACHMENT_WS_MAX_BYTES'),384*1024*1024)
         self.assertEqual(constant('gateway/hosted_rooms.py','MAX_GATEWAY_EVENT_BYTES'),16*1024*1024)
         self.assertEqual(constant('gateway/platforms/api_server.py','MAX_NORMALIZED_TEXT_LENGTH'),65536)
         self.assertEqual(constant('gateway/control_socket.py','_MAX_UNIX_PATH'),100)

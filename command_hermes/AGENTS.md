@@ -24,7 +24,9 @@ AI エージェントは、本書に個別手順や一時的な作業メモを�
 
 `command_hermes` は AiDiy に統合された on-demand のコードエージェント CLI **AiDiy Hermes（AiDiy_hermes）** です。
 自己紹介・利用者向け表示にはこの製品名、実行コマンドには `aidiy_hermes` を使います。上流由来のモジュール名・スキルID・環境変数と製品名を区別します。
-upstream の `hermes-agent` 0.21 系を取り込み、AiDiy 固有のレイヤだけを重ねています。
+upstream の `hermes-agent` 0.21 系を取り込み、AiDiy の CLI に必要な範囲を同梱しています。
+upstream の Web ダッシュボード／Electron デスクトップ起動（`dashboard`、`serve`、`desktop`、`gui`）と専用 API は同梱しません。
+`hermes_main.py mcp serve` は別機能の stdio MCP なので引き続き使えます。
 
 - 常駐 HTTP サーバーではない。
 - 実行名は `aidiy_hermes`。
@@ -88,7 +90,7 @@ upstream のレイアウトを次の 3 点だけ読み替えています。
 | `base/` | upstream ルートモジュール。`utils`、`toolsets`、`run_agent`、`hermes_constants` など |
 | `hermes_cli/` | slash command、CLI mixin、設定、認証、TUI 補助 |
 | `tools/` | file / terminal / web / media / planning / process / MCP |
-| `gateway/`、`tui_gateway/`、`cron/`、`acp_adapter/` | upstream 互換。AiDiy では常駐させない |
+| `gateway/`、`tui_gateway/`、`cron/`、`acp_adapter/` | CLI／ツールが参照する共有コードと任意の管理機能。AiDiy では常駐させない |
 | `plugins/`、`providers/` | plugin 拡張、provider 基底 |
 | `skills/`、`optional-skills/` | skill 資産 |
 | `optional-mcps/` | MCP サーバーカタログ（65 件の manifest、既定は無効）。`hermes_cli/mcp_catalog.py` が実行時に読む |
@@ -142,6 +144,9 @@ Hermes 自身の `/model` ピッカーは、前述の Hermes 専用一覧を読�
 `ui-tui/`、`web/`、`website/`、`evals/`、`tests/`、`mcp-research-data/`、`datagen-config-examples/`、
 `docker/`、`nix/` は upstream から同梱しません（いずれも実行時に参照されません）。AiDiy 固有の回帰検証は `checks/` に置きます。
 upstream ルートの `setup.py` は wheel ビルド用のガードなので `base/` へは置きません。
+同梱しない Web/デスクトップ専用モジュールと upstream 評価スクリプトは
+`_verify.py` の `EXCLUDED_UPSTREAM_PATHS` を参照してください。プロファイルのモデル更新は
+`hermes_cli/profile_model.py` で共有し、Web サーバーを import しません。
 
 ### バンドル資産の実行時配置
 

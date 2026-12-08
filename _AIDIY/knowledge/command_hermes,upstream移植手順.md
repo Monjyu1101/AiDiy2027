@@ -56,7 +56,7 @@ findstr /S /N /C:"AiDiy" /C:"aidiy" *.py
 表示名・スキル説明も AiDiy Hermes に揃えているため、該当ファイルは広範囲にあります。
 実装上の主要な再適用箇所は `_verify.py` の `AIDIY_LAYER` 定数、表記統一は下記「製品名と自己認識」で確認します。
 
-### Step 3. upstream を丸ごと展開
+### Step 3. upstream の CLI 向けファイルを展開
 
 `.venv` と AiDiy 専用ファイル（下表）だけ残し、それ以外を削除してから upstream をコピーします。
 
@@ -69,6 +69,12 @@ findstr /S /N /C:"AiDiy" /C:"aidiy" *.py
 
 **upstream からコピーしないもの**（実行時に参照されないことを確認済み）: `ui-tui/`、`web/`、`website/`、`evals/`、`tests/`、
 `tests-js/`、`docker/`、`nix/`、`docs/`、`contributors/`、`mcp-research-data/`、`datagen-config-examples/`、`apps/`
+
+上記ディレクトリ内でも `_verify.py` の `EXCLUDED_UPSTREAM_PATHS` にあるパスは取り込みません。
+Web ダッシュボードと Electron デスクトップの起動コマンド／専用 API、および upstream の評価用スクリプトが対象です。
+管理入口の `auth`、`model`、`doctor`、`mcp serve` と、CLI で使う共有ツールは残します。
+プロファイルのモデル保存は専用 Web API ではなく `hermes_cli/profile_model.py` を参照させます。
+新版で参照が増えた場合は、除外を増やす前に CLI からの実行経路を確認します。
 
 upstream ルートの `setup.py` は wheel ビルド用ガードです。`base/` に置くと `import setup` を汚すので除外します。
 
@@ -94,7 +100,7 @@ cd command_hermes
 
 `_verify.py` が見るもの:
 
-1. upstream との**網羅性**（ディレクトリごとのファイル差分、upstream 側の新規トップレベルディレクトリ検知）
+1. upstream との**網羅性**（CLI 対象パスのファイル差分、upstream 側の新規トップレベルディレクトリ検知）
 2. **AiDiy レイヤ**の再適用漏れ（ファイルごとの目印文字列）
 3. `core/` `tools/` `hermes_cli/` `base/` の**全モジュール import**
 4. **ランタイム資産**（スキル件数、MCP カタログ件数、AiDiy MCP 件数、シェル検出、terminal / read_file 疎通）

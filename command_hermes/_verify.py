@@ -62,6 +62,35 @@ EXCLUDED_DIRS = {
     "docs", "contributors", "mcp-research-data", "datagen-config-examples",
     "apps", ".github",
 }
+# 同梱しない Web/デスクトップ面と upstream の評価用ツール。
+# ディレクトリ指定は配下を除外し、それ以外の未移植は引き続き検出する。
+EXCLUDED_UPSTREAM_PATHS = {
+    "hermes_cli/web_server.py",
+    "hermes_cli/web_git.py",
+    "hermes_cli/web_deps.py",
+    "hermes_cli/web_models.py",
+    "hermes_cli/web_routers",
+    "hermes_cli/dashboard_register.py",
+    "hermes_cli/memory_oauth.py",
+    "hermes_cli/pty_bridge.py",
+    "hermes_cli/win_pty_bridge.py",
+    "hermes_cli/pty_session.py",
+    "hermes_cli/subcommands/dashboard.py",
+    "hermes_cli/subcommands/gui.py",
+    "plugins/kanban/dashboard",
+    "scripts/benchmark_browser_eval.py",
+    "scripts/LIVETEST_README.md",
+    "scripts/analyze_livetest.py",
+    "scripts/tool_search_livetest.py",
+    "scripts/tool_search_livetest2.py",
+    "scripts/tool_search_livetest_ue.py",
+    "scripts/tool_search_livetest_ue_disc.py",
+    "scripts/tool_search_livetest_ue_hard.py",
+    "scripts/toolperf_abeval",
+    "scripts/capture-cage-terminal.sh",
+    "scripts/profile-tui.py",
+}
+
 # upstream ルート直下の .py で base/ へ置かないもの（wheel ビルド用ガード）
 EXCLUDED_ROOT_PY = {"cli.py", "setup.py"}
 
@@ -118,6 +147,7 @@ AIDIY_OWNED = [
     "_setup.py", "_start.py", "_cleanup.py", "_verify.py",
     "hermes_main.py", "aidiy_hermes_exec.bat", "aidiy_hermes_logo.txt",
     "AGENTS.md", "NOTICE.md", "pyproject.toml", "base/__init__.py",
+    "hermes_cli/profile_model.py",
 ]
 
 
@@ -189,7 +219,14 @@ def check_coverage(upstream: Path) -> None:
     head(f"1. upstream との網羅性  ({upstream.name})")
 
     for up_name, ch_name in MIRRORED_DIRS:
-        u = _rel_files(upstream / up_name)
+        u = {
+            name for name in _rel_files(upstream / up_name)
+            if not any(
+                f"{up_name}/{name}" == excluded
+                or f"{up_name}/{name}".startswith(excluded + "/")
+                for excluded in EXCLUDED_UPSTREAM_PATHS
+            )
+        }
         c = _rel_files(THIS_DIR / ch_name)
         if not u:
             info(f"{up_name}: upstream に存在しない（スキップ）")
@@ -259,7 +296,7 @@ def check_aidiy_layer() -> None:
 # ============================================================
 
 # POSIX 専用など、Windows で import できなくて正常なもの
-IMPORT_ALLOWED_FAILURES = {"hermes_cli.pty_bridge"}
+IMPORT_ALLOWED_FAILURES = set()
 
 
 def check_imports() -> None:
