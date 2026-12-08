@@ -1,5 +1,7 @@
 # command_codex の実装方針
 
+本家更新時は [再移植の進め方](再移植の進め方.md) と [再移植パッチ例](再移植パッチ例/README.md) を参照してください。
+
 ## 位置づけ
 
 `command_codex` は AiDiy のオンデマンド Code CLI `aidiy_codex` です。
@@ -95,7 +97,7 @@ Hermes / Pi と同じく、AI コア（Code）・AIタスク・入力予測・Na
 AiDiy 独自部分（`_compile.py`、`aidiy/`）の利用条件は [リポジトリルートの LICENSE](../LICENSE) に従います。両者を混同してライセンス表示を一括置換しません。
 `aidiy_codex` のアイコンは Codex の公式ロゴを使わず、OpenAI による承認・提携を示すものではありません（[LICENSE_ICONS.md](../frontend_diag/static/LICENSE_ICONS.md)）。
 
-AiDiy が upstream に加えた変更の一覧と、最新版へ移し替える手順・注意点は [変更点と最新版再移行要点.md](変更点と最新版再移行要点.md) にまとめます（Apache-2.0 第4条の変更表示を兼ねる）。`codex-rs/` を変更したら、同じ作業で一覧も更新してください。
+AiDiy が upstream に加えた変更の一覧と移植履歴は [変更点と最新版再移行要点.md](変更点と最新版再移行要点.md) にまとめます（Apache-2.0 第4条の変更表示を兼ねる）。`codex-rs/` を変更したら、同じ作業で一覧も更新してください。
 
 upstream リポジトリの `codex-rs/` 以外（npm パッケージ、SDK、ドキュメント、CI 設定など）は同梱しません。
 upstream の寄稿規則、GitHub 運用、リリース手順は AiDiy の運用ルールではありません。upstream 更新時も、それらを無条件に復活させず、`codex-rs/` の差し替えと `.cargo/config.toml` の移設、版 `0.169.0` の固定（`cargo update --workspace --offline` で `Cargo.lock` も合わせる）、送る版番号の外出し（`aidiy_settings.rs` と呼び出し2か所）、Chat Completions / Anthropic の接続（`WireApi` の追加、`codex-api` の2モジュール、`core/src/client.rs` の切り替え）、区分ごとの接続（`model-provider-info` の `aidiy_sections.rs`）と `AiDiy:` コメントの箇所、AiDiy の入口とナレッジを維持してください。

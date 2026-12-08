@@ -1,0 +1,2 @@
+# A unified diff puts one context marker before the source indentation.
+*.patch text eol=lf whitespace=-space-before-tab

@@ -1,0 +1,174 @@
+diff --git a/command_hermes/core/agent_runtime_helpers.py b/command_hermes/core/agent_runtime_helpers.py
+index 899429d0113d68af45fa04ee8519f3b21dfe510b..1f05370849e50207ba00ffc152365c0aefd4dfcc 100644
+--- a/command_hermes/core/agent_runtime_helpers.py
++++ b/command_hermes/core/agent_runtime_helpers.py
+@@ -5190,36 +5190,12 @@ def extract_api_error_context(error: Exception) -> Dict[str, Any]:
+         if raw_message:
+             context["message"] = raw_message[:500]
+
+-    if "reset_at" not in context:
+-        message = context.get("message") or ""
+-        if isinstance(message, str):
+-            delay_match = re.search(r"quotaResetDelay[:\s\"]+(\d+(?:\.\d+)?)(ms|s)", message, re.IGNORECASE)
+-            if delay_match:
+-                value = float(delay_match.group(1))
+-                seconds = value / 1000.0 if delay_match.group(2).lower() == "ms" else value
+-                context["reset_at"] = time.time() + seconds
+-            else:
+-                resets_in_match = re.search(
+-                    r"resets?\s+in\s+"
+-                    r"(?:(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|hour|hours)\b\s*)?"
+-                    r"(?:(\d+(?:\.\d+)?)\s*(?:m|min|mins|minute|minutes)\b\s*)?"
+-                    r"(?:(\d+(?:\.\d+)?)\s*(?:s|sec|secs|second|seconds)\b)?",
+-                    message,
+-                    re.IGNORECASE,
+-                )
+-                if resets_in_match and any(resets_in_match.groups()):
+-                    hours = float(resets_in_match.group(1) or 0)
+-                    minutes = float(resets_in_match.group(2) or 0)
+-                    seconds = float(resets_in_match.group(3) or 0)
+-                    context["reset_at"] = time.time() + (hours * 3600) + (minutes * 60) + seconds
+-                else:
+-                    sec_match = re.search(
+-                        r"retry\s+(?:after\s+)?(\d+(?:\.\d+)?)\s*(?:sec|secs|seconds|s\b)",
+-                        message,
+-                        re.IGNORECASE,
+-                    )
+-                    if sec_match:
+-                        context["reset_at"] = time.time() + float(sec_match.group(1))
++    if "reset_at" not in context and isinstance(message := context.get("message"), str):
++        from agent.retry_utils import reset_delay_from_message
++
++        seconds = reset_delay_from_message(message)
++        if seconds is not None:
++            context["reset_at"] = time.time() + seconds
+
+     return context
+
+diff --git a/command_hermes/core/credential_pool.py b/command_hermes/core/credential_pool.py
+index a19acb611966339fda589c727c31c6db11490dba..e558781f6587be245585960c773ba68cc104ce71 100644
+--- a/command_hermes/core/credential_pool.py
++++ b/command_hermes/core/credential_pool.py
+@@ -8,7 +8,6 @@ import random
+ import threading
+ import time
+ import uuid
+-import re
+ from dataclasses import dataclass, fields, replace
+ from datetime import datetime, timezone
+ from pathlib import Path
+@@ -16,6 +15,7 @@ from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
+
+ from hermes_constants import OPENROUTER_BASE_URL
+ from hermes_cli.config import load_env
++from agent.retry_utils import reset_delay_from_message
+ from agent.secret_scope import get_secret as _get_secret
+ from agent.credential_persistence import (
+     fingerprint_secret_value,
+@@ -399,29 +399,6 @@ def _parse_absolute_timestamp(value: Any) -> Optional[float]:
+     return None
+
+
+-def _extract_retry_delay_seconds(message: str) -> Optional[float]:
+-    if not message:
+-        return None
+-    delay_match = re.search(r"quotaResetDelay[:\s\"]+(\d+(?:\.\d+)?)(ms|s)", message, re.IGNORECASE)
+-    if delay_match:
+-        value = float(delay_match.group(1))
+-        return value / 1000.0 if delay_match.group(2).lower() == "ms" else value
+-    sec_match = re.search(r"retry\s+(?:after\s+)?(\d+(?:\.\d+)?)\s*(?:sec|secs|seconds|s\b)", message, re.IGNORECASE)
+-    if sec_match:
+-        return float(sec_match.group(1))
+-    # "Resets in 4hr 5min" format used by OpenCode Go weekly usage limits
+-    hr_min_match = re.search(r"resets?\s+in\s+(\d+)\s*hr\s+(\d+)\s*min", message, re.IGNORECASE)
+-    if hr_min_match:
+-        return int(hr_min_match.group(1)) * 3600 + int(hr_min_match.group(2)) * 60
+-    hr_only_match = re.search(r"resets?\s+in\s+(\d+)\s*hr\b", message, re.IGNORECASE)
+-    if hr_only_match:
+-        return int(hr_only_match.group(1)) * 3600
+-    min_only_match = re.search(r"resets?\s+in\s+(\d+)\s*min\b", message, re.IGNORECASE)
+-    if min_only_match:
+-        return int(min_only_match.group(1)) * 60
+-    return None
+-
+-
+ def _normalize_error_context(error_context: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+     if not isinstance(error_context, dict):
+         return {}
+@@ -439,7 +416,7 @@ def _normalize_error_context(error_context: Optional[Dict[str, Any]]) -> Dict[st
+     )
+     parsed_reset_at = _parse_absolute_timestamp(reset_at)
+     if parsed_reset_at is None and isinstance(message, str):
+-        retry_delay_seconds = _extract_retry_delay_seconds(message)
++        retry_delay_seconds = reset_delay_from_message(message)
+         if retry_delay_seconds is not None:
+             parsed_reset_at = time.time() + retry_delay_seconds
+     if parsed_reset_at is not None:
+diff --git a/command_hermes/core/retry_utils.py b/command_hermes/core/retry_utils.py
+index 58c6231b60069e2f9ffece4375193ed3019a96ca..0c4cc01e29a95164b52bf35d2bb34551f25406e5 100644
+--- a/command_hermes/core/retry_utils.py
++++ b/command_hermes/core/retry_utils.py
+@@ -6,6 +6,7 @@ rate-limited provider concurrently.
+ """
+
+ import random
++import re
+ import threading
+ import time
+ from datetime import datetime, timezone
+@@ -87,6 +88,55 @@ def parse_retry_after_seconds(value_or_headers: Any) -> Optional[float]:
+     return max(0.0, (when - datetime.now(timezone.utc)).total_seconds())
+
+
++# Free-text "reset" grammars providers put in error bodies, tried in order. One table so the
++# conversation loop's error context and the credential pool's cooldown agree on the same wait.
++_QUOTA_RESET_DELAY_RE = re.compile(r"quotaResetDelay[:\s\"]+(\d+(?:\.\d+)?)(ms|s)", re.IGNORECASE)
++# "Resets in 4hr 5min" (weekly usage limits), "resets in 2 hours 5 minutes", "resets in 30s";
++# proxies word the same window "(reset after 2m)" (#42167).
++_RESETS_IN_RE = re.compile(
++    r"resets?\s+(?:in|after)\s+"
++    r"(?:(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|hour|hours)\b\s*)?"
++    r"(?:(\d+(?:\.\d+)?)\s*(?:m|min|mins|minute|minutes)\b\s*)?"
++    r"(?:(\d+(?:\.\d+)?)\s*(?:s|sec|secs|second|seconds)\b)?", re.IGNORECASE,
++)
++_RETRY_AFTER_SECONDS_RE = re.compile(r"retry\s+(?:after\s+)?(\d+(?:\.\d+)?)\s*(?:sec|secs|seconds|s\b)", re.IGNORECASE)
++# The plan usage-limit body field as it appears once stringified: ``'resets_in_seconds': 30995``.
++_RESETS_IN_SECONDS_FIELD_RE = re.compile(r"""\bresets_in_seconds['"]?\s*:\s*['"]?(\d+(?:\.\d+)?)\b""", re.IGNORECASE)
++
++
++def _quota_reset_seconds(m: re.Match[str]) -> float:
++    value = float(m.group(1))
++    return value / 1000.0 if m.group(2).lower() == "ms" else value
++
++
++def _resets_in_seconds(m: re.Match[str]) -> Optional[float]:
++    if not any(m.groups()):  # "resets in" with no unit-bearing number: not this grammar
++        return None
++    return float(m.group(1) or 0) * 3600 + float(m.group(2) or 0) * 60 + float(m.group(3) or 0)
++
++
++# An explicit "retry after N s" wins over "resets in ..." (the credential pool's precedence):
++# a body carrying both describes a short throttle inside a long quota window, and the
++# shorter explicit wait is the one the provider actually asks for.
++RETRY_DELAY_PATTERNS = (
++    (_QUOTA_RESET_DELAY_RE, _quota_reset_seconds),
++    (_RETRY_AFTER_SECONDS_RE, lambda m: float(m.group(1))),
++    (_RESETS_IN_SECONDS_FIELD_RE, lambda m: float(m.group(1))),
++    (_RESETS_IN_RE, _resets_in_seconds),
++)
++
++
++def reset_delay_from_message(message: str) -> Optional[float]:
++    """Seconds-until-reset parsed from free-text provider error messages, or None."""
++    if not message:
++        return None
++    for pattern, to_seconds in RETRY_DELAY_PATTERNS:
++        for match in pattern.finditer(message):
++            if (seconds := to_seconds(match)) is not None:
++                return seconds
++    return None
++
++
+ def jittered_backoff(
+     attempt: int,
+     *,

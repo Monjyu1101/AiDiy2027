@@ -178,9 +178,7 @@ AiDiy の検索・日本語カーソル・共有認証・読み取り専用・�
 
 ## upstream 更新時の注意
 
-- 新しい版を取り込んだら、`command_pi/aidiy/` と `_setup.py` / `_cleanup.py` を残し、ロゴの変更（上記3ファイル）を移植する。
-- test フォルダを削除する場合は、`package.json` の workspaces と `package-lock.json` からワークスペース登録（例: `packages/chord/test/examples/...`）も外す。外さないと `npm ci` が失敗する。
-- Pi の拡張 API（`pi.registerProvider` / `pi.registerMcpServer` / `model_select`）、Codex / Grok OAuth のクライアント ID、`main(args, { extensionFactories })` の形が変わっていないか確認する。
+今後の再移植は [再移植の進め方.md](../../command_pi/再移植の進め方.md) と [再移植パッチ例](../../command_pi/再移植パッチ例/README.md) を参照してください。このページには選択取り込みの記録と AiDiy 連携方法を残します。
 
 ## フッターと切替通知のモデル表示
 

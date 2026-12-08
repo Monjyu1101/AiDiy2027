@@ -4,6 +4,8 @@
 
 対象は `claude_cli`、`antigravity_cli`、`agy_cli`、`codex_cli`、`copilot_cli`、`opencode_cli`、`grok_cli`、`muse_cli`。`same` は子のモデル指定を省略し、`openai/gpt-6-luna` のような階層付きモデルIDは保持する。`codex_cli` は通常の `codex` を起動し、`aidiy_codex` には委譲しない。
 
+実行経路を新しい本家版へ移す場合は、[各 CLI の再移植の参照先](./_index.md#再移植の参照先) を参照してください。
+
 ## 共通の実行経路
 
 `backend_tools/tools_proc/harness_cli.py` が JSON 要求を受け、既存 CodeAI を呼び出す。HTTP サーバーや DB は起動しない。要求は `provider` / `model` / `project` / `prompt` / `mode`、応答は JSONL の `progress` と `result`。

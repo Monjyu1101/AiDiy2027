@@ -93,12 +93,14 @@ Toolsが利用できる場合の作業中の音声案内は [MCP活用手順](./
 
 ## 迷ったときの入口
 
+Pi・Hermes・Codex の土台更新や独自機能の再移植は、下の [再移植の参照先](#再移植の参照先) を参照してください。
+
 セルフテストの冊子選びは上の「セルフテスト資料の使い方」に集約しています。以下は実装・運用ナレッジへの案内です。
 
 | 症状・依頼 | 最初に見るファイル |
 |-----------|------------------|
 | aidiy_pi の導入・モデル・OAuth・MCP・Code / Navi / Channels 連携 | [`command_pi,AiDiy連携.md`](./command_pi,AiDiy連携.md) |
-| aidiy_codex のコンパイル・区分別接続・設定 JSON、同梱 Codex の upstream 最新版への再移行 | [`command_codex/AGENTS.md`](../../command_codex/AGENTS.md)、[`変更点と最新版再移行要点.md`](../../command_codex/変更点と最新版再移行要点.md) |
+| aidiy_codex のコンパイル・区分別接続・設定 JSON、同梱 Codex の変更記録 | [`command_codex/AGENTS.md`](../../command_codex/AGENTS.md)、[`変更点と最新版再移行要点.md`](../../command_codex/変更点と最新版再移行要点.md) |
 | aidiy_memo の単体起動・保存先・画像・期限・プロジェクト切替・ゴミ箱 | [`frontend_diag,環境診断運用.md`](./frontend_diag,環境診断運用.md#aidiy_memo付箋メモ) |
 | Electronのタイトルバー開閉標準、0.5秒長押し移動、表示開始ズーム | [`共通,Electronウィンドウ基本方針.md`](./共通,Electronウィンドウ基本方針.md) |
 | 今後の改善提案を比較し、採用条件を検討する | [`共通,明日のために,改善提案.md`](./共通,明日のために,改善提案.md) |
@@ -115,7 +117,6 @@ Toolsが利用できる場合の作業中の音声案内は [MCP活用手順](./
 | AIタスク（要求分解・明細DAG・実行開始条件）、AIチーム（依頼・経験・作業ループ・自動会話）の仕様 | `backend_taskteam/AGENTS.md`（構成・仕様の入口。実行記録と繰り返し監視の HowTo は次項） |
 | AIタスクの実行済み記録が空になる、間隔実行が1回のエラーで止まる、実行監視タスクを作る | [`backend_taskteam,AIタスクの実行記録と繰り返し監視.md`](./backend_taskteam,AIタスクの実行記録と繰り返し監視.md) |
 | aidiy_hermes で MCP が `failed` / ツール未認識 | [`command_hermes,backend_tools,MCP_SSE接続.md`](./command_hermes,backend_tools,MCP_SSE接続.md) |
-| upstream hermes-agent の新版を command_hermes へ取り込む、移植後に起動しない | [`command_hermes,upstream移植手順.md`](./command_hermes,upstream移植手順.md) |
 | Windows ネイティブで terminal / file 操作が落ちる、OS 分岐を入れたい | [`command_hermes,Windows対応規則.md`](./command_hermes,Windows対応規則.md) |
 | hermes を MCP サーバーとして Code CLI から使う | [`command_hermes,MCP_サーバー起動.md`](./command_hermes,MCP_サーバー起動.md) |
 | プロジェクト別に Chat / Code の会話履歴を分析する | [`共通,会話履歴のプロジェクト識別.md`](./共通,会話履歴のプロジェクト識別.md) |
@@ -266,6 +267,18 @@ Toolsが利用できる場合の作業中の音声案内は [MCP活用手順](./
 
 ## Code CLI
 
+### 再移植の参照先
+
+手順の正本とパッチ例は各 CLI フォルダです。ナレッジには運用・採否・検証の記録を残し、再移植手順は重ねて記載しません。
+
+| CLI | 手順とパッチ例 |
+|---|---|
+| Pi | [再移植の進め方.md](../../command_pi/再移植の進め方.md) と [再移植パッチ例](../../command_pi/再移植パッチ例/README.md) |
+| Hermes | [再移植の進め方.md](../../command_hermes/再移植の進め方.md) と [再移植パッチ例](../../command_hermes/再移植パッチ例/README.md) |
+| Codex | [再移植の進め方.md](../../command_codex/再移植の進め方.md) と [再移植パッチ例](../../command_codex/再移植パッチ例/README.md) |
+
+### CLI の運用・設定
+
 - [Hermes / Pi / Codex のメタハーネス](./command_hermes,command_pi,command_codex,メタハーネス.md) — CLI 委譲、YOLO / read-only の継承、進捗表示と確認方法。
 
 | 目的 | 参照ファイル |
@@ -275,7 +288,6 @@ Toolsが利用できる場合の作業中の音声案内は [MCP活用手順](./
 | aidiy_hermes の MCP SSE 接続を修復・確認する | [`command_hermes,backend_tools,MCP_SSE接続.md`](./command_hermes,backend_tools,MCP_SSE接続.md) |
 | Code CLI のプロンプト整形責務を確認する | [`backend_server,CodeCLIプロンプト整形.md`](./backend_server,CodeCLIプロンプト整形.md) |
 | CLI 出力の ANSI 制御コードを除去する | [`backend_server,command_hermes,frontend_avatar,CodeCLI表示ANSI制御コード対処.md`](./backend_server,command_hermes,frontend_avatar,CodeCLI表示ANSI制御コード対処.md) |
-| upstream hermes-agent の新版へ移植する | [`command_hermes,upstream移植手順.md`](./command_hermes,upstream移植手順.md) |
 | Hermes CLI の TUI を調整する | [`command_hermes,TUI調整手順.md`](./command_hermes,TUI調整手順.md) |
 | aidiy_pi（command_pi）のモデル一覧・キー・OAuth・MCP・setup・アイコンを確認する | [`command_pi,AiDiy連携.md`](./command_pi,AiDiy連携.md) |
 | Hermes CLI の Provider 一覧・選択ロジックを確認する | [`command_hermes,Provider一覧と選択ロジック.md`](./command_hermes,Provider一覧と選択ロジック.md) |

@@ -1,0 +1,299 @@
+diff --git a/command_codex/codex-rs/tui/src/bottom_pane/chat_composer.rs b/command_codex/codex-rs/tui/src/bottom_pane/chat_composer.rs
+index 182f5219e30fd3c5c5ec776a825e2e893d2db9e3..018583e463bbada41968fe3cadf1822a841dda03 100644
+--- a/command_codex/codex-rs/tui/src/bottom_pane/chat_composer.rs
++++ b/command_codex/codex-rs/tui/src/bottom_pane/chat_composer.rs
+@@ -3644,14 +3644,15 @@ impl ChatComposer {
+         {
+             return (InputResult::None, true);
+         }
+-        if self.queue_keys.is_pressed(key_event)
+-            && (self.is_task_running || self.queue_submissions || !self.is_bang_shell_command())
+-        {
+-            return self.handle_submission(self.is_task_running || self.queue_submissions);
+-        }
+-
+-        if self.submit_keys.is_pressed(key_event) {
+-            return self.handle_submission(self.queue_submissions);
++        let queue = self.queue_keys.is_pressed(key_event)
++            && (self.is_task_running || self.queue_submissions || !self.is_bang_shell_command());
++        if queue || self.submit_keys.is_pressed(key_event) {
++            // AiDiy: Only a plain Enter may be a trailing newline from a raw paste.
++            if key_event.code != KeyCode::Enter || !key_event.modifiers.is_empty() {
++                self.flush_pending_input();
++            }
++            return self
++                .handle_submission(self.queue_submissions || (queue && self.is_task_running));
+         }
+
+         if let KeyEvent {
+diff --git a/command_codex/codex-rs/tui/src/bottom_pane/chat_composer/paste_input.rs b/command_codex/codex-rs/tui/src/bottom_pane/chat_composer/paste_input.rs
+index df7cec291614955b4deb45200192cdd4ded00e81..f38315966a1156902c092aeafeb42918d2ef411c 100644
+--- a/command_codex/codex-rs/tui/src/bottom_pane/chat_composer/paste_input.rs
++++ b/command_codex/codex-rs/tui/src/bottom_pane/chat_composer/paste_input.rs
+@@ -159,7 +159,12 @@ impl ChatComposer {
+     pub(super) fn handle_paste_burst_flush(&mut self, now: Instant) -> bool {
+         match self.draft.paste_burst.flush_if_due(now) {
+             FlushResult::Paste(pasted) => {
++                // AiDiy: A redraw displays buffered text but does not end the paste's Enter window.
++                let deadline = self.draft.paste_burst.active_enter_deadline(now);
+                 self.apply_paste(pasted);
++                if let Some(deadline) = deadline {
++                    self.draft.paste_burst.preserve_window_until(deadline);
++                }
+                 true
+             }
+             FlushResult::Typed(ch) => {
+@@ -228,7 +233,8 @@ impl ChatComposer {
+         let is_blockquote = self.config.blockquote_paste_enabled
+             && !self.is_bang_shell_command()
+             && current_line.starts_with("> ")
+-            && pasted.contains('\n');
++            && pasted.contains('\n')
++            && pasted.contains(|ch: char| !matches!(ch, '\n' | '\t'));
+         let pasted = if is_blockquote {
+             let pasted = pasted
+                 .strip_suffix('\n')
+@@ -272,10 +278,15 @@ impl ChatComposer {
+     pub(super) fn handle_paste_tab(&mut self, key: KeyEvent, now: Instant) -> bool {
+         key.code == KeyCode::Tab
+             && key.modifiers.is_empty()
+-            && self.append_recent_paste_separator('\t', now)
++            && self.append_recent_paste_separator('\t', now, /*draft_handoff*/ false)
+     }
+
+-    pub(super) fn append_recent_paste_separator(&mut self, separator: char, now: Instant) -> bool {
++    pub(super) fn append_recent_paste_separator(
++        &mut self,
++        separator: char,
++        now: Instant,
++        draft_handoff: bool,
++    ) -> bool {
+         if self.draft.disable_paste_burst || !self.draft.textarea.allows_paste_burst() {
+             return false;
+         }
+@@ -289,12 +300,17 @@ impl ChatComposer {
+             return true;
+         }
+
+-        // Short non-ASCII prefixes are inserted directly, without a held first character.
+-        if self
+-            .draft
+-            .paste_burst
+-            .direct_insert_newline_should_insert(now)
+-        {
++        // AiDiy: A pasted Enter starts a new buffer, so the following Tab is indentation.
++        // A Tab by itself after redraw still uses its normal shortcut.
++        let burst = &self.draft.paste_burst;
++        let continues_paste = if draft_handoff {
++            burst.direct_insert_newline_should_insert(now)
++        } else if separator == '\n' {
++            burst.newline_should_continue_composer_paste(now)
++        } else {
++            burst.recent_plain_char_count(now) > 0
++        };
++        if continues_paste {
+             self.draft
+                 .paste_burst
+                 .begin_with_retro_grabbed(String::new(), now);
+diff --git a/command_codex/codex-rs/tui/src/bottom_pane/chat_composer/paste_tests.rs b/command_codex/codex-rs/tui/src/bottom_pane/chat_composer/paste_tests.rs
+index 8cc2a282838a073adeb96f2b1951109bbb4c2a3e..0f821ce55cf52acd147604f553aebc3e847d3971 100644
+--- a/command_codex/codex-rs/tui/src/bottom_pane/chat_composer/paste_tests.rs
++++ b/command_codex/codex-rs/tui/src/bottom_pane/chat_composer/paste_tests.rs
+@@ -28,6 +28,42 @@ fn pasting_fifo_path_keeps_it_editable() {
+     );
+ }
+
++// AiDiy: Exercise actual key dispatch; a clipboard Paste event bypasses this path.
++#[tokio::test(start_paused = true)]
++async fn raw_japanese_paste_keeps_indentation_after_redraw() {
++    let (mut composer, _rx) = new_test_composer();
++    for ch in "確認".chars() {
++        let _ = composer.handle_key_event(KeyEvent::from(KeyCode::Char(ch)));
++    }
++    assert_eq!(composer.current_text(), "確認");
++    for line in ["一行目", "二行目"] {
++        assert_eq!(
++            composer.handle_key_event(KeyEvent::from(KeyCode::Enter)).0,
++            InputResult::None
++        );
++        assert_eq!(
++            composer.handle_key_event(KeyEvent::from(KeyCode::Tab)).0,
++            InputResult::None
++        );
++        for ch in line.chars() {
++            let _ = composer.handle_key_event(KeyEvent::from(KeyCode::Char(ch)));
++        }
++        tokio::time::advance(PasteBurst::recommended_active_flush_delay()).await;
++        assert!(composer.flush_paste_burst_if_due());
++    }
++    let expected = "確認\n\t一行目\n\t二行目";
++    assert_eq!(composer.current_text(), expected);
++
++    tokio::time::advance(Duration::from_secs(1)).await;
++    assert_eq!(
++        composer.handle_key_event(KeyEvent::from(KeyCode::Enter)).0,
++        InputResult::Submitted {
++            text: expected.to_string(),
++            text_elements: Vec::new(),
++        },
++    );
++}
++
+ #[test]
+ fn paste_burst_tabs_preserve_multiline_draft() {
+     for running in [false, true] {
+diff --git a/command_codex/codex-rs/tui/src/bottom_pane/chat_composer/reconnect.rs b/command_codex/codex-rs/tui/src/bottom_pane/chat_composer/reconnect.rs
+index b81bbaee50e75dc3579d0d1d6c921ed249410997..e652864b99100fc32348de9f1d1fb0114ce59c05 100644
+--- a/command_codex/codex-rs/tui/src/bottom_pane/chat_composer/reconnect.rs
++++ b/command_codex/codex-rs/tui/src/bottom_pane/chat_composer/reconnect.rs
+@@ -3,7 +3,7 @@
+ //! Connected unavailable threads retain the empty-prompt agents shortcut.
+ //! Paste Enter handling is shared with normal submission so buffered newlines survive both paths.
+ //! In the draft-only handoff, a recent paste prefix can preserve a raw Enter as a newline.
+-//! The submit path still requires an established paste before treating Enter as a newline.
++//! Ordinary submission does not treat Enter after a lone IME commit as a pasted newline.
+ //! Recovery commands must occupy one line and be visible before the submit key expands pastes.
+ //! Offline draft edits also consume the Astra sparkle opportunity before rendering.
+
+@@ -30,32 +30,8 @@ impl ChatComposer {
+                     .next()
+                     .unwrap_or("")
+                     .starts_with('/'));
+-        !in_slash_context && self.append_paste_newline(now)
+-    }
+-
+-    fn append_paste_newline(&mut self, now: Instant) -> bool {
+-        if self.draft.disable_paste_burst {
+-            return false;
+-        }
+-        if self.draft.paste_burst.is_active()
+-            && self
+-                .draft
+-                .paste_burst
+-                .append_control_char_if_active('\n', now)
+-        {
+-            return true;
+-        }
+-        if self
+-            .draft
+-            .paste_burst
+-            .newline_should_insert_instead_of_submit(now)
+-        {
+-            self.draft.textarea.insert_str("\n");
+-            self.draft.paste_burst.extend_window(now);
+-            return true;
+-        }
+-
+-        false
++        !in_slash_context
++            && self.append_recent_paste_separator('\n', now, /*draft_handoff*/ false)
+     }
+
+     pub(crate) fn handle_restricted_key(
+@@ -76,11 +52,16 @@ impl ChatComposer {
+                 } else {
+                     // Enter cannot submit here. Preserve a possible legacy paste
+                     // newline after a directly inserted prefix, as we do for Tab.
+-                    let paste_separator = (key.code == KeyCode::Enter
+-                        && key.modifiers.is_empty()
+-                        && (self.append_paste_newline(now)
+-                            || self.append_recent_paste_separator('\n', now)))
+-                        || self.handle_paste_tab(key, now);
++                    let paste_separator = key.modifiers.is_empty()
++                        && match key.code {
++                            KeyCode::Enter => self.append_recent_paste_separator(
++                                '\n', now, /*draft_handoff*/ true,
++                            ),
++                            KeyCode::Tab => self.append_recent_paste_separator(
++                                '\t', now, /*draft_handoff*/ true,
++                            ),
++                            _ => false,
++                        };
+                     if !paste_separator
+                         && !self.submit_keys.is_pressed(key)
+                         && !self.queue_keys.is_pressed(key)
+diff --git a/command_codex/codex-rs/tui/src/bottom_pane/chat_composer_enter_tests.rs b/command_codex/codex-rs/tui/src/bottom_pane/chat_composer_enter_tests.rs
+index ea059b4100658b3ee36c955a3d479cfc7b850afc..7985267b01597bf0a1e6866bc3754a439c10ae7d 100644
+--- a/command_codex/codex-rs/tui/src/bottom_pane/chat_composer_enter_tests.rs
++++ b/command_codex/codex-rs/tui/src/bottom_pane/chat_composer_enter_tests.rs
+@@ -9,7 +9,6 @@ use crossterm::event::KeyModifiers;
+ use pretty_assertions::assert_eq;
+
+ use super::InputResult;
+-use super::PasteBurst;
+ use super::tests::new_test_composer;
+ use super::tests::snapshot_composer_state_with_width;
+
+@@ -36,7 +35,7 @@ fn enter_expires_paste_state_without_a_ui_tick() {
+
+                 let result = composer.handle_submission_with_time(
+                     /*should_queue*/ false,
+-                    now + PasteBurst::recommended_active_flush_delay(),
++                    now + Duration::from_secs(1),
+                 );
+                 let expected = if parent_owned {
+                     InputResult::ParentOwnedInputBlocked
+diff --git a/command_codex/codex-rs/tui/src/bottom_pane/paste_burst.rs b/command_codex/codex-rs/tui/src/bottom_pane/paste_burst.rs
+index 57c855d0980c311133e3caebe30cb2bdc9ff4316..726520c32d9c1eb30e0187152b29ec5dcd449065 100644
+--- a/command_codex/codex-rs/tui/src/bottom_pane/paste_burst.rs
++++ b/command_codex/codex-rs/tui/src/bottom_pane/paste_burst.rs
+@@ -359,6 +359,21 @@ impl PasteBurst {
+                 .is_some_and(|t| now.duration_since(t) <= PASTE_BURST_CHAR_INTERVAL)
+     }
+
++    // AiDiy: Retain the deadline on redraw without treating a lone IME commit as a paste.
++    pub(super) fn newline_should_continue_composer_paste(&self, now: Instant) -> bool {
++        self.newline_should_insert_instead_of_submit(now) || self.recent_plain_char_count(now) >= 2
++    }
++
++    pub(super) fn recent_plain_char_count(&self, now: Instant) -> u16 {
++        self.last_plain_char_time
++            .filter(|time| now.duration_since(*time) <= PASTE_BURST_CHAR_INTERVAL)
++            .map_or(0, |_| self.consecutive_plain_char_burst)
++    }
++
++    pub(super) fn active_enter_deadline(&self, now: Instant) -> Option<Instant> {
++        self.burst_window_until.filter(|until| now <= *until)
++    }
++
+     /// Keep input in this composer while keys can still belong to its paste.
+     pub(super) fn handoff_deadline(&self) -> Option<Instant> {
+         let interval = if self.is_active_internal() {
+@@ -503,6 +518,37 @@ mod tests {
+     use super::*;
+     use pretty_assertions::assert_eq;
+
++    #[test]
++    fn composer_enter_requires_more_than_one_recent_direct_char() {
++        let mut burst = PasteBurst::default();
++        let now = Instant::now();
++        assert!(burst.on_plain_char_no_hold(now).is_none());
++        assert!(!burst.newline_should_continue_composer_paste(now));
++        assert!(burst.on_plain_char_no_hold(now).is_none());
++        assert!(burst.newline_should_continue_composer_paste(now));
++        assert!(!burst.newline_should_continue_composer_paste(now + Duration::from_secs(1)));
++    }
++
++    #[test]
++    fn composer_redraw_can_preserve_but_not_extend_enter_deadline() {
++        let mut burst = PasteBurst::default();
++        let now = Instant::now();
++        burst.begin_with_retro_grabbed("確".into(), now);
++        assert!(matches!(
++            burst.on_plain_char_no_hold(now),
++            Some(CharDecision::BufferAppend)
++        ));
++        burst.append_char_to_buffer('認', now);
++        let redraw = now + PasteBurst::recommended_active_flush_delay();
++        assert!(matches!(burst.flush_if_due(redraw), FlushResult::Paste(text) if text == "確認"));
++        let deadline = burst.active_enter_deadline(redraw).unwrap();
++        burst.clear_after_explicit_paste();
++        burst.preserve_window_until(deadline);
++        assert!(burst.newline_should_continue_composer_paste(redraw));
++        assert_eq!(burst.recent_plain_char_count(redraw), 0);
++        assert!(!burst.newline_should_continue_composer_paste(deadline + Duration::from_millis(1)));
++    }
++
+     /// Behavior: for ASCII input we "hold" the first fast char briefly. If no burst follows,
+     /// that held char should eventually flush as normal typed input (not as a paste).
+     #[test]

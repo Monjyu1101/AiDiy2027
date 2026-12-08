@@ -1,5 +1,7 @@
 # command_pi の実装方針
 
+本家更新時は [再移植の進め方](再移植の進め方.md) と [再移植パッチ例](再移植パッチ例/README.md) を参照してください。
+
 ## 位置づけ
 
 `command_pi` は AiDiy のオンデマンド Code CLI `aidiy_pi` です。
