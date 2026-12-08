@@ -87,6 +87,20 @@ test('通常画面は8アプリ・CLI・VS Codeを並べ、未導入CLIは灰色
  }
 });
 
+test('通常ランチャーの単一起動ラベルと状態はアイコンより前面に配置する',async()=>{
+ const state=appState({folder:'/fixture/project',busy:true});
+ state.項目=value([{id:'code',名前:'Code',単一起動:true}]);
+ const html=await render('components/アプリ起動/アプリ起動パネル.vue',{state,online:true,visible:true});
+ assert.match(html,/<span class="app-single">単一起動<\/span>/);
+ assert.match(html,/<span class="app-launch-state">起動確認中…<\/span>/);
+ const css=source('components/アプリ起動/アプリ起動.css');
+ const iconCss=source('components/アプリ起動/起動モーション.css');
+ assert.match(css,/\.app-launch-panel \.app-launch-button\{[^}]*isolation:isolate/);
+ const icon=iconCss.match(/\.launch-frame\{[^}]*z-index:(\d+)/);
+ const labels=css.match(/\.app-launch-panel \.app-launch-button :is\(\.app-single,\.app-launch-state\)\{[^}]*z-index:(\d+);pointer-events:none/);
+ assert.ok(icon&&labels&&Number(labels[1])>Number(icon[1]));
+});
+
 test('通常のアプリ起動は受付・起動済み通知を隠し、エラーだけ表示する',async()=>{
  const state=appState({folder:'/fixture/project'});
  for(const 種別 of ['accepted','existing','error']){
