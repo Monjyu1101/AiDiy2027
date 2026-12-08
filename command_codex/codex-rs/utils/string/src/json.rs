@@ -4,6 +4,27 @@ use std::io;
 
 use serde::Serialize;
 
+#[derive(Default)]
+struct JsonByteCounter(usize);
+
+impl io::Write for JsonByteCounter {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0 = self.0.saturating_add(bytes.len());
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Counts serialized JSON bytes without retaining the serialized output.
+pub fn serialized_json_bytes<T: Serialize + ?Sized>(value: &T) -> serde_json::Result<usize> {
+    let mut counter = JsonByteCounter::default();
+    serde_json::to_writer(&mut counter, value)?;
+    Ok(counter.0)
+}
+
 struct AsciiJsonFormatter;
 
 impl serde_json::ser::Formatter for AsciiJsonFormatter {
@@ -102,6 +123,20 @@ mod tests {
 
     use super::to_ascii_json_string;
     use super::to_json_string_bounded;
+
+    #[test]
+    fn counted_json_matches_serialized_bytes() -> serde_json::Result<()> {
+        let value = serde_json::json!({
+            "テスト": ["改行\n", "\"引用\"", "😀", ""],
+            "number": 42,
+            "enabled": true,
+        });
+        assert_eq!(
+            super::serialized_json_bytes(&value)?,
+            serde_json::to_vec(&value)?.len(),
+        );
+        Ok(())
+    }
 
     #[test]
     fn to_ascii_json_string_escapes_non_ascii_strings() {
