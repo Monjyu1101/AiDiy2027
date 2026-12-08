@@ -123,6 +123,7 @@ use codex_protocol::config_types::WebSearchConfig;
 use codex_protocol::config_types::WebSearchMode;
 use codex_protocol::config_types::WindowsSandboxLevel;
 use codex_protocol::models::ActivePermissionProfile;
+use codex_protocol::models::BUILT_IN_PERMISSION_PROFILE_READ_ONLY;
 use codex_protocol::models::BaseInstructionsProvenance;
 use codex_protocol::models::PermissionProfile;
 pub use codex_protocol::models::PermissionProfileSnapshot;
@@ -131,6 +132,7 @@ use codex_protocol::openai_models::ModelsResponse;
 use codex_protocol::openai_models::ReasoningEffort;
 use codex_protocol::permissions::DenyReadValidator;
 use codex_protocol::permissions::DenyReadViolation;
+use codex_protocol::permissions::FileSystemAccessMode;
 use codex_protocol::permissions::FileSystemPath;
 use codex_protocol::permissions::FileSystemSandboxPolicy;
 use codex_protocol::permissions::FileSystemSandboxPolicyContext;
@@ -3664,23 +3666,43 @@ impl Config {
             sandbox_mode,
         );
         let requirements_toml = config_layer_stack.requirements_toml();
-        let persisted_permission_profile = persisted_permission_profile.filter(|profile| {
+        let persisted_permission_profile = persisted_permission_profile.filter(|_| {
             sandbox_mode.is_none()
                 && permission_profile.is_none()
                 && default_permissions_override.is_none()
                 && persisted_permission_profile_id.is_none()
-                && requirements_toml.allowed_permission_profiles.is_none()
-                // Executor-owned enforcement and materialized grants are not portable
-                // thread defaults. Reject the original mode before preserving denials.
-                && !matches!(profile, PermissionProfile::External { .. })
-                && !profile.file_system_sandbox_policy().entries.iter().any(|entry| {
-                    entry.access.can_read()
-                        && matches!(entry.path, FileSystemPath::Path { .. } | FileSystemPath::GlobPattern { .. })
-                })
-                && permission_profile_catalog::permission_profile_satisfies_requirements(
-                    &config_layer_stack,
-                    profile,
-                )
+        });
+        // AiDiy: A second resume can see concrete reads saved by the first. Do not
+        // reuse old read grants, but do retain the saved read-only restriction.
+        let persisted_read_only = persisted_permission_profile.as_ref().is_some_and(|profile| {
+            sandbox_mode_requirement_for_permission_profile(profile)
+                == SandboxModeRequirement::ReadOnly
+                && profile.network_sandbox_policy() == NetworkSandboxPolicy::Restricted
+        });
+        if persisted_read_only
+            && !permission_profile_is_allowed(
+                &config_layer_stack,
+                BUILT_IN_PERMISSION_PROFILE_READ_ONLY,
+                &PermissionProfile::read_only(),
+            )
+        {
+            return Err(std::io::Error::new(
+                ErrorKind::InvalidInput,
+                "The saved read-only permission profile is disallowed by requirements. Select a permission profile explicitly to continue.",
+            ));
+        }
+        let persisted_permission_profile = persisted_permission_profile.filter(|profile| {
+            persisted_read_only
+                || (requirements_toml.allowed_permission_profiles.is_none()
+                    && !matches!(profile, PermissionProfile::External { .. })
+                    && !profile.file_system_sandbox_policy().entries.iter().any(|entry| {
+                        entry.access.can_read()
+                            && matches!(entry.path, FileSystemPath::Path { .. } | FileSystemPath::GlobPattern { .. })
+                    })
+                    && permission_profile_catalog::permission_profile_satisfies_requirements(
+                        &config_layer_stack,
+                        profile,
+                    ))
         });
         let persisted_permission_profile_id = if sandbox_mode.is_some()
             || permission_profile.is_some()
@@ -3953,7 +3975,32 @@ impl Config {
         };
         if let Some(saved) = persisted_permission_profile {
             let (mut saved_file_system, saved_network) = saved.to_runtime_permissions();
-            saved_file_system.preserve_deny_read_restrictions_from(&file_system_sandbox_policy);
+            if persisted_read_only {
+                let read_only = permission_profile.intersect_with_read_only().ok_or_else(|| {
+                    std::io::Error::new(
+                        ErrorKind::InvalidInput,
+                        "Could not retain the saved read-only profile under external enforcement.",
+                    )
+                })?;
+                let glob_scan_depth = [&saved_file_system, &file_system_sandbox_policy]
+                    .into_iter()
+                    .filter(|policy| policy.entries.iter().any(|entry| {
+                        entry.access == FileSystemAccessMode::Deny
+                            && matches!(entry.path, FileSystemPath::GlobPattern { .. })
+                    }))
+                    .map(|policy| policy.glob_scan_max_depth)
+                    .reduce(|saved, configured| {
+                        saved.zip(configured).map(|(saved, configured)| saved.max(configured))
+                    })
+                    .flatten();
+                let mut reads = read_only.file_system_sandbox_policy();
+                reads.preserve_deny_read_restrictions_from(&saved_file_system);
+                reads.preserve_deny_read_restrictions_from(&file_system_sandbox_policy);
+                reads.glob_scan_max_depth = glob_scan_depth;
+                saved_file_system = reads;
+            } else {
+                saved_file_system.preserve_deny_read_restrictions_from(&file_system_sandbox_policy);
+            }
             let restored = PermissionProfile::from_runtime_permissions_with_enforcement(
                 saved.enforcement(),
                 &saved_file_system,
@@ -3967,6 +4014,11 @@ impl Config {
                 file_system_sandbox_policy = saved_file_system;
                 active_permission_profile = None;
                 profile_workspace_roots.clear();
+            } else if persisted_read_only {
+                return Err(std::io::Error::new(
+                    ErrorKind::InvalidInput,
+                    "Could not retain the saved read-only profile under current requirements.",
+                ));
             }
         }
         let prepared_network = PreparedNetworkConfig::from_inputs(NetworkConfigInputs {

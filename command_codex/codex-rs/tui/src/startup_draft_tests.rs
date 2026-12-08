@@ -7,6 +7,7 @@ use pretty_assertions::assert_eq;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::mpsc::unbounded_channel;
 use tokio_stream::StreamExt;
 
@@ -475,6 +476,39 @@ async fn startup_draft_preserves_non_bracketed_multiline_pastes_without_submitti
         pump.bottom_pane.composer_text(),
         "first line\n\nsecond line\nthird line"
     );
+    assert!(pump.app_event_rx.try_recv().is_err());
+}
+
+#[tokio::test(start_paused = true)]
+async fn startup_draft_preserves_japanese_raw_paste_after_redraw() {
+    let mut pump = startup_test_pump(std::iter::empty());
+    let mut tui = crate::tui::test_support::make_test_tui().expect("create test terminal");
+    for key in [
+        KeyCode::Char('確'),
+        KeyCode::Char('認'),
+        KeyCode::Enter,
+        KeyCode::Tab,
+        KeyCode::Char('一'),
+        KeyCode::Char('行'),
+        KeyCode::Char('目'),
+    ] {
+        pump.handle_event(&mut tui, TuiEvent::Key(key.into()))
+            .unwrap();
+        assert!(!pump.submission_pending);
+    }
+    tokio::time::advance(Duration::from_millis(80)).await;
+    pump.handle_event(&mut tui, TuiEvent::Draw).unwrap();
+    for key in [KeyCode::Enter, KeyCode::Tab, KeyCode::Char('次')] {
+        pump.handle_event(&mut tui, TuiEvent::Key(key.into()))
+            .unwrap();
+        assert!(!pump.submission_pending);
+    }
+    pump.bottom_pane.flush_composer_paste_burst();
+    assert_eq!(pump.bottom_pane.composer_text(), "確認\n\t一行目\n\t次");
+    tokio::time::advance(Duration::from_secs(1)).await;
+    pump.handle_event(&mut tui, TuiEvent::Key(KeyCode::Enter.into()))
+        .unwrap();
+    assert!(pump.submission_pending);
     assert!(pump.app_event_rx.try_recv().is_err());
 }
 

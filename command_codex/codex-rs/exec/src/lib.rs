@@ -224,11 +224,20 @@ impl RequestIdSequencer {
     }
 }
 
+#[derive(Clone, Copy, Default)]
+struct ExecResumeOverrides {
+    cwd: bool,
+    roots: bool,
+    permissions: bool,
+    approval_policy: bool,
+}
+
 struct ExecRunArgs {
     in_process_start_args: InProcessClientStartArgs,
     state_db: Option<StateDbHandle>,
     command: Option<ExecCommand>,
     config: Config,
+    resume_overrides: ExecResumeOverrides,
     resume_approvals_reviewer_override: Option<codex_app_server_protocol::ApprovalsReviewer>,
     daybreak_override: Option<bool>,
     dangerously_bypass_approvals_and_sandbox: bool,
@@ -624,6 +633,12 @@ pub async fn run_main(cli: Cli, arg0_paths: Arg0DispatchPaths) -> anyhow::Result
         None // No model specified, will use the default.
     };
 
+    let mut resume_overrides = ExecResumeOverrides {
+        cwd: cwd.is_some(),
+        roots: !add_dir.is_empty(),
+        permissions: sandbox_mode.is_some(),
+        approval_policy: dangerously_bypass_approvals_and_sandbox,
+    };
     let overrides = ConfigOverrides {
         model,
         review_model: None,
@@ -671,6 +686,24 @@ pub async fn run_main(cli: Cli, arg0_paths: Arg0DispatchPaths) -> anyhow::Result
     )
     .await?;
     embedded_network_policy.activate(&mut config);
+    // AiDiy: A resolved process default must not erase the saved resume settings.
+    // Explicit configuration and --sandbox / --add-dir still win.
+    for layer in config
+        .config_layer_stack
+        .layers_high_to_low()
+        .filter(|layer| layer.disabled_reason.is_none())
+    {
+        let settings = &layer.config;
+        resume_overrides.permissions |= settings.get("sandbox_mode").is_some()
+            || settings.get("default_permissions").is_some()
+            || settings.get("sandbox_workspace_write").is_some();
+        resume_overrides.roots |= settings
+            .get("sandbox_workspace_write")
+            .and_then(|legacy| legacy.get("writable_roots"))
+            .is_some();
+        resume_overrides.approval_policy |= settings.get("approval_policy").is_some();
+    }
+    resume_overrides.permissions |= resume_overrides.roots;
     #[allow(clippy::print_stderr)]
     if config
         .config_layer_stack
@@ -820,6 +853,7 @@ pub async fn run_main(cli: Cli, arg0_paths: Arg0DispatchPaths) -> anyhow::Result
         state_db,
         command,
         config,
+        resume_overrides,
         resume_approvals_reviewer_override,
         daybreak_override,
         dangerously_bypass_approvals_and_sandbox,
@@ -922,6 +956,7 @@ async fn run_exec_session(args: ExecRunArgs) -> anyhow::Result<()> {
         state_db,
         command,
         config,
+        resume_overrides,
         resume_approvals_reviewer_override,
         daybreak_override,
         dangerously_bypass_approvals_and_sandbox,
@@ -979,7 +1014,6 @@ async fn run_exec_session(args: ExecRunArgs) -> anyhow::Result<()> {
     }
 
     let default_cwd = config.cwd.to_path_buf();
-    let default_approval_policy = config.permissions.approval_policy.value();
     let default_effort = config.model_reasoning_effort.clone();
 
     let (initial_operation, prompt_summary) = match (command.as_ref(), prompt, images) {
@@ -1115,6 +1149,7 @@ async fn run_exec_session(args: ExecRunArgs) -> anyhow::Result<()> {
                     params: thread_resume_params_from_config(
                         &config,
                         thread_id,
+                        resume_overrides,
                         resume_approvals_reviewer_override,
                     ),
                 },
@@ -1122,9 +1157,8 @@ async fn run_exec_session(args: ExecRunArgs) -> anyhow::Result<()> {
             )
             .await
             .map_err(anyhow::Error::msg)?;
-            let session_configured =
-                session_configured_from_thread_resume_response(&response, &config)
-                    .map_err(anyhow::Error::msg)?;
+            let session_configured = session_configured_from_thread_resume_response(&response)
+                .map_err(anyhow::Error::msg)?;
             daybreak_enabled = daybreak_override
                 .or(response.thread.daybreak_enabled)
                 .unwrap_or(false);
@@ -1322,9 +1356,9 @@ async fn run_exec_session(args: ExecRunArgs) -> anyhow::Result<()> {
                         responsesapi_client_metadata_patch: None,
                         additional_context: None,
                         environments: None,
-                        cwd: Some(default_cwd),
+                        cwd: Some(session_configured.cwd.to_path_buf()),
                         runtime_workspace_roots: None,
-                        approval_policy: Some(default_approval_policy.into()),
+                        approval_policy: Some(session_configured.approval_policy.into()),
                         approvals_reviewer: None,
                         sandbox_policy: None,
                         permissions: None,
@@ -1548,6 +1582,7 @@ fn thread_start_params_from_config(
 fn thread_resume_params_from_config(
     config: &Config,
     thread_id: String,
+    overrides: ExecResumeOverrides,
     approvals_reviewer_override: Option<codex_app_server_protocol::ApprovalsReviewer>,
 ) -> ThreadResumeParams {
     let permissions = permissions_selection_from_config(config);
@@ -1561,12 +1596,14 @@ fn thread_resume_params_from_config(
         thread_id,
         model: config.model.clone(),
         model_provider: Some(config.model_provider_id.clone()),
-        cwd: Some(config.cwd.to_string_lossy().to_string()),
-        runtime_workspace_roots: Some(config.workspace_roots.clone()),
-        approval_policy: Some(config.permissions.approval_policy.value().into()),
+        cwd: (overrides.cwd || overrides.roots).then(|| config.cwd.to_string_lossy().into_owned()),
+        runtime_workspace_roots: overrides.roots.then(|| config.workspace_roots.clone()),
+        approval_policy: overrides
+            .approval_policy
+            .then(|| config.permissions.approval_policy.value().into()),
         approvals_reviewer: approvals_reviewer_override,
-        sandbox: sandbox.flatten(),
-        permissions,
+        sandbox: sandbox.flatten().filter(|_| overrides.permissions),
+        permissions: permissions.filter(|_| overrides.permissions),
         config: thread_config_overrides_from_config(config),
         exclude_turns: true,
         ..ThreadResumeParams::default()
@@ -1658,7 +1695,6 @@ fn session_configured_from_thread_start_response(
 
 fn session_configured_from_thread_resume_response(
     response: &ThreadResumeResponse,
-    config: &Config,
 ) -> Result<SessionConfiguredEvent, String> {
     session_configured_from_thread_response(
         &response.thread.session_id,
@@ -1673,7 +1709,10 @@ fn session_configured_from_thread_resume_response(
         response.service_tier.clone(),
         response.approval_policy.to_core(),
         response.approvals_reviewer.to_core(),
-        config.permissions.effective_permission_profile(),
+        PermissionProfile::from_legacy_sandbox_policy_for_cwd(
+            &response.sandbox.to_core(),
+            response.cwd.as_path(),
+        ),
         response.active_permission_profile.clone().map(Into::into),
         response.cwd.clone(),
         response.reasoning_effort.clone(),

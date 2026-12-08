@@ -565,11 +565,13 @@ async fn thread_resume_params_only_include_explicit_review_policy_override() {
     let params_without_override = thread_resume_params_from_config(
         &config,
         "thread-id".to_string(),
+        ExecResumeOverrides::default(),
         /*approvals_reviewer_override*/ None,
     );
     let params_with_override = thread_resume_params_from_config(
         &config,
         "thread-id".to_string(),
+        ExecResumeOverrides::default(),
         Some(codex_app_server_protocol::ApprovalsReviewer::AutoReview),
     );
 
@@ -719,6 +721,7 @@ async fn thread_lifecycle_params_preserve_hook_trust_bypass() {
     let resume_params = thread_resume_params_from_config(
         &config,
         "thread-id".to_string(),
+        ExecResumeOverrides::default(),
         /*approvals_reviewer_override*/ None,
     );
 
@@ -755,9 +758,29 @@ async fn thread_lifecycle_params_include_legacy_sandbox_when_no_active_profile()
     let resume_params = thread_resume_params_from_config(
         &config,
         "thread-id".to_string(),
+        ExecResumeOverrides::default(),
         /*approvals_reviewer_override*/ None,
     );
 
+    let explicit_resume = thread_resume_params_from_config(
+        &config,
+        "thread-id".to_string(),
+        ExecResumeOverrides {
+            cwd: true,
+            roots: true,
+            permissions: true,
+            approval_policy: true,
+        },
+        None,
+    );
+    assert!(resume_params.sandbox.is_none());
+    assert!(resume_params.permissions.is_none());
+    assert!(resume_params.cwd.is_none());
+    assert!(resume_params.runtime_workspace_roots.is_none());
+    assert!(resume_params.approval_policy.is_none());
+    assert!(explicit_resume.cwd.is_some());
+    assert!(explicit_resume.runtime_workspace_roots.is_some());
+    assert!(explicit_resume.approval_policy.is_some());
     assert_eq!(config.permissions.active_permission_profile(), None);
     assert_eq!(
         start_params.sandbox,
@@ -765,7 +788,7 @@ async fn thread_lifecycle_params_include_legacy_sandbox_when_no_active_profile()
     );
     assert_eq!(start_params.permissions, None);
     assert_eq!(
-        resume_params.sandbox,
+        explicit_resume.sandbox,
         Some(codex_app_server_protocol::SandboxMode::DangerFullAccess)
     );
     assert_eq!(resume_params.permissions, None);

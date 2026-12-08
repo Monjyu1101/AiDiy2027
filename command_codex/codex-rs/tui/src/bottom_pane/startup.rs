@@ -136,6 +136,11 @@ impl BottomPane {
             .flush_handoff_paste(tokio::time::Instant::now().into_std())
     }
 
+    pub(crate) fn has_startup_paste_window(&mut self, now: Instant) -> bool {
+        self.flush_handoff_paste_if_due();
+        self.composer.has_startup_paste_window(now)
+    }
+
     /// Preserve buffered composer input before its owner or input mode changes.
     pub(crate) fn flush_composer_paste_burst(&mut self) {
         if self.composer.is_in_paste_burst() {

@@ -2908,6 +2908,48 @@ async fn permission_profile_override_populates_runtime_permissions() -> std::io:
 }
 
 #[tokio::test]
+async fn materialized_read_only_stays_read_only_on_repeated_resume() -> anyhow::Result<()> {
+    let codex_home = TempDir::new()?;
+    let cwd = TempDir::new()?;
+    let private = cwd.abs().join("private");
+    let previous = FileSystemSandboxPolicy::restricted(vec![
+        FileSystemSandboxEntry::new(codex_home.abs().into(), FileSystemAccessMode::Read),
+        FileSystemSandboxEntry::new(private.clone().into(), FileSystemAccessMode::Deny),
+    ]);
+    let mut saved =
+        PermissionProfile::from_runtime_permissions(&previous, NetworkSandboxPolicy::Restricted);
+
+    for _ in 0..2 {
+        let config = Config::load_from_base_config_with_overrides(
+            toml::from_str(
+                r#"
+default_permissions = "dev"
+[permissions.dev.filesystem]
+":workspace_roots" = "write"
+[permissions.dev.network]
+enabled = true
+"#,
+            )?,
+            ConfigOverrides {
+                cwd: Some(cwd.path().to_path_buf()),
+                persisted_permission_profile: Some(saved),
+                ..Default::default()
+            },
+            codex_home.abs(),
+        )
+        .await?;
+        saved = config.permissions.effective_permission_profile();
+        let (fs, network) = saved.to_runtime_permissions();
+        assert!(fs.can_read_local_path_with_cwd(cwd.path(), cwd.path()));
+        assert!(!fs.can_write_local_path_with_cwd(cwd.path(), cwd.path()));
+        assert!(!fs.can_read_local_path_with_cwd(codex_home.path(), cwd.path()));
+        assert!(!fs.can_read_local_path_with_cwd(private.as_path(), cwd.path()));
+        assert_eq!(network, NetworkSandboxPolicy::Restricted);
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn persisted_permissions_initialize_proxy_with_expandable_managed_allowlist()
 -> anyhow::Result<()> {
     let codex_home = TempDir::new()?;

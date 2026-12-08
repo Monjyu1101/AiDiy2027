@@ -119,6 +119,15 @@ impl ChatComposer {
         flushed
     }
 
+    // AiDiy: Startup owns confirmation, but shares the composer's raw-paste detector.
+    pub(in crate::bottom_pane) fn has_startup_paste_window(&self, now: Instant) -> bool {
+        let burst = &self.draft.paste_burst;
+        !self.draft.disable_paste_burst
+            && self.draft.textarea.allows_paste_burst()
+            && (burst.active_enter_deadline(now).is_some()
+                || burst.recent_plain_char_count(now) >= 2)
+    }
+
     /// Enable or disable paste-burst handling.
     ///
     /// `disable_paste_burst` is an escape hatch for terminals/platforms where the burst heuristic

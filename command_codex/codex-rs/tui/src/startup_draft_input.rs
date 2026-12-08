@@ -40,13 +40,14 @@ impl StartupDraftPump {
                         )
                 }
                 TuiEvent::Key(KeyEvent {
-                    code: KeyCode::Enter,
+                    code: code @ (KeyCode::Enter | KeyCode::Tab),
                     modifiers,
                     kind: KeyEventKind::Press | KeyEventKind::Repeat,
                     ..
                 }) if modifiers.is_empty() => {
                     if started_at.elapsed() <= STARTUP_PASTE_NEWLINE_TIMEOUT {
-                        newlines.push('\n');
+                        // AiDiy: Raw Tab is indentation when a pasted newline is pending.
+                        newlines.push(if *code == KeyCode::Tab { '\t' } else { '\n' });
                         self.pending_paste_newline = Some((Instant::now(), newlines));
                         return Ok(());
                     }
@@ -92,23 +93,17 @@ impl StartupDraftPump {
                     }
                     crate::keymap::KeyChordMatch::Ignored => return Ok(()),
                 };
+                let now = Instant::now();
                 if key.code == KeyCode::Enter
                     && key.modifiers.is_empty()
-                    && self.bottom_pane.is_in_paste_burst()
+                    && matches!(key.kind, KeyEventKind::Press | KeyEventKind::Repeat)
+                    && (self.bottom_pane.is_startup_composer_action(key)
+                        || !self.bottom_pane.is_safe_startup_editor_key(key))
+                    && self.bottom_pane.has_startup_paste_window(now.into_std())
                 {
-                    let text_len = self.bottom_pane.composer_text().len();
+                    // Do not confirm a provisional draft while the raw paste is still arriving.
                     self.bottom_pane.flush_composer_paste_burst();
-                    if self
-                        .bottom_pane
-                        .composer_text()
-                        .len()
-                        .saturating_sub(text_len)
-                        > 1
-                        && (self.bottom_pane.is_startup_composer_action(key)
-                            || !self.bottom_pane.is_safe_startup_editor_key(key))
-                    {
-                        self.pending_paste_newline = Some((Instant::now(), "\n".to_string()));
-                    }
+                    self.pending_paste_newline = Some((now, "\n".to_string()));
                 }
                 if self.initial_screen == StartupDraftInitialScreen::Composer
                     && matches!(key.kind, KeyEventKind::Press | KeyEventKind::Repeat)
