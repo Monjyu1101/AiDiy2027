@@ -28,6 +28,42 @@ fn pasting_fifo_path_keeps_it_editable() {
     );
 }
 
+// AiDiy: Exercise actual key dispatch; a clipboard Paste event bypasses this path.
+#[tokio::test(start_paused = true)]
+async fn raw_japanese_paste_keeps_indentation_after_redraw() {
+    let (mut composer, _rx) = new_test_composer();
+    for ch in "確認".chars() {
+        let _ = composer.handle_key_event(KeyEvent::from(KeyCode::Char(ch)));
+    }
+    assert_eq!(composer.current_text(), "確認");
+    for line in ["一行目", "二行目"] {
+        assert_eq!(
+            composer.handle_key_event(KeyEvent::from(KeyCode::Enter)).0,
+            InputResult::None
+        );
+        assert_eq!(
+            composer.handle_key_event(KeyEvent::from(KeyCode::Tab)).0,
+            InputResult::None
+        );
+        for ch in line.chars() {
+            let _ = composer.handle_key_event(KeyEvent::from(KeyCode::Char(ch)));
+        }
+        tokio::time::advance(PasteBurst::recommended_active_flush_delay()).await;
+        assert!(composer.flush_paste_burst_if_due());
+    }
+    let expected = "確認\n\t一行目\n\t二行目";
+    assert_eq!(composer.current_text(), expected);
+
+    tokio::time::advance(Duration::from_secs(1)).await;
+    assert_eq!(
+        composer.handle_key_event(KeyEvent::from(KeyCode::Enter)).0,
+        InputResult::Submitted {
+            text: expected.to_string(),
+            text_elements: Vec::new(),
+        },
+    );
+}
+
 #[test]
 fn paste_burst_tabs_preserve_multiline_draft() {
     for running in [false, true] {

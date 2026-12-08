@@ -159,7 +159,12 @@ impl ChatComposer {
     pub(super) fn handle_paste_burst_flush(&mut self, now: Instant) -> bool {
         match self.draft.paste_burst.flush_if_due(now) {
             FlushResult::Paste(pasted) => {
+                // AiDiy: A redraw displays buffered text but does not end the paste's Enter window.
+                let deadline = self.draft.paste_burst.active_enter_deadline(now);
                 self.apply_paste(pasted);
+                if let Some(deadline) = deadline {
+                    self.draft.paste_burst.preserve_window_until(deadline);
+                }
                 true
             }
             FlushResult::Typed(ch) => {
@@ -228,7 +233,8 @@ impl ChatComposer {
         let is_blockquote = self.config.blockquote_paste_enabled
             && !self.is_bang_shell_command()
             && current_line.starts_with("> ")
-            && pasted.contains('\n');
+            && pasted.contains('\n')
+            && pasted.contains(|ch: char| !matches!(ch, '\n' | '\t'));
         let pasted = if is_blockquote {
             let pasted = pasted
                 .strip_suffix('\n')
@@ -272,10 +278,15 @@ impl ChatComposer {
     pub(super) fn handle_paste_tab(&mut self, key: KeyEvent, now: Instant) -> bool {
         key.code == KeyCode::Tab
             && key.modifiers.is_empty()
-            && self.append_recent_paste_separator('\t', now)
+            && self.append_recent_paste_separator('\t', now, /*draft_handoff*/ false)
     }
 
-    pub(super) fn append_recent_paste_separator(&mut self, separator: char, now: Instant) -> bool {
+    pub(super) fn append_recent_paste_separator(
+        &mut self,
+        separator: char,
+        now: Instant,
+        draft_handoff: bool,
+    ) -> bool {
         if self.draft.disable_paste_burst || !self.draft.textarea.allows_paste_burst() {
             return false;
         }
@@ -289,12 +300,17 @@ impl ChatComposer {
             return true;
         }
 
-        // Short non-ASCII prefixes are inserted directly, without a held first character.
-        if self
-            .draft
-            .paste_burst
-            .direct_insert_newline_should_insert(now)
-        {
+        // AiDiy: A pasted Enter starts a new buffer, so the following Tab is indentation.
+        // A Tab by itself after redraw still uses its normal shortcut.
+        let burst = &self.draft.paste_burst;
+        let continues_paste = if draft_handoff {
+            burst.direct_insert_newline_should_insert(now)
+        } else if separator == '\n' {
+            burst.newline_should_continue_composer_paste(now)
+        } else {
+            burst.recent_plain_char_count(now) > 0
+        };
+        if continues_paste {
             self.draft
                 .paste_burst
                 .begin_with_retro_grabbed(String::new(), now);

@@ -3644,14 +3644,15 @@ impl ChatComposer {
         {
             return (InputResult::None, true);
         }
-        if self.queue_keys.is_pressed(key_event)
-            && (self.is_task_running || self.queue_submissions || !self.is_bang_shell_command())
-        {
-            return self.handle_submission(self.is_task_running || self.queue_submissions);
-        }
-
-        if self.submit_keys.is_pressed(key_event) {
-            return self.handle_submission(self.queue_submissions);
+        let queue = self.queue_keys.is_pressed(key_event)
+            && (self.is_task_running || self.queue_submissions || !self.is_bang_shell_command());
+        if queue || self.submit_keys.is_pressed(key_event) {
+            // AiDiy: Only a plain Enter may be a trailing newline from a raw paste.
+            if key_event.code != KeyCode::Enter || !key_event.modifiers.is_empty() {
+                self.flush_pending_input();
+            }
+            return self
+                .handle_submission(self.queue_submissions || (queue && self.is_task_running));
         }
 
         if let KeyEvent {
