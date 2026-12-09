@@ -8,7 +8,7 @@
 # https://github.com/monjyu1101/AiDiy2027
 # -------------------------------------------------------------------------
 
-from sqlalchemy import URL, create_engine, event
+from sqlalchemy import URL, create_engine, event, inspect
 from pathlib import Path
 from sqlalchemy.orm import declarative_base, sessionmaker
 
@@ -52,3 +52,16 @@ def initialize_core_tables():
         for statement in (Path(__file__).resolve().parents[1] / "scripts/エージェントハブ.sql").read_text(encoding="utf-8").split(";"):
             if statement.strip():
                 conn.exec_driver_sql(statement)
+
+def initialize_apps_tables():
+    """業務テーブルを作成し、税率マスタは作成時にだけ初期投入する。"""
+    import apps_models
+    from apps_crud.M税率 import 初期税率を投入
+
+    with apps_engine.begin() as conn:
+        conn.exec_driver_sql("BEGIN IMMEDIATE")
+        現在の定義 = inspect(conn)
+        区分作成 = not 現在の定義.has_table(apps_models.M税率区分.__tablename__)
+        設定作成 = not 現在の定義.has_table(apps_models.M税率設定.__tablename__)
+        AppsBase.metadata.create_all(conn)
+        初期税率を投入(conn, 区分作成=区分作成, 設定作成=設定作成)

@@ -70,6 +70,30 @@ export const appsRoutes: RouteRecordRaw[] = [
         meta: { requiresAuth: true, title: 'M生産工程編集' }
     },
     {
+        path: '/Mマスタ/M税率区分/一覧',
+        name: 'M税率区分一覧',
+        component: () => import('../components/Mマスタ/M税率区分/M税率区分一覧.vue'),
+        meta: { requiresAuth: true, title: 'M税率区分一覧' }
+    },
+    {
+        path: '/Mマスタ/M税率区分/編集',
+        name: 'M税率区分編集',
+        component: () => import('../components/Mマスタ/M税率区分/M税率区分編集.vue'),
+        meta: { requiresAuth: true, title: 'M税率区分編集' }
+    },
+    {
+        path: '/Mマスタ/M税率設定/一覧',
+        name: 'M税率設定一覧',
+        component: () => import('../components/Mマスタ/M税率設定/M税率設定一覧.vue'),
+        meta: { requiresAuth: true, title: 'M税率設定一覧' }
+    },
+    {
+        path: '/Mマスタ/M税率設定/編集',
+        name: 'M税率設定編集',
+        component: () => import('../components/Mマスタ/M税率設定/M税率設定編集.vue'),
+        meta: { requiresAuth: true, title: 'M税率設定編集' }
+    },
+    {
         path: '/Mマスタ/M商品分類/一覧',
         name: 'M商品分類一覧',
         component: () => import('../components/Mマスタ/M商品分類/M商品分類一覧.vue'),

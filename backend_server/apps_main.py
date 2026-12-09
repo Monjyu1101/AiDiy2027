@@ -29,6 +29,7 @@ from AIコア.AIバックアップ import バックアップ実行_共通ログ
 # ロガー取得
 logger = get_logger(__name__)
 
+from apps_router import M税率
 from apps_router import M配車区分
 from apps_router import V配車区分
 from apps_router import M生産区分
@@ -70,7 +71,7 @@ from apps_router import S生産_日表示
 app = FastAPI(title="Welcome to AiDiy system")
 
 # テーブル作成（apps系のみ）
-database.AppsBase.metadata.create_all(bind=database.apps_engine)
+database.initialize_apps_tables()
 
 # CORS設定
 origins = [
@@ -104,6 +105,8 @@ app.include_router(V生産区分.router)
 app.include_router(M生産工程.router)
 app.include_router(V生産工程.router)
 app.include_router(M商品分類.router)
+app.include_router(M税率.区分ルーター)
+app.include_router(M税率.設定ルーター)
 app.include_router(V商品分類.router)
 app.include_router(M取引先分類.router)
 app.include_router(V取引先分類.router)

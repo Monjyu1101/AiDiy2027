@@ -41,6 +41,8 @@ const rows = ref<MenuRow[]>([
       { code: 'M取分', label: 'M取引先分類', desc: '取引先分類・カテゴリ管理',   to: q('/Mマスタ/M取引先分類/一覧') },
       { code: 'M取', label: 'M取引先',   desc: '取引先マスタ・連絡先管理',       to: q('/Mマスタ/M取引先/一覧') },
       { code: 'M構', label: 'M商品構成', desc: '構成商品・構成比率管理',         to: q('/Mマスタ/M商品構成/一覧') },
+      { code: 'M税区', label: 'M税率区分', desc: '消費税の税率区分を管理', to: q('/Mマスタ/M税率区分/一覧') },
+      { code: 'M税率', label: 'M税率設定', desc: '適用日ごとの消費税率を管理', to: q('/Mマスタ/M税率設定/一覧') },
       { code: 'M区', label: 'M生産区分', desc: '生産区分・色設定',               to: q('/Mマスタ/M生産区分/一覧') },
       { code: 'M工', label: 'M生産工程', desc: '生産ライン工程登録',             to: q('/Mマスタ/M生産工程/一覧') },
     ],

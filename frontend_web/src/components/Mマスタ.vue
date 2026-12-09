@@ -118,6 +118,17 @@
             </div>
           </router-link>
         </div>
+        <div class="menu-hairline"></div>
+        <div class="menu-row">
+          <router-link class="menu-card menu-card-fixed" to="/Mマスタ/M税率区分/一覧?URLメニュー=／Mマスタ">
+            <div class="menu-card-title"><span class="icon">M税区</span>M税率区分</div>
+            <div class="menu-card-description">消費税の税率区分を管理</div>
+          </router-link>
+          <router-link class="menu-card menu-card-fixed" to="/Mマスタ/M税率設定/一覧?URLメニュー=／Mマスタ">
+            <div class="menu-card-title"><span class="icon">M税率</span>M税率設定</div>
+            <div class="menu-card-description">適用日ごとの消費税率を管理</div>
+          </router-link>
+        </div>
       </div>
     </div>
   </div>
