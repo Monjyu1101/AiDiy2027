@@ -2888,10 +2888,11 @@ def _resolve_codex_oauth_context_length_with_source(
 ) -> Tuple[Optional[int], str]:
     """Resolve a Codex OAuth model's real context window.
 
-    Prefers a live probe of chatgpt.com/backend-api/codex/models (when we
-    have a bearer token), then falls back to ``_CODEX_OAUTH_CONTEXT_FALLBACK``.
+    Prefers a configured AiDiy Diag window. Without it, use the authenticated
+    OAuth model catalog, then the conservative ``_CODEX_OAUTH_CONTEXT_FALLBACK``.
 
-    Returns ``(context_length, source)`` where source is ``"live"`` for a
+    Returns ``(context_length, source)``: ``"diag"`` for a Diag value,
+    ``"live"`` for a
     value returned by a fresh authenticated endpoint probe, ``"memory"`` for
     a same-token in-process catalogue hit, or ``"fallback"`` for the static
     conservative table. Only ``"live"`` is eligible for persistent writes.
@@ -2929,6 +2930,13 @@ def _resolve_codex_oauth_context_length_with_source(
     # callers pass it through (#92797 review).
     lookup_bare = _bare_codex_slug(strip_codex_context_variant_suffix(model_bare))
 
+    # AiDiy: the value saved by Diag is the selected working context, even
+    # when the OAuth catalog advertises less. Server limits still apply.
+    from hermes_cli.aidiy_model_catalog import catalog_path, read_model_capabilities
+    diag_ctx, _ = read_model_capabilities(catalog_path(), "openai_oauth", lookup_bare)
+    if diag_ctx is not None:
+        return diag_ctx, "diag"
+
     if access_token:
         live, fresh_probe = _fetch_codex_oauth_context_lengths_with_source(access_token)
         live_source = "live" if fresh_probe else "memory"
@@ -2939,12 +2947,6 @@ def _resolve_codex_oauth_context_length_with_source(
         for slug, ctx in live.items():
             if slug.lower() == model_lower:
                 return _apply_verified_bump(ctx, live_source)
-
-    # AiDiy: saved OAuth metadata is separate from direct API metadata.
-    from hermes_cli.aidiy_model_catalog import catalog_path, read_model_capabilities
-    diag_ctx, _ = read_model_capabilities(catalog_path(), "openai_oauth", lookup_bare)
-    if diag_ctx is not None:
-        return diag_ctx, "diag"
 
     # Fallback: longest-key-first substring match over hardcoded defaults.
     model_lower = lookup_bare.lower()
@@ -3460,9 +3462,8 @@ def get_model_context_length(
                 save_context_length(model, base_url, ctx)
             return ctx
     if effective_provider == "openai-codex":
-        # Codex OAuth enforces lower context limits than the direct OpenAI
-        # API for the same slug (e.g. gpt-5.5 is 1.05M on the API but 272K
-        # on Codex). Authoritative source is Codex's own /models endpoint.
+        # AiDiy uses the Diag window when present, without changing the actual
+        # server-side OAuth limit. Otherwise use the authenticated catalog.
         codex_ctx, codex_source = _resolve_codex_oauth_context_length_with_source(
             model, access_token=api_key or "",
         )

@@ -48,3 +48,28 @@ class ModelEffortWireTests(TestCase):
                 self.assertEqual(selected("https://generativelanguage.googleapis.com/v1beta/openai", "gemini-4-neon", {"effort": "xhigh"}), "xhigh")
                 self.assertIsNone(selected("https://generativelanguage.googleapis.com.example.test/openai", "gemini-4-neon", {"effort": "xhigh"}))
                 self.assertIsNone(selected("https://generativelanguage.googleapis.com/v1beta/openai", "gemini-4-neon", {"effort": "max"}))
+
+    def test_oauth_context_uses_diag_window_before_server_advertisement(self):
+        helpers = ROOT / "hermes_cli/aidiy_model_catalog.py"
+        spec = importlib.util.spec_from_file_location("hermes_cli.aidiy_model_catalog", helpers)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        probes = []
+        def probe(token):
+            probes.append(token)
+            return {"gpt-6.2-sol": 272000, "other": 400000}, True
+        resolve = load_function("core/model_metadata.py", "_resolve_codex_oauth_context_length_with_source", {
+            "_strip_provider_prefix": lambda model: model,
+            "_bare_codex_slug": lambda model: model,
+            "is_codex_900k_base": lambda model: False,
+            "strip_codex_context_variant_suffix": lambda model: model,
+            "_fetch_codex_oauth_context_lengths_with_source": probe,
+        })
+        with tempfile.TemporaryDirectory() as folder, patch.dict(sys.modules, {"hermes_cli.aidiy_model_catalog": module}):
+            path = Path(folder) / "models.json"
+            path.write_text('{"openai_oauth":{"models":{"gpt-6.2-sol":{"label":"Sol","max_tokens":1050000}}}}')
+            with patch.object(module, "catalog_path", return_value=path):
+                self.assertEqual(resolve("gpt-6.2-sol", "fixture"), (1050000, "diag"))
+                self.assertEqual(probes, [])
+                self.assertEqual(resolve("other", "fixture"), (400000, "live"))
+                self.assertEqual(probes, ["fixture"])

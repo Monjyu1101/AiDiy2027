@@ -21,7 +21,7 @@ const groups = {
     [400000, [...base, 'xhigh'], 'gpt-5.3-codex'],
     [1047576, [], 'gpt-4.1 gpt-4.1-mini gpt-4.1-nano gpt-4.1-2025-04-14 gpt-4.1-mini-2025-04-14 gpt-4.1-nano-2025-04-14'],
   ],
-  // Defaults from the Codex 0.174 catalog, not API-key context maxima.
+  // Codex 0.174 defaults and effort levels, used only when unavailable above.
   openai_oauth: [
     [500000, openaiEfforts, 'gpt-6.2-sol gpt-6.1-terra'],
     [272000, openaiEfforts, 'gpt-6.2-astra gpt-6-luna'],
@@ -54,7 +54,12 @@ export function modelCapability(provider, id, detail) {
   const known = catalog.get(route).get(id);
   // トークン数 is provider-supplied only on the Gemini route; for the other
   // routes the old display may come from OpenRouter, so don't inherit it.
-  const max_tokens = positiveTokens(detail?.max_tokens ?? (route === 'gemini_chat' ? detail?.トークン数 : undefined)) ?? known?.max_tokens;
+  // Known matching OpenAI IDs share the documented API window by policy,
+  // even when OAuth advertises less. Efforts still come from the actual route.
+  const sharedOpenAIWindow = route === 'openai_oauth' ? catalog.get('openai_chat').get(id)?.max_tokens : undefined;
+  const max_tokens = sharedOpenAIWindow
+    ?? positiveTokens(detail?.max_tokens ?? (route === 'gemini_chat' ? detail?.トークン数 : undefined))
+    ?? known?.max_tokens;
   const raw = Array.isArray(detail?.effort_list) ? detail.effort_list : known?.effort_list;
   const effort_list = raw ? [...new Set(raw.filter(level => efforts.has(level)))] : undefined;
   return {...(max_tokens ? {max_tokens} : {}), ...(effort_list?.length ? {effort_list} : {})};

@@ -678,7 +678,7 @@ Diag から Memo を呼び出しますが、メモの保存先・ファイル形
 
 「モデル一覧」のテスト・書込で、OpenAI（API キーと OAuth を分離）、Anthropic、Gemini / FreeAI の取得済み候補に能力を追記します。Hermes の `hermes_models_info.json` は `models[モデルID]` を `{label, max_tokens?, effort_list?}` の形で保存します。能力が不明な候補は既存の文字列のままです。すでに導入済みの Pi / Codex を壊さないよう、両者は `models` の文字列を維持し、能力行を同じ ID の `model_info` に出力します。Pi / Codex 本体での能力利用はまだ有効にしません。
 
-- `max_tokens` は入力・会話に使うコンテキストの目安で、API の最大**出力**指定ではありません。OpenAI OAuth の実効枠はログイン先の `context_window` を優先し、API キー接続の仕様を転用しません。Anthropic は `max_input_tokens`、Gemini は `inputTokenLimit` を使います。
+- `max_tokens` は入力・会話に使うコンテキストの目安で、API の最大**出力**指定ではありません。OpenAI は公開仕様を確認できた同一モデルIDに限り、OAuth でも API キー接続と同じコンテキスト枠を使います。OAuth サーバー側の上限を変える設定ではなく、上限を超えるとエラーになる場合があります。公開仕様が確認できない OAuth モデルは取得値を使います。Anthropic は `max_input_tokens`、Gemini は `inputTokenLimit` を使います。
 - `effort_list` は選択可能な値だけです。対応情報のないモデルや外部 CLI へ別経路の値を流用しません。Hermes は `/reasoning` で選択肢を表示し、`/reasoning auto` でモデル既定値に戻せます。反映には Diag の「テスト」→「書込」と Hermes の再起動が必要です。
 - モデル名が似ているだけで設定を付けず、取得値または公式仕様を確認できた完全一致の ID に限定します。
 
