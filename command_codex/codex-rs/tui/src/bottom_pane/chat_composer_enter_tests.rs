@@ -33,10 +33,9 @@ fn enter_expires_paste_state_without_a_ui_tick() {
                 assert!(composer.is_in_paste_burst());
                 assert_eq!(composer.current_text(), "");
 
-                let result = composer.handle_submission_with_time(
-                    /*should_queue*/ false,
-                    now + Duration::from_secs(1),
-                );
+                let expired = composer.paste_handoff_deadline().unwrap() + Duration::from_millis(1);
+                let result =
+                    composer.handle_submission_with_time(/*should_queue*/ false, expired);
                 let expected = if parent_owned {
                     InputResult::ParentOwnedInputBlocked
                 } else {

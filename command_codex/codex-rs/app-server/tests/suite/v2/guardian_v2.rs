@@ -75,6 +75,12 @@ use super::mcp_tool::TEST_TOOL_NAME;
 use super::mcp_tool::start_mcp_server;
 use super::mcp_tool::start_mcp_server_with_tools;
 
+#[path = "guardian_v3_shadow_tests.rs"]
+mod v3_shadow;
+
+#[path = "guardian_v3_sync_tests.rs"]
+mod v3_sync;
+
 #[path = "guardian_sync_session_tests.rs"]
 mod sync_sessions;
 
@@ -1516,11 +1522,14 @@ async fn guardian_v2_routes_scoped_tool_approvals(
                     2
                 );
             }
-            if node_repl_review_required {
-                assert!(reviews[0].contains(&format!("mcp_elicitation:{server_name}:")));
-            } else {
-                assert!(reviews[0].contains("guardian-action-0"));
-            }
+            let correlation = reviews[0]
+                .lines()
+                .find_map(|line| line.strip_prefix("Correlation: "))
+                .expect("sync review should identify its action");
+            assert_eq!(
+                serde_json::from_str::<Value>(correlation)?["target_item_id"],
+                json!("guardian-action-0")
+            );
             assert!(reviews[0].contains("guardian-0"));
             assert!(!reviews[0].contains("guardian-action-1"));
             assert!(reviews[0].contains(match review_outcome {
@@ -2141,11 +2150,14 @@ async fn guardian_v2_routes_scoped_tool_approvals(
         });
         assert_eq!(classification.is_some(), classifier_in_scope);
         if let Some(event) = classification {
+            let params = &event["event_params"];
+            let requests = responses_state.luna_requests.lock().expect("Luna requests");
+            let request_turn_id = requests[0]["client_metadata"]["turn_id"]
+                .as_str()
+                .expect("classifier request turn ID");
+            assert_eq!(params["classifier_turn_id"], request_turn_id);
             assert_eq!(
-                json!([
-                    event["event_params"]["outcome"],
-                    event["event_params"]["risk_level"]
-                ]),
+                json!([params["outcome"], params["risk_level"]]),
                 match risk {
                     GuardianRisk::Low | GuardianRisk::LowWithStreamFailure =>
                         json!(["success", "low"]),

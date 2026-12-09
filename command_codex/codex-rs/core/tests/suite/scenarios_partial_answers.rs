@@ -1,6 +1,5 @@
 //! Partial answers retain their phase in live events and subsequent model requests.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::super::guardian_retained_context::ForkTestLifecycle;
 use super::*;
 use codex_protocol::models::MessagePhase;
@@ -99,8 +98,7 @@ async fn partial_answers_preserve_phase_across_sampling_continuation() -> Result
             json!("final_answer")
         ]
     );
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    insta::assert_snapshot!(
         "partial_answer_continuation",
         context_snapshot::format_request_history_snapshot(
             "A nonterminal answer continues sampling; its phase survives an ordinary follow-up.",
@@ -108,7 +106,6 @@ async fn partial_answers_preserve_phase_across_sampling_continuation() -> Result
             &ContextSnapshotOptions::default().rewrite_known_segments(),
         )
     );
-    });
     Ok(())
 }
 
@@ -195,6 +192,14 @@ async fn partial_answers_survive_forked_child_requests(
             }
             if preserve_fork_prefix {
                 config.update_plan_enabled = true;
+                config
+                    .features
+                    .enable(Feature::TokenBudget)
+                    .expect("enable token budget");
+                config.token_budget = Some(TokenBudgetConfig {
+                    context_window_as_tool_output: true,
+                    ..Default::default()
+                });
                 config.multi_agent_v2.root_agent_usage_hint_text =
                     Some("You are /root. Coordinate the investigation.".into());
                 config.multi_agent_v2.subagent_usage_hint_text =
@@ -325,20 +330,17 @@ async fn partial_answers_survive_forked_child_requests(
                     .contains("/root/worker")
             );
         } else {
-            insta::with_settings!({prepend_module_to_snapshot => false}, {
-                insta::assert_snapshot!(
+            insta::assert_snapshot!(
                 "preserved_answer_fork",
                 context_snapshot::format_request_history_snapshot(
-                    "A worker inherits the parent prefix unchanged and receives its own instructions. Requests are grouped by parent, then child.",
+                    "A worker inherits the parent prefix, then receives its own window hint and instructions. Requests are grouped by parent, then child.",
                     &requests,
                     &ContextSnapshotOptions::default().rewrite_known_segments()
                 )
             );
-            });
         }
     } else {
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            insta::assert_snapshot!(
+        insta::assert_snapshot!(
             "partial_answer_fork",
             context_snapshot::format_request_history_snapshot(
                 "A forked worker receives both stable answer fragments, with their phases preserved and parent commentary filtered out.",
@@ -346,7 +348,6 @@ async fn partial_answers_survive_forked_child_requests(
                 &ContextSnapshotOptions::default().rewrite_known_segments(),
             )
         );
-        });
     }
     assert_eq!(assistant_messages, expected_messages);
     child.shutdown_and_wait().await?;

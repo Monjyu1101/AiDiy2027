@@ -1,6 +1,5 @@
 //! Content-filter retries retain delivered output and append catalog guidance after each block.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
 use pretty_assertions::assert_eq;
 
@@ -17,9 +16,8 @@ async fn content_filter_guidance_is_appended_after_each_block() -> Result<()> {
             model
                 .model_messages
                 .get_or_insert_default()
-                .content_filter_guidance = Some(
-                "Your previous response was blocked. Offer a permitted alternative.".to_string(),
-            );
+                .content_filter_guidance =
+                Some("Your previous response was blocked. Offer a permitted alternative.".into());
         })
         .build_with_auto_env(&server)
         .await?;
@@ -61,8 +59,7 @@ async fn content_filter_guidance_is_appended_after_each_block() -> Result<()> {
     .await;
     let requests = mock.requests();
     assert_eq!(requests.len(), 3);
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    insta::assert_snapshot!(
         "content_filter_guidance",
         context_snapshot::format_request_history_snapshot(
             "Repeated content-filter blocks append catalog guidance and retain delivered output.",
@@ -70,6 +67,5 @@ async fn content_filter_guidance_is_appended_after_each_block() -> Result<()> {
             &ContextSnapshotOptions::default().rewrite_known_segments(),
         )
     );
-    });
     Ok(())
 }

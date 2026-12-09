@@ -1,8 +1,8 @@
 [env]
+# AiDiy: preserve the upstream root .cargo/config.toml inside the vendored workspace.
 # Ask compatible jemalloc processes for transparent huge pages.
 # Cargo passes this to all child processes, including tests and cargo run.
 # An explicit MALLOC_CONF (even empty) keeps precedence.
-# (AiDiy: moved from the upstream repository root .cargo/config.toml.)
 MALLOC_CONF = { value = "thp:always", force = false }
 
 # Roughly one arena per four CPUs reduces idle RSS after Linux musl conversations unload.

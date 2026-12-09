@@ -1,4 +1,3 @@
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::super::TextArea;
 use super::super::TextAreaState;
 use crate::app_event::AppEvent;
@@ -109,9 +108,7 @@ fn wrapped_url_fragments_keep_the_complete_destination() {
         .filter(|line| !line.is_empty())
         .collect::<Vec<_>>()
         .join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("wrapped_textarea_url_keeps_original_appearance", visible);
-    });
+    insta::assert_snapshot!("wrapped_textarea_url_keeps_original_appearance", visible);
 }
 
 #[test]
@@ -141,7 +138,7 @@ fn composer_wrapped_url_fragments_keep_the_complete_destination() {
 #[test]
 fn scrolled_url_fragments_keep_the_offscreen_destination() {
     let url = "https://example.test/alpha/beta/gamma/delta/epsilon";
-    let (_, state, buf) = render(url, /*width*/ 16, /*height*/ 2);
+    let (_, state, buf) = render(&format!("لا\n{url}"), /*width*/ 16, /*height*/ 2);
     let visible_url = linked_text(&assert_destination(&buf, url));
     assert!(state.scroll > 0);
     assert_ne!(visible_url, url);
@@ -181,12 +178,10 @@ fn maximum_length_urls_render_without_osc8_annotations() {
     assert_eq!(textarea.text(), text);
     assert_eq!(linked_cells(&buf), Vec::new());
     assert!(buf.content.iter().all(|cell| cell.symbol().len() == 1));
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    insta::assert_snapshot!(
         "maximum_length_url_without_annotations",
         hyperlink_snapshot(&buf)
     );
-    });
 }
 
 #[test]
@@ -237,9 +232,7 @@ fn joined_emoji_preserve_complete_url_cell_ranges() {
             }
         }
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("joined_emoji_url_cell_ranges", snapshots.join("\n"));
-    });
+    insta::assert_snapshot!("joined_emoji_url_cell_ranges", snapshots.join("\n"));
 }
 
 #[test]
@@ -271,9 +264,7 @@ fn unicode_whitespace_separates_url_destinations() {
             ));
         }
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("unicode_whitespace_url_destinations", snapshots.join("\n"));
-    });
+    insta::assert_snapshot!("unicode_whitespace_url_destinations", snapshots.join("\n"));
 }
 
 #[test]

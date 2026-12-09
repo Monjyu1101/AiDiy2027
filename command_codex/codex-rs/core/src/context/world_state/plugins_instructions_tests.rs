@@ -1,5 +1,4 @@
 //! Covers generic plugin wording transitions and recovery from retained developer history.
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 #![cfg(test)]
 
 use super::*;
@@ -32,7 +31,7 @@ fn expected_body(intro: &str, usage: &str) -> String {
 }
 
 #[test]
-fn plugins_instructions_snapshots() {
+fn snapshots() {
     use PreviousSectionState::Absent;
     use PreviousSectionState::Known;
     use PreviousSectionState::Unknown;
@@ -46,8 +45,7 @@ fn plugins_instructions_snapshots() {
     let available =
         PluginsInstructionsState::new(/*available*/ true, bundled, std::iter::empty());
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(render_section_cases(&[
+    insta::assert_snapshot!(render_section_cases(&[
         (Absent, Absent),
         (Absent, Known(&unavailable)),
         (Absent, Known(&available)),
@@ -57,7 +55,6 @@ fn plugins_instructions_snapshots() {
         (Unknown, Known(&unavailable)),
         (Unknown, Known(&available)),
     ]));
-    });
 }
 
 #[test]

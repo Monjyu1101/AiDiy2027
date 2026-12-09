@@ -1,6 +1,5 @@
 //! Covers confirmed new tasks, existing attachment paths, and the user model picker.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
 use crate::app::session_lifecycle::ThreadAttachPresentation;
 use crate::chatwidget::AstraModelPickerAction;
@@ -236,6 +235,9 @@ async fn commands_can_precede_the_sparkle_but_inserted_or_typed_drafts_cannot() 
                     type_into(&mut app.chat_widget, command);
                     app.chat_widget
                         .handle_key_event(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+                    if command == "/status" {
+                        app.chat_widget.handle_key_event(KeyCode::Esc.into());
+                    }
                 }
             }
             "mention" => {
@@ -363,6 +365,9 @@ async fn a_command_pending_on_fresh_astra_start_can_finish_before_the_sparkle() 
         );
 
         app.chat_widget.handle_key_event(KeyCode::Enter.into());
+        if command == "/status" {
+            app.chat_widget.handle_key_event(KeyCode::Esc.into());
+        }
         assert_eq!(visible(&app.chat_widget), visible_after, "{command}");
     }
     Ok(())
@@ -476,7 +481,7 @@ async fn only_confirmed_picker_model_changes_can_arm_the_sparkle() -> Result<()>
 }
 
 #[tokio::test]
-async fn astra_picker_after_auto_update() -> Result<()> {
+async fn astra_picker_confirms_the_model_at_application_after_an_automatic_update() -> Result<()> {
     let mut snapshots = Vec::new();
     for (picker, key, switches_away) in [
         ("default no-op", KeyCode::Enter, false),
@@ -570,9 +575,7 @@ async fn astra_picker_after_auto_update() -> Result<()> {
         }
         server.shutdown().await?;
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(snapshots.join("\n\n"));
-    });
+    insta::assert_snapshot!(snapshots.join("\n\n"));
     Ok(())
 }
 
@@ -734,9 +737,7 @@ async fn session_only_astra_picker_shows_stars_only_on_an_untouched_task() -> Re
         assert!(!visible(&app.chat_widget));
     }
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(snapshots.join("\n\n"));
-    });
+    insta::assert_snapshot!(snapshots.join("\n\n"));
     server.shutdown().await?;
     Ok(())
 }
@@ -760,6 +761,7 @@ async fn a_read_only_command_can_return_to_active_stars_but_mention_ends_them() 
     assert!(!visible(&app.chat_widget));
     app.chat_widget
         .handle_key_event(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    app.chat_widget.handle_key_event(KeyCode::Esc.into());
     assert!(visible(&app.chat_widget));
     type_into(&mut app.chat_widget, "/mention");
     app.chat_widget

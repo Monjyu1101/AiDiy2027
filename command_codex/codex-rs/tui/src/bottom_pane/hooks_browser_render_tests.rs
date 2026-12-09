@@ -1,6 +1,5 @@
 //! Regression coverage for wide hook selection styling and URL-preserving detail truncation.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::super::tests::hook;
 use super::super::tests::render_buffer;
 use super::super::tests::render_lines;
@@ -76,6 +75,11 @@ fn wrapped_hook_command_preserves_the_complete_url_destination() {
         AppEventSender::new(tx_raw),
     );
     view.handle_key_event(KeyEvent::from(KeyCode::Enter));
+    for detail in view.detail_lines(HookEventName::PreToolUse, /*width*/ 40) {
+        for span in detail.line.spans {
+            assert_eq!(span.style, Style::default(), "{}", span.content);
+        }
+    }
     let buf = render_buffer(&view, /*width*/ 44);
     let linked = buf
         .content
@@ -97,10 +101,8 @@ fn wrapped_hook_command_preserves_the_complete_url_destination() {
         .map(ratatui::buffer::Cell::symbol)
         .collect::<Vec<_>>();
     assert_eq!(ellipses, vec!["…"]);
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_snapshot!(
+    assert_snapshot!(
         "hooks_browser_wrapped_url",
         render_lines(&view, /*width*/ 44)
     );
-    });
 }

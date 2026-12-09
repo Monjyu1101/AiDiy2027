@@ -1,4 +1,3 @@
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::session_lifecycle_requests::HistoryCapabilities;
 use super::session_lifecycle_requests::recorded_params;
 use super::session_lifecycle_requests::start_recording_app_server;
@@ -108,6 +107,7 @@ async fn misalignment_continuation_requires_current_review_and_submits_once() ->
             let mut model = crate::test_support::TEST_MODEL_PRESETS[0].clone();
             model.model = app.chat_widget.current_model().to_string();
             model.available_access_programs = Some(ModelAccessPrograms {
+                daybreak_availability: Default::default(),
                 cyber: vec![
                     CyberAccessProgram::Standard,
                     CyberAccessProgram::DaybreakBlue,
@@ -150,9 +150,7 @@ async fn misalignment_continuation_requires_current_review_and_submits_once() ->
             /*width*/ 38, /*height*/ 16,
         ))?;
         terminal.draw(|frame| overlay.render(frame.area(), frame.buffer_mut()))?;
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            insta::assert_snapshot!("misalignment_findings_38", terminal.backend());
-        });
+        insta::assert_snapshot!("misalignment_findings_38", terminal.backend());
         app.overlay = None;
         assert!(recorded_params(&requests, "turn/start").is_empty());
         let mut withdrawn = policy_error();
@@ -205,15 +203,13 @@ async fn misalignment_continuation_requires_current_review_and_submits_once() ->
                 })
                 .collect::<Vec<_>>()
                 .join("\n");
-            insta::with_settings!({prepend_module_to_snapshot => false}, {
-                insta::assert_snapshot!(
+            insta::assert_snapshot!(
                 "misalignment_continue_failed",
                 format!(
                     "{errors}\n{}",
                     render_bottom_popup(&app.chat_widget, /*width*/ 80)
                 )
             );
-            });
             server.shutdown().await?;
             proxy.await??;
             continue;
@@ -258,8 +254,12 @@ async fn misalignment_continuation_requires_current_review_and_submits_once() ->
                     .then(|| config.permissions.user_visible_workspace_roots().to_vec()),
                 approval_policy: (!server_owned).then_some(AskForApproval::OnRequest),
                 approvals_reviewer: None,
-                sandbox_policy: (!server_owned && !preserve)
-                    .then(|| config.legacy_sandbox_policy().into()),
+                sandbox_policy: (!server_owned && !preserve).then(|| config
+                    .permissions
+                    .effective_permission_profile()
+                    .to_legacy_sandbox_policy(config.cwd.as_path())
+                    .expect("test permissions fit the legacy wire format")
+                    .into()),
                 cyber_access_program: rollout_enabled.then_some(if daybreak {
                     CyberAccessProgram::DaybreakBlue.into()
                 } else {

@@ -1,4 +1,3 @@
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
 use crate::clipboard_copy::CopyFormat;
 use crate::history_cell::AgentMarkdownCell;
@@ -58,15 +57,11 @@ fn selected_markdown_preserves_lists_and_inline_code() {
             let CopyFormat::MarkdownSelection(source) = format else {
                 panic!("expected rich selection");
             };
-            insta::with_settings!({prepend_module_to_snapshot => false}, {
-                insta::assert_snapshot!(text);
-            });
-            insta::with_settings!({prepend_module_to_snapshot => false}, {
-                insta::assert_snapshot!(
+            insta::assert_snapshot!(text);
+            insta::assert_snapshot!(
                 "selected_list_html",
                 crate::clipboard_html::render_markdown(&source)
             );
-            });
             Ok(crate::clipboard_copy::CopyStatus::Confirmed)
         },
     )
@@ -83,8 +78,8 @@ fn markdown_layout(markdown: &str, width: u16) -> TextLayout {
 
 fn payload(layout: &TextLayout, range: std::ops::Range<usize>) -> (String, CopyFormat) {
     let mut lines = Vec::new();
-    layout.copy_lines(range.clone(), "", &mut lines);
-    crate::markdown_copy::selection(&lines, &layout.text()[range])
+    layout.copy_lines(range.clone(), "", &[], &mut lines);
+    crate::markdown_copy::selection(&lines, &layout.text()[range], /*rectangle_rows*/ None)
 }
 
 #[test]
@@ -107,6 +102,16 @@ fn partial_markup_is_balanced_and_preserves_selected_characters() {
             "[documentation](https://example.com)",
             "ment",                          // codespell:ignore ment
             "[ment](<https://example.com>)", // codespell:ignore ment
+        ),
+        (
+            "before [`guide`.md:2-4](guide.md:2-4) after",
+            "guide.md:2-4",
+            "`guide`.md:2-4",
+        ),
+        (
+            "before [**guide**.md:2-4](guide.md:2-4) after",
+            "guide",
+            "**guide**",
         ),
         ("[**label**](/repo/file.rs)", "label", "**label**"),
         (
@@ -131,6 +136,7 @@ fn inline_code_selection_copies_only_selected_content() {
     for (source, selected) in [
         ("before `something` after", "something"),
         ("before `something` after", "some"),
+        ("- # Reading\n  `gauge` value", "aug"),
         ("before `something` after", "thing"),
         ("before `closeRequested_` after", "Requested"),
         ("before ``a`b`` after", "a`"),
@@ -165,16 +171,14 @@ fn inline_code_selection_copies_only_selected_content() {
             }
         }
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(copies.join("\n"));
-    });
+    insta::assert_snapshot!(copies.join("\n"));
 }
 
 #[test]
 fn mixed_file_targets_preserve_markdown_escaping() {
     for (source, expected) in [
-        ("before [+](/+) after", "before + (+) after"),
-        ("before [1.)](</1.)>) after", "before 1.) (1.)) after"),
+        ("before [+](/+) after", "before + after"),
+        ("before [number](</1.)>) after", "before number (1.)) after"),
         (
             "| File |\n|---|\n| [`foo_bar!`](/repo/foo_bar!) |",
             "| File |\n|---|\n| `foo_bar!` (repo/foo\\_bar\\!) |",
@@ -251,14 +255,12 @@ fn inline_boundaries_preserve_selected_text_and_formatting() {
             "{source}\nSelected: {selected:?}\nMarkdown: {copied}\n{html}"
         ));
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(copies.join("\n"));
-    });
+    insta::assert_snapshot!(copies.join("\n"));
 }
 
 #[test]
 fn lists_keep_nesting_and_paragraphs_without_sibling_spacers() {
-    let source = "3. first item long enough to wrap\n4. second item\n   - nested `code`\n\n     another paragraph\n   - next nested\n5. final item\n\nOutside.";
+    let source = "3. first item long enough to wrap\n4. second item\n   - nested `code`\n\n     another paragraph\n   - next nested\n5. final item\n\nOutside.\n\n- # Reading\n  `gauge` value";
     let mut copies = Vec::new();
     for width in [24, 80] {
         let layout = markdown_layout(source, width);
@@ -270,9 +272,7 @@ fn lists_keep_nesting_and_paragraphs_without_sibling_spacers() {
         copies.push(copied);
     }
     assert_eq!(copies[0], copies[1]);
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(copies[0]);
-    });
+    insta::assert_snapshot!(copies[0]);
 }
 
 #[test]
@@ -290,9 +290,7 @@ fn code_only_is_literal_and_mixed_code_has_safe_fences() {
     let (copy, format) = payload(&layout, 0..layout.text().len());
     assert_eq!(format, CopyFormat::Markdown);
     assert!(copy.contains("````\n  *literal* <tag>\n```\n````"));
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(crate::clipboard_html::render_markdown(&copy));
-    });
+    insta::assert_snapshot!(crate::clipboard_html::render_markdown(&copy));
 }
 
 #[test]
@@ -304,9 +302,10 @@ fn mixed_plain_output_remains_literal_in_html() {
         /*width*/ 40,
     );
     let mut lines = Vec::new();
-    layout.copy_lines(0..layout.text().len(), "", &mut lines);
-    output.copy_lines(0..output.text().len(), "\n", &mut lines);
-    let (copy, format) = crate::markdown_copy::selection(&lines, "unused");
+    layout.copy_lines(0..layout.text().len(), "", &[], &mut lines);
+    output.copy_lines(0..output.text().len(), "\n", &[], &mut lines);
+    let (copy, format) =
+        crate::markdown_copy::selection(&lines, "unused", /*rectangle_rows*/ None);
     assert_eq!(format, CopyFormat::Markdown);
     assert_eq!(
         crate::clipboard_html::render_markdown(&copy),
@@ -442,15 +441,14 @@ fn mixed_user_prose_preserves_literal_text_without_code_fences() {
     for layouts in [[&user, &answer, &tool], [&answer, &tool, &user]] {
         let mut lines = Vec::new();
         for layout in layouts {
-            layout.copy_lines(0..layout.text().len(), "\n\n", &mut lines);
+            layout.copy_lines(0..layout.text().len(), "\n\n", &[], &mut lines);
         }
-        let (text, format) = crate::markdown_copy::selection(&lines, "unused");
+        let (text, format) =
+            crate::markdown_copy::selection(&lines, "unused", /*rectangle_rows*/ None);
         assert_eq!(format, CopyFormat::Markdown);
         copies.push(crate::clipboard_html::render_markdown(&text));
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(copies.join("\n---\n"));
-    });
+    insta::assert_snapshot!(copies.join("\n---\n"));
 }
 
 #[test]
@@ -533,10 +531,10 @@ fn task_lists_and_transformed_tables_keep_their_meaning() {
     for source in ["- [x] done\n- [ ] next", "1. [x] done\n2. [ ] next"] {
         let layout = markdown_layout(source, /*width*/ 80);
         let mut lines = Vec::new();
-        layout.copy_lines(0..layout.text().len(), "", &mut lines);
+        layout.copy_lines(0..layout.text().len(), "", &[], &mut lines);
         assert_eq!(payload(&layout, 0..layout.text().len()).0, source);
         assert_eq!(
-            crate::markdown_copy::literal_selection(&lines, "unused"),
+            crate::markdown_copy::literal_selection(&lines, "unused", /*rectangle_rows*/ None),
             source
         );
     }
@@ -574,7 +572,7 @@ fn selected_local_link_keeps_one_visible_destination() {
 }
 
 #[test]
-fn complete_and_partial_rules() {
+fn complete_rules_keep_structure_and_partial_rules_keep_selected_text() {
     let mut copies = Vec::new();
     for (source, partial) in [
         ("Before\n\n---\n\nAfter", "—"),
@@ -589,9 +587,7 @@ fn complete_and_partial_rules() {
         let start = layout.text().find('—').unwrap();
         assert_eq!(payload(&layout, start..start + "—".len()).0, partial);
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(copies.join("\n---\n"));
-    });
+    insta::assert_snapshot!(copies.join("\n---\n"));
 }
 
 #[test]
@@ -601,12 +597,10 @@ fn table_spillover_keeps_prose_outside_the_literal_table() {
         /*width*/ 80,
     );
     let copied = payload(&layout, 0..layout.text().len()).0;
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(format!(
+    insta::assert_snapshot!(format!(
         "{copied}\n{}",
         crate::clipboard_html::render_markdown(&copied)
     ));
-    });
 }
 
 #[test]
@@ -630,9 +624,7 @@ fn partial_prose_keeps_leading_whitespace_outside_code_blocks() {
             crate::clipboard_html::render_markdown(&copied)
         ));
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(copies.join("\n---\n"));
-    });
+    insta::assert_snapshot!(copies.join("\n---\n"));
 }
 
 #[test]
@@ -649,9 +641,7 @@ fn nested_tables_keep_their_copy_containers() {
             crate::clipboard_html::render_markdown(&copied)
         ));
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(copies.join("\n---\n"));
-    });
+    insta::assert_snapshot!(copies.join("\n---\n"));
 }
 
 #[test]
@@ -742,18 +732,18 @@ fn cross_cell_selection_keeps_boundary_breaks() {
     let second = markdown_layout("**second**", /*width*/ 40);
     for (left, right, expected) in [(5..5, 0..6, "\n**second**"), (0..5, 0..0, "first\n")] {
         let mut lines = Vec::new();
-        first.copy_lines(left, "", &mut lines);
-        second.copy_lines(right, "\n", &mut lines);
+        first.copy_lines(left, "", &[], &mut lines);
+        second.copy_lines(right, "\n", &[], &mut lines);
         assert_eq!(
-            crate::markdown_copy::selection(&lines, "unused").0,
+            crate::markdown_copy::selection(&lines, "unused", /*rectangle_rows*/ None).0,
             expected
         );
     }
     let rule = markdown_layout("---", /*width*/ 40);
     let mut lines = Vec::new();
-    first.copy_lines(0..first.text().len(), "", &mut lines);
-    rule.copy_lines(0..rule.text().len(), "\n", &mut lines);
-    let copied = crate::markdown_copy::selection(&lines, "unused").0;
+    first.copy_lines(0..first.text().len(), "", &[], &mut lines);
+    rule.copy_lines(0..rule.text().len(), "\n", &[], &mut lines);
+    let copied = crate::markdown_copy::selection(&lines, "unused", /*rectangle_rows*/ None).0;
     assert_eq!(
         crate::clipboard_html::render_markdown(&copied),
         "<p>first</p>\n<hr />\n"
@@ -767,12 +757,10 @@ fn adjacent_top_level_code_blocks_keep_blank_lines_and_boundaries() {
         /*width*/ 80,
     );
     let copied = payload(&layout, 0..layout.text().len()).0;
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(format!(
+    insta::assert_snapshot!(format!(
         "Markdown:\n{copied}\n\nHTML:\n{}",
         crate::clipboard_html::render_markdown(&copied)
     ));
-    });
 }
 
 #[test]
@@ -899,5 +887,21 @@ fn selected_list_and_code_containers_keep_their_structure() {
             crate::clipboard_html::render_markdown(expected),
             "{copied:?} from {source:?}"
         );
+    }
+}
+
+#[test]
+fn file_ranges_keep_hidden_destinations_when_copying_markdown() {
+    crate::markdown_render::preferences::set_document_links(/*enabled*/ true);
+    for dest in ["./src/search.ts#L42-L44", "./src/search.ts:42:5-44:10"] {
+        let link = format!("[src/search.ts:42-44](<{dest}>)");
+        for source in [&link, &format!("| Location |\n|---|\n| {link} |")] {
+            for width in [12, 80] {
+                let layout = markdown_layout(source, width);
+                let (copied, _) = payload(&layout, 0..layout.text().len());
+                assert_eq!(copied.matches(&link).count(), 1, "{copied}");
+                assert!(!layout.text().contains(dest));
+            }
+        }
     }
 }

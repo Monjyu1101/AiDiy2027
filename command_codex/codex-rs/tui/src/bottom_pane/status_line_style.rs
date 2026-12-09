@@ -1,6 +1,5 @@
 //! Theme-derived styling for the configurable footer statusline.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use ratatui::style::Color;
 use ratatui::style::Style;
 use ratatui::style::Styled;
@@ -21,6 +20,11 @@ const STATUS_LINE_COLOR_SATURATION_PERCENT: u16 = 85;
 const STATUS_LINE_COLOR_BRIGHTNESS_PERCENT: u16 = 100;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, serde::Deserialize, serde::Serialize)]
+#[cfg_attr(
+    test,
+    derive(ts_rs::TS),
+    ts(export_to = "statusline.d.ts", rename = "StatusColor")
+)]
 pub(crate) enum StatusLineAccent {
     #[serde(rename = "status-model")]
     Model,
@@ -436,9 +440,7 @@ mod tests {
             );
             let mut buffer = Buffer::empty(area);
             line.render(area, &mut buffer);
-            insta::with_settings!({prepend_module_to_snapshot => false}, {
-                insta::assert_snapshot!(format!("{buffer:?}"));
-            });
+            insta::assert_snapshot!(format!("{buffer:?}"));
         });
     }
 

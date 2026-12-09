@@ -36,7 +36,7 @@ impl ChatWidget {
             session_telemetry,
         } = common;
         // Keep asynchronous widget callbacks scoped separately from the app and other widgets.
-        let app_event_tx = AppEventSender::new(app_event_tx.app_event_tx);
+        let app_event_tx = app_event_tx.new_scope(app_event_tx.app_event_tx.clone());
         let model = model.filter(|m| !m.trim().is_empty());
         let mut config = config;
         config.model = model.clone();
@@ -69,10 +69,16 @@ impl ChatWidget {
         let header = Self::placeholder_session_header_cell(&config);
         let active_cell = Some(header);
 
-        let current_cwd = Some(config.cwd.to_path_buf());
+        let current_cwd = PathUri::from_abs_path(&config.cwd);
+        let current_workspace_roots = config
+            .workspace_roots
+            .iter()
+            .map(PathUri::from_abs_path)
+            .collect();
         let effective_service_tier = crate::service_tier_resolution::effective_service_tier(
-            &config,
-            &local_settings.notices,
+            config.service_tier.as_deref(),
+            local_settings.notices.fast_default_opt_out,
+            config.features.get(),
             &header_model,
             &model_catalog.try_list_models().unwrap_or_default(),
         );
@@ -119,11 +125,13 @@ impl ChatWidget {
                 effects: local_settings.tui.effects,
                 skills: None,
             }),
+            bidi_layout: false,
             transcript: TranscriptState::new(active_cell),
             raw_output_mode: local_settings.tui.raw_output_mode,
             config,
             local_settings,
             config_panel_tui,
+            config_panel_reasoning_summary: None,
             effective_service_tier,
             skills_all: Vec::new(),
             skills_initial_state: None,
@@ -148,8 +156,12 @@ impl ChatWidget {
             initial_user_message,
             status_account_display,
             remote_connection: None,
+            app_server_path_convention: None,
+            statusline_feature_enabled: false,
+            statusline_read: None,
+            statusline_disconnected: false,
             snapshot_local_images: false,
-            thread_settings_owner: crate::app_server_session::ThreadSettingsOwner::Client,
+            thread_params_mode: crate::app_server_session::ThreadParamsMode::Embedded,
             pending_image_submission: None,
             local_worktree_operations: true,
             windows_sandbox_local_server: false,
@@ -160,8 +172,9 @@ impl ChatWidget {
             token_info: None,
             token_usage_pending: false,
             rate_limit_snapshots_by_limit_id: BTreeMap::new(),
-            refreshing_status_outputs: Vec::new(),
-            next_status_refresh_request_id: 0,
+            inherited_quota_provider: None,
+            active_status: std::sync::Weak::new(),
+            pending_status_quota: HashMap::new(),
             pending_rate_limit_reset_request_id: None,
             pending_rate_limit_reset_idempotency_key: None,
             rate_limit_reset_picker_request_id: None,
@@ -170,6 +183,8 @@ impl ChatWidget {
             pending_rate_limit_reset_hint: None,
             available_rate_limit_reset_credits: None,
             next_rate_limit_reset_request_id: 0,
+            account_plan: initial_plan_type,
+            quota_plan: None,
             plan_type: initial_plan_type,
             codex_rate_limit_reached_type: None,
             codex_spend_control_reached: None,
@@ -245,8 +260,10 @@ impl ChatWidget {
             thread_rename_block_message: None,
             active_side_conversation: false,
             blocks_direct_input: false,
-            external_writer_view: false,
+            read_only_thread: None,
             read_only_history: false,
+            thread_settings_confirmed: false,
+            confirmed_permissions: None,
             provider_error: None,
             fork_in_progress: false,
             misalignment_policy_violation: None,
@@ -256,6 +273,7 @@ impl ChatWidget {
             interrupted_turn_notice_mode: InterruptedTurnNoticeMode::Default,
             input_queue: InputQueueState::default(),
             thread_stream_disconnected: false,
+            awaiting_cloud_turn: false,
             safety_buffering_prompt: None,
             safety_buffering_source: UserMessageSource::Prompt,
             chat_keymap,
@@ -267,6 +285,7 @@ impl ChatWidget {
             pending_notification: None,
             quit_shortcut_expires_at: None,
             new_backend_label: None,
+            cloud_environment_name: None,
             quick_dial_menu: false,
             quick_dial_menu_key_guard: None,
             quit_shortcut_key: None,
@@ -275,6 +294,8 @@ impl ChatWidget {
             feedback,
             current_rollout_path: None,
             current_cwd,
+            current_workspace_roots,
+            primary_environment_cwd: None,
             workspace_command_runner,
             instruction_source_paths: Vec::new(),
             session_network_proxy: None,
@@ -297,7 +318,6 @@ impl ChatWidget {
             status_line_git_summary_lookup_complete: false,
             status_line_workspace_headline: None,
             status_line_workspace_headline_pending_request_id: None,
-            next_status_line_workspace_headline_request_id: 0,
             status_line_workspace_headline_last_requested_at: None,
             status_line_workspace_messages_disabled: false,
             thread_usage: thread_usage::ThreadUsageState::default(),
@@ -311,11 +331,10 @@ impl ChatWidget {
             test_codex_home: None,
         };
 
-        widget.bottom_pane.set_mention_usage_home(
+        widget.bottom_pane.set_picker_usage_home(
             widget.local_settings.codex_home.as_path(),
             widget.local_settings.history.persistence,
         );
-        widget.prefetch_rate_limits();
         if let Some(keymap) = runtime_keymap {
             widget.bottom_pane.set_keymap_bindings(&keymap);
         }

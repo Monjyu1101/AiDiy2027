@@ -51,6 +51,7 @@ use crate::transport::start_websocket_acceptor;
 use codex_analytics::AppServerRpcTransport;
 use codex_app_server_protocol::ConfigWarningNotification;
 use codex_app_server_protocol::JSONRPCMessage;
+use codex_app_server_protocol::MESSAGE_BOARD_CLIENT_NAME;
 use codex_app_server_protocol::ServerNotification;
 use codex_app_server_protocol::TextPosition as AppTextPosition;
 use codex_app_server_protocol::TextRange as AppTextRange;
@@ -108,6 +109,7 @@ mod code_mode_host;
 mod codex_home_metrics;
 mod command_exec;
 mod config_layer;
+mod plugin_mcp_launch;
 mod startup_config;
 pub use startup_config::StartupConfigArgs;
 pub use startup_config::print_startup_config;
@@ -116,7 +118,6 @@ mod config_manager;
 mod config_manager_service;
 mod connection_cleanup;
 mod connection_rpc_gate;
-mod current_time;
 mod daemon_thread_recovery;
 mod dynamic_tools;
 mod effective_plugin_change;
@@ -161,6 +162,7 @@ pub use crate::code_mode_host::AppServerCodeModeHostArgs;
 pub use crate::code_mode_host::CodeModeHostTransport;
 pub use crate::error_code::INPUT_TOO_LARGE_ERROR_CODE;
 pub use crate::error_code::INVALID_PARAMS_ERROR_CODE;
+pub use crate::plugin_mcp_launch::PluginMcpLaunchArgs;
 pub use crate::transport::AppServerTransport;
 pub use crate::transport::RemoteControlStartupMode;
 pub use crate::transport::app_server_control_socket_path;
@@ -493,6 +495,7 @@ pub struct AppServerRuntimeOptions {
     pub remote_control_startup_mode: RemoteControlStartupMode,
     pub install_shutdown_signal_handler: bool,
     pub managed_daemon: bool,
+    pub plugin_mcp_launch: PluginMcpLaunchArgs,
 }
 
 impl Default for AppServerRuntimeOptions {
@@ -504,6 +507,7 @@ impl Default for AppServerRuntimeOptions {
             remote_control_startup_mode: RemoteControlStartupMode::ResolvePersisted,
             install_shutdown_signal_handler: true,
             managed_daemon: false,
+            plugin_mcp_launch: PluginMcpLaunchArgs::default(),
         }
     }
 }
@@ -571,9 +575,10 @@ pub async fn run_main_with_transport_options(
         Default::default(),
         arg0_paths.clone(),
         Arc::new(NoopThreadConfigLoader),
-    );
+    )
+    .with_mcp_launch_cwds(runtime_options.plugin_mcp_launch.into_cwds()?);
     let startup = config_manager
-        .load_managed_startup_config(startup_cwd.clone())
+        .load_managed_startup_config(startup_cwd.clone(), /*previous*/ None)
         .await?;
     let mut config_warnings = Vec::new();
     let mut plugin_startup_config = PluginStartupConfig::Current;
@@ -604,7 +609,9 @@ pub async fn run_main_with_transport_options(
         AuthManager::shared_from_config(&config, /*enable_codex_api_key_env*/ false)
             .await
             .map_err(std::io::Error::other)?;
-    config_manager.update_managed_config_loader(auth_manager.clone(), &config);
+    config_manager
+        .update_managed_config_loader(auth_manager.clone(), &config)
+        .await;
     config_manager
         .sync_default_client_residency_requirement()
         .await;
@@ -815,6 +822,15 @@ pub async fn run_main_with_transport_options(
         ));
     }
     let installation_id = resolve_installation_id(&config.codex_home).await?;
+    let statsig = config
+        .start_statsig(
+            codex_core::statsig::StatsigSurface::AppServer,
+            codex_core::statsig::HostIdentity::ServingAccount {
+                auth: Arc::clone(&auth_manager),
+                default_analytics_enabled,
+            },
+        )
+        .await;
     let transport_shutdown_token = CancellationToken::new();
     // Remote enrollment must cancel before RPC drain without shutting down telemetry.
     let remote_control_shutdown_token = transport_shutdown_token.child_token();
@@ -1349,20 +1365,22 @@ pub async fn run_main_with_transport_options(
                     created = thread_created_rx.recv(), if listen_for_threads && !ready_to_exit => {
                         match created {
                             Ok(thread_id) => {
-                                let mut initialized_connection_ids = Vec::new();
+                                let mut subscriber_ids = Vec::new();
                                 for (connection_id, connection_state) in &connections {
-                                    if connection_state.session.initialized() {
-                                        initialized_connection_ids.push(*connection_id);
+                                    // The board only injects mail. Subscribing it keeps idle children loaded.
+                                    if connection_state
+                                        .session
+                                        .app_server_client_name()
+                                        .is_some_and(|name| name != MESSAGE_BOARD_CLIENT_NAME)
+                                    {
+                                        subscriber_ids.push(*connection_id);
                                     }
                                 }
                                 let processor = Arc::clone(&processor);
                                 // Attachment can wait on snapshot locks; keep force shutdown responsive.
                                 thread_listener_tasks.spawn(async move {
                                     processor
-                                        .try_attach_thread_listener(
-                                            thread_id,
-                                            initialized_connection_ids,
-                                        )
+                                        .try_attach_thread_listener(thread_id, subscriber_ids)
                                         .await;
                                 });
                             }
@@ -1426,6 +1444,7 @@ pub async fn run_main_with_transport_options(
         let _ = handle.await;
     }
 
+    codex_core::statsig::StatsigRuntime::finish(statsig).await;
     Ok(AppServerExit::Graceful)
 }
 
@@ -1565,13 +1584,9 @@ fn test_user_config_file_from_env() -> Option<std::path::PathBuf> {
 }
 
 fn loader_overrides_with_test_user_config_file(
-    loader_overrides: LoaderOverrides,
+    mut loader_overrides: LoaderOverrides,
     test_user_config_file: Option<std::path::PathBuf>,
 ) -> IoResult<LoaderOverrides> {
-    // AiDiy: テスト用設定を書き換える debug ビルドだけ可変にする。
-    #[cfg(debug_assertions)]
-    let mut loader_overrides = loader_overrides;
-
     #[cfg(debug_assertions)]
     if let Some(path) = test_user_config_file {
         let path = AbsolutePathBuf::from_absolute_path(path).map_err(|err| {

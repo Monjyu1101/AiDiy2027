@@ -27,7 +27,6 @@
 //! prevent pathological CPU/memory usage.  Callers must fall back to plain
 //! unstyled text.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::model_themes;
 use ratatui::style::Color as RtColor;
 use ratatui::style::Modifier;
@@ -360,6 +359,11 @@ fn scope_background(
         DiffScopeBackground::Rgb((bg.r, bg.g, bg.b))
     })
 }
+
+pub(crate) const INLINE_CODE_SCOPES: &[&str] = &[
+    "markup.inline.raw.string.markdown",
+    "markup.raw.inline.markdown",
+];
 
 /// Query the active syntax theme for the first foreground style provided by the
 /// supplied TextMate scopes.
@@ -1195,9 +1199,7 @@ mod tests {
                 out.push_str(&format!("  {color}\n"));
             }
         }
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            assert_snapshot!("ansi_family_foreground_palette", out);
-        });
+        assert_snapshot!("ansi_family_foreground_palette", out);
     }
 
     #[test]

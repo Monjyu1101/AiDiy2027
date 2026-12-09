@@ -1,4 +1,3 @@
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
 use crate::app::agents_overview_usage::AgentsOverviewUsage;
 use crate::app::agents_overview_usage::usage_lines;
@@ -136,15 +135,13 @@ async fn selected_usage_is_cached_and_account_changes_discard_old_results() -> R
         "/tmp/project  2{}",
         " ".repeat(project.len().saturating_sub("/tmp/project".len()))
     );
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    insta::assert_snapshot!(
         "agents_overview_usage",
         render_bottom_popup(&app.chat_widget, /*width*/ 96)
             .replace(&format!("{project}  2"), &group)
             .replace(&project, "/tmp/project")
             .replace("fwd del", "del")
     );
-    });
     for notification in [
         ServerNotification::ThreadReverted(codex_app_server_protocol::ThreadRevertedNotification {
             thread_id: selected.to_string(),
@@ -165,8 +162,10 @@ async fn selected_usage_is_cached_and_account_changes_discard_old_results() -> R
     other_usage.estimate = Some(expected.clone());
     other_usage.tokens = Some(tokens.clone());
     let foreign = ThreadId::new();
-    app.backend_registry
-        .observe(crate::backend_id::BackendId::new(), foreign);
+    let (remote, _commands, _events) =
+        overview_session_stub(BackendId::new(), ThreadParamsMode::Cloud);
+    app.backend_registry.connect(&remote);
+    app.backend_registry.observe(remote.backend_id(), foreign);
     let foreign_thread = overview_thread(
         foreign,
         /*parent_thread_id*/ None,
@@ -222,6 +221,7 @@ async fn selected_usage_is_cached_and_account_changes_discard_old_results() -> R
         AppServerEvent::Lagged { skipped: 1 },
         AppServerEvent::ServerNotification(Box::new(ServerNotification::AccountUpdated(
             AccountUpdatedNotification {
+                reason: None,
                 auth_mode: None,
                 plan_type: None,
             },

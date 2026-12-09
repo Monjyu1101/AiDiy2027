@@ -333,7 +333,7 @@ def install_object(built: Path, target: str | None = None) -> Path | None:
 # aidiy_codex の設定（実行ファイルの隣）。aidiy_root は AiDiy のキー（_config/AiDiy_key.json）を読む場所、
 # client_version はサーバーへ送る版番号（codex-rs/login/src/aidiy_settings.rs）。手修正できる。
 SETTINGS_FILE_NAME = "aidiy_codex_settings.json"
-DEFAULT_CLIENT_VERSION = "0.169.0"
+DEFAULT_CLIENT_VERSION = "0.174.0"
 def write_settings_file(install_dir: Path = INSTALL_DIR, project_root: Path = PROJECT_ROOT) -> Path:
     """実行ファイルの隣の設定に、無い項目（aidiy_root / client_version）だけを書き足す。
 

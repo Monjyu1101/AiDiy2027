@@ -1,4 +1,3 @@
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
 use crate::history_cell::markdown_render_cache::MarkdownRenderCacheKey;
 use assert_matches::assert_matches;
@@ -45,9 +44,7 @@ fn typed_prompt_markdown_keeps_the_prompt_gutter_and_links() {
             .join("\n");
         snapshots.push(format!("width {width}\n{rendered}"));
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(snapshots.join("\n\n"));
-    });
+    insta::assert_snapshot!(snapshots.join("\n\n"));
 }
 
 #[test]
@@ -103,9 +100,7 @@ fn user_prompt_urls_keep_destinations_across_widths() {
             ratatui::text::Text::from(visible_lines(lines))
         ));
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(snapshots.join("\n\n"));
-    });
+    insta::assert_snapshot!(snapshots.join("\n\n"));
 }
 
 #[test]
@@ -119,13 +114,11 @@ fn local_image_only_user_message_remains_visible() {
     let display = cell.display_lines(/*width*/ 40);
 
     assert_eq!(cell.transcript_lines(/*width*/ 40), display);
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(ratatui::text::Text::from(display));
-    });
+    insta::assert_snapshot!(ratatui::text::Text::from(display));
 }
 
 #[test]
-fn image_labels_preserve_placeholders() {
+fn mixed_image_labels_preserve_existing_placeholders_without_duplicates() {
     let placeholder = "[Image #2]";
     let cell = new_user_prompt(
         format!("{placeholder} **compare** these"),
@@ -137,9 +130,7 @@ fn image_labels_preserve_placeholders() {
         vec!["https://example.test/remote.png".to_string()],
     );
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(ratatui::text::Text::from(cell.display_lines(/*width*/ 40)));
-    });
+    insta::assert_snapshot!(ratatui::text::Text::from(cell.display_lines(/*width*/ 40)));
 }
 
 #[test]
@@ -247,9 +238,7 @@ fn spoken_user_messages_have_a_red_chevron_without_changing_raw_text() {
         spoken.display_lines(area.width)
     });
     Paragraph::new(lines).render(area, &mut buf);
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("spoken_user_prompt", format!("{buf:?}"));
-    });
+    insta::assert_snapshot!("spoken_user_prompt", format!("{buf:?}"));
 }
 
 fn replace_cached_lines(
@@ -413,6 +402,20 @@ fn spoken_artifacts_link_only_real_workspace_files_and_preserve_existing_urls() 
     assert_eq!(
         ordinary.display_hyperlink_lines(/*width*/ 90)[0].hyperlinks[0].destination,
         "https://example.com"
+    );
+    let report = workspace.path().join("report.md");
+    std::fs::write(&report, "# Report").expect("report file");
+    let linked = AgentMarkdownCell::new_spoken("[Report](report.md)".into(), workspace.path());
+    let expected = url::Url::from_file_path(report.canonicalize().expect("canonical report"))
+        .expect("workspace file URL")
+        .to_string();
+    assert_eq!(
+        linked.display_hyperlink_lines(/*width*/ 90)[0]
+            .hyperlinks
+            .iter()
+            .filter_map(crate::terminal_hyperlinks::TerminalHyperlink::terminal_destination)
+            .collect::<Vec<_>>(),
+        vec![expected],
     );
     let bare = AgentMarkdownCell::new_spoken("src/lib.rs".to_string(), workspace.path());
     assert_eq!(

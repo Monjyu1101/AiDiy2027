@@ -1,6 +1,5 @@
 //! Request-history coverage for incremental tools on Responses and Responses Lite.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use anyhow::Result;
 use codex_core::ForkSnapshot;
 use codex_core::McpServersDisabled;
@@ -140,8 +139,7 @@ async fn prediction_fork_keeps_inherited_tools() -> Result<()> {
         &child["input"].as_array().expect("child input")[..prefix.len()],
         prefix
     );
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    insta::assert_snapshot!(
         "prediction_fork_inherited_tools",
         context_snapshot::format_request_history_snapshot(
             "Request 1 starts the parent thread. Request 2 is the prediction child's only turn. Request 3 continues the original parent and verifies that it still has its MCP tools.",
@@ -151,19 +149,18 @@ async fn prediction_fork_keeps_inherited_tools() -> Result<()> {
                 .include_request_settings(),
         )
     );
-    });
     Ok(())
 }
 
 #[test_case(true, None, true, OPENAI_PROVIDER_ID, &[]; "responses_lite")]
 #[test_case(true, Some(true), true, OPENAI_PROVIDER_ID, &[]; "announcements_suppressed")]
 #[test_case(false, None, false, OPENAI_PROVIDER_ID, &[]; "responses_api")]
-#[test_case(false, None, false, AMAZON_BEDROCK_PROVIDER_ID, &[]; "mantle_default")]
-#[test_case(false, None, true, AMAZON_BEDROCK_PROVIDER_ID,
-    &[(Feature::IncrementalToolsLegacy, true), (Feature::IncrementalToolsLegacyGcp, false)]; "mantle_enabled")]
-#[test_case(false, None, false, AMAZON_BEDROCK_RUNTIME_PROVIDER_ID, &[]; "runtime_default")]
-#[test_case(false, None, true, AMAZON_BEDROCK_RUNTIME_PROVIDER_ID,
-    &[(Feature::IncrementalToolsLegacy, true), (Feature::IncrementalToolsLegacyGcp, false)]; "runtime_enabled")]
+#[test_case(false, None, true, AMAZON_BEDROCK_PROVIDER_ID, &[]; "mantle_default")]
+#[test_case(false, None, false, AMAZON_BEDROCK_PROVIDER_ID,
+    &[(Feature::IncrementalToolsLegacy, false)]; "mantle_opt_out")]
+#[test_case(false, None, true, AMAZON_BEDROCK_RUNTIME_PROVIDER_ID, &[]; "runtime_default")]
+#[test_case(false, None, false, AMAZON_BEDROCK_RUNTIME_PROVIDER_ID,
+    &[(Feature::IncrementalToolsLegacy, false)]; "runtime_opt_out")]
 #[test_case(false, None, true, GCP_PROVIDER_ID, &[]; "gcp_default")]
 #[test_case(false, None, false, GCP_PROVIDER_ID,
     &[(Feature::IncrementalToolsLegacyGcp, false), (Feature::IncrementalToolsLegacy, true)]; "gcp_opt_out")]
@@ -216,7 +213,7 @@ async fn incremental_tools_append_changed_catalog_without_rewriting_history(
                     .as_mut()
                     .expect("model messages")
                     .instructions_template =
-                    Some("Use the available tools to help the user.".to_string());
+                    Some("Use the available tools to help the user.".into());
             }
         })
         .with_config(move |config| {
@@ -251,7 +248,7 @@ async fn incremental_tools_append_changed_catalog_without_rewriting_history(
                     .model_messages
                     .as_mut()
                     .expect("model messages")
-                    .instructions_template = Some("Review results before responding.".to_string());
+                    .instructions_template = Some("Review results before responding.".into());
             }
             updated
                 .model_messages
@@ -260,7 +257,7 @@ async fn incremental_tools_append_changed_catalog_without_rewriting_history(
                 .get_or_insert_default()
                 .code_mode = Some(CodeModeToolMessages {
                 exec: Some(ToolMessage {
-                    description: Some("Updated execution instructions.".to_string()),
+                    description: Some("Updated execution instructions.".into()),
                     ..Default::default()
                 }),
                 ..Default::default()
@@ -438,8 +435,7 @@ async fn incremental_tools_append_changed_catalog_without_rewriting_history(
             "Review results before responding."
         );
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    insta::assert_snapshot!(
         if suppress_model_change_announcements == Some(true) {
             "incremental_tools_suppressed_announcements"
         } else if incremental_tools && use_responses_lite {
@@ -463,7 +459,6 @@ async fn incremental_tools_append_changed_catalog_without_rewriting_history(
                 .include_request_settings(),
         )
     );
-    });
     metrics.shutdown()?;
     Ok(())
 }
@@ -509,13 +504,12 @@ async fn tool_removal_appends_a_standalone_notice_without_rewriting_history(
                     .get_or_insert_default()
                     .incremental_tools = Some(IncrementalToolMessages {
                     tool_update_hint: Some(
-                        "Catalog update: retain earlier tools unless explicitly removed."
-                            .to_string(),
+                        "Catalog update: retain earlier tools unless explicitly removed.".into(),
                     ),
-                    removed_tools_header: Some("Unavailable tools:".to_string()),
-                    removed_namespaces_header: Some("Unavailable namespaces:".to_string()),
-                    namespace_instructions_prefix: Some("Catalog {name}: ".to_string()),
-                    namespace_instructions_cleared: Some("Cleared {name}.".to_string()),
+                    removed_tools_header: Some("Unavailable tools:".into()),
+                    removed_namespaces_header: Some("Unavailable namespaces:".into()),
+                    namespace_instructions_prefix: Some("Catalog {name}: ".into()),
+                    namespace_instructions_cleared: Some("Cleared {name}.".into()),
                     ..Default::default()
                 });
             }
@@ -702,8 +696,7 @@ async fn tool_removal_appends_a_standalone_notice_without_rewriting_history(
     } else {
         "incremental_tool_removals_regular_responses"
     };
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    insta::assert_snapshot!(
         snapshot_name,
         context_snapshot::format_request_history_snapshot(
             scenario,
@@ -713,6 +706,5 @@ async fn tool_removal_appends_a_standalone_notice_without_rewriting_history(
                 .include_request_settings(),
         )
     );
-    });
     Ok(())
 }

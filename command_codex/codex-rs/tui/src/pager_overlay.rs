@@ -3,7 +3,6 @@
 //! Static content retains its generic pager. Transcript previews share the main conversation
 //! viewport, including its scrolling, selection, search and bounded text layouts.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 mod scrolling;
 mod transcript;
 
@@ -49,16 +48,25 @@ pub(crate) enum Overlay {
 }
 
 impl Overlay {
+    /// The transcript currently receiving input, if any.
+    pub(crate) fn input_transcript(&self) -> Option<&TranscriptOverlay> {
+        match self {
+            Self::Transcript(view) => Some(view),
+            _ => None,
+        }
+    }
+
     pub(crate) fn new_transcript(
         cells: Vec<Arc<dyn HistoryCell>>,
         keymap: PagerKeymap,
         copy_on_select: bool,
         mouse_scroll_speed: f64,
+        bidi_layout: bool,
     ) -> Self {
         let mut overlay = TranscriptOverlay::new(cells, keymap);
+        overlay.view.bidi_layout = bidi_layout;
         overlay.view.copy_on_select = copy_on_select;
         overlay.view.mouse_scroll_speed = mouse_scroll_speed;
-        overlay.view.primary_selection = crate::clipboard_copy::primary::available();
         Self::Transcript(overlay)
     }
 
@@ -577,9 +585,7 @@ mod tests {
         let mut term = Terminal::new(TestBackend::new(/*width*/ 40, /*height*/ 10)).expect("term");
         term.draw(|f| overlay.render(f.area(), f.buffer_mut()))
             .expect("draw");
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            assert_snapshot!(term.backend());
-        });
+        assert_snapshot!(term.backend());
     }
 
     #[test]
@@ -591,9 +597,7 @@ mod tests {
         let mut term = Terminal::new(TestBackend::new(/*width*/ 24, /*height*/ 8)).expect("term");
         term.draw(|f| overlay.render(f.area(), f.buffer_mut()))
             .expect("draw");
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            assert_snapshot!(term.backend());
-        });
+        assert_snapshot!(term.backend());
     }
 
     #[test]

@@ -1,4 +1,3 @@
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use std::io;
 
 use codex_terminal_detection::Multiplexer;
@@ -14,9 +13,9 @@ use super::ProgramStatus;
 use super::ProgramStatusKind;
 use super::SessionStatusState;
 use super::SetTerminalProgramStatus;
-use super::TerminalProgramStatusSupport;
 use super::sanitize_iterm_session_detail;
-use super::terminal_program_status_support;
+use crate::terminal_capabilities::TerminalProgramStatusSupport;
+use crate::terminal_capabilities::terminal_program_status_support;
 
 #[test]
 fn encodes_iterm_session_status_fields() {
@@ -32,6 +31,7 @@ fn encodes_iterm_session_status_fields() {
     ] {
         let mut value = String::new();
         SetTerminalProgramStatus {
+            id: None,
             status,
             iterm_detail: detail,
             emit_iterm_status: true,
@@ -46,15 +46,14 @@ fn encodes_iterm_session_status_fields() {
         .map(|value| value.escape_debug().to_string())
         .collect::<Vec<_>>()
         .join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("iterm_session_status_fields", snapshot);
-    });
+    insta::assert_snapshot!("iterm_session_status_fields", snapshot);
 }
 
 #[test]
 fn encodes_generic_program_status() {
     let mut encoded = String::new();
     SetTerminalProgramStatus {
+        id: None,
         status: ProgramStatus::Working,
         iterm_detail: "ignored",
         emit_iterm_status: false,
@@ -81,12 +80,14 @@ fn detail_is_safe_bounded_osc_text() {
 fn clear_empties_every_owned_field() {
     let mut combined = String::new();
     ClearTerminalProgramStatus {
+        id: None,
         emit_iterm_status: true,
     }
     .write_ansi(&mut combined)
     .expect("encode combined terminal program status clear");
     let mut generic = String::new();
     ClearTerminalProgramStatus {
+        id: None,
         emit_iterm_status: false,
     }
     .write_ansi(&mut generic)

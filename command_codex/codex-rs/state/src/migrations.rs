@@ -1,12 +1,13 @@
-use std::borrow::Cow;
 use std::collections::HashMap;
 
-use crate::sqlite::SqliteWriteQueryExt;
+use crate::telemetry::DbKind;
 use sqlx::AssertSqlSafe;
 use sqlx::SqlSafeStr;
+use sqlx::migrate::Migrate;
+use sqlx::migrate::MigrateError;
 use sqlx::migrate::Migration;
 use sqlx::migrate::Migrator;
-use sqlx_sqlite::SqlitePool;
+use sqlx_sqlite::SqliteConnection;
 
 pub(crate) static STATE_MIGRATOR: Migrator = sqlx_macros::migrate!("./migrations");
 pub(crate) static LOGS_MIGRATOR: Migrator = sqlx_macros::migrate!("./logs_migrations");
@@ -22,9 +23,9 @@ pub(crate) static THREAD_HISTORY_MIGRATOR: Migrator =
 /// We intentionally ignore applied migration versions that are newer than the
 /// embedded migration set. Known migration versions are still validated by
 /// checksum, so this only relaxes the "database is ahead of me" case.
-fn runtime_migrator(base: &'static Migrator) -> Migrator {
+fn runtime_migrator(base: &Migrator) -> Migrator {
     Migrator {
-        migrations: Cow::Borrowed(base.migrations.as_ref()),
+        migrations: base.migrations.clone(),
         ignore_missing: true,
         locking: base.locking,
         no_tx: base.no_tx,
@@ -59,136 +60,82 @@ pub(crate) fn runtime_thread_history_migrator() -> Migrator {
     runtime_migrator(&THREAD_HISTORY_MIGRATOR)
 }
 
-/// AiDiy: 公式 Codex の Windows 版は CRLF 改行の SQL で checksum を記録する。
-/// 同梱ソースは LF のため、改行だけが異なる適用済みマイグレーションは DB の checksum を採用し、
-/// Windows で新たに適用するものは CRLF の checksum で記録して、公式版と同じ `~/.codex` を共有する。
-/// 改行以外が異なる場合はそのまま SQLx の不一致エラーにする。
-pub(crate) async fn align_line_ending_checksums(
-    pool: &SqlitePool,
+/// Run inside the caller's migration transaction. Only mismatched histories
+/// need a second pass, with checksums selected for this database snapshot.
+pub(crate) async fn run_migrations(
+    conn: &mut SqliteConnection,
     migrator: &Migrator,
-) -> anyhow::Result<Migrator> {
-    let table_exists = sqlx::query_scalar::<_, i64>(
-        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
-    )
-    .bind(migrator.table_name.as_ref())
-    .fetch_optional(pool)
-    .await?
-    .is_some();
-    let applied: HashMap<i64, Vec<u8>> = if table_exists {
-        sqlx::query_as::<_, (i64, Vec<u8>)>(AssertSqlSafe(format!(
-            "SELECT version, checksum FROM \"{}\"",
-            migrator.table_name
-        )))
-        .fetch_all(pool)
+    kind: DbKind,
+) -> Result<(), MigrateError> {
+    match migrator
+        .run_direct(/*target*/ None, conn, /*skip*/ false)
+        .await
+    {
+        Err(MigrateError::VersionMismatch(_)) => {}
+        result => return result,
+    }
+
+    let mut applied: HashMap<_, _> = conn
+        .list_applied_migrations(&migrator.table_name)
         .await?
         .into_iter()
-        .collect()
-    } else {
-        HashMap::new()
-    };
-    let migrations = migrator
-        .migrations
-        .iter()
-        .map(|migration| {
-            let mut migration = migration.clone();
-            let lf = migration.sql.as_str().replace("\r\n", "\n");
-            let crlf = lf.replace('\n', "\r\n");
-            let crlf_checksum = sql_checksum(&migration, crlf);
-            match applied.get(&migration.version) {
-                Some(recorded)
-                    if *recorded == crlf_checksum || *recorded == sql_checksum(&migration, lf) =>
-                {
-                    migration.checksum = Cow::Owned(recorded.clone());
-                }
-                None if cfg!(windows) => migration.checksum = Cow::Owned(crlf_checksum),
-                _ => {}
-            }
-            migration
-        })
-        .collect::<Vec<_>>();
-    Ok(Migrator {
-        migrations: Cow::Owned(migrations),
+        .map(|row| (row.version, row.checksum))
+        .collect();
+
+    // Some state databases recorded the recency migration as 38 before it
+    // moved to 39. Keep its original checksum and let SQLx apply the real 38.
+    if matches!(kind, DbKind::State)
+        && !applied.contains_key(&39)
+        && let Some(recency) = migrator.iter().find(|m| m.version == 39)
+        && let Some(checksum) = applied.get(&38)
+        && matches_checksum(recency, checksum)
+    {
+        sqlx::query("UPDATE _sqlx_migrations SET version = 39, description = ? WHERE version = 38")
+            .bind(recency.description.as_ref())
+            .execute(&mut *conn)
+            .await?;
+        applied.insert(39, checksum.clone());
+        applied.remove(&38);
+    }
+
+    let mut compatible = Migrator {
         ignore_missing: migrator.ignore_missing,
-        locking: migrator.locking,
-        no_tx: migrator.no_tx,
-        table_name: migrator.table_name.clone(),
-        create_schemas: migrator.create_schemas.clone(),
-    })
+        ..runtime_migrator(migrator)
+    };
+    for migration in compatible.migrations.to_mut() {
+        if let Some(checksum) = applied.remove(&migration.version) {
+            if !matches_checksum(migration, &checksum) {
+                return Err(MigrateError::VersionMismatch(migration.version));
+            }
+            migration.checksum = checksum;
+        }
+    }
+    compatible
+        .run_direct(/*target*/ None, conn, /*skip*/ false)
+        .await
 }
 
-fn sql_checksum(migration: &Migration, sql: String) -> Vec<u8> {
+/// SQLx hashes the raw SQL. Windows and Linux builds have embedded the
+/// same migrations with CRLF and LF respectively.
+fn matches_checksum(migration: &Migration, checksum: &[u8]) -> bool {
+    migration.checksum.as_ref() == checksum
+        || with_opposite_line_endings(migration).checksum.as_ref() == checksum
+}
+
+fn with_opposite_line_endings(migration: &Migration) -> Migration {
+    let sql = migration.sql.as_str();
+    let alternate = if sql.contains("\r\n") {
+        sql.replace("\r\n", "\n")
+    } else {
+        sql.replace('\n', "\r\n")
+    };
     Migration::new(
         migration.version,
         migration.description.clone(),
         migration.migration_type,
-        AssertSqlSafe(sql).into_sql_str(),
+        AssertSqlSafe(alternate).into_sql_str(),
         migration.no_tx,
     )
-    .checksum
-    .into_owned()
-}
-
-pub(crate) async fn repair_legacy_recency_migration_version(
-    pool: &SqlitePool,
-    migrator: &Migrator,
-) -> anyhow::Result<()> {
-    let Some(recency_migration) = migrator
-        .migrations
-        .iter()
-        .find(|migration| migration.version == 39)
-    else {
-        return Ok(());
-    };
-    let migrations_table_exists = sqlx::query_scalar::<_, i64>(
-        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '_sqlx_migrations'",
-    )
-    .fetch_optional(pool)
-    .await?
-    .is_some();
-    if !migrations_table_exists {
-        return Ok(());
-    }
-
-    let legacy_recency_needs_repair = sqlx::query_scalar::<_, i64>(
-        r#"
-SELECT 1
-FROM _sqlx_migrations
-WHERE version = ?
-  AND checksum = ?
-  AND NOT EXISTS (
-      SELECT 1 FROM _sqlx_migrations WHERE version = ?
-  )
-        "#,
-    )
-    .bind(38_i64)
-    .bind(recency_migration.checksum.as_ref())
-    .bind(recency_migration.version)
-    .fetch_optional(pool)
-    .await?
-    .is_some();
-    if !legacy_recency_needs_repair {
-        return Ok(());
-    }
-
-    sqlx::query(
-        r#"
-UPDATE _sqlx_migrations
-SET version = ?, description = ?
-WHERE version = ?
-  AND checksum = ?
-  AND NOT EXISTS (
-      SELECT 1 FROM _sqlx_migrations WHERE version = ?
-  )
-        "#,
-    )
-    .bind(recency_migration.version)
-    .bind(recency_migration.description.as_ref())
-    .bind(38_i64)
-    .bind(recency_migration.checksum.as_ref())
-    .bind(recency_migration.version)
-    .execute_with_busy_retry(pool)
-    .await?;
-    Ok(())
 }
 
 #[cfg(test)]

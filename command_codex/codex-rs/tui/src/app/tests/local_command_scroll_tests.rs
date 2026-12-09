@@ -1,7 +1,6 @@
 //! Explicit local commands return to their output without making background updates
 //! steal the reader's position in the owned transcript.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
 use codex_app_server_protocol::RateLimitResetCreditsSummary;
 use crossterm::event::KeyCode;
@@ -49,7 +48,41 @@ fn submit_local_command(app: &mut App, command: &str) {
 }
 
 #[tokio::test]
-async fn settings_pickers_preserve_the_reading_anchor_through_open_and_close() -> Result<()> {
+async fn disconnected_feedback_reveals_the_thread_id_from_older_history() -> Result<()> {
+    let (mut app, mut events, _ops) = make_test_app_with_channels().await;
+    let mut tui = crate::tui::test_support::make_test_tui()?;
+    let mut server = start_config_write_test_app_server(&app).await?;
+    tui.set_owned_screen(/*owned*/ true)?;
+    let id = ThreadId::new();
+    app.active_thread_id = Some(id);
+    app.reconnect.offline = true;
+    hold_older_history(&mut app, &mut tui);
+    for ch in "/feedback".chars() {
+        app.handle_tui_event(
+            &mut tui,
+            &mut server,
+            TuiEvent::Key(KeyCode::Char(ch).into()),
+        )
+        .await?;
+    }
+    app.handle_tui_event(&mut tui, &mut server, TuiEvent::Key(KeyCode::Enter.into()))
+        .await?;
+    while let Ok(event) = events.try_recv() {
+        app.handle_event(&mut tui, &mut server, event).await?;
+    }
+    let visible = crate::app::owned_transcript::tests::buffer_text(&transcript_buffer(&mut app));
+    insta::assert_snapshot!(visible.replace(&id.to_string(), "<id>"), @"
+    older 5
+
+    • Thread ID <id> Reconnect and retry /feedback.
+    ");
+    tui.set_owned_screen(/*owned*/ false)?;
+    server.shutdown().await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn composer_modals_preserve_the_reading_anchor_through_open_and_close() -> Result<()> {
     let (mut app, mut events, _op_rx) = make_test_app_with_channels().await;
     let mut tui = crate::tui::test_support::make_test_tui()?;
     let mut server = start_config_write_test_app_server(&app).await?;
@@ -64,6 +97,7 @@ async fn settings_pickers_preserve_the_reading_anchor_through_open_and_close() -
 
     for (command, close) in [
         ("/model", KeyCode::Esc),
+        ("/status", KeyCode::Esc),
         ("/theme", KeyCode::Enter),
         ("/keymap", KeyCode::Esc),
         ("/memories", KeyCode::Esc),
@@ -357,12 +391,10 @@ async fn keymap_daemon_validates_before_saving_or_applying_bindings() -> Result<
                 vec!["home", "ctrl-a", "super-left"],
             );
             let error = app.transcript_cells.last().expect("save error");
-            insta::with_settings!({prepend_module_to_snapshot => false}, {
-                insta::assert_snapshot!(
+            insta::assert_snapshot!(
                 "keymap_daemon_rejected_binding",
                 lines_to_single_string(&error.display_lines(/*width*/ 80)),
             );
-            });
         }
         server.start_thread(&app.config).await?;
         server.shutdown().await?;
@@ -383,7 +415,7 @@ async fn local_command_and_inline_error_reveal_their_history_output() -> Result<
             "/model",
             "Model selection is disabled until startup completes.",
         ),
-        ("/status", "/status"),
+        ("/pwd", "Current working directory:"),
         ("/keymap invalid", "Usage: /keymap [debug]"),
     ] {
         hold_older_history(&mut app, &mut tui);

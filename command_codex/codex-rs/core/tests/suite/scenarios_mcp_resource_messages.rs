@@ -1,6 +1,5 @@
 //! Catalog resource-tool text reaches direct calls and Code Mode without changing MCP execution.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::super::rmcp_client::remote_aware_environment_id;
 use super::super::rmcp_client::remote_aware_stdio_server_bin;
 use anyhow::Result;
@@ -72,6 +71,10 @@ async fn mcp_resource_messages(tool_mode: ToolMode) -> Result<()> {
         .with_config(move |config| {
             super::configure_scenario_catalog(config);
             config.code_mode.disable_in_process_fallback = true;
+            config
+                .features
+                .disable(Feature::McpConnectionSharing)
+                .expect("use a cacheable legacy catalog");
             config
                 .features
                 .enable(Feature::CodeModeHost)
@@ -197,8 +200,7 @@ async fn mcp_resource_messages(tool_mode: ToolMode) -> Result<()> {
             .body_contains_text("This is a sample MCP resource served by the rmcp test server.")
     );
     if tool_mode == ToolMode::CodeModeOnly {
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            insta::assert_snapshot!(
+        insta::assert_snapshot!(
             "mcp_resource_messages",
             context_snapshot::format_request_history_snapshot(
                 "Broad discovery names the dormant server. Calling it by name returns its resources and templates through Code Mode.",
@@ -206,7 +208,6 @@ async fn mcp_resource_messages(tool_mode: ToolMode) -> Result<()> {
                 &ContextSnapshotOptions::default().include_request_settings(),
             )
         );
-        });
     }
     Ok(())
 }

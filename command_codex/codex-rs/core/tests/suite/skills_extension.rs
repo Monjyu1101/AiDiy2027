@@ -1,4 +1,3 @@
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
@@ -162,7 +161,7 @@ impl SkillProvider for PausedCatalogSkillProvider {
             }
             if self.first_discovery.swap(/*val*/ false, Ordering::SeqCst) {
                 self.started
-                    .send(query.turn_id.clone())
+                    .send(query.turn_id.clone().expect("turn discovery"))
                     .expect("discovery receiver");
                 self.resume
                     .acquire()
@@ -376,7 +375,6 @@ fn catalog_extensions(
             max_context_tokens: config.skill_max_context_tokens,
             bundled_skills_enabled: false,
             cloud_skill_enabled: false,
-            shadow_selection_enabled: false,
         }
     });
     (Arc::new(extensions.build()), event_rx)
@@ -666,7 +664,6 @@ async fn capability_sections_render_in_order_with_host_repo_and_plugin_skills(
         max_context_tokens: config.skill_max_context_tokens,
         bundled_skills_enabled: config.bundled_skills_enabled(),
         cloud_skill_enabled: config.cloud_skill_enabled,
-        shadow_selection_enabled: config.features.enabled(Feature::SkillSearch),
     });
     let mut builder = test_codex()
         .with_home(Arc::clone(&codex_home))
@@ -884,7 +881,6 @@ async fn repository_skill_cache_cannot_read_inaccessible_files(
         omit_descriptions: false,
         bundled_skills_enabled: false,
         cloud_skill_enabled: false,
-        shadow_selection_enabled: false,
     });
     let builder = test_codex()
         .with_extensions(Arc::new(extensions.build()))
@@ -1609,7 +1605,6 @@ async fn opted_in_executor_provider_skips_host_discovery_but_injects_discovered_
             max_context_tokens: config.skill_max_context_tokens,
             bundled_skills_enabled: false,
             cloud_skill_enabled: false,
-            shadow_selection_enabled: false,
         },
     );
     let mut builder = test_codex()
@@ -1837,7 +1832,6 @@ async fn executor_only_provider_preserves_structured_repo_skill_without_discover
             max_context_tokens: config.skill_max_context_tokens,
             bundled_skills_enabled: false,
             cloud_skill_enabled: false,
-            shadow_selection_enabled: false,
         },
     );
     let mut builder = test_codex()
@@ -1985,7 +1979,6 @@ async fn executor_skill_tool_reads_references_under_current_permissions(
             max_context_tokens: config.skill_max_context_tokens,
             bundled_skills_enabled: false,
             cloud_skill_enabled: false,
-            shadow_selection_enabled: false,
         },
     );
     let mut builder = test_codex()
@@ -2417,7 +2410,6 @@ async fn explicit_executor_skill_prompt_rejects_oversized_resource() -> Result<(
             max_context_tokens: config.skill_max_context_tokens,
             bundled_skills_enabled: false,
             cloud_skill_enabled: false,
-            shadow_selection_enabled: false,
         },
     );
     let mut builder = test_codex()
@@ -2651,7 +2643,6 @@ async fn production_turn_aliases_catalogs_with_separate_cloud_budget() -> Result
             max_context_tokens: config.skill_max_context_tokens,
             bundled_skills_enabled: false,
             cloud_skill_enabled: true,
-            shadow_selection_enabled: false,
         },
     );
     let mut builder = test_codex()
@@ -2740,7 +2731,6 @@ async fn assert_catalog_model_switch(max_context_tokens: Option<usize>) -> Resul
         environment: "test".to_string(),
         service_name: "skills-model-switch".to_string(),
         service_version: env!("CARGO_PKG_VERSION").to_string(),
-        codex_home: codex_home.path().to_path_buf(),
         exporter: OtelExporter::None,
         trace_exporter: OtelExporter::None,
         metrics_exporter: OtelExporter::OtlpHttp {
@@ -2793,7 +2783,6 @@ async fn assert_catalog_model_switch(max_context_tokens: Option<usize>) -> Resul
             max_context_tokens: config.skill_max_context_tokens,
             bundled_skills_enabled: false,
             cloud_skill_enabled: false,
-            shadow_selection_enabled: false,
         },
     );
     let mut builder = test_codex()
@@ -3234,7 +3223,6 @@ async fn production_turn_uses_provider_host_catalog_and_core_snapshot_injection(
             max_context_tokens: config.skill_max_context_tokens,
             bundled_skills_enabled: false,
             cloud_skill_enabled: false,
-            shadow_selection_enabled: false,
         },
     );
     let mut builder = apps_enabled_builder(apps_server.chatgpt_base_url)
@@ -3357,7 +3345,6 @@ async fn production_turn_suppresses_only_the_superseded_host_skill_prompt() -> R
             max_context_tokens: config.skill_max_context_tokens,
             bundled_skills_enabled: false,
             cloud_skill_enabled: false,
-            shadow_selection_enabled: false,
         },
     );
     let mut builder = test_codex()
@@ -3613,7 +3600,6 @@ async fn production_turn_keeps_rebalanced_catalogs_stable_after_compaction_and_r
             max_context_tokens: config.skill_max_context_tokens,
             bundled_skills_enabled: false,
             cloud_skill_enabled: config.cloud_skill_enabled,
-            shadow_selection_enabled: false,
         },
     );
     let mut builder = test_codex()
@@ -3645,7 +3631,7 @@ async fn production_turn_keeps_rebalanced_catalogs_stable_after_compaction_and_r
     let executor_url = format!("ws://{executor_address}");
     drop(listener);
     let runtime_paths = codex_exec_server::ExecServerRuntimeOptions::new(
-        std::env::current_exe()?,
+        core_test_support::exec_server_helper_exe()?,
         /*codex_linux_sandbox_exe*/ None,
     )?;
     let http_client_factory = test.config.http_client_factory();
@@ -3900,8 +3886,7 @@ async fn production_turn_keeps_rebalanced_catalogs_stable_after_compaction_and_r
         );
     }
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    insta::assert_snapshot!(
         // The in-process executor uses the host OS. Windows guidance appears when it is ready.
         if cfg!(windows) {
             "cloud_skills_across_executor_readiness_windows"
@@ -3916,7 +3901,6 @@ async fn production_turn_keeps_rebalanced_catalogs_stable_after_compaction_and_r
                 .include_request_settings(),
         )
     );
-    });
 
     Ok(())
 }
@@ -4128,7 +4112,6 @@ async fn production_turn_fairly_shortens_extension_catalog_descriptions() -> Res
             max_context_tokens: config.skill_max_context_tokens,
             bundled_skills_enabled: false,
             cloud_skill_enabled: false,
-            shadow_selection_enabled: false,
         },
     );
     let mut builder = test_codex()

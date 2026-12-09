@@ -1,6 +1,5 @@
 //! Command-center inventory and cached navigation recover independently of active work.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::active_reconnect::drain_history;
 use super::disconnect::serve_reconnect_requests;
 use super::*;
@@ -29,6 +28,7 @@ async fn reconnect_daemon_command_center_after_socket_replacement_without_a_conv
         (Some(ThreadId::new()), true, true),
     ] {
         let (mut app, mut events, _) = make_test_app_with_channels().await;
+        crate::app::test_support::use_modal_agents_overview(&mut app);
         app.keymap.app.open_agents = vec![crate::key_hint::alt(KeyCode::Char('a'))];
         let child = ThreadId::new();
         let child_recap = recap::RecapProgress {
@@ -69,7 +69,7 @@ async fn reconnect_daemon_command_center_after_socket_replacement_without_a_conv
                 );
             app.chat_widget
                 .restore_user_message_to_composer("old draft".into());
-            app.store_active_thread_receiver().await;
+            app.save_active_thread_state().await;
             app.chat_widget
                 .handle_key_event(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL));
             assert!(app.chat_widget.composer_is_empty());
@@ -160,9 +160,11 @@ async fn reconnect_daemon_command_center_after_socket_replacement_without_a_conv
         let stale_request = Uuid::new_v4();
         let refresh_owner = crate::backend_id::BackendId::new();
         app.agents_overview.active_refresh = Some((stale_request, refresh_owner));
-        app.agents_overview.refresh_pending = true;
-        let refresh = tokio::spawn(std::future::pending::<()>());
-        app.agents_overview.refresh_task = Some(refresh.abort_handle());
+        let (refresh_guard, refresh_dropped) = tokio::sync::oneshot::channel::<()>();
+        app.agents_overview.refresh_task = Some(tokio::spawn(async move {
+            let _guard = refresh_guard;
+            std::future::pending::<()>().await;
+        }));
         let directory = tempfile::tempdir()?;
         let socket_path = directory.path().join("daemon.sock");
         let listener = UnixListener::bind(&socket_path)?;
@@ -211,6 +213,7 @@ async fn reconnect_daemon_command_center_after_socket_replacement_without_a_conv
                                 restored_previous.clone().unwrap()
                             };
                             if changed_child_permissions && thread.id != child.to_string() {
+                                thread.status = ThreadStatus::Active { active_flags: Vec::new() };
                                 thread.turns = vec![test_turn("saved", TurnStatus::InProgress, Vec::new())];
                             }
                             let (approval, sandbox) = if changed_child_permissions && thread.id != child.to_string() {
@@ -256,8 +259,23 @@ async fn reconnect_daemon_command_center_after_socket_replacement_without_a_conv
             crate::connect_remote_app_server(endpoint).await?,
             ThreadParamsMode::Embedded,
         );
+        app.app_server_backend_id = Some(session.backend_id());
+        app.backend_registry.connect(&session);
+        let parked =
+            crate::boxed_future!(crate::start_embedded_app_server_for_picker(&app.config)).await?;
+        let parked_owner = parked.backend_id();
+        app.backend_registry.connect(&parked);
+        app.backend_registry.observe(session.backend_id(), added);
+
+        app.agents_overview.pending_refresh_backends = [session.backend_id()].into();
         if overview_initialized {
             app.agents_overview.initialized.insert(session.backend_id());
+        }
+        if let Some(thread_id) = previous_thread {
+            assert!(
+                app.backend_registry
+                    .observe(session.backend_id(), thread_id)
+            );
         }
         assert!(
             session
@@ -280,15 +298,16 @@ async fn reconnect_daemon_command_center_after_socket_replacement_without_a_conv
         app.handle_backend_event(&session, disconnected).await;
         assert_eq!(app.agents_overview.pending_usage, None);
         assert!(app.reconnect.offline);
-        assert!(app.agents_overview.last_messages.is_empty());
-        assert!(refresh.await.unwrap_err().is_cancelled());
-        assert_eq!(
-            (
-                app.agents_overview.active_refresh.map(|(id, _)| id),
-                app.agents_overview.refresh_pending
-            ),
-            (None, false)
+        assert!(
+            app.backend_registry
+                .request_handle(session.backend_id())
+                .is_none()
         );
+        assert!(app.backend_registry.request_handle(parked_owner).is_some());
+        assert!(app.agents_overview.last_messages.is_empty());
+        assert!(refresh_dropped.await.is_err());
+        assert_eq!(app.agents_overview.active_refresh, None);
+        assert!(app.agents_overview.pending_refresh_backends.is_empty());
         app.apply_agents_overview_thread_refresh(
             &session,
             stale_request,
@@ -305,24 +324,20 @@ async fn reconnect_daemon_command_center_after_socket_replacement_without_a_conv
         let mut tui = crate::tui::test_support::make_test_tui()?;
         assert_eq!(draft(&app), "Keep this task draft!");
         if previous_thread.is_none() && !overview_initialized {
-            insta::with_settings!({prepend_module_to_snapshot => false}, {
-                assert_snapshot!(
+            assert_snapshot!(
                 "daemon_command_center_reconnecting",
                 render_bottom_popup(&app.chat_widget, /*width*/ 100)
             );
-            });
             app.agents_overview
                 .view_state
                 .lock()
                 .unwrap()
                 .connection_notice =
                 Some("Reconnect failed — agent list is stale; relaunch to retry");
-            insta::with_settings!({prepend_module_to_snapshot => false}, {
-                assert_snapshot!(
+            assert_snapshot!(
                 "daemon_command_center_failed",
                 render_bottom_popup(&app.chat_widget, /*width*/ 100)
             );
-            });
         }
         let connected = reconnect(
             session.backend_id(),
@@ -336,6 +351,7 @@ async fn reconnect_daemon_command_center_after_socket_replacement_without_a_conv
         )
         .await?;
         let old_event_tx = app.app_event_tx.app_event_tx.clone();
+        app.agents_overview.active_refresh = Some((Uuid::new_v4(), parked_owner));
         crate::boxed_future!(app.finish_reconnect(
             &mut tui,
             &mut session,
@@ -389,6 +405,14 @@ async fn reconnect_daemon_command_center_after_socket_replacement_without_a_conv
             Ok::<_, color_eyre::Report>(())
         })
         .await??;
+        assert!(app.agents_overview.initialized.contains(&parked_owner));
+        assert!(
+            app.backend_registry
+                .request_handle(session.backend_id())
+                .is_some()
+        );
+        assert!(app.backend_registry.request_handle(parked_owner).is_some());
+        parked.shutdown().await?;
         assert!(app.agents_overview.visible_thread_ids.contains(&vanished));
 
         // Missing metadata alone does not evict a retained row; an archive notification does.
@@ -421,12 +445,10 @@ async fn reconnect_daemon_command_center_after_socket_replacement_without_a_conv
         if previous_thread.is_some() {
             let history = drain_history(&mut app, &mut tui, &mut session, &mut events).await?;
             assert!(history.contains("Unsubmitted title: Keep this task draft!"));
-            insta::with_settings!({prepend_module_to_snapshot => false}, {
-                assert_snapshot!(
+            assert_snapshot!(
                 "daemon_command_center_vanished_rename",
                 render_bottom_popup(&app.chat_widget, /*width*/ 100)
             );
-            });
             app.handle_tui_event(
                 &mut tui,
                 &mut session,
@@ -489,15 +511,13 @@ async fn reconnect_daemon_command_center_after_socket_replacement_without_a_conv
             let content = &preserved_history[preserved_history
                 .find("Cached previous conversation")
                 .unwrap()..];
-            insta::with_settings!({prepend_module_to_snapshot => false}, {
-                assert_snapshot!(
+            assert_snapshot!(
                 "reconnected_unavailable_conversation",
                 format!(
                     "{content}\n{}",
                     render_bottom_popup(&app.chat_widget, /*width*/ 80)
                 )
             );
-            });
 
             app.handle_tui_event(
                 &mut tui,
@@ -625,7 +645,7 @@ async fn reconnect_daemon_command_center_after_socket_replacement_without_a_conv
                 agent_message_delta_notification(id, "new-turn", "new-item", "fresh delivery"),
             ));
             channel.sender.send(event).await?;
-            assert!(app.active_thread_rx.as_mut().unwrap().try_recv().is_ok());
+            assert!(app.active_thread_rx_mut().unwrap().try_recv().is_ok());
         }
         session.shutdown().await?;
         let methods = server.await??;

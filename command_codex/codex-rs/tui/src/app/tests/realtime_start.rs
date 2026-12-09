@@ -1,6 +1,5 @@
 //! Voice startup rejection coverage without an audio device.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
 use crate::app::tests::session_lifecycle_requests::recorded_params;
 use crate::app::tests::session_lifecycle_requests::start_recording_remote_app_server;
@@ -56,13 +55,9 @@ async fn rejected_voice_start_does_not_leave_local_capture_active() -> Result<()
             .collect::<Vec<_>>()
             .join("\n");
         if replay_only {
-            insta::with_settings!({prepend_module_to_snapshot => false}, {
-                insta::assert_snapshot!("rejected_voice_start_replay_only", rendered);
-            });
+            insta::assert_snapshot!("rejected_voice_start_replay_only", rendered);
         } else {
-            insta::with_settings!({prepend_module_to_snapshot => false}, {
-                insta::assert_snapshot!("rejected_voice_start_no_active_thread", rendered);
-            });
+            insta::assert_snapshot!("rejected_voice_start_no_active_thread", rendered);
         }
         app_server.shutdown().await?;
         proxy.await??;
@@ -213,6 +208,12 @@ async fn lifecycle_actions_stop_parked_voice_before_removing_owner() -> Result<(
             match action {
                 AgentsOverviewAction::Archive => {
                     Box::pin(app.archive_current_thread(&mut tui, &mut server)).await?;
+                    app.agents_overview
+                        .pending_archives
+                        .remove(&root)
+                        .expect("archive started")
+                        .await?
+                        .expect("archive succeeded");
                 }
                 AgentsOverviewAction::Delete => {
                     Box::pin(app.delete_current_thread(&mut tui, &mut server)).await?;

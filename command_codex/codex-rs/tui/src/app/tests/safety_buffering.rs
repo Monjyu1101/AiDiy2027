@@ -1,4 +1,3 @@
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
 use crate::app::safety_buffering::SafetyBufferedRetry;
 use crate::app::session_lifecycle::ThreadAttachPresentation;
@@ -104,8 +103,7 @@ fn submit_prompt(app: &mut App, prompt: &str) {
 
 fn drain_active_thread_events(app: &mut App) {
     while let Some(event) = app
-        .active_thread_rx
-        .as_mut()
+        .active_thread_rx_mut()
         .and_then(|receiver| receiver.try_recv().ok())
     {
         app.handle_thread_event_now(event);
@@ -141,7 +139,7 @@ async fn next_turn_started(
     }
 }
 
-pub(super) async fn wait_for_turn_completed(
+pub(in crate::app) async fn wait_for_turn_completed(
     app: &mut App,
     app_server: &mut AppServerSession,
     thread_id: ThreadId,
@@ -286,9 +284,7 @@ async fn safety_recourse_handles_a_policy_block() -> Result<()> {
             assert!(notice.contains("research and safety considerations."));
             continue;
         }
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            insta::assert_snapshot!("safety_recourse", format!("{loading}\n\n{notice}"));
-        });
+        insta::assert_snapshot!("safety_recourse", format!("{loading}\n\n{notice}"));
         let picker = render_bottom_popup(&app.chat_widget, /*width*/ 80);
         let goal = server
             .thread_goal_set(
@@ -314,8 +310,7 @@ async fn safety_recourse_handles_a_policy_block() -> Result<()> {
         wait_for_turn_completed(&mut app, &mut server, fork_id).await;
         let requests = responses::received_responses_requests(&model).await;
         assert_eq!(requests[1].body_json()["model"], selected_model);
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            insta::assert_snapshot!(
+        insta::assert_snapshot!(
             "safety_recourse_request_history",
             context_snapshot::format_request_history_snapshot(
                 "The fork excludes the blocked turn and submits the selected rewrite.",
@@ -323,7 +318,6 @@ async fn safety_recourse_handles_a_policy_block() -> Result<()> {
                 &ContextSnapshotOptions::default().rewrite_known_segments(),
             )
         );
-        });
         let header = requests[1].header("x-codex-turn-metadata").unwrap();
         let metadata: Value = serde_json::from_str(&header)?;
         assert_eq!(metadata["turn_trigger"], "safety_recourse_follow_up");
@@ -377,7 +371,7 @@ async fn embedded_session_switch_routes_background_approval_and_restores_draft()
     app.start_agents_overview_session(
         &mut tui,
         &mut server,
-        Some(cwd.clone().abs()),
+        Some(cwd.clone()),
         /*managed_worktree*/ None,
         /*startup_draft*/ None,
     )
@@ -392,7 +386,7 @@ async fn embedded_session_switch_routes_background_approval_and_restores_draft()
     app.start_agents_overview_session(
         &mut tui,
         &mut server,
-        Some(cwd.abs()),
+        Some(cwd),
         /*managed_worktree*/ None,
         /*startup_draft*/ None,
     )
@@ -552,10 +546,13 @@ stream_max_retries = 0
             crate::app_server_session::ResumeModelSettings::PreserveExistingThread,
         )
         .await?;
-    for cwd in [&app.config.cwd, &other.session.cwd] {
+    for cwd in [
+        app.config.cwd.to_path_buf(),
+        other.session.cwd.to_path_buf(),
+    ] {
         crate::legacy_core::config::set_project_trust_level(
             app.config.codex_home.as_path(),
-            cwd.as_path(),
+            &cwd,
             codex_protocol::config_types::TrustLevel::Trusted,
         )
         .map_err(std::io::Error::other)?;
@@ -806,6 +803,7 @@ async fn run_safety_retry(
         model.tool_mode = Some(ToolMode::Direct);
         if scenario == SafetyRetryScenario::UnsupportedPermissions && model.slug == FASTER_MODEL {
             model.available_access_programs = Some(ModelAccessPrograms {
+                daybreak_availability: Default::default(),
                 cyber: vec![CyberAccessProgram::Standard],
             });
         }
@@ -852,6 +850,8 @@ goals = true
                 .cloned()
                 .map(Into::into)
                 .collect(),
+            // This scenario switches the thread to OpenAI before retrying.
+            Some("openai".to_string()),
         ));
     }
     app.config.model_catalog = Some(model_catalog);
@@ -1340,9 +1340,7 @@ goals = true
             .skip_while(|line| !line.contains(RETRY_PROMPT))
             .collect::<Vec<_>>()
             .join("\n");
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            insta::assert_snapshot!("safety_retry_committed_steer_history", rendered_retry);
-        });
+        insta::assert_snapshot!("safety_retry_committed_steer_history", rendered_retry);
     }
 
     drive_until_request_count(&mut app, &mut app_server, &server, expected_request_count).await;

@@ -1,4 +1,3 @@
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
 use crate::app::test_support::make_test_app;
 use crate::chatwidget::tests::helpers::render_bottom_popup;
@@ -82,7 +81,7 @@ async fn daemon_menu_is_read_only_and_confirmation_can_cancel_or_handoff() {
     };
     app.chat_widget.remote_connection = Some(RemoteConnectionStatus {
         address: "local".into(),
-        version: "v0.153.0".into(),
+        version: Some("v0.153.0".into()),
         is_local_daemon: true,
         is_managed_daemon: true,
     });
@@ -101,14 +100,12 @@ async fn daemon_menu_is_read_only_and_confirmation_can_cancel_or_handoff() {
         (100, DaemonUpdateSource::ThisCli, "daemon_cli_confirmation"),
     ] {
         app.daemon_cli_executable = executable.clone();
-        app.open_daemon_menu();
+        app.open_daemon_menu(/*policy_error*/ None);
         if source == DaemonUpdateSource::PublicStable {
-            insta::with_settings!({prepend_module_to_snapshot => false}, {
-                insta::assert_snapshot!(
+            insta::assert_snapshot!(
                 "daemon_menu",
                 render_bottom_popup(&app.chat_widget, /*width*/ 80)
             );
-            });
         } else {
             app.chat_widget.handle_key_event(KeyCode::Down.into());
         }
@@ -126,13 +123,11 @@ async fn daemon_menu_is_read_only_and_confirmation_can_cancel_or_handoff() {
             .unwrap(),
         );
         app.confirm_daemon_update(source);
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            insta::assert_snapshot!(
+        insta::assert_snapshot!(
             snapshot,
             render_bottom_popup(&app.chat_widget, width)
                 .replace(r"C:\cli-build\bin\codex", "/x/cli-build/bin/codex")
         );
-        });
         // The default choice cancels without emitting an update or exiting.
         app.chat_widget.handle_key_event(KeyCode::Enter.into());
         assert!(rx.try_recv().is_err());
@@ -146,7 +141,7 @@ async fn daemon_menu_is_read_only_and_confirmation_can_cancel_or_handoff() {
     }
 
     app.daemon_cli_executable = executable.clone();
-    app.open_daemon_menu();
+    app.open_daemon_menu(/*policy_error*/ None);
     let mut terminal = crate::custom_terminal::Terminal::with_options(
         crate::test_backend::VT100Backend::new(/*width*/ 120, /*height*/ 30),
     )
@@ -172,12 +167,10 @@ async fn daemon_menu_is_read_only_and_confirmation_can_cancel_or_handoff() {
         AppEvent::ConfirmDaemonRestart
     ));
     app.confirm_daemon_restart();
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    insta::assert_snapshot!(
         "daemon_restart_confirmation",
         render_bottom_popup(&app.chat_widget, /*width*/ 80)
     );
-    });
     crate::terminal_palette::with_test_default_colors(
         crate::terminal_probe::DefaultColors {
             fg: (229, 229, 229),
@@ -226,13 +219,11 @@ async fn daemon_menu_is_read_only_and_confirmation_can_cancel_or_handoff() {
         .as_mut()
         .unwrap()
         .is_managed_daemon = false;
-    app.open_daemon_menu();
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    app.open_daemon_menu(/*policy_error*/ None);
+    insta::assert_snapshot!(
         "daemon_unmanaged",
         render_bottom_popup(&app.chat_widget, /*width*/ 80)
     );
-    });
     app.chat_widget.handle_key_event(KeyCode::Down.into());
     app.chat_widget.handle_key_event(KeyCode::Down.into());
     app.chat_widget.handle_key_event(KeyCode::Enter.into());
@@ -251,14 +242,12 @@ async fn daemon_menu_is_read_only_and_confirmation_can_cancel_or_handoff() {
         DaemonUpdateSource::PublicStable,
         DaemonUpdateSource::ThisCli,
     ] {
-        app.open_daemon_menu();
+        app.open_daemon_menu(/*policy_error*/ None);
         if source == DaemonUpdateSource::PublicStable {
-            insta::with_settings!({prepend_module_to_snapshot => false}, {
-                insta::assert_snapshot!(
+            insta::assert_snapshot!(
                 "daemon_disconnected",
                 render_bottom_popup(&app.chat_widget, /*width*/ 80)
             );
-            });
         } else {
             app.chat_widget.handle_key_event(KeyCode::Down.into());
         }
@@ -283,13 +272,11 @@ async fn daemon_menu_is_read_only_and_confirmation_can_cancel_or_handoff() {
     // The full CLI can have any filename; capability comes from its entry point.
     app.daemon_cli_executable =
         Some(AbsolutePathBuf::from_absolute_path(package.path().join("bin/codex-tui")).unwrap());
-    app.open_daemon_menu();
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    app.open_daemon_menu(/*policy_error*/ None);
+    insta::assert_snapshot!(
         "daemon_unpackaged_cli",
         render_bottom_popup(&app.chat_widget, /*width*/ 80)
     );
-    });
     app.chat_widget.handle_key_event(KeyCode::Enter.into());
     assert!(matches!(
         rx.try_recv().unwrap(),
@@ -297,13 +284,11 @@ async fn daemon_menu_is_read_only_and_confirmation_can_cancel_or_handoff() {
     ));
 
     app.daemon_cli_executable = None;
-    app.open_daemon_menu();
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    app.open_daemon_menu(/*policy_error*/ None);
+    insta::assert_snapshot!(
         "daemon_no_cli_handoff",
         render_bottom_popup(&app.chat_widget, /*width*/ 80)
     );
-    });
     app.chat_widget.handle_key_event(KeyCode::Enter.into());
     assert!(rx.try_recv().is_err());
 }
@@ -323,18 +308,30 @@ async fn unavailable_daemon_menu_offers_guidance_without_update_actions() {
     };
     app.chat_widget.remote_connection = Some(RemoteConnectionStatus {
         address: "ws://example.test:1234".into(),
-        version: "v0.153.0".into(),
+        version: Some("v0.153.0".into()),
         is_local_daemon: false,
         is_managed_daemon: false,
     });
-    app.open_daemon_menu();
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    app.open_daemon_menu(/*policy_error*/ None);
+    insta::assert_snapshot!(
         "daemon_remote_guidance",
         render_bottom_popup(&app.chat_widget, /*width*/ 80)
     );
-    });
     app.chat_widget.handle_key_event(KeyCode::Enter.into());
     assert!(rx.try_recv().is_err());
     assert_eq!(app.pending_update_action, None);
+}
+
+#[tokio::test]
+async fn managed_policy_removes_daemon_update_actions() {
+    let mut app = make_test_app().await;
+    app.daemon_cli_executable =
+        Some(AbsolutePathBuf::from_absolute_path(std::env::current_exe().unwrap()).unwrap());
+    app.open_daemon_menu(Some(
+        "Daemon updates are disabled by managed policy (features.daemon_updates = false).",
+    ));
+    insta::assert_snapshot!(
+        "daemon_updates_disabled",
+        render_bottom_popup(&app.chat_widget, /*width*/ 80)
+    );
 }

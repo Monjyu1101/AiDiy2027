@@ -1,6 +1,5 @@
 //! Literal search, history continuation, and presentation restoration share source offsets.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
 use pretty_assertions::assert_eq;
 use ratatui::style::Modifier;
@@ -131,9 +130,7 @@ fn find_keeps_context_and_allows_reading_without_losing_the_query() {
     finish_scan(&mut view, &cells);
     let mut found = Buffer::empty(area);
     view.render(area, &mut found, &cells);
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("find_context", format!("{found:?}"));
-    });
+    insta::assert_snapshot!("find_context", format!("{found:?}"));
 
     let matched = view.position;
     view.handle_key(KeyCode::PageDown.into(), &cells);
@@ -207,9 +204,7 @@ fn find_reduces_context_to_keep_a_tall_match_visible() {
         view.render(area, &mut buffer, &cells);
         frames.push(format!("height {height}\n{buffer:?}"));
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("find_context_for_tall_matches", frames.join("\n"));
-    });
+    insta::assert_snapshot!("find_context_for_tall_matches", frames.join("\n"));
 }
 
 #[test]
@@ -254,12 +249,10 @@ fn selection_pauses_find_and_normalized_navigation_resumes_the_same_query() {
         &cells,
     );
     assert!(!view.is_search_editing());
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    insta::assert_snapshot!(
         "selection_owns_find_highlight",
         format!("{selected_frame:?}")
     );
-    });
 }
 
 #[test]
@@ -359,9 +352,7 @@ fn resizing_a_read_find_result_preserves_relative_navigation() {
     view.prepare_width(/*width*/ 20);
     let mut resized = Buffer::empty(view.area);
     view.render(view.area, &mut resized, &cells);
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("find_context_after_resize", format!("{resized:?}"));
-    });
+    insta::assert_snapshot!("find_context_after_resize", format!("{resized:?}"));
     assert_eq!(
         view.search.current.as_ref().map(|found| found.anchor.index),
         Some(1)
@@ -624,12 +615,10 @@ fn empty_find_keeps_following_new_output_after_a_page_join() {
         (true, true, true),
         "{buffer:?}",
     );
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    insta::assert_snapshot!(
         "empty_find_follows_output_after_page_join",
         format!("{buffer:?}")
     );
-    });
 }
 
 #[test]
@@ -930,6 +919,33 @@ fn search_scans_a_page_inserted_after_the_retained_session_header() {
 }
 
 #[test]
+fn search_resumes_from_the_text_in_a_page_with_a_relocated_image() {
+    let mut cells = vec![cell("answer"), cell("completion")];
+    let mut view = TranscriptView {
+        area: Rect::new(
+            /*x*/ 0, /*y*/ 0, /*width*/ 80, /*height*/ 6,
+        ),
+        history: TranscriptHistoryState::Partial,
+        ..TranscriptView::default()
+    };
+    view.begin_search();
+    view.paste_search("needle");
+    finish_scan(&mut view, &cells);
+    assert!(view.search.needs_history(view.history));
+
+    let match_cell = cell("older needle");
+    cells.insert(/*index*/ 1, cell("Generated image"));
+    cells.insert(/*index*/ 0, Arc::clone(&match_cell));
+    view.history = TranscriptHistoryState::Complete;
+    view.history_page_loaded(&cells, 0..1, Some(1..2));
+    finish_scan(&mut view, &cells);
+    assert_eq!(
+        view.search.current.as_ref().unwrap().anchor.key,
+        EntryKey::cell(&match_cell)
+    );
+}
+
+#[test]
 fn search_finds_the_first_older_entry_after_replaying_the_session_header() {
     let header = || -> Arc<dyn HistoryCell> {
         Arc::new(crate::history_cell::SessionHeaderHistoryCell::new(
@@ -1135,12 +1151,10 @@ fn find_expands_only_the_match_and_preserves_manual_disclosures() {
     view.jump_to_entry(&cells, /*index*/ 0);
     let mut buffer = Buffer::empty(area);
     view.render(area, &mut buffer, &cells);
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    insta::assert_snapshot!(
         "find_selective_expansion",
         crate::transcript_view::tests::text(&buffer)
     );
-    });
     view.handle_key(KeyCode::Enter.into(), &cells);
     // Reading keeps the result and lets the normal activity controls open another block.
     view.handle_key(KeyCode::F(4).into(), &cells);

@@ -1,4 +1,3 @@
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::super::test_support::render_section_cases;
 use super::*;
 use crate::context::MultiAgentRoleInstructions;
@@ -14,7 +13,7 @@ fn state(mode: Option<MultiAgentMode>) -> MultiAgentModeState {
 }
 
 #[test]
-fn multi_agent_mode_snapshots() {
+fn snapshots() {
     use PreviousSectionState::Absent;
     use PreviousSectionState::Known;
     use PreviousSectionState::Unknown;
@@ -27,8 +26,7 @@ fn multi_agent_mode_snapshots() {
     )));
     let empty = state(Some(MultiAgentMode::Custom(String::new())));
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(render_section_cases(&[
+    insta::assert_snapshot!(render_section_cases(&[
         (Absent, Absent),
         (Absent, Known(&inactive)),
         (Absent, Known(&explicit)),
@@ -41,7 +39,6 @@ fn multi_agent_mode_snapshots() {
         (Unknown, Known(&explicit)),
         (Unknown, Known(&inactive)),
     ]));
-    });
 }
 
 #[test]
@@ -104,8 +101,8 @@ fn unchanged_mode_is_reemitted_after_usage_hint_migration() {
 #[test]
 fn catalog_role_updates_remain_separate_from_active_mode() {
     let catalog_role = |base: &str| MultiAgentRoleInstructions::Composed {
+        version: codex_protocol::protocol::MultiAgentVersion::V2,
         base: base.to_string(),
-        marked: true,
         omit_update_plan_instructions: false,
         max_concurrency: 2,
         wait_agent_enabled: false,

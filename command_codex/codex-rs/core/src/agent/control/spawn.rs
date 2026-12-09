@@ -27,6 +27,8 @@ use codex_utils_path_uri::PathUri;
 use futures::StreamExt;
 use futures::stream;
 use std::time::Instant;
+use tracing::Instrument;
+use tracing::instrument::WithSubscriber;
 
 const AGENT_NAMES: &str = include_str!("../../../assets/agent/agent_names.txt");
 
@@ -38,7 +40,7 @@ const AGENT_NAMES: &str = include_str!("../../../assets/agent/agent_names.txt");
 /// unrepresentable.
 #[allow(clippy::large_enum_variant)]
 pub(super) enum SpawnInitialInput {
-    UserInput(Vec<UserInput>),
+    UserInput(Vec<ResolvedUserInput>),
     InterAgentCommunication(InterAgentCommunication, AgentCommunicationContext),
 }
 
@@ -100,9 +102,7 @@ pub(in crate::agent) async fn inherited_dynamic_tools(
     config: &Config,
     version: MultiAgentVersion,
 ) -> Vec<DynamicToolSpec> {
-    if version == MultiAgentVersion::V2
-        && config.features.enabled(Feature::MultiAgentV2DynamicTools)
-    {
+    if version.uses_v2_runtime() && config.features.enabled(Feature::MultiAgentV2DynamicTools) {
         parent.session.dynamic_tools().await.to_vec()
     } else {
         Vec::new()
@@ -208,7 +208,7 @@ impl LocalAgentControl {
     pub(crate) async fn spawn_agent(
         &self,
         config: Config,
-        initial_input: Vec<UserInput>,
+        initial_input: Vec<ResolvedUserInput>,
         session_source: Option<SessionSource>,
     ) -> CodexResult<ThreadId> {
         let (spawned_agent, _) = Box::pin(self.spawn_agent_internal(
@@ -227,7 +227,9 @@ impl LocalAgentControl {
         parent_thread_id: ThreadId,
     ) -> CodexResult<()> {
         if thread.is_running()
-            && thread.multi_agent_version() == Some(MultiAgentVersion::V2)
+            && thread
+                .multi_agent_version()
+                .is_some_and(MultiAgentVersion::uses_v2_runtime)
             && thread.session_source.parent_thread_id() == Some(parent_thread_id)
             && Arc::ptr_eq(
                 &self.runtime.registry,
@@ -260,7 +262,9 @@ impl LocalAgentControl {
                 .as_ref()
                 .is_some_and(|registered| Arc::ptr_eq(registered, parent))
                 || !parent.is_running()
-                || parent.multi_agent_version() != Some(MultiAgentVersion::V2)
+                || !parent
+                    .multi_agent_version()
+                    .is_some_and(MultiAgentVersion::uses_v2_runtime)
                 || !Arc::ptr_eq(
                     &self.runtime.registry,
                     &parent.session.services.local_agent_runtime.registry,
@@ -322,7 +326,10 @@ impl LocalAgentControl {
             history: Arc::new(history.items),
             rollout_path: stored_thread.rollout_path,
         });
-        if initial_history.get_multi_agent_version() != Some(MultiAgentVersion::V2) {
+        if !initial_history
+            .get_multi_agent_version()
+            .is_some_and(MultiAgentVersion::uses_v2_runtime)
+        {
             return Err(CodexErr::ThreadNotFound(thread_id));
         }
         let (session_source, _) = initial_history
@@ -546,6 +553,11 @@ impl LocalAgentControl {
         } else {
             None
         };
+        let request_country = if let Some(parent) = &inherited_parent {
+            parent.config_snapshot().await.request_country
+        } else {
+            codex_protocol::RequestCountry::UNKNOWN
+        };
         let prompt_cache_key = inherited_parent.as_ref().map(|parent| {
             parent
                 .session
@@ -603,6 +615,7 @@ impl LocalAgentControl {
         match state
             .resume_thread_with_history_with_source(ResumeThreadWithHistoryOptions {
                 config,
+                request_country,
                 prompt_cache_key,
                 initial_history,
                 agent_control: self.clone(),
@@ -686,7 +699,7 @@ impl LocalAgentControl {
             self.ensure_execution_capacity(multi_agent_version, session_source)?;
         }
         let agent_max_threads = config.effective_agent_max_threads(multi_agent_version);
-        let spawn_uses_v2_residency = multi_agent_version == MultiAgentVersion::V2
+        let spawn_uses_v2_residency = multi_agent_version.uses_v2_runtime()
             && session_source
                 .as_ref()
                 .is_some_and(is_v2_resident_session_source);
@@ -765,6 +778,7 @@ impl LocalAgentControl {
         // Capture child defaults once. Copying conversation history must not change
         // the capabilities of the turn which requested the spawn.
         let mut start_options = StartThreadOptions {
+            request_country: options.request_country.clone(),
             session_source: session_source.clone(),
             thread_source: session_source.as_ref().map(|_| ThreadSource::Subagent),
             environments: options
@@ -906,11 +920,19 @@ impl LocalAgentControl {
         let control = self.clone();
         let source = notification_source.clone();
         let ephemeral = config.ephemeral;
-        pending_spawn.set_edge_write(tokio::spawn(async move {
-            control
-                .persist_thread_spawn_edge_for_source(ephemeral, child_thread_id, source.as_ref())
-                .await
-        }));
+        pending_spawn.set_edge_write(tokio::spawn(
+            async move {
+                control
+                    .persist_thread_spawn_edge_for_source(
+                        ephemeral,
+                        child_thread_id,
+                        source.as_ref(),
+                    )
+                    .await
+            }
+            .in_current_span()
+            .with_current_subscriber(),
+        ));
         pending_spawn.wait_for_edge().await?;
         let edge_write = edge_write_started_at.elapsed();
         let child_create_started_at = Instant::now();
@@ -920,6 +942,7 @@ impl LocalAgentControl {
                 self.clone(),
                 parent_thread_id,
                 inherited_exec_policy,
+                options.service_tier,
             )
             .await
             .map_err(|err| err.with_agent_context(AgentErrorContext::ChildStartup))?;
@@ -956,7 +979,7 @@ impl LocalAgentControl {
         let durability_wait = edge_write + durability_wait_started_at.elapsed();
 
         // Capture startup settings before the child can publish metadata for a later turn.
-        let spawn_config = if multi_agent_version == MultiAgentVersion::V2 {
+        let spawn_config = if multi_agent_version.uses_v2_runtime() {
             Some(effective_spawn_config(&new_thread.thread).await?)
         } else {
             None
@@ -978,6 +1001,7 @@ impl LocalAgentControl {
             cyber_access_program = helper_daybreak::turn::select_program(
                 &model,
                 codex_protocol::openai_models::SavedDaybreakChoice::On,
+                helper_daybreak::turn::SavedProgramContext::Helper,
             )
             .map_err(CodexErr::InvalidRequest)?
             .or(Some(inherited));
@@ -987,6 +1011,7 @@ impl LocalAgentControl {
             turn_trigger: options.turn_trigger,
             root_turn_id: options.root_turn_id,
             cyber_access_program,
+            inherited_client_metadata: options.inherited_client_metadata,
             ..Default::default()
         };
         let input_admission_started_at = Instant::now();
@@ -1026,7 +1051,7 @@ impl LocalAgentControl {
         // to subscribe or drain this newly created thread.
         // TODO(jif) add helper for drain
         state.notify_thread_created(new_thread.thread_id);
-        if multi_agent_version != MultiAgentVersion::V2 {
+        if !multi_agent_version.uses_v2_runtime() {
             let child_reference = agent_metadata
                 .agent_path
                 .as_ref()
@@ -1080,8 +1105,8 @@ impl LocalAgentControl {
         )
         .await?;
         let state = self.runtime.upgrade()?;
-        if config.multi_agent_version_from_features() == MultiAgentVersion::V2
-            || resumed_multi_agent_version == MultiAgentVersion::V2
+        if config.multi_agent_version_from_features().uses_v2_runtime()
+            || resumed_multi_agent_version.uses_v2_runtime()
         {
             return Ok(resumed_thread_id);
         }
@@ -1213,9 +1238,17 @@ impl LocalAgentControl {
         let inherited_exec_policy =
             inherited_exec_policy_for_source(&state, Some(&session_source), &config).await;
 
+        let request_country = match session_source.parent_thread_id() {
+            Some(parent_thread_id) => match state.get_thread(parent_thread_id).await {
+                Ok(parent) => parent.config_snapshot().await.request_country,
+                Err(_) => codex_protocol::RequestCountry::UNKNOWN,
+            },
+            None => Default::default(),
+        };
         let resumed_thread = state
             .resume_thread_with_history_with_source(ResumeThreadWithHistoryOptions {
                 config: config.clone(),
+                request_country,
                 prompt_cache_key: None,
                 initial_history,
                 agent_control: self.clone(),
@@ -1234,7 +1267,7 @@ impl LocalAgentControl {
         // Resumed threads are re-registered in-memory and need the same listener
         // attachment path as freshly spawned threads.
         state.notify_thread_created(resumed_thread.thread_id);
-        if multi_agent_version != MultiAgentVersion::V2 {
+        if !multi_agent_version.uses_v2_runtime() {
             let child_reference = agent_metadata
                 .agent_path
                 .as_ref()

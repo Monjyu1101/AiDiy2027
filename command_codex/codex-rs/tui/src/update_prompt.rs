@@ -1,7 +1,6 @@
 //! Shared picker presentation for the installed CLI's update choices.
 //! Update discovery and execution remain disabled in debug builds.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 #![cfg(any(not(debug_assertions), test))]
 
 use crate::bottom_pane::picker_option_list;
@@ -14,6 +13,8 @@ use crate::render::renderable::FlexRenderable;
 use crate::render::renderable::Renderable;
 use crate::render::renderable::RenderableExt as _;
 use crate::render::renderable::RenderableItem;
+#[cfg(not(debug_assertions))]
+use crate::terminal_program_status::StartupDialog;
 use crate::tui::FrameRequester;
 #[cfg(not(debug_assertions))]
 use crate::tui::Tui;
@@ -67,10 +68,10 @@ pub(crate) async fn run_update_prompt_if_needed(
     })?;
 
     tui.discard_pending_input_before_interactive_screen()?;
-    let events = tui.event_stream();
-    tokio::pin!(events);
+    let mut events = tui.input_stream();
 
     while !screen.is_done() {
+        events.dialog_status.set(Some(StartupDialog::Update));
         if let Some(event) = events.next().await {
             tui.screen_size_for_event(&event)?;
             match event {
@@ -87,6 +88,7 @@ pub(crate) async fn run_update_prompt_if_needed(
         }
     }
 
+    drop(events);
     match screen.selection() {
         Some(UpdateSelection::UpdateNow) => {
             tui.terminal.clear()?;
@@ -299,9 +301,7 @@ mod tests {
         terminal
             .draw(|frame| frame.render_widget_ref(&screen, frame.area()))
             .expect("render update prompt");
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            insta::assert_snapshot!("update_prompt_modal", terminal.backend());
-        });
+        insta::assert_snapshot!("update_prompt_modal", terminal.backend());
     }
 
     #[test]
@@ -363,9 +363,7 @@ mod tests {
         let words = rendered.split_whitespace().collect::<Vec<_>>().join(" ");
         assert!(words.contains("enter continue · esc skip"));
         assert_eq!(screen.selection(), None);
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            insta::assert_snapshot!(format!("update_picker_selected_{width}x{height}"), rendered);
-        });
+        insta::assert_snapshot!(format!("update_picker_selected_{width}x{height}"), rendered);
         screen.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
         assert_eq!(screen.selection(), Some(UpdateSelection::NotNow));
     }

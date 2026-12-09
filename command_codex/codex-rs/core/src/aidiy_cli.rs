@@ -1,7 +1,8 @@
 //! AiDiy: Pi と共通の CodeAI アダプターへ委譲し、進捗・回答を通常イベントへ戻す。
 //! 子の失敗は再試行しない。会話全文を毎回渡し、子の別セッションを resume しない。
 
-use crate::client_common::{Prompt, ResponseEvent, ResponseStream};
+use crate::client_common::Prompt;
+use codex_api::{ApiError, ResponseEvent, ResponseStream};
 use codex_protocol::error::{CodexErr, Result};
 use codex_protocol::models::{ContentItem, PermissionProfile, ResponseItem};
 use codex_protocol::protocol::{AskForApproval, SandboxPolicy};
@@ -13,7 +14,6 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::{Child, Command};
 use tokio::sync::mpsc;
-use tokio_util::sync::CancellationToken;
 
 const MAX_BYTES: usize = 16 * 1024 * 1024;
 const IDLE: Duration = Duration::from_secs(900);
@@ -143,26 +143,24 @@ pub(crate) async fn stream(
     let mut child = command
         .spawn()
         .map_err(|_| invalid("外部 CLI のアダプターを起動できません。"))?;
-    let consumer_dropped = CancellationToken::new();
-    let cancel = consumer_dropped.clone();
     let (tx, rx_event) = mpsc::channel(32);
     tokio::spawn(async move {
         let response_id = format!("aidiy-cli-{}", uuid::Uuid::new_v4());
         let outcome = tokio::select! {
             biased;
-            _ = cancel.cancelled() => Err(CodexErr::TurnAborted),
+            _ = tx.closed() => Err(CodexErr::TurnAborted),
             result = run_child(&mut child, &request, &tx, &response_id) => result,
         };
         if let Err(error) = outcome {
             stop_child(&mut child).await;
-            let _ = tx.send(Err(error)).await;
+            let _ = tx.send(Err(ApiError::InvalidRequest { message: error.to_string() })).await;
         }
     });
     Ok(ResponseStream {
         routing_affinity: None,
         rx_event,
         interrupt: None,
-        consumer_dropped,
+        upstream_request_id: None,
     })
 }
 
@@ -197,7 +195,7 @@ enum AdapterEvent {
     },
 }
 
-async fn send(tx: &mpsc::Sender<Result<ResponseEvent>>, event: ResponseEvent) -> Result<()> {
+async fn send(tx: &mpsc::Sender<std::result::Result<ResponseEvent, ApiError>>, event: ResponseEvent) -> Result<()> {
     tx.send(Ok(event)).await.map_err(|_| CodexErr::TurnAborted)
 }
 
@@ -212,7 +210,7 @@ fn message(id: &str, phase: &str, text: &str) -> Result<ResponseItem> {
 async fn run_child(
     child: &mut Child,
     request: &[u8],
-    tx: &mpsc::Sender<Result<ResponseEvent>>,
+    tx: &mpsc::Sender<std::result::Result<ResponseEvent, ApiError>>,
     response_id: &str,
 ) -> Result<()> {
     let mut stdin = child

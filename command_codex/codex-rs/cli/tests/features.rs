@@ -1,4 +1,3 @@
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use std::path::Path;
 
 use anyhow::Context;
@@ -64,9 +63,7 @@ fn mcp_list_reports_invalid_keybinding_reason() -> Result<()> {
             .clone();
         let output = String::from_utf8(output)?;
         insta::allow_duplicates! {
-            insta::with_settings!({prepend_module_to_snapshot => false}, {
-                insta::assert_snapshot!(output);
-            });
+            insta::assert_snapshot!(output);
         }
     }
     Ok(())
@@ -93,6 +90,12 @@ fn interactive_validates_config_before_requiring_terminal() -> Result<()> {
             "config.toml",
             "",
             "unknown configuration field",
+        ),
+        (
+            &["--strict-config", "-c", "tui.status_line_provider=42"],
+            "config.toml",
+            "",
+            "Invalid `tui.status_line_provider` in session-flags",
         ),
         (
             &["--profile", "work"],
@@ -348,6 +351,87 @@ async fn features_list_honors_cloud_managed_feature_requirements() -> Result<()>
 }
 
 #[test]
+fn cloud_launch_uses_the_interactive_terminal_with_or_without_a_prompt() -> Result<()> {
+    let home = TempDir::new()?;
+    for args in [vec!["--cloud"], vec!["--cloud", "hello"]] {
+        codex_command(home.path())?
+            .env("TERM", "xterm-256color")
+            .args(args)
+            .assert()
+            .failure()
+            .stdout("")
+            .stderr(contains("stdin is not a terminal"));
+    }
+    Ok(())
+}
+
+#[test]
+fn cloud_launch_rejects_overrides_that_cannot_apply_to_a_resumed_thread() -> Result<()> {
+    let home = TempDir::new()?;
+    let saved = "Cloud resume uses the thread's saved environment and model";
+    let permissions = "--cloud uses server-managed permissions and web search";
+    for (args, error) in [
+        (vec!["--cloud", "--env", "other", "resume", "--last"], saved),
+        (
+            vec!["resume", "--cloud", "--last", "-c", "model=other"],
+            saved,
+        ),
+        (
+            vec!["--approve-for-me", "resume", "--cloud", "--last"],
+            permissions,
+        ),
+        (
+            vec!["--cloud", "resume", "--last", "--approve-for-me"],
+            permissions,
+        ),
+    ] {
+        codex_command(home.path())?
+            .env("TERM", "xterm-256color")
+            .args(args)
+            .assert()
+            .failure()
+            .stderr(contains(error));
+    }
+    Ok(())
+}
+
+#[test]
+fn cloud_resume_rejects_include_non_interactive_before_connecting() -> Result<()> {
+    let home = TempDir::new()?;
+    for extra_args in [&[][..], &["--last"][..]] {
+        let output = codex_command(home.path())?
+            .env("TERM", "xterm-256color")
+            .args(["resume", "--cloud", "--include-non-interactive"])
+            .args(extra_args)
+            .assert()
+            .failure()
+            .get_output()
+            .stderr
+            .clone();
+        let stderr = String::from_utf8(output)?;
+        insta::allow_duplicates! {
+            insta::assert_snapshot!(stderr, @"Error: --include-non-interactive is not supported with --cloud");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn cloud_launch_rejects_unsupported_execution_settings_before_connecting() -> Result<()> {
+    let home = TempDir::new()?;
+    let output = codex_command(home.path())?
+        .env("TERM", "xterm-256color")
+        .args(["--cloud", "-c", "sandbox_mode=read-only"])
+        .assert()
+        .failure()
+        .get_output()
+        .stderr
+        .clone();
+    insta::assert_snapshot!(String::from_utf8(output)?, @"Error: --cloud cannot enforce the local config override sandbox_mode");
+    Ok(())
+}
+
+#[test]
 fn remote_start_rejects_add_dir_before_connecting() -> Result<()> {
     let home = TempDir::new()?;
     let output = codex_command(home.path())?
@@ -358,13 +442,7 @@ fn remote_start_rejects_add_dir_before_connecting() -> Result<()> {
         .get_output()
         .stderr
         .clone();
-    {
-        // Evaluate fallible/async values before entering synchronous Insta settings.
-        let snapshot_value = String::from_utf8(output)?;
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            insta::assert_snapshot!(snapshot_value);
-        });
-    };
+    insta::assert_snapshot!(String::from_utf8(output)?);
     Ok(())
 }
 

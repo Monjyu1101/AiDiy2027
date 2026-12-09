@@ -1,6 +1,5 @@
 //! Exercise the rendered-cell adapter; gesture and clipboard state machines have shared tests.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
 use crossterm::event::KeyCode;
 use crossterm::event::KeyEvent;
@@ -23,7 +22,7 @@ fn mouse(kind: MouseEventKind, column: u16, row: u16) -> TuiEvent {
 }
 
 #[test]
-fn selection_preserves_unicode_links_revision() {
+fn rendered_selection_preserves_unicode_links_and_the_selected_revision() {
     let area = Rect::new(
         /*x*/ 0, /*y*/ 2, /*width*/ 30, /*height*/ 1,
     );
@@ -59,9 +58,7 @@ fn selection_preserves_unicode_links_revision() {
     for position in area.positions() {
         assert_eq!(buffer[position].symbol(), original[position].symbol());
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(format!("{buffer:?}"));
-    });
+    insta::assert_snapshot!(format!("{buffer:?}"));
     // A new warning must replace the held revision even while the turn keeps running.
     selection.register(area, /*invalidate*/ true);
     assert!(!selection.view.has_selection_range());
@@ -157,15 +154,24 @@ fn stationary_clicks_are_deferred_but_dragging_back_does_not_activate() {
         selection.handle_event(&mouse(Up(Left), /*column*/ 5, /*row*/ 0), &buffer),
         Some(RegionAction::Click(_))
     ));
-    // A stationary click after a selection releases the frozen revision.
-    for event in [
-        mouse(Down(Left), /*column*/ 0, /*row*/ 0),
-        mouse(Drag(Left), /*column*/ 3, /*row*/ 0),
-        mouse(Up(Left), /*column*/ 3, /*row*/ 0),
-    ] {
-        selection.handle_event(&event, &buffer);
-    }
+    // Losing capture cancels a deferred click, even if its release arrives late.
+    selection.handle_event(&mouse(Down(Left), /*column*/ 8, /*row*/ 0), &buffer);
+    selection.end_drag();
+    assert!(
+        selection
+            .handle_event(&mouse(Up(Left), /*column*/ 8, /*row*/ 0), &buffer)
+            .is_none()
+    );
+
+    selection.handle_event(&mouse(Down(Left), /*column*/ 0, /*row*/ 0), &buffer);
+    selection.handle_event(&mouse(Drag(Left), /*column*/ 3, /*row*/ 0), &buffer);
     assert!(selection.view.has_selection_range());
+    let selected = selection.view.selected_text(&selection.cells);
+    selection.end_drag();
+    selection.handle_event(&mouse(Up(Left), /*column*/ 9, /*row*/ 0), &buffer);
+    assert_eq!(selection.view.selected_text(&selection.cells), selected);
+
+    // A stationary click after a selection releases the frozen revision.
     selection.handle_event(&mouse(Down(Left), /*column*/ 10, /*row*/ 0), &buffer);
     assert!(matches!(
         selection.handle_event(&mouse(Up(Left), /*column*/ 10, /*row*/ 0), &buffer),

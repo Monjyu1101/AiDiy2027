@@ -1,4 +1,3 @@
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
 use pretty_assertions::assert_eq;
 
@@ -45,9 +44,7 @@ fn experimental_features_keep_following_choice_at_wrap_boundary() {
         );
         snapshots.push(format!("width={width}\n{text}"));
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(snapshots.join("\n\n"));
-    });
+    insta::assert_snapshot!(snapshots.join("\n\n"));
 }
 
 /// Experimental settings show each feature's label, description, and default state.
@@ -57,6 +54,7 @@ fn experimental_features_display_metadata() {
         Feature::AnalyticsPlanHistory,
         Feature::LoginShellPackagePath,
         Feature::RespectSystemProxy,
+        Feature::TuiExtensionsStatusLine,
     ] {
         let stage = feature.stage();
         let (app_tx, _app_rx) = tokio::sync::mpsc::unbounded_channel();
@@ -133,12 +131,10 @@ fn experimental_features_discovery_preserves_server_order_and_accepts_new_keys()
     );
     let mut buffer = Buffer::empty(area);
     view.render(area, &mut buffer);
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    insta::assert_snapshot!(
         "experimental_features_server_discovery",
         buffer_text(&buffer)
     );
-    });
     // New server features are writable without a local Feature enum variant.
     view.state.selected_idx = Some(1);
     view.toggle_selected();
@@ -196,14 +192,10 @@ fn experimental_features_discovery_preserves_server_order_and_accepts_new_keys()
         .send(Err("Persistent write rejection".to_string()))
         .unwrap();
     view.pre_draw_tick(Instant::now());
-    // Cancel saves new special edits without retrying the failed generic write.
+    // Cancel discards new edits without retrying the failed write.
     view.features[2].enabled = true;
     view.handle_key_event(KeyEvent::from(KeyCode::Esc));
     assert!(view.is_complete());
-    assert!(
-        matches!(app_rx.try_recv().unwrap(), AppEvent::UpdateFeatureFlags { updates }
-        if updates == vec![(Feature::PreventIdleSleep, true)])
-    );
     assert!(app_rx.try_recv().is_err());
 }
 
@@ -243,9 +235,8 @@ fn experimental_features_empty_error_and_cancel_remain_usable() {
         );
         let mut buffer = Buffer::empty(area);
         view.render(area, &mut buffer);
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            insta::assert_snapshot!(snapshot, buffer_text(&buffer));
-        });
+        insta::assert_snapshot!(snapshot, buffer_text(&buffer));
+        view.toggle_selected();
         view.on_ctrl_c();
         assert!(view.is_complete());
         assert!(app_rx.try_recv().is_err());
@@ -287,7 +278,5 @@ fn snapshot_view(name: &str, view: &ExperimentalFeaturesView) {
     );
     let mut buffer = Buffer::empty(area);
     view.render(area, &mut buffer);
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(name, buffer_text(&buffer));
-    });
+    insta::assert_snapshot!(name, buffer_text(&buffer));
 }

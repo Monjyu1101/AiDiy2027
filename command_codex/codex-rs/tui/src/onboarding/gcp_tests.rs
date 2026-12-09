@@ -1,4 +1,3 @@
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 #![cfg(test)]
 
 //! Exercises Google Cloud onboarding through the widget and embedded app-server.
@@ -8,6 +7,7 @@ use codex_app_server_protocol::ConfigBatchWriteParams;
 use codex_app_server_protocol::ConfigEdit;
 use codex_app_server_protocol::ConfigWriteResponse;
 use codex_app_server_protocol::MergeStrategy;
+use codex_features::Feature;
 use crossterm::event::KeyCode;
 use crossterm::event::KeyModifiers;
 use pretty_assertions::assert_eq;
@@ -32,9 +32,7 @@ async fn gcp_menu_gating_and_setup_flow() {
         terminal
             .draw(|frame| widget.render_ref(area, frame.buffer_mut()))
             .unwrap();
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            insta::assert_snapshot!(name, terminal.backend().to_string());
-        });
+        insta::assert_snapshot!(name, terminal.backend().to_string());
     };
     snapshot(
         &widget,
@@ -43,7 +41,7 @@ async fn gcp_menu_gating_and_setup_flow() {
     );
 
     let press = |key| KeyEvent::new(key, KeyModifiers::NONE);
-    widget.gcp_setup_enabled = true;
+    widget.gcp_setup_enabled = Feature::GcpSetupWizard.default_enabled();
     widget.handle_key_event(press(KeyCode::Char('3')));
     assert_eq!(
         widget.displayed_sign_in_options(),

@@ -22,6 +22,26 @@ pub struct DisconnectInfo {
 }
 
 impl App {
+    pub(super) async fn finish_pending_archives(
+        &mut self,
+        deadline: tokio::time::Instant,
+    ) -> Vec<String> {
+        let mut warnings = Vec::new();
+        for (thread_id, outcome) in self.agents_overview.pending_archives.drain() {
+            match tokio::time::timeout_at(deadline, outcome).await {
+                Ok(Ok(Ok(()))) => {}
+                Ok(Ok(Err(error))) => {
+                    warnings.push(format!("Failed to archive thread {thread_id}: {error}"));
+                }
+                Ok(Err(_)) | Err(_) => {
+                    warnings.push(format!("Archive of thread {thread_id} was not confirmed."));
+                }
+            }
+        }
+        warnings.sort();
+        warnings
+    }
+
     pub(super) fn exit_info(&self, exit_reason: ExitReason) -> AppExitInfo {
         let thread_id = self.chat_widget.thread_id().or(self.primary_thread_id);
         let disconnect_info = thread_id.and_then(|_| {
@@ -68,11 +88,25 @@ impl App {
             disconnect_info,
             update_action: self.pending_update_action,
             exit_reason,
+            ..Default::default()
         }
     }
 }
 
 impl AppExitInfo {
+    #[expect(
+        clippy::print_stdout,
+        reason = "The terminal is restored before the CLI prints the exit summary."
+    )]
+    pub fn print_exit_messages(self) {
+        // Formatting consumes self. Keep the listener alive through the last write.
+        #[cfg(windows)]
+        let _shutdown_ctrl_c = self.shutdown_ctrl_c.clone();
+        for line in self.format_exit_messages(crate::stdout_supports_color()) {
+            println!("{line}");
+        }
+    }
+
     /// Format the terminal summary for both the CLI and standalone TUI binaries.
     pub fn format_exit_messages(self, color_enabled: bool) -> Vec<String> {
         let color_command = |command: String| {
@@ -82,7 +116,7 @@ impl AppExitInfo {
                 command
             }
         };
-        let mut lines = Vec::new();
+        let mut lines = self.archive_warnings;
         if let Some(disconnect) = self.disconnect_info
             && let Some(thread_id) = self.thread_id
         {

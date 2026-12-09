@@ -1,4 +1,3 @@
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::helpers::drain_insert_history_transcript;
 use super::*;
 use crate::bottom_pane::goal_status_indicator_line;
@@ -50,7 +49,7 @@ fn enable_test_ambient_pet(chat: &mut ChatWidget) {
 
 fn take_workspace_headline_request_id(
     rx: &mut tokio::sync::mpsc::UnboundedReceiver<AppEvent>,
-) -> u64 {
+) -> uuid::Uuid {
     match rx.try_recv() {
         Ok(AppEvent::RefreshStatusLineWorkspaceHeadline { request_id }) => request_id,
         event => panic!("expected workspace headline refresh, got {event:?}"),
@@ -155,9 +154,10 @@ async fn daybreak_refusal_offers_enable_for_the_next_turn() {
     let mut model = crate::test_support::TEST_MODEL_PRESETS[0].clone();
     model.model = "gpt-5.6-sol".into();
     model.available_access_programs = Some(codex_protocol::openai_models::ModelAccessPrograms {
+        daybreak_availability: Default::default(),
         cyber: vec![codex_protocol::turn_input::CyberAccessProgram::DaybreakBlue],
     });
-    chat.model_catalog = std::sync::Arc::new(ModelCatalog::new(vec![model]));
+    set_test_model_catalog(&mut chat, vec![model]);
 
     chat.thread_usage.replaying_turn_completion = true;
     chat.on_cyber_policy_error();
@@ -259,9 +259,10 @@ async fn daybreak_refusal_offers_enable_for_the_next_turn() {
     let mut daybreak = crate::test_support::TEST_MODEL_PRESETS[0].clone();
     daybreak.model = "gpt-5.6-sol".into();
     daybreak.available_access_programs = Some(codex_protocol::openai_models::ModelAccessPrograms {
+        daybreak_availability: Default::default(),
         cyber: vec![codex_protocol::turn_input::CyberAccessProgram::DaybreakBlue],
     });
-    chat.model_catalog = std::sync::Arc::new(ModelCatalog::new(vec![daybreak.clone()]));
+    set_test_model_catalog(&mut chat, vec![daybreak.clone()]);
     chat.set_model("gpt-5.6-sol");
     chat.daybreak_enabled = true;
     handle_turn_started(&mut chat, "daybreak-recourse");
@@ -306,9 +307,10 @@ async fn daybreak_refusal_offers_enable_for_the_next_turn() {
     let mut astra = crate::test_support::TEST_MODEL_PRESETS[0].clone();
     astra.model = "gpt-6-astra".into();
     astra.available_access_programs = Some(codex_protocol::openai_models::ModelAccessPrograms {
+        daybreak_availability: Default::default(),
         cyber: vec![codex_protocol::turn_input::CyberAccessProgram::Standard],
     });
-    chat.model_catalog = std::sync::Arc::new(ModelCatalog::new(vec![astra]));
+    set_test_model_catalog(&mut chat, vec![astra]);
     chat.set_model("gpt-6-astra");
     handle_turn_started(&mut chat, "astra-recourse");
     safety_recourse::on_metadata(
@@ -346,7 +348,7 @@ async fn daybreak_refusal_offers_enable_for_the_next_turn() {
     assert!(!picker.contains("Enable Daybreak"));
     chat.handle_key_event(KeyCode::Esc.into());
 
-    chat.model_catalog = std::sync::Arc::new(ModelCatalog::new(vec![daybreak]));
+    set_test_model_catalog(&mut chat, vec![daybreak]);
     chat.set_model("gpt-5.6-sol");
     chat.daybreak_enabled = false;
     chat.set_parent_owned_thread();
@@ -389,6 +391,7 @@ async fn app_server_model_verification_renders_warning() {
 async fn context_indicator_shows_used_tokens_when_window_unknown() {
     let (mut chat, _rx, _ops) = make_chatwidget_manual(Some("unknown-model")).await;
 
+    chat.thread_id = Some(ThreadId::new());
     chat.config.model_context_window = None;
     let auto_compact_limit = 200_000;
     chat.config.model_auto_compact_token_limit = Some(auto_compact_limit);
@@ -400,23 +403,44 @@ async fn context_indicator_shows_used_tokens_when_window_unknown() {
         ..TokenUsage::default()
     };
     let token_info = TokenUsageInfo {
-        total_token_usage: token_usage.clone(),
-        last_token_usage: token_usage,
+        total_token_usage: token_usage,
+        last_token_usage: TokenUsage {
+            total_tokens: 40_000,
+            ..TokenUsage::default()
+        },
         model_context_window: None,
     };
 
-    handle_token_count(&mut chat, Some(token_info));
+    handle_token_count(&mut chat, Some(token_info.clone()));
 
     assert_eq!(chat.bottom_pane.context_window_percent(), None);
     assert_eq!(
         chat.bottom_pane.context_window_used_tokens(),
         Some(total_tokens)
     );
+    let state = serde_json::to_value(chat.statusline_state()).unwrap();
+    assert_eq!(
+        state["thread"]["usage"]["context"],
+        json!({"used_tokens": 40_000})
+    );
+
+    handle_token_count(
+        &mut chat,
+        Some(TokenUsageInfo {
+            model_context_window: Some(68_000),
+            ..token_info
+        }),
+    );
+    let state = serde_json::to_value(chat.statusline_state()).unwrap();
+    assert_eq!(
+        state["thread"]["usage"]["context"],
+        json!({"context_window_size": 68_000, "used_tokens": 40_000, "used_percentage": 50})
+    );
 }
 
 #[tokio::test]
 async fn token_usage_update_uses_runtime_context_window() {
-    let (mut chat, mut rx, _ops) = make_chatwidget_manual(/*model_override*/ None).await;
+    let (mut chat, _rx, _ops) = make_chatwidget_manual(/*model_override*/ None).await;
 
     chat.config.model_context_window = Some(1_000_000);
 
@@ -433,21 +457,11 @@ async fn token_usage_update_uses_runtime_context_window() {
     );
     assert_eq!(chat.bottom_pane.context_window_percent(), Some(100));
 
-    chat.add_status_output(
-        /*refreshing_rate_limits*/ false, /*request_id*/ None,
-    );
+    chat.show_status(/*quota_request*/ None);
 
-    let cells = drain_insert_history(&mut rx);
-    let context_line = cells
-        .last()
-        .expect("status output inserted")
-        .iter()
-        .map(|line| {
-            line.spans
-                .iter()
-                .map(|span| span.content.as_ref())
-                .collect::<String>()
-        })
+    let popup = render_bottom_popup(&chat, /*width*/ 100);
+    let context_line = popup
+        .lines()
         .find(|line| line.contains("Context window"))
         .expect("context window line");
 
@@ -739,14 +753,15 @@ async fn completed_plan_table_tail_skips_provisional_history_insert() {
 async fn configured_pet_load_is_deferred_until_after_construction() {
     let (tx_raw, mut rx) = unbounded_channel::<AppEvent>();
     let tx = AppEventSender::new(tx_raw);
-    let (_codex_home, mut cfg) = test_config().await;
-    cfg.tui_pet = Some(crate::pets::DEFAULT_PET_ID.to_string());
+    let (_codex_home, cfg) = test_config().await;
+    let mut local_settings = crate::test_support::client_settings(&cfg);
+    local_settings.tui.pet = Some(crate::pets::DEFAULT_PET_ID.to_string());
     crate::pets::write_test_pack(&cfg.codex_home);
     let resolved_model = get_model_offline_for_tests(cfg.model.as_deref());
     let session_telemetry = test_session_telemetry(&cfg, resolved_model.as_str());
     let init = ChatWidgetInit {
         requires_openai_auth: true,
-        local_settings: crate::local_settings::LocalSettings::from(&cfg),
+        local_settings,
         config: cfg.clone(),
         frame_requester: FrameRequester::test_dummy(),
         app_event_tx: tx,
@@ -798,9 +813,6 @@ async fn prefetch_rate_limits_is_gated_on_chatgpt_auth_provider() {
     chat.config.model_provider.requires_openai_auth = true;
     chat.requires_openai_auth = false;
     assert!(!chat.should_prefetch_rate_limits());
-
-    chat.prefetch_rate_limits();
-    assert!(!chat.should_prefetch_rate_limits());
 }
 
 #[tokio::test]
@@ -819,18 +831,10 @@ async fn rate_limit_warnings_emit_thresholds() {
     assert_eq!(
         warnings,
         vec![
-            String::from(
-                "Heads up, you have less than 25% of your 5h limit left. Run /status for a breakdown."
-            ),
-            String::from(
-                "Heads up, you have less than 25% of your weekly limit left. Run /status for a breakdown.",
-            ),
-            String::from(
-                "Heads up, you have less than 5% of your 5h limit left. Run /status for a breakdown."
-            ),
-            String::from(
-                "Heads up, you have less than 5% of your weekly limit left. Run /status for a breakdown.",
-            ),
+            String::from("Heads up, you have less than 25% of your 5h limit left."),
+            String::from("Heads up, you have less than 25% of your weekly limit left.",),
+            String::from("Heads up, you have less than 5% of your 5h limit left."),
+            String::from("Heads up, you have less than 5% of your weekly limit left.",),
         ],
         "expected one warning per limit for the highest crossed threshold"
     );
@@ -897,7 +901,7 @@ async fn test_rate_limit_warnings_monthly() {
     assert_eq!(
         warnings,
         vec![String::from(
-            "Heads up, you have less than 25% of your monthly limit left. Run /status for a breakdown.",
+            "Heads up, you have less than 25% of your monthly limit left.",
         ),],
         "expected one warning per limit for the highest crossed threshold"
     );
@@ -926,12 +930,8 @@ async fn test_rate_limit_warnings_use_generic_fallback_labels() {
             /*primary_window_minutes*/ None,
         ),
         vec![
-            String::from(
-                "Heads up, you have less than 25% of your secondary usage limit left. Run /status for a breakdown.",
-            ),
-            String::from(
-                "Heads up, you have less than 25% of your usage limit left. Run /status for a breakdown.",
-            ),
+            String::from("Heads up, you have less than 25% of your secondary usage limit left.",),
+            String::from("Heads up, you have less than 25% of your usage limit left.",),
         ],
     );
 }
@@ -949,7 +949,7 @@ async fn test_rate_limit_warnings_use_secondary_fallback_for_unsupported_window(
             /*primary_window_minutes*/ None,
         ),
         vec![String::from(
-            "Heads up, you have less than 25% of your secondary usage limit left. Run /status for a breakdown.",
+            "Heads up, you have less than 25% of your secondary usage limit left.",
         )],
     );
 }
@@ -1312,11 +1312,17 @@ async fn rate_limit_snapshot_updates_and_retains_plan_type() {
         rate_limit_reached_type: None,
     }));
     assert_eq!(chat.plan_type, Some(PlanType::Pro));
+
+    let unknown = serde_json::from_value(serde_json::json!({"planType": "unknown"})).unwrap();
+    chat.on_rate_limit_snapshot(Some(unknown));
+    assert_eq!(chat.plan_type, Some(PlanType::Pro));
 }
 
 #[tokio::test]
 async fn rate_limit_snapshots_keep_separate_entries_per_limit_id() {
     let (mut chat, _rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
+
+    chat.thread_id = Some(ThreadId::new());
 
     chat.on_rate_limit_snapshot(Some(RateLimitSnapshot {
         limit_id: Some("codex".to_string()),
@@ -1327,7 +1333,11 @@ async fn rate_limit_snapshots_keep_separate_entries_per_limit_id() {
             window_duration_mins: Some(300),
             resets_at: Some(100),
         }),
-        secondary: None,
+        secondary: Some(RateLimitWindow {
+            used_percent: 8,
+            window_duration_mins: Some(10_080),
+            resets_at: None,
+        }),
         credits: Some(CreditsSnapshot {
             has_credits: true,
             unlimited: false,
@@ -1356,6 +1366,15 @@ async fn rate_limit_snapshots_keep_separate_entries_per_limit_id() {
         rate_limit_reached_type: None,
     }));
 
+    let state = serde_json::to_value(chat.statusline_state()).unwrap();
+    assert_eq!(
+        state["account"]["rate_limits"],
+        serde_json::json!([{
+            "limit_id": "codex", "limit_name": "codex",
+            "primary_limit": {"used_percent": 20.0, "window_minutes": 300, "resets_at": 100},
+            "secondary_limit": {"used_percent": 8.0, "window_minutes": 10_080, "resets_at": null}
+        }])
+    );
     let codex = chat
         .rate_limit_snapshots_by_limit_id
         .get("codex")
@@ -1388,6 +1407,39 @@ async fn rate_limit_switch_prompt_skips_when_on_lower_cost_model() {
         chat.rate_limit_switch_prompt,
         RateLimitSwitchPromptState::Idle
     ));
+}
+
+#[tokio::test]
+async fn custom_provider_warns_from_turn_without_rate_limit_switch_prompt() {
+    let (mut chat, mut rx, _) = make_chatwidget_manual(Some("gpt-5")).await;
+    chat.config.model_provider_id = "custom".into();
+    chat.requires_openai_auth = false;
+    let mut usage = snapshot(/*percent*/ 96.0);
+    usage.primary.as_mut().unwrap().window_duration_mins = Some(10080);
+    chat.on_rolling_rate_limit_snapshot(usage.clone());
+
+    let warnings = drain_insert_history_transcript(&mut rx);
+    insta::assert_snapshot!(lines_to_single_string(&warnings.concat()), @r"
+    ⚠ Heads up, you have less than 5% of your weekly limit left.
+    ");
+    assert!(matches!(
+        chat.rate_limit_switch_prompt,
+        RateLimitSwitchPromptState::Idle
+    ));
+    let notice = chat.usage_notice(/*width*/ 160).unwrap().to_string();
+    insta::assert_snapshot!(notice, @"⚠ weekly limit: only 4% left");
+
+    let mut sparse = snapshot(/*percent*/ 10.0);
+    sparse.secondary = sparse.primary.take();
+    chat.on_rolling_rate_limit_snapshot(sparse);
+    assert_eq!(
+        chat.usage_notice(/*width*/ 160).unwrap().to_string(),
+        notice
+    );
+
+    usage.primary.as_mut().unwrap().used_percent = 10;
+    chat.on_rolling_rate_limit_snapshot(usage);
+    assert!(chat.usage_notice(/*width*/ 160).is_none());
 }
 
 #[tokio::test]
@@ -2548,11 +2600,6 @@ async fn esc_interrupt_pauses_active_goal_turn() {
         .draw(|f| chat.render(f.area(), f.buffer_mut()))
         .expect("draw goal paused footer");
     let snapshot = normalized_backend_snapshot(terminal.backend());
-    #[cfg(target_os = "windows")]
-    insta::with_settings!({ snapshot_suffix => "windows" }, {
-        assert_chatwidget_snapshot!("esc_interrupt_goal_paused_footer", snapshot);
-    });
-    #[cfg(not(target_os = "windows"))]
     assert_chatwidget_snapshot!("esc_interrupt_goal_paused_footer", snapshot);
 }
 
@@ -2623,22 +2670,91 @@ fn assert_goal_paused_event(
 }
 
 #[tokio::test]
-async fn idle_commit_ticks_do_not_restore_status_without_commentary_completion() {
+async fn unphased_stream_keeps_activity_visible_until_turn_completion() {
     let (mut chat, mut rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
+    handle_turn_started(&mut chat, "turn-1");
 
-    chat.on_task_started();
-    assert_eq!(chat.bottom_pane.status_indicator_visible(), true);
-
-    chat.on_agent_message_delta("Final answer line\n".to_string());
+    let whitespace = "\u{3000}\n";
+    handle_agent_message_delta(&mut chat, whitespace);
     chat.on_commit_tick();
-    drain_insert_history(&mut rx);
+    assert!(drain_insert_history(&mut rx).is_empty());
+    assert!(chat.bottom_pane.status_indicator_visible());
+    complete_assistant_message(&mut chat, "msg-1", whitespace, /*phase*/ None);
+    assert!(chat.bottom_pane.status_indicator_visible());
 
-    assert_eq!(chat.bottom_pane.status_indicator_visible(), false);
-    assert_eq!(chat.bottom_pane.is_task_running(), true);
-
-    // A second idle tick should not toggle the row back on and cause jitter.
+    chat.on_agent_message_delta("Checking the workbook.\n".to_string());
     chat.on_commit_tick();
-    assert_eq!(chat.bottom_pane.status_indicator_visible(), false);
+    chat.on_commit_tick();
+    let footer = |chat: &ChatWidget, width| {
+        hook_status_frame(chat, width)
+            .lines()
+            .last()
+            .unwrap()
+            .to_owned()
+    };
+    assert!(!chat.bottom_pane.status_indicator_visible());
+    let mut hints = vec![footer(&chat, 60)];
+    chat.apply_external_edit("Follow up".into());
+    hints.push(footer(&chat, 60));
+    hints.push(footer(&chat, 26));
+    chat.apply_external_edit(String::new());
+    chat.bottom_pane.set_vim_enabled(/*enabled*/ true);
+    chat.handle_key_event(KeyCode::Insert.into());
+    hints.push(footer(&chat, 60));
+    chat.handle_key_event(KeyCode::Esc.into());
+    hints.push(footer(&chat, 60));
+    chat.bottom_pane.set_vim_enabled(/*enabled*/ false);
+    assert_chatwidget_snapshot!("streaming_interrupt_hint", hints.join("\n"));
+    complete_assistant_message(
+        &mut chat,
+        "msg-2",
+        "Checking the workbook.",
+        /*phase*/ None,
+    );
+    assert_chatwidget_snapshot!(
+        "paused_unphased_message",
+        hook_status_frame(&chat, /*width*/ 60)
+    );
+    handle_turn_completed(&mut chat, "turn-1", /*duration_ms*/ None);
+    assert!(!chat.bottom_pane.status_indicator_visible());
+}
+
+#[tokio::test]
+async fn stop_hook_retry_restores_working_after_final_answer() {
+    let (mut chat, _rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
+    handle_turn_started(&mut chat, "turn-1");
+    complete_assistant_message(&mut chat, "msg-1", "Done.", Some(MessagePhase::FinalAnswer));
+
+    let prompt = ServerNotification::ItemCompleted(ItemCompletedNotification::new(
+        String::new(),
+        "turn-1".into(),
+        AppServerThreadItemPayload::HookPrompt {
+            id: "prompt-1".into(),
+            fragments: vec![codex_app_server_protocol::HookPromptFragment {
+                text: "Include test results.".into(),
+                hook_run_id: "stop-1".into(),
+            }],
+        },
+        /*started_at_ms*/ None,
+        /*completed_at_ms*/ 0,
+    ));
+    chat.handle_server_notification(prompt.clone(), /*replay_kind*/ None);
+    assert_chatwidget_snapshot!(
+        "stop_hook_retry_working",
+        hook_status_frame(&chat, /*width*/ 60)
+    );
+
+    let (mut chat, _rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
+    let replay = ReplayKind::ThreadSnapshot;
+    replay_turn_started(&mut chat, replay);
+    replay_agent_message(&mut chat, "msg-1", "Done.", replay);
+    assert!(!chat.bottom_pane.status_indicator_visible());
+    chat.handle_server_notification(prompt.clone(), Some(replay));
+    assert!(chat.bottom_pane.status_indicator_visible());
+
+    handle_turn_completed(&mut chat, "turn-1", /*duration_ms*/ None);
+    chat.handle_server_notification(prompt, Some(replay));
+    assert!(!chat.bottom_pane.status_indicator_visible());
 }
 
 #[tokio::test]
@@ -2788,7 +2904,7 @@ async fn ambient_pet_stays_hidden_until_a_pet_is_selected() {
         /*x*/ 0, /*y*/ 0, /*width*/ 60, /*height*/ 20,
     );
     let draw = chat
-        .ambient_pet_draw(area, area.bottom())
+        .ambient_pet_draw(area, area.bottom(), /*shortcut_hud_area*/ None)
         .expect("ambient pet draw request");
     assert_eq!(draw.x, 51);
     assert_eq!(draw.y, 14);
@@ -2802,7 +2918,7 @@ async fn ambient_pet_stays_hidden_until_a_pet_is_selected() {
     handle_turn_started(&mut chat, "turn-1");
     handle_agent_reasoning_delta(&mut chat, "**Thinking**");
     let draw_with_status = chat
-        .ambient_pet_draw(area, area.bottom())
+        .ambient_pet_draw(area, area.bottom(), /*shortcut_hud_area*/ None)
         .expect("ambient pet draw request with status");
     assert_eq!(draw_with_status.y, draw.y);
     assert_eq!(
@@ -2825,13 +2941,21 @@ async fn ambient_pet_screen_bottom_anchor_uses_terminal_bottom() {
     );
     let composer_bottom_y = 20;
     let default_draw = chat
-        .ambient_pet_draw(terminal_area, composer_bottom_y)
+        .ambient_pet_draw(
+            terminal_area,
+            composer_bottom_y,
+            /*shortcut_hud_area*/ None,
+        )
         .expect("composer-anchored pet draw request");
     assert_eq!(default_draw.y, 14);
 
     chat.local_settings.tui.pet_anchor = TuiPetAnchor::ScreenBottom;
     let screen_bottom_draw = chat
-        .ambient_pet_draw(terminal_area, composer_bottom_y)
+        .ambient_pet_draw(
+            terminal_area,
+            composer_bottom_y,
+            /*shortcut_hud_area*/ None,
+        )
         .expect("screen-bottom anchored pet draw request");
     assert_eq!(screen_bottom_draw.y, 18);
 }
@@ -2970,6 +3094,76 @@ async fn ambient_pet_reduces_stream_width_and_composer_text_width() {
     assert!(!row_tail_is_blank(&disabled_row, /*start_col*/ 69));
 }
 
+#[tokio::test]
+#[serial]
+async fn sparkle_redraws_leave_the_sixel_pet_intact() -> std::io::Result<()> {
+    use crate::test_backend::VT100Backend;
+    use std::io::Write;
+
+    let (mut chat, _rx, _ops) = make_chatwidget_manual(Some("gpt-6-astra")).await;
+    chat.set_pet_image_support_for_tests(crate::pets::PetImageSupport::Supported(
+        crate::pets::ImageProtocol::Sixel,
+    ));
+    chat.install_test_ambient_pet_for_tests(/*animations_enabled*/ false);
+    chat.local_settings.tui.animations = true;
+    chat.local_settings.tui.effects.starfield = true;
+    crate::terminal_palette::with_test_default_colors(
+        crate::terminal_probe::DefaultColors {
+            fg: (230, 216, 255),
+            bg: (36, 27, 53),
+        },
+        || {
+            let area = ratatui::layout::Rect::new(0, 0, 80, 7);
+            let mut terminal = crate::custom_terminal::Terminal::with_options(VT100Backend::new(
+                area.width,
+                area.height,
+            ))?;
+            terminal.set_viewport_area(area);
+            terminal.draw(|frame| chat.render(area, frame.buffer_mut()))?;
+            let pet = chat
+                .ambient_pet_draw(area, area.bottom(), /*shortcut_hud_area*/ None)
+                .unwrap()
+                .area();
+            // Like Sixel pixels, these cells are outside the text diff and
+            // disappear if a glyph or an erase-to-end command crosses them.
+            let marker = "#".repeat(usize::from(pet.width));
+            for y in pet.y..pet.bottom() {
+                write!(
+                    terminal.backend_mut(),
+                    "\x1b[{};{}H{marker}",
+                    y + 1,
+                    pet.x + 1
+                )?;
+            }
+            let plain = terminal.backend().to_string();
+            chat.bottom_pane
+                .mark_fresh_task_for_sparkle("gpt-6-astra", &chat.local_settings.tui);
+            terminal.draw(|frame| chat.render(area, frame.buffer_mut()))?;
+            let active = terminal
+                .backend()
+                .vt100()
+                .screen()
+                .rows(0, area.width)
+                .skip(usize::from(pet.y))
+                .take(3)
+                .collect::<Vec<_>>()
+                .join("\n");
+            chat.bottom_pane.dismiss_composer_sparkle();
+            terminal.draw(|frame| chat.render(area, frame.buffer_mut()))?;
+            assert_eq!(terminal.backend().to_string(), plain);
+            assert_chatwidget_snapshot!("sixel_pet_with_stars", active);
+            chat.disable_ambient_pet_for_session();
+            terminal.draw(|frame| chat.render(area, frame.buffer_mut()))?;
+            let screen = terminal.backend().vt100().screen();
+            assert_eq!(
+                screen.cell(pet.y, pet.x).unwrap().bgcolor(),
+                screen.cell(pet.y, 0).unwrap().bgcolor()
+            );
+            Ok(())
+        },
+    )
+}
+
 fn buffer_row_containing(buffer: &ratatui::buffer::Buffer, text: &str) -> Option<String> {
     (0..buffer.area.height)
         .map(|y| {
@@ -2990,27 +3184,39 @@ async fn ambient_pet_draw_uses_terminal_screen_area_not_short_inline_viewport() 
     use ratatui::layout::Rect;
 
     let (mut chat, _rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
-    enable_test_ambient_pet(&mut chat);
+    let (tx, mut frames) = tokio::sync::broadcast::channel(1);
+    chat.ambient_pet = Some(crate::pets::test_ambient_pet(
+        FrameRequester::new(tx),
+        /*animations_enabled*/ true,
+    ));
+    tokio::time::pause();
+    handle_turn_started(&mut chat, "pet-turn");
+    chat.pre_draw_tick();
 
-    assert!(
-        chat.ambient_pet_draw(
-            Rect::new(
-                /*x*/ 0, /*y*/ 21, /*width*/ 80, /*height*/ 3,
-            ),
-            /*composer_bottom_y*/ 24
-        )
-        .is_none(),
-        "a normal short inline viewport cannot fit the ambient pet"
+    let screen = Rect::new(
+        /*x*/ 0, /*y*/ 0, /*width*/ 80, /*height*/ 24,
     );
+    let short = Rect::new(
+        /*x*/ 0, /*y*/ 21, /*width*/ 80, /*height*/ 3,
+    );
+    assert!(
+        chat.ambient_pet_draw(short, screen.bottom(), /*shortcut_hud_area*/ None)
+            .is_none()
+    );
+    assert!(
+        chat.ambient_pet_draw(screen, screen.bottom(), Some(screen))
+            .is_none()
+    );
+    let timeout = std::time::Duration::from_secs(1);
+    assert!(tokio::time::timeout(timeout, frames.recv()).await.is_err());
 
     let draw = chat
-        .ambient_pet_draw(
-            Rect::new(
-                /*x*/ 0, /*y*/ 0, /*width*/ 80, /*height*/ 24,
-            ),
-            /*composer_bottom_y*/ 24,
-        )
+        .ambient_pet_draw(screen, screen.bottom(), /*shortcut_hud_area*/ None)
         .expect("full terminal screen has room for the ambient pet");
+    tokio::time::timeout(timeout, frames.recv())
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(draw.x, 71);
     assert_eq!(draw.y, 18);
 }
@@ -3178,12 +3384,10 @@ async fn unsupported_code_mode_warning_renders_as_warning_history_cell() {
 
     let cells = drain_insert_history_transcript(&mut rx);
     assert_eq!(cells.len(), 1, "expected one warning history cell");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    insta::assert_snapshot!(
         "unsupported_code_mode_warning",
         lines_to_single_string(&cells[0])
     );
-    });
 }
 
 #[tokio::test]
@@ -3962,6 +4166,11 @@ async fn status_line_workspace_headline_renders_cached_value() {
         status_line_text(&chat),
         Some("Workspace maintenance starts at 5pm".to_string())
     );
+    let state = serde_json::to_value(chat.statusline_state()).unwrap();
+    assert_eq!(
+        state["account"]["workspace"],
+        serde_json::json!({"headline": "Workspace maintenance starts at 5pm"})
+    );
     assert!(
         drain_insert_history(&mut rx).is_empty(),
         "workspace-headline should be a valid status line item"
@@ -3991,7 +4200,7 @@ async fn workspace_headline_update_applies_feature_disabled_result() {
     let (mut chat, _rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
     chat.local_settings.tui.status_line = Some(vec!["workspace-headline".to_string()]);
     chat.status_line_workspace_headline = Some("Old headline".to_string());
-    let request_id = 3;
+    let request_id = uuid::Uuid::new_v4();
     chat.status_line_workspace_headline_pending_request_id = Some(request_id);
 
     assert!(chat.set_status_line_workspace_headline(
@@ -4007,7 +4216,7 @@ async fn workspace_headline_update_applies_feature_disabled_result() {
 async fn workspace_headline_update_applies_available_headline() {
     let (mut chat, _rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
     chat.local_settings.tui.status_line = Some(vec!["workspace-headline".to_string()]);
-    let request_id = 4;
+    let request_id = uuid::Uuid::new_v4();
     chat.status_line_workspace_headline_pending_request_id = Some(request_id);
 
     assert!(chat.set_status_line_workspace_headline(
@@ -4031,7 +4240,7 @@ async fn account_update_clears_workspace_headline_state() {
     let (mut chat, _rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
     chat.local_settings.tui.status_line = Some(vec!["workspace-headline".to_string()]);
     chat.status_line_workspace_headline = Some("Old workspace headline".to_string());
-    chat.status_line_workspace_headline_pending_request_id = Some(5);
+    chat.status_line_workspace_headline_pending_request_id = Some(uuid::Uuid::new_v4());
     chat.status_line_workspace_headline_last_requested_at = Some(Instant::now());
     chat.status_line_workspace_messages_disabled = true;
 
@@ -4066,6 +4275,25 @@ async fn workspace_headline_fetch_allows_backend_auth_without_chatgpt_account() 
         chat.status_line_workspace_headline_pending_request_id,
         Some(request_id)
     );
+}
+
+#[tokio::test]
+async fn replacement_widget_rejects_the_previous_widgets_workspace_headline() {
+    let request_headline = async || {
+        let (mut chat, mut rx, _ops) = make_chatwidget_manual(/*model_override*/ None).await;
+        chat.local_settings.tui.status_line = Some(vec!["workspace-headline".into()]);
+        chat.has_codex_backend_auth = true;
+        chat.refresh_status_line();
+        (chat, take_workspace_headline_request_id(&mut rx))
+    };
+    let (_, stale) = request_headline().await;
+    let (mut replacement, current) = request_headline().await;
+
+    assert!(!replacement.set_status_line_workspace_headline(
+        stale,
+        Ok(crate::workspace_messages::WorkspaceHeadlineFetchResult::FeatureDisabled),
+    ));
+    assert!(replacement.is_pending_workspace_headline(current));
 }
 
 #[tokio::test]
@@ -4362,7 +4590,7 @@ async fn status_line_model_with_reasoning_includes_fast_for_fast_capable_models(
 
     assert_eq!(
         status_line_text(&chat),
-        Some(format!("openai/gpt-5.4 xhigh fast · Context 0% used · {test_cwd}"))
+        Some(format!("gpt-5.4 xhigh fast · Context 0% used · {test_cwd}"))
     );
 
     chat.set_model("gpt-5.2");
@@ -4370,7 +4598,7 @@ async fn status_line_model_with_reasoning_includes_fast_for_fast_capable_models(
 
     assert_eq!(
         status_line_text(&chat),
-        Some(format!("openai/gpt-5.2 xhigh · Context 0% used · {test_cwd}"))
+        Some(format!("gpt-5.2 xhigh · Context 0% used · {test_cwd}"))
     );
 }
 
@@ -4428,28 +4656,19 @@ async fn status_line_model_with_reasoning_updates_on_mode_switch_without_manual_
     chat.local_settings.tui.status_line = Some(vec!["model-with-reasoning".to_string()]);
     chat.set_reasoning_effort(Some(ReasoningEffortConfig::High));
 
-    assert_eq!(
-        status_line_text(&chat),
-        Some("openai/gpt-5.2 high".to_string())
-    );
+    assert_eq!(status_line_text(&chat), Some("gpt-5.2 high".to_string()));
 
     let plan_mask = collaboration_modes::plan_mask(chat.model_catalog.as_ref())
         .expect("expected plan collaboration mode");
     chat.set_collaboration_mask(plan_mask);
 
-    assert_eq!(
-        status_line_text(&chat),
-        Some("openai/gpt-5.2 medium".to_string())
-    );
+    assert_eq!(status_line_text(&chat), Some("gpt-5.2 medium".to_string()));
 
     let default_mask = collaboration_modes::default_mask(chat.model_catalog.as_ref())
         .expect("expected default collaboration mode");
     chat.set_collaboration_mask(default_mask);
 
-    assert_eq!(
-        status_line_text(&chat),
-        Some("openai/gpt-5.2 high".to_string())
-    );
+    assert_eq!(status_line_text(&chat), Some("gpt-5.2 high".to_string()));
 }
 
 #[tokio::test]
@@ -4552,7 +4771,7 @@ async fn status_line_model_with_reasoning_speed_footer_snapshots() {
             description: String::new(),
         },
     ]);
-    chat.model_catalog = Arc::new(ModelCatalog::new(vec![preset]));
+    set_test_model_catalog(&mut chat, vec![preset]);
 
     for (tier_id, tier_name, snapshot) in [
         (
@@ -4585,10 +4804,10 @@ async fn status_line_model_with_reasoning_speed_footer_snapshots() {
 
     chat.local_settings.tui.status_line = Some(vec!["model-with-reasoning".to_string()]);
     chat.set_service_tier(Some(ServiceTier::Flex.request_value().to_string()));
-    insta::assert_snapshot!(status_line_text(&chat).expect("status line"), @"openai/gpt-5.4 xhigh flex");
+    insta::assert_snapshot!(status_line_text(&chat).expect("status line"), @"gpt-5.4 xhigh flex");
 
     chat.set_service_tier(Some("low_latency".to_string()));
-    insta::assert_snapshot!(status_line_text(&chat).expect("status line"), @"openai/gpt-5.4 xhigh low latency");
+    insta::assert_snapshot!(status_line_text(&chat).expect("status line"), @"gpt-5.4 xhigh low latency");
 }
 
 #[tokio::test]
@@ -4732,6 +4951,9 @@ async fn session_configured_clears_goal_status_footer() {
     let rollout_file = NamedTempFile::new().unwrap();
     chat.handle_thread_session(crate::session_state::ThreadSessionState {
         read_only_history: false,
+        thread_settings_confirmed: true,
+        confirmed_permissions: None,
+        primary_environment_cwd: None,
         daybreak_enabled: false,
         windows_sandbox_host: crate::app::WindowsSandboxHost::Local,
         thread_id: ThreadId::new(),
@@ -4745,7 +4967,7 @@ async fn session_configured_clears_goal_status_footer() {
         approvals_reviewer: ApprovalsReviewer::User,
         permission_profile: PermissionProfile::read_only(),
         active_permission_profile: None,
-        cwd: test_path_buf("/home/user/project").abs(),
+        cwd: test_path_buf("/home/user/project").abs().into(),
         runtime_workspace_roots: Vec::new(),
         instruction_source_paths: Vec::new(),
         reasoning_effort: Some(ReasoningEffortConfig::default()),
@@ -5227,13 +5449,16 @@ async fn reasoning_delta_redraws_when_latest_usable_line_changes() {
 
     chat.on_agent_reasoning_delta(" files**".to_string());
     assert!(draw_rx.try_recv().is_ok());
-    assert_eq!(chat.reasoning_header.as_deref(), Some("Checking files"));
+    assert_eq!(
+        chat.reasoning_header.as_ref().unwrap().text,
+        "Checking files"
+    );
 
     chat.on_agent_reasoning_delta("\nPreparing a response".to_string());
     assert!(draw_rx.try_recv().is_ok());
     assert_eq!(
-        chat.reasoning_header.as_deref(),
-        Some("Preparing a response")
+        chat.reasoning_header.as_ref().unwrap().text,
+        "Preparing a response"
     );
     chat.on_agent_reasoning_delta("".to_string());
     assert!(matches!(
@@ -5258,7 +5483,10 @@ async fn reasoning_delta_does_not_double_schedule_visible_status_redraw() {
 
     chat.on_agent_reasoning_delta("**Checking files**".to_string());
 
-    assert_eq!(chat.reasoning_header.as_deref(), Some("Checking files"));
+    assert_eq!(
+        chat.reasoning_header.as_ref().unwrap().text,
+        "Checking files"
+    );
     assert!(draw_rx.try_recv().is_ok());
     assert!(matches!(
         draw_rx.try_recv(),
@@ -5478,6 +5706,25 @@ async fn blocked_and_failed_hooks_render_feedback_and_errors() {
         ),
     );
 
+    handle_hook_completed(
+        &mut chat,
+        hook_completed_run(
+            "pre-tool-use:2:/tmp/hooks.json",
+            codex_app_server_protocol::HookEventName::PreToolUse,
+            codex_app_server_protocol::HookRunStatus::Blocked,
+            vec![
+                codex_app_server_protocol::HookOutputEntry {
+                    kind: codex_app_server_protocol::HookOutputEntryKind::Error,
+                    text: "hook exited with code 7".to_string(),
+                },
+                codex_app_server_protocol::HookOutputEntry {
+                    kind: codex_app_server_protocol::HookOutputEntryKind::Feedback,
+                    text: "PreToolUse hook failed. This hook is configured to block continuation on failure.".to_string(),
+                },
+            ],
+        ),
+    );
+
     let rendered = drain_insert_history(&mut rx)
         .iter()
         .map(|lines| lines_to_single_string(lines))
@@ -5570,7 +5817,10 @@ async fn completed_hook_output_precedes_following_assistant_message() {
         .iter()
         .map(|lines| lines_to_single_string(lines))
         .collect::<String>();
-    assert_chatwidget_snapshot!("hook_output_before_assistant", history);
+    assert_chatwidget_snapshot!(
+        "completed_hook_output_precedes_following_assistant_message_snapshot",
+        history
+    );
     let hook_index = history
         .find("Blocked by hook")
         .expect("hook feedback should be in history");
@@ -6239,68 +6489,4 @@ async fn chatwidget_tall() {
         "chatwidget_tall",
         normalize_snapshot_paths(term.backend().vt100().screen().contents())
     );
-}
-
-// AiDiy: switching models must retain provider identity even when the catalog
-// display name is friendly, without duplicating existing provider prefixes.
-#[tokio::test]
-async fn aidiy_footer_provider_model_switches_and_widths() {
-    let (mut chat, _rx, _op_rx) = make_chatwidget_manual(Some("gpt-5.2")).await;
-    chat.show_welcome_banner = false;
-    chat.local_settings.tui.status_line = Some(vec!["model".to_string()]);
-    for (model, expected) in [
-        ("gpt-5.2", "openai/gpt-5.2"),
-        ("openai_oauth/gpt-6.1-sol", "openai_oauth/gpt-6.1-sol"),
-        (
-            "copilot_cli/claude-sonnet-5.5",
-            "copilot_cli/claude-sonnet-5.5",
-        ),
-        ("gpt-5.2", "openai/gpt-5.2"),
-    ] {
-        chat.set_model(model);
-        assert_eq!(status_line_text(&chat).as_deref(), Some(expected));
-        for width in [30, 80] {
-            let height = chat.desired_height(width);
-            let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
-            terminal
-                .draw(|f| chat.render(f.area(), f.buffer_mut()))
-                .unwrap();
-            let rendered = normalized_backend_snapshot(terminal.backend());
-            if width == 80 {
-                assert!(rendered.contains(expected), "{rendered}");
-            }
-        }
-    }
-}
-
-// AiDiy: switching the model must not leave /status on the startup provider.
-#[tokio::test]
-async fn aidiy_status_provider_tracks_selected_model_section() {
-    let (mut chat, mut rx, _ops) = make_chatwidget_manual(None).await;
-    chat.thread_id = Some(ThreadId::new());
-    for (model, stale_provider, expected) in [
-        ("openai_oauth/gpt-6.2-sol", "openai_chat", "openai_oauth"),
-        ("openai_chat/gpt-6.2-sol", "openai", "openai_chat"),
-        ("copilot_cli/same", "openai_chat", "copilot_cli"),
-    ] {
-        chat.config.model_provider_id = stale_provider.to_string();
-        chat.set_model(model);
-        chat.add_status_output(false, None);
-        let cells = drain_insert_history(&mut rx);
-        let provider_line = cells
-            .last()
-            .expect("status output inserted")
-            .iter()
-            .map(|line| {
-                line.spans
-                    .iter()
-                    .map(|span| span.content.as_ref())
-                    .collect::<String>()
-            })
-            .find(|line| line.contains("Model provider"))
-            .expect("provider line");
-        assert!(provider_line.ends_with(expected), "{provider_line}");
-        // Display correction must not mutate routing/auth configuration.
-        assert_eq!(chat.config.model_provider_id, stale_provider);
-    }
 }

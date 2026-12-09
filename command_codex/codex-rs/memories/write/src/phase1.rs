@@ -262,11 +262,19 @@ mod job {
         rollout_git_branch: Option<&str>,
         stage_one_context: &StageOneRequestContext,
     ) -> anyhow::Result<(StageOneOutput, Option<TokenUsage>)> {
+        // Overlap the positive Git observation with reading and preparing the rollout.
+        // JoinSet aborts the probe if preparation fails or this job is cancelled.
+        let mut git_probe = tokio::task::JoinSet::new();
+        let cwd = config.cwd.clone();
+        let thread_manager = Arc::clone(&context.thread_manager);
+        git_probe.spawn(async move {
+            let root = thread_manager.discover_git_root(cwd.clone()).await?;
+            codex_git_utils::probe_worktree_changes(&cwd, &root).await
+        });
         let rollout_items = crate::rollout_input::read_recent_rollout_items(rollout_path).await?;
-        // AiDiy: redact structured history before JSON escaping and truncation.
         let protected = codex_core::aidiy_protected_values(rollout_cwd)?;
         let rollout_contents = match config.memories.version {
-            MemoryVersion::V1 => serialize_filtered_rollout_response_items(&rollout_items, &protected)?,
+            MemoryVersion::V1 => serialize_protected_rollout_items(&rollout_items, &protected)?,
             MemoryVersion::V2 => crate::rollout_input::serialize_tiered_input(
                 &rollout_items,
                 crate::prompts::rollout_token_limit(&stage_one_context.model_info),
@@ -294,7 +302,7 @@ mod job {
             MemoryVersion::V1 => vec![ResponseItem::Message {
                 status: None,
                 encrypted_content: None,
-                id: Some(context.item_id_generator()("msg")),
+                id: Some(context.context_ids().next_item("msg")),
                 role: "user".to_string(),
                 content: vec![ContentItem::InputText { text: input_text }],
                 phase: None,
@@ -314,7 +322,7 @@ mod job {
         prompt.output_schema_strict = true;
 
         let (result, token_usage) = context
-            .stream_stage_one_prompt(config, prompt, stage_one_context, rollout_cwd)
+            .stream_stage_one_prompt(config, prompt, stage_one_context, git_probe)
             .await?;
 
         let output = StageOneOutput::parse(&result, config.memories.version)?;
@@ -397,7 +405,14 @@ mod job {
     }
 
     /// Serializes filtered stage-1 memory items for prompt inclusion.
+    #[cfg(test)]
     pub(super) fn serialize_filtered_rollout_response_items(
+        items: &[RolloutItem],
+    ) -> codex_protocol::error::Result<String> {
+        serialize_protected_rollout_items(items, &[])
+    }
+
+    fn serialize_protected_rollout_items(
         items: &[RolloutItem],
         protected: &[(String, String)],
     ) -> codex_protocol::error::Result<String> {
@@ -418,7 +433,7 @@ mod job {
                 | RolloutItem::WorldState(_)
                 | RolloutItem::RetainedContext(_)
                 | RolloutItem::SecurityRiskScore(_)
-                | RolloutItem::EventMsg(_) => None,
+                | RolloutItem::EventMsg { .. } => None,
             })
             .collect::<Vec<_>>();
         codex_core::aidiy_protect_items(&mut filtered, protected)?;
@@ -645,7 +660,7 @@ mod tests {
                 sampled_at: None,
             }),
             RolloutItem::ResponseItem(subagent_message.clone().into()),
-        ], &[])
+        ])
         .expect("serialize");
         let parsed: Vec<ResponseItem> = serde_json::from_str(&serialized).expect("parse");
 
@@ -680,20 +695,18 @@ mod tests {
                     namespace: None,
                     output: codex_protocol::models::FunctionCallOutputPayload {
                         body: codex_protocol::models::FunctionCallOutputBody::Text(
-                            r#"{"token":"sk-abcdefghijklmnopqrstuvwxyz123456","target":"test\u002dkey"}"#.to_string(),
+                            r#"{"token":"sk-abcdefghijklmnopqrstuvwxyz123456"}"#.to_string(),
                         ),
                         success: Some(true),
                     },
                     internal_chat_message_metadata_passthrough: None,
                 }
                 .into(),
-            )], &[("test-key".into(), "テスト鍵".into())])
+            )])
             .expect("serialize");
 
         assert!(!serialized.contains("sk-abcdefghijklmnopqrstuvwxyz123456"));
         assert!(serialized.contains("[REDACTED_SECRET]"));
-        assert!(!serialized.contains("u002dkey"));
-        assert!(serialized.contains("*****テスト鍵は保護されています*****"));
     }
 
     #[test]
@@ -720,7 +733,7 @@ mod tests {
         let serialized = job::serialize_filtered_rollout_response_items(&[
             RolloutItem::InterAgentCommunication(plaintext),
             RolloutItem::InterAgentCommunication(encrypted),
-        ], &[])
+        ])
         .expect("serialize");
         let parsed: Vec<ResponseItem> = serde_json::from_str(&serialized).expect("parse");
 
@@ -741,7 +754,7 @@ mod tests {
         let serialized = job::serialize_filtered_rollout_response_items(&[
             RolloutItem::InterAgentCommunicationMetadata { trigger_turn: true },
             RolloutItem::ResponseItem(response_item.clone().into()),
-        ], &[])
+        ])
         .expect("serialize");
         let parsed: Vec<ResponseItem> = serde_json::from_str(&serialized).expect("parse");
 

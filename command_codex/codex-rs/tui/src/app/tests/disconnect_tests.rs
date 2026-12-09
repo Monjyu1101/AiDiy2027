@@ -1,6 +1,5 @@
 //! Offline editing, uncertain submissions, and stale events never consume local work.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
 use crate::app::reconnect::ReconnectPresentation;
 use crate::app::reconnect::reconnect;
@@ -20,7 +19,7 @@ use tokio_tungstenite::tungstenite::Message;
 
 pub(super) fn normalize_reconnect_status(popup: &str) -> String {
     let status =
-        regex_lite::Regex::new(r"(?m)^[•◦] (Reconnecting to server…|Reconnect failed — check the endpoint, then relaunch) \([\dhms ]+\)").unwrap();
+        regex_lite::Regex::new(r"(?m)^[•◦] (Reconnecting to server…) \([\dhms ]+\)").unwrap();
     normalize_snapshot_paths(status.replace(popup, "• ${1} (<elapsed>)").into_owned())
 }
 
@@ -142,8 +141,7 @@ async fn lost_mutation_reply_preserves_work_without_resubmitting() -> Result<()>
         (history.session_id, history.text),
         (id.to_string(), "only once".into())
     );
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_snapshot!(
+    assert_snapshot!(
         "offline_draft",
         format!(
             "{}\n{}",
@@ -156,7 +154,6 @@ async fn lost_mutation_reply_preserves_work_without_resubmitting() -> Result<()>
             normalize_reconnect_status(&render_bottom_popup(&app.chat_widget, /*width*/ 80))
         )
     );
-    });
     let mut keymap = codex_config::types::TuiKeymap::default();
     keymap.chat.edit_queued_message = Some(codex_config::types::KeybindingsSpec::One(
         codex_config::types::KeybindingSpec("ctrl-x up".into()),
@@ -199,9 +196,7 @@ async fn lost_mutation_reply_preserves_work_without_resubmitting() -> Result<()>
         .split("\n\n")
         .next()
         .unwrap();
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_snapshot!("offline_expanded_paste", draft);
-    });
+    assert_snapshot!("offline_expanded_paste", draft);
     assert!(ops.try_recv().is_err());
     for character in ['c', 'C', 'd', 'D'] {
         if character.eq_ignore_ascii_case(&'d') {
@@ -225,9 +220,19 @@ async fn lost_mutation_reply_preserves_work_without_resubmitting() -> Result<()>
             AppRunControl::Exit(ExitReason::UserRequested)
         ));
     }
-    for command in ["/exit", "/quit"] {
+    for command in ["/exit", "/quit", "/q"] {
         app.chat_widget
             .restore_user_message_to_composer(command.into());
+        if command == "/q" {
+            app.handle_tui_event(&mut tui, &mut session, TuiEvent::Key(KeyCode::Enter.into()))
+                .await?;
+            assert!(
+                !std::iter::from_fn(|| events.try_recv().ok())
+                    .any(|e| matches!(e, AppEvent::Exit(_)))
+            );
+            app.handle_tui_event(&mut tui, &mut session, TuiEvent::Key(KeyCode::Down.into()))
+                .await?;
+        }
         app.handle_tui_event(&mut tui, &mut session, TuiEvent::Key(KeyCode::Enter.into()))
             .await?;
         let exit = std::iter::from_fn(|| events.try_recv().ok())
@@ -298,9 +303,7 @@ async fn disconnected_command_center_keeps_input_and_blocks_actions() -> Result<
     );
     assert!(app.chat_widget.has_active_view());
     assert!(!render_bottom_popup(&app.chat_widget, /*width*/ 100).contains("Search ›"));
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_snapshot!("offline_command_center", searching);
-    });
+    assert_snapshot!("offline_command_center", searching);
     session.shutdown().await?;
     Ok(())
 }
@@ -315,6 +318,8 @@ async fn disconnected_config_panel_keeps_input() -> Result<()> {
 
     app.handle_tui_event(&mut tui, &mut session, TuiEvent::Key(KeyCode::Enter.into()))
         .await?;
+    let refresh = events.try_recv()?;
+    assert!(matches!(refresh, AppEvent::RefreshConfigReasoningSummary));
     assert!(app.chat_widget.has_active_view());
     app.app_server_target = AppServerTarget::Remote {
         endpoint: crate::resolve_remote_addr("ws://127.0.0.1:9")?,
@@ -448,6 +453,9 @@ where
             "account/read" => {
                 Some(json!({"result": {"account": null, "requiresOpenaiAuth": false}}))
             }
+            "modelProvider/list" => {
+                Some(json!({"error": {"code": -32601, "message": "Method not found"}}))
+            }
             "model/list" => Some(json!({"result": {"data": [], "nextCursor": null}})),
             "collaborationMode/list" => Some(json!({"result": {"data": []}})),
             "configRequirements/read" => Some(json!({"result": {"requirements": null}})),
@@ -518,7 +526,11 @@ async fn lost_initial_thread_reply_keeps_startup_draft_offline() -> Result<()> {
         app.handle_event(
             &mut tui,
             &mut session,
-            AppEvent::StartupThreadStarted { backend_id, result },
+            AppEvent::StartupThreadStarted {
+                backend_id,
+                result,
+                cloud_environment: None,
+            },
         )
         .await?;
         assert!(app.reconnect.offline);
@@ -630,12 +642,10 @@ async fn rejected_initial_thread_start_reconnects_and_submits_prompt_once() -> R
             TuiEvent::Paste("startup draft".into()),
         )
         .await?;
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            assert_snapshot!(
+        assert_snapshot!(
             "rejected_startup_reconnecting",
             normalize_reconnect_status(&render_bottom_popup(&app.chat_widget, /*width*/ 80))
         );
-        });
 
         let mut launch_choices = crate::app_server_session::StartupLaunchChoices::default();
         launch_choices.model = Some("gpt-retry".into());
@@ -685,12 +695,10 @@ async fn rejected_initial_thread_start_reconnects_and_submits_prompt_once() -> R
             );
         } else {
             assert_eq!(app.primary_thread_id, Some(thread_id));
-            insta::with_settings!({prepend_module_to_snapshot => false}, {
-                assert_snapshot!(
+            assert_snapshot!(
                 "rejected_startup_reconnected",
                 normalize_snapshot_paths(render_bottom_popup(&app.chat_widget, /*width*/ 80))
             );
-            });
         }
         let submitted = std::iter::from_fn(|| events.try_recv().ok())
             .filter_map(|event| match event {

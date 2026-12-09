@@ -1,6 +1,5 @@
 //! Desktop handoff output and clear-screen history reset behavior.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
 use crate::app::tests::make_test_app_with_channels;
 use crate::history_cell;
@@ -15,18 +14,14 @@ fn desktop_thread_opened_history_snapshot() {
         /*hint*/ None,
     );
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("desktop_thread_opened_history", render_cell(&cell));
-    });
+    insta::assert_snapshot!("desktop_thread_opened_history", render_cell(&cell));
 }
 
 #[test]
 fn desktop_thread_open_error_history_snapshot() {
     let cell = history_cell::new_error_event(desktop_thread_open_error_message("launch failed"));
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("desktop_thread_open_error_history", render_cell(&cell));
-    });
+    insta::assert_snapshot!("desktop_thread_open_error_history", render_cell(&cell));
 }
 
 fn render_cell(cell: &impl HistoryCell) -> String {
@@ -46,7 +41,7 @@ async fn viewed_image_links_follow_workspace_locality() -> Result<()> {
     let endpoint = crate::resolve_remote_addr("ws://127.0.0.1:4500")?;
     let (mut app, _, _) = make_test_app_with_channels().await;
     let mut tui = crate::tui::test_support::make_test_tui()?;
-    let local_links = !crate::clipboard_copy::is_ssh_session();
+    let local_links = !crate::terminal_capabilities::is_ssh_session();
     for (target, linked) in [
         (AppServerTarget::Embedded, local_links),
         (

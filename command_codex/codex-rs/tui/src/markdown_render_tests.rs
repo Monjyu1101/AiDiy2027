@@ -1,4 +1,3 @@
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::MarkdownStyles;
 use crate::render::highlight::set_syntax_theme;
 use crate::style::accent_color;
@@ -59,9 +58,7 @@ fn bare_url_with_tilde_keeps_complete_hyperlink() {
         })
         .collect::<Vec<_>>();
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_debug_snapshot!(rendered);
-    });
+    assert_debug_snapshot!(rendered);
 }
 
 #[test]
@@ -634,9 +631,7 @@ fn list_ordered() {
 fn empty_list_items_keep_their_markers() {
     let rendered =
         ["8.", "-\n  -", "> -\n>   -"].map(|source| plain_lines(&render_markdown_text(source)));
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_debug_snapshot!("empty_list_items", rendered);
-    });
+    assert_debug_snapshot!("empty_list_items", rendered);
 }
 
 #[test]
@@ -655,9 +650,7 @@ fn ordered_list_markers_use_terminal_palette_snapshot() {
     let text = render_markdown_text(
         "1. plain [plain](https://example.com) `code` [`code`](https://example.com)",
     );
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_debug_snapshot!(text);
-    });
+    assert_debug_snapshot!(text);
 }
 
 #[test]
@@ -848,9 +841,7 @@ fn inline_code_and_file_paths_follow_syntax_theme() {
             }
         });
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_debug_snapshot!(rendered);
-    });
+    assert_debug_snapshot!(rendered);
 }
 
 #[test]
@@ -964,11 +955,9 @@ fn web_link_labels_keep_link_style_in_wrapped_prose_and_tables() {
 #[test]
 fn web_link_labels_have_a_visible_underline_snapshot() {
     let text = render_markdown_text(
-        "plain [plain](https://example.com) `code` [`code`](https://example.com)",
+        "plain [plain](https://example.com) `code` [`code`](https://example.com) [thread](codex://threads/019e60fc-0518-7c21-9596-980fe97225ba)",
     );
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_debug_snapshot!(text);
-    });
+    assert_debug_snapshot!(text);
 }
 
 #[test]
@@ -1021,9 +1010,7 @@ fn file_link_keeps_descriptive_label_and_target() {
         })
         .collect::<Vec<_>>()
         .join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_snapshot!(rendered);
-    });
+    assert_snapshot!(rendered);
 }
 
 #[test]
@@ -1037,9 +1024,7 @@ fn file_link_preserves_tilde_and_absolute_destinations() {
          [/home/alice/project/src/lib.rs](/home/alice/project/src/lib.rs)\n\n\
          [~](/home/alice:12)";
     let text = render_markdown_text_for_cwd(markdown, Path::new("/home/alice/project"));
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_snapshot!(plain_lines(&text).join("\n"));
-    });
+    assert_snapshot!(plain_lines(&text).join("\n"));
 }
 
 #[test]
@@ -1064,6 +1049,27 @@ fn file_link_preserves_path_labels_and_formats_destinations() {
 
 [percent%20.rs](/repo/percent%2520.rs)
 
+[docs/guide.md](docs/guide.md)
+
+[guide.md](guide.md#L12)
+
+[first\
+second](guide.md)
+
+- # Guide
+  [Map](guide.md#L2-L4) details
+- # Explicit
+  [`Map`](./guide.md#L2-L4) details
+- # Inline
+  `Map` details
+- # Plain
+  Map details
+- # Source
+  [source.rs:2-4](source.rs:2-4) notes
+
+[A](/repo/a)[B](b)
+: note
+
 [open **My File.rs**](/repo/My%20File.rs)
 
 [other/src/lib.rs](/repo/src/lib.rs)";
@@ -1073,9 +1079,7 @@ fn file_link_preserves_path_labels_and_formats_destinations() {
     let rendered = plain_lines(&text)
         .join("\n")
         .replace("My%20File.rs", "My File.rs");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_snapshot!(rendered);
-    });
+    assert_snapshot!(rendered);
 }
 
 #[test]
@@ -1102,9 +1106,7 @@ fn file_link_preserves_labels_with_invalid_percent_encoding() {
         "[bad%FF label](/tmp/)\n\n[bad%FF label](/)",
         Path::new("/repo"),
     );
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_snapshot!(plain_lines(&text).join("\n"));
-    });
+    assert_snapshot!(plain_lines(&text).join("\n"));
 }
 
 #[test]
@@ -1113,9 +1115,7 @@ fn file_link_preserves_directory_labels_and_destinations() {
         "[dir](./dir/)\n\n[dir/](./dir)\n\n[dir](/outside/dir/)\n\n[dir/](/outside/dir)",
         Path::new("/repo"),
     );
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_snapshot!(plain_lines(&text).join("\n"));
-    });
+    assert_snapshot!(plain_lines(&text).join("\n"));
 }
 
 #[test]
@@ -1129,27 +1129,33 @@ fn file_link_keeps_unrelated_relative_label_with_matching_suffix() {
         ")".into(),
     ]));
     assert_eq!(text, expected);
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_snapshot!(plain_lines(&text).join("\n"));
-    });
+    assert_snapshot!(plain_lines(&text).join("\n"));
 }
 
 #[test]
-fn file_link_appends_line_number_when_label_lacks_it() {
-    let text = render_markdown_text_for_cwd(
-        "[markdown_render.rs](/Users/example/code/codex/codex-rs/tui/src/markdown_render.rs:74)",
-        Path::new("/Users/example/code/codex"),
-    );
-    let expected = Text::from(Line::from_iter([
-        "markdown_render.rs".into(),
-        " (".into(),
-        Span::styled(
-            "codex-rs/tui/src/markdown_render.rs:74",
-            MarkdownStyles::default().code,
-        ),
-        ")".into(),
-    ]));
-    assert_eq!(text, expected);
+fn file_link_preserves_the_label_and_formats_the_target_location() {
+    let point = "file:///repo/src/lib.rs#L74C3";
+    let range = "/repo/src/lib.rs:74:3-76:9";
+    let hash_range = "file:///repo/src/lib.rs#L74C3-L76C9";
+    for (label, target, location) in [
+        ("lib.rs", "/repo/src/lib.rs:74", "src/lib.rs:74"),
+        ("lib.rs", point, "src/lib.rs:74:3"),
+        ("lib.rs#L74C3", point, "src/lib.rs:74:3"),
+        ("lib.rs", range, "src/lib.rs:74:3-76:9"),
+        ("lib.rs:74:3-76:9", range, "src/lib.rs:74:3-76:9"),
+        ("lib.rs", hash_range, "src/lib.rs:74:3-76:9"),
+        ("lib.rs#L74C3-L76C9", hash_range, "src/lib.rs:74:3-76:9"),
+    ] {
+        let markdown = format!("[{label}]({target})");
+        let text = render_markdown_text_for_cwd(&markdown, Path::new("/repo"));
+        let expected = Text::from(Line::from_iter([
+            label.into(),
+            " (".into(),
+            Span::styled(location, MarkdownStyles::default().code),
+            ")".into(),
+        ]));
+        assert_eq!(text, expected, "{markdown}");
+    }
 }
 
 #[test]
@@ -1180,105 +1186,20 @@ fn file_links_preserve_foreign_windows_paths_and_anchors_snapshot() {
         ),
     ]
     .map(|(destination, cwd)| {
-        render_markdown_text_for_cwd(&format!("[report]({destination}#L4C2)"), Path::new(cwd))
-            .to_string()
+        render_markdown_text_for_cwd(
+            &format!(
+                "[report]({destination}#L4C2) and [Quarterly Report.xlsx:4:2]({destination}#L4C2)"
+            ),
+            Path::new(cwd),
+        )
+        .to_string()
     })
     .join("\n");
 
     insta::assert_snapshot!(rendered, @r"
-    report (Quarterly Report.xlsx:4:2)
-    report (Quarterly Report.xlsx:4:2)
+    report (Quarterly Report.xlsx:4:2) and Quarterly Report.xlsx:4:2
+    report (Quarterly Report.xlsx:4:2) and Quarterly Report.xlsx:4:2
     ");
-}
-
-#[test]
-fn file_link_appends_hash_anchor_when_label_lacks_it() {
-    let text = render_markdown_text_for_cwd(
-        "[markdown_render.rs](file:///Users/example/code/codex/codex-rs/tui/src/markdown_render.rs#L74C3)",
-        Path::new("/Users/example/code/codex"),
-    );
-    let expected = Text::from(Line::from_iter([
-        "markdown_render.rs".into(),
-        " (".into(),
-        Span::styled(
-            "codex-rs/tui/src/markdown_render.rs:74:3",
-            MarkdownStyles::default().code,
-        ),
-        ")".into(),
-    ]));
-    assert_eq!(text, expected);
-}
-
-#[test]
-fn file_link_uses_target_path_for_hash_anchor() {
-    let text = render_markdown_text_for_cwd(
-        "[markdown_render.rs#L74C3](file:///Users/example/code/codex/codex-rs/tui/src/markdown_render.rs#L74C3)",
-        Path::new("/Users/example/code/codex"),
-    );
-    let expected = Text::from(Line::from_iter([
-        "markdown_render.rs#L74C3".into(),
-        " (".into(),
-        Span::styled(
-            "codex-rs/tui/src/markdown_render.rs:74:3",
-            MarkdownStyles::default().code,
-        ),
-        ")".into(),
-    ]));
-    assert_eq!(text, expected);
-}
-
-#[test]
-fn file_link_appends_range_when_label_lacks_it() {
-    let text = render_markdown_text_for_cwd(
-        "[markdown_render.rs](/Users/example/code/codex/codex-rs/tui/src/markdown_render.rs:74:3-76:9)",
-        Path::new("/Users/example/code/codex"),
-    );
-    let expected = Text::from(Line::from_iter([
-        "markdown_render.rs".into(),
-        " (".into(),
-        Span::styled(
-            "codex-rs/tui/src/markdown_render.rs:74:3-76:9",
-            MarkdownStyles::default().code,
-        ),
-        ")".into(),
-    ]));
-    assert_eq!(text, expected);
-}
-
-#[test]
-fn file_link_uses_target_path_for_range() {
-    let text = render_markdown_text_for_cwd(
-        "[markdown_render.rs:74:3-76:9](/Users/example/code/codex/codex-rs/tui/src/markdown_render.rs:74:3-76:9)",
-        Path::new("/Users/example/code/codex"),
-    );
-    let expected = Text::from(Line::from_iter([
-        "markdown_render.rs:74:3-76:9".into(),
-        " (".into(),
-        Span::styled(
-            "codex-rs/tui/src/markdown_render.rs:74:3-76:9",
-            MarkdownStyles::default().code,
-        ),
-        ")".into(),
-    ]));
-    assert_eq!(text, expected);
-}
-
-#[test]
-fn file_link_appends_hash_range_when_label_lacks_it() {
-    let text = render_markdown_text_for_cwd(
-        "[markdown_render.rs](file:///Users/example/code/codex/codex-rs/tui/src/markdown_render.rs#L74C3-L76C9)",
-        Path::new("/Users/example/code/codex"),
-    );
-    let expected = Text::from(Line::from_iter([
-        "markdown_render.rs".into(),
-        " (".into(),
-        Span::styled(
-            "codex-rs/tui/src/markdown_render.rs:74:3-76:9",
-            MarkdownStyles::default().code,
-        ),
-        ")".into(),
-    ]));
-    assert_eq!(text, expected);
 }
 
 #[test]
@@ -1297,24 +1218,6 @@ fn multiline_file_link_label_after_styled_prefix_does_not_panic() {
         " (".into(),
         Span::styled(
             "codex-rs/tui/src/markdown_render.rs:74:3",
-            MarkdownStyles::default().code,
-        ),
-        ")".into(),
-    ]));
-    assert_eq!(text, expected);
-}
-
-#[test]
-fn file_link_uses_target_path_for_hash_range() {
-    let text = render_markdown_text_for_cwd(
-        "[markdown_render.rs#L74C3-L76C9](file:///Users/example/code/codex/codex-rs/tui/src/markdown_render.rs#L74C3-L76C9)",
-        Path::new("/Users/example/code/codex"),
-    );
-    let expected = Text::from(Line::from_iter([
-        "markdown_render.rs#L74C3-L76C9".into(),
-        " (".into(),
-        Span::styled(
-            "codex-rs/tui/src/markdown_render.rs:74:3-76:9",
             MarkdownStyles::default().code,
         ),
         ")".into(),
@@ -1345,9 +1248,7 @@ fn markdown_render_file_link_snapshot() {
         [broken](<file://[>)\n\n\
         | File |\n| --- |\n| [analysis.md](/tmp/codex-link-repro/analysis.md) |\n| [](./empty.md) |";
     let text = render_markdown_text_for_cwd(markdown, Path::new("/tmp/codex-link-repro"));
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_snapshot!(plain_lines(&text).join("\n"));
-    });
+    assert_snapshot!(plain_lines(&text).join("\n"));
 }
 
 #[test]
@@ -1642,12 +1543,10 @@ fn list_item_after_code_block_keeps_blank_separator() {
         lines,
         vec!["1. First:", "", "   fn first() {}", "", "2. Second:"]
     );
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_snapshot!(
+    assert_snapshot!(
         "list_item_after_code_block_keeps_blank_separator",
         lines.join("\n")
     );
-    });
 }
 
 #[test]
@@ -1693,9 +1592,7 @@ fn multiline_finding_items_are_separated_snapshot() {
 3. **High-confidence churn reduction: consolidate table-driven filter tests.**
 "#;
     let text = render_markdown_text(md);
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_snapshot!(plain_lines(&text).join("\n"));
-    });
+    assert_snapshot!(plain_lines(&text).join("\n"));
 }
 
 #[test]
@@ -1718,9 +1615,7 @@ fn wrapped_list_item_is_separated_from_next_sibling() {
 fn mixed_url_markdown_wraps_prose_without_splitting_words_snapshot() {
     let md = "This paragraph keeps **strikethrough** intact near a [link](https://example.com/path) while enough surrounding prose forces wrapping.";
     let text = render_markdown_text_with_width(md, Some(/*width*/ 48));
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_snapshot!(plain_lines(&text).join("\n"));
-    });
+    assert_snapshot!(plain_lines(&text).join("\n"));
 }
 
 #[test]
@@ -1791,9 +1686,7 @@ URL with parentheses: [link](https://example.com/path_(with)_parens).
         .collect::<Vec<_>>()
         .join("\n");
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_snapshot!(rendered);
-    });
+    assert_snapshot!(rendered);
 }
 
 #[test]
@@ -2057,7 +1950,7 @@ fn table_separates_logical_rows_after_wrapped_content() {
 }
 
 #[test]
-fn table_wraps_paths_before_narrative() {
+fn table_wraps_file_paths_before_collapsing_narrative_columns_snapshot() {
     let md = r#"| Unit | Files | Adds | Removes | What It Adds |
 |---|---:|---:|---:|---|
 | Suggestion engine and unit coverage | [next_prompt_suggestion.rs](/Users/example/code/codex/codex-rs/core/src/next_prompt_suggestion.rs:1), [next_prompt_suggestion_tests.rs](/Users/example/code/codex/codex-rs/core/src/next_prompt_suggestion_tests.rs:1) | 704 | 0 | Sampling workflow, stable-history checks, tool-flow suppression, fast reasoning profile, filtering rules, cancellation and timeout. |
@@ -2069,9 +1962,7 @@ fn table_wraps_paths_before_narrative() {
         Some(Path::new("/Users/example/code/codex")),
     );
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_snapshot!(plain_lines(&text).join("\n"));
-    });
+    assert_snapshot!(plain_lines(&text).join("\n"));
 }
 
 #[test]
@@ -2084,13 +1975,11 @@ fn table_renders_stacked_key_value_records_when_path_column_becomes_too_narrow_s
 "#;
     let text = render_markdown_text_with_width(md, Some(/*width*/ 42));
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_snapshot!("narrow_path_table", plain_lines(&text).join("\n"));
-    });
+    assert_snapshot!(plain_lines(&text).join("\n"));
 }
 
 #[test]
-fn table_starved_prose_columns() {
+fn table_renders_records_when_multiple_prose_columns_are_starved_snapshot() {
     let md = r#"| Issue | Activity | Complexity | Why start |
 | --- | ---: | ---: | --- |
 | [#24485: newline shortcut fails in PyCharm terminal on Windows](https://github.com/openai/codex/issues/24485) | `+1` 0, substantive comments 0 | Low | New, deterministic regression range; localized composer/keymap path. |
@@ -2101,9 +1990,7 @@ fn table_starved_prose_columns() {
 "#;
     let text = render_markdown_text_with_width(md, Some(/*width*/ 76));
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_snapshot!(plain_lines(&text).join("\n"));
-    });
+    assert_snapshot!(plain_lines(&text).join("\n"));
 }
 
 #[test]
@@ -2116,9 +2003,7 @@ fn table_keeps_grid_when_only_one_compact_record_fragments_snapshot() {
 "#;
     let text = render_markdown_text_with_width(md, Some(/*width*/ 40));
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_snapshot!(plain_lines(&text).join("\n"));
-    });
+    assert_snapshot!(plain_lines(&text).join("\n"));
 }
 
 #[test]
@@ -2131,9 +2016,7 @@ fn table_renders_key_value_records_when_compact_fragmentation_is_systemic_snapsh
 "#;
     let text = render_markdown_text_with_width(md, Some(/*width*/ 17));
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_snapshot!("fragmented_table_records", plain_lines(&text).join("\n"));
-    });
+    assert_snapshot!(plain_lines(&text).join("\n"));
 }
 
 #[test]
@@ -2147,13 +2030,11 @@ fn table_renders_halfwidth_sound_marks_at_constrained_width_snapshot() {
     let grid = render_markdown_text_with_width(md, Some(/*width*/ 23));
     let records = render_markdown_text_with_width(md, Some(/*width*/ 17));
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_snapshot!(format!(
+    assert_snapshot!(format!(
         "grid (23 cells):\n{}\n\nrecords (17 cells):\n{}",
         plain_lines(&grid).join("\n"),
         plain_lines(&records).join("\n")
     ));
-    });
 }
 
 #[test]
@@ -2230,4 +2111,93 @@ fn table_key_value_fallback_preserves_rich_values_and_themed_labels() {
             .iter()
             .any(|span| span.style.add_modifier.contains(Modifier::UNDERLINED))
     }));
+}
+
+#[test]
+fn narrow_header_only_table_retains_local_file_target() {
+    let rendered = render_markdown_lines_with_width_and_cwd(
+        "| 👩‍💻 [Guide](./guide.md) | A | B | C | D | E |\n| --- | --- | --- | --- | --- | --- |",
+        Some(32),
+        /*cwd*/ None,
+    );
+    let first = &rendered[0];
+    let text = first.line.to_string();
+    assert!(text.starts_with("| 👩‍💻"), "{text}");
+    let (before, _) = text.split_once("./guide.md").expect("visible file path");
+    let column = crate::width::display_width(before);
+    let links = first
+        .hyperlinks
+        .iter()
+        .map(|link| {
+            (
+                link.columns.clone(),
+                link.destination.as_str(),
+                link.terminal_destination(),
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        links,
+        vec![(column..column + "./guide.md".len(), "./guide.md", None)]
+    );
+}
+
+#[test]
+fn narrow_header_only_table_preserves_link_columns_and_escaped_pipes() {
+    let rendered = super::render_markdown_lines_with_width_cwd_and_hidden_link_destinations(
+        "| 👩**‍💻** [Docs](https://example.com) | x\\|́y | B | C | D | E |\n| --- | --- | --- | --- | --- | --- |",
+        Some(/*width*/ 32),
+        /*cwd*/ None,
+        &|_| true,
+    );
+    let first = &rendered[0];
+    assert!(first.line.to_string().contains("x\\|́y"));
+    assert_eq!(
+        first
+            .hyperlinks
+            .iter()
+            .map(|link| (link.columns.clone(), link.destination.as_str()))
+            .collect::<Vec<_>>(),
+        vec![(5..9, "https://example.com")]
+    );
+}
+
+#[test]
+fn narrow_table_record_labels_keep_local_file_targets() {
+    for (label, expected) in [("Guide", " Guide"), ("./**guide**.md", " ./guide.md")] {
+        let markdown = format!(
+            "| [{label}](./guide.md) | A | B | C | D | E | F | G |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |"
+        );
+        for width in [20, 50] {
+            let rendered =
+                render_markdown_lines_with_width_and_cwd(&markdown, Some(width), /*cwd*/ None);
+            let first = &rendered[0];
+            let text = first.line.to_string();
+            assert!(text.starts_with(expected), "{text}");
+            let (before, _) = text.split_once("./guide.md").expect("visible file path");
+            let column = crate::width::display_width(before);
+            assert_eq!(
+                first
+                    .hyperlinks
+                    .iter()
+                    .map(|link| (link.columns.clone(), link.destination.as_str()))
+                    .collect::<Vec<_>>(),
+                vec![(column..column + "./guide.md".len(), "./guide.md")],
+            );
+        }
+    }
+}
+
+#[test]
+fn posix_file_uri_keeps_literal_backslash_in_preview_target() {
+    let rendered = render_markdown_lines_with_width_and_cwd(
+        "[Guide](file:///tmp/Guide%5Cnotes.md)",
+        /*width*/ None,
+        /*cwd*/ None,
+    );
+    assert!(rendered[0].line.to_string().contains("/tmp/Guide/notes.md"));
+    assert_eq!(
+        rendered[0].hyperlinks[0].destination,
+        r"/tmp/Guide\notes.md"
+    );
 }

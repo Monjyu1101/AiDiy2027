@@ -1,6 +1,5 @@
 //! Quota selection, sparse updates, read ordering, and compact notice formatting.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
 use crate::app_event::AppEvent;
 use crate::app_event::RateLimitRefreshOrigin;
@@ -67,9 +66,7 @@ fn notice_details_fit_without_truncating_the_warning() {
                     .to_owned(),
             );
         }
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            insta::assert_snapshot!(name, lines.join("\n"));
-        });
+        insta::assert_snapshot!(name, lines.join("\n"));
     }
 }
 
@@ -338,13 +335,13 @@ async fn overlapping_reads_keep_older_success_when_newer_read_fails() -> color_e
         ),
         (5, None, healthy, None),
     ] {
-        for request_id in first_id..=first_id + 1 {
+        let origin = |id: u64| RateLimitRefreshOrigin::StatusCommand {
+            request_id: uuid::Uuid::from_u128(id.into()),
+        };
+        for id in first_id..=first_id + 1 {
             app.chat_widget
-                .add_status_output(/*refreshing_rate_limits*/ true, Some(request_id));
-            app.refresh_rate_limits(
-                &session,
-                RateLimitRefreshOrigin::StatusCommand { request_id },
-            );
+                .show_status(Some(uuid::Uuid::from_u128(id.into())));
+            app.refresh_rate_limits(&session, origin(id));
         }
         if let Some(rolling) = rolling {
             app.chat_widget.on_rolling_rate_limit_snapshot(rolling);
@@ -359,7 +356,7 @@ async fn overlapping_reads_keep_older_success_when_newer_read_fails() -> color_e
                 &mut session,
                 AppEvent::RateLimitsLoaded {
                     request_id,
-                    origin: RateLimitRefreshOrigin::StatusCommand { request_id },
+                    origin: origin(request_id),
                     hard_stop_generation: 0,
                     result: result.map(|update| {
                         serde_json::from_value(serde_json::json!({"rateLimits": update})).unwrap()

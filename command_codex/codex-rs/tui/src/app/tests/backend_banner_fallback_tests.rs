@@ -1,4 +1,3 @@
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
 use crate::chatwidget::UserMessage;
 use crate::chatwidget::tests::helpers::normalize_snapshot_paths;
@@ -84,7 +83,9 @@ async fn backend_banner_fallback_updates_task_settings_and_keeps_notice() -> Res
             &mut server,
             AppEvent::RateLimitsLoaded {
                 request_id: 1,
-                origin: RateLimitRefreshOrigin::StatusCommand { request_id: 0 },
+                origin: RateLimitRefreshOrigin::StatusCommand {
+                    request_id: uuid::Uuid::new_v4(),
+                },
                 hard_stop_generation: generation,
                 result: Ok(response.clone()),
             },
@@ -111,12 +112,10 @@ async fn backend_banner_fallback_updates_task_settings_and_keeps_notice() -> Res
         let rendered = render_bottom_popup(&app.chat_widget, /*width*/ 72);
         assert!(rendered.contains("Selected model usage exhausted"));
         if mode_kind == ModeKind::Default {
-            insta::with_settings!({prepend_module_to_snapshot => false}, {
-                insta::assert_snapshot!(
+            insta::assert_snapshot!(
                 "backend_banner_after_fallback",
                 normalize_snapshot_paths(rendered)
             );
-            });
         }
         app.chat_widget
             .handle_key_event(KeyEvent::new(KeyCode::Char('1'), KeyModifiers::NONE));
@@ -132,9 +131,7 @@ async fn backend_banner_fallback_updates_task_settings_and_keeps_notice() -> Res
             })
             .collect::<Vec<_>>();
         assert_eq!(notices.len(), 1);
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            insta::assert_snapshot!("backend_banner_fallback_notice", notices[0]);
-        });
+        insta::assert_snapshot!("backend_banner_fallback_notice", notices[0]);
         assert!(!queued.iter().any(|event| matches!(
             event,
             AppEvent::PersistModelSelection { .. } | AppEvent::CodexOp(_)
@@ -193,7 +190,7 @@ async fn backend_banner_fallback_uses_current_task_and_accepted_generation() -> 
         /*initial_user_message*/ None,
     );
     app.replace_chat_widget(ChatWidget::new_with_app_event(init));
-    app.store_active_thread_receiver().await;
+    app.save_active_thread_state().await;
     app.active_thread_id = None;
     app.enqueue_primary_thread_session(second.session, second.turns)
         .await?;
@@ -206,7 +203,9 @@ async fn backend_banner_fallback_uses_current_task_and_accepted_generation() -> 
             &mut server,
             AppEvent::RateLimitsLoaded {
                 request_id: 1,
-                origin: RateLimitRefreshOrigin::StatusCommand { request_id: 0 },
+                origin: RateLimitRefreshOrigin::StatusCommand {
+                    request_id: uuid::Uuid::new_v4(),
+                },
                 hard_stop_generation: generation,
                 result: Ok(fallback_response()),
             },
@@ -247,12 +246,10 @@ async fn backend_banner_fallback_keeps_existing_recovery_without_candidate() -> 
         let rendered = render_bottom_popup(&app.chat_widget, /*width*/ 72);
         assert_eq!(rendered.contains("View usage"), expect_legacy_banner);
         if !expect_legacy_banner {
-            insta::with_settings!({prepend_module_to_snapshot => false}, {
-                insta::assert_snapshot!(
+            insta::assert_snapshot!(
                 "backend_banner_fallback_unavailable",
                 normalize_snapshot_paths(rendered)
             );
-            });
         }
     }
     app.chat_widget.set_model("gpt-5.6-terra");
@@ -397,12 +394,10 @@ async fn backend_banner_fallback_handles_settings_failure_and_queued_manual_sele
             assert!(rendered.contains("Add credits"));
             assert!(!rendered.contains("You’re now using Luna"));
             if error_code == Some(-32601) {
-                insta::with_settings!({prepend_module_to_snapshot => false}, {
-                    insta::assert_snapshot!(
+                insta::assert_snapshot!(
                     "luna_reserve_settings_unavailable",
                     normalize_snapshot_paths(rendered)
                 );
-                });
             }
             app.chat_widget
                 .handle_key_event(KeyEvent::new(KeyCode::Char('1'), KeyModifiers::NONE));
@@ -466,7 +461,10 @@ async fn backend_banner_fallback_preserves_permissions_for_first_eligible_cyber_
     cyber_model.model = "cyber-test-model".into();
     cyber_model.model_specialty = Some(MODEL_SPECIALTY_CYBER.into());
     models.push(cyber_model.clone());
-    app.model_catalog = Arc::new(ModelCatalog::new(models));
+    app.model_catalog = Arc::new(ModelCatalog::new(
+        models,
+        Some(app.config.model_provider_id.clone()),
+    ));
     let mut tui = crate::tui::test_support::make_test_tui()?;
     let mut init = app.chatwidget_init_for_forked_or_resumed_thread(
         &mut tui,

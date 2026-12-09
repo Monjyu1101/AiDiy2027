@@ -1,9 +1,10 @@
 //! Startup diagnostic ordering, aggregation, and transcript coverage.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
 use crate::history_cell::StartupWarningsCell;
 use codex_app_server_protocol::McpServerStartupFailureReason;
+use codex_utils_path_uri::LegacyAppPathString;
+use codex_utils_path_uri::PathConvention;
 use pretty_assertions::assert_eq;
 use tokio::sync::mpsc::UnboundedReceiver;
 
@@ -86,9 +87,7 @@ async fn deprecation_delivery_deduplicates_retained_transcript() -> Result<()> {
     crate::terminal_palette::with_test_default_colors(/*colors*/ None, || {
         overlay.render(area, &mut buffer);
     });
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("deduplicated_deprecation_transcript", format!("{buffer:?}"));
-    });
+    insta::assert_snapshot!("deduplicated_deprecation_transcript", format!("{buffer:?}"));
 
     for (summary, details) in [
         ("`legacy_option` is deprecated.", None),
@@ -206,6 +205,7 @@ async fn mcp_startup_summary_counts_servers_and_sign_in_subset() -> Result<()> {
                 thread_id: None,
                 name: name.into(),
                 status,
+                duration_ms: None,
                 error: (status == Failed).then(|| format!("MCP {name}: connection unavailable")),
                 failure_reason,
             }),
@@ -227,12 +227,10 @@ async fn mcp_startup_summary_counts_servers_and_sign_in_subset() -> Result<()> {
             ("MCP · gamma".into(), false)
         ],
     );
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    insta::assert_snapshot!(
         "mcp_startup_details",
         lines_to_single_string(&warnings.transcript_lines(/*width*/ 40))
     );
-    });
     insert_warnings(&mut app, &mut tui, &["Skill manifest is invalid."]);
     assert_eq!(history_cell::warning_count(&app.transcript_cells), 4);
     Ok(())
@@ -273,10 +271,16 @@ async fn startup_skill_load_order_preserves_runtime_error_recurrence() -> Result
         let (mut app, mut events, _op_rx) = make_test_app_with_channels().await;
         let mut tui = crate::tui::test_support::make_test_tui()?;
         let mut server = start_config_write_test_app_server(&app).await?;
-        let cwd = app.config.cwd.to_path_buf();
+        let server_cwd = r"/\repo";
+        let cwd =
+            LegacyAppPathString::from_string(server_cwd).to_path_uri(PathConvention::Posix)?;
+        let mut session = test_thread_session(ThreadId::new(), app.config.cwd.to_path_buf());
+        session.cwd = cwd.clone();
+        app.chat_widget.app_server_path_convention = Some(PathConvention::Posix);
+        app.chat_widget.handle_thread_session_quiet(session);
         let response = SkillsListResponse {
             data: vec![codex_app_server_protocol::SkillsListEntry {
-                cwd: cwd.clone(),
+                cwd: PathBuf::from(server_cwd),
                 skills: vec![],
                 errors: vec![SkillErrorInfo {
                     path: PathBuf::from("bad/SKILL.md"),

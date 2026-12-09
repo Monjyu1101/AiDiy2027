@@ -1,6 +1,5 @@
 //! Follow-ups use native agent-mail sampling and final-answer boundaries.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use codex_core::StartThreadOptions;
 use codex_core::TurnInput;
 use codex_core::TurnInputRequest;
@@ -135,16 +134,16 @@ async fn agent_followup_preserves_native_boundaries(
         .thread;
     // An idle recipient must see its older queue-only mail before the new task.
     child
-        .submit(Op::InterAgentCommunication {
-            communication: InterAgentCommunication::new(
+        .inject_response_items(vec![
+            InterAgentCommunication::new(
                 AgentPath::root(),
                 child_path.clone(),
                 Vec::new(),
                 "Older queued mail".to_owned(),
                 /*trigger_turn*/ false,
-            ),
-            start_options: Default::default(),
-        })
+            )
+            .to_model_input_item(),
+        ])
         .await?;
     child.submit(Op::RealtimeConversationListVoices).await?;
     wait_for_event(&child, |event| {
@@ -295,8 +294,7 @@ async fn agent_followup_preserves_native_boundaries(
         ]
     );
     let entries = requests.iter().map(SnapshotEntry::body).collect::<Vec<_>>();
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    insta::assert_snapshot!(
         format!("agent_followup_{arrival:?}"),
         context_snapshot::format_context_snapshot(
             "Agent follow-ups interrupt at a reasoning boundary, preserve encrypted input, and start a new turn when not consumed before the final answer completes.",
@@ -304,7 +302,6 @@ async fn agent_followup_preserves_native_boundaries(
             &ContextSnapshotOptions::default().rewrite_known_segments(),
         )
     );
-    });
     child.shutdown_and_wait().await?;
     streaming.shutdown().await;
     Ok(())

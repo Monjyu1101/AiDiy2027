@@ -1,6 +1,5 @@
 //! Exercises board tools through the runtime, including resume and native mailbox notifications.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use anyhow::Context;
 use codex_core::TurnInputRequest;
 use codex_features::Feature;
@@ -43,16 +42,17 @@ enum BoardClock {
 }
 
 impl codex_core::TimeProvider for BoardClock {
-    fn current_time(&self, _thread_id: codex_protocol::ThreadId) -> codex_core::TimeFuture<'_> {
-        Box::pin(async move {
-            match self {
-                Self::Available => Ok(chrono::DateTime::parse_from_rfc3339(
-                    "2026-09-18T12:00:00Z",
-                )?
-                .with_timezone(&chrono::Utc)),
-                Self::Unavailable => Err(anyhow::anyhow!("board clock unavailable")),
-            }
-        })
+    fn current_time(
+        &self,
+        _thread_id: codex_protocol::ThreadId,
+    ) -> anyhow::Result<chrono::DateTime<chrono::Utc>> {
+        match self {
+            Self::Available => Ok(
+                chrono::DateTime::parse_from_rfc3339("2026-09-18T12:00:00Z")?
+                    .with_timezone(&chrono::Utc),
+            ),
+            Self::Unavailable => Err(anyhow::anyhow!("board clock unavailable")),
+        }
     }
 
     fn sleep(
@@ -238,8 +238,7 @@ async fn board_post_and_reads_reach_model_context_without_self_notices(
             }
         }
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    insta::assert_snapshot!(
         "agent_message_board_context",
         context_snapshot::format_context_snapshot(
             "An active agent describes a channel, lists it, posts a shared decision and reads it without a self-notification.",
@@ -247,7 +246,6 @@ async fn board_post_and_reads_reach_model_context_without_self_notices(
             &ContextSnapshotOptions::default().rewrite_known_segments(),
         )
     );
-    });
     Ok(())
 }
 
@@ -1222,8 +1220,7 @@ async fn codex_instances_share_board_with_fixed_access() -> anyhow::Result<()> {
             }
         }
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    insta::assert_snapshot!(
         "board_connections",
         context_snapshot::format_context_snapshot(
             "Independent Codex runtimes share a local board: a writer publishes, an isolated Guardian reads and cannot publish.",
@@ -1231,7 +1228,6 @@ async fn codex_instances_share_board_with_fixed_access() -> anyhow::Result<()> {
             &ContextSnapshotOptions::default().rewrite_known_segments(),
         )
     );
-    });
 
     unconnected.thread.shutdown_and_wait().await?;
     for instance in instances {

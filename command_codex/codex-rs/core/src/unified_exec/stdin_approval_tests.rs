@@ -1,10 +1,10 @@
 //! Direct policy comparisons, launch capture, and private approval text.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
 use crate::session::tests::make_session_and_context;
 use codex_network_proxy::NetworkMode;
 use codex_network_proxy::NetworkProxyConfig;
+use codex_network_proxy::environment_policy_from_config;
 use codex_protocol::config_types::WindowsSandboxLevel;
 use codex_protocol::models::PermissionProfileSnapshot;
 use codex_protocol::permissions::FileSystemAccessMode;
@@ -20,6 +20,9 @@ use std::sync::Arc;
 fn terminal_permissions(profile: &PermissionProfile) -> TerminalPermissions {
     TerminalPermissions {
         policy: TerminalPolicy {
+            has_denied_reads: profile
+                .file_system_sandbox_policy()
+                .has_denied_read_restrictions(),
             sandbox: FileSystemSandboxContext::from_permission_profile(
                 effective_permission_profile(profile, /*additional_permissions*/ None),
                 PathUri::from_host_native_path(std::env::temp_dir()).expect("local temporary cwd"),
@@ -46,13 +49,10 @@ fn reduced_permissions_require_review() -> anyhow::Result<()> {
         permissions.review_requirement(&current.policy, &baseline),
         Ok(expected)
     );
-    {
-        // Evaluate fallible/async values before entering synchronous Insta settings.
-        let snapshot_value = permissions.approval_reason(expected)?;
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            insta::assert_snapshot!("reduced_permissions", snapshot_value);
-        });
-    };
+    insta::assert_snapshot!(
+        "reduced_permissions",
+        permissions.approval_reason(expected)?
+    );
     Ok(())
 }
 
@@ -66,13 +66,7 @@ fn proxy_bypass_requires_review_even_when_permissions_match() -> anyhow::Result<
         permissions.review_requirement(&permissions.policy, &baseline),
         Ok(expected)
     );
-    {
-        // Evaluate fallible/async values before entering synchronous Insta settings.
-        let snapshot_value = permissions.approval_reason(expected)?;
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            insta::assert_snapshot!("proxy_bypass", snapshot_value);
-        });
-    };
+    insta::assert_snapshot!("proxy_bypass", permissions.approval_reason(expected)?);
     Ok(())
 }
 
@@ -153,15 +147,9 @@ async fn captured_network_changes_require_review() -> anyhow::Result<()> {
         permissions.review_requirement(&current, environment.permission_profile()),
         Ok(expected)
     );
-    {
-        // Evaluate fallible/async values before entering synchronous Insta settings.
-        let snapshot_value = permissions.approval_reason(expected)?;
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            insta::assert_snapshot!("network_mode", snapshot_value);
-        });
-    };
+    insta::assert_snapshot!("network_mode", permissions.approval_reason(expected)?);
 
-    environment.config_mut().network_policy = Some(EnvironmentNetworkPolicy::from_config(
+    environment.config_mut().network_policy = Some(environment_policy_from_config(
         &proxy, /*managed_allowed_domains_only*/ false,
     ));
     let current = TerminalPolicy::capture(
@@ -222,13 +210,7 @@ async fn internal_grants_do_not_require_review_or_hide_agent_grants() -> anyhow:
         );
         if additional_permissions.is_none() {
             // Strict review can still request this description for ordinary stdin.
-            {
-                // Evaluate fallible/async values before entering synchronous Insta settings.
-                let snapshot_value = permissions.approval_reason(expected)?;
-                insta::with_settings!({prepend_module_to_snapshot => false}, {
-                    insta::assert_snapshot!("internal_grant", snapshot_value);
-                });
-            };
+            insta::assert_snapshot!("internal_grant", permissions.approval_reason(expected)?);
         }
         let mut bypassed = permissions;
         bypassed.launch_permissions = SandboxPermissions::RequireEscalated;

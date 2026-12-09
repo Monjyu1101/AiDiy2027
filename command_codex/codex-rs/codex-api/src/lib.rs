@@ -18,6 +18,7 @@ pub(crate) mod telemetry;
 /// Path of the Responses endpoint, relative to a provider's base URL.
 pub const RESPONSES_PATH: &str = "/responses";
 
+pub use crate::requests::headers::X_CODEX_TURN_METADATA_HEADER;
 pub use crate::requests::headers::build_realtime_thread_headers;
 pub use crate::requests::headers::build_session_headers;
 pub use codex_client::RequestTelemetry;
@@ -35,6 +36,7 @@ pub use crate::auth::AuthRefreshFuture;
 pub use crate::auth::SharedAuthProvider;
 pub use crate::auth::auth_header_telemetry;
 pub use crate::common::AccessPrograms;
+pub use crate::common::MAX_RESPONSE_MESSAGE_BYTES;
 pub use crate::common::MemorySummarizeInput;
 pub use crate::common::MemorySummarizeOutput;
 pub use crate::common::OpenAiVerbosity;
@@ -59,9 +61,6 @@ pub use crate::common::WS_REQUEST_HEADER_TRACEPARENT_CLIENT_METADATA_KEY;
 pub use crate::common::WS_REQUEST_HEADER_TRACESTATE_CLIENT_METADATA_KEY;
 pub use crate::common::create_text_param_for_request;
 pub use crate::common::response_create_client_metadata;
-// AiDiy: Chat Completions / Anthropic Messages transports (see endpoint/mod.rs).
-pub use crate::endpoint::AnthropicMessagesClient;
-pub use crate::endpoint::ChatCompletionsClient;
 pub use crate::endpoint::ImageRequestError;
 pub use crate::endpoint::ImagesClient;
 pub use crate::endpoint::MemoriesClient;
@@ -78,7 +77,7 @@ pub use crate::endpoint::RealtimeWebsocketClient;
 pub use crate::endpoint::RealtimeWebsocketConnection;
 pub use crate::endpoint::RealtimeWebsocketEvents;
 pub use crate::endpoint::RealtimeWebsocketWriter;
-pub use crate::endpoint::ResponsesClient;
+pub use crate::endpoint::{AnthropicMessagesClient, ChatCompletionsClient, ResponsesClient};
 pub use crate::endpoint::ResponsesOptions;
 pub use crate::endpoint::ResponsesWebsocketClient;
 pub use crate::endpoint::ResponsesWebsocketClose;

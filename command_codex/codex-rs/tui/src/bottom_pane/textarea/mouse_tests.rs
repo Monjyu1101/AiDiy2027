@@ -1,6 +1,5 @@
 //! Pointer editing follows rendered rows and preserves atomic text boundaries.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
 use crossterm::event::MouseButton::Left;
 use crossterm::event::MouseEventKind::Down;
@@ -82,9 +81,35 @@ fn wheel_at_edges_preserves_caret_following_or_browsing_after_resize() {
             ));
         }
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("wheel_at_edges_after_resize", frames.join("\n\n"));
-    });
+    insta::assert_snapshot!("wheel_at_edges_after_resize", frames.join("\n\n"));
+}
+
+#[test]
+fn wheel_after_edit_starts_at_the_caret_and_accumulates_without_painting() {
+    let area = Rect::new(
+        /*x*/ 0, /*y*/ 0, /*width*/ 12, /*height*/ 3,
+    );
+    let up = MouseEvent {
+        kind: MouseEventKind::ScrollUp,
+        column: area.x,
+        row: area.y,
+        modifiers: KeyModifiers::NONE,
+    };
+    let mut t = TextArea::new();
+    t.insert_str("one\ntwo\nthree\nfour\nfive");
+    let mut state = TextAreaState::default();
+    render(&t, area, &mut state);
+    assert!(t.scroll_mouse(up, &mut state));
+    t.insert_str("\nsix\nseven\neight");
+    state.follow_cursor();
+
+    let mut painted = state;
+    render(&t, area, &mut painted);
+    for _ in 0..2 {
+        assert!(t.scroll_mouse(up, &mut state));
+        assert!(t.scroll_mouse(up, &mut painted));
+    }
+    assert_eq!(render(&t, area, &mut state), render(&t, area, &mut painted));
 }
 
 #[test]
@@ -166,9 +191,7 @@ fn mouse_drag_highlights_and_edits_wrapped_selection() {
             })
             .collect::<Vec<_>>()
             .join("\n");
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            insta::assert_snapshot!("mouse_wrapped_selection", rows);
-        });
+        insta::assert_snapshot!("mouse_wrapped_selection", rows);
         t.input(key);
         assert_eq!((t.text(), t.cursor()), expected);
         if key.modifiers == KeyModifiers::CONTROL {

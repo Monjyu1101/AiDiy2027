@@ -1,6 +1,5 @@
 //! Snapshot coverage for draft text, plugin mentions, shortcuts, and live voice controls.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::tests::new_test_composer;
 use super::tests::snapshot_composer_state_with_width;
 use super::tests::test_plugin_summary;
@@ -62,7 +61,7 @@ fn shortcut_footer_displays_configured_chords() {
     let keymap = RuntimeKeymap::from_config(&config).expect("valid composer chords");
     let (mut composer, _rx) = new_test_composer();
     composer.set_keymap_bindings(&keymap);
-    composer.footer.mode = FooterMode::ShortcutOverlay;
+    composer.footer.mode = FooterMode::ShortcutOverlay(Default::default());
 
     let hints = composer.footer_props().key_hints;
     assert_eq!(
@@ -86,7 +85,7 @@ fn shortcut_footer_displays_configured_chords() {
         /*enhanced_keys_supported*/ false,
         |composer| {
             composer.set_keymap_bindings(&keymap);
-            composer.footer.mode = FooterMode::ShortcutOverlay;
+            composer.footer.mode = FooterMode::ShortcutOverlay(Default::default());
         },
     );
 }
@@ -151,9 +150,7 @@ fn draft_and_voice_composer_snapshots() {
                 } else {
                     "draft_composer"
                 };
-                insta::with_settings!({prepend_module_to_snapshot => false}, {
-                    insta::assert_snapshot!(name, rows);
-                });
+                insta::assert_snapshot!(name, rows);
             }
         },
     );

@@ -1,4 +1,3 @@
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use crossterm::event::KeyCode;
 use crossterm::event::KeyEvent;
 use crossterm::event::KeyEventKind;
@@ -65,6 +64,123 @@ pub(crate) fn startup_test_pump_with_input(text: &str) -> StartupDraftPump {
     let mut pump = startup_test_pump(std::iter::once(TuiEvent::Paste(text.to_string())));
     pump.events = Box::pin(pump.events.chain(futures::stream::pending()));
     pump
+}
+
+#[tokio::test]
+async fn new_session_composer_renders_edits_before_thread_start_finishes() {
+    let (finish_start, started) = tokio::sync::oneshot::channel();
+    let mut pump = startup_test_pump(
+        [
+            TuiEvent::Paste("draft while opening".into()),
+            TuiEvent::Key(KeyCode::Enter.into()),
+        ]
+        .into_iter(),
+    );
+    pump.session_action = StartupDraftSessionAction::NewWhileRunning;
+    pump.events = Box::pin(
+        pump.events
+            .chain(futures::stream::once(async move {
+                finish_start.send(()).expect("release thread start");
+                TuiEvent::Draw
+            }))
+            .chain(futures::stream::pending()),
+    );
+    let mut tui = crate::tui::test_support::make_test_tui().expect("create test terminal");
+
+    StartupDraftPump::run_during_navigation(Some(&mut pump), &mut tui, started)
+        .await
+        .expect("finish thread start");
+
+    let frame = tui.terminal.previous_buffer();
+    let draft_line = frame
+        .content()
+        .chunks(usize::from(frame.area.width))
+        .map(|row| {
+            row.iter()
+                .map(ratatui::buffer::Cell::symbol)
+                .collect::<String>()
+        })
+        .find(|row| row.contains("draft while opening"))
+        .expect("the typed draft was visible while thread start was pending");
+    insta::assert_snapshot!(draft_line.trim(), @"› draft while opening");
+    assert_eq!(pump.take_draft().text, "draft while opening");
+    assert!(!pump.take_submission_intent());
+}
+
+#[tokio::test]
+async fn failed_new_session_drains_queued_enter_before_returning_the_draft() {
+    let mut pump = quiet_startup_test_pump();
+    pump.session_action = StartupDraftSessionAction::NewWhileRunning;
+    pump.bottom_pane.insert_str("draft for the new thread");
+    let (enter_polled, mut enter_was_polled) = tokio::sync::oneshot::channel();
+    pump.events = Box::pin(futures::stream::once(async move {
+        enter_polled.send(()).expect("observe the queued Enter");
+        TuiEvent::Key(KeyCode::Enter.into())
+    }));
+    let (mut old_chat, _events, _rx, _ops) =
+        crate::chatwidget::tests::make_chatwidget_manual_with_sender().await;
+    let mut tui = crate::tui::test_support::make_test_tui().expect("create test terminal");
+
+    pump.handoff_after_navigation(&mut tui, &mut old_chat, /*opened_new_session*/ false)
+        .await;
+
+    assert_eq!(enter_was_polled.try_recv(), Ok(()));
+    let frame = tui.terminal.previous_buffer();
+    let failure_hint = frame
+        .content()
+        .chunks(usize::from(frame.area.width))
+        .map(|row| {
+            row.iter()
+                .map(ratatui::buffer::Cell::symbol)
+                .collect::<String>()
+        })
+        .find(|row| row.contains("New conversation did not open"))
+        .expect("the failure frame was painted before the handoff returned");
+    insta::assert_snapshot!(failure_hint.trim(), @"New conversation did not open draft kept");
+    assert_eq!(
+        old_chat.composer_text_with_pending(),
+        "draft for the new thread"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn new_session_handoff_keeps_delayed_raw_paste_newline() {
+    let mut tui = crate::tui::test_support::make_test_tui().expect("create test terminal");
+    for draw_before_newline in [false, true] {
+        let mut pump = quiet_startup_test_pump();
+        pump.session_action = StartupDraftSessionAction::NewWhileRunning;
+        for character in "first line".chars() {
+            pump.handle_event(&mut tui, TuiEvent::Key(KeyCode::Char(character).into()))
+                .expect("buffer the first paste line");
+        }
+        pump.events = Box::pin(
+            futures::stream::once(async move {
+                tokio::time::sleep(std::time::Duration::from_millis(/*millis*/ 70)).await;
+                if draw_before_newline {
+                    TuiEvent::Draw
+                } else {
+                    TuiEvent::Key(KeyCode::Enter.into())
+                }
+            })
+            .chain(futures::stream::iter(
+                draw_before_newline
+                    .then_some(TuiEvent::Key(KeyCode::Enter.into()))
+                    .into_iter()
+                    .chain(
+                        "second line"
+                            .chars()
+                            .map(|c| TuiEvent::Key(KeyCode::Char(c).into())),
+                    ),
+            )),
+        );
+        let (mut chat, _events, _rx, _ops) =
+            crate::chatwidget::tests::make_chatwidget_manual_with_sender().await;
+
+        pump.handoff_after_navigation(&mut tui, &mut chat, /*opened_new_session*/ true)
+            .await;
+
+        assert_eq!(chat.composer_text_with_pending(), "first line\nsecond line");
+    }
 }
 
 #[test]
@@ -143,9 +259,7 @@ fn startup_draft_renders_full_empty_and_multiline_composer_frames() {
         snapshots.push(format!("{label} ({width} columns):\n{frame}"));
     }
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("startup_draft_full_frames", snapshots.join("\n---\n"));
-    });
+    insta::assert_snapshot!("startup_draft_full_frames", snapshots.join("\n---\n"));
 }
 
 #[test]
@@ -153,11 +267,11 @@ fn terminal_app_ssh_fallback_renders_inline_startup() {
     let pump = startup_test_pump(std::iter::empty());
     let owned_layout = super::layout::OwnedStartupLayout::new(&pump);
     let mut frames = Vec::new();
-    for terminal_app_over_ssh in [false, true] {
+    for prefer_inline_screen in [false, true] {
         let owned = crate::determine_alt_screen_mode(
             /*no_alt_screen*/ false,
             codex_config::types::AltScreenMode::Auto,
-            terminal_app_over_ssh,
+            prefer_inline_screen,
         );
         let renderable = if owned {
             crate::render::renderable::RenderableItem::Borrowed(&owned_layout)
@@ -194,17 +308,15 @@ fn terminal_app_ssh_fallback_renders_inline_startup() {
             .collect::<Vec<_>>()
             .join("\n");
         frames.push(format!(
-            "terminal_app_over_ssh={terminal_app_over_ssh}, owned={owned}\n{frame}"
+            "terminal_app_over_ssh={prefer_inline_screen}, owned={owned}\n{frame}"
         ));
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    insta::assert_snapshot!(
         "terminal_app_ssh_startup",
         frames
             .join("\n---\n")
             .replace(crate::version::CODEX_CLI_VERSION, "<VERSION>")
     );
-    });
 }
 
 #[tokio::test]
@@ -290,12 +402,10 @@ async fn startup_draft_clears_loading_status_when_starting_fresh() {
         snapshots.push(format!("{label}:\nbefore:\n{before}\nafter:\n{after}"));
     }
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    insta::assert_snapshot!(
         "startup_draft_fresh_session_transitions",
         snapshots.join("\n---\n")
     );
-    });
 }
 
 #[tokio::test]
@@ -314,7 +424,7 @@ async fn startup_draft_hydrates_its_header_without_moving_the_composer() {
 
     assert_eq!(pump.header.raw_lines()[2].to_string(), "directory: loading");
     pump.apply_settings(
-        &crate::local_settings::LocalSettings::from(&config),
+        &crate::test_support::client_settings(&config),
         config.cwd.as_path(),
     );
     let expected_directory = crate::history_cell::SessionHeaderHistoryCell::format_directory_inner(
@@ -441,18 +551,17 @@ fn startup_draft_preserves_multiline_editing_without_submitting() {
 
 #[tokio::test(start_paused = true)]
 async fn startup_draft_preserves_non_bracketed_multiline_pastes_without_submitting() {
-    let events = "first line\n\nsecond line\nthird line"
-        .chars()
-        .map(|character| {
-            TuiEvent::Key(KeyEvent::new(
-                if character == '\n' {
-                    KeyCode::Enter
-                } else {
-                    KeyCode::Char(character)
-                },
-                KeyModifiers::NONE,
-            ))
-        });
+    let payload = "有几个问题:\n问:\nfirst line\n\nsecond line\nthird line";
+    let events = payload.chars().map(|character| {
+        TuiEvent::Key(KeyEvent::new(
+            if character == '\n' {
+                KeyCode::Enter
+            } else {
+                KeyCode::Char(character)
+            },
+            KeyModifiers::NONE,
+        ))
+    });
     let mut pump = startup_test_pump(events);
     let mut tui = crate::tui::test_support::make_test_tui().expect("create test terminal");
 
@@ -461,10 +570,7 @@ async fn startup_draft_preserves_non_bracketed_multiline_pastes_without_submitti
         .expect("preserve multiline non-bracketed paste");
     assert!(!pump.submission_pending);
 
-    assert_eq!(
-        pump.bottom_pane.composer_text(),
-        "first line\n\nsecond line\nthird line"
-    );
+    assert_eq!(pump.bottom_pane.composer_text(), payload);
     assert!(pump.app_event_rx.try_recv().is_err());
 
     pump.handle_event(
@@ -472,10 +578,7 @@ async fn startup_draft_preserves_non_bracketed_multiline_pastes_without_submitti
         TuiEvent::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
     )
     .expect("ignore standalone Enter after the paste finishes");
-    assert_eq!(
-        pump.bottom_pane.composer_text(),
-        "first line\n\nsecond line\nthird line"
-    );
+    assert_eq!(pump.bottom_pane.composer_text(), payload);
     assert!(pump.app_event_rx.try_recv().is_err());
 }
 
@@ -686,7 +789,7 @@ async fn startup_draft_applies_paste_burst_preferences_without_losing_buffered_i
         .build()
         .await
         .expect("build startup configuration");
-    let mut settings = crate::local_settings::LocalSettings::from(&config);
+    let mut settings = crate::test_support::client_settings(&config);
     let mut pump = startup_test_pump(std::iter::empty());
 
     handle_startup_draft_key(
@@ -735,7 +838,7 @@ async fn startup_draft_applies_super_editor_keymap_without_inserting_pending_new
         .build()
         .await
         .expect("build startup configuration");
-    let mut settings = crate::local_settings::LocalSettings::from(&config);
+    let mut settings = crate::test_support::client_settings(&config);
     settings.tui.vim_mode_default = true;
     settings.tui.keymap.editor.move_line_start = Some(codex_config::types::KeybindingsSpec::One(
         codex_config::types::KeybindingSpec("super-z".to_string()),
@@ -791,9 +894,7 @@ async fn startup_draft_applies_super_editor_keymap_without_inserting_pending_new
         })
         .collect::<Vec<_>>()
         .join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("startup_draft_safe_chord_guide", text);
-    });
+    insta::assert_snapshot!("startup_draft_safe_chord_guide", text);
     pump.handle_event(&mut tui, TuiEvent::Key(KeyCode::Char('e').into()))
         .expect("complete startup editor chord");
     assert_eq!(pump.bottom_pane.composer_cursor(), "draftx".len());
@@ -884,9 +985,7 @@ async fn startup_draft_waits_for_onboarding_before_accepting_input() {
         .replace(crate::version::CODEX_CLI_VERSION, "<VERSION>");
     drop(renderable);
     frames.push_str(&format!("\n---\nafter onboarding:\n{visible_frame}"));
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("startup_draft_onboarding_transition", frames);
-    });
+    insta::assert_snapshot!("startup_draft_onboarding_transition", frames);
 
     pump.handle_event(
         &mut tui,

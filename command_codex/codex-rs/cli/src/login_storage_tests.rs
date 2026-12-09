@@ -1,6 +1,5 @@
 //! Verifies storage failures remain visible in direct login diagnostics.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::DEFAULT_LOGIN_LOG_FILTER;
 use codex_config::types::AuthCredentialsStoreMode;
 use codex_login::AuthKeyringBackendKind;
@@ -12,8 +11,9 @@ use tracing_subscriber::EnvFilter;
 #[test]
 fn login_default_filter_records_sanitized_storage_fallback() -> anyhow::Result<()> {
     let home = tempdir()?;
-    // Fail before accessing the real keyring, then allow the plaintext fallback to succeed.
-    std::fs::write(home.path().join("secrets"), "not a directory")?;
+    let secrets_path = home.path().join("secrets").join("codex_auth.age");
+    // Reading a directory fails before accessing the real keyring on every platform.
+    std::fs::create_dir_all(&secrets_path)?;
     let log_path = home.path().join("login.log");
     let subscriber = tracing_subscriber::fmt()
         .without_time()
@@ -37,7 +37,7 @@ fn login_default_filter_records_sanitized_storage_fallback() -> anyhow::Result<(
         failure.contains("failed to save auth to keyring, falling back to file storage"),
         "{logs}"
     );
-    assert!(failure.contains("failed to create secrets dir"), "{logs}");
+    assert!(failure.contains("failed to read secrets file"), "{logs}");
     assert!(
         logs.contains("credential storage file fallback completed"),
         "{logs}"
@@ -47,29 +47,29 @@ fn login_default_filter_records_sanitized_storage_fallback() -> anyhow::Result<(
     assert!(!logs.contains("private-api-key"));
     let completion = logs.lines().last().unwrap();
     assert!(!completion.contains(home.path().to_str().unwrap()));
-    let cause = std::fs::create_dir_all(home.path().join("secrets"))
-        .unwrap_err()
-        .to_string();
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
-        logs.replace(
-            home.path().join("secrets").to_str().unwrap(),
-            "[SECRETS_PATH]"
-        )
-        .replace(&cause, "[OS_ERROR]")
+    let cause = std::fs::read(&secrets_path).unwrap_err().to_string();
+    // Windows reports access denied for directory reads; Unix reports a directory error.
+    insta::assert_snapshot!(
+        logs.replace(secrets_path.to_str().unwrap(), "[SECRETS_PATH]")
+            .replace(&cause, "[OS_ERROR]")
+            .replace(
+                "secure_error=\"access_denied\"",
+                "secure_error=\"[OS_ERROR_CATEGORY]\""
+            )
+            .replace(
+                "secure_error=\"other\"",
+                "secure_error=\"[OS_ERROR_CATEGORY]\""
+            )
     );
-    });
     Ok(())
 }
 
 #[test]
 fn login_storage_error_displays_context_and_cause() -> anyhow::Result<()> {
     let home = tempdir()?;
-    let secrets_path = home.path().join("secrets");
-    std::fs::write(&secrets_path, "not a directory")?;
-    let cause = std::fs::create_dir_all(&secrets_path)
-        .unwrap_err()
-        .to_string();
+    let secrets_path = home.path().join("secrets").join("codex_auth.age");
+    std::fs::create_dir_all(&secrets_path)?;
+    let cause = std::fs::read(&secrets_path).unwrap_err().to_string();
     let error = login_with_api_key(
         home.path(),
         "private-api-key",
@@ -81,12 +81,10 @@ fn login_storage_error_displays_context_and_cause() -> anyhow::Result<()> {
     assert!(message.contains(&cause), "{message}");
     assert!(!message.contains("private-api-key"));
     // The temporary path and native filesystem error differ across platforms.
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    insta::assert_snapshot!(
         message
             .replace(secrets_path.to_str().unwrap(), "[SECRETS_PATH]")
             .replace(&cause, "[OS_ERROR]")
     );
-    });
     Ok(())
 }

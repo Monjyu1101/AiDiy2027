@@ -1,6 +1,5 @@
 //! Sticky context follows the visible turn while leaving source text and hit rows intact.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
 use crate::history_cell::new_spoken_user_prompt;
 use crate::history_cell::new_user_prompt;
@@ -86,9 +85,7 @@ fn prompt_header_tracks_reading_and_yields_to_visible_prompts_and_short_screens(
         ))
     ));
     assert_eq!(view.area.y, 0);
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("prompt_header_reading", snapshots.join("\n\n"));
-    });
+    insta::assert_snapshot!(snapshots.join("\n\n"));
 }
 
 #[test]
@@ -99,9 +96,7 @@ fn header_sanitizes_controls_and_truncates_by_display_width() {
     )
     .unwrap();
     assert!(line.width() <= 18);
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(line.to_string());
-    });
+    insta::assert_snapshot!(line.to_string());
 }
 
 #[test]
@@ -224,6 +219,31 @@ fn paused_header_reservation_survives_copy_until_scroll_or_resize() {
         user("Second question"),
         cell("done 10:16 AM"),
     ];
+    let mut view = TranscriptView::default();
+    let before = render(&mut view, &cells, /*width*/ 40, /*height*/ 7);
+    assert!(view.begin_select_mode(&cells));
+    view.scroll(&cells, /*rows*/ 100);
+    render(&mut view, &cells, /*width*/ 40, /*height*/ 7);
+    for _ in 0..7 {
+        if view.selection.as_ref().unwrap().start.key == EntryKey::cell(&cells[1]) {
+            break;
+        }
+        assert!(matches!(
+            view.handle_key(KeyEvent::new(KeyCode::Up, KeyModifiers::NONE), &cells),
+            Some(ViewAction::Changed)
+        ));
+        assert_eq!(
+            text(&render(
+                &mut view, &cells, /*width*/ 40, /*height*/ 7
+            )),
+            text(&before)
+        );
+    }
+    assert_eq!(
+        view.selection.as_ref().unwrap().start.key,
+        EntryKey::cell(&cells[1])
+    );
+    assert_eq!(view.position, Position::Latest);
     for scroll in [false, true] {
         let mut view = TranscriptView::default();
         let before = render(&mut view, &cells, /*width*/ 40, /*height*/ 7);
@@ -253,8 +273,16 @@ fn paused_header_reservation_survives_copy_until_scroll_or_resize() {
                 render(&mut view, &cells, /*width*/ 40, /*height*/ 7),
                 view.is_following(),
             ),
-            (before, false)
+            (before.clone(), false)
         );
+        assert!(view.begin_select_mode(&cells));
+        assert_eq!(
+            text(&render(
+                &mut view, &cells, /*width*/ 40, /*height*/ 7
+            )),
+            text(&before)
+        );
+        view.end_select_mode();
         let height = if scroll {
             view.scroll(&cells, /*rows*/ -1);
             7

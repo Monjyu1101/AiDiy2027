@@ -1,8 +1,6 @@
 //! Dynamic calls must finish visibly whether transcript rows are retained or terminal-owned.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
-use crate::local_settings::LocalSettings;
 use crate::transcript_mode::TranscriptMode;
 use codex_app_server_protocol::DynamicToolCallOutputContentItem;
 use codex_app_server_protocol::DynamicToolCallStatus;
@@ -38,9 +36,10 @@ async fn terminal_dynamic_activity_retains_calls_across_both_fallbacks() {
         [(false, AltScreenMode::Always), (true, AltScreenMode::Never)]
     {
         let (mut chat, mut rx, _ops) = make_chatwidget_manual(/*model_override*/ None).await;
-        chat.config.tui_fullscreen_transcript = owned_enabled;
-        chat.config.tui_alternate_screen = alternate_screen;
-        chat.local_settings = LocalSettings::from(&chat.config);
+        chat.local_settings.tui.fullscreen_transcript = owned_enabled;
+        chat.local_settings.tui.alternate_screen = alternate_screen;
+        chat.local_settings.transcript_mode =
+            TranscriptMode::resolve(owned_enabled, alternate_screen != AltScreenMode::Never);
         assert_eq!(
             chat.local_settings.transcript_mode,
             TranscriptMode::Terminal
@@ -169,7 +168,5 @@ async fn turn_finalization_drains_lifecycle_queue_before_interrupting_remaining_
     );
     let mut buffer = Buffer::empty(area);
     Paragraph::new(lines).render(area, &mut buffer);
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("interrupted_dynamic_activity", format!("{buffer:?}"));
-    });
+    insta::assert_snapshot!("interrupted_dynamic_activity", format!("{buffer:?}"));
 }

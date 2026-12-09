@@ -75,6 +75,16 @@ impl ChatWidget {
         if let Some(warning) = self.model_menu_warning_line() {
             header.push(warning);
         }
+        self.model_picker_header(header)
+    }
+
+    fn model_picker_header(&self, mut header: Vec<Line<'static>>) -> Box<dyn Renderable> {
+        if self.model_selection_is_session_only() {
+            if self.model_catalog.provider().is_none() {
+                header.push("Showing the server’s default models.".dim().into());
+            }
+            header.push("Changes apply only to this session.".dim().into());
+        }
         Box::new(Paragraph::new(header).wrap(Wrap { trim: false }))
     }
 
@@ -105,9 +115,25 @@ impl ChatWidget {
         Some(trimmed.to_string())
     }
 
+    fn uses_aidiy_picker(&self) -> bool {
+        self.thread_params_mode == crate::ThreadParamsMode::Embedded
+            && self.config.config_layer_stack.required_model_provider().is_none()
+    }
+
+    fn aidiy_picker_presets(&self, presets: Vec<ModelPreset>) -> Vec<ModelPreset> {
+        if !self.uses_aidiy_picker() {
+            return presets;
+        }
+        let presets = crate::model_catalog::merge_aidiy_models(
+            presets, codex_model_provider_info::aidiy_model_presets(),
+        );
+        crate::model_catalog::routable_picker_models(
+            presets, self.model_catalog.provider().unwrap_or(&self.config.model_provider_id),
+        )
+    }
+
     pub(crate) fn open_model_popup_with_presets(&mut self, presets: Vec<ModelPreset>) {
-        let presets =
-            crate::model_catalog::routable_picker_models(presets, &self.config.model_provider_id);
+        let presets = self.aidiy_picker_presets(presets);
         if self.restrict_model_picker_to_luna_reserve() {
             self.open_luna_reserve_model_popup(presets, MODEL_SELECTION_VIEW_ID);
             return;
@@ -180,7 +206,7 @@ impl ChatWidget {
                     secondary_action: if requires_advanced_selection {
                         None
                     } else {
-                        self.session_model_selection_action(
+                        self.session_model_shortcut(
                             model.clone(),
                             Some(preset.default_reasoning_effort),
                         )
@@ -266,8 +292,7 @@ impl ChatWidget {
         presets: Vec<ModelPreset>,
         view_id: &'static str,
     ) {
-        let presets =
-            crate::model_catalog::routable_picker_models(presets, &self.config.model_provider_id);
+        let presets = self.aidiy_picker_presets(presets);
         if presets.is_empty() {
             self.bottom_pane.dismiss_view_by_id(view_id);
             self.add_info_message(
@@ -283,7 +308,7 @@ impl ChatWidget {
             let description =
                 (!preset.description.is_empty()).then_some(preset.description.to_string());
             let is_current = preset.model.as_str() == self.current_model();
-            let direct_effort = if !crate::model_catalog::aidiy_effort_selection_allowed(
+            let direct_effort = if self.uses_aidiy_picker() && !crate::model_catalog::aidiy_effort_selection_allowed(
                 &preset.model,
                 &self.config.model_provider_id,
             ) {
@@ -310,7 +335,7 @@ impl ChatWidget {
                 description,
                 is_current,
                 secondary_action: direct_effort.and_then(|effort| {
-                    self.session_model_selection_action(preset.model.clone(), Some(effort))
+                    self.session_model_shortcut(preset.model.clone(), Some(effort))
                 }),
                 actions,
                 dismiss_on_select: single_supported_effort,
@@ -337,6 +362,9 @@ impl ChatWidget {
         effort_for_action: Option<ReasoningEffortConfig>,
         should_prompt_plan_mode_scope: bool,
     ) -> Vec<SelectionAction> {
+        if self.model_selection_is_session_only() && model_for_action != LUNA_RESERVE_MODEL {
+            return vec![self.select_session_model_action(model_for_action, effort_for_action)];
+        }
         let warning = effort_for_action
             .as_ref()
             .and_then(|effort| self.ultra_reasoning_concurrency_warning(effort));
@@ -385,7 +413,8 @@ impl ChatWidget {
         selected_model: &str,
         selected_effort: Option<ReasoningEffortConfig>,
     ) -> bool {
-        if !self.collaboration_modes_enabled()
+        if self.model_selection_is_session_only()
+            || !self.collaboration_modes_enabled()
             || selected_model == LUNA_RESERVE_MODEL
             || self.active_mode_kind() != ModeKind::Plan
             || selected_model != self.current_model()
@@ -529,7 +558,7 @@ impl ChatWidget {
     /// be selected accidentally while moving through the normal effort scale.
     pub(crate) fn open_reasoning_popup(&mut self, preset: ModelPreset) {
         // AiDiy: 他社/CLI の既定値は変えず、effort 選択画面だけを省略する。
-        if !crate::model_catalog::aidiy_effort_selection_allowed(
+        if self.uses_aidiy_picker() && !crate::model_catalog::aidiy_effort_selection_allowed(
             &preset.model,
             &self.config.model_provider_id,
         ) {
@@ -656,8 +685,7 @@ impl ChatWidget {
                 description,
                 selected_description,
                 is_current: is_current_model && Some(choice) == highlight_choice.as_ref(),
-                secondary_action: self
-                    .session_model_selection_action(model_slug.clone(), choice_effort),
+                secondary_action: self.session_model_shortcut(model_slug.clone(), choice_effort),
                 actions,
                 dismiss_on_select: true,
                 ..Default::default()
@@ -695,14 +723,13 @@ impl ChatWidget {
             });
         }
 
-        let header = Paragraph::new(Line::from(
+        let header = self.model_picker_header(vec![Line::from(
             format!("Select Reasoning Level for {model_label}").bold(),
-        ))
-        .wrap(Wrap { trim: false });
+        )]);
 
         self.bottom_pane.show_selection_view(SelectionViewParams {
             view_id: Some(MODEL_OPTIONS_VIEW_ID),
-            header: Box::new(header),
+            header,
             items,
             initial_selected_idx,
             ..SelectionViewParams::picker()
@@ -711,7 +738,7 @@ impl ChatWidget {
 
     /// Open the explicit Max/Ultra effort picker for the given model.
     pub(crate) fn open_advanced_reasoning_popup(&mut self, preset: ModelPreset) {
-        if !crate::model_catalog::aidiy_effort_selection_allowed(
+        if self.uses_aidiy_picker() && !crate::model_catalog::aidiy_effort_selection_allowed(
             &preset.model,
             &self.config.model_provider_id,
         ) {
@@ -762,21 +789,20 @@ impl ChatWidget {
                 description: Some(description.to_string()),
                 is_current: is_current_model && Some(&effort) == highlight_choice.as_ref(),
                 secondary_action: self
-                    .session_model_selection_action(model_slug.clone(), Some(effort.clone())),
+                    .session_model_shortcut(model_slug.clone(), Some(effort.clone())),
                 actions,
                 dismiss_on_select: true,
                 ..Default::default()
             });
         }
 
-        let header = Paragraph::new(vec![
+        let header = self.model_picker_header(vec![
             Line::from("Advanced Reasoning".bold()),
             Line::from("⚠ Consumes usage limits faster".cyan()),
-        ])
-        .wrap(Wrap { trim: false });
+        ]);
         self.bottom_pane.show_selection_view(SelectionViewParams {
             view_id: Some(MODEL_OPTIONS_VIEW_ID),
-            header: Box::new(header),
+            header,
             items,
             ..SelectionViewParams::picker()
         });

@@ -1,4 +1,3 @@
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use crate::markdown_render::render_markdown_text_with_width;
 use insta::assert_snapshot;
 use pretty_assertions::assert_eq;
@@ -22,6 +21,7 @@ fn mermaid_fences_use_native_renderer_for_every_family() {
     for source in [
         "%% heading\nflowchart TD; A --> B",
         "graph LR; A --> B",
+        "flowchart TB; subgraph Old[Old approach]; A --> B; end; subgraph New[New approach]; C --> D; end; B --> C",
         "flowchart; A -- send --> B & C; B <-.-> C",
         "sequenceDiagram; A->>B: request; B-->>A: response",
         "stateDiagram-v2; [*] --> Active; Active --> [*]",
@@ -40,22 +40,18 @@ fn mermaid_fences_use_native_renderer_for_every_family() {
 #[test]
 fn mermaid_nested_fences_and_unicode() {
     let source = "> ~~~~mermaid\n> flowchart TD\n>     A[请求] --> B[Réponse]\n> ~~~~~\n\n- Diagram:\n\n  ```mermaid\n  flowchart LR\n      A --> B\n  ```\n";
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_snapshot!(markdown_text(source, /*width*/ 60));
-    });
+    assert_snapshot!(markdown_text(source, /*width*/ 60));
 }
 
 #[test]
 fn mermaid_quoted_labels_and_ampersands() {
     let source = r#"```mermaid
 flowchart LR
-    A["Your saved order"] --> B["Review & confirm"] --> C["DoorDash checkout"]
+    A["Your saved order"] -->|"Review<br/>order"| B["Review & confirm"] --> C["DoorDash checkout"]
 ```"#;
     let output = markdown_text(source, /*width*/ 100);
     assert!(output.starts_with('┌'));
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_snapshot!(output);
-    });
+    assert_snapshot!(output);
 }
 
 #[test]
@@ -87,9 +83,7 @@ flowchart TD
 ```";
     let output = markdown_text(source, /*width*/ 100);
     assert!(output.starts_with('╭'));
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_snapshot!(output);
-    });
+    assert_snapshot!(output);
     assert!(
         markdown_text(source, /*width*/ 40).ends_with(&markdown_text(
             &source.replacen("mermaid", "unknown", /*count*/ 1),
@@ -161,17 +155,13 @@ fn mermaid_fallback_notices_preserve_source() {
         )));
         cases.push(format!("{name}\n{output}"));
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_snapshot!(cases.join("\n\n---\n\n"));
-    });
+    assert_snapshot!(cases.join("\n\n---\n\n"));
 }
 
 #[test]
 fn mermaid_fallback_notices_follow_nested_indentation() {
     let source = "> ```mermaid\n> pie\n> \"Cats\": 2\n> ```\n\n- Diagram:\n\n  ```mermaid\n  pie\n  \"Cats\": 2\n  ```\n";
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_snapshot!(markdown_text(source, /*width*/ 40));
-    });
+    assert_snapshot!(markdown_text(source, /*width*/ 40));
 }
 
 #[test]
@@ -217,7 +207,5 @@ fn mermaid_styles_follow_the_supplied_theme() {
             .join("\n");
         cases.push(format!("{name}\n{styled}"));
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_snapshot!(cases.join("\n\n"));
-    });
+    assert_snapshot!(cases.join("\n\n"));
 }

@@ -1,6 +1,5 @@
 //! Persistent status survives transient footer modes and suggestion overlays.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
 use crate::terminal_hyperlinks::HyperlinkLine;
 use crate::terminal_hyperlinks::osc8_hyperlink;
@@ -129,6 +128,26 @@ fn frame(buffer: &Buffer) -> String {
 }
 
 #[test]
+fn status_line_keeps_the_caret_anchored_while_typing() {
+    let mut composer = composer();
+    let options = ComposerRenderOptions {
+        separate_status_line: true,
+        max_height: Some(5),
+        ..Default::default()
+    };
+    let mut rows = Vec::new();
+    for key in [None, Some(KeyCode::Char('x')), Some(KeyCode::Backspace)] {
+        if let Some(key) = key {
+            composer.handle_key_event(KeyEvent::from(key));
+        }
+        let height = composer.desired_height_with_options(/*width*/ 48, options);
+        let area = Rect::new(0, 5 - height, 48, height);
+        rows.push(composer.cursor_pos_with_options(area, options).unwrap().1);
+    }
+    assert_eq!(rows, [1, 1, 1]);
+}
+
+#[test]
 fn extension_uses_the_full_width_after_resize() {
     let mut composer = composer();
     composer.footer.show_warnings_key = None;
@@ -199,9 +218,7 @@ fn provider_status_and_hints_use_separate_rows() {
             .collect::<Vec<_>>()
             .join("\n")
     });
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(frames.join("\n---\n"));
-    });
+    insta::assert_snapshot!(frames.join("\n---\n"));
 }
 
 #[test]
@@ -241,12 +258,10 @@ fn status_rows_respect_host_budget_and_yield_to_the_draft() {
                 Some((input.x + 1, input.y + 2))
             );
             if height == 7 && separate_status_line {
-                insta::with_settings!({prepend_module_to_snapshot => false}, {
-                    insta::assert_snapshot!(
-                    "status_host_budget",
+                insta::assert_snapshot!(
+                    "status_rows_respect_host_budget_and_yield_to_the_draft",
                     frame(&buffer)
                 );
-                });
             }
         }
     }
@@ -374,9 +389,7 @@ fn thumbnails_fit_after_basic_footer_rows_and_before_extra_status() {
             frames.push(format!("height {cap}\n{}", frame(&buffer)));
         }
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("thumbnail_priority", frames.join("\n\n"));
-    });
+    insta::assert_snapshot!(frames.join("\n\n"));
 
     let options = ComposerRenderOptions {
         image_previews: Some(&previews),
@@ -552,9 +565,7 @@ fn native_status_wraps_links_within_the_host_budget() {
                 .join("\n"),
         );
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("status_link_wrap", frames.join("\n---\n"));
-    });
+    insta::assert_snapshot!(frames.join("\n---\n"));
 }
 
 #[test]
@@ -708,9 +719,7 @@ fn fullscreen_plan_indicator_keeps_the_cycle_hint_when_it_fits() {
         wide.contains("Plan mode (⇧tab to cycle)"),
         "idle fullscreen must explain how to leave Plan mode: {wide}"
     );
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("fullscreen_plan_cycle_hint", wide);
-    });
+    insta::assert_snapshot!("fullscreen_plan_cycle_hint", wide);
 
     let mut status = HyperlinkLine::from("project · ");
     status.push_span("PR #42".underlined(), Some("https://example.com/pull/42"));
@@ -844,9 +853,7 @@ fn footer_layout_in_fullscreen_and_scrollback() {
             lines.join("\n")
         ));
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(frames.join("\n---\n"));
-    });
+    insta::assert_snapshot!(frames.join("\n---\n"));
 }
 
 #[test]
@@ -943,9 +950,7 @@ fn shortcut_help_stays_above_the_prompt_and_bottom_status() {
         );
         assert_eq!(prompt_row + 3, rows.len() - 1);
         if let Some(name) = snapshot {
-            insta::with_settings!({prepend_module_to_snapshot => false}, {
-                insta::assert_snapshot!(name, text);
-            });
+            insta::assert_snapshot!(name, text);
         }
     }
 }
@@ -1058,7 +1063,7 @@ fn status_survives_hints_feedback_and_queue() {
     composer.set_collaboration_mode_indicator(Some(CollaborationModeIndicator::Plan));
     let mut states = Vec::new();
     states.push(render(&composer, /*width*/ 64, /*footer*/ None).0);
-    composer.footer.mode = FooterMode::ShortcutOverlay;
+    composer.footer.mode = FooterMode::ShortcutOverlay(Default::default());
     composer.show_footer_flash("Copied selection".into(), Duration::from_secs(/*secs*/ 3));
     states.push(render(&composer, /*width*/ 64, /*footer*/ None).0);
     composer.footer.flash = None;
@@ -1082,9 +1087,7 @@ fn status_survives_hints_feedback_and_queue() {
         assert_eq!(state.matches("Plan mode").count(), 1);
         assert!(state.contains("MODEL · ~/project · Context 20% used"));
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("persistent_status_and_messages", states.join("\n---\n"));
-    });
+    insta::assert_snapshot!("persistent_status_and_messages", states.join("\n---\n"));
 }
 
 #[test]
@@ -1150,9 +1153,12 @@ fn slash_suggestions_take_space_before_status_expands() {
     );
     let (buf, rows) = render_status(&composer, area, options);
     assert_eq!(rows, ["one…"]);
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("slash_before_status", frame(&buf));
-    });
+    insta::assert_snapshot!(frame(&buf));
+
+    composer.set_status_line(Some("OK".into()));
+    let (buf, rows) = render_status(&composer, Rect::new(0, 0, 80, 5), options);
+    assert_eq!(rows, ["OK"]);
+    assert!(frame(&buf).contains("/model"));
 }
 
 #[test]
@@ -1194,9 +1200,7 @@ fn slash_popup_preserves_footer_and_selection_style() {
         let status_text: String = (0..width).map(|x| buf[(x, status.y)].symbol()).collect();
         assert!(status_text.contains("model · high · fast"));
         if !clipped && width == 80 {
-            insta::with_settings!({prepend_module_to_snapshot => false}, {
-                insta::assert_snapshot!("slash_popup_footer_wide", format!("{buf:?}"));
-            });
+            insta::assert_snapshot!("slash_popup_footer_wide", format!("{buf:?}"));
         }
     }
 
@@ -1244,7 +1248,5 @@ fn activity_shortcut_help_follows_runtime_binding() {
         let (text, _) = render(&composer, /*width*/ 130, /*footer*/ None);
         snapshots.push(format!("{configured}\n{text}"));
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(snapshots.join("\n---\n"));
-    });
+    insta::assert_snapshot!(snapshots.join("\n---\n"));
 }

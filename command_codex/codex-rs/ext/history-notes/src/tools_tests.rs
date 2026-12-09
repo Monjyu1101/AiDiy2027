@@ -1,4 +1,3 @@
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use codex_http_client::HttpClientFactory;
 use codex_http_client::OutboundProxyPolicy;
 use codex_model_provider::create_model_provider;
@@ -176,10 +175,10 @@ fn sparse_catalog_messages_preserve_defaults_and_explicit_empty_descriptions() {
     };
     tool.description.clear();
     let messages = codex_protocol::openai_models::NotesToolMessages {
-        namespace_description: Some(String::new()),
+        namespace_description: Some("".into()),
         read_file: Some(codex_protocol::openai_models::ToolMessage {
-            description: Some(String::new()),
-            parameters: Some(String::new()),
+            description: Some("".into()),
+            parameters: Some("".into()),
         }),
         ..Default::default()
     };
@@ -205,11 +204,9 @@ fn bundled_tool_contracts() {
             current_agent_name: "/root".to_owned(),
         }),
     );
-    let specs: Vec<_> = history_notes_tools(backend, /*history*/ None, /*notes*/ None)
+    let specs: Vec<_> = history_notes_tools(Some(&backend), /*step*/ None)
         .iter()
         .map(|tool| tool.spec())
         .collect();
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(serde_json::to_string_pretty(&specs).unwrap());
-    });
+    insta::assert_snapshot!(serde_json::to_string_pretty(&specs).unwrap());
 }

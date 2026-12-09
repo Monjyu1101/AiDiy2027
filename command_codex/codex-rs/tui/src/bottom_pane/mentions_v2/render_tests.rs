@@ -1,7 +1,7 @@
 //! Render the live mention frame at full, clipped and narrow dimensions.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
+use crate::thread_label::ThreadLabelStyle;
 use pretty_assertions::assert_eq;
 
 fn rows() -> Vec<SearchResult> {
@@ -10,6 +10,7 @@ fn rows() -> Vec<SearchResult> {
             display_name: format!("Plugin {index:02}"),
             description: Some("Tools and workflows".to_string()),
             mention_type: MentionType::Plugin,
+            label_style: ThreadLabelStyle::Plain,
             selection: Selection::Tool {
                 insert_text: format!("plugin-{index}"),
                 path: None,
@@ -23,7 +24,11 @@ fn rows() -> Vec<SearchResult> {
             display_name: name.to_string(),
             description: None,
             mention_type: MentionType::File,
-            selection: Selection::File(name.into()),
+            label_style: ThreadLabelStyle::Plain,
+            selection: Selection::File {
+                path: name.into(),
+                full_path: name.into(),
+            },
             match_indices: None,
             score: 0,
         });
@@ -69,9 +74,7 @@ fn live_picker_frame_snapshots() {
             SearchMode::Results,
             "",
         );
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            insta::assert_snapshot!(name, text(&buffer));
-        });
+        insta::assert_snapshot!(name, text(&buffer));
     }
 }
 
@@ -124,9 +127,7 @@ fn selection_covers_the_row_and_empty_filter_clears_previous_results() {
         SearchMode::FilesystemOnly,
         "new-query",
     );
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("empty_filter", text(&buffer));
-    });
+    insta::assert_snapshot!("empty_filter", text(&buffer));
     assert!(buffer.content.iter().all(|cell| {
         cell.bg == Color::Reset
             || cell.bg
@@ -168,6 +169,74 @@ fn filesystem_columns_use_terminal_cell_widths() {
 }
 
 #[test]
+fn fuzzy_matches_preserve_graphemes_when_truncated() {
+    let mut plugin = rows().remove(0);
+    plugin.display_name = "👩‍💻abcdef".to_string();
+    plugin.description = None;
+    plugin.match_indices = Some(vec![2, 3]);
+    let path = "👩‍💻abcdef/f";
+    let file = SearchResult {
+        display_name: path.to_string(),
+        description: None,
+        mention_type: MentionType::File,
+        label_style: ThreadLabelStyle::Plain,
+        selection: Selection::File {
+            path: path.into(),
+            full_path: path.into(),
+        },
+        match_indices: Some(vec![0, 1, 2, 3]),
+        score: 0,
+    };
+    let mut rendered = Vec::new();
+    for (row, width, bold_cells) in [(plugin, 13, &[2][..]), (file, 17, &[5, 7][..])] {
+        let mut buffer = Buffer::empty(Rect::new(
+            /*x*/ 0, /*y*/ 0, width, /*height*/ 1,
+        ));
+        render_rows(buffer.area, &mut buffer, &[row], &ScrollState::new(), "");
+        for &x in bold_cells {
+            assert!(
+                buffer[(x, 0)]
+                    .modifier
+                    .contains(ratatui::style::Modifier::BOLD)
+            );
+        }
+        rendered.push(text(&buffer));
+    }
+    insta::assert_snapshot!(rendered.join("\n"), @"
+    👩‍💻…  Plugin
+    f  👩‍💻a…  File
+    ");
+}
+
+#[test]
+fn parent_path_highlight_after_joined_emoji() {
+    let path = "👩‍💻notes/report_beta.rs";
+    let row = SearchResult {
+        display_name: path.to_string(),
+        description: None,
+        mention_type: MentionType::File,
+        label_style: ThreadLabelStyle::Plain,
+        selection: Selection::File {
+            path: path.into(),
+            full_path: path.into(),
+        },
+        match_indices: Some((3..12).collect()),
+        score: 0,
+    };
+    let mut buffer = Buffer::empty(Rect::new(
+        /*x*/ 0, /*y*/ 0, /*width*/ 60, /*height*/ 1,
+    ));
+    render_rows(buffer.area, &mut buffer, &[row], &ScrollState::new(), "");
+    let bold: String = buffer
+        .content
+        .iter()
+        .filter(|cell| cell.modifier.contains(ratatui::style::Modifier::BOLD))
+        .map(ratatui::buffer::Cell::symbol)
+        .collect();
+    insta::assert_snapshot!(bold, @"notes/");
+}
+
+#[test]
 fn long_mentions_leave_room_for_distinguishing_parent_paths() {
     let mut rows = rows();
     rows[0].display_name = "Long off-screen plugin name ".repeat(/*n*/ 16);
@@ -180,7 +249,11 @@ fn long_mentions_leave_room_for_distinguishing_parent_paths() {
             display_name: name.to_string(),
             description: None,
             mention_type: MentionType::File,
-            selection: Selection::File(name.into()),
+            label_style: ThreadLabelStyle::Plain,
+            selection: Selection::File {
+                path: name.into(),
+                full_path: name.into(),
+            },
             match_indices: None,
             score: 0,
         });
@@ -203,8 +276,6 @@ fn long_mentions_leave_room_for_distinguishing_parent_paths() {
             },
             "no matches",
         );
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            insta::assert_snapshot!(name, text(&buffer));
-        });
+        insta::assert_snapshot!(name, text(&buffer));
     }
 }

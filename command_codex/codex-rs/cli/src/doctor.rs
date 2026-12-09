@@ -11,7 +11,6 @@
 //! mutate user state. That keeps the command safe to run before filing a support
 //! issue or while diagnosing a broken local installation.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::collections::HashMap;
@@ -650,6 +649,7 @@ async fn load_config(
         &root_config_overrides,
         LoaderOverrides::default(),
         overrides,
+        /*resolution*/ None,
     )
     .await?
     .build()
@@ -1910,6 +1910,7 @@ fn terminal_name(info: &TerminalInfo) -> &'static str {
         TerminalName::AppleTerminal => "Apple Terminal",
         TerminalName::Ghostty => "Ghostty",
         TerminalName::Rex => "Rex",
+        TerminalName::Orca => "Orca",
         TerminalName::Iterm2 => "iTerm2",
         TerminalName::WarpTerminal => "Warp",
         TerminalName::VsCode => "VS Code",
@@ -2515,6 +2516,7 @@ fn websocket_error_detail(err: &ApiError) -> String {
         ApiError::ContentFilter
         | ApiError::WebsocketMessageTooLarge
         | ApiError::ContextWindowExceeded
+        | ApiError::SpendLimitExceeded(_)
         | ApiError::QuotaExceeded
         | ApiError::UsageNotIncluded
         | ApiError::SessionBudgetExceeded
@@ -3335,9 +3337,7 @@ mod tests {
 
         assert!(!rendered.contains("private-close-reason"));
         assert!(!rendered.contains("private-stream-error"));
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            insta::assert_snapshot!("websocket_probe_human_output", rendered);
-        });
+        insta::assert_snapshot!("websocket_probe_human_output", rendered);
     }
 
     #[test]
@@ -4510,8 +4510,7 @@ mod tests {
                     codex_version: "0.0.0".to_string(),
                     checks: vec![check],
                 };
-                insta::with_settings!({prepend_module_to_snapshot => false}, {
-                    insta::assert_snapshot!(
+                insta::assert_snapshot!(
                     "doctor_dumb_non_interactive_human",
                     render_human_report(
                         &report,
@@ -4523,7 +4522,6 @@ mod tests {
                         }
                     )
                 );
-                });
             }
         }
     }
@@ -4611,8 +4609,7 @@ mod tests {
             check.issues[0].remedy.as_deref(),
             Some("check that $TERMINFO points to a readable directory")
         );
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            insta::assert_snapshot!(render_human_report(
+        insta::assert_snapshot!(render_human_report(
             &DoctorReport {
                 schema_version: 1,
                 generated_at: "0s since unix epoch".to_string(),
@@ -4627,7 +4624,6 @@ mod tests {
                 color_enabled: false,
             }
         ));
-        });
     }
 
     #[test]

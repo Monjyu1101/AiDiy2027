@@ -1,4 +1,3 @@
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::StreamingRender;
 use super::render_source;
 use crate::history_cell::HistoryRenderMode;
@@ -113,9 +112,7 @@ fn incremental_render_keeps_final_block_mutable_and_matches_full_render() {
 
     assert!(render.stable_source_len > 0);
     assert!(render.stable_source_len < source.len());
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_debug_snapshot!("incremental_render_representative_stream", render.lines);
-    });
+    assert_debug_snapshot!("incremental_render_representative_stream", render.lines);
 }
 
 #[test]
@@ -141,9 +138,23 @@ fn incremental_file_citations_preserve_metadata_unicode_and_markdown() {
 
         render.lines
     });
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_debug_snapshot!("incremental_file_citations", rendered_cases);
-    });
+    assert_eq!(
+        rendered_cases.each_ref().map(|lines| lines
+            .iter()
+            .flat_map(|line| &line.hyperlinks)
+            .map(|link| link.reader_destination(/*documents*/ true))
+            .collect::<Vec<_>>()),
+        ["Quarterly Report.xlsx", "Résumé *final* ✨.xlsx"].map(|name| vec![Some(
+            crate::terminal_hyperlinks::ReaderLink::Document(crate::markdown_render::FileLink {
+                path: cwd.join(name).to_string_lossy().replace('\\', "/"),
+                location: None,
+            })
+        )])
+    );
+    assert_debug_snapshot!(
+        "incremental_file_citations",
+        rendered_cases.map(visible_lines)
+    );
 }
 
 #[test]
@@ -338,12 +349,10 @@ fn inline_visualizations_without_context_use_canonical_full_render() {
 
     assert_eq!(render.stable_source_len, 0);
     assert!(render.has_inline_visualization_directive);
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        assert_debug_snapshot!(
+    assert_debug_snapshot!(
         "inline_visualizations_without_context_use_canonical_full_render",
         render.lines
     );
-    });
 }
 
 #[test]

@@ -1,8 +1,6 @@
 //! Exercise compact streaming and source-backed completion without list-specific holdback.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
-use crate::local_settings::LocalSettings;
 use codex_config::types::AltScreenMode;
 use pretty_assertions::assert_eq;
 
@@ -19,9 +17,13 @@ async fn list_spacing_streams_compact_then_reflows_on_completion_or_interruption
             for interrupted in [false, true] {
                 let (mut chat, mut rx, _ops) =
                     make_chatwidget_manual(/*model_override*/ None).await;
-                chat.config.tui_fullscreen_transcript = enabled;
-                chat.config.tui_alternate_screen = alternate_screen;
-                chat.local_settings = LocalSettings::from(&chat.config);
+                chat.local_settings.tui.fullscreen_transcript = enabled;
+                chat.local_settings.tui.alternate_screen = alternate_screen;
+                chat.local_settings.transcript_mode =
+                    crate::transcript_mode::TranscriptMode::resolve(
+                        enabled,
+                        alternate_screen != AltScreenMode::Never,
+                    );
                 let owned = chat.local_settings.transcript_mode.is_owned();
                 let width = if plan { 28 } else { 26 };
                 chat.note_rendered_width(width);
@@ -146,7 +148,5 @@ async fn list_spacing_streams_compact_then_reflows_on_completion_or_interruption
             }
         }
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("list_spacing_reflow", stages.join("\n\n---\n\n"));
-    });
+    insta::assert_snapshot!(stages.join("\n\n---\n\n"));
 }

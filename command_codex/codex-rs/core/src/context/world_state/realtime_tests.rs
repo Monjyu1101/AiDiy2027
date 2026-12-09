@@ -1,4 +1,3 @@
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::super::test_support::render_section_cases;
 use super::*;
 use codex_protocol_test_support::ContentItemTestExt;
@@ -8,7 +7,7 @@ fn state(active: bool, start_instructions: Option<&str>) -> RealtimeState {
 }
 
 #[test]
-fn realtime_snapshots() {
+fn snapshots() {
     use PreviousSectionState::Absent;
     use PreviousSectionState::Known;
     use PreviousSectionState::Unknown;
@@ -21,8 +20,7 @@ fn realtime_snapshots() {
         Some("changed custom realtime instructions"),
     );
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(render_section_cases(&[
+    insta::assert_snapshot!(render_section_cases(&[
         (Absent, Absent),
         (Absent, Known(&inactive)),
         (Absent, Known(&active)),
@@ -34,7 +32,6 @@ fn realtime_snapshots() {
         (Unknown, Known(&active)),
         (Unknown, Known(&inactive)),
     ]));
-    });
 }
 
 #[test]

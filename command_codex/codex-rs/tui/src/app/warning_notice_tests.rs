@@ -1,6 +1,5 @@
 //! Exercise warning delivery, detailed transcript toggling, and clearing through the owned UI.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
 use pretty_assertions::assert_eq;
 
@@ -54,10 +53,10 @@ async fn warning_notice_keeps_details_in_transcript_and_preserves_draft() -> Res
     let after = app.render_owned_transcript(&mut tui, size)?;
     let cursor = tui.terminal.last_known_cursor_pos;
     assert_eq!(
-        (after.bottom(), after.height, cursor.x, cursor.y + 1),
+        (after.bottom(), after.height, cursor.x, cursor.y),
         (
             before.bottom(),
-            before.height + 1,
+            before.height,
             original_cursor.x,
             original_cursor.y
         )
@@ -121,9 +120,7 @@ async fn elevated_launch_warning_appears_in_warning_center() -> Result<()> {
     );
     app.chat_widget.open_warnings(&app.transcript_cells);
     app.render_owned_transcript(&mut tui, size)?;
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("elevated_launch_warning_center", screen(&tui));
-    });
+    insta::assert_snapshot!("elevated_launch_warning_center", screen(&tui));
     tui.set_owned_screen(/*owned*/ false)?;
     Ok(())
 }

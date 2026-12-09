@@ -1,6 +1,5 @@
 //! Verify Reserve recovery through accepted usage reads and the task settings RPC.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
 use crate::chatwidget::UserMessage;
 use codex_app_server_protocol::GetAccountRateLimitsResponse;
@@ -43,7 +42,7 @@ pub(super) fn configure_reserve_catalog(app: &mut App) {
     let mut high = original.supported_reasoning_efforts[0].clone();
     high.effort = ReasoningEffortConfig::High;
     original.supported_reasoning_efforts.push(high);
-    Arc::make_mut(&mut app.model_catalog).models = models;
+    Arc::make_mut(&mut app.model_catalog).set_models(models);
     let mut tui = crate::tui::test_support::make_test_tui().unwrap();
     let mut init = app.chatwidget_init_for_forked_or_resumed_thread(
         &mut tui,
@@ -298,9 +297,7 @@ async fn luna_reserve_recovery_restores_task_and_pending_turn_after_fresh_backen
                 _ => None,
             })
             .expect("recovery notice");
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            insta::assert_snapshot!("luna_reserve_recovery_notice", notice);
-        });
+        insta::assert_snapshot!("luna_reserve_recovery_notice", notice);
         server.shutdown().await?;
         proxy.await??;
     }

@@ -1,4 +1,3 @@
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 #![cfg(test)]
 //! Exercise gateway sign-in over the app-server protocol and snapshot the device prompt.
 
@@ -33,9 +32,7 @@ fn device_prompt_shows_where_to_enter_the_code_and_how_to_cancel() {
             )
         })
         .unwrap();
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(terminal.backend().to_string());
-    });
+    insta::assert_snapshot!(terminal.backend().to_string());
 }
 
 #[tokio::test]
@@ -189,7 +186,7 @@ async fn resuming_a_running_thread_signs_in_to_its_saved_gateway() -> color_eyre
     );
     assert_eq!(
         requests[4].body_json()["params"],
-        json!({"modelProvider":"company","deviceAuth":true})
+        json!({"modelProvider":"company","target":null,"deviceAuth":true})
     );
     Ok(())
 }

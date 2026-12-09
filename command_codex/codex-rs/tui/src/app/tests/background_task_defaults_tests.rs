@@ -1,8 +1,8 @@
 //! Request-level coverage for command-center session defaults and worktree creation.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
 use crate::app::agents_overview::AGENTS_OVERVIEW_VIEW_ID;
+use crate::app::session_lifecycle::FreshSessionStart;
 use crate::app::tests::session_lifecycle_requests::HistoryCapabilities;
 use crate::app::tests::session_lifecycle_requests::recorded_params;
 use crate::app::tests::session_lifecycle_requests::start_recording_app_server_with_history;
@@ -128,12 +128,10 @@ async fn command_center_new_keeps_startup_draft_visible_through_handoff() -> Res
         tui.set_owned_screen(/*owned*/ false)?;
         server.shutdown().await?;
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    insta::assert_snapshot!(
         "command_center_new_draft_handoff",
         crate::chatwidget::tests::helpers::normalize_snapshot_paths(snapshots.join("\n\n"))
     );
-    });
     Ok(())
 }
 
@@ -192,13 +190,11 @@ async fn review_regression_agents_overview_creation_is_fresh_but_returning_is_no
                     .collect::<Vec<_>>()
                     .join("\n")
             };
-            insta::with_settings!({prepend_module_to_snapshot => false}, {
-                insta::assert_snapshot!("fresh_agents_overview", format!(
+            insta::assert_snapshot!(format!(
                 "created from the dashboard:\n{}\nreturned to the existing task:\n{}",
                 before_footer(&created),
                 before_footer(&returned)
             ));
-            });
         }
         server.shutdown().await?;
     }
@@ -358,7 +354,10 @@ async fn command_center_new_reads_server_defaults_for_actual_destination() -> Re
                 .expect("server catalog model")
                 .model
                 .clone();
-            app.model_catalog = Arc::new(ModelCatalog::new(bootstrap.available_models));
+            app.model_catalog = Arc::new(ModelCatalog::new(
+                bootstrap.available_models,
+                bootstrap.catalog_provider,
+            ));
             default_model
         } else {
             expected_model.to_string()
@@ -367,7 +366,7 @@ async fn command_center_new_reads_server_defaults_for_actual_destination() -> Re
         app.new_agents_overview_session(
             &mut tui,
             &mut server,
-            explicit_cwd.then(|| destination.path().to_path_buf().abs()),
+            explicit_cwd.then(|| destination.path().to_path_buf()),
         )
         .await?;
         assert_eq!(
@@ -405,13 +404,13 @@ async fn command_center_new_reads_server_defaults_for_actual_destination() -> Re
                 } else {
                     serde_json::json!(cwd)
                 },
-                &serde_json::json!(expected_model),
+                &serde_json::json!((mode == "local-cli-model").then_some(&expected_model)),
                 &if mode == "local-cli-provider" || (mode == "local" && explicit_cwd) {
                     serde_json::json!("openai")
                 } else {
                     serde_json::Value::Null
                 },
-                &serde_json::json!("high"),
+                &serde_json::Value::Null,
                 &serde_json::json!(if explicit_cwd { "flex" } else { "priority" }),
             ),
             "{mode} {expected_cwd}"
@@ -523,8 +522,8 @@ async fn command_center_new_preserves_explicit_choices_and_managed_defaults() ->
                 &starts[0]["config"]["model_reasoning_effort"]
             ),
             (
-                &serde_json::json!(expected_model),
-                &serde_json::json!(expected_effort)
+                &serde_json::json!((expected_model != "server-model").then_some(expected_model)),
+                &serde_json::json!((expected_effort != "high").then_some(expected_effort))
             ),
             "{choice}"
         );
@@ -614,8 +613,7 @@ async fn command_center_new_read_failure_keeps_overview_and_does_not_start() -> 
             HistoryCapabilities::ThreadStartWhileShuttingDown
                 | HistoryCapabilities::ThreadStartDuringLegacyShutdown
         ) {
-            insta::with_settings!({prepend_module_to_snapshot => false}, {
-                insta::assert_snapshot!(
+            insta::assert_snapshot!(
                 if matches!(app.app_server_target, AppServerTarget::Embedded) {
                     "command_center_embedded_server_shutting_down"
                 } else {
@@ -626,17 +624,14 @@ async fn command_center_new_read_failure_keeps_overview_and_does_not_start() -> 
                     /*width*/ 80,
                 )
             );
-            });
         } else {
-            insta::with_settings!({prepend_module_to_snapshot => false}, {
-                insta::assert_snapshot!(
+            insta::assert_snapshot!(
                 "command_center_session_start_error",
                 crate::chatwidget::tests::helpers::render_bottom_popup(
                     &app.chat_widget,
                     /*width*/ 80,
                 )
             );
-            });
         }
         server.shutdown().await?;
         proxy.await??;
@@ -921,7 +916,7 @@ async fn command_center_new_restores_blank_drafts_and_builtin_permissions() -> R
     app.start_fresh_session(
         &mut tui,
         &mut server,
-        /*session_start_source*/ None,
+        FreshSessionStart::PreserveCurrentView(None),
         /*initial_user_message*/ None,
         /*new_thread_name*/ None,
     )
@@ -1199,11 +1194,8 @@ async fn command_center_new_checkout_and_worktree_preserve_source_and_default_br
         .await?;
         let mut tui = make_test_tui()?;
         tui.pause_events();
-        let new_session = app.new_agents_overview_session(
-            &mut tui,
-            &mut server,
-            Some(selected.cwd.clone().abs()),
-        );
+        let new_session =
+            app.new_agents_overview_session(&mut tui, &mut server, Some(selected.cwd.clone()));
         let size = std::mem::size_of_val(&new_session);
         assert!(
             size < 64 * 1024,
@@ -1312,7 +1304,7 @@ async fn command_center_new_checkout_and_worktree_preserve_source_and_default_br
             app.start_agents_overview_session(
                 &mut tui,
                 &mut failed_server,
-                Some(unused.cwd.clone().abs()),
+                Some(unused.cwd.clone()),
                 Some((manager.clone(), unused.clone())),
                 /*startup_draft*/ None,
             )
@@ -1325,12 +1317,10 @@ async fn command_center_new_checkout_and_worktree_preserve_source_and_default_br
                 &app.chat_widget,
                 /*width*/ 500,
             );
-            insta::with_settings!({prepend_module_to_snapshot => false}, {
-                insta::assert_snapshot!(
+            insta::assert_snapshot!(
                 "command_center_retained_worktree_error",
                 rendered.replace(&unused.root.display().to_string(), "<worktree>")
             );
-            });
             failed_server.shutdown().await?;
             failed_proxy.await??;
         }

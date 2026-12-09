@@ -27,8 +27,9 @@ impl ChatWidget {
 
     pub(crate) fn service_tier_update_for_core(&self) -> Option<Option<String>> {
         service_tier_resolution::service_tier_update_for_core(
-            &self.config,
-            &self.local_settings.notices,
+            self.config.service_tier.as_deref(),
+            self.local_settings.notices.fast_default_opt_out,
+            self.config.features.get(),
             self.current_model(),
             &self.model_catalog.try_list_models().unwrap_or_default(),
         )
@@ -53,7 +54,7 @@ impl ChatWidget {
     }
 
     pub(crate) fn toggle_service_tier_from_ui(&mut self, command: ServiceTierCommand) {
-        if self.thread_settings_owner == ThreadSettingsOwner::Server {
+        if self.thread_params_mode.settings_owner() == ThreadSettingsOwner::Server {
             if let Some(thread_id) = self.thread_id {
                 self.app_event_tx.send(AppEvent::ToggleCloudServiceTier {
                     thread_id,
@@ -144,14 +145,15 @@ impl ChatWidget {
     }
 
     pub(super) fn refresh_effective_service_tier(&mut self) {
-        if self.thread_settings_owner == ThreadSettingsOwner::Server {
+        if self.thread_params_mode.settings_owner() == ThreadSettingsOwner::Server {
             self.effective_service_tier
                 .clone_from(&self.config.service_tier);
             return;
         }
         self.effective_service_tier = service_tier_resolution::effective_service_tier(
-            &self.config,
-            &self.local_settings.notices,
+            self.config.service_tier.as_deref(),
+            self.local_settings.notices.fast_default_opt_out,
+            self.config.features.get(),
             self.selected_model(),
             &self.model_catalog.try_list_models().unwrap_or_default(),
         );

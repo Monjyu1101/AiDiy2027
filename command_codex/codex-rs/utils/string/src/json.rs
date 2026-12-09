@@ -1,4 +1,4 @@
-//! JSON serialization helpers for ASCII-only transports and bounded output.
+//! JSON serialization helpers for counting bytes, bounding output, and ASCII-only transports.
 
 use std::io;
 

@@ -1,15 +1,15 @@
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::helpers::drain_insert_history_transcript as drain_insert_history;
 use super::*;
 use pretty_assertions::assert_eq;
 
-fn notify_mcp_status(chat: &mut ChatWidget, name: &str, status: McpServerStartupState) {
+pub(super) fn notify_mcp_status(chat: &mut ChatWidget, name: &str, status: McpServerStartupState) {
     chat.handle_server_notification(
         ServerNotification::McpServerStatusUpdated(McpServerStatusUpdatedNotification {
             environment_id: None,
             thread_id: Some("thread-1".to_string()),
             name: name.to_string(),
             status,
+            duration_ms: None,
             error: None,
             failure_reason: None,
         }),
@@ -24,6 +24,7 @@ fn notify_mcp_status_error(chat: &mut ChatWidget, name: &str, error: &str) {
             thread_id: Some("thread-1".to_string()),
             name: name.to_string(),
             status: McpServerStartupState::Failed,
+            duration_ms: None,
             error: Some(error.to_string()),
             failure_reason: None,
         }),
@@ -55,6 +56,7 @@ async fn mcp_startup_ignores_status_for_other_thread() {
                 thread_id: Some(child_thread_id.to_string()),
                 name: "sentry".to_string(),
                 status,
+                duration_ms: None,
                 error: matches!(status, McpServerStartupState::Failed)
                     .then(|| "sentry is not logged in".to_string()),
                 failure_reason: None,
@@ -86,6 +88,7 @@ async fn mcp_apps_readiness_retries_an_in_flight_installed_mention_lookup() {
         thread_id: None,
         name: "codex_apps".to_string(),
         status: McpServerStartupState::Ready,
+        duration_ms: None,
         error: None,
         failure_reason: None,
     });
@@ -553,6 +556,7 @@ async fn app_server_mcp_startup_failure_renders_warning_history() {
             name: "notes".to_string(),
             environment_id: Some(environment_id.to_string()),
             status: McpServerStartupState::Starting,
+            duration_ms: None,
             error: None,
             failure_reason: None,
         });
@@ -571,6 +575,7 @@ async fn app_server_mcp_startup_failure_renders_warning_history() {
             name: "notes".to_string(),
             environment_id: Some("env-a".to_string()),
             status: McpServerStartupState::Failed,
+            duration_ms: None,
             error: Some("MCP client for `notes` failed to start: handshake failed".to_string()),
             failure_reason: None,
         });
@@ -596,6 +601,7 @@ async fn app_server_mcp_startup_failure_renders_warning_history() {
         name: "notes".to_string(),
         environment_id: Some("env-b".to_string()),
         status: McpServerStartupState::Ready,
+        duration_ms: None,
         error: None,
         failure_reason: None,
     });
@@ -657,15 +663,13 @@ async fn mcp_startup_failure_restores_running_status_header() {
     );
     notify_mcp_status(&mut chat, "beta", McpServerStartupState::Ready);
     let warnings = drain_insert_history(&mut rx);
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    insta::assert_snapshot!(
         "runtime_mcp_warning",
         warnings
             .iter()
             .map(|lines| lines_to_single_string(lines))
             .collect::<String>()
     );
-    });
 
     assert!(chat.bottom_pane.is_task_running());
     assert!(chat.bottom_pane.status_indicator_visible());
@@ -979,4 +983,17 @@ async fn app_server_mcp_startup_next_reported_start_reactivates_progress() {
     assert!(summary_text.contains("MCP client for `runtime` failed to start: handshake failed"));
     assert!(summary_text.contains("MCP startup incomplete (failed: runtime)"));
     assert!(!chat.bottom_pane.is_task_running());
+}
+
+#[tokio::test]
+async fn disconnect_drops_stale_mcp_activity_but_keeps_an_active_turn_busy() {
+    for running in [false, true] {
+        let (mut chat, _rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
+        notify_mcp_status(&mut chat, "slow", McpServerStartupState::Starting);
+        if running {
+            handle_turn_started(&mut chat, "turn-1");
+        }
+        chat.pause_for_disconnect();
+        assert_eq!(chat.bottom_pane.is_task_running(), running);
+    }
 }

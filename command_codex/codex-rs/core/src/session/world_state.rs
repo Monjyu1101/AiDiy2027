@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use super::session::Session;
@@ -7,6 +8,7 @@ use crate::agent::host::AgentRuntimeServices;
 use crate::agent::host::AgentSessionReader;
 use crate::connectors;
 use crate::context::TokenBudgetContext;
+use crate::context::world_state::AdditionalContextState;
 use crate::context::world_state::AgentsMdState;
 use crate::context::world_state::AppsInstructionsState;
 use crate::context::world_state::CollaborationModeState;
@@ -19,6 +21,7 @@ use crate::context::world_state::ModelCatalogState;
 use crate::context::world_state::ModelInstructionsState;
 use crate::context::world_state::MultiAgentModeState;
 use crate::context::world_state::MultiAgentUsageHintState;
+use crate::context::world_state::PermissionDescription;
 use crate::context::world_state::PermissionsState;
 use crate::context::world_state::PersistentModeState;
 use crate::context::world_state::PluginsInstructionsState;
@@ -32,6 +35,7 @@ use codex_connectors::AppToolPolicyEvaluator;
 use codex_extension_api::WorldStateContributionInput;
 use codex_features::Feature;
 use codex_file_system::FileSystemSandboxContext;
+use codex_history::ResponseItemEnvelope;
 use codex_mcp::CODEX_APPS_MCP_SERVER_NAME;
 use codex_prompts::ApprovalPromptContext;
 use codex_prompts::ResolvedModelMessages;
@@ -39,17 +43,51 @@ use codex_prompts::render_model_instructions;
 use codex_protocol::error::Result as CodexResult;
 use codex_protocol::models::BaseInstructionsProvenance;
 use codex_protocol::models::ContentItemNamespace;
+use codex_protocol::models::ResponseItem;
+use codex_protocol::openai_models::ModelInfo;
 use codex_protocol::protocol::MultiAgentVersion;
 use codex_tools::ToolName;
 use codex_tools::ToolSpec;
 
 impl Session {
+    pub(super) async fn record_input_world_state(
+        &self,
+        turn_context: &TurnContext,
+        model_info: &ModelInfo,
+        section: AdditionalContextState,
+    ) {
+        let (snapshot, updates, patch) = self
+            .state
+            .lock()
+            .await
+            .history
+            .render_input_world_state(section);
+        let items = crate::context_manager::updates::merge_world_state_updates(updates)
+            .into_iter()
+            .map(|item| {
+                let mut envelope = ResponseItemEnvelope::new(item);
+                if matches!(envelope.item, ResponseItem::FunctionCallOutput { .. }) {
+                    envelope
+                        .metadata
+                        .get_or_insert_default()
+                        .additional_context_tool_output = true;
+                }
+                self.annotate_client_response_item(envelope)
+            })
+            .collect::<Vec<_>>();
+        if !items.is_empty() {
+            self.record_annotated_conversation_items(turn_context, model_info, items)
+                .await;
+        }
+        self.commit_world_state(snapshot, patch).await;
+    }
+
     pub(super) fn host_roster_reader(
         &self,
         turn_context: &TurnContext,
     ) -> Option<&Arc<dyn AgentSessionReader>> {
         if turn_context.config.include_environment_context
-            && turn_context.multi_agent_version == MultiAgentVersion::V2
+            && turn_context.multi_agent_version.uses_v2_runtime()
             && let AgentRuntimeServices::Host(services) = &self.agent_runtime
         {
             services.session_reader.as_ref()
@@ -155,7 +193,7 @@ impl Session {
             && matches!(self.agent_runtime, AgentRuntimeServices::Controller)
         {
             match turn_context.multi_agent_version {
-                MultiAgentVersion::V2 => format_agent_paths(
+                MultiAgentVersion::V2 | MultiAgentVersion::V3 => format_agent_paths(
                     self.services
                         .agent_control
                         .child_agent_paths(self.thread_id)
@@ -173,29 +211,12 @@ impl Session {
             String::new()
         };
         let mut world_state = WorldState::default();
-        if turn_context
-            .config
-            .features
-            .enabled(Feature::CommandSessionsWorldState)
-        {
-            let mut sessions =
-                crate::unified_exec::command_sessions_state(&self.services.unified_exec_manager)
-                    .await;
-            if step_context
-                .tool_router
-                .exposes_tool(&ToolName::plain("write_stdin"))
-            {
-                world_state.add_section(sessions);
-            } else {
-                sessions.polling_unavailable = true;
-                world_state.add_section(crate::context::world_state::DisabledCommandSessionsState(
-                    sessions,
-                ));
-            }
-        } else {
-            world_state
-                .add_section(crate::context::world_state::DisabledCommandSessionsState::default());
-        }
+        let mut sessions =
+            crate::unified_exec::command_sessions_state(&self.services.unified_exec_manager).await;
+        sessions.polling_unavailable = !step_context
+            .tool_router
+            .exposes_tool(&ToolName::plain("write_stdin"));
+        world_state.add_section(sessions);
         let extension_metrics = super::extension_metrics::from_session_telemetry(
             step_context.session_telemetry.clone(),
         );
@@ -203,12 +224,11 @@ impl Session {
             !new_window && self.preserve_parent_tool_declarations();
         if incremental_tools && !preserve_parent_tool_declarations {
             let specs = step_context.tool_router.model_visible_specs();
-            let specs = specs
-                .iter()
-                .filter(|tool| !matches!(tool, ToolSpec::WebSearch { .. }))
-                .cloned()
-                .collect::<Vec<_>>();
-            let definitions = codex_tools::create_tools_json_for_responses_lite(&specs)?;
+            let definitions = codex_tools::create_tools_json_for_responses_lite(
+                specs
+                    .iter()
+                    .filter(|tool| !matches!(tool, ToolSpec::WebSearch { .. })),
+            )?;
             let mut top_level = TopLevelToolsState::new(
                 model_messages.incremental_tools(),
                 definitions,
@@ -233,9 +253,8 @@ impl Session {
                     .session_source
                     .get_agent_path()
                     .unwrap_or_else(codex_protocol::AgentPath::root),
-                window_ids.first_window_id,
-                window_ids.previous_window_id,
-                window_ids.window_id,
+                window_ids,
+                step_context.token_budget.as_ref(),
             ));
         }
         let guidance = step_context
@@ -268,36 +287,71 @@ impl Session {
         let approval_context =
             ApprovalPromptContext::new(settings.approvals_reviewer(), model_messages);
         if turn_context.config.include_permissions_instructions {
-            let environment = step_context.environments.primary();
-            let sandbox = environment
-                .filter(|environment| environment.environment().is_remote())
-                .map(|environment| {
-                    environment.sandbox_context(/*additional_permissions*/ None)
-                });
-            let paths = sandbox
-                .as_ref()
-                .map(FileSystemSandboxContext::policy_context);
-            let permission_profile =
-                turn_context.permission_profile_for_environments(&step_context.environments);
-            #[allow(deprecated)]
-            let cwd = environment
-                .and_then(|environment| environment.cwd().to_abs_path().ok())
-                .unwrap_or_else(|| turn_context.cwd.clone());
+            let per_environment = turn_context
+                .config
+                .features
+                .enabled(Feature::PerEnvironmentContext);
+            let mut environments = step_context
+                .environments
+                .turn_environments()
+                .map(Some)
+                .collect::<Vec<_>>();
+            if !per_environment {
+                environments.truncate(1);
+            }
+            // Until a computer is ready, describe the thread defaults without assigning
+            // those permissions to a computer whose configuration is still unknown.
+            if environments.is_empty() {
+                environments.push(None);
+            }
+            let mut descriptions = BTreeMap::new();
+            for environment in environments {
+                let sandbox = environment
+                    .filter(|environment| per_environment || environment.environment().is_remote())
+                    .map(|environment| {
+                        environment.sandbox_context(/*additional_permissions*/ None)
+                    });
+                let paths = sandbox
+                    .as_ref()
+                    .map(FileSystemSandboxContext::policy_context);
+                let permission_profile = environment.map_or_else(
+                    || turn_context.permission_profile_for_environments(&step_context.environments),
+                    super::turn_context::TurnEnvironment::permission_profile_with_workspace_roots,
+                );
+                #[allow(deprecated)]
+                let cwd = environment
+                    .and_then(|environment| environment.cwd().to_abs_path().ok())
+                    .unwrap_or_else(|| turn_context.cwd.clone());
+                let id = if per_environment {
+                    environment.map(|environment| environment.selection.environment_id.clone())
+                } else {
+                    None
+                };
+                descriptions.insert(
+                    id,
+                    PermissionDescription::new(
+                        &permission_profile,
+                        settings.approval_policy(),
+                        approval_context,
+                        exec_policy.as_ref(),
+                        &cwd,
+                        paths.as_ref(),
+                        turn_context
+                            .config
+                            .features
+                            .enabled(Feature::ExecPermissionApprovals),
+                        turn_context
+                            .config
+                            .features
+                            .enabled(Feature::RequestPermissionsTool),
+                    ),
+                );
+            }
             world_state.add_section(PermissionsState::new(
-                &permission_profile,
-                settings.approval_policy(),
-                approval_context,
+                descriptions,
                 exec_policy.as_ref(),
-                &cwd,
-                paths.as_ref(),
-                turn_context
-                    .config
-                    .features
-                    .enabled(Feature::ExecPermissionApprovals),
-                turn_context
-                    .config
-                    .features
-                    .enabled(Feature::RequestPermissionsTool),
+                approval_context,
+                per_environment,
             ));
         } else {
             world_state.add_section(CompactPermissionsState::new(
@@ -307,7 +361,8 @@ impl Session {
         }
         if turn_context.config.include_collaboration_mode_instructions {
             world_state.add_section(CollaborationModeState::from_collaboration_mode(
-                &settings.effective_collaboration_mode(),
+                step_context.active_collaboration_mode,
+                &settings.effective_collaboration_mode().settings,
                 model_messages.collaboration_modes(),
                 turn_context.config.update_plan_enabled,
                 turn_context.config.model_catalog.is_some(),
@@ -335,10 +390,18 @@ impl Session {
                 self.read_clock_for_context(turn_context, "environment_date")
                     .await?
                     .map(|current_time| {
-                        current_time
-                            .with_timezone(&chrono::Local)
-                            .format("%Y-%m-%d")
-                            .to_string()
+                        if turn_context
+                            .config
+                            .features
+                            .enabled(Feature::UtcEnvironmentDate)
+                        {
+                            current_time.format("%Y-%m-%d").to_string()
+                        } else {
+                            current_time
+                                .with_timezone(&chrono::Local)
+                                .format("%Y-%m-%d")
+                                .to_string()
+                        }
                     })
             } else {
                 None
@@ -452,7 +515,7 @@ impl Session {
                 Some(MULTI_AGENT_V1_NAMESPACE.to_string()),
                 "spawn_agent",
             )),
-            MultiAgentVersion::V2 => turn_context
+            MultiAgentVersion::V2 | MultiAgentVersion::V3 => turn_context
                 .config
                 .multi_agent_v2
                 .expose_spawn_agent_model_overrides
@@ -482,7 +545,7 @@ impl Session {
             .with_namespace(match turn_context.multi_agent_version {
                 MultiAgentVersion::Disabled => None,
                 MultiAgentVersion::V1 => Some(ContentItemNamespace::MultiAgentV1),
-                MultiAgentVersion::V2 => Some(v2_namespace),
+                MultiAgentVersion::V2 | MultiAgentVersion::V3 => Some(v2_namespace),
             }),
         );
         if !crate::guardian::is_basic_session_source(&turn_context.session_source) {

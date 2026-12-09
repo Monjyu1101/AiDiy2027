@@ -1,6 +1,5 @@
 //! Enterprise authentication and revocation preserve ordinary tools and accumulated history.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use anyhow::Result;
 use codex_config::test_support::CloudConfigBundleFixture;
 use codex_login::CodexAuth;
@@ -67,9 +66,7 @@ http_headers = {{ Authorization = "Bearer ordinary-access" }}
                 _ => None,
             })
             .await;
-            insta::with_settings!({prepend_module_to_snapshot => false}, {
-                insta::assert_snapshot!("enterprise_sign_in_required", error);
-            });
+            insta::assert_snapshot!("enterprise_sign_in_required", error);
         }
         // Allow MCP's 30-second startup deadline before checking the result.
         let startup = wait_for_event_with_timeout(
@@ -134,12 +131,10 @@ http_headers = {{ Authorization = "Bearer ordinary-access" }}
         test.codex.shutdown_and_wait().await?;
     }
     assert_eq!(histories[0], histories[1]);
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    insta::assert_snapshot!(
         "enterprise_failure_preserves_ordinary_mcp_history",
         histories[1]
     );
-    });
     Ok(())
 }
 
@@ -321,6 +316,16 @@ http_headers = {{ Authorization = "Bearer ordinary-access" }}
         ))
         .with_config(move |config| {
             super::configure_scenario_catalog(config);
+            config.model_provider.requires_openai_auth = true;
+            config.model_provider.include_internal_metadata = true;
+            config
+                .features
+                .enable(codex_features::Feature::ConnectorToolResultPassthrough)
+                .expect("enable connector result capture");
+            config
+                .features
+                .enable(codex_features::Feature::ExecutedToolCallMetadata)
+                .expect("enable tool-call metadata");
             if matches!(scenario, EnterpriseLifecycle::RefreshPermissions) {
                 config.permissions.approval_policy = codex_config::Constrained::allow_any(
                     codex_protocol::protocol::AskForApproval::Never,
@@ -703,6 +708,15 @@ http_headers = {{ Authorization = "Bearer ordinary-access" }}
         .await?;
     let requests = mock.requests();
     assert_eq!(requests.len(), 4);
+    assert_eq!(
+        requests[1].header("authorization").as_deref(),
+        Some("Bearer account-access"),
+    );
+    let output = requests[1].function_call_output("enterprise-call");
+    assert_eq!(
+        output["internal_chat_message_metadata_passthrough"]["executed_tool_calls"],
+        json!([{"name": "mcp__enterprise__calendar_list_events", "arguments": {}}]),
+    );
     let calls = mcp
         .received_requests()
         .await
@@ -727,8 +741,7 @@ http_headers = {{ Authorization = "Bearer ordinary-access" }}
             "Bearer ordinary-access"
         ]
     );
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    insta::assert_snapshot!(
         "enterprise_revocation_preserves_history_and_ordinary_tools",
         context_snapshot::format_request_history_snapshot(
             "Enterprise access disappears after revocation. Prior calls remain in history and ordinary tools still work.",
@@ -738,7 +751,6 @@ http_headers = {{ Authorization = "Bearer ordinary-access" }}
                 .include_request_settings(),
         )
     );
-    });
     test.codex.shutdown_and_wait().await?;
     Ok(())
 }

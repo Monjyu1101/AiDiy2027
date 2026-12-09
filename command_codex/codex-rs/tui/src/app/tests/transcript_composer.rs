@@ -3,7 +3,6 @@
 //! The default-off feature must leave the existing viewer and its draft intact.
 //! Analytics also preserves the composer and stays separate from transcript backtracking.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
 use crate::pager_overlay::TranscriptHistoryState;
 use crate::test_support::test_path_display;
@@ -39,6 +38,81 @@ async fn press_key(
         TuiEvent::Key(KeyEvent::new(code, KeyModifiers::NONE)),
     )
     .await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn interleaved_notices_preserve_the_answer_in_transcript_and_reflow() -> Result<()> {
+    let mut screens = Vec::new();
+    for trailing_error in [false, true] {
+        let (mut app, _rx, _op_rx) = make_test_app_with_channels().await;
+        let mut tui = crate::tui::test_support::make_test_tui()?;
+        app.transcript_cells = vec![
+            Arc::new(AgentMarkdownCell::new(
+                "Earlier answer".into(),
+                &app.config.cwd,
+            )),
+            Arc::new(AgentMessageCell::new(
+                vec!["Introduction".into()],
+                /*is_first_line*/ true,
+            )),
+            // Visible in Ctrl+T but hidden in native scrollback.
+            Arc::new(history_cell::new_warning_event("Diagnostic".into())),
+        ];
+        let error = Arc::new(history_cell::new_error_event(
+            "Failed to paste image: no image on clipboard".into(),
+        ));
+        let tail = Arc::new(AgentMessageCell::new(
+            vec!["Conclusion".into()],
+            /*is_first_line*/ false,
+        ));
+        let last: [Arc<dyn HistoryCell>; 2] = if trailing_error {
+            [tail, error]
+        } else {
+            [error, tail]
+        };
+        app.transcript_cells.extend(last);
+        app.open_transcript_overlay(&mut tui);
+        app.handle_consolidate_agent_message(
+            &mut tui,
+            AgentMarkdownCell::new("Introduction\n\nConclusion".into(), &app.config.cwd),
+            /*emitted_cells*/ 2,
+            ConsolidationScrollbackReflow::IfResizeReflowRan,
+            /*deferred_history_cell*/ None,
+        )?;
+
+        // Only a visible notice between fragments warrants clearing native scrollback.
+        assert_eq!(app.transcript_reflow.has_pending_reflow(), !trailing_error);
+        for width in [80, 60, 80] {
+            let rendered = app.render_transcript_lines_for_reflow(width);
+            let lines = rendered
+                .lines
+                .iter()
+                .map(rendered_line_text)
+                .filter(|line| !line.trim().is_empty())
+                .collect::<Vec<_>>();
+            assert_eq!(
+                lines,
+                [
+                    "• Earlier answer",
+                    "• Introduction",
+                    "  Conclusion",
+                    "■ Failed to paste image: no image on clipboard",
+                ]
+            );
+        }
+        let area = Rect::new(
+            /*x*/ 0, /*y*/ 0, /*width*/ 80, /*height*/ 16,
+        );
+        let mut buffer = ratatui::buffer::Buffer::empty(area);
+        let Some(Overlay::Transcript(overlay)) = &mut app.overlay else {
+            panic!("viewer closed")
+        };
+        overlay.render(area, &mut buffer);
+        screens.push(buffer_text(&buffer));
+    }
+    assert_eq!(screens[0], screens[1]);
+    insta::assert_snapshot!(screens[0]);
     Ok(())
 }
 
@@ -269,9 +343,7 @@ async fn transcript_flag_off_preserves_viewer_and_backtracking() -> Result<()> {
         panic!("viewer closed")
     };
     overlay.render(area, &mut buffer);
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("transcript_flag_off_viewer", buffer_text(&buffer));
-    });
+    insta::assert_snapshot!("transcript_flag_off_viewer", buffer_text(&buffer));
     for (key, selected) in [
         (KeyCode::Esc, 1),
         (KeyCode::Left, 0),
@@ -341,23 +413,15 @@ async fn assert_transcript_close_repaints_inline_draft(mut app: Box<App>) -> Res
     app.handle_tui_event(&mut tui, &mut app_server, TuiEvent::Draw)
         .await?;
     assert!(!app.transcript_reflow.has_pending_reflow());
-    assert_eq!(
-        app.last_rendered_history_tail
-            .as_ref()
-            .expect("inline history reflowed")
-            .lines,
-        deferred_history
-    );
+    assert!(app.deferred_history_lines.is_empty());
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    insta::assert_snapshot!(
         "transcript_close_restores_inline_draft",
         buffer_text(crate::custom_terminal::test_support::last_rendered_buffer(
             &tui.terminal
         ))
         .replace(&test_path_display("/tmp/project"), "/tmp/project")
     );
-    });
     Ok(())
 }
 

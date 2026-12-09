@@ -1,6 +1,5 @@
 //! Logo visibility, theme contrast, placement, and redraw lifecycle tests.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
 use crossterm::event::KeyModifiers;
 use pretty_assertions::assert_eq;
@@ -176,9 +175,7 @@ fn first_screen_single_click_replays_the_visible_blossom() {
             painted.fg,
         ));
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("first_screen_replay_fade", fade_frames.join("\n"));
-    });
+    insta::assert_snapshot!("first_screen_replay_fade", fade_frames.join("\n"));
     assert_eq!(
         draw(&mut animation, &mut buffer, Some(ComposerState::Empty)),
         None
@@ -245,6 +242,31 @@ fn loop_closes_and_light_themes_preserve_coverage() {
             "light-theme ink must contrast with the background"
         );
     }
+}
+
+#[test]
+fn background_only_keeps_logo_visible_and_composer_shaded() {
+    let colors = terminal_palette::DefaultColors {
+        fg: None,
+        bg: (210, 221, 235),
+    };
+    terminal_palette::with_test_palette(Some(colors), || {
+        let area = Rect::new(
+            /*x*/ 0, /*y*/ 0, /*width*/ 48, /*height*/ 17,
+        );
+        let mut buffer = Buffer::empty(area);
+        let mut animation = EmptyStateAnimation::default();
+        animation.start_fresh();
+        animation.render_in(area, &mut buffer, Presentation::Animated);
+        let ink = buffer
+            .content
+            .iter()
+            .filter(|cell| cell.symbol() != " ")
+            .map(|cell| cell.fg)
+            .collect::<std::collections::HashSet<_>>();
+        let fill = crate::style::user_message_style().bg;
+        insta::assert_snapshot!(format!("Logo {ink:?}, composer {fill:?}"), @"Logo {Reset}, composer Some(Rgb(201, 212, 225))");
+    });
 }
 
 #[test]
@@ -425,6 +447,14 @@ fn onboarding_keeps_full_color_after_budget_and_pause() {
             );
             let start = Instant::now();
             let mut animation = EmptyStateAnimation::default();
+            // At 2x density, 22 × 51 physical pixels per cell are 11 × 25.5 logical pixels.
+            animation.renderer.get_or_insert_default().window_size =
+                Some(crossterm::terminal::WindowSize {
+                    columns: 80,
+                    rows: 40,
+                    width: 880,
+                    height: 1020,
+                });
             animation.start_fresh();
             let mut buffer = Buffer::empty(area);
             animation.render_in_at(area, &mut buffer, Presentation::Animated, start);
@@ -440,8 +470,7 @@ fn onboarding_keeps_full_color_after_budget_and_pause() {
             );
             assert_eq!(animation.opacity, 1.0);
             assert!(buffer.content.iter().any(|cell| cell.symbol() != " "));
-            insta::with_settings!({prepend_module_to_snapshot => false}, {
-                insta::assert_snapshot!(
+            insta::assert_snapshot!(
                 "onboarding_settled_logo",
                 buffer
                     .content
@@ -455,7 +484,6 @@ fn onboarding_keeps_full_color_after_budget_and_pause() {
                     .collect::<Vec<_>>()
                     .join("\n")
             );
-            });
             let settled = buffer.clone();
             animation.pause_clock();
             buffer.reset();

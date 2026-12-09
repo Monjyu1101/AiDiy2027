@@ -1,6 +1,5 @@
 //! Coverage for history-cell rendering, wrapping, and transcript behavior.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
 use crate::exec_cell::CommandOutput;
 use crate::exec_cell::ExecCall;
@@ -12,8 +11,6 @@ use crate::render::highlight::MAX_HIGHLIGHT_LINE_BYTES;
 use crate::session_state::ThreadSessionState;
 use crate::wrapping::word_wrap_lines;
 use codex_app_server_protocol::AskForApproval;
-use codex_app_server_protocol::McpAuthStatus;
-use codex_config::types::McpServerConfig;
 use codex_otel::RuntimeMetricTotals;
 use codex_otel::RuntimeMetricsSummary;
 use codex_protocol::ThreadId;
@@ -54,6 +51,7 @@ fn connected_server_version_notice_snapshot() {
     let (notice, _) = crate::status::remote_connection::pending_server_version_notice(
         &settings,
         &target,
+        /*daemon_updates_allowed*/ true,
         /*server_home*/ None,
         "0.153.0",
         Some("0.152.1"),
@@ -61,9 +59,7 @@ fn connected_server_version_notice_snapshot() {
     )
     .expect("older remote service should have a notice");
     let cell = new_server_version_warning(notice);
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(render_lines(&cell.transcript_lines(/*width*/ 100)).join("\n"));
-    });
+    insta::assert_snapshot!(render_lines(&cell.transcript_lines(/*width*/ 100)).join("\n"));
 }
 
 #[test]
@@ -81,14 +77,26 @@ fn local_daemon_version_notice_snapshot() {
         show_server_version_notice: true,
         ..Default::default()
     };
-    for (client, server, snapshot) in [
-        ("0.153.0", "0.152.1", "local_daemon_version_notice_snapshot"),
-        ("0.155.0-alpha.12", "0.156.0", "local_daemon_alpha_mismatch"),
-        ("0.0.0", "0.156.0", "local_daemon_source_mismatch"),
+    for (client, server, updates_allowed, snapshot) in [
+        (
+            "0.153.0",
+            "0.152.1",
+            true,
+            "local_daemon_version_notice_snapshot",
+        ),
+        (
+            "0.155.0-alpha.12",
+            "0.156.0",
+            true,
+            "local_daemon_alpha_mismatch",
+        ),
+        ("0.0.0", "0.156.0", true, "local_daemon_source_mismatch"),
+        ("0.153.0", "0.152.1", false, "local_daemon_updates_disabled"),
     ] {
         let (notice, _) = crate::status::remote_connection::pending_server_version_notice(
             &settings,
             &target,
+            updates_allowed,
             /*server_home*/ None,
             client,
             Some(server),
@@ -96,12 +104,10 @@ fn local_daemon_version_notice_snapshot() {
         )
         .expect("local service should have a notice");
         let cell = new_server_version_warning(notice);
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            insta::assert_snapshot!(
+        insta::assert_snapshot!(
             snapshot,
             render_lines(&cell.transcript_lines(/*width*/ 100)).join("\n")
         );
-        });
     }
 }
 
@@ -140,88 +146,6 @@ fn streaming_agent_tail_blank_line_uses_one_viewport_row() {
 
   second");
     assert_eq!(cell.desired_height(/*width*/ 80), 3);
-}
-
-fn stdio_server_config(
-    command: &str,
-    args: Vec<&str>,
-    env: Option<HashMap<String, String>>,
-    env_vars: Vec<&str>,
-) -> McpServerConfig {
-    let mut table = toml::Table::new();
-    table.insert(
-        "command".to_string(),
-        toml::Value::String(command.to_string()),
-    );
-    if !args.is_empty() {
-        table.insert(
-            "args".to_string(),
-            toml::Value::Array(
-                args.into_iter()
-                    .map(|arg| toml::Value::String(arg.to_string()))
-                    .collect(),
-            ),
-        );
-    }
-    if let Some(env) = env {
-        table.insert("env".to_string(), string_map_to_toml_value(env));
-    }
-    if !env_vars.is_empty() {
-        table.insert(
-            "env_vars".to_string(),
-            toml::Value::Array(
-                env_vars
-                    .into_iter()
-                    .map(|name| toml::Value::String(name.to_string()))
-                    .collect(),
-            ),
-        );
-    }
-
-    toml::Value::Table(table)
-        .try_into()
-        .expect("test stdio MCP config should deserialize")
-}
-
-fn streamable_http_server_config(
-    url: &str,
-    bearer_token_env_var: Option<&str>,
-    http_headers: Option<HashMap<String, String>>,
-    env_http_headers: Option<HashMap<String, String>>,
-) -> McpServerConfig {
-    let mut table = toml::Table::new();
-    table.insert("url".to_string(), toml::Value::String(url.to_string()));
-    if let Some(bearer_token_env_var) = bearer_token_env_var {
-        table.insert(
-            "bearer_token_env_var".to_string(),
-            toml::Value::String(bearer_token_env_var.to_string()),
-        );
-    }
-    if let Some(http_headers) = http_headers {
-        table.insert(
-            "http_headers".to_string(),
-            string_map_to_toml_value(http_headers),
-        );
-    }
-    if let Some(env_http_headers) = env_http_headers {
-        table.insert(
-            "env_http_headers".to_string(),
-            string_map_to_toml_value(env_http_headers),
-        );
-    }
-
-    toml::Value::Table(table)
-        .try_into()
-        .expect("test streamable_http MCP config should deserialize")
-}
-
-fn string_map_to_toml_value(entries: HashMap<String, String>) -> toml::Value {
-    toml::Value::Table(
-        entries
-            .into_iter()
-            .map(|(key, value)| (key, toml::Value::String(value)))
-            .collect(),
-    )
 }
 
 fn render_lines(lines: &[Line<'static>]) -> Vec<String> {
@@ -373,9 +297,7 @@ fn proposed_plan_cell_renders_markdown_table() {
             );
 
             let lines = plan.display_lines(/*width*/ 80);
-            insta::with_settings!({prepend_module_to_snapshot => false}, {
-                insta::assert_debug_snapshot!(lines);
-            });
+            insta::assert_debug_snapshot!(lines);
 
             let raw = render_lines(&plan.raw_lines());
             assert!(
@@ -542,11 +464,9 @@ fn delegated_message_list_spacing_in_scrollback_and_transcript() {
     )))
     .join("\n");
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(format!(
+    insta::assert_snapshot!(format!(
         "Scrollback\n{scrollback}\n\nRedrawable transcript\n{transcript}"
     ));
-    });
 }
 
 #[test]
@@ -604,9 +524,7 @@ fn raw_mode_toggle_transcript_snapshot() {
         render(HistoryRenderMode::Rich)
     );
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("raw_mode_toggle_transcript", rendered);
-    });
+    insta::assert_snapshot!("raw_mode_toggle_transcript", rendered);
 }
 
 #[test]
@@ -620,7 +538,7 @@ fn image_generation_call_renders_saved_path() {
         "call-image-generation".to_string(),
         "completed",
         Some("A tiny blue square".to_string()),
-        Some(saved_path),
+        Some(saved_path.clone()),
     );
 
     assert_eq!(
@@ -631,11 +549,26 @@ fn image_generation_call_renders_saved_path() {
             expected_saved_path,
         ],
     );
+    let lines = cell.transcript_hyperlink_lines(/*width*/ 80);
+    let link = &lines.last().unwrap().hyperlinks[0];
+    assert_eq!(
+        link.reader_destination(/*documents*/ true),
+        Some(crate::terminal_hyperlinks::ReaderLink::Document(
+            crate::markdown_render::FileLink {
+                path: saved_path.to_string_lossy().into_owned(),
+                location: None,
+            },
+        )),
+    );
+    assert_eq!(link.reader_destination(/*documents*/ false), None);
 }
 
 fn session_configured_event(model: &str) -> ThreadSessionState {
     ThreadSessionState {
         read_only_history: false,
+        thread_settings_confirmed: true,
+        confirmed_permissions: None,
+        primary_environment_cwd: None,
         daybreak_enabled: false,
         windows_sandbox_host: crate::app::WindowsSandboxHost::Local,
         thread_id: ThreadId::new(),
@@ -649,7 +582,7 @@ fn session_configured_event(model: &str) -> ThreadSessionState {
         approvals_reviewer: codex_protocol::config_types::ApprovalsReviewer::User,
         permission_profile: PermissionProfile::read_only(),
         active_permission_profile: None,
-        cwd: test_path_buf("/tmp/project").abs(),
+        cwd: codex_utils_path_uri::PathUri::parse("file:///tmp/project").unwrap(),
         runtime_workspace_roots: Vec::new(),
         instruction_source_paths: Vec::new(),
         reasoning_effort: None,
@@ -765,17 +698,15 @@ fn final_message_separator_includes_worked_label_after_one_minute() {
 fn ps_output_empty_snapshot() {
     let cell = new_unified_exec_processes_output(Vec::new());
     let rendered = render_lines(&cell.display_lines(/*width*/ 60)).join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[tokio::test]
-async fn session_info_uses_availability_nux_tooltip_override() {
+async fn session_info_availability_nux_tooltip_snapshot() {
     let config = test_config().await;
     let cell = new_session_info(
         &config,
-        &crate::local_settings::LocalSettings::from(&config),
+        &crate::test_support::client_settings(&config),
         "gpt-5",
         "gpt-5",
         &session_configured_event("gpt-5"),
@@ -785,32 +716,7 @@ async fn session_info_uses_availability_nux_tooltip_override() {
     );
 
     let rendered = render_transcript(&cell).join("\n");
-    assert!(rendered.contains("Model just became available"));
-}
-
-#[tokio::test]
-#[cfg_attr(
-    target_os = "windows",
-    ignore = "snapshot path rendering differs on Windows"
-)]
-async fn session_info_availability_nux_tooltip_snapshot() {
-    let mut config = test_config().await;
-    config.cwd = test_path_buf("/tmp/project").abs();
-    let cell = new_session_info(
-        &config,
-        &crate::local_settings::LocalSettings::from(&config),
-        "gpt-5",
-        "gpt-5",
-        &session_configured_event("gpt-5"),
-        /*is_first_event*/ false,
-        Some("Model just became available".to_string()),
-        Some(PlanType::Free),
-    );
-
-    let rendered = render_transcript(&cell).join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[tokio::test]
@@ -818,7 +724,7 @@ async fn session_info_preserves_styled_tooltip_links() {
     let config = test_config().await;
     let cell = new_session_info(
         &config,
-        &crate::local_settings::LocalSettings::from(&config),
+        &crate::test_support::client_settings(&config),
         "gpt-5",
         "gpt-5",
         &session_configured_event("gpt-5"),
@@ -862,15 +768,13 @@ async fn session_info_preserves_styled_tooltip_links() {
             ));
         }
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered.join("\n"));
-    });
+    insta::assert_snapshot!(rendered.join("\n"));
 }
 
 #[tokio::test]
 async fn session_info_first_event_respects_tooltip_preference() {
     let config = test_config().await;
-    let mut local_settings = crate::local_settings::LocalSettings::from(&config);
+    let mut local_settings = crate::test_support::client_settings(&config);
     for show_tooltips in [true, false] {
         local_settings.tui.show_tooltips = show_tooltips;
         let cell = new_session_info(
@@ -893,11 +797,12 @@ async fn session_info_first_event_respects_tooltip_preference() {
 
 #[tokio::test]
 async fn session_info_hides_tooltips_when_disabled() {
-    let mut config = test_config().await;
-    config.show_tooltips = false;
+    let config = test_config().await;
+    let mut local_settings = crate::test_support::client_settings(&config);
+    local_settings.tui.show_tooltips = false;
     let cell = new_session_info(
         &config,
-        &crate::local_settings::LocalSettings::from(&config),
+        &local_settings,
         "gpt-5",
         "gpt-5",
         &session_configured_event("gpt-5"),
@@ -931,9 +836,7 @@ fn ps_output_multiline_snapshot() {
         },
     ]);
     let rendered = render_lines(&cell.display_lines(/*width*/ 40)).join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -943,27 +846,21 @@ fn ps_output_multiline_long_command_snapshot() {
         recent_chunks: Vec::new(),
     }]);
     let rendered = render_lines(&cell.display_lines(/*width*/ 100)).join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
 fn cyber_policy_error_event_snapshot() {
     let cell = new_cyber_policy_error_event(crate::daybreak::Notice::Apply);
     let rendered = render_lines(&cell.display_lines(/*width*/ 80)).join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
 fn cyber_policy_error_event_astra_snapshot() {
     let cell = new_cyber_policy_error_event(crate::daybreak::Notice::Astra);
     let rendered = render_lines(&cell.display_lines(/*width*/ 80)).join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -978,18 +875,14 @@ fn cyber_policy_error_event_available_snapshot() {
     })
     .collect::<Vec<_>>()
     .join("\n\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
 fn safety_access_block_event_snapshot() {
     let cell = new_safety_access_block_event();
     let rendered = render_lines(&cell.display_lines(/*width*/ 80)).join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
     let body = cell.display_lines(u16::MAX)[1].to_string();
     assert_eq!(cell.raw_lines()[1].to_string(), body.trim_start());
 }
@@ -998,9 +891,7 @@ fn safety_access_block_event_snapshot() {
 fn cyber_policy_error_event_narrow_snapshot() {
     let cell = new_cyber_policy_error_event(crate::daybreak::Notice::Apply);
     let rendered = render_lines(&cell.display_lines(/*width*/ 36)).join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -1012,9 +903,7 @@ fn ps_output_long_command_snapshot() {
         recent_chunks: vec!["searching...".to_string()],
     }]);
     let rendered = render_lines(&cell.display_lines(/*width*/ 36)).join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -1024,9 +913,7 @@ fn ps_output_halfwidth_sound_marks_snapshot() {
         recent_chunks: vec!["output ｶﾞﾊﾟｶﾞﾊﾟｶﾞﾊﾟｶﾞﾊﾟｶﾞﾊﾟ".to_string()],
     }]);
     let rendered = render_lines(&cell.display_lines(/*width*/ 24)).join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -1040,9 +927,7 @@ fn ps_output_many_sessions_snapshot() {
             .collect(),
     );
     let rendered = render_lines(&cell.display_lines(/*width*/ 32)).join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -1055,9 +940,7 @@ fn ps_output_chunk_leading_whitespace_snapshot() {
         ],
     }]);
     let rendered = render_lines(&cell.display_lines(/*width*/ 60)).join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -1066,9 +949,7 @@ fn error_event_oversized_input_snapshot() {
         "Message exceeds the maximum length of 1048576 characters (1048577 provided).".to_string(),
     );
     let rendered = render_lines(&cell.display_lines(/*width*/ 120)).join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -1093,119 +974,7 @@ unset it, then restart Codex"
     let cell = new_error_event(error.to_string());
     let rendered = render_lines(&cell.display_lines(/*width*/ 100)).join("\n");
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
-}
-
-#[tokio::test]
-async fn mcp_tools_output_masks_sensitive_values() {
-    let mut config = test_config().await;
-    let mut env = HashMap::new();
-    env.insert("TOKEN".to_string(), "secret".to_string());
-    let stdio_config = stdio_server_config("docs-server", vec![], Some(env), vec!["APP_TOKEN"]);
-    let mut servers = config.mcp_servers.get().clone();
-    servers.insert("docs".to_string(), stdio_config);
-
-    let mut headers = HashMap::new();
-    headers.insert("Authorization".to_string(), "Bearer secret".to_string());
-    let mut env_headers = HashMap::new();
-    env_headers.insert("X-API-Key".to_string(), "API_KEY_ENV".to_string());
-    let http_config = streamable_http_server_config(
-        "https://example.com/mcp",
-        Some("MCP_TOKEN"),
-        Some(headers),
-        Some(env_headers),
-    );
-    servers.insert("http".to_string(), http_config);
-    config
-        .mcp_servers
-        .set(servers)
-        .expect("test mcp servers should accept any configuration");
-
-    let mut tools: HashMap<String, Tool> = HashMap::new();
-    tools.insert(
-        "mcp__docs__list".to_string(),
-        Tool {
-            description: None,
-            name: "list".to_string(),
-            title: None,
-            input_schema: serde_json::json!({"type": "object", "properties": {}}),
-            output_schema: None,
-            annotations: None,
-            icons: None,
-            meta: None,
-        },
-    );
-    tools.insert(
-        "mcp__http__ping".to_string(),
-        Tool {
-            description: None,
-            name: "ping".to_string(),
-            title: None,
-            input_schema: serde_json::json!({"type": "object", "properties": {}}),
-            output_schema: None,
-            annotations: None,
-            icons: None,
-            meta: None,
-        },
-    );
-
-    let auth_statuses: HashMap<String, McpAuthStatus> = HashMap::new();
-    let cell = new_mcp_tools_output(
-        &config,
-        tools,
-        HashMap::new(),
-        HashMap::new(),
-        &auth_statuses,
-    );
-    let rendered = render_lines(&cell.display_lines(/*width*/ 120)).join("\n");
-
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
-}
-
-#[tokio::test]
-async fn mcp_tools_output_lists_tools_for_hyphenated_server_names() {
-    let mut config = test_config().await;
-    let mut servers = config.mcp_servers.get().clone();
-    servers.insert(
-        "some-server".to_string(),
-        stdio_server_config("docs-server", vec!["--stdio"], /*env*/ None, vec![]),
-    );
-    config
-        .mcp_servers
-        .set(servers)
-        .expect("test mcp servers should accept any configuration");
-
-    let tools = HashMap::from([(
-        "mcp__some_server__lookup".to_string(),
-        Tool {
-            description: None,
-            name: "lookup".to_string(),
-            title: None,
-            input_schema: serde_json::json!({"type": "object", "properties": {}}),
-            output_schema: None,
-            annotations: None,
-            icons: None,
-            meta: None,
-        },
-    )]);
-
-    let auth_statuses: HashMap<String, McpAuthStatus> = HashMap::new();
-    let cell = new_mcp_tools_output(
-        &config,
-        tools,
-        HashMap::new(),
-        HashMap::new(),
-        &auth_statuses,
-    );
-    let rendered = render_lines(&cell.display_lines(/*width*/ 120)).join("\n");
-
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -1242,9 +1011,7 @@ fn mcp_tools_output_from_statuses_renders_status_only_servers() {
         new_mcp_tools_output_from_statuses(&statuses, McpServerStatusDetail::ToolsAndAuthOnly);
     let rendered = render_lines(&cell.display_lines(/*width*/ 120)).join("\n");
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -1297,9 +1064,7 @@ fn mcp_tools_output_from_statuses_renders_verbose_inventory() {
     let cell = new_mcp_tools_output_from_statuses(&statuses, McpServerStatusDetail::Full);
     let rendered = render_lines(&cell.display_lines(/*width*/ 120)).join("\n");
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -1451,9 +1216,7 @@ fn web_search_history_cell_snapshot() {
     );
     let rendered = render_lines(&cell.display_lines(/*width*/ 64)).join("\n");
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -1462,9 +1225,7 @@ fn standalone_unix_update_available_history_cell_snapshot() {
         UpdateAvailableHistoryCell::new("9.9.9".to_string(), Some(UpdateAction::StandaloneUnix));
     let rendered = render_lines(&cell.display_lines(/*width*/ 110)).join("\n");
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -1473,9 +1234,7 @@ fn standalone_windows_update_available_history_cell_snapshot() {
         UpdateAvailableHistoryCell::new("9.9.9".to_string(), Some(UpdateAction::StandaloneWindows));
     let rendered = render_lines(&cell.display_lines(/*width*/ 110)).join("\n");
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -1484,9 +1243,7 @@ fn pnpm_update_available_history_cell_snapshot() {
         UpdateAvailableHistoryCell::new("9.9.9".to_string(), Some(UpdateAction::PnpmGlobalLatest));
     let rendered = render_lines(&cell.display_lines(/*width*/ 110)).join("\n");
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -1494,9 +1251,7 @@ fn web_search_history_cell_without_detail_snapshot() {
     let cell = new_web_search_call("call-1".to_string(), String::new(), WebSearchAction::Other);
     let rendered = render_lines(&cell.display_lines(/*width*/ 64)).join("\n");
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -1550,9 +1305,7 @@ fn web_search_history_cell_transcript_snapshot() {
     );
     let rendered = render_lines(&cell.transcript_lines(/*width*/ 64)).join("\n");
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -1574,9 +1327,7 @@ fn active_mcp_tool_call_snapshot() {
     );
     let rendered = render_lines(&cell.display_lines(/*width*/ 80)).join("\n");
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -1675,9 +1426,7 @@ fn mcp_inventory_loading_snapshot() {
     let cell = new_mcp_inventory_loading(/*animations_enabled*/ true);
     let rendered = render_lines(&cell.display_lines(/*width*/ 80)).join("\n");
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -1726,9 +1475,7 @@ fn completed_mcp_tool_call_success_snapshot() {
 
     let rendered = render_lines(&cell.display_lines(/*width*/ 80)).join("\n");
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -1760,9 +1507,7 @@ fn completed_mcp_tool_call_image_after_text_snapshot() {
     cell.complete(Duration::from_millis(25), Ok(result));
 
     let rendered = render_lines(&cell.display_lines(/*width*/ 80)).join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -1792,9 +1537,7 @@ fn completed_mcp_tool_call_accepts_data_url_image_blocks() {
     cell.complete(Duration::from_millis(25), Ok(result));
 
     let rendered = render_lines(&cell.display_lines(/*width*/ 80)).join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -1823,9 +1566,7 @@ fn completed_mcp_tool_call_multiple_image_blocks_snapshot() {
     cell.complete(Duration::from_millis(25), Ok(result));
 
     let rendered = render_lines(&cell.display_lines(/*width*/ 80)).join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -1849,9 +1590,7 @@ fn completed_mcp_tool_call_error_snapshot() {
 
     let rendered = render_lines(&cell.display_lines(/*width*/ 80)).join("\n");
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -1892,9 +1631,7 @@ fn completed_mcp_tool_call_multiple_outputs_snapshot() {
 
     let rendered = render_lines(&cell.display_lines(/*width*/ 48)).join("\n");
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -1927,9 +1664,7 @@ fn completed_mcp_tool_call_wrapped_outputs_snapshot() {
 
     let rendered = render_lines(&cell.display_lines(/*width*/ 40)).join("\n");
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -1963,9 +1698,7 @@ fn completed_mcp_tool_call_multiple_outputs_inline_snapshot() {
 
     let rendered = render_lines(&cell.display_lines(/*width*/ 120)).join("\n");
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -1983,9 +1716,7 @@ fn session_header_clamps_to_narrow_width() {
     let widths = lines.iter().map(line_width).collect::<Vec<_>>();
 
     assert!(widths.iter().all(|width| *width <= usize::from(WIDTH)));
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(render_lines(&lines).join("\n"));
-    });
+    insta::assert_snapshot!(render_lines(&lines).join("\n"));
 }
 
 #[test]
@@ -2003,9 +1734,7 @@ fn session_header_indicates_yolo_mode() {
     .with_yolo_mode(/*yolo_mode*/ true);
 
     let rendered = render_lines(&cell.display_lines(/*width*/ 80)).join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -2023,9 +1752,7 @@ fn session_header_truncates_halfwidth_directory() {
     let mut buf = Buffer::empty(area);
     cell.render(area, &mut buf);
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("session_header_halfwidth_directory", format!("{buf:?}"));
-    });
+    insta::assert_snapshot!("session_header_halfwidth_directory", format!("{buf:?}"));
 }
 
 #[test]
@@ -2115,9 +1842,7 @@ fn coalesces_sequential_reads_within_one_call() {
 
     let lines = cell.display_lines(/*width*/ 80);
     let rendered = render_lines(&lines).join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -2170,9 +1895,7 @@ fn coalesces_reads_across_multiple_calls() {
 
     let lines = cell.display_lines(/*width*/ 80);
     let rendered = render_lines(&lines).join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -2209,9 +1932,7 @@ fn coalesced_reads_dedupe_names() {
     cell.complete_call("c1", CommandOutput::default(), Duration::from_millis(1));
     let lines = cell.display_lines(/*width*/ 80);
     let rendered = render_lines(&lines).join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -2239,9 +1960,7 @@ fn multiline_command_wraps_with_extra_indent_on_subsequent_lines() {
     let width: u16 = 28;
     let lines = cell.display_lines(width);
     let rendered = render_lines(&lines).join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -2264,9 +1983,7 @@ fn single_line_command_compact_when_fits() {
     // Wide enough that it fits inline
     let lines = cell.display_lines(/*width*/ 80);
     let rendered = render_lines(&lines).join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -2289,9 +2006,7 @@ fn single_line_command_wraps_with_four_space_continuation() {
     cell.complete_call(&call_id, CommandOutput::default(), Duration::from_millis(1));
     let lines = cell.display_lines(/*width*/ 24);
     let rendered = render_lines(&lines).join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -2315,9 +2030,7 @@ fn single_line_command_over_highlight_limit_uses_plain_text_fallback() {
 
     let rendered = render_lines(&cell.display_lines(/*width*/ 24)).join("\n");
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -2340,9 +2053,7 @@ fn multiline_command_without_wrap_uses_branch_then_eight_spaces() {
     cell.complete_call(&call_id, CommandOutput::default(), Duration::from_millis(1));
     let lines = cell.display_lines(/*width*/ 80);
     let rendered = render_lines(&lines).join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -2366,9 +2077,7 @@ fn multiline_command_both_lines_wrap_with_correct_prefixes() {
     cell.complete_call(&call_id, CommandOutput::default(), Duration::from_millis(1));
     let lines = cell.display_lines(/*width*/ 28);
     let rendered = render_lines(&lines).join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -2410,9 +2119,7 @@ fn stderr_tail_more_than_five_lines_snapshot() {
         })
         .collect::<Vec<_>>()
         .join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -2458,9 +2165,7 @@ fn ran_cell_multiline_with_stderr_snapshot() {
         })
         .collect::<Vec<_>>()
         .join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 #[test]
 fn user_history_cell_wraps_and_prefixes_each_line_snapshot() {
@@ -2479,9 +2184,7 @@ fn user_history_cell_wraps_and_prefixes_each_line_snapshot() {
     let rendered = render_lines(&lines).join("\n");
 
     assert_eq!(render_lines(&cell.raw_lines()), ["_count_rows"]);
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -2534,12 +2237,10 @@ fn user_history_cell_wraps_long_urls_inside_the_message_gutter() {
         "each wrapped URL fragment must preserve the complete clickable destination"
     );
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    insta::assert_snapshot!(
         "user_history_cell_wraps_long_urls_inside_the_message_gutter",
         render_lines(&cell.display_lines(width)).join("\n")
     );
-    });
 }
 
 #[test]
@@ -2556,9 +2257,7 @@ fn user_history_cell_renders_remote_image_urls() {
 
     assert!(rendered.contains("[Image #1]"));
     assert!(rendered.contains("describe these"));
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -2598,9 +2297,7 @@ fn user_image_labels_follow_the_painted_prompt_surface() {
             },
         );
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(snapshots.join("\n"));
-    });
+    insta::assert_snapshot!(snapshots.join("\n"));
 }
 
 #[test]
@@ -2623,12 +2320,10 @@ fn user_history_cell_summarizes_inline_data_urls() {
         (0..placeholder.len()).into(),
         Some(placeholder.to_string()),
     )];
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    insta::assert_snapshot!(
         "portable_image_raw_output",
         render_lines(&cell.raw_lines()).join("\n")
     );
-    });
 }
 
 #[test]
@@ -2648,9 +2343,7 @@ fn user_history_cell_numbers_multiple_remote_images() {
 
     assert!(rendered.contains("[Image #1]"));
     assert!(rendered.contains("[Image #2]"));
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -2816,9 +2509,7 @@ fn plan_update_with_note_and_wrapping_snapshot() {
         "Compact\n{compact}\n\nFull\n{}",
         render_lines(&lines).join("\n")
     );
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -2840,9 +2531,7 @@ fn plan_update_without_note_snapshot() {
     let cell = new_plan_update(update);
     let lines = cell.display_lines(/*width*/ 40);
     let rendered = render_lines(&lines).join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rendered);
-    });
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]
@@ -3145,9 +2834,7 @@ fn legacy_zsh_migration_notice_snapshot() {
         .next()
         .expect("migration notice");
     let cell = new_deprecation_notice(usage.summary.clone(), usage.details.clone());
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(render_lines(&cell.transcript_lines(/*width*/ 80)).join("\n"));
-    });
+    insta::assert_snapshot!(render_lines(&cell.transcript_lines(/*width*/ 80)).join("\n"));
 }
 
 #[test]
@@ -3207,9 +2894,7 @@ fn streamed_agent_list_paragraph_preserves_item_indent_when_wrapped() {
             .all(|line| line.starts_with("     ")),
         "expected all wrapped paragraph rows to retain the assistant gutter and list indent: {lines:?}",
     );
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(lines.join("\n"));
-    });
+    insta::assert_snapshot!(lines.join("\n"));
 }
 
 #[test]

@@ -17,6 +17,7 @@ use codex_login::ExternalAuthRefreshContext;
 use codex_login::TokenData;
 use codex_protocol::auth::AuthMode;
 use codex_protocol::error::CodexErr;
+use codex_protocol::openai_models::DaybreakAvailability;
 use codex_protocol::openai_models::ModelAccessPrograms;
 use codex_protocol::openai_models::ModelOrigin;
 use codex_protocol::openai_models::ModelsResponse;
@@ -373,10 +374,8 @@ async fn file_cache_implements_models_cache_contract() {
         client_version: Some(client_version.clone()),
         models: vec![ModelInfo {
             available_access_programs: Some(ModelAccessPrograms {
-                cyber: vec![
-                    CyberAccessProgram::Standard,
-                    CyberAccessProgram::DaybreakBlue,
-                ],
+                daybreak_availability: DaybreakAvailability::EnrollmentRequired,
+                cyber: vec![CyberAccessProgram::Standard],
             }),
             ..remote_model("file-cached", "File Cached", /*priority*/ 0)
         }],
@@ -591,9 +590,16 @@ async fn initialization_retains_loaded_catalogs_including_empty_responses() {
         vec![remote_model("remote", "Remote", /*priority*/ 0)],
     ] {
         let endpoint = TestModelsEndpoint::new(vec![models.clone()]);
-        let manager =
-            OpenAiModelsManager::new_without_cache(endpoint.clone(), /*auth_manager*/ None)
-                .with_provider_catalog();
+        let manager = OpenAiModelsManager::with_settings(
+            ModelCatalogSettings {
+                skip_bundled_seed: true,
+                ..Default::default()
+            },
+            endpoint.clone(),
+            /*auth_manager*/ None,
+        );
+        assert!(manager.remote_models.read().await.entry.models.is_empty());
+        let manager = manager.with_provider_catalog();
         manager
             .ensure_initialized(DEFAULT_HTTP_CLIENT_FACTORY)
             .await;
@@ -1417,6 +1423,7 @@ async fn online_refresh_updates_access_programs_with_unchanged_etag() {
     let codex_home = tempdir().expect("temp dir");
     let granted_model = ModelInfo {
         available_access_programs: Some(ModelAccessPrograms {
+            daybreak_availability: Default::default(),
             cyber: vec![
                 CyberAccessProgram::Standard,
                 CyberAccessProgram::DaybreakBlue,
@@ -1425,7 +1432,10 @@ async fn online_refresh_updates_access_programs_with_unchanged_etag() {
         ..remote_model("access-programs", "Access Programs", /*priority*/ 0)
     };
     let revoked_model = ModelInfo {
-        available_access_programs: Some(ModelAccessPrograms { cyber: Vec::new() }),
+        available_access_programs: Some(ModelAccessPrograms {
+            cyber: Vec::new(),
+            daybreak_availability: Default::default(),
+        }),
         ..granted_model.clone()
     };
     let responses = vec![vec![granted_model.clone()], vec![revoked_model.clone()]];
@@ -1928,38 +1938,4 @@ fn bundled_models_json_roundtrips() {
         !response.models.is_empty(),
         "bundled models.json should contain at least one model"
     );
-}
-
-// AiDiy: offline defaults must not silently select the previous generation.
-#[test]
-fn aidiy_offline_defaults_use_current_models_without_invented_capabilities() {
-    let models = super::load_remote_models_from_file().expect("offline catalog");
-    let current = models
-        .iter()
-        .filter(|model| matches!(model.slug.as_str(), "gpt-6.2-sol" | "gpt-6.2-astra"))
-        .collect::<Vec<_>>();
-    assert_eq!(current.len(), 2);
-    for model in current {
-        assert_eq!(model.visibility, ModelVisibility::List);
-        let generic = crate::model_info::model_info_from_slug(&model.slug);
-        assert_eq!(model.context_window, generic.context_window);
-        assert_eq!(
-            model.supported_reasoning_levels,
-            generic.supported_reasoning_levels
-        );
-        assert!(model.service_tiers.is_empty());
-        assert!(model.available_access_programs.is_none());
-    }
-    let first = models.iter().min_by_key(|model| model.priority).unwrap();
-    assert_eq!(first.slug, "gpt-6.2-sol");
-    for legacy in ["gpt-6-astra", "gpt-6.1-sol"] {
-        assert!(models.iter().any(|model| model.slug == legacy));
-        assert!(
-            crate::bundled_models_response()
-                .unwrap()
-                .models
-                .iter()
-                .any(|model| model.slug == legacy)
-        );
-    }
 }

@@ -1,6 +1,5 @@
 //! Tab display and source-coordinate regressions for owned transcript rows.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::TextLayout;
 use crate::terminal_hyperlinks::HyperlinkLine;
 use crate::terminal_hyperlinks::prefix_hyperlink_lines;
@@ -36,9 +35,18 @@ fn styled_tabs_use_row_stops_including_the_gutter() {
     );
     assert_eq!(
         (
-            layout.link_at(/*row*/ 0, /*column*/ 16).as_deref(),
-            layout.link_at(/*row*/ 0, /*column*/ 24).as_deref(),
-            layout.link_at(/*row*/ 0, /*column*/ 13).as_deref()
+            layout
+                .reader_link_at(/*row*/ 0, /*column*/ 16, /*documents*/ false)
+                .map(crate::terminal_hyperlinks::ReaderLink::into_destination)
+                .as_deref(),
+            layout
+                .reader_link_at(/*row*/ 0, /*column*/ 24, /*documents*/ false)
+                .map(crate::terminal_hyperlinks::ReaderLink::into_destination)
+                .as_deref(),
+            layout
+                .reader_link_at(/*row*/ 0, /*column*/ 13, /*documents*/ false)
+                .map(crate::terminal_hyperlinks::ReaderLink::into_destination)
+                .as_deref()
         ),
         (
             Some("https://example.com/one"),
@@ -63,9 +71,7 @@ fn styled_tabs_use_row_stops_including_the_gutter() {
         vec![13, 14, 15],
     );
     assert_eq!(&layout.text()[6..7], "\t");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("styled_tab_stops_and_selection", format!("{buffer:?}"));
-    });
+    insta::assert_snapshot!("styled_tab_stops_and_selection", format!("{buffer:?}"));
 }
 
 #[test]
@@ -90,7 +96,10 @@ fn tab_stops_restart_after_wrapping_and_resize_preserves_source_and_links() {
         [(1, 3), (1, 8), (2, 2)],
     );
     assert_eq!(
-        layout.link_at(/*row*/ 1, /*column*/ 8).as_deref(),
+        layout
+            .reader_link_at(/*row*/ 1, /*column*/ 8, /*documents*/ false)
+            .map(crate::terminal_hyperlinks::ReaderLink::into_destination)
+            .as_deref(),
         Some("https://example.com/x")
     );
     let wide = layout.rewrap(/*width*/ 40);
@@ -166,7 +175,5 @@ fn hard_wrapped_tabs_keep_source_characters_and_actual_row_stops() {
     );
     let mut buffer = Buffer::empty(area);
     layout.render(area, &mut buffer, /*start_row*/ 0);
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("hard_wrapped_tabs", format!("{buffer:?}"));
-    });
+    insta::assert_snapshot!("hard_wrapped_tabs", format!("{buffer:?}"));
 }

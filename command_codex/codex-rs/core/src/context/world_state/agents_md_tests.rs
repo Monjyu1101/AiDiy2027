@@ -1,10 +1,9 @@
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::super::PreviousSectionState;
 use super::super::test_support::render_section_cases;
 use super::*;
 
 #[test]
-fn agents_md_snapshots() {
+fn snapshots() {
     use PreviousSectionState::Absent;
     use PreviousSectionState::Known;
     use PreviousSectionState::Unknown;
@@ -17,8 +16,7 @@ fn agents_md_snapshots() {
     let new = LoadedAgentsMd::from_text_for_testing("new instructions");
     let new = AgentsMdState::new(Some(&new));
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(render_section_cases(&[
+    insta::assert_snapshot!(render_section_cases(&[
         (Absent, Absent),
         (Absent, Known(&empty)),
         (Absent, Known(&project_formatter)),
@@ -28,5 +26,4 @@ fn agents_md_snapshots() {
         (Unknown, Known(&new)),
         (Unknown, Known(&empty)),
     ]));
-    });
 }

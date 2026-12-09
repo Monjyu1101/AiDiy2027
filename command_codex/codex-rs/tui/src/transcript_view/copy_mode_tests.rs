@@ -1,6 +1,5 @@
 //! Covers transcript copy navigation, rendering, and original-source clipboard payloads.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
 use crate::clipboard_copy::CopyStatus;
 use crate::transcript_view::tests::render;
@@ -263,9 +262,7 @@ fn copy_highlight_fills_a_block_across_blank_and_wrapped_rows() {
         snapshots.push(rows.join("\n"));
         assert_eq!(payload(&mut view, &cells), "longer line\n\nx\n");
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(snapshots.join("\n---\n"));
-    });
+    insta::assert_snapshot!(snapshots.join("\n---\n"));
 }
 
 #[test]
@@ -305,9 +302,7 @@ fn whole_user_turn_highlight_includes_bottom_padding() {
         snapshots.push(rows.join("\n"));
         assert_eq!(payload(&mut view, &cells), message);
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(snapshots.join("\n---\n"));
-    });
+    insta::assert_snapshot!(snapshots.join("\n---\n"));
 }
 
 #[test]
@@ -326,7 +321,8 @@ fn rendered_mermaid_copies_source() {
 
 #[test]
 fn copy_source_survives_raw_rich_rendering_and_whitespace_normalization() {
-    let source = "Before\r\n\r\n```sh\r\necho x  \r\n  \r\n```\r\n\r\n> **quote**\r\n";
+    let source =
+        "Before\r\n\r\n    echo x\r\n\r\n```sh\r\necho x  \r\n  \r\n```\r\n\r\n> **quote**\r\n";
     let displayed = crate::git_action_directives::parse_assistant_markdown(source, Path::new("/"))
         .visible_markdown;
     for mode in [
@@ -533,7 +529,8 @@ fn copying_a_disabled_fenced_table_uses_the_original_body() {
         ..original
     });
     let body = "| Name | Value |\r\n|---|---|\r\n| alpha | beta |  \r\n";
-    let message = format!("Intro\r\n\r\n```md\r\n{body}```\r\n\r\n```sh\r\necho done\r\n```\r\n");
+    let bare = "| Name | Value |\n|---|---|\n| alpha | beta |";
+    let message = format!("{bare}\n\n```md\r\n{body}```\r\n\r\n```sh\r\necho done\r\n```\r\n");
     let cells: Vec<Arc<dyn HistoryCell>> = vec![Arc::new(crate::history_cell::new_user_prompt(
         message.clone(),
         Vec::new(),
@@ -541,12 +538,14 @@ fn copying_a_disabled_fenced_table_uses_the_original_body() {
         Vec::new(),
     ))];
     let mut view = TranscriptView::default();
-    let buffer = render(&mut view, &cells, /*width*/ 50, /*height*/ 12);
+    let buffer = render(&mut view, &cells, /*width*/ 50, /*height*/ 18);
     assert!(text(&buffer).contains("```md"));
     view.begin_copy_mode(&cells, /*guard*/ None);
     assert_eq!(payload(&mut view, &cells), "echo done\r\n");
     view.move_copy_target(&cells, KeyCode::Up);
     assert_eq!(payload(&mut view, &cells), body);
+    view.move_copy_target(&cells, KeyCode::Up);
+    assert_eq!(payload(&mut view, &cells), bare);
     view.move_copy_target(&cells, KeyCode::Up);
     assert_eq!(payload(&mut view, &cells), message.replace('\r', ""));
     preferences::init(original);
@@ -675,9 +674,7 @@ fn rendered_fenced_table_has_a_block_highlight() {
         })
         .collect::<Vec<_>>()
         .join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(rows);
-    });
+    insta::assert_snapshot!(rows);
 }
 
 #[test]
@@ -721,9 +718,7 @@ fn copy_navigation_leaves_context_and_preserves_the_center_band() {
         );
     }
     let buffer = render(&mut view, &cells, /*width*/ 50, /*height*/ 10);
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(text(&buffer));
-    });
+    insta::assert_snapshot!(text(&buffer));
 }
 
 #[test]
@@ -774,9 +769,7 @@ fn copy_resize_keeps_whole_user_padding_inside_context() {
         rows[0] > 0 && *rows.last().unwrap() < 9,
         "selected rows: {rows:?}"
     );
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(text(&buffer));
-    });
+    insta::assert_snapshot!(text(&buffer));
 }
 
 #[test]

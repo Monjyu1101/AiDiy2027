@@ -5,7 +5,6 @@
 //! groups checks by concern, colors only status/actionable tokens, and redacts
 //! sensitive detail lines before showing them in detailed output.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 mod detail;
 
 use std::fmt::Write as _;
@@ -1488,12 +1487,10 @@ Background Server
             ];
             assert_eq!(desktop_update_note(update).unwrap().summary, expected);
         }
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            insta::assert_snapshot!(
+        insta::assert_snapshot!(
             "doctor_human_report_environment_rows",
             render_human_report(&report, detailed_no_color_unicode_options())
         );
-        });
     }
 
     #[test]
@@ -1899,22 +1896,13 @@ Run codex doctor without --summary for detailed diagnostics.
                 ("sk-proj-SYNTHETIC_CREDENTIAL", "<redacted>"),
                 ("ghp_SYNTHETIC_CREDENTIAL", "<redacted>"),
                 ("github_pat_SYNTHETIC_CREDENTIAL", "<redacted>"),
+                ("AKIAABCDEFGHIJKLMNOP", "<redacted>"),
+                ("ASIAABCDEFGHIJKLMNOP", "<redacted>"),
                 ("eyJhbGciOiJIUzI1NiJ9.synthetic.signature", "<redacted>"),
             ] {
                 assert_eq!(
                     redact_detail(&format!("demo-server: {prefix} {variable} is not set")),
                     format!("demo-server: {prefix} {expected} is not set")
-                );
-            }
-        }
-        // AiDiy: build non-authentic AWS-shaped fixtures only at test runtime.
-        // Do not commit complete credential-shaped literals from upstream fixtures.
-        for key_prefix in ["AKIA", "ASIA"] {
-            let variable = format!("{key_prefix}{}", "X".repeat(16));
-            for prefix in ["env var", "bearer token env var", "header env var"] {
-                assert_eq!(
-                    redact_detail(&format!("demo-server: {prefix} {variable} is not set")),
-                    format!("demo-server: {prefix} <redacted> is not set")
                 );
             }
         }
@@ -1958,12 +1946,10 @@ Run codex doctor without --summary for detailed diagnostics.
             checks: vec![check],
             ..sample_report()
         };
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            insta::assert_snapshot!(
+        insta::assert_snapshot!(
             "missing_env_diagnostics",
             render_human_report(&report, detailed_all_no_color_unicode_options())
         );
-        });
     }
 
     #[test]
@@ -2026,8 +2012,6 @@ Run codex doctor without --summary for detailed diagnostics.
         } else {
             "copyable_items_color"
         };
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            insta::assert_snapshot!(snapshot_name, rendered.replace('\u{1b}', "<ESC>"));
-        });
+        insta::assert_snapshot!(snapshot_name, rendered.replace('\u{1b}', "<ESC>"));
     }
 }

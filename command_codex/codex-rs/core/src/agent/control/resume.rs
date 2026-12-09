@@ -26,7 +26,11 @@ impl LocalAgentControl {
         child_id: ThreadId,
     ) -> CodexResult<LoadedSuspendedAgent> {
         let root_id = root.startup_metadata().thread_id;
-        if child_id == root_id || root.multi_agent_version() != Some(MultiAgentVersion::V2) {
+        if child_id == root_id
+            || !root
+                .multi_agent_version()
+                .is_some_and(MultiAgentVersion::uses_v2_runtime)
+        {
             return Err(CodexErr::InvalidRequest(
                 "expected a named V2 descendant".to_owned(),
             ));
@@ -82,8 +86,9 @@ impl LocalAgentControl {
             // stores without a graph, using the same identity restoration path.
             self.restore_agent_identities(&config, &state, vec![id])
                 .await;
+            let config = config.as_ref().clone();
             let pin = self
-                .ensure_v2_agent_loaded(config.as_ref().clone(), id, Some(thread))
+                .ensure_v2_agent_loaded(config, id, Some(thread))
                 .await?;
             thread = state.get_thread(id).await?;
             // Allow an idle ancestor to give up its slot while its child reloads at capacity.

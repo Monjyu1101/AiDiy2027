@@ -1,4 +1,3 @@
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::super::PreviousSectionState;
 use super::super::test_support::render_section_cases;
 use super::*;
@@ -17,7 +16,7 @@ use codex_protocol_test_support::ContentItemTestExt;
 use pretty_assertions::assert_eq;
 
 #[test]
-fn collaboration_mode_snapshots() {
+fn snapshots() {
     use PreviousSectionState::Absent;
     use PreviousSectionState::Known;
     use PreviousSectionState::Unknown;
@@ -27,8 +26,7 @@ fn collaboration_mode_snapshots() {
     let new_default = collaboration_mode_state(ModeKind::Default, "new instructions");
     let plan = collaboration_mode_state(ModeKind::Plan, "make a plan");
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(render_section_cases(&[
+    insta::assert_snapshot!(render_section_cases(&[
         (Absent, Absent),
         (Absent, Known(&default)),
         (Known(&default), Known(&default)),
@@ -36,7 +34,6 @@ fn collaboration_mode_snapshots() {
         (Known(&default), Known(&plan)),
         (Unknown, Known(&default)),
     ]));
-    });
 }
 
 #[test]
@@ -51,7 +48,8 @@ fn instruction_updates_are_applied_once_in_retained_history() {
     for instructions in [Some("old instructions"), Some("new instructions"), None] {
         let mut world_state = WorldState::default();
         world_state.add_section(CollaborationModeState::from_collaboration_mode(
-            &collaboration_mode(ModeKind::Default, instructions),
+            Some(ModeKind::Default),
+            &settings(instructions),
             ResolvedModelMessages::bundled().collaboration_modes(),
             /*update_plan_enabled*/ true,
             /*custom_model_catalog*/ false,
@@ -95,8 +93,9 @@ fn catalog_collaboration_messages_select_mode_variant() {
         let mut model = model_info_from_slug("test-model");
         model.model_messages = Some(ModelMessages {
             collaboration_modes: Some(CollaborationModeMessages {
-                default: Some(default.to_string()),
-                plan: Some(plan.to_string()),
+                initial: None,
+                default: Some(default.into()),
+                plan: Some(plan.into()),
             }),
             ..Default::default()
         });
@@ -104,7 +103,8 @@ fn catalog_collaboration_messages_select_mode_variant() {
 
         for (mode, expected) in [(ModeKind::Default, default), (ModeKind::Plan, plan)] {
             let state = CollaborationModeState::from_collaboration_mode(
-                &collaboration_mode(mode, Some("legacy instructions")),
+                Some(mode),
+                &settings(Some("legacy instructions")),
                 messages,
                 /*update_plan_enabled*/ true,
                 /*custom_model_catalog*/ false,
@@ -122,7 +122,8 @@ fn empty_catalog_collaboration_message_suppresses_legacy_instructions() {
         ..ResolvedModelMessages::bundled().collaboration_modes()
     };
     let state = CollaborationModeState::from_collaboration_mode(
-        &collaboration_mode(ModeKind::Plan, Some("legacy plan instructions")),
+        Some(ModeKind::Plan),
+        &settings(Some("legacy plan instructions")),
         messages,
         /*update_plan_enabled*/ true,
         /*custom_model_catalog*/ false,
@@ -147,7 +148,8 @@ fn missing_catalog_collaboration_message_uses_legacy_instructions() {
     };
     for instructions in [Some("legacy plan instructions"), Some(""), None] {
         let state = CollaborationModeState::from_collaboration_mode(
-            &collaboration_mode(ModeKind::Plan, instructions),
+            Some(ModeKind::Plan),
+            &settings(instructions),
             messages,
             /*update_plan_enabled*/ true,
             /*custom_model_catalog*/ false,
@@ -171,7 +173,8 @@ fn legacy_collaboration_mode_snapshots_refresh_catalog_messages_once() {
                 ..ResolvedModelMessages::bundled().collaboration_modes()
             };
             let state = CollaborationModeState::from_collaboration_mode(
-                &collaboration_mode(ModeKind::Default, Some("stale legacy instructions")),
+                Some(ModeKind::Default),
+                &settings(Some("stale legacy instructions")),
                 messages,
                 /*update_plan_enabled*/ true,
                 /*custom_model_catalog*/ false,
@@ -203,20 +206,18 @@ fn legacy_collaboration_mode_snapshots_refresh_catalog_messages_once() {
     }
 }
 
-fn collaboration_mode(mode: ModeKind, instructions: Option<&str>) -> CollaborationMode {
-    CollaborationMode {
-        mode,
-        settings: Settings {
-            model: "test-model".to_string(),
-            reasoning_effort: None,
-            developer_instructions: instructions.map(str::to_string),
-        },
+fn settings(instructions: Option<&str>) -> Settings {
+    Settings {
+        model: "test-model".to_string(),
+        reasoning_effort: None,
+        developer_instructions: instructions.map(str::to_string),
     }
 }
 
 fn collaboration_mode_state(mode: ModeKind, instructions: &str) -> CollaborationModeState {
     CollaborationModeState::from_collaboration_mode(
-        &collaboration_mode(mode, Some(instructions)),
+        Some(mode),
+        &settings(Some(instructions)),
         ResolvedModelMessages::bundled().collaboration_modes(),
         /*update_plan_enabled*/ true,
         /*custom_model_catalog*/ false,

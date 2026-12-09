@@ -1,5 +1,4 @@
 //! Exercise question drafts, selection, and the constrained terminal viewport.
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
 use crate::render::renderable::Renderable;
 use crossterm::event::KeyCode;
@@ -138,9 +137,7 @@ fn long_prompt_keeps_the_active_input_visible() {
     let buffer = render_editor(&editor, /*width*/ 40, /*height*/ 8);
     let text = buffer_text(&buffer);
     assert!(text.contains("visible answer"));
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("long_prompt_active_input", text);
-    });
+    insta::assert_snapshot!("long_prompt_active_input", text);
 }
 
 #[test]
@@ -171,12 +168,10 @@ fn wrapped_question_url_keeps_its_complete_destination() {
             .collect::<String>();
         if height == full_height {
             assert_eq!(linked_text, url);
-            insta::with_settings!({prepend_module_to_snapshot => false}, {
-                insta::assert_snapshot!(
+            insta::assert_snapshot!(
                 "question_wrapped_url",
                 crate::terminal_hyperlinks::strip_osc8(&buffer_text(&buffer))
             );
-            });
         } else {
             assert!(!linked_text.is_empty());
             assert!(url.starts_with(&linked_text));
@@ -230,9 +225,7 @@ fn markdown_question_preserves_formatting_and_link_destinations() {
         }
     }
     assert_eq!(rendered[0], rendered[1]);
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("question_multiline", rendered[0]);
-    });
+    insta::assert_snapshot!("question_multiline", rendered[0]);
 }
 
 #[test]
@@ -265,9 +258,7 @@ fn selected_other_renders_as_a_dim_placeholder() {
     for offset in 0..5 {
         assert_eq!(buffer[(input.x + offset, input.y)].modifier, Modifier::DIM);
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("selected_other_placeholder", buffer_text(&buffer));
-    });
+    insta::assert_snapshot!("selected_other_placeholder", buffer_text(&buffer));
     editor.state.pending[1].question.title = "Second".into();
     render_editor(&editor, /*width*/ 50, /*height*/ 10);
     editor.set_vim_enabled(/*enabled*/ true);
@@ -284,6 +275,17 @@ fn selected_other_renders_as_a_dim_placeholder() {
         editor.handle_key_event(KeyEvent::from(KeyCode::Char('u')));
     }
     assert_eq!(editor.composer.current_text(), "");
+}
+
+fn page_to(editor: &mut AsyncQuestions, buffer: &mut Buffer, end: &str) {
+    for _ in 0..12 {
+        if buffer_text(buffer).contains(end) {
+            return;
+        }
+        editor.handle_key_event(KeyCode::PageDown.into());
+        editor.render(buffer.area, buffer);
+    }
+    panic!("paging did not reveal {end}");
 }
 
 fn buffer_text(buffer: &ratatui::buffer::Buffer) -> String {
@@ -322,7 +324,7 @@ fn question_choice_remaps_paging_and_inline_feedback() {
     assert_eq!(editor.selected_option_index(), Some(1));
     let mut buffer = render_editor(&editor, /*width*/ 50, /*height*/ 12);
     let area = buffer.area;
-    let visible = editor.visible_options.get().1;
+    let visible = editor.option_viewport.borrow().visible.len();
     assert_eq!(visible, 2);
     editor.handle_key_event(KeyEvent::from(KeyCode::PageDown));
     assert_eq!(editor.selected_option_index(), Some(1 + visible));
@@ -331,9 +333,7 @@ fn question_choice_remaps_paging_and_inline_feedback() {
     editor.handle_key_event(KeyEvent::from(KeyCode::Char('7')));
     assert_eq!(editor.selected_option_index(), Some(0));
     editor.render(area, &mut buffer);
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("question_remapped_choice_footer", buffer_text(&buffer));
-    });
+    insta::assert_snapshot!("question_remapped_choice_footer", buffer_text(&buffer));
 }
 
 #[test]
@@ -359,9 +359,7 @@ fn question_inline_history_search() {
             .iter()
             .any(|cell| cell.modifier.contains(Modifier::REVERSED))
     );
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("question_inline_history_search", buffer_text(&buffer));
-    });
+    insta::assert_snapshot!("question_inline_history_search", buffer_text(&buffer));
     assert_eq!(editor.capture(), saved);
 }
 
@@ -374,18 +372,38 @@ fn question_other_remains_visible_at_nine_columns_and_distinguishes_named_other(
     editor.on_ctrl_c();
     editor.handle_key_event(KeyEvent::from(KeyCode::Up));
     let buffer = render_editor(&editor, /*width*/ 50, /*height*/ 12);
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("question_named_other", buffer_text(&buffer));
-    });
+    insta::assert_snapshot!("question_named_other", buffer_text(&buffer));
     editor.select_option(/*index*/ 1);
     editor.handle_paste("x".into());
     let buffer = render_editor(&editor, /*width*/ 9, /*height*/ 8);
     let narrow = buffer.area;
     assert!(editor.cursor_pos(narrow).is_some());
     assert!(buffer.content.iter().any(|cell| cell.symbol() == "x"));
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("question_narrow_other", buffer_text(&buffer));
-    });
+    insta::assert_snapshot!("question_narrow_other", buffer_text(&buffer));
+}
+
+#[test]
+fn horizontally_clipped_choice_cannot_be_submitted() {
+    let mut editor = editor();
+    editor.state.pending.remove(/*index*/ 0);
+    editor.state.pending[0].question.options = Some(vec!["界".into(), "x".into()]);
+    editor.restore_current_draft();
+
+    let area = Rect::new(0, 0, 6, 4);
+    let mut buffer = Buffer::empty(area);
+    editor.render_scrollable_options(area, &mut buffer, &editor.option_rows(area.width));
+    editor.go_next_or_submit();
+    assert!(editor.submission.is_none());
+    // A numbered shortcut still submits another choice that was fully painted.
+    editor.handle_key_event(KeyCode::Char('2').into());
+    assert!(editor.submission.take().is_some());
+
+    editor.select_option(/*index*/ 0);
+    let area = Rect::new(0, 0, 8, 4);
+    let mut buffer = Buffer::empty(area);
+    editor.render_scrollable_options(area, &mut buffer, &editor.option_rows(area.width));
+    editor.go_next_or_submit();
+    assert!(editor.submission.is_some());
 }
 
 #[test]
@@ -399,22 +417,22 @@ fn question_options_reserve_wrapped_height_at_the_width_boundary() {
     // The five-column option prefix makes each named choice exactly 21 columns.
     assert_eq!(
         (
-            editor.options_required_height(/*width*/ 20),
-            editor.options_required_height(/*width*/ 21),
+            editor.answer_height(/*width*/ 20, &editor.option_rows(/*width*/ 20)),
+            editor.answer_height(/*width*/ 21, &editor.option_rows(/*width*/ 21)),
         ),
         (5, 3)
     );
     let width = 24;
     let buffer = render_editor(&editor, width, editor.desired_height(width));
-    assert_eq!(editor.visible_options.get(), (0, 3));
+    assert_eq!(editor.option_viewport.borrow().visible, 0..3);
 
+    editor.restore_current_draft();
     // Two padding rows and the question leave only one line of the selected two-line option.
     let clipped = render_editor(&editor, width, /*height*/ 4);
-    assert_eq!(editor.visible_options.get(), (0, 0));
+    assert_eq!(editor.option_viewport.borrow().visible, 0..0);
     editor.go_next_or_submit();
     assert!(editor.submission.is_none());
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    insta::assert_snapshot!(
         "question_options_width_boundary",
         format!(
             "Full height:\n{}\n\nClipped:\n{}",
@@ -422,7 +440,6 @@ fn question_options_reserve_wrapped_height_at_the_width_boundary() {
             buffer_text(&clipped),
         )
     );
-    });
 }
 
 #[test]
@@ -438,14 +455,12 @@ fn question_other_excludes_clipped_options_at_the_width_boundary() {
         /*x*/ 0, /*y*/ 0, /*width*/ 20, /*height*/ 2,
     );
     let mut buffer = Buffer::empty(area);
-    editor.render_inline_options(area, &mut buffer);
-    assert_eq!(editor.visible_options.get(), (0, 0));
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    editor.render_inline_options(area, &mut buffer, &editor.option_rows(area.width));
+    assert_eq!(editor.option_viewport.borrow().visible, 0..0);
+    insta::assert_snapshot!(
         "question_other_clipped_width_boundary",
         buffer_text(&buffer)
     );
-    });
 }
 
 #[test]
@@ -457,9 +472,7 @@ fn question_wrapped_options_and_other_share_the_text_indent() {
     ]);
     editor.restore_current_draft();
     let buffer = render_editor(&editor, /*width*/ 36, /*height*/ 16);
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("question_wrapped_named_option", buffer_text(&buffer));
-    });
+    insta::assert_snapshot!("question_wrapped_named_option", buffer_text(&buffer));
     let options = editor.state.pending[0].question.options.as_mut().unwrap();
     options.insert(
         0,
@@ -467,23 +480,19 @@ fn question_wrapped_options_and_other_share_the_text_indent() {
     );
     editor.select_option(/*index*/ 1);
     let clipped = render_editor(&editor, /*width*/ 36, /*height*/ 10);
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("question_wrapped_selected_option", buffer_text(&clipped));
-    });
+    insta::assert_snapshot!("question_wrapped_selected_option", buffer_text(&clipped));
     render_editor(&editor, /*width*/ 0, /*height*/ 0);
     editor.go_next_or_submit();
     assert!(editor.submission.is_none());
     render_editor(&editor, /*width*/ 36, /*height*/ 6);
     editor.go_next_or_submit();
     assert!(editor.submission.is_none());
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    insta::assert_snapshot!(
         "question_clipped_choice_rejected",
         buffer_text(&render_editor(
             &editor, /*width*/ 50, /*height*/ 8
         ))
     );
-    });
     render_editor(&editor, /*width*/ 80, /*height*/ 20);
     editor.go_next_or_submit();
     assert!(editor.submission.take().is_some());
@@ -495,19 +504,22 @@ fn question_wrapped_options_and_other_share_the_text_indent() {
     assert_eq!(editor.options().len(), 32);
     render_editor(&editor, /*width*/ 50, /*height*/ 10);
     let height = editor.desired_height(/*width*/ 50);
-    assert_eq!(editor.visible_options.get().1, 2);
+    assert_eq!(editor.option_viewport.borrow().visible.len(), 2);
     editor.handle_key_event(KeyEvent::from(KeyCode::End));
     assert_eq!(editor.desired_height(/*width*/ 50), height);
     assert_eq!(
         editor.current_answer().unwrap().options_state,
         ScrollState {
             selected_idx: Some(editor.options_len() - 1),
-            scroll_top: editor.options_len() - editor.visible_options.get().1,
+            scroll_top: editor.options_len() - editor.option_viewport.borrow().visible.len(),
         }
     );
     editor.handle_key_event(KeyEvent::from(KeyCode::Up));
     render_editor(&editor, /*width*/ 80, /*height*/ 80);
-    assert_eq!(editor.visible_options.get(), (0, editor.options_len()));
+    assert_eq!(
+        editor.option_viewport.borrow().visible,
+        0..editor.options_len()
+    );
     editor.state.pending[editor.state.current_idx]
         .question
         .title = "Long question ".repeat(3 * 65_536);
@@ -515,9 +527,7 @@ fn question_wrapped_options_and_other_share_the_text_indent() {
     let clipped = render_editor(&editor, /*width*/ 50, /*height*/ 3);
     editor.go_next_or_submit();
     assert!(editor.submission.is_none());
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("question_clipped_prompt", buffer_text(&clipped));
-    });
+    insta::assert_snapshot!("question_clipped_prompt", buffer_text(&clipped));
     editor.state.pending.last_mut().unwrap().question.title = "Question".into();
     for action in ["move_left", "move_right", "cancel"] {
         let config = toml::from_str(&format!("[list]\n{action} = '1'")).unwrap();
@@ -544,9 +554,7 @@ fn question_wrapped_other_shares_the_text_indent() {
     editor.select_option(/*index*/ 1);
     editor.handle_paste("An alternative answer that wraps across several option rows".into());
     let buffer = render_editor(&editor, /*width*/ 36, /*height*/ 16);
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("question_wrapped_other", buffer_text(&buffer));
-    });
+    insta::assert_snapshot!("question_wrapped_other", buffer_text(&buffer));
     editor.composer.clear_for_ctrl_c();
     editor.handle_paste(" \n ".into());
     editor.select_option(/*index*/ 0);
@@ -558,9 +566,7 @@ fn question_wrapped_other_shares_the_text_indent() {
     editor.composer.move_cursor_to_end();
     let buffer = render_editor(&editor, /*width*/ 50, /*height*/ 18);
     assert_eq!(editor.cursor_pos(buffer.area), Some((7, 12)));
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("question_capped_other", buffer_text(&buffer));
-    });
+    insta::assert_snapshot!("question_capped_other", buffer_text(&buffer));
     editor.select_option(/*index*/ 0);
     assert!(editor.other_label().len() <= 128);
     editor.state.pending[0].draft.text = format!("a{}", "\u{301}".repeat(10_000));
@@ -650,6 +656,17 @@ fn named_choices_share_selection_while_other_keeps_its_inline_cursor() {
 }
 
 #[test]
+fn resolving_another_question_preserves_the_displayed_choice() {
+    let mut editor = editor();
+    editor.navigate(/*forward*/ true);
+    render_editor(&editor, /*width*/ 40, /*height*/ 12);
+    let first_id = editor.state.pending[0].question_id.clone();
+    assert!(!editor.resolve_answers(&[first_id]));
+    editor.go_next_or_submit();
+    assert!(editor.submission.is_some());
+}
+
+#[test]
 fn answered_questions_do_not_reopen_when_history_precedes_local_drafts() {
     let mut original = editor();
     let saved = original.capture();
@@ -688,4 +705,74 @@ fn oversized_question_ids_keep_questions_answerable_without_echoing_the_id() {
         panic!("submitted answer");
     };
     assert_eq!(reply, "> Question\n\nAnswer");
+}
+
+#[test]
+fn scrolling_an_oversized_choice_preserves_selection_and_requires_reading_every_line() {
+    let mut editor = editor();
+    editor.accept_answer();
+    editor.state.pending[0].question.options = Some(vec![
+        "Preceding choice".into(),
+        format!("Line 1.\n\n{}End of choice.", "More.\n\n".repeat(12)),
+        "Second choice".into(),
+    ]);
+    editor.select_option(/*index*/ 1);
+    let mut buffer = render_editor(&editor, /*width*/ 40, /*height*/ 12);
+    let area = buffer.area;
+    // Repeated page keys before painting must not authorize skipped middle lines.
+    for _ in 0..2 {
+        editor.handle_key_event(KeyCode::PageDown.into());
+    }
+    editor.render(area, &mut buffer);
+    editor.go_next_or_submit();
+    assert!(editor.submission.is_none());
+
+    for _ in 0..2 {
+        editor.handle_key_event(KeyCode::PageUp.into());
+    }
+    editor.render(area, &mut buffer);
+    editor.handle_key_event(KeyCode::PageDown.into());
+    editor.render(area, &mut buffer);
+    assert!(!buffer_text(&buffer).contains("Line 1."));
+    page_to(&mut editor, &mut buffer, "End of choice.");
+    assert_eq!(editor.selected_option_index(), Some(1));
+    // Returning to the start must not scroll above this choice and revoke submission.
+    for _ in 0..12 {
+        if buffer_text(&buffer).contains("Line 1.") {
+            break;
+        }
+        editor.handle_key_event(KeyCode::PageUp.into());
+        editor.render(area, &mut buffer);
+    }
+    assert!(buffer_text(&buffer).contains("Line 1."));
+    // A taller terminal does not invalidate lines already read at the same width.
+    render_editor(&editor, /*width*/ 40, /*height*/ 13);
+    editor.go_next_or_submit();
+    assert!(editor.submission.take().is_some());
+
+    editor.select_option(editor.options().len());
+    editor.handle_paste("My answer".into());
+    editor.render(area, &mut buffer);
+    editor.handle_key_event(KeyCode::PageUp.into());
+    editor.render(area, &mut buffer);
+    assert!(buffer_text(&buffer).contains("My answer"));
+    assert!(editor.cursor_pos(area).is_some());
+}
+
+#[test]
+fn paging_waits_for_the_current_choice_to_be_rendered() {
+    let mut editor = editor();
+    editor.accept_answer();
+    editor.state.pending[0].question.options = Some(vec![
+        "First choice".into(),
+        "Oversized choice.\n\n".repeat(20),
+        "Third choice".into(),
+    ]);
+    let mut buffer = render_editor(&editor, /*width*/ 40, /*height*/ 12);
+    editor.handle_key_event(KeyCode::Down.into());
+    editor.handle_key_event(KeyCode::PageDown.into());
+    assert_eq!(editor.selected_option_index(), Some(1));
+    editor.render(buffer.area, &mut buffer);
+    editor.handle_key_event(KeyCode::PageDown.into());
+    assert_eq!(editor.selected_option_index(), Some(1));
 }

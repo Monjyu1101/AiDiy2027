@@ -195,19 +195,17 @@ supports_standalone_web_search = true
     assert_eq!(expected_provider, provider);
 }
 
-// AiDiy: Chat Completions is supported again for non-OpenAI AiDiy sections.
 #[test]
-fn test_deserialize_chat_wire_api() {
+fn test_deserialize_chat_wire_api_shows_helpful_error() {
     let provider_toml = r#"
-name = "Gemini using Chat Completions"
-base_url = "https://generativelanguage.googleapis.com/v1beta/openai"
-env_key = "GEMINI_API_KEY"
+name = "OpenAI using Chat Completions"
+base_url = "https://api.openai.com/v1"
+env_key = "OPENAI_API_KEY"
 wire_api = "chat"
         "#;
 
-    let provider = toml::from_str::<ModelProviderInfo>(provider_toml).expect("chat wire api");
-    assert_eq!(provider.wire_api, WireApi::Chat);
-    assert_eq!(WireApi::Chat.to_string(), "chat");
+    let err = toml::from_str::<ModelProviderInfo>(provider_toml).unwrap_err();
+    assert!(err.to_string().contains(CHAT_WIRE_API_REMOVED_ERROR));
 }
 
 #[test]

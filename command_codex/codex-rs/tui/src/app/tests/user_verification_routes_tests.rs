@@ -1,4 +1,3 @@
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
 use pretty_assertions::assert_eq;
 
@@ -73,12 +72,10 @@ async fn inactive_thread_user_verification_replays_queued_request_once() -> Resu
         .await?;
     app.surface_pending_inactive_thread_interactive_requests()
         .await?;
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    insta::assert_snapshot!(
         "inactive_thread_user_verification_prompt",
         render_bottom_popup(&app.chat_widget, /*width*/ 80)
     );
-    });
     app.chat_widget
         .handle_key_event(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
 
@@ -290,6 +287,7 @@ async fn inactive_thread_user_verification_preserves_foreground_stream() -> Resu
             } => approved.push((thread_id, server_name, request_id)),
             AppEvent::InsertHistoryCell(cell) => app.insert_history_cell(&mut tui, cell),
             AppEvent::ConsolidateAgentMessage {
+                emitted_cells,
                 source,
                 copy_source,
                 cwd,
@@ -307,6 +305,7 @@ async fn inactive_thread_user_verification_preserves_foreground_stream() -> Resu
                         inline_visualization_context,
                     )
                     .with_copy_source(copy_source),
+                    emitted_cells,
                     scrollback_reflow,
                     deferred_history_cell,
                 )?;
@@ -325,8 +324,7 @@ async fn inactive_thread_user_verification_preserves_foreground_stream() -> Resu
     );
     assert_eq!(completed_messages, vec!["The foreground answer continues."]);
     assert!(!app.chat_widget.has_active_agent_stream());
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    insta::assert_snapshot!(
         "inactive_thread_user_verification_foreground_history",
         app.render_transcript_lines_for_reflow(/*width*/ 80)
             .lines
@@ -335,7 +333,6 @@ async fn inactive_thread_user_verification_preserves_foreground_stream() -> Resu
             .collect::<Vec<_>>()
             .join("\n")
     );
-    });
     Ok(())
 }
 

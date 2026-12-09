@@ -1,4 +1,3 @@
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use crate::diff_render::display_path_for;
 use crate::tui::FrameRequester;
 use crate::tui::Tui;
@@ -869,9 +868,7 @@ mod tests {
         );
 
         let rendered = render_screen(&screen, /*width*/ 80, /*height*/ 24);
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            assert_snapshot!("external_agent_config_migration_prompt", rendered);
-        });
+        assert_snapshot!("external_agent_config_migration_prompt", rendered);
     }
 
     #[test]
@@ -887,16 +884,12 @@ mod tests {
 
         let rendered = render_screen(&screen, /*width*/ 80, /*height*/ 34);
         #[cfg(windows)]
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            assert_snapshot!(
+        assert_snapshot!(
             "external_agent_config_migration_customize_windows",
             rendered
         );
-        });
         #[cfg(not(windows))]
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            assert_snapshot!("external_agent_config_migration_customize", rendered);
-        });
+        assert_snapshot!("external_agent_config_migration_customize", rendered);
     }
 
     #[test]
@@ -918,12 +911,10 @@ mod tests {
         screen.customize();
 
         let rendered = render_screen(&screen, /*width*/ 80, /*height*/ 18);
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            assert_snapshot!(
-            "customize_secondary",
+        assert_snapshot!(
+            "external_agent_config_migration_secondary_source_customize",
             rendered
         );
-        });
     }
 
     #[test]
@@ -940,16 +931,12 @@ mod tests {
 
         let rendered = render_screen(&screen, /*width*/ 80, /*height*/ 30);
         #[cfg(windows)]
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            assert_snapshot!(
-            "customize_windows",
+        assert_snapshot!(
+            "external_agent_config_migration_customize_action_windows",
             rendered
         );
-        });
         #[cfg(not(windows))]
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            assert_snapshot!("external_agent_config_migration_customize_action", rendered);
-        });
+        assert_snapshot!("external_agent_config_migration_customize_action", rendered);
     }
 
     #[test]

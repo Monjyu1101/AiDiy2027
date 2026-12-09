@@ -1,4 +1,3 @@
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use std::collections::HashMap;
 use std::io;
 use std::sync::Arc;
@@ -524,7 +523,7 @@ async fn selected_root_id_distinguishes_identical_executor_paths() {
     });
     let catalog = provider
         .list(SkillListQuery {
-            turn_id: "turn-1".to_string(),
+            turn_id: Some("turn-1".to_string()),
             executor_roots: selected_roots
                 .iter()
                 .map(|root| AccessedSelectedCapabilityRoot { root, fs: &access })
@@ -615,7 +614,7 @@ async fn executor_discovery_preserves_posix_and_windows_locator_alias_roots() {
         );
         let catalog = provider
             .list(SkillListQuery {
-                turn_id: "turn-1".to_string(),
+                turn_id: Some("turn-1".to_string()),
                 executor_roots: Vec::new(),
                 host_snapshot: None,
                 include_host_skills: false,
@@ -737,7 +736,7 @@ async fn executor_discovery_routes_produce_equivalent_catalog_metadata() {
         ),
     );
     let query = |executor_capability_discovery| SkillListQuery {
-        turn_id: "turn-1".to_string(),
+        turn_id: Some("turn-1".to_string()),
         executor_roots: executor_roots
             .iter()
             .map(|root| AccessedSelectedCapabilityRoot { root, fs: &access })
@@ -928,7 +927,7 @@ async fn pre_discovered_executor_catalog_snapshot() {
         .await;
     let catalog = provider
         .list(SkillListQuery {
-            turn_id: "turn-1".to_string(),
+            turn_id: Some("turn-1".to_string()),
             executor_roots: Vec::new(),
             host_snapshot: None,
             include_host_skills: false,
@@ -971,7 +970,7 @@ async fn pre_discovered_executor_catalog_snapshot() {
     });
     snapshot.sort_all_objects();
     let snapshot_file = codex_utils_cargo_bin::find_resource!(
-        "tests/snapshots/pre_discovered_executor_catalog.snap"
+        "tests/snapshots/executor_file_system_authority__pre_discovered_executor_catalog.snap"
     )
     .expect("resolve catalog snapshot");
     let snapshot_dir = snapshot_file
@@ -980,12 +979,10 @@ async fn pre_discovered_executor_catalog_snapshot() {
     let mut settings = insta::Settings::clone_current();
     settings.set_snapshot_path(snapshot_dir);
     settings.bind(|| {
-        insta::with_settings!({prepend_module_to_snapshot => false}, {
-            insta::assert_snapshot!(
+        insta::assert_snapshot!(
             "pre_discovered_executor_catalog",
             serde_json::to_string_pretty(&snapshot).expect("serialize catalog snapshot")
         );
-        });
     });
 
     std::fs::remove_dir_all(test_root).expect("remove skill directory");
@@ -1049,7 +1046,7 @@ async fn direct_executor_discovery_preserves_hidden_nested_and_probed_metadata()
     );
     let direct = provider
         .list(SkillListQuery {
-            turn_id: "turn-1".to_string(),
+            turn_id: Some("turn-1".to_string()),
             executor_roots: vec![AccessedSelectedCapabilityRoot {
                 root: &selected_root,
                 fs: &access,
@@ -1116,7 +1113,7 @@ async fn high_level_discovery_reuses_materialized_skill_contents_for_reads() {
         .await;
     let catalog = provider
         .list(SkillListQuery {
-            turn_id: "turn-1".to_string(),
+            turn_id: Some("turn-1".to_string()),
             executor_roots: Vec::new(),
             host_snapshot: None,
             include_host_skills: false,

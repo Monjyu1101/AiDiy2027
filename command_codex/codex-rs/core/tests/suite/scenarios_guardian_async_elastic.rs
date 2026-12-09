@@ -1,6 +1,5 @@
 //! Exercises independently opted-in async allocation through a complete classifier request.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
 use codex_config::test_support::CloudConfigBundleFixture;
 use codex_protocol::openai_models::GuardianV2ModelConfig;
@@ -92,9 +91,7 @@ async fn async_elastic_classifier_request_history() -> anyhow::Result<()> {
         .with_model_info_override("gpt-5.5", |model| {
             model.guardian = None;
             model.model_messages.as_mut().unwrap().guardian_v2 = Some(GuardianV2ModelConfig {
-                classifier_instructions: Some(
-                    "Classify risk using the supplied evidence.".to_owned(),
-                ),
+                classifier_instructions: Some("Classify risk using the supplied evidence.".into()),
                 transcript: Some(GuardianV2TranscriptModelConfig {
                     max_message_entry_tokens: Some(FIXED_ENTRY_TOKENS),
                     ..Default::default()
@@ -130,9 +127,7 @@ async fn async_elastic_classifier_request_history() -> anyhow::Result<()> {
     let snapshot = snapshot
         .replace("environment \"local\"", "environment \"<ENVIRONMENT>\"")
         .replace("environment \"remote\"", "environment \"<ENVIRONMENT>\"");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("async_elastic_classifier", snapshot);
-    });
+    insta::assert_snapshot!("async_elastic_classifier", snapshot);
     assert!(
         retained_repetitions > 0 && retained_repetitions < REPEATS,
         "async entry cap must survive model defaults: {retained_repetitions}"

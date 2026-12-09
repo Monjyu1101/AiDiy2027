@@ -1,6 +1,5 @@
 //! Exercises extension prefixes through live updates, compaction, and persisted history.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
 use codex_extension_api::ContextContributor;
 use codex_extension_api::ExtensionFuture;
@@ -106,6 +105,10 @@ async fn extension_window_prefix_survives_compaction(compaction: &str) -> Result
         .with_auth(CodexAuth::create_dummy_chatgpt_auth_for_testing())
         .with_config(move |config| {
             configure_scenario_catalog(config);
+            config
+                .features
+                .enable(Feature::UtcEnvironmentDate)
+                .expect("enable UTC environment date");
             config.workspace_roots = vec![config.cwd.clone()];
             if local_compaction {
                 config.model_provider.name = "Local compaction test".to_string();
@@ -190,8 +193,7 @@ async fn extension_window_prefix_survives_compaction(compaction: &str) -> Result
         assert!(!body.contains("rejected_assistant_prefix"));
     }
 
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(
+    insta::assert_snapshot!(
         format!("extension_window_prefix_{compaction}"),
         context_snapshot::format_context_snapshot(
             "An extension supplies A, stays unchanged, appends B, then supplies C during compaction. Only C starts the new window. Non-developer prefix fragments are never rendered.",
@@ -208,6 +210,5 @@ async fn extension_window_prefix_survives_compaction(compaction: &str) -> Result
             &ContextSnapshotOptions::default().include_request_settings(),
         )
     );
-    });
     Ok(())
 }

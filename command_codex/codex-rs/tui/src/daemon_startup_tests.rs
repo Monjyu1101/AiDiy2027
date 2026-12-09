@@ -1,6 +1,5 @@
 //! Opportunistic attachment may fall back; automatic startup requires a shared server.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use crate::legacy_core::config::ConfigBuilder;
 use crate::*;
 use pretty_assertions::assert_eq;
@@ -43,6 +42,43 @@ fn feature_overrides_allow_daemon_without_allowing_arbitrary_config() {
             "{raw}"
         );
     }
+}
+
+#[tokio::test]
+async fn daemon_launch_telemetry_counts_one_failure_without_exposing_unknown_os_codes() {
+    use opentelemetry_sdk::metrics::data::AggregatedMetrics;
+    use opentelemetry_sdk::metrics::data::MetricData;
+    use opentelemetry_sdk::metrics::data::ScopeMetrics;
+
+    let metrics = codex_otel::MetricsClient::new(
+        codex_otel::MetricsConfig::in_memory("test", "test", "1", Default::default())
+            .with_runtime_reader(),
+    )
+    .unwrap();
+    let error = anyhow::Error::from(std::io::Error::from_raw_os_error(i32::MAX));
+    let home = TempDir::new().unwrap();
+    daemon_telemetry::record_attempt(&metrics, home.path(), &Err(error.into())).await;
+
+    let snapshot = metrics.snapshot().unwrap();
+    let mut counters = snapshot.scope_metrics().flat_map(ScopeMetrics::metrics);
+    let counter = counters.next().unwrap();
+    assert_eq!(counter.name(), "codex.daemon.start");
+    assert!(counters.next().is_none());
+    let AggregatedMetrics::U64(MetricData::Sum(sum)) = counter.data() else {
+        panic!("expected daemon attempt counter");
+    };
+    let mut points = sum.data_points();
+    let point = points.next().unwrap();
+    assert!(points.next().is_none());
+    assert_eq!(point.value(), 1);
+    let tags: std::collections::BTreeMap<_, _> = point
+        .attributes()
+        .map(|a| (a.key.as_str(), a.value.to_string()))
+        .collect();
+    assert_eq!(tags["outcome"], "failed");
+    assert_eq!(tags["failure_reason"], "other");
+    assert_eq!(tags["failure_stage"], "unknown");
+    assert_eq!(tags["os_error_kind"], "other");
 }
 
 #[test]
@@ -231,9 +267,7 @@ async fn daemon_feature_compatibility_respects_required_and_optional_attachment(
                     )
                 );
                 if scenario == "explicit enable" && !allow_embedded_fallback {
-                    insta::with_settings!({prepend_module_to_snapshot => false}, {
-                        insta::assert_snapshot!("daemon_feature_mismatch_error", error);
-                    });
+                    insta::assert_snapshot!("daemon_feature_mismatch_error", error);
                 }
             }
         }
@@ -343,9 +377,8 @@ async fn daemon_startup_falls_back_only_for_implicit_endpoints() -> color_eyre::
 fn daemon_eligibility_preserves_launch_options_and_explains_exclusions() {
     use clap::Parser;
     for (args, expected) in [
-        ("", Some("AiDiy standalone harness")),
         ("--no-daemon", Some("--no-daemon")),
-        ("--worktree", Some("AiDiy standalone harness")),
+        ("--worktree", None),
         ("--worktree --no-daemon", Some("--no-daemon")),
         ("--oss", Some("--oss")),
         ("--profile test", Some("--profile")),
@@ -356,7 +389,7 @@ fn daemon_eligibility_preserves_launch_options_and_explains_exclusions() {
         ),
         (
             "-m test --cd /tmp -i image.png -a never -s workspace-write --add-dir /tmp --no-alt-screen hello",
-            Some("AiDiy standalone harness"),
+            None,
         ),
     ] {
         let cli = Cli::parse_from(std::iter::once("codex").chain(args.split_whitespace()));
@@ -429,7 +462,5 @@ fn daemon_exclusion_warning_snapshot() {
         .map(ToString::to_string)
         .collect::<Vec<_>>()
         .join("\n");
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!("daemon_exclusion_warning", text);
-    });
+    insta::assert_snapshot!("daemon_exclusion_warning", text);
 }

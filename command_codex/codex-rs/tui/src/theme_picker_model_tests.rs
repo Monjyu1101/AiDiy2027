@@ -1,6 +1,5 @@
 //! Exercises fixed model theme files through selection, preview, and cancellation.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use super::*;
 use crate::app_event_sender::AppEventSender;
 use crate::terminal_palette::with_test_default_colors;
@@ -16,7 +15,15 @@ fn model_theme_files_preview_select_and_restore() {
                 "--nocapture",
             ])
             .env("CODEX_MODEL_THEME_TEST_CHILD", "1")
-            .env("FORCE_COLOR", "3")
+            // Reproduce SSH forwarding Ghostty's TERM without COLORTERM.
+            .env("TERM", "xterm-ghostty")
+            .env("IGNORE_IS_TERMINAL", "1")
+            .env_remove("TERM_PROGRAM")
+            .env_remove("WT_SESSION")
+            .env_remove("COLORTERM")
+            .env_remove("NO_COLOR")
+            .env_remove("FORCE_COLOR")
+            .env_remove("CLICOLOR_FORCE")
             .output()
             .unwrap();
         assert!(
@@ -90,7 +97,5 @@ fn model_theme_files_preview_select_and_restore() {
             assert_eq!(highlight::current_syntax_theme(), original);
         });
     }
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(snapshot);
-    });
+    insta::assert_snapshot!(snapshot);
 }

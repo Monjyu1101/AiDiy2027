@@ -1,6 +1,5 @@
 //! Injected agent messages share native delivery boundaries while retaining their wire payloads.
 
-// AiDiy: Keep snapshot filenames short; scoped settings preserve suffixes and paths.
 use codex_core::InputWaitOutcome;
 use codex_core::TurnInputRequest;
 use codex_core::TurnInputSubmission;
@@ -76,6 +75,14 @@ async fn injected_mail_respects_delivery_boundaries() -> anyhow::Result<()> {
         .with_config(move |config| {
             config.model_provider.base_url = Some(base_url);
             config.update_plan_enabled = true;
+            // Hosted MAv2.5 owns delivery even when the model selects MAv2.
+            config
+                .features
+                .enable(Feature::MultiAgentV2)
+                .expect("use MAv2");
+            config.multi_agent_v2.disable_native_tools = true;
+            config.multi_agent_v2.root_agent_usage_hint_text = Some(String::new());
+            config.multi_agent_v2.multi_agent_mode_hint_text = Some(String::new());
             config
                 .features
                 .disable(Feature::DeferMailboxPreemption)
@@ -226,13 +233,11 @@ async fn injected_mail_respects_delivery_boundaries() -> anyhow::Result<()> {
         "deferred mail precedes the next task"
     );
     let entries = requests.iter().map(SnapshotEntry::body).collect::<Vec<_>>();
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(context_snapshot::format_context_snapshot(
+    insta::assert_snapshot!(context_snapshot::format_context_snapshot(
         "Injected agent messages enter idle history, interrupt active sampling, and remain for the next task once the final answer closes delivery.",
         &entries,
         &ContextSnapshotOptions::default().rewrite_known_segments(),
     ));
-    });
     server.shutdown().await;
     Ok(())
 }
@@ -240,7 +245,9 @@ async fn injected_mail_respects_delivery_boundaries() -> anyhow::Result<()> {
 #[test_case::test_case(true; "instant interrupt enabled")]
 #[test_case::test_case(false; "instant interrupt disabled")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn injected_message_survives_compaction(instant_interrupt: bool) -> anyhow::Result<()> {
+async fn injected_agent_message_interrupting_sampling_survives_mid_turn_compaction(
+    instant_interrupt: bool,
+) -> anyhow::Result<()> {
     let (release_boundary, boundary_gate) = oneshot::channel();
     let chunk = |gate, events| StreamingSseChunk {
         gate,
@@ -352,13 +359,11 @@ async fn injected_message_survives_compaction(instant_interrupt: bool) -> anyhow
         responses::strip_metadata_from_json(serde_json::to_value([message])?)
     );
     let entries = requests.iter().map(SnapshotEntry::body).collect::<Vec<_>>();
-    insta::with_settings!({prepend_module_to_snapshot => false}, {
-        insta::assert_snapshot!(context_snapshot::format_context_snapshot(
+    insta::assert_snapshot!(context_snapshot::format_context_snapshot(
         "An injected agent message that interrupts sampling is included in the first request after mid-turn compaction.",
         &entries,
         &ContextSnapshotOptions::default().rewrite_known_segments(),
     ));
-    });
     server.shutdown().await;
     Ok(())
 }
