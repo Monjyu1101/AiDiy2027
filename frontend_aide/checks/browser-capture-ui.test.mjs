@@ -33,12 +33,17 @@ for(const headerOnly of [false,true]){
   const f=fixture(headerOnly);t.after(()=>f.dispose());await flush();assert.equal(f.status(),undefined);
   const saving=f.state.capture();await f.state.capture();assert.equal(f.pending.length,1,'連打で二重撮影しない');assert.equal(f.state.capturing.value,true);assert.equal(f.status(),undefined);
   f.changed({capturePath:'temp/input/first.png'});assert.equal(f.status(),undefined,'mainの保存通知が操作応答より先に届いても撮影中は隠す');
-  f.pending[0].resolve({ok:true,path:'temp/input/first.png',message:'temp/input/first.png に保存しました。'});await saving;
+  f.pending[0].resolve({ok:true,path:'temp/input/first.png',message:'temp/input/first.png に保存しました。',captureCopied:true});await saving;
   assert.equal(f.state.capturing.value,false);const tools=f.tools(),group=tools.find(n=>n.props?.class==='browser-capture-tools');
-  assert.equal(group.children[0].props.class,'browser-capture');
-  assert.equal(group.children[1].props.class,'browser-capture-status');assert.equal(group.children[1].children,'保存済み');assert.equal(group.children[1].props.role,'status');assert.match(group.children[1].props.title,/first.png/);
+  assert.equal(group.children[0].props.class,'browser-capture');assert.match(group.children[0].props.title,/クリップボードにコピー/);
+  assert.equal(group.children[1].props.class,'browser-capture-status');assert.equal(group.children[1].children,'保存・コピー済み');assert.match(group.children[1].props.title,/Ctrl\+V/);assert.equal(group.children[1].props.role,'status');assert.match(group.children[1].props.title,/first.png/);
   assert.equal(tools[tools.indexOf(group)+1]?.props?.class,'browser-handoff','撮影と保存済みの後に「Codeへ」を置く');
   f.changed({capturePath:'temp/input/first.png',fullscreen:!headerOnly});assert.ok(f.status(),'通常/F11切替で保存済みを維持する');
+ });
+ test(`Browser撮影UI: ${headerOnly?'F11ヘッダー':'通常窓'}はコピー失敗と保存成功を区別する`,async t=>{
+  const f=fixture(headerOnly);t.after(()=>f.dispose());await flush();const saving=f.state.capture();
+  f.pending[0].resolve({ok:true,path:'temp/input/saved.png',captureCopied:false});await saving;
+  assert.equal(f.status().children,'保存済み（コピー失敗）');assert.match(f.status().props.title,/保存したPNG/);assert.equal(f.state.error.value,'');
  });
  test(`Browser撮影UI: ${headerOnly?'F11ヘッダー':'通常窓'}は失敗・不完全応答・再撮影中に古い保存済みを表示しない`,async t=>{
   const f=fixture(headerOnly);t.after(()=>f.dispose());await flush();f.changed({capturePath:'temp/input/previous.png'});assert.ok(f.status());

@@ -59,7 +59,7 @@ function browserDraftRequest(projectRoot,url,capture,now=Date.now(),source){
  const image=capture&&age>=0&&age<=60000?resolve(projectRoot,capture.path):'';
  return{projectPath:projectRoot,path:url,text:`session: ${source.session}\ntab_id: ${source.tabId}\n`+url+(image?'\n画像: '+image:''),selection:false};
 }
-function createBrowserViews({BrowserWindow,WebContentsView,session,screen,windowPins,isVRActive=()=>false,leaveVR,captureImage,trustedEvent,projectRoot,now=Date.now}){
+function createBrowserViews({BrowserWindow,WebContentsView,session,screen,clipboard,windowPins,isVRActive=()=>false,leaveVR,captureImage,trustedEvent,projectRoot,now=Date.now}){
  const entries=new Map(),headers=new Map(),blockedOrigins=new Set();
  const analysisWindows=createBrowserAnalysisWindows({BrowserWindow,screen,context:analysisContext});
  const draftWindows=createBrowserChildWindows({BrowserWindow,screen,title:'Code / Live の下書きへ追加',hash:'#browser-draft',maxWidth:760,maxHeight:700,context:draftRequest,onClosed:record=>{void entries.get(record)?.elementLink.stop();}});
@@ -80,7 +80,7 @@ function createBrowserViews({BrowserWindow,WebContentsView,session,screen,window
   let stateRevision=0;
   const snapshot=()=>{
    const tab=entry.active,contents=tab.view.webContents;
-   return{stateRevision:++stateRevision,navigationRevision:entry.navigationRevision,homeURL:entry.homeURL,activeTabId:tab.id,zoomPercent:tab.zoomPercent,pageLoadFailed:!!tab.pageLoadFailed,tabs:entry.tabs.map(t=>({id:t.id,url:t.view.webContents.getURL()||t.target,title:t.view.webContents.getTitle(),loading:t.view.webContents.isLoading()})),url:contents.getURL()||tab.target,title:contents.getTitle(),session:record.browserSession,available:entry.available,connected:entry.connected,mode:entry.mode,elementPicking:!!entry.elementLink?.active,fullscreen:record.window.isFullScreen(),headerVisible:!!entry.headerVisible,headerPinned:!!entry.headerPinned,capturePath:entry.capture?.path||'',loading:contents.isLoading(),back:contents.navigationHistory.canGoBack(),forward:contents.navigationHistory.canGoForward(),error:entry.available?entry.error:'利用を開始してください。'};
+   return{stateRevision:++stateRevision,navigationRevision:entry.navigationRevision,homeURL:entry.homeURL,activeTabId:tab.id,zoomPercent:tab.zoomPercent,pageLoadFailed:!!tab.pageLoadFailed,tabs:entry.tabs.map(t=>({id:t.id,url:t.view.webContents.getURL()||t.target,title:t.view.webContents.getTitle(),loading:t.view.webContents.isLoading()})),url:contents.getURL()||tab.target,title:contents.getTitle(),session:record.browserSession,available:entry.available,connected:entry.connected,mode:entry.mode,elementPicking:!!entry.elementLink?.active,fullscreen:record.window.isFullScreen(),headerVisible:!!entry.headerVisible,headerPinned:!!entry.headerPinned,capturePath:entry.capture?.path||'',captureCopied:entry.capture?.copied,loading:contents.isLoading(),back:contents.navigationHistory.canGoBack(),forward:contents.navigationHistory.canGoForward(),error:entry.available?entry.error:'利用を開始してください。'};
   };
   const notify=()=>{if(!entry.disposed&&entry.active&&!record.window.isDestroyed()&&!entry.view.webContents.isDestroyed()){const value=entry.snapshot();hostContents.send('development:browser-changed',value);entry.header?.send('development:browser-changed',value);analysisWindows.notify(record,'development:browser-changed',value);}};
   entry.snapshot=()=>({...snapshot(),contentRevision:entry.contentRevision});entry.notify=notify;
@@ -284,7 +284,12 @@ function createBrowserViews({BrowserWindow,WebContentsView,session,screen,window
      if(image.isEmpty())throw Error('Web画面を撮影できませんでした。');
      const result=await captureImage({record,png:image.toPNG(),size:image.getSize()});
      if(entry.active!==tab||contents.isDestroyed()||record.window.isDestroyed()||!entry.available||entry.navigationRevision!==navigation||contents.getURL()!==url)throw Error('表示中のページや接続が変わりました。もう一度撮影してください。');
-     entry.capture={path:result.path,at};entry.notify();
+     // 保存した同じ画像を、ページがまだ有効な撮影操作に限ってOSへ渡す。
+     let copied;
+     if(clipboard){
+      try{clipboard.writeImage(image);copied=true;}catch{copied=false;}
+     }
+     entry.capture={path:result.path,at,copied};entry.notify();
      return{ok:true,...entry.snapshot(),...result};
     }finally{entry.capturing=false;}
    }

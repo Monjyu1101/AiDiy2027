@@ -272,7 +272,7 @@ async function createWindow(kind,url,server,owner,linkKey,anchor,displayId,brows
  contents.on('did-create-window',(child,details)=>panelWindows.created(record,child,details));
  try{
   if(kind==='browser'){
-   browserViews??=createBrowserViews({BrowserWindow,WebContentsView,session,screen,windowPins,isVRActive:record=>allDisplays.isActive(record.owner||record),
+   browserViews??=createBrowserViews({BrowserWindow,WebContentsView,session,screen,clipboard,windowPins,isVRActive:record=>allDisplays.isActive(record.owner||record),
     leaveVR:record=>{
      const owner=record.owner||record;
      try{allDisplays.leave(owner);}catch(error){owner.window.webContents.send('development:all-displays-changed',{...allDisplays.state(owner),error:error.message});}
