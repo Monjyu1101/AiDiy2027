@@ -3,7 +3,7 @@
 // Commercial use requires prior written consent from all copyright holders.
 // See LICENSE for full terms. Thank you for keeping the rules.
 // https://github.com/monjyu1101/AiDiy2027
-const {app,BrowserWindow,WebContentsView,ipcMain,shell,clipboard,session,screen,dialog,Menu}=require('electron');
+const {app,BrowserWindow,WebContentsView,ipcMain,shell,clipboard,ClipboardItem,session,screen,dialog,Menu}=require('electron');
 const {join,resolve}=require('node:path');
 const {タスク一覧,単一起動部品,単独起動中の部品,起動枠を確保,起動枠の使用中}=require('../scripts/アプリプロセス.cjs');
 const {projectRoot,programDataDirectory,preparePrivateDirectory}=require('./host/scripts/project-storage.cjs');
@@ -272,7 +272,7 @@ async function createWindow(kind,url,server,owner,linkKey,anchor,displayId,brows
  contents.on('did-create-window',(child,details)=>panelWindows.created(record,child,details));
  try{
   if(kind==='browser'){
-   browserViews??=createBrowserViews({BrowserWindow,WebContentsView,session,screen,clipboard,windowPins,isVRActive:record=>allDisplays.isActive(record.owner||record),
+   browserViews??=createBrowserViews({BrowserWindow,WebContentsView,session,screen,clipboard,ClipboardItem,windowPins,isVRActive:record=>allDisplays.isActive(record.owner||record),
     leaveVR:record=>{
      const owner=record.owner||record;
      try{allDisplays.leave(owner);}catch(error){owner.window.webContents.send('development:all-displays-changed',{...allDisplays.state(owner),error:error.message});}

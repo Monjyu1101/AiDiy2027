@@ -59,7 +59,7 @@ function browserDraftRequest(projectRoot,url,capture,now=Date.now(),source){
  const image=capture&&age>=0&&age<=60000?resolve(projectRoot,capture.path):'';
  return{projectPath:projectRoot,path:url,text:`session: ${source.session}\ntab_id: ${source.tabId}\n`+url+(image?'\n画像: '+image:''),selection:false};
 }
-function createBrowserViews({BrowserWindow,WebContentsView,session,screen,clipboard,windowPins,isVRActive=()=>false,leaveVR,captureImage,trustedEvent,projectRoot,now=Date.now}){
+function createBrowserViews({BrowserWindow,WebContentsView,session,screen,clipboard,ClipboardItem,windowPins,isVRActive=()=>false,leaveVR,captureImage,trustedEvent,projectRoot,now=Date.now}){
  const entries=new Map(),headers=new Map(),blockedOrigins=new Set();
  const analysisWindows=createBrowserAnalysisWindows({BrowserWindow,screen,context:analysisContext});
  const draftWindows=createBrowserChildWindows({BrowserWindow,screen,title:'Code / Live の下書きへ追加',hash:'#browser-draft',maxWidth:760,maxHeight:700,context:draftRequest,onClosed:record=>{void entries.get(record)?.elementLink.stop();}});
@@ -282,12 +282,17 @@ function createBrowserViews({BrowserWindow,WebContentsView,session,screen,clipbo
      const at=now(),url=contents.getURL(),navigation=entry.navigationRevision,image=await contents.capturePage();
      if(entry.active!==tab||contents.isDestroyed()||record.window.isDestroyed()||!entry.available||entry.navigationRevision!==navigation||contents.getURL()!==url)throw Error('表示中のページや接続が変わりました。もう一度撮影してください。');
      if(image.isEmpty())throw Error('Web画面を撮影できませんでした。');
-     const result=await captureImage({record,png:image.toPNG(),size:image.getSize()});
+     const png=image.toPNG();
+     const result=await captureImage({record,png,size:image.getSize()});
      if(entry.active!==tab||contents.isDestroyed()||record.window.isDestroyed()||!entry.available||entry.navigationRevision!==navigation||contents.getURL()!==url)throw Error('表示中のページや接続が変わりました。もう一度撮影してください。');
      // 保存した同じ画像を、ページがまだ有効な撮影操作に限ってOSへ渡す。
      let copied;
      if(clipboard){
-      try{clipboard.writeImage(image);copied=true;}catch{copied=false;}
+      try{
+       await clipboard.write([new ClipboardItem({'image/png':new Blob([new Uint8Array(png)],{type:'image/png'})})]);
+       copied=true;
+      }catch{copied=false;}
+      current();
      }
      entry.capture={path:result.path,at,copied};entry.notify();
      return{ok:true,...entry.snapshot(),...result};

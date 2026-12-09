@@ -10,26 +10,37 @@ import browser from '../デスクトップ/ブラウザ.cjs';
 const flush=async()=>{for(let n=0;n<20;n++)await Promise.resolve();};
 const deferred=()=>{let resolve;const promise=new Promise(yes=>resolve=yes);return{promise,resolve};};
 const image={isEmpty:()=>false,toPNG:()=>Buffer.from('png'),getSize:()=>({width:800,height:600})};
-function fixture({failCopy=false}={}){
- let page;const sent=[],writes=[],images=[],copies=[];
+class ClipboardItem{constructor(formats){this.formats=formats;}}
+function fixture({failCopy=false,deferCopy=false}={}){
+ let page;const sent=[],writes=[],images=[],copies=[],clipboardWrites=[];
  class View{
   constructor(){page=this.webContents=Object.assign(new EventEmitter(),{url:'',getURL(){return this.url;},getTitle:()=>'',isLoading:()=>false,isDestroyed:()=>false,navigationHistory:{canGoBack:()=>false,canGoForward:()=>false},loadURL:async function(url){this.url=url;},setWindowOpenHandler(){},stop(){},close(){},capturePage(){const job=deferred();images.push(job);return job.promise;}});}
   setVisible(){}setBounds(){}
  }
  const window=Object.assign(new EventEmitter(),{isDestroyed:()=>false,isFullScreen:()=>false,contentView:{addChildView(){}},webContents:Object.assign(new EventEmitter(),{send:(_channel,value)=>sent.push(value)})});
  const record={kind:'browser',window,url:'http://127.0.0.1:1234/',browserSession:'aidiy_browser test',browserTabId:'page'};
- const control=browser.createBrowserViews({projectRoot:'/fixture',WebContentsView:View,session:{fromPartition:()=>({setPermissionRequestHandler(){},setPermissionCheckHandler(){},webRequest:{onBeforeRequest(){}}})},trustedEvent:event=>event.record,clipboard:{writeImage(image){if(failCopy)throw Error('clipboard busy');copies.push(image);}},captureImage:()=>{const job=deferred();writes.push(job);return job.promise;}});
+ const control=browser.createBrowserViews({projectRoot:'/fixture',WebContentsView:View,session:{fromPartition:()=>({setPermissionRequestHandler(){},setPermissionCheckHandler(){},webRequest:{onBeforeRequest(){}}})},trustedEvent:event=>event.record,ClipboardItem,clipboard:{async write(items){if(failCopy)throw Error('clipboard busy');copies.push(items);if(deferCopy){const job=deferred();clipboardWrites.push(job);await job.promise;}}},captureImage:()=>{const job=deferred();writes.push(job);return job.promise;}});
  control.attach(record,'https://example.test/');
  const action=name=>control.action({record},name);
  const save=async()=>{const result=action('capture');await flush();images.at(-1).resolve(image);await flush();writes.at(-1).resolve({path:'temp/input/browser.png'});return result;};
- return{control,page,window,record,sent,writes,images,copies,action,save,close:()=>window.emit('closed')};
+ return{control,page,window,record,sent,writes,images,copies,clipboardWrites,action,save,close:()=>window.emit('closed')};
 }
 test('Browser撮影: 保存完了後に同じ画像をクリップボードに書き込む',async t=>{
  const f=fixture();t.after(f.close);const result=f.action('capture');await flush();
  f.images[0].resolve(image);await flush();assert.deepEqual(f.copies,[]);
  f.writes[0].resolve({path:'temp/input/browser.png'});
- assert.equal((await result).captureCopied,true);assert.deepEqual(f.copies,[image]);
+ assert.equal((await result).captureCopied,true);assert.equal(f.copies.length,1);
+ const [item]=f.copies[0];assert.ok(item instanceof ClipboardItem);const blob=item.formats['image/png'];
+ assert.equal(blob.type,'image/png');assert.deepEqual(Buffer.from(await blob.arrayBuffer()),image.toPNG());
  assert.equal((await f.action('state')).captureCopied,true);assert.equal(f.copies.length,1,'状態取得は再コピーしない');
+});
+test('Browser撮影: OSへの書き込みが終わる前は成功にせず、ページ切替後に古い成功を表示しない',async t=>{
+ const f=fixture({deferCopy:true});t.after(f.close);const result=f.action('capture');await flush();
+ f.images[0].resolve(image);await flush();f.writes[0].resolve({path:'temp/input/browser.png'});await flush();
+ assert.equal(f.clipboardWrites.length,1);assert.equal((await f.action('state')).capturePath,'');
+ f.page.emit('did-start-navigation',{},'https://example.test/next',false,true);
+ f.clipboardWrites[0].resolve();assert.equal((await result).ok,false);
+ assert.equal((await f.action('state')).capturePath,'');assert.equal(f.copies.length,1);
 });
 test('Browser撮影: コピー失敗でも保存済み画像を下書きに使える',async t=>{
  const f=fixture({failCopy:true});t.after(f.close);const result=await f.save();
