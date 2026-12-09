@@ -16,7 +16,8 @@ class CodexPickerTests(unittest.TestCase):
         if not rustc:
             self.skipTest('rustc required for isolated policy execution')
         source = (TUI / 'model_catalog.rs').read_text(encoding='utf-8')
-        helpers = source[source.index('pub(crate) fn routable_picker_models'):source.index('#[cfg(test)]')]
+        start = source.index('pub(crate) fn routable_picker_models')
+        helpers = source[start:].split('#[cfg(test)]', 1)[0]
         # Only dependency types are synthetic; production policy bodies are compiled unchanged.
         harness = '''
 use std::collections::HashMap;

@@ -115,12 +115,12 @@ impl ChatWidget {
         Some(trimmed.to_string())
     }
 
-    fn uses_aidiy_picker(&self) -> bool {
+    pub(super) fn uses_aidiy_picker(&self) -> bool {
         self.thread_params_mode == crate::ThreadParamsMode::Embedded
             && self.config.config_layer_stack.required_model_provider().is_none()
     }
 
-    fn aidiy_picker_presets(&self, presets: Vec<ModelPreset>) -> Vec<ModelPreset> {
+    pub(super) fn aidiy_picker_presets(&self, presets: Vec<ModelPreset>) -> Vec<ModelPreset> {
         if !self.uses_aidiy_picker() {
             return presets;
         }
