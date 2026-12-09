@@ -115,14 +115,17 @@ test('Hermes excludes unsupported outputs and modes but retains image input and 
   assert.deepEqual(info.openai_chat, section(['image-understanding']));
 });
 
-test('Claude uses every full API model ID, never SDK/CLI aliases, and stores no provider metadata', () => {
+test('Claude uses every full API model ID, never SDK/CLI aliases, and never stores secrets', () => {
   const ids = ['claude-sonnet-5-5', 'claude-sonnet-4-5-20250929', 'claude-opus-5-5'];
   const claude = {プロバイダ:'claude', 状態:'OK', api_key:'fixture-secret', chat:{モデル:[
     ...ids.map(model_id => ({model_id, 作成日:'2026/10/15', モダリティ:'text+image->text', secret:'fixture-secret'})),
     {model_id:'sonnet'}, {model_id:'claude-image', モダリティ:'text->image'},
   ]}, code:{claude_cli:section(['sonnet','opus'])}};
   const info = hermesModelsInfo({providerInfos:[claude], codeModels:claude.code});
-  assert.deepEqual(info.claude_chat, section(ids));
+  assert.deepEqual(Object.keys(info.claude_chat.models), ids);
+  assert.deepEqual(info.claude_chat.models['claude-sonnet-5-5'], {
+    label:label('claude-sonnet-5-5'), max_tokens:1000000, effort_list:['low','medium','high','xhigh','max']
+  });
   assert.deepEqual(info.claude_cli, {models:{same:HERMES_SAME_LABEL, ...claude.code.claude_cli.models}});
   assert.deepEqual(Object.keys(info.claude_cli.models), ['same', 'sonnet', 'opus']);
   assert.doesNotMatch(JSON.stringify(info), /fixture-secret|api_key|モダリティ/);

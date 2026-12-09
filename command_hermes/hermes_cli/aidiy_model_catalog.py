@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import re
+from urllib.parse import urlsplit
 
 
 CHAT_PROVIDERS = frozenset({"gemini", "freeai", "openrt_chat", "openrt_free", "openai_chat", "claude_chat"})
@@ -58,6 +59,47 @@ def _read_catalog(filename: Path) -> dict:
     return payload
 
 
+_EFFORTS = frozenset({"none", "minimal", "low", "medium", "high", "xhigh", "max"})
+
+def catalog_path() -> Path:
+    return Path(__file__).resolve().parents[2] / "_AIDIY" / "aidiy_diag" / "hermes_models_info.json"
+
+def read_model_capabilities(filename: Path, provider: str, model: str) -> tuple[int | None, tuple[str, ...] | None]:
+    """Exact route lookup. None = no model metadata; () = context only."""
+    try:
+        section = _read_catalog(filename).get(catalog_key(provider), {})
+        value = section.get("models", {}).get(model)
+        if not isinstance(value, dict) or not isinstance(value.get("label"), str):
+            return None, None
+        limit = value.get("max_tokens")
+        efforts = value.get("effort_list", [])
+        return (limit if type(limit) is int and 0 < limit <= 2**53 - 1 else None,
+                tuple(dict.fromkeys(x for x in efforts if isinstance(x, str) and x in _EFFORTS))
+                if isinstance(efforts, list) else None)
+    except (OSError, AttributeError, UnicodeError, ValueError, TypeError):
+        return None, None
+
+def reasoning_for_model(filename: Path, provider: str, model: str, config: dict | None) -> dict | None:
+    _, allowed = read_model_capabilities(filename, provider, model)
+    if allowed is None or not isinstance(config, dict):
+        return config
+    selected = "none" if config.get("enabled") is False else config.get("effort")
+    return None if selected is not None and selected not in allowed else config
+
+def runtime_catalog_key(provider: str, base_url: str) -> str:
+    try:
+        url = urlsplit(base_url or "")
+        host = url.hostname if url.scheme == "https" else None
+    except ValueError:
+        return ""
+    if host == "api.openai.com" and provider in {"custom", "openai_chat"}:
+        return "openai_chat"
+    if host == "api.anthropic.com" and provider in {"anthropic", "claude_chat"}:
+        return "claude_chat"
+    if host == "generativelanguage.googleapis.com" and provider in {"custom", "gemini", "gemini_chat", "freeai", "freeai_chat"}:
+        return "freeai_chat" if provider in {"freeai", "freeai_chat"} else "gemini_chat"
+    return ""
+
 def catalog_cli_order(filename: Path, supported) -> list[str]:
     try:
         payload = _read_catalog(filename)
@@ -91,7 +133,8 @@ def read_model_labels(
         models = section["models"]
         rows = []
         excluded = 0
-        for model, label in models.items():
+        for model, value in models.items():
+            label = value.get("label") if isinstance(value, dict) else value
             if (not isinstance(model, str) or not _MODEL_ID.fullmatch(model)
                     or not isinstance(label, str) or not label.strip()
                     or any(ord(c) < 32 or ord(c) == 127 for c in label)):

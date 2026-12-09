@@ -6,7 +6,7 @@
 // backend_server/conf/conf_model.py (blob 7b70e037c3c9e5624509a6a7678f6d104c188f9a)
 // 由来の診断専用移植。I/O・OAuth・静的候補の補充なし。日付は元実装と同じローカル時刻。
 export type Pricing = Record<string,string|number|null|[]>;
-export type Model = {model_id:string; トークン数:unknown; モダリティ:unknown; 作成日:string|null; pricing?:Pricing|null; output_modalities?:string[]; supported_parameters?:string[]};
+export type Model = {model_id:string; トークン数:unknown; モダリティ:unknown; 作成日:string|null; pricing?:Pricing|null; output_modalities?:string[]; supported_parameters?:string[]; max_tokens?:number; effort_list?:string[]};
 // 不明・非数値の料金は null を残し、無料と誤認しない。既知の項目だけを抜いて追加料金を捨てない。
 const DECIMAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 const ZERO_DECIMAL = /^[+-]?(?:0+(?:\.0*)?|\.0+)(?:[eE][+-]?\d+)?$/;
@@ -47,6 +47,15 @@ export function openrouterFreeModel(model:unknown):boolean {
  const outputs=output??(parts.length===2?parts[1].split(/[+,/\s]+/).filter(Boolean):[]);
  const declared=parts.length===2?parts[1].split(/[+,/\s]+/).filter(Boolean):[];
  return zeroOpenrouterPricing(metadata.pricing)&&outputs.length>0&&outputs.every(value=>value==='text')&&declared.every(value=>value==='text');
+}
+const capabilityEfforts = ['none','minimal','low','medium','high','xhigh','max'];
+export function safeModelCapabilities(value:unknown):Partial<Model> {
+ const source=value && typeof value==='object' && !Array.isArray(value)?value as Record<string,unknown>:{};
+ const result:Partial<Model>={};
+ const limit=source.max_tokens;
+ if(typeof limit==='number'&&Number.isSafeInteger(limit)&&limit>0)result.max_tokens=limit;
+ if(Array.isArray(source.effort_list))result.effort_list=capabilityEfforts.filter(x=>Array.isArray(source.effort_list)&&source.effort_list.includes(x));
+ return result;
 }
 export type Catalog = Record<string,Model>;
 const empty = ():Catalog => Object.create(null);
@@ -114,9 +123,11 @@ function claudeDate(value:unknown):{timestamp:number|null;label:string|null}{
   return {timestamp:parsed.getTime()/1000,label:value.slice(0,10).replaceAll('-','/')};
  }catch{return {timestamp:null,label:null};}
 }
-export function claudeCatalog(models:{data:{id:string;created_at?:unknown}[]},router:Catalog={},now=new Date()):Catalog {
+export function claudeCatalog(models:{data:{id:string;created_at?:unknown;max_input_tokens?:unknown;capabilities?:unknown}[]},router:Catalog={},now=new Date()):Catalog {
  const out=empty();
- for(const model of models.data){const created=claudeDate(model.created_at);if(created.timestamp!==null&&created.timestamp<cutoff(now,240))continue;out[model.id]={model_id:model.id,トークン数:'0',モダリティ:null,作成日:created.label};}
+ for(const model of models.data){const created=claudeDate(model.created_at);if(created.timestamp!==null&&created.timestamp<cutoff(now,240))continue;const effort=(model.capabilities as {effort?:Record<string,unknown>}|undefined)?.effort;
+  const effort_list=effort?.supported===false?[]:effort?.supported===true?capabilityEfforts.filter(level=>(effort[level] as {supported?:boolean}|undefined)?.supported===true):undefined;
+  out[model.id]={model_id:model.id,トークン数:'0',モダリティ:null,作成日:created.label,...safeModelCapabilities({max_tokens:model.max_input_tokens,effort_list})};}
  if(Object.keys(router).length)for(const id of Object.keys(out)){
   let normalized=id;
   if(normalized.length>=9&&normalized.slice(-9,-8)==='-'&&normalized.slice(-8,-6)==='20')normalized=normalized.slice(0,-9);
@@ -172,7 +183,20 @@ export function idsCatalog(ids:readonly string[]):Catalog {
  const out=empty();for(const id of ids)if(!isRetiredOpenaiModel(id)&&!Object.hasOwn(out,id))out[id]={model_id:id,トークン数:null,モダリティ:null,作成日:null};return out;
 }
 // OpenAI OAuth（API 成功時）: _fetch_models_from_api と同じ順序・除外・補完。
-export function codexCatalog(body:unknown):Catalog {return idsCatalog(finalizeCodexModels(codexSlugs(body)));}
+export function codexCatalog(body:unknown):Catalog {
+ const out=idsCatalog(finalizeCodexModels(codexSlugs(body)));
+ const models=row(body).models;
+ if(!Array.isArray(models))return out;
+ for(const entry of models){
+  if(!entry||typeof entry!=='object'||Array.isArray(entry))continue;
+  const item=entry as RawRow,id=typeof item.slug==='string'?item.slug.trim():'';
+  if(!Object.hasOwn(out,id))continue;
+  const effort_list=Array.isArray(item.supported_reasoning_levels)?item.supported_reasoning_levels.map(level=>level?.effort):undefined;
+  const limit=safeModelCapabilities({max_tokens:item.context_window}).max_tokens??item.max_context_window;
+  Object.assign(out[id],safeModelCapabilities({max_tokens:limit,effort_list}));
+ }
+ return out;
+}
 // API が使えない場合の get_codex_model_ids と同じ順: config.toml の既定 → models_cache.json → 既定値。空なら _FALLBACK_MODELS。
 export function codexFallbackCatalog(defaultModel:string|null,cacheIds:readonly string[]):Catalog {
  const ordered:string[]=[];for(const id of [...(defaultModel?[defaultModel]:[]),...cacheIds,...DEFAULT_CODEX_MODELS])if(!ordered.includes(id))ordered.push(id);

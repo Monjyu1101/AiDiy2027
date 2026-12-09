@@ -4,6 +4,7 @@
 // See LICENSE for full terms. Thank you for keeping the rules.
 // https://github.com/monjyu1101/AiDiy2027
 // Hermes /model 専用。Chat / Code の既存候補・絞り込みを変更せず、用途に合う一覧を別に保存する。
+import {modelCapability} from './model_capabilities.mjs';
 export const HERMES_MODELS_FILE = 'hermes_models_info.json';
 
 // 出力のキーは Chat / Code 一覧と同じ区分名（chat_models_info.json / code_models_info.json）。
@@ -46,17 +47,24 @@ export function hermesModelsInfo({chatModels = {}, codeModels = {}, providerInfo
   const infos = new Map(providerInfos.filter(record).map(info => [info.プロバイダ, info]));
   const details = info => new Map((Array.isArray(info?.chat?.モデル) ? info.chat.モデル : [])
     .filter(row => record(row) && typeof row.model_id === 'string').map(row => [row.model_id, row]));
-  const add = (provider, entries) => { if (entries.length) result[provider] = {models:Object.fromEntries(entries)}; };
+  const add = (provider, entries, metadata = new Map()) => {
+    if (!entries.length) return;
+    result[provider] = {models:Object.fromEntries(entries.map(([id, label]) => {
+      // 仮候補に能力を割り当てて認証済みと誤認しない。
+      const caps = label.startsWith('仮設定（未検証）') ? {} : modelCapability(provider, id, metadata.get(id));
+      return [id, Object.keys(caps).length ? {label, ...caps} : label];
+    }))};
+  };
   for (const provider of CHAT_PROVIDERS) {
     // 詳細は Diag のプロバイダ ID（gemini / freeai / openai / openrt_chat）の取得結果から引く。OpenRouter の無料は有料と同じ詳細を使う。
     const metadata = details(infos.get({gemini_chat:'gemini', freeai_chat:'freeai', openai_chat:'openai', openrt_free:'openrt_chat'}[provider] ?? provider));
-    add(provider, modelEntries(chatModels[provider]).filter(([id]) => hermesChatModel(id, metadata.get(id))));
+    add(provider, modelEntries(chatModels[provider]).filter(([id]) => hermesChatModel(id, metadata.get(id))), metadata);
   }
   // OAuth は既存 Code の Hermes 経路を使用し、実行 ID の接頭辞だけを外す。仮設定ラベルも維持する。
   const oauthPrefix = 'openai_oauth/';
   add('openai_oauth', modelEntries(codeModels.aidiy_hermes)
     .filter(([id]) => id.startsWith(oauthPrefix) && id.length > oauthPrefix.length)
-    .map(([id, label]) => [id.slice(oauthPrefix.length), label]));
+    .map(([id, label]) => [id.slice(oauthPrefix.length), label]), details(infos.get('openai_oauth')));
   // Grok OAuth（SuperGrok）は Grok の固定候補を使う。上流 Hermes の固定リストは使わない。
   // OAuth の取得に成功した（grok プロバイダが OK / PASS の）ときだけ出す。Grok CLI の導入有無には左右されない。CLI ではないので same は付けない。
   const grok = infos.get('grok');
@@ -67,7 +75,7 @@ export function hermesModelsInfo({chatModels = {}, codeModels = {}, providerInfo
   const claude = infos.get('claude');
   if (claude?.状態 === 'OK') {
     add('claude_chat', [...details(claude)].filter(([id, detail]) => /^claude-/i.test(id) && hermesChatModel(id, detail))
-      .map(([id, detail]) => [id, `${/^\d{4}\/\d{2}\/\d{2}$/.test(detail.作成日) ? detail.作成日 : 'yyyy/mm/dd'} - ${id}`]));
+      .map(([id, detail]) => [id, `${/^\d{4}\/\d{2}\/\d{2}$/.test(detail.作成日) ? detail.作成日 : 'yyyy/mm/dd'} - ${id}`]), details(claude));
   }
   for (const provider of LOCAL_CHAT_PROVIDERS) {
     const metadata = details(infos.get({ollama_chat:'ollama', local_chat:'local'}[provider]));

@@ -35,13 +35,17 @@ test('Pi list includes the same external CLI sections as Hermes (same keys, orde
   const pi = piModelsInfo(input);
   assert.deepEqual(Object.keys(pi), Object.keys(hermes));
   assert.deepEqual(Object.keys(pi), ['gemini_chat', 'freeai_chat', 'openrt_chat', 'openrt_free', 'openai_chat', 'openai_oauth', 'claude_chat', 'ollama_chat', 'local_chat', ...HERMES_CODE_PROVIDERS]);
-  for (const key of Object.keys(pi)) assert.deepEqual(pi[key], hermes[key], key);
+  for (const key of Object.keys(pi)) for (const [id,row] of Object.entries(hermes[key].models)) {
+    assert.equal(pi[key].models[id], row.label ?? row, key);
+    if (typeof row === 'object') assert.deepEqual(pi[key].model_info[id], row);
+  }
   for (const key of HERMES_CODE_PROVIDERS) assert.ok(Object.hasOwn(pi[key].models, 'same'), key);
   assert.deepEqual(piModelsInfo(), {});
   // Hermes 専用の -900k 別名は Pi へ渡さない。別名だけの区分は残さない。
   const aliases = piModelsInfo({codeModels:{aidiy_hermes:section(['openai_oauth/gpt-6-luna', 'openai_oauth/gpt-6-luna-900k'])},
     chatModels:{openai_chat:section(['gpt-6-luna-900k'])}});
-  assert.deepEqual(aliases, {openai_oauth:{models:{'gpt-6-luna':label('openai_oauth/gpt-6-luna')}}});
+  assert.deepEqual(aliases.openai_oauth.models, {'gpt-6-luna':label('openai_oauth/gpt-6-luna')});
+  assert.deepEqual(Object.keys(aliases.openai_oauth.model_info), ['gpt-6-luna']);
 });
 
 test('shared writer saves pi_models_info.json once and adds aidiy_pi to Code only when Pi is set up', async () => fixture(async (directory, load) => {

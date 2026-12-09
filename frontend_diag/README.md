@@ -673,3 +673,13 @@ Diag から Memo を呼び出しますが、メモの保存先・ファイル形
 `icons/AiDiy_memo.svg` が専用付箋アイコンの正本、同名PNGは512pxの配布原画です。Diagと同じ水色帯・黒文字の「MEMO」を表示します。通常・ミニ・アイコン化・右クリックのランチャーではCPUの直前に配置し、クリックは従来の「+メモ」です。付箋ウィンドウ、単体起動のDockアイコンとfaviconも同じ画像を使います。
 
 変更時はSVGからPNGを書き出し、`npm --prefix frontend_diag/ui run build` と `npm --prefix frontend_diag/ui run check` で配布画像を同期します。`node --test frontend_diag/checks/memo-icon.check.mjs frontend_diag/checks/memo-window.check.cjs` で配布一致・画像のHTTP配信・ウィンドウ指定を確認します。
+
+### Hermes / Pi / Codex のモデル能力
+
+「モデル一覧」のテスト・書込で、OpenAI（API キーと OAuth を分離）、Anthropic、Gemini / FreeAI の取得済み候補に能力を追記します。Hermes の `hermes_models_info.json` は `models[モデルID]` を `{label, max_tokens?, effort_list?}` の形で保存します。能力が不明な候補は既存の文字列のままです。すでに導入済みの Pi / Codex を壊さないよう、両者は `models` の文字列を維持し、能力行を同じ ID の `model_info` に出力します。Pi / Codex 本体での能力利用はまだ有効にしません。
+
+- `max_tokens` は入力・会話に使うコンテキストの目安で、API の最大**出力**指定ではありません。OpenAI OAuth の実効枠はログイン先の `context_window` を優先し、API キー接続の仕様を転用しません。Anthropic は `max_input_tokens`、Gemini は `inputTokenLimit` を使います。
+- `effort_list` は選択可能な値だけです。対応情報のないモデルや外部 CLI へ別経路の値を流用しません。Hermes は `/reasoning` で選択肢を表示し、`/reasoning auto` でモデル既定値に戻せます。反映には Diag の「テスト」→「書込」と Hermes の再起動が必要です。
+- モデル名が似ているだけで設定を付けず、取得値または公式仕様を確認できた完全一致の ID に限定します。
+
+仕様参照: [OpenAI API](https://developers.openai.com/api/docs/models)、[Codex OAuth のモデル表](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/models-manager/models.json)、[Anthropic Models API](https://platform.claude.com/docs/en/api/models/list)、[Gemini の思考レベル](https://aistudio.google.com/docs/thinking#thinking-levels)。

@@ -199,7 +199,7 @@ _LEGACY_MANUAL_THINKING_CLAUDE_SUBSTRINGS = (
     "claude-opus-4-2025", "claude-sonnet-4-2025",  # date-stamped 4.0 IDs
     "claude-opus-4-5", "claude-opus-4.5",
     "claude-sonnet-4-5", "claude-sonnet-4.5",
-    "claude-haiku-4-5", "claude-haiku-5.5",
+    "claude-haiku-4-5", "claude-haiku-4.5",
 )
 
 # Older Claude families that DON'T accept the "xhigh" effort level (4.6 only
@@ -218,6 +218,7 @@ _NO_XHIGH_CLAUDE_SUBSTRINGS = (
 # 400s the turn, while a spurious one only leaves thinking on. When in doubt,
 # add the family.
 _MANDATORY_THINKING_CLAUDE_SUBSTRINGS = (
+    "claude-mythos", "claude-opus-5-5", "claude-opus-5.5", "claude-sonnet-5-5", "claude-sonnet-5.5",
     "claude-fable",
 )
 
@@ -385,7 +386,7 @@ def _supports_xhigh_effort(model: str) -> bool:
     if not _supports_adaptive_thinking(model):
         return False
     m = model.lower()
-    return not any(v in m for v in _NO_XHIGH_CLAUDE_SUBSTRINGS)
+    return not any(v in m for v in (*_NO_XHIGH_CLAUDE_SUBSTRINGS, "claude-mythos-preview"))
 
 
 def _accepts_thinking_disable(model: str) -> bool:
@@ -1134,7 +1135,7 @@ def build_anthropic_kwargs(
             # omission: a silently-ignored disable beats a dead turn.
             if _accepts_thinking_disable(model):
                 kwargs["thinking"] = {"type": "disabled"}
-        elif "haiku" not in model.lower():
+        elif _supports_adaptive_thinking(model) or "haiku" not in model.lower():
             effort = str(reasoning_config.get("effort", "medium")).lower()
             budget = THINKING_BUDGET.get(effort, 8000)
             if _supports_adaptive_thinking(model):
@@ -1155,6 +1156,9 @@ def build_anthropic_kwargs(
                 # Anthropic requires temperature=1 when thinking is enabled on older models
                 kwargs["temperature"] = 1
                 kwargs["max_tokens"] = max(effective_max_tokens, budget + 4096)
+                bare_model = model.lower().rsplit("/", 1)[-1]
+                if bare_model in {"claude-opus-4-5", "claude-opus-4.5", "claude-opus-4-5-20251101"} and effort in {"low", "medium", "high"}:
+                    kwargs["output_config"] = {"effort": effort}
 
     # ── Strip sampling params on 4.7+ ─────────────────────────────────
     # Opus 4.7 rejects any non-default temperature/top_p/top_k with a 400.

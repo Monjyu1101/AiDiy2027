@@ -42,6 +42,15 @@ function openrouterFreeModel(model) {
   const declared = parts.length === 2 ? parts[1].split(/[+,/\s]+/).filter(Boolean) : [];
   return zeroOpenrouterPricing(metadata.pricing) && outputs.length > 0 && outputs.every((value) => value === "text") && declared.every((value) => value === "text");
 }
+var capabilityEfforts = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+function safeModelCapabilities(value) {
+  const source = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  const result = {};
+  const limit = source.max_tokens;
+  if (typeof limit === "number" && Number.isSafeInteger(limit) && limit > 0) result.max_tokens = limit;
+  if (Array.isArray(source.effort_list)) result.effort_list = capabilityEfforts.filter((x) => Array.isArray(source.effort_list) && source.effort_list.includes(x));
+  return result;
+}
 var empty = () => /* @__PURE__ */ Object.create(null);
 var pythonString = (value) => value === null || value === void 0 ? "None" : value === true ? "True" : value === false ? "False" : String(value);
 function dateLabel(date) {
@@ -133,7 +142,9 @@ function claudeCatalog(models, router = {}, now = /* @__PURE__ */ new Date()) {
   for (const model of models.data) {
     const created = claudeDate(model.created_at);
     if (created.timestamp !== null && created.timestamp < cutoff(now, 240)) continue;
-    out[model.id] = { model_id: model.id, \u30C8\u30FC\u30AF\u30F3\u6570: "0", \u30E2\u30C0\u30EA\u30C6\u30A3: null, \u4F5C\u6210\u65E5: created.label };
+    const effort = model.capabilities?.effort;
+    const effort_list = effort?.supported === false ? [] : effort?.supported === true ? capabilityEfforts.filter((level) => effort[level]?.supported === true) : void 0;
+    out[model.id] = { model_id: model.id, \u30C8\u30FC\u30AF\u30F3\u6570: "0", \u30E2\u30C0\u30EA\u30C6\u30A3: null, \u4F5C\u6210\u65E5: created.label, ...safeModelCapabilities({ max_tokens: model.max_input_tokens, effort_list }) };
   }
   if (Object.keys(router).length) for (const id of Object.keys(out)) {
     let normalized = id;
@@ -207,7 +218,18 @@ function idsCatalog(ids) {
   return out;
 }
 function codexCatalog(body) {
-  return idsCatalog(finalizeCodexModels(codexSlugs(body)));
+  const out = idsCatalog(finalizeCodexModels(codexSlugs(body)));
+  const models = row(body).models;
+  if (!Array.isArray(models)) return out;
+  for (const entry of models) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+    const item = entry, id = typeof item.slug === "string" ? item.slug.trim() : "";
+    if (!Object.hasOwn(out, id)) continue;
+    const effort_list = Array.isArray(item.supported_reasoning_levels) ? item.supported_reasoning_levels.map((level) => level?.effort) : void 0;
+    const limit = safeModelCapabilities({ max_tokens: item.context_window }).max_tokens ?? item.max_context_window;
+    Object.assign(out[id], safeModelCapabilities({ max_tokens: limit, effort_list }));
+  }
+  return out;
 }
 function codexFallbackCatalog(defaultModel, cacheIds) {
   const ordered = [];
@@ -268,6 +290,7 @@ export {
   openrouterCatalog,
   openrouterFreeModel,
   pythonString,
+  safeModelCapabilities,
   safeRouterMetadata,
   withoutRetired,
   zeroOpenrouterPricing

@@ -67,6 +67,23 @@ def load_picker(directory):
 
 
 class HermesModelCatalogTests(unittest.TestCase):
+    def test_model_metadata_exact_route_and_supported_config(self):
+        with tempfile.TemporaryDirectory() as folder:
+            filename = Path(folder) / "models.json"
+            filename.write_text(json.dumps({
+                "openai_oauth": {"models": {"gpt-6.2-sol": {"label": "Sol", "max_tokens": 500000, "effort_list": ["low", "max"]}}},
+                "openai_chat": {"models": {"gpt-6.2-sol": {"label": "Sol", "max_tokens": 1050000}}},
+            }))
+            self.assertEqual(catalog.read_model_labels(filename, "openai_oauth")[0], [("Sol", "gpt-6.2-sol")])
+            self.assertEqual(catalog.read_model_capabilities(filename, "openai_oauth", "gpt-6.2-sol"), (500000, ("low", "max")))
+            self.assertEqual(catalog.read_model_capabilities(filename, "openai_chat", "gpt-6.2-sol"), (1050000, ()))
+            self.assertEqual(catalog.read_model_capabilities(filename, "openai_oauth", "gpt-6.2-sol-other"), (None, None))
+            self.assertIsNone(catalog.reasoning_for_model(filename, "openai_oauth", "gpt-6.2-sol", {"enabled": False}))
+            settings = {"enabled": True, "effort": "max"}
+            self.assertEqual(catalog.reasoning_for_model(filename, "openai_oauth", "gpt-6.2-sol", settings), settings)
+            self.assertEqual(catalog.runtime_catalog_key("custom", "https://api.openai.com/v1"), "openai_chat")
+            self.assertEqual(catalog.runtime_catalog_key("custom", "https://api.openai.com.test/v1"), "")
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)

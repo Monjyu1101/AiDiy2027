@@ -3795,13 +3795,17 @@ class CLICommandsMixin:
             /reasoning clamp        Collapse long thinking to the first 10 lines
         """
         from cli import CLI_CONFIG, _ACCENT, _DIM, _RST, _cprint, _parse_reasoning_config, save_config_value
+        from hermes_cli.aidiy_model_catalog import catalog_path, read_model_capabilities, reasoning_for_model
+        get_provider = getattr(self, "_current_aidiy_provider_slug", None)
+        provider = get_provider() if callable(get_provider) else ""
+        _, available = read_model_capabilities(catalog_path(), provider, getattr(self, "model", ""))
         parts = cmd.strip().split(maxsplit=1)
 
         if len(parts) < 2:
             # Show current state
-            rc = self.reasoning_config
+            rc = reasoning_for_model(catalog_path(), provider, getattr(self, "model", ""), self.reasoning_config)
             if rc is None:
-                level = "medium (default)"
+                level = "auto (model default)"
             elif rc.get("enabled") is False:
                 level = "none (disabled)"
             else:
@@ -3810,7 +3814,12 @@ class CLICommandsMixin:
             full_state = "full" if getattr(self, "reasoning_full", False) else "clamped to 10 lines"
             _cprint(f"  {_ACCENT}Reasoning effort:  {level}{_RST}")
             _cprint(f"  {_ACCENT}Reasoning display: {display_state} ({full_state}){_RST}")
-            _cprint(f"  {_DIM}Usage: /reasoning <none|minimal|low|medium|high|xhigh|max|ultra|show|hide|full|clamp> [--global]{_RST}")
+            if available is None:
+                _cprint(f"  {_DIM}Usage: /reasoning <none|minimal|low|medium|high|xhigh|max|ultra|show|hide|full|clamp> [--global]{_RST}")
+            elif available:
+                _cprint(f"  {_DIM}選択可能: {' / '.join(available)} | auto{_RST}")
+            else:
+                _cprint(f"  {_DIM}エフォート選択はありません。{_RST}")
             return
 
         arg = parts[1].strip().lower()
@@ -3858,6 +3867,15 @@ class CLICommandsMixin:
             return
 
         # Effort level change
+        if arg == "auto" and not explicit_global:
+            self.reasoning_config = None
+            self.agent = None
+            _cprint(f"  {_ACCENT}✓ エフォートをモデルの既定値に戻しました。{_RST}")
+            return
+        if available is not None and arg not in available:
+            choices = " / ".join(available) or "なし"
+            _cprint(f"  {_DIM}このモデルでは指定できません。選択可能: {choices}{_RST}")
+            return
         parsed = _parse_reasoning_config(arg)
         if parsed is None:
             _cprint(f"  {_DIM}(._.) Unknown argument: {arg}{_RST}")

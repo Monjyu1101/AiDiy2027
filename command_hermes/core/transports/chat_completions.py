@@ -229,6 +229,21 @@ def _build_gemini_thinking_config(model: str, reasoning_config: dict | None) -> 
     if effort not in {"minimal", "low", "medium", "high", "xhigh", "max", "ultra"}:
         effort = "medium"
 
+    if normalized_model in {"gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen"}:
+        high = "xhigh" if normalized_model in {"gemini-4-neon", "gemini-4-hydrogen"} else "high"
+        thinking_config["thinkingLevel"] = (
+            high if effort in {"xhigh", "max", "ultra"} else "low" if effort == "minimal" else effort
+        )
+        return thinking_config
+    if effort == "minimal" and normalized_model in {
+        "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3-flash-preview",
+    }:
+        thinking_config["thinkingLevel"] = "minimal"
+        return thinking_config
+    if normalized_model == "gemini-3.1-pro-preview" and effort == "medium":
+        thinking_config["thinkingLevel"] = "medium"
+        return thinking_config
+
     # Gemini 3 Flash documents low/medium/high thinking levels; Gemini 3 Pro
     # is stricter (low/high). Clamp Hermes' wider effort set to what each
     # family accepts so we never forward an undocumented level verbatim.
@@ -287,9 +302,27 @@ def _is_gemini_openai_compat_base_url(base_url: Any) -> bool:
     normalized = str(base_url or "").strip().rstrip("/").lower()
     if not normalized:
         return False
-    if "generativelanguage.googleapis.com" not in normalized:
+    from urllib.parse import urlsplit
+    try:
+        url = urlsplit(normalized)
+        return url.scheme == "https" and url.hostname == "generativelanguage.googleapis.com" and url.path.endswith("/openai")
+    except ValueError:
         return False
-    return normalized.endswith("/openai")
+
+
+def _aidiy_first_party_effort(base_url: str, model: str, config: dict | None) -> str | None:
+    if not isinstance(config, dict):
+        return None
+    from hermes_cli.aidiy_model_catalog import catalog_path, read_model_capabilities, runtime_catalog_key
+    route = runtime_catalog_key("custom", base_url)
+    if not route:
+        return None
+    _, allowed = read_model_capabilities(catalog_path(), route, model)
+    # FreeAI is the same Google API with a separately selected key.
+    if allowed is None and route == "gemini_chat":
+        _, allowed = read_model_capabilities(catalog_path(), "freeai_chat", model)
+    effort = "none" if config.get("enabled") is False else requested_effort(config)
+    return effort if allowed and effort in allowed else None
 
 
 def _is_openai_api_base_url(base_url: Any) -> bool:
@@ -758,9 +791,16 @@ class ChatCompletionsTransport(ProviderTransport):
                 "type": "enabled" if _kimi_thinking_enabled else "disabled",
             }
 
+        direct_effort = _aidiy_first_party_effort(base_url, model, reasoning_config)
+        direct_openai = _is_openai_api_base_url(base_url)
+        direct_gemini = _is_gemini_openai_compat_base_url(base_url)
+        if direct_effort is not None:
+            api_kwargs["reasoning_effort"] = direct_effort
+
         # Reasoning. LM Studio is handled above via top-level reasoning_effort,
         # so skip emitting extra_body.reasoning for it.
-        if params.get("supports_reasoning", False) and not params.get("is_lmstudio", False):
+        if (params.get("supports_reasoning", False) and not params.get("is_lmstudio", False)
+                and not direct_openai and not direct_gemini):
             if is_github_models:
                 gh_reasoning = params.get("github_reasoning_extra")
                 if gh_reasoning is not None:
@@ -780,7 +820,7 @@ class ChatCompletionsTransport(ProviderTransport):
                 else:
                     extra_body["reasoning"] = {"enabled": False, "effort": "none"}
 
-        if provider_name == "gemini":
+        if (provider_name == "gemini" or direct_gemini) and direct_effort is None:
             raw_thinking_config = _build_gemini_thinking_config(model, reasoning_config)
             if _is_gemini_openai_compat_base_url(base_url):
                 thinking_config = _snake_case_gemini_thinking_config(raw_thinking_config)

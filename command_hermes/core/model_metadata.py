@@ -2940,6 +2940,12 @@ def _resolve_codex_oauth_context_length_with_source(
             if slug.lower() == model_lower:
                 return _apply_verified_bump(ctx, live_source)
 
+    # AiDiy: saved OAuth metadata is separate from direct API metadata.
+    from hermes_cli.aidiy_model_catalog import catalog_path, read_model_capabilities
+    diag_ctx, _ = read_model_capabilities(catalog_path(), "openai_oauth", lookup_bare)
+    if diag_ctx is not None:
+        return diag_ctx, "diag"
+
     # Fallback: longest-key-first substring match over hardcoded defaults.
     model_lower = lookup_bare.lower()
     for slug, ctx in sorted(
@@ -3182,6 +3188,18 @@ def get_model_context_length(
     endpoint_context = _endpoint_scoped_context_length(model, base_url)
     if endpoint_context is not None:
         return endpoint_context
+
+    # AiDiy: use only metadata from the matching first-party route.
+    from hermes_cli.aidiy_model_catalog import catalog_path, read_model_capabilities, runtime_catalog_key
+    diag_route = runtime_catalog_key(provider, base_url)
+    if diag_route:
+        diag_ctx, _ = read_model_capabilities(catalog_path(), diag_route, model)
+        if diag_route == "gemini_chat" and provider == "custom":
+            free_ctx, _ = read_model_capabilities(catalog_path(), "freeai_chat", model)
+            if free_ctx is not None:
+                diag_ctx = min(diag_ctx, free_ctx) if diag_ctx is not None else free_ctx
+        if diag_ctx is not None:
+            return diag_ctx
 
     is_bedrock_context = provider == "bedrock" or (
         base_url

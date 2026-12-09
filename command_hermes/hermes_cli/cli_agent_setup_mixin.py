@@ -522,6 +522,12 @@ class CLIAgentSetupMixin:
                 "credential_pool": getattr(self, "_credential_pool", None),
             }
             effective_model = model_override or self.model
+            from hermes_cli.aidiy_model_catalog import catalog_path, reasoning_for_model, runtime_catalog_key
+            catalog_provider = runtime_catalog_key(runtime.get("provider") or "", runtime.get("base_url") or "")
+            if runtime.get("provider") == "openai-codex":
+                catalog_provider = "openai_oauth"
+            elif catalog_provider == "gemini_chat" and getattr(self, "_aidiy_provider_slug", None) == "freeai":
+                catalog_provider = "freeai_chat"
             self.agent = AIAgent(
                 model=effective_model,
                 api_key=runtime.get("api_key"),
@@ -542,7 +548,9 @@ class CLIAgentSetupMixin:
                 tool_progress_mode=getattr(self, "tool_progress_mode", "all"),
                 ephemeral_system_prompt=self.system_prompt if self.system_prompt else None,
                 prefill_messages=self.prefill_messages or None,
-                reasoning_config=self.reasoning_config,
+                reasoning_config=reasoning_for_model(
+                    catalog_path(), catalog_provider, effective_model, self.reasoning_config
+                ),
                 service_tier=self.service_tier,
                 request_overrides=request_overrides,
                 providers_allowed=self._providers_only,

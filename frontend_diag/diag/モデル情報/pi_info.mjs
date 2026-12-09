@@ -9,6 +9,7 @@ import {access} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {hermesModelsInfo} from './hermes_info.mjs';
+import {modelLabel} from './model_capabilities.mjs';
 
 export const PI_MODELS_FILE = 'pi_models_info.json';
 // code_models_info.json の区分名。Diag の Code 試行・AIコアの CODE 選択で使う。
@@ -23,8 +24,11 @@ export const piModels = models => Object.fromEntries(Object.entries(models).filt
 export function piModelsInfo(input = {}) {
   const info = hermesModelsInfo(input);
   for (const [provider, entry] of Object.entries(info)) {
-    const models = piModels(entry.models);
-    if (Object.keys(models).length) info[provider] = {models};
+    const rows = Object.entries(piModels(entry.models));
+    const models = Object.fromEntries(rows.map(([id, row]) => [id, modelLabel(row)]));
+    // Keep already-installed Pi/Codex readers functional until they consume these fields.
+    const model_info = Object.fromEntries(rows.filter(([, row]) => typeof row === 'object' && row !== null));
+    if (rows.length) info[provider] = {models, ...(Object.keys(model_info).length ? {model_info} : {})};
     else delete info[provider];
   }
   return info;

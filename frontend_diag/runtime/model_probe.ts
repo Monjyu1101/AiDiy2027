@@ -13,7 +13,7 @@ import https from 'node:https';
 import http from 'node:http';
 import {DIAG_TRANSPORT_BYTE_LIMIT} from './transport_limit';
 import {proxyRoute,MetadataProxyAgent,networkFailure} from './environment_proxy';
-import {openrouterCatalog,googleCatalog,openaiCatalog,claudeCatalog,ollamaCatalog,codexCatalog,codexSlugs,codexFallbackCatalog,grokCatalog,idsCatalog,ollamaLocalCatalog,withoutRetired,GROK_CLI_MODELS,LOCAL_CHAT_MODELS,pythonString,safeRouterMetadata,type Model,type Catalog} from './model_catalog';
+import {openrouterCatalog,googleCatalog,openaiCatalog,claudeCatalog,ollamaCatalog,codexCatalog,codexSlugs,codexFallbackCatalog,grokCatalog,idsCatalog,ollamaLocalCatalog,withoutRetired,GROK_CLI_MODELS,LOCAL_CHAT_MODELS,pythonString,safeRouterMetadata,safeModelCapabilities,type Model,type Catalog} from './model_catalog';
 export const CONFIG_LIMIT=128*1024, RESPONSE_LIMIT=DIAG_TRANSPORT_BYTE_LIMIT;
 // 公開・認証付き一覧とも同じHTTP上限。ローカルのCLIキャッシュは従来の上限を保つ。
 export const PUBLIC_RESPONSE_LIMIT=DIAG_TRANSPORT_BYTE_LIMIT;
@@ -168,7 +168,7 @@ export function safeDetails(models:Dictionary,secrets:string[],limit:number|null
   if(!/^~?[A-Za-z0-9][A-Za-z0-9._:/@+\-]{0,199}$/.test(id)||!record(entry))continue;
   const values={...entry,model_id:id},cleaned:Record<string,string|null>={};
   for(const name of ['model_id','作成日','トークン数','モダリティ']){const value=values[name as keyof typeof values];let val=value==null?null:pythonString(value);if(val!==null&&(val.length>512||secrets.some(secret=>val!.includes(secret))))val=null;cleaned[name]=val;}
-  if(cleaned.model_id!==null)result.push({...cleaned,...safeRouterMetadata(entry,secrets)} as Model);
+  if(cleaned.model_id!==null)result.push({...cleaned,...safeRouterMetadata(entry,secrets),...safeModelCapabilities(entry)} as Model);
  }
  return limit===null?result:result.slice(0,limit);
 }
@@ -299,7 +299,7 @@ export async function probe(id:string,{reader,oauthReader,codexLocalReader,fetch
   }else {
    if(!Array.isArray(body.data))throw new Error('shape');
    if(provider==='openai')models=withoutRetired(openaiCatalog(body.data.map(item=>{if(!record(item)||typeof item.id!=='string'||typeof item.created!=='number')throw new Error('shape');return {id:item.id,created:item.created};}),router,now));
-   else if(provider==='anthropic')models=claudeCatalog({data:body.data.map(item=>{if(!record(item)||typeof item.id!=='string')throw new Error('shape');return {id:item.id,created_at:item.created_at};})},router,now);
+   else if(provider==='anthropic')models=claudeCatalog({data:body.data.map(item=>{if(!record(item)||typeof item.id!=='string')throw new Error('shape');return {id:item.id,created_at:item.created_at,max_input_tokens:item.max_input_tokens,capabilities:item.capabilities};})},router,now);
    else models=ollamaCatalog(body,now);
    if(provider==='openai')decisionModels=withoutRetired(openaiCatalog(body.data as {id:string;created:number}[],{},now));
   }

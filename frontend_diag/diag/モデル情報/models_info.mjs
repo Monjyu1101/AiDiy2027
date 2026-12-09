@@ -13,7 +13,7 @@ import {readFile} from 'node:fs/promises';
 import { OUTPUT_DIRECTORY, writeResult } from '../診断/headless.mjs';
 import {catalog, resolveProgram} from '../診断/probes.mjs';
 import {currentOpenRouterProof, readConfig} from '../../runtime/model_probe.mjs';
-import {GEMINI_CHAT_MODEL_ORDER, openrouterFreeModel, safeRouterMetadata} from '../../runtime/model_catalog.mjs';
+import {GEMINI_CHAT_MODEL_ORDER, openrouterFreeModel, safeModelCapabilities, safeRouterMetadata} from '../../runtime/model_catalog.mjs';
 import {LIVE_VOICES_FILE, liveVoicesInfo} from './voices_info.mjs';
 import {PREDICTION_MODELS_FILE, predictionModelsInfo} from './prediction_info.mjs';
 import {DECISIONS_MODELS_FILE,decisionsModelsInfo} from './decisions_info.mjs';
@@ -206,7 +206,7 @@ const latestCodexModels = rows => {
     return !match || compare(match[1], latest.get(match[2])) === 0;
   });
 };
-const details = result => newestFirst((Array.isArray(result?.モデル詳細) ? result.モデル詳細 : []).map(row => ({model_id:row.model_id, 作成日:row.作成日 ?? null, トークン数:row.トークン数 ?? null, モダリティ:row.モダリティ ?? null,...safeRouterMetadata(row)})));
+const details = result => newestFirst((Array.isArray(result?.モデル詳細) ? result.モデル詳細 : []).map(row => ({model_id:row.model_id, 作成日:row.作成日 ?? null, トークン数:row.トークン数 ?? null, モダリティ:row.モダリティ ?? null,...safeRouterMetadata(row),...safeModelCapabilities(row)})));
 
 // 1 プロバイダ分のファイル内容。result は画面と同じキーテスト結果（サーバー側で保持したもの）。
 export async function modelsInfo(provider, result, {now = () => new Date()} = {}) {

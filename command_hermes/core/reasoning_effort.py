@@ -69,6 +69,7 @@ OPENAI_COMPAT_WIRE_EFFORTS: tuple[str, ...] = (
 CODEX_GPT56_EFFORTS: tuple[str, ...] = (
     "none", "low", "medium", "high", "xhigh", "max",
 )
+_CODEX_GPT62_EFFORTS = ("low", "medium", "high", "xhigh", "max")
 CODEX_LEGACY_EFFORTS: tuple[str, ...] = (
     "none", "low", "medium", "high", "xhigh",
 )
@@ -78,7 +79,10 @@ _CODEX_GPT56_MARKERS = ("gpt-6.1-terra", "gpt-6.1-sol", "gpt-6-luna")
 
 def codex_supported_efforts(model: Optional[str]) -> tuple[str, ...]:
     """Supported effort set for an OpenAI/Codex Responses model."""
-    bare = (model or "").lower()
+    bare = (model or "").strip().lower().rsplit("/", 1)[-1]
+    # GPT-6.2 Sol/Astra reject none; ultra remains an internal tier.
+    if re.fullmatch(r"gpt-6\.2-(?:sol|astra)(?:-\d{4}-\d{2}-\d{2})?", bare):
+        return _CODEX_GPT62_EFFORTS
     if any(marker in bare for marker in _CODEX_GPT56_MARKERS):
         return CODEX_GPT56_EFFORTS
     return CODEX_LEGACY_EFFORTS
