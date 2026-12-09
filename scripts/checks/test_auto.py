@@ -943,15 +943,47 @@ class GitContractTests(unittest.TestCase):
         self.assertEqual((self.repo / 'local.txt').read_text(), 'keep unsaved')
         self.assertEqual(self.git(self.repo, 'rev-parse', 'HEAD').stdout, before)
 
-    def test_preflight_copy_error_keeps_original_and_stops_before_reset(self):
+    def test_preflight_copy_error_is_recorded_and_reset_continues(self):
         (self.repo / 'remote.txt').write_text('keep untracked')
         (self.repo / 'local.txt').write_text('keep unsaved')
+        (self.repo / 'unrelated.txt').write_text('leave alone')
         self.advance()
         prefix = "from unittest.mock import patch;import shutil;patch.object(shutil,'copy2',side_effect=PermissionError('fixture copy denied')).start();"
         result = self.update(prefix)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        manifest = json.loads((self.backup / 'preserved-manifest.json').read_text())
+        self.assertEqual(manifest['saved'], [])
+        self.assertEqual(manifest['failed'], ['remote.txt'])
+        self.assertEqual((self.repo / 'remote.txt').read_text(), 'remote\n')
+        self.assertEqual((self.repo / 'local.txt').read_text(), 'base\n')
+        self.assertEqual((self.repo / 'unrelated.txt').read_text(), 'leave alone')
+
+    def test_remote_license_link_is_rejected_but_regular_copy_syncs(self):
+        relative = Path('command_codex/codex-rs/vendor/bubblewrap')
+        fixture = self.seed / relative
+        fixture.mkdir(parents=True)
+        (fixture / 'COPYING').write_bytes(b'license text\n')
+        fixture_symlink(fixture / 'LICENSE', 'COPYING')
+        self.commit()
+        self.git(self.seed, 'push', 'origin', 'main')
+        before = self.git(self.repo, 'rev-parse', 'HEAD').stdout
+        result = self.update()
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn(b'fixture copy denied', result.stderr)
-        self.assertEqual((self.repo / 'local.txt').read_text(), 'keep unsaved')
+        self.assertIn(b'Remote submodule/link requires manual handling', result.stderr)
+        self.assertEqual(self.git(self.repo, 'rev-parse', 'HEAD').stdout, before)
+        original_preflight = self.preflight
+        (fixture / 'LICENSE').unlink()
+        (fixture / 'LICENSE').write_bytes((fixture / 'COPYING').read_bytes())
+        self.commit()
+        self.git(self.seed, 'push', 'origin', 'main')
+        (self.backup / 'remote-head.txt').unlink()
+        self.git(self.repo, 'fetch', '--no-tags', 'origin', 'main')
+        result = original_preflight()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.git(self.repo, 'reset', '--hard', 'FETCH_HEAD').returncode, 0)
+        self.assertFalse((self.repo / relative / 'LICENSE').is_symlink())
+        self.assertEqual((self.repo / relative / 'LICENSE').read_bytes(),
+                         (self.repo / relative / 'COPYING').read_bytes())
 
     def test_head_change_after_history_backup_stops_before_preflight_reset(self):
         self.advance('local.txt')
