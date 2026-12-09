@@ -70,7 +70,7 @@ Hermes / Pi と同じく、AI コア（Code）・AIタスク・入力予測・Na
 | `codex-rs/LICENSE` / `NOTICE` | 同梱元の Apache-2.0 表示 |
 | `codex-rs/rust-toolchain.toml` | Rust の版。初回ビルド時に rustup が取得する |
 | `codex-rs/.cargo/config.toml` | ビルド環境変数とリンク設定（upstream ルートの `.cargo/` から移設） |
-| `codex-rs/login/src/aidiy_settings.rs` | aidiy_codex の設定（`~/.aidiy/bin/aidiy_codex_settings.json`）のうち、サーバーへ送る版番号 `client_version`（既定 `0.169.0`）を読む。`login` の User-Agent と `models-manager` の `client_version_to_whole()` から使う。`aidiy_root` は `aidiy_sections.rs` が読む |
+| `codex-rs/login/src/aidiy_settings.rs` | aidiy_codex の設定（`~/.aidiy/bin/aidiy_codex_settings.json`）のうち、サーバーへ送る版番号 `client_version`（新規作成時の既定は `0.174.0`。既存の有効値は維持）を読む。`login` の User-Agent と `models-manager` の `client_version_to_whole()` から使う。`aidiy_root` は `aidiy_sections.rs` が読む |
 | `codex-rs/login/src/auth/aidiy_grok.rs` | grok_oauth のトークン取り出し（Grok の共有ログインを読み、期限前に更新して書き戻す。Pi と同じ処理）。接続先の `auth.command` が内部名 `aidiy:grok-login` のとき、`external_bearer.rs` が外部コマンドの代わりに呼ぶ（キャッシュ・401 時の再取得は Codex のまま） |
 | `codex-rs/model-provider-info/src/aidiy_sections.rs` | `--model <区分>/<モデル名>` の区分から内部の接続先を作る（`aidiy_model_provider`。接続先・キー・AiDiy の場所の読み取り）と、API へ送るモデル名（`aidiy_api_model`）。`core/src/config/mod.rs` のプロバイダ確定箇所と `core/src/client.rs` の送信箇所（`AiDiy:` コメント）から呼ぶ。モデル情報は models-manager 既存の `namespace/model` 検索で引く |
 | `codex-rs/codex-api/src/endpoint/chat_completions.rs` / `anthropic_messages.rs` | AiDiy が追加した Chat Completions / Anthropic Messages の接続（`model-provider-info` の `WireApi::Chat` / `Anthropic`、`core/src/client.rs` で切り替え） |
@@ -81,8 +81,8 @@ Hermes / Pi と同じく、AI コア（Code）・AIタスク・入力予測・Na
 
 - AiDiy 固有の処理は原則 `_compile.py` と `aidiy/` に置き、`codex-rs/` 側の変更は必要最小限にする。変更した箇所には `AiDiy:` のコメントを残す。
 - Windows は MSVC / Visual Studio を使わず、`x86_64-pc-windows-gnullvm`（ARM64 は `aarch64-pc-windows-gnullvm`）と llvm-mingw でビルドする。不足する Rust と Windows llvm-mingw は `_compile.py` の通常実行時に公式配布元から導入する（Windows の自動導入は x64）。既存ツールは尊重し、`--check` では導入しない。Linux / macOS は OS の C ツールチェーンを使い、不足時は管理者操作を自動実行せず案内する。
-- サーバーはクライアントの版でモデルを出し分ける（例: `gpt-6-luna` は `0.155.0` 以上）。送る版は実行ファイルと同じフォルダの `~/.aidiy/bin/aidiy_codex_settings.json` の `client_version` に外出ししてある（`codex-rs/login/src/aidiy_settings.rs`）。通常は `_compile.py` が配置時に書き出し、設定ファイル自体が無ければ初回起動時に `{"client_version": "0.169.0"}` で書き出し、手修正されていればその値を送る（再ビルド不要。不正な内容なら `0.169.0` を使い、ファイルは上書きしない）。使うのは User-Agent とモデル一覧取得の `client_version`。
-- ビルドの版（`--version` の表示。`codex-rs/Cargo.toml` の `[workspace.package] version` と `Cargo.lock` のワークスペース分）も `0.169.0` に固定する。upstream main の `0.0.0` には戻さない。変えるのは明示の依頼がある場合だけ。
+- サーバーはクライアントの版でモデルを出し分ける（例: `gpt-6-luna` は `0.155.0` 以上）。送る版は実行ファイルと同じフォルダの `~/.aidiy/bin/aidiy_codex_settings.json` の `client_version` に外出ししてある（`codex-rs/login/src/aidiy_settings.rs`）。通常は `_compile.py` が配置時に書き出し、設定ファイル自体が無ければ初回起動時に `{"client_version": "0.174.0"}` で書き出し、手修正されていればその値を送る（再ビルド不要。不正な内容ならビルドに対応する既定 `0.174.0` を使い、ファイルは上書きしない）。使うのは User-Agent とモデル一覧取得の `client_version`。
+- 現在の土台は本家タグ `rust-v0.174.0`。`codex-rs/Cargo.toml` の `[workspace.package] version` と `Cargo.lock` のワークスペース分は `0.174.0`、CLI の `--version` は `0.174.0+aidiy` とする。既存の `client_version` は送信用設定なので、過去の `0.169.0` などが残っていても自動上書きしない。
 - 依存は `Cargo.lock` に従い `--locked` でビルドする。lockfile や toolchain の版を検証目的で勝手に更新しない。
 - `_compile.py` は `~/.aidiy/bin`、Windows の公式同版 Code Mode ホスト（配布物のハッシュ検証付き）、`libunwind.dll`、設定 JSON、PATH をビルド前に準備する。Linux / macOS はホストも同時にコンパイル・配置する。本体は `aidiy_codex_temp(.exe)` を完成させて最後に入れ替え、交換失敗時は手動配置用に残す。ビルド後の起動確認（`--version`）は行わない。
 - release ビルドは thin LTO で時間がかかる。日常の確認は `--check` / `--status` / `--debug` を優先し、release ビルドは理由が明確な場合だけ行う。
@@ -100,6 +100,6 @@ AiDiy 独自部分（`_compile.py`、`aidiy/`）の利用条件は [リポジト
 AiDiy が upstream に加えた変更の一覧と移植履歴は [変更点と最新版再移行要点.md](変更点と最新版再移行要点.md) にまとめます（Apache-2.0 第4条の変更表示を兼ねる）。`codex-rs/` を変更したら、同じ作業で一覧も更新してください。
 
 upstream リポジトリの `codex-rs/` 以外（npm パッケージ、SDK、ドキュメント、CI 設定など）は同梱しません。
-upstream の寄稿規則、GitHub 運用、リリース手順は AiDiy の運用ルールではありません。upstream 更新時も、それらを無条件に復活させず、`codex-rs/` の差し替えと `.cargo/config.toml` の移設、版 `0.169.0` の固定（`cargo update --workspace --offline` で `Cargo.lock` も合わせる）、送る版番号の外出し（`aidiy_settings.rs` と呼び出し2か所）、Chat Completions / Anthropic の接続（`WireApi` の追加、`codex-api` の2モジュール、`core/src/client.rs` の切り替え）、区分ごとの接続（`model-provider-info` の `aidiy_sections.rs`）と `AiDiy:` コメントの箇所、AiDiy の入口とナレッジを維持してください。
+upstream の寄稿規則、GitHub 運用、リリース手順は AiDiy の運用ルールではありません。upstream 更新時も、それらを無条件に復活させず、`codex-rs/` の差し替えと `.cargo/config.toml` の移設、移植先タグの実版と `Cargo.toml` / `Cargo.lock` の整合（外部依存は安易に更新しない）、送る版番号の外出し（`aidiy_settings.rs` と呼び出し2か所）、Chat Completions / Anthropic の接続（`WireApi` の追加、`codex-api` の2モジュール、`core/src/client.rs` の切り替え）、区分ごとの接続（`model-provider-info` の `aidiy_sections.rs`）と `AiDiy:` コメントの箇所、AiDiy の入口とナレッジを維持してください。
 
 - 明示 `openai_oauth/` はモデル解決時に ChatGPT OAuth 認証を確認する。同じ provider の再利用時も確認し、保存済み API キーや provider 固定 Bearer / 認証コマンドでは実行しない。APIキーの利用は `openai_chat/` と `_config/AiDiy_key.json` の `openai_key_id` に分離する。この分離はサービス側の利用条件・組織制限を変更するものではない。

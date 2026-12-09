@@ -270,11 +270,23 @@ impl StatusReport {
         let model_provider = model_provider_id
             .filter(|id| !id.trim().is_empty())
             .map(str::to_string);
+        // AiDiy: the qualified model can switch providers within a session.
+        // Keep the configured provider for account checks; only the label follows the model.
+        let displayed_model_provider = model_provider.as_ref().map(|configured| {
+            if remote_connection.is_none() {
+                codex_model_provider_info::split_aidiy_model(&model_id)
+                    .or_else(|| codex_model_provider_info::split_aidiy_cli_model(&model_id))
+                    .map(|(section, _)| section.to_owned())
+                    .unwrap_or_else(|| configured.clone())
+            } else {
+                configured.clone()
+            }
+        });
         let mut config_entries = vec![
             ("workdir", config.cwd.display().to_string()),
             ("model", model_name.to_string()),
         ];
-        if let Some(provider_id) = &model_provider {
+        if let Some(provider_id) = &displayed_model_provider {
             config_entries.insert(2, ("provider", provider_id.clone()));
         }
         if config.model_provider.wire_api == WireApi::Responses {
@@ -370,7 +382,7 @@ impl StatusReport {
             directory: config.cwd.to_path_buf(),
             permissions,
             collaboration_mode: collaboration_mode.map(ToString::to_string),
-            model_provider,
+            model_provider: displayed_model_provider,
             remote_connection: remote_connection.cloned(),
             show_chatgpt_usage_link,
             thread_name,
