@@ -242,6 +242,8 @@ python -m unittest discover -s checks -p "test_*.py"
 
 `npm run check` は Code / Live の型チェック、`npm test` は Code 側の Node.js テスト（`checks/*.test.cjs`。専用ウィンドウの起動は Live も含む）、`npm run live:test` は Live の Node.js テスト（`aidiy_live/checks/`）を実行する。Python テストはセットアップ・Electron 準備・拡張解除・クリーンアップ・モデル候補をモックで検証する。いずれも AI API や実バックエンドを呼ばない。Code のAIコア中継は模擬WebSocket/APIと実HTTP/SSEを組み合わせて検証する。
 
+共有のモデル候補スクリプトを TypeScript から読み込む場合、`.mjs` と同じ場所の `.d.mts` も更新する。VS Code CLI がない環境でのセットアップは単独画面のコンパイルのみで、VSIX の prepublish 型チェックを通らないため、共有モジュールを変更したら `frontend_aide/host` で `npm run check` と `npm run package` を明示的に実行する。
+
 確認内容:
 
 - TypeScript の型エラーがない。
