@@ -51,7 +51,7 @@ export interface GoogleOptions extends StreamOptions {
 	thinking?: {
 		enabled: boolean;
 		budgetTokens?: number; // -1 for dynamic, 0 to disable
-		level?: GoogleApiThinkingLevel;
+		level?: GoogleApiThinkingLevel | "XHIGH";
 	};
 }
 
@@ -317,6 +317,11 @@ export const streamSimple: StreamFunction<"google-generative-ai", SimpleStreamOp
 	if (clampedReasoning === "off") {
 		return stream(model, context, { ...base, thinking: { enabled: false } } satisfies GoogleOptions);
 	}
+	// The Developer API accepts XHIGH for these models; the pinned SDK enum
+	// predates that wire value, though it forwards ThinkingConfig as-is.
+	if (clampedReasoning === "xhigh" && (model.id === "gemini-4-neon" || model.id === "gemini-4-hydrogen")) {
+		return stream(model, context, { ...base, thinking: { enabled: true, level: "XHIGH" } } satisfies GoogleOptions);
+	}
 	const resolvedLevel = resolveGoogleThinkingLevel(model, clampedReasoning);
 
 	if (usesGoogleThinkingLevel(model)) {
@@ -400,7 +405,9 @@ function buildParams(
 	if (options.thinking?.enabled && model.reasoning) {
 		const thinkingConfig: ThinkingConfig = { includeThoughts: true };
 		if (options.thinking.level !== undefined) {
-			thinkingConfig.thinkingLevel = toGoogleSdkThinkingLevel(options.thinking.level);
+			thinkingConfig.thinkingLevel = options.thinking.level === "XHIGH"
+				? "XHIGH" as ThinkingConfig["thinkingLevel"]
+				: toGoogleSdkThinkingLevel(options.thinking.level);
 		} else if (options.thinking.budgetTokens !== undefined) {
 			thinkingConfig.thinkingBudget = options.thinking.budgetTokens;
 		}

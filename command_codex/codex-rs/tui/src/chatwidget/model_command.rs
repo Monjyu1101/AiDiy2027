@@ -54,8 +54,9 @@ fn resolve_reasoning_effort(
     if chat.uses_aidiy_picker() && !crate::model_catalog::aidiy_effort_selection_allowed(
         &model.model,
         &chat.config.model_provider_id,
+        !model.supported_reasoning_efforts.is_empty(),
     ) {
-        return Err("Reasoning selection is available only for OpenAI routes.".into());
+        return Err("Reasoning selection is unavailable for this model.".into());
     }
     let supported = if model.supported_reasoning_efforts.is_empty() {
         (model.default_reasoning_effort.as_str() == effort)

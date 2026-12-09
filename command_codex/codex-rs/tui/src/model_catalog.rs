@@ -156,20 +156,31 @@ pub(crate) fn routable_picker_models(models: Vec<ModelPreset>, provider: &str) -
         .collect()
 }
 
-// AiDiy: effort 選択は明示 OpenAI 区分に限定。裸 ID の実行互換性は変えない。
-pub(crate) fn aidiy_effort_selection_allowed(model: &str, provider: &str) -> bool {
+// AiDiy: OpenAI の互換動作に加え、対応する区分から明示された effort 一覧を使う。
+pub(crate) fn aidiy_effort_selection_allowed(model: &str, provider: &str, has_effort_list: bool) -> bool {
     matches!(model.split_once('/'), Some(("openai_oauth" | "openai_chat", name)) if !name.is_empty())
         || (!model.contains('/') && matches!(provider, "openai" | "openai_chat"))
+        || (has_effort_list && matches!(
+            codex_model_provider_info::split_aidiy_model(model),
+            Some(("openrt_chat" | "openrt_free", _))
+        ))
 }
 
 // AiDiy: API 由来の能力メタデータは保持し、区分付き ID でのみ重複を除く。
 pub(crate) fn merge_aidiy_models(mut models: Vec<ModelPreset>, aidiy: Vec<ModelPreset>) -> Vec<ModelPreset> {
     for preset in aidiy {
-        if !models.iter().any(|existing| existing.model == preset.model) {
+        if let Some(existing) = models.iter_mut().find(|existing| existing.model == preset.model) {
+            if !preset.supported_reasoning_efforts.is_empty() {
+                if !preset.supported_reasoning_efforts.iter().any(|item| item.effort == existing.default_reasoning_effort) {
+                    existing.default_reasoning_effort = preset.default_reasoning_effort;
+                }
+                existing.supported_reasoning_efforts = preset.supported_reasoning_efforts;
+            }
+        } else {
             models.push(preset);
         }
     }
-    // 合成候補は能力情報を持たない。既知の同一 OpenAI モデルだけから effort を補完する。
+    // 旧形式や能力なしの OpenAI 候補だけ、既存の補完を維持する。
     let capabilities = models
         .iter()
         .filter(|preset| !preset.model.contains('/'))
@@ -184,7 +195,7 @@ pub(crate) fn merge_aidiy_models(mut models: Vec<ModelPreset>, aidiy: Vec<ModelP
         })
         .collect::<HashMap<_, _>>();
     for preset in &mut models {
-        if aidiy_effort_selection_allowed(&preset.model, "")
+        if matches!(preset.model.split_once('/'), Some(("openai_oauth" | "openai_chat", name)) if !name.is_empty())
             && preset.supported_reasoning_efforts.is_empty()
         {
             if let Some((_, name)) = preset.model.split_once('/') {

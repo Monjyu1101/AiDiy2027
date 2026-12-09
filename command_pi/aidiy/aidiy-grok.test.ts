@@ -24,7 +24,7 @@ const hooks = registerHooks({
 		return source ? { url: `data:text/javascript,${encodeURIComponent(source)}`, shortCircuit: true } : nextResolve(specifier, context);
 	},
 });
-const { aidiyProviders, readPiModels } = await import("./aidiy-providers.ts");
+const { aidiyProviders, readPiCatalog, readPiModels } = await import("./aidiy-providers.ts");
 hooks.deregister();
 
 const models = {
@@ -93,4 +93,35 @@ test("Grok Build がなければ、旧一覧と期限切れ認証があっても
 	rmSync(join(bin, executable), { recursive: true });
 	writeFileSync(join(bin, executable), "fixture only", { mode: 0o700 });
 	assert.equal(grokBuildInstalled(), true);
+});
+
+test("Diagのモデル能力は区分・モデルIDで結合し、出力上限を上書きしない", (t) => {
+	const fixture = mkdtempSync(join(tmpdir(), "aidiy-pi-model-capabilities-"));
+	t.after(() => rmSync(fixture, { recursive: true, force: true }));
+	const catalog = join(fixture, "pi_models_info.json");
+	const row = (max_tokens: number, effort_list?: string[]) => ({ label: "無視する表示名", max_tokens, effort_list });
+	writeFileSync(catalog, JSON.stringify({
+		openai_oauth: { models: { gpt: "OAuth" }, model_info: { gpt: row(272000, ["low", "high"]), not_listed: row(1000000) } },
+		openai_chat: { models: { gpt: "API", legacy: "旧形式" }, model_info: { gpt: row(1050000, ["medium", "max"]), legacy: row(-1) } },
+		gemini_chat: { models: { "gemini-4-hydrogen": "Gemini" }, model_info: { "gemini-4-hydrogen": row(1048576, ["high", "xhigh"]) } },
+		claude_chat: { models: { "claude-opus-4-5": "Claude", "claude-opus-4-8": "Claude newer" }, model_info: {
+			"claude-opus-4-5": row(200000, ["low", "medium", "high"]), "claude-opus-4-8": row(1000000, ["low", "max"]),
+		} },
+	}));
+	assert.deepEqual(readPiModels(catalog).openai_oauth, { gpt: "OAuth" });
+	const providers = aidiyProviders(readPiCatalog(catalog), {});
+	const model = (provider: string, id: string) =>
+		(providers.find((item) => item.id === provider) as unknown as { models: Record<string, unknown>[] })
+			.models.find((item) => item.id === id)!;
+	const oauth = model("openai_oauth", "gpt");
+	assert.equal(oauth.name, "OAuth");
+	assert.equal(oauth.contextWindow, 272000);
+	assert.equal(oauth.maxTokens, 16384);
+	assert.deepEqual(oauth.thinkingLevelMap, { off: null, minimal: null, low: "low", medium: null, high: "high", xhigh: null, max: null });
+	assert.equal(model("openai_chat", "gpt").contextWindow, 1050000);
+	assert.equal(model("openai_chat", "legacy").contextWindow, 128000);
+	assert.equal(model("gemini_chat", "gemini-4-hydrogen").contextWindow, 1048576);
+	assert.equal((model("gemini_chat", "gemini-4-hydrogen").thinkingLevelMap as Record<string, unknown>).xhigh, "xhigh");
+	assert.equal(model("claude_chat", "claude-opus-4-5").compat, undefined);
+	assert.equal((model("claude_chat", "claude-opus-4-8").compat as Record<string, unknown>).forceAdaptiveThinking, true);
 });

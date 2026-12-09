@@ -15,7 +15,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createProvider } from "@earendil-works/pi-ai";
+import { createProvider, type ModelThinkingLevel, type ThinkingLevelMap } from "@earendil-works/pi-ai";
 import {
 	anthropicMessagesApi,
 	googleGenerativeAIApi,
@@ -108,20 +108,70 @@ export function validKey(value: unknown): string | undefined {
 	return key && !key.startsWith("<") ? key : undefined;
 }
 
-/** pi_models_info.json の区分 → {モデルID: 表示名}。ファイル未作成・破損なら空。 */
-export function readPiModels(path = PI_MODELS_JSON): Record<string, Record<string, string>> {
-	const result: Record<string, Record<string, string>> = {};
+interface PiModelInfo {
+	label: string;
+	max_tokens?: number;
+	effort_list?: ModelThinkingLevel[];
+}
+type PiCatalog = Record<string, Record<string, string | PiModelInfo>>;
+type PiLabels = Record<string, Record<string, string>>;
+const THINKING_LEVELS: readonly ModelThinkingLevel[] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
+
+function readPiModelInfo(value: unknown): string | PiModelInfo | undefined {
+	if (typeof value === "string") return value.trim() ? value : undefined;
+	if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+	const { label, max_tokens, effort_list } = value as Json;
+	if (typeof label !== "string" || !label.trim()) return undefined;
+	const result: PiModelInfo = { label };
+	if (typeof max_tokens === "number" && Number.isSafeInteger(max_tokens) && max_tokens > 0) {
+		result.max_tokens = max_tokens;
+	}
+	if (Array.isArray(effort_list) && effort_list.every((entry) => typeof entry === "string")) {
+		const list = new Set(effort_list.map((entry) => entry === "none" ? "off" : entry));
+		result.effort_list = THINKING_LEVELS.filter((level) => list.has(level));
+	}
+	return result;
+}
+
+/** 区分と完全一致モデルIDで、Diagの表示名・能力を読み込む。旧表示名だけの形式も利用可。 */
+export function readPiCatalog(path = PI_MODELS_JSON): PiCatalog {
+	const result: PiCatalog = {};
 	for (const [section, entry] of Object.entries(readJsonFile(path))) {
 		if (section === "grok_cli" && !grokBuildInstalled()) continue;
 		if (section === "grok_oauth" && !grokOAuthConfigured()) continue;
 		const models = (entry as Json | undefined)?.models;
 		if ((!Object.hasOwn(SECTIONS, section) && !CLI_PROVIDERS.includes(section)) || !models || typeof models !== "object" || Array.isArray(models)) continue;
-		const valid = Object.entries(models as Json).filter(
-			(pair): pair is [string, string] => Boolean(pair[0].trim()) && typeof pair[1] === "string",
-		);
+		const metadata = (entry as Json).model_info;
+		const details = metadata && typeof metadata === "object" && !Array.isArray(metadata) ? metadata as Json : {};
+		const valid = Object.entries(models as Json).flatMap(([id, value]) => {
+			const model = id.trim() ? readPiModelInfo(value) : undefined;
+			if (model === undefined) return [];
+			const extra = Object.hasOwn(details, id) ? details[id] : undefined;
+			if (extra && typeof extra === "object" && !Array.isArray(extra)) {
+				const label = typeof model === "string" ? model : model.label;
+				const info = readPiModelInfo({ ...(extra as Json), label });
+				if (info && typeof info !== "string") {
+					return [[id, { ...(typeof model === "string" ? {} : model), ...info }] as const];
+				}
+			}
+			return [[id, model] as const];
+		});
 		if (valid.length) result[section] = Object.fromEntries(valid);
 	}
 	return result;
+}
+
+function piModelLabels(catalog: PiCatalog): PiLabels {
+	return Object.fromEntries(Object.entries(catalog).map(([section, models]) => [
+		section, Object.fromEntries(Object.entries(models).map(([id, entry]) => [
+			id, typeof entry === "string" ? entry : entry.label,
+		])),
+	]));
+}
+
+/** CLIパススルー・選択順・復元には従来どおり表示名だけを渡す。 */
+export function readPiModels(path = PI_MODELS_JSON): PiLabels {
+	return piModelLabels(readPiCatalog(path));
 }
 
 // ---------------------------------------------------------------------------
@@ -172,21 +222,58 @@ const GENERIC = {
 	maxTokens: 16384,
 };
 
-function modelDefinitions(id: string, section: Section, models: Record<string, string>, config: Json): Json[] {
+function reasoningMetadata(provider: string, api: unknown, modelId: string, info: PiModelInfo, template?: ModelTemplate): Json {
+	if (!info.effort_list) return {};
+	const supportedRoute =
+		((provider === "openai_chat" || provider === "openai_oauth") &&
+			(api === "openai-responses" || api === "openai-codex-responses")) ||
+		((provider === "gemini_chat" || provider === "freeai_chat") && api === "google-generative-ai") ||
+		(provider === "claude_chat" && api === "anthropic-messages") ||
+		((provider === "openrt_chat" || provider === "openrt_free") && api === "openai-completions");
+	if (!supportedRoute) return {};
+	// OpenRouter declares the literal gateway vocabulary, not the upstream vendor's aliases.
+	const previous = provider === "openrt_chat" || provider === "openrt_free"
+		? undefined : template?.thinkingLevelMap as ThinkingLevelMap | undefined;
+	const levels = new Set(info.effort_list.filter((level) => {
+		if (api !== "google-generative-ai") return true;
+		if (level === "max") return false;
+		return level !== "xhigh" || modelId === "gemini-4-neon" || modelId === "gemini-4-hydrogen";
+	}));
+	if (![...levels].some((level) => level !== "off")) return { reasoning: false, thinkingLevelMap: undefined };
+	const thinkingLevelMap = Object.fromEntries(THINKING_LEVELS.map((level) => [
+		level, levels.has(level) ? previous?.[level] ?? (level === "off" ? "none" : level) : null,
+	])) as ThinkingLevelMap;
+	return {
+		reasoning: true,
+		thinkingLevelMap,
+		...(api === "anthropic-messages" && (
+			(template?.compat as Json | undefined)?.forceAdaptiveThinking === true ||
+			/^claude-(?:(?:opus|sonnet)-4-[678]|(?:opus|sonnet|haiku|fable|mythos)-5(?:-[1-9][0-9]*)?|mythos-preview)(?:-\d{8})?$/.test(modelId)
+		) ? {
+			compat: { ...((template?.compat ?? {}) as Json), forceAdaptiveThinking: true },
+		} : {}),
+	};
+}
+
+function modelDefinitions(id: string, section: Section, models: Record<string, string | PiModelInfo>, config: Json): Json[] {
 	const templates = builtinTemplates(section.builtin);
 	const baseUrl = section.baseUrl(config);
-	return Object.entries(models).map(([modelId, label]) => {
+	return Object.entries(models).map(([modelId, entry]) => {
+		const info: PiModelInfo = typeof entry === "string" ? { label: entry } : entry;
 		const template = templates.get(modelId);
 		// OpenRouter の一部（Anthropic 互換経路など）は組込み情報の API と接続先をそのまま使う。
 		const useTemplateRoute = section.builtin === "openrouter" && template && supported(template.api);
+		const api = useTemplateRoute ? template.api : section.api;
 		return {
 			...GENERIC,
 			...(template ?? {}),
 			id: modelId,
 			// 表示名は Hermes の /model と同じ AiDiy の表示名（日付 - モデルID）。
-			name: label,
+			name: info.label,
 			provider: id,
-			api: useTemplateRoute ? template.api : section.api,
+			api,
+			...(info.max_tokens === undefined ? {} : { contextWindow: info.max_tokens }),
+			...reasoningMetadata(id, api, modelId, info, template),
 			baseUrl: useTemplateRoute && template.baseUrl ? template.baseUrl : baseUrl,
 		};
 	});
@@ -223,7 +310,7 @@ function providerAuth(id: string, section: Section) {
 	};
 }
 
-export function aidiyProviders(piModels = readPiModels(), config = readAidiyConfig()) {
+export function aidiyProviders(piModels: PiCatalog = readPiCatalog(), config = readAidiyConfig()) {
 	const providers = [];
 	for (const [id, models] of Object.entries(piModels)) {
 		const section = SECTIONS[id];
@@ -289,9 +376,9 @@ export function aidiyExtension(pi: ExtensionAPI, { readOnly = false }: { readOnl
 				"           aidiy_diag でモデル一覧を取得・保存してください（python _start.py でも生成されます）。",
 		);
 	}
-	const models = readPiModels();
-	for (const provider of aidiyProviders(models)) pi.registerProvider(provider as never);
-	registerCliProviders(pi, AIDIY_ROOT, models, readOnly);
+	const catalog = readPiCatalog();
+	for (const provider of aidiyProviders(catalog)) pi.registerProvider(provider as never);
+	registerCliProviders(pi, AIDIY_ROOT, piModelLabels(catalog), readOnly);
 	if (readOnly) return;
 
 	// /model・Ctrl+P などで選んだ AiDiy モデルを保存し、次回の起動で復元する。

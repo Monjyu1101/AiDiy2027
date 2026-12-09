@@ -46,7 +46,7 @@ pub use aidiy_sections::split_aidiy_model;
 mod aidiy_sections;
 // AiDiy: Diag の全区分カタログと外部 CLI 実行経路の識別。
 mod aidiy_cli;
-pub use aidiy_cli::{AIDIY_CLI_PROVIDER, aidiy_cli_presets, aidiy_model_presets, split_aidiy_cli_model};
+pub use aidiy_cli::{AIDIY_CLI_PROVIDER, AidiyModelMetadata, aidiy_cli_presets, aidiy_model_metadata, aidiy_model_presets, split_aidiy_cli_model};
 pub use aidiy_sections::aidiy_root;
 mod capabilities;
 mod gateway_oauth;

@@ -69,7 +69,8 @@ export function hermesModelsInfo({chatModels = {}, codeModels = {}, providerInfo
   // OAuth の取得に成功した（grok プロバイダが OK / PASS の）ときだけ出す。Grok CLI の導入有無には左右されない。CLI ではないので same は付けない。
   const grok = infos.get('grok');
   if (['OK', 'PASS'].includes(grok?.状態)) {
-    add('grok_oauth', modelEntries(grok.code?.grok_cli).filter(([id]) => id !== 'same' && id !== 'auto'));
+    add('grok_oauth', modelEntries(grok.code?.grok_cli).filter(([id]) => id !== 'same' && id !== 'auto'),
+      grok.状態 === 'OK' ? details(grok) : undefined);
   }
   // Claude の chat 区分は作らず、API 取得詳細から日付付きの完全なモデル ID を使う。
   const claude = infos.get('claude');

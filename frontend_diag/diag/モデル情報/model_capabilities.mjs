@@ -50,15 +50,16 @@ function positiveTokens(value) {
 }
 export function modelCapability(provider, id, detail) {
   const route = provider === 'freeai_chat' ? 'gemini_chat' : provider;
-  if (!catalog.has(route) || id === 'auto' || id === 'same') return {};
-  const known = catalog.get(route).get(id);
+  const dynamicRoute = ['openrt_chat', 'openrt_free', 'grok_oauth'].includes(route);
+  if ((!catalog.has(route) && !dynamicRoute) || ['auto', 'same', 'openrouter/auto', 'openrouter/free'].includes(id)) return {};
+  const known = catalog.get(route)?.get(id);
   // トークン数 is provider-supplied only on the Gemini route; for the other
   // routes the old display may come from OpenRouter, so don't inherit it.
   // Known matching OpenAI IDs share the documented API window by policy,
   // even when OAuth advertises less. Efforts still come from the actual route.
   const sharedOpenAIWindow = route === 'openai_oauth' ? catalog.get('openai_chat').get(id)?.max_tokens : undefined;
   const max_tokens = sharedOpenAIWindow
-    ?? positiveTokens(detail?.max_tokens ?? (route === 'gemini_chat' ? detail?.トークン数 : undefined))
+    ?? positiveTokens(detail?.max_tokens ?? (route === 'gemini_chat' || dynamicRoute ? detail?.トークン数 : undefined))
     ?? known?.max_tokens;
   const raw = Array.isArray(detail?.effort_list) ? detail.effort_list : known?.effort_list;
   const effort_list = raw ? [...new Set(raw.filter(level => efforts.has(level)))] : undefined;

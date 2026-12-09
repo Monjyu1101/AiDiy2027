@@ -174,6 +174,7 @@ impl ChatWidget {
                     crate::model_catalog::aidiy_effort_selection_allowed(
                         &preset.model,
                         &self.config.model_provider_id,
+                        !preset.supported_reasoning_efforts.is_empty(),
                     ) && (Self::is_advanced_reasoning_effort(&preset.default_reasoning_effort)
                         || preset
                             .supported_reasoning_efforts
@@ -311,6 +312,7 @@ impl ChatWidget {
             let direct_effort = if self.uses_aidiy_picker() && !crate::model_catalog::aidiy_effort_selection_allowed(
                 &preset.model,
                 &self.config.model_provider_id,
+                !preset.supported_reasoning_efforts.is_empty(),
             ) {
                 Some(preset.default_reasoning_effort.clone())
             } else {
@@ -561,6 +563,7 @@ impl ChatWidget {
         if self.uses_aidiy_picker() && !crate::model_catalog::aidiy_effort_selection_allowed(
             &preset.model,
             &self.config.model_provider_id,
+            !preset.supported_reasoning_efforts.is_empty(),
         ) {
             self.apply_model_and_effort(preset.model, Some(preset.default_reasoning_effort));
             return;
@@ -741,6 +744,7 @@ impl ChatWidget {
         if self.uses_aidiy_picker() && !crate::model_catalog::aidiy_effort_selection_allowed(
             &preset.model,
             &self.config.model_provider_id,
+            !preset.supported_reasoning_efforts.is_empty(),
         ) {
             return;
         }

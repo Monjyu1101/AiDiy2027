@@ -50,6 +50,7 @@ const MAX_CHAT_TOOL_NAME_LEN: usize = 64;
 pub struct ChatCompletionsClient<T: HttpTransport> {
     session: EndpointSession<T>,
     sse_telemetry: Option<Arc<dyn SseTelemetry>>,
+    openrouter_reasoning: bool,
 }
 
 impl<T: HttpTransport> ChatCompletionsClient<T> {
@@ -57,7 +58,14 @@ impl<T: HttpTransport> ChatCompletionsClient<T> {
         Self {
             session: EndpointSession::new(transport, provider, auth),
             sse_telemetry: None,
+            openrouter_reasoning: false,
         }
+    }
+
+    /// AiDiy: enable only for a verified OpenRouter route and effort.
+    pub fn with_openrouter_reasoning(mut self, enabled: bool) -> Self {
+        self.openrouter_reasoning = enabled;
+        self
     }
 
     pub fn with_telemetry(
@@ -68,6 +76,7 @@ impl<T: HttpTransport> ChatCompletionsClient<T> {
         Self {
             session: self.session.with_request_telemetry(request),
             sse_telemetry: sse,
+            openrouter_reasoning: self.openrouter_reasoning,
         }
     }
 
@@ -81,7 +90,10 @@ impl<T: HttpTransport> ChatCompletionsClient<T> {
     ) -> Result<ResponseStream, ApiError> {
         let request = serde_json::to_value(&request)
             .map_err(|e| ApiError::Stream(format!("failed to encode chat request: {e}")))?;
-        let (body, tools) = build_chat_request(&request);
+        let (mut body, tools) = build_chat_request(&request);
+        if self.openrouter_reasoning {
+            apply_openrouter_reasoning(&request, &mut body);
+        }
         let body = EncodedJsonBody::encode(&body)
             .map_err(|e| ApiError::Stream(format!("failed to encode chat request: {e}")))?;
         on_encoded(body.shared_bytes());
@@ -299,6 +311,15 @@ fn push_tool_call(messages: &mut Vec<Value>, call: Value) {
 }
 
 /// Converts a serialized `ResponsesApiRequest` into a Chat Completions request body.
+fn apply_openrouter_reasoning(request: &Value, body: &mut Value) {
+    let Some(effort) = request.pointer("/reasoning/effort").and_then(Value::as_str) else {
+        return;
+    };
+    if matches!(effort, "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max") {
+        body["reasoning"] = json!({"effort": effort});
+    }
+}
+
 pub(crate) fn build_chat_request(request: &Value) -> (Value, ChatToolMap) {
     let mut tools = Vec::new();
     let mut map = ChatToolMap::default();

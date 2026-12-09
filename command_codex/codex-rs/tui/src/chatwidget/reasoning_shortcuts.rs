@@ -87,13 +87,6 @@ impl ChatWidget {
         }
 
         let current_model = self.current_model().to_string();
-        if self.uses_aidiy_picker() && !crate::model_catalog::aidiy_effort_selection_allowed(
-            &current_model,
-            &self.config.model_provider_id,
-        ) {
-            self.add_info_message("Reasoning selection is available only for OpenAI routes.".into(), None);
-            return true;
-        }
         let Some(preset) = self.current_model_preset() else {
             self.add_info_message(
                 format!("Reasoning shortcuts are unavailable for {current_model}."),
@@ -101,6 +94,14 @@ impl ChatWidget {
             );
             return true;
         };
+        if self.uses_aidiy_picker() && !crate::model_catalog::aidiy_effort_selection_allowed(
+            &current_model,
+            &self.config.model_provider_id,
+            !preset.supported_reasoning_efforts.is_empty(),
+        ) {
+            self.add_info_message("Reasoning selection is unavailable for this model.".into(), None);
+            return true;
+        }
 
         let choices = reasoning_choices(&preset);
         let configured_effort = self

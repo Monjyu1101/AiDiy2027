@@ -2470,6 +2470,13 @@ impl ResponsesHttpExecutor<'_> {
                     || Ok(None),
                 );
             };
+            // AiDiy: only an explicit OpenRouter route with an advertised effort
+            // enables the gateway reasoning field on Chat Completions.
+            let openrouter_reasoning = codex_model_provider_info::split_aidiy_model(&model_info.slug)
+                .is_some_and(|(section, _)| matches!(section, "openrt_chat" | "openrt_free"))
+                && request.reasoning.as_ref().and_then(|reasoning| reasoning.effort.as_ref())
+                    .is_some_and(|effort| model_info.supported_reasoning_levels.iter()
+                        .any(|preset| model_info.resolve_reasoning_effort(preset.effort.clone()) == *effort));
             let stream_result = match self.client.state.provider.info().wire_api {
                 WireApi::Responses => ApiResponsesClient::new(
                     transport, with_default_stream_exclusions(client_setup.api_provider), client_setup.api_auth
@@ -2478,6 +2485,7 @@ impl ResponsesHttpExecutor<'_> {
                 WireApi::Chat => codex_api::ChatCompletionsClient::new(
                     transport, client_setup.api_provider, client_setup.api_auth
                 ).with_telemetry(Some(request_telemetry), Some(sse_telemetry))
+                    .with_openrouter_reasoning(openrouter_reasoning)
                     .stream_request_with_observer(request, options, observer).await,
                 WireApi::Anthropic => codex_api::AnthropicMessagesClient::new(
                     transport, client_setup.api_provider, client_setup.api_auth

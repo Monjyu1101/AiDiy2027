@@ -676,10 +676,10 @@ Diag から Memo を呼び出しますが、メモの保存先・ファイル形
 
 ### Hermes / Pi / Codex のモデル能力
 
-「モデル一覧」のテスト・書込で、OpenAI（API キーと OAuth を分離）、Anthropic、Gemini / FreeAI の取得済み候補に能力を追記します。Hermes の `hermes_models_info.json` は `models[モデルID]` を `{label, max_tokens?, effort_list?}` の形で保存します。能力が不明な候補は既存の文字列のままです。すでに導入済みの Pi / Codex を壊さないよう、両者は `models` の文字列を維持し、能力行を同じ ID の `model_info` に出力します。Pi / Codex 本体での能力利用はまだ有効にしません。
+「モデル一覧」のテスト・書込で、OpenAI（API キーと OAuth）、Anthropic、Gemini / FreeAI、OpenRouter（無料含む）の取得済み候補に能力を追記します。Grok OAuth も、認証済み一覧が明示した枠を同じ ID の候補だけに保存します。Hermes の `hermes_models_info.json` は `models[モデルID]` を `{label, max_tokens?, effort_list?}` の形で保存します。能力が不明な候補は既存の文字列のままです。すでに導入済みの Pi / Codex を壊さないよう、両者は `models` の文字列を維持し、能力行を同じ ID の `model_info` に出力します。Pi / Codex の新しい本体は区分とモデル ID が一致した能力だけを利用します。旧版の本体でも一覧・選択はそのまま使えます。
 
 - `max_tokens` は入力・会話に使うコンテキストの目安で、API の最大**出力**指定ではありません。OpenAI は公開仕様を確認できた同一モデルIDに限り、OAuth でも API キー接続と同じコンテキスト枠を使います。OAuth サーバー側の上限を変える設定ではなく、上限を超えるとエラーになる場合があります。公開仕様が確認できない OAuth モデルは取得値を使います。Anthropic は `max_input_tokens`、Gemini は `inputTokenLimit` を使います。
-- `effort_list` は選択可能な値だけです。対応情報のないモデルや外部 CLI へ別経路の値を流用しません。Hermes は `/reasoning` で選択肢を表示し、`/reasoning auto` でモデル既定値に戻せます。反映には Diag の「テスト」→「書込」と Hermes の再起動が必要です。
+- `effort_list` は選択可能な値だけです。対応情報のないモデルや外部 CLI へ別経路の値を流用しません。OpenRouter は各 ID の `reasoning.supported_efforts` を読み、ルーター任せの auto/free に固定の能力を割り当てません。Ollama はモデル名だけで実際の割り当て枠を断定できないため、既存の扱いを維持します。Hermes は `/reasoning` で選択肢を表示し、`/reasoning auto` でモデル既定値に戻せます。Pi でも対応する接続先の選択肢に反映し、Codex では OpenAI / OpenRouter でエフォートを送信します。Codex の Claude / Gemini / Grok OAuth はコンテキスト枠のみ使います。反映には Diag の「テスト」→「書込」と本体の再起動が必要です。Codex は新しいソースの再コンパイルも必要です。
 - モデル名が似ているだけで設定を付けず、取得値または公式仕様を確認できた完全一致の ID に限定します。
 
-仕様参照: [OpenAI API](https://developers.openai.com/api/docs/models)、[Codex OAuth のモデル表](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/models-manager/models.json)、[Anthropic Models API](https://platform.claude.com/docs/en/api/models/list)、[Gemini の思考レベル](https://aistudio.google.com/docs/thinking#thinking-levels)。
+仕様参照: [OpenAI API](https://developers.openai.com/api/docs/models)、[Codex OAuth のモデル表](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/models-manager/models.json)、[Anthropic Models API](https://platform.claude.com/docs/en/api/models/list)、[Gemini の思考レベル](https://aistudio.google.com/docs/thinking#thinking-levels)、[OpenRouter のモデル別エフォート](https://openrouter.ai/docs/guides/best-practices/reasoning-tokens#discovering-per-model-reasoning-options)。

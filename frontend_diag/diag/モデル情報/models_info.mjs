@@ -216,13 +216,15 @@ export async function modelsInfo(provider, result, {now = () => new Date()} = {}
   const labels = rows => provisional ? Object.fromEntries(rows.map(row => [row.model_id,`仮設定（未検証） - ${row.model_id}`])) : chatLabels(rows, layout);
   const gemini = provider.id === 'gemini' || provider.id === 'freeai';
   const fixedKey = provider.id === 'grok' ? 'grok_cli' : layout.chatFixed;
+  const liveGrok = new Map(provider.id === 'grok' && result?.状態 === 'OK'
+    ? details(result).map(row => [row.model_id, row]) : []);
   let chatModels = fixedKey
-    ? details({モデル詳細:Object.keys(FIXED_MODELS[fixedKey].models).map(model_id => ({model_id}))})
+    ? details({モデル詳細:Object.keys(FIXED_MODELS[fixedKey].models).map(model_id => liveGrok.get(model_id) ?? {model_id})})
     : (provisional || result?.状態 === 'OK') && (provider.id !== 'openrt_chat' || result.認証確認 === true) ? details(result).filter(row => !gemini || !row.model_id.includes('lyria')) : [];
   if (gemini) chatModels = geminiChatOrder(chatModels);
   const info = {形式:2, 種類:'モデル情報', プロバイダ:provider.id, 名前:provider.名前, 保存日時:now().toISOString(), 確認日時:result?.確認日時 ?? null,
     状態:result?.状態 ?? '未実施', 説明:result?.説明 ?? '', 警告:Array.isArray(result?.警告) ? result.警告 : [],
-    chat:{取得元:provisional ? OAUTH_FALLBACK_SOURCE : fixedKey ? '固定候補（aidiy_diag）' : result?.状態 === 'OK' ? 'API（本体と同じ絞り込み）' : '取得できませんでした', 件数:chatModels.length, モデル:chatModels}};
+    chat:{取得元:provisional ? OAUTH_FALLBACK_SOURCE : fixedKey ? (liveGrok.size ? '固定候補・能力は認証済みAPI' : '固定候補（aidiy_diag）') : result?.状態 === 'OK' ? 'API（本体と同じ絞り込み）' : '取得できませんでした', 件数:chatModels.length, モデル:chatModels}};
   if (provisional) { info.認証確認 = false; info.補完 = OAUTH_FALLBACK_SOURCE; }
   if (provider.id === 'openrt_chat') info.認証確認 = result?.状態 === 'OK' && result.認証確認 === true;
   // 区分名以下は各プログラムがそのまま使う {models} のみ。API の詳細は chat.モデル に残す。

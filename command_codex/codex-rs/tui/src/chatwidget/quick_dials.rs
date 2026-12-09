@@ -119,6 +119,7 @@ impl ChatWidget {
             !self.uses_aidiy_picker() || crate::model_catalog::aidiy_effort_selection_allowed(
                 &model.model,
                 &self.config.model_provider_id,
+                !model.supported_reasoning_efforts.is_empty(),
             )
         }) {
             let supported = if model.supported_reasoning_efforts.is_empty() {

@@ -3203,6 +3203,11 @@ def get_model_context_length(
         if diag_ctx is not None:
             return diag_ctx
 
+    if provider == "grok_oauth" and base_url_hostname(base_url) in {"api.x.ai", "cli-chat-proxy.grok.com"}:
+        grok_ctx, _ = read_model_capabilities(catalog_path(), "grok_oauth", model)
+        if grok_ctx is not None:
+            return grok_ctx
+
     is_bedrock_context = provider == "bedrock" or (
         base_url
         and base_url_hostname(base_url).startswith("bedrock-runtime.")

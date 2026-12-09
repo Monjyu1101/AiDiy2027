@@ -17,6 +17,36 @@ use tracing::warn;
 pub const BASE_INSTRUCTIONS: &str = include_str!("../prompt.md");
 const PERSONALITY_SECTION_HEADER: &str = "# Personality";
 
+pub(crate) fn apply_aidiy_model_metadata(
+    model: &mut ModelInfo,
+    diag: codex_model_provider_info::AidiyModelMetadata,
+) {
+    if let Some(context) = diag.max_tokens {
+        if model.context_window != Some(context) {
+            // 旧カタログ由来の固定圧縮閾値を、現在のコンテキスト枠から再計算する。
+            model.auto_compact_token_limit = None;
+        }
+        model.context_window = Some(context);
+        // Diag の値は選択区分で使う総枠。別区分から引いた上限を流用しない。
+        model.max_context_window = Some(context);
+    }
+    if !diag.effort_list.is_empty() {
+        let default = model
+            .default_reasoning_level
+            .as_ref()
+            .filter(|value| diag.effort_list.iter().any(|preset| &preset.effort == *value))
+            .cloned();
+        model.default_reasoning_level = default.or_else(|| {
+            diag.effort_list
+                .iter()
+                .find(|preset| preset.effort == codex_protocol::openai_models::ReasoningEffort::Medium)
+                .or_else(|| diag.effort_list.first())
+                .map(|preset| preset.effort.clone())
+        });
+        model.supported_reasoning_levels = diag.effort_list;
+    }
+}
+
 pub fn with_config_overrides(mut model: ModelInfo, config: &ModelsManagerConfig) -> ModelInfo {
     if let Some(context_window) = config.model_context_window {
         model.context_window = Some(
@@ -154,6 +184,32 @@ fn local_model_messages() -> ModelMessages {
     ModelMessages {
         instructions_template: Some(BASE_INSTRUCTIONS.into()),
         ..Default::default()
+    }
+}
+
+#[cfg(test)]
+mod aidiy_tests {
+    use super::*;
+    use codex_protocol::openai_models::ReasoningEffort;
+    use codex_protocol::openai_models::ReasoningEffortPreset;
+
+    #[test]
+    fn diag_context_reaches_the_effective_budget_and_compaction() {
+        let mut model = model_info_from_slug("openai_oauth/gpt-test");
+        model.auto_compact_token_limit = Some(244_800);
+        let effort = ReasoningEffortPreset { effort: ReasoningEffort::High, description: "high".into() };
+        apply_aidiy_model_metadata(
+            &mut model,
+            codex_model_provider_info::AidiyModelMetadata {
+                max_tokens: Some(1_050_000),
+                effort_list: vec![effort],
+            },
+        );
+        assert_eq!(model.context_window, Some(1_050_000));
+        assert_eq!(model.usable_context_window(), Some(997_500));
+        assert_eq!(model.auto_compact_token_limit(), Some(945_000));
+        assert_eq!(model.default_reasoning_level, Some(ReasoningEffort::High));
+        assert_eq!(model.supported_reasoning_levels.len(), 1);
     }
 }
 

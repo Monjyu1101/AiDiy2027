@@ -4575,6 +4575,7 @@ dependencies = [
  "chrono",
  "codex-http-client",
  "codex-login",
+ "codex-model-provider-info",
  "codex-otel",
  "codex-prompts",
  "codex-protocol",

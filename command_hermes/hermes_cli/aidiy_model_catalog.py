@@ -72,7 +72,10 @@ def read_model_capabilities(filename: Path, provider: str, model: str) -> tuple[
         if not isinstance(value, dict) or not isinstance(value.get("label"), str):
             return None, None
         limit = value.get("max_tokens")
-        efforts = value.get("effort_list", [])
+        route = catalog_key(provider)
+        # A context-only row from a dynamically routed service does not prove
+        # that the runtime has lost capabilities negotiated independently.
+        efforts = value.get("effort_list", None if route in {"openrt_chat", "openrt_free", "grok_oauth"} else [])
         return (limit if type(limit) is int and 0 < limit <= 2**53 - 1 else None,
                 tuple(dict.fromkeys(x for x in efforts if isinstance(x, str) and x in _EFFORTS))
                 if isinstance(efforts, list) else None)
@@ -94,6 +97,8 @@ def runtime_catalog_key(provider: str, base_url: str) -> str:
         return ""
     if host == "api.openai.com" and provider in {"custom", "openai_chat"}:
         return "openai_chat"
+    if host == "openrouter.ai" and provider in {"openrouter", "openrt_chat", "openrt_free"}:
+        return "openrt_free" if provider == "openrt_free" else "openrt_chat"
     if host == "api.anthropic.com" and provider in {"anthropic", "claude_chat"}:
         return "claude_chat"
     if host == "generativelanguage.googleapis.com" and provider in {"custom", "gemini", "gemini_chat", "freeai", "freeai_chat"}:

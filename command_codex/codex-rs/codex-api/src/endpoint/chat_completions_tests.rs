@@ -194,3 +194,18 @@ fn chat_tool_names_are_sanitized() {
     assert_eq!(chat_tool_name(Some("a.b"), "c d"), "a_b__c_d");
     assert_eq!(chat_tool_name(None, &"x".repeat(80)).len(), 64);
 }
+
+#[test]
+fn openrouter_reasoning_field_is_explicit_and_excludes_unknown_levels() {
+    let mut req = request();
+    req["reasoning"] = json!({"effort": "xhigh"});
+    let (mut body, _) = build_chat_request(&req);
+    assert!(body.get("reasoning").is_none());
+    apply_openrouter_reasoning(&req, &mut body);
+    assert_eq!(body["reasoning"], json!({"effort": "xhigh"}));
+
+    let (mut invalid_body, _) = build_chat_request(&req);
+    req["reasoning"]["effort"] = json!("ultra");
+    apply_openrouter_reasoning(&req, &mut invalid_body);
+    assert!(invalid_body.get("reasoning").is_none());
+}

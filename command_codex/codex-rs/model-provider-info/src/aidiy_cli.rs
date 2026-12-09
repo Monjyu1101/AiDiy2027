@@ -2,6 +2,8 @@
 //! API / OAuth の認証は親、CLI 区分の認証は子 CLI が担当する。
 
 use codex_protocol::openai_models::ModelPreset;
+use codex_protocol::openai_models::ReasoningEffort;
+use codex_protocol::openai_models::ReasoningEffortPreset;
 use serde_json::Value;
 use serde_json::json;
 
@@ -26,20 +28,72 @@ pub fn split_aidiy_cli_model(model: &str) -> Option<(&str, &str)> {
     .then_some((section, model))
 }
 
+fn read_catalog() -> Option<Value> {
+    use std::io::Read;
+
+    const MAX_BYTES: usize = 8 * 1024 * 1024;
+    let root = crate::aidiy_sections::aidiy_root()?;
+    let file = std::fs::File::open(root.join("_AIDIY/aidiy_diag/aidiy_codex_models_info.json")).ok()?;
+    let mut text = String::new();
+    file.take((MAX_BYTES + 1) as u64).read_to_string(&mut text).ok()?;
+    if text.len() > MAX_BYTES {
+        return None;
+    }
+    serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()
+}
+
 /// AiDiy: Diag と同じ API / OAuth / CLI の全候補を返す。
 pub fn aidiy_model_presets() -> Vec<ModelPreset> {
-    let Some(root) = crate::aidiy_sections::aidiy_root() else {
-        return Vec::new();
-    };
-    let Ok(text) =
-        std::fs::read_to_string(root.join("_AIDIY/aidiy_diag/aidiy_codex_models_info.json"))
-    else {
-        return Vec::new();
-    };
-    let Ok(catalog) = serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')) else {
-        return Vec::new();
-    };
-    model_presets(&catalog)
+    read_catalog().as_ref().map_or_else(Vec::new, model_presets)
+}
+
+#[derive(Debug, Default)]
+pub struct AidiyModelMetadata {
+    pub max_tokens: Option<i64>,
+    pub effort_list: Vec<ReasoningEffortPreset>,
+}
+
+/// AiDiy: 正確な接続区分/モデルIDに対してのみ、生成済み能力を適用する。
+pub fn aidiy_model_metadata(model: &str) -> Option<AidiyModelMetadata> {
+    crate::split_aidiy_model(model)?;
+    model_metadata(&read_catalog()?, model)
+}
+
+fn model_metadata(catalog: &Value, route: &str) -> Option<AidiyModelMetadata> {
+    let (section, id) = crate::split_aidiy_model(route)?;
+    if matches!(id, "auto" | "same") || id.len() > 300 || id.chars().any(char::is_control) {
+        return None;
+    }
+    let entry = catalog.get(section)?;
+    let label = entry.get("models")?.get(id)?;
+    let row = entry
+        .get("model_info")
+        .and_then(|values| values.get(id))
+        .filter(|value| value.is_object())
+        .or_else(|| label.is_object().then_some(label))?;
+    let max_tokens = row
+        .get("max_tokens")
+        .and_then(Value::as_i64)
+        .filter(|n| *n > 0 && *n <= i64::MAX / 100);
+    // 現在のリクエスト変換で推論設定を安全に送信できる区分だけ使用する。
+    let mut effort_list = Vec::<ReasoningEffortPreset>::new();
+    if matches!(section, "openai_oauth" | "openai_chat" | "openrt_chat" | "openrt_free")
+        && let Some(values) = row.get("effort_list").and_then(Value::as_array)
+    {
+        for raw in values {
+            let Some(raw) = raw.as_str() else { continue };
+            if !matches!(raw, "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra")
+                || (raw == "ultra" && section != "openai_oauth")
+            {
+                continue;
+            }
+            let Ok(effort) = raw.parse::<ReasoningEffort>() else { continue };
+            if !effort_list.iter().any(|preset| preset.effort == effort) {
+                effort_list.push(ReasoningEffortPreset { effort, description: raw.to_owned() });
+            }
+        }
+    }
+    Some(AidiyModelMetadata { max_tokens, effort_list })
 }
 
 pub fn aidiy_cli_presets() -> Vec<ModelPreset> {
@@ -76,13 +130,16 @@ fn model_presets(catalog: &Value) -> Vec<ModelPreset> {
             {
                 continue;
             }
-            let Some(description) = description.as_str() else {
+            let Some(description) = description.as_str().or_else(|| description.get("label").and_then(Value::as_str)) else {
                 continue;
             };
+            let supported = model_metadata(catalog, &route).map_or_else(Vec::new, |metadata| metadata.effort_list);
+            let default = supported.iter().find(|preset| preset.effort == ReasoningEffort::Medium)
+                .or_else(|| supported.first()).map_or(ReasoningEffort::Medium, |preset| preset.effort.clone());
             if let Ok(preset) = serde_json::from_value(json!({
                 "id": route, "model": route, "display_name": route,
                 "description": description,
-                "default_reasoning_effort": "medium", "supported_reasoning_efforts": [],
+                "default_reasoning_effort": default, "supported_reasoning_efforts": supported,
                 "is_default": false, "upgrade": null, "show_in_picker": true,
                 "availability_nux": null, "supported_in_api": true, "input_modalities": ["text"]
             })) {
@@ -96,6 +153,39 @@ fn model_presets(catalog: &Value) -> Vec<ModelPreset> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn diag_metadata_is_exact_and_does_not_treat_output_limits_as_context() {
+        let catalog = json!({
+            "openai_chat": {"models": {"gpt-test": "API"}, "model_info": {
+                "gpt-test": {"max_tokens": 1050000, "effort_list": ["high", "high", "max", "ultra"]},
+                "orphan": {"max_tokens": 999999}
+            }},
+            "openai_oauth": {"models": {"gpt-test": {"label": "OAuth", "max_tokens": 500000}}},
+            "claude_chat": {"models": {"claude-test": "Claude"}, "model_info": {
+                "claude-test": {"max_output_tokens": 128000}
+            }},
+            "openrt_chat": {"models": {"vendor/gpt-test": "Router"}, "model_info": {
+                "vendor/gpt-test": {"max_tokens": 200000, "effort_list": ["low", "high"]}
+            }},
+            "codex_cli": {"models": {"gpt-test": "delegated"}, "model_info": {
+                "gpt-test": {"max_tokens": 1050000, "effort_list": ["high"]}
+            }}
+        });
+        let api = model_metadata(&catalog, "openai_chat/gpt-test").expect("API");
+        assert_eq!(api.max_tokens, Some(1_050_000));
+        assert_eq!(api.effort_list.iter().map(|preset| preset.effort.as_str()).collect::<Vec<_>>(), ["high", "max"]);
+        assert_eq!(model_metadata(&catalog, "openai_oauth/gpt-test").expect("OAuth").max_tokens, Some(500_000));
+        assert_eq!(model_metadata(&catalog, "claude_chat/claude-test").expect("Claude").max_tokens, None);
+        assert_eq!(model_metadata(&catalog, "openrt_chat/vendor/gpt-test").expect("Router").max_tokens, Some(200_000));
+        assert!(model_metadata(&catalog, "openai_chat/gpt-test-extra").is_none());
+        assert!(model_metadata(&catalog, "openai_chat/orphan").is_none());
+        assert!(model_metadata(&catalog, "codex_cli/gpt-test").is_none());
+        let presets = model_presets(&catalog);
+        let api = presets.iter().find(|preset| preset.model == "openai_chat/gpt-test").expect("API preset");
+        assert_eq!(api.default_reasoning_effort, ReasoningEffort::High);
+        assert_eq!(api.supported_reasoning_efforts.len(), 2);
+    }
 
     #[test]
     fn routes_preserve_nested_models_and_disallow_recursive_harnesses() {

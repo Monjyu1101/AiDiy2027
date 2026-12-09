@@ -1317,6 +1317,10 @@ fn construct_model_info(
     });
     let mut metadata = Arc::unwrap_or_clone(resolved.model);
     metadata.slug = model.to_owned();
+    // AiDiy: 実送信・コンテキスト残量・自動圧縮は同じモデル情報を参照する。
+    if let Some(diag) = codex_model_provider_info::aidiy_model_metadata(model) {
+        model_info::apply_aidiy_model_metadata(&mut metadata, diag);
+    }
     resolved.model = model_info::with_config_overrides(metadata, config).into();
     resolved
 }

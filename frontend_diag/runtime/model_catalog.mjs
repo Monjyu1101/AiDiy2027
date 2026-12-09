@@ -87,7 +87,15 @@ function openrouterCatalog(body, now = /* @__PURE__ */ new Date()) {
     const days = provider === "perplexity" ? 365 : ["google", "openai", "anthropic", "x-ai"].includes(provider) ? 240 : 90;
     const created = number(Object.hasOwn(item, "created") ? item.created : 0);
     if (created < cutoff(now, days)) continue;
-    out[id] = { model_id: id, \u30C8\u30FC\u30AF\u30F3\u6570: pythonString(Object.hasOwn(item, "context_length") ? item.context_length : 0), \u30E2\u30C0\u30EA\u30C6\u30A3: Object.hasOwn(row(Object.hasOwn(item, "architecture") ? item.architecture : {}), "modality") ? row(item.architecture).modality : "unknown", \u4F5C\u6210\u65E5: dateLabel(new Date(created * 1e3)), ...safeRouterMetadata(item) };
+    const reasoning = item.reasoning && typeof item.reasoning === "object" ? item.reasoning : {};
+    const top = item.top_provider && typeof item.top_provider === "object" ? item.top_provider : {};
+    const window = safeModelCapabilities({ max_tokens: item.context_length }).max_tokens;
+    const routed = safeModelCapabilities({ max_tokens: top.context_length }).max_tokens;
+    const max_tokens = routed === void 0 ? window : window === void 0 ? routed : Math.min(window, routed);
+    const rawEfforts = reasoning.supported_efforts === null ? capabilityEfforts : Array.isArray(reasoning.supported_efforts) ? reasoning.supported_efforts : void 0;
+    const effort_list = rawEfforts?.filter((level) => level !== "none" || reasoning.mandatory !== true);
+    const capabilities = ["openrouter/auto", "openrouter/free"].includes(id) ? {} : safeModelCapabilities({ max_tokens, effort_list });
+    out[id] = { model_id: id, \u30C8\u30FC\u30AF\u30F3\u6570: pythonString(Object.hasOwn(item, "context_length") ? item.context_length : 0), \u30E2\u30C0\u30EA\u30C6\u30A3: Object.hasOwn(row(Object.hasOwn(item, "architecture") ? item.architecture : {}), "modality") ? row(item.architecture).modality : "unknown", \u4F5C\u6210\u65E5: dateLabel(new Date(created * 1e3)), ...safeRouterMetadata(item), ...capabilities };
   }
   return out;
 }

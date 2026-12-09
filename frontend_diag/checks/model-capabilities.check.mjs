@@ -5,10 +5,11 @@
 // https://github.com/monjyu1101/AiDiy2027
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {codexCatalog, claudeCatalog, googleCatalog} from '../runtime/model_catalog.mjs';
+import {codexCatalog, claudeCatalog, googleCatalog, openrouterCatalog} from '../runtime/model_catalog.mjs';
 import {safeDetails} from '../runtime/model_probe.mjs';
 import {hermesModelsInfo} from '../diag/モデル情報/hermes_info.mjs';
 import {piModelsInfo} from '../diag/モデル情報/pi_info.mjs';
+import {modelsInfo} from '../diag/モデル情報/models_info.mjs';
 import {codexModelsInfo, codexCodeModels} from '../diag/モデル情報/codex_info.mjs';
 
 test('capabilities survive validation and follow the exact provider and model', () => {
@@ -45,4 +46,41 @@ test('capabilities survive validation and follow the exact provider and model', 
   assert.equal(p.openai_oauth.models['gpt-6.2-sol'],'OAuth Sol');
   assert.deepEqual(p.openai_oauth.model_info['gpt-6.2-sol'],h.openai_oauth.models['gpt-6.2-sol']);
   assert.equal(codexCodeModels(c)['openai_oauth/gpt-6.2-sol'],'OAuth Sol');
+});
+
+test('OpenRouter takes the concrete routed window and exact allowed efforts', () => {
+  const created = 1_700_000_000;
+  const details = safeDetails(openrouterCatalog({data:[
+    {id:'vendor/model', created, context_length:500000, top_provider:{context_length:320000,max_completion_tokens:10000},
+      reasoning:{supported_efforts:['xhigh','low','none','unknown'],mandatory:true}},
+    {id:'vendor/model:free',created,context_length:128000,reasoning:{supported_efforts:null}},
+    {id:'vendor/budget',created,context_length:160000,reasoning:{supports_max_tokens:true}},
+    {id:'openrouter/auto',created,context_length:1000000},
+  ]},new Date(created*1000)), []);
+  const input = {
+    providerInfos:[{プロバイダ:'openrt_chat',chat:{モデル:details}}],
+    chatModels:{
+      openrt_chat:{models:{'vendor/model':'Paid','vendor/budget':'Budget','openrouter/auto':'Auto'}},
+      openrt_free:{models:{'vendor/model:free':'Free'}},
+    },
+  };
+  const h=hermesModelsInfo(input);
+  assert.deepEqual(h.openrt_chat.models['vendor/model'],{label:'Paid',max_tokens:320000,effort_list:['low','xhigh']});
+  assert.deepEqual(h.openrt_chat.models['vendor/budget'],{label:'Budget',max_tokens:160000});
+  assert.equal(h.openrt_chat.models['openrouter/auto'],'Auto');
+  assert.deepEqual(h.openrt_free.models['vendor/model:free'],{label:'Free',max_tokens:128000,effort_list:['none','minimal','low','medium','high','xhigh','max']});
+  assert.deepEqual(piModelsInfo(input).openrt_chat.model_info['vendor/model'],h.openrt_chat.models['vendor/model']);
+  assert.deepEqual(codexModelsInfo(input).openrt_free.model_info['vendor/model:free'],h.openrt_free.models['vendor/model:free']);
+});
+
+test('Grok OAuth preserves an authenticated exact limit without changing the fixed candidates', async () => {
+  const provider={id:'grok',名前:'Grok',設定済み:true};
+  const modelDetails=[{model_id:'grok-4.7',トークン数:'500000'},{model_id:'not-a-candidate',トークン数:'999999'}];
+  const get=async 状態=>modelsInfo(provider,{状態,モデル詳細:modelDetails});
+  const ok=await get('OK'), fallback=await get('PASS');
+  const h=hermesModelsInfo({providerInfos:[ok]});
+  assert.equal(h.grok_oauth.models['grok-4.7'].max_tokens,500000);
+  assert.equal(h.grok_oauth.models['grok-4.7'].effort_list,undefined);
+  assert.equal(h.grok_oauth.models['not-a-candidate'],undefined);
+  assert.equal(typeof hermesModelsInfo({providerInfos:[fallback]}).grok_oauth.models['grok-4.7'],'string');
 });

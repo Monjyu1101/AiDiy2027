@@ -47,7 +47,7 @@ struct ModelPreset { model: String, show_in_picker: bool, default_reasoning_effo
 mod codex_model_provider_info {
     pub const AIDIY_CLI_PROVIDER: &str = "aidiy_cli";
     pub fn split_aidiy_model(s: &str) -> Option<(&str, &str)> {
-        s.split_once('/').filter(|(p, _)| ["openai_oauth", "openai_chat", "claude_chat"].contains(p))
+        s.split_once('/').filter(|(p, _)| ["openai_oauth", "openai_chat", "claude_chat", "openrt_chat", "openrt_free"].contains(p))
     }
     pub fn split_aidiy_cli_model(s: &str) -> Option<(&str, &str)> {
         s.split_once('/').filter(|(p, _)| *p == "copilot_cli")
@@ -89,14 +89,26 @@ fn p(model: &str) -> ModelPreset { ModelPreset { model: model.into(), show_in_pi
         assert!(merge_aidiy_models(vec![], vec![p(id)])[0].supported_reasoning_efforts.is_empty());
     }
 }
-#[test] fn explicit_routes_and_legacy_openai_only() {
+#[test] fn explicit_routes_and_verified_reasoning() {
     for model in ["openai_oauth/gpt-6.2-sol", "openai_chat/gpt-6.2-sol"] {
-        assert!(aidiy_effort_selection_allowed(model, "custom"));
+        assert!(aidiy_effort_selection_allowed(model, "custom", false));
     }
-    assert!(aidiy_effort_selection_allowed("gpt-6.2-sol", "openai"));
+    assert!(aidiy_effort_selection_allowed("gpt-6.2-sol", "openai", false));
     for model in ["gpt-6.2-sol", "openai_chat/", "claude_chat/model", "copilot_cli/model", "openrt_chat/openai/model", "ollama_chat/model"] {
-        assert!(!aidiy_effort_selection_allowed(model, "custom"));
+        assert!(!aidiy_effort_selection_allowed(model, "custom", false));
     }
+    assert!(aidiy_effort_selection_allowed("openrt_chat/openai/model", "custom", true));
+    assert!(!aidiy_effort_selection_allowed("claude_chat/model", "custom", true));
+}
+#[test] fn diag_capabilities_override_a_duplicate_preset_without_adding_a_row() {
+    let mut remote = p("openrt_chat/vendor/model");
+    remote.default_reasoning_effort = "medium".into();
+    remote.supported_reasoning_efforts = vec!["medium".into()];
+    let mut diag = p("openrt_chat/vendor/model");
+    diag.default_reasoning_effort = "high".into();
+    diag.supported_reasoning_efforts = vec!["high".into(), "max".into()];
+    let merged = merge_aidiy_models(vec![remote], vec![diag.clone()]);
+    assert_eq!(merged, vec![diag]);
 }
 '''
         with tempfile.TemporaryDirectory() as directory:

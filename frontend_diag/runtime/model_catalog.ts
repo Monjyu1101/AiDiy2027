@@ -78,7 +78,15 @@ export function openrouterCatalog(body:unknown,now=new Date()):Catalog {
   const id=string(item.id ?? ''),provider=id.includes('/')?id.split('/')[0].toLowerCase():'';
   const days=provider==='perplexity'?365:['google','openai','anthropic','x-ai'].includes(provider)?240:90;
   const created=number(Object.hasOwn(item,'created')?item.created:0);if(created<cutoff(now,days))continue;
-  out[id]={model_id:id,トークン数:pythonString(Object.hasOwn(item,'context_length')?item.context_length:0),モダリティ:Object.hasOwn(row(Object.hasOwn(item,'architecture')?item.architecture:{}),'modality') ? row(item.architecture).modality : 'unknown',作成日:dateLabel(new Date(created*1000)),...safeRouterMetadata(item)};
+  const reasoning=item.reasoning && typeof item.reasoning==='object' ? item.reasoning as RawRow : {};
+  const top=item.top_provider && typeof item.top_provider==='object' ? item.top_provider as RawRow : {};
+  const window=safeModelCapabilities({max_tokens:item.context_length}).max_tokens;
+  const routed=safeModelCapabilities({max_tokens:top.context_length}).max_tokens;
+  const max_tokens=routed===undefined ? window : window===undefined ? routed : Math.min(window,routed);
+  const rawEfforts=reasoning.supported_efforts===null ? capabilityEfforts : Array.isArray(reasoning.supported_efforts) ? reasoning.supported_efforts : undefined;
+  const effort_list=rawEfforts?.filter(level=>level!=='none'||reasoning.mandatory!==true);
+  const capabilities=['openrouter/auto','openrouter/free'].includes(id)?{}:safeModelCapabilities({max_tokens,effort_list});
+  out[id]={model_id:id,トークン数:pythonString(Object.hasOwn(item,'context_length')?item.context_length:0),モダリティ:Object.hasOwn(row(Object.hasOwn(item,'architecture')?item.architecture:{}),'modality') ? row(item.architecture).modality : 'unknown',作成日:dateLabel(new Date(created*1000)),...safeRouterMetadata(item),...capabilities};
  }
  return out;
 }
