@@ -1,12 +1,13 @@
 # COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
 # Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE.
 
-from sqlalchemy import CheckConstraint, Column, Date, ForeignKey, Integer, Numeric, Text
+from sqlalchemy import Boolean, CheckConstraint, Column, Date, ForeignKey, Integer, Numeric, Text
 
 from database import AppsBase as Base
 
 
 class 税率監査項目:
+    有効 = Column(Boolean, nullable=False, default=True)
     登録日時 = Column(Text, nullable=False)
     登録利用者ID = Column(Text, nullable=False)
     登録利用者名 = Column(Text)
@@ -22,6 +23,7 @@ class M税率区分(税率監査項目, Base):
 
     税率区分ID = Column(Integer, primary_key=True, autoincrement=False)
     税率区分名 = Column(Text, nullable=False)
+    税率区分備考 = Column(Text)
 
 
 class M税率設定(税率監査項目, Base):

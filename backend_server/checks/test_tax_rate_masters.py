@@ -1,6 +1,7 @@
 # COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
 # Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE.
 
+from datetime import date, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -15,6 +16,8 @@ from sqlalchemy.orm import sessionmaker
 import database
 import deps
 from apps_router import M税率
+from apps_crud.M税率 import 監査値
+from apps_models import M税率設定
 
 
 class TaxRateMastersTest(unittest.TestCase):
@@ -91,21 +94,66 @@ class TaxRateMastersTest(unittest.TestCase):
         database.initialize_apps_tables()
         current = self.post("M税率設定/取得", {"税率適用日付": body["税率適用日付"]})["data"]
         self.assertEqual(current["明細"], body["明細"])
-        self.post("M税率設定/取得", {"税率適用日付": "1989-04-01"}, error="NOT_FOUND")
+        deleted_day = {"税率適用日付": "1989-04-01"}
+        inactive = self.post("M税率設定/取得", deleted_day)["data"]
+        self.assertFalse(inactive["有効"])
+        self.assertEqual(inactive["更新利用者名"], "検証")
+        self.assertEqual(len(inactive["明細"]), 3)
+        default = self.post("M税率設定/一覧")["data"]
+        self.assertNotIn("1989-04-01", [item["税率適用日付"] for item in default["items"]])
+        self.assertEqual(default["limit"], 1000)
+        all_rows = self.post("M税率設定/一覧", {"無効も表示": True, "件数制限": False})["data"]
+        self.assertEqual(all_rows["total"], default["total"] + 1)
+        self.assertIsNone(all_rows["limit"])
+        self.post("M税率設定/変更", {**deleted_day, "明細": inactive["明細"], "有効": True})
+        self.assertTrue(self.post("M税率設定/取得", deleted_day)["data"]["有効"])
 
     def test_category_lifecycle_and_reference_integrity(self):
         self.post("M税率区分/削除", {"税率区分ID": 1}, error="BUILTIN_CATEGORY")
-        self.post("M税率区分/登録", {"税率区分ID": 3, "税率区分名": "追加区分"})
-        self.post("M税率区分/変更", {"税率区分ID": 3, "税率区分名": "変更後"})
-        self.assertEqual(self.post("M税率区分/取得", {"税率区分ID": 3})["data"]["税率区分名"], "変更後")
+        self.post("M税率区分/登録", {"税率区分ID": 3, "税率区分名": "追加区分", "税率区分備考": "追加メモ"})
+        self.post("M税率区分/変更", {"税率区分ID": 3, "税率区分名": "変更後", "税率区分備考": "変更メモ"})
+        detail = self.post("M税率区分/取得", {"税率区分ID": 3})["data"]
+        self.assertEqual(detail["税率区分名"], "変更後")
+        self.assertEqual(detail["税率区分備考"], "変更メモ")
+        self.assertEqual(detail["登録利用者名"], "検証")
         day = {"税率適用日付": "2019-10-01"}
         rates = self.post("M税率設定/取得", day)["data"]["明細"]
         self.post("M税率設定/変更", {**day, "明細": rates + [{"税率区分ID": 4, "税率": "0.08"}]}, error="INVALID_CATEGORY")
         self.post("M税率設定/変更", {**day, "明細": rates + [{"税率区分ID": 3, "税率": "0.08"}]})
-        self.post("M税率区分/削除", {"税率区分ID": 3}, error="IN_USE")
-        self.post("M税率設定/変更", {**day, "明細": rates})
         self.post("M税率区分/削除", {"税率区分ID": 3})
-        self.post("M税率区分/取得", {"税率区分ID": 3}, error="NOT_FOUND")
+        default = self.post("M税率区分/一覧")["data"]
+        self.assertEqual(default["total"], 3)
+        self.assertEqual(default["limit"], 1000)
+        all_rows = self.post("M税率区分/一覧", {"件数制限": False, "無効も表示": True})["data"]
+        self.assertIsNone(all_rows["limit"])
+        disabled = next(item for item in all_rows["items"] if item["税率区分ID"] == 3)
+        self.assertFalse(disabled["有効"])
+        self.assertEqual(disabled["税率区分備考"], "変更メモ")
+        historical = self.post("M税率設定/取得", day)["data"]["明細"]
+        self.assertEqual(len(historical), 4)
+        self.post("M税率設定/変更", {**day, "明細": historical})
+        self.post("M税率設定/登録", {"税率適用日付": "2025-01-01", "明細": historical}, error="INACTIVE_CATEGORY")
+        self.post("M税率区分/変更", {
+            "税率区分ID": 3, "税率区分名": "変更後", "税率区分備考": "", "有効": True
+        })
+        reactivated = self.post("M税率区分/取得", {"税率区分ID": 3})["data"]
+        self.assertTrue(reactivated["有効"])
+        self.assertEqual(reactivated["税率区分備考"], "")
+
+    def test_limit_counts_complete_dates_not_rate_lines(self):
+        with self.engine.begin() as conn:
+            conn.execute(M税率設定.__table__.insert(), [
+                dict(税率適用日付=date(2020, 1, 1) + timedelta(days=offset), 税率区分ID=key, 税率=rate,
+                     **監査値("system", "system", 新規=True))
+                for offset in range(1001)
+                for key, rate in ((1, 0.1), (2, 0.08), (9, 0))
+            ])
+        limited = self.post("M税率設定/一覧")["data"]
+        self.assertEqual(limited["total"], 1005)
+        self.assertEqual(len(limited["items"]), 1000)
+        self.assertTrue(all(len(item["明細"]) == 3 for item in limited["items"]))
+        unlimited = self.post("M税率設定/一覧", {"件数制限": False})["data"]
+        self.assertEqual(len(unlimited["items"]), 1005)
 
 
 if __name__ == "__main__":

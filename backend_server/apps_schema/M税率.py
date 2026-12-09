@@ -18,6 +18,8 @@ class 税率区分キー(BaseModel):
 
 class 税率区分入力(税率区分キー):
     税率区分名: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+    税率区分備考: Annotated[str, StringConstraints(max_length=2000)] | None = None
+    有効: bool = True
 
 
 class 税率設定キー(BaseModel):
@@ -37,6 +39,7 @@ class 税率明細(税率区分キー):
 
 
 class 税率設定入力(税率設定キー):
+    有効: bool = True
     明細: list[税率明細] = Field(min_length=1, max_length=999)
 
     @model_validator(mode="after")
