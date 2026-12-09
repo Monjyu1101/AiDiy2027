@@ -574,6 +574,12 @@ async def モデル情報取得(http_request: Request, request: モデル情報�
                 "prediction_models": モデル一覧.get_prediction_models(),
                 "decision_models": モデル一覧.get_decisions_models(),
             }
+            from AIコア.AIモデル指定 import モデルエフォート一覧
+            エフォート対象 = {}
+            for 種類 in ("chat_models", "code_models", "prediction_models", "decision_models"):
+                for provider, models in 利用可能モデル[種類].items():
+                    エフォート対象.setdefault(provider, {}).update(models)
+            利用可能モデル["model_efforts"] = モデルエフォート一覧(エフォート対象)
             if not _backend_local稼働中(http_request.app.conf):
                 利用可能モデル = _local_chat候補除外(利用可能モデル)
 
@@ -667,11 +673,12 @@ async def TASKモデル選択肢取得(http_request: Request):
             "TASK_AI_MODEL_check": getattr(conf_json, "TASK_AI_MODEL_check", "auto") if conf_json else "auto",
         }
         code_models.setdefault(str(現在設定["TASK_AI_NAME"] or "codex_cli"), {"auto": "auto"})
+        from AIコア.AIモデル指定 import モデルエフォート一覧
         return {
             "status": "OK",
             "message": "TASKモデル選択肢取得成功",
             "data": {
-                "available_models": {"code_models": code_provider_order(code_models)},
+                "available_models": {"code_models": code_provider_order(code_models), "model_efforts": モデルエフォート一覧(code_models)},
                 "モデル設定": 現在設定,
             },
         }

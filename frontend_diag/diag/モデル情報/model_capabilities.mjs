@@ -63,7 +63,7 @@ export function modelCapability(provider, id, detail) {
     ?? known?.max_tokens;
   const raw = Array.isArray(detail?.effort_list) ? detail.effort_list : known?.effort_list;
   const effort_list = raw ? [...new Set(raw.filter(level => efforts.has(level)))] : undefined;
-  return {...(max_tokens ? {max_tokens} : {}), ...(effort_list?.length ? {effort_list} : {})};
+  return {...(max_tokens ? {max_tokens} : {}), ...(effort_list?.length || Array.isArray(detail?.effort_list) ? {effort_list} : {})};
 }
 export function modelLabel(value) {
   return typeof value === 'string' ? value : typeof value?.label === 'string' ? value.label : undefined;

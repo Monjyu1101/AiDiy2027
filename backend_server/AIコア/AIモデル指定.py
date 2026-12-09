@@ -1,0 +1,94 @@
+# COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
+# Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE.
+"""設定・候補照合・API送信で共用する モデル名,エフォート の解釈。"""
+import json
+from pathlib import Path
+
+エフォート候補 = frozenset({"none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"})
+モデル一覧パス = Path(__file__).resolve().parents[2] / "_AIDIY/aidiy_diag/pi_models_info.json"
+
+
+def _モデル一覧読込(provider):
+    name = {"aidiy_hermes": "hermes_models_info.json", "aidiy_codex": "aidiy_codex_models_info.json"}.get(provider, "pi_models_info.json")
+    try:
+        return json.loads(モデル一覧パス.with_name(name).read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return {}
+
+
+def モデル指定分離(value):
+    """auto/same と /・: を含むモデルIDを維持し、サフィックスだけ分離する。"""
+    if not isinstance(value, str) or "," not in value:
+        return value, None
+    model, effort = value.rsplit(",", 1)
+    model, effort = model.strip(), effort.strip().lower()
+    effort = "none" if effort == "off" else effort
+    if not model or "," in model or effort not in エフォート候補:
+        raise ValueError("モデル指定は モデル名,high の形式で指定してください。")
+    return model, effort
+
+
+def モデルエフォート候補(provider, value, catalog=None):
+    model, _ = モデル指定分離(value)
+    if not model or model.lower() in {"auto", "same"}:
+        return []
+    route = {"gemini_agy": "gemini_chat", "gemini": "gemini_chat", "freeai": "freeai_chat",
+             "codex_cli": "openai_oauth", "copilot_cli": "openai_chat",
+             "claude_cli": "claude_chat", "agy_cli": "gemini_chat"}.get(provider, provider)
+    if provider in {"aidiy_hermes", "aidiy_pi", "aidiy_codex"}:
+        route, _, model_id = model.partition("/")
+    else:
+        model_id = model
+    if provider == "copilot_cli":
+        route = "claude_chat" if model.startswith("claude-") else "gemini_chat" if model.startswith("gemini-") else "openai_chat"
+    try:
+        if provider == "aidiy_codex" and route not in {"openai_chat", "openai_oauth", "openrt_chat", "openrt_free"}:
+            return []
+        if catalog is None:
+            catalog = _モデル一覧読込(provider)
+        entry = catalog.get(route, {})
+        if model_id not in entry.get("models", {}):
+            return []
+        info = entry.get("model_info", {}).get(model_id, entry["models"][model_id])
+        if isinstance(info, dict):
+            return [level for level in info.get("effort_list", []) if level in エフォート候補]
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    return []
+
+
+def モデルエフォート解決(provider, value):
+    """明示値優先。未指定はDiagで対応が確認できるモデルだけmediumを補う。"""
+    model, effort = モデル指定分離(value)
+    if effort is None:
+        choices = モデルエフォート候補(provider, model)
+        effort = "medium" if "medium" in choices else "high" if "high" in choices else None
+    return model, effort
+
+
+def モデルエフォート一覧(models):
+    """既存候補だけに付加するUI用能力情報。既定値・保存値を変更しない。"""
+    catalogs = {}
+    result = {}
+    for provider, choices in models.items():
+        engine = provider if provider in {"aidiy_hermes", "aidiy_codex"} else "aidiy_pi"
+        if engine not in catalogs:
+            catalogs[engine] = _モデル一覧読込(engine)
+        result[provider] = {model: モデルエフォート候補(provider, model, catalogs[engine]) for model in choices}
+    return result
+
+
+def CLIモデル引数(provider, value):
+    """外部CLIへはモデル名と各CLI固有のエフォート引数を別々に渡す。"""
+    model, effort = モデルエフォート解決(provider, value)
+    args = ["--model", model] if model and model.lower() not in {"auto", "same"} else []
+    if effort is None:
+        return args
+    if provider in {"codex_cli", "aidiy_codex"}:
+        return args + ["-c", f'model_reasoning_effort="{effort}"']
+    flag = {"copilot_cli": "--reasoning-effort", "aidiy_hermes": "--reasoning",
+            "aidiy_pi": "--thinking", "claude_cli": "--effort", "agy_cli": "--effort",
+            "antigravity_cli": "--effort"}.get(provider)
+    if flag is None:
+        raise ValueError(f"{provider} はモデル名のエフォート指定に未対応です。")
+    return args + [flag, "off" if provider == "aidiy_pi" and effort == "none" else effort]

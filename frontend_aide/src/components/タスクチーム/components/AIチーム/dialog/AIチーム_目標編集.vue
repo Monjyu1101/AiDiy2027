@@ -11,6 +11,8 @@
 -->
 
 <script setup lang="ts">
+import ModelSelect from '../../../../共通表示/モデル選択.vue';
+import {splitModelEffort} from '../../../../../../../scripts/aidiy-model-effort.mjs';
 // Aチーム目標の保守: 左に登録済パス一覧、右にパス選択・パス入力・チーム作業入力
 import { computed, ref, watch } from 'vue';
 import apiClient, { taskClient, teamClient } from '@taskteam/api/client';
@@ -90,7 +92,7 @@ const TASKモデル選択肢 = computed(() => モデル選択肢(入力TASK_AI_N
 // 選択肢に無い値は先頭へ寄せる（環境ごとに使えるAIが違うため）
 const 選択可能な値 = (値: unknown, 候補: string[]) => {
   const 文字列 = String(値 || '');
-  return 文字列 && 候補.includes(文字列) ? 文字列 : 候補[0] || '';
+  return 文字列 && 候補.includes(splitModelEffort(文字列).model) ? 文字列 : 候補[0] || '';
 };
 
 // モデルは plan（相談・計画 = S・P）/ do（実施 = D）/ check（評価・改善 = C・A）の3種
@@ -199,7 +201,7 @@ watch(入力TEAM_AI_NAME, (value) => {
   if (!models.length) return;
   // plan / do / check は同じ AI の候補から選ぶため、AI名変更時はまとめて寄せ直す
   for (const モデル of TEAMモデル入力) {
-    if (!models.includes(モデル.value)) モデル.value = models[0]!;
+    if (!models.includes(splitModelEffort(モデル.value).model)) モデル.value = models[0]!;
   }
 }, { flush: 'sync' });
 
@@ -208,7 +210,7 @@ watch(入力TASK_AI_NAME, (value) => {
   const models = Object.keys(利用可能モデル.value?.code_models?.[value] || {});
   if (!models.length) return;
   for (const モデル of TASKモデル入力) {
-    if (!models.includes(モデル.value)) モデル.value = models[0]!;
+    if (!models.includes(splitModelEffort(モデル.value).model)) モデル.value = models[0]!;
   }
 }, { flush: 'sync' });
 
@@ -589,31 +591,31 @@ const 削除 = async () => {
 
                   <label class="loop-config-item" for="TEAM_AI_MODEL_plan">
                     <span class="loop-config-label">TEAM_AI_MODEL_plan</span>
-                    <select id="TEAM_AI_MODEL_plan" v-model="入力TEAM_AI_MODEL_plan" class="loop-config-select">
+                    <ModelSelect :catalog="利用可能モデル.model_efforts" id="TEAM_AI_MODEL_plan" v-model="入力TEAM_AI_MODEL_plan" class="loop-config-select" :provider="入力TEAM_AI_NAME">
                       <option v-for="model in TEAMモデル選択肢" :key="model.value" :value="model.value">
                         {{ model.label }}
                       </option>
-                    </select>
+                    </ModelSelect>
                     <span class="loop-config-help">相談・計画（S・P）</span>
                   </label>
 
                   <label class="loop-config-item" for="TEAM_AI_MODEL_do">
                     <span class="loop-config-label">TEAM_AI_MODEL_do</span>
-                    <select id="TEAM_AI_MODEL_do" v-model="入力TEAM_AI_MODEL_do" class="loop-config-select">
+                    <ModelSelect :catalog="利用可能モデル.model_efforts" id="TEAM_AI_MODEL_do" v-model="入力TEAM_AI_MODEL_do" class="loop-config-select" :provider="入力TEAM_AI_NAME">
                       <option v-for="model in TEAMモデル選択肢" :key="model.value" :value="model.value">
                         {{ model.label }}
                       </option>
-                    </select>
+                    </ModelSelect>
                     <span class="loop-config-help">実施（D）</span>
                   </label>
 
                   <label class="loop-config-item" for="TEAM_AI_MODEL_check">
                     <span class="loop-config-label">TEAM_AI_MODEL_check</span>
-                    <select id="TEAM_AI_MODEL_check" v-model="入力TEAM_AI_MODEL_check" class="loop-config-select">
+                    <ModelSelect :catalog="利用可能モデル.model_efforts" id="TEAM_AI_MODEL_check" v-model="入力TEAM_AI_MODEL_check" class="loop-config-select" :provider="入力TEAM_AI_NAME">
                       <option v-for="model in TEAMモデル選択肢" :key="model.value" :value="model.value">
                         {{ model.label }}
                       </option>
-                    </select>
+                    </ModelSelect>
                     <span class="loop-config-help">評価・改善（C・A）</span>
                   </label>
 
@@ -627,31 +629,31 @@ const 削除 = async () => {
 
                   <label class="loop-config-item" for="TASK_AI_MODEL_plan">
                     <span class="loop-config-label">TASK_AI_MODEL_plan</span>
-                    <select id="TASK_AI_MODEL_plan" v-model="入力TASK_AI_MODEL_plan" class="loop-config-select">
+                    <ModelSelect :catalog="利用可能モデル.model_efforts" id="TASK_AI_MODEL_plan" v-model="入力TASK_AI_MODEL_plan" class="loop-config-select" :provider="入力TASK_AI_NAME">
                       <option v-for="model in TASKモデル選択肢" :key="model.value" :value="model.value">
                         {{ model.label }}
                       </option>
-                    </select>
+                    </ModelSelect>
                     <span class="loop-config-help">相談・計画（S・P）</span>
                   </label>
 
                   <label class="loop-config-item" for="TASK_AI_MODEL_do">
                     <span class="loop-config-label">TASK_AI_MODEL_do</span>
-                    <select id="TASK_AI_MODEL_do" v-model="入力TASK_AI_MODEL_do" class="loop-config-select">
+                    <ModelSelect :catalog="利用可能モデル.model_efforts" id="TASK_AI_MODEL_do" v-model="入力TASK_AI_MODEL_do" class="loop-config-select" :provider="入力TASK_AI_NAME">
                       <option v-for="model in TASKモデル選択肢" :key="model.value" :value="model.value">
                         {{ model.label }}
                       </option>
-                    </select>
+                    </ModelSelect>
                     <span class="loop-config-help">実施（D）</span>
                   </label>
 
                   <label class="loop-config-item" for="TASK_AI_MODEL_check">
                     <span class="loop-config-label">TASK_AI_MODEL_check</span>
-                    <select id="TASK_AI_MODEL_check" v-model="入力TASK_AI_MODEL_check" class="loop-config-select">
+                    <ModelSelect :catalog="利用可能モデル.model_efforts" id="TASK_AI_MODEL_check" v-model="入力TASK_AI_MODEL_check" class="loop-config-select" :provider="入力TASK_AI_NAME">
                       <option v-for="model in TASKモデル選択肢" :key="model.value" :value="model.value">
                         {{ model.label }}
                       </option>
-                    </select>
+                    </ModelSelect>
                     <span class="loop-config-help">評価・改善（C・A）</span>
                   </label>
                 </div>

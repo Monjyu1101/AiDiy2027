@@ -14,6 +14,7 @@ import ProjectHub from './エージェントハブ.vue';
 import TerminalWelcome from '../ターミナル/開始表示.vue';
 import TerminalProgress from '../ターミナル/進捗表示.vue';
 import ModalDialog from '../../dialog/共通ダイアログ.vue';
+import { splitModelEffort, modelEfforts, modelWithEffort, defaultModelEffort } from '../../../../scripts/aidiy-model-effort.mjs';
 import { chatArrival } from '../コード/会話到着演出';
 import { createDraftReceiver } from '../下書き連携/下書き受け渡し.js';
 import ChatAttachment from '../添付ファイル/チャット添付.vue';
@@ -65,6 +66,12 @@ let conversationChange;
 const autoPending = ref(false), deleteTarget = ref(null), deleting = ref(false), catalogReady = ref(false);
 let catalogProvider = '';
 const providers = ref([]), models = ref([]), provider = ref(''), model = ref(''), custom = ref(''), checks = ref(0);
+const effort = ref('medium');
+const chosenModel = computed(() => model.value === '__custom__' ? custom.value.trim() : model.value);
+const effortDetail = computed(() => models.value.find(item => item.id === splitModelEffort(chosenModel.value).model));
+const effortChoices = computed(() => modelEfforts(provider.value, chosenModel.value, effortDetail.value));
+const selectedModel = computed(() => modelWithEffort(provider.value, chosenModel.value, effort.value, effortDetail.value));
+watch(effortChoices, choices => { if (choices.length && !choices.includes(effort.value)) effort.value = defaultModelEffort(choices); });
 const conversation = ref(), input = ref(), sendButton = ref(), progress = ref('');
 const stream = ref();
 const hasStreamContent = ref(false);
@@ -88,7 +95,7 @@ watch(folderMissing, missing => { if (missing) { picker.value = false; history.v
 const allowed = computed(() => state.信頼済み && state.画面接続済み !== false && !!state.作業フォルダ && (offline.value || state.接続済み));
 const canSend = computed(() => allowed.value && !busy.value && !predicting.value && prompt.value.trim());
 const canStop = computed(() => (hubRootBusy.value ? operable.value : allowed.value && state.実行中) && !state.停止中 && !stopPending.value);
-const modelLabel = computed(() => `${state.provider || '自動'} - ${state.model || (state.provider ? '既定モデル' : 'AIコアの設定')}`);
+const modelLabel = computed(() => `${state.provider || '自動'} - ${modelWithEffort(state.provider, state.model || '') || (state.provider ? '既定モデル' : 'AIコアの設定')}`);
 const sortedHistory = computed(() => [...state.履歴].sort((a, b) => b.更新日時 - a.更新日時));
 const canApplyModel = computed(() => catalogReady.value && !catalogBusy.value && !busy.value && operable.value &&
   (model.value === '__custom__' ? !!custom.value.trim() : !offline.value || models.value.some(item => item.id === model.value)));
@@ -367,9 +374,10 @@ function receive(packet) {
       void changeProvider();
     } else {
       models.value = items;
-      model.value = provider.value === state.provider ? state.model || '' : offline.value ? 'same' : '';
+      const saved = splitModelEffort(provider.value === state.provider ? state.model || '' : offline.value ? 'same' : '');
+      model.value = saved.model; effort.value = saved.effort || 'medium';
       if (offline.value && !items.some(item => item.id === model.value)) model.value = items[0]?.id || '';
-      custom.value = provider.value === state.provider ? state.model || '' : '';
+      custom.value = provider.value === state.provider ? splitModelEffort(state.model || '').model : '';
       catalogBusy.value = false; catalogReady.value = true;
     }
   } else if (['modelCatalogError', 'transportError', 'error'].includes(packet.type) || packet.エラーコード === 'PROTECTED_INPUT') {
@@ -503,7 +511,7 @@ async function changeProvider() {
 async function applyModel() {
   if (!canApplyModel.value) return;
   catalogBusy.value = true;
-  if (await send('setModel', { provider: provider.value, model: model.value === '__custom__' ? custom.value.trim() : model.value })) picker.value = false;
+  if (await send('setModel', { provider: provider.value, model: selectedModel.value })) picker.value = false;
   catalogBusy.value = false;
 }
 async function toggleAuto() { if (busy.value || autoPending.value || !operable.value) return; autoPending.value = true; if (!await send('autoConnect', { enabled: !state.自動接続 })) autoPending.value = false; }
@@ -577,8 +585,10 @@ onBeforeUnmount(() => { finishNavigation(new Error('Code画面を閉じたため
     <ModalDialog v-if="picker" label="モデル選択" @close="picker = false"><h3>コードAIとモデル</h3>
       <p>{{ offline ? 'Hermes または Pi を直接実行します。オンラインとは別のモデルを保存します。' : 'AIコアのコードAIを選択します。' }}</p>
       <label>コードAI<select v-model="provider" :disabled="catalogBusy" @change="changeProvider"><option v-if="!offline" value="">自動（AIコアの設定）</option><option v-for="p in providers" :key="p.id" :value="p.id">{{ p.label || p.id }}</option></select></label>
-      <label>モデル<select v-model="model" :disabled="catalogBusy || !provider || !catalogReady"><option v-if="!offline" value="">{{ provider ? '既定モデル（プロバイダの設定）' : 'AIコアの設定を使用' }}</option><option v-for="m in models" :key="m.id" :value="m.id">{{ m.label || m.id }}</option><option v-if="!offline && provider === state.provider && state.model && !models.some(m => m.id === state.model)" :value="state.model">{{ state.model }}（現在のモデル）</option><option v-if="!offline && provider" value="__custom__">一覧にないモデル ID を入力…</option></select></label>
+      <label>モデル<select v-model="model" :disabled="catalogBusy || !provider || !catalogReady"><option v-if="!offline" value="">{{ provider ? '既定モデル（プロバイダの設定）' : 'AIコアの設定を使用' }}</option><option v-for="m in models" :key="m.id" :value="m.id">{{ m.label || m.id }}</option><option v-if="!offline && provider === state.provider && state.model && !models.some(m => m.id === splitModelEffort(state.model).model)" :value="splitModelEffort(state.model).model">{{ state.model }}（現在のモデル）</option><option v-if="!offline && provider" value="__custom__">一覧にないモデル ID を入力…</option></select></label>
       <input v-if="model === '__custom__'" v-model="custom" maxlength="300" autocomplete="off" spellcheck="false" aria-label="モデル名"><p v-if="catalogBusy">読み込み中…</p><p v-if="error" class="error">{{ error }}</p>
+      <label v-if="effortChoices.length">エフォート<select v-model="effort" :disabled="catalogBusy" aria-label="エフォート"><option v-for="level in effortChoices" :key="level" :value="level">{{ level }}</option></select></label>
+      <p v-if="effortChoices.length" class="muted">{{ selectedModel }}</p>
       <button :disabled="!canApplyModel" @click="applyModel">選択する</button><button @click="picker = false">閉じる</button>
     </ModalDialog>
     <ModalDialog v-if="deleteTarget" label="会話の削除" :locked="deleting" @close="deleteTarget = null"><h3>この会話を削除しますか？</h3><p>{{ deleteTarget.題名 }}</p><p>削除した会話は元に戻せません。</p><p v-if="error" class="error">{{ error }}</p><button :disabled="busy || deleting || !operable" @click="deleteHistory">削除する</button><button :disabled="deleting" @click="deleteTarget = null">キャンセル</button></ModalDialog>

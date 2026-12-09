@@ -22,6 +22,16 @@ function connection(backend) {
   return { client, packets, states };
 }
 
+test('Code の候補は動的エフォートと明示的な非対応の空配列を維持する',async()=>{
+  const {client}=connection(core());
+  client.api=async()=>({available_models:{code_models:{aidiy_codex:{dynamic:'Dynamic',unsupported:'Unsupported'}},model_efforts:{aidiy_codex:{dynamic:['medium','high'],unsupported:[]}}}});
+  assert.deepEqual(await client.catalog('aidiy_codex'),[
+    {id:'dynamic',label:'Dynamic',effort_list:['medium','high']},
+    {id:'unsupported',label:'Unsupported',effort_list:[]},
+  ]);
+  client.dispose();
+});
+
 test('Code 接続: inputのinit・モデル設定後に出力ソケットを開き、両init前は送信しない', async () => {
   const backend = core(), { client, packets, states } = connection(backend);
   try {

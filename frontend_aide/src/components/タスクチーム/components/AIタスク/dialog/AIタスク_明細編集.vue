@@ -11,6 +11,8 @@
 -->
 
 <script setup lang="ts">
+import ModelSelect from '../../../../共通表示/モデル選択.vue';
+import {splitModelEffort} from '../../../../../../../scripts/aidiy-model-effort.mjs';
 // AIタスク_明細編集ダイアログ: タスク明細 1 行の内容を修正する
 import { ref, computed, watch } from 'vue';
 import type { PropType } from 'vue';
@@ -72,7 +74,7 @@ const 状態選択可 = (状態: string) => 状態選択肢.includes(状態) || 
 
 function chooseAvailable(current: any, candidates: string[]) {
   const value = String(current || '');
-  return value && candidates.includes(value) ? value : candidates[0] || '';
+  return value && candidates.includes(splitModelEffort(value).model) ? value : candidates[0] || '';
 }
 
 async function モデル選択肢読込() {
@@ -109,7 +111,7 @@ watch([() => props.isOpen, () => props.編集明細], 入力初期化, { immedia
 
 watch(入力TASK_AI_NAME, (newValue) => {
   const models = Object.keys(availableModels.value?.code_models?.[newValue] || {});
-  if (models.length > 0 && !models.includes(入力TASK_AI_MODEL_do.value)) {
+  if (models.length > 0 && !models.includes(splitModelEffort(入力TASK_AI_MODEL_do.value).model)) {
     入力TASK_AI_MODEL_do.value = models[0]!;
   }
 });
@@ -223,9 +225,9 @@ const 登録 = async () => {
         <div class="detail-row">
           <div class="detail-label">TASK_AI_MODEL_do</div>
           <div class="detail-value">
-            <select v-model="入力TASK_AI_MODEL_do" class="detail-select">
+            <ModelSelect :catalog="availableModels.model_efforts" v-model="入力TASK_AI_MODEL_do" class="detail-select" :provider="入力TASK_AI_NAME">
               <option v-for="model in taskModelOptions" :key="model.value" :value="model.value">{{ model.label }}</option>
-            </select>
+            </ModelSelect>
           </div>
         </div>
         <div class="detail-row">

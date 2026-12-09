@@ -37,7 +37,7 @@ function load(project, filename, data) {
   const script = descriptor.scriptSetup.content.replace(/^import .*$/gm, '');
   const js = ts.transpileModule(script, {compilerOptions: {target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None}}).outputText;
   const calls = [], scope = vue.effectScope();
-  const dependencies = {...vue, onMounted: () => {}, defineProps: () => ({isOpen: false, sessionId: 'fixture'}), defineEmits: () => () => {},
+  const dependencies = {...require('../../scripts/aidiy-model-effort.mjs'), ...vue, onMounted: () => {}, defineProps: () => ({isOpen: false, sessionId: 'fixture'}), defineEmits: () => () => {},
     apiClient: {post: async (url, body) => {calls.push({url, body});return {data: {status: 'OK', data: {available_models: {code_models: data.code_models, ...data.available_models}, モデル設定: structuredClone(data.settings)}}};}},
     qAlert: async () => {}, qMessage: async () => {}, qConfirm: async () => true};
   const api = scope.run(() => new Function(...Object.keys(dependencies), js + '\nreturn {selections, codeAiOptions, codeSlotProviders, buildCodeModelOptions, liveAiOptions, chatAiOptions, chatModelOptions, errorMessage, loadConfig, buildNextSettings, handleCodeAiChange, copyCode1Settings, copyCode4Settings, handleTaskAiChange, handleTeamAiChange, handleSaveOnly};')(...Object.values(dependencies)));

@@ -61,6 +61,18 @@ def _read_catalog(filename: Path) -> dict:
 
 _EFFORTS = frozenset({"none", "minimal", "low", "medium", "high", "xhigh", "max"})
 
+def split_model_effort(model: str | None) -> tuple[str | None, str | None]:
+    """CLI の model,effort を分離する。モデル内の / や : はそのまま保つ。"""
+    if model is None or "," not in model:
+        return model, None
+    name, effort = model.rsplit(",", 1)
+    name, effort = name.strip(), effort.strip().lower()
+    if effort == "off":
+        effort = "none"
+    if not name or "," in name or effort not in _EFFORTS | {"ultra"}:
+        raise ValueError("--model は モデル名,high の形式で指定してください（none/minimal/low/medium/high/xhigh/max/ultra）。")
+    return name, effort
+
 def catalog_path() -> Path:
     return Path(__file__).resolve().parents[2] / "_AIDIY" / "aidiy_diag" / "hermes_models_info.json"
 
@@ -69,7 +81,14 @@ def read_model_capabilities(filename: Path, provider: str, model: str) -> tuple[
     try:
         section = _read_catalog(filename).get(catalog_key(provider), {})
         value = section.get("models", {}).get(model)
-        if not isinstance(value, dict) or not isinstance(value.get("label"), str):
+        label = value.get("label") if isinstance(value, dict) else value
+        if not isinstance(label, str) or not label.strip():
+            return None, None
+        details = section.get("model_info", {})
+        extra = details.get(model) if isinstance(details, dict) else None
+        if isinstance(extra, dict):
+            value = {**(value if isinstance(value, dict) else {}), **extra}
+        elif not isinstance(value, dict):
             return None, None
         limit = value.get("max_tokens")
         route = catalog_key(provider)

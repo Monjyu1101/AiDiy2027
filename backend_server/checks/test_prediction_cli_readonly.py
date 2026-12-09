@@ -39,6 +39,7 @@ pil_stub = ModuleType("PIL")
 pil_stub.Image = Mock()
 MODULES = {
     "AIコア": ModuleType("AIコア"),
+    "AIコア.AIモデル指定": load_module("prediction_model_spec_under_test", CORE / "AIモデル指定.py"),
     "AIコア.AIハブ番": load_module("prediction_hub_turn_under_test", CORE / "AIハブ番.py"),
     "AIコア.AI実行オプション": options,
     "AIコア.AI応答": response,

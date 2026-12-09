@@ -29,7 +29,7 @@ const MODEL_KEYS: Record<string, string> = {
 export function コード選択(value: CodeModel): CodeModel {
   return { provider: value.provider.trim(), model: value.model.trim() };
 }
-type Info = { available_models: { code_models: Record<string, Record<string, string>> }; モデル設定: Record<string, string> };
+type Info = { available_models: { code_models: Record<string, Record<string, string>>; model_efforts?: Record<string, Record<string, string[]>> }; モデル設定: Record<string, string> };
 
 /** Live と同じ AIコアへ input → 設定 API → コード出力(1) の順に接続する。 */
 export class CodeConnection {
@@ -91,7 +91,8 @@ export class CodeConnection {
   async catalog(provider = '') {
     const info = await this.api('取得', { セッションID: '' });
     const models = info.available_models.code_models;
-    return provider ? Object.entries(models[provider] || {}).map(([id, label]) => ({ id, label }))
+    return provider ? Object.entries(models[provider] || {}).map(([id, label]) => ({ id, label,
+      ...(Array.isArray(info.available_models.model_efforts?.[provider]?.[id]) ? { effort_list: info.available_models.model_efforts![provider][id] } : {}) }))
       : Object.keys(models).filter(id => MODEL_KEYS[id]).map(id => ({ id, label: id }));
   }
   async setModel(value: CodeModel) {

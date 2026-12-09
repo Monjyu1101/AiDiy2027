@@ -71,6 +71,24 @@ async function server(t, f) {
   };
 }
 
+for (const [label, open] of [['単独', server], ['拡張', extension]]) {
+  test(`Code ${label}: カンマ付きモデルを保存し、設定の既定値より最後の選択を優先する`, async t => {
+    const f = fixture(t);
+    f.models({[oldModel]: 'モデル'});
+    const config = join(f.project, '_config', 'AiDiy_key.json');
+    mkdirSync(dirname(config), {recursive: true});
+    writeFileSync(config, JSON.stringify({CODE_AIDIY_HERMES_MODEL: oldModel + ',high'}));
+    const offline = f.bundle('aidiy_code/src/offline.ts', join(f.extensionPath, 'out', 'offline.cjs'));
+    assert.equal(offline.オフライン選択(undefined, f.project).model, oldModel + ',high');
+    const app = await open(t, f);
+    await app.choose(oldModel + ',low');
+    assert.equal(f.saved().model, oldModel + ',low');
+    assert.equal(offline.オフライン選択(f.saved(), f.project).model, oldModel + ',low');
+    assert.equal(offline.オフライン選択({provider:'aidiy_hermes',model:oldModel}, f.project).model, oldModel);
+    f.onlineUnchanged();
+  });
+}
+
 test('Code 単独: 起動後の診断生成・更新を再読込し、確定時も最新候補を検証する', async t => {
   const f = fixture(t), app = await server(t, f);
   assert.deepEqual((await app.catalog()).models.map(item => item.id), ['same']);

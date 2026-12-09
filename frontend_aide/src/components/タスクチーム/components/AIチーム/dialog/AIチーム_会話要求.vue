@@ -11,13 +11,15 @@
 -->
 
 <script setup lang="ts">
+import ModelSelect from '../../../../共通表示/モデル選択.vue';
+import {splitModelEffort} from '../../../../../../../scripts/aidiy-model-effort.mjs';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import apiClient, { taskClient, teamClient } from '@taskteam/api/client';
 import { qMessage } from '../../../utils/qAlert';
 import type { エージェント, チーム目標 } from '../AIチーム_型';
 
 type 選択肢 = { value: string; label: string };
-type モデル情報 = { code_models?: Record<string, Record<string, string>> };
+type モデル情報 = { code_models?: Record<string, Record<string, string>>; model_efforts?: Record<string, Record<string, string[]>> };
 
 const props = defineProps<{
   isOpen: boolean;
@@ -57,7 +59,7 @@ const 待機表示 = computed(() => `応答待機中… ${経過秒.value}秒 / 
 
 const chooseAvailable = (current: unknown, candidates: string[]) => {
   const value = String(current ?? '');
-  return value && candidates.includes(value) ? value : candidates[0] ?? '';
+  return value && candidates.includes(splitModelEffort(value).model) ? value : candidates[0] ?? '';
 };
 
 const 経過計測停止 = () => {
@@ -150,7 +152,7 @@ watch(選択プロジェクト, (value) => {
 
 watch(入力TASK_AI_NAME, (value) => {
   const models = Object.keys(availableModels.value.code_models?.[value] ?? {});
-  if (models.length && !models.includes(入力TASK_AI_MODEL_plan.value)) {
+  if (models.length && !models.includes(splitModelEffort(入力TASK_AI_MODEL_plan.value).model)) {
     入力TASK_AI_MODEL_plan.value = models[0] ?? 'auto';
   }
 });
@@ -285,11 +287,11 @@ onBeforeUnmount(() => 経過計測停止());
           <div class="detail-row one-line-row">
             <label class="detail-label">TASK_AI_MODEL_plan</label>
             <div class="detail-value">
-              <select v-model="入力TASK_AI_MODEL_plan" class="detail-select" :disabled="読込中 || 送信中">
+              <ModelSelect :catalog="availableModels.model_efforts" v-model="入力TASK_AI_MODEL_plan" class="detail-select" :disabled="読込中 || 送信中" :provider="入力TASK_AI_NAME">
                 <option v-for="model in taskModelOptions" :key="model.value" :value="model.value">
                   {{ model.label }}
                 </option>
-              </select>
+              </ModelSelect>
             </div>
           </div>
           <div class="detail-row request-row">

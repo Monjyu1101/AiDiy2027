@@ -1,3 +1,4 @@
+import * as modelEffort from '../../scripts/aidiy-model-effort.mjs';
 // COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
 // Licensed under "AiDiy 公開利用ライセンス v1.1".
 // Commercial use requires prior written consent from all copyright holders.
@@ -46,7 +47,7 @@ function fixture({ host = false, offline = false, projectHub, hubNavigation } = 
   const module = { exports: {} };
   vm.runInNewContext(transformSync(`${script.content}\n${template.code}\ncomponent.render=render;module.exports=component;`, { format: 'cjs' }).code, {
     ...globals, module,
-    require: id => id === './折畳配色.js' ? codeFoldTone : id === 'vue' ? { ...vue, withDirectives: node => node, onMounted: noop, onBeforeUnmount: fn => unmounted.push(fn) }
+    require: id => id.endsWith('/aidiy-model-effort.mjs') ? modelEffort : id === './折畳配色.js' ? codeFoldTone : id === 'vue' ? { ...vue, withDirectives: node => node, onMounted: noop, onBeforeUnmount: fn => unmounted.push(fn) }
       : id === 'markdown-it' ? require('markdown-it')
       : id === '../コード/コード通信.js' ? { codeTransport: (props, fn) => { receive = fn; return transport.exports.codeTransport(props, fn); } }
       : id === '../../../host/src/stream-control' ? { visibleStreamContent: text => text }
@@ -123,13 +124,35 @@ for (const host of [false, true]) for (const offline of [false, true]) {
         await f.chooseModel(item.id);
         assert.equal(f.data.canApplyModel.value, true);
         await f.data.applyModel();
-        assert.deepEqual(JSON.parse(JSON.stringify(f.calls.at(-1))), { type: host ? 'setModel' : 'model', provider: 'aidiy_hermes', model: item.id });
+        assert.deepEqual(JSON.parse(JSON.stringify(f.calls.at(-1))), { type: host ? 'setModel' : 'model', provider: 'aidiy_hermes', model: modelEffort.modelWithEffort('aidiy_hermes', item.id) });
         await f.data.openModels(); await flush();
         await f.chooseProvider('aidiy_hermes');
       }
     } finally { f.dispose(); }
   });
 }
+
+for (const offline of [false, true]) test(`Code: エフォートなしの旧保存値はmedium、明示値は復元する (${offline})`, async () => {
+  const f = fixture({ offline });
+  try {
+    await f.start();
+    f.data.state.provider = 'aidiy_hermes';
+    f.data.state.model = 'openai_oauth/gpt-6.2-sol';
+    await f.data.openModels(); await flush();
+    assert.equal(f.data.model.value, 'openai_oauth/gpt-6.2-sol');
+    assert.equal(f.data.effort.value, 'medium');
+    assert.match(f.data.modelLabel.value, /gpt-6.2-sol,medium$/);
+    f.data.effort.value = 'high'; await f.data.applyModel();
+    assert.equal(f.calls.at(-1).model, 'openai_oauth/gpt-6.2-sol,high');
+    f.data.state.model = f.calls.at(-1).model;
+    await f.data.openModels(); await flush();
+    assert.equal(f.data.effort.value, 'high');
+    assert.equal(f.data.model.value, 'openai_oauth/gpt-6.2-sol');
+    await f.chooseModel('same');
+    assert.equal(f.data.effortChoices.value.length, 0);
+    await f.data.applyModel(); assert.equal(f.calls.at(-1).model, 'same');
+  } finally { f.dispose(); }
+});
 
 test('Codeのいつもの送信でHUBに登録し、失敗時の下書き・再送ID・停止を保つ', async () => {
   const calls = [];

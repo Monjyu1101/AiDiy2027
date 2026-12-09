@@ -11,6 +11,8 @@
 -->
 
 <script setup lang="ts">
+import ModelSelect from '../../../../共通表示/モデル選択.vue';
+import {splitModelEffort} from '../../../../../../../scripts/aidiy-model-effort.mjs';
 // AIタスク_要求編集ダイアログ: マスタ保守と同じラベル/内容の行レイアウト
 // 新規: AI登録 API で仮タスク（準備開始）を作成する
 // 修正: 更新登録 API で実行中プロセスを停止してからタスク要求を更新する（準備開始で再分解）
@@ -202,7 +204,7 @@ const 実行条件検証 = (): string => {
 
 function chooseAvailable(current: any, candidates: string[]) {
   const value = String(current || '');
-  return value && candidates.includes(value) ? value : candidates[0] || '';
+  return value && candidates.includes(splitModelEffort(value).model) ? value : candidates[0] || '';
 }
 
 async function モデル選択肢読込() {
@@ -305,7 +307,7 @@ watch(入力TASK_AI_NAME, (newValue) => {
   if (models.length === 0) return;
   // plan / do / check は同じ AI の候補から選ぶため、AI名変更時はまとめて寄せ直す
   for (const モデル of [入力TASK_AI_MODEL_plan, 入力TASK_AI_MODEL_do, 入力TASK_AI_MODEL_check]) {
-    if (!models.includes(モデル.value)) {
+    if (!models.includes(splitModelEffort(モデル.value).model)) {
       モデル.value = models[0]!;
     }
   }
@@ -471,27 +473,27 @@ const 登録 = async () => {
         <div class="detail-row">
           <div class="detail-label">TASK_AI_MODEL_plan</div>
           <div class="detail-value">
-            <select v-model="入力TASK_AI_MODEL_plan" class="detail-select">
+            <ModelSelect :catalog="availableModels.model_efforts" v-model="入力TASK_AI_MODEL_plan" class="detail-select" :provider="入力TASK_AI_NAME">
               <option v-for="model in taskModelOptions" :key="model.value" :value="model.value">{{ model.label }}</option>
-            </select>
+            </ModelSelect>
             <span class="model-phase-note">準備（AIによる明細分解）</span>
           </div>
         </div>
         <div class="detail-row">
           <div class="detail-label">TASK_AI_MODEL_do</div>
           <div class="detail-value">
-            <select v-model="入力TASK_AI_MODEL_do" class="detail-select">
+            <ModelSelect :catalog="availableModels.model_efforts" v-model="入力TASK_AI_MODEL_do" class="detail-select" :provider="入力TASK_AI_NAME">
               <option v-for="model in taskModelOptions" :key="model.value" :value="model.value">{{ model.label }}</option>
-            </select>
+            </ModelSelect>
             <span class="model-phase-note">各ステップの実行</span>
           </div>
         </div>
         <div class="detail-row">
           <div class="detail-label">TASK_AI_MODEL_check</div>
           <div class="detail-value">
-            <select v-model="入力TASK_AI_MODEL_check" class="detail-select">
+            <ModelSelect :catalog="availableModels.model_efforts" v-model="入力TASK_AI_MODEL_check" class="detail-select" :provider="入力TASK_AI_NAME">
               <option v-for="model in taskModelOptions" :key="model.value" :value="model.value">{{ model.label }}</option>
-            </select>
+            </ModelSelect>
             <span class="model-phase-note">終了時の最終確認</span>
           </div>
         </div>

@@ -1,3 +1,4 @@
+import * as modelEffort from '../../scripts/aidiy-model-effort.mjs';
 /*! COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
 Licensed under "AiDiy 公開利用ライセンス v1.1".
 Commercial use requires prior written consent from all copyright holders.
@@ -57,7 +58,7 @@ async function panel(t, { host = false, desktop = false } = {}) {
   assert.deepEqual(template.errors, []);
   const module = { exports: {} };
   vm.runInNewContext(transformSync(`${script.content}\n${template.code}\ncomponent.render=render;module.exports=component;`, { format: 'cjs' }).code, {
-    ...globals, module, require: id => id === './折畳配色.js' ? codeFoldTone : id === 'vue' ? vue : modules[id] || (id.endsWith('.vue') ? { render: () => null } : assert.fail(id)),
+    ...globals, module, require: id => id.endsWith('/aidiy-model-effort.mjs') ? modelEffort : id === './折畳配色.js' ? codeFoldTone : id === 'vue' ? vue : modules[id] || (id.endsWith('.vue') ? { render: () => null } : assert.fail(id)),
   });
   const component = module.exports, setup = component.setup;
   component.setup = (props, context) => { state = setup(props, { ...context, expose(value) { exposed = value; context.expose(value); } }); return state; };
@@ -117,7 +118,7 @@ async function extensionPanel(t) {
   vm.runInNewContext(transformSync(readFileSync(new URL('../host/src/input-prediction.ts', import.meta.url), 'utf8'), { loader: 'ts', format: 'cjs' }).code, {
     module: predictionModule, exports: predictionModule.exports, AbortController,
     fetch: () => assert.fail('この会話切替試験では予測の外部接続は禁止'),
-    require: id => id === '../aidiy_live/local-backend.cjs' ? {} : assert.fail(id),
+    require: id => id.endsWith('/aidiy-model-effort.mjs') ? modelEffort : id === '../aidiy_live/local-backend.cjs' ? {} : assert.fail(id),
   });
   const f = await panel(t, { host: true }), pending = [], posts = [];
   const uri = path => ({ scheme: 'file', fsPath: path, toString: () => `file://${path}` });
@@ -142,7 +143,7 @@ async function extensionPanel(t) {
   };
   const module = { exports: {} };
   vm.runInNewContext(transformSync(readFileSync(new URL('../host/src/extension.ts', import.meta.url), 'utf8'), { loader: 'ts', format: 'cjs' }).code, {
-    module, exports: module.exports, setTimeout: () => 0, clearTimeout() {}, console, require: id => modules[id] || require(id),
+    module, exports: module.exports, setTimeout: () => 0, clearTimeout() {}, console, require: id => id.endsWith('/aidiy-model-effort.mjs') ? modelEffort : modules[id] || require(id),
   });
   module.exports.activate({ extensionPath: '/fixture', extensionUri: uri('/fixture'), subscriptions: [],
     workspaceState: { get: key => key === '会話履歴' ? { 現在ID: 'first', 一覧: [] } : undefined, update: async () => {} }, globalState: { get() {} } });

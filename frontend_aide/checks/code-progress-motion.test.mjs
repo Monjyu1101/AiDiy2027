@@ -1,3 +1,4 @@
+import * as modelEffort from '../../scripts/aidiy-model-effort.mjs';
 // COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
 // Licensed under "AiDiy 公開利用ライセンス v1.1".
 // Commercial use requires prior written consent from all copyright holders.
@@ -26,7 +27,7 @@ function fixture(provider = 'aidiy_hermes', host = false) {
   const noop = () => {};
   vm.runInNewContext(transformSync(script.content + '\n' + template.code + '\ncomponent.render=render;module.exports=component;', { format: 'cjs' }).code, {
     module, URL, location: { href: 'http://localhost/' }, console,
-    require: id => id === './折畳配色.js' ? codeFoldTone : id === 'vue' ? { ...vue, withDirectives: node => node, onMounted: noop, onBeforeUnmount: fn => unmounted.push(fn) }
+    require: id => id.endsWith('/aidiy-model-effort.mjs') ? modelEffort : id === './折畳配色.js' ? codeFoldTone : id === 'vue' ? { ...vue, withDirectives: node => node, onMounted: noop, onBeforeUnmount: fn => unmounted.push(fn) }
       : id === 'markdown-it' ? class { renderer = { rules: {} }; utils = { escapeHtml: text => text }; render(text) { return text; } }
       : id === '../コード/コード通信.js' ? { codeTransport: (_props, fn) => { receive = fn; return { send: async packet => calls.push(packet), saveDraft: noop, dispose: noop }; } }
       : id === '../../../host/src/stream-control' ? streamModule.exports

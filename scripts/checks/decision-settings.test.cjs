@@ -41,6 +41,12 @@ for (const [project, relative] of [
       const exports = {};
       const js = ts.transpileModule(code, {compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022}}).outputText;
       vm.runInNewContext(js, {exports, require(name) {
+        if (name.endsWith('/aidiy-model-effort.mjs')) return require('../aidiy-model-effort.mjs');
+        if (name.endsWith('.css')) return {};
+        if (name.endsWith('/モデル選択.vue')) {
+          const file = path.join(root, 'frontend_aide/src/components/共通表示/モデル選択.vue');
+          return evaluate(compileScript(parse(fs.readFileSync(file, 'utf8')).descriptor, {id:'model-effort', inlineTemplate:true}).content);
+        }
         if (name === 'vue') return {...vue, onMounted() {}};
         if (name === '@/api/client') return {default: api};
         if (name.includes('qAlert')) return {qConfirm: async () => true, qAlert() {}, qMessage() {}};

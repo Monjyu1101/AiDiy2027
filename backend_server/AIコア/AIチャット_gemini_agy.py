@@ -85,7 +85,8 @@ class ChatAI:
                  実行オプション=None):
         self.セッションID = セッションID
         self.保護プロジェクト = 絶対パス
-        self.chat_model = str(AI_MODEL or "auto").strip() or "auto"
+        from AIコア.AIモデル指定 import モデルエフォート解決
+        self.chat_model, self.reasoning_effort = モデルエフォート解決("gemini_agy", str(AI_MODEL or "auto").strip() or "auto")
         self.system_instruction = system_instruction
         self.実行オプション = 実行オプション or 既定実行オプション
         self.is_alive = False
@@ -147,6 +148,8 @@ class ChatAI:
             ]
             if self.chat_model != "auto":
                 command.append(f"--model={self.chat_model}")
+            if self.reasoning_effort:
+                command.append(f"--effort={self.reasoning_effort}")
             with TemporaryDirectory(prefix="aidiy-agy-chat-") as cwd:
                 spawn = asyncio.create_task(asyncio.create_subprocess_exec(
                     *command, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,

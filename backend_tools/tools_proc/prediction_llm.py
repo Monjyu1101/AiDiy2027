@@ -25,6 +25,7 @@ if _backend not in sys.path:
 
 from AIコア.AI実行オプション import AI実行オプション
 from AIコア.agy_oauth import agy_oauthコマンド
+from AIコア.AIモデル指定 import モデル指定分離
 from aidiy_security import 保護文字列, 伏せ字
 from database_paths import database_path
 from 会話履歴パス import normalize_project_path
@@ -229,7 +230,7 @@ class PredictionLLM:
         if name == "auto":
             agy_model = _configured_model(config, MODEL_KEYS["gemini_agy"]) if ai_model == "auto" else ai_model
             agy_available = ("gemini_agy" in catalog and isinstance(agy_model, str) and
-                             (agy_model == "auto" or agy_model in catalog["gemini_agy"]["models"]) and
+                             (agy_model == "auto" or モデル指定分離(agy_model)[0] in catalog["gemini_agy"]["models"]) and
                              bool(agy_oauthコマンド()))
             name = next((name for name in AUTO_PROVIDERS
                          if name in catalog and (name != "gemini_agy" or agy_available)), None)
@@ -238,7 +239,7 @@ class PredictionLLM:
         model = _configured_model(config, MODEL_KEYS[name]) if ai_model == "auto" else ai_model
         if model == "auto":
             model = next(iter(catalog[name]["models"]))
-        if not isinstance(model, str) or model not in catalog[name]["models"]:
+        if not isinstance(model, str) or モデル指定分離(model)[0] not in catalog[name]["models"]:
             raise ValueError("指定の予測モデルがDiagの候補にありません。設定とモデル一覧を確認してください。")
         return name, model
 

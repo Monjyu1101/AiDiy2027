@@ -110,6 +110,8 @@ AiDiy の検索・日本語カーソル・共有認証・読み取り専用・�
 
 - `--model` / `--models` / `--provider` を指定したら、その指定を使う。`--model same` は前回選択の復元、`--model auto` は初期モデルからの自動決定（Hermes と同じ指定）。
 - `--model=<値>` も空白区切りと同じ指定として解釈する。プロンプト本文や `--` 以降は引数として書き換えない。外部CLIを `--provider codex_cli --model same` のように明示した場合のsame/autoは、指定したCLIへ渡す。
+- `--model openai_oauth/gpt-6.2-sol,high` のカンマ後はエフォート指定。`--model=...`、`auto,high`、`same,high` も同じ。Pi の `--thinking` に渡し、明示した `--thinking low` は引数順に関係なく優先する。`none` は Pi の `off` に変換する。対応値は `off/none/minimal/low/medium/high/xhigh/max`、モデル別の許容値は既存の能力情報に従う。既存の `モデル名:high` と `--models` のカンマ区切り一覧はそのまま。
+- Diag の `model_info.max_tokens` はコンテキスト枠として使い、1応答の出力上限 `maxTokens` は組込みモデル情報を維持する。`effort_list` は対応する接続方式の推論レベルへ変換する。外部CLI委譲は子CLI側の能力・設定に従う。
 - セッション再開（`-c` / `-r` / `--session` など）はそのセッションのモデルを使う。
 - それ以外は前回選んだモデル（`~/.pi/agent/aidiy_model.json`）、無ければ `openai_oauth/gpt-6.2-sol`。OpenAI OAuth に未ログインなら FreeAI（Gemini）の先頭モデルへ退避する。
 - `/model` の選択一覧は `provider/model`（例: `openai_oauth/gpt-6.2-sol`）を先頭に表示し、全候補・scoped候補ともこの結合名で昇順に並べる。現在・既定モデルは先頭へ移動せず、マーカーだけで示す。検索中は従来の関連度順を維持する。確認: `node --test scripts/aidiy-model-selector.test.mjs`（command_pi内）。

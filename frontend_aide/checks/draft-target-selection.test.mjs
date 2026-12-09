@@ -1,3 +1,4 @@
+import * as modelEffort from '../../scripts/aidiy-model-effort.mjs';
 // COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
 // Licensed under "AiDiy 公開利用ライセンス v1.1".
 // Commercial use requires prior written consent from all copyright holders.
@@ -32,7 +33,7 @@ function compile(path,{modules={},globals={},scriptOnly=false,vueApi=vue}={}){
  const template=scriptOnly?'':compileTemplate({source:descriptor.template.content,filename:path,id:path,compilerOptions:{bindingMetadata:script.bindings}}).code;
  const module={exports:{}};
  vm.runInNewContext(transformSync(script.content+'\n'+template+'\n'+(scriptOnly?'':'component.render=render;')+'module.exports=component;',{format:'cjs'}).code,{module,console,AbortController,AbortSignal,URLSearchParams,Response,URL,Date,
-  require:id=>id==='./折畳配色.js'?codeFoldTone:id==='vue'?vueApi:modules[id]||{},...globals});
+  require: id => id.endsWith('/aidiy-model-effort.mjs') ? modelEffort : id==='./折畳配色.js'?codeFoldTone:id==='vue'?vueApi:modules[id]||{},...globals});
  return module.exports;
 }
 function dialogFixture(initial,{load,launch,frontmost=initial.length===1?initial[0].id:''}={}){

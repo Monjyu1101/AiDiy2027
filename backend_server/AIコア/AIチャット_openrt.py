@@ -64,7 +64,8 @@ class ChatAI:
 
         # モデル設定
         self.chat_ai = AI_NAME
-        self.chat_model = AI_MODEL
+        from AIコア.AIモデル指定 import モデルエフォート解決
+        self.chat_model, self.reasoning_effort = モデルエフォート解決(AI_NAME, AI_MODEL)
         self.system_instruction = (
             system_instruction.strip()
             if isinstance(system_instruction, str) and system_instruction.strip()
@@ -354,6 +355,12 @@ class ChatAI:
                 parm_kwargs.update(completions_tools)
 
             values = 保護文字列(送信保護パス(self.セッションID, self.cwd_str))
+            if self.reasoning_effort is not None:
+                if self.chat_ai == "openai_chat":
+                    parm_kwargs["reasoning_effort"] = self.reasoning_effort
+                else:
+                    # OpenRouterとHermes OAuth adapterはextra_body.reasoningを受け取る。
+                    parm_kwargs.setdefault("extra_body", {})["reasoning"] = {"effort": self.reasoning_effort}
             if "tools" in parm_kwargs:
                 parm_kwargs["tools"] = ツール説明保護(parm_kwargs["tools"], values)
             # api実行

@@ -11,6 +11,10 @@
 
 ## Provider 解決優先順位
 
+`aidiy_hermes --model openai_oauth/gpt-6.2-sol,high` のように、カンマ後でエフォートを指定できます。`-m`・`--model=...` も同じです。明示した `--reasoning low` があれば、引数順に関係なくそちらを優先します。省略指定は起動した実行だけに適用し、モデルIDや保存するモデル名にカンマ部分を残しません。対応値は `none`（`off` も可）・`minimal`・`low`・`medium`・`high`・`xhigh`・`max`・`ultra` で、実際に使える値は選んだモデル・接続方式に従います。
+
+Diag の `models` は表示名の正本、同じ区分・モデルIDの `model_info.max_tokens` / `effort_list` はコンテキスト枠・対応エフォートの情報として読みます。ここでの `max_tokens` は1応答の出力上限ではありません。従来のモデル行内の能力情報も読み込めます。
+
 `cli_main.py` では以下の優先順位で provider を決定します。
 
 ```

@@ -16,6 +16,7 @@ import { developmentHtml } from './vscode-html';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { splitModelEffort } from '../../../scripts/aidiy-model-effort.mjs';
 import { コードモデル読込, コードモデル保存, モデル保存先, コード設定保存先, 検証回数読込, 検証回数保存 } from './model-preferences';
 import { オフライン選択, オフラインエンジン, 単独モデル候補, オフラインモデル保存先, オフライン実行 } from '../aidiy_code/src/offline';
 import { 起動解決, コード起動解決 } from './runner';
@@ -452,7 +453,7 @@ class Hermesチャット implements vscode.WebviewViewProvider, vscode.Disposabl
     const selectedModel = modelValue.trim();
     this.信頼確認();
     if (this.オフライン使用()) {
-      if (!オフラインエンジン.some(item => item.id === selectedProvider) || !this.オフライン候補(selectedProvider).some(item => item.id === selectedModel))
+      if (!オフラインエンジン.some(item => item.id === selectedProvider) || !this.オフライン候補(selectedProvider).some(item => item.id === splitModelEffort(selectedModel).model))
         throw new Error('オフライン用のHermesまたはPiモデルを選択してください。');
       this.オフラインモデル = コードモデル保存({ provider: selectedProvider, model: selectedModel }, this.オフライン保存先);
       this.通知(); return;

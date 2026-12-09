@@ -194,7 +194,9 @@ class conf_models:
                 continue
             def select(key, choices, controls=False):
                 current = result.get(key)
-                if current not in choices and not (controls and current in ("auto", "same", "")):
+                from AIコア.AIモデル指定 import モデル指定分離
+                model = モデル指定分離(current)[0] if "MODEL" in key else current
+                if model not in choices and not (controls and model in ("auto", "same", "")):
                     result[key] = next(iter(choices), "")
             if kind == "code":
                 fallback = {key: models for key, models in available.items() if key != "agy_cli"}

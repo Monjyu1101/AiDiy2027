@@ -67,6 +67,28 @@ def load_picker(directory):
 
 
 class HermesModelCatalogTests(unittest.TestCase):
+    def test_comma_effort_preserves_model_id_and_rejects_typo(self):
+        for name in ["openai_oauth/gpt-test", "vendor/model:free", "ollama_chat/model:20b"]:
+            self.assertEqual(catalog.split_model_effort(f" {name}, HIGH "), (name, "high"))
+        self.assertEqual(catalog.split_model_effort("model,off"), ("model", "none"))
+        for name in [None, "vendor/model:free"]:
+            self.assertEqual(catalog.split_model_effort(name), (name, None))
+        for name in [",high", "model,", "model,hgih", "model,low,high"]:
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                catalog.split_model_effort(name)
+
+    def test_current_diag_metadata_format_is_route_scoped(self):
+        self.path.write_text(json.dumps({
+            "openai_chat": {"models": {"gpt": "API"}, "model_info": {
+                "gpt": {"max_tokens": 1050000, "effort_list": ["low", "high"]},
+                "orphan": {"max_tokens": 900000}}},
+            "openai_oauth": {"models": {"gpt": "OAuth"}, "model_info": {
+                "gpt": {"max_tokens": 272000, "effort_list": ["medium"]}}},
+        }), encoding="utf-8")
+        self.assertEqual(catalog.read_model_capabilities(self.path, "openai_chat", "gpt"), (1050000, ("low", "high")))
+        self.assertEqual(catalog.read_model_capabilities(self.path, "openai_oauth", "gpt"), (272000, ("medium",)))
+        self.assertEqual(catalog.read_model_capabilities(self.path, "openai_chat", "orphan"), (None, None))
+
     def test_model_metadata_exact_route_and_supported_config(self):
         with tempfile.TemporaryDirectory() as folder:
             filename = Path(folder) / "models.json"
@@ -250,7 +272,7 @@ class HermesModelCatalogTests(unittest.TestCase):
         # 旧スラッグ ollama は受け付けない。
         self.assertNotIn("ollama", self.ns["_aidiy_provider_slugs"]() if callable(self.ns.get("_aidiy_provider_slugs")) else self.picker._aidiy_provider_slugs())
 
-    def run_entry(self, provider, model="chosen-model", previous=None, *, ignore_user_config=False):
+    def run_entry(self, provider, model="chosen-model", previous=None, *, ignore_user_config=False, reasoning=None):
         args = SimpleNamespace(**dict.fromkeys("image toolsets skills reasoning max_turns run_budget verbose gateway worktree checkpoints pass_session_id resume base_url api_key".split()))
         args.version = args.read_only = args.yolo = args.oneshot_stdin = args.compact = args.list_tools = args.list_toolsets = args.ignore_user_config = args.ignore_rules = False
         args.ignore_user_config = ignore_user_config
@@ -259,6 +281,7 @@ class HermesModelCatalogTests(unittest.TestCase):
         args.oneshot = "test"
         args.query = args.prompt = None
         args.provider, args.model = provider, model
+        args.reasoning = reasoning
         calls = []
         self.ns.update({"_build_arg_parser": lambda: SimpleNamespace(parse_args=lambda _: args),
                         "_PROJECT_ROOT": ROOT, "_AIDIY_PARENT_PID": 123,
@@ -268,6 +291,26 @@ class HermesModelCatalogTests(unittest.TestCase):
         with patch.dict(sys.modules, {"tools_proc.process_lifetime": SimpleNamespace(guard_parent=lambda _: None)}):
             result = self.ns["cli_entry"]([])
         return result, calls
+
+    def test_cli_entry_separates_effort_before_provider_resolution(self):
+        code, calls = self.run_entry(None, "openai_chat/gpt-test,high")
+        self.assertEqual(code, 0)
+        self.assertEqual(calls[0]["model"], "gpt-test")
+        self.assertEqual(calls[0]["reasoning"], "high")
+        self.assertEqual(calls[0]["aidiy_provider_slug"], "openai_chat")
+        code, calls = self.run_entry("openai_chat", "gpt-test,high", reasoning="low")
+        self.assertEqual(code, 0)
+        self.assertEqual(calls[0]["reasoning"], "low")
+
+    def test_config_default_model_keeps_comma_effort(self):
+        path = self.ns["_AIDIY_KEY_JSON"]
+        settings = json.loads(path.read_text(encoding="utf-8-sig"))
+        settings["CHAT_FREEAI_MODEL"] = "gemini-3.8-flash,high"
+        path.write_text(json.dumps(settings), encoding="utf-8")
+        code, calls = self.run_entry("freeai", None)
+        self.assertEqual(code, 0)
+        self.assertEqual(calls[0]["model"], "gemini-3.8-flash")
+        self.assertEqual(calls[0]["reasoning"], "high")
 
     def test_cli_entry_forwards_original_freeai_identity_and_independent_key(self):
         code, calls = self.run_entry("freeai")

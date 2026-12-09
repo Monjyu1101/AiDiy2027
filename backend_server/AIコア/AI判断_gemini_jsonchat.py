@@ -20,6 +20,9 @@ class DecisionAI:
     key_fields = ("gemini_key_id", "freeai_key_id")
 
     async def 実行(self, request: DecisionRequest, model: str, config: dict, client: httpx.AsyncClient) -> dict:
+        from AIコア.AIモデル指定 import モデルエフォート解決
+        route = "freeai_chat" if self.key_fields[0] == "freeai_key_id" else "gemini_chat"
+        model, effort = モデルエフォート解決(route, model)
         key = first_configured_api_key(config, *self.key_fields)
         if not key:
             raise DecisionError(f"{' / '.join(self.key_fields)} が未設定です")
@@ -48,6 +51,8 @@ class DecisionAI:
                 "responseJsonSchema": answer_json_schema(request.questions),
             },
         }
+        if effort:
+            payload["generationConfig"]["thinkingConfig"] = {"thinkingLevel": effort.upper()}
         # 既存Chatと同じGoogle API。共有httpx clientの環境proxy/TLS設定を利用する。
         endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + quote(model.removeprefix("models/"), safe="") + ":generateContent"
         response = await client.post(endpoint, headers={"x-goog-api-key": key}, json=payload)

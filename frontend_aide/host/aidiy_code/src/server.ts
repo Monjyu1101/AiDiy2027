@@ -21,6 +21,7 @@ import { InputPrediction } from '../../src/input-prediction';
 import { validateFileUpload, fileAttachment, isDuplicateAttachment } from '../../src/file-attachments';
 import { ローカル接続先 } from '../../aidiy_live/local-backend.cjs';
 import { streamControlOf, visibleStreamContent, type コードパケット } from '../../src/protocol';
+import { splitModelEffort } from '../../../../scripts/aidiy-model-effort.mjs';
 import { コードモデル読込, コードモデル保存, モデル保存先, コード設定保存先, 検証回数読込, 検証回数保存 } from '../../src/model-preferences';
 import { 接続元許可 } from '../../src/forwarded-origin';
 import { 会話保存先, 会話一覧, 会話書込, 会話削除, 会話本文上限, 履歴メッセージ長さ, type 履歴メッセージ } from '../../src/conversation-store';
@@ -43,7 +44,7 @@ export async function 単独起動(project: string, backend?: string, initialMod
   const optionsFile = コード設定保存先(modelFile);
   // 診断で保存し直した候補を、再起動せず一覧表示と選択検証の両方へ反映する。
   const offlineModels = (provider: string) => 単独モデル候補(provider, root, folder);
-  const offlineModelAllowed = (model: string, provider: string) => offlineModels(provider).some(item => item.id === model);
+  const offlineModelAllowed = (model: string, provider: string) => offlineModels(provider).some(item => item.id === splitModelEffort(model).model);
   const offlineProviderAllowed = (provider: string) => オフラインエンジン.some(item => item.id === provider);
   const sessionKey = (provider: string) => provider === 'aidiy_pi' ? 'PiセッションID' as const : 'HermesセッションID' as const;
   const modeModels = {

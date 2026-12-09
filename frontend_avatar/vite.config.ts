@@ -23,6 +23,7 @@ export default defineConfig(({ mode }) => ({
     ],
   },
   resolve: {
+    dedupe: ['vue'],
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },

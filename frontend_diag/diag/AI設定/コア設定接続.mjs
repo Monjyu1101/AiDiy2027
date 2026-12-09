@@ -74,6 +74,12 @@ function requestCore({port,path,token,data,signal,timeoutMs}){
 }
 function stringMap(value){if(!object(value))return {};return Object.fromEntries(Object.entries(value).filter(([k,v])=>safeText(k,4096)&&safeText(v,8192)&&!['__proto__','constructor','prototype'].includes(k)));}
 function catalog(value){if(!object(value))return {};return Object.fromEntries(Object.entries(value).filter(([k])=>safeText(k,200)&&!['__proto__','constructor','prototype'].includes(k)).map(([k,v])=>[k,stringMap(v)]));}
+function effortCatalog(value){
+ const allowed=new Set(['none','minimal','low','medium','high','xhigh','max','ultra','persistent']);
+ const safeKey=k=>safeText(k,4096)&&!['__proto__','constructor','prototype'].includes(k);
+ if(!object(value))return {};
+ return Object.fromEntries(Object.entries(value).filter(([k,v])=>safeKey(k)&&object(v)).map(([k,models])=>[k,Object.fromEntries(Object.entries(models).filter(([id,levels])=>safeKey(id)&&Array.isArray(levels)).map(([id,levels])=>[id,[...new Set(levels.filter(level=>allowed.has(level)))]]))]));
+}
 function result(action,response){
  if(response.authExpired)return authExpired();
  if(response.status!=='OK')return {status:'NG',message:action==='ログイン'?'利用者IDまたはパスワードを確認してください。':'Core の処理に失敗しました。設定・接続状態を確認してください。',data:{}};
@@ -86,6 +92,7 @@ function result(action,response){
  else if(action==='取得'){
   const models=object(data.available_models)?data.available_models:{};
   clean={available_models:Object.fromEntries(['chat_models','live_models','live_voices','code_models','prediction_models','decision_models'].map(k=>[k,catalog(models[k])])),モデル設定:Object.fromEntries(Object.entries(object(data.モデル設定)?data.モデル設定:{}).filter(([k,v])=>settingsKeys.has(k)&&(safeText(v,4096)||typeof v==='boolean'||(typeof v==='number'&&Number.isFinite(v))))),external_root_dic:stringMap(data.external_root_dic)};
+  clean.available_models.model_efforts=effortCatalog(models.model_efforts);
  }else if(action==='フォルダ参照')clean={選択パス:safeText(data.選択パス,4096)?data.選択パス:''};
  return {status:'OK',message:'処理が完了しました。',data:clean};
 }

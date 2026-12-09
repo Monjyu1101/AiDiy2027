@@ -10,6 +10,8 @@
  * -------------------------------------------------------------------------
  */
 
+import { splitModelEffort } from '../../../../scripts/aidiy-model-effort.mjs';
+import { withModelEfforts } from '../../../../scripts/aidiy-model-catalog.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { 起動解決, コード起動解決, Pi会話引数, 単独コード名, 会話引数, type 起動設定 } from '../../src/runner';
@@ -72,8 +74,8 @@ export function 単独モデル候補(provider: string, ...folders: string[]) {
     if (!models || typeof models !== 'object' || Array.isArray(models)
         || Object.values(models).some(label => typeof label !== 'string'))
       throw new Error(`aidiy_diag の ${provider} モデル情報が不正です。aidiy_diag で再保存してください。`);
-    return [{id:'same', label:'same (変更なし)'}, ...Object.entries(models)
-      .filter(([id]) => !['same', 'auto'].includes(id)).map(([id, label]) => ({id, label:label as string}))];
+    return withModelEfforts(provider, [{id:'same', label:'same (変更なし)'}, ...Object.entries(models)
+      .filter(([id]) => !['same', 'auto'].includes(id)).map(([id, label]) => ({id, label:label as string}))], dirname(file));
   }
   return [{id:'same', label:'same (変更なし)'}];
 }
@@ -82,8 +84,8 @@ export function オフライン選択(saved: { provider: string; model: string }
   const provider = saved && 単独コード名.includes(saved.provider) ? saved.provider : 'aidiy_hermes';
   const models = 単独モデル候補(provider, ...folders);
   const fallback = コード既定モデル(provider, ...folders);
-  return { provider, model: saved?.provider === provider && models.some(item => item.id === saved.model)
-    ? saved.model : models.some(item => item.id === fallback) ? fallback : 'same' };
+  return { provider, model: saved?.provider === provider && models.some(item => item.id === splitModelEffort(saved.model).model)
+    ? saved.model : models.some(item => item.id === splitModelEffort(fallback).model) ? fallback : 'same' };
 }
 
 export function オフライン実行(root: string, project: string, model: string, text: string,

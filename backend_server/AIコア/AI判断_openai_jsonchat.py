@@ -37,6 +37,8 @@ class DecisionAI:
     method = "responses_json_schema"
 
     async def 実行(self, request: DecisionRequest, model: str, config: dict, client: httpx.AsyncClient) -> dict:
+        from AIコア.AIモデル指定 import モデルエフォート解決
+        model, effort = モデルエフォート解決("openai_oauth", model)
         headers = await asyncio.to_thread(oauth_headers)
         raw = request.model_dump(include={"input", "questions"})
         messages = raw["input"]
@@ -48,6 +50,8 @@ class DecisionAI:
             "store": False, "stream": True,
             "text": {"format": {"type": "json_schema", "name": "aidiy_decisions", "strict": True, "schema": answer_json_schema(request.questions)}},
         }
+        if effort:
+            payload["reasoning"] = {"effort": effort}
         async with client.stream("POST", "https://chatgpt.com/backend-api/codex/responses", headers=headers, json=payload) as response:
             if response.is_error:
                 raise DecisionError(f"OAuth Responses HTTP {response.status_code}（認証・モデル・JSON Schema対応を確認）")

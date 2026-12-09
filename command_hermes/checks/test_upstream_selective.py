@@ -39,19 +39,22 @@ class SelectivePortTests(unittest.TestCase):
                         SimpleNamespace(body={"message": message})).get("reset_at"), result)
                     self.assertEqual(_normalize_error_context({"message": message}).get("reset_at"), result)
 
-    @unittest.skipUnless(shutil.which("bash"), "requires Bash")
     def test_staged_script_preserves_stdin_arguments_status_and_cleans_up(self):
+        # WindowsのPATH上のbashはWSLの場合があるため、実行本体と同じGit Bash探索を使う。
+        bash = local._find_bash() if os.name == "nt" else shutil.which("bash")
+        if not bash:
+            self.skipTest("requires Bash")
         with tempfile.TemporaryDirectory(prefix="hermes tests ' 雪 ") as directory:
-            args = ["bash", "-c"]
+            args = [bash, "-c"]
             source = "# " + ("雪" * 12_000) + "\n" + (
                 "IFS= read -r line; printf '%s|%s|%s\\n' \"$0\" \"$1\" \"$line\"; exit 23")
             path, wrapper = local._stage_bash_command(source, directory)
             result = subprocess.run(
                 [*args, wrapper, "zero", "one"], input="入力\n",
-                text=True, capture_output=True, timeout=20)
+                text=True, encoding="utf-8", capture_output=True, timeout=20)
             self.assertEqual((result.returncode, result.stdout), (23, "zero|one|入力\n"))
             self.assertFalse(Path(path).exists())
-            result = subprocess.run([*args, wrapper], text=True, capture_output=True, timeout=20)
+            result = subprocess.run([*args, wrapper], text=True, encoding="utf-8", capture_output=True, timeout=20)
             self.assertEqual(result.returncode, 126)
             self.assertEqual(result.stdout, "")
 

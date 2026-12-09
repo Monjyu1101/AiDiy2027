@@ -22,6 +22,7 @@ import {antigravityModels,resolveAgyOAuth} from './antigravity_models.mjs';
 import {HERMES_MODELS_FILE, hermesModelsInfo} from './hermes_info.mjs';
 import {PI_MODELS_FILE, PI_CODE_PROVIDER, PI_PROVISIONAL_MODELS, piModels, piModelsInfo, piInstalled} from './pi_info.mjs';
 import {CODEX_MODELS_FILE, CODEX_CODE_PROVIDER, codexModelsInfo, codexCodeModels, codexInstalled} from './codex_info.mjs';
+import {splitModelEffort} from '../../../scripts/aidiy-model-effort.mjs';
 
 // 順序はHermesの先頭候補にも使う。存在確認のみでCLIは実行しない。
 const CODE_CLIS = Object.freeze({copilot_cli:'copilot', claude_cli:'claude', codex_cli:'codex',
@@ -387,11 +388,11 @@ async function writeMergedModelsInfo(directory, installedClis, providers, result
     if (group === 'chat' && Object.keys(nonempty).every(key => key === 'local_chat' || key === 'gemini_agy')) {
       const [, config] = await readConfig(options.configReader);
       const modelKeys = {gemini_chat:'CHAT_GEMINI_MODEL', freeai_chat:'CHAT_FREEAI_MODEL',
-        openai_chat:'CHAT_OPENAI_MODEL', openai_oauth:'CHAT_OPENAI_MODEL', openrt_chat:'CHAT_OPENRT_MODEL', openrt_free:'CHAT_OPENRT_FREE_MODEL',
+        openai_chat:'CHAT_OPENAI_MODEL', openai_oauth:'CHAT_OPENAI_OAUTH_MODEL', openrt_chat:'CHAT_OPENRT_MODEL', openrt_free:'CHAT_OPENRT_FREE_MODEL',
         ollama_chat:'CHAT_OLLAMA_MODEL', local_chat:'CHAT_LOCAL_MODEL'};
       const provider = typeof config.CHAT_AI_NAME === 'string' ? config.CHAT_AI_NAME.trim() : '';
       const value = Object.hasOwn(modelKeys, provider) ? config[modelKeys[provider]] : null;
-      const model = typeof value === 'string' ? value.trim() : '';
+      const model = typeof value === 'string' ? splitModelEffort(value).model : '';
       if (model && !/^<.*>$/.test(model) && !Object.hasOwn(nonempty[provider]?.models ?? {}, model)) {
         // config 候補を local より先に保存する。既存 local のモデルと順序は維持する。
         const models = {...nonempty[provider]?.models, [model]:`仮設定（未検証） - ${model}`};

@@ -88,7 +88,8 @@ class ChatAI:
 
         # モデル設定
         self.chat_ai = AI_NAME
-        self.chat_model = AI_MODEL
+        from AIコア.AIモデル指定 import モデルエフォート解決
+        self.chat_model, self.reasoning_effort = モデルエフォート解決(AI_NAME, AI_MODEL)
         self.system_instruction = (
             system_instruction.strip()
             if isinstance(system_instruction, str) and system_instruction.strip()
@@ -334,6 +335,7 @@ class ChatAI:
 
             # パラメータ設定
             generation_config = types.GenerateContentConfig(
+                **({"thinking_config": types.ThinkingConfig(thinking_level=self.reasoning_effort.upper())} if self.reasoning_effort else {}),
                 temperature=float(self.temperature),
                 top_p=0.95,
                 top_k=32,
@@ -744,6 +746,7 @@ class ChatAI:
 
         # 3) config（tools / tool_config / 自動実行は無効化して function_call を受け取る）
         config = types.GenerateContentConfig(
+            **({"thinking_config": types.ThinkingConfig(thinking_level=self.reasoning_effort.upper())} if self.reasoning_effort else {}),
             temperature=float(self.temperature),
             max_output_tokens=8192,
             tools=gemini_tools,

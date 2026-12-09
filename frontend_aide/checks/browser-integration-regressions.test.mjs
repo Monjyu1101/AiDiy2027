@@ -1,3 +1,4 @@
+import * as modelEffort from '../../scripts/aidiy-model-effort.mjs';
 // COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
 // Licensed under "AiDiy 公開利用ライセンス v1.1".
 // Commercial use requires prior written consent from all copyright holders.
@@ -51,7 +52,7 @@ function draftPanel(kind,{desktop=true,linked=false}={}){
  const script=compileScript(descriptor,{id:path,genDefaultAs:'component'}),module={exports:{}};
  vm.runInNewContext(transformSync(script.content+'\nmodule.exports=component;',{format:'cjs'}).code,{
   module,console,URL,location:{href:'http://localhost/'},window:{aidiyWindow:api},requestAnimationFrame:()=>1,
-  require:id=>id==='./折畳配色.js'?codeFoldTone:id==='vue'?{...vue,onMounted(){},onBeforeUnmount(){}}:modules[id]||{},
+  require: id => id.endsWith('/aidiy-model-effort.mjs') ? modelEffort : id==='./折畳配色.js'?codeFoldTone:id==='vue'?{...vue,onMounted(){},onBeforeUnmount(){}}:modules[id]||{},
  });
  const scope=vue.effectScope(),panel=scope.run(()=>module.exports.setup({desktop,linked,host:false,config:{},visible:true},{expose(){}}));
  const ready=()=>{

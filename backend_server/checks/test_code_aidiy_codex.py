@@ -41,6 +41,7 @@ pil_stub = ModuleType("PIL")
 pil_stub.Image = Mock()
 MODULES = {
     "AIコア": ModuleType("AIコア"),
+    "AIコア.AIモデル指定": load_module("aidiy_model_spec_under_test", CORE / "AIモデル指定.py"),
     "AIコア.AIハブ番": load_module("aidiy_hub_turn_under_test", CORE / "AIハブ番.py"),
     "AIコア.AI実行オプション": options,
     "AIコア.AI応答": response,
@@ -142,7 +143,7 @@ class AiDiyCodexCommandTest(unittest.TestCase):
         command = ai._コマンド構築("fixture prompt", 初回=True, repo_path="/fixture/project")
         self.assertEqual(command, [
             "fixture-aidiy-codex", "exec", "--skip-git-repo-check", "--dangerously-bypass-approvals-and-sandbox",
-            "--model", "openai_oauth/gpt-6-luna", "-",
+            '--model', 'openai_oauth/gpt-6-luna', '-c', 'model_reasoning_effort="medium"', '-',
         ])
 
     def test_resume_and_auto_follow_codex_cli(self):
@@ -162,7 +163,7 @@ class AiDiyCodexCommandTest(unittest.TestCase):
         self.assertIn('sandbox_mode="read-only"', command)
         self.assertEqual(command[command.index("exec"):command.index("exec") + 4],
                          ["exec", "--skip-git-repo-check", "--sandbox", "read-only"])
-        self.assertEqual(command[-3:], ["--model", "openai_oauth/gpt-6-luna", "-"])
+        self.assertEqual(command[-5:], ['--model', 'openai_oauth/gpt-6-luna', '-c', 'model_reasoning_effort="medium"', '-'])
 
     def test_model_choices_keep_openai_oauth_prefix(self):
         catalog = {"aidiy_codex": {

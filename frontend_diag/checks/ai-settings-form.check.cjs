@@ -18,7 +18,7 @@ function form(request, confirm = () => true) {
   const {descriptor} = parse(source);
   const code = transformSync(compileScript(descriptor, {id:'test'}).content, {format:'cjs'}).code;
   const module = {exports:{}};
-  vm.runInNewContext(code, {module, exports:module.exports, window:{confirm}, require: () => ({...vue, onBeforeUnmount:()=>{}})});
+  vm.runInNewContext(code, {module, exports:module.exports, window:{confirm}, require: name => name.endsWith('/aidiy-model-effort.mjs') ? require('../../scripts/aidiy-model-effort.mjs') : ({...vue, onBeforeUnmount:()=>{}})});
   const props = vue.reactive({isOpen:true, sessionId:'mock-session', request});
   const events = [];
   const scope = vue.effectScope();

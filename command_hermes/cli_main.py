@@ -23632,7 +23632,7 @@ def _build_arg_parser():
     parser.add_argument("--oneshot-stdin", action="store_true", default=False)
     parser.add_argument("-q", "--query", metavar="PROMPT", default=None)
     parser.add_argument("--image", default=None)
-    parser.add_argument("-m", "--model", default=None)
+    parser.add_argument("-m", "--model", default=None, help="モデル名、または 区分/モデル名,high（エフォート）")
     parser.add_argument("--provider", default=None)
     parser.add_argument("--api-key", default=None)
     parser.add_argument("--base-url", default=None)
@@ -23927,7 +23927,16 @@ def _resolve_aidiy_ollama_model(host: str, configured_model: str) -> str:
 def cli_entry(argv: list[str] | None = None) -> int:
     """Console-script entry point for aidiy_hermes."""
     argv = list(sys.argv[1:] if argv is None else argv)
-    args = _build_arg_parser().parse_args(argv)
+    parser = _build_arg_parser()
+    args = parser.parse_args(argv)
+    from hermes_cli.aidiy_model_catalog import split_model_effort
+    try:
+        args.model, model_effort = split_model_effort(args.model)
+    except ValueError as exc:
+        parser.error(str(exc))
+    # AiDiy: 個別指定 --reasoning がカンマ省略指定より優先。
+    if args.reasoning is None:
+        args.reasoning = model_effort
 
     # AiDiy: read-only は --yolo より優先。API の実行境界と外部 CLI の両方に適用。
     if args.read_only:
@@ -24032,6 +24041,13 @@ def cli_entry(argv: list[str] | None = None) -> int:
         print(f"AiDiy_key.json に {aidiy_provider_slug} の API キーを設定してください。", file=sys.stderr)
         return 2
     model = args.model if args.provider and args.model else (defaults.get("model") or args.model)
+    # AiDiy_key.json のプロバイダ別既定モデルもCLIと同じ形式で解釈する。
+    try:
+        model, default_effort = split_model_effort(model)
+    except ValueError as exc:
+        parser.error(str(exc))
+    if args.reasoning is None:
+        args.reasoning = default_effort
     if cli_provider and (model or "").strip().lower() in {"auto", "same"}:
         model = None
 

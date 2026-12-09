@@ -19,7 +19,10 @@ for(const fixture of fixtures){
    const fn=catalog[`${fixture.kind}Catalog`];
    const actual=fixture.kind==='google'?fn(fixture.source,fixture.router):
     ['openai','claude'].includes(fixture.kind)?fn(fixture.source,fixture.router,now):fn(fixture.source,now);
-   assert.deepEqual(JSON.parse(JSON.stringify(actual)),fixture.expected);
+   // 旧Pythonの凍結goldenは従来項目の比較に使う。追加した能力情報は
+   // model-capabilities.check.mjsで値とプロバイダ間の引き継ぎを別途検証する。
+   const legacy=Object.fromEntries(Object.entries(actual).map(([id,{max_tokens,effort_list,...model}])=>[id,model]));
+   assert.deepEqual(JSON.parse(JSON.stringify(legacy)),fixture.expected);
    assert.deepEqual(Object.keys(actual),fixture.order,'Preserve Python insertion order, including duplicate replacement');
   }finally{if(oldTZ===undefined)delete process.env.TZ;else process.env.TZ=oldTZ;}
  });

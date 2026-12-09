@@ -30,6 +30,12 @@ CLI 本体 `codex` を cargo でビルドします。同梱元の LICENSE / NOTI
 - 直接実行のビルド確認は [y]/n（Enter で開始）。全体 `_setup.py` のコンパイル選択は y/[n]（Enter でスキップ）のままです。
 - 通常表示は処理の進捗・警告・結果に絞り、ツールの場所・ターゲット・空き容量は `--check` で確認します。
 - 並列ジョブ数は Cargo の自動判定に任せます。制限したいときだけ `--jobs N` を指定します。
+  ただし、ビルド先の空き容量が 15GB 未満の場合は、指定値にかかわらず自動で 1 に制限します。
+- ビルド中のメモリ確保・メタデータのマップ失敗を検出した場合は、終了時に `--jobs 1` での再実行を案内します。
+  すでに1ジョブの release が失敗した場合は `--low-memory` を案内します。
+- `--low-memory` は release の本体だけ LTO とデバッグ情報生成を無効にし、1ジョブでコンパイルします。
+  依存のビルド設定は変えず、既存キャッシュを再利用します。通常releaseより最適化が弱くなります。
+  Linux / macOS の Code Mode ホストも同じ指定で個別にビルドします。空き容量・メモリ不足を必ず解消するものではありません。
 - `--detach` は独立プロセスで開始してすぐ戻ります（呼び出し元の Diag を閉じても続行）。
   状態は `~/.aidiy/cache/codex/aidiy_codex_compile.json`、ログは同じフォルダの `aidiy_codex_compile.log` に残ります。
 - ビルド作業フォルダ（cargo の target）は `~/.aidiy/cache/codex/target` に置き、clone・コピーした別環境とも共有します
@@ -40,12 +46,13 @@ CLI 本体 `codex` を cargo でビルドします。同梱元の LICENSE / NOTI
     python command_codex/_compile.py --debug    # 開発用（速いが大きい）
     python command_codex/_compile.py --check    # 前提確認だけ（ビルドしない）
     python command_codex/_compile.py --yes      # 確認なしで実行
+    python command_codex/_compile.py --yes --low-memory  # 1ジョブでもreleaseがメモリ不足になる場合
     python command_codex/_compile.py --yes --detach  # 独立プロセスで開始（Diag のボタンと同じ）
     python command_codex/_compile.py --status   # コンパイル状態を表示
     python command_codex/_compile.py --cancel   # 実行中のコンパイルを中止（全体 cleanup でも実行）
 
 公開 API:
-    compile_codex(release=True, jobs=None) -> Path | None
+    compile_codex(release=True, jobs=None, low_memory=False) -> Path | None
     cancel_compile(reason="クリーンアップ") -> bool
 """
 
@@ -464,13 +471,53 @@ def run(command, env, label) -> bool:
         print_error(f"{label}に必要な {command[0]} が見つかりません。")
         return False
     command = [executable, *command[1:]]
+    memory_error = False
     try:
-        subprocess.run(command, cwd=WORKSPACE_DIR, env=env, check=True)
+        if label == "ビルド":
+            # AiDiy: 出力を逐次表示しながら検出する。大量のビルドログをメモリに保持しない。
+            with subprocess.Popen(command, cwd=WORKSPACE_DIR, env=env,
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                  text=True, encoding="utf-8", errors="replace") as child:
+                for line in child.stdout:
+                    print(line, end="", flush=True)
+                    lower = line.lower()
+                    memory_error |= (
+                        ("memory allocation" in lower and "failed" in lower)
+                        or "out of memory" in lower
+                        or "os error 1455" in lower
+                        or "paging file is too small" in lower
+                        or "failed to mmap" in lower
+                    )
+                returncode = child.wait()
+            if returncode:
+                raise subprocess.CalledProcessError(returncode, command)
+        else:
+            subprocess.run(command, cwd=WORKSPACE_DIR, env=env, check=True)
         return True
     except subprocess.CalledProcessError as e:
         print_error(f"{label}に失敗しました（終了コード {e.returncode}）。")
     except OSError as e:
         print_error(f"{label}を実行できません: {e}")
+    if memory_error:
+        single_job = ("--jobs=1" in command or any(command[i:i+2] == ["--jobs", "1"] for i in range(len(command)))
+                      or (not any(arg == "--jobs" or arg.startswith("--jobs=") for arg in command)
+                          and env.get("CARGO_BUILD_JOBS") == "1"))
+        reduced = "lto=off" in command
+        debug = " --debug" if "--release" not in command else ""
+        if single_job:
+            print_warning("メモリ不足の可能性があります。並列ジョブ数はすでに 1 です。")
+            if not debug and not reduced:
+                print_info("本体のLTOを無効にする省メモリビルドを試してください。")
+                print("  python _compile.py --yes --jobs 1 --low-memory")
+            else:
+                print_info("同じ条件で再実行する前に、利用可能なメモリと空き容量を増やしてください。")
+        else:
+            print_warning("メモリ不足の可能性があります。並列ジョブ数を 1 にして再実行してください。")
+            print_info("command_codex フォルダで次のコマンドを実行してください。")
+            print(f"  python _compile.py --yes{debug} --jobs 1")
+        print_info("キャッシュは削除せず、そのまま再利用してください。")
+        print_info("--jobs 1 でも再発する場合は、他のアプリを終了し、空き容量を確保して Windows のページファイル拡張を検討してください。"
+                   if IS_WINDOWS else "--jobs 1 でも再発する場合は、他のアプリを終了し、メモリ・スワップの空きを確認してください。")
     return False
 
 
@@ -616,8 +663,10 @@ def ensure_prerequisites() -> tuple[dict | None, str | None]:
     return check_prerequisites()
 
 
-def compile_codex(release: bool = True, jobs: int | None = None) -> Path | None:
+def compile_codex(release: bool = True, jobs: int | None = None, low_memory: bool = False) -> Path | None:
     """codex をビルドし、aidiy_codex(.exe) として配置したパスを返す。失敗時は None。"""
+    if low_memory and not release:
+        raise ValueError("--low-memory は release 専用です。--debug と同時には指定できません。")
     env, target = ensure_prerequisites()
     if env is None:
         return None
@@ -632,23 +681,41 @@ def compile_codex(release: bool = True, jobs: int | None = None) -> Path | None:
     if not prepare_install(target):
         return None
 
-    command =["cargo", "build", "--locked", "-p", PACKAGE, "--bin", BINARY]
-    if not IS_WINDOWS:
+    command =["cargo", "rustc" if low_memory else "build", "--locked", "-p", PACKAGE, "--bin", BINARY]
+    if not IS_WINDOWS and not low_memory:
         command += ["-p", "codex-code-mode-host", "--bin", "codex-code-mode-host"]
     if release:
         command.append("--release")
     if target:
         command += ["--target", target]
-    # AiDiy: 未指定なら Cargo 自身の自動判定。メモリ量から独自に上限を付けない。
+    if jobs is not None and jobs < 1:
+        raise ValueError("--jobs は 1 以上を指定してください。")
+    # AiDiy: 空き容量の警告と同じ基準で並列数を制限する。それ以外の未指定時は Cargo に任せる。
+    gb = free_gb(existing_parent(BUILD_DIR))
+    low_disk = 0 <= gb < MIN_FREE_GB
+    if low_disk or low_memory:
+        jobs = 1
     if jobs is not None:
-        if jobs < 1:
-            raise ValueError("--jobs は 1 以上を指定してください。")
         command += ["--jobs", str(jobs)]
-        print_info(f"並列ジョブ数: {jobs}（明示指定）")
+        reason = "省メモリビルド" if low_memory else f"空き容量が {MIN_FREE_GB}GB 未満のため自動制限" if low_disk else "明示指定"
+        print_info(f"並列ジョブ数: {jobs}（{reason}）")
+
+    commands = [command]
+    if low_memory:
+        # cargo rustc の末尾引数は選択した最終ターゲットだけに適用する。
+        # RUSTFLAGS / profile 全体を変えると依存も再ビルドされ、空き容量を圧迫する。
+        print_info("省メモリビルド: 本体の LTO・デバッグ情報生成を無効化します（依存キャッシュは再利用）。")
+        if not IS_WINDOWS:
+            host_command = command.copy()
+            host_command[host_command.index("-p") + 1] = "codex-code-mode-host"
+            host_command[host_command.index("--bin") + 1] = "codex-code-mode-host"
+            commands.append(host_command)
+        commands = [cmd + ["--", "-C", "lto=off", "-C", "debuginfo=0"] for cmd in commands]
 
     started = time.monotonic()
-    if not run(command, env, "ビルド"):
-        return None
+    for build_command in commands:
+        if not run(build_command, env, "ビルド"):
+            return None
     minutes = (time.monotonic() - started) / 60
 
     profile = "release" if release else "debug"
@@ -670,7 +737,7 @@ def compile_codex(release: bool = True, jobs: int | None = None) -> Path | None:
     return output
 
 
-def compile_with_status(release: bool, jobs: int | None) -> bool:
+def compile_with_status(release: bool, jobs: int | None, low_memory: bool = False) -> bool:
     """状態ファイルを更新しながらビルドする。中断・異常終了でも結果を残す。"""
     previous = read_status()
     base = {"pid": os.getpid(), "種類": "release" if release else "debug",
@@ -679,7 +746,7 @@ def compile_with_status(release: bool, jobs: int | None) -> bool:
     write_status(状態="コンパイル中", **base)
     output, state, message = None, "失敗", "ビルドに失敗しました。ログを確認してください。"
     try:
-        output = compile_codex(release=release, jobs=jobs)
+        output = compile_codex(release=release, jobs=jobs, low_memory=low_memory)
         if output is not None:
             state, message = "完了", "コンパイルが完了しました。"
     except KeyboardInterrupt:
@@ -690,7 +757,7 @@ def compile_with_status(release: bool, jobs: int | None) -> bool:
     return output is not None
 
 
-def start_detached(release: bool, jobs: int | None) -> int:
+def start_detached(release: bool, jobs: int | None, low_memory: bool = False) -> int:
     """Diag 等から呼ぶ。ビルドを独立プロセスで開始してすぐ戻る（呼び出し元を閉じても続行する）。"""
     running = running_compile()
     if running:
@@ -702,6 +769,8 @@ def start_detached(release: bool, jobs: int | None) -> int:
         args.append("--debug")
     if jobs:
         args += ["--jobs", str(jobs)]
+    if low_memory:
+        args.append("--low-memory")
     env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1", "NO_COLOR": "1"}
     log = open(LOG_FILE, "w", encoding="utf-8")
     try:
@@ -726,7 +795,8 @@ def start_detached(release: bool, jobs: int | None) -> int:
 def main():
     parser = argparse.ArgumentParser(description="command_codex の Codex CLI を aidiy_codex としてビルドします。")
     parser.add_argument("--debug", action="store_true", help="開発用ビルド（release より速いが大きい）")
-    parser.add_argument("--jobs", type=int, default=None, help="並列ジョブ数（省略時は Cargo の自動判定）")
+    parser.add_argument("--low-memory", action="store_true", help="release本体のLTO・デバッグ情報生成を無効化し、1ジョブで依存キャッシュを再利用")
+    parser.add_argument("--jobs", type=int, default=None, help="並列ジョブ数（省略時は Cargo の自動判定。空き容量15GB未満は常に1）")
     parser.add_argument("--check", action="store_true", help="前提確認だけ行い、ビルドしない")
     parser.add_argument("--status", action="store_true", help="コンパイル状態（状態ファイル）を表示する")
     parser.add_argument("--detach", action="store_true", help="独立プロセスで開始してすぐ戻る（ログは ~/.aidiy/cache/codex に保存）")
@@ -735,6 +805,8 @@ def main():
     args = parser.parse_args()
     if args.jobs is not None and args.jobs < 1:
         parser.error("--jobs は 1 以上を指定してください。")
+    if args.low_memory and args.debug:
+        parser.error("--low-memory は --debug と同時には指定できません。")
 
     if args.cancel:
         sys.exit(0 if cancel_compile(reason="--cancel の指定") else 1)
@@ -757,12 +829,12 @@ def main():
         print_warning("ビルドをキャンセルしました。")
         return
     if args.detach:
-        sys.exit(start_detached(release=not args.debug, jobs=args.jobs))
+        sys.exit(start_detached(release=not args.debug, jobs=args.jobs, low_memory=args.low_memory))
     running = running_compile()
     if running and running.get("pid") != os.getpid():
         print_error(f"別のコンパイルが実行中です（pid {running['pid']}）。完了を待ってください。")
         sys.exit(2)
-    if not compile_with_status(release=not args.debug, jobs=args.jobs):
+    if not compile_with_status(release=not args.debug, jobs=args.jobs, low_memory=args.low_memory):
         sys.exit(1)
 
 

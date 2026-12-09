@@ -14,6 +14,10 @@ class DecisionAI:
     method = "decisions_api"
 
     async def 実行(self, request: DecisionRequest, model: str, config: dict, client: httpx.AsyncClient) -> dict:
+        from AIコア.AIモデル指定 import モデル指定分離
+        model, effort = モデル指定分離(model)
+        if effort is not None:
+            raise DecisionError("OpenAI Decisions APIはエフォート指定に未対応です。openai_oauth等の対応方式を使用してください。")
         key = configured_api_key(config.get("openai_key_id"))
         if not key:
             raise DecisionError("openai_key_id が未設定です")

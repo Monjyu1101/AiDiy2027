@@ -22,7 +22,7 @@ helper = load('command_codex/aidiy/setup_tools.py')
 
 class CompilePromptTests(unittest.TestCase):
     def test_direct_compile_empty_input_accepts_but_no_declines(self):
-        for flags in ([], ["--debug"], ["--detach"]):
+        for flags in ([], ["--debug"], ["--detach"], ["--low-memory"], ["--detach", "--low-memory"]):
             for answer in ("", "n", "y"):
                 with self.subTest(flags=flags, answer=answer), \
                      patch.object(compile.sys, "argv", ["_compile.py", *flags]), \
@@ -40,6 +40,10 @@ class CompilePromptTests(unittest.TestCase):
                     self.assertIn("([y]/n)", prompt.call_args.args[0])
                     self.assertEqual(build.called, answer != "n" and "--detach" not in flags)
                     self.assertEqual(detach.called, answer != "n" and "--detach" in flags)
+                    if build.called:
+                        self.assertEqual(build.call_args.kwargs['low_memory'], '--low-memory' in flags)
+                    if detach.called:
+                        self.assertEqual(detach.call_args.kwargs['low_memory'], '--low-memory' in flags)
 
     def test_eof_is_not_enter_and_yes_bypasses_question(self):
         with patch("builtins.input", side_effect=EOFError):
@@ -55,12 +59,43 @@ class CompilePromptTests(unittest.TestCase):
 
 
 class BootstrapTests(unittest.TestCase):
+    def test_low_memory_only_changes_final_targets_and_keeps_dependency_environment(self):
+        for windows in (True, False):
+            env = {'PATH': '', 'RUSTFLAGS': '-C link-arg=fixture'}
+            with self.subTest(windows=windows), tempfile.TemporaryDirectory() as folder, \
+                 patch.object(compile, 'IS_WINDOWS', windows), \
+                 patch.object(compile, 'TARGET_DIR', Path(folder)), \
+                 patch.object(compile, 'ensure_prerequisites', return_value=(env, 'fixture-target')), \
+                 patch.object(compile.shutil, 'which', return_value=None), \
+                 patch.object(compile, 'prepare_install', return_value=True), \
+                 patch.object(compile, 'free_gb', return_value=30), \
+                 patch.object(compile, 'run', return_value=True) as run, \
+                 contextlib.redirect_stdout(io.StringIO()):
+                compile.compile_codex(jobs=8, low_memory=True)
+            commands = [call.args[0] for call in run.call_args_list]
+            self.assertEqual(len(commands), 1 if windows else 2)
+            for cmd in commands:
+                self.assertEqual(cmd[:3], ['cargo', 'rustc', '--locked'])
+                self.assertEqual(cmd[cmd.index('--jobs') + 1], '1')
+                self.assertEqual(cmd[-5:], ['--', '-C', 'lto=off', '-C', 'debuginfo=0'])
+                self.assertEqual(cmd.count('--bin'), 1)
+            if not windows:
+                self.assertEqual(commands[1][commands[1].index('--bin') + 1], 'codex-code-mode-host')
+            self.assertEqual(env, {'PATH': '', 'RUSTFLAGS': '-C link-arg=fixture'})
+
+    def test_debug_low_memory_is_rejected_before_preparation(self):
+        with patch.object(compile, 'ensure_prerequisites') as prepare:
+            with self.assertRaises(ValueError):
+                compile.compile_codex(release=False, low_memory=True)
+            prepare.assert_not_called()
+
     def test_compile_leaves_parallelism_to_cargo_unless_explicit(self):
         for jobs in (None, 2):
             with self.subTest(jobs=jobs), \
                  patch.object(compile, 'ensure_prerequisites', return_value=({'PATH': ''}, None)), \
                  patch.object(compile.shutil, 'which', return_value=None), \
                  patch.object(compile, 'prepare_install', return_value=True), \
+                 patch.object(compile, 'free_gb', return_value=15), \
                  patch.object(compile, 'run', return_value=False) as run, \
                  contextlib.redirect_stdout(io.StringIO()):
                 compile.compile_codex(jobs=jobs)
@@ -69,6 +104,26 @@ class BootstrapTests(unittest.TestCase):
                     self.assertNotIn('--jobs', command)
                 else:
                     self.assertEqual(command[-2:], ['--jobs', '2'])
+
+    def test_low_disk_limits_jobs_even_when_explicit(self):
+        for gb in (8.9, 0, 14.9, 15, -1):
+            for jobs in (None, 4):
+                with self.subTest(gb=gb, jobs=jobs), \
+                     patch.object(compile, 'ensure_prerequisites', return_value=({'PATH': ''}, None)), \
+                     patch.object(compile.shutil, 'which', return_value=None), \
+                     patch.object(compile, 'prepare_install', return_value=True), \
+                     patch.object(compile, 'free_gb', return_value=gb), \
+                     patch.object(compile, 'run', return_value=False) as run, \
+                     contextlib.redirect_stdout(io.StringIO()) as output:
+                    compile.compile_codex(jobs=jobs)
+                command = run.call_args.args[0]
+                if 0 <= gb < 15:
+                    self.assertEqual(command[-2:], ['--jobs', '1'])
+                    self.assertIn('並列ジョブ数: 1（空き容量が 15GB 未満のため自動制限）', output.getvalue())
+                elif jobs is None:
+                    self.assertNotIn('--jobs', command)
+                else:
+                    self.assertEqual(command[-2:], ['--jobs', '4'])
 
     def prepare(self, **values):
         defaults = dict(IS_WINDOWS=False, find_cargo_bin=lambda: None,
@@ -247,6 +302,20 @@ class InstallerTests(unittest.TestCase):
 if __name__ == '__main__': unittest.main()
 
 class CompileOutputTests(unittest.TestCase):
+    def test_already_single_job_oom_offers_different_recovery(self):
+        for extra, expected in [(['--release', '--jobs', '1'], True),
+                                (['--release', '--jobs=1'], True),
+                                (['--jobs', '1'], False),
+                                (['--release', '--jobs', '1', '--', '-C', 'lto=off'], False)]:
+            with self.subTest(extra=extra), contextlib.redirect_stdout(io.StringIO()) as output:
+                command = [compile.sys.executable, '-c', 'import sys; print("rustc-LLVM ERROR: out of memory"); sys.exit(101)', *extra]
+                self.assertFalse(compile.run(command, dict(compile.os.environ), 'ビルド'))
+            result = output.getvalue()
+            self.assertIn('並列ジョブ数はすでに 1', result)
+            self.assertEqual('python _compile.py --yes --jobs 1 --low-memory' in result, expected)
+            self.assertNotIn('1（明示指定）', result)
+            self.assertIn('キャッシュは削除せず', result)
+
     def test_prerequisite_details_are_only_for_explicit_check(self):
         for details in (False, True):
             with self.subTest(details=details), tempfile.TemporaryDirectory() as tmp:
@@ -294,10 +363,40 @@ class CompileOutputTests(unittest.TestCase):
             self.assertIn('手動で入れ替えてください', output.getvalue())
 
     def test_subprocess_keeps_progress_and_failure_code(self):
-        with patch.object(compile.shutil, 'which', return_value='/cargo'), \
-             patch.object(compile.subprocess, 'run', side_effect=compile.subprocess.CalledProcessError(7, ['cargo'])), \
-             contextlib.redirect_stdout(io.StringIO()) as output:
-            self.assertFalse(compile.run(['cargo', 'build', '--locked'], {'PATH': ''}, 'ビルド'))
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertFalse(compile.run(
+                [compile.sys.executable, '-c', 'print("progress", flush=True); raise SystemExit(7)'],
+                dict(compile.os.environ), 'ビルド'))
         self.assertIn('ビルド中...', output.getvalue())
+        self.assertIn('progress', output.getvalue())
         self.assertIn('終了コード 7', output.getvalue())
         self.assertNotIn('cargo build', output.getvalue())
+        self.assertNotIn('--jobs 1', output.getvalue())
+
+    def test_build_memory_guidance_uses_stderr_and_preserves_profile(self):
+        cases = [
+            ('memory allocation of 1048576 bytes failed\nmemory allocation of 49152 bytes failed', 101, True),
+            ('failed to mmap rmeta metadata: example.rmeta', 101, True),
+            ('The paging file is too small (os error 1455)', 101, True),
+            ('out of memory', 101, True),
+            ('error: mismatched types', 101, False),
+            ('STATUS_STACK_BUFFER_OVERRUN', 101, False),
+            ('memory allocation of 42 bytes failed', 0, False),
+        ]
+        for message, code, expected in cases:
+            for release in (True, False):
+                with self.subTest(message=message, release=release), \
+                     contextlib.redirect_stdout(io.StringIO()) as output:
+                    script = f'import sys; print({message!r}, file=sys.stderr, flush=True); sys.exit({code})'
+                    command = [compile.sys.executable, '-c', script]
+                    if release:
+                        command.append('--release')
+                    self.assertEqual(compile.run(command, dict(compile.os.environ), 'ビルド'), code == 0)
+                result = output.getvalue()
+                self.assertIn(message, result)
+                self.assertEqual('メモリ不足の可能性' in result, expected)
+                self.assertEqual(result.count('python _compile.py'), int(expected))
+                if expected:
+                    debug = '' if release else ' --debug'
+                    self.assertIn(f'python _compile.py --yes{debug} --jobs 1', result)
+                    self.assertIn('キャッシュは削除せず', result)

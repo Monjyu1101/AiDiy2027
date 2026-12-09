@@ -11,6 +11,7 @@ import {join, dirname, relative, isAbsolute, sep} from 'node:path';
 import {randomUUID,createHash} from 'node:crypto';
 import storage from '../host/scripts/project-storage.cjs';
 import {fileURLToPath} from 'node:url';
+import {withModelEfforts} from '../../scripts/aidiy-model-catalog.mjs';
 import {scanTree} from '../viewer/file-scan.mjs';
 import {latestFiles} from '../src/components/ファイル閲覧/最新ファイル.js';
 import {runNavigationAgent,navigationAvailability} from './navigation-agent.mjs';
@@ -74,7 +75,7 @@ export async function navigationCatalog(provider,file=fileURLToPath(new URL('../
   if(['aidiy_hermes','aidiy_pi'].includes(provider)&&/^(?:[a-z0-9_-]*_cli|codex|copilot|claude|claude-code|codex-cli|copilot-cli|opencode|opencode-cli|antigravity|grok|muse|muse-cli)[/:]/i.test(id))continue;
   items.push({id,label});
  }
- return {items,notice};
+ return {items:withModelEfforts(provider,items,dirname(file)),notice};
 }
 export async function navigationModels(provider,file){return (await navigationCatalog(provider,file)).items;}
 // Diagの順序を使う。AGYは診断後に取り除かれた場合も候補から外す。

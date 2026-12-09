@@ -32,6 +32,20 @@
 
 Web / Avatar / Diag の永続設定画面は Core のモデル情報取得 API を `保存済み: true` で呼び、書込みは `save: true` で共通の `AiDiy_key.json` に保存します。CODE1〜6 と TASK / TEAM の各欄は Diag の候補一覧にない保存済みプロバイダ・モデルも保持して表示します。候補一覧と保存値を混ぜず、一覧が未取得でも別のプロバイダ・モデルへ表示を置換しません。セッション設定の適用や実行時のモデル解決は別処理です。
 
+## モデル名とエフォートの保存
+
+エフォート対応モデルは `モデル名,high` のように、同じモデル設定値の末尾へエフォートを保存する。APIへはモデルIDと推論設定を分離し、CLIへは各CLIの対応引数へ変換する。候補との照合にはカンマより前のモデルIDだけを使う。
+
+- Code / Navi の初回表示は従来どおり `AiDiy_key.json`、保存後は最後の選択値を優先する。既存の保存先・優先順位は変えない。
+- エフォートなしの旧保存値は medium 相当を表示する。medium を持たず low/high のモデルは high を使う。表示しただけでは保存値を書き換えない。
+- モデル選択の次に対応するエフォートを選び、`モデル名,エフォート` で表示・保存する。共通AI設定と Task / Team の指定欄も同じ形式を使う。
+- `auto` / `same` は従来どおりで、エフォートを付加しない。未対応モデルにはエフォート選択欄を出さない。
+- 候補の能力情報は Diag のモデル情報を使う。`aidiy_codex` の外部Providerでは、実際にエフォートを送信できる OpenAI / 対応OpenRouter 経路だけを対象とする。
+
+共通の解釈は `backend_server/AIコア/AIモデル指定.py`、画面側は `scripts/aidiy-model-effort.mjs` と `frontend_aide/src/components/共通表示/モデル選択.vue`。確認には `backend_server/checks/test_model_effort.py`、`frontend_aide/checks/model-effort.test.mjs`、Code の `code-model-picker.test.mjs` / host の `offline-catalog.test.mjs` を使う。
+
+能力情報はエンジン別の `hermes_models_info.json` / `pi_models_info.json` / `aidiy_codex_models_info.json` を読む。Hermes のモデル行内オブジェクトと、Pi / Codex の `model_info` の両形式を扱い、候補に存在するモデルだけを照合する。`max_tokens` はコンテキスト上限であり、1回の出力トークン上限とは別。取得できない能力は推測で埋めない。明示的な `effort_list: []` は非対応を表すので、API中継・選択画面でも保持し、既知モデルの既定候補で上書きしない。Diag の設定中継では `model_efforts` も検証して画面へ渡す。
+
 ## TASK / TEAM モデルの3種指定
 
 モデルだけは AI 名1つに対して plan / do / check の3種を持つ。

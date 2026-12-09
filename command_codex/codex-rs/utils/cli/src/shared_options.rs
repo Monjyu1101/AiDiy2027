@@ -19,6 +19,7 @@ pub struct SharedCliOptions {
     pub images: Vec<PathBuf>,
 
     /// Model the agent should use.
+    /// AiDiy: append ,high (or another effort) to set model_reasoning_effort.
     #[arg(long, short = 'm')]
     pub model: Option<String>,
 

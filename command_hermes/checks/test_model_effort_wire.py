@@ -67,7 +67,7 @@ class ModelEffortWireTests(TestCase):
         })
         with tempfile.TemporaryDirectory() as folder, patch.dict(sys.modules, {"hermes_cli.aidiy_model_catalog": module}):
             path = Path(folder) / "models.json"
-            path.write_text('{"openai_oauth":{"models":{"gpt-6.2-sol":{"label":"Sol","max_tokens":1050000}}}}')
+            path.write_text('{"openai_oauth":{"models":{"gpt-6.2-sol":"Sol"},"model_info":{"gpt-6.2-sol":{"max_tokens":1050000}}}}', encoding="utf-8")
             with patch.object(module, "catalog_path", return_value=path):
                 self.assertEqual(resolve("gpt-6.2-sol", "fixture"), (1050000, "diag"))
                 self.assertEqual(probes, [])

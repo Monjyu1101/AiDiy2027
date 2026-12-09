@@ -31,6 +31,16 @@ function mock(){
  };
  return {calls,requestFn,bridge:createCoreSettingsBridge({reader,requestFn})};
 }
+
+test('settings bridge keeps per-model effort choices, including unsupported, and filters other metadata',async()=>{
+ const base=mock();
+ const bridge=createCoreSettingsBridge({reader,requestFn:async request=>request.path===AI_SETTINGS_ACTIONS.取得
+  ?ok({available_models:{model_efforts:{aidiy_codex:{'openrt_chat/vendor/new':['medium','high','high','secret'],unsupported:[],bad:{api_key:'hidden'}}}}})
+  :base.requestFn(request)});
+ await bridge('初期化',envelope());
+ const response=await bridge('取得',envelope({セッションID:'fixture-session'}));
+ assert.deepEqual(response.data.available_models.model_efforts,{aidiy_codex:{'openrt_chat/vendor/new':['medium','high'],unsupported:[]}});
+});
 test('fixed Core actions authenticate every request and filter sensitive response fields',async()=>{
  const {bridge,calls}=mock();
  assert.deepEqual((await bridge('ログイン',{data:{利用者ID:'fixture',パスワード:'fixture'}})).data,{access_token:'fixture.jwt.token',token_type:'bearer'});

@@ -18,6 +18,7 @@ import { setupCli } from "../packages/coding-agent/src/cli/setup.ts";
 import { parseArgs } from "../packages/coding-agent/src/cli/args.ts";
 import { main } from "../packages/coding-agent/src/main.ts";
 import { aidiyModeArgs, aidiyModeExtension, PI_VALUE_FLAGS } from "./aidiy-mode.ts";
+import { modelEffortArgs } from "./aidiy-model-args.ts";
 import { CLI_PROVIDERS } from "./aidiy-cli.ts";
 import { codexLoggedIn } from "./aidiy-oauth.ts";
 import { AIDIY_INITIAL_MODEL, aidiyExtension, readAidiyConfig, readPiModels, readSavedModel, SECTIONS, validKey } from "./aidiy-providers.ts";
@@ -87,7 +88,7 @@ function replaceModelKeyword(args: string[]): string[] {
 
 export function aidiyArgs(input: string[]): string[] {
 	if (input.length && SUBCOMMANDS.has(input[0] ?? "")) return input;
-	const args = replaceModelKeyword(input);
+	const args = replaceModelKeyword(modelEffortArgs(input));
 	const names = args.map(flagName);
 	if (names.some((name) => NO_SESSION_FLAGS.has(name) || MODEL_FLAGS.has(name) || RESUME_FLAGS.has(name))) return args;
 	const model = initialModel();

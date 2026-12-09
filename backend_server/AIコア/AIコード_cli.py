@@ -12,6 +12,7 @@
 from AIコア.AI応答 import 応答正規化, エラー応答
 from AIコア.AI実行オプション import 既定実行オプション, 読取専用CLI対応方式
 from AIコア.agy_oauth import agy_oauthコマンド, agy_oauth環境
+from AIコア.AIモデル指定 import CLIモデル引数, モデル指定分離
 from AIコア.AIコードPi出力 import PiJSON出力
 from AIコア.muse_cli import museコマンド, muse実行引数
 from AIコア.AIハブ番 import HUB付加, HUB環境, HUB伏せ字, HUB送信中
@@ -631,7 +632,7 @@ class CodeAI:
                 raise 予測読取専用利用不可("Pi の読取専用入口または Node.js を利用できません。")
             base = [custom_cmd or self._コマンドパス取得()]
         model = (self.code_model or "").strip()
-        model_args = ["--model", model if model and model.lower() not in ("auto", "same") else "same"]
+        model_args = CLIモデル引数("aidiy_pi", model) if model and model.lower() not in ("auto", "same") else ["--model", "same"]
         return base + (["--read-only"] if 読取専用 else []) + ["--no-session", "--mode", "json", "-p"] + model_args
 
     def _予測CLI確認(self) -> None:
@@ -796,7 +797,7 @@ class CodeAI:
             if repo_path:
                 common.extend(["--add-dir", repo_path])
         if self.code_model and self.code_model.lower() not in ("auto", "same"):
-            common.extend(["--model", self.code_model])
+            common.extend(CLIモデル引数(self.code_ai, self.code_model))
         # 予測では既存のCLIセッションや許可状態を継続しない。
         if self.code_ai in _CODEX系AI:
             return common + ["-"]
@@ -807,9 +808,9 @@ class CodeAI:
     def _agyコマンド共通(self, base: list) -> list:
         common = base + ["--input-format", "stream-json", "--output-format", "stream-json", "--print-timeout", "0"]
         if self.code_model and self.code_model.lower() not in ("auto", "same"):
-            if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,199}", self.code_model):
+            if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,199}", モデル指定分離(self.code_model)[0]):
                 raise ValueError("agy_cli のモデル指定が不正です。")
-            common.extend(["--model", self.code_model])
+            common.extend(CLIモデル引数(self.code_ai, self.code_model))
         return common
 
     def _コマンド構築(self, プロンプト: str, 初回: bool = False, repo_path: str = None, 読取専用: bool = False) -> list:
@@ -927,7 +928,7 @@ class CodeAI:
                 common.append("--always-approve")
             # auto / same（変更無し）はモデル指定を省略
             if self.code_model and self.code_model.lower() not in ("auto", "same"):
-                common.extend(["--model", self.code_model])
+                common.extend(CLIモデル引数(self.code_ai, self.code_model))
             if repo_path:
                 common.extend(["--cwd", repo_path])
             # 自動更新チェックはヘッドレス実行では不要
@@ -948,7 +949,7 @@ class CodeAI:
                 common.append("--allow-all-tools")
             # auto / same（変更無し）はモデル指定を省略
             if self.code_model and self.code_model.lower() not in ("auto", "same"):
-                common.extend(["--model", self.code_model])
+                common.extend(CLIモデル引数(self.code_ai, self.code_model))
             if repo_path:
                 common.extend(["--add-dir", repo_path])
             # --continue は同じプロジェクトの別窓を再開し得るため、会話固有IDを指定する。
@@ -975,7 +976,7 @@ class CodeAI:
                 common.append("--dangerously-skip-permissions")
             # auto / same（変更無し）はモデル指定を省略
             if self.code_model and self.code_model.lower() not in ("auto", "same"):
-                common.extend(["--model", self.code_model])
+                common.extend(CLIモデル引数(self.code_ai, self.code_model))
             if repo_path:
                 common.extend(["--add-dir", repo_path])
             # CLI 固有の固定上限を無効にし、stdout/stderr の無受信900秒で監視する。
@@ -994,7 +995,7 @@ class CodeAI:
                 base_args.append("--dangerously-bypass-approvals-and-sandbox")
             # auto / same（変更無し）はCLI側のモデル設定に任せる。
             if self.code_model and self.code_model.lower() not in ("auto", "same"):
-                base_args.extend(["--model", self.code_model])
+                base_args.extend(CLIモデル引数(self.code_ai, self.code_model))
 
             # 継続の場合は resume <session-id> を追加
             if not 初回 and self.codex_セッションID:
@@ -1027,7 +1028,7 @@ class CodeAI:
             common.append("--chrome")
             # auto / same（変更無し）はモデル指定を省略
             if self.code_model and self.code_model.lower() not in ("auto", "same"):
-                common.extend(["--model", self.code_model])
+                common.extend(CLIモデル引数(self.code_ai, self.code_model))
             if repo_path:
                 common.extend(["--add-dir", repo_path])
             if 初回:
@@ -1060,7 +1061,7 @@ class CodeAI:
                 common.extend(["--allow-dangerously-skip-permissions", "--permission-mode", "bypassPermissions"])
             common.append("--chrome")
             if self.code_model and self.code_model.lower() not in ("auto", "same"):
-                common.extend(["--model", self.code_model])
+                common.extend(CLIモデル引数(self.code_ai, self.code_model))
             if repo_path:
                 common.extend(["--add-dir", repo_path])
             if 初回:

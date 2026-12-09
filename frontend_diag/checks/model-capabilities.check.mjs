@@ -37,7 +37,7 @@ test('capabilities survive validation and follow the exact provider and model', 
   assert.deepEqual(h.openai_oauth.models['gpt-6.2-sol-unlisted'], {label:'Unknown OAuth',max_tokens:480000});
   assert.equal(h.openai_chat.models['gpt-6.2-sol-new'],'Unknown');
   assert.equal(h.claude_chat.models['claude-sonnet-5-5'].max_tokens,1000000);
-  assert.equal(h.claude_chat.models['claude-sonnet-5-5'].effort_list,undefined);
+  assert.deepEqual(h.claude_chat.models['claude-sonnet-5-5'].effort_list,[]);
   assert.equal(h.gemini_chat.models['gemini-4-hydrogen'].max_tokens,700000);
   assert.equal(h.gemini_chat.models['gemini-4-hydrogen'].effort_list.at(-1),'xhigh');
   assert.equal(h.agy_cli.models['gemini-4-hydrogen'],'AGY');

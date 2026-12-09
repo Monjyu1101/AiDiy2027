@@ -1,3 +1,4 @@
+import * as modelEffort from '../../scripts/aidiy-model-effort.mjs';
 // COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
 // Licensed under "AiDiy 公開利用ライセンス v1.1".
 // Commercial use requires prior written consent from all copyright holders.
@@ -28,7 +29,7 @@ function fixture({desktop=true,linked=true,title=()=>Promise.resolve('AiDiy AIDE
  const module={exports:{}};
  vm.runInNewContext(transformSync(script.content+'\n'+template.code+'\ncomponent.render=render;module.exports=component;',{format:'cjs'}).code,{
   module,console,URL,window:{addEventListener(){},removeEventListener(){},aidiyWindow:{title:()=>{calls++;return title();}}},location:{href:'http://localhost/'},ResizeObserver:class{observe(){}disconnect(){}},WebSocket:class{close(){}},
-  require:id=>id==='./IME入力位置.js'?ime:id==='./横幅フォント.js'?fontFit:id==='./折畳配色.js'?foldTone:id==='./CLIタイトル.js'?cliTitles:id==='./キー入力.js'?keyboard:id==='./入力フォーカス.js'?focus:id==='vue'?{...vue,onMounted:fn=>mounted.push(fn),onBeforeUnmount:fn=>unmounted.push(fn)}:id==='@xterm/xterm'?{Terminal}:id==='@xterm/addon-fit'?{FitAddon:class{proposeDimensions(){return{cols:80,rows:24};}fit(){}}}:id==='../ターミナル/コマンド補完.js'?{cliCompletions:{}}:{},
+  require: id => id.endsWith('/aidiy-model-effort.mjs') ? modelEffort : id==='./IME入力位置.js'?ime:id==='./横幅フォント.js'?fontFit:id==='./折畳配色.js'?foldTone:id==='./CLIタイトル.js'?cliTitles:id==='./キー入力.js'?keyboard:id==='./入力フォーカス.js'?focus:id==='vue'?{...vue,onMounted:fn=>mounted.push(fn),onBeforeUnmount:fn=>unmounted.push(fn)}:id==='@xterm/xterm'?{Terminal}:id==='@xterm/addon-fit'?{FitAddon:class{proposeDimensions(){return{cols:80,rows:24};}fit(){}}}:id==='../ターミナル/コマンド補完.js'?{cliCompletions:{}}:{},
  });
  const scope=vue.effectScope(),component=module.exports,props={desktop,linked,visible:true,base:'/term/'};
  const state=scope.run(()=>component.setup(props,{expose(){}}));state.container.value={addEventListener:noop,removeEventListener:noop};

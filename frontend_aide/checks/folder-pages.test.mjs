@@ -1,3 +1,4 @@
+import * as modelEffort from '../../scripts/aidiy-model-effort.mjs';
 // COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
 // Licensed under "AiDiy 公開利用ライセンス v1.1".
 // Commercial use requires prior written consent from all copyright holders.
@@ -32,7 +33,7 @@ function setup(path, { props = {}, modules = {}, globals = {} } = {}) {
   vm.runInNewContext(transformSync(script.content + '\nmodule.exports=component;', { format: 'cjs' }).code, {
     module, window, document: new EventTarget(), location: { hash: '' }, AbortController, AbortSignal, URLSearchParams, Date,
     setInterval: () => 1, clearInterval() {}, setTimeout: () => 1, clearTimeout() {},
-    require: id => id === 'vue' ? { ...vue, provide() {}, inject: (_key, fallback) => fallback, onMounted: callback => mounted.push(callback), onBeforeUnmount: callback => unmounted.push(callback) }
+    require: id => id.endsWith('/aidiy-model-effort.mjs') ? modelEffort : id === 'vue' ? { ...vue, provide() {}, inject: (_key, fallback) => fallback, onMounted: callback => mounted.push(callback), onBeforeUnmount: callback => unmounted.push(callback) }
       : id.endsWith('/ファイル日時.js') ? fileDates
       : id.endsWith('/フォルダページ構成.js') ? folderPages
       : id.endsWith('/フォルダ監視.js') ? { createFolderMonitor }
@@ -614,20 +615,20 @@ async function mountedPages(globals = {}) {
   const refreshScript = compileScript(refreshSource, { id: 'mounted-refresh', genDefaultAs: 'component', inlineTemplate: true });
   const refreshModule = { exports: {} };
   vm.runInNewContext(transformSync(refreshScript.content + '\nmodule.exports=component;', { format: 'cjs' }).code, {
-    module: refreshModule, require: id => id === 'vue' ? vue : assert.fail(id),
+    module: refreshModule, require: id => id.endsWith('/aidiy-model-effort.mjs') ? modelEffort : id === 'vue' ? vue : assert.fail(id),
   });
   // アイコンも実際のSFCをコンパイルし、旧ページ・経由ページを含む表示を検証する。
   const iconSource = parse(readFileSync(new URL('../src/components/ファイル閲覧/ファイル種別アイコン.vue', import.meta.url), 'utf8')).descriptor;
   const iconScript = compileScript(iconSource, { id: 'mounted-icon', genDefaultAs: 'component', inlineTemplate: true });
   const iconModule = { exports: {} };
   vm.runInNewContext(transformSync(iconScript.content + '\nmodule.exports=component;', { format: 'cjs' }).code, {
-    module: iconModule, require: id => id === 'vue' ? vue : { fileIcon },
+    module: iconModule, require: id => id.endsWith('/aidiy-model-effort.mjs') ? modelEffort : id === 'vue' ? vue : { fileIcon },
   });
   const { descriptor } = parse(readFileSync(new URL('../src/components/ファイル閲覧/フォルダページ.vue', import.meta.url), 'utf8'));
   const script = compileScript(descriptor, { id: 'mounted-pages', genDefaultAs: 'component', inlineTemplate: true });
   const module = { exports: {} };
   vm.runInNewContext(transformSync(script.content + '\nmodule.exports=component;', { format: 'cjs' }).code, {
-    module, Date, setTimeout:()=>1,clearTimeout(){},require: id => id === 'vue' ? vue : id.endsWith('再読込ボタン.vue') ? refreshModule.exports : id.endsWith('ファイル日時.js') ? fileDates : id.endsWith('ファイル種別アイコン.vue') ? iconModule.exports : folderPages, ...globals,
+    module, Date, setTimeout:()=>1,clearTimeout(){},require: id => id.endsWith('/aidiy-model-effort.mjs') ? modelEffort : id === 'vue' ? vue : id.endsWith('再読込ボタン.vue') ? refreshModule.exports : id.endsWith('ファイル日時.js') ? fileDates : id.endsWith('ファイル種別アイコン.vue') ? iconModule.exports : folderPages, ...globals,
   });
   const walk = (element, predicate) => predicate(element) ? element : (element.children || []).map(child => walk(child, predicate)).find(Boolean);
   const node = type => ({ type, children: [], props: {}, scrollTop: 0,

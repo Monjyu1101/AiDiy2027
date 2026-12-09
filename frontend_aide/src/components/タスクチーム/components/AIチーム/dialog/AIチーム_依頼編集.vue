@@ -4,6 +4,8 @@ Commercial use requires prior written consent from all copyright holders.
 See LICENSE for full terms. Thank you for keeping the rules.
 https://github.com/monjyu1101/AiDiy2027 -->
 <script setup lang="ts">
+import ModelSelect from '../../../../共通表示/モデル選択.vue';
+import {splitModelEffort} from '../../../../../../../scripts/aidiy-model-effort.mjs';
 import { inject, computed, ref, watch } from 'vue';
 import apiClient, { taskClient, teamClient } from '@taskteam/api/client';
 import { qMessage } from '@taskteam/utils/qAlert';
@@ -70,7 +72,7 @@ const taskModelOptions = computed(() => {
 
 const chooseAvailable = (current: unknown, candidates: string[]) => {
   const value = String(current || '');
-  return value && candidates.includes(value) ? value : candidates[0] || '';
+  return value && candidates.includes(splitModelEffort(value).model) ? value : candidates[0] || '';
 };
 
 // モデルは3種ずつ。TEAM 側は作業ループの段（S・P / D / C・A）、
@@ -96,7 +98,7 @@ const 候補へ寄せる = (接頭辞: 'TEAM' | 'TASK', AI名: string) => {
   const models = Object.keys(availableModels.value?.code_models?.[AI名] || {});
   if (!models.length) return;
   for (const モデル of 接頭辞 === 'TEAM' ? TEAMモデル入力 : TASKモデル入力) {
-    if (!models.includes(モデル.value)) モデル.value = models[0]!;
+    if (!models.includes(splitModelEffort(モデル.value).model)) モデル.value = models[0]!;
   }
 };
 
@@ -338,33 +340,33 @@ const 登録 = async () => {
           <div class="detail-row one-line-row">
             <div class="detail-label">TEAM_AI_MODEL_plan</div>
             <div class="detail-value">
-              <select v-model="入力TEAM_AI_MODEL_plan" class="detail-select">
+              <ModelSelect :catalog="availableModels.model_efforts" v-model="入力TEAM_AI_MODEL_plan" class="detail-select" :provider="入力TEAM_AI_NAME">
                 <option v-for="model in teamModelOptions" :key="model.value" :value="model.value">
                   {{ model.label }}
                 </option>
-              </select>
+              </ModelSelect>
               <span class="model-phase-note">相談・計画（S・P）</span>
             </div>
           </div>
           <div class="detail-row one-line-row">
             <div class="detail-label">TEAM_AI_MODEL_do</div>
             <div class="detail-value">
-              <select v-model="入力TEAM_AI_MODEL_do" class="detail-select">
+              <ModelSelect :catalog="availableModels.model_efforts" v-model="入力TEAM_AI_MODEL_do" class="detail-select" :provider="入力TEAM_AI_NAME">
                 <option v-for="model in teamModelOptions" :key="model.value" :value="model.value">
                   {{ model.label }}
                 </option>
-              </select>
+              </ModelSelect>
               <span class="model-phase-note">実施（D）</span>
             </div>
           </div>
           <div class="detail-row one-line-row">
             <div class="detail-label">TEAM_AI_MODEL_check</div>
             <div class="detail-value">
-              <select v-model="入力TEAM_AI_MODEL_check" class="detail-select">
+              <ModelSelect :catalog="availableModels.model_efforts" v-model="入力TEAM_AI_MODEL_check" class="detail-select" :provider="入力TEAM_AI_NAME">
                 <option v-for="model in teamModelOptions" :key="model.value" :value="model.value">
                   {{ model.label }}
                 </option>
-              </select>
+              </ModelSelect>
               <span class="model-phase-note">評価・改善（C・A）</span>
             </div>
           </div>
@@ -379,33 +381,33 @@ const 登録 = async () => {
           <div class="detail-row one-line-row">
             <div class="detail-label">TASK_AI_MODEL_plan</div>
             <div class="detail-value">
-              <select v-model="入力TASK_AI_MODEL_plan" class="detail-select">
+              <ModelSelect :catalog="availableModels.model_efforts" v-model="入力TASK_AI_MODEL_plan" class="detail-select" :provider="入力TASK_AI_NAME">
                 <option v-for="model in taskModelOptions" :key="model.value" :value="model.value">
                   {{ model.label }}
                 </option>
-              </select>
+              </ModelSelect>
               <span class="model-phase-note">Aタスクの準備</span>
             </div>
           </div>
           <div class="detail-row one-line-row">
             <div class="detail-label">TASK_AI_MODEL_do</div>
             <div class="detail-value">
-              <select v-model="入力TASK_AI_MODEL_do" class="detail-select">
+              <ModelSelect :catalog="availableModels.model_efforts" v-model="入力TASK_AI_MODEL_do" class="detail-select" :provider="入力TASK_AI_NAME">
                 <option v-for="model in taskModelOptions" :key="model.value" :value="model.value">
                   {{ model.label }}
                 </option>
-              </select>
+              </ModelSelect>
               <span class="model-phase-note">各ステップの実行</span>
             </div>
           </div>
           <div class="detail-row one-line-row">
             <div class="detail-label">TASK_AI_MODEL_check</div>
             <div class="detail-value">
-              <select v-model="入力TASK_AI_MODEL_check" class="detail-select">
+              <ModelSelect :catalog="availableModels.model_efforts" v-model="入力TASK_AI_MODEL_check" class="detail-select" :provider="入力TASK_AI_NAME">
                 <option v-for="model in taskModelOptions" :key="model.value" :value="model.value">
                   {{ model.label }}
                 </option>
-              </select>
+              </ModelSelect>
               <span class="model-phase-note">終了時の最終確認</span>
             </div>
           </div>
