@@ -158,16 +158,19 @@ for (const offline of [false, true]) test(`Code: エフォートなしの旧保�
 test('Code: 選択できるエフォートだけをモデルと一緒に保存する', async () => {
   const f = fixture();
   const effortSelect = () => f.walk(f.render(), n => n?.type === 'select' && n.props?.['aria-label'] === 'エフォート');
+  const effortRow = () => f.walk(f.render(), n => n?.type === 'label' && n.props?.class === 'effort-selection-row');
   try {
     await f.start(); await f.data.openModels(); await flush();
     await f.chooseProvider('copilot_cli');
     await f.chooseModel('gemini-3.8-flash');
-    assert.equal(effortSelect(), undefined);
+    assert.equal(effortRow().props.style.visibility, 'hidden');
+    assert.equal(effortSelect().props.disabled, true);
     await f.data.applyModel();
     assert.equal(f.calls.at(-1).model, 'gemini-3.8-flash');
     await f.data.openModels(); await flush(); await f.chooseProvider('copilot_cli');
     await f.chooseModel('gpt-6.2-sol');
-    assert.ok(effortSelect());
+    assert.equal(effortRow().props.style.visibility, undefined);
+    assert.equal(effortSelect().props.disabled, false);
     f.data.effort.value = 'high';
     await f.data.applyModel();
     assert.equal(f.calls.at(-1).model, 'gpt-6.2-sol,high');

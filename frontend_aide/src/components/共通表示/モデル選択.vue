@@ -18,15 +18,13 @@ const parsed=computed(()=>splitModelEffort(props.modelValue));
 function modelDetail(value) {return props.detail || (props.catalog?.[props.provider]?.[splitModelEffort(value).model] ? {effort_list:props.catalog[props.provider][splitModelEffort(value).model]} : undefined);}
 const choices=computed(()=>modelEfforts(props.provider,props.modelValue,modelDetail(props.modelValue)));
 const effort=computed(()=>choices.value.includes(parsed.value.effort)?parsed.value.effort:defaultModelEffort(choices.value));
-const display=computed(()=>modelWithEffort(props.provider,props.modelValue,effort.value,modelDetail(props.modelValue)));
 function choose(value,level) {emit('update:modelValue',modelWithEffort(props.provider,value,level,modelDetail(value)));emit('change');}
 </script>
 <template>
   <div class="model-effort-picker">
     <select v-bind="$attrs" :value="selectionValue()" @change="choose($event.target.value, '')"><slot /></select>
-    <label v-if="choices.length" class="model-effort-row">エフォート
-      <select :value="effort" :disabled="$attrs.disabled" aria-label="エフォート" @change="choose(parsed.model,$event.target.value)"><option v-for="level in choices" :key="level" :value="level">{{level}}</option></select>
+    <label class="model-effort-row" :style="{ visibility: choices.length ? undefined : 'hidden' }">エフォート
+      <select :value="effort" :disabled="!choices.length || $attrs.disabled" aria-label="エフォート" @change="choose(parsed.model,$event.target.value)"><option v-for="level in choices" :key="level" :value="level">{{level}}</option></select>
     </label>
-    <small v-if="choices.length" :title="display">{{display}}</small>
   </div>
 </template>

@@ -24,7 +24,7 @@ test('共通選択: 保存済みhighを表示し、旧モデルだけならmediu
   props.modelValue='same';assert.equal(state.choices.value.length,0);
   props.provider='openrt_chat';props.modelValue='vendor/new-model';
   props.catalog={openrt_chat:{'vendor/new-model':['low','medium','high']}};
-  assert.equal(state.display.value,'vendor/new-model,medium');
+  assert.equal(state.effort.value,'medium');
   state.choose('vendor/new-model','high');assert.equal(props.modelValue,'vendor/new-model,high');
 });
 

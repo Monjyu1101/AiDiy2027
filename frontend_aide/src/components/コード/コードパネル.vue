@@ -586,9 +586,9 @@ onBeforeUnmount(() => { finishNavigation(new Error('Code画面を閉じたため
       <p>{{ offline ? 'Hermes または Pi を直接実行します。オンラインとは別のモデルを保存します。' : 'AIコアのコードAIを選択します。' }}</p>
       <label>コードAI<select v-model="provider" :disabled="catalogBusy" @change="changeProvider"><option v-if="!offline" value="">自動（AIコアの設定）</option><option v-for="p in providers" :key="p.id" :value="p.id">{{ p.label || p.id }}</option></select></label>
       <label>モデル<select v-model="model" :disabled="catalogBusy || !provider || !catalogReady"><option v-if="!offline" value="">{{ provider ? '既定モデル（プロバイダの設定）' : 'AIコアの設定を使用' }}</option><option v-for="m in models" :key="m.id" :value="m.id">{{ m.label || m.id }}</option><option v-if="!offline && provider === state.provider && state.model && !models.some(m => m.id === splitModelEffort(state.model).model)" :value="splitModelEffort(state.model).model">{{ state.model }}（現在のモデル）</option><option v-if="!offline && provider" value="__custom__">一覧にないモデル ID を入力…</option></select></label>
-      <input v-if="model === '__custom__'" v-model="custom" maxlength="300" autocomplete="off" spellcheck="false" aria-label="モデル名"><p v-if="catalogBusy">読み込み中…</p><p v-if="error" class="error">{{ error }}</p>
-      <label v-if="effortChoices.length">エフォート<select v-model="effort" :disabled="catalogBusy" aria-label="エフォート"><option v-for="level in effortChoices" :key="level" :value="level">{{ level }}</option></select></label>
-      <p v-if="effortChoices.length" class="muted">{{ selectedModel }}</p>
+      <input v-if="model === '__custom__'" v-model="custom" maxlength="300" autocomplete="off" spellcheck="false" aria-label="モデル名">
+      <label class="effort-selection-row" :style="{ visibility: effortChoices.length ? undefined : 'hidden' }">エフォート<select v-model="effort" :disabled="!effortChoices.length || catalogBusy" aria-label="エフォート"><option v-for="level in effortChoices" :key="level" :value="level">{{ level }}</option></select></label>
+      <p v-if="catalogBusy">読み込み中…</p><p v-if="error" class="error">{{ error }}</p>
       <button :disabled="!canApplyModel" @click="applyModel">選択する</button><button @click="picker = false">閉じる</button>
     </ModalDialog>
     <ModalDialog v-if="deleteTarget" label="会話の削除" :locked="deleting" @close="deleteTarget = null"><h3>この会話を削除しますか？</h3><p>{{ deleteTarget.題名 }}</p><p>削除した会話は元に戻せません。</p><p v-if="error" class="error">{{ error }}</p><button :disabled="busy || deleting || !operable" @click="deleteHistory">削除する</button><button :disabled="deleting" @click="deleteTarget = null">キャンセル</button></ModalDialog>
