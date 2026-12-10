@@ -16,6 +16,7 @@
 
 Usage:
     python _setup.py              # 単体セットアップ
+    python _setup.py --auto       # a=auto と同じ（Sumatra PDF はスキップ）
 """
 
 import subprocess
@@ -210,13 +211,14 @@ def setup(choices: dict | None = None) -> bool:
         print_error(f"{label}: uv sync --upgrade に失敗しました。")
         return False
 
-    # F印刷だけの補助ツール。オフラインでもCore / Appsのセットアップは続行する。
-    from windows_sumatra import install as install_sumatra
-    sumatra_status, sumatra_message = install_sumatra()
-    if sumatra_status == "ok":
-        print_success(sumatra_message)
-    elif sumatra_status == "warning":
-        print_warning(sumatra_message)
+    # F印刷だけの補助ツール。対話で明示的に希望した場合だけ導入する。
+    if sys.platform == "win32" and choices.get("install_sumatra") is True:
+        from windows_sumatra import install as install_sumatra
+        sumatra_status, sumatra_message = install_sumatra()
+        if sumatra_status == "ok":
+            print_success(sumatra_message)
+        elif sumatra_status == "warning":
+            print_warning(sumatra_message)
 
     if DATABASE_TYPE.lower() == "postgresql":
         print_header(f"{label} PostgreSQL 補助処理")
@@ -247,16 +249,21 @@ def setup(choices: dict | None = None) -> bool:
     return True
 
 
-def _collect_standalone_choices() -> dict | None:
-    """単体実行時の対話。キャンセル時は None。"""
+def _collect_standalone_choices(auto: bool = False) -> dict | None:
+    """単体実行時の選択。キャンセル時は None。"""
     global AUTO_MODE
-    run_setup, AUTO_MODE = ask_start_mode("Core / Apps のセットアップを実行しますか?", default="n")
+    if auto:
+        run_setup, AUTO_MODE = True, True
+    else:
+        run_setup, AUTO_MODE = ask_start_mode("Core / Apps のセットアップを実行しますか?", default="n")
     if not run_setup:
         return None
     if AUTO_MODE:
         print_info("AUTOモードで実行します。以降の質問はデフォルト値で自動回答します。")
 
-    choices: dict = {"pg_user_created": False, "pg_restore": False, "pg_migrate": False}
+    choices: dict = {"pg_user_created": False, "pg_restore": False, "pg_migrate": False, "install_sumatra": False}
+    if sys.platform == "win32" and not AUTO_MODE:
+        choices["install_sumatra"] = ask_yes_no("Core / Apps: Sumatra PDF を導入しますか？（F印刷用）", default="n")
     if DATABASE_TYPE.lower() == "postgresql":
         choices["pg_user_created"] = ask_yes_no("PostgreSQL ユーザー(appsuser)を作成しましたか？", default="y")
         choices["pg_restore"]      = ask_yes_no("初期データベースを復元しますか？", default="n")
@@ -266,7 +273,7 @@ def _collect_standalone_choices() -> dict | None:
 
 def main():
     print_header("Core / Apps セットアップ")
-    choices = _collect_standalone_choices()
+    choices = _collect_standalone_choices(auto=sys.argv[1:] == ["--auto"])
     if choices is None:
         print_warning("セットアップをキャンセルしました。")
         return

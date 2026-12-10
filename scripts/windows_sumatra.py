@@ -60,22 +60,58 @@ def checksum(path):
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
-def metadata_matches(exe, stamp, arch, archive_sha):
-    if not exe.is_file() or exe.is_symlink() or not 0 < exe.stat().st_size <= MAX_EXE:
-        return False
+def safe_stat(path, is_directory=False):
     try:
-        if not stamp.is_file() or stamp.is_symlink() or stamp.stat().st_size > 1024:
-            return False
-        current = json.loads(stamp.read_text(encoding="utf-8"))
-        return (isinstance(current, dict) and
-                (current.get("version"), current.get("architecture"), current.get("archive_sha256"))
-                == (VERSION, arch, archive_sha) and current.get("exe_sha256") == checksum(exe))
-    except (OSError, ValueError):
-        return False
+        info = path.lstat()
+    except FileNotFoundError:
+        return None
+    valid_type = stat.S_ISDIR if is_directory else stat.S_ISREG
+    if (not valid_type(info.st_mode) or
+            getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+        raise ValueError("リンクまたは通常ではないファイル・フォルダです。")
+    return info
 
 
-def install(home=None):
-    """(結果, 表示文)。通信・検証失敗時は既存exeを消さず、セットアップ本体を続行する。"""
+def managed_paths(home=None):
+    root = (home if home is not None else Path.home()) / ".aidiy"
+    folder = root / "bin"
+    safe_stat(root, is_directory=True)
+    safe_stat(folder, is_directory=True)
+    return folder / "SumatraPDF.exe", folder / ".sumatrapdf-portable.json"
+
+
+def read_stamp(stamp):
+    info = safe_stat(stamp)
+    if info is None:
+        return None
+    if not 0 < info.st_size <= 1024:
+        raise ValueError("配置記録を確認できません。")
+    record = json.loads(stamp.read_text(encoding="utf-8"))
+    if (not isinstance(record, dict) or not re.fullmatch(r"[0-9]+(?:[.][0-9]+){2}", str(record.get("version")))
+            or record.get("architecture") not in RELEASES
+            or any(not re.fullmatch(r"[0-9a-f]{64}", str(record.get(key)))
+                   for key in ("archive_sha256", "exe_sha256"))):
+        raise ValueError("配置記録を確認できません。")
+    return record
+
+
+def managed_state(home=None):
+    """AiDiyの固定配置先だけを確認する。PATHや外部インストールは変更対象外。"""
+    try:
+        exe, stamp = managed_paths(home)
+        info = safe_stat(exe)
+        record = read_stamp(stamp)
+        if info is None:
+            return "missing", None
+        if record and 0 < info.st_size <= MAX_EXE and record["exe_sha256"] == checksum(exe):
+            return "managed", record
+    except (OSError, ValueError, TypeError, RuntimeError):
+        pass
+    return "unmanaged", None
+
+
+def install(home=None, *, force=False, expected=None):
+    """(結果, 表示文)。通信・検証失敗時は既存exeを消さない。"""
     if sys.platform != "win32":
         return "skip", ""
     arch = windows_arch()
@@ -83,11 +119,14 @@ def install(home=None):
         return "warning", "SumatraPDF: Windowsのアーキテクチャを確認できなかったため、配置を見送りました。"
     suffix, archive_sha = RELEASES[arch]
     filename = f"SumatraPDF-{VERSION}{suffix}"
-    folder = (home if home is not None else Path.home()) / ".aidiy" / "bin"
-    exe, stamp = folder / "SumatraPDF.exe", folder / ".sumatrapdf-portable.json"
     try:
-        if metadata_matches(exe, stamp, arch, archive_sha):
+        state, record = managed_state(home)
+        if state == "unmanaged" or (expected is not None and state != expected):
+            raise ValueError("AiDiyの配置先・所有元を確認できないか、導入状況が変わりました。")
+        if not force and record and (record["version"], record["architecture"], record["archive_sha256"]) == (VERSION, arch, archive_sha):
             return "skip", ""
+        exe, stamp = managed_paths(home)
+        folder = exe.parent
         folder.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(prefix=".sumatra-", dir=folder) as temp:
             temp = Path(temp)
@@ -107,8 +146,46 @@ def install(home=None):
                 candidate.write_bytes(data)
             new_stamp.write_text(json.dumps({"version": VERSION, "architecture": arch, "archive_sha256": archive_sha,
                                              "exe_sha256": hashlib.sha256(data).hexdigest()}), encoding="utf-8")
+            if managed_state(home) != (state, record):
+                raise ValueError("配置状況が変わったため、書き換えません。")
             os.replace(candidate, exe)
             os.replace(new_stamp, stamp)
         return "ok", f"SumatraPDF {VERSION} を配置しました: {exe}"
     except (OSError, HTTPException, ValueError, zipfile.BadZipFile, RuntimeError, NotImplementedError) as exc:
-        return "warning", f"SumatraPDFを配置できませんでした（F印刷用）。セットアップは続行します: {exc}"
+        return "warning", f"SumatraPDFを配置できませんでした（F印刷用）: {exc}"
+
+
+def remove(home=None):
+    if sys.platform != "win32":
+        return "warning", "Windows専用です。"
+    if managed_state(home)[0] != "managed":
+        return "warning", "AiDiyが配置したSumatra PDFを確認できないため、削除しません。"
+    try:
+        exe, stamp = managed_paths(home)
+        exe.unlink()
+        stamp.unlink()
+    except (OSError, ValueError) as exc:
+        return "warning", f"Sumatra PDFを削除できませんでした。使用中の場合は閉じてから再試行してください: {exc}"
+    return "ok", "AiDiyが配置したSumatra PDFを削除しました。別途導入した版や設定は変更していません。"
+
+
+def main(args):
+    if sys.platform != "win32" or len(args) != 1:
+        return 2
+    action = args[0]
+    if action == "status":
+        print(json.dumps({"state": managed_state()[0]}))
+        return 0
+    if action == "remove":
+        status, message = remove()
+    elif action in ("install", "reinstall"):
+        force = action == "reinstall"
+        status, message = install(force=force, expected="managed" if force else "missing")
+    else:
+        return 2
+    print(message)
+    return 0 if status == "ok" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

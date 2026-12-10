@@ -11,7 +11,7 @@
 - `diag_main.mjs` / `aidiy_diag` / `aidiy_diag.cmd`: 外部から使う起動入口。
 - `diag/起動/`: Electron ウィンドウ・preload・起動監視・安全な診断ログ。
 - `diag/診断/`: インストール確認、MCP 状態、headless 実行、カタログと調査範囲。
-- `diag/導入管理/`: 固定 npm / Windows WinGet / Antigravity / Grok Build の明示導入・再導入・削除（項目単位で並行実行）と、終了後の個別確認。
+- `diag/導入管理/`: 固定 npm / Windows WinGet / Antigravity / Grok Build / Sumatra PDF の明示導入・再導入・削除（項目単位で並行実行）と、終了後の個別確認。
 - `diag/モデル情報/`: キー確認、モデル・音声 JSON の合成、公開モデル一覧。`openrouter_models/` はこの機能専用の同梱キャッシュです。
 - `runtime/`: モデル判定・通信の TypeScript と配布用 `.mjs`。
 - `ui/` / `static/`: Vue ソース・ビルド設定と配布画面。
@@ -328,7 +328,7 @@ npm run check
 - 開発環境等（4）: Chrome、VS Code、Rust、llvm-mingw。Chrome は VS Code のすぐ上に表示します。
 - CLI群（10）: Claude Code、OpenAI Codex CLI、GitHub Copilot CLI、Antigravity CLI、agy.exe、Grok Build、Muse Code、OpenCode、Ollama、AiDiy Codex。
 - アプリ（5）: GitHub Desktop、ChatGPT、Claude Desktop、Antigravity IDE、Grok。各行の「確認」で、アプリを起動せずに標準配置や OS のアプリ登録を調べます。
-- その他拡張（5）: ffmpeg、ffprobe、ffplay、OBS Studio、Sumatra PDF。Sumatra PDFはWindowsのF印刷用で、配置先だけを確認します。導入・更新はCore / Appsセットアップで行います。
+- その他拡張（5）: ffmpeg、ffprobe、ffplay、OBS Studio、Sumatra PDF。Sumatra PDFはWindowsのF印刷用です。「導入」「再導入」「削除」でAiDiyのポータブル配置（`~/.aidiy/bin`）だけを管理します。別途導入した版・利用者設定は変更しません。Core / Appsの対話式セットアップでは `y` のときだけ導入し、自動セットアップではスキップします。ブラウザー印刷には不要です。
 
 この分類は導入状況と導入状況JSONの表示用です。アプリ起動ランチャーの並び順は変更しません。
 

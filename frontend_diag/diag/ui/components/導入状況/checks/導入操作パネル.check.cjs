@@ -222,3 +222,21 @@ test('実行中の項目へ別項目から戻るとコンソールを表示し�
     assert.equal(f.nodes().find(node => node.tag === 'pre'), undefined); assert.match(text(f.byId('detail')), /Codex/);
   } finally { f.close(); }
 });
+
+test('その他拡張の Sumatra PDF は配置状況に応じて導入・再導入・削除を表示する', async () => {
+  const item = require('../../../../診断/catalog.json').find(entry => entry.id === 'sumatra-pdf');
+  for (const actions of [['導入'], ['再導入', '削除'], []]) {
+    const operation = { 可能操作: () => actions, 能力: id => ({id, 操作: actions}) };
+    const ui = mount(() => ({ 項目: [item], 結果: [], 接続済み: true, 操作: operation }));
+    try {
+      for (const action of ['導入', '再導入', '削除']) {
+        const button = ui.action(item.id, action);
+        assert.equal(Boolean(button), actions.includes(action));
+        if (button) {
+          assert.equal(text(button), action);
+          assert.equal(button.props.disabled, false);
+        }
+      }
+    } finally { ui.app.unmount(); }
+  }
+});

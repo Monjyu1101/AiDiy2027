@@ -1651,7 +1651,7 @@
       "backend_server/core_filing/devices.py",
       "scripts/windows_sumatra.py"
     ],
-    "notes": "Core / Appsセットアップは ~/.aidiy/bin/SumatraPDF.exe に配置します。確認時に起動・印刷・導入は行いません。",
+    "notes": "Diagの導入操作、またはCore / Appsの対話式セットアップ（y）で ~/.aidiy/bin/SumatraPDF.exe に配置します。確認だけでは起動・印刷・導入は行いません。",
     "paths": {
       "win32": [
         "$PROGRAMFILES/SumatraPDF/SumatraPDF.exe",

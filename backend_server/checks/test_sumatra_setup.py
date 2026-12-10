@@ -49,17 +49,56 @@ class SumatraSetupTests(unittest.TestCase):
                 self.assertEqual(devices.sumatra(), str(custom))
 
     def test_bad_checksum_and_offline_preserve_existing(self):
-        self.exe.parent.mkdir(parents=True)
-        self.exe.write_bytes(b"existing")
+        with patch.object(setup, "download", side_effect=lambda _url, path: path.write_bytes(self.archive)):
+            self.assertEqual(setup.install(self.home)[0], "ok")
         with patch.object(setup, "download", side_effect=lambda _url, path: path.write_bytes(b"bad")):
-            status, message = setup.install(self.home)
+            status, message = setup.install(self.home, force=True)
             self.assertEqual(status, "warning")
             self.assertIn("照合値", message)
         with patch.object(setup, "download", side_effect=TimeoutError("offline")):
-            self.assertEqual(setup.install(self.home)[0], "warning")
+            self.assertEqual(setup.install(self.home, force=True)[0], "warning")
         with patch.object(setup, "download", side_effect=IncompleteRead(b"partial")):
+            self.assertEqual(setup.install(self.home, force=True)[0], "warning")
+        self.assertEqual(self.exe.read_bytes(), self.payload)
+
+    def test_explicit_reinstall_and_remove_keep_other_copies_and_settings(self):
+        external = self.home / "separate-SumatraPDF.exe"
+        external.write_bytes(b"external")
+        self.assertEqual(setup.managed_state(self.home)[0], "missing")
+        with patch.object(setup, "download", side_effect=lambda _url, path: path.write_bytes(self.archive)) as fetch:
+            self.assertEqual(setup.install(self.home, expected="missing")[0], "ok")
+            self.assertEqual(setup.managed_state(self.home)[0], "managed")
+            self.assertEqual(setup.install(self.home, force=True, expected="managed")[0], "ok")
+            self.assertEqual(fetch.call_count, 2)
+        settings = self.exe.with_name("SumatraPDF-settings.txt")
+        settings.write_text("configuration")
+        self.assertEqual(setup.remove(self.home)[0], "ok")
+        self.assertEqual(setup.managed_state(self.home)[0], "missing")
+        self.assertFalse(self.exe.with_name(".sumatrapdf-portable.json").exists())
+        self.assertEqual(external.read_bytes(), b"external")
+        self.assertEqual(settings.read_text(), "configuration")
+
+    def test_unknown_executable_and_linked_directory_are_not_modified(self):
+        self.exe.parent.mkdir(parents=True)
+        self.exe.write_bytes(b"manual")
+        with patch.object(setup, "download") as fetch:
+            self.assertEqual(setup.managed_state(self.home)[0], "unmanaged")
             self.assertEqual(setup.install(self.home)[0], "warning")
-        self.assertEqual(self.exe.read_bytes(), b"existing")
+            self.assertEqual(setup.remove(self.home)[0], "warning")
+            self.assertEqual(self.exe.read_bytes(), b"manual")
+            self.exe.unlink()
+            self.exe.parent.rmdir()
+            external = self.home / "external-bin"
+            external.mkdir()
+            try:
+                self.exe.parent.symlink_to(external, target_is_directory=True)
+            except OSError:
+                self.skipTest("symlink creation is unavailable")
+            self.assertEqual(setup.managed_state(self.home)[0], "unmanaged")
+            self.assertEqual(setup.install(self.home)[0], "warning")
+            self.assertEqual(setup.remove(self.home)[0], "warning")
+            self.assertEqual(list(external.iterdir()), [])
+            fetch.assert_not_called()
 
     def test_non_windows_does_not_download(self):
         with patch.object(setup.sys, "platform", "linux"), patch.object(setup, "download") as fetch:
