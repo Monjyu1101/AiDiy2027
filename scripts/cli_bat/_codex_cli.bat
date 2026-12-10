@@ -19,8 +19,11 @@ if "%PREVIOUS_MODEL%"=="gpt-6-sol" (
     set "PREVIOUS_MODEL=gpt-6.2-sol"
     >"%MODEL_SETTING_FILE%" ECHO gpt-6.2-sol
 )
+set "MODEL=%PREVIOUS_MODEL%"
+call :MODEL_EFFORT
 if defined PREVIOUS_MODEL (
     set "PREVIOUS_MODEL_LABEL=%PREVIOUS_MODEL%"
+    if defined EFFORT_ARGS set "PREVIOUS_MODEL_LABEL=%PREVIOUS_MODEL% (high)"
 ) else (
     set "PREVIOUS_MODEL_LABEL=not set"
 )
@@ -32,12 +35,13 @@ if /I "%UPDATE%"=="y" (
 )
 
 :SELECT_MODEL
+set "MODEL="
 ECHO.
 ECHO Codex CLI model list
-ECHO   1: GPT-6.2 Astra - frontier reasoning and coding
-ECHO   2: GPT-6.2 Sol - frontier reasoning and coding
-ECHO   3: GPT-6.1 Terra - balanced quality and cost
-ECHO   4: GPT-6 Luna - fast, high-volume work
+ECHO   1: GPT-6.2 Astra (high) - frontier reasoning and coding
+ECHO   2: GPT-6.2 Sol (high) - frontier reasoning and coding
+ECHO   3: GPT-6.1 Terra (high) - balanced quality and cost
+ECHO   4: GPT-6 Luna (high) - fast, high-volume work
 ECHO   0: Exit
 ECHO.
 set "MODEL_NUMBER="
@@ -60,9 +64,10 @@ ECHO Invalid input. Enter a number or press Enter.
 goto SELECT_MODEL
 
 :LAUNCH
+call :MODEL_EFFORT
 if defined MODEL (
-    ECHO codex --dangerously-bypass-approvals-and-sandbox --model %MODEL% %*
-    call "%CODEX_CMD%" --dangerously-bypass-approvals-and-sandbox --model "%MODEL%" %*
+    ECHO codex --dangerously-bypass-approvals-and-sandbox --model %MODEL% %EFFORT_ARGS% %*
+    call "%CODEX_CMD%" --dangerously-bypass-approvals-and-sandbox --model "%MODEL%" %EFFORT_ARGS% %*
 ) else (
     ECHO codex --dangerously-bypass-approvals-and-sandbox %*
     call "%CODEX_CMD%" --dangerously-bypass-approvals-and-sandbox %*
@@ -76,3 +81,10 @@ endlocal & exit /b 1
 
 :END
 endlocal & exit /b 0
+
+:MODEL_EFFORT
+set "EFFORT_ARGS="
+for %%M in (gpt-6.2-astra gpt-6.2-sol gpt-6.1-terra gpt-6-luna) do (
+    if /I "%MODEL%"=="%%M" set "EFFORT_ARGS=-c model_reasoning_effort=high"
+)
+exit /b 0

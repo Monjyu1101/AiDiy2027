@@ -96,10 +96,9 @@ onMounted(async()=>{await refresh();if(props.embedded&&!disposed)await open({sta
 </script>
 <template>
  <span v-if="!panelOnly" class="hub-controls">
-  <label v-if="!overview"><input type="checkbox" :checked="linkEnabled" :disabled="busy||linkLocked" @change="toggle">連携</label>
+  <label v-if="!overview"><input type="checkbox" :checked="linkEnabled" :disabled="busy||linkLocked" @change="toggle">HUB連携</label>
   <button v-if="error" type="button" class="hub-error" role="alert" :title="error" @click="opened=true">連携エラー</button>
-  <button type="button" title="エージェントハブ" @click="opened=true">エージェントハブ</button>
-  <button v-for="m in board.窓" :key="m.id" type="button" :class="{self:m.id===board.self,off:!m.有効}" :title="`${m.provider||'未接続'} ${m.model||''}`" @click="target=m.id;opened=true">{{number(m)}}</button>
+  <button v-for="m in board.窓" :key="m.id" type="button" class="hub-member-button" :class="{self:m.id===board.self,off:!m.有効}" :title="`${m.provider||'未接続'} ${m.model||''}`" @click="target=m.id;opened=true">{{number(m)}}</button>
  </span>
  <Teleport to="body" :disabled="embedded">
   <div v-if="opened" :class="embedded?'hub-embedded':'hub-shade'" @click.self="!embedded&&(opened=false)">
@@ -159,7 +158,7 @@ onMounted(async()=>{await refresh();if(props.embedded&&!disposed)await open({sta
        </div>
       </TransitionGroup>
       <p v-if="!board.窓.length" class="hub-roster-empty">参加するエージェントが<br>ここに並びます。</p>
-      <div class="hub-roster-note"><span class="hub-note-mark" aria-hidden="true">＋</span><p>Code・Navi内蔵Codeを<br>2つ以上開き「連携」をオンにします。</p></div>
+      <div class="hub-roster-note"><span class="hub-note-mark" aria-hidden="true">＋</span><p>Code・Navi内蔵Codeを<br>2つ以上開き「HUB連携」をオンにします。</p></div>
      </aside>
      <section class="hub-work" aria-label="依頼と進捗">
       <div v-if="!overview" class="hub-progress-summary"><div><span>進行中</span><strong>{{activeTasks.length}}</strong></div><div><span>完了</span><strong>{{completedTasks.length}}</strong></div><div :class="{'has-attention':attentionTasks.length}"><span>要確認</span><strong>{{attentionTasks.length}}</strong></div></div>

@@ -9,11 +9,21 @@ import {pathToFileURL} from 'node:url';
 import {resolveMuseInstallation} from '../muse-installation.mjs';
 import {listMuseModelIds} from '../muse-models.mjs';
 
-async function selectModel(models, input, output) {
+// The CLI model listing exposes IDs, not effort metadata. Use only documented IDs;
+// leave unknown and custom models at the CLI default.
+const highModels = new Set([
+  'muse-spark-1.1', 'muse-spark-1.2', 'muse-spark-1.3', 'muse-spark-1.3-contributor',
+  'muse-wonder-1.0', 'muse-ember-1.0', 'muse-ember-1.1',
+]);
+
+async function selectModel(models, input, output, useMenuEffort) {
   const menu = createInterface({input, crlfDelay:Infinity});
   try {
     output.write('\nMuse Code model list\n');
-    for (const [index, id] of models.entries()) output.write(`  ${index + 1}: ${id}\n`);
+    for (const [index, id] of models.entries()) {
+      const effortLabel = useMenuEffort && highModels.has(id) ? ' (high)' : '';
+      output.write(`  ${index + 1}: ${id}${effortLabel}\n`);
+    }
     if (!models.length) output.write('  The model list is unavailable. Enter starts the CLI default.\n');
     output.write('  0: Exit\nModel number [Enter: default]: ');
     for await (const line of menu) {
@@ -37,9 +47,13 @@ export async function launchMuse(args, {input = process.stdin, output = process.
   }
   const cliArgs = ['--yolo'];
   if (!args.some(arg => arg === '--model' || arg.startsWith('--model='))) {
-    const model = await selectModel(await list({installation}), input, output);
+    const useMenuEffort = !args.some(arg => arg === '--reasoning-effort' || arg.startsWith('--reasoning-effort='));
+    const model = await selectModel(await list({installation}), input, output, useMenuEffort);
     if (model === undefined) return 0;
-    if (model) cliArgs.push('--model', model);
+    if (model) {
+      cliArgs.push('--model', model);
+      if (useMenuEffort && highModels.has(model)) cliArgs.push('--reasoning-effort', 'high');
+    }
   }
   cliArgs.push(...args);
   return new Promise((resolveExit, reject) => {

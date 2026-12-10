@@ -68,7 +68,7 @@ app.on('browser-window-created',(_,w)=>{
    },'実CLI連携調査',1500000);
    await sleep(3000);latest=await hub(source,'state');writeFileSync(join(dir,'board.json'),JSON.stringify(latest,null,2));
    for(let i=0;i<codes().length;i++)await capture(codes()[i],'code-'+(i+1)+'-result');
-   await evaluate(source,`document.querySelector('.hub-controls button').click()`);await sleep(500);await capture(source,'board-result');
+   await evaluate(source,`document.querySelector('.hub-controls .hub-member-button').click()`);await sleep(500);await capture(source,'board-result');
    const roots=latest.依頼.filter(t=>!t.親),children=latest.依頼.filter(t=>t.親);
    record({kind:'finished',roots:roots.map(t=>({state:t.状態,result:t.結果,delivered:t.配達済})),children:children.length});
    assert.equal(children.length,2,'2件の自動分担');assert.ok(latest.依頼.every(t=>t.状態==='完了'),'全件完了');assert.ok(roots.every(t=>t.配達済),'元会話へ返却');

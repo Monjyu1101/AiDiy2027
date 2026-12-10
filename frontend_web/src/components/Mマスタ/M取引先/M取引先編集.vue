@@ -38,8 +38,8 @@ const activeTab = ref('content');
 const detailData = ref(null);
 const 取引先分類一覧 = ref<M取引先分類[]>([]);
 const 税チェック項目 = [
-  { key: '非課税取引先チェック_売上時', id: 'form-partner-tax-exempt-sales', label: '非課税取引先（売上時）' },
-  { key: '非課税取引先チェック_仕入時', id: 'form-partner-tax-exempt-purchases', label: '非課税取引先（仕入時）' },
+  { key: '非課税取引先チェック_売上時', id: 'form-partner-tax-exempt-sales', label: '売上' },
+  { key: '非課税取引先チェック_仕入時', id: 'form-partner-tax-exempt-purchases', label: '仕入' },
 ] as const;
 const form = reactive({
   取引先ID: '',
@@ -348,16 +348,22 @@ watch(() => route.query, async (query) => {
                   </div>
                 </div>
               </div>
-              <div v-for="item in 税チェック項目" :key="item.key" class="detail-row">
-                <label :for="item.id" class="detail-label">{{ item.label }}</label>
-                <div class="detail-value tax-exempt-value">
-                  <label class="valid-checkbox-label tax-exempt-checkbox" :class="{ 'valid-checkbox-label-disabled': isViewMode }">
-                    <input :id="item.id" v-model="form[item.key]" type="checkbox"
-                      :disabled="isViewMode" class="valid-checkbox" :aria-describedby="`${item.id}-hint`" />
-                    <span class="valid-checkbox-mark" :class="{ 'valid-checkbox-inactive': !form[item.key] }"
-                      aria-hidden="true">{{ form[item.key] ? '✅' : '☐' }}</span>
-                  </label>
-                  <span :id="`${item.id}-hint`">国外取引先等</span>
+              <div class="detail-row">
+                <div id="form-partner-tax-exempt-label" class="detail-label">非課税取引先</div>
+                <div class="detail-value tax-exempt-value" role="group" aria-labelledby="form-partner-tax-exempt-label">
+                  <div class="tax-exempt-options">
+                    <label v-for="item in 税チェック項目" :key="item.key"
+                      class="valid-checkbox-label tax-exempt-checkbox" :class="{ 'valid-checkbox-label-disabled': isViewMode }">
+                      <span>{{ item.label }}</span>
+                      <input :id="item.id" v-model="form[item.key]" type="checkbox"
+                        :disabled="isViewMode" class="valid-checkbox" :aria-label="`${item.label}を非課税にする`"
+                        aria-describedby="form-partner-tax-exempt-hint" />
+                      <span class="valid-checkbox-mark" :class="{ 'valid-checkbox-inactive': !form[item.key] }"
+                        aria-hidden="true">{{ form[item.key] ? '✅' : '□' }}</span>
+                      <span class="tax-exempt-status">{{ form[item.key] ? '非課税' : '課税' }}</span>
+                    </label>
+                  </div>
+                  <span id="form-partner-tax-exempt-hint">国外取引先等</span>
                 </div>
               </div>
               <div class="detail-row">
@@ -508,7 +514,9 @@ watch(() => route.query, async (query) => {
 .valid-checkbox-mark { display: inline-flex; align-items: center; justify-content: center; line-height: 1; font-size: 16px; color: #16a34a; }
 .valid-checkbox-inactive { color: #222; }
 .valid-checkbox-label-disabled { cursor: default; }
-.tax-exempt-value { display: flex; align-items: center; gap: 8px; }
-.tax-exempt-checkbox { width: 42px; flex: 0 0 42px; }
+.tax-exempt-value { flex-wrap: wrap; gap: 4px 8px; }
+.tax-exempt-options { display: flex; align-items: center; gap: 8px; }
+.tax-exempt-checkbox { width: auto; gap: 4px; color: #333; white-space: nowrap; }
+.tax-exempt-status { min-width: 3em; }
 .tax-exempt-checkbox:focus-within { outline: 2px solid #2563eb; outline-offset: 1px; }
 </style>

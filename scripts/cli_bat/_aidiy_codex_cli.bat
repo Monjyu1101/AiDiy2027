@@ -17,10 +17,10 @@ if not exist "%CODEX_CMD%" goto NOT_COMPILED
 ECHO.
 ECHO Model list (openai_oauth only for now)
 ECHO   1: same (last selected model)
-ECHO   2: openai_oauth/gpt-6.2-astra
-ECHO   3: openai_oauth/gpt-6.2-sol
-ECHO   4: openai_oauth/gpt-6.1-terra
-ECHO   5: openai_oauth/gpt-6-luna
+ECHO   2: openai_oauth/gpt-6.2-astra (high)
+ECHO   3: openai_oauth/gpt-6.2-sol (high)
+ECHO   4: openai_oauth/gpt-6.1-terra (high)
+ECHO   5: openai_oauth/gpt-6-luna (high)
 ECHO   0: Exit
 ECHO.
 set "MODEL="
@@ -29,10 +29,10 @@ set /p "MODEL_NUMBER=Model number [Enter: same]: "
 if "%MODEL_NUMBER%"=="0" goto END
 if not defined MODEL_NUMBER set "MODEL_NUMBER=1"
 if "%MODEL_NUMBER%"=="1" set "MODEL=same"
-if "%MODEL_NUMBER%"=="2" set "MODEL=openai_oauth/gpt-6.2-astra"
-if "%MODEL_NUMBER%"=="3" set "MODEL=openai_oauth/gpt-6.2-sol"
-if "%MODEL_NUMBER%"=="4" set "MODEL=openai_oauth/gpt-6.1-terra"
-if "%MODEL_NUMBER%"=="5" set "MODEL=openai_oauth/gpt-6-luna"
+if "%MODEL_NUMBER%"=="2" set "MODEL=openai_oauth/gpt-6.2-astra,high"
+if "%MODEL_NUMBER%"=="3" set "MODEL=openai_oauth/gpt-6.2-sol,high"
+if "%MODEL_NUMBER%"=="4" set "MODEL=openai_oauth/gpt-6.1-terra,high"
+if "%MODEL_NUMBER%"=="5" set "MODEL=openai_oauth/gpt-6-luna,high"
 if defined MODEL goto LAUNCH
 ECHO Invalid input. Enter a number or press Enter.
 goto SELECT_MODEL

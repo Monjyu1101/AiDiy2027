@@ -21,6 +21,7 @@ import { useInvoiceTaxPreview } from '../components/useInvoiceTaxPreview';
 import type { M取引先, 伝票税額 } from '../../../types';
 import { 税率区分名を取得, 税率区分表示 } from '../../Mマスタ/M税率/税率API';
 
+import qMoneyInput from '../../_share/qMoneyInput.vue';
 import { 単価最小単位, 明細金額, 円金額入力, 単価入力整形, 単価表示, 金額書式, 最大明細金額 } from '../../../utils/伝票金額';
 
 type 売上明細Form = {
@@ -86,7 +87,7 @@ const 明細一覧 = ref<売上明細Form[]>([]);
 const 行金額 = (row: 売上明細Form) => row.手入力金額?.trim()
   ? 円金額入力(row.手入力金額)
   : 明細金額(row.売上数量, row.単価);
-const 行金額表示 = (row: 売上明細Form) => {
+const 行金額文字列 = (row: 売上明細Form) => {
   const 金額 = 行金額(row);
   return 金額 === null ? '' : String(金額);
 };
@@ -709,15 +710,16 @@ watch(() => route.query, async (query) => {
                         </td>
                         <td class="cell-center">{{ get商品(row.商品ID)?.単位 || '' }}</td>
                         <td>
-                          <input v-model="row.単価" type="text" inputmode="decimal" aria-label="単価"
-                                 class="table-input number-cell" :readonly="isViewMode" @input="row.手入力金額 = null"
-                                 @blur="row.単価 = 単価入力整形(row.単価)" />
+                          <qMoneyInput v-model="row.単価" kind="price" aria-label="単価"
+                                       class="table-input number-cell" :readonly="isViewMode"
+                                       @update:model-value="row.手入力金額 = null"
+                                       @blur="row.単価 = 単価入力整形(row.単価)" />
                         </td>
                         <td class="cell-money">
-                          <input :value="row.手入力金額 ?? 行金額表示(row)" type="text" inputmode="numeric"
-                                 aria-label="金額" class="table-input number-cell" :readonly="isViewMode"
-                                 @input="row.手入力金額 = ($event.target as HTMLInputElement).value"
-                                 @blur="金額入力終了(row)" />
+                          <qMoneyInput :model-value="row.手入力金額 ?? 行金額文字列(row)" kind="amount"
+                                       aria-label="金額" class="table-input number-cell" :readonly="isViewMode"
+                                       @update:model-value="row.手入力金額 = $event"
+                                       @blur="金額入力終了(row)" />
                         </td>
                         <td class="cell-center">
                           {{ 税率区分表示(row.税率区分ID, row.税率区分ID === null ? null : 税率区分名表[row.税率区分ID]) }}

@@ -13,7 +13,8 @@
 <script setup lang="ts">
 import { ref, onMounted, reactive, computed, watch, nextTick } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { 単価表示, 単価入力整形, 単価最小単位 } from '../../../utils/伝票金額';
+import qMoneyInput from '../../_share/qMoneyInput.vue';
+import { 単価入力整形, 単価最小単位 } from '../../../utils/伝票金額';
 import apiClient from '../../../api/client';
 import { qConfirm, qMessage } from '../../../utils/qAlert';
 import { saveReturnMessage } from '../../../utils/listSessionState';
@@ -126,7 +127,6 @@ function 入力整数(value: string): number | null {
 function 数値表示(field: keyof typeof form): string {
   const value = String(form[field]);
   if (['入数単位', '換算単位'].includes(field) || 編集中.value === field || !value) return value;
-  if (円項目.includes(field)) return 単価表示(value) || value;
   const number = 入力整数(value);
   return number === null ? value : 数値書式.format(number);
 }
@@ -632,10 +632,16 @@ watch(() => route.query, async (query) => {
                     <div class="input-wrap master-number-wrap" :class="{ 'conversion-inputs': fields.length === 2 }">
                       <template v-for="(field, index) in fields" :key="field.key">
                         <span v-if="index > 0" class="fraction-divider" aria-hidden="true">/</span>
-                        <input
+                        <qMoneyInput v-if="'円' in field"
+                          :id="`form-product-${field.key}`" :model-value="String(form[field.key])" kind="price"
+                          class="detail-input master-number-input" :class="{ 'input-error': errors[field.key] }"
+                          :aria-label="field.key" :readonly="isViewMode"
+                          @update:model-value="form[field.key] = $event; handleInput(field.key)" @blur="handleBlur(field.key)"
+                        />
+                        <input v-else
                           :id="`form-product-${field.key}`"
                           type="text"
-                          :inputmode="'円' in field ? 'decimal' : field.key.endsWith('単位') ? undefined : 'numeric'"
+                          :inputmode="field.key.endsWith('単位') ? undefined : 'numeric'"
                           :value="数値表示(field.key)"
                           :placeholder="field.key.endsWith('単位') ? form.単位 || '単位をコピー' : undefined"
                           class="detail-input"

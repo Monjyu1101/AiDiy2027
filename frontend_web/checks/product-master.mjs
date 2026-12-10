@@ -104,6 +104,11 @@ try {
   await price.fill('１２３４５６．２５');
   await pack.fill('12');
   assert.equal(await price.inputValue(), '123,456.25');
+  await price.click();
+  assert.deepEqual(await price.evaluate(input => [input.value, input.selectionStart, input.selectionEnd]), ['123456.25', 0, 9]);
+  await page.keyboard.insertText('234567.50');
+  await price.press('Tab');
+  assert.equal(await price.inputValue(), '234,567.50');
   await unit.fill('箱');
   await field('入数単価').fill('1,200,000.60');
   await field('仕入単価').fill('70000.03');
@@ -113,11 +118,11 @@ try {
   await page.getByRole('button', { name: '更新', exact: true }).click();
   await page.waitForURL(url => decodeURI(url.pathname) === list);
   for (const label of ['入数', '入数単価']) await page.locator('thead').getByText(label, { exact: true }).waitFor();
-  for (const value of ['123,456.25円', '1,200,000.60円', '70,000.03円', '箱']) {
+  for (const value of ['234,567.50円', '1,200,000.60円', '70,000.03円', '箱']) {
     await page.getByRole('cell', { name: value, exact: true }).waitFor();
   }
   assert.deepEqual([saved.売上単価, saved.入数, saved.入数単位, saved.入数単価, saved.仕入単価],
-    ['123456.25', 12, '箱', '1200000.60', '70000.03']);
+    ['234567.50', 12, '箱', '1200000.60', '70000.03']);
   assert.deepEqual([saved.換算単位, saved.換算分子, saved.換算分母], ['袋', 1, 20]);
   assert.equal(saved.税率区分ID, 2);
   await page.getByRole('cell', { name: '2 : 軽減(食品等)', exact: true }).waitFor();
@@ -139,7 +144,22 @@ try {
   await partnerField('category-id').selectOption('1');
   assert.equal(await exempt.isChecked(), false);
   assert.equal(await purchasesExempt.isChecked(), false);
-  assert.equal(await page.getByText('国外取引先等', { exact: true }).count(), 2);
+  const taxRow = page.getByRole('group', { name: '非課税取引先', exact: true }).locator('..');
+  const salesLabel = exempt.locator('..');
+  const purchasesLabel = purchasesExempt.locator('..');
+  assert.equal(await taxRow.locator('input[type="checkbox"]').count(), 2);
+  assert.equal(await taxRow.locator('[required], .required-mark').count(), 0);
+  assert.equal(await taxRow.getByText('国外取引先等', { exact: true }).count(), 1);
+  const [salesBox, purchasesBox] = await Promise.all([salesLabel.boundingBox(), purchasesLabel.boundingBox()]);
+  assert.ok(salesBox && purchasesBox && salesBox.y === purchasesBox.y && salesBox.x < purchasesBox.x);
+  assert.equal(await salesLabel.locator('.tax-exempt-status').textContent(), '課税');
+  assert.equal(await purchasesLabel.locator('.tax-exempt-status').textContent(), '課税');
+  await purchasesExempt.press('Space');
+  assert.equal(await exempt.isChecked(), false);
+  assert.equal(await purchasesExempt.isChecked(), true);
+  assert.equal(await purchasesLabel.locator('.tax-exempt-status').textContent(), '非課税');
+  await purchasesExempt.press('Space');
+  assert.equal(await purchasesExempt.isChecked(), false);
   await page.getByRole('button', { name: '登録', exact: true }).click();
   await page.waitForURL(url => decodeURI(url.pathname) === partnerList);
   assert.equal(savedPartner.非課税取引先チェック_売上時, false);
@@ -148,6 +168,8 @@ try {
   await page.waitForFunction(() => document.getElementById('form-partner-id')?.value === 'TEST');
   await exempt.locator('..').click();
   assert.equal(await exempt.isChecked(), true);
+  assert.equal(await salesLabel.locator('.tax-exempt-status').textContent(), '非課税');
+  assert.equal(await purchasesLabel.locator('.tax-exempt-status').textContent(), '課税');
   await page.getByRole('button', { name: '更新', exact: true }).click();
   await page.waitForURL(url => decodeURI(url.pathname) === partnerList);
   assert.equal(savedPartner.非課税取引先チェック_売上時, true);

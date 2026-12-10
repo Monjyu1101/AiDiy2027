@@ -87,6 +87,13 @@ try {
     await taxTab.click();
     assert.equal(await summary.getByRole('status').innerText(), '保存済み');
     assert.equal(await gross.getByRole('cell').innerText(), '11');
+    const rowHeadings = await summary.locator('table').evaluate(table =>
+      Array.from(table.rows, row => row.cells[0]?.textContent.trim()));
+    assert.deepEqual(rowHeadings, ['伝票税抜金額', '税の内訳', '税率区分', '標準', '軽減', '非課税', '伝票税込金額']);
+    assert.equal(await summary.getByRole('row').filter({ hasText: '伝票税抜金額' }).getByRole('cell').innerText(), '10');
+    const separators = await summary.locator('.tax-breakdown-title th, .tax-gross th')
+      .evaluateAll(cells => cells.map(cell => getComputedStyle(cell).borderTopWidth));
+    assert.deepEqual(separators, ['2px', '2px']);
     assert.equal(previewRequests, requestsBefore);
     await mainTab.click();
     const product = page.locator('tbody .select-cell');
@@ -111,6 +118,25 @@ try {
     await mainTab.click();
     await product.selectOption('STD');
     const amount = page.getByRole('textbox', { name: kind === '売上' ? '金額' : '仕入金額', exact: true });
+    const unitPrice = page.getByRole('textbox', { name: kind === '売上' ? '単価' : '仕入単価', exact: true });
+    await unitPrice.fill('1234.56');
+    await unitPrice.press('Tab');
+    assert.equal(await unitPrice.inputValue(), '1,234.56');
+    assert.deepEqual(await amount.evaluate(input => [input.value, input.selectionStart, input.selectionEnd]), ['1234', 0, 4]);
+    await page.keyboard.insertText('9876');
+    await amount.press('Tab');
+    assert.equal(await amount.inputValue(), '9,876');
+    await amount.click();
+    assert.deepEqual(await amount.evaluate(input => [input.value, input.selectionStart, input.selectionEnd]), ['9876', 0, 4]);
+    await page.keyboard.insertText('4321');
+    await amount.press('Tab');
+    assert.equal(await amount.inputValue(), '4,321');
+    await unitPrice.click();
+    assert.deepEqual(await unitPrice.evaluate(input => [input.value, input.selectionStart, input.selectionEnd]), ['1234.56', 0, 7]);
+    await page.keyboard.insertText('2500.75');
+    await unitPrice.press('Tab');
+    assert.equal(await unitPrice.inputValue(), '2,500.75');
+    assert.equal(await amount.inputValue(), '2500', '単価変更で手入力金額を解除して再計算');
     await amount.fill('23');
     await taxTab.click();
     await summary.getByText('試算（未保存）', { exact: true }).waitFor();
@@ -124,6 +150,8 @@ try {
     await page.getByRole('button', { name: '更新', exact: true }).click();
     const sent = (await update).postDataJSON();
     assert.equal(sent.取引先ID, relevant);
+    assert.equal(sent.明細一覧[0].単価, '2500.75');
+    assert.equal(sent.明細一覧[0].金額, '41');
     assert.equal('税額' in sent, false, 'クライアント側の税額を保存しない');
     assert.equal('非課税取引先' in sent, false, 'チェックは取引先マスタから転写する');
     await page.goto(`${origin}/Tトラン/T商品${kind}/一覧`);

@@ -60,6 +60,21 @@
 
 11〜13 は API 失敗時やセッション未確立時のフォールバック経路で、通常操作では気づけない。追加漏れの実績があるため、既存 CLI 名（`codex_cli` など）で全文検索して対応箇所を突き合わせる。
 
+### 手動ランチャーのエフォート表示
+
+`scripts/cli_bat/` の番号選択では、その CLI とモデルの組み合わせで明示指定できる場合だけ `(high)` を表示し、起動引数にも反映する。モデル ID は変更しない。既定モデルが不明な Enter や `same` にはエフォートを足さない。Codex の前回モデルは対応 ID の場合だけ同じ設定を使う。Hermes の Enter は既知の OpenAI OAuth モデルを選ぶため high を指定する。
+
+| ランチャー | high の渡し方 |
+|---|---|
+| AiDiy Codex / Hermes / Pi | AiDiy 独自の `--model <ID>,high` |
+| 標準 Codex | [`-c model_reasoning_effort=high`](https://developers.openai.com/cookbook/examples/codex/build_iterative_repair_loops_with_codex) |
+| Claude Code | [`--effort high`](https://code.claude.com/docs/en/cli-reference)。標準のモデルエイリアスが対象 |
+| GitHub Copilot CLI | [`--reasoning-effort=high`](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)。Gemini 3.8 Flash はこの CLI の[エフォート選択対象](https://docs.github.com/en/copilot/reference/ai-models/supported-models#models-with-extended-capabilities)に載っていないため、指定しない |
+| Grok Build / Muse Code | [Grok Build](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-shell/README.md)、[Muse Code](https://dev.meta.ai/docs/muse-code/configuration) ともに `--reasoning-effort high`。Muse は取得した一覧のうち対応が確認できた ID のみ |
+| Antigravity | 既存の `gemini-3.8-flash-high` を使う。別の引数は足さない |
+
+Ollama 経由で起動する Claude / OpenCode は、モデルに思考機能があってもランチャーから high を指定できるとは限らないため、現行の起動を維持する。テストは `node --test scripts/checks/cli-bat-effort.test.mjs scripts/checks/muse-launch.test.mjs`。
+
 ## Hermes 統合時の判断基準
 
 - 公開名は frontend / backend / 設定 JSON で完全一致させる。現行値は `aidiy_hermes`

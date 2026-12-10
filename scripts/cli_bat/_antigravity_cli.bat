@@ -21,7 +21,7 @@ if /I "%UPDATE%"=="y" (
 :SELECT_MODEL
 ECHO.
 ECHO Antigravity CLI model list
-ECHO   1: Gemini 3.8 Flash (High)
+ECHO   1: Gemini 3.8 Flash (high)
 ECHO   2: Gemini 3.8 Flash (Medium) - default
 ECHO   3: Gemini 3.8 Flash (Low)
 ECHO   0: Exit

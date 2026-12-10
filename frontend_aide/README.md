@@ -430,4 +430,4 @@ AIDE の「＋」から Task / Team の次に開きます。利用開始した�
 
 ## 単独HUB
 
-`aidiy_hub --project 作業フォルダ` でプロジェクトのHUBを単独起動します。Core / Tools起動中に利用してください。HUBが起動している間、同じプロジェクトのAIDE配下・単独Code / NaviをHTTPで検出します。新規窓の連携はオフなので、使う窓で「連携」をオンにしてください。AIDEのLDではSV時の選択に戻ります。表示名は `AIDE / Code n` と `Code n` の形で起動元を区別します。最後のHUBを閉じると連携が停止します。詳細は[エージェントハブ連携](../_AIDIY/knowledge/frontend_aide,エージェントハブ連携.md)を参照してください。
+`aidiy_hub --project 作業フォルダ` でプロジェクトのHUBを単独起動します。Core / Tools起動中に利用してください。HUBが起動している間、同じプロジェクトのAIDE配下・単独Code / NaviをHTTPで検出します。新規窓の連携はオフなので、使う窓で「HUB連携」をオンにしてください。AIDEのLDではSV時の選択に戻ります。表示名は `AIDE / Code n` と `Code n` の形で起動元を区別します。最後のHUBを閉じると連携が停止します。詳細は[エージェントハブ連携](../_AIDIY/knowledge/frontend_aide,エージェントハブ連携.md)を参照してください。
