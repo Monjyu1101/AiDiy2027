@@ -98,6 +98,7 @@ export interface M取引先 extends AuditFields {
   取引先ID: string
   取引先名: string
   取引先分類ID: string
+  非課税取引先: boolean
   取引先郵便番号: string | null
   取引先住所: string | null
   取引先電話番号: string | null
@@ -113,6 +114,7 @@ export interface M商品 extends AuditFields {
   商品ID: string
   商品名: string
   単位: string
+  税率区分ID: number
   売上単価: string
   入数: number
   入数単位: string
@@ -313,6 +315,7 @@ export interface V取引先 extends M取引先 {
  * V商品（商品ビュー）
  */
 export interface V商品 extends M商品 {
+  税率区分名: string | null
   商品分類名?: string | null
 }
 

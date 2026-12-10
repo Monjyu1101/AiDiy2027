@@ -57,7 +57,7 @@ class 日誌Tests(unittest.TestCase):
         self.home = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         self.path = self.home / ".aidiy" / "datas" / "diary_v20261128.db"
         self.business_path = self.home / "core_v20261101.db"
-        self.apps_path = self.home / "apps_v20261210.db"
+        self.apps_path = self.home / "apps_v20261204.db"
         core_engine = create_engine(URL.create("sqlite+pysqlite", database=str(self.business_path)))
         apps_engine = create_engine(URL.create("sqlite+pysqlite", database=str(self.apps_path)))
         stack.callback(core_engine.dispose)
@@ -80,7 +80,7 @@ class 日誌Tests(unittest.TestCase):
         keyring.initialize()
         stack.enter_context(patch.object(auth, "_keyring", keyring))
         database.initialize_core_tables()
-        database.AppsBase.metadata.create_all(apps_engine)
+        database.initialize_apps_tables()
         with factory.begin() as db:
             for id_, name, active in [("one", "利用者A", True), ("two", "利用者B", True), ("off", "停止中", False)]:
                 db.add(C利用者(利用者ID=id_, 利用者名=name, パスワード="fixture", 権限ID="USER", 有効=active, **create_audit_fields()))

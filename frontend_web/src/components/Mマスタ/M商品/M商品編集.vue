@@ -17,7 +17,8 @@ import { 単価表示, 単価入力整形, 単価最小単位 } from '../../../u
 import apiClient from '../../../api/client';
 import { qConfirm, qMessage } from '../../../utils/qAlert';
 import { saveReturnMessage } from '../../../utils/listSessionState';
-import type { M商品分類 } from '../../../types';
+import type { M商品, M商品分類 } from '../../../types';
+import { 税率API, type 一覧結果, type 税率区分行 } from '../M税率/税率API';
 import qQRcode from '../../_share/qQRcode.vue';
 
 const route = useRoute();
@@ -42,11 +43,14 @@ const detailData = ref(null);
 const message = ref('');
 const messageType = ref('success');
 const 商品分類一覧 = ref<M商品分類[]>([]);
+const 税率区分一覧 = ref<税率区分行[]>([]);
+const 税率区分取得失敗 = ref(false);
 
 const form = reactive({
   商品ID: '',
   商品名: '',
   単位: '',
+  税率区分ID: 1,
   売上単価: '',
   入数: '1',
   入数単位: '',
@@ -158,6 +162,7 @@ const resetForm = () => {
   form.商品ID = '';
   form.商品名 = '';
   form.単位 = '';
+  form.税率区分ID = 1;
   form.売上単価 = '';
   form.入数 = '1';
   form.入数単位 = '';
@@ -171,10 +176,11 @@ const resetForm = () => {
   form.有効 = true;
 };
 
-const applyDataToForm = (data) => {
+const applyDataToForm = (data: M商品) => {
   form.商品ID = data?.商品ID || '';
   form.商品名 = data?.商品名 || '';
   form.単位 = data?.単位 || '';
+  form.税率区分ID = data.税率区分ID;
   form.売上単価 = String(data?.売上単価 ?? '');
   form.入数 = String(data?.入数 ?? '');
   form.入数単位 = String(data?.入数単位 ?? '');
@@ -371,6 +377,7 @@ const saveData = async () => {
       商品ID: form.商品ID,
       商品名: form.商品名,
       単位: form.単位,
+      税率区分ID: form.税率区分ID,
       売上単価: 単価入力整形(form.売上単価.trim()) || '0.00',
       入数: 入力整数(form.入数),
       入数単位: form.入数単位.trim() || form.単位,
@@ -416,8 +423,17 @@ const deleteData = async () => {
 // ==================================================
 // 初期化
 // ==================================================
+const loadTaxCategories = async () => {
+  try {
+    const { data } = await 税率API<一覧結果<税率区分行>>('M税率区分', '一覧', { 無効も表示: true });
+    税率区分一覧.value = data.items;
+  } catch {
+    税率区分取得失敗.value = true;
+  }
+};
+
 onMounted(async () => {
-  await loadMasterData();
+  await Promise.all([loadMasterData(), loadTaxCategories()]);
   await applyQueryParams(route.query);
 });
 
@@ -587,6 +603,21 @@ watch(() => route.query, async (query) => {
             </template>
 
             <template v-if="activeTab === 'pricing'">
+              <div class="detail-row">
+                <label for="form-product-tax-category" class="detail-label">税率区分</label>
+                <div class="detail-value">
+                  <div class="value-column">
+                    <select id="form-product-tax-category" v-model="form.税率区分ID"
+                      class="detail-input w-2x" :disabled="isViewMode || 税率区分取得失敗">
+                      <option v-for="item in 税率区分一覧.filter(item => item.有効 || item.税率区分ID === form.税率区分ID)"
+                        :key="item.税率区分ID" :value="item.税率区分ID" :disabled="!item.有効">
+                        {{ item.税率区分ID }} : {{ item.税率区分名 }}{{ item.有効 ? '' : '（無効）' }}
+                      </option>
+                    </select>
+                    <div v-if="税率区分取得失敗" class="field-error">税率区分を取得できませんでした。</div>
+                  </div>
+                </div>
+              </div>
               <div v-for="fields in 単価等項目行" :key="fields[0].key" class="detail-row">
                 <div v-if="fields.length === 2" class="detail-label">
                   <label for="form-product-換算分子">換算分子<span class="required-mark">*</span></label>

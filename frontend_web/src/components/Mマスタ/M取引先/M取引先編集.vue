@@ -16,7 +16,7 @@ import { useRoute, useRouter } from 'vue-router';
 import apiClient from '../../../api/client';
 import { qConfirm, qMessage } from '../../../utils/qAlert';
 import { saveReturnMessage } from '../../../utils/listSessionState';
-import type { M取引先分類 } from '../../../types';
+import type { M取引先, M取引先分類 } from '../../../types';
 import qQRcode from '../../_share/qQRcode.vue';
 import qGoogleMap from '../../_share/qGoogleMap.vue';
 
@@ -41,6 +41,7 @@ const form = reactive({
   取引先ID: '',
   取引先名: '',
   取引先分類ID: '',
+  非課税取引先: false,
   取引先郵便番号: '',
   取引先住所: '',
   取引先電話番号: '',
@@ -84,6 +85,7 @@ const resetForm = () => {
   form.取引先ID = '';
   form.取引先名 = '';
   form.取引先分類ID = '';
+  form.非課税取引先 = false;
   form.取引先郵便番号 = '';
   form.取引先住所 = '';
   form.取引先電話番号 = '';
@@ -91,10 +93,11 @@ const resetForm = () => {
   form.取引先備考 = '';
   form.有効 = true;
 };
-const applyDataToForm = (data) => {
+const applyDataToForm = (data: M取引先) => {
   form.取引先ID = data?.取引先ID || '';
   form.取引先名 = data?.取引先名 || '';
   form.取引先分類ID = data?.取引先分類ID || '';
+  form.非課税取引先 = data.非課税取引先;
   form.取引先郵便番号 = data?.取引先郵便番号 || '';
   form.取引先住所 = data?.取引先住所 || '';
   form.取引先電話番号 = data?.取引先電話番号 || '';
@@ -237,6 +240,7 @@ const saveData = async () => {
       取引先ID: form.取引先ID,
       取引先名: form.取引先名,
       取引先分類ID: form.取引先分類ID,
+      非課税取引先: form.非課税取引先,
       取引先郵便番号: form.取引先郵便番号,
       取引先住所: form.取引先住所,
       取引先電話番号: form.取引先電話番号,
@@ -334,6 +338,17 @@ watch(() => route.query, async (query) => {
                     </div>
                     <div v-if="errors.取引先分類ID && errors.取引先分類ID !== 'ERROR'" class="field-error">{{ errors.取引先分類ID }}</div>
                   </div>
+                </div>
+              </div>
+              <div class="detail-row">
+                <label for="form-partner-tax-exempt" class="detail-label">非課税取引先</label>
+                <div class="detail-value tax-exempt-value">
+                  <label class="valid-checkbox-label tax-exempt-checkbox" :class="{ 'valid-checkbox-label-disabled': isViewMode }">
+                    <input id="form-partner-tax-exempt" v-model="form.非課税取引先" type="checkbox"
+                      :disabled="isViewMode" class="valid-checkbox" aria-describedby="partner-tax-exempt-hint" />
+                    <span class="valid-checkbox-mark" :class="{ 'valid-checkbox-inactive': !form.非課税取引先 }" aria-hidden="true">{{ form.非課税取引先 ? '✅' : '☐' }}</span>
+                  </label>
+                  <span id="partner-tax-exempt-hint">国外取引先等</span>
                 </div>
               </div>
               <div class="detail-row">
@@ -484,4 +499,7 @@ watch(() => route.query, async (query) => {
 .valid-checkbox-mark { display: inline-flex; align-items: center; justify-content: center; line-height: 1; font-size: 16px; color: #16a34a; }
 .valid-checkbox-inactive { color: #222; }
 .valid-checkbox-label-disabled { cursor: default; }
+.tax-exempt-value { display: flex; align-items: center; gap: 8px; }
+.tax-exempt-checkbox { width: 42px; flex: 0 0 42px; }
+.tax-exempt-checkbox:focus-within { outline: 2px solid #2563eb; outline-offset: 1px; }
 </style>

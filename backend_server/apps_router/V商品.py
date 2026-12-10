@@ -38,13 +38,14 @@ def list_V商品(
         params["limit"] = limit_value
 
     sql = f"""
-    SELECT M.商品ID, M.商品名, M.単位, M.売上単価, M.入数, M.入数単位, M.入数単価, M.換算単位, M.換算分子, M.換算分母, M.仕入単価,
+    SELECT M.商品ID, M.商品名, M.単位, M.税率区分ID, R.税率区分名, M.売上単価, M.入数, M.入数単位, M.入数単価, M.換算単位, M.換算分子, M.換算分母, M.仕入単価,
            M.商品分類ID, C.商品分類名, M.商品備考,
            M.有効,
            M.登録日時, M.登録利用者ID, M.登録利用者名, M.登録端末ID,
            M.更新日時, M.更新利用者ID, M.更新利用者名, M.更新端末ID
     FROM M商品 M
     LEFT JOIN M商品分類 C ON M.商品分類ID = C.商品分類ID
+    LEFT JOIN M税率区分 R ON M.税率区分ID = R.税率区分ID
     {where_sql}
     ORDER BY M.商品ID
     {limit_sql}
@@ -58,6 +59,8 @@ def list_V商品(
             "商品ID": row.商品ID,
             "商品名": row.商品名,
             "単位": row.単位,
+            "税率区分ID": row.税率区分ID,
+            "税率区分名": row.税率区分名,
             "売上単価": 単価文字列(row.売上単価),
             "入数": row.入数,
             "入数単位": row.入数単位,

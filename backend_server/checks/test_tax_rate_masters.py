@@ -15,7 +15,7 @@ from sqlalchemy.orm import sessionmaker
 
 import database
 import deps
-from apps_router import M税率
+from apps_router import M商品, M取引先, M税率, V商品, V取引先
 from apps_crud.M税率 import 監査値
 from apps_models import M税率設定
 
@@ -34,6 +34,8 @@ class TaxRateMastersTest(unittest.TestCase):
         app = FastAPI()
         app.include_router(M税率.区分ルーター)
         app.include_router(M税率.設定ルーター)
+        for module in (M商品, M取引先, V商品, V取引先):
+            app.include_router(module.router)
 
         def db():
             with factory() as session:
@@ -72,6 +74,53 @@ class TaxRateMastersTest(unittest.TestCase):
                          ["税率適用日付", "税率区分ID"])
         with self.engine.connect() as conn:
             self.assertEqual(conn.scalar(text("SELECT value FROM existing_fixture")), "unchanged")
+
+    def test_product_tax_category_roundtrip(self):
+        item = {"商品ID": "TEST", "商品名": "試験品", "単位": "個", "商品分類ID": "TEST"}
+        for value in (None, "2", 0):
+            self.post("M商品/登録", {**item, "税率区分ID": value}, http=422)
+        self.post("M商品/登録", {**item, "税率区分ID": 999}, error="INVALID_CATEGORY")
+        self.assertEqual(self.post("M商品/登録", item)["data"]["税率区分ID"], 1)
+        key = {"商品ID": "TEST"}
+        self.post("M商品/変更", {**key, "税率区分ID": 2})
+        self.post("M商品/変更", {**key, "商品備考": "部分更新"})
+        self.assertEqual(self.post("M商品/取得", key)["data"]["税率区分ID"], 2)
+        row = self.post("V商品/一覧")["data"]["items"][0]
+        self.assertEqual((row["税率区分ID"], row["税率区分名"]), (2, "軽減(食品等)"))
+
+        cat = {"税率区分ID": 12, "税率区分名": "試験税率区分"}
+        self.post("M税率区分/登録", cat)
+        self.post("M商品/変更", {**key, "税率区分ID": 12})
+        self.post("M税率区分/削除", {"税率区分ID": 12})
+        self.post("M商品/変更", {**key, "税率区分ID": 12, "商品備考": "既存割当を維持"})
+        self.post("M商品/登録", {**item, "商品ID": "TEST2", "税率区分ID": 12}, error="INACTIVE_CATEGORY")
+        self.post("M商品/変更", {**key, "税率区分ID": 1})
+        self.post("M商品/変更", {**key, "税率区分ID": 12}, error="INACTIVE_CATEGORY")
+        self.assertEqual(self.post("M商品/取得", key)["data"]["税率区分ID"], 1)
+
+    def test_partner_tax_exempt_roundtrip(self):
+        item = {"取引先ID": "TEST", "取引先名": "試験取引先", "取引先分類ID": "1"}
+        self.post("M取引先/登録", {**item, "非課税取引先": "true"}, http=422)
+        self.assertIs(self.post("M取引先/登録", item)["data"]["非課税取引先"], False)
+        key = {"取引先ID": "TEST"}
+        self.post("M取引先/変更", {**key, "非課税取引先": True})
+        self.post("M取引先/変更", {**key, "取引先備考": "部分更新"})
+        self.assertIs(self.post("M取引先/取得", key)["data"]["非課税取引先"], True)
+        self.assertIs(self.post("V取引先/一覧")["data"]["items"][0]["非課税取引先"], True)
+        self.post("M取引先/変更", {**key, "非課税取引先": False})
+        self.assertIs(self.post("M取引先/取得", key)["data"]["非課税取引先"], False)
+
+    def test_seed_data_uses_master_defaults(self):
+        from sqlalchemy.orm import Session
+        from apps_crud.M商品 import init_M商品_data
+        from apps_crud.M取引先 import init_M取引先_data
+        from apps_models import M商品 as 商品行, M取引先 as 取引先行
+
+        with Session(self.engine) as db:
+            init_M商品_data(db)
+            init_M取引先_data(db)
+            self.assertEqual({row.税率区分ID for row in db.query(商品行)}, {1})
+            self.assertEqual({row.非課税取引先 for row in db.query(取引先行)}, {False})
 
     def test_write_validation_and_reinitialization(self):
         body = {"税率適用日付": "2026-12-09", "明細": [

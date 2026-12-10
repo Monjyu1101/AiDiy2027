@@ -89,6 +89,8 @@ def update_M取引先(
         item.取引先名 = request.取引先名
     if request.取引先分類ID is not None:
         item.取引先分類ID = request.取引先分類ID
+    if "非課税取引先" in request.model_fields_set:
+        item.非課税取引先 = request.非課税取引先
     if request.取引先郵便番号 is not None:
         item.取引先郵便番号 = request.取引先郵便番号
     if request.取引先住所 is not None:

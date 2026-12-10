@@ -10,6 +10,7 @@
 
 from decimal import Decimal
 from apps_schema.伝票金額 import 伝票単価
+from apps_schema.M税率 import 区分ID
 from typing import Annotated, Optional
 
 from pydantic import BaseModel, BeforeValidator, Field, model_validator
@@ -30,6 +31,7 @@ def _空欄をゼロ(値):
 class M商品Base(BaseModel):
     商品名: str
     単位: str
+    税率区分ID: 区分ID = 1
     売上単価: 円価格 = Decimal("0.00")
     入数: 入数値 = 1
     入数単位: Optional[str] = ""
@@ -57,6 +59,7 @@ class M商品Update(BaseModel):
     商品ID: str
     商品名: Optional[str] = None
     単位: Optional[str] = None
+    税率区分ID: 区分ID = 1
     売上単価: 円価格 = Decimal("0.00")
     入数: 入数値 = 1
     入数単位: Optional[str] = None
@@ -79,6 +82,7 @@ class M商品Get(BaseModel):
 
 
 class M商品(M商品Base):
+    税率区分ID: 区分ID
     商品ID: str
     入数単位: str
     換算単位: str

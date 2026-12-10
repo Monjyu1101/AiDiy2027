@@ -47,6 +47,7 @@ const filters = reactive({
   商品ID: '',
   商品名: '',
   単位: '',
+  税率区分名: '',
   売上単価: '',
   入数: '',
   入数単位: '',
@@ -62,11 +63,13 @@ const filters = reactive({
   更新利用者名: ''
 });
 const rowKey = '商品ID';
+const 税率区分表示 = (id: number, name: string | null) => name ? `${id} : ${name}` : String(id);
 const columns = computed<Column[]>(() => {
   const baseColumns: Column[] = [
     { key: '商品ID', label: '商品ID', width: '120px', sortable: true, align: 'center' },
     { key: '商品名', label: '商品名', width: '200px', sortable: true },
     { key: '単位', label: '単位', width: '100px', sortable: true, align: 'center' },
+    { key: '税率区分名', label: '税率区分', width: '160px', sortable: true },
     { key: '売上単価', label: '売上単価', width: '120px', sortable: true, align: 'right' },
     { key: '入数', label: '入数', width: '120px', sortable: true, align: 'right' },
     { key: '入数単位', label: '入数単位', width: '120px', sortable: true, align: 'center' },
@@ -81,7 +84,7 @@ const columns = computed<Column[]>(() => {
     { key: '更新利用者名', label: '更新利用者名', width: '130px', sortable: true }
   ];
   if (props.有効列表示) {
-    baseColumns.splice(11, 0, { key: '有効', label: '有効', width: '60px', sortable: true, align: 'center' });
+    baseColumns.splice(12, 0, { key: '有効', label: '有効', width: '60px', sortable: true, align: 'center' });
   }
   return baseColumns;
 });
@@ -104,7 +107,7 @@ const filteredRows = computed(() => {
     return columns.value.every((column) => {
       const filterValue = (filters[column.key] || '').trim();
       if (!filterValue) return true;
-      const cellValue = row?.[column.key] ?? '';
+      const cellValue = column.key === '税率区分名' ? 税率区分表示(row.税率区分ID, row.税率区分名) : row?.[column.key] ?? '';
       return String(cellValue).toLowerCase().includes(filterValue.toLowerCase());
     });
   });
@@ -233,6 +236,7 @@ defineExpose({
       <template v-else-if="円項目.includes(column.key)">
         {{ value == null ? '' : 単価表示(value) + '円' }}
       </template>
+      <template v-else-if="column.key === '税率区分名'">{{ 税率区分表示(row.税率区分ID, row.税率区分名) }}</template>
       <template v-else-if="column.key === '入数'">
         {{ value == null ? '' : 数値書式.format(Number(value)) }}
       </template>

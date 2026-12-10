@@ -8,7 +8,7 @@
 # https://github.com/monjyu1101/AiDiy2027
 # -------------------------------------------------------------------------
 
-from sqlalchemy import Column, Boolean, Text
+from sqlalchemy import Column, Boolean, Text, false
 from database import AppsBase as Base
 
 
@@ -20,6 +20,7 @@ class M取引先(Base):
     取引先ID = Column(Text, primary_key=True)
     取引先名 = Column(Text, nullable=False)
     取引先分類ID = Column(Text, nullable=False)
+    非課税取引先 = Column(Boolean, nullable=False, default=False, server_default=false())
     取引先郵便番号 = Column(Text)
     取引先住所 = Column(Text)
     取引先電話番号 = Column(Text)

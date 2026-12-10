@@ -8,7 +8,7 @@
 # https://github.com/monjyu1101/AiDiy2027
 # -------------------------------------------------------------------------
 
-from sqlalchemy import Column, BigInteger, Boolean, Numeric, Text
+from sqlalchemy import Column, BigInteger, Boolean, ForeignKey, Integer, Numeric, Text
 from database import AppsBase as Base
 
 
@@ -18,6 +18,7 @@ class M商品(Base):
     商品ID = Column(Text, primary_key=True)
     商品名 = Column(Text, nullable=False)
     単位 = Column(Text, nullable=False)
+    税率区分ID = Column(Integer, ForeignKey("M税率区分.税率区分ID"), nullable=False, default=1, server_default="1")
     売上単価 = Column(Numeric(14, 2), nullable=False, default=0)
     入数 = Column(BigInteger, nullable=False, default=1)
     入数単位 = Column(Text, nullable=False)

@@ -287,6 +287,7 @@ export interface M取引先CreateRequest {
   取引先ID: string
   取引先名: string
   取引先分類ID: string
+  非課税取引先?: boolean
   取引先郵便番号?: string
   取引先住所?: string
   取引先電話番号?: string
@@ -299,6 +300,7 @@ export interface M取引先UpdateRequest {
   取引先ID: string
   取引先名?: string
   取引先分類ID?: string
+  非課税取引先?: boolean
   取引先郵便番号?: string
   取引先住所?: string
   取引先電話番号?: string
@@ -322,6 +324,7 @@ export interface M商品CreateRequest {
   商品ID: string
   商品名: string
   単位: string
+  税率区分ID?: number
   売上単価?: string | number
   入数?: number
   入数単位?: string
@@ -339,6 +342,7 @@ export interface M商品UpdateRequest {
   商品ID: string
   商品名?: string
   単位?: string
+  税率区分ID?: number
   売上単価?: string | number
   入数?: number
   入数単位?: string

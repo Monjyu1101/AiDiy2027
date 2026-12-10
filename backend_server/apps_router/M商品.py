@@ -10,10 +10,20 @@
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
+from sqlalchemy import text
 import apps_schema as schemas, apps_crud as crud, deps, apps_models as models
 MAX_ITEMS = 10000
 
 router = APIRouter(prefix="/apps/M商品", tags=["M商品"])
+
+def 税率区分エラー(db: Session, 区分ID: int):
+    区分 = db.get(models.M税率区分, 区分ID)
+    if 区分 is None:
+        return schemas.ResponseBase(status="NG", message="未登録の税率区分です。", error={"code": "INVALID_CATEGORY"})
+    if not 区分.有効:
+        return schemas.ResponseBase(status="NG", message="無効の税率区分は新たに設定できません。", error={"code": "INACTIVE_CATEGORY"})
+    return None
+
 
 @router.post("/一覧", response_model=schemas.ResponseBase)
 def list_M商品(
@@ -56,11 +66,15 @@ def create_M商品(
     db: Session = Depends(deps.get_apps_db),
     現在利用者: models.C利用者 = Depends(deps.get_現在利用者)
 ):
+    db.execute(text("BEGIN IMMEDIATE"))
     existing = crud.get_M商品(db, request.商品ID)
     if existing:
         return schemas.ResponseBase(status="NG", message="この商品IDは既に登録されています", error={"code": "DUPLICATE"})
 
     認証情報 = {"利用者ID": 現在利用者.利用者ID, "利用者名": 現在利用者.利用者名}
+    error = 税率区分エラー(db, request.税率区分ID)
+    if error is not None:
+        return error
     item = crud.create_M商品(db, request, 認証情報=認証情報)
     return schemas.ResponseBase(
         status="OK",
@@ -74,12 +88,19 @@ def update_M商品(
     db: Session = Depends(deps.get_apps_db),
     現在利用者: models.C利用者 = Depends(deps.get_現在利用者)
 ):
+    db.execute(text("BEGIN IMMEDIATE"))
     item = crud.get_M商品(db, request.商品ID)
     if not item:
         return schemas.ResponseBase(status="NG", message="指定された商品が見つかりません", error={"code": "NOT_FOUND"})
 
     認証情報 = {"利用者ID": 現在利用者.利用者ID, "利用者名": 現在利用者.利用者名}
     更新項目 = crud.create_audit_fields(認証情報, is_update=True)
+
+    if "税率区分ID" in request.model_fields_set and request.税率区分ID != item.税率区分ID:
+        error = 税率区分エラー(db, request.税率区分ID)
+        if error is not None:
+            return error
+        item.税率区分ID = request.税率区分ID
 
     if request.商品名 is not None:
         item.商品名 = request.商品名
