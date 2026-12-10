@@ -60,3 +60,29 @@ export async function 文書ダウンロード(row: Pick<文書, '文書ID' | '�
   try { link.click(); }
   finally { link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
 }
+
+
+// 手元のブラウザーで印刷する。Coreの印刷キューへは登録しない。
+export async function ブラウザーでPDFを開く(文書ID: string, signal?: AbortSignal) {
+  const tab = window.open('about:blank', '_blank');
+  if (!tab) throw new Error('新しいタブを開けません。ポップアップを許可するか、PDFをダウンロードしてください。');
+  let url: string | undefined;
+  try {
+    tab.opener = null;
+    const { data } = await apiClient.post<Blob>('/core/F文書/ファイル', { 文書ID }, { responseType: 'blob', signal });
+    if (signal?.aborted || tab.closed) { if (!tab.closed) tab.close(); return false; }
+    if (!(data instanceof Blob) || data.size > 最大ファイル || await data.slice(0, 5).text() !== '%PDF-') {
+      throw new Error('原本をPDFとして開けません。');
+    }
+    if (signal?.aborted || tab.closed) { if (!tab.closed) tab.close(); return false; }
+    url = URL.createObjectURL(new Blob([data], { type: 'application/pdf' }));
+    tab.location.replace(url);
+    const disposable = url;
+    window.setTimeout(() => URL.revokeObjectURL(disposable), 5 * 60 * 1000);
+    return true;
+  } catch (error) {
+    if (url) URL.revokeObjectURL(url);
+    if (!tab.closed) tab.close();
+    throw error;
+  }
+}

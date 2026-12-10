@@ -12,7 +12,7 @@ from threading import Event, Lock, Thread
 import time
 from uuid import uuid4
 
-from sqlalchemy import Boolean, Integer, String, Text, Index, UniqueConstraint, select, text, update
+from sqlalchemy import Integer, String, Text, Index, UniqueConstraint, select, text, update
 from sqlalchemy.orm import Mapped, mapped_column
 
 from core_models.F文書 import F文書, FilingBase, FilingSessionLocal
@@ -63,12 +63,6 @@ class F印刷(QueueFields, FilingBase):
     SHA256: Mapped[str] = mapped_column(String(64))
 
 
-class F処理設定(FilingBase):
-    __tablename__ = "F処理設定"
-    種別: Mapped[str] = mapped_column(String(16), primary_key=True)
-    停止指定: Mapped[bool] = mapped_column(Boolean)
-
-
 class Worker:
     def __init__(self, model, session=FilingSessionLocal):
         self.model = model
@@ -77,6 +71,7 @@ class Worker:
         self.stop_event = Event()
         self.thread = None
         self.current = None
+        self.printer = None
 
     def _status(self):
         if self.thread is None or not self.thread.is_alive():
@@ -87,12 +82,22 @@ class Worker:
         with self.lock:
             return self._status()
 
-    def start(self):
+    def snapshot(self):
+        with self.lock:
+            state = self._status()
+            return {"スレッド": state, "処理プリンター": None if state == "停止中" else self.printer}
+
+    def start(self, printer=None):
+        if self.model is F印刷 and not printer:
+            raise ValueError("印刷先プリンターを指定してください。")
         with self.lock:
             if self._status() == "停止中":
+                self.printer = printer
                 self.stop_event.clear()
                 self.thread = Thread(target=self._loop, name=self.model.__tablename__, daemon=True)
                 self.thread.start()
+            elif self.printer != printer or self.stop_event.is_set():
+                raise ValueError("現在のスレッドが停止してから開始してください。")
             return self._status()
 
     def stop(self):
@@ -113,8 +118,10 @@ class Worker:
             msg = "印刷の受付が不明です。再印刷の前にプリンターを確認してください。" if model is F印刷 else ""
             db.execute(update(model).where(model.状態 == 処理中, model.期限 <= int(time.time()))
                        .values(状態=expired, エラー=msg, 更新日時=now(), 担当="", 期限=0))
-            row = db.scalar(select(model).where(model.状態 == 待機)
-                            .order_by(model.受付日時, model.ID).limit(1))
+            condition = [model.状態 == 待機]
+            if model is F印刷 and self.printer is not None:
+                condition.append(model.プリンター == self.printer)
+            row = db.scalar(select(model).where(*condition).order_by(model.受付日時, model.ID).limit(1))
             if row is None:
                 db.commit()
                 return None
@@ -243,30 +250,6 @@ class Worker:
 
 issue_worker = Worker(F発行)
 print_worker = Worker(F印刷)
-
-
-print_policy_lock = Lock()
-
-
-def print_auto_start(restart=False):
-    with print_policy_lock:
-        with print_worker.session() as db:
-            setting = db.get(F処理設定, "print")
-            if setting and setting.停止指定:
-                return
-            if restart and not db.scalar(select(F印刷.ID).where(
-                    F印刷.状態.in_((待機, 処理中))).limit(1)):
-                return
-        print_worker.start()
-
-
-def print_control(start):
-    with print_policy_lock:
-        with print_worker.session() as db:
-            db.execute(text("BEGIN IMMEDIATE"))
-            db.merge(F処理設定(種別="print", 停止指定=not start))
-            db.commit()
-        return print_worker.start() if start else print_worker.stop()
 
 
 def shutdown():

@@ -38,7 +38,7 @@ from core_router import C採番
 from core_router import V採番
 from core_router import files
 from core_router import F文書, F処理
-from core_filing.jobs import print_auto_start, shutdown as shutdown_filing
+from core_filing.jobs import issue_worker, shutdown as shutdown_filing
 from core_models.F文書 import initialize_filing
 
 from core_router import AIコア
@@ -140,7 +140,7 @@ def startup_event():
     rotator.start()
     app.state.internal_token_authority = rotator
     app.state.internal_token_rotator = rotator
-    print_auto_start(restart=True)
+    issue_worker.start()
 
 
 @app.on_event("shutdown")

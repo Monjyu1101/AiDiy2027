@@ -37,6 +37,7 @@ class 一覧条件(入力):
 
 class 制御(入力):
     操作: Literal["開始", "停止"]
+    プリンター: str | None = Field(default=None, max_length=240)
 
 
 class 売上入力(入力):
@@ -154,10 +155,7 @@ def 印刷登録(req: 印刷入力, db: DB, user: 所有ID):
                        プリンター=req.プリンター, 部数=req.部数, SHA256=doc.SHA256)
         db.add(row)
     db.commit()
-    payload = visible(row)
-    db.rollback()  # スレッドを起こす前に読取トランザクションも閉じる。
-    jobs.print_auto_start()
-    return ok(payload)
+    return ok(visible(row))
 
 
 def キュー更新情報(db, model, owner):
@@ -171,7 +169,7 @@ def 更新確認(queue_kind: 種類, db: DB, user: 所有ID):
     worker = workers[queue_kind]
     info = キュー更新情報(db, worker.model, user)
     db.rollback()
-    return ok({**info, "スレッド": worker.state()})
+    return ok({**info, **worker.snapshot()})
 
 
 @router.post("/{queue_kind}/処理一覧", response_model=ResponseBase)
@@ -186,13 +184,25 @@ def 一覧(queue_kind: 種類, req: 一覧条件, db: DB, user: 所有ID):
                       .offset((req.ページ - 1) * 30).limit(30))
     items = [visible(row) for row in rows]
     db.rollback()
-    return ok({"items": items, "total": total, "更新情報": info, "スレッド": worker.state()})
+    return ok({"items": items, "total": total, "更新情報": info, **worker.snapshot()})
 
 
 @router.post("/{queue_kind}/スレッド", response_model=ResponseBase)
 def スレッド(queue_kind: 種類, req: 制御, admin_user: 管理者):
-    start = req.操作 == "開始"
-    if queue_kind == "F印刷":
-        return ok(jobs.print_control(start))
     worker = workers[queue_kind]
-    return ok(worker.start() if start else worker.stop())
+    if req.操作 == "停止":
+        return ok(worker.stop())
+    printer = req.プリンター if queue_kind == "F印刷" else None
+    if queue_kind == "F印刷":
+        if not printer:
+            raise HTTPException(422, "印刷先プリンターを指定してください。")
+        try:
+            if printer not in devices.printers():
+                raise HTTPException(422, "一覧にあるプリンターを指定してください。")
+            devices.print_command(printer, 1, "")  # 起動せず、印刷ツールの有無だけを確認する。
+        except devices.DeviceError as exc:
+            raise HTTPException(503, str(exc)) from None
+    try:
+        return ok(worker.start(printer))
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from None

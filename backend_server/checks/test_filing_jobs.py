@@ -42,8 +42,6 @@ class FilingJobsTest(unittest.TestCase):
         self.printing = jobs.Worker(jobs.F印刷, self.session)
         self.addCleanup(self.issue.shutdown)
         self.addCleanup(self.printing.shutdown)
-        self.enterContext(patch.object(jobs, "print_worker", self.printing))
-        jobs.print_control(False)
         self.enterContext(patch.dict(F処理.workers, {"F発行": self.issue, "F印刷": self.printing}))
         app = FastAPI()
         app.include_router(F処理.router)
@@ -134,33 +132,37 @@ class FilingJobsTest(unittest.TestCase):
             self.assertEqual(spool.call_count, 1)
         self.assertTrue(all(j["状態"] == "要確認" for j in self.post("F印刷/処理一覧").json()["data"]["items"]))
 
-    def test_print_automatic_processing_and_manual_pause(self):
+    def test_print_requires_explicit_start_and_only_processes_selected_printer(self):
         row = self.pdf()
-        opts = {"文書ID": row["文書ID"], "プリンター": "Office", "部数": 1}
-        with patch.object(devices, "printers", return_value=["Office"]), patch.object(
+        opts = {"文書ID": row["文書ID"], "部数": 1}
+        with patch.object(devices, "printers", return_value=["Office", "Other"]), patch.object(
                 devices, "print_command", return_value=["fixture"]), patch.object(
                 devices, "spool", return_value="Office-123") as spool:
-            blocked = {**opts, "依頼ID": "c"*32}
-            self.assertEqual(self.post("F印刷/登録", blocked).status_code, 200)
-            jobs.print_auto_start(restart=True)
+            office = {**opts, "プリンター": "Office", "依頼ID": "c"*32}
+            other = {**opts, "プリンター": "Other", "依頼ID": "d"*32}
+            # 排他選択を確認するため、対象外プリンターを先に登録する。
+            self.assertEqual(self.post("F印刷/登録", other).status_code, 200)
+            self.assertEqual(self.post("F印刷/登録", office).status_code, 200)
             self.assertEqual(self.printing.state(), "停止中")
             spool.assert_not_called()
-            with self.session() as db:
-                db.delete(db.get(jobs.F処理設定, "print"))
-                db.commit()
-            self.assertEqual(self.post("F印刷/登録", blocked).status_code, 200)
+            self.assertEqual(self.post("F印刷/スレッド", {"操作": "開始"}, actor="admin").status_code, 422)
+            self.assertEqual(self.post("F印刷/スレッド", {"操作": "開始", "プリンター": "Office"},
+                                       actor="admin").json()["data"], "稼働中")
             for _ in range(100):
                 with self.session() as db:
-                    if db.get(jobs.F印刷, blocked["依頼ID"]).状態 == "スプーラー受付済み":
+                    if db.get(jobs.F印刷, office["依頼ID"]).状態 == "スプーラー受付済み":
                         break
                 Event().wait(.02)
             result = self.post("F印刷/処理一覧").json()["data"]
-            self.assertEqual(result["items"][0]["OSジョブID"], "Office-123")
-            self.assertEqual(self.post("F印刷/更新確認").json()["data"]["件数"], 1)
-            self.assertTrue(self.post("F印刷/更新確認").json()["data"]["最終更新日時"])
+            self.assertEqual(result["処理プリンター"], "Office")
+            items = {j["ID"]: j for j in result["items"]}
+            self.assertEqual(items[office["依頼ID"]]["OSジョブID"], "Office-123")
+            self.assertEqual(items[other["依頼ID"]]["状態"], "待機")
+            self.assertEqual(self.post("F印刷/更新確認").json()["data"]["件数"], 2)
+            self.assertEqual(self.post("F印刷/スレッド", {"操作": "開始", "プリンター": "Other"},
+                                       actor="admin").status_code, 409)
             self.assertEqual(self.post("F印刷/スレッド", {"操作": "停止"}, actor="admin").status_code, 200)
             self.printing.thread.join(3)
-            self.assertEqual(self.post("F印刷/登録", {**opts, "依頼ID": "d"*32}).status_code, 200)
             self.assertEqual(self.printing.state(), "停止中")
             spool.assert_called_once()
 

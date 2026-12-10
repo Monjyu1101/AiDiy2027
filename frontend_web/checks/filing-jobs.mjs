@@ -12,8 +12,8 @@ const admin = { 利用者ID: 'owner', 利用者名: '検証利用者', 権限ID:
 const doc = { 文書ID: 'a'.repeat(32), タイトル: '売上テスト', 文書日付: '2026-12-10',
   分類: '売上伝票', 有効: true, ファイル名: '売上テスト.pdf' };
 const stamp = Object.fromEntries(['F文書','F発行','F印刷'].map(key => [key, { 件数: 1, 最終更新日時: 'a' }]));
-const state = { F発行: '停止中', F印刷: '停止中' };
-let requests = [], submitted;
+const state = { F発行: '稼働中', F印刷: '停止中' };
+let requests = [], submitted, printerOffline = false;
 try {
   const page = await browser.newPage();
   await page.clock.install();
@@ -33,9 +33,19 @@ try {
       if (action === '処理一覧') data = { items: [], total: 0, スレッド: state[kind], 更新情報: stamp[kind] };
       if (action === '更新確認') data = { ...stamp[kind], スレッド: state[kind] };
       if (action === 'PDF候補') data = [doc];
-      if (action === 'プリンター') data = ['複合機', '帳票専用'];
+      if (action === 'プリンター') {
+        if (printerOffline) return route.fulfill({ status: 503, json: { detail: 'プリンター取得停止中' } });
+        data = ['複合機', '帳票専用'];
+      }
+      if (kind === 'F文書' && action === 'ファイル') {
+        assert.equal(route.request().postDataJSON().文書ID, doc.文書ID);
+        assert.equal(route.request().headers().authorization, 'Bearer synthetic-check');
+        return route.fulfill({ contentType: 'application/octet-stream', body: '%PDF-1.7\nfixture\n%%EOF\n' });
+      }
       if (action === 'スレッド') {
-        state[kind] = route.request().postDataJSON().操作 === '開始' ? '稼働中' : '停止中';
+        const control = route.request().postDataJSON();
+        if (kind === 'F印刷' && control.操作 === '開始') assert.equal(control.プリンター, '帳票専用');
+        state[kind] = control.操作 === '開始' ? '稼働中' : '停止中';
         data = state[kind];
       }
       if (kind === 'F印刷' && action === '登録') submitted = route.request().postDataJSON();
@@ -59,6 +69,14 @@ try {
     await page.clock.fastForward(15001); await refreshed;
     assert.equal(requests.filter(x => x === list).length, n + 1);
     if (name !== 'F文書') {
+      if (name === 'F印刷') {
+        assert.equal(await page.getByRole('button', { name: '開始', exact: true }).isDisabled(), true);
+        await page.getByLabel('プリンター', { exact: true }).selectOption('帳票専用');
+      } else {
+        await page.getByText('処理スレッド：稼働中').waitFor();
+        await page.getByRole('button', { name: '停止', exact: true }).click();
+        await page.getByText('処理スレッド：停止中').waitFor();
+      }
       await page.getByRole('button', { name: '開始', exact: true }).click();
       await page.getByText('処理スレッド：稼働中').waitFor();
       await page.getByRole('button', { name: '停止', exact: true }).click();
@@ -74,7 +92,25 @@ try {
   assert.equal(submitted.プリンター, '帳票専用');
   assert.equal(submitted.部数, 2);
   assert.equal(submitted.文書ID, doc.文書ID);
-  console.log('F文書／F発行／F印刷：更新確認、変化時のみ再取得、開始・停止、印刷指定 OK');
+  // ブラウザーの組込みPDF閲覧機能ではなく、別タブへ渡すBlobの型・原本と
+  // 手動操作がCoreの印刷キューへ送られないことを確認する。
+  await page.evaluate(() => {
+    window.open = () => ({ opener: window, closed: false, close() {},
+      location: { replace(url) {
+        void fetch(url).then(r => r.blob()).then(async blob => {
+          document.body.dataset.manualPdf = blob.type + ' ' + (await blob.slice(0, 5).text());
+        });
+      } },
+    });
+  });
+  printerOffline = true;
+  await page.getByRole('button', { name: '候補を再取得' }).click();
+  await page.getByText('プリンター取得停止中').waitFor();
+  const before = requests.filter(x => x === '/core/F印刷/登録').length;
+  await page.getByRole('button', { name: 'ブラウザーで印刷' }).click();
+  await page.waitForFunction(() => document.body.dataset.manualPdf === 'application/pdf %PDF-');
+  assert.equal(requests.filter(x => x === '/core/F印刷/登録').length, before);
+  console.log('F文書／F発行／F印刷：更新確認、開始・停止、印刷指定、キューを使わない手動印刷 OK');
 } finally {
   await browser.close();
 }
