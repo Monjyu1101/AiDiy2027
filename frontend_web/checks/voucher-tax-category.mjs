@@ -87,11 +87,23 @@ try {
     assert.equal(await cell.locator('input, select, textarea, [contenteditable]').count(), 0);
     const requestsBefore = previewRequests;
     const taxTab = page.getByRole('button', { name: '税額計算', exact: true });
-    const mainTab = page.getByRole('button', { name: '内容', exact: true });
     const summary = page.getByRole('region', { name: '伝票税額' });
     const gross = summary.getByRole('row').filter({ hasText: '伝票税込金額' });
-    await taxTab.click();
-    assert.equal(await summary.getByRole('status').innerText(), '保存済み');
+    await summary.getByText('保存済み', { exact: true }).waitFor();
+    assert.equal(await taxTab.count(), 0, '税額専用タブを出さない');
+    assert.equal(await summary.getByText('取引先ID', { exact: true }).count(), 0);
+    assert.equal(await page.getByRole('checkbox', { name: '非課税取引先' }).count(), 0);
+    const fields = page.locator('.voucher-heading-fields');
+    const taxColumn = page.locator('.voucher-heading-tax');
+    const [left, right] = await Promise.all([fields.boundingBox(), taxColumn.boundingBox()]);
+    assert.ok(left && right && left.x + left.width < right.x && left.y === right.y, '横幅がある場合は見出しの右側に並べる');
+    assert.equal(await taxColumn.evaluate(node => getComputedStyle(node).borderInlineStartWidth), '1px');
+    await page.setViewportSize({ width: 390, height: 844 });
+    const [top, bottom] = await Promise.all([fields.boundingBox(), taxColumn.boundingBox()]);
+    assert.ok(top && bottom && top.y + top.height < bottom.y, '狭い場合は見出しの下に並べる');
+    assert.equal(await taxColumn.evaluate(node => getComputedStyle(node).borderBlockStartWidth), '1px');
+    assert.equal(await summary.locator('table').evaluate(node => node.getBoundingClientRect().right <= window.innerWidth), true);
+    await page.setViewportSize({ width: 1920, height: 1080 });
     assert.equal(await gross.getByRole('cell').innerText(), '11');
     const rowHeadings = await summary.locator('table').evaluate(table =>
       Array.from(table.rows, row => row.cells[0]?.textContent.trim()));
@@ -101,7 +113,6 @@ try {
       .evaluateAll(cells => cells.map(cell => getComputedStyle(cell).borderTopWidth));
     assert.deepEqual(separators, ['2px', '2px']);
     assert.equal(previewRequests, requestsBefore);
-    await mainTab.click();
     const product = page.locator('tbody .select-cell');
     assert.equal(await product.inputValue(), 'STD', '現在の商品マスタの区分1ではなく保存済み区分2を表示する');
     await product.selectOption('RED');
@@ -109,26 +120,19 @@ try {
     await page.getByRole('cell', { name: '1 : 標準(一般)', exact: true }).waitFor();
     await product.selectOption('EXTRA');
     await page.getByRole('cell', { name: '12 : 追加区分', exact: true }).waitFor();
-    await taxTab.click();
     const extraRow = summary.getByRole('row').filter({ hasText: '追加区分' });
     await extraRow.getByRole('cell', { name: '12%', exact: true }).waitFor();
-    await mainTab.click();
     await product.selectOption('');
     assert.equal(await page.getByRole('cell', { name: '1 : 標準(一般)', exact: true }).count(), 0);
     const partner = page.getByLabel('取引先ID', { exact: true });
-    const exempt = page.getByRole('checkbox', { name: '非課税取引先' });
     assert.equal(await partner.inputValue(), 'DOM');
-    assert.equal(await exempt.isChecked(), false);
     await partner.selectOption(other);
-    assert.equal(await exempt.isChecked(), false);
-    await partner.selectOption(relevant);
-    assert.equal(await exempt.isChecked(), true);
-    assert.equal(await exempt.isDisabled(), true);
-    await taxTab.click();
     await summary.getByText('日付と明細を入力すると試算を表示します。').waitFor();
     assert.equal(await gross.count(), 0, '不完全な明細に古い税額を出さない');
-    await mainTab.click();
     await product.selectOption('STD');
+    await summary.getByRole('rowheader', { name: '標準(一般)', exact: true }).waitFor();
+    await partner.selectOption(relevant);
+    await summary.getByRole('rowheader', { name: '非課税', exact: true }).waitFor();
     const amount = page.getByRole('textbox', { name: kind === '売上' ? '金額' : '仕入金額', exact: true });
     const unitPrice = page.getByRole('textbox', { name: kind === '売上' ? '単価' : '仕入単価', exact: true });
     await unitPrice.fill('1234.56');
@@ -150,14 +154,12 @@ try {
     assert.equal(await unitPrice.inputValue(), '2,500.75');
     assert.equal(await amount.inputValue(), '2500', '単価変更で手入力金額を解除して再計算');
     await amount.fill('23');
-    await taxTab.click();
+    await amount.press('Tab');
     await summary.getByText('試算（未保存）', { exact: true }).waitFor();
     assert.equal(await gross.getByRole('cell').innerText(), '23');
-    await mainTab.click();
     await amount.fill('41');
-    await taxTab.click();
+    await amount.press('Tab');
     await gross.getByRole('cell', { name: '41', exact: true }).waitFor();
-    await mainTab.click();
     const update = page.waitForRequest(req => decodeURI(new URL(req.url()).pathname) === `/apps/T商品${kind}/変更`);
     await page.getByRole('button', { name: '更新', exact: true }).click();
     const sent = (await update).postDataJSON();
@@ -175,7 +177,7 @@ try {
     assert.match(await heading.evaluate(th => th.previousElementSibling?.textContent?.trim() ?? ''), /取引先ID/);
 
   }
-  console.log('売上・仕入：保存済み税額・未保存の再計算・不完全な明細・税率区分と非課税チェックを確認');
+  console.log('売上・仕入：メイン右側の税額、狭い画面、即時再計算、非課税判定と保存内容を確認');
 } finally {
   await browser.close();
 }

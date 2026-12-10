@@ -16,7 +16,7 @@ import { useRoute, useRouter } from 'vue-router';
 import apiClient from '../../../api/client';
 import { qConfirm, qMessage } from '../../../utils/qAlert';
 import { saveReturnMessage } from '../../../utils/listSessionState';
-import InvoiceTaxSummary from '../components/伝票税額表示.vue';
+import InvoiceHeader from '../components/伝票見出し.vue';
 import { useInvoiceTaxPreview } from '../components/useInvoiceTaxPreview';
 import type { M取引先, 伝票税額 } from '../../../types';
 import { 税率区分名を取得, 税率区分表示 } from '../../Mマスタ/M税率/税率API';
@@ -78,11 +78,6 @@ const form = reactive({
   有効: true
 });
 
-const 非課税取引先 = computed(() => {
-  if (!form.取引先ID) return false;
-  if (form.取引先ID === 保存税額.value?.取引先ID) return 保存税額.value.非課税取引先;
-  return 取引先一覧.value.find(相手 => 相手.取引先ID === form.取引先ID)?.非課税取引先チェック_仕入時 === true;
-});
 
 const errors = reactive({
   仕入日: ''
@@ -621,8 +616,6 @@ watch(() => route.query, async (query) => {
             >
               内容
             </button>
-            <button type="button" class="tab-btn" :class="{ active: activeTab === 'tax' }"
-              @click="activeTab = 'tax'">税額計算</button>
             <button
               type="button"
               class="tab-btn"
@@ -635,63 +628,64 @@ watch(() => route.query, async (query) => {
 
           <div class="detail-panel">
             <template v-if="activeTab === 'content'">
-              <div v-if="!isCreateMode" class="detail-row row-id">
-                <div class="detail-label">仕入伝票ID</div>
-                <div class="detail-value">
-                  <input type="text" v-model="form.仕入伝票ID" class="detail-input id-input center-input" readonly />
-                </div>
-              </div>
-
-              <div class="detail-row row-date">
-                <div class="detail-label">仕入日<span class="required-mark">*</span></div>
-                <div class="detail-value">
-                  <div class="value-column">
-                    <div class="input-wrap">
-                      <input
-                        id="form-date"
-                        type="date"
-                        v-model="form.仕入日"
-                        class="detail-input date-input"
-                        :class="{ 'input-error': errors.仕入日 }"
-                        :readonly="isViewMode"
-                        @blur="handleBlur('仕入日')"
-                        @input="handleInput('仕入日')"
-                      />
-                      <span v-if="errors.仕入日" class="input-alert">!</span>
-                    </div>
-                    <div v-if="errors.仕入日 && errors.仕入日 !== 'ERROR'" class="field-error">{{ errors.仕入日 }}</div>
+              <InvoiceHeader :summary="表示税額" :status="税額状態">
+                <div v-if="!isCreateMode" class="detail-row row-id">
+                  <div class="detail-label">仕入伝票ID</div>
+                  <div class="detail-value">
+                    <input type="text" v-model="form.仕入伝票ID" class="detail-input id-input center-input" readonly />
                   </div>
                 </div>
-              </div>
 
-              <div class="detail-row">
-                <label class="detail-label" for="voucher-partner">取引先ID</label>
-                <div class="detail-value partner-row">
-                  <select id="voucher-partner" v-model="form.取引先ID" class="detail-input"
-                    :disabled="isViewMode || 取引先取得失敗">
-                    <option value="">指定なし</option>
-                    <option v-if="保存税額?.取引先ID && !表示取引先.some(row => row.取引先ID === 保存税額?.取引先ID)"
-                      :value="保存税額.取引先ID">{{ 保存税額.取引先ID }}</option>
-                    <option v-for="row in 表示取引先" :key="row.取引先ID" :value="row.取引先ID" :disabled="!row.有効">
-                      {{ row.取引先ID }} : {{ row.取引先名 }}{{ row.有効 ? '' : '（無効）' }}
-                    </option>
-                  </select>
-                  <label><input type="checkbox" :checked="非課税取引先" disabled /> 非課税取引先</label>
-                  <span v-if="取引先取得失敗" class="detail-error">取引先一覧を取得できませんでした。</span>
+                <div class="detail-row row-date">
+                  <div class="detail-label">仕入日<span class="required-mark">*</span></div>
+                  <div class="detail-value">
+                    <div class="value-column">
+                      <div class="input-wrap">
+                        <input
+                          id="form-date"
+                          type="date"
+                          v-model="form.仕入日"
+                          class="detail-input date-input"
+                          :class="{ 'input-error': errors.仕入日 }"
+                          :readonly="isViewMode"
+                          @blur="handleBlur('仕入日')"
+                          @input="handleInput('仕入日')"
+                        />
+                        <span v-if="errors.仕入日" class="input-alert">!</span>
+                      </div>
+                      <div v-if="errors.仕入日 && errors.仕入日 !== 'ERROR'" class="field-error">{{ errors.仕入日 }}</div>
+                    </div>
+                  </div>
                 </div>
-              </div>
 
-              <div class="detail-row row-remarks">
-                <div class="detail-label">仕入備考</div>
-                <div class="detail-value">
-                  <textarea
-                    v-model="form.仕入備考"
-                    class="detail-textarea remarks-textarea"
-                    rows="2"
-                    :readonly="isViewMode"
-                  ></textarea>
+                <div class="detail-row">
+                  <label class="detail-label" for="voucher-partner">取引先ID</label>
+                  <div class="detail-value partner-row">
+                    <select id="voucher-partner" v-model="form.取引先ID" class="detail-input"
+                      :disabled="isViewMode || 取引先取得失敗">
+                      <option value="">指定なし</option>
+                      <option v-if="保存税額?.取引先ID && !表示取引先.some(row => row.取引先ID === 保存税額?.取引先ID)"
+                        :value="保存税額.取引先ID">{{ 保存税額.取引先ID }}</option>
+                      <option v-for="row in 表示取引先" :key="row.取引先ID" :value="row.取引先ID" :disabled="!row.有効">
+                        {{ row.取引先ID }} : {{ row.取引先名 }}{{ row.有効 ? '' : '（無効）' }}
+                      </option>
+                    </select>
+                    <span v-if="取引先取得失敗" class="detail-error">取引先一覧を取得できませんでした。</span>
+                  </div>
                 </div>
-              </div>
+
+                <div class="detail-row row-remarks">
+                  <div class="detail-label">仕入備考</div>
+                  <div class="detail-value">
+                    <textarea
+                      v-model="form.仕入備考"
+                      class="detail-textarea remarks-textarea"
+                      rows="2"
+                      :readonly="isViewMode"
+                    ></textarea>
+                  </div>
+                </div>
+              </InvoiceHeader>
 
               <div class="composition-block">
                 <div class="composition-header">
@@ -791,10 +785,6 @@ watch(() => route.query, async (query) => {
                 </div>
                 <div v-if="detailError" class="detail-error">{{ detailError }}</div>
               </div>
-            </template>
-
-            <template v-if="activeTab === 'tax'">
-              <InvoiceTaxSummary :summary="表示税額" :status="税額状態" :invoice-id="form.仕入伝票ID" />
             </template>
 
             <template v-if="activeTab === 'others'">
@@ -1212,6 +1202,10 @@ watch(() => route.query, async (query) => {
 .w-tax { min-width: 120px; }
 .partner-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .partner-row select { width: min(100%, 320px); }
+.voucher-heading .detail-row { width: 100%; }
+.voucher-heading .detail-value { flex: 1; min-width: 0; }
+.voucher-heading :is(.detail-input, .detail-textarea) { max-width: 100%; }
+.voucher-heading .remarks-textarea { width: 100%; }
 .w-note { width: 180px; }
 .w-action { width: 70px; }
 
