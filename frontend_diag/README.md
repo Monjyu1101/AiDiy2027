@@ -2,7 +2,7 @@
 
 外部プログラムの導入状態を、ソースに記載された利用箇所と一緒に確認します。診断サーバー・インストール確認・キー設定・モデル確認は Node.js 18 以降の標準モジュールで動作します。診断の実行に Python は不要です。通常は Electron ウィンドウで表示し、--browser / Codespaces / GUI のない環境では Web で表示します。AIコア / DB の起動は不要です。
 
-画面は Vue 3 のビルド済み配布物です。診断本体の起動には Node.js が必要です。一覧は Python、uv、Node.js、npm、npx、Electron の順です。Python はバックエンドで使用します。Python が無くても配置済みランチャー・直接 Node 起動は使えます。全体・個別の `_setup.py` / `_start.py` / `_cleanup.py` 管理入口は Python を使用します。Electron 44 の依存導入には Node.js 22.12 以降が宣言されており、診断本体の Node.js 18 以上とは用途が異なります。VS Code とグローバル Vue CLI は不要です。版数警告・cleanup の扱いは[共通の実行環境表](../_AIDIY/knowledge/共通,開発環境運用手順.md#モジュール別の実行環境)を参照してください。
+画面は Vue 3 のビルド済み配布物です。診断本体の起動には Node.js が必要です。導入状況の「ベース」は Python、uv、Node.js、npm、npx、Git、Electron、Sumatra PDF の順です。Python はバックエンドで使用します。Python が無くても配置済みランチャー・直接 Node 起動は使えます。全体・個別の `_setup.py` / `_start.py` / `_cleanup.py` 管理入口は Python を使用します。Electron 44 の依存導入には Node.js 22.12 以降が宣言されており、診断本体の Node.js 18 以上とは用途が異なります。VS Code とグローバル Vue CLI は不要です。版数警告・cleanup の扱いは[共通の実行環境表](../_AIDIY/knowledge/共通,開発環境運用手順.md#モジュール別の実行環境)を参照してください。
 
 ## フォルダ構成
 
@@ -324,11 +324,13 @@ npm run check
 
 「導入状況」には次の 31 項目を表示します。
 
-- ベース（7）: Python、uv、Node.js、npm、npx、Git、Electron。
+- ベース（8）: Python、uv、Node.js、npm、npx、Git、Electron、Sumatra PDF。
 - 開発環境等（4）: Chrome、VS Code、Rust、llvm-mingw。Chrome は VS Code のすぐ上に表示します。
 - CLI群（10）: Claude Code、OpenAI Codex CLI、GitHub Copilot CLI、Antigravity CLI、agy.exe、Grok Build、Muse Code、OpenCode、Ollama、AiDiy Codex。
 - アプリ（5）: GitHub Desktop、ChatGPT、Claude Desktop、Antigravity IDE、Grok。各行の「確認」で、アプリを起動せずに標準配置や OS のアプリ登録を調べます。
-- その他拡張（5）: ffmpeg、ffprobe、ffplay、OBS Studio、Sumatra PDF。Sumatra PDFはWindowsのF印刷用です。「導入」「再導入」「削除」でAiDiyのポータブル配置（`~/.aidiy/bin`）だけを管理します。別途導入した版・利用者設定は変更しません。Core / Appsの対話式セットアップでは `y` のときだけ導入し、自動セットアップではスキップします。ブラウザー印刷には不要です。
+- その他拡張（4）: ffmpeg、ffprobe、ffplay、OBS Studio。
+
+Sumatra PDF は「ベース」の Electron 直下に表示し、名前の横の「Web」で公式サイトを開けます。右側の詳細には Windows の文書印刷（F印刷の自動送信）に使うことを表示します。「導入」「再導入」「削除」でAiDiyのポータブル配置（`~/.aidiy/bin`）だけを管理します。別途導入した版・利用者設定は変更しません。Core / Appsの対話式セットアップでは `y` のときだけ導入し、自動セットアップではスキップします。ブラウザー印刷には不要です。
 
 この分類は導入状況と導入状況JSONの表示用です。アプリ起動ランチャーの並び順は変更しません。
 

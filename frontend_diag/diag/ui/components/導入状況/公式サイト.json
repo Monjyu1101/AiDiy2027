@@ -6,6 +6,7 @@
   "npx": "https://docs.npmjs.com/cli/commands/npx",
   "git": "https://git-scm.com/",
   "electron": "https://www.electronjs.org/",
+  "sumatra-pdf": "https://www.sumatrapdfreader.org/free-pdf-reader",
   "claude": "https://code.claude.com/",
   "codex": "https://developers.openai.com/codex/cli/",
   "copilot": "https://github.com/features/copilot/cli",

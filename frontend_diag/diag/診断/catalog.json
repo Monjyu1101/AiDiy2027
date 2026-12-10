@@ -398,6 +398,58 @@
     "usageTier": "base"
   },
   {
+    "id": "sumatra-pdf",
+    "name": "Sumatra PDF",
+    "category": "Windows文書印刷",
+    "commands": [
+      "SumatraPDF.exe"
+    ],
+    "version_args": null,
+    "description": "Windowsの文書印刷で利用します。F印刷でPDFをプリンターへ自動送信するために使い、ブラウザーでの手動印刷には不要です。",
+    "required_by": [
+      "F印刷（Windows）"
+    ],
+    "sources": [
+      "backend_server/core_filing/devices.py",
+      "scripts/windows_sumatra.py"
+    ],
+    "notes": "Diagの導入操作、またはCore / Appsの対話式セットアップ（y）で ~/.aidiy/bin/SumatraPDF.exe に配置します。確認だけでは起動・印刷・導入は行いません。",
+    "paths": {
+      "win32": [
+        "$PROGRAMFILES/SumatraPDF/SumatraPDF.exe",
+        "$PROGRAMFILES/Programs/SumatraPDF/SumatraPDF.exe",
+        "${PROGRAMFILES(X86)}/SumatraPDF/SumatraPDF.exe",
+        "${PROGRAMFILES(X86)}/Programs/SumatraPDF/SumatraPDF.exe",
+        "$LOCALAPPDATA/SumatraPDF/SumatraPDF.exe",
+        "$LOCALAPPDATA/Programs/SumatraPDF/SumatraPDF.exe"
+      ]
+    },
+    "platforms": [
+      "win32"
+    ],
+    "priority": 8,
+    "wholeSystemRequired": false,
+    "diagnosticsRequired": false,
+    "featureRequired": true,
+    "scope": "optional_feature",
+    "allow_version": false,
+    "kind": "external_executable",
+    "evidence": [
+      {
+        "path": "backend_server/core_filing/devices.py",
+        "line": 73,
+        "kind": "source_text_reference"
+      },
+      {
+        "path": "scripts/windows_sumatra.py",
+        "line": 87,
+        "kind": "source_text_reference"
+      }
+    ],
+    "menuGroup": "ベース",
+    "usageTier": "integration"
+  },
+  {
     "id": "claude",
     "name": "Claude Code",
     "category": "AI CLI",
@@ -1633,58 +1685,6 @@
       }
     ],
     "menuGroup": "開発環境等",
-    "usageTier": "integration"
-  },
-  {
-    "id": "sumatra-pdf",
-    "name": "Sumatra PDF",
-    "category": "PDF印刷",
-    "commands": [
-      "SumatraPDF.exe"
-    ],
-    "version_args": null,
-    "description": "WindowsのF印刷でPDFをスプーラーへ送るために使用します。",
-    "required_by": [
-      "F印刷（Windows）"
-    ],
-    "sources": [
-      "backend_server/core_filing/devices.py",
-      "scripts/windows_sumatra.py"
-    ],
-    "notes": "Diagの導入操作、またはCore / Appsの対話式セットアップ（y）で ~/.aidiy/bin/SumatraPDF.exe に配置します。確認だけでは起動・印刷・導入は行いません。",
-    "paths": {
-      "win32": [
-        "$PROGRAMFILES/SumatraPDF/SumatraPDF.exe",
-        "$PROGRAMFILES/Programs/SumatraPDF/SumatraPDF.exe",
-        "${PROGRAMFILES(X86)}/SumatraPDF/SumatraPDF.exe",
-        "${PROGRAMFILES(X86)}/Programs/SumatraPDF/SumatraPDF.exe",
-        "$LOCALAPPDATA/SumatraPDF/SumatraPDF.exe",
-        "$LOCALAPPDATA/Programs/SumatraPDF/SumatraPDF.exe"
-      ]
-    },
-    "platforms": [
-      "win32"
-    ],
-    "priority": 31,
-    "wholeSystemRequired": false,
-    "diagnosticsRequired": false,
-    "featureRequired": true,
-    "scope": "optional_feature",
-    "allow_version": false,
-    "kind": "external_executable",
-    "evidence": [
-      {
-        "path": "backend_server/core_filing/devices.py",
-        "line": 73,
-        "kind": "source_text_reference"
-      },
-      {
-        "path": "scripts/windows_sumatra.py",
-        "line": 87,
-        "kind": "source_text_reference"
-      }
-    ],
-    "menuGroup": "その他拡張",
     "usageTier": "integration"
   }
 ]

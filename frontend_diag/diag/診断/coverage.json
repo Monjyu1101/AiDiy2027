@@ -144,7 +144,7 @@
   "executionReferenceCount": 10439,
   "literalCandidateCount": 321,
   "uniqueSelectedBlobs": 3283,
-  "catalogSha256": "f4f2ed74efa1ed6a9160c23813a2e1e33044e0bda85381707eea9c46873fc866",
+  "catalogSha256": "4b5809ec46d86459bac8666619fe32240c536707f843e80651868deaf06a7924",
   "shellAudit": {
     "shellBatchDockerfileFiles": 66,
     "makefiles": 1,

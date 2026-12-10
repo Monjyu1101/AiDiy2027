@@ -165,3 +165,27 @@ test('アプリの導入・削除と個別確認は GUI の行を操作し、Gro
    assert.deepEqual(checked,['grok-app']);assert.equal(started.length,1);
  }finally{app.unmount();}
 });
+
+test('Sumatra PDF は Electron 直下に公式 Web と Windows 文書印刷の説明を表示する', async () => {
+  const entries = require('../../../../診断/catalog.json').filter(item => item.menuGroup === 'ベース');
+  const html = await render('components/導入状況/導入状況パネル.vue', {項目:entries, 結果:[], 接続済み:true});
+  const rows = [...html.matchAll(/data-install-check="([^"]+)"/g)].map(match => match[1]);
+  assert.deepEqual(rows.slice(-2), ['electron', 'sumatra-pdf']);
+  assert.match(html, /href="https:\/\/www\.sumatrapdfreader\.org\/free-pdf-reader"[^>]*aria-label="Sumatra PDF の公式サイトを開く"/);
+  const {renderer,h,component,nextTick,make,descendants}=panelRuntime();
+  const root=make('root');
+  const app=renderer.createApp({render:()=>h(component('components/導入状況/導入状況パネル.vue').default, {
+    項目:entries, 結果:[], 接続済み:true,
+  })});
+  try {
+    app.mount(root);
+    descendants(root).find(node=>node.tag==='button' && node.props.title==='Sumatra PDF').props.onClick();
+    await nextTick();
+    const detail=descendants(root).find(node=>node.props.id==='detail');
+    assert.ok(descendants(detail).some(node=>node.text.includes('Windowsの文書印刷で利用します。')));
+    const field=descendants(detail).find(node=>node.tag==='dt'&&node.text==='機能カテゴリ');
+    const value=field.parent.children[field.parent.children.indexOf(field)+1];
+    assert.equal(value.tag,'dd');
+    assert.ok(descendants(value).some(node=>node.text==='Windows文書印刷'));
+  }finally{app.unmount();}
+});

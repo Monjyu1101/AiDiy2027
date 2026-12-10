@@ -174,14 +174,14 @@ test('coverage is pinned to complete selected-source manifest and exact catalog 
 
 test('menu classification keeps base minimal and all source evidence',async()=>{
  const entries=await catalog();
- assert.deepEqual(entries.filter(e=>e.menuGroup==='ベース').map(e=>e.id),['python','uv','node','npm','npx','git','electron']);
+ assert.deepEqual(entries.filter(e=>e.menuGroup==='ベース').map(e=>e.id),['python','uv','node','npm','npx','git','electron','sumatra-pdf']);
  assert.ok(entries.every(e=>!['optional','reference'].includes(e.usageTier)));
  assert.ok(entries.every(e=>!['pip','bash','docker','curl','winget'].includes(e.id)));
  for(const e of entries) {assert.ok(['ベース','開発環境等','CLI群','アプリ','その他拡張'].includes(e.menuGroup));assert.ok(e.usageTier);}
  assert.equal(entries.find(e=>e.id==='ffmpeg').usageTier,'integration');
  assert.equal(entries.find(e=>e.id==='chrome').name,'Chrome');
  assert.equal(entries.find(e=>e.id==='code').name,'VS Code');
- assert.deepEqual(entries.filter(e=>e.menuGroup==='その他拡張').map(e=>e.id),['ffmpeg','ffprobe','ffplay','obs','sumatra-pdf']);
+ assert.deepEqual(entries.filter(e=>e.menuGroup==='その他拡張').map(e=>e.id),['ffmpeg','ffprobe','ffplay','obs']);
  assert.equal(entries.find(e=>e.id==='codex').menuGroup,'CLI群');
  assert.deepEqual(entries.filter(e=>e.menuGroup==='CLI群').map(e=>e.id),['claude','codex','copilot','agy','agy-exe','grok','muse','opencode','ollama','aidiy_codex']);
  assert.deepEqual(entries.filter(e=>e.menuGroup==='開発環境等').map(e=>e.id),['chrome','code','rust','llvm-mingw']);
@@ -272,6 +272,7 @@ test('Git for Windows version suffix is retained',async()=>{
 
 test('Sumatra PDF は Windows の F印刷と同じ優先順で配置のみ確認する', async t => {
  const entry=(await catalog()).find(e=>e.id==='sumatra-pdf');
+ assert.equal(entry.category,'Windows文書印刷');
  const home=await mkdtemp(path.join(os.tmpdir(),'diag-sumatra-'));
  t.after(()=>rm(home,{recursive:true,force:true}));
  const managed=path.join(home,'.aidiy','bin'), custom=path.join(home,'on path');

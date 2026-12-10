@@ -223,7 +223,7 @@ test('実行中の項目へ別項目から戻るとコンソールを表示し�
   } finally { f.close(); }
 });
 
-test('その他拡張の Sumatra PDF は配置状況に応じて導入・再導入・削除を表示する', async () => {
+test('ベースの Sumatra PDF は配置状況に応じて導入・再導入・削除を表示する', async () => {
   const item = require('../../../../診断/catalog.json').find(entry => entry.id === 'sumatra-pdf');
   for (const actions of [['導入'], ['再導入', '削除'], []]) {
     const operation = { 可能操作: () => actions, 能力: id => ({id, 操作: actions}) };
