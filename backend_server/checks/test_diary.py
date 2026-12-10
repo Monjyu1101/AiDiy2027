@@ -391,6 +391,41 @@ class 日誌Tests(unittest.TestCase):
                 half_up = self.post_apps(change, {kind + "日": "2019-10-01"})["税額"]
                 self.assertEqual((half_up["伝票標準税額"], half_up["伝票税込金額"]), ("1", "6"))
 
+    def test_税額計算は登録変更と一致し採番や伝票保存をしない(self):
+        from core_crud.C採番 import init_C採番_data
+        with database.SessionLocal() as db:
+            init_C採番_data(db)
+        self.post_apps("M商品/登録", {"商品ID": "PRV", "商品名": "試算品", "単位": "個", "商品分類ID": "TEST"})
+        self.post_apps("M取引先/登録", {"取引先ID": "SALES", "取引先名": "売上だけ非課税", "取引先分類ID": "1",
+            "非課税取引先チェック_売上時": True})
+        for kind in ("売上", "仕入"):
+            root, key = "T商品" + kind, kind + "伝票ID"
+            body = {kind + "日": "2026-12-10", "取引先ID": "SALES", "明細一覧": [
+                {"明細SEQ": 1, "商品ID": "PRV", kind + "数量": 1, "金額": "15"},
+            ]}
+            with closing(sqlite3.connect(self.business_path)) as db:
+                numbering_before = db.execute('SELECT * FROM C採番 ORDER BY 1').fetchall()
+            preview = self.post_apps(root + "/税額計算", body)
+            self.assertEqual(preview["伝票税込金額"], "15" if kind == "売上" else "17")
+            with closing(sqlite3.connect(self.business_path)) as db:
+                self.assertEqual(db.execute('SELECT * FROM C採番 ORDER BY 1').fetchall(), numbering_before)
+            self.assertEqual(self.post_apps(root + "/一覧", {})["total"], 0)
+            with closing(sqlite3.connect(self.apps_path)) as db:
+                self.assertEqual(db.execute(f'SELECT COUNT(*) FROM {root}_税額').fetchone(), (0,))
+            created = self.post_apps(root + "/登録", body)
+            self.assertEqual(preview, created["税額"])
+            invoice_id = created[key]
+            self.post_apps("M商品/変更", {"商品ID": "PRV", "税率区分ID": 2})
+            edited = {kind + "日": "2019-09-30", "取引先ID": None, "明細一覧": [
+                {"明細SEQ": 1, "元明細SEQ": 1, "商品ID": "PRV", kind + "数量": 2, "金額": "50"},
+            ]}
+            estimate = self.post_apps(root + "/税額計算", {**edited, key: invoice_id})
+            self.assertEqual((estimate["明細標準金額計"], estimate["伝票税込金額"]), ("50", "54"))
+            self.assertEqual(self.post_apps(root + "/取得", {key: invoice_id})["税額"], preview)
+            updated = self.post_apps(root + "/変更?" + key + "=" + invoice_id, edited)
+            self.assertEqual(estimate, updated["税額"])
+            self.post_apps("M商品/変更", {"商品ID": "PRV", "税率区分ID": 1})
+
     def test_仕入と売上の単価と金額を正確に保存し一覧と取得に返す(self):
         from core_crud.C採番 import init_C採番_data
         with database.SessionLocal() as db:

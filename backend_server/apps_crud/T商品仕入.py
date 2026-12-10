@@ -203,6 +203,21 @@ def _create_行一覧(
         ))
 
 
+def 計算_T商品仕入税額(db: Session, request: schemas.T商品仕入Create):
+    """登録・変更と同じ明細確定処理で試算する。書き込み・採番は行わない。"""
+    伝票ID = request.仕入伝票ID
+    既存一覧 = get_T商品仕入(db, 伝票ID) if 伝票ID else ()
+    if 伝票ID and not 既存一覧:
+        raise ValueError("指定された仕入伝票が見つかりません。")
+    既存税額 = db.get(models.T商品仕入_税額, 伝票ID) if 伝票ID else None
+    取引先ID = request.取引先ID
+    if 既存税額 is not None and "取引先ID" not in request.model_fields_set:
+        取引先ID = 既存税額.取引先ID
+    確定明細 = _確定明細(db, request.明細一覧, 既存一覧)
+    区分金額一覧 = ((明細["税率区分ID"], 明細["金額"]) for 明細 in 確定明細)
+    return 税額を返す(税額を確定(db, request.仕入日, 取引先ID, 区分金額一覧, 既存税額, 種別="仕入"))
+
+
 def create_T商品仕入(db: Session, 商品仕入: schemas.T商品仕入Create, 認証情報: Optional[Dict] = None):
     """商品仕入データを作成（仕入伝票IDは必須、ルーター側で採番済み）"""
     if not 商品仕入.仕入伝票ID:

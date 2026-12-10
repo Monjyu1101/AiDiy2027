@@ -11,6 +11,7 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session, aliased
 from sqlalchemy import func, text
+from apps_crud.T商品売上 import 計算_T商品売上税額 as preview_T商品売上税額
 from typing import Optional
 import apps_schema as schemas, apps_crud as crud, deps, apps_models as models
 from core_crud.C採番 import 次の採番値
@@ -69,6 +70,19 @@ def get_T商品売上(
         message="商品売上情報を取得しました",
         data=crud.build_T商品売上_data(db, 行一覧)
     )
+
+
+@router.post("/税額計算", response_model=schemas.ResponseBase)
+def 計算_T商品売上税額(
+    request: schemas.T商品売上Create,
+    db: Session = Depends(deps.get_apps_db),
+    現在利用者: models.C利用者 = Depends(deps.get_現在利用者),
+):
+    try:
+        税額 = preview_T商品売上税額(db, request)
+    except ValueError as exc:
+        return schemas.ResponseBase(status="NG", message=str(exc), error={"code": "VALIDATION_ERROR"})
+    return schemas.ResponseBase(status="OK", message="伝票税額を計算しました。", data=税額)
 
 
 @router.post("/登録", response_model=schemas.ResponseBase)

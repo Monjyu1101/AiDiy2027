@@ -6,15 +6,20 @@ Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE.
 import type { 伝票税額 } from '../../../types';
 import { 金額表示 } from '../../../utils/伝票金額';
 
-defineProps<{ summary: 伝票税額 | null; readOnly: boolean }>();
+defineProps<{ summary: 伝票税額 | null; status: string; invoiceId: string }>();
 const 税率書式 = new Intl.NumberFormat('ja-JP', { style: 'percent', maximumFractionDigits: 2 });
 const 税率表示 = (value: string) => 税率書式.format(Number(value));
 </script>
 
 <template>
   <section class="tax-summary" aria-label="伝票税額">
-    <div class="tax-title">{{ readOnly ? '伝票税額' : '保存済みの伝票税額' }}</div>
-    <p v-if="!readOnly" class="tax-note">税額は保存時に再計算します。</p>
+    <p class="tax-note" role="status">{{ status }}</p>
+    <dl v-if="summary" class="tax-header">
+      <div><dt>伝票ID</dt><dd>{{ invoiceId || '未採番' }}</dd></div>
+      <div><dt>日付</dt><dd>{{ summary.日付 }}</dd></div>
+      <div><dt>取引先ID</dt><dd>{{ summary.取引先ID || '指定なし' }}</dd></div>
+      <div><dt>非課税取引先</dt><dd>{{ summary.非課税取引先 ? 'はい' : 'いいえ' }}</dd></div>
+    </dl>
     <table v-if="summary">
       <thead><tr><th scope="col">税率区分</th><th scope="col">金額計（円）</th><th scope="col">税率</th><th scope="col">税額（円）</th></tr></thead>
       <tbody>
@@ -32,7 +37,10 @@ const 税率表示 = (value: string) => 税率書式.format(Number(value));
 
 <style scoped>
 .tax-summary { padding: 10px 0 0; max-width: 100%; }
-.tax-title { font-weight: 700; }
+.tax-header { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 8px 0; }
+.tax-header div { display: flex; gap: 6px; }
+.tax-header dt { font-weight: 600; }
+.tax-header dd { margin: 0; }
 .tax-note { margin: 4px 0; color: #4b5563; }
 table { border-collapse: collapse; width: min(100%, 38rem); margin-top: 4px; font-variant-numeric: tabular-nums; }
 th, td { padding: 4px 8px; border: 1px solid #d1d5db; }

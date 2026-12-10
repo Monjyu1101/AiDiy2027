@@ -17,6 +17,7 @@ import apiClient from '../../../api/client';
 import { qConfirm, qMessage } from '../../../utils/qAlert';
 import { saveReturnMessage } from '../../../utils/listSessionState';
 import InvoiceTaxSummary from '../components/伝票税額表示.vue';
+import { useInvoiceTaxPreview } from '../components/useInvoiceTaxPreview';
 import type { M取引先, 伝票税額 } from '../../../types';
 import { 税率区分名を取得, 税率区分表示 } from '../../Mマスタ/M税率/税率API';
 
@@ -284,10 +285,10 @@ const sanitizeDetails = () => {
     .filter((row) => row.商品ID || row.売上数量 || row.単価 || row.手入力金額 || row.明細備考);
 };
 
-const validateDetails = () => {
+const validateDetails = (report = true) => {
   const rows = sanitizeDetails();
   if (!rows.length) {
-    detailError.value = '明細を1件以上入力してください。';
+    if (report) detailError.value = '明細を1件以上入力してください。';
     return null;
   }
 
@@ -295,35 +296,35 @@ const validateDetails = () => {
     const row = rows[i];
     const rowNo = i + 1;
     if (!row.商品ID) {
-      detailError.value = `${rowNo}行目の商品を選択してください。`;
+      if (report) detailError.value = `${rowNo}行目の商品を選択してください。`;
       return null;
     }
     if (!row.売上数量) {
-      detailError.value = `${rowNo}行目の売上数量を入力してください。`;
+      if (report) detailError.value = `${rowNo}行目の売上数量を入力してください。`;
       return null;
     }
     const 数量 = toNumber(row.売上数量);
     if (!Number.isSafeInteger(数量) || 数量 <= 0) {
-      detailError.value = `${rowNo}行目の売上数量は1以上の整数を入力してください。`;
+      if (report) detailError.value = `${rowNo}行目の売上数量は1以上の整数を入力してください。`;
       return null;
     }
     const price = 単価最小単位(row.単価);
     if (price === null) {
-      detailError.value = `${rowNo}行目の単価は0以上、小数2桁までで入力してください。`;
+      if (report) detailError.value = `${rowNo}行目の単価は0以上、小数2桁までで入力してください。`;
       return null;
     }
     const amount = row.手入力金額 === null ? BigInt(数量) * price / 100n : 円金額入力(row.手入力金額);
     if (amount === null) {
-      detailError.value = `${rowNo}行目の金額は0以上の数値を入力してください。`;
+      if (report) detailError.value = `${rowNo}行目の金額は0以上の数値を入力してください。`;
       return null;
     }
     if (amount > 最大明細金額) {
-      detailError.value = `${rowNo}行目の金額が上限を超えています。`;
+      if (report) detailError.value = `${rowNo}行目の金額が上限を超えています。`;
       return null;
     }
   }
 
-  detailError.value = '';
+  if (report) detailError.value = '';
   return rows.map((row, index) => ({
     明細SEQ: index + 1,
     商品ID: row.商品ID,
@@ -334,6 +335,22 @@ const validateDetails = () => {
     明細備考: row.明細備考 || null
   }));
 };
+
+const { markSaved: 税額の初期状態を保持, summary: 表示税額, status: 税額状態 } = useInvoiceTaxPreview(
+  '/apps/T商品売上/税額計算',
+  () => {
+    const rows = validateDetails(false);
+    if (!form.売上日 || !rows) return null;
+    return {
+      売上伝票ID: form.売上伝票ID || null,
+      売上日: form.売上日,
+      取引先ID: form.取引先ID || null,
+      明細一覧: rows.map(({ 明細備考: _備考, ...row }) => row),
+    };
+  },
+  () => 保存税額.value,
+  () => isViewMode.value,
+);
 
 const validateForm = () => {
   let isValid = true;
@@ -390,6 +407,7 @@ const loadDetail = async (id: string) => {
     if (res.data.status === 'OK' && res.data.data) {
       detailData.value = res.data.data;
       applyDataToForm(res.data.data);
+      税額の初期状態を保持();
     } else {
       showMessage(res.data.message || '商品売上情報の取得に失敗しました。', 'error');
     }
@@ -577,6 +595,8 @@ watch(() => route.query, async (query) => {
         <form class="detail-form" @submit.prevent="saveData">
           <div class="tab-header">
             <button type="button" class="tab-btn" :class="{ active: activeTab === 'content' }" @click="activeTab = 'content'">内容</button>
+            <button type="button" class="tab-btn" :class="{ active: activeTab === 'tax' }"
+              @click="activeTab = 'tax'">税額計算</button>
             <button type="button" class="tab-btn" :class="{ active: activeTab === 'others' }" @click="activeTab = 'others'">その他</button>
           </div>
 
@@ -725,8 +745,11 @@ watch(() => route.query, async (query) => {
                   </table>
                 </div>
                 <div v-if="detailError" class="detail-error">{{ detailError }}</div>
-                <InvoiceTaxSummary :summary="保存税額" :read-only="isViewMode" />
               </div>
+            </template>
+
+            <template v-if="activeTab === 'tax'">
+              <InvoiceTaxSummary :summary="表示税額" :status="税額状態" :invoice-id="form.売上伝票ID" />
             </template>
 
             <template v-if="activeTab === 'others'">

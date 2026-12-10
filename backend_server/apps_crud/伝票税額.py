@@ -61,7 +61,7 @@ def 税額を確定(db, 日付: str, 取引先ID: str | None, 区分金額一覧
     税率 = {} if 非課税 else _日付で税率を取得(db, 対象日)
     if not 必要区分.issubset(税率):
         raise ValueError(f"伝票日付（{日付}）に適用できる税率設定がありません。")
-    標準税率, 軽減税率 = (税率.get(i, Decimal("0")) for i in (1, 2))
+    標準税率, 軽減税率 = (税率.get(i, Decimal("0.0000")) for i in (1, 2))
     標準税額 = int((集計[1] * 標準税率).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
     軽減税額 = int((集計[2] * 軽減税率).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
     税抜金額 = sum(集計.values())

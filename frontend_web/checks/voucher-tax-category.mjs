@@ -36,6 +36,7 @@ try {
     localStorage.setItem('token', 'training-only');
     localStorage.setItem('user', JSON.stringify(value));
   }, user);
+  let previewRequests = 0;
   await page.route(url => url.origin === origin && /^\/(core|apps)\//.test(url.pathname), async route => {
     const path = decodeURI(new URL(route.request().url()).pathname);
     let data = {};
@@ -49,6 +50,14 @@ try {
         items: [{ 一覧行ID: 'TAX-1', [kind + '伝票ID']: 'TAX', [kind + '日']: '2026-12-10',
           取引先ID: kind === '売上' ? 'EX-S' : 'EX-P', 非課税取引先: true, 商品ID: 'STD', 金額: '10', 有効: true }], total: 1,
       };
+      if (path.endsWith(`/T商品${kind}/税額計算`)) {
+        ++previewRequests;
+        const body = route.request().postDataJSON();
+        const amount = body.明細一覧[0].金額 || '10';
+        const exempt = body.取引先ID === (kind === '売上' ? 'EX-S' : 'EX-P');
+        data = { ...savedTax, 日付: body[kind + '日'], 取引先ID: body.取引先ID, 非課税取引先: exempt,
+          伝票税抜金額: amount, 非課税金計: exempt ? amount : '0', 伝票税込金額: amount };
+      }
       if (path.endsWith(`/T商品${kind}/取得`)) data = {
         [kind + '伝票ID']: 'TAX', [kind + '日']: '2026-12-10', 有効: true, 取引先ID: savedTax.取引先ID, 非課税取引先: savedTax.非課税取引先, 税額: savedTax,
         明細一覧: [{ ...products[1], 税率区分ID: 2, 明細SEQ: 1, [kind + '数量']: 1,
@@ -70,6 +79,16 @@ try {
     const cell = page.getByRole('cell', { name: '2 : 軽減(食品等)', exact: true });
     await cell.waitFor();
     assert.equal(await cell.locator('input, select, textarea, [contenteditable]').count(), 0);
+    const requestsBefore = previewRequests;
+    const taxTab = page.getByRole('button', { name: '税額計算', exact: true });
+    const mainTab = page.getByRole('button', { name: '内容', exact: true });
+    const summary = page.getByRole('region', { name: '伝票税額' });
+    const gross = summary.getByRole('row').filter({ hasText: '伝票税込金額' });
+    await taxTab.click();
+    assert.equal(await summary.getByRole('status').innerText(), '保存済み');
+    assert.equal(await gross.getByRole('cell').innerText(), '11');
+    assert.equal(previewRequests, requestsBefore);
+    await mainTab.click();
     const product = page.locator('tbody .select-cell');
     assert.equal(await product.inputValue(), 'STD', '現在の商品マスタの区分1ではなく保存済み区分2を表示する');
     await product.selectOption('RED');
@@ -86,11 +105,21 @@ try {
     await partner.selectOption(relevant);
     assert.equal(await exempt.isChecked(), true);
     assert.equal(await exempt.isDisabled(), true);
-    const summary = page.getByRole('region', { name: '伝票税額' });
-    const gross = summary.getByRole('row').filter({ hasText: '伝票税込金額' });
-    assert.equal(await gross.getByRole('cell').innerText(), '11');
-
+    await taxTab.click();
+    await summary.getByText('日付と明細を入力すると試算を表示します。').waitFor();
+    assert.equal(await gross.count(), 0, '不完全な明細に古い税額を出さない');
+    await mainTab.click();
     await product.selectOption('STD');
+    const amount = page.getByRole('textbox', { name: kind === '売上' ? '金額' : '仕入金額', exact: true });
+    await amount.fill('23');
+    await taxTab.click();
+    await summary.getByText('試算（未保存）', { exact: true }).waitFor();
+    assert.equal(await gross.getByRole('cell').innerText(), '23');
+    await mainTab.click();
+    await amount.fill('41');
+    await taxTab.click();
+    await gross.getByRole('cell', { name: '41', exact: true }).waitFor();
+    await mainTab.click();
     const update = page.waitForRequest(req => decodeURI(new URL(req.url()).pathname) === `/apps/T商品${kind}/変更`);
     await page.getByRole('button', { name: '更新', exact: true }).click();
     const sent = (await update).postDataJSON();
@@ -106,7 +135,7 @@ try {
     assert.match(await heading.evaluate(th => th.previousElementSibling?.textContent?.trim() ?? ''), /取引先ID/);
 
   }
-  console.log('売上・仕入明細：金額の直後、保存済み区分、商品選択で転写、入力不可を確認');
+  console.log('売上・仕入：保存済み税額・未保存の再計算・不完全な明細・税率区分と非課税チェックを確認');
 } finally {
   await browser.close();
 }
