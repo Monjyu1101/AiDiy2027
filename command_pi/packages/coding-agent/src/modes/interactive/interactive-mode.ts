@@ -122,6 +122,7 @@ import {
 	sessionEntryToContextMessages,
 	type UsageEntry,
 } from "../../core/session-manager.ts";
+import { supportsAidiyNativeEffort } from "../../core/aidiy-effort-routes.ts";
 import type { FullscreenExitOutput, TuiMode } from "../../core/settings-manager.ts";
 import { BUILTIN_SLASH_COMMANDS } from "../../core/slash-commands.ts";
 import { getSourcePackageKey, type SourceInfo } from "../../core/source-info.ts";
@@ -5385,6 +5386,9 @@ export class InteractiveMode {
 				this.updateEditorBorderColor();
 				this.showStatus(`Model: ${formatModelForFooter(model)}`);
 				void this.maybeWarnAboutAnthropicSubscriptionAuth(model);
+				if (model.reasoning && supportsAidiyNativeEffort(model.provider, model.api)) {
+					this.showThinkingSelector();
+				}
 			} catch (error) {
 				this.showError(error instanceof Error ? error.message : String(error));
 			}
@@ -5530,7 +5534,13 @@ export class InteractiveMode {
 					done();
 					this.showStatus(persist ? `Default model: ${formatModelForFooter(model)}` : `Model: ${formatModelForFooter(model)}`);
 					void this.maybeWarnAboutAnthropicSubscriptionAuth(model);
-					if (model.api === `aidiy-${model.provider}` && model.reasoning) this.showThinkingSelector();
+					if (
+						model.reasoning &&
+						(model.api === `aidiy-${model.provider}` ||
+							supportsAidiyNativeEffort(model.provider, model.api))
+					) {
+						this.showThinkingSelector();
+					}
 				} catch (error) {
 					done();
 					this.showError(error instanceof Error ? error.message : String(error));

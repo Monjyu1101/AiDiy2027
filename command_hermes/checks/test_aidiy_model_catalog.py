@@ -114,6 +114,75 @@ class HermesModelCatalogTests(unittest.TestCase):
         self.assertEqual(chosen, [((entry, "a"), {"effort": "high"})])
         self.assertIsNone(picker._model_picker_state)
 
+    def test_oauth_picker_applies_native_effort_and_can_reset_to_default(self):
+        model = "gpt-6.2-sol"
+        self.write({"openai_oauth": {
+            model: {"label": "Sol", "effort_list": ["low", "high"]},
+            "unknown": {"label": "Unknown", "effort_list": []},
+        }})
+        picker = self.picker
+        entry = {"slug": "openai_oauth", "runtime_provider": "openai-codex", "auth_runtime": True}
+        picker._invalidate = lambda **kwargs: None
+        picker._close_model_picker = lambda: setattr(picker, "_model_picker_state", None)
+        picker._ensure_openai_oauth_auth = lambda: True
+        self.ns["_parse_reasoning_config"] = lambda effort: {"enabled": True, "effort": effort}
+
+        def pick_model(model_id):
+            state = {"source": "aidiy", "stage": "model", "provider_data": entry,
+                     "model_list": [(model_id, model_id)], "selected": 0}
+            picker._model_picker_state = state
+            picker._handle_model_picker_selection()
+            return state
+
+        state = pick_model(model)
+        self.assertEqual(state["stage"], "effort")
+        self.assertEqual(state["effort_levels"], ("low", "high"))
+        state["selected"] = 2
+        picker._handle_model_picker_selection()
+        self.assertEqual(picker.model, model)
+        self.assertEqual(picker.provider, "openai-codex")
+        self.assertIsNone(picker._aidiy_cli_effort)
+        self.assertEqual(picker.reasoning_config, {"enabled": True, "effort": "high"})
+        pick_model(model)
+        picker._handle_model_picker_selection()
+        self.assertIsNone(picker.reasoning_config)
+        pick_model("unknown")
+        self.assertIsNone(picker._model_picker_state)
+        self.assertEqual(picker.model, "unknown")
+
+    def test_api_picker_only_prompts_for_supported_routes_and_exact_effort_lists(self):
+        choices = {
+            "openai_chat": "high", "openai_oauth": "max", "claude_chat": "high",
+            "gemini": "xhigh", "freeai": "minimal", "openrt_chat": "low", "openrt_free": "medium",
+            "local_chat": "high", "ollama_chat": "high", "grok_oauth": "high",
+        }
+        self.write({route: {
+            "fixture": {"label": "Model", "effort_list": [level]},
+            "other": {"label": "Non-reasoning", "effort_list": []},
+        } for route, level in choices.items()})
+        picker = self.picker
+        picker._invalidate = lambda **kwargs: None
+        picker._close_model_picker = lambda: setattr(picker, "_model_picker_state", None)
+        chosen = []
+        picker._apply_aidiy_provider_model = lambda *args, **kwargs: chosen.append((args, kwargs))
+        for route, level in choices.items():
+            with self.subTest(route=route):
+                entry = {"slug": route}
+                supports = route not in {"local_chat", "ollama_chat", "grok_oauth"}
+                for model_id in ("fixture", "other"):
+                    state = {"source": "aidiy", "stage": "model", "provider_data": entry,
+                             "model_list": [(model_id, model_id)], "selected": 0}
+                    picker._model_picker_state = state
+                    picker._handle_model_picker_selection()
+                    if supports and model_id == "fixture":
+                        self.assertEqual(state["effort_levels"], (level,))
+                        state["selected"] = 1
+                        picker._handle_model_picker_selection()
+                        self.assertEqual(chosen[-1], ((entry, model_id), {"effort": level}))
+                    else:
+                        self.assertEqual(chosen[-1], ((entry, model_id), {}))
+                    self.assertIsNone(picker._model_picker_state)
+
     def test_current_diag_metadata_format_is_route_scoped(self):
         self.path.write_text(json.dumps({
             "openai_chat": {"models": {"gpt": "API"}, "model_info": {

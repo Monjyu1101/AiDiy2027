@@ -26,6 +26,7 @@ import {
 import { getBuiltinModels } from "@earendil-works/pi-ai/providers/all";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { codexAccessToken, grokAccessToken, grokBuildInstalled, grokOAuthConfigured } from "./aidiy-oauth.ts";
+import { supportsAidiyNativeEffort } from "../packages/coding-agent/src/core/aidiy-effort-routes.ts";
 import { setAidiyModelOrder } from "../packages/coding-agent/src/core/aidiy-model-order.ts";
 import { CLI_PROVIDERS, registerCliProviders } from "./aidiy-cli.ts";
 
@@ -223,14 +224,7 @@ const GENERIC = {
 };
 
 function reasoningMetadata(provider: string, api: unknown, modelId: string, info: PiModelInfo, template?: ModelTemplate): Json {
-	if (!info.effort_list) return {};
-	const supportedRoute =
-		((provider === "openai_chat" || provider === "openai_oauth") &&
-			(api === "openai-responses" || api === "openai-codex-responses")) ||
-		((provider === "gemini_chat" || provider === "freeai_chat") && api === "google-generative-ai") ||
-		(provider === "claude_chat" && api === "anthropic-messages") ||
-		((provider === "openrt_chat" || provider === "openrt_free") && api === "openai-completions");
-	if (!supportedRoute) return {};
+	if (!info.effort_list || !supportsAidiyNativeEffort(provider, api)) return {};
 	// OpenRouter declares the literal gateway vocabulary, not the upstream vendor's aliases.
 	const previous = provider === "openrt_chat" || provider === "openrt_free"
 		? undefined : template?.thinkingLevelMap as ThinkingLevelMap | undefined;

@@ -85,10 +85,24 @@ def compact_picker_label(provider: str, model: str, label: str) -> str:
     return model if not text or text in names else f"{model} — {text}"
 
 
-def cli_model_efforts(filename: Path, provider: str, model: str) -> tuple[str, ...]:
+_NATIVE_EFFORT_PROVIDERS = frozenset({
+    "openai_chat", "openai_oauth", "claude_chat", "gemini_chat", "freeai_chat", "openrt_chat", "openrt_free",
+})
+
+
+def native_effort_picker_supported(provider: str | None) -> bool:
+    """Only first-party or gateway routes with an AiDiy effort transport."""
+    return catalog_key(provider) in _NATIVE_EFFORT_PROVIDERS
+
+
+def picker_model_efforts(filename: Path, provider: str, model: str) -> tuple[str, ...]:
     if model.lower() in {"auto", "same"}:
         return ()
     return read_model_capabilities(filename, provider, model)[1] or ()
+
+
+def cli_model_efforts(filename: Path, provider: str, model: str) -> tuple[str, ...]:
+    return picker_model_efforts(filename, provider, model)
 
 
 def catalog_path() -> Path:

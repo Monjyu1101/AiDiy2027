@@ -12692,6 +12692,11 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
             self._explicit_api_key = self.api_key
         self.model = model_name
         self._aidiy_cli_effort = effort if is_cli else None
+        if not is_cli and effort is not None:
+            from hermes_cli.aidiy_model_catalog import native_effort_picker_supported
+            if native_effort_picker_supported(provider_entry.get("slug")):
+                # Native request configuration, not an external CLI flag.
+                self.reasoning_config = None if effort == "auto" else _parse_reasoning_config(effort)
         if getattr(self, "_aidiy_remember_model_selection", False):
             remembered_model = f"{model_name},{effort}" if is_cli and effort else model_name
             save_model_choice(provider_entry.get("slug"), remembered_model)
@@ -12874,9 +12879,10 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
                         model_id = str(entry[1])
                     else:
                         model_id = str(entry)
-                    if provider_data.get("is_cli"):
-                        from hermes_cli.aidiy_model_catalog import cli_model_efforts
-                        levels = cli_model_efforts(_aidiy_hermes_catalog_path(), provider_data.get("slug", ""), model_id)
+                    from hermes_cli.aidiy_model_catalog import native_effort_picker_supported, picker_model_efforts
+                    slug = provider_data.get("slug", "")
+                    if provider_data.get("is_cli") or native_effort_picker_supported(slug):
+                        levels = picker_model_efforts(_aidiy_hermes_catalog_path(), slug, model_id)
                         if levels:
                             state.update(stage="effort", effort_model=model_id, effort_levels=levels,
                                          model_selected=selected, selected=0, _scroll_offset=0)
@@ -12895,9 +12901,11 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
                 else:
                     self._close_model_picker()
                     if 0 <= selected < len(levels):
-                        self._apply_aidiy_provider_model(
-                            state["provider_data"], state["effort_model"], effort=levels[selected]
-                        )
+                        provider_data = state["provider_data"]
+                        effort = levels[selected]
+                        if effort is None and not provider_data.get("is_cli"):
+                            effort = "auto"
+                        self._apply_aidiy_provider_model(provider_data, state["effort_model"], effort=effort)
                 return
 
         if stage == "provider":
@@ -21610,7 +21618,8 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
                 hint = f"Current: {state.get('current_model', 'unknown')} on {state.get('current_provider', 'unknown')}"
             elif stage == "effort":
                 title = "⚙ Model Picker — Select Effort"
-                choices = ["CLI default", *state["effort_levels"], "← Back", "Cancel"]
+                default_label = "CLI default" if state["provider_data"].get("is_cli") else "Model default"
+                choices = [default_label, *state["effort_levels"], "← Back", "Cancel"]
                 hint = state["effort_model"]
             else:
                 provider_data = state.get("provider_data") or {}

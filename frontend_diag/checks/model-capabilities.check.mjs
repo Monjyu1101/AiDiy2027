@@ -40,7 +40,7 @@ test('capabilities survive validation and follow the exact provider and model', 
   assert.deepEqual(h.claude_chat.models['claude-sonnet-5-5'].effort_list,[]);
   assert.equal(h.gemini_chat.models['gemini-4-hydrogen'].max_tokens,700000);
   assert.equal(h.gemini_chat.models['gemini-4-hydrogen'].effort_list.at(-1),'xhigh');
-  assert.equal(h.agy_cli.models['gemini-4-hydrogen'],'AGY');
+  assert.deepEqual(h.agy_cli.models['gemini-4-hydrogen'],{label:'AGY',effort_list:['low','medium','high','xhigh']});
   const p = piModelsInfo(input), c = codexModelsInfo(input);
   assert.deepEqual(p,c);
   assert.equal(p.openai_oauth.models['gpt-6.2-sol'],'OAuth Sol');

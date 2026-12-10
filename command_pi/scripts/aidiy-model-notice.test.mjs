@@ -4,6 +4,7 @@ import { stripTypeScriptTypes } from "node:module";
 import test from "node:test";
 import vm from "node:vm";
 import "../packages/coding-agent/src/experimental/source-resolver.ts";
+import { supportsAidiyNativeEffort } from "../packages/coding-agent/src/core/aidiy-effort-routes.ts";
 const { formatModelForFooter } = await import("../packages/coding-agent/src/modes/interactive/components/footer.ts");
 
 // Run the real command/selector methods without starting a terminal or authenticated session.
@@ -15,7 +16,7 @@ class Selector {
  constructor(...args) { this.select = args[4]; this.cancel = args[5]; this.persist = args[7]; }
 }
 const Harness = vm.runInNewContext(stripTypeScriptTypes("class Harness {\n" + methods + "\n}\nHarness"), {
- formatModelForFooter, ModelSelectorComponent: Selector, Error,
+ formatModelForFooter, supportsAidiyNativeEffort, ModelSelectorComponent: Selector, Error,
 });
 function harness(model, fail = false) {
  const h = new Harness();
@@ -65,7 +66,7 @@ test("failed switches and cancellation do not report a selected model", async ()
  assert.deepEqual(h.errors, ["switch failed", "switch failed"]);
 });
 
-test("model selector offers effort only for capable external CLI models", async () => {
+test("model selector retains the external CLI effort gate", async () => {
  const model = { provider: "copilot_cli", id: "model", api: "aidiy-copilot_cli", reasoning: true };
  const h = harness(model);
  for (const candidate of [model, { ...model, reasoning: false }, { ...model, api: "openai-responses" }]) {
@@ -73,4 +74,30 @@ test("model selector offers effort only for capable external CLI models", async 
   await h.selector.select(candidate);
  }
  assert.equal(h.effortPrompts, 1);
+});
+
+test("native /model opens effort only for supported provider/transport pairs and models", async () => {
+ const routes = [
+  ["openai_oauth", "openai-codex-responses"],
+  ["openai_chat", "openai-responses"],
+  ["claude_chat", "anthropic-messages"],
+  ["gemini_chat", "google-generative-ai"],
+  ["freeai_chat", "google-generative-ai"],
+  ["openrt_chat", "openai-completions"],
+  ["openrt_free", "openai-completions"],
+ ];
+ for (const [provider, api, supported = true] of [...routes,
+  ["openrt_chat", "anthropic-messages", false],
+  ["local_chat", "openai-completions", false],
+  ["openai_oauth", "openai-responses", false],
+ ]) {
+  const model = { provider, id: "fixture", api, reasoning: true };
+  for (const candidate of [model, { ...model, reasoning: false }]) {
+   const h = harness(candidate);
+   await h.handleModelCommand();
+   await h.selector.select(candidate);
+   await h.handleModelCommand("requested-model");
+   assert.equal(h.effortPrompts, supported && candidate.reasoning ? 2 : 0, provider + "/" + api);
+  }
+ }
 });

@@ -43,8 +43,13 @@ class ModelEffortWireTests(TestCase):
         })
         with tempfile.TemporaryDirectory() as folder, patch.dict(sys.modules, {"hermes_cli.aidiy_model_catalog": module}):
             path = Path(folder) / "models.json"
-            path.write_text('{"gemini_chat":{"models":{"gemini-4-neon":{"label":"Neon","effort_list":["xhigh"]}}}}')
+            path.write_text(
+                '{"gemini_chat":{"models":{"gemini-4-neon":{"label":"Neon","effort_list":["xhigh"]}}},'
+                '"openai_chat":{"models":{"gpt-6.2-sol":{"label":"Sol","effort_list":["medium","high"]}}}}'
+            )
             with patch.object(module, "catalog_path", return_value=path):
+                self.assertEqual(selected("https://api.openai.com/v1", "gpt-6.2-sol", {"effort": "high"}), "high")
+                self.assertIsNone(selected("https://api.openai.com/v1", "gpt-6.2-sol", {"effort": "max"}))
                 self.assertEqual(selected("https://generativelanguage.googleapis.com/v1beta/openai", "gemini-4-neon", {"effort": "xhigh"}), "xhigh")
                 self.assertIsNone(selected("https://generativelanguage.googleapis.com.example.test/openai", "gemini-4-neon", {"effort": "xhigh"}))
                 self.assertIsNone(selected("https://generativelanguage.googleapis.com/v1beta/openai", "gemini-4-neon", {"effort": "max"}))
