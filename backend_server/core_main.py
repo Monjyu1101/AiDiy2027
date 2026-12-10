@@ -37,6 +37,9 @@ from core_router import V利用者
 from core_router import C採番
 from core_router import V採番
 from core_router import files
+from core_router import F文書, F処理
+from core_filing.jobs import print_auto_start, shutdown as shutdown_filing
+from core_models.F文書 import initialize_filing
 
 from core_router import AIコア
 from core_router import A会話履歴
@@ -80,6 +83,8 @@ app.include_router(V利用者.router)
 app.include_router(C採番.router)
 app.include_router(V採番.router)
 app.include_router(files.router)
+app.include_router(F文書.router)
+app.include_router(F処理.router)
 
 app.include_router(AIコア.router)
 app.include_router(A会話履歴.router)
@@ -120,6 +125,8 @@ def startup_event():
     # Shortcut for easy access (app.conf)
     app.conf = app_conf
 
+    initialize_filing()
+
     # DB初期化 & VIEW作成
     db = database.SessionLocal()
     try:
@@ -133,10 +140,12 @@ def startup_event():
     rotator.start()
     app.state.internal_token_authority = rotator
     app.state.internal_token_rotator = rotator
+    print_auto_start(restart=True)
 
 
 @app.on_event("shutdown")
 def shutdown_internal_auth():
+    shutdown_filing()
     rotator = getattr(app.state, "internal_token_rotator", None)
     if rotator is not None:
         rotator.stop()

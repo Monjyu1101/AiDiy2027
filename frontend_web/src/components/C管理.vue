@@ -41,6 +41,26 @@ const auth = useAuthStore()
 
         <div class="menu-hairline"></div>
 
+        <section class="filing-menu" aria-labelledby="filing-title">
+          <h3 id="filing-title">Fファイリング</h3>
+          <div class="menu-row">
+            <router-link class="menu-card menu-card-fixed" to="/Fファイリング/F文書/一覧?URLメニュー=／C管理">
+              <div class="menu-card-title"><span class="icon">F文</span>F文書</div>
+              <div class="menu-card-description">開発資料・領収書などの登録、検索、原本ダウンロード</div>
+            </router-link>
+            <router-link class="menu-card menu-card-fixed" to="/Fファイリング/F発行/一覧?URLメニュー=／C管理">
+              <div class="menu-card-title"><span class="icon">F発</span>F発行</div>
+              <div class="menu-card-description">売上伝票PDFの発行依頼・処理状況</div>
+            </router-link>
+            <router-link class="menu-card menu-card-fixed" to="/Fファイリング/F印刷/一覧?URLメニュー=／C管理">
+              <div class="menu-card-title"><span class="icon">F印</span>F印刷</div>
+              <div class="menu-card-description">プリンター指定・印刷待ち行列</div>
+            </router-link>
+          </div>
+        </section>
+
+        <div class="menu-hairline"></div>
+
         <div class="menu-row">
           <router-link class="menu-card menu-card-fixed" to="/C管理/C権限/一覧?URLメニュー=／C管理">
             <div class="menu-card-title">
@@ -90,6 +110,12 @@ const auth = useAuthStore()
   display: flex;
   flex-wrap: wrap;
   gap: 20px;
+}
+
+.filing-menu h3 {
+  margin: 0 0 10px;
+  font-size: 1rem;
+  color: #5a4a3a;
 }
 
 .menu-hairline {

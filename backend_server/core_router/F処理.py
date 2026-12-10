@@ -1,0 +1,198 @@
+# COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
+# Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE.
+
+"""CoreのFファイリング：発行依頼、印刷依頼、および処理スレッドの制御。"""
+from datetime import date
+import hashlib
+import uuid
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import Field
+from sqlalchemy import func, select, text, update
+
+import deps
+from core_filing import devices, jobs
+from core_filing.sales import 伝票HTML
+from core_models.F文書 import F文書
+from core_router.F文書 import DB, 入力, 所有ID, 文書キー, 文書ID型, 所有文書, 原本パス
+from core_schema.common import ResponseBase
+
+router = APIRouter(prefix="/core", tags=["Fファイリング"])
+
+
+def admin(user=Depends(deps.get_現在利用者)):
+    if not user.有効 or getattr(user, "認証種別", None) == "internal" or user.権限ID != "1":
+        raise HTTPException(403, "スレッド制御には管理者権限が必要です。")
+
+
+管理者 = Annotated[None, Depends(admin)]
+種類 = Literal["F発行", "F印刷"]
+workers = {"F発行": jobs.issue_worker, "F印刷": jobs.print_worker}
+
+
+class 一覧条件(入力):
+    ページ: int = Field(default=1, ge=1, le=100_000)
+
+
+class 制御(入力):
+    操作: Literal["開始", "停止"]
+
+
+class 売上入力(入力):
+    売上伝票ID: str = Field(min_length=1, max_length=100)
+
+
+class 印刷入力(文書キー):
+    依頼ID: 文書ID型
+    プリンター: str = Field(min_length=1, max_length=240)
+    部数: int = Field(default=1, strict=True, ge=1, le=20)
+
+
+class 依頼キー(入力):
+    依頼ID: 文書ID型
+
+
+def ok(data):
+    return ResponseBase(status="OK", message="", data=data)
+
+
+def visible(row):
+    keys = ["ID", "文書ID", "タイトル", "状態", "エラー", "受付日時", "更新日時"]
+    keys += ["伝票ID", "取引先"] if isinstance(row, jobs.F発行) else ["プリンター", "部数", "OSジョブID"]
+    return {key: getattr(row, key) for key in keys}
+
+
+@router.post("/F発行/売上登録", response_model=ResponseBase)
+def 売上登録(req: 売上入力, db: DB, user: 所有ID, apps=Depends(deps.get_apps_db)):
+    from apps_crud.T商品売上 import build_T商品売上_data, get_T商品売上
+    from apps_models.M取引先 import M取引先
+
+    # 単一の読取トランザクションに固定。Appsには一切書き込まない。
+    apps.execute(text("BEGIN"))
+    data = build_T商品売上_data(apps, get_T商品売上(apps, req.売上伝票ID))
+    if not data or not data["有効"]:
+        raise HTTPException(404, "有効な保存済み売上伝票が見つかりません。")
+    if not data["明細一覧"]:
+        raise HTTPException(422, "明細のある売上伝票を選んでください。")
+    partner = apps.get(M取引先, data["取引先ID"]) if data["取引先ID"] else None
+    name = partner.取引先名 if partner else (data["取引先ID"] or "")
+    tax = data["税額"]
+    if hasattr(tax, "model_dump"):
+        data["税額"] = tax.model_dump()
+    html = 伝票HTML(data, name)
+    apps.rollback()
+    frozen = html.encode("utf-8")
+    if len(frozen) > 2 * 1024 * 1024:
+        raise HTTPException(422, "発行対象の明細が大きすぎます。")
+    digest = hashlib.sha256(frozen).hexdigest()
+    model = jobs.F発行
+    db.execute(text("BEGIN IMMEDIATE"))
+    row = db.scalar(select(model).where(model.利用者ID == user, model.伝票ID == req.売上伝票ID,
+                                         model.依頼署名 == digest))
+    if row is None:
+        row = model(ID=uuid.uuid4().hex, 利用者ID=user, 文書ID=uuid.uuid4().hex,
+                    タイトル=f"売上伝票 {req.売上伝票ID}", 文書日付=date.fromisoformat(data["売上日"]).isoformat(),
+                    伝票ID=req.売上伝票ID, 取引先=name, 金額=int(data["合計金額"]), HTML=html, 依頼署名=digest)
+        db.add(row)
+    db.commit()
+    return ok(visible(row))
+
+
+@router.post("/F発行/再試行", response_model=ResponseBase)
+def 再試行(req: 依頼キー, db: DB, user: 所有ID):
+    model = jobs.F発行
+    result = db.execute(update(model).where(model.ID == req.依頼ID, model.利用者ID == user,
+                                            model.状態 == jobs.失敗)
+                        .values(状態=jobs.待機, エラー="", 更新日時=jobs.now()))
+    if not result.rowcount:
+        raise HTTPException(409, "再試行できる発行依頼がありません。")
+    db.commit()
+    return ok(None)
+
+
+@router.post("/F印刷/プリンター", response_model=ResponseBase)
+def プリンター(user: 所有ID):
+    try:
+        return ok(devices.printers())
+    except devices.DeviceError as exc:
+        raise HTTPException(503, str(exc)) from None
+
+
+@router.post("/F印刷/PDF候補", response_model=ResponseBase)
+def PDF候補(db: DB, user: 所有ID):
+    rows = db.scalars(select(F文書).where(F文書.利用者ID == user, F文書.有効.is_(True),
+                                         F文書.相対パス.endswith(".pdf"))
+                      .order_by(F文書.登録日時.desc(), F文書.文書ID.desc()).limit(100))
+    return ok([{"文書ID": row.文書ID, "タイトル": row.タイトル} for row in rows])
+
+
+@router.post("/F印刷/登録", response_model=ResponseBase)
+def 印刷登録(req: 印刷入力, db: DB, user: 所有ID):
+    doc = 所有文書(db, user, req.文書ID)
+    if not doc.有効 or not doc.相対パス.endswith(".pdf"):
+        raise HTTPException(422, "有効なPDFを指定してください。")
+    try:
+        if req.プリンター not in devices.printers():
+            raise HTTPException(422, "一覧にあるプリンターを指定してください。")
+        devices.print_command(req.プリンター, req.部数, 原本パス(doc.相対パス))
+    except devices.DeviceError as exc:
+        raise HTTPException(503, str(exc)) from None
+    except OSError:
+        raise HTTPException(503, "保存済み原本を読み込めません。") from None
+    db.rollback()
+    db.execute(text("BEGIN IMMEDIATE"))
+    doc = 所有文書(db, user, req.文書ID)
+    if not doc.有効:
+        raise HTTPException(422, "有効なPDFを指定してください。")
+    row = db.get(jobs.F印刷, req.依頼ID)
+    if row is not None:
+        if (row.利用者ID, row.文書ID, row.プリンター, row.部数) != (user, req.文書ID, req.プリンター, req.部数):
+            raise HTTPException(409, "別の印刷依頼が同じIDを使用しています。")
+    else:
+        row = jobs.F印刷(ID=req.依頼ID, 利用者ID=user, 文書ID=doc.文書ID, タイトル=doc.タイトル,
+                       プリンター=req.プリンター, 部数=req.部数, SHA256=doc.SHA256)
+        db.add(row)
+    db.commit()
+    payload = visible(row)
+    db.rollback()  # スレッドを起こす前に読取トランザクションも閉じる。
+    jobs.print_auto_start()
+    return ok(payload)
+
+
+def キュー更新情報(db, model, owner):
+    count, changed = db.execute(select(func.count(), func.max(model.更新日時))
+                                .where(model.利用者ID == owner)).one()
+    return {"件数": count, "最終更新日時": changed}
+
+
+@router.post("/{queue_kind}/更新確認", response_model=ResponseBase)
+def 更新確認(queue_kind: 種類, db: DB, user: 所有ID):
+    worker = workers[queue_kind]
+    info = キュー更新情報(db, worker.model, user)
+    db.rollback()
+    return ok({**info, "スレッド": worker.state()})
+
+
+@router.post("/{queue_kind}/処理一覧", response_model=ResponseBase)
+def 一覧(queue_kind: 種類, req: 一覧条件, db: DB, user: 所有ID):
+    worker = workers[queue_kind]
+    model = worker.model
+    db.execute(text("BEGIN"))
+    cond = model.利用者ID == user
+    info = キュー更新情報(db, model, user)
+    total = info["件数"]
+    rows = db.scalars(select(model).where(cond).order_by(model.受付日時.desc(), model.ID.desc())
+                      .offset((req.ページ - 1) * 30).limit(30))
+    items = [visible(row) for row in rows]
+    db.rollback()
+    return ok({"items": items, "total": total, "更新情報": info, "スレッド": worker.state()})
+
+
+@router.post("/{queue_kind}/スレッド", response_model=ResponseBase)
+def スレッド(queue_kind: 種類, req: 制御, admin_user: 管理者):
+    start = req.操作 == "開始"
+    if queue_kind == "F印刷":
+        return ok(jobs.print_control(start))
+    worker = workers[queue_kind]
+    return ok(worker.start() if start else worker.stop())

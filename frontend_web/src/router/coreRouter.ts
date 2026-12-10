@@ -63,6 +63,40 @@ export const coreRoutes: RouteRecordRaw[] = [
         meta: { requiresAuth: true, title: 'C採番編集' }
     },
 
+    // ---- F系 (ファイリング) ----
+    {
+        path: '/Fファイリング/F文書/一覧',
+        alias: '/F文書/一覧',
+        name: 'F文書一覧',
+        component: () => import('../components/Fファイリング/F文書/F文書一覧.vue'),
+        meta: { requiresAuth: true, title: 'F文書一覧' }
+    },
+    {
+        path: '/Fファイリング/F文書/編集',
+        alias: '/F文書/編集',
+        name: 'F文書編集',
+        component: () => import('../components/Fファイリング/F文書/F文書編集.vue'),
+        meta: { requiresAuth: true, title: 'F文書編集' }
+    },
+
+    {
+        path: '/Fファイリング/F発行/一覧',
+        alias: '/F発行/一覧',
+        name: 'F発行一覧',
+        component: () => import('../components/Fファイリング/F処理一覧.vue'),
+        props: { 種別: 'F発行' },
+        meta: { requiresAuth: true, title: 'F発行一覧' }
+    },
+
+    {
+        path: '/Fファイリング/F印刷/一覧',
+        alias: '/F印刷/一覧',
+        name: 'F印刷一覧',
+        component: () => import('../components/Fファイリング/F処理一覧.vue'),
+        props: { 種別: 'F印刷' },
+        meta: { requiresAuth: true, title: 'F印刷一覧' }
+    },
+
     // ---- A系 (AiDiy) ----
     {
         path: '/A保護/編集',

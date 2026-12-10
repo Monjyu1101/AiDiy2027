@@ -14,6 +14,7 @@ AI エージェントは、本書に個別手順や一時的な作業メモを�
 | backend の層構造、Model / Schema / CRUD / Router パターン | [`../_AIDIY/knowledge/backend_server,実装パターン.md`](../_AIDIY/knowledge/backend_server,実装パターン.md) |
 | 開発環境起動、依存関係、DB、Swagger、よくある問題 | [`../_AIDIY/knowledge/共通,開発環境運用手順.md`](../_AIDIY/knowledge/共通,開発環境運用手順.md) |
 | スキーマ変更と手動 DB 再作成の前提 | [`../_AIDIY/knowledge/backend_server,スキーマ変更手順.md`](../_AIDIY/knowledge/backend_server,スキーマ変更手順.md) |
+| F文書の保存先・権限・バックアップ | [`../_AIDIY/knowledge/共通,文書ファイリング.md`](../_AIDIY/knowledge/共通,文書ファイリング.md) |
 | C採番と監査フィールド | [`../_AIDIY/knowledge/backend_server,C採番と監査フィールド.md`](../_AIDIY/knowledge/backend_server,C採番と監査フィールド.md) |
 | C利用者パスワード運用 | [`../_AIDIY/knowledge/backend_server,C利用者パスワード運用.md`](../_AIDIY/knowledge/backend_server,C利用者パスワード運用.md) |
 | JWT 認証 | [`../_AIDIY/knowledge/backend_server,frontend_web,frontend_avatar,JWT認証フロー.md`](../_AIDIY/knowledge/backend_server,frontend_web,frontend_avatar,JWT認証フロー.md) |
@@ -32,11 +33,11 @@ AI エージェントは、本書に個別手順や一時的な作業メモを�
 ## 概要
 
 `backend_server` は AiDiy の FastAPI backend です。
-`core_main.py` と `apps_main.py` の 2 サーバーを持ち、それぞれ `~/.aidiy/datas/core_v20261101.db` と `~/.aidiy/datas/apps_v20261207.db` を使います。Apps の JWT 利用者照合と C採番だけは Core 側を参照します。T日誌の作業・明細は Apps 専用の `~/.aidiy/datas/diary_v20261128.db` に保存します。
+`core_main.py` と `apps_main.py` の 2 サーバーを持ち、それぞれ `~/.aidiy/datas/core_v20261101.db` と `~/.aidiy/datas/apps_v20261207.db` を使います。Apps の JWT 利用者照合と C採番だけは Core 側を参照します。T日誌の作業・明細は Apps 専用の `~/.aidiy/datas/diary_v20261128.db` に保存します。Fファイリングは Core 側で管理し、索引は `~/.aidiy/datas/files.db`、原本は `~/.aidiy/files/` に保存します。
 
 | エントリ | 役割 | ポート |
 |----------|------|--------|
-| `core_main.py` | C系、A系、認証、files、AIコア | 8091 |
+| `core_main.py` | C系、A系、F系、認証、files、AIコア | 8091 |
 | `apps_main.py` | M系、T系、V系、S系 | 8098 |
 
 ## 技術スタック

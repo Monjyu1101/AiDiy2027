@@ -210,6 +210,14 @@ def setup(choices: dict | None = None) -> bool:
         print_error(f"{label}: uv sync --upgrade に失敗しました。")
         return False
 
+    # F印刷だけの補助ツール。オフラインでもCore / Appsのセットアップは続行する。
+    from windows_sumatra import install as install_sumatra
+    sumatra_status, sumatra_message = install_sumatra()
+    if sumatra_status == "ok":
+        print_success(sumatra_message)
+    elif sumatra_status == "warning":
+        print_warning(sumatra_message)
+
     if DATABASE_TYPE.lower() == "postgresql":
         print_header(f"{label} PostgreSQL 補助処理")
 
