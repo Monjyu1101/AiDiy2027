@@ -162,7 +162,7 @@ def 分類候補(db, 有効のみ=False):
     query = select(F文書分類).order_by(F文書分類.文書分類名, F文書分類.文書分類ID)
     if 有効のみ:
         query = query.where(F文書分類.有効.is_(True))
-    return [{key: getattr(item, key) for key in ("文書分類ID", "文書分類名", "有効")} for item in db.scalars(query)]
+    return [{key: getattr(item, key) for key in ("文書分類ID", "文書分類名", "有効", "プリンター")} for item in db.scalars(query)]
 
 
 def 分類確認(db, key, existing=None):
@@ -182,7 +182,8 @@ def 表示(row, printed=None, classification=None):
 
 def 表示文書(db, row):
     group = db.get(F文書分類, row.文書分類ID)
-    return 表示(row, 印刷確認一覧(db, [row.文書ID]).get(row.文書ID), group.文書分類名 if group else None)
+    return {**表示(row, 印刷確認一覧(db, [row.文書ID]).get(row.文書ID), group.文書分類名 if group else None),
+            "分類プリンター": group.プリンター if group else None}
 
 
 def 所有文書(db, user, key):

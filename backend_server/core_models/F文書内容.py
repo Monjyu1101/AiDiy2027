@@ -24,6 +24,14 @@ def initialize_filing(engine=filing_engine):
             conn.exec_driver_sql('ALTER TABLE "F文書" RENAME TO "F文書内容"')
             conn.exec_driver_sql('ALTER TABLE "F文書内容" RENAME COLUMN "分類" TO "文書分類ID"')
         FilingBase.metadata.create_all(conn)
+        # 印刷設定は既存の文書・キューを保存したまま、未設定として追加する。
+        schema = inspect(conn)
+        for table, column, ddl in (
+            ("F文書分類", "プリンター", 'ALTER TABLE "F文書分類" ADD COLUMN "プリンター" TEXT'),
+            ("F印刷", "分類指定", 'ALTER TABLE "F印刷" ADD COLUMN "分類指定" BOOLEAN NOT NULL DEFAULT 0'),
+        ):
+            if schema.has_table(table) and column not in {info["name"] for info in schema.get_columns(table)}:
+                conn.exec_driver_sql(ddl)
         for key in 初期文書分類:
             conn.exec_driver_sql(
                 'INSERT OR IGNORE INTO "F文書分類" ("文書分類ID","文書分類名","有効","更新日時") VALUES (?,?,1,?)',
@@ -43,6 +51,7 @@ class F文書分類(FilingBase):
     __tablename__ = "F文書分類"
     文書分類ID = Column(String(40), primary_key=True)
     文書分類名 = Column(String(80), nullable=False, unique=True)
+    プリンター = Column(Text)
     有効 = Column(Boolean, nullable=False, default=True)
     更新日時 = Column(Text, nullable=False)
 

@@ -14,7 +14,7 @@ from sqlalchemy import func, select, text, update
 import deps
 from core_filing import devices, jobs
 from core_filing.sales import 伝票HTML
-from core_models.F文書内容 import F文書内容
+from core_models.F文書内容 import F文書内容, F文書分類
 from core_router.F文書内容 import DB, 入力, 所有ID, 文書キー, 文書ID型, 所有文書, 原本パス, 印刷確認一覧
 from core_schema.common import ResponseBase
 
@@ -46,7 +46,8 @@ class 売上入力(入力):
 
 class 印刷入力(文書キー):
     依頼ID: 文書ID型
-    プリンター: str = Field(min_length=1, max_length=240)
+    プリンター: str | None = Field(default=None, min_length=1, max_length=240)
+    確認先: str | None = Field(default=None, min_length=1, max_length=240)
     部数: int = Field(default=1, strict=True, ge=1, le=20)
 
 
@@ -127,8 +128,16 @@ def PDF候補(db: DB, user: 所有ID):
                       .order_by(F文書内容.登録日時.desc(), F文書内容.文書ID.desc()).limit(100))
     rows = list(rows)
     printed = 印刷確認一覧(db, [row.文書ID for row in rows])
-    return ok([{"文書ID": row.文書ID, "タイトル": row.タイトル, "印刷確認日時": printed.get(row.文書ID)}
-               for row in rows])
+    destinations = dict(db.execute(select(F文書分類.文書分類ID, F文書分類.プリンター)
+                                   .where(F文書分類.文書分類ID.in_({row.文書分類ID for row in rows}))).all())
+    return ok([{"文書ID": row.文書ID, "タイトル": row.タイトル, "印刷確認日時": printed.get(row.文書ID),
+                "分類プリンター": destinations.get(row.文書分類ID)} for row in rows])
+
+
+def 印刷先(db, doc, preferred):
+    group = db.get(F文書分類, doc.文書分類ID)
+    assigned = group.プリンター if group else None
+    return assigned or preferred, bool(assigned)
 
 
 @router.post("/F印刷/登録", response_model=ResponseBase)
@@ -136,10 +145,17 @@ def 印刷登録(req: 印刷入力, db: DB, user: 所有ID):
     doc = 所有文書(db, user, req.文書ID)
     if not doc.有効 or not doc.相対パス.endswith(".pdf"):
         raise HTTPException(422, "有効なPDFを指定してください。")
+    default = req.プリンター or workers["F印刷"].snapshot()["処理プリンター"]
+    printer, category_route = 印刷先(db, doc, default)
+    if req.確認先 and req.確認先 != printer:
+        raise HTTPException(409, "印刷先が変わりました。候補を再取得し、印刷先を確認してください。")
+    if not printer:
+        raise HTTPException(422, "F印刷で既定プリンターを指定してください。")
     try:
-        if req.プリンター not in devices.printers():
-            raise HTTPException(422, "一覧にあるプリンターを指定してください。")
-        devices.print_command(req.プリンター, req.部数, 原本パス(doc.相対パス))
+        if printer not in devices.printers():
+            raise HTTPException(422, "文書分類に設定したプリンターが見つかりません。" if category_route
+                                else "一覧にある既定プリンターを指定してください。")
+        devices.print_command(printer, req.部数, 原本パス(doc.相対パス))
     except devices.DeviceError as exc:
         raise HTTPException(503, str(exc)) from None
     except OSError:
@@ -149,15 +165,17 @@ def 印刷登録(req: 印刷入力, db: DB, user: 所有ID):
     doc = 所有文書(db, user, req.文書ID)
     if not doc.有効:
         raise HTTPException(422, "有効なPDFを指定してください。")
+    if 印刷先(db, doc, default) != (printer, category_route):
+        raise HTTPException(409, "印刷先が変わりました。候補を再取得し、印刷先を確認してください。")
     row = db.get(jobs.F印刷, req.依頼ID)
     if row is None and 印刷確認一覧(db, [doc.文書ID]):
         raise HTTPException(409, "印刷済みの文書です。再印刷する場合は「ブラウザーで印刷」を使ってください。")
     if row is not None:
-        if (row.利用者ID, row.文書ID, row.プリンター, row.部数) != (user, req.文書ID, req.プリンター, req.部数):
+        if (row.利用者ID, row.文書ID, row.プリンター, row.部数) != (user, req.文書ID, printer, req.部数):
             raise HTTPException(409, "別の印刷依頼が同じIDを使用しています。")
     else:
         row = jobs.F印刷(ID=req.依頼ID, 利用者ID=user, 文書ID=doc.文書ID, タイトル=doc.タイトル,
-                       プリンター=req.プリンター, 部数=req.部数, SHA256=doc.SHA256)
+                       プリンター=printer, 分類指定=category_route, 部数=req.部数, SHA256=doc.SHA256)
         db.add(row)
     db.commit()
     return ok(visible(row))
@@ -168,7 +186,10 @@ def キュー更新情報(db, model, owner):
                                 .where(model.利用者ID == owner)).one()
     if model is jobs.F印刷:
         doc_changed = db.scalar(select(func.max(F文書内容.更新日時)).where(F文書内容.利用者ID == owner))
-        changed = max(changed or "", doc_changed or "") or None
+        category_changed = db.scalar(select(func.max(F文書分類.更新日時))
+                                     .join(F文書内容, F文書内容.文書分類ID == F文書分類.文書分類ID)
+                                     .where(F文書内容.利用者ID == owner))
+        changed = max(changed or "", doc_changed or "", category_changed or "") or None
     return {"件数": count, "最終更新日時": changed}
 
 

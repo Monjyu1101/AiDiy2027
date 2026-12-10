@@ -18,8 +18,8 @@ from sqlalchemy.orm import sessionmaker
 from database import _engine
 import deps
 from core_filing import devices, jobs
-from core_models.F文書内容 import F文書内容, get_filing_db, initialize_filing
-from core_router import F処理, F文書内容 as documents
+from core_models.F文書内容 import F文書内容, F文書分類 as Category, get_filing_db, initialize_filing
+from core_router import F処理, F文書内容 as documents, F文書分類 as categories
 
 PDF = b"%PDF-1.7\nfixture\n%%EOF\n"
 SALE = {"売上伝票ID": "HO00000001", "売上日": "2026-12-10", "売上備考": "<script>no</script>",
@@ -46,6 +46,7 @@ class FilingJobsTest(unittest.TestCase):
         app = FastAPI()
         app.include_router(F処理.router)
         app.include_router(documents.router)
+        app.include_router(categories.router)
 
         def actor(request: Request):
             who = request.headers.get('authorization')
@@ -168,6 +169,70 @@ class FilingJobsTest(unittest.TestCase):
             self.printing.thread.join(3)
             self.assertEqual(self.printing.state(), "停止中")
             spool.assert_called_once()
+
+    def test_category_destination_overrides_default_and_worker_processes_both(self):
+        category_doc = self.pdf()["文書ID"]
+        with patch.dict(SALE, {"売上備考": "既定側の別伝票"}):
+            default_doc = self.pdf()["文書ID"]
+        with self.session() as db:
+            db.get(F文書内容, default_doc).文書分類ID = "その他"
+            db.commit()
+        change = {"文書分類ID": "売上伝票", "文書分類名": "売上伝票", "有効": True, "プリンター": "Sales"}
+        body = {"依頼ID": "e"*32, "文書ID": category_doc, "プリンター": "Office", "確認先": "Sales"}
+        sent = []
+        allow_sales = Event()
+        def send(command):
+            sent.append(command[0])
+            return command[0] + "-1"
+
+        with patch.object(devices, "printers", return_value=["Office", "Sales"]), patch.object(
+                devices, "print_command", side_effect=lambda printer, *_: [printer]), patch.object(
+                devices, "spool", side_effect=send), patch.object(
+                devices, "queue_idle", side_effect=lambda printer: printer == "Office" or allow_sales.is_set()):
+            self.assertEqual(self.post("F文書分類/変更", change).status_code, 403)
+            before = self.post("F印刷/更新確認").json()["data"]["最終更新日時"]
+            self.assertEqual(self.post("F文書分類/変更", change, actor="admin").status_code, 200)
+            self.assertGreater(self.post("F印刷/更新確認").json()["data"]["最終更新日時"], before)
+            listed = {item["文書ID"]: item["分類プリンター"] for item in self.post("F印刷/PDF候補").json()["data"]}
+            self.assertEqual(listed, {category_doc: "Sales", default_doc: None})
+            self.assertEqual(self.post("F印刷/登録", {**body, "確認先": "Office"}).status_code, 409)
+            with patch.object(devices, "printers", return_value=["Office"]):
+                self.assertEqual(self.post("F印刷/登録", body).status_code, 422)
+            self.assertEqual(self.post("F印刷/登録", body).json()["data"]["プリンター"], "Sales")
+            self.assertEqual(self.post("F印刷/登録", {**body, "依頼ID": "f"*32, "文書ID": default_doc,
+                                                    "確認先": "Office"}).json()["data"]["プリンター"], "Office")
+            # 登録後に分類設定を解除しても待機中の送信先を書き換えない。
+            cleared = self.post("F文書分類/変更", {**change, "プリンター": None}, actor="admin")
+            self.assertIsNone(cleared.json()["data"]["プリンター"])
+            self.assertEqual(self.post("F印刷/スレッド", {"操作": "開始", "プリンター": "Office"},
+                                       actor="admin").status_code, 200)
+            for _ in range(100):
+                if sent:
+                    break
+                Event().wait(.02)
+            self.assertEqual(sent, ["Office"])
+            allow_sales.set()
+            for _ in range(160):
+                if len(sent) == 2:
+                    break
+                Event().wait(.02)
+            self.assertEqual(sent, ["Office", "Sales"])
+            self.printing.shutdown()
+
+    def test_existing_print_jobs_preserve_destinations_after_additive_upgrade(self):
+        row = self.pdf()
+        body = {"依頼ID": "a"*32, "文書ID": row["文書ID"], "プリンター": "Office"}
+        with patch.object(devices, "printers", return_value=["Office"]), patch.object(devices, "print_command"):
+            self.assertEqual(self.post("F印刷/登録", body).status_code, 200)
+        with self.engine.begin() as conn:
+            conn.exec_driver_sql('ALTER TABLE "F文書分類" DROP COLUMN "プリンター"')
+            conn.exec_driver_sql('ALTER TABLE "F印刷" DROP COLUMN "分類指定"')
+        for _ in range(2):
+            initialize_filing(self.engine)
+        with self.session() as db:
+            self.assertIsNone(db.get(Category, "売上伝票").プリンター)
+            job = db.get(jobs.F印刷, body["依頼ID"])
+            self.assertEqual((job.プリンター, job.分類指定, job.状態), ("Office", False, "待機"))
 
     def test_confirmed_pdf_is_skipped_and_two_unprinted_wait_for_the_os(self):
         rows = []

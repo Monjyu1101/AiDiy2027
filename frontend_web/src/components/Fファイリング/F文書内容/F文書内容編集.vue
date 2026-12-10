@@ -4,7 +4,8 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
 import { saveReturnMessage } from '../../../utils/listSessionState';
-import { 画面遷移先 } from '../../../utils/画面遷移先';
+import F画面見出し from '../F画面見出し.vue';
+import { F編集遷移 } from '../F画面遷移';
 import { ローカル日付 } from '../../../utils/暦日';
 import { qConfirm } from '../../../utils/qAlert';
 import { AI文書解析, 解析形式判定, ブラウザーでPDFを開く, 手動印刷可, 印刷済を記録, ファイルを読む, 文書分類操作, 最大ファイル, 文書操作, 文書ダウンロード, 文書エラー } from './文書API';
@@ -13,10 +14,7 @@ import type { 解析候補, 文書, 文書分類 } from './文書API';
 const route = useRoute(), router = useRouter(), life = new AbortController();
 const id = computed(() => typeof route.query.文書ID === 'string' ? route.query.文書ID : '');
 const 編集 = computed(() => Boolean(id.value));
-const メニュー = computed(() => 画面遷移先(router, route.query.URLメニュー) || '/C管理');
-const 戻り先 = computed(() => 画面遷移先(router, route.query.URL戻り先));
-const 一覧 = computed(() => 戻り先.value && router.resolve(戻り先.value).name === 'F文書内容一覧'
-  ? 戻り先.value : router.resolve({ name: 'F文書内容一覧' }).fullPath);
+const { メニュー, 戻り先, 一覧へ戻る先 } = F編集遷移('F文書内容一覧');
 const 既定編集値 = () => ({ 文書分類ID: '開発資料', 文書日付: ローカル日付(), タイトル: '',
   取引先: '', 金額: '', 備考: '', 有効: true });
 const form = reactive(既定編集値());
@@ -120,8 +118,8 @@ async function 保存() {
       await 文書操作<文書>('登録', { ...data, ファイル名: file.name, ファイル内容: base64 }, life.signal);
     }
     変更完了 = true;
-    saveReturnMessage(一覧.value, 編集.value ? '文書情報を更新しました。' : '文書を登録しました。', 'success');
-    await router.push(一覧.value);
+    saveReturnMessage(一覧へ戻る先.value, 編集.value ? '文書情報を更新しました。' : '文書を登録しました。', 'success');
+    await router.push(一覧へ戻る先.value);
   } catch (e) { if (!life.signal.aborted) エラー.value = 文書エラー(e, '文書を保存できませんでした。'); }
   finally { 保存中.value = false; }
 }
@@ -163,7 +161,7 @@ async function 印刷確認() {
 function 離脱確認() {
   if (変更完了) return true;
   if (操作中.value) return false;
-  return !未保存.value || window.confirm('保存していない変更を破棄しますか？');
+  return !未保存.value || qConfirm('保存していない変更を破棄しますか？');
 }
 onBeforeRouteLeave(離脱確認);
 onBeforeRouteUpdate((to, from) => to.query.文書ID === from.query.文書ID || 離脱確認());
@@ -176,19 +174,24 @@ watch(id, () => {
   初期値.value = JSON.stringify(form);
   void 読み込み();
 }, { immediate: true });
-onMounted(() => { 表示準備済み.value = true; void モデル確認(); void 分類読込(); });
-onBeforeUnmount(() => { life.abort(); if (画像プレビュー.value) URL.revokeObjectURL(画像プレビュー.value); });
+function 再読込確認(event: BeforeUnloadEvent) {
+  if (未保存.value && !変更完了) { event.preventDefault(); event.returnValue = ''; }
+}
+onMounted(() => {
+  表示準備済み.value = true; void モデル確認(); void 分類読込();
+  window.addEventListener('beforeunload', 再読込確認);
+});
+onBeforeUnmount(() => {
+  life.abort();
+  if (画像プレビュー.value) URL.revokeObjectURL(画像プレビュー.value);
+  window.removeEventListener('beforeunload', 再読込確認);
+});
 </script>
 <template>
   <div class="page-container">
-    <h2 class="page-title"><span class="title-text">【 F文書内容 】{{ 編集 ? '編集' : '新規登録' }}</span>
-      <span class="header-actions">
-        <button type="button" class="btn-menu" :disabled="操作中" @click="router.push(メニュー)">メニュー</button>
-        <button v-if="戻り先 && 戻り先 !== メニュー" type="button" class="btn-return" :disabled="操作中" @click="router.push(戻り先)">戻る</button>
-      </span>
-    </h2>
-    <div class="content"><section class="section">
-      <div class="toolbar"><button type="button" class="btn btn-secondary" :disabled="操作中" @click="router.push(一覧)">一覧に戻る</button>
+    <F画面見出し :title="'【 F文書内容 】' + (編集 ? '編集' : '新規登録')" :menu="メニュー" :back="戻り先" :disabled="操作中" />
+    <div class="content editor-content"><section class="section">
+      <div class="toolbar"><button type="button" class="btn btn-secondary" :disabled="操作中" @click="router.push(一覧へ戻る先)">一覧に戻る</button>
         <button v-if="表示準備済み && !表示可 && !読込中" type="button" class="btn btn-primary" @click="読み込み">再読み込み</button>
         <span v-if="操作中" role="status">処理中…</span></div>
       <p v-if="通知" role="status">{{ 通知 }}</p>
@@ -250,6 +253,7 @@ onBeforeUnmount(() => { life.abort(); if (画像プレビュー.value) URL.revok
     </section></div>
   </div>
 </template>
+<style scoped src="../../../assets/edit-common.css"></style>
 <style scoped>
 fieldset { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
 .detail-form { max-width: 48rem; }

@@ -67,15 +67,13 @@ export const coreRoutes: RouteRecordRaw[] = [
     {
         path: '/Fファイリング/F文書分類/一覧',
         name: 'F文書分類一覧',
-        component: () => import('../components/Fファイリング/F文書分類.vue'),
-        props: { 操作: '一覧' },
+        component: () => import('../components/Fファイリング/F文書分類/F文書分類一覧.vue'),
         meta: { requiresAuth: true, title: 'F文書分類一覧' }
     },
     {
         path: '/Fファイリング/F文書分類/編集',
         name: 'F文書分類編集',
-        component: () => import('../components/Fファイリング/F文書分類.vue'),
-        props: { 操作: '編集' },
+        component: () => import('../components/Fファイリング/F文書分類/F文書分類編集.vue'),
         meta: { requiresAuth: true, title: 'F文書分類編集' }
     },
     {
@@ -97,8 +95,7 @@ export const coreRoutes: RouteRecordRaw[] = [
         path: '/Fファイリング/F発行/一覧',
         alias: '/F発行/一覧',
         name: 'F発行一覧',
-        component: () => import('../components/Fファイリング/F処理一覧.vue'),
-        props: { 種別: 'F発行' },
+        component: () => import('../components/Fファイリング/F発行一覧.vue'),
         meta: { requiresAuth: true, title: 'F発行一覧' }
     },
 
@@ -106,8 +103,7 @@ export const coreRoutes: RouteRecordRaw[] = [
         path: '/Fファイリング/F印刷/一覧',
         alias: '/F印刷/一覧',
         name: 'F印刷一覧',
-        component: () => import('../components/Fファイリング/F処理一覧.vue'),
-        props: { 種別: 'F印刷' },
+        component: () => import('../components/Fファイリング/F印刷一覧.vue'),
         meta: { requiresAuth: true, title: 'F印刷一覧' }
     },
 

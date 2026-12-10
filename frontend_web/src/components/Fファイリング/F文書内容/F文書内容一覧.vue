@@ -2,14 +2,15 @@
      Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE. -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { useRoute } from 'vue-router';
 import { useAuthStore } from '../../../stores/auth';
-import { consumeReturnMessage, useListSessionState } from '../../../utils/listSessionState';
-import { 画面遷移先 } from '../../../utils/画面遷移先';
+import { consumeReturnMessage } from '../../../utils/listSessionState';
+import F画面見出し from '../F画面見出し.vue';
+import { F一覧遷移 } from '../F画面遷移';
 import { ブラウザーでPDFを開く, 手動印刷可, 印刷済を記録, 変更あり, 文書操作, 文書ダウンロード, 文書エラー } from './文書API';
 import type { 一覧結果, 文書, 更新情報 } from './文書API';
 
-const route = useRoute(), router = useRouter(), auth = useAuthStore();
+const route = useRoute(), auth = useAuthStore();
 const 条件 = reactive({ 文書分類ID: '', 開始日付: '', 終了日付: '', キーワード: '', 無効も表示: false });
 const 結果 = ref<一覧結果>({ items: [], total: 0, limit: 30, ページ: 1 });
 const ページ数 = computed(() => Math.max(1, Math.ceil(結果.value.total / 結果.value.limit)));
@@ -18,8 +19,8 @@ let 初回ページ = 1, 読込: AbortController | undefined;
 let 適用条件: typeof 条件, 確認中 = false, timer: number | undefined;
 const 文書操作中 = ref(false);
 const 離脱 = new AbortController();
-const { URLメニュー, URL戻り先, 現在URL戻り先, saveListSession, resetOrRestoreListSession } =
-  useListSessionState(route, router, {
+const { メニュー, 戻り先, 子画面, saveListSession, resetOrRestoreListSession } =
+  F一覧遷移({
     getState: () => ({ 認証利用者ID: auth.user?.利用者ID, ...条件, ページ: 結果.value.ページ }),
     applyState: state => {
       if (!auth.user?.利用者ID || auth.user.利用者ID !== state.認証利用者ID) return;
@@ -31,8 +32,6 @@ const { URLメニュー, URL戻り先, 現在URL戻り先, saveListSession, rese
       if (Number.isSafeInteger(state.ページ) && state.ページ > 0) 初回ページ = state.ページ;
     },
   });
-const メニュー = computed(() => 画面遷移先(router, URLメニュー.value) || '/C管理');
-const 戻り先 = computed(() => 画面遷移先(router, URL戻り先.value));
 const fmt = new Intl.NumberFormat('ja-JP');
 
 async function 検索(ページ = 1, 自動 = false) {
@@ -63,7 +62,7 @@ async function 確認() {
   finally { 確認中 = false; }
 }
 function 編集先(row?: 文書) {
-  return { name: 'F文書内容編集', query: { 文書ID: row?.文書ID, URLメニュー: メニュー.value, URL戻り先: 現在URL戻り先.value } };
+  return 子画面('F文書内容編集', { モード: row ? '編集' : '新規', 文書ID: row?.文書ID });
 }
 async function ダウンロード(row: 文書) {
   if (ダウンロード中.value) return;
@@ -103,13 +102,8 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); 読込?.a
 </script>
 <template>
   <div class="page-container">
-    <h2 class="page-title"><span class="title-text">【 F文書内容 】ファイリング</span>
-      <span class="header-actions">
-        <RouterLink class="btn-menu" :to="メニュー">メニュー</RouterLink>
-        <RouterLink v-if="戻り先 && 戻り先 !== メニュー" class="btn-return" :to="戻り先">戻る</RouterLink>
-      </span>
-    </h2>
-    <div class="content"><section class="section">
+    <F画面見出し title="【 F文書内容 】ファイリング" :menu="メニュー" :back="戻り先" />
+    <div class="content editor-content"><section class="section">
       <p>ログイン中の利用者が登録した文書だけを表示します。</p>
       <form class="toolbar file-toolbar" @submit.prevent="検索()">
         <label>文書分類 <select v-model="条件.文書分類ID" aria-label="文書分類" class="detail-input"><option value="">すべて</option>
@@ -132,7 +126,7 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); 読込?.a
             <td><button type="button" class="btn btn-secondary" :disabled="!!ダウンロード中" @click="ダウンロード(row)">{{ row.ファイル名 }}</button>
               <template v-if="手動印刷可(row)">
                 <button type="button" class="btn btn-secondary" :disabled="文書操作中" @click="手動印刷(row)">ブラウザーで印刷</button>
-                <RouterLink class="btn btn-secondary" :to="{name:'F印刷一覧', query:{文書ID:row.文書ID}}">F印刷へ</RouterLink>
+                <RouterLink class="btn btn-secondary" :to="子画面('F印刷一覧', { 文書ID: row.文書ID })" @click="saveListSession">F印刷へ</RouterLink>
               </template>
             </td>
             <td>
@@ -153,6 +147,7 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); 読込?.a
     </section></div>
   </div>
 </template>
+<style scoped src="../../../assets/edit-common.css"></style>
 <style scoped>
 .file-toolbar { flex-wrap: wrap; }
 .file-toolbar label { display: inline-flex; align-items: center; gap: .4rem; }

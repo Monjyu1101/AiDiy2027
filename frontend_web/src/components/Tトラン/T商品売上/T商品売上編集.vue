@@ -606,7 +606,7 @@ watch(() => route.query, async (query) => {
           <button class="btn btn-secondary" @click="backToList">一覧に戻る</button>
           <button v-if="!isCreateMode && form.売上伝票ID && form.有効" type="button" class="btn btn-primary"
                   :disabled="PDF依頼中" @click="売上PDF発行">PDF発行</button>
-          <RouterLink class="btn btn-secondary" :to="{ name: 'F発行一覧', query: { URLメニュー: '/C管理' } }">F発行へ</RouterLink>
+          <RouterLink class="btn btn-secondary" :to="{ name: 'F発行一覧', query: { URLメニュー: URLメニュー || '/Tトラン', URL戻り先: route.fullPath } }">F発行へ</RouterLink>
         </div>
 
         <form class="detail-form" @submit.prevent="saveData">

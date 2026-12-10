@@ -12,7 +12,7 @@ from threading import Event, Lock, Thread
 import time
 from uuid import uuid4
 
-from sqlalchemy import Integer, String, Text, Index, UniqueConstraint, select, text, update
+from sqlalchemy import Boolean, Integer, String, Text, Index, UniqueConstraint, func, or_, select, text, update
 from sqlalchemy.orm import Mapped, mapped_column
 
 from core_models.F文書内容 import F文書内容, F文書印刷確認, FilingBase, FilingSessionLocal
@@ -58,6 +58,7 @@ class F印刷(QueueFields, FilingBase):
     __tablename__ = "F印刷"
     __table_args__ = (Index("ix_F印刷_状態受付", "状態", "受付日時"),)
     プリンター: Mapped[str] = mapped_column(Text)
+    分類指定: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
     部数: Mapped[int] = mapped_column(Integer)
     OSジョブID: Mapped[str | None] = mapped_column(Text)
     SHA256: Mapped[str] = mapped_column(String(64))
@@ -113,21 +114,22 @@ class Worker:
         if self.thread is not None:
             self.thread.join(timeout=1)
 
-    def claim(self):
+    def _print_eligible(self):
+        return or_(F印刷.プリンター == self.printer, F印刷.分類指定.is_(True))
+
+    def claim(self, target=None):
         model = self.model
         with self.session() as db:
             db.execute(text("BEGIN IMMEDIATE"))
-            expired = 要確認 if model is F印刷 else 待機
-            msg = "印刷の受付が不明です。再印刷の前にプリンターを確認してください。" if model is F印刷 else ""
-            db.execute(update(model).where(model.状態 == 処理中, model.期限 <= int(time.time()))
-                       .values(状態=expired, エラー=msg, 更新日時=now(), 担当="", 期限=0))
+            self._recover_expired(db)
             condition = [model.状態 == 待機]
             if model is F印刷 and self.printer is not None:
+                target = target or self.printer
                 if db.scalar(select(model.ID).where(model.状態 == 処理中,
-                                                    model.プリンター == self.printer).limit(1)):
+                                                    model.プリンター == target).limit(1)):
                     db.commit()
                     return None
-                condition.append(model.プリンター == self.printer)
+                condition.extend((self._print_eligible(), model.プリンター == target))
             row = db.scalar(select(model).where(*condition).order_by(model.受付日時, model.ID).limit(1))
             if row is None:
                 db.commit()
@@ -147,33 +149,48 @@ class Worker:
             db.commit()
             return result
 
-    def _printer_ready(self):
-        if self.model is not F印刷:
-            return True
+    def _recover_expired(self, db):
+        model = self.model
+        expired = 要確認 if model is F印刷 else 待機
+        msg = "印刷の受付が不明です。再印刷の前にプリンターを確認してください。" if model is F印刷 else ""
+        db.execute(update(model).where(model.状態 == 処理中, model.期限 <= int(time.time()))
+                   .values(状態=expired, エラー=msg, 更新日時=now(), 担当="", 期限=0))
+
+    def _ready_printer(self):
         with self.session() as db:
-            waiting = db.scalar(select(F印刷.ID).where(F印刷.状態 == 待機,
-                                                       F印刷.プリンター == self.printer).limit(1))
-        if not waiting:
-            with self.lock:
-                self.wait_reason = ""
-            return True  # 期限が切れた処理中レコードもここで回収する。
-        try:
-            ready = devices.queue_idle(self.printer)
-            message = "" if ready else "プリンターの印刷キューが空くまで待機中です。"
-        except devices.DeviceError as exc:
-            ready, message = False, str(exc)
+            if db.scalar(select(F印刷.ID).where(F印刷.状態 == 処理中, F印刷.期限 <= int(time.time())).limit(1)):
+                self._recover_expired(db)
+                db.commit()
+            active = select(F印刷.プリンター).where(F印刷.状態 == 処理中)
+            targets = list(db.scalars(select(F印刷.プリンター).where(F印刷.状態 == 待機, self._print_eligible(),
+                                                              F印刷.プリンター.not_in(active))
+                                      .group_by(F印刷.プリンター)
+                                      .order_by(func.min(F印刷.受付日時), F印刷.プリンター)))
+        ready = None
+        reasons = []
+        for target in targets:
+            if self.stop_event.is_set():
+                break
+            try:
+                if devices.queue_idle(target):
+                    ready = target
+                    break
+                reasons.append(f"{target}: 印刷キューが空くまで待機中です。")
+            except devices.DeviceError as exc:
+                reasons.append(f"{target}: {exc}")
         with self.lock:
-            self.wait_reason = message
+            self.wait_reason = "" if ready or not reasons else reasons[0]
         return ready
 
     def _loop(self):
         while not self.stop_event.is_set():
             try:
-                if not self._printer_ready():
+                target = self._ready_printer() if self.model is F印刷 else None
+                if self.model is F印刷 and target is None:
                     self.stop_event.wait(2)
                     continue
                 with self.lock:
-                    claimed = None if self.stop_event.is_set() else self.claim()
+                    claimed = None if self.stop_event.is_set() else self.claim(target)
                     self.current = claimed
                 if claimed:
                     try:

@@ -4,11 +4,17 @@ import axios from 'axios';
 import apiClient from '../../../api/client';
 import { qConfirm } from '../../../utils/qAlert';
 
-export type 文書分類 = { 文書分類ID: string; 文書分類名: string; 有効: boolean };
+export type 文書分類 = { 文書分類ID: string; 文書分類名: string; 有効: boolean; プリンター: string | null };
 export async function 文書分類操作<T>(操作: '一覧' | '取得' | '登録' | '変更', body: object, signal?: AbortSignal) {
   const { data } = await apiClient.post<{ status: string; message: string; data: T }>(
     '/core/F文書分類/' + 操作, body, { signal });
   if (data.status !== 'OK') throw new Error(data.message || '処理に失敗しました。');
+  return data.data;
+}
+export async function プリンター候補(signal?: AbortSignal) {
+  const { data } = await apiClient.post<{ status: string; message: string; data: string[] }>(
+    '/core/F印刷/プリンター', {}, { signal });
+  if (data.status !== 'OK') throw new Error(data.message || 'Coreホストのプリンターを取得できません。');
   return data.data;
 }
 export const 最大ファイル = 10 * 1024 * 1024;
@@ -17,7 +23,7 @@ export interface 文書項目 {
   文書分類ID: string; 文書日付: string; タイトル: string; 取引先: string; 金額: number | null; 備考: string;
 }
 export interface 文書 extends 文書項目 {
-  文書ID: string; 文書分類名: string; ファイル名: string; バイト数: number; 有効: boolean; 印刷確認日時: string | null; 登録日時: string; 更新日時: string;
+  文書ID: string; 文書分類名: string; 分類プリンター?: string | null; ファイル名: string; バイト数: number; 有効: boolean; 印刷確認日時: string | null; 登録日時: string; 更新日時: string;
 }
 export type 更新情報 = { 件数: number; 最終更新日時: string | null };
 export const 変更あり = (before: 更新情報 | undefined, after: 更新情報) =>

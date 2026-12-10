@@ -43,6 +43,9 @@ try {
     let data = {};
     if (path.endsWith('/現在利用者')) data = user;
     if (path.endsWith('/トークン更新')) data = { access_token: 'training-only' };
+    if (path === '/core/F発行/処理一覧') data = {
+      items: [], total: 0, スレッド: '停止中', 更新情報: { 件数: 0, 最終更新日時: null },
+    };
     if (path.endsWith('/M商品/一覧')) data = { items: products };
     if (path.endsWith('/M取引先/一覧')) data = { items: partners };
     if (path.endsWith('/M税率区分/一覧')) data = { items: taxes };
@@ -85,6 +88,16 @@ try {
     const cell = page.getByRole('cell', { name: '2 : 軽減(食品等)', exact: true });
     await cell.waitFor();
     assert.equal(await cell.locator('input, select, textarea, [contenteditable]').count(), 0);
+    if (kind === '売上') {
+      await page.getByRole('link', { name: 'F発行へ', exact: true }).click();
+      await page.getByRole('heading', { name: /F発行.*一覧/ }).waitFor();
+      const params = new URL(page.url()).searchParams;
+      assert.equal(params.get('URLメニュー'), '/Tトラン');
+      assert.ok(params.get('URL戻り先')?.includes('T商品売上/編集'));
+      await page.locator('.header-actions').getByRole('button', { name: '戻る', exact: true }).click();
+      await cell.waitFor();
+      assert.equal(new URL(page.url()).searchParams.get('売上伝票ID'), 'TAX');
+    }
     const requestsBefore = previewRequests;
     const taxTab = page.getByRole('button', { name: '税額計算', exact: true });
     const summary = page.getByRole('region', { name: '伝票税額' });

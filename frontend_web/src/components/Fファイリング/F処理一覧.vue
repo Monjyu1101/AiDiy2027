@@ -2,21 +2,21 @@
      Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE. -->
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { useRoute } from 'vue-router';
 import apiClient from '../../api/client';
 import { useAuthStore } from '../../stores/auth';
-import { 画面遷移先 } from '../../utils/画面遷移先';
+import F画面見出し from './F画面見出し.vue';
+import { F一覧遷移 } from './F画面遷移';
 import { qConfirm } from '../../utils/qAlert';
-import { ブラウザーでPDFを開く, 印刷済を記録, 変更あり, 文書ダウンロード, 文書エラー, 文書操作 } from './F文書内容/文書API';
+import { ブラウザーでPDFを開く, 印刷済を記録, プリンター候補, 変更あり, 文書ダウンロード, 文書エラー, 文書操作 } from './F文書内容/文書API';
 import type { 文書, 更新情報 } from './F文書内容/文書API';
 
 type Job = { ID: string; 文書ID: string; タイトル: string; 状態: string; エラー: string; 受付日時: string;
   取引先?: string; 伝票ID?: string; プリンター?: string; 部数?: number; OSジョブID?: string; 印刷確認日時?: string | null };
-type Pdf = Pick<文書, '文書ID' | 'タイトル' | '印刷確認日時'>;
+type Pdf = Pick<文書, '文書ID' | 'タイトル' | '印刷確認日時' | '分類プリンター'>;
 const props = defineProps<{ 種別: 'F発行' | 'F印刷' }>();
-const route = useRoute(), router = useRouter(), auth = useAuthStore();
+const route = useRoute(), auth = useAuthStore();
 const 印刷 = computed(() => props.種別 === 'F印刷');
-const メニュー = computed(() => 画面遷移先(router, route.query.URLメニュー) || '/C管理');
 const life = new AbortController();
 const 運転先 = ref<string | null>(null), 待機理由 = ref('');
 const 行 = ref<Job[]>([]), 状態 = ref(''), エラー = ref(''), 通知 = ref('');
@@ -25,7 +25,17 @@ const プリンター一覧 = ref<string[]>([]), 指定 = ref(''), 部数 = ref(
 const プリンター案内 = ref('');
 const PDF一覧 = ref<Pdf[]>([]);
 const 選択原本 = computed(() => PDF一覧.value.find(doc => doc.文書ID === 文書ID.value));
+const 既定印刷先 = computed(() => 運転先.value || 指定.value);
+const 印刷先 = computed(() => 選択原本.value?.分類プリンター || 既定印刷先.value);
 const requestId = ref('');
+const { メニュー, 戻り先, 子画面, saveListSession, resetOrRestoreListSession } = F一覧遷移({
+  getState: () => ({ 利用者ID: auth.user?.利用者ID, ページ: ページ.value, 文書ID: 文書ID.value }),
+  applyState: saved => {
+    if (!auth.user?.利用者ID || auth.user.利用者ID !== saved.利用者ID) return;
+    if (Number.isSafeInteger(saved.ページ) && saved.ページ >= 1 && saved.ページ <= 100_000) ページ.value = saved.ページ;
+    if (typeof saved.文書ID === 'string') 文書ID.value = saved.文書ID;
+  },
+});
 let timer: number | undefined;
 let revision = 0;
 let listBusy = false, checking = false;
@@ -72,7 +82,7 @@ async function 確認() {
         if (印刷.value && selected && v === revision && !life.signal.aborted) {
           const doc = await 文書操作<文書>('取得', { 文書ID: selected }, life.signal);
           const current = PDF一覧.value.find(row => row.文書ID === doc.文書ID);
-          if (current) current.印刷確認日時 = doc.印刷確認日時;
+          if (current) { current.印刷確認日時 = doc.印刷確認日時; current.分類プリンター = doc.分類プリンター; }
         }
       }
     }
@@ -83,7 +93,7 @@ async function 確認() {
 async function 候補更新() {
   try {
     const [printerResult, pdfResult] = await Promise.allSettled([
-      call<string[]>('プリンター', {}, 'F印刷'), call<Pdf[]>('PDF候補', {}, 'F印刷'),
+      プリンター候補(life.signal), call<Pdf[]>('PDF候補', {}, 'F印刷'),
     ]);
     if (!印刷.value || life.signal.aborted) return;
     const printers = printerResult.status === 'fulfilled' ? printerResult.value : [];
@@ -99,7 +109,7 @@ async function 候補更新() {
     }
     if (pdfResult.status === 'rejected') throw pdfResult.reason;
     const docs = pdfResult.value;
-    const key = route.query.文書ID;
+    const key = route.query.文書ID || 文書ID.value;
     if (typeof key === 'string' && /^[0-9a-f]{32}$/.test(key)) {
       if (!docs.some(row => row.文書ID === key)) {
         const row = await 文書操作<文書>('取得', { 文書ID: key }, life.signal);
@@ -162,51 +172,50 @@ function 印刷確認(row: Pick<文書, '文書ID' | 'タイトル'>) {
 
 function 印刷登録() {
   return 操作(async () => {
-    if (!指定.value || !文書ID.value || !Number.isInteger(部数.value) || 部数.value < 1 || 部数.value > 20) {
+    if (!印刷先.value || !文書ID.value || !Number.isInteger(部数.value) || 部数.value < 1 || 部数.value > 20) {
       エラー.value = 'PDFとプリンターを選び、部数を1〜20で指定してください。'; return;
     }
-    const body = { 文書ID: 文書ID.value, プリンター: 指定.value, 部数: 部数.value };
+    const body = { 文書ID: 文書ID.value, プリンター: 既定印刷先.value || null, 確認先: 印刷先.value, 部数: 部数.value };
     const title = PDF一覧.value.find(row => row.文書ID === body.文書ID)?.タイトル;
-    if (!await qConfirm(`「${title}」を「${body.プリンター}」へ ${body.部数} 部、印刷依頼しますか？`)) return;
+    if (!await qConfirm(`「${title}」を「${body.確認先}」へ ${body.部数} 部、印刷依頼しますか？`)) return;
     if (!requestId.value) requestId.value = Array.from(crypto.getRandomValues(new Uint8Array(16)),
       n => n.toString(16).padStart(2, '0')).join('');
     await call('登録', { ...body, 依頼ID: requestId.value });
     requestId.value = '';
-    通知.value = '印刷依頼を登録しました。選んだプリンターのスレッドが稼働中でなければ待機します。';
+    通知.value = '印刷依頼を登録しました。F印刷が停止中、または印刷先が使用中なら待機します。';
     ページ.value = 1; await 更新();
   });
 }
 function 表示日時(date: string) { return new Date(date).toLocaleString('ja-JP'); }
 
-watch([文書ID, 指定, 部数], () => { requestId.value = ''; });
+watch([文書ID, 印刷先, 部数], () => { requestId.value = ''; });
 watch(指定, value => { try { if (value) localStorage.setItem(printerKey.value, value); } catch { /* noop */ } });
 watch(ページ, () => { revision++; void 更新(); });
-watch(() => props.種別, () => {
-  revision++; ページ.value = 1; 行.value = []; 状態.value = ''; 運転先.value = null; 全件.value = 0; 開始済み.value = false;
-  エラー.value = ''; 通知.value = ''; void 更新();
-  if (印刷.value) void 候補更新();
-});
 watch(() => route.query.文書ID, () => { if (印刷.value) void 候補更新(); });
-onMounted(() => { void 更新(); if (印刷.value) void 候補更新(); timer = window.setInterval(() => void 確認(), 15000); });
+onMounted(() => {
+  resetOrRestoreListSession();
+  void 更新();
+  if (印刷.value) void 候補更新();
+  timer = window.setInterval(() => void 確認(), 15000);
+});
 onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); life.abort(); });
 </script>
 
 <template>
-  <div class="page-view">
-    <h2 class="page-title"><span>【 {{ 種別 }} 】一覧</span><span class="header-actions">
-      <RouterLink class="btn btn-secondary" :to="メニュー">メニュー</RouterLink>
-    </span></h2>
+  <div class="page-container">
+    <F画面見出し :title="'【 ' + 種別 + ' 】一覧'" :menu="メニュー" :back="戻り先" :disabled="処理中" />
+    <div class="content editor-content"><section class="section">
     <div class="controls">
       <strong>処理スレッド：{{ 状態 || '確認中' }}</strong>
       <template v-if="印刷">
-        <label>プリンター <select aria-label="プリンター" v-model="指定" class="detail-input" :disabled="処理中">
+        <label>既定プリンター <select aria-label="プリンター" v-model="指定" class="detail-input" :disabled="処理中 || 状態 === '稼働中' || 状態 === '停止処理中'">
           <option value="">選択してください</option><option v-for="name in プリンター一覧" :key="name">{{ name }}</option>
         </select></label>
         <button type="button" class="btn btn-secondary" :disabled="処理中" @click="操作(候補更新)">候補を再取得</button>
       </template>
       <button type="button" class="btn btn-primary" :disabled="!auth.isAdmin || 状態 !== '停止中' || 処理中 || (印刷 && !指定)" @click="制御('開始')">開始</button>
       <button type="button" class="btn btn-danger" :disabled="!auth.isAdmin || 状態 !== '稼働中' || 処理中" @click="制御('停止')">停止</button>
-      <span v-if="印刷 && 運転先">処理先：{{ 運転先 }}</span><span v-if="印刷 && 待機理由">{{ 待機理由 }}</span>
+      <span v-if="印刷 && 運転先">稼働中の既定：{{ 運転先 }}</span><span v-if="印刷 && 待機理由">{{ 待機理由 }}</span>
       <span>停止は処理中の1件が終わってから反映します。<template v-if="!auth.isAdmin"> 開始・停止は管理者が操作します。</template></span>
     </div>
 
@@ -215,9 +224,10 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); life.abor
         <option value="">選択してください</option><option v-for="doc in PDF一覧" :key="doc.文書ID" :value="doc.文書ID">{{ doc.タイトル }}</option>
       </select></label>
       <label>部数 <input v-model.number="部数" class="detail-input copies" type="number" min="1" max="20" step="1" :disabled="処理中" required></label>
-      <button type="submit" class="btn btn-primary" :disabled="処理中 || !文書ID || !指定 || !!選択原本?.印刷確認日時">印刷依頼</button>
+      <button type="submit" class="btn btn-primary" :disabled="処理中 || !文書ID || !印刷先 || !!選択原本?.印刷確認日時">印刷依頼</button>
       <button type="button" class="btn btn-secondary" :disabled="処理中 || !文書ID" @click="手動印刷">ブラウザーで印刷</button>
       <template v-if="選択原本">
+        <span v-if="印刷先">自動印刷先：{{ 印刷先 }}（{{ 選択原本.分類プリンター ? '文書分類' : '既定' }}）</span>
         <span v-if="選択原本.印刷確認日時">印刷済み {{ 表示日時(選択原本.印刷確認日時) }}</span>
         <template v-else><span>印刷未確認</span>
           <button type="button" class="btn btn-secondary" :disabled="処理中" @click="印刷確認(選択原本)">印刷済みを記録</button>
@@ -242,7 +252,7 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); life.abor
           <td>
             <template v-if="row.状態 === '発行済み'">
               <button type="button" class="btn btn-secondary" :disabled="処理中" @click="PDF取得(row)">PDF</button>
-              <RouterLink class="btn btn-secondary" :to="{name:'F印刷一覧', query:{文書ID:row.文書ID}}">印刷へ</RouterLink>
+              <RouterLink class="btn btn-secondary" :to="子画面('F印刷一覧', { 文書ID: row.文書ID })" @click="saveListSession">印刷へ</RouterLink>
             </template>
             <button v-else-if="印刷 && !row.印刷確認日時 && ['スプーラー受付済み', '要確認'].includes(row.状態)"
                     type="button" class="btn btn-secondary" :disabled="処理中" @click="印刷確認(row)">印刷済みを記録</button>
@@ -257,12 +267,12 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); life.abor
       <span>{{ ページ }} / {{ Math.max(1, Math.ceil(全件 / 30)) }} ページ（{{ 全件 }} 件）</span>
       <button type="button" class="btn btn-secondary" :disabled="ページ * 30 >= 全件" @click="ページ++">次へ</button>
     </div>
+    </section></div>
   </div>
 </template>
 
+<style scoped src="../../assets/edit-common.css"></style>
 <style scoped>
-.page-view { padding: 16px; }
-.page-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 10px 0; }
 .detail-input { max-width: min(320px, 65vw); min-height: 32px; padding: 4px 8px; }
 .copies { width: 70px; }
