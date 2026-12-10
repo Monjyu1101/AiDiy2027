@@ -57,7 +57,7 @@ class 日誌Tests(unittest.TestCase):
         self.home = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         self.path = self.home / ".aidiy" / "datas" / "diary_v20261128.db"
         self.business_path = self.home / "core_v20261101.db"
-        self.apps_path = self.home / "apps_v20261206.db"
+        self.apps_path = self.home / "apps_v20261207.db"
         core_engine = create_engine(URL.create("sqlite+pysqlite", database=str(self.business_path)))
         apps_engine = create_engine(URL.create("sqlite+pysqlite", database=str(self.apps_path)))
         stack.callback(core_engine.dispose)
@@ -339,14 +339,17 @@ class 日誌Tests(unittest.TestCase):
                 saved = self.post_apps(root + "/登録", body)
                 self.assertEqual(saved["税額"], {
                     "日付": "2019-10-01", "取引先ID": "LOCAL", "非課税取引先": False,
-                    "伝票税抜金額": "36", "明細標準金額計": "10", "標準税率": "0.1000", "伝票標準税額": "1",
-                    "明細軽減金額計": "7", "軽減税率": "0.0800", "伝票軽減税額": "1",
-                    "非課税金計": "19", "伝票税込金額": "38",
+                    "伝票税抜金額": "36", "伝票税額合計": "2", "伝票税込金額": "38",
+                    "明細": [
+                        {"税率区分ID": 1, "税率区分名": "標準(一般)", "税抜金額": "10", "税率": "0.1000", "税額": "1"},
+                        {"税率区分ID": 2, "税率区分名": "軽減(食品等)", "税抜金額": "7", "税率": "0.0800", "税額": "1"},
+                        {"税率区分ID": 9, "税率区分名": "非課税(国外取引等)", "税抜金額": "19", "税率": "0.0000", "税額": "0"},
+                    ],
                 })
                 change = root + "/変更?" + key + "=TAX"
                 old_rates = self.post_apps(change, {kind + "日": "2019-09-30"})["税額"]
-                self.assertEqual((old_rates["日付"], old_rates["標準税率"], old_rates["軽減税率"]),
-                                 ("2019-09-30", "0.0800", "0.0800"))
+                self.assertEqual((old_rates["日付"], [r["税率"] for r in old_rates["明細"]]),
+                                 ("2019-09-30", ["0.0800", "0.0800", "0.0000"]))
                 before = self.post_apps(root + "/取得", {key: "TAX"})
                 for update in ({"取引先ID": "UNKNOWN"}, {kind + "日": "1989-03-31"}, {kind + "日": "2026-02-30"}):
                     response = self.client.post("/apps/" + change, json=update,
@@ -356,20 +359,23 @@ class 日誌Tests(unittest.TestCase):
 
                 適用先, 反対側 = ("EX-S", "EX-P") if kind == "売上" else ("EX-P", "EX-S")
                 opposite = self.post_apps(change, {"取引先ID": 反対側, "非課税取引先": True})["税額"]
-                self.assertEqual((opposite["非課税取引先"], opposite["非課税金計"], opposite["伝票税込金額"]),
+                self.assertEqual((opposite["非課税取引先"], opposite["明細"][-1]["税抜金額"], opposite["伝票税込金額"]),
                                  (False, "19", "38"))
                 exempt = self.post_apps(change, {"取引先ID": 適用先, "非課税取引先": False})
                 self.assertEqual((exempt["取引先ID"], exempt["非課税取引先"]), (適用先, True))
                 self.assertEqual([row["税率区分ID"] for row in exempt["明細一覧"]], [1, 1, 2, 9])
                 self.assertEqual(exempt["税額"], {
                     "日付": "2019-09-30", "取引先ID": 適用先, "非課税取引先": True,
-                    "伝票税抜金額": "36", "明細標準金額計": "0", "標準税率": "0.0000", "伝票標準税額": "0",
-                    "明細軽減金額計": "0", "軽減税率": "0.0000", "伝票軽減税額": "0",
-                    "非課税金計": "36", "伝票税込金額": "36",
+                    "伝票税抜金額": "36", "伝票税額合計": "0", "伝票税込金額": "36",
+                    "明細": [{"税率区分ID": 9, "税率区分名": "非課税(国外取引等)", "税抜金額": "36", "税率": "0.0000", "税額": "0"}],
                 })
                 with closing(sqlite3.connect(self.apps_path)) as db:
-                    self.assertEqual(db.execute(f"SELECT {key}, 日付, 取引先ID, 非課税取引先, 非課税金計, 伝票税込金額 "
-                                                f"FROM {root}_税額").fetchall(), [("TAX", "2019-09-30", 適用先, 1, 36, 36)])
+                    self.assertEqual(db.execute(f"SELECT {key}, 税率区分ID, 税抜金額, 税額 "
+                                                f"FROM {root}_税額").fetchall(), [("TAX", 9, 36, 0)])
+                    pk = {row[1] for row in db.execute(f"PRAGMA table_info({root}_税額)") if row[5]}
+                    self.assertEqual(pk, {key, "税率区分ID"})
+                    self.assertEqual(db.execute(f"SELECT 合計金額, 伝票税額合計, 伝票税込金額 FROM {root} WHERE 明細SEQ=0").fetchone(),
+                                     (36, 0, 36))
                     cols = [row[1] for row in db.execute(f"PRAGMA table_info({root})")]
                     self.assertEqual(cols[cols.index("取引先ID") + 1], "非課税取引先")
                     self.assertEqual(db.execute(f"SELECT 取引先ID, 非課税取引先 FROM {root} WHERE 明細SEQ=0").fetchone(),
@@ -387,9 +393,45 @@ class 日誌Tests(unittest.TestCase):
                 self.assertIs(compared["非課税取引先"], True)
                 self.post_apps("M取引先/変更", {"取引先ID": 適用先, オプション: True})
                 taxable = self.post_apps(change, {"取引先ID": None, "明細一覧": lines[:1]})["税額"]
-                self.assertEqual((taxable["取引先ID"], taxable["非課税取引先"], taxable["非課税金計"]), (None, False, "0"))
+                self.assertEqual((taxable["取引先ID"], taxable["非課税取引先"], [r["税率区分ID"] for r in taxable["明細"]]),
+                                 (None, False, [1]))
                 half_up = self.post_apps(change, {kind + "日": "2019-10-01"})["税額"]
-                self.assertEqual((half_up["伝票標準税額"], half_up["伝票税込金額"]), ("1", "6"))
+                self.assertEqual((half_up["伝票税額合計"], half_up["伝票税込金額"]), ("1", "6"))
+
+    def test_追加税率区分を売上仕入で同じ明細として保存する(self):
+        with database.SessionLocal.begin() as db:
+            db.get(C利用者, "one").権限ID = "1"
+        self.post_apps("M税率区分/登録", {"税率区分ID": 12, "税率区分名": "追加区分"})
+        self.post_apps("M商品/登録", {"商品ID": "EXTRA", "商品名": "追加区分商品", "単位": "個",
+                                    "商品分類ID": "TEST", "税率区分ID": 12})
+        for kind in ("売上", "仕入"):
+            root = "T商品" + kind
+            req = {kind + "日": "2026-12-10", "明細一覧": [
+                {"明細SEQ": seq, "商品ID": "EXTRA", kind + "数量": 1, "金額": "5"}
+                for seq in (1, 2)
+            ]}
+            response = self.client.post(f"/apps/{root}/税額計算", json=req,
+                                        headers={"Authorization": "Bearer " + self.tokens["one"]})
+            self.assertEqual(response.json()["error"]["code"], "VALIDATION_ERROR")
+            self.assertIn("12", response.json()["message"])
+        rates = [{"税率区分ID": i, "税率": rate} for i, rate in [(1, "0.1"), (2, "0.08"), (9, "0"), (12, "0.12")]]
+        self.post_apps("M税率設定/登録", {"税率適用日付": "2026-12-08", "明細": rates})
+        # 後発の設定に含まれない追加区分も、対象区分自身の適用日で解決する。
+        self.post_apps("M税率設定/登録", {"税率適用日付": "2026-12-09", "明細": rates[:3]})
+        for kind in ("売上", "仕入"):
+            root, key = "T商品" + kind, kind + "伝票ID"
+            body = {kind + "日": "2026-12-10", "明細一覧": [
+                {"明細SEQ": seq, "商品ID": "EXTRA", kind + "数量": 1, "金額": "5"}
+                for seq in (1, 2)
+            ]}
+            expected = self.post_apps(root + "/税額計算", body)
+            row, = expected["明細"]
+            self.assertEqual(row, {"税率区分ID": 12, "税率区分名": "追加区分",
+                                   "税率": "0.1200", "税抜金額": "10", "税額": "1"})
+            self.assertEqual(expected["伝票税込金額"], "11")
+            saved = self.post_apps(root + "/登録", {**body, key: "EX-12"})
+            self.assertEqual(saved["税額"], expected)
+            self.assertEqual(self.post_apps(root + "/取得", {key: "EX-12"})["税額"], expected)
 
     def test_税額計算は登録変更と一致し採番や伝票保存をしない(self):
         from core_crud.C採番 import init_C採番_data
@@ -420,7 +462,7 @@ class 日誌Tests(unittest.TestCase):
                 {"明細SEQ": 1, "元明細SEQ": 1, "商品ID": "PRV", kind + "数量": 2, "金額": "50"},
             ]}
             estimate = self.post_apps(root + "/税額計算", {**edited, key: invoice_id})
-            self.assertEqual((estimate["明細標準金額計"], estimate["伝票税込金額"]), ("50", "54"))
+            self.assertEqual((estimate["明細"][0]["税抜金額"], estimate["伝票税込金額"]), ("50", "54"))
             self.assertEqual(self.post_apps(root + "/取得", {key: invoice_id})["税額"], preview)
             updated = self.post_apps(root + "/変更?" + key + "=" + invoice_id, edited)
             self.assertEqual(estimate, updated["税額"])

@@ -13,7 +13,7 @@ from apps_schema.伝票金額 import 最小単位, 単価文字列, 円金額, �
 from apps_schema.M商品 import 最大整数
 from typing import Optional, Dict
 import apps_models as models, apps_schema as schemas
-from apps_crud.伝票税額 import 税額を確定, 税額を返す
+from apps_crud.伝票税額 import 税額を確定, 税額を返す, 税額明細を保存, 保存済み税額を返す
 from apps_crud.utils import create_audit_fields, update_audit_fields
 from apps_crud.seed_data import INITIAL_PRODUCT_IDS
 from log_config import get_logger
@@ -116,7 +116,7 @@ def build_T商品仕入_data(db: Session, 行一覧):
         "仕入商品件数": len(明細一覧),
         "合計仕入数量": sum(item["仕入数量"] for item in 明細一覧),
         "合計金額": str(見出し.合計金額),
-        "税額": 税額を返す(db.get(models.T商品仕入_税額, 見出し.仕入伝票ID)),
+        "税額": 保存済み税額を返す(db, models.T商品仕入_税額, "仕入伝票ID", 見出し.仕入伝票ID, 見出し.仕入日, 見出し),
         "明細一覧": 明細一覧,
         "登録日時": 見出し.登録日時,
         "登録利用者ID": 見出し.登録利用者ID,
@@ -182,7 +182,9 @@ def _create_行一覧(
     db.add(models.T商品仕入(
         仕入伝票ID=仕入伝票ID,
         明細SEQ=0,
-        合計金額=sum(明細["金額"] for 明細 in 明細一覧),
+        合計金額=税額項目["伝票税抜金額"],
+        伝票税額合計=税額項目["伝票税額合計"],
+        伝票税込金額=税額項目["伝票税込金額"],
         仕入日=仕入日,
         取引先ID=税額項目["取引先ID"],
         非課税取引先=税額項目["非課税取引先"],
@@ -209,13 +211,13 @@ def 計算_T商品仕入税額(db: Session, request: schemas.T商品仕入Create
     既存一覧 = get_T商品仕入(db, 伝票ID) if 伝票ID else ()
     if 伝票ID and not 既存一覧:
         raise ValueError("指定された仕入伝票が見つかりません。")
-    既存税額 = db.get(models.T商品仕入_税額, 伝票ID) if 伝票ID else None
+    既存見出し = next((row for row in 既存一覧 if row.明細SEQ == 0), None)
     取引先ID = request.取引先ID
-    if 既存税額 is not None and "取引先ID" not in request.model_fields_set:
-        取引先ID = 既存税額.取引先ID
+    if 既存見出し is not None and "取引先ID" not in request.model_fields_set:
+        取引先ID = 既存見出し.取引先ID
     確定明細 = _確定明細(db, request.明細一覧, 既存一覧)
     区分金額一覧 = ((明細["税率区分ID"], 明細["金額"]) for 明細 in 確定明細)
-    return 税額を返す(税額を確定(db, request.仕入日, 取引先ID, 区分金額一覧, 既存税額, 種別="仕入"))
+    return 税額を返す(db, 税額を確定(db, request.仕入日, 取引先ID, 区分金額一覧, 既存見出し, 種別="仕入"))
 
 
 def create_T商品仕入(db: Session, 商品仕入: schemas.T商品仕入Create, 認証情報: Optional[Dict] = None):
@@ -237,7 +239,7 @@ def create_T商品仕入(db: Session, 商品仕入: schemas.T商品仕入Create,
         audit,
         税額,
     )
-    db.add(models.T商品仕入_税額(仕入伝票ID=商品仕入.仕入伝票ID, **税額))
+    税額明細を保存(db, models.T商品仕入_税額, "仕入伝票ID", 商品仕入.仕入伝票ID, 税額)
     db.commit()
     return get_T商品仕入(db, 商品仕入.仕入伝票ID)
 
@@ -276,15 +278,15 @@ def update_T商品仕入(db: Session, 仕入伝票ID: str, 商品仕入: schemas
     }
 
     確定明細 = _確定明細(db, 明細一覧, 既存一覧)
-    既存税額 = db.get(models.T商品仕入_税額, 仕入伝票ID)
-    取引先ID = 商品仕入.取引先ID if "取引先ID" in 商品仕入.model_fields_set else 既存税額.取引先ID
+    既存見出し = 見出し
+    取引先ID = 商品仕入.取引先ID if "取引先ID" in 商品仕入.model_fields_set else 既存見出し.取引先ID
     税額 = 税額を確定(db, 仕入日, 取引先ID,
-                  ((明細["税率区分ID"], 明細["金額"]) for 明細 in 確定明細), 既存税額, 種別="仕入")
+                  ((明細["税率区分ID"], 明細["金額"]) for 明細 in 確定明細), 既存見出し, 種別="仕入")
     db.query(models.T商品仕入).filter(models.T商品仕入.仕入伝票ID == 仕入伝票ID).delete(synchronize_session=False)
     db.flush()
     db.expunge_all()
     _create_行一覧(db, 仕入伝票ID, 仕入日, 仕入備考, 有効, 確定明細, 監査項目, 税額)
-    db.merge(models.T商品仕入_税額(仕入伝票ID=仕入伝票ID, **税額))
+    税額明細を保存(db, models.T商品仕入_税額, "仕入伝票ID", 仕入伝票ID, 税額, 更新=True)
     db.commit()
     return get_T商品仕入(db, 仕入伝票ID)
 
@@ -340,7 +342,7 @@ def init_T商品仕入_data(db: Session, 認証情報: Optional[Dict] = None):
         税額 = 税額を確定(db, 仕入日.isoformat(), None,
                       ((明細["税率区分ID"], 明細["金額"]) for 明細 in 確定明細), 種別="仕入")
         _create_行一覧(db, 伝票番号, 仕入日.isoformat(), 備考, True, 確定明細, audit, 税額)
-        db.add(models.T商品仕入_税額(仕入伝票ID=伝票番号, **税額))
+        税額明細を保存(db, models.T商品仕入_税額, "仕入伝票ID", 伝票番号, 税額)
 
     db.commit()
     logger.info("Initialized T商品仕入 with detail rows")

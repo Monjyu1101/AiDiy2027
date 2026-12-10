@@ -22,7 +22,7 @@
 - AIDE / HUB / Term / Browser / Navi / Code / Live / Task / Team / CPU の共通 Vue 画面は `frontend_aide/src/`、Git パネルは `frontend_aide/aidiy_git/`
 - Diag は `frontend_diag`。環境診断に加え、設定・導入操作とサービス起動管理を提供する
 - DB は **SQLite**
-  - `~/.aidiy/datas/`（`core_v20261101.db`、`apps_v20261206.db`、`diary_v20261128.db`）
+  - `~/.aidiy/datas/`（`core_v20261101.db`、`apps_v20261207.db`、`diary_v20261128.db`）
 - スキーマ変更は **Alembic なし**
   - モデル更新
   - 現行スキーマでの新規作成が前提。旧テーブル・旧カラムの自動移行は行わない

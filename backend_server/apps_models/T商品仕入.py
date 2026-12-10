@@ -35,6 +35,8 @@ class T商品仕入(Base):
     金額 = Column(BigInteger)  # 円単位の整数。ヘッダは NULL。
     税率区分ID = Column(Integer, ForeignKey("M税率区分.税率区分ID"))  # 明細への転写。ヘッダは NULL。
     合計金額 = Column(BigInteger)  # 円単位の整数。ヘッダ行だけに保存する。明細は NULL。
+    伝票税額合計 = Column(BigInteger)  # ヘッダのみ
+    伝票税込金額 = Column(BigInteger)  # ヘッダのみ
     仕入備考 = Column(Text)
     有効 = Column(Boolean, nullable=False, default=True)
     登録日時 = Column(Text, nullable=False)

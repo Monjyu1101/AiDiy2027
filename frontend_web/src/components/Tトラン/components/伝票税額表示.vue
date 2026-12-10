@@ -27,9 +27,13 @@ const 税率表示 = (value: string) => 税率書式.format(Number(value));
       <tbody>
         <tr class="tax-breakdown-title"><th colspan="4" scope="rowgroup">税の内訳</th></tr>
         <tr><th scope="col">税率区分</th><th scope="col">金額計（円）</th><th scope="col">税率</th><th scope="col">税額（円）</th></tr>
-        <tr><th scope="row">標準</th><td>{{ 金額表示(summary.明細標準金額計) }}</td><td>{{ 税率表示(summary.標準税率) }}</td><td>{{ 金額表示(summary.伝票標準税額) }}</td></tr>
-        <tr><th scope="row">軽減</th><td>{{ 金額表示(summary.明細軽減金額計) }}</td><td>{{ 税率表示(summary.軽減税率) }}</td><td>{{ 金額表示(summary.伝票軽減税額) }}</td></tr>
-        <tr><th scope="row">非課税</th><td>{{ 金額表示(summary.非課税金計) }}</td><td></td><td></td></tr>
+        <tr v-for="row in summary.明細" :key="row.税率区分ID">
+          <th scope="row">{{ row.税率区分名 }}</th>
+          <td>{{ 金額表示(row.税抜金額) }}</td>
+          <td>{{ 税率表示(row.税率) }}</td>
+          <td>{{ 金額表示(row.税額) }}</td>
+        </tr>
+        <tr v-if="summary.明細.length === 0"><td colspan="4">税の内訳はありません。</td></tr>
       </tbody>
       <tfoot>
         <tr class="tax-total tax-gross"><th scope="row" colspan="3">伝票税込金額</th><td>{{ 金額表示(summary.伝票税込金額) }}</td></tr>

@@ -197,14 +197,15 @@ export interface 伝票税額 {
   取引先ID: string | null
   非課税取引先: boolean
   伝票税抜金額: string
-  明細標準金額計: string
-  標準税率: string
-  伝票標準税額: string
-  明細軽減金額計: string
-  軽減税率: string
-  伝票軽減税額: string
-  非課税金計: string
+  伝票税額合計: string
   伝票税込金額: string
+  明細: {
+    税率区分ID: number
+    税率区分名: string
+    税率: string
+    税抜金額: string
+    税額: string
+  }[]
 }
 
 /**
