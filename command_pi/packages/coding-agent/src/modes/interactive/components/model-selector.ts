@@ -8,6 +8,7 @@ import {
 	Input,
 	Spacer,
 	Text,
+	TruncatedText,
 	type TUI,
 } from "@earendil-works/pi-tui";
 import { sortAidiyModels } from "../../../core/aidiy-model-order.ts";
@@ -325,11 +326,11 @@ export class ModelSelectorComponent extends Container implements Focusable {
 			const currentMarker = isCurrent ? theme.fg("accent", "✓ ") : "  ";
 			const modelLabel = `${item.provider}/${item.id}`;
 			const modelText = isSelected ? theme.fg("accent", modelLabel) : modelLabel;
-			const name = getDistinctModelName({ id: item.id, name: item.model.name });
+			const name = getDistinctModelName(item.model);
 			const nameText = name ? theme.fg("muted", ` (${name})`) : "";
 			const line = `${cursor}${currentMarker}${modelText}${nameText}${defaultBadge}`;
 
-			this.listContainer.addChild(new Text(line, 0, 0));
+			this.listContainer.addChild(new TruncatedText(line.replace(/[\r\n]+/g, " "), 0, 0));
 		}
 
 		// Add scroll indicator if needed
@@ -347,10 +348,6 @@ export class ModelSelectorComponent extends Container implements Focusable {
 			}
 		} else if (this.filteredModels.length === 0) {
 			this.listContainer.addChild(new Text(theme.fg("muted", "  No matching models"), 0, 0));
-		} else {
-			const selected = this.filteredModels[this.selectedIndex];
-			this.listContainer.addChild(new Spacer(1));
-			this.listContainer.addChild(new Text(theme.fg("muted", `  Model Name: ${selected.model.name}`), 0, 0));
 		}
 		if (this.refreshStatusMessage) {
 			this.listContainer.addChild(new Spacer(1));

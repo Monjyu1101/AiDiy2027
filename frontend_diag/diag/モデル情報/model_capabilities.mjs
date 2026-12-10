@@ -4,6 +4,10 @@
 // See LICENSE for full terms. Thank you for keeping the rules.
 // https://github.com/monjyu1101/AiDiy2027
 
+import {readFileSync} from 'node:fs';
+
+// CLI-specific levels are also checked by the shared Python delegation entry point.
+const cliCatalog = JSON.parse(readFileSync(new URL('../../../scripts/cli-effort-catalog.json', import.meta.url), 'utf8'));
 // These are capabilities, not availability. Only annotate existing catalog IDs.
 // https://developers.openai.com/api/docs/models
 // https://platform.claude.com/docs/en/build-with-claude/effort
@@ -49,6 +53,9 @@ function positiveTokens(value) {
   return Number.isSafeInteger(count) && count > 0 ? count : undefined;
 }
 export function modelCapability(provider, id, detail) {
+  const cliLevels = Object.hasOwn(cliCatalog, provider) && Object.hasOwn(cliCatalog[provider], id)
+    ? cliCatalog[provider][id] : null;
+  if (cliLevels) return {effort_list: [...cliLevels]};
   const route = provider === 'freeai_chat' ? 'gemini_chat' : provider;
   const dynamicRoute = ['openrt_chat', 'openrt_free', 'grok_oauth'].includes(route);
   if ((!catalog.has(route) && !dynamicRoute) || ['auto', 'same', 'openrouter/auto', 'openrouter/free'].includes(id)) return {};

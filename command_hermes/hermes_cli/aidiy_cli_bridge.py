@@ -13,7 +13,7 @@ PROVIDERS = {"claude-code": "claude_cli", "antigravity-cli": "antigravity_cli", 
              "opencode": "opencode_cli", "grok-cli": "grok_cli", "muse-cli": "muse_cli"}
 
 
-def run_cli(root, provider, model, prompt, project, mode, progress):
+def run_cli(root, provider, model, prompt, project, mode, progress, *, effort=None):
     from hermes_cli.aidiy_security import protect
 
     prompt = protect(prompt, project)
@@ -25,6 +25,8 @@ def run_cli(root, provider, model, prompt, project, mode, progress):
         raise ValueError("外部 CLI 委譲に必要な Python 環境がありません。")
     request = {"provider": PROVIDERS[provider], "model": model or "same",
                "project": project, "prompt": prompt, "mode": mode}
+    if effort is not None:
+        request["effort"] = effort
     payload = json.dumps(request, ensure_ascii=False).encode("utf-8")
     if len(payload) > 16 * 1024 * 1024:
         raise ValueError("外部 CLI に渡す会話が大きすぎます。")

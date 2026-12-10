@@ -22,9 +22,15 @@ const splitModelLabel = (value: string): string[] =>
  * restate the ID with different casing, separators, or a dropped namespace/version suffix
  * ("Claude Sonnet 4.5 (EU)" for "eu.anthropic.claude-sonnet-4-5-20250929-v1:0") return undefined.
  */
-export function getDistinctModelName(item: { id: string; name?: string }): string | undefined {
+export function getDistinctModelName(item: { id: string; provider?: string; name?: string }): string | undefined {
 	const name = item.name?.trim();
 	if (!name) return undefined;
+	const key = (value: string) => value.trim().toLowerCase();
+	const repeatsModel = (value: string) =>
+		key(value) === key(item.id) || (item.provider !== undefined && key(value) === key(`${item.provider}/${item.id}`));
+	if (repeatsModel(name)) return undefined;
+	const datedLabel = /^(yyyy\/mm\/dd|\d{4}\/\d{2}\/\d{2})\s*[-–—]\s*([\s\S]+)$/i.exec(name);
+	if (datedLabel && repeatsModel(datedLabel[2]!)) return datedLabel[1];
 	const idWords = splitModelLabel(item.id);
 	const idTokens = new Set(idWords);
 	const compactId = idWords.join("");

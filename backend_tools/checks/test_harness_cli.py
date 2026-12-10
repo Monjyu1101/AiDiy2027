@@ -56,6 +56,28 @@ class HarnessTest(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(events[0], {"type": "result", "ok": True, "text": "fixture answer"})
                     self.assertEqual(events[1]["text"], "progress")
 
+    async def test_explicit_effort_is_forwarded_without_enabling_any_permissions(self):
+        code = SimpleNamespace(実行=AsyncMock(return_value="fixture"))
+        factory = Mock(return_value=code)
+        modules = {
+            "AIコア": ModuleType("AIコア"),
+            "AIコア.AIコード_cli": SimpleNamespace(CodeAI=factory),
+            "AIコア.AI実行オプション": options,
+            "AIコア.AI応答": SimpleNamespace(エラー応答判定=lambda _: False),
+        }
+        req = {"provider": "grok_cli", "model": "grok-4.7", "project": str(ROOT),
+               "prompt": "fixture", "mode": "normal"}
+        with patch.dict(sys.modules, modules), patch.object(adapter, "OUTPUT", io.StringIO()):
+            await adapter.run({**req, "effort": "xhigh"})
+        params = factory.call_args.kwargs
+        self.assertEqual(params["AI_MODEL"], "grok-4.7,xhigh")
+        self.assertEqual(params["code_permissions"], "none")
+        self.assertFalse(params["実行オプション"].CLIエフォート既定補完)
+        for invalid in ({"effort": "max"}, {"effort": ["high"]}, {"model": "same", "effort": "high"},
+                        {"model": "grok-4.7,high"}, {"provider": "opencode_cli", "effort": "high"}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                await adapter.run({**req, **invalid})
+
     async def test_retired_chat_payloads_fail_before_delegation(self):
         request = {"provider": "codex_cli", "model": "same", "project": str(ROOT),
                    "prompt": "old payload", "mode": "yolo"}

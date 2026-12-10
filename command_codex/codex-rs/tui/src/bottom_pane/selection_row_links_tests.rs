@@ -89,3 +89,20 @@ fn choice_labels_and_descriptions_keep_complete_url_destinations() {
     }
     insta::assert_snapshot!("choice_wrapped_urls", snapshots.join("\n\n"));
 }
+
+
+#[test]
+fn single_line_layout_clips_long_model_descriptions_without_consuming_extra_rows() {
+    let row = GenericDisplayRow {
+        name: "openai_oauth/gpt-6.2-sol".into(),
+        description: Some("2026/12/10 - 日本語の長いモデル説明".into()),
+        ..Default::default()
+    };
+    let single_line = wrap_row_lines(&row, 26, 42, SelectionDescriptionLayout::SingleLine);
+    assert_eq!(single_line.len(), 1);
+    let display = single_line[0].line.to_string();
+    assert!(display.starts_with(&row.name));
+    assert!(display.contains("2026/12/10"));
+    assert!(display.ends_with("…"));
+    assert!(wrap_row_lines(&row, 26, 42, SelectionDescriptionLayout::Columns).len() > 1);
+}

@@ -12,6 +12,7 @@ use crate::width::display_width;
 pub(crate) enum SelectionDescriptionLayout {
     #[default]
     Columns,
+    SingleLine,
     HideWhenNarrow {
         min_description_width: u16,
     },
@@ -23,7 +24,7 @@ pub(crate) enum SelectionDescriptionLayout {
 impl SelectionDescriptionLayout {
     fn is_narrow(self, width: u16, desc_col: usize) -> bool {
         let min_description_width = match self {
-            Self::Columns => return false,
+            Self::Columns | Self::SingleLine => return false,
             Self::HideWhenNarrow {
                 min_description_width,
             }

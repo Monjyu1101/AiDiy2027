@@ -5,6 +5,9 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {hermesModelsInfo} from '../../frontend_diag/diag/モデル情報/hermes_info.mjs';
+import {piModelsInfo} from '../../frontend_diag/diag/モデル情報/pi_info.mjs';
+import {codexModelsInfo} from '../../frontend_diag/diag/モデル情報/codex_info.mjs';
 import {withModelEfforts} from '../aidiy-model-catalog.mjs';
 
 test('engine-specific catalogs retain dynamic capabilities, windows and explicit unsupported efforts',()=>{
@@ -21,4 +24,28 @@ test('engine-specific catalogs retain dynamic capabilities, windows and explicit
   assert.deepEqual(withModelEfforts('aidiy_codex',[{id:'openai_chat/gpt-6.2-sol'}],dir)[0].effort_list,[]);
   assert.deepEqual(withModelEfforts('aidiy_hermes',[{id:'same'}],dir),[{id:'same'}]);
  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+
+test('external CLI capabilities are exact and survive all three Diag model catalog formats', () => {
+ const cfg = {codeModels: {
+  grok_cli: {models: {same: 'same', 'grok-4.7': 'Grok', unknown: 'Unknown'}},
+  copilot_cli: {models: {'gemini-3.8-flash': 'Flash', 'gpt-6.2-sol': 'Sol'}},
+  claude_cli: {models: {'claude-opus-4-6': 'Opus', 'claude-haiku-4-5': 'Haiku'}},
+  agy_cli: {models: {'gemini-4-neon': 'Neon', 'gemini-4-neon-xhigh': 'Pinned Neon'}},
+  opencode_cli: {models: {'gpt-6.2-sol': 'Sol', 'openai/gpt-6.1-sol': 'Verified variant'}},
+ }};
+ for (const write of [hermesModelsInfo, piModelsInfo, codexModelsInfo]) {
+  const info = write(cfg);
+  const row = (provider, id) => info[provider].model_info?.[id] ?? info[provider].models[id];
+  assert.deepEqual(row('grok_cli', 'grok-4.7').effort_list, ['high','xhigh']);
+  assert.ok(row('copilot_cli', 'gpt-6.2-sol').effort_list.includes('high'));
+  assert.deepEqual(row('claude_cli', 'claude-opus-4-6').effort_list, ['low','medium','high','max']);
+  assert.ok(row('agy_cli', 'gemini-4-neon').effort_list.includes('xhigh'));
+  assert.deepEqual(row('opencode_cli','openai/gpt-6.1-sol').effort_list, ['high']);
+  for (const [provider, id] of [['grok_cli','same'], ['grok_cli','unknown'], ['copilot_cli','gemini-3.8-flash'],
+   ['claude_cli','claude-haiku-4-5'], ['agy_cli','gemini-4-neon-xhigh'], ['opencode_cli','gpt-6.2-sol']]) {
+   assert.equal(row(provider,id)?.effort_list, undefined, `${provider}/${id}`);
+  }
+ }
 });

@@ -7,10 +7,10 @@ initTheme('dark');
 const model = (provider, id) => ({ provider, id, name: id });
 const models = [model('openai_oauth', 'z'), model('freeai', 'z'), model('openai_oauth', 'gpt-6.2-sol'), model('freeai', 'a')];
 const keys = items => items.map(item => `${item.provider}/${item.id}`);
-function selector(scoped = []) {
+function selector(scoped = [], inventory = models) {
  const runtime = {
-  getAvailableSnapshot: () => models,
-  getModel: (provider, id) => models.find(m => m.provider === provider && m.id === id),
+  getAvailableSnapshot: () => inventory,
+  getModel: (provider, id) => inventory.find(m => m.provider === provider && m.id === id),
   refresh: async () => ({ errors: new Map(), aborted: false }),
   getError: () => undefined,
  };
@@ -39,5 +39,22 @@ test('scoped list uses same order; switching, filtering and refresh keep model i
   await new Promise(resolve => setImmediate(resolve));
   await component.refreshModels();
   assert.deepEqual(keys(component.filteredModels), expected);
+ } finally { component.dispose(); }
+});
+
+test('duplicate dated labels keep only the date and long labels never add a model row', () => {
+ const inventory = [
+  { ...model('openai_oauth', 'gpt'), name: '2026/12/10 - openai_oauth/gpt' },
+  { ...model('openai_oauth', 'sol'), name: '日本語のモデル説明。第二行にもとても長い説明があります。\nMore details.' },
+  { ...model('openai_oauth', 'astra'), name: 'openai_oauth/astra' },
+ ];
+ const component = selector([], inventory);
+ try {
+  const rows = component.render(37).map(line => line.replace(/\x1b\[[0-9;]*m/g, ''));
+  assert.equal(rows.filter(line => line.includes('openai_oauth/')).length, 3);
+  assert.match(rows.find(line => line.includes('openai_oauth/gpt')), /openai_oauth\/gpt\s+\(2026\/12\/10/);
+  assert.equal(rows.filter(line => line.includes('openai_oauth/astra')).length, 1);
+  assert.ok(rows.every(line => !line.includes('More details.')));
+  assert.ok(rows.every(line => !line.includes('Model Name:')));
  } finally { component.dispose(); }
 });

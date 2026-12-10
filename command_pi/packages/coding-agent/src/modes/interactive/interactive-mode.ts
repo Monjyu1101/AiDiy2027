@@ -5349,6 +5349,7 @@ export class InteractiveMode {
 	}
 
 	private showThinkingSelector(): void {
+		const cliEffort = this.session.model?.api === `aidiy-${this.session.model?.provider}`;
 		this.showSelector((done) => {
 			const selectLevel = (level: ThinkingLevel, persist: boolean) => {
 				this.selectThinkingLevel(level, persist);
@@ -5362,8 +5363,9 @@ export class InteractiveMode {
 					done();
 					this.ui.requestRender();
 				},
-				(level) => selectLevel(level, true),
-				this.settingsManager.getDefaultThinkingLevel() ?? DEFAULT_THINKING_LEVEL,
+				cliEffort ? undefined : (level) => selectLevel(level, true),
+				cliEffort ? undefined : this.settingsManager.getDefaultThinkingLevel() ?? DEFAULT_THINKING_LEVEL,
+				cliEffort,
 			);
 			return { component: selector, focus: selector };
 		});
@@ -5528,6 +5530,7 @@ export class InteractiveMode {
 					done();
 					this.showStatus(persist ? `Default model: ${formatModelForFooter(model)}` : `Model: ${formatModelForFooter(model)}`);
 					void this.maybeWarnAboutAnthropicSubscriptionAuth(model);
+					if (model.api === `aidiy-${model.provider}` && model.reasoning) this.showThinkingSelector();
 				} catch (error) {
 					done();
 					this.showError(error instanceof Error ? error.message : String(error));

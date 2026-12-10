@@ -165,6 +165,23 @@ pub(super) fn wrap_row_lines(
     width: u16,
     description_layout: SelectionDescriptionLayout,
 ) -> Vec<HyperlinkLine> {
+    if description_layout == SelectionDescriptionLayout::SingleLine {
+        let line = build_full_line(row, desc_col, width, description_layout);
+        let mut full_line = full_hyperlink_row(row, line);
+        let width = usize::from(width);
+        let clipped = crate::line_truncation::line_width(&full_line.line) > width;
+        full_line.line = crate::line_truncation::truncate_line_with_ellipsis_if_overflow(
+            full_line.line,
+            width,
+        );
+        let visible_width =
+            crate::line_truncation::line_width(&full_line.line).saturating_sub(usize::from(clipped));
+        full_line.hyperlinks.retain_mut(|link| {
+            link.columns.end = link.columns.end.min(visible_width);
+            !link.columns.is_empty()
+        });
+        return vec![full_line];
+    }
     if !row.wrapped_name.is_empty() {
         return row.wrapped_name.clone();
     }

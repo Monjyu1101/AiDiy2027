@@ -3100,6 +3100,7 @@ impl ModelClientSession {
         model: &str,
         turn: &TurnContext,
         cwd: &std::path::Path,
+        effort: Option<ReasoningEffortConfig>,
         session_telemetry: &SessionTelemetry,
         responses_metadata: &CodexResponsesMetadata,
         inference_trace: &InferenceTraceContext,
@@ -3125,8 +3126,14 @@ impl ModelClientSession {
         );
         let trace = inference_trace.start_attempt();
         let stream = crate::aidiy_cli::stream(
-            prompt, model, cwd, &turn.permission_profile(), turn.approval_policy(),
-        ).await?;
+            prompt,
+            model,
+            cwd,
+            &turn.permission_profile(),
+            turn.approval_policy(),
+            effort,
+        )
+        .await?;
         Ok(OpenedModelResponse {
             stream, telemetry: session_telemetry.clone(), trace,
             client: Arc::clone(&self.client.state), interceptors, continuation: None,

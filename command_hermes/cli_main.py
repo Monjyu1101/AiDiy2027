@@ -12529,7 +12529,8 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
         try:
             final = run_cli(_PROJECT_ROOT.parent, cli_slug, getattr(self, "model", None),
                             prompt, os.getcwd(), mode,
-                            lambda text: _cprint(text))
+                            lambda text: _cprint(text),
+                            effort=getattr(self, "_aidiy_cli_effort", None))
             self._aidiy_cli_last_exit_code = 0
         except (ValueError, OSError) as exc:
             final = f"! {exc}"
@@ -12650,7 +12651,7 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
         thread.start()
         return False
 
-    def _apply_aidiy_provider_model(self, provider_entry: Dict[str, Any], model_name: str) -> None:
+    def _apply_aidiy_provider_model(self, provider_entry: Dict[str, Any], model_name: str, *, effort: str | None = None) -> None:
         is_cli = provider_entry.get("is_cli", False)
         # auth_runtime の provider は API キーを AiDiy_key.json から取らず、
         # hermes の auth store / credential pool に解決させる。
@@ -12690,8 +12691,10 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
             self._explicit_base_url = self.base_url
             self._explicit_api_key = self.api_key
         self.model = model_name
+        self._aidiy_cli_effort = effort if is_cli else None
         if getattr(self, "_aidiy_remember_model_selection", False):
-            save_model_choice(provider_entry.get("slug"), model_name)
+            remembered_model = f"{model_name},{effort}" if is_cli and effort else model_name
+            save_model_choice(provider_entry.get("slug"), remembered_model)
         self.agent = None
         self._active_agent_route_signature = None
         # CLI provider switch resets the per-CLI session-started tracker so the
@@ -12801,7 +12804,19 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
                 _cprint(f"  Provider is not available in AiDiy_key.json: {provider_name}")
                 return True
             return False
-        self._apply_aidiy_provider_model(provider_entry, model_name)
+        if provider_entry.get("is_cli"):
+            from hermes_cli.aidiy_model_catalog import cli_model_efforts, split_model_effort
+            try:
+                model_name, effort = split_model_effort(model_name)
+            except ValueError as exc:
+                _cprint(f"  {exc}")
+                return True
+            if effort and effort not in cli_model_efforts(_aidiy_hermes_catalog_path(), provider_name, model_name):
+                _cprint("  この CLI モデルでは指定したエフォートを選択できません。")
+                return True
+            self._apply_aidiy_provider_model(provider_entry, model_name, effort=effort)
+        else:
+            self._apply_aidiy_provider_model(provider_entry, model_name)
         return True
 
 
@@ -12859,10 +12874,30 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
                         model_id = str(entry[1])
                     else:
                         model_id = str(entry)
+                    if provider_data.get("is_cli"):
+                        from hermes_cli.aidiy_model_catalog import cli_model_efforts
+                        levels = cli_model_efforts(_aidiy_hermes_catalog_path(), provider_data.get("slug", ""), model_id)
+                        if levels:
+                            state.update(stage="effort", effort_model=model_id, effort_levels=levels,
+                                         model_selected=selected, selected=0, _scroll_offset=0)
+                            self._invalidate(min_interval=0.0)
+                            return
                     self._close_model_picker()
                     self._apply_aidiy_provider_model(provider_data, model_id)
                     return
                 self._close_model_picker()
+                return
+            if stage == "effort":
+                levels = (None, *state["effort_levels"])
+                if selected == len(levels):
+                    state.update(stage="model", selected=state["model_selected"], _scroll_offset=0)
+                    self._invalidate(min_interval=0.0)
+                else:
+                    self._close_model_picker()
+                    if 0 <= selected < len(levels):
+                        self._apply_aidiy_provider_model(
+                            state["provider_data"], state["effort_model"], effort=levels[selected]
+                        )
                 return
 
         if stage == "provider":
@@ -20149,6 +20184,8 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
                 return
             if state.get("stage") == "provider":
                 max_idx = len(state.get("providers") or [])
+            elif state.get("stage") == "effort":
+                max_idx = len(state["effort_levels"]) + 2
             else:
                 # +1 for "← Back" and Cancel over the filtered visible rows.
                 _fp = state.get("_filtered_pairs")
@@ -21571,6 +21608,10 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
                     choices.append(label)
                 choices.append("Cancel")
                 hint = f"Current: {state.get('current_model', 'unknown')} on {state.get('current_provider', 'unknown')}"
+            elif stage == "effort":
+                title = "⚙ Model Picker — Select Effort"
+                choices = ["CLI default", *state["effort_levels"], "← Back", "Cancel"]
+                hint = state["effort_model"]
             else:
                 provider_data = state.get("provider_data") or {}
                 model_list = state.get("model_list") or []
@@ -21582,9 +21623,17 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
                 _query = state.get("filter", "") or ""
                 filtered_pairs = cli_ref._filter_model_picker_entries(model_list, _query)
                 state["_filtered_pairs"] = filtered_pairs
-                model_labels = [
-                    cli_ref._model_picker_entry_label(e) for (_i, e) in filtered_pairs
-                ]
+                if state.get("source") == "aidiy":
+                    from hermes_cli.aidiy_model_catalog import compact_picker_label
+                    model_labels = [
+                        compact_picker_label(provider_data.get("slug", ""), str(e[1]), str(e[0]))
+                        if isinstance(e, (list, tuple)) and len(e) >= 2 else str(e)
+                        for (_i, e) in filtered_pairs
+                    ]
+                else:
+                    model_labels = [
+                        cli_ref._model_picker_entry_label(e) for (_i, e) in filtered_pairs
+                    ]
                 choices = list(model_labels) + ["← Back", "Cancel"]
                 if _query:
                     hint = (
@@ -21606,9 +21655,14 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
             # provider catalogs (e.g. Ollama Cloud's 36+ models).
             try:
                 from prompt_toolkit.application import get_app
-                term_rows = get_app().output.get_size().rows
+                size = get_app().output.get_size()
+                term_rows, term_cols = size.rows, size.columns
             except Exception:
-                term_rows = shutil.get_terminal_size((100, 24)).lines
+                size = shutil.get_terminal_size((100, 24))
+                term_rows, term_cols = size.lines, size.columns
+            box_width = min(box_width, max(0, term_cols - 2))
+            inner_text_width = max(0, box_width - 2)
+            title = HermesCLI._trim_status_bar_text(title, max(0, box_width - 3))
             scroll_offset, visible = HermesCLI._compute_model_picker_viewport(
                 selected, state.get("_scroll_offset", 0), len(choices), term_rows,
             )
@@ -21617,16 +21671,21 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
             lines = []
             lines.append(('class:clarify-border', '╭─ '))
             lines.append(('class:clarify-title', title))
-            lines.append(('class:clarify-border', ' ' + ('─' * max(0, box_width - len(title) - 3)) + '╮\n'))
+            lines.append(('class:clarify-border', ' ' + ('─' * max(0, box_width - HermesCLI._status_bar_display_width(title) - 3)) + '╮\n'))
             _append_blank_panel_line(lines, 'class:clarify-border', box_width)
-            _append_panel_line(lines, 'class:clarify-border', 'class:clarify-hint', hint, box_width)
+
+            def append_picker_row(style, text):
+                clipped = HermesCLI._trim_status_bar_text(" ".join(text.splitlines()), inner_text_width)
+                padding = " " * max(0, inner_text_width - HermesCLI._status_bar_display_width(clipped))
+                lines.extend([('class:clarify-border', '│ '), (style, clipped + padding),
+                              ('class:clarify-border', ' │\n')])
+
+            append_picker_row('class:clarify-hint', hint)
             _append_blank_panel_line(lines, 'class:clarify-border', box_width)
             for idx in range(scroll_offset, scroll_offset + visible):
-                choice = choices[idx]
                 style = 'class:clarify-selected' if idx == selected else 'class:clarify-choice'
                 prefix = '❯ ' if idx == selected else '  '
-                for wrapped in _wrap_panel_text(prefix + choice, inner_text_width, subsequent_indent='  '):
-                    _append_panel_line(lines, 'class:clarify-border', style, wrapped, box_width)
+                append_picker_row(style, prefix + choices[idx])
             _append_blank_panel_line(lines, 'class:clarify-border', box_width)
             lines.append(('class:clarify-border', '╰' + ('─' * box_width) + '╯\n'))
             return lines
@@ -21634,7 +21693,7 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
         model_picker_widget = ConditionalContainer(
             Window(
                 FormattedTextControl(_get_model_picker_display),
-                wrap_lines=True,
+                wrap_lines=False,
             ),
             filter=Condition(lambda: cli_ref._model_picker_state is not None),
         )
@@ -22762,6 +22821,7 @@ def _configure_aidiy_cli_provider(
     *,
     resumed: bool = False,
     requested_model: str | None = None,
+    requested_effort: str | None = None,
 ) -> bool:
     """外部 CLI provider を Hermes の API provider 解決から切り離す。"""
     slug = (provider or "").strip().lower()
@@ -22770,7 +22830,15 @@ def _configure_aidiy_cli_provider(
     entry = cli._get_aidiy_provider_entry(slug, include_models=False)
     if not entry or not entry.get("is_cli"):
         return False
-    cli._apply_aidiy_provider_model(entry, requested_model or "same")
+    from hermes_cli.aidiy_model_catalog import cli_model_efforts
+    model = requested_model or "same"
+    effort = requested_effort.strip().lower() if requested_effort else None
+    if effort == "off":
+        effort = "none"
+    if effort and effort not in cli_model_efforts(_aidiy_hermes_catalog_path(), slug, model):
+        _cprint("  この CLI モデルでは指定したエフォートを選択できません。CLI の既定値を使用します。")
+        effort = None
+    cli._apply_aidiy_provider_model(entry, model, effort=effort)
     if resumed:
         cli._aidiy_cli_session_started[slug] = True
     return True
@@ -23173,6 +23241,7 @@ def main(
                 provider,
                 resumed=bool(resume),
                 requested_model=model,
+                requested_effort=reasoning,
             )
     except ImportError as e:
         # Direct `python cli.py` / `python -m cli` bypasses cmd_chat's
@@ -24060,6 +24129,8 @@ def cli_entry(argv: list[str] | None = None) -> int:
             if separator and prefix in HermesCLI._aidiy_provider_slugs():
                 selected_provider, selected_model = prefix, suffix
         if selected_provider and selected_model:
+            if cli_provider and args.reasoning and "," not in selected_model:
+                selected_model = f"{selected_model},{args.reasoning}"
             save_model_choice(selected_provider, selected_model)
 
     try:

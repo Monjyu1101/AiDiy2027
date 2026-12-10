@@ -59,6 +59,7 @@ export class ThinkingSelectorComponent extends Container implements Focusable {
 		onCancel: () => void,
 		onSelectAsDefault?: (level: ThinkingLevel) => void,
 		defaultThinkingLevel?: ThinkingLevel,
+		cliEffort = false,
 	) {
 		super();
 		this.onSelect = onSelect;
@@ -68,14 +69,15 @@ export class ThinkingSelectorComponent extends Container implements Focusable {
 		this.allItems = availableLevels.map((level) => ({
 			value: level,
 			label: `${level === currentLevel ? "✓ " : "  "}${level}`,
-			description:
-				level === defaultThinkingLevel ? `${LEVEL_DESCRIPTIONS[level]} · default` : LEVEL_DESCRIPTIONS[level],
+			description: cliEffort
+				? level === "off" ? "CLI default (no effort override)" : undefined
+				: level === defaultThinkingLevel ? `${LEVEL_DESCRIPTIONS[level]} · default` : LEVEL_DESCRIPTIONS[level],
 		}));
 
 		// Add top border
 		this.addChild(new DynamicBorder());
 		this.addChild(new Spacer(1));
-		this.addChild(new Text("Thinking Level", 0, 0));
+		this.addChild(new Text(cliEffort ? "CLI Effort" : "Thinking Level", 0, 0));
 		this.addChild(new Spacer(1));
 		this.addChild(new Text(`${keyDisplayText("app.thinking.cycle")} cycles thinking levels in-session`, 0, 0));
 		this.addChild(new Spacer(1));
@@ -94,7 +96,7 @@ export class ThinkingSelectorComponent extends Container implements Focusable {
 			new Text(
 				theme.fg(
 					"dim",
-					`  ${keyDisplayText("tui.select.confirm")} to select · ${keyDisplayText("app.thinking.save")} to set as default · ${keyDisplayText("tui.select.cancel")} to cancel`,
+					`  ${keyDisplayText("tui.select.confirm")} to select · ${onSelectAsDefault ? `${keyDisplayText("app.thinking.save")} to set as default · ` : ""}${keyDisplayText("tui.select.cancel")} to cancel`,
 				),
 				0,
 				0,

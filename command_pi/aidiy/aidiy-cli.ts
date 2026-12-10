@@ -8,15 +8,40 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import {
-	type AssistantMessage, type AssistantMessageEventStream, type SimpleStreamOptions,
+	type AssistantMessage, type AssistantMessageEventStream, type ModelThinkingLevel, type ThinkingLevelMap, type SimpleStreamOptions,
 	createAssistantMessageEventStream, getCurrentSystemPrompt,
 } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ProviderConfig } from "@earendil-works/pi-coding-agent";
 
+type CliModelInfo = { label: string; max_tokens?: number; effort_list?: ModelThinkingLevel[] };
+type CliCatalog = Record<string, Record<string, string | CliModelInfo>>;
+type CliEffort = Exclude<ModelThinkingLevel, "off">;
+const CLI_EFFORTS = ["minimal", "low", "medium", "high", "xhigh", "max"] as const;
+
+export function cliThinkingLevels(entry: string | CliModelInfo | undefined): CliEffort[] {
+	if (!entry || typeof entry === "string") return [];
+	return CLI_EFFORTS.filter((effort) => entry.effort_list?.includes(effort));
+}
+
+export function cliSelectedEffort(entry: string | CliModelInfo | undefined, reasoning: SimpleStreamOptions["reasoning"]) {
+	return cliThinkingLevels(entry).find((level) => level === reasoning);
+}
+
+function cliThinkingMetadata(entry: string | CliModelInfo): { reasoning: boolean; thinkingLevelMap?: ThinkingLevelMap } {
+	const efforts = cliThinkingLevels(entry);
+	if (!efforts.length) return { reasoning: false };
+	// Pi's off value is provider default here: omit effort from the CLI request.
+	const thinkingLevelMap: ThinkingLevelMap = {
+		off: "none",
+		...Object.fromEntries(CLI_EFFORTS.map((effort) => [effort, efforts.includes(effort) ? effort : null])),
+	};
+	return { reasoning: true, thinkingLevelMap };
+}
+
 export const CLI_PROVIDERS = ["claude_cli", "antigravity_cli", "agy_cli", "codex_cli", "copilot_cli", "opencode_cli", "grok_cli", "muse_cli"];
 
 /** 同梱Pythonと共通CodeAIへ委譲する。キャンセル時は監視ラッパーが子孫も回収する。 */
-async function runCli(root: string, request: { provider: string; model: string; project: string; prompt: string; mode: "yolo" | "read-only" },
+async function runCli(root: string, request: { provider: string; model: string; effort?: CliEffort; project: string; prompt: string; mode: "yolo" | "read-only" },
 	options: SimpleStreamOptions | undefined, progress: (text: string) => void): Promise<string> {
 	const suffix = process.platform === "win32" ? "Scripts/python.exe" : "bin/python";
 	const python = ["backend_tools", "backend_server"].map((name) => join(root, name, ".venv", suffix)).find(existsSync);
@@ -80,13 +105,14 @@ async function runCli(root: string, request: { provider: string; model: string; 
 }
 
 /** CLI区分をPiのモデル選択へ登録する。外部CLIが処理全体を担当し、結果だけをPiへ戻す。 */
-export function registerCliProviders(pi: ExtensionAPI, root: string, models: Record<string, Record<string, string>>, readOnly = false): void {
+export function registerCliProviders(pi: ExtensionAPI, root: string, models: CliCatalog, readOnly = false): void {
 	let cwd = process.cwd();
 	pi.on("before_agent_start", async (_event, ctx) => {
 		cwd = ctx.cwd;
 	});
 	for (const provider of Object.keys(models).filter((key) => CLI_PROVIDERS.includes(key))) {
-		const entries = Object.entries(models[provider] ?? {});
+		const providerModels = models[provider] ?? {};
+		const entries = Object.entries(providerModels);
 		if (!entries.length) continue;
 		const streamSimple: NonNullable<ProviderConfig["streamSimple"]> = (model, context, options): AssistantMessageEventStream => {
 			const stream = createAssistantMessageEventStream();
@@ -109,7 +135,9 @@ export function registerCliProviders(pi: ExtensionAPI, root: string, models: Rec
 					stream.push({ type: "start", partial: output });
 					output.content.push({ type: "thinking", thinking: "" });
 					stream.push({ type: "thinking_start", contentIndex: 0, partial: output });
-					const request = { prompt: data.prompt, provider, model: model.id, project: cwd, mode: readOnly ? "read-only" as const : "yolo" as const };
+					const effort = cliSelectedEffort(Object.hasOwn(providerModels, model.id) ? providerModels[model.id] : undefined, options?.reasoning);
+					const request = { prompt: data.prompt, provider, model: model.id, ...(effort ? { effort } : {}),
+						project: cwd, mode: readOnly ? "read-only" as const : "yolo" as const };
 					const progress = (text: string) => {
 						const part = output.content[0];
 						if (part.type !== "thinking") return;
@@ -137,8 +165,11 @@ export function registerCliProviders(pi: ExtensionAPI, root: string, models: Rec
 		};
 		pi.registerProvider(provider, {
 			name: `AiDiy ${provider}`, api: `aidiy-${provider}`, apiKey: "local-cli", baseUrl: "local://aidiy-cli",
-			models: entries.map(([id, name]) => ({ id, name, reasoning: false, input: ["text"],
-				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 128000, maxTokens: 32768 })),
+			models: entries.map(([id, entry]) => ({
+				id, name: typeof entry === "string" ? entry : entry.label, ...cliThinkingMetadata(entry), input: ["text"],
+				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+				contextWindow: typeof entry === "string" ? 128000 : entry.max_tokens ?? 128000, maxTokens: 32768,
+			})),
 			streamSimple,
 		});
 	}

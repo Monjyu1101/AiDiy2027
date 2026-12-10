@@ -4,11 +4,18 @@
 
 対象は `claude_cli`、`antigravity_cli`、`agy_cli`、`codex_cli`、`copilot_cli`、`opencode_cli`、`grok_cli`、`muse_cli`。`same` は子のモデル指定を省略し、`openai/gpt-6-luna` のような階層付きモデルIDは保持する。`codex_cli` は通常の `codex` を起動し、`aidiy_codex` には委譲しない。
 
+## モデル一覧とエフォート
+
+- モデル一覧は1候補1行。補足欄がモデルIDと同じなら省略し、日付があれば日付だけを残す。独自の補足は幅に収まる範囲で表示する。
+- aidiy_diagの「モデル一覧」で再取得・書込を行うと、外部CLIの対応モデルに `effort_list` が付く。確認済みの区分＋モデルIDだけを選択対象にし、`same`、未確認モデル、既定値に任せる選択では引数を付けない。選択肢は認証や契約プランでの利用可否を保証しない。
+- 能力の正本は [CLIエフォート対応表](../../scripts/cli-effort-catalog.json)。追加時はCLI自身の仕様と完全なモデルIDを確認する。Web API側の能力から推測しない。起動引数はモデルと分離して渡し、OpenCode V2のみモデル末尾の `#variant` を組み立てる。権限や自動承認は変更しない。
+- 参照: [Claude Code](https://code.claude.com/docs/en/model-config#adjust-effort-level)、[Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)、[Grok Build](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/14-headless-mode.md)、[Muse Code](https://dev.meta.ai/docs/muse-code/configuration)、[Antigravity CLI](https://antigravity.google/docs/cli/commands/effort/)、[OpenCode V2](https://opencode.ai/docs/models/#variants)。
+
 実行経路を新しい本家版へ移す場合は、[各 CLI の再移植の参照先](./_index.md#再移植の参照先) を参照してください。
 
 ## 共通の実行経路
 
-`backend_tools/tools_proc/harness_cli.py` が JSON 要求を受け、既存 CodeAI を呼び出す。HTTP サーバーや DB は起動しない。要求は `provider` / `model` / `project` / `prompt` / `mode`、応答は JSONL の `progress` と `result`。
+`backend_tools/tools_proc/harness_cli.py` が JSON 要求を受け、既存 CodeAI を呼び出す。HTTP サーバーや DB は起動しない。要求は `provider` / `model` / `project` / `prompt` / `mode` と、明示エフォート選択時のみ `effort`。応答は JSONL の `progress` と `result`。
 
 各ターンに親の会話を渡し、子の別セッションを resume しない。認証とツール実行は子 CLI が担当する。`process_lifetime.py` で親終了時の子孫を回収する。実行には backend_tools または backend_server の Python venv が必要。
 

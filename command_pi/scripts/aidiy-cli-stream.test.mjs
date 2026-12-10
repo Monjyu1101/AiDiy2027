@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import "../packages/coding-agent/src/experimental/source-resolver.ts";
+const { getSupportedThinkingLevels } = await import("@earendil-works/pi-ai");
 const { registerCliProviders } = await import("../aidiy/aidiy-cli.ts");
 
 const windows = process.platform === "win32";
@@ -17,7 +18,7 @@ const pythonEnvironment = ["backend_tools", "backend_server"]
 	.map((name) => fileURLToPath(new URL(`../../${name}/.venv/`, import.meta.url)))
 	.find((path) => existsSync(join(path, "Scripts/python.exe")));
 const skip = windows && !pythonEnvironment ? "Windows用の既存Python環境がありません" : false;
-async function fixture(run, { readOnly = false, hang = false } = {}) {
+async function fixture(run, { readOnly = false, hang = false, models = { same: "same" } } = {}) {
 	const root = mkdtempSync(join(tmpdir(), "pi-cli-delegate-"));
 	try {
 		if (windows) {
@@ -48,7 +49,7 @@ ${hang ? "exec sleep 30" : ""}
 		registerCliProviders({
 			on(_name, callback) { before = callback; },
 			registerProvider(_name, value) { config = value; },
-		}, root, { copilot_cli: { same: "same" } }, readOnly);
+		}, root, { copilot_cli: models }, readOnly);
 		await before({}, { cwd: root });
 		const model = { id: "same", api: "aidiy-copilot_cli", provider: "copilot_cli" };
 		const context = { messages: [
@@ -129,4 +130,27 @@ test("abort stops a delegated launch and does not emit a final answer", { skip }
 		assert.ok(!events.some((event) => event.type === "done"));
 		assert.equal(calls(), 1);
 	}, { hang: true });
+});
+
+test("CLI effort options and bridge payload use exact model metadata", { skip }, async () => {
+	await fixture(async ({ config, model, context, answer, request }) => {
+		const [supported, unavailable] = config.models;
+		assert.deepEqual(getSupportedThinkingLevels(supported), ["off", "medium", "high"]);
+		assert.deepEqual(getSupportedThinkingLevels(unavailable), ["off"]);
+		answer([{ type: "result", ok: true, text: "done" }]);
+
+		for (const [target, selected, expected] of [
+			[model, "high", "high"],
+			[model, "medium", "medium"],
+			[model, "xhigh", undefined],
+			[model, undefined, undefined],
+			[{ ...model, id: "same-without-effort" }, "high", undefined],
+		]) {
+			await config.streamSimple(target, context, { reasoning: selected }).result();
+			assert.equal(request().effort, expected);
+		}
+	}, { models: {
+		same: { label: "same", effort_list: ["off", "medium", "high"] },
+		"same-without-effort": "same",
+	} });
 });

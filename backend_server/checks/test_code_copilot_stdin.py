@@ -55,6 +55,46 @@ class CopilotStdinTests(unittest.IsolatedAsyncioTestCase):
                             for flag in ('--deny-tool=write', '--deny-tool=shell', '--disable-builtin-mcps'):
                                 self.assertIn(flag, command)
 
+    def test_passthrough_explicit_effort_and_native_defaults_do_not_change_permissions(self):
+        cases = (
+            ("copilot_cli", "gpt-6.2-sol", "--reasoning-effort", "high"),
+            ("grok_cli", "grok-4.7", "--reasoning-effort", "xhigh"),
+            ("muse_cli", "muse-spark-1.3", "--reasoning-effort", "high"),
+            ("claude_cli", "claude-sonnet-5-5", "--effort", "max"),
+            ("codex_cli", "gpt-6.2-sol", "-c", 'model_reasoning_effort="high"'),
+            ("antigravity_cli", "gemini-4-neon", "--effort", "xhigh"),
+            ("agy_cli", "gemini-4-neon", "--effort", "xhigh"),
+        )
+        with tempfile.TemporaryDirectory() as project:
+            for provider, model, flag, value in cases:
+                with self.subTest(provider=provider):
+                    effort = "high" if provider == "codex_cli" else value
+                    ai = self.make(project)
+                    ai.code_ai = provider
+                    ai.code_permissions = "none"
+                    ai.実行オプション = options.AI実行オプション(CLIエフォート既定補完=False)
+                    ai._CLI起動コマンド先頭 = Mock(return_value=(["fixture"], False))
+                    # Program discovery differs per provider; only the argv builder is under test.
+                    ai._コマンドパス取得 = Mock(return_value="fixture")
+                    ai.code_model = f"{model},{effort}"
+                    command = ai._コマンド構築("fixture prompt", 初回=True, repo_path=project)
+                    self.assertEqual(command[command.index("--model") + 1], model)
+                    self.assertEqual(command[command.index(flag) + 1], value)
+                    self.assertNotIn("--allow-all-tools", command)
+                    self.assertNotIn("--always-approve", command)
+                    self.assertNotIn("--dangerously-skip-permissions", command)
+                    ai.code_model = model
+                    default = ai._コマンド構築("fixture prompt", 初回=True, repo_path=project)
+                    self.assertNotIn(flag, default)
+                    self.assertEqual(default[default.index("--model") + 1], model)
+
+            ai = self.make(project)
+            ai.code_ai = "opencode_cli"
+            ai._コマンドパス取得 = Mock(return_value="fixture")
+            ai.code_model = "openai/gpt-6.1-sol,high"
+            command = ai._コマンド構築("fixture prompt", 初回=True, repo_path=project)
+            self.assertEqual(command[command.index("--model") + 1], "openai/gpt-6.1-sol#high")
+
     async def test_alternating_windows_keep_exact_conversation_ids(self):
         self.enterContext(contextlib.redirect_stdout(io.StringIO()))
         with tempfile.TemporaryDirectory() as project, tempfile.TemporaryDirectory() as other:

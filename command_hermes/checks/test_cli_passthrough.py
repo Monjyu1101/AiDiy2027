@@ -95,6 +95,20 @@ class PassthroughTests(unittest.TestCase):
             progress.assert_called_once_with("進行中")
 
 
+    def test_bridge_sends_selected_effort(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            executable = root / "backend_tools/.venv" / ("Scripts/python.exe" if bridge.os.name == "nt" else "bin/python")
+            executable.parent.mkdir(parents=True)
+            executable.touch()
+            process = SimpleNamespace(stdin=RecordedInput(), stdout=io.BytesIO(
+                b'{"type":"result","ok":true,"text":"ok"}\n'), wait=Mock(return_value=0), poll=Mock(return_value=0))
+            with patch.object(bridge.subprocess, "Popen", return_value=process):
+                self.assertEqual(bridge.run_cli(root, "copilot-cli", "model-a", "prompt", temp,
+                                                "read-only", Mock(), effort="high"), "ok")
+            request = json.loads(process.stdin.payload)
+            self.assertEqual((request["model"], request["effort"], request["mode"]), ("model-a", "high", "read-only"))
+
     def test_shared_rules_apply_at_hermes_api_boundary(self):
         import hermes_main  # Sets up the same module layout as the CLI.
         from agent import chat_completion_helpers as helpers

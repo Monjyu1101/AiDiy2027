@@ -59,7 +59,7 @@ def _read_catalog(filename: Path) -> dict:
     return payload
 
 
-_EFFORTS = frozenset({"none", "minimal", "low", "medium", "high", "xhigh", "max"})
+_EFFORTS = frozenset({"none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"})
 
 def split_model_effort(model: str | None) -> tuple[str | None, str | None]:
     """CLI の model,effort を分離する。モデル内の / や : はそのまま保つ。"""
@@ -72,6 +72,24 @@ def split_model_effort(model: str | None) -> tuple[str | None, str | None]:
     if not name or "," in name or effort not in _EFFORTS | {"ultra"}:
         raise ValueError("--model は モデル名,high の形式で指定してください（none/minimal/low/medium/high/xhigh/max/ultra）。")
     return name, effort
+
+def compact_picker_label(provider: str, model: str, label: str) -> str:
+    """Keep the concrete model first and omit an identical description."""
+    names = {model, f"{provider}/{model}", f"{catalog_key(provider)}/{model}"}
+    text = " ".join(label.split())
+    date = re.fullmatch(r"([0-9]{4}/[0-9]{2}/[0-9]{2}|yyyy/mm/dd)(?: - (.*))?", text)
+    if date:
+        release, description = date.groups()
+        description = None if description in names else description
+        return " — ".join(part for part in (model, release, description) if part)
+    return model if not text or text in names else f"{model} — {text}"
+
+
+def cli_model_efforts(filename: Path, provider: str, model: str) -> tuple[str, ...]:
+    if model.lower() in {"auto", "same"}:
+        return ()
+    return read_model_capabilities(filename, provider, model)[1] or ()
+
 
 def catalog_path() -> Path:
     return Path(__file__).resolve().parents[2] / "_AIDIY" / "aidiy_diag" / "hermes_models_info.json"

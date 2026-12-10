@@ -86,7 +86,13 @@ pub(crate) async fn stream(
     cwd: &Path,
     permissions: &PermissionProfile,
     approvals: AskForApproval,
+    effort: Option<codex_protocol::openai_models::ReasoningEffort>,
 ) -> Result<ResponseStream> {
+    let effort = effort.filter(|effort| {
+        codex_model_provider_info::aidiy_model_metadata(model).is_some_and(|metadata| {
+            metadata.effort_list.iter().any(|preset| &preset.effort == effort)
+        })
+    });
     let (provider, model) = codex_model_provider_info::split_aidiy_cli_model(model)
         .ok_or_else(|| invalid("未対応の CLI モデルです。"))?;
     let mode = execution_mode(permissions, approvals, cwd)?;
@@ -109,13 +115,16 @@ pub(crate) async fn stream(
     // AiDiy: 外部 CLI がツールを含めたターン全体を実行する。親へツール呼出しは返さない。
     let text = delegated_prompt(prompt)?;
     let protected = crate::aidiy_security::values(cwd)?;
-    let payload = json!({
+    let mut payload = json!({
         "provider": provider,
         "model": model,
         "project": cwd,
         "prompt": crate::aidiy_security::redact(&text, &protected)?,
         "mode": mode,
     });
+    if let Some(effort) = effort {
+        payload["effort"] = json!(effort.as_str());
+    }
     let request =
         serde_json::to_vec(&payload).map_err(|_| invalid("外部 CLI の入力を作成できません。"))?;
     if request.len() > MAX_BYTES {

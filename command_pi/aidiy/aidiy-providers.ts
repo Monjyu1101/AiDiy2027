@@ -169,7 +169,7 @@ function piModelLabels(catalog: PiCatalog): PiLabels {
 	]));
 }
 
-/** CLIパススルー・選択順・復元には従来どおり表示名だけを渡す。 */
+/** モデル選択順・前回モデル復元用の表示名。 */
 export function readPiModels(path = PI_MODELS_JSON): PiLabels {
 	return piModelLabels(readPiCatalog(path));
 }
@@ -378,7 +378,7 @@ export function aidiyExtension(pi: ExtensionAPI, { readOnly = false }: { readOnl
 	}
 	const catalog = readPiCatalog();
 	for (const provider of aidiyProviders(catalog)) pi.registerProvider(provider as never);
-	registerCliProviders(pi, AIDIY_ROOT, piModelLabels(catalog), readOnly);
+	registerCliProviders(pi, AIDIY_ROOT, catalog, readOnly);
 	if (readOnly) return;
 
 	// /model・Ctrl+P などで選んだ AiDiy モデルを保存し、次回の起動で復元する。

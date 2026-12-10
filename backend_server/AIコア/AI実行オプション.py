@@ -27,6 +27,7 @@ class AI実行オプション:
     ストリーム送信: bool = True  # 接続の send_to_channel で画面へ送る
     出力ファイル保存: bool = True  # AIが返した画像などを temp/output へ保存する
     CLI読取専用: bool = False    # 予測・メタハーネスの読取専用。code_permissions=none（通常承認）とは別
+    CLIエフォート既定補完: bool = True  # 子CLIの既定値に任せる委譲ではFalse
 
     @classmethod
     def 単発(cls) -> "AI実行オプション":

@@ -3274,8 +3274,14 @@ async fn try_run_sampling_request(
             }
             if uses_delegation {
                 client_session.open_aidiy_cli_response(
-                    &prompt, model, &turn_context, diagnostic_cwd.as_path(),
-                    &step_context.session_telemetry, responses_metadata, &inference_trace,
+                    &prompt,
+                    model,
+                    &turn_context,
+                    diagnostic_cwd.as_path(),
+                    step_context.settings.reasoning_effort().cloned(),
+                    &step_context.session_telemetry,
+                    responses_metadata,
+                    &inference_trace,
                 ).await
             } else {
                 client_session.open_model_response(

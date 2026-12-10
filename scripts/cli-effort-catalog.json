@@ -1,0 +1,76 @@
+{
+  "claude_cli": {
+    "claude-fable-5-2": ["low", "medium", "high", "xhigh", "max"],
+    "claude-fable-5-1": ["low", "medium", "high", "xhigh", "max"],
+    "claude-fable-5": ["low", "medium", "high", "xhigh", "max"],
+    "claude-opus-5-5": ["low", "medium", "high", "xhigh", "max"],
+    "claude-sonnet-5-5": ["low", "medium", "high", "xhigh", "max"],
+    "claude-haiku-5-5": ["low", "medium", "high", "xhigh", "max"],
+    "claude-opus-5": ["low", "medium", "high", "xhigh", "max"],
+    "claude-sonnet-5": ["low", "medium", "high", "xhigh", "max"],
+    "claude-opus-4-8": ["low", "medium", "high", "xhigh", "max"],
+    "claude-opus-4-7": ["low", "medium", "high", "xhigh", "max"],
+    "claude-opus-4-6": ["low", "medium", "high", "max"],
+    "claude-sonnet-4-6": ["low", "medium", "high", "max"]
+  },
+  "codex_cli": {
+    "gpt-6.2-astra": ["low", "medium", "high", "xhigh", "max"],
+    "gpt-6.2-sol": ["low", "medium", "high", "xhigh", "max"],
+    "gpt-6.1-terra": ["low", "medium", "high", "xhigh", "max"],
+    "gpt-6-luna": ["low", "medium", "high", "xhigh", "max"],
+    "gpt-5.3-codex": ["low", "medium", "high", "xhigh"]
+  },
+  "copilot_cli": {
+    "gpt-6.2-astra": ["low", "medium", "high", "xhigh"],
+    "gpt-6.2-sol": ["low", "medium", "high", "xhigh"],
+    "gpt-6.1-terra": ["low", "medium", "high", "xhigh"],
+    "gpt-6.1-sol": ["low", "medium", "high", "xhigh"],
+    "gpt-6-astra": ["low", "medium", "high", "xhigh"],
+    "gpt-6-sol": ["low", "medium", "high", "xhigh"],
+    "gpt-6-luna": ["low", "medium", "high", "xhigh"],
+    "gpt-5.6-sol": ["low", "medium", "high", "xhigh"],
+    "gpt-5.6-luna": ["low", "medium", "high", "xhigh"],
+    "gpt-5.3-codex": ["low", "medium", "high", "xhigh"],
+    "claude-fable-5.2": ["low", "medium", "high", "xhigh", "max"],
+    "claude-fable-5.1": ["low", "medium", "high", "xhigh", "max"],
+    "claude-fable-5": ["low", "medium", "high", "xhigh", "max"],
+    "claude-opus-5.5": ["low", "medium", "high", "xhigh", "max"],
+    "claude-sonnet-5.5": ["low", "medium", "high", "xhigh", "max"],
+    "claude-haiku-5.5": ["low", "medium", "high", "xhigh", "max"],
+    "claude-sonnet-5": ["low", "medium", "high", "xhigh", "max"],
+    "claude-opus-4.8": ["low", "medium", "high", "xhigh", "max"],
+    "claude-sonnet-4.6": ["low", "medium", "high", "max"]
+  },
+  "grok_cli": {
+    "grok-4.6": ["low", "medium", "high", "xhigh"],
+    "grok-4.7": ["high", "xhigh"]
+  },
+  "muse_cli": {
+    "muse-wonder-1.0": ["minimal", "low", "medium", "high", "xhigh", "max"],
+    "muse-spark-1.3": ["minimal", "low", "medium", "high", "xhigh", "max"],
+    "muse-ember-1.1": ["minimal", "low", "medium", "high", "xhigh", "max"],
+    "muse-ember-1.0": ["minimal", "low", "medium", "high", "xhigh", "max"],
+    "muse-spark-1.2": ["minimal", "low", "medium", "high", "xhigh"],
+    "muse-spark-1.1": ["minimal", "low", "medium", "high", "xhigh"],
+    "muse-spark-1.3-contributor": ["minimal", "low", "medium", "high", "xhigh"]
+  },
+  "antigravity_cli": {
+    "gemini-3.8-flash": ["low", "medium", "high"],
+    "gemini-3.7-flash": ["low", "medium", "high"],
+    "gemini-3.6-flash": ["low", "medium", "high"],
+    "gemini-4-carbon": ["low", "medium", "high"],
+    "gemini-4-neon": ["low", "medium", "high", "xhigh"],
+    "gemini-4-hydrogen": ["low", "medium", "high", "xhigh"]
+  },
+  "agy_cli": {
+    "gemini-3.8-flash": ["low", "medium", "high"],
+    "gemini-3.7-flash": ["low", "medium", "high"],
+    "gemini-3.6-flash": ["low", "medium", "high"],
+    "gemini-4-carbon": ["low", "medium", "high"],
+    "gemini-4-neon": ["low", "medium", "high", "xhigh"],
+    "gemini-4-hydrogen": ["low", "medium", "high", "xhigh"]
+  },
+  "opencode_cli": {
+    "openai/gpt-6.1-sol": ["high"]
+  }
+}

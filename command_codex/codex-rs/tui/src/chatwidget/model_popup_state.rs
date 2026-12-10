@@ -150,6 +150,9 @@ impl ChatWidget {
         model_ids: Vec<String>,
         mut params: SelectionViewParams,
     ) {
+        if self.uses_aidiy_picker() {
+            params.description_layout = crate::bottom_pane::SelectionDescriptionLayout::SingleLine;
+        }
         let selected_index = params
             .view_id
             .and_then(|view_id| self.bottom_pane.selected_index_for_present_view(view_id));

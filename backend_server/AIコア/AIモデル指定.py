@@ -42,7 +42,7 @@ def モデルエフォート候補(provider, value, catalog=None):
     if provider == "copilot_cli":
         route = "claude_chat" if model.startswith("claude-") else "gemini_chat" if model.startswith("gemini-") else "openai_chat"
     try:
-        if provider == "aidiy_codex" and route not in {"openai_chat", "openai_oauth", "openrt_chat", "openrt_free"}:
+        if provider == "aidiy_codex" and not route.endswith("_cli") and route not in {"openai_chat", "openai_oauth", "openrt_chat", "openrt_free"}:
             return []
         if catalog is None:
             catalog = _モデル一覧読込(provider)
@@ -78,15 +78,20 @@ def モデルエフォート一覧(models):
     return result
 
 
-def CLIモデル引数(provider, value):
+def CLIモデル引数(provider, value, *, 既定補完=True):
     """外部CLIへはモデル名と各CLI固有のエフォート引数を別々に渡す。"""
-    model, effort = モデルエフォート解決(provider, value)
+    model, effort = モデルエフォート解決(provider, value) if 既定補完 else モデル指定分離(value)
     args = ["--model", model] if model and model.lower() not in {"auto", "same"} else []
     if effort is None:
         return args
+    if provider == "opencode_cli":
+        if not args:
+            raise ValueError("OpenCode のエフォート指定にはモデル名が必要です。")
+        return ["--model", f"{model}#{effort}"]
     if provider in {"codex_cli", "aidiy_codex"}:
         return args + ["-c", f'model_reasoning_effort="{effort}"']
-    flag = {"copilot_cli": "--reasoning-effort", "aidiy_hermes": "--reasoning",
+    flag = {"copilot_cli": "--reasoning-effort", "grok_cli": "--reasoning-effort",
+            "muse_cli": "--reasoning-effort", "aidiy_hermes": "--reasoning",
             "aidiy_pi": "--thinking", "claude_cli": "--effort", "agy_cli": "--effort",
             "antigravity_cli": "--effort"}.get(provider)
     if flag is None:

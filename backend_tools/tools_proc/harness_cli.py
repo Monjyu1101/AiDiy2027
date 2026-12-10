@@ -18,6 +18,15 @@ CLI_PROVIDERS = frozenset({"claude_cli", "antigravity_cli", "agy_cli", "codex_cl
 OUTPUT = sys.stdout
 
 
+def selected_model(provider, model, effort):
+    if effort is None:
+        return model
+    catalog = json.loads((ROOT / "scripts/cli-effort-catalog.json").read_text(encoding="utf-8"))
+    if not isinstance(effort, str) or effort not in catalog.get(provider, {}).get(model, ()):
+        raise ValueError(f"{provider}/{model} は指定されたエフォートに対応していません。")
+    return f"{model},{effort}"
+
+
 def emit(event):
     OUTPUT.write(json.dumps(event, ensure_ascii=False) + "\n")
     OUTPUT.flush()
@@ -38,13 +47,14 @@ async def run(request):
     model, prompt, project = (request.get(key) for key in ("model", "prompt", "project"))
     if not all(isinstance(value, str) and value.strip() for value in (model, prompt, project)):
         raise ValueError("外部CLIへの入力が不正です。")
-    if len(model) > 300 or any(ord(c) < 32 for c in model):
+    if len(model) > 300 or "," in model or any(ord(c) < 32 for c in model):
         raise ValueError("モデル名が不正です。")
     if not Path(project).is_absolute() or not Path(project).is_dir():
         raise ValueError("作業フォルダがありません。")
     mode = request.get("mode")
     if mode not in {"yolo", "read-only", "normal"}:
         raise ValueError("外部CLIの実行モードが不正です。")
+    model = selected_model(request["provider"], model, request.get("effort"))
     sys.path.insert(0, str(ROOT / "backend_server"))
     from AIコア.AIコード_cli import CodeAI
     from AIコア.AI実行オプション import AI実行オプション
@@ -54,7 +64,7 @@ async def run(request):
     code = CodeAI(
         親=SimpleNamespace(接続=ProgressConnection()), 絶対パス=project,
         AI_NAME=request["provider"], AI_MODEL=model, code_plan="off", code_verify="off", code_permissions="full" if mode == "yolo" else "none",
-        実行オプション=AI実行オプション(会話継続=False, 履歴保存=False, ストリーム送信=True, 出力ファイル保存=False, CLI読取専用=mode == "read-only"),
+        実行オプション=AI実行オプション(会話継続=False, 履歴保存=False, ストリーム送信=True, 出力ファイル保存=False, CLI読取専用=mode == "read-only", CLIエフォート既定補完=False),
     )
     result = await code.実行(prompt, resume=False, 絶対パス=project)
     emit({"type": "result", "ok": not エラー応答判定(result), "text": result})

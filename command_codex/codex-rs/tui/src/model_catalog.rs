@@ -164,12 +164,15 @@ pub(crate) fn aidiy_effort_selection_allowed(model: &str, provider: &str, has_ef
             codex_model_provider_info::split_aidiy_model(model),
             Some(("openrt_chat" | "openrt_free", _))
         ))
+        || (has_effort_list && codex_model_provider_info::split_aidiy_cli_model(model)
+            .is_some_and(|(_, id)| !matches!(id, "auto" | "same")))
 }
 
 // AiDiy: API 由来の能力メタデータは保持し、区分付き ID でのみ重複を除く。
 pub(crate) fn merge_aidiy_models(mut models: Vec<ModelPreset>, aidiy: Vec<ModelPreset>) -> Vec<ModelPreset> {
     for preset in aidiy {
         if let Some(existing) = models.iter_mut().find(|existing| existing.model == preset.model) {
+            existing.description = preset.description;
             if !preset.supported_reasoning_efforts.is_empty() {
                 if !preset.supported_reasoning_efforts.iter().any(|item| item.effort == existing.default_reasoning_effort) {
                     existing.default_reasoning_effort = preset.default_reasoning_effort;

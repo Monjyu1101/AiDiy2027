@@ -19,7 +19,8 @@ const Harness = vm.runInNewContext(stripTypeScriptTypes("class Harness {\n" + me
 });
 function harness(model, fail = false) {
  const h = new Harness();
- h.notices = []; h.errors = []; h.calls = []; h.done = 0;
+ h.notices = []; h.errors = []; h.calls = []; h.done = 0; h.effortPrompts = 0;
+ h.showThinkingSelector = () => { h.effortPrompts++; };
  h.session = { model, scopedModels: [], modelRuntime: {}, setModel: async (value, options) => {
   if (fail) throw new Error("switch failed");
   h.calls.push({ value, options });
@@ -62,4 +63,14 @@ test("failed switches and cancellation do not report a selected model", async ()
  h.selector.cancel();
  assert.equal(h.notices.length, 0);
  assert.deepEqual(h.errors, ["switch failed", "switch failed"]);
+});
+
+test("model selector offers effort only for capable external CLI models", async () => {
+ const model = { provider: "copilot_cli", id: "model", api: "aidiy-copilot_cli", reasoning: true };
+ const h = harness(model);
+ for (const candidate of [model, { ...model, reasoning: false }, { ...model, api: "openai-responses" }]) {
+  h.showModelSelector();
+  await h.selector.select(candidate);
+ }
+ assert.equal(h.effortPrompts, 1);
 });

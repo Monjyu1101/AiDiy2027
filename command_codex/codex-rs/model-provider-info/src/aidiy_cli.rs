@@ -55,12 +55,13 @@ pub struct AidiyModelMetadata {
 
 /// AiDiy: 正確な接続区分/モデルIDに対してのみ、生成済み能力を適用する。
 pub fn aidiy_model_metadata(model: &str) -> Option<AidiyModelMetadata> {
-    crate::split_aidiy_model(model)?;
+    split_aidiy_cli_model(model).or_else(|| crate::split_aidiy_model(model))?;
     model_metadata(&read_catalog()?, model)
 }
 
 fn model_metadata(catalog: &Value, route: &str) -> Option<AidiyModelMetadata> {
-    let (section, id) = crate::split_aidiy_model(route)?;
+    let cli_route = split_aidiy_cli_model(route);
+    let (section, id) = cli_route.or_else(|| crate::split_aidiy_model(route))?;
     if matches!(id, "auto" | "same") || id.len() > 300 || id.chars().any(char::is_control) {
         return None;
     }
@@ -77,7 +78,8 @@ fn model_metadata(catalog: &Value, route: &str) -> Option<AidiyModelMetadata> {
         .filter(|n| *n > 0 && *n <= i64::MAX / 100);
     // 現在のリクエスト変換で推論設定を安全に送信できる区分だけ使用する。
     let mut effort_list = Vec::<ReasoningEffortPreset>::new();
-    if matches!(section, "openai_oauth" | "openai_chat" | "openrt_chat" | "openrt_free")
+    if (cli_route.is_some()
+        || matches!(section, "openai_oauth" | "openai_chat" | "openrt_chat" | "openrt_free"))
         && let Some(values) = row.get("effort_list").and_then(Value::as_array)
     {
         for raw in values {
@@ -93,6 +95,8 @@ fn model_metadata(catalog: &Value, route: &str) -> Option<AidiyModelMetadata> {
             }
         }
     }
+    // Delegation does not own the external CLI’s context window.
+    let max_tokens = if cli_route.is_some() { None } else { max_tokens };
     Some(AidiyModelMetadata { max_tokens, effort_list })
 }
 
@@ -101,6 +105,24 @@ pub fn aidiy_cli_presets() -> Vec<ModelPreset> {
         .into_iter()
         .filter(|p| split_aidiy_cli_model(&p.model).is_some())
         .collect()
+}
+
+fn compact_description(model: &str, route: &str, description: &str) -> String {
+    let description = description.split_whitespace().collect::<Vec<_>>().join(" ");
+    let duplicates = |label: &str| label == model || label == route;
+    if duplicates(&description) {
+        return String::new();
+    }
+    if let Some((date, label)) = description.split_once(" - ")
+        && duplicates(label)
+        && (date == "yyyy/mm/dd"
+            || (date.len() == 10 && date.bytes().enumerate().all(|(index, byte)| {
+                if matches!(index, 4 | 7) { byte == b'/' } else { byte.is_ascii_digit() }
+            })))
+    {
+        return date.to_owned();
+    }
+    description
 }
 
 fn model_presets(catalog: &Value) -> Vec<ModelPreset> {
@@ -138,7 +160,7 @@ fn model_presets(catalog: &Value) -> Vec<ModelPreset> {
                 .or_else(|| supported.first()).map_or(ReasoningEffort::Medium, |preset| preset.effort.clone());
             if let Ok(preset) = serde_json::from_value(json!({
                 "id": route, "model": route, "display_name": route,
-                "description": description,
+                "description": compact_description(model, &route, description),
                 "default_reasoning_effort": default, "supported_reasoning_efforts": supported,
                 "is_default": false, "upgrade": null, "show_in_picker": true,
                 "availability_nux": null, "supported_in_api": true, "input_modalities": ["text"]
@@ -153,6 +175,15 @@ fn model_presets(catalog: &Value) -> Vec<ModelPreset> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn picker_description_omits_redundant_model_names() {
+        let route = "openai_oauth/gpt-test";
+        assert_eq!(compact_description("gpt-test", route, "2026/10/05 - openai_oauth/gpt-test"), "2026/10/05");
+        assert_eq!(compact_description("gpt-test", route, "yyyy/mm/dd - gpt-test"), "yyyy/mm/dd");
+        assert_eq!(compact_description("gpt-test", route, route), "");
+        assert_eq!(compact_description("gpt-test", route, "2026/10/05 - custom\nlabel"), "2026/10/05 - custom label");
+    }
 
     #[test]
     fn diag_metadata_is_exact_and_does_not_treat_output_limits_as_context() {
@@ -170,7 +201,8 @@ mod tests {
             }},
             "codex_cli": {"models": {"gpt-test": "delegated"}, "model_info": {
                 "gpt-test": {"max_tokens": 1050000, "effort_list": ["high"]}
-            }}
+            }},
+            "opencode_cli": {"models": {"vendor/gpt-test": {"label": "OpenCode", "effort_list": ["high"]}}}
         });
         let api = model_metadata(&catalog, "openai_chat/gpt-test").expect("API");
         assert_eq!(api.max_tokens, Some(1_050_000));
@@ -180,7 +212,12 @@ mod tests {
         assert_eq!(model_metadata(&catalog, "openrt_chat/vendor/gpt-test").expect("Router").max_tokens, Some(200_000));
         assert!(model_metadata(&catalog, "openai_chat/gpt-test-extra").is_none());
         assert!(model_metadata(&catalog, "openai_chat/orphan").is_none());
-        assert!(model_metadata(&catalog, "codex_cli/gpt-test").is_none());
+        let cli = model_metadata(&catalog, "codex_cli/gpt-test").expect("delegated CLI");
+        assert_eq!(cli.max_tokens, None);
+        assert_eq!(cli.effort_list[0].effort, ReasoningEffort::High);
+        assert!(model_metadata(&catalog, "codex_cli/same").is_none());
+        let opencode = model_metadata(&catalog, "opencode_cli/vendor/gpt-test").expect("OpenCode variant");
+        assert_eq!(opencode.effort_list[0].effort, ReasoningEffort::High);
         let presets = model_presets(&catalog);
         let api = presets.iter().find(|preset| preset.model == "openai_chat/gpt-test").expect("API preset");
         assert_eq!(api.default_reasoning_effort, ReasoningEffort::High);

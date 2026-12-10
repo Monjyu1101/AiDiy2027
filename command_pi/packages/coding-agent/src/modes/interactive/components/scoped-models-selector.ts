@@ -10,6 +10,7 @@ import {
 	matchesKey,
 	Spacer,
 	Text,
+	TruncatedText,
 } from "@earendil-works/pi-tui";
 import { getDistinctModelName, getModelSearchText } from "../model-search.ts";
 import { theme } from "../theme/theme.ts";
@@ -258,7 +259,7 @@ export class ScopedModelsSelectorComponent extends Container implements Focusabl
 			const nameText = name ? theme.fg("muted", ` (${name})`) : "";
 			const providerBadge = theme.fg("muted", item.model ? ` [${item.model.provider}]` : " [unavailable]");
 			const status = item.model && item.enabled ? theme.fg("accent", "✓ ") : "  ";
-			this.listContainer.addChild(new Text(`${prefix}${status}${modelText}${nameText}${providerBadge}`, 0, 0));
+			this.listContainer.addChild(new TruncatedText(`${prefix}${status}${modelText}${providerBadge}${nameText}`.replace(/[\r\n]+/g, " "), 0, 0));
 		}
 
 		// Add scroll indicator if needed
@@ -268,17 +269,6 @@ export class ScopedModelsSelectorComponent extends Container implements Focusabl
 			);
 		}
 
-		if (this.filteredItems.length > 0) {
-			const selected = this.filteredItems[this.selectedIndex];
-			this.listContainer.addChild(new Spacer(1));
-			this.listContainer.addChild(
-				new Text(
-					theme.fg("muted", `  ${selected.model ? `Model Name: ${selected.model.name}` : "Model unavailable"}`),
-					0,
-					0,
-				),
-			);
-		}
 	}
 
 	handleInput(data: string): void {

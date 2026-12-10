@@ -39,7 +39,8 @@ def load_picker(directory):
                  "_local_chat_model_from_value", "_freeai_model_from_value"}
     methods = {"_aidiy_provider_slugs", "_aidiy_runtime_provider", "_current_aidiy_provider_slug",
                "_aidiy_provider_default_model", "_get_aidiy_provider_entry", "_list_aidiy_provider_entries",
-               "_apply_aidiy_provider_model", "_handle_aidiy_model_command", "_parse_aidiy_model_args"}
+               "_apply_aidiy_provider_model", "_handle_aidiy_model_command", "_parse_aidiy_model_args",
+               "_handle_model_picker_selection"}
     nodes = [n for n in TREE.body if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id in names for t in n.targets)
              or isinstance(n, ast.FunctionDef) and n.name in functions]
     source_class = next(n for n in TREE.body if isinstance(n, ast.ClassDef) and n.name == "HermesCLI")
@@ -76,6 +77,42 @@ class HermesModelCatalogTests(unittest.TestCase):
         for name in [",high", "model,", "model,hgih", "model,low,high"]:
             with self.subTest(name=name), self.assertRaises(ValueError):
                 catalog.split_model_effort(name)
+
+    def test_compact_picker_label(self):
+        compact = catalog.compact_picker_label
+        self.assertEqual(compact("copilot-cli", "a", "2026/12/09 - copilot_cli/a"), "a — 2026/12/09")
+        self.assertEqual(compact("copilot-cli", "a", "2026/12/09 - a"), "a — 2026/12/09")
+        self.assertEqual(compact("copilot-cli", "a", "a"), "a")
+        self.assertEqual(compact("copilot-cli", "a", "2026/12/09 - 最新\nモデル"), "a — 2026/12/09 — 最新 モデル")
+
+    def test_cli_picker_only_offers_efforts_for_exact_catalog_model(self):
+        self.path.write_text(json.dumps({
+            "copilot_cli": {"models": {"a": {"label": "a", "effort_list": ["low", "high"]},
+                                        "same": {"label": "same", "effort_list": ["high"]}}}
+        }), encoding="utf-8")
+        self.assertEqual(catalog.cli_model_efforts(self.path, "copilot-cli", "a"), ("low", "high"))
+        self.assertEqual(catalog.cli_model_efforts(self.path, "copilot-cli", "a-extra"), ())
+        self.assertEqual(catalog.cli_model_efforts(self.path, "copilot-cli", "same"), ())
+        entry = {"is_cli": True, "slug": "copilot-cli"}
+        state = {"source": "aidiy", "stage": "model", "provider_data": entry,
+                 "model_list": [("a", "a")], "selected": 0}
+        picker = self.picker
+        picker._model_picker_state = state
+        picker._invalidate = lambda **kwargs: None
+        picker._close_model_picker = lambda: setattr(picker, "_model_picker_state", None)
+        chosen = []
+        picker._apply_aidiy_provider_model = lambda *args, **kwargs: chosen.append((args, kwargs))
+        picker._handle_model_picker_selection()
+        self.assertEqual(state["stage"], "effort")
+        self.assertEqual(state["effort_levels"], ("low", "high"))
+        state["selected"] = 3
+        picker._handle_model_picker_selection()
+        self.assertEqual(state["stage"], "model")
+        picker._handle_model_picker_selection()
+        state["selected"] = 2
+        picker._handle_model_picker_selection()
+        self.assertEqual(chosen, [((entry, "a"), {"effort": "high"})])
+        self.assertIsNone(picker._model_picker_state)
 
     def test_current_diag_metadata_format_is_route_scoped(self):
         self.path.write_text(json.dumps({

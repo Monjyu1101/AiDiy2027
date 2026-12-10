@@ -51,8 +51,8 @@ def muse実行引数(base, model, workspace, *, readonly, auto_approve):
     args = [*base, "exec", "--disable-request-user-input"]
     if workspace:
         args.extend(["--workspace", workspace])
-    if model and model.lower() not in ("auto", "same"):
-        args.extend(["--model", model])
+    from AIコア.AIモデル指定 import CLIモデル引数
+    args.extend(CLIモデル引数("muse_cli", model, 既定補完=False))
     if readonly:
         # 信頼済みプロジェクトのフックは、モデルのツール権限とは独立して実行される。
         if workspace and (Path(workspace) / ".muse" / "hooks.json").exists():
