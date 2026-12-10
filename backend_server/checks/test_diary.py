@@ -57,7 +57,7 @@ class 日誌Tests(unittest.TestCase):
         self.home = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         self.path = self.home / ".aidiy" / "datas" / "diary_v20261128.db"
         self.business_path = self.home / "core_v20261101.db"
-        self.apps_path = self.home / "apps_v20261207.db"
+        self.apps_path = self.home / "apps_v20261208.db"
         core_engine = create_engine(URL.create("sqlite+pysqlite", database=str(self.business_path)))
         apps_engine = create_engine(URL.create("sqlite+pysqlite", database=str(self.apps_path)))
         stack.callback(core_engine.dispose)

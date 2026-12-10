@@ -127,7 +127,7 @@ class ComponentCleanupTests(unittest.TestCase):
         with self.fixture("backend_server") as (module, project, home, _, _):
             shared = home / ".aidiy" / "datas"
             old = project.parent / "_data" / "AiDiy" / "database.db"
-            names = ("core_v20261101.db", "apps_v20261207.db", "diary_v20261128.db")
+            names = ("core_v20261101.db", "apps_v20261208.db", "diary_v20261128.db")
             paths = [*(shared / name for name in names), shared / "apps_v20261101.db", shared / "apps_v20261203.db", old]
             for path in paths:
                 path.parent.mkdir(parents=True, exist_ok=True)

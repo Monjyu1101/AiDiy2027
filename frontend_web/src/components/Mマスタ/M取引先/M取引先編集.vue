@@ -45,6 +45,7 @@ const form = reactive({
   取引先ID: '',
   取引先名: '',
   取引先分類ID: '',
+  インボイス登録番号: '',
   非課税取引先チェック_売上時: false,
   非課税取引先チェック_仕入時: false,
   取引先郵便番号: '',
@@ -90,6 +91,7 @@ const resetForm = () => {
   form.取引先ID = '';
   form.取引先名 = '';
   form.取引先分類ID = '';
+  form.インボイス登録番号 = '';
   form.非課税取引先チェック_売上時 = false;
   form.非課税取引先チェック_仕入時 = false;
   form.取引先郵便番号 = '';
@@ -103,6 +105,7 @@ const applyDataToForm = (data: M取引先) => {
   form.取引先ID = data?.取引先ID || '';
   form.取引先名 = data?.取引先名 || '';
   form.取引先分類ID = data?.取引先分類ID || '';
+  form.インボイス登録番号 = data?.インボイス登録番号 ?? '';
   form.非課税取引先チェック_売上時 = data.非課税取引先チェック_売上時;
   form.非課税取引先チェック_仕入時 = data.非課税取引先チェック_仕入時;
   form.取引先郵便番号 = data?.取引先郵便番号 || '';
@@ -236,7 +239,13 @@ const handleReturn = () => {
   if (!URL戻り先.value) return;
   router.push(toHalfwidthUrl(URL戻り先.value));
 };
+const 番号不正 = computed(() => !!form.インボイス登録番号.trim() && !/^T[0-9]{13}$/.test(form.インボイス登録番号.trim()));
 const saveData = async () => {
+  if (番号不正.value) {
+    activeTab.value = 'content';
+    showMessage('インボイス登録番号はTと半角数字13桁で入力してください。', 'error');
+    return;
+  }
   if (!validateForm()) {
     showMessage('入力内容を確認してください。', 'error');
     activeTab.value = 'content';
@@ -247,6 +256,7 @@ const saveData = async () => {
       取引先ID: form.取引先ID,
       取引先名: form.取引先名,
       取引先分類ID: form.取引先分類ID,
+      インボイス登録番号: form.インボイス登録番号.trim() || null,
       非課税取引先チェック_売上時: form.非課税取引先チェック_売上時,
       非課税取引先チェック_仕入時: form.非課税取引先チェック_仕入時,
       取引先郵便番号: form.取引先郵便番号,
@@ -345,6 +355,18 @@ watch(() => route.query, async (query) => {
                       <span v-if="errors.取引先分類ID" class="input-alert">!</span>
                     </div>
                     <div v-if="errors.取引先分類ID && errors.取引先分類ID !== 'ERROR'" class="field-error">{{ errors.取引先分類ID }}</div>
+                  </div>
+                </div>
+              </div>
+              <div class="detail-row">
+                <label class="detail-label" for="form-partner-invoice-number">インボイス登録番号</label>
+                <div class="detail-value">
+                  <div class="value-column">
+                    <input id="form-partner-invoice-number" v-model="form.インボイス登録番号"
+                      type="text" class="detail-input w-2x" :class="{ 'input-error': 番号不正 }"
+                      :readonly="isViewMode" maxlength="14" placeholder="T＋半角数字13桁"
+                      autocomplete="off" :aria-invalid="番号不正" />
+                    <div v-if="番号不正" class="field-error">Tと半角数字13桁で入力してください。</div>
                   </div>
                 </div>
               </div>

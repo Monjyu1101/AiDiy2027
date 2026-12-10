@@ -117,6 +117,29 @@ class TaxRateMastersTest(unittest.TestCase):
         switched = self.post("M取引先/変更", {**key, 売上: False, 仕入: True})["data"]
         self.assertEqual((switched[売上], switched[仕入]), (False, True))
 
+    def test_partner_optional_invoice_number_is_nullable(self):
+        item = {"取引先ID": "INV1", "取引先名": "旧版の取引先", "取引先分類ID": "1"}
+        field = "インボイス登録番号"
+        self.assertIsNone(self.post("M取引先/登録", item)["data"][field])
+        with self.engine.begin() as conn:
+            columns = {row[1]: row for row in conn.exec_driver_sql('PRAGMA table_info("M取引先")')}
+            self.assertEqual(columns[field][3], 0)
+        key = {"取引先ID": "INV1"}
+        self.assertIsNone(self.post("M取引先/取得", key)["data"][field])
+        for invalid in ("1234567890123", "T12345", "T１２３４５６７８９０１２３", 1234567890123):
+            self.post("M取引先/変更", {**key, field: invalid}, http=422)
+        number = "T1234567890123"
+        updated = self.post("M取引先/変更", {**key, field: number})["data"]
+        self.assertEqual(updated[field], number)
+        self.assertFalse(updated["非課税取引先チェック_売上時"])
+        self.assertFalse(updated["非課税取引先チェック_仕入時"])
+        self.post("M取引先/変更", {**key, "取引先備考": "部分更新"})
+        self.assertEqual(self.post("M取引先/一覧")["data"]["items"][0][field], number)
+        self.post("M取引先/変更", {**key, field: None})
+        self.assertIsNone(self.post("M取引先/取得", key)["data"][field])
+        item["取引先ID"] = "INV2"
+        self.assertEqual(self.post("M取引先/登録", {**item, field: number})["data"][field], number)
+
     def test_seed_data_uses_master_defaults(self):
         from sqlalchemy.orm import Session
         from apps_crud.M商品 import init_M商品_data

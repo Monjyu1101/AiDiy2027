@@ -287,6 +287,7 @@ export interface M取引先CreateRequest {
   取引先ID: string
   取引先名: string
   取引先分類ID: string
+  インボイス登録番号?: string | null
   非課税取引先チェック_売上時?: boolean
   非課税取引先チェック_仕入時?: boolean
   取引先郵便番号?: string
@@ -301,6 +302,7 @@ export interface M取引先UpdateRequest {
   取引先ID: string
   取引先名?: string
   取引先分類ID?: string
+  インボイス登録番号?: string | null
   非課税取引先チェック_売上時?: boolean
   非課税取引先チェック_仕入時?: boolean
   取引先郵便番号?: string

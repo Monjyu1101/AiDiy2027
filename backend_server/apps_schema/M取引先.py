@@ -8,8 +8,20 @@
 # https://github.com/monjyu1101/AiDiy2027
 # -------------------------------------------------------------------------
 
-from pydantic import BaseModel, StrictBool
-from typing import Optional
+from pydantic import BaseModel, BeforeValidator, StringConstraints, StrictBool
+from typing import Annotated, Optional
+
+
+def 空欄を未設定に(value):
+    if isinstance(value, str):
+        return value.strip() or None
+    return value
+
+
+インボイス番号型 = Annotated[
+    Annotated[str, StringConstraints(strict=True, min_length=14, max_length=14, pattern=r"^T[0-9]{13}$")] | None,
+    BeforeValidator(空欄を未設定に),
+]
 
 
 # --- 取引先 (M取引先) ---
@@ -17,6 +29,7 @@ from typing import Optional
 class M取引先Base(BaseModel):
     取引先名: str
     取引先分類ID: str
+    インボイス登録番号: インボイス番号型 = None
     非課税取引先チェック_売上時: StrictBool = False
     非課税取引先チェック_仕入時: StrictBool = False
     取引先郵便番号: Optional[str] = None
@@ -35,6 +48,7 @@ class M取引先Update(BaseModel):
     取引先ID: str
     取引先名: Optional[str] = None
     取引先分類ID: Optional[str] = None
+    インボイス登録番号: インボイス番号型 = None
     非課税取引先チェック_売上時: StrictBool = False
     非課税取引先チェック_仕入時: StrictBool = False
     取引先郵便番号: Optional[str] = None
