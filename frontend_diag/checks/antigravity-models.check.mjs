@@ -24,11 +24,11 @@ test('Antigravity uses its CLI list, including non-Gemini and custom IDs', async
       assert.equal(options.shell,false);
       assert.equal(options.windowsHide,true);
       assert.equal(options.timeout,15000);
-      return {stdout:'Fetching available models...\r\n\x1b[32mgemini-3.8-flash-high\x1b[0m\tGemini Flash (High)\r\nclaude-sonnet-4-6\tClaude Sonnet\ncustom/model\tCustom Model\nSign in first\n'};
+      return {stdout:'Fetching available models...\r\n\x1b[32mgemini-4-carbon-high\x1b[0m\tGemini 4 Carbon (High)\r\nclaude-sonnet-4-6\tClaude Sonnet\ncustom/model\tCustom Model\nSign in first\n'};
     },
   });
   assert.deepEqual(models,{
-    'gemini-3.8-flash-high':'yyyy/mm/dd - gemini-3.8-flash-high',
+    'gemini-4-carbon-high':'yyyy/mm/dd - gemini-4-carbon-high',
     'claude-sonnet-4-6':'yyyy/mm/dd - claude-sonnet-4-6',
     'custom/model':'yyyy/mm/dd - custom/model',
   });
@@ -47,7 +47,7 @@ test('merge replaces legacy Gemini candidates, falls back to auto/same and skips
   const load=async()=>JSON.parse(await readFile(path.join(directory,'code_models_info.json'),'utf8'));
   try {
     await writeFile(path.join(directory,'gemini_models_info.json'),JSON.stringify({code:{antigravity_cli:{models:{'gemini-fixture-legacy':'old API model'}}}}));
-    const models={'gemini-3.8-flash-high':'yyyy/mm/dd - gemini-3.8-flash-high'};
+    const models={'gemini-4-carbon-high':'yyyy/mm/dd - gemini-4-carbon-high'};
     await writeModelsInfo([],{}, {...options,antigravityModelsReader:async()=>models});
     assert.deepEqual((await load()).antigravity_cli.models,models);
     await writeModelsInfo([],{}, {...options,antigravityModelsReader:async()=>({})});

@@ -9,24 +9,40 @@ function batch(name) {
 }
 
 function highMenuRows(script) {
-  return [...script.matchAll(/^ECHO +(\d+): .* \(high\)(?: - .*)?$/gm)]
+  return [...script.matchAll(/^ECHO +(\d+): .*\(high\)(?: - .*)?$/gm)]
     .map(match => Number(match[1]));
 }
 
 test('AiDiy CLI: static OAuth choices have a high suffix, same routes do not', () => {
   for (const [name, expected] of [
-    ['_aidiy_codex_cli', [2,3,4,5]],
-    ['_pi_cli', [2,3,4,5]],
-    ['_hermes_cli', [3,4,5,6]],
+    ['_aidiy_codex_cli', [1,2,3,4]],
+    ['_pi_cli', [1,2,3,4]],
+    ['_hermes_cli', [1,2,3,4]],
   ]) {
     const script = batch(name);
     assert.deepEqual(highMenuRows(script), expected, name);
     const rows = [...script.matchAll(/^if "%MODEL_NUMBER%"=="(\d+)" set "MODEL=(.+)"$/gm)];
     for (const [, number, model] of rows) {
       if (expected.includes(Number(number))) assert.match(model, /^openai_oauth\/gpt-[\w.-]+,high$/);
-      else assert.match(model, /^(?:[a-z]+_cli\/)?same$/);
+      else assert.match(model, /^(?:(?:[a-z]+_cli|same)\/)?same$/);
     }
     assert.match(script, /^ *call .*--model "%MODEL(?:_NAME)?%" %\*$/m);
+  }
+});
+
+test('AiDiy Codex, Hermes and Pi use the same seven models and keep Enter on option 2 (Sol high)', () => {
+  const models = ['openai_oauth/gpt-6.2-astra', 'openai_oauth/gpt-6.2-sol',
+    'openai_oauth/gpt-6.1-terra', 'openai_oauth/gpt-6-luna', 'codex_cli/same', 'copilot_cli/same'];
+  for (const [file, previous] of [['_aidiy_codex_cli', 'same'], ['_hermes_cli', 'same/same'], ['_pi_cli', 'same']]) {
+    const script = batch(file);
+    assert.deepEqual([...script.matchAll(/^ECHO +(\d+): (.*)$/gm)].map(m => [Number(m[1]), m[2]]),
+      [...models.map((model, i) => [i + 1, model + (i < 4 ? ' (high)' : '')]), [7, 'same'], [0, 'Exit']]);
+    assert.deepEqual([...script.matchAll(/^if "%MODEL_NUMBER%"=="(\d+)" set "MODEL=(.+)"$/gm)].map(m => [Number(m[1]), m[2]]),
+      [...models.map((model, i) => [i + 1, model + (i < 4 ? ',high' : '')]), [7, previous]]);
+    assert.match(script, /if not defined MODEL_NUMBER set "MODEL_NUMBER=2"/);
+    if (file === '_aidiy_codex_cli') {
+      assert.match(script, /if "%MODEL%"=="same" \(\n *ECHO [^\n]+\n *call "%CODEX_CMD%" (?![^\n]*--model)[^\n]+\n\) else \(/);
+    }
   }
 });
 
@@ -57,13 +73,24 @@ test('Claude, Copilot and Grok: menu labels match the arguments of numbered opti
     assert.match(script, /^ *call .*--model "%MODEL%" %EFFORT_ARGS% %\*$/m);
     assert.match(script, /\) else \(\n    ECHO [^\n]+\n    call (?![^\n]*(?:%EFFORT_ARGS%|--model))/);
   }
-  assert.match(batch('_copilot_cli'), /if "%MODEL_NUMBER%"=="9" set "MODEL=gemini-3.8-flash"/);
+  const copilot = batch('_copilot_cli');
+  assert.match(copilot, /^ECHO   9: Gemini 4 Hydrogen$/m);
+  assert.match(copilot, /^if "%MODEL_NUMBER%"=="9" set "MODEL=gemini-4-hydrogen"$/m);
+  assert.doesNotMatch(copilot, /gemini[- ]3\.8[- ]flash/i);
 });
 
-test('Antigravity uses its high model ID; the Ollama launchers do not assume high support', () => {
+test('Antigravity has same and three native Gemini 4 High IDs; Ollama launchers do not assume high support', () => {
   const script = batch('_antigravity_cli');
-  assert.deepEqual(highMenuRows(script), [1]);
-  assert.match(script, /^if "%MODEL_NUMBER%"=="1" set "MODEL=gemini-3.8-flash-high"$/m);
+  assert.deepEqual(highMenuRows(script), [2, 3, 4]);
+  assert.match(script, /^ECHO   1: same$/m);
+  assert.match(script, /^if not defined MODEL_NUMBER goto LAUNCH\nif "%MODEL_NUMBER%"=="1" goto LAUNCH$/m);
+  const expectedIds = ['carbon', 'neon', 'hydrogen'];
+  for (const [index, model] of expectedIds.entries()) {
+    assert.ok(script.includes(`ECHO   ${index + 2}: gemini-4-${model}(high)\n`));
+    assert.ok(script.includes(`if "%MODEL_NUMBER%"=="${index + 2}" set "MODEL=gemini-4-${model}-high"\n`));
+  }
+  assert.doesNotMatch(script, /gemini[- ]3\.8[- ]flash/i);
+  assert.match(script, /^ *call "%AGY_RUN%" %AGY_ARGS% %\*$/m);
   assert.match(script, /^ *call "%AGY_RUN%" %AGY_ARGS% --model "%MODEL%" %\*$/m);
   for (const name of ['_opencode_cli', '_claude-ollama-dv4', '_claude-ollama-k2.6']) {
     assert.doesNotMatch(batch(name), /\(high\)|--(?:reasoning-effort|effort|variant)\b/);

@@ -69,9 +69,11 @@
 | AiDiy Codex / Hermes / Pi | AiDiy 独自の `--model <ID>,high` |
 | 標準 Codex | [`-c model_reasoning_effort=high`](https://developers.openai.com/cookbook/examples/codex/build_iterative_repair_loops_with_codex) |
 | Claude Code | [`--effort high`](https://code.claude.com/docs/en/cli-reference)。標準のモデルエイリアスが対象 |
-| GitHub Copilot CLI | [`--reasoning-effort=high`](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)。Gemini 3.8 Flash はこの CLI の[エフォート選択対象](https://docs.github.com/en/copilot/reference/ai-models/supported-models#models-with-extended-capabilities)に載っていないため、指定しない |
+| GitHub Copilot CLI | [`--reasoning-effort=high`](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)。Gemini 4 Hydrogen はこの CLI の[エフォート選択対象](https://docs.github.com/en/copilot/reference/ai-models/supported-models#models-with-extended-capabilities)に載っていないため、指定しない |
 | Grok Build / Muse Code | [Grok Build](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-shell/README.md)、[Muse Code](https://dev.meta.ai/docs/muse-code/configuration) ともに `--reasoning-effort high`。Muse は取得した一覧のうち対応が確認できた ID のみ |
-| Antigravity | 既存の `gemini-3.8-flash-high` を使う。別の引数は足さない |
+| Antigravity | `same`（Enter も同じ）は `--model` を付けない。3つの Gemini 4 は [公式 CLI の high 付き ID](https://antigravity.google/docs/cli/headless/) を渡し、別のエフォート引数は足さない |
+
+Antigravity の固定 BAT メニューと、Diag が `agy models` で取得する一覧は別扱い。Gemini API／FreeAI、Copilot CLI など別経路のモデル可否は各提供元で確認する。
 
 Ollama 経由で起動する Claude / OpenCode は、モデルに思考機能があってもランチャーから high を指定できるとは限らないため、現行の起動を維持する。テストは `node --test scripts/checks/cli-bat-effort.test.mjs scripts/checks/muse-launch.test.mjs`。
 
@@ -142,4 +144,4 @@ npm run type-check
 
 ### エフォート指定
 
-Code・Navi・Diag のエフォート候補と Core の CLI 引数は、`scripts/cli-effort-catalog.json` の CLI 区分と正確なモデル ID で照合します。同名の API モデルの候補は流用しません。エフォート非対応でもモデル自体は選択でき、古い設定に非対応エフォートが残っていても実行時はモデル ID だけを渡します。例: Copilot の `gemini-3.8-flash` はエフォートなし、Gemini API の同名モデルは従来の候補を維持します。
+Code・Navi・Diag のエフォート候補と Core の CLI 引数は、`scripts/cli-effort-catalog.json` の CLI 区分と正確なモデル ID で照合します。同名の API モデルの候補は流用しません。エフォート非対応でもモデル自体は選択でき、古い設定に非対応エフォートが残っていても実行時はモデル ID だけを渡します。例: Copilot の `gemini-4-hydrogen` はエフォートなし、Gemini API の同名モデルは従来の候補を維持します。

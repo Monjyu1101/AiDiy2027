@@ -29,7 +29,7 @@ ECHO   5: Claude Fable 5.2 (high) - highest Claude capability
 ECHO   6: Claude Opus 5.5 (high) - complex agentic coding
 ECHO   7: Claude Sonnet 5.5 (high) - balanced coding and speed
 ECHO   8: Claude Haiku 5.5 (high) - fast and lightweight
-ECHO   9: Gemini 3.8 Flash - latest Gemini Flash
+ECHO   9: Gemini 4 Hydrogen
 ECHO   0: Exit
 ECHO.
 set "MODEL_NUMBER="
@@ -68,7 +68,7 @@ if "%MODEL_NUMBER%"=="8" (
     set "MODEL=claude-haiku-5.5"
     set "EFFORT_ARGS=--reasoning-effort=high"
 )
-if "%MODEL_NUMBER%"=="9" set "MODEL=gemini-3.8-flash"
+if "%MODEL_NUMBER%"=="9" set "MODEL=gemini-4-hydrogen"
 if defined MODEL goto LAUNCH
 ECHO Invalid input. Enter a number or press Enter.
 goto SELECT_MODEL
