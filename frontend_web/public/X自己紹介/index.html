@@ -9,7 +9,7 @@ https://github.com/monjyu1101/AiDiy2027 -->
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AiDiy - 日本語ファースト AI開発プラットフォーム</title>
-    <meta name="description" content="日本語で設計し、AIと育てる開発環境 AiDiy。宇宙を眺めるAIDE、同じプロジェクトのAIをつなぐHUB、Hermes / Pi / Codexの3種のAIハーネス、Memoの付箋、音声会話と業務サンプルを紹介します。">
+    <meta name="description" content="日本語で設計し、AIと育てる開発環境 AiDiy。AIDEから同じプロジェクトのAIをHUBでつなぎ、Hermes / Pi / Codexを使い分ける。音声会話、付箋、売上・仕入の税額計算まで、開発と業務のサンプルを紹介します。">
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Noto+Sans+JP:wght@300;400;700;900&display=swap');
 
@@ -1244,7 +1244,7 @@ https://github.com/monjyu1101/AiDiy2027 -->
             <article class="spotlight" id="Hermes">
                 <span class="spotlight-label">AI HARNESS / AIDIY HERMES</span>
                 <h3>Hermes — 標準・拡張性大。</h3>
-                <p>AiDiy の標準となる AI ハーネス。豊富なツールと拡張機構を備え、日々のコード支援から複雑な作業までを支えます。</p>
+                <p>AiDiy の標準となる AI ハーネス。<code>0.23.6+aidiy</code> は上流のCLI向け修正を選んで取り込み、AiDiyの連携を保っています。</p>
                 <ul>
                     <li>プラグイン・スキル・MCP で、作業に合わせて機能を拡張。</li>
                     <li>会話のコンテキスト圧縮やツール実行を内蔵。</li>
@@ -1256,7 +1256,7 @@ https://github.com/monjyu1101/AiDiy2027 -->
             <article class="spotlight" id="Pi">
                 <span class="spotlight-label">AI HARNESS / AIDIY PI</span>
                 <h3>Pi — 最小・拡張性大。</h3>
-                <p>最小構成を土台に、拡張機能やスキルで育てる AI ハーネス。MIT の Pi を同梱し、AiDiy 共通のモデル区分で使いたい AI を選べます。</p>
+                <p>最小構成を土台に、拡張機能やスキルで育てる AI ハーネス。<code>1.8.0+aidiy</code> は、MIT の Pi と AiDiy 共通のモデル選択を組み合わせています。</p>
                 <ul>
                     <li>Diag のモデル一覧、API キー・OAuth・MCP と連携。</li>
                     <li>Code のオフライン利用、Discord / Slack でも Hermes / Pi を選択。</li>
@@ -1268,14 +1268,14 @@ https://github.com/monjyu1101/AiDiy2027 -->
             <article class="spotlight" id="Codex">
                 <span class="spotlight-label">AI HARNESS / AIDIY CODEX</span>
                 <h3>Codex — Rust 高速・安定性大。</h3>
-                <p>Rust 製の Codex を内包した AI ハーネス。高速性と安定性を重視し、AiDiy のモデル区分で複数の AI 接続先を扱います。</p>
+                <p>本家の Rust 製 Codex 0.174.0 を土台にした <code>0.174.0+aidiy</code>。AiDiy 独自のモデル区分で複数の AI 接続先を扱います。</p>
                 <ul>
                     <li>AIコア・Task・Navi・入力予測などから利用。</li>
                     <li>OpenAI OAuth / API に加え、Gemini / FreeAI・Claude などの接続先に対応。</li>
                     <li>コンパイル済み実行ファイルがある場合に、対応画面の候補へ表示。</li>
                 </ul>
                 <code class="launch-command">aidiy_codex</code>
-                <p class="usage-note">事前の Rust コンパイルが必要です（setup では既定 OFF、Diag からも実行可能）。一部調整中。Code のオフライン直接実行と Discord / Slack は Hermes / Pi が対象です。</p>
+                <p class="usage-note">事前の Rust コンパイルが必要です（setup では既定 OFF、Diag からも実行可能）。Code のオフライン直接実行と Discord / Slack は Hermes / Pi が対象です。</p>
             </article>
             <article class="spotlight memo" id="Memo">
                 <span class="spotlight-label">DESKTOP NOTES / AIDIY MEMO</span>
@@ -1623,7 +1623,7 @@ Key:   利用者名</pre>
             </div>
             <div class="sample-item animate-on-scroll">
                 <h3 class="sample-title">📦 資材在庫管理システム</h3>
-                <p>入庫・出庫・棚卸を記録し、V商品推移表で期間別の在庫推移を一覧化できます。</p>
+                <p>仕入・売上・棚卸を記録し、V商品推移表で在庫の変化を確認。仕入・売上では標準・軽減・非課税を区分し、伝票の税抜金額・税額・税込金額を表示します。</p>
                 <div class="sample-tags">
                     <span class="sample-tag">T商品仕入</span>
                     <span class="sample-tag">T商品売上</span>
@@ -1807,12 +1807,12 @@ Key:   利用者名</pre>
             </div>
             <div class="architecture-item animate-on-scroll" id="エージェントハブ">
                 <h3 class="architecture-title">🔗 エージェントハブ<span class="fx-new-badge">NEW</span></h3>
-                <p>AIDEやDiagから、または単独でHUBを開くと、同じプロジェクトのCode・Naviが自動参加。HUBは参加者0でも起動でき、依頼は2参加者から実行できます。Naviの診断後は「Code実行」を押して仲間へ委任できます。依頼・進捗・質問・結果を共有し、重なる書込みは順番待ちにします。</p>
-                <div class="meta-tags"><span>単独起動</span><span>同じプロジェクトで自動参加</span><span>作業範囲の調整</span></div>
+                <p>AIDE・Diagや単独起動でHUBを開き、同じプロジェクトのCode／Naviで「HUB連携」をオンにします。起動時は連携オフで、依頼の実行は2参加者から。「AI状況」「依頼」「履歴」で参加窓・進行中の仕事・結果を確認できます。</p>
+                <div class="meta-tags"><span>単独起動</span><span>同じプロジェクトの作業窓</span><span>作業範囲の調整</span></div>
             </div>
             <div class="architecture-item animate-on-scroll" id="オーケストレーション">
                 <h3 class="architecture-title">🧭 AIオーケストレーション<span class="fx-new-badge">NEW</span></h3>
-                <p>ひとつの依頼を親AIが小さな仕事に分け、子のCode窓へ委任。重ならない調査は並行し、先行作業が必要なら完了を待ちます。結果が揃うと親AIがまとめ、元の会話へ返します。司令・担当は依頼ごとに決まり、Naviも担当になれます。司令は紫、担当は緑のバッジで表示。変更の自動マージは行いません。</p>
+                <p>連携中のCode／Navi右側の入力欄から普段どおりに送信すると、その会話が依頼を取りまとめます。親AIが仕事を分け、子のCode窓へ委任。重ならない調査は並行し、先行作業が必要なら完了を待ちます。結果が揃うと親AIがまとめ、元の会話へ返します。司令・担当は依頼ごとに決まり、Naviも担当になれます。司令は紫、担当は緑のバッジで表示。変更の自動マージは行いません。</p>
                 <div class="meta-tags"><span>aidiy_agents_hub_control</span><span>並行実行と結果集約</span><span>Electron版Code・Navi</span></div>
             </div>
         </div>
@@ -1856,7 +1856,7 @@ Key:   利用者名</pre>
         <div class="architecture-grid">
             <div class="architecture-item animate-on-scroll" id="HUB">
                 <h3 class="architecture-title">🔗 HUB — プロジェクトの仲間をつなぐ</h3>
-                <p><code>aidiy_hub --project 作業フォルダ</code> で単独起動。同じプロジェクトのCode・Naviは、AIDEやDiagから開いても自動参加します。「AIDE / Code 1」と「Code 1」で起動元を区別し、Naviも画面と同じ番号で表示。約600×600の初期サイズから、保存した位置・サイズへ復元します。最後のHUBを閉じると連携を停止します。</p>
+                <p><code>aidiy_hub --project 作業フォルダ</code> で単独起動。同じプロジェクトのCode・Naviで「HUB連携」をオンにすると参加します。「AIDE / Code 1」と「Code 1」で起動元を区別し、Naviも画面と同じ番号で表示。約600×600の初期サイズから、保存した位置・サイズへ復元します。最後のHUBを閉じると連携を停止します。</p>
                 <div class="meta-tags"><span>aidiy_hub</span><span>HTTPでプロジェクト共有</span><span>司令・担当は依頼ごと</span></div>
             </div>
             <div class="architecture-item animate-on-scroll">
@@ -1886,7 +1886,7 @@ Key:   利用者名</pre>
             </div>
             <div class="architecture-item animate-on-scroll">
                 <h3 class="architecture-title">🌐 Browser — 見ているページを AI へ</h3>
-                <p>URL・検索・履歴操作を備えた専用ブラウザ。tools 接続中は MCP による操作ができ、表示中の URL と撮影画像を Code / Live の下書きへ渡して、調査や修正を相談できます。単独版は Electron 専用です。</p>
+                <p>URL・検索・履歴操作を備えた専用ブラウザ。カメラボタンでページをPNGに保存し、同じ画像をクリップボードにもコピー。資料に貼り付けたり、URLと撮影画像をCode／Liveの下書きに渡したりできます。単独版はElectron専用です。</p>
                 <div class="meta-tags"><span>aidiy_browser</span><span>Chrome DevTools 連携</span><span>Codeへ</span></div>
             </div>
             <div class="architecture-item animate-on-scroll" id="CPU">
@@ -1937,7 +1937,7 @@ Key:   利用者名</pre>
             </div>
             <div class="architecture-item animate-on-scroll">
                 <h3 class="architecture-title">🔑 モデルと外部連携</h3>
-                <p>AI プロバイダーのモデル情報や、Hugging Face・Discord・Slack の接続設定を確認。モデル一覧を取得・保存し、Chat / Live / Code / Hermes / Pi / Codex などがその一覧を利用します。認証情報の確認と AI の試行は分けて扱います。</p>
+                <p>AI プロバイダーのモデル情報や、Hugging Face・Discord・Slack の接続設定を確認。モデル一覧を取得・保存し、対応モデルのコンテキスト上限や選べるエフォートを共有します。Hermes／Piでは対応するAPI・OAuthモデルでも、モデル選択時にエフォートを選べます。認証情報の確認と AI の試行は分けて扱います。</p>
                 <div class="meta-tags"><span>モデル情報</span><span>外部連携</span><span>AI 試行</span></div>
             </div>
             <div class="architecture-item animate-on-scroll">
@@ -2064,7 +2064,7 @@ Key:   利用者名</pre>
         <div class="architecture-grid">
             <div class="architecture-item animate-on-scroll">
                 <h3 class="architecture-title">🔗 aidiy_agents_hub_control</h3>
-                <p>同じプロジェクトのCode・Naviの依頼、作業範囲、進捗、質問、結果を共有。認証付きHTTPで各画面を接続し、実行ごとの認証でAIの委任と結果集約を扱います。</p>
+                <p>同じプロジェクトのCode・Naviの依頼、作業範囲、進捗、質問、結果を共有。画面間の制御は直接のローカル接続に限定し、AIによる委任・結果集約は番ごとの認証で扱います。</p>
                 <div class="meta-tags"><span>プロジェクト共有</span><span>HTTP / MCP</span><span>オーケストレーション</span></div>
             </div>
             <div class="architecture-item animate-on-scroll">

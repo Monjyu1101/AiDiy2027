@@ -35,9 +35,10 @@
 **AiDiy** は、日本語識別子を前提にしたフルスタック業務システムのテンプレートです。
 
 - バックエンド: FastAPI + SQLAlchemy + SQLite
-- Command Hermes: `command_hermes` / `aidiy_hermes`（コード支援用 CLI 基盤、常駐サーバーではない）
-- Command Pi: `command_pi` / `aidiy_pi`（MIT の Pi を同梱したコード支援 CLI。モデル一覧・キー・OAuth・MCP を AiDiy と連携）
-- Command Codex: `command_codex` / `aidiy_codex`（Apache-2.0 の OpenAI Codex を同梱し、Rust でコンパイルして `~/.aidiy/bin` に配置するコード支援 CLI。Hermes / Pi と同じ区分名でモデル・キーを使う）
+- Command Hermes: `command_hermes` / `aidiy_hermes`（`0.23.6+aidiy`。上流のCLI向け修正を選んで取り込み）
+- Command Pi: `command_pi` / `aidiy_pi`（`1.8.0+aidiy`。MIT の Pi に AiDiy のモデル一覧・キー・OAuth・MCP を連携）
+- Command Codex: `command_codex` / `aidiy_codex`（OpenAI Codex 0.174.0 が土台の `0.174.0+aidiy`。Rust でコンパイルし `~/.aidiy/bin` に配置）
+- Diagの「モデル一覧」を再取得・書込すると、対応モデルのコンテキスト上限と選択可能なエフォートを各CLIで利用できます。Hermes／Piは対応するAPI／OAuthモデルでも `/model` から選択できます。
 - フロントエンド Diag / Memo: `aidiy_diag` の環境診断・設定・起動管理と、`aidiy_memo` の付箋メモ（Node.js + Vue 3 + Electron / Web）
 - バックエンド Tools: FastAPI + Python MCP SDK。MCP サーバーは Windows で22、Linux / macOS で21。SSE / Streamable HTTP と stdio bridge に対応し、OpenAI / Ollama 互換の Chat Completions も提供します。全サーバーの一覧は [backend_tools/AGENTS.md](./backend_tools/AGENTS.md) を参照してください。
 - バックエンド Local: `backend_local`（ポート 8096、OpenAI 互換の Gemma ローカル推論サーバー）
@@ -63,7 +64,9 @@
 ### 主な特徴
 
 - **開発スペース（宇宙をテーマにした AIDE 開発環境）** — プロジェクトを宇宙に見立て、フォルダは銀河、ファイルは星・惑星として浮かびます。目指すのは「ソースをほぼ触らない AIDE」。宇宙で全体を眺め、エクスプローラーで辿り、読み取り専用のビューアで中身を読み、変更は Code（コード支援）と Live（音声会話）に頼んで AI に任せます。起点日時より後に AI が更新したファイルは明滅し、どこが変わったかをひと目で見つけられます。Code / Live は単独起動・VS Code 拡張のまま使え、さらに開発スペースの部品として AIDE の中から同じプロジェクトで呼び出せるため、AIDE 開発への応用が広がります。`aidiy_aide` で起動します
-- **エージェントハブとオーケストレーション** — AIDEの「HUB」または単独の `aidiy_hub` を開くと、同じプロジェクトのCode・Navi（AIDE配下／単独）が自動参加。HUBは0参加者でも開け、依頼の実行は2参加者以上で行います。Naviの診断後は「Code実行」を押して仲間へ委任できます。親AIが仕事を分けて委任し、重ならない範囲を並行実行して結果を集約します。重なる書込みは待機し、自動マージはしません。[使い方](./_AIDIY/knowledge/frontend_aide,エージェントハブ連携.md)・[初期の設計・実CLI試験記録](https://github.com/Monjyu1101/AiDiy2027/blob/7acae46a375e7afe3b879af0fe038074ae97a2a1/aidiy_ade%E3%81%AE%E3%82%AA%E3%83%BC%E3%82%B1%E3%82%B9%E3%83%88%E3%83%AC%E3%83%BC%E3%82%B7%E3%83%A7%E3%83%B3%E5%AF%BE%E5%BF%9C.md)。
+- **エージェントハブとオーケストレーション** — AIDEの「HUB」、Diag、または単独の `aidiy_hub` から、同じプロジェクトの作業窓をつなぎます。Code／Navi右側の内蔵Codeで「HUB連携」をオンにし、普段の入力欄から送信すると、その会話が依頼を取りまとめます。連携は既定オフ、依頼の実行は2参加者以上です。HUBの「AI状況」「依頼」「履歴」で参加窓、進捗、結果を確認できます。重なる書込みは待機し、自動マージはしません。[使い方](./_AIDIY/knowledge/frontend_aide,エージェントハブ連携.md)。
+- **Browser の撮影と貼り付け** — カメラボタンで表示中のページをPNGとして保存し、同じ画像をクリップボードへコピーします。資料への貼り付けや、Code／Liveへの下書き連携に使えます。
+- **商品売上・仕入の税額** — 商品と取引先の設定から、標準・軽減・非課税を区分して伝票単位で集計。編集画面の「税額計算」タブで入力中の試算を確認できます。
 - **マルチ Code CLI 対応** — `claude_sdk` / `claude_cli` / `copilot_cli` / `codex_cli` / `antigravity_cli` / `agy_cli` / `grok_cli` / `muse_cli` / `opencode_cli` / `aidiy_hermes` / `aidiy_pi` / `aidiy_codex`（コンパイル済みの場合）を切り替えて、`code1`〜`code6` の6コードパネルで同時並走
 - **Antigravity / Agy** — Windows の実行ファイルは `agy.exe`。従来の Code AI は `antigravity_cli`、保存済み Google ログインを使う場合はコードで `agy_cli`、テキストチャットで `gemini_agy` を選びます。Diag の「導入状況」では「Antigravity CLI」が標準配置を管理し、「agy.exe」が PATH・標準配置・VS Code 拡張の検出結果を表示します。[Agy の運用手順](./_AIDIY/knowledge/backend_server,AGY-Googleログイン運用.md)
 - **AIタスク自動実行** — 要求を登録すると AI が明細タスクへ分解し、`backend_taskteam` が Code CLI で実行。カンバン方式でも垂直の流れ作業だけでもなく、先行SEQ（複数指定可）で水平の並行分岐を含む**自由なタスクフロー**を定義でき、**クリティカルパス**基準のフロー図で可視化・実行（単独アプリ aidiy_task から操作）

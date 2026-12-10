@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import * as modelEffort from '../../scripts/aidiy-model-effort.mjs';
 import * as draftHandoff from '../src/components/下書き連携/下書き受け渡し.js';
 import * as fileAnalysisStatus from '../src/components/ファイル閲覧/ファイル解析状態.js';
 import * as displayUrls from '../viewer/表示URL.mjs';
@@ -36,6 +37,7 @@ function setupComponent(name,{props={},modules={},globals={}}={}) {
     requestAnimationFrame:()=>0,cancelAnimationFrame(){},
     ResizeObserver:class {observe(){}disconnect(){}},
     require(id){
+      if(id==='../../../../scripts/aidiy-model-effort.mjs')return modelEffort;
       if(id==='vue')return {...vue,inject:(_key,fallback)=>fallback,onMounted:callback=>mounted.push(callback),onBeforeUnmount:callback=>unmounted.push(callback)};
       if(id.endsWith('/ファイル解析状態.js'))return fileAnalysisStatus;
       if(id==='markdown-it')return MarkdownIt;

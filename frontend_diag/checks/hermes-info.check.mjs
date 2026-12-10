@@ -173,9 +173,12 @@ test('shared writer generates Hermes separately while preserving Chat/Code filte
   assert.deepEqual(Object.keys(code.codex_cli.models), ['gpt-6.2-sol','gpt-6-luna']);
   assert.deepEqual(Object.keys(info.openai_chat.models), ['gpt-5.6-sol','gpt-6.2-sol','gpt-6-luna']);
   for (const key of HERMES_CODE_PROVIDERS) {
-    assert.deepEqual(info[key], {models:{same:HERMES_SAME_LABEL, ...code[key].models}}, key);
+    const models=Object.fromEntries(Object.entries(info[key].models).map(([id, model]) =>
+      [id, typeof model === 'string' ? model : model.label]));
+    assert.deepEqual(models, {same:HERMES_SAME_LABEL, ...code[key].models}, key);
     assert.equal(Object.keys(info[key].models)[0], 'same', key);
   }
+  assert.deepEqual(info.codex_cli.models['gpt-6.2-sol'].effort_list, ['low','medium','high','xhigh','max']);
   const firstClaude = info.claude_chat;
   await writeModelsInfo([provider('gemini')], {gemini:success(['gemini-updated'])}, {...writeOptions, installedClis:{}});
   info = await load('hermes');

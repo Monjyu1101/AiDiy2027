@@ -19,7 +19,12 @@ const cache = new Map();
 function dependency(name) {
  const module = { exports: {} };
  const transformed = transformSync(source(name), { format: 'cjs', loader: 'js' }).code;
- vm.runInNewContext(transformed, { module, exports: module.exports, setTimeout, clearTimeout, AbortController, require: id => (/\.[cm]?js$/.test(id)&&id.startsWith('.')) ? dependency(path.posix.normalize(path.posix.join(path.posix.dirname(name), id))) : uiRequire(id) });
+ vm.runInNewContext(transformed, { module, exports: module.exports, setTimeout, clearTimeout, AbortController, require: id => {
+  if (!id.startsWith('.')) return uiRequire(id);
+  const relative = path.posix.normalize(path.posix.join(path.posix.dirname(name), id));
+  if (id.endsWith('.json')) return JSON.parse(source(relative));
+  return /\.[cm]?js$/.test(id) ? dependency(relative) : uiRequire(id);
+ } });
  return module.exports;
 }
 function component(name) {

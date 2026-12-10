@@ -8,12 +8,14 @@
 import ast
 import json
 from pathlib import Path
+import runpy
 import tempfile
 import types
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / 'backend_tools/tools_proc/prediction_llm.py'
+MODEL_SPEC = runpy.run_path(str(ROOT / 'backend_server/AIコア/AIモデル指定.py'))
 CASES = json.loads(Path(__file__).with_name('prediction_route_cases.json').read_text())
 
 
@@ -23,7 +25,8 @@ def runtime(root, catalog, config=None):
     nodes = [n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'PredictionLLM'
              or isinstance(n, ast.FunctionDef) and n.name == '_configured_model'
              or isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id in names for t in n.targets)]
-    env = dict(Path=Path, json=json, agy_oauthコマンド=lambda: None)
+    env = dict(Path=Path, json=json, agy_oauthコマンド=lambda: None,
+               モデル指定分離=MODEL_SPEC["モデル指定分離"])
     exec(compile(ast.Module(body=nodes, type_ignores=[]), str(SOURCE), 'exec'), env)
     obj = object.__new__(env['PredictionLLM'])
     obj.root = Path(root)
@@ -59,6 +62,14 @@ class CatalogTests(unittest.TestCase):
                           {'PREDICTION_AI_NAME': 'aidiy_hermes', 'PREDICTION_AIDIY_HERMES_MODEL': 'copilot_cli/same'})
             with self.assertRaises(ValueError):
                 obj._resolve('auto', 'auto')
+
+    def test_effort_suffix_matches_the_base_catalog_id(self):
+        with tempfile.TemporaryDirectory() as root:
+            obj = runtime(root, {'aidiy_hermes': {'models': {'openai_oauth/gpt': 'y'}}})
+            self.assertEqual(obj._resolve('aidiy_hermes', 'openai_oauth/gpt,high'),
+                             ('aidiy_hermes', 'openai_oauth/gpt,high'))
+            with self.assertRaises(ValueError):
+                obj._resolve('aidiy_hermes', 'openai_oauth/unknown,high')
 
     def test_supported_direct_cli_priority_unchanged(self):
         with tempfile.TemporaryDirectory() as root:

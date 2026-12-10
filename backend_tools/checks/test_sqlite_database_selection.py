@@ -55,7 +55,7 @@ class SqliteDatabaseSelectionTests(unittest.TestCase):
             with patch.object(Path, "home", return_value=root):
                 apps = sqlite_query.SqliteQuery()
                 core = apps.for_database("core")
-                self.assertEqual(Path(apps.db_path), db_dir / "apps_v20261210.db")
+                self.assertEqual(Path(apps.db_path), db_dir / "apps_v20261206.db")
                 self.assertEqual(Path(core.db_path), db_dir / "core_v20261101.db")
                 with self.assertRaisesRegex(sqlite_query.SqliteQueryError, "core_v20261101"):
                     core.list_tables()
