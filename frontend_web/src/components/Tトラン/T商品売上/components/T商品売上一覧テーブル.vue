@@ -20,6 +20,7 @@ import qTublerFrame from '../../../_share/qTublerFrame.vue';
 import qBooleanCheckbox from '../../../_share/qBooleanCheckbox.vue';
 import type { Column } from '../../../../types/qTubler';
 
+import { 税率区分表示 } from '../../../Mマスタ/M税率/税率API';
 import { 金額表示, 円金額入力, 単価表示, 単価最小単位 } from '../../../../utils/伝票金額';
 
 const router = useRouter();
@@ -71,11 +72,13 @@ const sortOrder = ref('desc');
 const filters = reactive({
   売上伝票ID: '',
   売上日: '',
+  取引先ID: '',
   商品ID: '',
   商品名: '',
   売上数量: '',
   単価: '',
   金額: '',
+  税率区分ID: '',
   売上備考: '',
   更新日時: '',
   更新利用者名: ''
@@ -85,17 +88,20 @@ const columns = computed<Column[]>(() => {
   const baseColumns: Column[] = [
     { key: '売上伝票ID', label: '売上伝票ID', width: '120px', sortable: true, align: 'center' },
     { key: '売上日', label: '売上日', width: '120px', sortable: true, align: 'center' },
+    { key: '取引先ID', label: '取引先ID', width: '110px', sortable: true, align: 'center' },
+    { key: '非課税取引先', label: '非課税取引先', width: '115px', sortable: true, align: 'center' },
     { key: '商品ID', label: '商品ID', width: '100px', sortable: true, align: 'center' },
     { key: '商品名', label: '商品名', width: '150px', sortable: true },
     { key: '売上数量', label: '売上数量', width: '100px', sortable: true, align: 'right' },
     { key: '単価', label: '単価', width: '145px', sortable: true, align: 'right' },
     { key: '金額', label: '金額', width: '155px', sortable: true, align: 'right' },
+    { key: '税率区分ID', label: '税率区分', width: '145px', sortable: true },
     { key: '売上備考', label: '売上備考', width: '220px', sortable: true },
     { key: '更新日時', label: '更新日時', width: '160px', sortable: true },
     { key: '更新利用者名', label: '更新利用者名', width: '130px', sortable: true }
   ];
   if (props.有効列表示) {
-    baseColumns.splice(6, 0, { key: '有効', label: '有効', width: '60px', sortable: true, align: 'center' });
+    baseColumns.splice(8, 0, { key: '有効', label: '有効', width: '60px', sortable: true, align: 'center' });
   }
   return baseColumns;
 });
@@ -123,7 +129,8 @@ const filteredRows = computed(() => {
     const columnMatch = columns.value.every((column) => {
       const filterValue = (filters[column.key] || '').trim();
       if (!filterValue) return true;
-      const cellValue = row?.[column.key] ?? '';
+      const cellValue = column.key === '税率区分ID'
+        ? 税率区分表示(row.税率区分ID, row.税率区分名) : row?.[column.key] ?? '';
       return String(cellValue).toLowerCase().includes(filterValue.toLowerCase());
     });
 
@@ -284,6 +291,12 @@ defineExpose({
       </template>
       <template v-else-if="column.key === '売上数量'">
         {{ value === null || value === undefined || value === '' ? '' : numberFormatter.format(Number(value)) }}
+      </template>
+      <template v-else-if="column.key === '非課税取引先'">
+        <qBooleanCheckbox :checked="Boolean(value)" ariaLabel="非課税取引先" />
+      </template>
+      <template v-else-if="column.key === '税率区分ID'">
+        {{ 税率区分表示(value, row.税率区分名) }}
       </template>
       <template v-else-if="column.key === '単価' || column.key === '金額'">
         {{ column.key === '単価' ? 単価表示(value) : 金額表示(value) }}

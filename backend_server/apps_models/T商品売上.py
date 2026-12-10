@@ -8,7 +8,7 @@
 # https://github.com/monjyu1101/AiDiy2027
 # -------------------------------------------------------------------------
 
-from sqlalchemy import Numeric, Boolean, Column, BigInteger, Integer, Text
+from sqlalchemy import ForeignKey, Numeric, Boolean, Column, BigInteger, Integer, Text
 from database import AppsBase as Base
 
 class T商品売上(Base):
@@ -22,10 +22,13 @@ class T商品売上(Base):
     売上伝票ID = Column(Text, primary_key=True)
     明細SEQ = Column(Integer, primary_key=True)
     売上日 = Column(Text, nullable=False)
+    取引先ID = Column(Text, ForeignKey("M取引先.取引先ID"))  # ヘッダのみ
+    非課税取引先 = Column(Boolean)  # ヘッダのみ
     商品ID = Column(Text)
     売上数量 = Column(Integer)
     単価 = Column(Numeric(14, 2))  # 小数2桁。ヘッダは NULL。
     金額 = Column(BigInteger)  # 円単位の整数。ヘッダは NULL。
+    税率区分ID = Column(Integer, ForeignKey("M税率区分.税率区分ID"))  # 明細への転写。ヘッダは NULL。
     合計金額 = Column(BigInteger)  # 円単位の整数。ヘッダ行だけに保存する。明細は NULL。
     売上備考 = Column(Text)
     有効 = Column(Boolean, nullable=False, default=True)

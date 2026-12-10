@@ -66,6 +66,7 @@ def list_V商品仕入(
         D.仕入伝票ID,
         D.明細SEQ,
         H.仕入日,
+        H.取引先ID, H.非課税取引先,
         D.商品ID,
         D.仕入数量,
         D.換算分子,
@@ -73,7 +74,7 @@ def list_V商品仕入(
         D.換算数量,
         D.換算単位,
         D.単価,
-        D.金額,
+        D.金額, D.税率区分ID, R.税率区分名,
         COALESCE(D.仕入備考, H.仕入備考) AS 仕入備考,
         D.有効,
         H.登録日時,
@@ -90,6 +91,7 @@ def list_V商品仕入(
     FROM T商品仕入 D
     LEFT JOIN T商品仕入 H ON D.仕入伝票ID = H.仕入伝票ID AND H.明細SEQ = 0
     LEFT JOIN M商品 M ON D.商品ID = M.商品ID
+    LEFT JOIN M税率区分 R ON D.税率区分ID = R.税率区分ID
     {where_sql}
     ORDER BY H.仕入日 DESC, D.仕入伝票ID DESC, D.明細SEQ
     {limit_sql}
@@ -107,6 +109,8 @@ def list_V商品仕入(
             "仕入伝票ID": row.仕入伝票ID,
             "明細SEQ": row.明細SEQ,
             "仕入日": row.仕入日,
+            "取引先ID": row.取引先ID,
+            "非課税取引先": bool(row.非課税取引先),
             "商品ID": row.商品ID,
             "仕入数量": row.仕入数量,
             "換算分子": row.換算分子,
@@ -115,6 +119,8 @@ def list_V商品仕入(
             "換算単位": row.換算単位,
             "単価": 単価文字列(row.単価),
             "金額": str(row.金額),
+            "税率区分ID": row.税率区分ID,
+            "税率区分名": row.税率区分名,
             "仕入備考": row.仕入備考,
             "有効": bool(row.有効) if row.有効 is not None else True,
             "登録日時": row.登録日時,

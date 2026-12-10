@@ -66,10 +66,11 @@ def list_V商品売上(
         D.売上伝票ID,
         D.明細SEQ,
         H.売上日,
+        H.取引先ID, H.非課税取引先,
         D.商品ID,
         D.売上数量,
         D.単価,
-        D.金額,
+        D.金額, D.税率区分ID, R.税率区分名,
         COALESCE(D.売上備考, H.売上備考) AS 売上備考,
         D.有効,
         H.登録日時,
@@ -86,6 +87,7 @@ def list_V商品売上(
     FROM T商品売上 D
     LEFT JOIN T商品売上 H ON D.売上伝票ID = H.売上伝票ID AND H.明細SEQ = 0
     LEFT JOIN M商品 M ON D.商品ID = M.商品ID
+    LEFT JOIN M税率区分 R ON D.税率区分ID = R.税率区分ID
     {where_sql}
     ORDER BY H.売上日 DESC, D.売上伝票ID DESC, D.明細SEQ
     {limit_sql}
@@ -103,10 +105,14 @@ def list_V商品売上(
             "売上伝票ID": row.売上伝票ID,
             "明細SEQ": row.明細SEQ,
             "売上日": row.売上日,
+            "取引先ID": row.取引先ID,
+            "非課税取引先": bool(row.非課税取引先),
             "商品ID": row.商品ID,
             "売上数量": row.売上数量,
             "単価": 単価文字列(row.単価),
             "金額": str(row.金額),
+            "税率区分ID": row.税率区分ID,
+            "税率区分名": row.税率区分名,
             "売上備考": row.売上備考,
             "有効": bool(row.有効) if row.有効 is not None else True,
             "登録日時": row.登録日時,

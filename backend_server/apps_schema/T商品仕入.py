@@ -11,6 +11,7 @@
 from decimal import Decimal
 from pydantic import BaseModel, Field
 from apps_schema.M商品 import 換算整数, 入数値
+from apps_schema.T商品税額 import 伝票税額
 from apps_schema.伝票金額 import 伝票単価, 手入力金額
 from typing import Optional, List
 
@@ -28,6 +29,7 @@ class T商品仕入明細Base(BaseModel):
 
 class T商品仕入明細(T商品仕入明細Base):
     金額: str
+    税率区分ID: int
     商品名: Optional[str] = None
     単位: str
     換算分子: 換算整数
@@ -41,6 +43,7 @@ T商品仕入保存明細一覧 = List[T商品仕入明細Base]
 
 class T商品仕入Base(BaseModel):
     仕入日: str
+    取引先ID: Optional[str] = None
     仕入備考: Optional[str] = None
     有効: bool = True
     明細一覧: T商品仕入保存明細一覧 = Field(default_factory=list)
@@ -52,6 +55,7 @@ class T商品仕入Create(T商品仕入Base):
 
 class T商品仕入Update(BaseModel):
     仕入日: Optional[str] = None
+    取引先ID: Optional[str] = None
     仕入備考: Optional[str] = None
     有効: Optional[bool] = None
     明細一覧: Optional[T商品仕入保存明細一覧] = None
@@ -66,6 +70,8 @@ class T商品仕入Get(BaseModel):
 
 
 class T商品仕入(T商品仕入Base):
+    非課税取引先: bool
+    税額: 伝票税額
     仕入伝票ID: str
     仕入商品件数: int = 0
     合計仕入数量: int = 0

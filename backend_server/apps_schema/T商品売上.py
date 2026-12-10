@@ -10,6 +10,7 @@
 
 from decimal import Decimal
 from pydantic import AfterValidator, BaseModel, Field, model_validator
+from apps_schema.T商品税額 import 伝票税額
 from apps_schema.伝票金額 import 伝票単価, 手入力金額, 円金額, 最小単位, 最大明細金額, 伝票合計の検証
 from typing import Annotated, Optional, List
 
@@ -17,6 +18,7 @@ from typing import Annotated, Optional, List
 
 class T商品売上明細Base(BaseModel):
     明細SEQ: int = Field(gt=0)
+    元明細SEQ: Optional[int] = Field(default=None, gt=0)
     商品ID: str
     売上数量: int = Field(gt=0, le=9_007_199_254_740_991)
     単価: 伝票単価 = Decimal("0.00")
@@ -39,6 +41,7 @@ class T商品売上明細(BaseModel):
     売上数量: int
     単価: 伝票単価
     金額: str
+    税率区分ID: int
     明細備考: Optional[str] = None
     商品名: Optional[str] = None
     単位: Optional[str] = None
@@ -49,6 +52,7 @@ T商品売上保存明細一覧 = Annotated[List[T商品売上明細Base], After
 
 class T商品売上Base(BaseModel):
     売上日: str
+    取引先ID: Optional[str] = None
     売上備考: Optional[str] = None
     有効: bool = True
     明細一覧: T商品売上保存明細一覧 = Field(default_factory=list)
@@ -60,6 +64,7 @@ class T商品売上Create(T商品売上Base):
 
 class T商品売上Update(BaseModel):
     売上日: Optional[str] = None
+    取引先ID: Optional[str] = None
     売上備考: Optional[str] = None
     有効: Optional[bool] = None
     明細一覧: Optional[T商品売上保存明細一覧] = None
@@ -74,6 +79,8 @@ class T商品売上Get(BaseModel):
 
 
 class T商品売上(T商品売上Base):
+    非課税取引先: bool
+    税額: 伝票税額
     売上伝票ID: str
     売上商品件数: int = 0
     合計売上数量: int = 0

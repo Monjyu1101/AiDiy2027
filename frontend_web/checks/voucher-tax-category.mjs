@@ -1,0 +1,112 @@
+// COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
+// Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE.
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+
+const require = createRequire(import.meta.url);
+const runtime = process.env.AIDIY_DOCUMENT_NODE_MODULES;
+const { chromium } = require(runtime ? join(runtime, 'playwright-core') : 'playwright-core');
+const origin = process.env.AIDIY_WEB_TEST_URL || 'http://127.0.0.1:8090';
+const browser = await chromium.launch({ channel: 'chrome', executablePath: process.env.CHROME_PATH, headless: true });
+const user = { 利用者ID: 'guide', 利用者名: '試験利用者', 権限ID: '1' };
+const products = [
+  { 商品ID: 'RED', 商品名: '軽減品', 税率区分ID: 2 },
+  { 商品ID: 'STD', 商品名: '標準品', 税率区分ID: 1 },
+].map(item => ({
+  ...item, 単位: '個', 売上単価: '10.25', 仕入単価: '10.25',
+  換算分子: 1, 換算分母: 1, 換算単位: '個', 有効: true,
+}));
+const partners = [
+  { 取引先ID: 'DOM', 取引先名: '通常取引先', 有効: true, 非課税取引先チェック_売上時: false, 非課税取引先チェック_仕入時: false },
+  { 取引先ID: 'EX-S', 取引先名: '売上のみ非課税', 有効: true, 非課税取引先チェック_売上時: true, 非課税取引先チェック_仕入時: false },
+  { 取引先ID: 'EX-P', 取引先名: '仕入のみ非課税', 有効: true, 非課税取引先チェック_売上時: false, 非課税取引先チェック_仕入時: true },
+];
+const savedTax = {
+  日付: '2026-12-10', 取引先ID: 'DOM', 非課税取引先: false,
+  伝票税抜金額: '10', 明細標準金額計: '0', 標準税率: '0.1000', 伝票標準税額: '0',
+  明細軽減金額計: '10', 軽減税率: '0.0800', 伝票軽減税額: '1', 非課税金計: '0', 伝票税込金額: '11',
+};
+const taxes = [{ 税率区分ID: 1, 税率区分名: '標準(一般)' }, { 税率区分ID: 2, 税率区分名: '軽減(食品等)' }];
+
+try {
+  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  page.setDefaultTimeout(8000);
+  await page.addInitScript(value => {
+    localStorage.setItem('token', 'training-only');
+    localStorage.setItem('user', JSON.stringify(value));
+  }, user);
+  await page.route(url => url.origin === origin && /^\/(core|apps)\//.test(url.pathname), async route => {
+    const path = decodeURI(new URL(route.request().url()).pathname);
+    let data = {};
+    if (path.endsWith('/現在利用者')) data = user;
+    if (path.endsWith('/トークン更新')) data = { access_token: 'training-only' };
+    if (path.endsWith('/M商品/一覧')) data = { items: products };
+    if (path.endsWith('/M取引先/一覧')) data = { items: partners };
+    if (path.endsWith('/M税率区分/一覧')) data = { items: taxes };
+    for (const kind of ['売上', '仕入']) {
+      if (path.endsWith(`/V商品${kind}/一覧`)) data = {
+        items: [{ 一覧行ID: 'TAX-1', [kind + '伝票ID']: 'TAX', [kind + '日']: '2026-12-10',
+          取引先ID: kind === '売上' ? 'EX-S' : 'EX-P', 非課税取引先: true, 商品ID: 'STD', 金額: '10', 有効: true }], total: 1,
+      };
+      if (path.endsWith(`/T商品${kind}/取得`)) data = {
+        [kind + '伝票ID']: 'TAX', [kind + '日']: '2026-12-10', 有効: true, 取引先ID: savedTax.取引先ID, 非課税取引先: savedTax.非課税取引先, 税額: savedTax,
+        明細一覧: [{ ...products[1], 税率区分ID: 2, 明細SEQ: 1, [kind + '数量']: 1,
+          換算数量: 1, 単価: '10.25', 金額: '10' }],
+      };
+    }
+    await route.fulfill({ json: { status: 'OK', message: '', data } });
+  });
+
+  for (const kind of ['売上', '仕入']) {
+    const path = `${origin}/Tトラン/T商品${kind}/編集`;
+    const relevant = kind === '売上' ? 'EX-S' : 'EX-P';
+    const other = kind === '売上' ? 'EX-P' : 'EX-S';
+    const query = new URLSearchParams({ モード: '編集', [kind + '伝票ID']: 'TAX' });
+    await page.goto(`${path}?${query}`);
+    const header = page.locator('th.w-tax', { hasText: '税率区分' });
+    await header.waitFor();
+    assert.equal(await header.evaluate(th => th.previousElementSibling?.textContent?.trim()), kind === '売上' ? '金額' : '仕入金額');
+    const cell = page.getByRole('cell', { name: '2 : 軽減(食品等)', exact: true });
+    await cell.waitFor();
+    assert.equal(await cell.locator('input, select, textarea, [contenteditable]').count(), 0);
+    const product = page.locator('tbody .select-cell');
+    assert.equal(await product.inputValue(), 'STD', '現在の商品マスタの区分1ではなく保存済み区分2を表示する');
+    await product.selectOption('RED');
+    await product.selectOption('STD');
+    await page.getByRole('cell', { name: '1 : 標準(一般)', exact: true }).waitFor();
+    await product.selectOption('');
+    assert.equal(await page.getByRole('cell', { name: '1 : 標準(一般)', exact: true }).count(), 0);
+    const partner = page.getByLabel('取引先ID', { exact: true });
+    const exempt = page.getByRole('checkbox', { name: '非課税取引先' });
+    assert.equal(await partner.inputValue(), 'DOM');
+    assert.equal(await exempt.isChecked(), false);
+    await partner.selectOption(other);
+    assert.equal(await exempt.isChecked(), false);
+    await partner.selectOption(relevant);
+    assert.equal(await exempt.isChecked(), true);
+    assert.equal(await exempt.isDisabled(), true);
+    const summary = page.getByRole('region', { name: '伝票税額' });
+    const gross = summary.getByRole('row').filter({ hasText: '伝票税込金額' });
+    assert.equal(await gross.getByRole('cell').innerText(), '11');
+
+    await product.selectOption('STD');
+    const update = page.waitForRequest(req => decodeURI(new URL(req.url()).pathname) === `/apps/T商品${kind}/変更`);
+    await page.getByRole('button', { name: '更新', exact: true }).click();
+    const sent = (await update).postDataJSON();
+    assert.equal(sent.取引先ID, relevant);
+    assert.equal('税額' in sent, false, 'クライアント側の税額を保存しない');
+    assert.equal('非課税取引先' in sent, false, 'チェックは取引先マスタから転写する');
+    await page.goto(`${origin}/Tトラン/T商品${kind}/一覧`);
+    const listCheck = page.getByRole('checkbox', { name: '非課税取引先', checked: true });
+    await listCheck.waitFor();
+    assert.equal(await listCheck.getAttribute('aria-readonly'), 'true');
+    assert.equal(await listCheck.evaluate(box => box.closest('td')?.previousElementSibling?.textContent?.trim()), relevant);
+    const heading = page.locator('thead th').filter({ hasText: '非課税取引先' });
+    assert.match(await heading.evaluate(th => th.previousElementSibling?.textContent?.trim() ?? ''), /取引先ID/);
+
+  }
+  console.log('売上・仕入明細：金額の直後、保存済み区分、商品選択で転写、入力不可を確認');
+} finally {
+  await browser.close();
+}

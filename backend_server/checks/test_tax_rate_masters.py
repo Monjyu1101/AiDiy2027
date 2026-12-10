@@ -100,15 +100,22 @@ class TaxRateMastersTest(unittest.TestCase):
 
     def test_partner_tax_exempt_roundtrip(self):
         item = {"取引先ID": "TEST", "取引先名": "試験取引先", "取引先分類ID": "1"}
-        self.post("M取引先/登録", {**item, "非課税取引先": "true"}, http=422)
-        self.assertIs(self.post("M取引先/登録", item)["data"]["非課税取引先"], False)
+        売上 = "非課税取引先チェック_売上時"
+        仕入 = "非課税取引先チェック_仕入時"
+        for field in (売上, 仕入):
+            self.post("M取引先/登録", {**item, field: "true"}, http=422)
+        created = self.post("M取引先/登録", item)["data"]
+        self.assertEqual((created[売上], created[仕入]), (False, False))
+        self.assertNotIn("非課税取引先", created)
         key = {"取引先ID": "TEST"}
-        self.post("M取引先/変更", {**key, "非課税取引先": True})
+        self.post("M取引先/変更", {**key, 売上: True})
         self.post("M取引先/変更", {**key, "取引先備考": "部分更新"})
-        self.assertIs(self.post("M取引先/取得", key)["data"]["非課税取引先"], True)
-        self.assertIs(self.post("V取引先/一覧")["data"]["items"][0]["非課税取引先"], True)
-        self.post("M取引先/変更", {**key, "非課税取引先": False})
-        self.assertIs(self.post("M取引先/取得", key)["data"]["非課税取引先"], False)
+        read = self.post("M取引先/取得", key)["data"]
+        self.assertEqual((read[売上], read[仕入]), (True, False))
+        listed = self.post("V取引先/一覧")["data"]["items"][0]
+        self.assertEqual((listed[売上], listed[仕入]), (True, False))
+        switched = self.post("M取引先/変更", {**key, 売上: False, 仕入: True})["data"]
+        self.assertEqual((switched[売上], switched[仕入]), (False, True))
 
     def test_seed_data_uses_master_defaults(self):
         from sqlalchemy.orm import Session
@@ -120,7 +127,7 @@ class TaxRateMastersTest(unittest.TestCase):
             init_M商品_data(db)
             init_M取引先_data(db)
             self.assertEqual({row.税率区分ID for row in db.query(商品行)}, {1})
-            self.assertEqual({row.非課税取引先 for row in db.query(取引先行)}, {False})
+            self.assertEqual({(row.非課税取引先チェック_売上時, row.非課税取引先チェック_仕入時) for row in db.query(取引先行)}, {(False, False)})
 
     def test_write_validation_and_reinitialization(self):
         body = {"税率適用日付": "2026-12-09", "明細": [

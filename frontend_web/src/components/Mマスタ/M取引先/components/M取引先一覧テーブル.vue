@@ -53,7 +53,8 @@ const columns = computed<Column[]>(() => {
     { key: '取引先ID', label: '取引先ID', width: '120px', sortable: true, align: 'center' },
     { key: '取引先名', label: '取引先名', width: '220px', sortable: true },
     { key: '取引先分類名', label: '取引先分類', width: '120px', sortable: true },
-    { key: '非課税取引先', label: '非課税取引先', width: '115px', sortable: true, align: 'center' },
+    { key: '非課税取引先チェック_売上時', label: '非課税取引先（売上時）', width: '155px', sortable: true, align: 'center' },
+    { key: '非課税取引先チェック_仕入時', label: '非課税取引先（仕入時）', width: '155px', sortable: true, align: 'center' },
     { key: '取引先電話番号', label: '電話番号', width: '130px', sortable: true, align: 'center' },
     { key: '取引先住所', label: '住所', width: '260px', sortable: true },
     { key: '取引先メールアドレス', label: 'メールアドレス', width: '220px', sortable: true },
@@ -61,7 +62,7 @@ const columns = computed<Column[]>(() => {
     { key: '更新利用者名', label: '更新利用者名', width: '130px', sortable: true }
   ];
   if (props.有効列表示) {
-    baseColumns.splice(4, 0, { key: '有効', label: '有効', width: '60px', sortable: true, align: 'center' });
+    baseColumns.splice(5, 0, { key: '有効', label: '有効', width: '60px', sortable: true, align: 'center' });
   }
   return baseColumns;
 });
@@ -181,8 +182,8 @@ defineExpose({ loadData });
       <template v-if="column.key === '取引先ID' || column.key === '取引先名'">
         <a href="#" class="id-link" @click.prevent="openDetail(row)">{{ value ?? '' }}</a>
       </template>
-      <template v-else-if="column.key === '非課税取引先'">
-        <qBooleanCheckbox :checked="row.非課税取引先" ariaLabel="非課税取引先" />
+      <template v-else-if="column.key === '非課税取引先チェック_売上時' || column.key === '非課税取引先チェック_仕入時'">
+        <qBooleanCheckbox :checked="Boolean(value)" :ariaLabel="column.label" />
       </template>
       <template v-else-if="column.key === '有効'">
         <qBooleanCheckbox :checked="Boolean(row.有効)" ariaLabel="有効状態" />

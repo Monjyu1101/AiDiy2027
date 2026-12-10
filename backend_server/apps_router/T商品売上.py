@@ -10,7 +10,7 @@
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session, aliased
-from sqlalchemy import func
+from sqlalchemy import func, text
 from typing import Optional
 import apps_schema as schemas, apps_crud as crud, deps, apps_models as models
 from core_crud.C採番 import 次の採番値
@@ -83,12 +83,17 @@ def create_T商品売上(
             return schemas.ResponseBase(status="NG", message="有効な採番設定が見つかりません", error={"code": "NUMBERING_NOT_FOUND"})
         request.売上伝票ID = f"HO{番号:08d}"
 
+    db.execute(text("BEGIN IMMEDIATE"))
     existing = crud.get_T商品売上ヘッダ(db, request.売上伝票ID)
     if existing:
         return schemas.ResponseBase(status="NG", message="この売上伝票IDは既に登録されています", error={"code": "DUPLICATE"})
 
     認証情報 = {"利用者ID": 現在利用者.利用者ID, "利用者名": 現在利用者.利用者名}
-    行一覧 = crud.create_T商品売上(db, request, 認証情報=認証情報)
+    try:
+        行一覧 = crud.create_T商品売上(db, request, 認証情報=認証情報)
+    except ValueError as exc:
+        db.rollback()
+        return schemas.ResponseBase(status="NG", message=str(exc), error={"code": "VALIDATION_ERROR"})
     return schemas.ResponseBase(
         status="OK",
         message=f"商品売上を作成しました（伝票ID: {request.売上伝票ID}）",
@@ -103,12 +108,17 @@ def update_T商品売上(
     db: Session = Depends(deps.get_apps_db),
     現在利用者: models.C利用者 = Depends(deps.get_現在利用者)
 ):
+    db.execute(text("BEGIN IMMEDIATE"))
     header = crud.get_T商品売上ヘッダ(db, 売上伝票ID)
     if not header:
         return schemas.ResponseBase(status="NG", message="指定された売上伝票が見つかりません", error={"code": "NOT_FOUND"})
 
     認証情報 = {"利用者ID": 現在利用者.利用者ID, "利用者名": 現在利用者.利用者名}
-    行一覧 = crud.update_T商品売上(db, 売上伝票ID, request, 認証情報=認証情報)
+    try:
+        行一覧 = crud.update_T商品売上(db, 売上伝票ID, request, 認証情報=認証情報)
+    except ValueError as exc:
+        db.rollback()
+        return schemas.ResponseBase(status="NG", message=str(exc), error={"code": "VALIDATION_ERROR"})
 
     return schemas.ResponseBase(
         status="OK",

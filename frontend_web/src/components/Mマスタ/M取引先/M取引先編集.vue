@@ -37,11 +37,16 @@ const mode = ref('edit');
 const activeTab = ref('content');
 const detailData = ref(null);
 const 取引先分類一覧 = ref<M取引先分類[]>([]);
+const 税チェック項目 = [
+  { key: '非課税取引先チェック_売上時', id: 'form-partner-tax-exempt-sales', label: '非課税取引先（売上時）' },
+  { key: '非課税取引先チェック_仕入時', id: 'form-partner-tax-exempt-purchases', label: '非課税取引先（仕入時）' },
+] as const;
 const form = reactive({
   取引先ID: '',
   取引先名: '',
   取引先分類ID: '',
-  非課税取引先: false,
+  非課税取引先チェック_売上時: false,
+  非課税取引先チェック_仕入時: false,
   取引先郵便番号: '',
   取引先住所: '',
   取引先電話番号: '',
@@ -85,7 +90,8 @@ const resetForm = () => {
   form.取引先ID = '';
   form.取引先名 = '';
   form.取引先分類ID = '';
-  form.非課税取引先 = false;
+  form.非課税取引先チェック_売上時 = false;
+  form.非課税取引先チェック_仕入時 = false;
   form.取引先郵便番号 = '';
   form.取引先住所 = '';
   form.取引先電話番号 = '';
@@ -97,7 +103,8 @@ const applyDataToForm = (data: M取引先) => {
   form.取引先ID = data?.取引先ID || '';
   form.取引先名 = data?.取引先名 || '';
   form.取引先分類ID = data?.取引先分類ID || '';
-  form.非課税取引先 = data.非課税取引先;
+  form.非課税取引先チェック_売上時 = data.非課税取引先チェック_売上時;
+  form.非課税取引先チェック_仕入時 = data.非課税取引先チェック_仕入時;
   form.取引先郵便番号 = data?.取引先郵便番号 || '';
   form.取引先住所 = data?.取引先住所 || '';
   form.取引先電話番号 = data?.取引先電話番号 || '';
@@ -240,7 +247,8 @@ const saveData = async () => {
       取引先ID: form.取引先ID,
       取引先名: form.取引先名,
       取引先分類ID: form.取引先分類ID,
-      非課税取引先: form.非課税取引先,
+      非課税取引先チェック_売上時: form.非課税取引先チェック_売上時,
+      非課税取引先チェック_仕入時: form.非課税取引先チェック_仕入時,
       取引先郵便番号: form.取引先郵便番号,
       取引先住所: form.取引先住所,
       取引先電話番号: form.取引先電話番号,
@@ -340,15 +348,16 @@ watch(() => route.query, async (query) => {
                   </div>
                 </div>
               </div>
-              <div class="detail-row">
-                <label for="form-partner-tax-exempt" class="detail-label">非課税取引先</label>
+              <div v-for="item in 税チェック項目" :key="item.key" class="detail-row">
+                <label :for="item.id" class="detail-label">{{ item.label }}</label>
                 <div class="detail-value tax-exempt-value">
                   <label class="valid-checkbox-label tax-exempt-checkbox" :class="{ 'valid-checkbox-label-disabled': isViewMode }">
-                    <input id="form-partner-tax-exempt" v-model="form.非課税取引先" type="checkbox"
-                      :disabled="isViewMode" class="valid-checkbox" aria-describedby="partner-tax-exempt-hint" />
-                    <span class="valid-checkbox-mark" :class="{ 'valid-checkbox-inactive': !form.非課税取引先 }" aria-hidden="true">{{ form.非課税取引先 ? '✅' : '☐' }}</span>
+                    <input :id="item.id" v-model="form[item.key]" type="checkbox"
+                      :disabled="isViewMode" class="valid-checkbox" :aria-describedby="`${item.id}-hint`" />
+                    <span class="valid-checkbox-mark" :class="{ 'valid-checkbox-inactive': !form[item.key] }"
+                      aria-hidden="true">{{ form[item.key] ? '✅' : '☐' }}</span>
                   </label>
-                  <span id="partner-tax-exempt-hint">国外取引先等</span>
+                  <span :id="`${item.id}-hint`">国外取引先等</span>
                 </div>
               </div>
               <div class="detail-row">

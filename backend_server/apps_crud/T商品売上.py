@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from apps_schema.伝票金額 import 単価文字列
 from typing import Optional, Dict
 import apps_models as models, apps_schema as schemas
+from apps_crud.伝票税額 import 税額を確定, 税額を返す
 from apps_crud.utils import create_audit_fields, update_audit_fields
 from log_config import get_logger
 import datetime
@@ -83,6 +84,7 @@ def _build_明細一覧(db: Session, 明細行一覧):
             "売上数量": int(item.売上数量 or 0),
             "単価": 単価文字列(item.単価),
             "金額": str(item.金額),
+            "税率区分ID": item.税率区分ID,
             "明細備考": item.売上備考,
         })
 
@@ -101,11 +103,14 @@ def build_T商品売上_data(db: Session, 行一覧):
     return {
         "売上伝票ID": 見出し.売上伝票ID,
         "売上日": 見出し.売上日,
+        "取引先ID": 見出し.取引先ID,
+        "非課税取引先": 見出し.非課税取引先,
         "売上備考": 見出し.売上備考,
         "有効": bool(見出し.有効),
         "売上商品件数": len(明細一覧),
         "合計売上数量": sum(item["売上数量"] for item in 明細一覧),
         "合計金額": str(見出し.合計金額),
+        "税額": 税額を返す(db.get(models.T商品売上_税額, 見出し.売上伝票ID)),
         "明細一覧": 明細一覧,
         "登録日時": 見出し.登録日時,
         "登録利用者ID": 見出し.登録利用者ID,
@@ -118,6 +123,27 @@ def build_T商品売上_data(db: Session, 行一覧):
     }
 
 
+def _明細の税率区分を確定(db: Session, 明細一覧, 既存一覧=()):
+    商品ID一覧 = {明細.商品ID for 明細 in 明細一覧}
+    商品別税率区分 = dict(db.query(models.M商品.商品ID, models.M商品.税率区分ID)
+                      .filter(models.M商品.商品ID.in_(商品ID一覧)).all())
+    既存表 = {行.明細SEQ: 行 for 行 in 既存一覧 if 行.明細SEQ > 0}
+    結果 = {}
+    for 明細 in 明細一覧:
+        SEQ = 明細.明細SEQ
+        if SEQ in 結果:
+            raise ValueError(f"明細SEQ {SEQ} が重複しています。")
+        元SEQ = 明細.元明細SEQ if "元明細SEQ" in 明細.model_fields_set else SEQ
+        既存 = 既存表.get(元SEQ)
+        if 既存 is not None and 既存.商品ID == 明細.商品ID:
+            結果[SEQ] = 既存.税率区分ID
+        elif 明細.商品ID in 商品別税率区分:
+            結果[SEQ] = 商品別税率区分[明細.商品ID]
+        else:
+            raise ValueError(f"明細{SEQ}: 商品が見つかりません。")
+    return 結果
+
+
 def _create_行一覧(
     db: Session,
     売上伝票ID: str,
@@ -126,12 +152,16 @@ def _create_行一覧(
     有効: bool,
     明細一覧: list,
     監査項目: Dict,
+    税額項目: Dict,
+    税率区分一覧: dict[int, int],
 ):
     db.add(models.T商品売上(
         売上伝票ID=売上伝票ID,
         明細SEQ=0,
         合計金額=sum(明細.円金額() for 明細 in 明細一覧),
         売上日=売上日,
+        取引先ID=税額項目["取引先ID"],
+        非課税取引先=税額項目["非課税取引先"],
         商品ID=None,
         売上数量=None,
         売上備考=売上備考,
@@ -148,6 +178,7 @@ def _create_行一覧(
             売上数量=明細.売上数量,
             単価=明細.単価,
             金額=明細.円金額(),
+            税率区分ID=税率区分一覧[明細.明細SEQ],
             売上備考=明細.明細備考,
             有効=有効,
             **監査項目,
@@ -160,15 +191,22 @@ def create_T商品売上(db: Session, 商品売上: schemas.T商品売上Create,
         raise ValueError("売上伝票IDが指定されていません")
 
     audit = create_audit_fields(認証情報)
+    明細一覧 = 商品売上.明細一覧
+    税率区分一覧 = _明細の税率区分を確定(db, 明細一覧)
+    税額 = 税額を確定(db, 商品売上.売上日, 商品売上.取引先ID,
+                  ((税率区分一覧[明細.明細SEQ], 明細.円金額()) for 明細 in 明細一覧), 種別="売上")
     _create_行一覧(
         db,
         商品売上.売上伝票ID,
         商品売上.売上日,
         商品売上.売上備考,
         商品売上.有効,
-        商品売上.明細一覧,
+        明細一覧,
         audit,
+        税額,
+        税率区分一覧,
     )
+    db.add(models.T商品売上_税額(売上伝票ID=商品売上.売上伝票ID, **税額))
     db.commit()
     return get_T商品売上(db, 商品売上.売上伝票ID)
 
@@ -204,10 +242,16 @@ def update_T商品売上(db: Session, 売上伝票ID: str, 商品売上: schemas
         **update_audit_fields(認証情報),
     }
 
+    税率区分一覧 = _明細の税率区分を確定(db, 明細一覧, 既存一覧)
+    既存税額 = db.get(models.T商品売上_税額, 売上伝票ID)
+    取引先ID = 商品売上.取引先ID if "取引先ID" in 商品売上.model_fields_set else 既存税額.取引先ID
+    税額 = 税額を確定(db, 売上日, 取引先ID,
+                  ((税率区分一覧[明細.明細SEQ], 明細.円金額()) for 明細 in 明細一覧), 既存税額, 種別="売上")
     db.query(models.T商品売上).filter(models.T商品売上.売上伝票ID == 売上伝票ID).delete(synchronize_session=False)
     db.flush()
     db.expunge_all()
-    _create_行一覧(db, 売上伝票ID, 売上日, 売上備考, 有効, 明細一覧, 監査項目)
+    _create_行一覧(db, 売上伝票ID, 売上日, 売上備考, 有効, 明細一覧, 監査項目, 税額, 税率区分一覧)
+    db.merge(models.T商品売上_税額(売上伝票ID=売上伝票ID, **税額))
     db.commit()
     return get_T商品売上(db, 売上伝票ID)
 
@@ -251,7 +295,11 @@ def init_T商品売上_data(db: Session, 認証情報: Optional[Dict] = None):
             売上数量=rng.choice([100, 200, 300, 400, 500]),
             単価=単価表[商品ID],
         )]
-        _create_行一覧(db, 伝票番号, 売上日.isoformat(), "", True, 明細一覧, audit)
+        税率区分一覧 = _明細の税率区分を確定(db, 明細一覧)
+        税額 = 税額を確定(db, 売上日.isoformat(), None,
+                      ((税率区分一覧[明細.明細SEQ], 明細.円金額()) for 明細 in 明細一覧), 種別="売上")
+        _create_行一覧(db, 伝票番号, 売上日.isoformat(), "", True, 明細一覧, audit, 税額, 税率区分一覧)
+        db.add(models.T商品売上_税額(売上伝票ID=伝票番号, **税額))
 
     db.commit()
     logger.info("Initialized T商品売上 with detail rows")

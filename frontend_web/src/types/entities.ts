@@ -98,7 +98,8 @@ export interface M取引先 extends AuditFields {
   取引先ID: string
   取引先名: string
   取引先分類ID: string
-  非課税取引先: boolean
+  非課税取引先チェック_売上時: boolean
+  非課税取引先チェック_仕入時: boolean
   取引先郵便番号: string | null
   取引先住所: string | null
   取引先電話番号: string | null
@@ -191,6 +192,21 @@ export interface T配車 extends AuditFields {
   有効: boolean
 }
 
+export interface 伝票税額 {
+  日付: string
+  取引先ID: string | null
+  非課税取引先: boolean
+  伝票税抜金額: string
+  明細標準金額計: string
+  標準税率: string
+  伝票標準税額: string
+  明細軽減金額計: string
+  軽減税率: string
+  伝票軽減税額: string
+  非課税金計: string
+  伝票税込金額: string
+}
+
 /**
  * T商品仕入（商品仕入トランザクション）
  */
@@ -206,10 +222,14 @@ export interface T商品仕入明細 {
   換算単位: string
   単価: string
   金額: string
+  税率区分ID: number
   明細備考?: string | null
 }
 
 export interface T商品仕入 extends AuditFields {
+  税額: 伝票税額
+  取引先ID: string | null
+  非課税取引先: boolean
   仕入伝票ID: string
   仕入日: string
   仕入備考: string | null
@@ -231,10 +251,14 @@ export interface T商品売上明細 {
   売上数量: number
   単価: string
   金額: string
+  税率区分ID: number
   明細備考?: string | null
 }
 
 export interface T商品売上 extends AuditFields {
+  税額: 伝票税額
+  取引先ID: string | null
+  非課税取引先: boolean
   売上伝票ID: string
   売上日: string
   売上備考: string | null
@@ -356,7 +380,9 @@ export interface V配車 extends T配車 {
 /**
  * V商品仕入（商品仕入ビュー）
  */
-export interface V商品仕入 extends T商品仕入 {
+export interface V商品仕入 extends Omit<T商品仕入, '税額'> {
+  税率区分ID: number
+  税率区分名: string | null
   商品ID?: string | null
   商品名?: string | null
   単位?: string | null
@@ -367,7 +393,9 @@ export interface V商品仕入 extends T商品仕入 {
 /**
  * V商品売上（商品売上ビュー）
  */
-export interface V商品売上 extends T商品売上 {
+export interface V商品売上 extends Omit<T商品売上, '税額'> {
+  税率区分ID: number
+  税率区分名: string | null
   一覧行ID?: string
   明細SEQ?: number
   商品ID?: string | null

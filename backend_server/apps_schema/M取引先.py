@@ -17,7 +17,8 @@ from typing import Optional
 class M取引先Base(BaseModel):
     取引先名: str
     取引先分類ID: str
-    非課税取引先: StrictBool = False
+    非課税取引先チェック_売上時: StrictBool = False
+    非課税取引先チェック_仕入時: StrictBool = False
     取引先郵便番号: Optional[str] = None
     取引先住所: Optional[str] = None
     取引先電話番号: Optional[str] = None
@@ -34,7 +35,8 @@ class M取引先Update(BaseModel):
     取引先ID: str
     取引先名: Optional[str] = None
     取引先分類ID: Optional[str] = None
-    非課税取引先: StrictBool = False
+    非課税取引先チェック_売上時: StrictBool = False
+    非課税取引先チェック_仕入時: StrictBool = False
     取引先郵便番号: Optional[str] = None
     取引先住所: Optional[str] = None
     取引先電話番号: Optional[str] = None
@@ -52,7 +54,8 @@ class M取引先Get(BaseModel):
 
 
 class M取引先(M取引先Base):
-    非課税取引先: bool
+    非課税取引先チェック_売上時: bool
+    非課税取引先チェック_仕入時: bool
     取引先ID: str
     有効: bool
     登録日時: str

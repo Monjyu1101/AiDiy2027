@@ -57,7 +57,7 @@ class 日誌Tests(unittest.TestCase):
         self.home = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         self.path = self.home / ".aidiy" / "datas" / "diary_v20261128.db"
         self.business_path = self.home / "core_v20261101.db"
-        self.apps_path = self.home / "apps_v20261204.db"
+        self.apps_path = self.home / "apps_v20261206.db"
         core_engine = create_engine(URL.create("sqlite+pysqlite", database=str(self.business_path)))
         apps_engine = create_engine(URL.create("sqlite+pysqlite", database=str(self.apps_path)))
         stack.callback(core_engine.dispose)
@@ -287,6 +287,109 @@ class 日誌Tests(unittest.TestCase):
                 ]}, headers={"Authorization": "Bearer " + self.tokens["one"]})
             self.assertEqual(response.json()["error"]["code"], "VALIDATION_ERROR")
             self.assertIn(message, response.json()["message"])
+
+    def test_売上と仕入は商品から税率区分を転写して既存明細に保持する(self):
+        self.post_apps("M商品/登録", {"商品ID": "RED", "商品名": "軽減品", "単位": "個",
+                                    "商品分類ID": "TEST", "税率区分ID": 2})
+        self.post_apps("M商品/登録", {"商品ID": "STD", "商品名": "標準品", "単位": "個", "商品分類ID": "TEST"})
+        day = "2026-12-01"
+        for kind in ("売上", "仕入"):
+            self.post_apps("M商品/変更", {"商品ID": "RED", "税率区分ID": 2})
+            root = "T商品" + kind
+            key = kind + "伝票ID"
+            # 明細の入力に区分IDを付けても、転写元は商品マスタだけ。
+            item = {"明細SEQ": 1, "商品ID": "RED", kind + "数量": 3, "単価": "10.25", "税率区分ID": 9}
+            make = {key: "TAX", kind + "日": day, "明細一覧": [item]}
+            saved = self.post_apps(root + "/登録", make)
+            self.assertEqual((saved["明細一覧"][0]["税率区分ID"], saved["合計金額"]), (2, "30"))
+            self.post_apps("M商品/変更", {"商品ID": "RED", "税率区分ID": 1})
+
+            endpoint = root + "/変更?" + key + "=TAX"
+            self.post_apps(endpoint, {kind + "備考": "元明細を保持"})
+            updated = self.post_apps(endpoint, {"明細一覧": [
+                {**item, "明細SEQ": 2, "元明細SEQ": 1},
+                {**item, "明細SEQ": 1, "元明細SEQ": None},
+            ]})
+            self.assertEqual([row["税率区分ID"] for row in updated["明細一覧"]], [1, 2])
+            detail = self.post_apps(root + "/取得", {key: "TAX"})["明細一覧"]
+            self.assertEqual([row["税率区分ID"] for row in detail], [1, 2])
+            listed = self.post_apps("V商品" + kind + "/一覧", {"開始日付": day, "終了日付": day})["items"]
+            self.assertEqual({row["税率区分ID"]: row["税率区分名"] for row in listed}, {1: "標準(一般)", 2: "軽減(食品等)"})
+
+            switched = self.post_apps(endpoint, {"明細一覧": [{**item, "商品ID": "STD", "元明細SEQ": 2}]})
+            self.assertEqual(switched["明細一覧"][0]["税率区分ID"], 1)
+            with closing(sqlite3.connect(self.apps_path)) as db:
+                self.assertEqual(db.execute(f"SELECT 税率区分ID FROM {root} ORDER BY 明細SEQ").fetchall(),
+                                 [(None,), (1,)])
+
+    def test_売上仕入の税額は伝票単位で計算され非課税取引先では全額非課税になる(self):
+        for item, category in (("STD", 1), ("RED", 2), ("EXEMPT", 9)):
+            self.post_apps("M商品/登録", {"商品ID": item, "商品名": item, "単位": "個",
+                                        "商品分類ID": "TEST", "税率区分ID": category})
+        for partner, sales_exempt, purchases_exempt in (("LOCAL", False, False), ("EX-S", True, False), ("EX-P", False, True)):
+            self.post_apps("M取引先/登録", {"取引先ID": partner, "取引先名": partner,
+                                            "取引先分類ID": "1", "非課税取引先チェック_売上時": sales_exempt,
+                                            "非課税取引先チェック_仕入時": purchases_exempt})
+        for kind in ("売上", "仕入"):
+            with self.subTest(種別=kind):
+                root, key = "T商品" + kind, kind + "伝票ID"
+                detail = lambda n, item, yen: {"明細SEQ": n, "商品ID": item, kind + "数量": 1, "金額": str(yen)}
+                lines = [detail(1, "STD", 5), detail(2, "STD", 5), detail(3, "RED", 7), detail(4, "EXEMPT", 19)]
+                body = {key: "TAX", kind + "日": "2019-10-01", "取引先ID": "LOCAL", "明細一覧": lines}
+                saved = self.post_apps(root + "/登録", body)
+                self.assertEqual(saved["税額"], {
+                    "日付": "2019-10-01", "取引先ID": "LOCAL", "非課税取引先": False,
+                    "伝票税抜金額": "36", "明細標準金額計": "10", "標準税率": "0.1000", "伝票標準税額": "1",
+                    "明細軽減金額計": "7", "軽減税率": "0.0800", "伝票軽減税額": "1",
+                    "非課税金計": "19", "伝票税込金額": "38",
+                })
+                change = root + "/変更?" + key + "=TAX"
+                old_rates = self.post_apps(change, {kind + "日": "2019-09-30"})["税額"]
+                self.assertEqual((old_rates["日付"], old_rates["標準税率"], old_rates["軽減税率"]),
+                                 ("2019-09-30", "0.0800", "0.0800"))
+                before = self.post_apps(root + "/取得", {key: "TAX"})
+                for update in ({"取引先ID": "UNKNOWN"}, {kind + "日": "1989-03-31"}, {kind + "日": "2026-02-30"}):
+                    response = self.client.post("/apps/" + change, json=update,
+                                                headers={"Authorization": "Bearer " + self.tokens["one"]})
+                    self.assertEqual(response.json()["error"]["code"], "VALIDATION_ERROR")
+                    self.assertEqual(self.post_apps(root + "/取得", {key: "TAX"}), before)
+
+                適用先, 反対側 = ("EX-S", "EX-P") if kind == "売上" else ("EX-P", "EX-S")
+                opposite = self.post_apps(change, {"取引先ID": 反対側, "非課税取引先": True})["税額"]
+                self.assertEqual((opposite["非課税取引先"], opposite["非課税金計"], opposite["伝票税込金額"]),
+                                 (False, "19", "38"))
+                exempt = self.post_apps(change, {"取引先ID": 適用先, "非課税取引先": False})
+                self.assertEqual((exempt["取引先ID"], exempt["非課税取引先"]), (適用先, True))
+                self.assertEqual([row["税率区分ID"] for row in exempt["明細一覧"]], [1, 1, 2, 9])
+                self.assertEqual(exempt["税額"], {
+                    "日付": "2019-09-30", "取引先ID": 適用先, "非課税取引先": True,
+                    "伝票税抜金額": "36", "明細標準金額計": "0", "標準税率": "0.0000", "伝票標準税額": "0",
+                    "明細軽減金額計": "0", "軽減税率": "0.0000", "伝票軽減税額": "0",
+                    "非課税金計": "36", "伝票税込金額": "36",
+                })
+                with closing(sqlite3.connect(self.apps_path)) as db:
+                    self.assertEqual(db.execute(f"SELECT {key}, 日付, 取引先ID, 非課税取引先, 非課税金計, 伝票税込金額 "
+                                                f"FROM {root}_税額").fetchall(), [("TAX", "2019-09-30", 適用先, 1, 36, 36)])
+                    cols = [row[1] for row in db.execute(f"PRAGMA table_info({root})")]
+                    self.assertEqual(cols[cols.index("取引先ID") + 1], "非課税取引先")
+                    self.assertEqual(db.execute(f"SELECT 取引先ID, 非課税取引先 FROM {root} WHERE 明細SEQ=0").fetchone(),
+                                     (適用先, 1))
+                    self.assertFalse(db.execute(f"SELECT 1 FROM {root} WHERE 明細SEQ>0 AND "
+                                                "(取引先ID IS NOT NULL OR 非課税取引先 IS NOT NULL)").fetchone())
+                items = self.post_apps(f"V商品{kind}/一覧", {"開始日付": "2019-09-30", "終了日付": "2019-09-30"})["items"]
+                self.assertEqual(len(items), 4)
+                self.assertTrue(all(row["取引先ID"] == 適用先 and row["非課税取引先"] for row in items))
+                reloaded = self.post_apps(root + "/取得", {key: "TAX"})
+                self.assertEqual(reloaded["税額"], exempt["税額"])
+                オプション = f"非課税取引先チェック_{kind}時"
+                self.post_apps("M取引先/変更", {"取引先ID": 適用先, オプション: False})
+                compared = self.post_apps(change, {kind + "備考": "取引先は変更しない"})
+                self.assertIs(compared["非課税取引先"], True)
+                self.post_apps("M取引先/変更", {"取引先ID": 適用先, オプション: True})
+                taxable = self.post_apps(change, {"取引先ID": None, "明細一覧": lines[:1]})["税額"]
+                self.assertEqual((taxable["取引先ID"], taxable["非課税取引先"], taxable["非課税金計"]), (None, False, "0"))
+                half_up = self.post_apps(change, {kind + "日": "2019-10-01"})["税額"]
+                self.assertEqual((half_up["伝票標準税額"], half_up["伝票税込金額"]), ("1", "6"))
 
     def test_仕入と売上の単価と金額を正確に保存し一覧と取得に返す(self):
         from core_crud.C採番 import init_C採番_data

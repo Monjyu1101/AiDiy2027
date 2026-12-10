@@ -41,3 +41,14 @@ export function エラー表示(error: unknown) {
 
 export const 表示日付 = (value: string) => value.replace(/-/g, '/');
 export const 半角URL = (value: string) => value.replace(/／/g, '/').replace(/？/g, '?').replace(/＆/g, '&').replace(/＝/g, '=');
+
+
+export async function 税率区分名を取得() {
+  const { data } = await 税率API<一覧結果<税率区分行>>('M税率区分', '一覧', { 無効も表示: true });
+  return Object.fromEntries(data.items.map(item => [item.税率区分ID, item.税率区分名]));
+}
+
+export function 税率区分表示(id: number | null, name?: string | null) {
+  if (id == null) return '';
+  return name ? `${id} : ${name}` : String(id);
+}

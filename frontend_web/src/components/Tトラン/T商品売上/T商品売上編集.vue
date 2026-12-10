@@ -16,12 +16,17 @@ import { useRoute, useRouter } from 'vue-router';
 import apiClient from '../../../api/client';
 import { qConfirm, qMessage } from '../../../utils/qAlert';
 import { saveReturnMessage } from '../../../utils/listSessionState';
+import InvoiceTaxSummary from '../components/伝票税額表示.vue';
+import type { M取引先, 伝票税額 } from '../../../types';
+import { 税率区分名を取得, 税率区分表示 } from '../../Mマスタ/M税率/税率API';
 
 import { 単価最小単位, 明細金額, 円金額入力, 単価入力整形, 単価表示, 金額書式, 最大明細金額 } from '../../../utils/伝票金額';
 
 type 売上明細Form = {
   明細SEQ: number
+  元明細SEQ: number | null
   商品ID: string
+  税率区分ID: number | null
   売上数量: string
   単価: string
   手入力金額: string | null
@@ -45,15 +50,27 @@ const mode = ref('edit');
 const activeTab = ref('content');
 const detailData = ref<any>(null);
 const 商品一覧 = ref<any[]>([]);
+const 税率区分名表 = ref<Record<number, string>>({});
 const detailError = ref('');
 const numberFormatter = new Intl.NumberFormat('ja-JP');
 const 数量編集中 = reactive<Record<number, boolean>>({});
 
+const 取引先一覧 = ref<M取引先[]>([]);
+const 保存税額 = ref<伝票税額 | null>(null);
+const 取引先取得失敗 = ref(false);
+const 表示取引先 = computed(() => 取引先一覧.value.filter(相手 => 相手.有効 || 相手.取引先ID === 保存税額.value?.取引先ID));
 const form = reactive({
+  取引先ID: '',
   売上伝票ID: '',
   売上日: '',
   売上備考: '',
   有効: true
+});
+
+const 非課税取引先 = computed(() => {
+  if (!form.取引先ID) return false;
+  if (form.取引先ID === 保存税額.value?.取引先ID) return 保存税額.value.非課税取引先;
+  return 取引先一覧.value.find(相手 => 相手.取引先ID === form.取引先ID)?.非課税取引先チェック_売上時 === true;
 });
 
 const errors = reactive({
@@ -108,7 +125,9 @@ const get商品 = (商品ID: string) => 商品マップ.value[String(商品ID)] 
 
 const createEmptyDetail = (明細SEQ = 1, 商品ID = ''): 売上明細Form => ({
   明細SEQ,
+  元明細SEQ: null,
   商品ID,
+  税率区分ID: get商品(商品ID)?.税率区分ID ?? null,
   売上数量: '',
   単価: 商品ID ? 単価入力整形(String(get商品(商品ID)?.売上単価 ?? 0)) : '',
   手入力金額: null,
@@ -149,6 +168,8 @@ const handleQuantityInput = (row: 売上明細Form, event: Event) => {
 };
 
 const 商品選択 = (row: 売上明細Form) => {
+  row.元明細SEQ = null;
+  row.税率区分ID = get商品(row.商品ID)?.税率区分ID ?? null;
   row.単価 = row.商品ID ? 単価入力整形(String(get商品(row.商品ID)?.売上単価 ?? 0)) : '';
   row.手入力金額 = null;
 };
@@ -190,6 +211,8 @@ const resetForm = () => {
   form.売上伝票ID = '';
   form.売上日 = '';
   form.売上備考 = '';
+  保存税額.value = null;
+  form.取引先ID = '';
   form.有効 = true;
   明細一覧.value = [];
   clearQuantityEditing();
@@ -200,11 +223,15 @@ const applyDataToForm = (data: any) => {
   form.売上伝票ID = data?.売上伝票ID || '';
   form.売上日 = data?.売上日 || '';
   form.売上備考 = data?.売上備考 || '';
+  保存税額.value = data.税額 ?? null;
+  form.取引先ID = data.取引先ID ?? '';
   form.有効 = data?.有効 ?? true;
   明細一覧.value = Array.isArray(data?.明細一覧) && data.明細一覧.length
     ? data.明細一覧.map((item: any, index: number) => ({
         明細SEQ: Number(item?.明細SEQ ?? index + 1),
+        元明細SEQ: Number(item.明細SEQ),
         商品ID: item?.商品ID || '',
+        税率区分ID: item.税率区分ID,
         売上数量: item?.売上数量 === null || item?.売上数量 === undefined ? '' : String(item.売上数量),
         単価: 単価入力整形(String(item?.単価 ?? '')),
         手入力金額: item?.金額 == null ? null : String(item.金額),
@@ -248,6 +275,7 @@ const sanitizeDetails = () => {
     .map((row, index) => ({
       明細SEQ: index + 1,
       商品ID: String(row.商品ID || '').trim(),
+      元明細SEQ: row.元明細SEQ,
       売上数量: String(row.売上数量 || '').trim(),
       単価: row.単価.trim(),
       手入力金額: row.手入力金額?.trim() || null,
@@ -299,6 +327,7 @@ const validateDetails = () => {
   return rows.map((row, index) => ({
     明細SEQ: index + 1,
     商品ID: row.商品ID,
+    元明細SEQ: row.元明細SEQ,
     売上数量: Number(row.売上数量),
     単価: 単価入力整形(row.単価) || "0.00",
     金額: row.手入力金額 === null ? null : String(円金額入力(row.手入力金額)),
@@ -461,6 +490,7 @@ const saveData = async () => {
 
   const payload = {
     売上日: form.売上日,
+    取引先ID: form.取引先ID || null,
     売上備考: form.売上備考 || null,
     有効: form.有効,
     明細一覧: detailPayload
@@ -504,8 +534,22 @@ const deleteData = async () => {
   }
 };
 
+const loadPartners = async () => {
+  try {
+    const { data } = await apiClient.post('/apps/M取引先/一覧');
+    if (data.status !== 'OK') throw new Error(data.message);
+    取引先一覧.value = data.data.items;
+  } catch {
+    取引先取得失敗.value = true;
+  }
+};
+
 onMounted(async () => {
-  await loadMasterData();
+  await Promise.all([loadMasterData(), loadPartners(), 税率区分名を取得().then(名前表 => {
+    税率区分名表.value = 名前表;
+  }).catch(() => {
+    // 区分名を取得できない場合でも、保存された区分IDは表示する。
+  })]);
   await applyQueryParams(route.query);
 });
 
@@ -567,6 +611,23 @@ watch(() => route.query, async (query) => {
                 </div>
               </div>
 
+              <div class="detail-row">
+                <label class="detail-label" for="voucher-partner">取引先ID</label>
+                <div class="detail-value partner-row">
+                  <select id="voucher-partner" v-model="form.取引先ID" class="detail-input"
+                    :disabled="isViewMode || 取引先取得失敗">
+                    <option value="">指定なし</option>
+                    <option v-if="保存税額?.取引先ID && !表示取引先.some(row => row.取引先ID === 保存税額?.取引先ID)"
+                      :value="保存税額.取引先ID">{{ 保存税額.取引先ID }}</option>
+                    <option v-for="row in 表示取引先" :key="row.取引先ID" :value="row.取引先ID" :disabled="!row.有効">
+                      {{ row.取引先ID }} : {{ row.取引先名 }}{{ row.有効 ? '' : '（無効）' }}
+                    </option>
+                  </select>
+                  <label><input type="checkbox" :checked="非課税取引先" disabled /> 非課税取引先</label>
+                  <span v-if="取引先取得失敗" class="detail-error">取引先一覧を取得できませんでした。</span>
+                </div>
+              </div>
+
               <div class="detail-row row-remarks">
                 <div class="detail-label">売上備考</div>
                 <div class="detail-value">
@@ -595,13 +656,14 @@ watch(() => route.query, async (query) => {
                         <th class="w-unit">単位</th>
                         <th class="w-price">単価</th>
                         <th class="w-amount">金額</th>
+                        <th class="w-tax">税率区分</th>
                         <th class="w-note">明細備考</th>
                         <th v-if="!isViewMode" class="w-action">操作</th>
                       </tr>
                     </thead>
                     <tbody>
                       <tr v-if="明細一覧.length === 0">
-                        <td :colspan="isViewMode ? 7 : 8" class="cell-center no-data">明細なし</td>
+                        <td :colspan="isViewMode ? 8 : 9" class="cell-center no-data">明細なし</td>
                       </tr>
                       <tr v-for="(row, index) in 明細一覧" :key="`detail-${index}`">
                         <td class="cell-center">{{ row.明細SEQ }}</td>
@@ -637,6 +699,9 @@ watch(() => route.query, async (query) => {
                                  @input="row.手入力金額 = ($event.target as HTMLInputElement).value"
                                  @blur="金額入力終了(row)" />
                         </td>
+                        <td class="cell-center">
+                          {{ 税率区分表示(row.税率区分ID, row.税率区分ID === null ? null : 税率区分名表[row.税率区分ID]) }}
+                        </td>
                         <td>
                           <input
                             v-model="row.明細備考"
@@ -654,12 +719,13 @@ watch(() => route.query, async (query) => {
                       <tr>
                         <th colspan="5" scope="row">合計金額</th>
                         <td class="cell-money">{{ 合計金額表示 }}</td>
-                        <td :colspan="isViewMode ? 1 : 2"></td>
+                        <td :colspan="isViewMode ? 2 : 3"></td>
                       </tr>
                     </tfoot>
                   </table>
                 </div>
                 <div v-if="detailError" class="detail-error">{{ detailError }}</div>
+                <InvoiceTaxSummary :summary="保存税額" :read-only="isViewMode" />
               </div>
             </template>
 
@@ -1053,6 +1119,9 @@ watch(() => route.query, async (query) => {
 .w-price { width: 140px; }
 .w-amount { width: 160px; }
 .cell-money { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.w-tax { min-width: 120px; }
+.partner-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.partner-row select { width: min(100%, 320px); }
 .w-note { width: 180px; }
 .w-action { width: 70px; }
 

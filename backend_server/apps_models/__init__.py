@@ -25,6 +25,7 @@ from apps_models.T生産 import T生産
 from apps_models.T商品売上 import T商品売上
 from apps_models.T商品棚卸 import T商品棚卸
 from apps_models.T商品仕入 import T商品仕入
+from apps_models.T商品税額 import T商品売上_税額, T商品仕入_税額
 
 __all__ = [
     'Base',
@@ -45,4 +46,6 @@ __all__ = [
     'T商品売上',
     'T商品棚卸',
     'T商品仕入',
+    'T商品売上_税額',
+    'T商品仕入_税額',
 ]
