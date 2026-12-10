@@ -1,7 +1,7 @@
 # COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
 # Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE.
 
-from sqlalchemy import Boolean, Column, Index, Integer, String, Text
+from sqlalchemy import Boolean, Column, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 from database import _engine
@@ -43,3 +43,12 @@ class F文書(FilingBase):
     有効 = Column(Boolean, nullable=False, default=True)
     登録日時 = Column(Text, nullable=False)
     更新日時 = Column(Text, nullable=False)
+
+
+
+class F文書印刷確認(FilingBase):
+    """印刷結果を確認した記録。F文書の原本・発行記録とは別に文書IDで共有する。"""
+    __tablename__ = "F文書印刷確認"
+
+    文書ID = Column(String(32), ForeignKey("F文書.文書ID"), primary_key=True)
+    確認日時 = Column(Text, nullable=False)

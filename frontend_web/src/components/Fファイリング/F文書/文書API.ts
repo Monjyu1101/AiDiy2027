@@ -2,6 +2,7 @@
 // Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE.
 import axios from 'axios';
 import apiClient from '../../../api/client';
+import { qConfirm } from '../../../utils/qAlert';
 
 export const 分類候補 = ['開発資料', '領収書', 'その他', '売上伝票'] as const;
 export type 文書分類 = typeof 分類候補[number];
@@ -11,14 +12,14 @@ export interface 文書項目 {
   分類: 文書分類; 文書日付: string; タイトル: string; 取引先: string; 金額: number | null; 備考: string;
 }
 export interface 文書 extends 文書項目 {
-  文書ID: string; ファイル名: string; バイト数: number; 有効: boolean; 登録日時: string; 更新日時: string;
+  文書ID: string; ファイル名: string; バイト数: number; 有効: boolean; 印刷確認日時: string | null; 登録日時: string; 更新日時: string;
 }
 export type 更新情報 = { 件数: number; 最終更新日時: string | null };
 export const 変更あり = (before: 更新情報 | undefined, after: 更新情報) =>
   !before || before.件数 !== after.件数 || before.最終更新日時 !== after.最終更新日時;
 export interface 一覧結果 { items: 文書[]; total: number; limit: number; ページ: number; 更新情報?: 更新情報 }
 
-export async function 文書操作<T>(操作: '一覧' | '取得' | '登録' | '変更' | '更新確認', body: object, signal?: AbortSignal) {
+export async function 文書操作<T>(操作: '一覧' | '取得' | '登録' | '変更' | '更新確認' | '印刷確認', body: object, signal?: AbortSignal) {
   const { data } = await apiClient.post<{ status: string; message: string; data: T }>(
     '/core/F文書/' + 操作, body, { signal },
   );
@@ -85,4 +86,12 @@ export async function ブラウザーでPDFを開く(文書ID: string, signal?: 
     if (!tab.closed) tab.close();
     throw error;
   }
+}
+
+export const 手動印刷可 = (row: Pick<文書, '有効' | 'ファイル名'>) => row.有効 && /\.pdf$/i.test(row.ファイル名);
+
+export async function 印刷済を記録(row: Pick<文書, '文書ID' | 'タイトル'>, signal?: AbortSignal) {
+  const confirmed = await qConfirm(`「${row.タイトル}」を実際に印刷できたことを確認し、印刷済みとして記録しますか？`);
+  if (!confirmed || signal?.aborted) return undefined;
+  return 文書操作<文書>('印刷確認', { 文書ID: row.文書ID }, signal);
 }

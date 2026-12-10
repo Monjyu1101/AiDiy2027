@@ -6,7 +6,7 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vu
 import { saveReturnMessage } from '../../../utils/listSessionState';
 import { 画面遷移先 } from '../../../utils/画面遷移先';
 import { ローカル日付 } from '../../../utils/暦日';
-import { ファイルを読む, 分類候補, 最大ファイル, 文書操作, 文書ダウンロード, 文書エラー } from './文書API';
+import { ブラウザーでPDFを開く, 手動印刷可, 印刷済を記録, ファイルを読む, 分類候補, 最大ファイル, 文書操作, 文書ダウンロード, 文書エラー } from './文書API';
 import type { 文書, 文書分類 } from './文書API';
 
 const route = useRoute(), router = useRouter(), life = new AbortController();
@@ -20,7 +20,7 @@ const 既定編集値 = () => ({ 分類: '開発資料' as 文書分類, 文書�
   取引先: '', 金額: '', 備考: '', 有効: true });
 const form = reactive(既定編集値());
 const ファイル = ref<File | null>(null), 保存済み文書 = ref<文書 | null>(null);
-const 読込中 = ref(false), 保存中 = ref(false), 取得中 = ref(false), エラー = ref('');
+const 読込中 = ref(false), 保存中 = ref(false), 取得中 = ref(false), 通知 = ref(''), エラー = ref('');
 const 操作中 = computed(() => 読込中.value || 保存中.value || 取得中.value);
 const 表示準備済み = ref(false);
 const 表示可 = computed(() => 表示準備済み.value && (!編集.value || 保存済み文書.value != null));
@@ -87,6 +87,32 @@ async function ファイル取得() {
   finally { 取得中.value = false; }
 }
 
+async function 手動印刷() {
+  const row = 保存済み文書.value;
+  if (!row || 操作中.value) return;
+  取得中.value = true; エラー.value = ''; 通知.value = '';
+  try {
+    if (await ブラウザーでPDFを開く(row.文書ID, life.signal)) {
+      通知.value = '別タブのPDFから印刷し、完了後に「印刷済みを記録」を押してください。';
+    }
+  } catch (e) { if (!life.signal.aborted) エラー.value = 文書エラー(e, '原本PDFを開けませんでした。'); }
+  finally { 取得中.value = false; }
+}
+
+async function 印刷確認() {
+  const row = 保存済み文書.value;
+  if (!row || 操作中.value) return;
+  取得中.value = true; エラー.value = '';
+  try {
+    const data = await 印刷済を記録(row, life.signal);
+    if (data && 保存済み文書.value?.文書ID === data.文書ID) {
+      保存済み文書.value.印刷確認日時 = data.印刷確認日時;
+      通知.value = '印刷済みを記録しました。';
+    }
+  } catch (e) { if (!life.signal.aborted) エラー.value = 文書エラー(e, '印刷確認を登録できませんでした。'); }
+  finally { 取得中.value = false; }
+}
+
 function 離脱確認() {
   if (変更完了) return true;
   if (操作中.value) return false;
@@ -97,7 +123,7 @@ onBeforeRouteUpdate((to, from) => to.query.文書ID === from.query.文書ID || �
 watch(id, () => {
   保存済み文書.value = null;
   ファイル.value = null;
-  エラー.value = '';
+  エラー.value = ''; 通知.value = '';
   変更完了 = false;
   Object.assign(form, 既定編集値());
   初期値.value = JSON.stringify(form);
@@ -118,6 +144,7 @@ onBeforeUnmount(() => life.abort());
       <div class="toolbar"><button type="button" class="btn btn-secondary" :disabled="操作中" @click="router.push(一覧)">一覧に戻る</button>
         <button v-if="表示準備済み && !表示可 && !読込中" type="button" class="btn btn-primary" @click="読み込み">再読み込み</button>
         <span v-if="操作中" role="status">処理中…</span></div>
+      <p v-if="通知" role="status">{{ 通知 }}</p>
       <p v-if="エラー" role="alert" class="message-error">{{ エラー }}</p>
       <form v-if="表示可" class="detail-form" @submit.prevent="保存">
         <fieldset :disabled="操作中">
@@ -130,13 +157,22 @@ onBeforeUnmount(() => life.abort());
           <label class="detail-row"><span class="detail-label">備考</span><textarea v-model.trim="form.備考" class="detail-input" rows="3" maxlength="4000"></textarea></label>
           <label v-if="編集" class="detail-row"><span class="detail-label">状態</span><span><input v-model="form.有効" type="checkbox"> 有効</span></label>
           <div v-if="保存済み文書" class="detail-row"><span class="detail-label">原本</span>
-            <button type="button" class="btn btn-secondary" @click="ファイル取得">{{ 保存済み文書.ファイル名 }}</button>
+            <span>
+              <button type="button" class="btn btn-secondary" @click="ファイル取得">{{ 保存済み文書.ファイル名 }}</button>
+              <button v-if="手動印刷可(保存済み文書)" type="button" class="btn btn-secondary" @click="手動印刷">ブラウザーで印刷</button>
+            </span>
           </div>
           <label v-else class="file-drop" @dragover.prevent @drop.prevent="選択($event.dataTransfer?.files ?? null)">
             <span>ファイルを選択またはドロップ（1件、10 MiBまで）</span>
             <input type="file" aria-label="登録ファイル" @change="inputFile">
             <span v-if="ファイル" role="status">{{ ファイル.name }}</span>
           </label>
+          <div v-if="保存済み文書" class="detail-row"><span class="detail-label">印刷状況</span>
+            <span v-if="保存済み文書.印刷確認日時">印刷済み <small>{{ new Date(保存済み文書.印刷確認日時).toLocaleString('ja-JP') }}</small></span>
+            <span v-else>印刷未確認
+              <button v-if="保存済み文書.有効" type="button" class="btn btn-secondary" @click="印刷確認">印刷済みを記録</button>
+            </span>
+          </div>
           <p v-if="編集" class="file-note">更新するのは文書情報だけです。原本は差し替えません。無効にしても原本は残ります。</p>
           <button class="btn btn-primary">{{ 編集 ? '更新' : '登録' }}</button>
         </fieldset>

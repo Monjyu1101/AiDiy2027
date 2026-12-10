@@ -45,6 +45,7 @@ class FilingJobsTest(unittest.TestCase):
         self.enterContext(patch.dict(F処理.workers, {"F発行": self.issue, "F印刷": self.printing}))
         app = FastAPI()
         app.include_router(F処理.router)
+        app.include_router(documents.router)
 
         def actor(request: Request):
             who = request.headers.get('authorization')
@@ -123,7 +124,9 @@ class FilingJobsTest(unittest.TestCase):
             result = self.post("F印刷/処理一覧").json()["data"]
             self.assertEqual([j["状態"] for j in result["items"]], ["要確認"])
             # A restart during submission is also ambiguous, so no resend.
-            self.assertEqual(self.post("F印刷/登録", {**body, "依頼ID": "b"*32}).status_code, 200)
+            with patch.dict(SALE, {"売上備考": "別の版"}):
+                recovery_doc = self.pdf()
+            self.assertEqual(self.post("F印刷/登録", {**body, "依頼ID": "b"*32, "文書ID": recovery_doc["文書ID"]}).status_code, 200)
             self.printing.claim()
             with self.session() as db:
                 db.get(jobs.F印刷, "b"*32).期限 = 0
@@ -137,7 +140,7 @@ class FilingJobsTest(unittest.TestCase):
         opts = {"文書ID": row["文書ID"], "部数": 1}
         with patch.object(devices, "printers", return_value=["Office", "Other"]), patch.object(
                 devices, "print_command", return_value=["fixture"]), patch.object(
-                devices, "spool", return_value="Office-123") as spool:
+                devices, "spool", return_value="Office-123") as spool, patch.object(devices, "queue_idle", return_value=True):
             office = {**opts, "プリンター": "Office", "依頼ID": "c"*32}
             other = {**opts, "プリンター": "Other", "依頼ID": "d"*32}
             # 排他選択を確認するため、対象外プリンターを先に登録する。
@@ -165,6 +168,44 @@ class FilingJobsTest(unittest.TestCase):
             self.printing.thread.join(3)
             self.assertEqual(self.printing.state(), "停止中")
             spool.assert_called_once()
+
+    def test_confirmed_pdf_is_skipped_and_two_unprinted_wait_for_the_os(self):
+        rows = []
+        for label in ("出力済み", "未印刷1", "未印刷2"):
+            with patch.dict(SALE, {"売上備考": label}):
+                rows.append(self.pdf())
+        occupied = Event()
+        def spool_result(_):
+            occupied.set()
+            return "Office-103"
+        with patch.object(devices, "printers", return_value=["Office"]), patch.object(
+                devices, "print_command", return_value=["fixture"]), patch.object(
+                devices, "spool", side_effect=spool_result) as spool, patch.object(
+                devices, "queue_idle", side_effect=lambda _: not occupied.is_set()):
+            keys = [dict(文書ID=row["文書ID"]) for row in rows]
+            for i, key in enumerate(keys, 1):
+                r = self.post("F印刷/登録", {**key, "プリンター": "Office", "依頼ID": str(i)*32})
+                self.assertEqual(r.status_code, 200, r.text)
+            confirmed = self.post("F文書/印刷確認", keys[0]).json()["data"]["印刷確認日時"]
+            self.assertTrue(confirmed)
+            self.assertEqual(self.post("F印刷/登録", {**keys[0], "プリンター": "Office", "依頼ID": "a"*32}).status_code, 409)
+            self.assertEqual(self.post("F印刷/スレッド", {"操作": "開始", "プリンター": "Office"},
+                                       actor="admin").json()["data"], "稼働中")
+            self.assertTrue(occupied.wait(3))
+            Event().wait(1.35)  # 1件目を渡した後もOSがビジーなら2件目を渡さない。
+            spool.assert_called_once()
+            current = self.post("F印刷/処理一覧").json()["data"]
+            self.assertTrue(current["待機理由"])
+            queued = {j["文書ID"]: j for j in current["items"]}
+            self.assertEqual(queued[keys[0]["文書ID"]]["状態"], "対象外")
+            self.assertEqual(queued[keys[0]["文書ID"]]["印刷確認日時"], confirmed)
+            self.assertEqual(sum(j["状態"] == "待機" for j in queued.values()), 1)
+            self.assertEqual(sum(j["状態"] == "スプーラー受付済み" for j in queued.values()), 1)
+            self.assertEqual(sum(j["印刷確認日時"] is not None for j in queued.values()), 1)
+            occupied.clear()
+            self.assertTrue(occupied.wait(5))
+            self.assertEqual(spool.call_count, 2)
+            self.printing.stop()
 
     def test_admin_start_stop_does_not_claim_next_job(self):
         first = self.enqueue()

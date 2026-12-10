@@ -15,7 +15,7 @@ from uuid import uuid4
 from sqlalchemy import Integer, String, Text, Index, UniqueConstraint, select, text, update
 from sqlalchemy.orm import Mapped, mapped_column
 
-from core_models.F文書 import F文書, FilingBase, FilingSessionLocal
+from core_models.F文書 import F文書, F文書印刷確認, FilingBase, FilingSessionLocal
 from core_router.F文書 import 原本パス, 原本を保存
 from . import devices
 
@@ -72,6 +72,7 @@ class Worker:
         self.thread = None
         self.current = None
         self.printer = None
+        self.wait_reason = ""
 
     def _status(self):
         if self.thread is None or not self.thread.is_alive():
@@ -85,7 +86,8 @@ class Worker:
     def snapshot(self):
         with self.lock:
             state = self._status()
-            return {"スレッド": state, "処理プリンター": None if state == "停止中" else self.printer}
+            return {"スレッド": state, "処理プリンター": None if state == "停止中" else self.printer,
+                    "待機理由": self.wait_reason if state == "稼働中" else ""}
 
     def start(self, printer=None):
         if self.model is F印刷 and not printer:
@@ -93,6 +95,7 @@ class Worker:
         with self.lock:
             if self._status() == "停止中":
                 self.printer = printer
+                self.wait_reason = ""
                 self.stop_event.clear()
                 self.thread = Thread(target=self._loop, name=self.model.__tablename__, daemon=True)
                 self.thread.start()
@@ -120,19 +123,55 @@ class Worker:
                        .values(状態=expired, エラー=msg, 更新日時=now(), 担当="", 期限=0))
             condition = [model.状態 == 待機]
             if model is F印刷 and self.printer is not None:
+                if db.scalar(select(model.ID).where(model.状態 == 処理中,
+                                                    model.プリンター == self.printer).limit(1)):
+                    db.commit()
+                    return None
                 condition.append(model.プリンター == self.printer)
             row = db.scalar(select(model).where(*condition).order_by(model.受付日時, model.ID).limit(1))
             if row is None:
                 db.commit()
                 return None
+            if model is F印刷:
+                confirmed = db.get(F文書印刷確認, row.文書ID)
+                prior = db.scalar(select(F印刷.ID).where(F印刷.文書ID == row.文書ID,
+                                  F印刷.状態.in_((処理中, "スプーラー受付済み", 要確認))).limit(1))
+                if confirmed or prior:
+                    row.状態, row.更新日時 = "対象外", now()
+                    row.エラー = "印刷済みの文書です。" if confirmed else "同じ文書は送信済み、または結果を確認中です。"
+                    # 画面の停止を遅延させないよう、対象外処理は1行単位。
+                    db.commit()
+                    return None
             row.状態, row.担当, row.期限, row.更新日時 = 処理中, uuid4().hex, int(time.time()) + LEASE, now()
             result = (row.ID, row.担当)
             db.commit()
             return result
 
+    def _printer_ready(self):
+        if self.model is not F印刷:
+            return True
+        with self.session() as db:
+            waiting = db.scalar(select(F印刷.ID).where(F印刷.状態 == 待機,
+                                                       F印刷.プリンター == self.printer).limit(1))
+        if not waiting:
+            with self.lock:
+                self.wait_reason = ""
+            return True  # 期限が切れた処理中レコードもここで回収する。
+        try:
+            ready = devices.queue_idle(self.printer)
+            message = "" if ready else "プリンターの印刷キューが空くまで待機中です。"
+        except devices.DeviceError as exc:
+            ready, message = False, str(exc)
+        with self.lock:
+            self.wait_reason = message
+        return ready
+
     def _loop(self):
         while not self.stop_event.is_set():
             try:
+                if not self._printer_ready():
+                    self.stop_event.wait(2)
+                    continue
                 with self.lock:
                     claimed = None if self.stop_event.is_set() else self.claim()
                     self.current = claimed
@@ -142,6 +181,8 @@ class Worker:
                     finally:
                         with self.lock:
                             self.current = None
+                    if self.model is F印刷:
+                        self.stop_event.wait(1)  # OSに送信した直後に次の確認を重ねない。
                     continue
             except Exception:
                 log.exception("%s のキューを処理できませんでした", self.model.__tablename__)
@@ -218,9 +259,13 @@ class Worker:
                 if row is None:
                     return
                 doc = db.get(F文書, row.文書ID)
+                confirmed = db.get(F文書印刷確認, row.文書ID) is not None
                 if doc is None or doc.利用者ID != row.利用者ID or not doc.有効:
                     raise devices.DeviceError("印刷対象の有効な文書がありません。")
                 target, printer, copies, sha = doc.相対パス, row.プリンター, row.部数, row.SHA256
+            if confirmed:
+                self._mark(key, token, "対象外", "印刷済みの文書です。")
+                return
             if printer not in devices.printers():
                 raise devices.DeviceError("指定プリンターがCoreホストにありません。")
             path = 原本パス(target)

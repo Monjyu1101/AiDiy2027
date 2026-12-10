@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 import deps
-from core_models.F文書 import F文書, get_filing_db
+from core_models.F文書 import F文書, F文書印刷確認, get_filing_db
 from core_schema.common import ResponseBase
 
 router = APIRouter(prefix="/core/F文書", tags=["F文書"])
@@ -136,11 +136,23 @@ def 時計():
     return datetime.now(timezone.utc).isoformat(timespec="microseconds")
 
 
-def 表示(row):
-    return {key: getattr(row, key) for key in (
+def 印刷確認一覧(db, ids):
+    if not ids:
+        return {}
+    return dict(db.execute(select(F文書印刷確認.文書ID, F文書印刷確認.確認日時)
+                           .where(F文書印刷確認.文書ID.in_(ids))).all())
+
+
+def 表示(row, printed=None):
+    data = {key: getattr(row, key) for key in (
         "文書ID", "文書日付", "分類", "タイトル", "取引先", "金額", "備考",
         "ファイル名", "バイト数", "有効", "登録日時", "更新日時",
     )}
+    return {**data, "印刷確認日時": printed}
+
+
+def 表示文書(db, row):
+    return 表示(row, 印刷確認一覧(db, [row.文書ID]).get(row.文書ID))
 
 
 def 所有文書(db, user, key):
@@ -181,13 +193,15 @@ def 一覧(req: 一覧入力, db: DB, user: 所有ID):
     rows = db.scalars(select(F文書).where(*cond)
                       .order_by(F文書.文書日付.desc(), F文書.登録日時.desc(), F文書.文書ID.desc())
                       .offset((page - 1) * 30).limit(30))
-    return ResponseBase(status="OK", message="", data={"items": [表示(row) for row in rows],
+    rows = list(rows)
+    printed = 印刷確認一覧(db, [row.文書ID for row in rows])
+    return ResponseBase(status="OK", message="", data={"items": [表示(row, printed.get(row.文書ID)) for row in rows],
                         "total": total, "limit": 30, "ページ": page, "更新情報": 更新情報(db, user)})
 
 
 @router.post("/取得", response_model=ResponseBase)
 def 取得(req: 文書キー, db: DB, user: 所有ID):
-    return ResponseBase(status="OK", message="", data=表示(所有文書(db, user, req.文書ID)))
+    return ResponseBase(status="OK", message="", data=表示文書(db, 所有文書(db, user, req.文書ID)))
 
 
 @router.post("/登録", response_model=ResponseBase, openapi_extra={"requestBody": {"required": True, "content": {
@@ -245,7 +259,30 @@ def 変更(req: 変更入力, db: DB, user: 所有ID):
         setattr(row, key, value)
     row.更新日時 = 時計()
     db.commit()
-    return ResponseBase(status="OK", message="文書情報を更新しました。", data=表示(row))
+    return ResponseBase(status="OK", message="文書情報を更新しました。", data=表示文書(db, row))
+
+
+@router.post("/印刷確認", response_model=ResponseBase)
+def 印刷確認(req: 文書キー, db: DB, user: 所有ID):
+    db.execute(text("BEGIN IMMEDIATE"))
+    row = 所有文書(db, user, req.文書ID)
+    if not row.有効:
+        raise HTTPException(409, "無効な文書の印刷確認は登録できません。")
+    confirmed = db.get(F文書印刷確認, row.文書ID)
+    if confirmed is None:
+        # 確認と新しい送信は同じSQLiteの書き込み順序で直列化する。
+        from core_filing.jobs import F印刷, 処理中
+        sending = db.scalar(select(F印刷.ID).where(F印刷.文書ID == row.文書ID,
+                                                  F印刷.状態 == 処理中).limit(1))
+        if sending is not None:
+            raise HTTPException(409, "印刷送信中です。受付結果が確定してから記録してください。")
+        stamp = 時計()
+        db.add(F文書印刷確認(文書ID=row.文書ID, 確認日時=stamp))
+        row.更新日時 = stamp
+    else:
+        stamp = confirmed.確認日時
+    db.commit()
+    return ResponseBase(status="OK", message="印刷済みを記録しました。", data=表示(row, stamp))
 
 
 @router.post("/ファイル")

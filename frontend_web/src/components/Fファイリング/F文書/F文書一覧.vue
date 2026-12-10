@@ -6,7 +6,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '../../../stores/auth';
 import { consumeReturnMessage, useListSessionState } from '../../../utils/listSessionState';
 import { 画面遷移先 } from '../../../utils/画面遷移先';
-import { 変更あり, 分類候補, 文書操作, 文書ダウンロード, 文書エラー } from './文書API';
+import { ブラウザーでPDFを開く, 手動印刷可, 印刷済を記録, 変更あり, 分類候補, 文書操作, 文書ダウンロード, 文書エラー } from './文書API';
 import type { 一覧結果, 文書, 文書分類, 更新情報 } from './文書API';
 
 const route = useRoute(), router = useRouter(), auth = useAuthStore();
@@ -16,6 +16,7 @@ const ページ数 = computed(() => Math.max(1, Math.ceil(結果.value.total / �
 const エラー = ref(''), 通知 = ref(''), 読込中 = ref(false), ダウンロード中 = ref('');
 let 初回ページ = 1, 読込: AbortController | undefined;
 let 適用条件: typeof 条件, 確認中 = false, timer: number | undefined;
+const 文書操作中 = ref(false);
 const 離脱 = new AbortController();
 const { URLメニュー, URL戻り先, 現在URL戻り先, saveListSession, resetOrRestoreListSession } =
   useListSessionState(route, router, {
@@ -71,6 +72,29 @@ async function ダウンロード(row: 文書) {
   catch (e) { if (!離脱.signal.aborted) エラー.value = 文書エラー(e, 'ファイルを取得できませんでした。'); }
   finally { ダウンロード中.value = ''; }
 }
+async function 手動印刷(row: 文書) {
+  if (文書操作中.value) return;
+  文書操作中.value = true; エラー.value = ''; 通知.value = '';
+  try {
+    if (await ブラウザーでPDFを開く(row.文書ID, 離脱.signal)) {
+      通知.value = '別タブのPDFから印刷し、完了後に「印刷済みを記録」を押してください。';
+    }
+  } catch (e) { if (!離脱.signal.aborted) エラー.value = 文書エラー(e, '原本PDFを開けませんでした。'); }
+  finally { 文書操作中.value = false; }
+}
+async function 印刷確認(row: 文書) {
+  if (文書操作中.value) return;
+  文書操作中.value = true; エラー.value = '';
+  try {
+    const data = await 印刷済を記録(row, 離脱.signal);
+    if (data) {
+      const current = 結果.value.items.find(item => item.文書ID === data.文書ID);
+      if (current) current.印刷確認日時 = data.印刷確認日時;
+      通知.value = '印刷済みを記録しました。';
+    }
+  } catch (e) { if (!離脱.signal.aborted) エラー.value = 文書エラー(e, '印刷確認を登録できませんでした。'); }
+  finally { 文書操作中.value = false; }
+}
 onMounted(() => {
   resetOrRestoreListSession(); 通知.value = consumeReturnMessage(route)?.message ?? '';
   void 検索(初回ページ); timer = window.setInterval(() => void 確認(), 15000);
@@ -100,14 +124,23 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); 読込?.a
       <p v-if="通知" role="status">{{ 通知 }}</p><p v-if="エラー" role="alert" class="message-error">{{ エラー }}</p>
       <div class="file-table">
         <table>
-          <thead><tr><th>文書日付</th><th>分類</th><th>タイトル</th><th>取引先</th><th>金額</th><th>ファイル</th></tr></thead>
+          <thead><tr><th>文書日付</th><th>分類</th><th>タイトル</th><th>取引先</th><th>金額</th><th>ファイル</th><th>印刷状況</th></tr></thead>
           <tbody><tr v-for="row in 結果.items" :key="row.文書ID">
             <td>{{ row.文書日付 }}</td><td>{{ row.分類 }}</td>
             <td><RouterLink :to="編集先(row)" @click="saveListSession">{{ row.タイトル }}</RouterLink> <span v-if="!row.有効">（無効）</span></td>
             <td>{{ row.取引先 }}</td><td class="amount">{{ row.金額 == null ? '' : fmt.format(row.金額) + '円' }}</td>
             <td><button type="button" class="btn btn-secondary" :disabled="!!ダウンロード中" @click="ダウンロード(row)">{{ row.ファイル名 }}</button>
-              <RouterLink v-if="row.有効 && /\.pdf$/i.test(row.ファイル名)" class="btn btn-secondary"
-                          :to="{name:'F印刷一覧', query:{文書ID:row.文書ID}}">印刷へ</RouterLink></td>
+              <template v-if="手動印刷可(row)">
+                <button type="button" class="btn btn-secondary" :disabled="文書操作中" @click="手動印刷(row)">ブラウザーで印刷</button>
+                <RouterLink class="btn btn-secondary" :to="{name:'F印刷一覧', query:{文書ID:row.文書ID}}">F印刷へ</RouterLink>
+              </template>
+            </td>
+            <td>
+              <span v-if="row.印刷確認日時">印刷済み <small>{{ new Date(row.印刷確認日時).toLocaleString('ja-JP') }}</small></span>
+              <template v-else><span>印刷未確認</span>
+                <button v-if="row.有効" type="button" class="btn btn-secondary" :disabled="文書操作中" @click="印刷確認(row)">印刷済みを記録</button>
+              </template>
+            </td>
           </tr></tbody>
         </table>
         <p v-if="読込中 || !結果.items.length" class="empty" role="status">{{ 読込中 ? '読込中…' : '文書がありません。' }}</p>

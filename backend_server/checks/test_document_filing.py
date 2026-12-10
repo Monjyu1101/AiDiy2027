@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 import database
 import deps
+import core_filing.jobs  # F印刷テーブルの定義をテストDBにも登録
 from core_models.F文書 import F文書, initialize_filing
 from core_router import F文書 as filing
 
@@ -126,6 +127,20 @@ class FilingTests(unittest.TestCase):
         with patch.object(filing, "原本を保存", side_effect=PermissionError):
             self.assertEqual(self.post("登録", self.body).status_code, 503)
         self.assertEqual(self.post("一覧", {}).json()["data"]["total"], 0)
+
+    def test_print_confirmation_is_shared_and_idempotent(self):
+        key = {"文書ID": self.register()["文書ID"]}
+        self.assertIsNone(self.post("取得", key).json()["data"]["印刷確認日時"])
+        before = self.post("更新確認", {}).json()["data"]["最終更新日時"]
+        self.assertEqual(self.post("ファイル", key).content, self.content)
+        self.assertIsNone(self.post("取得", key).json()["data"]["印刷確認日時"])
+        self.assertEqual(self.post("印刷確認", key, "other").status_code, 404)
+        stamp = self.post("印刷確認", key).json()["data"]["印刷確認日時"]
+        self.assertTrue(stamp)
+        self.assertGreater(stamp, before)
+        self.assertEqual(self.post("一覧", {}).json()["data"]["items"][0]["印刷確認日時"], stamp)
+        self.assertEqual(self.post("印刷確認", key).json()["data"]["印刷確認日時"], stamp)
+        self.assertEqual(self.post("ファイル", key).content, self.content)
 
     def test_rejects_bad_data_without_rows(self):
         for override in ({"ファイル名": "../秘密.pdf"}, {"ファイル名": "..\\秘密.pdf"},

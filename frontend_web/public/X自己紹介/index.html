@@ -9,7 +9,7 @@ https://github.com/monjyu1101/AiDiy2027 -->
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AiDiy - 日本語ファースト AI開発プラットフォーム</title>
-    <meta name="description" content="日本語で設計し、AIと育てる開発環境 AiDiy。AIDEから同じプロジェクトのAIをHUBでつなぎ、Hermes / Pi / Codexを使い分ける。音声会話、付箋、売上・仕入の税額計算まで、開発と業務のサンプルを紹介します。">
+    <meta name="description" content="日本語で設計し、AIと育てる開発環境 AiDiy。AIDEから同じプロジェクトのAIをHUBでつなぎ、Hermes / Pi / Codexを使い分ける。音声会話、付箋、売上・仕入の税額計算、ファイリング管理、印刷スプーリング制御まで、開発と業務のサンプルを紹介します。">
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Noto+Sans+JP:wght@300;400;700;900&display=swap');
 
@@ -1407,9 +1407,9 @@ https://github.com/monjyu1101/AiDiy2027 -->
                 <span class="stat-sub">OpenAI API / OAuth、Gemini / FreeAI、OpenRouter Chat / Free、Ollama、ローカル Gemma</span>
             </div>
             <div class="stat-item animate-on-scroll">
-                <span class="stat-number" data-count="7">7</span>
+                <span class="stat-number" data-count="8">8</span>
                 <span class="stat-label">分類系統</span>
-                <span class="stat-sub">C / M / T / V / S / A / X</span>
+                <span class="stat-sub">C / M / T / V / S / A / F / X</span>
             </div>
             <div class="stat-item animate-on-scroll">
                 <span class="stat-number" data-count="6">6</span>
@@ -1483,7 +1483,7 @@ File:  C利用者一覧.vue
 Key:   利用者名</pre>
             </div>
         </div>
-        <p class="section-subtitle animate-on-scroll" style="margin-top:36px;">7 系統で全機能を分類。</p>
+        <p class="section-subtitle animate-on-scroll" style="margin-top:36px;">8 系統で全機能を分類。</p>
         <div class="expansion-grid">
             <div class="expansion-item animate-on-scroll">
                 <h4>C系 — Core</h4>
@@ -1508,6 +1508,10 @@ Key:   利用者名</pre>
             <div class="expansion-item animate-on-scroll">
                 <h4>A系 — AI</h4>
                 <p>AI コア・会話履歴・Aタスク（要求 / 明細 / 実行条件）・Aチーム（要員 / 依頼 / 目標 / 経験 / 作業 / 会話 / 状況）</p>
+            </div>
+            <div class="expansion-item animate-on-scroll">
+                <h4>F系 — Filing</h4>
+                <p>ファイリング管理、伝票PDF発行、印刷スプーリング制御</p>
             </div>
             <div class="expansion-item animate-on-scroll">
                 <h4>X系 — Experimental</h4>
@@ -1629,6 +1633,24 @@ Key:   利用者名</pre>
                     <span class="sample-tag">T商品売上</span>
                     <span class="sample-tag">T商品棚卸</span>
                     <span class="sample-tag">V商品推移表</span>
+                </div>
+            </div>
+            <div class="sample-item animate-on-scroll" id="ファイリング管理">
+                <h3 class="sample-title">🗂️ ファイリング管理</h3>
+                <p>開発資料・領収書・売上伝票のPDFを分類して保管。同じ原本をF文書から検索・ダウンロードでき、印刷済みの確認も文書ごとに記録します。</p>
+                <div class="sample-tags">
+                    <span class="sample-tag">F文書</span>
+                    <span class="sample-tag">F発行</span>
+                    <span class="sample-tag">原本・印刷確認</span>
+                </div>
+            </div>
+            <div class="sample-item animate-on-scroll" id="印刷スプーリング制御">
+                <h3 class="sample-title">🖨️ 印刷スプーリング制御</h3>
+                <p>プリンターを選んで開始すると、待機依頼をOSのキューが空くたびに1件ずつ送信。印刷済みを除外し、ブラウザーからの手動印刷も選べます。</p>
+                <div class="sample-tags">
+                    <span class="sample-tag">F印刷</span>
+                    <span class="sample-tag">開始・停止</span>
+                    <span class="sample-tag">ブラウザー印刷</span>
                 </div>
             </div>
         </div>

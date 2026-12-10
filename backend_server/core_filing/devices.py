@@ -17,8 +17,12 @@ class DeviceError(Exception):
     """依頼内容やローカルの実行パスを画面に漏らさないエラー。"""
 
 
-def command(argv, timeout=12, locale=None):
-    env = dict(os.environ, LC_ALL=locale) if locale else None
+def command(argv, timeout=12, locale=None, variables=None):
+    env = dict(os.environ) if locale or variables else None
+    if locale:
+        env["LC_ALL"] = locale
+    if variables:
+        env.update(variables)
     return subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout,
                           env=env, creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
 
@@ -110,6 +114,29 @@ def print_command(printer, copies, path):
     if not (exe := shutil.which("lp")):
         raise DeviceError("印刷にはCoreホストにCUPSのlpコマンドが必要です。")
     return [exe, "-d", printer, "-n", str(copies), "--", str(path)]
+
+
+def queue_idle(printer):
+    """指定先に未処理のOSジョブがない場合のみ送信を許可する。"""
+    try:
+        if os.name == "nt":
+            if not (exe := shutil.which("powershell.exe")):
+                raise DeviceError("OSの印刷キューを確認できません。")
+            checked = command([exe, "-NoProfile", "-NonInteractive", "-Command",
+                               "@(Get-PrintJob -PrinterName $env:AIDIY_QUEUE_PRINTER -ErrorAction Stop | "
+                               "Where-Object { $_.JobStatus -notin @('Printed','Completed') }).Count"],
+                              timeout=8, variables={"AIDIY_QUEUE_PRINTER": printer})
+            if checked.returncode != 0 or not checked.stdout.strip().isdigit():
+                raise DeviceError("OSの印刷キューを確認できません。")
+            return int(checked.stdout.strip()) == 0
+        if not (exe := shutil.which("lpstat")):
+            raise DeviceError("OSの印刷キューを確認できません。")
+        checked = command([exe, "-W", "not-completed", "-o", printer], timeout=8, locale="C")
+        if checked.returncode != 0:
+            raise DeviceError("OSの印刷キューを確認できません。")
+        return not checked.stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        raise DeviceError("OSの印刷キューを確認できません。") from None
 
 
 def spool(argv):

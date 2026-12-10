@@ -12,7 +12,7 @@ const origin = process.env.AIDIY_WEB_TEST_URL || 'http://127.0.0.1:8090';
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, headless: true });
 const user = { 利用者ID: 'owner', 利用者名: '検証利用者', 権限ID: '1' };
 const sample = Buffer.from('%PDF-1.7\nfixture');
-let record, search, updateCount = 0, downloaded = false;
+let record, search, updateCount = 0, confirmed = 0, queued = 0, downloaded = false;
 try {
   const page = await browser.newPage({ acceptDownloads: true, viewport: { width: 1440, height: 900 } });
   await page.addInitScript(value => {
@@ -24,6 +24,10 @@ try {
     let data = {};
     if (path.endsWith('/現在利用者')) data = user;
     if (path.endsWith('/トークン更新')) data = { access_token: 'synthetic-check' };
+    if (path === '/core/F印刷/登録') ++queued;
+    if (path === '/core/F印刷/PDF候補') data = [record];
+    if (path === '/core/F印刷/プリンター') data = [];
+    if (path === '/core/F印刷/処理一覧') data = { items: [], total: 0, スレッド: '停止中' };
     if (path.startsWith('/core/F文書/')) {
       const body = route.request().postDataJSON();
       if (path.endsWith('/一覧')) {
@@ -44,6 +48,12 @@ try {
         ++updateCount;
         assert.equal('ファイル内容' in body, false);
         record = { ...record, ...body };
+        data = record;
+      }
+      if (path.endsWith('/印刷確認')) {
+        assert.equal(body.文書ID, record.文書ID);
+        record.印刷確認日時 = '2026-12-10T12:00:00Z';
+        ++confirmed;
         data = record;
       }
       if (path.endsWith('/ファイル')) {
@@ -85,7 +95,32 @@ try {
   assert.equal(download.suggestedFilename(), '領収書.pdf');
   assert.deepEqual(await readFile(await download.path()), sample);
   assert.equal(downloaded, true);
-  console.log('F文書: メニュー、原本登録、一覧検索、編集後の条件復元、認証付きダウンロード OK');
+  await page.evaluate(() => {
+    window.open = () => ({ opener: window, closed: false, close() {},
+      location: { replace(url) {
+        void fetch(url).then(r => r.blob()).then(async blob => {
+          document.body.dataset.docPdf = blob.type + ' ' + (await blob.slice(0, 5).text());
+        });
+      } },
+    });
+  });
+  await page.getByRole('button', { name: 'ブラウザーで印刷' }).click();
+  await page.waitForFunction(() => document.body.dataset.docPdf === 'application/pdf %PDF-');
+  assert.equal(confirmed, 0);
+  assert.equal(queued, 0);
+  await page.getByText('印刷未確認', { exact: true }).waitFor();
+  await page.getByRole('button', { name: '印刷済みを記録' }).click();
+  await page.getByRole('button', { name: 'OK', exact: true }).click();
+  await page.getByText('印刷済みを記録しました。').waitFor();
+  assert.equal(confirmed, 1);
+  await page.getByRole('link', { name: '領収書を整理' }).click();
+  await page.getByRole('button', { name: 'ブラウザーで印刷' }).waitFor();
+  await page.getByText(/^印刷済み /).waitFor();
+  await page.getByRole('button', { name: '一覧に戻る' }).click();
+  await page.getByRole('link', { name: 'F印刷へ' }).click();
+  await page.getByText(/^印刷済み /).waitFor();
+  assert.equal(queued, 0);
+  console.log('F文書: 認証付き原本・手動印刷・F印刷と共通の印刷確認 OK');
 } finally {
   await browser.close();
 }

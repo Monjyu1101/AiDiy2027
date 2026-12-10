@@ -15,7 +15,7 @@ import deps
 from core_filing import devices, jobs
 from core_filing.sales import 伝票HTML
 from core_models.F文書 import F文書
-from core_router.F文書 import DB, 入力, 所有ID, 文書キー, 文書ID型, 所有文書, 原本パス
+from core_router.F文書 import DB, 入力, 所有ID, 文書キー, 文書ID型, 所有文書, 原本パス, 印刷確認一覧
 from core_schema.common import ResponseBase
 
 router = APIRouter(prefix="/core", tags=["Fファイリング"])
@@ -125,7 +125,10 @@ def PDF候補(db: DB, user: 所有ID):
     rows = db.scalars(select(F文書).where(F文書.利用者ID == user, F文書.有効.is_(True),
                                          F文書.相対パス.endswith(".pdf"))
                       .order_by(F文書.登録日時.desc(), F文書.文書ID.desc()).limit(100))
-    return ok([{"文書ID": row.文書ID, "タイトル": row.タイトル} for row in rows])
+    rows = list(rows)
+    printed = 印刷確認一覧(db, [row.文書ID for row in rows])
+    return ok([{"文書ID": row.文書ID, "タイトル": row.タイトル, "印刷確認日時": printed.get(row.文書ID)}
+               for row in rows])
 
 
 @router.post("/F印刷/登録", response_model=ResponseBase)
@@ -147,6 +150,8 @@ def 印刷登録(req: 印刷入力, db: DB, user: 所有ID):
     if not doc.有効:
         raise HTTPException(422, "有効なPDFを指定してください。")
     row = db.get(jobs.F印刷, req.依頼ID)
+    if row is None and 印刷確認一覧(db, [doc.文書ID]):
+        raise HTTPException(409, "印刷済みの文書です。再印刷する場合は「ブラウザーで印刷」を使ってください。")
     if row is not None:
         if (row.利用者ID, row.文書ID, row.プリンター, row.部数) != (user, req.文書ID, req.プリンター, req.部数):
             raise HTTPException(409, "別の印刷依頼が同じIDを使用しています。")
@@ -161,6 +166,9 @@ def 印刷登録(req: 印刷入力, db: DB, user: 所有ID):
 def キュー更新情報(db, model, owner):
     count, changed = db.execute(select(func.count(), func.max(model.更新日時))
                                 .where(model.利用者ID == owner)).one()
+    if model is jobs.F印刷:
+        doc_changed = db.scalar(select(func.max(F文書.更新日時)).where(F文書.利用者ID == owner))
+        changed = max(changed or "", doc_changed or "") or None
     return {"件数": count, "最終更新日時": changed}
 
 
@@ -183,6 +191,10 @@ def 一覧(queue_kind: 種類, req: 一覧条件, db: DB, user: 所有ID):
     rows = db.scalars(select(model).where(cond).order_by(model.受付日時.desc(), model.ID.desc())
                       .offset((req.ページ - 1) * 30).limit(30))
     items = [visible(row) for row in rows]
+    if model is jobs.F印刷:
+        stamps = 印刷確認一覧(db, [item["文書ID"] for item in items])
+        for item in items:
+            item["印刷確認日時"] = stamps.get(item["文書ID"])
     db.rollback()
     return ok({"items": items, "total": total, "更新情報": info, **worker.snapshot()})
 
