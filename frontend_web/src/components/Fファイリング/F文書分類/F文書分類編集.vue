@@ -102,3 +102,8 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped src="../../../assets/edit-common.css"></style>
+<style scoped>
+.detail-form { max-width: 48rem; }
+.detail-row + .detail-row { margin-top: -1px; }
+.detail-value { flex-wrap: wrap; gap: 6px; }
+</style>

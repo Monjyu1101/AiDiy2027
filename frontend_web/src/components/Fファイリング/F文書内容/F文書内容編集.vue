@@ -198,19 +198,19 @@ onBeforeUnmount(() => {
       <p v-if="エラー" role="alert" class="message-error">{{ エラー }}</p>
       <form v-if="表示可" class="detail-form" @submit.prevent="保存">
         <fieldset :disabled="操作中">
-          <label class="detail-row"><span class="detail-label">文書分類</span>
-            <select v-model="form.文書分類ID" aria-label="文書分類" class="detail-input" required>
+          <label class="detail-row"><span class="detail-label">文書分類<span class="required-mark" aria-hidden="true">*</span></span>
+            <span class="detail-value"><select v-model="form.文書分類ID" aria-label="文書分類" class="detail-input" required>
               <option value="" disabled>選択してください</option>
               <option v-for="value in 表示分類" :key="value.文書分類ID" :value="value.文書分類ID">{{ value.文書分類名 }}{{ value.有効 ? '' : '（無効）' }}</option>
-            </select></label>
-          <label class="detail-row"><span class="detail-label">文書日付</span><input v-model="form.文書日付" class="detail-input" type="date" required></label>
-          <label class="detail-row"><span class="detail-label">タイトル</span><input v-model.trim="form.タイトル" class="detail-input" maxlength="160" required></label>
-          <label class="detail-row"><span class="detail-label">取引先</span><input v-model.trim="form.取引先" class="detail-input" maxlength="160"></label>
-          <label class="detail-row"><span class="detail-label">金額（円）</span><input v-model="form.金額" class="detail-input" inputmode="numeric" maxlength="12"></label>
-          <label class="detail-row"><span class="detail-label">備考</span><textarea v-model.trim="form.備考" class="detail-input" rows="3" maxlength="4000"></textarea></label>
-          <label v-if="編集" class="detail-row"><span class="detail-label">状態</span><span><input v-model="form.有効" type="checkbox"> 有効</span></label>
+            </select></span></label>
+          <label class="detail-row"><span class="detail-label">文書日付<span class="required-mark" aria-hidden="true">*</span></span><span class="detail-value"><input v-model="form.文書日付" aria-label="文書日付" class="detail-input" type="date" required></span></label>
+          <label class="detail-row"><span class="detail-label">タイトル<span class="required-mark" aria-hidden="true">*</span></span><span class="detail-value"><input v-model.trim="form.タイトル" aria-label="タイトル" class="detail-input" maxlength="160" required></span></label>
+          <label class="detail-row"><span class="detail-label">取引先</span><span class="detail-value"><input v-model.trim="form.取引先" class="detail-input" maxlength="160"></span></label>
+          <label class="detail-row"><span class="detail-label">金額（円）</span><span class="detail-value"><input v-model="form.金額" class="detail-input" inputmode="numeric" maxlength="12"></span></label>
+          <label class="detail-row"><span class="detail-label">備考</span><span class="detail-value"><textarea v-model.trim="form.備考" class="detail-input" rows="3" maxlength="4000"></textarea></span></label>
+          <label v-if="編集" class="detail-row"><span class="detail-label">状態</span><span class="detail-value"><input v-model="form.有効" type="checkbox"> 有効</span></label>
           <div v-if="保存済み文書" class="detail-row"><span class="detail-label">原本</span>
-            <span>
+            <span class="detail-value filing-values">
               <button type="button" class="btn btn-secondary" @click="ファイル取得">{{ 保存済み文書.ファイル名 }}</button>
               <button v-if="手動印刷可(保存済み文書)" type="button" class="btn btn-secondary" @click="手動印刷">ブラウザーで印刷</button>
             </span>
@@ -241,13 +241,15 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <div v-if="保存済み文書" class="detail-row"><span class="detail-label">印刷状況</span>
-            <span v-if="保存済み文書.印刷確認日時">印刷済み <small>{{ new Date(保存済み文書.印刷確認日時).toLocaleString('ja-JP') }}</small></span>
-            <span v-else>印刷未確認
-              <button v-if="保存済み文書.有効" type="button" class="btn btn-secondary" @click="印刷確認">印刷済みを記録</button>
+            <span class="detail-value filing-values">
+              <span v-if="保存済み文書.印刷確認日時">印刷済み <small>{{ new Date(保存済み文書.印刷確認日時).toLocaleString('ja-JP') }}</small></span>
+              <template v-else>印刷未確認
+                <button v-if="保存済み文書.有効" type="button" class="btn btn-secondary" @click="印刷確認">印刷済みを記録</button>
+              </template>
             </span>
           </div>
           <p v-if="編集" class="file-note">更新するのは文書情報だけです。原本は差し替えません。無効にしても原本は残ります。</p>
-          <button class="btn btn-primary">{{ 編集 ? '更新' : '登録' }}</button>
+          <div class="form-buttons"><button class="btn btn-success">{{ 編集 ? '更新' : '登録' }}</button></div>
         </fieldset>
       </form>
     </section></div>
@@ -258,6 +260,8 @@ onBeforeUnmount(() => {
 fieldset { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
 .detail-form { max-width: 48rem; }
 .detail-input { flex: 1; min-inline-size: 0; }
+.filing-values { flex-wrap: wrap; gap: 6px; }
+.detail-row + .detail-row { margin-top: -1px; }
 .file-drop { display: grid; gap: .5rem; border: 2px dashed #79a2bb; border-radius: .4rem; padding: .8rem; margin: .8rem 0; }
 .receipt-preview { max-width: min(100%, 360px); max-height: 280px; object-fit: contain; object-position: left; }
 .camera-input { justify-self: start; position: relative; cursor: pointer; }

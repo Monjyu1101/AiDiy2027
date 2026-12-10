@@ -5,11 +5,22 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { useAuthStore } from '../../../stores/auth';
 import { consumeReturnMessage } from '../../../utils/listSessionState';
+import QTable from '../../_share/qTublerFrame.vue';
+import type { Column } from '../../../types/qTubler';
 import F画面見出し from '../F画面見出し.vue';
 import { F一覧遷移 } from '../F画面遷移';
 import { ブラウザーでPDFを開く, 手動印刷可, 印刷済を記録, 変更あり, 文書操作, 文書ダウンロード, 文書エラー } from './文書API';
 import type { 一覧結果, 文書, 更新情報 } from './文書API';
 
+const columns: Column[] = [
+  { key: '文書日付', label: '文書日付', sortable: false },
+  { key: '文書分類名', label: '文書分類', sortable: false },
+  { key: 'タイトル', label: 'タイトル', sortable: false },
+  { key: '取引先', label: '取引先', sortable: false },
+  { key: '金額', label: '金額', align: 'right', sortable: false },
+  { key: 'ファイル', label: 'ファイル', sortable: false },
+  { key: '印刷状況', label: '印刷状況', sortable: false },
+];
 const route = useRoute(), auth = useAuthStore();
 const 条件 = reactive({ 文書分類ID: '', 開始日付: '', 終了日付: '', キーワード: '', 無効も表示: false });
 const 結果 = ref<一覧結果>({ items: [], total: 0, limit: 30, ページ: 1 });
@@ -61,27 +72,27 @@ async function 確認() {
   } catch { /* 一時的な通信エラーでは一覧を消さない */ }
   finally { 確認中 = false; }
 }
-function 編集先(row?: 文書) {
-  return 子画面('F文書内容編集', { モード: row ? '編集' : '新規', 文書ID: row?.文書ID });
+function 編集先(id?: string) {
+  return 子画面('F文書内容編集', { モード: id ? '編集' : '新規', 文書ID: id });
 }
-async function ダウンロード(row: 文書) {
+async function ダウンロード(row: Pick<文書, '文書ID' | 'ファイル名'>) {
   if (ダウンロード中.value) return;
   ダウンロード中.value = row.文書ID; エラー.value = '';
   try { await 文書ダウンロード(row, 離脱.signal); }
   catch (e) { if (!離脱.signal.aborted) エラー.value = 文書エラー(e, 'ファイルを取得できませんでした。'); }
   finally { ダウンロード中.value = ''; }
 }
-async function 手動印刷(row: 文書) {
+async function 手動印刷(id: string) {
   if (文書操作中.value) return;
   文書操作中.value = true; エラー.value = ''; 通知.value = '';
   try {
-    if (await ブラウザーでPDFを開く(row.文書ID, 離脱.signal)) {
+    if (await ブラウザーでPDFを開く(id, 離脱.signal)) {
       通知.value = '別タブのPDFから印刷し、完了後に「印刷済みを記録」を押してください。';
     }
   } catch (e) { if (!離脱.signal.aborted) エラー.value = 文書エラー(e, '原本PDFを開けませんでした。'); }
   finally { 文書操作中.value = false; }
 }
-async function 印刷確認(row: 文書) {
+async function 印刷確認(row: Pick<文書, '文書ID' | 'タイトル'>) {
   if (文書操作中.value) return;
   文書操作中.value = true; エラー.value = '';
   try {
@@ -105,56 +116,48 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); 読込?.a
     <F画面見出し title="【 F文書内容 】ファイリング" :menu="メニュー" :back="戻り先" />
     <div class="content editor-content"><section class="section">
       <p>ログイン中の利用者が登録した文書だけを表示します。</p>
-      <form class="toolbar file-toolbar" @submit.prevent="検索()">
-        <label>文書分類 <select v-model="条件.文書分類ID" aria-label="文書分類" class="detail-input"><option value="">すべて</option>
+      <form class="toolbar filing-list-toolbar" @submit.prevent="検索()">
+        <div class="filing-toolbar-fields">
+        <label class="filing-search-field"><span class="filing-search-label">文書分類</span> <select v-model="条件.文書分類ID" aria-label="文書分類" class="detail-input"><option value="">すべて</option>
           <option v-for="value in (結果.文書分類候補 ?? [])" :key="value.文書分類ID" :value="value.文書分類ID">{{ value.文書分類名 }}{{ value.有効 ? '' : '（無効）' }}</option></select></label>
-        <label>開始日 <input v-model="条件.開始日付" class="detail-input" type="date"></label>
-        <label>終了日 <input v-model="条件.終了日付" class="detail-input" type="date"></label>
-        <label>キーワード <input v-model="条件.キーワード" class="detail-input" maxlength="160" placeholder="タイトル・ファイル名・取引先・備考"></label>
-        <label><input v-model="条件.無効も表示" type="checkbox">無効も表示</label>
+        <label class="filing-search-field"><span class="filing-search-label">開始日</span> <input v-model="条件.開始日付" class="detail-input" type="date"></label>
+        <label class="filing-search-field"><span class="filing-search-label">終了日</span> <input v-model="条件.終了日付" class="detail-input" type="date"></label>
+        <label class="filing-search-field"><span class="filing-search-label">キーワード</span> <input v-model="条件.キーワード" class="detail-input" maxlength="160" placeholder="タイトル・ファイル名・取引先・備考"></label>
         <button class="btn btn-primary" :disabled="読込中">検索</button>
-        <RouterLink class="btn btn-primary" :to="編集先()" @click="saveListSession">新規登録</RouterLink>
+        </div>
+        <RouterLink class="btn btn-success filing-new" :to="編集先()" @click="saveListSession">新規登録</RouterLink>
       </form>
-      <p v-if="通知" role="status">{{ 通知 }}</p><p v-if="エラー" role="alert" class="message-error">{{ エラー }}</p>
-      <div class="file-table">
-        <table>
-          <thead><tr><th>文書日付</th><th>文書分類</th><th>タイトル</th><th>取引先</th><th>金額</th><th>ファイル</th><th>印刷状況</th></tr></thead>
-          <tbody><tr v-for="row in 結果.items" :key="row.文書ID">
-            <td>{{ row.文書日付 }}</td><td>{{ row.文書分類名 }}</td>
-            <td><RouterLink :to="編集先(row)" @click="saveListSession">{{ row.タイトル }}</RouterLink> <span v-if="!row.有効">（無効）</span></td>
-            <td>{{ row.取引先 }}</td><td class="amount">{{ row.金額 == null ? '' : fmt.format(row.金額) + '円' }}</td>
-            <td><button type="button" class="btn btn-secondary" :disabled="!!ダウンロード中" @click="ダウンロード(row)">{{ row.ファイル名 }}</button>
-              <template v-if="手動印刷可(row)">
-                <button type="button" class="btn btn-secondary" :disabled="文書操作中" @click="手動印刷(row)">ブラウザーで印刷</button>
-                <RouterLink class="btn btn-secondary" :to="子画面('F印刷一覧', { 文書ID: row.文書ID })" @click="saveListSession">F印刷へ</RouterLink>
-              </template>
-            </td>
-            <td>
-              <span v-if="row.印刷確認日時">印刷済み <small>{{ new Date(row.印刷確認日時).toLocaleString('ja-JP') }}</small></span>
-              <template v-else><span>印刷未確認</span>
-                <button v-if="row.有効" type="button" class="btn btn-secondary" :disabled="文書操作中" @click="印刷確認(row)">印刷済みを記録</button>
-              </template>
-            </td>
-          </tr></tbody>
-        </table>
-        <p v-if="読込中 || !結果.items.length" class="empty" role="status">{{ 読込中 ? '読込中…' : '文書がありません。' }}</p>
+      <div class="filing-table-options">
+        <label class="filing-checkbox"><input v-model="条件.無効も表示" type="checkbox"> 無効も表示</label>
       </div>
-      <nav class="toolbar" aria-label="一覧のページ">
-        <button type="button" class="btn btn-secondary" :disabled="読込中 || 結果.ページ <= 1" @click="検索(結果.ページ - 1)">前へ</button>
-        <span>{{ 結果.ページ }} / {{ ページ数 }}（{{ 結果.total }}件）</span>
-        <button type="button" class="btn btn-secondary" :disabled="読込中 || 結果.ページ >= ページ数" @click="検索(結果.ページ + 1)">次へ</button>
-      </nav>
+      <p v-if="通知" role="status">{{ 通知 }}</p><p v-if="エラー" role="alert" class="message-error">{{ エラー }}</p>
+      <QTable class="filing-list" :columns="columns" :rows="結果.items" row-key="文書ID"
+        :current-page="結果.ページ" :total-pages="ページ数" :total-count="結果.total" :total-all="結果.total"
+        :empty-text="読込中 ? '読み込み中…' : '文書がありません。'" @page="検索($event)">
+        <template #cell="{ row, column, value }">
+          <template v-if="column.key === 'タイトル'">
+            <RouterLink class="filing-record-link" :to="編集先(row.文書ID)" @click="saveListSession">{{ value }}</RouterLink>
+            <span v-if="!row.有効">（無効）</span>
+          </template>
+          <span v-else-if="column.key === '金額'">{{ value == null ? '' : fmt.format(value) + '円' }}</span>
+          <div v-else-if="column.key === 'ファイル'" class="filing-cell-actions">
+            <button type="button" class="btn btn-secondary" :disabled="!!ダウンロード中" @click="ダウンロード({ 文書ID: row.文書ID, ファイル名: row.ファイル名 })">{{ row.ファイル名 }}</button>
+            <template v-if="手動印刷可({ 有効: row.有効, ファイル名: row.ファイル名 })">
+              <button type="button" class="btn btn-secondary" :disabled="文書操作中" @click="手動印刷(row.文書ID)">ブラウザーで印刷</button>
+              <RouterLink class="btn btn-secondary" :to="子画面('F印刷一覧', { 文書ID: row.文書ID })" @click="saveListSession">F印刷へ</RouterLink>
+            </template>
+          </div>
+          <div v-else-if="column.key === '印刷状況'" class="filing-cell-actions">
+            <span v-if="row.印刷確認日時">印刷済み <small>{{ new Date(row.印刷確認日時).toLocaleString('ja-JP') }}</small></span>
+            <template v-else><span>印刷未確認</span>
+              <button v-if="row.有効" type="button" class="btn btn-secondary" :disabled="文書操作中" @click="印刷確認({ 文書ID: row.文書ID, タイトル: row.タイトル })">印刷済みを記録</button>
+            </template>
+          </div>
+          <span v-else>{{ value }}</span>
+        </template>
+      </QTable>
     </section></div>
   </div>
 </template>
 <style scoped src="../../../assets/edit-common.css"></style>
-<style scoped>
-.file-toolbar { flex-wrap: wrap; }
-.file-toolbar label { display: inline-flex; align-items: center; gap: .4rem; }
-.file-table { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; }
-th, td { text-align: left; border: 1px solid #c9d4df; padding: .45rem; overflow-wrap: anywhere; }
-th { background: #d8e7f0; }
-.amount { text-align: right; white-space: nowrap; }
-.empty { min-height: 10rem; display: grid; place-items: center; }
-</style>
+<style scoped src="../F一覧共通.css"></style>

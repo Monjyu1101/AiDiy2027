@@ -5,11 +5,19 @@ import { ref, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute } from 'vue-router';
 import { useAuthStore } from '../../../stores/auth';
 import { consumeReturnMessage } from '../../../utils/listSessionState';
+import QTable from '../../_share/qTublerFrame.vue';
+import type { Column } from '../../../types/qTubler';
 import F画面見出し from '../F画面見出し.vue';
 import { F一覧遷移 } from '../F画面遷移';
 import { 文書分類操作, 文書エラー } from '../F文書内容/文書API';
 import type { 文書分類 } from '../F文書内容/文書API';
 
+const columns: Column[] = [
+  { key: '文書分類ID', label: '文書分類ID', sortable: false },
+  { key: '文書分類名', label: '文書分類名', sortable: false },
+  { key: 'プリンター', label: 'プリンター', sortable: false },
+  { key: '有効', label: '状態', align: 'center', sortable: false },
+];
 const route = useRoute(), auth = useAuthStore();
 const 無効も表示 = ref(false), 行 = ref<文書分類[]>([]);
 const 読込中 = ref(false), エラー = ref(''), 通知 = ref('');
@@ -29,8 +37,8 @@ async function 読む() {
   } catch (e) { if (!token.signal.aborted) エラー.value = 文書エラー(e, '文書分類を取得できません。'); }
   finally { if (!token.signal.aborted) 読込中.value = false; }
 }
-function 編集先(row?: 文書分類) {
-  return 子画面('F文書分類編集', { モード: row ? '編集' : '新規', 文書分類ID: row?.文書分類ID });
+function 編集先(id?: string) {
+  return 子画面('F文書分類編集', { モード: id ? '編集' : '新規', 文書分類ID: id });
 }
 
 onMounted(() => {
@@ -45,31 +53,30 @@ onBeforeUnmount(() => reading?.abort());
   <div class="page-container">
     <F画面見出し title="【 F文書分類 】一覧" :menu="メニュー" :back="戻り先" />
     <div class="content editor-content"><section class="section">
-      <div class="toolbar">
-        <label><input v-model="無効も表示" type="checkbox" @change="読む"> 無効も表示</label>
-        <button type="button" class="btn btn-secondary" :disabled="読込中" @click="読む">再読込</button>
-        <RouterLink v-if="auth.isAdmin" class="btn btn-primary" :to="編集先()" @click="saveListSession">新規登録</RouterLink>
-        <span>{{ 行.length }}件</span>
+      <div class="toolbar filing-list-toolbar">
+        <button type="button" class="btn btn-primary" :disabled="読込中" @click="読む">再検索</button>
+        <RouterLink v-if="auth.isAdmin" class="btn btn-success filing-new" :to="編集先()" @click="saveListSession">新規登録</RouterLink>
+      </div>
+      <div class="filing-table-options">
+        <label class="filing-checkbox"><input v-model="無効も表示" type="checkbox" @change="読む"> 無効も表示</label>
       </div>
       <p v-if="通知" role="status">{{ 通知 }}</p>
       <p v-if="エラー" role="alert" class="message-error">{{ エラー }}</p>
-      <table><thead><tr><th>文書分類ID</th><th>文書分類名</th><th>プリンター</th><th>状態</th></tr></thead><tbody>
-        <tr v-for="row in 行" :key="row.文書分類ID">
-          <td>{{ row.文書分類ID }}</td>
-          <td><RouterLink v-if="auth.isAdmin" :to="編集先(row)" @click="saveListSession">{{ row.文書分類名 }}</RouterLink>
-            <span v-else>{{ row.文書分類名 }}</span></td>
-          <td>{{ row.プリンター || 'F印刷の既定' }}</td><td>{{ row.有効 ? '有効' : '無効' }}</td>
-        </tr>
-        <tr v-if="読込中 || !行.length"><td colspan="4" class="empty">{{ 読込中 ? '読込中…' : '文書分類がありません。' }}</td></tr>
-      </tbody></table>
+      <QTable class="filing-list" :columns="columns" :rows="行" row-key="文書分類ID"
+        :total-count="行.length" :total-all="行.length" :empty-text="読込中 ? '読み込み中…' : '文書分類がありません。'">
+        <template #cell="{ row, column, value }">
+          <template v-if="column.key === '文書分類名'">
+            <RouterLink v-if="auth.isAdmin" class="filing-record-link" :to="編集先(row.文書分類ID)" @click="saveListSession">{{ value }}</RouterLink>
+            <span v-else>{{ value }}</span>
+          </template>
+          <span v-else-if="column.key === 'プリンター'">{{ value || 'F印刷の既定' }}</span>
+          <span v-else-if="column.key === '有効'">{{ value ? '有効' : '無効' }}</span>
+          <span v-else>{{ value }}</span>
+        </template>
+      </QTable>
     </section></div>
   </div>
 </template>
 
 <style scoped src="../../../assets/edit-common.css"></style>
-<style scoped>
-table { width: 100%; border-collapse: collapse; }
-th, td { border: 1px solid #c9d4df; padding: .45rem; text-align: left; overflow-wrap: anywhere; }
-th { background: #d8e7f0; }
-.empty { height: 120px; text-align: center; }
-</style>
+<style scoped src="../F一覧共通.css"></style>

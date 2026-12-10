@@ -5,6 +5,8 @@ import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import apiClient from '../../api/client';
 import { useAuthStore } from '../../stores/auth';
+import QTable from '../_share/qTublerFrame.vue';
+import type { Column } from '../../types/qTubler';
 import F画面見出し from './F画面見出し.vue';
 import { F一覧遷移 } from './F画面遷移';
 import { qConfirm } from '../../utils/qAlert';
@@ -14,9 +16,18 @@ import type { 文書, 更新情報 } from './F文書内容/文書API';
 type Job = { ID: string; 文書ID: string; タイトル: string; 状態: string; エラー: string; 受付日時: string;
   取引先?: string; 伝票ID?: string; プリンター?: string; 部数?: number; OSジョブID?: string; 印刷確認日時?: string | null };
 type Pdf = Pick<文書, '文書ID' | 'タイトル' | '印刷確認日時' | '分類プリンター'>;
+
 const props = defineProps<{ 種別: 'F発行' | 'F印刷' }>();
 const route = useRoute(), auth = useAuthStore();
 const 印刷 = computed(() => props.種別 === 'F印刷');
+const columns = computed<Column[]>(() => [
+  { key: '受付日時', label: '受付日時', sortable: false },
+  { key: 'タイトル', label: '文書', sortable: false },
+  { key: '送信情報', label: 印刷.value ? 'プリンター・部数' : '取引先', sortable: false },
+  { key: '状態', label: '状態', sortable: false },
+  { key: '処理結果', label: '処理結果', sortable: false },
+  { key: '操作', label: '操作', sortable: false },
+]);
 const life = new AbortController();
 const 運転先 = ref<string | null>(null), 待機理由 = ref('');
 const 行 = ref<Job[]>([]), 状態 = ref(''), エラー = ref(''), 通知 = ref('');
@@ -141,12 +152,12 @@ function 制御(操作名: '開始' | '停止') {
     if (状態.value === '停止中') 運転先.value = null;
   });
 }
-function 再試行(row: Job) {
-  return 操作(async () => { await call('再試行', { 依頼ID: row.ID }); 通知.value = '再試行を受け付けました。'; await 更新(); });
+function 再試行(id: string) {
+  return 操作(async () => { await call('再試行', { 依頼ID: id }); 通知.value = '再試行を受け付けました。'; await 更新(); });
 }
-function PDF取得(row: Job) {
+function PDF取得(id: string) {
   return 操作(async () => {
-    const doc = await 文書操作<文書>('取得', { 文書ID: row.文書ID }, life.signal);
+    const doc = await 文書操作<文書>('取得', { 文書ID: id }, life.signal);
     await 文書ダウンロード(doc, life.signal);
   });
 }
@@ -205,10 +216,10 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); life.abor
   <div class="page-container">
     <F画面見出し :title="'【 ' + 種別 + ' 】一覧'" :menu="メニュー" :back="戻り先" :disabled="処理中" />
     <div class="content editor-content"><section class="section">
-    <div class="controls">
+    <div class="toolbar filing-toolbar-fields">
       <strong>処理スレッド：{{ 状態 || '確認中' }}</strong>
       <template v-if="印刷">
-        <label>既定プリンター <select aria-label="プリンター" v-model="指定" class="detail-input" :disabled="処理中 || 状態 === '稼働中' || 状態 === '停止処理中'">
+        <label class="filing-search-field"><span class="filing-search-label">既定プリンター</span> <select aria-label="プリンター" v-model="指定" class="detail-input" :disabled="処理中 || 状態 === '稼働中' || 状態 === '停止処理中'">
           <option value="">選択してください</option><option v-for="name in プリンター一覧" :key="name">{{ name }}</option>
         </select></label>
         <button type="button" class="btn btn-secondary" :disabled="処理中" @click="操作(候補更新)">候補を再取得</button>
@@ -219,11 +230,11 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); life.abor
       <span>停止は処理中の1件が終わってから反映します。<template v-if="!auth.isAdmin"> 開始・停止は管理者が操作します。</template></span>
     </div>
 
-    <form v-if="印刷" class="controls" @submit.prevent="印刷登録">
-      <label>原本PDF <select aria-label="原本PDF" v-model="文書ID" class="detail-input" :disabled="処理中" required>
+    <form v-if="印刷" class="toolbar filing-toolbar-fields" @submit.prevent="印刷登録">
+      <label class="filing-search-field"><span class="filing-search-label">原本PDF</span> <select aria-label="原本PDF" v-model="文書ID" class="detail-input" :disabled="処理中" required>
         <option value="">選択してください</option><option v-for="doc in PDF一覧" :key="doc.文書ID" :value="doc.文書ID">{{ doc.タイトル }}</option>
       </select></label>
-      <label>部数 <input v-model.number="部数" class="detail-input copies" type="number" min="1" max="20" step="1" :disabled="処理中" required></label>
+      <label class="filing-search-field"><span class="filing-search-label">部数</span> <input v-model.number="部数" class="detail-input copies" type="number" min="1" max="20" step="1" :disabled="処理中" required></label>
       <button type="submit" class="btn btn-primary" :disabled="処理中 || !文書ID || !印刷先 || !!選択原本?.印刷確認日時">印刷依頼</button>
       <button type="button" class="btn btn-secondary" :disabled="処理中 || !文書ID" @click="手動印刷">ブラウザーで印刷</button>
       <template v-if="選択原本">
@@ -238,50 +249,36 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); life.abor
     </form>
     <p v-else class="note">T商品売上の編集画面から保存済み伝票をPDF発行できます。</p>
 
-    <p v-if="エラー" role="alert" class="error">{{ エラー }}</p>
+    <p v-if="エラー" role="alert" class="message-error">{{ エラー }}</p>
     <p v-if="通知" role="status">{{ 通知 }}</p>
-    <div class="table-scroll">
-      <table>
-        <thead><tr><th>受付日時</th><th>文書</th><th>{{ 印刷 ? 'プリンター・部数' : '取引先' }}</th><th>状態</th><th>処理結果</th><th>操作</th></tr></thead>
-        <tbody><tr v-for="row in 行" :key="row.ID">
-          <td>{{ 表示日時(row.受付日時) }}</td><td>{{ row.タイトル }}</td>
-          <td>{{ 印刷 ? row.プリンター + ' / ' + row.部数 + ' 部' : row.取引先 }}</td>
-          <td>{{ row.状態 }}
-            <small v-if="印刷 && row.印刷確認日時"> / 文書: 印刷済み</small>
-          </td><td>{{ row.エラー || row.OSジョブID || '' }}</td>
-          <td>
-            <template v-if="row.状態 === '発行済み'">
-              <button type="button" class="btn btn-secondary" :disabled="処理中" @click="PDF取得(row)">PDF</button>
-              <RouterLink class="btn btn-secondary" :to="子画面('F印刷一覧', { 文書ID: row.文書ID })" @click="saveListSession">印刷へ</RouterLink>
-            </template>
-            <button v-else-if="印刷 && !row.印刷確認日時 && ['スプーラー受付済み', '要確認'].includes(row.状態)"
-                    type="button" class="btn btn-secondary" :disabled="処理中" @click="印刷確認(row)">印刷済みを記録</button>
-            <button v-else-if="!印刷 && row.状態 === '失敗'" type="button" class="btn btn-secondary" :disabled="処理中" @click="再試行(row)">再試行</button>
-          </td>
-        </tr>
-        <tr v-if="開始済み && !行.length"><td colspan="6" class="empty">依頼はありません。</td></tr></tbody>
-      </table>
-    </div>
-    <div class="controls">
-      <button type="button" class="btn btn-secondary" :disabled="ページ <= 1" @click="ページ--">前へ</button>
-      <span>{{ ページ }} / {{ Math.max(1, Math.ceil(全件 / 30)) }} ページ（{{ 全件 }} 件）</span>
-      <button type="button" class="btn btn-secondary" :disabled="ページ * 30 >= 全件" @click="ページ++">次へ</button>
-    </div>
+    <QTable class="filing-list" :columns="columns" :rows="行" row-key="ID"
+      :total-count="全件" :total-all="全件" :current-page="開始済み ? ページ : 1"
+      :total-pages="Math.max(1, Math.ceil(全件 / 30))" :empty-text="開始済み ? '依頼はありません。' : '読み込み中…'"
+      @page="ページ = $event">
+      <template #cell="{ row, column, value }">
+        <span v-if="column.key === '受付日時'">{{ 表示日時(value) }}</span>
+        <span v-else-if="column.key === '送信情報'">{{ 印刷 ? row.プリンター + ' / ' + row.部数 + ' 部' : row.取引先 }}</span>
+        <span v-else-if="column.key === '状態'">{{ value }}<small v-if="印刷 && row.印刷確認日時"> / 文書: 印刷済み</small></span>
+        <span v-else-if="column.key === '処理結果'">{{ row.エラー || row.OSジョブID || '' }}</span>
+        <div v-else-if="column.key === '操作'" class="filing-cell-actions">
+          <template v-if="row.状態 === '発行済み'">
+            <button type="button" class="btn btn-secondary" :disabled="処理中" @click="PDF取得(row.文書ID)">PDF</button>
+            <RouterLink class="btn btn-secondary" :to="子画面('F印刷一覧', { 文書ID: row.文書ID })" @click="saveListSession">印刷へ</RouterLink>
+          </template>
+          <button v-else-if="印刷 && !row.印刷確認日時 && ['スプーラー受付済み', '要確認'].includes(row.状態)"
+            type="button" class="btn btn-secondary" :disabled="処理中" @click="印刷確認({ 文書ID: row.文書ID, タイトル: row.タイトル })">印刷済みを記録</button>
+          <button v-else-if="!印刷 && row.状態 === '失敗'" type="button" class="btn btn-secondary" :disabled="処理中" @click="再試行(row.ID)">再試行</button>
+        </div>
+        <span v-else>{{ value }}</span>
+      </template>
+    </QTable>
     </section></div>
   </div>
 </template>
 
 <style scoped src="../../assets/edit-common.css"></style>
+<style scoped src="./F一覧共通.css"></style>
 <style scoped>
-.controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 10px 0; }
-.detail-input { max-width: min(320px, 65vw); min-height: 32px; padding: 4px 8px; }
 .copies { width: 70px; }
-.table-scroll { overflow: auto; }
-table { width: 100%; border-collapse: collapse; }
-th, td { border: 1px solid #cbd5e1; padding: 8px; text-align: left; }
-th { background: #dce8f1; color: #253346; }
-td:last-child > * { margin-right: 4px; }
-.empty { text-align: center; height: 160px; }
-.note { padding: 0 0 4px; }
-.error { color: #ac2525; }
+.note { margin: 0 0 8px; }
 </style>

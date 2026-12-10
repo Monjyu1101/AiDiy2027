@@ -74,6 +74,9 @@ try {
     const list = '/core/' + name + '/' + (name === 'F文書内容' ? '一覧' : '処理一覧');
     if (name === 'F文書内容') await page.getByRole('link', {name: doc.タイトル}).waitFor();
     else await page.getByText('依頼はありません。').waitFor();
+    const table = page.locator('.filing-list');
+    assert.equal(await table.locator('thead th').first().evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(55, 71, 79)');
+    assert.equal(await table.locator('.table-footer .pager').count(), 1);
     const n = requests.filter(x => x === list).length;
     const checked = waitFor('/core/' + name + '/更新確認');
     await page.clock.fastForward(15001); await checked;
@@ -109,6 +112,10 @@ try {
   assert.equal(submitted.文書ID, doc.文書ID);
   await page.goto(origin + '/C管理');
   await menu().getByRole('link', { name: /F文書分類/ }).click();
+  const master = page.locator('.filing-list');
+  assert.equal(await master.locator('thead th').first().evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(55, 71, 79)');
+  const newButton = page.getByRole('link', { name: '新規登録', exact: true });
+  assert.equal(await newButton.evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(40, 167, 69)');
   await page.getByRole('checkbox', { name: '無効も表示' }).check();
   await page.getByRole('link', { name: '売上伝票', exact: true }).click();
   await titleButton('戻る').waitFor();
