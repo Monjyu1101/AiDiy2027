@@ -10,7 +10,7 @@
  * -------------------------------------------------------------------------
  */
 
-import { splitModelEffort } from '../../../../scripts/aidiy-model-effort.mjs';
+import { normalizeCliModelEffort, splitModelEffort } from '../../../../scripts/aidiy-model-effort.mjs';
 import { withModelEfforts } from '../../../../scripts/aidiy-model-catalog.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -99,6 +99,7 @@ export function オフライン実行(root: string, project: string, model: stri
     try { launch = 起動解決('aidiy_hermes', '', project); }
     catch { launch = 起動解決(共通ファイル(root, 'command_hermes', 'cli_main.py')); }
   }
+  model = normalizeCliModelEffort(provider, model);
   const cli = /^(claude_cli|codex_cli|copilot_cli|antigravity_cli|agy_cli|grok_cli|muse_cli|opencode_cli)\/(.+)$/.exec(model);
   const cliProvider = !cli ? '' : ({claude_cli: 'claude-code', opencode_cli: 'opencode', agy_cli: 'agy_cli'} as Record<string, string>)[cli[1]] ?? cli[1].replace('_', '-');
   const args = 会話引数(cliProvider, cli ? cli[2] : model, 999, session);

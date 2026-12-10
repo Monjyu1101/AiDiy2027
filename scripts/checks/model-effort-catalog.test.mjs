@@ -49,3 +49,17 @@ test('external CLI capabilities are exact and survive all three Diag model catal
   }
  }
 });
+
+test('Code・Navi・DiagでCLI候補とAPI候補のエフォートを混同しない', async () => {
+ const {modelEfforts,modelWithEffort} = await import('../aidiy-model-effort.mjs');
+ const id='gemini-3.8-flash', stale={effort_list:['low','medium','high']};
+ for (const [provider,model] of [['copilot_cli',id], ...['aidiy_hermes','aidiy_pi','aidiy_codex'].map(p=>[p,'copilot_cli/'+id])]) {
+  assert.deepEqual(modelEfforts(provider,model,stale),[]);
+  assert.equal(modelWithEffort(provider,model+',high','high',stale),model);
+ }
+ assert.deepEqual(modelEfforts('gemini_chat',id),['low','medium','high']);
+ assert.deepEqual(modelEfforts('copilot_cli','gpt-6.2-sol'),['low','medium','high','xhigh']);
+ assert.equal(modelWithEffort('aidiy_codex','grok_cli/grok-4.7','xhigh'),'grok_cli/grok-4.7,xhigh');
+ assert.equal(modelWithEffort('grok_cli','grok-4.7','medium'),'grok-4.7,high');
+ assert.equal(modelWithEffort('copilot_cli','same','high'),'same');
+});

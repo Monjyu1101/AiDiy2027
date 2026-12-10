@@ -22,8 +22,9 @@ const hermesModels = ['copilot_cli/same', 'openai_oauth/gpt-6.2-sol', 'openai_oa
 function fixture({ host = false, offline = false, projectHub, hubNavigation } = {}) {
   const calls = [], unmounted = [], noop = () => {};
   let receive, events, listener;
-  const items = provider => provider ? [{ id: 'same', label: 'same (変更なし)' }, ...hermesModels]
-    : (offline ? ['aidiy_hermes'] : ['codex_cli', 'aidiy_hermes']).map(id => ({ id, label: id }));
+  const items = provider => provider ? [{ id: 'same', label: 'same (変更なし)' }, ...(provider === 'copilot_cli'
+    ? [{id:'gemini-3.8-flash',label:'Gemini',effort_list:['low','high']}, {id:'gpt-6.2-sol',label:'GPT'}] : hermesModels)]
+    : (offline ? ['aidiy_hermes'] : ['codex_cli', 'aidiy_hermes', 'copilot_cli']).map(id => ({ id, label: id }));
   const globals = { URL, console, crypto: globalThis.crypto, location: { href: 'http://localhost/code/' },
     window: { aidiyWindow: { projectHub }, addEventListener: (_type, fn) => { listener = fn; }, removeEventListener: noop,
       acquireVsCodeApi: () => ({ getState: noop, setState: noop, postMessage(packet) {
@@ -151,6 +152,25 @@ for (const offline of [false, true]) test(`Code: エフォートなしの旧保�
     await f.chooseModel('same');
     assert.equal(f.data.effortChoices.value.length, 0);
     await f.data.applyModel(); assert.equal(f.calls.at(-1).model, 'same');
+  } finally { f.dispose(); }
+});
+
+test('Code: 選択できるエフォートだけをモデルと一緒に保存する', async () => {
+  const f = fixture();
+  const effortSelect = () => f.walk(f.render(), n => n?.type === 'select' && n.props?.['aria-label'] === 'エフォート');
+  try {
+    await f.start(); await f.data.openModels(); await flush();
+    await f.chooseProvider('copilot_cli');
+    await f.chooseModel('gemini-3.8-flash');
+    assert.equal(effortSelect(), undefined);
+    await f.data.applyModel();
+    assert.equal(f.calls.at(-1).model, 'gemini-3.8-flash');
+    await f.data.openModels(); await flush(); await f.chooseProvider('copilot_cli');
+    await f.chooseModel('gpt-6.2-sol');
+    assert.ok(effortSelect());
+    f.data.effort.value = 'high';
+    await f.data.applyModel();
+    assert.equal(f.calls.at(-1).model, 'gpt-6.2-sol,high');
   } finally { f.dispose(); }
 });
 

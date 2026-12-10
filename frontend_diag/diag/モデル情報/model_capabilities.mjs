@@ -4,10 +4,8 @@
 // See LICENSE for full terms. Thank you for keeping the rules.
 // https://github.com/monjyu1101/AiDiy2027
 
-import {readFileSync} from 'node:fs';
-
 // CLI-specific levels are also checked by the shared Python delegation entry point.
-const cliCatalog = JSON.parse(readFileSync(new URL('../../../scripts/cli-effort-catalog.json', import.meta.url), 'utf8'));
+import cliCatalog from '../../../scripts/cli-effort-catalog.json' with {type: 'json'};
 // These are capabilities, not availability. Only annotate existing catalog IDs.
 // https://developers.openai.com/api/docs/models
 // https://platform.claude.com/docs/en/build-with-claude/effort

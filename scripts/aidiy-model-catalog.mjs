@@ -13,9 +13,9 @@ export function withModelEfforts(provider, items, directory) {
   return items.map(item=>{
     let route=provider,id=item.id;
     if(provider.startsWith('aidiy_')){const slash=id.indexOf('/');route=id.slice(0,slash);id=id.slice(slash+1);}
-    route=({codex_cli:'openai_oauth',copilot_cli:id.startsWith('claude-')?'claude_chat':id.startsWith('gemini-')?'gemini_chat':'openai_chat',claude_cli:'claude_chat',agy_cli:'gemini_chat'})[route]||route;
+    route=({gemini_agy:'gemini_chat'})[route]||route;
     const entry=catalog[route];
-    if(!Object.hasOwn(entry?.models||{},id))return item;
+    if(!Object.hasOwn(entry?.models||{},id))return route.endsWith('_cli') ? {...item,effort_list:modelEfforts(provider,item.id)} : item;
     const detail=entry.model_info?.[id] || (typeof entry.models[id]==='object'?entry.models[id]:undefined);
     const levels=modelEfforts(provider,item.id,detail);
     return {...item,effort_list:levels,...(Number.isSafeInteger(detail?.max_tokens)&&detail.max_tokens>0?{max_tokens:detail.max_tokens}:{})};

@@ -1,6 +1,7 @@
 # COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
 # Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE.
 """設定・候補照合・API送信で共用する モデル名,エフォート の解釈。"""
+from functools import lru_cache
 import json
 from pathlib import Path
 
@@ -28,19 +29,27 @@ def モデル指定分離(value):
     return model, effort
 
 
+@lru_cache(maxsize=1)
+def _CLIエフォート表():
+    path = Path(__file__).resolve().parents[2] / "scripts/cli-effort-catalog.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _モデル経路(provider, model):
+    if provider in {"aidiy_hermes", "aidiy_pi", "aidiy_codex"} and "/" in model:
+        return tuple(model.split("/", 1))
+    return provider, model
+
+
 def モデルエフォート候補(provider, value, catalog=None):
     model, _ = モデル指定分離(value)
     if not model or model.lower() in {"auto", "same"}:
         return []
-    route = {"gemini_agy": "gemini_chat", "gemini": "gemini_chat", "freeai": "freeai_chat",
-             "codex_cli": "openai_oauth", "copilot_cli": "openai_chat",
-             "claude_cli": "claude_chat", "agy_cli": "gemini_chat"}.get(provider, provider)
-    if provider in {"aidiy_hermes", "aidiy_pi", "aidiy_codex"}:
-        route, _, model_id = model.partition("/")
-    else:
-        model_id = model
-    if provider == "copilot_cli":
-        route = "claude_chat" if model.startswith("claude-") else "gemini_chat" if model.startswith("gemini-") else "openai_chat"
+    route, model_id = _モデル経路(provider, model)
+    if route.endswith("_cli"):
+        return list(_CLIエフォート表().get(route, {}).get(model_id, ()))
+    route = {"gemini_agy": "gemini_chat", "gemini": "gemini_chat",
+             "freeai": "freeai_chat"}.get(route, route)
     try:
         if provider == "aidiy_codex" and not route.endswith("_cli") and route not in {"openai_chat", "openai_oauth", "openrt_chat", "openrt_free"}:
             return []
@@ -78,9 +87,23 @@ def モデルエフォート一覧(models):
     return result
 
 
+def CLIモデル指定正規化(provider, value):
+    """外部CLIの未対応エフォートだけを除き、モデルIDはそのまま返す。"""
+    model, effort = モデル指定分離(value)
+    if not model or model.lower() in {"auto", "same"}:
+        return model, None
+    route, _ = _モデル経路(provider, model)
+    if route.endswith("_cli") and effort not in モデルエフォート候補(provider, model):
+        return model, None
+    return model, effort
+
+
 def CLIモデル引数(provider, value, *, 既定補完=True):
     """外部CLIへはモデル名と各CLI固有のエフォート引数を別々に渡す。"""
-    model, effort = モデルエフォート解決(provider, value) if 既定補完 else モデル指定分離(value)
+    model, requested = モデル指定分離(value)
+    model, effort = CLIモデル指定正規化(provider, value)
+    if requested is None and 既定補完:
+        model, effort = モデルエフォート解決(provider, model)
     args = ["--model", model] if model and model.lower() not in {"auto", "same"} else []
     if effort is None:
         return args

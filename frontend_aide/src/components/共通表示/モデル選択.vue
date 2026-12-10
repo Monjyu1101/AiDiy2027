@@ -17,7 +17,7 @@ function selectionValue() {
 const parsed=computed(()=>splitModelEffort(props.modelValue));
 function modelDetail(value) {return props.detail || (props.catalog?.[props.provider]?.[splitModelEffort(value).model] ? {effort_list:props.catalog[props.provider][splitModelEffort(value).model]} : undefined);}
 const choices=computed(()=>modelEfforts(props.provider,props.modelValue,modelDetail(props.modelValue)));
-const effort=computed(()=>parsed.value.effort||defaultModelEffort(choices.value));
+const effort=computed(()=>choices.value.includes(parsed.value.effort)?parsed.value.effort:defaultModelEffort(choices.value));
 const display=computed(()=>modelWithEffort(props.provider,props.modelValue,effort.value,modelDetail(props.modelValue)));
 function choose(value,level) {emit('update:modelValue',modelWithEffort(props.provider,value,level,modelDetail(value)));emit('change');}
 </script>

@@ -124,6 +124,9 @@ class AiDiyCodexCommandTest(unittest.TestCase):
         # ホーム（~/.aidiy/bin）の解決に必要な環境変数は残し、上書き用の指定だけ外す。
         self.enterContext(patch.dict(cli.os.environ, {}))
         cli.os.environ.pop("AIDIY_CODEX_CLI_PATH", None)
+        self.enterContext(patch.object(MODULES["AIコア.AIモデル指定"], "_モデル一覧読込", return_value={
+            "openai_oauth": {"models": {"gpt-6-luna": {"effort_list": ["medium", "high"]}}},
+        }))
 
     def make(self, model="openai_oauth/gpt-6-luna", readonly=False):
         option = options.AI実行オプション.読取専用予測() if readonly else options.AI実行オプション()

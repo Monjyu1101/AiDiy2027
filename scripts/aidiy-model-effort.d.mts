@@ -4,3 +4,4 @@ export function splitModelEffort(value?: string): {model: string; effort: string
 export function defaultModelEffort(choices: string[]): string;
 export function modelEfforts(provider: string, value: string, detail?: {effort_list?: string[]}): string[];
 export function modelWithEffort(provider: string, value: string, effort?: string, detail?: {effort_list?: string[]}): string;
+export function normalizeCliModelEffort(provider: string, value: string): string;

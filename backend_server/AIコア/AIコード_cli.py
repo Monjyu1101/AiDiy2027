@@ -12,7 +12,7 @@
 from AIコア.AI応答 import 応答正規化, エラー応答
 from AIコア.AI実行オプション import 既定実行オプション, 読取専用CLI対応方式
 from AIコア.agy_oauth import agy_oauthコマンド, agy_oauth環境
-from AIコア.AIモデル指定 import CLIモデル引数, モデル指定分離
+from AIコア.AIモデル指定 import CLIモデル引数, CLIモデル指定正規化, モデル指定分離
 from AIコア.AIコードPi出力 import PiJSON出力
 from AIコア.muse_cli import museコマンド, muse実行引数
 from AIコア.AIハブ番 import HUB付加, HUB環境, HUB伏せ字, HUB送信中
@@ -649,7 +649,9 @@ class CodeAI:
         entrypoint = hermes_dir / "prediction_main.py"
         if not python_path.is_file() or not entrypoint.is_file():
             raise 予測読取専用利用不可("Hermes の予測用アダプターまたは実行環境を利用できません。")
-        model = self._ollama_cloud_suffix除去(self.code_model or "")
+        model, effort = CLIモデル指定正規化("aidiy_hermes", self.code_model or "")
+        model = self._ollama_cloud_suffix除去(model)
+        model = f"{model},{effort}" if effort else model
         # 外部 CLI はアダプターが親の read-only 制約を引き継ぐ。
         return [
             str(python_path), str(entrypoint), "--workdir", repo_path or self.cwd_str,
@@ -871,7 +873,8 @@ class CodeAI:
             }
             provider, separator, model = (self.code_model or "").partition("/")
             if separator and provider in cli_providers and model:
-                model_args = [] if model.lower() in {"auto", "same"} else ["--model", model]
+                model, effort = CLIモデル指定正規化(provider, model)
+                model_args = [] if model.lower() in {"auto", "same"} else ["--model", f"{model},{effort}" if effort else model]
                 return base + ["-Q", "--provider", cli_providers[provider]] + model_args + ["--oneshot-stdin"]
 
             _model = self._ollama_cloud_suffix除去(self.code_model)
@@ -908,7 +911,7 @@ class CodeAI:
             return args
 
         if self.code_ai == "opencode_cli":
-            _model, effort = モデル指定分離(self.code_model)
+            _model, effort = CLIモデル指定正規化("opencode_cli", self.code_model)
             _model = self._ollama_cloud_suffix除去(_model)
             if not _model or _model.lower() in ("auto", "same"):
                 _model = self._opencode最終選択モデル()

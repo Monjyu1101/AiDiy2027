@@ -95,6 +95,39 @@ class CopilotStdinTests(unittest.IsolatedAsyncioTestCase):
             command = ai._コマンド構築("fixture prompt", 初回=True, repo_path=project)
             self.assertEqual(command[command.index("--model") + 1], "openai/gpt-6.1-sol#high")
 
+    def test_code_and_config_use_the_exact_cli_not_same_name_api(self):
+        with tempfile.TemporaryDirectory() as project:
+            for readonly in (False, True):
+                ai = self.make(project, readonly)
+                ai._コマンドパス取得 = Mock(return_value="fixture")
+                for value in ("gemini-3.8-flash", "gemini-3.8-flash,high"):
+                    ai.code_model = value
+                    command = ai._コマンド構築("fixture", 初回=True, repo_path=project)
+                    self.assertEqual(command[command.index("--model") + 1], "gemini-3.8-flash")
+                    self.assertNotIn("--reasoning-effort", command)
+                ai.code_model = "gpt-6.2-sol,high"
+                command = ai._コマンド構築("fixture", 初回=True, repo_path=project)
+                self.assertEqual(command[command.index("--reasoning-effort") + 1], "high")
+                ai.code_model = "same"
+                command = ai._コマンド構築("fixture", 初回=True, repo_path=project)
+                self.assertNotIn("--model", command)
+                self.assertNotIn("--reasoning-effort", command)
+
+    def test_code_effort_api_and_nested_cli_arguments(self):
+        from test_code_aidiy_codex import MODULES
+        model_spec = MODULES["AIコア.AIモデル指定"]
+        models = {"copilot_cli": {"gemini-3.8-flash": "Flash", "gpt-6.2-sol": "Sol"},
+                  "aidiy_pi": {"copilot_cli/gemini-3.8-flash": "Flash", "grok_cli/grok-4.7": "Grok"}}
+        info = model_spec.モデルエフォート一覧(models)
+        self.assertEqual(info["copilot_cli"]["gemini-3.8-flash"], [])
+        self.assertIn("high", info["copilot_cli"]["gpt-6.2-sol"])
+        self.assertEqual(info["aidiy_pi"]["copilot_cli/gemini-3.8-flash"], [])
+        self.assertEqual(info["aidiy_pi"]["grok_cli/grok-4.7"], ["high", "xhigh"])
+        self.assertEqual(model_spec.CLIモデル引数("aidiy_pi", "copilot_cli/gemini-3.8-flash,high"),
+                         ["--model", "copilot_cli/gemini-3.8-flash"])
+        self.assertEqual(model_spec.CLIモデル引数("aidiy_codex", "grok_cli/grok-4.7,xhigh"),
+                         ["--model", "grok_cli/grok-4.7", "-c", 'model_reasoning_effort="xhigh"'])
+
     async def test_alternating_windows_keep_exact_conversation_ids(self):
         self.enterContext(contextlib.redirect_stdout(io.StringIO()))
         with tempfile.TemporaryDirectory() as project, tempfile.TemporaryDirectory() as other:

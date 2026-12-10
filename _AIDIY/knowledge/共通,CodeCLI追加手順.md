@@ -123,3 +123,8 @@ npm run type-check
 cd ..\frontend_web
 npm run type-check
 ```
+
+
+### エフォート指定
+
+Code・Navi・Diag のエフォート候補と Core の CLI 引数は、`scripts/cli-effort-catalog.json` の CLI 区分と正確なモデル ID で照合します。同名の API モデルの候補は流用しません。エフォート非対応でもモデル自体は選択でき、古い設定に非対応エフォートが残っていても実行時はモデル ID だけを渡します。例: Copilot の `gemini-3.8-flash` はエフォートなし、Gemini API の同名モデルは従来の候補を維持します。

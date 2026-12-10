@@ -32,12 +32,17 @@ class ModelEffortTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(info['aidiy_codex']['same'], [])
 
     def test_model_flags_and_controls(self):
-        for provider, flag in [('aidiy_hermes', '--reasoning'), ('aidiy_pi', '--thinking'),
-                               ('copilot_cli', '--reasoning-effort'), ('agy_cli', '--effort')]:
-            self.assertEqual(CLIモデル引数(provider, 'route/model,high'), ['--model', 'route/model', flag, 'high'])
+        for provider, model, flag in [('aidiy_hermes', 'route/model', '--reasoning'),
+                                      ('aidiy_pi', 'route/model', '--thinking'),
+                                      ('copilot_cli', 'gpt-6.2-sol', '--reasoning-effort'),
+                                      ('agy_cli', 'gemini-4-neon', '--effort')]:
+            self.assertEqual(CLIモデル引数(provider, f'{model},high'), ['--model', model, flag, 'high'])
         self.assertEqual(CLIモデル引数('aidiy_codex', 'openai_oauth/gpt-6-luna,high'),
                          ['--model', 'openai_oauth/gpt-6-luna', '-c', 'model_reasoning_effort="high"'])
-        self.assertEqual(モデルエフォート解決('openai_chat', 'gpt-6.1-sol'), ('gpt-6.1-sol', 'medium'))
+        with patch.object(model_specs, '_モデル一覧読込', return_value={
+            'openai_chat': {'models': {'gpt-6.1-sol': {'effort_list': ['medium', 'high']}}}
+        }):
+            self.assertEqual(モデルエフォート解決('openai_chat', 'gpt-6.1-sol'), ('gpt-6.1-sol', 'medium'))
         for control in ['auto', 'same', '']:
             self.assertEqual(モデルエフォート解決('aidiy_pi', control), (control, None))
         self.assertEqual(モデル指定分離('route/model:cloud, HIGH'), ('route/model:cloud', 'high'))
