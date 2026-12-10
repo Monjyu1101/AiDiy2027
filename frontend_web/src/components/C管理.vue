@@ -44,8 +44,12 @@ const auth = useAuthStore()
         <section class="filing-menu" aria-labelledby="filing-title">
           <h3 id="filing-title">Fファイリング</h3>
           <div class="menu-row">
-            <router-link class="menu-card menu-card-fixed" to="/Fファイリング/F文書/一覧?URLメニュー=／C管理">
-              <div class="menu-card-title"><span class="icon">F文</span>F文書</div>
+            <router-link class="menu-card menu-card-fixed" to="/Fファイリング/F文書分類/一覧?URLメニュー=／C管理">
+              <div class="menu-card-title"><span class="icon">F分</span>F文書分類</div>
+              <div class="menu-card-description">文書分類マスタの登録・変更</div>
+            </router-link>
+            <router-link class="menu-card menu-card-fixed" to="/Fファイリング/F文書内容/一覧?URLメニュー=／C管理">
+              <div class="menu-card-title"><span class="icon">F文</span>F文書内容</div>
               <div class="menu-card-description">開発資料・領収書などの登録、検索、原本ダウンロード</div>
             </router-link>
             <router-link class="menu-card menu-card-fixed" to="/Fファイリング/F発行/一覧?URLメニュー=／C管理">

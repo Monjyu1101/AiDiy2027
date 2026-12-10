@@ -14,8 +14,8 @@ from sqlalchemy import func, select, text, update
 import deps
 from core_filing import devices, jobs
 from core_filing.sales import 伝票HTML
-from core_models.F文書 import F文書
-from core_router.F文書 import DB, 入力, 所有ID, 文書キー, 文書ID型, 所有文書, 原本パス, 印刷確認一覧
+from core_models.F文書内容 import F文書内容
+from core_router.F文書内容 import DB, 入力, 所有ID, 文書キー, 文書ID型, 所有文書, 原本パス, 印刷確認一覧
 from core_schema.common import ResponseBase
 
 router = APIRouter(prefix="/core", tags=["Fファイリング"])
@@ -122,9 +122,9 @@ def プリンター(user: 所有ID):
 
 @router.post("/F印刷/PDF候補", response_model=ResponseBase)
 def PDF候補(db: DB, user: 所有ID):
-    rows = db.scalars(select(F文書).where(F文書.利用者ID == user, F文書.有効.is_(True),
-                                         F文書.相対パス.endswith(".pdf"))
-                      .order_by(F文書.登録日時.desc(), F文書.文書ID.desc()).limit(100))
+    rows = db.scalars(select(F文書内容).where(F文書内容.利用者ID == user, F文書内容.有効.is_(True),
+                                         F文書内容.相対パス.endswith(".pdf"))
+                      .order_by(F文書内容.登録日時.desc(), F文書内容.文書ID.desc()).limit(100))
     rows = list(rows)
     printed = 印刷確認一覧(db, [row.文書ID for row in rows])
     return ok([{"文書ID": row.文書ID, "タイトル": row.タイトル, "印刷確認日時": printed.get(row.文書ID)}
@@ -167,7 +167,7 @@ def キュー更新情報(db, model, owner):
     count, changed = db.execute(select(func.count(), func.max(model.更新日時))
                                 .where(model.利用者ID == owner)).one()
     if model is jobs.F印刷:
-        doc_changed = db.scalar(select(func.max(F文書.更新日時)).where(F文書.利用者ID == owner))
+        doc_changed = db.scalar(select(func.max(F文書内容.更新日時)).where(F文書内容.利用者ID == owner))
         changed = max(changed or "", doc_changed or "") or None
     return {"件数": count, "最終更新日時": changed}
 

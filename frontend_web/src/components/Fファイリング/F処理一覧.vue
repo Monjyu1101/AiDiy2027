@@ -7,8 +7,8 @@ import apiClient from '../../api/client';
 import { useAuthStore } from '../../stores/auth';
 import { 画面遷移先 } from '../../utils/画面遷移先';
 import { qConfirm } from '../../utils/qAlert';
-import { ブラウザーでPDFを開く, 印刷済を記録, 変更あり, 文書ダウンロード, 文書エラー, 文書操作 } from './F文書/文書API';
-import type { 文書, 更新情報 } from './F文書/文書API';
+import { ブラウザーでPDFを開く, 印刷済を記録, 変更あり, 文書ダウンロード, 文書エラー, 文書操作 } from './F文書内容/文書API';
+import type { 文書, 更新情報 } from './F文書内容/文書API';
 
 type Job = { ID: string; 文書ID: string; タイトル: string; 状態: string; エラー: string; 受付日時: string;
   取引先?: string; 伝票ID?: string; プリンター?: string; 部数?: number; OSジョブID?: string; 印刷確認日時?: string | null };

@@ -15,8 +15,8 @@ from uuid import uuid4
 from sqlalchemy import Integer, String, Text, Index, UniqueConstraint, select, text, update
 from sqlalchemy.orm import Mapped, mapped_column
 
-from core_models.F文書 import F文書, F文書印刷確認, FilingBase, FilingSessionLocal
-from core_router.F文書 import 原本パス, 原本を保存
+from core_models.F文書内容 import F文書内容, F文書印刷確認, FilingBase, FilingSessionLocal
+from core_router.F文書内容 import 原本パス, 原本を保存
 from . import devices
 
 log = logging.getLogger(__name__)
@@ -245,7 +245,7 @@ class Worker:
                 return
             if not exists:
                 原本を保存(target, pdf)
-            db.add(F文書(文書ID=row.文書ID, 利用者ID=row.利用者ID, 分類="売上伝票", 文書日付=row.文書日付,
+            db.add(F文書内容(文書ID=row.文書ID, 利用者ID=row.利用者ID, 文書分類ID="売上伝票", 文書日付=row.文書日付,
                        タイトル=row.タイトル, 取引先=row.取引先, 金額=row.金額, 備考="",
                        ファイル名="売上伝票_" + re.sub(r"[^\w.-]", "_", row.伝票ID) + ".pdf", 相対パス=target, バイト数=len(pdf),
                        SHA256=sha, 有効=True, 登録日時=now(), 更新日時=now()))
@@ -258,7 +258,7 @@ class Worker:
                 row = self._owned(db, key, token)
                 if row is None:
                     return
-                doc = db.get(F文書, row.文書ID)
+                doc = db.get(F文書内容, row.文書ID)
                 confirmed = db.get(F文書印刷確認, row.文書ID) is not None
                 if doc is None or doc.利用者ID != row.利用者ID or not doc.有効:
                     raise devices.DeviceError("印刷対象の有効な文書がありません。")

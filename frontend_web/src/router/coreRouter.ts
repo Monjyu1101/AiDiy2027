@@ -65,18 +65,32 @@ export const coreRoutes: RouteRecordRaw[] = [
 
     // ---- F系 (ファイリング) ----
     {
-        path: '/Fファイリング/F文書/一覧',
-        alias: '/F文書/一覧',
-        name: 'F文書一覧',
-        component: () => import('../components/Fファイリング/F文書/F文書一覧.vue'),
-        meta: { requiresAuth: true, title: 'F文書一覧' }
+        path: '/Fファイリング/F文書分類/一覧',
+        name: 'F文書分類一覧',
+        component: () => import('../components/Fファイリング/F文書分類.vue'),
+        props: { 操作: '一覧' },
+        meta: { requiresAuth: true, title: 'F文書分類一覧' }
     },
     {
-        path: '/Fファイリング/F文書/編集',
-        alias: '/F文書/編集',
-        name: 'F文書編集',
-        component: () => import('../components/Fファイリング/F文書/F文書編集.vue'),
-        meta: { requiresAuth: true, title: 'F文書編集' }
+        path: '/Fファイリング/F文書分類/編集',
+        name: 'F文書分類編集',
+        component: () => import('../components/Fファイリング/F文書分類.vue'),
+        props: { 操作: '編集' },
+        meta: { requiresAuth: true, title: 'F文書分類編集' }
+    },
+    {
+        path: '/Fファイリング/F文書内容/一覧',
+        alias: '/F文書内容/一覧',
+        name: 'F文書内容一覧',
+        component: () => import('../components/Fファイリング/F文書内容/F文書内容一覧.vue'),
+        meta: { requiresAuth: true, title: 'F文書内容一覧' }
+    },
+    {
+        path: '/Fファイリング/F文書内容/編集',
+        alias: '/F文書内容/編集',
+        name: 'F文書内容編集',
+        component: () => import('../components/Fファイリング/F文書内容/F文書内容編集.vue'),
+        meta: { requiresAuth: true, title: 'F文書内容編集' }
     },
 
     {

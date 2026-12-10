@@ -18,8 +18,8 @@ from sqlalchemy.orm import sessionmaker
 from database import _engine
 import deps
 from core_filing import devices, jobs
-from core_models.F文書 import F文書, get_filing_db, initialize_filing
-from core_router import F処理, F文書 as documents
+from core_models.F文書内容 import F文書内容, get_filing_db, initialize_filing
+from core_router import F処理, F文書内容 as documents
 
 PDF = b"%PDF-1.7\nfixture\n%%EOF\n"
 SALE = {"売上伝票ID": "HO00000001", "売上日": "2026-12-10", "売上備考": "<script>no</script>",
@@ -86,7 +86,7 @@ class FilingJobsTest(unittest.TestCase):
         self.assertIn("伝票税込金額：110", render.call_args.args[0])
         with self.session() as db:
             self.assertEqual(db.get(jobs.F発行, row["ID"]).状態, "発行済み")
-            doc = db.get(F文書, row["文書ID"])
+            doc = db.get(F文書内容, row["文書ID"])
             self.assertTrue(doc.相対パス.startswith("売上伝票/"))
             self.assertEqual(doc.金額, 100)
             self.assertEqual(documents.原本パス(doc.相対パス).read_bytes(), PDF)
@@ -105,7 +105,7 @@ class FilingJobsTest(unittest.TestCase):
             self.issue.process(*self.issue.claim())
         with self.session() as db:
             self.assertEqual(db.get(jobs.F発行, row["ID"]).状態, "発行済み")
-            self.assertIsNotNone(db.get(F文書, row["文書ID"]))
+            self.assertIsNotNone(db.get(F文書内容, row["文書ID"]))
 
     def test_print_printer_copies_and_ambiguous_not_resent(self):
         row = self.pdf()
@@ -186,7 +186,7 @@ class FilingJobsTest(unittest.TestCase):
             for i, key in enumerate(keys, 1):
                 r = self.post("F印刷/登録", {**key, "プリンター": "Office", "依頼ID": str(i)*32})
                 self.assertEqual(r.status_code, 200, r.text)
-            confirmed = self.post("F文書/印刷確認", keys[0]).json()["data"]["印刷確認日時"]
+            confirmed = self.post("F文書内容/印刷確認", keys[0]).json()["data"]["印刷確認日時"]
             self.assertTrue(confirmed)
             self.assertEqual(self.post("F印刷/登録", {**keys[0], "プリンター": "Office", "依頼ID": "a"*32}).status_code, 409)
             self.assertEqual(self.post("F印刷/スレッド", {"操作": "開始", "プリンター": "Office"},

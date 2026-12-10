@@ -6,11 +6,11 @@ import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '../../../stores/auth';
 import { consumeReturnMessage, useListSessionState } from '../../../utils/listSessionState';
 import { 画面遷移先 } from '../../../utils/画面遷移先';
-import { ブラウザーでPDFを開く, 手動印刷可, 印刷済を記録, 変更あり, 分類候補, 文書操作, 文書ダウンロード, 文書エラー } from './文書API';
-import type { 一覧結果, 文書, 文書分類, 更新情報 } from './文書API';
+import { ブラウザーでPDFを開く, 手動印刷可, 印刷済を記録, 変更あり, 文書操作, 文書ダウンロード, 文書エラー } from './文書API';
+import type { 一覧結果, 文書, 更新情報 } from './文書API';
 
 const route = useRoute(), router = useRouter(), auth = useAuthStore();
-const 条件 = reactive({ 分類: '' as '' | 文書分類, 開始日付: '', 終了日付: '', キーワード: '', 無効も表示: false });
+const 条件 = reactive({ 文書分類ID: '', 開始日付: '', 終了日付: '', キーワード: '', 無効も表示: false });
 const 結果 = ref<一覧結果>({ items: [], total: 0, limit: 30, ページ: 1 });
 const ページ数 = computed(() => Math.max(1, Math.ceil(結果.value.total / 結果.value.limit)));
 const エラー = ref(''), 通知 = ref(''), 読込中 = ref(false), ダウンロード中 = ref('');
@@ -23,7 +23,7 @@ const { URLメニュー, URL戻り先, 現在URL戻り先, saveListSession, rese
     getState: () => ({ 認証利用者ID: auth.user?.利用者ID, ...条件, ページ: 結果.value.ページ }),
     applyState: state => {
       if (!auth.user?.利用者ID || auth.user.利用者ID !== state.認証利用者ID) return;
-      条件.分類 = 分類候補.includes(state.分類) ? state.分類 : '';
+      条件.文書分類ID = typeof state.文書分類ID === 'string' ? state.文書分類ID : '';
       for (const key of ['開始日付', '終了日付', 'キーワード'] as const) {
         if (typeof state[key] === 'string') 条件[key] = state[key];
       }
@@ -43,7 +43,7 @@ async function 検索(ページ = 1, 自動 = false) {
   読込中.value = true;
   if (!自動) エラー.value = '';
   try {
-    const data = await 文書操作<一覧結果>('一覧', { ...条件値, ページ, 分類: 条件値.分類 || null,
+    const data = await 文書操作<一覧結果>('一覧', { ...条件値, ページ, 文書分類ID: 条件値.文書分類ID || null,
       開始日付: 条件値.開始日付 || null, 終了日付: 条件値.終了日付 || null }, controller.signal);
     if (!controller.signal.aborted) 結果.value = data;
   } catch (e) {
@@ -63,7 +63,7 @@ async function 確認() {
   finally { 確認中 = false; }
 }
 function 編集先(row?: 文書) {
-  return { name: 'F文書編集', query: { 文書ID: row?.文書ID, URLメニュー: メニュー.value, URL戻り先: 現在URL戻り先.value } };
+  return { name: 'F文書内容編集', query: { 文書ID: row?.文書ID, URLメニュー: メニュー.value, URL戻り先: 現在URL戻り先.value } };
 }
 async function ダウンロード(row: 文書) {
   if (ダウンロード中.value) return;
@@ -103,7 +103,7 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); 読込?.a
 </script>
 <template>
   <div class="page-container">
-    <h2 class="page-title"><span class="title-text">【 F文書 】ファイリング</span>
+    <h2 class="page-title"><span class="title-text">【 F文書内容 】ファイリング</span>
       <span class="header-actions">
         <RouterLink class="btn-menu" :to="メニュー">メニュー</RouterLink>
         <RouterLink v-if="戻り先 && 戻り先 !== メニュー" class="btn-return" :to="戻り先">戻る</RouterLink>
@@ -112,8 +112,8 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); 読込?.a
     <div class="content"><section class="section">
       <p>ログイン中の利用者が登録した文書だけを表示します。</p>
       <form class="toolbar file-toolbar" @submit.prevent="検索()">
-        <label>分類 <select v-model="条件.分類" aria-label="分類" class="detail-input"><option value="">すべて</option>
-          <option v-for="value in 分類候補" :key="value" :value="value">{{ value }}</option></select></label>
+        <label>文書分類 <select v-model="条件.文書分類ID" aria-label="文書分類" class="detail-input"><option value="">すべて</option>
+          <option v-for="value in (結果.文書分類候補 ?? [])" :key="value.文書分類ID" :value="value.文書分類ID">{{ value.文書分類名 }}{{ value.有効 ? '' : '（無効）' }}</option></select></label>
         <label>開始日 <input v-model="条件.開始日付" class="detail-input" type="date"></label>
         <label>終了日 <input v-model="条件.終了日付" class="detail-input" type="date"></label>
         <label>キーワード <input v-model="条件.キーワード" class="detail-input" maxlength="160" placeholder="タイトル・ファイル名・取引先・備考"></label>
@@ -124,9 +124,9 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); 読込?.a
       <p v-if="通知" role="status">{{ 通知 }}</p><p v-if="エラー" role="alert" class="message-error">{{ エラー }}</p>
       <div class="file-table">
         <table>
-          <thead><tr><th>文書日付</th><th>分類</th><th>タイトル</th><th>取引先</th><th>金額</th><th>ファイル</th><th>印刷状況</th></tr></thead>
+          <thead><tr><th>文書日付</th><th>文書分類</th><th>タイトル</th><th>取引先</th><th>金額</th><th>ファイル</th><th>印刷状況</th></tr></thead>
           <tbody><tr v-for="row in 結果.items" :key="row.文書ID">
-            <td>{{ row.文書日付 }}</td><td>{{ row.分類 }}</td>
+            <td>{{ row.文書日付 }}</td><td>{{ row.文書分類名 }}</td>
             <td><RouterLink :to="編集先(row)" @click="saveListSession">{{ row.タイトル }}</RouterLink> <span v-if="!row.有効">（無効）</span></td>
             <td>{{ row.取引先 }}</td><td class="amount">{{ row.金額 == null ? '' : fmt.format(row.金額) + '円' }}</td>
             <td><button type="button" class="btn btn-secondary" :disabled="!!ダウンロード中" @click="ダウンロード(row)">{{ row.ファイル名 }}</button>

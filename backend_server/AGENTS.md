@@ -14,7 +14,7 @@ AI エージェントは、本書に個別手順や一時的な作業メモを�
 | backend の層構造、Model / Schema / CRUD / Router パターン | [`../_AIDIY/knowledge/backend_server,実装パターン.md`](../_AIDIY/knowledge/backend_server,実装パターン.md) |
 | 開発環境起動、依存関係、DB、Swagger、よくある問題 | [`../_AIDIY/knowledge/共通,開発環境運用手順.md`](../_AIDIY/knowledge/共通,開発環境運用手順.md) |
 | スキーマ変更と手動 DB 再作成の前提 | [`../_AIDIY/knowledge/backend_server,スキーマ変更手順.md`](../_AIDIY/knowledge/backend_server,スキーマ変更手順.md) |
-| F文書の保存先・権限・バックアップ | [`../_AIDIY/knowledge/共通,文書ファイリング.md`](../_AIDIY/knowledge/共通,文書ファイリング.md) |
+| F文書内容の保存先・権限・バックアップ | [`../_AIDIY/knowledge/共通,文書ファイリング.md`](../_AIDIY/knowledge/共通,文書ファイリング.md) |
 | C採番と監査フィールド | [`../_AIDIY/knowledge/backend_server,C採番と監査フィールド.md`](../_AIDIY/knowledge/backend_server,C採番と監査フィールド.md) |
 | C利用者パスワード運用 | [`../_AIDIY/knowledge/backend_server,C利用者パスワード運用.md`](../_AIDIY/knowledge/backend_server,C利用者パスワード運用.md) |
 | JWT 認証 | [`../_AIDIY/knowledge/backend_server,frontend_web,frontend_avatar,JWT認証フロー.md`](../_AIDIY/knowledge/backend_server,frontend_web,frontend_avatar,JWT認証フロー.md) |

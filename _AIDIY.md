@@ -20,7 +20,7 @@ AiDiy は、日本語を第一言語とするフルスタック業務システ�
 - Backend TaskTeam: AIタスク実行 + 定期タスクと複数AIエージェントのチーム活動を統合したサーバー（ポート 8093）。
 - Frontend Diag: `aidiy_diag` の環境診断・設定・起動管理（ポート自動割り当て）。付箋メモ `aidiy_memo` も同梱。
 - Frontend Web: Vue 3 + Vite + TypeScript の業務 UI。T日誌の一覧・編集は Apps の日誌 API と専用 SQLite DB を利用（8090）。
-- Fファイリング（Core / Web）: F文書で原本を分類・検索、F発行で売上伝票をPDF化、F印刷で選択プリンターのスプールを1件ずつ制御。ブラウザー印刷、文書ID単位の印刷確認を共用する。[仕様・運用](./_AIDIY/knowledge/共通,文書ファイリング.md)。
+- Fファイリング（Core / Web）: F文書分類マスタ、F文書内容で原本の保存・検索、F発行で売上伝票をPDF化、F印刷で選択プリンターのスプールを1件ずつ制御。ブラウザー印刷、文書ID単位の印刷確認を共用する。[仕様・運用](./_AIDIY/knowledge/共通,文書ファイリング.md)。
 - Frontend Avatar: Electron / Web デュアルモードの AI Avatar UI（ポート 8092）。
 - Frontend VS Code: VS Code 拡張 2 種（AIコアの各 Code CLI を選択し、未接続時は Hermes / Pi を選択して直接実行する AiDiy (Code)、AIコアへ接続する音声会話の AiDiy (Live)）と単独起動版（常駐なし）。どちらも開発スペース（`aidiy_aide`）の部品としても動作。
 - Frontend Discord: Hermes / Pi チャットと AIコア Live 音声会話をつなぐ任意起動の Discord Bot（接続パネル付き）。

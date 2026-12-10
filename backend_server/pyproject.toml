@@ -11,6 +11,7 @@ dependencies = [
     "fastapi",
     "numpy",
     "pillow",
+    "pypdfium2",
     "passlib[bcrypt]",
     "pydantic",
     "python-jose[cryptography]",

@@ -4,24 +4,29 @@ import axios from 'axios';
 import apiClient from '../../../api/client';
 import { qConfirm } from '../../../utils/qAlert';
 
-export const 分類候補 = ['開発資料', '領収書', 'その他', '売上伝票'] as const;
-export type 文書分類 = typeof 分類候補[number];
+export type 文書分類 = { 文書分類ID: string; 文書分類名: string; 有効: boolean };
+export async function 文書分類操作<T>(操作: '一覧' | '取得' | '登録' | '変更', body: object, signal?: AbortSignal) {
+  const { data } = await apiClient.post<{ status: string; message: string; data: T }>(
+    '/core/F文書分類/' + 操作, body, { signal });
+  if (data.status !== 'OK') throw new Error(data.message || '処理に失敗しました。');
+  return data.data;
+}
 export const 最大ファイル = 10 * 1024 * 1024;
 
 export interface 文書項目 {
-  分類: 文書分類; 文書日付: string; タイトル: string; 取引先: string; 金額: number | null; 備考: string;
+  文書分類ID: string; 文書日付: string; タイトル: string; 取引先: string; 金額: number | null; 備考: string;
 }
 export interface 文書 extends 文書項目 {
-  文書ID: string; ファイル名: string; バイト数: number; 有効: boolean; 印刷確認日時: string | null; 登録日時: string; 更新日時: string;
+  文書ID: string; 文書分類名: string; ファイル名: string; バイト数: number; 有効: boolean; 印刷確認日時: string | null; 登録日時: string; 更新日時: string;
 }
 export type 更新情報 = { 件数: number; 最終更新日時: string | null };
 export const 変更あり = (before: 更新情報 | undefined, after: 更新情報) =>
   !before || before.件数 !== after.件数 || before.最終更新日時 !== after.最終更新日時;
-export interface 一覧結果 { items: 文書[]; total: number; limit: number; ページ: number; 更新情報?: 更新情報 }
+export interface 一覧結果 { items: 文書[]; total: number; limit: number; ページ: number; 更新情報?: 更新情報; 文書分類候補?: 文書分類[] }
 
-export async function 文書操作<T>(操作: '一覧' | '取得' | '登録' | '変更' | '更新確認' | '印刷確認', body: object, signal?: AbortSignal) {
+export async function 文書操作<T>(操作: '一覧' | '取得' | '登録' | '変更' | '更新確認' | '印刷確認' | '解析設定' | 'AI解析', body: object, signal?: AbortSignal) {
   const { data } = await apiClient.post<{ status: string; message: string; data: T }>(
-    '/core/F文書/' + 操作, body, { signal },
+    '/core/F文書内容/' + 操作, body, { signal },
   );
   if (data.status !== 'OK') throw new Error(data.message || '処理に失敗しました。');
   return data.data;
@@ -51,7 +56,7 @@ export function ファイルを読む(file: File): Promise<string> {
 }
 
 export async function 文書ダウンロード(row: Pick<文書, '文書ID' | 'ファイル名'>, signal?: AbortSignal) {
-  const { data } = await apiClient.post<Blob>('/core/F文書/ファイル', { 文書ID: row.文書ID }, { responseType: 'blob', signal });
+  const { data } = await apiClient.post<Blob>('/core/F文書内容/ファイル', { 文書ID: row.文書ID }, { responseType: 'blob', signal });
   if (signal?.aborted || !(data instanceof Blob)) return;
   const url = URL.createObjectURL(data);
   const link = document.createElement('a');
@@ -70,7 +75,7 @@ export async function ブラウザーでPDFを開く(文書ID: string, signal?: 
   let url: string | undefined;
   try {
     tab.opener = null;
-    const { data } = await apiClient.post<Blob>('/core/F文書/ファイル', { 文書ID }, { responseType: 'blob', signal });
+    const { data } = await apiClient.post<Blob>('/core/F文書内容/ファイル', { 文書ID }, { responseType: 'blob', signal });
     if (signal?.aborted || tab.closed) { if (!tab.closed) tab.close(); return false; }
     if (!(data instanceof Blob) || data.size > 最大ファイル || await data.slice(0, 5).text() !== '%PDF-') {
       throw new Error('原本をPDFとして開けません。');
@@ -94,4 +99,51 @@ export async function 印刷済を記録(row: Pick<文書, '文書ID' | 'タイ�
   const confirmed = await qConfirm(`「${row.タイトル}」を実際に印刷できたことを確認し、印刷済みとして記録しますか？`);
   if (!confirmed || signal?.aborted) return undefined;
   return 文書操作<文書>('印刷確認', { 文書ID: row.文書ID }, signal);
+}
+
+export type 解析候補 = Pick<文書項目, '金額'> & {
+  文書分類ID: string | null; 文書日付: string | null; 取引先: string | null;
+};
+type 解析形式 = 'jpeg' | 'pdf' | 'text';
+export function 解析形式判定(file: File): 解析形式 | null {
+  if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) return 'pdf';
+  if (['text/plain', 'text/csv', 'text/markdown', 'text/tab-separated-values'].includes(file.type)
+      || /\.(txt|csv|tsv|md)$/i.test(file.name)) return 'text';
+  if (/^image\/(jpeg|png|webp|bmp|gif|heic|heif)$/.test(file.type)
+      || /\.(jpg|jpeg|png|webp|bmp|gif|heic|heif)$/i.test(file.name)) return 'jpeg';
+  return null;
+}
+
+async function 解析JPEG(file: File) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    try { await img.decode(); }
+    catch { throw new Error('画像を開けません。JPEGまたはPNGを選び直してください。'); }
+    if (!img.naturalWidth || !img.naturalHeight || img.naturalWidth * img.naturalHeight > 40_000_000) {
+      throw new Error('画像の解像度が大きすぎます。');
+    }
+    const scale = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('解析用画像を作成できません。');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const jpeg = await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('解析用画像を作成できません。')), 'image/jpeg', .87));
+    return new File([jpeg], 'analysis.jpg', { type: 'image/jpeg' });
+  } finally { URL.revokeObjectURL(url); }
+}
+
+export async function AI文書解析(file: File, モデル: string, signal?: AbortSignal) {
+  const 形式 = 解析形式判定(file);
+  if (!形式) throw new Error('AI解析は画像・PDF・テキスト（CSV/TSVを含む）に対応しています。');
+  const source = 形式 === 'jpeg' ? await 解析JPEG(file) : file;
+  if (signal?.aborted) return;
+  const ファイル内容 = await ファイルを読む(source);
+  if (signal?.aborted) return;
+  return 文書操作<解析候補>('AI解析', { 形式, モデル, ファイル内容 }, signal);
 }

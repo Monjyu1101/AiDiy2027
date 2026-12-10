@@ -29,7 +29,8 @@ const rows = ref<MenuRow[]>([
       { code: 'C権', label: 'C権限',   desc: '権限管理・アクセス制御',           to: q('/C管理/C権限/一覧') },
       { code: 'C利', label: 'C利用者', desc: '利用者情報・アカウント設定',       to: q('/C管理/C利用者/一覧') },
       { code: 'C採', label: 'C採番',   desc: 'ID 自動生成・シーケンス管理',      to: q('/C管理/C採番/一覧') },
-      { code: 'F文', label: 'F文書', desc: 'ファイリング・原本ダウンロード', to: q('/Fファイリング/F文書/一覧') },
+      { code: 'F分', label: 'F文書分類', desc: '文書分類マスタ', to: q('/Fファイリング/F文書分類/一覧') },
+      { code: 'F文', label: 'F文書内容', desc: 'ファイリング・原本ダウンロード', to: q('/Fファイリング/F文書内容/一覧') },
     ],
   },
   {

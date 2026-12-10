@@ -6,22 +6,34 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vu
 import { saveReturnMessage } from '../../../utils/listSessionState';
 import { 画面遷移先 } from '../../../utils/画面遷移先';
 import { ローカル日付 } from '../../../utils/暦日';
-import { ブラウザーでPDFを開く, 手動印刷可, 印刷済を記録, ファイルを読む, 分類候補, 最大ファイル, 文書操作, 文書ダウンロード, 文書エラー } from './文書API';
-import type { 文書, 文書分類 } from './文書API';
+import { qConfirm } from '../../../utils/qAlert';
+import { AI文書解析, 解析形式判定, ブラウザーでPDFを開く, 手動印刷可, 印刷済を記録, ファイルを読む, 文書分類操作, 最大ファイル, 文書操作, 文書ダウンロード, 文書エラー } from './文書API';
+import type { 解析候補, 文書, 文書分類 } from './文書API';
 
 const route = useRoute(), router = useRouter(), life = new AbortController();
 const id = computed(() => typeof route.query.文書ID === 'string' ? route.query.文書ID : '');
 const 編集 = computed(() => Boolean(id.value));
 const メニュー = computed(() => 画面遷移先(router, route.query.URLメニュー) || '/C管理');
 const 戻り先 = computed(() => 画面遷移先(router, route.query.URL戻り先));
-const 一覧 = computed(() => 戻り先.value && router.resolve(戻り先.value).name === 'F文書一覧'
-  ? 戻り先.value : router.resolve({ name: 'F文書一覧' }).fullPath);
-const 既定編集値 = () => ({ 分類: '開発資料' as 文書分類, 文書日付: ローカル日付(), タイトル: '',
+const 一覧 = computed(() => 戻り先.value && router.resolve(戻り先.value).name === 'F文書内容一覧'
+  ? 戻り先.value : router.resolve({ name: 'F文書内容一覧' }).fullPath);
+const 既定編集値 = () => ({ 文書分類ID: '開発資料', 文書日付: ローカル日付(), タイトル: '',
   取引先: '', 金額: '', 備考: '', 有効: true });
 const form = reactive(既定編集値());
 const ファイル = ref<File | null>(null), 保存済み文書 = ref<文書 | null>(null);
 const 読込中 = ref(false), 保存中 = ref(false), 取得中 = ref(false), 通知 = ref(''), エラー = ref('');
-const 操作中 = computed(() => 読込中.value || 保存中.value || 取得中.value);
+const 解析中 = ref(false), モデル = ref<string | null>(null), AI候補 = ref<解析候補 | null>(null);
+const 画像プレビュー = ref('');
+const 分類候補 = ref<文書分類[]>([]);
+const 表示分類 = computed(() => 分類候補.value.filter(row => row.有効 || row.文書分類ID === 保存済み文書.value?.文書分類ID));
+const 分類名 = (key: string | null) => 分類候補.value.find(row => row.文書分類ID === key)?.文書分類名 ?? '不明';
+async function 分類読込() {
+  try {
+    分類候補.value = await 文書分類操作<文書分類[]>('一覧', { 無効も表示: true }, life.signal);
+    if (!編集.value && !表示分類.value.some(row => row.文書分類ID === form.文書分類ID)) form.文書分類ID = '';
+  } catch (e) { if (!life.signal.aborted) エラー.value = 文書エラー(e, '文書分類を取得できませんでした。'); }
+}
+const 操作中 = computed(() => 読込中.value || 保存中.value || 取得中.value || 解析中.value);
 const 表示準備済み = ref(false);
 const 表示可 = computed(() => 表示準備済み.value && (!編集.value || 保存済み文書.value != null));
 const 初期値 = ref(JSON.stringify(form));
@@ -34,7 +46,7 @@ async function 読み込み() {
   try {
     const row = await 文書操作<文書>('取得', { 文書ID: id.value }, life.signal);
     保存済み文書.value = row;
-    Object.assign(form, { 分類: row.分類, 文書日付: row.文書日付, タイトル: row.タイトル,
+    Object.assign(form, { 文書分類ID: row.文書分類ID, 文書日付: row.文書日付, タイトル: row.タイトル,
       取引先: row.取引先, 金額: row.金額 == null ? '' : String(row.金額), 備考: row.備考, 有効: row.有効 });
     初期値.value = JSON.stringify(form);
   } catch (e) { if (!life.signal.aborted) エラー.value = 文書エラー(e, '文書を読み込めませんでした。'); }
@@ -55,6 +67,41 @@ function inputFile(event: Event) {
   const input = event.currentTarget as HTMLInputElement;
   選択(input.files); input.value = '';
 }
+
+async function モデル確認() {
+  try {
+    const data = await 文書操作<{ モデル: string | null }>('解析設定', {}, life.signal);
+    モデル.value = data?.モデル ?? null;
+  } catch { /* ファイル登録・既存文書の表示は続ける。 */ }
+}
+async function AI解析() {
+  const file = ファイル.value, model = モデル.value;
+  if (!file || !model || 操作中.value) return;
+  解析中.value = true; エラー.value = ''; AI候補.value = null;
+  try {
+    if (!await qConfirm(`「${model}」へ解析用の画像または本文を送信しますか？ クラウドモデルでは外部へ送信され、画像内の文字は伏せ字になりません。`)) return;
+    const result = await AI文書解析(file, model, life.signal);
+    if (!result || life.signal.aborted || ファイル.value !== file) return;
+    AI候補.value = result;
+  } catch (e) {
+    if (!life.signal.aborted) エラー.value = 文書エラー(e, 'AI解析に失敗しました。手入力で登録できます。');
+  } finally { 解析中.value = false; }
+}
+function 候補反映() {
+  if (!AI候補.value) return;
+  const data = AI候補.value;
+  if (data.文書分類ID != null && 表示分類.value.some(row => row.文書分類ID === data.文書分類ID)) form.文書分類ID = data.文書分類ID;
+  if (data.文書日付 != null) form.文書日付 = data.文書日付;
+  if (data.取引先 != null && data.取引先.trim()) form.取引先 = data.取引先;
+  if (data.金額 != null) form.金額 = String(data.金額);
+  AI候補.value = null;
+  通知.value = '候補を入力欄へ反映しました。原本を確認し、登録してください。';
+}
+watch(ファイル, file => {
+  AI候補.value = null;
+  if (画像プレビュー.value) URL.revokeObjectURL(画像プレビュー.value);
+  画像プレビュー.value = file && 解析形式判定(file) === 'jpeg' ? URL.createObjectURL(file) : '';
+});
 
 async function 保存() {
   if (操作中.value || !表示可.value) return;
@@ -129,12 +176,12 @@ watch(id, () => {
   初期値.value = JSON.stringify(form);
   void 読み込み();
 }, { immediate: true });
-onMounted(() => { 表示準備済み.value = true; });
-onBeforeUnmount(() => life.abort());
+onMounted(() => { 表示準備済み.value = true; void モデル確認(); void 分類読込(); });
+onBeforeUnmount(() => { life.abort(); if (画像プレビュー.value) URL.revokeObjectURL(画像プレビュー.value); });
 </script>
 <template>
   <div class="page-container">
-    <h2 class="page-title"><span class="title-text">【 F文書 】{{ 編集 ? '編集' : '新規登録' }}</span>
+    <h2 class="page-title"><span class="title-text">【 F文書内容 】{{ 編集 ? '編集' : '新規登録' }}</span>
       <span class="header-actions">
         <button type="button" class="btn-menu" :disabled="操作中" @click="router.push(メニュー)">メニュー</button>
         <button v-if="戻り先 && 戻り先 !== メニュー" type="button" class="btn-return" :disabled="操作中" @click="router.push(戻り先)">戻る</button>
@@ -148,8 +195,11 @@ onBeforeUnmount(() => life.abort());
       <p v-if="エラー" role="alert" class="message-error">{{ エラー }}</p>
       <form v-if="表示可" class="detail-form" @submit.prevent="保存">
         <fieldset :disabled="操作中">
-          <label class="detail-row"><span class="detail-label">分類</span>
-            <select v-model="form.分類" aria-label="分類" class="detail-input" required><option v-for="value in 分類候補" :key="value" :value="value">{{ value }}</option></select></label>
+          <label class="detail-row"><span class="detail-label">文書分類</span>
+            <select v-model="form.文書分類ID" aria-label="文書分類" class="detail-input" required>
+              <option value="" disabled>選択してください</option>
+              <option v-for="value in 表示分類" :key="value.文書分類ID" :value="value.文書分類ID">{{ value.文書分類名 }}{{ value.有効 ? '' : '（無効）' }}</option>
+            </select></label>
           <label class="detail-row"><span class="detail-label">文書日付</span><input v-model="form.文書日付" class="detail-input" type="date" required></label>
           <label class="detail-row"><span class="detail-label">タイトル</span><input v-model.trim="form.タイトル" class="detail-input" maxlength="160" required></label>
           <label class="detail-row"><span class="detail-label">取引先</span><input v-model.trim="form.取引先" class="detail-input" maxlength="160"></label>
@@ -162,11 +212,31 @@ onBeforeUnmount(() => life.abort());
               <button v-if="手動印刷可(保存済み文書)" type="button" class="btn btn-secondary" @click="手動印刷">ブラウザーで印刷</button>
             </span>
           </div>
-          <label v-else class="file-drop" @dragover.prevent @drop.prevent="選択($event.dataTransfer?.files ?? null)">
+          <div v-else class="file-drop" @dragover.prevent @drop.prevent="選択($event.dataTransfer?.files ?? null)">
             <span>ファイルを選択またはドロップ（1件、10 MiBまで）</span>
             <input type="file" aria-label="登録ファイル" @change="inputFile">
+            <label class="btn btn-secondary camera-input">カメラで撮影
+              <input type="file" accept="image/*" capture="environment" aria-label="カメラで撮影" @change="inputFile">
+            </label>
             <span v-if="ファイル" role="status">{{ ファイル.name }}</span>
-          </label>
+            <img v-if="画像プレビュー" :src="画像プレビュー" alt="取り込んだ原本のプレビュー" class="receipt-preview">
+            <div v-if="ファイル && 解析形式判定(ファイル)" class="analysis-actions">
+              <button type="button" class="btn btn-primary" :disabled="!モデル || 解析中" @click="AI解析">AI解析</button>
+              <small v-if="モデル">送信先：{{ モデル }}</small>
+              <small v-else>画像対応チャットモデルを設定してください。手入力でも登録できます。</small>
+              <span v-if="解析中" role="status">AI解析中…</span>
+            </div>
+            <div v-if="AI候補" class="analysis-result" aria-label="AI解析候補">
+              <strong>AI解析候補（読み取れない項目は反映しません）</strong>
+              <dl>
+                <dt>文書分類</dt><dd>{{ 分類名(AI候補.文書分類ID) }}</dd>
+                <dt>文書日付</dt><dd>{{ AI候補.文書日付 ?? '不明' }}</dd>
+                <dt>取引先</dt><dd>{{ AI候補.取引先 || '不明' }}</dd>
+                <dt>伝票金額</dt><dd>{{ AI候補.金額 == null ? '不明' : AI候補.金額.toLocaleString('ja-JP') + '円' }}</dd>
+              </dl>
+              <button type="button" class="btn btn-secondary" @click="候補反映">候補を反映</button>
+            </div>
+          </div>
           <div v-if="保存済み文書" class="detail-row"><span class="detail-label">印刷状況</span>
             <span v-if="保存済み文書.印刷確認日時">印刷済み <small>{{ new Date(保存済み文書.印刷確認日時).toLocaleString('ja-JP') }}</small></span>
             <span v-else>印刷未確認
@@ -185,5 +255,12 @@ fieldset { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
 .detail-form { max-width: 48rem; }
 .detail-input { flex: 1; min-inline-size: 0; }
 .file-drop { display: grid; gap: .5rem; border: 2px dashed #79a2bb; border-radius: .4rem; padding: .8rem; margin: .8rem 0; }
+.receipt-preview { max-width: min(100%, 360px); max-height: 280px; object-fit: contain; object-position: left; }
+.camera-input { justify-self: start; position: relative; cursor: pointer; }
+.camera-input input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+.camera-input:focus-within { outline: 2px solid #1574aa; }
+.analysis-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.analysis-result dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 8px 0; }
+.analysis-result dd { margin: 0; overflow-wrap: anywhere; }
 .file-note { overflow-wrap: anywhere; }
 </style>

@@ -12,7 +12,8 @@ const origin = process.env.AIDIY_WEB_TEST_URL || 'http://127.0.0.1:8090';
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, headless: true });
 const user = { 利用者ID: 'owner', 利用者名: '検証利用者', 権限ID: '1' };
 const sample = Buffer.from('%PDF-1.7\nfixture');
-let record, search, updateCount = 0, confirmed = 0, queued = 0, downloaded = false;
+const docClasses = ['開発資料','領収書','納品書'].map(x => ({ 文書分類ID: x, 文書分類名: x, 有効: true }));
+let record, search, updateCount = 0, confirmed = 0, queued = 0, downloaded = false, analyzed = 0;
 try {
   const page = await browser.newPage({ acceptDownloads: true, viewport: { width: 1440, height: 900 } });
   await page.addInitScript(value => {
@@ -28,8 +29,27 @@ try {
     if (path === '/core/F印刷/PDF候補') data = [record];
     if (path === '/core/F印刷/プリンター') data = [];
     if (path === '/core/F印刷/処理一覧') data = { items: [], total: 0, スレッド: '停止中' };
-    if (path.startsWith('/core/F文書/')) {
+    if (path === '/core/F文書分類/一覧') data = docClasses;
+    if (path === '/core/F文書分類/登録') {
+      data = { 文書分類ID: 'F-123456789012345678901234', 文書分類名: route.request().postDataJSON().文書分類名, 有効: true };
+      docClasses.push(data);
+    }
+    if (path === '/core/F文書分類/取得') data = docClasses.find(row => row.文書分類ID === route.request().postDataJSON().文書分類ID);
+    if (path === '/core/F文書分類/変更') {
+      const patch = route.request().postDataJSON();
+      data = docClasses.find(row => row.文書分類ID === patch.文書分類ID);
+      Object.assign(data, patch);
+    }
+    if (path.startsWith('/core/F文書内容/')) {
       const body = route.request().postDataJSON();
+      if (path.endsWith('/解析設定')) data = { モデル: 'freeai_chat/test-vision' };
+      if (path.endsWith('/AI解析')) {
+        ++analyzed;
+        assert.equal(body.形式, 'pdf');
+        assert.equal(body.モデル, 'freeai_chat/test-vision');
+        assert.deepEqual(Buffer.from(body.ファイル内容, 'base64'), sample);
+        data = { 文書分類ID: '領収書', 文書日付: '2026-12-10', 取引先: 'テスト商店', 金額: 0 };
+      }
       if (path.endsWith('/一覧')) {
         search = body;
         data = { items: record ? [record] : [], total: record ? 1 : 0, limit: 30, ページ: 1 };
@@ -37,10 +57,10 @@ try {
       if (path.endsWith('/登録')) {
         const { ファイル内容, ...meta } = body;
         assert.deepEqual(Buffer.from(ファイル内容, 'base64'), sample);
-        assert.equal(meta.分類, '領収書');
+        assert.equal(meta.文書分類ID, '領収書');
         assert.equal(meta.金額, 0);
         assert.equal(meta.ファイル名, '領収書.pdf');
-        record = { ...meta, 文書ID: 'a'.repeat(32), 有効: true, バイト数: sample.length };
+        record = { ...meta, 文書分類名: '領収書', 文書ID: 'a'.repeat(32), 有効: true, バイト数: sample.length };
         data = record;
       }
       if (path.endsWith('/取得')) data = record;
@@ -66,20 +86,48 @@ try {
     return route.fulfill({ json: { status: 'OK', message: '', data } });
   });
   await page.goto(origin + '/C管理');
-  await page.getByRole('region', { name: 'Fファイリング' }).getByRole('link', { name: /F文書/ }).click();
+  await page.getByRole('region', { name: 'Fファイリング' }).getByRole('link', { name: /F文書分類/ }).click();
+  await page.getByRole('link', { name: '新規登録' }).click();
+  await page.getByRole('heading', { name: '【 F文書分類 】新規登録' }).waitFor();
+  await page.getByLabel('文書分類名', { exact: true }).fill('見積書');
+  await page.getByRole('button', { name: '登録', exact: true }).click();
+  await page.getByRole('link', { name: '見積書', exact: true }).click();
+  await page.getByRole('heading', { name: '【 F文書分類 】編集' }).waitFor();
+  const category = page.getByLabel('文書分類名', { exact: true });
+  await category.fill('見積書保管');
+  await page.getByRole('button', { name: '更新', exact: true }).click();
+  await page.getByRole('link', { name: '見積書保管', exact: true }).waitFor();
+  await page.goto(origin + '/C管理');
+  await page.getByRole('region', { name: 'Fファイリング' }).getByRole('link', { name: /F文書内容/ }).click();
   await page.getByText('文書がありません。').waitFor();
   await page.getByRole('link', { name: '新規登録' }).click();
-  await page.getByRole('heading', { name: '【 F文書 】新規登録' }).waitFor();
-  await page.getByLabel('分類', { exact: true }).selectOption('領収書');
-  assert.equal(await page.getByLabel('分類', { exact: true }).inputValue(), '領収書');
+  await page.getByRole('heading', { name: '【 F文書内容 】新規登録' }).waitFor();
+  await page.getByRole('option', { name: '見積書保管', exact: true }).waitFor({ state: 'attached' });
+  await page.getByLabel('文書分類', { exact: true }).selectOption('領収書');
+  assert.equal(await page.getByLabel('文書分類', { exact: true }).inputValue(), '領収書');
+  const camera = page.getByLabel('カメラで撮影');
+  assert.equal(await camera.getAttribute('capture'), 'environment');
+  const photo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD0sAAAAASUVORK5CYII=', 'base64');
+  await camera.setInputFiles({name:'撮影.png', mimeType:'image/png', buffer:photo});
+  await page.getByAltText('取り込んだ原本のプレビュー').waitFor();
+  assert.equal(analyzed, 0);
   await page.getByLabel('登録ファイル').setInputFiles({ name: '領収書.pdf', mimeType: 'application/pdf', buffer: sample });
+  assert.equal(analyzed, 0);
+  await page.getByRole('button', { name: 'AI解析', exact: true }).click();
+  await page.getByRole('button', { name: 'OK', exact: true }).click();
+  await page.getByText('テスト商店', { exact: true }).waitFor();
+  assert.equal(record, undefined);
+  assert.equal(await page.getByLabel('金額（円）').inputValue(), '');
+  await page.getByRole('button', { name: '候補を反映' }).click();
+  assert.equal(await page.getByLabel('金額（円）').inputValue(), '0');
+  assert.equal(analyzed, 1);
   await page.getByLabel('タイトル', { exact: true }).fill('領収書の見本');
   await page.getByLabel('金額（円）').fill('0');
   await page.getByRole('button', { name: '登録', exact: true }).click();
   await page.getByText('文書を登録しました。').waitFor();
   await page.getByRole('link', { name: '領収書の見本' }).waitFor();
   await page.getByLabel('キーワード').fill('領収書');
-  const searched = page.waitForRequest(req => decodeURI(new URL(req.url()).pathname) === '/core/F文書/一覧');
+  const searched = page.waitForRequest(req => decodeURI(new URL(req.url()).pathname) === '/core/F文書内容/一覧');
   await page.getByRole('button', { name: '検索', exact: true }).click();
   await searched;
   await page.getByRole('link', { name: '領収書の見本' }).click();
@@ -120,7 +168,7 @@ try {
   await page.getByRole('link', { name: 'F印刷へ' }).click();
   await page.getByText(/^印刷済み /).waitFor();
   assert.equal(queued, 0);
-  console.log('F文書: 認証付き原本・手動印刷・F印刷と共通の印刷確認 OK');
+  console.log('F文書内容: 認証付き原本・手動印刷・F印刷と共通の印刷確認 OK');
 } finally {
   await browser.close();
 }

@@ -11,7 +11,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH,
 const admin = { 利用者ID: 'owner', 利用者名: '検証利用者', 権限ID: '1' };
 const doc = { 文書ID: 'a'.repeat(32), タイトル: '売上テスト', 文書日付: '2026-12-10',
   分類: '売上伝票', 有効: true, ファイル名: '売上テスト.pdf' };
-const stamp = Object.fromEntries(['F文書','F発行','F印刷'].map(key => [key, { 件数: 1, 最終更新日時: 'a' }]));
+const stamp = Object.fromEntries(['F文書内容','F発行','F印刷'].map(key => [key, { 件数: 1, 最終更新日時: 'a' }]));
 const state = { F発行: '稼働中', F印刷: '停止中' };
 let requests = [], submitted, printerOffline = false;
 try {
@@ -26,7 +26,7 @@ try {
     let data = {};
     if (path.endsWith('/現在利用者')) data = admin;
     if (path.endsWith('/トークン更新')) data = { access_token: 'synthetic-check' };
-    const [, kind, action] = path.match(/^\/core\/(F文書|F発行|F印刷)\/(.+)$/) || [];
+    const [, kind, action] = path.match(/^\/core\/(F文書内容|F発行|F印刷)\/(.+)$/) || [];
     if (kind) {
       requests.push(path);
       if (action === '一覧') data = { items: [doc], total: 1, limit: 30, ページ: 1, 更新情報: stamp[kind] };
@@ -37,7 +37,7 @@ try {
         if (printerOffline) return route.fulfill({ status: 503, json: { detail: 'プリンター取得停止中' } });
         data = ['複合機', '帳票専用'];
       }
-      if (kind === 'F文書' && action === 'ファイル') {
+      if (kind === 'F文書内容' && action === 'ファイル') {
         assert.equal(route.request().postDataJSON().文書ID, doc.文書ID);
         assert.equal(route.request().headers().authorization, 'Bearer synthetic-check');
         return route.fulfill({ contentType: 'application/octet-stream', body: '%PDF-1.7\nfixture\n%%EOF\n' });
@@ -54,11 +54,11 @@ try {
   });
   const menu = () => page.getByRole('region', { name: 'Fファイリング' });
   const waitFor = path => page.waitForResponse(r => decodeURI(new URL(r.url()).pathname) === path);
-  for (const name of ['F文書', 'F発行', 'F印刷']) {
+  for (const name of ['F文書内容', 'F発行', 'F印刷']) {
     await page.goto(origin + '/C管理');
     await menu().getByRole('link', { name: new RegExp(name) }).click();
-    const list = '/core/' + name + '/' + (name === 'F文書' ? '一覧' : '処理一覧');
-    if (name === 'F文書') await page.getByRole('link', {name: doc.タイトル}).waitFor();
+    const list = '/core/' + name + '/' + (name === 'F文書内容' ? '一覧' : '処理一覧');
+    if (name === 'F文書内容') await page.getByRole('link', {name: doc.タイトル}).waitFor();
     else await page.getByText('依頼はありません。').waitFor();
     const n = requests.filter(x => x === list).length;
     const checked = waitFor('/core/' + name + '/更新確認');
@@ -68,7 +68,7 @@ try {
     const refreshed = waitFor(list);
     await page.clock.fastForward(15001); await refreshed;
     assert.equal(requests.filter(x => x === list).length, n + 1);
-    if (name !== 'F文書') {
+    if (name !== 'F文書内容') {
       if (name === 'F印刷') {
         assert.equal(await page.getByRole('button', { name: '開始', exact: true }).isDisabled(), true);
         await page.getByLabel('プリンター', { exact: true }).selectOption('帳票専用');
@@ -110,7 +110,7 @@ try {
   await page.getByRole('button', { name: 'ブラウザーで印刷' }).click();
   await page.waitForFunction(() => document.body.dataset.manualPdf === 'application/pdf %PDF-');
   assert.equal(requests.filter(x => x === '/core/F印刷/登録').length, before);
-  console.log('F文書／F発行／F印刷：更新確認、開始・停止、印刷指定、キューを使わない手動印刷 OK');
+  console.log('F文書内容／F発行／F印刷：更新確認、開始・停止、印刷指定、キューを使わない手動印刷 OK');
 } finally {
   await browser.close();
 }
