@@ -283,7 +283,7 @@ try {
       await quantity.fill('4');
       assert.equal(await price.inputValue(), '250.24');
       await page.getByText('単価を入数単価（250.24円）に変更しました。', { exact: true }).waitFor();
-      assert.equal(await amount.inputValue(), '1000');
+      assert.equal(await amount.inputValue(), '1,000');
       await quantity.fill('3');
       assert.equal(await price.inputValue(), '100.25');
       await selector.selectOption('ITEM0');
@@ -299,8 +299,8 @@ try {
       await detail.getByRole('cell', { name: '1/20', exact: true }).waitFor();
       await quantity.fill('40');
       assert.equal(await converted.inputValue(), '2');
-      assert.equal(await price.inputValue(), '1000.40');
-      assert.equal(await amount.inputValue(), '2000');
+      assert.equal(await price.inputValue(), '1,000.40');
+      assert.equal(await amount.inputValue(), '2,000');
       await quantity.fill('39');
       assert.equal(await converted.inputValue(), '');
       await detail.getByRole('alert').waitFor();

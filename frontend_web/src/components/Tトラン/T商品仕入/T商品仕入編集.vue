@@ -11,6 +11,7 @@
 -->
 
 <script setup lang="ts">
+import { ローカル日付 } from '../../../utils/暦日';
 import { ref, onMounted, reactive, computed, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import apiClient from '../../../api/client';
@@ -431,8 +432,7 @@ const applyQueryParams = async (query: any) => {
     detailData.value = null;
     resetForm();
 
-    const now = new Date();
-    form.仕入日 = now.toISOString().slice(0, 10);
+    form.仕入日 = ローカル日付();
     const queryDate = normalizeQueryValue(query.仕入日);
     const queryProductId = normalizeQueryValue(query.商品ID);
     if (queryDate) {

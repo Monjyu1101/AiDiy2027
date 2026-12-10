@@ -15,6 +15,7 @@ import { ref, onMounted, reactive, computed, watch, nextTick } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import apiClient from '../../../api/client';
 import { qConfirm, qMessage } from '../../../utils/qAlert';
+import { ローカル日付 } from '../../../utils/暦日';
 import { saveReturnMessage } from '../../../utils/listSessionState';
 
 type 棚卸明細Form = {
@@ -308,8 +309,7 @@ const applyQueryParams = async (query: any) => {
     detailData.value = null;
     resetForm();
 
-    const now = new Date();
-    form.棚卸日 = now.toISOString().slice(0, 10);
+    form.棚卸日 = ローカル日付();
     const queryDate = normalizeQueryValue(query.棚卸日);
     const queryProductId = normalizeQueryValue(query.商品ID);
     if (queryDate) {

@@ -387,12 +387,12 @@ test('empty Live without configuration stays empty and Code keeps its fixed prov
  }finally{await rm(directory,{recursive:true,force:true});}
 });
 
-test('configured fallback candidates strip effort and keep OAuth independent from API',async()=>{
+test('configured Chat fallback strips effort and keeps the selected OAuth route',async()=>{
  const directory=await mkdtemp(path.join(os.tmpdir(),'diag-effort-fallback-'));
  try {
-  await writeModelsInfo([],{}, {directory,installedClis:{},configReader:()=>JSON.stringify({CHAT_AI_NAME:'openai_oauth',CHAT_OPENAI_OAUTH_MODEL:'oauth-model,high',CHAT_OPENAI_MODEL:'api-model,low'})});
+  await writeModelsInfo([],{}, {directory,installedClis:{},configReader:()=>JSON.stringify({CHAT_AI_NAME:'openai_oauth',CHAT_OPENAI_MODEL:'configured-model,low'})});
   const info=JSON.parse(await readFile(path.join(directory,'chat_models_info.json'),'utf8'));
-  assert.deepEqual(info.openai_oauth.models,{'oauth-model':'仮設定（未検証） - oauth-model'});
+  assert.deepEqual(info.openai_oauth.models,{'configured-model':'仮設定（未検証） - configured-model'});
  }finally{await rm(directory,{recursive:true,force:true});}
 });
 

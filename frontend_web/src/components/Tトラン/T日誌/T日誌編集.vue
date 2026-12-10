@@ -3,7 +3,7 @@ COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
 Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE for full terms.
 -->
 <script setup lang="ts">
-import { ローカル日付 } from '../../../utils/暦日';
+import { 日付値, ローカル日付 } from '../../../utils/暦日';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '../../../stores/auth';
@@ -209,7 +209,7 @@ async function 読み込み() {
   候補エラー.value = '';
   更新版.value = '';
   const query = route.query.日誌日付;
-  const 対象日付 = typeof query === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(query) ? query : '';
+  const 対象日付 = 日付値(query);
   日誌日付.value = 対象日付 || ローカル日付();
   if (!編集.value) {
     記録.value = [記録を作る()];

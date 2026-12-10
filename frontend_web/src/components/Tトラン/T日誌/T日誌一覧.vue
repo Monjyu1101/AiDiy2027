@@ -56,7 +56,8 @@ const 件数表示 = new Intl.NumberFormat('ja-JP');
 const 利用者表示 = (id: string, name: string) => `${id} : ${name}`;
 const 作業時間表示 = (時間: number | null) => 時間 === null ? '未入力' : 時間.toFixed(2);
 const ファイル数表示 = (数: number | null) => 数 === null ? '未入力' : 件数表示.format(数);
-const 新規日付 = computed(() => 同一日.value ? 開始日付.value : ローカル日付());
+// 期間検索からの新規は、編集を開く時点のローカル日付を使う。
+const 新規日付 = computed(() => 同一日.value ? 開始日付.value : undefined);
 const columns = [
   { key: '日誌日付', label: '日誌日付', align: 'center', width: '128px' },
   { key: '利用者ID', label: '利用者', width: 'var(--user-column-width)' },
@@ -100,7 +101,7 @@ const { URLメニュー, URL戻り先, 現在URL戻り先, saveListSession, rese
 const メニュー = computed(() => 画面遷移先(router, URLメニュー.value) || '/Tトラン');
 const 戻り先 = computed(() => 画面遷移先(router, URL戻り先.value));
 
-function 編集先(モード: '新規' | '編集', 日誌日付: string, 利用者ID?: string) {
+function 編集先(モード: '新規' | '編集', 日誌日付?: string, 利用者ID?: string) {
   return {
     name: 'T日誌編集',
     query: { モード, 日誌日付, 利用者ID, URLメニュー: メニュー.value, URL戻り先: 現在URL戻り先.value },

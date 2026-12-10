@@ -387,8 +387,9 @@ async function writeMergedModelsInfo(directory, installedClis, providers, result
     let nonempty = Object.fromEntries(Object.entries(info).filter(([, entry]) => Object.keys(entry.models).length));
     if (group === 'chat' && Object.keys(nonempty).every(key => key === 'local_chat' || key === 'gemini_agy')) {
       const [, config] = await readConfig(options.configReader);
+      // Chat の設定画面と Core は API / OAuth でモデル設定だけを共用する。
       const modelKeys = {gemini_chat:'CHAT_GEMINI_MODEL', freeai_chat:'CHAT_FREEAI_MODEL',
-        openai_chat:'CHAT_OPENAI_MODEL', openai_oauth:'CHAT_OPENAI_OAUTH_MODEL', openrt_chat:'CHAT_OPENRT_MODEL', openrt_free:'CHAT_OPENRT_FREE_MODEL',
+        openai_chat:'CHAT_OPENAI_MODEL', openai_oauth:'CHAT_OPENAI_MODEL', openrt_chat:'CHAT_OPENRT_MODEL', openrt_free:'CHAT_OPENRT_FREE_MODEL',
         ollama_chat:'CHAT_OLLAMA_MODEL', local_chat:'CHAT_LOCAL_MODEL'};
       const provider = typeof config.CHAT_AI_NAME === 'string' ? config.CHAT_AI_NAME.trim() : '';
       const value = Object.hasOwn(modelKeys, provider) ? config[modelKeys[provider]] : null;

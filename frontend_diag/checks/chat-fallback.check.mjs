@@ -53,9 +53,9 @@ test('missing, empty, malformed or unsupported config leaves existing Chat untou
     for(const chat of [{},{local_chat:local}]) await scenario(chat,config,result=>assert.deepEqual(result,chat));
   }
 });
-test('OAuth reads its own model setting, not the API-key model setting', async()=>{
-  const config={CHAT_AI_NAME:' openai_oauth ',CHAT_OPENAI_MODEL:' api-model '};
-  await scenario({}, config, result=>assert.deepEqual(result,{}));
-  await scenario({}, {...config,CHAT_OPENAI_OAUTH_MODEL:' model-id '}, result=>
-    assert.deepEqual(result,{openai_oauth:{models:{'model-id':'仮設定（未検証） - model-id'}}}));
+test('OpenAI Chat uses the shared model setting for either selected auth route', async()=>{
+  for (const provider of ['openai_chat','openai_oauth']) {
+    await scenario({}, {CHAT_AI_NAME:` ${provider} `,CHAT_OPENAI_MODEL:' model-id '}, result=>
+      assert.deepEqual(result,{[provider]:{models:{'model-id':'仮設定（未検証） - model-id'}}}));
+  }
 });
