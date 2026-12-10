@@ -195,9 +195,27 @@ export async function versionInvocation(entry, executable, options = {}) {
   return {executable, args:entry.version_args};
 }
 
+// F印刷（core_filing/devices.py）と同じ順序で、実行せず配置だけ確認する。
+async function probeSumatra(entry, options, result) {
+  const env = options.env || process.env;
+  const override = Object.entries(env).find(([name]) => name.toUpperCase() === 'AIDIY_PRINT_SUMATRA')?.[1];
+  const isFile = async file => path.isAbsolute(file) && await stat(file).then(info => info.isFile(), () => false);
+  if (override) {
+    if (!await isFile(override)) return {...result, 状態:'NG', 説明:'AIDIY_PRINT_SUMATRA の指定先を確認してください。実在するファイルの絶対パスが必要です。'};
+    return {...result, 状態:'OK', パス:path.resolve(override), 説明:'F印刷の明示指定先を確認しました。起動・印刷はしていません。'};
+  }
+  const managed = path.join(options.home || os.homedir(), '.aidiy', 'bin', 'SumatraPDF.exe');
+  if (await isFile(managed)) return {...result, 状態:'OK', パス:managed, 説明:'AiDiyの配置先を確認しました。起動・印刷はしていません。'};
+  const executable = await resolveProgram(entry, options);
+  return executable
+    ? {...result, 状態:'OK', パス:executable, 説明:'PATHまたは標準配置先で確認しました。起動・印刷はしていません。'}
+    : {...result, 説明:'Sumatra PDFは見つかりません。F印刷を使う場合はCore / Appsセットアップを実行してください。'};
+}
+
 export async function probe(entry, options = {}) {
   const result = {id:entry.id, 状態:'未検出', パス:null, バージョン:null, 説明:'PATH / 標準配置先に見つかりません。', 確認日時:new Date().toISOString()};
   if (entry.platforms?.length && !entry.platforms.includes(options.platform || process.platform)) return {...result,状態:'未確認',説明:'対象外: この OS では使用しないため確認していません。'};
+  if (entry.id === 'sumatra-pdf') return probeSumatra(entry, options, result);
   if (entry.id === 'agy-exe') {
     try {
       const binaries = await resolveProgramPaths(entry, options);

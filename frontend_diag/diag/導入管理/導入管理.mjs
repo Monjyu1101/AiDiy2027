@@ -347,6 +347,7 @@ export function createInstallManager({entries,probeFn=probe,onResult=()=>({}),en
       if(provider==='rust')return rust.item;
       if(provider==='llvmMingw')return llvmMingw.item;
       if(provider==='codexCompile')return codexCompile.item;
+      if(entry.id==='sumatra-pdf')return {id:entry.id,操作:[],理由:platform==='win32'?'配置・更新はCore / Appsセットアップで行います。':'WindowsのF印刷向けです。'};
       if(provider!=='npm')return {id:entry.id,操作:[],理由:'安全な導入・削除コマンドが登録されていません。'};
       if(!npm)return {id:entry.id,パッケージ:NPM_PACKAGES[entry.id],操作:[],理由:reason};
       try{return await capabilityFn(entry,npm,{env,platform});}catch{return {id:entry.id,操作:[],理由:'導入元を確認できません。'};}

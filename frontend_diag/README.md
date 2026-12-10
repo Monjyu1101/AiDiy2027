@@ -241,7 +241,7 @@ Playwright と Chromium が利用できる検証環境では `node frontend_diag
 
 ## カタログの調査範囲
 
-基準コミット `8adbdb484cafe31e145c4fe362897d2af1077eb1` の Git tree 全 4,950 ファイルから、対象ソース・設定・スクリプト・テンプレート・テスト・manifest/lockfile **3,333 件**を列挙し、全件の全文を静的走査しました。未取得・未読は 0 件。当初は 246 候補から 19 項目を採用し、その後の追加を含めて、現在は 30 項目の各詳細に参照パスと行番号を表示します。コードの実行・インストール試験を行ったという意味ではありません。
+基準コミット `8adbdb484cafe31e145c4fe362897d2af1077eb1` の Git tree 全 4,950 ファイルから、対象ソース・設定・スクリプト・テンプレート・テスト・manifest/lockfile **3,333 件**を列挙し、全件の全文を静的走査しました。未取得・未読は 0 件。当初は 246 候補から 19 項目を採用し、その後の追加を含めて、現在は 31 項目の各詳細に参照パスと行番号を表示します。コードの実行・インストール試験を行ったという意味ではありません。
 
 通常の Markdown ガイド・skill 本文（README/AGENTS を除く）、画像・音声・モデル・Office/PDF、LaTeX 文書資産、ライセンス・非実行テキスト等は対象外です。実行可能な skill スクリプトやコード例は含めます。省略のある Python 教材 3 件は AST 解析できませんでしたが、全文テキストを走査済みです。全リポジトリの全バイトを検証したという主張ではありません。
 
@@ -322,13 +322,13 @@ npm run check
 
 ## インストール確認の表示分類
 
-「導入状況」には次の 30 項目を表示します。
+「導入状況」には次の 31 項目を表示します。
 
 - ベース（7）: Python、uv、Node.js、npm、npx、Git、Electron。
 - 開発環境等（4）: Chrome、VS Code、Rust、llvm-mingw。Chrome は VS Code のすぐ上に表示します。
 - CLI群（10）: Claude Code、OpenAI Codex CLI、GitHub Copilot CLI、Antigravity CLI、agy.exe、Grok Build、Muse Code、OpenCode、Ollama、AiDiy Codex。
 - アプリ（5）: GitHub Desktop、ChatGPT、Claude Desktop、Antigravity IDE、Grok。各行の「確認」で、アプリを起動せずに標準配置や OS のアプリ登録を調べます。
-- その他拡張（4）: ffmpeg、ffprobe、ffplay、OBS Studio。
+- その他拡張（5）: ffmpeg、ffprobe、ffplay、OBS Studio、Sumatra PDF。Sumatra PDFはWindowsのF印刷用で、配置先だけを確認します。導入・更新はCore / Appsセットアップで行います。
 
 この分類は導入状況と導入状況JSONの表示用です。アプリ起動ランチャーの並び順は変更しません。
 
@@ -338,7 +338,7 @@ Python、uv を先頭に表示します。CLI や拡張は利用する機能に�
 
 ### 今回の確認対象からの除外
 
-旧静的調査の抽出結果をもとに、現在は 30 項目を診断します。ベースでは Electron の直前に Git を表示し、PATH 上の実行ファイルとバージョンを確認します。AiDiy 起動コマンド群、Hermes 本体・専用プラグイン・スキル・補助依存、macOS 音声再生（afplay）、GStreamer、Edge、Brave、OS 補助・シェル・開発・導入・配置用の補助ツール（pip 等）は診断カタログに含めません。任意項目を再表示するチェックもありません。
+旧静的調査の抽出結果をもとに、現在は 31 項目を診断します。ベースでは Electron の直前に Git を表示し、PATH 上の実行ファイルとバージョンを確認します。AiDiy 起動コマンド群、Hermes 本体・専用プラグイン・スキル・補助依存、macOS 音声再生（afplay）、GStreamer、Edge、Brave、OS 補助・シェル・開発・導入・配置用の補助ツール（pip 等）は診断カタログに含めません。任意項目を再表示するチェックもありません。
 実際のプログラムや機能を削除する変更ではありません。共通依存は非 Hermes の利用根拠で保持し、Hermes 専用の探索パスも除外します。
 対象ソース・設定 3,333 件の調査履歴・マニフェストは保持します。調査範囲と今回の診断対象は異なり、除外内容は `diag/診断/coverage.json` の catalogSelection に記録しています。
 モデル一覧と外部連携は上部の独立タブです。「設定モデル」と「AIモデル」は Tools 接続中だけ操作できます。

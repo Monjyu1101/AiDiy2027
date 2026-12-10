@@ -168,7 +168,7 @@ test('coverage is pinned to complete selected-source manifest and exact catalog 
  const catalogBytes=lf(await readFile(new URL('../diag/診断/catalog.json',import.meta.url)));
  assert.equal(coverage.complete,true);assert.equal(coverage.sourceTargetFiles,3333);assert.equal(coverage.scannedSourceFiles,3333);
  assert.equal(JSON.parse(manifestBytes).length,3333);assert.equal(createHash('sha256').update(manifestBytes).digest('hex'),coverage.sourceTargetManifestSha256);
- assert.equal(JSON.parse(catalogBytes).length,30);assert.equal(createHash('sha256').update(catalogBytes).digest('hex'),coverage.catalogSha256);
+ assert.equal(JSON.parse(catalogBytes).length,31);assert.equal(createHash('sha256').update(catalogBytes).digest('hex'),coverage.catalogSha256);
  for (const entry of JSON.parse(catalogBytes)) assert.ok(entry.evidence?.length && entry.evidence.every(e=>e.path && Number.isInteger(e.line) && e.line>0));
 });
 
@@ -181,14 +181,14 @@ test('menu classification keeps base minimal and all source evidence',async()=>{
  assert.equal(entries.find(e=>e.id==='ffmpeg').usageTier,'integration');
  assert.equal(entries.find(e=>e.id==='chrome').name,'Chrome');
  assert.equal(entries.find(e=>e.id==='code').name,'VS Code');
- assert.deepEqual(entries.filter(e=>e.menuGroup==='その他拡張').map(e=>e.id),['ffmpeg','ffprobe','ffplay','obs']);
+ assert.deepEqual(entries.filter(e=>e.menuGroup==='その他拡張').map(e=>e.id),['ffmpeg','ffprobe','ffplay','obs','sumatra-pdf']);
  assert.equal(entries.find(e=>e.id==='codex').menuGroup,'CLI群');
  assert.deepEqual(entries.filter(e=>e.menuGroup==='CLI群').map(e=>e.id),['claude','codex','copilot','agy','agy-exe','grok','muse','opencode','ollama','aidiy_codex']);
  assert.deepEqual(entries.filter(e=>e.menuGroup==='開発環境等').map(e=>e.id),['chrome','code','rust','llvm-mingw']);
  // aidiy_codex は起動コマンドではなく、同梱ソースをコンパイルした実行ファイルの有無を診断する例外。
  assert.ok(entries.every(e=>(e.id==='aidiy_codex' || !e.id.startsWith('aidiy_')) && !['hermes','afplay','gst-launch','pwsh','edge','brave'].includes(e.id)));
  for(const entry of entries) assert.ok(entry.sources.every(s=>!s.startsWith('command_hermes/')) && entry.evidence.every(e=>!e.path.startsWith('command_hermes/')));
- assert.equal(entries.filter(e=>e.usageTier==='integration').length,8);
+ assert.equal(entries.filter(e=>e.usageTier==='integration').length,9);
 });
 
 test('version warning, NG command failure and ERR execution failures are distinct',async()=>{
@@ -267,4 +267,31 @@ test('Git for Windows version suffix is retained',async()=>{
  const result=await fixture('console.log("git version 2.52.0.windows.1")');
  assert.equal(result.状態,'OK');
  assert.equal(result.バージョン,'2.52.0.windows.1');
+});
+
+
+test('Sumatra PDF は Windows の F印刷と同じ優先順で配置のみ確認する', async t => {
+ const entry=(await catalog()).find(e=>e.id==='sumatra-pdf');
+ const home=await mkdtemp(path.join(os.tmpdir(),'diag-sumatra-'));
+ t.after(()=>rm(home,{recursive:true,force:true}));
+ const managed=path.join(home,'.aidiy','bin'), custom=path.join(home,'on path');
+ const local=path.join(home,'Local AppData'), install=path.join(local,'Programs','SumatraPDF');
+ for(const folder of [managed,custom,install]) await mkdir(folder,{recursive:true});
+ const options={platform:'win32',home,env:{PATH:custom,LOCALAPPDATA:local},spawnFn:()=>assert.fail('実行してはいけない')};
+ const filename='SumatraPDF.exe';
+ const files=[path.join(managed,filename),path.join(custom,filename),path.join(install,filename)];
+ assert.equal((await probe(entry,{...options,platform:'linux'})).状態,'未確認');
+ assert.equal((await probe(entry,options)).状態,'未検出');
+ for(const file of files) await writeFile(file,'test fixture, not executable');
+ assert.equal((await probe(entry,options)).パス,files[0]);
+ const override=value=>({...options,env:{...options.env,AIDIY_PRINT_SUMATRA:value}});
+ assert.equal((await probe(entry,override(files[2]))).パス,files[2]);
+ assert.equal((await probe(entry,override('relative.exe'))).状態,'NG');
+ assert.equal((await probe(entry,override(path.join(home,'missing.exe')))).状態,'NG');
+ assert.equal((await probe(entry,override(install))).状態,'NG');
+ await rm(files[0]);
+ assert.equal((await probe(entry,options)).パス,files[1]);
+ await rm(files[1]);
+ const result=await probe(entry,options);
+ assert.equal(result.状態,'OK');assert.equal(result.パス,files[2]);assert.equal(result.バージョン,null);
 });

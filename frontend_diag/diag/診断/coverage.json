@@ -123,7 +123,7 @@
     "Remote/container/WSL/Android executable availability is not established by host PATH checks."
   ],
   "scannedSourceFiles": 3333,
-  "catalogEntries": 30,
+  "catalogEntries": 31,
   "completedAt": "2026-10-15T05:01:04.421238+00:00",
   "treeTruncated": false,
   "sourceRefUrl": "https://github.com/monjyu1101/AiDiy2027/tree/8adbdb484cafe31e145c4fe362897d2af1077eb1",
@@ -144,7 +144,7 @@
   "executionReferenceCount": 10439,
   "literalCandidateCount": 321,
   "uniqueSelectedBlobs": 3283,
-  "catalogSha256": "d229ed7eab2d994294d732e94978f9f0298eceb09a49d1daddbc50387931ab93",
+  "catalogSha256": "6e931923da33eaefedc7d3d0536963ba9280bf33f62e24cbc3b2fb00acbf4cb1",
   "shellAudit": {
     "shellBatchDockerfileFiles": 66,
     "makefiles": 1,
