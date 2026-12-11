@@ -14,7 +14,7 @@ const doc = { 文書ID: 'a'.repeat(32), タイトル: '売上テスト', 文書�
 const category = { 文書分類ID: '売上伝票', 文書分類名: '売上伝票', 有効: true, プリンター: null };
 const stamp = Object.fromEntries(['F文書内容','F発行','F印刷'].map(key => [key, { 件数: 1, 最終更新日時: 'a' }]));
 const state = { F発行: '稼働中', F印刷: '停止中' };
-let requests = [], submitted, printerOffline = false, issued = false;
+let requests = [], submitted, printerOffline = false, issued = false, issuedForPrint = false;
 try {
   const page = await browser.newPage();
   await page.clock.install();
@@ -48,10 +48,12 @@ try {
       if (action === '処理一覧') {
         const items = issued && kind === 'F発行' ? [{ ID: 'issued', 文書ID: doc.文書ID, タイトル: doc.タイトル,
           状態: '発行済み', 受付日時: '2026-12-10T12:00:00+09:00', 取引先: '試験先' }] : [];
+        if (kind === 'F印刷' && issuedForPrint && !submitted) items.push({ ID: 'pdf:' + doc.文書ID,
+          文書ID: doc.文書ID, タイトル: doc.タイトル, 状態: '印刷未依頼', 原本行: true, 受付日時: '2026-12-10T12:00:00+09:00' });
         data = { items, total: items.length, スレッド: state[kind], 更新情報: stamp[kind] };
       }
       if (action === '更新確認') data = { ...stamp[kind], スレッド: state[kind] };
-      if (action === 'PDF候補') data = [doc];
+      if (action === 'PDF候補') data = issuedForPrint ? [doc] : [];
       if (action === 'プリンター') {
         if (printerOffline) return route.fulfill({ status: 503, json: { detail: 'プリンター取得停止中' } });
         data = ['複合機', '帳票専用'];
@@ -74,12 +76,57 @@ try {
   const menu = () => page.getByRole('region', { name: 'Fファイリング' });
   const titleButton = name => page.locator('.page-title .header-actions').getByRole('button', { name, exact: true });
   const waitFor = path => page.waitForResponse(r => decodeURI(new URL(r.url()).pathname) === path);
+  async function assertSearchLayout(name) {
+    const search = page.getByRole('form', { name: '検索条件' });
+    await search.waitFor();
+    for (const width of [1920, 768, 640, 360]) {
+      await page.setViewportSize({ width, height: 900 });
+      const dims = await search.evaluate(node => {
+        const rect = element => {
+          const r = element.getBoundingClientRect();
+          return { x: r.x, right: r.right, top: r.top, bottom: r.bottom, height: r.height };
+        };
+        return { outer: rect(node), overflow: node.scrollWidth > node.clientWidth + 1,
+          rows: Array.from(node.querySelectorAll('.detail-row'), row => ({
+            label: rect(row.querySelector('.detail-label')), value: rect(row.querySelector('.detail-value')),
+            inputs: Array.from(row.querySelectorAll('.detail-input'), rect),
+          })),
+          submit: rect(node.querySelector('.filing-search-submit')),
+          fresh: node.querySelector('.filing-new') ? rect(node.querySelector('.filing-new')) : null,
+        };
+      });
+      const near = (a, b) => assert.ok(Math.abs(a - b) <= 1, name + ' at ' + width + ': ' + a + ' / ' + b);
+      assert.equal(dims.overflow, false, name + ' at ' + width);
+      near(dims.outer.x, dims.rows[0]?.label.x ?? dims.submit.x);
+      for (const row of dims.rows) {
+        near(row.label.top, row.value.top);
+        near(row.label.bottom, row.value.bottom);
+        near(row.label.right, row.value.x);
+        near(row.value.x, dims.rows[0].value.x);
+        near(row.value.right, dims.rows[0].value.right);
+        for (const input of row.inputs) {
+          near(input.height, 28);
+          assert.ok(input.x >= row.value.x && input.right <= row.value.right);
+        }
+      }
+      if (dims.rows.length && width > 760) near(dims.submit.bottom, dims.rows.at(-1).value.bottom);
+      else near(dims.submit.x, dims.outer.x);
+      if (dims.fresh) near(dims.fresh.right, dims.outer.right);
+      if (name === 'F文書内容') {
+        const dates = dims.rows[1].inputs;
+        if (width <= 390) near(dates[0].x, dates[1].x);
+        else near(dates[0].top, dates[1].top);
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+  }
   for (const name of ['F文書内容', 'F発行', 'F印刷']) {
     await page.goto(origin + '/C管理');
     await menu().getByRole('link', { name: new RegExp(name) }).click();
     const list = '/core/' + name + '/' + (name === 'F文書内容' ? '一覧' : '処理一覧');
     if (name === 'F文書内容') await page.getByRole('link', {name: doc.タイトル}).waitFor();
     else await page.getByText('依頼はありません。').waitFor();
+    await assertSearchLayout(name);
     const table = page.locator('.filing-list');
     assert.equal(await table.locator('thead th').first().evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(55, 71, 79)');
     assert.equal(await table.locator('.table-footer .pager').count(), 1);
@@ -129,7 +176,16 @@ try {
       await page.getByText('処理スレッド：停止中').waitFor();
     }
   }
-  await page.getByLabel('原本PDF').selectOption(doc.文書ID);
+  assert.equal(await page.getByRole('option', { name: doc.タイトル, exact: true }).count(), 0);
+  issuedForPrint = true;
+  stamp.F印刷 = { 件数: 1, 最終更新日時: 'new-pdf' };
+  await page.clock.fastForward(15001);
+  const unqueued = page.locator('.filing-list tbody tr').filter({ hasText: '印刷未依頼' });
+  await unqueued.getByText(doc.タイトル, { exact: true }).waitFor();
+  await page.getByRole('option', { name: doc.タイトル, exact: true }).waitFor({ state: 'attached' });
+  assert.equal(submitted, undefined, '発行済みPDFの表示だけでは印刷依頼を登録しない');
+  await unqueued.getByRole('button', { name: '原本を選択' }).click();
+  await page.waitForFunction(id => document.querySelector('select[aria-label="原本PDF"]').value === id, doc.文書ID);
   await page.getByLabel('プリンター', { exact: true }).selectOption('帳票専用');
   await page.getByRole('spinbutton', { name: '部数' }).fill('2');
   await page.getByRole('button', { name: '印刷依頼', exact: true }).click();
@@ -141,6 +197,7 @@ try {
   assert.equal(submitted.文書ID, doc.文書ID);
   await page.goto(origin + '/C管理');
   await menu().getByRole('link', { name: /F文書分類/ }).click();
+  await assertSearchLayout('F文書分類');
   const master = page.locator('.filing-list');
   assert.equal(await master.locator('thead th').first().evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(55, 71, 79)');
   const categoryFilter = master.getByRole('textbox', { name: '文書分類名フィルタ' });

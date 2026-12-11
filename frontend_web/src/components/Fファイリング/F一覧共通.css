@@ -1,18 +1,43 @@
 /* COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
    Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE. */
-.filing-list-toolbar { justify-content: space-between; align-items: flex-start; gap: 12px; }
-.filing-toolbar-left { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 10px; min-width: 0; }
-.filing-search-panel { width: 520px; max-width: 100%; }
+.filing-list-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 546px) max-content minmax(max-content, 1fr);
+  align-items: end;
+  gap: 8px 10px;
+}
+.filing-list-toolbar--options-only { grid-template-columns: max-content minmax(0, 1fr); }
+.filing-list-toolbar .filing-search-submit { justify-self: start; white-space: nowrap; }
+.filing-list-toolbar .filing-new { align-self: start; justify-self: end; white-space: nowrap; }
+.filing-search-panel { min-width: 0; }
+.filing-search-panel .detail-row { width: 100%; }
 .filing-search-panel .detail-row + .detail-row { margin-top: -1px; }
-.filing-search-panel .detail-input:not([type="date"]) { width: 100%; }
-.filing-search-panel .detail-value { gap: 8px; }
-.filing-search-panel input[type="date"] { min-width: 0; width: 160px; text-align: center; }
-.filing-search-panel .date-separator { color: #666; font-weight: 600; }
+.filing-search-panel .detail-label { text-align: right; }
+.filing-search-panel .detail-input {
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 14px;
+}
+.filing-search-panel .date-range {
+  display: grid;
+  grid-template-columns: minmax(0, 160px) auto minmax(0, 160px);
+  align-items: center;
+  gap: 8px;
+}
+.filing-search-panel .date-range input { text-align: center; }
+.filing-search-panel .date-separator { color: #666; font-weight: 600; text-align: center; }
 .filing-note { margin: 0 0 8px; }
-@media (max-width: 560px) {
-  .filing-search-panel .detail-label { width: 96px; padding-inline: 6px; }
-  .filing-search-panel .detail-value { flex-wrap: wrap; padding-inline: 6px; }
-  .filing-search-panel input[type="date"] { flex: 1; width: auto; }
+
+@media (max-width: 760px) {
+  .filing-list-toolbar { grid-template-columns: max-content minmax(0, 1fr); }
+  .filing-search-panel { grid-column: 1 / -1; width: min(100%, 546px); }
+  .filing-search-panel .detail-label { width: 104px; padding-inline: 8px; }
+  .filing-search-panel .detail-value { padding-inline: 8px; }
+}
+@media (max-width: 390px) {
+  .filing-search-panel .date-range { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 }
 .filing-toolbar-fields, .filing-cell-actions {
   display: flex;
@@ -22,7 +47,6 @@
 }
 .filing-toolbar-fields { min-width: 0; }
 .filing-toolbar-fields label { display: inline-flex; align-items: center; gap: 6px; }
-.filing-new { margin-inline-start: auto; }
 .filing-record-link { color: #2563eb; font-weight: 600; text-decoration: none; }
 .filing-record-link:hover { text-decoration: underline; }
 .filing-list { min-height: 180px; }

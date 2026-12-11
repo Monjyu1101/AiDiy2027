@@ -73,7 +73,7 @@ def 取得(req: 分類キー, db: DB, user: 所有ID):
     row = db.get(F文書分類, req.文書分類ID)
     if not row:
         raise HTTPException(404, "文書分類が見つかりません。")
-    return ok(visible(row))
+    return ok({**visible(row), "更新日時": row.更新日時})
 
 
 def 名確認(db, name, key=None):

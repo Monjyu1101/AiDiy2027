@@ -4,7 +4,7 @@ import axios from 'axios';
 import apiClient from '../../../api/client';
 import { qConfirm } from '../../../utils/qAlert';
 
-export type 文書分類 = { 文書分類ID: string; 文書分類名: string; 有効: boolean; プリンター: string | null };
+export type 文書分類 = { 文書分類ID: string; 文書分類名: string; 有効: boolean; プリンター: string | null; 更新日時?: string };
 export async function 文書分類操作<T>(操作: '一覧' | '取得' | '登録' | '変更', body: object, signal?: AbortSignal) {
   const { data } = await apiClient.post<{ status: string; message: string; data: T }>(
     '/core/F文書分類/' + 操作, body, { signal });

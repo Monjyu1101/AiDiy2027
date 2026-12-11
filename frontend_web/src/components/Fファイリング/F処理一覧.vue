@@ -17,14 +17,14 @@ import { ブラウザーでPDFを開く, 印刷済を記録, プリンター候�
 import type { 文書, 更新情報 } from './F文書内容/文書API';
 
 type Job = { ID: string; 文書ID: string; タイトル: string; 状態: string; エラー: string; 受付日時: string;
-  取引先?: string; 伝票ID?: string; プリンター?: string; 部数?: number; OSジョブID?: string; 無効?: boolean; 印刷確認日時?: string | null };
+  取引先?: string; 伝票ID?: string; プリンター?: string; 部数?: number | null; 原本行?: boolean; OSジョブID?: string; 無効?: boolean; 印刷確認日時?: string | null };
 type Pdf = Pick<文書, '文書ID' | 'タイトル' | '印刷確認日時' | '分類プリンター'>;
 
 const props = defineProps<{ 種別: 'F発行' | 'F印刷' }>();
 const route = useRoute(), auth = useAuthStore();
 const 印刷 = computed(() => props.種別 === 'F印刷');
 const columns = computed<Column[]>(() => [
-  { key: '受付日時', label: '受付日時', sortable: false },
+  { key: '受付日時', label: 印刷.value ? '受付・発行日時' : '受付日時', sortable: false },
   { key: 'タイトル', label: '文書', sortable: false },
   { key: '送信情報', label: 印刷.value ? 'プリンター・部数' : '取引先', sortable: false },
   { key: '状態', label: '状態', sortable: false },
@@ -40,7 +40,7 @@ const 列 = F列フィルタ(columns.value.filter(c => c.key !== "操作").map(c
   適用列 = 列.snapshot(); ページ変更(1);
 });
 let 適用列: Record<string, string> = {};
-const 状態候補 = computed(() => ['待機', '処理中', 印刷.value ? 'スプーラー受付済み' : '発行済み', '要確認', '失敗']);
+const 状態候補 = computed(() => ['待機', '処理中', ...(印刷.value ? ['印刷未依頼', '印刷済み', 'スプーラー受付済み'] : ['発行済み']), '要確認', '失敗']);
 const ページ = ref(1), 全件 = ref(0), 制限前件数 = ref(0), ページ件数 = ref(30), 開始済み = ref(false), 処理中 = ref(false);
 const プリンター一覧 = ref<string[]>([]), 指定 = ref(''), 部数 = ref(1), 文書ID = ref('');
 const プリンター案内 = ref('');
@@ -66,6 +66,7 @@ let timer: number | undefined;
 let revision = 0;
 let listBusy = false, checking = false;
 let 更新印: 更新情報 | undefined;
+let pdfRevision = 0, 原本再取得 = true;
 const printerKey = computed(() => 'F印刷_プリンター:' + (auth.user?.利用者ID || ''));
 
 
@@ -105,6 +106,7 @@ function 再検索() {
   適用条件 = { ...条件 };
   適用列 = 列.snapshot();
   ページ変更(1);
+  if (印刷.value) void 原本候補更新();
 }
 
 async function 確認() {
@@ -115,51 +117,62 @@ async function 確認() {
     const stamp = await call<更新情報 & { スレッド: string; 処理プリンター?: string | null; 待機理由?: string }>('更新確認', {}, type);
     if (v === revision && !life.signal.aborted) {
       状態.value = stamp.スレッド; 運転先.value = stamp.処理プリンター ?? null; 待機理由.value = stamp.待機理由 ?? '';
-      if (変更あり(更新印, stamp)) {
-        await 更新(true);
-        const selected = 文書ID.value;
-        if (印刷.value && selected && v === revision && !life.signal.aborted) {
-          const doc = await 文書操作<文書>('取得', { 文書ID: selected }, life.signal);
-          const current = PDF一覧.value.find(row => row.文書ID === doc.文書ID);
-          if (current) { current.印刷確認日時 = doc.印刷確認日時; current.分類プリンター = doc.分類プリンター; }
-        }
-      }
+      const changed = 変更あり(更新印, stamp);
+      if (changed) await 更新(true);
+      if (印刷.value && (changed || 原本再取得) && v === revision && !life.signal.aborted) await 原本候補更新();
     }
   } catch { /* 一覧を残し、次の周期で確認 */ }
   finally { checking = false; }
 }
 
-async function 候補更新() {
+async function 原本候補更新(指定ID?: string, 案内 = false) {
+  const v = ++pdfRevision, initialKey = 文書ID.value;
   try {
-    const [printerResult, pdfResult] = await Promise.allSettled([
-      プリンター候補(life.signal), call<Pdf[]>('PDF候補', {}, 'F印刷'),
-    ]);
-    if (!印刷.value || life.signal.aborted) return;
-    const printers = printerResult.status === 'fulfilled' ? printerResult.value : [];
-    プリンター案内.value = printerResult.status === 'rejected'
-      ? 文書エラー(printerResult.reason, 'Coreホストのプリンターを取得できません。') : '';
-    プリンター一覧.value = printers;
-    if (指定.value && !printers.includes(指定.value)) 指定.value = '';
-    else if (!指定.value) {
+    const docs = await call<Pdf[]>('PDF候補', {}, 'F印刷');
+    if (v !== pdfRevision || life.signal.aborted) return;
+    const key = 指定ID || 文書ID.value;
+    if (key && /^[0-9a-f]{32}$/.test(key) && !docs.some(row => row.文書ID === key)) {
       try {
-        const saved = localStorage.getItem(printerKey.value);
-        if (saved && printers.includes(saved)) 指定.value = saved;
-      } catch { /* 設定保存不可でも選択は可能 */ }
-    }
-    if (pdfResult.status === 'rejected') throw pdfResult.reason;
-    const docs = pdfResult.value;
-    const key = route.query.文書ID || 文書ID.value;
-    if (typeof key === 'string' && /^[0-9a-f]{32}$/.test(key)) {
-      if (!docs.some(row => row.文書ID === key)) {
         const row = await 文書操作<文書>('取得', { 文書ID: key }, life.signal);
         if (row.有効 && /\.pdf$/i.test(row.ファイル名)) docs.unshift(row);
+      } catch (e) {
+        if ((e as { response?: { status?: number } })?.response?.status !== 404) throw e;
       }
-      if (docs.some(row => row.文書ID === key)) 文書ID.value = key;
     }
+    if (v !== pdfRevision || life.signal.aborted) return;
     PDF一覧.value = docs;
+    if (指定ID || 文書ID.value === initialKey) 文書ID.value = docs.some(row => row.文書ID === key) ? key : '';
+    原本再取得 = false;
   } catch (e) {
-    if (!life.signal.aborted) エラー.value = 文書エラー(e, 'PDF候補を取得できません。');
+    if (v === pdfRevision && !life.signal.aborted) {
+      原本再取得 = true;
+      if (案内) エラー.value = 文書エラー(e, 'PDF候補を取得できません。');
+    }
   }
+}
+
+async function 候補更新() {
+  const key = route.query.文書ID;
+  await Promise.all([
+    原本候補更新(typeof key === 'string' ? key : undefined, true),
+    プリンター候補(life.signal).then(printers => {
+      if (life.signal.aborted) return;
+      プリンター案内.value = '';
+      プリンター一覧.value = printers;
+      if (指定.value && !printers.includes(指定.value)) 指定.value = '';
+      else if (!指定.value) {
+        try {
+          const saved = localStorage.getItem(printerKey.value);
+          if (saved && printers.includes(saved)) 指定.value = saved;
+        } catch { /* 設定保存不可でも選択は可能 */ }
+      }
+    }).catch(e => {
+      if (life.signal.aborted) return;
+      プリンター一覧.value = [];
+      指定.value = '';
+      プリンター案内.value = 文書エラー(e, 'Coreホストのプリンターを取得できません。');
+    }),
+  ]);
 }
 
 async function 操作(fn: () => Promise<void>) {
@@ -189,9 +202,9 @@ function PDF取得(id: string) {
     await 文書ダウンロード(doc, life.signal);
   });
 }
-function 手動印刷() {
+function 手動印刷(id = 文書ID.value) {
   return 操作(async () => {
-    if (文書ID.value && await ブラウザーでPDFを開く(文書ID.value, life.signal)) {
+    if (id && await ブラウザーでPDFを開く(id, life.signal)) {
       通知.value = '別タブのPDFから印刷し、完了後に「印刷済みを記録」を押してください。';
     }
   });
@@ -206,6 +219,7 @@ function 印刷確認(row: Pick<文書, '文書ID' | 'タイトル'>) {
       if (job.文書ID === data.文書ID) job.印刷確認日時 = data.印刷確認日時;
     }
     通知.value = '印刷済みを記録しました。';
+    await 更新();
   });
 }
 
@@ -265,7 +279,7 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); life.abor
       </select></label>
       <label class="filing-search-field"><span class="filing-search-label">部数</span> <input v-model.number="部数" class="detail-input copies" type="number" min="1" max="20" step="1" :disabled="処理中" required></label>
       <button type="submit" class="btn btn-primary" :disabled="処理中 || !文書ID || !印刷先 || !!選択原本?.印刷確認日時">印刷依頼</button>
-      <button type="button" class="btn btn-secondary" :disabled="処理中 || !文書ID" @click="手動印刷">ブラウザーで印刷</button>
+      <button type="button" class="btn btn-secondary" :disabled="処理中 || !文書ID" @click="手動印刷()">ブラウザーで印刷</button>
       <template v-if="選択原本">
         <span v-if="印刷先">自動印刷先：{{ 印刷先 }}（{{ 選択原本.分類プリンター ? '文書分類' : '既定' }}）</span>
         <span v-if="選択原本.印刷確認日時">印刷済み {{ 表示日時(選択原本.印刷確認日時) }}</span>
@@ -277,21 +291,19 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); life.abor
       <span v-else-if="!プリンター一覧.length">Coreホストのプリンター候補がありません。</span>
     </form>
     <p v-else class="filing-note">T商品売上の編集画面から保存済み伝票をPDF発行できます。</p>
-    <form class="toolbar filing-list-toolbar" @submit.prevent="再検索">
-      <div class="filing-toolbar-left">
-        <div class="filing-search-panel">
-          <label class="detail-row"><span class="detail-label">状態</span>
-            <span class="detail-value"><select aria-label="状態" v-model="条件.状態" class="detail-input">
-              <option value="">すべて</option><option v-for="status in 状態候補" :key="status">{{ status }}</option>
-            </select></span>
-          </label>
-          <label class="detail-row"><span class="detail-label">キーワード</span>
-            <span class="detail-value"><input aria-label="キーワード" v-model="条件.キーワード" class="detail-input" maxlength="160"
-              :placeholder="印刷 ? '文書名・プリンター' : '文書名・伝票番号・取引先'"></span>
-          </label>
-        </div>
-        <button class="btn btn-primary">再検索</button>
+    <form class="toolbar filing-list-toolbar" aria-label="検索条件" @submit.prevent="再検索">
+      <div class="filing-search-panel">
+        <label class="detail-row"><span class="detail-label">状態</span>
+          <span class="detail-value"><select aria-label="状態" v-model="条件.状態" class="detail-input">
+            <option value="">すべて</option><option v-for="status in 状態候補" :key="status">{{ status }}</option>
+          </select></span>
+        </label>
+        <label class="detail-row"><span class="detail-label">キーワード</span>
+          <span class="detail-value"><input aria-label="キーワード" v-model="条件.キーワード" class="detail-input" maxlength="160"
+            :placeholder="印刷 ? '文書名・プリンター' : '文書名・伝票番号・取引先'"></span>
+        </label>
       </div>
+      <button type="submit" class="btn btn-primary filing-search-submit">再検索</button>
     </form>
     <F一覧オプション v-model:limit="条件.件数制限" v-model:inactive="条件.無効も表示"
       inactive-hint="無効になった原本の依頼も表示します。処理状態は変更しません。" @change="再検索" />
@@ -308,11 +320,15 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); life.abor
         </template>
       <template #cell="{ row, column, value }">
         <span v-if="column.key === '受付日時'">{{ 表示日時(value) }}</span>
-        <span v-else-if="column.key === '送信情報'">{{ 印刷 ? row.プリンター + ' / ' + row.部数 + ' 部' : row.取引先 }}</span>
-        <span v-else-if="column.key === '状態'">{{ value }}<small v-if="row.無効"> / 原本: 無効</small><small v-if="印刷 && row.印刷確認日時"> / 文書: 印刷済み</small></span>
+        <span v-else-if="column.key === '送信情報'">{{ 印刷 ? (row.原本行 ? (row.プリンター || '未指定') : row.プリンター + ' / ' + row.部数 + ' 部') : row.取引先 }}</span>
+        <span v-else-if="column.key === '状態'">{{ value }}<small v-if="row.無効"> / 原本: 無効</small><small v-if="印刷 && !row.原本行 && row.印刷確認日時"> / 文書: 印刷済み</small></span>
         <span v-else-if="column.key === '処理結果'">{{ row.エラー || row.OSジョブID || '' }}</span>
         <div v-else-if="column.key === '操作'" class="filing-cell-actions">
-          <template v-if="!row.無効 && row.状態 === '発行済み'">
+          <template v-if="印刷 && row.原本行 && !row.無効">
+            <button v-if="!row.印刷確認日時" type="button" class="btn btn-secondary" :disabled="処理中" @click="操作(() => 原本候補更新(row.文書ID, true))">原本を選択</button>
+            <button type="button" class="btn btn-secondary" :disabled="処理中" @click="手動印刷(row.文書ID)">ブラウザーで印刷</button>
+          </template>
+          <template v-else-if="!row.無効 && row.状態 === '発行済み'">
             <button type="button" class="btn btn-secondary" :disabled="処理中" @click="PDF取得(row.文書ID)">PDF</button>
             <RouterLink class="btn btn-secondary" :to="子画面('F印刷一覧', { 文書ID: row.文書ID })" @click="saveListSession">印刷へ</RouterLink>
           </template>

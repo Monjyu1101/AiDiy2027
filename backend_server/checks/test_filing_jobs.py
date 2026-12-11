@@ -93,6 +93,35 @@ class FilingJobsTest(unittest.TestCase):
             self.assertEqual(documents.原本パス(doc.相対パス).read_bytes(), PDF)
         self.assertEqual(self.post("F発行/処理一覧", actor="other").json()["data"]["total"], 0)
 
+    def test_print_list_shows_issued_pdf_before_any_print_request(self):
+        first = self.enqueue()
+        route = "F印刷/処理一覧"
+        self.assertEqual(self.post(route).json()["data"]["total"], 0)
+        with patch.object(devices, "render", return_value=PDF), patch.object(devices, "spool") as spool:
+            self.issue.process(*self.issue.claim())
+            data = self.post(route, {"状態": "印刷未依頼", "列フィルタ": {"タイトル": SALE["売上伝票ID"]}}).json()["data"]
+            item, = data["items"]
+            self.assertEqual((item["文書ID"], item["状態"], item["原本行"]),
+                             (first["文書ID"], "印刷未依頼", True))
+            self.assertIsNone(item["部数"])
+            self.assertEqual(self.post("F印刷/更新確認").json()["data"]["件数"], 1)
+            self.assertEqual(self.post(route, actor="other").json()["data"]["total"], 0)
+            self.assertIsNone(self.printing.claim())
+            with patch.object(devices, "printers", return_value=["Office"]), patch.object(
+                    devices, "print_command", return_value=["fixture"]):
+                result = self.post("F印刷/登録", {"依頼ID": "a"*32, "文書ID": first["文書ID"],
+                                                 "プリンター": "Office", "部数": 1})
+                self.assertEqual(result.status_code, 200, result.text)
+            item, = self.post(route).json()["data"]["items"]
+            self.assertEqual((item["状態"], item["原本行"]), ("待機", False))
+            with patch.dict(SALE, {"売上備考": "ブラウザー印刷分"}):
+                second = self.pdf()["文書ID"]
+            self.post("F文書内容/印刷確認", {"文書ID": second})
+            item, = self.post(route, {"状態": "印刷済み"}).json()["data"]["items"]
+            self.assertEqual(item["文書ID"], second)
+            self.assertTrue(item["印刷確認日時"])
+            spool.assert_not_called()
+
     def test_queue_filters_do_not_change_job_state(self):
         issued = self.pdf()
         with patch.object(devices, "printers", return_value=["Office"]), patch.object(

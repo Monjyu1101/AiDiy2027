@@ -2,10 +2,11 @@
      Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE. -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '../../../stores/auth';
 import { consumeReturnMessage } from '../../../utils/listSessionState';
 import QTable from '../../_share/qTublerFrame.vue';
+import BooleanMark from '../../_share/qBooleanCheckbox.vue';
 import type { Column } from '../../../types/qTubler';
 import F列フィルタ入力 from '../F列フィルタ入力.vue';
 import { F列フィルタ } from '../F列フィルタ';
@@ -25,8 +26,10 @@ const columns: Column[] = [
   { key: 'ファイル', label: 'ファイル', sortable: false },
   { key: '印刷状況', label: '印刷状況', sortable: false },
 ];
-const route = useRoute(), auth = useAuthStore();
+const route = useRoute(), router = useRouter(), auth = useAuthStore();
 const 条件 = reactive({ 文書分類ID: '', 開始日付: '', 終了日付: '', キーワード: '', 件数制限: true, 無効も表示: false });
+const 表示列 = computed<Column[]>(() => 条件.無効も表示
+  ? [...columns, { key: '有効', label: '有効', width: '60px', align: 'center', sortable: false }] : columns);
 const 列 = F列フィルタ(columns.map(column => column.key), () => void 検索(1, false, false, true));
 let 適用列: Record<string, string> = {};
 const 結果 = ref<一覧結果>({ items: [], total: 0, limit: 30, ページ: 1 });
@@ -118,6 +121,10 @@ async function 確認() {
 function 編集先(id?: string) {
   return 子画面('F文書内容編集', { モード: id ? '編集' : '新規', 文書ID: id });
 }
+function 行を開く(row: 文書) {
+  saveListSession();
+  void router.push(編集先(row.文書ID));
+}
 async function ダウンロード(row: Pick<文書, '文書ID' | 'ファイル名'>) {
   if (ダウンロード中.value) return;
   ダウンロード中.value = row.文書ID; エラー.value = '';
@@ -159,31 +166,29 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); 読込?.a
     <F画面見出し title="【 F文書内容 】ファイリング" :menu="メニュー" :back="戻り先" />
     <div class="content editor-content"><section class="section">
       <p class="filing-note">ログイン中の利用者が登録した文書だけを表示します。</p>
-      <form class="toolbar filing-list-toolbar" @submit.prevent="検索()">
-        <div class="filing-toolbar-left">
-          <div class="filing-search-panel">
-            <label class="detail-row"><span class="detail-label">文書分類</span>
-              <span class="detail-value"><select aria-label="文書分類" v-model="条件.文書分類ID" class="detail-input"><option value="">すべて</option>
-                <option v-for="value in (結果.文書分類候補 ?? [])" :key="value.文書分類ID" :value="value.文書分類ID">{{ value.文書分類名 }}{{ value.有効 ? '' : '（無効）' }}</option>
-              </select></span>
-            </label>
-            <div class="detail-row"><span class="detail-label">日付範囲</span>
-              <span class="detail-value"><input v-model="条件.開始日付" aria-label="開始日" class="detail-input" type="date">
-                <span class="date-separator">〜</span><input v-model="条件.終了日付" aria-label="終了日" class="detail-input" type="date"></span>
-            </div>
-            <label class="detail-row"><span class="detail-label">キーワード</span>
-              <span class="detail-value"><input aria-label="キーワード" v-model="条件.キーワード" class="detail-input" maxlength="160" placeholder="タイトル・ファイル名・取引先・備考・伝票番号"></span>
-            </label>
+      <form class="toolbar filing-list-toolbar" aria-label="検索条件" @submit.prevent="検索()">
+        <div class="filing-search-panel">
+          <label class="detail-row"><span class="detail-label">文書分類</span>
+            <span class="detail-value"><select aria-label="文書分類" v-model="条件.文書分類ID" class="detail-input"><option value="">すべて</option>
+              <option v-for="value in (結果.文書分類候補 ?? [])" :key="value.文書分類ID" :value="value.文書分類ID">{{ value.文書分類名 }}{{ value.有効 ? '' : '（無効）' }}</option>
+            </select></span>
+          </label>
+          <div class="detail-row"><span class="detail-label">日付範囲</span>
+            <span class="detail-value date-range"><input v-model="条件.開始日付" aria-label="開始日" class="detail-input" type="date">
+              <span class="date-separator">〜</span><input v-model="条件.終了日付" aria-label="終了日" class="detail-input" type="date"></span>
           </div>
-          <button class="btn btn-primary" :disabled="読込中">再検索</button>
+          <label class="detail-row"><span class="detail-label">キーワード</span>
+            <span class="detail-value"><input aria-label="キーワード" v-model="条件.キーワード" class="detail-input" maxlength="160" placeholder="タイトル・ファイル名・取引先・備考・伝票番号"></span>
+          </label>
         </div>
+        <button type="submit" class="btn btn-primary filing-search-submit" :disabled="読込中">再検索</button>
         <RouterLink class="btn btn-success filing-new" :to="編集先()" @click="saveListSession">新規登録</RouterLink>
       </form>
       <F一覧オプション v-model:limit="条件.件数制限" v-model:inactive="条件.無効も表示" @change="検索()" />
       <p v-if="通知" role="status">{{ 通知 }}</p><p v-if="エラー" role="alert" class="message-error">{{ エラー }}</p>
-      <QTable class="filing-list" :columns="columns" :rows="結果.items" row-key="文書ID"
+      <QTable class="filing-list" :columns="表示列" :rows="結果.items" row-key="文書ID"
         :current-page="結果.ページ" :total-pages="ページ数" :total-count="結果.total" :total-all="結果.total_all ?? 結果.total" :has-filter="結果.total_all !== undefined && 結果.total !== 結果.total_all"
-        :empty-text="読込中 ? '読み込み中…' : '文書がありません。'" @page="検索($event, false, false)">
+        :empty-text="読込中 ? '読み込み中…' : '文書がありません。'" @page="検索($event, false, false)" @row-dblclick="行を開く">
         <template #filter="{ column }">
           <F列フィルタ入力 v-if="column.key in 列.values" :label="column.label" :value="列.values[column.key]" :options="column.key === '印刷状況' ? ['印刷済み', '印刷未確認'] : undefined"
             @change="列.change(column.key, $event)" />
@@ -191,7 +196,6 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); 読込?.a
         <template #cell="{ row, column, value }">
           <template v-if="column.key === 'タイトル'">
             <RouterLink class="filing-record-link" :to="編集先(row.文書ID)" @click="saveListSession">{{ value }}</RouterLink>
-            <span v-if="!row.有効">（無効）</span>
           </template>
           <span v-else-if="column.key === '金額'">{{ value == null ? '' : fmt.format(value) + '円' }}</span>
           <div v-else-if="column.key === 'ファイル'">
@@ -230,6 +234,7 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); 読込?.a
               <button v-if="row.有効" type="button" class="btn btn-secondary" :disabled="文書操作中" @click="印刷確認({ 文書ID: row.文書ID, タイトル: row.タイトル })">印刷済みを記録</button>
             </template>
           </div>
+          <BooleanMark v-else-if="column.key === '有効'" :checked="Boolean(value)" aria-label="有効状態" />
           <span v-else>{{ value }}</span>
         </template>
       </QTable>

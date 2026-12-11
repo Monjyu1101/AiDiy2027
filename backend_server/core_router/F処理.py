@@ -9,12 +9,12 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import Field
-from sqlalchemy import func, or_, select, text, update
+from sqlalchemy import case, func, literal, or_, select, text, update
 
 import deps
 from core_filing import devices, jobs, listing
 from core_filing.sales import 伝票HTML
-from core_models.F文書内容 import F文書内容, F文書分類
+from core_models.F文書内容 import F文書内容, F文書分類, F文書印刷確認
 from core_router.F文書内容 import DB, 入力, 所有ID, 文書キー, 文書ID型, 所有文書, 原本パス, 印刷確認一覧
 from core_schema.common import ResponseBase
 
@@ -35,7 +35,7 @@ class 一覧条件(入力):
     列フィルタ: listing.ColumnFilters = Field(default_factory=dict)
     件数制限: bool = True
     無効も表示: bool = False
-    状態: Literal["", "待機", "処理中", "発行済み", "スプーラー受付済み", "要確認", "失敗"] = ""
+    状態: Literal["", "待機", "処理中", "発行済み", "印刷未依頼", "印刷済み", "スプーラー受付済み", "要確認", "失敗"] = ""
     キーワード: str = Field(default="", max_length=160)
     ページ: int = Field(default=1, ge=1, le=100_000)
 
@@ -186,12 +186,67 @@ def 印刷登録(req: 印刷入力, db: DB, user: 所有ID):
     return ok(visible(row))
 
 
+def 発行済み未依頼(owner):
+    doc, issued, queued = F文書内容, jobs.F発行, jobs.F印刷
+    # PDF原本の確定と索引登録が済んだ発行分だけ。印刷依頼に変わったら二重表示しない。
+    return (select(doc.文書ID, doc.タイトル, doc.登録日時, doc.更新日時, doc.有効, doc.文書分類ID)
+            .join(issued, issued.文書ID == doc.文書ID)
+            .where(doc.利用者ID == owner, issued.利用者ID == owner, issued.状態 == "発行済み",
+                   doc.相対パス.endswith(".pdf"),
+                   doc.文書ID.not_in(select(queued.文書ID).where(queued.利用者ID == owner))))
+
+
+def 印刷一覧(db, req, user):
+    doc, queued, stamp = F文書内容, jobs.F印刷, F文書印刷確認
+    requests = (
+        select(queued.ID, queued.文書ID, queued.タイトル, queued.状態, queued.エラー, queued.受付日時,
+               queued.更新日時, queued.プリンター, queued.部数, queued.OSジョブID,
+               func.coalesce(doc.有効, True).label("有効"), literal(False).label("原本行"))
+        .outerjoin(doc, (doc.文書ID == queued.文書ID) & (doc.利用者ID == user))
+        .where(queued.利用者ID == user))
+    pdf = 発行済み未依頼(user).subquery()
+    originals = (
+        select(literal("pdf:") + pdf.c.文書ID, pdf.c.文書ID, pdf.c.タイトル,
+               case((stamp.確認日時.is_not(None), "印刷済み"), else_="印刷未依頼"), literal(""),
+               pdf.c.登録日時, pdf.c.更新日時, F文書分類.プリンター, literal(None), literal(None),
+               pdf.c.有効, literal(True))
+        .outerjoin(stamp, stamp.文書ID == pdf.c.文書ID)
+        .outerjoin(F文書分類, F文書分類.文書分類ID == pdf.c.文書分類ID))
+    rows = requests.union_all(originals).subquery()
+    fields = rows.c
+    cond = [] if req.無効も表示 else [fields.有効.is_(True)]
+    if req.状態:
+        cond.append(fields.状態 == req.状態)
+    if keyword := req.キーワード.strip():
+        cond.append(or_(fields.タイトル.icontains(keyword, autoescape=True),
+                        fields.プリンター.icontains(keyword, autoescape=True)))
+    count_query = select(func.count()).select_from(rows)
+    base_total = db.scalar(count_query.where(*cond)) or 0
+    columns = {"受付日時": (fields.受付日時,), "タイトル": (fields.タイトル,), "状態": (fields.状態,),
+               "送信情報": (fields.プリンター, fields.部数), "処理結果": (fields.エラー, fields.OSジョブID)}
+    for key, options in columns.items():
+        if value := req.列フィルタ.get(key):
+            if key == "受付日時":
+                value = value.replace("/", "-")
+            cond.append(or_(*(listing.部分一致(column, value) for column in options)))
+    total = db.scalar(count_query.where(*cond)) if any(req.列フィルタ.values()) else base_total
+    shown, page, offset, size = listing.ページ範囲(total, req.ページ, req.件数制限)
+    items = [dict(item) for item in db.execute(select(rows).where(*cond)
+             .order_by(fields.受付日時.desc(), fields.ID.desc()).offset(offset).limit(size)).mappings()]
+    stamps = 印刷確認一覧(db, [item["文書ID"] for item in items])
+    for item in items:
+        item["無効"] = not item.pop("有効")
+        item["印刷確認日時"] = stamps.get(item["文書ID"])
+    return {"items": items, "total": shown, "total_all": base_total, "ページ": page, "limit": listing.ページ件数}
+
+
 def キュー更新情報(db, model, owner):
     count, changed = db.execute(select(func.count(), func.max(model.更新日時))
                                 .where(model.利用者ID == owner)).one()
     doc_changed = db.scalar(select(func.max(F文書内容.更新日時)).where(F文書内容.利用者ID == owner))
     changed = max(changed or "", doc_changed or "") or None
     if model is jobs.F印刷:
+        count += db.scalar(select(func.count()).select_from(発行済み未依頼(owner).subquery())) or 0
         category_changed = db.scalar(select(func.max(F文書分類.更新日時))
                                      .join(F文書内容, F文書内容.文書分類ID == F文書分類.文書分類ID)
                                      .where(F文書内容.利用者ID == owner))
@@ -212,6 +267,11 @@ def 一覧(queue_kind: 種類, req: 一覧条件, db: DB, user: 所有ID):
     worker = workers[queue_kind]
     model = worker.model
     db.execute(text("BEGIN"))
+    if model is jobs.F印刷:
+        result = 印刷一覧(db, req, user)
+        info = キュー更新情報(db, model, user)
+        db.rollback()
+        return ok({**result, "更新情報": info, **worker.snapshot()})
     # 依頼の状態と原本の有効・無効は別。未発行（原本未作成）も表示対象。
     linked = (F文書内容.文書ID == model.文書ID) & (F文書内容.利用者ID == user)
     cond = [model.利用者ID == user]
@@ -221,14 +281,13 @@ def 一覧(queue_kind: 種類, req: 一覧条件, db: DB, user: 所有ID):
         cond.append(model.状態 == req.状態)
     keyword = req.キーワード.strip()
     if keyword:
-        fields = (model.タイトル, model.伝票ID, model.取引先) if model is jobs.F発行 else (model.タイトル, model.プリンター)
+        fields = (model.タイトル, model.伝票ID, model.取引先)
         cond.append(or_(*(field.icontains(keyword, autoescape=True) for field in fields)))
     info = キュー更新情報(db, model, user)
     count_query = select(func.count()).select_from(model).outerjoin(F文書内容, linked)
     base_total = db.scalar(count_query.where(*cond)) or 0
     fields = {"受付日時": (model.受付日時,), "タイトル": (model.タイトル,), "状態": (model.状態,),
-              "送信情報": (model.プリンター, model.部数) if model is jobs.F印刷 else (model.取引先,),
-              "処理結果": (model.エラー, model.OSジョブID) if model is jobs.F印刷 else (model.エラー,)}
+              "送信情報": (model.取引先,), "処理結果": (model.エラー,)}
     for key, columns in fields.items():
         if value := req.列フィルタ.get(key):
             if key == "受付日時":
@@ -239,10 +298,6 @@ def 一覧(queue_kind: 種類, req: 一覧条件, db: DB, user: 所有ID):
     rows = db.execute(select(model, F文書内容.有効).outerjoin(F文書内容, linked).where(*cond)
                       .order_by(model.受付日時.desc(), model.ID.desc()).offset(offset).limit(size))
     items = [{**visible(row), "無効": active is False} for row, active in rows]
-    if model is jobs.F印刷:
-        stamps = 印刷確認一覧(db, [item["文書ID"] for item in items])
-        for item in items:
-            item["印刷確認日時"] = stamps.get(item["文書ID"])
     db.rollback()
     return ok({"items": items, "total": shown, "total_all": base_total, "ページ": page, "limit": listing.ページ件数, "更新情報": info, **worker.snapshot()})
 

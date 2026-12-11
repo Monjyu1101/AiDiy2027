@@ -1,11 +1,12 @@
 <!-- COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
      Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE. -->
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
 import { saveReturnMessage } from '../../../utils/listSessionState';
 import F画面見出し from '../F画面見出し.vue';
 import { F編集遷移 } from '../F画面遷移';
+import { 金額表示 } from '../../../utils/伝票金額';
 import { ローカル日付 } from '../../../utils/暦日';
 import { qConfirm } from '../../../utils/qAlert';
 import { AI文書解析, 解析形式判定, ブラウザーでPDFを開く, 手動印刷可, 印刷済を記録, ファイルを読む, 文書分類操作, 最大ファイル, 文書操作, 文書ダウンロード, 文書エラー } from './文書API';
@@ -18,6 +19,19 @@ const { メニュー, 戻り先, 一覧へ戻る先 } = F編集遷移('F文書�
 const 既定編集値 = () => ({ 文書分類ID: '開発資料', 文書日付: ローカル日付(), タイトル: '',
   取引先: '', 伝票番号: '', 金額: '', 備考: '', 有効: true });
 const form = reactive(既定編集値());
+const activeTab = ref<'content' | 'others'>('content');
+const editForm = ref<HTMLFormElement | null>(null);
+const 金額入力中 = ref(false);
+const 金額欄 = computed({
+  get: () => 金額入力中.value ? form.金額 : (/^\d{1,12}$/.test(form.金額) ? 金額表示(form.金額) : form.金額),
+  set: (value: string) => { form.金額 = value; },
+});
+function 金額選択(event: FocusEvent) {
+  const input = event.currentTarget as HTMLInputElement;
+  金額入力中.value = true;
+  void nextTick(() => { if (document.activeElement === input) input.select(); });
+}
+const 表示日時 = (value?: string) => value ? new Date(value).toLocaleString('ja-JP') : '';
 const ファイル = ref<File | null>(null), 保存済み文書 = ref<文書 | null>(null);
 const 読込中 = ref(false), 保存中 = ref(false), 取得中 = ref(false), 通知 = ref(''), エラー = ref('');
 const 解析中 = ref(false), モデル = ref<string | null>(null), AI候補 = ref<解析候補 | null>(null);
@@ -28,7 +42,11 @@ const 分類名 = (key: string | null) => 分類候補.value.find(row => row.文
 async function 分類読込() {
   try {
     分類候補.value = await 文書分類操作<文書分類[]>('一覧', { 無効も表示: true }, life.signal);
-    if (!編集.value && !表示分類.value.some(row => row.文書分類ID === form.文書分類ID)) form.文書分類ID = '';
+    if (!編集.value && !表示分類.value.some(row => row.文書分類ID === form.文書分類ID)) {
+      const autoDefault = form.文書分類ID === '開発資料';
+      form.文書分類ID = '';
+      if (autoDefault) 初期値.value = JSON.stringify({ ...JSON.parse(初期値.value), 文書分類ID: '' });
+    }
   } catch (e) { if (!life.signal.aborted) エラー.value = 文書エラー(e, '文書分類を取得できませんでした。'); }
 }
 const 操作中 = computed(() => 読込中.value || 保存中.value || 取得中.value || 解析中.value);
@@ -104,9 +122,17 @@ watch(ファイル, file => {
 
 async function 保存() {
   if (操作中.value || !表示可.value) return;
-  if (!編集.value && !ファイル.value) { エラー.value = 'ファイルを選んでください。'; return; }
+  if (!form.文書分類ID || !form.文書日付 || !form.タイトル.trim()) {
+    activeTab.value = 'content';
+    await nextTick();
+    editForm.value?.reportValidity();
+    return;
+  }
+  if (!編集.value && !ファイル.value) {
+    activeTab.value = 'content'; エラー.value = 'ファイルを選んでください。'; return;
+  }
   const raw = form.金額.trim();
-  if (raw && !/^\d{1,12}$/.test(raw)) { エラー.value = '金額は12桁以内の整数で入力してください。'; return; }
+  if (raw && !/^\d{1,12}$/.test(raw)) { activeTab.value = 'content'; エラー.value = '金額は12桁以内の整数で入力してください。'; return; }
   const { 有効, ...info } = form;
   const data = { ...info, 金額: raw ? Number(raw) : null };
   保存中.value = true; エラー.value = '';
@@ -168,6 +194,7 @@ onBeforeRouteLeave(離脱確認);
 onBeforeRouteUpdate((to, from) => to.query.文書ID === from.query.文書ID || 離脱確認());
 watch(id, () => {
   保存済み文書.value = null;
+  activeTab.value = 'content'; 金額入力中.value = false;
   ファイル.value = null;
   エラー.value = ''; 通知.value = '';
   変更完了 = false;
@@ -197,63 +224,87 @@ onBeforeUnmount(() => {
         <span v-if="操作中" role="status">処理中…</span></div>
       <p v-if="通知" role="status">{{ 通知 }}</p>
       <p v-if="エラー" role="alert" class="message-error">{{ エラー }}</p>
-      <form v-if="表示可" class="detail-form" @submit.prevent="保存">
-        <fieldset :disabled="操作中">
-          <label class="detail-row"><span class="detail-label">文書分類<span class="required-mark" aria-hidden="true">*</span></span>
-            <span class="detail-value"><select v-model="form.文書分類ID" aria-label="文書分類" class="detail-input" required>
-              <option value="" disabled>選択してください</option>
-              <option v-for="value in 表示分類" :key="value.文書分類ID" :value="value.文書分類ID">{{ value.文書分類名 }}{{ value.有効 ? '' : '（無効）' }}</option>
-            </select></span></label>
-          <label class="detail-row"><span class="detail-label">文書日付<span class="required-mark" aria-hidden="true">*</span></span><span class="detail-value"><input v-model="form.文書日付" aria-label="文書日付" class="detail-input" type="date" required></span></label>
-          <label class="detail-row"><span class="detail-label">タイトル<span class="required-mark" aria-hidden="true">*</span></span><span class="detail-value"><input v-model.trim="form.タイトル" aria-label="タイトル" class="detail-input" maxlength="160" required></span></label>
-          <label class="detail-row"><span class="detail-label">取引先</span><span class="detail-value"><input v-model.trim="form.取引先" class="detail-input" maxlength="160"></span></label>
-          <label class="detail-row"><span class="detail-label">伝票番号</span><span class="detail-value"><input v-model.trim="form.伝票番号" class="detail-input" maxlength="100" placeholder="任意"></span></label>
-          <label class="detail-row"><span class="detail-label">金額（円）</span><span class="detail-value"><input v-model="form.金額" class="detail-input" inputmode="numeric" maxlength="12"></span></label>
-          <label class="detail-row"><span class="detail-label">備考</span><span class="detail-value"><textarea v-model.trim="form.備考" class="detail-input" rows="3" maxlength="4000"></textarea></span></label>
-          <label v-if="編集" class="detail-row"><span class="detail-label">状態</span><span class="detail-value"><input v-model="form.有効" type="checkbox"> 有効</span></label>
-          <div v-if="保存済み文書" class="detail-row"><span class="detail-label">原本</span>
-            <span class="detail-value filing-values">
-              <button type="button" class="btn btn-secondary" @click="ファイル取得">{{ 保存済み文書.ファイル名 }}</button>
-              <button v-if="手動印刷可(保存済み文書)" type="button" class="btn btn-secondary" @click="手動印刷">ブラウザーで印刷</button>
-            </span>
-          </div>
-          <div v-else class="file-drop" @dragover.prevent @drop.prevent="選択($event.dataTransfer?.files ?? null)">
-            <span>ファイルを選択またはドロップ（1件、10 MiBまで）</span>
-            <input type="file" aria-label="登録ファイル" @change="inputFile">
-            <label class="btn btn-secondary camera-input">カメラで撮影
-              <input type="file" accept="image/*" capture="environment" aria-label="カメラで撮影" @change="inputFile">
+      <form v-if="表示可" ref="editForm" class="detail-form" novalidate @submit.prevent="保存">
+        <div class="tab-header">
+          <button type="button" class="tab-btn" :class="{ active: activeTab === 'content' }" :aria-pressed="activeTab === 'content'" :disabled="操作中" @click="activeTab = 'content'">内容</button>
+          <button type="button" class="tab-btn" :class="{ active: activeTab === 'others' }" :aria-pressed="activeTab === 'others'" :disabled="操作中" @click="activeTab = 'others'">その他</button>
+        </div>
+        <fieldset class="detail-panel" :disabled="操作中">
+          <template v-if="activeTab === 'content'">
+            <label class="detail-row"><span class="detail-label">文書分類<span class="required-mark" aria-hidden="true">*</span></span>
+              <span class="detail-value"><select v-model="form.文書分類ID" aria-label="文書分類" class="detail-input" required>
+                <option value="" disabled>選択してください</option>
+                <option v-for="value in 表示分類" :key="value.文書分類ID" :value="value.文書分類ID">{{ value.文書分類名 }}{{ value.有効 ? '' : '（無効）' }}</option>
+              </select></span></label>
+            <label class="detail-row"><span class="detail-label">文書日付<span class="required-mark" aria-hidden="true">*</span></span><span class="detail-value"><input v-model="form.文書日付" aria-label="文書日付" class="detail-input" type="date" required></span></label>
+            <label class="detail-row"><span class="detail-label">タイトル<span class="required-mark" aria-hidden="true">*</span></span><span class="detail-value"><input v-model.trim="form.タイトル" aria-label="タイトル" class="detail-input" maxlength="160" required></span></label>
+            <label class="detail-row"><span class="detail-label">取引先</span><span class="detail-value"><input v-model.trim="form.取引先" class="detail-input" maxlength="160"></span></label>
+            <label class="detail-row"><span class="detail-label">伝票番号</span><span class="detail-value"><input v-model.trim="form.伝票番号" class="detail-input" maxlength="100" placeholder="任意"></span></label>
+            <label class="detail-row"><span class="detail-label">金額（円）</span><span class="detail-value"><input v-model="金額欄" class="detail-input money-input" inputmode="numeric" :maxlength="金額入力中 ? 12 : 15" @focus="金額選択" @blur="金額入力中 = false"></span></label>
+            <label class="detail-row"><span class="detail-label">備考</span><span class="detail-value"><textarea v-model.trim="form.備考" class="detail-input" rows="3" maxlength="4000"></textarea></span></label>
+            <div v-if="保存済み文書" class="detail-row"><span class="detail-label">原本</span>
+              <span class="detail-value filing-values">
+                <button type="button" class="btn btn-secondary" @click="ファイル取得">{{ 保存済み文書.ファイル名 }}</button>
+                <button v-if="手動印刷可(保存済み文書)" type="button" class="btn btn-secondary" @click="手動印刷">ブラウザーで印刷</button>
+              </span>
+            </div>
+            <div v-else class="file-drop" @dragover.prevent @drop.prevent="選択($event.dataTransfer?.files ?? null)">
+              <span>ファイルを選択またはドロップ（1件、10 MiBまで）</span>
+              <input type="file" aria-label="登録ファイル" @change="inputFile">
+              <label class="btn btn-secondary camera-input">カメラで撮影
+                <input type="file" accept="image/*" capture="environment" aria-label="カメラで撮影" @change="inputFile">
+              </label>
+              <span v-if="ファイル" role="status">{{ ファイル.name }}</span>
+              <img v-if="画像プレビュー" :src="画像プレビュー" alt="取り込んだ原本のプレビュー" class="receipt-preview">
+              <div v-if="ファイル && 解析形式判定(ファイル)" class="analysis-actions">
+                <button type="button" class="btn btn-primary" :disabled="!モデル || 解析中" @click="AI解析">AI解析</button>
+                <small v-if="モデル">送信先：{{ モデル }}</small>
+                <small v-else>画像対応チャットモデルを設定してください。手入力でも登録できます。</small>
+                <span v-if="解析中" role="status">AI解析中…</span>
+              </div>
+              <div v-if="AI候補" class="analysis-result" aria-label="AI解析候補">
+                <strong>AI解析候補（読み取れない項目は反映しません）</strong>
+                <dl>
+                  <dt>文書分類</dt><dd>{{ 分類名(AI候補.文書分類ID) }}</dd>
+                  <dt>文書日付</dt><dd>{{ AI候補.文書日付 ?? '不明' }}</dd>
+                  <dt>取引先</dt><dd>{{ AI候補.取引先 || '不明' }}</dd>
+                  <dt>伝票番号</dt><dd>{{ AI候補.伝票番号 || '不明' }}</dd>
+                  <dt>伝票金額</dt><dd>{{ AI候補.金額 == null ? '不明' : AI候補.金額.toLocaleString('ja-JP') + '円' }}</dd>
+                </dl>
+                <button type="button" class="btn btn-secondary" @click="候補反映">候補を反映</button>
+              </div>
+            </div>
+            <div v-if="保存済み文書" class="detail-row"><span class="detail-label">印刷状況</span>
+              <span class="detail-value filing-values">
+                <span v-if="保存済み文書.印刷確認日時">印刷済み <small>{{ new Date(保存済み文書.印刷確認日時).toLocaleString('ja-JP') }}</small></span>
+                <template v-else>印刷未確認
+                  <button v-if="保存済み文書.有効" type="button" class="btn btn-secondary" @click="印刷確認">印刷済みを記録</button>
+                </template>
+              </span>
+            </div>
+            <p v-if="編集" class="file-note">更新するのは文書情報だけです。原本は差し替えません。無効にしても原本は残ります。</p>
+          </template>
+          <template v-else>
+            <div class="detail-row">
+              <span class="detail-label">有効</span>
+              <div class="detail-value">
+                <label class="valid-checkbox-label">
+                  <input v-model="form.有効" type="checkbox" class="valid-checkbox" :disabled="!編集" aria-label="有効の切り替え">
+                  <span aria-hidden="true" class="valid-checkbox-mark" :class="{ 'valid-checkbox-inactive': !form.有効 }">{{ form.有効 ? '✅' : '☐' }}</span>
+                </label>
+              </div>
+            </div>
+            <label class="detail-row">
+              <span class="detail-label">登録日時</span>
+              <span class="detail-value"><input :value="表示日時(保存済み文書?.登録日時)" class="detail-input audit-input" readonly></span>
             </label>
-            <span v-if="ファイル" role="status">{{ ファイル.name }}</span>
-            <img v-if="画像プレビュー" :src="画像プレビュー" alt="取り込んだ原本のプレビュー" class="receipt-preview">
-            <div v-if="ファイル && 解析形式判定(ファイル)" class="analysis-actions">
-              <button type="button" class="btn btn-primary" :disabled="!モデル || 解析中" @click="AI解析">AI解析</button>
-              <small v-if="モデル">送信先：{{ モデル }}</small>
-              <small v-else>画像対応チャットモデルを設定してください。手入力でも登録できます。</small>
-              <span v-if="解析中" role="status">AI解析中…</span>
-            </div>
-            <div v-if="AI候補" class="analysis-result" aria-label="AI解析候補">
-              <strong>AI解析候補（読み取れない項目は反映しません）</strong>
-              <dl>
-                <dt>文書分類</dt><dd>{{ 分類名(AI候補.文書分類ID) }}</dd>
-                <dt>文書日付</dt><dd>{{ AI候補.文書日付 ?? '不明' }}</dd>
-                <dt>取引先</dt><dd>{{ AI候補.取引先 || '不明' }}</dd>
-                <dt>伝票番号</dt><dd>{{ AI候補.伝票番号 || '不明' }}</dd>
-                <dt>伝票金額</dt><dd>{{ AI候補.金額 == null ? '不明' : AI候補.金額.toLocaleString('ja-JP') + '円' }}</dd>
-              </dl>
-              <button type="button" class="btn btn-secondary" @click="候補反映">候補を反映</button>
-            </div>
-          </div>
-          <div v-if="保存済み文書" class="detail-row"><span class="detail-label">印刷状況</span>
-            <span class="detail-value filing-values">
-              <span v-if="保存済み文書.印刷確認日時">印刷済み <small>{{ new Date(保存済み文書.印刷確認日時).toLocaleString('ja-JP') }}</small></span>
-              <template v-else>印刷未確認
-                <button v-if="保存済み文書.有効" type="button" class="btn btn-secondary" @click="印刷確認">印刷済みを記録</button>
-              </template>
-            </span>
-          </div>
-          <p v-if="編集" class="file-note">更新するのは文書情報だけです。原本は差し替えません。無効にしても原本は残ります。</p>
-          <div class="form-buttons"><button class="btn btn-success">{{ 編集 ? '更新' : '登録' }}</button></div>
+            <label class="detail-row">
+              <span class="detail-label">更新日時</span>
+              <span class="detail-value"><input :value="表示日時(保存済み文書?.更新日時)" class="detail-input audit-input" readonly></span>
+            </label>
+          </template>
         </fieldset>
+        <div class="form-buttons"><button type="submit" class="btn btn-success" :disabled="操作中">{{ 編集 ? '更新' : '登録' }}</button></div>
       </form>
     </section></div>
   </div>
@@ -261,7 +312,10 @@ onBeforeUnmount(() => {
 <style scoped src="../../../assets/edit-common.css"></style>
 <style scoped>
 fieldset { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
-.detail-form { max-width: 48rem; }
+.detail-panel { max-width: 700px; }
+.valid-checkbox-label { max-width: 100%; }
+.detail-panel .money-input, .detail-panel .audit-input { flex: 0 1 160px; text-align: center; }
+.detail-panel .audit-input { flex-basis: 320px; }
 .detail-input { flex: 1; min-inline-size: 0; }
 .filing-values { flex-wrap: wrap; gap: 6px; }
 .detail-row + .detail-row { margin-top: -1px; }
