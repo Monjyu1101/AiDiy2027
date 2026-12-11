@@ -81,3 +81,12 @@ test('stationary fixed-size icon has a vivid comet ring starting from the bottom
   assert.doesNotMatch(source,/launch-card-back|launch-card-40|launch-card-72/);
  }
 });
+
+test('HUB caption stays bold at standard, mini and micro sizes',async()=>{
+ const css=(await readFile(new URL('../diag/ui/components/アプリ起動/起動モーション.css',import.meta.url),'utf8'));
+ const rule=css.match(/^\.launch-frame>\.hub-icon-label\{([^}]+)\}/m)?.[1]??'';
+ assert.match(rule,/font:900 10px\/1 Arial Black,Arial,sans-serif/);
+ assert.match(rule,/-webkit-text-stroke:\.055em currentColor/);
+ assert.match(css,/\.launch-frame-standard>\.hub-icon-label\{font-size:15px\}/);
+ assert.match(css,/\.launch-frame-36>\.hub-icon-label\{font-size:8px\}/);
+});

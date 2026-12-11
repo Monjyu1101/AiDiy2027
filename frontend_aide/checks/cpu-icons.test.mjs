@@ -14,7 +14,7 @@ test('CPU uses a generic line/area chart, silver title and matching local PNG',(
  assert.match(svg,/<path fill="url\(#area\)" d="M88 275l59-47 52 25 60-76 56 41 62-76 59 60v111H88z"/);
  assert.match(svg,/<path d="M88 231l59-58 52 33 60-89 56 45 62-76 59 59" fill="none" stroke="#edfbff" stroke-width="18"/);
  assert.doesNotMatch(svg,/<image\b|(?:xlink:)?href=|data:image/, 'generic chart stays vector-only and self-contained');
- assert.match(svg,/aria-label="CPU" fill="#111827"/);
+ assert.match(svg,/aria-label="CPU" fill="#111827" stroke="#111827" stroke-width="140"/);
  assert.doesNotMatch(svg,/<text/);
  assert.deepEqual(readFileSync(new URL('../aidiy_cpu/AiDiy_cpu.png',import.meta.url)),readFileSync(new URL('../public/AiDiy_cpu.png',import.meta.url)));
 });
