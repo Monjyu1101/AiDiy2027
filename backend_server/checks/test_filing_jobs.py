@@ -122,6 +122,32 @@ class FilingJobsTest(unittest.TestCase):
             self.assertTrue(item["印刷確認日時"])
             spool.assert_not_called()
 
+    def test_printed_filter_includes_confirmed_pdfs_with_and_without_queue(self):
+        manual = self.pdf()["文書ID"]
+        with patch.dict(SALE, {"売上備考": "自動印刷・確認済み"}):
+            confirmed = self.pdf()["文書ID"]
+        with patch.dict(SALE, {"売上備考": "自動印刷・未確認"}):
+            waiting_confirmation = self.pdf()["文書ID"]
+        with self.session() as db:
+            for key in (confirmed, waiting_confirmation):
+                db.add(jobs.F印刷(ID=key, 文書ID=key, 利用者ID="owner", タイトル="売上伝票",
+                               プリンター="Office", 部数=1, SHA256="fixture", 状態="スプーラー受付済み"))
+            db.commit()
+        for key in (manual, confirmed):
+            self.assertEqual(self.post("F文書内容/印刷確認", {"文書ID": key}).status_code, 200)
+        route = "F印刷/処理一覧"
+        for filter_body in ({"状態": "印刷済み"}, {"列フィルタ": {"状態": "印刷済み"}}):
+            with self.subTest(filter_body=filter_body):
+                data = self.post(route, {**filter_body, "ページ": 30}).json()["data"]
+                self.assertEqual(data["total"], 2)
+                self.assertEqual(data["ページ"], 1)
+                items = {item["文書ID"]: item for item in data["items"]}
+                self.assertEqual(set(items), {manual, confirmed})
+                self.assertEqual(items[confirmed]["状態"], "スプーラー受付済み")
+                self.assertTrue(all(item["印刷確認日時"] for item in items.values()))
+        jobs_data = self.post(route, {"状態": "スプーラー受付済み"}).json()["data"]
+        self.assertEqual({item["文書ID"] for item in jobs_data["items"]}, {confirmed, waiting_confirmation})
+
     def test_queue_filters_do_not_change_job_state(self):
         issued = self.pdf()
         with patch.object(devices, "printers", return_value=["Office"]), patch.object(

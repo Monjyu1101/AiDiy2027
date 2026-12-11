@@ -214,9 +214,11 @@ def 印刷一覧(db, req, user):
         .outerjoin(F文書分類, F文書分類.文書分類ID == pdf.c.文書分類ID))
     rows = requests.union_all(originals).subquery()
     fields = rows.c
+    # 文書の印刷確認と、依頼のスプーラー状態は別。絞り込みは件数集計・ページ分けより先。
+    印刷確認あり = select(stamp.文書ID).where(stamp.文書ID == fields.文書ID).exists()
     cond = [] if req.無効も表示 else [fields.有効.is_(True)]
     if req.状態:
-        cond.append(fields.状態 == req.状態)
+        cond.append(印刷確認あり if req.状態 == "印刷済み" else fields.状態 == req.状態)
     if keyword := req.キーワード.strip():
         cond.append(or_(fields.タイトル.icontains(keyword, autoescape=True),
                         fields.プリンター.icontains(keyword, autoescape=True)))
@@ -226,6 +228,9 @@ def 印刷一覧(db, req, user):
                "送信情報": (fields.プリンター, fields.部数), "処理結果": (fields.エラー, fields.OSジョブID)}
     for key, options in columns.items():
         if value := req.列フィルタ.get(key):
+            if key == "状態" and value == "印刷済み":
+                cond.append(印刷確認あり)
+                continue
             if key == "受付日時":
                 value = value.replace("/", "-")
             cond.append(or_(*(listing.部分一致(column, value) for column in options)))
