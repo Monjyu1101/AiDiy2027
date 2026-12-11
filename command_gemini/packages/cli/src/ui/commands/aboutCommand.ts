@@ -17,6 +17,7 @@ import {
   debugLogger,
   getVersion,
 } from '@google/gemini-cli-core';
+import { aidiyDisplayVersion } from '../../utils/aidiyDisplayVersion.js';
 
 export const aboutCommand: SlashCommand = {
   name: 'about',
@@ -36,7 +37,7 @@ export const aboutCommand: SlashCommand = {
     }
     const modelVersion =
       context.services.agentContext?.config.getModel() || 'Unknown';
-    const cliVersion = await getVersion();
+    const cliVersion = aidiyDisplayVersion(await getVersion());
     const selectedAuthType =
       context.services.settings.merged.security.auth.selectedType || '';
     const gcpProject =

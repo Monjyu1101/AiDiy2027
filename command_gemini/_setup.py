@@ -30,7 +30,6 @@ _path_helper = importlib.util.module_from_spec(_path_spec)
 _path_spec.loader.exec_module(_path_helper)
 
 PIN = "3b93d2adadb078e516eb71c51b97d5150ff05c15"
-AUTO_MODE = False
 
 
 class Colors:
@@ -215,42 +214,65 @@ def verify_cli() -> bool:
 
 def setup(choices: dict | None = None) -> bool:
     del choices
-    print_header("Gemini セットアップ")
+    label = "Gemini"
+    print_header(f"{label} セットアップ")
+    print_info(f"作業ディレクトリ: {GEMINI_DIR}")
+    print_info("対象: Node.js / npm / Gemini CLI")
+
     if not all((GEMINI_DIR / name).is_file() for name in ("package.json", "package-lock.json")):
-        print_error("Gemini: package.json / package-lock.json が見つかりません。")
+        print_error(f"{label}: package.json / package-lock.json が見つかりません: {GEMINI_DIR}")
         return False
+
     ok, message = check_project_node_runtime(GEMINI_DIR)
-    (print_info if ok else print_error)(f"Gemini: {message}")
-    if not ok or not shutil.which(npm_command()):
-        print_error("Gemini: Node.js と npm を確認してください。")
+    (print_info if ok else print_error)(f"{label}: {message}")
+    if not ok:
+        print_info("  要件を満たす Node.js を導入してください: https://nodejs.org/")
         return False
+    npm = npm_command()
+    if not shutil.which(npm):
+        print_error(f"{label}: npm が見つかりません。")
+        return False
+
     env = {**os.environ, "GIT_COMMIT": PIN}
-    for args in (["ci", "--ignore-scripts", "--no-fund", "--no-audit"], ["run", "bundle"]):
-        if not run_command([npm_command(), *args], cwd=GEMINI_DIR, env=env):
-            return False
+    if not run_command([npm, "ci", "--ignore-scripts", "--no-fund", "--no-audit"], cwd=GEMINI_DIR, env=env):
+        print_error(f"{label}: npm ci に失敗しました。")
+        return False
+    if not run_command([npm, "run", "bundle"], cwd=GEMINI_DIR, env=env):
+        print_error(f"{label}: npm run bundle に失敗しました。")
+        return False
     if not verify_cli() or not install_standalone_launcher():
         return False
-    print_success("Gemini: セットアップ完了。起動: aidiy_gemini")
+
+    print_success(f"{label}: セットアップが完了しました。")
+    print_info(f"  起動: {PROGRAM_NAME}")
     return True
 
 
 def main() -> int:
-    if sys.argv[1:] == ["--auto"]:
-        return 0 if setup() else 1
-    if sys.argv[1:]:
+    args = sys.argv[1:]
+    if args and args != ["--auto"]:
         print_error("使い方: python _setup.py [--auto]")
         return 2
-    print_header("Gemini セットアップ")
-    run_setup, _ = ask_start_mode("Gemini のセットアップを実行しますか？", default="n")
+    if args:
+        run_setup, auto_mode = True, True
+    else:
+        print_header("Gemini セットアップ")
+        run_setup, auto_mode = ask_start_mode("Gemini のセットアップを実行しますか?", default="n")
     if not run_setup:
-        print_info("セットアップをキャンセルしました。")
+        print_warning("セットアップをキャンセルしました。")
         return 0
-    return 0 if setup() else 1
+    if auto_mode:
+        print_info("AUTOモードで実行します。")
+    if not setup():
+        print_error("Gemini のセットアップに失敗しました。")
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
     except KeyboardInterrupt:
+        print()
         print_warning("セットアップが中断されました。")
         raise SystemExit(130)

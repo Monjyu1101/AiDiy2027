@@ -57,6 +57,7 @@ import {
   type OutputFormat,
   detectIdeFromEnv,
 } from '@google/gemini-cli-core';
+import { aidiyDisplayVersion } from '../utils/aidiyDisplayVersion.js';
 import {
   type Settings,
   type MergedSettings,
@@ -516,7 +517,7 @@ export async function parseArguments(
           description: 'Suppress the security warning when using --raw-output.',
         }),
     )
-    .version(await getVersion()) // This will enable the --version flag based on package.json
+    .version(aidiyDisplayVersion(await getVersion()))
     .alias('v', 'version')
     .help()
     .alias('h', 'help')

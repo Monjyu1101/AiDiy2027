@@ -33,6 +33,7 @@ import {
   getVersion,
   debugLogger,
 } from '@google/gemini-cli-core';
+import { aidiyDisplayVersion } from './utils/aidiyDisplayVersion.js';
 import type { InitializationResult } from './core/initializer.js';
 import type { LoadedSettings } from './config/settings.js';
 import { checkForUpdates } from './ui/utils/updateCheck.js';
@@ -88,7 +89,7 @@ export async function startInteractiveUI(
     coreEvents.emitFeedback('warning', error);
   });
 
-  const version = await getVersion();
+  const version = aidiyDisplayVersion(await getVersion());
   setWindowTitle(basename(workspaceRoot), settings);
 
   const consolePatcher = new ConsolePatcher({

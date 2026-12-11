@@ -1,5 +1,7 @@
 # Gemini CLI
 
+> **AiDiy 版:** `aidiy_gemini --version` は `0.75.0+aidiy` と表示します。上流の土台は nightly です。AiDiy での起動・モデル・認証は [AiDiy の運用ガイド](../_AIDIY/knowledge/command_gemini,AiDiy連携.md) を参照してください。以下は上流 Gemini CLI の説明です。
+
 [![Gemini CLI CI](https://github.com/google-gemini/gemini-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/google-gemini/gemini-cli/actions/workflows/ci.yml)
 [![Gemini CLI E2E (Chained)](https://github.com/google-gemini/gemini-cli/actions/workflows/chained_e2e.yml/badge.svg)](https://github.com/google-gemini/gemini-cli/actions/workflows/chained_e2e.yml)
 [![Version](https://img.shields.io/npm/v/@google/gemini-cli)](https://www.npmjs.com/package/@google/gemini-cli)

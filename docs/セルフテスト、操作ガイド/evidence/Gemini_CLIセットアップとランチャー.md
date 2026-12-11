@@ -10,3 +10,12 @@
 回帰テスト: `python command_gemini/aidiy/setup_cleanup_test.py`、`node --test frontend_diag/checks/cli-launch.check.mjs frontend_diag/checks/standard-launch-rows.check.cjs frontend_diag/checks/mini-cli-ui.check.cjs frontend_diag/checks/icon-menu.check.cjs`、`node frontend_diag/ui/verify.mjs`。
 
 追加確認: `aidiy_logs/sse` の設定を `/mcp` へ正規化。ローカルの合成 MCP で `tools/list` と許可済み `tools/call` を実行し、拒否対象がサーバーへ届かないことを確認しました。合成保護文字列を含むツール応答は次の AI 送信時に伏字になります。入力予測はツール登録なし、Navi は作業域の一覧・検索・読取だけで、いずれも MCP 呼び出しなし。実 Google OAuth と Windows 実機は未確認です。
+
+## 2026-12-11 再検証
+
+基準: AiDiy2027 `e0c6389`。Linux のクリーンな作業コピーで npm 固定依存・lockfile 検証、ビルド、バンドルが成功。AiDiy ランチャーでは `0.75.0+aidiy`、上流のバンドル直起動では `0.75.0-nightly.20261208.g47337ee16` と表示。
+
+- 120件合格: 認証・ルート・環境変数の保護107、バージョン表示4、Diag の OAuth／実行用モデル一覧5、セットアップ／解除3、バンドルを使ったローカル MCP・A保護・Navi・入力予測の組合せ1。
+- 再移植パッチ第6版を、文書がリンクだったツリーに正方向で適用して変更後と一致。現行ソースに対する逆方向チェックも成功。
+- 同期ツリー検査: リンクがあった `837a6c8` は `120000 command_gemini/docs/CONTRIBUTING.md` を報告して停止。修正後の `4263d35` と基準 `e0c6389` は合格。`_auto.bat` の安全条件は変更なし。
+- X自己紹介の静的 HTML に表示版・OAuth の対象範囲・起動方法があることを確認。Windows/macOS の実機、IME、実 Google アカウントの OAuth/API は未検証。

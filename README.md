@@ -37,7 +37,7 @@
 
 - バックエンド: FastAPI + SQLAlchemy + SQLite
 - Command Hermes: `command_hermes` / `aidiy_hermes`（`0.23.6+aidiy`。上流のCLI向け修正を選んで取り込み）
-- Command Gemini: `command_gemini` / `aidiy_gemini`。本家 Gemini CLI を同梱し、専用の Google OAuth・Google API・FreeAI と Diag のモデル一覧を利用。
+- Command Gemini: `command_gemini` / `aidiy_gemini`（`0.75.0+aidiy`）。本家 Gemini CLI の nightly を基に、Google API と FreeAI を接続先ごとに選択できます。Google OAuth は対象アカウント・許可済みアプリに限ります。[導入・認証・MCP](./_AIDIY/knowledge/command_gemini,AiDiy連携.md)
 - Command Pi: `command_pi` / `aidiy_pi`（`1.8.0+aidiy`。MIT の Pi に AiDiy のモデル一覧・キー・OAuth・MCP を連携）
 - Command Codex: `command_codex` / `aidiy_codex`（OpenAI Codex 0.174.0 が土台の `0.174.0+aidiy`。Rust でコンパイルし `~/.aidiy/bin` に配置）
 - Diagの「モデル一覧」を再取得・書込すると、対応モデルのコンテキスト上限と選択可能なエフォートを各CLIで利用できます。Hermes／Piは対応するAPI／OAuthモデルでも `/model` から選択できます。

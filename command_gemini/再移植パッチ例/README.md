@@ -9,13 +9,13 @@
 | 2 | [002-aidiy-routing-security-modules.patch](002-aidiy-routing-security-modules.patch) | 認証経路、Diag候補と保存、ローカルMCP、A保護の実装とユニットテスト。 |
 | 3 | [003-cli-integration.patch](003-cli-integration.patch) | 起動や `/model`、画面、OAuthモデル一覧、認証・MCP・送信保護を上流側につなぐ差分。2のモジュールとセットで使用。 |
 | 4 | [004-aidiy-gemini-launcher.patch](004-aidiy-gemini-launcher.patch) | `aidiy_gemini`、Windows/POSIX のランチャー、単独 setup・cleanup、AiDiy Gemini のアイコン。 |
-
 | 5 | [005-aidiy-engine-integration.patch](005-aidiy-engine-integration.patch) | エフォート・トークン上限、Core 呼び出し、Navi 読取専用、通常 MCP と A保護の回帰テスト。 |
+| 6 | [006-windows-sync-and-display-version.patch](006-windows-sync-and-display-version.patch) | 貢献ガイドを通常ファイル化して Windows 同期を止めない。AiDiy の表示だけ `+aidiy` を付ける。 |
 
 ## 使い方
 
 1. AiDiy の現行版や使用中の認証を触らず、別フォルダに上流の指定コミットを用意。
-2. 各パッチの意図と上流に同等実装がないかを確認。指定コミットで再現する場合だけ5本を番号順に適用。
+2. 各パッチの意図と上流に同等実装がないかを確認。指定コミットで再現する場合だけ6本を番号順に適用。OAuth クライアントの固定値は差分に含めず、[認証情報の移植手順](../再移植の進め方.md#google-oauth-のクライアント設定) を別途確認。
 3. CLI専用構成を再現する場合、同じ指定コミットの別作業コピーから、除外一覧にある **完全一致の相対ファイル名** だけを外す。新しい上流タグで一覧を無条件に適用しない。特に複数箇所に存在する `tools` をフォルダ名で一括除外しない。
 4. `_config`、`_AIDIY` と共有の `scripts` を持つ AiDiy の検証ルート内に配置し、[再移植手順のチェックリスト](../再移植の進め方.md#判定チェックリスト) を実施。
 

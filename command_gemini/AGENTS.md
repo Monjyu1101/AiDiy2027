@@ -1,5 +1,7 @@
 # command_gemini
 
+AiDiy の表示版は `0.75.0+aidiy`。上流の nightly 版・コミットは [再移植ガイド](再移植の進め方.md#基準と対象) を参照。Google API に送る上流の版情報や npm の依存バージョンは表示変更の対象外。
+
 本家 [Google Gemini CLI](https://github.com/google-gemini/gemini-cli) の
 `3b93d2adadb078e516eb71c51b97d5150ff05c15` を基にした AiDiy 版です。
 [LICENSE](./LICENSE) と上流の著作権表示は維持します。独立の `.git` は置きません。

@@ -1,5 +1,7 @@
 """Run: python command_gemini/aidiy/setup_cleanup_test.py"""
+from contextlib import redirect_stdout
 import importlib.util
+import io
 import os
 from pathlib import Path
 import subprocess
@@ -81,6 +83,53 @@ class SetupCleanupTest(unittest.TestCase):
             self.assertEqual(run.call_args.kwargs["env"]["GIT_COMMIT"], self.setup.PIN)
             verify.assert_not_called()
             install.assert_not_called()
+
+    def test_setup_prints_work_directory_and_target_before_checks(self):
+        output = io.StringIO()
+        with patch.object(self.setup, "check_project_node_runtime") as check, redirect_stdout(output):
+            self.assertFalse(self.setup.setup())
+        check.assert_not_called()
+        log = output.getvalue()
+        directory = f"作業ディレクトリ: {self.dir}"
+        target = "対象: Node.js / npm / Gemini CLI"
+        self.assertLess(log.index("Gemini セットアップ"), log.index(directory))
+        self.assertLess(log.index(directory), log.index(target))
+        self.assertLess(log.index(target), log.index("package.json / package-lock.json が見つかりません"))
+        self.assertIn(f"が見つかりません: {self.dir}", log)
+
+    def test_setup_diagnoses_missing_npm_or_failed_ci(self):
+        for name in ("package.json", "package-lock.json"):
+            (self.dir / name).write_text("{}")
+        for npm, expected in ((None, "npm が見つかりません。"), ("/npm", "npm ci に失敗しました。")):
+            with self.subTest(npm=npm), \
+                patch.object(self.setup, "check_project_node_runtime", return_value=(True, "ok")), \
+                patch.object(self.setup.shutil, "which", return_value=npm), \
+                patch.object(self.setup, "run_command", return_value=False) as run, \
+                patch.object(self.setup, "print_error") as error:
+                self.assertFalse(self.setup.setup())
+                error.assert_called_once_with(f"Gemini: {expected}")
+                if npm:
+                    self.assertEqual(run.call_args.args[0][1], "ci")
+                    self.assertEqual(run.call_args.kwargs["cwd"], self.dir)
+                else:
+                    run.assert_not_called()
+
+    def test_auto_and_cancel_report_mode_without_changing_setup_result(self):
+        with patch.object(sys, "argv", ["_setup.py", "--auto"]), \
+            patch.object(self.setup, "ask_start_mode") as prompt, \
+            patch.object(self.setup, "setup", return_value=True) as setup, \
+            patch.object(self.setup, "print_info") as info:
+            self.assertEqual(self.setup.main(), 0)
+            prompt.assert_not_called()
+            setup.assert_called_once_with()
+            info.assert_called_once_with("AUTOモードで実行します。")
+        with patch.object(sys, "argv", ["_setup.py"]), \
+            patch.object(self.setup, "ask_start_mode", return_value=(False, False)), \
+            patch.object(self.setup, "setup") as setup, \
+            patch.object(self.setup, "print_warning") as warning:
+            self.assertEqual(self.setup.main(), 0)
+            setup.assert_not_called()
+            warning.assert_called_once_with("セットアップをキャンセルしました。")
 
     @unittest.skipIf(sys.platform == "win32", "POSIX launcher execution")
     def test_repair_and_cleanup_preserve_other_launcher_and_state(self):
