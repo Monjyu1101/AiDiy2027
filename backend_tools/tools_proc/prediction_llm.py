@@ -33,14 +33,14 @@ from 会話履歴参照 import HISTORY_MAX_TURNS, HISTORY_WINDOW_SECONDS, read_p
 
 
 CLI_PROVIDERS = ("codex_cli", "copilot_cli", "aidiy_hermes", "aidiy_pi", "aidiy_gemini", "aidiy_codex")
-PROVIDERS = ("openai_oauth", "freeai_chat", "openai_chat", "gemini_chat", "gemini_agy", *CLI_PROVIDERS)
+PROVIDERS = ("openai_oauth", "freeai_chat", "openai_chat", "google_chat", "google_agy", *CLI_PROVIDERS)
 # autoは候補がある方式をCLI（codex → copilot → hermes → pi → aidiy_codex）優先、次にChat（OAuth → AGY → FreeAI → Gemini → OpenAI API）の順で選ぶ。
-AUTO_PROVIDERS = ("codex_cli", "copilot_cli", "aidiy_hermes", "aidiy_pi", "aidiy_codex", "openai_oauth", "gemini_agy", "freeai_chat", "gemini_chat", "openai_chat")
+AUTO_PROVIDERS = ("codex_cli", "copilot_cli", "aidiy_hermes", "aidiy_pi", "aidiy_codex", "openai_oauth", "google_agy", "freeai_chat", "google_chat", "openai_chat")
 MODEL_KEYS = {
     "openai_chat": "PREDICTION_OPENAI_MODEL",
     "openai_oauth": "PREDICTION_OPENAI_OAUTH_MODEL",
-    "gemini_agy": "PREDICTION_GEMINI_AGY_MODEL",
-    "gemini_chat": "PREDICTION_GEMINI_MODEL",
+    "google_agy": "PREDICTION_GOOGLE_AGY_MODEL",
+    "google_chat": "PREDICTION_GOOGLE_MODEL",
     "freeai_chat": "PREDICTION_FREEAI_MODEL",
     "codex_cli": "PREDICTION_CODEX_CLI_MODEL",
     "copilot_cli": "PREDICTION_COPILOT_CLI_MODEL",
@@ -51,7 +51,7 @@ MODEL_KEYS = {
 }
 def _configured_model(config, key):
     default = "gemini-4-hydrogen" if key in (
-        "PREDICTION_GEMINI_AGY_MODEL", "PREDICTION_GEMINI_MODEL", "PREDICTION_FREEAI_MODEL"
+        "PREDICTION_GOOGLE_AGY_MODEL", "PREDICTION_GOOGLE_MODEL", "PREDICTION_FREEAI_MODEL"
     ) else "auto"
     return config.get(key, default)
 
@@ -170,8 +170,8 @@ class _PredictionChatLLM(ChatLLM):
 
     def _api_key_for(self, ai_name, key):
         # Diag/判断と同じく、未設定のGoogle系キーだけ相互補完する。
-        if ai_name in ("freeai_chat", "gemini_chat"):
-            fields = ("freeai_key_id", "gemini_key_id") if ai_name == "freeai_chat" else ("gemini_key_id", "freeai_key_id")
+        if ai_name in ("freeai_chat", "google_chat"):
+            fields = ("freeai_key_id", "google_key_id") if ai_name == "freeai_chat" else ("google_key_id", "freeai_key_id")
             for field in fields:
                 value = key.get(field)
                 if isinstance(value, str) and value.strip() and not value.strip().startswith("<") and value.strip() not in ('""', "''", "“”", "‘’"):
@@ -229,12 +229,12 @@ class PredictionLLM:
         catalog = self._catalog()
         name = config.get("PREDICTION_AI_NAME", "auto") if ai_name == "auto" else ai_name
         if name == "auto":
-            agy_model = _configured_model(config, MODEL_KEYS["gemini_agy"]) if ai_model == "auto" else ai_model
-            agy_available = ("gemini_agy" in catalog and isinstance(agy_model, str) and
-                             (agy_model == "auto" or モデル指定分離(agy_model)[0] in catalog["gemini_agy"]["models"]) and
+            agy_model = _configured_model(config, MODEL_KEYS["google_agy"]) if ai_model == "auto" else ai_model
+            agy_available = ("google_agy" in catalog and isinstance(agy_model, str) and
+                             (agy_model == "auto" or モデル指定分離(agy_model)[0] in catalog["google_agy"]["models"]) and
                              bool(agy_oauthコマンド()))
             name = next((name for name in AUTO_PROVIDERS
-                         if name in catalog and (name != "gemini_agy" or agy_available)), None)
+                         if name in catalog and (name != "google_agy" or agy_available)), None)
         if name not in PROVIDERS or name not in catalog:
             raise ValueError("予測モデル候補がありません。Diagでモデル一覧を再取得・書込してください。")
         model = _configured_model(config, MODEL_KEYS[name]) if ai_model == "auto" else ai_model

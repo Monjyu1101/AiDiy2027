@@ -17,7 +17,7 @@ async function scenario(live, config, check) {
     const configPath = path.join(directory,'config-fixture.json');
     const contents = typeof config === 'string' ? config : JSON.stringify(config);
     await writeFile(configPath, contents);
-    await writeFile(path.join(directory,'gemini_models_info.json'),JSON.stringify({live}));
+    await writeFile(path.join(directory,'google_models_info.json'),JSON.stringify({live}));
     await writeModelsInfo([],{}, {directory,installedClis:{},configReader:()=>readFile(configPath,'utf8')});
     assert.equal(await readFile(configPath,'utf8'),contents,'configuration is never rewritten');
     assert.deepEqual(JSON.parse(await readFile(path.join(directory,'live_voices_info.json'),'utf8')),liveVoicesInfo());
@@ -25,14 +25,14 @@ async function scenario(live, config, check) {
   } finally { await rm(directory,{recursive:true,force:true}); }
 }
 test('empty Live uses the selected configured model for each supported provider', async()=>{
-  for (const vendor of ['freeai','gemini','openai']) {
+  for (const vendor of ['freeai','google','openai']) {
     const provider=vendor+'_live';
     await scenario({}, {LIVE_AI_NAME:provider,['LIVE_'+vendor.toUpperCase()+'_MODEL']:'configured-live'},result=>
       assert.deepEqual(result,{[provider]:{models:{'configured-live':'仮設定（未検証） - configured-live'}}}));
   }
 });
 test('acquired Live candidates and ordering are retained without config additions', async()=>{
-  const live={gemini_live:{models:{first:'first',second:'second'}}};
+  const live={google_live:{models:{first:'first',second:'second'}}};
   await scenario(live,{LIVE_AI_NAME:'freeai_live',LIVE_FREEAI_MODEL:'not-added'},result=>assert.deepEqual(result,live));
 });
 test('empty or invalid Live config leaves models empty but always writes all voices', async()=>{

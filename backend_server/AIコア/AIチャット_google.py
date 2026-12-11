@@ -58,11 +58,11 @@ class ChatAI:
         if not self.api_key or self.api_key[:1] == '<':
             # 親マネージャーからキーを取得
             if 親 and hasattr(親, 'conf') and 親.conf:
-                gemini_key = 親.conf.json.gemini_key_id
+                gemini_key = 親.conf.json.google_key_id
                 freeai_key = 親.conf.json.freeai_key_id
 
                 # 相互補完ロジック
-                if AI_NAME.lower() == "gemini_chat":
+                if AI_NAME.lower() == "google_chat":
                     # gemini選択時: gemini_key → freeai_key
                     if gemini_key and not gemini_key.startswith('<'):
                         self.api_key = gemini_key
@@ -805,7 +805,7 @@ if __name__ == "__main__":
     print("画像生成テスト実行 (Gemini 画像生成モデル)")
 
     # 参考: GEMINI_API_KEY の一時値
-    # gemini_key_id = "< your gemini api key >"
+    # google_key_id = "< your gemini api key >"
 
     async def _main(api_key: str, AI_MODEL: str):
         AI_NAME = "gemini"
@@ -872,8 +872,8 @@ if __name__ == "__main__":
             return {}
 
     conf = _load_config()
-    AI_MODEL = conf.get("CHAT_GEMINI_MODEL", "gemini-4-hydrogen")
-    api_key = conf.get("gemini_key_id")
+    AI_MODEL = conf.get("CHAT_GOOGLE_MODEL", "gemini-4-hydrogen")
+    api_key = conf.get("google_key_id")
 
     if not api_key or str(api_key).startswith("<"):
         print("APIキーが設定されていません。_config/AiDiy_key.json を確認してください。")

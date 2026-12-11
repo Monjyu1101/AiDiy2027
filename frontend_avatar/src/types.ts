@@ -48,8 +48,8 @@ export interface Column {
 }
 
 export interface ModelSettings {
-  CHAT_GEMINI_AGY_MODEL?: string;
-  CHAT_GEMINI_MODEL?: string;
+  CHAT_GOOGLE_AGY_MODEL?: string;
+  CHAT_GOOGLE_MODEL?: string;
   CHAT_FREEAI_MODEL?: string;
   CHAT_OPENRT_MODEL?: string;
   CHAT_OPENRT_FREE_MODEL?: string;
@@ -57,8 +57,8 @@ export interface ModelSettings {
   CHAT_OLLAMA_MODEL?: string;
   CHAT_LOCAL_MODEL?: string;
   CHAT_LOCAL_DTYPE?: string;
-  LIVE_GEMINI_MODEL?: string;
-  LIVE_GEMINI_VOICE?: string;
+  LIVE_GOOGLE_MODEL?: string;
+  LIVE_GOOGLE_VOICE?: string;
   LIVE_FREEAI_MODEL?: string;
   LIVE_FREEAI_VOICE?: string;
   LIVE_OPENAI_MODEL?: string;
@@ -94,8 +94,8 @@ export interface ModelSettings {
   PREDICTION_AI_NAME?: string;
   PREDICTION_OPENAI_MODEL?: string;
   PREDICTION_OPENAI_OAUTH_MODEL?: string;
-  PREDICTION_GEMINI_AGY_MODEL?: string;
-  PREDICTION_GEMINI_MODEL?: string;
+  PREDICTION_GOOGLE_AGY_MODEL?: string;
+  PREDICTION_GOOGLE_MODEL?: string;
   PREDICTION_FREEAI_MODEL?: string;
   PREDICTION_CODEX_CLI_MODEL?: string;
   PREDICTION_COPILOT_CLI_MODEL?: string;
@@ -106,8 +106,8 @@ export interface ModelSettings {
   DECISION_AI_NAME?: string;
   DECISION_OPENAI_MODEL?: string;
   DECISION_OPENAI_OAUTH_MODEL?: string;
-  DECISION_GEMINI_AGY_MODEL?: string;
-  DECISION_GEMINI_MODEL?: string;
+  DECISION_GOOGLE_AGY_MODEL?: string;
+  DECISION_GOOGLE_MODEL?: string;
   DECISION_FREEAI_MODEL?: string;
   CODE_AI1_NAME: string;
   CODE_AI2_NAME: string;

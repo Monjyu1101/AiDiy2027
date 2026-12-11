@@ -119,7 +119,7 @@ test('Live のタブ切り替え: 同じ接続を保持し、会話と切断通�
     assert.ok(sockets.every(socket => socket.closed));
     receive({ type: 'socket-open', id: 200 });
     receive({ type: 'api', id: 201, path: 'core/AIコア/モデル情報/取得' });
-    receive({ type: 'save-model', id: 202, settings: { ...settings, LIVE_AI_NAME: 'gemini_live' } });
+    receive({ type: 'save-model', id: 202, settings: { ...settings, LIVE_AI_NAME: 'google_live' } });
     assert.equal(sockets.length, oldSockets);
     assert.match(packets.at(-1).error, /フォルダ/);
     assert.deepEqual(JSON.parse(readFileSync(join(home, '_AIDIY/aidiy_live/aidiy_live_model.json'), 'utf8')), settings);

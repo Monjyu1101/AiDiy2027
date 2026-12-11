@@ -81,7 +81,7 @@ test("native /model opens effort only for supported provider/transport pairs and
   ["openai_oauth", "openai-codex-responses"],
   ["openai_chat", "openai-responses"],
   ["claude_chat", "anthropic-messages"],
-  ["gemini_chat", "google-generative-ai"],
+  ["google_chat", "google-generative-ai"],
   ["freeai_chat", "google-generative-ai"],
   ["openrt_chat", "openai-completions"],
   ["openrt_free", "openai-completions"],

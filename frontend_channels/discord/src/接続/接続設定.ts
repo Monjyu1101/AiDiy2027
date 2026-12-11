@@ -59,7 +59,7 @@ export function 設定解析(data: Record<string, unknown>, root = プロジェ�
   try { if (!statSync(folder).isDirectory()) throw new Error(); }
   catch { throw new 設定エラー('CODE_BASE_PATH の作業フォルダが存在しません。'); }
   const liveModels: Record<string, string> = {};
-  for (const key of ['LIVE_AI_NAME', 'LIVE_GEMINI_MODEL', 'LIVE_GEMINI_VOICE', 'LIVE_FREEAI_MODEL', 'LIVE_FREEAI_VOICE', 'LIVE_OPENAI_MODEL', 'LIVE_OPENAI_VOICE']) {
+  for (const key of ['LIVE_AI_NAME', 'LIVE_GOOGLE_MODEL', 'LIVE_GOOGLE_VOICE', 'LIVE_FREEAI_MODEL', 'LIVE_FREEAI_VOICE', 'LIVE_OPENAI_MODEL', 'LIVE_OPENAI_VOICE']) {
     const value = text(key);
     if (value) liveModels[key] = value;
   }

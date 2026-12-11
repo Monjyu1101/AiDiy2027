@@ -62,7 +62,7 @@ class InitializationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_gemini_client_initialization_keeps_event_loop_responsive(self):
         sys.path.insert(0, str(ROOT / 'backend_server'))
-        module = importlib.import_module('AIコア.AIチャット_gemini')
+        module = importlib.import_module('AIコア.AIチャット_google')
         entered, release = threading.Event(), threading.Event()
 
         def client(**kwargs):
@@ -89,7 +89,7 @@ class InitializationTests(unittest.IsolatedAsyncioTestCase):
 
     def test_live_diagnostic_defers_client_initialization(self):
         sys.path.insert(0, str(ROOT / 'backend_server'))
-        module = importlib.import_module('AIコア.AIライブ_gemini')
+        module = importlib.import_module('AIコア.AIライブ_google')
         with patch.object(module.genai, 'Client') as client:
             instance = module.LiveAI('synthetic', api_key='synthetic-only', diagnostic=True)
             client.assert_not_called()

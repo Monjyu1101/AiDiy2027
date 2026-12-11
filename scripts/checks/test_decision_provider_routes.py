@@ -32,7 +32,7 @@ QUESTION = [{'type': 'predicate', 'name': 'greeting', 'instructions': 'Is this a
 class DecisionRoutes(unittest.IsolatedAsyncioTestCase):
     def service(self, transport):
         return Decision(config={'DECISION_AI_NAME': 'auto', 'openai_key_id': 'synthetic-openai',
-                                'gemini_key_id': 'synthetic-gemini', 'freeai_key_id': 'synthetic-freeai'},
+                                'google_key_id': 'synthetic-gemini', 'freeai_key_id': 'synthetic-freeai'},
                         transport=httpx.MockTransport(transport))
 
     async def test_all_registered_adapters_import(self):
@@ -63,7 +63,7 @@ class DecisionRoutes(unittest.IsolatedAsyncioTestCase):
         service.availability = {name: {'ok': True, 'model': provider.default_model} for name, provider in PROVIDERS.items()}
         with patch('AIコア.AI判断_openai_jsonchat.oauth_headers', return_value={'Authorization': 'Bearer synthetic'}):
             for name, model in [('auto', 'auto'), ('openai_oauth', 'gpt-6-luna'),
-                                ('openai_decisions', 'gpt-6-luna'), ('freeai_chat', 'auto'), ('gemini_chat', 'auto')]:
+                                ('openai_decisions', 'gpt-6-luna'), ('freeai_chat', 'auto'), ('google_chat', 'auto')]:
                 result = await service.実行(DecisionRequest(input='hello', questions=QUESTION, ai_name=name, ai_model=model))
                 self.assertEqual(result['status'], 'OK')
                 self.assertEqual(result['data']['ai_name'], 'openai_oauth' if name == 'auto' else name)
@@ -71,7 +71,7 @@ class DecisionRoutes(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(requests), 5)
 
     async def test_google_auto_default_and_explicit_models_preserved(self):
-        for name, field in [('freeai_chat', 'DECISION_FREEAI_MODEL'), ('gemini_chat', 'DECISION_GEMINI_MODEL')]:
+        for name, field in [('freeai_chat', 'DECISION_FREEAI_MODEL'), ('google_chat', 'DECISION_GOOGLE_MODEL')]:
             requests = []
             def transport(request):
                 requests.append((request.url.path, request.headers["x-goog-api-key"]))
@@ -91,17 +91,17 @@ class DecisionRoutes(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(service.resolve(req, {field: 'auto'}), (name, 'gemini-4-hydrogen'))
 
     async def test_google_login_decision_priority_and_validates_json(self):
-        service = Decision(config={"DECISION_AI_NAME": "gemini_agy"}, transport=httpx.MockTransport(
+        service = Decision(config={"DECISION_AI_NAME": "google_agy"}, transport=httpx.MockTransport(
             lambda request: self.fail(f"must not use an API: {request.url}")
         ))
         request = DecisionRequest(input="おはよう", questions=QUESTION)
-        with patch("AIコア.AI判断_gemini_agy.ChatAI") as launch:
+        with patch("AIコア.AI判断_google_agy.ChatAI") as launch:
             chat = launch.return_value
             chat.開始 = AsyncMock(return_value=True)
             chat.実行 = AsyncMock(return_value="```json\n" + json.dumps(ANSWERS) + "\n```")
             chat.終了 = AsyncMock()
             actual = await service.実行(request)
-            self.assertEqual(actual["data"]["model"], "gemini_agy/gemini-4-hydrogen")
+            self.assertEqual(actual["data"]["model"], "google_agy/gemini-4-hydrogen")
             self.assertEqual(actual["data"]["answers"], ANSWERS["answers"])
             self.assertEqual(launch.call_args.kwargs["AI_MODEL"], "gemini-4-hydrogen")
             self.assertNotIn("api_key", launch.call_args.kwargs)
@@ -115,19 +115,19 @@ class DecisionRoutes(unittest.IsolatedAsyncioTestCase):
                 await service.実行({"input": [{"content": [{"type": "input_image",
                     "image_url": "data:image/png;base64,AAAA"}]}], "questions": QUESTION})
             launch.assert_not_called()
-        service.availability = {name: {"ok": True} for name in ("gemini_agy", "freeai_chat", "gemini_chat", "openai_decisions")}
-        self.assertEqual(service.resolve(request, {})[0], "gemini_agy")
+        service.availability = {name: {"ok": True} for name in ("google_agy", "freeai_chat", "google_chat", "openai_decisions")}
+        self.assertEqual(service.resolve(request, {})[0], "google_agy")
         image = DecisionRequest(input=[{"content": [{"type": "input_image",
             "image_url": "data:image/png;base64,AAAA"}]}], questions=QUESTION)
         self.assertEqual(service.resolve(image, {})[0], "freeai_chat")
-        service.availability["gemini_agy"]["ok"] = False
+        service.availability["google_agy"]["ok"] = False
         self.assertEqual(service.resolve(request, {})[0], "freeai_chat")
         service.availability["freeai_chat"]["ok"] = False
-        self.assertEqual(service.resolve(request, {})[0], "gemini_chat")
+        self.assertEqual(service.resolve(request, {})[0], "google_chat")
 
     async def test_api_http_failure_is_not_import_error_and_hides_body(self):
         for name, expected in [('openai_decisions', 'Decisions API HTTP 403'),
-                               ('gemini_chat', 'Gemini JSON判断 HTTP 403'),
+                               ('google_chat', 'Gemini JSON判断 HTTP 403'),
                                ('freeai_chat', 'Gemini JSON判断 HTTP 403')]:
             service = self.service(lambda request: httpx.Response(403, text='synthetic-secret-do-not-expose'))
             with self.assertRaises(DecisionError) as caught:
@@ -148,8 +148,8 @@ class DecisionRoutes(unittest.IsolatedAsyncioTestCase):
         service = self.service(lambda request: httpx.Response(500))
         service.availability = {'openai_oauth': {'ok': True, 'model': 'gpt-6-luna'}}
         request = DecisionRequest(input='hello', questions=QUESTION)
-        self.assertEqual(service.resolve(request, {'DECISION_AI_NAME': 'gemini_chat', 'DECISION_GEMINI_MODEL': 'custom'}),
-                         ('gemini_chat', 'custom'))
+        self.assertEqual(service.resolve(request, {'DECISION_AI_NAME': 'google_chat', 'DECISION_GOOGLE_MODEL': 'custom'}),
+                         ('google_chat', 'custom'))
 
 
 if __name__ == '__main__':

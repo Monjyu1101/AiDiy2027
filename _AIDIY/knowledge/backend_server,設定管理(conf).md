@@ -75,13 +75,13 @@ config.SOME_KEY = "value" # __setattr__ → 即座に _save()
 |---------|---------|
 | サービス / WebUI | `PORT_WEB`, `PORT_CORE`, `PORT_AVATAR`, `PORT_TASKTEAM`, `PORT_TOOLS`, `PORT_LOCAL`, `PORT_APPS`, `WEBUI_FIRST_PAGE` |
 | Discord | `discord_bot_token`, `discord_guild_id`, `discord_allowed_user_id`, `discord_text_channel_id`, `discord_voice_channel_id` の接続情報5項目。ID は単一文字列。初期値は `< your discord bot token >` などの `<` で始まる仮設定（未設定扱い）。Live / Code は共通設定を使用（詳細は `frontend_channels/discord/README.md`） |
-| API Key | `gemini_key_id`, `freeai_key_id`, `claude_key_id`, `openai_key_id`, `copilot_key_id`, `openrt_key_id`, `ollama_key_id` |
+| API Key | `google_key_id`, `freeai_key_id`, `claude_key_id`, `openai_key_id`, `copilot_key_id`, `openrt_key_id`, `ollama_key_id` |
 | OpenAI/Azure | `openai_api_type`, `openai_organization`, `azure_endpoint`, `azure_version`, `azure_key_id` |
 | Ollama | `ollama_host` |
-| ChatAI | `CHAT_AI_NAME`, `CHAT_GEMINI_AGY_MODEL`, `CHAT_GEMINI_MODEL`, `CHAT_FREEAI_MODEL`, `CHAT_OPENRT_MODEL`, `CHAT_OPENRT_FREE_MODEL`, `CHAT_OPENAI_MODEL`, `CHAT_OLLAMA_MODEL`, `CHAT_LOCAL_MODEL` |
-| LiveAI | `LIVE_AI_NAME`, `LIVE_GEMINI_MODEL/VOICE`, `LIVE_FREEAI_MODEL/VOICE`, `LIVE_OPENAI_MODEL/VOICE` |
-| PredictionAI | `PREDICTION_AI_NAME` と `PREDICTION_OPENAI_MODEL` / `PREDICTION_OPENAI_OAUTH_MODEL` は `auto`。`PREDICTION_GEMINI_AGY_MODEL` / `PREDICTION_GEMINI_MODEL` / `PREDICTION_FREEAI_MODEL` は `gemini-4-hydrogen`、`PREDICTION_CODEX_CLI_MODEL` / `PREDICTION_COPILOT_CLI_MODEL` は `gpt-6-luna`、`PREDICTION_AIDIY_HERMES_MODEL` / `PREDICTION_AIDIY_PI_MODEL` / `PREDICTION_AIDIY_CODEX_MODEL` は `openai_oauth/gpt-6-luna` が `DEFAULT_CONFIG` の初期値。Web / Avatar / Diag の設定画面では LIVE と DECISION の間に表示する |
-| DecisionAI | `DECISION_AI_NAME`, `DECISION_OPENAI_MODEL`, `DECISION_OPENAI_OAUTH_MODEL`, `DECISION_GEMINI_AGY_MODEL`, `DECISION_GEMINI_MODEL`, `DECISION_FREEAI_MODEL`（初期値は方式とOpenAI 2モデルが `auto`、Gemini / FreeAI / AGY が `gemini-4-hydrogen`）（[AI判断](./backend_server,backend_tools,AI判断追加手順.md)） |
+| ChatAI | `CHAT_AI_NAME`, `CHAT_GOOGLE_AGY_MODEL`, `CHAT_GOOGLE_MODEL`, `CHAT_FREEAI_MODEL`, `CHAT_OPENRT_MODEL`, `CHAT_OPENRT_FREE_MODEL`, `CHAT_OPENAI_MODEL`, `CHAT_OLLAMA_MODEL`, `CHAT_LOCAL_MODEL` |
+| LiveAI | `LIVE_AI_NAME`, `LIVE_GOOGLE_MODEL/VOICE`, `LIVE_FREEAI_MODEL/VOICE`, `LIVE_OPENAI_MODEL/VOICE` |
+| PredictionAI | `PREDICTION_AI_NAME` と `PREDICTION_OPENAI_MODEL` / `PREDICTION_OPENAI_OAUTH_MODEL` は `auto`。`PREDICTION_GOOGLE_AGY_MODEL` / `PREDICTION_GOOGLE_MODEL` / `PREDICTION_FREEAI_MODEL` は `gemini-4-hydrogen`、`PREDICTION_CODEX_CLI_MODEL` / `PREDICTION_COPILOT_CLI_MODEL` は `gpt-6-luna`、`PREDICTION_AIDIY_HERMES_MODEL` / `PREDICTION_AIDIY_PI_MODEL` / `PREDICTION_AIDIY_CODEX_MODEL` は `openai_oauth/gpt-6-luna` が `DEFAULT_CONFIG` の初期値。Web / Avatar / Diag の設定画面では LIVE と DECISION の間に表示する |
+| DecisionAI | `DECISION_AI_NAME`, `DECISION_OPENAI_MODEL`, `DECISION_OPENAI_OAUTH_MODEL`, `DECISION_GOOGLE_AGY_MODEL`, `DECISION_GOOGLE_MODEL`, `DECISION_FREEAI_MODEL`（初期値は方式とOpenAI 2モデルが `auto`、Gemini / FreeAI / AGY が `gemini-4-hydrogen`）（[AI判断](./backend_server,backend_tools,AI判断追加手順.md)） |
 | CodeAI | `CODE_BASE_PATH`, `CODE_AI1~6_NAME/MODEL`, `CODE_CLAUDE_SDK_MODEL`, `CODE_MAX_TURNS`, `CODE_PLAN`, `CODE_VERIFY` |
 | TaskAI / TeamAI | `TASK_AI_NAME`, `TEAM_AI_NAME`, `TASK_AI_MODEL_plan/do/check`, `TEAM_AI_MODEL_plan/do/check`（各フェーズを別キーで保持） |
 
@@ -134,7 +134,7 @@ models.fetch_all_models()  # 互換入口。合成ファイルの読込確認の
 
 ### 音声とMCP
 
-声は `_AIDIY/aidiy_diag/live_voices_info.json` の `{区分: {voices: {音声ID: 表示名}}}` を読みます。区分は `gemini_live` / `freeai_live` / `openai_live` です。固定定義は `frontend_diag/diag/モデル情報/voices_info.mjs` で管理し、取得・認証状態にかかわらず3区分すべてを出力します。Python側に音声定義や旧設定への代替読込はありません。MCPは従来の設定を読みます。`conf_models` は設定ファイルを作成・更新しません。
+声は `_AIDIY/aidiy_diag/live_voices_info.json` の `{区分: {voices: {音声ID: 表示名}}}` を読みます。区分は `google_live` / `freeai_live` / `openai_live` です。固定定義は `frontend_diag/diag/モデル情報/voices_info.mjs` で管理し、取得・認証状態にかかわらず3区分すべてを出力します。Python側に音声定義や旧設定への代替読込はありません。MCPは従来の設定を読みます。`conf_models` は設定ファイルを作成・更新しません。
 
 ## 設定ファイル一覧
 

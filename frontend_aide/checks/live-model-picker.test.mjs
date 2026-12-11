@@ -33,12 +33,12 @@ test('Live拡張: 未選択はモデル取得・接続を行わず入力上に�
 const catalog = {
   live_models: {
     freeai_live: { 'free-first': 'Free 最初', 'free-second': 'Free 次のモデル' },
-    gemini_live: { 'gemini-first': 'Gemini 最初', 'gemini-second': 'Gemini 次のモデル' },
+    google_live: { 'gemini-first': 'Gemini 最初', 'gemini-second': 'Gemini 次のモデル' },
     openai_live: { 'openai-first': 'OpenAI 最初', 'openai-second': 'OpenAI 次のモデル' },
   },
   live_voices: {
     freeai_live: { Zephyr: 'Zephyr 音声', Puck: 'Puck 音声' },
-    gemini_live: { Kore: 'Kore 音声', Aoede: 'Aoede 音声' },
+    google_live: { Kore: 'Kore 音声', Aoede: 'Aoede 音声' },
     openai_live: { alloy: 'alloy 音声', shimmer: 'shimmer 音声' },
   },
 };
@@ -69,7 +69,7 @@ function contents(node) {
 
 // 実SFCと実カタログ検証を通す。通信・保存・音声デバイス・描画だけを隔離する。
 async function fixture(t, { host = false, autoConnect = false, connectError = '', settings = initialSettings, explicit = {},
-  configured = { ...initialSettings, LIVE_GEMINI_MODEL: 'gemini-first' }, initialCatalog = catalog,
+  configured = { ...initialSettings, LIVE_GOOGLE_MODEL: 'gemini-first' }, initialCatalog = catalog,
   folder = { 名前: 'fixture', パス: '/fixture' } } = {}) {
   const noop = () => {}, mounted = [], unmounted = [], module = { exports: {} };
   const calls = { api: [], saves: [], connects: [], packets: [], disconnects: 0, audioStarts: 0, audioCloses: 0 };
@@ -183,7 +183,7 @@ for (const host of [false, true]) {
     await f.open();
     assert.equal(f.selectNodes().length, 3);
     assert.equal(f.apply().props.disabled, true, '未変更なら保存不可');
-    for (const [provider, vendor] of [['freeai_live', 'FREEAI'], ['gemini_live', 'GEMINI'], ['openai_live', 'OPENAI']]) {
+    for (const [provider, vendor] of [['freeai_live', 'FREEAI'], ['google_live', 'GOOGLE'], ['openai_live', 'OPENAI']]) {
       await f.choose(0, provider);
       assert.equal(f.data.provider.value, provider);
       const models = Object.entries(catalog.live_models[provider]), voices = Object.entries(catalog.live_voices[provider]);
@@ -288,9 +288,9 @@ for (const host of [false, true]) for (const connected of [false, true]) {
     f.button('キャンセル').props.onClick(); await flush(); f.controls.apiError = '';
     await f.open(); assert.equal(f.data.error.value, '');
     assert.deepEqual(clone(f.data.selectedModel.value), initialSettings, '復旧時はキャンセルした値でなく確定済み設定から開始する');
-    await f.choose(0, 'gemini_live'); await f.choose(1, 'gemini-second'); await f.choose(2, 'Aoede');
+    await f.choose(0, 'google_live'); await f.choose(1, 'gemini-second'); await f.choose(2, 'Aoede');
     await f.apply().props.onClick(); await flush();
-    const selected = { LIVE_AI_NAME: 'gemini_live', LIVE_GEMINI_MODEL: 'gemini-second', LIVE_GEMINI_VOICE: 'Aoede' };
+    const selected = { LIVE_AI_NAME: 'google_live', LIVE_GOOGLE_MODEL: 'gemini-second', LIVE_GOOGLE_VOICE: 'Aoede' };
     assert.deepEqual(f.calls.saves, [selected]); assert.deepEqual(clone(f.data.preferred.value), selected);
     assert.equal(f.data.picker.value, false); assert.equal(f.data.connected.value, connected);
     assert.equal(f.calls.connects.length, before.connects + Number(connected));
@@ -347,7 +347,7 @@ test('Live接続バー: モデル変更の再接続試行中だけ赤、失敗�
 });
 
 for (const [name, vendor, legacy, voice] of [
-  ['gemini_live', 'GEMINI', 'gemini-2.5-flash-native-audio-preview-12-2025', 'Kore'],
+  ['google_live', 'GOOGLE', 'gemini-2.5-flash-native-audio-preview-12-2025', 'Kore'],
   ['freeai_live', 'FREEAI', 'gemini-2.5-flash-native-audio-preview-09-2025', 'Zephyr'],
 ]) {
   const key = `LIVE_${vendor}_MODEL`, voiceKey = `LIVE_${vendor}_VOICE`;

@@ -29,8 +29,8 @@ SETTLE_SECONDS = 15
 MAX_CONFIG = 1024 * 1024
 MAX_BODY_BYTES = 20 * 1024 * 1024  # JSON transport。設定ファイル・prompt の制約とは別。
 TABLE = {
-    'freeai_live': ('AIコア.AIライブ_gemini', 'FREEAI', 'freeai_key_id'),
-    'gemini_live': ('AIコア.AIライブ_gemini', 'GEMINI', 'gemini_key_id'),
+    'freeai_live': ('AIコア.AIライブ_google', 'FREEAI', 'freeai_key_id'),
+    'google_live': ('AIコア.AIライブ_google', 'GOOGLE', 'google_key_id'),
     'openai_live': ('AIコア.AIライブ_openai', 'OPENAI', 'openai_key_id'),
 }
 
@@ -200,7 +200,7 @@ class LiveModelCheck:
             backend = str(self.root / 'backend_server')
             if backend not in sys.path:
                 sys.path.append(backend)
-            if not manual and selected in ('gemini_live', 'freeai_live'):
+            if not manual and selected in ('google_live', 'freeai_live'):
                 from conf.conf_json import GeminiLive設定モデル
                 selected_model = GeminiLive設定モデル(model_key, selected_model)
             if not valid_string(selected_model):

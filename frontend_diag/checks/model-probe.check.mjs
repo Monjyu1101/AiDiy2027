@@ -24,12 +24,12 @@ test('Muse Code は CLI 導入状態でテストを有効化し、同じ CLI 呼
 const routerAuth={reader:reader({openrt_key_id:'fixture-key'}),fetch:async(provider,headers)=>{assert.equal(provider,'openrouter-key');assert.deepEqual(headers,{Authorization:'Bearer fixture-key'});return {data:{is_free_tier:false}};}};
 test('invalid configuration is unknown; unset and unsupported keys never fetch',async()=>{
  assert.equal((await status({reader:async()=> '[]'})).設定状態,'読込不可');
- assert.equal((await probe('gemini',{reader:reader({freeai_key_id:'fixture-key'}),fetch:forbidden})).状態,'未実施');
+ assert.equal((await probe('google',{reader:reader({freeai_key_id:'fixture-key'}),fetch:forbidden})).状態,'未実施');
  assert.equal((await probe('azure',{reader:forbidden,fetch:forbidden})).状態,'未実施');
 });
 test('selected Google credential only, pagination completes before cache filtering',async()=>{
  const calls=[];
- const result=await probe('freeai',{now,reader:reader({gemini_key_id:'other-secret',freeai_key_id:'selected-secret'}),cache:{公開状態:'取得済',公開モデル:{'google/second':{作成日:'2026/10/01'}}},fetch:async(provider,headers,token)=>{
+ const result=await probe('freeai',{now,reader:reader({google_key_id:'other-secret',freeai_key_id:'selected-secret'}),cache:{公開状態:'取得済',公開モデル:{'google/second':{作成日:'2026/10/01'}}},fetch:async(provider,headers,token)=>{
   calls.push({provider,headers,token});return {models:[{name:`models/${token?'second':'first'}`,supportedGenerationMethods:['generateContent'],inputTokenLimit:222}],...(token?{}:{nextPageToken:'page2'})};
  }});
  assert.equal(result.状態,'OK');assert.deepEqual(result.モデル,['second']);assert.equal(result.モデル詳細[0].作成日,'2026/10/01');assert.equal(calls.length,2);
@@ -38,14 +38,14 @@ test('selected Google credential only, pagination completes before cache filteri
 });
 test('pagination is bounded and malformed responses fail closed',async()=>{
  let count=0;
- const result=await probe('gemini',{reader:reader({gemini_key_id:'fixture-key'}),fetch:async()=>{count++;return {models:[],nextPageToken:'again'};}});
+ const result=await probe('google',{reader:reader({google_key_id:'fixture-key'}),fetch:async()=>{count++;return {models:[],nextPageToken:'again'};}});
  assert.equal(result.状態,'NG');assert.equal(count,20);
  for(const body of [{data:{}},{data:null},{models:[]}]){
   const response=await probe('openai',{reader:reader({openai_key_id:'fixture-key'}),fetch:async()=>body});assert.equal(response.状態,'NG');
  }
 });
 test('all configured secrets and organization are redacted from metadata',async()=>{
- const result=await probe('openai',{now,reader:reader({openai_key_id:'fixture-key',gemini_key_id:'other-secret',openai_organization:'fixture-org'}),fetch:async(provider,headers)=>{
+ const result=await probe('openai',{now,reader:reader({openai_key_id:'fixture-key',google_key_id:'other-secret',openai_organization:'fixture-org'}),fetch:async(provider,headers)=>{
   assert.equal(provider,'openai');assert.equal(headers['OpenAI-Organization'],'fixture-org');assert.equal(headers.Authorization,'Bearer fixture-key');
   return {data:[{id:'safe-model',created},{id:'fixture-org',created},{id:'other-secret',created}]};
  }});
@@ -78,12 +78,12 @@ const day=86400;
 test('fixed config path, provider order and safe status without key values',async()=>{
  const result=await status({reader:async file=>{
   assert.match(file.replaceAll('\\','/'),/\/_config\/AiDiy_key\.json$/);
-  return JSON.stringify({openai_key_id:'fixture-secret',gemini_key_id:' < placeholder > ',ollama_key_id:'ollama'});
+  return JSON.stringify({openai_key_id:'fixture-secret',google_key_id:' < placeholder > ',ollama_key_id:'ollama'});
  }});
- assert.deepEqual(result.項目.map(row=>row.id),['gemini','freeai','gemini_agy','claude','openai','openai_oauth','grok','muse','azure','copilot','openrt_chat','ollama','local','huggingface_read','huggingface_write','discord','slack']);
+ assert.deepEqual(result.項目.map(row=>row.id),['google','freeai','google_agy','claude','openai','openai_oauth','grok','muse','azure','copilot','openrt_chat','ollama','local','huggingface_read','huggingface_write','discord','slack']);
  assert.ok(!JSON.stringify(result).includes('fixture-secret'));
  const rows=Object.fromEntries(result.項目.map(row=>[row.id,row]));
- assert.equal(rows.openai.設定済み,true);assert.equal(rows.gemini.設定済み,false);
+ assert.equal(rows.openai.設定済み,true);assert.equal(rows.google.設定済み,false);
  // Ollama は本体と同じくローカル（ollama list）。キーでは判定しない。
  assert.equal(rows.ollama.設定済み,null);assert.equal(rows.ollama.ローカル,true);assert.equal(rows.ollama.キー不要,true);assert.equal(rows.ollama.テスト可能,true);
  assert.equal(rows.openrt_chat.キー不要,false);assert.equal(rows.openrt_chat.テスト可能,false);
@@ -144,7 +144,7 @@ test('backend_local reports the fixed candidates (same as CHAT_LOCAL_MODELS) as 
 test('live candidates carry creation dates: OpenAI from the API, Gemini from the OpenRouter join',async()=>{
  const openai=await probe('openai',{now,reader:reader({openai_key_id:'fixture-key'}),fetch:async()=>({data:[{id:'gpt-realtime-2',created},{id:'gpt-6.2-sol',created}]})});
  assert.deepEqual(openai.ライブ候補,['gpt-realtime-2']);assert.match(openai.ライブ候補作成日['gpt-realtime-2'],/^\d{4}\/\d{2}\/\d{2}$/);
- const gemini=await probe('gemini',{now,reader:reader({gemini_key_id:'fixture-key'}),cache:{公開状態:'取得済',公開モデル:{'google/live-dated':{作成日:'2026/09/01'},'google/chat':{作成日:'2026/09/02'}}},fetch:async()=>({models:[{name:'models/live-dated',supportedGenerationMethods:['bidiGenerateContent']},{name:'models/live-undated',supportedGenerationMethods:['bidiGenerateContent']},{name:'models/chat',supportedGenerationMethods:['generateContent']}]})});
+ const gemini=await probe('google',{now,reader:reader({google_key_id:'fixture-key'}),cache:{公開状態:'取得済',公開モデル:{'google/live-dated':{作成日:'2026/09/01'},'google/chat':{作成日:'2026/09/02'}}},fetch:async()=>({models:[{name:'models/live-dated',supportedGenerationMethods:['bidiGenerateContent']},{name:'models/live-undated',supportedGenerationMethods:['bidiGenerateContent']},{name:'models/chat',supportedGenerationMethods:['generateContent']}]})});
  assert.deepEqual(gemini.ライブ候補,['live-dated','live-undated']);assert.deepEqual(gemini.ライブ候補作成日,{'live-dated':'2026/09/01','live-undated':null});
 });
 

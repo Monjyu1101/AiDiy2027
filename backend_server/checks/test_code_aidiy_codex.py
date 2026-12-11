@@ -172,7 +172,7 @@ class AiDiyCodexCommandTest(unittest.TestCase):
         catalog = {"aidiy_codex": {
             "openai_oauth/gpt-6.2-sol": "sol", "openai_oauth/gpt-6-luna": "luna",
             "openai_oauth/gpt-6-terra": "old terra", "openai_oauth/gpt-6.1-terra": "terra",
-            "gpt-6-luna": "no prefix", "gemini_chat/gemini-3-pro": "other section",
+            "gpt-6-luna": "no prefix", "google_chat/gemini-3-pro": "other section",
         }}
         values = {item["value"] for item in selection.model_choices("aidiy_codex", catalog)}
         self.assertEqual(values, {"openai_oauth/gpt-6.2-sol", "openai_oauth/gpt-6.1-terra", "openai_oauth/gpt-6-luna"})

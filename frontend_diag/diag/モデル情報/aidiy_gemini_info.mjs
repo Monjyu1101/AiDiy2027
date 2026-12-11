@@ -29,7 +29,7 @@ export function aidiyGeminiModelsInfo({oauthInfo, googleChat, freeaiChat, google
       if (typeof label !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}$/.test(id) || ['auto','same'].includes(id)) continue;
       const name = `${provider}/${id}`;
       models[name] = label;
-      const capability = modelCapability(provider === 'freeai_chat' ? 'freeai_chat' : 'gemini_chat',id,details[provider]?.get(id));
+      const capability = modelCapability(provider === 'freeai_chat' ? 'freeai_chat' : 'google_chat',id,details[provider]?.get(id));
       const effort_list = (capability.effort_list ?? []).filter(value=>supported.has(value));
       if (capability.max_tokens || effort_list.length) model_info[name] = {
         ...(capability.max_tokens ? {max_tokens:capability.max_tokens} : {}),

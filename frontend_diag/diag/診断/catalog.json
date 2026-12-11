@@ -700,7 +700,7 @@
     "version_args": null,
     "description": "PATH・公式の標準配置・VS Code 拡張にある agy.exe を一覧で確認します。",
     "required_by": [
-      "gemini_agy / agy_cli"
+      "google_agy / agy_cli"
     ],
     "sources": [
       "backend_server/AIコア/agy_oauth.py",

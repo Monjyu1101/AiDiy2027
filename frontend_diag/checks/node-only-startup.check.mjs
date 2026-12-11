@@ -18,7 +18,7 @@ test('default Node runtime starts without Python on PATH and serves anonymous mo
   const diag=path.join(root,'frontend_diag');
   await cp(new URL('../',import.meta.url),diag,{recursive:true,filter:source=>!/(?:^|[/\\])(?:node_modules|tests|__pycache__)(?:[/\\]|$)/.test(source)});
   await copySharedFixture(root);
-  await mkdir(path.join(root,'_config'));await writeFile(path.join(root,'_config/AiDiy_key.json'),JSON.stringify({gemini_key_id:'synthetic-gemini-key'}));
+  await mkdir(path.join(root,'_config'));await writeFile(path.join(root,'_config/AiDiy_key.json'),JSON.stringify({google_key_id:'synthetic-gemini-key'}));
   await mkdir(path.join(root,'empty-path'));
   // Keep production startup/cache/runner/catalog. Replace HTTPS transport alone, not model behavior.
   const preload=path.join(root,'mock-public.mjs');
@@ -32,7 +32,7 @@ https.request=(options,callback)=>{if(options.hostname!=='openrouter.ai'||option
   assert.equal((await fetch(url)).status,200);
   let publicStatus;for(let i=0;i<100;i++){publicStatus=await api(encodeURIComponent('公開モデル'));if(publicStatus.状態==='取得済')break;await new Promise(resolve=>setTimeout(resolve,10));}
   assert.equal(publicStatus.状態,'取得済');assert.equal(publicStatus.件数,1);
-  const status=await api(encodeURIComponent('キー設定'));assert.equal(status.設定状態,'読込済み');assert.equal(status.項目.find(row=>row.id==='gemini').設定済み,true);assert.ok(!JSON.stringify(status).includes('synthetic-gemini-key'));
+  const status=await api(encodeURIComponent('キー設定'));assert.equal(status.設定状態,'読込済み');assert.equal(status.項目.find(row=>row.id==='google').設定済み,true);assert.ok(!JSON.stringify(status).includes('synthetic-gemini-key'));
   const result=await api(encodeURIComponent('キーテスト')+'/openrt_chat','POST');assert.equal(result.状態,'未実施');assert.deepEqual(result.モデル,[]);
   child.kill('SIGTERM');await exited;
   // Windows の SIGTERM は TerminateProcess で、終了コードではなくシグナル終了として報告される。
@@ -62,9 +62,9 @@ const offline=(options)=>{if(options.headers?.Authorization||options.headers?.['
   const chat=await load('chat');assert.deepEqual(Object.keys(chat),['local_chat']);assert.equal(Object.keys(chat.local_chat.models).length,4);
   assert.deepEqual(await load('live'),{});
   const voices=JSON.parse(await readFile(path.join(root,'_AIDIY','aidiy_diag','live_voices_info.json'),'utf8'));
-  assert.deepEqual(Object.keys(voices),['freeai_live','gemini_live','openai_live']);
+  assert.deepEqual(Object.keys(voices),['freeai_live','google_live','openai_live']);
   assert.equal(Object.keys(voices.freeai_live.voices).length,30);
-  assert.equal(Object.keys(voices.gemini_live.voices).length,30);
+  assert.equal(Object.keys(voices.google_live.voices).length,30);
   assert.equal(Object.keys(voices.openai_live.voices).length,13);
   assert.deepEqual(await load('code'),{aidiy_hermes:{models:{auto:'仮設定（未検証） - auto'}}});
   assert.match(output,/完了しました/);

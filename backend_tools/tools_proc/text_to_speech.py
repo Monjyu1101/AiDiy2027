@@ -49,7 +49,7 @@ class TextToSpeech:
     provider:
         "auto"   — 設定の auto_provider を使う（初期値: edge）
         "edge"   — Microsoft Edge ニューラル TTS
-        "gemini" — Google Gemini TTS（GEMINI_API_KEY が必要）
+        "google" — Google Gemini TTS（GEMINI_API_KEY が必要）
         "freeai" — FreeAI TTS（FREEAI_API_KEY が必要、実体は Gemini）
         "openai" — OpenAI TTS（OPENAI_API_KEY が必要）
 
@@ -57,7 +57,7 @@ class TextToSpeech:
     別プロバイダで補わず、エラーとして返す。
     """
 
-    PROVIDERS = frozenset(("edge", "gemini", "freeai", "openai"))
+    PROVIDERS = frozenset(("edge", "google", "freeai", "openai"))
 
     auto_provider = "edge"
     auto_voice = "female"
@@ -68,7 +68,7 @@ class TextToSpeech:
     DEFAULT_VOICES = {
         "edge":   "ja-JP-NanamiNeural",
         "openai": "marin",
-        "gemini": "Zephyr",
+        "google": "Zephyr",
         "freeai": "Zephyr",
     }
 
@@ -145,7 +145,7 @@ class TextToSpeech:
 
     PROVIDER_KEYS = {
         "openai": "openai_key_id",
-        "gemini": "gemini_key_id",
+        "google": "google_key_id",
         "freeai": "freeai_key_id",
     }
 
@@ -407,7 +407,7 @@ class TextToSpeech:
     # description 動的生成
     # ------------------------------------------------------------------ #
 
-    PROVIDER_LIST = ["edge", "gemini", "freeai", "openai"]
+    PROVIDER_LIST = ["edge", "google", "freeai", "openai"]
 
     def get_description(self) -> str:
         available = []
@@ -474,7 +474,7 @@ class TextToSpeech:
     DEFAULT_RATIO_AUTO_BY_PROVIDER = {
         "edge": 1.2,
         "openai": 1.2,
-        "gemini": 1.1,
+        "google": 1.1,
         "freeai": 1.1,
     }
     RATIO_MIN = 0.5
@@ -537,7 +537,7 @@ class TextToSpeech:
             return self._synthesize_edge(text, voice, ratio)
         if provider == "openai":
             return self._synthesize_openai(text, voice, model, ratio)
-        if provider in ("gemini", "freeai"):
+        if provider in ("google", "freeai"):
             return self._synthesize_gemini(text, voice, model, provider, ratio)
         raise TextToSpeechError(f"未対応の provider です: '{provider}'")
 
@@ -1224,7 +1224,7 @@ class TextToSpeech:
                 return mapping[v_lower]
             if provider == "openai":
                 return self.OPENAI_GENDER_VOICES[v_lower]
-            if provider in ("gemini", "freeai"):
+            if provider in ("google", "freeai"):
                 return self.GEMINI_GENDER_VOICES[v_lower]
             # 未対応 provider のフォールバック
             return self.DEFAULT_VOICES.get(provider, self.DEFAULT_VOICES["edge"])
@@ -1233,6 +1233,6 @@ class TextToSpeech:
     def _default_model(self, provider: str) -> str:
         if provider == "openai":
             return self.DEFAULT_OPENAI_MODEL
-        elif provider in ("gemini", "freeai"):
+        elif provider in ("google", "freeai"):
             return self.DEFAULT_GEMINI_MODEL
         return "auto"

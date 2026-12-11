@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "backend_server"), str(ROOT / "backend_tools")]
-from AIコア import AIチャット_gemini_agy as agy
+from AIコア import AIチャット_google_agy as agy
 from AIコア.agy_oauth import agy_oauthコマンド
 from AIコア.AI実行オプション import AI実行オプション
 from conf.conf_model import conf_models
@@ -59,26 +59,26 @@ class AGYPredictionConfigTests(unittest.TestCase):
     def test_auto_prefers_available_agy_then_freeai_then_gemini_and_explicit_stays(self):
         prediction = PredictionLLM()
         models = {"models": {"gemini-4-hydrogen": "Google", "configured-agy": "AGY"}}
-        catalog = dict.fromkeys(("gemini_agy", "freeai_chat", "gemini_chat", "openai_chat"), models)
+        catalog = dict.fromkeys(("google_agy", "freeai_chat", "google_chat", "openai_chat"), models)
         with patch.object(prediction, "_catalog", return_value=catalog):
             with patch.object(prediction._chat, "_load_key_json", return_value={}):
                 with patch("tools_proc.prediction_llm.agy_oauthコマンド", return_value="/fixture/agy"):
-                    self.assertEqual(prediction._resolve("auto", "auto"), ("gemini_agy", "gemini-4-hydrogen"))
+                    self.assertEqual(prediction._resolve("auto", "auto"), ("google_agy", "gemini-4-hydrogen"))
                 with patch("tools_proc.prediction_llm.agy_oauthコマンド", return_value=None):
                     self.assertEqual(prediction._resolve("auto", "auto"), ("freeai_chat", "gemini-4-hydrogen"))
                     catalog.pop("freeai_chat")
-                    self.assertEqual(prediction._resolve("auto", "auto"), ("gemini_chat", "gemini-4-hydrogen"))
-                self.assertEqual(prediction._resolve("gemini_agy", "auto"), ("gemini_agy", "gemini-4-hydrogen"))
+                    self.assertEqual(prediction._resolve("auto", "auto"), ("google_chat", "gemini-4-hydrogen"))
+                self.assertEqual(prediction._resolve("google_agy", "auto"), ("google_agy", "gemini-4-hydrogen"))
             with patch.object(prediction._chat, "_load_key_json", return_value={
-                "PREDICTION_AI_NAME": "gemini_agy", "PREDICTION_GEMINI_AGY_MODEL": "configured-agy",
+                "PREDICTION_AI_NAME": "google_agy", "PREDICTION_GOOGLE_AGY_MODEL": "configured-agy",
             }):
-                self.assertEqual(prediction._resolve("auto", "auto"), ("gemini_agy", "configured-agy"))
+                self.assertEqual(prediction._resolve("auto", "auto"), ("google_agy", "configured-agy"))
 
 
 class AGYProcessTests(unittest.IsolatedAsyncioTestCase):
     async def test_prediction_reuses_isolated_agy_text_path(self):
         prediction = PredictionLLM()
-        answer = await prediction._run_chat("gemini_agy", "gemini-4-hydrogen", "昨日の作業を確認", 5, self.project)
+        answer = await prediction._run_chat("google_agy", "gemini-4-hydrogen", "昨日の作業を確認", 5, self.project)
         self.assertEqual(answer, "履歴なし:昨日の作業を確認")
 
     async def asyncSetUp(self):
@@ -136,16 +136,16 @@ class AGYProcessTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_tools_entry_points(self):
         llm = ChatLLM(str(ROOT))
-        with patch.object(llm, "_load_key_json", return_value={"CHAT_AI_NAME":"gemini_agy","CHAT_GEMINI_AGY_MODEL":"auto"}):
+        with patch.object(llm, "_load_key_json", return_value={"CHAT_AI_NAME":"google_agy","CHAT_GOOGLE_AGY_MODEL":"auto"}):
             first = await llm.run_async("最初", session_id="one", project_path=str(ROOT))
             second = await llm.run_async("次", session_id="one", project_path=str(ROOT))
             third = await llm.run_async("別セッション", session_id="two", project_path=str(ROOT))
             self.assertEqual([first["result"],second["result"],third["result"]],
                              ["履歴なし:最初","履歴あり:次","履歴なし:別セッション"])
             res = await llm.complete_async([{"role":"user","content":"前"}, {"role":"user","content":"今"}],
-                                           model="gemini_agy/example-model", project_path=str(ROOT))
+                                           model="google_agy/example-model", project_path=str(ROOT))
             self.assertEqual((res["status"], res["content"]), ("OK", "履歴あり:今"))
-            no_tools = await llm.complete_async([{"role":"user","content":"今"}], model="gemini_agy", tools=[{}])
+            no_tools = await llm.complete_async([{"role":"user","content":"今"}], model="google_agy", tools=[{}])
             self.assertEqual(no_tools["status"], "NG")
 
     async def test_core_channel_uses_agy_without_keys(self):
@@ -153,7 +153,7 @@ class AGYProcessTests(unittest.IsolatedAsyncioTestCase):
         from unittest.mock import AsyncMock
         connection = AsyncMock()
         with patch.object(chat_module, "_load_or_create_chat_context", return_value="会話を行う"):
-            chat = chat_module.Chat(AI_NAME="gemini_agy", AI_MODEL="auto", 接続=connection)
+            chat = chat_module.Chat(AI_NAME="google_agy", AI_MODEL="auto", 接続=connection)
         await chat._AI実行と応答送信({"メッセージ内容":"おはよう"})
         connection.send_to_channel.assert_awaited_once()
         channel, payload = connection.send_to_channel.await_args.args
@@ -171,9 +171,9 @@ class AGYRoutingTests(unittest.TestCase):
     def test_configured_oauth_is_not_replaced_or_implicitly_selected(self):
         core = conf_models()
         with patch.object(core, "_get_diag_models", side_effect=lambda kind: {"freeai_chat":{"f":"F"}} if kind == "chat" else {}):
-            actual = core.normalize_initial_settings({"CHAT_AI_NAME":"gemini_agy","CHAT_GEMINI_AGY_MODEL":"custom"})
-            self.assertEqual((actual["CHAT_AI_NAME"], actual["CHAT_GEMINI_AGY_MODEL"]), ("gemini_agy","custom"))
-        with patch.object(core, "_get_diag_models", side_effect=lambda kind: {"gemini_agy":{"auto":"Auto"}} if kind == "chat" else {}):
+            actual = core.normalize_initial_settings({"CHAT_AI_NAME":"google_agy","CHAT_GOOGLE_AGY_MODEL":"custom"})
+            self.assertEqual((actual["CHAT_AI_NAME"], actual["CHAT_GOOGLE_AGY_MODEL"]), ("google_agy","custom"))
+        with patch.object(core, "_get_diag_models", side_effect=lambda kind: {"google_agy":{"auto":"Auto"}} if kind == "chat" else {}):
             self.assertEqual(core.normalize_initial_settings({"CHAT_AI_NAME":"freeai_chat"})["CHAT_AI_NAME"], "freeai_chat")
 
     def test_chat_picker_needs_executable_and_report_and_orders_only_gemini_family(self):
@@ -185,17 +185,17 @@ class AGYRoutingTests(unittest.TestCase):
             diag.mkdir(parents=True)
             (diag / "chat_models_info.json").write_text(json.dumps({
                 name:{"models":{"auto":name}} for name in (
-                    "openai_chat", "freeai_chat", "local_chat", "gemini_chat", "gemini_agy")
+                    "openai_chat", "freeai_chat", "local_chat", "google_chat", "google_agy")
             }), encoding="utf-8")
-            listing = diag / "gemini_agy_models_info.json"
-            absent = ["openai_chat", "gemini_chat", "freeai_chat", "local_chat"]
+            listing = diag / "google_agy_models_info.json"
+            absent = ["openai_chat", "google_chat", "freeai_chat", "local_chat"]
             core = conf_models()
             with patch.object(core, "_config_dir_path", return_value=str(config)), patch(
                 "AIコア.agy_oauth.agy_oauthコマンド", return_value="fixture-agy"
             ) as resolve:
                 self.assertEqual(list(core.get_chat_models()), absent)
-                listing.write_text(json.dumps({"プロバイダ":"gemini_agy","状態":"未取得","models":{}}), encoding="utf-8")
-                self.assertEqual(list(core.get_chat_models()), ["openai_chat","gemini_agy","gemini_chat","freeai_chat","local_chat"])
+                listing.write_text(json.dumps({"プロバイダ":"google_agy","状態":"未取得","models":{}}), encoding="utf-8")
+                self.assertEqual(list(core.get_chat_models()), ["openai_chat","google_agy","google_chat","freeai_chat","local_chat"])
                 resolve.return_value = None
                 self.assertEqual(list(core.get_chat_models()), absent)
 
@@ -208,6 +208,6 @@ class AGYRoutingTests(unittest.TestCase):
 
     def test_tools_auto_does_not_change_explicit_google_login(self):
         llm = ChatLLM(str(ROOT))
-        llm.version_info = {"gemini_agy":{"ok":False},"gemini_chat":{"ok":True}}
-        with patch.object(llm, "_load_key_json", return_value={"CHAT_AI_NAME":"gemini_agy"}):
-            self.assertEqual(llm._resolve_ai_params("auto", "auto"), ("gemini_agy","auto"))
+        llm.version_info = {"google_agy":{"ok":False},"google_chat":{"ok":True}}
+        with patch.object(llm, "_load_key_json", return_value={"CHAT_AI_NAME":"google_agy"}):
+            self.assertEqual(llm._resolve_ai_params("auto", "auto"), ("google_agy","auto"))

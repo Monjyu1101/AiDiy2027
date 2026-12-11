@@ -18,7 +18,7 @@ import sys
 # 実行時にHermesへ渡すprovider名と、合成ファイルのキーの対応。
 PROVIDERS = {
     "freeai": ("chat", "freeai_chat", "FreeAI"),
-    "gemini": ("chat", "gemini_chat", "Gemini"),
+    "gemini": ("chat", "google_chat", "Gemini"),
     "openai": ("chat", "openai_chat", "OpenAI"),
     "openai_oauth": ("chat", "openai_oauth", "OpenAI OAuth"),
     "openrt_chat": ("chat", "openrt_chat", "OpenRouter"),

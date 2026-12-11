@@ -7,8 +7,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createModelTrials} from '../diag/モデル試行/trials.mjs';
 
-const catalogs={prediction_models:{gemini_chat:{models:{'gemini-flash-lite-latest':'2026/10/01 - gemini-flash-lite-latest'}},codex_cli:{models:{'gpt-6-luna':'2026/09/15 - gpt-6-luna'}}}};
-const baseConfig={CODE_BASE_PATH:'../',PORT_TOOLS:'8095',CHAT_AI_NAME:'openrt_chat',CHAT_OPENRT_MODEL:'chat-model',PREDICTION_AI_NAME:'gemini_chat',PREDICTION_GEMINI_MODEL:'gemini-flash-lite-latest',PREDICTION_CODEX_CLI_MODEL:'gpt-6-luna'};
+const catalogs={prediction_models:{google_chat:{models:{'gemini-flash-lite-latest':'2026/10/01 - gemini-flash-lite-latest'}},codex_cli:{models:{'gpt-6-luna':'2026/09/15 - gpt-6-luna'}}}};
+const baseConfig={CODE_BASE_PATH:'../',PORT_TOOLS:'8095',CHAT_AI_NAME:'openrt_chat',CHAT_OPENRT_MODEL:'chat-model',PREDICTION_AI_NAME:'google_chat',PREDICTION_GOOGLE_MODEL:'gemini-flash-lite-latest',PREDICTION_CODEX_CLI_MODEL:'gpt-6-luna'};
 
 function fixture({config=baseConfig,answer='おばあさんが住んでいました',historySaved=prompt=>true,modelLists=catalogs,installedClisFn}={}){
  const calls=[];
@@ -37,7 +37,7 @@ test('設定モデルPredictionはChat未試行でも設定中のChatで履歴�
 });
 test('手動AIモデルPredictionは引き続きChat成功が必要',async()=>{
  const f=fixture();
- try{await assert.rejects(()=>f.trials.start({manual:{family:'PREDICTION',provider:'gemini_chat',model:'gemini-flash-lite-latest'}}),/Chatテスト/);assert.equal(f.calls.length,0);}
+ try{await assert.rejects(()=>f.trials.start({manual:{family:'PREDICTION',provider:'google_chat',model:'gemini-flash-lite-latest'}}),/Chatテスト/);assert.equal(f.calls.length,0);}
  finally{await f.close();}
 });
 test('Chat未設定・プロジェクト未設定ではPredictionを開始しない',async()=>{
@@ -56,9 +56,9 @@ test('story turns use the Chat-OK model, not the prediction model, then the clas
    ['/aidiy_chat_llms/mcp','chat_llms_run','おじいさんと','openrt_chat','chat-model'],
   ]);
   const prediction=f.calls.filter(call=>call.path==='/internal/prediction_llms');
-  assert.equal(prediction.length,1);assert.equal(prediction[0].body.ai_name,'gemini_chat');assert.equal(prediction[0].body.timeout_sec,60);
+  assert.equal(prediction.length,1);assert.equal(prediction[0].body.ai_name,'google_chat');assert.equal(prediction[0].body.timeout_sec,60);
   assert.equal(result.状態,'OK');assert.equal(result.予測評価,'完璧');assert.match(result.説明,/完璧/);
-  assert.deepEqual(result.経過.map(step=>[step.内容,step.状態]),[['「昔々、あるところに」を送信（openrt_chat / chat-model）','OK'],['「おじいさんと」を送信（openrt_chat / chat-model）','OK'],['予測を実行（gemini_chat / gemini-flash-lite-latest）','OK']]);
+  assert.deepEqual(result.経過.map(step=>[step.内容,step.状態]),[['「昔々、あるところに」を送信（openrt_chat / chat-model）','OK'],['「おじいさんと」を送信（openrt_chat / chat-model）','OK'],['予測を実行（google_chat / gemini-flash-lite-latest）','OK']]);
   assert.ok(result.経過.every(step=>Number.isInteger(step.秒)));
  }finally{await f.close();}
 });
@@ -98,11 +98,11 @@ test('設定モデルの一括動作確認ではChat失敗後に追加の会話�
 test('Prediction auto uses installed AGY with the configured model, then FreeAI and Gemini',async()=>{
  const models={models:{'gemini-4-hydrogen':'Hydrogen'}};
  for(const [agy,agyModels,free,expected] of [
-  [true,models,true,'gemini_agy'],[false,models,true,'freeai_chat'],
-  [true,{models:{other:'Other'}},true,'freeai_chat'],[false,models,false,'gemini_chat']
+  [true,models,true,'google_agy'],[false,models,true,'freeai_chat'],
+  [true,{models:{other:'Other'}},true,'freeai_chat'],[false,models,false,'google_chat']
  ]){
-  const f=fixture({config:{...baseConfig,PREDICTION_AI_NAME:'auto',PREDICTION_GEMINI_MODEL:'gemini-4-hydrogen'},
-   modelLists:{prediction_models:{gemini_agy:agyModels,...(free?{freeai_chat:models}:{}),gemini_chat:models,openai_chat:models}},
+  const f=fixture({config:{...baseConfig,PREDICTION_AI_NAME:'auto',PREDICTION_GOOGLE_MODEL:'gemini-4-hydrogen'},
+   modelLists:{prediction_models:{google_agy:agyModels,...(free?{freeai_chat:models}:{}),google_chat:models,openai_chat:models}},
    installedClisFn:async()=>({agy_cli:agy})});
   try{assert.equal((await f.trials.snapshot()).予測条件.プロバイダ,expected);}
   finally{await f.close();}

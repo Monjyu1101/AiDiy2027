@@ -8,7 +8,7 @@ import {modelCapability} from './model_capabilities.mjs';
 export const HERMES_MODELS_FILE = 'aidiy_hermes_models_info.json';
 
 // 出力のキーは Chat / Code 一覧と同じ区分名（chat_models_info.json / code_models_info.json）。
-const CHAT_PROVIDERS = Object.freeze(['gemini_chat', 'freeai_chat', 'openrt_chat', 'openrt_free', 'openai_chat']);
+const CHAT_PROVIDERS = Object.freeze(['google_chat', 'freeai_chat', 'openrt_chat', 'openrt_free', 'openai_chat']);
 // Claude の次に置く、API キー不要・ローカルの Chat。Chat 一覧の同名区分をそのまま使う。
 const LOCAL_CHAT_PROVIDERS = Object.freeze(['ollama_chat', 'local_chat']);
 // CLI は same（モデル指定なし）を先頭に置く。--model を付けず、各 CLI が最後に使ったモデルで動く。
@@ -57,7 +57,7 @@ export function hermesModelsInfo({chatModels = {}, codeModels = {}, providerInfo
   };
   for (const provider of CHAT_PROVIDERS) {
     // 詳細は Diag のプロバイダ ID（gemini / freeai / openai / openrt_chat）の取得結果から引く。OpenRouter の無料は有料と同じ詳細を使う。
-    const metadata = details(infos.get({gemini_chat:'gemini', freeai_chat:'freeai', openai_chat:'openai', openrt_free:'openrt_chat'}[provider] ?? provider));
+    const metadata = details(infos.get({google_chat:'google', freeai_chat:'freeai', openai_chat:'openai', openrt_free:'openrt_chat'}[provider] ?? provider));
     add(provider, modelEntries(chatModels[provider]).filter(([id]) => hermesChatModel(id, metadata.get(id))), metadata);
   }
   // OAuth は既存 Code の Hermes 経路を使用し、実行 ID の接頭辞だけを外す。仮設定ラベルも維持する。

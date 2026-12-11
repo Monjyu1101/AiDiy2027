@@ -380,7 +380,7 @@ live_openai.py          ← OpenAI の音声AIと繋ぐ
 2月の上旬、ある日を境に、ファイルの名前が一斉に書き換わる。
 
 ```
-live_gemini.py       →  AIライブ_gemini.py
+live_gemini.py       →  AIライブ_google.py
 live_openai.py       →  AIライブ_openai.py
 audio_processing.py  →  AI音声処理.py
 live_tools.py        →  AI内部ツール.py

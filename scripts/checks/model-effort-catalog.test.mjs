@@ -57,7 +57,7 @@ test('Code・Navi・DiagでCLI候補とAPI候補のエフォートを混同し�
   assert.deepEqual(modelEfforts(provider,model,stale),[]);
   assert.equal(modelWithEffort(provider,model+',high','high',stale),model);
  }
- assert.deepEqual(modelEfforts('gemini_chat',id),['low','medium','high']);
+ assert.deepEqual(modelEfforts('google_chat',id),['low','medium','high']);
  assert.deepEqual(modelEfforts('copilot_cli','gpt-6.2-sol'),['low','medium','high','xhigh']);
  assert.equal(modelWithEffort('aidiy_codex','grok_cli/grok-4.7','xhigh'),'grok_cli/grok-4.7,xhigh');
  assert.equal(modelWithEffort('grok_cli','grok-4.7','medium'),'grok-4.7,high');

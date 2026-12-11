@@ -233,14 +233,14 @@ test('コードはHermesとPiから選択。保存済みのモデルが候補に
 
 test('モデルまたは音声候補のない Live AI は候補なしと表示して選択を無効にする', async () => {
   const f = fixture({ initial: async () => ({ ...initial(),
-    models: { ...initial().models, gemini_live: { 'gemini-a': 'Gemini A' } },
+    models: { ...initial().models, google_live: { 'gemini-a': 'Gemini A' } },
     voices: { ...initial().voices, openai_live: {} },
   }) });
   try {
     await flush();
     const options = Object.fromEntries([...f.get('provider').options].map((item: any) => [item.value, item]));
     assert.equal(options.freeai_live.disabled, false);
-    for (const id of ['gemini_live', 'openai_live']) {
+    for (const id of ['google_live', 'openai_live']) {
       assert.equal(options[id].disabled, true);
       assert.match(options[id].textContent, /候補なし/);
     }

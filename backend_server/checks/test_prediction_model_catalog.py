@@ -34,8 +34,8 @@ CHAT_MODELS = {
     "openai_oauth": {"oauth-test": "OAuth test"},
     "freeai_chat": {"freeai-test": "FreeAI test"},
     "openai_chat": {"openai-test": "OpenAI test"},
-    "gemini_chat": {"gemini-test": "Gemini test"},
-    "gemini_agy": {"agy-test": "Google login test"},
+    "google_chat": {"gemini-test": "Gemini test"},
+    "google_agy": {"agy-test": "Google login test"},
 }
 
 
@@ -46,7 +46,7 @@ class PredictionModelCatalogTest(unittest.TestCase):
 
     def read_catalog(self, payload):
         source = mock_open(read_data=json.dumps(payload, ensure_ascii=False))
-        with patch("builtins.open", source), patch.object(self.models, "_gemini_agy_executable", return_value="/fixture/agy"):
+        with patch("builtins.open", source), patch.object(self.models, "_google_agy_executable", return_value="/fixture/agy"):
             result = self.models.get_prediction_models()
         source.assert_called_once()
         self.assertEqual(Path(source.call_args.args[0]).name, "prediction_models_info.json")

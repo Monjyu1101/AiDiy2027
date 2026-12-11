@@ -18,7 +18,7 @@ export function withModelEfforts(provider, items, directory) {
     }
     let route=provider,id=item.id;
     if(provider.startsWith('aidiy_')){const slash=id.indexOf('/');route=id.slice(0,slash);id=id.slice(slash+1);}
-    route=({gemini_agy:'gemini_chat'})[route]||route;
+    route=({google_agy:'google_chat'})[route]||route;
     const entry=catalog[route];
     if(!Object.hasOwn(entry?.models||{},id))return route.endsWith('_cli') ? {...item,effort_list:modelEfforts(provider,item.id)} : item;
     const detail=entry.model_info?.[id] || (typeof entry.models[id]==='object'?entry.models[id]:undefined);

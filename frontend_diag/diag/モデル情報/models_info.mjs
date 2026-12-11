@@ -107,12 +107,18 @@ function availableCodeModels(code, installedClis) {
 }
 
 // 共通の変換・合成スキーマを使うプロバイダ。Agy は専用形式で別に保存する。
-export const MODEL_PROVIDER_IDS = Object.freeze(['gemini', 'freeai', 'claude', 'openai', 'openai_oauth', 'grok', 'openrt_chat', 'ollama', 'local']);
+export const MODEL_PROVIDER_IDS = Object.freeze(['google', 'freeai', 'claude', 'openai', 'openai_oauth', 'grok', 'openrt_chat', 'ollama', 'local']);
 // OpenRouter は有料を含む一覧を openrt_chat（プロバイダ ID と同名）、無料の絞り込みを派生の openrt_free ファイルに保存する。
 export const modelsInfoFile = id => `${id}_models_info.json`;
 export const OPENRT_FREE_FILE = 'openrt_free_models_info.json';
-export const GEMINI_AGY_MODELS_FILE = 'gemini_agy_models_info.json';
-export const MODEL_TEST_IDS = Object.freeze([...MODEL_PROVIDER_IDS.slice(0,2), 'gemini_agy', ...MODEL_PROVIDER_IDS.slice(2,6), 'muse', ...MODEL_PROVIDER_IDS.slice(6)]);
+export const GEMINI_AGY_MODELS_FILE = 'google_agy_models_info.json';
+
+// 旧ファイルは読み込まず、新名のファイルを保存できたときだけ削除する。
+const legacyGoogleReport = Object.freeze({google:'gemini_models_info.json', google_agy:'gemini_agy_models_info.json'});
+const removeLegacyGoogleReport = (directory, id) => unlink(path.join(directory, legacyGoogleReport[id]))
+  .catch(error => { if (error?.code !== 'ENOENT') throw error; });
+
+export const MODEL_TEST_IDS = Object.freeze([...MODEL_PROVIDER_IDS.slice(0,2), 'google_agy', ...MODEL_PROVIDER_IDS.slice(2,6), 'muse', ...MODEL_PROVIDER_IDS.slice(6)]);
 
 // Grok / local の固定候補も aidiy_diag で管理し、本体は合成ファイルを読む。
 const fixed = (source, models) => Object.freeze({source, models:Object.freeze(models)});
@@ -128,7 +134,7 @@ export const FIXED_MODELS = Object.freeze({
 const fixedSection = key => ({models:{...FIXED_MODELS[key].models}});
 // 区分名は本体 get_chat_models / get_live_models / get_code_models に合わせる。
 const LAYOUT = Object.freeze({
-  gemini: {chat:'gemini_chat', live:'gemini_live'},
+  google: {chat:'google_chat', live:'google_live'},
   freeai: {chat:'freeai_chat', live:'freeai_live'},
   claude: {chat:null, code:{claude_sdk:'取得結果', claude_cli:'取得結果', copilot_cli:'取得結果'}},
   openai: {chat:'openai_chat', live:'openai_live', code:{codex_cli:'取得結果', copilot_cli:'取得結果'}},
@@ -217,7 +223,7 @@ export async function modelsInfo(provider, result, {now = () => new Date()} = {}
   const provisional = provider.id === 'openai_oauth' && result.補完 === OAUTH_FALLBACK_SOURCE;
   const layout = LAYOUT[provider.id]; if (!layout) throw new Error('provider');
   const labels = rows => provisional ? Object.fromEntries(rows.map(row => [row.model_id,`仮設定（未検証） - ${row.model_id}`])) : chatLabels(rows, layout);
-  const gemini = provider.id === 'gemini' || provider.id === 'freeai';
+  const gemini = provider.id === 'google' || provider.id === 'freeai';
   const fixedKey = provider.id === 'grok' ? 'grok_cli' : layout.chatFixed;
   const liveGrok = new Map(provider.id === 'grok' && result?.状態 === 'OK'
     ? details(result).map(row => [row.model_id, row]) : []);
@@ -343,29 +349,30 @@ async function writeMergedModelsInfo(directory, installedClis, providers, result
   if (museInstalled) merged.code.muse_cli = {models:{same:'same (変更なし)', ...muse}};
   // 一度取得したOAuth専用一覧を両方の区分に使う。旧CLIやGemini API候補は転用しない。
   delete merged.code.agy_cli;
-  delete merged.chat.gemini_agy;
+  delete merged.chat.google_agy;
   const agyInstalled = installedClis.agy_cli === true;
   const validAgySlug = id => /^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,199}$/.test(id) && !['auto','same'].includes(id);
   const agyPath = path.join(directory, GEMINI_AGY_MODELS_FILE);
   let previousAgy = {};
   try { previousAgy = JSON.parse(await readFile(agyPath, 'utf8')); }
   catch (error) { if (error?.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; }
-  const agyResult = results.gemini_agy;
+  const agyResult = results.google_agy;
   const agyTested = ['OK','NG'].includes(agyResult?.状態);
-  const previousModels = previousAgy?.プロバイダ === 'gemini_agy' && previousAgy.状態 === 'OK' ? previousAgy.models : null;
+  const previousModels = previousAgy?.プロバイダ === 'google_agy' && previousAgy.状態 === 'OK' ? previousAgy.models : null;
   const candidates = !agyInstalled ? {} : agyTested
     ? Object.fromEntries((agyResult.状態 === 'OK' ? agyResult.モデル ?? [] : []).filter(id=>typeof id==='string' && validAgySlug(id)).map(id=>[id,`yyyy/mm/dd - ${id}`]))
     : previousModels;
   const agyModels = Object.fromEntries(Object.entries(candidates ?? {}).filter(([id,label])=>validAgySlug(id)&&typeof label==='string'));
   const oauthInfo = {
-    プロバイダ:'gemini_agy', 認証方式:'Google OAuth', 取得元:'agy models',
+    プロバイダ:'google_agy', 認証方式:'Google OAuth', 取得元:'agy models',
     状態:!agyInstalled?'未導入':Object.keys(agyModels).length?'OK':'未取得',
     models:agyModels,
     ...(agyInstalled && agyTested ? {確認日時:agyResult.確認日時, 説明:agyResult.説明} : {}),
   };
   // 「書込」で再度CLIを呼ばない。未テストなら Agy の有効な保存一覧を維持する。
-  if (agyTested || previousAgy?.プロバイダ !== 'gemini_agy' || previousAgy.状態 !== oauthInfo.状態) {
+  if (agyTested || previousAgy?.プロバイダ !== 'google_agy' || previousAgy.状態 !== oauthInfo.状態) {
     await writeResult(agyPath, oauthInfo);
+    await removeLegacyGoogleReport(directory, 'google_agy');
     saved.push(GEMINI_AGY_MODELS_FILE);
   }
   if (agyInstalled) {
@@ -378,9 +385,9 @@ async function writeMergedModelsInfo(directory, installedClis, providers, result
     merged.code.agy_cli = {models:withConfigured({
       auto:'auto (自動判定)', same:'same (変更なし)', ...oauthInfo.models,
     },'CODE_AGY_CLI_MODEL')};
-    merged.chat.gemini_agy = {models:withConfigured({
+    merged.chat.google_agy = {models:withConfigured({
       auto:'auto (agy の既定モデル)', ...oauthInfo.models,
-    },'CHAT_GEMINI_AGY_MODEL')};
+    },'CHAT_GOOGLE_AGY_MODEL')};
   }
   merged.code = availableCodeModels(merged.code, installedClis);
   const selections = {};
@@ -391,10 +398,10 @@ async function writeMergedModelsInfo(directory, installedClis, providers, result
   for (const [group, info] of Object.entries(merged)) {
     // 無効ラベルや旧 auto/same の除外後、CLI の補完後に空区分を落とす。
     let nonempty = Object.fromEntries(Object.entries(info).filter(([, entry]) => Object.keys(entry.models).length));
-    if (group === 'chat' && Object.keys(nonempty).every(key => key === 'local_chat' || key === 'gemini_agy')) {
+    if (group === 'chat' && Object.keys(nonempty).every(key => key === 'local_chat' || key === 'google_agy')) {
       const [, config] = await readConfig(options.configReader);
       // Chat の設定画面と Core は API / OAuth でモデル設定だけを共用する。
-      const modelKeys = {gemini_chat:'CHAT_GEMINI_MODEL', freeai_chat:'CHAT_FREEAI_MODEL',
+      const modelKeys = {google_chat:'CHAT_GOOGLE_MODEL', freeai_chat:'CHAT_FREEAI_MODEL',
         openai_chat:'CHAT_OPENAI_MODEL', openai_oauth:'CHAT_OPENAI_MODEL', openrt_chat:'CHAT_OPENRT_MODEL', openrt_free:'CHAT_OPENRT_FREE_MODEL',
         ollama_chat:'CHAT_OLLAMA_MODEL', local_chat:'CHAT_LOCAL_MODEL'};
       const provider = typeof config.CHAT_AI_NAME === 'string' ? config.CHAT_AI_NAME.trim() : '';
@@ -409,11 +416,11 @@ async function writeMergedModelsInfo(directory, installedClis, providers, result
     // 設定ファイル未作成でも選択欄を維持する。認証・導入済みの候補とは区別する。
     if (group === 'live' && !Object.keys(nonempty).length) {
       const [, config] = await readConfig(options.configReader);
-      const modelKeys = {freeai_live:'LIVE_FREEAI_MODEL', gemini_live:'LIVE_GEMINI_MODEL', openai_live:'LIVE_OPENAI_MODEL'};
+      const modelKeys = {freeai_live:'LIVE_FREEAI_MODEL', google_live:'LIVE_GOOGLE_MODEL', openai_live:'LIVE_OPENAI_MODEL'};
       const provider = typeof config.LIVE_AI_NAME === 'string' ? config.LIVE_AI_NAME.trim() : '';
       const value = Object.hasOwn(modelKeys, provider) ? config[modelKeys[provider]] : null;
       let model = typeof value === 'string' ? value.trim() : '';
-      const previous = {freeai_live:'gemini-2.5-flash-native-audio-preview-09-2025', gemini_live:'gemini-2.5-flash-native-audio-preview-12-2025'};
+      const previous = {freeai_live:'gemini-2.5-flash-native-audio-preview-09-2025', google_live:'gemini-2.5-flash-native-audio-preview-12-2025'};
       if (Object.hasOwn(previous, provider) && (model === previous[provider] || model === `models/${previous[provider]}`)) {
         model = 'gemini-3.8-live';
       }
@@ -425,9 +432,9 @@ async function writeMergedModelsInfo(directory, installedClis, providers, result
     if (group === 'code') {
       // aidiy_codex_models_info.json を正本にし、Code の aidiy_codex 区分はそこから作る（コンパイル済みのときだけ）。
       // 入力予測・Navi は Code から派生し、各生成処理で外部CLIへの委譲候補を除外する。
-      geminiInfo=aidiyGeminiModelsInfo({oauthInfo:googleOAuth.info,googleChat:selections.chat?.[LAYOUT.gemini.chat],
+      geminiInfo=aidiyGeminiModelsInfo({oauthInfo:googleOAuth.info,googleChat:selections.chat?.[LAYOUT.google.chat],
         freeaiChat:selections.chat?.[LAYOUT.freeai.chat],
-        googleDetails:infos.find(info=>info.プロバイダ==='gemini')?.モデル ?? [],
+        googleDetails:infos.find(info=>info.プロバイダ==='google')?.モデル ?? [],
         freeaiDetails:infos.find(info=>info.プロバイダ==='freeai')?.モデル ?? []});
       if (!options.signal?.aborted) {
         await writeResult(path.join(directory,AIDIY_GEMINI_MODELS_FILE),geminiInfo);
@@ -479,6 +486,7 @@ export async function writeModelsInfo(providers, results, {directory = OUTPUT_DI
     const file = modelsInfoFile(provider.id);
     const info = await modelsInfo(provider, result, options);
     await writeResult(path.join(directory, file), info);
+    if (provider.id === 'google') await removeLegacyGoogleReport(directory, provider.id);
     saved.push(file);
     if (provider.id === 'openrt_chat') {
       await writeResult(path.join(directory, OPENRT_FREE_FILE), openrtFreeInfo(info));

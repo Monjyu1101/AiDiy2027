@@ -12255,7 +12255,7 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
         return {
             "ollama_chat", "openai", "openrouter", "gemini", "freeai", "anthropic",
             "openrt_chat", "openrt_free",
-            "openai_chat", "claude_chat", "anthropic_chat", "gemini_chat", "freeai_chat",
+            "openai_chat", "claude_chat", "anthropic_chat", "google_chat", "freeai_chat",
             "local_chat", _OPENAI_OAUTH_SLUG, _GROK_OAUTH_SLUG,
             "claude-code", "antigravity-cli", "agy_cli", "codex-cli", "copilot-cli", "opencode",
         }
@@ -12299,7 +12299,7 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
             cfg = self._aidiy_config or {}
             current_key = str(self.api_key or "").strip()
             freeai_key = str(cfg.get("freeai_key_id") or "").strip()
-            gemini_key = str(cfg.get("gemini_key_id") or "").strip()
+            gemini_key = str(cfg.get("google_key_id") or "").strip()
             if current_key and current_key == freeai_key and current_key != gemini_key:
                 return "freeai"
             return "gemini"
@@ -12322,10 +12322,10 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
         if provider == "openrt_free":
             return cfg.get("CHAT_OPENRT_FREE_MODEL") or "auto"
         if provider == "gemini":
-            return cfg.get("CHAT_GEMINI_MODEL") or "gemini-nano-banana-3"
+            return cfg.get("CHAT_GOOGLE_MODEL") or "gemini-nano-banana-3"
         if provider == "freeai":
             return _normalize_aidiy_freeai_model(
-                cfg.get("CHAT_FREEAI_MODEL") or cfg.get("CHAT_GEMINI_MODEL")
+                cfg.get("CHAT_FREEAI_MODEL") or cfg.get("CHAT_GOOGLE_MODEL")
             )
         if provider == "claude_chat":
             return cfg.get("CHAT_CLAUDE_MODEL") or "claude-sonnet-5-5"
@@ -12384,7 +12384,7 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
                 "default_model": self._aidiy_provider_default_model(provider),
             }
         elif provider in ("gemini", "freeai"):
-            key_name = "freeai_key_id" if provider == "freeai" else "gemini_key_id"
+            key_name = "freeai_key_id" if provider == "freeai" else "google_key_id"
             api_key = str(cfg.get(key_name, "") or "")
             if not _is_valid_key(api_key):
                 return None
@@ -23790,7 +23790,7 @@ def _load_freeai_defaults(cfg: dict[str, Any], model_override: str | None = None
     model = _normalize_aidiy_freeai_model(
         model_override
         or cfg.get("CHAT_FREEAI_MODEL")
-        or cfg.get("CHAT_GEMINI_MODEL")
+        or cfg.get("CHAT_GOOGLE_MODEL")
     )
     api_key = str(cfg.get("freeai_key_id") or "").strip()
     defaults = {
@@ -23937,7 +23937,7 @@ def _load_aidiy_hermes_provider_defaults(provider: str | None, api_key_override:
 
     if api_key_override:
         key_name = {"openai_chat": "openai_key_id", "claude_chat": "claude_key_id",
-                    "gemini": "gemini_key_id", "freeai": "freeai_key_id", "openrt_chat": "openrt_key_id",
+                    "gemini": "google_key_id", "freeai": "freeai_key_id", "openrt_chat": "openrt_key_id",
                     "openrt_free": "openrt_key_id"}.get(provider_slug)
         if key_name:
             cfg[key_name] = api_key_override

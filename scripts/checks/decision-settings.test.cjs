@@ -68,9 +68,9 @@ for (const [project, relative] of [
 
   const fields = [
     ['DECISION_OPENAI_MODEL','openai_decisions'], ['DECISION_OPENAI_OAUTH_MODEL','openai_oauth'],
-    ['DECISION_GEMINI_AGY_MODEL','gemini_agy'], ['DECISION_GEMINI_MODEL','gemini_chat'], ['DECISION_FREEAI_MODEL','freeai_chat'],
+    ['DECISION_GOOGLE_AGY_MODEL','google_agy'], ['DECISION_GOOGLE_MODEL','google_chat'], ['DECISION_FREEAI_MODEL','freeai_chat'],
   ];
-  const expectedDefault=key=>/^(DECISION)_(GEMINI_AGY|GEMINI|FREEAI)_MODEL$/.test(key)?'gemini-4-hydrogen':'auto';
+  const expectedDefault=key=>/^(DECISION)_(GOOGLE_AGY|GOOGLE|FREEAI)_MODEL$/.test(key)?'gemini-4-hydrogen':'auto';
   test(project + ': 新規5モデルの既定値とCHAT→LIVE→DECISION→CODE→TASK→TEAM順', async () => {
     const f=fixture();
     try {

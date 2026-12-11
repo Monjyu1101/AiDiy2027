@@ -217,8 +217,8 @@ class Live:
     def _select_ai_module(self):
         """AI_NAMEに応じたLiveモジュールを選択してインポート"""
         ai_name = (self.AI_NAME or "").lower()
-        if ai_name in ("gemini_live", "freeai_live"):
-            module_name = "AIコア.AIライブ_gemini"
+        if ai_name in ("google_live", "freeai_live"):
+            module_name = "AIコア.AIライブ_google"
         elif ai_name == "openai_live":
             module_name = "AIコア.AIライブ_openai"
         else:
@@ -232,7 +232,7 @@ class Live:
     async def _ensure_ai_instance(self):
         """AIモジュールのLiveAIインスタンスを生成・開始"""
         if not self.AIモジュール:
-            if (self.AI_NAME or "").lower() not in ("gemini_live", "freeai_live", "openai_live"):
+            if (self.AI_NAME or "").lower() not in ("google_live", "freeai_live", "openai_live"):
                 self._開始エラー = "LiveAI の接続先が未設定または未対応です。Live の設定を確認してください。"
             return None
         if self.AIインスタンス:
@@ -248,14 +248,14 @@ class Live:
             try:
                 conf_json = getattr(self.親, "conf", None)
                 if conf_json and hasattr(conf_json, "json"):
-                    if live_ai in ("gemini_live", "freeai_live"):
-                        key_id = "freeai_key_id" if live_ai == "freeai_live" else "gemini_key_id"
+                    if live_ai in ("google_live", "freeai_live"):
+                        key_id = "freeai_key_id" if live_ai == "freeai_live" else "google_key_id"
                         api_key = conf_json.json.get(key_id, "")
                         if not self.AI_MODEL:
-                            key = "LIVE_FREEAI_MODEL" if live_ai == "freeai_live" else "LIVE_GEMINI_MODEL"
+                            key = "LIVE_FREEAI_MODEL" if live_ai == "freeai_live" else "LIVE_GOOGLE_MODEL"
                             self.AI_MODEL = conf_json.json.get(key, "") or self.AI_MODEL
                         if not self.AI_VOICE:
-                            key = "LIVE_FREEAI_VOICE" if live_ai == "freeai_live" else "LIVE_GEMINI_VOICE"
+                            key = "LIVE_FREEAI_VOICE" if live_ai == "freeai_live" else "LIVE_GOOGLE_VOICE"
                             self.AI_VOICE = conf_json.json.get(key, "") or self.AI_VOICE
                     else:
                         api_key = conf_json.json.get("openai_key_id", "")
@@ -372,8 +372,8 @@ class Live:
             conf_json = getattr(self.親, "conf", None)
             if conf_json and hasattr(conf_json, "json"):
                 ai_name = (self.AI_NAME or "").lower()
-                if ai_name in ("gemini_live", "freeai_live"):
-                    key_id = "freeai_key_id" if ai_name == "freeai_live" else "gemini_key_id"
+                if ai_name in ("google_live", "freeai_live"):
+                    key_id = "freeai_key_id" if ai_name == "freeai_live" else "google_key_id"
                     api_key = conf_json.json.get(key_id, "")
                 else:
                     api_key = conf_json.json.get("openai_key_id", "")

@@ -26,10 +26,10 @@ test('capabilities survive validation and follow the exact provider and model', 
   const input = {
     chatModels:{
       openai_chat:{models:{'gpt-6.2-sol':'Sol','gpt-6.2-sol-new':'Unknown'}},
-      gemini_chat:{models:{'gemini-4-hydrogen':'Hydrogen'}},
+      google_chat:{models:{'gemini-4-hydrogen':'Hydrogen'}},
     },
     codeModels:{aidiy_hermes:{models:{'openai_oauth/gpt-6.2-sol':'OAuth Sol','openai_oauth/gpt-6.2-sol-unlisted':'Unknown OAuth'}},agy_cli:{models:{'gemini-4-hydrogen':'AGY'}}},
-    providerInfos:[info('openai_oauth',openaiOauth),info('claude',anthropic),info('gemini',gemini)],
+    providerInfos:[info('openai_oauth',openaiOauth),info('claude',anthropic),info('google',gemini)],
   };
   const h = hermesModelsInfo(input);
   assert.deepEqual(h.openai_oauth.models['gpt-6.2-sol'],{label:'OAuth Sol',max_tokens:1050000,effort_list:['low','max']});
@@ -38,8 +38,8 @@ test('capabilities survive validation and follow the exact provider and model', 
   assert.equal(h.openai_chat.models['gpt-6.2-sol-new'],'Unknown');
   assert.equal(h.claude_chat.models['claude-sonnet-5-5'].max_tokens,1000000);
   assert.deepEqual(h.claude_chat.models['claude-sonnet-5-5'].effort_list,[]);
-  assert.equal(h.gemini_chat.models['gemini-4-hydrogen'].max_tokens,700000);
-  assert.equal(h.gemini_chat.models['gemini-4-hydrogen'].effort_list.at(-1),'xhigh');
+  assert.equal(h.google_chat.models['gemini-4-hydrogen'].max_tokens,700000);
+  assert.equal(h.google_chat.models['gemini-4-hydrogen'].effort_list.at(-1),'xhigh');
   assert.deepEqual(h.agy_cli.models['gemini-4-hydrogen'],{label:'AGY',effort_list:['low','medium','high','xhigh']});
   const p = piModelsInfo(input), c = codexModelsInfo(input);
   assert.deepEqual(p,c);

@@ -153,14 +153,14 @@ Chat / Code は既存 MCP、Live / Prediction は非公開の固定 loopback ア
 - OpenRouter の匿名公開一覧は補完用です。選択候補にするには設定キーの `/api/v1/key` 確認が必要です。保存済みの認証確認だけでは合成せず、今回の認証成功結果が必要です（設定再読込後は再テスト）。キー削除・今回の確認失敗後も古い候補を引き継ぎません。
 - chat が空、または候補が `local_chat` のみなら、`AiDiy_key.json` の `CHAT_AI_NAME` と対応する `CHAT_*_MODEL` を「仮設定（未検証）」として補完します。config 候補は local より前に保存し、既存 local の候補と順序を保持します。同一候補は重複させません。local 以外が1件でもあれば補完せず、設定未作成・空値・未対応プロバイダなら現状を保持します。認証成功や取得成功としては扱いません。
 - live 全体が空なら `AiDiy_key.json` の `LIVE_AI_NAME` と対応する `LIVE_*_MODEL` を「仮設定（未検証）」として補完します。設定未作成・空値・未対応プロバイダなら空のままです。既存候補が1件でもあれば補完しません。code 全体が空なら従来どおり `aidiy_hermes / auto` を補います。config 自体は変更しません。
-- `live_voices_info.json` は取得・認証状態にかかわらず `freeai_live`、`gemini_live`、`openai_live` の3区分を常に保存します。既存の音声定義と順序を使用し、FreeAI/Gemini は各30件、OpenAI は13件です。
+- `live_voices_info.json` は取得・認証状態にかかわらず `freeai_live`、`google_live`、`openai_live` の3区分を常に保存します。既存の音声定義と順序を使用し、FreeAI/Gemini は各30件、OpenAI は13件です。
 - 仮モデルや音声候補の表示は、認証成功・モデル取得成功・利用可否の保証ではありません。
 - OpenAI OAuth の一覧取得失敗・空一覧は、Copilot 既定の OpenAI 系4モデル（`gpt-6.2-astra`、`gpt-6.2-sol`、`gpt-6.1-terra`、`gpt-6-luna`）を未検証候補として補い、診断状態を PASS とします。Chat の `openai_oauth` と Hermes の `openai_oauth/` 経路に使用し、成功時は取得結果を優先します。未設定は未実施のままで4候補を補わず、明示的なログアウト後は保存済みOAuth候補を合成しません。通信失敗とHTTP認証失敗はモデル取得処理ではともに NG ですが、4候補の補完後は既存の PASS を使います。失敗理由・未検証の警告は保持し、認証確認や実モデル応答を成功にはしません。
 - 回帰確認は `node --test frontend_diag/checks/*.check.mjs frontend_diag/checks/*.check.cjs`。実キーを使わず、未設定・無効・有効キー、旧保存結果、全区分の空プロバイダ除外、固定仮補完を合成データと設定ファイル未作成の実 headless 起動で検証します。runtime 変更後は README の配布物再生成と一致確認も行います。
 
 ## 判断用モデル一覧
 
-`モデル情報/decisions_info.mjs` が `_AIDIY/aidiy_diag/decisions_models_info.json` を生成する。既存の `*_models_info.json` 命名を使用し、`desisions_model_info.json` は作成しない。各方式は `{models: {モデルID: 表示名}}` を持つ。AGY の `gemini_agy` は Google ログインで取得した候補も扱う。表示名は `YYYY/MM/DD - ID`、取得日が不明なら `yyyy/mm/dd - ID`。認証付き一覧を取得できた方式だけを含める。
+`モデル情報/decisions_info.mjs` が `_AIDIY/aidiy_diag/decisions_models_info.json` を生成する。既存の `*_models_info.json` 命名を使用し、`desisions_model_info.json` は作成しない。各方式は `{models: {モデルID: 表示名}}` を持つ。AGY の `google_agy` は Google ログインで取得した候補も扱う。表示名は `YYYY/MM/DD - ID`、取得日が不明なら `yyyy/mm/dd - ID`。認証付き一覧を取得できた方式だけを含める。
 
 - 既存のキー確認と同じGET・ページング・proxy/TLS・制限時間・キャンセルを使い、追加の生成API試行は行わない。判断用の元一覧は公開補完前に分離する。OpenAIは既存の240日・廃止モデル除外、OAuthはAPIが返した表示対象IDのみ、GoogleはgenerateContent対応モデルから候補を作る。明らかな音声・画像・Live・埋込などの専用モデルを除く。JSON/Decisions対応の保証ではなく、実行可否はToolsの既存起動チェックで確認する。
 - 公開OpenRouter一覧・同梱キャッシュ・OAuthの固定候補・将来版や900kの合成候補・設定モデルからの補完は行わない。認証の証跡は実行中のメモリだけに保持し、キー値や指紋をJSONへ保存しない。
@@ -172,7 +172,7 @@ Chat / Code は既存 MCP、Live / Prediction は非公開の固定 loopback ア
 
 ### 判断系の候補管理
 
-autoの優先順は `openai_oauth` → `gemini_agy`（テキストのみ）→ `freeai_chat` → `gemini_chat` → `openai_decisions`。起動チェックに成功した方式だけを優先対象にする。
+autoの優先順は `openai_oauth` → `google_agy`（テキストのみ）→ `freeai_chat` → `google_chat` → `openai_decisions`。起動チェックに成功した方式だけを優先対象にする。
 
 判断系の候補方針は `frontend_diag/diag/モデル情報/decisions_info.mjs` の `DECISION_MODEL_CANDIDATES` で書き出す候補を絞って管理する。現在はOpenAI両方式が `gpt-6-luna`、FreeAI/Geminiが `gemini-4-hydrogen`。将来別モデルへ変更するときはこの候補配列を調整し、認証付き一覧を再取得・書き出しする。実行側や画面にモデル固定・恒久的な選択禁止は置かない。
 
@@ -262,7 +262,7 @@ AIチャット・AIコードの最終応答が空文字・空白だけ、また�
 
 回帰確認は `node --test frontend_diag/checks/{individual-parallel,model-queue,key-queue-ui}.check.*`。実際の `testKey` と runner を通す制御済み fixture で FIFO・2件上限・待機時間の除外・中止・重複・外部連携の保存を確認します。異なる項目の同時実行、同じ項目の重複拒否、完了順の逆転、一方の失敗、切断後の古い応答破棄を確認します。
 
-「一括取得」後の「書込」、headless、全テストは、同じ処理で `_AIDIY/aidiy_diag/prediction_models_info.json` を生成します。OpenAI API は `openai_chat`、Google ログイン経由の候補は `gemini_agy` です。候補の収集・書込・明示試行は [Diag README の予測用モデル一覧](../../frontend_diag/README.md#予測用モデル一覧)、実行時の `auto` は [Tools の予測仕様](./backend_tools,構成.md#次のユーザー入力予測) を参照してください。
+「一括取得」後の「書込」、headless、全テストは、同じ処理で `_AIDIY/aidiy_diag/prediction_models_info.json` を生成します。OpenAI API は `openai_chat`、Google ログイン経由の候補は `google_agy` です。候補の収集・書込・明示試行は [Diag README の予測用モデル一覧](../../frontend_diag/README.md#予測用モデル一覧)、実行時の `auto` は [Tools の予測仕様](./backend_tools,構成.md#次のユーザー入力予測) を参照してください。
 
 - 各行の「確認」は認証付き `POST api/診断/<登録済みID>` を使用し、その項目だけ既存 probe で再確認する。全項目確認と書込は同じ実行排他を使う。今回確認していない前回保存済み結果は表示だけに使い、書込対象へ混ぜない。
 - 導入管理は `GET api/導入管理` で能力と実行状態を取得し、`POST api/導入管理/<登録済みID>/<導入・再導入・削除>` で開始、`DELETE api/導入管理/<実行ID>` で中止する。入力本文・クエリ・任意コマンドは不可。操作後は個別確認と共通の probe と結果反映を各対象に1回呼ぶ。FFmpeg は3行を確認し、`結果一覧` と対象行の `結果` を返す。

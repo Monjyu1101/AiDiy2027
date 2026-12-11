@@ -7,13 +7,13 @@ import re
 
 import httpx
 
-from AIコア.AIチャット_gemini_agy import ChatAI
+from AIコア.AIチャット_google_agy import ChatAI
 from AIコア.AI実行オプション import AI実行オプション
 from AIコア.AI判断共通 import DecisionError, DecisionRequest, answer_json_schema, json_instructions, parse_json_answers
 
 
 class DecisionAI:
-    method = "gemini_agy_jsonchat"
+    method = "google_agy_jsonchat"
 
     async def 実行(self, request: DecisionRequest, model: str, config: dict, client: httpx.AsyncClient) -> dict:
         evidence = request.model_dump(include={"input"})["input"]
@@ -26,7 +26,7 @@ class DecisionAI:
                 else:
                     for part in content:
                         if part["type"] != "input_text":
-                            raise DecisionError("gemini_agy の判断はテキスト専用です。画像は他の方式を選んでください。")
+                            raise DecisionError("google_agy の判断はテキスト専用です。画像は他の方式を選んでください。")
                         texts.append(part["text"])
             evidence = json.dumps(texts, ensure_ascii=False)
         instruction = json_instructions(request.questions) + "\nJSON Schema:\n" + json.dumps(

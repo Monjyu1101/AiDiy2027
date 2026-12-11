@@ -106,15 +106,15 @@ for (const [project, filename] of [['frontend_web', 'frontend_web/src/components
   test(`${project}: Chat/Live watchers select available values without replacing untouched saved settings`, async () => {
     const data = fixture();
     Object.assign(data.settings, {
-      CHAT_AI_NAME: 'openai_chat', CHAT_OPENAI_MODEL: 'retired-chat', CHAT_GEMINI_MODEL: 'retired-gemini',
+      CHAT_AI_NAME: 'openai_chat', CHAT_OPENAI_MODEL: 'retired-chat', CHAT_GOOGLE_MODEL: 'retired-gemini',
       LIVE_AI_NAME: 'freeai_live', LIVE_FREEAI_MODEL: 'retired-live', LIVE_FREEAI_VOICE: 'retired-voice',
-      LIVE_GEMINI_MODEL: 'retired-gemini-live', LIVE_GEMINI_VOICE: 'retired-gemini-voice',
+      LIVE_GOOGLE_MODEL: 'retired-gemini-live', LIVE_GOOGLE_VOICE: 'retired-gemini-voice',
       LIVE_OPENAI_MODEL: 'saved-openai-live', LIVE_OPENAI_VOICE: 'saved-openai-voice',
     });
     data.available_models = {
-      chat_models: {openai_chat: {'available-chat': 'Chat'}, gemini_chat: {'available-gemini': 'Gemini'}},
-      live_models: {freeai_live: {'available-live': 'Live'}, gemini_live: {'available-gemini-live': 'Gemini'}, openai_live: {first: 'First', 'saved-openai-live': 'Saved'}},
-      live_voices: {freeai_live: {'available-voice': 'Voice'}, gemini_live: {'available-gemini-voice': 'Gemini'}, openai_live: {first: 'First', 'saved-openai-voice': 'Saved'}},
+      chat_models: {openai_chat: {'available-chat': 'Chat'}, google_chat: {'available-gemini': 'Gemini'}},
+      live_models: {freeai_live: {'available-live': 'Live'}, google_live: {'available-gemini-live': 'Gemini'}, openai_live: {first: 'First', 'saved-openai-live': 'Saved'}},
+      live_voices: {freeai_live: {'available-voice': 'Voice'}, google_live: {'available-gemini-voice': 'Gemini'}, openai_live: {first: 'First', 'saved-openai-voice': 'Saved'}},
     };
     const app = load(project, filename, data);
     try {
@@ -125,15 +125,15 @@ for (const [project, filename] of [['frontend_web', 'frontend_web/src/components
       assert.equal(app.selections.liveVoice, 'available-voice');
       // 候補の代替表示だけでは、未編集の保存値を書き換えない。
       for (const key of ['CHAT_OPENAI_MODEL', 'LIVE_FREEAI_MODEL', 'LIVE_FREEAI_VOICE']) assert.equal(app.buildNextSettings()[key], undefined);
-      app.selections.chatAi = 'gemini_chat'; app.selections.liveAi = 'gemini_live'; await app.nextTick();
+      app.selections.chatAi = 'google_chat'; app.selections.liveAi = 'google_live'; await app.nextTick();
       assert.equal(app.selections.chatModel, 'available-gemini');
       assert.equal(app.selections.liveModel, 'available-gemini-live');
       assert.equal(app.selections.liveVoice, 'available-gemini-voice');
       await app.handleSaveOnly();
       const sent = app.calls.at(-1).body.モデル設定;
-      assert.equal(sent.CHAT_GEMINI_MODEL, 'available-gemini');
-      assert.equal(sent.LIVE_GEMINI_MODEL, 'available-gemini-live');
-      assert.equal(sent.LIVE_GEMINI_VOICE, 'available-gemini-voice');
+      assert.equal(sent.CHAT_GOOGLE_MODEL, 'available-gemini');
+      assert.equal(sent.LIVE_GOOGLE_MODEL, 'available-gemini-live');
+      assert.equal(sent.LIVE_GOOGLE_VOICE, 'available-gemini-voice');
       app.selections.liveAi = 'openai_live'; await app.nextTick();
       assert.equal(app.selections.liveModel, 'saved-openai-live');
       assert.equal(app.selections.liveVoice, 'saved-openai-voice');

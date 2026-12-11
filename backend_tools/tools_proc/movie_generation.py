@@ -34,7 +34,7 @@ class MovieGeneration:
 
     provider パラメータ:
         "auto"   — FreeAI を自動選択（デフォルト）
-        "gemini" — Google Gemini API（gemini_key_id が必要）
+        "google" — Google Gemini API（google_key_id が必要）
         "freeai" — FreeAI API（freeai_key_id が必要、実装は Gemini 共通）
     """
 
@@ -103,7 +103,7 @@ class MovieGeneration:
             return ""
 
     def _get_gemini_api_key(self) -> str:
-        key = self._read_key_from_config("gemini_key_id")
+        key = self._read_key_from_config("google_key_id")
         return key if self._is_valid_key(key) else ""
 
     def _get_freeai_api_key(self) -> str:
@@ -142,7 +142,7 @@ class MovieGeneration:
             default_model = self.FREEAI_DEFAULT_MODEL
         else:
             api_key = self._get_gemini_api_key()
-            provider_label = "gemini"
+            provider_label = "google"
             default_model = self.GEMINI_DEFAULT_MODEL
 
         if not api_key:
@@ -259,7 +259,7 @@ class MovieGeneration:
 
         Args:
             prompt: 生成プロンプト（英語推奨）
-            provider: "auto" / "gemini" / "freeai"
+            provider: "auto" / "google" / "freeai"
             model:
               "auto"=veo-3.1-generate-preview /
               "veo-3.1-generate-preview" / "veo-2.0-generate-001" / "veo-2.0-generate-exp"
@@ -278,7 +278,7 @@ class MovieGeneration:
             raise MovieGenerationError("prompt は必須です")
 
         provider = provider.strip().lower()
-        if provider not in ("auto", "gemini", "freeai"):
+        if provider not in ("auto", "google", "freeai"):
             raise MovieGenerationError(
                 f"未対応の provider です: '{provider}'（auto / gemini / freeai のみ）"
             )

@@ -43,11 +43,11 @@ test('dedicated files are written but OAuth never merges into the general catalo
  const model='gemini-fixture-exclusive';
  const info={プロバイダ:'google_oauth',専用:'aidiy_gemini',状態:'OK',models:{[model]:model}};
  const rows = [
-   {id:'gemini',名前:'Gemini (API)'},
+   {id:'google',名前:'Gemini (API)'},
    {id:'freeai',名前:'FreeAI (Gemini)'},
  ];
  const api = model_id => ({状態:'OK',モデル:[model_id],モデル詳細:[{model_id,モダリティ:'text->text'}]});
- const names=await writeModelsInfo(rows,{gemini:api('gemini-paid'),freeai:api('gemini-free')}, {directory,installedClis:{},configReader:()=> '{}',googleOAuthInfoFn:async()=>info});
+ const names=await writeModelsInfo(rows,{google:api('gemini-paid'),freeai:api('gemini-free')}, {directory,installedClis:{},configReader:()=> '{}',googleOAuthInfoFn:async()=>info});
  assert.ok(names.includes(GOOGLE_OAUTH_MODELS_FILE));
  assert.ok(names.includes(AIDIY_GEMINI_MODELS_FILE));
  const combined=JSON.parse(await readFile(path.join(directory,AIDIY_GEMINI_MODELS_FILE),'utf8'));

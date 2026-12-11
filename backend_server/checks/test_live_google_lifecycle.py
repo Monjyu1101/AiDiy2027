@@ -15,7 +15,7 @@ import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-MODULE = importlib.import_module('AIコア.AIライブ_gemini')
+MODULE = importlib.import_module('AIコア.AIライブ_google')
 
 
 class LiveLifecycleTests(unittest.IsolatedAsyncioTestCase):
@@ -30,7 +30,7 @@ class LiveLifecycleTests(unittest.IsolatedAsyncioTestCase):
         return '\n'.join(str(c.args[0]) for c in getattr(live._logger, level).call_args_list)
 
     async def test_38_config_and_client_are_single_explicit_route(self):
-        for provider in ('gemini_live', 'freeai_live'):
+        for provider in ('google_live', 'freeai_live'):
             live = MODULE.LiveAI('test-session', live_ai=provider, live_model='gemini-3.8-live',
                                  live_voice='Aoede', api_key='selected-only', diagnostic=True)
             config = (await live._設定構成作成()).model_dump(exclude_none=True)
@@ -57,8 +57,8 @@ class LiveLifecycleTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_missing_key_does_not_use_parent_alternative(self):
         parent = SimpleNamespace(conf=SimpleNamespace(json=SimpleNamespace(
-            gemini_key_id='gemini-must-not-use', freeai_key_id='freeai-must-not-use')))
-        for provider in ('gemini_live', 'freeai_live'):
+            google_key_id='gemini-must-not-use', freeai_key_id='freeai-must-not-use')))
+        for provider in ('google_live', 'freeai_live'):
             with patch.object(MODULE.genai, 'Client') as client:
                 live = MODULE.LiveAI('test-session', parent_manager=parent, live_ai=provider, api_key='< unset >')
                 self.assertFalse(await live.開始())

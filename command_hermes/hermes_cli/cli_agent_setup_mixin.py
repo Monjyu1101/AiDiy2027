@@ -526,7 +526,7 @@ class CLIAgentSetupMixin:
             catalog_provider = runtime_catalog_key(runtime.get("provider") or "", runtime.get("base_url") or "")
             if runtime.get("provider") == "openai-codex":
                 catalog_provider = "openai_oauth"
-            elif catalog_provider == "gemini_chat" and getattr(self, "_aidiy_provider_slug", None) == "freeai":
+            elif catalog_provider == "google_chat" and getattr(self, "_aidiy_provider_slug", None) == "freeai":
                 catalog_provider = "freeai_chat"
             self.agent = AIAgent(
                 model=effective_model,

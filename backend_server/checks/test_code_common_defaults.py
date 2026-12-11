@@ -118,18 +118,18 @@ class CodeCommonDefaultsTests(unittest.TestCase):
             self.assertEqual(settings['CODE_AI4_NAME'], 'antigravity_cli')
 
     def test_agy_keys_are_completed_and_raw_settings_keep_api_and_cli_separate(self):
-        existing = {'CHAT_AI_NAME': 'gemini_chat', 'CHAT_GEMINI_MODEL': 'api-custom',
+        existing = {'CHAT_AI_NAME': 'google_chat', 'CHAT_GOOGLE_MODEL': 'api-custom',
                     'CODE_ANTIGRAVITY_CLI_MODEL': 'legacy-custom', 'custom': 'keep'}
         self.write(existing)
         config = self.load()
-        self.assertEqual(self.saved()['CHAT_GEMINI_AGY_MODEL'], 'gemini-4-hydrogen')
+        self.assertEqual(self.saved()['CHAT_GOOGLE_AGY_MODEL'], 'gemini-4-hydrogen')
         self.assertEqual(self.saved()['CODE_AGY_CLI_MODEL'], 'auto')
-        self.assertTrue(config.update({'CHAT_AI_NAME': 'gemini_agy', 'CHAT_GEMINI_AGY_MODEL': 'chat-custom',
+        self.assertTrue(config.update({'CHAT_AI_NAME': 'google_agy', 'CHAT_GOOGLE_AGY_MODEL': 'chat-custom',
                                        'CODE_AGY_CLI_MODEL': 'code-custom'}))
         config = self.load()
         catalog = SimpleNamespace(normalize_initial_settings=lambda _: self.fail('saved settings must not be normalized'))
         raw = create_settings(SimpleNamespace(json=config, models=catalog), 候補に正規化=False)
-        for key, value in {**existing, 'CHAT_AI_NAME': 'gemini_agy', 'CHAT_GEMINI_AGY_MODEL': 'chat-custom',
+        for key, value in {**existing, 'CHAT_AI_NAME': 'google_agy', 'CHAT_GOOGLE_AGY_MODEL': 'chat-custom',
                            'CODE_AGY_CLI_MODEL': 'code-custom'}.items():
             self.assertEqual(self.saved()[key], value)
             if key != 'custom':
@@ -137,10 +137,10 @@ class CodeCommonDefaultsTests(unittest.TestCase):
         self.assertNotIn('openai_key_id', raw)
 
     def test_settings_routes_save_and_read_models_without_replacing_the_running_session(self):
-        self.write({'CHAT_AI_NAME': 'gemini_chat', 'gemini_key_id': 'fixture-key',
+        self.write({'CHAT_AI_NAME': 'google_chat', 'google_key_id': 'fixture-key',
                     'CODE_ANTIGRAVITY_CLI_MODEL': 'legacy-custom'})
         config = self.load()
-        session_state = {'CHAT_AI_NAME': 'gemini_chat', 'CHAT_GEMINI_AGY_MODEL': 'stale'}
+        session_state = {'CHAT_AI_NAME': 'google_chat', 'CHAT_GOOGLE_AGY_MODEL': 'stale'}
         session = SimpleNamespace(モデル設定=session_state)
         context = SimpleNamespace(app=SimpleNamespace(conf=SimpleNamespace(json=config, models=None)))
         routes = ROOT / 'backend_server/core_router/AIコア.py'
@@ -154,7 +154,7 @@ class CodeCommonDefaultsTests(unittest.TestCase):
                 node.decorator_list = []
                 exec(compile(ast.Module(body=[node], type_ignores=[]), str(routes), 'exec'), env)
 
-        settings = {'CHAT_AI_NAME': 'gemini_agy', 'CHAT_GEMINI_AGY_MODEL': 'chat-custom',
+        settings = {'CHAT_AI_NAME': 'google_agy', 'CHAT_GOOGLE_AGY_MODEL': 'chat-custom',
                     'CODE_AI5_NAME': 'muse_cli', 'CODE_AI5_MODEL': 'muse-slot', 'CODE_MUSE_CLI_MODEL': 'muse-default',
                     'CODE_AI4_NAME': 'agy_cli', 'CODE_AI4_MODEL': 'slot-custom', 'CODE_AGY_CLI_MODEL': 'code-custom',
                     'PREDICTION_OPENAI_OAUTH_MODEL': 'prediction-oauth', 'DECISION_OPENAI_OAUTH_MODEL': 'decision-oauth',
@@ -166,7 +166,7 @@ class CodeCommonDefaultsTests(unittest.TestCase):
         self.write({**self.saved(), 'external_setting': 'from another process'})
         request = SimpleNamespace(セッションID='fixture', モデル設定=settings, 再起動要求={}, save=True, リセット=False)
         self.assertEqual(asyncio.run(env['モデル情報設定'](context, request))['status'], 'OK')
-        self.assertEqual(session_state['CHAT_GEMINI_AGY_MODEL'], 'stale')
+        self.assertEqual(session_state['CHAT_GOOGLE_AGY_MODEL'], 'stale')
         self.assertNotIn('LIVE_AI_NAME', session_state)
         self.assertNotIn('TASK_AI_NAME', session_state)
         self.assertEqual(self.saved()['external_setting'], 'from another process')
@@ -174,7 +174,7 @@ class CodeCommonDefaultsTests(unittest.TestCase):
         self.assertEqual(self.saved()['LIVE_AI_NAME'], 'openai_live')
         self.assertEqual(self.saved()['LIVE_OPENAI_MODEL'], 'fixture-realtime')
         self.assertEqual(self.saved()['LIVE_OPENAI_VOICE'], 'marin')
-        self.assertEqual(self.saved()['gemini_key_id'], 'fixture-key')
+        self.assertEqual(self.saved()['google_key_id'], 'fixture-key')
         fake_decision = SimpleNamespace(Decision=SimpleNamespace(model_options=lambda _: {}))
         with patch.dict(sys.modules, {'AIコア.AI判断': fake_decision}):
             result = asyncio.run(env['モデル情報取得'](context, SimpleNamespace(セッションID='fixture', 保存済み=True)))
@@ -182,7 +182,7 @@ class CodeCommonDefaultsTests(unittest.TestCase):
         values = result['data']['モデル設定']
         self.assertEqual({key: values[key] for key in settings}, settings)
         self.assertEqual(values['CODE_ANTIGRAVITY_CLI_MODEL'], 'legacy-custom')
-        self.assertNotIn('gemini_key_id', values)
+        self.assertNotIn('google_key_id', values)
 
         # 別プロセスの保存はCoreを再起動しなくても永続設定APIから見える。
         self.write({**self.saved(), 'TEAM_AI_MODEL_check': 'new-external'})

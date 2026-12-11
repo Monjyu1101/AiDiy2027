@@ -103,7 +103,7 @@ test("Diagのモデル能力は区分・モデルIDで結合し、出力上限�
 	writeFileSync(catalog, JSON.stringify({
 		openai_oauth: { models: { gpt: "OAuth" }, model_info: { gpt: row(272000, ["low", "high"]), not_listed: row(1000000) } },
 		openai_chat: { models: { gpt: "API", legacy: "旧形式" }, model_info: { gpt: row(1050000, ["medium", "max"]), legacy: row(-1) } },
-		gemini_chat: { models: { "gemini-4-hydrogen": "Gemini" }, model_info: { "gemini-4-hydrogen": row(1048576, ["high", "xhigh"]) } },
+		google_chat: { models: { "gemini-4-hydrogen": "Gemini" }, model_info: { "gemini-4-hydrogen": row(1048576, ["high", "xhigh"]) } },
 		claude_chat: { models: { "claude-opus-4-5": "Claude", "claude-opus-4-8": "Claude newer" }, model_info: {
 			"claude-opus-4-5": row(200000, ["low", "medium", "high"]), "claude-opus-4-8": row(1000000, ["low", "max"]),
 		} },
@@ -120,8 +120,8 @@ test("Diagのモデル能力は区分・モデルIDで結合し、出力上限�
 	assert.deepEqual(oauth.thinkingLevelMap, { off: null, minimal: null, low: "low", medium: null, high: "high", xhigh: null, max: null });
 	assert.equal(model("openai_chat", "gpt").contextWindow, 1050000);
 	assert.equal(model("openai_chat", "legacy").contextWindow, 128000);
-	assert.equal(model("gemini_chat", "gemini-4-hydrogen").contextWindow, 1048576);
-	assert.equal((model("gemini_chat", "gemini-4-hydrogen").thinkingLevelMap as Record<string, unknown>).xhigh, "xhigh");
+	assert.equal(model("google_chat", "gemini-4-hydrogen").contextWindow, 1048576);
+	assert.equal((model("google_chat", "gemini-4-hydrogen").thinkingLevelMap as Record<string, unknown>).xhigh, "xhigh");
 	assert.equal(model("claude_chat", "claude-opus-4-5").compat, undefined);
 	assert.equal((model("claude_chat", "claude-opus-4-8").compat as Record<string, unknown>).forceAdaptiveThinking, true);
 });

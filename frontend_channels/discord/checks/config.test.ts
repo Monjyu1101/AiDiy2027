@@ -62,7 +62,7 @@ test('空欄・1文字・< で始まるトークンの仮設定を拒否する',
 });
 
 test('全Liveベンダーで共通設定を使い、廃止したDiscord設定では上書きしない', () => {
-  for (const [name, prefix] of [['freeai_live', 'FREEAI'], ['gemini_live', 'GEMINI'], ['openai_live', 'OPENAI']]) {
+  for (const [name, prefix] of [['freeai_live', 'FREEAI'], ['google_live', 'GOOGLE'], ['openai_live', 'OPENAI']]) {
     const data = { ...defaults, LIVE_AI_NAME: name, [`LIVE_${prefix}_MODEL`]: 'common-model', [`LIVE_${prefix}_VOICE`]: 'common-voice',
       DISCORD_LIVE_AI_NAME: 'old-provider', DISCORD_LIVE_MODEL: 'old-model', DISCORD_LIVE_VOICE: 'old-voice',
       DISCORD_CORE_URL: 'http://old-host:9999', DISCORD_CODE_BASE_PATH: './old-folder',

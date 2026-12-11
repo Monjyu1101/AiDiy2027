@@ -101,16 +101,16 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         async with app.router.lifespan_context(app):
             self.assertEqual(self.tts.auto_provider, 'openai')
             self.assertEqual(self.path.read_bytes(), before)
-            self.write({'text_to_speech': {'auto_provider': 'gemini'}})
+            self.write({'text_to_speech': {'auto_provider': 'google'}})
             self.assertEqual(self.tts.auto_provider, 'openai')
         app, _, _ = self.make_app()
         async with app.router.lifespan_context(app):
-            self.assertEqual(self.tts.auto_provider, 'gemini')
+            self.assertEqual(self.tts.auto_provider, 'google')
 
     async def test_rest_config_auto_explicit_and_omitted_tts_compatibility(self):
         self.write({'text_to_speech': {'auto_provider': 'openai', 'auto_voice': 'male'},
                     'speech_to_text': {'auto_provider': 'openai'}, 'image_generation': {'auto_provider': 'openai'},
-                    'movie_generation': {'auto_provider': 'gemini', 'auto_model': 'veo-2.0-generate-001', 'auto_aspect_ratio': '9:16', 'auto_resolution': '720p'}})
+                    'movie_generation': {'auto_provider': 'google', 'auto_model': 'veo-2.0-generate-001', 'auto_aspect_ratio': '9:16', 'auto_resolution': '720p'}})
         app, _, _ = self.make_app()
         async with app.router.lifespan_context(app), httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://fixture') as client:
             async def post(endpoint, payload):
@@ -127,10 +127,10 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await post('/aidiy_speech_to_text/recognize', {**audio, 'provider': 'google'}))['provider'], 'google')
             await post('/aidiy_image_generation/generate', {'prompt': 'synthetic'})
             self.assertEqual(self.image.call_args.args[0], 'openai')
-            await post('/aidiy_image_generation/generate', {'prompt': 'synthetic', 'provider': 'gemini', 'model': 'explicit-image-model'})
-            self.assertEqual(self.image.call_args.args[0], 'gemini');self.assertEqual(self.image.call_args.args[3], 'explicit-image-model')
+            await post('/aidiy_image_generation/generate', {'prompt': 'synthetic', 'provider': 'google', 'model': 'explicit-image-model'})
+            self.assertEqual(self.image.call_args.args[0], 'google');self.assertEqual(self.image.call_args.args[3], 'explicit-image-model')
             await post('/aidiy_movie_generation/generate', {'prompt': 'synthetic'})
-            for key, expected in {'provider': 'gemini', 'model': 'veo-2.0-generate-001', 'aspect_ratio': '9:16', 'resolution': '720p'}.items():
+            for key, expected in {'provider': 'google', 'model': 'veo-2.0-generate-001', 'aspect_ratio': '9:16', 'resolution': '720p'}.items():
                 self.assertEqual(self.movie.call_args.kwargs[key], expected)
             await post('/aidiy_movie_generation/generate', {'prompt': 'synthetic', 'provider': 'freeai', 'model': 'veo-3.1-generate-preview', 'aspect_ratio': '16:9', 'resolution': '1080p'})
             for key, expected in {'provider': 'freeai', 'model': 'veo-3.1-generate-preview', 'aspect_ratio': '16:9', 'resolution': '1080p'}.items():
@@ -138,8 +138,8 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_mcp_registered_tool_uses_config_while_preserving_explicit_choices(self):
         self.write({'text_to_speech': {'auto_provider': 'openai', 'auto_voice': 'male'},
-                    'speech_to_text': {'auto_provider': 'openai'}, 'image_generation': {'auto_provider': 'gemini'},
-                    'movie_generation': {'auto_provider': 'gemini', 'auto_aspect_ratio': '9:16'}})
+                    'speech_to_text': {'auto_provider': 'openai'}, 'image_generation': {'auto_provider': 'google'},
+                    'movie_generation': {'auto_provider': 'google', 'auto_aspect_ratio': '9:16'}})
         app, servers, _ = self.make_app()
         async with app.router.lifespan_context(app):
             await servers['tts'].call_tool('synthesize_speech', {'speech_text': 'synthetic', 'save_path': str(self.root / 'speech.mp3')})
@@ -150,9 +150,9 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
             await servers['stt'].call_tool('recognize_speech', {'base64_wav16k': base64.b64encode(b'synthetic-wave').decode()})
             self.stt._認識_openai.assert_called_once()
             await servers['image'].call_tool('generate_image', {'prompt': 'synthetic'})
-            self.assertEqual(self.image.call_args.args[0], 'gemini')
+            self.assertEqual(self.image.call_args.args[0], 'google')
             await servers['movie'].call_tool('generate_movie', {'prompt': 'synthetic', 'save_path': str(self.root / 'movie.mp4')})
-            self.assertEqual(self.movie.call_args.kwargs['provider'], 'gemini')
+            self.assertEqual(self.movie.call_args.kwargs['provider'], 'google')
             self.assertEqual(self.movie.call_args.kwargs['aspect_ratio'], '9:16')
 
 

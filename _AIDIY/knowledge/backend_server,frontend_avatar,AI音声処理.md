@@ -52,7 +52,7 @@
 - PCM の場合は `createPcmAudioBuffer()`、それ以外は `decodeAudioData()` を試す。
 - `nextPlaybackTime` でチャンクを連続再生し、チャンク間の途切れを抑える。
 
-Gemini / FreeAI の native-audio モデルでは、`backend_server/AIコア/AIライブ_gemini.py` の
+Gemini / FreeAI の native-audio モデルでは、`backend_server/AIコア/AIライブ_google.py` の
 `LiveConnectConfig` に `output_audio_transcription` を指定し、`server_content.output_transcription.text` を受け取る。
 字幕は `turn_complete` または `interrupted` でまとめてテキスト受信キューへ渡し、`AIライブ.py` がチャンネル0の `output_text` として通知する。
 `model_turn.parts.text` だけを監視すると音声回答の文字を受け取れない。
@@ -73,7 +73,7 @@ Gemini / FreeAI の native-audio モデルでは、`backend_server/AIコア/AI�
 
 FreeAI のエラーは Gemini で代替成功にせず、そのプロバイダー・モデルの結果として記録する。通常処理に送信時間・受信件数・文字数・音声バイト数などの調査用計測や進捗ログは追加しない。
 
-`受信ワーカー:終了` と `live_session破棄完了` は終了状態のINFOログで、実際の接続・受信例外は別のERRORログに残る。経過時間は受信ワーカー内で計測し、キャンセル時にも未定義変数による例外で上書きしない。外部AIを呼ばない確認は `backend_server/.venv/Scripts/python.exe -m unittest discover -s backend_server/checks -p test_live_gemini_lifecycle.py -v` で行う。
+`受信ワーカー:終了` と `live_session破棄完了` は終了状態のINFOログで、実際の接続・受信例外は別のERRORログに残る。経過時間は受信ワーカー内で計測し、キャンセル時にも未定義変数による例外で上書きしない。外部AIを呼ばない確認は `backend_server/.venv/Scripts/python.exe -m unittest discover -s backend_server/checks -p test_live_google_lifecycle.py -v` で行う。
 
 ### 接続準備中の送信とエラー通知
 
@@ -93,7 +93,7 @@ OpenAI のツール呼び出しは `response.done` の `completed` 応答に含�
 音声の自動応答と開始要求が競合した場合、このエラーだけは再接続せず、`response.done` 後に開始要求を再送する。停止・切断時はツール処理をキャンセルする。
 [OpenAI の Realtime ツール呼び出し仕様](https://developers.openai.com/api/docs/guides/realtime-conversations#function-calling)を参照する。
 OpenAIの切断では、ワーカーをキャンセルするだけでなく、外側の `finally` でWebSocketを閉じる。接続中の `asyncio.to_thread` はキャンセルしてもスレッドが止まらないため、`_WebSocket接続` で完了を待って遅れて返ったソケットも閉じる。通常切断と接続準備中の切断を両方検証し、次の会話へ接続を残さない。
-OpenAI の切断には専用の自動テストがないため、通常切断と接続準備中の切断を実接続で確認する。Gemini Live の終了・受信待ちは `backend_server/checks/test_live_gemini_lifecycle.py` で確認できる。
+OpenAI の切断には専用の自動テストがないため、通常切断と接続準備中の切断を実接続で確認する。Gemini Live の終了・受信待ちは `backend_server/checks/test_live_google_lifecycle.py` で確認できる。
 - スピーカー OFF でもビジュアライザー用の再生系を残す設計があるため、実音と視覚演出を分けて確認する。
 - キャンセル後に古いチャンクを再生しないよう、キュー世代管理を確認する。
 

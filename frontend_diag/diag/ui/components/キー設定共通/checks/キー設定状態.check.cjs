@@ -37,7 +37,7 @@ test('公開再取得の連打を抑止し、認証失効前の応答は新し�
  fresh.resolve({状態:'取得済',世代:2});await two;assert.equal(state.publicBusy.value,false);assert.equal(state.publicModels.value.世代,2);state.終了();
 });
 test('一覧再取得は設定を読み直し、モデル一覧のテスト可能な行だけを上から順に取得する',async()=>{
- const calls=[];const items=[{id:'gemini',テスト可能:false},{id:'openai',テスト可能:true},{id:'openai_oauth',テスト可能:true},{id:'azure',テスト可能:true},{id:'grok',テスト可能:true},{id:'openrt_chat',テスト可能:true},{id:'discord',テスト可能:true}];
+ const calls=[];const items=[{id:'google',テスト可能:false},{id:'openai',テスト可能:true},{id:'openai_oauth',テスト可能:true},{id:'azure',テスト可能:true},{id:'grok',テスト可能:true},{id:'openrt_chat',テスト可能:true},{id:'discord',テスト可能:true}];
  const state=await create(async url=>{calls.push(url);if(url.startsWith('api/キー設定'))return {項目:items,公開モデル:{状態:'取得済',世代:1}};return {状態:'OK',モデル:[]};});
  const testing=[];const stop=watch(state.keyTesting,id=>{if(id)testing.push(id);},{flush:'sync'});
  const running=state.一覧再取得();assert.equal(state.latestBusy.value,true);await state.一覧再取得();await running;stop();

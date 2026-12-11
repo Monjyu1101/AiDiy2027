@@ -25,15 +25,15 @@ async function fixture(run) {
 
 test('Hermes API catalog keeps all Chat candidates across generations and more than 50 models', () => {
   const ids = ['gemini-2.5-flash', 'gemini-3-flash', 'gemma-3-it', 'gemma-4-it', ...Array.from({length:70}, (_, i) => `dialog-${i}`)];
-  const chatModels = Object.fromEntries(['gemini_chat', 'freeai_chat', 'openrt_chat', 'openai_chat'].map(key => [key, section(ids)]));
+  const chatModels = Object.fromEntries(['google_chat', 'freeai_chat', 'openrt_chat', 'openai_chat'].map(key => [key, section(ids)]));
   chatModels.local_chat = section(['local-only']);
   chatModels.ollama_chat = section(['ollama-only']);
   const original = JSON.stringify(chatModels);
   const info = hermesModelsInfo({chatModels});
-  assert.deepEqual(Object.keys(info), ['gemini_chat', 'freeai_chat', 'openrt_chat', 'openai_chat', 'ollama_chat', 'local_chat']);
+  assert.deepEqual(Object.keys(info), ['google_chat', 'freeai_chat', 'openrt_chat', 'openai_chat', 'ollama_chat', 'local_chat']);
   assert.deepEqual(info.ollama_chat, section(['ollama-only']));
   assert.deepEqual(info.local_chat, section(['local-only']));
-  for (const key of ['gemini_chat', 'freeai_chat', 'openrt_chat', 'openai_chat']) {
+  for (const key of ['google_chat', 'freeai_chat', 'openrt_chat', 'openai_chat']) {
     assert.deepEqual(info[key], chatModels[key]);
     assert.equal(Object.keys(info[key].models).length, 74);
   }
@@ -45,10 +45,10 @@ test('Hermes output keys follow Chat/Code section names and openai_oauth sits ri
   code.aidiy_hermes = section(['openai_oauth/gpt-6-luna']);
   code.grok_cli = {models:{same:'same (変更なし)', 'grok-4.7':'yyyy/mm/dd - grok-4.7', 'grok-4.6':'yyyy/mm/dd - grok-4.6'}};
   const grokOk = {プロバイダ:'grok', 状態:'OK', code:{grok_cli:{models:{'grok-4.7':'yyyy/mm/dd - grok-4.7'}}}};
-  const chat = Object.fromEntries(['gemini_chat', 'freeai_chat', 'openrt_chat', 'openrt_free', 'openai_chat', 'ollama_chat', 'local_chat'].map(key => [key, section([`${key}-model`])]));
+  const chat = Object.fromEntries(['google_chat', 'freeai_chat', 'openrt_chat', 'openrt_free', 'openai_chat', 'ollama_chat', 'local_chat'].map(key => [key, section([`${key}-model`])]));
   const claude = {プロバイダ:'claude', 状態:'OK', chat:{モデル:[{model_id:'claude-sonnet-5-5', モダリティ:'text->text'}]}};
   assert.deepEqual(Object.keys(hermesModelsInfo({chatModels:chat, codeModels:code, providerInfos:[claude, grokOk]})), [
-    'gemini_chat', 'freeai_chat', 'openrt_chat', 'openrt_free', 'openai_chat', 'openai_oauth', 'grok_oauth', 'claude_chat',
+    'google_chat', 'freeai_chat', 'openrt_chat', 'openrt_free', 'openai_chat', 'openai_oauth', 'grok_oauth', 'claude_chat',
     'ollama_chat', 'local_chat', 'claude_cli', 'antigravity_cli', 'agy_cli', 'codex_cli', 'copilot_cli', 'opencode_cli', 'grok_cli', 'muse_cli',
   ]);
 });
@@ -146,14 +146,14 @@ test('CLI sources retain their exact IDs, order, labels and same behavior; OAuth
   });
   assert.equal(JSON.stringify(codeModels), before);
   assert.deepEqual(hermesModelsInfo(), {});
-  assert.deepEqual(hermesModelsInfo({chatModels:{gemini_chat:{models:{bad:42}}}, codeModels:{claude_cli:{models:[]}}}), {});
+  assert.deepEqual(hermesModelsInfo({chatModels:{google_chat:{models:{bad:42}}}, codeModels:{claude_cli:{models:[]}}}), {});
 });
 
 test('shared writer generates Hermes separately while preserving Chat/Code filters, installed state and partial updates', async () => fixture(async (directory, load) => {
   const ids = ['gemini-2.5-flash', 'gemini-3-pro', ...Array.from({length:60}, (_, i) => `chat-${i}`), 'gemini-image', 'gemini-live'];
-  const providers = ['gemini','freeai','claude','openai','openai_oauth','grok'].map(provider);
+  const providers = ['google','freeai','claude','openai','openai_oauth','grok'].map(provider);
   const results = {
-    gemini:success(ids), freeai:success(['gemini-2.5-flash','gemini-3-flash']),
+    google:success(ids), freeai:success(['gemini-2.5-flash','gemini-3-flash']),
     claude:success(['claude-sonnet-5-5','claude-sonnet-4-5','claude-opus-5-5']),
     openai:success(['gpt-5.6-sol','gpt-6.2-sol','gpt-6-luna','gpt-realtime']),
     openai_oauth:success(['gpt-6-luna']), grok:{状態:'PASS'},
@@ -165,8 +165,8 @@ test('shared writer generates Hermes separately while preserving Chat/Code filte
   let info = await load('aidiy_hermes');
   const chat = await load('chat'), code = await load('code');
   assert.equal(chat.claude_chat, undefined);
-  assert.deepEqual(Object.keys(chat.gemini_chat.models), ids);
-  assert.deepEqual(Object.keys(info.gemini_chat.models), ids.slice(0,-2));
+  assert.deepEqual(Object.keys(chat.google_chat.models), ids);
+  assert.deepEqual(Object.keys(info.google_chat.models), ids.slice(0,-2));
   assert.deepEqual(Object.keys(info.freeai_chat.models), ['gemini-2.5-flash','gemini-3-flash']);
   assert.deepEqual(Object.keys(info.claude_chat.models), ['claude-sonnet-5-5','claude-sonnet-4-5','claude-opus-5-5']);
   assert.deepEqual(Object.keys(code.claude_cli.models), ['sonnet','opus']);
@@ -180,9 +180,9 @@ test('shared writer generates Hermes separately while preserving Chat/Code filte
   }
   assert.deepEqual(info.codex_cli.models['gpt-6.2-sol'].effort_list, ['low','medium','high','xhigh','max']);
   const firstClaude = info.claude_chat;
-  await writeModelsInfo([provider('gemini')], {gemini:success(['gemini-updated'])}, {...writeOptions, installedClis:{}});
+  await writeModelsInfo([provider('google')], {google:success(['gemini-updated'])}, {...writeOptions, installedClis:{}});
   info = await load('aidiy_hermes');
-  assert.deepEqual(info.gemini_chat, section(['gemini-updated']));
+  assert.deepEqual(info.google_chat, section(['gemini-updated']));
   assert.deepEqual(info.claude_chat, firstClaude, 'untested saved providers remain available');
   for (const key of HERMES_CODE_PROVIDERS) assert.equal(info[key], undefined, key);
   await writeModelsInfo([provider('claude')], {claude:{状態:'NG'}}, {...writeOptions, installedClis:{}});

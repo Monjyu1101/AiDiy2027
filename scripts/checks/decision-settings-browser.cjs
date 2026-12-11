@@ -29,9 +29,9 @@ function page(project) {
   const css = descriptor.styles.map(style => compileStyle({source:style.content, filename, id:'data-v-settings-qa', scoped:true}).code).join('\n');
   const vue = fs.readFileSync(path.join(root, project, 'node_modules/vue/dist/vue.global.prod.js'), 'utf8');
   return `<!doctype html><html lang="ja"><meta charset="utf-8"><title>判断設定 QA</title><style>body{margin:0;font-family:Arial,sans-serif}${css}</style><div id="app"></div><script>${vue}</script><script>
-  window.saved={CHAT_AI_NAME:'keep-chat',DECISION_AI_NAME:'freeai_chat',DECISION_GEMINI_MODEL:'retained'};
+  window.saved={CHAT_AI_NAME:'keep-chat',DECISION_AI_NAME:'freeai_chat',DECISION_GOOGLE_MODEL:'retained'};
   window.calls=[];
-  window.catalogs={decision_models:{auto:{auto:'auto',oauth:'OAuth',native:'API',gemini:'Gemini'},openai_oauth:{oauth:'2026/10/18 - oauth'},freeai_chat:{},openai_decisions:{native:'2026/10/18 - native'},gemini_chat:{gemini:'2026/10/18 - gemini'}}};
+  window.catalogs={decision_models:{auto:{auto:'auto',oauth:'OAuth',native:'API',gemini:'Gemini'},openai_oauth:{oauth:'2026/10/18 - oauth'},freeai_chat:{},openai_decisions:{native:'2026/10/18 - native'},google_chat:{gemini:'2026/10/18 - gemini'}}};
   const api={post:async(url,body)=>{window.calls.push({url,body});if(url.endsWith('/取得'))return {data:{status:'OK',data:{モデル設定:{...window.saved},available_models:window.catalogs}}};if(body.save)window.saved={...body.モデル設定};return {data:{status:'OK'}}}};
   const exports={}; function require(name){if(name==='vue')return Vue;if(name==='@/api/client')return {default:api};if(name.includes('qAlert'))return {qMessage(){},qAlert(){},qConfirm:async()=>true};if(name.endsWith('.vue'))return {default:{render:()=>null}};throw Error(name)};
   ${js}
@@ -68,19 +68,19 @@ async function main() {
       await send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
       const url=`http://127.0.0.1:${server.address().port}/${project}`;
       await send('Page.navigate',{url});
-      await until(`document.querySelector('#config-DECISION_GEMINI_MODEL')?.value==='retained'`);
-      assert.equal(await evaluate(`document.querySelector('#config-DECISION_GEMINI_MODEL').disabled`),false);
-      assert.equal(await evaluate(`[...document.querySelector('#config-decision-ai-select').options].map(o=>o.value).join(',')`),'auto,openai_oauth,freeai_chat,openai_decisions,gemini_chat');
-      await choose('config-decision-ai-select','gemini_chat');
-      assert.equal(await evaluate(`document.querySelector('#config-DECISION_GEMINI_MODEL').value`),'retained');
-      await choose('config-DECISION_GEMINI_MODEL','gemini');
+      await until(`document.querySelector('#config-DECISION_GOOGLE_MODEL')?.value==='retained'`);
+      assert.equal(await evaluate(`document.querySelector('#config-DECISION_GOOGLE_MODEL').disabled`),false);
+      assert.equal(await evaluate(`[...document.querySelector('#config-decision-ai-select').options].map(o=>o.value).join(',')`),'auto,openai_oauth,freeai_chat,openai_decisions,google_chat');
+      await choose('config-decision-ai-select','google_chat');
+      assert.equal(await evaluate(`document.querySelector('#config-DECISION_GOOGLE_MODEL').value`),'retained');
+      await choose('config-DECISION_GOOGLE_MODEL','gemini');
       await evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent==='保存(json書換)').click()`);
-      await until(`window.saved.DECISION_AI_NAME==='gemini_chat'`);
-      assert.equal(await evaluate(`window.saved.DECISION_GEMINI_MODEL`),'gemini');
+      await until(`window.saved.DECISION_AI_NAME==='google_chat'`);
+      assert.equal(await evaluate(`window.saved.DECISION_GOOGLE_MODEL`),'gemini');
       assert.equal(await evaluate(`window.saved.CHAT_AI_NAME`),'keep-chat');
       assert.equal(await evaluate(`Object.values(window.calls.at(-1).body.再起動要求).some(Boolean)`),false);
       await choose('config-decision-ai-select','freeai_chat');
-      assert.equal(await evaluate(`document.querySelector('#config-DECISION_GEMINI_MODEL').value`),'gemini');
+      assert.equal(await evaluate(`document.querySelector('#config-DECISION_GOOGLE_MODEL').value`),'gemini');
       for(const width of [1280,720,390]) {
         await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
         await evaluate(`document.querySelector('#config-decision-ai-select').scrollIntoView({block:'center'})`);
@@ -91,9 +91,9 @@ async function main() {
       }
       // 同じ保存データでコンポーネントを作り直して再読込を確認。
       await evaluate(`window.app.unmount();window.app=Vue.createApp(exports.default,{isOpen:true,sessionId:'isolated-qa'});window.app.mount('#app')`);
-      await until(`document.querySelector('#config-decision-ai-select')?.value==='gemini_chat'`);
-      assert.equal(await evaluate(`document.querySelector('#config-DECISION_GEMINI_MODEL').value`),'gemini');
-      for(const [key,provider] of [['DECISION_OPENAI_OAUTH_MODEL','openai_oauth'],['DECISION_FREEAI_MODEL','freeai_chat'],['DECISION_OPENAI_MODEL','openai_decisions'],['DECISION_GEMINI_MODEL','gemini_chat']]) {
+      await until(`document.querySelector('#config-decision-ai-select')?.value==='google_chat'`);
+      assert.equal(await evaluate(`document.querySelector('#config-DECISION_GOOGLE_MODEL').value`),'gemini');
+      for(const [key,provider] of [['DECISION_OPENAI_OAUTH_MODEL','openai_oauth'],['DECISION_FREEAI_MODEL','freeai_chat'],['DECISION_OPENAI_MODEL','openai_decisions'],['DECISION_GOOGLE_MODEL','google_chat']]) {
         await evaluate(`window.catalogs.decision_models[${JSON.stringify(provider)}]={'new-from-diag':'2026/10/18 - new-from-diag'};window.app.unmount();window.app=Vue.createApp(exports.default,{isOpen:true,sessionId:'isolated-qa'});window.app.mount('#app')`);
         await until(`document.querySelector('#config-decision-ai-select')`);
         await choose('config-decision-ai-select',provider);

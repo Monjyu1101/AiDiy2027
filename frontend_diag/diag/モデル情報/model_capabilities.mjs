@@ -35,7 +35,7 @@ const groups = {
     [200000, base, 'claude-opus-4-5 claude-opus-4-5-20251101'],
     [200000, [], 'claude-haiku-4-5 claude-haiku-4-5-20251001'],
   ],
-  gemini_chat: [
+  google_chat: [
     [1048576, base, 'gemini-4-carbon gemini-3.8-flash gemini-3.1-pro-preview'],
     [1048576, [...base, 'xhigh'], 'gemini-4-neon gemini-4-hydrogen'],
     [1048576, ['minimal', ...base], 'gemini-3.6-flash gemini-3.5-flash-lite gemini-3.1-flash-lite gemini-3-flash-preview'],
@@ -54,7 +54,7 @@ export function modelCapability(provider, id, detail) {
   const cliLevels = Object.hasOwn(cliCatalog, provider) && Object.hasOwn(cliCatalog[provider], id)
     ? cliCatalog[provider][id] : null;
   if (cliLevels) return {effort_list: [...cliLevels]};
-  const route = provider === 'freeai_chat' ? 'gemini_chat' : provider;
+  const route = provider === 'freeai_chat' ? 'google_chat' : provider;
   const dynamicRoute = ['openrt_chat', 'openrt_free', 'grok_oauth'].includes(route);
   if ((!catalog.has(route) && !dynamicRoute) || ['auto', 'same', 'openrouter/auto', 'openrouter/free'].includes(id)) return {};
   const known = catalog.get(route)?.get(id);
@@ -64,7 +64,7 @@ export function modelCapability(provider, id, detail) {
   // even when OAuth advertises less. Efforts still come from the actual route.
   const sharedOpenAIWindow = route === 'openai_oauth' ? catalog.get('openai_chat').get(id)?.max_tokens : undefined;
   const max_tokens = sharedOpenAIWindow
-    ?? positiveTokens(detail?.max_tokens ?? (route === 'gemini_chat' || dynamicRoute ? detail?.トークン数 : undefined))
+    ?? positiveTokens(detail?.max_tokens ?? (route === 'google_chat' || dynamicRoute ? detail?.トークン数 : undefined))
     ?? known?.max_tokens;
   const raw = Array.isArray(detail?.effort_list) ? detail.effort_list : known?.effort_list;
   const effort_list = raw ? [...new Set(raw.filter(level => efforts.has(level)))] : undefined;

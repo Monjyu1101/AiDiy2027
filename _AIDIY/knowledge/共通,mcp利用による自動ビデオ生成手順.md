@@ -419,7 +419,7 @@ MCP ツール `mcp__aidiy_movie_generation__generate_movie` または HTTP POST 
 
 | 設定 | 推奨値 | 備考 |
 |------|--------|------|
-| provider | freeai / gemini | freeai_key_id または gemini_key_id が必要 |
+| provider | freeai / gemini | freeai_key_id または google_key_id が必要 |
 | model | auto（= veo-3.1-generate-preview） | 実装の既定値。利用可能性は provider の応答で確認 |
 | duration_seconds | 6〜8 | シーンの尺に合わせる |
 | aspect_ratio | 16:9 | 横型動画標準。縦型は 9:16 |

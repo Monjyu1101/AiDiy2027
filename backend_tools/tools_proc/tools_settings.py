@@ -21,13 +21,13 @@ DEFAULTS = {
 }
 CHOICES = {
     "text_to_speech": {
-        "auto_provider": {"edge", "openai", "gemini", "freeai"},
+        "auto_provider": {"edge", "openai", "google", "freeai"},
         "auto_voice": {"female", "male"},
     },
     "speech_to_text": {"auto_provider": {"google", "openai"}},
-    "image_generation": {"auto_provider": {"codex", "antigravity", "openai", "freeai", "gemini", "grok"}},
+    "image_generation": {"auto_provider": {"codex", "antigravity", "openai", "freeai", "google", "grok"}},
     "movie_generation": {
-        "auto_provider": {"freeai", "gemini"},
+        "auto_provider": {"freeai", "google"},
         "auto_model": {"veo-3.1-generate-preview", "veo-2.0-generate-001", "veo-2.0-generate-exp"},
         "auto_aspect_ratio": {"16:9", "9:16"},
         "auto_resolution": {"auto", "720p", "1080p"},
@@ -84,6 +84,8 @@ def load_tools_settings(path: Path = CONFIG_PATH) -> dict[str, dict[str, str]]:
             if field not in section:
                 continue
             value = section[field]
+            if field == "auto_provider" and name != "speech_to_text" and isinstance(value, str) and value.strip().lower() == "gemini":
+                value = "google"
             if isinstance(value, str) and value.strip().lower() in allowed:
                 result[name][field] = value.strip().lower()
             else:

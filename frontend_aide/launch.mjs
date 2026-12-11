@@ -58,7 +58,7 @@ export async function launch(defaultKind='aide',args=process.argv.slice(2)){
  let provider=values.provider?.trim(),model=values.model?.trim();
  if(values.provider!==undefined&&!provider||values.model!==undefined&&!model)throw Error('Provider / モデルに値を指定してください。');
  if(kind==='live'){
-  const aliases={freeai:'freeai_live',gemini:'gemini_live',openai:'openai_live',freeai_live:'freeai_live',gemini_live:'gemini_live',openai_live:'openai_live'};
+  const aliases={freeai:'freeai_live',gemini:'google_live',openai:'openai_live',freeai_live:'freeai_live',google_live:'google_live',openai_live:'openai_live'};
   if(provider&&!aliases[provider])throw Error('LiveのProviderはfreeai / gemini / openaiを指定してください。');provider=aliases[provider];
   if(model&&!provider)throw Error('Liveの--modelには--providerも指定してください。');
  }

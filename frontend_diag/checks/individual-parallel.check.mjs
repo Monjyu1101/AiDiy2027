@@ -23,12 +23,12 @@ test('API: 別項目の確認を並行し、同じ項目・一括・保存・再
  pending.get('node').resolve({id:'node',状態:'OK'});assert.equal((await b).status,200);
  pending.get('python').reject(Error('failure'));assert.equal((await a).status,500);
  assert.equal((await request(h,'一覧','GET')).body.結果[0].id,'node');
- const c=request(h,'キーテスト/openai'),d=request(h,'キーテスト/gemini'),e=request(h,'キーテスト/discord');
+ const c=request(h,'キーテスト/openai'),d=request(h,'キーテスト/google'),e=request(h,'キーテスト/discord');
  await new Promise(resolve=>setImmediate(resolve));
- assert.ok(pending.has('openai')&&pending.has('gemini')&&pending.has('discord'));
+ assert.ok(pending.has('openai')&&pending.has('google')&&pending.has('discord'));
  for(const path of ['キーテスト/openai','モデル書込','外部連携書込'])assert.equal((await request(h,path)).status,409);
  assert.equal((await request(h,'キー設定','GET')).status,409);
- pending.get('gemini').resolve({id:'gemini',状態:'OK'});await d;
+ pending.get('google').resolve({id:'google',状態:'OK'});await d;
  pending.get('openai').reject(Error('failure'));await c;
  pending.get('discord').resolve({id:'discord',状態:'OK'});await e;
  const retry=request(h,'キーテスト/openai');await new Promise(resolve=>setImmediate(resolve));pending.get('openai').resolve({id:'openai',状態:'OK'});assert.equal((await retry).status,200);
@@ -49,18 +49,18 @@ test('導入状況: 逆順完了・一方の失敗で他行を巻き戻さず、
 test('モデル・外部連携: 個別並行、重複防止、認証世代破棄後の遅い応答を無視',async()=>{
  const pending=new Map();const {キー設定状態を作成}=dependency('components/キー設定共通/キー設定状態.mjs');
  const s=キー設定状態を作成({api:url=>{const d=deferred();pending.set(url,d);return d.promise;},connected:ref(true),message:ref('')});
- const a=s.testKey('openai'),b=s.testKey('gemini'),c=s.testKey('discord');assert.equal(s.keyTestingIds.value.size,3);
+ const a=s.testKey('openai'),b=s.testKey('google'),c=s.testKey('discord');assert.equal(s.keyTestingIds.value.size,3);
  await s.testKey('openai');assert.equal(pending.size,3);
- pending.get('api/キーテスト/gemini').resolve({状態:'OK'});await b;
- assert.equal(s.keyResults.value.gemini.状態,'OK');assert.equal(s.keyTestingIds.value.size,2);
- pending.get('api/キーテスト/discord').reject(Error('failed'));await c;assert.equal(s.keyResults.value.gemini.状態,'OK');
+ pending.get('api/キーテスト/google').resolve({状態:'OK'});await b;
+ assert.equal(s.keyResults.value.google.状態,'OK');assert.equal(s.keyTestingIds.value.size,2);
+ pending.get('api/キーテスト/discord').reject(Error('failed'));await c;assert.equal(s.keyResults.value.google.状態,'OK');
  s.設定を破棄();pending.get('api/キーテスト/openai').resolve({状態:'OK'});await a;
  assert.equal(Object.keys(s.keyResults.value).length,0);assert.equal(s.keyTestingIds.value.size,0);
 });
 
 test('モデル一覧・外部連携の描画: 複数の実行行だけ無効になり、他の行は押せる',async()=>{
  const {render}=require('./ui-components.cjs');
- for(const [panel,ids] of [['モデル一覧',['gemini','openai','claude']],['外部連携',['huggingface_read','huggingface_write','discord']]]){
+ for(const [panel,ids] of [['モデル一覧',['google','openai','claude']],['外部連携',['huggingface_read','huggingface_write','discord']]]){
   const props={connected:true,data:{設定状態:'読込済み',項目:ids.map(id=>({id,名前:id,テスト可能:true}))},results:{},testing:ids[0],testingIds:new Set(ids.slice(0,2))};
   const html=await render(`components/${panel}/${panel}パネル.vue`,props);
   const buttons=[...html.matchAll(/<button[^>]*class="single-test-button"[^>]*>.*?<\/button>/g)].map(m=>m[0]);

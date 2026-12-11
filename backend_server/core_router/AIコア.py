@@ -610,13 +610,13 @@ async def モデル情報取得(http_request: Request, request: モデル情報�
         # 予測・判断はToolsが共通JSONを読むため、保存後の再取得でもセッションの古い値を返さない。
         from AIコア.AI判断 import Decision
         予測設定 = 共通設定 if 共通設定 is not None else 現在設定
-        for key in ("PREDICTION_AI_NAME", "PREDICTION_OPENAI_MODEL", "PREDICTION_OPENAI_OAUTH_MODEL", "PREDICTION_GEMINI_AGY_MODEL", "PREDICTION_GEMINI_MODEL", "PREDICTION_FREEAI_MODEL",
+        for key in ("PREDICTION_AI_NAME", "PREDICTION_OPENAI_MODEL", "PREDICTION_OPENAI_OAUTH_MODEL", "PREDICTION_GOOGLE_AGY_MODEL", "PREDICTION_GOOGLE_MODEL", "PREDICTION_FREEAI_MODEL",
                     "PREDICTION_CODEX_CLI_MODEL", "PREDICTION_COPILOT_CLI_MODEL", "PREDICTION_AIDIY_HERMES_MODEL", "PREDICTION_AIDIY_PI_MODEL", "PREDICTION_AIDIY_GEMINI_MODEL",
                     "PREDICTION_AIDIY_CODEX_MODEL"):
             現在設定[key] = 予測設定.get(key, 現在設定.get(key, "auto")) or "auto"
         判断設定 = 共通設定 if 共通設定 is not None else 現在設定
         現在設定["DECISION_AI_NAME"] = 判断設定.get("DECISION_AI_NAME", "auto") or "auto"
-        for key in ("DECISION_OPENAI_MODEL", "DECISION_OPENAI_OAUTH_MODEL", "DECISION_GEMINI_AGY_MODEL", "DECISION_GEMINI_MODEL", "DECISION_FREEAI_MODEL"):
+        for key in ("DECISION_OPENAI_MODEL", "DECISION_OPENAI_OAUTH_MODEL", "DECISION_GOOGLE_AGY_MODEL", "DECISION_GOOGLE_MODEL", "DECISION_FREEAI_MODEL"):
             現在設定[key] = 判断設定.get(key, 現在設定.get(key, "auto")) or "auto"
         利用可能モデル["decision_models"] = Decision.model_options(利用可能モデル.get("decision_models"))
 
@@ -750,19 +750,19 @@ async def モデル情報設定(http_request: Request, request: モデル設定�
         # 設定可能なキーのホワイトリスト（セキュリティのため）
         許可キー = {
             # ChatAI設定
-            "CHAT_AI_NAME", "CHAT_GEMINI_AGY_MODEL", "CHAT_GEMINI_MODEL", "CHAT_FREEAI_MODEL", "CHAT_OPENRT_MODEL", "CHAT_OPENRT_FREE_MODEL", "CHAT_OPENAI_MODEL", "CHAT_OLLAMA_MODEL", "CHAT_LOCAL_MODEL",
+            "CHAT_AI_NAME", "CHAT_GOOGLE_AGY_MODEL", "CHAT_GOOGLE_MODEL", "CHAT_FREEAI_MODEL", "CHAT_OPENRT_MODEL", "CHAT_OPENRT_FREE_MODEL", "CHAT_OPENAI_MODEL", "CHAT_OLLAMA_MODEL", "CHAT_LOCAL_MODEL",
             # LiveAI設定
-            "LIVE_AI_NAME", "LIVE_GEMINI_MODEL", "LIVE_GEMINI_VOICE",
+            "LIVE_AI_NAME", "LIVE_GOOGLE_MODEL", "LIVE_GOOGLE_VOICE",
             "LIVE_FREEAI_MODEL", "LIVE_FREEAI_VOICE",
             "LIVE_OPENAI_MODEL", "LIVE_OPENAI_VOICE",
             # PredictionAI設定
             "PREDICTION_AI_NAME",
-            "PREDICTION_OPENAI_MODEL", "PREDICTION_OPENAI_OAUTH_MODEL", "PREDICTION_GEMINI_AGY_MODEL", "PREDICTION_GEMINI_MODEL", "PREDICTION_FREEAI_MODEL",
+            "PREDICTION_OPENAI_MODEL", "PREDICTION_OPENAI_OAUTH_MODEL", "PREDICTION_GOOGLE_AGY_MODEL", "PREDICTION_GOOGLE_MODEL", "PREDICTION_FREEAI_MODEL",
             "PREDICTION_CODEX_CLI_MODEL", "PREDICTION_COPILOT_CLI_MODEL", "PREDICTION_AIDIY_HERMES_MODEL", "PREDICTION_AIDIY_PI_MODEL", "PREDICTION_AIDIY_GEMINI_MODEL",
             "PREDICTION_AIDIY_CODEX_MODEL",
             # DecisionAI設定
             "DECISION_AI_NAME",
-            "DECISION_OPENAI_MODEL", "DECISION_OPENAI_OAUTH_MODEL", "DECISION_GEMINI_AGY_MODEL", "DECISION_GEMINI_MODEL", "DECISION_FREEAI_MODEL",
+            "DECISION_OPENAI_MODEL", "DECISION_OPENAI_OAUTH_MODEL", "DECISION_GOOGLE_AGY_MODEL", "DECISION_GOOGLE_MODEL", "DECISION_FREEAI_MODEL",
             # CodeAI設定
             "CODE_AI1_NAME", "CODE_AI2_NAME", "CODE_AI3_NAME", "CODE_AI4_NAME", "CODE_AI5_NAME", "CODE_AI6_NAME",
             "CODE_AI1_MODEL", "CODE_AI2_MODEL", "CODE_AI3_MODEL", "CODE_AI4_MODEL", "CODE_AI5_MODEL", "CODE_AI6_MODEL",
@@ -873,10 +873,10 @@ async def モデル情報設定(http_request: Request, request: モデル設定�
                         chat_model = 接続.モデル設定.get("CHAT_OPENRT_FREE_MODEL", "auto")
                     elif chat_ai in ("openai_chat", "openai_oauth"):
                         chat_model = 接続.モデル設定.get("CHAT_OPENAI_MODEL", "")
-                    elif chat_ai == "gemini_agy":
-                        chat_model = 接続.モデル設定.get("CHAT_GEMINI_AGY_MODEL", "gemini-4-hydrogen")
-                    elif chat_ai in ("gemini_chat", "freeai_chat"):
-                        key = "CHAT_FREEAI_MODEL" if chat_ai == "freeai_chat" else "CHAT_GEMINI_MODEL"
+                    elif chat_ai == "google_agy":
+                        chat_model = 接続.モデル設定.get("CHAT_GOOGLE_AGY_MODEL", "gemini-4-hydrogen")
+                    elif chat_ai in ("google_chat", "freeai_chat"):
+                        key = "CHAT_FREEAI_MODEL" if chat_ai == "freeai_chat" else "CHAT_GOOGLE_MODEL"
                         chat_model = 接続.モデル設定.get(key, "")
                     elif chat_ai == "ollama_chat":
                         chat_model = 接続.モデル設定.get("CHAT_OLLAMA_MODEL", "")
@@ -905,9 +905,9 @@ async def モデル情報設定(http_request: Request, request: モデル設定�
                             live_ai = 接続.モデル設定.get("LIVE_AI_NAME", "")
                             live_model = ""
                             live_voice = ""
-                            if live_ai in ("gemini_live", "freeai_live"):
-                                model_key = "LIVE_FREEAI_MODEL" if live_ai == "freeai_live" else "LIVE_GEMINI_MODEL"
-                                voice_key = "LIVE_FREEAI_VOICE" if live_ai == "freeai_live" else "LIVE_GEMINI_VOICE"
+                            if live_ai in ("google_live", "freeai_live"):
+                                model_key = "LIVE_FREEAI_MODEL" if live_ai == "freeai_live" else "LIVE_GOOGLE_MODEL"
+                                voice_key = "LIVE_FREEAI_VOICE" if live_ai == "freeai_live" else "LIVE_GOOGLE_VOICE"
                                 live_model = 接続.モデル設定.get(model_key, "")
                                 live_voice = 接続.モデル設定.get(voice_key, "")
                             elif live_ai == "openai_live":
@@ -1121,10 +1121,10 @@ async def websocket_endpoint(WebSocket接続: WebSocket):
                 chat_model = セッション.モデル設定.get("CHAT_OPENRT_FREE_MODEL", "auto")
             elif chat_ai in ("openai_chat", "openai_oauth"):
                 chat_model = セッション.モデル設定.get("CHAT_OPENAI_MODEL", "")
-            elif chat_ai == "gemini_agy":
-                chat_model = セッション.モデル設定.get("CHAT_GEMINI_AGY_MODEL", "gemini-4-hydrogen")
-            elif chat_ai in ("gemini_chat", "freeai_chat"):
-                key = "CHAT_FREEAI_MODEL" if chat_ai == "freeai_chat" else "CHAT_GEMINI_MODEL"
+            elif chat_ai == "google_agy":
+                chat_model = セッション.モデル設定.get("CHAT_GOOGLE_AGY_MODEL", "gemini-4-hydrogen")
+            elif chat_ai in ("google_chat", "freeai_chat"):
+                key = "CHAT_FREEAI_MODEL" if chat_ai == "freeai_chat" else "CHAT_GOOGLE_MODEL"
                 chat_model = セッション.モデル設定.get(key, "")
             elif chat_ai == "ollama_chat":
                 chat_model = セッション.モデル設定.get("CHAT_OLLAMA_MODEL", "")
@@ -1189,9 +1189,9 @@ async def websocket_endpoint(WebSocket接続: WebSocket):
                 live_ai = セッション.モデル設定.get("LIVE_AI_NAME", "")
                 live_model = ""
                 live_voice = ""
-                if live_ai in ("gemini_live", "freeai_live"):
-                    model_key = "LIVE_FREEAI_MODEL" if live_ai == "freeai_live" else "LIVE_GEMINI_MODEL"
-                    voice_key = "LIVE_FREEAI_VOICE" if live_ai == "freeai_live" else "LIVE_GEMINI_VOICE"
+                if live_ai in ("google_live", "freeai_live"):
+                    model_key = "LIVE_FREEAI_MODEL" if live_ai == "freeai_live" else "LIVE_GOOGLE_MODEL"
+                    voice_key = "LIVE_FREEAI_VOICE" if live_ai == "freeai_live" else "LIVE_GOOGLE_VOICE"
                     live_model = セッション.モデル設定.get(model_key, "")
                     live_voice = セッション.モデル設定.get(voice_key, "")
                 elif live_ai == "openai_live":
@@ -1286,9 +1286,9 @@ async def websocket_endpoint(WebSocket接続: WebSocket):
                 live_ai = セッション.モデル設定.get("LIVE_AI_NAME", "")
                 live_model = ""
                 live_voice = ""
-                if live_ai in ("gemini_live", "freeai_live"):
-                    model_key = "LIVE_FREEAI_MODEL" if live_ai == "freeai_live" else "LIVE_GEMINI_MODEL"
-                    voice_key = "LIVE_FREEAI_VOICE" if live_ai == "freeai_live" else "LIVE_GEMINI_VOICE"
+                if live_ai in ("google_live", "freeai_live"):
+                    model_key = "LIVE_FREEAI_MODEL" if live_ai == "freeai_live" else "LIVE_GOOGLE_MODEL"
+                    voice_key = "LIVE_FREEAI_VOICE" if live_ai == "freeai_live" else "LIVE_GOOGLE_VOICE"
                     live_model = セッション.モデル設定.get(model_key, "")
                     live_voice = セッション.モデル設定.get(voice_key, "")
                 elif live_ai == "openai_live":

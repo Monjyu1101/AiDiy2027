@@ -51,8 +51,8 @@ def 初期モデル設定生成(app_conf, *, 候補に正規化: bool = True) ->
     設定 = {
         # ChatAI設定
         "CHAT_AI_NAME": app_conf.json.get("CHAT_AI_NAME", "freeai_chat"),
-        "CHAT_GEMINI_AGY_MODEL": app_conf.json.get("CHAT_GEMINI_AGY_MODEL", "gemini-4-hydrogen"),
-        "CHAT_GEMINI_MODEL": app_conf.json.get("CHAT_GEMINI_MODEL", "gemini-4-hydrogen"),
+        "CHAT_GOOGLE_AGY_MODEL": app_conf.json.get("CHAT_GOOGLE_AGY_MODEL", "gemini-4-hydrogen"),
+        "CHAT_GOOGLE_MODEL": app_conf.json.get("CHAT_GOOGLE_MODEL", "gemini-4-hydrogen"),
         "CHAT_FREEAI_MODEL": app_conf.json.get("CHAT_FREEAI_MODEL", "gemini-4-hydrogen"),
         "CHAT_OPENRT_MODEL": app_conf.json.get("CHAT_OPENRT_MODEL", "google/gemini-3.1-flash-image"),
         "CHAT_OPENRT_FREE_MODEL": app_conf.json.get("CHAT_OPENRT_FREE_MODEL", "auto"),
@@ -62,8 +62,8 @@ def 初期モデル設定生成(app_conf, *, 候補に正規化: bool = True) ->
         "CHAT_LOCAL_DTYPE": app_conf.json.get("CHAT_LOCAL_DTYPE", "bfloat16"),
         # LiveAI設定
         "LIVE_AI_NAME": app_conf.json.get("LIVE_AI_NAME", "freeai_live"),
-        "LIVE_GEMINI_MODEL": app_conf.json.get("LIVE_GEMINI_MODEL", "gemini-3.8-live"),
-        "LIVE_GEMINI_VOICE": app_conf.json.get("LIVE_GEMINI_VOICE", "Zephyr"),
+        "LIVE_GOOGLE_MODEL": app_conf.json.get("LIVE_GOOGLE_MODEL", "gemini-3.8-live"),
+        "LIVE_GOOGLE_VOICE": app_conf.json.get("LIVE_GOOGLE_VOICE", "Zephyr"),
         "LIVE_FREEAI_MODEL": app_conf.json.get("LIVE_FREEAI_MODEL", "gemini-3.8-live"),
         "LIVE_FREEAI_VOICE": app_conf.json.get("LIVE_FREEAI_VOICE", "Zephyr"),
         "LIVE_OPENAI_MODEL": app_conf.json.get("LIVE_OPENAI_MODEL", "gpt-realtime-2.1-mini"),
@@ -72,8 +72,8 @@ def 初期モデル設定生成(app_conf, *, 候補に正規化: bool = True) ->
         "PREDICTION_AI_NAME": app_conf.json.get("PREDICTION_AI_NAME", "auto"),
         "PREDICTION_OPENAI_MODEL": app_conf.json.get("PREDICTION_OPENAI_MODEL", "auto"),
         "PREDICTION_OPENAI_OAUTH_MODEL": app_conf.json.get("PREDICTION_OPENAI_OAUTH_MODEL", "auto"),
-        "PREDICTION_GEMINI_AGY_MODEL": app_conf.json.get("PREDICTION_GEMINI_AGY_MODEL", "gemini-4-hydrogen"),
-        "PREDICTION_GEMINI_MODEL": app_conf.json.get("PREDICTION_GEMINI_MODEL", "gemini-4-hydrogen"),
+        "PREDICTION_GOOGLE_AGY_MODEL": app_conf.json.get("PREDICTION_GOOGLE_AGY_MODEL", "gemini-4-hydrogen"),
+        "PREDICTION_GOOGLE_MODEL": app_conf.json.get("PREDICTION_GOOGLE_MODEL", "gemini-4-hydrogen"),
         "PREDICTION_FREEAI_MODEL": app_conf.json.get("PREDICTION_FREEAI_MODEL", "gemini-4-hydrogen"),
         "PREDICTION_CODEX_CLI_MODEL": app_conf.json.get("PREDICTION_CODEX_CLI_MODEL", "gpt-6-luna"),
         "PREDICTION_COPILOT_CLI_MODEL": app_conf.json.get("PREDICTION_COPILOT_CLI_MODEL", "gpt-6-luna"),
@@ -85,8 +85,8 @@ def 初期モデル設定生成(app_conf, *, 候補に正規化: bool = True) ->
         "DECISION_AI_NAME": app_conf.json.get("DECISION_AI_NAME", "auto"),
         "DECISION_OPENAI_MODEL": app_conf.json.get("DECISION_OPENAI_MODEL", "auto"),
         "DECISION_OPENAI_OAUTH_MODEL": app_conf.json.get("DECISION_OPENAI_OAUTH_MODEL", "auto"),
-        "DECISION_GEMINI_AGY_MODEL": app_conf.json.get("DECISION_GEMINI_AGY_MODEL", "gemini-4-hydrogen"),
-        "DECISION_GEMINI_MODEL": app_conf.json.get("DECISION_GEMINI_MODEL", "gemini-4-hydrogen"),
+        "DECISION_GOOGLE_AGY_MODEL": app_conf.json.get("DECISION_GOOGLE_AGY_MODEL", "gemini-4-hydrogen"),
+        "DECISION_GOOGLE_MODEL": app_conf.json.get("DECISION_GOOGLE_MODEL", "gemini-4-hydrogen"),
         "DECISION_FREEAI_MODEL": app_conf.json.get("DECISION_FREEAI_MODEL", "gemini-4-hydrogen"),
         # CodeAI設定
         "CODE_AI1_NAME": app_conf.json.get("CODE_AI1_NAME", "aidiy_hermes"),
@@ -505,7 +505,7 @@ class WebSocketManager:
         # クライアント指定は Live のモデル・音声だけを初期設定へ反映する。
         live_settings = {}
         if live_model_settings is not None:
-            allowed = {"LIVE_AI_NAME", "LIVE_GEMINI_MODEL", "LIVE_GEMINI_VOICE",
+            allowed = {"LIVE_AI_NAME", "LIVE_GOOGLE_MODEL", "LIVE_GOOGLE_VOICE",
                        "LIVE_FREEAI_MODEL", "LIVE_FREEAI_VOICE", "LIVE_OPENAI_MODEL", "LIVE_OPENAI_VOICE"}
             if not isinstance(live_model_settings, dict) or set(live_model_settings) - allowed:
                 raise ValueError("接続時のライブモデル設定が無効です。")
@@ -514,7 +514,7 @@ class WebSocketManager:
                     raise ValueError("ライブモデルと音声は文字列で指定してください。")
                 if value.strip():
                     live_settings[key] = value.strip()
-            if "LIVE_AI_NAME" in live_settings and live_settings["LIVE_AI_NAME"] not in {"gemini_live", "freeai_live", "openai_live"}:
+            if "LIVE_AI_NAME" in live_settings and live_settings["LIVE_AI_NAME"] not in {"google_live", "freeai_live", "openai_live"}:
                 raise ValueError("指定されたライブAIに対応していません。")
 
         # フォルダを初期化通知・AI起動より先に確定する。

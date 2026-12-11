@@ -22,7 +22,7 @@ class GeminiTtsMigrationTests(unittest.TestCase):
     def setUp(self):
         self.tts = TextToSpeech.__new__(TextToSpeech)
         self.tts.normalize_for_speech = Mock(side_effect=lambda text, language: (text, []))
-        self.tts._get_api_key = Mock(side_effect=lambda provider: {"gemini": "test-gemini", "freeai": "test-freeai"}.get(provider))
+        self.tts._get_api_key = Mock(side_effect=lambda provider: {"google": "test-google", "freeai": "test-freeai"}.get(provider))
         self.tts._wav_to_mp3 = Mock(return_value=b"ID3mock")
         self.tts._apply_atempo = Mock(return_value=b"ID3adjusted")
         self.post = Mock()
@@ -50,9 +50,9 @@ class GeminiTtsMigrationTests(unittest.TestCase):
 
     def test_default_sends_only_transcript_and_converts_wav_once_for_both_keys(self):
         self.set_response(self.wav)
-        for provider in ("gemini", "freeai"):
+        for provider in ("google", "freeai"):
             with self.subTest(provider=provider), patch.dict(
-                "os.environ", {"GEMINI_BASE_URL": "https://gemini.example.test/v1beta/",
+                "os.environ", {"GEMINI_BASE_URL": "https://google.example.test/v1beta/",
                                "FREEAI_BASE_URL": "https://freeai.example.test/v1beta/"}
             ):
                 self.post.reset_mock()
@@ -79,7 +79,7 @@ class GeminiTtsMigrationTests(unittest.TestCase):
 
     def test_legacy_pcm_is_wrapped_once_and_keeps_legacy_prompt(self):
         self.set_response(self.raw_pcm, "audio/L16;rate=24000", snake_case=True)
-        _, info = self.tts.synthesize("従来モデル", provider="gemini", model="gemini-2.5-flash-preview-tts", ratio=1)
+        _, info = self.tts.synthesize("従来モデル", provider="google", model="gemini-2.5-flash-preview-tts", ratio=1)
         self.assertEqual(info["model"], "gemini-2.5-flash-preview-tts")
         with wave.open(io.BytesIO(self.tts._wav_to_mp3.call_args.args[0])) as wrapped:
             self.assertEqual((wrapped.getframerate(), wrapped.getsampwidth(), wrapped.getnchannels()), (24000, 2, 1))
@@ -121,11 +121,11 @@ class GeminiTtsMigrationTests(unittest.TestCase):
     def test_invalid_wav_is_not_treated_as_pcm(self):
         self.set_response(b"invalid")
         with self.assertRaisesRegex(TextToSpeechError, "RIFF"):
-            self.tts.synthesize("壊れた音声", provider="gemini")
+            self.tts.synthesize("壊れた音声", provider="google")
         self.tts._wav_to_mp3.assert_not_called()
         self.set_response(b"RIFF\x04\x00\x00\x00WAVE")
         with self.assertRaisesRegex(TextToSpeechError, "壊れています"):
-            self.tts.synthesize("壊れた音声", provider="gemini")
+            self.tts.synthesize("壊れた音声", provider="google")
         self.tts._wav_to_mp3.assert_not_called()
 
 

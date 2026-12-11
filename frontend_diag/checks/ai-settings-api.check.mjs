@@ -175,7 +175,7 @@ test('free OpenRouter model is whitelisted end to end but API keys remain privat
 });
 
 test('Diag reads and writes the two OAuth model keys independently of existing providers', async()=>{
- const expected={CHAT_AI_NAME:'gemini_agy',CHAT_GEMINI_AGY_MODEL:'agy-chat',CHAT_GEMINI_MODEL:'api-chat',
+ const expected={CHAT_AI_NAME:'google_agy',CHAT_GOOGLE_AGY_MODEL:'agy-chat',CHAT_GOOGLE_MODEL:'api-chat',
   CODE_AI5_NAME:'muse_cli',CODE_AI5_MODEL:'muse-slot',CODE_MUSE_CLI_MODEL:'muse-default',
   CODE_AI4_NAME:'agy_cli',CODE_AI4_MODEL:'agy-slot',CODE_AGY_CLI_MODEL:'agy-code',CODE_ANTIGRAVITY_CLI_MODEL:'legacy-code'};
  const {calls,requestFn}=mock();

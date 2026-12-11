@@ -18,26 +18,26 @@ function fixture(){
  return {runner,run,check,started,gates,states};
 }
 test('real testKey and runner: FIFO shares two slots across keys/status, third Discord waits instead of busy',async()=>{
- const f=fixture();const a=f.check('openai'),b=f.check('gemini'),c=f.check('discord'),d=f.run('status');
- await flush();assert.deepEqual(f.started,['openai','gemini']);assert.deepEqual(f.states.filter(([id])=>id==='discord'),[['discord','待機中']]);
- f.gates.get('gemini').resolve('{}');await b;await flush();assert.deepEqual(f.started,['openai','gemini','discord']);
+ const f=fixture();const a=f.check('openai'),b=f.check('google'),c=f.check('discord'),d=f.run('status');
+ await flush();assert.deepEqual(f.started,['openai','google']);assert.deepEqual(f.states.filter(([id])=>id==='discord'),[['discord','待機中']]);
+ f.gates.get('google').resolve('{}');await b;await flush();assert.deepEqual(f.started,['openai','google','discord']);
  assert.deepEqual(f.states.filter(([id])=>id==='discord'),[['discord','待機中'],['discord','確認中']]);
- f.gates.get('openai').resolve('{}');await a;await flush();assert.deepEqual(f.started,['openai','gemini','discord','status']);
+ f.gates.get('openai').resolve('{}');await a;await flush();assert.deepEqual(f.started,['openai','google','discord','status']);
  f.gates.get('discord').resolve('{}');const result=await c;assert.doesNotMatch(result.説明,/別のキー確認/);
  f.gates.get('status').resolve('{}');assert.ok((await d).data);f.runner.cancel();
 });
 test('queued time is excluded from per-operation timeout; timed-out slots release',async()=>{
- const f=fixture();const a=f.check('openai',{timeout:500}),b=f.check('gemini',{timeout:500});
- const c=f.check('discord',{timeout:30});await delay(65);assert.deepEqual(f.started,['openai','gemini']);
+ const f=fixture();const a=f.check('openai',{timeout:500}),b=f.check('google',{timeout:500});
+ const c=f.check('discord',{timeout:30});await delay(65);assert.deepEqual(f.started,['openai','google']);
  f.gates.get('openai').resolve('{}');await a;await flush();assert.equal(f.started.at(-1),'discord');
  f.gates.get('discord').resolve('{}');assert.doesNotMatch((await c).説明,/タイムアウト/);
  const timeout=f.check('claude',{timeout:10});await timeout;const next=f.check('freeai');await flush();assert.equal(f.started.at(-1),'freeai');
  f.gates.get('freeai').resolve('{}');await next;f.runner.cancel();await b;
 });
 test('queue abort removes work; duplicate shares a job; shutdown settles all without starting queued readers',async()=>{
- const f=fixture(),abort=new AbortController();const a=f.check('openai'),duplicate=f.check('openai'),b=f.check('gemini');
- const c=f.check('discord',{signal:abort.signal}),d=f.check('claude');await flush();assert.deepEqual(f.started,['openai','gemini']);
- abort.abort();assert.match((await c).説明,/終了/);f.runner.cancel();await Promise.all([a,duplicate,b,d]);assert.deepEqual(f.started,['openai','gemini']);
+ const f=fixture(),abort=new AbortController();const a=f.check('openai'),duplicate=f.check('openai'),b=f.check('google');
+ const c=f.check('discord',{signal:abort.signal}),d=f.check('claude');await flush();assert.deepEqual(f.started,['openai','google']);
+ abort.abort();assert.match((await c).説明,/終了/);f.runner.cancel();await Promise.all([a,duplicate,b,d]);assert.deepEqual(f.started,['openai','google']);
  assert.equal((await f.run('status')).error,'stopped');
 });
 function request(handler,path,method='POST'){
@@ -47,12 +47,12 @@ function request(handler,path,method='POST'){
 test('HTTP with real testKey/runner: progress, same-key rejection, disconnect cancellation and no saved busy Discord',async()=>{
  const f=fixture();let saved;
  const handler=createHandler({token:'fixture',keyTestFn:(id,options)=>testKey(id,{...options,run:f.run}),keyStatusFn:async()=>({項目:[{id:'discord'}]}),integrationWriteFn:async (_items,results)=>{saved=results;return {};}});
- const a=request(handler,'キーテスト/openai'),b=request(handler,'キーテスト/gemini'),c=request(handler,'キーテスト/discord');await flush();
+ const a=request(handler,'キーテスト/openai'),b=request(handler,'キーテスト/google'),c=request(handler,'キーテスト/discord');await flush();
  assert.equal((await request(handler,'キーテスト/discord').promise).status,409);
  const progress=(await request(handler,'キーテスト/進捗','GET').promise).body.項目;
- assert.deepEqual(progress,[{id:'openai',状態:'確認中'},{id:'gemini',状態:'確認中'},{id:'discord',状態:'待機中'}]);
+ assert.deepEqual(progress,[{id:'openai',状態:'確認中'},{id:'google',状態:'確認中'},{id:'discord',状態:'待機中'}]);
  a.res.emit('close');await a.promise;await flush();assert.equal(f.started.at(-1),'discord');
- f.gates.get('gemini').resolve('{}');f.gates.get('discord').resolve(JSON.stringify({discord_bot_token:'fixture-token'}));await Promise.all([b.promise,c.promise]);
+ f.gates.get('google').resolve('{}');f.gates.get('discord').resolve(JSON.stringify({discord_bot_token:'fixture-token'}));await Promise.all([b.promise,c.promise]);
  assert.doesNotMatch(c.res.body.説明,/別のキー確認/);
  assert.deepEqual((await request(handler,'キーテスト/進捗','GET').promise).body.項目,[]);
  await request(handler,'外部連携書込').promise;assert.equal(saved.discord.状態,'OK');assert.doesNotMatch(JSON.stringify(saved),/別のキー確認/);
@@ -60,20 +60,20 @@ test('HTTP with real testKey/runner: progress, same-key rejection, disconnect ca
 });
 test('queued HTTP disconnect never executes or persists that operation',async()=>{
  const f=fixture();const handler=createHandler({token:'fixture',keyTestFn:(id,options)=>testKey(id,{...options,run:f.run})});
- const a=request(handler,'キーテスト/openai'),b=request(handler,'キーテスト/gemini'),c=request(handler,'キーテスト/discord');await flush();c.res.emit('close');await c.promise;
- f.gates.get('openai').resolve('{}');f.gates.get('gemini').resolve('{}');await Promise.all([a.promise,b.promise]);assert.deepEqual(f.started,['openai','gemini']);assert.equal(c.res.body,undefined);f.runner.cancel();
+ const a=request(handler,'キーテスト/openai'),b=request(handler,'キーテスト/google'),c=request(handler,'キーテスト/discord');await flush();c.res.emit('close');await c.promise;
+ f.gates.get('openai').resolve('{}');f.gates.get('google').resolve('{}');await Promise.all([a.promise,b.promise]);assert.deepEqual(f.started,['openai','google']);assert.equal(c.res.body,undefined);f.runner.cancel();
 });
 test('provider failure and a throwing progress observer release the slot for the next key',async()=>{
  const runner=createModelRunner(),gates=[deferred(),deferred()],started=[];
- const run=(action,id,options)=>runner.run(action,id,{...options,reader:async()=>JSON.stringify({openai_key_id:'fixture-token',gemini_key_id:'fixture-token',discord_bot_token:'fixture-token'}),fetch:async provider=>{started.push(provider);if(provider==='openai'){await gates[0].promise;throw Error('fixture failure');}if(provider==='google'){await gates[1].promise;return {models:[]};}return {bot:true,username:'fixture'};}});
- const a=testKey('openai',{run,onState:()=>{throw Error('display failure');}}),b=testKey('gemini',{run}),c=testKey('discord',{run});
+ const run=(action,id,options)=>runner.run(action,id,{...options,reader:async()=>JSON.stringify({openai_key_id:'fixture-token',google_key_id:'fixture-token',discord_bot_token:'fixture-token'}),fetch:async provider=>{started.push(provider);if(provider==='openai'){await gates[0].promise;throw Error('fixture failure');}if(provider==='google'){await gates[1].promise;return {models:[]};}return {bot:true,username:'fixture'};}});
+ const a=testKey('openai',{run,onState:()=>{throw Error('display failure');}}),b=testKey('google',{run}),c=testKey('discord',{run});
  await flush();assert.deepEqual(started,['openai','google']);gates[0].resolve();assert.equal((await a).状態,'NG');assert.equal((await c).状態,'OK');assert.deepEqual(started,['openai','google','discord']);gates[1].resolve();await b;runner.cancel();
 });
 test('two HTTP clients share the runner capacity instead of each starting two operations',async()=>{
  const f=fixture(),options={token:'fixture',keyTestFn:(id,opts)=>testKey(id,{...opts,run:f.run})};
  const one=createHandler(options),two=createHandler(options);
- const a=request(one,'キーテスト/openai'),b=request(one,'キーテスト/gemini'),c=request(two,'キーテスト/discord');await flush();
- assert.deepEqual(f.started,['openai','gemini']);assert.deepEqual((await request(two,'キーテスト/進捗','GET').promise).body.項目,[{id:'discord',状態:'待機中'}]);
+ const a=request(one,'キーテスト/openai'),b=request(one,'キーテスト/google'),c=request(two,'キーテスト/discord');await flush();
+ assert.deepEqual(f.started,['openai','google']);assert.deepEqual((await request(two,'キーテスト/進捗','GET').promise).body.項目,[{id:'discord',状態:'待機中'}]);
  f.gates.get('openai').resolve('{}');await a.promise;await flush();assert.equal(f.started.at(-1),'discord');
- f.gates.get('gemini').resolve('{}');f.gates.get('discord').resolve('{}');await Promise.all([b.promise,c.promise]);f.runner.cancel();
+ f.gates.get('google').resolve('{}');f.gates.get('discord').resolve('{}');await Promise.all([b.promise,c.promise]);f.runner.cancel();
 });

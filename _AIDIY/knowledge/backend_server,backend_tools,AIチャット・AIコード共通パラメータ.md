@@ -41,7 +41,7 @@
 
 1. Chat 側と Code 側の両方で同じ意味になるかを先に確認する。片方にしか意味がない場合も、名前と既定値はもう片方に合わせておく。
 2. 実行時の有効・無効は `AI実行オプション` の項目として追加し、既定値は従来の動作にする。
-3. `Chat` / `CodeAgent` と、すべての `ChatAI` / `CodeAI` 実装（`AIチャット_gemini/local/ollama/openrt/openai.py`、`AIコード_cli/claude.py`）のコンストラクタへ同じ名前で追加する。
+3. `Chat` / `CodeAgent` と、すべての `ChatAI` / `CodeAI` 実装（`AIチャット_google/local/ollama/openrt/openai.py`、`AIコード_cli/claude.py`）のコンストラクタへ同じ名前で追加する。
 4. Tools のラッパー（`chat_llm.py` / `code_agents.py`）からも同じ名前で渡せるようにする。
 5. このメモの表を更新する。
 

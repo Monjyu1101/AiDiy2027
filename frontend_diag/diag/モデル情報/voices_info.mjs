@@ -5,7 +5,7 @@
 // https://github.com/monjyu1101/AiDiy2027
 export const LIVE_VOICES_FILE = 'live_voices_info.json';
 
-const LIVE_GEMINI_VOICES = Object.freeze({
+const LIVE_GOOGLE_VOICES = Object.freeze({
   "Zephyr": "(2.5) Zephyr Female",
   "Puck": "(2.0) Puck",
   "Charon": "(2.0) Charon",
@@ -57,8 +57,8 @@ const LIVE_OPENAI_VOICES = Object.freeze({
 // 音声候補は取得・認証状態にかかわらず3区分とも公開する。FreeAIはGeminiと同じ定義。
 export function liveVoicesInfo() {
   const voices = {};
-  for (const id of ['freeai', 'gemini', 'openai']) {
-    voices[id + '_live'] = {voices:{...(id === 'openai' ? LIVE_OPENAI_VOICES : LIVE_GEMINI_VOICES)}};
+  for (const id of ['freeai', 'google', 'openai']) {
+    voices[id + '_live'] = {voices:{...(id === 'openai' ? LIVE_OPENAI_VOICES : LIVE_GOOGLE_VOICES)}};
   }
   return voices;
 }

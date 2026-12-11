@@ -137,7 +137,7 @@ class ProviderTests(unittest.TestCase):
             self.assertEqual(info["requested_provider"], "auto")
             _, info = tts.synthesize("hello", provider="edge")
             self.assertEqual(info["used_provider"], "edge")
-            for requested, expected in (("auto", "openai"), ("edge", "edge"), ("freeai", "freeai"), ("gemini", "gemini")):
+            for requested, expected in (("auto", "openai"), ("edge", "edge"), ("freeai", "freeai"), ("google", "google")):
                 with self.subTest(provider=requested):
                     synth.reset_mock()
                     synth.side_effect = RuntimeError("mock failure")
@@ -155,9 +155,9 @@ class ProviderTests(unittest.TestCase):
             generate = client.return_value.models.generate_content
             generate.return_value = SimpleNamespace(parts=[part])
             image = ImageGeneration()
-            with patch.object(image, "_get_gemini_api_key", return_value="fixture-gemini"), \
+            with patch.object(image, "_get_gemini_api_key", return_value="fixture-google"), \
                     patch.object(image, "_get_freeai_api_key", return_value="fixture-freeai"):
-                for provider in ("gemini", "freeai"):
+                for provider in ("google", "freeai"):
                     result, info = image.generate("test", provider=provider)
                     self.assertIs(result, generated)
                     self.assertEqual(info["model"], "gemini-nano-banana-3")
@@ -173,8 +173,8 @@ class ProviderTests(unittest.TestCase):
             _, info = image.generate("test")
             self.assertEqual(generate.call_args.args[0], "openai")
             self.assertEqual(info["requested_provider"], "auto")
-            image.generate("test", provider="gemini", model="explicit")
-            self.assertEqual(generate.call_args.args[0], "gemini")
+            image.generate("test", provider="google", model="explicit")
+            self.assertEqual(generate.call_args.args[0], "google")
             self.assertEqual(generate.call_args.args[3], "explicit")
 
     def test_movie_defaults_and_explicit(self):
@@ -183,12 +183,12 @@ class ProviderTests(unittest.TestCase):
             movie.generate("test")
             self.assertEqual(generate.call_args.kwargs["provider"], "freeai")
             self.assertEqual(generate.call_args.kwargs["resolution"], None)
-            movie.auto_provider = "gemini"
+            movie.auto_provider = "google"
             movie.auto_model = "veo-2.0-generate-001"
             movie.auto_aspect_ratio = "9:16"
             movie.auto_resolution = "720p"
             movie.generate("test")
-            for key, value in {"provider": "gemini", "model": "veo-2.0-generate-001", "aspect_ratio": "9:16", "resolution": "720p"}.items():
+            for key, value in {"provider": "google", "model": "veo-2.0-generate-001", "aspect_ratio": "9:16", "resolution": "720p"}.items():
                 self.assertEqual(generate.call_args.kwargs[key], value)
             movie.generate("test", provider="freeai", model="veo-3.1-generate-preview", aspect_ratio="16:9", resolution="1080p")
             for key, value in {"provider": "freeai", "model": "veo-3.1-generate-preview", "aspect_ratio": "16:9", "resolution": "1080p"}.items():

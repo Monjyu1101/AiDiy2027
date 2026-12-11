@@ -1,6 +1,6 @@
 // AiDiy: `--model <区分>/<モデル名>` の区分から、内部で使う接続先を決める。
 //
-// AiDiy（Hermes / Pi / aidiy_diag のモデル一覧）はモデルを `gemini_chat/gemini-3-pro` のように区分名付きで扱う。
+// AiDiy（Hermes / Pi / aidiy_diag のモデル一覧）はモデルを `google_chat/gemini-3-pro` のように区分名付きで扱う。
 // aidiy_codex でも `--model` などの元のパラメータは区分名付きのまま持ち回し、接続先はモデル名の区分から
 // 内部で決める（`model_provider` の選択肢・組み込みプロバイダ一覧は増やさない）。
 // 区分を外すのは API へ送るモデル名だけ（`aidiy_api_model`）。openai_oauth は組み込みの `openai`。
@@ -10,7 +10,7 @@
 // - grok_oauth:    Grok（Chat Completions。Grok の Responses は Codex の namespace / custom ツールを受け付けない）。
 //                 トークンは Grok の共有ログインから取る（login の aidiy_grok.rs。Rust 実装）
 // - claude_chat:  Anthropic Messages API（Hermes / Pi と同じ）
-// - gemini_chat / freeai_chat: Google の OpenAI 互換 Chat Completions（Hermes と同じ）
+// - google_chat / freeai_chat: Google の OpenAI 互換 Chat Completions（Hermes と同じ）
 // - openrt_chat / openrt_free / local_chat: Chat Completions
 // - ollama_chat:  キーがあれば Ollama Cloud、無ければローカル（Hermes と同じ。Chat Completions）
 // キーは AiDiy の `_config/AiDiy_key.json` から読む（Hermes / Pi と同じキー名）。AiDiy の場所は
@@ -39,7 +39,7 @@ pub const AIDIY_SECTIONS: &[&str] = &[
     "openai_chat",
     "grok_oauth",
     "claude_chat",
-    "gemini_chat",
+    "google_chat",
     "freeai_chat",
     "openrt_chat",
     "openrt_free",
@@ -154,11 +154,11 @@ fn section_provider(section: &str, config: &Value) -> Option<ModelProviderInfo> 
             }
             json!({"name": "Claude (AiDiy)", "base_url": "https://api.anthropic.com/v1", "wire_api": "anthropic", "http_headers": headers})
         }
-        "gemini_chat" | "freeai_chat" => json!({
+        "google_chat" | "freeai_chat" => json!({
             "name": if section == "freeai_chat" { "FreeAI Gemini (AiDiy)" } else { "Google Gemini (AiDiy)" },
             "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
             "wire_api": "chat",
-            "experimental_bearer_token": valid_key(config, if section == "freeai_chat" { "freeai_key_id" } else { "gemini_key_id" }),
+            "experimental_bearer_token": valid_key(config, if section == "freeai_chat" { "freeai_key_id" } else { "google_key_id" }),
         }),
         "openrt_chat" | "openrt_free" => json!({
             "name": if section == "openrt_free" { "OpenRouter Free (AiDiy)" } else { "OpenRouter (AiDiy)" },
@@ -239,8 +239,8 @@ mod tests {
     #[test]
     fn splits_aidiy_sections_only() {
         assert_eq!(
-            split_aidiy_model(" gemini_chat/ g-3 "),
-            Some(("gemini_chat", "g-3"))
+            split_aidiy_model(" google_chat/ g-3 "),
+            Some(("google_chat", "g-3"))
         );
         assert_eq!(
             split_aidiy_model("openrt_chat/google/gemini-2.5-pro"),
@@ -282,10 +282,10 @@ mod tests {
             assert!(!providers.contains_key(*section), "{section}");
         }
         assert_eq!(
-            aidiy_model_provider("gemini_chat/g-4")
+            aidiy_model_provider("google_chat/g-4")
                 .map(|(id, _)| id)
                 .as_deref(),
-            Some("gemini_chat")
+            Some("google_chat")
         );
         assert!(aidiy_model_provider("openai_oauth/gpt-6.2-astra").is_none());
         assert!(aidiy_model_provider("gpt-6.2-astra").is_none());
@@ -293,8 +293,8 @@ mod tests {
 
     #[test]
     fn sections_follow_hermes_and_pi_connections() {
-        let config = json!({"gemini_key_id": "g-key", "openai_key_id": "< your key >", "claude_key_id": "c-key", "PORT_LOCAL": 9000});
-        let gemini = provider("gemini_chat", &config);
+        let config = json!({"google_key_id": "g-key", "openai_key_id": "< your key >", "claude_key_id": "c-key", "PORT_LOCAL": 9000});
+        let gemini = provider("google_chat", &config);
         assert_eq!(gemini.wire_api, WireApi::Chat);
         assert_eq!(
             gemini.base_url.as_deref(),

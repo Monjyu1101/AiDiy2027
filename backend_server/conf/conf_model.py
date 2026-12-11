@@ -77,11 +77,11 @@ class conf_models:
     def get_chat_models(self) -> Dict[str, Dict[str, str]]:
         """選択画面用に候補を並べる。実行既定値の優先順は変更しない。"""
         models = self._get_diag_models("chat") or {}
-        if "gemini_agy" in models:
+        if "google_agy" in models:
             from AIコア.agy_oauth import agy_oauthコマンド
-            if not agy_oauthコマンド() or not self._gemini_agy一覧あり():
-                models = {name: items for name, items in models.items() if name != "gemini_agy"}
-        trio = ("gemini_agy", "gemini_chat", "freeai_chat")
+            if not agy_oauthコマンド() or not self._google_agy一覧あり():
+                models = {name: items for name, items in models.items() if name != "google_agy"}
+        trio = ("google_agy", "google_chat", "freeai_chat")
         ordered = {}
         for name, items in models.items():
             if name in trio:
@@ -90,14 +90,14 @@ class conf_models:
                 ordered[name] = items
         return ordered
 
-    def _gemini_agy一覧あり(self) -> bool:
-        filename = os.path.join(self._config_dir_path(), "..", "_AIDIY", "aidiy_diag", "gemini_agy_models_info.json")
+    def _google_agy一覧あり(self) -> bool:
+        filename = os.path.join(self._config_dir_path(), "..", "_AIDIY", "aidiy_diag", "google_agy_models_info.json")
         try:
             with open(filename, encoding="utf-8-sig") as source:
                 data = json.loads(source.read(4 * 1024 * 1024 + 1))
         except (OSError, UnicodeError, ValueError):
             return False
-        return (isinstance(data, dict) and data.get("プロバイダ") == "gemini_agy"
+        return (isinstance(data, dict) and data.get("プロバイダ") == "google_agy"
                 and data.get("状態") in ("OK", "未取得") and isinstance(data.get("models"), dict))
 
 
@@ -109,12 +109,12 @@ class conf_models:
     def get_prediction_models(self) -> Dict[str, Dict[str, str]]:
         """予測実行と同じChat・CLI方式の有効なモデルIDだけを画面へ渡す。"""
         models = self._get_diag_models("prediction") or {}
-        if "gemini_agy" in models and not self._gemini_agy_executable():
-            return {name: items for name, items in models.items() if name != "gemini_agy"}
+        if "google_agy" in models and not self._google_agy_executable():
+            return {name: items for name, items in models.items() if name != "google_agy"}
         return models
 
     @staticmethod
-    def _gemini_agy_executable():
+    def _google_agy_executable():
         from AIコア.agy_oauth import agy_oauthコマンド
         return agy_oauthコマンド()
 
@@ -144,7 +144,7 @@ class conf_models:
             entries = payload.items()
             if kind == "prediction":
                 entries = ((name, payload.get(name)) for name in (
-                    "openai_oauth", "freeai_chat", "openai_chat", "gemini_chat", "gemini_agy",
+                    "openai_oauth", "freeai_chat", "openai_chat", "google_chat", "google_agy",
                     "codex_cli", "copilot_cli", "aidiy_hermes", "aidiy_pi", "aidiy_gemini", "aidiy_codex",
                 ))
             for provider, entry in entries:
@@ -212,11 +212,11 @@ class conf_models:
                     select(model_key, fallback[result[name_key]], True)
                 continue
             # Google ログイン経路は明示指定だけ。候補が古い場合も他方式で代替しない。
-            fallback = {key: models for key, models in available.items() if key != "gemini_agy"}
-            if result.get("CHAT_AI_NAME") != "gemini_agy" and fallback:
+            fallback = {key: models for key, models in available.items() if key != "google_agy"}
+            if result.get("CHAT_AI_NAME") != "google_agy" and fallback:
                 select("CHAT_AI_NAME", fallback)
             for provider, choices in available.items():
-                if provider == "gemini_agy":
+                if provider == "google_agy":
                     continue  # CLI が解決する auto・明示モデルをそのまま維持
                 vendor = provider.removesuffix(f"_{kind}").upper()
                 if kind == "chat" and provider == "openai_chat" and result.get("CHAT_AI_NAME") == "openai_oauth":

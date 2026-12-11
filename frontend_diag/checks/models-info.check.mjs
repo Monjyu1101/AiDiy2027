@@ -38,8 +38,8 @@ test('no provider inserts xx/auto and partial merges discard old inserted record
 
 test('aidiy_codex candidates come from aidiy_codex_models_info.json and appear only when compiled',async()=>{
  const directory=await mkdtemp(path.join(os.tmpdir(),'diag-aidiy-codex-'));
- const providers=[{id:'openai_oauth',名前:'OAuth'},{id:'gemini',名前:'Gemini'}];
- const results={openai_oauth:ok(),gemini:ok({モデル:['gemini-m1'],モデル詳細:[{model_id:'gemini-m1',作成日:'2026/10/02',トークン数:'100',モダリティ:'text->text'}]})};
+ const providers=[{id:'openai_oauth',名前:'OAuth'},{id:'google',名前:'Gemini'}];
+ const results={openai_oauth:ok(),google:ok({モデル:['gemini-m1'],モデル詳細:[{model_id:'gemini-m1',作成日:'2026/10/02',トークン数:'100',モダリティ:'text->text'}]})};
  try{
   await writeModelsInfo(providers,results,{directory,now,installedClis:{codex_cli:true,aidiy_codex:true}});
   const load=async name=>JSON.parse(await readFile(path.join(directory,name),'utf8'));
@@ -52,7 +52,7 @@ test('aidiy_codex candidates come from aidiy_codex_models_info.json and appear o
   assert.deepEqual(code.aidiy_codex.models,expected,'Code の候補は専用一覧の全区分');
   // openai_oauth を先頭にし、Code にはCLI委譲経路、Navi・予測にはAPI区分だけを入れる。
   assert.equal(Object.keys(code.aidiy_codex.models)[0],'openai_oauth/m1');
-  assert.ok(Object.hasOwn(code.aidiy_codex.models,'gemini_chat/gemini-m1'));
+  assert.ok(Object.hasOwn(code.aidiy_codex.models,'google_chat/gemini-m1'));
   assert.ok(Object.hasOwn(code.aidiy_codex.models,'codex_cli/same'));
   assert.ok(Object.hasOwn(code.aidiy_codex.models,'codex_cli/m1'));
   const readonlyModels=Object.keys(expected).filter(id=>!/_cli\//.test(id));
@@ -124,13 +124,13 @@ test('Copilot installed fallback also retains versioned Claude candidates when o
 });
 
 test('Gemini generates chat and live candidates, independently of Antigravity',async()=>{
- const info=await modelsInfo({id:'gemini',名前:'Gemini'},ok({ライブ候補:['gemini-3.8-live']}),{read,now});
- assert.equal(info.プロバイダ,'gemini');assert.equal(info.chat.件数,1);assert.deepEqual(info.chat.モデル[0],{model_id:'m1',作成日:'2026/10/01',トークン数:'100',モダリティ:'text'});
- assert.equal(info.形式,2);assert.deepEqual(info.chat.gemini_chat.models,{m1:'2026/10/01 - m1'});
- assert.deepEqual(info.live,{gemini_live:{models:{'gemini-3.8-live':'yyyy/mm/dd - gemini-3.8-live'}}});
+ const info=await modelsInfo({id:'google',名前:'Gemini'},ok({ライブ候補:['gemini-3.8-live']}),{read,now});
+ assert.equal(info.プロバイダ,'google');assert.equal(info.chat.件数,1);assert.deepEqual(info.chat.モデル[0],{model_id:'m1',作成日:'2026/10/01',トークン数:'100',モダリティ:'text'});
+ assert.equal(info.形式,2);assert.deepEqual(info.chat.google_chat.models,{m1:'2026/10/01 - m1'});
+ assert.deepEqual(info.live,{google_live:{models:{'gemini-3.8-live':'yyyy/mm/dd - gemini-3.8-live'}}});
  assert.equal(info.code,undefined);
  const candidates=['gemini-2.5-native-audio','gemini-robotics-er-2-streaming-preview','gemini-3.8-live','gemini-3.5-transcribe-live','gemini-3.5-live-translate-preview','gemini-4-live-translate','gemini-native-audio-translate','gemini-3.1-live','gemini-chat','lyria-live'];
- for(const id of ['gemini','freeai']){
+ for(const id of ['google','freeai']){
   const filtered=await modelsInfo({id,名前:id},ok({モデル詳細:[{model_id:'gemini-chat'},{model_id:'lyria-3-pro-preview'}],ライブ候補:candidates,ライブ候補作成日:{'gemini-2.5-native-audio':'2026/10/15','gemini-3.8-live':'2025/01/01'}}),{now});
   assert.deepEqual(Object.keys(filtered.live[id+'_live'].models),['gemini-3.8-live','gemini-3.1-live','gemini-2.5-native-audio']);
   assert.equal(filtered.live[id+'_live'].models['gemini-2.5-native-audio'],'2026/10/15 - gemini-2.5-native-audio');
@@ -141,7 +141,7 @@ test('Gemini generates chat and live candidates, independently of Antigravity',a
 test('each provider follows the main app grouping without reading model configuration',async()=>{
  const shapes={};
  for(const id of MODEL_PROVIDER_IDS){const info=await modelsInfo({id,名前:id},ok(),{read,now});shapes[id]=[!!info.chat,!!info.live,Object.keys(info.code??{})];}
- assert.deepEqual(shapes,{gemini:[true,true,[]],freeai:[true,true,[]],claude:[true,false,['claude_sdk','claude_cli','copilot_cli']],openai:[true,true,['codex_cli','copilot_cli']],openai_oauth:[true,false,['codex_cli','copilot_cli','aidiy_hermes']],grok:[true,false,['grok_cli']],openrt_chat:[true,false,[]],ollama:[true,false,['opencode_cli']],local:[true,false,[]]});
+ assert.deepEqual(shapes,{google:[true,true,[]],freeai:[true,true,[]],claude:[true,false,['claude_sdk','claude_cli','copilot_cli']],openai:[true,true,['codex_cli','copilot_cli']],openai_oauth:[true,false,['codex_cli','copilot_cli','aidiy_hermes']],grok:[true,false,['grok_cli']],openrt_chat:[true,false,[]],ollama:[true,false,['opencode_cli']],local:[true,false,[]]});
  const local=await modelsInfo({id:'local',名前:'local'},{状態:'PASS',モデル詳細:[{model_id:'google/gemma-4-E2B-it'}]},{read:async name=>{throw Error('must not read '+name);},now});
  assert.match(local.chat.取得元,/固定候補/);assert.equal(local.chat.local_chat.models['google/gemma-4-E2B-it'],'google/gemma-4-E2B-it / 約10GB bf16 / 速い (default)');
  const claude=await modelsInfo({id:'claude',名前:'Claude'},ok({モデル詳細:[{model_id:'claude-haiku-5-5',作成日:'2026/10/07'},{model_id:'claude-opus-5',作成日:'2026/07/24'},{model_id:'claude-haiku-5',作成日:'2026/06/01'}]}),{read,now});
@@ -154,9 +154,9 @@ test('each provider follows the main app grouping without reading model configur
 test('NG keeps the reason and Grok fixed candidates; only tested providers are written, one file each',async()=>{
  const directory=await mkdtemp(path.join(os.tmpdir(),'diag-models-info-'));
  try{
-  const providers=[{id:'grok',名前:'Grok'},{id:'gemini',名前:'Gemini'},{id:'discord',名前:'Discord'},{id:'openrt_chat',名前:'OpenRouter'}];
-  const saved=await writeModelsInfo(providers,{grok:{...ok(),状態:'NG',説明:'expired',警告:['fallback']},gemini:ok(),discord:ok(),openrt_chat:{状態:'未実施'}},{directory,read,now});
-  assert.deepEqual(saved,['grok_models_info.json','gemini_models_info.json','antigravity_models_info.json','muse_models_info.json','gemini_agy_models_info.json','chat_models_info.json','live_models_info.json','aidiy_gemini_models_info.json','code_models_info.json','navi_models_info.json','aidiy_hermes_models_info.json','aidiy_pi_models_info.json','aidiy_codex_models_info.json','prediction_models_info.json','decisions_models_info.json','live_voices_info.json']);assert.deepEqual((await readdir(directory)).sort(),['aidiy_codex_models_info.json','aidiy_gemini_models_info.json','aidiy_hermes_models_info.json','aidiy_pi_models_info.json','antigravity_models_info.json','chat_models_info.json','code_models_info.json','decisions_models_info.json','gemini_agy_models_info.json','gemini_models_info.json','grok_models_info.json','live_models_info.json','live_voices_info.json','muse_models_info.json','navi_models_info.json','prediction_models_info.json']);
+  const providers=[{id:'grok',名前:'Grok'},{id:'google',名前:'Gemini'},{id:'discord',名前:'Discord'},{id:'openrt_chat',名前:'OpenRouter'}];
+  const saved=await writeModelsInfo(providers,{grok:{...ok(),状態:'NG',説明:'expired',警告:['fallback']},google:ok(),discord:ok(),openrt_chat:{状態:'未実施'}},{directory,read,now});
+  assert.deepEqual(saved,['grok_models_info.json','google_models_info.json','antigravity_models_info.json','muse_models_info.json','google_agy_models_info.json','chat_models_info.json','live_models_info.json','aidiy_gemini_models_info.json','code_models_info.json','navi_models_info.json','aidiy_hermes_models_info.json','aidiy_pi_models_info.json','aidiy_codex_models_info.json','prediction_models_info.json','decisions_models_info.json','live_voices_info.json']);assert.deepEqual((await readdir(directory)).sort(),['aidiy_codex_models_info.json','aidiy_gemini_models_info.json','aidiy_hermes_models_info.json','aidiy_pi_models_info.json','antigravity_models_info.json','chat_models_info.json','code_models_info.json','decisions_models_info.json','google_agy_models_info.json','google_models_info.json','grok_models_info.json','live_models_info.json','live_voices_info.json','muse_models_info.json','navi_models_info.json','prediction_models_info.json']);
   const grok=JSON.parse(await readFile(path.join(directory,modelsInfoFile('grok')),'utf8'));
   assert.equal(grok.状態,'NG');assert.equal(grok.説明,'expired');assert.match(grok.chat.取得元,/固定候補/);assert.deepEqual(grok.警告,['fallback']);
   assert.deepEqual(Object.keys(grok.code.grok_cli.models),['grok-4.7','grok-4.6']);
@@ -169,15 +169,15 @@ test('model write saves only results this server obtained; reloading settings di
  const h=createHandler({token:'k',entries:[],keyStatusFn:async()=>({項目:[]}),publicCache:{snapshot:()=>({}),input:()=>({})},keyTestFn:async id=>id==='azure'?{id,状態:'未実施'}:{id,状態:'OK',モデル:[]},modelsWriteFn:async(_providers,results)=>{writes.push(Object.keys(results));return Object.keys(results).map(modelsInfoFile);}});
  assert.equal((await request(h,'/api/モデル書込','POST')).status,409);
  await request(h,'/api/キーテスト/azure','POST');assert.equal((await request(h,'/api/モデル書込','POST')).status,409);
- await request(h,'/api/キーテスト/gemini','POST');await request(h,'/api/キーテスト/openrt_chat','POST');
+ await request(h,'/api/キーテスト/google','POST');await request(h,'/api/キーテスト/openrt_chat','POST');
  const saved=await request(h,'/api/モデル書込','POST');assert.equal(saved.status,200);
- assert.deepEqual(saved.body,{保存先:['_AIDIY/aidiy_diag/gemini_models_info.json','_AIDIY/aidiy_diag/openrt_chat_models_info.json'],件数:2});
+ assert.deepEqual(saved.body,{保存先:['_AIDIY/aidiy_diag/google_models_info.json','_AIDIY/aidiy_diag/openrt_chat_models_info.json'],件数:2});
  await request(h,'/api/キー設定');assert.equal((await request(h,'/api/モデル書込','POST')).status,409);
- assert.deepEqual(writes,[['gemini','openrt_chat']]);
+ assert.deepEqual(writes,[['google','openrt_chat']]);
 });
 test('chat models are written newest first; same dates and undated models keep their original order (undated last)',async()=>{
  const rows=[{model_id:'old',作成日:'2025/01/01'},{model_id:'none-a',作成日:null},{model_id:'new',作成日:'2026/10/14'},{model_id:'same-1',作成日:'2026/09/01'},{model_id:'placeholder',作成日:'yyyy/mm/dd'},{model_id:'same-2',作成日:'2026/09/01'},{model_id:'none-b'}];
- const info=await modelsInfo({id:'gemini',名前:'Gemini'},ok({モデル詳細:rows}),{read,now});
+ const info=await modelsInfo({id:'google',名前:'Gemini'},ok({モデル詳細:rows}),{read,now});
  assert.deepEqual(info.chat.モデル.map(row=>row.model_id),['new','same-1','same-2','old','none-a','placeholder','none-b']);
 });
 test('Grok PASS (fixed candidates) is saved with its source',async()=>{
@@ -213,17 +213,17 @@ test('only Grok and local candidates are fixed in aidiy_diag',async()=>{
 });
 test('chat keeps the detailed モデル array and exposes selectable chat names with models (same order)',async()=>{
  const rows=[{model_id:'old',作成日:'2025/01/01'},{model_id:'undated',作成日:null},{model_id:'new',作成日:'2026/10/07'}];
- const info=await modelsInfo({id:'gemini',名前:'Gemini'},ok({モデル詳細:rows}),{read,now});
+ const info=await modelsInfo({id:'google',名前:'Gemini'},ok({モデル詳細:rows}),{read,now});
  assert.deepEqual(info.chat.モデル.map(row=>row.model_id),['new','old','undated']);
- assert.deepEqual(info.chat.gemini_chat.models,{new:'2026/10/07 - new',old:'2025/01/01 - old',undated:'yyyy/mm/dd - undated'});
- assert.deepEqual(Object.keys(info.chat.gemini_chat.models),info.chat.モデル.map(row=>row.model_id));
+ assert.deepEqual(info.chat.google_chat.models,{new:'2026/10/07 - new',old:'2025/01/01 - old',undated:'yyyy/mm/dd - undated'});
+ assert.deepEqual(Object.keys(info.chat.google_chat.models),info.chat.モデル.map(row=>row.model_id));
  const local=await modelsInfo({id:'local',名前:'local'},{状態:'PASS',モデル詳細:[{model_id:'google/gemma-4-E2B-it'}]},{read,now});
  assert.equal(local.chat.local_chat.models['google/gemma-4-E2B-it'],'google/gemma-4-E2B-it / 約10GB bf16 / 速い (default)');
 });
 
 test('all selectable chat, live and code entries expose models; Claude API metadata stays separate',async()=>{
- const chatKeys={gemini:'gemini_chat',freeai:'freeai_chat',openai:'openai_chat',openai_oauth:'openai_oauth',openrt_chat:'openrt_chat',ollama:'ollama_chat',local:'local_chat'};
- const liveKeys={gemini:'gemini_live',freeai:'freeai_live',openai:'openai_live'};
+ const chatKeys={google:'google_chat',freeai:'freeai_chat',openai:'openai_chat',openai_oauth:'openai_oauth',openrt_chat:'openrt_chat',ollama:'ollama_chat',local:'local_chat'};
+ const liveKeys={google:'google_live',freeai:'freeai_live',openai:'openai_live'};
  for(const id of MODEL_PROVIDER_IDS){
   const info=await modelsInfo({id,名前:id},ok(),{read,now});
   assert.equal(info.chat.本体の区分,undefined,id);
@@ -239,8 +239,8 @@ test('all selectable chat, live and code entries expose models; Claude API metad
  assert.equal(claude.chat.claude_chat,undefined);
  assert.deepEqual(claude.code.claude_sdk.models,{haiku:'2026/10/07 - claude-haiku-5-5'});
  assert.deepEqual(claude.code.claude_cli.models,claude.code.claude_sdk.models);
- const missing=await modelsInfo({id:'gemini',名前:'Gemini'},ok(),{read:async()=>{throw Object.assign(Error('missing'),{code:'ENOENT'});},now});
- assert.deepEqual(missing.live.gemini_live.models,{});assert.doesNotMatch(JSON.stringify(missing),/_config/);
+ const missing=await modelsInfo({id:'google',名前:'Gemini'},ok(),{read:async()=>{throw Object.assign(Error('missing'),{code:'ENOENT'});},now});
+ assert.deepEqual(missing.live.google_live.models,{});assert.doesNotMatch(JSON.stringify(missing),/_config/);
 });
 
 test('Codex excludes realtime; Hermes keeps acquired OAuth models with a provider prefix',async()=>{
@@ -308,8 +308,8 @@ test('combined files merge providers and model keys, retain dated labels and pre
   const chat=await load('chat');
   assert.deepEqual(Object.keys(chat).sort(),['openai_chat','openai_oauth']);assert.equal(chat.モデル,undefined);
   assert.deepEqual(await load('live'),{openai_live:{models:{'gpt-realtime-2':'yyyy/mm/dd - gpt-realtime-2'}}});
-  await writeModelsInfo([provider('gemini'),provider('freeai')],{
-   gemini:ok({ライブ候補:['gemini-3.8-live']}),freeai:ok({ライブ候補:['gemini-3.8-live']}),
+  await writeModelsInfo([provider('google'),provider('freeai')],{
+   google:ok({ライブ候補:['gemini-3.8-live']}),freeai:ok({ライブ候補:['gemini-3.8-live']}),
   },{directory,now});
   assert.equal(Object.keys(await load('chat'))[0],'freeai_chat');
   assert.equal(Object.keys(await load('live'))[0],'freeai_live');
@@ -326,7 +326,7 @@ test('unverified Live candidates migrate the known saved Gemini and FreeAI defau
  const directory=await mkdtemp(path.join(os.tmpdir(),'diag-live-default-'));
  try{
   for(const [provider, key, model, expected] of [
-   ['gemini_live','LIVE_GEMINI_MODEL','gemini-2.5-flash-native-audio-preview-12-2025','gemini-3.8-live'],
+   ['google_live','LIVE_GOOGLE_MODEL','gemini-2.5-flash-native-audio-preview-12-2025','gemini-3.8-live'],
    ['freeai_live','LIVE_FREEAI_MODEL','gemini-2.5-flash-native-audio-preview-09-2025','gemini-3.8-live'],
    ['freeai_live','LIVE_FREEAI_MODEL','models/gemini-2.5-flash-native-audio-preview-09-2025','gemini-3.8-live'],
    ['freeai_live','LIVE_FREEAI_MODEL','gemini-2.5-flash-native-audio-preview-12-2025','gemini-2.5-flash-native-audio-preview-12-2025'],
@@ -343,7 +343,7 @@ test('unverified Live candidates migrate the known saved Gemini and FreeAI defau
 test('consolidated outputs omit every empty provider after CLI fallback and label filtering',async()=>{
  const directory=await mkdtemp(path.join(os.tmpdir(),'diag-empty-'));
  try {
-  const providers=['gemini','freeai','openai','openai_oauth','claude','ollama'].map(id=>({id,名前:id}));
+  const providers=['google','freeai','openai','openai_oauth','claude','ollama'].map(id=>({id,名前:id}));
   await writeModelsInfo(providers,Object.fromEntries(providers.map(({id})=>[id,ok({モデル詳細:[],ライブ候補:[]})])),{directory,installedClis:{}});
   for(const group of ['chat','live','code'])assert.deepEqual(JSON.parse(await readFile(path.join(directory,modelsInfoFile(group)),'utf8')),emptyDefaults[group]);
   await writeFile(path.join(directory,'openai_oauth_models_info.json'),JSON.stringify({chat:{openai_oauth:{models:{bad:42}}},code:{aidiy_hermes:{models:{'copilot_cli/auto':'old'}}}}));
@@ -377,10 +377,10 @@ test('empty Live without configuration stays empty and Code keeps its fixed prov
  try {
   await writeModelsInfo([],{},options);
   assert.deepEqual(await load('live'),emptyDefaults.live);assert.deepEqual(await load('code'),emptyDefaults.code);
-  await writeModelsInfo([{id:'gemini',名前:'Gemini'},{id:'openai_oauth',名前:'OAuth'}],{gemini:ok({ライブ候補:['real-live']}),openai_oauth:ok()},options);
-  assert.deepEqual(await load('live'),{gemini_live:{models:{'real-live':'yyyy/mm/dd - real-live'}}});
+  await writeModelsInfo([{id:'google',名前:'Gemini'},{id:'openai_oauth',名前:'OAuth'}],{google:ok({ライブ候補:['real-live']}),openai_oauth:ok()},options);
+  assert.deepEqual(await load('live'),{google_live:{models:{'real-live':'yyyy/mm/dd - real-live'}}});
   assert.deepEqual(await load('code'),{aidiy_hermes:{models:{'openai_oauth/m1':'2026/10/01 - openai_oauth/m1'}}});
-  await writeModelsInfo([{id:'gemini',名前:'Gemini'},{id:'openai_oauth',名前:'OAuth'}],{gemini:{状態:'NG'},openai_oauth:{状態:'NG'}},{...options,installedClis:{copilot_cli:true}});
+  await writeModelsInfo([{id:'google',名前:'Gemini'},{id:'openai_oauth',名前:'OAuth'}],{google:{状態:'NG'},openai_oauth:{状態:'NG'}},{...options,installedClis:{copilot_cli:true}});
   assert.deepEqual(await load('live'),emptyDefaults.live);
   assert.deepEqual(Object.keys(await load('code')),['copilot_cli','aidiy_hermes']);
   assert.equal(Object.keys((await load('code')).copilot_cli.models).length,8);
@@ -494,7 +494,7 @@ test('Gemini chat tiers keep Carbon, Neon, Hydrogen, Flash and Flash Lite in ord
   {model_id:'gemini-3.8-flash-lite'}, {model_id:'gemini-4-hydrogen'}, {model_id:'gemini-4-neon'}, {model_id:'gemini-4-carbon'},
  ];
  const expected=['gemini-3.1-flash-image','gemini-4-carbon','gemini-fixture-unrelated','gemini-4-neon','gemini-4-hydrogen','gemini-3.8-flash','gemini-3.8-flash-lite'];
- for(const id of ['gemini','freeai']){
+ for(const id of ['google','freeai']){
   for(const subset of [rows,rows.filter(row=>row.model_id!=='gemini-4-carbon'),rows.filter(row=>row.model_id!=='gemini-4-hydrogen'),rows.slice(0,3)]){
    const info=await modelsInfo({id,名前:id},ok({モデル詳細:subset}),{now});
    assert.deepEqual(info.chat.モデル.map(row=>row.model_id).filter(model=>model!=='gemini-3.1-flash-image'&&model!=='gemini-fixture-unrelated'),
@@ -515,12 +515,12 @@ test('Gemini chat tiers keep Carbon, Neon, Hydrogen, Flash and Flash Lite in ord
 test('Gemini tiers survive merged chat, Hermes and Pi catalogs without adding other provider candidates',async()=>{
  const directory=await mkdtemp(path.join(os.tmpdir(),'diag-gemini-tiers-'));
  const ids=['gemini-3.8-flash-lite','gemini-3.8-flash','gemini-4-hydrogen','gemini-4-neon','gemini-4-carbon'];
- const providers=['gemini','freeai'].map(id=>({id,名前:id}));
+ const providers=['google','freeai'].map(id=>({id,名前:id}));
  try{
   await writeModelsInfo(providers,Object.fromEntries(providers.map(({id})=>[id,ok({モデル詳細:ids.map(model_id=>({model_id}))})])),{directory,now,installedClis:{}});
   for(const file of ['chat_models_info.json','aidiy_hermes_models_info.json','aidiy_pi_models_info.json']){
    const saved=JSON.parse(await readFile(path.join(directory,file),'utf8'));
-   for(const provider of ['gemini_chat','freeai_chat'])assert.deepEqual(Object.keys(saved[provider].models),[...ids].reverse());
+   for(const provider of ['google_chat','freeai_chat'])assert.deepEqual(Object.keys(saved[provider].models),[...ids].reverse());
    assert.equal(saved.openrt_chat,undefined);
   }
   const code=JSON.parse(await readFile(path.join(directory,'code_models_info.json'),'utf8'));

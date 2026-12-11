@@ -18,15 +18,15 @@ function fixture(){
 }
 test('キー確認: 待機表示からサーバーの実行状態へ移り、完了を遅い進捗で上書きしない',async()=>{
  const f=fixture(),s=f.state;
- const a=s.testKey('openai'),b=s.testKey('gemini'),c=s.testKey('discord');
+ const a=s.testKey('openai'),b=s.testKey('google'),c=s.testKey('discord');
  assert.equal(s.keyResults.value.discord.状態,'待機中');assert.equal(f.timers.size,1);
  await s.testKey('discord');assert.equal(f.requests.length,3);
- const p=await f.poll();p.request.resolve({項目:[{id:'openai',状態:'確認中'},{id:'gemini',状態:'確認中'},{id:'discord',状態:'待機中'}]});await p.done;
+ const p=await f.poll();p.request.resolve({項目:[{id:'openai',状態:'確認中'},{id:'google',状態:'確認中'},{id:'discord',状態:'待機中'}]});await p.done;
  assert.equal(s.keyResults.value.openai.状態,'確認中');assert.equal(s.keyResults.value.discord.状態,'待機中');
  const late=await f.poll();f.requests[0].resolve({id:'openai',状態:'OK'});await a;
  late.request.resolve({項目:[{id:'openai',状態:'確認中'},{id:'discord',状態:'確認中'}]});await late.done;
  assert.equal(s.keyResults.value.openai.状態,'OK');assert.equal(s.keyResults.value.discord.状態,'確認中');
- f.requests[1].resolve({id:'gemini',状態:'OK'});f.requests[2].resolve({id:'discord',状態:'OK'});await Promise.all([b,c]);assert.equal(f.timers.size,0);s.終了();
+ f.requests[1].resolve({id:'google',状態:'OK'});f.requests[2].resolve({id:'discord',状態:'OK'});await Promise.all([b,c]);assert.equal(f.timers.size,0);s.終了();
 });
 test('キー確認: reset は待機・実行・進捗リクエストをabortし、旧応答は新世代に混ぜない',async()=>{
  const f=fixture(),s=f.state;

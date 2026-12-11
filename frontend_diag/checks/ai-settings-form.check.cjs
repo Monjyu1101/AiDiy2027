@@ -127,27 +127,27 @@ test('missing or empty free catalog follows normal provider selection', async ()
   }
 });
 
-test('gemini_agy is explicit and an old catalogue cannot replace a saved OAuth model', async () => {
+test('google_agy is explicit and an old catalogue cannot replace a saved OAuth model', async () => {
   const fixture = (settings,chat_models) => form(async()=>({data:{status:'OK',data:{モデル設定:settings,available_models:{chat_models}}}}));
-  const saved=fixture({CHAT_AI_NAME:'gemini_agy',CHAT_GEMINI_AGY_MODEL:'saved-agy'},{gemini_chat:{api:'API'}});
-  const unset=fixture({}, {gemini_agy:{auto:'AGY'},gemini_chat:{api:'API'}});
+  const saved=fixture({CHAT_AI_NAME:'google_agy',CHAT_GOOGLE_AGY_MODEL:'saved-agy'},{google_chat:{api:'API'}});
+  const unset=fixture({}, {google_agy:{auto:'AGY'},google_chat:{api:'API'}});
   try {
     await tick();
     assert.equal(saved.state.selections.chatAi,'');
-    assert.ok(!saved.state.chatAiOptions.value.includes('gemini_agy'));
+    assert.ok(!saved.state.chatAiOptions.value.includes('google_agy'));
     assert.equal(saved.state.buildNextSettings().CHAT_AI_NAME,undefined);
-    assert.equal(saved.state.buildNextSettings().CHAT_GEMINI_AGY_MODEL,undefined);
-    assert.equal(unset.state.selections.chatAi,'gemini_chat');
+    assert.equal(saved.state.buildNextSettings().CHAT_GOOGLE_AGY_MODEL,undefined);
+    assert.equal(unset.state.selections.chatAi,'google_chat');
   } finally {saved.stop();unset.stop();}
 });
 
 test('AGY uses the same slot selector and keeps the default unchanged when the model list is unavailable', async () => {
-  const settings={CHAT_AI_NAME:'gemini_agy',CHAT_GEMINI_AGY_MODEL:'chat-old',CHAT_GEMINI_MODEL:'api-saved',
+  const settings={CHAT_AI_NAME:'google_agy',CHAT_GOOGLE_AGY_MODEL:'chat-old',CHAT_GOOGLE_MODEL:'api-saved',
     CODE_AGY_CLI_MODEL:'code-old',CODE_ANTIGRAVITY_CLI_MODEL:'legacy-saved',CODE_AI4_NAME:'antigravity_cli',CODE_AI4_MODEL:'same'};
   let available=true;
   const f=form(async (p,b)=>{
     if(b?.save) Object.assign(settings,b.モデル設定);
-    const available_models=available?{chat_models:{gemini_agy:{'chat-new':'Chat'}},code_models:{antigravity_cli:{same:'Same'},agy_cli:{'code-new':'Code','code-old':'Saved default'}}}:{};
+    const available_models=available?{chat_models:{google_agy:{'chat-new':'Chat'}},code_models:{antigravity_cli:{same:'Same'},agy_cli:{'code-new':'Code','code-old':'Saved default'}}}:{};
     return {data:{status:'OK',data:{モデル設定:{...settings},available_models}}};
   });
   try {
@@ -161,15 +161,15 @@ test('AGY uses the same slot selector and keeps the default unchanged when the m
     assert.equal(f.state.selections.codeModel4,'code-old');
     f.state.selections.codeModel4='code-new';
     await f.state.handleSaveOnly();
-    assert.equal(settings.CHAT_GEMINI_AGY_MODEL,'chat-new');
+    assert.equal(settings.CHAT_GOOGLE_AGY_MODEL,'chat-new');
     assert.equal(settings.CODE_AGY_CLI_MODEL,'code-old');
     assert.equal(settings.CODE_AI4_MODEL,'code-new');
     available=false;
     await f.state.loadConfig();
     await f.state.handleSaveOnly();
-    assert.equal(settings.CHAT_AI_NAME,'gemini_agy');
-    assert.equal(settings.CHAT_GEMINI_AGY_MODEL,'chat-new');
-    assert.equal(settings.CHAT_GEMINI_MODEL,'api-saved');
+    assert.equal(settings.CHAT_AI_NAME,'google_agy');
+    assert.equal(settings.CHAT_GOOGLE_AGY_MODEL,'chat-new');
+    assert.equal(settings.CHAT_GOOGLE_MODEL,'api-saved');
     assert.equal(settings.CODE_AGY_CLI_MODEL,'code-old');
     assert.equal(settings.CODE_AI4_MODEL,'code-new');
     assert.equal(settings.CODE_ANTIGRAVITY_CLI_MODEL,'legacy-saved');

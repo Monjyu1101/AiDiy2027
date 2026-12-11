@@ -125,7 +125,7 @@ MCP名は共通の `aidiy_` を省略しています。記載したメソッド�
 
 | MCPメソッド → RESTパス（POST） | 使用した主要パラメータ | 結果 |
 |---|---|---|
-| chat_llms_run → /aidiy_chat_llms/run | prompt：2+3、project_path：専用フォルダ、ai_name=gemini_chat、ai_model=auto、use_tools=false、resume=false、timeout_sec=120 | result=5、history_saved=true |
+| chat_llms_run → /aidiy_chat_llms/run | prompt：2+3、project_path：専用フォルダ、ai_name=google_chat、ai_model=auto、use_tools=false、resume=false、timeout_sec=120 | result=5、history_saved=true |
 | code_agents_run → /aidiy_code_agents/run | prompt：確認.txtを一度読む、ai_name=codex_cli、ai_model=auto、max_turns=3、code_plan=off、code_verify=off、code_permissions=none、self_check_loop=0 | result=青い鳥、history_saved=true。選択モデルgpt-5.6-terra |
 | decisions_check → /aidiy_decisions_check/check | input：青い鳥が三羽います、questions：type=predicate／name=鳥／instructions=鳥が登場するか、model=openai_oauth/gpt-6-luna、timeout_sec=120 | data.answersのprobability=1.0 |
 

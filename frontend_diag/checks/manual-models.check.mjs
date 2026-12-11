@@ -90,21 +90,21 @@ test('manual HTTP requires auth/JSON/bounds and calls shared run endpoints',asyn
 });
 
 test('Chat picker orders AGY, Gemini, FreeAI and requires discovery and its separate file',async()=>{
- let hasAgy=true,report={プロバイダ:'gemini_agy',状態:'未取得',models:{}};
- const local={...config,CHAT_AI_NAME:'gemini_agy',CHAT_GEMINI_AGY_MODEL:'saved-agy'};
- const composite=Object.fromEntries(['openai_chat','freeai_chat','local_chat','gemini_chat','gemini_agy'].map(id=>[id,{models:{auto:id}}]));
+ let hasAgy=true,report={プロバイダ:'google_agy',状態:'未取得',models:{}};
+ const local={...config,CHAT_AI_NAME:'google_agy',CHAT_GOOGLE_AGY_MODEL:'saved-agy'};
+ const composite=Object.fromEntries(['openai_chat','freeai_chat','local_chat','google_chat','google_agy'].map(id=>[id,{models:{auto:id}}]));
  const trials=createModelTrials({reader:()=>JSON.stringify(local),installedClisFn:async()=>({agy_cli:hasAgy}),request:()=>assert.fail('no model requests'),catalogReader:async name=>{
-  if(name==='gemini_agy_models'){if(!report)throw Error('missing');return report;}
+  if(name==='google_agy_models'){if(!report)throw Error('missing');return report;}
   return name==='chat_models'?composite:{};
  }});
  try{
   const choices=async()=> (await trials.catalogs()).区分.CHAT.プロバイダ.map(p=>p.id);
-  assert.deepEqual(await choices(),['openai_chat','gemini_agy','gemini_chat','freeai_chat','local_chat']);
+  assert.deepEqual(await choices(),['openai_chat','google_agy','google_chat','freeai_chat','local_chat']);
   hasAgy=false;
   for(const absent of [false,true]){
    if(absent){hasAgy=true;report=null;}
-   assert.deepEqual(await choices(),['openai_chat','gemini_chat','freeai_chat','local_chat']);
-   assert.equal((await trials.catalogs()).初期値.CHAT.provider,'gemini_agy');
+   assert.deepEqual(await choices(),['openai_chat','google_chat','freeai_chat','local_chat']);
+   assert.equal((await trials.catalogs()).初期値.CHAT.provider,'google_agy');
   }
  } finally{await trials.close();}
 });

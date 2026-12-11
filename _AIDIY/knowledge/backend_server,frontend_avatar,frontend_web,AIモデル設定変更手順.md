@@ -21,10 +21,10 @@
 
 | キー | 末尾ルール | 例 |
 |------|-----------|----|
-| `CHAT_AI_NAME` | 原則 `_chat`（OAuth・無料OpenRouter は例外） | `gemini_chat`, `openrt_chat`, `openrt_free`, `openai_chat`, `openai_oauth`, `freeai_chat`, `ollama_chat`, `local_chat` |
-| `LIVE_AI_NAME` | `_live` | `gemini_live`, `freeai_live`, `openai_live` |
-| `PREDICTION_AI_NAME` | 予測用のChat / CLI方式 | `auto`, `openai_oauth`, `freeai_chat`, `openai_chat`, `gemini_chat`, `codex_cli`, `copilot_cli`, `aidiy_hermes`, `aidiy_pi` |
-| `DECISION_AI_NAME` | 判断用の方式 | `auto`, `openai_oauth`, `freeai_chat`, `openai_decisions`, `gemini_chat` |
+| `CHAT_AI_NAME` | 原則 `_chat`（OAuth・無料OpenRouter は例外） | `google_chat`, `openrt_chat`, `openrt_free`, `openai_chat`, `openai_oauth`, `freeai_chat`, `ollama_chat`, `local_chat` |
+| `LIVE_AI_NAME` | `_live` | `google_live`, `freeai_live`, `openai_live` |
+| `PREDICTION_AI_NAME` | 予測用のChat / CLI方式 | `auto`, `openai_oauth`, `freeai_chat`, `openai_chat`, `google_chat`, `codex_cli`, `copilot_cli`, `aidiy_hermes`, `aidiy_pi` |
+| `DECISION_AI_NAME` | 判断用の方式 | `auto`, `openai_oauth`, `freeai_chat`, `openai_decisions`, `google_chat` |
 | `CODE_AI1_NAME`〜`CODE_AI6_NAME` | 原則 `_sdk` または `_cli`、例外 `aidiy_hermes` | `claude_sdk`, `claude_cli`, `copilot_cli`, `codex_cli`, `antigravity_cli`, `grok_cli`, `muse_cli`, `opencode_cli`, `aidiy_hermes` |
 | `TASK_AI_NAME` / `TEAM_AI_NAME` | Code AI と同じ候補を使用 | `claude_cli`, `codex_cli`, `aidiy_hermes` |
 
@@ -107,7 +107,7 @@ Web / AvatarのCode1〜6、Task / Teamでプロバイダを手動変更したと
 - HermesのGemini / Vertexの固定候補もこの5モデル。PiのGoogle / Vertexの既定値は先頭の `gemini-4-carbon`。
 - 既知5モデルはOpenRouterのメタデータに未掲載でもGoogle APIから取得できれば残す。OpenRouter / Copilot / Antigravityの提供候補へは転用しない。
 - `CHAT_OPENRT_MODEL` の画像モデルと Live の音声モデルは別用途のため維持する。候補更新はDiagのモデル再取得・書込で行い、実APIの利用可否はモデル試行で確認する。
-- 回帰確認は `node --test frontend_diag/checks/model-catalog.check.mjs frontend_diag/checks/models-info.check.mjs`、`python -B -m unittest discover -s backend_server/checks -p test_gemini_chat_defaults.py -v`、`python -B -m unittest discover -s command_hermes/checks -p test_aidiy_model_catalog.py -v`。
+- 回帰確認は `node --test frontend_diag/checks/model-catalog.check.mjs frontend_diag/checks/models-info.check.mjs`、`python -B -m unittest discover -s backend_server/checks -p test_google_chat_defaults.py -v`、`python -B -m unittest discover -s command_hermes/checks -p test_aidiy_model_catalog.py -v`。
 
 ### Code CLIのautoによるモデル自動選択
 
@@ -135,13 +135,13 @@ Web / AvatarのCode1〜6、Task / Teamでプロバイダを手動変更したと
 
 ```json
 {
-  "CHAT_AI_NAME": "gemini_chat",
-  "LIVE_AI_NAME": "gemini_live",
+  "CHAT_AI_NAME": "google_chat",
+  "LIVE_AI_NAME": "google_live",
   "PREDICTION_AI_NAME": "auto",
   "PREDICTION_OPENAI_MODEL": "auto",
   "PREDICTION_OPENAI_OAUTH_MODEL": "auto",
-  "PREDICTION_GEMINI_AGY_MODEL": "gemini-4-hydrogen",
-  "PREDICTION_GEMINI_MODEL": "gemini-4-hydrogen",
+  "PREDICTION_GOOGLE_AGY_MODEL": "gemini-4-hydrogen",
+  "PREDICTION_GOOGLE_MODEL": "gemini-4-hydrogen",
   "PREDICTION_FREEAI_MODEL": "gemini-4-hydrogen",
   "PREDICTION_CODEX_CLI_MODEL": "gpt-6-luna",
   "PREDICTION_COPILOT_CLI_MODEL": "gpt-6-luna",
@@ -151,8 +151,8 @@ Web / AvatarのCode1〜6、Task / Teamでプロバイダを手動変更したと
   "DECISION_AI_NAME": "auto",
   "DECISION_OPENAI_MODEL": "auto",
   "DECISION_OPENAI_OAUTH_MODEL": "auto",
-  "DECISION_GEMINI_AGY_MODEL": "gemini-4-hydrogen",
-  "DECISION_GEMINI_MODEL": "gemini-4-hydrogen",
+  "DECISION_GOOGLE_AGY_MODEL": "gemini-4-hydrogen",
+  "DECISION_GOOGLE_MODEL": "gemini-4-hydrogen",
   "DECISION_FREEAI_MODEL": "gemini-4-hydrogen",
   "CODE_PERMISSIONS": "auto",
   "CODE_AI1_NAME": "codex_cli",

@@ -11,8 +11,8 @@ from unittest.mock import Mock, patch
 import httpx
 from AIコア.AIモデル指定 import CLIモデル引数, モデルエフォート解決, モデル指定分離
 from AIコア import AIモデル指定 as model_specs
-from AIコア import AIチャット_openrt as openrt, AIチャット_gemini as gemini
-from AIコア import AI判断_openai_jsonchat as oauth, AI判断_gemini_jsonchat as judgment
+from AIコア import AIチャット_openrt as openrt, AIチャット_google as gemini
+from AIコア import AI判断_openai_jsonchat as oauth, AI判断_google_jsonchat as judgment
 
 
 class ModelEffortTest(unittest.IsolatedAsyncioTestCase):
@@ -62,7 +62,7 @@ class ModelEffortTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_gemini_tools_wire(self):
         with tempfile.TemporaryDirectory() as folder:
-            ai = gemini.ChatAI(AI_NAME='gemini_chat', AI_MODEL='gemini-3.8-flash,high', 絶対パス=folder, api_key='fixture')
+            ai = gemini.ChatAI(AI_NAME='google_chat', AI_MODEL='gemini-3.8-flash,high', 絶対パス=folder, api_key='fixture')
             create = Mock(return_value=SimpleNamespace(candidates=[]))
             ai.client = SimpleNamespace(models=SimpleNamespace(generate_content=create))
             with patch.object(gemini, '保護文字列', return_value=[]):
@@ -83,7 +83,7 @@ class ModelEffortTest(unittest.IsolatedAsyncioTestCase):
             with patch.object(oauth,'oauth_headers',return_value={}), patch.object(oauth,'parse_json_answers',return_value={}):
                 await oauth.DecisionAI().実行(request,'gpt-6-luna,high',{},client)
             with patch.object(judgment,'parse_json_answers',return_value={}):
-                await judgment.DecisionAI().実行(request,'gemini-3.8-flash,high',{'gemini_key_id':'fixture'},client)
+                await judgment.DecisionAI().実行(request,'gemini-3.8-flash,high',{'google_key_id':'fixture'},client)
         self.assertEqual(captured[0][1]['model'],'gpt-6-luna')
         self.assertEqual(captured[0][1]['reasoning'],{'effort':'high'})
         self.assertNotIn(',',captured[1][0])

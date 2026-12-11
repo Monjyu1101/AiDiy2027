@@ -1,12 +1,12 @@
 # Gemini thought_signature の保持と復元
 
-> 文書: `backend_server,Gemini_thought_signature保持と復元.md` | 実装: `backend_server/AIコア/AIチャット_gemini.py`
+> 文書: `backend_server,Gemini_thought_signature保持と復元.md` | 実装: `backend_server/AIコア/AIチャット_google.py`
 
 ## このメモを使う場面
 
 - Gemini の function calling で `thought_signature` が消えて次ターンにエラーが出る
 - `tool_calls` を OpenAI 互換形式で中間保持したあと Gemini SDK へ戻す処理を修正する
-- `AIチャット_gemini.py` の `_function_call_part_to_tool_call` / `_messages_to_gemini_contents` を変更する
+- `AIチャット_google.py` の `_function_call_part_to_tool_call` / `_messages_to_gemini_contents` を変更する
 - Gemini thought_signature 関連のユニットテストを追加・修正する
 
 ## 背景
@@ -74,7 +74,7 @@ if signature:
 
 ## `base64` インポートの注意点
 
-`AIチャット_gemini.py` ではトップレベルで `import base64` 済み。
+`AIチャット_google.py` ではトップレベルで `import base64` 済み。
 別の場所に局所インポートを追加しない。
 
 ## 確認観点

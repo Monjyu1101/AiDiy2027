@@ -110,10 +110,10 @@ Ollama の「導入・更新」は、導入済みなら公式の `winget upgrade
 
 モデル一覧画面の「書込」（一括取得の後に押せます）・「全テスト」・`--headless` で、gemini / freeai / claude / openai / openai_oauth / grok / openrt_chat / ollama / local のうちテストしたものを 1 ファイルずつ保存します。用途の分け方は本体の `get_chat_models` / `get_live_models` / `get_code_models` に合わせています。
 
-保存形式は `形式: 2` です。選択候補は用途にかかわらず「区分名 → `{models}`」で取得できます。例: `chat.gemini_chat.models`、`code.claude_sdk.models`、`live.gemini_live.models`。区分名以下は各プログラムへそのまま渡せるよう `models` だけを持ちます。取得元などの説明や詳細情報はその外側に置きます。旧形式のファイルは次回の「書込」または `--headless` で置き換わります。
+保存形式は `形式: 2` です。選択候補は用途にかかわらず「区分名 → `{models}`」で取得できます。例: `chat.google_chat.models`、`code.claude_sdk.models`、`live.google_live.models`。区分名以下は各プログラムへそのまま渡せるよう `models` だけを持ちます。取得元などの説明や詳細情報はその外側に置きます。旧形式のファイルは次回の「書込」または `--headless` で置き換わります。
 
-- `chat`: API から取得し本体と同じ条件で絞り込んだ一覧。`モデル` は作成日・トークン数・モダリティ付きの詳細配列として残します。選択候補は `gemini_chat` など本体の区分名をキーにした要素の `models` に置き、「モデルID: YYYY/MM/DD - モデルID」の一覧（作成日が無いものは `yyyy/mm/dd`、backend_local は固定候補の表示名）にします。詳細・選択候補とも作成日の新しい順です。Claude / Grok は本体に chat の選択区分がないため詳細だけを残し、CLI の選択候補は `code` に置きます。
-- `live`（gemini / freeai / openai）: API で取得した live 対応モデル（Gemini は `bidiGenerateContent` 対応、OpenAI は `realtime`）から、`gemini_live` などの区分名をキーにした要素の `models` を直接生成します。Gemini / FreeAI はモデルIDに `native-audio` または `live` を含み、`transcribe` または `translate` を含むものを除外し、モデルIDの文字列降順で並べます。OpenAI は `whisper` または `translate` を含むものを除外し、作成日の新しい順です。表示名は「YYYY/MM/DD - モデルID」で、日付は API / OpenRouter の作成日 → モデル名の日付 → `yyyy/mm/dd` の順に採用します。設定ファイル由来のボイス・設定案・差分は保存しません。
+- `chat`: API から取得し本体と同じ条件で絞り込んだ一覧。`モデル` は作成日・トークン数・モダリティ付きの詳細配列として残します。選択候補は `google_chat` など本体の区分名をキーにした要素の `models` に置き、「モデルID: YYYY/MM/DD - モデルID」の一覧（作成日が無いものは `yyyy/mm/dd`、backend_local は固定候補の表示名）にします。詳細・選択候補とも作成日の新しい順です。Claude / Grok は本体に chat の選択区分がないため詳細だけを残し、CLI の選択候補は `code` に置きます。
+- `live`（gemini / freeai / openai）: API で取得した live 対応モデル（Gemini は `bidiGenerateContent` 対応、OpenAI は `realtime`）から、`google_live` などの区分名をキーにした要素の `models` を直接生成します。Gemini / FreeAI はモデルIDに `native-audio` または `live` を含み、`transcribe` または `translate` を含むものを除外し、モデルIDの文字列降順で並べます。OpenAI は `whisper` または `translate` を含むものを除外し、作成日の新しい順です。表示名は「YYYY/MM/DD - モデルID」で、日付は API / OpenRouter の作成日 → モデル名の日付 → `yyyy/mm/dd` の順に採用します。設定ファイル由来のボイス・設定案・差分は保存しません。
 - `code`: `claude_sdk` / `claude_cli` は Claude、`codex_cli` は OpenAI API / OpenAI OAuth の取得モデルから `models` を生成します。プロバイダ別 Ollama ファイルにも `opencode_cli` を持ちますが、合成版の OpenCode は Codex 用候補を元にします。Antigravity は Gemini API ではなく、導入済みの `agy models` の一覧を使い、取得できなければ `auto` / `same` だけを残します。`codex_cli` は `realtime` を含むモデルを除外し、同じ系列（`sol` / `luna` / `pro` など）は数値として比較した最新バージョンだけを残します。例: `gpt-6.2-sol` があれば `gpt-5.6-sol` は除外します。`-900k` 別名は廃止し、Hermes / Pi / Codex / Copilotとも標準モデル名だけを表示します。900K補正はHermes内部の対象モデル判定で適用します。`aidiy_hermes` も OpenAI OAuth の取得モデルを使い、モデルIDに `openai_oauth/` を付けます。合成の `aidiy_hermes.models` には、導入済みCLIの `xx/same`（CLI のモデルを維持して呼び出す選択肢）を追加します（下記）。Claude SDK / CLI はモデルIDから `haiku`・`sonnet`・`opus`・`fable` などの名前を抽出してキーに使い、同名は最新の1件へまとめます。表示名は「YYYY/MM/DD - バージョン付きモデルID」とし、最新バージョンを残します。`copilot_cli` は Claude / OpenAI / OpenAI OAuth のファイルに出力し、Claude は系列ごとの最新モデルをバージョン付きIDのキーで保存し、数字間の `-` を `.` に変換します（キー・表示名とも `claude-haiku-5.5` など）。OpenAI / OpenAI OAuth は `codex_cli` と同じ候補で保存します。詳細配列には元のモデルIDを保持します。作成日・並び順は chat と共通です。
 - Muse Code（`muse_cli`）は、インストールした本体の `muse exec --list-models` から候補を取得し、`muse_models_info.json` に保存します。未取得・未導入はファイルの「状態」で区別します。
   モデルを試すには「モデル一覧」で Muse Code の「テスト」→「書込」を行います。AI 設定で対象の Code AI に `muse_cli` とモデルを指定し、設定を反映した Code パネルから短い依頼を送ります。CLI に登録されたツールは `muse mcp list --user --json` で確認できます。[Muse Code の MCP 設定](../_AIDIY/knowledge/command_hermes,backend_tools,CodeCLI_MCP設定.md#muse-code-の登録と接続を確認する)
@@ -129,11 +129,11 @@ Gemini / FreeAI はモデルIDに `lyria` を含むものを詳細・chat・live
 
 プロバイダ別ファイルへ `xx/same` は挿入しません（旧表記 `xx/auto` が残っていても合成時に除外します）。合成の `code_models_info.json` は導入済みCLIの区分だけを出力します（`claude_sdk` もClaude CLIの導入が必要）。`aidiy_hermes.models` だけは特別に、導入済みCLIの `xx/same` をCopilot → Claude → Codex → Antigravity → agy.exe → Grok → Muse Code → OpenCodeの順で先頭へ追加し、その後に取得したモデルを並べます。導入判定はインストール診断と同じ探索先での実行ファイルの存在確認です。
 
-音声候補は `live_voices_info.json` に `{gemini_live: {voices: {...}}, freeai_live: {voices: {...}}, openai_live: {voices: {...}}}` の形式で保存します。固定定義は `diag/モデル情報/voices_info.mjs` で管理します。認証・取得状態によらず FreeAI / Gemini / OpenAI の3区分を常に出力します。FreeAIの声はGeminiと同じ定義です。音声候補の存在は認証や音声生成の成功を意味しません。
+音声候補は `live_voices_info.json` に `{google_live: {voices: {...}}, freeai_live: {voices: {...}}, openai_live: {voices: {...}}}` の形式で保存します。固定定義は `diag/モデル情報/voices_info.mjs` で管理します。認証・取得状態によらず FreeAI / Gemini / OpenAI の3区分を常に出力します。FreeAIの声はGeminiと同じ定義です。音声候補の存在は認証や音声生成の成功を意味しません。
 
 Copilot CLI が導入済みで取得候補が空なら、`COPILOT_FALLBACK_MODELS` の固定8モデルを補います。取得候補があっても Claude 系が1件もなければ Claude 4系統を追加します。OpenCode は Codex 用候補が空の場合に同じ固定8モデルを使います。これらは合成時の補完で、プロバイダ別ファイルへ取得結果として保存しません。
 
-プロバイダ別ファイルの書込後に、同じ保存先の全プロバイダ別ファイルを読み、`chat_models_info.json` / `live_models_info.json` / `code_models_info.json` も生成します。chat / live の合成時は FreeAI を先頭に並べます。code は Claude / OpenAI 系を前に置き、導入済みの `antigravity_cli`、`agy_cli` をこの順で末尾に並べます。合成ファイルのルートは `gemini_chat` / `gemini_live` / `codex_cli` などの区分名で、それぞれ `{models}` だけを持ちます。詳細配列や診断の説明はプロバイダ別ファイルに残します。同じ区分名・モデルIDはマージし、表示名が重複するときは日付の新しいものを優先します（実日付は `yyyy/mm/dd` より優先）。個別テスト後の書込でも、他プロバイダの保存済み候補を合成に含めます。
+プロバイダ別ファイルの書込後に、同じ保存先の全プロバイダ別ファイルを読み、`chat_models_info.json` / `live_models_info.json` / `code_models_info.json` も生成します。chat / live の合成時は FreeAI を先頭に並べます。code は Claude / OpenAI 系を前に置き、導入済みの `antigravity_cli`、`agy_cli` をこの順で末尾に並べます。合成ファイルのルートは `google_chat` / `google_live` / `codex_cli` などの区分名で、それぞれ `{models}` だけを持ちます。詳細配列や診断の説明はプロバイダ別ファイルに残します。同じ区分名・モデルIDはマージし、表示名が重複するときは日付の新しいものを優先します（実日付は `yyyy/mm/dd` より優先）。個別テスト後の書込でも、他プロバイダの保存済み候補を合成に含めます。
 
 `python frontend_diag/_setup.py` または全体の `python _setup.py` で、AiDiy 本体の `_AIDIY/aidiy_diag/bin` にランチャーを作成します（Windows は `aidiy_diag.cmd`）。全体セットアップのDiagは `[y]` の表示だけで選択入力はありません。シェルプロファイル・レジストリは変更しません。フルパスかセットアップが表示する現在のシェル限定の PATH 設定で使ってください。既存のホーム配下ランチャーは移行・削除しません。`frontend_diag/aidiy_diag` / `frontend_diag/aidiy_diag.cmd` からも直接起動できます。
 
@@ -259,7 +259,7 @@ AntigravityのCode候補はモデル情報を書き込む際に、導入済み�
 
 「キー設定状況」は診断サーバーの TypeScript 実装から固定ファイル `_config/AiDiy_key.json` の既知キーだけを読み取り、設定済 / 未設定を表示します。設定 JSON の値、長さ、末尾、ハッシュはブラウザに返しません。ファイル未作成は未設定、JSON 不正や読込不可は確認不可です。既存 conf クラスの初期化・設定変更は行いません。
 
-一覧は固定順（Gemini (API)、FreeAI (Gemini)、Gemini (Agy)、Claude、OpenAI、OpenAI OAuth、Grok、Muse Code、OpenRouter、Ollama（ローカル）、ローカル（backend_local）、Hugging Face 読取・書込、Discord、Slack）です。Azure OpenAI と GitHub Copilot はモデル一覧の確認に対応しないため画面に表示しません（サーバーの登録とモデル名からのキー値秘匿の対象には残します）。表示対象外の設定項目は省き、JSON の任意の並べ替えには追従しません。左側でキーを選択し、右側で説明・テスト結果・モデル一覧を確認できます。キーの存在だけでは OK にしません。起動時には匿名の公開 OpenRouter 一覧だけを取得します。タブ移動だけでは個別キーの API は呼びません。「全テスト」はモデル一覧・外部連携のテスト可能な行を確認し、結果を書き込みます。各行の「テスト」は明示操作時だけ固定プロバイダーのモデル一覧 API を読み取ります。会話生成は別の「設定モデル」で明示操作した場合だけです。 Gemini (Agy) は API キーを使わず、agy を検出したときに `agy models` で Google OAuth の一覧を取得します。個別テストまたは一括取得のあと「書込」で `gemini_agy_models_info.json` と用途別候補へ反映します。テストしなかった場合は Agy の保存済み一覧を保持し、書込では CLI を再実行しません。
+一覧は固定順（Gemini (API)、FreeAI (Gemini)、Gemini (Agy)、Claude、OpenAI、OpenAI OAuth、Grok、Muse Code、OpenRouter、Ollama（ローカル）、ローカル（backend_local）、Hugging Face 読取・書込、Discord、Slack）です。Azure OpenAI と GitHub Copilot はモデル一覧の確認に対応しないため画面に表示しません（サーバーの登録とモデル名からのキー値秘匿の対象には残します）。表示対象外の設定項目は省き、JSON の任意の並べ替えには追従しません。左側でキーを選択し、右側で説明・テスト結果・モデル一覧を確認できます。キーの存在だけでは OK にしません。起動時には匿名の公開 OpenRouter 一覧だけを取得します。タブ移動だけでは個別キーの API は呼びません。「全テスト」はモデル一覧・外部連携のテスト可能な行を確認し、結果を書き込みます。各行の「テスト」は明示操作時だけ固定プロバイダーのモデル一覧 API を読み取ります。会話生成は別の「設定モデル」で明示操作した場合だけです。 Gemini (Agy) は API キーを使わず、agy を検出したときに `agy models` で Google OAuth の一覧を取得します。個別テストまたは一括取得のあと「書込」で `google_agy_models_info.json` と用途別候補へ反映します。テストしなかった場合は Agy の保存済み一覧を保持し、書込では CLI を再実行しません。
 
 - キー試験の表示は未実施 / OK / NG。未設定・未対応の項目は未実施で、理由を表示します。OpenRouter の個別テストは設定キーを固定 GET `https://openrouter.ai/api/v1/key` で確認し、成功時だけ公開キャッシュから候補を表示します。公開 `/models` の応答だけでは認証成功にしません。キー未設定は未実施、認証・通信・応答形式の確認失敗は NG です。起動時・明示再取得の公開要求にはキーを送りません。
 - OK はモデル一覧 API の応答確認であり、生成可能性・課金状態の保証ではありません。公開モデル一覧の場合はキー有効性の検証にもなりません。
@@ -441,11 +441,11 @@ Tools 接続中に専用タブで開始すると、`_config/AiDiy_key.json` の�
 
 `diag/モデル情報/prediction_info.mjs` が `_AIDIY/aidiy_diag/prediction_models_info.json` を生成する。判断用の生成関数を共用し、候補・スキーマ・認証条件を `decisions_models_info.json` と揃えたうえで、OpenAI APIの区分だけ実行先に合わせて `openai_decisions` から `openai_chat` へ置き換える。予測JSONに `openai_decisions` は出力しない。
 
-- `openai_oauth`、`freeai_chat`、`openai_chat`、`gemini_chat` は判断用の絞り込みを共用します。`gemini_agy` には Google ログインで取得した AGY 候補を使います。続く CLI は `codex_cli`、`copilot_cli`、`aidiy_hermes`、`aidiy_pi`、`aidiy_codex` を合成 Code 一覧から追加し、`auto` / `same` や読取専用に対応しない委譲経路を除きます。各区分は `{models: {モデルID: 表示名}}` で、候補のある方式だけを書き出します。
+- `openai_oauth`、`freeai_chat`、`openai_chat`、`google_chat` は判断用の絞り込みを共用します。`google_agy` には Google ログインで取得した AGY 候補を使います。続く CLI は `codex_cli`、`copilot_cli`、`aidiy_hermes`、`aidiy_pi`、`aidiy_codex` を合成 Code 一覧から追加し、`auto` / `same` や読取専用に対応しない委譲経路を除きます。各区分は `{models: {モデルID: 表示名}}` で、候補のある方式だけを書き出します。
 - 表示名は `YYYY/MM/DD - ID`、日付不明時は `yyyy/mm/dd - ID`。全方式が空なら `{}` を保存します。API方式の認証条件と AGY の保存済み候補の扱いは、下の「判断用モデル一覧」を参照してください。
 - 既存の水色の `一括取得` → `書込`、または headless / 全テスト内の共通モデル書込で更新する。保存先一覧では `prediction_models_info.json` を `decisions_models_info.json` の直前に含める。独立した取得APIや生成試行は追加しない。
 - 方式を明示した試行行は対応する `PREDICTION_*_MODEL` を使い、方式が `auto` の行はモデルも `auto` で送ります。試行では先に成功したChatモデルで2ターンを履歴へ記録します。[予測の設定キーと初期値](<../_AIDIY/knowledge/backend_server,設定管理(conf).md#default_config-のキー構成>)
-- 内部RESTの `aidiy_prediction_llms`（`POST /internal/prediction_llms`、MCP非公開）はこのJSONを参照する。方式も `auto` なら、候補が存在する `codex_cli` → `copilot_cli` → `aidiy_hermes` → `aidiy_pi` → `aidiy_codex` → `openai_oauth` → `gemini_agy` → `freeai_chat` → `gemini_chat` → `openai_chat` の順で1方式を選ぶ。
+- 内部RESTの `aidiy_prediction_llms`（`POST /internal/prediction_llms`、MCP非公開）はこのJSONを参照する。方式も `auto` なら、候補が存在する `codex_cli` → `copilot_cli` → `aidiy_hermes` → `aidiy_pi` → `aidiy_codex` → `openai_oauth` → `google_agy` → `freeai_chat` → `google_chat` → `openai_chat` の順で1方式を選ぶ。
 - 内部RESTは `project_path` を必須指定し、同じプロジェクトの過去会話から次のユーザー入力を返す。候補取得・書込だけでは予測を実行せず、Diagでは設定モデル／AIモデルの明示試行から呼び出す。Code画面の自動提案も同じ内部RESTを使い、トグルは初期OFFとする。履歴非保存などの仕様は [backend_tools 構成](../_AIDIY/knowledge/backend_tools,構成.md#次のユーザー入力予測) を参照する。
 
 ## 判断用モデル一覧
@@ -462,7 +462,7 @@ Tools 接続中に専用タブで開始すると、`_config/AiDiy_key.json` の�
 
 ### 判断系の候補管理
 
-autoの優先順は `openai_oauth` → `gemini_agy`（テキストのみ）→ `freeai_chat` → `gemini_chat` → `openai_decisions`。起動チェックに成功した方式だけを優先対象にする。
+autoの優先順は `openai_oauth` → `google_agy`（テキストのみ）→ `freeai_chat` → `google_chat` → `openai_decisions`。起動チェックに成功した方式だけを優先対象にする。
 
 API方式とOpenAI OAuthの候補は `DECISION_MODEL_CANDIDATES` で絞ります。OpenAI両方式は `gpt-6-luna`、FreeAI / Gemini API は `gemini-4-hydrogen` を候補にします。AGY は `agy models` の取得結果が候補です。
 
@@ -698,3 +698,9 @@ Diag から Memo を呼び出しますが、メモの保存先・ファイル形
 OAuth 候補を共通 Chat / Code / Live、Hermes / Pi / Codex のモデル一覧には合成しません。
 
 Pi と Hermes の専用一覧も `aidiy_` 接頭辞で揃えます。Diag の書き込みが成功すると旧名の生成物を整理します。更新後はモデル一覧を再生成してから CLI を開き直してください。
+
+### Google プロバイダの設定名を変更した版への更新
+
+AiDiy の区分名を `google_chat` / `google_live` / `google_agy` にそろえました。Google の製品名・API・実モデル ID（`gemini-...`）、`aidiy_gemini`、環境変数 `GEMINI_API_KEY` は変更しません。既存の環境は、更新後に Core を一度起動して `AiDiy_key.json` の設定を移行してから、Diag・Tools・各 CLI を単独起動してください。明示済みの有効な `google_key_id` を優先し、未設定なら従来の API キーを移行します。API と FreeAI の設定は別のままです。
+
+単独起動前に Diag で「モデル一覧」を再取得・書き込みし、`google_models_info.json` / `google_agy_models_info.json` および用途別一覧を更新してください。旧ファイル名は読みません。Agy と Gemini CLI の OAuth モデル一覧は別管理です。

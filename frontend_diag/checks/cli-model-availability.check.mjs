@@ -15,7 +15,7 @@ import {hermesModelsInfo, HERMES_CODE_PROVIDERS} from '../diag/モデル情報/h
 import {piModelsInfo} from '../diag/モデル情報/pi_info.mjs';
 import {codexModelsInfo} from '../diag/モデル情報/codex_info.mjs';
 const section = (...ids) => ({models:Object.fromEntries(ids.map(id=>[id,`2026/11/19 - ${id}`]))});
-const providers=[{id:'gemini',名前:'Gemini',設定済み:true,テスト可能:true}];
+const providers=[{id:'google',名前:'Gemini',設定済み:true,テスト可能:true}];
 const result={状態:'OK',モデル詳細:[{model_id:'gemini-current'}]};
 const options={museModelsReader:async()=>({'muse-fixture':'Muse'}),configReader:()=> '{}',naviHermesAvailable:false};
 const load=async(directory,name)=>JSON.parse(await readFile(path.join(directory,`${name}_models_info.json`),'utf8'));
@@ -42,23 +42,23 @@ async function verify(directory,installed){
   const info=await load(directory,name);
   for(const key of HERMES_CODE_PROVIDERS)assert.equal(Object.hasOwn(info,key),installed[key]===true,`${name}: ${key}`);
   assert.ok(info.openai_oauth.models['oauth-kept']);
-  assert.ok(info.gemini_chat.models['gemini-current']);
+  assert.ok(info.google_chat.models['gemini-current']);
  }
 }
 test('各専用一覧は導入判定でCLIを除外し、API/OAuthは維持する',()=>{
  const codeModels={...Object.fromEntries(HERMES_CODE_PROVIDERS.map(key=>[key,section('saved')])),aidiy_hermes:section('openai_oauth/oauth-kept')};
  for(const build of [hermesModelsInfo,piModelsInfo,codexModelsInfo]){
-  const info=build({codeModels,chatModels:{gemini_chat:section('gemini-current')},installedClis:{codex_cli:true}});
+  const info=build({codeModels,chatModels:{google_chat:section('gemini-current')},installedClis:{codex_cli:true}});
   assert.deepEqual(Object.keys(info).filter(key=>key.endsWith('_cli')),['codex_cli']);
   assert.ok(info.codex_cli.models.same);
-  assert.ok(info.openai_oauth.models['oauth-kept']);assert.ok(info.gemini_chat.models['gemini-current']);
+  assert.ok(info.openai_oauth.models['oauth-kept']);assert.ok(info.google_chat.models['gemini-current']);
  }
 });
 test('画面共通writerは個別更新とアンインストール後の再書込でも旧CLI委譲経路を復活させない',async()=>fixture(async directory=>{
  await seed(directory);
  const all={...Object.fromEntries(HERMES_CODE_PROVIDERS.map(key=>[key,true])),aidiy_pi:true,aidiy_codex:true};
  for(const installedClis of [all,{...all,claude_cli:false,copilot_cli:false,grok_cli:false,muse_cli:false},{aidiy_pi:true,aidiy_codex:true}]){
-  await writeModelsInfo(providers,{gemini:result},{...options,directory,installedClis,antigravityModelsReader:async()=>({'agy-current':'agy-current'})});
+  await writeModelsInfo(providers,{google:result},{...options,directory,installedClis,antigravityModelsReader:async()=>({'agy-current':'agy-current'})});
   await verify(directory,installedClis);
  }
 }));

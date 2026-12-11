@@ -15,7 +15,7 @@ import httpx
 
 CONFIG_PATH = Path(__file__).resolve().parents[2] / "_config" / "AiDiy_key.json"
 CHAT_KEYS = {
-    "gemini_chat": "CHAT_GEMINI_MODEL", "freeai_chat": "CHAT_FREEAI_MODEL",
+    "google_chat": "CHAT_GOOGLE_MODEL", "freeai_chat": "CHAT_FREEAI_MODEL",
     "openai_chat": "CHAT_OPENAI_MODEL", "openai_oauth": "CHAT_OPENAI_MODEL",
     "openrt_chat": "CHAT_OPENRT_MODEL", "openrt_free": "CHAT_OPENRT_FREE_MODEL",
     "ollama_chat": "CHAT_OLLAMA_MODEL", "local_chat": "CHAT_LOCAL_MODEL",

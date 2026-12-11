@@ -397,9 +397,9 @@ function publicFailureDescription(code) {
 }
 var CONFIG_PATH = fileURLToPath(new URL("../../_config/AiDiy_key.json", import.meta.url));
 var KEY_PROVIDERS = Object.freeze([
-  ["gemini", "Gemini (API)", "gemini_key_id", "google"],
+  ["google", "Gemini (API)", "google_key_id", "google"],
   ["freeai", "FreeAI (Gemini)", "freeai_key_id", "google"],
-  ["gemini_agy", "Gemini (Agy)", "Google OAuth", "agy-oauth"],
+  ["google_agy", "Gemini (Agy)", "Google OAuth", "agy-oauth"],
   ["claude", "Claude", "claude_key_id", "anthropic"],
   ["openai", "OpenAI API", "openai_key_id", "openai"],
   ["openai_oauth", "OpenAI OAuth", "~/.codex/auth.json", "codex"],
@@ -415,7 +415,7 @@ var KEY_PROVIDERS = Object.freeze([
   ["discord", "Discord Bot", "discord_bot_token", "discord"],
   ["slack", "Slack Bot", "slack_bot_token", "slack"]
 ].map(([id, \u540D\u524D, \u30AD\u30FC\u540D, probe2]) => Object.freeze({ id, \u540D\u524D, \u30AD\u30FC\u540D, probe: probe2, oauth: probe2 === "codex" || probe2 === "grok" ? probe2 : null })));
-var SECRET_CONFIG_KEYS = Object.freeze(["gemini_key_id", "freeai_key_id", "claude_key_id", "openai_key_id", "azure_key_id", "copilot_key_id", "openrt_key_id", "ollama_key_id", "huggingface_key_read", "huggingface_key_write", "discord_bot_token", "slack_bot_token", "slack_app_token", "openai_organization"]);
+var SECRET_CONFIG_KEYS = Object.freeze(["google_key_id", "freeai_key_id", "claude_key_id", "openai_key_id", "azure_key_id", "copilot_key_id", "openrt_key_id", "ollama_key_id", "huggingface_key_read", "huggingface_key_write", "discord_bot_token", "slack_bot_token", "slack_app_token", "openai_organization"]);
 var record = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 async function readLimited(file, limit = CONFIG_LIMIT) {
   const before = await stat(file);

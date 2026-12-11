@@ -17,11 +17,11 @@ from AIコア.AI判断共通 import (
 
 class DecisionAI:
     method = "gemini_json_schema"
-    key_fields = ("gemini_key_id", "freeai_key_id")
+    key_fields = ("google_key_id", "freeai_key_id")
 
     async def 実行(self, request: DecisionRequest, model: str, config: dict, client: httpx.AsyncClient) -> dict:
         from AIコア.AIモデル指定 import モデルエフォート解決
-        route = "freeai_chat" if self.key_fields[0] == "freeai_key_id" else "gemini_chat"
+        route = "freeai_chat" if self.key_fields[0] == "freeai_key_id" else "google_chat"
         model, effort = モデルエフォート解決(route, model)
         key = first_configured_api_key(config, *self.key_fields)
         if not key:

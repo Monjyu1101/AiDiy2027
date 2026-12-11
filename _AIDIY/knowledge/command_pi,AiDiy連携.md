@@ -100,8 +100,8 @@ AiDiy の検索・日本語カーソル・共有認証・読み取り専用・�
 ## モデル一覧・キー・OAuth
 
 - モデル候補は aidiy_diag が生成する `_AIDIY/aidiy_diag/aidiy_pi_models_info.json`。Hermesと同じ区分・順序・標準モデル名を使う（`frontend_diag/diag/モデル情報/pi_info.mjs`）。両者とも `-900k` 別名は表示せず、旧一覧に残っていても除外する。Hermesの900K補正はHermes内部だけの処理で、Piのコンテキスト設定は変更しない。
-- 区分名がそのまま Pi のプロバイダ名になる（`openai_oauth` / `gemini_chat` / `freeai_chat` / `openrt_chat` / `openrt_free` / `openai_chat` / `grok_oauth` / `claude_chat` / `ollama_chat` / `local_chat`）。コンテキスト長などは Pi 組込みのモデル情報を流用し、無いものは控えめな既定値を使う。
-- API キーは `_config/AiDiy_key.json`（`gemini_key_id` / `freeai_key_id` / `openai_key_id` / `claude_key_id` / `openrt_key_id` / `ollama_key_id`）を要求ごとに読み直す。Pi の `auth.json` には保存しない。
+- 区分名がそのまま Pi のプロバイダ名になる（`openai_oauth` / `google_chat` / `freeai_chat` / `openrt_chat` / `openrt_free` / `openai_chat` / `grok_oauth` / `claude_chat` / `ollama_chat` / `local_chat`）。コンテキスト長などは Pi 組込みのモデル情報を流用し、無いものは控えめな既定値を使う。
+- API キーは `_config/AiDiy_key.json`（`google_key_id` / `freeai_key_id` / `openai_key_id` / `claude_key_id` / `openrt_key_id` / `ollama_key_id`）を要求ごとに読み直す。Pi の `auth.json` には保存しない。
 - `openai_oauth` は Codex CLI の `${CODEX_HOME:-~/.codex}/auth.json`、`grok_oauth` は Grok CLI の `${GROK_HOME:-~/.grok}/auth.json` を Hermes と同じく共有する。期限5分前を過ぎたらリフレッシュし、同じファイルへ書き戻す（他の項目は保持）。トークンは表示・ログ出力しない。
 - Pi では Grok Build の実行ファイルを PATH と標準配置（`~/.grok/bin`・`${GROK_HOME}/bin`）で確認する。未導入なら、旧モデル一覧や認証ファイルが残っていても `grok_cli` / `grok_oauth` を候補に出さない。`grok_oauth` は共有ログインがある場合だけ表示し、一覧の確認ではトークンを更新しない。期限の確認と更新は実際に `grok_oauth` を使う時に行う。検証は `command_pi` で `node --test aidiy/aidiy-grok.test.ts`（実認証・通信なし）。
 - 一覧ファイルが無い場合は、aidiy_diag でモデル一覧を取得・保存するよう案内する。

@@ -40,7 +40,7 @@ export function createPreviousResults({directory=OUTPUT_DIRECTORY}={}) {
     merge('外部連携',integration.項目,最新日時((Array.isArray(integration.項目)?integration.項目:[]).map(item=>item?.確認日時))||integration.保存日時,INTEGRATION_IDS);
     models.forEach((model,index)=>{
       const id=MODEL_TEST_IDS[index];
-      if(['gemini_agy','muse'].includes(id)){
+      if(['google_agy','muse'].includes(id)){
         if(model.プロバイダ===id && (model.状態==='OK' || (model.状態==='未取得' && 日時(model.確認日時))))
           merge('モデル一覧',[{...model,id,状態:model.状態==='OK'?'OK':'NG',モデル:Object.keys(model.models ?? {})}],model.確認日時,MODEL_TEST_IDS);
         return;

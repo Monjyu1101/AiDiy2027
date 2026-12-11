@@ -70,8 +70,8 @@ const selections = reactive({
   teamModelCheck: ""
 });
 const CHAT_MODEL_KEYS = {
-  gemini_agy: "CHAT_GEMINI_AGY_MODEL",
-  gemini_chat: "CHAT_GEMINI_MODEL",
+  google_agy: "CHAT_GOOGLE_AGY_MODEL",
+  google_chat: "CHAT_GOOGLE_MODEL",
   freeai_chat: "CHAT_FREEAI_MODEL",
   openrt_chat: "CHAT_OPENRT_MODEL",
   openrt_free: "CHAT_OPENRT_FREE_MODEL",
@@ -81,12 +81,12 @@ const CHAT_MODEL_KEYS = {
   local_chat: "CHAT_LOCAL_MODEL"
 };
 const LIVE_MODEL_KEYS = {
-  gemini_live: "LIVE_GEMINI_MODEL",
+  google_live: "LIVE_GOOGLE_MODEL",
   freeai_live: "LIVE_FREEAI_MODEL",
   openai_live: "LIVE_OPENAI_MODEL"
 };
 const LIVE_VOICE_KEYS = {
-  gemini_live: "LIVE_GEMINI_VOICE",
+  google_live: "LIVE_GOOGLE_VOICE",
   freeai_live: "LIVE_FREEAI_VOICE",
   openai_live: "LIVE_OPENAI_VOICE"
 };
@@ -109,11 +109,11 @@ const CODE_MODEL_KEYS = {
 };
 const chatAiOptions = computed(() => Object.keys(availableModels.value?.chat_models || {}));
 const savedAgyUnavailable = computed(() =>
-  currentSettings.value.CHAT_AI_NAME === "gemini_agy" && !chatAiOptions.value.includes("gemini_agy")
+  currentSettings.value.CHAT_AI_NAME === "google_agy" && !chatAiOptions.value.includes("google_agy")
 );
-const geminiPurposeDefault = (key) => /^(PREDICTION|DECISION)_(GEMINI_AGY|GEMINI|FREEAI)_MODEL$/.test(key) ? "gemini-4-hydrogen" : "auto";
-const predictionProviders = ["openai_oauth", "freeai_chat", "openai_chat", "gemini_chat", "gemini_agy", "codex_cli", "copilot_cli", "aidiy_hermes", "aidiy_pi", "aidiy_codex"];
-const predictionAutoProviders = ["codex_cli", "copilot_cli", "aidiy_hermes", "aidiy_pi", "aidiy_codex", "openai_oauth", "gemini_agy", "freeai_chat", "gemini_chat", "openai_chat"];
+const geminiPurposeDefault = (key) => /^(PREDICTION|DECISION)_(GOOGLE_AGY|GOOGLE|FREEAI)_MODEL$/.test(key) ? "gemini-4-hydrogen" : "auto";
+const predictionProviders = ["openai_oauth", "freeai_chat", "openai_chat", "google_chat", "google_agy", "codex_cli", "copilot_cli", "aidiy_hermes", "aidiy_pi", "aidiy_codex"];
+const predictionAutoProviders = ["codex_cli", "copilot_cli", "aidiy_hermes", "aidiy_pi", "aidiy_codex", "openai_oauth", "google_agy", "freeai_chat", "google_chat", "openai_chat"];
 const predictionAiOptions = computed(() => [.../* @__PURE__ */ new Set(["auto", ...predictionProviders, selections.predictionAi])].filter(Boolean));
 const predictionCatalog = computed(() => {
   const catalog = {};
@@ -129,16 +129,16 @@ const predictionCatalog = computed(() => {
 const predictionResolvedAi = computed(() => selections.predictionAi === 'auto'
   ? predictionAutoProviders.find(provider => {
       const models = predictionCatalog.value[provider] || {};
-      const configured = predictionModels.PREDICTION_GEMINI_AGY_MODEL || geminiPurposeDefault('PREDICTION_GEMINI_AGY_MODEL');
+      const configured = predictionModels.PREDICTION_GOOGLE_AGY_MODEL || geminiPurposeDefault('PREDICTION_GOOGLE_AGY_MODEL');
       return Object.keys(models).length > 0 &&
-        (provider !== 'gemini_agy' || configured === 'auto' || Object.hasOwn(models, configured));
+        (provider !== 'google_agy' || configured === 'auto' || Object.hasOwn(models, configured));
     }) || ''
   : selections.predictionAi);
 const predictionFields = [
   { key: "PREDICTION_OPENAI_MODEL", provider: "openai_chat" },
   { key: "PREDICTION_OPENAI_OAUTH_MODEL", provider: "openai_oauth" },
-  { key: "PREDICTION_GEMINI_AGY_MODEL", provider: "gemini_agy" },
-  { key: "PREDICTION_GEMINI_MODEL", provider: "gemini_chat" },
+  { key: "PREDICTION_GOOGLE_AGY_MODEL", provider: "google_agy" },
+  { key: "PREDICTION_GOOGLE_MODEL", provider: "google_chat" },
   { key: "PREDICTION_FREEAI_MODEL", provider: "freeai_chat" },
   { key: "PREDICTION_CODEX_CLI_MODEL", provider: "codex_cli" },
   { key: "PREDICTION_COPILOT_CLI_MODEL", provider: "copilot_cli" },
@@ -165,15 +165,15 @@ const decisionAiOptions = computed(() => [.../* @__PURE__ */ new Set([
   "openai_oauth",
   "freeai_chat",
   "openai_decisions",
-  "gemini_chat",
-  "gemini_agy",
+  "google_chat",
+  "google_agy",
   selections.decisionAi
 ])].filter(Boolean));
 const decisionFields = [
   { key: "DECISION_OPENAI_MODEL", provider: "openai_decisions" },
   { key: "DECISION_OPENAI_OAUTH_MODEL", provider: "openai_oauth" },
-  { key: "DECISION_GEMINI_AGY_MODEL", provider: "gemini_agy" },
-  { key: "DECISION_GEMINI_MODEL", provider: "gemini_chat" },
+  { key: "DECISION_GOOGLE_AGY_MODEL", provider: "google_agy" },
+  { key: "DECISION_GOOGLE_MODEL", provider: "google_chat" },
   { key: "DECISION_FREEAI_MODEL", provider: "freeai_chat" }
 ];
 const decisionModels = reactive({});
@@ -199,8 +199,8 @@ const codeBaseOptionsList = computed(() => Object.entries(codeBaseOptions.value 
 const codePermissionOptions = ["auto", "full", "none"];
 const chatModelsFor = (provider) => {
   const models = availableModels.value?.chat_models?.[provider] || {};
-  if (provider !== "gemini_agy") return models;
-  const saved = String(currentSettings.value.CHAT_GEMINI_AGY_MODEL || "auto");
+  if (provider !== "google_agy") return models;
+  const saved = String(currentSettings.value.CHAT_GOOGLE_AGY_MODEL || "auto");
   const retained = saved === "auto" ? {} : {[saved]: saved + "（設定値）"};
   return {auto: "auto (agy の既定モデル)", ...retained, ...models};
 };
@@ -312,7 +312,7 @@ async function loadConfig() {
     isInitializing.value = true;
     selections.chatAi = savedAgyUnavailable.value ? "" : chooseAvailable(
       currentSettings.value.CHAT_AI_NAME,
-      chatAiOptions.value.filter(key => key !== "gemini_agy" || currentSettings.value.CHAT_AI_NAME === key)
+      chatAiOptions.value.filter(key => key !== "google_agy" || currentSettings.value.CHAT_AI_NAME === key)
     );
     selections.predictionAi = String(currentSettings.value.PREDICTION_AI_NAME ?? "auto") || "auto";
     for (const { key } of predictionFields) {

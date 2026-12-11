@@ -4,7 +4,7 @@
 // See LICENSE for full terms. Thank you for keeping the rules.
 // https://github.com/monjyu1101/AiDiy2027
 //
-// AiDiy Pi 拡張: Hermes と同じ区分名（openai_oauth / gemini_chat など）で Pi にプロバイダを登録する。
+// AiDiy Pi 拡張: Hermes と同じ区分名（openai_oauth / google_chat など）で Pi にプロバイダを登録する。
 // - モデル候補: aidiy_diag が生成する `_AIDIY/aidiy_diag/aidiy_pi_models_info.json`
 // - API キー  : `_config/AiDiy_key.json`（要求ごとに読み直す。キーは保存・表示しない）
 // - OAuth     : Codex CLI / Grok CLI の共有ログイン（aidiy-oauth.ts）
@@ -59,7 +59,7 @@ const OPENROUTER = "https://openrouter.ai/api/v1";
 
 /** 区分名・並び順は aidiy_hermes_models_info.json / aidiy_pi_models_info.json と同じ。 */
 export const SECTIONS: Record<string, Section> = {
-	gemini_chat: { name: "Google Gemini", builtin: "google", api: "google-generative-ai", baseUrl: () => GOOGLE, keyName: "gemini_key_id" },
+	google_chat: { name: "Google Gemini", builtin: "google", api: "google-generative-ai", baseUrl: () => GOOGLE, keyName: "google_key_id" },
 	freeai_chat: { name: "FreeAI Gemini", builtin: "google", api: "google-generative-ai", baseUrl: () => GOOGLE, keyName: "freeai_key_id" },
 	openrt_chat: { name: "OpenRouter", builtin: "openrouter", api: "openai-completions", baseUrl: () => OPENROUTER, keyName: "openrt_key_id" },
 	openrt_free: { name: "OpenRouter Free", builtin: "openrouter", api: "openai-completions", baseUrl: () => OPENROUTER, keyName: "openrt_key_id" },

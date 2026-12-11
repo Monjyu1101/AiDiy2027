@@ -40,7 +40,7 @@ class ImageGeneration:
 
     provider パラメータ:
         "auto"   — codex → antigravity → openai → freeai → gemini
-        "gemini" — Google Gemini API（gemini_key_id が必要）
+        "google" — Google Gemini API（google_key_id が必要）
         "freeai" — FreeAI API（freeai_key_id が必要、実装は Gemini 共通）
         "openai" — OpenAI DALL-E / GPT Image API
         "codex"  — Codex CLI（model は無視。antigravity → openai → freeai → gemini にフォールバック）
@@ -57,13 +57,13 @@ class ImageGeneration:
     # CLI 系（codex / antigravity / grok）は model を無視して CLI 側の既定に任せる。
     # grok は明示指定のときだけ使う（auto の既定順は従来どおり変えない）。
     _FALLBACK_CHAINS = {
-        "auto": ["codex", "antigravity", "openai", "freeai", "gemini"],
-        "codex": ["codex", "antigravity", "openai", "freeai", "gemini"],
-        "openai": ["openai", "freeai", "gemini"],
-        "freeai": ["freeai", "gemini"],
-        "gemini": ["gemini", "openai"],
-        "antigravity": ["antigravity", "codex", "freeai", "gemini"],
-        "grok": ["grok", "codex", "antigravity", "openai", "freeai", "gemini"],
+        "auto": ["codex", "antigravity", "openai", "freeai", "google"],
+        "codex": ["codex", "antigravity", "openai", "freeai", "google"],
+        "openai": ["openai", "freeai", "google"],
+        "freeai": ["freeai", "google"],
+        "google": ["google", "openai"],
+        "antigravity": ["antigravity", "codex", "freeai", "google"],
+        "grok": ["grok", "codex", "antigravity", "openai", "freeai", "google"],
     }
     # model 指定を無視して CLI に任せるプロバイダ
     _CLI_PROVIDERS = ("codex", "antigravity", "grok")
@@ -182,7 +182,7 @@ class ImageGeneration:
         return key if self._is_valid_key(key) else ""
 
     def _get_gemini_api_key(self) -> str:
-        key = self._read_key_from_config("gemini_key_id")
+        key = self._read_key_from_config("google_key_id")
         return key if self._is_valid_key(key) else ""
 
     def _get_freeai_api_key(self) -> str:
@@ -719,7 +719,7 @@ class ImageGeneration:
             default_size = self.FREEAI_DEFAULT_SIZE
         else:
             api_key = self._get_gemini_api_key()
-            provider_label = "gemini"
+            provider_label = "google"
             default_size = self.GEMINI_DEFAULT_SIZE
 
         if not api_key:
@@ -807,7 +807,7 @@ class ImageGeneration:
             return self._generate_grok(prompt, original_path, size, quality)
         if provider == "openai":
             return self._generate_openai(prompt, original_path, model, size, quality)
-        if provider in ("freeai", "gemini"):
+        if provider in ("freeai", "google"):
             return self._generate_gemini(prompt, original_path, model, size, provider)
         raise ImageGenerationError(f"未対応の provider です: '{provider}'")
 
@@ -829,7 +829,7 @@ class ImageGeneration:
 
         Args:
             prompt: 生成プロンプト
-            provider: "auto" / "openai" / "gemini" / "freeai" / "codex" / "antigravity" / "grok"
+            provider: "auto" / "openai" / "google" / "freeai" / "codex" / "antigravity" / "grok"
             original_path: 参照画像のパス（省略可）
             model:
               OpenAI: "auto"=gpt-image-2.6-sunburst / "gpt-image-2.6-sunburst" / "gpt-image-2.6-flare" / "gpt-image-2" / "gpt-image-1" / "dall-e-3"

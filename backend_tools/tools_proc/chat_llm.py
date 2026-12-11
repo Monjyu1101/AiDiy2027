@@ -49,9 +49,9 @@ class ChatLLMError(Exception):
 _AI_TABLE = {
     "openrt_chat": ("AIコア.AIチャット_openrt", "CHAT_OPENRT_MODEL", "openrt_key_id"),
     "openrt_free": ("AIコア.AIチャット_openrt", "CHAT_OPENRT_FREE_MODEL", "openrt_key_id"),
-    "gemini_agy": ("AIコア.AIチャット_gemini_agy", "CHAT_GEMINI_AGY_MODEL", ""),
-    "gemini_chat": ("AIコア.AIチャット_gemini", "CHAT_GEMINI_MODEL", "gemini_key_id"),
-    "freeai_chat": ("AIコア.AIチャット_gemini", "CHAT_FREEAI_MODEL", "freeai_key_id"),
+    "google_agy": ("AIコア.AIチャット_google_agy", "CHAT_GOOGLE_AGY_MODEL", ""),
+    "google_chat": ("AIコア.AIチャット_google", "CHAT_GOOGLE_MODEL", "google_key_id"),
+    "freeai_chat": ("AIコア.AIチャット_google", "CHAT_FREEAI_MODEL", "freeai_key_id"),
     "ollama_chat": ("AIコア.AIチャット_ollama", "CHAT_OLLAMA_MODEL", "ollama_key_id"),
     # 本体 AIチャット._select_ai_module と同じ対応。自動選択の候補には含めない。
     "openai_chat": ("AIコア.AIチャット_openai", "CHAT_OPENAI_MODEL", "openai_key_id"),
@@ -60,7 +60,7 @@ _AI_TABLE = {
 }
 
 # ai_name 候補（key.json の並びに依らず固定の優先順）
-_AI_CANDIDATES = ["openrt_chat", "openrt_free", "gemini_chat", "freeai_chat", "ollama_chat"]
+_AI_CANDIDATES = ["openrt_chat", "openrt_free", "google_chat", "freeai_chat", "ollama_chat"]
 
 
 class _ConfShim:
@@ -154,7 +154,7 @@ class ChatLLM:
     def _api_key_for(self, ai_name: str, key: dict) -> str:
         """ai_name に対応する API キーを取得する（freeai は gemini にフォールバック）"""
         if ai_name == "freeai_chat":
-            return (key.get("freeai_key_id", "") or key.get("gemini_key_id", "")).strip()
+            return (key.get("freeai_key_id", "") or key.get("google_key_id", "")).strip()
         if ai_name == "ollama_chat":
             return (key.get("ollama_key_id", "") or "ollama").strip()
         if ai_name == "local_chat":
@@ -170,9 +170,9 @@ class ChatLLM:
         key = self._load_key_json()
         if ai_name == "auto" or not ai_name:
             # 利用可能 AI を優先、なければ key.json の CHAT_AI_NAME
-            available = [k for k, v in self.version_info.items() if v.get("ok") and k != "gemini_agy"]
+            available = [k for k, v in self.version_info.items() if v.get("ok") and k != "google_agy"]
             default_name = (key.get("CHAT_AI_NAME", "") or "").strip()
-            if default_name == "gemini_agy":
+            if default_name == "google_agy":
                 ai_name = default_name  # OAuth 指定を API キー経路に切り替えない
             elif default_name in available:
                 ai_name = default_name
@@ -246,11 +246,11 @@ class ChatLLM:
             }
 
         # 自動候補にはしない。導入の確認だけでログインや推論は実行しない。
-        from AIコア.AIチャット_gemini_agy import agy実行ファイル取得
+        from AIコア.AIチャット_google_agy import agy実行ファイル取得
         installed = bool(agy実行ファイル取得())
-        results["gemini_agy"] = {
+        results["google_agy"] = {
             "ok": installed, "version": "agy (Google ログイン未確認)" if installed else "agy が見つかりません",
-            "model": self._model_for("gemini_agy", key) or "auto",
+            "model": self._model_for("google_agy", key) or "auto",
         }
         return results
 
@@ -418,7 +418,7 @@ Args:
 
         # ツール対応（自己ループ）: ChatAI 自身に MCP ツールを使わせる。
         # file_path（画像）指定時はツール経路が未対応のため素実行にフォールバック。
-        if use_tools and not file_path and ai_name != "gemini_agy":
+        if use_tools and not file_path and ai_name != "google_agy":
             return await self._run_with_self_loop(
                 prompt, resolved_path, ai_name, ai_model, system_instruction,
                 timeout_sec, max_turns, temperature,
@@ -742,8 +742,8 @@ Args:
             last_images = turns[-1][2]
             history = [(r, t) for r, t, _ in turns[:-1]]
 
-        if ai_name == "gemini_agy" and (tools or any(images for _, _, images in turns)):
-            return {"status": "NG", "content": "! gemini_agy はテキスト専用です。画像添付・function calling には対応していません。",
+        if ai_name == "google_agy" and (tools or any(images for _, _, images in turns)):
+            return {"status": "NG", "content": "! google_agy はテキスト専用です。画像添付・function calling には対応していません。",
                     "ai_name": ai_name, "ai_model": ai_model}
 
         prompt_chars = sum(len(t) for _, t, _ in turns) + sum(len(s) for s in system_parts)

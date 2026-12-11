@@ -75,7 +75,7 @@ test('Live: 手動選択のモデル・音声を保存し、再起動時に復�
 
 test('単独起動: 起動時の Provider / モデルを画面設定へ渡す', async t => {
   for (const [provider, modelKey] of [
-    ['freeai_live', 'LIVE_FREEAI_MODEL'], ['gemini_live', 'LIVE_GEMINI_MODEL'], ['openai_live', 'LIVE_OPENAI_MODEL'],
+    ['freeai_live', 'LIVE_FREEAI_MODEL'], ['google_live', 'LIVE_GOOGLE_MODEL'], ['openai_live', 'LIVE_OPENAI_MODEL'],
   ]) {
     await t.test(provider, async t => {
       const live = await ライブ起動(root, undefined, false, process.cwd(), { LIVE_AI_NAME: provider, [modelKey]: 'launch-model' });
@@ -205,7 +205,7 @@ test('localhost中継: API、音声WebSocket、Origin拒否、終了', { timeout
   const backend = createServer(async (req, res) => {
     let body = ''; for await (const chunk of req) body += chunk;
     apiBody = JSON.parse(body); res.setHeader('Content-Type', 'application/json');
-    res.end(JSON.stringify({ status: 'OK', data: { モデル設定: { LIVE_AI_NAME: 'gemini_live' } } }));
+    res.end(JSON.stringify({ status: 'OK', data: { モデル設定: { LIVE_AI_NAME: 'google_live' } } }));
   });
   backend.on('connection', socket => { active.add(socket); socket.on('close', () => active.delete(socket)); });
   backend.on('upgrade', (req, socket, head) => {
@@ -229,7 +229,7 @@ test('localhost中継: API、音声WebSocket、Origin拒否、終了', { timeout
   const apiUrl = new URL('api/core/AIコア/モデル情報/取得', live.url);
   assert.equal((await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status, 403);
   const response = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', origin }, body: JSON.stringify({ セッションID: 'test-session' }) });
-  assert.equal((await response.json()).data.モデル設定.LIVE_AI_NAME, 'gemini_live');
+  assert.equal((await response.json()).data.モデル設定.LIVE_AI_NAME, 'google_live');
   assert.equal(apiBody.セッションID, 'test-session');
   assert.equal((await fetch(new URL('api/core/auth/ログイン', live.url), { method: 'POST' })).status, 404);
   assert.equal((await fetch(new URL('api/%ZZ', live.url), { method: 'POST' })).status, 400);
@@ -269,7 +269,7 @@ test('Live 接続失敗: 単独画面と拡張に実際のローカル接続先�
 });
 
 test('音声レートと既存の操作・PCMパケット', () => {
-  assert.equal(入力レート('openai_live'), 24000); assert.equal(入力レート('gemini_live'), 16000);
+  assert.equal(入力レート('openai_live'), 24000); assert.equal(入力レート('google_live'), 16000);
   assert.equal(音声入力('abc').メッセージ内容, 'audio/pcm');
   assert.deepEqual(音声操作(true, false).メッセージ内容, { ボタン: { マイク: true, スピーカー: false } });
 });

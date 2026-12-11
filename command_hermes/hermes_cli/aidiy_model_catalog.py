@@ -18,12 +18,12 @@ _ALIASES = {
     "anthropic": "claude_chat",
     "anthropic_chat": "claude_chat",
     "openrouter": "openrt_chat",
-    "gemini_chat": "gemini",
+    "google_chat": "gemini",
     "freeai_chat": "freeai",
 }
 # aidiy_hermes_models_info.json のキーは Chat / Code 一覧と同じ区分名。実行時のスラッグ（/model --provider）から対応づける。
 _CATALOG_KEYS = {
-    "gemini": "gemini_chat",
+    "gemini": "google_chat",
     "freeai": "freeai_chat",
     "claude-code": "claude_cli",
     "antigravity-cli": "antigravity_cli",
@@ -86,7 +86,7 @@ def compact_picker_label(provider: str, model: str, label: str) -> str:
 
 
 _NATIVE_EFFORT_PROVIDERS = frozenset({
-    "openai_chat", "openai_oauth", "claude_chat", "gemini_chat", "freeai_chat", "openrt_chat", "openrt_free",
+    "openai_chat", "openai_oauth", "claude_chat", "google_chat", "freeai_chat", "openrt_chat", "openrt_free",
 })
 
 
@@ -152,8 +152,8 @@ def runtime_catalog_key(provider: str, base_url: str) -> str:
         return "openrt_free" if provider == "openrt_free" else "openrt_chat"
     if host == "api.anthropic.com" and provider in {"anthropic", "claude_chat"}:
         return "claude_chat"
-    if host == "generativelanguage.googleapis.com" and provider in {"custom", "gemini", "gemini_chat", "freeai", "freeai_chat"}:
-        return "freeai_chat" if provider in {"freeai", "freeai_chat"} else "gemini_chat"
+    if host == "generativelanguage.googleapis.com" and provider in {"custom", "gemini", "google_chat", "freeai", "freeai_chat"}:
+        return "freeai_chat" if provider in {"freeai", "freeai_chat"} else "google_chat"
     return ""
 
 def catalog_cli_order(filename: Path, supported) -> list[str]:

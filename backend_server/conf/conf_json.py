@@ -22,9 +22,53 @@ DEFAULT_CONFIG_FILE = '../_config/AiDiy_key.json'
 GEMINI_LIVE_MODEL = 'gemini-3.8-live'
 # 過去にアプリが生成した初期値のみ移行する。明示の別モデルは維持する。
 旧Liveモデル既定値 = {
-    'LIVE_GEMINI_MODEL': 'gemini-2.5-flash-native-audio-preview-12-2025',
+    'LIVE_GOOGLE_MODEL': 'gemini-2.5-flash-native-audio-preview-12-2025',
     'LIVE_FREEAI_MODEL': 'gemini-2.5-flash-native-audio-preview-09-2025',
 }
+
+
+# 起動時に既存設定を一度だけ正規化する。呼び出し時の別経路への切替は行わない。
+_旧Google設定キー = {
+    'gemini_key_id': 'google_key_id',
+    **{
+        f'{prefix}_GEMINI_{suffix}': f'{prefix}_GOOGLE_{suffix}'
+        for prefix, suffix in (
+            ('CHAT', 'MODEL'), ('CHAT', 'AGY_MODEL'),
+            ('LIVE', 'MODEL'), ('LIVE', 'VOICE'),
+            ('PREDICTION', 'MODEL'), ('PREDICTION', 'AGY_MODEL'),
+            ('DECISION', 'MODEL'), ('DECISION', 'AGY_MODEL'),
+        )
+    },
+}
+_旧Google設定値 = {
+    'gemini_chat': 'google_chat',
+    'gemini_agy': 'google_agy',
+    'gemini_live': 'google_live',
+}
+_Google方式キー = ('CHAT_AI_NAME', 'LIVE_AI_NAME', 'PREDICTION_AI_NAME', 'DECISION_AI_NAME')
+
+
+def _migrate_google_settings(config_data: Dict[str, Any]) -> bool:
+    changed = False
+    for old, new in _旧Google設定キー.items():
+        if old not in config_data:
+            continue
+        legacy = config_data.pop(old)
+        current = config_data.get(new)
+        # 先に導入された CLI 専用キーが従来の設定例のままなら、既存 API キーを引き継ぐ。
+        if new not in config_data or (
+            new == 'google_key_id' and (
+                current is None or (isinstance(current, str) and (not current.strip() or current.strip().startswith('< your ')))
+            )
+        ):
+            config_data[new] = legacy
+        changed = True
+    for key in _Google方式キー:
+        current = config_data.get(key)
+        if isinstance(current, str) and current in _旧Google設定値:
+            config_data[key] = _旧Google設定値[current]
+            changed = True
+    return changed
 
 
 def GeminiLive設定モデル(key: str, value: Any) -> Any:
@@ -51,8 +95,7 @@ class conf_json:
         'WEBUI_FIRST_PAGE': 'メニュー',
 
         # APIキー
-        'google_key_id': '< your google api key for aidiy_gemini >',
-        'gemini_key_id': '< your gemini api key >',
+        'google_key_id': '< your google api key >',
         'freeai_key_id': '< your freeai api key >',
         'claude_key_id': '< your claude api key >',
 
@@ -92,8 +135,8 @@ class conf_json:
 
         # ChatAI設定
         'CHAT_AI_NAME': 'freeai_chat',
-        'CHAT_GEMINI_AGY_MODEL': 'gemini-4-hydrogen',
-        'CHAT_GEMINI_MODEL': 'gemini-4-hydrogen',
+        'CHAT_GOOGLE_AGY_MODEL': 'gemini-4-hydrogen',
+        'CHAT_GOOGLE_MODEL': 'gemini-4-hydrogen',
         'CHAT_FREEAI_MODEL': 'gemini-4-hydrogen',
         'CHAT_OPENRT_MODEL': 'google/gemini-3.1-flash-image',
         'CHAT_OPENRT_FREE_MODEL': 'auto',
@@ -104,8 +147,8 @@ class conf_json:
 
         # LiveAI設定
         'LIVE_AI_NAME': 'freeai_live',
-        'LIVE_GEMINI_MODEL': GEMINI_LIVE_MODEL,
-        'LIVE_GEMINI_VOICE': 'Zephyr',
+        'LIVE_GOOGLE_MODEL': GEMINI_LIVE_MODEL,
+        'LIVE_GOOGLE_VOICE': 'Zephyr',
         'LIVE_FREEAI_MODEL': GEMINI_LIVE_MODEL,
         'LIVE_FREEAI_VOICE': 'Zephyr',
         'LIVE_OPENAI_MODEL': 'gpt-realtime-2.1-mini',
@@ -115,8 +158,8 @@ class conf_json:
         'PREDICTION_AI_NAME': 'auto',
         'PREDICTION_OPENAI_MODEL': 'auto',
         'PREDICTION_OPENAI_OAUTH_MODEL': 'auto',
-        'PREDICTION_GEMINI_AGY_MODEL': 'gemini-4-hydrogen',
-        'PREDICTION_GEMINI_MODEL': 'gemini-4-hydrogen',
+        'PREDICTION_GOOGLE_AGY_MODEL': 'gemini-4-hydrogen',
+        'PREDICTION_GOOGLE_MODEL': 'gemini-4-hydrogen',
         'PREDICTION_FREEAI_MODEL': 'gemini-4-hydrogen',
         'PREDICTION_CODEX_CLI_MODEL': 'gpt-6-luna',
         'PREDICTION_COPILOT_CLI_MODEL': 'gpt-6-luna',
@@ -129,8 +172,8 @@ class conf_json:
         'DECISION_AI_NAME': 'auto',
         'DECISION_OPENAI_MODEL': 'auto',
         'DECISION_OPENAI_OAUTH_MODEL': 'auto',
-        'DECISION_GEMINI_AGY_MODEL': 'gemini-4-hydrogen',
-        'DECISION_GEMINI_MODEL': 'gemini-4-hydrogen',
+        'DECISION_GOOGLE_AGY_MODEL': 'gemini-4-hydrogen',
+        'DECISION_GOOGLE_MODEL': 'gemini-4-hydrogen',
         'DECISION_FREEAI_MODEL': 'gemini-4-hydrogen',
 
         # CodeAI設定
@@ -228,6 +271,9 @@ class conf_json:
         else:
             logger.warning(f'設定ファイルが存在しません: {config_file}')
             object.__setattr__(self, '_config_data', self.DEFAULT_CONFIG.copy())
+            保存要否 = True
+
+        if _migrate_google_settings(self._config_data):
             保存要否 = True
 
         # 既存設定に不足しているデフォルト項目を補完
@@ -404,6 +450,7 @@ class conf_json:
             data = json.load(f)
         if not isinstance(data, dict):
             raise ValueError('設定JSONのルートはオブジェクトである必要があります')
+        _migrate_google_settings(data)
         return {**self.DEFAULT_CONFIG, **data}
 
     def update(self, data: Dict[str, Any]) -> bool:

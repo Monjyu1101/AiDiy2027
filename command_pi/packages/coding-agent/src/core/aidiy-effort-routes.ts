@@ -6,7 +6,7 @@ export function supportsAidiyNativeEffort(provider: string, api: unknown): boole
 	return (
 		(provider === "openai_chat" && api === "openai-responses") ||
 		(provider === "openai_oauth" && api === "openai-codex-responses") ||
-		((provider === "gemini_chat" || provider === "freeai_chat") && api === "google-generative-ai") ||
+		((provider === "google_chat" || provider === "freeai_chat") && api === "google-generative-ai") ||
 		(provider === "claude_chat" && api === "anthropic-messages") ||
 		((provider === "openrt_chat" || provider === "openrt_free") && api === "openai-completions")
 	);

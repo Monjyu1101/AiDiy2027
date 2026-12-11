@@ -16,8 +16,8 @@ import {writeModelsInfo} from '../diag/モデル情報/models_info.mjs';
 import {modelsStep} from '../diag/診断/headless.mjs';
 
 const now=new Date('2026-10-18T00:00:00Z'),created=now.getTime()/1000;
-const providers=['openai','openai_oauth','freeai','gemini'].map(id=>({id,名前:id,設定済み:true,テスト可能:true}));
-const config={openai_key_id:'fixture-openai',freeai_key_id:'fixture-freeai',gemini_key_id:'fixture-gemini'};
+const providers=['openai','openai_oauth','freeai','google'].map(id=>({id,名前:id,設定済み:true,テスト可能:true}));
+const config={openai_key_id:'fixture-openai',freeai_key_id:'fixture-freeai',google_key_id:'fixture-gemini'};
 const configReader=()=>JSON.stringify(config);
 const oauthReader=()=>JSON.stringify({tokens:{access_token:'fixture-oauth',account_id:'fixture-account'}});
 const options={configReader,oauthReader};
@@ -38,13 +38,13 @@ test('Google decision auto default is the requested model',()=>{
 
 test('four methods use authenticated raw lists without public, synthetic or nontext candidates',async()=>{
  const results=await allResults();
- assert.deepEqual(results.gemini.モデル,[FREEAI_DECISION_MODEL,'gemini-live'],'Hydrogen is also an authenticated Chat candidate');
+ assert.deepEqual(results.google.モデル,[FREEAI_DECISION_MODEL,'gemini-live'],'Hydrogen is also an authenticated Chat candidate');
  const info=await decisionsModelsInfo(providers,results,options);
- assert.deepEqual(Object.keys(info),['openai_oauth','freeai_chat','openai_decisions','gemini_chat']);
+ assert.deepEqual(Object.keys(info),['openai_oauth','freeai_chat','openai_decisions','google_chat']);
  assert.deepEqual(Object.keys(info.openai_oauth.models),['gpt-6-luna'],'no forward compatibility or 900k additions');
  assert.deepEqual(Object.keys(info.openai_decisions.models),['gpt-6-luna']);
  assert.deepEqual(Object.keys(info.freeai_chat.models),[FREEAI_DECISION_MODEL]);
- assert.deepEqual(Object.keys(info.gemini_chat.models),[FREEAI_DECISION_MODEL]);
+ assert.deepEqual(Object.keys(info.google_chat.models),[FREEAI_DECISION_MODEL]);
  assert.doesNotMatch(JSON.stringify(info),/fixture|public-only|gpt-hidden|gpt-audio|image|live|lyria|gemma/);
 });
 
@@ -53,23 +53,23 @@ test('JSON/cache/fabricated success cannot replace current authentication proof'
  assert.deepEqual(await decisionsModelsInfo(providers,JSON.parse(JSON.stringify(results)),options),{});
  assert.deepEqual(await decisionsModelsInfo(providers,results,{configReader:()=> '{}',oauthReader:()=> '{}'}),{});
  assert.deepEqual(await decisionsModelsInfo(providers.map(p=>({...p,設定済み:false})),results,options),{});
- assert.deepEqual(await decisionsModelsInfo(providers,results,{configReader:()=>JSON.stringify({...config,openai_key_id:'changed',freeai_key_id:'changed',gemini_key_id:'changed'}),oauthReader:()=>JSON.stringify({tokens:{access_token:'changed'}})}),{});
+ assert.deepEqual(await decisionsModelsInfo(providers,results,{configReader:()=>JSON.stringify({...config,openai_key_id:'changed',freeai_key_id:'changed',google_key_id:'changed'}),oauthReader:()=>JSON.stringify({tokens:{access_token:'changed'}})}),{});
  const changedOrg=await decisionsModelsInfo(providers,results,{...options,configReader:()=>JSON.stringify({...config,openai_organization:'new-org'})});
  assert.equal(changedOrg.openai_decisions,undefined);
 });
 
 test('FreeAI/Gemini fallback follows configured key preference, never failed-auth fallback',async()=>{
- const fallbackReader=()=>JSON.stringify({freeai_key_id:'<unset>',gemini_key_id:config.gemini_key_id});
- const result=await acquire('gemini',{reader:fallbackReader});
- const info=await decisionsModelsInfo(providers,{gemini:result},{...options,configReader:fallbackReader});
+ const fallbackReader=()=>JSON.stringify({freeai_key_id:'<unset>',google_key_id:config.google_key_id});
+ const result=await acquire('google',{reader:fallbackReader});
+ const info=await decisionsModelsInfo(providers,{google:result},{...options,configReader:fallbackReader});
  assert.deepEqual(Object.keys(info.freeai_chat.models),[FREEAI_DECISION_MODEL]);
- assert.equal(info.freeai_chat.models[FREEAI_DECISION_MODEL],info.gemini_chat.models[FREEAI_DECISION_MODEL]);
+ assert.equal(info.freeai_chat.models[FREEAI_DECISION_MODEL],info.google_chat.models[FREEAI_DECISION_MODEL]);
  assert.ok(info.freeai_chat);
- const preferred=await decisionsModelsInfo(providers,{gemini:result},options);
+ const preferred=await decisionsModelsInfo(providers,{google:result},options);
  assert.equal(preferred.freeai_chat,undefined);
- assert.ok(preferred.gemini_chat);
- const emptyQuoteReader=()=>JSON.stringify({freeai_key_id:'""',gemini_key_id:config.gemini_key_id});
- assert.ok((await decisionsModelsInfo(providers,{gemini:result},{...options,configReader:emptyQuoteReader})).freeai_chat);
+ assert.ok(preferred.google_chat);
+ const emptyQuoteReader=()=>JSON.stringify({freeai_key_id:'""',google_key_id:config.google_key_id});
+ assert.ok((await decisionsModelsInfo(providers,{google:result},{...options,configReader:emptyQuoteReader})).freeai_chat);
 });
 
 test('errors, empty results and OAuth local fallback never become judgment candidates',async()=>{
@@ -83,11 +83,11 @@ test('errors, empty results and OAuth local fallback never become judgment candi
 
 test('testKey sanitization retains private proof without exposing credentials',async()=>{
  const runner=createModelRunner();
- const result=await testKey('gemini',{run:(action,id)=>runner.run(action,id,{reader:configReader,fetch,input:cache,now})});
- const info=await decisionsModelsInfo(providers,{gemini:result},options);
- assert.ok(info.gemini_chat);
+ const result=await testKey('google',{run:(action,id)=>runner.run(action,id,{reader:configReader,fetch,input:cache,now})});
+ const info=await decisionsModelsInfo(providers,{google:result},options);
+ assert.ok(info.google_chat);
  assert.doesNotMatch(JSON.stringify(result),/fixture/);
- assert.equal((await decisionsModelsInfo(providers,{gemini:JSON.parse(JSON.stringify(result))},options)).gemini_chat,undefined);
+ assert.equal((await decisionsModelsInfo(providers,{google:JSON.parse(JSON.stringify(result))},options)).google_chat,undefined);
 });
 
 test('writer creates exact schema, invalidates old cache and reports headless output',async()=>{
@@ -100,7 +100,7 @@ test('writer creates exact schema, invalidates old cache and reports headless ou
   const decisions=await load();
   const prediction=JSON.parse(await readFile(path.join(directory,'prediction_models_info.json'),'utf8'));
   assert.equal(Object.keys(decisions).length,4);
-  for(const provider of ['freeai_chat','gemini_chat']){
+  for(const provider of ['freeai_chat','google_chat']){
    assert.deepEqual(Object.keys(decisions[provider].models),['gemini-4-hydrogen']);
    assert.deepEqual(prediction[provider],decisions[provider]);
   }

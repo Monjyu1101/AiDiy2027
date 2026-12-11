@@ -213,9 +213,9 @@ test('受信ストリームの暗号化エラーを一般案内で隠さず、�
   } finally { await f.cleanup(); }
 });
 
-for (const [provider, rate] of [['openai_live', 24000], ['gemini_live', 16000], ['freeai_live', 16000]] as const) {
+for (const [provider, rate] of [['openai_live', 24000], ['google_live', 16000], ['freeai_live', 16000]] as const) {
   test(`${provider}の入力は初期選択よりinitを優先し、20msのPCM16 monoを同じaudioソケットへ送る`, { timeout: 10000 }, async () => {
-    const f = await fixture('', provider, provider === 'openai_live' ? 'gemini_live' : 'openai_live');
+    const f = await fixture('', provider, provider === 'openai_live' ? 'google_live' : 'openai_live');
     try {
       await f.connection.接続();
       await waitFor(() => f.received.some(packet => packet.メッセージ識別 === 'input_audio'));

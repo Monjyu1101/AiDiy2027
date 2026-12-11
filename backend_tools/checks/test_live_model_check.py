@@ -29,9 +29,9 @@ class LiveModelCheckTests(unittest.IsolatedAsyncioTestCase):
         return module.LiveModelCheck(factory=self.factory, timeout=.4, sleep=AsyncMock())
 
     async def test_missing_selected_key_does_not_use_other_key(self):
-        for section in ('gemini', 'freeai'):
+        for section in ('google', 'freeai'):
             checker = self.make()
-            other = 'freeai' if section == 'gemini' else 'gemini'
+            other = 'freeai' if section == 'google' else 'google'
             config = {'LIVE_AI_NAME': f'{section}_live', f'LIVE_{section.upper()}_MODEL': 'gemini-3.8-live',
                       f'{other}_key_id': 'must-not-use', f'{section}_key_id': '< missing >'}
             with patch.object(module, 'read_config', return_value=config):
@@ -42,7 +42,7 @@ class LiveModelCheckTests(unittest.IsolatedAsyncioTestCase):
     async def test_saved_default_migration_but_manual_model_preserved(self):
         previous = 'gemini-2.5-flash-native-audio-preview-09-2025'
         config = {'LIVE_AI_NAME': 'freeai_live', 'LIVE_FREEAI_MODEL': previous,
-                  'LIVE_FREEAI_VOICE': 'Aoede', 'freeai_key_id': 'chosen-fixture', 'gemini_key_id': 'not-used'}
+                  'LIVE_FREEAI_VOICE': 'Aoede', 'freeai_key_id': 'chosen-fixture', 'google_key_id': 'not-used'}
         for manual in (None, {'ai_name': 'freeai_live', 'ai_model': previous, 'voice': 'Aoede', 'prompt': 'fixture'}):
             checker = self.make()
             with patch.object(module, 'read_config', return_value=config):

@@ -13,7 +13,7 @@ export type モデル初期情報 = {
   code: Choices;
 };
 const providerKeys: Record<string, [string, string, string]> = {
-  freeai:['chat','freeai_chat','FreeAI'], gemini:['chat','gemini_chat','Gemini'],
+  freeai:['chat','freeai_chat','FreeAI'], gemini:['chat','google_chat','Gemini'],
   openai:['chat','openai_chat','OpenAI'], openai_oauth:['chat','openai_oauth','OpenAI OAuth'],
   openrt_chat:['chat','openrt_chat','OpenRouter'], openrt_free:['chat','openrt_free','OpenRouter Free'], ollama_chat:['chat','ollama_chat','Ollama'], local_chat:['chat','local_chat','Local'],
   'claude-code':['code','claude_cli','Claude Code (CLI)'], 'codex-cli':['code','codex_cli','Codex CLI'],

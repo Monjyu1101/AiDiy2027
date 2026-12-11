@@ -319,7 +319,7 @@ def _aidiy_first_party_effort(base_url: str, model: str, config: dict | None) ->
         return None
     _, allowed = read_model_capabilities(catalog_path(), route, model)
     # FreeAI is the same Google API with a separately selected key.
-    if allowed is None and route == "gemini_chat":
+    if allowed is None and route == "google_chat":
         _, allowed = read_model_capabilities(catalog_path(), "freeai_chat", model)
     effort = "none" if config.get("enabled") is False else requested_effort(config)
     return effort if allowed and effort in allowed else None

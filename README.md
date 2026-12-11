@@ -72,7 +72,7 @@
 - **印刷スプーリング制御** — 保存済みの売上伝票をF発行でPDF化。F印刷ではプリンターを選んで開始し、その宛先の待機依頼を、OSのキューが空いてから1件ずつ送信します。印刷確認済み・同じ原本の送信済み依頼は再送しません。 [運用手順](./_AIDIY/knowledge/共通,文書ファイリング.md)
 - **商品売上・仕入の税額** — 商品と取引先の設定から、標準・軽減・非課税を区分して伝票単位で集計。編集画面の「税額計算」タブで入力中の試算を確認できます。
 - **マルチ Code CLI 対応** — `claude_sdk` / `claude_cli` / `copilot_cli` / `codex_cli` / `antigravity_cli` / `agy_cli` / `grok_cli` / `muse_cli` / `opencode_cli` / `aidiy_hermes` / `aidiy_pi` / `aidiy_codex`（コンパイル済みの場合）を切り替えて、`code1`〜`code6` の6コードパネルで同時並走
-- **Antigravity / Agy** — Windows の実行ファイルは `agy.exe`。従来の Code AI は `antigravity_cli`、保存済み Google ログインを使う場合はコードで `agy_cli`、テキストチャットで `gemini_agy` を選びます。Diag の「導入状況」では「Antigravity CLI」が標準配置を管理し、「agy.exe」が PATH・標準配置・VS Code 拡張の検出結果を表示します。[Agy の運用手順](./_AIDIY/knowledge/backend_server,AGY-Googleログイン運用.md)
+- **Antigravity / Agy** — Windows の実行ファイルは `agy.exe`。従来の Code AI は `antigravity_cli`、保存済み Google ログインを使う場合はコードで `agy_cli`、テキストチャットで `google_agy` を選びます。Diag の「導入状況」では「Antigravity CLI」が標準配置を管理し、「agy.exe」が PATH・標準配置・VS Code 拡張の検出結果を表示します。[Agy の運用手順](./_AIDIY/knowledge/backend_server,AGY-Googleログイン運用.md)
 - **AIタスク自動実行** — 要求を登録すると AI が明細タスクへ分解し、`backend_taskteam` が Code CLI で実行。カンバン方式でも垂直の流れ作業だけでもなく、先行SEQ（複数指定可）で水平の並行分岐を含む**自由なタスクフロー**を定義でき、**クリティカルパス**基準のフロー図で可視化・実行（単独アプリ aidiy_task から操作）
 - **自己改善機構** — コードエージェントが修正後に変更を検出した場合、`_AIDIY/knowledge/` への知見整理を続け、次の作業で参照できるようにする
 - **T日誌** — Web の「Tトラン」から、利用者・日付ごとの作業や作業時間、明細本文、画像・ファイルを記録します。一覧では日付範囲・利用者・プロジェクト・文字検索で全利用者の日誌を探せます。AI は `aidiy_dialy_control` から同じ日誌を検索し、作業・明細を登録・変更・削除できます。[日誌 MCP の仕様](./_AIDIY/knowledge/backend_tools,構成.md#t日誌の操作)

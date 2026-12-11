@@ -81,12 +81,12 @@ class ChatAI:
     """プロジェクトや別の agy セッションを引き継がず、AiDiy内だけで会話を保持する。"""
 
     def __init__(self, 親=None, セッションID="", チャンネル="0", 絶対パス=None,
-                 AI_NAME="gemini_agy", AI_MODEL=None, api_key=None, system_instruction=None,
+                 AI_NAME="google_agy", AI_MODEL=None, api_key=None, system_instruction=None,
                  実行オプション=None):
         self.セッションID = セッションID
         self.保護プロジェクト = 絶対パス
         from AIコア.AIモデル指定 import モデルエフォート解決
-        self.chat_model, self.reasoning_effort = モデルエフォート解決("gemini_agy", str(AI_MODEL or "auto").strip() or "auto")
+        self.chat_model, self.reasoning_effort = モデルエフォート解決("google_agy", str(AI_MODEL or "auto").strip() or "auto")
         self.system_instruction = system_instruction
         self.実行オプション = 実行オプション or 既定実行オプション
         self.is_alive = False
@@ -122,11 +122,11 @@ class ChatAI:
         async with self._実行ロック:
             self.last_completion_succeeded = False
             if not self.is_alive or not self.agy_path:
-                raise RuntimeError(self.last_error or "gemini_agy が開始されていません。")
+                raise RuntimeError(self.last_error or "google_agy が開始されていません。")
             if file_path or (completions_tools and completions_tools.get("tools")):
-                raise ValueError("gemini_agy はテキスト専用です。画像添付・function calling には対応していません。")
+                raise ValueError("google_agy はテキスト専用です。画像添付・function calling には対応していません。")
             if not isinstance(要求テキスト, str) or not 要求テキスト.strip():
-                raise ValueError("gemini_agy への入力が空です。")
+                raise ValueError("google_agy への入力が空です。")
             会話継続適用(self, completions_tools)
             # 履歴は構造付きデータとして渡す。--continue やモデルによるプロジェクトアクセスは使わない。
             instruction = システムプロンプト or self.system_instruction or "日本語で自然に会話してください。"

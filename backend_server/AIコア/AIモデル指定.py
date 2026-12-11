@@ -58,7 +58,7 @@ def モデルエフォート候補(provider, value, catalog=None):
     route, model_id = _モデル経路(provider, model)
     if route.endswith("_cli"):
         return list(_CLIエフォート表().get(route, {}).get(model_id, ()))
-    route = {"gemini_agy": "gemini_chat", "gemini": "gemini_chat",
+    route = {"google_agy": "google_chat", "gemini": "google_chat",
              "freeai": "freeai_chat"}.get(route, route)
     try:
         if provider == "aidiy_codex" and not route.endswith("_cli") and route not in {"openai_chat", "openai_oauth", "openrt_chat", "openrt_free"}:

@@ -19,7 +19,7 @@ test('fixed-path config reads bound real files and reject nonregular files witho
   const {readConfig,CONFIG_LIMIT}=await import(pathToFileURL(module).href);
   assert.equal((await readConfig())[0],'未作成');
   await mkdir(path.join(root,'_config'));const config=path.join(root,'_config/AiDiy_key.json');
-  await writeFile(config,JSON.stringify({gemini_key_id:'synthetic-only'}));assert.deepEqual(await readConfig(),['読込済み',{gemini_key_id:'synthetic-only'}]);
+  await writeFile(config,JSON.stringify({google_key_id:'synthetic-only'}));assert.deepEqual(await readConfig(),['読込済み',{google_key_id:'synthetic-only'}]);
   await writeFile(config,' '.repeat(CONFIG_LIMIT+1));assert.deepEqual(await readConfig(),['読込不可',{}]);
   await rm(config);await mkdir(config);assert.deepEqual(await readConfig(),['読込不可',{}]);await rm(config,{recursive:true});
   if(process.platform!=='win32'){

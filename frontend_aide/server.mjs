@@ -109,7 +109,7 @@ export async function startDevelopment(project,{kind='aide',linked=false,project
    if(type==='term')return startTerm(folder,{env,cli,cliAutoApprove,onCliStarted,onCliAbandoned});
    const bundle=require(join(vscodeRoot,'dist',`aidiy_${type}`,'server.cjs'));
    if(type==='code'){const code=await bundle.単独起動(folder,backend,{offline:snapshot.mode==='offline',lockedMode:kind==='aide'||kind==='navi'||linked,keepAlive:true,provider,model});if(kind==='code')codeServer=code;return code;}
-   const vendor=provider==='openai_live'?'OPENAI':provider==='freeai_live'?'FREEAI':'GEMINI';
+   const vendor=provider==='openai_live'?'OPENAI':provider==='freeai_live'?'FREEAI':'GOOGLE';
    const settings={...(provider?{LIVE_AI_NAME:provider}:{}),...(model?{[`LIVE_${vendor}_MODEL`]:model}:{})};
    return bundle.ライブ起動(vscodeRoot,backend,false,folder,settings,undefined,autoConnect);
   }))

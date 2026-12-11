@@ -271,7 +271,7 @@ async def check(受信データ, セッション, WebSocket接続):
             ai = SimpleNamespace(実行=AsyncMock(return_value="ok"), last_output_files=[])
             with patch("AIコア.AIチャット._load_or_create_chat_context", return_value="system"):
                 chat = Chat(親=SimpleNamespace(), セッションID="one", 絶対パス=str(root),
-                            AI_NAME="gemini_chat", 接続=SimpleNamespace(send_to_channel=AsyncMock()))
+                            AI_NAME="google_chat", 接続=SimpleNamespace(send_to_channel=AsyncMock()))
             chat._ensure_ai_instance = AsyncMock(return_value=ai)
             packet = {"ファイル名": str(attachment), "メッセージ内容": "読んで"}
             with 履歴要求コンテキスト("one", str(project)):
@@ -284,7 +284,7 @@ async def check(受信データ, セッション, WebSocket接続):
 
     async def test_live_setup_masks_appended_history_and_design(self):
         from AIコア.AIライブ_openai import LiveAI as OpenAI
-        from AIコア.AIライブ_gemini import LiveAI as Gemini
+        from AIコア.AIライブ_google import LiveAI as Gemini
 
         with TemporaryDirectory() as home, patch.object(Path, "home", return_value=Path(home)):
             project = Path(home)

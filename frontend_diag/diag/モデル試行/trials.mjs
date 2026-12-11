@@ -22,9 +22,9 @@ export const TRIAL_ROW_TIMEOUT_MS=150000;
 export const PREDICTION_ROW_TIMEOUT_MS=TRIAL_ROW_TIMEOUT_MS*2;
 export const TRIAL_RUN_TTL_MS=45*60*1000;
 
-const CHAT = {gemini_chat:'GEMINI',gemini_agy:'GEMINI_AGY',freeai_chat:'FREEAI',openrt_chat:'OPENRT',openrt_free:'OPENRT_FREE',openai_chat:'OPENAI',openai_oauth:'OPENAI',ollama_chat:'OLLAMA',local_chat:'LOCAL'};
-const LIVE = {gemini_live:'GEMINI',freeai_live:'FREEAI',openai_live:'OPENAI'};
-const DECISION = new Set(['auto','openai_oauth','openai_jsonchat','freeai_chat','openai_decisions','gemini_chat','gemini_agy']);
+const CHAT = {google_chat:'GOOGLE',google_agy:'GOOGLE_AGY',freeai_chat:'FREEAI',openrt_chat:'OPENRT',openrt_free:'OPENRT_FREE',openai_chat:'OPENAI',openai_oauth:'OPENAI',ollama_chat:'OLLAMA',local_chat:'LOCAL'};
+const LIVE = {google_live:'GOOGLE',freeai_live:'FREEAI',openai_live:'OPENAI'};
+const DECISION = new Set(['auto','openai_oauth','openai_jsonchat','freeai_chat','openai_decisions','google_chat','google_agy']);
 import {TRIAL_PROMPT,DECISION_CHOICES,decisionQuestions,TRIAL_FAMILIES,PREDICTION_PROVIDERS,PREDICTION_AUTO_PROVIDERS,PREDICTION_MODEL_KEYS,geminiPurposeDefault,PREDICTION_CLI_PROVIDERS,PREDICTION_STORY_PROMPTS,predictionPerfect} from './defaults.mjs';
 export {DECISION_CHOICES} from './defaults.mjs';
 // aidiy_pi は Tools の code_agents_run（AIコード_cli.py の aidiy_pi 経路）で Pi を実行する。aidiy_codex も同じ経路。
@@ -59,7 +59,7 @@ export function configRows(config) {
   const prediction=text(config.PREDICTION_AI_NAME)||'auto';
   add('PREDICTION','PREDICTION','入力予測',prediction,PREDICTION_MODEL_KEYS[prediction]?text(config[PREDICTION_MODEL_KEYS[prediction]])||geminiPurposeDefault(PREDICTION_MODEL_KEYS[prediction]):'auto');
   const decision=text(config.DECISION_AI_NAME)||'auto';
-  const decisionKey={openai_decisions:'DECISION_OPENAI_MODEL',openai_oauth:'DECISION_OPENAI_OAUTH_MODEL',openai_jsonchat:'DECISION_OPENAI_OAUTH_MODEL',gemini_agy:'DECISION_GEMINI_AGY_MODEL',gemini_chat:'DECISION_GEMINI_MODEL',freeai_chat:'DECISION_FREEAI_MODEL'}[decision];
+  const decisionKey={openai_decisions:'DECISION_OPENAI_MODEL',openai_oauth:'DECISION_OPENAI_OAUTH_MODEL',openai_jsonchat:'DECISION_OPENAI_OAUTH_MODEL',google_agy:'DECISION_GOOGLE_AGY_MODEL',google_chat:'DECISION_GOOGLE_MODEL',freeai_chat:'DECISION_FREEAI_MODEL'}[decision];
   // auto方式はToolsで方式とそのモデルを解決する。
   const decisionModel=decisionKey ? config[decisionKey] ?? geminiPurposeDefault(decisionKey) : 'auto';
   add('DECISION','DECISION','挨拶の丁寧さ',decision,text(decisionModel)||'auto');
@@ -153,7 +153,7 @@ function decisionFailureDetail(error) {
     ['OAuth Responses のストリームが完了前に切断されました','OpenAI OAuth Responses のストリームが完了前に切断されました。'],
   ];
   for(const [match,message] of known)if(detail.includes(match))return message;
-  if(/(?:openai_key_id|gemini_key_id|freeai_key_id)(?: \/ (?:gemini_key_id|freeai_key_id))? が未設定です/.test(detail))return 'AI判断のAPIキーが未設定です。';
+  if(/(?:openai_key_id|google_key_id|freeai_key_id)(?: \/ (?:google_key_id|freeai_key_id))? が未設定です/.test(detail))return 'AI判断のAPIキーが未設定です。';
   return '';
 }
 export async function callMcp(row, config, {signal,request=localRequest,manual}={}) {
@@ -243,8 +243,8 @@ export function createModelTrials({reader,statusFn=getToolsStatus,request=localR
     let name=provider==='auto'?text(s.config.PREDICTION_AI_NAME)||'auto':provider;
     if(name==='auto')name=PREDICTION_AUTO_PROVIDERS.find(candidate=>{
       const ids=Object.keys(s.predictionCatalog[candidate]?.models||{}).filter(id=>label(id)&&!['auto','same'].includes(id));
-      if(candidate!=='gemini_agy')return ids.length>0;
-      const configured=model==='auto'?text(s.config.PREDICTION_GEMINI_AGY_MODEL)||geminiPurposeDefault('PREDICTION_GEMINI_AGY_MODEL'):model;
+      if(candidate!=='google_agy')return ids.length>0;
+      const configured=model==='auto'?text(s.config.PREDICTION_GOOGLE_AGY_MODEL)||geminiPurposeDefault('PREDICTION_GOOGLE_AGY_MODEL'):model;
       return s.installed.agy_cli===true&&ids.length>0&&(configured==='auto'||ids.includes(configured));
     });
     let selected=model==='auto'?text(s.config[PREDICTION_MODEL_KEYS[name]])||geminiPurposeDefault(PREDICTION_MODEL_KEYS[name]):model;
@@ -267,29 +267,29 @@ export function createModelTrials({reader,statusFn=getToolsStatus,request=localR
     invalidateChat(){clearChat();},
     async catalogs(){
       clearChat();const s=await snapshot(),families={};
-      const agyInfo=s.installed.agy_cli===true ? await readCatalog('gemini_agy_models') : {};
-      const showAgy=agyInfo.プロバイダ==='gemini_agy'&&['OK','未取得'].includes(agyInfo.状態)
+      const agyInfo=s.installed.agy_cli===true ? await readCatalog('google_agy_models') : {};
+      const showAgy=agyInfo.プロバイダ==='google_agy'&&['OK','未取得'].includes(agyInfo.状態)
         && agyInfo.models && typeof agyInfo.models==='object' && !Array.isArray(agyInfo.models);
-      const chatTrio=['gemini_agy','gemini_chat','freeai_chat'];
+      const chatTrio=['google_agy','google_chat','freeai_chat'];
       for(const [family,file] of Object.entries({CHAT:'chat_models',LIVE:'live_models',PREDICTION:'prediction_models',DECISION:'decisions_models',CODE:'code_models'})){
         let source={},state='読込済み';try{source=await catalogReader(file);if(!source||typeof source!=='object'||Array.isArray(source))throw Error();}catch{state='未取得';}
         const providers=[];
         for(const [provider,info] of Object.entries(source)){
-          if(!supported(family,provider)||['auto','same'].includes(provider)||(family==='CHAT'&&provider==='gemini_agy'&&!showAgy))continue;
+          if(!supported(family,provider)||['auto','same'].includes(provider)||(family==='CHAT'&&provider==='google_agy'&&!showAgy))continue;
           const models=Object.entries(info?.models||{}).filter(([id,title])=>label(id)&&typeof title==='string'&&redact(id,s.config)===id).map(([id,title])=>({id,名前:redact(title,s.config),保存値:false}));
           if(models.length)providers.push({id:provider,モデル:models});
         }
         for(const row of s.rows.filter(row=>row.区分===family)){
-          if((family==='CHAT'&&row.プロバイダ==='gemini_agy'&&!providers.some(p=>p.id==='gemini_agy'))||!supported(family,row.プロバイダ)||(family!=='CODE'&&['auto','same'].includes(row.プロバイダ))||!row.モデル)continue;
+          if((family==='CHAT'&&row.プロバイダ==='google_agy'&&!providers.some(p=>p.id==='google_agy'))||!supported(family,row.プロバイダ)||(family!=='CODE'&&['auto','same'].includes(row.プロバイダ))||!row.モデル)continue;
           let provider=providers.find(p=>p.id===row.プロバイダ);if(!provider){provider={id:row.プロバイダ,モデル:[]};providers.push(provider);}
           if(!provider.モデル.some(m=>m.id===row.モデル))provider.モデル.push({id:row.モデル,名前:row.モデル+'（設定保持値・一覧外）',保存値:true});
         }
         if(family==='PREDICTION')providers.unshift({id:'auto',モデル:[{id:'auto',名前:'auto（自動判定）',保存値:false}]});
-        if(family==='DECISION')for(const id of ['auto','openai_oauth','freeai_chat','openai_decisions','gemini_chat'])if(!providers.some(p=>p.id===id))providers.push({id,モデル:[]});
+        if(family==='DECISION')for(const id of ['auto','openai_oauth','freeai_chat','openai_decisions','google_chat'])if(!providers.some(p=>p.id===id))providers.push({id,モデル:[]});
         if(family==='CODE'&&!providers.some(p=>p.id==='auto'))providers.unshift({id:'auto',モデル:[]});
         for(const provider of providers){
           const prefix=family==='CHAT'?CHAT[provider.id]:family==='LIVE'?LIVE[provider.id]:null;
-          const configKey=prefix?`${family}_${prefix}_MODEL`:family==='PREDICTION'?PREDICTION_MODEL_KEYS[provider.id]:family==='DECISION'?{openai_oauth:'DECISION_OPENAI_OAUTH_MODEL',openai_jsonchat:'DECISION_OPENAI_OAUTH_MODEL',openai_decisions:'DECISION_OPENAI_MODEL',freeai_chat:'DECISION_FREEAI_MODEL',gemini_chat:'DECISION_GEMINI_MODEL'}[provider.id]:family==='CODE'&&!['auto','same'].includes(provider.id)?`CODE_${provider.id.toUpperCase()}_MODEL`:null;
+          const configKey=prefix?`${family}_${prefix}_MODEL`:family==='PREDICTION'?PREDICTION_MODEL_KEYS[provider.id]:family==='DECISION'?{openai_oauth:'DECISION_OPENAI_OAUTH_MODEL',openai_jsonchat:'DECISION_OPENAI_OAUTH_MODEL',openai_decisions:'DECISION_OPENAI_MODEL',freeai_chat:'DECISION_FREEAI_MODEL',google_chat:'DECISION_GOOGLE_MODEL'}[provider.id]:family==='CODE'&&!['auto','same'].includes(provider.id)?`CODE_${provider.id.toUpperCase()}_MODEL`:null;
           const rowModel=s.rows.find(row=>row.区分===family&&row.プロバイダ===provider.id)?.モデル;
           const saved=label(configKey?s.config[configKey]??(family==='CODE'?rowModel:''):rowModel);
           if(saved&&redact(saved,s.config)===saved){provider.現在モデル=saved;if(!provider.モデル.some(m=>m.id===saved))provider.モデル.push({id:saved,名前:saved+'（保持値・Diag一覧外／未確認）',保存値:true});}

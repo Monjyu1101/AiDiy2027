@@ -57,7 +57,7 @@ def load_picker(directory):
     exec(compile(ast.fix_missing_locations(module), str(ROOT / "cli_main.py"), "exec"), ns)
     cls = ns["HermesCLI"]
     picker = cls()
-    picker._aidiy_config = {name: "fake-" + name for name in ["gemini_key_id", "freeai_key_id", "openrt_key_id", "openai_key_id", "claude_key_id"]}
+    picker._aidiy_config = {name: "fake-" + name for name in ["google_key_id", "freeai_key_id", "openrt_key_id", "openai_key_id", "claude_key_id"]}
     picker._aidiy_provider_slug = "freeai"
     picker.provider = picker.requested_provider = "custom"
     picker.api_key = picker._aidiy_config["freeai_key_id"]
@@ -234,7 +234,7 @@ class HermesModelCatalogTests(unittest.TestCase):
             self.assertEqual(entry["total_models"], 75)
 
     def test_slugs_read_the_chat_and_code_section_names_used_by_the_catalog_file(self):
-        pairs = {"gemini": "gemini_chat", "freeai": "freeai_chat", "claude-code": "claude_cli", "antigravity-cli": "antigravity_cli",
+        pairs = {"gemini": "google_chat", "freeai": "freeai_chat", "claude-code": "claude_cli", "antigravity-cli": "antigravity_cli",
                  "agy_cli": "agy_cli", "codex-cli": "codex_cli", "copilot-cli": "copilot_cli", "opencode": "opencode_cli", "grok-cli": "grok_cli", "muse-cli": "muse_cli",
                  "openrt_chat": "openrt_chat", "openrt_free": "openrt_free", "openai_chat": "openai_chat", "openai_oauth": "openai_oauth", "claude_chat": "claude_chat",
                  "grok_oauth": "grok_oauth"}
@@ -242,7 +242,7 @@ class HermesModelCatalogTests(unittest.TestCase):
             self.assertEqual(catalog.catalog_key(slug), key)
         # 別名は同じ区分へ。旧スラッグ名のキー（gemini / claude-code など）はファイルにあっても読まない。
         self.assertEqual(catalog.catalog_key("openrouter"), "openrt_chat")
-        self.assertEqual(catalog.catalog_key("gemini_chat"), "gemini_chat")
+        self.assertEqual(catalog.catalog_key("google_chat"), "google_chat")
         self.path.write_text(json.dumps({"claude-code": {"models": {"old": "Old"}}, "claude_cli": {"models": {"same": "same", "haiku": "Haiku"}}}), encoding="utf-8-sig")
         rows = self.ns["_aidiy_code_model_labels"]("claude-code")
         self.assertEqual(rows, [("Haiku", "haiku")])
@@ -424,7 +424,7 @@ class HermesModelCatalogTests(unittest.TestCase):
         self.assertEqual(calls[0]["provider"], "custom")
         self.assertEqual(calls[0]["aidiy_provider_slug"], "freeai")
         self.assertEqual(calls[0]["api_key"], "fake-freeai_key_id")
-        cfg = {"gemini_key_id": "fake-paid-key"}
+        cfg = {"google_key_id": "fake-paid-key"}
         self.ns["_AIDIY_KEY_JSON"].write_text(json.dumps(cfg), encoding="utf-8")
         code, calls = self.run_entry("freeai")
         self.assertEqual((code, calls), (2, []))
@@ -532,7 +532,7 @@ class HermesModelCatalogTests(unittest.TestCase):
         script = f'''import {{hermesModelsInfo}} from {json.dumps(module)};
 const models = {{'image-understanding':'Vision', 'image-output':'Not chat', 'gemini-3.8-flash':'Older', 'gemini-4-pro':'Newer'}};
 const metadata = [{{model_id:'image-understanding', モダリティ:'text+image->text'}}, {{model_id:'image-output', モダリティ:'text->image'}}];
-console.log(JSON.stringify(hermesModelsInfo({{chatModels:{{gemini_chat:{{models}}}}, providerInfos:[{{プロバイダ:'gemini', chat:{{モデル:metadata}}}}]}})));'''
+console.log(JSON.stringify(hermesModelsInfo({{chatModels:{{google_chat:{{models}}}}, providerInfos:[{{プロバイダ:'gemini', chat:{{モデル:metadata}}}}]}})));'''
         result = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, encoding="utf-8", check=True)
         self.path.write_text(result.stdout, encoding="utf-8")
         rows = self.picker._get_aidiy_provider_entry("gemini", True)["models"]

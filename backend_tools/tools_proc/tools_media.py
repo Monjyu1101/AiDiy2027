@@ -174,7 +174,7 @@ def register_image_gen_tools(mcp_ig, ig):
         Args:
             prompt: 生成プロンプト（例: "かわいい猫の画像"）
             provider: "auto"=AiDiy_tools.json（初期値codex→antigravity→openai→freeai→gemini） /
-                      "gemini"（gemini_key_id が必要） /
+                      "google"（google_key_id が必要） /
                       "freeai"（freeai_key_id が必要） / "openai" / "codex" / "antigravity" /
                       "grok"=grok→codex→antigravity→openai→freeai→gemini
             model:
@@ -252,7 +252,7 @@ def register_movie_gen_tools(mcp_mg, mg):
 
         Args:
             prompt: 生成プロンプト（英語推奨。例: "A cat walking in a sunny park"）
-            provider: "auto"=AiDiy_tools.json（初期値freeai） / "gemini"（gemini_key_id が必要） / "freeai"（freeai_key_id が必要）
+            provider: "auto"=AiDiy_tools.json（初期値freeai） / "google"（google_key_id が必要） / "freeai"（freeai_key_id が必要）
             model:
               "auto"=AiDiy_tools.json（初期値veo-3.1-generate-preview） /
               "veo-3.1-generate-preview"（最新） /
@@ -361,7 +361,7 @@ def register_tts_tools(mcp_ts, tts):
             language: 言語コード（デフォルト "ja"）。Edge の female/male 自動解決は
                       en / fr / de / es / pt / it / ru / nl / zh / ko / ar / ja に対応
             provider: "auto"=AiDiy_tools.json（初期値 edge、別プロバイダへは切り替えない） /
-                      "edge"（無料） / "gemini"（GEMINI_API_KEY） /
+                      "edge"（無料） / "google"（GEMINI_API_KEY） /
                       "freeai"（FREEAI_API_KEY） / "openai"（OPENAI_API_KEY）
             model: "auto"（自動選択、デフォルト）
             voice: "auto"（AiDiy_tools.json、初期値female）。"female" / "male" の指定も可。
@@ -436,7 +436,7 @@ def create_router(ig, mg, stt, tts) -> APIRouter:
                     "description": "プロンプトから画像を生成して base64 PNG で返す。auto/codex/antigravity/grok は backend_server/temp/output/yyyymmdd.hhmmss.png を必ず残し、save_path 指定時は同じ PNG を追加コピーする。",
                     "parameters": {
                         "prompt": {"type": "string", "required": True, "description": "生成プロンプト（例: 'かわいい猫の画像'）"},
-                        "provider": {"type": "string", "required": False, "default": "auto", "values": ["auto", "openai", "gemini", "freeai", "codex", "antigravity", "grok"], "description": "画像生成プロバイダ。auto=AiDiy_tools.json（初期値codex→antigravity→openai→freeai→gemini）。codex=codex→antigravity→openai→freeai→gemini。openai=openai→freeai→gemini。freeai=freeai→gemini。gemini=gemini→openai。antigravity=antigravity→codex→freeai→gemini。grok=grok→codex→antigravity→openai→freeai→gemini"},
+                        "provider": {"type": "string", "required": False, "default": "auto", "values": ["auto", "openai", "google", "freeai", "codex", "antigravity", "grok"], "description": "画像生成プロバイダ。auto=AiDiy_tools.json（初期値codex→antigravity→openai→freeai→gemini）。codex=codex→antigravity→openai→freeai→gemini。openai=openai→freeai→gemini。freeai=freeai→gemini。gemini=gemini→openai。antigravity=antigravity→codex→freeai→gemini。grok=grok→codex→antigravity→openai→freeai→gemini"},
                         "model": {"type": "string", "required": False, "default": "auto", "description": "OpenAI: gpt-image-2.6-sunburst（既定・高精度） / gpt-image-2.6-flare（高速） / gpt-image-2 / dall-e-3。Gemini/FreeAI: gemini-nano-banana-3（既定・Google API有料枠のみ） / gemini-3.1-flash-lite-image / gemini-3-pro-image など。auto / codex / antigravity / grok では無視"},
                         "size": {"type": "string", "required": False, "default": "auto", "description": "解像度。例: '1024x1024' / '1920x1080' / '1080x1920'"},
                         "quality": {"type": "string", "required": False, "default": "auto", "description": "OpenAI only: low / medium / high / standard / hd"},
@@ -507,7 +507,7 @@ def create_router(ig, mg, stt, tts) -> APIRouter:
                     "description": "プロンプトから動画を生成して MP4 として保存する。ポーリング最大 10 分。base64 は返さず save_path を返す。",
                     "parameters": {
                         "prompt": {"type": "string", "required": True, "description": "生成プロンプト（英語推奨。例: 'A cat walking in a sunny park'）"},
-                        "provider": {"type": "string", "required": False, "default": "auto", "values": ["auto", "gemini", "freeai"], "description": "動画生成プロバイダ。auto=AiDiy_tools.json（初期値freeai）"},
+                        "provider": {"type": "string", "required": False, "default": "auto", "values": ["auto", "google", "freeai"], "description": "動画生成プロバイダ。auto=AiDiy_tools.json（初期値freeai）"},
                         "model": {"type": "string", "required": False, "default": "auto", "values": ["auto", "veo-3.1-generate-preview", "veo-2.0-generate-001", "veo-2.0-generate-exp"]},
                         "duration_seconds": {"type": "integer", "required": False, "default": 8, "description": "動画の長さ（4〜8秒）"},
                         "aspect_ratio": {"type": "string", "required": False, "default": "auto", "values": ["auto", "16:9", "9:16"], "description": "アスペクト比"},
@@ -617,7 +617,7 @@ def create_router(ig, mg, stt, tts) -> APIRouter:
                     "parameters": {
                         "speech_text": {"type": "string", "required": True, "description": "読み上げるテキスト。JSONの空文字列なら1秒の無音音声を生成"},
                         "language": {"type": "string", "required": False, "default": "ja", "description": "言語コード（Edge の female/male 自動解決: en / fr / de / es / pt / it / ru / nl / zh / ko / ar / ja）"},
-                        "provider": {"type": "string", "required": False, "default": "edge", "values": ["auto", "edge", "gemini", "freeai", "openai"], "description": "auto=AiDiy_tools.json。省略時edge（無料・高速）"},
+                        "provider": {"type": "string", "required": False, "default": "edge", "values": ["auto", "edge", "google", "freeai", "openai"], "description": "auto=AiDiy_tools.json。省略時edge（無料・高速）"},
                         "model": {"type": "string", "required": False, "default": "auto", "description": "モデル名。auto でプロバイダ既定値"},
                         "voice": {"type": "string", "required": False, "default": "female", "description": "auto（AiDiy_tools.json） / 'female' / 'male' またはプロバイダ固有音声名（例: ja-JP-NanamiNeural, Zephyr）"},
                         "ratio": {"type": "number|string", "required": False, "default": 0, "description": "話速倍率（0.5〜2.0）。None / 0 / 'auto' は provider ごとの既定値。edge/openai は 1.2、gemini/freeai は 1.1。1 は速度調整なし"},

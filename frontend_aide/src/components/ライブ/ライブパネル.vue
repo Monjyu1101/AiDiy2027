@@ -45,19 +45,19 @@ let cloud, audio, connection, heartbeat, generation = 0, micGeneration = 0, disp
 // 初期化済みソケットの切断はconnectのcatchより先に通知されるため、再接続中の保持方針を共有する。
 let preserveOnConnectionLost = false;
 const geminiLiveModel = 'gemini-3.8-live';
-const geminiLiveProvider = name => name === 'gemini_live' || name === 'freeai_live';
+const geminiLiveProvider = name => name === 'google_live' || name === 'freeai_live';
 // 旧既定値だけ更新し、別の手動選択・音声・明示した起動引数は保持する。
 function updateLegacyLiveDefaults(config) {
   const updated = { ...config };
   for (const [key, legacy] of [
-    ['LIVE_GEMINI_MODEL', 'gemini-2.5-flash-native-audio-preview-12-2025'],
+    ['LIVE_GOOGLE_MODEL', 'gemini-2.5-flash-native-audio-preview-12-2025'],
     ['LIVE_FREEAI_MODEL', 'gemini-2.5-flash-native-audio-preview-09-2025'],
   ]) {
     if (updated[key] === legacy || updated[key] === 'models/' + legacy) updated[key] = geminiLiveModel;
   }
   return updated;
 }
-const keys = (name = provider.value) => { const vendor = name === 'openai_live' ? 'OPENAI' : name === 'freeai_live' ? 'FREEAI' : 'GEMINI'; return { model: `LIVE_${vendor}_MODEL`, voice: `LIVE_${vendor}_VOICE` }; };
+const keys = (name = provider.value) => { const vendor = name === 'openai_live' ? 'OPENAI' : name === 'freeai_live' ? 'FREEAI' : 'GOOGLE'; return { model: `LIVE_${vendor}_MODEL`, voice: `LIVE_${vendor}_VOICE` }; };
 const modelLabel = computed(() => [settings.value.LIVE_AI_NAME, settings.value[keys(settings.value.LIVE_AI_NAME).model]].filter(Boolean).join(' - ') || 'AiDiy のライブ会話');
 const folderMissing = computed(() => environment.host && !project.value?.パス);
 const blocked = computed(() => folderMissing.value || busy.value || modelSaving.value);

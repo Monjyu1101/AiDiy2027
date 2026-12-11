@@ -53,7 +53,7 @@ aidiy_live --provider freeai --model gemini-3.8-live
 aidiy_live --provider openai --model gpt-realtime-2.1-mini --browser
 ```
 
-Provider は `freeai` / `gemini` / `openai`（内部名の `freeai_live` / `gemini_live` / `openai_live` も可）を指定します。モデル指定時は Provider も指定してください。Provider だけ指定した場合は、保存済み選択と同じ Provider ならそのモデル・音声を復元し、異なる場合はその Provider のバックエンド既定設定を使います。引数なしの `aidiy_live` は最後の手動選択（未保存ならバックエンドの既定設定）で起動します。Providerだけの指定と引数なしの起動は画面から接続し、保存済みモデルがあるだけでは自動接続しません。`--project "C:\work\project"` で作業フォルダも指定できます。共通の `frontend_aide/launch.mjs` から `server.mjs` を経由し、Liveの中継へ初期モデル設定を渡します。共通設定ファイルは変更しません。
+Provider は `freeai` / `gemini` / `openai`（内部名の `freeai_live` / `google_live` / `openai_live` も可）を指定します。モデル指定時は Provider も指定してください。Provider だけ指定した場合は、保存済み選択と同じ Provider ならそのモデル・音声を復元し、異なる場合はその Provider のバックエンド既定設定を使います。引数なしの `aidiy_live` は最後の手動選択（未保存ならバックエンドの既定設定）で起動します。Providerだけの指定と引数なしの起動は画面から接続し、保存済みモデルがあるだけでは自動接続しません。`--project "C:\work\project"` で作業フォルダも指定できます。共通の `frontend_aide/launch.mjs` から `server.mjs` を経由し、Liveの中継へ初期モデル設定を渡します。共通設定ファイルは変更しません。
 
 ```powershell
 .\frontend_aide/host\aidiy_live.cmd

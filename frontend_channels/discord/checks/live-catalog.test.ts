@@ -46,7 +46,7 @@ test('診断のLive候補を優先し、共通初期値だけを補正する。�
     const catalog=ライブ候補読込(config);
     assert.deepEqual(Object.keys(catalog.models),['freeai_live','openai_live']);
     assert.deepEqual(Object.keys(catalog.voices),['freeai_live','openai_live']);
-    assert.equal(catalog.voices.gemini_live,undefined);
+    assert.equal(catalog.voices.google_live,undefined);
     const settings={LIVE_AI_NAME:'removed',LIVE_FREEAI_MODEL:'removed',LIVE_FREEAI_VOICE:'Zephyr'};
     assert.equal(ライブ初期値(settings,catalog).LIVE_FREEAI_MODEL,'gemini-3.8-live');
     assert.equal(ライブ初期値(settings,catalog).LIVE_AI_NAME,'freeai_live');

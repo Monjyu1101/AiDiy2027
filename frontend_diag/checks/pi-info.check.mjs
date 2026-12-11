@@ -26,7 +26,7 @@ async function fixture(run) {
 }
 
 test('Pi list includes the same external CLI sections as Hermes (same keys, order and labels)', () => {
-  const chat = Object.fromEntries(['gemini_chat', 'freeai_chat', 'openrt_chat', 'openrt_free', 'openai_chat', 'ollama_chat', 'local_chat'].map(key => [key, section([`${key}-model`])]));
+  const chat = Object.fromEntries(['google_chat', 'freeai_chat', 'openrt_chat', 'openrt_free', 'openai_chat', 'ollama_chat', 'local_chat'].map(key => [key, section([`${key}-model`])]));
   const code = Object.fromEntries(HERMES_CODE_PROVIDERS.map(key => [key, section([`${key}-model`])]));
   code.aidiy_hermes = section(['openai_oauth/gpt-6-luna']);
   const claude = {プロバイダ:'claude', 状態:'OK', chat:{モデル:[{model_id:'claude-sonnet-5-5', 作成日:'2026/10/15', モダリティ:'text->text'}]}};
@@ -34,7 +34,7 @@ test('Pi list includes the same external CLI sections as Hermes (same keys, orde
   const hermes = hermesModelsInfo(input);
   const pi = piModelsInfo(input);
   assert.deepEqual(Object.keys(pi), Object.keys(hermes));
-  assert.deepEqual(Object.keys(pi), ['gemini_chat', 'freeai_chat', 'openrt_chat', 'openrt_free', 'openai_chat', 'openai_oauth', 'claude_chat', 'ollama_chat', 'local_chat', ...HERMES_CODE_PROVIDERS]);
+  assert.deepEqual(Object.keys(pi), ['google_chat', 'freeai_chat', 'openrt_chat', 'openrt_free', 'openai_chat', 'openai_oauth', 'claude_chat', 'ollama_chat', 'local_chat', ...HERMES_CODE_PROVIDERS]);
   for (const key of Object.keys(pi)) for (const [id,row] of Object.entries(hermes[key].models)) {
     assert.equal(pi[key].models[id], row.label ?? row, key);
     if (typeof row === 'object') assert.deepEqual(pi[key].model_info[id], row);
@@ -49,8 +49,8 @@ test('Pi list includes the same external CLI sections as Hermes (same keys, orde
 });
 
 test('shared writer saves aidiy_pi_models_info.json once and adds aidiy_pi to Code only when Pi is set up', async () => fixture(async (directory, load) => {
-  const providers = ['gemini', 'openai', 'openai_oauth'].map(provider);
-  const results = {gemini:success(['gemini-3-pro']), openai:success(['gpt-6.2-sol']), openai_oauth:success(['gpt-6-luna', 'gpt-6-luna-900k'])};
+  const providers = ['google', 'openai', 'openai_oauth'].map(provider);
+  const results = {google:success(['gemini-3-pro']), openai:success(['gpt-6.2-sol']), openai_oauth:success(['gpt-6-luna', 'gpt-6-luna-900k'])};
   const write = installedClis => writeModelsInfo(providers, results, {...options, directory, installedClis});
 
   const saved = await write({codex_cli:true, [PI_CODE_PROVIDER]:true});
@@ -76,7 +76,7 @@ test('shared writer saves aidiy_pi_models_info.json once and adds aidiy_pi to Co
   assert.equal((await load('code'))[PI_CODE_PROVIDER], undefined);
 
   // OAuth 候補が無くても、setup 済みなら試行できるよう仮候補 auto を置く。
-  await writeModelsInfo([provider('gemini')], {gemini:success(['gemini-3-pro'])}, {...options, directory: path.join(directory, 'empty'), installedClis:{[PI_CODE_PROVIDER]:true}});
+  await writeModelsInfo([provider('google')], {google:success(['gemini-3-pro'])}, {...options, directory: path.join(directory, 'empty'), installedClis:{[PI_CODE_PROVIDER]:true}});
   const empty = JSON.parse(await readFile(path.join(directory, 'empty', 'code_models_info.json'), 'utf8'));
   assert.deepEqual(empty[PI_CODE_PROVIDER], {models:{...PI_PROVISIONAL_MODELS}});
 }));

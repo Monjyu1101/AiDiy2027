@@ -49,7 +49,7 @@ class StatusModelTests(unittest.TestCase):
         agent._fallback_activated = False
         self.assertEqual(footer._get_status_model_label(agent, 'claude-sonnet-5.5'), 'copilot_cli/claude-sonnet-5.5')
         footer._current_aidiy_provider_slug = lambda: 'gemini'
-        self.assertEqual(footer._get_status_model_label(None, 'gemini-test'), 'gemini_chat/gemini-test')
+        self.assertEqual(footer._get_status_model_label(None, 'gemini-test'), 'google_chat/gemini-test')
 
     def test_terminal_widths(self):
         for width in (20, 40, 51, 52, 75, 76, 100, 160):

@@ -12,10 +12,10 @@ const reader=value=>async filename=>{assert.match(String(filename),/[\\/]_config
 const forbidden=()=>assert.fail('Unexpected configuration read or network call');
 
 test('Node status uses only bounded config reader and never contacts a provider',async()=>{
- const response=await runModels('status',undefined,{reader:reader({openai_key_id:'fixture-secret',gemini_key_id:' < placeholder > ',ollama_key_id:'ollama'}),fetch:forbidden});
+ const response=await runModels('status',undefined,{reader:reader({openai_key_id:'fixture-secret',google_key_id:' < placeholder > ',ollama_key_id:'ollama'}),fetch:forbidden});
  assert.equal(response.data.設定状態,'読込済み');
  const rows=Object.fromEntries(response.data.項目.map(row=>[row.id,row]));
- assert.equal(rows.openai.設定済み,true);assert.equal(rows.gemini.設定済み,false);assert.equal(rows.ollama.設定済み,null);assert.equal(rows.ollama.ローカル,true);assert.equal(rows.ollama.キー不要,true);assert.equal(rows.ollama.テスト可能,true);assert.equal(rows.openrt_chat.キー不要,false);
+ assert.equal(rows.openai.設定済み,true);assert.equal(rows.google.設定済み,false);assert.equal(rows.ollama.設定済み,null);assert.equal(rows.ollama.ローカル,true);assert.equal(rows.ollama.キー不要,true);assert.equal(rows.ollama.テスト可能,true);assert.equal(rows.openrt_chat.キー不要,false);
  assert.ok(!JSON.stringify(response).includes('fixture-secret'));
 });
 test('unknown and unsupported IDs never read config or fetch',async()=>{
@@ -82,7 +82,7 @@ test('deadline aborts provider operation and returns a safe error',async()=>{
 test('isolated runners bound concurrency and shutdown cancels every operation',async()=>{
  const {createModelRunner}=await import('../diag/モデル情報/key_status.mjs');const runner=createModelRunner();let started=0;const signals=[];
  const options={reader:reader({openai_key_id:'fixture-secret'}),fetch:async(_p,_h,_t,signal)=>{started++;signals.push(signal);return new Promise(()=>{});}};
- const first=runner.run('test','openai',options),second=runner.run('test','gemini',{...options,reader:reader({gemini_key_id:'fixture-secret'})});
+ const first=runner.run('test','openai',options),second=runner.run('test','google',{...options,reader:reader({google_key_id:'fixture-secret'})});
  while(started<2)await new Promise(resolve=>setImmediate(resolve));
  const queued=runner.run('status',undefined,{reader:forbidden});
  runner.cancel();assert.equal((await queued).error,'stopped');assert.equal((await first).error,'stopped');assert.equal((await second).error,'stopped');assert.ok(signals.every(signal=>signal.aborted));

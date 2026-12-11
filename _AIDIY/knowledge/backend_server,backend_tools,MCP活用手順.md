@@ -179,7 +179,7 @@ Tools（8095）の標準起動は `127.0.0.1` のみに待ち受けます。ル�
 
 `Function call is missing a thought_signature in functionCall parts` は MCP 個別ツールの失敗ではなく、Gemini のツール呼び出し履歴を次ターンへ戻す際の署名欠落を示す。
 
-- 実装確認先は `backend_server/AIコア/AIチャット_gemini.py` の `_function_call_part_to_tool_call()` と `_messages_to_gemini_contents()`。
+- 実装確認先は `backend_server/AIコア/AIチャット_google.py` の `_function_call_part_to_tool_call()` と `_messages_to_gemini_contents()`。
 - Gemini 応答の `Part.thought_signature` は opaque な `bytes` のため、OpenAI 互換 `tool_calls` へ移すときは Base64 文字列として保持する。
 - MCP 実行後に Gemini の `functionCall` Part を再構築するとき、Base64 を `bytes` に戻して同じ Part の `thought_signature` へ設定する。
 - `use_tools=False` で回避するのは切り分け用途に限る。恒久対処は署名を改変せず履歴へ保持すること。

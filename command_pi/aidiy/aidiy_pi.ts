@@ -49,7 +49,7 @@ export function initialModel({ restore = true } = {}): string | undefined {
 	const [provider, model] = AIDIY_INITIAL_MODEL.split("/");
 	if (provider && model && usable(provider, models)) return AIDIY_INITIAL_MODEL;
 	// 別 PC の初回起動や OAuth 未ログインでは、Hermes と同じく FreeAI へ退避する。
-	for (const fallback of ["freeai_chat", "gemini_chat", "openrt_free"]) {
+	for (const fallback of ["freeai_chat", "google_chat", "openrt_free"]) {
 		const first = Object.keys(models[fallback] ?? {})[0];
 		if (first && usable(fallback, models)) return `${fallback}/${first}`;
 	}
