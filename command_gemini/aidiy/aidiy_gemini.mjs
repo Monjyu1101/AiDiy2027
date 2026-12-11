@@ -30,11 +30,12 @@ if (headless) {
     console.error('aidiy_gemini: 不正なモデル指定です。');
     process.exit(2);
   }
-  // 本文は stdin 経由。CLI の既定承認を強めず、アカウント選択のためブラウザを勝手に開かない。
+  // 本文は stdin 経由。読み取り専用を別扱いにし、ブラウザを勝手に開かない。
   env.NO_BROWSER = 'true';
   if (readonly) env.AIDIY_GEMINI_READ_ONLY = '1';
   if (navi) env.AIDIY_GEMINI_NAVI = '1';
-  args = ['--output-format', offline ? 'stream-json' : 'text', '--approval-mode', 'default', ...session,
+  args = ['--output-format', offline ? 'stream-json' : 'text',
+    ...(readonly ? ['--approval-mode', 'default'] : []), ...session,
     ...(!requested.length || ['auto','same'].includes(requested[1]) ? [] : requested)];
 }
 const oauthCatalog = args.length === 1 && args[0] === '--list-oauth-models';

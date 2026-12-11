@@ -12,6 +12,17 @@ import {
 } from '@google/gemini-cli-core';
 import { loadEnvironment, loadSettings } from './settings.js';
 
+const aidiyOAuthClientConfigured = () =>
+  Boolean(
+    process.env['AIDIY_GOOGLE_OAUTH_CLIENT_ID']?.trim() &&
+      process.env['AIDIY_GOOGLE_OAUTH_CLIENT_SECRET']?.trim(),
+  );
+
+const aidiyOAuthNotConfigured =
+  'Google ログインは対象アカウントと許可済み OAuth アプリの設定が必要です。' +
+  '個人向け Google ログインは終了しています。API キーを使う場合は、' +
+  'aidiy_gemini --model google_chat/<モデルID> または freeai_chat/<モデルID> で起動してください。';
+
 export async function validateAuthMethod(
   authMethod: string,
 ): Promise<string | null> {
@@ -23,6 +34,9 @@ export async function validateAuthMethod(
         : AuthType.USE_GEMINI;
     if (authMethod !== expected)
       return '認証経路を切り替える場合は aidiy_gemini --model <プロバイダ>/<モデルID> で起動してください。';
+    if (provider === 'google_oauth' && !aidiyOAuthClientConfigured()) {
+      return aidiyOAuthNotConfigured;
+    }
     if (provider !== 'google_oauth') {
       try {
         aidiyGoogleApiKey(provider);
@@ -31,6 +45,13 @@ export async function validateAuthMethod(
       }
     }
     return null;
+  }
+  if (
+    process.env['AIDIY_GEMINI_ROOT'] &&
+    authMethod === AuthType.LOGIN_WITH_GOOGLE &&
+    !aidiyOAuthClientConfigured()
+  ) {
+    return aidiyOAuthNotConfigured;
   }
   loadEnvironment(loadSettings().merged, process.cwd());
   if (

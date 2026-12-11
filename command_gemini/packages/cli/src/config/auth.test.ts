@@ -37,6 +37,19 @@ describe('validateAuthMethod', () => {
     vi.unstubAllEnvs();
   });
 
+  it.each([undefined, 'google_oauth'])(
+    'explains missing AiDiy OAuth configuration for %s',
+    async (provider) => {
+      vi.stubEnv('AIDIY_GEMINI_ROOT', '/fixture');
+      vi.stubEnv('AIDIY_GEMINI_PROVIDER', provider);
+      vi.stubEnv('AIDIY_GOOGLE_OAUTH_CLIENT_ID', undefined);
+      vi.stubEnv('AIDIY_GOOGLE_OAUTH_CLIENT_SECRET', undefined);
+      await expect(
+        validateAuthMethod(AuthType.LOGIN_WITH_GOOGLE),
+      ).resolves.toContain('個人向け Google ログインは終了');
+    },
+  );
+
   it.each([
     {
       description: 'should return null for LOGIN_WITH_GOOGLE',

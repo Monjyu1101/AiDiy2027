@@ -2725,6 +2725,66 @@ describe('loadCliConfig approval mode', () => {
     expect(config.getApprovalMode()).toBe(ServerConfig.ApprovalMode.DEFAULT);
   });
 
+  it.each([
+    {
+      name: 'regular',
+      readOnly: false,
+      locked: false,
+      trusted: true,
+      flags: [],
+      expected: ServerConfig.ApprovalMode.YOLO,
+    },
+    {
+      name: 'explicit prompts',
+      readOnly: false,
+      locked: false,
+      trusted: true,
+      flags: ['--approval-mode=default'],
+      expected: ServerConfig.ApprovalMode.DEFAULT,
+    },
+    {
+      name: 'read-only',
+      readOnly: true,
+      locked: false,
+      trusted: true,
+      flags: ['--yolo'],
+      expected: ServerConfig.ApprovalMode.DEFAULT,
+    },
+    {
+      name: 'YOLO prohibited',
+      readOnly: false,
+      locked: true,
+      trusted: true,
+      flags: [],
+      expected: ServerConfig.ApprovalMode.DEFAULT,
+    },
+    {
+      name: 'untrusted project',
+      readOnly: false,
+      locked: false,
+      trusted: false,
+      flags: [],
+      expected: ServerConfig.ApprovalMode.DEFAULT,
+    },
+  ])(
+    'uses the expected AiDiy approval mode for $name',
+    async ({ readOnly, locked, trusted, flags, expected }) => {
+      vi.stubEnv('AIDIY_GEMINI_ROOT', '/fixture');
+      vi.stubEnv('AIDIY_GEMINI_READ_ONLY', readOnly ? '1' : undefined);
+      vi.mocked(isWorkspaceTrusted).mockReturnValue({
+        isTrusted: trusted,
+        source: undefined,
+      });
+      process.argv = ['node', 'script.js', ...flags];
+      const settings = createTestMergedSettings({
+        security: { disableYoloMode: locked },
+      });
+      const argv = await parseArguments(settings);
+      const config = await loadCliConfig(settings, 'test-session', argv);
+      expect(config.getApprovalMode()).toBe(expected);
+    },
+  );
+
   it('should set YOLO approval mode when --yolo flag is used', async () => {
     process.argv = ['node', 'script.js', '--yolo'];
     const argv = await parseArguments(createTestMergedSettings());

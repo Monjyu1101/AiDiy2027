@@ -67,7 +67,7 @@ test('CLI許可リスト: 各 CLI の固定argv、モデル指定なし、通常
   const pi = CLI_LAUNCHERS.find(item => item.id === 'aidiy_pi');
   assert.ok(Object.isFrozen(pi) && Object.isFrozen(pi.args)); assert.deepEqual(pi.args, []);
   const gemini = CLI_LAUNCHERS.find(item => item.id === 'aidiy_gemini');
-  assert.deepEqual(gemini.args, []); assert.equal(gemini.autoApproveSupported, false);
+  assert.deepEqual(gemini.args, []); assert.equal(gemini.autoApproveSupported, true);
   const flags = ['--dangerously-skip-permissions', '--dangerously-bypass-approvals-and-sandbox', '--yolo', '--dangerously-skip-permissions', '--yolo', '--yolo', '--auto', '--yolo'];
   for (const [index, item] of CLI_LAUNCHERS.filter(item => !['aidiy_pi', 'aidiy_gemini', 'aidiy_codex'].includes(item.id)).entries()) {
     assert.ok(Object.isFrozen(item) && Object.isFrozen(item.args));

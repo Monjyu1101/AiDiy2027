@@ -7,3 +7,7 @@
 - Windows の日本語 IME は Gemini CLI の標準動作を利用し、Pi 専用の補正は流用しません。Pi の外部 CLI パススルーや Discord / Slack 用の選択肢を Gemini が備えているとは扱いません。
 
 実装箇所と試験は [AGENTS.md](../../command_gemini/AGENTS.md)、[再移植の進め方](../../command_gemini/再移植の進め方.md) を参照。
+
+通常起動では YOLO を使いますが、組織の禁止設定・フォルダの信頼制限は解除しません。個別確認は `--approval-mode=default`。Navi・入力予測は上記の制限を維持します。本家の更新通知・自動更新は使わず、AiDiy 同期後の Gemini セットアップで更新します。
+
+認証済みの `agy.exe` を使う場合は、チャットの `google_agy` またはコードの `agy_cli` を指定します。これは `agy.exe` を直接起動する方式で、Antigravity の認証を `aidiy_gemini` へ移す方式ではありません。API キー経路を明示したときは AiDiy の設定を読み、上流 CLI のキー入力画面には切り替えません。

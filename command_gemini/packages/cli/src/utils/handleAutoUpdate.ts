@@ -80,7 +80,7 @@ export function handleAutoUpdate(
     { name?: string; version?: string } | undefined
   > = getPackageJson,
 ) {
-  if (!info) {
+  if (process.env['AIDIY_GEMINI_ROOT'] || !info) {
     return;
   }
 

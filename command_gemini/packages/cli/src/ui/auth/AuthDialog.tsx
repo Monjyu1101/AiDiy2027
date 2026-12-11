@@ -45,7 +45,9 @@ export function AuthDialog({
   const [exiting, setExiting] = useState(false);
   let items = [
     {
-      label: 'Sign in with Google',
+      label: process.env['AIDIY_GEMINI_ROOT']
+        ? 'Sign in with Google (対象のアカウント・OAuth 設定が必要)'
+        : 'Sign in with Google',
       value: AuthType.LOGIN_WITH_GOOGLE,
       key: AuthType.LOGIN_WITH_GOOGLE,
     },

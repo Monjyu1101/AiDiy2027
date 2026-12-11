@@ -22,7 +22,8 @@ export const CLI_LAUNCHERS = Object.freeze([
   ['aidiy_hermes', 'AiDiy Hermes', '--yolo', 'YOLO'],
   // Pi は許可確認の仕組みを持たない（常に確認なし）。承認省略フラグは付けない。
   ['aidiy_pi', 'AiDiy Pi', null, 'YOLO（Pi標準）'],
-  ['aidiy_gemini', 'AiDiy Gemini', null, '通常承認', false],
+  // Gemini は CLI 内で YOLO を既定にし、組織ポリシーと信頼設定を守る。
+  ['aidiy_gemini', 'AiDiy Gemini', null, 'YOLO（Gemini標準）'],
   // command_codex をコンパイルした ~/.aidiy/bin/aidiy_codex。Codex CLI と同じ承認・sandbox省略フラグ。
   ['aidiy_codex', 'AiDiy Codex', '--dangerously-bypass-approvals-and-sandbox', '承認・sandbox省略'],
 ].map(([id, name, flag, mode, autoApproveSupported = true]) => Object.freeze({ id, name, args: Object.freeze(flag ? [flag] : []), mode, autoApproveSupported })));
@@ -172,7 +173,9 @@ export async function resolveCliLaunch(id, { autoApprove = false, env = process.
   }
   if (id === 'aidiy_gemini') {
     const invocation = await geminiInvocation();
-    return { ...definition, ...invocation, env: { ...env }, autoApprove: false };
+    return { ...definition, ...invocation, env: { ...env }, autoApprove,
+      args: [...invocation.args, ...(autoApprove ? [] : ['--approval-mode=default'])],
+      mode: autoApprove ? definition.mode : '通常承認' };
   }
   const get = key => envValue(env, key, platform);
   if (id === 'muse') {

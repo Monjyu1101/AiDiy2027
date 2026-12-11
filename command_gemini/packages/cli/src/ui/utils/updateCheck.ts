@@ -57,7 +57,10 @@ export async function checkForUpdates(
   settings: LoadedSettings,
 ): Promise<UpdateObject | null> {
   try {
-    if (!settings.merged.general.enableAutoUpdateNotification) {
+    if (
+      process.env['AIDIY_GEMINI_ROOT'] ||
+      !settings.merged.general.enableAutoUpdateNotification
+    ) {
       return null;
     }
     // Skip update check when running from source (development mode)

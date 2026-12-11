@@ -41,6 +41,7 @@ describe('useAuth', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
@@ -147,6 +148,24 @@ describe('useAuth', () => {
           }),
       );
     });
+
+    it.each(['google_chat', 'freeai_chat'])(
+      'checks the AiDiy key instead of opening the upstream keychain dialog for %s',
+      async (provider) => {
+        vi.stubEnv('AIDIY_GEMINI_ROOT', '/fixture');
+        vi.stubEnv('AIDIY_GEMINI_PROVIDER', provider);
+        mockValidateAuthMethod.mockResolvedValue(null);
+        const { result } = await renderHook(() =>
+          useAuthCommand(createSettings(AuthType.USE_GEMINI), mockConfig),
+        );
+        expect(mockLoadApiKey).not.toHaveBeenCalled();
+        expect(mockValidateAuthMethod).toHaveBeenCalledWith(AuthType.USE_GEMINI);
+        await act(async () => {
+          deferredRefreshAuth.resolve();
+        });
+        expect(result.current.authState).toBe(AuthState.Authenticated);
+      },
+    );
 
     it('should initialize with Unauthenticated state', async () => {
       const { result } = await renderHook(() =>

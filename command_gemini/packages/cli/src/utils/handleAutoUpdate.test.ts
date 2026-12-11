@@ -110,6 +110,14 @@ describe('handleAutoUpdate', () => {
     _setUpdateStateForTesting(false);
   });
 
+  it('does not notify or spawn an upstream updater in AiDiy', () => {
+    vi.stubEnv('AIDIY_GEMINI_ROOT', '/fixture');
+    handleAutoUpdate(mockUpdateInfo, mockSettings, '/root', false, mockSpawn);
+    expect(mockGetInstallationInfo).not.toHaveBeenCalled();
+    expect(updateEventEmitter.emit).not.toHaveBeenCalled();
+    expect(mockSpawn).not.toHaveBeenCalled();
+  });
+
   it('should do nothing if update info is null', () => {
     handleAutoUpdate(null, mockSettings, '/root', false, mockSpawn);
     expect(mockGetInstallationInfo).not.toHaveBeenCalled();

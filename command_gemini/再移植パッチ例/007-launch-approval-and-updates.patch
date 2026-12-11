@@ -1,0 +1,358 @@
+diff --git a/aidiy/aidiy_gemini.mjs b/aidiy/aidiy_gemini.mjs
+index b9e7c016..2607f266 100755
+--- a/aidiy/aidiy_gemini.mjs
++++ b/aidiy/aidiy_gemini.mjs
+@@ -30,11 +30,12 @@ if (headless) {
+     console.error('aidiy_gemini: 不正なモデル指定です。');
+     process.exit(2);
+   }
+-  // 本文は stdin 経由。CLI の既定承認を強めず、アカウント選択のためブラウザを勝手に開かない。
++  // 本文は stdin 経由。読み取り専用を別扱いにし、ブラウザを勝手に開かない。
+   env.NO_BROWSER = 'true';
+   if (readonly) env.AIDIY_GEMINI_READ_ONLY = '1';
+   if (navi) env.AIDIY_GEMINI_NAVI = '1';
+-  args = ['--output-format', offline ? 'stream-json' : 'text', '--approval-mode', 'default', ...session,
++  args = ['--output-format', offline ? 'stream-json' : 'text',
++    ...(readonly ? ['--approval-mode', 'default'] : []), ...session,
+     ...(!requested.length || ['auto','same'].includes(requested[1]) ? [] : requested)];
+ }
+ const oauthCatalog = args.length === 1 && args[0] === '--list-oauth-models';
+diff --git a/packages/cli/src/config/auth.test.ts b/packages/cli/src/config/auth.test.ts
+index 4fc49ac4..f24f2195 100644
+--- a/packages/cli/src/config/auth.test.ts
++++ b/packages/cli/src/config/auth.test.ts
+@@ -37,6 +37,19 @@ describe('validateAuthMethod', () => {
+     vi.unstubAllEnvs();
+   });
+
++  it.each([undefined, 'google_oauth'])(
++    'explains missing AiDiy OAuth configuration for %s',
++    async (provider) => {
++      vi.stubEnv('AIDIY_GEMINI_ROOT', '/fixture');
++      vi.stubEnv('AIDIY_GEMINI_PROVIDER', provider);
++      vi.stubEnv('AIDIY_GOOGLE_OAUTH_CLIENT_ID', undefined);
++      vi.stubEnv('AIDIY_GOOGLE_OAUTH_CLIENT_SECRET', undefined);
++      await expect(
++        validateAuthMethod(AuthType.LOGIN_WITH_GOOGLE),
++      ).resolves.toContain('個人向け Google ログインは終了');
++    },
++  );
++
+   it.each([
+     {
+       description: 'should return null for LOGIN_WITH_GOOGLE',
+diff --git a/packages/cli/src/config/auth.ts b/packages/cli/src/config/auth.ts
+index 6ac8bf0e..d004b97b 100644
+--- a/packages/cli/src/config/auth.ts
++++ b/packages/cli/src/config/auth.ts
+@@ -12,6 +12,17 @@ import {
+ } from '@google/gemini-cli-core';
+ import { loadEnvironment, loadSettings } from './settings.js';
+
++const aidiyOAuthClientConfigured = () =>
++  Boolean(
++    process.env['AIDIY_GOOGLE_OAUTH_CLIENT_ID']?.trim() &&
++      process.env['AIDIY_GOOGLE_OAUTH_CLIENT_SECRET']?.trim(),
++  );
++
++const aidiyOAuthNotConfigured =
++  'Google ログインは対象アカウントと許可済み OAuth アプリの設定が必要です。' +
++  '個人向け Google ログインは終了しています。API キーを使う場合は、' +
++  'aidiy_gemini --model google_chat/<モデルID> または freeai_chat/<モデルID> で起動してください。';
++
+ export async function validateAuthMethod(
+   authMethod: string,
+ ): Promise<string | null> {
+@@ -23,6 +34,9 @@ export async function validateAuthMethod(
+         : AuthType.USE_GEMINI;
+     if (authMethod !== expected)
+       return '認証経路を切り替える場合は aidiy_gemini --model <プロバイダ>/<モデルID> で起動してください。';
++    if (provider === 'google_oauth' && !aidiyOAuthClientConfigured()) {
++      return aidiyOAuthNotConfigured;
++    }
+     if (provider !== 'google_oauth') {
+       try {
+         aidiyGoogleApiKey(provider);
+@@ -32,6 +46,13 @@ export async function validateAuthMethod(
+     }
+     return null;
+   }
++  if (
++    process.env['AIDIY_GEMINI_ROOT'] &&
++    authMethod === AuthType.LOGIN_WITH_GOOGLE &&
++    !aidiyOAuthClientConfigured()
++  ) {
++    return aidiyOAuthNotConfigured;
++  }
+   loadEnvironment(loadSettings().merged, process.cwd());
+   if (
+     authMethod === AuthType.LOGIN_WITH_GOOGLE ||
+diff --git a/packages/cli/src/config/config.test.ts b/packages/cli/src/config/config.test.ts
+index 19ea5c6a..45bcb982 100644
+--- a/packages/cli/src/config/config.test.ts
++++ b/packages/cli/src/config/config.test.ts
+@@ -2725,6 +2725,66 @@ describe('loadCliConfig approval mode', () => {
+     expect(config.getApprovalMode()).toBe(ServerConfig.ApprovalMode.DEFAULT);
+   });
+
++  it.each([
++    {
++      name: 'regular',
++      readOnly: false,
++      locked: false,
++      trusted: true,
++      flags: [],
++      expected: ServerConfig.ApprovalMode.YOLO,
++    },
++    {
++      name: 'explicit prompts',
++      readOnly: false,
++      locked: false,
++      trusted: true,
++      flags: ['--approval-mode=default'],
++      expected: ServerConfig.ApprovalMode.DEFAULT,
++    },
++    {
++      name: 'read-only',
++      readOnly: true,
++      locked: false,
++      trusted: true,
++      flags: ['--yolo'],
++      expected: ServerConfig.ApprovalMode.DEFAULT,
++    },
++    {
++      name: 'YOLO prohibited',
++      readOnly: false,
++      locked: true,
++      trusted: true,
++      flags: [],
++      expected: ServerConfig.ApprovalMode.DEFAULT,
++    },
++    {
++      name: 'untrusted project',
++      readOnly: false,
++      locked: false,
++      trusted: false,
++      flags: [],
++      expected: ServerConfig.ApprovalMode.DEFAULT,
++    },
++  ])(
++    'uses the expected AiDiy approval mode for $name',
++    async ({ readOnly, locked, trusted, flags, expected }) => {
++      vi.stubEnv('AIDIY_GEMINI_ROOT', '/fixture');
++      vi.stubEnv('AIDIY_GEMINI_READ_ONLY', readOnly ? '1' : undefined);
++      vi.mocked(isWorkspaceTrusted).mockReturnValue({
++        isTrusted: trusted,
++        source: undefined,
++      });
++      process.argv = ['node', 'script.js', ...flags];
++      const settings = createTestMergedSettings({
++        security: { disableYoloMode: locked },
++      });
++      const argv = await parseArguments(settings);
++      const config = await loadCliConfig(settings, 'test-session', argv);
++      expect(config.getApprovalMode()).toBe(expected);
++    },
++  );
++
+   it('should set YOLO approval mode when --yolo flag is used', async () => {
+     process.argv = ['node', 'script.js', '--yolo'];
+     const argv = await parseArguments(createTestMergedSettings());
+diff --git a/packages/cli/src/config/config.ts b/packages/cli/src/config/config.ts
+index f5436605..c014cd1b 100755
+--- a/packages/cli/src/config/config.ts
++++ b/packages/cli/src/config/config.ts
+@@ -783,12 +783,18 @@ export async function loadCliConfig(
+
+   // Determine approval mode with backward compatibility
+   let approvalMode: ApprovalMode;
+-  const rawApprovalMode =
+-    argv.approvalMode ||
+-    (argv.yolo ? 'yolo' : undefined) ||
+-    ((settings.general?.defaultApprovalMode as string) !== 'yolo'
+-      ? settings.general?.defaultApprovalMode
+-      : undefined);
++  const aiDiyYoloDefault =
++    process.env['AIDIY_GEMINI_ROOT'] &&
++    !settings.security?.disableYoloMode &&
++    !settings.admin?.secureModeEnabled;
++  const rawApprovalMode = aidiyReadOnly
++    ? 'default'
++    : argv.approvalMode ||
++      (argv.yolo ? 'yolo' : undefined) ||
++      (aiDiyYoloDefault ? 'yolo' : undefined) ||
++      ((settings.general?.defaultApprovalMode as string) !== 'yolo'
++        ? settings.general?.defaultApprovalMode
++        : undefined);
+
+   if (rawApprovalMode) {
+     switch (rawApprovalMode) {
+diff --git a/packages/cli/src/ui/auth/AuthDialog.tsx b/packages/cli/src/ui/auth/AuthDialog.tsx
+index ecd26209..0a1fafe9 100644
+--- a/packages/cli/src/ui/auth/AuthDialog.tsx
++++ b/packages/cli/src/ui/auth/AuthDialog.tsx
+@@ -45,7 +45,9 @@ export function AuthDialog({
+   const [exiting, setExiting] = useState(false);
+   let items = [
+     {
+-      label: 'Sign in with Google',
++      label: process.env['AIDIY_GEMINI_ROOT']
++        ? 'Sign in with Google (対象のアカウント・OAuth 設定が必要)'
++        : 'Sign in with Google',
+       value: AuthType.LOGIN_WITH_GOOGLE,
+       key: AuthType.LOGIN_WITH_GOOGLE,
+     },
+diff --git a/packages/cli/src/ui/auth/useAuth.test.tsx b/packages/cli/src/ui/auth/useAuth.test.tsx
+index 563c6370..54be5f20 100644
+--- a/packages/cli/src/ui/auth/useAuth.test.tsx
++++ b/packages/cli/src/ui/auth/useAuth.test.tsx
+@@ -41,6 +41,7 @@ describe('useAuth', () => {
+   });
+
+   afterEach(() => {
++    vi.unstubAllEnvs();
+     vi.restoreAllMocks();
+   });
+
+@@ -148,6 +149,24 @@ describe('useAuth', () => {
+       );
+     });
+
++    it.each(['google_chat', 'freeai_chat'])(
++      'checks the AiDiy key instead of opening the upstream keychain dialog for %s',
++      async (provider) => {
++        vi.stubEnv('AIDIY_GEMINI_ROOT', '/fixture');
++        vi.stubEnv('AIDIY_GEMINI_PROVIDER', provider);
++        mockValidateAuthMethod.mockResolvedValue(null);
++        const { result } = await renderHook(() =>
++          useAuthCommand(createSettings(AuthType.USE_GEMINI), mockConfig),
++        );
++        expect(mockLoadApiKey).not.toHaveBeenCalled();
++        expect(mockValidateAuthMethod).toHaveBeenCalledWith(AuthType.USE_GEMINI);
++        await act(async () => {
++          deferredRefreshAuth.resolve();
++        });
++        expect(result.current.authState).toBe(AuthState.Authenticated);
++      },
++    );
++
+     it('should initialize with Unauthenticated state', async () => {
+       const { result } = await renderHook(() =>
+         useAuthCommand(createSettings(AuthType.LOGIN_WITH_GOOGLE), mockConfig),
+diff --git a/packages/cli/src/ui/auth/useAuth.ts b/packages/cli/src/ui/auth/useAuth.ts
+index 37e7631f..a29fe635 100644
+--- a/packages/cli/src/ui/auth/useAuth.ts
++++ b/packages/cli/src/ui/auth/useAuth.ts
+@@ -10,6 +10,7 @@ import {
+   AuthType,
+   type Config,
+   loadApiKey,
++  activeAiDiyGoogleProvider,
+   debugLogger,
+   isAccountSuspendedError,
+   ProjectIdRequiredError,
+@@ -31,8 +32,8 @@ export async function validateAuthMethodWithSettings(
+   if (settings.merged.security.auth.useExternal) {
+     return null;
+   }
+-  // If using Gemini API key, we don't validate it here as we might need to prompt for it.
+-  if (authType === AuthType.USE_GEMINI) {
++  // The upstream keychain prompt is not used by AiDiy’s explicit provider routes.
++  if (authType === AuthType.USE_GEMINI && !activeAiDiyGoogleProvider()) {
+     return null;
+   }
+   return validateAuthMethod(authType);
+@@ -105,7 +106,7 @@ export const useAuthCommand = (
+         return;
+       }
+
+-      if (authType === AuthType.USE_GEMINI) {
++      if (authType === AuthType.USE_GEMINI && !activeAiDiyGoogleProvider()) {
+         const key = await reloadApiKey(); // Use the unified function
+         if (!key) {
+           setAuthState(AuthState.AwaitingApiKeyInput);
+diff --git a/packages/cli/src/ui/utils/updateCheck.test.ts b/packages/cli/src/ui/utils/updateCheck.test.ts
+index 76c00143..d734ca1c 100644
+--- a/packages/cli/src/ui/utils/updateCheck.test.ts
++++ b/packages/cli/src/ui/utils/updateCheck.test.ts
+@@ -64,6 +64,17 @@ describe('checkForUpdates', () => {
+     vi.restoreAllMocks();
+   });
+
++  it('skips the upstream lookup when launched by AiDiy', async () => {
++    vi.stubEnv('AIDIY_GEMINI_ROOT', '/fixture');
++    try {
++      expect(await checkForUpdates(mockSettings)).toBeNull();
++      expect(getPackageJson).not.toHaveBeenCalled();
++      expect(latestVersion).not.toHaveBeenCalled();
++    } finally {
++      vi.unstubAllEnvs();
++    }
++  });
++
+   it('should return null if enableAutoUpdateNotification is false', async () => {
+     mockSettings.merged.general.enableAutoUpdateNotification = false;
+     const result = await checkForUpdates(mockSettings);
+diff --git a/packages/cli/src/ui/utils/updateCheck.ts b/packages/cli/src/ui/utils/updateCheck.ts
+index bac07be0..7215a1d1 100644
+--- a/packages/cli/src/ui/utils/updateCheck.ts
++++ b/packages/cli/src/ui/utils/updateCheck.ts
+@@ -57,7 +57,10 @@ export async function checkForUpdates(
+   settings: LoadedSettings,
+ ): Promise<UpdateObject | null> {
+   try {
+-    if (!settings.merged.general.enableAutoUpdateNotification) {
++    if (
++      process.env['AIDIY_GEMINI_ROOT'] ||
++      !settings.merged.general.enableAutoUpdateNotification
++    ) {
+       return null;
+     }
+     // Skip update check when running from source (development mode)
+diff --git a/packages/cli/src/utils/handleAutoUpdate.test.ts b/packages/cli/src/utils/handleAutoUpdate.test.ts
+index b000ef59..67386209 100644
+--- a/packages/cli/src/utils/handleAutoUpdate.test.ts
++++ b/packages/cli/src/utils/handleAutoUpdate.test.ts
+@@ -110,6 +110,14 @@ describe('handleAutoUpdate', () => {
+     _setUpdateStateForTesting(false);
+   });
+
++  it('does not notify or spawn an upstream updater in AiDiy', () => {
++    vi.stubEnv('AIDIY_GEMINI_ROOT', '/fixture');
++    handleAutoUpdate(mockUpdateInfo, mockSettings, '/root', false, mockSpawn);
++    expect(mockGetInstallationInfo).not.toHaveBeenCalled();
++    expect(updateEventEmitter.emit).not.toHaveBeenCalled();
++    expect(mockSpawn).not.toHaveBeenCalled();
++  });
++
+   it('should do nothing if update info is null', () => {
+     handleAutoUpdate(null, mockSettings, '/root', false, mockSpawn);
+     expect(mockGetInstallationInfo).not.toHaveBeenCalled();
+diff --git a/packages/cli/src/utils/handleAutoUpdate.ts b/packages/cli/src/utils/handleAutoUpdate.ts
+index f221c8ac..27f167d2 100644
+--- a/packages/cli/src/utils/handleAutoUpdate.ts
++++ b/packages/cli/src/utils/handleAutoUpdate.ts
+@@ -80,7 +80,7 @@ export function handleAutoUpdate(
+     { name?: string; version?: string } | undefined
+   > = getPackageJson,
+ ) {
+-  if (!info) {
++  if (process.env['AIDIY_GEMINI_ROOT'] || !info) {
+     return;
+   }
+
+diff --git a/packages/core/src/code_assist/oauth2.ts b/packages/core/src/code_assist/oauth2.ts
+index f21cea7d..0b6a48bb 100644
+--- a/packages/core/src/code_assist/oauth2.ts
++++ b/packages/core/src/code_assist/oauth2.ts
+@@ -135,7 +135,9 @@ async function initOauthClient(
+       throw new FatalAuthenticationError(
+         'Google OAuth client configuration is missing. Set ' +
+           'AIDIY_GOOGLE_OAUTH_CLIENT_ID and AIDIY_GOOGLE_OAUTH_CLIENT_SECRET ' +
+-          'for an authorized application before signing in.',
++          'for an authorized application before signing in.\n' +
++          'Gemini CLI の個人向け Google ログインは終了しています。' +
++          '個人契約で Google ログインを使う場合は Antigravity CLI を利用してください。',
+       );
+     }
+   }

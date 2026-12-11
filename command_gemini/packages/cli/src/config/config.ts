@@ -783,12 +783,18 @@ export async function loadCliConfig(
 
   // Determine approval mode with backward compatibility
   let approvalMode: ApprovalMode;
-  const rawApprovalMode =
-    argv.approvalMode ||
-    (argv.yolo ? 'yolo' : undefined) ||
-    ((settings.general?.defaultApprovalMode as string) !== 'yolo'
-      ? settings.general?.defaultApprovalMode
-      : undefined);
+  const aiDiyYoloDefault =
+    process.env['AIDIY_GEMINI_ROOT'] &&
+    !settings.security?.disableYoloMode &&
+    !settings.admin?.secureModeEnabled;
+  const rawApprovalMode = aidiyReadOnly
+    ? 'default'
+    : argv.approvalMode ||
+      (argv.yolo ? 'yolo' : undefined) ||
+      (aiDiyYoloDefault ? 'yolo' : undefined) ||
+      ((settings.general?.defaultApprovalMode as string) !== 'yolo'
+        ? settings.general?.defaultApprovalMode
+        : undefined);
 
   if (rawApprovalMode) {
     switch (rawApprovalMode) {

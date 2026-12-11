@@ -135,7 +135,9 @@ async function initOauthClient(
       throw new FatalAuthenticationError(
         'Google OAuth client configuration is missing. Set ' +
           'AIDIY_GOOGLE_OAUTH_CLIENT_ID and AIDIY_GOOGLE_OAUTH_CLIENT_SECRET ' +
-          'for an authorized application before signing in.',
+          'for an authorized application before signing in.\n' +
+          'Gemini CLI の個人向け Google ログインは終了しています。' +
+          '個人契約で Google ログインを使う場合は Antigravity CLI を利用してください。',
       );
     }
   }

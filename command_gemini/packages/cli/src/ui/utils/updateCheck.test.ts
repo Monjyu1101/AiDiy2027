@@ -64,6 +64,17 @@ describe('checkForUpdates', () => {
     vi.restoreAllMocks();
   });
 
+  it('skips the upstream lookup when launched by AiDiy', async () => {
+    vi.stubEnv('AIDIY_GEMINI_ROOT', '/fixture');
+    try {
+      expect(await checkForUpdates(mockSettings)).toBeNull();
+      expect(getPackageJson).not.toHaveBeenCalled();
+      expect(latestVersion).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('should return null if enableAutoUpdateNotification is false', async () => {
     mockSettings.merged.general.enableAutoUpdateNotification = false;
     const result = await checkForUpdates(mockSettings);

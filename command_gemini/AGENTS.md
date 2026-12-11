@@ -2,6 +2,8 @@
 
 AiDiy の表示版は `0.75.0+aidiy`。上流の nightly 版・コミットは [再移植ガイド](再移植の進め方.md#基準と対象) を参照。Google API に送る上流の版情報や npm の依存バージョンは表示変更の対象外。
 
+AiDiy 版は起動時に本家の更新を問い合わせず、通知も自動更新も行いません。更新するときは AiDiy の同期後に Gemini セットアップでバンドルを作り直します。
+
 本家 [Google Gemini CLI](https://github.com/google-gemini/gemini-cli) の
 `3b93d2adadb078e516eb71c51b97d5150ff05c15` を基にした AiDiy 版です。
 [LICENSE](./LICENSE) と上流の著作権表示は維持します。独立の `.git` は置きません。
@@ -13,7 +15,7 @@ Pi と同様、AiDiy ルートの `python _setup.py` で Gemini を選択、ま�
 `python command_gemini/_setup.py --auto` で単独導入できます。
 依存を固定版で同期してバンドルを作り、`aidiy_gemini` の起動確認後に登録します。
 ルートの `--build` でも再ビルド、`--launchers-only` は依存を変えずランチャーだけを修復します。
-Diag のランチャーでは Pi の次に表示し、選んだプロジェクトで通常承認の Term を起動します。
+Diag のランチャーでは Pi の次に表示し、選んだプロジェクトで確認後、Term を起動します。通常は YOLO ですが、組織ポリシーの禁止やフォルダの信頼設定を優先します。個別確認は `--approval-mode=default`、対話の読み取り専用は `--approval-mode=plan`。入力予測と Navi の専用モードは別で、YOLO を適用しません。
 
 解除はルートの `python _cleanup.py` で Gemini を選択するか、
 `python command_gemini/_cleanup.py` で実行します。依存物・ビルド成果物は残すこともできます。

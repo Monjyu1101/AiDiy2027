@@ -26,21 +26,23 @@ async function fixture(t,options={}){
  return {root,project,calls,resolved,manager};
 }
 test('CLI catalog is fixed; availability uses resolver only, no process execution',async t=>{
- const f=await fixture(t,{missing:'grok'}),result=await f.manager.catalog();assert.deepEqual(result.対象.map(x=>x.id),ids);assert.equal(result.対象.find(x=>x.id==='grok').利用可能,false);assert.equal(f.calls.length,0);assert.equal(f.resolved.length,ids.length);assert.ok(f.resolved.every(x=>x.value.autoApprove===(x.id!=='aidiy_gemini')));assert.doesNotMatch(JSON.stringify(result),/executable|private path/);
+ const f=await fixture(t,{missing:'grok'}),result=await f.manager.catalog();assert.deepEqual(result.対象.map(x=>x.id),ids);assert.equal(result.対象.find(x=>x.id==='grok').利用可能,false);assert.equal(f.calls.length,0);assert.equal(f.resolved.length,ids.length);assert.ok(f.resolved.every(x=>x.value.autoApprove===true));assert.doesNotMatch(JSON.stringify(result),/executable|private path/);
 });
 test('all CLI launches pass only fixed id, approval, and exact cwd; omit models and shell strings',async t=>{
  const f=await fixture(t);
- for(const id of ids){const result=await f.manager.launch(id,f.project,true);assert.equal(result.受付,true);assert.equal(result.通知,'');const c=f.calls.at(-1);assert.equal(c.opts.cwd,f.project);assert.equal(c.opts.shell,false);assert.equal(c.opts.detached,true);assert.equal(c.opts.env.AIDIY_LAUNCHER_CHILD,'1');assert.deepEqual(c.args,[join(f.root,'frontend_aide','launch.mjs'),'--app','term','--project',f.project,'--new-window','--cli',id,...(id==='aidiy_gemini'?[]:['--cli-auto-approve']),'--foreground']);assert.equal(c.opts.stdio.at(-1),'ipc');assert.equal(c.child.connected,false);assert.doesNotMatch(c.args.join(' '),/--model|--provider|--prompt/);}
+ for(const id of ids){const result=await f.manager.launch(id,f.project,true);assert.equal(result.受付,true);assert.equal(result.通知,'');const c=f.calls.at(-1);assert.equal(c.opts.cwd,f.project);assert.equal(c.opts.shell,false);assert.equal(c.opts.detached,true);assert.equal(c.opts.env.AIDIY_LAUNCHER_CHILD,'1');assert.deepEqual(c.args,[join(f.root,'frontend_aide','launch.mjs'),'--app','term','--project',f.project,'--new-window','--cli',id,'--cli-auto-approve','--foreground']);assert.equal(c.opts.stdio.at(-1),'ipc');assert.equal(c.child.connected,false);assert.doesNotMatch(c.args.join(' '),/--model|--provider|--prompt/);}
 });
-test('Gemini needs the same checkout bundle, has no fallback, and uses ordinary approval',async t=>{
+test('Gemini needs the same checkout bundle, has no fallback, and announces the CLI YOLO default',async t=>{
  const f=await fixture(t),dir=join(f.project,'command_gemini'),entry=join(dir,'aidiy','aidiy_gemini.mjs'),output=join(dir,'bundle','gemini.js');
  await mkdir(join(dir,'aidiy'),{recursive:true});await writeFile(entry,'');await assert.rejects(geminiInvocation(f.project),/セットアップ/);
  await mkdir(join(dir,'bundle'));await writeFile(output,'');assert.deepEqual((await geminiInvocation(f.project)).args,[entry]);
  await rm(output);
  if(process.platform!=='win32'){await symlink(join(f.root,'outside.js'),output);await writeFile(join(f.root,'outside.js'),'');await assert.rejects(geminiInvocation(f.project),/セットアップ/);}
- const status=(await f.manager.catalog()).対象.find(x=>x.id==='aidiy_gemini');assert.equal(status.通常承認,true);
- await f.manager.launch('aidiy_gemini',f.project,false);
- assert.deepEqual(f.calls[0].args.slice(-3),['--cli','aidiy_gemini','--foreground']);
+ const status=(await f.manager.catalog()).対象.find(x=>x.id==='aidiy_gemini');assert.equal(status.モード,'YOLO（Gemini標準）');
+ assert.equal(status.通常承認,undefined);
+ await assert.rejects(f.manager.launch('aidiy_gemini',f.project,false),/自動承認/);
+ await f.manager.launch('aidiy_gemini',f.project,true);
+ assert.deepEqual(f.calls[0].args.slice(-4),['--cli','aidiy_gemini','--cli-auto-approve','--foreground']);
 });
 test('invalid ids, unconfirmed mode, missing project and missing executable never spawn',async t=>{
  const f=await fixture(t,{missing:'grok'});
