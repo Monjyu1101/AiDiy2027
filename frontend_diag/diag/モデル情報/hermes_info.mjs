@@ -5,7 +5,7 @@
 // https://github.com/monjyu1101/AiDiy2027
 // Hermes /model 専用。Chat / Code の既存候補・絞り込みを変更せず、用途に合う一覧を別に保存する。
 import {modelCapability} from './model_capabilities.mjs';
-export const HERMES_MODELS_FILE = 'hermes_models_info.json';
+export const HERMES_MODELS_FILE = 'aidiy_hermes_models_info.json';
 
 // 出力のキーは Chat / Code 一覧と同じ区分名（chat_models_info.json / code_models_info.json）。
 const CHAT_PROVIDERS = Object.freeze(['gemini_chat', 'freeai_chat', 'openrt_chat', 'openrt_free', 'openai_chat']);

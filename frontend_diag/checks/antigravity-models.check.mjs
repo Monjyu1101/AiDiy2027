@@ -147,7 +147,7 @@ test('writes one isolated OAuth catalog and derives both Chat and Code lists whi
     assert.equal(navi.antigravity_cli,undefined);
     assert.deepEqual(Object.keys(code).slice(-2),['antigravity_cli','agy_cli']);
     assert.deepEqual(chat.gemini_chat.models,{'api-key-model':'Gemini API'});
-    for (const file of ['hermes_models_info.json','pi_models_info.json','aidiy_codex_models_info.json']) {
+    for (const file of ['aidiy_hermes_models_info.json','aidiy_pi_models_info.json','aidiy_codex_models_info.json']) {
       const list=await read(file), keys=Object.keys(list), legacy=keys.indexOf('antigravity_cli');
       assert.ok(legacy>=0,file);
       assert.equal(keys[legacy+1],'agy_cli',file);
@@ -177,7 +177,7 @@ test('writes one isolated OAuth catalog and derives both Chat and Code lists whi
     assert.equal((await read('chat_models_info.json')).gemini_agy,undefined);
     assert.equal((await read('code_models_info.json')).agy_cli,undefined);
     assert.equal((await read('navi_models_info.json')).agy_cli,undefined);
-    for (const file of ['hermes_models_info.json','pi_models_info.json','aidiy_codex_models_info.json'])
+    for (const file of ['aidiy_hermes_models_info.json','aidiy_pi_models_info.json','aidiy_codex_models_info.json'])
       assert.equal((await read(file)).agy_cli,undefined,file);
     await save({installedClis:{agy_cli:true},
       antigravityModelsReader:async()=>assert.fail('legacy CLI is not installed')},tested);

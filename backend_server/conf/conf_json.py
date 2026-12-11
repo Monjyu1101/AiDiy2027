@@ -51,6 +51,7 @@ class conf_json:
         'WEBUI_FIRST_PAGE': 'メニュー',
 
         # APIキー
+        'google_key_id': '< your google api key for aidiy_gemini >',
         'gemini_key_id': '< your gemini api key >',
         'freeai_key_id': '< your freeai api key >',
         'claude_key_id': '< your claude api key >',
@@ -121,6 +122,7 @@ class conf_json:
         'PREDICTION_COPILOT_CLI_MODEL': 'gpt-6-luna',
         'PREDICTION_AIDIY_HERMES_MODEL': 'openai_oauth/gpt-6-luna',
         'PREDICTION_AIDIY_PI_MODEL': 'openai_oauth/gpt-6-luna',
+        'PREDICTION_AIDIY_GEMINI_MODEL': 'auto',
         'PREDICTION_AIDIY_CODEX_MODEL': 'openai_oauth/gpt-6-luna',
 
         # DecisionAI設定（方式別モデル。autoは各方式の既定値）
@@ -158,6 +160,7 @@ class conf_json:
         'CODE_MUSE_CLI_MODEL': 'same',
         'CODE_AIDIY_HERMES_MODEL': 'auto',
         'CODE_AIDIY_PI_MODEL': 'auto',
+        'CODE_AIDIY_GEMINI_MODEL': 'auto',
         'CODE_AIDIY_CODEX_MODEL': 'auto',
         'CODE_OPENCODE_CLI_MODEL': 'auto',
         'CODE_MAX_TURNS': 999,

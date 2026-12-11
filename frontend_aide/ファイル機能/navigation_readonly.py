@@ -71,7 +71,7 @@ async def run(request, code=None):
         ai_name=selection["provider"], ai_model=resolve_model(selection), code_permissions="none",
         code_plan="off", code_verify="off", max_turns=12,
         resume=False, timeout_sec=280, self_check_loop=0,
-        実行オプション=AI実行オプション.読取専用予測(),
+        実行オプション=AI実行オプション.読取専用予測(作業場読取=selection["provider"] == "aidiy_gemini"),
     )
     if response.get("prediction_readonly_unavailable"):
         raise ValueError("設定済みAIの読取専用経路が利用できません。通常実行には切り替えません。")

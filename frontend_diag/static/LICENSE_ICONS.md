@@ -224,3 +224,8 @@ Meta Platforms, Inc. が公開する「Muse from Meta」のアプリアイコン
 
 - 2026-11-29 に App Store の配信画像（512×512px、SHA-256 `001305553774447a14526f208c6396d04e7fa7700c3238ad5e035e39e3cfa6e1`）を取得し、図柄を保って168×168pxに縮小した PNG を `upstream/muse-mark.png` に保存しました（SHA-256 `498357f03e8f006c7f7d22062ba6879d50d53c869d52364e5dc9626343718c91`）。
 - `muse.svg` はこの PNG を84×84pxで表示し、白い名前帯に「Muse Code」を添えています。`muse.png` はその120×120pxの出力です。
+
+## AiDiy / aidiy_gemini
+
+- 対象: `aidiy_gemini.png`（Diag 配布コピー）。正本は `command_gemini/aidiy/assets/AiDiy_gemini.svg` / `.png`。人物素材は Pi と同じ共通原画 `_icons/AiDiy.png`、黄色の帯は `#FACC15`。
+- AiDiy 公開利用ライセンス v1.1。Google のロゴは使用せず、同梱の AiDiy Gemini CLI を識別する文字表示です。本家の配布物には Gemini CLI の Apache-2.0 の表示を保持します。

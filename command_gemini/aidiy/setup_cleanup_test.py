@@ -1,0 +1,129 @@
+"""Run: python command_gemini/aidiy/setup_cleanup_test.py"""
+import importlib.util
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+
+COMMAND_DIR = Path(__file__).resolve().parents[1]
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(f"aidiy_gemini{name}", COMMAND_DIR / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class SetupCleanupTest(unittest.TestCase):
+    def setUp(self):
+        self.addCleanup(self.restore_environment)
+        self.saved_env = os.environ.copy()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name) / "AiDiy test's 日本語"
+        self.home = Path(tmp.name) / "home"
+        self.home.mkdir()
+        self.dir = self.root / "command_gemini"
+        self.entry = self.dir / "aidiy" / "aidiy_gemini.mjs"
+        self.entry.parent.mkdir(parents=True)
+        self.entry.write_text("console.log(JSON.stringify([process.cwd(), ...process.argv.slice(2)]));\n")
+        self.setup = load("_setup")
+        self.cleanup = load("_cleanup")
+        for mod in (self.setup, self.cleanup):
+            mod.PROJECT_ROOT = self.root
+            mod.GEMINI_DIR = self.dir
+            mod.ENTRY_PATH = self.entry
+            mod.launcher_path = lambda mod=mod: mod._path_helper.launcher_directory("aidiy_gemini", self.root) / (
+                "aidiy_gemini.cmd" if sys.platform == "win32" else "aidiy_gemini")
+        self.bin = self.setup.launcher_path().parent
+        self.shared = self.home / ".local/bin" / self.setup.launcher_path().name
+        fake_home = patch.object(Path, "home", return_value=self.home)
+        fake_home.start()
+        self.addCleanup(fake_home.stop)
+        for mod in (self.setup, self.cleanup):
+            # Do not change the real user PATH on Windows.
+            if sys.platform == "win32":
+                for method in ("ensure_launcher_path", "remove_launcher_path"):
+                    stub = patch.object(mod._path_helper, method, return_value=True)
+                    stub.start()
+                    self.addCleanup(stub.stop)
+
+    def restore_environment(self):
+        os.environ.clear()
+        os.environ.update(self.saved_env)
+
+    def artifacts(self):
+        targets = [self.dir / name for name in (
+            "node_modules", "packages/cli/node_modules", "bundle",
+            "packages/core/dist", "packages/devtools/dist", "packages/cli/src/generated",
+        )]
+        for target in targets:
+            target.mkdir(parents=True)
+        return targets
+
+    def test_setup_builds_before_registration_and_stops_on_failure(self):
+        for name in ("package.json", "package-lock.json"):
+            (self.dir / name).write_text("{}")
+        with patch.object(self.setup, "check_project_node_runtime", return_value=(True, "ok")), \
+            patch.object(self.setup.shutil, "which", return_value="/npm"), \
+            patch.object(self.setup, "run_command", side_effect=[True, False]) as run, \
+            patch.object(self.setup, "verify_cli") as verify, \
+            patch.object(self.setup, "install_standalone_launcher") as install:
+            self.assertFalse(self.setup.setup())
+            self.assertEqual([c.args[0][1:3] for c in run.call_args_list], [
+                ["ci", "--ignore-scripts"], ["run", "bundle"]
+            ])
+            self.assertEqual(run.call_args.kwargs["env"]["GIT_COMMIT"], self.setup.PIN)
+            verify.assert_not_called()
+            install.assert_not_called()
+
+    @unittest.skipIf(sys.platform == "win32", "POSIX launcher execution")
+    def test_repair_and_cleanup_preserve_other_launcher_and_state(self):
+        import json
+
+        state = self.home / ".gemini"
+        state.mkdir()
+        (state / "settings.json").write_text("{}")
+        (self.dir / "package.json").write_text("{}")
+        targets = self.artifacts()
+        self.assertTrue(self.setup.install_standalone_launcher())
+        result = subprocess.check_output([self.shared, "日本語 input"], cwd=self.home, text=True)
+        self.assertEqual(json.loads(result), [str(self.home), "日本語 input"])
+        self.assertTrue(self.cleanup.cleanup({"gemini_dependencies": False}))
+        self.assertTrue(all(target.exists() for target in targets))
+        self.assertFalse(self.shared.exists())
+        self.assertFalse(self.setup.launcher_path().exists())
+        self.assertTrue(self.setup.install_standalone_launcher())
+        other = self.shared.parent / "aidiy_pi"
+        other.write_text("keep")
+        self.shared.write_text('#!/bin/sh\nexec node /another/aidiy_gemini.mjs "$@"\n')
+        self.assertTrue(self.cleanup.cleanup({"gemini_dependencies": True}))
+        self.assertTrue(all(not target.exists() for target in targets))
+        self.assertTrue((state / "settings.json").exists())
+        self.assertTrue((self.dir / "package.json").exists())
+        self.assertTrue(self.entry.exists())
+        self.assertTrue(self.shared.exists())
+        self.assertTrue(other.exists())
+        self.assertFalse(self.setup.launcher_path().exists())
+
+    @unittest.skipIf(sys.platform == "win32", "POSIX symlink permissions")
+    def test_cleanup_removes_owned_link_but_never_follows_links(self):
+        outside = self.root / "outside"
+        (outside / "core" / "dist").mkdir(parents=True)
+        (outside / "node_modules").mkdir()
+        (self.dir / "packages").symlink_to(outside, target_is_directory=True)
+        (self.dir / "node_modules").symlink_to(outside / "node_modules", target_is_directory=True)
+        self.assertTrue(self.cleanup.cleanup({"gemini_dependencies": True}))
+        self.assertTrue((outside / "core" / "dist").exists())
+        self.assertTrue((outside / "node_modules").exists())
+        self.assertTrue((self.dir / "packages").is_symlink())
+        self.assertFalse((self.dir / "node_modules").is_symlink())
+
+
+if __name__ == "__main__":
+    unittest.main()

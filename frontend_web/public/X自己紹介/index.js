@@ -24,7 +24,7 @@ class AiDiyIntroduction {
             "Claude SDK → Integrated",
             "Ollama Chat → Local & Cloud Models",
             "OpenCode / Muse Code → CLI Integrated",
-            "aidiy_hermes / aidiy_pi / aidiy_codex → Three AI Harnesses",
+            "aidiy_hermes / aidiy_pi / aidiy_gemini / aidiy_codex → Four AI Harnesses",
             "aidiy_memo → Notes, Images & Project Context",
             "MCP Hub ×22 (Windows) / ×21 (Linux・macOS) → browser / db / logs / check / backup / media / voice / obs / ffmpeg / agents / chat / task / team / diary / hub / windows",
             "AI Task Runner → Free-Flow DAG × Critical Path",

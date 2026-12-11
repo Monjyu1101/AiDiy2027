@@ -143,6 +143,26 @@ class PredictionReadonlyCommandTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(cli.予測読取専用利用不可):
             self.build(ai)
 
+    def test_gemini_uses_fixed_wrapper_and_stdin_for_normal_and_readonly(self):
+        ai = self.make_cli("aidiy_gemini")
+        ai.code_model = "google_oauth/gemini-4-hydrogen,high"
+        ai._gemini直接実行コマンド = Mock(return_value=["node", "same-checkout/aidiy_gemini.mjs"])
+        with patch.dict(cli.os.environ, {"AIDIY_GEMINI_CLI_PATH": "wrong-cli"}):
+            argv = self.build(ai)
+        self.assertEqual(argv, ["node", "same-checkout/aidiy_gemini.mjs", "--aidiy-read-only",
+                                "--model", "google_oauth/gemini-4-hydrogen,high"])
+        self.assertIn("aidiy_gemini", cli._STDINプロンプトAI)
+        self.assertNotIn("fixture prompt", argv)
+        ai.実行オプション = options.AI実行オプション()
+        self.assertEqual(self.build(ai)[2], "--aidiy-headless")
+        ai.code_model = "openai_oauth/gpt"
+        with self.assertRaisesRegex(ValueError, "経路付き"):
+            self.build(ai)
+        ai._gemini直接実行コマンド.return_value = None
+        ai.実行オプション = options.AI実行オプション.読取専用予測()
+        with self.assertRaises(cli.予測読取専用利用不可):
+            self.build(ai)
+
     async def test_codex_uses_verified_readonly_config_and_no_resume(self):
         ai = self.make_cli()
         ai._読取専用MCP一覧 = AsyncMock(side_effect=[[("server.one/@team", True)], [("server.one/@team", False)]])

@@ -9,7 +9,7 @@ export function splitModelEffort(value = '') {
 }
 
 function modelRoute(provider, model) {
-  if (['aidiy_hermes', 'aidiy_pi', 'aidiy_codex'].includes(provider)) {
+  if (['aidiy_hermes', 'aidiy_pi', 'aidiy_gemini', 'aidiy_codex'].includes(provider)) {
     const slash = model.indexOf('/');
     if (slash >= 0) return {provider: model.slice(0, slash), model: model.slice(slash + 1)};
   }
@@ -23,6 +23,11 @@ export function modelEfforts(provider, value, detail) {
   ({provider, model} = modelRoute(provider, model));
   // CLI と API で同名のモデルでも、指定可能なエフォートは別。
   if (provider.endsWith('_cli')) return modelCapability(provider, model).effort_list || [];
+  if (engine === 'aidiy_gemini') {
+    if (!['google_oauth','google_chat','freeai_chat'].includes(provider)) return [];
+    return (modelCapability(provider==='freeai_chat'?'freeai_chat':'gemini_chat',model,detail).effort_list || [])
+      .filter(value=>['minimal','low','medium','high'].includes(value));
+  }
   if (provider === 'gemini_agy') provider = 'gemini_chat';
   // Codexの外部Providerは、実際にエフォートを送信できる経路だけを選択対象にする。
   if (engine === 'aidiy_codex' && !['openai_chat', 'openai_oauth', 'openrt_chat', 'openrt_free'].includes(provider)) return [];

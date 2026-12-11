@@ -17,7 +17,7 @@ AIチャット / AIコード 共通の実行オプション
 from dataclasses import dataclass
 from typing import Any
 
-読取専用CLI対応方式 = frozenset({"aidiy_hermes", "aidiy_pi", "aidiy_codex", "codex_cli", "copilot_cli", "claude_cli", "grok_cli", "muse_cli", "antigravity_cli", "agy_cli", "opencode_cli"})
+読取専用CLI対応方式 = frozenset({"aidiy_hermes", "aidiy_pi", "aidiy_gemini", "aidiy_codex", "codex_cli", "copilot_cli", "claude_cli", "grok_cli", "muse_cli", "antigravity_cli", "agy_cli", "opencode_cli"})
 
 
 @dataclass(frozen=True)
@@ -27,6 +27,7 @@ class AI実行オプション:
     ストリーム送信: bool = True  # 接続の send_to_channel で画面へ送る
     出力ファイル保存: bool = True  # AIが返した画像などを temp/output へ保存する
     CLI読取専用: bool = False    # 予測・メタハーネスの読取専用。code_permissions=none（通常承認）とは別
+    CLI作業場読取: bool = False  # Navi の固定読取ツールのみ。入力予測は使わない。
     CLIエフォート既定補完: bool = True  # 子CLIの既定値に任せる委譲ではFalse
 
     @classmethod
@@ -35,11 +36,11 @@ class AI実行オプション:
         return cls(会話継続=False, 履歴保存=False, ストリーム送信=False, 出力ファイル保存=False)
 
     @classmethod
-    def 読取専用予測(cls) -> "AI実行オプション":
+    def 読取専用予測(cls, *, 作業場読取: bool = False) -> "AI実行オプション":
         """単発予測を、モデルによる変更・副作用ツールを禁止したCLIで実行する。"""
         return cls(
             会話継続=False, 履歴保存=False, ストリーム送信=False,
-            出力ファイル保存=False, CLI読取専用=True,
+            出力ファイル保存=False, CLI読取専用=True, CLI作業場読取=作業場読取,
         )
 
 

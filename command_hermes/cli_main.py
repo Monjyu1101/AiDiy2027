@@ -5008,10 +5008,10 @@ from hermes_cli.aidiy_model_catalog import (
 
 
 def _aidiy_hermes_catalog_path() -> Path:
-    return _AIDIY_CONFIG_DIR.parent / "_AIDIY" / "aidiy_diag" / "hermes_models_info.json"
+    return _AIDIY_CONFIG_DIR.parent / "_AIDIY" / "aidiy_diag" / "aidiy_hermes_models_info.json"
 
 
-# hermes_models_info.json から一覧を引く CLI / OAuth のスラッグ。キーへの変換は aidiy_model_catalog.catalog_key が行う。
+# aidiy_hermes_models_info.json から一覧を引く CLI / OAuth のスラッグ。キーへの変換は aidiy_model_catalog.catalog_key が行う。
 _AIDIY_CODE_CATALOG_PROVIDERS = frozenset({
     "claude-code", "antigravity-cli", "agy_cli", "codex-cli", "copilot-cli", "opencode", "grok-cli", "muse-cli",
     "openai_oauth", "grok_oauth",
@@ -5019,7 +5019,7 @@ _AIDIY_CODE_CATALOG_PROVIDERS = frozenset({
 
 
 def _aidiy_code_model_labels(provider: str) -> List[Tuple[str, str]]:
-    """Hermes 専用一覧（hermes_models_info.json）を読む。未生成・破損のときは空。"""
+    """Hermes 専用一覧（aidiy_hermes_models_info.json）を読む。未生成・破損のときは空。"""
     if provider not in _AIDIY_CODE_CATALOG_PROVIDERS:
         return []
     rows, _notice = _read_aidiy_model_labels(_aidiy_hermes_catalog_path(), provider)
@@ -12469,7 +12469,7 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
             return None
 
         if include_models:
-            # 候補はすべて aidiy_diag が保存した hermes_models_info.json から出す（API は呼ばない）。
+            # 候補はすべて aidiy_diag が保存した aidiy_hermes_models_info.json から出す（API は呼ばない）。
             entry["models"], entry["model_list_notice"] = _read_aidiy_model_labels(
                 _aidiy_hermes_catalog_path(), provider,
             )

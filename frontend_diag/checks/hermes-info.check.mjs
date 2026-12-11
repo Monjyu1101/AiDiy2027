@@ -162,7 +162,7 @@ test('shared writer generates Hermes separately while preserving Chat/Code filte
   const writeOptions = {...options, directory, installedClis, antigravityModelsReader:async () => ({auto:'auto (自動判定)', same:'same (変更なし)', 'agy-only':'yyyy/mm/dd - agy-only'})};
   const saved = await writeModelsInfo(providers, results, writeOptions);
   assert.equal(saved.filter(file => file === HERMES_MODELS_FILE).length, 1);
-  let info = await load('hermes');
+  let info = await load('aidiy_hermes');
   const chat = await load('chat'), code = await load('code');
   assert.equal(chat.claude_chat, undefined);
   assert.deepEqual(Object.keys(chat.gemini_chat.models), ids);
@@ -181,12 +181,12 @@ test('shared writer generates Hermes separately while preserving Chat/Code filte
   assert.deepEqual(info.codex_cli.models['gpt-6.2-sol'].effort_list, ['low','medium','high','xhigh','max']);
   const firstClaude = info.claude_chat;
   await writeModelsInfo([provider('gemini')], {gemini:success(['gemini-updated'])}, {...writeOptions, installedClis:{}});
-  info = await load('hermes');
+  info = await load('aidiy_hermes');
   assert.deepEqual(info.gemini_chat, section(['gemini-updated']));
   assert.deepEqual(info.claude_chat, firstClaude, 'untested saved providers remain available');
   for (const key of HERMES_CODE_PROVIDERS) assert.equal(info[key], undefined, key);
   await writeModelsInfo([provider('claude')], {claude:{状態:'NG'}}, {...writeOptions, installedClis:{}});
-  assert.equal((await load('hermes')).claude_chat, undefined);
+  assert.equal((await load('aidiy_hermes')).claude_chat, undefined);
 }));
 
 test('Hermes respects the existing OpenRouter current-key proof and excludes unsupported outputs', async () => fixture(async (directory, load) => {
@@ -196,22 +196,22 @@ test('Hermes respects the existing OpenRouter current-key proof and excludes uns
     'vendor/image-generator':{作成日:'2026/10/15', モダリティ:'text->text+image'},
   }}});
   await writeModelsInfo([provider('openrt_chat')], {openrt_chat:result}, {...options, directory, configReader});
-  assert.deepEqual((await load('hermes')).openrt_chat, section(['vendor/vision']));
+  assert.deepEqual((await load('aidiy_hermes')).openrt_chat, section(['vendor/vision']));
   assert.deepEqual(Object.keys((await load('chat')).openrt_chat.models), ['vendor/vision','vendor/image-generator']);
   await writeModelsInfo([provider('openrt_chat')], {openrt_chat:result}, {...options, directory, configReader:() => JSON.stringify({openrt_key_id:'changed-key'})});
-  assert.equal((await load('hermes')).openrt_chat, undefined);
+  assert.equal((await load('aidiy_hermes')).openrt_chat, undefined);
 }));
 
 test('grok_oauth follows the saved Grok OAuth state like openai_oauth: dropped when not configured or not fetched', async () => fixture(async (directory, load) => {
   const write = (grok, result) => writeModelsInfo([grok], {grok:result}, {...options, directory});
   await write(provider('grok'), {状態:'PASS'});
-  assert.deepEqual(Object.keys((await load('hermes')).grok_oauth.models), ['grok-4.7', 'grok-4.6']);
+  assert.deepEqual(Object.keys((await load('aidiy_hermes')).grok_oauth.models), ['grok-4.7', 'grok-4.6']);
   // ログインなし（設定済みでない）なら出さない。
   await write({...provider('grok'), 設定済み:false}, {状態:'PASS'});
-  assert.equal((await load('hermes')).grok_oauth, undefined);
+  assert.equal((await load('aidiy_hermes')).grok_oauth, undefined);
   // 取得に失敗した状態も出さない。ただし Code / CLI 側の固定候補は従来どおり。
   await write(provider('grok'), {状態:'NG'});
-  const info = await load('hermes');
+  const info = await load('aidiy_hermes');
   assert.equal(info.grok_oauth, undefined);
   assert.equal((await load('chat')).grok_oauth, undefined);
 }));

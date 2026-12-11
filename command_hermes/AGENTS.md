@@ -67,7 +67,7 @@ provider は API provider と CLI bridge の両方を扱います。`hermes_cli/
 overlay と 87 のエイリアスがあり、`--provider` / config / 環境変数 / `auto` の優先順位で解決します。
 これとは別に `cli_main.py` が `_config/AiDiy_key.json` 由来の AiDiy provider 一覧（`/model` ピッカー）
 と外部 CLI ディスパッチを持ちます。ピッカーのモデル候補は
-`_AIDIY/aidiy_diag/hermes_models_info.json` を `hermes_cli/aidiy_model_catalog.py` 経由で読み込みます。
+`_AIDIY/aidiy_diag/aidiy_hermes_models_info.json` を `hermes_cli/aidiy_model_catalog.py` 経由で読み込みます。
 
 詳細な一覧と選択ロジックは `_AIDIY/knowledge/command_hermes,Provider一覧と選択ロジック.md` を参照してください。
 

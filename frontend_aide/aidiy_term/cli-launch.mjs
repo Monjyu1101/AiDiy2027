@@ -22,9 +22,10 @@ export const CLI_LAUNCHERS = Object.freeze([
   ['aidiy_hermes', 'AiDiy Hermes', '--yolo', 'YOLO'],
   // Pi は許可確認の仕組みを持たない（常に確認なし）。承認省略フラグは付けない。
   ['aidiy_pi', 'AiDiy Pi', null, 'YOLO（Pi標準）'],
+  ['aidiy_gemini', 'AiDiy Gemini', null, '通常承認', false],
   // command_codex をコンパイルした ~/.aidiy/bin/aidiy_codex。Codex CLI と同じ承認・sandbox省略フラグ。
   ['aidiy_codex', 'AiDiy Codex', '--dangerously-bypass-approvals-and-sandbox', '承認・sandbox省略'],
-].map(([id, name, flag, mode]) => Object.freeze({ id, name, args: Object.freeze(flag ? [flag] : []), mode, autoApproveSupported: true })));
+].map(([id, name, flag, mode, autoApproveSupported = true]) => Object.freeze({ id, name, args: Object.freeze(flag ? [flag] : []), mode, autoApproveSupported })));
 // Windows の実ファイル用。Antigravity CLI と別の固定IDだが、承認モードは共通。
 export const AGY_EXE_LAUNCHER = Object.freeze({
   ...CLI_LAUNCHERS.find(item => item.id === 'agy'),
@@ -128,6 +129,25 @@ async function piInvocation(root = AIDIY_ROOT) {
   } catch { throw Error('AiDiy Pi: 起動先を確認できません。command_pi のセットアップ（python command_pi/_setup.py）を確認してください。'); }
 }
 
+// 同じ AiDiy 配置先のバンドルだけを起動する。本家 gemini / agy や別クローンの PATH は見ない。
+export async function geminiInvocation(root = AIDIY_ROOT) {
+  try {
+    const folder = await realpath(path.join(root, 'command_gemini'));
+    const expected = path.resolve(await realpath(root), 'command_gemini');
+    if (path.relative(expected, folder)) throw Error('project root');
+    const [entry, bundle] = await Promise.all([
+      realpath(path.join(folder, 'aidiy', 'aidiy_gemini.mjs')),
+      realpath(path.join(folder, 'bundle', 'gemini.js')),
+    ]);
+    for (const file of [entry, bundle]) {
+      const relative = path.relative(folder, file);
+      if (!validPath(file) || !relative || relative.startsWith('..' + path.sep)
+        || relative === '..' || path.isAbsolute(relative) || !(await stat(file)).isFile()) throw Error('file');
+    }
+    return { executable: await realpath(process.execPath), args: [entry] };
+  } catch { throw Error('AiDiy Gemini: python command_gemini/_setup.py でセットアップしてください。'); }
+}
+
 // command_codex/_compile.py が配置する ~/.aidiy/bin/aidiy_codex(.exe)。PATH 上の同名は解析せず、この配置先だけを起動先にする。
 async function codexInvocation(home, platform) {
   try {
@@ -149,6 +169,10 @@ export async function resolveCliLaunch(id, { autoApprove = false, env = process.
     const invocation = await piInvocation();
     // Pi は承認の有無で動作が変わらないため、表示モードは常に定義どおり。
     return { ...definition, ...invocation, env: { ...env }, autoApprove, mode: definition.mode };
+  }
+  if (id === 'aidiy_gemini') {
+    const invocation = await geminiInvocation();
+    return { ...definition, ...invocation, env: { ...env }, autoApprove: false };
   }
   const get = key => envValue(env, key, platform);
   if (id === 'muse') {

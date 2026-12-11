@@ -1,0 +1,12 @@
+# AiDiy Gemini セットアップ・ランチャーのセルフテスト
+
+| 項目 | 確認内容 |
+|---|---|
+| 単独 setup | 隔離した Linux 環境で `python command_gemini/_setup.py --auto`。npm 固定依存同期とバンドル生成、共有・個別ランチャーの登録後に、`aidiy_gemini --version` と `--list-models --output-format json` が成功。 |
+| 単独 cleanup | 同じ隔離環境で `python command_gemini/_cleanup.py --auto`。登録とビルド生成物が消え、ソースと lockfile は保持。自動テストでも依存物の保持選択・他の CLI や認証設定の保持・リンク先を辿らないことを確認。 |
+| Diag | 標準・ミニ・アイコンメニューで Pi の次。Pi と同じ黄色の帯に GEMINI と表示。標準で未導入のカードは操作不可、コンパクト表示は導入済みのみ。起動要求は選択したフォルダと固定 ID だけを渡し、承認省略フラグを付けない。 |
+| 確認していない範囲 | Windows / macOS 実機での起動と対話入力、実 Google OAuth / API リクエスト。 |
+
+回帰テスト: `python command_gemini/aidiy/setup_cleanup_test.py`、`node --test frontend_diag/checks/cli-launch.check.mjs frontend_diag/checks/standard-launch-rows.check.cjs frontend_diag/checks/mini-cli-ui.check.cjs frontend_diag/checks/icon-menu.check.cjs`、`node frontend_diag/ui/verify.mjs`。
+
+追加確認: `aidiy_logs/sse` の設定を `/mcp` へ正規化。ローカルの合成 MCP で `tools/list` と許可済み `tools/call` を実行し、拒否対象がサーバーへ届かないことを確認しました。合成保護文字列を含むツール応答は次の AI 送信時に伏字になります。入力予測はツール登録なし、Navi は作業域の一覧・検索・読取だけで、いずれも MCP 呼び出しなし。実 Google OAuth と Windows 実機は未確認です。

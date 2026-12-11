@@ -1,6 +1,6 @@
 # CLI ランチャーの画像素材
 
-外部 CLI は CLI ID と同じ名前の SVG / PNG をここに保存します。AiDiy Hermes は `command_hermes/assets/AiDiy_hermes.svg` / `.png`、AiDiy Pi は `command_pi/aidiy/assets/AiDiy_pi.svg` / `.png`、AiDiy Codex は `command_codex/aidiy/assets/AiDiy_codex.svg` / `.png` が正本で、ここには `aidiy_hermes.png` / `aidiy_pi.png` / `aidiy_codex.png` の配布コピーだけを置きます。ライセンス・引用元・権利上の注意は [LICENSE_ICONS.md](./LICENSE_ICONS.md) を参照してください。
+外部 CLI は CLI ID と同じ名前の SVG / PNG をここに保存します。AiDiy Hermes は `command_hermes/assets/AiDiy_hermes.svg` / `.png`、AiDiy Pi は `command_pi/aidiy/assets/AiDiy_pi.svg` / `.png`、AiDiy Gemini は `command_gemini/aidiy/assets/AiDiy_gemini.svg` / `.png`、AiDiy Codex は `command_codex/aidiy/assets/AiDiy_codex.svg` / `.png` が正本で、ここには `aidiy_hermes.png` / `aidiy_pi.png` / `aidiy_gemini.png` / `aidiy_codex.png` の配布コピーだけを置きます。ライセンス・引用元・権利上の注意は [LICENSE_ICONS.md](./LICENSE_ICONS.md) を参照してください。
 
 ## 表示用の画像
 
@@ -18,6 +18,7 @@ CLI 素材は 120×120px の自己完結した SVG と PNG 派生物です。外
 | `vscode.svg` / `vscode.png` | VS Code（青帯・白文字） | `upstream/vscode-stable.svg` / `upstream/vscode-stable.png` |
 | `aidiy_hermes.png`（配布コピー） | HERMES | `command_hermes/assets/AiDiy_hermes.svg` / `.png`（人物素材: `_icons/AiDiy.png`） |
 | `aidiy_pi.png`（配布コピー） | PI（金地の帯・Pi ロゴ付き） | `command_pi/aidiy/assets/AiDiy_pi.svg` / `.png`（人物素材: `_icons/AiDiy.png`、ロゴ: `command_pi/aidiy/assets/upstream/pi-logo.svg`） |
+| `aidiy_gemini.png`（配布コピー） | GEMINI（Pi と同じ黄色の帯） | `command_gemini/aidiy/assets/AiDiy_gemini.svg` / `.png`（人物素材: `_icons/AiDiy.png`） |
 | `aidiy_codex.png`（配布コピー） | CODEX（金地の帯・文字のみ） | `command_codex/aidiy/assets/AiDiy_codex.svg` / `.png`（人物素材: `_icons/AiDiy.png`） |
 
 - 共通の外枠は `viewBox="0 0 120 120"`。外部CLI7件は上部の x=18、y=3、84×84px に原本を縦横比を維持して配置します。ベクター原本はパス、グラデーション、色、viewBox を保ち、Muse Code は原本の PNG を埋め込みます。Copilot は従来の暗色 UI 用 `#f0f6fc` を維持します。

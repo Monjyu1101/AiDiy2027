@@ -53,7 +53,7 @@ async function extensionFixture(t, kind) {
       exports.CodeConnection = class { constructor(...args) { captures.push({kind:'code', backend:args[0], authorization:args[5], instance:this}); }
       connected=false; model={provider:'codex_cli',model:'auto'}; start(project) { this.projectPath=project; } dispose() {} disconnect() {} };`],
     [/[/\\]input-prediction\.ts$/, 'exports.InputPrediction = class { sync() {} clear() {} dispose() {} };'],
-    [/[/\\]offline\.ts$/, `exports.オフライン選択=()=>({provider:'aidiy_hermes',model:'same'}); exports.単独モデル候補=()=>[{id:'same'}]; exports.オフラインエンジン=[{id:'aidiy_hermes'},{id:'aidiy_pi'}];
+    [/[/\\]offline\.ts$/, `exports.オフライン選択=()=>({provider:'aidiy_hermes',model:'same'}); exports.単独モデル候補=()=>[{id:'same'}]; exports.オフラインエンジン=()=>[{id:'aidiy_hermes'},{id:'aidiy_pi'}];
       exports.オフラインモデル保存先=()=> require('node:path').join(require('node:os').homedir(), 'offline-model.json'); exports.オフライン実行=()=>{throw Error('Unexpected CLI');};`],
     [/aidiy_live[/\\]src[/\\]host\.ts$/, `exports.microphonePython=()=>{throw Error('Unexpected microphone');};
       exports.LiveHost=class { constructor(...args) { captures.push({kind:'live',backend:args[0],authorization:args[4]}); } dispose() {} stop() {} pauseMicrophone() {} };`],

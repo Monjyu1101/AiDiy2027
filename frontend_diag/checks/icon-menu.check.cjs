@@ -55,7 +55,7 @@ test('メニューpreloadはSlackをAiDiy列へ置き、disabledと安全な理�
  const discord=list.children[0].children[1],slack=list.children[0].children[2];assert.equal(discord.disabled,false);assert.equal(slack.disabled,true);assert.equal(slack.title,'未導入 <plain text>');assert.equal(slack.children[1].textContent,'Slack');assert.equal(list.children[1].children.length,1);
  listeners.click({target:{closest:()=>slack}});assert.equal(sent.length,0);listeners.click({target:{closest:()=>discord}});assert.deepEqual(sent[0],['diag:icon-menu-action','app:discord']);
  const firstParty=['aide','term','browser','navi','code','live','avatar','task','team','git','cpu','discord','slack'].map(id=>(id==='aidiy_hermes'?'cli:':'app:')+id);
- const external=['cli:aidiy_hermes','cli:aidiy_pi','cli:claude','cli:vscode','app:chrome'];
+ const external=['cli:aidiy_hermes','cli:aidiy_pi','cli:aidiy_gemini','cli:claude','cli:vscode','app:chrome'];
  ipcRenderer.emit('diag:icon-menu-items',{},[...firstParty,...external].map(key=>({key,label:key,icon:'local'})));
  assert.deepEqual(list.children[0].children.slice(1).map(n=>n.dataset.action),firstParty);
  assert.deepEqual(list.children[1].children.slice(1).map(n=>n.dataset.action),external);
@@ -64,9 +64,9 @@ test('メニューpreloadはSlackをAiDiy列へ置き、disabledと安全な理�
 
 test('native右クリックのAiDiy系は配布済ローカルPNGを使い旧SVG名を参照しない',()=>{
  const f=fixture(),ids=['cpu','browser','task','team','git','discord','slack'];f.menu.close();
- f.menu.open([...ids.map(id=>({key:'app:'+id,label:id})),{key:'cli:aidiy_hermes',label:'Hermes'}],()=>{});
+ f.menu.open([...ids.map(id=>({key:'app:'+id,label:id})),{key:'cli:aidiy_hermes',label:'Hermes'},{key:'cli:aidiy_gemini',label:'Gemini'}],()=>{});
  f.latest().webContents.emit('did-finish-load');
- const expected=[...ids.map(id=>'AiDiy_'+id+'.png'),'CLI_aidiy_hermes.png'];assert.deepEqual(f.imagePaths.map(p=>path.basename(p)),expected);
+ const expected=[...ids.map(id=>'AiDiy_'+id+'.png'),'CLI_aidiy_hermes.png','CLI_aidiy_gemini.png'];assert.deepEqual(f.imagePaths.map(p=>path.basename(p)),expected);
  for(const file of f.imagePaths){assert.equal(path.dirname(file),path.resolve(directory,'../../static'));assert.equal(fs.existsSync(file),true);}f.menu.close();
 });
 

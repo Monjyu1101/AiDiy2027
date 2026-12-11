@@ -45,8 +45,9 @@ export async function 単独起動(project: string, backend?: string, initialMod
   // 診断で保存し直した候補を、再起動せず一覧表示と選択検証の両方へ反映する。
   const offlineModels = (provider: string) => 単独モデル候補(provider, root, folder);
   const offlineModelAllowed = (model: string, provider: string) => offlineModels(provider).some(item => item.id === splitModelEffort(model).model);
-  const offlineProviderAllowed = (provider: string) => オフラインエンジン.some(item => item.id === provider);
-  const sessionKey = (provider: string) => provider === 'aidiy_pi' ? 'PiセッションID' as const : 'HermesセッションID' as const;
+  const offlineProviders = () => オフラインエンジン(root, folder);
+  const offlineProviderAllowed = (provider: string) => offlineProviders().some(item => item.id === provider);
+  const sessionKey = (provider: string) => provider === 'aidiy_gemini' ? 'GeminiセッションID' as const : provider === 'aidiy_pi' ? 'PiセッションID' as const : 'HermesセッションID' as const;
   const modeModels = {
     online: コード選択(initialModel.offline ? savedModel ?? {provider:'',model:''}
       : remembered ?? (!requestedProvider && !requestedModel ? {provider:'',model:''}
@@ -57,7 +58,7 @@ export async function 単独起動(project: string, backend?: string, initialMod
     const provider = requestedProvider || modeModels.offline.provider;
     const fallback = provider === modeModels.offline.provider ? modeModels.offline.model : オフライン選択({ provider, model: '' }, root, folder).model;
     const selected = コード選択({ provider, model: requestedModel || fallback });
-    if (!offlineProviderAllowed(selected.provider)) throw new Error('オフラインでは aidiy_hermes または aidiy_pi を選択してください。');
+    if (!offlineProviderAllowed(selected.provider)) throw new Error('オフラインでは aidiy_hermes、aidiy_pi、aidiy_gemini から選択してください。');
     if (!offlineModelAllowed(selected.model, selected.provider)) throw new Error('オフラインのモデルは same または aidiy_diag の一覧から選択してください。');
     modeModels.offline = selected;
   }
@@ -72,9 +73,10 @@ export async function 単独起動(project: string, backend?: string, initialMod
     セッションID: undefined as string | undefined, 接続プロジェクトパス: '', 接続世代: 0,
     HermesセッションID: undefined as string | undefined,
     PiセッションID: undefined as string | undefined,
+    GeminiセッションID: undefined as string | undefined,
     履歴: [] as { id: string; 題名: string; 更新日時: number }[]
   };
-  type 保存会話 = { id: string; メッセージ: typeof state.メッセージ; セッションID?: string; HermesセッションID?: string; PiセッションID?: string; 実行モード: 'online' | 'offline'; provider: string; model: string; 更新日時: number; 初回依頼?: string };
+  type 保存会話 = { id: string; メッセージ: typeof state.メッセージ; セッションID?: string; HermesセッションID?: string; PiセッションID?: string; GeminiセッションID?: string; 実行モード: 'online' | 'offline'; provider: string; model: string; 更新日時: number; 初回依頼?: string };
   // 会話履歴はプロジェクトの _AIDIY/aidiy_code/histories/ に保存し、次回の起動や VS Code 拡張とも共用する
   const 履歴フォルダ = (create = false) => historyFolder ?? 会話保存先(folder, create);
   let history: 保存会話[] = 会話一覧(履歴フォルダ()).map(item => ({ ...item, 実行モード: item.実行モード ?? 'online' }));
@@ -133,7 +135,7 @@ export async function 単独起動(project: string, backend?: string, initialMod
     if (!state.メッセージ.length && !state.セッションID) return;
     const previous = history.find(item => item.id === state.会話ID);
     const entry: 保存会話 = { id: state.会話ID, メッセージ: [...state.メッセージ], セッションID: state.セッションID,
-      HermesセッションID: state.HermesセッションID, PiセッションID: state.PiセッションID,
+      HermesセッションID: state.HermesセッションID, PiセッションID: state.PiセッションID, GeminiセッションID: state.GeminiセッションID,
       実行モード: state.実行モード, provider: state.provider, model: state.model, 更新日時: 更新日時を変更 ? Date.now() : previous?.更新日時 ?? Date.now(),
       初回依頼: previous?.初回依頼 ?? state.メッセージ.find(message => message.種別 === 'user')?.本文.replace(/\s+/g, ' ').slice(0, 160) };
     history = [entry, ...history.filter(item => item.id !== entry.id)];
@@ -231,7 +233,7 @@ export async function 単独起動(project: string, backend?: string, initialMod
     else connection.start(folder, { provider: state.provider, model: state.model }, state.セッションID, state.メッセージ);
   };
   const newConversation = () => {
-    state.会話ID = randomUUID(); state.メッセージ = []; state.進捗 = []; state.セッションID = undefined; state.HermesセッションID = undefined; state.PiセッションID = undefined;
+    state.会話ID = randomUUID(); state.メッセージ = []; state.進捗 = []; state.セッションID = undefined; state.HermesセッションID = undefined; state.PiセッションID = undefined; state.GeminiセッションID = undefined;
     Object.assign(state, modeModels[state.実行モード]); reconnect(); notify();
   };
   const execute = (text: string, 検証ループ回数: unknown = 1, HUB番?: { 札: string; 窓: string; 範囲: unknown }) => {
@@ -303,9 +305,9 @@ export async function 単独起動(project: string, backend?: string, initialMod
       if (req.method === 'GET' && route === 'catalog') {
         const provider = url.searchParams.get('provider') ?? '';
         if (provider.length > 200) { reply(400, {error:'Provider too long'}); return; }
-        if (オフライン使用() && provider && !offlineProviderAllowed(provider)) { reply(400, {error:'オフラインでは aidiy_hermes または aidiy_pi を選択してください。'}); return; }
+        if (オフライン使用() && provider && !offlineProviderAllowed(provider)) { reply(400, {error:'オフラインでは aidiy_hermes、aidiy_pi、aidiy_gemini から選択してください。'}); return; }
         const items = オフライン使用()
-          ? provider ? offlineModels(provider) : オフラインエンジン
+          ? provider ? offlineModels(provider) : offlineProviders()
           : await connection.catalog(provider);
         reply(200, provider ? { models: items } : { providers: items }); return;
       }
@@ -416,7 +418,9 @@ export async function 単独起動(project: string, backend?: string, initialMod
           state.実行モード = entry.実行モード;
           if (state.実行モード === 'offline') state.自動接続 = false;
           state.会話ID = entry.id; state.メッセージ = [...entry.メッセージ]; state.セッションID = entry.セッションID;
-          state.HermesセッションID = entry.HermesセッションID ?? (entry.実行モード === 'offline' && entry.provider !== 'aidiy_pi' ? entry.セッションID : undefined);
+          state.HermesセッションID = entry.HermesセッションID ?? (entry.実行モード === 'offline' && entry.provider === 'aidiy_hermes' ? entry.セッションID : undefined);
+          state.GeminiセッションID = entry.provider === modeModels.offline.provider &&
+            entry.model === modeModels.offline.model ? entry.GeminiセッションID : undefined;
           state.PiセッションID = entry.PiセッションID ?? (entry.実行モード === 'offline' && entry.provider === 'aidiy_pi' ? entry.セッションID : undefined);
           if (modeChanged) Object.assign(state, modeModels[state.実行モード]);
           if (state.実行モード === 'offline') state.セッションID = state[sessionKey(state.provider)];
@@ -436,10 +440,14 @@ export async function 単独起動(project: string, backend?: string, initialMod
           if (typeof data.provider !== 'string' || typeof data.model !== 'string' || data.provider.length > 200 || data.model.length > 300) { reply(400, {error:'モデル指定が不正です。'}); return; }
           const selected = コード選択({ provider: data.provider, model: data.model });
           const offline = オフライン使用();
-          if (offline && !offlineProviderAllowed(selected.provider)) { reply(400, {error:'オフラインでは aidiy_hermes または aidiy_pi を選択してください。'}); return; }
+          if (offline && !offlineProviderAllowed(selected.provider)) { reply(400, {error:'オフラインでは aidiy_hermes、aidiy_pi、aidiy_gemini から選択してください。'}); return; }
           if (offline && !offlineModelAllowed(selected.model, selected.provider)) { reply(400, {error:'オフラインのモデルは一覧から選択してください。'}); return; }
           if (!offline) await connection.setModel(selected);
           コードモデル保存(selected, offline ? offlineFile : modelFile);
+          if (offline && selected.provider === 'aidiy_gemini' &&
+              (modeModels.offline.provider !== selected.provider || modeModels.offline.model !== selected.model)) {
+            state.GeminiセッションID = undefined;
+          }
           modeModels[offline ? 'offline' : 'online'] = selected;
           if (!offline || state.実行モード === 'offline') { state.provider = selected.provider; state.model = selected.model; }
           if (offline && state.実行モード === 'offline') state.セッションID = state[sessionKey(selected.provider)];

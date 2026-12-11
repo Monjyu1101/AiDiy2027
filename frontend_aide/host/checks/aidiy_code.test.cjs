@@ -13,7 +13,7 @@
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { resolve, join } = require('node:path');
-const { mkdtempSync, mkdirSync, rmSync, readFileSync, readdirSync, statSync, writeFileSync } = require('node:fs');
+const { existsSync, mkdtempSync, mkdirSync, rmSync, readFileSync, readdirSync, statSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const Module = require('node:module');
 const { 単独起動: startServer } = require('../out/aidiy_code/server.cjs');
@@ -468,7 +468,7 @@ test('Code: 未接続はHermesへ送信し、実行中も自動再接続、完�
     const initial = await stream.wait(p=>p.type==='state' && Boolean(p.接続エラー));
     assert.equal(initial.実行モード,'offline'); assert.equal(initial.provider,'aidiy_hermes');
     assert.equal((await post(app,{メッセージ識別:'input_text',メッセージ内容:' '})).status,400);
-    assert.deepEqual((await (await fetch(app.url+'catalog')).json()).providers.map(p=>p.id),['aidiy_hermes','aidiy_pi']);
+    assert.deepEqual((await (await fetch(app.url+'catalog')).json()).providers.map(p=>p.id),['aidiy_hermes','aidiy_pi',...(existsSync(resolve('../..','command_gemini/bundle/gemini.js')) ? ['aidiy_gemini'] : [])]);
     assert.equal((await post(app,{type:'model',provider:'aidiy_hermes',model:'same'})).status,200);
     assert.deepEqual(JSON.parse(readFileSync(file,'utf8')),online);
     assert.equal(JSON.parse(readFileSync(オフラインモデル保存先(file),'utf8')).model,'same');

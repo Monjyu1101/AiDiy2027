@@ -12,6 +12,7 @@
 - [AGENTS.md](./AGENTS.md)
 - [backend_server/AGENTS.md](./backend_server/AGENTS.md)
 - [command_hermes/AGENTS.md](./command_hermes/AGENTS.md)
+- [command_gemini の AiDiy 連携](./command_gemini/AGENTS.md)（[再移植の進め方](./command_gemini/再移植の進め方.md)）
 - [command_pi の AiDiy 連携](./_AIDIY/knowledge/command_pi,AiDiy連携.md)（Pi 本体の開発規則は [command_pi/AGENTS.md](./command_pi/AGENTS.md)）
 - [command_codex/AGENTS.md](./command_codex/AGENTS.md)（同梱 Codex への変更点は [変更点と最新版再移行要点](./command_codex/変更点と最新版再移行要点.md)）
 - [backend_tools/AGENTS.md](./backend_tools/AGENTS.md)
@@ -36,6 +37,7 @@
 
 - バックエンド: FastAPI + SQLAlchemy + SQLite
 - Command Hermes: `command_hermes` / `aidiy_hermes`（`0.23.6+aidiy`。上流のCLI向け修正を選んで取り込み）
+- Command Gemini: `command_gemini` / `aidiy_gemini`。本家 Gemini CLI を同梱し、専用の Google OAuth・Google API・FreeAI と Diag のモデル一覧を利用。
 - Command Pi: `command_pi` / `aidiy_pi`（`1.8.0+aidiy`。MIT の Pi に AiDiy のモデル一覧・キー・OAuth・MCP を連携）
 - Command Codex: `command_codex` / `aidiy_codex`（OpenAI Codex 0.174.0 が土台の `0.174.0+aidiy`。Rust でコンパイルし `~/.aidiy/bin` に配置）
 - Diagの「モデル一覧」を再取得・書込すると、対応モデルのコンテキスト上限と選択可能なエフォートを各CLIで利用できます。Hermes／Piは対応するAPI／OAuthモデルでも `/model` から選択できます。
@@ -317,6 +319,8 @@ python _cleanup.py
 現行のクリーンアップは、同じ OS ユーザーの別クローンも使う `~/.aidiy/datas/` の Core / Apps / 日誌 DB を保持します。DB の再作成は利用者が手動で行います。[DB 管理](./_AIDIY/knowledge/共通,開発環境運用手順.md#db-管理)
 
 `_cleanup.py` は `command_hermes` の `.venv` / `venv` と Python キャッシュに加え、`frontend_aide/host` の配置済み拡張機能（Code / Live）、単独起動ランチャー（`aidiy_code` / `aidiy_live`）、`node_modules`、`dist`、`out` も削除対象として確認します。
+`command_gemini` はランチャー・PATH と、選択した場合のみ依存・バンドルを削除します。Google の認証・設定とソースは保持します。
+
 `command_pi` はランチャー / PATH、依存物と生成モデルデータを解除・削除し、利用者の `~/.pi/agent` の設定・認証・セッションは保持します。Diag の cleanup は `aidiy_memo` のランチャーも解除しますが、保存済み付箋は保持します。
 `command_codex` は実行中のコンパイルを最初に中止し、選択に応じてコンパイル中間ファイル `~/.aidiy/cache/codex/target` を削除します（配置済みの `aidiy_codex`・設定・状態・ログは保持）。Electron の共有キャッシュ `~/.aidiy/cache/electron` も選択に応じて削除します。
 Channels (Discord / Slack) は1項目として一括選択します（既定 Yes）。`frontend_channels/discord` と `frontend_channels/slack` の依存物・生成物・キャッシュが対象です。削除前に両方の実行パスを照合して Bot を停止し、全体監視の自動再起動も止めます。共通 `AiDiy_key.json` の Discord / Slack 設定は保持します。各フォルダの `_setup.py` / `_cleanup.py` を直接実行する場合は、その機能だけが対象です。
@@ -335,6 +339,7 @@ cleanup のために新しい Python / Node.js や対象仮想環境は要求し
 - `_start.py` は **CLI 引数で backend/web/avatar を切り替える方式ではありません**。起動時の対話で選びます。
 - Claude 系のブラウザ自動操作を使う場合は `backend_tools` も起動してください。
 - `_start.py` 起動時のバックエンドは `uvicorn --reload` なしです。コード変更を即反映したい場合は個別起動か reboot 機構を使います。
+- `command_gemini` は常駐しません。全体 setup または `python command_gemini/_setup.py` で導入し、Diag の Pi の隣または `aidiy_gemini` から起動します。Windows の選択メニューは `scripts/cli_bat/_gemini_cli.bat` です。
 - `command_hermes` / `command_pi` / `command_codex` は `_start.py` では起動しません。`python _setup.py` で導入（Codex はコンパイル）し、`aidiy_hermes` / `aidiy_pi` / `aidiy_codex` を必要時に実行します。
 - Code / Live の単独画面は `_start.py` の個別起動対象です。VS Code 拡張自体は VS Code から開きます。拡張の設定や対応範囲は Code が `frontend_aide/host/README.md`、Live が `frontend_aide/host/aidiy_live/README.md` を参照してください。
 - Web フロントの AI 画面ルートは **`/AiDiy`** です。

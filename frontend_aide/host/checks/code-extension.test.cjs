@@ -13,7 +13,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { runInNewContext } = require('node:vm');
-const { mkdtempSync, readFileSync, rmSync, statSync } = require('node:fs');
+const { existsSync, mkdtempSync, readFileSync, rmSync, statSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { transformSync } = require('esbuild');
@@ -225,7 +225,7 @@ test('Code 拡張: 接続状態ごとのモデル保存・復元、Hermes実行�
     assert.equal(latest().model,'openai_oauth/gpt-6.2-sol');
     const requestsBefore = backend.requests.length;
     receive({type:'chooseModel',provider:''});await flush();
-    assert.deepEqual(posts.findLast(p=>p.type==='modelCatalog').items.map(m=>m.id),['aidiy_hermes','aidiy_pi']);
+    assert.deepEqual(posts.findLast(p=>p.type==='modelCatalog').items.map(m=>m.id),['aidiy_hermes','aidiy_pi',...(existsSync(join(process.cwd(),'../../command_gemini/bundle/gemini.js')) ? ['aidiy_gemini'] : [])]);
     receive({type:'chooseModel',provider:'aidiy_hermes'});await flush();
     assert.ok(posts.findLast(p=>p.type==='modelCatalog').items.some(m=>m.id==='copilot_cli/auto'));
     receive({type:'setModel',provider:'aidiy_hermes',model:'copilot_cli/auto'});await flush();

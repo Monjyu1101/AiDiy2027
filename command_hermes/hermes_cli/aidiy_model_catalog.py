@@ -21,7 +21,7 @@ _ALIASES = {
     "gemini_chat": "gemini",
     "freeai_chat": "freeai",
 }
-# hermes_models_info.json のキーは Chat / Code 一覧と同じ区分名。実行時のスラッグ（/model --provider）から対応づける。
+# aidiy_hermes_models_info.json のキーは Chat / Code 一覧と同じ区分名。実行時のスラッグ（/model --provider）から対応づける。
 _CATALOG_KEYS = {
     "gemini": "gemini_chat",
     "freeai": "freeai_chat",
@@ -43,7 +43,7 @@ def normalize_chat_provider(provider: str | None) -> str:
 
 
 def catalog_key(provider: str | None) -> str:
-    """スラッグに対応する hermes_models_info.json のキー。"""
+    """スラッグに対応する aidiy_hermes_models_info.json のキー。"""
     slug = normalize_chat_provider(provider)
     return _CATALOG_KEYS.get(slug, slug)
 
@@ -106,7 +106,7 @@ def cli_model_efforts(filename: Path, provider: str, model: str) -> tuple[str, .
 
 
 def catalog_path() -> Path:
-    return Path(__file__).resolve().parents[2] / "_AIDIY" / "aidiy_diag" / "hermes_models_info.json"
+    return Path(__file__).resolve().parents[2] / "_AIDIY" / "aidiy_diag" / "aidiy_hermes_models_info.json"
 
 def read_model_capabilities(filename: Path, provider: str, model: str) -> tuple[int | None, tuple[str, ...] | None]:
     """Exact route lookup. None = no model metadata; () = context only."""

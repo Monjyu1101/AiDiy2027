@@ -79,6 +79,7 @@ def 初期モデル設定生成(app_conf, *, 候補に正規化: bool = True) ->
         "PREDICTION_COPILOT_CLI_MODEL": app_conf.json.get("PREDICTION_COPILOT_CLI_MODEL", "gpt-6-luna"),
         "PREDICTION_AIDIY_HERMES_MODEL": app_conf.json.get("PREDICTION_AIDIY_HERMES_MODEL", "openai_oauth/gpt-6-luna"),
         "PREDICTION_AIDIY_PI_MODEL": app_conf.json.get("PREDICTION_AIDIY_PI_MODEL", "openai_oauth/gpt-6-luna"),
+        "PREDICTION_AIDIY_GEMINI_MODEL": app_conf.json.get("PREDICTION_AIDIY_GEMINI_MODEL", "auto"),
         "PREDICTION_AIDIY_CODEX_MODEL": app_conf.json.get("PREDICTION_AIDIY_CODEX_MODEL", "openai_oauth/gpt-6-luna"),
         # DecisionAI設定
         "DECISION_AI_NAME": app_conf.json.get("DECISION_AI_NAME", "auto"),
@@ -110,6 +111,7 @@ def 初期モデル設定生成(app_conf, *, 候補に正規化: bool = True) ->
         "CODE_MUSE_CLI_MODEL": app_conf.json.get("CODE_MUSE_CLI_MODEL", "same"),
         "CODE_AIDIY_HERMES_MODEL": app_conf.json.get("CODE_AIDIY_HERMES_MODEL", "auto"),
         "CODE_AIDIY_PI_MODEL": app_conf.json.get("CODE_AIDIY_PI_MODEL", "auto"),
+        "CODE_AIDIY_GEMINI_MODEL": app_conf.json.get("CODE_AIDIY_GEMINI_MODEL", "auto"),
         "CODE_AIDIY_CODEX_MODEL": app_conf.json.get("CODE_AIDIY_CODEX_MODEL", "auto"),
         "CODE_OPENCODE_CLI_MODEL": app_conf.json.get("CODE_OPENCODE_CLI_MODEL", "auto"),
         "CODE_CLAUDE_OLLAMA_MODEL": app_conf.json.get("CODE_CLAUDE_OLLAMA_MODEL", "auto"),

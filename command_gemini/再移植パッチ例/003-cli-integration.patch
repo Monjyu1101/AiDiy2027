@@ -1,0 +1,493 @@
+diff --git a/packages/cli/src/config/auth.ts b/packages/cli/src/config/auth.ts
+index f389553..6ac8bf0 100644
+--- a/packages/cli/src/config/auth.ts
++++ b/packages/cli/src/config/auth.ts
+@@ -4,12 +4,34 @@
+  * SPDX-License-Identifier: Apache-2.0
+  */
+ 
+-import { AuthType, loadApiKey } from '@google/gemini-cli-core';
++import {
++  AuthType,
++  loadApiKey,
++  activeAiDiyGoogleProvider,
++  aidiyGoogleApiKey,
++} from '@google/gemini-cli-core';
+ import { loadEnvironment, loadSettings } from './settings.js';
+ 
+ export async function validateAuthMethod(
+   authMethod: string,
+ ): Promise<string | null> {
++  const provider = activeAiDiyGoogleProvider();
++  if (provider) {
++    const expected =
++      provider === 'google_oauth'
++        ? AuthType.LOGIN_WITH_GOOGLE
++        : AuthType.USE_GEMINI;
++    if (authMethod !== expected)
++      return '認証経路を切り替える場合は aidiy_gemini --model <プロバイダ>/<モデルID> で起動してください。';
++    if (provider !== 'google_oauth') {
++      try {
++        aidiyGoogleApiKey(provider);
++      } catch (error) {
++        return (error as Error).message;
++      }
++    }
++    return null;
++  }
+   loadEnvironment(loadSettings().merged, process.cwd());
+   if (
+     authMethod === AuthType.LOGIN_WITH_GOOGLE ||
+diff --git a/packages/cli/src/config/config.ts b/packages/cli/src/config/config.ts
+index 23d679a..09a735b 100755
+--- a/packages/cli/src/config/config.ts
++++ b/packages/cli/src/config/config.ts
+@@ -1,3 +1,7 @@
++import {
++  aidiyGeminiMcpServers,
++  rememberAiDiyGoogleModel,
++} from '@google/gemini-cli-core';
+ /**
+  * @license
+  * Copyright 2025 Google LLC
+@@ -967,7 +971,8 @@ export async function loadCliConfig(
+ 
+   const adminAllowlist = settings.admin?.mcp?.config;
+   let mcpServerCommand = mcpEnabled ? settings.mcp?.serverCommand : undefined;
+-  let mcpServers = mcpEnabled ? settings.mcpServers : {};
++  const sharedMcp = aidiyGeminiMcpServers();
++  let mcpServers = mcpEnabled ? { ...sharedMcp, ...settings.mcpServers } : {};
+ 
+   if (mcpEnabled && adminAllowlist && Object.keys(adminAllowlist).length > 0) {
+     const result = applyAdminAllowlist(mcpServers, adminAllowlist);
+@@ -1196,7 +1201,10 @@ export async function loadCliConfig(
+     hooks: settings.hooks || {},
+     disabledHooks: settings.hooksConfig?.disabled || [],
+     projectHooks: projectHooks || {},
+-    onModelChange: (model: string) => saveModelChange(loadSettings(cwd), model),
++    onModelChange: (model: string) => {
++      if (!rememberAiDiyGoogleModel(model))
++        saveModelChange(loadSettings(cwd), model);
++    },
+     onReload: async () => {
+       const refreshedSettings = loadSettings(cwd);
+       return {
+diff --git a/packages/cli/src/gemini.tsx b/packages/cli/src/gemini.tsx
+index 817dbb3..273c8fe 100644
+--- a/packages/cli/src/gemini.tsx
++++ b/packages/cli/src/gemini.tsx
+@@ -92,6 +92,14 @@ import {
+   SessionSelector,
+ } from './utils/sessionUtils.js';
+ 
++import {
++  AIDIY_GOOGLE_PROVIDERS,
++  aidiyGeminiRoot,
++  aidiyGoogleModels,
++  selectAiDiyGoogleModel,
++  rejectAiDiyGeminiInput,
++  oauthCatalogIds,
++} from '@google/gemini-cli-core';
+ import { relaunchOnExitCode } from './utils/relaunch.js';
+ import { loadSandboxConfig } from './config/sandboxConfig.js';
+ import { deleteSession, listSessions } from './utils/sessions.js';
+@@ -545,6 +553,80 @@ export async function main() {
+   });
+ 
+   const argv = await argvPromise;
++  if (
++    aidiyGeminiRoot() &&
++    argv.listModels &&
++    process.env['AIDIY_GEMINI_OAUTH_CATALOG'] === '1'
++  ) {
++    const auth = settings.merged.security.auth;
++    if (
++      auth.useExternal ||
++      (auth.enforcedType && auth.enforcedType !== AuthType.LOGIN_WITH_GOOGLE)
++    ) {
++      throw new Error(
++        'Gemini CLI の Google OAuth 一覧は組織設定で許可されていません。',
++      );
++    }
++    process.env['AIDIY_GEMINI_PROVIDER'] = 'google_oauth';
++    const cfg = await loadCliConfig(
++      settings.merged,
++      'aidiy-google-oauth-catalog',
++      argv,
++      { skipExtensions: true, loadedSettings: settings },
++    );
++    cfg.isBrowserLaunchSuppressed = () => true;
++    cfg.isInteractive = () => false;
++    await cfg.storage.initialize();
++    await cfg.refreshAuth(AuthType.LOGIN_WITH_GOOGLE);
++    const ids = oauthCatalogIds(cfg.getLastRetrievedQuota()?.buckets);
++    process.stdout.write(
++      JSON.stringify({
++        provider: 'google_oauth',
++        consumer: 'aidiy_gemini',
++        models: ids,
++      }) + '\n',
++    );
++    await runExitCleanup();
++    return;
++  }
++  if (aidiyGeminiRoot() && argv.listModels) {
++    const models = AIDIY_GOOGLE_PROVIDERS.flatMap((provider) =>
++      aidiyGoogleModels(provider).map((model) => `${provider}/${model}`),
++    );
++    process.stdout.write(
++      (argv.outputFormat === 'json'
++        ? JSON.stringify(models)
++        : models.join('\n')) + '\n',
++    );
++    await runExitCleanup();
++    return;
++  }
++  if (aidiyGeminiRoot() && !argv.isCommand) {
++    const requested = Array.isArray(argv.model)
++      ? argv.model.at(-1)
++      : argv.model;
++    const route = selectAiDiyGoogleModel(requested);
++    const auth =
++      route.provider === 'google_oauth'
++        ? AuthType.LOGIN_WITH_GOOGLE
++        : AuthType.USE_GEMINI;
++    if (
++      settings.merged.security.auth.enforcedType &&
++      settings.merged.security.auth.enforcedType !== auth
++    ) {
++      throw new Error(
++        '選択したプロバイダは組織の認証設定で許可されていません。',
++      );
++    }
++    if (settings.merged.security.auth.useExternal) {
++      throw new Error(
++        'AiDiy のプロバイダ選択では外部認証設定を使用できません。',
++      );
++    }
++    process.env['AIDIY_GEMINI_PROVIDER'] = route.provider;
++    settings.merged.security.auth.selectedType = auth;
++    argv.model = route.model;
++  }
+ 
+   const { sessionId, resumedSessionData } = await resolveSessionId(
+     argv.resume,
+@@ -679,6 +761,21 @@ export async function main() {
+   // Set remote admin settings if returned from CCPA.
+   if (remoteAdminSettings) {
+     settings.setRemoteAdminSettings(remoteAdminSettings);
++    if (aidiyGeminiRoot() && !argv.isCommand) {
++      const auth =
++        process.env['AIDIY_GEMINI_PROVIDER'] === 'google_oauth'
++          ? AuthType.LOGIN_WITH_GOOGLE
++          : AuthType.USE_GEMINI;
++      if (
++        settings.merged.security.auth.enforcedType &&
++        settings.merged.security.auth.enforcedType !== auth
++      ) {
++        throw new Error(
++          '選択したプロバイダは組織の認証設定で許可されていません。',
++        );
++      }
++      settings.merged.security.auth.selectedType = auth;
++    }
+     if (process.send) {
+       process.send({
+         type: 'admin-settings-update',
+@@ -976,6 +1073,8 @@ export async function main() {
+       }
+     }
+ 
++    if (input) await rejectAiDiyGeminiInput(config.getTargetDir(), input);
++
+     // Fire SessionStart hook through MessageBus (only if hooks are enabled)
+     // Must be called AFTER config.initialize() to ensure HookRegistry is loaded
+     const sessionStartSource = resumedSessionData
+diff --git a/packages/cli/src/ui/commands/modelCommand.ts b/packages/cli/src/ui/commands/modelCommand.ts
+index f181a9b..4b6000f 100644
+--- a/packages/cli/src/ui/commands/modelCommand.ts
++++ b/packages/cli/src/ui/commands/modelCommand.ts
+@@ -5,6 +5,10 @@
+  */
+ 
+ import {
++  activeAiDiyGoogleProvider,
++  aidiyGoogleModels,
++  displayAiDiyGoogleModel,
++  parseAiDiyGoogleModel,
+   DEFAULT_GEMINI_MODEL_AUTO,
+   DEFAULT_MODEL_CONFIGS,
+   GEMINI_MODEL_ALIAS_AUTO,
+@@ -79,9 +83,26 @@ const setModelCommand: SlashCommand = {
+       return;
+     }
+ 
+-    const modelName = nonFlagParts[0];
++    let modelName = nonFlagParts[0];
++    const provider = activeAiDiyGoogleProvider();
++    if (provider) {
++      try {
++        const route = parseAiDiyGoogleModel(modelName, provider);
++        if (route.provider !== provider)
++          throw new Error(
++            `認証経路を変えるには aidiy_gemini --model ${route.id} で起動し直してください。`,
++          );
++        modelName = route.model;
++      } catch (error) {
++        context.ui.addItem({
++          type: MessageType.ERROR,
++          text: (error as Error).message,
++        });
++        return;
++      }
++    }
+     const validModels = getValidModelNames(context);
+-    if (!validModels.has(modelName)) {
++    if (!provider && !validModels.has(modelName)) {
+       context.ui.addItem({
+         type: MessageType.ERROR,
+         text: `Invalid model "${modelName}". Run /model to view and select from available models.`,
+@@ -96,12 +117,15 @@ const setModelCommand: SlashCommand = {
+ 
+       context.ui.addItem({
+         type: MessageType.INFO,
+-        text: `Model set to ${modelName}${persist ? ' (persisted)' : ''}`,
++        text: `Model set to ${displayAiDiyGoogleModel(modelName)}${persist ? ' (persisted)' : ''}`,
+       });
+     }
+   },
+   completion: async (context: CommandContext, partialArg: string) => {
+-    const validModels = Array.from(getValidModelNames(context));
++    const provider = activeAiDiyGoogleProvider();
++    const validModels = provider
++      ? aidiyGoogleModels(provider).map(displayAiDiyGoogleModel)
++      : Array.from(getValidModelNames(context));
+     return validModels.filter((model) => model.startsWith(partialArg));
+   },
+ };
+diff --git a/packages/cli/src/ui/components/Footer.tsx b/packages/cli/src/ui/components/Footer.tsx
+index d6b9e3d..8d611c1 100644
+--- a/packages/cli/src/ui/components/Footer.tsx
++++ b/packages/cli/src/ui/components/Footer.tsx
+@@ -1,3 +1,7 @@
++import {
++  activeAiDiyGoogleProvider,
++  displayAiDiyGoogleModel,
++} from '@google/gemini-cli-core';
+ /**
+  * @license
+  * Copyright 2026 Google LLC
+@@ -323,7 +327,9 @@ export const Footer: React.FC = () => {
+         break;
+       }
+       case 'model-name': {
+-        const str = getDisplayString(model);
++        const str = activeAiDiyGoogleProvider()
++          ? displayAiDiyGoogleModel(model)
++          : getDisplayString(model);
+         addCol(
+           id,
+           header,
+diff --git a/packages/cli/src/ui/components/ModelDialog.tsx b/packages/cli/src/ui/components/ModelDialog.tsx
+index ba2e019..9072b8a 100644
+--- a/packages/cli/src/ui/components/ModelDialog.tsx
++++ b/packages/cli/src/ui/components/ModelDialog.tsx
+@@ -1,3 +1,8 @@
++import {
++  activeAiDiyGoogleProvider,
++  aidiyGoogleModels,
++  displayAiDiyGoogleModel,
++} from '@google/gemini-cli-core';
+ /**
+  * @license
+  * Copyright 2025 Google LLC
+@@ -304,6 +309,15 @@ export function ModelDialog({ onClose }: ModelDialogProps): React.JSX.Element {
+   ]);
+ 
+   const options = useMemo(() => {
++    const provider = activeAiDiyGoogleProvider();
++    if (provider)
++      return [...new Set([preferredModel, ...aidiyGoogleModels(provider)])].map(
++        (value) => ({
++          value,
++          title: displayAiDiyGoogleModel(value),
++          key: value,
++        }),
++      );
+     const rawOptions = view === 'main' ? mainOptions : manualOptions;
+     const seen = new Set<string>();
+     return rawOptions.filter((option) => {
+@@ -313,7 +327,7 @@ export function ModelDialog({ onClose }: ModelDialogProps): React.JSX.Element {
+       seen.add(option.value);
+       return true;
+     });
+-  }, [view, mainOptions, manualOptions]);
++  }, [view, mainOptions, manualOptions, preferredModel]);
+ 
+   // Calculate the initial index based on the preferred model.
+   const initialIndex = useMemo(() => {
+diff --git a/packages/cli/src/ui/hooks/useGeminiStream.ts b/packages/cli/src/ui/hooks/useGeminiStream.ts
+index df28d26..c356135 100644
+--- a/packages/cli/src/ui/hooks/useGeminiStream.ts
++++ b/packages/cli/src/ui/hooks/useGeminiStream.ts
+@@ -7,6 +7,7 @@
+ import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
+ import {
+   GeminiEventType as ServerGeminiEventType,
++  rejectAiDiyGeminiInput,
+   getErrorMessage,
+   isNodeError,
+   MessageSenderType,
+@@ -1863,6 +1864,29 @@ export const useGeminiStream = (
+           sessionId: config.getSessionId(),
+         },
+         async ({ metadata: spanMetadata }) => {
++          if (!options?.isContinuation) {
++            const texts = (Array.isArray(query) ? query : [query]).flatMap(
++              (part) =>
++                typeof part === 'string'
++                  ? [part]
++                  : typeof part.text === 'string'
++                    ? [part.text]
++                    : [],
++            );
++            try {
++              if (texts.length)
++                await rejectAiDiyGeminiInput(
++                  config.getTargetDir(),
++                  texts.join('\n'),
++                );
++            } catch (error) {
++              addItem(
++                { type: MessageType.ERROR, text: getErrorMessage(error) },
++                Date.now(),
++              );
++              return;
++            }
++          }
+           spanMetadata.input = query;
+ 
+           if (
+diff --git a/packages/core/index.ts b/packages/core/index.ts
+index 5cf1bae..da87da0 100644
+--- a/packages/core/index.ts
++++ b/packages/core/index.ts
+@@ -50,3 +50,17 @@ export { getCodeAssistServer } from './src/code_assist/codeAssist.js';
+ export { getExperiments } from './src/code_assist/experiments/experiments.js';
+ export { ExperimentFlags } from './src/code_assist/experiments/flagNames.js';
+ export { getErrorStatus, ModelNotFoundError } from './src/utils/httpErrors.js';
++export {
++  AIDIY_GOOGLE_PROVIDERS,
++  activeAiDiyGoogleProvider,
++  aidiyGeminiRoot,
++  aidiyGeminiMcpServers,
++  aidiyGoogleApiKey,
++  aidiyGoogleModels,
++  oauthCatalogIds,
++  displayAiDiyGoogleModel,
++  parseAiDiyGoogleModel,
++  rememberAiDiyGoogleModel,
++  selectAiDiyGoogleModel,
++} from './src/aidiy/routes.js';
++export { rejectAiDiyGeminiInput } from './src/aidiy/security.js';
+diff --git a/packages/core/src/code_assist/oauth2.ts b/packages/core/src/code_assist/oauth2.ts
+index 8ec9284..850dcb3 100644
+--- a/packages/core/src/code_assist/oauth2.ts
++++ b/packages/core/src/code_assist/oauth2.ts
+@@ -4,6 +4,7 @@
+  * SPDX-License-Identifier: Apache-2.0
+  */
+ 
++import { activeAiDiyGoogleProvider } from '../aidiy/routes.js';
+ import {
+   OAuth2Client,
+   Compute,
+@@ -155,6 +156,7 @@ async function initOauthClient(
+ 
+   // 1. Try GOOGLE_CLOUD_ACCESS_TOKEN override first if configured
+   if (
++    activeAiDiyGoogleProvider() !== 'google_oauth' &&
+     process.env['GOOGLE_GENAI_USE_GCA'] &&
+     process.env['GOOGLE_CLOUD_ACCESS_TOKEN']
+   ) {
+@@ -171,6 +173,7 @@ async function initOauthClient(
+   // 2. Iterate sequentially over the credentials list in their natural priority order
+   for (const credentials of credentialsList) {
+     if (isAdcCredentials(credentials)) {
++      if (activeAiDiyGoogleProvider() === 'google_oauth') continue;
+       try {
+         const auth = new GoogleAuth({
+           scopes: OAUTH_SCOPE,
+@@ -738,7 +741,9 @@ async function fetchCachedCredentialsList(): Promise<
+ 
+   const pathsToTry = [
+     ...(!useEncryptedStorage ? [Storage.getOAuthCredsPath()] : []),
+-    process.env['GOOGLE_APPLICATION_CREDENTIALS'],
++    ...(activeAiDiyGoogleProvider() === 'google_oauth'
++      ? []
++      : [process.env['GOOGLE_APPLICATION_CREDENTIALS']]),
+   ].filter((p): p is string => !!p);
+ 
+   for (const keyFile of pathsToTry) {
+diff --git a/packages/core/src/config/config.ts b/packages/core/src/config/config.ts
+index f4f6449..30ba2b7 100644
+--- a/packages/core/src/config/config.ts
++++ b/packages/core/src/config/config.ts
+@@ -1,3 +1,7 @@
++import {
++  activeAiDiyGoogleProvider,
++  aidiyGoogleApiKey,
++} from '../aidiy/routes.js';
+ /**
+  * @license
+  * Copyright 2026 Google LLC
+@@ -1591,6 +1595,23 @@ export class Config implements McpContext, AgentLoopContext {
+     baseUrl?: string,
+     customHeaders?: Record<string, string>,
+   ) {
++    const aidiyProvider = activeAiDiyGoogleProvider();
++    if (aidiyProvider) {
++      const expected =
++        aidiyProvider === 'google_oauth'
++          ? AuthType.LOGIN_WITH_GOOGLE
++          : AuthType.USE_GEMINI;
++      if (authMethod !== expected)
++        throw new Error(
++          '別の認証経路を使うには aidiy_gemini --model で起動し直してください。',
++        );
++      apiKey = aidiyGoogleApiKey(aidiyProvider);
++      baseUrl =
++        aidiyProvider === 'google_oauth'
++          ? undefined
++          : 'https://generativelanguage.googleapis.com';
++      customHeaders = undefined;
++    }
+     // Reset availability service when switching auth
+     this.modelAvailabilityService.reset();
+     this.fallbackOverrides.clear();
+diff --git a/packages/core/src/core/contentGenerator.ts b/packages/core/src/core/contentGenerator.ts
+index 6577049..dde0ef4 100644
+--- a/packages/core/src/core/contentGenerator.ts
++++ b/packages/core/src/core/contentGenerator.ts
+@@ -4,6 +4,7 @@
+  * SPDX-License-Identifier: Apache-2.0
+  */
+ 
++import { wrapAiDiyGeminiGenerator } from '../aidiy/security.js';
+ import {
+   GoogleGenAI,
+   type CountTokensResponse,
+@@ -438,8 +439,11 @@ export async function createContentGenerator(
+   })();
+ 
+   if (gcConfig.recordResponses) {
+-    return new RecordingContentGenerator(generator, gcConfig.recordResponses);
++    return wrapAiDiyGeminiGenerator(
++      new RecordingContentGenerator(generator, gcConfig.recordResponses),
++      () => gcConfig.getTargetDir(),
++    );
+   }
+ 
+-  return generator;
++  return wrapAiDiyGeminiGenerator(generator, () => gcConfig.getTargetDir());
+ }

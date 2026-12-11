@@ -47,6 +47,9 @@ export async function navigationAvailability(selection){
    await Promise.all(['command_pi/node_modules','command_pi/aidiy/aidiy_pi.ts','command_pi/packages/coding-agent/src/experimental/source-resolver.ts'].map(file=>access(join(root,file))));
    await promisify(execFile)(process.platform==='win32'?'where.exe':'which',['node'],{timeout:10000,windowsHide:true});
   }catch{return {available:false,reason:'PiまたはNode.jsの実行環境が見つかりません。セットアップ後に再確認してください。'};}
+ }else if(selection.provider==='aidiy_gemini'){
+  try{await Promise.all(['command_gemini/aidiy/aidiy_gemini.mjs','command_gemini/bundle/gemini.js'].map(file=>access(join(root,file))));}
+  catch{return {available:false,reason:'AiDiy Gemini をセットアップしてください。'};}
  }else if(selection.provider==='agy_cli'){
   try{if(!await resolveAgyOAuth())throw Error();}catch{return {available:false,reason:'agy が見つかりません。導入状態を確認してください。'};}
  }else{

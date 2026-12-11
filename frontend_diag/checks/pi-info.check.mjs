@@ -48,14 +48,14 @@ test('Pi list includes the same external CLI sections as Hermes (same keys, orde
   assert.deepEqual(Object.keys(aliases.openai_oauth.model_info), ['gpt-6-luna']);
 });
 
-test('shared writer saves pi_models_info.json once and adds aidiy_pi to Code only when Pi is set up', async () => fixture(async (directory, load) => {
+test('shared writer saves aidiy_pi_models_info.json once and adds aidiy_pi to Code only when Pi is set up', async () => fixture(async (directory, load) => {
   const providers = ['gemini', 'openai', 'openai_oauth'].map(provider);
   const results = {gemini:success(['gemini-3-pro']), openai:success(['gpt-6.2-sol']), openai_oauth:success(['gpt-6-luna', 'gpt-6-luna-900k'])};
   const write = installedClis => writeModelsInfo(providers, results, {...options, directory, installedClis});
 
   const saved = await write({codex_cli:true, [PI_CODE_PROVIDER]:true});
   assert.equal(saved.filter(file => file === PI_MODELS_FILE).length, 1);
-  const code = await load('code'), hermes = await load('hermes'), pi = await load('pi');
+  const code = await load('code'), hermes = await load('aidiy_hermes'), pi = await load('aidiy_pi');
   // Pi も外部CLIの xx/same 経路を持ち、aidiy_hermes の直後に並ぶ。
   assert.deepEqual(code[PI_CODE_PROVIDER], {models:{'codex_cli/same':'yyyy/mm/dd - codex_cli/same','openai_oauth/gpt-6-luna':'2026/10/15 - openai_oauth/gpt-6-luna'}});
   assert.ok(Object.hasOwn(code.aidiy_hermes.models, 'codex_cli/same'));

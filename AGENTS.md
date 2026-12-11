@@ -61,6 +61,7 @@
 | `backend_local` | ローカル LLM（OpenAI 互換 Gemma 推論） | 8096 | [AGENTS.md](./backend_local/AGENTS.md) |
 | `backend_taskteam` | AIタスク実行・定期タスク・複数AIエージェントのチーム活動 | 8093 | [AGENTS.md](./backend_taskteam/AGENTS.md) |
 | `command_hermes` | `aidiy_hermes` CLI 基盤 | 常駐なし | [AGENTS.md](./command_hermes/AGENTS.md) |
+| `command_gemini` | `aidiy_gemini`（同梱 Gemini CLI を AiDiy 向けに最適化） | 常駐なし | [AGENTS.md](./command_gemini/AGENTS.md) / [再移植の進め方](./command_gemini/再移植の進め方.md) |
 | `command_pi` | `aidiy_pi` CLI 基盤（MIT の Pi を同梱。AiDiy 独自部分は `command_pi/aidiy/`） | 常駐なし | [AiDiy連携](./_AIDIY/knowledge/command_pi,AiDiy連携.md)、[AGENTS.md](./command_pi/AGENTS.md)（Pi 本体の開発規則） |
 | `command_codex` | `aidiy_codex` CLI 基盤（Apache-2.0 の Codex を内包し、`_compile.py` でコンパイルして `~/.aidiy/bin` に配置） | 常駐なし | [AGENTS.md](./command_codex/AGENTS.md)、[変更点と最新版再移行要点](./command_codex/変更点と最新版再移行要点.md) |
 | `frontend_web` | 通常 Web UI（Vue 3 + Vite + TypeScript） | 8090 | [AGENTS.md](./frontend_web/AGENTS.md) |

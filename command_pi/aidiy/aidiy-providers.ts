@@ -5,7 +5,7 @@
 // https://github.com/monjyu1101/AiDiy2027
 //
 // AiDiy Pi 拡張: Hermes と同じ区分名（openai_oauth / gemini_chat など）で Pi にプロバイダを登録する。
-// - モデル候補: aidiy_diag が生成する `_AIDIY/aidiy_diag/pi_models_info.json`
+// - モデル候補: aidiy_diag が生成する `_AIDIY/aidiy_diag/aidiy_pi_models_info.json`
 // - API キー  : `_config/AiDiy_key.json`（要求ごとに読み直す。キーは保存・表示しない）
 // - OAuth     : Codex CLI / Grok CLI の共有ログイン（aidiy-oauth.ts）
 // - MCP       : `_config/AiDiy_mcp.json` の AiDiy MCP 群（backend_tools の Streamable HTTP /mcp）
@@ -33,7 +33,7 @@ import { CLI_PROVIDERS, registerCliProviders } from "./aidiy-cli.ts";
 /** AiDiy プロジェクトのルート（command_pi の親）。 */
 export const AIDIY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 export const AIDIY_KEY_JSON = join(AIDIY_ROOT, "_config", "AiDiy_key.json");
-export const PI_MODELS_JSON = join(AIDIY_ROOT, "_AIDIY", "aidiy_diag", "pi_models_info.json");
+export const PI_MODELS_JSON = join(AIDIY_ROOT, "_AIDIY", "aidiy_diag", "aidiy_pi_models_info.json");
 /** backend_tools/_setup.py が書く AiDiy の MCP 一覧（Hermes と同じファイル）。 */
 export const AIDIY_MCP_JSON = join(AIDIY_ROOT, "_config", "AiDiy_mcp.json");
 /** Hermes と同じ初期モデル。 */
@@ -57,7 +57,7 @@ interface Section {
 const GOOGLE = "https://generativelanguage.googleapis.com/v1beta";
 const OPENROUTER = "https://openrouter.ai/api/v1";
 
-/** 区分名・並び順は hermes_models_info.json / pi_models_info.json と同じ。 */
+/** 区分名・並び順は aidiy_hermes_models_info.json / aidiy_pi_models_info.json と同じ。 */
 export const SECTIONS: Record<string, Section> = {
 	gemini_chat: { name: "Google Gemini", builtin: "google", api: "google-generative-ai", baseUrl: () => GOOGLE, keyName: "gemini_key_id" },
 	freeai_chat: { name: "FreeAI Gemini", builtin: "google", api: "google-generative-ai", baseUrl: () => GOOGLE, keyName: "freeai_key_id" },

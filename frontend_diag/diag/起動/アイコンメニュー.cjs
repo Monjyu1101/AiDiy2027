@@ -11,7 +11,7 @@ const {release}=require('node:os');
 const glass=process.platform==='win32'&&Number(release().split('.')[2])>=22621;
 function icon(key){
  const [kind,id]=key.split(':');
- const name=kind==='cli'?`CLI_${id}.${['aidiy_hermes','aidiy_pi','aidiy_codex'].includes(id)?'png':'svg'}`:id==='chrome'?'Chrome.svg':`AiDiy_${id}.png`;
+ const name=kind==='cli'?`CLI_${id}.${['aidiy_hermes','aidiy_pi','aidiy_gemini','aidiy_codex'].includes(id)?'png':'svg'}`:id==='chrome'?'Chrome.svg':`AiDiy_${id}.png`;
  if(!/^[a-zA-Z_]+\.(svg|png)$/.test(name))return '';
  try{if(name.endsWith('.png'))return nativeImage.createFromPath(path.join(__dirname,'../../static',name)).resize({width:32,height:32}).toDataURL();return `data:image/${name.endsWith('.svg')?'svg+xml':'png'};base64,${readFileSync(path.join(__dirname,'../../static',name)).toString('base64')}`;}catch{return '';}
 }

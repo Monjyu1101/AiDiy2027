@@ -44,6 +44,7 @@ import json
 _STDERR_STREAM_STDOUT_FINAL_AI = frozenset({
     "muse_cli",
     "aidiy_pi",
+    "aidiy_gemini",
     "copilot_cli",
     "opencode_cli",
     "antigravity_cli",
@@ -55,7 +56,7 @@ _STDERR_STREAM_STDOUT_FINAL_AI = frozenset({
 # モデルは `<区分>/<モデル名>` のまま渡す（aidiy_codex 側で区分ごとの接続先を決め、区分名を外す）。
 _CODEX系AI = frozenset({"codex_cli", "aidiy_codex"})
 # 会話全文は argv に載せない。Pi / Hermes と同じ UTF-8 stdin 経路で渡す。
-_STDINプロンプトAI = _CODEX系AI | {"aidiy_hermes", "aidiy_pi", "copilot_cli"}
+_STDINプロンプトAI = _CODEX系AI | {"aidiy_hermes", "aidiy_pi", "aidiy_gemini", "copilot_cli"}
 
 
 def _aidiy_codex実行ファイル() -> str:
@@ -363,6 +364,32 @@ class CodeAI:
             return None
         return [node, "--import", resolver.as_uri(), str(entry)]
 
+    @staticmethod
+    def _gemini直接実行コマンド() -> Optional[list]:
+        node = shutil.which("node")
+        folder = Path(__file__).resolve().parents[2] / "command_gemini"
+        entry = folder / "aidiy" / "aidiy_gemini.mjs"
+        if not node or not entry.is_file() or not (folder / "bundle" / "gemini.js").is_file():
+            return None
+        return [node, str(entry)]
+
+    def _Geminiコマンド構築(self, 読取専用: bool = False) -> list:
+        base = self._gemini直接実行コマンド()
+        if base is None:
+            error = 予測読取専用利用不可 if 読取専用 else ValueError
+            raise error("aidiy_gemini をセットアップしてください（Node.js とバンドルが必要です）。")
+        value = (self.code_model or "").strip()
+        model, effort = モデル指定分離(value)
+        if model and model not in ("auto", "same"):
+            if not re.fullmatch(r"(?:google_oauth|google_chat|freeai_chat)/[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}", model):
+                raise ValueError("aidiy_gemini には Google の経路付きモデル名を指定してください。")
+            if effort and effort not in ("minimal", "low", "medium", "high"):
+                raise ValueError("aidiy_gemini のエフォート指定が不正です。")
+        elif effort:
+            raise ValueError("aidiy_gemini のエフォート指定には具体的なモデル名が必要です。")
+        flag = "--aidiy-navi" if 読取専用 and self.実行オプション.CLI作業場読取 else "--aidiy-read-only" if 読取専用 else "--aidiy-headless"
+        return base + [flag] + (["--model", value] if value else [])
+
     def _npmシム直接実行に解決(self, cmd_path: str) -> Optional[list]:
         """npm が生成する .cmd シム（claude/copilot/gemini/codex）を解析し、
         cmd.exe を経由しない実行コマンド list を返す。失敗時は None。
@@ -435,6 +462,9 @@ class CodeAI:
                     if os.path.isfile(candidate):
                         return candidate
             return "aidiy_hermes"
+        if self.code_ai == "aidiy_gemini":
+            direct = self._gemini直接実行コマンド()
+            return direct[1] if direct else ""
         if self.code_ai == "aidiy_pi":
             launcher = Path(__file__).resolve().parents[2] / "_AIDIY" / "aidiy_pi" / "bin" / (
                 "aidiy_pi.cmd" if os.name == 'nt' else "aidiy_pi")
@@ -560,6 +590,11 @@ class CodeAI:
         cmd = self._コマンドパス取得()
         if self.code_ai in ("agy_cli", "muse_cli") and not cmd:
             return ""
+        if self.code_ai == "aidiy_gemini":
+            direct = self._gemini直接実行コマンド()
+            if not direct:
+                return ""
+            cmd = direct + ["--version"]
         if self.code_ai == "aidiy_pi" and not os.environ.get("AIDIY_PI_CLI_PATH"):
             # cmd.exe（.cmd ランチャー）を経由せず node で直接確認する。
             direct = self._pi直接実行コマンド()
@@ -828,6 +863,9 @@ class CodeAI:
         """
         # 環境変数からカスタムコマンドパスを取得（オプション）
         custom_cmd = os.environ.get(f'{self.code_ai.upper()}_CLI_PATH') if self.code_ai != "agy_cli" else None
+
+        if self.code_ai == "aidiy_gemini":
+            return self._Geminiコマンド構築(読取専用=読取専用 or self.実行オプション.CLI読取専用)
 
         if self.実行オプション.CLI読取専用:
             self._予測CLI確認()
@@ -1591,6 +1629,7 @@ class CodeAI:
                 # auto で選んだモデルを CLI が拒否したときだけ、CLI 既定（same）で1回やり直す。
                 if (
                     選択モデル
+                    and self.code_ai != "aidiy_gemini"
                     and not self.実行オプション.CLI読取専用
                     and (result_text or "").startswith("!")
                     and re.search(r"(?i)\bmodel\b.*\b(not available|not supported|unknown|invalid)\b", result_text or "")

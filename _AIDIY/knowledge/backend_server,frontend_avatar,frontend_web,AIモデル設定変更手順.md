@@ -44,7 +44,7 @@ Web / Avatar / Diag の永続設定画面は Core のモデル情報取得 API �
 
 共通の解釈は `backend_server/AIコア/AIモデル指定.py`、画面側は `scripts/aidiy-model-effort.mjs` と `frontend_aide/src/components/共通表示/モデル選択.vue`。確認には `backend_server/checks/test_model_effort.py`、`frontend_aide/checks/model-effort.test.mjs`、Code の `code-model-picker.test.mjs` / host の `offline-catalog.test.mjs` を使う。
 
-能力情報はエンジン別の `hermes_models_info.json` / `pi_models_info.json` / `aidiy_codex_models_info.json` を読む。Hermes のモデル行内オブジェクトと、Pi / Codex の `model_info` の両形式を扱い、候補に存在するモデルだけを照合する。`max_tokens` はコンテキスト上限であり、1回の出力トークン上限とは別。取得できない能力は推測で埋めない。明示的な `effort_list: []` は非対応を表すので、API中継・選択画面でも保持し、既知モデルの既定候補で上書きしない。Diag の設定中継では `model_efforts` も検証して画面へ渡す。
+能力情報はエンジン別の `aidiy_hermes_models_info.json` / `aidiy_pi_models_info.json` / `aidiy_codex_models_info.json` を読む。Hermes のモデル行内オブジェクトと、Pi / Codex の `model_info` の両形式を扱い、候補に存在するモデルだけを照合する。`max_tokens` はコンテキスト上限であり、1回の出力トークン上限とは別。取得できない能力は推測で埋めない。明示的な `effort_list: []` は非対応を表すので、API中継・選択画面でも保持し、既知モデルの既定候補で上書きしない。Diag の設定中継では `model_efforts` も検証して画面へ渡す。
 
 ## TASK / TEAM モデルの3種指定
 

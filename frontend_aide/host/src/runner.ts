@@ -24,24 +24,31 @@ export interface 実行要求 {
   起動: 起動設定; 作業フォルダ: string; 本文: string; 引数: string[]; 制限時間: number;
   進捗?: (行: string) => void;
   ストリーム?: (行: string, 出力元: 'stdout' | 'stderr') => void;
-  出力形式?: 'text' | 'pi-json';
+  出力形式?: 'text' | 'pi-json' | 'gemini-json';
 }
 
-export const 単独コード名 = ['aidiy_hermes', 'aidiy_pi'];
+export const 単独コード名 = ['aidiy_hermes', 'aidiy_pi', 'aidiy_gemini'];
 
 /** Pi はシェルを経由せず、この配置の Node / ソースを直接実行する。 */
 export function コード起動解決(cli: string, python = '', folder?: string, root = folder): 起動設定 {
-  if (cli !== 'aidiy_pi') return 起動解決(cli, python, folder);
+  if (cli !== 'aidiy_pi' && cli !== 'aidiy_gemini') return 起動解決(cli, python, folder);
   let current = resolve(root || '.');
   while (true) {
+    if (cli === 'aidiy_gemini') {
+      const entry = join(current, 'command_gemini', 'aidiy', 'aidiy_gemini.mjs');
+      if (ファイルあり(entry) && ファイルあり(join(current, 'command_gemini', 'bundle', 'gemini.js'))) {
+        const node = 起動解決('node');
+        return { 実行ファイル: node.実行ファイル, 引数: [...node.引数, entry] };
+      }
+    }
     const entry = join(current, 'command_pi', 'aidiy', 'aidiy_pi.ts');
     const resolver = join(current, 'command_pi', 'packages', 'coding-agent', 'src', 'experimental', 'source-resolver.ts');
-    if (ファイルあり(entry) && ファイルあり(resolver)) {
+    if (cli === 'aidiy_pi' && ファイルあり(entry) && ファイルあり(resolver)) {
       const node = 起動解決('node');
       return { 実行ファイル: node.実行ファイル, 引数: [...node.引数, '--import', pathToFileURL(resolver).href, entry] };
     }
     const parent = dirname(current);
-    if (parent === current) throw new Error('aidiy_pi が見つかりません。AiDiy の配置先で Pi をセットアップしてください。');
+    if (parent === current) throw new Error(`${cli} が見つかりません。AiDiy の配置先でセットアップしてください。`);
     current = parent;
   }
 }
@@ -51,6 +58,12 @@ export function Pi会話引数(model: string, session?: string): string[] {
   const args = ['--mode', 'json', '-p', '--session-id', session || randomUUID()];
   // same + 再開ではセッションに保存されたモデルを維持する。
   if (model !== 'same' || !session) args.push('--model', model || 'auto');
+  return args;
+}
+
+export function Gemini会話引数(model: string, session?: string): string[] {
+  const args = ['--aidiy-offline', ...(session ? ['--resume', session] : ['--session-id', randomUUID()])];
+  if (model && !['auto','same'].includes(model)) args.push('--model', model);
   return args;
 }
 
@@ -114,7 +127,7 @@ export function CLI実行(要求: 実行要求): { 完了: Promise<実行結果>
   });
   let 回答 = '', ログ = '', 保留行 = '', 標準出力保留 = '', セッションID: string | undefined;
   let 停止理由: string | undefined, 終了済み = false;
-  let Pi失敗 = false;
+  let Pi失敗 = false, Gemini完了 = false;
   let Pi思考 = '';
   let 強制停止: NodeJS.Timeout | undefined;
   const 停止 = (理由 = '停止しました。実行済みのファイル変更は残ります。') => {
@@ -151,6 +164,25 @@ export function CLI実行(要求: 実行要求): { 完了: Promise<実行結果>
     Pi思考 = '';
   };
   const 標準出力行 = (line: string) => {
+    if (要求.出力形式 === 'gemini-json') {
+      if (!line.trim()) return;
+      try {
+        const event = JSON.parse(line);
+        if (event.type === 'init' && typeof event.session_id === 'string') セッションID = event.session_id;
+        if (event.type === 'message' && event.role === 'assistant' && typeof event.content === 'string') {
+          回答 += event.content; 要求.ストリーム?.(event.content, 'stdout');
+        }
+        if (event.type === 'tool_use' && typeof event.tool_name === 'string') 行処理(`Gemini: ${event.tool_name}`);
+        if (event.type === 'result') {
+          Gemini完了 = event.status === 'success';
+          if (!Gemini完了) {
+            const error = stripVTControlCharacters(String(event.error?.message || 'Gemini が完了しませんでした。'));
+            ログ = (ログ + '\n' + error).slice(-64_000);
+          }
+        }
+      } catch { /* stdout に診断行が混ざっても回答には入れない */ }
+      return;
+    }
     if (要求.出力形式 !== 'pi-json') {
       要求.ストリーム?.(stripVTControlCharacters(line).trimEnd(), 'stdout');
       return;
@@ -193,7 +225,7 @@ export function CLI実行(要求: 実行要求): { 完了: Promise<実行結果>
     child.stderr.setEncoding('utf8');
     child.stdout.on('data', (chunk: string) => {
       受信待機開始();
-      if (要求.出力形式 !== 'pi-json') 回答 += chunk;
+      if (!要求.出力形式 || 要求.出力形式 === 'text') 回答 += chunk;
       標準出力保留 += chunk;
       const lines = 標準出力保留.split(/\r\n|\n/);
       標準出力保留 = lines.pop() ?? '';
@@ -218,7 +250,7 @@ export function CLI実行(要求: 実行要求): { 完了: Promise<実行結果>
       行処理(保留行);
       if (標準出力保留) 標準出力行(標準出力保留);
       Pi思考送信();
-      成功({ 回答: stripVTControlCharacters(回答).trim(), ログ, セッションID, 終了コード: code === 0 && Pi失敗 ? 1 : code, 停止理由 });
+      成功({ 回答: stripVTControlCharacters(回答).trim(), ログ, セッションID, 終了コード: code === 0 && (Pi失敗 || (要求.出力形式 === 'gemini-json' && !Gemini完了)) ? 1 : code, 停止理由 });
     });
     // 起動失敗や stdin を読まず終了する CLI の EPIPE を未処理例外にしない。
     child.stdin.on('error', error => { if ((error as NodeJS.ErrnoException).code !== 'EPIPE') 停止(`入力を送信できません: ${error.message}`); });

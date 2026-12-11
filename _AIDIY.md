@@ -13,6 +13,7 @@ AiDiy は、日本語を第一言語とするフルスタック業務システ�
 
 - Backend: FastAPI + SQLAlchemy + SQLite（core 8091 / apps 8098）。
 - Command Hermes: `aidiy_hermes` コード支援 CLI（常駐なし）。
+- Command Gemini: `aidiy_gemini`。Google OAuth / Google API / FreeAI を区別する同梱 Gemini CLI。常駐なし。
 - Command Pi: `aidiy_pi` コード支援 CLI（MIT の Pi を同梱、常駐なし）。Hermes と同じ区分名でモデル一覧・キー・OAuth・MCP を使う。
 - Command Codex: `aidiy_codex` コード支援 CLI（Apache-2.0 の OpenAI Codex を同梱しコンパイルして `~/.aidiy/bin` に配置、常駐なし）。Hermes / Pi と同じ区分名で `--model <区分>/<モデル名>` を使う。
 - Backend Tools: MCP サーバーは Windows で22、Linux / macOS で21（日誌・エージェントハブ MCP を含み、Windows Control は Windows のみ）。OpenAI / Ollama 互換の Chat Completions も提供（8095）。

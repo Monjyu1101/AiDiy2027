@@ -356,7 +356,7 @@ class HermesModelCatalogTests(unittest.TestCase):
         self.assertEqual(self.picker._explicit_api_key, None)
 
     def test_no_legacy_fallback_to_code_models_info(self):
-        # 一覧は hermes_models_info.json だけから出す。ファイルが無いとき Code 一覧へは退避しない。
+        # 一覧は aidiy_hermes_models_info.json だけから出す。ファイルが無いとき Code 一覧へは退避しない。
         (self.path.parent / "code_models_info.json").write_text(json.dumps({"claude_cli": {"models": {"sonnet": "Existing"}}}), encoding="utf-8")
         self.assertEqual(self.ns["_aidiy_code_model_labels"]("claude-code"), [])
         self.write({})

@@ -1265,6 +1265,13 @@ https://github.com/monjyu1101/AiDiy2027 -->
                 <code class="launch-command">aidiy_pi</code>
                 <p class="usage-note">セットアップ後、作業するフォルダで実行。通常は確認なしで実行するため、調査だけなら <code>--read-only</code> を指定します。クラウドモデルの利用には認証・通信が必要です。</p>
             </article>
+            <article class="spotlight" id="Gemini">
+                <span class="spotlight-label">AI HARNESS / AIDIY GEMINI</span>
+                <h3>Gemini — Google の AI をターミナルへ。</h3>
+                <p>本家 Gemini CLI をもとに、Google OAuth、Google API、FreeAI を接続先ごとに選べます。専用のモデル一覧・MCP・A保護を備え、Diag では Pi の隣から起動します。</p>
+                <code class="launch-command">aidiy_gemini</code>
+                <p class="usage-note">全体セットアップまたは command_gemini の単独セットアップで導入します。</p>
+            </article>
             <article class="spotlight" id="Codex">
                 <span class="spotlight-label">AI HARNESS / AIDIY CODEX</span>
                 <h3>Codex — Rust 高速・安定性大。</h3>
@@ -1275,7 +1282,7 @@ https://github.com/monjyu1101/AiDiy2027 -->
                     <li>コンパイル済み実行ファイルがある場合に、対応画面の候補へ表示。</li>
                 </ul>
                 <code class="launch-command">aidiy_codex</code>
-                <p class="usage-note">事前の Rust コンパイルが必要です（setup では既定 OFF、Diag からも実行可能）。Code のオフライン直接実行と Discord / Slack は Hermes / Pi が対象です。</p>
+                <p class="usage-note">事前の Rust コンパイルが必要です（setup では既定 OFF、Diag からも実行可能）。Code のオフライン直接実行は Hermes / Pi / Gemini、Discord / Slack は Hermes / Pi が対象です。</p>
             </article>
             <article class="spotlight memo" id="Memo">
                 <span class="spotlight-label">DESKTOP NOTES / AIDIY MEMO</span>
@@ -1417,14 +1424,14 @@ https://github.com/monjyu1101/AiDiy2027 -->
                 <span class="stat-sub">code1 から code6</span>
             </div>
             <div class="stat-item animate-on-scroll">
-                <span class="stat-number" data-count="12">12</span>
+                <span class="stat-number" data-count="13">13</span>
                 <span class="stat-label">主なコード AI 接続方式</span>
-                <span class="stat-sub">claude_sdk / claude_cli / copilot_cli / codex_cli / antigravity_cli / agy_cli / grok_cli / muse_cli / opencode_cli / aidiy_hermes / aidiy_pi / aidiy_codex</span>
+                <span class="stat-sub">claude_sdk / claude_cli / copilot_cli / codex_cli / antigravity_cli / agy_cli / grok_cli / muse_cli / opencode_cli / aidiy_hermes / aidiy_pi / aidiy_gemini / aidiy_codex</span>
             </div>
             <div class="stat-item animate-on-scroll">
-                <span class="stat-number" data-count="3">3</span>
+                <span class="stat-number" data-count="4">4</span>
                 <span class="stat-label">統合 AI ハーネス</span>
-                <span class="stat-sub">aidiy_hermes / aidiy_pi / aidiy_codex — 必要なときに起動して利用</span>
+                <span class="stat-sub">aidiy_hermes / aidiy_pi / aidiy_gemini / aidiy_codex — 必要なときに起動して利用</span>
             </div>
             <div class="stat-item animate-on-scroll">
                 <span class="stat-number" data-count="11">11</span>
@@ -2222,7 +2229,7 @@ Key:   利用者名</pre>
                 </p>
                 <div class="self-improve-detail" style="border-left-color:#00ffff; color:#aaf0ff;">
                     claude_sdk / claude_cli / copilot_cli / codex_cli /
-                    antigravity_cli / agy_cli / grok_cli / muse_cli / opencode_cli / aidiy_hermes / aidiy_pi / aidiy_codex
+                    antigravity_cli / agy_cli / grok_cli / muse_cli / opencode_cli / aidiy_hermes / aidiy_pi / aidiy_gemini / aidiy_codex
                 </div>
             </div>
         </div>
@@ -2290,7 +2297,7 @@ Key:   利用者名</pre>
             アバター体験まで含めるなら frontend_avatar、<br>
             宇宙を旅しながら開発するなら aidiy_aide、<br>
             次の作業を整理するなら aidiy_navi、会話から頼むなら aidiy_discord / aidiy_slack。<br>
-            ターミナルから頼むなら aidiy_hermes / aidiy_pi / aidiy_codex、思いつきを残すなら aidiy_memo。
+            ターミナルから頼むなら aidiy_hermes / aidiy_pi / aidiy_gemini / aidiy_codex、思いつきを残すなら aidiy_memo。
         </p>
         <a href="/AiDiy" class="cyber-button animate-on-scroll rainbow-blink" target="_blank" rel="noopener noreferrer">
             AiDiy を開く

@@ -121,7 +121,7 @@ Ollama の「導入・更新」は、導入済みなら公式の `winget upgrade
 
 `openrt_free` は同じ OpenRouter キーを使う追加の Chat 区分です。既存の `openrt_chat` は変えず、認証済みの取得結果から、`pricing.prompt` / `pricing.completion` と記載された追加料金がすべて明示的に 0、かつ出力がテキストのみの会話モデルを抽出します。不明な料金・非空の条件付き料金・画像／音声出力・専用の安全判定モデルは除き、`:free` の名前だけでは無料と判定しません。API のモデルIDを変更せず、既存の日付条件（Google / OpenAI / Anthropic / Grok は240日、Perplexity は365日、その他は90日）と新しい順を使います。
 
-OpenRouter のプロバイダ別ファイルは `openrt_chat_models_info.json`（旧 `openrt_models_info.json`、旧名の読み込みは行いません）と `openrt_free_models_info.json` の2つです。価格・出力・対応パラメータは `openrt_chat_models_info.json` の `chat.モデル` に `pricing` / `output_modalities` / `supported_parameters` として残し、`openrt_free_models_info.json` には無料と判定した行の詳細を同じ形式で保存します。選択候補は `openrt_free_models_info.json` の `chat.openrt_free.models` と `chat_models_info.json` の `openrt_free.models`、Hermes対応候補は `hermes_models_info.json` の `openrt_free.models` に保存します。キー変更・削除・認証失敗後は以前の候補を合成しません。反映するには Diag を再起動して公開情報を取り直し、OpenRouter 行の「テスト」→「書込」を実行します。設定モデル試行は他の区分と同じ処理で `CHAT_OPENRT_FREE_MODEL` を参照します。料金の絞り込みは一覧生成時に行い、実行時は通常の OpenRouter モデルと同じ処理を使います。
+OpenRouter のプロバイダ別ファイルは `openrt_chat_models_info.json`（旧 `openrt_models_info.json`、旧名の読み込みは行いません）と `openrt_free_models_info.json` の2つです。価格・出力・対応パラメータは `openrt_chat_models_info.json` の `chat.モデル` に `pricing` / `output_modalities` / `supported_parameters` として残し、`openrt_free_models_info.json` には無料と判定した行の詳細を同じ形式で保存します。選択候補は `openrt_free_models_info.json` の `chat.openrt_free.models` と `chat_models_info.json` の `openrt_free.models`、Hermes対応候補は `aidiy_hermes_models_info.json` の `openrt_free.models` に保存します。キー変更・削除・認証失敗後は以前の候補を合成しません。反映するには Diag を再起動して公開情報を取り直し、OpenRouter 行の「テスト」→「書込」を実行します。設定モデル試行は他の区分と同じ処理で `CHAT_OPENRT_FREE_MODEL` を参照します。料金の絞り込みは一覧生成時に行い、実行時は通常の OpenRouter モデルと同じ処理を使います。
 
 Gemini / FreeAI はモデルIDに `lyria` を含むものを詳細・chat・live・code の出力対象から除外します。`antigravity_cli` の合成候補は独立した CLI 一覧を使います。
 
@@ -182,6 +182,8 @@ Windows では、Tools の事前 headless 診断や各機能の環境確認・�
 ## アプリ起動タブ
 
 ランチャーでは Discord / Slack は各先頭キー（`discord_bot_token` / `slack_bot_token`）が設定済みの場合だけ表示します。既存の設定済み判定を使い、空欄・空白のみ・`<` で始まる仮設定は非表示です。ID類や接続成功は表示条件にせず、キー値を画面へ返しません。Chrome・VS Code・各CLIも、既存の実行ファイル探索で利用可能と確認できた項目だけを表示します。Chrome と AiDiy Browser は別の項目です。未導入・未設定を調べる導入状況／外部連携の診断画面は引き続き表示します。
+
+AiDiy Gemini（`aidiy_gemini`）は標準・ミニ・アイコンメニューで Pi の次に並びます。同じ AiDiy の `command_gemini` がセットアップ済みなら、選択中のプロジェクトを通常承認の Term で開きます。上流の `gemini` や `agy` へは切り替えません。未セットアップ時は標準で「未導入」、ミニとアイコンメニューでは非表示です。導入・解除の手順は [command_gemini の運用手順](../command_gemini/AGENTS.md#起動) を参照してください。
 
 各アプリの既存アイコンを同梱し、通常画面のカードとミニ表示の起動ボタンで表示します。ミニの「○ / ○ 稼働中」の集計行は表示しません。ミニの起動ボタンはアイコンのみとし、重複する機能名の文字を表示しません。名称はマウスを重ねると確認できます。ミニ表示は通常画面で選択したプロジェクトを共用します。プロジェクト未選択時は英語の案内「SELECT YOUR PROJECT ▸▸ READY FOR LAUNCH」を赤い電光掲示板風（黒い格子線で縦12マスのドット文字）で右端から左端へ15秒かけて流し（titleは「プロジェクト選択してね」）、プロジェクトを必要とするアプリ・CLIの起動ボタンを無効にします（Chromeはプロジェクト不要）。通常画面のプロジェクト欄も、未選択時は赤い枠と赤いフォルダ選択ボタンで選択を促します。稼働中のサービスは、ミニでは項目全体、通常画面ではタブの下線を緑で非線形に明滅させます。周期は約4.5秒で、項目ごとに4.32〜4.68秒とわずかにずらし、表示のたびに小さな揺らぎと開始位置（0〜周期）を乱数で加えて、そろわず同じ模様も繰り返さないようにします。明るさはタイトルバーのシアン帯と同じ |sin(πt)| の非線形で変化させ、ポート確認が未確認（タイムアウト）のときは直前の表示を保ちます。ミニのサービスを押すと、通常画面のシステム起動タブでその機能を選んだ状態に戻ります。「□」で通常表示へ戻り、アプリ起動タブでフォルダを選ぶと、ミニ表示のボタンも有効になります。ミニ表示からの起動も同じ重複確認・非同期起動を使い、定時監視は増やしません。起動ボタンをクリックして起動要求を受け付けると、アイコンの枠を光が一周します（受付の表示で、起動完了は表しません）。光は AIDE の自動探索と同じ conic-gradient の彗星状（暗い尾→シアン→白い先頭、発光付き）で、真下から時計回りに約0.9秒で一周し、加速しながら真下へ戻って消えます。シアンバーと同じく、Windows のアニメーション設定が OFF でも省略しません。
 
@@ -602,7 +604,7 @@ Toolsの一括試験は、通常タブの「全テスト」および `--headless
 
 ## Pi（aidiy_pi）の連携
 
-`diag/モデル情報/pi_info.mjs` が Hermes と同じ区分・順序の `pi_models_info.json` を生成します。`command_pi` がセットアップ済みの場合は、合成 `code_models_info.json` にも `aidiy_pi` を含めます。アプリ起動の CLI 一覧では Hermes の次に表示し、Term と共通の起動処理から、この配置先の Pi ソースを Node で直接起動します。追加の承認省略フラグは付けず、Pi標準のYOLOとして扱います。
+`diag/モデル情報/pi_info.mjs` が Hermes と同じ区分・順序の `aidiy_pi_models_info.json` を生成します。`command_pi` がセットアップ済みの場合は、合成 `code_models_info.json` にも `aidiy_pi` を含めます。アプリ起動の CLI 一覧では Hermes の次に表示し、Term と共通の起動処理から、この配置先の Pi ソースを Node で直接起動します。追加の承認省略フラグは付けず、Pi標準のYOLOとして扱います。
 
 モデル・キー・OAuth・MCPと、Code / Navi / Discord / Slackへの連携は [PiのAiDiy連携](../_AIDIY/knowledge/command_pi,AiDiy連携.md) を参照してください。
 
@@ -678,10 +680,21 @@ Diag から Memo を呼び出しますが、メモの保存先・ファイル形
 
 ### Hermes / Pi / Codex のモデル能力
 
-「モデル一覧」のテスト・書込で、OpenAI（API キーと OAuth）、Anthropic、Gemini / FreeAI、OpenRouter（無料含む）の取得済み候補に能力を追記します。Grok OAuth も、認証済み一覧が明示した枠を同じ ID の候補だけに保存します。Hermes の `hermes_models_info.json` は `models[モデルID]` を `{label, max_tokens?, effort_list?}` の形で保存します。能力が不明な候補は既存の文字列のままです。すでに導入済みの Pi / Codex を壊さないよう、両者は `models` の文字列を維持し、能力行を同じ ID の `model_info` に出力します。Pi / Codex の新しい本体は区分とモデル ID が一致した能力だけを利用します。旧版の本体でも一覧・選択はそのまま使えます。
+「モデル一覧」のテスト・書込で、OpenAI（API キーと OAuth）、Anthropic、Gemini / FreeAI、OpenRouter（無料含む）の取得済み候補に能力を追記します。Grok OAuth も、認証済み一覧が明示した枠を同じ ID の候補だけに保存します。Hermes の `aidiy_hermes_models_info.json` は `models[モデルID]` を `{label, max_tokens?, effort_list?}` の形で保存します。能力が不明な候補は既存の文字列のままです。すでに導入済みの Pi / Codex を壊さないよう、両者は `models` の文字列を維持し、能力行を同じ ID の `model_info` に出力します。Pi / Codex の新しい本体は区分とモデル ID が一致した能力だけを利用します。旧版の本体でも一覧・選択はそのまま使えます。
 
 - `max_tokens` は入力・会話に使うコンテキストの目安で、API の最大**出力**指定ではありません。OpenAI は公開仕様を確認できた同一モデルIDに限り、OAuth でも API キー接続と同じコンテキスト枠を使います。OAuth サーバー側の上限を変える設定ではなく、上限を超えるとエラーになる場合があります。公開仕様が確認できない OAuth モデルは取得値を使います。Anthropic は `max_input_tokens`、Gemini は `inputTokenLimit` を使います。
 - `effort_list` は選択可能な値だけです。対応情報のないモデルや外部 CLI へ別経路の値を流用しません。OpenRouter は各 ID の `reasoning.supported_efforts` を読み、ルーター任せの auto/free に固定の能力を割り当てません。Ollama はモデル名だけで実際の割り当て枠を断定できないため、既存の扱いを維持します。Hermes は `/reasoning` で選択肢を表示し、`/reasoning auto` でモデル既定値に戻せます。Pi でも対応する接続先の選択肢に反映し、Codex では OpenAI / OpenRouter でエフォートを送信します。Codex の Claude / Gemini / Grok OAuth はコンテキスト枠のみ使います。反映には Diag の「テスト」→「書込」と本体の再起動が必要です。Codex は新しいソースの再コンパイルも必要です。
 - モデル名が似ているだけで設定を付けず、取得値または公式仕様を確認できた完全一致の ID に限定します。
 
 仕様参照: [OpenAI API](https://developers.openai.com/api/docs/models)、[Codex OAuth のモデル表](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/models-manager/models.json)、[Anthropic Models API](https://platform.claude.com/docs/en/api/models/list)、[Gemini の思考レベル](https://aistudio.google.com/docs/thinking#thinking-levels)、[OpenRouter のモデル別エフォート](https://openrouter.ai/docs/guides/best-practices/reasoning-tokens#discovering-per-model-reasoning-options)。
+
+### aidiy_gemini 専用の Google OAuth 候補
+
+モデル一覧の書き込みでは、セットアップ済みの `aidiy_gemini` から Google OAuth のモデル枠を取得し、
+`_AIDIY/aidiy_diag/google_oauth_models_info.json` に保存します。未ログイン時にログイン画面を
+起動せず、API キー・Agy・公開カタログにフォールバックしません。認証結果や生のエラーから
+トークン等をファイルへ出力しません。これは取得元ファイルです。Google API・FreeAI の候補と合わせて、プロバイダ付きの
+`aidiy_gemini_models_info.json` を別に生成します。`aidiy_gemini` が読む一覧は合成後のファイルだけです。
+OAuth 候補を共通 Chat / Code / Live、Hermes / Pi / Codex のモデル一覧には合成しません。
+
+Pi と Hermes の専用一覧も `aidiy_` 接頭辞で揃えます。Diag の書き込みが成功すると旧名の生成物を整理します。更新後はモデル一覧を再生成してから CLI を開き直してください。

@@ -110,6 +110,7 @@ const CODE_MODEL_KEYS: Record<string, string> = {
   opencode_cli: 'CODE_OPENCODE_CLI_MODEL',
   aidiy_hermes: 'CODE_AIDIY_HERMES_MODEL',
   aidiy_pi: 'CODE_AIDIY_PI_MODEL',
+  aidiy_gemini: 'CODE_AIDIY_GEMINI_MODEL',
   aidiy_codex: 'CODE_AIDIY_CODEX_MODEL',
   claude_ollama: 'CODE_CLAUDE_OLLAMA_MODEL',
   codex_ollama: 'CODE_CODEX_OLLAMA_MODEL',
@@ -154,6 +155,7 @@ const predictionFields = [
   { key: 'PREDICTION_COPILOT_CLI_MODEL', provider: 'copilot_cli' },
   { key: 'PREDICTION_AIDIY_HERMES_MODEL', provider: 'aidiy_hermes' },
   { key: 'PREDICTION_AIDIY_PI_MODEL', provider: 'aidiy_pi' },
+  { key: 'PREDICTION_AIDIY_GEMINI_MODEL', provider: 'aidiy_gemini' },
   { key: 'PREDICTION_AIDIY_CODEX_MODEL', provider: 'aidiy_codex' },
 ];
 const predictionModels = reactive<Record<string, string>>({});

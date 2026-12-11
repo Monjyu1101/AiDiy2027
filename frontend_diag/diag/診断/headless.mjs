@@ -96,7 +96,7 @@ export async function modelsStep({installResults = [], log = console.log, signal
   if (signal?.aborted) throw cancelled();
   const byId = {};
   rows.forEach((row, index) => { const result = results[index]; byId[row.id] = result; log(`  ${String(result?.状態 ?? 'ERR').padEnd(3)} ${row.名前}（${result?.モデル?.length ?? 0} 件）`); });
-  const 保存先 = await writeModelsInfo(status.項目, byId, {directory, configReader, installedClis:await installedClisFn()});
+  const 保存先 = await writeModelsInfo(status.項目, byId, {directory, configReader, installedClis:await installedClisFn(), signal});
   const 集計 = {};for (const result of Object.values(byId)) 集計[result?.状態 ?? 'ERR'] = (集計[result?.状態 ?? 'ERR'] ?? 0) + 1;
   return {集計, 保存先};
 }

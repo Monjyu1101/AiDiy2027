@@ -99,6 +99,7 @@ Pi・Hermes・Codex の土台更新や独自機能の再移植は、下の [再�
 
 | 症状・依頼 | 最初に見るファイル |
 |-----------|------------------|
+| aidiy_gemini の導入・モデル・OAuth・MCP・Code / Navi 連携 | [AiDiy Gemini の導入と連携](./command_gemini,AiDiy連携.md) |
 | aidiy_pi の導入・モデル・OAuth・MCP・Code / Navi / Channels 連携 | [`command_pi,AiDiy連携.md`](./command_pi,AiDiy連携.md) |
 | aidiy_codex のコンパイル・区分別接続・設定 JSON、同梱 Codex の変更記録 | [`command_codex/AGENTS.md`](../../command_codex/AGENTS.md)、[`変更点と最新版再移行要点.md`](../../command_codex/変更点と最新版再移行要点.md) |
 | aidiy_memo の単体起動・保存先・画像・期限・プロジェクト切替・ゴミ箱 | [`frontend_diag,環境診断運用.md`](./frontend_diag,環境診断運用.md#aidiy_memo付箋メモ) |
@@ -274,6 +275,7 @@ Pi・Hermes・Codex の土台更新や独自機能の再移植は、下の [再�
 | CLI | 手順とパッチ例 |
 |---|---|
 | Pi | [再移植の進め方.md](../../command_pi/再移植の進め方.md) と [再移植パッチ例](../../command_pi/再移植パッチ例/README.md) |
+| Gemini | [再移植の進め方.md](../../command_gemini/再移植の進め方.md) と [再移植パッチ例](../../command_gemini/再移植パッチ例/README.md) |
 | Hermes | [再移植の進め方.md](../../command_hermes/再移植の進め方.md) と [再移植パッチ例](../../command_hermes/再移植パッチ例/README.md) |
 | Codex | [再移植の進め方.md](../../command_codex/再移植の進め方.md) と [再移植パッチ例](../../command_codex/再移植パッチ例/README.md) |
 

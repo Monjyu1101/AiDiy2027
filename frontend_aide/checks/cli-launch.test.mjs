@@ -62,12 +62,14 @@ test('Term は Diag のない配置でも Grok と Muse を列挙し、それぞ
 
 test('CLI許可リスト: 各 CLI の固定argv、モデル指定なし、通常承認と自動承認', async () => fixture(async directory => {
   assert.ok(Object.isFrozen(CLI_LAUNCHERS));
-  assert.deepEqual(CLI_LAUNCHERS.map(item => item.id), ['claude', 'codex', 'copilot', 'agy', 'grok', 'muse', 'opencode', 'aidiy_hermes', 'aidiy_pi', 'aidiy_codex']);
+  assert.deepEqual(CLI_LAUNCHERS.map(item => item.id), ['claude', 'codex', 'copilot', 'agy', 'grok', 'muse', 'opencode', 'aidiy_hermes', 'aidiy_pi', 'aidiy_gemini', 'aidiy_codex']);
   // aidiy_pi は PATH を探さず、この配置先の command_pi を node で直接起動する（承認フラグなし）。
   const pi = CLI_LAUNCHERS.find(item => item.id === 'aidiy_pi');
   assert.ok(Object.isFrozen(pi) && Object.isFrozen(pi.args)); assert.deepEqual(pi.args, []);
+  const gemini = CLI_LAUNCHERS.find(item => item.id === 'aidiy_gemini');
+  assert.deepEqual(gemini.args, []); assert.equal(gemini.autoApproveSupported, false);
   const flags = ['--dangerously-skip-permissions', '--dangerously-bypass-approvals-and-sandbox', '--yolo', '--dangerously-skip-permissions', '--yolo', '--yolo', '--auto', '--yolo'];
-  for (const [index, item] of CLI_LAUNCHERS.filter(item => !['aidiy_pi', 'aidiy_codex'].includes(item.id)).entries()) {
+  for (const [index, item] of CLI_LAUNCHERS.filter(item => !['aidiy_pi', 'aidiy_gemini', 'aidiy_codex'].includes(item.id)).entries()) {
     assert.ok(Object.isFrozen(item) && Object.isFrozen(item.args));
     const windows = process.platform === 'win32';
     let file = path.join(directory, item.id + (windows ? '.exe' : ''));

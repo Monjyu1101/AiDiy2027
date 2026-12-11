@@ -1,0 +1,628 @@
+diff --git a/packages/core/src/aidiy/routes.test.ts b/packages/core/src/aidiy/routes.test.ts
+new file mode 100644
+index 0000000..dded564
+--- /dev/null
++++ b/packages/core/src/aidiy/routes.test.ts
+@@ -0,0 +1,180 @@
++import {
++  mkdtempSync,
++  mkdirSync,
++  rmSync,
++  writeFileSync,
++  readFileSync,
++} from 'node:fs';
++import { tmpdir } from 'node:os';
++import { dirname, join } from 'node:path';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import {
++  aidiyGeminiMcpServers,
++  aidiyGoogleApiKey,
++  aidiyGoogleModels,
++  displayAiDiyGoogleModel,
++  parseAiDiyGoogleModel,
++  oauthCatalogIds,
++  rememberAiDiyGoogleModel,
++  selectAiDiyGoogleModel,
++} from './routes.js';
++import { protectAiDiyPayload } from './security.js';
++
++describe('AiDiy Gemini model routes', () => {
++  let root: string;
++  beforeEach(() => {
++    root = mkdtempSync(join(tmpdir(), 'aidiy-gemini-'));
++    vi.stubEnv('AIDIY_GEMINI_ROOT', root);
++    vi.stubEnv('AIDIY_GEMINI_PROVIDER', 'google_chat');
++    vi.stubEnv('HOME', root);
++    vi.stubEnv('USERPROFILE', root);
++  });
++  afterEach(() => {
++    vi.unstubAllEnvs();
++    rmSync(root, { recursive: true, force: true });
++  });
++  function json(file: string, value: unknown) {
++    const path = join(root, file);
++    mkdirSync(dirname(path), { recursive: true });
++    writeFileSync(path, '\ufeff' + JSON.stringify(value));
++  }
++  it('separates the provider from the Google wire model', () => {
++    expect(parseAiDiyGoogleModel('google_oauth/gemini-4-neon')).toEqual({
++      provider: 'google_oauth',
++      model: 'gemini-4-neon',
++      id: 'google_oauth/gemini-4-neon',
++    });
++    expect(
++      parseAiDiyGoogleModel('models/gemini-4-neon', 'freeai_chat').id,
++    ).toBe('freeai_chat/gemini-4-neon');
++    for (const id of [
++      'openrouter/model',
++      'google_oauth/',
++      'google_chat/../path',
++      'google_chat/a,b',
++    ])
++      expect(() => parseAiDiyGoogleModel(id)).toThrow();
++    expect(displayAiDiyGoogleModel('gemini-4-neon')).toBe(
++      'google_chat/gemini-4-neon',
++    );
++  });
++  it('reads only the selected key and never copies it into environment or state', () => {
++    json('_config/AiDiy_key.json', {
++      google_key_id: '< placeholder >',
++      freeai_key_id: 'fake-free',
++    });
++    vi.stubEnv('GEMINI_API_KEY', 'fake-env');
++    expect(() => aidiyGoogleApiKey('google_chat')).toThrow('google_key_id');
++    expect(aidiyGoogleApiKey('freeai_chat')).toBe('fake-free');
++    expect(aidiyGoogleApiKey('google_oauth')).toBeUndefined();
++    expect(process.env['GEMINI_API_KEY']).toBe('fake-env');
++  });
++  it('persists qualified model selections and accepts old unqualified input in the saved route', () => {
++    expect(selectAiDiyGoogleModel().id).toBe('google_oauth/auto');
++    expect(rememberAiDiyGoogleModel('gemini-4-neon')).toBe(true);
++    expect(
++      JSON.parse(readFileSync(join(root, '.aidiy/gemini/model.json'), 'utf8')),
++    ).toEqual({ model: 'google_chat/gemini-4-neon' });
++    expect(selectAiDiyGoogleModel('gemini-4-hydrogen').id).toBe(
++      'google_chat/gemini-4-hydrogen',
++    );
++    expect(
++      selectAiDiyGoogleModel('freeai_chat/gemini-4-hydrogen').provider,
++    ).toBe('freeai_chat');
++  });
++  it('reads only the dedicated combined catalog and filters by qualified route', () => {
++    json('_AIDIY/aidiy_diag/chat_models_info.json', {
++      google_chat: { models: { 'gemini-raw-api': 'Do not read' } },
++    });
++    json('_AIDIY/aidiy_diag/google_oauth_models_info.json', {
++      プロバイダ: 'google_oauth',
++      専用: 'aidiy_gemini',
++      状態: 'OK',
++      models: { 'gemini-raw-oauth': 'Do not read' },
++    });
++    expect(aidiyGoogleModels('google_oauth')).toEqual(['auto']);
++    expect(aidiyGoogleModels('google_chat')).toEqual(['auto']);
++    json('_AIDIY/aidiy_diag/aidiy_gemini_models_info.json', {
++      形式: 1,
++      専用: 'aidiy_gemini',
++      models: {
++        'google_oauth/gemini-4-neon': 'Neon',
++        'google_chat/gemini-paid': 'Paid',
++        'freeai_chat/gemini-free': 'Free',
++        'google_agy/gemini-agy': 'Not supported here',
++        'gemini-unqualified': 'Missing provider',
++        'google_oauth/models/gemini-prefixed': 'Not a catalog ID',
++      },
++    });
++    expect(aidiyGoogleModels('google_oauth')).toEqual([
++      'auto',
++      'gemini-4-neon',
++    ]);
++    expect(aidiyGoogleModels('google_chat')).toEqual(['auto', 'gemini-paid']);
++    expect(aidiyGoogleModels('freeai_chat')).toEqual(['auto', 'gemini-free']);
++  });
++  it('rejects catalogs not intended for aidiy_gemini or with an unsupported schema', () => {
++    for (const [consumer, format] of [
++      ['aidiy_gemini', 2],
++      ['aidiy_pi', 1],
++    ]) {
++      json('_AIDIY/aidiy_diag/aidiy_gemini_models_info.json', {
++        形式: format,
++        専用: consumer,
++        models: { 'google_oauth/gemini-unavailable': 'No' },
++      });
++      expect(aidiyGoogleModels('google_oauth')).toEqual(['auto']);
++    }
++  });
++  it('keeps only actual Gemini quota model IDs, in observed order', () => {
++    expect(
++      oauthCatalogIds([
++        { modelId: 'gemini-4-neon' },
++        { modelId: 'https://bad' },
++        { modelId: 'gemini-4-neon' },
++        {},
++      ]),
++    ).toEqual(['gemini-4-neon']);
++    expect(oauthCatalogIds(undefined)).toEqual([]);
++  });
++  it('imports only AiDiy local HTTP endpoints, not stdio or remote entries', () => {
++    json('_config/AiDiy_mcp.json', {
++      mcpServers: {
++        aidiy_valid: { url: 'http://127.0.0.1:8095/aidiy_valid/sse' },
++        aidiy_remote: { url: 'https://example.org/mcp' },
++        aidiy_exec: { command: 'node' },
++        other: { url: 'http://localhost:8095/mcp' },
++      },
++    });
++    expect(aidiyGeminiMcpServers()).toEqual({
++      aidiy_valid: { httpUrl: 'http://127.0.0.1:8095/aidiy_valid/mcp' },
++    });
++  });
++  it('redacts only a cloned outgoing payload and preserves structured protocol fields', () => {
++    const secret = 'SYNTHETIC-secret';
++    const payload = {
++      model: 'gemini-4-neon',
++      contents: [
++        {
++          role: 'user',
++          parts: [
++            { text: secret },
++            {
++              functionResponse: {
++                name: 'read',
++                response: { data: { value: secret } },
++              },
++            },
++          ],
++        },
++      ],
++    };
++    const masked = protectAiDiyPayload(payload, new Map([[secret, '試験']]));
++    expect(JSON.stringify(masked)).not.toContain(secret);
++    expect(JSON.stringify(masked)).toContain(
++      '*****試験は保護されています*****',
++    );
++    expect(JSON.stringify(payload)).toContain(secret);
++    expect(masked.model).toBe(payload.model);
++  });
++});
+diff --git a/packages/core/src/aidiy/routes.ts b/packages/core/src/aidiy/routes.ts
+new file mode 100644
+index 0000000..708d7a4
+--- /dev/null
++++ b/packages/core/src/aidiy/routes.ts
+@@ -0,0 +1,195 @@
++// AiDiy: provider labels are CLI identifiers, not identifiers sent to Google.
++import {
++  mkdirSync,
++  readFileSync,
++  renameSync,
++  rmSync,
++  writeFileSync,
++} from 'node:fs';
++import { randomUUID } from 'node:crypto';
++import { homedir } from 'node:os';
++import { join } from 'node:path';
++
++export const AIDIY_GOOGLE_PROVIDERS = [
++  'google_oauth',
++  'google_chat',
++  'freeai_chat',
++] as const;
++export type AiDiyGoogleProvider = (typeof AIDIY_GOOGLE_PROVIDERS)[number];
++type Route = { provider: AiDiyGoogleProvider; model: string; id: string };
++type Json = Record<string, unknown>;
++const CONFIG_KEYS = {
++  google_chat: 'google_key_id',
++  freeai_chat: 'freeai_key_id',
++} as const;
++
++export function aidiyGeminiRoot(): string | undefined {
++  return process.env['AIDIY_GEMINI_ROOT'] || undefined;
++}
++const object = (x: unknown): Json =>
++  x !== null && typeof x === 'object' && !Array.isArray(x) ? (x as Json) : {};
++function read(path: string): Json {
++  try {
++    return object(
++      JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, '')),
++    );
++  } catch {
++    return {};
++  }
++}
++export function parseAiDiyGoogleModel(
++  input: string,
++  provider: AiDiyGoogleProvider = 'google_oauth',
++): Route {
++  const value = input.trim();
++  // The official SDK also accepts a models/ prefix; it is not a provider.
++  const clean = value.replace(/^models\//, '');
++  const split = clean.indexOf('/');
++  const selected = split < 0 ? provider : clean.slice(0, split);
++  const model = (split < 0 ? clean : clean.slice(split + 1)).replace(
++    /^models\//,
++    '',
++  );
++  if (
++    !(AIDIY_GOOGLE_PROVIDERS as readonly string[]).includes(selected) ||
++    !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}$/.test(model)
++  ) {
++    throw new Error(
++      'モデルは google_oauth/<モデルID>、google_chat/<モデルID>、freeai_chat/<モデルID> の形式で指定してください。',
++    );
++  }
++  return {
++    provider: selected as AiDiyGoogleProvider,
++    model,
++    id: `${selected}/${model}`,
++  };
++}
++export function activeAiDiyGoogleProvider(): AiDiyGoogleProvider | undefined {
++  if (!aidiyGeminiRoot()) return undefined;
++  const value = process.env['AIDIY_GEMINI_PROVIDER'];
++  return AIDIY_GOOGLE_PROVIDERS.find((provider) => provider === value);
++}
++export function displayAiDiyGoogleModel(model: string): string {
++  const provider = activeAiDiyGoogleProvider();
++  return provider ? `${provider}/${model}` : model;
++}
++const state = () => join(homedir(), '.aidiy', 'gemini', 'model.json');
++export function selectAiDiyGoogleModel(explicit?: string): Route {
++  const saved = read(state())['model'];
++  const previous =
++    typeof saved === 'string' && saved ? saved : 'google_oauth/auto';
++  let persisted: Route;
++  try {
++    persisted = parseAiDiyGoogleModel(previous);
++  } catch {
++    persisted = parseAiDiyGoogleModel('google_oauth/auto');
++  }
++  return explicit
++    ? parseAiDiyGoogleModel(explicit, persisted.provider)
++    : persisted;
++}
++export function rememberAiDiyGoogleModel(model: string): boolean {
++  const provider = activeAiDiyGoogleProvider();
++  if (!provider) return false;
++  const id = parseAiDiyGoogleModel(model, provider).id;
++  const file = state(),
++    tmp = `${file}.${randomUUID()}.tmp`;
++  mkdirSync(join(homedir(), '.aidiy', 'gemini'), { recursive: true });
++  try {
++    writeFileSync(tmp, JSON.stringify({ model: id }) + '\n', {
++      mode: 0o600,
++      flag: 'wx',
++    });
++    renameSync(tmp, file);
++  } finally {
++    rmSync(tmp, { force: true });
++  }
++  return true;
++}
++export function aidiyGoogleApiKey(
++  provider = activeAiDiyGoogleProvider(),
++): string | undefined {
++  const root = aidiyGeminiRoot();
++  if (!root || !provider || provider === 'google_oauth') return undefined;
++  const value = read(join(root, '_config', 'AiDiy_key.json'))[
++    CONFIG_KEYS[provider]
++  ];
++  const key = typeof value === 'string' ? value.trim() : '';
++  if (!key || key.startsWith('<'))
++    throw new Error(
++      `AiDiy_key.json の ${CONFIG_KEYS[provider]} を設定してください。`,
++    );
++  return key;
++}
++export function aidiyGoogleModels(provider: AiDiyGoogleProvider): string[] {
++  const root = aidiyGeminiRoot();
++  if (!root) return [];
++  const report = read(
++    join(root, '_AIDIY', 'aidiy_diag', 'aidiy_gemini_models_info.json'),
++  );
++  const models = new Set(['auto']);
++  if (report['形式'] !== 1 || report['専用'] !== 'aidiy_gemini')
++    return [...models];
++  for (const [id, label] of Object.entries(object(report['models']))) {
++    if (typeof label !== 'string') continue;
++    try {
++      const value = parseAiDiyGoogleModel(id);
++      if (
++        value.id === id &&
++        value.provider === provider &&
++        value.model !== 'same'
++      )
++        models.add(value.model);
++    } catch {
++      /* Ignore malformed catalog records. */
++    }
++  }
++  return [...models];
++}
++export function aidiyGeminiMcpServers(): Record<string, { httpUrl: string }> {
++  const root = aidiyGeminiRoot();
++  if (!root) return {};
++  const entries = object(
++    read(join(root, '_config', 'AiDiy_mcp.json'))['mcpServers'],
++  );
++  const result: Record<string, { httpUrl: string }> = Object.create(null);
++  for (const [name, input] of Object.entries(entries)) {
++    const e = object(input),
++      url = e['httpUrl'] ?? e['url'];
++    if (!/^aidiy_[a-zA-Z0-9_-]+$/.test(name) || typeof url !== 'string')
++      continue;
++    try {
++      const endpoint = new URL(url.trim());
++      if (
++        !['127.0.0.1', 'localhost', '[::1]'].includes(endpoint.hostname) ||
++        !['http:', 'https:'].includes(endpoint.protocol) ||
++        endpoint.username ||
++        endpoint.password ||
++        endpoint.search ||
++        endpoint.hash
++      )
++        continue;
++      endpoint.pathname = endpoint.pathname.replace(/\/sse\/?$/, '/mcp');
++      if (!/\/mcp\/?$/.test(endpoint.pathname)) continue;
++      result[name] = { httpUrl: endpoint.href };
++    } catch {
++      /* Ignore malformed entries; do not launch stdio programs. */
++    }
++  }
++  return result;
++}
++
++export function oauthCatalogIds(
++  buckets: readonly { modelId?: string }[] | undefined,
++): string[] {
++  return [
++    ...new Set(
++      (buckets ?? []).flatMap(({ modelId }) =>
++        typeof modelId === 'string' &&
++        /^(?:gemini|gemma)-[a-zA-Z0-9][a-zA-Z0-9._-]{0,190}$/.test(modelId)
++          ? [modelId]
++          : [],
++      ),
++    ),
++  ].slice(0, 500);
++}
+diff --git a/packages/core/src/aidiy/security.ts b/packages/core/src/aidiy/security.ts
+new file mode 100644
+index 0000000..c42964b
+--- /dev/null
++++ b/packages/core/src/aidiy/security.ts
+@@ -0,0 +1,235 @@
++// AiDiy の送信保護。Pi と同じルールファイルとマーカーを使用する。
++import { join } from 'node:path';
++import { pathToFileURL } from 'node:url';
++import type { ContentGenerator } from '../core/contentGenerator.js';
++import { aidiyGeminiRoot } from './routes.js';
++type Rules = {
++  readProtectedStrings(cwd: string): Map<string, string>;
++  rejectProtectedInput(cwd: string, ...texts: string[]): void;
++};
++const protectedMarker = (label: string) =>
++  `*****${label}は保護されています*****`;
++async function sharedRules(): Promise<Rules | undefined> {
++  const root = aidiyGeminiRoot();
++  if (!root) return undefined;
++  const moduleUrl = pathToFileURL(
++    join(root, 'scripts', 'aidiy-protected-strings.mjs'),
++  ).href;
++  return import(moduleUrl);
++}
++export async function rejectAiDiyGeminiInput(
++  cwd: string,
++  text: string,
++): Promise<void> {
++  (await sharedRules())?.rejectProtectedInput(cwd, text);
++}
++const methods = new Set([
++  'generateContent',
++  'generateContentStream',
++  'countTokens',
++  'embedContent',
++]);
++export async function wrapAiDiyGeminiGenerator(
++  generator: ContentGenerator,
++  cwd: () => string,
++): Promise<ContentGenerator> {
++  const rules = await sharedRules();
++  if (!rules) return generator;
++  return new Proxy(generator, {
++    get(target, key) {
++      const value: unknown = Reflect.get(target, key, target);
++      if (typeof value !== 'function') return value;
++      if (typeof key !== 'string' || !methods.has(key))
++        return value.bind(target);
++      return (request: unknown, ...args: unknown[]) =>
++        Reflect.apply(value, target, [
++          protectAiDiyPayload(request, rules.readProtectedStrings(cwd())),
++          ...args,
++        ]);
++    },
++  });
++}
++export function redactAiDiyText(
++  text: string,
++  values: Map<string, string>,
++): string {
++  const matches: [start: number, end: number, length: number, label: string][] =
++    [];
++  for (const [value, label] of values) {
++    if (!value) continue;
++    let first = text.indexOf(value);
++    if (first < 0) continue;
++    let end = first + value.length;
++    for (
++      let at = text.indexOf(value, first + 1);
++      at >= 0;
++      at = text.indexOf(value, at + 1)
++    ) {
++      if (at >= end) {
++        matches.push([first, end, value.length, label]);
++        first = at;
++      }
++      end = at + value.length;
++    }
++    matches.push([first, end, value.length, label]);
++  }
++  matches.sort((a, b) => a[0] - b[0] || b[2] - a[2]);
++  const first = matches[0];
++  if (!first) return text;
++  let [start, end, , label] = first;
++  let cursor = 0;
++  const chunks: string[] = [];
++  for (let i = 1; i < matches.length; i++) {
++    const [nextStart, nextEnd, , nextLabel] = matches[i]!;
++    if (nextStart < end) end = Math.max(end, nextEnd);
++    else {
++      chunks.push(text.slice(cursor, start), protectedMarker(label));
++      cursor = end;
++      [start, end, label] = [nextStart, nextEnd, nextLabel];
++    }
++  }
++  chunks.push(
++    text.slice(cursor, start),
++    protectedMarker(label),
++    text.slice(end),
++  );
++  const result = chunks.join('');
++  for (const value of values.keys()) {
++    if (value && result.includes(value))
++      throw new Error(
++        '保護ラベルによる置換後に保護値が残るため、要求を送信していません。',
++      );
++  }
++  return result;
++}
++
++const opaque = new Set([
++  'type',
++  'role',
++  'id',
++  'name',
++  'model',
++  'provider',
++  'call_id',
++  'tool_call_id',
++  'tool_use_id',
++  'toolUseId',
++  'mimeType',
++  'mime_type',
++  'image_url',
++  'audio_url',
++  'input_audio',
++  'inlineData',
++  'inline_data',
++  'fileData',
++  'encrypted_content',
++  'encrypted_function_args',
++  'signature',
++  'thoughtSignature',
++  'thinkingSignature',
++]);
++export function protectAiDiyPayload<T>(
++  payload: T,
++  values: Map<string, string>,
++): T {
++  if (!values.size) return payload;
++  function redactJson(value: unknown): unknown {
++    if (typeof value === 'string') return redactAiDiyText(value, values);
++    if (Array.isArray(value)) return value.map(redactJson);
++    if (
++      !value ||
++      typeof value !== 'object' ||
++      Object.getPrototypeOf(value) !== Object.prototype
++    )
++      return value;
++    const entries = Object.entries(value).map(
++      ([key, item]) =>
++        [redactAiDiyText(key, values), redactJson(item)] as const,
++    );
++    if (new Set(entries.map(([key]) => key)).size !== entries.length) {
++      throw new Error(
++        '置換後の JSON に同じ項目名ができるため、要求を送信していません。',
++      );
++    }
++    return Object.fromEntries(entries);
++  }
++  function redactJsonText(text: string): string {
++    let parsed: unknown;
++    try {
++      parsed = JSON.parse(text);
++    } catch {
++      return redactAiDiyText(text, values);
++    }
++    if (
++      typeof parsed === 'string' ||
++      (parsed !== null && typeof parsed === 'object')
++    ) {
++      const original = JSON.stringify(parsed);
++      const masked = JSON.stringify(redactJson(parsed));
++      return masked === original ? text : masked;
++    }
++    return redactAiDiyText(text, values);
++  }
++  function redact(value: unknown, scope = ''): unknown {
++    if (typeof value === 'string') return redactAiDiyText(value, values);
++    if (Array.isArray(value)) return value.map((item) => redact(item, scope));
++    if (
++      !value ||
++      typeof value !== 'object' ||
++      Object.getPrototypeOf(value) !== Object.prototype
++    )
++      return value;
++    const container = value as Record<string, unknown>;
++    const toolResult =
++      scope === 'toolResult' ||
++      container['role'] === 'tool' ||
++      container['role'] === 'toolResult' ||
++      container['type'] === 'tool_result' ||
++      container['type'] === 'function_call_output' ||
++      container['type'] === 'custom_tool_call_output';
++    return Object.fromEntries(
++      Object.entries(container).map(([key, item]) => [
++        key,
++        opaque.has(key) ||
++        (key === 'data' &&
++          ('mimeType' in value ||
++            'mime_type' in value ||
++            container['type'] === 'base64'))
++          ? item
++          : key === 'arguments' ||
++              key === 'args' ||
++              (key === 'input' &&
++                (container['type'] === 'tool_use' || scope === 'toolUse')) ||
++              (key === 'json' && toolResult)
++            ? typeof item === 'string'
++              ? redactJsonText(item)
++              : redactJson(item)
++            : typeof item === 'string' &&
++                toolResult &&
++                (key === 'content' || key === 'text' || key === 'output')
++              ? redactJsonText(item)
++              : key === 'response' &&
++                  scope === 'functionResponse' &&
++                  item &&
++                  typeof item === 'object'
++                ? Object.fromEntries(
++                    Object.entries(item).map(([name, result]) => [
++                      name,
++                      typeof result === 'string'
++                        ? redactJsonText(result)
++                        : redactJson(result),
++                    ]),
++                  )
++                : redact(
++                    item,
++                    key === 'content' || key === 'output'
++                      ? toolResult
++                        ? 'toolResult'
++                        : key
++                      : key,
++                  ),
++      ]),
++    );
++  }
++  return redact(payload) as T;
++}

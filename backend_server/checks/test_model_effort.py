@@ -19,11 +19,11 @@ class ModelEffortTest(unittest.IsolatedAsyncioTestCase):
     def test_each_engine_catalog_and_explicit_unsupported(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            for engine, levels in [('hermes', ['medium', 'high']), ('pi', ['low', 'high']), ('aidiy_codex', ['medium', 'max'])]:
+            for engine, levels in [('aidiy_hermes', ['medium', 'high']), ('aidiy_pi', ['low', 'high']), ('aidiy_codex', ['medium', 'max'])]:
                 row = {'label': engine, 'max_tokens': 200000, 'effort_list': levels}
-                entry = {'models': {'vendor/test': row}} if engine == 'hermes' else {'models': {'vendor/test': engine}, 'model_info': {'vendor/test': row}}
+                entry = {'models': {'vendor/test': row}} if engine == 'aidiy_hermes' else {'models': {'vendor/test': engine}, 'model_info': {'vendor/test': row}}
                 (root / f'{engine}_models_info.json').write_text(json.dumps({'openrt_chat': entry}), encoding='utf-8')
-            with patch.object(model_specs, 'モデル一覧パス', root / 'pi_models_info.json'):
+            with patch.object(model_specs, 'モデル一覧パス', root / 'aidiy_pi_models_info.json'):
                 models = {engine: {'openrt_chat/vendor/test': 'Test', 'same': 'Keep'} for engine in ['aidiy_hermes', 'aidiy_pi', 'aidiy_codex']}
                 info = model_specs.モデルエフォート一覧(models)
                 self.assertEqual(info['aidiy_hermes']['openrt_chat/vendor/test'], ['medium', 'high'])

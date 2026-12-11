@@ -25,7 +25,8 @@ AI CLI ツール導入）のみこのスクリプトが直接担当し、フォ�
 - frontend_avatar/_setup.py  フロントエンド(Avatar)
 - command_hermes/_setup.py   コマンド(hermes)
 - command_pi/_setup.py       コマンド(pi)（Hermes の後に導入）
-- command_codex/_compile.py  コマンド(aidiy_codex)（Pi の後。既定は実行しない。独立プロセスでコンパイル）
+- command_gemini/_setup.py   コマンド(gemini)（Pi の後に導入）
+- command_codex/_compile.py  コマンド(aidiy_codex)（Gemini の後。既定は実行しない。独立プロセスでコンパイル）
 - frontend_aide/_setup.py     AIDE群(AIDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU)
 - frontend_channels/discord/_setup.py / slack/_setup.py Channels (Discord / Slack、まとめて選択)
 
@@ -183,6 +184,7 @@ IMPORT_CACHE_FOLDERS = (
     "frontend_avatar",
     "command_hermes",
     "command_pi",
+    "command_gemini",
     "command_codex",
     "frontend_aide",
     "frontend_aide/host",
@@ -750,6 +752,7 @@ def collect_setup_choices(auto: bool = False) -> dict | None:
         "avatar":                False,
         "hermes":                False,
         "pi":                    False,
+        "gemini":                False,
         "codex":                 False,
         "aide":                   False,
         "diag":                  False,
@@ -787,6 +790,7 @@ def collect_setup_choices(auto: bool = False) -> dict | None:
     choices["avatar"] = ask_yes_no("Avatar のセットアップを実行しますか？", default="y")
     choices["hermes"] = ask_yes_no("Hermes のセットアップを実行しますか？", default="y")
     choices["pi"] = ask_yes_no("Pi のセットアップを実行しますか？", default="y")
+    choices["gemini"] = ask_yes_no("Gemini のセットアップを実行しますか？", default="y")
     # aidiy_codex は Rust / llvm-mingw が前提で、初回は1時間以上かかるため既定では実行しない。
     choices["codex"] = ask_yes_no("aidiy_codex のコンパイルを実行しますか？（不足する Rust / Windows LLVM も公式配布元から導入。独立プロセスで実行）", default="n")
     choices["aide"] = ask_yes_no("AIDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU のセットアップを実行しますか？", default="y")
@@ -852,7 +856,7 @@ def check_refresh_node_runtime(version: str) -> bool:
 def setup_node_refresh() -> list[str]:
     """依存同期・既存ビルド・ランチャー再配置のみ。初期設定や診断は実行しない。"""
     print_header("Node.js系の再ビルド")
-    print_info("対象: Diag / Web / Avatar / Pi / AIDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU / Channels (Discord / Slack)")
+    print_info("対象: Diag / Web / Avatar / Pi / Gemini / AIDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU / Channels (Discord / Slack)")
     print_info("依存同期 / 再ビルド / 起動コマンド登録")
     print_info("Python環境・モデル・共通設定・グローバルCLIは変更しません。")
     node_version = get_node_version()
@@ -898,6 +902,7 @@ def setup_node_refresh() -> list[str]:
         ("Avatar: aidiy_avatar", lambda: _load_folder_module("frontend_avatar").install_standalone_launcher()),
         # Pi は依存同期・モデルデータ・ランチャーを個別 setup がまとめて行う（ビルドなし）。
         ("Pi: 依存 / aidiy_pi", lambda: _load_folder_module("command_pi").setup()),
+        ("Gemini: 依存・ビルド / aidiy_gemini", lambda: _load_folder_module("command_gemini").setup()),
         ("AIDE UI: 依存", lambda: dependencies("frontend_aide")),
         ("Code / Live: 依存", lambda: dependencies("frontend_aide/host", electron=True)),
         # hostの既存compile/packageは共通Vueのビルドも行うため、二重ビルドしない。
@@ -941,6 +946,7 @@ def setup_launchers_only() -> list[str]:
         ('Avatar', lambda: _load_folder_module('frontend_avatar').install_standalone_launcher()),
         ('Hermes', lambda: _load_folder_module('command_hermes').install_standalone_launcher()),
         ('Pi', lambda: _load_folder_module('command_pi').install_standalone_launcher()),
+        ('Gemini', lambda: _load_folder_module('command_gemini').install_standalone_launcher()),
         ('AIDE', lambda: _load_folder_module('frontend_aide/viewer').install_launcher(BASE_DIR / 'frontend_aide/viewer')),
         ('Term', lambda: _load_folder_module('frontend_aide/aidiy_term').setup()),
         ('Browser', lambda: _load_folder_module('frontend_aide/aidiy_browser').setup()),
@@ -1003,6 +1009,7 @@ def print_app_launch_commands():
         ('Diag', 'aidiy_diag （ブラウザ版: aidiy_diag --browser）'),
         ('Hermes', 'aidiy_hermes'),
         ('Pi', 'aidiy_pi'),
+        ('Gemini', 'aidiy_gemini'),
         ('Codex', 'aidiy_codex （コンパイル後。~/.aidiy/bin）'),
         ('AIDE', 'aidiy_aide'),
         ('Term', 'aidiy_term'),
@@ -1040,9 +1047,10 @@ def main():
     print_info("  7. Avatar")
     print_info("  8. Hermes")
     print_info("  9. Pi")
-    print_info(" 10. Codex (aidiy_codex コンパイル)")
-    print_info(" 11. AIDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU")
-    print_info(" 12. Channels (Discord / Slack)")
+    print_info(" 10. Gemini")
+    print_info(" 11. Codex (aidiy_codex コンパイル)")
+    print_info(" 12. AIDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU")
+    print_info(" 13. Channels (Discord / Slack)")
     print()
 
     if sys.argv[1:] == ['--build']:
@@ -1234,6 +1242,17 @@ def main():
                 sys.exit(1)
     else:
         print_warning("Pi のセットアップをスキップしました。")
+
+    print()
+    if choices.get("gemini"):
+        gemini_mod = _load_folder_module("command_gemini")
+        if not gemini_mod.setup(choices):
+            error_locations.append("Gemini")
+            if not continue_on_error:
+                print_setup_summary(error_locations)
+                sys.exit(1)
+    else:
+        print_warning("Gemini のセットアップをスキップしました。")
 
     print()
     if not setup_codex_launcher():

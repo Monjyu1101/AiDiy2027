@@ -11,7 +11,7 @@ import {fileURLToPath} from 'node:url';
 import {hermesModelsInfo} from './hermes_info.mjs';
 import {modelLabel} from './model_capabilities.mjs';
 
-export const PI_MODELS_FILE = 'pi_models_info.json';
+export const PI_MODELS_FILE = 'aidiy_pi_models_info.json';
 // code_models_info.json の区分名。Diag の Code 試行・AIコアの CODE 選択で使う。
 export const PI_CODE_PROVIDER = 'aidiy_pi';
 // Pi の OAuth（/login）で使える候補が無いときの仮候補。

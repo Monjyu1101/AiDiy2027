@@ -1,0 +1,68 @@
+#!/usr/bin/env node
+import { existsSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+const directory = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const entry = resolve(directory, 'bundle', 'gemini.js');
+if (!existsSync(entry)) {
+  console.error('aidiy_gemini: python command_gemini/_setup.py でセットアップしてください。');
+  process.exit(1);
+}
+// Never inherit a provider override from the caller. The parsed model chooses it.
+const env = { ...process.env, AIDIY_GEMINI_ROOT: resolve(directory, '..') };
+delete env.AIDIY_GEMINI_PROVIDER;
+delete env.AIDIY_GEMINI_OAUTH_CATALOG;
+const original = process.argv.slice(2);
+const offline = original[0] === '--aidiy-offline';
+const headless = offline || ['--aidiy-headless', '--aidiy-read-only','--aidiy-navi'].includes(original[0]);
+const navi = original[0] === '--aidiy-navi';
+const readonly = navi || original[0] === '--aidiy-read-only';
+for (const name of ['AIDIY_GEMINI_READ_ONLY','AIDIY_GEMINI_NAVI','AIDIY_GEMINI_EFFORT','AIDIY_GEMINI_EFFORT_MODEL']) delete env[name];
+let args = original;
+if (headless) {
+  const requested = original.slice(1);
+  const session = offline && /^--(?:resume|session-id)$/.test(requested[0] ?? '') &&
+    /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(requested[1] ?? '')
+    ? requested.splice(0,2) : [];
+  if (requested.length && (requested.length !== 2 || requested[0] !== '--model' ||
+      !/^(?:(?:google_oauth|google_chat|freeai_chat)\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}(?:,(?:minimal|low|medium|high))?|auto|same)$/.test(requested[1]))) {
+    console.error('aidiy_gemini: 不正なモデル指定です。');
+    process.exit(2);
+  }
+  // 本文は stdin 経由。CLI の既定承認を強めず、アカウント選択のためブラウザを勝手に開かない。
+  env.NO_BROWSER = 'true';
+  if (readonly) env.AIDIY_GEMINI_READ_ONLY = '1';
+  if (navi) env.AIDIY_GEMINI_NAVI = '1';
+  args = ['--output-format', offline ? 'stream-json' : 'text', '--approval-mode', 'default', ...session,
+    ...(!requested.length || ['auto','same'].includes(requested[1]) ? [] : requested)];
+}
+const oauthCatalog = args.length === 1 && args[0] === '--list-oauth-models';
+if (oauthCatalog) {
+  // Same process: a cancelled Diag probe must not leave an OAuth subprocess behind.
+  delete process.env.AIDIY_GEMINI_PROVIDER;
+  process.env.AIDIY_GEMINI_ROOT = env.AIDIY_GEMINI_ROOT;
+  process.env.AIDIY_GEMINI_OAUTH_CATALOG = '1';
+  process.env.NO_BROWSER = 'true';
+  process.env.GEMINI_CLI_NO_RELAUNCH = 'true';
+  process.argv = [
+    process.execPath,
+    entry,
+    '--list-models',
+    '--output-format',
+    'json',
+  ];
+  await import(pathToFileURL(entry).href);
+} else {
+  const child = spawn(process.execPath, [entry, ...args], {
+    env,
+    stdio: 'inherit',
+  });
+  child.on('error', () => {
+    console.error('aidiy_gemini の起動に失敗しました。');
+    process.exitCode = 1;
+  });
+  child.on('exit', (code, signal) => {
+    process.exitCode = code ?? (signal === 'SIGINT' ? 130 : 1);
+  });
+}

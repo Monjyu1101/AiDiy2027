@@ -19,7 +19,7 @@ Windows ではユーザー PATH へ登録します。
 - ソース実行に必要な内部モデルデータは同梱固定カタログから生成する（外部カタログ通信なし）。
 - `npm run build` は行わない。起動は Node.js の source resolver を使うソース実行方式。
 - `aidiy_pi` は aidiy_hermes と同様、実行したフォルダをそのまま作業フォルダ（プロジェクト）にする。
-- 起動入口は `aidiy/aidiy_pi.ts`。aidiy_diag の pi_models_info.json・AiDiy_key.json・
+- 起動入口は `aidiy/aidiy_pi.ts`。aidiy_diag の aidiy_pi_models_info.json・AiDiy_key.json・
   Codex / Grok の共有ログインから、Hermes と同じ区分名のプロバイダを登録する。
   初期モデルは openai_oauth/gpt-6.2-sol、以後は最後に選んだモデル（~/.pi/agent/aidiy_model.json）。
   利用者の設定・認証・セッションは Pi 既定の `~/.pi/agent` に保存される。

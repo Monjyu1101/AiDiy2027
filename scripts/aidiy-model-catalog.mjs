@@ -6,11 +6,16 @@ import {modelEfforts} from './aidiy-model-effort.mjs';
 
 // 候補一覧を増減せず、Diagで確認済みの能力情報だけを付加する。
 export function withModelEfforts(provider, items, directory) {
-  const engine={aidiy_hermes:'hermes',aidiy_pi:'pi',aidiy_codex:'aidiy_codex'}[provider]||'pi';
+  const engine=['aidiy_hermes','aidiy_pi','aidiy_gemini','aidiy_codex'].includes(provider) ? provider : 'aidiy_pi';
   let catalog;
   try {catalog=JSON.parse(readFileSync(join(directory,`${engine}_models_info.json`),'utf8').replace(/^\uFEFF/,''));}
   catch {return items;}
   return items.map(item=>{
+    if(provider==='aidiy_gemini'){
+      const info=catalog.専用==='aidiy_gemini' && Object.hasOwn(catalog.models ?? {},item.id) ? catalog.model_info?.[item.id] : null;
+      return !info ? item : {...item,effort_list:modelEfforts(provider,item.id,info),
+        ...(Number.isSafeInteger(info.max_tokens)&&info.max_tokens>0?{max_tokens:info.max_tokens}:{})};
+    }
     let route=provider,id=item.id;
     if(provider.startsWith('aidiy_')){const slash=id.indexOf('/');route=id.slice(0,slash);id=id.slice(slash+1);}
     route=({gemini_agy:'gemini_chat'})[route]||route;

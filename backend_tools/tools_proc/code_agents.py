@@ -152,7 +152,7 @@ class CodeAgents:
                 candidates.append(name)
         # 同梱エージェントは CODE_AI* の登録有無にかかわらず確認する。
         # aidiy_codex はコンパイル済み（~/.aidiy/bin/aidiy_codex）のときだけ利用可になる。
-        for name in ("aidiy_hermes", "aidiy_pi", "aidiy_codex"):
+        for name in ("aidiy_hermes", "aidiy_pi", "aidiy_gemini", "aidiy_codex"):
             if name not in candidates:
                 candidates.append(name)
 
@@ -209,6 +209,11 @@ class CodeAgents:
                     base = dummy._hermes直接実行コマンド()
                     if None is base:
                         base = [cmd_path]
+                    cmd = base + ["--version"]
+                elif ai_name == "aidiy_gemini":
+                    base = dummy._gemini直接実行コマンド()
+                    if base is None:
+                        return {**info, "version": "未導入（python command_gemini/_setup.py）"}
                     cmd = base + ["--version"]
                 elif ai_name == "aidiy_pi":
                     # Pi は node で AiDiy 入口を直接起動する（ソース実行のため初回は数秒かかる）。

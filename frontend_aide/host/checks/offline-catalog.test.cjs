@@ -205,3 +205,16 @@ for (const [label, open] of [['単独・Navi用Code', server], ['VS Code拡張',
     f.onlineUnchanged();
   });
 }
+
+test('Gemini offline is selectable only when its same-checkout bundle is present', t => {
+ const root=mkdtempSync(join(tmpdir(),'aidiy-offline-gemini-'));
+ t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const {オフラインエンジン}=require('../out/offline.cjs');
+ const command=join(root,'command_gemini');
+ mkdirSync(join(command,'aidiy'),{recursive:true});
+ mkdirSync(join(command,'bundle'),{recursive:true});
+ writeFileSync(join(command,'aidiy','aidiy_gemini.mjs'),'// fixture');
+ assert.equal(オフラインエンジン(root,root).some(item=>item.id==='aidiy_gemini'),false);
+ writeFileSync(join(command,'bundle','gemini.js'),'// fixture');
+ assert.equal(オフラインエンジン(root,root).some(item=>item.id==='aidiy_gemini'),true);
+});

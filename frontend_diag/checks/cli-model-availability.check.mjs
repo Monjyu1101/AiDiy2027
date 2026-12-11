@@ -38,7 +38,7 @@ async function verify(directory,installed){
  }
  assert.ok(code.aidiy_hermes.models['openai_oauth/oauth-kept']);
  assert.ok(code.aidiy_hermes.models['openai_chat/api-kept']);
- for(const name of ['hermes','pi','aidiy_codex']){
+ for(const name of ['aidiy_hermes','aidiy_pi','aidiy_codex']){
   const info=await load(directory,name);
   for(const key of HERMES_CODE_PROVIDERS)assert.equal(Object.hasOwn(info,key),installed[key]===true,`${name}: ${key}`);
   assert.ok(info.openai_oauth.models['oauth-kept']);
@@ -81,7 +81,7 @@ test('headlessも実行ファイル確認で除外する。古い診断OKと保�
 test('未取得・取得失敗でも導入済みCopilot/OpenCodeの補完候補を維持し、未導入には補わない',async()=>fixture(async directory=>{
  for(const installedClis of [{copilot_cli:true,opencode_cli:true},{}]){
   await writeModelsInfo([{id:'openai',名前:'OpenAI'}],{openai:{状態:'NG'}},{...options,directory,installedClis});
-  for(const name of ['code','hermes','pi','aidiy_codex']){
+  for(const name of ['code','aidiy_hermes','aidiy_pi','aidiy_codex']){
    const info=await load(directory,name);
    for(const key of ['copilot_cli','opencode_cli'])assert.equal(Object.keys(info[key]?.models??{}).length>0,installedClis[key]===true,`${name}: ${key}`);
   }

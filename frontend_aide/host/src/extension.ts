@@ -30,14 +30,14 @@ import { streamControlOf, visibleStreamContent, type コードパケット } fro
 import { 会話保存先, 会話選択読込, 会話選択保存, 会話一覧, 会話書込, 会話削除, 会話本文上限, 履歴メッセージ長さ, type 保存履歴 } from './conversation-store';
 
 interface メッセージ { 種別: 'user' | 'assistant' | 'error'; 本文: string; 添付?: ChatAttachment }
-interface 会話 { メッセージ: メッセージ[]; 作業URI: string; コアセッションID?: string; HermesセッションID?: string; PiセッションID?: string; provider: string; model: string; モデル選択済み?: boolean }
+interface 会話 { メッセージ: メッセージ[]; 作業URI: string; コアセッションID?: string; HermesセッションID?: string; PiセッションID?: string; GeminiセッションID?: string; provider: string; model: string; モデル選択済み?: boolean }
 interface 保存会話 extends 会話 { id: string; 更新日時: number; 初回依頼?: string }
 interface 添付 { 名前: string; 本文: string }
 
 // 会話履歴はプロジェクトの _AIDIY/aidiy_code/histories/ に保存し、単独起動版・開発スペースとも共用する（共通形へ変換）。
 const 履歴へ = (item: 保存会話): 保存履歴 => ({
   id: item.id, 更新日時: item.更新日時, 初回依頼: item.初回依頼, メッセージ: item.メッセージ, provider: item.provider, model: item.model,
-  モデル選択済み: item.モデル選択済み, 実行モード: 'online', セッションID: item.コアセッションID, HermesセッションID: item.HermesセッションID, PiセッションID: item.PiセッションID,
+  モデル選択済み: item.モデル選択済み, 実行モード: 'online', セッションID: item.コアセッションID, HermesセッションID: item.HermesセッションID, PiセッションID: item.PiセッションID, GeminiセッションID: item.GeminiセッションID,
 });
 const 会話へ = (item: 保存履歴, 作業URI: string): 保存会話 => {
   const offline = item.実行モード === 'offline';
@@ -45,7 +45,8 @@ const 会話へ = (item: 保存履歴, 作業URI: string): 保存会話 => {
     id: item.id, 更新日時: item.更新日時, 初回依頼: item.初回依頼, 作業URI, provider: item.provider, model: item.model, モデル選択済み: item.モデル選択済み,
     メッセージ: item.メッセージ.filter(message => ['user', 'assistant', 'error'].includes(message.種別)) as メッセージ[],
     // 単独起動版のオフライン会話は各エンジンのセッションとして続ける（AIコアのセッションには渡さない）
-    コアセッションID: offline ? undefined : item.セッションID, HermesセッションID: item.HermesセッションID ?? (offline && item.provider !== 'aidiy_pi' ? item.セッションID : undefined),
+    コアセッションID: offline ? undefined : item.セッションID, HermesセッションID: item.HermesセッションID ?? (offline && item.provider === 'aidiy_hermes' ? item.セッションID : undefined),
+    GeminiセッションID: item.GeminiセッションID,
     PiセッションID: item.PiセッションID ?? (offline && item.provider === 'aidiy_pi' ? item.セッションID : undefined),
   };
 };
@@ -257,7 +258,7 @@ class Hermesチャット implements vscode.WebviewViewProvider, vscode.Disposabl
     return folder;
   }
   private 起動設定(folder: vscode.WorkspaceFolder, provider = this.オフラインモデル.provider) {
-    if (provider === 'aidiy_pi') return コード起動解決(provider, '', folder.uri.fsPath, extensionSourceRoot(this.context.extensionPath));
+    if (provider === 'aidiy_pi' || provider === 'aidiy_gemini') return コード起動解決(provider, '', folder.uri.fsPath, extensionSourceRoot(this.context.extensionPath));
     const config = vscode.workspace.getConfiguration('aidiyHermes', folder.uri);
     return 起動解決(config.get('cliPath', 'aidiy_hermes'), config.get('pythonPath', ''), folder.uri.fsPath);
   }
@@ -424,7 +425,7 @@ class Hermesチャット implements vscode.WebviewViewProvider, vscode.Disposabl
   private async 候補取得(provider = ''): Promise<{ id: string; label: string }[]> {
     this.信頼確認(); this.接続更新();
     if (this.オフライン使用()) {
-      return provider ? this.オフライン候補(provider) : オフラインエンジン;
+      return provider ? this.オフライン候補(provider) : オフラインエンジン(this.context.extensionPath, this.作業フォルダ().uri.fsPath);
     }
     if (!this.connection) throw new Error('作業フォルダを開いてください。');
     return this.connection.catalog(provider);
@@ -453,8 +454,12 @@ class Hermesチャット implements vscode.WebviewViewProvider, vscode.Disposabl
     const selectedModel = modelValue.trim();
     this.信頼確認();
     if (this.オフライン使用()) {
-      if (!オフラインエンジン.some(item => item.id === selectedProvider) || !this.オフライン候補(selectedProvider).some(item => item.id === splitModelEffort(selectedModel).model))
-        throw new Error('オフライン用のHermesまたはPiモデルを選択してください。');
+      if (!オフラインエンジン(this.context.extensionPath, this.作業フォルダ().uri.fsPath).some(item => item.id === selectedProvider) || !this.オフライン候補(selectedProvider).some(item => item.id === splitModelEffort(selectedModel).model))
+        throw new Error('利用可能なオフライン用モデルを選択してください。');
+      if (selectedProvider === 'aidiy_gemini' &&
+          (this.オフラインモデル.provider !== selectedProvider || this.オフラインモデル.model !== selectedModel)) {
+        this.会話.GeminiセッションID = undefined;
+      }
       this.オフラインモデル = コードモデル保存({ provider: selectedProvider, model: selectedModel }, this.オフライン保存先);
       this.通知(); return;
     }
@@ -491,7 +496,7 @@ class Hermesチャット implements vscode.WebviewViewProvider, vscode.Disposabl
     const self_check_loop = typeof 検証ループ回数 === 'number' && Number.isInteger(検証ループ回数) ? Math.max(0, Math.min(3, 検証ループ回数)) : 1;
     const offline = this.オフライン使用();
     const launch = offline ? this.起動設定(folder) : undefined;
-    const sessionKey = this.オフラインモデル.provider === 'aidiy_pi' ? 'PiセッションID' : 'HermesセッションID';
+    const sessionKey = this.オフラインモデル.provider === 'aidiy_gemini' ? 'GeminiセッションID' : this.オフラインモデル.provider === 'aidiy_pi' ? 'PiセッションID' : 'HermesセッションID';
     if (!offline) {
       const 入力要求ID = randomUUID();
       if (!this.connection?.send({ メッセージ識別: 'input_text', メッセージ内容: fullPrompt, 入力要求ID, self_check_loop }))

@@ -9,7 +9,7 @@
 import path from 'node:path';
 import {museModels} from './muse_models.mjs';
 import {NAVI_MODELS_FILE,naviModelsInfo,naviHermesInstalled} from './navi_info.mjs';
-import {readFile} from 'node:fs/promises';
+import {readFile, unlink} from 'node:fs/promises';
 import { OUTPUT_DIRECTORY, writeResult } from '../診断/headless.mjs';
 import {catalog, resolveProgram} from '../診断/probes.mjs';
 import {currentOpenRouterProof, readConfig} from '../../runtime/model_probe.mjs';
@@ -19,6 +19,8 @@ import {PREDICTION_MODELS_FILE, predictionModelsInfo} from './prediction_info.mj
 import {DECISIONS_MODELS_FILE,decisionsModelsInfo} from './decisions_info.mjs';
 import {COPILOT_FALLBACK_MODELS, OAUTH_FALLBACK_SOURCE, oauthModelFallback} from './model_fallbacks.mjs';
 import {antigravityModels,resolveAgyOAuth} from './antigravity_models.mjs';
+import {writeGoogleOAuthInfo} from './google_oauth_info.mjs';
+import {AIDIY_GEMINI_MODELS_FILE,aidiyGeminiModelsInfo,aidiyGeminiInstalled} from './aidiy_gemini_info.mjs';
 import {HERMES_MODELS_FILE, hermesModelsInfo} from './hermes_info.mjs';
 import {PI_MODELS_FILE, PI_CODE_PROVIDER, PI_PROVISIONAL_MODELS, piModels, piModelsInfo, piInstalled} from './pi_info.mjs';
 import {CODEX_MODELS_FILE, CODEX_CODE_PROVIDER, codexModelsInfo, codexCodeModels, codexInstalled} from './codex_info.mjs';
@@ -29,13 +31,13 @@ const CODE_CLIS = Object.freeze({copilot_cli:'copilot', claude_cli:'claude', cod
   antigravity_cli:'agy', grok_cli:'grok', muse_cli:'muse', opencode_cli:'opencode'});
 // aidiy_pi は外部CLIではなく command_pi の setup 済み判定（piInstalled）で加える。
 // aidiy_codex は command_codex のコンパイル済み判定（codexInstalled）で加える。
-export async function installedCodeClis({loadEntries = catalog, resolve = resolveProgram, piCheck = piInstalled, codexCheck = codexInstalled, platform = process.platform} = {}) {
+export async function installedCodeClis({loadEntries = catalog, resolve = resolveProgram, piCheck = piInstalled, codexCheck = codexInstalled, geminiCheck = aidiyGeminiInstalled, platform = process.platform} = {}) {
   const entries = await loadEntries();
   const clis = Object.fromEntries(await Promise.all(Object.entries(CODE_CLIS).map(async ([key, id]) => {
     const entry = entries.find(item => item.id === id);
     return [key, !!(entry && await resolve(entry))];
   })));
-  return {...clis, agy_cli:!!await resolveAgyOAuth({entries,resolve,platform}), [PI_CODE_PROVIDER]:await piCheck(), [CODEX_CODE_PROVIDER]:await codexCheck()};
+  return {...clis, agy_cli:!!await resolveAgyOAuth({entries,resolve,platform}), [PI_CODE_PROVIDER]:await piCheck(), [CODEX_CODE_PROVIDER]:await codexCheck(), ...(await geminiCheck() ? {aidiy_gemini:true} : {})};
 }
 
 // Hermes / OpenCode は渡す値（プロバイダ/モデル）をそのまま表示名にも使う。先頭の日付・仮設定表示は残す。
@@ -382,6 +384,10 @@ async function writeMergedModelsInfo(directory, installedClis, providers, result
   }
   merged.code = availableCodeModels(merged.code, installedClis);
   const selections = {};
+  const googleOAuth = await writeGoogleOAuthInfo(directory, writeResult, {readInfo:options.googleOAuthInfoFn,signal:options.signal});
+  if (googleOAuth.file) saved.push(googleOAuth.file);
+  const geminiInstalled = installedClis.aidiy_gemini === true;
+  let geminiInfo;
   for (const [group, info] of Object.entries(merged)) {
     // 無効ラベルや旧 auto/same の除外後、CLI の補完後に空区分を落とす。
     let nonempty = Object.fromEntries(Object.entries(info).filter(([, entry]) => Object.keys(entry.models).length));
@@ -419,10 +425,24 @@ async function writeMergedModelsInfo(directory, installedClis, providers, result
     if (group === 'code') {
       // aidiy_codex_models_info.json を正本にし、Code の aidiy_codex 区分はそこから作る（コンパイル済みのときだけ）。
       // 入力予測・Navi は Code から派生し、各生成処理で外部CLIへの委譲候補を除外する。
+      geminiInfo=aidiyGeminiModelsInfo({oauthInfo:googleOAuth.info,googleChat:selections.chat?.[LAYOUT.gemini.chat],
+        freeaiChat:selections.chat?.[LAYOUT.freeai.chat],
+        googleDetails:infos.find(info=>info.プロバイダ==='gemini')?.モデル ?? [],
+        freeaiDetails:infos.find(info=>info.プロバイダ==='freeai')?.モデル ?? []});
+      if (!options.signal?.aborted) {
+        await writeResult(path.join(directory,AIDIY_GEMINI_MODELS_FILE),geminiInfo);
+        saved.push(AIDIY_GEMINI_MODELS_FILE);
+        if (geminiInstalled) {
+          const entries=Object.entries(nonempty);
+          const after=entries.findIndex(([name])=>name===PI_CODE_PROVIDER);
+          entries.splice(after<0?entries.length:after+1,0,['aidiy_gemini',{models:{same:'same (変更なし)',...geminiInfo.models}}]);
+          nonempty=Object.fromEntries(entries);
+        }
+      }
       codexInfo = codexModelsInfo({chatModels:selections.chat, codeModels:nonempty, providerInfos:hermesInfos, installedClis});
       if (installedClis[CODEX_CODE_PROVIDER] === true) {
         const entries = Object.entries(nonempty);
-        const after = [PI_CODE_PROVIDER, 'aidiy_hermes'].map(key => entries.findIndex(([name]) => name === key)).find(index => index >= 0) ?? -1;
+        const after = ['aidiy_gemini',PI_CODE_PROVIDER, 'aidiy_hermes'].map(key => entries.findIndex(([name]) => name === key)).find(index => index >= 0) ?? -1;
         entries.splice(after + 1, 0, [CODEX_CODE_PROVIDER, {models:routeModels(codexCodeModels(codexInfo))}]);
         nonempty = Object.fromEntries(entries);
       }
@@ -438,6 +458,11 @@ async function writeMergedModelsInfo(directory, installedClis, providers, result
   // Pi も Hermes と同じ入力から、標準モデル名・CLI区分を含めて作る。
   await writeResult(path.join(directory, PI_MODELS_FILE), piModelsInfo({chatModels:selections.chat, codeModels:selections.code, providerInfos:hermesInfos, installedClis}));
   saved.push(PI_MODELS_FILE);
+  // 新名への出力成功後にだけ、同じディレクトリの旧生成物を整理する。
+  for (const old of ['pi_models_info.json','hermes_models_info.json']) {
+    try { await unlink(path.join(directory, old)); }
+    catch (error) { if (error?.code !== 'ENOENT') throw error; }
+  }
   // aidiy_codex の専用一覧も Pi と同じ CLI 区分を含める。Code は codexCodeModels で区分付きモデル名へ変換する。
   await writeResult(path.join(directory, CODEX_MODELS_FILE), codexInfo);
   saved.push(CODEX_MODELS_FILE);

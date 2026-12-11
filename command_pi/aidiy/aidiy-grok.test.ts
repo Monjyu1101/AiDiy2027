@@ -40,7 +40,7 @@ test("Grok Build がなければ、旧一覧と期限切れ認証があっても
 	const home = join(fixture, "test-home");
 	const custom = join(fixture, "custom auth");
 	const bin = join(fixture, "PATH fixture");
-	const catalog = join(fixture, "pi_models_info.json");
+	const catalog = join(fixture, "aidiy_pi_models_info.json");
 	const auth = join(custom, "auth.json");
 	const env = { HOME: home, USERPROFILE: home, GROK_HOME: custom, PATH: `"${bin}"` };
 	const previous = Object.entries(env).map(([key]) => [key, process.env[key]] as const);
@@ -98,7 +98,7 @@ test("Grok Build がなければ、旧一覧と期限切れ認証があっても
 test("Diagのモデル能力は区分・モデルIDで結合し、出力上限を上書きしない", (t) => {
 	const fixture = mkdtempSync(join(tmpdir(), "aidiy-pi-model-capabilities-"));
 	t.after(() => rmSync(fixture, { recursive: true, force: true }));
-	const catalog = join(fixture, "pi_models_info.json");
+	const catalog = join(fixture, "aidiy_pi_models_info.json");
 	const row = (max_tokens: number, effort_list?: string[]) => ({ label: "無視する表示名", max_tokens, effort_list });
 	writeFileSync(catalog, JSON.stringify({
 		openai_oauth: { models: { gpt: "OAuth" }, model_info: { gpt: row(272000, ["low", "high"]), not_listed: row(1000000) } },

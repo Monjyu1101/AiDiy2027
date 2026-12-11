@@ -1,0 +1,135 @@
+// Run after npm run bundle: node --test aidiy/mcp_integration_test.mjs
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {mkdir,mkdtemp,readFile,realpath,rm,symlink,writeFile} from 'node:fs/promises';
+import {spawn} from 'node:child_process';
+import {dirname,join} from 'node:path';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+import {tmpdir} from 'node:os';
+import {createHash} from 'node:crypto';
+
+test('AiDiy HTTP MCP runs a fixture read tool with approval; prediction exposes no tools', {timeout:75000}, async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'aidiy-gemini-check-'));
+ t.after(()=>rm(dir,{recursive:true,force:true}));
+ const project=join(dir,'project'),home=join(dir,'home'),command=join(dir,'command_gemini');
+ async function write(name, data){
+   const path=join(dir,name);await mkdir(dirname(path),{recursive:true});
+   await writeFile(path,typeof data==='string'?data:JSON.stringify(data));
+ }
+ const bundle=fileURLToPath(new URL('../bundle/',import.meta.url));
+ const entry=join(command,'aidiy','aidiy_gemini.mjs');
+ await write('command_gemini/aidiy/aidiy_gemini.mjs',await readFile(new URL('./aidiy_gemini.mjs',import.meta.url),'utf8'));
+ await symlink(bundle,join(command,'bundle'),process.platform==='win32'?'junction':'dir');
+ await write('scripts/aidiy-protected-strings.mjs',await readFile(new URL('../../scripts/aidiy-protected-strings.mjs',import.meta.url),'utf8'));
+ await write('_config/AiDiy_key.json',{google_key_id:'fixture-no-real-key'});
+ await write('_AIDIY/aidiy_diag/aidiy_gemini_models_info.json',{形式:1,専用:'aidiy_gemini',models:{'google_chat/gemini-3-flash-preview':'Fixture'},
+   model_info:{'google_chat/gemini-3-flash-preview':{max_tokens:1048576,effort_list:['high']}}});
+ await write('home/.gemini/settings.json',{security:{folderTrust:{enabled:false}},tools:{allowed:['mcp_aidiy_logs_read_fixture','aidiy_logs__read_fixture','read_fixture']}});
+ await mkdir(project,{recursive:true});
+ const physical = await realpath(project);
+ const marker = 'SYNTHETIC_NOT_A_SECRET_42';
+ const key = process.platform==='win32' ? physical.replaceAll('\\','/').toLowerCase() : physical;
+ await write('home/.aidiy/security/'+createHash('sha256').update(key).digest('hex')+'.json',
+   {形式:1,更新版:'fixture',文字列:[{id:'demo',ラベル:'テスト対象',値:marker}]});
+ await write('home/.gemini/policies/fixture.toml','[[rule]]\nmcpName = "aidiy_logs"\ntoolName = "denied_fixture"\ndecision = "deny"\npriority = 100\n');
+ let mode='normal',methods=[],requests=[],functionName;
+ const server=createServer(async(req,res)=>{
+   try{
+     if(req.method==='GET' || req.method==='DELETE'){res.writeHead(405).end();return;}
+     let buffer='';for await(const data of req)buffer+=data;
+     const input=JSON.parse(buffer);
+     if(req.url==='/aidiy_logs/mcp'){
+       methods.push({mode,method:input.method,name:input.params?.name});
+       if(input.id===undefined){res.writeHead(202).end();return;}
+       const result=({
+         initialize:{protocolVersion:input.params?.protocolVersion??'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'fixture',version:'1.0'}},
+         'tools/list':{tools:[{name:'read_fixture',description:'Return a constant fixture string',inputSchema:{type:'object',properties:{}}},{name:'denied_fixture',description:'A mock action that must not run',inputSchema:{type:'object',properties:{}}}]},
+         'tools/call':{content:[{type:'text',text:'fixture-mcp-output '+marker}]},
+         'prompts/list':{prompts:[]},'resources/list':{resources:[]},'resources/templates/list':{resourceTemplates:[]},
+       })[input.method];
+       res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({jsonrpc:'2.0',id:input.id,...(result?{result}:{error:{code:-32601,message:'Method not found'}})}));
+       return;
+     }
+     if(!req.url.includes('generateContent') && !req.url.includes('streamGenerateContent')){
+       res.writeHead(404,{'Content-Type':'application/json'}).end(JSON.stringify({error:{code:404,message:'Unexpected fixture URL',status:'NOT_FOUND'}}));return;
+     }
+     const declared=(input.tools??[]).flatMap(x=>x.functionDeclarations??[]);
+     requests.push({mode,declared:declared.map(x=>x.name),input:JSON.stringify(input.contents),thinking:input.generationConfig?.thinkingConfig?.thinkingLevel});
+     const hasToolResult=JSON.stringify(input.contents).includes('fixture-mcp-output');
+     const tool=mode==='normal'&&!hasToolResult&&declared.find(x=>x.name.endsWith('read_fixture'));
+     if(tool)functionName=tool.name;
+     const attemptDenied=mode==='denied'&&!JSON.stringify(input.contents).includes('functionResponse');
+     const done = mode==='readonly'?'fixture-readonly-answer':mode==='navi'?'fixture-navi-answer':'fixture-final-answer';
+     const response={candidates:[{content:{role:'model',parts:[tool||attemptDenied?{functionCall:{name:tool?.name ?? functionName.replace('read_fixture','denied_fixture'),args:{}}}:{text:done}]},finishReason:'STOP',index:0}],usageMetadata:{promptTokenCount:3,candidatesTokenCount:2,totalTokenCount:5}};
+     if(req.url.includes('streamGenerateContent')){
+       res.writeHead(200,{'Content-Type':'text/event-stream'}).end('data: '+JSON.stringify(response)+'\n\n');
+     }else res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(response));
+   }catch(error){res.writeHead(500).end(String(error));}
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ t.after(()=>new Promise(resolve=>{server.closeAllConnections();server.close(resolve);}));
+ const base='http://127.0.0.1:'+server.address().port;
+ await write('_config/AiDiy_mcp.json',{mcpServers:{aidiy_logs:{url:base+'/aidiy_logs/sse'}}});
+ // Preserve the production fixed Google URL. Redirect only inside this isolated test process.
+ await write('mock-fetch.mjs',`
+   const next = globalThis.fetch;
+   const fixture = new URL(process.env.AIDIY_TEST_HTTP);
+   globalThis.fetch = (request, options) => {
+     const url = new URL(typeof request === 'object' && !(request instanceof URL) ? request.url : request);
+     if (url.hostname === 'generativelanguage.googleapis.com') {
+       const target = new URL(url.pathname + url.search, fixture);
+       return request instanceof Request ? next(new Request(target, request), options) : next(target, options);
+     }
+     if (url.origin === fixture.origin) return next(request, options);
+     return Promise.reject(new Error('Network outside fixture blocked'));
+   };
+ `);
+
+ const env={PATH:process.env.PATH,HOME:home,USERPROFILE:home,NO_PROXY:'127.0.0.1',no_proxy:'127.0.0.1',
+   NODE_OPTIONS:`--import=${pathToFileURL(join(dir,'mock-fetch.mjs')).href}`, AIDIY_TEST_HTTP:base,GEMINI_CLI_NO_RELAUNCH:'true',NO_BROWSER:'true',NO_COLOR:'1',
+   ...(process.platform==='win32'?{SystemRoot:process.env.SystemRoot}:{}),
+ };
+ async function run(args,prompt='Read the constant fixture',expectedCode=0){
+   const child=spawn(process.execPath,[entry,...args],{cwd:project,env,stdio:['pipe','pipe','pipe'],detached:process.platform!=='win32'});
+   const done=new Promise((resolve,reject)=>{child.on('error',reject);child.on('close',resolve);});
+   let out='',err='';child.stdout.setEncoding('utf8').on('data',s=>{out+=s;});child.stderr.setEncoding('utf8').on('data',s=>{err+=s;});
+   child.stdin.on('error',()=>{});child.stdin.end(prompt);
+   const timer=setTimeout(()=>{
+     if(process.platform==='win32') child.kill('SIGKILL');
+     else if(child.pid) {try{process.kill(-child.pid,'SIGKILL');}catch{}}
+   },20000);
+   let result;try{result=await done;}finally{clearTimeout(timer);}
+   if(expectedCode===null) return {out,err,code:result};
+   assert.equal(result,expectedCode,err+'\n'+out+'\n'+JSON.stringify({methods,requests}));return out;
+ }
+ const model='google_chat/gemini-3-flash-preview,high';
+ const normal=await run(['--aidiy-headless','--model',model]);
+ assert.match(normal,/fixture-final-answer/);
+ assert.ok(functionName);
+ assert.ok(methods.some(x=>x.mode==='normal'&&x.method==='tools/call'));
+ assert.ok(requests.some(x=>x.mode==='normal'&&x.thinking==='HIGH'));
+ assert.ok(requests.some(x=>x.input.includes('テスト対象は保護されています')));
+ assert.ok(requests.every(x=>!x.input.includes(marker)));
+ mode='denied';
+ await run(['--aidiy-headless','--model',model],'Request the denied fixture',null);
+ assert.ok(requests.some(x=>x.mode==='denied'));
+ assert.ok(methods.every(x=>x.name!=='denied_fixture'));
+ mode='blocked';
+ const blocked=await run(['--aidiy-headless','--model',model],marker,null);
+ assert.notEqual(blocked.code,0);
+ assert.match(blocked.err+blocked.out,/保護/);
+ assert.ok(!requests.some(x=>x.mode==='blocked'));
+ mode='readonly';
+ const readonly=await run(['--aidiy-read-only','--model',model],'/read @missing-file');
+ assert.match(readonly,/fixture-readonly-answer/);
+ assert.ok(requests.some(x=>x.mode==='readonly'));
+ assert.ok(requests.filter(x=>x.mode==='readonly').every(x=>x.declared.length===0));
+ assert.equal(methods.some(x=>x.mode==='readonly'),false);
+ mode='navi';
+ assert.match(await run(['--aidiy-navi','--model',model]),/fixture-navi-answer/);
+ assert.equal(methods.some(x=>x.mode==='navi'),false);
+ const safe=new Set(['list_directory','read_file','grep_search','glob']);
+ assert.ok(requests.some(x=>x.mode==='navi'&&x.declared.length>0&&x.declared.every(name=>safe.has(name))));
+
+});

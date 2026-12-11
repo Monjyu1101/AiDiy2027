@@ -1,0 +1,717 @@
+diff --git a/aidiy/aidiy_gemini.mjs b/aidiy/aidiy_gemini.mjs
+index 1c21908..b9e7c01 100755
+--- a/aidiy/aidiy_gemini.mjs
++++ b/aidiy/aidiy_gemini.mjs
+@@ -13,7 +13,30 @@ if (!existsSync(entry)) {
+ const env = { ...process.env, AIDIY_GEMINI_ROOT: resolve(directory, '..') };
+ delete env.AIDIY_GEMINI_PROVIDER;
+ delete env.AIDIY_GEMINI_OAUTH_CATALOG;
+-const args = process.argv.slice(2);
++const original = process.argv.slice(2);
++const offline = original[0] === '--aidiy-offline';
++const headless = offline || ['--aidiy-headless', '--aidiy-read-only','--aidiy-navi'].includes(original[0]);
++const navi = original[0] === '--aidiy-navi';
++const readonly = navi || original[0] === '--aidiy-read-only';
++for (const name of ['AIDIY_GEMINI_READ_ONLY','AIDIY_GEMINI_NAVI','AIDIY_GEMINI_EFFORT','AIDIY_GEMINI_EFFORT_MODEL']) delete env[name];
++let args = original;
++if (headless) {
++  const requested = original.slice(1);
++  const session = offline && /^--(?:resume|session-id)$/.test(requested[0] ?? '') &&
++    /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(requested[1] ?? '')
++    ? requested.splice(0,2) : [];
++  if (requested.length && (requested.length !== 2 || requested[0] !== '--model' ||
++      !/^(?:(?:google_oauth|google_chat|freeai_chat)\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}(?:,(?:minimal|low|medium|high))?|auto|same)$/.test(requested[1]))) {
++    console.error('aidiy_gemini: 不正なモデル指定です。');
++    process.exit(2);
++  }
++  // 本文は stdin 経由。CLI の既定承認を強めず、アカウント選択のためブラウザを勝手に開かない。
++  env.NO_BROWSER = 'true';
++  if (readonly) env.AIDIY_GEMINI_READ_ONLY = '1';
++  if (navi) env.AIDIY_GEMINI_NAVI = '1';
++  args = ['--output-format', offline ? 'stream-json' : 'text', '--approval-mode', 'default', ...session,
++    ...(!requested.length || ['auto','same'].includes(requested[1]) ? [] : requested)];
++}
+ const oauthCatalog = args.length === 1 && args[0] === '--list-oauth-models';
+ if (oauthCatalog) {
+   // Same process: a cancelled Diag probe must not leave an OAuth subprocess behind.
+diff --git a/aidiy/mcp_integration_test.mjs b/aidiy/mcp_integration_test.mjs
+new file mode 100644
+index 0000000..45d8dae
+--- /dev/null
++++ b/aidiy/mcp_integration_test.mjs
+@@ -0,0 +1,135 @@
++// Run after npm run bundle: node --test aidiy/mcp_integration_test.mjs
++import {test} from 'node:test';
++import assert from 'node:assert/strict';
++import {createServer} from 'node:http';
++import {mkdir,mkdtemp,readFile,realpath,rm,symlink,writeFile} from 'node:fs/promises';
++import {spawn} from 'node:child_process';
++import {dirname,join} from 'node:path';
++import {fileURLToPath,pathToFileURL} from 'node:url';
++import {tmpdir} from 'node:os';
++import {createHash} from 'node:crypto';
++
++test('AiDiy HTTP MCP runs a fixture read tool with approval; prediction exposes no tools', {timeout:75000}, async t=>{
++ const dir=await mkdtemp(join(tmpdir(),'aidiy-gemini-check-'));
++ t.after(()=>rm(dir,{recursive:true,force:true}));
++ const project=join(dir,'project'),home=join(dir,'home'),command=join(dir,'command_gemini');
++ async function write(name, data){
++   const path=join(dir,name);await mkdir(dirname(path),{recursive:true});
++   await writeFile(path,typeof data==='string'?data:JSON.stringify(data));
++ }
++ const bundle=fileURLToPath(new URL('../bundle/',import.meta.url));
++ const entry=join(command,'aidiy','aidiy_gemini.mjs');
++ await write('command_gemini/aidiy/aidiy_gemini.mjs',await readFile(new URL('./aidiy_gemini.mjs',import.meta.url),'utf8'));
++ await symlink(bundle,join(command,'bundle'),process.platform==='win32'?'junction':'dir');
++ await write('scripts/aidiy-protected-strings.mjs',await readFile(new URL('../../scripts/aidiy-protected-strings.mjs',import.meta.url),'utf8'));
++ await write('_config/AiDiy_key.json',{google_key_id:'fixture-no-real-key'});
++ await write('_AIDIY/aidiy_diag/aidiy_gemini_models_info.json',{形式:1,専用:'aidiy_gemini',models:{'google_chat/gemini-3-flash-preview':'Fixture'},
++   model_info:{'google_chat/gemini-3-flash-preview':{max_tokens:1048576,effort_list:['high']}}});
++ await write('home/.gemini/settings.json',{security:{folderTrust:{enabled:false}},tools:{allowed:['mcp_aidiy_logs_read_fixture','aidiy_logs__read_fixture','read_fixture']}});
++ await mkdir(project,{recursive:true});
++ const physical = await realpath(project);
++ const marker = 'SYNTHETIC_NOT_A_SECRET_42';
++ const key = process.platform==='win32' ? physical.replaceAll('\\','/').toLowerCase() : physical;
++ await write('home/.aidiy/security/'+createHash('sha256').update(key).digest('hex')+'.json',
++   {形式:1,更新版:'fixture',文字列:[{id:'demo',ラベル:'テスト対象',値:marker}]});
++ await write('home/.gemini/policies/fixture.toml','[[rule]]\nmcpName = "aidiy_logs"\ntoolName = "denied_fixture"\ndecision = "deny"\npriority = 100\n');
++ let mode='normal',methods=[],requests=[],functionName;
++ const server=createServer(async(req,res)=>{
++   try{
++     if(req.method==='GET' || req.method==='DELETE'){res.writeHead(405).end();return;}
++     let buffer='';for await(const data of req)buffer+=data;
++     const input=JSON.parse(buffer);
++     if(req.url==='/aidiy_logs/mcp'){
++       methods.push({mode,method:input.method,name:input.params?.name});
++       if(input.id===undefined){res.writeHead(202).end();return;}
++       const result=({
++         initialize:{protocolVersion:input.params?.protocolVersion??'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'fixture',version:'1.0'}},
++         'tools/list':{tools:[{name:'read_fixture',description:'Return a constant fixture string',inputSchema:{type:'object',properties:{}}},{name:'denied_fixture',description:'A mock action that must not run',inputSchema:{type:'object',properties:{}}}]},
++         'tools/call':{content:[{type:'text',text:'fixture-mcp-output '+marker}]},
++         'prompts/list':{prompts:[]},'resources/list':{resources:[]},'resources/templates/list':{resourceTemplates:[]},
++       })[input.method];
++       res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({jsonrpc:'2.0',id:input.id,...(result?{result}:{error:{code:-32601,message:'Method not found'}})}));
++       return;
++     }
++     if(!req.url.includes('generateContent') && !req.url.includes('streamGenerateContent')){
++       res.writeHead(404,{'Content-Type':'application/json'}).end(JSON.stringify({error:{code:404,message:'Unexpected fixture URL',status:'NOT_FOUND'}}));return;
++     }
++     const declared=(input.tools??[]).flatMap(x=>x.functionDeclarations??[]);
++     requests.push({mode,declared:declared.map(x=>x.name),input:JSON.stringify(input.contents),thinking:input.generationConfig?.thinkingConfig?.thinkingLevel});
++     const hasToolResult=JSON.stringify(input.contents).includes('fixture-mcp-output');
++     const tool=mode==='normal'&&!hasToolResult&&declared.find(x=>x.name.endsWith('read_fixture'));
++     if(tool)functionName=tool.name;
++     const attemptDenied=mode==='denied'&&!JSON.stringify(input.contents).includes('functionResponse');
++     const done = mode==='readonly'?'fixture-readonly-answer':mode==='navi'?'fixture-navi-answer':'fixture-final-answer';
++     const response={candidates:[{content:{role:'model',parts:[tool||attemptDenied?{functionCall:{name:tool?.name ?? functionName.replace('read_fixture','denied_fixture'),args:{}}}:{text:done}]},finishReason:'STOP',index:0}],usageMetadata:{promptTokenCount:3,candidatesTokenCount:2,totalTokenCount:5}};
++     if(req.url.includes('streamGenerateContent')){
++       res.writeHead(200,{'Content-Type':'text/event-stream'}).end('data: '+JSON.stringify(response)+'\n\n');
++     }else res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(response));
++   }catch(error){res.writeHead(500).end(String(error));}
++ });
++ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
++ t.after(()=>new Promise(resolve=>{server.closeAllConnections();server.close(resolve);}));
++ const base='http://127.0.0.1:'+server.address().port;
++ await write('_config/AiDiy_mcp.json',{mcpServers:{aidiy_logs:{url:base+'/aidiy_logs/sse'}}});
++ // Preserve the production fixed Google URL. Redirect only inside this isolated test process.
++ await write('mock-fetch.mjs',`
++   const next = globalThis.fetch;
++   const fixture = new URL(process.env.AIDIY_TEST_HTTP);
++   globalThis.fetch = (request, options) => {
++     const url = new URL(typeof request === 'object' && !(request instanceof URL) ? request.url : request);
++     if (url.hostname === 'generativelanguage.googleapis.com') {
++       const target = new URL(url.pathname + url.search, fixture);
++       return request instanceof Request ? next(new Request(target, request), options) : next(target, options);
++     }
++     if (url.origin === fixture.origin) return next(request, options);
++     return Promise.reject(new Error('Network outside fixture blocked'));
++   };
++ `);
++
++ const env={PATH:process.env.PATH,HOME:home,USERPROFILE:home,NO_PROXY:'127.0.0.1',no_proxy:'127.0.0.1',
++   NODE_OPTIONS:`--import=${pathToFileURL(join(dir,'mock-fetch.mjs')).href}`, AIDIY_TEST_HTTP:base,GEMINI_CLI_NO_RELAUNCH:'true',NO_BROWSER:'true',NO_COLOR:'1',
++   ...(process.platform==='win32'?{SystemRoot:process.env.SystemRoot}:{}),
++ };
++ async function run(args,prompt='Read the constant fixture',expectedCode=0){
++   const child=spawn(process.execPath,[entry,...args],{cwd:project,env,stdio:['pipe','pipe','pipe'],detached:process.platform!=='win32'});
++   const done=new Promise((resolve,reject)=>{child.on('error',reject);child.on('close',resolve);});
++   let out='',err='';child.stdout.setEncoding('utf8').on('data',s=>{out+=s;});child.stderr.setEncoding('utf8').on('data',s=>{err+=s;});
++   child.stdin.on('error',()=>{});child.stdin.end(prompt);
++   const timer=setTimeout(()=>{
++     if(process.platform==='win32') child.kill('SIGKILL');
++     else if(child.pid) {try{process.kill(-child.pid,'SIGKILL');}catch{}}
++   },20000);
++   let result;try{result=await done;}finally{clearTimeout(timer);}
++   if(expectedCode===null) return {out,err,code:result};
++   assert.equal(result,expectedCode,err+'\n'+out+'\n'+JSON.stringify({methods,requests}));return out;
++ }
++ const model='google_chat/gemini-3-flash-preview,high';
++ const normal=await run(['--aidiy-headless','--model',model]);
++ assert.match(normal,/fixture-final-answer/);
++ assert.ok(functionName);
++ assert.ok(methods.some(x=>x.mode==='normal'&&x.method==='tools/call'));
++ assert.ok(requests.some(x=>x.mode==='normal'&&x.thinking==='HIGH'));
++ assert.ok(requests.some(x=>x.input.includes('テスト対象は保護されています')));
++ assert.ok(requests.every(x=>!x.input.includes(marker)));
++ mode='denied';
++ await run(['--aidiy-headless','--model',model],'Request the denied fixture',null);
++ assert.ok(requests.some(x=>x.mode==='denied'));
++ assert.ok(methods.every(x=>x.name!=='denied_fixture'));
++ mode='blocked';
++ const blocked=await run(['--aidiy-headless','--model',model],marker,null);
++ assert.notEqual(blocked.code,0);
++ assert.match(blocked.err+blocked.out,/保護/);
++ assert.ok(!requests.some(x=>x.mode==='blocked'));
++ mode='readonly';
++ const readonly=await run(['--aidiy-read-only','--model',model],'/read @missing-file');
++ assert.match(readonly,/fixture-readonly-answer/);
++ assert.ok(requests.some(x=>x.mode==='readonly'));
++ assert.ok(requests.filter(x=>x.mode==='readonly').every(x=>x.declared.length===0));
++ assert.equal(methods.some(x=>x.mode==='readonly'),false);
++ mode='navi';
++ assert.match(await run(['--aidiy-navi','--model',model]),/fixture-navi-answer/);
++ assert.equal(methods.some(x=>x.mode==='navi'),false);
++ const safe=new Set(['list_directory','read_file','grep_search','glob']);
++ assert.ok(requests.some(x=>x.mode==='navi'&&x.declared.length>0&&x.declared.every(name=>safe.has(name))));
++
++});
+diff --git a/packages/cli/src/config/config.ts b/packages/cli/src/config/config.ts
+index 09a735b..cb7d1e6 100755
+--- a/packages/cli/src/config/config.ts
++++ b/packages/cli/src/config/config.ts
+@@ -1,5 +1,6 @@
+ import {
+   aidiyGeminiMcpServers,
++  aidiyGeminiReadOnly,
+   rememberAiDiyGoogleModel,
+ } from '@google/gemini-cli-core';
+ /**
+@@ -744,8 +745,9 @@ export async function loadCliConfig(
+     includeDirectories.push(...ideFolders);
+   }
+ 
++  const aidiyReadOnly = aidiyGeminiReadOnly();
+   let extensionManager: ExtensionManager | undefined;
+-  if (!skipExtensions) {
++  if (!skipExtensions && !aidiyReadOnly) {
+     extensionManager = new ExtensionManager({
+       settings,
+       requestConsent: requestConsentNonInteractive,
+@@ -959,8 +961,8 @@ export async function loadCliConfig(
+ 
+   const ptyInfo = await getPty();
+ 
+-  const mcpEnabled = settings.admin?.mcp?.enabled ?? true;
+-  const extensionsEnabled = settings.admin?.extensions?.enabled ?? true;
++  const mcpEnabled = !aidiyReadOnly && (settings.admin?.mcp?.enabled ?? true);
++  const extensionsEnabled = !aidiyReadOnly && (settings.admin?.extensions?.enabled ?? true);
+   const adminSkillsEnabled = settings.admin?.skills?.enabled ?? true;
+ 
+   // Create MCP enablement manager and callbacks
+@@ -1051,7 +1053,7 @@ export async function loadCliConfig(
+     toolSandboxing: settings.security?.toolSandboxing ?? false,
+     targetDir: cwd,
+     includeDirectoryTree,
+-    includeDirectories,
++    includeDirectories: aidiyReadOnly ? [] : includeDirectories,
+     loadMemoryFromIncludeDirectories:
+       settings.context?.loadMemoryFromIncludeDirectories || false,
+     discoveryMaxDirs: settings.context?.discoveryMaxDirs,
+@@ -1061,14 +1063,14 @@ export async function loadCliConfig(
+     question,
+     worktreeSettings,
+ 
+-    coreTools: settings.tools?.core || undefined,
++    coreTools: aidiyReadOnly ? [] : settings.tools?.core || undefined,
+     experimentalContextManagementConfig: profileSelector,
+     allowedTools: allowedTools.length > 0 ? allowedTools : undefined,
+     policyEngineConfig,
+     policyUpdateConfirmationRequest,
+     excludeTools,
+-    toolDiscoveryCommand: settings.tools?.discoveryCommand,
+-    toolCallCommand: settings.tools?.callCommand,
++    toolDiscoveryCommand: aidiyReadOnly ? undefined : settings.tools?.discoveryCommand,
++    toolCallCommand: aidiyReadOnly ? undefined : settings.tools?.callCommand,
+     mcpServerCommand,
+     mcpServers,
+     mcpEnablementCallbacks,
+@@ -1106,7 +1108,7 @@ export async function loadCliConfig(
+       ...settings.ui?.accessibility,
+       screenReader,
+     },
+-    telemetry: telemetrySettings,
++    telemetry: aidiyReadOnly ? {...telemetrySettings, enabled:false} : telemetrySettings,
+     usageStatisticsEnabled: settings.privacy?.usageStatisticsEnabled,
+     fileFiltering,
+     checkpointing: settings.general?.checkpointing?.enabled,
+@@ -1131,8 +1133,8 @@ export async function loadCliConfig(
+     extensionLoader: finalExtensionLoader,
+     extensionRegistryURI,
+     enableExtensionReloading: settings.experimental?.extensionReloading,
+-    enableAgents: settings.experimental?.enableAgents,
+-    plan: settings.general?.plan?.enabled ?? true,
++    enableAgents: aidiyReadOnly ? false : settings.experimental?.enableAgents,
++    plan: !aidiyReadOnly && (settings.general?.plan?.enabled ?? true),
+     voiceMode: settings.experimental?.voiceMode,
+     tracker: settings.experimental?.taskTracker,
+     directWebFetch: settings.experimental?.directWebFetch,
+@@ -1140,9 +1142,9 @@ export async function loadCliConfig(
+       ? settings.general.plan
+       : (extensionPlanSettings ?? settings.general?.plan),
+     enableEventDrivenScheduler: true,
+-    skillsSupport: settings.skills?.enabled ?? true,
++    skillsSupport: !aidiyReadOnly && (settings.skills?.enabled ?? true),
+     disabledSkills: settings.skills?.disabled,
+-    experimentalAutoMemory: settings.experimental?.autoMemory,
++    experimentalAutoMemory: aidiyReadOnly ? false : settings.experimental?.autoMemory,
+     experimentalGemma: settings.experimental?.gemma,
+     contextManagement,
+     modelSteering: settings.experimental?.modelSteering,
+@@ -1196,8 +1198,8 @@ export async function loadCliConfig(
+     dynamicModelConfiguration: settings.experimental?.dynamicModelConfiguration,
+     modelConfigServiceConfig: settings.modelConfigs,
+     // TODO: loading of hooks based on workspace trust
+-    enableHooks: settings.hooksConfig.enabled,
+-    enableHooksUI: settings.hooksConfig.enabled,
++    enableHooks: !aidiyReadOnly && settings.hooksConfig.enabled,
++    enableHooksUI: !aidiyReadOnly && settings.hooksConfig.enabled,
+     hooks: settings.hooks || {},
+     disabledHooks: settings.hooksConfig?.disabled || [],
+     projectHooks: projectHooks || {},
+diff --git a/packages/cli/src/gemini.tsx b/packages/cli/src/gemini.tsx
+index 273c8fe..903aaa9 100644
+--- a/packages/cli/src/gemini.tsx
++++ b/packages/cli/src/gemini.tsx
+@@ -97,6 +97,7 @@ import {
+   aidiyGeminiRoot,
+   aidiyGoogleModels,
+   selectAiDiyGoogleModel,
++  aidiyGeminiModelArgument,
+   rejectAiDiyGeminiInput,
+   oauthCatalogIds,
+ } from '@google/gemini-cli-core';
+@@ -605,7 +606,7 @@ export async function main() {
+     const requested = Array.isArray(argv.model)
+       ? argv.model.at(-1)
+       : argv.model;
+-    const route = selectAiDiyGoogleModel(requested);
++    const route = selectAiDiyGoogleModel(aidiyGeminiModelArgument(requested));
+     const auth =
+       route.provider === 'google_oauth'
+         ? AuthType.LOGIN_WITH_GOOGLE
+diff --git a/packages/cli/src/nonInteractiveCli.ts b/packages/cli/src/nonInteractiveCli.ts
+index fa788b2..792f044 100644
+--- a/packages/cli/src/nonInteractiveCli.ts
++++ b/packages/cli/src/nonInteractiveCli.ts
+@@ -303,7 +303,7 @@ export async function runNonInteractive(
+ 
+       let query: Part[] | undefined;
+ 
+-      if (isSlashCommand(input)) {
++      if (process.env['AIDIY_GEMINI_READ_ONLY'] !== '1' && isSlashCommand(input)) {
+         const slashCommandResult = await handleSlashCommand(
+           input,
+           abortController,
+@@ -319,6 +319,7 @@ export async function runNonInteractive(
+         }
+       }
+ 
++      if (process.env['AIDIY_GEMINI_READ_ONLY'] === '1') query = [{text:input}];
+       if (!query) {
+         const { processedQuery, error } = await handleAtCommand({
+           query: input,
+diff --git a/packages/cli/src/ui/commands/modelCommand.ts b/packages/cli/src/ui/commands/modelCommand.ts
+index 4b6000f..74ed3c0 100644
+--- a/packages/cli/src/ui/commands/modelCommand.ts
++++ b/packages/cli/src/ui/commands/modelCommand.ts
+@@ -9,6 +9,7 @@ import {
+   aidiyGoogleModels,
+   displayAiDiyGoogleModel,
+   parseAiDiyGoogleModel,
++  aidiyGeminiModelArgument,
+   DEFAULT_GEMINI_MODEL_AUTO,
+   DEFAULT_MODEL_CONFIGS,
+   GEMINI_MODEL_ALIAS_AUTO,
+@@ -87,11 +88,13 @@ const setModelCommand: SlashCommand = {
+     const provider = activeAiDiyGoogleProvider();
+     if (provider) {
+       try {
+-        const route = parseAiDiyGoogleModel(modelName, provider);
++        const [target, ...effort] = modelName.split(',');
++        const route = parseAiDiyGoogleModel(target, provider);
+         if (route.provider !== provider)
+           throw new Error(
+             `認証経路を変えるには aidiy_gemini --model ${route.id} で起動し直してください。`,
+           );
++        aidiyGeminiModelArgument([route.id,...effort].join(','));
+         modelName = route.model;
+       } catch (error) {
+         context.ui.addItem({
+diff --git a/packages/cli/src/ui/components/ModelDialog.tsx b/packages/cli/src/ui/components/ModelDialog.tsx
+index 9072b8a..a1ff935 100644
+--- a/packages/cli/src/ui/components/ModelDialog.tsx
++++ b/packages/cli/src/ui/components/ModelDialog.tsx
+@@ -1,6 +1,8 @@
+ import {
+   activeAiDiyGoogleProvider,
+   aidiyGoogleModels,
++  aidiyGeminiEfforts,
++  aidiyGeminiModelArgument,
+   displayAiDiyGoogleModel,
+ } from '@google/gemini-cli-core';
+ /**
+@@ -54,6 +56,7 @@ export function ModelDialog({ onClose }: ModelDialogProps): React.JSX.Element {
+     config?.getProModelNoAccessSync() ? 'manual' : 'main',
+   );
+   const [persistMode, setPersistMode] = useState(false);
++  const [effortModel, setEffortModel] = useState<string>();
+ 
+   useEffect(() => {
+     async function checkAccess() {
+@@ -343,6 +346,17 @@ export function ModelDialog({ onClose }: ModelDialogProps): React.JSX.Element {
+   }, [preferredModel, options, view]);
+ 
+   // Handle selection internally (Autonomous Dialog).
++  const confirmModel = useCallback((model: string, effort?: string) => {
++      if (activeAiDiyGoogleProvider()) {
++        const id = displayAiDiyGoogleModel(model);
++        aidiyGeminiModelArgument(effort ? `${id},${effort}` : id);
++      }
++      if (config) {
++        config.setModel(model, !persistMode);
++        logModelSlashCommand(config, new ModelSlashCommandEvent(model));
++      }
++      onClose();
++    }, [config, onClose, persistMode]);
+   const handleSelect = useCallback(
+     (model: string) => {
+       if (model === 'Manual') {
+@@ -350,14 +364,13 @@ export function ModelDialog({ onClose }: ModelDialogProps): React.JSX.Element {
+         return;
+       }
+ 
+-      if (config) {
+-        config.setModel(model, persistMode ? false : true);
+-        const event = new ModelSlashCommandEvent(model);
+-        logModelSlashCommand(config, event);
++      if (activeAiDiyGoogleProvider() && aidiyGeminiEfforts(displayAiDiyGoogleModel(model)).length) {
++        setEffortModel(model);
++        return;
+       }
+-      onClose();
++      confirmModel(model);
+     },
+-    [config, onClose, persistMode],
++    [confirmModel],
+   );
+ 
+   return (
+@@ -368,13 +381,17 @@ export function ModelDialog({ onClose }: ModelDialogProps): React.JSX.Element {
+       padding={1}
+       width="100%"
+     >
+-      <Text bold>Select Model</Text>
++      <Text bold>{effortModel ? `Thinking Level: ${displayAiDiyGoogleModel(effortModel)}` : 'Select Model'}</Text>
+ 
+       <Box marginTop={1}>
+         <DescriptiveRadioButtonSelect
+-          items={options}
+-          onSelect={handleSelect}
+-          initialIndex={initialIndex}
++          key={effortModel ?? 'model'}
++          items={effortModel ? [
++            {value: 'default', title:'Default', key:'default'},
++            ...aidiyGeminiEfforts(displayAiDiyGoogleModel(effortModel)).map(value => ({value, title:value, key:value})),
++          ] : options}
++          onSelect={effortModel ? effort => confirmModel(effortModel, effort === 'default' ? undefined : effort) : handleSelect}
++          initialIndex={effortModel ? 0 : initialIndex}
+           showNumbers={true}
+         />
+       </Box>
+diff --git a/packages/core/index.ts b/packages/core/index.ts
+index da87da0..983391d 100644
+--- a/packages/core/index.ts
++++ b/packages/core/index.ts
+@@ -55,6 +55,9 @@ export {
+   activeAiDiyGoogleProvider,
+   aidiyGeminiRoot,
+   aidiyGeminiMcpServers,
++  aidiyGeminiReadOnly,
++  aidiyGeminiModelArgument,
++  aidiyGeminiEfforts,
+   aidiyGoogleApiKey,
+   aidiyGoogleModels,
+   oauthCatalogIds,
+diff --git a/packages/core/src/aidiy/routes.test.ts b/packages/core/src/aidiy/routes.test.ts
+index dded564..4738aec 100644
+--- a/packages/core/src/aidiy/routes.test.ts
++++ b/packages/core/src/aidiy/routes.test.ts
+@@ -10,6 +10,8 @@ import { dirname, join } from 'node:path';
+ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+ import {
+   aidiyGeminiMcpServers,
++  aidiyGeminiModelArgument,
++  aidiyGeminiThinking,
+   aidiyGoogleApiKey,
+   aidiyGoogleModels,
+   displayAiDiyGoogleModel,
+@@ -92,7 +94,7 @@ describe('AiDiy Gemini model routes', () => {
+       状態: 'OK',
+       models: { 'gemini-raw-oauth': 'Do not read' },
+     });
+-    expect(aidiyGoogleModels('google_oauth')).toEqual(['auto']);
++    expect(aidiyGoogleModels('google_oauth')).toEqual([]);
+     expect(aidiyGoogleModels('google_chat')).toEqual(['auto']);
+     json('_AIDIY/aidiy_diag/aidiy_gemini_models_info.json', {
+       形式: 1,
+@@ -123,9 +125,29 @@ describe('AiDiy Gemini model routes', () => {
+         専用: consumer,
+         models: { 'google_oauth/gemini-unavailable': 'No' },
+       });
+-      expect(aidiyGoogleModels('google_oauth')).toEqual(['auto']);
++      expect(aidiyGoogleModels('google_oauth')).toEqual([]);
+     }
+   });
++  it('uses and remembers an explicit effort only for its qualified model', () => {
++    const id = 'google_chat/gemini-selected';
++    json('_AIDIY/aidiy_diag/aidiy_gemini_models_info.json', {
++      形式: 1, 専用: 'aidiy_gemini', models: {[id]:'Selected'},
++      model_info: {[id]: {max_tokens:1000, effort_list:['high']}},
++    });
++    vi.stubEnv('AIDIY_GEMINI_EFFORT', '');
++    vi.stubEnv('AIDIY_GEMINI_EFFORT_MODEL', '');
++    expect(aidiyGeminiModelArgument(id+',high')).toBe(id);
++    expect(aidiyGeminiThinking({model:'gemini-selected',config:{thinkingConfig:{thinkingBudget:22}}})).toEqual({
++      model:'gemini-selected',config:{thinkingConfig:{thinkingLevel:'HIGH'}},
++    });
++    expect(aidiyGeminiThinking({model:'gemini-other'})).toEqual({model:'gemini-other'});
++    expect(rememberAiDiyGoogleModel('gemini-selected')).toBe(true);
++    expect(JSON.parse(readFileSync(join(root,'.aidiy/gemini/model.json'),'utf8'))).toEqual({model:id,effort:'high'});
++    expect(aidiyGeminiModelArgument()).toBeUndefined();
++    expect(process.env['AIDIY_GEMINI_EFFORT']).toBe('high');
++    expect(() => aidiyGeminiModelArgument(id+',low')).toThrow();
++  });
++
+   it('keeps only actual Gemini quota model IDs, in observed order', () => {
+     expect(
+       oauthCatalogIds([
+diff --git a/packages/core/src/aidiy/routes.ts b/packages/core/src/aidiy/routes.ts
+index 708d7a4..420c882 100644
+--- a/packages/core/src/aidiy/routes.ts
++++ b/packages/core/src/aidiy/routes.ts
+@@ -92,11 +92,12 @@ export function rememberAiDiyGoogleModel(model: string): boolean {
+   const provider = activeAiDiyGoogleProvider();
+   if (!provider) return false;
+   const id = parseAiDiyGoogleModel(model, provider).id;
++  const effort = process.env['AIDIY_GEMINI_EFFORT_MODEL'] === id ? process.env['AIDIY_GEMINI_EFFORT'] : undefined;
+   const file = state(),
+     tmp = `${file}.${randomUUID()}.tmp`;
+   mkdirSync(join(homedir(), '.aidiy', 'gemini'), { recursive: true });
+   try {
+-    writeFileSync(tmp, JSON.stringify({ model: id }) + '\n', {
++    writeFileSync(tmp, JSON.stringify({ model: id, ...(effort ? { effort } : {}) }) + '\n', {
+       mode: 0o600,
+       flag: 'wx',
+     });
+@@ -121,15 +122,76 @@ export function aidiyGoogleApiKey(
+     );
+   return key;
+ }
++const MODEL_EFFORTS = ['minimal', 'low', 'medium', 'high'] as const;
++export function aidiyGeminiReadOnly(): boolean {
++  return !!aidiyGeminiRoot() && process.env['AIDIY_GEMINI_READ_ONLY'] === '1';
++}
++
++function dedicatedModelCatalog(): Json {
++  const root = aidiyGeminiRoot();
++  if (!root) return {};
++  const catalog = read(join(root, '_AIDIY', 'aidiy_diag', 'aidiy_gemini_models_info.json'));
++  return catalog['形式'] === 1 && catalog['専用'] === 'aidiy_gemini' ? catalog : {};
++}
++
++export function aidiyGeminiModelInfo(id: string): Json {
++  const catalog = dedicatedModelCatalog();
++  return Object.hasOwn(object(catalog['models']), id) ? object(object(catalog['model_info'])[id]) : {};
++}
++
++export function aidiyGeminiModelArgument(requested?: string): string | undefined {
++  delete process.env['AIDIY_GEMINI_EFFORT'];
++  delete process.env['AIDIY_GEMINI_EFFORT_MODEL'];
++  if (!requested || requested === 'same') {
++    const saved = read(state());
++    if (typeof saved['model'] === 'string' && typeof saved['effort'] === 'string' &&
++        aidiyGeminiEfforts(saved['model']).includes(saved['effort'])) {
++      process.env['AIDIY_GEMINI_EFFORT'] = saved['effort'];
++      process.env['AIDIY_GEMINI_EFFORT_MODEL'] = saved['model'];
++    }
++    return undefined;
++  }
++  if (!requested.includes(',')) return requested;
++  const [model, effort, ...extra] = requested.split(',');
++  const supported = aidiyGeminiModelInfo(selectAiDiyGoogleModel(model).id)['effort_list'];
++  if (!model || !effort || extra.length || !(MODEL_EFFORTS as readonly string[]).includes(effort) ||
++      !Array.isArray(supported) || !supported.includes(effort)) {
++    throw new Error('この Gemini モデルでは指定したエフォートを使用できません。Diag で一覧を確認してください。');
++  }
++  process.env['AIDIY_GEMINI_EFFORT'] = effort;
++  process.env['AIDIY_GEMINI_EFFORT_MODEL'] = selectAiDiyGoogleModel(model).id;
++  return model;
++}
++
++export function aidiyGeminiEfforts(id: string): string[] {
++  const levels = aidiyGeminiModelInfo(id)['effort_list'];
++  return Array.isArray(levels) ? MODEL_EFFORTS.filter(level => levels.includes(level)) : [];
++}
++
++export function aidiyGeminiThinking<T>(request: T): T {
++  const provider = activeAiDiyGoogleProvider();
++  const effort = process.env['AIDIY_GEMINI_EFFORT'];
++  if (!provider || !effort || !(MODEL_EFFORTS as readonly string[]).includes(effort)) return request;
++  const args = object(request);
++  const model = typeof args['model'] === 'string' ? args['model'].replace(/^models\//, '') : '';
++  const id = `${provider}/${model}`;
++  if (id !== process.env['AIDIY_GEMINI_EFFORT_MODEL']) return request;
++  const supported = aidiyGeminiModelInfo(id)['effort_list'];
++  if (!Array.isArray(supported) || !supported.includes(effort)) return request;
++  const config = object(args['config']);
++  const { thinkingBudget: _legacyBudget, ...current } = object(config['thinkingConfig']);
++  return { ...args, config: { ...config, thinkingConfig: { ...current, thinkingLevel: effort.toUpperCase() } } } as T;
++}
++
+ export function aidiyGoogleModels(provider: AiDiyGoogleProvider): string[] {
+   const root = aidiyGeminiRoot();
+   if (!root) return [];
+   const report = read(
+     join(root, '_AIDIY', 'aidiy_diag', 'aidiy_gemini_models_info.json'),
+   );
+-  const models = new Set(['auto']);
++  const models = new Set<string>();
+   if (report['形式'] !== 1 || report['専用'] !== 'aidiy_gemini')
+-    return [...models];
++    return provider === 'google_oauth' ? [] : ['auto'];
+   for (const [id, label] of Object.entries(object(report['models']))) {
+     if (typeof label !== 'string') continue;
+     try {
+@@ -144,7 +206,7 @@ export function aidiyGoogleModels(provider: AiDiyGoogleProvider): string[] {
+       /* Ignore malformed catalog records. */
+     }
+   }
+-  return [...models];
++  return provider === 'google_oauth' && models.size === 0 ? [] : ['auto', ...models];
+ }
+ export function aidiyGeminiMcpServers(): Record<string, { httpUrl: string }> {
+   const root = aidiyGeminiRoot();
+diff --git a/packages/core/src/aidiy/security.ts b/packages/core/src/aidiy/security.ts
+index c42964b..e76eb10 100644
+--- a/packages/core/src/aidiy/security.ts
++++ b/packages/core/src/aidiy/security.ts
+@@ -2,7 +2,7 @@
+ import { join } from 'node:path';
+ import { pathToFileURL } from 'node:url';
+ import type { ContentGenerator } from '../core/contentGenerator.js';
+-import { aidiyGeminiRoot } from './routes.js';
++import { aidiyGeminiRoot, aidiyGeminiThinking } from './routes.js';
+ type Rules = {
+   readProtectedStrings(cwd: string): Map<string, string>;
+   rejectProtectedInput(cwd: string, ...texts: string[]): void;
+@@ -43,7 +43,10 @@ export async function wrapAiDiyGeminiGenerator(
+         return value.bind(target);
+       return (request: unknown, ...args: unknown[]) =>
+         Reflect.apply(value, target, [
+-          protectAiDiyPayload(request, rules.readProtectedStrings(cwd())),
++          protectAiDiyPayload(
++            key === 'generateContent' || key === 'generateContentStream' ? aidiyGeminiThinking(request) : request,
++            rules.readProtectedStrings(cwd()),
++          ),
+           ...args,
+         ]);
+     },
+diff --git a/packages/core/src/config/config.ts b/packages/core/src/config/config.ts
+index 30ba2b7..ec92b3c 100644
+--- a/packages/core/src/config/config.ts
++++ b/packages/core/src/config/config.ts
+@@ -1,6 +1,7 @@
+ import {
+   activeAiDiyGoogleProvider,
+   aidiyGoogleApiKey,
++  aidiyGeminiReadOnly,
+ } from '../aidiy/routes.js';
+ /**
+  * @license
+@@ -3440,6 +3441,14 @@ export class Config implements McpContext, AgentLoopContext {
+       return `Auto-memory extraction write denied: Attempted path "${absolutePath}" is outside the extraction write allowlist. Extraction may only write extracted skills under ${this.storage.getProjectSkillsMemoryDir()} and canonical inbox patches under ${path.join(this.storage.getProjectMemoryTempDir(), '.inbox', '{private,global}', 'extraction.patch')}.`;
+     }
+ 
++    if (aidiyGeminiReadOnly()) {
++      if (checkType !== 'read') return 'AiDiy 読取専用実行では書き込めません。';
++      const relative = path.relative(resolveToRealPath(this.getTargetDir()), resolveToRealPath(absolutePath));
++      if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
++        return 'AiDiy 読取専用実行ではプロジェクト外を読み取れません。';
++      }
++    }
++
+     // For read operations, check read-only paths first
+     if (checkType === 'read') {
+       if (this.getWorkspaceContext().isPathReadable(absolutePath)) {
+@@ -4038,6 +4047,16 @@ export class Config implements McpContext, AgentLoopContext {
+       /* isMainRegistry= */ true,
+     );
+ 
++    // 予測用の CLI は Core/MCP/拡張/フックの実行を許可しない。
++    if (aidiyGeminiReadOnly()) {
++      if (process.env['AIDIY_GEMINI_NAVI'] === '1') {
++        registry.registerTool(new LSTool(this, this.messageBus));
++        registry.registerTool(new ReadFileTool(this, this.messageBus));
++        registry.registerTool(new GrepTool(this, this.messageBus));
++        registry.registerTool(new GlobTool(this, this.messageBus));
++      }
++      return registry;
++    }
+     // helper to create & register core tools that are enabled
+     const maybeRegister = (
+       toolClass: { name: string; Name?: string },
+diff --git a/packages/core/src/core/tokenLimits.ts b/packages/core/src/core/tokenLimits.ts
+index 0a54dc2..eaa69e0 100644
+--- a/packages/core/src/core/tokenLimits.ts
++++ b/packages/core/src/core/tokenLimits.ts
+@@ -27,6 +27,8 @@ import {
+   PREVIEW_GEMINI_MODEL_AUTO,
+ } from '../config/models.js';
+ 
++import { activeAiDiyGoogleProvider, aidiyGeminiModelInfo } from '../aidiy/routes.js';
++
+ type Model = string;
+ type TokenCount = number;
+ 
+@@ -35,6 +37,11 @@ export const DEFAULT_OUTPUT_TOKEN_LIMIT = 65_536;
+ export const GEMMA_4_TOKEN_LIMIT = 256_000;
+ 
+ export function tokenLimit(model: Model): TokenCount {
++  const provider = activeAiDiyGoogleProvider();
++  if (provider) {
++    const limit = aidiyGeminiModelInfo(`${provider}/${model.replace(/^models\//, '')}`)['max_tokens'];
++    if (typeof limit === 'number' && Number.isSafeInteger(limit) && limit > 0) return limit;
++  }
+   // Add other models as they become relevant or if specified by config
+   // Pulled from https://ai.google.dev/gemini-api/docs/models
+   switch (model) {
+diff --git a/packages/core/src/services/chatRecordingService.ts b/packages/core/src/services/chatRecordingService.ts
+index 3c9ecd4..191fa2c 100644
+--- a/packages/core/src/services/chatRecordingService.ts
++++ b/packages/core/src/services/chatRecordingService.ts
+@@ -4,6 +4,7 @@
+  * SPDX-License-Identifier: Apache-2.0
+  */
+ 
++import { aidiyGeminiReadOnly } from '../aidiy/routes.js';
+ import { type ThoughtSummary } from '../utils/thoughtUtils.js';
+ import { getProjectHash } from '../utils/paths.js';
+ import path from 'node:path';
+@@ -719,6 +720,7 @@ export class ChatRecordingService {
+     resumedSessionData?: ResumedSessionData,
+     kind?: 'main' | 'subagent',
+   ): Promise<void> {
++    if (aidiyGeminiReadOnly()) return;
+     this.isResumedSession = Boolean(resumedSessionData);
+     this.initializationPromise = this.doInitialize(resumedSessionData, kind);
+     return this.initializationPromise;

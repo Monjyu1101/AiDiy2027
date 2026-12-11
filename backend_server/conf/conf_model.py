@@ -145,7 +145,7 @@ class conf_models:
             if kind == "prediction":
                 entries = ((name, payload.get(name)) for name in (
                     "openai_oauth", "freeai_chat", "openai_chat", "gemini_chat", "gemini_agy",
-                    "codex_cli", "copilot_cli", "aidiy_hermes", "aidiy_pi", "aidiy_codex",
+                    "codex_cli", "copilot_cli", "aidiy_hermes", "aidiy_pi", "aidiy_gemini", "aidiy_codex",
                 ))
             for provider, entry in entries:
                 models = entry.get(field) if isinstance(entry, dict) else None

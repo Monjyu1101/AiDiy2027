@@ -6,11 +6,11 @@ import json
 from pathlib import Path
 
 エフォート候補 = frozenset({"none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"})
-モデル一覧パス = Path(__file__).resolve().parents[2] / "_AIDIY/aidiy_diag/pi_models_info.json"
+モデル一覧パス = Path(__file__).resolve().parents[2] / "_AIDIY/aidiy_diag/aidiy_pi_models_info.json"
 
 
 def _モデル一覧読込(provider):
-    name = {"aidiy_hermes": "hermes_models_info.json", "aidiy_codex": "aidiy_codex_models_info.json"}.get(provider, "pi_models_info.json")
+    name = {"aidiy_gemini": "aidiy_gemini_models_info.json", "aidiy_hermes": "aidiy_hermes_models_info.json", "aidiy_codex": "aidiy_codex_models_info.json"}.get(provider, "aidiy_pi_models_info.json")
     try:
         return json.loads(モデル一覧パス.with_name(name).read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
@@ -45,6 +45,16 @@ def モデルエフォート候補(provider, value, catalog=None):
     model, _ = モデル指定分離(value)
     if not model or model.lower() in {"auto", "same"}:
         return []
+    if provider == "aidiy_gemini":
+        catalog = _モデル一覧読込(provider) if catalog is None else catalog
+        if not isinstance(catalog, dict) or catalog.get("専用") != "aidiy_gemini":
+            return []
+        models, infos = catalog.get("models"), catalog.get("model_info")
+        if not isinstance(models, dict) or model not in models or not isinstance(infos, dict):
+            return []
+        info = infos.get(model)
+        levels = info.get("effort_list") if isinstance(info, dict) else None
+        return [level for level in levels if isinstance(level, str) and level in {"minimal", "low", "medium", "high"}] if isinstance(levels, list) else []
     route, model_id = _モデル経路(provider, model)
     if route.endswith("_cli"):
         return list(_CLIエフォート表().get(route, {}).get(model_id, ()))
@@ -80,7 +90,7 @@ def モデルエフォート一覧(models):
     catalogs = {}
     result = {}
     for provider, choices in models.items():
-        engine = provider if provider in {"aidiy_hermes", "aidiy_codex"} else "aidiy_pi"
+        engine = provider if provider in {"aidiy_hermes", "aidiy_codex", "aidiy_gemini"} else "aidiy_pi"
         if engine not in catalogs:
             catalogs[engine] = _モデル一覧読込(engine)
         result[provider] = {model: モデルエフォート候補(provider, model, catalogs[engine]) for model in choices}
@@ -107,6 +117,8 @@ def CLIモデル引数(provider, value, *, 既定補完=True):
     args = ["--model", model] if model and model.lower() not in {"auto", "same"} else []
     if effort is None:
         return args
+    if provider == "aidiy_gemini" and args:
+        return ["--model", f"{model},{effort}"]
     if provider == "opencode_cli":
         if not args:
             raise ValueError("OpenCode のエフォート指定にはモデル名が必要です。")

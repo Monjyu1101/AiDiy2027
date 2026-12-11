@@ -32,7 +32,7 @@ from 会話履歴パス import normalize_project_path
 from 会話履歴参照 import HISTORY_MAX_TURNS, HISTORY_WINDOW_SECONDS, read_prediction_history
 
 
-CLI_PROVIDERS = ("codex_cli", "copilot_cli", "aidiy_hermes", "aidiy_pi", "aidiy_codex")
+CLI_PROVIDERS = ("codex_cli", "copilot_cli", "aidiy_hermes", "aidiy_pi", "aidiy_gemini", "aidiy_codex")
 PROVIDERS = ("openai_oauth", "freeai_chat", "openai_chat", "gemini_chat", "gemini_agy", *CLI_PROVIDERS)
 # autoは候補がある方式をCLI（codex → copilot → hermes → pi → aidiy_codex）優先、次にChat（OAuth → AGY → FreeAI → Gemini → OpenAI API）の順で選ぶ。
 AUTO_PROVIDERS = ("codex_cli", "copilot_cli", "aidiy_hermes", "aidiy_pi", "aidiy_codex", "openai_oauth", "gemini_agy", "freeai_chat", "gemini_chat", "openai_chat")
@@ -46,6 +46,7 @@ MODEL_KEYS = {
     "copilot_cli": "PREDICTION_COPILOT_CLI_MODEL",
     "aidiy_hermes": "PREDICTION_AIDIY_HERMES_MODEL",
     "aidiy_pi": "PREDICTION_AIDIY_PI_MODEL",
+    "aidiy_gemini": "PREDICTION_AIDIY_GEMINI_MODEL",
     "aidiy_codex": "PREDICTION_AIDIY_CODEX_MODEL",
 }
 def _configured_model(config, key):

@@ -159,4 +159,4 @@ https://github.com/monjyu1101/AiDiy2027
 
 第三者ライブラリには各配布元のライセンスが適用されます。再配布時は、それぞれの著作権表示・ライセンス文書も保持してください。
 
-オフラインの「コードAI」は `aidiy_hermes` / `aidiy_pi` から選択できます。選択とモデル候補はVS Code拡張・単独画面・AIDE・Navi用Codeで共通です。Piの初期モデルは `CODE_AIDIY_PI_MODEL` を参照し、会話再開IDはHermesと分けて保存します。
+オフラインの「コードAI」は `aidiy_hermes` / `aidiy_pi` / `aidiy_gemini` から選択できます。Gemini は同じ AiDiy のバンドルを Node で直接起動します。選択とモデル候補はVS Code拡張・単独画面・AIDE・Navi用Codeで共通です。Piの初期モデルは `CODE_AIDIY_PI_MODEL` を参照し、会話再開IDはHermesと分けて保存します。

@@ -14,7 +14,7 @@ import { normalizeCliModelEffort, splitModelEffort } from '../../../../scripts/a
 import { withModelEfforts } from '../../../../scripts/aidiy-model-catalog.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { 起動解決, コード起動解決, Pi会話引数, 単独コード名, 会話引数, type 起動設定 } from '../../src/runner';
+import { 起動解決, コード起動解決, Pi会話引数, Gemini会話引数, 単独コード名, 会話引数, type 起動設定 } from '../../src/runner';
 import { extensionSourceRoot } from '../../src/extension-installation';
 import { コード要求実行, type コードパケット } from '../../src/protocol';
 
@@ -32,7 +32,14 @@ function 共通ファイル(root: string, ...parts: string[]) {
   }
 }
 
-export const オフラインエンジン = 単独コード名.map(id => ({ id, label: id }));
+export function オフラインエンジン(source: string, project: string) {
+  const engines = 単独コード名.filter(id => {
+    if (id !== 'aidiy_gemini') return true;
+    try { コード起動解決(id, '', project, extensionSourceRoot(source)); return true; }
+    catch { return false; }
+  });
+  return engines.map(id => ({ id, label: id }));
+}
 
 export function コード既定モデル(provider: string, ...folders: string[]): string {
   const visited = new Set<string>();
@@ -61,7 +68,7 @@ export const オフラインモデル候補 = (...folders: string[]) => 単独�
 
 // AIコアを使わず、選択したエンジンの aidiy_diag 候補を読む。
 export function 単独モデル候補(provider: string, ...folders: string[]) {
-  if (!単独コード名.includes(provider)) throw new Error('Hermes または Pi を選択してください。');
+  if (!単独コード名.includes(provider)) throw new Error('Hermes、Pi、Gemini から選択してください。');
   for (const folder of folders) {
     let file: string;
     const root = extensionSourceRoot(folder);
@@ -91,10 +98,10 @@ export function オフライン選択(saved: { provider: string; model: string }
 export function オフライン実行(root: string, project: string, model: string, text: string,
   session: string | undefined, receive: (packet: コードパケット) => void,
   launch?: 起動設定, provider = 'aidiy_hermes') {
-  if (!単独コード名.includes(provider)) throw new Error('Hermes または Pi を選択してください。');
+  if (!単独コード名.includes(provider)) throw new Error('Hermes、Pi、Gemini から選択してください。');
   root = extensionSourceRoot(root);
   // 設定済みのaidiy_hermesを優先し、未配置なら同梱のcommand_hermesを使う。
-  if (!launch && provider === 'aidiy_pi') launch = コード起動解決(provider, '', project, root);
+  if (!launch && (provider === 'aidiy_pi' || provider === 'aidiy_gemini')) launch = コード起動解決(provider, '', project, root);
   if (!launch) {
     try { launch = 起動解決('aidiy_hermes', '', project); }
     catch { launch = 起動解決(共通ファイル(root, 'command_hermes', 'cli_main.py')); }
@@ -105,7 +112,7 @@ export function オフライン実行(root: string, project: string, model: stri
   const args = 会話引数(cliProvider, cli ? cli[2] : model, 999, session);
   return コード要求実行({ セッションID: session || '', チャンネル: 'code1',
     メッセージ識別: 'input_text', メッセージ内容: text }, {
-    起動: launch, 作業フォルダ: project, 引数: provider === 'aidiy_pi' ? Pi会話引数(model, session) : args, 制限時間: 1800000,
-    出力形式: provider === 'aidiy_pi' ? 'pi-json' : 'text',
+    起動: launch, 作業フォルダ: project, 引数: provider === 'aidiy_gemini' ? Gemini会話引数(model, session) : provider === 'aidiy_pi' ? Pi会話引数(model, session) : args, 制限時間: 1800000,
+    出力形式: provider === 'aidiy_gemini' ? 'gemini-json' : provider === 'aidiy_pi' ? 'pi-json' : 'text',
   }, receive, session);
 }

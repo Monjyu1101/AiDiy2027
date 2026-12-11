@@ -77,7 +77,7 @@ test('public cache, authenticated key result and merged Chat/Hermes retain prici
     assert.deepEqual(result.モデル詳細[0].pricing,zero);
     assert.deepEqual(result.モデル詳細[0].output_modalities,['text']);
     await writeModelsInfo([provider],{openrt_chat:result},options);
-    const chat = await load('chat'), info = await load('openrt_chat'), freeInfo = await load('openrt_free'), hermes = await load('hermes');
+    const chat = await load('chat'), info = await load('openrt_chat'), freeInfo = await load('openrt_free'), hermes = await load('aidiy_hermes');
     const expected = ['vendor/new:free','stealth/crouton-alpha'];
     assert.deepEqual(Object.keys(chat.openrt_free.models),expected);
     assert.deepEqual(Object.keys(hermes.openrt_free.models),expected);
@@ -98,7 +98,7 @@ test('public cache, authenticated key result and merged Chat/Hermes retain prici
     assert.deepEqual(Object.keys((await load('chat')).openrt_free.models),expected);
     await writeModelsInfo([provider],{openrt_chat:result},{...options,configReader:() => JSON.stringify({openrt_key_id:'different-key'})});
     assert.equal((await load('chat')).openrt_free,undefined);
-    assert.equal((await load('hermes')).openrt_free,undefined);
+    assert.equal((await load('aidiy_hermes')).openrt_free,undefined);
     await writeModelsInfo([provider],{openrt_chat:JSON.parse(JSON.stringify(result))},options);
     assert.equal((await load('chat')).openrt_free,undefined);
     await writeModelsInfo([provider],{openrt_chat:{状態:'NG'}},options);

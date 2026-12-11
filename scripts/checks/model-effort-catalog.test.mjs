@@ -14,8 +14,8 @@ test('engine-specific catalogs retain dynamic capabilities, windows and explicit
  const dir=mkdtempSync(join(tmpdir(),'aidiy-efforts-'));
  try {
   const row={label:'Dynamic',max_tokens:200000,effort_list:['low','medium','high']};
-  writeFileSync(join(dir,'hermes_models_info.json'),JSON.stringify({openrt_chat:{models:{'vendor/new':row}}}));
-  writeFileSync(join(dir,'pi_models_info.json'),JSON.stringify({openrt_chat:{models:{'vendor/new':'Pi'},model_info:{'vendor/new':{...row,max_tokens:300000}}}}));
+  writeFileSync(join(dir,'aidiy_hermes_models_info.json'),JSON.stringify({openrt_chat:{models:{'vendor/new':row}}}));
+  writeFileSync(join(dir,'aidiy_pi_models_info.json'),JSON.stringify({openrt_chat:{models:{'vendor/new':'Pi'},model_info:{'vendor/new':{...row,max_tokens:300000}}}}));
   writeFileSync(join(dir,'aidiy_codex_models_info.json'),JSON.stringify({openrt_chat:{models:{'vendor/new':'Codex'},model_info:{'vendor/new':{...row,max_tokens:400000}}},openai_chat:{models:{'gpt-6.2-sol':'Unsupported'},model_info:{'gpt-6.2-sol':{effort_list:[]}}}}));
   for(const [engine,limit] of [['hermes',200000],['pi',300000],['codex',400000]]) {
    const [item]=withModelEfforts(`aidiy_${engine}`,[{id:'openrt_chat/vendor/new',label:'Model'}],dir);
