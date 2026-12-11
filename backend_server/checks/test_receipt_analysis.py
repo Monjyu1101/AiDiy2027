@@ -25,7 +25,7 @@ class ReceiptAnalysisTests(unittest.TestCase):
         app = FastAPI()
         app.include_router(F文書内容.router)
         tmp = self.enterContext(TemporaryDirectory())
-        engine = _engine(str(Path(tmp) / "files.db"))
+        engine = _engine(str(Path(tmp) / "files_v20261101.db"))
         self.addCleanup(engine.dispose)
         initialize_filing(engine)
         def db():
@@ -51,7 +51,7 @@ class ReceiptAnalysisTests(unittest.TestCase):
     def test_text_candidates_no_missing_amount_guess(self):
         r = self.post("納品書\nサンプル商店\n2026/12/10".encode("cp932"))
         self.assertEqual(r.status_code, 200, r.text)
-        self.assertEqual(r.json()["data"], {"文書分類ID":"納品書","文書日付":"2026-12-10","取引先":"サンプル商店","金額":None})
+        self.assertEqual(r.json()["data"], {"文書分類ID":"納品書","文書日付":"2026-12-10","取引先":"サンプル商店","伝票番号":None,"金額":None})
         self.assertEqual(self.model.call_args.args[:3], ("freeai_chat/mock", 8095, {"text": "納品書\nサンプル商店\n2026/12/10"}))
 
     def test_no_send_when_invalid_or_provider_changed(self):

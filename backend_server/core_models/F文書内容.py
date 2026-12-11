@@ -5,33 +5,31 @@ from sqlalchemy import inspect, Boolean, Column, ForeignKey, Index, Integer, Str
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 from database import _engine
-from database_paths import database_dir
+from database_paths import database_path
 
 
 FilingBase = declarative_base()
-filing_engine = _engine(str(database_dir() / "files.db"))
+filing_engine = _engine(str(database_path("files")))
 FilingSessionLocal = sessionmaker(autoflush=False, bind=filing_engine)
 
 
 def initialize_filing(engine=filing_engine):
+    # 直接初期化する場合も F発行・F印刷 のテーブル定義を読み込む。
+    from core_filing import jobs  # noqa: F401
+
     with engine.begin() as conn:
         conn.exec_driver_sql("BEGIN IMMEDIATE")
-        old = inspect(conn).has_table("F文書")
-        new = inspect(conn).has_table("F文書内容")
-        if old and new:
-            raise RuntimeError("files.db に F文書 と F文書内容 の両方が存在します。")
-        if old:
-            conn.exec_driver_sql('ALTER TABLE "F文書" RENAME TO "F文書内容"')
-            conn.exec_driver_sql('ALTER TABLE "F文書内容" RENAME COLUMN "分類" TO "文書分類ID"')
-        FilingBase.metadata.create_all(conn)
-        # 印刷設定は既存の文書・キューを保存したまま、未設定として追加する。
         schema = inspect(conn)
-        for table, column, ddl in (
-            ("F文書分類", "プリンター", 'ALTER TABLE "F文書分類" ADD COLUMN "プリンター" TEXT'),
-            ("F印刷", "分類指定", 'ALTER TABLE "F印刷" ADD COLUMN "分類指定" BOOLEAN NOT NULL DEFAULT 0'),
-        ):
-            if schema.has_table(table) and column not in {info["name"] for info in schema.get_columns(table)}:
-                conn.exec_driver_sql(ddl)
+        tables = set(schema.get_table_names())
+        if "F文書" in tables:
+            raise RuntimeError("現行ファイリングDBに旧F文書テーブルがあります。自動移行は行いません。")
+        for table in FilingBase.metadata.tables.values():
+            if table.name in tables:
+                missing = {column.name for column in table.columns} - {
+                    info["name"] for info in schema.get_columns(table.name)}
+                if missing:
+                    raise RuntimeError(f"現行ファイリングDBの {table.name} に必要な列がありません: {', '.join(sorted(missing))}")
+        FilingBase.metadata.create_all(conn)
         for key in 初期文書分類:
             conn.exec_driver_sql(
                 'INSERT OR IGNORE INTO "F文書分類" ("文書分類ID","文書分類名","有効","更新日時") VALUES (?,?,1,?)',
@@ -58,12 +56,17 @@ class F文書分類(FilingBase):
 
 class F文書内容(FilingBase):
     __tablename__ = "F文書内容"
-    __table_args__ = (Index("ix_F文書内容_所有日付", "利用者ID", "有効", "文書日付", "文書ID"),)
+    __table_args__ = (
+        Index("ix_F文書内容_所有日付", "利用者ID", "有効", "文書日付", "文書ID"),
+        Index("ix_F文書内容_所有文書束", "利用者ID", "文書束ID", "登録日時", "文書ID"),
+    )
 
     文書ID = Column(String(32), primary_key=True)
     利用者ID = Column(Text, nullable=False)
     文書分類ID = Column(String(40), ForeignKey("F文書分類.文書分類ID"), nullable=False)
     文書日付 = Column(String(10), nullable=False)
+    伝票番号 = Column(String(100), nullable=False, default="")
+    文書束ID = Column(String(32), nullable=False)
     タイトル = Column(Text, nullable=False)
     取引先 = Column(Text, nullable=False)
     金額 = Column(Integer)

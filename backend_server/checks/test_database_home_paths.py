@@ -1,6 +1,9 @@
 # COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
 # Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE for full terms.
 from pathlib import Path
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -13,7 +16,7 @@ from apps_crud.日誌DB import 日誌DB初期化
 
 
 class DatabaseHomePathTest(unittest.TestCase):
-    def test_first_use_creates_only_the_three_current_home_databases(self):
+    def test_first_use_creates_only_the_four_current_home_databases(self):
         with tempfile.TemporaryDirectory() as directory:
             project = Path(directory) / "project"
             home = Path(directory) / "home"
@@ -21,7 +24,8 @@ class DatabaseHomePathTest(unittest.TestCase):
             old.parent.mkdir(parents=True)
             old.write_bytes(b"keep")
             with patch.object(Path, "home", return_value=home):
-                names = {"core": "core_v20261101.db", "apps": "apps_v20261208.db", "diary": "diary_v20261128.db"}
+                names = {"core": "core_v20261101.db", "apps": "apps_v20261208.db", "diary": "diary_v20261128.db",
+                         "files": "files_v20261101.db"}
                 paths = {kind: database_path(kind) for kind in names}
                 self.assertEqual(paths, {kind: home / ".aidiy" / "datas" / name for kind, name in names.items()})
                 self.assertFalse(database_dir().exists(), "パス取得だけでは保存先を作らない")
@@ -40,6 +44,25 @@ class DatabaseHomePathTest(unittest.TestCase):
                     self.assertEqual(set(inspect(diary).get_table_names()), {"T日誌作業", "T日誌明細"})
                 finally:
                     diary.dispose()
-                self.assertEqual({path.name for path in database_dir().glob("*.db")}, {*names.values(), old_apps.name})
+                legacy_files = database_dir() / "files.db"
+                legacy_files.write_bytes(b"legacy filing index")
+                original = home / ".aidiy" / "files" / "領収書" / "original.pdf"
+                original.parent.mkdir(parents=True)
+                original.write_bytes(b"fixture original")
+                # 本番のデフォルト接続先を、ホストHOMEから分離した別プロセスで確認。
+                env = {**os.environ, "HOME": str(home), "USERPROFILE": str(home)}
+                subprocess.run([sys.executable, "-c",
+                    "from core_models.F文書内容 import initialize_filing; initialize_filing(); initialize_filing()"],
+                    cwd=Path(__file__).resolve().parents[1], env=env, check=True, capture_output=True)
+                filing = database._engine(str(paths["files"]))
+                try:
+                    self.assertEqual(set(inspect(filing).get_table_names()),
+                                     {"F文書内容", "F文書分類", "F文書印刷確認", "F発行", "F印刷"})
+                    self.assertIn("プリンター", {col["name"] for col in inspect(filing).get_columns("F文書分類")})
+                finally:
+                    filing.dispose()
+                self.assertEqual(legacy_files.read_bytes(), b"legacy filing index")
+                self.assertEqual(original.read_bytes(), b"fixture original")
+                self.assertEqual({path.name for path in database_dir().glob("*.db")}, {*names.values(), old_apps.name, legacy_files.name})
                 self.assertEqual(old_apps.read_bytes(), b"legacy apps")
             self.assertEqual(old.read_bytes(), b"keep")

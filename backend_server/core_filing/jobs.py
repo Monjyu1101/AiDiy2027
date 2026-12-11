@@ -15,9 +15,9 @@ from uuid import uuid4
 from sqlalchemy import Boolean, Integer, String, Text, Index, UniqueConstraint, func, or_, select, text, update
 from sqlalchemy.orm import Mapped, mapped_column
 
-from core_models.F文書内容 import F文書内容, F文書印刷確認, FilingBase, FilingSessionLocal
-from core_router.F文書内容 import 原本パス, 原本を保存
-from . import devices
+from core_models.F文書内容 import F文書内容, F文書分類, F文書印刷確認, FilingBase, FilingSessionLocal
+from core_router.F文書内容 import 原本パス, 原本を保存, 保存先を割り当て
+from . import devices, naming
 
 log = logging.getLogger(__name__)
 LEASE = 180  # 外部コマンドの上限より長くする。異常終了時のみ期限切れ回収。
@@ -51,6 +51,7 @@ class F発行(QueueFields, FilingBase):
     金額: Mapped[int] = mapped_column(Integer)
     HTML: Mapped[str] = mapped_column(Text)
     依頼署名: Mapped[str] = mapped_column(String(64))
+    準備相対パス: Mapped[str] = mapped_column(Text, default="")
     準備SHA: Mapped[str] = mapped_column(String(64), default="")
 
 
@@ -234,10 +235,9 @@ class Worker:
             row = self._owned(db, key, token)
             if row is None:
                 return
-            target = f"売上伝票/{row.文書ID}.pdf"
-            html, prepared = row.HTML, row.準備SHA
-        path = 原本パス(target)
-        exists = path.exists()
+            target, html, prepared = row.準備相対パス, row.HTML, row.準備SHA
+        path = 原本パス(target) if target else None
+        exists = path is not None and path.exists()
         if exists:
             with path.open("rb") as file:
                 pdf = file.read(devices.PDF_LIMIT + 1)
@@ -247,13 +247,18 @@ class Worker:
         if not devices.valid_pdf(pdf) or (exists and prepared != sha):
             raise devices.DeviceError("保存先のPDFを確認できません。原本は上書きしていません。")
 
-        # 先にハッシュを確定。ここから索引確定までに再起動しても同じIDで回復する。
+        # PDFのハッシュと保存先を先に確定し、原本保存直後の中断でも同じパスから再開。
         with self.session() as db:
-            changed = db.execute(update(F発行).where(F発行.ID == key, F発行.担当 == token,
-                                                      F発行.状態 == 処理中).values(準備SHA=sha))
-            db.commit()
-            if not changed.rowcount:
+            db.execute(text("BEGIN IMMEDIATE"))
+            row = self._owned(db, key, token)
+            if row is None:
                 return
+            if not target:
+                group = db.get(F文書分類, "売上伝票")
+                target = 保存先を割り当て(db, row.利用者ID, "売上伝票", group.文書分類名 if group else "売上伝票",
+                                    row.文書日付, row.取引先, row.伝票ID, row.金額, "売上伝票.pdf", row.文書ID, now())
+            row.準備相対パス, row.準備SHA = target, sha
+            db.commit()
 
         with self.session() as db:
             db.execute(text("BEGIN IMMEDIATE"))
@@ -263,7 +268,8 @@ class Worker:
             if not exists:
                 原本を保存(target, pdf)
             db.add(F文書内容(文書ID=row.文書ID, 利用者ID=row.利用者ID, 文書分類ID="売上伝票", 文書日付=row.文書日付,
-                       タイトル=row.タイトル, 取引先=row.取引先, 金額=row.金額, 備考="",
+                       タイトル=row.タイトル, 取引先=row.取引先, 伝票番号=row.伝票ID, 金額=row.金額, 備考="",
+                       文書束ID=naming.文書束("売上伝票", row.文書日付, row.取引先, row.伝票ID, row.金額, row.文書ID),
                        ファイル名="売上伝票_" + re.sub(r"[^\w.-]", "_", row.伝票ID) + ".pdf", 相対パス=target, バイト数=len(pdf),
                        SHA256=sha, 有効=True, 登録日時=now(), 更新日時=now()))
             row.状態, row.更新日時, row.担当, row.期限 = "発行済み", now(), "", 0

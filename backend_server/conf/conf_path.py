@@ -23,6 +23,7 @@ DEFAULT_DATA_DIR = database_dir().as_posix()
 DEFAULT_CORE_DATABASE_PATH = database_path("core").as_posix()
 DEFAULT_APPS_DATABASE_PATH = database_path("apps").as_posix()
 DEFAULT_DIARY_DATABASE_PATH = database_path("diary").as_posix()
+DEFAULT_FILES_DATABASE_PATH = database_path("files").as_posix()
 DEFAULT_ICONS_DIR = '../_icons'
 
 
@@ -48,6 +49,7 @@ class conf_path:
         self.core_database_path = DEFAULT_CORE_DATABASE_PATH
         self.apps_database_path = DEFAULT_APPS_DATABASE_PATH
         self.diary_database_path = DEFAULT_DIARY_DATABASE_PATH
+        self.files_database_path = DEFAULT_FILES_DATABASE_PATH
         self.icons_path = DEFAULT_ICONS_DIR
 
         # 外部パス一覧 - _AIDIY.md を含むプロジェクト検出
@@ -83,6 +85,7 @@ class conf_path:
             self.core_database_path = DEFAULT_CORE_DATABASE_PATH
             self.apps_database_path = DEFAULT_APPS_DATABASE_PATH
             self.diary_database_path = DEFAULT_DIARY_DATABASE_PATH
+            self.files_database_path = DEFAULT_FILES_DATABASE_PATH
             self.icons_path = self._normalize_path(os.path.join(backend_dir, DEFAULT_ICONS_DIR))
 
             # 外部パス一覧の構築

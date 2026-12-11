@@ -33,7 +33,7 @@ SALE = {"売上伝票ID": "HO00000001", "売上日": "2026-12-10", "売上備考
 class FilingJobsTest(unittest.TestCase):
     def setUp(self):
         root = Path(self.enterContext(TemporaryDirectory()))
-        self.engine = _engine(str(root / "datas/files.db"))
+        self.engine = _engine(str(root / "datas/files_v20261101.db"))
         self.session = sessionmaker(bind=self.engine)
         self.addCleanup(self.engine.dispose)
         self.enterContext(patch.object(documents, "原本ルート", return_value=root / "files"))
@@ -88,25 +88,74 @@ class FilingJobsTest(unittest.TestCase):
         with self.session() as db:
             self.assertEqual(db.get(jobs.F発行, row["ID"]).状態, "発行済み")
             doc = db.get(F文書内容, row["文書ID"])
-            self.assertTrue(doc.相対パス.startswith("売上伝票/"))
-            self.assertEqual(doc.金額, 100)
+            self.assertTrue(doc.相対パス.startswith("売上伝票/売上伝票_20261210_取引先なし_HO00000001_110_作成_"))
+            self.assertEqual(doc.金額, 110)
             self.assertEqual(documents.原本パス(doc.相対パス).read_bytes(), PDF)
         self.assertEqual(self.post("F発行/処理一覧", actor="other").json()["data"]["total"], 0)
+
+    def test_queue_filters_do_not_change_job_state(self):
+        issued = self.pdf()
+        with patch.object(devices, "printers", return_value=["Office"]), patch.object(
+                devices, "print_command", return_value=["fixture"]):
+            result = self.post("F印刷/登録", {
+                "依頼ID": "a" * 32, "文書ID": issued["文書ID"], "プリンター": "Office", "部数": 1,
+            })
+            self.assertEqual(result.status_code, 200, result.text)
+        with self.session() as db:
+            doc = db.get(F文書内容, issued["文書ID"])
+            doc.有効 = False
+            doc.更新日時 = documents.時計()
+            db.commit()
+        for kind, state, keyword in (
+            ("F発行", "発行済み", SALE["売上伝票ID"]), ("F印刷", "待機", "Office"),
+        ):
+            route = f"{kind}/処理一覧"
+            self.assertEqual(self.post(route).json()["data"]["total"], 0)
+            data = self.post(route, {"無効も表示": True, "状態": state, "キーワード": keyword}).json()["data"]
+            self.assertEqual(data["total"], 1)
+            self.assertTrue(data["items"][0]["無効"])
+            self.assertEqual(data["items"][0]["状態"], state)
+            filtered = self.post(route, {"無効も表示": True, "ページ": 19,
+                                  "列フィルタ": {"状態": state, "送信情報": "Office" if kind == "F印刷" else "不一致"}}).json()["data"]
+            self.assertEqual(filtered["total"], int(kind == "F印刷"))
+            self.assertEqual((filtered["total_all"], filtered["ページ"]), (1, 1))
+            self.assertEqual(self.post(route, {"無効も表示": True, "キーワード": "%"}).json()["data"]["total"], 0)
+            self.assertEqual(self.post(route, {"無効も表示": True}, actor="other").json()["data"]["total"], 0)
+
+    def test_list_cap_keeps_server_pages(self):
+        from core_filing import listing
+        self.assertEqual(listing.ページ範囲(10001, 334, True), (10000, 334, 9990, 10))
+        self.assertEqual(listing.ページ範囲(10001, 999, False), (10001, 334, 9990, 11))
+        self.assertEqual(listing.ページ範囲(0, 999, True), (0, 1, 0, 0))
 
     def test_crash_after_file_before_index_commit(self):
         row = self.enqueue()
         self.issue.claim()
         with self.session() as db:
             job = db.get(jobs.F発行, row["ID"])
+            target = documents.保存先を割り当て(db, job.利用者ID, "売上伝票", "売上伝票", job.文書日付, job.取引先, job.伝票ID, job.金額,
+                                            "売上.pdf", job.文書ID, jobs.now())
+            job.準備相対パス = target
             job.準備SHA = hashlib.sha256(PDF).hexdigest()
             job.期限 = 0
             db.commit()
-        documents.原本を保存(f"売上伝票/{row['文書ID']}.pdf", PDF)
+        documents.原本を保存(target, PDF)
         with patch.object(devices, "render", side_effect=AssertionError("must not render again")):
             self.issue.process(*self.issue.claim())
         with self.session() as db:
             self.assertEqual(db.get(jobs.F発行, row["ID"]).状態, "発行済み")
             self.assertIsNotNone(db.get(F文書内容, row["文書ID"]))
+
+    def test_reissued_voucher_preserves_original(self):
+        original = self.pdf()
+        with patch.dict(SALE, {"売上備考": "改訂版"}):
+            updated = self.pdf()
+        with self.session() as db:
+            paths = [documents.原本パス(db.get(F文書内容, row["文書ID"]).相対パス) for row in (original, updated)]
+        self.assertEqual(paths[0].parent, paths[1].parent)
+        self.assertIn("_110_作成_", paths[0].name)
+        self.assertIn("_110_改訂_", paths[1].name)
+        self.assertEqual([p.read_bytes() for p in paths], [PDF, PDF])
 
     def test_print_printer_copies_and_ambiguous_not_resent(self):
         row = self.pdf()
@@ -219,14 +268,11 @@ class FilingJobsTest(unittest.TestCase):
             self.assertEqual(sent, ["Office", "Sales"])
             self.printing.shutdown()
 
-    def test_existing_print_jobs_preserve_destinations_after_additive_upgrade(self):
+    def test_existing_print_jobs_preserve_destinations_when_reinitialized(self):
         row = self.pdf()
         body = {"依頼ID": "a"*32, "文書ID": row["文書ID"], "プリンター": "Office"}
         with patch.object(devices, "printers", return_value=["Office"]), patch.object(devices, "print_command"):
             self.assertEqual(self.post("F印刷/登録", body).status_code, 200)
-        with self.engine.begin() as conn:
-            conn.exec_driver_sql('ALTER TABLE "F文書分類" DROP COLUMN "プリンター"')
-            conn.exec_driver_sql('ALTER TABLE "F印刷" DROP COLUMN "分類指定"')
         for _ in range(2):
             initialize_filing(self.engine)
         with self.session() as db:

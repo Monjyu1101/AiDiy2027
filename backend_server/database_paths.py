@@ -1,6 +1,6 @@
 # COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
 # Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE for full terms.
-"""Core / Apps / 日誌の現行SQLiteファイル。参照だけでDBやディレクトリを作らない。"""
+"""Core / Apps / 日誌 / ファイリングの現行SQLiteファイル。参照だけでDBやディレクトリを作らない。"""
 import json
 from pathlib import Path
 

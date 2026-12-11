@@ -1,17 +1,27 @@
 /* COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
    Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE. */
-.filing-list-toolbar { justify-content: space-between; }
-.filing-toolbar-fields, .filing-table-options, .filing-cell-actions {
+.filing-list-toolbar { justify-content: space-between; align-items: flex-start; gap: 12px; }
+.filing-toolbar-left { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 10px; min-width: 0; }
+.filing-search-panel { width: 520px; max-width: 100%; }
+.filing-search-panel .detail-row + .detail-row { margin-top: -1px; }
+.filing-search-panel .detail-input:not([type="date"]) { width: 100%; }
+.filing-search-panel .detail-value { gap: 8px; }
+.filing-search-panel input[type="date"] { min-width: 0; width: 160px; text-align: center; }
+.filing-search-panel .date-separator { color: #666; font-weight: 600; }
+.filing-note { margin: 0 0 8px; }
+@media (max-width: 560px) {
+  .filing-search-panel .detail-label { width: 96px; padding-inline: 6px; }
+  .filing-search-panel .detail-value { flex-wrap: wrap; padding-inline: 6px; }
+  .filing-search-panel input[type="date"] { flex: 1; width: auto; }
+}
+.filing-toolbar-fields, .filing-cell-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
 }
 .filing-toolbar-fields { min-width: 0; }
-.filing-toolbar-fields label, .filing-checkbox { display: inline-flex; align-items: center; gap: 6px; }
-.filing-table-options { margin-bottom: 8px; }
-.filing-checkbox { font-size: 14px; color: #5a4a3a; cursor: pointer; }
-.filing-checkbox input { width: 16px; height: 16px; margin: 0; cursor: pointer; }
+.filing-toolbar-fields label { display: inline-flex; align-items: center; gap: 6px; }
 .filing-new { margin-inline-start: auto; }
 .filing-record-link { color: #2563eb; font-weight: 600; text-decoration: none; }
 .filing-record-link:hover { text-decoration: underline; }

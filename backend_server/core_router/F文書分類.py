@@ -4,9 +4,9 @@ from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException
 from pydantic import Field
-from sqlalchemy import select, text
+from sqlalchemy import func, or_, select, text
 
-from core_filing import devices
+from core_filing import devices, listing
 from core_models.F文書内容 import F文書分類
 from core_router.F処理 import 管理者
 from core_router.F文書内容 import DB, 所有ID, 入力, 分類ID型, 分類候補, 時計
@@ -17,6 +17,9 @@ router = APIRouter(prefix="/core/F文書分類", tags=["F文書分類"])
 
 class 一覧条件(入力):
     無効も表示: bool = False
+    件数制限: bool = False
+    ページ: int | None = Field(default=None, ge=1, le=100_000)
+    列フィルタ: listing.ColumnFilters = Field(default_factory=dict)
 
 
 class 分類キー(入力):
@@ -42,7 +45,27 @@ def visible(row):
 
 @router.post("/一覧", response_model=ResponseBase)
 def 一覧(req: 一覧条件, db: DB, user: 所有ID):
-    return ok(分類候補(db, not req.無効も表示))
+    if req.ページ is None:
+        # 編集画面の分類候補は既存の配列形式のまま返す。
+        return ok(分類候補(db, not req.無効も表示, limit=listing.件数上限 if req.件数制限 else None))
+    model = F文書分類
+    cond = [] if req.無効も表示 else [model.有効.is_(True)]
+    count = select(func.count()).select_from(model)
+    base_total = db.scalar(count.where(*cond)) or 0
+    for field in ("文書分類ID", "文書分類名", "プリンター"):
+        if value := req.列フィルタ.get(field):
+            match = listing.部分一致(getattr(model, field), value)
+            if field == "プリンター" and value in "F印刷の既定":
+                match = or_(match, model.プリンター.is_(None))
+            cond.append(match)
+    if req.列フィルタ.get("有効") in {"有効", "無効"}:
+        cond.append(model.有効.is_(req.列フィルタ["有効"] == "有効"))
+    total = db.scalar(count.where(*cond)) if any(req.列フィルタ.values()) else base_total
+    shown, page, offset, size = listing.ページ範囲(total, req.ページ, req.件数制限)
+    rows = db.scalars(select(model).where(*cond).order_by(model.文書分類名, model.文書分類ID)
+                      .offset(offset).limit(size))
+    return ok({"items": [visible(row) for row in rows], "total": shown, "total_all": base_total,
+               "ページ": page, "limit": listing.ページ件数})
 
 
 @router.post("/取得", response_model=ResponseBase)

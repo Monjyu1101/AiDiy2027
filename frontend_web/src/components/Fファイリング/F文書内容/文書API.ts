@@ -20,17 +20,17 @@ export async function プリンター候補(signal?: AbortSignal) {
 export const 最大ファイル = 10 * 1024 * 1024;
 
 export interface 文書項目 {
-  文書分類ID: string; 文書日付: string; タイトル: string; 取引先: string; 金額: number | null; 備考: string;
+  文書分類ID: string; 文書日付: string; タイトル: string; 取引先: string; 伝票番号: string; 金額: number | null; 備考: string;
 }
 export interface 文書 extends 文書項目 {
-  文書ID: string; 文書分類名: string; 分類プリンター?: string | null; ファイル名: string; バイト数: number; 有効: boolean; 印刷確認日時: string | null; 登録日時: string; 更新日時: string;
+  文書ID: string; 文書束ID: string; 版数?: number; 文書分類名: string; 分類プリンター?: string | null; ファイル名: string; バイト数: number; 有効: boolean; 印刷確認日時: string | null; 登録日時: string; 更新日時: string;
 }
 export type 更新情報 = { 件数: number; 最終更新日時: string | null };
 export const 変更あり = (before: 更新情報 | undefined, after: 更新情報) =>
   !before || before.件数 !== after.件数 || before.最終更新日時 !== after.最終更新日時;
-export interface 一覧結果 { items: 文書[]; total: number; limit: number; ページ: number; 更新情報?: 更新情報; 文書分類候補?: 文書分類[] }
+export interface 一覧結果 { items: 文書[]; total: number; total_all?: number; limit: number; ページ: number; 更新情報?: 更新情報; 文書分類候補?: 文書分類[] }
 
-export async function 文書操作<T>(操作: '一覧' | '取得' | '登録' | '変更' | '更新確認' | '印刷確認' | '解析設定' | 'AI解析', body: object, signal?: AbortSignal) {
+export async function 文書操作<T>(操作: '一覧' | '取得' | '登録' | '変更' | '更新確認' | '印刷確認' | '改訂一覧' | '解析設定' | 'AI解析', body: object, signal?: AbortSignal) {
   const { data } = await apiClient.post<{ status: string; message: string; data: T }>(
     '/core/F文書内容/' + 操作, body, { signal },
   );
@@ -108,7 +108,7 @@ export async function 印刷済を記録(row: Pick<文書, '文書ID' | 'タイ�
 }
 
 export type 解析候補 = Pick<文書項目, '金額'> & {
-  文書分類ID: string | null; 文書日付: string | null; 取引先: string | null;
+  文書分類ID: string | null; 文書日付: string | null; 取引先: string | null; 伝票番号: string | null;
 };
 type 解析形式 = 'jpeg' | 'pdf' | 'text';
 export function 解析形式判定(file: File): 解析形式 | null {

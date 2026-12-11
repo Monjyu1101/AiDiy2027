@@ -29,7 +29,8 @@ try {
     if (path === '/core/F印刷/PDF候補') data = [record];
     if (path === '/core/F印刷/プリンター') data = [];
     if (path === '/core/F印刷/処理一覧') data = { items: [], total: 0, スレッド: '停止中' };
-    if (path === '/core/F文書分類/一覧') data = docClasses;
+    if (path === '/core/F文書分類/一覧') data = route.request().postDataJSON().ページ
+      ? { items: docClasses, total: docClasses.length, total_all: docClasses.length, ページ: 1, limit: 30 } : docClasses;
     if (path === '/core/F文書分類/登録') {
       data = { 文書分類ID: 'F-123456789012345678901234', 文書分類名: route.request().postDataJSON().文書分類名, 有効: true };
       docClasses.push(data);
@@ -48,7 +49,7 @@ try {
         assert.equal(body.形式, 'pdf');
         assert.equal(body.モデル, 'freeai_chat/test-vision');
         assert.deepEqual(Buffer.from(body.ファイル内容, 'base64'), sample);
-        data = { 文書分類ID: '領収書', 文書日付: '2026-12-10', 取引先: 'テスト商店', 金額: 0 };
+        data = { 文書分類ID: '領収書', 文書日付: '2026-12-10', 取引先: 'テスト商店', 伝票番号: 'INV-001', 金額: 0 };
       }
       if (path.endsWith('/一覧')) {
         search = body;
@@ -59,6 +60,7 @@ try {
         assert.deepEqual(Buffer.from(ファイル内容, 'base64'), sample);
         assert.equal(meta.文書分類ID, '領収書');
         assert.equal(meta.金額, 0);
+        assert.equal(meta.伝票番号, 'INV-001');
         assert.equal(meta.ファイル名, '領収書.pdf');
         record = { ...meta, 文書分類名: '領収書', 文書ID: 'a'.repeat(32), 有効: true, バイト数: sample.length };
         data = record;
@@ -131,7 +133,7 @@ try {
   await page.getByRole('link', { name: '領収書の見本' }).waitFor();
   await page.getByLabel('キーワード').fill('領収書');
   const searched = page.waitForRequest(req => decodeURI(new URL(req.url()).pathname) === '/core/F文書内容/一覧');
-  await page.getByRole('button', { name: '検索', exact: true }).click();
+  await page.getByRole('button', { name: '再検索', exact: true }).click();
   await searched;
   await page.getByRole('link', { name: '領収書の見本' }).click();
   await page.getByLabel('タイトル', { exact: true }).fill('領収書を整理');
@@ -159,7 +161,7 @@ try {
   await page.waitForFunction(() => document.body.dataset.docPdf === 'application/pdf %PDF-');
   assert.equal(confirmed, 0);
   assert.equal(queued, 0);
-  await page.getByText('印刷未確認', { exact: true }).waitFor();
+  await page.locator('tbody').getByText('印刷未確認', { exact: true }).waitFor();
   await page.getByRole('button', { name: '印刷済みを記録' }).click();
   await page.getByRole('button', { name: 'OK', exact: true }).click();
   await page.getByText('印刷済みを記録しました。').waitFor();

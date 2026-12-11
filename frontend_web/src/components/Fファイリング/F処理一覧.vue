@@ -1,12 +1,15 @@
 <!-- COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
      Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE. -->
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import apiClient from '../../api/client';
 import { useAuthStore } from '../../stores/auth';
 import QTable from '../_share/qTublerFrame.vue';
 import type { Column } from '../../types/qTubler';
+import F列フィルタ入力 from './F列フィルタ入力.vue';
+import { F列フィルタ } from './F列フィルタ';
+import F一覧オプション from './F一覧オプション.vue';
 import F画面見出し from './F画面見出し.vue';
 import { F一覧遷移 } from './F画面遷移';
 import { qConfirm } from '../../utils/qAlert';
@@ -14,7 +17,7 @@ import { ブラウザーでPDFを開く, 印刷済を記録, プリンター候�
 import type { 文書, 更新情報 } from './F文書内容/文書API';
 
 type Job = { ID: string; 文書ID: string; タイトル: string; 状態: string; エラー: string; 受付日時: string;
-  取引先?: string; 伝票ID?: string; プリンター?: string; 部数?: number; OSジョブID?: string; 印刷確認日時?: string | null };
+  取引先?: string; 伝票ID?: string; プリンター?: string; 部数?: number; OSジョブID?: string; 無効?: boolean; 印刷確認日時?: string | null };
 type Pdf = Pick<文書, '文書ID' | 'タイトル' | '印刷確認日時' | '分類プリンター'>;
 
 const props = defineProps<{ 種別: 'F発行' | 'F印刷' }>();
@@ -31,7 +34,14 @@ const columns = computed<Column[]>(() => [
 const life = new AbortController();
 const 運転先 = ref<string | null>(null), 待機理由 = ref('');
 const 行 = ref<Job[]>([]), 状態 = ref(''), エラー = ref(''), 通知 = ref('');
-const ページ = ref(1), 全件 = ref(0), 開始済み = ref(false), 処理中 = ref(false);
+const 条件 = reactive({ 状態: '', キーワード: '', 件数制限: true, 無効も表示: false });
+let 適用条件 = { ...条件 };
+const 列 = F列フィルタ(columns.value.filter(c => c.key !== "操作").map(c => c.key), () => {
+  適用列 = 列.snapshot(); ページ変更(1);
+});
+let 適用列: Record<string, string> = {};
+const 状態候補 = computed(() => ['待機', '処理中', 印刷.value ? 'スプーラー受付済み' : '発行済み', '要確認', '失敗']);
+const ページ = ref(1), 全件 = ref(0), 制限前件数 = ref(0), ページ件数 = ref(30), 開始済み = ref(false), 処理中 = ref(false);
 const プリンター一覧 = ref<string[]>([]), 指定 = ref(''), 部数 = ref(1), 文書ID = ref('');
 const プリンター案内 = ref('');
 const PDF一覧 = ref<Pdf[]>([]);
@@ -40,10 +50,15 @@ const 既定印刷先 = computed(() => 運転先.value || 指定.value);
 const 印刷先 = computed(() => 選択原本.value?.分類プリンター || 既定印刷先.value);
 const requestId = ref('');
 const { メニュー, 戻り先, 子画面, saveListSession, resetOrRestoreListSession } = F一覧遷移({
-  getState: () => ({ 利用者ID: auth.user?.利用者ID, ページ: ページ.value, 文書ID: 文書ID.value }),
+  getState: () => ({ 利用者ID: auth.user?.利用者ID, ページ: ページ.value, 文書ID: 文書ID.value, 列フィルタ: 列.snapshot(), ...条件 }),
   applyState: saved => {
     if (!auth.user?.利用者ID || auth.user.利用者ID !== saved.利用者ID) return;
     if (Number.isSafeInteger(saved.ページ) && saved.ページ >= 1 && saved.ページ <= 100_000) ページ.value = saved.ページ;
+    列.restore(saved.列フィルタ);
+    条件.件数制限 = saved.件数制限 !== false;
+    条件.無効も表示 = saved.無効も表示 === true;
+    if (状態候補.value.includes(saved.状態)) 条件.状態 = saved.状態;
+    if (typeof saved.キーワード === 'string') 条件.キーワード = saved.キーワード;
     if (typeof saved.文書ID === 'string') 文書ID.value = saved.文書ID;
   },
 });
@@ -67,9 +82,10 @@ async function 更新(自動 = false) {
   listBusy = true;
   const v = revision;
   try {
-    const result = await call<{ items: Job[]; total: number; スレッド: string; 処理プリンター?: string | null; 待機理由?: string; 更新情報: 更新情報 }>('処理一覧', { ページ: ページ.value });
+    const result = await call<{ items: Job[]; total: number; total_all?: number; ページ?: number; limit?: number; スレッド: string; 処理プリンター?: string | null; 待機理由?: string; 更新情報: 更新情報 }>('処理一覧', { ...適用条件, 列フィルタ: 適用列, ページ: ページ.value });
     if (v === revision) {
-      行.value = result.items; 全件.value = result.total; 状態.value = result.スレッド; 運転先.value = result.処理プリンター ?? null; 待機理由.value = result.待機理由 ?? ''; 更新印 = result.更新情報; 開始済み.value = true;
+      行.value = result.items; 全件.value = result.total; 制限前件数.value = result.total_all ?? result.total;
+      ページ.value = result.ページ ?? ページ.value; ページ件数.value = result.limit ?? 30; 状態.value = result.スレッド; 運転先.value = result.処理プリンター ?? null; 待機理由.value = result.待機理由 ?? ''; 更新印 = result.更新情報; 開始済み.value = true;
     }
   } catch (e) {
     if (!自動 && !life.signal.aborted && v === revision) エラー.value = 文書エラー(e, '処理一覧を取得できません。');
@@ -77,6 +93,18 @@ async function 更新(自動 = false) {
     listBusy = false;
     if (v !== revision && !life.signal.aborted) void 更新();
   }
+}
+
+function ページ変更(page: number) {
+  ページ.value = page;
+  revision++;
+  エラー.value = '';
+  void 更新();
+}
+function 再検索() {
+  適用条件 = { ...条件 };
+  適用列 = 列.snapshot();
+  ページ変更(1);
 }
 
 async function 確認() {
@@ -194,17 +222,18 @@ function 印刷登録() {
     await call('登録', { ...body, 依頼ID: requestId.value });
     requestId.value = '';
     通知.value = '印刷依頼を登録しました。F印刷が停止中、または印刷先が使用中なら待機します。';
-    ページ.value = 1; await 更新();
+    ページ変更(1);
   });
 }
 function 表示日時(date: string) { return new Date(date).toLocaleString('ja-JP'); }
 
 watch([文書ID, 印刷先, 部数], () => { requestId.value = ''; });
 watch(指定, value => { try { if (value) localStorage.setItem(printerKey.value, value); } catch { /* noop */ } });
-watch(ページ, () => { revision++; void 更新(); });
 watch(() => route.query.文書ID, () => { if (印刷.value) void 候補更新(); });
 onMounted(() => {
   resetOrRestoreListSession();
+  適用条件 = { ...条件 };
+  適用列 = 列.snapshot();
   void 更新();
   if (印刷.value) void 候補更新();
   timer = window.setInterval(() => void 確認(), 15000);
@@ -247,25 +276,47 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); life.abor
       <span v-if="プリンター案内">{{ プリンター案内 }}</span>
       <span v-else-if="!プリンター一覧.length">Coreホストのプリンター候補がありません。</span>
     </form>
-    <p v-else class="note">T商品売上の編集画面から保存済み伝票をPDF発行できます。</p>
+    <p v-else class="filing-note">T商品売上の編集画面から保存済み伝票をPDF発行できます。</p>
+    <form class="toolbar filing-list-toolbar" @submit.prevent="再検索">
+      <div class="filing-toolbar-left">
+        <div class="filing-search-panel">
+          <label class="detail-row"><span class="detail-label">状態</span>
+            <span class="detail-value"><select aria-label="状態" v-model="条件.状態" class="detail-input">
+              <option value="">すべて</option><option v-for="status in 状態候補" :key="status">{{ status }}</option>
+            </select></span>
+          </label>
+          <label class="detail-row"><span class="detail-label">キーワード</span>
+            <span class="detail-value"><input aria-label="キーワード" v-model="条件.キーワード" class="detail-input" maxlength="160"
+              :placeholder="印刷 ? '文書名・プリンター' : '文書名・伝票番号・取引先'"></span>
+          </label>
+        </div>
+        <button class="btn btn-primary">再検索</button>
+      </div>
+    </form>
+    <F一覧オプション v-model:limit="条件.件数制限" v-model:inactive="条件.無効も表示"
+      inactive-hint="無効になった原本の依頼も表示します。処理状態は変更しません。" @change="再検索" />
 
     <p v-if="エラー" role="alert" class="message-error">{{ エラー }}</p>
     <p v-if="通知" role="status">{{ 通知 }}</p>
     <QTable class="filing-list" :columns="columns" :rows="行" row-key="ID"
-      :total-count="全件" :total-all="全件" :current-page="開始済み ? ページ : 1"
-      :total-pages="Math.max(1, Math.ceil(全件 / 30))" :empty-text="開始済み ? '依頼はありません。' : '読み込み中…'"
-      @page="ページ = $event">
+      :total-count="全件" :total-all="制限前件数" :has-filter="全件 !== 制限前件数" :current-page="開始済み ? ページ : 1"
+      :total-pages="Math.max(1, Math.ceil(全件 / ページ件数))" :empty-text="開始済み ? '依頼はありません。' : '読み込み中…'"
+      @page="ページ変更">
+        <template #filter="{ column }">
+          <F列フィルタ入力 v-if="column.key in 列.values" :label="column.label" :value="列.values[column.key]" :options="column.key === '状態' ? 状態候補 : undefined" :hint="column.key === '受付日時' ? 'UTC日時（YYYY-MM-DD）で検索' : undefined"
+            @change="列.change(column.key, $event)" />
+        </template>
       <template #cell="{ row, column, value }">
         <span v-if="column.key === '受付日時'">{{ 表示日時(value) }}</span>
         <span v-else-if="column.key === '送信情報'">{{ 印刷 ? row.プリンター + ' / ' + row.部数 + ' 部' : row.取引先 }}</span>
-        <span v-else-if="column.key === '状態'">{{ value }}<small v-if="印刷 && row.印刷確認日時"> / 文書: 印刷済み</small></span>
+        <span v-else-if="column.key === '状態'">{{ value }}<small v-if="row.無効"> / 原本: 無効</small><small v-if="印刷 && row.印刷確認日時"> / 文書: 印刷済み</small></span>
         <span v-else-if="column.key === '処理結果'">{{ row.エラー || row.OSジョブID || '' }}</span>
         <div v-else-if="column.key === '操作'" class="filing-cell-actions">
-          <template v-if="row.状態 === '発行済み'">
+          <template v-if="!row.無効 && row.状態 === '発行済み'">
             <button type="button" class="btn btn-secondary" :disabled="処理中" @click="PDF取得(row.文書ID)">PDF</button>
             <RouterLink class="btn btn-secondary" :to="子画面('F印刷一覧', { 文書ID: row.文書ID })" @click="saveListSession">印刷へ</RouterLink>
           </template>
-          <button v-else-if="印刷 && !row.印刷確認日時 && ['スプーラー受付済み', '要確認'].includes(row.状態)"
+          <button v-else-if="印刷 && !row.無効 && !row.印刷確認日時 && ['スプーラー受付済み', '要確認'].includes(row.状態)"
             type="button" class="btn btn-secondary" :disabled="処理中" @click="印刷確認({ 文書ID: row.文書ID, タイトル: row.タイトル })">印刷済みを記録</button>
           <button v-else-if="!印刷 && row.状態 === '失敗'" type="button" class="btn btn-secondary" :disabled="処理中" @click="再試行(row.ID)">再試行</button>
         </div>
@@ -280,5 +331,4 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); life.abor
 <style scoped src="./F一覧共通.css"></style>
 <style scoped>
 .copies { width: 70px; }
-.note { margin: 0 0 8px; }
 </style>

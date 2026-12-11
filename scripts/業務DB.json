@@ -1,5 +1,6 @@
 {
   "core": "core_v20261101.db",
   "apps": "apps_v20261208.db",
-  "diary": "diary_v20261128.db"
+  "diary": "diary_v20261128.db",
+  "files": "files_v20261101.db"
 }

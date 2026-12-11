@@ -16,7 +16,7 @@ const id = computed(() => typeof route.query.文書ID === 'string' ? route.query
 const 編集 = computed(() => Boolean(id.value));
 const { メニュー, 戻り先, 一覧へ戻る先 } = F編集遷移('F文書内容一覧');
 const 既定編集値 = () => ({ 文書分類ID: '開発資料', 文書日付: ローカル日付(), タイトル: '',
-  取引先: '', 金額: '', 備考: '', 有効: true });
+  取引先: '', 伝票番号: '', 金額: '', 備考: '', 有効: true });
 const form = reactive(既定編集値());
 const ファイル = ref<File | null>(null), 保存済み文書 = ref<文書 | null>(null);
 const 読込中 = ref(false), 保存中 = ref(false), 取得中 = ref(false), 通知 = ref(''), エラー = ref('');
@@ -45,7 +45,7 @@ async function 読み込み() {
     const row = await 文書操作<文書>('取得', { 文書ID: id.value }, life.signal);
     保存済み文書.value = row;
     Object.assign(form, { 文書分類ID: row.文書分類ID, 文書日付: row.文書日付, タイトル: row.タイトル,
-      取引先: row.取引先, 金額: row.金額 == null ? '' : String(row.金額), 備考: row.備考, 有効: row.有効 });
+      取引先: row.取引先, 伝票番号: row.伝票番号 ?? '', 金額: row.金額 == null ? '' : String(row.金額), 備考: row.備考, 有効: row.有効 });
     初期値.value = JSON.stringify(form);
   } catch (e) { if (!life.signal.aborted) エラー.value = 文書エラー(e, '文書を読み込めませんでした。'); }
   finally { 読込中.value = false; }
@@ -91,6 +91,7 @@ function 候補反映() {
   if (data.文書分類ID != null && 表示分類.value.some(row => row.文書分類ID === data.文書分類ID)) form.文書分類ID = data.文書分類ID;
   if (data.文書日付 != null) form.文書日付 = data.文書日付;
   if (data.取引先 != null && data.取引先.trim()) form.取引先 = data.取引先;
+  if (data.伝票番号 != null && data.伝票番号.trim()) form.伝票番号 = data.伝票番号;
   if (data.金額 != null) form.金額 = String(data.金額);
   AI候補.value = null;
   通知.value = '候補を入力欄へ反映しました。原本を確認し、登録してください。';
@@ -206,6 +207,7 @@ onBeforeUnmount(() => {
           <label class="detail-row"><span class="detail-label">文書日付<span class="required-mark" aria-hidden="true">*</span></span><span class="detail-value"><input v-model="form.文書日付" aria-label="文書日付" class="detail-input" type="date" required></span></label>
           <label class="detail-row"><span class="detail-label">タイトル<span class="required-mark" aria-hidden="true">*</span></span><span class="detail-value"><input v-model.trim="form.タイトル" aria-label="タイトル" class="detail-input" maxlength="160" required></span></label>
           <label class="detail-row"><span class="detail-label">取引先</span><span class="detail-value"><input v-model.trim="form.取引先" class="detail-input" maxlength="160"></span></label>
+          <label class="detail-row"><span class="detail-label">伝票番号</span><span class="detail-value"><input v-model.trim="form.伝票番号" class="detail-input" maxlength="100" placeholder="任意"></span></label>
           <label class="detail-row"><span class="detail-label">金額（円）</span><span class="detail-value"><input v-model="form.金額" class="detail-input" inputmode="numeric" maxlength="12"></span></label>
           <label class="detail-row"><span class="detail-label">備考</span><span class="detail-value"><textarea v-model.trim="form.備考" class="detail-input" rows="3" maxlength="4000"></textarea></span></label>
           <label v-if="編集" class="detail-row"><span class="detail-label">状態</span><span class="detail-value"><input v-model="form.有効" type="checkbox"> 有効</span></label>
@@ -235,6 +237,7 @@ onBeforeUnmount(() => {
                 <dt>文書分類</dt><dd>{{ 分類名(AI候補.文書分類ID) }}</dd>
                 <dt>文書日付</dt><dd>{{ AI候補.文書日付 ?? '不明' }}</dd>
                 <dt>取引先</dt><dd>{{ AI候補.取引先 || '不明' }}</dd>
+                <dt>伝票番号</dt><dd>{{ AI候補.伝票番号 || '不明' }}</dd>
                 <dt>伝票金額</dt><dd>{{ AI候補.金額 == null ? '不明' : AI候補.金額.toLocaleString('ja-JP') + '円' }}</dd>
               </dl>
               <button type="button" class="btn btn-secondary" @click="候補反映">候補を反映</button>

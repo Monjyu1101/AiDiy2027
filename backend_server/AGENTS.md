@@ -33,7 +33,7 @@ AI エージェントは、本書に個別手順や一時的な作業メモを�
 ## 概要
 
 `backend_server` は AiDiy の FastAPI backend です。
-`core_main.py` と `apps_main.py` の 2 サーバーを持ち、それぞれ `~/.aidiy/datas/core_v20261101.db` と `~/.aidiy/datas/apps_v20261208.db` を使います。Apps の JWT 利用者照合と C採番だけは Core 側を参照します。T日誌の作業・明細は Apps 専用の `~/.aidiy/datas/diary_v20261128.db` に保存します。Fファイリングは Core 側で管理し、索引は `~/.aidiy/datas/files.db`、原本は `~/.aidiy/files/` に保存します。
+`core_main.py` と `apps_main.py` の 2 サーバーを持ち、それぞれ `~/.aidiy/datas/core_v20261101.db` と `~/.aidiy/datas/apps_v20261208.db` を使います。Apps の JWT 利用者照合と C採番だけは Core 側を参照します。T日誌の作業・明細は Apps 専用の `~/.aidiy/datas/diary_v20261128.db` に保存します。Fファイリングは Core 側で管理し、索引は `~/.aidiy/datas/files_v20261101.db`、原本は `~/.aidiy/files/` に保存します。
 
 | エントリ | 役割 | ポート |
 |----------|------|--------|
@@ -71,7 +71,7 @@ AI エージェントは、本書に個別手順や一時的な作業メモを�
 | `core_main.py` | Core / Common / AI サーバー |
 | `apps_main.py` | 業務アプリサーバー |
 | `database.py` | SQLite 接続、Session、Base |
-| `database_paths.py` | `scripts/業務DB.json` から Core / Apps / 日誌 DB の保存先を解決 |
+| `database_paths.py` | `scripts/業務DB.json` から Core / Apps / 日誌 / ファイリング DB の保存先を解決 |
 | `apps_crud/日誌DB.py` | Apps 専用の日誌 DB を初期化（`apps_models/T日誌.py` の独立した metadata を使用） |
 | `deps.py` | 認証 dependency |
 | `auth.py` / `auth_keyring.py` | 通常 JWT の生成・検証、Core の通常 / 内部認証鍵の永続化・更新 |

@@ -26,7 +26,7 @@ class FilingTests(unittest.TestCase):
         temp = self.enterContext(TemporaryDirectory())
         self.root = Path(temp) / "files"
         self.enterContext(patch.object(filing, "原本ルート", return_value=self.root))
-        self.engine = database._engine(str(Path(temp) / "datas" / "files.db"))
+        self.engine = database._engine(str(Path(temp) / "datas" / "files_v20261101.db"))
         self.addCleanup(self.engine.dispose)
         # 専用DBを初期化しても既存の表は上書きしない。
         with self.engine.begin() as db:
@@ -66,6 +66,27 @@ class FilingTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         return response.json()["data"]
 
+    def original(self, row):
+        with Session(self.engine) as db:
+            relative = db.get(F文書内容, row["文書ID"]).相対パス
+        return filing.原本パス(relative)
+
+    def test_column_filters_precede_paging(self):
+        target = self.register(タイトル="古い文書 100%", 文書日付="2026-12-01", 金額=1200)
+        for i in range(31):
+            self.register(タイトル=f"新しい文書{i}", 文書日付="2026-12-10")
+        self.assertNotIn(target["文書ID"], [r["文書ID"] for r in self.post("一覧", {}).json()["data"]["items"]])
+        filtered = self.post("一覧", {"ページ": 2, "列フィルタ": {"タイトル": "100%", "文書日付": "2026/12/01",
+                             "文書分類名": "領収", "金額": "1,200円", "印刷状況": "印刷未確認"}}).json()["data"]
+        self.assertEqual((filtered["total"], filtered["total_all"], filtered["ページ"]), (1, 32, 1))
+        self.assertEqual(filtered["items"][0]["文書ID"], target["文書ID"])
+        self.assertEqual(self.post("一覧", {"列フィルタ": {"タイトル": "100%"}}, who="other").json()["data"]["total"], 0)
+        self.assertEqual(self.post("一覧", {"列フィルタ": {"タイトル": "a" * 161}}).status_code, 422)
+        data = self.client.post("/core/F文書分類/一覧", json={"ページ": 1, "列フィルタ": {"文書分類名": "領収"}},
+                                headers={"Authorization": "Bearer owner"}).json()["data"]
+        self.assertEqual([row["文書分類名"] for row in data["items"]], ["領収書"])
+        self.assertGreater(data["total_all"], data["total"])
+
     def test_roundtrip_and_existing_tables(self):
         row = self.register()
         self.assertEqual((row["金額"], row["バイト数"]), (0, len(self.content)))
@@ -79,7 +100,7 @@ class FilingTests(unittest.TestCase):
         with Session(self.engine) as db:
             record = db.get(F文書内容, row["文書ID"])
             self.assertEqual(record.SHA256, hashlib.sha256(self.content).hexdigest())
-            self.assertEqual(record.相対パス, f"領収書/{row['文書ID']}.pdf")
+            self.assertRegex(record.相対パス, rf"^領収書/領収書_20261210_サンプル_番号なし_0_作成_\d{{8}}_\d{{6}}_\d{{6}}_{row['文書ID']}\.pdf$")
             self.assertEqual((self.root / record.相対パス).read_bytes(), self.content)
             self.assertNotIn("内容", F文書内容.__table__.columns)
             self.assertNotIn("相対パス", row)
@@ -115,14 +136,52 @@ class FilingTests(unittest.TestCase):
         self.assertEqual(self.post("ファイル", key).content, self.content)
 
     def test_distinct_originals_and_download_integrity(self):
-        rows = [self.register(), self.register()]
-        paths = [self.root / "領収書" / f"{row['文書ID']}.pdf" for row in rows]
+        rows = [self.register(伝票番号="A-001"), self.register(伝票番号="A-001")]
+        paths = [self.original(row) for row in rows]
+        self.assertEqual(paths[0].parent, paths[1].parent)
+        self.assertIn("_A-001_0_作成_", paths[0].name)
+        self.assertIn("_A-001_0_改訂_", paths[1].name)
+        with self.assertRaises(FileExistsError):
+            filing.原本を保存(paths[0].relative_to(self.root).as_posix(), b"overwrite")
         self.assertNotEqual(*paths)
         self.assertEqual([p.read_bytes() for p in paths], [self.content, self.content])
         paths[0].write_bytes(b"malformed")
         self.assertEqual(self.post("ファイル", {"文書ID": rows[0]["文書ID"]}).status_code, 503)
         paths[1].unlink()
         self.assertEqual(self.post("ファイル", {"文書ID": rows[1]["文書ID"]}).status_code, 503)
+
+    def test_revisions_group_number_and_search_older_filename(self):
+        first = self.register(伝票番号="INV-01", ファイル名="初版.pdf")
+        latest = self.register(伝票番号="INV-01", ファイル名="最新版.pdf")
+        separated = [
+            self.register(伝票番号="INV-02"), self.register(伝票番号="INV-01", 金額=100),
+            self.register(), self.register(),
+        ]
+        data = self.post("一覧", {}).json()["data"]
+        self.assertEqual(data["total"], 5)
+        match = next(row for row in data["items"] if row["文書ID"] == latest["文書ID"])
+        self.assertEqual(match["版数"], 2)
+        self.assertEqual({row["文書ID"] for row in data["items"]}, {latest["文書ID"], *(r["文書ID"] for r in separated)})
+        data = self.post("一覧", {"列フィルタ": {"ファイル": "初版"}}).json()["data"]
+        self.assertEqual([row["文書ID"] for row in data["items"]], [latest["文書ID"]])
+        self.assertEqual(self.post("改訂一覧", {"文書ID": latest["文書ID"]}, who="other").status_code, 404)
+        self.assertEqual(self.post("改訂一覧", {"文書ID": latest["文書ID"]}).json()["data"]["items"][0]["文書ID"],
+                         first["文書ID"])
+        self.assertIn("_INV-01_0_改訂_", self.original(latest).name)
+
+    def test_windows_safe_metadata_and_japan_timestamp(self):
+        partner = "../A:営業/本部 " + "長" * 80
+        with patch.object(filing, "時計", return_value="2026-12-10T23:00:00.123456+00:00"):
+            original = self.register(取引先=partner, 金額=None, ファイル名="写真.JPG")
+        stored = self.original(original)
+        self.assertEqual(stored.parent.name, "領収書")
+        self.assertIn("_番号なし_金額なし_", stored.name)
+        self.assertNotIn(":", stored.name)
+        self.assertIn("_作成_20261211_080000_123456_", stored.name)
+        self.assertEqual(stored.suffix, ".jpg")
+        self.assertEqual(self.post("取得", {"文書ID": original["文書ID"]}).json()["data"]["取引先"], partner)
+        with self.assertRaises(OSError):
+            filing.原本パス("領収書/../" + stored.name)
 
     def test_file_write_failure_does_not_publish_row(self):
         with patch.object(filing, "原本を保存", side_effect=PermissionError):
@@ -152,7 +211,8 @@ class FilingTests(unittest.TestCase):
         key = category["文書分類ID"]
         self.assertEqual(master("登録", {"文書分類名": "見積書"}).status_code, 409)
         row = self.register(文書分類ID=key)
-        self.assertTrue((self.root / key / f"{row['文書ID']}.pdf").is_file())
+        self.assertTrue(self.original(row).is_file())
+        self.assertNotEqual(self.original(row).parent.parent.name, key)
         changed = master("変更", {"文書分類ID": key, "文書分類名": "見積書保管", "有効": False})
         self.assertEqual(changed.status_code, 200, changed.text)
         self.assertEqual(self.post("登録", {**self.body, "文書分類ID": key}).status_code, 422)
@@ -161,7 +221,7 @@ class FilingTests(unittest.TestCase):
         self.assertEqual(self.post("ファイル", {"文書ID": row["文書ID"]}).content, self.content)
         self.assertEqual(master("変更", {"文書分類ID":"売上伝票","文書分類名":"売上伝票","有効":False}).status_code, 409)
 
-    def test_existing_database_upgrade_preserves_original_confirmation_and_pending_issue(self):
+    def test_reinitialization_preserves_original_confirmation_and_pending_issue(self):
         doc = self.register()
         key = {"文書ID": doc["文書ID"]}
         edited = self.post("変更", {**self.meta, **key, "有効": True, "文書分類ID":"開発資料"})
@@ -171,18 +231,13 @@ class FilingTests(unittest.TestCase):
             db.add(core_filing.jobs.F発行(ID="a"*32, 利用者ID="owner", 文書ID="b"*32, タイトル="売上",
                    伝票ID="TEST", 文書日付="2026-12-10", 取引先="", 金額=0, HTML="sample", 依頼署名="c"*64))
             db.commit()
-        # 旧版の表・列の形を作り、アップグレードを2回実行する。
-        with self.engine.begin() as db:
-            db.exec_driver_sql('ALTER TABLE "F文書内容" RENAME COLUMN "文書分類ID" TO "分類"')
-            db.exec_driver_sql('ALTER TABLE "F文書内容" RENAME TO "F文書"')
-            db.exec_driver_sql('DROP TABLE "F文書分類"')
         for _ in range(2):
             initialize_filing(self.engine)
         item = self.post("取得", key).json()["data"]
         self.assertEqual(item["文書分類ID"], "開発資料")
         self.assertEqual(item["印刷確認日時"], stamp)
         self.assertEqual(self.post("ファイル", key).content, self.content)
-        self.assertTrue((self.root / "領収書" / f"{doc['文書ID']}.pdf").is_file())
+        self.assertTrue(self.original(doc).is_file())
         with Session(self.engine) as db:
             self.assertEqual(db.get(core_filing.jobs.F発行, "a"*32).状態, "待機")
             self.assertEqual(db.connection().exec_driver_sql('PRAGMA foreign_key_list("F文書印刷確認")').first()[2], "F文書内容")

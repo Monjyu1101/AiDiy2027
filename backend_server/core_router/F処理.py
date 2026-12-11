@@ -9,10 +9,10 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import Field
-from sqlalchemy import func, select, text, update
+from sqlalchemy import func, or_, select, text, update
 
 import deps
-from core_filing import devices, jobs
+from core_filing import devices, jobs, listing
 from core_filing.sales import 伝票HTML
 from core_models.F文書内容 import F文書内容, F文書分類
 from core_router.F文書内容 import DB, 入力, 所有ID, 文書キー, 文書ID型, 所有文書, 原本パス, 印刷確認一覧
@@ -32,6 +32,11 @@ workers = {"F発行": jobs.issue_worker, "F印刷": jobs.print_worker}
 
 
 class 一覧条件(入力):
+    列フィルタ: listing.ColumnFilters = Field(default_factory=dict)
+    件数制限: bool = True
+    無効も表示: bool = False
+    状態: Literal["", "待機", "処理中", "発行済み", "スプーラー受付済み", "要確認", "失敗"] = ""
+    キーワード: str = Field(default="", max_length=160)
     ページ: int = Field(default=1, ge=1, le=100_000)
 
 
@@ -95,7 +100,7 @@ def 売上登録(req: 売上入力, db: DB, user: 所有ID, apps=Depends(deps.ge
     if row is None:
         row = model(ID=uuid.uuid4().hex, 利用者ID=user, 文書ID=uuid.uuid4().hex,
                     タイトル=f"売上伝票 {req.売上伝票ID}", 文書日付=date.fromisoformat(data["売上日"]).isoformat(),
-                    伝票ID=req.売上伝票ID, 取引先=name, 金額=int(data["合計金額"]), HTML=html, 依頼署名=digest)
+                    伝票ID=req.売上伝票ID, 取引先=name, 金額=int(tax["伝票税込金額"]), HTML=html, 依頼署名=digest)
         db.add(row)
     db.commit()
     return ok(visible(row))
@@ -184,12 +189,13 @@ def 印刷登録(req: 印刷入力, db: DB, user: 所有ID):
 def キュー更新情報(db, model, owner):
     count, changed = db.execute(select(func.count(), func.max(model.更新日時))
                                 .where(model.利用者ID == owner)).one()
+    doc_changed = db.scalar(select(func.max(F文書内容.更新日時)).where(F文書内容.利用者ID == owner))
+    changed = max(changed or "", doc_changed or "") or None
     if model is jobs.F印刷:
-        doc_changed = db.scalar(select(func.max(F文書内容.更新日時)).where(F文書内容.利用者ID == owner))
         category_changed = db.scalar(select(func.max(F文書分類.更新日時))
                                      .join(F文書内容, F文書内容.文書分類ID == F文書分類.文書分類ID)
                                      .where(F文書内容.利用者ID == owner))
-        changed = max(changed or "", doc_changed or "", category_changed or "") or None
+        changed = max(changed or "", category_changed or "") or None
     return {"件数": count, "最終更新日時": changed}
 
 
@@ -206,18 +212,39 @@ def 一覧(queue_kind: 種類, req: 一覧条件, db: DB, user: 所有ID):
     worker = workers[queue_kind]
     model = worker.model
     db.execute(text("BEGIN"))
-    cond = model.利用者ID == user
+    # 依頼の状態と原本の有効・無効は別。未発行（原本未作成）も表示対象。
+    linked = (F文書内容.文書ID == model.文書ID) & (F文書内容.利用者ID == user)
+    cond = [model.利用者ID == user]
+    if not req.無効も表示:
+        cond.append(or_(F文書内容.文書ID.is_(None), F文書内容.有効.is_(True)))
+    if req.状態:
+        cond.append(model.状態 == req.状態)
+    keyword = req.キーワード.strip()
+    if keyword:
+        fields = (model.タイトル, model.伝票ID, model.取引先) if model is jobs.F発行 else (model.タイトル, model.プリンター)
+        cond.append(or_(*(field.icontains(keyword, autoescape=True) for field in fields)))
     info = キュー更新情報(db, model, user)
-    total = info["件数"]
-    rows = db.scalars(select(model).where(cond).order_by(model.受付日時.desc(), model.ID.desc())
-                      .offset((req.ページ - 1) * 30).limit(30))
-    items = [visible(row) for row in rows]
+    count_query = select(func.count()).select_from(model).outerjoin(F文書内容, linked)
+    base_total = db.scalar(count_query.where(*cond)) or 0
+    fields = {"受付日時": (model.受付日時,), "タイトル": (model.タイトル,), "状態": (model.状態,),
+              "送信情報": (model.プリンター, model.部数) if model is jobs.F印刷 else (model.取引先,),
+              "処理結果": (model.エラー, model.OSジョブID) if model is jobs.F印刷 else (model.エラー,)}
+    for key, columns in fields.items():
+        if value := req.列フィルタ.get(key):
+            if key == "受付日時":
+                value = value.replace("/", "-")
+            cond.append(or_(*(listing.部分一致(column, value) for column in columns)))
+    total = db.scalar(count_query.where(*cond)) if any(req.列フィルタ.values()) else base_total
+    shown, page, offset, size = listing.ページ範囲(total, req.ページ, req.件数制限)
+    rows = db.execute(select(model, F文書内容.有効).outerjoin(F文書内容, linked).where(*cond)
+                      .order_by(model.受付日時.desc(), model.ID.desc()).offset(offset).limit(size))
+    items = [{**visible(row), "無効": active is False} for row, active in rows]
     if model is jobs.F印刷:
         stamps = 印刷確認一覧(db, [item["文書ID"] for item in items])
         for item in items:
             item["印刷確認日時"] = stamps.get(item["文書ID"])
     db.rollback()
-    return ok({"items": items, "total": total, "更新情報": info, **worker.snapshot()})
+    return ok({"items": items, "total": shown, "total_all": base_total, "ページ": page, "limit": listing.ページ件数, "更新情報": info, **worker.snapshot()})
 
 
 @router.post("/{queue_kind}/スレッド", response_model=ResponseBase)
