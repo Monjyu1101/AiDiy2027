@@ -219,9 +219,10 @@ const desktopLaunchItems=computed(()=>[
   {key:'browser',text:launchText('browser','Browser'),title:browserAvailable.value?'ブラウザを別ウィンドウで開く':'利用開始後に起動できます',disabled:!!launching.value||!browserAvailable.value,run:()=>openWindow('browser')},
   ...(state.value.mode==='online'?[{key:'navigation',class:'navigation-launch',text:launchText('navigation','Navi'),disabled:!!launching.value,run:openNavigation}]:[]),
   {key:'code',text:launchText('code','Code'),title:'コード支援を別ウィンドウで開く',disabled:!!launching.value,run:()=>openWindow('code')},
-  ...(state.value.mode==='online'&&!liveOpen.value&&!['live','avatar'].includes(launching.value)?[{key:'live',text:launchText('live','Live'),title:'音声会話を別ウィンドウで開く',disabled:!!launching.value,run:()=>openWindow('live')},{key:'avatar',text:launchText('avatar','Avatar'),title:'アバター音声会話を別ウィンドウで開く',disabled:!!launching.value,run:()=>openWindow('avatar')}]:[]),
+  ...(state.value.mode==='online'&&!liveOpen.value&&!['live','avatar'].includes(launching.value)?[{key:'live',text:launchText('live','Live'),title:'音声会話を別ウィンドウで開く',disabled:!!launching.value,run:()=>openWindow('live')}]:[]),
   ...(state.value.mode==='online'?[hubItem()]:[]),
   ...(state.value.mode==='online'?['task','team'].filter(type=>!runningApps.value.includes(type)).map(type=>({key:type,text:launchText(type,type.toUpperCase()),title:'現在のプロジェクトに固定して '+type.toUpperCase()+' を開く',disabled:!!launching.value,run:()=>openWindow(type)})):[]),
+  ...(state.value.mode==='online'&&!liveOpen.value&&!['live','avatar'].includes(launching.value)?[{key:'avatar',text:launchText('avatar','Avatar'),title:'アバター音声会話を別ウィンドウで開く',disabled:!!launching.value,run:()=>openWindow('avatar')}]:[]),
   gitItem(),
   ...(!runningApps.value.includes('cpu')?[{key:'cpu',text:launchText('cpu','CPU'),title:'CPU / GPU / RAMの使用率を開く',disabled:!!launching.value,run:openCpu}]:[]),
   ...(layoutAvailable.value&&layoutState.value.count>=3?[layoutItem('save')]:[]),
@@ -360,9 +361,9 @@ onBeforeUnmount(()=>{window.removeEventListener('message',gitFrameMessage);stopW
           <button v-if="state.mode==='online'" class="navigation-launch" :disabled="!!launching||allBusy" @click="openNavigation">{{ launching==='navigation'?'起動中…':'Navi' }}</button>
           <button :disabled="!!launching||allBusy" title="この画面の右上にコード支援を開く" @click="openWindow('code',toolbar.displayId)">{{ launching==='code'?'起動中…':'Code' }}</button>
           <button v-if="state.mode==='online'&&!liveOpen&&!['live','avatar'].includes(launching)" :disabled="!!launching||allBusy" title="この画面の左上に音声会話を開く" @click="openWindow('live',toolbar.displayId)">{{ launching==='live'?'起動中…':'Live' }}</button>
-          <button v-if="state.mode==='online'&&!liveOpen&&!['live','avatar'].includes(launching)" :disabled="!!launching||allBusy" title="アバター音声会話を別ウィンドウで開く" @click="openWindow('avatar',toolbar.displayId)">{{ launching==='avatar'?'起動中…':'Avatar' }}</button>
           <button v-if="state.mode==='online'" :disabled="!!launching||allBusy||layoutBusy" :title="hubItem().title" @click="openProjectHub">{{ hubItem().text }}</button>
           <button v-for="type in ['task','team'].filter(type=>!runningApps.includes(type))" :key="type" v-show="state.mode==='online'" :disabled="!!launching||allBusy" @click="openWindow(type,toolbar.displayId)">{{ launching===type?'起動中…':type.toUpperCase() }}</button>
+          <button v-if="state.mode==='online'&&!liveOpen&&!['live','avatar'].includes(launching)" :disabled="!!launching||allBusy" title="アバター音声会話を別ウィンドウで開く" @click="openWindow('avatar',toolbar.displayId)">{{ launching==='avatar'?'起動中…':'Avatar' }}</button>
           <button :disabled="!!launching||allBusy||!gitAvailable" :title="gitTitle" @click="openGit(toolbar.displayId)">{{ launchText('git','Git') }}</button>
           <button v-if="!runningApps.includes('cpu')" :disabled="!!launching||allBusy" @click="openWindow('cpu',toolbar.displayId)">CPU</button>
         </div>

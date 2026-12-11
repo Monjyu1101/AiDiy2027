@@ -67,7 +67,7 @@ class SetupMessageTests(unittest.TestCase):
             "backend_local": ("Local", "Python / uv / FastAPI / PyTorch / Transformers / Gemma"),
             "backend_tools": ("Tools", "Python / uv / FastAPI / MCP"),
             "backend_server": ("Core / Apps", "Python / uv / FastAPI / SQLAlchemy / SQLite"),
-            "backend_taskteam": ("Task / Team", "Python / uv / FastAPI / SQLite"),
+            "backend_taskteam": ("TASK / TEAM", "Python / uv / FastAPI / SQLite"),
             "frontend_web": ("Web", "Node.js / Vue 3 / Vite / TypeScript"),
             "frontend_avatar": ("Avatar", "Node.js / Vue 3 / Vite / TypeScript / Electron"),
             "command_hermes": ("Hermes", "Python / uv / Hermes CLI"),

@@ -107,10 +107,10 @@ class RootIntegrationTests(unittest.TestCase):
         self.assertEqual(targets,[
             '0. 共通','1. Diag','2. Local',
             '3. Tools','4. Core / Apps',
-            '5. Task / Team','6. Web',
+            '5. TASK / TEAM','6. Web',
             '7. Avatar','8. Hermes',
-            '9. Pi','10. Codex (aidiy_codex コンパイル)',
-            '11. AIDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU','12. Channels (Discord / Slack)',
+            '9. Pi','10. Gemini','11. Codex (aidiy_codex コンパイル)',
+            '12. AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / Git / CPU','13. Channels (Discord / Slack)',
         ])
     def test_cleanup_auto_includes_diag_first(self):
         module=self.root_module('_cleanup');calls=[];original=module.ask_yes_no

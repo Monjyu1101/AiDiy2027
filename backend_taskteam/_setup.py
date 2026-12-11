@@ -8,7 +8,7 @@
 # https://github.com/monjyu1101/AiDiy2027
 # -------------------------------------------------------------------------
 
-"""Task / Team セットアップスクリプト。"""
+"""TASK / TEAM セットアップスクリプト。"""
 
 from __future__ import annotations
 
@@ -128,7 +128,7 @@ def check_uv_installed() -> bool:
 
 def setup(choices: dict | None = None) -> bool:
     del choices
-    label = "Task / Team"
+    label = "TASK / TEAM"
     print_header(f"{label} セットアップ")
     print_info(f"作業ディレクトリ: {BACKEND_TASKTEAM_DIR}")
     print_info("対象: Python / uv / FastAPI / SQLite")
@@ -166,17 +166,17 @@ def setup(choices: dict | None = None) -> bool:
 
 def main() -> None:
     global AUTO_MODE
-    print_header("Task / Team セットアップ")
-    run_setup, AUTO_MODE = ask_start_mode("Task / Team のセットアップを実行しますか?", default="n")
+    print_header("TASK / TEAM セットアップ")
+    run_setup, AUTO_MODE = ask_start_mode("TASK / TEAM のセットアップを実行しますか?", default="n")
     if not run_setup:
         print_warning("セットアップをキャンセルしました。")
         return
     if AUTO_MODE:
         print_info("AUTOモードで実行します。")
     if not setup():
-        print_error("Task / Team のセットアップに失敗しました。")
+        print_error("TASK / TEAM のセットアップに失敗しました。")
         sys.exit(1)
-    print_success("Task / Team のセットアップが完了しました。")
+    print_success("TASK / TEAM のセットアップが完了しました。")
 
 
 if __name__ == "__main__":

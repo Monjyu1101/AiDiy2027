@@ -2,7 +2,7 @@
 
 **AIDE = Agent Integrated Development Equipment**。AIエージェントを統合して開発を進めるための道具です。起動コマンドは `aidiy_aide`、ソースは `frontend_aide/` です。
 
-AIDE / HUB / Term / Browser / Navi / Code / Live / Task / Team / CPU は共通 Vue 3 画面を使います。Git パネルを含めて11種類を単独起動できます。VS Code 拡張は Code / Live の2種類です。
+AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / CPU は共通 Vue 3 画面を使います。Git パネルを含めて11種類を単独起動できます。VS Code 拡張は Code / Live の2種類です。
 
 
 ## 導入・起動の要件
@@ -315,7 +315,7 @@ Canvas描画は `src/components/開発スペース/宇宙描画.js`、通信は 
 - 同じ Electron 確認で、タイトルバーの最大化／元のサイズへの復元も実ウィンドウで検証します。
 - 音声・バックエンドの回帰確認: `frontend_aide/host` の `npm test` / `npm run live:test`、`frontend_aide/viewer` の `npm test`。
 
-全体の setup・cleanup は AIDE / HUB / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU をまとめて扱います。全体startはDiagを使わない場合、AIDE / Term / Code / LiveやTask / Team / CPU（既定OFF）を個別に選択できます。Navi / Browser / Git は独立コマンドや Diag から起動します。セットアップで稼働中の画面を停止しません。cleanupはAIDE → Term → Browser → Navi → Code → Live → Task → Team → Git → CPU → 共通UIの順に解除し、停止・解除に失敗した場合は共通のnode_modulesとdistを残します。
+全体の setup・cleanup は AIDE 群をまとめて扱います。セットアップの表示順は AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / Git / CPU です。全体startはDiagを使わない場合、AIDE / Term / Code / LiveやTask / Team / CPU（既定OFF）を個別に選択できます。Navi / Browser / Git は独立コマンドや Diag から起動します。セットアップで稼働中の画面を停止しません。cleanupはAIDE → Term → Browser → Navi → Code → Live → Task → Team → Git → CPU → 共通UIの順に解除し、停止・解除に失敗した場合は共通のnode_modulesとdistを残します。
 
 ## ウィンドウ配置
 

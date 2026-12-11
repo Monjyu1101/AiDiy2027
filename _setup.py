@@ -27,7 +27,7 @@ AI CLI ツール導入）のみこのスクリプトが直接担当し、フォ�
 - command_pi/_setup.py       コマンド(pi)（Hermes の後に導入）
 - command_gemini/_setup.py   コマンド(gemini)（Pi の後に導入）
 - command_codex/_compile.py  コマンド(aidiy_codex)（Gemini の後。既定は実行しない。独立プロセスでコンパイル）
-- frontend_aide/_setup.py     AIDE群(AIDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU)
+- frontend_aide/_setup.py     AIDE群(AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / Git / CPU)
 - frontend_channels/discord/_setup.py / slack/_setup.py Channels (Discord / Slack、まとめて選択)
 
 Usage:
@@ -784,7 +784,7 @@ def collect_setup_choices(auto: bool = False) -> dict | None:
         choices["pg_restore"]      = ask_yes_no("PostgreSQL: 初期データベースを復元しますか？", default="n")
         choices["pg_migrate"]      = ask_yes_no("PostgreSQL: alembic upgrade head を実行しますか？", default="y")
 
-    choices["taskteam"] = ask_yes_no("Task / Team のセットアップを実行しますか？", default="y")
+    choices["taskteam"] = ask_yes_no("TASK / TEAM のセットアップを実行しますか？", default="y")
 
     choices["web"] = ask_yes_no("Web のセットアップを実行しますか？", default="y")
     choices["avatar"] = ask_yes_no("Avatar のセットアップを実行しますか？", default="y")
@@ -793,7 +793,7 @@ def collect_setup_choices(auto: bool = False) -> dict | None:
     choices["gemini"] = ask_yes_no("Gemini のセットアップを実行しますか？", default="y")
     # aidiy_codex は Rust / llvm-mingw が前提で、初回は1時間以上かかるため既定では実行しない。
     choices["codex"] = ask_yes_no("aidiy_codex のコンパイルを実行しますか？（不足する Rust / Windows LLVM も公式配布元から導入。独立プロセスで実行）", default="n")
-    choices["aide"] = ask_yes_no("AIDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU のセットアップを実行しますか？", default="y")
+    choices["aide"] = ask_yes_no("AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / Git / CPU のセットアップを実行しますか？", default="y")
     choices["channels"] = ask_yes_no("Channels (Discord / Slack) のセットアップを実行しますか？", default="y")
 
     choices["continue_on_error"] = ask_yes_no("エラーが発生しても続行しますか？", default="y")
@@ -856,7 +856,7 @@ def check_refresh_node_runtime(version: str) -> bool:
 def setup_node_refresh() -> list[str]:
     """依存同期・既存ビルド・ランチャー再配置のみ。初期設定や診断は実行しない。"""
     print_header("Node.js系の再ビルド")
-    print_info("対象: Diag / Web / Avatar / Pi / Gemini / AIDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU / Channels (Discord / Slack)")
+    print_info("対象: Diag / Web / Avatar / Pi / Gemini / AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / Git / CPU / Channels (Discord / Slack)")
     print_info("依存同期 / 再ビルド / 起動コマンド登録")
     print_info("Python環境・モデル・共通設定・グローバルCLIは変更しません。")
     node_version = get_node_version()
@@ -913,8 +913,9 @@ def setup_node_refresh() -> list[str]:
         ("Browser: aidiy_browser", lambda: _load_folder_module("frontend_aide/aidiy_browser").setup()),
         ("Navi: aidiy_navi", lambda: _load_folder_module("frontend_aide/aidiy_navi").setup()),
         ("Code / Live: ランチャー", lambda: _load_folder_module("frontend_aide/host").install_standalone_launcher()),
-        ("Task: aidiy_task", lambda: _load_folder_module("frontend_aide/aidiy_task").setup()),
-        ("Team: aidiy_team", lambda: _load_folder_module("frontend_aide/aidiy_team").setup()),
+        ("HUB: aidiy_hub", lambda: _load_folder_module("frontend_aide/aidiy_hub").setup()),
+        ("TASK: aidiy_task", lambda: _load_folder_module("frontend_aide/aidiy_task").setup()),
+        ("TEAM: aidiy_team", lambda: _load_folder_module("frontend_aide/aidiy_team").setup()),
         ("Git: aidiy_git", lambda: _load_folder_module("frontend_aide/aidiy_git").setup()),
         ("CPU: aidiy_cpu", lambda: _load_folder_module("frontend_aide/aidiy_cpu").setup()),
         ("Discord: 依存", lambda: dependencies("frontend_channels/discord", electron=True)),
@@ -952,8 +953,9 @@ def setup_launchers_only() -> list[str]:
         ('Browser', lambda: _load_folder_module('frontend_aide/aidiy_browser').setup()),
         ('Navi', lambda: _load_folder_module('frontend_aide/aidiy_navi').setup()),
         ('Code / Live', lambda: _load_folder_module('frontend_aide/host').install_standalone_launcher()),
-        ('Task', lambda: _load_folder_module('frontend_aide/aidiy_task').setup()),
-        ('Team', lambda: _load_folder_module('frontend_aide/aidiy_team').setup()),
+        ('HUB', lambda: _load_folder_module('frontend_aide/aidiy_hub').setup()),
+        ('TASK', lambda: _load_folder_module('frontend_aide/aidiy_task').setup()),
+        ('TEAM', lambda: _load_folder_module('frontend_aide/aidiy_team').setup()),
         ('Git', lambda: _load_folder_module('frontend_aide/aidiy_git').setup()),
         ('CPU', lambda: _load_folder_module('frontend_aide/aidiy_cpu').setup()),
         ('Discord', lambda: _load_folder_module('frontend_channels/discord').install_launcher(BASE_DIR / 'frontend_channels/discord')),
@@ -1017,8 +1019,10 @@ def print_app_launch_commands():
         ('Navi', 'aidiy_navi'),
         ('Code', 'aidiy_code'),
         ('Live', 'aidiy_live'),
-        ('Task', 'aidiy_task'),
-        ('Team', 'aidiy_team'),
+        ('HUB', 'aidiy_hub'),
+        ('TASK', 'aidiy_task'),
+        ('TEAM', 'aidiy_team'),
+        ('Git', 'aidiy_git'),
         ('CPU', 'aidiy_cpu'),
         ('Discord', 'aidiy_discord'),
         ('Slack', 'aidiy_slack'),
@@ -1042,14 +1046,14 @@ def main():
     print_info("  2. Local")
     print_info("  3. Tools")
     print_info("  4. Core / Apps")
-    print_info("  5. Task / Team")
+    print_info("  5. TASK / TEAM")
     print_info("  6. Web")
     print_info("  7. Avatar")
     print_info("  8. Hermes")
     print_info("  9. Pi")
     print_info(" 10. Gemini")
     print_info(" 11. Codex (aidiy_codex コンパイル)")
-    print_info(" 12. AIDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU")
+    print_info(" 12. AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / Git / CPU")
     print_info(" 13. Channels (Discord / Slack)")
     print()
 
@@ -1179,12 +1183,12 @@ def main():
     if choices["taskteam"]:
         taskteam_mod = _load_folder_module("backend_taskteam")
         if not taskteam_mod.setup(choices):
-            error_locations.append("Task / Team")
+            error_locations.append("TASK / TEAM")
             if not continue_on_error:
                 print_setup_summary(error_locations)
                 sys.exit(1)
     else:
-        print_warning("Task / Team のセットアップをスキップしました。")
+        print_warning("TASK / TEAM のセットアップをスキップしました。")
 
     print()
     if choices["web"]:
@@ -1272,12 +1276,12 @@ def main():
     print()
     if choices.get("aide"):
         if not _load_folder_module("frontend_aide").setup(choices):
-            error_locations.append("AIDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU")
+            error_locations.append("AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / Git / CPU")
             if not continue_on_error:
                 print_setup_summary(error_locations)
                 sys.exit(1)
     else:
-        print_warning("AIDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU のセットアップをスキップしました。")
+        print_warning("AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / Git / CPU のセットアップをスキップしました。")
 
     print()
     channel_errors = setup_channels(choices)
@@ -1306,7 +1310,7 @@ def main():
     print_info(f"    MCP起動    : cd backend_tools && uv run uvicorn tools_main:app --reload --host 127.0.0.1 --port {PORT_TOOLS} --ws-max-size 20971520")
     print_info(f"    Core起動   : cd backend_server && uv run uvicorn core_main:app --reload --host 0.0.0.0 --port {PORT_CORE} --ws-max-size 20971520")
     print_info(f"    Apps起動   : cd backend_server && uv run uvicorn apps_main:app --reload --host 0.0.0.0 --port {PORT_APPS} --ws-max-size 20971520")
-    print_info("    Task / Team起動:")
+    print_info("    TASK / TEAM起動:")
     print_info(f"                 cd backend_taskteam && uv run uvicorn taskteam_main:app --reload --host 0.0.0.0 --port {PORT_TASKTEAM} --ws-max-size 20971520")
     print_info("    Web開発    : cd frontend_web && npm run dev")
     print_app_launch_commands()

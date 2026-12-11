@@ -2,7 +2,7 @@
 
 製品名は **AiDiy AIDE（Agent Integrated Development Equipment）**、起動コマンドは `aidiy_aide`。アプリ識別子は `aide`、プロジェクト内の専用保存先は `_AIDIY/aidiy_aide/` を使用する。
 
-AIDE / HUB / Term / Browser / Navi / Code / Live / Task / Team / CPU は AiDiy の正式なサブシステムであり、本フォルダが10種類のVue 3画面を所有し、別途ローカル専用のGitパネル（aidiy_git）を持つ。VS Code拡張はCode / Liveだけ、単独起動はGitを含め11種類。Task / Team はAvatarから移設した独立版で、専用bundleと独立した認証・ウィンドウを使う。Web／Avatar内の旧Task／Team画面・入口は撤去済み。
+AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / CPU は AiDiy の正式なサブシステムであり、本フォルダが10種類のVue 3画面を所有し、別途ローカル専用のGitパネル（aidiy_git）を持つ。VS Code拡張はCode / Liveだけ、単独起動はGitを含め11種類。Task / Team はAvatarから移設した独立版で、専用bundleと独立した認証・ウィンドウを使う。Web／Avatar内の旧Task／Team画面・入口は撤去済み。
 
 全体のコンセプトは **開発スペース（宇宙をテーマにした AIDE 開発環境）**。プロジェクトを宇宙（フォルダ＝銀河、ファイル＝星・惑星）として見せ、人はソースをほぼ触らずに「眺める・辿る・読む・頼む」で開発する。本文の編集は Code / Live を通じて AI に任せ、ビューアは読み取り専用を保つ。エクスプローラーでは明示操作によるコピー・名前変更・新規作成・確認付きのゴミ箱移動を提供する。Code / Live は単独起動・VS Code 拡張を維持したまま、開発スペースの部品としても動作させる（3つの使い方を壊さない）。説明文では見た目を宇宙、画面の文字は「フォルダ」「ファイル」など一般名で書く。
 
@@ -18,7 +18,7 @@ AIDE / HUB / Term / Browser / Navi / Code / Live / Task / Team / CPU は AiDiy �
 - 実装変更は画面を撮影して確認する。手順はREADMEと `_AIDIY/knowledge/` に記載する。
 
 - Termは `ターミナルパネル.vue`（xterm.js）と `aidiy_term/term.mjs`（WebSocket）を使い、`aidiy_term/term-process.mjs` / `aidiy_term/term-worker.mjs` が端末ごとのPTYとプロセス終了を管理する。端末は通常のシェル権限を持ち、ファイルビューアだけが読み取り専用。TermにはVS Code拡張を作らない。
-- setup / cleanup の表示順は AIDE → HUB → Term → Browser → Navi → Code → Live → Task → Team → Git → CPU。全体startの自動起動対象は従来どおりで、HUB / Navi / Browser / Git は独立コマンドや Diag から手動起動し、Task / Team / CPU は全体 start の個別選択（既定OFF）でも起動できる。共有依存物は各アプリの停止・解除後に片付ける。
+- setup の表示順は AIDE → Term → Browser → Navi → Code → Live → HUB → TASK → TEAM → Git → CPU。通常・縮小メニューとVR起動欄では Live の後に HUB / TASK / TEAM を続けて表示する。全体startの自動起動対象は従来どおりで、HUB / Navi / Browser / Git は独立コマンドや Diag から手動起動し、Task / Team / CPU は全体 start の個別選択（既定OFF）でも起動できる。共有依存物は各アプリの停止・解除後に片付ける。
 
 - Navi は独立した開発案内画面。目標・作業項目・推定達成率・次のプロンプトの作成と再評価は読み取り専用。HUB参加中は自動航行を使わず、診断後の「Code実行」で連携先へ明示的に委任する。HUBに参加していない場合は、自動航行を明示的にオンにすると右側に埋め込んだ専用Codeへ提案を送り、成功後に再評価する。Codeはファイル変更を伴う通常実行で、総合評価100%・3回連続の改善なし・失敗・対象変更などで停止する。停止要求は変更済みファイルの取り消しではない。単独起動は `aidiy_navi`、AIDEでは「＋ Navi」から複数窓を開く。
 
@@ -32,7 +32,7 @@ AiDiy AIDE の中心となる画面は `frontend_aide/src/components/開発ス�
 - フォルダを銀河、ファイルを星・惑星として1階層ずつ表示する。
 - 左上のバーガーボタンで左側のエクスプローラーを開閉し、右側でコード・画像・フォルダ内容を表示する。
 - ビューアは読み取り専用。起点日時以降の更新を明滅・金色表示で可視化する。
-- Node.js、Vue 3、Canvas 描画、Monaco Editor で構成する。AIDE / HUB / Term / Browser / Navi / Code / Live / Task / Team / CPU の画面と依存物は `frontend_aide` で共有する。
+- Node.js、Vue 3、Canvas 描画、Monaco Editor で構成する。AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / CPU の画面と依存物は `frontend_aide` で共有する。
 - 全体のセットアップ・起動・クリーンアップに組み込み済み。単独起動コマンドは `aidiy_aide`、ポートは固定せず自動割り当て。
 
 ファイルAPI・Office表示は [viewer/AGENTS.md](./viewer/AGENTS.md) を参照してください。
@@ -43,6 +43,6 @@ Navi は `frontend_aide` が所有する開発案内画面です。`aidiy_navi` 
 
 ## Vue共通画面と配置規則
 
-現行のAIDE / HUB / Term / Browser / Navi / Code / Live / Task / Team / CPUの画面は `frontend_aide` のVue部品を使用します。VS Code拡張はCode / Liveのみ、単独実行はGitを含め11種類です。エクスプローラーは `frontend_aide/src/components/ファイル閲覧/ファイル一覧.vue` に集約し、選択と検索マークを宇宙表示へ通知します。既存の `frontend_aide/host` は拡張ホスト・Code の Hermes / Pi 実行・Live音声基盤、`frontend_aide/viewer` はファイルAPI・Office表示資産を提供します。旧起動入口からもVue版へ進みます。詳細は `_AIDIY/knowledge/frontend_aide,Vue共通画面変更手順.md` を参照してください。
+現行のAIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / CPUの画面は `frontend_aide` のVue部品を使用します。VS Code拡張はCode / Liveのみ、単独実行はGitを含め11種類です。エクスプローラーは `frontend_aide/src/components/ファイル閲覧/ファイル一覧.vue` に集約し、選択と検索マークを宇宙表示へ通知します。既存の `frontend_aide/host` は拡張ホスト・Code の Hermes / Pi 実行・Live音声基盤、`frontend_aide/viewer` はファイルAPI・Office表示資産を提供します。旧起動入口からもVue版へ進みます。詳細は `_AIDIY/knowledge/frontend_aide,Vue共通画面変更手順.md` を参照してください。
 
 Diag / Navi / Code / Live / Term / AIDE / Discord / Slack の独自実装は、日本語の機能名で配置し、共通処理は所有元から再利用します。`src`・`checks`・`scripts`・`dist` などの規約名、公開起動入口、配布URL、IPC/API・保存キーは互換性のため維持します。画面の所有元は Diag が `frontend_diag/diag/ui`、Memo が `frontend_diag/memo/ui/src`、Navi / Code / Live / Term / AIDE / Task / Team / Browser / CPU が `frontend_aide/src`、Discord が `frontend_channels/discord/panel`、Slack が `frontend_channels/slack/panel` です。

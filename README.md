@@ -127,7 +127,7 @@ python _setup.py
 9. `command_hermes` の `.venv` 作成 / `uv sync --upgrade` / `aidiy_hermes` 登録試行
 10. `command_pi` の `npm ci --ignore-scripts`、モデルデータ準備、`aidiy_pi` ランチャー登録（ソースから起動）
 11. `command_codex` の `aidiy_codex` コンパイル（既定 No。Rust・llvm-mingw が前提で、独立プロセスで実行し完了を待たない。release は 1 時間以上）
-12. `frontend_aide` の共通 Vue 依存、AIDE / HUB / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU のセットアップ、ランチャー登録、VS Code CLI がある場合の Code / Live 拡張配置
+12. `frontend_aide` の共通 Vue 依存、AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / Git / CPU のセットアップ、ランチャー登録、VS Code CLI がある場合の Code / Live 拡張配置
 13. Channels (Discord / Slack) を一括選択し、`frontend_channels/discord` と `frontend_channels/slack` の依存・パネル・ランチャーを準備
 
 通常セットアップでは、Git 未管理の配置先に `.git_local` を準備します。変更履歴の用途と扱いは [ローカル Git 管理](./_AIDIY/knowledge/共通,ローカルGit管理.md) を参照してください。
@@ -161,7 +161,7 @@ Diag を No にした場合は、以下を個別に選びます。
 
 - バックエンド local（既定 No）、tools、core / apps、task / team
 - Web（既定 Yes）、Avatar（既定 No）
-- AIDE / HUB / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU の各単独画面（既定 No、ポート自動割り当て）
+- AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / Git / CPU の各単独画面（既定 No、ポート自動割り当て）
 - Discord / Slack（既定 No）
 
 Diag の選択にかかわらず、この配置先の既存プロセスを照合して停止対象を整理します。Diag を使う場合はその後に画面を開き、使わない場合は選択したサービスを順に起動します。Code / AIDE / Discord / Slack は通常の全体停止対象から除外されます。既定値は `scripts/起動対象.json` と `_start.py` の `collect_startup_choices()` を参照してください。
@@ -359,7 +359,7 @@ cleanup のために新しい Python / Node.js や対象仮想環境は要求し
 7. [frontend_web/AGENTS.md](./frontend_web/AGENTS.md)
 8. [frontend_avatar/AGENTS.md](./frontend_avatar/AGENTS.md)
 9. [frontend_diag/AGENTS.md](./frontend_diag/AGENTS.md) — Diag の診断・Vue 画面と Memo の付箋
-10. [frontend_aide/AGENTS.md](./frontend_aide/AGENTS.md) — AIDE / HUB / Term / Browser / Navi / Code / Live / Task / Team / CPU の共通 Vue 画面と Git パネル
+10. [frontend_aide/AGENTS.md](./frontend_aide/AGENTS.md) — AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / CPU の共通 Vue 画面と Git パネル
 11. [frontend_aide/host/AGENTS.md](./frontend_aide/host/AGENTS.md) — Code / Live の拡張ホスト・通信
 12. [frontend_channels/discord/AGENTS.md](./frontend_channels/discord/AGENTS.md) — Discord の接続・Vue パネル
 13. [frontend_channels/slack/AGENTS.md](./frontend_channels/slack/AGENTS.md) — Slack の接続・Vue パネル（Discord の双子）

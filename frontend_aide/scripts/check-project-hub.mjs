@@ -12,7 +12,7 @@ import {parse,compileScript,compileStyle} from '@vue/compiler-sfc';
 import WebSocket from 'ws';
 import assert from 'node:assert/strict';
 const root=fileURLToPath(new URL('..',import.meta.url)),temp=mkdtempSync(join(tmpdir(),'aidiy-hub-ui-'));
-const naviOnly=process.argv.includes('--navi-only');
+const naviOnly=process.argv.includes('--navi-only'),aideMenuOnly=process.argv.includes('--aide-menu-only');
 const output=join(root,'temp/project-hub-check');mkdirSync(output,{recursive:true});
 const source=`import {createApp,h} from 'vue';import Code from './src/components/コード/コードパネル.vue';import Status from './src/components/共通表示/状態バー.vue';import App from './src/App.vue';import Navi from './src/components/開発スペース/Naviパネル.vue';
 const board={ok:true,状態:'稼働',self:'1',enabled:true,窓:[{id:'1',番号:1,有効:true,provider:'claude_cli'},{id:'2',番号:2,有効:true,実行中:true,provider:'codex_cli'}],依頼:[{id:'task',状態:'実行中',元:'1',宛先:'2',本文:'APIと画面を分担して実装してください。',範囲:[{path:'frontend_aide/',mode:'write'}],理由:'開始可能な連携窓へ割当'}],掲示:[]};
@@ -59,7 +59,7 @@ try{
  const evaluate=async expression=>{const r=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});assert.equal(r.result?.exceptionDetails,undefined);return r.result.result.value;};
  await send('Page.enable');
  const capture=async name=>{if(naviOnly)return;const r=await send('Page.captureScreenshot');writeFileSync(join(output,name+'.png'),Buffer.from(r.result.data,'base64'));};
- if(!naviOnly){
+ if(!naviOnly&&!aideMenuOnly){
  await send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/`});
  await until(()=>evaluate("document.querySelectorAll('.hub-controls button').length===3"));
  assert.equal(await evaluate("document.querySelector('.hub-controls button').textContent"),'エージェントハブ');
@@ -90,11 +90,14 @@ try{
  await until(()=>evaluate("document.querySelector('.hub-error')?.title==='通信が切れました'"));
  await evaluate("window.__hubTest.rejectState=false");
  await until(()=>evaluate("!document.querySelector('.hub-error')"));
+ }
+ if(!naviOnly||aideMenuOnly){
  await send('Emulation.setDeviceMetricsOverride',{width:1280,height:780,deviceScaleFactor:1,mobile:false});
  await send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/?aide'});
  await until(()=>evaluate("Array.from(document.querySelectorAll('.ai-launchers button')).some(b=>b.textContent==='HUB')"));
  const order="Array.from(document.querySelectorAll('.ai-launchers button')).map(b=>b.textContent)";
- let labels=await evaluate(order);assert.equal(labels[labels.indexOf('TASK')-1],'HUB');
+ const assertHubOrder=labels=>assert.deepEqual(labels.slice(labels.indexOf('Live'),labels.indexOf('Live')+5),['Live','HUB','TASK','TEAM','Avatar']);
+ assertHubOrder(await evaluate(order));
  assert.equal(await evaluate("document.querySelectorAll('.hub-controls').length"),0,'AIDE接続バーに旧配置の操作を残さない');
  await capture('aide-hub-toolbar');
  const openHub="Array.from(document.querySelectorAll('.ai-launchers button')).find(b=>b.textContent==='HUB').click()";
@@ -104,17 +107,22 @@ try{
  await send('Emulation.setDeviceMetricsOverride',{width:360,height:780,deviceScaleFactor:1,mobile:false});
  await until(()=>evaluate("!!document.querySelector('.ai-launchers.compact')"));
  await evaluate("document.querySelector('.launch-plus').click()");await until(()=>evaluate("!!document.querySelector('.launch-popup')"));
- labels=await evaluate("Array.from(document.querySelectorAll('.launch-popup button')).map(b=>b.textContent)");assert.equal(labels[labels.indexOf('TASK')-1],'HUB');
+ assertHubOrder(await evaluate("Array.from(document.querySelectorAll('.launch-popup button')).map(b=>b.textContent)"));
  await capture('aide-hub-menu-360');await evaluate(openHub);await until(()=>evaluate("window.__hubTest.opened.length>=2"));
  assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true);
  await send('Emulation.setDeviceMetricsOverride',{width:1280,height:780,deviceScaleFactor:1,mobile:false});
  await evaluate("window.__hubTest.allChanged({ok:true,active:true,toolbars:[{displayId:1,left:0,top:0,width:50},{displayId:2,left:50,top:0,width:50}]})");
  await until(()=>evaluate("document.querySelectorAll('.all-launchers').length===2"));
- assert.equal(await evaluate("Array.from(document.querySelectorAll('.all-launchers')).every(n=>{const labels=Array.from(n.children).map(b=>b.textContent);return labels[labels.indexOf('TASK')-1]==='HUB';})"),true);
+ for(const labels of await evaluate("Array.from(document.querySelectorAll('.all-launchers'),n=>Array.from(n.children,b=>b.textContent))"))assertHubOrder(labels);
  await evaluate("document.querySelector('.all-restore-button').focus()");
  await until(()=>evaluate("getComputedStyle(document.querySelector('.all-launchers')).visibility==='visible'"));await capture('aide-hub-all');
  await evaluate("Array.from(document.querySelectorAll('.all-launchers button')).filter(b=>b.textContent==='HUB').forEach(b=>b.click())");
  await until(()=>evaluate("window.__hubTest.opened.length>=3"));
+ }
+ if(aideMenuOnly){
+ console.log('PASS: AIDEの通常・縮小・VRの起動欄で Live → HUB → TASK → TEAM → Avatar を確認。');
+ }else{
+ if(!naviOnly){
  await send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/hub?aide#hub'});
  await until(()=>evaluate("!!document.querySelector('.hub-window .hub-panel')")).catch(async error=>{console.error(await evaluate("JSON.stringify({errors:window.__errors,hash:location.hash,body:document.body.innerText})"));throw error;});
  assert.equal(await evaluate("document.querySelectorAll('.hub-shade,[role=dialog]').length"),0,'独立HUBは余白長押しを妨げるモーダル属性を持たない');
@@ -191,6 +199,7 @@ try{
  assert.equal(await evaluate("document.querySelector('.hub-window .hub-task.tone-complete .hub-result pre')?.textContent"),'通常Codeで実装・確認しました。');
  assert.equal(await evaluate("document.querySelectorAll('.hub-window .hub-task-actions').length"),0,'履歴は参照のみ');
  console.log(naviOnly?'PASS: NaviはHUBの依頼表示なし。HUBの実行中・取消・失敗理由・完了結果を確認。':'PASS: Code/AIDE UI, TASK前のHUB、ALL独立パネル起動、Navi依頼の進行・取消・結果はHUBに表示。');
+ }
 }catch(error){console.error('HUB画面検証:',error);throw error;}finally{
  // Windowsでも専用Chromeの終了を待ち続けない。まずブラウザ自身へ終了を依頼する。
  if(socket?.readyState===WebSocket.OPEN)await Promise.race([send('Browser.close').catch(()=>{}),pause(3000)]);

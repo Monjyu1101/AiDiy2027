@@ -44,7 +44,7 @@ class SetupOutputTests(unittest.TestCase):
                     return True
                 with patch.object(launcher._path_helper, 'launcher_directory', side_effect=lambda name: Path(tmp) / '_AIDIY' / name / 'bin'), patch.object(host, 'launcher_directory', side_effect=lambda name: Path(tmp) / '_AIDIY' / name / 'bin'), patch.object(sys, 'platform', platform), patch.object(launcher.shutil, 'which', return_value='node'), patch.object(setup, 'load_setup_module', return_value=launcher), patch.object(launcher, 'ensure_launcher_path', side_effect=path_notice) as ensure, patch.object(host, 'ensure_launcher_path') as host_ensure, contextlib.redirect_stdout(output):
                     self.assertTrue(setup.register_launchers(host))
-                names = ['aide', 'hub', 'term', 'browser', 'navi', 'code', 'live', 'task', 'team', 'git', 'cpu']
+                names = ['aide', 'term', 'browser', 'navi', 'code', 'live', 'hub', 'task', 'team', 'git', 'cpu']
                 suffix = '.cmd' if platform == 'win32' else ''
                 lines = [line for line in output.getvalue().splitlines() if 'を登録しました:' in line]
                 self.assertEqual(len(lines), 11)
@@ -65,13 +65,18 @@ class SetupOutputTests(unittest.TestCase):
         output = io.StringIO()
         with patch.object(setup, 'load_setup_module', side_effect=child), patch.object(setup, 'register_launchers', return_value=True) as register, contextlib.redirect_stdout(output):
             self.assertTrue(setup.setup())
+        title = 'AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / Git / CPU セットアップ'
+        self.assertIn(title, output.getvalue().splitlines())
+        self.assertIn(title + '完了', output.getvalue().splitlines())
         self.assertEqual(len(children), 10)
         for child in children:
             self.assertTrue(child.setup.call_args.args[0]['_defer_aide_launchers'])
-        register.assert_called_once_with(children[5])
+        register.assert_called_once_with(children[4])
         lines = [line for line in output.getvalue().splitlines() if ' 起動:' in line]
         self.assertEqual(len(lines), 11)
-        expected = [f'aidiy_{kind}' for kind in ('aide', 'hub', 'term', 'browser', 'navi', 'code', 'live', 'task', 'team', 'git', 'cpu')]
+        self.assertEqual([line.split(' 起動:')[0].strip() for line in lines],
+                         'AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / Git / CPU'.split(' / '))
+        expected = [f'aidiy_{kind}' for kind in ('aide', 'term', 'browser', 'navi', 'code', 'live', 'hub', 'task', 'team', 'git', 'cpu')]
         commands = [line.split('起動: ')[1].split()[0] for line in lines]
         self.assertEqual([command for command in commands if command in expected], expected)
         self.assertEqual(len({line.index(':') for line in lines}), 1)
@@ -119,14 +124,15 @@ class SetupOutputTests(unittest.TestCase):
             self.assertTrue(host.install_standalone_launcher())
             self.assertEqual(ensure.call_count, 2)
 
-    def test_root_sixteen_app_colons_align(self):
+    def test_root_app_colons_align(self):
         root = load('_setup.py')
         output = io.StringIO()
         with patch.object(root, 'print_info', side_effect=print), contextlib.redirect_stdout(output):
             root.print_app_launch_commands()
         lines = output.getvalue().splitlines()
-        self.assertEqual(len(lines), 16)
-        expected = [f'aidiy_{kind}' for kind in ('aide', 'term', 'browser', 'navi', 'code', 'live', 'task', 'team', 'cpu')]
+        self.assertEqual(len(lines), 19)
+        self.assertRegex(output.getvalue(), r'Gemini\s+起動: aidiy_gemini')
+        expected = [f'aidiy_{kind}' for kind in ('aide', 'term', 'browser', 'navi', 'code', 'live', 'hub', 'task', 'team', 'git', 'cpu')]
         commands = [line.split('起動: ')[1].split()[0] for line in lines]
         self.assertEqual([command for command in commands if command in expected], expected)
         self.assertEqual(len({line.index(':') for line in lines}), 1)

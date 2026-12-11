@@ -74,7 +74,7 @@ class PosixPathTests(unittest.TestCase):
         self.assertEqual(events, ['frontend_diag', 'frontend_avatar', 'command_hermes', 'command_pi', 'command_gemini',
                                   'frontend_aide/viewer', 'frontend_aide/aidiy_term',
                                   'frontend_aide/aidiy_browser', 'frontend_aide/aidiy_navi',
-                                  'frontend_aide/host', 'frontend_aide/aidiy_task',
+                                  'frontend_aide/host', 'frontend_aide/aidiy_hub', 'frontend_aide/aidiy_task',
                                   'frontend_aide/aidiy_team', 'frontend_aide/aidiy_git', 'frontend_aide/aidiy_cpu',
                                   'frontend_channels/discord', 'frontend_channels/slack'])
 
