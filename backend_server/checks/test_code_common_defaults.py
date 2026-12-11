@@ -52,6 +52,28 @@ class CodeCommonDefaultsTests(unittest.TestCase):
             self.assertEqual(settings['CODE_AI1_MODEL'], 'auto')
             self.assertEqual(settings['CODE_AIDIY_HERMES_MODEL'], 'auto')
 
+    def test_three_missing_code_model_settings_default_to_auto(self):
+        keys = ('CODE_AI4_MODEL', 'CODE_GROK_CLI_MODEL', 'CODE_MUSE_CLI_MODEL')
+        self.write({'CODE_AI4_NAME': 'antigravity_cli'})
+        config = self.load()
+        for settings in (self.saved(), create_settings(SimpleNamespace(json=config)),
+                         create_settings(SimpleNamespace(json={}))):
+            for key in keys:
+                with self.subTest(key=key):
+                    self.assertEqual(settings[key], 'auto')
+
+    def test_three_explicit_same_models_are_left_unchanged(self):
+        keys = ('CODE_AI4_MODEL', 'CODE_GROK_CLI_MODEL', 'CODE_MUSE_CLI_MODEL')
+        original = dict(module.conf_json.DEFAULT_CONFIG)
+        original.update(dict.fromkeys(keys, 'same'))
+        self.write(original)
+        before = self.path.read_bytes()
+        with patch.object(module.os, 'replace', side_effect=AssertionError('unexpected rewrite')):
+            config = self.load()
+        self.assertEqual(self.path.read_bytes(), before)
+        settings = create_settings(SimpleNamespace(json=config))
+        self.assertEqual([settings[key] for key in keys], ['same', 'same', 'same'])
+
     def test_existing_choices_are_not_migrated(self):
         for provider, model in [('codex_cli', 'auto'), ('copilot_cli', 'saved-model'), ('aidiy_hermes', 'saved/model'), ('future-provider', 'future-model'), ('', '')]:
             with self.subTest(provider=provider, model=model):
@@ -76,9 +98,9 @@ class CodeCommonDefaultsTests(unittest.TestCase):
         self.assertEqual(self.saved()['CODE_AI1_NAME'], 'aidiy_hermes')
         self.assertEqual(self.saved()['CODE_AI1_MODEL'], 'saved-model')
 
-    def test_other_slots_and_task_team_defaults_unchanged(self):
+    def test_slot_and_task_team_defaults(self):
         self.load()
-        for index, provider, model in [(2, 'copilot_cli', 'auto'), (3, 'claude_cli', 'auto'), (4, 'antigravity_cli', 'same'), (5, 'opencode_cli', 'auto'), (6, 'aidiy_hermes', 'auto')]:
+        for index, provider, model in [(2, 'copilot_cli', 'auto'), (3, 'claude_cli', 'auto'), (4, 'antigravity_cli', 'auto'), (5, 'opencode_cli', 'auto'), (6, 'aidiy_hermes', 'auto')]:
             self.assertEqual(self.saved()[f'CODE_AI{index}_NAME'], provider)
             self.assertEqual(self.saved()[f'CODE_AI{index}_MODEL'], model)
         for key in ('TASK_AI_NAME', 'TEAM_AI_NAME'):

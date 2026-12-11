@@ -57,7 +57,7 @@ Muse Code サブスクリプションの資格情報は Muse Code クライア�
 
 ## モデル候補
 
-- Code AI の方式は `muse_cli`、方式別の既定モデルは `CODE_MUSE_CLI_MODEL`（初期値 `same`）。Diag の「アプリ起動」や AiDiy Term の `--cli muse` で開くときは、Muse の現在のモデルを使う。
+- Code AI の方式は `muse_cli`、方式別の既定モデルは `CODE_MUSE_CLI_MODEL`（未登録時は `auto`。保存済みの `same` は保持）。Diag の「アプリ起動」や AiDiy Term の `--cli muse` で開くときは、Muse の現在のモデルを使う。
 - Diag が `muse exec --list-models` の結果を `_AIDIY/aidiy_diag/muse_models_info.json` に保存し、`code_models_info.json` の `muse_cli` を毎回その一覧から作り直す（旧候補を復活させない）。固定候補は持たない
 - `muse_cli` の合成結果は先頭に `same (変更なし)` を含む。Core の `get_code_models()` は他の Code CLI と同じく `auto` / `same` を先頭に1件ずつ表示する。Muse の直接実行では両方ともモデル引数を省略する
 - Hermes / Pi / AiDiy Codex では `muse_cli/same` または `muse_cli/<モデルID>` を指定する。モデル ID は一覧に表示され、アカウントで利用できるものを選ぶ。Hermes の provider slug は `muse-cli`。
@@ -78,7 +78,7 @@ Muse Code サブスクリプションの資格情報は Muse Code クライア�
 | `AIコア/AIコードCLI権限.py` | 読み取り専用の環境変数 |
 | `AIコア/AI実行オプション.py` | 読取専用CLI対応方式 |
 | `AIコア/AIコード.py` | 未インストール案内の表示名 `Muse Code` |
-| `AIコア/AIセッション管理.py` / `core_router/AIコア.py` / `conf/conf_json.py` | `CODE_MUSE_CLI_MODEL`（既定 `same`）・`TASK選択肢` フォールバック |
+| `AIコア/AIセッション管理.py` / `core_router/AIコア.py` / `conf/conf_json.py` | `CODE_MUSE_CLI_MODEL`（既定 `auto`）・`TASK選択肢` フォールバック |
 | `frontend_diag/diag/モデル情報/` | `muse_models.mjs`・`models_info.mjs`・Hermes / Navi / 予測の候補 |
 | `command_hermes` / `command_pi` / `command_codex` | `muse-cli` / `muse_cli` 区分の CLI 委譲 |
 | 各フロントの `AI設定再起動.vue` ・ AIDE の Code / Navi / AIタスク | `CODE_MODEL_KEYS` と候補 |
