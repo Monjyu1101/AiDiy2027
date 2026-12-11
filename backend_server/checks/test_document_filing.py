@@ -72,6 +72,64 @@ class FilingTests(unittest.TestCase):
             relative = db.get(F文書内容, row["文書ID"]).相対パス
         return filing.原本パス(relative)
 
+    def test_new_filing_database_rebuilds_index_without_touching_originals(self):
+        first = self.register(伝票番号="R20")
+        revised = self.register(伝票番号="R20")
+        from core_filing import naming
+
+        stamp = "2026-12-11T03:30:00.123456+00:00"
+        custom_key = "8" * 32
+        custom = naming.保存相対パス("研究資料", "2026-12-02", "メーカー", "S-1", None,
+                                  "source.pdf", custom_key, stamp, False)
+        old_key = "9" * 32
+        legacy = f"F-{'1' * 24}/{old_key}.pdf"
+        nested_key = "a" * 32
+        nested = f"納品書/20261201_テスト社_-5/作成_20261211_123001_123456_{nested_key}.pdf"
+        unclear_key = "c" * 32
+        unclear = naming.保存相対パス("研究資料", "2026-12-02", "社_本社", "S-2", 100,
+                                   "source.pdf", unclear_key, stamp, False)
+        for name in [custom, legacy, nested, unclear, "研究資料/作業用.tmp"]:
+            file = self.root / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(self.content)
+        prior = {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in self.root.rglob("*") if p.is_file()}
+        if hasattr(__import__("os"), "symlink"):
+            linked_key = "f" * 32
+            try:
+                (self.root / f"領収書/{linked_key}.pdf").symlink_to(self.root / custom)
+            except OSError:
+                pass  # Windowsではシンボリックリンクが許されない環境もある。
+
+        next_db = self.root.parent / "datas" / "files_v20261212.db"
+        self.engine = database._engine(str(next_db))
+        self.addCleanup(self.engine.dispose)
+        initialize_filing(self.engine)
+        with Session(self.engine) as db:
+            docs = {row.文書ID: row for row in db.scalars(select(F文書内容))}
+            self.assertEqual(set(docs), {first["文書ID"], revised["文書ID"], custom_key,
+                                         old_key, nested_key, unclear_key})
+            self.assertEqual(docs[first["文書ID"]].文書束ID, docs[revised["文書ID"]].文書束ID)
+            self.assertEqual(docs[first["文書ID"]].金額, 0)
+            self.assertEqual((docs[custom_key].取引先, docs[custom_key].伝票番号,
+                              docs[custom_key].金額, docs[custom_key].登録日時),
+                             ("メーカー", "S-1", None, "2026-12-11T03:30:00.123456+00:00"))
+            self.assertEqual(docs[nested_key].金額, -5)
+            self.assertIn("伝票日付が保存名にない", docs[old_key].備考)
+            self.assertIn("社_本社_S-2", docs[unclear_key].備考)
+            self.assertEqual(docs[unclear_key].文書束ID, unclear_key)
+            self.assertEqual(db.get(classes.F文書分類, docs[custom_key].文書分類ID).文書分類名, "研究資料")
+            for table in ("F文書発行", "F文書印刷", "F文書印刷確認"):
+                self.assertEqual(db.connection().exec_driver_sql(f'SELECT COUNT(*) FROM "{table}"').scalar(), 0)
+        self.assertEqual(self.post("ファイル", {"文書ID": custom_key}, who="admin").content, self.content)
+        self.assertEqual(self.post("ファイル", {"文書ID": custom_key}, who="other").status_code, 404)
+        self.assertEqual({p: (p.read_bytes(), p.stat().st_mtime_ns) for p in prior}, prior)
+        later_key = "b" * 32
+        (self.root / f"納品書/{later_key}.pdf").write_bytes(self.content)
+        initialize_filing(self.engine)
+        with Session(self.engine) as db:
+            self.assertIsNone(db.get(F文書内容, later_key))
+
+
     def test_column_filters_precede_paging(self):
         target = self.register(タイトル="古い文書 100%", 文書日付="2026-12-01", 金額=1200)
         for i in range(31):

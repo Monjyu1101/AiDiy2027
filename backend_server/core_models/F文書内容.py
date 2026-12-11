@@ -16,7 +16,7 @@ filing_engine = _engine(str(database_path("files")))
 FilingSessionLocal = sessionmaker(autoflush=False, bind=filing_engine)
 
 
-def initialize_filing(engine=filing_engine):
+def initialize_filing(engine=filing_engine, *, restore_originals=True):
     # 直接初期化する場合も F文書発行・F文書印刷 のテーブル定義を読み込む。
     from core_filing import jobs  # noqa: F401
 
@@ -38,6 +38,10 @@ def initialize_filing(engine=filing_engine):
             conn.execute(insert(F文書分類).values(
                 文書分類ID=key, 文書分類名=key, 有効=True, **初期監査
             ).on_conflict_do_nothing())
+        if restore_originals and not tables:
+            from core_filing.recovery import 原本索引を復元
+
+            原本索引を復元(conn)
 
 
 def get_filing_db():

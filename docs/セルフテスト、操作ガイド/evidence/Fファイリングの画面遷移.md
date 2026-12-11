@@ -15,3 +15,7 @@
 - F文書分類・F文書内容の「その他」で、登録・更新の日時、利用者、端末が読み取り専用で表示されること。変更後は登録側が変わらないこと。
 - 一時DB `files_v20261211.db` で登録・発行・印刷確認と改名後のテーブル／APIを確認する。旧世代の索引と原本を変更しない。実機の物理印刷は別試験。
 - 検証結果: Core/Apps の検証一式409件が通過。Chromium・模擬APIで `document-filing.mjs` と `filing-jobs.mjs` が通過。保守項目の表示と改名後のメニュー／呼出元への復帰を確認した。
+
+## 新規DBの原本索引復元
+
+`backend_server/checks/test_document_filing.py` の `test_new_filing_database_rebuilds_index_without_touching_originals` は一時フォルダに複数世代の形式の原本を用意し、新規DBの初期化、追加分類、改訂の束、0円と金額未設定、管理者での原本取得を確認する。通常利用者からは取得できず、旧原本のバイト列と更新時刻を変えず、発行・印刷・印刷確認の各表は空のまま。既存DBの再起動時に追加原本を重複登録しない。
