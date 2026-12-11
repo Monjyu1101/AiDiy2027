@@ -12322,7 +12322,7 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
         if provider == "openrt_free":
             return cfg.get("CHAT_OPENRT_FREE_MODEL") or "auto"
         if provider == "gemini":
-            return cfg.get("CHAT_GEMINI_MODEL") or "gemini-nano-banana-2.1"
+            return cfg.get("CHAT_GEMINI_MODEL") or "gemini-nano-banana-3"
         if provider == "freeai":
             return _normalize_aidiy_freeai_model(
                 cfg.get("CHAT_FREEAI_MODEL") or cfg.get("CHAT_GEMINI_MODEL")

@@ -179,8 +179,8 @@ def register_image_gen_tools(mcp_ig, ig):
                       "grok"=grok→codex→antigravity→openai→freeai→gemini
             model:
               OpenAI: "auto"=gpt-image-2.6-sunburst / "gpt-image-2.6-sunburst"（高精度） / "gpt-image-2.6-flare"（高速） / "gpt-image-2" / "gpt-image-1" / "dall-e-3"
-              Gemini/FreeAI: "auto"=gemini-nano-banana-2.1 /
-                             "gemini-nano-banana-2.1" / "gemini-3.1-flash-lite-image" /
+              Gemini/FreeAI: "auto"=gemini-nano-banana-3（Google API有料枠のみ） /
+                             "gemini-nano-banana-3" / "gemini-3.1-flash-lite-image" /
                              "gemini-3-pro-image" / "gemini-3.1-flash-image-preview" /
                              "gemini-3-pro-image-preview" / "gemini-2.5-flash-image"
               Auto/Codex/Antigravity/Grok: 指定値は無視
@@ -437,7 +437,7 @@ def create_router(ig, mg, stt, tts) -> APIRouter:
                     "parameters": {
                         "prompt": {"type": "string", "required": True, "description": "生成プロンプト（例: 'かわいい猫の画像'）"},
                         "provider": {"type": "string", "required": False, "default": "auto", "values": ["auto", "openai", "gemini", "freeai", "codex", "antigravity", "grok"], "description": "画像生成プロバイダ。auto=AiDiy_tools.json（初期値codex→antigravity→openai→freeai→gemini）。codex=codex→antigravity→openai→freeai→gemini。openai=openai→freeai→gemini。freeai=freeai→gemini。gemini=gemini→openai。antigravity=antigravity→codex→freeai→gemini。grok=grok→codex→antigravity→openai→freeai→gemini"},
-                        "model": {"type": "string", "required": False, "default": "auto", "description": "OpenAI: gpt-image-2.6-sunburst（既定・高精度） / gpt-image-2.6-flare（高速） / gpt-image-2 / dall-e-3。Gemini/FreeAI: gemini-nano-banana-2.1（既定） / gemini-3.1-flash-lite-image / gemini-3-pro-image など。auto / codex / antigravity / grok では無視"},
+                        "model": {"type": "string", "required": False, "default": "auto", "description": "OpenAI: gpt-image-2.6-sunburst（既定・高精度） / gpt-image-2.6-flare（高速） / gpt-image-2 / dall-e-3。Gemini/FreeAI: gemini-nano-banana-3（既定・Google API有料枠のみ） / gemini-3.1-flash-lite-image / gemini-3-pro-image など。auto / codex / antigravity / grok では無視"},
                         "size": {"type": "string", "required": False, "default": "auto", "description": "解像度。例: '1024x1024' / '1920x1080' / '1080x1920'"},
                         "quality": {"type": "string", "required": False, "default": "auto", "description": "OpenAI only: low / medium / high / standard / hd"},
                         "original_path": {"type": "string", "required": False, "description": "編集元画像の絶対パス（image-to-image 時）"},

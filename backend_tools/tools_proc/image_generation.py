@@ -118,8 +118,8 @@ class ImageGeneration:
     # ================================================================== #
 
     _GEMINI_MODELS = {
-        "gemini-nano-banana-2.1": {
-            "display": "Gemini Nano Banana 2.1",
+        "gemini-nano-banana-3": {
+            "display": "Gemini Nano Banana 3",
         },
         "gemini-3.1-flash-lite-image": {
             "display": "Gemini 3.1 Flash Lite Image",
@@ -139,7 +139,7 @@ class ImageGeneration:
         },
     }
 
-    GEMINI_DEFAULT_MODEL = "gemini-nano-banana-2.1"
+    GEMINI_DEFAULT_MODEL = "gemini-nano-banana-3"
     GEMINI_DEFAULT_SIZE = "1024x1024"
     FREEAI_DEFAULT_SIZE = "512x512"
 
@@ -833,7 +833,7 @@ class ImageGeneration:
             original_path: 参照画像のパス（省略可）
             model:
               OpenAI: "auto"=gpt-image-2.6-sunburst / "gpt-image-2.6-sunburst" / "gpt-image-2.6-flare" / "gpt-image-2" / "gpt-image-1" / "dall-e-3"
-              Gemini/FreeAI: "auto"=gemini-nano-banana-2.1 / "gemini-3.1-flash-lite-image" / "gemini-3-pro-image" / ...
+              Gemini/FreeAI: "auto"=gemini-nano-banana-3（Google API有料枠のみ） / "gemini-3.1-flash-lite-image" / "gemini-3-pro-image" / ...
               Auto/Codex/Antigravity/Grok: 指定値は無視
             size:
               OpenAI: "auto"=1024x1024 / "1024x1024" / "1536x1024" / "1024x1536" / ...

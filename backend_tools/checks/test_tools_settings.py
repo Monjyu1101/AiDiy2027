@@ -146,6 +146,26 @@ class ProviderTests(unittest.TestCase):
                     synth.assert_called_once()
                     self.assertEqual(synth.call_args.args[0], expected)
 
+    def test_nano_banana_3_default_on_gemini_and_freeai(self):
+        from google import genai
+
+        generated = SimpleNamespace(width=1024, height=1024)
+        part = SimpleNamespace(inline_data=True, as_image=lambda: SimpleNamespace(_pil_image=generated))
+        with patch.object(genai, "Client") as client:
+            generate = client.return_value.models.generate_content
+            generate.return_value = SimpleNamespace(parts=[part])
+            image = ImageGeneration()
+            with patch.object(image, "_get_gemini_api_key", return_value="fixture-gemini"), \
+                    patch.object(image, "_get_freeai_api_key", return_value="fixture-freeai"):
+                for provider in ("gemini", "freeai"):
+                    result, info = image.generate("test", provider=provider)
+                    self.assertIs(result, generated)
+                    self.assertEqual(info["model"], "gemini-nano-banana-3")
+                    self.assertEqual(generate.call_args.kwargs["model"], "gemini-nano-banana-3")
+                    self.assertEqual(generate.call_args.kwargs["config"].image_config.image_size, "1K")
+                    client.assert_called_with(api_key="fixture-" + provider)
+        self.assertEqual(image._resolve_gemini_model("gemini-3.1-flash-lite-image")[0], "gemini-3.1-flash-lite-image")
+
     def test_image_provider_and_explicit(self):
         image = ImageGeneration()
         image.auto_provider = "openai"
