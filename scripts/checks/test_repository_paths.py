@@ -25,6 +25,19 @@ def checkout_paths():
 
 
 class RepositoryPathTests(unittest.TestCase):
+    def test_default_windows_clone_location(self):
+        # 48 UTF-16 units for the location, plus a separator, leave 210 for a path.
+        # Read the index even if checkout failed and a tracked file is missing.
+        if not (ROOT / ".git").exists():
+            self.skipTest("No Git index in this distribution")
+        paths = subprocess.check_output(
+            ["git", "ls-files", "--cached", "-z"], cwd=ROOT
+        ).decode("utf-8").split("\0")
+        oversized = sorted(
+            path for path in paths if len(path.encode("utf-16-le")) // 2 > 210
+        )
+        self.assertEqual(oversized, [], "Tracked paths must fit a standard Windows checkout")
+
     def test_checkout_paths_fit_windows_budget(self):
         oversized = [p for p in checkout_paths()
                      if len(p.encode("utf-16-le")) // 2 > MAX_RELATIVE_PATH]

@@ -9,6 +9,7 @@
 import { expect, type Assertion } from 'vitest';
 import path from 'node:path';
 import stripAnsi from 'strip-ansi';
+import { svgSnapshotFileName } from './svgSnapshotFileName.js';
 import type { TextBuffer } from '../ui/components/shared/text-buffer.js';
 
 // RegExp to detect invalid characters: backspace, and ANSI escape codes
@@ -49,9 +50,6 @@ export async function toMatchSvgSnapshot(
   }
   const svgContent = renderInstance.generateSvg();
 
-  const sanitize = (name: string) =>
-    name.replace(/[^a-zA-Z0-9_-]/g, '-').replace(/-+/g, '-');
-
   const testId = testPath + ':' + currentTestName;
   let count = callCountByTest.get(testId) ?? 0;
   count++;
@@ -61,11 +59,7 @@ export async function toMatchSvgSnapshot(
     options?.name ??
     (count > 1 ? `${currentTestName}-${count}` : currentTestName);
 
-  const svgFileName =
-    sanitize(path.basename(testPath).replace(/\.test\.tsx?$/, '')) +
-    '-' +
-    sanitize(snapshotName) +
-    '.snap.svg';
+  const svgFileName = svgSnapshotFileName(path.basename(testPath), snapshotName);
   const svgDir = path.join(path.dirname(testPath), '__snapshots__');
   const svgFilePath = path.join(svgDir, svgFileName);
 
