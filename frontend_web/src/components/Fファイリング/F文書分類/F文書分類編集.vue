@@ -7,6 +7,7 @@ import { useAuthStore } from '../../../stores/auth';
 import { qConfirm } from '../../../utils/qAlert';
 import { saveReturnMessage } from '../../../utils/listSessionState';
 import F画面見出し from '../F画面見出し.vue';
+import FilingAudit from '../F保守項目.vue';
 import { F編集遷移 } from '../F画面遷移';
 import { プリンター候補, 文書分類操作, 文書エラー } from '../F文書内容/文書API';
 import type { 文書分類 } from '../F文書内容/文書API';
@@ -19,7 +20,7 @@ const activeTab = ref<'content' | 'others'>('content');
 const nameInput = ref<HTMLInputElement | null>(null);
 const 候補 = ref<string[]>([]), 候補案内 = ref('');
 const 保存中 = ref(false), 読込中 = ref(false), 準備済み = ref(false), エラー = ref('');
-const 更新日時 = ref('');
+const 保守情報行 = ref<文書分類 | null>(null);
 let reading: AbortController | undefined;
 const life = new AbortController(), 初期値 = ref('');
 let 保存完了 = false;
@@ -42,7 +43,7 @@ async function 読む() {
     名称.value = row?.文書分類名 ?? '';
     有効.value = row?.有効 ?? true;
     印刷先.value = row?.プリンター ?? '';
-    更新日時.value = row?.更新日時 ? new Date(row.更新日時).toLocaleString('ja-JP') : '';
+    保守情報行.value = row;
     初期値.value = 編集値(); 準備済み.value = true;
   } catch (e) { if (!token.signal.aborted) エラー.value = 文書エラー(e, '文書分類を取得できません。'); }
   finally { if (!token.signal.aborted) 読込中.value = false; }
@@ -106,7 +107,7 @@ onBeforeUnmount(() => {
             </label>
             <label class="detail-row"><span class="detail-label">プリンター</span>
               <span class="detail-value"><select v-model="印刷先" aria-label="プリンター" class="detail-input">
-                <option value="">F印刷の既定を使う</option>
+                <option value="">F文書印刷の既定を使う</option>
                 <option v-if="印刷先 && !候補.includes(印刷先)" :value="印刷先">{{ 印刷先 }}（設定済み）</option>
                 <option v-for="name in 候補" :key="name" :value="name">{{ name }}</option>
               </select> <small v-if="候補案内">{{ 候補案内 }}</small></span>
@@ -122,10 +123,7 @@ onBeforeUnmount(() => {
                 </label>
               </div>
             </div>
-            <label class="detail-row">
-              <span class="detail-label">更新日時</span>
-              <span class="detail-value"><input :value="更新日時" class="detail-input category-name audit-input" readonly></span>
-            </label>
+            <FilingAudit :row="保守情報行" />
           </template>
         </fieldset>
         <div v-if="auth.isAdmin" class="form-buttons">

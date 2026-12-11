@@ -8,7 +8,8 @@
 # https://github.com/monjyu1101/AiDiy2027
 # -------------------------------------------------------------------------
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
+from audit_request import 操作者情報
 from sqlalchemy.orm import Session
 from typing import Optional
 import core_schema as schemas, core_crud as crud, deps, core_models as models
@@ -74,6 +75,7 @@ def get_A会話履歴(
 
 @router.post("/登録", response_model=schemas.ResponseBase)
 def create_A会話履歴(
+    http_request: Request,
     request: schemas.A会話履歴Create,
     db: Session = Depends(deps.get_db),
     現在利用者: models.C利用者 = Depends(deps.get_現在利用者)
@@ -82,7 +84,7 @@ def create_A会話履歴(
     if existing:
         return schemas.ResponseBase(status="NG", message="この会話履歴は既に登録されています", error={"code": "DUPLICATE"})
 
-    認証情報 = {"利用者ID": 現在利用者.利用者ID, "利用者名": 現在利用者.利用者名}
+    認証情報 = 操作者情報(http_request, 現在利用者)
     item = crud.create_会話履歴(
         db,
         セッションID=request.セッションID,
@@ -105,11 +107,12 @@ def create_A会話履歴(
 
 @router.post("/変更", response_model=schemas.ResponseBase)
 def update_A会話履歴(
+    http_request: Request,
     request: schemas.A会話履歴Update,
     db: Session = Depends(deps.get_db),
     現在利用者: models.C利用者 = Depends(deps.get_現在利用者)
 ):
-    認証情報 = {"利用者ID": 現在利用者.利用者ID, "利用者名": 現在利用者.利用者名}
+    認証情報 = 操作者情報(http_request, 現在利用者)
     # 旧クライアントや項目省略の変更で、保存済みのプロジェクトを消さない。
     project_fields = request.model_dump(include={"プロジェクトパス"}, exclude_unset=True)
     item = crud.update_会話履歴(

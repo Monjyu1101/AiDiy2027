@@ -206,7 +206,7 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); 読込?.a
               <button type="button" class="btn btn-secondary" :disabled="!!ダウンロード中" @click="ダウンロード({ 文書ID: row.文書ID, ファイル名: row.ファイル名 })">{{ row.ファイル名 }}</button>
               <template v-if="手動印刷可({ 有効: row.有効, ファイル名: row.ファイル名 })">
                 <button type="button" class="btn btn-secondary" :disabled="文書操作中" @click="手動印刷(row.文書ID)">ブラウザーで印刷</button>
-                <RouterLink class="btn btn-secondary" :to="子画面('F印刷一覧', { 文書ID: row.文書ID })" @click="saveListSession">F印刷へ</RouterLink>
+                <RouterLink class="btn btn-secondary" :to="子画面('F文書印刷一覧', { 文書ID: row.文書ID })" @click="saveListSession">F文書印刷へ</RouterLink>
               </template>
             </div>
             <div v-if="改訂表示[row.文書束ID]" :id="'versions-' + row.文書束ID" class="filing-versions">

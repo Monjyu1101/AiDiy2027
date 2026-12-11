@@ -405,9 +405,9 @@
       "SumatraPDF.exe"
     ],
     "version_args": null,
-    "description": "Windowsの文書印刷で利用します。F印刷でPDFをプリンターへ自動送信するために使い、ブラウザーでの手動印刷には不要です。",
+    "description": "Windowsの文書印刷で利用します。F文書印刷でPDFをプリンターへ自動送信するために使い、ブラウザーでの手動印刷には不要です。",
     "required_by": [
-      "F印刷（Windows）"
+      "F文書印刷（Windows）"
     ],
     "sources": [
       "backend_server/core_filing/devices.py",

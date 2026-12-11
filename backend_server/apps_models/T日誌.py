@@ -4,6 +4,9 @@ from sqlalchemy import JSON, Boolean, CheckConstraint, Float, ForeignKey, Index,
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
+from audit_columns import 保守項目
+
+
 class 日誌Base(DeclarativeBase):
     """業務共有DBのメタデータには登録しない。"""
 
@@ -36,7 +39,7 @@ class T日誌作業(日誌Base):
     更新端末ID: Mapped[str] = mapped_column(Text)
 
 
-class T日誌明細(日誌Base):
+class T日誌明細(保守項目, 日誌Base):
     __tablename__ = "T日誌明細"
     __table_args__ = (
         CheckConstraint("行番号 > 0"),

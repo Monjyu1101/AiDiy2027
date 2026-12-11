@@ -52,12 +52,12 @@ const auth = useAuthStore()
               <div class="menu-card-title"><span class="icon">F文</span>F文書内容</div>
               <div class="menu-card-description">開発資料・領収書などの登録、検索、原本ダウンロード</div>
             </router-link>
-            <router-link class="menu-card menu-card-fixed" to="/Fファイリング/F発行/一覧?URLメニュー=／C管理">
-              <div class="menu-card-title"><span class="icon">F発</span>F発行</div>
+            <router-link class="menu-card menu-card-fixed" to="/Fファイリング/F文書発行/一覧?URLメニュー=／C管理">
+              <div class="menu-card-title"><span class="icon">F発</span>F文書発行</div>
               <div class="menu-card-description">売上伝票PDFの発行依頼・処理状況</div>
             </router-link>
-            <router-link class="menu-card menu-card-fixed" to="/Fファイリング/F印刷/一覧?URLメニュー=／C管理">
-              <div class="menu-card-title"><span class="icon">F印</span>F印刷</div>
+            <router-link class="menu-card menu-card-fixed" to="/Fファイリング/F文書印刷/一覧?URLメニュー=／C管理">
+              <div class="menu-card-title"><span class="icon">F印</span>F文書印刷</div>
               <div class="menu-card-description">プリンター指定・印刷待ち行列</div>
             </router-link>
           </div>

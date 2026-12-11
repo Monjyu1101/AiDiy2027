@@ -232,12 +232,12 @@ def 更新版付き(data):
     return {**data, "更新版": 版}
 
 
-def _明細書込(db: Session, キー: dict, 行, *, 更新=False):
+def _明細書込(db: Session, キー: dict, 行, 操作者, *, 更新=False):
     値 = {"作業内容": 行.作業内容, "添付": [file.model_dump() for file in 行.添付]}
     if 更新:
-        db.execute(update(T日誌明細).filter_by(**キー).values(**値))
+        db.execute(update(T日誌明細).filter_by(**キー).values(**値, **update_audit_fields(操作者)))
     else:
-        db.execute(insert(T日誌明細).values(**キー, **値))
+        db.execute(insert(T日誌明細).values(**キー, **値, **create_audit_fields(操作者)))
 
 
 def 日誌採番初期化(日誌DB: Engine) -> None:
@@ -288,12 +288,12 @@ def _作業登録(db: Session, 認証情報: dict, 日誌日付: str, 作業: �
         作業ID=作業ID, 日誌日付=日誌日付, **認証情報,
         **create_audit_fields(操作者), **_作業項目(作業),
     ))
-    _明細登録(db, 作業ID, 作業)
+    _明細登録(db, 作業ID, 作業, 操作者)
 
 
-def _明細登録(db: Session, 作業ID: int, 作業: 日誌記録要求):
+def _明細登録(db: Session, 作業ID: int, 作業: 日誌記録要求, 操作者: dict):
     for 行 in 作業.明細:
-        _明細書込(db, {"作業ID": 作業ID, "行番号": 行.行番号}, 行)
+        _明細書込(db, {"作業ID": 作業ID, "行番号": 行.行番号}, 行, 操作者)
 
 
 def 保存(db: Session, 認証情報: dict, 要求: T日誌保存要求, *, 新規: bool, 操作者: dict | None = None):
@@ -331,8 +331,15 @@ def 保存(db: Session, 認証情報: dict, 要求: T日誌保存要求, *, 新�
             db.execute(update(T日誌作業).where(*条件, T日誌作業.作業ID == 作業.作業ID).values(
                 **_作業項目(作業), **update_audit_fields(操作者),
             ))
-            db.execute(delete(T日誌明細).where(T日誌明細.作業ID == 作業.作業ID))
-            _明細登録(db, 作業.作業ID, 作業)
+            明細条件 = T日誌明細.作業ID == 作業.作業ID
+            旧明細 = {行.行番号: 行 for 行 in db.scalars(select(T日誌明細).where(明細条件))}
+            新行番号 = {行.行番号 for 行 in 作業.明細}
+            db.execute(delete(T日誌明細).where(明細条件, T日誌明細.行番号.not_in(新行番号)))
+            for 行 in 作業.明細:
+                旧行 = 旧明細.get(行.行番号)
+                if 旧行 is not None and 旧行.作業内容 == 行.作業内容 and 旧行.添付 == [file.model_dump() for file in 行.添付]:
+                    continue
+                _明細書込(db, {"作業ID": 作業.作業ID, "行番号": 行.行番号}, 行, 操作者, 更新=旧行 is not None)
         return 更新版付き(取得(db, 利用者ID, 日誌日付))
 
 
@@ -460,10 +467,10 @@ def 部分操作(db: Session, 認証情報: dict, 要求, 操作: str, *, 操作
                 for 行 in 作業明細[行番号 - 1:]:
                     db.execute(update(T日誌明細).where(
                         *明細条件, T日誌明細.行番号 == 行.行番号 + 1,
-                    ).values(行番号=行.行番号))
+                    ).values(行番号=行.行番号, **update_audit_fields(操作者)))
             else:
                 _明細書込(
                     db, {"作業ID": 作業ID, "行番号": 行番号},
-                    作業明細[行番号 - 1], 更新=操作 == "内容変更",
+                    作業明細[行番号 - 1], 操作者, 更新=操作 == "内容変更",
                 )
         return 結果

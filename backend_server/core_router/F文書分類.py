@@ -6,10 +6,12 @@ from fastapi import APIRouter, HTTPException
 from pydantic import Field
 from sqlalchemy import func, or_, select, text
 
+from audit_columns import 保守列
+from core_crud.utils import create_audit_fields, update_audit_fields
 from core_filing import devices, listing
 from core_models.F文書内容 import F文書分類
-from core_router.F処理 import 管理者
-from core_router.F文書内容 import DB, 所有ID, 入力, 分類ID型, 分類候補, 時計
+from core_router.F文書処理 import 管理者
+from core_router.F文書内容 import DB, 所有ID, 入力, 分類ID型, 分類候補, 時計, 監査情報
 from core_schema.common import ResponseBase
 
 router = APIRouter(prefix="/core/F文書分類", tags=["F文書分類"])
@@ -55,7 +57,7 @@ def 一覧(req: 一覧条件, db: DB, user: 所有ID):
     for field in ("文書分類ID", "文書分類名", "プリンター"):
         if value := req.列フィルタ.get(field):
             match = listing.部分一致(getattr(model, field), value)
-            if field == "プリンター" and value in "F印刷の既定":
+            if field == "プリンター" and value in "F文書印刷の既定":
                 match = or_(match, model.プリンター.is_(None))
             cond.append(match)
     if req.列フィルタ.get("有効") in {"有効", "無効"}:
@@ -73,7 +75,7 @@ def 取得(req: 分類キー, db: DB, user: 所有ID):
     row = db.get(F文書分類, req.文書分類ID)
     if not row:
         raise HTTPException(404, "文書分類が見つかりません。")
-    return ok({**visible(row), "更新日時": row.更新日時})
+    return ok({**visible(row), **{key: getattr(row, key) for key in 保守列}})
 
 
 def 名確認(db, name, key=None):
@@ -95,28 +97,30 @@ def 印刷先確認(name):
 
 
 @router.post("/登録", response_model=ResponseBase)
-def 登録(req: 新規分類, db: DB, admin: 管理者):
+def 登録(req: 新規分類, db: DB, admin: 管理者, audit: 監査情報):
     印刷先確認(req.プリンター)
     db.execute(text("BEGIN IMMEDIATE"))
     名確認(db, req.文書分類名)
-    row = F文書分類(文書分類ID="F-" + uuid4().hex[:24], 文書分類名=req.文書分類名, プリンター=req.プリンター, 有効=True, 更新日時=時計())
+    row = F文書分類(文書分類ID="F-" + uuid4().hex[:24], 文書分類名=req.文書分類名, プリンター=req.プリンター, 有効=True, **create_audit_fields(audit, timestamp=時計()))
     db.add(row)
     db.commit()
     return ok(visible(row))
 
 
 @router.post("/変更", response_model=ResponseBase)
-def 変更(req: 変更分類, db: DB, admin: 管理者):
+def 変更(req: 変更分類, db: DB, admin: 管理者, audit: 監査情報):
     db.execute(text("BEGIN IMMEDIATE"))
     row = db.get(F文書分類, req.文書分類ID)
     if not row:
         raise HTTPException(404, "文書分類が見つかりません。")
     if not req.有効 and row.文書分類ID == "売上伝票":
-        raise HTTPException(409, "F発行で使う売上伝票の文書分類は無効にできません。")
+        raise HTTPException(409, "F文書発行で使う売上伝票の文書分類は無効にできません。")
     名確認(db, req.文書分類名, row.文書分類ID)
     if "プリンター" in req.model_fields_set and req.プリンター != row.プリンター:
         印刷先確認(req.プリンター)
         row.プリンター = req.プリンター
-    row.文書分類名, row.有効, row.更新日時 = req.文書分類名, req.有効, 時計()
+    row.文書分類名, row.有効 = req.文書分類名, req.有効
+    for key, value in update_audit_fields(audit, timestamp=時計()).items():
+        setattr(row, key, value)
     db.commit()
     return ok(visible(row))

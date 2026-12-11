@@ -152,7 +152,7 @@ def install(home=None, *, force=False, expected=None):
             os.replace(new_stamp, stamp)
         return "ok", f"SumatraPDF {VERSION} を配置しました: {exe}"
     except (OSError, HTTPException, ValueError, zipfile.BadZipFile, RuntimeError, NotImplementedError) as exc:
-        return "warning", f"SumatraPDFを配置できませんでした（F印刷用）: {exc}"
+        return "warning", f"SumatraPDFを配置できませんでした（F文書印刷用）: {exc}"
 
 
 def remove(home=None):

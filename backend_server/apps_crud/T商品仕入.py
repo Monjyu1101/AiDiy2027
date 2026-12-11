@@ -239,7 +239,7 @@ def create_T商品仕入(db: Session, 商品仕入: schemas.T商品仕入Create,
         audit,
         税額,
     )
-    税額明細を保存(db, models.T商品仕入_税額, "仕入伝票ID", 商品仕入.仕入伝票ID, 税額)
+    税額明細を保存(db, models.T商品仕入_税額, "仕入伝票ID", 商品仕入.仕入伝票ID, 税額, audit)
     db.commit()
     return get_T商品仕入(db, 商品仕入.仕入伝票ID)
 
@@ -286,7 +286,7 @@ def update_T商品仕入(db: Session, 仕入伝票ID: str, 商品仕入: schemas
     db.flush()
     db.expunge_all()
     _create_行一覧(db, 仕入伝票ID, 仕入日, 仕入備考, 有効, 確定明細, 監査項目, 税額)
-    税額明細を保存(db, models.T商品仕入_税額, "仕入伝票ID", 仕入伝票ID, 税額, 更新=True)
+    税額明細を保存(db, models.T商品仕入_税額, "仕入伝票ID", 仕入伝票ID, 税額, create_audit_fields(認証情報), 更新=True)
     db.commit()
     return get_T商品仕入(db, 仕入伝票ID)
 
@@ -342,7 +342,7 @@ def init_T商品仕入_data(db: Session, 認証情報: Optional[Dict] = None):
         税額 = 税額を確定(db, 仕入日.isoformat(), None,
                       ((明細["税率区分ID"], 明細["金額"]) for 明細 in 確定明細), 種別="仕入")
         _create_行一覧(db, 伝票番号, 仕入日.isoformat(), 備考, True, 確定明細, audit, 税額)
-        税額明細を保存(db, models.T商品仕入_税額, "仕入伝票ID", 伝票番号, 税額)
+        税額明細を保存(db, models.T商品仕入_税額, "仕入伝票ID", 伝票番号, 税額, audit)
 
     db.commit()
     logger.info("Initialized T商品仕入 with detail rows")

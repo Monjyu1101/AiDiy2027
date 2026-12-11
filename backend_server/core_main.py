@@ -37,7 +37,7 @@ from core_router import V利用者
 from core_router import C採番
 from core_router import V採番
 from core_router import files
-from core_router import F文書内容, F処理, F文書分類
+from core_router import F文書内容, F文書処理, F文書分類
 from core_filing.jobs import issue_worker, shutdown as shutdown_filing
 from core_models.F文書内容 import initialize_filing
 
@@ -85,7 +85,7 @@ app.include_router(V採番.router)
 app.include_router(files.router)
 app.include_router(F文書内容.router)
 app.include_router(F文書分類.router)
-app.include_router(F処理.router)
+app.include_router(F文書処理.router)
 
 app.include_router(AIコア.router)
 app.include_router(A会話履歴.router)

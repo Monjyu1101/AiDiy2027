@@ -270,7 +270,7 @@ test('Git for Windows version suffix is retained',async()=>{
 });
 
 
-test('Sumatra PDF は Windows の F印刷と同じ優先順で配置のみ確認する', async t => {
+test('Sumatra PDF は Windows の F文書印刷と同じ優先順で配置のみ確認する', async t => {
  const entry=(await catalog()).find(e=>e.id==='sumatra-pdf');
  assert.equal(entry.category,'Windows文書印刷');
  const home=await mkdtemp(path.join(os.tmpdir(),'diag-sumatra-'));

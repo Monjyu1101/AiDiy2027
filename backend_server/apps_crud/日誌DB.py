@@ -33,12 +33,12 @@ def 日誌DB初期化() -> Engine:
 
     try:
         with db_engine.connect().execution_options(diary_write=True) as conn, conn.begin():
-            # 作業時間を持つ v5 専用。旧DBからの移行は通常起動で行わない。
+            # 明細の保守項目を持つ v6 専用。旧DBからの移行は通常起動で行わない。
             版 = conn.exec_driver_sql("PRAGMA user_version").scalar_one()
             if 版 == 0:
                 日誌Base.metadata.create_all(conn)
-                conn.exec_driver_sql("PRAGMA user_version = 5")
-            elif 版 != 5:
+                conn.exec_driver_sql("PRAGMA user_version = 6")
+            elif 版 != 6:
                 raise RuntimeError("対応していない日誌DBの版です。")
     except Exception:
         db_engine.dispose()

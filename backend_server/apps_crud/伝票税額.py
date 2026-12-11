@@ -7,6 +7,8 @@ from typing import Literal
 
 from sqlalchemy import func, select
 
+from audit_columns import 更新列
+
 from apps_models.M取引先 import M取引先
 from apps_models.M税率 import M税率区分, M税率設定
 from apps_schema.T商品税額 import 伝票税額
@@ -86,10 +88,19 @@ def 税額を返す(db, 税額項目):
     ]}).model_dump()
 
 
-def 税額明細を保存(db, model, ID項目, 伝票ID, 税額項目, *, 更新=False):
-    if 更新:
-        db.query(model).filter(getattr(model, ID項目) == 伝票ID).delete(synchronize_session=False)
-    db.add_all(model(**{ID項目: 伝票ID}, **row) for row in 税額項目["明細"])
+def 税額明細を保存(db, model, ID項目, 伝票ID, 税額項目, 監査, *, 更新=False):
+    既存 = {row.税率区分ID: row for row in db.scalars(
+        select(model).where(getattr(model, ID項目) == 伝票ID)
+    )} if 更新 else {}
+    for 値 in 税額項目["明細"]:
+        row = 既存.pop(値["税率区分ID"], None)
+        if row is None:
+            db.add(model(**{ID項目: 伝票ID}, **値, **監査))
+        else:
+            for key, value in {**値, **{key: 監査[key] for key in 更新列}}.items():
+                setattr(row, key, value)
+    for row in 既存.values():
+        db.delete(row)
 
 
 def 保存済み税額を返す(db, model, ID項目, 伝票ID, 日付, 見出し):

@@ -28,11 +28,11 @@ async function readState(python, {env, platform, run}) {
 export async function inspectSumatra(entry, {env, platform, run, resolve=resolveProgram, home=os.homedir()}) {
   const item = {
     id:entry.id, パッケージ:'Sumatra PDF（AiDiy ポータブル版）', 操作:[],
-    説明:'WindowsのF印刷用です。通常のブラウザー印刷には不要です。',
+    説明:'WindowsのF文書印刷用です。通常のブラウザー印刷には不要です。',
     確認説明:'操作対象は ~/.aidiy/bin 内の AiDiy 配置版だけです。PATH 上や他の方法で導入した版・利用者設定は変更しません。',
     再導入説明:'公式 ZIP を再取得して照合後に入れ替えます。事前に削除しません。',
   };
-  if (platform !== 'win32') return {item:{...item, 理由:'WindowsのF印刷向けです。'}};
+  if (platform !== 'win32') return {item:{...item, 理由:'WindowsのF文書印刷向けです。'}};
   try {
     if (!(await lstat(script)).isFile()) throw failed('Sumatra PDF の導入スクリプトを確認できません。');
     const python = await resolve({id:'python', commands:['python.exe','python3.exe']}, {env, platform});

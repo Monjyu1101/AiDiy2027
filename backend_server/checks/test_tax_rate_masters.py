@@ -75,6 +75,29 @@ class TaxRateMastersTest(unittest.TestCase):
         with self.engine.connect() as conn:
             self.assertEqual(conn.scalar(text("SELECT value FROM existing_fixture")), "unchanged")
 
+    def test_tax_detail_audit_keeps_first_writer_for_both_slips(self):
+        from apps_crud.伝票税額 import 税額明細を保存
+        from apps_models import T商品売上_税額, T商品仕入_税額
+        from sqlalchemy.orm import Session
+
+        first = {"利用者ID": "first", "利用者名": "登録者", "端末ID": "a"}
+        second = {"利用者ID": "second", "利用者名": "更新者", "端末ID": "b"}
+        from apps_crud.utils import create_audit_fields
+        values = lambda *keys: {"明細": [
+            dict(税率区分ID=k, 税率=0, 税抜金額=100, 税額=0) for k in keys
+        ]}
+        for model, key in ((T商品売上_税額, "売上伝票ID"), (T商品仕入_税額, "仕入伝票ID")):
+            with self.subTest(table=model.__tablename__), Session(self.engine) as db:
+                税額明細を保存(db, model, key, "test", values(1, 2), create_audit_fields(first))
+                db.commit()
+                税額明細を保存(db, model, key, "test", values(1, 9), create_audit_fields(second), 更新=True)
+                db.commit()
+                rows = {r.税率区分ID: r for r in db.query(model).all()}
+                self.assertEqual(set(rows), {1, 9})
+                self.assertEqual((rows[1].登録利用者ID, rows[1].登録端末ID), ("first", "a"))
+                self.assertEqual((rows[1].更新利用者ID, rows[1].更新端末ID), ("second", "b"))
+                self.assertEqual(rows[9].登録利用者ID, "second")
+
     def test_product_tax_category_roundtrip(self):
         item = {"商品ID": "TEST", "商品名": "試験品", "単位": "個", "商品分類ID": "TEST"}
         for value in (None, "2", 0):

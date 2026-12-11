@@ -568,18 +568,18 @@ onMounted(async () => {
 });
 
 const PDF依頼中 = ref(false);
-async function 売上PDF発行() {
+async function 売上PDF文書発行() {
   const id = form.売上伝票ID;
   if (!id || PDF依頼中.value) return;
   PDF依頼中.value = true;
   try {
-    if (!await qConfirm(`保存済みの売上伝票「${id}」をPDF発行しますか？ 未保存の入力は含まれません。`)) return;
-    const { data } = await apiClient.post('/core/F発行/売上登録', { 売上伝票ID: id });
+    if (!await qConfirm(`保存済みの売上伝票「${id}」をPDF文書発行しますか？ 未保存の入力は含まれません。`)) return;
+    const { data } = await apiClient.post('/core/F文書発行/売上登録', { 売上伝票ID: id });
     if (data.status !== 'OK') throw new Error(data.message || '発行依頼を登録できませんでした。');
-    showMessage('PDF発行依頼を登録しました。処理状況はF発行で確認できます。', 'success');
+    showMessage('PDF文書発行依頼を登録しました。処理状況はF文書発行で確認できます。', 'success');
   } catch (error) {
     const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
-    showMessage(typeof detail === 'string' ? detail : 'PDF発行依頼を登録できませんでした。', 'error');
+    showMessage(typeof detail === 'string' ? detail : 'PDF文書発行依頼を登録できませんでした。', 'error');
   } finally {
     PDF依頼中.value = false;
   }
@@ -605,8 +605,8 @@ watch(() => route.query, async (query) => {
         <div class="toolbar">
           <button class="btn btn-secondary" @click="backToList">一覧に戻る</button>
           <button v-if="!isCreateMode && form.売上伝票ID && form.有効" type="button" class="btn btn-primary"
-                  :disabled="PDF依頼中" @click="売上PDF発行">PDF発行</button>
-          <RouterLink class="btn btn-secondary" :to="{ name: 'F発行一覧', query: { URLメニュー: URLメニュー || '/Tトラン', URL戻り先: route.fullPath } }">F発行へ</RouterLink>
+                  :disabled="PDF依頼中" @click="売上PDF文書発行">PDF文書発行</button>
+          <RouterLink class="btn btn-secondary" :to="{ name: 'F文書発行一覧', query: { URLメニュー: URLメニュー || '/Tトラン', URL戻り先: route.fullPath } }">F文書発行へ</RouterLink>
         </div>
 
         <form class="detail-form" @submit.prevent="saveData">

@@ -45,9 +45,9 @@ def init_C採番_data(db: Session, 認証情報: Optional[Dict] = None):
     logger.info("Initialized C採番")
 
 
-def 次の採番値(採番ID: str, 利用者) -> int | None:
+def 次の採番値(採番ID: str, 利用者, *, 端末="localhost") -> int | None:
     """AppsとのDB境界を越えないよう、Coreで原子的に払い出してから伝票を保存する。"""
-    認証情報 = {"利用者ID": 利用者.利用者ID, "利用者名": 利用者.利用者名}
+    認証情報 = {"利用者ID": 利用者.利用者ID, "利用者名": 利用者.利用者名, "端末ID": 端末}
     採番 = models.C採番
     with database.SessionLocal.begin() as db:
         return db.scalar(update(採番).where(

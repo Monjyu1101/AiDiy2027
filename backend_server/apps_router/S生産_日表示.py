@@ -11,7 +11,8 @@
 from datetime import datetime, timedelta
 from typing import Optional, Dict, Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
+from audit_request import 操作者情報
 from pydantic import BaseModel, Field
 from sqlalchemy import func, and_, or_, text
 from sqlalchemy.orm import Session
@@ -211,6 +212,7 @@ def get_daily_view_data(
 
 @router.post("/ドラッグ更新", response_model=schemas.ResponseBase)
 def update_schedule_drag(
+    http_request: Request,
     request: 生産ドラッグRequest,
     db: Session = Depends(deps.get_apps_db),
     現在利用者: models.C利用者 = Depends(deps.get_現在利用者)
@@ -225,7 +227,7 @@ def update_schedule_drag(
         logger.warning("S生産_日表示 ドラッグ更新失敗: 生産伝票ID=%s が未存在", request.生産伝票ID)
         return schemas.ResponseBase(status="NG", message="生産伝票が見つかりません", error={"code": "NOT_FOUND"})
 
-    認証情報 = {"利用者ID": 現在利用者.利用者ID, "利用者名": 現在利用者.利用者名}
+    認証情報 = 操作者情報(http_request, 現在利用者)
     audit = update_audit_fields(認証情報)
 
     if request.変更後開始日時 and request.変更後終了日時:
@@ -286,6 +288,7 @@ def update_schedule_drag(
 
 @router.post("/リサイズ更新", response_model=schemas.ResponseBase)
 def update_schedule_resize(
+    http_request: Request,
     request: 生産リサイズRequest,
     db: Session = Depends(deps.get_apps_db),
     現在利用者: models.C利用者 = Depends(deps.get_現在利用者)
@@ -327,7 +330,7 @@ def update_schedule_resize(
             error={"code": "OVERLAP"}
         )
 
-    認証情報 = {"利用者ID": 現在利用者.利用者ID, "利用者名": 現在利用者.利用者名}
+    認証情報 = 操作者情報(http_request, 現在利用者)
     audit = update_audit_fields(認証情報)
 
     record.生産開始日時 = new_start_iso

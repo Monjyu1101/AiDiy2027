@@ -68,8 +68,8 @@
 - **開発スペース（宇宙をテーマにした AIDE 開発環境）** — プロジェクトを宇宙に見立て、フォルダは銀河、ファイルは星・惑星として浮かびます。目指すのは「ソースをほぼ触らない AIDE」。宇宙で全体を眺め、エクスプローラーで辿り、読み取り専用のビューアで中身を読み、変更は Code（コード支援）と Live（音声会話）に頼んで AI に任せます。起点日時より後に AI が更新したファイルは明滅し、どこが変わったかをひと目で見つけられます。Code / Live は単独起動・VS Code 拡張のまま使え、さらに開発スペースの部品として AIDE の中から同じプロジェクトで呼び出せるため、AIDE 開発への応用が広がります。`aidiy_aide` で起動します
 - **エージェントハブとオーケストレーション** — AIDEの「HUB」、Diag、または単独の `aidiy_hub` から、同じプロジェクトの作業窓をつなぎます。Code／Navi右側の内蔵Codeで「HUB連携」をオンにし、普段の入力欄から送信すると、その会話が依頼を取りまとめます。連携は既定オフ、依頼の実行は2参加者以上です。HUBの「AI状況」「依頼」「履歴」で参加窓、進捗、結果を確認できます。重なる書込みは待機し、自動マージはしません。[使い方](./_AIDIY/knowledge/frontend_aide,エージェントハブ連携.md)。
 - **Browser の撮影と貼り付け** — カメラボタンで表示中のページをPNGとして保存し、同じ画像をクリップボードへコピーします。資料への貼り付けや、Code／Liveへの下書き連携に使えます。
-- **ファイリング管理（C管理 → Fファイリング）** — 開発資料・領収書・納品書・発行済み売上伝票をF文書内容で分類・検索し、同じPDF原本をダウンロードまたはブラウザーで印刷します。カメラ画像や取引先PDFから分類・日付・取引先・金額の入力候補を作れます。文書分類はF文書分類マスタで管理します。印刷済みの確認は文書ごとに記録し、F文書内容とF印刷で共用します。
-- **印刷スプーリング制御** — 保存済みの売上伝票をF発行でPDF化。F印刷ではプリンターを選んで開始し、その宛先の待機依頼を、OSのキューが空いてから1件ずつ送信します。印刷確認済み・同じ原本の送信済み依頼は再送しません。 [運用手順](./_AIDIY/knowledge/共通,文書ファイリング.md)
+- **ファイリング管理（C管理 → Fファイリング）** — 開発資料・領収書・納品書・発行済み売上伝票をF文書内容で分類・検索し、同じPDF原本をダウンロードまたはブラウザーで印刷します。カメラ画像や取引先PDFから分類・日付・取引先・金額の入力候補を作れます。文書分類はF文書分類マスタで管理します。印刷済みの確認は文書ごとに記録し、F文書内容とF文書印刷で共用します。
+- **印刷スプーリング制御** — 保存済みの売上伝票をF文書発行でPDF化。F文書印刷ではプリンターを選んで開始し、その宛先の待機依頼を、OSのキューが空いてから1件ずつ送信します。印刷確認済み・同じ原本の送信済み依頼は再送しません。 [運用手順](./_AIDIY/knowledge/共通,文書ファイリング.md)
 - **商品売上・仕入の税額** — 商品と取引先の設定から、標準・軽減・非課税を区分して伝票単位で集計。編集画面の「税額計算」タブで入力中の試算を確認できます。
 - **マルチ Code CLI 対応** — `claude_sdk` / `claude_cli` / `copilot_cli` / `codex_cli` / `antigravity_cli` / `agy_cli` / `grok_cli` / `muse_cli` / `opencode_cli` / `aidiy_hermes` / `aidiy_pi` / `aidiy_codex`（コンパイル済みの場合）を切り替えて、`code1`〜`code6` の6コードパネルで同時並走
 - **Antigravity / Agy** — Windows の実行ファイルは `agy.exe`。従来の Code AI は `antigravity_cli`、保存済み Google ログインを使う場合はコードで `agy_cli`、テキストチャットで `google_agy` を選びます。Diag の「導入状況」では「Antigravity CLI」が標準配置を管理し、「agy.exe」が PATH・標準配置・VS Code 拡張の検出結果を表示します。[Agy の運用手順](./_AIDIY/knowledge/backend_server,AGY-Googleログイン運用.md)
@@ -344,7 +344,7 @@ cleanup のために新しい Python / Node.js や対象仮想環境は要求し
 - Code / Live の単独画面は `_start.py` の個別起動対象です。VS Code 拡張自体は VS Code から開きます。拡張の設定や対応範囲は Code が `frontend_aide/host/README.md`、Live が `frontend_aide/host/aidiy_live/README.md` を参照してください。
 - Web フロントの AI 画面ルートは **`/AiDiy`** です。
 - Avatar は Electron と Web の両モードがあります。Web モードでは認証情報を `sessionStorage` に保持します。
-- DB ファイルは `~/.aidiy/datas/core_v20261101.db`（Core・Task / Team）、`~/.aidiy/datas/apps_v20261208.db`（Apps）、`~/.aidiy/datas/diary_v20261128.db`（日誌）です。
+- DB ファイルは `~/.aidiy/datas/core_v20261101.db`（Core・Task / Team）、`~/.aidiy/datas/apps_v20261211.db`（Apps）、`~/.aidiy/datas/diary_v20261211.db`（日誌）、`~/.aidiy/datas/files_v20261211.db`（ファイリング）です。
 
 ---
 

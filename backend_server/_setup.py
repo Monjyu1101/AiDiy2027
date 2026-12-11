@@ -211,7 +211,7 @@ def setup(choices: dict | None = None) -> bool:
         print_error(f"{label}: uv sync --upgrade に失敗しました。")
         return False
 
-    # F印刷だけの補助ツール。対話で明示的に希望した場合だけ導入する。
+    # F文書印刷だけの補助ツール。対話で明示的に希望した場合だけ導入する。
     if sys.platform == "win32" and choices.get("install_sumatra") is True:
         from windows_sumatra import install as install_sumatra
         sumatra_status, sumatra_message = install_sumatra()
@@ -263,7 +263,7 @@ def _collect_standalone_choices(auto: bool = False) -> dict | None:
 
     choices: dict = {"pg_user_created": False, "pg_restore": False, "pg_migrate": False, "install_sumatra": False}
     if sys.platform == "win32" and not AUTO_MODE:
-        choices["install_sumatra"] = ask_yes_no("Core / Apps: Sumatra PDF を導入しますか？（F印刷用）", default="n")
+        choices["install_sumatra"] = ask_yes_no("Core / Apps: Sumatra PDF を導入しますか？（F文書印刷用）", default="n")
     if DATABASE_TYPE.lower() == "postgresql":
         choices["pg_user_created"] = ask_yes_no("PostgreSQL ユーザー(appsuser)を作成しましたか？", default="y")
         choices["pg_restore"]      = ask_yes_no("初期データベースを復元しますか？", default="n")

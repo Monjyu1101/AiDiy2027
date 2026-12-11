@@ -20,9 +20,9 @@ type Job = { ID: string; 文書ID: string; タイトル: string; 状態: string;
   取引先?: string; 伝票ID?: string; プリンター?: string; 部数?: number | null; 原本行?: boolean; OSジョブID?: string; 無効?: boolean; 印刷確認日時?: string | null };
 type Pdf = Pick<文書, '文書ID' | 'タイトル' | '印刷確認日時' | '分類プリンター'>;
 
-const props = defineProps<{ 種別: 'F発行' | 'F印刷' }>();
+const props = defineProps<{ 種別: 'F文書発行' | 'F文書印刷' }>();
 const route = useRoute(), auth = useAuthStore();
-const 印刷 = computed(() => props.種別 === 'F印刷');
+const 印刷 = computed(() => props.種別 === 'F文書印刷');
 const columns = computed<Column[]>(() => [
   { key: '受付日時', label: 印刷.value ? '受付・発行日時' : '受付日時', sortable: false },
   { key: 'タイトル', label: '文書', sortable: false },
@@ -67,7 +67,7 @@ let revision = 0;
 let listBusy = false, checking = false;
 let 更新印: 更新情報 | undefined;
 let pdfRevision = 0, 原本再取得 = true;
-const printerKey = computed(() => 'F印刷_プリンター:' + (auth.user?.利用者ID || ''));
+const printerKey = computed(() => 'F文書印刷_プリンター:' + (auth.user?.利用者ID || ''));
 
 
 async function call<T>(name: string, body: object = {}, type = props.種別) {
@@ -128,7 +128,7 @@ async function 確認() {
 async function 原本候補更新(指定ID?: string, 案内 = false) {
   const v = ++pdfRevision, initialKey = 文書ID.value;
   try {
-    const docs = await call<Pdf[]>('PDF候補', {}, 'F印刷');
+    const docs = await call<Pdf[]>('PDF候補', {}, 'F文書印刷');
     if (v !== pdfRevision || life.signal.aborted) return;
     const key = 指定ID || 文書ID.value;
     if (key && /^[0-9a-f]{32}$/.test(key) && !docs.some(row => row.文書ID === key)) {
@@ -235,7 +235,7 @@ function 印刷登録() {
       n => n.toString(16).padStart(2, '0')).join('');
     await call('登録', { ...body, 依頼ID: requestId.value });
     requestId.value = '';
-    通知.value = '印刷依頼を登録しました。F印刷が停止中、または印刷先が使用中なら待機します。';
+    通知.value = '印刷依頼を登録しました。F文書印刷が停止中、または印刷先が使用中なら待機します。';
     ページ変更(1);
   });
 }
@@ -290,7 +290,7 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); life.abor
       <span v-if="プリンター案内">{{ プリンター案内 }}</span>
       <span v-else-if="!プリンター一覧.length">Coreホストのプリンター候補がありません。</span>
     </form>
-    <p v-else class="filing-note">T商品売上の編集画面から保存済み伝票をPDF発行できます。</p>
+    <p v-else class="filing-note">T商品売上の編集画面から保存済み伝票をPDF文書発行できます。</p>
     <form class="toolbar filing-list-toolbar" aria-label="検索条件" @submit.prevent="再検索">
       <div class="filing-search-panel">
         <label class="detail-row"><span class="detail-label">状態</span>
@@ -330,7 +330,7 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); life.abor
           </template>
           <template v-else-if="!row.無効 && row.状態 === '発行済み'">
             <button type="button" class="btn btn-secondary" :disabled="処理中" @click="PDF取得(row.文書ID)">PDF</button>
-            <RouterLink class="btn btn-secondary" :to="子画面('F印刷一覧', { 文書ID: row.文書ID })" @click="saveListSession">印刷へ</RouterLink>
+            <RouterLink class="btn btn-secondary" :to="子画面('F文書印刷一覧', { 文書ID: row.文書ID })" @click="saveListSession">印刷へ</RouterLink>
           </template>
           <button v-else-if="印刷 && !row.無効 && !row.印刷確認日時 && ['スプーラー受付済み', '要確認'].includes(row.状態)"
             type="button" class="btn btn-secondary" :disabled="処理中" @click="印刷確認({ 文書ID: row.文書ID, タイトル: row.タイトル })">印刷済みを記録</button>

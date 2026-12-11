@@ -13,9 +13,10 @@ from sqlalchemy import case, func, literal, or_, select, text, update
 
 import deps
 from core_filing import devices, jobs, listing
+from core_crud.utils import create_audit_fields, update_audit_fields
 from core_filing.sales import 伝票HTML
 from core_models.F文書内容 import F文書内容, F文書分類, F文書印刷確認
-from core_router.F文書内容 import DB, 入力, 所有ID, 文書キー, 文書ID型, 所有文書, 原本パス, 印刷確認一覧
+from core_router.F文書内容 import DB, 入力, 所有ID, 文書キー, 文書ID型, 所有文書, 原本パス, 印刷確認一覧, 監査情報
 from core_schema.common import ResponseBase
 
 router = APIRouter(prefix="/core", tags=["Fファイリング"])
@@ -27,8 +28,8 @@ def admin(user=Depends(deps.get_現在利用者)):
 
 
 管理者 = Annotated[None, Depends(admin)]
-種類 = Literal["F発行", "F印刷"]
-workers = {"F発行": jobs.issue_worker, "F印刷": jobs.print_worker}
+種類 = Literal["F文書発行", "F文書印刷"]
+workers = {"F文書発行": jobs.issue_worker, "F文書印刷": jobs.print_worker}
 
 
 class 一覧条件(入力):
@@ -66,12 +67,12 @@ def ok(data):
 
 def visible(row):
     keys = ["ID", "文書ID", "タイトル", "状態", "エラー", "受付日時", "更新日時"]
-    keys += ["伝票ID", "取引先"] if isinstance(row, jobs.F発行) else ["プリンター", "部数", "OSジョブID"]
+    keys += ["伝票ID", "取引先"] if isinstance(row, jobs.F文書発行) else ["プリンター", "部数", "OSジョブID"]
     return {key: getattr(row, key) for key in keys}
 
 
-@router.post("/F発行/売上登録", response_model=ResponseBase)
-def 売上登録(req: 売上入力, db: DB, user: 所有ID, apps=Depends(deps.get_apps_db)):
+@router.post("/F文書発行/売上登録", response_model=ResponseBase)
+def 売上登録(req: 売上入力, db: DB, user: 所有ID, audit: 監査情報, apps=Depends(deps.get_apps_db)):
     from apps_crud.T商品売上 import build_T商品売上_data, get_T商品売上
     from apps_models.M取引先 import M取引先
 
@@ -93,32 +94,32 @@ def 売上登録(req: 売上入力, db: DB, user: 所有ID, apps=Depends(deps.ge
     if len(frozen) > 2 * 1024 * 1024:
         raise HTTPException(422, "発行対象の明細が大きすぎます。")
     digest = hashlib.sha256(frozen).hexdigest()
-    model = jobs.F発行
+    model = jobs.F文書発行
     db.execute(text("BEGIN IMMEDIATE"))
     row = db.scalar(select(model).where(model.利用者ID == user, model.伝票ID == req.売上伝票ID,
                                          model.依頼署名 == digest))
     if row is None:
         row = model(ID=uuid.uuid4().hex, 利用者ID=user, 文書ID=uuid.uuid4().hex,
                     タイトル=f"売上伝票 {req.売上伝票ID}", 文書日付=date.fromisoformat(data["売上日"]).isoformat(),
-                    伝票ID=req.売上伝票ID, 取引先=name, 金額=int(tax["伝票税込金額"]), HTML=html, 依頼署名=digest)
+                    伝票ID=req.売上伝票ID, 取引先=name, 金額=int(tax["伝票税込金額"]), HTML=html, 依頼署名=digest, **create_audit_fields(audit, timestamp=jobs.now()))
         db.add(row)
     db.commit()
     return ok(visible(row))
 
 
-@router.post("/F発行/再試行", response_model=ResponseBase)
-def 再試行(req: 依頼キー, db: DB, user: 所有ID):
-    model = jobs.F発行
+@router.post("/F文書発行/再試行", response_model=ResponseBase)
+def 再試行(req: 依頼キー, db: DB, user: 所有ID, audit: 監査情報):
+    model = jobs.F文書発行
     result = db.execute(update(model).where(model.ID == req.依頼ID, model.利用者ID == user,
                                             model.状態 == jobs.失敗)
-                        .values(状態=jobs.待機, エラー="", 更新日時=jobs.now()))
+                        .values(状態=jobs.待機, エラー="", **update_audit_fields(audit, timestamp=jobs.now())))
     if not result.rowcount:
         raise HTTPException(409, "再試行できる発行依頼がありません。")
     db.commit()
     return ok(None)
 
 
-@router.post("/F印刷/プリンター", response_model=ResponseBase)
+@router.post("/F文書印刷/プリンター", response_model=ResponseBase)
 def プリンター(user: 所有ID):
     try:
         return ok(devices.printers())
@@ -126,7 +127,7 @@ def プリンター(user: 所有ID):
         raise HTTPException(503, str(exc)) from None
 
 
-@router.post("/F印刷/PDF候補", response_model=ResponseBase)
+@router.post("/F文書印刷/PDF候補", response_model=ResponseBase)
 def PDF候補(db: DB, user: 所有ID):
     rows = db.scalars(select(F文書内容).where(F文書内容.利用者ID == user, F文書内容.有効.is_(True),
                                          F文書内容.相対パス.endswith(".pdf"))
@@ -145,17 +146,17 @@ def 印刷先(db, doc, preferred):
     return assigned or preferred, bool(assigned)
 
 
-@router.post("/F印刷/登録", response_model=ResponseBase)
-def 印刷登録(req: 印刷入力, db: DB, user: 所有ID):
+@router.post("/F文書印刷/登録", response_model=ResponseBase)
+def 印刷登録(req: 印刷入力, db: DB, user: 所有ID, audit: 監査情報):
     doc = 所有文書(db, user, req.文書ID)
     if not doc.有効 or not doc.相対パス.endswith(".pdf"):
         raise HTTPException(422, "有効なPDFを指定してください。")
-    default = req.プリンター or workers["F印刷"].snapshot()["処理プリンター"]
+    default = req.プリンター or workers["F文書印刷"].snapshot()["処理プリンター"]
     printer, category_route = 印刷先(db, doc, default)
     if req.確認先 and req.確認先 != printer:
         raise HTTPException(409, "印刷先が変わりました。候補を再取得し、印刷先を確認してください。")
     if not printer:
-        raise HTTPException(422, "F印刷で既定プリンターを指定してください。")
+        raise HTTPException(422, "F文書印刷で既定プリンターを指定してください。")
     try:
         if printer not in devices.printers():
             raise HTTPException(422, "文書分類に設定したプリンターが見つかりません。" if category_route
@@ -172,22 +173,22 @@ def 印刷登録(req: 印刷入力, db: DB, user: 所有ID):
         raise HTTPException(422, "有効なPDFを指定してください。")
     if 印刷先(db, doc, default) != (printer, category_route):
         raise HTTPException(409, "印刷先が変わりました。候補を再取得し、印刷先を確認してください。")
-    row = db.get(jobs.F印刷, req.依頼ID)
+    row = db.get(jobs.F文書印刷, req.依頼ID)
     if row is None and 印刷確認一覧(db, [doc.文書ID]):
         raise HTTPException(409, "印刷済みの文書です。再印刷する場合は「ブラウザーで印刷」を使ってください。")
     if row is not None:
         if (row.利用者ID, row.文書ID, row.プリンター, row.部数) != (user, req.文書ID, printer, req.部数):
             raise HTTPException(409, "別の印刷依頼が同じIDを使用しています。")
     else:
-        row = jobs.F印刷(ID=req.依頼ID, 利用者ID=user, 文書ID=doc.文書ID, タイトル=doc.タイトル,
-                       プリンター=printer, 分類指定=category_route, 部数=req.部数, SHA256=doc.SHA256)
+        row = jobs.F文書印刷(ID=req.依頼ID, 利用者ID=user, 文書ID=doc.文書ID, タイトル=doc.タイトル,
+                       プリンター=printer, 分類指定=category_route, 部数=req.部数, SHA256=doc.SHA256, **create_audit_fields(audit, timestamp=jobs.now()))
         db.add(row)
     db.commit()
     return ok(visible(row))
 
 
 def 発行済み未依頼(owner):
-    doc, issued, queued = F文書内容, jobs.F発行, jobs.F印刷
+    doc, issued, queued = F文書内容, jobs.F文書発行, jobs.F文書印刷
     # PDF原本の確定と索引登録が済んだ発行分だけ。印刷依頼に変わったら二重表示しない。
     return (select(doc.文書ID, doc.タイトル, doc.登録日時, doc.更新日時, doc.有効, doc.文書分類ID)
             .join(issued, issued.文書ID == doc.文書ID)
@@ -197,7 +198,7 @@ def 発行済み未依頼(owner):
 
 
 def 印刷一覧(db, req, user):
-    doc, queued, stamp = F文書内容, jobs.F印刷, F文書印刷確認
+    doc, queued, stamp = F文書内容, jobs.F文書印刷, F文書印刷確認
     requests = (
         select(queued.ID, queued.文書ID, queued.タイトル, queued.状態, queued.エラー, queued.受付日時,
                queued.更新日時, queued.プリンター, queued.部数, queued.OSジョブID,
@@ -250,7 +251,7 @@ def キュー更新情報(db, model, owner):
                                 .where(model.利用者ID == owner)).one()
     doc_changed = db.scalar(select(func.max(F文書内容.更新日時)).where(F文書内容.利用者ID == owner))
     changed = max(changed or "", doc_changed or "") or None
-    if model is jobs.F印刷:
+    if model is jobs.F文書印刷:
         count += db.scalar(select(func.count()).select_from(発行済み未依頼(owner).subquery())) or 0
         category_changed = db.scalar(select(func.max(F文書分類.更新日時))
                                      .join(F文書内容, F文書内容.文書分類ID == F文書分類.文書分類ID)
@@ -272,7 +273,7 @@ def 一覧(queue_kind: 種類, req: 一覧条件, db: DB, user: 所有ID):
     worker = workers[queue_kind]
     model = worker.model
     db.execute(text("BEGIN"))
-    if model is jobs.F印刷:
+    if model is jobs.F文書印刷:
         result = 印刷一覧(db, req, user)
         info = キュー更新情報(db, model, user)
         db.rollback()
@@ -312,8 +313,8 @@ def スレッド(queue_kind: 種類, req: 制御, admin_user: 管理者):
     worker = workers[queue_kind]
     if req.操作 == "停止":
         return ok(worker.stop())
-    printer = req.プリンター if queue_kind == "F印刷" else None
-    if queue_kind == "F印刷":
+    printer = req.プリンター if queue_kind == "F文書印刷" else None
+    if queue_kind == "F文書印刷":
         if not printer:
             raise HTTPException(422, "印刷先プリンターを指定してください。")
         try:

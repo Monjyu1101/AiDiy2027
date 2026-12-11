@@ -3,10 +3,11 @@
 
 from sqlalchemy import BigInteger, Column, ForeignKey, Integer, Numeric, Text
 
+from audit_columns import 保守項目
 from database import AppsBase
 
 
-class 伝票税額明細項目:
+class 伝票税額明細項目(保守項目):
     税率区分ID = Column(Integer, ForeignKey("M税率区分.税率区分ID"), primary_key=True)
     税率 = Column(Numeric(5, 4), nullable=False)
     税抜金額 = Column(BigInteger, nullable=False)

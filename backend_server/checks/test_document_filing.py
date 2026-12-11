@@ -11,12 +11,13 @@ from unittest.mock import patch
 
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.testclient import TestClient
+from core_crud.utils import create_audit_fields
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 import database
 import deps
-import core_filing.jobs  # F印刷テーブルの定義をテストDBにも登録
+import core_filing.jobs  # F文書印刷テーブルの定義をテストDBにも登録
 from core_models.F文書内容 import F文書内容, initialize_filing
 from core_router import F文書内容 as filing, F文書分類 as classes
 
@@ -26,7 +27,7 @@ class FilingTests(unittest.TestCase):
         temp = self.enterContext(TemporaryDirectory())
         self.root = Path(temp) / "files"
         self.enterContext(patch.object(filing, "原本ルート", return_value=self.root))
-        self.engine = database._engine(str(Path(temp) / "datas" / "files_v20261101.db"))
+        self.engine = database._engine(str(Path(temp) / "datas" / "files_v20261211.db"))
         self.addCleanup(self.engine.dispose)
         # 専用DBを初期化しても既存の表は上書きしない。
         with self.engine.begin() as db:
@@ -221,6 +222,23 @@ class FilingTests(unittest.TestCase):
         self.assertEqual(self.post("ファイル", {"文書ID": row["文書ID"]}).content, self.content)
         self.assertEqual(master("変更", {"文書分類ID":"売上伝票","文書分類名":"売上伝票","有効":False}).status_code, 409)
 
+    def test_filing_maintenance_records_authenticated_actor_and_keeps_registration(self):
+        row = self.register()
+        self.assertEqual(row["登録利用者ID"], "owner")
+        self.assertEqual(row["登録端末ID"], "testclient")
+        self.assertEqual(row["更新日時"], row["登録日時"])
+        key = {"文書ID": row["文書ID"]}
+        changed = self.post("変更", {**self.meta, **key, "有効": True}).json()["data"]
+        self.assertEqual(changed["登録日時"], row["登録日時"])
+        self.assertEqual(changed["更新利用者ID"], "owner")
+        self.assertNotEqual(changed["更新日時"], row["更新日時"])
+        self.assertEqual(self.post("印刷確認", key).status_code, 200)
+        with self.engine.connect() as conn:
+            audit = conn.exec_driver_sql(
+                "SELECT 登録利用者ID, 登録端末ID FROM F文書印刷確認 WHERE 文書ID=?", (row["文書ID"],)
+            ).one()
+        self.assertEqual(tuple(audit), ("owner", "testclient"))
+
     def test_reinitialization_preserves_original_confirmation_and_pending_issue(self):
         doc = self.register()
         key = {"文書ID": doc["文書ID"]}
@@ -228,8 +246,8 @@ class FilingTests(unittest.TestCase):
         self.assertEqual(edited.status_code, 200)
         stamp = self.post("印刷確認", key).json()["data"]["印刷確認日時"]
         with Session(self.engine) as db:
-            db.add(core_filing.jobs.F発行(ID="a"*32, 利用者ID="owner", 文書ID="b"*32, タイトル="売上",
-                   伝票ID="TEST", 文書日付="2026-12-10", 取引先="", 金額=0, HTML="sample", 依頼署名="c"*64))
+            db.add(core_filing.jobs.F文書発行(ID="a"*32, 利用者ID="owner", 文書ID="b"*32, タイトル="売上",
+                   伝票ID="TEST", 文書日付="2026-12-10", 取引先="", 金額=0, HTML="sample", 依頼署名="c"*64, **create_audit_fields()))
             db.commit()
         for _ in range(2):
             initialize_filing(self.engine)
@@ -239,7 +257,7 @@ class FilingTests(unittest.TestCase):
         self.assertEqual(self.post("ファイル", key).content, self.content)
         self.assertTrue(self.original(doc).is_file())
         with Session(self.engine) as db:
-            self.assertEqual(db.get(core_filing.jobs.F発行, "a"*32).状態, "待機")
+            self.assertEqual(db.get(core_filing.jobs.F文書発行, "a"*32).状態, "待機")
             self.assertEqual(db.connection().exec_driver_sql('PRAGMA foreign_key_list("F文書印刷確認")').first()[2], "F文書内容")
 
     def test_rejects_bad_data_without_rows(self):

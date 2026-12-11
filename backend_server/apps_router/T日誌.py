@@ -3,6 +3,7 @@
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from audit_request import 操作者情報
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
@@ -167,9 +168,9 @@ def 取得(要求: T日誌キー, 操作者=Depends(_操作主体), db: Session 
 
 
 @router.post("/登録", response_model=ResponseBase)
-def 登録(要求: T日誌登録要求, 操作者=Depends(_操作主体), db: Session = Depends(_日誌DB), core: Session = Depends(get_db)):
+def 登録(http_request: Request, 要求: T日誌登録要求, 操作者=Depends(_操作主体), db: Session = Depends(_日誌DB), core: Session = Depends(get_db)):
     try:
-        data = crud.保存(db, _対象利用者(要求, 操作者, core), 要求, 新規=True, 操作者=_利用者情報(操作者))
+        data = crud.保存(db, _対象利用者(要求, 操作者, core), 要求, 新規=True, 操作者=操作者情報(http_request, 操作者))
     except crud.日誌操作エラー as exc:
         return _NG(exc.コード, str(exc))
     if data is None:
@@ -178,9 +179,9 @@ def 登録(要求: T日誌登録要求, 操作者=Depends(_操作主体), db: Se
 
 
 @router.post("/変更", response_model=ResponseBase)
-def 変更(要求: T日誌変更要求, 操作者=Depends(_操作主体), db: Session = Depends(_日誌DB), core: Session = Depends(get_db)):
+def 変更(http_request: Request, 要求: T日誌変更要求, 操作者=Depends(_操作主体), db: Session = Depends(_日誌DB), core: Session = Depends(get_db)):
     try:
-        data = crud.保存(db, _対象利用者(要求, 操作者, core), 要求, 新規=False, 操作者=_利用者情報(操作者))
+        data = crud.保存(db, _対象利用者(要求, 操作者, core), 要求, 新規=False, 操作者=操作者情報(http_request, 操作者))
     except crud.日誌操作エラー as exc:
         return _NG(exc.コード, str(exc))
     return ResponseBase(message="日誌を更新しました。", data=data) if data else _見つからない()
@@ -202,7 +203,7 @@ def 検索(要求: T日誌検索要求, 操作者=Depends(_操作主体), db: Se
 
 def _部分操作(db: Session, 所有者, 操作者, 要求, 操作: str):
     try:
-        data = crud.部分操作(db, 所有者, 要求, 操作, 操作者=_利用者情報(操作者))
+        data = crud.部分操作(db, 所有者, 要求, 操作, 操作者=操作者)
     except crud.日誌操作エラー as exc:
         return _NG(exc.コード, str(exc))
     except ValidationError as exc:
@@ -211,30 +212,30 @@ def _部分操作(db: Session, 所有者, 操作者, 要求, 操作: str):
 
 
 @router.post("/作業登録", response_model=ResponseBase)
-def 作業登録(要求: T日誌作業登録要求, 操作者=Depends(_操作主体), db: Session = Depends(_日誌DB), core: Session = Depends(get_db)):
-    return _部分操作(db, _対象利用者(要求, 操作者, core), 操作者, 要求, "作業登録")
+def 作業登録(http_request: Request, 要求: T日誌作業登録要求, 操作者=Depends(_操作主体), db: Session = Depends(_日誌DB), core: Session = Depends(get_db)):
+    return _部分操作(db, _対象利用者(要求, 操作者, core), 操作者情報(http_request, 操作者), 要求, "作業登録")
 
 
 @router.post("/作業変更", response_model=ResponseBase)
-def 作業変更(要求: T日誌作業変更要求, 操作者=Depends(_操作主体), db: Session = Depends(_日誌DB), core: Session = Depends(get_db)):
-    return _部分操作(db, _対象利用者(要求, 操作者, core), 操作者, 要求, "作業変更")
+def 作業変更(http_request: Request, 要求: T日誌作業変更要求, 操作者=Depends(_操作主体), db: Session = Depends(_日誌DB), core: Session = Depends(get_db)):
+    return _部分操作(db, _対象利用者(要求, 操作者, core), 操作者情報(http_request, 操作者), 要求, "作業変更")
 
 
 @router.post("/作業削除", response_model=ResponseBase)
-def 作業削除(要求: T日誌作業キー, 操作者=Depends(_操作主体), db: Session = Depends(_日誌DB), core: Session = Depends(get_db)):
-    return _部分操作(db, _対象利用者(要求, 操作者, core), 操作者, 要求, "作業削除")
+def 作業削除(http_request: Request, 要求: T日誌作業キー, 操作者=Depends(_操作主体), db: Session = Depends(_日誌DB), core: Session = Depends(get_db)):
+    return _部分操作(db, _対象利用者(要求, 操作者, core), 操作者情報(http_request, 操作者), 要求, "作業削除")
 
 
 @router.post("/内容登録", response_model=ResponseBase)
-def 内容登録(要求: T日誌内容登録要求, 操作者=Depends(_操作主体), db: Session = Depends(_日誌DB), core: Session = Depends(get_db)):
-    return _部分操作(db, _対象利用者(要求, 操作者, core), 操作者, 要求, "内容登録")
+def 内容登録(http_request: Request, 要求: T日誌内容登録要求, 操作者=Depends(_操作主体), db: Session = Depends(_日誌DB), core: Session = Depends(get_db)):
+    return _部分操作(db, _対象利用者(要求, 操作者, core), 操作者情報(http_request, 操作者), 要求, "内容登録")
 
 
 @router.post("/内容変更", response_model=ResponseBase)
-def 内容変更(要求: T日誌内容変更要求, 操作者=Depends(_操作主体), db: Session = Depends(_日誌DB), core: Session = Depends(get_db)):
-    return _部分操作(db, _対象利用者(要求, 操作者, core), 操作者, 要求, "内容変更")
+def 内容変更(http_request: Request, 要求: T日誌内容変更要求, 操作者=Depends(_操作主体), db: Session = Depends(_日誌DB), core: Session = Depends(get_db)):
+    return _部分操作(db, _対象利用者(要求, 操作者, core), 操作者情報(http_request, 操作者), 要求, "内容変更")
 
 
 @router.post("/内容削除", response_model=ResponseBase)
-def 内容削除(要求: T日誌内容キー, 操作者=Depends(_操作主体), db: Session = Depends(_日誌DB), core: Session = Depends(get_db)):
-    return _部分操作(db, _対象利用者(要求, 操作者, core), 操作者, 要求, "内容削除")
+def 内容削除(http_request: Request, 要求: T日誌内容キー, 操作者=Depends(_操作主体), db: Session = Depends(_日誌DB), core: Session = Depends(get_db)):
+    return _部分操作(db, _対象利用者(要求, 操作者, core), 操作者情報(http_request, 操作者), 要求, "内容削除")

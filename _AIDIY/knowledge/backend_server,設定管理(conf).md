@@ -34,9 +34,9 @@ paths.external_root_path # 外部プロジェクト（2階層上、エイリア�
 paths.config_path        # プロジェクトルートの _config/
 paths.data_path          # 実行ユーザーの ~/.aidiy/datas/
 paths.core_database_path # ~/.aidiy/datas/core_v20261101.db
-paths.apps_database_path # ~/.aidiy/datas/apps_v20261208.db
-paths.diary_database_path # ~/.aidiy/datas/diary_v20261128.db
-paths.files_database_path # ~/.aidiy/datas/files_v20261101.db
+paths.apps_database_path # ~/.aidiy/datas/apps_v20261211.db
+paths.diary_database_path # ~/.aidiy/datas/diary_v20261211.db
+paths.files_database_path # ~/.aidiy/datas/files_v20261211.db
 paths.icons_path         # プロジェクトルートの _icons/
 ```
 

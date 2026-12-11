@@ -8,7 +8,8 @@
 # https://github.com/monjyu1101/AiDiy2027
 # -------------------------------------------------------------------------
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
+from audit_request import 端末ID, 操作者情報
 from sqlalchemy.orm import Session, aliased
 from sqlalchemy import func, text
 from apps_crud.T商品売上 import 計算_T商品売上税額 as preview_T商品売上税額
@@ -87,12 +88,13 @@ def 計算_T商品売上税額(
 
 @router.post("/登録", response_model=schemas.ResponseBase)
 def create_T商品売上(
+    http_request: Request,
     request: schemas.T商品売上Create,
     db: Session = Depends(deps.get_apps_db),
     現在利用者: models.C利用者 = Depends(deps.get_現在利用者)
 ):
     if not request.売上伝票ID:
-        番号 = 次の採番値("T商品売上", 現在利用者)
+        番号 = 次の採番値("T商品売上", 現在利用者, 端末=端末ID(http_request))
         if 番号 is None:
             return schemas.ResponseBase(status="NG", message="有効な採番設定が見つかりません", error={"code": "NUMBERING_NOT_FOUND"})
         request.売上伝票ID = f"HO{番号:08d}"
@@ -102,7 +104,7 @@ def create_T商品売上(
     if existing:
         return schemas.ResponseBase(status="NG", message="この売上伝票IDは既に登録されています", error={"code": "DUPLICATE"})
 
-    認証情報 = {"利用者ID": 現在利用者.利用者ID, "利用者名": 現在利用者.利用者名}
+    認証情報 = 操作者情報(http_request, 現在利用者)
     try:
         行一覧 = crud.create_T商品売上(db, request, 認証情報=認証情報)
     except ValueError as exc:
@@ -117,6 +119,7 @@ def create_T商品売上(
 
 @router.post("/変更", response_model=schemas.ResponseBase)
 def update_T商品売上(
+    http_request: Request,
     request: schemas.T商品売上Update,
     売上伝票ID: str,
     db: Session = Depends(deps.get_apps_db),
@@ -127,7 +130,7 @@ def update_T商品売上(
     if not header:
         return schemas.ResponseBase(status="NG", message="指定された売上伝票が見つかりません", error={"code": "NOT_FOUND"})
 
-    認証情報 = {"利用者ID": 現在利用者.利用者ID, "利用者名": 現在利用者.利用者名}
+    認証情報 = 操作者情報(http_request, 現在利用者)
     try:
         行一覧 = crud.update_T商品売上(db, 売上伝票ID, request, 認証情報=認証情報)
     except ValueError as exc:
@@ -143,6 +146,7 @@ def update_T商品売上(
 
 @router.post("/削除", response_model=schemas.ResponseBase)
 def delete_T商品売上(
+    http_request: Request,
     request: schemas.T商品売上Delete,
     db: Session = Depends(deps.get_apps_db),
     現在利用者: models.C利用者 = Depends(deps.get_現在利用者)
@@ -151,7 +155,7 @@ def delete_T商品売上(
     if not header:
         return schemas.ResponseBase(status="NG", message="指定された売上伝票が見つかりません", error={"code": "NOT_FOUND"})
 
-    認証情報 = {"利用者ID": 現在利用者.利用者ID, "利用者名": 現在利用者.利用者名}
+    認証情報 = 操作者情報(http_request, 現在利用者)
     success = crud.delete_T商品売上(db, request.売上伝票ID, 認証情報=認証情報)
     if not success:
         return schemas.ResponseBase(status="NG", message="商品売上の削除に失敗しました", error={"code": "DELETE_FAILED"})

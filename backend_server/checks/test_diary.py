@@ -22,6 +22,7 @@ from sqlalchemy.orm import sessionmaker
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import auth
+from audit_columns import 保守列
 import database
 from apps_crud.utils import create_audit_fields
 from apps_router import T日誌
@@ -55,9 +56,9 @@ class 日誌Tests(unittest.TestCase):
         stack = ExitStack()
         self.addCleanup(stack.close)
         self.home = Path(stack.enter_context(tempfile.TemporaryDirectory()))
-        self.path = self.home / ".aidiy" / "datas" / "diary_v20261128.db"
+        self.path = self.home / ".aidiy" / "datas" / "diary_v20261211.db"
         self.business_path = self.home / "core_v20261101.db"
-        self.apps_path = self.home / "apps_v20261208.db"
+        self.apps_path = self.home / "apps_v20261211.db"
         core_engine = create_engine(URL.create("sqlite+pysqlite", database=str(self.business_path)))
         apps_engine = create_engine(URL.create("sqlite+pysqlite", database=str(self.apps_path)))
         stack.callback(core_engine.dispose)
@@ -567,7 +568,7 @@ class 日誌Tests(unittest.TestCase):
             self.assertEqual([col[1] for col in 作業 if col[5]], ["作業ID"])
             self.assertEqual([col[1] for col in 明細 if col[5]], ["作業ID", "行番号"])
             self.assertTrue({"プロジェクト", "作業タイトル", "作業時間", "新規更新ファイル数"} <= {col[1] for col in 作業})
-            self.assertEqual({col[1] for col in 明細 if not col[5]}, {"作業内容", "添付"})
+            self.assertEqual({col[1] for col in 明細 if not col[5]}, {"作業内容", "添付", *保守列})
             for table in ("T日誌作業", "T日誌明細"):
                 self.assertEqual(db.execute(f"SELECT count(*) FROM {table}").fetchone()[0], 0)
         project = r"C:\作業場所\テスト_%"
@@ -655,6 +656,25 @@ class 日誌Tests(unittest.TestCase):
                 self.assertEqual(db.execute(f"SELECT count(*) FROM {table}").fetchone()[0], 0)
         self.assertEqual(self.call("登録", sample()).json()["status"], "OK")
 
+    def test_明細保守は代理更新時も登録者を保持する(self):
+        base = self.call("登録", sample()).json()["data"]
+        key = {"日誌日付": DATE, "利用者ID": "one", "作業ID": 10001, "行番号": 1}
+        with closing(sqlite3.connect(self.path)) as db:
+            before = db.execute(
+                "SELECT 登録日時, 登録利用者ID, 登録端末ID, 更新利用者ID FROM T日誌明細 "
+                "WHERE 作業ID=10001 AND 行番号=1"
+            ).fetchone()
+        self.assertEqual(before[1:], ("one", "testclient", "one"))
+        self.assertEqual(self.call("内容変更", {**key, "作業内容": "別利用者が更新"}, user="two").json()["status"], "OK")
+        with closing(sqlite3.connect(self.path)) as db:
+            after = db.execute(
+                "SELECT 登録日時, 登録利用者ID, 登録端末ID, 更新利用者ID, 更新端末ID FROM T日誌明細 "
+                "WHERE 作業ID=10001 AND 行番号=1"
+            ).fetchone()
+        self.assertEqual(after[:3], before[:3])
+        self.assertEqual(after[3:], ("two", "testclient"))
+        self.assertTrue(base["記録"])
+
     def test_明細書込失敗で変更を巻き戻す(self):
         original = self.call("登録", sample()).json()["data"]
         with closing(sqlite3.connect(self.path)) as db:
@@ -664,6 +684,9 @@ class 日誌Tests(unittest.TestCase):
         changed = {"日誌日付": DATE, "記録": [
             {**original["記録"][0], "作業タイトル": "途中失敗"}, *original["記録"][1:],
         ]}
+        changed["記録"][0]["明細"] = [
+            *changed["記録"][0]["明細"], {"行番号": 3, "作業内容": "新規明細", "添付": []},
+        ]
         response = self.call("変更", changed)
         self.assertEqual(response.status_code, 500)
         self.assertEqual(self.call("取得", {"日誌日付": DATE}).json()["data"], original)
@@ -974,7 +997,7 @@ class 日誌Tests(unittest.TestCase):
         self.client = self.lifecycle.enter_context(TestClient(self.app, raise_server_exceptions=False))
         self.assertEqual(self.call("取得", {"日誌日付": DATE}).json()["data"]["記録"], 登録["記録"])
         with closing(sqlite3.connect(self.path)) as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (5,))
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (6,))
         self.assertEqual(旧パス.read_bytes(), 旧データ)
 
     def test_ツール更新後の古い画面保存を拒否(self):

@@ -1,7 +1,7 @@
 # COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
 # Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE.
 
-"""F発行・F印刷の永続キュー。SQLiteロックを保持して外部コマンドは呼ばない。"""
+"""F文書発行・F文書印刷の永続キュー。SQLiteロックを保持して外部コマンドは呼ばない。"""
 from datetime import datetime, timezone
 import hashlib
 import logging
@@ -15,6 +15,8 @@ from uuid import uuid4
 from sqlalchemy import Boolean, Integer, String, Text, Index, UniqueConstraint, func, or_, select, text, update
 from sqlalchemy.orm import Mapped, mapped_column
 
+from audit_columns import 保守項目
+from core_crud.utils import create_audit_fields, update_audit_fields
 from core_models.F文書内容 import F文書内容, F文書分類, F文書印刷確認, FilingBase, FilingSessionLocal
 from core_router.F文書内容 import 原本パス, 原本を保存, 保存先を割り当て
 from . import devices, naming
@@ -28,7 +30,16 @@ def now():
     return datetime.now(timezone.utc).isoformat(timespec="microseconds")
 
 
-class QueueFields:
+def _worker_update():
+    return update_audit_fields({"端末ID": "backend_core"}, timestamp=now())
+
+
+def _touch(row):
+    for key, value in _worker_update().items():
+        setattr(row, key, value)
+
+
+class QueueFields(保守項目):
     ID: Mapped[str] = mapped_column(String(32), primary_key=True)
     利用者ID: Mapped[str] = mapped_column(Text)
     文書ID: Mapped[str] = mapped_column(String(32))
@@ -36,15 +47,14 @@ class QueueFields:
     状態: Mapped[str] = mapped_column(Text, default=待機)
     エラー: Mapped[str] = mapped_column(Text, default="")
     受付日時: Mapped[str] = mapped_column(Text, default=now)
-    更新日時: Mapped[str] = mapped_column(Text, default=now)
     担当: Mapped[str] = mapped_column(Text, default="")
     期限: Mapped[int] = mapped_column(Integer, default=0)
 
 
-class F発行(QueueFields, FilingBase):
-    __tablename__ = "F発行"
+class F文書発行(QueueFields, FilingBase):
+    __tablename__ = "F文書発行"
     __table_args__ = (UniqueConstraint("利用者ID", "伝票ID", "依頼署名"),
-                      Index("ix_F発行_状態受付", "状態", "受付日時"))
+                      Index("ix_F文書発行_状態受付", "状態", "受付日時"))
     伝票ID: Mapped[str] = mapped_column(Text)
     文書日付: Mapped[str] = mapped_column(String(10))
     取引先: Mapped[str] = mapped_column(Text)
@@ -55,9 +65,9 @@ class F発行(QueueFields, FilingBase):
     準備SHA: Mapped[str] = mapped_column(String(64), default="")
 
 
-class F印刷(QueueFields, FilingBase):
-    __tablename__ = "F印刷"
-    __table_args__ = (Index("ix_F印刷_状態受付", "状態", "受付日時"),)
+class F文書印刷(QueueFields, FilingBase):
+    __tablename__ = "F文書印刷"
+    __table_args__ = (Index("ix_F文書印刷_状態受付", "状態", "受付日時"),)
     プリンター: Mapped[str] = mapped_column(Text)
     分類指定: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
     部数: Mapped[int] = mapped_column(Integer)
@@ -92,7 +102,7 @@ class Worker:
                     "待機理由": self.wait_reason if state == "稼働中" else ""}
 
     def start(self, printer=None):
-        if self.model is F印刷 and not printer:
+        if self.model is F文書印刷 and not printer:
             raise ValueError("印刷先プリンターを指定してください。")
         with self.lock:
             if self._status() == "停止中":
@@ -116,7 +126,7 @@ class Worker:
             self.thread.join(timeout=1)
 
     def _print_eligible(self):
-        return or_(F印刷.プリンター == self.printer, F印刷.分類指定.is_(True))
+        return or_(F文書印刷.プリンター == self.printer, F文書印刷.分類指定.is_(True))
 
     def claim(self, target=None):
         model = self.model
@@ -124,7 +134,7 @@ class Worker:
             db.execute(text("BEGIN IMMEDIATE"))
             self._recover_expired(db)
             condition = [model.状態 == 待機]
-            if model is F印刷 and self.printer is not None:
+            if model is F文書印刷 and self.printer is not None:
                 target = target or self.printer
                 if db.scalar(select(model.ID).where(model.状態 == 処理中,
                                                     model.プリンター == target).limit(1)):
@@ -135,38 +145,40 @@ class Worker:
             if row is None:
                 db.commit()
                 return None
-            if model is F印刷:
+            if model is F文書印刷:
                 confirmed = db.get(F文書印刷確認, row.文書ID)
-                prior = db.scalar(select(F印刷.ID).where(F印刷.文書ID == row.文書ID,
-                                  F印刷.状態.in_((処理中, "スプーラー受付済み", 要確認))).limit(1))
+                prior = db.scalar(select(F文書印刷.ID).where(F文書印刷.文書ID == row.文書ID,
+                                  F文書印刷.状態.in_((処理中, "スプーラー受付済み", 要確認))).limit(1))
                 if confirmed or prior:
-                    row.状態, row.更新日時 = "対象外", now()
+                    row.状態 = "対象外"
+                    _touch(row)
                     row.エラー = "印刷済みの文書です。" if confirmed else "同じ文書は送信済み、または結果を確認中です。"
                     # 画面の停止を遅延させないよう、対象外処理は1行単位。
                     db.commit()
                     return None
-            row.状態, row.担当, row.期限, row.更新日時 = 処理中, uuid4().hex, int(time.time()) + LEASE, now()
+            row.状態, row.担当, row.期限 = 処理中, uuid4().hex, int(time.time()) + LEASE
+            _touch(row)
             result = (row.ID, row.担当)
             db.commit()
             return result
 
     def _recover_expired(self, db):
         model = self.model
-        expired = 要確認 if model is F印刷 else 待機
-        msg = "印刷の受付が不明です。再印刷の前にプリンターを確認してください。" if model is F印刷 else ""
+        expired = 要確認 if model is F文書印刷 else 待機
+        msg = "印刷の受付が不明です。再印刷の前にプリンターを確認してください。" if model is F文書印刷 else ""
         db.execute(update(model).where(model.状態 == 処理中, model.期限 <= int(time.time()))
-                   .values(状態=expired, エラー=msg, 更新日時=now(), 担当="", 期限=0))
+                   .values(状態=expired, エラー=msg, 担当="", 期限=0, **_worker_update()))
 
     def _ready_printer(self):
         with self.session() as db:
-            if db.scalar(select(F印刷.ID).where(F印刷.状態 == 処理中, F印刷.期限 <= int(time.time())).limit(1)):
+            if db.scalar(select(F文書印刷.ID).where(F文書印刷.状態 == 処理中, F文書印刷.期限 <= int(time.time())).limit(1)):
                 self._recover_expired(db)
                 db.commit()
-            active = select(F印刷.プリンター).where(F印刷.状態 == 処理中)
-            targets = list(db.scalars(select(F印刷.プリンター).where(F印刷.状態 == 待機, self._print_eligible(),
-                                                              F印刷.プリンター.not_in(active))
-                                      .group_by(F印刷.プリンター)
-                                      .order_by(func.min(F印刷.受付日時), F印刷.プリンター)))
+            active = select(F文書印刷.プリンター).where(F文書印刷.状態 == 処理中)
+            targets = list(db.scalars(select(F文書印刷.プリンター).where(F文書印刷.状態 == 待機, self._print_eligible(),
+                                                              F文書印刷.プリンター.not_in(active))
+                                      .group_by(F文書印刷.プリンター)
+                                      .order_by(func.min(F文書印刷.受付日時), F文書印刷.プリンター)))
         ready = None
         reasons = []
         for target in targets:
@@ -186,8 +198,8 @@ class Worker:
     def _loop(self):
         while not self.stop_event.is_set():
             try:
-                target = self._ready_printer() if self.model is F印刷 else None
-                if self.model is F印刷 and target is None:
+                target = self._ready_printer() if self.model is F文書印刷 else None
+                if self.model is F文書印刷 and target is None:
                     self.stop_event.wait(2)
                     continue
                 with self.lock:
@@ -199,7 +211,7 @@ class Worker:
                     finally:
                         with self.lock:
                             self.current = None
-                    if self.model is F印刷:
+                    if self.model is F文書印刷:
                         self.stop_event.wait(1)  # OSに送信した直後に次の確認を重ねない。
                     continue
             except Exception:
@@ -212,15 +224,15 @@ class Worker:
 
     def _mark(self, key, token, status, message="", job_id=None):
         with self.session() as db:
-            values = dict(状態=status, エラー=message, 更新日時=now(), 担当="", 期限=0)
-            if self.model is F印刷:
+            values = dict(状態=status, エラー=message, 担当="", 期限=0, **_worker_update())
+            if self.model is F文書印刷:
                 values["OSジョブID"] = job_id
             db.execute(update(self.model).where(self.model.ID == key, self.model.担当 == token,
                                                 self.model.状態 == 処理中).values(**values))
             db.commit()
 
     def process(self, key, token):
-        if self.model is F印刷:
+        if self.model is F文書印刷:
             self._print(key, token)
         else:
             try:
@@ -258,6 +270,7 @@ class Worker:
                 target = 保存先を割り当て(db, row.利用者ID, "売上伝票", group.文書分類名 if group else "売上伝票",
                                     row.文書日付, row.取引先, row.伝票ID, row.金額, "売上伝票.pdf", row.文書ID, now())
             row.準備相対パス, row.準備SHA = target, sha
+            _touch(row)
             db.commit()
 
         with self.session() as db:
@@ -271,8 +284,9 @@ class Worker:
                        タイトル=row.タイトル, 取引先=row.取引先, 伝票番号=row.伝票ID, 金額=row.金額, 備考="",
                        文書束ID=naming.文書束("売上伝票", row.文書日付, row.取引先, row.伝票ID, row.金額, row.文書ID),
                        ファイル名="売上伝票_" + re.sub(r"[^\w.-]", "_", row.伝票ID) + ".pdf", 相対パス=target, バイト数=len(pdf),
-                       SHA256=sha, 有効=True, 登録日時=now(), 更新日時=now()))
-            row.状態, row.更新日時, row.担当, row.期限 = "発行済み", now(), "", 0
+                       SHA256=sha, 有効=True, **create_audit_fields({"端末ID": "backend_core"}, timestamp=now())))
+            row.状態, row.担当, row.期限 = "発行済み", "", 0
+            _touch(row)
             db.commit()
 
     def _print(self, key, token):
@@ -316,8 +330,8 @@ class Worker:
         self._mark(key, token, "スプーラー受付済み", job_id=job)
 
 
-issue_worker = Worker(F発行)
-print_worker = Worker(F印刷)
+issue_worker = Worker(F文書発行)
+print_worker = Worker(F文書印刷)
 
 
 def shutdown():

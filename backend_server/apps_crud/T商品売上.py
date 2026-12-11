@@ -223,7 +223,7 @@ def create_T商品売上(db: Session, 商品売上: schemas.T商品売上Create,
         税額,
         税率区分一覧,
     )
-    税額明細を保存(db, models.T商品売上_税額, "売上伝票ID", 商品売上.売上伝票ID, 税額)
+    税額明細を保存(db, models.T商品売上_税額, "売上伝票ID", 商品売上.売上伝票ID, 税額, audit)
     db.commit()
     return get_T商品売上(db, 商品売上.売上伝票ID)
 
@@ -268,7 +268,7 @@ def update_T商品売上(db: Session, 売上伝票ID: str, 商品売上: schemas
     db.flush()
     db.expunge_all()
     _create_行一覧(db, 売上伝票ID, 売上日, 売上備考, 有効, 明細一覧, 監査項目, 税額, 税率区分一覧)
-    税額明細を保存(db, models.T商品売上_税額, "売上伝票ID", 売上伝票ID, 税額, 更新=True)
+    税額明細を保存(db, models.T商品売上_税額, "売上伝票ID", 売上伝票ID, 税額, create_audit_fields(認証情報), 更新=True)
     db.commit()
     return get_T商品売上(db, 売上伝票ID)
 
@@ -316,7 +316,7 @@ def init_T商品売上_data(db: Session, 認証情報: Optional[Dict] = None):
         税額 = 税額を確定(db, 売上日.isoformat(), None,
                       ((税率区分一覧[明細.明細SEQ], 明細.円金額()) for 明細 in 明細一覧), 種別="売上")
         _create_行一覧(db, 伝票番号, 売上日.isoformat(), "", True, 明細一覧, audit, 税額, 税率区分一覧)
-        税額明細を保存(db, models.T商品売上_税額, "売上伝票ID", 伝票番号, 税額)
+        税額明細を保存(db, models.T商品売上_税額, "売上伝票ID", 伝票番号, 税額, audit)
 
     db.commit()
     logger.info("Initialized T商品売上 with detail rows")

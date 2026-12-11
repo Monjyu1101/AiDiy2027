@@ -92,19 +92,19 @@ export const coreRoutes: RouteRecordRaw[] = [
     },
 
     {
-        path: '/Fファイリング/F発行/一覧',
-        alias: '/F発行/一覧',
-        name: 'F発行一覧',
-        component: () => import('../components/Fファイリング/F発行一覧.vue'),
-        meta: { requiresAuth: true, title: 'F発行一覧' }
+        path: '/Fファイリング/F文書発行/一覧',
+        alias: '/F文書発行/一覧',
+        name: 'F文書発行一覧',
+        component: () => import('../components/Fファイリング/F文書発行/F文書発行一覧.vue'),
+        meta: { requiresAuth: true, title: 'F文書発行一覧' }
     },
 
     {
-        path: '/Fファイリング/F印刷/一覧',
-        alias: '/F印刷/一覧',
-        name: 'F印刷一覧',
-        component: () => import('../components/Fファイリング/F印刷一覧.vue'),
-        meta: { requiresAuth: true, title: 'F印刷一覧' }
+        path: '/Fファイリング/F文書印刷/一覧',
+        alias: '/F文書印刷/一覧',
+        name: 'F文書印刷一覧',
+        component: () => import('../components/Fファイリング/F文書印刷/F文書印刷一覧.vue'),
+        meta: { requiresAuth: true, title: 'F文書印刷一覧' }
     },
 
     // ---- A系 (AiDiy) ----

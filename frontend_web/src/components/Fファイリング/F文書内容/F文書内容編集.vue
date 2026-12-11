@@ -5,6 +5,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
 import { saveReturnMessage } from '../../../utils/listSessionState';
 import F画面見出し from '../F画面見出し.vue';
+import FilingAudit from '../F保守項目.vue';
 import { F編集遷移 } from '../F画面遷移';
 import { 金額表示 } from '../../../utils/伝票金額';
 import { ローカル日付 } from '../../../utils/暦日';
@@ -31,7 +32,6 @@ function 金額選択(event: FocusEvent) {
   金額入力中.value = true;
   void nextTick(() => { if (document.activeElement === input) input.select(); });
 }
-const 表示日時 = (value?: string) => value ? new Date(value).toLocaleString('ja-JP') : '';
 const ファイル = ref<File | null>(null), 保存済み文書 = ref<文書 | null>(null);
 const 読込中 = ref(false), 保存中 = ref(false), 取得中 = ref(false), 通知 = ref(''), エラー = ref('');
 const 解析中 = ref(false), モデル = ref<string | null>(null), AI候補 = ref<解析候補 | null>(null);
@@ -294,14 +294,7 @@ onBeforeUnmount(() => {
                 </label>
               </div>
             </div>
-            <label class="detail-row">
-              <span class="detail-label">登録日時</span>
-              <span class="detail-value"><input :value="表示日時(保存済み文書?.登録日時)" class="detail-input audit-input" readonly></span>
-            </label>
-            <label class="detail-row">
-              <span class="detail-label">更新日時</span>
-              <span class="detail-value"><input :value="表示日時(保存済み文書?.更新日時)" class="detail-input audit-input" readonly></span>
-            </label>
+            <FilingAudit :row="保存済み文書" />
           </template>
         </fieldset>
         <div class="form-buttons"><button type="submit" class="btn btn-success" :disabled="操作中">{{ 編集 ? '更新' : '登録' }}</button></div>

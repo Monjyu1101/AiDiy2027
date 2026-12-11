@@ -100,7 +100,7 @@ onBeforeUnmount(() => reading?.abort());
             <RouterLink v-if="auth.isAdmin" class="filing-record-link" :to="編集先(row.文書分類ID)" @click="saveListSession">{{ value }}</RouterLink>
             <span v-else>{{ value }}</span>
           </template>
-          <span v-else-if="column.key === 'プリンター'">{{ value || 'F印刷の既定' }}</span>
+          <span v-else-if="column.key === 'プリンター'">{{ value || 'F文書印刷の既定' }}</span>
           <BooleanMark v-else-if="column.key === '有効'" :checked="Boolean(value)" aria-label="有効状態" />
           <span v-else>{{ value }}</span>
         </template>

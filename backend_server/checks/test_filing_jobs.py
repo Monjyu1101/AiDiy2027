@@ -13,13 +13,14 @@ from unittest.mock import patch
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.testclient import TestClient
+from core_crud.utils import create_audit_fields
 from sqlalchemy.orm import sessionmaker
 
 from database import _engine
 import deps
 from core_filing import devices, jobs
 from core_models.F文書内容 import F文書内容, F文書分類 as Category, get_filing_db, initialize_filing
-from core_router import F処理, F文書内容 as documents, F文書分類 as categories
+from core_router import F文書処理, F文書内容 as documents, F文書分類 as categories
 
 PDF = b"%PDF-1.7\nfixture\n%%EOF\n"
 SALE = {"売上伝票ID": "HO00000001", "売上日": "2026-12-10", "売上備考": "<script>no</script>",
@@ -33,18 +34,18 @@ SALE = {"売上伝票ID": "HO00000001", "売上日": "2026-12-10", "売上備考
 class FilingJobsTest(unittest.TestCase):
     def setUp(self):
         root = Path(self.enterContext(TemporaryDirectory()))
-        self.engine = _engine(str(root / "datas/files_v20261101.db"))
+        self.engine = _engine(str(root / "datas/files_v20261211.db"))
         self.session = sessionmaker(bind=self.engine)
         self.addCleanup(self.engine.dispose)
         self.enterContext(patch.object(documents, "原本ルート", return_value=root / "files"))
         initialize_filing(self.engine)
-        self.issue = jobs.Worker(jobs.F発行, self.session)
-        self.printing = jobs.Worker(jobs.F印刷, self.session)
+        self.issue = jobs.Worker(jobs.F文書発行, self.session)
+        self.printing = jobs.Worker(jobs.F文書印刷, self.session)
         self.addCleanup(self.issue.shutdown)
         self.addCleanup(self.printing.shutdown)
-        self.enterContext(patch.dict(F処理.workers, {"F発行": self.issue, "F印刷": self.printing}))
+        self.enterContext(patch.dict(F文書処理.workers, {"F文書発行": self.issue, "F文書印刷": self.printing}))
         app = FastAPI()
-        app.include_router(F処理.router)
+        app.include_router(F文書処理.router)
         app.include_router(documents.router)
         app.include_router(categories.router)
 
@@ -67,7 +68,7 @@ class FilingJobsTest(unittest.TestCase):
         return self.client.post("/core/" + route, json=body or {}, headers={"authorization": actor})
 
     def enqueue(self):
-        r = self.post("F発行/売上登録", {"売上伝票ID": SALE["売上伝票ID"]})
+        r = self.post("F文書発行/売上登録", {"売上伝票ID": SALE["売上伝票ID"]})
         self.assertEqual(r.status_code, 200, r.text)
         return r.json()["data"]
 
@@ -86,16 +87,16 @@ class FilingJobsTest(unittest.TestCase):
         self.assertNotIn("更新後", render.call_args.args[0])
         self.assertIn("伝票税込金額：110", render.call_args.args[0])
         with self.session() as db:
-            self.assertEqual(db.get(jobs.F発行, row["ID"]).状態, "発行済み")
+            self.assertEqual(db.get(jobs.F文書発行, row["ID"]).状態, "発行済み")
             doc = db.get(F文書内容, row["文書ID"])
             self.assertTrue(doc.相対パス.startswith("売上伝票/売上伝票_20261210_取引先なし_HO00000001_110_作成_"))
             self.assertEqual(doc.金額, 110)
             self.assertEqual(documents.原本パス(doc.相対パス).read_bytes(), PDF)
-        self.assertEqual(self.post("F発行/処理一覧", actor="other").json()["data"]["total"], 0)
+        self.assertEqual(self.post("F文書発行/処理一覧", actor="other").json()["data"]["total"], 0)
 
     def test_print_list_shows_issued_pdf_before_any_print_request(self):
         first = self.enqueue()
-        route = "F印刷/処理一覧"
+        route = "F文書印刷/処理一覧"
         self.assertEqual(self.post(route).json()["data"]["total"], 0)
         with patch.object(devices, "render", return_value=PDF), patch.object(devices, "spool") as spool:
             self.issue.process(*self.issue.claim())
@@ -104,12 +105,12 @@ class FilingJobsTest(unittest.TestCase):
             self.assertEqual((item["文書ID"], item["状態"], item["原本行"]),
                              (first["文書ID"], "印刷未依頼", True))
             self.assertIsNone(item["部数"])
-            self.assertEqual(self.post("F印刷/更新確認").json()["data"]["件数"], 1)
+            self.assertEqual(self.post("F文書印刷/更新確認").json()["data"]["件数"], 1)
             self.assertEqual(self.post(route, actor="other").json()["data"]["total"], 0)
             self.assertIsNone(self.printing.claim())
             with patch.object(devices, "printers", return_value=["Office"]), patch.object(
                     devices, "print_command", return_value=["fixture"]):
-                result = self.post("F印刷/登録", {"依頼ID": "a"*32, "文書ID": first["文書ID"],
+                result = self.post("F文書印刷/登録", {"依頼ID": "a"*32, "文書ID": first["文書ID"],
                                                  "プリンター": "Office", "部数": 1})
                 self.assertEqual(result.status_code, 200, result.text)
             item, = self.post(route).json()["data"]["items"]
@@ -130,12 +131,12 @@ class FilingJobsTest(unittest.TestCase):
             waiting_confirmation = self.pdf()["文書ID"]
         with self.session() as db:
             for key in (confirmed, waiting_confirmation):
-                db.add(jobs.F印刷(ID=key, 文書ID=key, 利用者ID="owner", タイトル="売上伝票",
-                               プリンター="Office", 部数=1, SHA256="fixture", 状態="スプーラー受付済み"))
+                db.add(jobs.F文書印刷(ID=key, 文書ID=key, 利用者ID="owner", タイトル="売上伝票",
+                               プリンター="Office", 部数=1, SHA256="fixture", 状態="スプーラー受付済み", **create_audit_fields()))
             db.commit()
         for key in (manual, confirmed):
             self.assertEqual(self.post("F文書内容/印刷確認", {"文書ID": key}).status_code, 200)
-        route = "F印刷/処理一覧"
+        route = "F文書印刷/処理一覧"
         for filter_body in ({"状態": "印刷済み"}, {"列フィルタ": {"状態": "印刷済み"}}):
             with self.subTest(filter_body=filter_body):
                 data = self.post(route, {**filter_body, "ページ": 30}).json()["data"]
@@ -152,7 +153,7 @@ class FilingJobsTest(unittest.TestCase):
         issued = self.pdf()
         with patch.object(devices, "printers", return_value=["Office"]), patch.object(
                 devices, "print_command", return_value=["fixture"]):
-            result = self.post("F印刷/登録", {
+            result = self.post("F文書印刷/登録", {
                 "依頼ID": "a" * 32, "文書ID": issued["文書ID"], "プリンター": "Office", "部数": 1,
             })
             self.assertEqual(result.status_code, 200, result.text)
@@ -162,7 +163,7 @@ class FilingJobsTest(unittest.TestCase):
             doc.更新日時 = documents.時計()
             db.commit()
         for kind, state, keyword in (
-            ("F発行", "発行済み", SALE["売上伝票ID"]), ("F印刷", "待機", "Office"),
+            ("F文書発行", "発行済み", SALE["売上伝票ID"]), ("F文書印刷", "待機", "Office"),
         ):
             route = f"{kind}/処理一覧"
             self.assertEqual(self.post(route).json()["data"]["total"], 0)
@@ -171,8 +172,8 @@ class FilingJobsTest(unittest.TestCase):
             self.assertTrue(data["items"][0]["無効"])
             self.assertEqual(data["items"][0]["状態"], state)
             filtered = self.post(route, {"無効も表示": True, "ページ": 19,
-                                  "列フィルタ": {"状態": state, "送信情報": "Office" if kind == "F印刷" else "不一致"}}).json()["data"]
-            self.assertEqual(filtered["total"], int(kind == "F印刷"))
+                                  "列フィルタ": {"状態": state, "送信情報": "Office" if kind == "F文書印刷" else "不一致"}}).json()["data"]
+            self.assertEqual(filtered["total"], int(kind == "F文書印刷"))
             self.assertEqual((filtered["total_all"], filtered["ページ"]), (1, 1))
             self.assertEqual(self.post(route, {"無効も表示": True, "キーワード": "%"}).json()["data"]["total"], 0)
             self.assertEqual(self.post(route, {"無効も表示": True}, actor="other").json()["data"]["total"], 0)
@@ -187,7 +188,7 @@ class FilingJobsTest(unittest.TestCase):
         row = self.enqueue()
         self.issue.claim()
         with self.session() as db:
-            job = db.get(jobs.F発行, row["ID"])
+            job = db.get(jobs.F文書発行, row["ID"])
             target = documents.保存先を割り当て(db, job.利用者ID, "売上伝票", "売上伝票", job.文書日付, job.取引先, job.伝票ID, job.金額,
                                             "売上.pdf", job.文書ID, jobs.now())
             job.準備相対パス = target
@@ -198,7 +199,7 @@ class FilingJobsTest(unittest.TestCase):
         with patch.object(devices, "render", side_effect=AssertionError("must not render again")):
             self.issue.process(*self.issue.claim())
         with self.session() as db:
-            self.assertEqual(db.get(jobs.F発行, row["ID"]).状態, "発行済み")
+            self.assertEqual(db.get(jobs.F文書発行, row["ID"]).状態, "発行済み")
             self.assertIsNotNone(db.get(F文書内容, row["文書ID"]))
 
     def test_reissued_voucher_preserves_original(self):
@@ -218,27 +219,27 @@ class FilingJobsTest(unittest.TestCase):
         with patch.object(devices, "printers", return_value=["Office"]), patch.object(
                 devices, "print_command", return_value=["fixture"]) as command, patch.object(
                 devices, "spool", side_effect=TimeoutError) as spool:
-            self.assertEqual(self.post("F印刷/登録", body, actor="other").status_code, 404)
-            self.assertEqual(self.post("F印刷/登録", {**body, "プリンター": "Bad"}).status_code, 422)
-            self.assertEqual(self.post("F印刷/登録", body).status_code, 200)
-            self.assertEqual(self.post("F印刷/登録", body).status_code, 200)
+            self.assertEqual(self.post("F文書印刷/登録", body, actor="other").status_code, 404)
+            self.assertEqual(self.post("F文書印刷/登録", {**body, "プリンター": "Bad"}).status_code, 422)
+            self.assertEqual(self.post("F文書印刷/登録", body).status_code, 200)
+            self.assertEqual(self.post("F文書印刷/登録", body).status_code, 200)
             self.printing.process(*self.printing.claim())
             self.assertIsNone(self.printing.claim())
             self.assertEqual(spool.call_count, 1)
             self.assertEqual(command.call_args.args[:2], ("Office", 2))
-            result = self.post("F印刷/処理一覧").json()["data"]
+            result = self.post("F文書印刷/処理一覧").json()["data"]
             self.assertEqual([j["状態"] for j in result["items"]], ["要確認"])
             # A restart during submission is also ambiguous, so no resend.
             with patch.dict(SALE, {"売上備考": "別の版"}):
                 recovery_doc = self.pdf()
-            self.assertEqual(self.post("F印刷/登録", {**body, "依頼ID": "b"*32, "文書ID": recovery_doc["文書ID"]}).status_code, 200)
+            self.assertEqual(self.post("F文書印刷/登録", {**body, "依頼ID": "b"*32, "文書ID": recovery_doc["文書ID"]}).status_code, 200)
             self.printing.claim()
             with self.session() as db:
-                db.get(jobs.F印刷, "b"*32).期限 = 0
+                db.get(jobs.F文書印刷, "b"*32).期限 = 0
                 db.commit()
             self.assertIsNone(self.printing.claim())
             self.assertEqual(spool.call_count, 1)
-        self.assertTrue(all(j["状態"] == "要確認" for j in self.post("F印刷/処理一覧").json()["data"]["items"]))
+        self.assertTrue(all(j["状態"] == "要確認" for j in self.post("F文書印刷/処理一覧").json()["data"]["items"]))
 
     def test_print_requires_explicit_start_and_only_processes_selected_printer(self):
         row = self.pdf()
@@ -249,27 +250,27 @@ class FilingJobsTest(unittest.TestCase):
             office = {**opts, "プリンター": "Office", "依頼ID": "c"*32}
             other = {**opts, "プリンター": "Other", "依頼ID": "d"*32}
             # 排他選択を確認するため、対象外プリンターを先に登録する。
-            self.assertEqual(self.post("F印刷/登録", other).status_code, 200)
-            self.assertEqual(self.post("F印刷/登録", office).status_code, 200)
+            self.assertEqual(self.post("F文書印刷/登録", other).status_code, 200)
+            self.assertEqual(self.post("F文書印刷/登録", office).status_code, 200)
             self.assertEqual(self.printing.state(), "停止中")
             spool.assert_not_called()
-            self.assertEqual(self.post("F印刷/スレッド", {"操作": "開始"}, actor="admin").status_code, 422)
-            self.assertEqual(self.post("F印刷/スレッド", {"操作": "開始", "プリンター": "Office"},
+            self.assertEqual(self.post("F文書印刷/スレッド", {"操作": "開始"}, actor="admin").status_code, 422)
+            self.assertEqual(self.post("F文書印刷/スレッド", {"操作": "開始", "プリンター": "Office"},
                                        actor="admin").json()["data"], "稼働中")
             for _ in range(100):
                 with self.session() as db:
-                    if db.get(jobs.F印刷, office["依頼ID"]).状態 == "スプーラー受付済み":
+                    if db.get(jobs.F文書印刷, office["依頼ID"]).状態 == "スプーラー受付済み":
                         break
                 Event().wait(.02)
-            result = self.post("F印刷/処理一覧").json()["data"]
+            result = self.post("F文書印刷/処理一覧").json()["data"]
             self.assertEqual(result["処理プリンター"], "Office")
             items = {j["ID"]: j for j in result["items"]}
             self.assertEqual(items[office["依頼ID"]]["OSジョブID"], "Office-123")
             self.assertEqual(items[other["依頼ID"]]["状態"], "待機")
-            self.assertEqual(self.post("F印刷/更新確認").json()["data"]["件数"], 2)
-            self.assertEqual(self.post("F印刷/スレッド", {"操作": "開始", "プリンター": "Other"},
+            self.assertEqual(self.post("F文書印刷/更新確認").json()["data"]["件数"], 2)
+            self.assertEqual(self.post("F文書印刷/スレッド", {"操作": "開始", "プリンター": "Other"},
                                        actor="admin").status_code, 409)
-            self.assertEqual(self.post("F印刷/スレッド", {"操作": "停止"}, actor="admin").status_code, 200)
+            self.assertEqual(self.post("F文書印刷/スレッド", {"操作": "停止"}, actor="admin").status_code, 200)
             self.printing.thread.join(3)
             self.assertEqual(self.printing.state(), "停止中")
             spool.assert_called_once()
@@ -294,21 +295,21 @@ class FilingJobsTest(unittest.TestCase):
                 devices, "spool", side_effect=send), patch.object(
                 devices, "queue_idle", side_effect=lambda printer: printer == "Office" or allow_sales.is_set()):
             self.assertEqual(self.post("F文書分類/変更", change).status_code, 403)
-            before = self.post("F印刷/更新確認").json()["data"]["最終更新日時"]
+            before = self.post("F文書印刷/更新確認").json()["data"]["最終更新日時"]
             self.assertEqual(self.post("F文書分類/変更", change, actor="admin").status_code, 200)
-            self.assertGreater(self.post("F印刷/更新確認").json()["data"]["最終更新日時"], before)
-            listed = {item["文書ID"]: item["分類プリンター"] for item in self.post("F印刷/PDF候補").json()["data"]}
+            self.assertGreater(self.post("F文書印刷/更新確認").json()["data"]["最終更新日時"], before)
+            listed = {item["文書ID"]: item["分類プリンター"] for item in self.post("F文書印刷/PDF候補").json()["data"]}
             self.assertEqual(listed, {category_doc: "Sales", default_doc: None})
-            self.assertEqual(self.post("F印刷/登録", {**body, "確認先": "Office"}).status_code, 409)
+            self.assertEqual(self.post("F文書印刷/登録", {**body, "確認先": "Office"}).status_code, 409)
             with patch.object(devices, "printers", return_value=["Office"]):
-                self.assertEqual(self.post("F印刷/登録", body).status_code, 422)
-            self.assertEqual(self.post("F印刷/登録", body).json()["data"]["プリンター"], "Sales")
-            self.assertEqual(self.post("F印刷/登録", {**body, "依頼ID": "f"*32, "文書ID": default_doc,
+                self.assertEqual(self.post("F文書印刷/登録", body).status_code, 422)
+            self.assertEqual(self.post("F文書印刷/登録", body).json()["data"]["プリンター"], "Sales")
+            self.assertEqual(self.post("F文書印刷/登録", {**body, "依頼ID": "f"*32, "文書ID": default_doc,
                                                     "確認先": "Office"}).json()["data"]["プリンター"], "Office")
             # 登録後に分類設定を解除しても待機中の送信先を書き換えない。
             cleared = self.post("F文書分類/変更", {**change, "プリンター": None}, actor="admin")
             self.assertIsNone(cleared.json()["data"]["プリンター"])
-            self.assertEqual(self.post("F印刷/スレッド", {"操作": "開始", "プリンター": "Office"},
+            self.assertEqual(self.post("F文書印刷/スレッド", {"操作": "開始", "プリンター": "Office"},
                                        actor="admin").status_code, 200)
             for _ in range(100):
                 if sent:
@@ -327,12 +328,12 @@ class FilingJobsTest(unittest.TestCase):
         row = self.pdf()
         body = {"依頼ID": "a"*32, "文書ID": row["文書ID"], "プリンター": "Office"}
         with patch.object(devices, "printers", return_value=["Office"]), patch.object(devices, "print_command"):
-            self.assertEqual(self.post("F印刷/登録", body).status_code, 200)
+            self.assertEqual(self.post("F文書印刷/登録", body).status_code, 200)
         for _ in range(2):
             initialize_filing(self.engine)
         with self.session() as db:
             self.assertIsNone(db.get(Category, "売上伝票").プリンター)
-            job = db.get(jobs.F印刷, body["依頼ID"])
+            job = db.get(jobs.F文書印刷, body["依頼ID"])
             self.assertEqual((job.プリンター, job.分類指定, job.状態), ("Office", False, "待機"))
 
     def test_confirmed_pdf_is_skipped_and_two_unprinted_wait_for_the_os(self):
@@ -350,17 +351,17 @@ class FilingJobsTest(unittest.TestCase):
                 devices, "queue_idle", side_effect=lambda _: not occupied.is_set()):
             keys = [dict(文書ID=row["文書ID"]) for row in rows]
             for i, key in enumerate(keys, 1):
-                r = self.post("F印刷/登録", {**key, "プリンター": "Office", "依頼ID": str(i)*32})
+                r = self.post("F文書印刷/登録", {**key, "プリンター": "Office", "依頼ID": str(i)*32})
                 self.assertEqual(r.status_code, 200, r.text)
             confirmed = self.post("F文書内容/印刷確認", keys[0]).json()["data"]["印刷確認日時"]
             self.assertTrue(confirmed)
-            self.assertEqual(self.post("F印刷/登録", {**keys[0], "プリンター": "Office", "依頼ID": "a"*32}).status_code, 409)
-            self.assertEqual(self.post("F印刷/スレッド", {"操作": "開始", "プリンター": "Office"},
+            self.assertEqual(self.post("F文書印刷/登録", {**keys[0], "プリンター": "Office", "依頼ID": "a"*32}).status_code, 409)
+            self.assertEqual(self.post("F文書印刷/スレッド", {"操作": "開始", "プリンター": "Office"},
                                        actor="admin").json()["data"], "稼働中")
             self.assertTrue(occupied.wait(3))
             Event().wait(1.35)  # 1件目を渡した後もOSがビジーなら2件目を渡さない。
             spool.assert_called_once()
-            current = self.post("F印刷/処理一覧").json()["data"]
+            current = self.post("F文書印刷/処理一覧").json()["data"]
             self.assertTrue(current["待機理由"])
             queued = {j["文書ID"]: j for j in current["items"]}
             self.assertEqual(queued[keys[0]["文書ID"]]["状態"], "対象外")
@@ -385,12 +386,12 @@ class FilingJobsTest(unittest.TestCase):
                 raise AssertionError("test did not release")
             return PDF
         with patch.object(devices, "render", side_effect=render):
-            self.assertEqual(self.post("F発行/スレッド", {"操作": "開始"}).status_code, 403)
-            self.assertEqual(self.post("F発行/スレッド", {"操作": "開始"}, actor="admin").json()["data"], "稼働中")
+            self.assertEqual(self.post("F文書発行/スレッド", {"操作": "開始"}).status_code, 403)
+            self.assertEqual(self.post("F文書発行/スレッド", {"操作": "開始"}, actor="admin").json()["data"], "稼働中")
             self.assertTrue(started.wait(3))
-            self.assertEqual(self.post("F発行/スレッド", {"操作": "停止"}, actor="admin").json()["data"], "停止処理中")
+            self.assertEqual(self.post("F文書発行/スレッド", {"操作": "停止"}, actor="admin").json()["data"], "停止処理中")
             finish.set()
             self.issue.thread.join(3)
             self.assertEqual(self.issue.state(), "停止中")
         with self.session() as db:
-            self.assertCountEqual([db.get(jobs.F発行, x["ID"]).状態 for x in (first, second)], ["発行済み", "待機"])
+            self.assertCountEqual([db.get(jobs.F文書発行, x["ID"]).状態 for x in (first, second)], ["発行済み", "待機"])

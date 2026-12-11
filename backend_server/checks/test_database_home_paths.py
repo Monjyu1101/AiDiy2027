@@ -24,8 +24,8 @@ class DatabaseHomePathTest(unittest.TestCase):
             old.parent.mkdir(parents=True)
             old.write_bytes(b"keep")
             with patch.object(Path, "home", return_value=home):
-                names = {"core": "core_v20261101.db", "apps": "apps_v20261208.db", "diary": "diary_v20261128.db",
-                         "files": "files_v20261101.db"}
+                names = {"core": "core_v20261101.db", "apps": "apps_v20261211.db", "diary": "diary_v20261211.db",
+                         "files": "files_v20261211.db"}
                 paths = {kind: database_path(kind) for kind in names}
                 self.assertEqual(paths, {kind: home / ".aidiy" / "datas" / name for kind, name in names.items()})
                 self.assertFalse(database_dir().exists(), "パス取得だけでは保存先を作らない")
@@ -57,7 +57,7 @@ class DatabaseHomePathTest(unittest.TestCase):
                 filing = database._engine(str(paths["files"]))
                 try:
                     self.assertEqual(set(inspect(filing).get_table_names()),
-                                     {"F文書内容", "F文書分類", "F文書印刷確認", "F発行", "F印刷"})
+                                     {"F文書内容", "F文書分類", "F文書印刷確認", "F文書発行", "F文書印刷"})
                     self.assertIn("プリンター", {col["name"] for col in inspect(filing).get_columns("F文書分類")})
                 finally:
                     filing.dispose()

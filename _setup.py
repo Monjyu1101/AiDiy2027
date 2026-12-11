@@ -778,7 +778,7 @@ def collect_setup_choices(auto: bool = False) -> dict | None:
 
     choices["backend"] = ask_yes_no("Core / Apps のセットアップを実行しますか？", default="y")
     if choices["backend"] and sys.platform == "win32" and not AUTO_MODE:
-        choices["install_sumatra"] = ask_yes_no("Core / Apps: Sumatra PDF を導入しますか？（F印刷用）", default="n")
+        choices["install_sumatra"] = ask_yes_no("Core / Apps: Sumatra PDF を導入しますか？（F文書印刷用）", default="n")
     if choices["backend"] and DATABASE_TYPE.lower() == "postgresql":
         choices["pg_user_created"] = ask_yes_no("PostgreSQL: ユーザー(appsuser)を作成しましたか？", default="y")
         choices["pg_restore"]      = ask_yes_no("PostgreSQL: 初期データベースを復元しますか？", default="n")

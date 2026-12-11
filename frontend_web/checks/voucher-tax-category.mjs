@@ -43,7 +43,7 @@ try {
     let data = {};
     if (path.endsWith('/現在利用者')) data = user;
     if (path.endsWith('/トークン更新')) data = { access_token: 'training-only' };
-    if (path === '/core/F発行/処理一覧') data = {
+    if (path === '/core/F文書発行/処理一覧') data = {
       items: [], total: 0, スレッド: '停止中', 更新情報: { 件数: 0, 最終更新日時: null },
     };
     if (path.endsWith('/M商品/一覧')) data = { items: products };
@@ -89,8 +89,8 @@ try {
     await cell.waitFor();
     assert.equal(await cell.locator('input, select, textarea, [contenteditable]').count(), 0);
     if (kind === '売上') {
-      await page.getByRole('link', { name: 'F発行へ', exact: true }).click();
-      await page.getByRole('heading', { name: /F発行.*一覧/ }).waitFor();
+      await page.getByRole('link', { name: 'F文書発行へ', exact: true }).click();
+      await page.getByRole('heading', { name: /F文書発行.*一覧/ }).waitFor();
       const params = new URL(page.url()).searchParams;
       assert.equal(params.get('URLメニュー'), '/Tトラン');
       assert.ok(params.get('URL戻り先')?.includes('T商品売上/編集'));

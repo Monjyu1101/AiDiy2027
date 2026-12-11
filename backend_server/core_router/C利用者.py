@@ -8,7 +8,8 @@
 # https://github.com/monjyu1101/AiDiy2027
 # -------------------------------------------------------------------------
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
+from audit_request import 端末ID, 操作者情報
 from sqlalchemy.orm import Session
 import core_schema as schemas, core_crud as crud, deps, core_models as models
 MAX_ITEMS = 10000
@@ -52,6 +53,7 @@ def get_C利用者(
 
 @router.post("/登録", response_model=schemas.ResponseBase)
 def create_C利用者(
+    http_request: Request,
     request: schemas.C利用者Create,
     db: Session = Depends(deps.get_db),
     現在利用者: models.C利用者 = Depends(deps.get_現在利用者)
@@ -60,7 +62,7 @@ def create_C利用者(
     if 既存利用者:
         return schemas.ResponseBase(status="NG", message="この利用者名は既に使用されています", error={"code": "DUPLICATE_USERNAME"})
     
-    認証情報 = {"利用者ID": 現在利用者.利用者ID, "利用者名": 現在利用者.利用者名}
+    認証情報 = 操作者情報(http_request, 現在利用者)
     新規利用者 = crud.create_C利用者(db, request, 認証情報=認証情報)
     return schemas.ResponseBase(
         status="OK",
@@ -70,6 +72,7 @@ def create_C利用者(
 
 @router.post("/変更", response_model=schemas.ResponseBase)
 def update_C利用者(
+    http_request: Request,
     request: schemas.C利用者Update,
     db: Session = Depends(deps.get_db),
     現在利用者: models.C利用者 = Depends(deps.get_現在利用者)
@@ -87,7 +90,7 @@ def update_C利用者(
     利用者.更新日時 = crud.get_current_datetime()
     利用者.更新利用者ID = 現在利用者.利用者ID
     利用者.更新利用者名 = 現在利用者.利用者名
-    利用者.更新端末ID = "localhost"
+    利用者.更新端末ID = 端末ID(http_request)
     db.commit()
     db.refresh(利用者)
     
@@ -99,6 +102,7 @@ def update_C利用者(
 
 @router.post("/削除", response_model=schemas.ResponseBase)
 def delete_C利用者(
+    http_request: Request,
     request: schemas.C利用者Delete,
     db: Session = Depends(deps.get_db),
     現在利用者: models.C利用者 = Depends(deps.get_現在利用者)
@@ -111,7 +115,7 @@ def delete_C利用者(
     利用者.更新日時 = crud.get_current_datetime()
     利用者.更新利用者ID = 現在利用者.利用者ID
     利用者.更新利用者名 = 現在利用者.利用者名
-    利用者.更新端末ID = "localhost"
+    利用者.更新端末ID = 端末ID(http_request)
     db.commit()
     db.refresh(利用者)
     return schemas.ResponseBase(status="OK", message="利用者の有効をオフにしました", data=schemas.C利用者.from_orm(利用者))

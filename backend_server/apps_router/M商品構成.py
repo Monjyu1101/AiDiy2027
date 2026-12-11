@@ -8,7 +8,8 @@
 # https://github.com/monjyu1101/AiDiy2027
 # -------------------------------------------------------------------------
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
+from audit_request import 操作者情報
 from sqlalchemy.orm import Session
 
 import apps_crud as crud
@@ -112,6 +113,7 @@ def get_M商品構成(
 
 @router.post("/登録", response_model=schemas.ResponseBase)
 def create_M商品構成(
+    http_request: Request,
     request: schemas.M商品構成Create,
     db: Session = Depends(deps.get_apps_db),
     現在利用者: models.C利用者 = Depends(deps.get_現在利用者),
@@ -131,7 +133,7 @@ def create_M商品構成(
     if existing:
         return schemas.ResponseBase(status="NG", message="この商品IDは既に商品構成へ登録されています", error={"code": "DUPLICATE"})
 
-    認証情報 = {"利用者ID": 現在利用者.利用者ID, "利用者名": 現在利用者.利用者名}
+    認証情報 = 操作者情報(http_request, 現在利用者)
     item = crud.create_M商品構成(db, request, 認証情報=認証情報)
     return schemas.ResponseBase(
         status="OK",
@@ -142,6 +144,7 @@ def create_M商品構成(
 
 @router.post("/変更", response_model=schemas.ResponseBase)
 def update_M商品構成(
+    http_request: Request,
     request: schemas.M商品構成Update,
     db: Session = Depends(deps.get_apps_db),
     現在利用者: models.C利用者 = Depends(deps.get_現在利用者),
@@ -182,7 +185,7 @@ def update_M商品構成(
     if master_error:
         return schemas.ResponseBase(status="NG", message=master_error, error={"code": "MASTER_NOT_FOUND"})
 
-    認証情報 = {"利用者ID": 現在利用者.利用者ID, "利用者名": 現在利用者.利用者名}
+    認証情報 = 操作者情報(http_request, 現在利用者)
     updated_item = crud.update_M商品構成(db, request.商品ID, request, 認証情報=認証情報)
     return schemas.ResponseBase(
         status="OK",
@@ -193,6 +196,7 @@ def update_M商品構成(
 
 @router.post("/削除", response_model=schemas.ResponseBase)
 def delete_M商品構成(
+    http_request: Request,
     request: schemas.M商品構成Delete,
     db: Session = Depends(deps.get_apps_db),
     現在利用者: models.C利用者 = Depends(deps.get_現在利用者),
@@ -201,7 +205,7 @@ def delete_M商品構成(
     if not item:
         return schemas.ResponseBase(status="NG", message="指定された商品構成が見つかりません", error={"code": "NOT_FOUND"})
 
-    認証情報 = {"利用者ID": 現在利用者.利用者ID, "利用者名": 現在利用者.利用者名}
+    認証情報 = 操作者情報(http_request, 現在利用者)
     deleted_item = crud.delete_M商品構成(db, request.商品ID, 認証情報=認証情報)
     return schemas.ResponseBase(
         status="OK",

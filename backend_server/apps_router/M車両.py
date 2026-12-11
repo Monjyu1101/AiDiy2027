@@ -8,7 +8,8 @@
 # https://github.com/monjyu1101/AiDiy2027
 # -------------------------------------------------------------------------
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
+from audit_request import 操作者情報
 from sqlalchemy.orm import Session
 import apps_schema as schemas, apps_crud as crud, deps, apps_models as models
 MAX_ITEMS = 10000
@@ -52,6 +53,7 @@ def get_M車両(
 
 @router.post("/登録", response_model=schemas.ResponseBase)
 def create_M車両(
+    http_request: Request,
     request: schemas.M車両Create,
     db: Session = Depends(deps.get_apps_db),
     現在利用者: models.C利用者 = Depends(deps.get_現在利用者)
@@ -60,7 +62,7 @@ def create_M車両(
     if existing:
         return schemas.ResponseBase(status="NG", message="この車両IDは既に登録されています", error={"code": "DUPLICATE"})
 
-    認証情報 = {"利用者ID": 現在利用者.利用者ID, "利用者名": 現在利用者.利用者名}
+    認証情報 = 操作者情報(http_request, 現在利用者)
     item = crud.create_M車両(db, request, 認証情報=認証情報)
     return schemas.ResponseBase(
         status="OK",
@@ -70,6 +72,7 @@ def create_M車両(
 
 @router.post("/変更", response_model=schemas.ResponseBase)
 def update_M車両(
+    http_request: Request,
     request: schemas.M車両Update,
     db: Session = Depends(deps.get_apps_db),
     現在利用者: models.C利用者 = Depends(deps.get_現在利用者)
@@ -78,7 +81,7 @@ def update_M車両(
     if not item:
         return schemas.ResponseBase(status="NG", message="指定された車両が見つかりません", error={"code": "NOT_FOUND"})
 
-    認証情報 = {"利用者ID": 現在利用者.利用者ID, "利用者名": 現在利用者.利用者名}
+    認証情報 = 操作者情報(http_request, 現在利用者)
     更新項目 = crud.create_audit_fields(認証情報, is_update=True)
 
     if request.車両名 is not None:
@@ -102,6 +105,7 @@ def update_M車両(
 
 @router.post("/削除", response_model=schemas.ResponseBase)
 def delete_M車両(
+    http_request: Request,
     request: schemas.M車両Delete,
     db: Session = Depends(deps.get_apps_db),
     現在利用者: models.C利用者 = Depends(deps.get_現在利用者)
@@ -110,7 +114,7 @@ def delete_M車両(
     if not item:
         return schemas.ResponseBase(status="NG", message="指定された車両が見つかりません", error={"code": "NOT_FOUND"})
 
-    認証情報 = {"利用者ID": 現在利用者.利用者ID, "利用者名": 現在利用者.利用者名}
+    認証情報 = 操作者情報(http_request, 現在利用者)
     更新項目 = crud.create_audit_fields(認証情報, is_update=True)
     item.有効 = False
     for key, value in 更新項目.items():

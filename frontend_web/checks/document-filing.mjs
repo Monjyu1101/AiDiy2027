@@ -25,10 +25,10 @@ try {
     let data = {};
     if (path.endsWith('/現在利用者')) data = user;
     if (path.endsWith('/トークン更新')) data = { access_token: 'synthetic-check' };
-    if (path === '/core/F印刷/登録') ++queued;
-    if (path === '/core/F印刷/PDF候補') data = [record];
-    if (path === '/core/F印刷/プリンター') data = ['検証プリンター'];
-    if (path === '/core/F印刷/処理一覧') data = { items: [], total: 0, スレッド: '停止中' };
+    if (path === '/core/F文書印刷/登録') ++queued;
+    if (path === '/core/F文書印刷/PDF候補') data = [record];
+    if (path === '/core/F文書印刷/プリンター') data = ['検証プリンター'];
+    if (path === '/core/F文書印刷/処理一覧') data = { items: [], total: 0, スレッド: '停止中' };
     if (path === '/core/F文書分類/一覧') data = route.request().postDataJSON().ページ
       ? { items: docClasses, total: docClasses.length, total_all: docClasses.length, ページ: 1, limit: 30 } : docClasses;
     if (path === '/core/F文書分類/登録') {
@@ -63,7 +63,7 @@ try {
         assert.equal(meta.金額, 0);
         assert.equal(meta.伝票番号, 'INV-001');
         assert.equal(meta.ファイル名, '領収書.pdf');
-        record = { ...meta, 文書分類名: '領収書', 文書ID: 'a'.repeat(32), 有効: true, バイト数: sample.length, 登録日時: '2026-12-10T12:00:00Z', 更新日時: '2026-12-10T12:00:00Z' };
+        record = { ...meta, 文書分類名: '領収書', 文書ID: 'a'.repeat(32), 有効: true, バイト数: sample.length, 登録日時: '2026-12-10T12:00:00Z', 更新日時: '2026-12-10T12:00:00Z', 登録利用者ID: 'owner', 登録利用者名: '検証利用者', 登録端末ID: '端末A', 更新利用者ID: 'editor', 更新端末ID: '端末B' };
         data = record;
       }
       if (path.endsWith('/取得')) data = record;
@@ -182,6 +182,10 @@ try {
   await otherTab.click();
   assert.equal(await categoryState.isChecked(), true);
   assert.ok(await page.getByLabel('登録日時', { exact: true }).inputValue());
+  assert.equal(await page.getByLabel('登録利用者', { exact: true }).inputValue(), '検証利用者 (owner)');
+  assert.equal(await page.getByLabel('更新利用者', { exact: true }).inputValue(), 'editor');
+  assert.equal(await page.getByLabel('登録端末', { exact: true }).inputValue(), '端末A');
+  assert.equal(await page.getByLabel('更新端末', { exact: true }).inputValue(), '端末B');
   await contentTab.click();
   assert.equal(await editAmount.inputValue(), '1,234,567');
   await editAmount.focus();
@@ -243,10 +247,10 @@ try {
   await page.getByRole('button', { name: 'ブラウザーで印刷' }).waitFor();
   await page.getByText(/^印刷済み /).waitFor();
   await page.getByRole('button', { name: '一覧に戻る' }).click();
-  await page.getByRole('link', { name: 'F印刷へ' }).click();
+  await page.getByRole('link', { name: 'F文書印刷へ' }).click();
   await page.getByText(/^印刷済み /).waitFor();
   assert.equal(queued, 0);
-  console.log('F文書内容: 認証付き原本・手動印刷・F印刷と共通の印刷確認 OK');
+  console.log('F文書内容: 認証付き原本・手動印刷・F文書印刷と共通の印刷確認 OK');
 } finally {
   await browser.close();
 }

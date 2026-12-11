@@ -18,9 +18,9 @@ def get_current_datetime() -> str:
     """現在日時を文字列形式で返す"""
     return datetime.now().strftime('%Y-%m-%d %H:%M:%S')
 
-def create_audit_fields(認証情報: Optional[Dict] = None, is_update: bool = False) -> Dict:
+def create_audit_fields(認証情報: Optional[Dict] = None, is_update: bool = False, *, timestamp: str | None = None) -> Dict:
     """登録/更新項目を作成"""
-    now = get_current_datetime()
+    now = timestamp if timestamp is not None else get_current_datetime()
     利用者ID = 認証情報.get('利用者ID', 'system') if 認証情報 else 'system'
     利用者名 = 認証情報.get('利用者名', 'system') if 認証情報 else 'system'
     端末ID = 認証情報.get('端末ID', 'localhost') if 認証情報 else 'localhost'
@@ -46,6 +46,6 @@ def create_audit_fields(認証情報: Optional[Dict] = None, is_update: bool = F
             '更新端末ID': 端末ID
         }
 
-def update_audit_fields(認証情報: Optional[Dict] = None) -> Dict:
+def update_audit_fields(認証情報: Optional[Dict] = None, *, timestamp: str | None = None) -> Dict:
     """更新項目を作成"""
-    return create_audit_fields(認証情報, is_update=True)
+    return create_audit_fields(認証情報, is_update=True, timestamp=timestamp)

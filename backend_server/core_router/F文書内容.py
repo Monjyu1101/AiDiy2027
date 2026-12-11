@@ -21,6 +21,9 @@ from starlette.concurrency import run_in_threadpool
 
 import deps
 import httpx
+from audit_columns import 保守列
+from audit_request import 操作者情報
+from core_crud.utils import create_audit_fields, update_audit_fields
 from core_filing import listing, naming, receipt
 from core_models.F文書内容 import F文書内容, F文書分類, F文書印刷確認, 初期文書分類, get_filing_db
 from core_schema.common import ResponseBase
@@ -41,6 +44,13 @@ def 所有者(user=Depends(deps.get_現在利用者)) -> str:
 
 
 所有ID = Annotated[str, Depends(所有者)]
+
+
+def 監査主体(request: Request, user=Depends(deps.get_現在利用者)):
+    return 操作者情報(request, user)
+
+
+監査情報 = Annotated[dict, Depends(監査主体)]
 
 
 def 暦日(value: str) -> str:
@@ -142,11 +152,11 @@ def 保存先を割り当て(db, user, category_id, category, date, partner, num
     revised = db.scalar(select(F文書内容.文書ID).where(
         F文書内容.利用者ID == user, F文書内容.文書束ID == bundle).limit(1)) is not None
     if not revised and number and category_id == "売上伝票":
-        from core_filing.jobs import F発行
-        revised = db.scalar(select(F発行.ID).where(
-            F発行.利用者ID == user, F発行.文書日付 == date, F発行.取引先 == partner,
-            F発行.伝票ID == number, F発行.金額 == amount, F発行.文書ID != key,
-            F発行.準備相対パス != "").limit(1)) is not None
+        from core_filing.jobs import F文書発行
+        revised = db.scalar(select(F文書発行.ID).where(
+            F文書発行.利用者ID == user, F文書発行.文書日付 == date, F文書発行.取引先 == partner,
+            F文書発行.伝票ID == number, F文書発行.金額 == amount, F文書発行.文書ID != key,
+            F文書発行.準備相対パス != "").limit(1)) is not None
     return naming.保存相対パス(category, date, partner, number, amount, filename, key, now, revised)
 
 
@@ -198,7 +208,7 @@ def 分類確認(db, key, existing=None):
 def 表示(row, printed=None, classification=None):
     data = {key: getattr(row, key) for key in (
         "文書ID", "文書束ID", "文書日付", "文書分類ID", "タイトル", "取引先", "伝票番号", "金額", "備考",
-        "ファイル名", "バイト数", "有効", "登録日時", "更新日時",
+        "ファイル名", "バイト数", "有効", *保守列,
     )}
     return {**data, "印刷確認日時": printed, "文書分類名": classification or row.文書分類ID}
 
@@ -357,17 +367,17 @@ async def AI解析(request: Request, user: 所有ID, db: DB):
 @router.post("/登録", response_model=ResponseBase, openapi_extra={"requestBody": {"required": True, "content": {
     "application/json": {"schema": 登録入力.model_json_schema()},
 }}})
-async def 登録(request: Request, db: DB, user: 所有ID):
+async def 登録(request: Request, db: DB, user: 所有ID, audit: 監査情報):
     # 認証後に本文を受け、Content-Length が無い場合も総バイト数で止める。
     body = bytearray()
     async for chunk in request.stream():
         if len(body) + len(chunk) > 最大本文:
             raise HTTPException(413, "ファイルは10 MiBまでです。")
         body.extend(chunk)
-    return await run_in_threadpool(_登録保存, db, user, body)
+    return await run_in_threadpool(_登録保存, db, user, body, audit)
 
 
-def _登録保存(db, user, body):
+def _登録保存(db, user, body, audit):
     try:
         req = 登録入力.model_validate_json(body)
     except ValidationError:
@@ -396,7 +406,7 @@ def _登録保存(db, user, body):
     row = F文書内容(**req.model_dump(exclude={"ファイル内容"}), 文書ID=key, 利用者ID=user,
               相対パス=relative, 文書束ID=naming.文書束(req.文書分類ID, req.文書日付, req.取引先, req.伝票番号, req.金額, key),
               SHA256=hashlib.sha256(content).hexdigest(), バイト数=len(content),
-              有効=True, 登録日時=now, 更新日時=now)
+              有効=True, **create_audit_fields(audit, timestamp=now))
     db.add(row)
     db.flush()
     try:
@@ -410,20 +420,21 @@ def _登録保存(db, user, body):
 
 
 @router.post("/変更", response_model=ResponseBase)
-def 変更(req: 変更入力, db: DB, user: 所有ID):
+def 変更(req: 変更入力, db: DB, user: 所有ID, audit: 監査情報):
     db.execute(text("BEGIN IMMEDIATE"))
     row = 所有文書(db, user, req.文書ID)
     分類確認(db, req.文書分類ID, row.文書分類ID)
     for key, value in req.model_dump(exclude={"文書ID"}).items():
         setattr(row, key, value)
     row.文書束ID = naming.文書束(row.文書分類ID, row.文書日付, row.取引先, row.伝票番号, row.金額, row.文書ID)
-    row.更新日時 = 時計()
+    for key, value in update_audit_fields(audit, timestamp=時計()).items():
+        setattr(row, key, value)
     db.commit()
     return ResponseBase(status="OK", message="文書情報を更新しました。", data=表示文書(db, row))
 
 
 @router.post("/印刷確認", response_model=ResponseBase)
-def 印刷確認(req: 文書キー, db: DB, user: 所有ID):
+def 印刷確認(req: 文書キー, db: DB, user: 所有ID, audit: 監査情報):
     db.execute(text("BEGIN IMMEDIATE"))
     row = 所有文書(db, user, req.文書ID)
     if not row.有効:
@@ -431,14 +442,15 @@ def 印刷確認(req: 文書キー, db: DB, user: 所有ID):
     confirmed = db.get(F文書印刷確認, row.文書ID)
     if confirmed is None:
         # 確認と新しい送信は同じSQLiteの書き込み順序で直列化する。
-        from core_filing.jobs import F印刷, 処理中
-        sending = db.scalar(select(F印刷.ID).where(F印刷.文書ID == row.文書ID,
-                                                  F印刷.状態 == 処理中).limit(1))
+        from core_filing.jobs import F文書印刷, 処理中
+        sending = db.scalar(select(F文書印刷.ID).where(F文書印刷.文書ID == row.文書ID,
+                                                  F文書印刷.状態 == 処理中).limit(1))
         if sending is not None:
             raise HTTPException(409, "印刷送信中です。受付結果が確定してから記録してください。")
         stamp = 時計()
-        db.add(F文書印刷確認(文書ID=row.文書ID, 確認日時=stamp))
-        row.更新日時 = stamp
+        db.add(F文書印刷確認(文書ID=row.文書ID, 確認日時=stamp, **create_audit_fields(audit, timestamp=stamp)))
+        for key, value in update_audit_fields(audit, timestamp=stamp).items():
+            setattr(row, key, value)
     else:
         stamp = confirmed.確認日時
     db.commit()
