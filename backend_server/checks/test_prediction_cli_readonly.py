@@ -61,9 +61,7 @@ class PredictionReadonlyCommandTest(unittest.IsolatedAsyncioTestCase):
             "AIコア.AIコードCLI権限": load_module("cli_permissions_under_test", CORE / "AIコードCLI権限.py")})
         self.modules.start()
         self.addCleanup(self.modules.stop)
-        self.env = patch.dict(cli.os.environ, {}, clear=True)
-        self.env.start()
-        self.addCleanup(self.env.stop)
+        self.enterContext(patch.object(cli.os, "environ", {}))
 
     def make_cli(self, provider="codex_cli", readonly=True, permissions="auto"):
         option = options.AI実行オプション.読取専用予測() if readonly else options.AI実行オプション()
@@ -130,7 +128,7 @@ class PredictionReadonlyCommandTest(unittest.IsolatedAsyncioTestCase):
     def test_pi_readonly_uses_fixed_entry_and_json_without_custom_cli(self):
         ai = self.make_cli("aidiy_pi")
         ai._pi直接実行コマンド = Mock(return_value=["node", "fixture/aidiy_pi.ts"])
-        with patch.dict(cli.os.environ, {"AIDIY_PI_CLI_PATH": "unsafe-custom-cli"}):
+        with patch.object(cli.os, "environ", {"AIDIY_PI_CLI_PATH": "unsafe-custom-cli"}):
             command = self.build(ai)
         self.assertEqual(command[:2], ["node", "fixture/aidiy_pi.ts"])
         self.assertIn("--read-only", command)
@@ -147,7 +145,7 @@ class PredictionReadonlyCommandTest(unittest.IsolatedAsyncioTestCase):
         ai = self.make_cli("aidiy_gemini")
         ai.code_model = "google_oauth/gemini-4-hydrogen,high"
         ai._gemini直接実行コマンド = Mock(return_value=["node", "same-checkout/aidiy_gemini.mjs"])
-        with patch.dict(cli.os.environ, {"AIDIY_GEMINI_CLI_PATH": "wrong-cli"}):
+        with patch.object(cli.os, "environ", {"AIDIY_GEMINI_CLI_PATH": "wrong-cli"}):
             argv = self.build(ai)
         self.assertEqual(argv, ["node", "same-checkout/aidiy_gemini.mjs", "--aidiy-read-only",
                                 "--model", "google_oauth/gemini-4-hydrogen,high"])

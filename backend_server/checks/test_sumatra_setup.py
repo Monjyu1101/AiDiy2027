@@ -51,13 +51,13 @@ class SumatraSetupTests(unittest.TestCase):
             self.assertFalse((self.exe.parent / "escaped").exists())
             self.assertEqual(setup.install(self.home)[0], "skip")
             fetch.assert_called_once()
-        with patch.object(Path, "home", return_value=self.home), patch.dict(
-                devices.os.environ, {"AIDIY_PRINT_SUMATRA": ""}), patch.object(
+        with patch.object(Path, "home", return_value=self.home), patch.object(
+                devices.os, "environ", {"AIDIY_PRINT_SUMATRA": ""}), patch.object(
                 devices.shutil, "which", return_value="PATH should not be used"):
             self.assertEqual(devices.sumatra(), str(self.exe))
             custom = self.home / "custom.exe"
             custom.touch()
-            with patch.dict(devices.os.environ, {"AIDIY_PRINT_SUMATRA": str(custom)}):
+            with patch.object(devices.os, "environ", {"AIDIY_PRINT_SUMATRA": str(custom)}):
                 self.assertEqual(devices.sumatra(), str(custom))
 
     def test_bad_checksum_and_offline_preserve_existing(self):

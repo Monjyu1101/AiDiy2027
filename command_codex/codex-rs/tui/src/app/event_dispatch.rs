@@ -2766,6 +2766,20 @@ impl App {
             AppEvent::OpenReasoningPopup { model } => {
                 self.chat_widget.open_reasoning_popup(model);
             }
+            AppEvent::OpenAidiyOAuthSpeed { model, effort } => {
+                self.chat_widget.open_aidiy_oauth_speed(model, effort);
+            }
+            AppEvent::ApplyAidiyOAuthSpeed { model, effort, fast } => {
+                if self.chat_widget.aidiy_oauth_fast_supported(&model) {
+                    let save_model = !self.chat_widget.model_selection_is_session_only();
+                    let tier = codex_app_server_client::aidiy_speed::tier(fast).to_owned();
+                    self.request_follow_transcript();
+                    self.select_model_with_speed(app_server, model, effort, Some(tier), save_model)
+                        .await;
+                } else {
+                    self.chat_widget.add_error_message("このモデルではFastを選択できません。".into());
+                }
+            }
             AppEvent::OpenAdvancedReasoningPopup { model } => {
                 self.chat_widget.open_advanced_reasoning_popup(model);
             }
@@ -3251,6 +3265,15 @@ impl App {
             }
             AppEvent::PersistServiceTierSelection { service_tier } => {
                 self.refresh_status_line();
+                // AiDiy: /fast on a section model must never change the upstream global default.
+                if app_server.thread_params_mode() == crate::ThreadParamsMode::Embedded
+                    && codex_app_server_client::aidiy_speed::is_oauth_model(self.chat_widget.current_model())
+                    && let Some(fast) = super::aidiy_speed::selection(service_tier.as_deref())
+                {
+                    self.sync_active_thread_service_tier_to_cached_session().await;
+                    self.save_aidiy_speed(fast);
+                    return Ok(AppRunControl::Continue);
+                }
                 self.config.service_tier = service_tier.clone();
                 self.sync_active_thread_service_tier_to_cached_session()
                     .await;

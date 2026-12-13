@@ -14,7 +14,7 @@ AI エージェントは、本書に個別手順や一時的な作業メモを�
 | backend の層構造、Model / Schema / CRUD / Router パターン | [`../_AIDIY/knowledge/backend_server,実装パターン.md`](../_AIDIY/knowledge/backend_server,実装パターン.md) |
 | 開発環境起動、依存関係、DB、Swagger、よくある問題 | [`../_AIDIY/knowledge/共通,開発環境運用手順.md`](../_AIDIY/knowledge/共通,開発環境運用手順.md) |
 | スキーマ変更と手動 DB 再作成の前提 | [`../_AIDIY/knowledge/backend_server,スキーマ変更手順.md`](../_AIDIY/knowledge/backend_server,スキーマ変更手順.md) |
-| F文書内容の保存先・権限・バックアップ | [`../_AIDIY/knowledge/共通,文書ファイリング.md`](../_AIDIY/knowledge/共通,文書ファイリング.md) |
+| F文書の保存先・権限・バックアップ・PDF発行・印刷 | [`../_AIDIY/knowledge/共通,文書ファイリング.md`](../_AIDIY/knowledge/共通,文書ファイリング.md) |
 | C採番と監査フィールド | [`../_AIDIY/knowledge/backend_server,C採番と監査フィールド.md`](../_AIDIY/knowledge/backend_server,C採番と監査フィールド.md) |
 | C利用者パスワード運用 | [`../_AIDIY/knowledge/backend_server,C利用者パスワード運用.md`](../_AIDIY/knowledge/backend_server,C利用者パスワード運用.md) |
 | JWT 認証 | [`../_AIDIY/knowledge/backend_server,frontend_web,frontend_avatar,JWT認証フロー.md`](../_AIDIY/knowledge/backend_server,frontend_web,frontend_avatar,JWT認証フロー.md) |
@@ -81,17 +81,19 @@ AI エージェントは、本書に個別手順や一時的な作業メモを�
 | `会話履歴パス.py` / `会話履歴参照.py` / `会話履歴記録.py` | 会話履歴のプロジェクト識別パス、次入力予測用の読み取り専用参照、MCP からの共通会話履歴記録（DB・テーブルは作成しない） |
 | `log_config.py` | ログ設定 |
 | `conf/` | 設定管理、モデル一覧、JSON 設定 |
-| `core_models/` | C系 / A系 SQLAlchemy model |
+| `core_models/` | C系 / A系 / F文書分類・内容・印刷確認の SQLAlchemy model |
+| `core_filing/` | F文書の原本・索引復元・AI解析、発行と印刷のキュー定義・処理 |
 | `apps_models/` | M系 / T系 SQLAlchemy model |
 | `core_schema/` | C系 / A系 Pydantic schema |
 | `apps_schema/` | M系 / T系 Pydantic schema（S系の要求 schema は各 Router 内で定義） |
 | `core_crud/` | C系 / A系 CRUD |
 | `apps_crud/` | M系 / T系 CRUD、初期データ、共通 helper（S系の DB 操作は各 Router 内で行い、監査 helper を共用） |
-| `core_router/` | Core API / V系 / AIコア |
+| `core_router/` | Core API / V系 / Fファイリング / AIコア |
 | `apps_router/` | Apps API / V系 / S系 |
 | `AIコア/` | AI provider、WebSocket、Code CLI 連携 |
 | `../_config/` | `AiDiy_key.json` などのプロジェクト共通設定 |
-| `~/.aidiy/datas/` | 実行ユーザー共通の Core / Apps / 日誌の SQLite DB |
+| `~/.aidiy/datas/` | 実行ユーザー共通の Core / Apps / 日誌 / ファイリングの SQLite DB |
+| `~/.aidiy/files/` | F文書の原本（発行した PDF を含む） |
 | `../_icons/` | プロジェクト共通アイコン |
 | `temp/` | logs、reboot file、一時ファイル |
 
@@ -104,13 +106,14 @@ Core:
 - `C採番`
 - `V権限`、`V利用者`、`V採番`
 - `A会話履歴`
+- `F文書分類`、`F文書内容`、`F文書発行`、`F文書印刷`
 - `auth`
 - `files`
 - `AIコア`
 
 Apps:
 
-- `M配車区分`、`M車両`、`M商品`、`M商品分類`、`M取引先分類`、`M取引先`、`M生産区分`、`M生産工程`、`M商品構成`
+- `M配車区分`、`M車両`、`M商品`、`M商品分類`、`M取引先分類`、`M取引先`、`M税率区分`、`M税率設定`、`M生産区分`、`M生産工程`、`M商品構成`
 - `T配車`、`T生産`、`T商品仕入`、`T商品売上`、`T商品棚卸`、`T日誌`
 - 上記業務データに対応する `V*`（C系の `V権限` / `V利用者` / `V採番` は Core）
 - `S配車_*`、`S生産_*`
@@ -154,9 +157,9 @@ AIコアは、テキスト、音声、画像、ファイル、コード支援を
 - `AIセッション管理`
 - `AIストリーミング処理`
 - `AI音声処理`
-- `AIチャット*`（`gemini` / `local` / `ollama` / `openrt_chat` / `openrt_free` / `openai` / `openai_oauth` / `google_agy`。`freeai_chat` は `AIチャット_google.py` が扱う）
+- `AIチャット*`（`google_chat` / `freeai_chat` / `local_chat` / `ollama_chat` / `openrt_chat` / `openrt_free` / `openai_chat` / `openai_oauth` / `google_agy`。`google_chat` と `freeai_chat` は `AIチャット_google.py` が扱う）
 - `AI判断*`（`openai_decisions` / `openai_oauth` / `freeai_chat` / `google_chat` / `google_agy`。`openai_jsonchat` は `openai_oauth` の別名。共通の真偽確率・選択・段階評価）
-- `AIライブ*`（`gemini` / `openai`。`freeai_live` は `AIライブ_google.py` が扱う）
+- `AIライブ*`（`google_live` / `freeai_live` / `openai_live`。`google_live` と `freeai_live` は `AIライブ_google.py` が扱う）
 - `AIコード*`（`AIコード_cli.py`、`AIコード_claude.py`）
 - `AI内部ツール`
 - `AIバックアップ`
@@ -168,9 +171,9 @@ AI 名の規約:
 
 | 設定キー | 規約 |
 |----------|------|
-| `CHAT_AI_NAME` | 原則 `_chat` で終わる。OAuth 接続の `openai_oauth` と `google_agy` は例外 |
+| `CHAT_AI_NAME` | 原則 `_chat` で終わる。例外は `openrt_free` / `openai_oauth` / `google_agy` |
 | `LIVE_AI_NAME` | `_live` で終わる |
-| `CODE_AI1_NAME`〜`CODE_AI6_NAME` | 原則 `_sdk` または `_cli`、例外として `aidiy_hermes` / `aidiy_pi` / `aidiy_codex` |
+| `CODE_AI1_NAME`〜`CODE_AI6_NAME` | 原則 `_sdk` または `_cli` で終わる。例外は `aidiy_hermes` / `aidiy_pi` / `aidiy_gemini` / `aidiy_codex` |
 | `TASK_AI_NAME` | Code AI と同じ規約。`backend_taskteam` の AIタスク自動実行で使用 |
 | `TEAM_AI_NAME` | Code AI と同じ規約。`backend_taskteam` の AIチーム依頼実行で使用 |
 
@@ -189,7 +192,7 @@ MCP の構成と使い分けは `_AIDIY/knowledge/backend_tools,構成.md` と `
 ## 実装時の入口
 
 - 新規 M/T/S は `apps_*` と `apps_main.py` を見る。
-- 新規 C/A は `core_*` と `core_main.py` を見る。
+- 新規 C/A/F は `core_*` と `core_main.py` を見る。F系の発行・印刷処理は `core_filing/`、文書索引の定義は `core_models/F文書内容.py` にある。
 - 一覧画面用の JOIN は V系 Router を見る。
 - 認証付き API は `deps.get_現在利用者` を使う。
 - AIコア変更は `core_router/AIコア.py` と `AIコア/` を起点に見る。
@@ -202,6 +205,7 @@ MCP の構成と使い分けは `_AIDIY/knowledge/backend_tools,構成.md` と `
 | 接頭辞 | 種別 | 例 |
 |--------|------|----|
 | `C` | Core / Common | `C権限`、`C利用者`、`C採番` |
+| `F` | ファイリング | `F文書分類`、`F文書内容`、`F文書発行`、`F文書印刷`、`F文書印刷確認` |
 | `M` | Master | `M商品`、`M取引先`、`M商品構成` |
 | `T` | Transaction | `T配車`、`T生産`、`T商品仕入` |
 | `V` | View endpoint | `V商品`、`V生産`、`V商品推移表` |
@@ -219,9 +223,14 @@ MCP の構成と使い分けは `_AIDIY/knowledge/backend_tools,構成.md` と `
 - `C利用者`: JWT 認証つき利用者マスタ。
 - `C採番`: カスタムID生成。
 
+#### F系 ファイリング
+
+現行実装では、Core が専用 DB で文書分類、原本の索引、発行・印刷キュー、印刷確認を管理します。`core_router/F文書処理.py` が保存済みの売上伝票から PDF の発行依頼を受け付け、`core_filing/jobs.py` が発行と印刷を別々に処理します。印刷確認は利用者が別途記録します。
+
 #### M系 Master
 
 - 配車区分、生産区分、生産工程、商品分類、取引先分類、取引先、車両、商品。
+- `M税率区分`・`M税率設定` は `apps_router/M税率.py` で管理。売上・仕入の伝票税額は `apps_crud/伝票税額.py` で税率区分ごとに計算する。
 - `M商品構成`: `明細SEQ=0` をヘッダー、`明細SEQ>=1` を材料明細とする明細型マスタ。
 
 #### T系 Transaction
@@ -275,6 +284,7 @@ MCP の構成と使い分けは `_AIDIY/knowledge/backend_tools,構成.md` と `
 | 配車管理 | `M配車区分`、`M車両`、`T配車`、`V配車`、`S配車_*` |
 | 生産管理 | `M生産区分`、`M生産工程`、`M商品`、`M商品構成`、`T生産`、`V生産`、`S生産_*` |
 | 資材在庫管理 | `M商品`、`T商品仕入`、`T商品売上`、`T商品棚卸`、`V商品推移表` |
+| 売上伝票の発行・印刷 | `M税率区分`、`M税率設定`、`T商品売上`、`F文書発行`、`F文書内容`、`F文書印刷` |
 | 日誌 | `T日誌` API、専用 DB の `T日誌作業` / `T日誌明細`、Web の一覧・編集、`aidiy_dialy_control` |
 
 ### 明細型パターン

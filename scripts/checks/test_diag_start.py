@@ -354,7 +354,7 @@ print(module.get_npm_command(),flush=True)
         for folder in ('backend_local', 'backend_tools', 'backend_server', 'backend_taskteam', 'frontend_web'):
             with self.subTest(folder=folder):
                 module = load(ROOT / folder / '_start.py')
-                with patch.dict(os.environ, {'AIDIY_DIAG_CONSOLE': '1'}), patch.object(module.subprocess, 'Popen') as popen, patch('builtins.print'):
+                with patch.object(os, 'environ', {'AIDIY_DIAG_CONSOLE': '1'}), patch.object(module.subprocess, 'Popen') as popen, patch('builtins.print'):
                     module.launch_process('fixture', ['fixture'], ROOT)
                     self.assertEqual(popen.call_args.kwargs['stdin'], subprocess.DEVNULL)
 

@@ -23,7 +23,8 @@ class GrokOAuthRenameTests(unittest.TestCase):
         self.store = root / "hermes" / "auth.json"
         self.store.parent.mkdir()
         self.global_store = root / "global.json"
-        self.enterContext(patch.dict(os.environ, {
+        self.enterContext(patch.object(os, "environ", {
+            "HOME": str(root), "USERPROFILE": str(root),
             "HERMES_HOME": str(self.store.parent), "GROK_HOME": str(root / "grok"),
         }))
         self.enterContext(patch.object(auth, "_global_auth_file_path", return_value=self.global_store))

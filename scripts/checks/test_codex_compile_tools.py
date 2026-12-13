@@ -249,13 +249,13 @@ class ObjectPlacementTests(unittest.TestCase):
 
 class InstallerTests(unittest.TestCase):
     def test_custom_home_protected(self):
-        with patch.dict(helper.os.environ, {'CARGO_HOME':'custom'}), patch.object(helper, 'download_verified') as download:
+        with patch.object(helper.os, 'environ', {'CARGO_HOME':'custom'}), patch.object(helper, 'download_verified') as download:
             with self.assertRaisesRegex(RuntimeError, 'CARGO_HOME'):
                 helper.install_unix_rust()
             download.assert_not_called()
 
     def test_existing_cargo_protected(self):
-        with tempfile.TemporaryDirectory() as directory, patch.dict(helper.os.environ, {}, clear=True), patch.object(helper.Path, 'home', return_value=Path(directory)), patch.object(helper, 'download_verified') as download:
+        with tempfile.TemporaryDirectory() as directory, patch.object(helper.os, 'environ', {}), patch.object(helper.Path, 'home', return_value=Path(directory)), patch.object(helper, 'download_verified') as download:
             (Path(directory)/'.cargo').mkdir()
             with self.assertRaisesRegex(RuntimeError, '既に'):
                 helper.install_unix_rust()
@@ -282,7 +282,7 @@ class InstallerTests(unittest.TestCase):
             helper.OfficialRedirect().redirect_request(None,None,302,'',{},'http://static.rust-lang.org/file')
 
     def test_no_api_credentials_or_mirror_in_installer_environment(self):
-        with patch.dict(helper.os.environ, {'SECRET_API_KEY':'hidden','RUSTUP_DIST_SERVER':'https://evil.invalid','CARGO_HOME':'custom','HOME':'home'}, clear=True):
+        with patch.object(helper.os, 'environ', {'SECRET_API_KEY':'hidden','RUSTUP_DIST_SERVER':'https://evil.invalid','CARGO_HOME':'custom','HOME':'home'}):
             env=helper.tool_environment()
             self.assertEqual(env['HOME'],'home')
             self.assertNotIn('SECRET_API_KEY',env)

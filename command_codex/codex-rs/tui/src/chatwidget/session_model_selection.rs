@@ -54,7 +54,8 @@ impl AstraModelPickerAction {
 }
 
 impl ChatWidget {
-    pub(super) fn model_selection_is_session_only(&self) -> bool {
+    // AiDiy: 速度選択後も、モデルの保存範囲は通常のピッカーとそろえる。
+    pub(crate) fn model_selection_is_session_only(&self) -> bool {
         !self.model_catalog.is_default_provider()
             || (self.model_catalog.provider().is_none()
                 && self.thread_params_mode != crate::ThreadParamsMode::Cloud)

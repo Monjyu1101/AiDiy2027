@@ -7,6 +7,7 @@
 
 import base64
 import io
+import os
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -51,9 +52,9 @@ class GeminiTtsMigrationTests(unittest.TestCase):
     def test_default_sends_only_transcript_and_converts_wav_once_for_both_keys(self):
         self.set_response(self.wav)
         for provider in ("google", "freeai"):
-            with self.subTest(provider=provider), patch.dict(
-                "os.environ", {"GEMINI_BASE_URL": "https://google.example.test/v1beta/",
-                               "FREEAI_BASE_URL": "https://freeai.example.test/v1beta/"}
+            with self.subTest(provider=provider), patch.object(
+                os, "environ", {"GEMINI_BASE_URL": "https://google.example.test/v1beta/",
+                                "FREEAI_BASE_URL": "https://freeai.example.test/v1beta/"}
             ):
                 self.post.reset_mock()
                 self.tts._wav_to_mp3.reset_mock()

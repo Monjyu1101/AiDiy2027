@@ -1,6 +1,6 @@
 # X系ニュース型掛け合いビデオ
 
-> 文書: `frontend_web,X系ニュース型掛け合いビデオ.md` | 実装: `frontend_web/public/Xビデオ/ニュース_20260906_fable51_ja/index.html`, `frontend_web/public/Xビデオ/ニュース_20260906_fable51_ja/scenario.js`, `frontend_web/public/Xビデオ/ニュース_20260906_fable51_ja/_gen_dialogue_audio.py`
+> 文書: `frontend_web,X系ニュース型掛け合いビデオ.md` | 実装: `frontend_web/public/Xビデオ/ニュース_2026下期_anthropic_ja/index.html`, `frontend_web/public/Xビデオ/ニュース_2026下期_anthropic_ja/scenario.js`, `frontend_web/public/Xビデオ/ニュース_2026下期_anthropic_ja/_gen_dialogue_audio.py`
 
 ## このメモを使う場面
 
@@ -11,16 +11,16 @@
 
 ---
 
-## 紹介ビデオ vs ニュース型ビデオ：種別の違い
+## 紹介ビデオとニュース型ビデオの違い
 
 | 項目 | 紹介ビデオ（AiDiy紹介_\*） | ニュース型（ニュース_\*） |
 |------|---------------------------|--------------------------|
 | 音声 | **freeai:female を基準** | **edge:female + edge:male の掛け合い** |
 | アバター | 1体（VRM_AiDiy.vrm） | 2体（VRM_male.vrm 左, VRM_female.vrm 右） |
-| 1シーン当たりの音声 | **1音声**（short_audio / long_audio） | **複数ターン**（dialogue 配列） |
-| short/long モード | あり | **なし** |
-| 字幕 | なし（ナレーションは iframe 内） | あり（telop_text → subtitle → text の順） |
-| ページ構成 | scene_NNN.html（iframe 読み込み） | 単一 index.html（シーン内容をスクリプトで描画） |
+| 1シーン当たりの原稿 | 短長各1本（`short_narration` / `long_narration`） | 複数の発話（`dialogue` 配列） |
+| ショート／ロング切替 | あり | なし |
+| 字幕 | ロングは `long_captions`、通常は `subtitle` | `telop_text` → `subtitle` → `text` の順 |
+| ページ構成 | `index.html` から `scene_NNN.html` をiframeで読む | `index.html` に直接描画。個別確認ページが本体をiframeで読む |
 
 → 紹介ビデオの詳細は [`frontend_web,X系紹介ビデオとアバター作成手順.md`](./frontend_web,X系紹介ビデオとアバター作成手順.md) を参照。
 
@@ -33,6 +33,7 @@ window.SCENARIO = {
   "version": "duo-v2",
   "assets_policy": {
     "male_avatar": "../_vrm/VRM_male.vrm",
+    "audio_mode": "tts",
     "female_avatar": "../_vrm/VRM_female.vrm",
     "tts_male": "edge:male",
     "tts_female": "edge:female"
@@ -40,7 +41,7 @@ window.SCENARIO = {
   "scenes": [
     {
       "id": "scene_001",
-      "kicker": "JANUARY 2026",           // 月表示バッジ
+      "kicker": "2026年下期",
       "headline": "見出し\n2行目",
       "accent": "#ff6b35",                // テーマカラー
       "image": "images/scene_001.png",
@@ -48,7 +49,7 @@ window.SCENARIO = {
         {
           "speaker": "female",            // "female" or "male"
           "telop_text": "字幕に出る短文",   // 画面表示用（短い要約）
-          "naration_text": "実際に読み上げる全文。音声ファイルの内容と一致させる。",
+          "naration_text": "実際に読み上げる全文。",
           "audio": "audio/dlg_001_01_female.mp3",
           "duration_sec": 8.5
         },
@@ -59,12 +60,11 @@ window.SCENARIO = {
           "audio": "audio/dlg_001_02_male.mp3",
           "duration_sec": 9.0
         }
-        // ... 1シーン 8〜10 ターン程度
       ],
-      "duration_sec": 84.0               // シーン内 dialogue の合計
+      "duration_sec": 17.5              // この例は2発話
     }
   ],
-  "total_duration_sec": 693.0
+  "total_duration_sec": 17.5
 };
 ```
 
@@ -74,35 +74,41 @@ window.SCENARIO = {
 |-----------|------|
 | `telop_text` | 字幕用の短文。旧 `subtitle` / `text` は再生側の互換フォールバック |
 | `naration_text` | 音声原稿。綴りを含め現行JSON契約を維持する。生成スクリプトはscenarioから読み取る |
-| `audio` | 音声ファイルパス（相対）。命名規則: `dlg_{scene}_{turn:02d}_{speaker}.mp3` |
-| `duration_sec` | TTS 生成後の実尺（秒）。プレーヤーの保険タイマーに使う |
+| `audio` | 制作時の出力先。`audio/dlg_{scene}_{turn:02d}_{speaker}.mp3` |
+| `duration_sec` | 発話・場面の基準尺（秒）。音声を書き出した際は実測値を反映する |
 
 ---
 
 ## 冒頭ナレーション
 
-- ニュース版では、記事・ニュース内容を案内した直後に「このニュース解説動画は AiDiy のニュース版ビデオ生成機能で作られています」と明言する。
-- この文は `scene_000` の最初の発話へ入れ、字幕用の `telop_text` にも短く反映する。
-- 既存動画の文面を変更した場合は、該当 `audio/dlg_000_01_female.mp3` を再生成し、`duration_sec`、シーン合計、`total_duration_sec` を実尺へ更新する。
+- ニュース3作品の `scene_000` の最初の発話で、AiDiyのニュース版ビデオ生成機能を使ったことを伝え、`telop_text` にも短く反映する。売上伝票の実践編は、最初に作業の目的を伝える。
+- 原稿を直したらページを再読み込みし、字幕との対応を確認する。制作時に音声を計測する場合は、該当する発話を再生成して発話・シーン・作品の合計尺を更新する。
 
 ---
 
-## 音声ファイル命名規則
+## 制作時の音声ファイル命名規則
 
 ```
 audio/dlg_{scene}_{turn:02d}_{speaker}.mp3
 
 例:
   dlg_000_01_female.mp3   ← scene_000 / ターン01 / female
-  dlg_001_06_male.mp3     ← scene_001 / ターン06 / male
-  dlg_999_09_female.mp3   ← scene_999 / ターン09 / female
+  dlg_001_04_male.mp3     ← scene_001 / ターン04 / male
+  dlg_999_01_male.mp3     ← scene_999 / ターン01 / male
 ```
 
-- ターン番号は 2 桁ゼロパディング（`01`〜`10` など）
+- ターン番号は2桁のゼロ埋め。現行の4作品は各場面で `01`〜`04`。先頭の話者は `speaker` を確認する。
 - female → `ja-JP-NanamiNeural`（Edge TTS）
 - male → `ja-JP-KeitaNeural`（Edge TTS）
 
 ---
+
+## 既存作品の改版と再生
+
+- 2026年下期のAnthropic、Google、OpenAIの各社版は各18場面・72発話。`AiDiy解説__all_ja` は21場面・84発話で、架空の2商品の税額から売上伝票のPDF発行と照合までを扱う。いずれも1場面4発話の構成で、全体が10分以上になるよう台本と再生時間を確認する。
+- 現行実装では4作品とも `assets_policy.audio_mode` が `"tts"`。`tts_female` と `tts_male` の設定に従い、Tools（8095）が発話ごとに音声を合成する。`save_file: false` で再生するため、配布時にMP3の実体は不要。[Xビデオの配布と再生](./共通,mcp利用による自動ビデオ生成手順.md#xビデオの配布と再生) を参照。
+- 章を増減したら `scene_NNN.html` の `window._SCENE_INDEX`（0始まり）と、埋め込み先 `index.html?scene=`（1始まり）を末尾まで合わせる。例えば18場面の `scene_999.html` はそれぞれ `17` と `18`。台本の目次、出典、メニューの再生時間も更新する。
+- 見出しは図の上、字幕は図の下に表示する。図に見出しを焼き込まない。右上から場面を選び、再生中と一時停止中の両方で確認する。
 
 ## 音声生成スクリプト（`_gen_dialogue_audio.py`）
 
@@ -182,18 +188,17 @@ subtitleText.textContent = turn.telop_text || turn.subtitle || turn.text || "";
 ## 新しいニュース型ビデオを作る手順
 
 1. `Xビデオ/ニュース_<テーマ>/` フォルダを作成
-2. 既存の `ニュース_20260906_fable51_ja/` を手本として以下をコピー・修正:
+2. 既存の `ニュース_2026下期_anthropic_ja/` を手本として以下をコピー・修正:
    - `index.html` — プレイヤー本体（ほぼそのまま使える）
    - `scenario.js` — シーン・ダイアログ定義を書き直す
    - `_gen_dialogue_audio.py` — scenario読込とAPI接続・保存先を確認する
 3. 導線を通す（ここまで済ませてから表示確認に進む）:
    - `src/components/Xビデオ.vue` に URL const とメニューカードを追加
    - `src/router/index.ts` に `createStaticAliasRoute('/Xビデオ/<フォルダ名>', 'Xビデオ/<フォルダ名>/index.html', 'Xビデオ')` を追加
-   - 片方だけではメニューからも URL からもページを開けない
-4. `images/` フォルダを作成し、各シーンの背景画像を配置
-5. `audio/` フォルダを作成
-6. Toolsを起動して `_gen_dialogue_audio.py` を実行し、HTTP応答と音声生成結果を確認
-7. ブラウザで動作確認（字幕・口パク・暗転切替・ステレオパン）
+   - メニューのカードと別名URLをそれぞれ開き、同じ作品に着くことを確認する。
+4. `images/` に図を配置し、個別の `scene_NNN.html` と `scenario.js` の順序、出典を照合する。
+5. 原稿の発音・尺を測る場合は `_gen_dialogue_audio.py` で制作用MP3を出力し、HTTP応答と各発話の実測尺を確認する。
+6. Toolsを起動し、配布時と同じくMP3を同梱しない状態で再生する。字幕、口の動き、話者の明暗、ステレオの左右、最終場面への移動を確認する。
 
 自動化スクリプト（`ビデオページ生成_*.py`）では、この手順 3 が Step 02「ルーティング追加」に
 あたる。Step 01「フォルダ作成」の直後はまだメニューもルートも無く開けないため、

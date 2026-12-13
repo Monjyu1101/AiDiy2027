@@ -1,567 +1,1242 @@
 window.SCENARIO = {
   "project_name": "AiDiy解説__all_ja",
   "version": "duo-v2",
-  "title": "AiDiy 全体解説 — 日本語ファーストのフルスタック業務管理テンプレートと AI 自動化基盤",
+  "title": "AiDiy 解説｜売上伝票を作ってPDFを照合する",
   "assets_policy": {
     "male_avatar": "../_vrm/VRM_male.vrm",
     "female_avatar": "../_vrm/VRM_female.vrm",
     "tts_male": "edge:male",
     "tts_female": "edge:female",
-    "audio_output_dir": "frontend_web/public/Xビデオ/AiDiy解説__all_ja/audio"
+    "audio_output_dir": "frontend_web/public/Xビデオ/AiDiy解説__all_ja/audio",
+    "audio_mode": "tts"
   },
   "scenes": [
     {
       "id": "scene_000",
-      "title": "イントロ — AiDiy の全体像",
-      "accent": "#1a6ea0",
-      "accent_soft": "rgba(26, 110, 160, 0.18)",
+      "title": "売上伝票の作り方",
+      "accent": "#69ddfc",
+      "accent_soft": "#69ddfc28",
       "layout": "hero",
-      "kicker": "AIDIY ALL-IN-ONE",
-      "headline": "日本語ファーストの\nフルスタック業務管理テンプレート AiDiy",
-      "lead": "FastAPI + Vue 3 + AI コア + TOOL HUB を組み合わせた、日本語圏の開発者向けフルスタック開発環境です。",
+      "kicker": "売上伝票の作り方",
+      "headline": "商品選びからPDFの照合まで",
+      "lead": "売上伝票を作り、PDFの金額まで確認します",
       "image": "images/scene_000.png",
-      "source_summary": "AiDiy は日本語ファーストのフルスタック業務管理テンプレート。7 サービス構成（backend_server 2 本/backend_tools/backend_taskteam/backend_local/frontend_web/frontend_avatar）で業務管理・AI コア・TOOL HUB・3D アバターを統合。この動画は ビデオページ生成機能で自動生成。",
+      "source_summary": "売上伝票を作り、PDFの金額まで確認します。説明用の設定はノート10％、お茶8％。手元で計算した数字と照合します",
       "factual_bullets": [
-        "FastAPI + SQLAlchemy + SQLite (Python 3.13) + Vue 3 + Vite + TypeScript の構成",
-        "7 サービス: backend_server (8091/8098), backend_tools (8095), backend_taskteam (8093), backend_local (8096), frontend_web (8090), frontend_avatar (8092)",
-        "日本語ファースト設計: テーブル名・API パス・変数名すべて日本語",
-        "業務サンプル（C/M/T/V/S系）・AI コア・19 MCP・Electron アバター を統合",
-        "この動画は AiDiy のビデオページ生成機能で自動生成"
+        "売上伝票を作り、PDFの金額まで確認します",
+        "説明用の設定はノート10％、お茶8％",
+        "手元で計算した数字と照合します"
       ],
       "forbidden_elements": [
-        "AiDiy が商用製品として公式リリースされているかのような断言",
-        "具体的な料金や SLA の断定"
+        "架空の例を実取引と混同",
+        "未保存の変更を発行対象と説明"
       ],
-      "image_prompt": "A futuristic control center dashboard showing AiDiy's full-stack architecture: five service blocks (backend_server, backend_tools, frontend_web, frontend_avatar, and hermes CLI) connected by glowing lines, Japanese labels on all components, clean blue tech aesthetic on dark background with subtle circuit patterns.",
+      "image_prompt": "売上伝票の解説図。商品選びからPDFの照合まで。売上伝票を作り、PDFの金額まで確認します。説明用の設定はノート10％、お茶8％。手元で計算した数字と照合します。説明用の架空データ。",
       "dialogue": [
         {
           "speaker": "female",
           "expression": "neutral",
-          "telop_text": "AiDiy は AI + Do It Yourself をコンセプトにした日本語ファーストの開発テンプレートです。",
-          "naration_text": "こんにちは。今回の動画では、日本語ファーストのフルスタック業務管理テンプレート「AiDiy」の全体像をお届けします。AiDiy という名前には、AI と Do It Yourself、つまり AI の力を借りながら、自分たちの業務システムや自動化ツールを自分たちで作っていく、というコンセプトを込めています。FastAPI と Vue 3 を中心に、AI 機能やマルチモーダルな自動化ツールを組み込んだ、日本語ネイティブな開発環境です。テーブル名からコード変数まですべてを日本語で統一するユニークな設計が、業務ドメインとコードの対応を直感的にしてくれます。なお、この動画は AiDiy のビデオページ生成機能によって自動生成されました。シナリオ作成・画像生成・音声合成のすべてを AiDiy 自身が担当しています。",
+          "telop_text": "売上伝票を作り、PDFの金額まで確認します",
+          "naration_text": "この動画では、AiDiyの売上伝票を、一枚作る流れを見ていきます。最後に確かめたいのは、発行したピーディーエフの金額です。",
           "audio": "audio/dlg_000_01_female.mp3",
-          "duration_sec": 49.368
+          "duration_sec": 10.488
         },
         {
           "speaker": "male",
           "expression": "neutral",
-          "telop_text": "AiDiy は 7 つのサービスで構成されるフルスタック開発環境です。",
-          "naration_text": "AiDiy は backend_server が 2 本、MCP ハブの backend_tools、AIタスクと AIチームを動かす backend_taskteam、ローカル推論の backend_local、そして frontend_web と frontend_avatar という 7 つのサービスが連携して動くフルスタックなシステムです。バックエンドは FastAPI と SQLAlchemy と SQLite を組み合わせ、Python 3.13 の最新環境で動かします。フロントエンドは Vue 3 と Vite と TypeScript で構成された Web UI と、Electron 対応の 3D アバター UI が揃っています。開発テンプレートとしても、AI 実験の基盤としても幅広く使えます。",
+          "telop_text": "税率の違う商品を一緒に売ったら？",
+          "naration_text": "一枚の伝票に、税率が違う商品が混ざっていてもいいんでしょうか。",
           "audio": "audio/dlg_000_02_male.mp3",
-          "duration_sec": 35.304
+          "duration_sec": 5.184
         },
         {
           "speaker": "female",
           "expression": "neutral",
-          "telop_text": "配車管理・生産管理・在庫管理などの業務サンプルが初めから組み込まれています。",
-          "naration_text": "AiDiy には業務システムのサンプルが最初から揃っています。配車管理や生産管理、資材在庫管理など、実際の業務に近い形のサンプルデータと画面が用意されているので、テンプレートを元にすぐ開発を始められます。マスタ管理からトランザクション管理、集計表示、スケジューラまで、業務アプリに必要な要素がひととおり揃っているのが AiDiy の強みです。",
+          "telop_text": "説明用の設定はノート10％、お茶8％",
+          "naration_text": "はい。ここでは、ノートとお茶を一緒に売る例にしましょう。説明用に、ノートの税率を十パーセント、お茶を八パーセントと設定しています。",
           "audio": "audio/dlg_000_03_female.mp3",
-          "duration_sec": 24.264
+          "duration_sec": 11.376
         },
         {
           "speaker": "male",
           "expression": "neutral",
-          "telop_text": "AI コアや TOOL HUB など、AI と自動化の最前線も組み込まれています。",
-          "naration_text": "業務サンプルだけでなく、AI 機能も充実しています。テキスト対話、音声認識、画像生成、コードエージェントをひとつの画面で使える AI コアパネルと、ブラウザ操作から OBS 録画制御まで 19 の機能を HTTP API で提供する AiDiy TOOL HUB が組み込まれています。業務管理と AI 自動化を組み合わせた、日本語圏の開発者向けの実用的な出発点を目指しています。",
+          "telop_text": "手元で計算した数字と照合します",
+          "naration_text": "それなら、それぞれの税額を手元でも計算して、最後に、伝票の数字と見比べられますね。",
           "audio": "audio/dlg_000_04_male.mp3",
-          "duration_sec": 24.096
+          "duration_sec": 7.2
         }
       ],
-      "duration_sec": 133.032
+      "duration_sec": 34.248,
+      "start_sec": 0
     },
     {
-      "id": "scene_001",
-      "title": "フルスタック構成 — 7 サービスとポート配置",
-      "accent": "#2e86ab",
-      "accent_soft": "rgba(46, 134, 171, 0.18)",
-      "kicker": "ARCHITECTURE",
-      "headline": "7 サービスが連携する\nフルスタック構成",
-      "lead": "backend_server 2 本、MCP ハブ、AIタスクと AIチームの実行基盤、ローカル推論、frontend 2 種。7 つのサービスが 1 つの SQLite を共有します。",
+      "title": "練習の準備",
+      "accent": "#89deff",
+      "accent_soft": "#89deff26",
+      "layout": "hero",
+      "kicker": "練習の準備",
+      "headline": "照合用のメモを用意する",
+      "lead": "宛先　青空商店",
       "image": "images/scene_001.png",
-      "source_summary": "AiDiy の 7 サービス構成: backend_server (core_main 8091 / apps_main 8098)、backend_tools (8095)、frontend_web (8090)、frontend_avatar (8092)。FastAPI + SQLAlchemy + SQLite + Vue 3 + Vite + TypeScript の技術スタック。",
+      "source_summary": "宛先　青空商店。品目　ノートとお茶。控える値　売上伝票ID",
       "factual_bullets": [
-        "core_main.py (8091): 認証・C系・A系・AI コア WebSocket",
-        "apps_main.py (8098): M系マスタ・T系トランザクション・V系・S系スケジューラ",
-        "tools_main.py (8095): 19 MCP サーバーを 3 トランスポートで提供",
-        "frontend_web (8090): Vue 3 + Vite、Vite proxy で /core → 8091, /apps → 8098",
-        "frontend_avatar (8092): Electron/Web デュアルモード、Three.js + VRM",
-        "taskteam_main.py (8093): AIタスクの明細実行と AIチームの依頼・経験を担当",
-        "backend_local (8096): OpenAI 互換の Gemma ローカル推論サーバー"
+        "宛先　青空商店",
+        "品目　ノートとお茶",
+        "控える値　売上伝票ID"
       ],
       "forbidden_elements": [
-        "ポート番号が変更不可であるかのような断言",
-        "SQLite の性能限界についての誇張"
+        "実在の取引・導入事例との混同",
+        "評価値をすべての作業で保証する表現"
       ],
-      "image_prompt": "A clean architectural diagram of AiDiy's five services: four rectangular service blocks (backend_server with two sub-blocks at ports 8091/8098, backend_tools at 8095, frontend_web at 8090, frontend_avatar at 8092) connected by arrows showing API proxy and WebSocket flows. Blue tech color scheme, port numbers prominently labeled, dark background.",
+      "image_prompt": "日本語の解説図。照合用のメモを用意する。宛先　青空商店。品目　ノートとお茶。控える値　売上伝票ID。",
       "dialogue": [
         {
           "speaker": "female",
           "expression": "neutral",
-          "telop_text": "backend_server は FastAPI + SQLAlchemy + SQLite で動くバックエンドです。",
-          "naration_text": "AiDiy のバックエンドは backend_server として FastAPI と SQLAlchemy と SQLite を組み合わせて構築されています。2 本の uvicorn プロセスに分かれており、認証・利用者・AI コアを担う core_main.py がポート 8091 で動き、マスタ・トランザクション・スケジューラを担う apps_main.py がポート 8098 で動きます。両サーバーは同じ SQLite データベースファイルを共有しているため、データの一貫性を保ちながら役割ごとに分離できています。",
-          "audio": "audio/dlg_001_01_female.mp3",
-          "duration_sec": 32.688
+          "telop_text": "架空の取引先「青空商店」で練習",
+          "naration_text": "画面を開く前に、手元に一枚、照合用のメモを用意しましょう。練習には、架空の取引先、青空商店を使います。",
+          "duration_sec": 10.824,
+          "audio": "audio/dlg_001_01_female.mp3"
         },
         {
           "speaker": "male",
           "expression": "neutral",
-          "telop_text": "frontend_web は Vue 3 + Vite + TypeScript で作られた Web UI です。",
-          "naration_text": "フロントエンドは frontend_web として Vue 3 と Vite と TypeScript で構成されています。ポート 8090 で動き、Vite の開発用プロキシが /core/* のリクエストをポート 8091 に、/apps/* のリクエストをポート 8098 に転送します。Vue Router と Pinia によるルーティングと状態管理、qTubler という独自テーブルコンポーネントを使ったリッチな業務 UI が特徴です。WebSocket 通信も内蔵しており、AI コアとのリアルタイム対話ができます。",
-          "audio": "audio/dlg_001_02_male.mp3",
-          "duration_sec": 27.696
+          "telop_text": "合計以外に控えるものは？",
+          "naration_text": "メモには、何を書いておいたらいいでしょう。最後の合計だけなら、ピーディーエフにも載りますよね。",
+          "duration_sec": 7.272,
+          "audio": "audio/dlg_001_02_male.mp3"
         },
         {
           "speaker": "female",
           "expression": "neutral",
-          "telop_text": "AIタスクとチームを動かす backend_taskteam が 8093、ローカル推論の backend_local が 8096 です。",
-          "naration_text": "バックエンドは backend_server の 2 本だけではありません。ポート 8093 の backend_taskteam は、AIタスクの明細実行と、AIチームの依頼・経験の管理をまとめて担当します。ポート 8096 の backend_local は、OpenAI 互換のインターフェースを持つ Gemma のローカル推論サーバーです。さらにポート 8095 の backend_tools が MCP ハブとして動きます。フロントエンドは 8090 の frontend_web と 8092 の frontend_avatar。合わせて 7 つのサービスが、_data/AiDiy/database.db という 1 つの SQLite を共有しています。業務データと AI の実行履歴が同じ場所にあるので、AIタスクの進捗を業務画面から追うこともできます。",
-          "audio": "audio/dlg_001_03_female.mp3",
-          "duration_sec": 47.544
+          "telop_text": "売上日・取引先・数量・単価を記録",
+          "naration_text": "売上日、取引先、商品ごとの数量と単価です。あとで伝票番号も書き込めるように、一か所、空けておいてください。",
+          "duration_sec": 10.392,
+          "audio": "audio/dlg_001_03_female.mp3"
         },
         {
           "speaker": "male",
           "expression": "neutral",
-          "telop_text": "backend_tools は 19 の MCP サーバーをポート 8095 に集約した TOOL HUB です。",
-          "naration_text": "backend_tools はポート 8095 で動く AiDiy TOOL HUB です。ブラウザ操作、スクリーンショット、SQLite や PostgreSQL への接続、ログ確認、コードチェック、バックアップ、画像・動画・音声の AI 生成、OBS 録画制御、FFmpeg 動画処理、コードエージェント実行という 19 の MCP サーバーが集約されています。SSE、Streamable HTTP、stdio の 3 つのトランスポートに加えて、HTTP POST で直接呼び出せるため、Python スクリプトや AI エージェントからシンプルに利用できます。",
-          "audio": "audio/dlg_001_04_male.mp3",
-          "duration_sec": 31.416
+          "telop_text": "別の伝票と取り違えないよう番号でも確認",
+          "naration_text": "なるほど。合計が合っていても、別の日の伝票を見ていたら意味がありませんね。番号まで照合する準備をしておきます。",
+          "duration_sec": 9.288,
+          "audio": "audio/dlg_001_04_male.mp3"
         }
       ],
-      "duration_sec": 139.344
+      "id": "scene_001",
+      "duration_sec": 37.776,
+      "start_sec": 34.248
     },
     {
       "id": "scene_002",
-      "title": "日本語ファースト設計 — コードのすべてを日本語で統一",
-      "accent": "#e84855",
-      "accent_soft": "rgba(232, 72, 85, 0.18)",
-      "kicker": "JAPANESE FIRST",
-      "headline": "テーブル名・API パス・変数名\nすべてを日本語で統一",
-      "lead": "AiDiy の最大の特徴。業務ドメインとコードが直接対応するため、仕様とコードのズレが起きにくくなります。",
+      "title": "商品の準備",
+      "accent": "#69e4bf",
+      "accent_soft": "#69e4bf28",
+      "kicker": "商品の準備",
+      "headline": "M商品で単価と区分を確認",
+      "lead": "M商品でノートとお茶を検索",
       "image": "images/scene_002.png",
-      "source_summary": "AiDiy の日本語ファースト設計: DB テーブル名・カラム名・FastAPI パス・JSON キー・Vueファイル名・Router パス・Python変数名をすべて日本語で統一。request/query/items などシステム語と英字ライブラリ名のみ英字可。",
+      "source_summary": "M商品でノートとお茶を検索。ノートは500円、お茶は200円。商品の税率区分と売上日の設定を確認。同名の商品は商品IDで区別",
       "factual_bullets": [
-        "テーブル名: C権限, T配車, M商品",
-        "API パス: /core/利用者/一覧, /apps/配車/検索",
-        "JSON キー: {利用者名: admin, 配車日付: ...}",
-        "Vue ファイル名: C利用者一覧.vue, T配車登録.vue",
-        "Python 変数名: 利用者名, 配車日付, 商品名"
+        "M商品でノートとお茶を検索",
+        "ノートは500円、お茶は200円",
+        "商品の税率区分と売上日の設定を確認",
+        "同名の商品は商品IDで区別"
       ],
       "forbidden_elements": [
-        "日本語識別子がパフォーマンス上問題になるという誇張",
-        "すべての言語・フレームワークで日本語識別子を推奨するかのような断言"
+        "架空の例を実取引と混同",
+        "未保存の変更を発行対象と説明"
       ],
-      "image_prompt": "A split code editor view showing Japanese identifiers: left side shows FastAPI route definitions with Japanese paths like /apps/配車/検索, right side shows SQLAlchemy model with Japanese column names like 利用者ID and 配車日付. Red accent highlighting Japanese text, clean dark code editor theme.",
+      "image_prompt": "売上伝票の解説図。M商品で単価と区分を確認。M商品でノートとお茶を検索。ノートは500円、お茶は200円。商品の税率区分と売上日の設定を確認。同名の商品は商品IDで区別。説明用の架空データ。",
       "dialogue": [
         {
           "speaker": "female",
           "expression": "neutral",
-          "telop_text": "テーブル名・カラム名・API パス・JSON キー、すべてを日本語で統一するのが AiDiy の特徴です。",
-          "naration_text": "AiDiy の最大の特徴のひとつが、コードのあらゆる場所で日本語識別子を使う「日本語ファースト設計」です。データベースのテーブル名やカラム名、FastAPI の API パス、レスポンスの JSON キー、Vue のファイル名、Router のパス、Python の変数名まで、すべて日本語で統一しています。英語への翻訳を介さずに、業務ドメインとコードが直接対応するため、仕様書とコードのズレが起きにくくなります。",
+          "telop_text": "M商品でノートとお茶を検索",
+          "naration_text": "最初に、マスタのメニューから、エム商品を開きます。ノートとお茶の二つを、商品一覧から探してください。",
           "audio": "audio/dlg_002_01_female.mp3",
-          "duration_sec": 28.056
+          "duration_sec": 9.144
         },
         {
           "speaker": "male",
           "expression": "neutral",
-          "telop_text": "テーブル名は C権限・T配車、API パスは /apps/配車/検索 といった形です。",
-          "naration_text": "具体的には、テーブル名は C権限、C利用者、M商品、T配車といった形で、接頭辞と日本語の組み合わせで命名します。API パスも /core/利用者/一覧 や /apps/配車/検索 のように日本語を直接使います。JSON レスポンスのキーも { 利用者名: admin } のように日本語で返します。ファイル名は C利用者一覧.vue、Vue Router のパスは /C管理/C利用者/一覧 という形です。Python 変数名も 利用者名 や 配車日付 のように日本語です。",
+          "telop_text": "ノートは500円、お茶は200円",
+          "naration_text": "ノートは一冊五百円、お茶は一本二百円。売上単価のほかに、何を見ておけばいいですか。",
           "audio": "audio/dlg_002_02_male.mp3",
-          "duration_sec": 32.376
+          "duration_sec": 7.608
         },
         {
           "speaker": "female",
           "expression": "neutral",
-          "telop_text": "request・query・items などのシステム語と英字ライブラリ名のみ英字を使います。",
-          "naration_text": "ただし、すべてを日本語にするわけではありません。request、query、items、total、limit といったシステム汎用語は英字のままにして、FastAPI や SQLAlchemy など英字ライブラリの命名規則とぶつからないようにしています。また英字ライブラリのクラス名や関数名もそのまま使います。日本語と英字の混在ルールを最初に決めておくことで、コード全体の一貫性が保たれています。",
+          "telop_text": "商品の税率区分と売上日の設定を確認",
+          "naration_text": "税率区分です。どの税率を使うかは、商品の区分と、売上の日付に対する税率設定が手掛かりになります。",
           "audio": "audio/dlg_002_03_female.mp3",
-          "duration_sec": 27.792
+          "duration_sec": 9.432
         },
         {
           "speaker": "male",
           "expression": "neutral",
-          "telop_text": "UTF-8 固定で Python も JavaScript も日本語識別子が使えます。",
-          "naration_text": "AiDiy では文字コードを UTF-8 で固定しており、Python の変数名やクラス名に日本語を使うこともできます。FastAPI のルーターやモデル、SQLAlchemy のカラム定義、Vue のコンポーネント名まで、一貫して日本語識別子を使えます。現代のプログラミング言語とエディタは Unicode に対応しているので、日本語変数名を使っても開発上の支障はほとんどありません。日本語圏の開発者がコードを読んだとき、その意味が瞬時にわかる読みやすさが生まれます。",
+          "telop_text": "同名の商品は商品IDで区別",
+          "naration_text": "商品名が似ていても、設定は違うかもしれませんね。商品アイディーも控えておきます。",
           "audio": "audio/dlg_002_04_male.mp3",
-          "duration_sec": 28.032
+          "duration_sec": 6.84
         }
       ],
-      "duration_sec": 116.256
+      "duration_sec": 33.024,
+      "start_sec": 72.024
     },
     {
-      "id": "scene_003",
-      "title": "業務サンプル — C/M/T/V/S 系の実践的な業務管理",
-      "accent": "#34a853",
-      "accent_soft": "rgba(52, 168, 83, 0.18)",
-      "kicker": "BUSINESS SAMPLES",
-      "headline": "配車管理・生産管理・在庫管理\nC/M/T/V/S 系の業務サンプル",
-      "lead": "実際の業務に近い構成でマスタ・トランザクション・集計・スケジューラが揃っています。",
+      "title": "単価の境目",
+      "accent": "#89deff",
+      "accent_soft": "#89deff26",
+      "layout": "hero",
+      "kicker": "単価の境目",
+      "headline": "数量を変えると単価も変わる？",
+      "lead": "通常単価　200円",
       "image": "images/scene_003.png",
-      "source_summary": "AiDiy 業務サンプル構成: C系(C権限/C利用者/C採番)、M系(M車両/M商品/M取引先/M商品構成等)、T系(T配車/T生産/T商品入庫/出庫/棚卸)、V系(V商品推移表 生SQL)、S系(S配車/S生産 週表示/日表示)。明細型パターン(明細SEQ=0がヘッダー)。",
+      "source_summary": "通常単価　200円。入数の例　6本。入数単価　180円",
       "factual_bullets": [
-        "C系: C権限・C利用者(JWT認証)・C採番(カスタムID生成)",
-        "M系: M車両・M配車区分・M商品・M取引先・M商品構成・M生産区分・M生産工程",
-        "T系: T配車・T生産・T商品入庫・T商品出庫・T商品棚卸",
-        "V系: V商品推移表 (生SQL JOIN/集計、DB VIEW は使わない)",
-        "S系: S配車_週表示/日表示・S生産_週表示/日表示"
+        "通常単価　200円",
+        "入数の例　6本",
+        "入数単価　180円"
       ],
       "forbidden_elements": [
-        "AiDiy が特定業種の本番システムとして使えると断言すること",
-        "業務サンプルの数や規模を誇張すること"
+        "実在の取引・導入事例との混同",
+        "評価値をすべての作業で保証する表現"
       ],
-      "image_prompt": "A business dashboard with five colored sections: C-system (gray, users and permissions), M-system (green, master data cards with 商品/取引先/車両), T-system (blue, transaction records with dates), V-system (teal, aggregate chart showing inventory trend), S-system (orange, weekly/daily calendar scheduler grid). Clean flat business UI style on light background.",
+      "image_prompt": "日本語の解説図。数量を変えると単価も変わる？。通常単価　200円。入数の例　6本。入数単価　180円。",
       "dialogue": [
         {
+          "speaker": "male",
+          "expression": "neutral",
+          "telop_text": "数量の入力で単価が変わる場合があります",
+          "naration_text": "このあと、お茶を三本売る予定ですが、ここで六本に増やしたら、同じ商品でも、単価が変わることがあるんですか。",
+          "duration_sec": 8.52,
+          "audio": "audio/dlg_003_01_male.mp3"
+        },
+        {
           "speaker": "female",
           "expression": "neutral",
-          "telop_text": "業務サンプルは C・M・T・V・S の 5 つの系統に分類されています。",
-          "naration_text": "AiDiy には実用的な業務管理のサンプルが組み込まれています。テーブルと機能は C系、M系、T系、V系、S系という 5 つの接頭辞で分類されます。C系はシステムのコア機能、M系はマスタデータ、T系はトランザクション、V系は集計・ビュー用エンドポイント、S系はスケジューラ表示という役割を担っています。この分類により、どのコードがどの役割を持つかが一目でわかる構造になっています。",
-          "audio": "audio/dlg_003_01_female.mp3",
-          "duration_sec": 29.256
+          "telop_text": "例は通常200円、入数6本、入数単価180円",
+          "naration_text": "あります。仮に、通常は一本二百円、入数が六本、入数単価が百八十円の商品を考えましょう。",
+          "duration_sec": 9.408,
+          "audio": "audio/dlg_003_02_female.mp3"
         },
         {
           "speaker": "male",
           "expression": "neutral",
-          "telop_text": "C系は権限・利用者・採番の 3 テーブルでシステムの基盤を担います。",
-          "naration_text": "C系にはシステムの基盤となる 3 つのテーブルがあります。C権限は権限マスタ、C利用者は JWT 認証付きの利用者マスタ、C採番はカスタム ID 生成を管理します。C利用者はログイン認証とトークン発行を担い、すべての API リクエストはここで認証を受けます。C採番は AUTOINCREMENT に依存せず、業務に合わせたプレフィックス付き ID を採番できるので、入庫伝票番号や配車 ID など業務的な意味を持つ ID を発行できます。",
-          "audio": "audio/dlg_003_02_male.mp3",
-          "duration_sec": 28.704
+          "telop_text": "6本目だけ割り引かれる？",
+          "naration_text": "五本なら千円。六本にすると、一番最後の一本だけ、百八十円になるんですか。",
+          "duration_sec": 7.248,
+          "audio": "audio/dlg_003_03_male.mp3"
         },
         {
           "speaker": "female",
           "expression": "neutral",
-          "telop_text": "M系は商品・取引先・車両などのマスタ、T系は配車・生産・在庫のトランザクションです。",
-          "naration_text": "M系マスタには、車両、配車区分、商品、取引先、商品構成、生産区分、生産工程があります。特に M商品構成は、明細SEQ が 0 の行をヘッダー、SEQ が 1 以降の行を材料明細として 1 テーブルで管理する明細型パターンを使っています。T系トランザクションには配車、入庫、出庫、棚卸、生産、生産払出があり、実際の業務フローに近いデータ構造を持っています。",
-          "audio": "audio/dlg_003_03_female.mp3",
-          "duration_sec": 29.904
-        },
-        {
-          "speaker": "male",
-          "expression": "neutral",
-          "telop_text": "V系は生 SQL で集計、S系はスケジューラの週表示・日表示を提供します。",
-          "naration_text": "V系は DB VIEW を作らず、Router 内に生の SQL を書いて JOIN や集計を行うエンドポイントです。例えば V商品推移表は、期間を指定して入庫・出庫・棚卸の推移を集計して返します。S系はスケジューラの表示を担い、配車の週表示・日表示、生産の週表示・日表示という、カレンダー型のビジュアル表示に特化したエンドポイントを提供します。この設計によって、複雑な集計表示も柔軟に対応できます。",
-          "audio": "audio/dlg_003_04_male.mp3",
-          "duration_sec": 27.624
-        },
-        {
-          "speaker": "female",
-          "expression": "neutral",
-          "telop_text": "業務サンプルは配車管理・生産管理・資材在庫管理の 3 つを軸に構成されています。",
-          "naration_text": "AiDiy のメイン業務サンプルは 3 つあります。配車管理は M配車区分・M車両・T配車・V配車・S配車の週表示/日表示で構成されます。生産管理は M生産区分・M生産工程・M商品・M商品構成・T生産・V生産・S生産の週表示/日表示で構成されます。資材在庫管理は M商品を中心に T商品入庫・T商品出庫・T商品棚卸と V商品推移表で、在庫の動きと残高を可視化します。どれも実際の業務に近いデータ構造を持つ実践的なサンプルです。",
-          "audio": "audio/dlg_003_05_female.mp3",
-          "duration_sec": 38.448
+          "telop_text": "6本全体で1,080円。今回は3本で確認",
+          "naration_text": "この画面では、行の単価が切り替わります。六本すべてに百八十円を掛けて、千八十円です。今回の練習では、三本を入力したときに、単価が二百円であることを確かめます。",
+          "duration_sec": 15.144,
+          "audio": "audio/dlg_003_04_female.mp3"
         }
       ],
-      "duration_sec": 153.936
+      "id": "scene_003",
+      "duration_sec": 40.32,
+      "start_sec": 105.048
     },
     {
       "id": "scene_004",
-      "title": "AI コア — マルチ AI 対話と Code AI 6 パネル",
-      "accent": "#8a4fff",
-      "accent_soft": "rgba(138, 79, 255, 0.18)",
-      "kicker": "AI CORE",
-      "headline": "テキスト・音声・画像・コード\nマルチ AI 対話を 1 画面で",
-      "lead": "WebSocket ストリーミングでリアルタイムに複数の AI を使い分けられる多パネル UI です。",
+      "title": "税率の確認",
+      "accent": "#b7b2ff",
+      "accent_soft": "#b7b2ff28",
+      "kicker": "税率の確認",
+      "headline": "区分と設定はどう違う？",
+      "lead": "区分ごとに適用日と税率を設定",
       "image": "images/scene_004.png",
-      "source_summary": "AiDiy AI コア: CHAT_AI_NAME(テキスト対話)・LIVE_AI_NAME(音声リアルタイム)・CODE_AI1〜6(コードエージェント 6パネル)。WebSocket ストリーミング。Code AI 8 種: claude_sdk/claude_cli/copilot_cli/codex_cli/antigravity_cli/grok_cli/opencode_cli/aidiy_hermes。A会話履歴に保存。",
+      "source_summary": "区分ごとに適用日と税率を設定。例では標準10％、軽減8％。率が違えば区分と日付を見直す",
       "factual_bullets": [
-        "CHAT_AI_NAME: Claude/GPT/Gemini などのテキストチャット、WebSocket ストリーミング",
-        "LIVE_AI_NAME: 音声リアルタイム対話、マイク入力→AI→音声出力",
-        "CODE_AI1〜6: 6 パネルに claude_sdk/claude_cli/copilot_cli/codex_cli/antigravity_cli/grok_cli/opencode_cli/aidiy_hermes の 8 種から設定可能",
-        "aidiy_hermes: 独自 Python エンジン、TUI、プロバイダ切り替え、subprocess 統合",
-        "会話履歴は A会話履歴テーブルに保存"
+        "区分ごとに適用日と税率を設定",
+        "例では標準10％、軽減8％",
+        "率が違えば区分と日付を見直す"
       ],
       "forbidden_elements": [
-        "特定 AI モデルの性能を断言すること",
-        "Code AI が常に正確なコードを生成すると断言すること"
+        "架空の例を実取引と混同",
+        "未保存の変更を発行対象と説明"
       ],
-      "image_prompt": "A multi-panel AI interface showing: left panel with text chat bubbles between human and AI, center panel with a microphone and audio waveform for voice interaction, right side showing 6 numbered code agent panels (code1-code6) each with different AI logos (Claude, Copilot, Codex). Purple accent color scheme, dark background, modern tech UI.",
+      "image_prompt": "売上伝票の解説図。区分と設定はどう違う？。区分ごとに適用日と税率を設定。例では標準10％、軽減8％。率が違えば区分と日付を見直す。説明用の架空データ。",
       "dialogue": [
         {
-          "speaker": "female",
-          "expression": "neutral",
-          "telop_text": "AI コアはマルチ AI 対話・音声・画像・コードエージェントを 1 つの画面で提供します。",
-          "naration_text": "AI コアは、複数の AI 機能を多パネル UI で統合した AiDiy の AI ハブです。テキストチャット、音声によるリアルタイム対話、画像生成、コードエージェントの 4 種類の AI 機能を、WebSocket によるストリーミング通信でリアルタイムに利用できます。Claude、GPT、Gemini などのマルチベンダー AI に対応しており、設定ファイルで使う AI を切り替えられます。ブラウザだけで AI の可能性をまとめて試せる入口です。",
-          "audio": "audio/dlg_004_01_female.mp3",
-          "duration_sec": 29.256
-        },
-        {
           "speaker": "male",
           "expression": "neutral",
-          "telop_text": "テキストチャットと音声リアルタイム対話は WebSocket ストリーミングで動きます。",
-          "naration_text": "AI コアのテキストチャットは CHAT_AI_NAME で指定した AI と対話します。LIVE_AI_NAME で指定した AI は音声のリアルタイム対話に使われます。どちらも WebSocket でバックエンドと常時接続し、応答をストリーミングで受け取るため、タイムラグを感じにくいスムーズな対話ができます。会話履歴は A会話履歴テーブルに保存されるので、セッションをまたいで会話の流れを振り返ることもできます。",
-          "audio": "audio/dlg_004_02_male.mp3",
-          "duration_sec": 23.976
+          "telop_text": "M税率区分とM税率設定の違いは？",
+          "naration_text": "エム税率区分と、エム税率設定。名前が似ていますが、どちらに何が入っているんですか。",
+          "audio": "audio/dlg_004_01_male.mp3",
+          "duration_sec": 7.416
         },
         {
           "speaker": "female",
           "expression": "neutral",
-          "telop_text": "Code AI パネルは 6 つあり、複数の AI コード CLI を同時に走らせることができます。",
-          "naration_text": "AI コアには code1 から code6 まで 6 枚のコードエージェントパネルがあります。各パネルに claude_sdk、claude_cli、copilot_cli、codex_cli、antigravity_cli、grok_cli、opencode_cli、aidiy_hermes の 8 種類から AI コード CLI を割り当てて、同時並行で動かすことができます。aidiy_hermes は AiDiy 独自の Python エンジンで、TUI インターフェース、プロバイダ切り替え、subprocess 統合を提供します。複数の AI を並べてコーディングの品質を比較したり、大きなタスクを分割して担当させたりできます。",
-          "audio": "audio/dlg_004_03_female.mp3",
-          "duration_sec": 36.504
+          "telop_text": "区分ごとに適用日と税率を設定",
+          "naration_text": "区分は、商品を税の扱いごとに分けるためのものです。税率設定では、その区分に、いつから何パーセントを使うかを決めます。",
+          "audio": "audio/dlg_004_02_female.mp3",
+          "duration_sec": 10.32
         },
         {
           "speaker": "male",
           "expression": "neutral",
-          "telop_text": "画像生成パネルでは OpenAI・Gemini などのマルチベンダー AI で画像を生成できます。",
-          "naration_text": "AI コアには画像生成パネルも組み込まれています。OpenAI の gpt-image-2.6 や DALL-E 3、Google Gemini など、複数の画像生成 AI をプロバイダとして選択して利用できます。テキストプロンプトを入力するだけで対応する AI が画像を生成して表示してくれます。また AiDiy TOOL HUB の aidiy_image_generation MCP とも連携できるため、自動化パイプラインへの組み込みも可能です。",
-          "audio": "audio/dlg_004_04_male.mp3",
-          "duration_sec": 23.976
+          "telop_text": "例では標準10％、軽減8％",
+          "naration_text": "この例では、ノートが標準、お茶が軽減という区分で、売上日に当てはまる設定が、十パーセントと八パーセントですね。",
+          "audio": "audio/dlg_004_03_male.mp3",
+          "duration_sec": 9.024
+        },
+        {
+          "speaker": "female",
+          "expression": "neutral",
+          "telop_text": "率が違えば区分と日付を見直す",
+          "naration_text": "そのとおりです。想定していた率と違う場合は、商品の区分と、設定が適用される日付の両方に戻りましょう。",
+          "audio": "audio/dlg_004_04_female.mp3",
+          "duration_sec": 9.336
         }
       ],
-      "duration_sec": 113.712
+      "duration_sec": 36.096,
+      "start_sec": 145.368
     },
     {
-      "id": "scene_005",
-      "title": "frontend_avatar — Electron と VRM アバター",
-      "accent": "#f7931e",
-      "accent_soft": "rgba(247, 147, 30, 0.18)",
-      "kicker": "AVATAR UI",
-      "headline": "Electron/Web デュアルモード\nThree.js + VRM の 3D アバター",
-      "lead": "デスクトップアプリと Web ブラウザを同じコードで実現。AI 音声に連動して VRM アバターが口パクします。",
+      "title": "適用日を読む",
+      "accent": "#89deff",
+      "accent_soft": "#89deff26",
+      "layout": "hero",
+      "kicker": "適用日を読む",
+      "headline": "売上日を基準に設定を選ぶ",
+      "lead": "仮の売上日　10月15日",
       "image": "images/scene_005.png",
-      "source_summary": "frontend_avatar の Electron/Web デュアルモード実装。window.desktopApi で判定。Three.js + @pixiv/three-vrm で VRM 描画、@pixiv/three-vrm-animation で VRMA モーション。AnalyserNode で口パク。BroadcastChannel avatar-desktop-sync で複数ウィンドウ同期。",
+      "source_summary": "仮の売上日　10月15日。有効な設定　10月1日から。将来の設定　11月1日から",
       "factual_bullets": [
-        "window.desktopApi あり→Electron モード、なし→Web モード",
-        "Three.js + @pixiv/three-vrm で VRM モデルを描画",
-        "@pixiv/three-vrm-animation で VRMA 形式のモーションを再生",
-        "AnalyserNode で音量解析→aa 表情で口パクを実現",
-        "BroadcastChannel (avatar-desktop-sync) で複数ウィンドウ間の状態を同期"
+        "仮の売上日　10月15日",
+        "有効な設定　10月1日から",
+        "将来の設定　11月1日から"
       ],
       "forbidden_elements": [
-        "すべての VRM モデルが完全対応すると断言すること",
-        "Electron と Web で完全に同一の動作になると断言すること"
+        "実在の取引・導入事例との混同",
+        "評価値をすべての作業で保証する表現"
       ],
-      "image_prompt": "A 3D avatar interface showing two VRM character models: a female avatar on the right side and a male avatar on the left side, both facing slightly inward. Background is dark with subtle transparency effect. Three.js rendering with soft lighting, modern Electron/Web app frame around them. Orange accent, anime-style VRM models.",
+      "image_prompt": "日本語の解説図。売上日を基準に設定を選ぶ。仮の売上日　10月15日。有効な設定　10月1日から。将来の設定　11月1日から。",
       "dialogue": [
         {
           "speaker": "female",
           "expression": "neutral",
-          "telop_text": "frontend_avatar は Electron デスクトップアプリと Web ブラウザ両対応の AI アバター UI です。",
-          "naration_text": "frontend_avatar は、Electron デスクトップアプリと通常のブラウザの両方で動く AI アバター UI です。ポート 8092 にアクセスし、window.desktopApi が存在する場合は Electron モード、存在しない場合は Web ブラウザモードとして動作します。Electron モードでは複数のウィンドウを使ったリッチなデスクトップ体験が、Web モードでは左アバターと右タブ UI を組み合わせた画面が使えます。",
-          "audio": "audio/dlg_005_01_female.mp3",
-          "duration_sec": 26.832
+          "telop_text": "同じ区分に10月と11月の設定がある例",
+          "naration_text": "適用日の読み方を、架空の日付で見てみましょう。同じ区分に、十月一日と十一月一日から始まる、有効な設定があるとします。",
+          "duration_sec": 11.232,
+          "audio": "audio/dlg_005_01_female.mp3"
         },
         {
           "speaker": "male",
           "expression": "neutral",
-          "telop_text": "Three.js と @pixiv/three-vrm で VRM アバターを表示し、AI 音声に合わせて口パクします。",
-          "naration_text": "3D アバターは Three.js と @pixiv/three-vrm を使って描画されています。VRM 形式のキャラクターモデルを読み込み、@pixiv/three-vrm-animation で VRMA 形式のモーションを再生することもできます。AI が音声を話しているとき、AnalyserNode でマイクレベルを解析して aa 表情を適用することで口パクを実現しています。背景が透過できるため、Electron の透明フレームレスウィンドウと重ねてデスクトップ上に常駐させることもできます。",
-          "audio": "audio/dlg_005_02_male.mp3",
-          "duration_sec": 29.184
+          "telop_text": "売上は10月15日、入力は11月2日",
+          "naration_text": "売上が十月十五日なのに、入力するのが十一月二日になりました。どちらの設定を使えばいいんでしょう。",
+          "duration_sec": 8.568,
+          "audio": "audio/dlg_005_02_male.mp3"
         },
         {
           "speaker": "female",
           "expression": "neutral",
-          "telop_text": "AI との音声対話がアバターの動きと連動し、デスクトップに常駐して対話できます。",
-          "naration_text": "frontend_avatar は AI との音声対話を視覚的に体験させてくれます。AI が音声応答を再生しているとき、アバターが口パクをしたり AI の発話レベルに合わせた演出が加わります。BroadcastChannel の avatar-desktop-sync チャンネルで複数のウィンドウ間の状態を同期しているため、Electron の複数ウィンドウ構成でも一貫したアバター体験が得られます。デスクトップに常駐して AI と対話する、新しい体験を提供しています。",
-          "audio": "audio/dlg_005_03_female.mp3",
-          "duration_sec": 30.216
+          "telop_text": "10月15日以前で最新の有効な設定を選択",
+          "naration_text": "基準は売上日です。売上日以前に始まった有効な設定から、一番新しいものを選びます。この例なら、十月一日の設定です。",
+          "duration_sec": 11.496,
+          "audio": "audio/dlg_005_03_female.mp3"
         },
         {
           "speaker": "male",
           "expression": "neutral",
-          "telop_text": "認証は Electron が localStorage、Web が sessionStorage と自動で切り替わります。",
-          "naration_text": "Electron モードと Web モードでは認証のストレージも異なります。Electron では localStorage を使い、Web では sessionStorage を使うため、モードに応じた安全な認証管理が自動で行われます。tsconfig は strict mode が有効になっており、型安全な実装が保証されています。Vite proxy の設定は frontend_web と共通で、/core/* を 8091、/apps/* を 8098 に転送する構成です。デスクトップアプリと Web で同じコードベースが動く、デュアルモード設計が技術的な面白さです。",
-          "audio": "audio/dlg_005_04_male.mp3",
-          "duration_sec": 31.416
+          "telop_text": "入力日ではなく伝票の売上日が基準",
+          "naration_text": "十一月の設定は、その売上日から見ると未来なんですね。入力が月をまたいだときに思い出したいです。",
+          "duration_sec": 8.28,
+          "audio": "audio/dlg_005_04_male.mp3"
         }
       ],
-      "duration_sec": 117.648
+      "id": "scene_005",
+      "duration_sec": 39.576,
+      "start_sec": 181.464
     },
     {
-      "id": "scene_006",
-      "title": "AiDiy TOOL HUB × 19 とビデオ自動生成",
-      "accent": "#b8860b",
-      "accent_soft": "rgba(184, 134, 11, 0.18)",
-      "kicker": "TOOL HUB & AUTOMATION",
-      "headline": "19 MCP サーバーと\nビデオページ Step00 から Step99 までの手順全自動化",
-      "lead": "ブラウザ操作・AI 生成・OBS 録画・コードエージェントを 1 つのポートで統一し、ビデオ制作まで自動化します。",
+      "title": "未設定の対応",
+      "accent": "#89deff",
+      "accent_soft": "#89deff26",
+      "layout": "hero",
+      "kicker": "未設定の対応",
+      "headline": "税率を取得できないとき",
+      "lead": "最初　売上日",
       "image": "images/scene_006.png",
-      "source_summary": "backend_tools = AiDiy TOOL HUB。19 MCP を SSE/Streamable HTTP/stdio の 3 トランスポートでポート 8095 に集約。ビデオページ生成_解説.py と ビデオページ生成_紹介.py が Step00 から Step99 までの手順でシナリオ→画像→音声→HTML を全自動化。この動画も AiDiy の自動生成。",
+      "source_summary": "最初　売上日。次に　区分と有効状態。最後　適用日付",
       "factual_bullets": [
-        "19 MCP サーバーをポート 8095 に集約: ブラウザ・データ・AI生成・自動化の 4 カテゴリ",
-        "SSE / Streamable HTTP / stdio の 3 トランスポートを同一ポートで提供",
-        "HTTP POST で直接呼び出し可能 (MCP クライアント不要)",
-        "ビデオページ生成_解説.py / 紹介.py が Step00 から Step99 までの手順でシナリオ→画像→音声→HTML を全自動化",
-        "この動画も AiDiy TOOL HUB + CodeAgents が自動生成した"
+        "最初　売上日",
+        "次に　区分と有効状態",
+        "最後　適用日付"
       ],
       "forbidden_elements": [
-        "AiDiy TOOL HUB が競合製品より優れると断言すること",
-        "ビデオ自動生成が常に完全な品質で出力されると断言すること"
+        "実在の取引・導入事例との混同",
+        "評価値をすべての作業で保証する表現"
       ],
-      "image_prompt": "A workflow automation diagram: top shows 19 MCP server icons arranged in a circle around port 8095 hub. Bottom shows an 9-step automation pipeline: scenario.js → image generation → audio synthesis → HTML assembly. Gold/amber color accent, dark background, arrows connecting each step, AiDiy logo at center.",
+      "image_prompt": "日本語の解説図。税率を取得できないとき。最初　売上日。次に　区分と有効状態。最後　適用日付。",
       "dialogue": [
         {
+          "speaker": "male",
+          "expression": "neutral",
+          "telop_text": "適用できる設定がなければ0％？",
+          "naration_text": "では、売上日より後に始まる設定しかなかったら、税率は自動的にゼロになるんでしょうか。",
+          "duration_sec": 6.816,
+          "audio": "audio/dlg_006_01_male.mp3"
+        },
+        {
           "speaker": "female",
           "expression": "neutral",
-          "telop_text": "backend_tools は 19 の MCP を SSE・HTTP・stdio の 3 トランスポートで提供します。",
-          "naration_text": "AiDiy TOOL HUB は backend_tools として実装された 19 の MCP サーバーの集合体です。ポート 8095 の tools_main.py を起動するだけで、SSE、Streamable HTTP、stdio の 3 つのトランスポートが同時に有効になります。Claude Desktop など MCP 対応 AI から stdio 経由で呼び出すこともでき、Python から requests.post を使って直接 HTTP でツールを呼び出すこともできます。用途に合わせて接続方式を選べる柔軟な設計です。",
-          "audio": "audio/dlg_006_01_female.mp3",
-          "duration_sec": 33.336
+          "telop_text": "課税区分の設定がない場合は計算エラー",
+          "naration_text": "課税対象の区分で適用できる設定が見つからない場合、計算時にエラーが返ります。表示された日付と、税率区分の番号を控えてください。",
+          "duration_sec": 11.328,
+          "audio": "audio/dlg_006_02_female.mp3"
         },
         {
           "speaker": "male",
           "expression": "neutral",
-          "telop_text": "19 の MCP はブラウザ・データ・AI 生成・自動化の 4 カテゴリに整理されています。",
-          "naration_text": "19 の MCP サーバーは 4 つのカテゴリに分かれています。ブラウザ・画面操作系の aidiy_chrome_devtools と aidiy_desktop_capture。データ管理・開発補助系の aidiy_sqlite_control、aidiy_postgres_control、aidiy_logs、aidiy_code_check、aidiy_backup。AI 生成系の aidiy_image_generation、aidiy_movie_generation、aidiy_speech_to_text、aidiy_text_to_speech。運用自動化系の aidiy_obs_studio_control、aidiy_ffmpeg_control、aidiy_code_agents です。",
-          "audio": "audio/dlg_006_02_male.mp3",
-          "duration_sec": 29.664
+          "telop_text": "入力した日付と商品を確認",
+          "naration_text": "先に、売上日を打ち間違えていないか、別の商品を選んでいないかを見ます。どちらも正しければどうしますか。",
+          "duration_sec": 8.64,
+          "audio": "audio/dlg_006_03_male.mp3"
         },
         {
           "speaker": "female",
           "expression": "neutral",
-          "telop_text": "ツール一覧は GET、ツール実行は POST でシンプルに呼び出せます。",
-          "naration_text": "AiDiy TOOL HUB の使い方はとてもシンプルです。ツールの一覧を見たい場合は GET リクエストを http://localhost:8095/{mcp_name}/list に送るだけです。ツールを実行する場合は POST リクエストに JSON のパラメータを付けて送ります。MCP クライアントがなくても、curl や Python の requests でそのまま呼び出せます。AI エージェントから使う場合も、Python スクリプトに組み込む場合も、同じエンドポイントが使えます。",
-          "audio": "audio/dlg_006_03_female.mp3",
-          "duration_sec": 33.6
-        },
-        {
-          "speaker": "male",
-          "expression": "neutral",
-          "telop_text": "ビデオページ生成スクリプトが Step00 から Step99 までの手順でビデオ制作を全自動化します。",
-          "naration_text": "AiDiy TOOL HUB の活用例として、ビデオページ自動生成があります。ビデオページ生成_解説.py と ビデオページ生成_紹介.py の 2 つのスクリプトが、シナリオ作成から画像生成、音声合成、HTML 組み立てまでを Step00 から Step99 までの手順で自動化します。トピックを設定するだけで AI がシナリオを考え、MCP が画像と音声を生成し、完成した HTML ページが出来上がります。まさに AiDiy 自身がビデオを作るという自己言及的な機能です。",
-          "audio": "audio/dlg_006_04_male.mp3",
-          "duration_sec": 30.456
-        },
-        {
-          "speaker": "female",
-          "expression": "neutral",
-          "telop_text": "この動画も AiDiy TOOL HUB と CodeAgents によって自動生成されました。",
-          "naration_text": "実はこの動画も、AiDiy の TOOL HUB と CodeAgents を使って自動生成されています。aidiy_code_agents がシナリオの台本を作り、aidiy_image_generation が各シーンの背景画像を生成し、aidiy_text_to_speech がナレーション音声を合成しました。HTML や再生プレイヤーも自動で組み立てられています。AiDiy の自動化機能が、AiDiy 自身の解説動画を作るという循環が実現しています。",
-          "audio": "audio/dlg_006_05_female.mp3",
-          "duration_sec": 27.48
+          "telop_text": "正しい取引日を維持して担当者に確認",
+          "naration_text": "管理担当者に、該当する区分の設定と有効状態を確認してもらいましょう。エラーを消すために日付だけ変えると、元の取引と違ってしまいます。",
+          "duration_sec": 11.448,
+          "audio": "audio/dlg_006_04_female.mp3"
         }
       ],
-      "duration_sec": 154.536
+      "id": "scene_006",
+      "duration_sec": 38.232,
+      "start_sec": 221.04
     },
     {
       "id": "scene_007",
-      "title": "AIタスクと AIチーム — 要求を書くだけで AI が動く",
-      "accent": "#7dffb3",
-      "accent_soft": "rgba(125, 255, 179, 0.18)",
-      "kicker": "AI TASK & AI TEAM",
-      "headline": "日本語の要求を明細へ分解して自動実行\n3D 空間では AI 要員がチームで動く",
-      "lead": "backend_taskteam が担う 2 つの機能です。AIタスクは要求を実行明細へ分解し、依存を判断しながら実行します。AIチームは AI 要員が相談し、経験を貯めて次に活かします。",
+      "title": "売上の入力",
+      "accent": "#6ddaff",
+      "accent_soft": "#6ddaff28",
+      "kicker": "売上の入力",
+      "headline": "T商品売上で明細を作る",
+      "lead": "売上日と取引先を入力する例",
       "image": "images/scene_007.png",
-      "source_summary": "backend_taskteam/AGENTS.md の Task 機能・Team 機能、frontend_web/src/components/AIタスク・AIチーム の現行実装に基づく。",
+      "source_summary": "売上日と取引先を入力する例。ノートは500円 × 2冊で1,000円。お茶は200円 × 3本で600円。税抜合計は1,600円",
       "factual_bullets": [
-        "backend_taskteam (8093): AIタスクの /task/* と AIチームの /team/* を提供",
-        "要求を準備開始で登録すると sub_init.py が AI に明細へ分解させ、開始行・処理行・終了行を本登録する",
-        "先行SEQ による DAG で依存を判断し、条件を満たした明細は並行起動する",
-        "実行区分は即時 / 時間指定 / 間隔実行 / 定時実行の 4 種。実行条件にフォルダ変化も選べる",
-        "Aチーム依頼は要員ごとの経験を材料に AI が担当を選び、完了後に経験を生成して次へ再利用する",
-        "開始明細は差分バックアップ、操作検証つき明細は 1 回だけ自動リトライ"
+        "売上日と取引先を入力する例",
+        "ノートは500円 × 2冊で1,000円",
+        "お茶は200円 × 3本で600円",
+        "税抜合計は1,600円"
       ],
       "forbidden_elements": [
-        "実装にない機能の追加",
-        "誇張表現"
+        "架空の例を実取引と混同",
+        "未保存の変更を発行対象と説明"
       ],
-      "image_prompt": "Wide concept illustration split into two halves: the upper half shows an automated task flow with branching nodes and a clock icon for scheduled execution, the lower half shows several gentle glowing AI companions gathered in a park-like 3D space exchanging speech bubbles. Dark background, cyan and green glow, modern technical illustration.",
+      "image_prompt": "売上伝票の解説図。T商品売上で明細を作る。売上日と取引先を入力する例。ノートは500円 × 2冊で1,000円。お茶は200円 × 3本で600円。税抜合計は1,600円。説明用の架空データ。",
       "dialogue": [
         {
           "speaker": "female",
           "expression": "neutral",
-          "telop_text": "AiDiy には、AI に仕事そのものを任せる AIタスクという機能があります。",
-          "naration_text": "ここからは AIタスクと AIチームを見ていきます。どちらもポート 8093 の backend_taskteam が担当しています。まず AIタスクです。やってほしいことを日本語で書いて登録すると、AI がその中身を読んで、実行する手順、つまり明細へ自動的に分解します。分解を担当するのは task_sub の sub_init.py で、開始行、処理行、終了行という形で明細が本登録されます。人が手順書を書く必要はありません。",
+          "telop_text": "売上日と取引先を入力する例",
+          "naration_text": "次は、ティー商品売上です。新しい伝票を作って、売上日と取引先を入力します。ここでは、青空商店への売上としましょう。",
           "audio": "audio/dlg_007_01_female.mp3",
-          "duration_sec": 32.016
+          "duration_sec": 11.952
         },
         {
           "speaker": "male",
           "expression": "neutral",
-          "telop_text": "明細は先行SEQ で依存関係を持つので、順番と並行を自動で判断します。",
-          "naration_text": "分解された明細には先行SEQ という項目があって、どの明細が終わったら始めるかを指定します。カンマ区切りで複数指定できるので、依存関係は一直線ではなく DAG になります。先行する明細がすべて完了した明細は実行可能と判定され、依存を満たしたものは並行して起動します。画面中央のフロー図には、この依存グラフと、最長経路であるクリティカルパスが表示されます。",
+          "telop_text": "ノートは500円 × 2冊で1,000円",
+          "naration_text": "明細の一行目にはノートを二冊。単価が五百円なので、金額は千円です。",
           "audio": "audio/dlg_007_02_male.mp3",
-          "duration_sec": 24.96
+          "duration_sec": 6.6
         },
         {
           "speaker": "female",
           "expression": "neutral",
-          "telop_text": "実行の開始条件は即時、時間指定、間隔実行、定時実行の 4 種類です。",
-          "naration_text": "AIタスクで特徴的なのが実行開始条件です。実行区分は 4 種類あります。すぐ動かす即時、指定した日時に 1 回だけ動く時間指定、分や時の単位で繰り返す間隔実行、そして毎日、毎週、毎月の決まった時刻に動く定時実行です。これに加えて実行条件としてフォルダ変化を選ぶと、監視フォルダの中身が変わったときだけ動かせます。一度登録すれば、人が居なくてもタスクが回り続けます。",
+          "telop_text": "お茶は200円 × 3本で600円",
+          "naration_text": "二行目にはお茶を三本。一本二百円なので、こちらは六百円になります。",
           "audio": "audio/dlg_007_03_female.mp3",
-          "duration_sec": 29.664
+          "duration_sec": 6.456
         },
         {
           "speaker": "male",
           "expression": "neutral",
-          "telop_text": "AIチームでは、召喚した AI 要員が 3D 空間で相談しながら仕事を分担します。",
-          "naration_text": "もうひとつが AIチームです。こちらは persona ディレクトリから AI 要員を召喚してチームを作ります。画面は 3D の空間になっていて、要員がその場に立ち、吹き出しで意見を交わします。チーム目標を登録して自動作業設定をオンにすると、要員が順番に今やるべきことを発言し、有効要員の半数以上の意見が集まったところで、admin 人格がチーム作業として取りまとめます。作業の進め方は PlanDo と SPDCA の 2 パターンから選べます。",
+          "telop_text": "税抜合計は1,600円",
+          "naration_text": "二つを足して、税抜きで千六百円ですね。ここで数量を逆にしていないか、明細ごとに見直しておきます。",
           "audio": "audio/dlg_007_04_male.mp3",
-          "duration_sec": 28.608
-        },
-        {
-          "speaker": "female",
-          "expression": "neutral",
-          "telop_text": "依頼は経験のある要員へ自動で割り振られ、完了後は経験として蓄積されます。",
-          "naration_text": "AIチームに依頼を出すと、AI が担当要員を選びます。このとき材料になるのが、要員ごとに蓄積された Aチーム経験です。経験値、分類、直近の学びを見て、いちばん合いそうな要員へ寄せます。選ばれた依頼はそのまま AIタスクとして投入され、明細に分解されて実行されます。完了すると sub_exp.py が経験を生成し、次の担当選びに再利用されます。使うほどチームが育っていく仕組みです。任せる不安に対しては、開始時の差分バックアップと、操作検証つき明細の 1 回だけの自動リトライが用意されています。",
-          "audio": "audio/dlg_007_05_female.mp3",
-          "duration_sec": 39.936
+          "duration_sec": 8.568
         }
       ],
-      "duration_sec": 155.184
+      "duration_sec": 33.576,
+      "start_sec": 259.272
+    },
+    {
+      "title": "金額の入力",
+      "accent": "#89deff",
+      "accent_soft": "#89deff26",
+      "layout": "hero",
+      "kicker": "金額の入力",
+      "headline": "手で直した金額はどうなる？",
+      "lead": "通常計算　500円 × 2冊",
+      "image": "images/scene_008.png",
+      "source_summary": "通常計算　500円 × 2冊。金額欄　手入力を優先。数量変更　再計算",
+      "factual_bullets": [
+        "通常計算　500円 × 2冊",
+        "金額欄　手入力を優先",
+        "数量変更　再計算"
+      ],
+      "forbidden_elements": [
+        "実在の取引・導入事例との混同",
+        "評価値をすべての作業で保証する表現"
+      ],
+      "image_prompt": "日本語の解説図。手で直した金額はどうなる？。通常計算　500円 × 2冊。金額欄　手入力を優先。数量変更　再計算。",
+      "dialogue": [
+        {
+          "speaker": "female",
+          "expression": "neutral",
+          "telop_text": "明細金額の手入力に注意",
+          "naration_text": "明細の金額と、単価に数量を掛けた結果が違うときは、金額欄を直接入力していないかも確認します。",
+          "duration_sec": 8.424,
+          "audio": "audio/dlg_008_01_female.mp3"
+        },
+        {
+          "speaker": "male",
+          "expression": "neutral",
+          "telop_text": "例として金額欄を950円に変更",
+          "naration_text": "例えば、ノート二冊の金額を、千円から九百五十円に直したら、どちらを使いますか。",
+          "duration_sec": 7.224,
+          "audio": "audio/dlg_008_02_male.mp3"
+        },
+        {
+          "speaker": "female",
+          "expression": "neutral",
+          "telop_text": "数量・単価を変えると手入力が解除される",
+          "naration_text": "有効な金額を手で入れたときは、その値が優先されます。その後、売上数量や単価を変更すると、手入力の金額が解除され、計算し直されます。",
+          "duration_sec": 12.624,
+          "audio": "audio/dlg_008_03_female.mp3"
+        },
+        {
+          "speaker": "male",
+          "expression": "neutral",
+          "telop_text": "ノート2冊、金額1,000円の例に戻る",
+          "naration_text": "変更の順番も大事ですね。ここからは、ノート二冊、単価五百円、金額千円の元の例で続けましょう。",
+          "duration_sec": 8.952,
+          "audio": "audio/dlg_008_04_male.mp3"
+        }
+      ],
+      "id": "scene_008",
+      "duration_sec": 37.224,
+      "start_sec": 292.848
+    },
+    {
+      "title": "取引先の設定",
+      "accent": "#89deff",
+      "accent_soft": "#89deff26",
+      "layout": "hero",
+      "kicker": "取引先の設定",
+      "headline": "同じ商品でも税額が違う理由",
+      "lead": "確認画面　M取引先",
+      "image": "images/scene_009.png",
+      "source_summary": "確認画面　M取引先。設定項目　売上時の非課税。今回の例　通常の課税",
+      "factual_bullets": [
+        "確認画面　M取引先",
+        "設定項目　売上時の非課税",
+        "今回の例　通常の課税"
+      ],
+      "forbidden_elements": [
+        "実在の取引・導入事例との混同",
+        "評価値をすべての作業で保証する表現"
+      ],
+      "image_prompt": "日本語の解説図。同じ商品でも税額が違う理由。確認画面　M取引先。設定項目　売上時の非課税。今回の例　通常の課税。",
+      "dialogue": [
+        {
+          "speaker": "male",
+          "expression": "neutral",
+          "telop_text": "取引先によって税額が変わる？",
+          "naration_text": "商品の区分も日付も合っているのに、別の取引先を選ぶと、税額がゼロになることはありますか。",
+          "duration_sec": 7.272,
+          "audio": "audio/dlg_009_01_male.mp3"
+        },
+        {
+          "speaker": "female",
+          "expression": "neutral",
+          "telop_text": "M取引先の「非課税取引先」で「売上」を確認",
+          "naration_text": "新しく売上を登録する場合、取引先の設定も見ます。非課税取引先の欄で、売上にチェックが入っていれば、すべての行が非課税として集計されます。",
+          "duration_sec": 12.0,
+          "audio": "audio/dlg_009_02_female.mp3"
+        },
+        {
+          "speaker": "male",
+          "expression": "neutral",
+          "telop_text": "売上時と仕入時の設定を区別",
+          "naration_text": "取引先の設定は、売上と仕入れで別なんですね。以前に保存した伝票を見直すときはどうでしょう。",
+          "duration_sec": 7.872,
+          "audio": "audio/dlg_009_03_male.mp3"
+        },
+        {
+          "speaker": "female",
+          "expression": "neutral",
+          "telop_text": "同じ取引先の更新時は保存済みの状態を継承",
+          "naration_text": "同じ取引先のまま既存の売上伝票を更新するときは、保存してある非課税の状態を引き継ぎます。今回は、通常の課税で計算する例です。",
+          "duration_sec": 11.664,
+          "audio": "audio/dlg_009_04_female.mp3"
+        }
+      ],
+      "id": "scene_009",
+      "duration_sec": 38.808,
+      "start_sec": 330.072
+    },
+    {
+      "id": "scene_010",
+      "title": "税額の計算",
+      "accent": "#ffcd7b",
+      "accent_soft": "#ffcd7b28",
+      "kicker": "税額の計算",
+      "headline": "税率ごとに分けて足す",
+      "lead": "ノート分の税額は100円",
+      "image": "images/scene_010.png",
+      "source_summary": "ノート分の税額は100円。お茶の分は48円。税額の合計は148円。税込合計は1,748円",
+      "factual_bullets": [
+        "ノート分の税額は100円",
+        "お茶の分は48円",
+        "税額の合計は148円",
+        "税込合計は1,748円"
+      ],
+      "forbidden_elements": [
+        "架空の例を実取引と混同",
+        "未保存の変更を発行対象と説明"
+      ],
+      "image_prompt": "売上伝票の解説図。税率ごとに分けて足す。ノート分の税額は100円。お茶の分は48円。税額の合計は148円。税込合計は1,748円。説明用の架空データ。",
+      "dialogue": [
+        {
+          "speaker": "female",
+          "expression": "neutral",
+          "telop_text": "ノート分の税額は100円",
+          "naration_text": "ここからは、電卓でも一緒に試せます。まず、ノートの千円に、十パーセントを掛けます。",
+          "audio": "audio/dlg_010_01_female.mp3",
+          "duration_sec": 7.704
+        },
+        {
+          "speaker": "male",
+          "expression": "neutral",
+          "telop_text": "お茶の分は48円",
+          "naration_text": "百円ですね。お茶の六百円には、八パーセントを掛けるので、四十八円です。",
+          "audio": "audio/dlg_010_02_male.mp3",
+          "duration_sec": 6.96
+        },
+        {
+          "speaker": "female",
+          "expression": "neutral",
+          "telop_text": "税額の合計は148円",
+          "naration_text": "二つを足すと、税額の合計は百四十八円。税抜きの千六百円に加えると、いくらですか。",
+          "audio": "audio/dlg_010_03_female.mp3",
+          "duration_sec": 8.208
+        },
+        {
+          "speaker": "male",
+          "expression": "neutral",
+          "telop_text": "税込合計は1,748円",
+          "naration_text": "千七百四十八円です。税率が違うので、金額を分けてから計算するのが大事ですね。",
+          "audio": "audio/dlg_010_04_male.mp3",
+          "duration_sec": 7.584
+        }
+      ],
+      "duration_sec": 30.456,
+      "start_sec": 368.88
+    },
+    {
+      "title": "端数の例",
+      "accent": "#89deff",
+      "accent_soft": "#89deff26",
+      "layout": "hero",
+      "kicker": "端数の例",
+      "headline": "四捨五入はいつ行う？",
+      "lead": "同じ区分　105円が2行",
+      "image": "images/scene_011.png",
+      "source_summary": "同じ区分　105円が2行。区分の合計　210円。10％の税　21円",
+      "factual_bullets": [
+        "同じ区分　105円が2行",
+        "区分の合計　210円",
+        "10％の税　21円"
+      ],
+      "forbidden_elements": [
+        "実在の取引・導入事例との混同",
+        "評価値をすべての作業で保証する表現"
+      ],
+      "image_prompt": "日本語の解説図。四捨五入はいつ行う？。同じ区分　105円が2行。区分の合計　210円。10％の税　21円。",
+      "dialogue": [
+        {
+          "speaker": "female",
+          "expression": "neutral",
+          "telop_text": "説明用の別例。105円が2行、税率10％",
+          "naration_text": "では、端数が出る例も一つだけ。アイディの計算方法を確かめるため、同じ税率区分で、百五円の行が二つ、税率は十パーセントとします。",
+          "duration_sec": 11.904,
+          "audio": "audio/dlg_011_01_female.mp3"
+        },
+        {
+          "speaker": "male",
+          "expression": "neutral",
+          "telop_text": "先に各行で丸めると22円",
+          "naration_text": "一行ずつなら、十円五十銭ずつ。先に四捨五入すると、十一円が二つで、二十二円でしょうか。",
+          "duration_sec": 9.0,
+          "audio": "audio/dlg_011_02_male.mp3"
+        },
+        {
+          "speaker": "female",
+          "expression": "neutral",
+          "telop_text": "AiDiyでは区分でまとめてから丸めて21円",
+          "naration_text": "このアプリは、同じ区分の金額をまとめてから税率を掛け、最後に円単位で四捨五入します。二百十円の十パーセントですから、二十一円です。",
+          "duration_sec": 11.64,
+          "audio": "audio/dlg_011_03_female.mp3"
+        },
+        {
+          "speaker": "male",
+          "expression": "neutral",
+          "telop_text": "1円差なら丸める順番を確認",
+          "naration_text": "たった一円の違いでも、丸める順番が原因になるんですね。ここは手計算と比べるときに注意します。",
+          "duration_sec": 7.776,
+          "audio": "audio/dlg_011_04_male.mp3"
+        }
+      ],
+      "id": "scene_011",
+      "duration_sec": 40.32,
+      "start_sec": 399.336
+    },
+    {
+      "title": "答え合わせ",
+      "accent": "#89deff",
+      "accent_soft": "#89deff26",
+      "layout": "hero",
+      "kicker": "答え合わせ",
+      "headline": "合計が12円多い理由を探る",
+      "lead": "誤った計算　1,600円 × 10%",
+      "image": "images/scene_012.png",
+      "source_summary": "誤った計算　1,600円 × 10%。仮の合計　1,760円。差額　12円",
+      "factual_bullets": [
+        "誤った計算　1,600円 × 10%",
+        "仮の合計　1,760円",
+        "差額　12円"
+      ],
+      "forbidden_elements": [
+        "実在の取引・導入事例との混同",
+        "評価値をすべての作業で保証する表現"
+      ],
+      "image_prompt": "日本語の解説図。合計が12円多い理由を探る。誤った計算　1,600円 × 10%。仮の合計　1,760円。差額　12円。",
+      "dialogue": [
+        {
+          "speaker": "female",
+          "expression": "neutral",
+          "telop_text": "練習問題。結果が1,760円だったら？",
+          "naration_text": "元のノートとお茶に戻りましょう。もし手元のメモが、千七百六十円になっていたら、どこが違うと思いますか。",
+          "duration_sec": 8.904,
+          "audio": "audio/dlg_012_01_female.mp3"
+        },
+        {
+          "speaker": "male",
+          "expression": "neutral",
+          "telop_text": "税抜1,600円すべてに10％を掛けた値",
+          "naration_text": "正解の千七百四十八円より、十二円多いです。税抜き千六百円に、まとめて十パーセントを掛けた金額ですね。",
+          "duration_sec": 9.648,
+          "audio": "audio/dlg_012_02_male.mp3"
+        },
+        {
+          "speaker": "female",
+          "expression": "neutral",
+          "telop_text": "お茶の600円に余分な2％を掛けると？",
+          "naration_text": "お茶の六百円が、八パーセントのところ、十パーセントになったとしたら、差は何円でしょう。",
+          "duration_sec": 7.2,
+          "audio": "audio/dlg_012_03_female.mp3"
+        },
+        {
+          "speaker": "male",
+          "expression": "neutral",
+          "telop_text": "差額12円はお茶600円の2％",
+          "naration_text": "六百円の二パーセントで、ちょうど十二円です。差額を手掛かりに、どの行の区分を見直すか見当がつきました。",
+          "duration_sec": 8.784,
+          "audio": "audio/dlg_012_04_male.mp3"
+        }
+      ],
+      "id": "scene_012",
+      "duration_sec": 34.536,
+      "start_sec": 439.656
+    },
+    {
+      "id": "scene_013",
+      "title": "保存と発行",
+      "accent": "#ffb49b",
+      "accent_soft": "#ffb49b28",
+      "kicker": "保存と発行",
+      "headline": "変更したら、発行の前に保存",
+      "lead": "保存した伝票で「PDF文書発行」を選ぶ",
+      "image": "images/scene_013.png",
+      "source_summary": "保存した伝票で「PDF文書発行」を選ぶ。発行対象は保存済みの伝票です。変更時は保存を済ませてから再度依頼",
+      "factual_bullets": [
+        "保存した伝票で「PDF文書発行」を選ぶ",
+        "発行対象は保存済みの伝票です",
+        "変更時は保存を済ませてから再度依頼"
+      ],
+      "forbidden_elements": [
+        "架空の例を実取引と混同",
+        "未保存の変更を発行対象と説明"
+      ],
+      "image_prompt": "売上伝票の解説図。変更したら、発行の前に保存。保存した伝票で「PDF文書発行」を選ぶ。発行対象は保存済みの伝票です。変更時は保存を済ませてから再度依頼。説明用の架空データ。",
+      "dialogue": [
+        {
+          "speaker": "female",
+          "expression": "neutral",
+          "telop_text": "保存した伝票で「PDF文書発行」を選ぶ",
+          "naration_text": "金額が合ったら、伝票を保存します。保存した伝票を編集画面で開いて、ピーディーエフ文書発行を選びます。",
+          "audio": "audio/dlg_013_01_female.mp3",
+          "duration_sec": 9.336
+        },
+        {
+          "speaker": "male",
+          "expression": "neutral",
+          "telop_text": "保存し忘れた変更はどうなる？",
+          "naration_text": "もし、お茶の数量を直したまま、保存を忘れて発行したらどうなりますか。",
+          "audio": "audio/dlg_013_02_male.mp3",
+          "duration_sec": 5.784
+        },
+        {
+          "speaker": "female",
+          "expression": "neutral",
+          "telop_text": "発行対象は保存済みの伝票です",
+          "naration_text": "発行に使われるのは、保存済みの内容です。画面で直しただけの値は反映されません。確認のメッセージで、伝票の番号もよく見てください。",
+          "audio": "audio/dlg_013_03_female.mp3",
+          "duration_sec": 11.832
+        },
+        {
+          "speaker": "male",
+          "expression": "neutral",
+          "telop_text": "変更時は保存を済ませてから再度依頼",
+          "naration_text": "変更が残っていたら、一度取り消して保存し直してから、発行を依頼するんですね。",
+          "audio": "audio/dlg_013_04_male.mp3",
+          "duration_sec": 6.24
+        }
+      ],
+      "duration_sec": 33.192,
+      "start_sec": 474.192
+    },
+    {
+      "title": "発行の入口",
+      "accent": "#89deff",
+      "accent_soft": "#89deff26",
+      "layout": "hero",
+      "kicker": "発行の入口",
+      "headline": "発行ボタンが見つからない",
+      "lead": "新規入力中　まず保存",
+      "image": "images/scene_014.png",
+      "source_summary": "新規入力中　まず保存。対象　有効な伝票。編集画面　PDF文書発行",
+      "factual_bullets": [
+        "新規入力中　まず保存",
+        "対象　有効な伝票",
+        "編集画面　PDF文書発行"
+      ],
+      "forbidden_elements": [
+        "実在の取引・導入事例との混同",
+        "評価値をすべての作業で保証する表現"
+      ],
+      "image_prompt": "日本語の解説図。発行ボタンが見つからない。新規入力中　まず保存。対象　有効な伝票。編集画面　PDF文書発行。",
+      "dialogue": [
+        {
+          "speaker": "female",
+          "expression": "neutral",
+          "telop_text": "新規入力中は発行ボタンが表示されません",
+          "naration_text": "ボタンの場所も確認しましょう。新しい伝票を入力している途中には、ピーディーエフ文書発行のボタンが出ません。",
+          "duration_sec": 8.784,
+          "audio": "audio/dlg_014_01_female.mp3"
+        },
+        {
+          "speaker": "male",
+          "expression": "neutral",
+          "telop_text": "登録後、一覧から対象の伝票を開く",
+          "naration_text": "それなら、登録を済ませて、番号が付いた伝票を一覧からもう一度開いてみればいいですね。",
+          "duration_sec": 6.888,
+          "audio": "audio/dlg_014_02_male.mp3"
+        },
+        {
+          "speaker": "female",
+          "expression": "neutral",
+          "telop_text": "有効な伝票で番号を確認",
+          "naration_text": "はい。発行ボタンが出るのは、番号の付いた有効な伝票です。すぐ近くに、エフ文書発行へ、という別の項目もあります。",
+          "duration_sec": 10.68,
+          "audio": "audio/dlg_014_03_female.mp3"
+        },
+        {
+          "speaker": "male",
+          "expression": "neutral",
+          "telop_text": "「PDF文書発行」と「F文書発行へ」を区別",
+          "naration_text": "ピーディーエフ文書発行が依頼を出すボタンで、エフ文書発行へ、が処理状況を見るための移動ですね。",
+          "duration_sec": 7.248,
+          "audio": "audio/dlg_014_04_male.mp3"
+        }
+      ],
+      "id": "scene_014",
+      "duration_sec": 33.6,
+      "start_sec": 507.384
+    },
+    {
+      "id": "scene_015",
+      "title": "処理の確認",
+      "accent": "#63e4e2",
+      "accent_soft": "#63e4e228",
+      "kicker": "処理の確認",
+      "headline": "発行依頼の行方を追う",
+      "lead": "F文書発行で処理状況を確認",
+      "image": "images/scene_015.png",
+      "source_summary": "F文書発行で処理状況を確認。同じ利用者・同じ内容なら同じ発行ID",
+      "factual_bullets": [
+        "F文書発行で処理状況を確認",
+        "同じ利用者・同じ内容なら同じ発行ID"
+      ],
+      "forbidden_elements": [
+        "架空の例を実取引と混同",
+        "未保存の変更を発行対象と説明"
+      ],
+      "image_prompt": "売上伝票の解説図。発行依頼の行方を追う。F文書発行で処理状況を確認。同じ利用者・同じ内容なら同じ発行ID。説明用の架空データ。",
+      "dialogue": [
+        {
+          "speaker": "male",
+          "expression": "neutral",
+          "telop_text": "「依頼を登録」は発行完了？",
+          "naration_text": "発行依頼を登録しました、と出ました。もう、ピーディーエフができたということでしょうか。",
+          "audio": "audio/dlg_015_01_male.mp3",
+          "duration_sec": 6.888
+        },
+        {
+          "speaker": "female",
+          "expression": "neutral",
+          "telop_text": "F文書発行で処理状況を確認",
+          "naration_text": "まだ、依頼を受け付けた段階です。エフ文書発行で、対象の伝票がどこまで処理されたかを確認しましょう。",
+          "audio": "audio/dlg_015_02_female.mp3",
+          "duration_sec": 8.736
+        },
+        {
+          "speaker": "male",
+          "expression": "neutral",
+          "telop_text": "同じ内容を再度依頼したら？",
+          "naration_text": "待っている間にボタンを何度も押してしまいそうですが、同じ内容を頼んだら、何枚もできるんですか。",
+          "audio": "audio/dlg_015_03_male.mp3",
+          "duration_sec": 6.912
+        },
+        {
+          "speaker": "female",
+          "expression": "neutral",
+          "telop_text": "同じ利用者・同じ内容なら同じ発行ID",
+          "naration_text": "同じ利用者が同じ内容を再依頼したときは、同じ発行アイディーが返ります。内容を変えて保存した伝票は、別の発行として扱われます。",
+          "audio": "audio/dlg_015_04_female.mp3",
+          "duration_sec": 11.16
+        }
+      ],
+      "duration_sec": 33.696,
+      "start_sec": 540.984
+    },
+    {
+      "title": "発行と印刷",
+      "accent": "#89deff",
+      "accent_soft": "#89deff26",
+      "layout": "hero",
+      "kicker": "発行と印刷",
+      "headline": "PDFができても紙が出ない？",
+      "lead": "F文書発行　PDFを作成",
+      "image": "images/scene_016.png",
+      "source_summary": "F文書発行　PDFを作成。F文書印刷　印刷の依頼。確認項目　送信先と部数",
+      "factual_bullets": [
+        "F文書発行　PDFを作成",
+        "F文書印刷　印刷の依頼",
+        "確認項目　送信先と部数"
+      ],
+      "forbidden_elements": [
+        "実在の取引・導入事例との混同",
+        "評価値をすべての作業で保証する表現"
+      ],
+      "image_prompt": "日本語の解説図。PDFができても紙が出ない？。F文書発行　PDFを作成。F文書印刷　印刷の依頼。確認項目　送信先と部数。",
+      "dialogue": [
+        {
+          "speaker": "male",
+          "expression": "neutral",
+          "telop_text": "発行済みなのに印刷されないのはなぜ？",
+          "naration_text": "発行が完了しても、プリンターから紙が出てきません。処理に失敗したのでしょうか。",
+          "duration_sec": 6.576,
+          "audio": "audio/dlg_016_01_male.mp3"
+        },
+        {
+          "speaker": "female",
+          "expression": "neutral",
+          "telop_text": "PDF発行と印刷は別の処理",
+          "naration_text": "発行は、ピーディーエフを作って保存する処理です。紙に出すには、原本を選び、部数を指定して、別に印刷を依頼します。",
+          "duration_sec": 10.488,
+          "audio": "audio/dlg_016_02_female.mp3"
+        },
+        {
+          "speaker": "male",
+          "expression": "neutral",
+          "telop_text": "印刷するなら送信先の確認も必要",
+          "naration_text": "印刷を依頼するときに、別の場所にあるプリンターを選んでしまわないか、少し心配です。",
+          "duration_sec": 6.744,
+          "audio": "audio/dlg_016_03_male.mp3"
+        },
+        {
+          "speaker": "female",
+          "expression": "neutral",
+          "telop_text": "今回の練習では印刷は行いません",
+          "naration_text": "確認画面には実際の送信先が表示されます。プリンター名と部数を見てから判断してください。今回の練習はピーディーエフの確認までです。",
+          "duration_sec": 11.376,
+          "audio": "audio/dlg_016_04_female.mp3"
+        }
+      ],
+      "id": "scene_016",
+      "duration_sec": 35.184,
+      "start_sec": 574.68
+    },
+    {
+      "id": "scene_017",
+      "title": "原本の照合",
+      "accent": "#a6baff",
+      "accent_soft": "#a6baff28",
+      "kicker": "原本の照合",
+      "headline": "F文書内容からPDFを確認",
+      "lead": "F文書内容で「売上伝票」を検索",
+      "image": "images/scene_017.png",
+      "source_summary": "F文書内容で「売上伝票」を検索。取引先・日付・伝票番号を照合。原本を開き、明細と税額を確認。税抜1,600円 ＋ 税148円 ＝ 1,748円",
+      "factual_bullets": [
+        "F文書内容で「売上伝票」を検索",
+        "取引先・日付・伝票番号を照合",
+        "原本を開き、明細と税額を確認",
+        "税抜1,600円 ＋ 税148円 ＝ 1,748円"
+      ],
+      "forbidden_elements": [
+        "架空の例を実取引と混同",
+        "未保存の変更を発行対象と説明"
+      ],
+      "image_prompt": "売上伝票の解説図。F文書内容からPDFを確認。F文書内容で「売上伝票」を検索。取引先・日付・伝票番号を照合。原本を開き、明細と税額を確認。税抜1,600円 ＋ 税148円 ＝ 1,748円。説明用の架空データ。",
+      "dialogue": [
+        {
+          "speaker": "female",
+          "expression": "neutral",
+          "telop_text": "F文書内容で「売上伝票」を検索",
+          "naration_text": "発行が終わったら、エフ文書内容を開いて、文書分類を売上伝票にします。発行を依頼した本人のアカウントで探してください。",
+          "audio": "audio/dlg_017_01_female.mp3",
+          "duration_sec": 10.272
+        },
+        {
+          "speaker": "male",
+          "expression": "neutral",
+          "telop_text": "取引先・日付・伝票番号を照合",
+          "naration_text": "青空商店と、今回の売上日で絞り込みます。似た金額の伝票があったら、伝票番号でも確かめます。",
+          "audio": "audio/dlg_017_02_male.mp3",
+          "duration_sec": 8.832
+        },
+        {
+          "speaker": "female",
+          "expression": "neutral",
+          "telop_text": "原本を開き、明細と税額を確認",
+          "naration_text": "見つかった原本をダウンロードして開きましょう。ノートが二冊、お茶が三本。明細の金額と、税額の合計はいくらですか。",
+          "audio": "audio/dlg_017_03_female.mp3",
+          "duration_sec": 10.32
+        },
+        {
+          "speaker": "male",
+          "expression": "neutral",
+          "telop_text": "税抜1,600円 ＋ 税148円 ＝ 1,748円",
+          "naration_text": "明細の合計が千六百円、税額が百四十八円、税込みで千七百四十八円。最初に計算した数字と一致しました。",
+          "audio": "audio/dlg_017_04_male.mp3",
+          "duration_sec": 10.368
+        }
+      ],
+      "duration_sec": 39.792,
+      "start_sec": 609.864
+    },
+    {
+      "title": "原本と改訂",
+      "accent": "#89deff",
+      "accent_soft": "#89deff26",
+      "layout": "hero",
+      "kicker": "原本と改訂",
+      "headline": "前の版を探すには？",
+      "lead": "一覧　最新版を表示",
+      "image": "images/scene_018.png",
+      "source_summary": "一覧　最新版を表示。改訂履歴　登録日時。原本　対象の版を開く",
+      "factual_bullets": [
+        "一覧　最新版を表示",
+        "改訂履歴　登録日時",
+        "原本　対象の版を開く"
+      ],
+      "forbidden_elements": [
+        "実在の取引・導入事例との混同",
+        "評価値をすべての作業で保証する表現"
+      ],
+      "image_prompt": "日本語の解説図。前の版を探すには？。一覧　最新版を表示。改訂履歴　登録日時。原本　対象の版を開く。",
+      "dialogue": [
+        {
+          "speaker": "female",
+          "expression": "neutral",
+          "telop_text": "文書一覧に表示されるのは最新版",
+          "naration_text": "ここで、後日、前の版を見せてほしい、と頼まれたとします。一覧に一件しか見えないときは、改訂履歴も確認します。",
+          "duration_sec": 10.296,
+          "audio": "audio/dlg_018_01_female.mp3"
+        },
+        {
+          "speaker": "male",
+          "expression": "neutral",
+          "telop_text": "伝票番号だけでまとまる？",
+          "naration_text": "同じ伝票番号なら、金額が変わっても、いつも一つの履歴にまとまるんでしょうか。",
+          "duration_sec": 6.192,
+          "audio": "audio/dlg_018_02_male.mp3"
+        },
+        {
+          "speaker": "female",
+          "expression": "neutral",
+          "telop_text": "同じ文書かどうかは金額なども含めて判定",
+          "naration_text": "番号のほかに、登録者、分類、日付、取引先、金額も一致することが条件です。金額が変わると、別の文書として見つかることがあります。",
+          "duration_sec": 12.48,
+          "audio": "audio/dlg_018_03_female.mp3"
+        },
+        {
+          "speaker": "male",
+          "expression": "neutral",
+          "telop_text": "金額が異なるときは条件を緩めて再検索",
+          "naration_text": "なるほど。改訂履歴に無ければ、金額の絞り込みを外して探し、日付と伝票番号を確かめるんですね。",
+          "duration_sec": 8.472,
+          "audio": "audio/dlg_018_04_male.mp3"
+        }
+      ],
+      "id": "scene_018",
+      "duration_sec": 37.44,
+      "start_sec": 649.656
+    },
+    {
+      "title": "応用問題",
+      "accent": "#89deff",
+      "accent_soft": "#89deff26",
+      "layout": "hero",
+      "kicker": "応用問題",
+      "headline": "お茶を1本追加したら？",
+      "lead": "変更前　お茶は3本",
+      "image": "images/scene_019.png",
+      "source_summary": "変更前　お茶は3本。変更後　4本 × 200円。増加分　本体と税の合計",
+      "factual_bullets": [
+        "変更前　お茶は3本",
+        "変更後　4本 × 200円",
+        "増加分　本体と税の合計"
+      ],
+      "forbidden_elements": [
+        "実在の取引・導入事例との混同",
+        "評価値をすべての作業で保証する表現"
+      ],
+      "image_prompt": "日本語の解説図。お茶を1本追加したら？。変更前　お茶は3本。変更後　4本 × 200円。増加分　本体と税の合計。",
+      "dialogue": [
+        {
+          "speaker": "male",
+          "expression": "neutral",
+          "telop_text": "お茶を4本にすると税込でいくら？",
+          "naration_text": "最後に一問です。お茶だけ、三本から四本に増やします。単価は二百円のままなら、税込みの合計はいくらになりますか。",
+          "duration_sec": 10.152,
+          "audio": "audio/dlg_019_01_male.mp3"
+        },
+        {
+          "speaker": "female",
+          "expression": "neutral",
+          "telop_text": "ノート1,000円とお茶800円で税抜1,800円",
+          "naration_text": "一度、動画を止めて考えてみてください。ノートは千円のまま。お茶の分は八百円ですから、税抜きは千八百円です。",
+          "duration_sec": 10.152,
+          "audio": "audio/dlg_019_02_female.mp3"
+        },
+        {
+          "speaker": "male",
+          "expression": "neutral",
+          "telop_text": "税額は100円と64円、合計164円",
+          "naration_text": "ノートの税額は百円、お茶は八百円の八パーセントで、六十四円。合わせて百六十四円ですね。",
+          "duration_sec": 8.4,
+          "audio": "audio/dlg_019_03_male.mp3"
+        },
+        {
+          "speaker": "female",
+          "expression": "neutral",
+          "telop_text": "答えは税込1,964円。元の伝票から216円増",
+          "naration_text": "正解は千九百六十四円です。元の金額から二百十六円増えました。お茶一本分に、その税額十六円を加えた金額とも一致します。",
+          "duration_sec": 12.024,
+          "audio": "audio/dlg_019_04_female.mp3"
+        }
+      ],
+      "id": "scene_019",
+      "duration_sec": 40.728,
+      "start_sec": 687.096
     },
     {
       "id": "scene_999",
-      "title": "まとめ — AiDiy で開発と AI 自動化を楽しもう",
-      "accent": "#1a6ea0",
-      "accent_soft": "rgba(26, 110, 160, 0.18)",
+      "title": "振り返り",
+      "accent": "#75efce",
+      "accent_soft": "#75efce28",
       "layout": "hero",
-      "kicker": "AIDIY ALL-IN-ONE",
-      "headline": "日本語ファーストの開発と\nAI 自動化の循環を体験しよう",
-      "lead": "業務管理テンプレート・AI コア・3D アバター・19 MCP TOOL HUB・AIタスクと AIチーム——すべてが AiDiy の中に揃っています。",
+      "kicker": "振り返り",
+      "headline": "金額が合わないときは？",
+      "lead": "金額が違ったときの確認順",
       "image": "images/scene_999.png",
-      "source_summary": "AiDiy 全体のまとめ: 日本語ファーストのフルスタック業務管理テンプレート・7サービス構成・業務サンプル・AI コア・frontend_avatar・AiDiy TOOL HUB・AIタスク・AIチーム・ビデオ自動生成まで。この動画も AiDiy が自動生成。チャンネル登録誘導。",
+      "source_summary": "金額が違ったときの確認順。明細、税率区分、適用日を確認。保存内容と発行した伝票番号を照合。次は練習用データで数量を変えてみましょう",
       "factual_bullets": [
-        "日本語ファーストの 7 サービス構成フルスタック業務管理テンプレート",
-        "C/M/T/V/S 系の実践的な業務サンプル",
-        "マルチ AI・WebSocket・Code AI 6 パネルの AI コア",
-        "Electron/Web デュアルモード + VRM アバター",
-        "AIタスクと AIチーム: 要求を明細へ分解して自動実行、AI 要員が経験を貯めて協働",
-        "19 MCP TOOL HUB + ビデオ Step00 から Step99 までの手順全自動生成"
+        "金額が違ったときの確認順",
+        "明細、税率区分、適用日を確認",
+        "保存内容と発行した伝票番号を照合",
+        "次は練習用データで数量を変えてみましょう"
       ],
       "forbidden_elements": [
-        "AiDiy が商用製品として公式リリースされているかのような断言",
-        "チャンネル登録数や視聴数への言及"
+        "架空の例を実取引と混同",
+        "未保存の変更を発行対象と説明"
       ],
-      "image_prompt": "A triumphant summary visualization of AiDiy: center shows the AiDiy logo with circular orbit of feature icons (Japanese code, business dashboard, AI chat, VRM avatar, 19 MCP tools, video generation). Two avatar silhouettes (female right, male left) standing proudly. Blue color scheme with gold accents, inspiring futuristic aesthetic.",
+      "image_prompt": "売上伝票の解説図。金額が合わないときは？。金額が違ったときの確認順。明細、税率区分、適用日を確認。保存内容と発行した伝票番号を照合。次は練習用データで数量を変えてみましょう。説明用の架空データ。",
       "dialogue": [
         {
           "speaker": "male",
           "expression": "neutral",
-          "telop_text": "AiDiy は日本語ファーストのフルスタック業務管理テンプレートと AI 自動化基盤です。",
-          "naration_text": "今回の動画で紹介した AiDiy は、FastAPI と Vue 3 を軸にした日本語ファーストのフルスタック業務管理テンプレートです。7 つのサービスが連携し、業務管理サンプル、AI コア、3D アバター、19 の MCP サーバー、そして AIタスクと AIチームという多彩な機能が組み込まれています。テーブル名からコード変数まで日本語で統一した設計は、日本語圏の開発者が業務ドメインとコードを直感的に対応させる上で大きな助けになります。",
+          "telop_text": "金額が違ったときの確認順",
+          "naration_text": "一枚の伝票を作って、発行後の金額まで確認できました。もし数字が違っていたら、どこに戻ればいいでしょうか。",
           "audio": "audio/dlg_999_01_male.mp3",
-          "duration_sec": 27.696
+          "duration_sec": 8.952
         },
         {
           "speaker": "female",
           "expression": "neutral",
-          "telop_text": "業務サンプル・AI コア・アバター・19 MCP・AIタスクと AIチームなど、盛りだくさんの構成です。",
-          "naration_text": "特に印象的なのは、日本語ファースト設計のユニークさ、業務管理のリアルなサンプル、AI コアの多機能ぶり、Electron と Web の両対応アバター UI、19 の MCP を集約した TOOL HUB、そして日本語で書くだけで AI が手順へ分けて動かす AIタスクと AIチームという豊富な構成です。開発テンプレートとしても使えますし、AI 自動化の実験基盤としても活用できます。日本語を母国語とする開発者に向けて丁寧に作られていることが、細部からも伝わってきます。",
+          "telop_text": "明細、税率区分、適用日を確認",
+          "naration_text": "まず、商品の単価と数量を見直します。税額が違うなら、商品の区分と、売上日に当てはまる設定です。",
           "audio": "audio/dlg_999_02_female.mp3",
-          "duration_sec": 32.352
+          "duration_sec": 9.456
         },
         {
           "speaker": "male",
           "expression": "neutral",
-          "telop_text": "aidiy_hermes や Code AI 6 パネルなど、コード支援 AI の実験にも向いています。",
-          "naration_text": "コード支援 AI の実験基盤としても面白い仕組みがあります。code1 から code6 の 6 パネルに、Claude や Copilot、Codex、OpenCode など複数の AI を割り当てて同時に動かせます。aidiy_hermes は独自 Python エンジンで、TUI から複数 AI プロバイダを切り替えながら使えます。複数の AI を比較評価したり、長いコーディングタスクを分割して担当させたりする実験に最適な環境です。",
+          "telop_text": "保存内容と発行した伝票番号を照合",
+          "naration_text": "画面とピーディーエフだけが違っていたら、最後に保存した内容と、発行した伝票の番号を比べるんですね。",
           "audio": "audio/dlg_999_03_male.mp3",
-          "duration_sec": 25.2
+          "duration_sec": 7.728
         },
         {
           "speaker": "female",
           "expression": "neutral",
-          "telop_text": "AiDiy を使って、あなただけの AI 自動化開発環境を作ってみましょう！",
-          "naration_text": "この動画は AiDiy のビデオページ生成機能で自動生成されました。シナリオ作成も、シーン画像の生成も、ナレーション音声の合成も、すべて AiDiy 自身が担当しています。AiDiy に興味を持っていただけた方は、ぜひチャンネル登録をお願いします。更新情報をいち早くお届けします。日本語でコードを書く快感、AI との新しい開発体験、業務管理とアバター UI の融合——AiDiy はあなたがカスタマイズして楽しむ、DIY の開発プラットフォームです。ぜひ動かしてみてください！きっと「自分でも何か作ってみたい」という気持ちが湧いてきますよ！",
+          "telop_text": "次は練習用データで数量を変えてみましょう",
+          "naration_text": "はい。ご視聴ありがとうございました。次はぜひ、練習用のデータで数量を一つ変えて、合計がどう動くか、試してみてください。",
           "audio": "audio/dlg_999_04_female.mp3",
-          "duration_sec": 39.048
+          "duration_sec": 11.088
         }
       ],
-      "duration_sec": 124.296
+      "duration_sec": 37.224,
+      "start_sec": 727.824
     }
   ],
-  "total_duration_sec": 1207.944
+  "total_duration_sec": 765.048,
+  "language": "ja",
+  "source_documents": [
+    "AGENTS.md",
+    "backend_server/AGENTS.md",
+    "backend_tools/AGENTS.md",
+    "_AIDIY/knowledge/共通,文書ファイリング.md",
+    "frontend_web/src/components/Tトラン/T商品売上/T商品売上編集.vue",
+    "backend_server/apps_crud/T商品売上.py",
+    "backend_server/apps_crud/伝票税額.py"
+  ],
+  "target": "T商品売上とF文書発行を初めて使う方"
 };

@@ -76,7 +76,7 @@ class MuseCodeSessionTest(unittest.IsolatedAsyncioTestCase):
             receipt = directory / ".muse-version"
             receipt.write_text(version, encoding="utf-8")
             with (patch.object(Path, "home", return_value=home),
-                  patch.dict(os.environ, {"PATH":"", "MUSE_INSTALL_DIR":str(directory), "LOCALAPPDATA":root}, clear=True)):
+                  patch.object(os, "environ", {"PATH":"", "MUSE_INSTALL_DIR":str(directory), "LOCALAPPDATA":root})):
                 self.assertEqual(muse.museコマンド(), str(binary.resolve()))
                 receipt.write_text(version + " " * 81, encoding="utf-8")
                 self.assertEqual(muse.museコマンド(), "")
@@ -121,9 +121,9 @@ class MuseCodeSessionTest(unittest.IsolatedAsyncioTestCase):
 
 class AiDiyCodexCommandTest(unittest.TestCase):
     def setUp(self):
-        # ホーム（~/.aidiy/bin/codex）の解決に必要な環境変数は残し、上書き用の指定だけ外す。
-        self.enterContext(patch.dict(cli.os.environ, {}))
-        cli.os.environ.pop("AIDIY_CODEX_CLI_PATH", None)
+        # ホームの解決には試験用の値だけを使い、実環境を書き換えない。
+        home = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.object(cli.os, "environ", {"HOME": home, "USERPROFILE": home}))
         self.enterContext(patch.object(MODULES["AIコア.AIモデル指定"], "_モデル一覧読込", return_value={
             "openai_oauth": {"models": {"gpt-6-luna": {"effort_list": ["medium", "high"]}}},
         }))
@@ -138,7 +138,7 @@ class AiDiyCodexCommandTest(unittest.TestCase):
         ai = cli.CodeAI(AI_NAME="aidiy_codex", AI_MODEL="auto")
         expected = Path.home() / ".aidiy" / "bin" / "codex" / ("aidiy_codex.exe" if cli.os.name == "nt" else "aidiy_codex")
         self.assertEqual(Path(ai._コマンドパス取得()), expected)
-        with patch.dict(cli.os.environ, {"AIDIY_CODEX_CLI_PATH": "custom-codex"}):
+        with patch.object(cli.os, "environ", {**cli.os.environ, "AIDIY_CODEX_CLI_PATH": "custom-codex"}):
             self.assertEqual(ai._コマンドパス取得(), "custom-codex")
 
     def test_openai_oauth_model_is_passed_to_codex_exec(self):

@@ -274,6 +274,11 @@ impl AppServerSession {
         };
         // A catalog default or Fast opt-out here would suppress restoration of the saved tier.
         launch.service_tier = super::launch_overrides::launch_tier(&config.config_layer_stack)
+            .or_else(|| {
+                (self.thread_params_mode() == ThreadParamsMode::Embedded)
+                    .then(|| codex_app_server_client::aidiy_speed::launch_tier(model))
+                    .flatten()
+            })
             .and_then(|tier| {
                 self.request_service_tier(Some(&tier), model, config.features.get(), local_settings)
             });

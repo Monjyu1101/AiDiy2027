@@ -95,13 +95,15 @@ class SelectivePortTests(unittest.TestCase):
 
     def test_exact_ai_diy_version_banner_and_entry(self):
         self.assertTrue(format_banner_version_label().startswith("AiDiy Hermes v0.23.6+aidiy"))
-        for fast in ("0", "1"):
-            with (patch.dict(os.environ, {"HERMES_FAST_STARTUP_BANNER": fast}),
-                  patch.object(shutil, "get_terminal_size", return_value=os.terminal_size((100, 24)))):
-                self.assertIn("AiDiy Hermes v0.23.6+aidiy", cli_main._build_compact_banner())
         with tempfile.TemporaryDirectory() as home:
+            env = {k: os.environ[k] for k in ("SYSTEMROOT", "WINDIR", "COMSPEC", "PATH", "TEMP", "TMP")
+                   if k in os.environ}
+            env.update(HOME=home, USERPROFILE=home, HERMES_HOME=home)
+            for fast in ("0", "1"):
+                with (patch.object(os, "environ", {**env, "HERMES_FAST_STARTUP_BANNER": fast}),
+                      patch.object(shutil, "get_terminal_size", return_value=os.terminal_size((100, 24)))):
+                    self.assertIn("AiDiy Hermes v0.23.6+aidiy", cli_main._build_compact_banner())
             result = subprocess.run([sys.executable, str(ROOT / "cli_main.py"), "--version"],
-                                    env={**os.environ, "HOME": home, "USERPROFILE": home,
-                                         "HERMES_HOME": home}, capture_output=True,
+                                    env=env, capture_output=True,
                                     encoding="utf-8", timeout=30, check=True)
         self.assertEqual(result.stdout.strip(), "aidiy_hermes v0.23.6+aidiy")

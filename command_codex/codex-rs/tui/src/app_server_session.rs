@@ -1886,6 +1886,11 @@ impl AppServerSession {
         features: &codex_features::Features,
         local_settings: &LocalSettings,
     ) -> Option<Option<String>> {
+        // AiDiy: only a local, explicitly qualified OAuth model inherits this preference.
+        let saved = (self.thread_params_mode() == ThreadParamsMode::Embedded)
+            .then(|| codex_app_server_client::aidiy_speed::launch_tier(model))
+            .flatten();
+        let tier = saved.as_deref().or(tier);
         if tier == Some(codex_protocol::config_types::SERVICE_TIER_DEFAULT_REQUEST_VALUE) {
             return Some(tier.map(str::to_owned));
         }

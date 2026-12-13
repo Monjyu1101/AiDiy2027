@@ -26,7 +26,7 @@ class ModeTest(unittest.TestCase):
                 instance = SimpleNamespace(_aidiy_provider_slug="opencode", model="openai/gpt-6-luna",
                     conversation_history=[{"role":"assistant", "content":"previous answer"}],
                     _is_session_yolo_active=lambda: yolo)
-                with patch.dict(os.environ, {"AIDIY_HERMES_READ_ONLY":"1" if readonly else "0"}), \
+                with patch.object(os, "environ", {"AIDIY_HERMES_READ_ONLY":"1" if readonly else "0"}), \
                      patch.dict(sys.modules, {"hermes_cli.aidiy_cli_bridge": SimpleNamespace(run_cli=bridge)}):
                     answer = namespace[method.name](instance, "follow up", quiet_output=True)
                 self.assertEqual(answer, "fixture answer")

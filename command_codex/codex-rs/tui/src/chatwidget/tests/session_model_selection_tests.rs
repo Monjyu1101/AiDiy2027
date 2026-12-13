@@ -2,6 +2,100 @@
 
 use super::*;
 
+// AiDiy: 速度は接続区分とサーバーの能力を両方確認する。実ログインは使わない。
+#[tokio::test]
+async fn aidiy_oauth_fast_tracks_only_the_supported_oauth_alias() {
+    let oauth = "openai_oauth/fixture-fast";
+    let (mut chat, _events, _ops) = make_chatwidget_manual(Some(oauth)).await;
+    set_fast_mode_test_catalog_for_models(&mut chat, "fixture-fast", "fixture-standard");
+    chat.set_feature_enabled(Feature::FastMode, true);
+    chat.set_service_tier(Some(ServiceTier::Fast.request_value().into()));
+    assert!(chat.aidiy_oauth_fast_supported(oauth));
+    assert_eq!(chat.processing_tier_display_name(), Some("Fast"));
+    assert_eq!(chat.current_model_service_tier_commands()[0].name, "fast");
+    assert_eq!(
+        chat.service_tier_update_for_core(),
+        Some(Some("priority".into()))
+    );
+    for route in [
+        "openai_chat/fixture-fast",
+        "google_chat/fixture-fast",
+        "openai_oauth/fixture-standard",
+        "openai_oauth/unknown",
+    ] {
+        chat.set_model(route);
+        assert!(!chat.aidiy_oauth_fast_supported(route));
+        assert!(chat.current_model_service_tier_commands().is_empty());
+        assert!(chat.processing_tier_display_name().is_none());
+        assert_eq!(
+            chat.service_tier_update_for_core(),
+            Some(Some(SERVICE_TIER_DEFAULT_REQUEST_VALUE.to_owned()))
+        );
+    }
+    chat.set_model(oauth);
+    chat.set_feature_enabled(Feature::FastMode, false);
+    assert!(!chat.aidiy_oauth_fast_supported(oauth));
+    assert!(chat.current_model_service_tier_commands().is_empty());
+}
+
+#[tokio::test]
+async fn aidiy_oauth_fast_picker_defers_changes_until_confirmation() {
+    let (mut chat, mut events, _ops) = make_chatwidget_manual(Some("fixture-standard")).await;
+    set_fast_mode_test_catalog_for_models(&mut chat, "fixture-fast", "fixture-standard");
+    chat.set_feature_enabled(Feature::FastMode, true);
+    let mut preset = get_available_model(&chat, "fixture-fast");
+    preset.model = "openai_oauth/fixture-fast".into();
+    preset.service_tiers.clear();
+    while events.try_recv().is_ok() {}
+    chat.open_reasoning_popup(preset.clone());
+    assert_matches!(events.try_recv(), Ok(AppEvent::OpenAidiyOAuthSpeed {
+        model, effort: Some(ReasoningEffortConfig::Medium)
+    }) if model == preset.model);
+    let effort = Some(ReasoningEffortConfig::Medium);
+    chat.show_aidiy_oauth_speed(preset.model.clone(), effort.clone(), true);
+    let popup = render_bottom_popup(&chat, 90);
+    assert!(popup.replace(' ', "").contains("利用枠の消費"), "{popup}");
+    chat.handle_key_event(KeyCode::Esc.into());
+    assert_eq!(chat.current_model(), "fixture-standard");
+    assert!(
+        std::iter::from_fn(|| events.try_recv().ok())
+            .all(|event| matches!(event, AppEvent::SettingsSelectionClosed))
+    );
+    for selected in [false, true] {
+        chat.show_aidiy_oauth_speed(preset.model.clone(), effort.clone(), selected);
+        chat.handle_key_event(KeyCode::Enter.into());
+        assert_matches!(events.try_recv(), Ok(AppEvent::ApplyAidiyOAuthSpeed {
+            model, effort: Some(ReasoningEffortConfig::Medium), fast
+        }) if model == preset.model && fast == selected);
+        while events.try_recv().is_ok() {}
+    }
+}
+
+#[tokio::test]
+async fn aidiy_oauth_fast_inline_selection_uses_the_advertised_tier_only() {
+    let (mut chat, mut events, _ops) = make_chatwidget_manual(Some("fixture-standard")).await;
+    chat.thread_id = Some(ThreadId::new());
+    set_fast_mode_test_catalog_for_models(&mut chat, "fixture-fast", "fixture-standard");
+    let bare = get_available_model(&chat, "fixture-fast");
+    let mut oauth = bare.clone();
+    oauth.model = "openai_oauth/fixture-fast".into();
+    oauth.service_tiers.clear();
+    let mut api = bare.clone();
+    api.model = "openai_chat/fixture-fast".into();
+    set_test_model_catalog(&mut chat, vec![bare, oauth, api]);
+    chat.set_feature_enabled(Feature::FastMode, true);
+    while events.try_recv().is_ok() {}
+    chat.handle_model_command_args("openai_oauth/fixture-fast --speed=fast");
+    assert_matches!(events.try_recv(), Ok(AppEvent::SelectSessionModel {
+        model, service_tier: Some(tier), ..
+    }) if model == "openai_oauth/fixture-fast" && tier == ServiceTier::Fast.request_value());
+    chat.handle_model_command_args("openai_chat/fixture-fast --speed=fast");
+    assert!(
+        std::iter::from_fn(|| events.try_recv().ok())
+            .all(|event| !matches!(event, AppEvent::SelectSessionModel { .. }))
+    );
+}
+
 #[tokio::test]
 async fn session_model_selection_accepts_final_choices_without_saving() {
     check_session_selection(/*alternate_provider*/ false).await;

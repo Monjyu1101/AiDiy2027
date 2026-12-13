@@ -16,7 +16,7 @@ class CredentialsTest(unittest.TestCase):
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "base"))
         from hermes_cli.runtime_provider import resolve_runtime_provider
         from core import auxiliary_client, anthropic_credentials
-        with patch.dict(os.environ, {"OPENAI_API_KEY": "env-fixture", "ANTHROPIC_API_KEY": "env-fixture"}), \
+        with patch.object(os, "environ", {"OPENAI_API_KEY": "env-fixture", "ANTHROPIC_API_KEY": "env-fixture"}), \
              patch.object(credentials, "read_config", return_value={"openai_key_id": "json-openai", "claude_key_id": "json-claude"}), \
              patch.object(auxiliary_client, "_aux_probe_active", return_value=False), \
              patch.object(auxiliary_client, "_openai_http_client_kwargs", return_value={}), \
@@ -32,7 +32,7 @@ class CredentialsTest(unittest.TestCase):
             self.assertEqual(sdk.call_count, 1)
 
     def test_json_keys_ignore_environment_and_refresh_without_fallback(self):
-        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {
+        with tempfile.TemporaryDirectory() as folder, patch.object(os, "environ", {
             "OPENAI_API_KEY": "env-openai", "ANTHROPIC_API_KEY": "env-claude",
             "GEMINI_API_KEY": "env-google", "OPENROUTER_API_KEY": "env-router",
         }):

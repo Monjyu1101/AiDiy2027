@@ -32,7 +32,7 @@ class AIDEGroupTest(unittest.TestCase):
 
     def test_setup_and_cleanup_have_one_group_choice(self):
         for module, method in ((setup, 'collect_setup_choices'), (cleanup, 'collect_cleanup_choices')):
-            group_label = 'AIDE / Term / Browser / Navi / Code / Live' if module is setup else 'AIDE群'
+            group_label = 'AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / Git / CPU'
             with self.subTest(method=method), tempfile.TemporaryDirectory() as tmp, patch.object(
                 module, 'ask_start_mode', return_value=(True, False)
             ), patch.object(module, 'ask_yes_no', side_effect=lambda prompt, default='n': group_label in prompt) as ask:
@@ -46,8 +46,15 @@ class AIDEGroupTest(unittest.TestCase):
     def test_root_cleanup_delegates_group_once(self):
         choices = dict.fromkeys(('npm_uninstall', 'backup', 'local', 'tools', 'backend', 'taskteam', 'web', 'avatar', 'hermes', 'discord'), False)
         choices['aide'] = True
-        with patch.object(cleanup, 'stop_all_services'), patch.object(cleanup, 'cleanup_backup'), patch.object(cleanup, '_run_folder_cleanup', return_value=True) as run, patch.object(cleanup, 'cleanup_temp_directories', return_value=True), patch.object(cleanup, '_remove_folder_import_cache'), patch.object(cleanup, '_remove_root_python_caches'), patch.object(cleanup.time, 'sleep'):
-            self.assertTrue(cleanup.execute_cleanup(ROOT, choices))
+        with tempfile.TemporaryDirectory() as tmp, patch.object(cleanup, 'BASE_DIR', Path(tmp)), \
+                patch.object(cleanup, 'stop_all_services'), patch.object(cleanup, 'cleanup_backup'), \
+                patch.object(cleanup, '_run_folder_cleanup', return_value=True) as run, \
+                patch.object(cleanup, 'remove_launcher_path', return_value=True), \
+                patch.object(cleanup, 'cleanup_temp_directories', return_value=True), \
+                patch.object(cleanup, 'cleanup_cargo_target_directories', return_value=True), \
+                patch.object(cleanup, '_remove_folder_import_cache'), patch.object(cleanup, '_remove_root_python_caches'), \
+                patch.object(cleanup.time, 'sleep'):
+            self.assertTrue(cleanup.execute_cleanup(Path(tmp), choices))
         run.assert_called_once_with('frontend_aide', choices)
 
     def test_unselected_group_does_nothing(self):
@@ -60,8 +67,9 @@ class AIDEGroupTest(unittest.TestCase):
         load_child.assert_not_called()
 
     def test_group_cleanup_preserves_shared_ui_if_a_child_fails(self):
-        for failed in ('navi', 'term', 'code', 'live', 'aide', 'task', 'team', 'browser', 'git', 'cpu', 'shared'):
-            children = {name: Mock() for name in ('aidiy_navi', 'aidiy_term', 'host', 'viewer', 'aidiy_task', 'aidiy_team', 'aidiy_browser', 'aidiy_git', 'aidiy_cpu')}
+        for failed in ('hub', 'navi', 'term', 'code', 'live', 'aide', 'task', 'team', 'browser', 'git', 'cpu', 'shared'):
+            children = {name: Mock() for name in ('aidiy_hub', 'aidiy_navi', 'aidiy_term', 'host', 'viewer', 'aidiy_task', 'aidiy_team', 'aidiy_browser', 'aidiy_git', 'aidiy_cpu')}
+            children['aidiy_hub'].cleanup.return_value = failed != 'hub'
             children['aidiy_navi'].cleanup.return_value = failed != 'navi'
             children['aidiy_term'].cleanup.return_value = failed != 'term'
             children['host'].cleanup_app.side_effect = lambda name, **kwargs: name != failed
@@ -74,7 +82,7 @@ class AIDEGroupTest(unittest.TestCase):
             children['aidiy_cpu'].cleanup.return_value = failed != 'cpu'
             with self.subTest(failed=failed), patch.object(group, '_load_cleanup', side_effect=children.__getitem__) as load_child, patch.object(group.shutil, 'rmtree') as remove:
                 self.assertFalse(group.cleanup({'aide': True}))
-                self.assertEqual([c.args[0] for c in load_child.call_args_list], ['viewer', 'aidiy_term', 'aidiy_browser', 'aidiy_navi', 'host', 'aidiy_task', 'aidiy_team', 'aidiy_git', 'aidiy_cpu'])
+                self.assertEqual([c.args[0] for c in load_child.call_args_list], ['viewer', 'aidiy_hub', 'aidiy_term', 'aidiy_browser', 'aidiy_navi', 'host', 'aidiy_task', 'aidiy_team', 'aidiy_git', 'aidiy_cpu'])
                 self.assertEqual([c.args[0] for c in children['host'].cleanup_app.call_args_list], ['code', 'live'])
                 if failed != 'shared':
                     children['host'].cleanup_shared.assert_not_called()
@@ -95,7 +103,7 @@ class AIDEGroupTest(unittest.TestCase):
                 return Mock(cleanup=Mock(side_effect=lambda choices, **kwargs: order.append(name.removeprefix('aidiy_') if name.startswith('aidiy_') else 'aide') or True))
             with patch.object(group, 'ROOT', root), patch.object(group, '_load_cleanup', side_effect=child):
                 self.assertTrue(group.cleanup({'aide': True}))
-            self.assertEqual(order, ['aide', 'term', 'browser', 'navi', 'code', 'live', 'task', 'team', 'git', 'cpu', 'shared'])
+            self.assertEqual(order, ['aide', 'hub', 'term', 'browser', 'navi', 'code', 'live', 'task', 'team', 'git', 'cpu', 'shared'])
             self.assertTrue((root / 'src/keep.txt').is_file())
             self.assertEqual(sorted(p.name for p in root.iterdir()), ['src'])
 
@@ -123,7 +131,12 @@ class AIDEGroupTest(unittest.TestCase):
         host = load('aide_group_host_report_test', ROOT / 'frontend_aide/host/_cleanup.py')
         viewer = load('aide_group_viewer_report_test', ROOT / 'frontend_aide/viewer/_cleanup.py')
         output = io.StringIO()
-        with contextlib.redirect_stdout(output), patch.object(group, '_load_cleanup', side_effect={'aidiy_navi': Mock(cleanup=Mock(return_value=True)), 'aidiy_term': Mock(cleanup=Mock(return_value=True)), 'aidiy_task': Mock(cleanup=Mock(return_value=True)), 'aidiy_team': Mock(cleanup=Mock(return_value=True)), 'aidiy_browser': Mock(cleanup=Mock(return_value=True)), 'aidiy_git': Mock(cleanup=Mock(return_value=True)), 'aidiy_cpu': Mock(cleanup=Mock(return_value=True)), 'host': host, 'viewer': viewer}.__getitem__), patch.object(
+        children = {'aidiy_' + name: Mock(cleanup=Mock(return_value=True))
+                    for name in ('hub', 'term', 'browser', 'navi', 'task', 'team', 'git', 'cpu')}
+        children.update(host=host, viewer=viewer)
+        with contextlib.redirect_stdout(output), patch.object(group, '_load_cleanup', side_effect=children.__getitem__), patch.object(
+            host, 'remove_launcher_path', return_value=True
+        ), patch.object(
             host, 'uninstall_extension', return_value=(True, 0)
         ), patch.object(host, 'stop_standalone_processes', return_value=True), patch.object(host, 'remove_file', return_value=True), patch.object(
             host, 'remove_directory', return_value=True
@@ -132,8 +145,8 @@ class AIDEGroupTest(unittest.TestCase):
         ), patch.object(group.shutil, 'rmtree'):
             self.assertTrue(group.cleanup({'aide': True}))
         lines = output.getvalue().splitlines()
-        self.assertEqual([line for line in lines if line.endswith('のクリーンアップ')], ['AIDE群(AIDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU) のクリーンアップ'])
-        self.assertEqual([line for line in lines if 'クリーンアップ完了' in line], ['[OK] AIDE群(AIDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU) のクリーンアップ完了'])
+        self.assertEqual([line for line in lines if line.endswith('のクリーンアップ')], ['AIDE群(AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / Git / CPU) のクリーンアップ'])
+        self.assertEqual([line for line in lines if 'クリーンアップ完了' in line], ['[OK] AIDE群(AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / Git / CPU) のクリーンアップ完了'])
 
 if __name__ == '__main__':
     unittest.main()

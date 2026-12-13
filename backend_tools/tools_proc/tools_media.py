@@ -12,6 +12,7 @@
 MCP ツール登録 + HTTP ルート"""
 
 import asyncio
+import base64
 import json
 import os
 from datetime import datetime
@@ -93,6 +94,7 @@ class TtsRequest(BaseModel):
     voice: str = "female"
     ratio: Optional[Union[float, str]] = None
     save_path: Optional[str] = None
+    save_file: bool = True
     local_play: bool = False
     play: bool = False
 
@@ -613,7 +615,7 @@ def create_router(ig, mg, stt, tts) -> APIRouter:
             "methods": {
                 "synthesize": {
                     "summary": "テキスト音声合成",
-                    "description": "speech_text を音声合成して base64_audio（MP3）で返す。同時に save_path へ自動保存。",
+                    "description": "speech_text を音声合成する。再生だけなら save_file=false で音声データだけを受け取れる。",
                     "parameters": {
                         "speech_text": {"type": "string", "required": True, "description": "読み上げるテキスト。JSONの空文字列なら1秒の無音音声を生成"},
                         "language": {"type": "string", "required": False, "default": "ja", "description": "言語コード（Edge の female/male 自動解決: en / fr / de / es / pt / it / ru / nl / zh / ko / ar / ja）"},
@@ -622,6 +624,7 @@ def create_router(ig, mg, stt, tts) -> APIRouter:
                         "voice": {"type": "string", "required": False, "default": "female", "description": "auto（AiDiy_tools.json） / 'female' / 'male' またはプロバイダ固有音声名（例: ja-JP-NanamiNeural, Zephyr）"},
                         "ratio": {"type": "number|string", "required": False, "default": 0, "description": "話速倍率（0.5〜2.0）。None / 0 / 'auto' は provider ごとの既定値。edge/openai は 1.2、gemini/freeai は 1.1。1 は速度調整なし"},
                         "save_path": {"type": "string", "required": False, "description": "保存先。省略時は temp/output/ に yyyymmdd.HHMMSS.mp3 で自動保存"},
+                        "save_file": {"type": "boolean", "required": False, "default": True, "description": "false なら保存せず base64_audio を返す。save_path と併用不可"},
                         "local_play": {"type": "boolean", "required": False, "default": False, "description": "True でサーバー側スピーカーから即時再生"},
                         "play": {"type": "boolean", "required": False, "default": False, "description": "local_play の別名"},
                     },
@@ -653,20 +656,23 @@ def create_router(ig, mg, stt, tts) -> APIRouter:
         """
         if method_name != "synthesize":
             return {"error": f"未知のメソッド: {method_name}"}
+        if not req.save_file and req.save_path:
+            return {"error": "save_file=false の場合は save_path を指定できません"}
         try:
             audio_bytes, info = await asyncio.to_thread(
                 tts.synthesize, req.speech_text, req.language, req.provider, req.model, req.voice, req.ratio
             )
             auto_path = req.save_path
-            if not auto_path:
-                out_dir = os.path.join(os.path.dirname(__file__), "..", "..", "temp", "output")
-                os.makedirs(out_dir, exist_ok=True)
-                auto_path = os.path.join(out_dir, datetime.now().strftime("%Y%m%d.%H%M%S") + ".mp3")
-            # save_path を明示されたら base64 は返さない（保存先を読めば済むため）
-            返す = base64を返すか(req.save_path)
-            base64_audio, auto_path = await asyncio.to_thread(
-                tts.to_base64, audio_bytes, auto_path, 返す
-            )
+            if req.save_file:
+                if not auto_path:
+                    out_dir = os.path.join(os.path.dirname(__file__), "..", "..", "temp", "output")
+                    os.makedirs(out_dir, exist_ok=True)
+                    auto_path = os.path.join(out_dir, datetime.now().strftime("%Y%m%d.%H%M%S") + ".mp3")
+                base64_audio, auto_path = await asyncio.to_thread(
+                    tts.to_base64, audio_bytes, auto_path, base64を返すか(req.save_path)
+                )
+            else:
+                base64_audio = base64.b64encode(audio_bytes).decode("ascii")
             logger.info(
                 f"http_tts: provider={info.get('used_provider')} voice={info.get('voice')} "
                 f"bytes={info.get('audio_bytes_length')} text_len={len(req.speech_text)} "

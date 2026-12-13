@@ -164,18 +164,18 @@ const baseRoutes: RouteRecordRaw[] = [
         'Xビデオ'
     ),
     createStaticAliasRoute(
-        '/Xビデオ/ニュース_20260906_fable51_ja',
-        'Xビデオ/ニュース_20260906_fable51_ja/index.html',
+        '/Xビデオ/ニュース_2026下期_anthropic_ja',
+        'Xビデオ/ニュース_2026下期_anthropic_ja/index.html',
         'Xビデオ'
     ),
     createStaticAliasRoute(
-        '/Xビデオ/ニュース_20260906_gemini38flash_ja',
-        'Xビデオ/ニュース_20260906_gemini38flash_ja/index.html',
+        '/Xビデオ/ニュース_2026下期_google_ja',
+        'Xビデオ/ニュース_2026下期_google_ja/index.html',
         'Xビデオ'
     ),
     createStaticAliasRoute(
-        '/Xビデオ/ニュース_20260906_gpt6astra_ja',
-        'Xビデオ/ニュース_20260906_gpt6astra_ja/index.html',
+        '/Xビデオ/ニュース_2026下期_openai_ja',
+        'Xビデオ/ニュース_2026下期_openai_ja/index.html',
         'Xビデオ'
     ),
     createStaticAliasRoute(

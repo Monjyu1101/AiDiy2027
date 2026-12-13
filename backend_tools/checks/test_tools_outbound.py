@@ -1,4 +1,5 @@
 """Tools → TaskTeam の応答契約と認証 transport 委譲を socket なしで検証。"""
+import os
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -13,7 +14,7 @@ from tools_proc.team_agents import TeamAgents
 
 class OutboundTests(unittest.TestCase):
     def clients(self):
-        with patch.dict('os.environ', {}, clear=True):
+        with patch.object(os, 'environ', {}):
             return ((TaskAgents(), '_post_task_api', '/task/タスク要求/AI登録'),
                     (TeamAgents(), '_post_team_api', '/team/依頼/登録'))
 
@@ -31,7 +32,7 @@ class OutboundTests(unittest.TestCase):
                     post.assert_called_once_with('http://127.0.0.1:8093' + path, payload, timeout=15)
 
     def test_override_configuration_is_preserved_transport_validates_before_sending(self):
-        with patch.dict('os.environ', {'AIDIY_TASK_API_BASE': 'http://fixture.invalid:18093/', 'AIDIY_TEAM_API_BASE': 'http://fixture.invalid:28093/'}):
+        with patch.object(os, 'environ', {'AIDIY_TASK_API_BASE': 'http://fixture.invalid:18093/', 'AIDIY_TEAM_API_BASE': 'http://fixture.invalid:28093/'}):
             self.assertEqual(TaskAgents().task_api_base, 'http://fixture.invalid:18093')
             self.assertEqual(TeamAgents().team_api_base, 'http://fixture.invalid:28093')
 

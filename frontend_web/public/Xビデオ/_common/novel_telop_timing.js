@@ -2,10 +2,13 @@
   "use strict";
 
   let timings = {};
-  fetch("telop_timing.json", { cache: "no-cache" })
-    .then(response => response.ok ? response.json() : {})
-    .then(data => { timings = data && typeof data === "object" ? data : {}; })
-    .catch(() => {});
+  // HTMLを直接開くと同じフォルダーのJSONも取得できないため、文字数配分を使う。
+  if (location.protocol !== "file:") {
+    fetch("telop_timing.json", { cache: "no-cache" })
+      .then(response => response.ok ? response.json() : {})
+      .then(data => { timings = data && typeof data === "object" ? data : {}; })
+      .catch(() => {});
+  }
 
   function groups(narration) {
     // One spoken sentence per caption: never advance while it is being read.

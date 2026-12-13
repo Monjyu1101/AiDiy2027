@@ -364,6 +364,19 @@ impl ChatWidget {
         effort_for_action: Option<ReasoningEffortConfig>,
         should_prompt_plan_mode_scope: bool,
     ) -> Vec<SelectionAction> {
+        // AiDiy: 確定前に速度を確認する。Plan の適用範囲と Ultra の確認は既存の導線を優先する。
+        if !should_prompt_plan_mode_scope
+            && effort_for_action != Some(ReasoningEffortConfig::Ultra)
+            && self.aidiy_oauth_fast_supported(&model_for_action)
+        {
+            let scoped = self.scope_model_picker_event();
+            return vec![Box::new(move |tx| {
+                tx.send(scoped(AppEvent::OpenAidiyOAuthSpeed {
+                    model: model_for_action.clone(),
+                    effort: effort_for_action.clone(),
+                }));
+            })];
+        }
         if self.model_selection_is_session_only() && model_for_action != LUNA_RESERVE_MODEL {
             return vec![self.select_session_model_action(model_for_action, effort_for_action)];
         }
@@ -408,6 +421,82 @@ impl ChatWidget {
                 ))));
             }
         })]
+    }
+
+    // AiDiy: 開いただけではモデル・推論量・速度を変更しない。Esc なら全て取り消す。
+    pub(crate) fn open_aidiy_oauth_speed(
+        &mut self,
+        model: String,
+        effort: Option<ReasoningEffortConfig>,
+    ) {
+        if !self.aidiy_oauth_fast_supported(&model) {
+            self.add_error_message("Fast が利用できません。/model で選び直してください。".into());
+            return;
+        }
+        let selected = codex_app_server_client::aidiy_speed::oauth_fast().unwrap_or_else(|| {
+            model == self.current_model()
+                && self.current_service_tier()
+                    == Some(codex_protocol::config_types::ServiceTier::Fast.request_value())
+        });
+        self.show_aidiy_oauth_speed(model, effort, selected);
+    }
+
+    pub(super) fn show_aidiy_oauth_speed(
+        &mut self,
+        model: String,
+        effort: Option<ReasoningEffortConfig>,
+        selected: bool,
+    ) {
+        let mut items = Vec::new();
+        for (fast, name, description) in [
+            (false, "標準", "通常の速度で実行します"),
+            (true, "Fast", "応答を高速化します"),
+        ] {
+            let model = model.clone();
+            let effort = effort.clone();
+            let scoped = self.scope_model_picker_event();
+            items.push(SelectionItem {
+                name: name.to_owned(),
+                description: Some(description.to_owned()),
+                is_current: selected == fast,
+                dismiss_on_select: true,
+                actions: vec![Box::new(move |tx| {
+                    tx.send(scoped(AppEvent::ApplyAidiyOAuthSpeed {
+                        model: model.clone(),
+                        effort: effort.clone(),
+                        fast,
+                    }));
+                })],
+                ..Default::default()
+            });
+        }
+        let effort = effort
+            .as_ref()
+            .map(Self::reasoning_effort_label)
+            .unwrap_or_default();
+        // AiDiy: 小さい端末で選択肢の説明が隠れる場合も利用量の注意を表示する。
+        let mut header = vec![
+            Line::from(format!("処理速度の選択  {model}  {effort}").bold()),
+            Line::from("Fast は利用枠の消費が増えます。".cyan()),
+            Line::from("速度は次回以降も対応する OpenAI OAuth モデルに適用します。".dim()),
+        ];
+        if self.model_selection_is_session_only() {
+            header.push(
+                "モデルと推論量の変更は今回のセッションに限ります。"
+                    .dim()
+                    .into(),
+            );
+        }
+        if let Some(warning) = self.model_menu_warning_line() {
+            header.push(warning);
+        }
+        self.bottom_pane.show_selection_view(SelectionViewParams {
+            view_id: Some(MODEL_OPTIONS_VIEW_ID),
+            header: Box::new(Paragraph::new(header).wrap(Wrap { trim: false })),
+            items,
+            initial_selected_idx: Some(usize::from(selected)),
+            ..SelectionViewParams::picker()
+        });
     }
 
     fn should_prompt_plan_mode_reasoning_scope(

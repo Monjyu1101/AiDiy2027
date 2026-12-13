@@ -43,6 +43,13 @@ print(json.dumps({"event": "result", "result": {"status":"SUCCESS", "response":"
 BAD = {"GEMINI_API_KEY", "GOOGLE_API_KEY", "AGY_ADC_AUTH", "GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_GEMINI_BASE_URL"}
 
 
+def fixture_environment(directory):
+    # 子の起動に必要な値だけを使う。親の実環境はクリア・復元しない。
+    system = {k: os.environ[k] for k in ("SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP")
+              if k in os.environ}
+    return {**system, "HOME": directory, "USERPROFILE": directory, "PATH": directory}
+
+
 class AgyCliTest(unittest.IsolatedAsyncioTestCase):
     def test_finds_vscode_binary_without_altering_legacy_executable_resolution(self):
         with tempfile.TemporaryDirectory() as d:
@@ -84,7 +91,7 @@ class AgyCliTest(unittest.IsolatedAsyncioTestCase):
                 patch.dict(sys.modules, {**MODULES, "AIコア.AIコードCLI権限": policy}),
                 patch.object(oauth, "_CLI起動コマンド先頭", side_effect=fake_argv),
                 patch.object(oauth, "_コマンドパス取得", return_value=sys.executable),
-                patch.dict(os.environ, {"GOOGLE_API_KEY": "fixture"}),
+                patch.object(os, "environ", {**fixture_environment(d), "GOOGLE_API_KEY": "fixture"}),
                 contextlib.redirect_stdout(io.StringIO()),
             ):
                 self.assertEqual(await oauth.実行("長い入力" * 7000), "模擬応答")
@@ -114,7 +121,12 @@ class AgyCliTest(unittest.IsolatedAsyncioTestCase):
             fake_argv = lambda *_args, **_kwargs: ([sys.executable, str(fake)], False)
             env = {key.lower() if key == "GOOGLE_API_KEY" else key:"not-a-real-credential" for key in BAD}
             env["AGY_TEST_KEEP"] = "kept"
-            with patch.object(oauth, "_CLI起動コマンド先頭", side_effect=fake_argv), patch.object(oauth, "_コマンドパス取得", return_value=sys.executable), patch.dict(os.environ, env), contextlib.redirect_stdout(io.StringIO()):
+            with (
+                patch.object(oauth, "_CLI起動コマンド先頭", side_effect=fake_argv),
+                patch.object(oauth, "_コマンドパス取得", return_value=sys.executable),
+                patch.object(os, "environ", {**fixture_environment(d), **env}),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
                 self.assertEqual(await oauth.実行("初回 日本語\n二行目"), "模擬応答")
                 self.assertEqual(await oauth.実行("継続"), "模擬応答")
                 bad = await oauth.実行("別会話")

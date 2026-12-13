@@ -118,7 +118,7 @@ class LifecycleResultsTests(unittest.TestCase):
         import _runtime_requirements
         dependency_setup = Mock(return_value=True)
         helper = SimpleNamespace(setup_dependencies=dependency_setup)
-        with patch.dict(os.environ, {'CODESPACES': 'false', 'DISPLAY': ':fixture'}), \
+        with patch.object(os, 'environ', {'CODESPACES': 'false', 'DISPLAY': ':fixture'}), \
                 patch.object(diag_setup.shutil, 'which', return_value='/fixture/node'), \
                 patch.object(diag_setup, 'setup_ui_dependencies', return_value=True) as ui_dependencies, \
                 patch.object(_runtime_requirements, 'check_project_node_runtime', return_value=(True, '[WARN] fixture version')), \

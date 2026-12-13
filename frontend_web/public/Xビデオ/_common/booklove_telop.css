@@ -31,3 +31,39 @@
     font-size: 42px;
   }
 }
+
+/* 挿絵と四コマに、字幕と再生操作の領域を残す。 */
+.illustrated .top-note a { color: #9fe9ff; }
+.illustrated:not(.playing) footer.controls.video-controls-auto-hide,
+.illustrated footer.controls.video-controls-auto-hide:focus-within:has(:focus-visible) {
+  transform: translateY(-8px);
+}
+.illustrated .frame-wrap > #subtitle {
+  left: min(29vw, 47vh);
+  right: 3vw;
+  bottom: max(57px, 8vh) !important;
+  padding: .48em .72em;
+  font-size: min(2.05vw, 3.8vh);
+  line-height: 1.42;
+  text-wrap: balance;
+  background: #060d1de6;
+  text-align: center;
+}
+.illustrated #avatar-container { width: min(38vh, 27vw); height: min(62vh, 46vw); }
+.illustrated.recap #avatar-container { width: min(24vh, 18vw); height: min(41vh, 32vw); }
+.illustrated.recap .frame-wrap > #subtitle { left: 21vw; font-size: min(1.85vw, 3.1vh); }
+@media (max-aspect-ratio: 1/1) {
+  .illustrated .frame-wrap > #subtitle { font-size: min(3.4vw, 2.3vh); }
+  .illustrated.recap .frame-wrap > #subtitle { font-size: min(3vw, 2.1vh); }
+}
+@media (max-width: 680px) {
+  .illustrated .top-note { font-size: 11px; }
+  .illustrated .controls, .illustrated .controls-left, .illustrated .controls-right { gap: 4px; }
+  .illustrated .controls { padding: 0 6px; }
+  .illustrated .controls button { font-size: 12px; padding: 0 3px; }
+  .illustrated .timer { font-size: 11px; }
+  .illustrated #modeBtn { min-width: 58px; }
+}
+@media (max-width: 465px) {
+  .illustrated #restartBtn, .illustrated #lastBtn { display: none; }
+}

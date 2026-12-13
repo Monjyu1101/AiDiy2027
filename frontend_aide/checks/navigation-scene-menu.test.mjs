@@ -58,7 +58,11 @@ for(const type of ['blur','pagehide','resize'])test('表示先Windowの'+type+'�
 test('表示先Documentが非表示になった時だけ閉じる',()=>{
  const f=fixture();f.doc.send('visibilitychange');assert.equal(f.closes,0);f.doc.hidden=true;f.doc.send('visibilitychange');assert.equal(f.closes,1);cleaned(f);
 });
-for(const change of [f=>{f.anchor.disabled=true;},f=>{f.anchor.isConnected=false;},f=>{f.anchor.ownerDocument=new Target();}])test('フォーカス復帰時に無効・切断・別Documentのアンカーを触らない',()=>{
+for(const [condition,change] of [
+ ['無効な',f=>{f.anchor.disabled=true;}],
+ ['切断済みの',f=>{f.anchor.isConnected=false;}],
+ ['別のDocumentに属する',f=>{f.anchor.ownerDocument=new Target();}],
+])test('フォーカス復帰時に'+condition+'アンカーを触らない',()=>{
  const f=fixture();change(f);f.menu.send('keydown',{key:'Escape'});assert.equal(f.doc.activeElement,f.items[0]);cleaned(f);
 });
 test('購読先はmenu.ownerDocumentとそのWindowだけで、disposeは通知もフォーカス変更もしない',()=>{

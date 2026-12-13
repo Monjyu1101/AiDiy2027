@@ -113,7 +113,7 @@ class LocalBackupTests(unittest.TestCase):
 
     def test_explicit_git_environment_is_preserved(self):
         for variable in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR"):
-            with self.subTest(variable=variable), patch.dict(os.environ, {variable: str(self.root.parent)}):
+            with self.subTest(variable=variable), patch.object(os, "environ", {variable: str(self.root.parent)}):
                 self.assert_protected()
 
     def test_git_local_symlink_is_not_followed(self):

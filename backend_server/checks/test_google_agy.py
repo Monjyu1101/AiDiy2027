@@ -100,8 +100,12 @@ class AGYProcessTests(unittest.IsolatedAsyncioTestCase):
             self.enterContext(patch.object(asyncio, "create_subprocess_exec", start_fixture))
         else:
             path.chmod(0o700)
-        self.enterContext(patch.dict(os.environ, {
-            "PATH": f"{directory.name}{os.pathsep}{os.environ.get('PATH','')}",
+        # 模擬CLIの探索と子プロセスに必要な値のみ。実環境への書き戻しも避ける。
+        system = {k: os.environ[k] for k in ("SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP")
+                  if k in os.environ}
+        self.enterContext(patch.object(os, "environ", {
+            **system, "PATH": directory.name,
+            "HOME": directory.name, "USERPROFILE": directory.name,
             "GEMINI_API_KEY":"fake", "GOOGLE_API_KEY":"fake", "AGY_ADC_AUTH":"true",
             "GOOGLE_APPLICATION_CREDENTIALS":"fake",
         }))

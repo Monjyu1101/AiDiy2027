@@ -1098,6 +1098,10 @@ impl ChatWidget {
     pub(super) fn processing_tier_display_name(&self) -> Option<&str> {
         let id = self.current_service_tier()?;
         let model = self.accepted_model();
+        // AiDiy: カタログの裸 ID に対応する OAuth モデルでも現在の Fast を表示する。
+        if id == ServiceTier::Fast.request_value() && self.aidiy_oauth_fast_supported(model) {
+            return Some("Fast");
+        }
         self.model_catalog
             .models()
             .iter()

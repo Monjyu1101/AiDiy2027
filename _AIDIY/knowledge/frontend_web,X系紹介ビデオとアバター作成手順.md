@@ -13,36 +13,27 @@
 
 ## シーン構成の基本ルール
 
-すべての紹介ビデオは以下の枠組みで作る。
+現行実装では `AiDiy紹介__all_ja` が一人で語る総合版です。`AiDiy解説__all_ja` は売上伝票を扱う二人の掛け合いで、[ニュース型の手順](./frontend_web,X系ニュース型掛け合いビデオ.md)を使います。
 
-| シーン | 役割 | 内容 |
-|--------|------|------|
-| `scene_000` | 冒頭説明 | このビデオで「何を紹介するか」を 10〜15 秒で示す導入。ヒーロー構造（`stage-hero stage-hero-focus`）。 |
-| `scene_001` 〜 `scene_NNN` | 本編 | 通常シーン構造（左ビジュアル + 右コンテンツ）。テーマごとに章立て。 |
-| `scene_999` | 謝辞とまとめ | 「ご視聴ありがとうございました」+ 全体まとめ + **次につながる言葉**（視聴者の行動・次の挑戦を促す問いかけ）でしめる。ヒーロー構造。 |
+| シーン | 役割 | 総合版の内容 |
+|---|---|---|
+| `scene_000` | 導入 | 「AiDiyで何ができる？」と問いかけ、七つのテーマを予告 |
+| `scene_001` 〜 `scene_007` | 本編 | 業務のひな型、日本語で開発、システム構成、売上と文書、AIとの対話、ツール連携、作業の分担 |
+| `scene_999` | まとめ | 「あなたなら何を作りますか？」と問い、商品一覧や解説編へ案内 |
 
-「次につながる言葉」の例（`AiDiy紹介__all_ja/scene_999`）:
-
-```text
-ご視聴ありがとうございました。
-あなたなら AiDiy でなにを創りますか？
-```
-
-`AiDiy紹介__all_ja` は全テーマを通す総合版で、**新規ビデオ作成時の手本（reference）として参照する**。
-専門テーマ版（`_avatar_ja`、`_hermes_ja` など）を作る場合も、scene_000 と scene_999 の構造とトーンは `__all_ja` に揃える。
+全9場面で、先頭と末尾のみ `hero_image_focus: true` にします。専門テーマ版を作る場合は、導入とまとめを残し、本編の数を題材に合わせて決めます。
 
 ---
 
 ## ナレーション音声
 
-ナレーションは **`freeai:female` を基準**とする（`scenario.js` の `assets_policy.tts_provider: "freeai:female"`）。AiDiy 関係の全ビデオ（紹介・実装・実例など `Xビデオ/AiDiy*`）は特段の理由がない限り `freeai:female` で統一する。
-専門テーマ版（`_avatar_ja`、`_hermes_ja` など）も同じプロバイダ・声で揃える。
+総合版は `scenario.js` の `assets_policy` に `audio_mode: "tts"` と `tts_provider: "freeai:female"` を設定します。プレイヤーは再生時に選択中の原稿を `save_file: false` で合成します。配布物にMP3は不要です。ブラウザーと同じ端末のTools（8095）、FreeAIの設定と接続を確認します。
 
-- 生成は `aidiy_text_to_speech` MCP を使う。MCP クライアントが不要な場合は以下の HTTP POST でも同等の処理を呼び出せる。
+- 制作時に発音や尺を計測する場合は `_gen_audio.py` または `aidiy_text_to_speech` を使い、保存先を指定します。HTTPで一場面を書き出す例です。
   ```
   POST http://127.0.0.1:8095/aidiy_text_to_speech/synthesize
   Body: { "speech_text": "ナレーション本文", "language": "ja", "provider": "freeai", "voice": "female",
-          "save_path": "D:/.../audio/scene_NNN.mp3" }
+          "save_path": "D:/.../audio/short_scene_001.mp3" }
   Response: JSON（save_path、使用provider、音声情報など。明示save_path時のbase64_audioは空文字）
   ```
 - 紹介ビデオの再生スピードは `ratio` 指定なし、または `ratio=None` で収録する。`freeai` の既定速度は 1.1 倍
@@ -50,7 +41,7 @@
 - **出力形式は必ず MP3**（WAV は禁止）。Gemini / FreeAI の WAV は内部で MP3 へ変換する（ffmpeg 優先、lameenc は変換の代替）
 - 選択したプロバイダで合成できない場合はエラーになる。別プロバイダへ自動切替しない。
 - 発音辞書は `_config/mcp_text_to_speech.json` が単一の正本
-- `scenario.js` の `narration` を変更したら、必ず同じテキストで音声を再生成して `audio/scene_NNN.mp3` を更新する（表示テキストと音声の乖離防止）
+- `short_narration` または `long_narration` を直したら、ページを再読み込みして該当モードの読みを確認する。制作時の `_gen_audio.py` は500バイトを超える既存のMP3をスキップするため、実測時は対象だけを退避してから再生成する。
 - 詳細手順は [`共通,mcp利用による自動ビデオ生成手順.md`](./共通,mcp利用による自動ビデオ生成手順.md) を参照
 
 ---
@@ -59,16 +50,12 @@
 
 `index.html` のプレイヤーは **ショート／ロング 2 段階の再生モード**に対応している。
 
-### scenario.js への追加フィールド
-
-各シーンに以下の原稿・音声・尺のフィールドを追加する:
-
 ### ナレーション文章の作り方
 
 | モード | 目安 | 注意 |
 |--------|------|------|
 | `short_narration` | 全シーン合計 **1 分以内**（60 秒以下） | まず普通に書いて音声生成・計測した後、長ければ 1 割程度削る。削りすぎず内容は残す |
-| `long_narration` | 制限なし（1 シーン 40〜60 秒程度が目安） | 詳しく丁寧に説明する。削る必要はない |
+| `long_narration` | 総合版は全体で10分以上を目安にする | 各章の基本図と補足図に合わせ、操作例や判断の理由を説明する |
 
 **ショート作成の流れ**: ① 全シーン分を書く → ② 音声生成・実尺計測 → ③ 合計が 60 秒超えなら各シーンを 1 割程度削る（削りすぎない）
 
@@ -78,30 +65,17 @@
 | `long_narration` | ロングモード用ナレーションテキスト（詳しい説明） |
 | `short_audio` | ショート音声ファイルパス（例: `"audio/short_scene_001.mp3"`） |
 | `long_audio` | ロング音声ファイルパス（例: `"audio/long_scene_001.mp3"`） |
-| `short_duration_sec` | ショート音声の実尺（秒） |
-| `short_start_sec` | ショートモードでの累積開始時刻（秒） |
-| `long_duration_sec` | ロング音声の実尺（秒） |
-| `long_start_sec` | ロングモードでの累積開始時刻（秒） |
+| `short_duration_sec`、`long_duration_sec` | 各モードの場面ごとの基準尺（秒） |
+| `short_start_sec`、`long_start_sec` | 各モードの先頭から数えた開始秒 |
 
-シナリオルートにも合計値を追加する:
+ルートの合計尺は `total_short_duration_sec` と `total_long_duration_sec` です。再生時の合成結果によって実際の再生時間が変わるため、メニューには目安を表示します。
 
-```javascript
-window.SCENARIO = {
-  // ...
-  "short_duration_sec": 19.516,   // ショートモード合計尺
-  "long_duration_sec": 261.817,   // ロングモード合計尺
-  "duration_sec": 122.736,        // 通常モード合計尺
-  "scenes": [ ... ]
-};
-```
-
-### 音声ファイル命名規則
+### 制作時の音声ファイル命名規則
 
 ```
 audio/
   short_scene_000.mp3   ← ショートモード用
   long_scene_000.mp3    ← ロングモード用
-  scene_000.mp3         ← 通常モード用（既存）
 ```
 
 ### プレイヤー（index.html）の動作
@@ -114,17 +88,17 @@ audio/
 
 ### 音声生成後の尺更新手順
 
-TTS で音声を生成したら Python で duration を再計算し `scenario.js` を更新する:
+制作時に短長のMP3を計測した場合は、両方のモードの開始秒と尺を更新します。以下は各ファイルの実測値を返す `get_mp3_duration` を用意した場合の例です。
 
 ```python
-# 各シーンの実測 duration を埋め込み、short/long の累積 start_sec を計算
-short_cumulative = 0.0
-for scene in scenarios["scenes"]:
-    dur = get_mp3_duration(f"audio/short_{scene['id']}.mp3")
-    scene["short_start_sec"] = short_cumulative
-    scene["short_duration_sec"] = dur
-    short_cumulative += dur
-scenario["short_duration_sec"] = short_cumulative
+for mode in ("short", "long"):
+    cumulative = 0.0
+    for scene in scenario["scenes"]:
+        duration = get_mp3_duration(scene[f"{mode}_audio"])
+        scene[f"{mode}_start_sec"] = round(cumulative, 3)
+        scene[f"{mode}_duration_sec"] = duration
+        cumulative += duration
+    scenario[f"total_{mode}_duration_sec"] = round(cumulative, 3)
 ```
 
 ---
@@ -134,7 +108,7 @@ scenario["short_duration_sec"] = short_cumulative
 各ビデオは `frontend_web/public/Xビデオ/AiDiy紹介_<テーマ>_ja/` 直下に配置する。
 `__all_ja` は総合版（手本）、`_<テーマ>_ja` はテーマ特化版。
 
-各ビデオのシナリオ・HTML・画像・音声は動画フォルダで管理します。VRMは兄弟の `_vrm/` を共有するため、動画フォルダだけで配布が完結するとは限りません。配布時はimportmap、共有CSS / JSを含めて参照先を確認します。
+各作品の原稿、HTML、図を作品フォルダで管理します。配布時は兄弟の `_common/` と `_vrm/`、importmap、Toolsの接続先を確認します。
 
 ### 総合版（`__all_ja`）
 
@@ -143,12 +117,16 @@ Xビデオ/AiDiy紹介__all_ja/
   index.html        プレイヤー（iframe + VRM アバター + 音声制御）
   scenario.js       window.SCENARIO 定義（scenes 配列）
   scene.css         全シーン共通スタイル
+  scene_core.js     紹介用の見出し・図・要点を描画
+  scenario.json     scenario.js と同じ内容の JSON
+  assets.json       画像・音声の一覧と尺
   scene_000.html    冒頭説明（ヒーロー）
   scene_001.html 〜 scene_NNN.html  本編
   scene_999.html    謝辞・まとめ・次につながる言葉（ヒーロー）
   ../_vrm/          共有VRMモデル（配布時も必要）
-  images/           MCP 画像生成で作成した scene_NNN.png
-  audio/            MCP TTS で作成した scene_NNN.mp3
+  images/           イラスト・図解の scene_NNN.png
+  _gen_audio.py     制作時に短長のMP3を書き出す
+  audio/            制作時の出力先。都度合成の配布物には不要
 ```
 
 ### テーマ特化版を新設する場合
@@ -177,155 +155,62 @@ sceneFrame.src = scene.id + ".html";   // → "scene_001.html"
 sceneFrame.src = `scene.html?n=${sceneIndex + 1}`;
 ```
 
-各 `scene_NNN.html` は完全な HTML ファイルとして個別に作成する。
-`scene.css` を `<link rel="stylesheet" href="scene.css">` で読み込む。
+現行実装では各 `scene_NNN.html` が `window._SCENE_INDEX` を指定し、`scenario.js` と `../_common/aidiy_scene.js` を読み込む。共通スクリプトは動画フォルダ内の `scene.css` と `scene_core.js` を読み込むため、テンプレートを複製するときに両方を含める。
+
+総合版のロングは各章の `detail.start_sec` から `detail.end_sec` まで、本文に対応する補足図と見出しを表示する。`detail.image` は `images/detail_NNN.png`。ショートは同じ章の基本図だけを使う。原稿を変更したら、字幕、補足図の切替時刻、`scenario.json`、`assets.json`、メニューの再生時間を合わせて更新する。
+
+`long_captions` は各場面の音声先頭からの秒数 `start_sec` と要約字幕 `text` の配列。文の切れ目を基準に字幕と補足図を調整する。未指定の場合は場面の `subtitle` を使う。ショートとロングを切り替え、右上の場面選択、音声と字幕、合計時間を確認する。
 
 ---
 
-## scenario.js の構造
+## 台本とシーンHTMLの対応
 
-```javascript
-window.SCENARIO = {
-  "project_name": "...",
-  "version": "take4",          // "avatar" の場合もある
-  "assets_policy": {
-    "audio_dir": "audio",
-    "image_dir": "images",
-    "avatar": "../_vrm/VRM_AiDiy.vrm"  // 共通VRMへの相対パス
-  },
-  "scenes": [
-    {
-      "id": "scene_000",       // HTML ファイル名と一致させる
-      "start_sec": 0.0,
-      "duration_sec": 11.616,
-      "expression": "neutral", // アバター表情
-      "accent": "#29d8ff",     // CSS --accent に適用
-      "layout": "hero",        // hero の場合は stage-hero クラス
-      "hero_image_focus": true,
-      "audio": "audio/scene_000.mp3",  // フルパスか相対パス
-      "image": "images/scene_000.png",
-      // ... chips / metrics / cards / facts / evidence
-    }
-  ],
-  "duration_sec": 90.912       // 全シーン合計
-}
-```
-
----
-
-## シーン HTML の構造
-
-### 通常シーン（左ビジュアル + 右コンテンツ）
+- `scenario.js` は `window.SCENARIO = …;` の形式で、`scenario.json` と同じ内容を持たせます。`version` は `mcp`、`assets_policy.avatar` は `../_vrm/VRM_AiDiy.vrm` です。
+- `scene_NNN.html` は表示に必要な部品を共通スクリプトから読み込みます。`window._SCENE_INDEX` は配列内の位置で、総合版の `scene_999.html` は `8` です。
+- `scene_core.js` は `headline`、`kicker`、`lead`、`chips`、`image` を表示します。ロング版では親画面の `aidiy-intro-detail` 通知に応じて `detail` の内容に切り替えます。基本図と補足図の両方で文字や図がアバターと重ならないことを確認します。
 
 ```html
-<div id="stage" class="stage fade-enter"
-     style="--accent:#29d8ff;--accent-soft:rgba(41,216,255,0.18);">
-  <section class="visual-panel">
-    <div class="visual-meta">
-      <div class="kicker">KICKER TEXT</div>
-      <div class="scene-id">scene_001 / 2 of 10</div>
-    </div>
-    <div class="image-shell">
-      <img class="scene-image" src="images/scene_001.png" ...>
-      <div class="image-placeholder">画像を読み込み中...</div>
-      <div class="image-overlay">
-        <div class="image-overlay-copy">
-          <div class="image-title">タイトル</div>
-          <p class="image-subtitle">サブタイトル</p>
-        </div>
-      </div>
-    </div>
-  </section>
-  <section class="content-panel">
-    <div class="content-scroll">
-      <!-- header-row / chip-row / metric-row / card-grid / detail-grid -->
-    </div>
-  </section>
-</div>
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AiDiy 紹介｜AiDiyで何ができる？</title>
+  <script>window._SCENE_INDEX = 0;</script>
+  <script src="scenario.js"></script>
+</head>
+<body><script src="../_common/aidiy_scene.js"></script></body>
+</html>
 ```
-
-### ヒーローシーン（scene_000 / scene_999）
-
-```html
-<div id="stage" class="stage stage-hero stage-hero-focus fade-enter"
-     style="--accent:#29d8ff;--accent-soft:rgba(41,216,255,0.18);">
-  <div class="hero-image-wrap">
-    <img class="hero-image" src="images/scene_000.png" ...>
-  </div>
-  <div class="hero-overlay">
-    <div class="hero-kicker">KICKER</div>
-    <h1 class="hero-title">タイトル</h1>
-    <div class="hero-headline">
-      <span class="headline-line">...</span>
-    </div>
-    <p class="hero-lead">リード文</p>
-    <div class="hero-meta">scene_000 / 1 of 10</div>
-  </div>
-</div>
-```
-
----
 
 ## アバター版固有のルール
 
 ### VRM アバター統合
 
-- `index.html` の左パネル（38%）に Three.js + `@pixiv/three-vrm` でレンダリング
+- `index.html` は画面右側に Three.js と `@pixiv/three-vrm` でアバターを描画する。狭い画面では非表示になる。
 - VRM ファイル: `../_vrm/VRM_AiDiy.vrm`（動画フォルダの兄弟にある共有資産）
 - リップシンク: `window.audioPlayer`（`<audio>` タグ）の AudioContext + AnalyserNode で `aa` 表情を駆動
 - `window.__avatarSetExpression?.(scene.expression || "neutral")` でシーン切替時に表情を設定
 
-### 音声・画像の参照先
+### 素材と根拠の確認
 
-アバター版は既存 take の音声・画像を再利用する。パスは相対で指定する:
+- 画像は `images/scene_NNN.png` と `images/detail_NNN.png` を使い、他の作品や以前の版への参照が残らないようにする。
+- 業務例の説明は `source_documents` と各場面の `evidence` にあるファイルを開いて確認する。特に売上伝票の扱いは `frontend_web/src/components/Tトラン/T商品売上/T商品売上編集.vue` と [文書ファイリング](./共通,文書ファイリング.md) を照合する。
 
-```javascript
-"audio": "../AiDiy紹介ビデオtake4/audio/scene_001.mp3"
-"image": "../AiDiy紹介ビデオtake4/images/scene_001.png"
-```
+## 新しい紹介ビデオを作る手順
 
-### aidiy_sozai の使用範囲
-
-`aidiy_sozai/` フォルダはアバター関連の素材のみ使用する。業務画面スクリーンショット（配車管理、生産計画など）は使わない。
-
-| 使う素材 | 用途 |
-|---------|------|
-| `aidiy_sozai/アイディ.png` | hero シーン（scene_000、scene_999） |
-| `aidiy_sozai/frontend_avatar_webモード.png` | scene_005 AIコアとアバターの Web モード説明 |
-| `aidiy_sozai/frontend_avator_desktopモード.png` | scene_005 AIコアとアバターの Desktop モード説明 |
-
-上記以外のシーンでは take の `images/scene_NNN.png` を使う。
-
----
-
-## 新 take 作成の流れ
-
-1. `AiDiy紹介ビデオtakeN/` フォルダを作成
-2. `scenario.js` を定義（scenes 配列、audio/image パス）
-3. `scene.css` を既存 take からコピー
-4. `index.html` を既存 take からコピーし、`sceneFrame.src = scene.id + ".html"` を確認
-5. MCP（TTS / 画像生成）で `audio/` と `images/` を生成
-6. 各 `scene_NNN.html` を個別に作成（ヒーローは hero 構造、それ以外は visual+content 構造）
-7. `assets.json` / `scenario.json` は自動生成または省略可
-
-## アバター版作成の流れ
-
-1. `AiDiy紹介アバター/` フォルダを作成
-2. ベースにする take を決め、`scenario.js` でその音声・画像を参照
-3. `scene.css` を take からコピー
-4. `index.html` を VRM 統合版として作成（左 38% アバター、右 62% iframe）
-5. 各 `scene_NNN.html` を個別に作成（avatar 版でも構造は take と同じ）
-6. hero シーンと scene_005（アバター説明）だけ `aidiy_sozai/` の画像を使う
-
----
+1. `AiDiy紹介__all_ja/` を手本に `AiDiy紹介_<テーマ>_ja/` を作り、`index.html`、`scene.css`、`scene_core.js` と必要な作成スクリプトをそろえる。
+2. `frontend_web/src/components/Xビデオ.vue` にカードとURL、`frontend_web/src/router/index.ts` に静的ページの別名ルートを追加する。メニューから作品を開けることを確認する。
+3. `scenario.js` と `scenario.json` の台本、根拠、短長の原稿、図と字幕をそろえる。各 `scene_NNN.html` の配列位置を更新する。
+4. 図を用意し、必要に応じて短長の音声を生成・計測する。`assets.json` の画像・音声の一覧と尺を更新する。都度合成では音声の状態を `tts` にし、配布しないMP3のバイト数は記載しない。
+5. [Xビデオの配布と再生](./共通,mcp利用による自動ビデオ生成手順.md#xビデオの配布と再生) に従い、MP3を同梱しない状態で短長の再生と場面選択を確かめる。
 
 ## よくある間違い
 
 | 間違い | 正しい対処 |
 |--------|-----------|
 | `scene.html?n=N` で切り替えようとする | `scene.id + ".html"` で個別ファイルを参照する |
-| アバター版で全シーンに aidiy_sozai 画像を使う | アバター関連（アイディ、web/desktop モード）のみ使い、他は take の images を使う |
-| 通常シーンに `stage-hero` を付ける | `stage-hero` / `stage-hero-focus` はヒーローシーン（000, 999）のみ |
-| アバター版で音声を独自生成しようとする | 既存 take の `audio/` を相対パスで参照する |
+| 末尾のシーン番号を配列位置に使う | `scene_999` の配列位置は全場面数から1を引く |
+| 制作時のMP3を差し替えても読みが変わらない | 都度合成では原稿を修正してからページを再読み込みする |
 | `vrm/VRM_AiDiy.vrm`（フォルダ内相対）で参照する | 共通フォルダの `../_vrm/VRM_AiDiy.vrm` を参照する |
 | ビデオフォルダごとに VRM を複製する | `frontend_web/public/Xビデオ/_vrm/` の 1 箇所だけを共有する |

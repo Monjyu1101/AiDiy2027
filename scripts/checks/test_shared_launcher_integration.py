@@ -112,7 +112,7 @@ class SharedLauncherIntegration(unittest.TestCase):
                     if not windows: target.chmod(0o755)
                 # sharedが先頭のPATHを維持したまま2回実行する。
                 path_value = os.pathsep.join([str(shared), *[str(path.parent) for path in paths.values()]])
-                stack.enter_context(patch.dict(os.environ, {'PATH': path_value}))
+                stack.enter_context(patch.object(os, 'environ', {'PATH': path_value}))
                 for _ in range(2):
                     self.register_all(modules)
                     self.assertEqual(os.environ['PATH'], path_value)

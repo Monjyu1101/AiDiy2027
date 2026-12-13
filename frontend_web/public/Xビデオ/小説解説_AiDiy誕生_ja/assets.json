@@ -4,13 +4,14 @@
   "status": "complete",
   "policy": {
     "visual_generation": "auto",
-    "audio_generation": "edge_female",
+    "audio_generation": "edge:female",
     "language": "ja",
     "layout": "left_avatar_38_right_content_62",
     "avatar_model": "../_vrm/VRM_female.vrm",
     "evidence_source": [
-      "../小説解説_AiDiy誕生.md"
-    ]
+      "小説解説_AiDiy誕生.md"
+    ],
+    "audio_mode": "tts"
   },
   "images": [
     {
@@ -167,12 +168,54 @@
       "scene_id": "scene_025",
       "status": "generated",
       "path": "images/scene_025.png",
-      "bytes": 1939029
+      "bytes": 2913947
     },
     {
       "scene_id": "scene_026",
       "status": "generated",
       "path": "images/scene_026.png",
+      "bytes": 2668180
+    },
+    {
+      "scene_id": "scene_027",
+      "status": "generated",
+      "path": "images/scene_027.png",
+      "bytes": 2455887
+    },
+    {
+      "scene_id": "scene_028",
+      "status": "generated",
+      "path": "images/scene_028.png",
+      "bytes": 2074490
+    },
+    {
+      "scene_id": "scene_029",
+      "status": "generated",
+      "path": "images/scene_029.png",
+      "bytes": 2917823
+    },
+    {
+      "scene_id": "scene_030",
+      "status": "generated",
+      "path": "images/scene_030.png",
+      "bytes": 2183717
+    },
+    {
+      "scene_id": "scene_031",
+      "status": "generated",
+      "path": "images/scene_031.png",
+      "bytes": 2702138
+    },
+    {
+      "scene_id": "scene_032",
+      "status": "generated",
+      "path": "images/scene_032.png",
+      "bytes": 1939029
+    },
+    {
+      "scene_id": "scene_033",
+      "status": "generated",
+      "path": "images/scene_033.png",
       "bytes": 3081042
     },
     {
@@ -185,286 +228,286 @@
   "audio": [
     {
       "scene_id": "scene_000",
-      "status": "generated",
+      "status": "tts",
+      "short_duration_sec": 15.488583,
       "short_path": "audio/short_scene_000.mp3",
-      "short_bytes": 99792,
-      "short_duration_sec": 16.632,
-      "long_path": "audio/long_scene_000.mp3",
-      "long_bytes": 333648,
-      "long_duration_sec": 55.608
+      "long_duration_sec": 82.228667,
+      "long_path": "audio/long_scene_000.mp3"
     },
     {
       "scene_id": "scene_001",
-      "status": "generated",
+      "status": "tts",
+      "short_duration_sec": 17.410958,
       "short_path": "audio/short_scene_001.mp3",
-      "short_bytes": 97632,
-      "short_duration_sec": 16.272,
-      "long_path": "audio/long_scene_001.mp3",
-      "long_bytes": 306000,
-      "long_duration_sec": 51.0
+      "long_duration_sec": 55.701833,
+      "long_path": "audio/long_scene_001.mp3"
     },
     {
       "scene_id": "scene_002",
-      "status": "generated",
+      "status": "tts",
+      "short_duration_sec": 12.867333,
       "short_path": "audio/short_scene_002.mp3",
-      "short_bytes": 74592,
-      "short_duration_sec": 12.432,
-      "long_path": "audio/long_scene_002.mp3",
-      "long_bytes": 421488,
-      "long_duration_sec": 70.248
+      "long_duration_sec": 80.085917,
+      "long_path": "audio/long_scene_002.mp3"
     },
     {
       "scene_id": "scene_003",
-      "status": "generated",
+      "status": "tts",
+      "short_duration_sec": 14.260833,
       "short_path": "audio/short_scene_003.mp3",
-      "short_bytes": 85536,
-      "short_duration_sec": 14.256,
-      "long_path": "audio/long_scene_003.mp3",
-      "long_bytes": 346176,
-      "long_duration_sec": 57.696
+      "long_duration_sec": 63.493208,
+      "long_path": "audio/long_scene_003.mp3"
     },
     {
       "scene_id": "scene_004",
-      "status": "generated",
+      "status": "tts",
+      "short_duration_sec": 13.606917,
       "short_path": "audio/short_scene_004.mp3",
-      "short_bytes": 77328,
-      "short_duration_sec": 12.888,
-      "long_path": "audio/long_scene_004.mp3",
-      "long_bytes": 600624,
-      "long_duration_sec": 100.104
+      "long_duration_sec": 111.865375,
+      "long_path": "audio/long_scene_004.mp3"
     },
     {
       "scene_id": "scene_005",
-      "status": "generated",
+      "status": "tts",
+      "short_duration_sec": 15.812,
       "short_path": "audio/short_scene_005.mp3",
-      "short_bytes": 92448,
-      "short_duration_sec": 15.408,
-      "long_path": "audio/long_scene_005.mp3",
-      "long_bytes": 347760,
-      "long_duration_sec": 57.96
+      "long_duration_sec": 63.698917,
+      "long_path": "audio/long_scene_005.mp3"
     },
     {
       "scene_id": "scene_006",
-      "status": "generated",
+      "status": "tts",
+      "short_duration_sec": 14.660458,
       "short_path": "audio/short_scene_006.mp3",
-      "short_bytes": 90720,
-      "short_duration_sec": 15.12,
-      "long_path": "audio/long_scene_006.mp3",
-      "long_bytes": 349056,
-      "long_duration_sec": 58.176
+      "long_duration_sec": 62.075583,
+      "long_path": "audio/long_scene_006.mp3"
     },
     {
       "scene_id": "scene_007",
-      "status": "generated",
+      "status": "tts",
+      "short_duration_sec": 17.433292,
       "short_path": "audio/short_scene_007.mp3",
-      "short_bytes": 99792,
-      "short_duration_sec": 16.632,
-      "long_path": "audio/long_scene_007.mp3",
-      "long_bytes": 373968,
-      "long_duration_sec": 62.328
+      "long_duration_sec": 70.553333,
+      "long_path": "audio/long_scene_007.mp3"
     },
     {
       "scene_id": "scene_008",
-      "status": "generated",
+      "status": "tts",
+      "short_duration_sec": 13.355875,
       "short_path": "audio/short_scene_008.mp3",
-      "short_bytes": 80784,
-      "short_duration_sec": 13.464,
-      "long_path": "audio/long_scene_008.mp3",
-      "long_bytes": 521856,
-      "long_duration_sec": 86.976
+      "long_duration_sec": 94.450792,
+      "long_path": "audio/long_scene_008.mp3"
     },
     {
       "scene_id": "scene_009",
-      "status": "generated",
+      "status": "tts",
+      "short_duration_sec": 16.68875,
       "short_path": "audio/short_scene_009.mp3",
-      "short_bytes": 97056,
-      "short_duration_sec": 16.176,
-      "long_path": "audio/long_scene_009.mp3",
-      "long_bytes": 351792,
-      "long_duration_sec": 58.632
+      "long_duration_sec": 65.807333,
+      "long_path": "audio/long_scene_009.mp3"
     },
     {
       "scene_id": "scene_010",
-      "status": "generated",
+      "status": "tts",
+      "short_duration_sec": 15.602583,
       "short_path": "audio/short_scene_010.mp3",
-      "short_bytes": 91296,
-      "short_duration_sec": 15.216,
-      "long_path": "audio/long_scene_010.mp3",
-      "long_bytes": 347328,
-      "long_duration_sec": 57.888
+      "long_duration_sec": 65.328208,
+      "long_path": "audio/long_scene_010.mp3"
     },
     {
       "scene_id": "scene_011",
-      "status": "generated",
+      "status": "tts",
+      "short_duration_sec": 16.005792,
       "short_path": "audio/short_scene_011.mp3",
-      "short_bytes": 94752,
-      "short_duration_sec": 15.792,
-      "long_path": "audio/long_scene_011.mp3",
-      "long_bytes": 333216,
-      "long_duration_sec": 55.536
+      "long_duration_sec": 61.979375,
+      "long_path": "audio/long_scene_011.mp3"
     },
     {
       "scene_id": "scene_012",
-      "status": "generated",
+      "status": "tts",
+      "short_duration_sec": 16.687583,
       "short_path": "audio/short_scene_012.mp3",
-      "short_bytes": 98640,
-      "short_duration_sec": 16.44,
-      "long_path": "audio/long_scene_012.mp3",
-      "long_bytes": 389664,
-      "long_duration_sec": 64.944
+      "long_duration_sec": 72.01475,
+      "long_path": "audio/long_scene_012.mp3"
     },
     {
       "scene_id": "scene_013",
-      "status": "generated",
+      "status": "tts",
+      "short_duration_sec": 16.131042,
       "short_path": "audio/short_scene_013.mp3",
-      "short_bytes": 93456,
-      "short_duration_sec": 15.576,
-      "long_path": "audio/long_scene_013.mp3",
-      "long_bytes": 591984,
-      "long_duration_sec": 98.664
+      "long_duration_sec": 108.231375,
+      "long_path": "audio/long_scene_013.mp3"
     },
     {
       "scene_id": "scene_014",
-      "status": "generated",
+      "status": "tts",
+      "short_duration_sec": 15.248583,
       "short_path": "audio/short_scene_014.mp3",
-      "short_bytes": 91296,
-      "short_duration_sec": 15.216,
-      "long_path": "audio/long_scene_014.mp3",
-      "long_bytes": 379440,
-      "long_duration_sec": 63.24
+      "long_duration_sec": 68.846875,
+      "long_path": "audio/long_scene_014.mp3"
     },
     {
       "scene_id": "scene_015",
-      "status": "generated",
+      "status": "tts",
+      "short_duration_sec": 14.621417,
       "short_path": "audio/short_scene_015.mp3",
-      "short_bytes": 81792,
-      "short_duration_sec": 13.632,
-      "long_path": "audio/long_scene_015.mp3",
-      "long_bytes": 586080,
-      "long_duration_sec": 97.68
+      "long_duration_sec": 107.3415,
+      "long_path": "audio/long_scene_015.mp3"
     },
     {
       "scene_id": "scene_016",
-      "status": "generated",
+      "status": "tts",
+      "short_duration_sec": 14.369042,
       "short_path": "audio/short_scene_016.mp3",
-      "short_bytes": 82080,
-      "short_duration_sec": 13.68,
-      "long_path": "audio/long_scene_016.mp3",
-      "long_bytes": 347904,
-      "long_duration_sec": 57.984
+      "long_duration_sec": 64.501292,
+      "long_path": "audio/long_scene_016.mp3"
     },
     {
       "scene_id": "scene_017",
-      "status": "generated",
+      "status": "tts",
+      "short_duration_sec": 18.540542,
       "short_path": "audio/short_scene_017.mp3",
-      "short_bytes": 110448,
-      "short_duration_sec": 18.408,
-      "long_path": "audio/long_scene_017.mp3",
-      "long_bytes": 395136,
-      "long_duration_sec": 65.856
+      "long_duration_sec": 73.686958,
+      "long_path": "audio/long_scene_017.mp3"
     },
     {
       "scene_id": "scene_018",
-      "status": "generated",
+      "status": "tts",
+      "short_duration_sec": 15.836458,
       "short_path": "audio/short_scene_018.mp3",
-      "short_bytes": 97632,
-      "short_duration_sec": 16.272,
-      "long_path": "audio/long_scene_018.mp3",
-      "long_bytes": 609552,
-      "long_duration_sec": 101.592
+      "long_duration_sec": 109.288375,
+      "long_path": "audio/long_scene_018.mp3"
     },
     {
       "scene_id": "scene_019",
-      "status": "generated",
+      "status": "tts",
+      "short_duration_sec": 16.570792,
       "short_path": "audio/short_scene_019.mp3",
-      "short_bytes": 98352,
-      "short_duration_sec": 16.392,
-      "long_path": "audio/long_scene_019.mp3",
-      "long_bytes": 380304,
-      "long_duration_sec": 63.384
+      "long_duration_sec": 72.340375,
+      "long_path": "audio/long_scene_019.mp3"
     },
     {
       "scene_id": "scene_020",
-      "status": "generated",
+      "status": "tts",
+      "short_duration_sec": 17.061667,
       "short_path": "audio/short_scene_020.mp3",
-      "short_bytes": 99360,
-      "short_duration_sec": 16.56,
-      "long_path": "audio/long_scene_020.mp3",
-      "long_bytes": 376128,
-      "long_duration_sec": 62.688
+      "long_duration_sec": 69.687917,
+      "long_path": "audio/long_scene_020.mp3"
     },
     {
       "scene_id": "scene_021",
-      "status": "generated",
+      "status": "tts",
+      "short_duration_sec": 16.818625,
       "short_path": "audio/short_scene_021.mp3",
-      "short_bytes": 97200,
-      "short_duration_sec": 16.2,
-      "long_path": "audio/long_scene_021.mp3",
-      "long_bytes": 507024,
-      "long_duration_sec": 84.504
+      "long_duration_sec": 93.795292,
+      "long_path": "audio/long_scene_021.mp3"
     },
     {
       "scene_id": "scene_022",
-      "status": "generated",
+      "status": "tts",
+      "short_duration_sec": 16.914,
       "short_path": "audio/short_scene_022.mp3",
-      "short_bytes": 98208,
-      "short_duration_sec": 16.368,
-      "long_path": "audio/long_scene_022.mp3",
-      "long_bytes": 371232,
-      "long_duration_sec": 61.872
+      "long_duration_sec": 69.597083,
+      "long_path": "audio/long_scene_022.mp3"
     },
     {
       "scene_id": "scene_023",
-      "status": "generated",
+      "status": "tts",
+      "short_duration_sec": 18.86125,
       "short_path": "audio/short_scene_023.mp3",
-      "short_bytes": 110304,
-      "short_duration_sec": 18.384,
-      "long_path": "audio/long_scene_023.mp3",
-      "long_bytes": 355824,
-      "long_duration_sec": 59.304
+      "long_duration_sec": 67.580958,
+      "long_path": "audio/long_scene_023.mp3"
     },
     {
       "scene_id": "scene_024",
-      "status": "generated",
+      "status": "tts",
+      "short_duration_sec": 20.057833,
       "short_path": "audio/short_scene_024.mp3",
-      "short_bytes": 115056,
-      "short_duration_sec": 19.176,
-      "long_path": "audio/long_scene_024.mp3",
-      "long_bytes": 414864,
-      "long_duration_sec": 69.144
+      "long_duration_sec": 78.957708,
+      "long_path": "audio/long_scene_024.mp3"
     },
     {
       "scene_id": "scene_025",
-      "status": "generated",
+      "status": "tts",
+      "short_duration_sec": 13.769583,
       "short_path": "audio/short_scene_025.mp3",
-      "short_bytes": 107856,
-      "short_duration_sec": 17.976,
-      "long_path": "audio/long_scene_025.mp3",
-      "long_bytes": 375840,
-      "long_duration_sec": 62.64
+      "long_duration_sec": 61.247667,
+      "long_path": "audio/long_scene_025.mp3"
     },
     {
       "scene_id": "scene_026",
-      "status": "generated",
+      "status": "tts",
+      "short_duration_sec": 13.289625,
       "short_path": "audio/short_scene_026.mp3",
-      "short_bytes": 94464,
-      "short_duration_sec": 15.744,
-      "long_path": "audio/long_scene_026.mp3",
-      "long_bytes": 384192,
-      "long_duration_sec": 64.032
+      "long_duration_sec": 60.383125,
+      "long_path": "audio/long_scene_026.mp3"
+    },
+    {
+      "scene_id": "scene_027",
+      "status": "tts",
+      "short_duration_sec": 14.616083,
+      "short_path": "audio/short_scene_027.mp3",
+      "long_duration_sec": 63.284375,
+      "long_path": "audio/long_scene_027.mp3"
+    },
+    {
+      "scene_id": "scene_028",
+      "status": "tts",
+      "short_duration_sec": 11.97625,
+      "short_path": "audio/short_scene_028.mp3",
+      "long_duration_sec": 64.533792,
+      "long_path": "audio/long_scene_028.mp3"
+    },
+    {
+      "scene_id": "scene_029",
+      "status": "tts",
+      "short_duration_sec": 14.041708,
+      "short_path": "audio/short_scene_029.mp3",
+      "long_duration_sec": 60.20125,
+      "long_path": "audio/long_scene_029.mp3"
+    },
+    {
+      "scene_id": "scene_030",
+      "status": "tts",
+      "short_duration_sec": 16.400333,
+      "short_path": "audio/short_scene_030.mp3",
+      "long_duration_sec": 74.532292,
+      "long_path": "audio/long_scene_030.mp3"
+    },
+    {
+      "scene_id": "scene_031",
+      "status": "tts",
+      "short_duration_sec": 18.291708,
+      "short_path": "audio/short_scene_031.mp3",
+      "long_duration_sec": 90.694125,
+      "long_path": "audio/long_scene_031.mp3"
+    },
+    {
+      "scene_id": "scene_032",
+      "status": "tts",
+      "short_duration_sec": 18.091667,
+      "short_path": "audio/short_scene_032.mp3",
+      "long_duration_sec": 68.549125,
+      "long_path": "audio/long_scene_032.mp3"
+    },
+    {
+      "scene_id": "scene_033",
+      "status": "tts",
+      "short_duration_sec": 16.797625,
+      "short_path": "audio/short_scene_033.mp3",
+      "long_duration_sec": 70.259458,
+      "long_path": "audio/long_scene_033.mp3"
     },
     {
       "scene_id": "scene_999",
-      "status": "generated",
+      "status": "tts",
+      "short_duration_sec": 19.309458,
       "short_path": "audio/short_scene_999.mp3",
-      "short_bytes": 133488,
-      "short_duration_sec": 22.248,
-      "long_path": "audio/long_scene_999.mp3",
-      "long_bytes": 501696,
-      "long_duration_sec": 83.616
+      "long_duration_sec": 74.478083,
+      "long_path": "audio/long_scene_999.mp3"
     }
   ],
-  "short_duration_sec": 448.56,
-  "long_duration_sec": 1933.296,
-  "duration_sec": 1933.296
+  "short_duration_sec": 557.496248,
+  "long_duration_sec": 2621.302291,
+  "duration_sec": 2621.302291
 }

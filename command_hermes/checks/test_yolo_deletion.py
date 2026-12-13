@@ -18,7 +18,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 # CLI/config の import も利用者の設定・認証ストアから切り離す。
 _home = tempfile.TemporaryDirectory(prefix="aidiy-yolo-check-")
-_env = patch.dict(os.environ, {
+_fixture = {
+    **{k: os.environ[k] for k in ("SYSTEMROOT", "WINDIR", "COMSPEC", "PATH", "TEMP", "TMP")
+       if k in os.environ},
     "HOME": _home.name,
     "USERPROFILE": _home.name,
     "HERMES_HOME": str(Path(_home.name) / ".hermes"),
@@ -30,16 +32,15 @@ _env = patch.dict(os.environ, {
     "HERMES_SESSION_PLATFORM": "",
     "HERMES_EXEC_ASK": "",
     "HERMES_TERMINAL_SECURITY_MODE": "auto",
-})
-_env.start()
-import cli_main
-from agent import codex_runtime
-from agent.transports import codex_app_server_session as codex_transport
-from tools import approval, terminal_tool
+}
+with patch.object(os, "environ", _fixture):
+    import cli_main
+    from agent import codex_runtime
+    from agent.transports import codex_app_server_session as codex_transport
+    from tools import approval, terminal_tool
 
 
 def tearDownModule():
-    _env.stop()
     # Windows は開いたままのログ（.__agent.lock）を削除できないため、先にハンドラーを閉じる。
     logging.shutdown()
     _home.cleanup()
@@ -47,6 +48,7 @@ def tearDownModule():
 
 class YoloDeletionTest(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.object(os, "environ", _fixture.copy()))
         self.directory = tempfile.TemporaryDirectory(prefix="aidiy-delete-fixture-")
         self.addCleanup(self.directory.cleanup)
         self.path = Path(self.directory.name) / "delete-me.txt"
@@ -158,7 +160,7 @@ class YoloDeletionTest(unittest.TestCase):
         self.assertIsNotNone(_check_sensitive_path(str(Path(os.environ["HERMES_HOME"]) / "config.yaml")))
         self.assertIsNotNone(_check_protected_instruction_write([str(Path(self.directory.name) / "AGENTS.md")]))
         self.prompt.assert_called_once()
-        with patch.dict(os.environ, {"HERMES_WRITE_SAFE_ROOT": self.directory.name}):
+        with patch.object(os, "environ", {**_fixture, "HERMES_WRITE_SAFE_ROOT": self.directory.name}):
             self.assertIn("outside HERMES_WRITE_SAFE_ROOT", get_write_denied_error(str(Path(_home.name) / "outside.txt")))
         self.assertTrue(self.path.exists())
 

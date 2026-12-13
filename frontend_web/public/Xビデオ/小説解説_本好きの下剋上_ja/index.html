@@ -383,14 +383,14 @@
     }
   </script>
 </head>
-<body>
+<body class="illustrated">
   <div class="app">
     <header class="topbar">
       <div class="brand-wrap">
         <div class="brand">小説解説『本好きの下剋上』</div>
       </div>
       <div class="top-actions">
-        <div class="top-note">本を求める病弱な少女が、紙作りから王権、そして図書館都市へ駆け上がる本編全5部を紹介します。全編ネタバレあり。</div>
+        <div class="top-note">全5部のネタバレあり　<a href="https://ja.wikipedia.org/wiki/本好きの下剋上" target="_blank" rel="noopener noreferrer">出典　Wikipedia 日本語版「本好きの下剋上」</a></div>
         <button id="speakerBtn" class="speaker-btn" type="button" aria-label="スピーカー オン" aria-pressed="false" title="スピーカー オン">🔊</button>
       </div>
     </header>
@@ -489,7 +489,7 @@
     }
 
     function getTotalDurationSec() {
-      const raw = audioMode === "long" ? (scenario.long_duration_sec || 0) : (scenario.short_duration_sec || 0);
+      const raw = audioMode === "long" ? (scenario.total_long_duration_sec || 0) : (scenario.total_short_duration_sec || 0);
       if (raw > 0) return raw;
       const fallbackTotal = (scenario.scenes || []).reduce((sum, scene) => sum + getSceneDurationSec(scene), 0);
       return fallbackTotal || 1;
@@ -524,6 +524,12 @@
 
     let sceneIndex = getInitialSceneIndex();
     let playing = false;
+    function setPlaying(active) {
+      playing = active;
+      playBtn.textContent = active ? "⏸" : "▶";
+      playBtn.setAttribute("aria-label", active ? "一時停止" : "再生");
+      document.body.classList.toggle("playing", active);
+    }
     let sceneElapsedMs = 0;
     let sceneStartedAt = 0;
     let tickTimer = null;
@@ -593,8 +599,7 @@
     function updateTimerAndProgress() {
       const total = getTotalDurationSec();
       const current = currentTimelineSec();
-      const sceneId = (scenario.scenes[sceneIndex]?.id ?? `scene_${String(sceneIndex).padStart(3,"0")}`).replace("scene_", "Scene_");
-      timer.textContent = `${formatTime(current)} / ${formatTime(total)}  ${sceneId} (${sceneIndex + 1}/${scenario.scenes.length})`;
+      timer.textContent = formatTime(current) + " / " + formatTime(total);
       progressFill.style.width = `${Math.min(100, (current / Math.max(0.1, total)) * 100)}%`;
     }
 
@@ -664,12 +669,11 @@
         || /gesture|interact|allowed/i.test(message);
       if (!blocked || token !== playbackToken) return false;
 
-      playing = false;
+      setPlaying(false);
       pendingGesturePlayback = true;
       clearTimers();
       audioPlayer.pause();
       window.__avatarOnAudioStop?.();
-      playBtn.textContent = "▶";
       sceneElapsedMs = 0;
       effectiveSceneDuration = 0;
       updateTimerAndProgress();
@@ -706,6 +710,7 @@
     window.triggerRequestedPlayback = triggerRequestedPlayback;
 
     async function audioFileExists(audioPath) {
+      if (scenario.assets_policy?.audio_mode === "tts") return false;
       const audioSrc = getVersionedAudioSrc(audioPath);
       if (audioExistsCache.has(audioSrc)) return audioExistsCache.get(audioSrc);
 
@@ -777,7 +782,7 @@
           voice,
           ratio,
           language: "ja",
-          mcp_tool: "aidiy_text_to_speech.synthesize_speech",
+          save_file: false, mcp_tool: "aidiy_text_to_speech.synthesize_speech",
         });
         const blobUrl = URL.createObjectURL(blob);
         ttsAudioCache.set(cacheKey, blobUrl);
@@ -794,7 +799,7 @@
     }
 
     async function prefetchSceneAudio(scene) {
-      if (!scene) return;
+      if (!scene || !playing) return;
 
       const audioPath = getSceneAudio(scene);
       if (audioPath) {
@@ -828,7 +833,7 @@
 
 
       try {
-        console.warn(`${reason}; MCP aidiy_text_to_speech で音声合成します`);
+        if (scenario.assets_policy?.audio_mode !== "tts") console.warn(reason);
         setTtsStatus(pendingGesturePlayback ? "自動再生待機中（クリックで開始）" : "TTS");
         const blobUrl = await getTtsBlobUrl(scene);
         if (!blobUrl || token !== playbackToken || !playing) return;
@@ -870,7 +875,7 @@
           effectiveSceneDuration = dur;
           armAudioEndedHook(token);
           armSceneEndTimer(dur * 1000 - currentMs + 5000, token);
-          prefetchSceneAudio(scenario.scenes[sceneIndex + 2]);
+          prefetchSceneAudio(scenario.scenes[sceneIndex + 1]);
         }, { once: true });
         if (audioPlayer.readyState >= 1) {
           syncResumePosition();
@@ -881,13 +886,12 @@
         if (token !== playbackToken) return;
         if (handleAutoplayBlocked(e, token)) return;
         console.warn("MCP TTS 合成または再生に失敗", e);
-        playing = false;
-        playBtn.textContent = "▶";
+        setPlaying(false);
         clearTimers();
         updateTimerAndProgress();
       } finally {
         if (token === playbackToken && !pendingGesturePlayback) {
-          setTtsStatus("");
+          setTtsStatus(playing ? "" : "音声合成に失敗しました。AiDiy Tools と音声サービスの接続を確認してください。");
         }
       }
     }
@@ -952,8 +956,7 @@
       }).catch((error) => {
         if (handleAutoplayBlocked(error, token)) return;
         console.warn("音声を再生できないため、再生時間は進めません", error);
-        playing = false;
-        playBtn.textContent = "▶";
+        setPlaying(false);
         clearTimers();
         updateTimerAndProgress();
       });
@@ -965,8 +968,7 @@
       if (sceneElapsedMs >= dur * 1000 - 80) {
         sceneElapsedMs = 0;
       }
-      playing = true;
-      playBtn.textContent = "⏸";
+      setPlaying(true);
       const begin = () => {
         if (!playing) return;
         window.__avatarResumeAudioContext?.();
@@ -978,8 +980,7 @@
 
     function pause() {
       if (!playing) return;
-      playing = false;
-      playBtn.textContent = "▶";
+      setPlaying(false);
       const pauseDur = effectiveSceneDuration > 0 ? effectiveSceneDuration : getSceneDurationSec(currentScene());
       sceneElapsedMs = Math.min(
         Number.isFinite(audioPlayer.currentTime) && audioPlayer.currentTime > 0
@@ -1016,8 +1017,7 @@
         window.__avatarOnAudioStop?.();
         snapTimerToSceneScheduledEnd();
         progressFill.style.width = "100%";
-        playing = false;
-        playBtn.textContent = "▶";
+        setPlaying(false);
       }
     }
 
@@ -1250,8 +1250,8 @@
     };
 
     try {
-      const gltf = await loadWith(loader, "../_vrm/VRM_female.vrm");
-      vrm = gltf.userData?.vrm || null;
+      const gltf = location.protocol === "file:" ? null : await loadWith(loader, "../_vrm/VRM_female.vrm");
+      vrm = gltf?.userData?.vrm || null;
       if (vrm) {
         try { VRMUtils.removeUnnecessaryVertices(gltf.scene); } catch {}
         try { VRMUtils.removeUnnecessaryJoints(gltf.scene); } catch {}

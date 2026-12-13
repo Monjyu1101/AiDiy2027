@@ -257,11 +257,11 @@ class HermesReadonlyAdapterTest(unittest.TestCase):
         # Windows は使用中の cwd を削除できないため、一時フォルダより先に cwd を戻す（後始末は登録の逆順）。
         directory = self.enterContext(TemporaryDirectory())
         self.addCleanup(os.chdir, original_cwd)
-        with patch.dict(os.environ, {
+        with patch.object(os, "environ", {
             "HERMES_SAFE_MODE": "0", "HERMES_KANBAN_TASK": "parent-worker",
             "HERMES_KANBAN_GOAL_MODE": "1", "HERMES_YOLO_MODE": "1", "TERMINAL_ENV": "docker",
             "HERMES_DISABLE_LAZY_INSTALLS": "0", "HERMES_LAZY_INSTALL_TARGET": "/fixture/install-target",
-        }, clear=True):
+        }):
             def load_runtime():
                 self.assertEqual(Path.cwd(), Path(directory).resolve())
                 self.assertEqual(os.environ["TERMINAL_CWD"], str(Path(directory).resolve()))

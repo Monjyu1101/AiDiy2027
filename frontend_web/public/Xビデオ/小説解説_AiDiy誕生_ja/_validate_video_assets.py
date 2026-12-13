@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import ast
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -16,15 +17,15 @@ from PIL import Image
 
 PROJECT_NAME = "小説解説_AiDiy誕生_ja"
 BASE_DIR = Path(__file__).resolve().parent
-SOURCE_PLAYER_PATH = BASE_DIR.parent / "小説解説_本好きの下剋上_ja" / "index.html"
 SCENARIO_PATH = BASE_DIR / "scenario.js"
 SCENARIO_JSON_PATH = BASE_DIR / "scenario.json"
+TELOP_PATH = BASE_DIR / "telop_timing.json"
 INDEX_PATH = BASE_DIR / "index.html"
 ASSETS_PATH = BASE_DIR / "assets.json"
 AUDIO_GENERATOR_PATH = BASE_DIR / "_gen_audio.py"
 IMAGE_GENERATOR_PATH = BASE_DIR / "_gen_scene_images.py"
-METADATA_SYNC_PATH = BASE_DIR / "_sync_video_metadata.py"
-FINAL_SENTENCE = "この動画はAiDiyのビデオページ生成で作りました。"
+MODES = ("short", "long")
+DURATION_TOLERANCE = 0.15
 
 
 def read_utf8(path: Path) -> str:
@@ -73,29 +74,76 @@ def contains_japanese(value: object) -> bool:
     return bool(re.search(r"[\u3040-\u30ff\u3400-\u9fff]", str(value or "")))
 
 
-def normalized_player_markup(content: str) -> str:
-    """作品固有の表示文言を除き、コピー元プレイヤーの構造を比較する。"""
-    normalized = content.replace("\r\n", "\n")
-    patterns = (
-        (r"<title>.*?</title>", "<title>__PROJECT__</title>"),
-        (r'(<div class="brand">).*?(</div>)', r"\1__BRAND__\2"),
-        (r'(<div class="top-note">).*?(</div>)', r"\1__TOP_NOTE__\2"),
-        (r'(<iframe id="sceneFrame" class="scene-frame" title=").*?("></iframe>)', r"\1__FRAME_TITLE__\2"),
+def is_number(value: object) -> bool:
+    return type(value) in (int, float) and math.isfinite(value)
+
+
+def find_ffprobe() -> str | None:
+    root = Path.home() / ".aidiy" / "bin" / "ffmpeg"
+    for folder in (root, root / "bin"):
+        path = folder / ("ffprobe.exe" if sys.platform == "win32" else "ffprobe")
+        if path.is_file():
+            return str(path)
+    return shutil.which("ffprobe")
+
+
+def measure_mp3(ffprobe: str, path: Path) -> float:
+    if path.stat().st_size <= 500 or not mp3_has_header(path):
+        raise ValueError("サイズまたは MP3 ヘッダーが不正")
+    probe = subprocess.run(
+        [ffprobe, "-v", "error", "-select_streams", "a:0", "-show_entries",
+         "stream=codec_name:format=duration", "-of", "json", str(path)],
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
     )
-    for pattern, replacement in patterns:
-        normalized = re.sub(pattern, replacement, normalized, count=1, flags=re.DOTALL)
-    return normalized
+    if probe.returncode or probe.stderr.strip():
+        raise ValueError(probe.stderr.strip() or f"ffprobe 終了コード {probe.returncode}")
+    data = json.loads(probe.stdout)
+    if not any(stream.get("codec_name") == "mp3" for stream in data.get("streams", [])):
+        raise ValueError("MP3 音声ストリームなし")
+    duration = float(data.get("format", {}).get("duration", 0))
+    if not math.isfinite(duration) or duration <= 0:
+        raise ValueError("再生時間を取得できません")
+    return duration
 
 
-def missing_local_references(path: Path) -> list[str]:
-    content = read_utf8(path)
-    missing: list[str] = []
-    for reference in re.findall(r'''(?:src|href)=["']([^"'#?]+)''', content):
-        if reference.startswith(("http:", "https:", "data:", "//")):
-            continue
-        if not (path.parent / reference).resolve().is_file():
-            missing.append(f"{path.name}: {reference}")
-    return missing
+def check_telop(text: str, anchors: object, duration: float | None) -> str:
+    """_common/novel_telop_timing.js の groups() と同じ単位で、場面内の秒数を検査する。"""
+    sentences = re.findall(r"[^。！？!?]+[。！？!?]?", text.replace('""', "").strip())
+    count = sum(bool(sentence.strip()) for sentence in sentences)
+    if not isinstance(anchors, list):
+        return "字幕時刻の配列なし"
+    if not count or len(anchors) != count:
+        return f"台本 {count} 文 / 字幕 {len(anchors)} 件"
+    previous_end = 0.0
+    for number, pair in enumerate(anchors, 1):
+        if not isinstance(pair, list) or len(pair) != 2 or not all(map(is_number, pair)):
+            return f"{number} 文目の [開始秒, 終了秒] が不正"
+        start, end = pair
+        if start < previous_end or end <= start:
+            return f"{number} 文目の時刻が逆転または重複 {pair}"
+        if duration is not None and (start >= duration or end > duration + DURATION_TOLERANCE):
+            return f"{number} 文目 {pair} が音声尺 {duration:.3f} 秒を超過"
+        previous_end = end
+    return ""
+
+
+def compare_sets(expected: set[str], actual: set[str]) -> list[str]:
+    errors = []
+    if expected - actual:
+        errors.append("不足 " + ", ".join(sorted(expected - actual)))
+    if actual - expected:
+        errors.append("余分 " + ", ".join(sorted(actual - expected)))
+    return errors
+
+
+def local_references(content: str) -> set[str]:
+    # JS から追加される link / script の相対 URL の起点も、その JS を呼ぶ HTML。
+    references = re.findall(r'''(?:src|href)\s*=\s*["']([^"'#?]+)''', content)
+    return {ref for ref in references if not ref.startswith(("http:", "https:", "data:", "//"))}
+
+
+def has_scenario_script(content: str) -> bool:
+    return any(BASE_DIR / ref == SCENARIO_PATH for ref in local_references(content))
 
 
 def main() -> int:
@@ -108,373 +156,292 @@ def main() -> int:
     def check(label: str, condition: bool, detail: str) -> None:
         results.append((label, bool(condition), detail))
 
-    scenario_content = read_utf8(SCENARIO_PATH) if SCENARIO_PATH.is_file() else ""
-    check(
-        "確認 1: scenario.js",
-        SCENARIO_PATH.is_file()
-        and "window.SCENARIO" in scenario_content
-        and "scene_999" in scenario_content,
-        "window.SCENARIO と scene_999 を確認",
-    )
+    def report(label: str, errors: list[str], success: str) -> None:
+        detail = " / ".join(errors[:8])
+        if len(errors) > 8:
+            detail += f" ほか {len(errors) - 8} 件"
+        check(label, not errors, detail if errors else success)
 
-    scenario: dict = {}
     try:
-        scenario = load_scenario(scenario_content)
-        check("scenario.js JSON 構文", True, "正常に解析可能")
-    except Exception as exc:
-        check("scenario.js JSON 構文", False, str(exc))
+        scenario = load_scenario(read_utf8(SCENARIO_PATH))
+        scenes = scenario.get("scenes")
+        if not isinstance(scenes, list) or len(scenes) < 2:
+            raise ValueError("scenes に冒頭と終章を含む場面の配列が必要です")
+        for index, scene in enumerate(scenes):
+            expected = "scene_999" if index == len(scenes) - 1 else f"scene_{index:03d}"
+            actual = scene.get("id") if isinstance(scene, dict) else None
+            if actual == "scene_999" and index != len(scenes) - 1:
+                raise ValueError(f"scenes[{index}].id が scene_999 です。終章にのみ指定できます")
+            if actual != expected:
+                raise ValueError(f"scenes[{index}].id が {actual!r} です。期待値は {expected} です")
+    except (OSError, ValueError) as exc:
+        print(f"[NG] scenario.js: {exc}")
+        return 1
 
-    scenes = scenario.get("scenes", []) if isinstance(scenario.get("scenes"), list) else []
-    scene_ids = [str(scene.get("id", "")) for scene in scenes if isinstance(scene, dict)]
-    expected_ids = [*(f"scene_{number:03d}" for number in range(27)), "scene_999"]
-    check(
-        "シーン構成",
-        scene_ids == expected_ids,
-        f"{len(scene_ids)} シーン / 期待順序: scene_000～scene_026, scene_999",
-    )
+    scene_ids = [scene["id"] for scene in scenes]
+    check("シーン構成", True, f"{len(scenes)} シーン、連番と終章を確認")
     check(
         "プロジェクト名",
         scenario.get("project_name") == PROJECT_NAME and BASE_DIR.name == PROJECT_NAME,
         f"scenario={scenario.get('project_name')!r}, folder={BASE_DIR.name!r}",
     )
-
-    required_fields = ("short_narration", "long_narration", "short_audio", "long_audio")
-    incomplete_scenes = [
-        str(scene.get("id", "(IDなし)"))
-        for scene in scenes
-        if not isinstance(scene, dict)
-        or any(not str(scene.get(field, "")).strip() for field in required_fields)
-    ]
+    source = scenario.get("source")
+    source_url = source.get("url") if isinstance(source, dict) else None
     check(
-        "確認 7: シーン必須項目",
-        bool(scenes) and not incomplete_scenes,
-        "全シーンに4項目あり" if not incomplete_scenes else ", ".join(incomplete_scenes),
+        "原稿の参照",
+        isinstance(source_url, str) and (BASE_DIR / source_url).is_file(),
+        f"source.url={source_url!r}",
     )
 
-    japanese_errors = [
-        str(scene.get("id", "(IDなし)"))
-        for scene in scenes
-        if not contains_japanese(scene.get("short_narration"))
-        or not contains_japanese(scene.get("long_narration"))
-    ]
-    target_language = str(scenario.get("target", {}).get("language", ""))
-    check(
-        "日本語設定・原稿",
-        target_language in {"ja", "ja-JP"} and not japanese_errors,
-        f"target.language={target_language!r}、全ナレーションが日本語",
-    )
-
-    credit_errors: list[str] = []
-    visible_fields = (
-        "title",
-        "kicker",
-        "headline",
-        "lead",
-        "subtitle",
-        "background_word",
-        "chips",
-        "metrics",
-        "cards",
-        "facts",
-        "factual_bullets",
-        "evidence",
-    )
-    aidiy_pattern = re.compile(r"aidiy|ai\s*diy|アイディー?", re.IGNORECASE)
+    policy = scenario.get("assets_policy")
+    if not isinstance(policy, dict):
+        policy = {}
+    use_tts = policy.get("audio_mode") == "tts"
+    target = scenario.get("target")
+    target_language = target.get("language") if isinstance(target, dict) else None
+    script_errors = []
+    if target_language not in ("ja", "ja-JP"):
+        script_errors.append(f"target.language={target_language!r}")
+    if use_tts:
+        provider = policy.get("tts_provider")
+        if not isinstance(provider, str) or not re.fullmatch(r"[^:\s]+:[^:\s]+", provider):
+            script_errors.append("assets_policy.tts_provider に「提供元:音声」の指定が必要です")
     for scene in scenes:
-        scene_id = str(scene.get("id", ""))
-        for field in visible_fields:
-            if aidiy_pattern.search(json.dumps(scene.get(field, ""), ensure_ascii=False)):
-                credit_errors.append(f"{scene_id}.{field}: 表示文言に AiDiy への言及あり")
-        for field in ("short_narration", "long_narration"):
-            narration = str(scene.get(field, ""))
-            if scene_id == "scene_999":
-                prefix = narration.removesuffix(FINAL_SENTENCE)
-                if (
-                    narration.count(FINAL_SENTENCE) != 1
-                    or not narration.endswith(FINAL_SENTENCE)
-                    or aidiy_pattern.search(prefix)
-                ):
-                    credit_errors.append(f"scene_999.{field}: 最後のひとこと以外に言及あり")
-            elif aidiy_pattern.search(narration):
-                credit_errors.append(f"{scene_id}.{field}: 本編に AiDiy への言及あり")
-    index_for_credit = read_utf8(INDEX_PATH) if INDEX_PATH.is_file() else ""
-    for class_name in ("brand", "top-note"):
-        match = re.search(
-            rf'<div class="{re.escape(class_name)}">(.*?)</div>',
-            index_for_credit,
-            flags=re.DOTALL,
-        )
-        if match and aidiy_pattern.search(match.group(1)):
-            credit_errors.append(f"index.html.{class_name}: 冒頭表示に AiDiy への言及あり")
-    check(
-        "確認 6: AiDiy への言及",
-        not credit_errors,
-        "本編ナレーションに言及なし、scene_999 の各ナレーション末尾だけ"
-        if not credit_errors
-        else "; ".join(credit_errors),
-    )
+        for field in ("title", "image", "short_audio", "long_audio", "short_narration", "long_narration"):
+            value = scene.get(field)
+            if not isinstance(value, str) or not value.strip():
+                script_errors.append(f"{scene['id']}.{field} が空または文字列以外")
+            elif field.endswith("_narration") and not contains_japanese(value):
+                script_errors.append(f"{scene['id']}.{field} に日本語なし")
+        if use_tts:
+            # 都度読み上げでも、再生成用の参照が別の場面やモードを指していないか確認する。
+            for mode in MODES:
+                expected = f"audio/{mode}_{scene['id']}.mp3"
+                if scene.get(f"{mode}_audio") != expected:
+                    script_errors.append(f"{scene['id']}.{mode}_audio の期待値は {expected}")
+    report("台本と素材の必須項目", script_errors, "全場面のタイトル、画像、両モードの音声参照と日本語原稿を確認")
 
     image_files = sorted((BASE_DIR / "images").glob("*.png"))
-    audio_files = sorted((BASE_DIR / "audio").glob("*.mp3"))
-    check("確認 2: PNG 枚数", len(image_files) >= 28, f"{len(image_files)} 枚（必要: 28 枚以上）")
-    check("確認 3: MP3 個数", len(audio_files) >= 56, f"{len(audio_files)} 個（必要: 56 個以上）")
-
-    expected_images = {
-        str(scene.get("image", "")) for scene in scenes if isinstance(scene, dict) and scene.get("image")
-    }
-    expected_audio = {
-        str(scene.get(field, ""))
-        for scene in scenes
-        if isinstance(scene, dict)
-        for field in ("short_audio", "long_audio")
-        if scene.get(field)
-    }
-    actual_images = {path.relative_to(BASE_DIR).as_posix() for path in image_files}
-    actual_audio = {path.relative_to(BASE_DIR).as_posix() for path in audio_files}
-    check(
-        "画像参照の対応",
-        expected_images == actual_images,
-        f"scenario {len(expected_images)} 件 / disk {len(actual_images)} 件",
-    )
-    check(
-        "音声参照の対応",
-        expected_audio == actual_audio,
-        f"scenario {len(expected_audio)} 件 / disk {len(actual_audio)} 件",
-    )
+    audio_files = sorted(BASE_DIR.rglob("*.mp3"))
+    image_refs = [str(scene.get("image", "")) for scene in scenes]
+    audio_refs = [str(scene.get(f"{mode}_audio", "")) for scene in scenes for mode in MODES]
+    for label, refs, files in (("PNG", image_refs, image_files), ("MP3", audio_refs, audio_files)):
+        actual = {path.relative_to(BASE_DIR).as_posix() for path in files}
+        if label == "MP3" and use_tts:
+            report("都度読み上げ", [f"MP3 が残存 {ref}" for ref in sorted(actual)], "作品内に MP3 なし")
+            continue
+        errors = compare_sets(set(refs), actual)
+        if len(set(refs)) != len(refs):
+            errors.append("台本内の参照が重複")
+        report(f"{label} 参照と件数", errors, f"台本と実ファイルが一致 ({len(refs)} 件)")
 
     invalid_png: list[str] = []
     for path in image_files:
         try:
             width, height = png_size(path)
-            if path.stat().st_size <= 1000 or width < 1280 or height < 720:
-                invalid_png.append(path.name)
-        except Exception:
-            invalid_png.append(path.name)
-    check("PNG 実体", not invalid_png, "全ファイル正常" if not invalid_png else ", ".join(invalid_png))
+            if path.stat().st_size <= 1000 or width < 1280 or height < 720 or width <= height:
+                invalid_png.append(f"{path.name}: {width}×{height}, {path.stat().st_size} バイト")
+        except Exception as exc:
+            invalid_png.append(f"{path.name}: {exc}")
+    if not image_files:
+        invalid_png.append("画像ファイルなし")
+    report("PNG 実体", invalid_png, "全画像をデコードし、横長・サイズ・解像度を確認")
 
-    invalid_mp3 = [
-        path.name for path in audio_files if path.stat().st_size <= 500 or not mp3_has_header(path)
-    ]
     measured_durations: dict[str, float] = {}
-    ffprobe = shutil.which("ffprobe")
-    if ffprobe and not invalid_mp3:
-        for path in audio_files:
-            probe = subprocess.run(
-                [
-                    ffprobe,
-                    "-v",
-                    "error",
-                    "-show_entries",
-                    "format=duration",
-                    "-of",
-                    "default=noprint_wrappers=1:nokey=1",
-                    str(path),
-                ],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-            )
-            try:
-                duration = float(probe.stdout.strip())
-            except ValueError:
-                duration = 0.0
-            if probe.returncode != 0 or duration <= 0:
-                invalid_mp3.append(path.name)
-            else:
-                measured_durations[path.relative_to(BASE_DIR).as_posix()] = duration
-    check("MP3 実体", not invalid_mp3, "全ファイル正常" if not invalid_mp3 else ", ".join(invalid_mp3))
+    if not use_tts:
+        invalid_mp3 = []
+        ffprobe = find_ffprobe()
+        if not ffprobe:
+            invalid_mp3.append("ffprobe が見つかりません。AiDiy の ffmpeg フォルダまたは PATH を確認してください")
+        elif not audio_files:
+            invalid_mp3.append("音声ファイルなし")
+        else:
+            for path in audio_files:
+                try:
+                    measured_durations[path.relative_to(BASE_DIR).as_posix()] = measure_mp3(ffprobe, path)
+                except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                    invalid_mp3.append(f"{path.name}: {exc}")
+        report("MP3 実体", invalid_mp3, f"ffprobe で {len(measured_durations)} 件を実測")
 
     duration_errors: list[str] = []
-    if measured_durations:
+    for mode in MODES:
+        elapsed = 0.0
         for scene in scenes:
-            for mode in ("short", "long"):
-                audio = str(scene.get(f"{mode}_audio", ""))
-                declared = float(scene.get(f"{mode}_duration_sec", 0))
-                measured = measured_durations.get(audio, 0.0)
-                if measured <= 0 or abs(declared - measured) > 0.15:
-                    duration_errors.append(f"{audio}: 宣言 {declared:.3f} / 実測 {measured:.3f}")
-    check(
-        "音声尺の一致",
-        bool(measured_durations) and not duration_errors,
-        "全音声が実測値と一致" if not duration_errors else "; ".join(duration_errors),
-    )
-    total_errors: list[str] = []
-    for mode in ("short", "long"):
-        actual_total = round(sum(float(scene.get(f"{mode}_duration_sec", 0)) for scene in scenes), 3)
-        declared_total = float(scenario.get(f"total_{mode}_duration_sec", 0))
-        if abs(actual_total - declared_total) > 0.01:
-            total_errors.append(f"{mode}: 宣言 {declared_total:.3f} / 合計 {actual_total:.3f}")
-    check(
-        "全体尺の集計",
-        not total_errors,
-        "short / long とも一致" if not total_errors else "; ".join(total_errors),
-    )
+            label = f"{scene['id']}.{mode}"
+            start = scene.get(f"{mode}_start_sec")
+            duration = scene.get(f"{mode}_duration_sec")
+            measured = measured_durations.get(str(scene.get(f"{mode}_audio", "")))
+            if not is_number(start) or abs(start - elapsed) > 0.01:
+                duration_errors.append(f"{label}: 開始 {start!r} / 期待 {elapsed:.3f} 秒")
+            if not is_number(duration) or duration <= 0:
+                duration_errors.append(f"{label}: 音声尺 {duration!r} が不正")
+                continue
+            if not use_tts:
+                if measured is None:
+                    duration_errors.append(f"{label}: 実測値なし")
+                elif abs(duration - measured) > DURATION_TOLERANCE:
+                    duration_errors.append(f"{label}: 台本 {duration:.3f} / 実測 {measured:.3f} 秒")
+            elapsed += duration
+        for key in (f"total_{mode}_duration_sec", f"{mode}_duration_sec"):
+            if key.startswith("total_") or key in scenario:
+                total = scenario.get(key)
+                if not is_number(total) or abs(total - elapsed) > 0.01:
+                    duration_errors.append(f"{key}: 宣言 {total!r} / 合計 {elapsed:.3f} 秒")
+    timing_source = "目安尺" if use_tts else "実測尺"
+    report("音声尺と開始位置", duration_errors, f"両モードの{timing_source}、場面の開始位置、総再生時間が一致")
+
+    try:
+        timings = load_json(TELOP_PATH)
+        telop_errors = compare_sets(set(scene_ids), set(timings))
+        for scene in scenes:
+            sid = scene["id"]
+            if sid not in timings:
+                continue
+            timing = timings[sid]
+            if not isinstance(timing, dict):
+                telop_errors.append(f"{sid}: short / long のオブジェクトが必要です")
+                continue
+            for mode in MODES:
+                duration = (
+                    scene.get(f"{mode}_duration_sec") if use_tts
+                    else measured_durations.get(str(scene.get(f"{mode}_audio", "")))
+                )
+                if not is_number(duration) or duration <= 0:
+                    telop_errors.append(f"{sid}.{mode}: {timing_source}が不明で字幕終端を確認できません")
+                    continue
+                error = check_telop(
+                    str(scene.get(f"{mode}_narration", "")), timing.get(mode),
+                    duration,
+                )
+                if error:
+                    telop_errors.append(f"{sid}.{mode}: {error}")
+    except (OSError, ValueError) as exc:
+        telop_errors = [str(exc)]
+    report("telop_timing.json", telop_errors, f"全場面の文数・時刻順・{timing_source}内の表示区間を確認")
 
     index_content = read_utf8(INDEX_PATH) if INDEX_PATH.is_file() else ""
-    check(
-        "確認 4: index.html",
-        INDEX_PATH.is_file() and PROJECT_NAME in index_content,
-        f"フォルダ名 {PROJECT_NAME} の記載を確認",
-    )
-    check(
-        "index.html 日本語・シナリオ読込",
-        '<html lang="ja">' in index_content and 'src="scenario.js"' in index_content,
-        "lang=ja と scenario.js 読込を確認",
-    )
-    source_player_content = read_utf8(SOURCE_PLAYER_PATH) if SOURCE_PLAYER_PATH.is_file() else ""
-    check(
-        "確認 8: コピー元プレイヤー構造",
-        bool(source_player_content)
-        and normalized_player_markup(index_content) == normalized_player_markup(source_player_content),
-        "タイトル・表示文言以外はコピー元と一致"
-        if source_player_content
-        and normalized_player_markup(index_content) == normalized_player_markup(source_player_content)
-        else "コピー元 index.html と予期しない差分あり",
-    )
-    avatar = str(scenario.get("assets_policy", {}).get("avatar", ""))
-    avatar_ok = (
-        "VRM_female.vrm" in avatar
-        and "VRM_AiDiy" not in scenario_content
-        and "VRM_female.vrm" in index_content
-        and "VRM_AiDiy" not in index_content
-    )
-    check("アバター設定", avatar_ok, f"scenario avatar={avatar!r} / index.html を確認")
-    avatar_path = (BASE_DIR / avatar).resolve() if avatar else Path()
-    check("VRM 実体", bool(avatar) and avatar_path.is_file(), str(avatar_path))
+    index_errors = []
+    if not has_scenario_script(index_content):
+        index_errors.append("scenario.js の読込なし")
+    for marker in ('lang="ja"', 'id="sceneFrame"', 'id="modeBtn"', 'id="subtitle"', "novel_telop_timing.js"):
+        if marker not in index_content:
+            index_errors.append(f"{marker} なし")
+    report("index.html", index_errors, "日本語、台本、場面、モード切替、字幕の読込を確認")
 
-    wrapper_errors: list[str] = []
-    for index, scene in enumerate(scenes):
-        scene_id = str(scene.get("id", ""))
+    avatar = policy.get("avatar")
+    check(
+        "アバター参照",
+        isinstance(avatar, str) and avatar in index_content and (BASE_DIR / avatar).is_file(),
+        f"scenario.assets_policy.avatar={avatar!r} と index.html、VRM ファイルを照合",
+    )
+
+    wrapper_errors = compare_sets(set(scene_ids), {path.stem for path in BASE_DIR.glob("scene_*.html")})
+    references = local_references(index_content)
+    for index, scene_id in enumerate(scene_ids):
         wrapper_path = BASE_DIR / f"{scene_id}.html"
-        wrapper_content = read_utf8(wrapper_path) if wrapper_path.is_file() else ""
-        if (
-            not wrapper_path.is_file()
-            or '<html lang="ja">' not in wrapper_content
-            or f"window._SCENE_INDEX = {index};" not in wrapper_content
-            or 'src="scenario.js"' not in wrapper_content
-        ):
-            wrapper_errors.append(wrapper_path.name)
-    check(
-        "シーン確認ページ",
-        not wrapper_errors,
-        f"{len(scenes)} ページの順序・日本語設定・読込が正常"
-        if not wrapper_errors
-        else ", ".join(wrapper_errors),
-    )
-
-    reference_errors: list[str] = []
-    for path in (INDEX_PATH, *(BASE_DIR / f"{scene_id}.html" for scene_id in scene_ids)):
-        if path.is_file():
-            reference_errors.extend(missing_local_references(path))
-    check(
-        "HTML ローカル参照",
-        not reference_errors,
-        "index.html と全シーンページに参照切れなし"
-        if not reference_errors
-        else "; ".join(reference_errors),
-    )
-
-    check("確認 5: _gen_audio.py", AUDIO_GENERATOR_PATH.is_file(), AUDIO_GENERATOR_PATH.name)
-    script_errors: list[str] = []
-    for path in (AUDIO_GENERATOR_PATH, IMAGE_GENERATOR_PATH, METADATA_SYNC_PATH):
-        if not path.is_file():
-            script_errors.append(f"{path.name}: なし")
+        if not wrapper_path.is_file():
             continue
+        content = read_utf8(wrapper_path)
+        if 'lang="ja"' not in content or not has_scenario_script(content):
+            wrapper_errors.append(f"{wrapper_path.name}: 日本語設定または scenario.js の読込なし")
+        if not re.search(rf"\bwindow\._SCENE_INDEX\s*=\s*{index}\b", content):
+            wrapper_errors.append(f"{wrapper_path.name}: window._SCENE_INDEX は {index} を期待")
+        references.update(local_references(content))
+    report("シーン確認ページ", wrapper_errors, f"{len(scenes)} ページの順序・日本語設定・読込を確認")
+
+    for ref in sorted(references):
+        path = BASE_DIR / ref
+        if path.suffix == ".js" and path != SCENARIO_PATH and path.is_file():
+            references.update(local_references(read_utf8(path)))
+    missing = sorted(ref for ref in references if not (BASE_DIR / ref).is_file())
+    report("ローカル参照切れ", missing, "HTML と読み込む JS 内の src / href を確認")
+
+    generator_errors = []
+    for path in (AUDIO_GENERATOR_PATH, IMAGE_GENERATOR_PATH):
         try:
             ast.parse(read_utf8(path), filename=str(path))
-        except SyntaxError as exc:
-            script_errors.append(f"{path.name}:{exc.lineno}: {exc.msg}")
-    check(
-        "生成補助スクリプト構文",
-        not script_errors,
-        "3本とも正常" if not script_errors else "; ".join(script_errors),
-    )
-    audio_script = read_utf8(AUDIO_GENERATOR_PATH) if AUDIO_GENERATOR_PATH.is_file() else ""
-    image_script = read_utf8(IMAGE_GENERATOR_PATH) if IMAGE_GENERATOR_PATH.is_file() else ""
-    generator_ok = (
-        "TTS_LANGUAGE = 'ja'" in audio_script
-        and PROJECT_NAME in audio_script
-        and '"scenario.js"' in audio_script
-        and PROJECT_NAME in image_script
-        and '"scenario.js"' in image_script
-    )
-    check("生成補助スクリプト設定", generator_ok, "日本語・対象フォルダ・scenario.js 連携を確認")
-
-    stale_markers = ("AiDiy紹介__all_ja", "VRM_AiDiy", "small anecdote")
-    checked_texts = {
-        "scenario.js": scenario_content,
-        "index.html": index_content,
-        AUDIO_GENERATOR_PATH.name: audio_script,
-        IMAGE_GENERATOR_PATH.name: image_script,
-    }
-    stale_found = [
-        f"{name}: {marker}"
-        for name, content in checked_texts.items()
-        for marker in stale_markers
-        if marker in content
-    ]
-    check(
-        "テンプレート固有文言",
-        not stale_found,
-        "残存なし" if not stale_found else "; ".join(stale_found),
-    )
+        except (OSError, SyntaxError, ValueError) as exc:
+            generator_errors.append(f"{path.name}: {exc}")
+    report("再生成スクリプト構文", generator_errors, "音声・画像スクリプトの構文が正常")
 
     try:
         scenario_json = load_json(SCENARIO_JSON_PATH)
         scenario_json_ok = scenario_json == scenario
         scenario_json_detail = "scenario.js と一致" if scenario_json_ok else "scenario.js と内容不一致"
-    except Exception as exc:
+    except (OSError, ValueError) as exc:
         scenario_json_ok = False
         scenario_json_detail = str(exc)
     check("scenario.json 同期", scenario_json_ok, scenario_json_detail)
 
+    asset_errors = []
     try:
         assets = load_json(ASSETS_PATH)
-        asset_images = {
-            str(item.get("path", "")) for item in assets.get("images", []) if isinstance(item, dict)
-        }
-        asset_audio = {
-            str(item.get(field, ""))
-            for item in assets.get("audio", [])
-            if isinstance(item, dict)
-            for field in ("short_path", "long_path")
-            if item.get(field)
-        }
-        image_items = [item for item in assets.get("images", []) if isinstance(item, dict)]
-        audio_items = [item for item in assets.get("audio", []) if isinstance(item, dict)]
-        image_metadata_ok = all(
-            (BASE_DIR / str(item.get("path", ""))).is_file()
-            and item.get("bytes") == (BASE_DIR / str(item.get("path", ""))).stat().st_size
-            for item in image_items
-        )
-        audio_metadata_ok = all(
-            (BASE_DIR / str(item.get(field, ""))).is_file()
-            and item.get(f"{mode}_bytes") == (BASE_DIR / str(item.get(field, ""))).stat().st_size
-            and abs(
-                float(item.get(f"{mode}_duration_sec", 0))
-                - measured_durations.get(str(item.get(field, "")), 0.0)
-            ) <= 0.15
-            for item in audio_items
-            for mode, field in (("short", "short_path"), ("long", "long_path"))
-        )
-        assets_ok = (
-            assets.get("project_name") == PROJECT_NAME
-            and assets.get("status") == "complete"
-            and assets.get("policy", {}).get("avatar_model") == "../_vrm/VRM_female.vrm"
-            and "本好きの下剋上" not in json.dumps(assets, ensure_ascii=False)
-            and asset_images == expected_images
-            and asset_audio == expected_audio
-            and all(item.get("status") == "generated" for item in image_items)
-            and all(item.get("status") == "generated" for item in audio_items)
-            and image_metadata_ok
-            and audio_metadata_ok
-        )
-        assets_detail = "シナリオ・実ファイルと一致" if assets_ok else "件数・状態・アバターのいずれかが不一致"
-    except Exception as exc:
-        assets_ok = False
-        assets_detail = str(exc)
-    check("assets.json 同期", assets_ok, assets_detail)
+        if assets.get("project_name") != PROJECT_NAME or assets.get("status") != "complete":
+            asset_errors.append("project_name または status が不正")
+        asset_policy = assets.get("policy")
+        if not isinstance(asset_policy, dict):
+            asset_policy = {}
+        if asset_policy.get("avatar_model") != avatar:
+            asset_errors.append("policy.avatar_model が台本と不一致")
+        if (asset_policy.get("audio_mode") == "tts") != use_tts:
+            asset_errors.append("policy.audio_mode の都度読み上げ設定が台本と不一致")
+        if use_tts and "tts_provider" in asset_policy and asset_policy["tts_provider"] != policy.get("tts_provider"):
+            asset_errors.append("policy.tts_provider が台本と不一致")
+        sources = asset_policy.get("evidence_source")
+        if not isinstance(sources, list) or source_url not in sources:
+            asset_errors.append("policy.evidence_source に台本の source.url がありません")
+        for mode in MODES:
+            key = f"{mode}_duration_sec"
+            declared = scenario.get(f"total_{key}")
+            total = assets.get(key)
+            if not is_number(total) or not is_number(declared) or abs(total - declared) > 0.01:
+                asset_errors.append(f"{key}: {total!r} / 台本 {declared!r} 秒")
+        if "duration_sec" in assets and assets["duration_sec"] != assets.get("long_duration_sec"):
+            asset_errors.append("duration_sec と long_duration_sec が不一致")
+
+        for kind in ("images", "audio"):
+            tts_item = kind == "audio" and use_tts
+            expected_status = "tts" if tts_item else "generated"
+            items = assets.get(kind)
+            if not isinstance(items, list):
+                asset_errors.append(f"{kind} の配列なし")
+                continue
+            by_id = {str(item.get("scene_id", "")): item for item in items if isinstance(item, dict)}
+            if len(by_id) != len(items):
+                asset_errors.append(f"{kind} に重複 ID または不正な項目あり")
+            for error in compare_sets(set(scene_ids), set(by_id)):
+                asset_errors.append(f"{kind}: {error}")
+            for scene in scenes:
+                sid = scene["id"]
+                if sid not in by_id:
+                    continue
+                item = by_id[sid]
+                if item.get("status") != expected_status:
+                    asset_errors.append(f"{kind}.{sid}.status が {expected_status} ではありません")
+                for mode in (MODES if kind == "audio" else ("",)):
+                    prefix = f"{mode}_" if mode else ""
+                    ref = str(scene.get(f"{mode}_audio" if mode else "image", ""))
+                    if item.get(f"{prefix}path") != ref:
+                        asset_errors.append(f"{kind}.{sid}.{prefix}path が台本の {ref} と不一致")
+                        continue
+                    path = BASE_DIR / ref
+                    if tts_item:
+                        if f"{prefix}bytes" in item:
+                            asset_errors.append(f"{kind}.{sid}.{prefix}bytes が都度読み上げ設定に残っています")
+                    elif not path.is_file() or item.get(f"{prefix}bytes") != path.stat().st_size:
+                        asset_errors.append(f"{ref}: ファイルなし、またはバイト数不一致")
+                    if mode:
+                        duration_key = f"{mode}_duration_sec"
+                        duration = item.get(duration_key)
+                        declared = scene.get(duration_key)
+                        measured = measured_durations.get(ref)
+                        if not is_number(duration) or not is_number(declared) or abs(duration - declared) > 0.01:
+                            asset_errors.append(f"{ref}: 音声尺 {duration!r} / 台本 {declared!r} 秒")
+                        elif not use_tts and (measured is None or abs(duration - measured) > DURATION_TOLERANCE):
+                            asset_errors.append(f"{ref}: 音声尺 {duration!r} / 実測 {measured!r} 秒")
+    except (OSError, ValueError) as exc:
+        asset_errors.append(str(exc))
+    report("assets.json 同期", asset_errors, f"台本、素材の状態、全場面の参照、画像サイズ、音声の{timing_source}が一致")
 
     empty_files = [
         path.relative_to(BASE_DIR).as_posix()

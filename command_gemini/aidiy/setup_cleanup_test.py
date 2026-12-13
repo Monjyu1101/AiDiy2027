@@ -23,13 +23,17 @@ def load(name):
 
 class SetupCleanupTest(unittest.TestCase):
     def setUp(self):
-        self.addCleanup(self.restore_environment)
-        self.saved_env = os.environ.copy()
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name) / "AiDiy test's 日本語"
         self.home = Path(tmp.name) / "home"
         self.home.mkdir()
+        # Windows では環境全体を clear/update すると空文字の設定が子プロセスから消える。
+        # ランチャーが使う値だけを試験用の辞書に隔離する。
+        self.enterContext(patch.object(os, "environ", {
+            "HOME": str(self.home), "USERPROFILE": str(self.home),
+            "PATH": os.environ.get("PATH", os.defpath),
+        }))
         self.dir = self.root / "command_gemini"
         self.entry = self.dir / "aidiy" / "aidiy_gemini.mjs"
         self.entry.parent.mkdir(parents=True)
@@ -54,10 +58,6 @@ class SetupCleanupTest(unittest.TestCase):
                     stub = patch.object(mod._path_helper, method, return_value=True)
                     stub.start()
                     self.addCleanup(stub.stop)
-
-    def restore_environment(self):
-        os.environ.clear()
-        os.environ.update(self.saved_env)
 
     def artifacts(self):
         targets = [self.dir / name for name in (
@@ -141,7 +141,8 @@ class SetupCleanupTest(unittest.TestCase):
         (self.dir / "package.json").write_text("{}")
         targets = self.artifacts()
         self.assertTrue(self.setup.install_standalone_launcher())
-        result = subprocess.check_output([self.shared, "日本語 input"], cwd=self.home, text=True)
+        result = subprocess.check_output([self.shared, "日本語 input"], cwd=self.home,
+                                         env=dict(os.environ), encoding="utf-8")
         self.assertEqual(json.loads(result), [str(self.home), "日本語 input"])
         self.assertTrue(self.cleanup.cleanup({"gemini_dependencies": False}))
         self.assertTrue(all(target.exists() for target in targets))

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AiDiy解説__all_ja — AiDiy 完全紹介 | 日本語ファーストのフルスタック業務管理テンプレート</title>
+  <title>AiDiy 解説｜売上伝票を作ってPDFを照合する</title>
   <style>
     * { box-sizing: border-box; margin: 0; }
     html, body {
@@ -321,6 +321,70 @@
       background: rgba(255, 255, 255, 0.04);
       color: #9eb2c6;
     }
+    .app { grid-template-rows: 64px 1fr 54px; }
+    .brand {white-space:nowrap;color:#83e8ff}
+    .topbar {padding:0 2vw;display:flex;flex-direction:row;justify-content:space-between;align-items:center;gap:12px}
+    .top-actions {min-width:0;gap:2vw}
+    .top-note {font-size:clamp(12px,1.1vw,20px)}
+    .chapters {
+      border:1px solid #40536e; border-radius:9px; padding:7px 10px; color:#f2f6ff;
+      font:600 clamp(14px,1.2vw,20px) "Yu Gothic UI",sans-serif; background:#18243a;
+      cursor:pointer; max-width:50vw;
+    }
+    .subtitle { text-wrap:pretty; line-height:1.45; }
+    .timer {font-size:clamp(12px,1vw,18px)}
+    .progress-fill { background:linear-gradient(90deg,#4084f9,#53e8d0) }
+    @media(max-width:920px){
+      .top-note {display:none}
+      .brand {font-size:18px}
+      .controls {padding:0 8px;gap:5px}
+      .controls-left {gap:4px}
+      .controls-left button {padding:0 5px}
+      .controls-right {gap:6px}
+    }
+    @media(max-width:540px) {
+      .app {grid-template-rows:56px 1fr 54px}
+      .brand {font-size:16px}
+      .timer {font-size:10px}
+      .controls-left {gap:2px}
+      .controls {padding:0 4px;gap:2px}
+      footer.controls.video-controls-auto-hide .controls-left button { min-width:26px; padding:0 3px; font-size:12px; }
+      footer.controls.video-controls-auto-hide #modeBtn { min-width:52px; }
+      .controls-right {gap:3px}
+      footer.controls.video-controls-auto-hide #speakerBtn {min-width:24px;width:24px;padding:0}
+    }
+    @media(max-height:500px) and (orientation:landscape) {
+      .app {grid-template-rows:42px 1fr 48px}
+      .chapters {padding-block:3px}
+    }
+
+    .sc-inner {padding:0;justify-content:flex-start;container-type:size}
+    .sc-inner .sc-image {
+      position:absolute;top:19%;height:54%;width: min(60vw,111cqh);left:50%;
+      transform:translateX(-50%);object-fit:contain;border-radius:1.6vw;
+    }
+    .sc-text-overlay { position:absolute;top:4%;left:0;right:0;padding:0 2vw; }
+    .sc-headline {font-size:min(3.3vw,7.6cqh);color:var(--accent);text-shadow:none;line-height:1.25}
+    .stage #subtitle {
+      left:19vw;right:19vw;bottom:4% !important;gap:1vw;font-size:min(2vw,3.6vh);
+      padding:1.6vh 1.5vw;align-items:center
+    }
+    .subtitle-speaker {font-size:1.12em}
+    #avatar-left, #avatar-right {width:min(33vh,19vw);height:70vh;bottom:54px}
+    @media (orientation:portrait) {
+      .sc-text-overlay {top:7%}
+      .sc-headline {font-size:5.6vw}
+      .sc-inner .sc-image {top:16%;height:32%;width:96vw}
+      .stage #subtitle {left:3vw;right:3vw;top:51%;bottom:auto !important;position:absolute;gap:2vw;padding:2vh 3vw;font-size:4.3vw;}
+      #avatar-left, #avatar-right {display:block;height:26vh;width:34vw;bottom:48px}
+    }
+    @media (max-height:500px) and (orientation:landscape) {
+      .stage #subtitle {bottom:5% !important;font-size:3.6vh;padding:1.3vh 2vw 1.9vh}
+      .stage #subtitle::after {bottom:3px}
+    }
+
+    /* タッチ端末でも一時停止から再開できるようにする。 */
+    .app:not(.playing) footer.controls.video-controls-auto-hide { transform: translateY(-8px); }
   </style>
   <script src="scenario.js"></script>
   <script src="../_common/playback_start_delay.js"></script>
@@ -353,13 +417,11 @@
   <div class="app">
     <header class="topbar">
       <div class="brand-wrap">
-        <div class="brand">
-          <span class="g-blue">A</span><span class="g-red">i</span><span class="g-yellow">D</span><span class="g-green">i</span><span class="g-blue">y</span>&nbsp;完全紹介
-        </div>
-        <div class="brand-sub">FULLSTACK BUSINESS TEMPLATE</div>
+        <div class="brand">AiDiy　解説</div>
       </div>
       <div class="top-actions">
-        <div class="top-note">日本語ファーストのフルスタック業務管理テンプレート AiDiy の全体像を 6 つのシーンで紹介します。<br>FastAPI + Vue 3 の業務サンプルから AI コア・MCP TOOL HUB・ビデオ自動生成まで順番に解説。</div>
+        <div class="top-note">売上伝票とPDFの照合　／　説明用の例</div>
+        <select class="chapters" id="chapters" aria-label="場面を選択"></select>
         <button id="speakerBtn" class="speaker-btn" type="button" aria-label="スピーカー オン" aria-pressed="false" title="スピーカー オン">🔊</button>
       </div>
     </header>
@@ -395,8 +457,26 @@
   <!-- ── Main player script ── -->
   <script>
     const scenario = window.SCENARIO;
+    function setPlaying(value) {
+      playing = value;
+      playBtn.textContent = value ? "⏸" : "▶";
+      playBtn.setAttribute("aria-label", value ? "一時停止" : "再生");
+      playBtn.closest(".app").classList.toggle("playing", value);
+    }
+
+    const chapters = document.getElementById("chapters");
+    scenario.scenes.forEach((scene, i) => {
+      chapters.add(new Option((i + 1) + " / " + scenario.scenes.length + "　" + scene.title, String(i)));
+    });
+    chapters.addEventListener("change", () => {
+      const resume = playing;
+      pause();
+      moveToScene(chapters.selectedIndex, 0);
+      if (resume) play({ startDelay: false });
+    });
+
     const scenes = scenario.scenes;
-    const totalDurationSec = scenario.total_duration_sec || 910.0;
+    const totalDurationSec = scenario.total_duration_sec || 0;
 
     // Pre-compute cumulative start time (sec) for each scene
     const sceneStartSecs = [];
@@ -522,8 +602,7 @@
 
     function updateTimerAndProgress() {
       const elapsed = getElapsedSec();
-      const sceneId = (currentScene()?.id ?? `scene_${String(sceneIndex).padStart(3,"0")}`).replace("scene_", "Scene_");
-      timerEl.textContent = `${formatTime(elapsed)} / ${formatTime(totalDurationSec)}  ${sceneId} (${sceneIndex + 1}/${scenes.length})`;
+      timerEl.textContent = `${formatTime(elapsed)} / ${formatTime(totalDurationSec)}`;
       progressFill.style.width = `${Math.min(100, (elapsed / Math.max(0.1, totalDurationSec)) * 100)}%`;
     }
 
@@ -564,16 +643,22 @@
     }
 
     function renderSceneContent(scene) {
-      const accent     = scene.accent      || "#4285F4";
-      const accentSoft = scene.accent_soft || "rgba(66,133,244,0.18)";
-
-      let html = `<div class="sc-inner" style="--accent:${accent}">`;
-      if (scene.image)   html += `<img class="sc-backdrop" src="${scene.image}" alt="" loading="eager" aria-hidden="true"><img class="sc-image" src="${scene.image}" alt="" loading="eager">`;
-      if (scene.kicker)  html += `<div class="sc-month-badge">${scene.kicker}</div>`;
-      if (scene.headline) html += `<div class="sc-text-overlay"><div class="sc-headline">${scene.headline.replace(/\n/g, "<br>")}</div></div>`;
-      html += `</div>`;
-      sceneContent.innerHTML = html;
-
+      chapters.selectedIndex = sceneIndex;
+      const panel = document.createElement("div");
+      panel.className = "sc-inner";
+      panel.style.setProperty("--accent", scene.accent || "#83e8ff");
+      const diagram = document.createElement("img");
+      diagram.className = "sc-image";
+      diagram.src = scene.image;
+      diagram.alt = scene.source_summary || scene.title;
+      const overlay = document.createElement("div");
+      overlay.className = "sc-text-overlay";
+      const title = document.createElement("div");
+      title.className = "sc-headline";
+      title.textContent = scene.headline;
+      overlay.append(title);
+      panel.append(diagram, overlay);
+      sceneContent.replaceChildren(panel);
       updateTimerAndProgress();
     }
 
@@ -675,8 +760,7 @@
           stopAllSpeakers();
           snapTimerToScheduledEnd();
           progressFill.style.width = "100%";
-          playing = false;
-          playBtn.textContent = "▶";
+          setPlaying(false);
         }
       }, SUBTITLE_EXIT_MS);
     }
@@ -714,6 +798,7 @@
     }
 
     async function audioFileExists(path) {
+      if (scenario.assets_policy?.audio_mode === "tts") return false;
       if (audioExistsCache.has(path)) return audioExistsCache.get(path);
       try {
         const r = await fetch(path, { method: "HEAD", cache: "no-store" });
@@ -733,7 +818,7 @@
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ text, speech_text: text, provider, voice, language: "ja",
-                                   mcp_tool: "aidiy_text_to_speech.synthesize_speech" }),
+                                   save_file: false, mcp_tool: "aidiy_text_to_speech.synthesize_speech" }),
           });
           if (r.ok) {
             const ct = r.headers.get("content-type") || "";
@@ -800,8 +885,7 @@
       const token = ++playbackToken;
       clearTimers();
       if (!turn) {
-        playing = false;
-        playBtn.textContent = "▶";
+        setPlaying(false);
         updateTimerAndProgress();
         return;
       }
@@ -835,20 +919,19 @@
             setTtsStatus("");
             stopAllSpeakers();
             hideSubtitle();
-            playing = false;
-            playBtn.textContent = "▶";
+            setPlaying(false);
             clearTimers();
             updateTimerAndProgress();
             return;
           }
           audioSrc = blobUrl;
         } catch (e) {
+          if (token !== playbackToken || !playing) return;
           console.warn("TTS合成失敗", e);
-          setTtsStatus("");
+          setTtsStatus("音声合成に失敗しました。AiDiy Tools と音声サービスの接続を確認してください。");
           stopAllSpeakers();
           hideSubtitle();
-          playing = false;
-          playBtn.textContent = "▶";
+          setPlaying(false);
           clearTimers();
           updateTimerAndProgress();
           return;
@@ -889,8 +972,7 @@
         .catch(() => {
           stopAllSpeakers();
           hideSubtitle();
-          playing = false;
-          playBtn.textContent = "▶";
+          setPlaying(false);
           clearTimers();
           updateTimerAndProgress();
         });
@@ -900,8 +982,7 @@
       if (playing) return;
       const dur = (currentTurn()?.duration_sec || _previewMinSceneSec || 5) * 1000;
       if (turnElapsedMs >= dur - 80) turnElapsedMs = 0;
-      playing = true;
-      playBtn.textContent = "⏸";
+      setPlaying(true);
       const begin = () => {
         if (!playing) return;
         resumeAudioContext();
@@ -915,8 +996,7 @@
     function pause() {
       if (!playing) return;
       playbackToken++;
-      playing = false;
-      playBtn.textContent = "▶";
+      setPlaying(false);
       const dur = (currentTurn()?.duration_sec || _previewMinSceneSec || 5) * 1000;
       turnElapsedMs = Math.min(
         Number.isFinite(audioPlayer.currentTime) && audioPlayer.currentTime > 0
@@ -951,6 +1031,7 @@
 
     speakerBtn?.addEventListener("click", () => { speakerEnabled = !speakerEnabled; applySpeakerState(); });
     window.addEventListener("keydown", (e) => {
+      if (e.target === chapters) return;
       if (e.key === " " || e.key === "Spacebar") { e.preventDefault(); if (playing) pause(); else play(); }
       if (e.key === "ArrowRight") { e.preventDefault(); pause(); moveToScene(sceneIndex + 1, 0); }
       if (e.key === "ArrowLeft")  { e.preventDefault(); pause(); moveToScene(sceneIndex - 1, 0); }
@@ -965,8 +1046,7 @@
       if (!playing) return;
       stopAllSpeakers();
       hideSubtitle();
-      playing = false;
-      playBtn.textContent = "▶";
+      setPlaying(false);
       clearTimers();
       updateTimerAndProgress();
     });

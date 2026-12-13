@@ -829,7 +829,7 @@ def collect_cleanup_choices(base_dir: Path, auto: bool = False) -> dict | None:
                 f"  {COMMAND_GEMINI_PATH} の依存物・生成物（node_modules / ビルド成果物 / テスト結果）を削除しますか？", default="y",
             )
 
-    choices["aide"] = ask_yes_no("AIDE群(AIDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU)をクリーンアップしますか？", default="y")
+    choices["aide"] = ask_yes_no("AIDE群(AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / Git / CPU)をクリーンアップしますか？", default="y")
     choices["channels"] = ask_yes_no("Channels (Discord / Slack)をクリーンアップしますか？", default="y")
 
     return choices
@@ -950,9 +950,9 @@ def execute_cleanup(base_dir: Path, choices: dict) -> bool:
     print()
     if choices.get("aide"):
         if not _run_folder_cleanup("frontend_aide", choices):
-            cleanup_errors.append("AIDE群(AIDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU)")
+            cleanup_errors.append("AIDE群(AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / Git / CPU)")
     else:
-        print_info("AIDE群(AIDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU)のクリーンアップをスキップしました")
+        print_info("AIDE群(AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / Git / CPU)のクリーンアップをスキップしました")
 
     print()
     cleanup_errors.extend(cleanup_channels(choices))
@@ -1020,7 +1020,7 @@ def main(argv=None):
     print_info("  8. コマンド(hermes)")
     print_info("  9. コマンド(pi)")
     print_info(" 10. コマンド(gemini)")
-    print_info(" 11. AIDE群(AIDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU)")
+    print_info(" 11. AIDE群(AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / Git / CPU)")
     print_info(" 12. Channels (Discord / Slack)")
     print_info(f" 13. 全階層の {TEMP_TARGET_LABEL} フォルダ（最後にまとめて削除）")
     print()

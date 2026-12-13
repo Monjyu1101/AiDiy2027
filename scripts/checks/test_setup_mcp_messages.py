@@ -35,7 +35,7 @@ class McpMessageTests(unittest.TestCase):
             home = Path(directory)
             stack.enter_context(patch.object(Path, "home", return_value=home))
             stack.enter_context(patch.object(module, "CONFIG_DIR", home / "project"))
-            stack.enter_context(patch.dict(module.os.environ, {"COPILOT_HOME": str(home / "copilot")}))
+            stack.enter_context(patch.object(module.os, "environ", {"COPILOT_HOME": str(home / "copilot")}))
             for function, relative in (
                 ("get_muse_config_path", "muse/settings.json"),
                 ("get_grok_config_path", "grok/config.toml"),
@@ -108,7 +108,7 @@ class McpMessageTests(unittest.TestCase):
             spec = importlib.util.spec_from_file_location("mcp_cleanup_test", ROOT / "backend_tools/_cleanup.py")
             cleanup = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(cleanup)
-            with patch.dict(module.os.environ, {"XDG_CONFIG_HOME": str(home)}):
+            with patch.object(module.os, "environ", {"XDG_CONFIG_HOME": str(home)}):
                 self.assertEqual(cleanup.get_muse_config_path(), path)
             self.assertTrue(cleanup.remove_json_mcp_servers_by_prefix(path, "aidiy_", top_key=cleanup.MUSE_MCP_KEYS))
             self.assertEqual(json.loads(path.read_text(encoding="utf-8")), original)
@@ -160,7 +160,7 @@ class McpMessageTests(unittest.TestCase):
                 ({}, home / ".grok", home / ".config"),
                 ({"GROK_HOME": str(grok), "XDG_CONFIG_HOME": str(xdg)}, grok, xdg),
             ):
-                with patch.object(Path, "home", return_value=home), patch.dict(module.os.environ, env, clear=True):
+                with patch.object(Path, "home", return_value=home), patch.object(module.os, "environ", env):
                     for tool in (module, cleanup):
                         self.assertEqual(tool.get_grok_config_path(), expected_grok / "config.toml")
                         self.assertEqual(tool.get_muse_config_path(), expected_muse / "muse/settings.json")

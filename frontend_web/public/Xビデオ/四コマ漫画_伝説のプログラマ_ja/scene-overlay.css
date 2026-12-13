@@ -1,5 +1,5 @@
 /*
- * 小説小話パターン検討用
+ * 四コマ漫画『伝説のプログラマ』のシーン表示
  * 同じ画像をぼかした全面背景 + 原寸比の前景画像 + 枠なし文字レイヤー。
  * 共通 scene.css は変更せず、この動画だけに適用する。
  */
@@ -489,4 +489,29 @@ body::before {
   .detail-panel {
     display: none;
   }
+}
+
+/* 字幕用の余白を確保。4コマともキャプションまで画面に収める。 */
+@media (min-aspect-ratio: 1/1) {
+  .stage-recap .recap-grid {
+    top: 10%;
+    height: 64%;
+    transform: none;
+    gap: min(12px, 1.4vh);
+  }
+  .recap-panel figcaption { font-size: min(1.1vw, 2.1vh); padding: .35em .6em; }
+}
+@media (max-aspect-ratio: 1/1) {
+  .stage-recap .recap-grid {
+    inset: 22% 4% auto;
+    height: 47%;
+    transform: none;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+  }
+  .stage-recap .recap-grid .recap-panel { grid-area: auto; }
+  .stage-recap .content-panel { top: 1.6%; width: 84%; right: 8%; }
+  .stage-recap .headline { font-size: min(4.4vw, 3.8vh); }
+  .stage-recap .lead, .stage-recap .visual-meta { display: none; }
+  .stage-recap .recap-panel figcaption { font-size: min(2.7vw, 1.8vh); }
 }

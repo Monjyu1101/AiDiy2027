@@ -1267,6 +1267,7 @@ async fn run_exec_session(args: ExecRunArgs) -> anyhow::Result<()> {
                 request_id: request_ids.next(),
                 params: ThreadForkParams {
                     thread_id: source_thread_id,
+                    service_tier: aidiy_launch_tier(&config),
                     model: config.model.clone(),
                     model_provider: Some(config.model_provider_id.clone()),
                     cwd: Some(config.cwd.to_string_lossy().to_string()),
@@ -1756,6 +1757,13 @@ async fn start_thread(
     }
 }
 
+// AiDiy: exec, resume and fork must use the same OAuth preference as the TUI.
+fn aidiy_launch_tier(config: &Config) -> Option<Option<String>> {
+    codex_app_server_client::aidiy_speed::launch_tier(config.model.as_deref())
+        .filter(|tier| config.features.service_tier_enabled(tier))
+        .map(Some)
+}
+
 fn thread_start_params_from_config(
     config: &Config,
     thread_source: &ThreadSource,
@@ -1768,6 +1776,7 @@ fn thread_start_params_from_config(
         )
     });
     ThreadStartParams {
+        service_tier: aidiy_launch_tier(config),
         model: config.model.clone(),
         model_provider: Some(config.model_provider_id.clone()),
         runtime_workspace_roots: Some(LegacyAppPathString::from_abs_paths(&config.workspace_roots)),
@@ -1895,6 +1904,7 @@ fn thread_resume_params_from_config(
     } = inherited_thread_permissions(config, overrides)?;
     Ok(ThreadResumeParams {
         thread_id,
+        service_tier: aidiy_launch_tier(config),
         model: config.model.clone(),
         model_provider: Some(config.model_provider_id.clone()),
         cwd: (overrides.cwd.is_some() || runtime_workspace_roots.is_some())

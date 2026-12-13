@@ -9,23 +9,34 @@
 - 既存の自動化スクリプト `backend_tools/aidiy_automations/ビデオページ生成/ビデオページ生成_紹介.py` または `backend_tools/aidiy_automations/ビデオページ生成/ビデオページ生成_解説.py` を入口にして再利用したい
 - ブラウザの autoplay ポリシーで `Audio.play()` が拒否される、OBS の `StartRecord` が反映されないなど、本手順で踏んだ落とし穴を再発させたくない
 
-## 生成サンプル（実例）
+## Xビデオの配布と再生
 
-現行サンプルは `frontend_web/public/Xビデオ/` 配下を参照する。台本・HTML・`scenario.js` の命名と構造を確認できるが、音声などの生成物はチェックアウトに含まれない場合がある。シナリオの参照先と実ファイルの存在を別々に確認する。
+現行実装では、`frontend_web/public/Xビデオ/` の8作品は再生時に音声を合成します。作品の入口は `frontend_web/src/components/Xビデオ.vue`、別名ルートは `frontend_web/src/router/index.ts` です。作品数や場面数を変えるときは、この表とメニュー、各作品の `scenario.js` を照合してください。
 
-```
-frontend_web/public/Xビデオ/
-├─ _common/                 # 全ビデオ共通の scene.css / scene_core.js など
-├─ AiDiy紹介__all_ja/     # 一人アバター（紹介型）の例
-│   ├─ index.html           # 音声付き自動再生 HTML
-│   ├─ scenario.js          # シーン定義（尺・台詞・画像）
-│   ├─ scene_000.html 〜 scene_999.html
-│   └─ images/scene_000.png 〜
-└─ ニュース_20260906_gpt6astra_ja/  # 二人アバター（解説・ニュース型）の例
-    ├─ _gen_dialogue_audio.py
-    ├─ scenario.js          # audio/dlg_000_01_female.mp3 〜を参照（話者交互）
-    └─ images/scene_000.png 〜
-```
+| 作品フォルダ | 場面 | 台本の構成 | 再生時の音声 |
+|---|---:|---|---|
+| `AiDiy紹介__all_ja` | 9 | ショートとロング | `freeai:female` |
+| `AiDiy解説__all_ja` | 21 | 売上伝票の実践編、84発話 | `edge:female` と `edge:male` |
+| `ニュース_2026下期_anthropic_ja` | 18 | 72発話 | `edge:female` と `edge:male` |
+| `ニュース_2026下期_google_ja` | 18 | 72発話 | `edge:female` と `edge:male` |
+| `ニュース_2026下期_openai_ja` | 18 | 72発話 | `edge:female` と `edge:male` |
+| `小説解説_AiDiy誕生_ja` | 35 | ショートとロング | `edge:female` |
+| `小説解説_本好きの下剋上_ja` | 22 | ショートとロング | `edge:female` |
+| `四コマ漫画_伝説のプログラマ_ja` | 6 | 導入・本編4場面・結び、ショートとロング | `edge:female` |
+
+### 再生の確認
+
+リポジトリ直下で `python -X utf8 frontend_web/checks/Xビデオ資料.py` を実行すると、配布版全作品のメニュー・ルート、目次と台本の時刻、話者別の原稿、画像、再生時TTS設定、MP3の残存をまとめて確認できます。外部接続や音声合成は行いません。図の中に描かれた数値と実際の読み方は画面と音声で照合してください。
+
+1. ブラウザーと同じ端末で Tools（8095）を起動し、使用する音声サービスへの接続と、必要な場合は所定の設定ファイルの認証情報を確認します。合成時には原稿が音声サービスへ送られます。ネットワークを使えない環境では、台本と設定の検査、実際に音が出るかの試験を区別します。
+2. `scenario.js` の `assets_policy.audio_mode` が `"tts"` であることを確認します。1人版は `short_narration` と `long_narration`、掛け合いは `dialogue[].naration_text` が読み上げ原稿です。`short_audio`、`long_audio`、`dialogue[].audio` は制作時の保存先として残します。配布にMP3は不要です。
+3. Xビデオのカードから開き、再生ボタンを押します。プレイヤーは `http://127.0.0.1:8095/aidiy_text_to_speech/synthesize` に `save_file: false` を指定して原稿を送り、戻った音声をブラウザー内で再生します。設定変更を試すときはページを再読み込みし、以前の音声キャッシュを避けます。
+4. 冒頭・中盤・最終場面で、見出しと音声、字幕の切替、停止と再開、次の場面への移動を確認します。1人版は短長を切り替え、掛け合いは話者と字幕の対応を確認します。台本の秒数は再生時間の目安です。実際の長さは再生時の合成結果で変わります。
+5. MP3を配布しない状態で、台本と画像、HTML、`../_common/` と `../_vrm/` の参照を確認します。`scenario.json` がある作品は `scenario.js` と同期し、`assets.json` がある作品は原稿と場面ごとの参照・尺・合成方式を突き合わせます。作品ごとに `_validate_video_assets.py` があれば、作品フォルダで静的検査も実施します。
+
+### 制作時に音声を書き出す場合
+
+以下は、発音・尺の実測やOBS録画のために、制作中に音声ファイルを作る手順です。`_gen_audio.py` または `_gen_dialogue_audio.py` で `save_path` を指定するとMP3を書き出せます。`audio_mode: "tts"` のプレイヤーは、書き出したMP3があっても原稿から合成します。録音そのものを検査する場合は、出力したファイルを直接確認します。
 
 元 OBS 録画の保存先は OBS の出力設定と停止時の返却パスで確認する。トリム済み MP4 は用途に応じた保存先へ出力する。
 
@@ -33,7 +44,7 @@ frontend_web/public/Xビデオ/
 
 この手順を毎回手作業でなぞらなくても、**`backend_tools/aidiy_automations/ビデオページ生成/ビデオページ生成_紹介.py` / `backend_tools/aidiy_automations/ビデオページ生成/ビデオページ生成_解説.py` が実装済み**です。
 
-- 紹介型 / 解説型の Xビデオ向けに、フォルダ作成、ルーティング追加、シナリオ作成、HTML修正、画像生成、中間確認、音声生成、再生時間更新、最終確認、完成案内までを段階実行できます
+- 紹介型 / 解説型の Xビデオ向けに、フォルダ作成、ルーティング追加、シナリオ作成、HTML修正、画像生成、中間確認、音声生成、音声照合、再生時間更新、最終確認、完成案内までを段階実行できます
 - `_ビデオページ生成_<種別>_設定.json` / `_ビデオページ生成_<種別>_状況.json` と実行ステップ番号指定で途中再開・部分実行ができます
 - 手順を更新したときは、まずこのスクリプトへ反映されているか確認します
 
@@ -129,9 +140,9 @@ frontend_web/public/Xビデオ/
 
 `image_prompt` は自由記述でもよいが、**元情報の抜粋 (`source_summary`, `factual_bullets`) をプロンプト生成時に必ず一緒に渡す**。これを省くと、見た目は派手でも実態に合わない画像になりやすい。
 
-### HTML の分割構成（iframe 方式）
+### HTML の分割構成（新規制作向けの最小例）
 
-シーンが増えると `index.html` 1 ファイルに全シーン HTML を埋め込むと肥大化するため、**iframe 分割**を推奨する。
+以下は `scene_001` から連番のHTMLを作る最小例です。既存の[紹介型](./frontend_web,X系紹介ビデオとアバター作成手順.md)は `scene_000` と `scene_999` を含むため、`scene.id` から参照します。[ニュース・解説型](./frontend_web,X系ニュース型掛け合いビデオ.md)は個別確認ページがプレイヤー本体を読み込みます。[小説・四コマ](./frontend_web,X系小説解説ビデオ作成手順.md)は各作品の台本と場面数を優先します。
 
 ```
 takex/
@@ -254,7 +265,7 @@ for scene in sc["scenes"]:
 ```
 mcp__aidiy_text_to_speech__synthesize_speech
   speech_text  : シーンのナレーション原文
-  provider     : "edge"        ← 紹介ビデオ標準。API キー不要。通信・サービスの利用可否は別途確認。openai / gemini / freeai / auto も指定可
+  provider     : "edge"        ← 例。紹介総合版は freeai、掛け合い・小説・四コマは edge
   voice        : "female"
   save_path    : 絶対パス（例: D:/.../audio/scene_001.mp3）
 ```
@@ -268,7 +279,7 @@ mcp__aidiy_text_to_speech__synthesize_speech
 > Response: JSON（save_path、used_provider、base64_audio 等。save_path 明示時の base64_audio は空文字）
 > ```
 
-- **紹介ビデオのナレーション音声は必ず MP3 で生成・保存する**。拡張子やファイルサイズから尺を推定せず、保存された音声を ffprobe 等で実測する。
+- 尺の実測用に保存する音声はMP3にそろえ、ffprobe 等で計測する。拡張子やファイルサイズから尺を推定しない。
 - `freeai` プロバイダは Google Gemini TTS を使い、既定モデルは `gemini-3.8-flash-tts`。本文をそのまま REST に渡し、既定の WAV を MP3 へ変換する。旧モデルの生 PCM は一度だけ WAV に包む。MP3 変換には ffmpeg（優先）または `lameenc`（フォールバック）を使う。
 - `lameenc` は `backend_tools` の依存に含まれている（`uv add lameenc` で追加済み）。ffmpeg がない環境でも MP3 出力できる。
 - **プロバイダの自動切替はしない。** `provider=auto` は設定の `auto_provider`（初期値 edge）を 1 つ選ぶ。キー未設定・合成失敗はエラーとして返す。同じ接続先への一時障害再試行・ローカル変換は別。

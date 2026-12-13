@@ -120,7 +120,7 @@ class NodeRefreshTests(unittest.TestCase):
         self.enterContext(patch.object(setup, "get_node_version", return_value="v24.0.0"))
         self.enterContext(patch.object(setup, "get_npm_version", return_value="11"))
         self.enterContext(patch.object(setup, "npm_command", return_value="npm"))
-        self.enterContext(patch.dict(os.environ, {"CODESPACES": "false" if desktop else "true", "ELECTRON_SKIP_BINARY_DOWNLOAD": "", "DISPLAY": ":fixture"}))
+        self.enterContext(patch.object(os, "environ", {"CODESPACES": "false" if desktop else "true", "ELECTRON_SKIP_BINARY_DOWNLOAD": "", "DISPLAY": ":fixture"}))
         prepare = self.enterContext(patch.object(common, "prepare_electron_binary", return_value=True))
         # 実機で Discord / Slack 等のパネルが起動中でも、使用中保護で手順が省かれないよう固定する。
         self.enterContext(patch.object(common, "frontend_dependency_guard", return_value=None))

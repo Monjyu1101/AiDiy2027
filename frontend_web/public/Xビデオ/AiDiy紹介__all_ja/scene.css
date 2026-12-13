@@ -1,0 +1,36 @@
+* { box-sizing: border-box; }
+body {
+  background: radial-gradient(ellipse at 78% 56%, #243959, transparent 57%), #0a1529;
+  font-family: "Yu Gothic UI", Meiryo, sans-serif;
+  color: #f6faff;
+}
+.stage {
+  height: 100%; padding: 3vh 27vw 17vh 3vw;
+  display: grid; align-items: center; grid-template-columns: 1.04fr 1fr; gap: 3vw;
+}
+.visual-panel, .content-panel { min-width: 0; }
+.image-shell { position: relative; }
+.scene-image {
+  display: block; width: 100%; max-height: 60vh; object-fit: contain; border-radius: 1.5vw;
+  box-shadow: 0 2vh 6vh #02061788;
+}
+.image-placeholder { position: absolute; top: 45%; width: 100%; text-align: center; }
+.image-overlay, .detail-grid, #sceneId { display: none; }
+.visual-meta { position: absolute; left: 3vw; top: 5vh; }
+.kicker { font-weight: 700; color: var(--accent); font-size: min(1.7vw,4vh); letter-spacing: .09em; }
+.kicker::before { content:""; border-left: .35em solid; margin-right:.6em; }
+.scene-title { margin: 0; font-size: min(3.15vw,7.5vh); line-height: 1.28; text-wrap: balance; }
+.lead { font-size: min(1.8vw,4vh); color:#d0def5; line-height:1.6; margin: 3vh 0; }
+.chip-row { display:flex; flex-wrap:wrap; gap: .6vw; color: var(--accent); }
+.chip-row span { border-radius: .45em; background:#061631a8; font-weight:700; font-size:min(1.18vw,3vh); padding:.45em .7em; }
+.stage-hero-focus .scene-title { color: var(--accent); }
+@media (orientation:portrait) {
+  .stage { display:flex; flex-direction:column; justify-content:center; gap:3vh; padding:8vh 4vw 24vh; text-align:center; }
+  .visual-meta { left:0; top:3vh; width:100%; }
+  .kicker { font-size:min(4.3vw,3vh); }
+  .scene-image { width:90vw; max-height:32vh; border-radius:4vw; box-shadow:none; }
+  .scene-title { font-size:min(6.2vw,4.5vh); }
+  .lead { font-size:min(4.3vw,3vh); margin:1.5vh 0; }
+  .chip-row { justify-content:center; gap:1.2vw; }
+  .chip-row span { font-size:min(3.45vw,2.3vh); }
+}

@@ -45,6 +45,14 @@ impl ChatWidget {
         self.config.features.enabled(Feature::FastMode)
     }
 
+    // AiDiy: /model・/fast・ステータス表示で同じ能力判定を使う。
+    pub(crate) fn aidiy_oauth_fast_supported(&self, model: &str) -> bool {
+        self.uses_aidiy_picker()
+            && self.fast_mode_enabled()
+            && service_tier_resolution::aidiy_oauth_fast_tier(model, self.model_catalog.models())
+                .is_some()
+    }
+
     pub(crate) fn can_toggle_fast_mode_from_keybinding(&self) -> bool {
         self.fast_mode_enabled()
             && self.current_model_fast_service_tier().is_some()
@@ -85,10 +93,27 @@ impl ChatWidget {
         &'a self,
         model: &'a ModelPreset,
     ) -> impl Iterator<Item = &'a ModelServiceTier> {
+        // AiDiy: Diag が用意した候補には推論量だけが入っている場合がある。
+        let fallback = if self.uses_aidiy_picker() && model.service_tiers.is_empty() {
+            service_tier_resolution::aidiy_oauth_fast_tier(
+                &model.model,
+                self.model_catalog.models(),
+            )
+        } else {
+            None
+        };
+        let block_fast = self.uses_aidiy_picker()
+            && (codex_model_provider_info::split_aidiy_model(&model.model)
+                .is_some_and(|(section, _)| section != "openai_oauth")
+                || codex_model_provider_info::split_aidiy_cli_model(&model.model).is_some());
         model
             .service_tiers
             .iter()
-            .filter(|tier| self.config.features.service_tier_enabled(&tier.id))
+            .chain(fallback)
+            .filter(move |tier| {
+                (!block_fast || tier.id != ServiceTier::Fast.request_value())
+                    && self.config.features.service_tier_enabled(&tier.id)
+            })
     }
 
     // The OpenAI API can accept explicit Flex requests even when the bundled
@@ -114,14 +139,41 @@ impl ChatWidget {
                 speeds.insert(None, tiers.clone());
             }
             if model.show_in_picker {
+                // AiDiy: 速度指定の補完には /model で使う区分付き ID も登録する。
+                if self.uses_aidiy_picker()
+                    && !model.model.contains('/')
+                    && tiers
+                        .iter()
+                        .any(|id| id == ServiceTier::Fast.request_value())
+                {
+                    speeds.insert(
+                        Some(format!("openai_oauth/{}", model.model)),
+                        vec![SPEED_TIER_FAST.to_owned()],
+                    );
+                }
                 speeds.insert(Some(model.model.clone()), tiers);
             }
+        }
+        if self.aidiy_oauth_fast_supported(&selected_model) {
+            speeds.insert(None, vec![SPEED_TIER_FAST.to_owned()]);
         }
         self.bottom_pane.set_service_tier_commands(commands, speeds);
     }
 
     pub(crate) fn current_model_service_tier_commands(&self) -> Vec<ServiceTierCommand> {
         let (model, _) = self.selected_model_and_effort();
+        // AiDiy: 通常のカタログは裸のモデル名を保持する。OAuth の別名でも /fast を有効にする。
+        if self.uses_aidiy_picker()
+            && self.fast_mode_enabled()
+            && let Some(tier) =
+                service_tier_resolution::aidiy_oauth_fast_tier(&model, self.model_catalog.models())
+        {
+            return vec![ServiceTierCommand {
+                id: tier.id.clone(),
+                name: SPEED_TIER_FAST.to_owned(),
+                description: tier.description.clone(),
+            }];
+        }
         self.model_catalog
             .models()
             .iter()

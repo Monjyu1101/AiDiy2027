@@ -19,7 +19,7 @@ if sys.platform == 'win32':
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 OUTPUT_DIR = os.path.join(_THIS_DIR, 'images')
-TEMPLATE_IMAGE_DIR = 'C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_web\\public\\Xビデオ\\小説解説_本好きの下剋上_ja\\images'
+TEMPLATE_IMAGE_DIR = OUTPUT_DIR
 IMAGE_GEN_API_URL = 'http://127.0.0.1:8095/aidiy_image_generation/generate'
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
@@ -54,22 +54,22 @@ def build_prompt(scene):
     prompt = _clean(scene.get('image_prompt', ''))
     if prompt:
         return prompt
-    lines = ['Create a high-quality widescreen illustration for a warm Japanese entertainment story (small anecdote) video.']
+    lines = ['Create a high-quality widescreen illustration for a Japanese illustrated history of AiDiy.']
     if kicker: lines.append(f'Topic: {kicker}.')
     if title: lines.append(f'Title: {title}.')
     if headline: lines.append(f'Headline: {headline}.')
     if lead: lines.append(f'Details: {lead}.')
     if subtitle: lines.append(f'Concept: {subtitle}.')
-    lines.append('Style: warm cinematic comedy, friendly Japanese everyday-life mood, expressive but respectful characters, beautiful lighting, no readable text baked into the image.')
+    lines.append('Style: cinematic painterly realism, deep indigo and antique gold, contemporary Japan, expressive but respectful characters, beautiful lighting, no readable text baked into the image.')
     return '\n'.join(lines).strip()
 
 
 
 def get_template_image(num_str):
-    """テンプレート元画像のパスを返す。存在しない場合は None。"""
-    if not TEMPLATE_IMAGE_DIR:
+    """本作の九月の挿絵を画風の参考にする。参照元を作るときは添付しない。"""
+    if num_str == "024":
         return None
-    path = os.path.join(TEMPLATE_IMAGE_DIR, f"scene_{num_str}.png")
+    path = os.path.join(TEMPLATE_IMAGE_DIR, "scene_024.png")
     if os.path.isfile(path) and os.path.getsize(path) > 1000:
         return path
     return None

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import ast
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -16,7 +17,6 @@ from PIL import Image
 
 PROJECT_NAME = "四コマ漫画_伝説のプログラマ_ja"
 BASE_DIR = Path(__file__).resolve().parent
-SOURCE_PLAYER_PATH = BASE_DIR.parent / "小説解説_AiDiy誕生_ja" / "index.html"
 SCENARIO_PATH = BASE_DIR / "scenario.js"
 SCENARIO_JSON_PATH = BASE_DIR / "scenario.json"
 INDEX_PATH = BASE_DIR / "index.html"
@@ -72,18 +72,20 @@ def contains_japanese(value: object) -> bool:
     return bool(re.search(r"[\u3040-\u30ff\u3400-\u9fff]", str(value or "")))
 
 
-def normalized_player_markup(content: str) -> str:
-    """作品固有の表示文言を除き、コピー元プレイヤーの構造を比較する。"""
-    normalized = content.replace("\r\n", "\n")
-    patterns = (
-        (r"<title>.*?</title>", "<title>__PROJECT__</title>"),
-        (r'(<div class="brand">).*?(</div>)', r"\1__BRAND__\2"),
-        (r'(<div class="top-note">).*?(</div>)', r"\1__TOP_NOTE__\2"),
-        (r'(<iframe id="sceneFrame" class="scene-frame" title=").*?("></iframe>)', r"\1__FRAME_TITLE__\2"),
+def seconds(value: object) -> float:
+    """不正な秒数は、開始位置・尺の検査で判別できるようにする。"""
+    if type(value) in (int, float) and math.isfinite(value):
+        return float(value)
+    return -1.0
+
+
+def matches_tts_scene(item: dict, scene: dict) -> bool:
+    return all(
+        item.get(f"{mode}_path") == scene.get(f"{mode}_audio")
+        and f"{mode}_bytes" not in item
+        and seconds(item.get(f"{mode}_duration_sec")) == seconds(scene.get(f"{mode}_duration_sec"))
+        for mode in ("short", "long")
     )
-    for pattern, replacement in patterns:
-        normalized = re.sub(pattern, replacement, normalized, count=1, flags=re.DOTALL)
-    return normalized
 
 
 def missing_local_references(path: Path) -> list[str]:
@@ -123,12 +125,17 @@ def main() -> int:
     except Exception as exc:
         check("scenario.js JSON 構文", False, str(exc))
 
-    scenes = scenario.get("scenes", []) if isinstance(scenario.get("scenes"), list) else []
-    scene_ids = [str(scene.get("id", "")) for scene in scenes if isinstance(scene, dict)]
+    policy = scenario.get("assets_policy")
+    if not isinstance(policy, dict):
+        policy = {}
+    tts_mode = policy.get("audio_mode") == "tts"
+    raw_scenes = scenario.get("scenes", [])
+    scenes = [s for s in raw_scenes if isinstance(s, dict)] if isinstance(raw_scenes, list) else []
+    scene_ids = [str(scene.get("id", "")) for scene in scenes]
     expected_ids = [*(f"scene_{number:03d}" for number in range(5)), "scene_999"]
     check(
         "シーン構成",
-        scene_ids == expected_ids,
+        scene_ids == expected_ids and len(scenes) == len(raw_scenes),
         f"{len(scene_ids)} シーン / 期待順序: scene_000～scene_004, scene_999",
     )
     check(
@@ -141,8 +148,7 @@ def main() -> int:
     incomplete_scenes = [
         str(scene.get("id", "(IDなし)"))
         for scene in scenes
-        if not isinstance(scene, dict)
-        or any(not str(scene.get(field, "")).strip() for field in required_fields)
+        if any(not isinstance(scene.get(field), str) or not scene[field].strip() for field in required_fields)
     ]
     check(
         "確認 7: シーン必須項目",
@@ -216,7 +222,14 @@ def main() -> int:
     image_files = sorted((BASE_DIR / "images").glob("*.png"))
     audio_files = sorted((BASE_DIR / "audio").glob("*.mp3"))
     check("確認 2: PNG 枚数", len(image_files) == 6, f"{len(image_files)} 枚（必要: 6 枚）")
-    check("確認 3: MP3 個数", len(audio_files) == 12, f"{len(audio_files)} 個（必要: 12 個）")
+    if tts_mode:
+        check(
+            "確認 3: TTS 都度合成設定",
+            policy.get("tts_provider") == "edge:female" and policy.get("audio_dir") == "audio",
+            f"tts_provider={policy.get('tts_provider')!r}、音声ディレクトリ={policy.get('audio_dir')!r}",
+        )
+    else:
+        check("確認 3: MP3 個数", len(audio_files) == 12, f"{len(audio_files)} 個（必要: 12 個）")
 
     expected_images = {
         str(scene.get("image", "")) for scene in scenes if isinstance(scene, dict) and scene.get("image")
@@ -235,10 +248,17 @@ def main() -> int:
         expected_images == actual_images,
         f"scenario {len(expected_images)} 件 / disk {len(actual_images)} 件",
     )
+    # TTS でも一括生成時の出力パスと各シーン・短長の対応を検査する。
+    paths_ok = all(
+        scene.get(f"{mode}_audio") == f"audio/{mode}_{scene.get('id')}.mp3"
+        for scene in scenes
+        for mode in ("short", "long")
+    )
     check(
         "音声参照の対応",
-        expected_audio == actual_audio,
-        f"scenario {len(expected_audio)} 件 / disk {len(actual_audio)} 件",
+        paths_ok and len(expected_audio) == 12
+        and (actual_audio <= expected_audio if tts_mode else actual_audio == expected_audio),
+        f"台本 {len(expected_audio)} 件 / MP3 {len(actual_audio)} 件" + ("（都度合成可）" if tts_mode else ""),
     )
 
     invalid_png: list[str] = []
@@ -278,32 +298,37 @@ def main() -> int:
                 duration = float(probe.stdout.strip())
             except ValueError:
                 duration = 0.0
-            if probe.returncode != 0 or duration <= 0:
+            if probe.returncode != 0 or not math.isfinite(duration) or duration <= 0:
                 invalid_mp3.append(path.name)
             else:
                 measured_durations[path.relative_to(BASE_DIR).as_posix()] = duration
-    check("MP3 実体", not invalid_mp3, "全ファイル正常" if not invalid_mp3 else ", ".join(invalid_mp3))
+    if audio_files:
+        check("MP3 実体", not invalid_mp3, "全ファイル正常" if not invalid_mp3 else ", ".join(invalid_mp3))
 
     duration_errors: list[str] = []
-    if measured_durations:
-        for scene in scenes:
-            for mode in ("short", "long"):
-                audio = str(scene.get(f"{mode}_audio", ""))
-                declared = float(scene.get(f"{mode}_duration_sec", 0))
-                measured = measured_durations.get(audio, 0.0)
-                if measured <= 0 or abs(declared - measured) > 0.15:
-                    duration_errors.append(f"{audio}: 宣言 {declared:.3f} / 実測 {measured:.3f}")
-    check(
-        "音声尺の一致",
-        bool(measured_durations) and not duration_errors,
-        "全音声が実測値と一致" if not duration_errors else "; ".join(duration_errors),
-    )
     total_errors: list[str] = []
     for mode in ("short", "long"):
-        actual_total = round(sum(float(scene.get(f"{mode}_duration_sec", 0)) for scene in scenes), 3)
-        declared_total = float(scenario.get(f"total_{mode}_duration_sec", 0))
-        if abs(actual_total - declared_total) > 0.01:
+        actual_total = 0.0
+        for scene in scenes:
+            audio = str(scene.get(f"{mode}_audio", ""))
+            start = seconds(scene.get(f"{mode}_start_sec"))
+            declared = seconds(scene.get(f"{mode}_duration_sec"))
+            if declared <= 0 or abs(start - actual_total) > 0.01:
+                duration_errors.append(f"{audio}: 開始 {start:.3f} / 期待 {actual_total:.3f} / 尺 {declared:.3f}")
+            actual_total += declared
+            measured = measured_durations.get(audio)
+            if measured is not None and abs(declared - measured) > 0.15:
+                duration_errors.append(f"{audio}: 宣言 {declared:.3f} / 実測 {measured:.3f}")
+            elif not tts_mode and measured is None:
+                duration_errors.append(f"{audio}: 実測値なし（MP3 と ffprobe を確認）")
+        declared_total = seconds(scenario.get(f"total_{mode}_duration_sec"))
+        if declared_total <= 0 or abs(actual_total - declared_total) > 0.01:
             total_errors.append(f"{mode}: 宣言 {declared_total:.3f} / 合計 {actual_total:.3f}")
+    check(
+        "シーンの開始位置・音声尺",
+        bool(scenes) and not duration_errors,
+        "; ".join(duration_errors) or f"短長の開始位置・尺が正常（MP3 実測 {len(measured_durations)} 件）",
+    )
     check(
         "全体尺の集計",
         not total_errors,
@@ -321,17 +346,22 @@ def main() -> int:
         '<html lang="ja">' in index_content and 'src="scenario.js"' in index_content,
         "lang=ja と scenario.js 読込を確認",
     )
-    source_player_content = read_utf8(SOURCE_PLAYER_PATH) if SOURCE_PLAYER_PATH.is_file() else ""
+    # 独自に改修される他作品の HTML には依存せず、この作品の必須要素を照合する。
+    controls = ("sceneFrame", "subtitle", "playBtn", "modeBtn", "speakerBtn", "prevBtn", "nextBtn",
+                "restartBtn", "lastBtn", "progressFill", "timer", "ttsStatus")
+    required_player_parts = [f'id="{key}"' for key in controls] + ["window.SCENARIO"]
+    if tts_mode:
+        required_player_parts.extend((
+            "audio_mode", "tts_provider", "short_narration", "long_narration",
+            "/aidiy_text_to_speech/synthesize", "speech_text", "playSceneTts(",
+        ))
+    missing_parts = [part for part in required_player_parts if part not in index_content]
     check(
-        "確認 8: コピー元プレイヤー構造",
-        bool(source_player_content)
-        and normalized_player_markup(index_content) == normalized_player_markup(source_player_content),
-        "タイトル・表示文言以外はコピー元と一致"
-        if source_player_content
-        and normalized_player_markup(index_content) == normalized_player_markup(source_player_content)
-        else "コピー元 index.html と予期しない差分あり",
+        "確認 8: 四コマプレイヤー構成",
+        not missing_parts,
+        "必須要素あり" if not missing_parts else "不足: " + ", ".join(missing_parts),
     )
-    avatar = str(scenario.get("assets_policy", {}).get("avatar", ""))
+    avatar = str(policy.get("avatar", ""))
     avatar_ok = (
         "VRM_female.vrm" in avatar
         and "VRM_AiDiy" not in scenario_content
@@ -447,16 +477,28 @@ def main() -> int:
             and item.get("bytes") == (BASE_DIR / str(item.get("path", ""))).stat().st_size
             for item in image_items
         )
-        audio_metadata_ok = all(
-            (BASE_DIR / str(item.get(field, ""))).is_file()
-            and item.get(f"{mode}_bytes") == (BASE_DIR / str(item.get(field, ""))).stat().st_size
-            and abs(
-                float(item.get(f"{mode}_duration_sec", 0))
-                - measured_durations.get(str(item.get(field, "")), 0.0)
-            ) <= 0.15
-            for item in audio_items
-            for mode, field in (("short", "short_path"), ("long", "long_path"))
-        )
+        asset_policy = assets.get("policy", {})
+        if tts_mode:
+            by_id = {item.get("scene_id"): item for item in audio_items}
+            audio_metadata_ok = (
+                asset_policy.get("audio_mode") == "tts"
+                and asset_policy.get("audio_generation") == "edge_female"
+                and asset_policy.get("language") == "ja"
+                and len(assets["audio"]) == len(by_id) == len(scenes)
+                and set(by_id) == set(scene_ids)
+                and all(matches_tts_scene(by_id[scene["id"]], scene) for scene in scenes)
+            )
+        else:
+            audio_metadata_ok = asset_policy.get("audio_mode") != "tts" and all(
+                (BASE_DIR / str(item.get(field, ""))).is_file()
+                and item.get(f"{mode}_bytes") == (BASE_DIR / str(item.get(field, ""))).stat().st_size
+                and abs(
+                    float(item.get(f"{mode}_duration_sec", 0))
+                    - measured_durations.get(str(item.get(field, "")), 0.0)
+                ) <= 0.15
+                for item in audio_items
+                for mode, field in (("short", "short_path"), ("long", "long_path"))
+            )
         assets_ok = (
             assets.get("project_name") == PROJECT_NAME
             and assets.get("status") == "complete"
@@ -465,11 +507,11 @@ def main() -> int:
             and asset_images == expected_images
             and asset_audio == expected_audio
             and all(item.get("status") == "generated" for item in image_items)
-            and all(item.get("status") == "generated" for item in audio_items)
+            and all(item.get("status") == ("tts" if tts_mode else "generated") for item in audio_items)
             and image_metadata_ok
             and audio_metadata_ok
         )
-        assets_detail = "シナリオ・実ファイルと一致" if assets_ok else "件数・状態・アバターのいずれかが不一致"
+        assets_detail = "台本・素材設定と一致" if assets_ok else "参照・尺・件数・状態・設定のいずれかが不一致"
     except Exception as exc:
         assets_ok = False
         assets_detail = str(exc)

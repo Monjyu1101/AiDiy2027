@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import socket
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -19,12 +20,14 @@ class PostgresCredentialsTest(unittest.TestCase):
         self.addCleanup(self.folder.cleanup)
         self.path = Path(self.folder.name) / "AiDiy_key.json"
         self.enterContext(patch.object(query.PgQuery, "_KEY_FILE", self.path))
-        self.enterContext(patch.dict(os.environ, {
+        self.system = {key: os.environ[key] for key in ("SYSTEMROOT", "WINDIR") if key in os.environ}
+        self.fixture = {
             "AIDIY_PG_DSN": "host=untrusted password=env-fixture",
             "AIDIY_PG_PASSWORD": "env-fixture", "PGPASSWORD": "env-fixture",
             "PGSSLPASSWORD": "env-fixture",
             "PGPASSFILE": "env-file", "PGSSLCERT": "env-cert", "PGSSLKEY": "env-key",
-        }))
+        }
+        self.enterContext(patch.object(os, "environ", self.fixture))
         self.connect = self.enterContext(patch.object(query.psycopg, "connect"))
         self.pg = query.PgQuery()
 
@@ -56,9 +59,28 @@ class PostgresCredentialsTest(unittest.TestCase):
         for name in ("password", "sslpassword", "sslcert", "sslkey"):
             self.assertEqual(params[name], "")
         self.assertEqual(params["passfile"], os.devnull)
-        # 実際のlibpqでも環境由来の資格情報が採用されないことを確認する。
-        # 接続開始のみ。架空のローカルlistenerへ認証要求・SQLは送らない。
+        # libpq は Python の os.environ の差し替えを参照しない。
+        # 合成値を渡した子プロセスでのみネイティブの環境変数補完を確認する。
         native_params = {key: value for key, value in params.items() if key not in {"row_factory", "autocommit"}}
+        probe = subprocess.run(
+            [sys.executable, "-I", "-B", "-X", "utf8", str(Path(__file__).resolve()), "--libpq-probe"],
+            cwd=self.folder.name, input=json.dumps(native_params).encode("utf-8"),
+            env={**self.system, **{k: v for k, v in self.fixture.items() if k.startswith("PG")}},
+            capture_output=True, timeout=20,
+        )
+        self.assertEqual(probe.returncode, 0, "分離した libpq 補完試験が失敗しました")
+        self.connect.side_effect = RuntimeError("password=secret-fixture")
+        with self.assertRaises(query.PgQueryError) as caught:
+            self.pg._connect(None, True)
+        self.assertNotIn("secret-fixture", str(caught.exception))
+        self.assertTrue(caught.exception.__suppress_context__)
+
+    def _check_native(self, native_params):
+        # 自分が作成したループバックの待受に対して接続開始のみ。認証・SQL送信は行わない。
+        self.assertEqual(os.environ.get("PGPASSWORD"), "env-fixture")
+        self.assertEqual(native_params["host"], "127.0.0.1")
+        self.assertNotIn("hostaddr", native_params)
+        self.assertNotIn("service", native_params)
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", 0))
             listener.listen()
@@ -72,16 +94,11 @@ class PostgresCredentialsTest(unittest.TestCase):
                 self.assertEqual(actual["passfile"], os.devnull.encode())
             finally:
                 conn.finish()
-        self.connect.side_effect = RuntimeError("password=secret-fixture")
-        with self.assertRaises(query.PgQueryError) as caught:
-            self.pg._connect(None, True)
-        self.assertNotIn("secret-fixture", str(caught.exception))
-        self.assertTrue(caught.exception.__suppress_context__)
 
     def test_ambient_service_configuration_is_rejected_before_connecting(self):
         self.write_config("host=127.0.0.1 user=fixture dbname=fixture password=json-fixture")
         for name in ("PGSERVICE", "PGSERVICEFILE"):
-            with patch.dict(os.environ, {name: "env-fixture"}):
+            with patch.object(os, "environ", {**self.fixture, name: "env-fixture"}):
                 with self.assertRaisesRegex(query.PgQueryError, "PGSERVICE"):
                     self.pg._connect(None, True)
         self.connect.assert_not_called()
@@ -91,7 +108,7 @@ class StdioCredentialsTest(unittest.IsolatedAsyncioTestCase):
     async def test_bridge_never_injects_environment_authorization(self):
         from mcp_stdio import BackendMcpBridge
         bridge = BackendMcpBridge("http://127.0.0.1:8095/aidiy_dialy_control/sse", 5, 30)
-        with patch.dict(os.environ, {"AIDIY_DIARY_AUTHORIZATION": "Bearer aaa.bbb.ccc"}):
+        with patch.object(os, "environ", {"AIDIY_DIARY_AUTHORIZATION": "Bearer aaa.bbb.ccc"}):
             async with bridge._http_client() as client:
                 self.assertNotIn("Authorization", client.headers)
             async with bridge._http_client(headers={"Authorization": "Bearer explicit.fixture.token"}) as client:
@@ -99,4 +116,7 @@ class StdioCredentialsTest(unittest.IsolatedAsyncioTestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    if sys.argv[1:] == ["--libpq-probe"]:
+        PostgresCredentialsTest()._check_native(json.load(sys.stdin))
+    else:
+        unittest.main()

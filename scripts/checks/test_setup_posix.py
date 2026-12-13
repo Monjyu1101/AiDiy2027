@@ -39,7 +39,7 @@ class PosixPathTests(unittest.TestCase):
         self.helper = load(ROOT / 'scripts/_setup_path.py')
         self.enterContext(patch.object(Path, 'home', return_value=self.home))
         self.enterContext(patch.object(sys, 'platform', 'darwin'))
-        self.enterContext(patch.dict(os.environ, {'HOME': str(self.home), 'PATH': '/usr/bin:/bin', 'SHELL': '/bin/zsh'}, clear=True))
+        self.enterContext(patch.object(os, 'environ', {'HOME': str(self.home), 'PATH': '/usr/bin:/bin', 'SHELL': '/bin/zsh'}))
         self.enterContext(patch('builtins.print'))
 
     def test_profiles_are_never_created(self):
@@ -94,7 +94,7 @@ class PosixPathTests(unittest.TestCase):
 
     @unittest.skipIf(os.name == 'nt', 'POSIX の実シェルで9コマンドを実行する試験')
     def test_linux_all_nine_launchers_resolve_execute_forward_arguments_and_unlink(self):
-        with patch.object(sys, 'platform', 'linux'), patch.dict(os.environ, {'SHELL': '/bin/bash'}):
+        with patch.object(sys, 'platform', 'linux'), patch.object(os, 'environ', {'HOME': str(self.home), 'PATH': '/usr/bin:/bin', 'SHELL': '/bin/bash'}):
             self.check_all_launchers()
 
     def check_all_launchers(self):
@@ -162,6 +162,9 @@ class PosixPathTests(unittest.TestCase):
         diag_cleanup = load(ROOT / 'frontend_diag/_cleanup.py')
         self.enterContext(patch.object(getattr(diag_cleanup, '_path_helper', diag_cleanup), 'launcher_directory', side_effect=local))
         self.enterContext(patch.object(diag_cleanup, '__file__', str(checkout / 'frontend_diag/_cleanup.py')))
+        # この試験は模擬ランチャーだけを使い、実行中の Diag・付箋を探索・停止しない。
+        self.enterContext(patch.object(diag_cleanup, 'stop_processes', return_value=True))
+        self.enterContext(patch.object(diag_cleanup, 'stop_memo_processes', return_value=True))
         self.assertTrue(diag_cleanup.cleanup())
         host_cleanup = load(ROOT / 'frontend_aide/host/_cleanup.py')
         self.enterContext(patch.object(getattr(host_cleanup, '_path_helper', host_cleanup), 'launcher_directory', side_effect=local))

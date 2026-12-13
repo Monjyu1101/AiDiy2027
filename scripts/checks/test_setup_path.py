@@ -43,7 +43,7 @@ class PathTests(unittest.TestCase):
             helper.launcher_directory('../bad')
 
     def test_only_process_path_changes_and_home_is_never_read(self):
-        with tempfile.TemporaryDirectory() as directory, patch.object(helper.sys, 'platform', 'linux'), patch.dict(os.environ, {'PATH': '/existing'}), patch.object(Path, 'home', side_effect=AssertionError('home forbidden')):
+        with tempfile.TemporaryDirectory() as directory, patch.object(helper.sys, 'platform', 'linux'), patch.object(os, 'environ', {'PATH': '/existing'}), patch.object(Path, 'home', side_effect=AssertionError('home forbidden')):
             target = Path(directory) / '_AIDIY/aidiy_term/bin'
             self.assertTrue(helper.ensure_launcher_path(target))
             self.assertTrue(helper.ensure_launcher_path(target))
@@ -54,7 +54,7 @@ class PathTests(unittest.TestCase):
             self.assertTrue(helper.remove_launcher_path())
 
     def test_old_profile_and_launchers_are_preserved(self):
-        with tempfile.TemporaryDirectory() as directory, patch.object(helper.sys, 'platform', 'linux'), patch.dict(os.environ, {'HOME': directory, 'PATH': '/existing'}):
+        with tempfile.TemporaryDirectory() as directory, patch.object(helper.sys, 'platform', 'linux'), patch.object(os, 'environ', {'HOME': directory, 'PATH': '/existing'}):
             old = Path(directory) / '.profile'
             old.write_text('legacy profile')
             helper.ensure_launcher_path(Path(directory) / 'project/_AIDIY/aidiy_code/bin')
@@ -67,7 +67,8 @@ class HermesSharedPathTests(unittest.TestCase):
         self.directory = self.home / '.local/bin'
         self.directory.mkdir(parents=True)
         self.enterContext(patch.object(Path, 'home', return_value=self.home))
-        self.enterContext(patch.dict(os.environ, {'HOME': str(self.home), 'PATH': '/existing', 'SHELL': '/bin/bash'}, clear=True))
+        # patch.dict は解除時に環境全体を再設定し、Windows で空の Git 設定を失う。
+        self.enterContext(patch.object(os, 'environ', {'HOME': str(self.home), 'PATH': '/existing', 'SHELL': '/bin/bash'}))
         self.print_mock = self.enterContext(patch('builtins.print'))
 
     def test_posix_persistent_registration_is_idempotent_and_restores_profiles(self):
@@ -139,7 +140,7 @@ class WindowsProjectPathTests(unittest.TestCase):
         self.enterContext(patch.dict('sys.modules', {'winreg': self.winreg}))
         self.enterContext(patch.object(helper.sys, 'platform', 'win32'))
         self.enterContext(patch.object(Path, 'home', return_value=self.root / 'empty-home'))
-        self.enterContext(patch.dict(os.environ, {'PATH': r'C:\SystemOnly'}))
+        self.enterContext(patch.object(os, 'environ', {'PATH': r'C:\SystemOnly'}))
         self.enterContext(patch.object(helper, '_notify_change'))
         self.output = self.enterContext(contextlib.redirect_stdout(io.StringIO()))
 
@@ -371,7 +372,7 @@ class LauncherIntegrationTests(unittest.TestCase):
     def test_all_aide_launchers_stay_project_local(self):
         viewer = load(ROOT / 'frontend_aide/viewer/launcher.py')
         host = load(ROOT / 'frontend_aide/host/_setup.py')
-        with tempfile.TemporaryDirectory() as directory, patch.object(helper.sys, 'platform', 'linux'), patch.object(Path, 'home', return_value=Path(directory) / 'empty-home'), patch.dict(os.environ):
+        with tempfile.TemporaryDirectory() as directory, patch.object(helper.sys, 'platform', 'linux'), patch.object(Path, 'home', return_value=Path(directory) / 'empty-home'), patch.object(os, 'environ', {'PATH': '/existing'}):
             def local(name):
                 return Path(directory) / '_AIDIY' / name / 'bin'
             with patch.object(viewer._path_helper, 'launcher_directory', side_effect=local), patch.object(host, 'launcher_directory', side_effect=local), patch.object(viewer.shutil, 'which', return_value='/usr/bin/node'):

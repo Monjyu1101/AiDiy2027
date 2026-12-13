@@ -4,6 +4,7 @@
 import contextlib
 import importlib.util
 import io
+import os
 from pathlib import Path
 import runpy
 import subprocess
@@ -82,7 +83,7 @@ class StartEntryTests(unittest.TestCase):
 class BrowserSetupTests(unittest.TestCase):
     def setUp(self):
         self.output = self.enterContext(contextlib.redirect_stdout(io.StringIO()))
-        self.enterContext(patch.dict('os.environ', {'CODESPACES': 'true'}))
+        self.enterContext(patch.object(os, 'environ', {'CODESPACES': 'true'}))
         self.enterContext(patch.object(subprocess, 'run', side_effect=AssertionError('real install forbidden')))
         self.enterContext(patch.object(subprocess, 'Popen', side_effect=AssertionError('real launch forbidden')))
 

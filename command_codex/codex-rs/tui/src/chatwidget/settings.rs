@@ -364,6 +364,12 @@ impl ChatWidget {
     /// Set the model in the widget's config copy and stored collaboration mode.
     pub(crate) fn set_model(&mut self, model: &str) {
         if model != self.current_model() {
+            // AiDiy: also cover changes that skip the reasoning/speed popups.
+            if self.thread_params_mode == crate::ThreadParamsMode::Embedded
+                && let Some(tier) = codex_app_server_client::aidiy_speed::switch_tier(self.current_model(), model)
+            {
+                self.config.service_tier = Some(tier);
+            }
             self.queue_unavailable_daybreak_disable(model);
             if self.current_model() == crate::model_catalog::LUNA_RESERVE_MODEL {
                 self.clear_reserve_return();

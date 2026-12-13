@@ -20,6 +20,8 @@
 //! runtime remain bounded; the local consumer event queue is unbounded so
 //! unread notifications cannot prevent request responses from being delivered.
 
+// AiDiy: shared launch preference for the embedded CLI surfaces.
+pub mod aidiy_speed;
 mod cloud;
 pub mod cloud_backend;
 pub use codex_cloud_client::EnvironmentSelection;

@@ -88,14 +88,14 @@ class NavigationReadonlyTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             home=Path(folder);(home / ".hermes").mkdir()
             (home / ".hermes" / "aidiy_model.json").write_text(json.dumps({"provider":"openai_oauth","model":"test-default"}),encoding="utf-8")
-            with patch.dict(os.environ,{"HERMES_HOME":""}), patch.object(module.Path,"home",return_value=home):
+            with patch.object(os, 'environ', {"HERMES_HOME":""}), patch.object(module.Path,"home",return_value=home):
                 self.assertEqual(module.load_saved_hermes_model()["model"],"test-default")
                 self.assertEqual(os.environ["HERMES_HOME"],"")
 
     def test_saved_model_respects_explicit_home(self):
         with tempfile.TemporaryDirectory() as folder:
             (Path(folder) / "aidiy_model.json").write_text(json.dumps({"provider":"openai_oauth","model":"test-profile"}),encoding="utf-8")
-            with patch.dict(os.environ,{"HERMES_HOME":folder}):
+            with patch.object(os, 'environ', {"HERMES_HOME":folder}):
                 self.assertEqual(module.load_saved_hermes_model()["model"],"test-profile")
                 self.assertEqual(os.environ["HERMES_HOME"],folder)
 

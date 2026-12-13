@@ -92,6 +92,18 @@ impl App {
         effort: Option<ReasoningEffort>,
         service_tier: Option<String>,
     ) {
+        self.select_model_with_speed(app_server, model, effort, service_tier, false)
+            .await;
+    }
+
+    pub(super) async fn select_model_with_speed(
+        &mut self,
+        app_server: &mut AppServerSession,
+        model: String,
+        effort: Option<ReasoningEffort>,
+        service_tier: Option<String>,
+        save_model: bool,
+    ) {
         if app_server.thread_params_mode() == ThreadParamsMode::Cloud {
             let Some(thread_id) = self
                 .active_thread_id()
@@ -144,6 +156,18 @@ impl App {
         }
         // Changing effort or speed for the effective model must preserve permissions.
         let model_changed = self.chat_widget.current_model() != model;
+        // AiDiy: hidden defaults must not count as a new speed choice.
+        let speed_choice = (app_server.thread_params_mode() == ThreadParamsMode::Embedded
+            && codex_app_server_client::aidiy_speed::is_oauth_model(&model))
+            .then(|| super::aidiy_speed::selection(service_tier.as_deref()))
+            .flatten();
+        let service_tier = service_tier.or_else(|| {
+            if model_changed && app_server.thread_params_mode() == ThreadParamsMode::Embedded {
+                codex_app_server_client::aidiy_speed::switch_tier(self.chat_widget.current_model(), &model)
+            } else {
+                None
+            }
+        });
         let params = if model_changed {
             self.active_thread_model_setting_update_params(model.clone())
         } else {
@@ -226,6 +250,14 @@ impl App {
         }
         self.sync_active_thread_service_tier_to_cached_session()
             .await;
+        if let Some(fast) = speed_choice {
+            self.save_aidiy_speed(fast);
+        }
+        if save_model {
+            self.persist_default_model_selection(app_server.request_handle(), model, effort)
+                .await;
+            return;
+        }
         let message = session_model_confirmation(&model, effort.as_ref(), service_tier.as_deref());
         self.chat_widget.add_info_message(message, /*hint*/ None);
     }

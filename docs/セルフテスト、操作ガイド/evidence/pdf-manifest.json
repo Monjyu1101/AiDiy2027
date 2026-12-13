@@ -1,6 +1,6 @@
 {
   "count": 31,
-  "pages": 450,
+  "pages": 451,
   "generation": "docs/セルフテスト、操作ガイド/_tools/総合テストPDF.mjs",
   "files": [
     {
@@ -42,10 +42,10 @@
     {
       "file": "セルフテスト,aidiy_codex,操作編.pdf",
       "pages": 8,
-      "sha256": "2688be6b7a572faae0e9cc22a441e5f07f8ad93dfa63e8517a3cfe30f127ac90",
-      "source_sha256": "8d0870f093886001bc76e6574126cc58620594e7935d8796de2179583577967e",
-      "review": "現行のモデル選択またはCPUへの操作案内を反映。",
-      "alignment_review": "Codex 専用配置先を記載し、本文とPDFのパスを確認。",
+      "sha256": "e0a93da5459c44e07569e64622adb98b55913c80b913b665bb9ca3b348af2e29",
+      "source_sha256": "51895b8c8c8132d528fbe0ba230125a0292c6586231f28c4d6c969a928633176",
+      "review": "対応するOpenAI OAuthモデルの速度選択と、保存値を引き継ぐ直接実行の例を追加。",
+      "alignment_review": "5～8ページでモデル選択、処理速度、会話、終了、確認範囲の掲載位置を確認。",
       "generation": "総合テストPDF.mjs / Headless Chromium"
     },
     {
@@ -69,19 +69,19 @@
     {
       "file": "セルフテスト,aidiy_diag,ランチャー編.pdf",
       "pages": 32,
-      "sha256": "b879edd81fda3f2998980e73bc28e01ed4e7196687ce377b75f4af38477956d7",
-      "source_sha256": "e09efef87650d928d65b27c0db1e9ef51f71e0d8791245a932c3989cfc725aea",
-      "review": "現行Markdownから再生成。過去の試験記録と今回の再確認を区別。",
-      "alignment_review": "12月の再照合で変更ページを目視し、参照先とハッシュを確認。",
+      "sha256": "39e898c9596b7c0ccbbf08f614d3a27c8a11045f01de46aceb77dee217b8405c",
+      "source_sha256": "65801c3196e13dda083aafb9b36fe1d402aa0a7ecf81d84c94220b6a95dc0e58",
+      "review": "図101と図201を撮り直し、標準画面の件数とミニ表示の切り替え手順を更新。",
+      "alignment_review": "標準画面とミニ表示、巻末の確認結果を表示確認。画像2枚のハッシュを照合。",
       "generation": "総合テストPDF.mjs / Headless Chromium"
     },
     {
       "file": "セルフテスト,aidiy_diag,環境確認編.pdf",
       "pages": 22,
-      "sha256": "80a54099e772cedcc908581786aa1a2f716878f27847206b5b392e2a7df3ee90",
-      "source_sha256": "fc7ec1feadf8197a1136ad377f1b3b7138906a4b4c86c5570cf88d87e5c15eea",
-      "review": "現行Markdownから再生成。過去の実機記録は今回の再試験ではない。",
-      "alignment_review": "12月の再照合で現行Markdownから生成したPDFと全ページの抽出文字が一致。既存PDFを維持。",
+      "sha256": "7b54899ca7bb55c51c65698cd6a028a1ff34ca5cc01b0f56e547f21dd210bbc4",
+      "source_sha256": "6edf5a65c5035fbf90b8578696741ec0479f0f78b97f5309f430fa85af6b375a",
+      "review": "Antigravity CLI と agy.exe の違い、Pi と Gemini の共通候補、Google OAuth 一覧の扱いを反映。",
+      "alignment_review": "導入状況の手順と図101のページを表示確認。",
       "generation": "総合テストPDF.mjs / Headless Chromium"
     },
     {
@@ -221,11 +221,11 @@
     },
     {
       "file": "セルフテスト,共通,確認結果.pdf",
-      "pages": 2,
-      "sha256": "5e08ca47c830a1ad7a16a19428ed0d1f4df61e2cc6f93fa6816c5a7bb6d9ce58",
-      "source_sha256": "bb0dc37a7f921f57257e90aef7fed0e8dd6b48a8d89922a0d14d9e54182aa179",
-      "review": "現行Markdownから再生成。過去の試験記録と今回の再確認を区別。",
-      "alignment_review": "Codex 0.177.3 の端末試験とAstra 6.3の実応答を反映し、PDF・本文・参照先を照合。",
+      "pages": 3,
+      "sha256": "04aa67a57b78ad980db81b222fba2b0c62cbea73324cf29cd899d67b24547e85",
+      "source_sha256": "994b10e0ba2e7509c4bdb9a4987e5a53dcac021415a1ba29359189bd300e6ed3",
+      "review": "再セットアップ後の1,035件と追加750件を分け、Windowsの判定とUbuntuでの補完範囲を掲載。",
+      "alignment_review": "全3ページを表示し、試験明細から集計した件数と表・本文を照合。",
       "generation": "総合テストPDF.mjs / Headless Chromium"
     },
     {
@@ -267,11 +267,11 @@
     {
       "file": "セルフテスト,frontend_web,F文書編.pdf",
       "pages": 15,
-      "sha256": "15c8111f9dd8c3c2c680263d7c80d0cb613d7fb2bcb46267eec08f4634d67bb8",
-      "source_sha256": "7e403d090ffb7fb24beeae26fc9b112ee7ecd45f9231fa7ba1920dbd7b8087f7",
-      "review": "現行Markdownから再生成。過去の試験記録と今回の再確認を区別。",
+      "sha256": "80fcb4a131b2706fc39a9c030c8da3d80a2823290b8db0bcf2458a1388d07b27",
+      "source_sha256": "9e88a13c45a15b0103922bab11441217accae84cf1878332a78b1bb636794820",
+      "review": "F-701の手動印刷結果とF-702の自動印刷結果を区別し、手動印刷の記録を参照。",
       "generation": "総合テストPDF.mjs / Headless Chromium",
-      "alignment_review": "F-303 実機カメラ試験を反映後、PDF・本文・参照先を照合。"
+      "alignment_review": "1・5・10・11・15ページで総合評価、F-303、手動・自動印刷、画像、巻末を確認。"
     },
     {
       "file": "セルフテスト,aidiy_gemini,操作編.pdf",
@@ -297,17 +297,17 @@
     "scope": "Memo6ページ・共通結果18ページのみ。既存の他冊子の検証記録は維持。"
   },
   "current_verification": {
-    "date": "2026-11-28",
-    "books": 29,
-    "pages": 438,
-    "markdown_headings_in_pdf": 524,
+    "date": "2026-12-11",
+    "books": 31,
+    "pages": 451,
+    "markdown_headings_in_pdf": 505,
     "missing_headings": 0,
-    "local_pdf_link_annotations": 287,
+    "local_pdf_link_annotations": 298,
     "missing_local_pdf_targets": 0,
     "pdf_and_source_hash_mismatches": 0,
-    "regenerated_books": 4,
-    "regenerated_pages": 65,
-    "scope": "Discord・Slack・配車管理・付箋の操作ガイドを再生成。全29冊の見出し・ローカルリンク先・PDFとMarkdownのハッシュを確認。"
+    "regenerated_books": 1,
+    "regenerated_pages": 8,
+    "scope": "Codex操作編を再生成。5～8ページを表示確認。全31冊でページ数、見出し、ローカル参照先、PDFとMarkdownのハッシュを照合。見出しは異体字を正規化して比較。"
   },
   "november_coverage_review": {
     "date": "2026-11-29",
@@ -329,5 +329,18 @@
     "date": "2026-12-11",
     "book": "セルフテスト,frontend_web,F文書編.pdf",
     "scope": "F文書編のみ追加・表示検証。既存冊子の再試験ではない。"
+  },
+  "november_pdf_verification": {
+    "date": "2026-11-28",
+    "books": 29,
+    "pages": 438,
+    "markdown_headings_in_pdf": 524,
+    "missing_headings": 0,
+    "local_pdf_link_annotations": 287,
+    "missing_local_pdf_targets": 0,
+    "pdf_and_source_hash_mismatches": 0,
+    "regenerated_books": 4,
+    "regenerated_pages": 65,
+    "scope": "Discord・Slack・配車管理・付箋の操作ガイドを再生成。全29冊の見出し・ローカルリンク先・PDFとMarkdownのハッシュを確認。"
   }
 }

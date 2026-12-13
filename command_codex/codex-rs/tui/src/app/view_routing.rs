@@ -375,6 +375,7 @@ impl ThreadView {
             | AppEvent::UpdatePlanModeReasoningEffort(_)
             | AppEvent::PersistPlanModeReasoningEffort(_)
             | AppEvent::ApplyModelSelection { .. }
+            | AppEvent::ApplyAidiyOAuthSpeed { .. }
             | AppEvent::PersistModelSelection { .. }
             | AppEvent::SelectSessionModel { .. }
             | AppEvent::AstraSelectedFromModelPicker { .. }

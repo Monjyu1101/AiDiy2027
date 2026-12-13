@@ -49,7 +49,7 @@ class ViewerSetupTests(unittest.TestCase):
         self.enterContext(patch.object(common, 'CACHE_DIR', self.cache))
         self.enterContext(patch.object(viewer.sys, 'platform', 'win32'))
         self.enterContext(patch.object(common.platform, 'machine', return_value='AMD64'))
-        self.enterContext(patch.dict(os.environ, {}, clear=True))
+        self.enterContext(patch.object(os, 'environ', {}))
         self.enterContext(patch.object(viewer.shutil, 'which', return_value='npm.cmd'))
         self.guard = self.enterContext(patch.object(viewer, 'frontend_dependency_guard', return_value=None))
         self.enterContext(patch.object(common, '_runtime_in_use', return_value=False))
@@ -62,7 +62,7 @@ class ViewerSetupTests(unittest.TestCase):
         # runtime directories can remain after a failed npm install, while Vite is incomplete.
         (self.target.parent / 'node_modules/vite/dist/node/index.js').unlink()
         self.assertFalse(viewer.common_ui_dependencies_ready(self.target.parent))
-        with patch.dict(os.environ, {'ELECTRON_SKIP_BINARY_DOWNLOAD': '1'}):
+        with patch.object(os, 'environ', {'ELECTRON_SKIP_BINARY_DOWNLOAD': '1'}):
             for choices in ({}, {'continue_on_error': True}):
                 with self.subTest(choices=choices):
                     self.run.reset_mock()
@@ -251,7 +251,7 @@ class ViewerSetupTests(unittest.TestCase):
 
     def test_web_and_explicit_skip_continue_after_update_failure_without_binary(self):
         for env in ({'CODESPACES': 'true'}, {'ELECTRON_SKIP_BINARY_DOWNLOAD': '1'}):
-            with self.subTest(env=env), patch.dict(os.environ, env, clear=True), patch.object(viewer, 'prepare_electron_binary') as prepare:
+            with self.subTest(env=env), patch.object(os, 'environ', env.copy()), patch.object(viewer, 'prepare_electron_binary') as prepare:
                 self.fail_update_after_ci()
                 self.assertTrue(viewer.setup())
                 prepare.assert_not_called()
@@ -286,7 +286,7 @@ class ViewerSetupTests(unittest.TestCase):
 
     def test_web_and_explicit_skip_do_not_prepare_binary(self):
         for env in ({'CODESPACES': 'true'}, {'ELECTRON_SKIP_BINARY_DOWNLOAD': '1'}):
-            with self.subTest(env=env), patch.dict(os.environ, env, clear=True), patch.object(viewer, 'prepare_electron_binary') as prepare:
+            with self.subTest(env=env), patch.object(os, 'environ', env.copy()), patch.object(viewer, 'prepare_electron_binary') as prepare:
                 self.assertTrue(viewer.setup())
                 self.assertEqual(self.run.call_args_list[-2].kwargs['env']['ELECTRON_SKIP_BINARY_DOWNLOAD'], '1')
                 prepare.assert_not_called()

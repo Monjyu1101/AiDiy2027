@@ -1,40 +1,171 @@
 {
   "project_name": "AiDiy紹介__all_ja",
   "version": "mcp",
-  "status": "images_generated",
+  "status": "generated",
   "policy": {
-    "visual_generation": "openai_gpt-image-2",
-    "audio_generation": "freeai_female",
-    "layout": "left_avatar_38_right_content_62",
+    "visual_generation": "既存の紹介イラストと構成図",
+    "audio_generation": "freeai:female",
+    "layout": "illustration_left_presenter_right",
     "avatar_model": "../_vrm/VRM_AiDiy.vrm",
     "evidence_source": [
       "AGENTS.md",
-      "frontend_web/AGENTS.md",
-      "frontend_avatar/AGENTS.md",
+      "backend_server/AGENTS.md",
       "backend_tools/AGENTS.md",
-      "command_hermes/AGENTS.md",
-      "_AIDIY/knowledge/_index.md"
-    ]
+      "_AIDIY/knowledge/共通,文書ファイリング.md",
+      "frontend_web/src/components/Tトラン/T商品売上/T商品売上編集.vue",
+      "backend_server/apps_crud/T商品売上.py"
+    ],
+    "audio_mode": "tts"
   },
   "images": [
-    { "scene_id": "scene_000", "status": "generated", "path": "images/scene_000.png", "bytes": 2123854 },
-    { "scene_id": "scene_001", "status": "generated", "path": "images/scene_001.png", "bytes": 1928001 },
-    { "scene_id": "scene_002", "status": "generated", "path": "images/scene_002.png", "bytes": 1580835 },
-    { "scene_id": "scene_003", "status": "generated", "path": "images/scene_003.png", "bytes": 1578461 },
-    { "scene_id": "scene_004", "status": "generated", "path": "images/scene_004.png", "bytes": 1747349 },
-    { "scene_id": "scene_005", "status": "generated", "path": "images/scene_005.png", "bytes": 1689844 },
-    { "scene_id": "scene_006", "status": "generated", "path": "images/scene_006.png", "bytes": 1891188 },
-    { "scene_id": "scene_999", "status": "generated", "path": "images/scene_999.png", "bytes": 1831253 }
+    {
+      "scene_id": "scene_000",
+      "status": "generated",
+      "path": "images/scene_000.png",
+      "bytes": 2123854,
+      "detail_path": "images/detail_000.png",
+      "detail_bytes": 765138
+    },
+    {
+      "scene_id": "scene_001",
+      "status": "generated",
+      "path": "images/scene_001.png",
+      "bytes": 1928001,
+      "detail_path": "images/detail_001.png",
+      "detail_bytes": 768797
+    },
+    {
+      "scene_id": "scene_002",
+      "status": "generated",
+      "path": "images/scene_002.png",
+      "bytes": 1580835,
+      "detail_path": "images/detail_002.png",
+      "detail_bytes": 762323
+    },
+    {
+      "scene_id": "scene_003",
+      "status": "generated",
+      "path": "images/scene_003.png",
+      "bytes": 587992,
+      "detail_path": "images/detail_003.png",
+      "detail_bytes": 760182
+    },
+    {
+      "scene_id": "scene_004",
+      "status": "generated",
+      "path": "images/scene_004.png",
+      "bytes": 1747349,
+      "detail_path": "images/detail_004.png",
+      "detail_bytes": 761207
+    },
+    {
+      "scene_id": "scene_005",
+      "status": "generated",
+      "path": "images/scene_005.png",
+      "bytes": 549536,
+      "detail_path": "images/detail_005.png",
+      "detail_bytes": 765038
+    },
+    {
+      "scene_id": "scene_006",
+      "status": "generated",
+      "path": "images/scene_006.png",
+      "bytes": 568014,
+      "detail_path": "images/detail_006.png",
+      "detail_bytes": 762985
+    },
+    {
+      "scene_id": "scene_007",
+      "status": "generated",
+      "path": "images/scene_007.png",
+      "bytes": 1665172,
+      "detail_path": "images/detail_007.png",
+      "detail_bytes": 765645
+    },
+    {
+      "scene_id": "scene_999",
+      "status": "generated",
+      "path": "images/scene_999.png",
+      "bytes": 1831253,
+      "detail_path": "images/detail_999.png",
+      "detail_bytes": 770226
+    }
   ],
   "audio": [
-    { "scene_id": "scene_000", "status": "not_generated", "short_path": "audio/short_scene_000.mp3", "long_path": "audio/long_scene_000.mp3" },
-    { "scene_id": "scene_001", "status": "not_generated", "short_path": "audio/short_scene_001.mp3", "long_path": "audio/long_scene_001.mp3" },
-    { "scene_id": "scene_002", "status": "not_generated", "short_path": "audio/short_scene_002.mp3", "long_path": "audio/long_scene_002.mp3" },
-    { "scene_id": "scene_003", "status": "not_generated", "short_path": "audio/short_scene_003.mp3", "long_path": "audio/long_scene_003.mp3" },
-    { "scene_id": "scene_004", "status": "not_generated", "short_path": "audio/short_scene_004.mp3", "long_path": "audio/long_scene_004.mp3" },
-    { "scene_id": "scene_005", "status": "not_generated", "short_path": "audio/short_scene_005.mp3", "long_path": "audio/long_scene_005.mp3" },
-    { "scene_id": "scene_006", "status": "not_generated", "short_path": "audio/short_scene_006.mp3", "long_path": "audio/long_scene_006.mp3" },
-    { "scene_id": "scene_999", "status": "not_generated", "short_path": "audio/short_scene_999.mp3", "long_path": "audio/long_scene_999.mp3" }
+    {
+      "scene_id": "scene_000",
+      "status": "tts",
+      "short_path": "audio/short_scene_000.mp3",
+      "long_path": "audio/long_scene_000.mp3",
+      "short_duration_sec": 9.072,
+      "long_duration_sec": 75.552
+    },
+    {
+      "scene_id": "scene_001",
+      "status": "tts",
+      "short_path": "audio/short_scene_001.mp3",
+      "long_path": "audio/long_scene_001.mp3",
+      "short_duration_sec": 5.856,
+      "long_duration_sec": 79.728
+    },
+    {
+      "scene_id": "scene_002",
+      "status": "tts",
+      "short_path": "audio/short_scene_002.mp3",
+      "long_path": "audio/long_scene_002.mp3",
+      "short_duration_sec": 4.848,
+      "long_duration_sec": 87.048
+    },
+    {
+      "scene_id": "scene_003",
+      "status": "tts",
+      "short_path": "audio/short_scene_003.mp3",
+      "long_path": "audio/long_scene_003.mp3",
+      "short_duration_sec": 5.592,
+      "long_duration_sec": 82.104
+    },
+    {
+      "scene_id": "scene_004",
+      "status": "tts",
+      "short_path": "audio/short_scene_004.mp3",
+      "long_path": "audio/long_scene_004.mp3",
+      "short_duration_sec": 5.832,
+      "long_duration_sec": 82.752
+    },
+    {
+      "scene_id": "scene_005",
+      "status": "tts",
+      "short_path": "audio/short_scene_005.mp3",
+      "long_path": "audio/long_scene_005.mp3",
+      "short_duration_sec": 4.68,
+      "long_duration_sec": 79.032
+    },
+    {
+      "scene_id": "scene_006",
+      "status": "tts",
+      "short_path": "audio/short_scene_006.mp3",
+      "long_path": "audio/long_scene_006.mp3",
+      "short_duration_sec": 5.472,
+      "long_duration_sec": 80.664
+    },
+    {
+      "scene_id": "scene_007",
+      "status": "tts",
+      "short_path": "audio/short_scene_007.mp3",
+      "long_path": "audio/long_scene_007.mp3",
+      "short_duration_sec": 4.8,
+      "long_duration_sec": 83.088
+    },
+    {
+      "scene_id": "scene_999",
+      "status": "tts",
+      "short_path": "audio/short_scene_999.mp3",
+      "long_path": "audio/long_scene_999.mp3",
+      "short_duration_sec": 6.264,
+      "long_duration_sec": 79.584
+    }
   ],
-  "duration_sec": 0.0
+  "duration_sec": 52.416,
+  "total_short_duration_sec": 52.416,
+  "total_long_duration_sec": 729.552
 }

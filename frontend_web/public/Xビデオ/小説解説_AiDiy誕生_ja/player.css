@@ -1,0 +1,101 @@
+* { box-sizing: border-box; }
+html, body, .app, .frame-wrap, iframe { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+body {
+  background: #061224;
+  color: #fff4db;
+  font: 500 14px "Yu Gothic UI", Meiryo, sans-serif;
+  --header: clamp(38px, 6.4vh, 60px);
+}
+.app { display: grid; grid-template-rows: var(--header) 1fr 48px; }
+.topbar, .controls, .controls-left, .controls-right, .top-actions { display: flex; align-items: center; gap: 8px; }
+.topbar, .controls {
+  position: relative;
+  justify-content: space-between;
+  padding: 0 3vw;
+  background: #050f21f2;
+  border-bottom: 1px solid #e9c98942;
+  z-index: 30;
+}
+.topbar { grid-row: 1; }
+.brand { font: bold clamp(14px, 1.3vw, 24px) "Yu Mincho", serif; letter-spacing: .09em; white-space: nowrap; }
+.top-actions, .brand-wrap { min-width: 0; }
+select, button {
+  color: #fff6df;
+  background: #101f33;
+  border: 1px solid #d3bf993b;
+  border-radius: 6px;
+  cursor: pointer;
+  font: inherit;
+  height: 32px;
+}
+select { width: min(42vw, 390px); padding: 0 .65em; font-size: clamp(12px, 1vw, 18px); }
+button { padding: 0 .85em; }
+button:hover, select:hover, :focus-visible { border-color: #e2bd75; background: #24324a; }
+#modeBtn { min-width: 6.6em; color: #cbe5ff; }
+#modeBtn.mode-long { color: #f1cd8c; }
+#playBtn { color: #0d1a31; background: #f2d08e; min-width: 3.8em; }
+.stage { grid-row: 2 / 4; grid-column: 1; min-height: 0; min-width: 0; }
+.frame-wrap { position: relative; }
+iframe { border: 0; display: block; }
+#avatar-container {
+  position: fixed;
+  left: 1.7vw;
+  height: min(62vh, 50vw);
+  width: min(37vh, 28vw);
+  z-index: 10;
+  pointer-events: none;
+}
+#avatarCanvas { width: 100%; height: 100%; opacity: 0; transition: opacity .5s; }
+#avatarCanvas.ready { opacity: 1; }
+.frame-wrap > #subtitle {
+  position: absolute;
+  z-index: 2;
+  left: min(27vw, 40vh);
+  right: 4vw;
+  bottom: max(64px, 9vh) !important;
+  text-align: center;
+  text-wrap: balance;
+  color: #fff;
+  background: #030b1ace;
+  text-shadow: 0 1px 4px #000;
+  border-bottom: 1px solid #efc68580;
+  padding: .53em .82em;
+  font: 600 min(2.03vw, 3.75vh)/1.52 "Yu Gothic", Meiryo, sans-serif;
+  overflow: visible;
+  max-height: none;
+  line-break: strict;
+  pointer-events: none;
+}
+.controls { grid-column: 1; grid-row: 3; border-top: 1px solid #e9c98942; }
+.controls-reveal-zone { position: fixed; inset: auto 0 0; height: 132px; z-index: 29; }
+html:not(.playing) footer.controls.video-controls-auto-hide,
+footer.controls.video-controls-auto-hide:focus-within:has(:focus-visible) { transform: translateY(-8px); }
+.progress-fill { height: 100%; background: linear-gradient(90deg, #a97a33, #ffda97); }
+.timer { font-variant-numeric: tabular-nums; font-size: 13px; white-space: nowrap; }
+.tts-status { display: none; position: fixed; top: var(--header); right: 0; padding: 6px 14px; z-index: 24; background: #0d1a31; }
+.tts-status.active { display: block; }
+@media (max-aspect-ratio: 6/5) {
+  #avatar-container { width: min(32vw, 25vh); left: 0; height: min(55vw, 40vh); }
+  .frame-wrap > #subtitle { left: 31vw; right: 3vw; font-size: min(3.65vw, 2.42vh); padding: .5em; bottom: 64px !important; }
+}
+@media (max-width: 680px) {
+  .controls, .controls-left, .controls-right { gap: 4px; }
+  .controls { padding: 0 5px; font-size: 12px; }
+  .controls button { padding: 0 2px; }
+  #modeBtn { min-width: 4.75em; }
+  #playBtn { min-width: 32px; }
+  .timer { font-size: 11px; }
+  .brand { font-size: 13px; letter-spacing: 0; }
+  select { padding: 0; width: 48vw; }
+}
+@media (max-width: 465px) { #restartBtn, #lastBtn { display: none; } }
+@media (max-height: 460px) {
+  .frame-wrap > #subtitle { bottom: 51px !important; font-size: min(1.8vw, 3.7vh); }
+}
+
+@media (max-aspect-ratio: 6/5) {
+  .frame-wrap > #subtitle.long-line { font-size: min(3.35vw, 2.05vh); line-height: 1.36; }
+}
+@media (max-height: 430px) {
+  .frame-wrap > #subtitle.long-line { font-size: min(1.65vw, 3.2vh); }
+}

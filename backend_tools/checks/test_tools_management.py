@@ -50,7 +50,7 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.path.read_bytes(), before)
         result = await self.request('/management/defaults', {'defaults': {'text_to_speech': {'auto_voice': 'male'}}, 'write': True})
         self.assertTrue(result.json()['data']['saved'])
-        self.assertEqual(json.loads(self.path.read_text())['text_to_speech']['auto_voice'], 'male')
+        self.assertEqual(json.loads(self.path.read_text(encoding='utf-8'))['text_to_speech']['auto_voice'], 'male')
         self.assertEqual(self.auth.await_count, 2)
 
     async def test_disabled_rest_and_metadata_retained(self):
@@ -102,15 +102,15 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.path.with_suffix('.json.lock').exists())
 
     async def test_lock_contention_and_preserve_unknown(self):
-        current = json.loads(self.path.read_text())
+        current = json.loads(self.path.read_text(encoding='utf-8'))
         current['future'] = {'preserve': True}
-        self.path.write_text(json.dumps(current))
+        self.path.write_text(json.dumps(current), encoding='utf-8')
         self.path.with_suffix('.json.lock').mkdir()
         reply = await self.request('/management/enabled', {'enabled': {'aidiy_text_to_speech': False}, 'write': True})
         self.assertEqual(reply.status_code, 409)
         self.path.with_suffix('.json.lock').rmdir()
         await self.request('/management/enabled', {'enabled': {'aidiy_text_to_speech': False}, 'write': True})
-        self.assertTrue(json.loads(self.path.read_text())['future']['preserve'])
+        self.assertTrue(json.loads(self.path.read_text(encoding='utf-8'))['future']['preserve'])
 
     async def test_cleanup_failure_after_save_keeps_runtime_consistent(self):
         original = Path.rmdir
@@ -122,7 +122,7 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
             result = await self.request('/management/enabled', {'enabled': {'aidiy_text_to_speech': False}, 'write': True})
         self.assertEqual(result.status_code, 200)
         self.assertFalse(self.manager.active('aidiy_text_to_speech'))
-        self.assertFalse(json.loads(self.path.read_text())['enabled']['aidiy_text_to_speech'])
+        self.assertFalse(json.loads(self.path.read_text(encoding='utf-8'))['enabled']['aidiy_text_to_speech'])
 
     async def test_notification_tts_dependency_honors_disabled(self):
         from tools_proc.notification_sounds import NotificationSounds
@@ -135,7 +135,7 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_obs_not_gated_by_stale_startup_connection(self):
         # 本番配線が起動時OBS接続スナップショットをhard gateにしないこと。
-        source = (Path(__file__).resolve().parents[1] / 'tools_main.py').read_text()
+        source = (Path(__file__).resolve().parents[1] / 'tools_main.py').read_text(encoding='utf-8')
         self.assertNotIn('lambda: bool(obs.startup_status.get("ok"))', source)
         self.assertIn('tools_management.availability[_name] = lambda: True', source)
 
@@ -144,7 +144,7 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
             await authenticate(SimpleNamespace(headers={}))
         self.assertEqual(error.exception.status_code, 401)
         key_path = self.path.parent / 'AiDiy_key.json'
-        key_path.write_text('{"PORT_CORE":8091}')
+        key_path.write_text('{"PORT_CORE":8091}', encoding='utf-8')
         response = SimpleNamespace(status_code=200, json=lambda: {'status': 'OK', 'data': {'secret': 'never-return'}})
         client = AsyncMock()
         client.__aenter__.return_value.post.return_value = response

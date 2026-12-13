@@ -20,9 +20,9 @@ const allUrl = `${baseUrl}Xビデオ/AiDiy紹介__all_ja/index.html`;
 const 解説AllUrl = `${baseUrl}Xビデオ/AiDiy解説__all_ja/index.html`;
 
 // 時事ニュース・解説
-const ニュース_20260906_fable51_jaUrl = `${baseUrl}Xビデオ/ニュース_20260906_fable51_ja/index.html`;
-const ニュース_20260906_gpt6astra_jaUrl = `${baseUrl}Xビデオ/ニュース_20260906_gpt6astra_ja/index.html`;
-const ニュース_20260906_gemini38flash_jaUrl = `${baseUrl}Xビデオ/ニュース_20260906_gemini38flash_ja/index.html`;
+const ニュース_2026下期_anthropic_jaUrl = `${baseUrl}Xビデオ/ニュース_2026下期_anthropic_ja/index.html`;
+const ニュース_2026下期_openai_jaUrl = `${baseUrl}Xビデオ/ニュース_2026下期_openai_ja/index.html`;
+const ニュース_2026下期_google_jaUrl = `${baseUrl}Xビデオ/ニュース_2026下期_google_ja/index.html`;
 
 // 小説
 const 小説解説_AiDiy誕生_jaUrl = `${baseUrl}Xビデオ/小説解説_AiDiy誕生_ja/index.html`;
@@ -66,7 +66,7 @@ const handleReturn = () => {
     </h2>
 
     <div class="content">
-      <p>AiDiy の紹介・解説、ニュース、小説、四コマ漫画のビデオです。下記から選択してください。</p>
+      <p>AiDiy の紹介・解説、ニュース、小説、四コマ漫画のビデオです。再生には AiDiy Tools と音声合成サービスへの接続が必要です。表示時間は目安です。</p>
 
       <div class="video-menu-sections">
         <div class="section-label">AiDiy紹介・解説</div>
@@ -74,56 +74,56 @@ const handleReturn = () => {
         <div class="menu-row">
           <a class="menu-card menu-card-fixed" :href="allUrl" target="_blank" rel="noopener noreferrer">
             <div class="menu-card-title">
-              <span class="icon">X全</span>
+              <span class="icon">▶</span>
               AiDiy紹介（総合）
             </div>
             <div class="menu-card-description">
-              backend・frontend・AIコア・tools・hermes・avatar の全テーマを通しで再生する総合プレゼンビデオ
+              業務アプリとAIを7つのテーマで紹介（ショート52秒／ロング12分10秒）
             </div>
           </a>
 
           <a class="menu-card menu-card-fixed" :href="解説AllUrl" target="_blank" rel="noopener noreferrer">
             <div class="menu-card-title">
-              <span class="icon">X全</span>
-              AiDiy解説（総合）
+              <span class="icon">▶</span>
+              AiDiy解説（売上伝票）
             </div>
             <div class="menu-card-description">
-              AiDiy の全体構成・日本語ファースト設計・AI コア・MCP・ビデオページ生成までを二人掛け合いで解説
+              売上伝票の入力から税額の検算、PDFの発行と照合まで（12分45秒）
             </div>
           </a>
 
         </div>
 
-        <div class="section-label">時事ニュース・解説</div>
+        <div class="section-label">時事ニュース・解説　2026年下期（12月11日時点）</div>
 
         <div class="menu-row">
-          <a class="menu-card menu-card-fixed" :href="ニュース_20260906_fable51_jaUrl" target="_blank" rel="noopener noreferrer">
+          <a class="menu-card menu-card-fixed" :href="ニュース_2026下期_anthropic_jaUrl" target="_blank" rel="noopener noreferrer">
             <div class="menu-card-title">
-              <span class="icon">寓話</span>
-              Claude Fable 5.1 発表
+              <span class="icon">🟠</span>
+              Anthropic 編
             </div>
             <div class="menu-card-description">
-              Claude Fable 5.1の科学・開発性能と料金、安全性を解説
+              図書館の二重通知を例に、Claudeの選び方と検証を解説（13分02秒）
             </div>
           </a>
 
-          <a class="menu-card menu-card-fixed" :href="ニュース_20260906_gpt6astra_jaUrl" target="_blank" rel="noopener noreferrer">
+          <a class="menu-card menu-card-fixed" :href="ニュース_2026下期_openai_jaUrl" target="_blank" rel="noopener noreferrer">
             <div class="menu-card-title">
-              <span class="icon">極星</span>
-              GPT-6 Astra 発表
+              <span class="icon">🟢</span>
+              OpenAI 編
             </div>
             <div class="menu-card-description">
-              GPT-6 Astraの性能とPC操作、料金、安全性を解説
+              GPT-6から6.3 Astraまで、返品を含む月例報告の作り方（13分26秒）
             </div>
           </a>
 
-          <a class="menu-card menu-card-fixed" :href="ニュース_20260906_gemini38flash_jaUrl" target="_blank" rel="noopener noreferrer">
+          <a class="menu-card menu-card-fixed" :href="ニュース_2026下期_google_jaUrl" target="_blank" rel="noopener noreferrer">
             <div class="menu-card-title">
-              <span class="icon">閃考</span>
-              Gemini 3.8 Flash 発表
+              <span class="icon">🔵</span>
+              Google 編
             </div>
             <div class="menu-card-description">
-              Gemini 3.8 Flashの性能と料金、速度特性を解説
+              陶芸教室の予約を題材に、Geminiの開発支援と音声翻訳を解説（13分22秒）
             </div>
           </a>
 
@@ -138,7 +138,7 @@ const handleReturn = () => {
               小説解説『AiDiy誕生』
             </div>
             <div class="menu-card-description">
-              一枚の HTML から始まった AiDiy の誕生と歩みをひとり語りで紹介
+              一枚のHTMLから、一枚の伝票へ。折り鶴と書庫を巡る、2026年12月までの物語
             </div>
           </a>
 

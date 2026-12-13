@@ -1,0 +1,2493 @@
+{
+  "再セットアップ後の確認": {
+    "AIDE・HUB・Navi・Browser・付箋": {
+      "frontend_aide/checks/browser-address.test.mjs": {
+        "合格": [
+          "Browser URL表示: 日本語path/query/hash、空白保持、未編集Enterは元URLを保持",
+          "Browser URL表示: ASCII・authority・不正UTF8・制御/不可視/紛らわしい文字を復号しない",
+          "Browser URL入力: 日本語で始まる語と通常の検索語はGoogle、アドレスはそのまま開く",
+          "Browser実コンポーネント: 状態/履歴/再読込/編集保護/Enter/破棄",
+          "Browser実コンポーネント: フォーカス全選択と日本語IME確定Enterの保護"
+        ]
+      },
+      "frontend_aide/checks/browser-capture-navigation.test.mjs": {
+        "合格": [
+          "Browser撮影: 保存完了後に同じ画像をクリップボードに書き込む",
+          "Browser撮影: OSへの書き込みが終わる前は成功にせず、ページ切替後に古い成功を表示しない",
+          "Browser撮影: コピー失敗でも保存済み画像を下書きに使える",
+          "Browser撮影: navigationで保存を破棄し下書きにも古い画像を添付しない",
+          "Browser撮影: historyで保存を破棄し下書きにも古い画像を添付しない",
+          "Browser撮影: queryで保存を破棄し下書きにも古い画像を添付しない",
+          "Browser撮影: hashで保存を破棄し下書きにも古い画像を添付しない",
+          "Browser撮影: reloadで保存を破棄し下書きにも古い画像を添付しない",
+          "Browser撮影: iframeの遷移・読み込み・タイトル変更で主ページの保存を破棄しない",
+          "Browser撮影: capture待機中の移動は古い成功を戻さない",
+          "Browser撮影: capture待機中の移動・同じURLへの復帰は古い成功を戻さない",
+          "Browser撮影: save待機中の移動は古い成功を戻さない",
+          "Browser撮影: save待機中の移動・同じURLへの復帰は古い成功を戻さない",
+          "Browser撮影: ファイル保存が失敗した画像はコピーしない",
+          "Browser offline can capture and carry the saved image into a draft"
+        ]
+      },
+      "frontend_aide/checks/browser-capture-ui.test.mjs": {
+        "合格": [
+          "Browser撮影UI: 通常窓は保存成功後だけ撮影ボタンのすぐ横に表示する",
+          "Browser撮影UI: 通常窓はコピー失敗と保存成功を区別する",
+          "Browser撮影UI: 通常窓は失敗・不完全応答・再撮影中に古い保存済みを表示しない",
+          "Browser撮影UI: 通常窓は移動・戻る・進む・クエリ・ハッシュ変更で保存表示を消す",
+          "Browser撮影UI: 通常窓は移動して戻った後の遅いsuccessを無視する",
+          "Browser撮影UI: 通常窓は移動して戻った後の遅いfailureを無視する",
+          "Browser撮影UI: 通常窓は移動して戻った後の遅いrejectionを無視する",
+          "Browser撮影UI: 通常窓はURL確定前の遷移通知でもリセットする",
+          "Browser撮影UI: 通常窓の初回状態で現在ページの保存を復元する",
+          "Browser撮影UI: F11ヘッダーは保存成功後だけ撮影ボタンのすぐ横に表示する",
+          "Browser撮影UI: F11ヘッダーはコピー失敗と保存成功を区別する",
+          "Browser撮影UI: F11ヘッダーは失敗・不完全応答・再撮影中に古い保存済みを表示しない",
+          "Browser撮影UI: F11ヘッダーは移動・戻る・進む・クエリ・ハッシュ変更で保存表示を消す",
+          "Browser撮影UI: F11ヘッダーは移動して戻った後の遅いsuccessを無視する",
+          "Browser撮影UI: F11ヘッダーは移動して戻った後の遅いfailureを無視する",
+          "Browser撮影UI: F11ヘッダーは移動して戻った後の遅いrejectionを無視する",
+          "Browser撮影UI: F11ヘッダーはURL確定前の遷移通知でもリセットする",
+          "Browser撮影UI: F11ヘッダーの初回状態で現在ページの保存を復元する",
+          "Browser撮影UI: 破棄後の撮影応答で成功表示を変更しない"
+        ]
+      },
+      "frontend_aide/checks/browser-check-cleanup.test.mjs": {
+        "合格": [
+          "撮影試験は子の終了後にサーバーを閉じ、指定した一時フォルダーだけを片付ける",
+          "接続試験の終了処理が失敗したときも試験用フォルダーを回収する",
+          "対象外の名前とリンク先を保護する",
+          "倍率試験と付箋試験は初期化失敗時も自分のプロファイルを回収する"
+        ]
+      },
+      "frontend_aide/checks/browser-draft-style.test.mjs": {
+        "合格": [
+          "Browser下書きの実CSS: nativeドラッグ領域は見出しだけで、パネル全面に広がらない",
+          "Browser下書きの実CSS: 子窓全体の寸法とスクロールは維持する"
+        ]
+      },
+      "frontend_aide/checks/browser-draft-window.test.mjs": {
+        "合格": [
+          "Browser下書き: 通常/ページは背景と寸法を保ち専用子窓へ",
+          "Browser下書き: 通常/要素は背景と寸法を保ち専用子窓へ",
+          "Browser下書き: F11/ページは背景と寸法を保ち専用子窓へ",
+          "Browser下書き: F11/要素は背景と寸法を保ち専用子窓へ",
+          "Browser下書き: 遷移・再読込・利用終了・最小化・終了で旧窓と選択を破棄し再開できる",
+          "Browser下書き: 子窓・親の読込中終了と失敗を回収し、古い応答で再表示しない",
+          "Browser下書き: 別sender・subframe・別URLには権限を与えずページ遷移後は無効",
+          "Browser下書き: 子窓IPCは文脈・閉じる・下書きだけへ限定し本文をmainで確定する",
+          "Browser下書き実IPC: renderer本文・選択IDを採用せず、閉じた窓から遅れて追加しない",
+          "Browser下書き: 要素ダイアログを開いたまま通常連携を押すと古い要素を流用しない",
+          "Browser offline keeps element selection and page/element drafts available"
+        ]
+      },
+      "frontend_aide/checks/browser-element-collector.test.mjs": {
+        "合格": [
+          "要素情報: 入力・非表示DOM・スクリプト・機密属性・JSON秘密値・URL情報を除外",
+          "要素情報: ノード数・深さ・文字数を制限し、入力フォーム選択でも値を読まない"
+        ]
+      },
+      "frontend_aide/checks/browser-element-link.test.mjs": {
+        "合格": [
+          "要素連携: ホバー、クリックの確定、main保持内容の下書き、解除と再選択",
+          "要素連携: Esc、同じURLへの再読込、切断、終了で待機中の古い結果を破棄",
+          "要素連携: 連続ホバーは並列収集せず最新要素だけ表示し、古い結果で選択を上書きしない",
+          "要素連携: 標準ボタンの順序、限定IPC、既存の通常下書きを維持",
+          "要素連携: pageからのEscでCDP選択・強調を解除し再開始できる",
+          "要素連携: hostからのEscでCDP選択・強調を解除し再開始できる",
+          "要素連携: cdpからのEscでCDP選択・強調を解除し再開始できる",
+          "要素連携: 開始コマンド待機中のEscと直後の再開始は解除を追い越さない",
+          "要素連携: 解除のCDP失敗を握り潰さず利用者へ通知する",
+          "要素連携: 新規CDP接続でdocumentを登録してから検査し、移動先の要素情報を次々と更新する",
+          "要素連携: 開始応答より先に届く最初のホバーを取りこぼさない",
+          "要素連携: document登録中の取消や登録失敗で固定の説明枠を残さない",
+          "要素連携: Overlayの入力面を破棄し終わるまで下書き窓を開かない",
+          "要素連携: failStopでもOverlay終了を試み、失敗した選択の下書き窓を開かない",
+          "要素連携: failDisableでもOverlay終了を試み、失敗した選択の下書き窓を開かない",
+          "要素連携: Overlay終了待ちの取消・再開始では古い選択を通知せず、終了後に再有効化する"
+        ]
+      },
+      "frontend_aide/checks/browser-element-tooltip.test.mjs": {
+        "合格": [
+          "要素説明: 別窓を作らず、見出しを最上部へ、内容はtextContent、クリックとフォーカスは遮らない",
+          "要素説明: 再開始と遅い旧窓のclose/updateで現在の説明を消さない",
+          "要素説明: 読込中の取消・更新を直列化し、隔離worldだけを使い最後に説明を除去",
+          "要素説明: 描画開始失敗を通知し、破棄したページへ遅い更新を送らない",
+          "要素説明: 説明枠そのものを選択情報に混ぜない",
+          "要素説明: マウスが渡るたびに本文と対象の近くの位置を更新し、画面端では内側へ収める"
+        ]
+      },
+      "frontend_aide/checks/browser-element-ui.test.mjs": {
+        "合格": [
+          "要素連携UI: 通常・選択要素ともnative子窓を依頼し、ページを隠さず自動送信しない",
+          "要素連携UI: F11ヘッダーは本体へ下書きを依頼し、要素連携を共通mainへ渡す",
+          "要素連携UI: 下書きダイアログは内容をtext補間で確認し、通常連携に追加しない",
+          "Browser連携子窓UI: 確定文脈を取得し共通dialogを再利用、連携は明示操作だけ、取消は子窓だけ",
+          "Browser連携子窓UI: 取得失敗を表示し、閉鎖後の遅い応答は使わない",
+          "Browser連携UI: 連打を抑止し、ページ変更後・破棄後の古い応答は反映しない"
+        ]
+      },
+      "frontend_aide/checks/browser-fullscreen-state.test.mjs": {
+        "合格": [
+          "Browser F11: AIDE所属/通常操作欄は遅い初期状態・操作応答で全画面へ巻き戻らない",
+          "Browser F11: AIDE所属/ホバーヘッダーは遅い初期状態・操作応答で全画面へ巻き戻らない",
+          "Browser F11: 単独/通常操作欄は遅い初期状態・操作応答で全画面へ巻き戻らない",
+          "Browser F11: 単独/ホバーヘッダーは遅い初期状態・操作応答で全画面へ巻き戻らない"
+        ]
+      },
+      "frontend_aide/checks/browser-glass-native.test.mjs": {
+        "合格": [
+          "Browserすりガラス: win32/10.0.22621で中央を覆うOS材質を使わない",
+          "Browserすりガラス: win32/10.0.26100で中央を覆うOS材質を使わない",
+          "Browserすりガラス: win32/10.0.22000で中央を覆うOS材質を使わない",
+          "Browserすりガラス: win32/10.0.19045で中央を覆うOS材質を使わない",
+          "Browserすりガラス: darwin/23.0.0で中央を覆うOS材質を使わない",
+          "Browserすりガラス: linux/6.12.0で中央を覆うOS材質を使わない",
+          "Browser繰り出し幅: 倍率1でも幅800DIP、収納後は上端中央へ戻す",
+          "Browser繰り出し幅: 倍率1.5でも幅800DIP、収納後は上端中央へ戻す",
+          "Browser繰り出し幅: 倍率2でも幅800DIP、収納後は上端中央へ戻す",
+          "Browser繰り出し幅: 狭い画面800DIPでは余白付きで収める",
+          "Browser繰り出し幅: 狭い画面640DIPでは余白付きで収める",
+          "Browser繰り出し幅: 狭い画面320DIPでは余白付きで収める",
+          "Browser繰り出し幅: 狭い画面10DIPでは余白付きで収める",
+          "Browser繰り出し: 読込中の収納・表示途中の反転・終了後のcallbackを維持する",
+          "Browserすりガラス: 旧キャプチャ部品と専用preload購読APIを残さない"
+        ]
+      },
+      "frontend_aide/checks/browser-glass-renderer.test.mjs": {
+        "合格": [
+          "Browserすりガラス: 屈折SVG・方向マップ・定期画像取得用rendererを持たない",
+          "Browserすりガラス: preloadの屈折専用APIは撤去し表示フレームと手動撮影は維持する",
+          "Browserすりガラス: 通常表示は画像購読せず手動撮影・展開・破棄を維持する",
+          "Browserすりガラス: 専用ヘッダーは画像購読せず手動撮影・展開・破棄を維持する"
+        ]
+      },
+      "frontend_aide/checks/browser-header-style.test.mjs": {
+        "合格": [
+          "Browser全画面ヘッダー: 薄いシアンの四角いすりガラス・青系文字で通常表示を保つ",
+          "Browserタイトルは通常・全画面・折畳とも1行で操作欄と衝突しない",
+          "Browser孤立利用: スタンドアロン表示を既存文字色の細い枠で囲む",
+          "Browserタイトルは左右対称列で中心を維持する"
+        ]
+      },
+      "frontend_aide/checks/browser-integration-regressions.test.mjs": {
+        "合格": [
+          "Browser下書き: 実codeパネルの単独起動が準備後に登録しIPCを受信する",
+          "Browser下書き: 実codeパネルのAIDE所属が準備後に登録しIPCを受信する",
+          "Browser下書き: 実liveパネルの単独起動が準備後に登録しIPCを受信する",
+          "Browser下書き: 実liveパネルのAIDE所属が準備後に登録しIPCを受信する",
+          "Browser下書き: WebのcodeはElectronの登録・購読を行わない",
+          "Browser下書き: WebのliveはElectronの登録・購読を行わない",
+          "Browser F11連打: AIDE所属/hostは遅いヘッダー読込・表示途中でも最後の通常状態へ戻る",
+          "Browser F11連打: AIDE所属/pageは遅いヘッダー読込・表示途中でも最後の通常状態へ戻る",
+          "Browser F11連打: AIDE所属/headerは遅いヘッダー読込・表示途中でも最後の通常状態へ戻る",
+          "Browser F11連打: 単独/hostは遅いヘッダー読込・表示途中でも最後の通常状態へ戻る",
+          "Browser F11連打: 単独/pageは遅いヘッダー読込・表示途中でも最後の通常状態へ戻る",
+          "Browser F11連打: 単独/headerは遅いヘッダー読込・表示途中でも最後の通常状態へ戻る",
+          "Browser全画面ヘッダー: AIDE所属は幅800で収納・ピン解除・F11再入場後に上端中央へ戻す",
+          "Browser全画面ヘッダー: 単独は幅800で収納・ピン解除・F11再入場後に上端中央へ戻す",
+          "Browser F11: URL欄のVR解除を二重処理せず反復・次の押下を区別する",
+          "Browser F11: 本文のVR解除を二重処理せず反復・次の押下を区別する",
+          "Browser F11: 実全画面ヘッダーの購読もVR解除を優先し、次の押下だけBrowserを戻す",
+          "Browserピン: 初期OFF・vr先入り/vr先抜けでも両方解除後だけ元へ戻る",
+          "Browserピン: 初期OFF・vr先入り/browser先抜けでも両方解除後だけ元へ戻る",
+          "Browserピン: 初期OFF・browser先入り/vr先抜けでも両方解除後だけ元へ戻る",
+          "Browserピン: 初期OFF・browser先入り/browser先抜けでも両方解除後だけ元へ戻る",
+          "Browserピン: 初期ON・vr先入り/vr先抜けでも両方解除後だけ元へ戻る",
+          "Browserピン: 初期ON・vr先入り/browser先抜けでも両方解除後だけ元へ戻る",
+          "Browserピン: 初期ON・browser先入り/vr先抜けでも両方解除後だけ元へ戻る",
+          "Browserピン: 初期ON・browser先入り/browser先抜けでも両方解除後だけ元へ戻る",
+          "Browserピン: 初期OFFのVR再入場と全画面再入場を古い状態で上書きしない",
+          "Browserピン: 初期ONのVR再入場と全画面再入場を古い状態で上書きしない",
+          "Browserピン/F11: 初期OFF・vr先入り・host操作の解除と反復",
+          "Browserピン/F11: 初期OFF・vr先入り・page操作の解除と反復",
+          "Browserピン/F11: 初期OFF・vr先入り・header操作の解除と反復",
+          "Browserピン/F11: 初期OFF・browser先入り・host操作の解除と反復",
+          "Browserピン/F11: 初期OFF・browser先入り・page操作の解除と反復",
+          "Browserピン/F11: 初期OFF・browser先入り・header操作の解除と反復",
+          "Browserピン/F11: 初期ON・vr先入り・host操作の解除と反復",
+          "Browserピン/F11: 初期ON・vr先入り・page操作の解除と反復",
+          "Browserピン/F11: 初期ON・vr先入り・header操作の解除と反復",
+          "Browserピン/F11: 初期ON・browser先入り・host操作の解除と反復",
+          "Browserピン/F11: 初期ON・browser先入り・page操作の解除と反復",
+          "Browserピン/F11: 初期ON・browser先入り・header操作の解除と反復",
+          "Browserピン: desktopのVR同期は破棄済み・別所有者のBrowserを参照しない",
+          "単独Browserピン: 初期OFFを保ち、無関係のAIDEのVRとは独立する",
+          "単独Browserピン: 初期ONを保ち、無関係のAIDEのVRとは独立する",
+          "要素連携Esc配線: 通常/hostから選択を解除する",
+          "要素連携Esc配線: 通常/pageから選択を解除する",
+          "要素連携Esc配線: F11/hostから選択を解除する",
+          "要素連携Esc配線: F11/pageから選択を解除する",
+          "要素連携Esc配線: F11/headerから選択を解除する"
+        ]
+      },
+      "frontend_aide/checks/browser-loading.test.mjs": {
+        "合格": [
+          "Browser loading stays in tab and reload control, no extra row: true",
+          "Browser loading stays in tab and reload control, no extra row: false",
+          "page load failure is handled in native body, never a URL-below error row"
+        ]
+      },
+      "frontend_aide/checks/browser-size-motion.test.mjs": {
+        "合格": [
+          "Browser直接変形: host倍率1でも窓と本文が途中寸法を通り、FHD最終viewportは1920×945",
+          "Browser直接変形: host倍率1.25でも窓と本文が途中寸法を通り、FHD最終viewportは1920×945",
+          "Browser直接変形: 縦→FHDでは実窓の幅が増え高さが縮む、小画面でもclampしない",
+          "Browser直接変形: 最新プリセットへ現在の途中寸法から反転、古いtimerは無効",
+          "Browser直接変形: 測定IPCの反復で補間を始め直さず、220ms後に収束",
+          "Browser直接変形: 古い寸法IPCを拒否し、操作欄高さの更新は最新の終点へ反映",
+          "Browser直接変形: 途中のfullscreenは補間を取消しCode同様native処理へ進む",
+          "Browser直接変形: 途中のmaximizeは補間を取消しCode同様native処理へ進む",
+          "Browser直接変形: F11/🔲二回押下を遅延・合成せず元へ戻す",
+          "Browser直接変形: will-resizeで取消、古いtimerが手動操作/閉鎖を戻さない",
+          "Browser直接変形: will-moveで取消、古いtimerが手動操作/閉鎖を戻さない",
+          "Browser直接変形: closeで取消、古いtimerが手動操作/閉鎖を戻さない",
+          "Browser直接変形: タイプ/クリックを吸収せず、読込中も生きた本文を維持",
+          "Browser直接変形: 破棄でtimer/購読/待機を回収",
+          "Browser直接変形: native bounds失敗を要求へ返し、timerを残さない",
+          "Browser直接変形: 同じ最終寸法の再指定は即完了し、timerを作らない",
+          "Browser直接変形: page zoom準備失敗も要求へ返し、待機を残さない",
+          "Browser直接変形: サイズ変更snapshotを撤去し、共通登場モーション入口は保持",
+          "Browser折り畳み: 本文非表示中の寸法を採用せず、展開後に元の余白で復帰",
+          "Browser直接変形: OS枠の端数丸めが測定ごとに変わっても補間の終点を更新し続けない"
+        ]
+      },
+      "frontend_aide/checks/browser-startup.test.mjs": {
+        "合格": [
+          "Browserの既定URLは実際のTools接続状態で選び、明示URLと検索は保持"
+        ]
+      },
+      "frontend_aide/checks/browser-tabs-native.test.mjs": {
+        "合格": [
+          "Browser tabs: independent pages, selection, draft IDs, background updates and close",
+          "Browser tabs: collapse and offline hide all pages, closing window disposes every page",
+          "Browser hidden View publishes DOM changes, state reads stay unchanged and expansion stops monitoring",
+          "Browser tabs: popup opens new tab but unsafe URLs and host origin remain blocked",
+          "Browser tabs: switching away and back invalidates pending capture at same URL",
+          "Browser tabs: availability round-trip invalidates an in-flight capture",
+          "Browser tabs: an action waiting for element cleanup cannot operate on a switched tab",
+          "Browser tabs: X close after collapse never accesses destroyed parent/View handles",
+          "ホームは窓初期URLを固定し、接続状態変更やタブ切替でも選択タブだけを初期URLへ戻す",
+          "Browser page failure: trusted body View preserves URL/tab ID, switches, recovers and stays out of CDP",
+          "Browser page failure: ignore aborted/subframe/stale failures; native overlay cleanup after destroyed window",
+          "Browser new tabs share immutable window home, not explicit tab URL or changed tools state",
+          "Browser initial URL without tools stays Google; second window keeps its own explicit home",
+          "Browser page failure: main redirect destination fails, but stale and iframe redirects do not replace it",
+          "Browser delayed loadURL reject cannot fail another navigation or same-URL revisit; synchronous start=false",
+          "Browser delayed loadURL reject cannot fail another navigation or same-URL revisit; synchronous start=true",
+          "ページズーム: ボタンとホイールを同じ10刻みで制御し、タブを跨がない"
+        ]
+      },
+      "frontend_aide/checks/browser-tabs-ui.test.mjs": {
+        "合格": [
+          "Browser tabs normal render selected tab, close and new controls",
+          "Browser tabs fullscreen header render selected tab, close and new controls",
+          "same URL tab switch isolates address edit and discards stale capture result, analysis monitor is tab-specific",
+          "keyboard tab navigation and close use tab IDs and focus selected tab after response",
+          "tabs are disabled before use and async selection after unmount does not focus",
+          "unfinished addresses restore per tab, including empty draft; close and session changes clean drafts",
+          "navigation retains failed drafts and clears successful draft even when its tab is inactive",
+          "＋は最終タブ直後、溢れる場合はタブ列だけスクロールする",
+          "タブ・＋を従来の約70%の22px高に揃え、×の横ヒット領域を保つ",
+          "Browser接続マークは共通状態バーと同じ寸法・配色を使い、操作不可の説明は表示しない",
+          "tab hover/focus provides copyable metadata overlay only: header=false",
+          "tab hover/focus provides copyable metadata overlay only: header=true",
+          "hidden and fullscreen transitions discard metadata overlay: header=false",
+          "hidden and fullscreen transitions discard metadata overlay: header=true",
+          "clicked tab stays open from button to double-click and copies only the displayed value: header=false",
+          "clicked tab stays open from button to double-click and copies only the displayed value: header=true",
+          "clipboard fallback copies in place, reports failure, and never copies a dismissed or replaced overlay",
+          "右タイトルバーのズーム欄は数字だけを表示し、上限下限は操作できない: header=false",
+          "右タイトルバーのズーム欄は数字だけを表示し、上限下限は操作できない: header=true"
+        ]
+      },
+      "frontend_aide/checks/browser-viewport.test.mjs": {
+        "合格": [
+          "Browser本文: fhd・host倍率1は本文寸法に枠/操作欄/OS枠を加え、小画面でも縮めない",
+          "Browser本文: portrait・host倍率1は本文寸法に枠/操作欄/OS枠を加え、小画面でも縮めない",
+          "Browser本文: fhd・host倍率1.25は本文寸法に枠/操作欄/OS枠を加え、小画面でも縮めない",
+          "Browser本文: portrait・host倍率1.25は本文寸法に枠/操作欄/OS枠を加え、小画面でも縮めない",
+          "Browser本文: 初回測定待ち・後着した旧サイズ/別modeの矩形で窓が膨張しない",
+          "Browser本文: 非同期F11解除中のプリセット連打は最後の本文寸法だけ適用する",
+          "Browser本文: 最大化からのプリセットはunmaximize完了後に適用する",
+          "Browser本文: F11・🔲最大化/通常復帰・手動resizeはその時の実領域に追従",
+          "Browser本文: fullscreen解除待ちを🔲で置き換えたら古いプリセットを適用しない",
+          "Browser本文: 破棄後の保留解除と古い測定は窓を動かさない",
+          "Browser本文: rendererは同一時点のviewport/modeを渡し、Browserだけ画面外拡大を許可",
+          "Browser本文: 遅いenter-full-screen通知で新しい通常プリセットを消さない",
+          "Browser本文: 同サイズでも古い操作欄測定を拒否し、端数倍率の反復測定で拡大し続けない",
+          "Browser本文: F11入場途中で選んだプリセットを退場完了後に適用する",
+          "Browser本文: 以前のunmaximize完了より後から選んだ🔲最大化を優先する",
+          "Browser本文: 遷移中のF11連打でも最後の全画面要求へ収束する",
+          "Browser本文: プリセット後に移動した窓を操作欄の再測定で元の位置へ戻さない",
+          "Browser本文: 遅いmaximize完了より後から選んだプリセットを優先する",
+          "Browser本文: 🔲の最大化待ち中の再押下は通常表示へ戻す",
+          "Browser本文: 整数DIPで一致しない125%の端数を、測定のたびに補正し直さない"
+        ]
+      },
+      "frontend_aide/checks/browser-window-title.test.mjs": {
+        "合格": [
+          "Browser見出し: AIDE番号/通常表示はmainのタイトルをそのまま使う",
+          "Browser見出し: AIDE番号/全画面ヘッダーはmainのタイトルをそのまま使う",
+          "Browser見出し: 単独/通常表示はmainのタイトルをそのまま使う",
+          "Browser見出し: 単独/全画面ヘッダーはmainのタイトルをそのまま使う",
+          "Browser見出し: AIDEのIPC欠損・失敗・不正応答は従来見出しへ戻る",
+          "Browser見出し: 単独のIPC欠損・失敗・不正応答は従来見出しへ戻る",
+          "Browser見出し: 通常表示破棄後の遅延IPCでタイトルを書き換えない",
+          "Browser見出し: 全画面ヘッダー破棄後の遅延IPCでタイトルを書き換えない",
+          "Browser見出し: 共有の長文省略規則を再利用し、全画面の半透明背景は維持する"
+        ]
+      },
+      "frontend_aide/checks/hub-window-position.test.cjs": {
+        "合格": [
+          "初回中央・移動先保存・プロジェクト分離・画面消失と壊れた保存データ",
+          "折りたたんで移動・終了しても通常寸法を保存し、終了後のタイマーを解放する"
+        ]
+      },
+      "frontend_aide/checks/navi-fold-tone.test.mjs": {
+        "合格": [
+          "実行中に折畳むとシアン脈動、止まったら緑、エラーなら赤、展開で解除",
+          "未実行で折畳んだら無色。折畳中に動き始めたら脈動し、止まったら結果色",
+          "展開中に終わった処理は色に残らない",
+          "Naviはナビ・再評価・自動航行・内蔵Code実行を一つの実行状態にまとめ、両方の折畳ボタンへ渡す"
+        ]
+      },
+      "frontend_aide/checks/navigation-aquarium3d.test.mjs": {
+        "合格": [
+          "3D水槽: 魚の大小差と3種類・24匹を保ち、元サイズの半分にする",
+          "3D水槽: 餌は水面から落ち、連打上限・寿命・不正入力を守る",
+          "3D水槽: 奥行きの違う餌へ泳ぎ、食後の待機は個体ごとの実時間15秒",
+          "3D水槽: 見えている位置で回避を優先し、満腹でも逃げる",
+          "3D水槽: ホバー泡は静止中も発生し、移動連打で増えず、離脱後に消える",
+          "3D水槽: 狭い窓・長時間遊泳・ゼロ時間・破棄で位置や個数が壊れない"
+        ]
+      },
+      "frontend_aide/checks/navigation-autopilot-ui.test.mjs": {
+        "合格": [
+          "Vue handlers open only on demand, run two rounds, stop at100 and retain hidden Code until Navi release",
+          "OFF aborts Code and never starts reevaluation",
+          "open-hide-show during initialization retains one POST and restores expansion",
+          "failed Code initialization collapses and reports error without running",
+          "Codeの接続確定を待ち、未対応サーバーは理由を出して送信せず停止する",
+          "autopilot opens Code, allows hiding, stops while hidden and restores the same session",
+          "hidden Code finishes both rounds and reopens with the same state without sending again",
+          "hiding during Code launch still mounts one session and continues navigation",
+          "Code toggle lives in title slots and embedded Code does not control the owner OS window",
+          "Navi右側はCode見出し・空のタイトル行・重複する停止ボタンを出さない",
+          "Code orbit light is enabled only while autopilot is on and total is below100",
+          "Code and overall light share a calm five-second orbit without slowing AIDE exploration",
+          "opening Code with autopilot OFF never inserts or submits the suggested prompt",
+          "active standalone title retains AiDiy and restores the original Navi title",
+          "AIDE Navi retains AiDiy AIDE and its window number during Cruise (VR=false)",
+          "AIDE Navi retains AiDiy AIDE and its window number during Cruise (VR=true)",
+          "starting cruise from a previously hidden Code reopens the existing session",
+          "最下部通知の消去だけでは航行・Codeを止めず、同じクリックで生じた停止通知は保持する",
+          "NaviのCodeボタンは現在の状態でなく押すと行う表示・非表示を案内する",
+          "唯一の自動航行トグルはCode準備中にも停止でき、遅れた起動完了後に送信しない",
+          "唯一の自動航行トグルは再評価中にも停止できる（Code表示=true）",
+          "唯一の自動航行トグルは再評価中にも停止できる（Code表示=false）",
+          "通常の調査・再評価の終了音: 100%は完了、100%未満と失敗は注意、中止と途中経過は鳴らさない",
+          "通知音のトグル: 初期値はオンで、オフにすると評価・停止の音を一切鳴らさない",
+          "評価基準は通常要求と自動航行へ渡し、未評価の基準では自動航行を開始しない",
+          "自動航行の2回の読取専用再評価で評価基準を維持: source",
+          "自動航行の2回の読取専用再評価で評価基準を維持: documents",
+          "複数Naviのラジオ選択と再評価要求は独立し、定期取得は編集中の基準を上書きしない"
+        ]
+      },
+      "frontend_aide/checks/navigation-autopilot.test.mjs": {
+        "合格": [
+          "explicit invocation executes prompt then reevaluates and ends at100",
+          "multiple successful rounds remain ordered and finish without another submit",
+          "evaluated reports the overall progress after every evaluation, including reaching100 and the stalled third round",
+          "evaluation failure or a changed record does not report an evaluation",
+          "100% never submits",
+          "abort during Code completion prevents reevaluation and future sends",
+          "scope change after evaluation prevents next Code",
+          "Code failure does not reevaluate",
+          "reevaluation failure never retries Code",
+          "three cycles without a new best item score stop (including score oscillation)",
+          "empty or mismatched proposed prompt stops without a send",
+          "different navigation record or items cannot continue",
+          "abortable wait rejects immediately and clears timer"
+        ]
+      },
+      "frontend_aide/checks/navigation-browser-collapse.test.mjs": {
+        "合格": [
+          "Navi単独とBrowser通常窓は共通タイトル切替、本文は破棄しない",
+          "Navi・Explorer・Viewer別窓は対象窓名を指定して切替を付ける",
+          "Browser別Viewは接続復帰しても閉状態を維持し、表示寸法変更とは排他"
+        ]
+      },
+      "frontend_aide/checks/navigation-button-input.test.mjs": {
+        "合格": [
+          "通常クリックはrelease後のclickだけで実行し、押下監視・タイマーを作らない",
+          "長い左押下でも選択を開かず、通常clickを抑制しない",
+          "右クリックは座標付き候補だけを開き、通常実行しない",
+          "Controlクリックは候補のみで実行しない",
+          "タッチ長押し由来contextmenuは候補を開かない",
+          "ContextMenuはアンカー付き候補を開き、repeatは無視する",
+          "F10はアンカー付き候補を開き、repeatは無視する",
+          "ArrowDownはアンカー付き候補を開き、repeatは無視する",
+          "IME・修飾キー・通常F10は候補を開かない",
+          "Enter・Spaceと支援技術のnative clickを維持しキーリピートだけ抑制する",
+          "disabledで実行不可ならどの入力も実行しない",
+          "isConnectedで実行不可ならどの入力も実行しない",
+          "DOM移動後も現在のアンカーを使い旧Documentは購読しない",
+          "破棄は全購読を除去し、繰り返し破棄も安全"
+        ]
+      },
+      "frontend_aide/checks/navigation-cancel-ui.test.mjs": {
+        "合格": [
+          "調査中: 開始応答前から停止でき、旧POST完了でも再開・失敗表示しない",
+          "評価中: 開始応答前から停止でき、旧POST完了でも再開・失敗表示しない",
+          "古いGETの遅延応答は中止後の実行中状態を復活させない",
+          "中止応答を失うと起動禁止を保ち、空のGETで解除せず同じIDで再試行する",
+          "中止応答喪失後でもGETの対応cancelled確認でロックを解除する",
+          "中止の直前に保存完了した結果は完了として案内する",
+          "自動航行の再評価を中止すると即OFF、Codeの次周回を送らず、遅延応答も無視する",
+          "非実行時の停止は何も送らず、アンマウント後の停止結果を反映しない",
+          "停止は白い！の下に処理中名を置いたネイティブボタンで、長押しやシーン入力を使わない"
+        ]
+      },
+      "frontend_aide/checks/navigation-clock.test.mjs": {
+        "合格": [
+          "日付は高さ33%の中央で拡大し、時刻は75%へ配置してリサイズに追従する",
+          "日付をまたぐ現在時刻、非表示からの復帰、破棄を維持する"
+        ]
+      },
+      "frontend_aide/checks/navigation-code-window.test.cjs": {
+        "合格": [
+          "The 900 DIP initial height still preserves manual sizes when Code toggles",
+          "Navi grows to the right once, then restores original dimensions after movement",
+          "Navi stays within the matching display work area, including negative origins and narrow screens",
+          "Only the named Navi belonging to the current AIDE session can expand",
+          "Newer close request wins while state lookup for opening is pending",
+          "Maximized Navi uses its existing viewport and stale/inactive calls never resize",
+          "Closing Code after maximizing an expanded Navi restores the original normal dimensions",
+          "First Code on uses twice the standard width and never narrows an already wide Navi",
+          "Both modes remember independent manual width and height at the current position",
+          "A manually narrowed Code mode is remembered rather than forced back to the default",
+          "Display clamping does not replace either preferred size",
+          "First opening on a narrow screen preserves the intended expanded size",
+          "Multiple AIDE Navi windows and newly opened windows do not share remembered sizes",
+          "Maximized and fullscreen viewports never overwrite a manually chosen expanded size",
+          "A first Code on/off while maximized or fullscreen retains the existing viewport",
+          "Rejected VR changes and failed setBounds do not corrupt either mode memory",
+          "Already-wide compact mode takes priority over a smaller remembered Code width without forgetting it",
+          "New 800-high Navi keeps the initial height and subsequent manual sizes per mode",
+          "折り畳んだNaviではCodeの寸法変更を拒否し31pxを保存しない",
+          "Naviの非同期状態読込中に折り畳んでも、遅いCode要求は窓寸法を上書きしない"
+        ]
+      },
+      "frontend_aide/checks/navigation-cruise-title.test.cjs": {
+        "合格": [
+          "navi title retains AiDiy and the window number (VR=false)",
+          "navi title retains AiDiy and the window number (VR=true)",
+          "panel-navigation title retains AiDiy and the window number (VR=false)",
+          "panel-navigation title retains AiDiy and the window number (VR=true)",
+          "Cruise title rejects other windows, names, stale owner/session and non-boolean input",
+          "Late active-title request cannot overwrite newer stop or changed ownership"
+        ]
+      },
+      "frontend_aide/checks/navigation-draft.test.mjs": {
+        "合格": [
+          "Navi連携: 別プロセス相当のCode/LiveへHTTP経由で下書きを渡し、別プロジェクト・古い会話を拒否"
+        ]
+      },
+      "frontend_aide/checks/navigation-embedded-draft.test.mjs": {
+        "合格": [
+          "内蔵Code表示中は単独Webでも本文をそのまま既存下書きに追記する",
+          "連続した明示クリックは既存の本文を置換せず追記する",
+          "内蔵Codeのpreparingでは無効化し、外部ダイアログへ迂回しない",
+          "内蔵Codeのautopilotでは無効化し、外部ダイアログへ迂回しない",
+          "内蔵Codeのbusyでは無効化し、外部ダイアログへ迂回しない",
+          "内蔵Codeのnot-readyでは無効化し、外部ダイアログへ迂回しない",
+          "内蔵Codeのmissing-panelでは無効化し、外部ダイアログへ迂回しない",
+          "内蔵Codeのmissing-baseでは無効化し、外部ダイアログへ迂回しない",
+          "内蔵Codeのother-projectでは無効化し、外部ダイアログへ迂回しない",
+          "内蔵Codeのold-sessionでは無効化し、外部ダイアログへ迂回しない",
+          "内蔵Codeのhiddenでは無効化し、外部ダイアログへ迂回しない",
+          "内蔵Codeのwrong-kindでは無効化し、外部ダイアログへ迂回しない",
+          "ready復帰後は同じパネルへ追加できる",
+          "受信先会話が直前に変われば拒否し、元の下書きを残す",
+          "文字数上限による受信拒否は本文を切り詰めずエラーを表示する",
+          "Code非表示は従来の共通ダイアログを使用する（standalone=true）",
+          "Code非表示は従来の共通ダイアログを使用する（standalone=false）",
+          "内蔵Code非表示の単独Webは従来どおり外部連携しない",
+          "projectの変更で古い外部連携ダイアログを閉じる",
+          "sessionの変更で古い外部連携ダイアログを閉じる",
+          "code-displayの変更で古い外部連携ダイアログを閉じる",
+          "hiddenの変更で古い外部連携ダイアログを閉じる",
+          "detachedの変更で古い外部連携ダイアログを閉じる",
+          "promptの変更で古い外部連携ダイアログを閉じる",
+          "提案のない全件完了時は下書きを作らない",
+          "ボタンは共通ラベル・無効化・説明に接続し、失敗を通知する",
+          "受信処理待ちの二重クリックは一度だけ追加し、送信しない",
+          "受信処理の例外はエラー表示し、外部へ迂回しない"
+        ]
+      },
+      "frontend_aide/checks/navigation-kaleidoscope.test.mjs": {
+        "合格": [
+          "描画時計の9秒で構図を切り替え、2.2秒で移行する（1/3速では実時間27秒・6.6秒）",
+          "手動切替はクロスフェード中の連打をまとめ、次回自動切替をそこから数える",
+          "鏡面を交互に反転し、ポインターは素材位置を変えるだけで拡大しない",
+          "座標をコピーして保持し、不正値と離脱で解除できる",
+          "非表示や不正寸法で資源を作らず、破棄後は描画と切替をしない"
+        ]
+      },
+      "frontend_aide/checks/navigation-launch-size.test.mjs": {
+        "合格": [
+          "Navi, Code and Live browser app launches use the shared 900 height",
+          "Windowsブラウザのアプリ起動は480×900、明示した設定パネルの高さは維持する"
+        ]
+      },
+      "frontend_aide/checks/navigation-layout.test.mjs": {
+        "合格": [
+          "総合評価・おすすめプロンプトを明細スクロール外に順序どおり固定する",
+          "タイトルのCode切替は表示・非表示とも四角い枠を持ち、窓操作の枠なし指定に負けない",
+          "Navi専用Codeは重複タイトルと接続線だけを省略し、共通AiDiy画像を指定する",
+          "Naviの制御説明は専用Codeだけへ指定し、従来の上部説明を重複させない",
+          "共通の確認日時をタスク見出しに1つだけ表示し、各行や不明日時を捏造しない",
+          "明細と総合の理由は独立したネイティブ開閉で、初期は折りたたむ",
+          "おすすめプロンプトはAI本文をそのまま表示し機械的な説明を付けない",
+          "HUBの実行操作と切り分けて、転記には共通の「Codeへ」ラベルを使う",
+          "明細項目と総合評価の枠はスクエアで、パネル外枠は変更しない",
+          "目標入力とおすすめ本文は同じ角丸なしの背景・枠・文字を使い、本文は閲覧専用",
+          "目標は4行、左の説明・目標差異・モデル3段の右に同サイズのナビ・再評価を置く",
+          "送信アイコンはCode同様の実行時URLで参照しViteの静的画像importを作らない",
+          "ナビの手紙は大きく、文字を重ねても同サイズのボタンと文字の読みやすさを保つ",
+          "自動航行中の総合評価は周回枠と枠内下部中央の状態を表示し、再評価中も表示する",
+          "単独・AIDE・別窓タイトルは共通のCode操作ラベルと読み上げ名を使う",
+          "自動航行はラベル・共通トグル・オンオフ表記を並べ、ネイティブbuttonの操作契約を保つ",
+          "自動航行のトグルはスクエアの共通レールでつまみ位置と色を切り替え、動きを減らす設定を尊重する",
+          "自動航行の停止操作はトグル1つだけで、準備・Code実行・再評価中にも隠れず無効にならない",
+          "ナビ・再評価は通常灰色で、次の一方だけをCode入力時と同じ青紫にする",
+          "中止ボタンは調査時にナビ側、評価時に再評価側を置き換える",
+          "ナビの停止表示はCodeと同じ赤地・白文字・白アイコンで処理中名を下に置く"
+        ]
+      },
+      "frontend_aide/checks/navigation-maze-ui.test.mjs": {
+        "合格": [
+          "迷路Vueスクリプト: 大きい迷路から小さいWilson法へ切り替えても描画が止まらない",
+          "迷路Vueスクリプト: 自動完了でも盤面を縮め、Wilson法の生成・探索・答え合わせまで進む",
+          "迷路Vueスクリプト: RAF停止中も10分未満は維持し、ちょうど10分で別アルゴリズムへ復帰",
+          "迷路Vueスクリプト: 回転だけでは監視を延長せず、表示中の進行だけが10分を数え直す",
+          "迷路Vueスクリプト: 非表示・サイズ0では作り直さず、再表示後は期限切れを回収",
+          "迷路Vueスクリプト: 別Documentへ移動しても時計と監視を維持し、終了時に全て解除",
+          "迷路Vueスクリプト: 描画例外は進行と数えず、最後の成功から10分で回復する"
+        ]
+      },
+      "frontend_aide/checks/navigation-maze.test.mjs": {
+        "合格": [
+          "迷路生成: どのアルゴリズムも外周が壁の「完全な迷路」（全セルが連結で、通路の辺がN²-1本の木）になり、操作の再生結果と最終の格子が一致する",
+          "迷路の解法: どの解法でも経路が壁を通らず最短で、探索の操作と答え合わせが成り立つ",
+          "答え合わせ: 壁を通る・つながらない・端点が違う・重複する経路を不合格にし、最短より長い経路は差を出す",
+          "迷路の見せ方: 作り方のロジックに合う方（通路を掘る／壁を作る）を使う。壁を作る方式は何もない広場から壁だけを足し、通路を掘る方式は壁の塊から通路だけを開ける",
+          "Wilson法: 実表示の8〜14セルで仮経路を消し終え、画面の再生結果が完成した迷路と一致する"
+        ]
+      },
+      "frontend_aide/checks/navigation-message.test.mjs": {
+        "合格": [
+          "最下部通知は次のmouse操作の後で消え、操作を妨げない",
+          "最下部通知は次のtouch操作の後で消え、操作を妨げない",
+          "最下部通知は次のa操作の後で消え、操作を妨げない",
+          "最下部通知は次のTab操作の後で消え、操作を妨げない",
+          "最下部通知は次のwheel操作の後で消え、操作を妨げない",
+          "最下部通知は次のtouchmove操作の後で消え、操作を妨げない",
+          "表示を発生させた同じクリックでは通知を消さない",
+          "遅延消去は同文の再通知を含む後続メッセージを消さない",
+          "ボタンの\"Enter\"から生じるclickを一つの操作として扱う",
+          "ボタンの\" \"から生じるclickを一つの操作として扱う",
+          "ボタンの\"Spacebar\"から生じるclickを一つの操作として扱う",
+          "破棄後のタイマー・遅延通知は画面を書き換えない",
+          "Naviの通知処理はcaptureで先に記録し、停止操作を通知欄に重複させない"
+        ]
+      },
+      "frontend_aide/checks/navigation-origami.test.mjs": {
+        "合格": [
+          "目印は折る途中も動く紙の頂点を追い、折り鶴の縦の折り筋では左右の角を結ぶ",
+          "全工程で同じ一枚（面積2）を保持し、折りの途中も各辺長と折線上の位置を保つ",
+          "開き戻しは同じ操作を逆再生し、中心線と角飾りの予備折りを見せる",
+          "下の手前と奥を別々に折り、角飾りを巻き込まない",
+          "経過時間だけでは折らない。視点到着後の静止と折線の予告を経て折り始める",
+          "全工程が停止せず完成へ進み、戻しは1から0へ、次の作品で最初へ戻る",
+          "兜と折り鶴を同じ確率で選び、作品ごとに独立した手順を返す",
+          "折り鶴の袋・花弁を含む全工程で面積・辺長を保ち、連動中の共有頂点を離さない",
+          "折り鶴は予備折りと戻しを経て、左右の首尾と前後の翼がある立体で完成する"
+        ]
+      },
+      "frontend_aide/checks/navigation-parity.test.mjs": {
+        "合格": [
+          "2D統合: エクスプローラーのフォルダ/ファイル・ページ・直接要求・ブラウザ履歴が共通選択へ届く",
+          "2D統合: AI結果の通知は移動せず、結果クリック・前後のAI軌跡・閲覧軌跡が親ページへ移動する",
+          "2D統合: grep行の検索時メタデータを共有ビューアまで渡し、再クリックと再走査でも位置を保持する",
+          "2D統合: 自動OFFの最終更新クリックは未知の深い親ページを再走査し、フィルターOFFでも手動操作できる",
+          "2D統合: latestの遅い再走査より後の行クリック・閉じる・フィルター・セッションを優先する",
+          "2D統合: 最新通知から自動ONで親ページとビューアへ追従し、手動選択を奪わずOFF中の更新は保留する",
+          "2D統合: フィルター外grepは既知の親へ移動し、親も一覧外なら現在ページとプレビューを保ち案内する",
+          "2D統合: 一覧外AI結果と削除済み閲覧履歴は既存ページを保ち、フィルターを変えず再取得を案内する",
+          "2D統合: ArrowDownは手動待機を更新し、直前の期限でページを奪わない",
+          "2D統合: PageDownは手動待機を更新し、直前の期限でページを奪わない",
+          "2D統合: wheelは手動待機を更新し、直前の期限でページを奪わない",
+          "2D統合: touchmoveは手動待機を更新し、直前の期限でページを奪わない",
+          "2D統合: pointerdownは手動待機を更新し、直前の期限でページを奪わない",
+          "2D統合: 復元・検索更新・プログラムによるscrollは手動待機を延長しない",
+          "2d実部品の更新時系列: 通知到着後は追加の1分を待たず、同じファイル監視と手動保護を使う",
+          "3d実部品の更新時系列: 通知到着後は追加の1分を待たず、同じファイル監視と手動保護を使う",
+          "2d実部品の探索枠: 更新候補がなくても開始し、手動待機・非表示・OFFだけで止める",
+          "3d実部品の探索枠: 更新候補がなくても開始し、手動待機・非表示・OFFだけで止める",
+          "2d自動探索の状態表示: ボタン上に実状態を表示し、OFFでは外す",
+          "3d自動探索の状態表示: ボタン上に実状態を表示し、OFFでは外す",
+          "2d更新追跡: 通知より前の走査へ合流したnewを1回だけ再検証する",
+          "2d更新追跡: 通知より前の走査へ合流したsameを1回だけ再検証する",
+          "2d更新追跡: 通知より前の走査へ合流したdeletedを1回だけ再検証する",
+          "3d更新追跡: 通知より前の走査へ合流したnewを1回だけ再検証する",
+          "3d更新追跡: 通知より前の走査へ合流したsameを1回だけ再検証する",
+          "3d更新追跡: 通知より前の走査へ合流したdeletedを1回だけ再検証する",
+          "2d更新追跡中のswitch: 古い航行を中止し、最後のモードで更新先を再検証する",
+          "2d更新追跡中のrapid: 古い航行を中止し、最後のモードで更新先を再検証する",
+          "2d更新追跡中のdeleted: 古い航行を中止し、最後のモードで更新先を再検証する",
+          "2d更新追跡中のdispose: 古い航行を中止し、最後のモードで更新先を再検証する",
+          "3d更新追跡中のswitch: 古い航行を中止し、最後のモードで更新先を再検証する",
+          "3d更新追跡中のrapid: 古い航行を中止し、最後のモードで更新先を再検証する",
+          "3d更新追跡中のdeleted: 古い航行を中止し、最後のモードで更新先を再検証する",
+          "3d更新追跡中のdispose: 古い航行を中止し、最後のモードで更新先を再検証する",
+          "閲覧軌跡クリア: 開いた見出しだけに表示し、現在位置・経路・検索軌跡を保持する",
+          "エクスプローラー: 起点/grepのフォルダは通常色対象、右側の対象件数とファイル着色を保持する",
+          "軌跡3分類: 起点/grep開始・結果・失敗・再検索・空結果を独立表示し、経路を変更しない",
+          "閲覧ツリーの実部品: 再訪・分岐・ポイント移動・クリアの分類分離",
+          "実AI検索部品: 開始・失敗・再検索・再確認でAiDiy分類へ切替、前回確定結果を保持",
+          "フォルダA/Bの対とリスト連続移動: 2つの関係は1操作、ファイルは飛ばさず再訪で枝を増やさない",
+          "共通検索一覧DOM: ツリーより上、初期折畳み、手動開閉と空結果・状態表示",
+          "2dルート行: 深い階層から戻り、展開ボタンでは移動せず、繰り返し選択も届く",
+          "3dルート行: 深い階層から戻り、展開ボタンでは移動せず、繰り返し選択も届く",
+          "2dルート選択: 遅いファイル走査を失効させ、ルート連打後も最後の移動だけ反映する",
+          "3dルート選択: 遅いファイル走査を失効させ、ルート連打後も最後の移動だけ反映する",
+          "3Dルート航行: セッション変更で旧航行を止め、新しいプロジェクトの選択を保つ",
+          "3Dルート航行: 呼び出し元の有効期限も全景への移動中に維持する",
+          "2d: Explorer外部化・本体復帰・閉じる・再表示で軌跡の左余白を切替",
+          "3d: Explorer外部化・本体復帰・閉じる・再表示で軌跡の左余白を切替",
+          "軌跡外部化の本体復帰はExplorerの現状態に従い、VR準備中の元位置を維持する",
+          "AIDE再マウントでExplorer外部化の位置状態を持ち越さず、再度外部化できる",
+          "軌跡の外部Explorer配置は本体の左余白16pxで縦横共通、独立軌跡窓へ適用しない",
+          "Explorer日時と開閉印: SVGだけ0.7倍・展開時は輪郭▽にし、操作枠・日時欄を保持",
+          "Explorer開閉印: root/階層の連打・キーボード・外部化でも選択移動と分離",
+          "Explorer中央日時: 秒・終了省略・入力エラーのbindingを本体と別窓で保持",
+          "Browser解析: 元AIDEの選択通知は同じセッション・プロジェクトだけをビューアへ渡し、購読を破棄する",
+          "VR復帰: 既存の別窓だけ維持する (Explorer=false, 軌跡=false)",
+          "VR復帰: 既存の別窓だけ維持する (Explorer=false, 軌跡=true)",
+          "VR復帰: 既存の別窓だけ維持する (Explorer=true, 軌跡=false)",
+          "VR復帰: 既存の別窓だけ維持する (Explorer=true, 軌跡=true)",
+          "VR復帰: 既存窓の手動終了・本体復帰・VR中の開き直しを尊重し、次回へ状態を持ち越さない",
+          "VR準備失敗: 新規窓だけ回収し、元の本体表示と既存窓を維持する (false)",
+          "VR準備失敗: 新規窓だけ回収し、元の本体表示と既存窓を維持する (true)",
+          "VR準備取消: 古い取消通知で次回VRの窓を閉じず、同時要求も集約する",
+          "VR終了: explorer再表示待ちの継続処理が通常復帰後に窓を再生成しない",
+          "VR終了: panel-routes再表示待ちの継続処理が通常復帰後に窓を再生成しない",
+          "VR連続切替: 解除前の再表示待ちを次のVR準備として流用しない",
+          "軌跡別窓: Web左端マークは一覧開閉・分類変更・復帰に追従",
+          "軌跡別窓: Electron左端マークは一覧開閉・分類変更・復帰に追従"
+        ]
+      },
+      "frontend_aide/checks/navigation-popup-size.test.mjs": {
+        "合格": [
+          "Popup first expansion is at least 960 but preserves larger widths",
+          "Popup remembers each manual width/height without affecting position or another popup",
+          "Popup fitting respects negative origins and restores desired dimensions after a small screen",
+          "An ignored browser resize is safe and does not accumulate expansion",
+          "Popup commits actual dimensions only after the asynchronous browser resize settles",
+          "Missing browser display origins do not move the popup on every toggle",
+          "An already-wide popup keeps its width instead of shrinking to its smaller remembered Code width"
+        ]
+      },
+      "frontend_aide/checks/navigation-recovery.test.mjs": {
+        "合格": [
+          "確認日時は端末の日時を秒まで表示し、記録・再評価の切替に追従する",
+          "開始応答を失っても状態確認を再開し、確認前・実行中の再送を防止する",
+          "状態取得も失敗した場合は再送禁止のまま定期確認し、未受理確認後だけ再試行できる",
+          "総合評価はAIの値・根拠を直接表示し、等分平均や項目からの再計算を行わない",
+          "旧記録の取得失敗後も新規操作で即座に実行可能状態と既定目標へ戻る",
+          "旧APIや不正応答を数値のない成功表示へ流さない: 総合null",
+          "旧APIや不正応答を数値のない成功表示へ流さない: 総合欠損",
+          "旧APIや不正応答を数値のない成功表示へ流さない: 項目null",
+          "旧APIや不正応答を数値のない成功表示へ流さない: 旧形式",
+          "初回の不正API応答を0%へ補完せず明示的に拒否する",
+          "完了応答の評価が不正でも実行中ロックを解放し新規作成で復帰できる",
+          "AI生成本文は入力編集で変わらず、履歴・コピーでも加筆しない",
+          "先頭未完了のAI本文だけを表示・コピーし、全件完了で提案をなくす",
+          "APIから対象不一致の提案が届いても表示に採用しない",
+          "Clipboard API成功では本文そのままを書き込み従来方式を呼ばない",
+          "Clipboard API missingでも表示先documentの従来コピーを使用する",
+          "Clipboard API rejectでも表示先documentの従来コピーを使用する",
+          "両方式が失敗(false)すると成功表示せず手動コピー方法を示す",
+          "両方式が失敗(throws)すると成功表示せず手動コピー方法を示す",
+          "コピー連打は重複せず、完了前に結果が変わると成功表示を付けない",
+          "コピー失敗後の再試行成功で通知を消し、空の提案をコピーしない",
+          "Codeへ: web-aideは共通選択用の要求だけを作り本文を改変しない",
+          "Codeへ: desktop-aideは共通選択用の要求だけを作り本文を改変しない",
+          "Codeへ: desktop-naviは共通選択用の要求だけを作り本文を改変しない",
+          "利用できない連携・プロジェクト未確定では受け渡しを作らない {\"props\":{\"project\":{\"path\":\"/p\"},\"standalone\":true}}",
+          "利用できない連携・プロジェクト未確定では受け渡しを作らない {\"props\":{\"project\":null}}",
+          "利用できない連携・プロジェクト未確定では受け渡しを作らない {\"draftActions\":null}",
+          "全件完了でおすすめがないときは受け渡しを作らない",
+          "デスクトップのNaviは共有下書き経路を使いBrowserの本文取得・通常Routerを呼ばない",
+          "次の操作の強調は初期・保存結果・入力変更・入力を戻した場合に一方だけへ切り替わる",
+          "submitting中はナビ・再評価のどちらも強調せず、解除後に戻す",
+          "reconciling中はナビ・再評価のどちらも強調せず、解除後に戻す",
+          "savingModel中はナビ・再評価のどちらも強調せず、解除後に戻す",
+          "autopilot中はナビ・再評価のどちらも強調せず、解除後に戻す",
+          "history中はナビ・再評価のどちらも強調せず、解除後に戻す",
+          "実行環境の利用不可・toolsオフライン・ジョブ実行中は次の操作を強調しない",
+          "履歴の選択中は強調せず、選択完了は再評価、新規作成はナビへ戻す",
+          "未実行・初回失敗では目標を変更しても再評価せず、ナビだけを案内する",
+          "編集済み目標を復元し保存済みナビだけを再評価する: \"新しいテーマ\"",
+          "編集済み目標を復元し保存済みナビだけを再評価する: \"\"",
+          "編集済み目標を復元し保存済みナビだけを再評価する: \" \\n\\t \"",
+          "再評価のfailed応答は既存明細を保ち復元目標を維持する",
+          "再評価のinvalid応答は既存明細を保ち復元目標を維持する",
+          "再評価の開始応答喪失中は復元目標と前回結果を保持し確認完了まで再送しない",
+          "再評価を押した後の新たな編集は完了時に上書きしない",
+          "履歴選択後の再評価はその履歴の目標へ戻し、新規作成後は再評価できない",
+          "利用不可・実行中・自動航行中の再評価では編集を勝手に戻さない",
+          "保存済みの推測目標に前後空白があっても再評価では原文を復元し再評価側を強調する"
+        ]
+      },
+      "frontend_aide/checks/navigation-request.test.mjs": {
+        "合格": [
+          "依頼文の断片化: 改行・句点で分け、長いものは読点や文字数で刻み、空なら「調査中…」",
+          "コメントの決め方: 遠くから視点へ迫る3Dの飛び方を、大きさ・速さ・色・位置・横流れともランダムに決め、範囲に収める",
+          "文字色は暗めで薄い（彩度を抑えた色で、全体も透かす）",
+          "依頼文の画面: ニコニコ動画のように左右から流し、依頼文をpropで受け取り、画面上の3行ターミナル表示は出さない"
+        ]
+      },
+      "frontend_aide/checks/navigation-retry-ui.test.mjs": {
+        "合格": [
+          "失敗理由と両回答は閉じた詳細のプレーンテキスト。HTML・URLを実行や自動リンクにしない",
+          "回答データがないエラー・実行中には診断欄を出さない"
+        ]
+      },
+      "frontend_aide/checks/navigation-scene-menu.test.mjs": {
+        "合格": [
+          "ポインター座標をパネル内に変換し四辺を4px余白で制限する",
+          "キーボードと無効座標はアンカー左下を使い、狭いパネルでも負座標を作らない",
+          "境界線を除いた現在のパネル寸法で配置し、先頭の有効項目へフォーカスする",
+          "矢印とHome/Endは無効項目を飛ばし循環する",
+          "Escapeは閉じて元ボタンへフォーカスを戻し全購読を解除する",
+          "Tabは標準移動を阻止せず閉じ、起点を元ボタンへ戻す",
+          "pointerdownは自分のメニュー内では維持し外側だけで閉じる",
+          "contextmenuは自分のメニュー内では維持し外側だけで閉じる",
+          "focusinは自分のメニュー内では維持し外側だけで閉じる",
+          "scrollは自分のメニュー内では維持し外側だけで閉じる",
+          "表示先Windowのblurで閉じる",
+          "表示先Windowのpagehideで閉じる",
+          "表示先Windowのresizeで閉じる",
+          "表示先Documentが非表示になった時だけ閉じる",
+          "フォーカス復帰時に無効なアンカーを触らない",
+          "フォーカス復帰時に切断済みのアンカーを触らない",
+          "フォーカス復帰時に別のDocumentに属するアンカーを触らない",
+          "購読先はmenu.ownerDocumentとそのWindowだけで、disposeは通知もフォーカス変更もしない",
+          "有効項目がなくても矢印操作は例外にならずEnter・Spaceは標準操作へ委ねる",
+          "既にスクロール済みのパネルでは表示範囲内に制限後にスクロール量を加える"
+        ]
+      },
+      "frontend_aide/checks/navigation-scene-picker.test.mjs": {
+        "合格": [
+          "10候補に表示名が揃い、右クリックで開いただけでは目標・APIを変更しない",
+          "選択した ナビ万華鏡2D は同期routing処理でも上書きせず、再評価は保存目標で一度実行する",
+          "選択した ナビ時計2D は同期routing処理でも上書きせず、再評価は保存目標で一度実行する",
+          "選択した ナビ羽衣ライディング3D は同期routing処理でも上書きせず、再評価は保存目標で一度実行する",
+          "選択した ナビ花火3D は同期routing処理でも上書きせず、再評価は保存目標で一度実行する",
+          "選択した ナビアクアリウム3D は同期routing処理でも上書きせず、再評価は保存目標で一度実行する",
+          "選択した ナビ水面波紋3D は同期routing処理でも上書きせず、再評価は保存目標で一度実行する",
+          "選択した ナビ迷路3D は同期routing処理でも上書きせず、再評価は保存目標で一度実行する",
+          "選択した ナビ依頼文3D は同期routing処理でも上書きせず、再評価は保存目標で一度実行する",
+          "選択した ナビ折り紙3D は同期routing処理でも上書きせず、再評価は保存目標で一度実行する",
+          "選択した ナビ夜間飛行3D は同期routing処理でも上書きせず、再評価は保存目標で一度実行する",
+          "選択演出は今回だけで、次の通常実行・自動航行待機は再びランダムになる",
+          "busy で選択を閉じ、古い候補クリックから実行しない",
+          "unavailable で選択を閉じ、古い候補クリックから実行しない",
+          "autopilot で選択を閉じ、古い候補クリックから実行しない",
+          "hidden で選択を閉じ、古い候補クリックから実行しない",
+          "project で選択を閉じ、古い候補クリックから実行しない",
+          "session で選択を閉じ、古い候補クリックから実行しない",
+          "detached で選択を閉じ、古い候補クリックから実行しない",
+          "周期更新が同じ値を再代入しても、開いた選択を閉じず候補から実行できる",
+          "不正な候補や実行不可の再評価は送信しない",
+          "右クリックメニュー: 夜間飛行（ランダム選択に含めない画面）は3Dグループの末尾で、1pxのヘアラインで区切る"
+        ]
+      },
+      "frontend_aide/checks/navigation-scenery.test.mjs": {
+        "合格": [
+          "羽衣ライディング・花火を含む9種類を均等な範囲で選ぶ",
+          "全待機画面の選択値・Vue名・登録キー・ファイル名・DOM識別名を統一し、メニューだけ接頭辞を省略する",
+          "波紋点は毎回異なる位置から広がり、寿命と上限で片付ける",
+          "波紋点は指定したポインター位置を使い、不正な位置はランダムへ戻す",
+          "別窓の要素はinstanceofなしで判定し、入力・IME・標準操作を奪わない",
+          "DOMの別窓移動・復帰でキー購読を移し、破棄で全て解除する",
+          "新演出は黒背景、Spaceの長押し重複を除き、所有窓の描画を終了する",
+          "3演出と既存2演出・NaviのVue script/templateをコンパイルする",
+          "夜間飛行: コックピット視点だけで機体は描かず、花火・HUD・キー操作を持ち、画面の3行ターミナル表示は出さない",
+          "時計: 左上に日付、中央に大きく時分秒（ミリ秒は出さない）。数字は文字のマスクで、見えないカラーピッカーがランダムに動いて虹色に移り変わり、日付と「:」は色を変えない（3行ターミナル表示・下線は出さない）",
+          "迷路: 暗い3D空間で、生成（6種）→解法（5種）の経過→経路表示→答え合わせ→2秒後に次へ、を繰り返す",
+          "夜間飛行: 傾いている間は傾いた側（曲がる先）へ花火を多く打ち、墜落はきりもみ回転し、ときどき低空へ降りて地面が見える",
+          "夜間飛行: 墜落中はターゲットマーカーを出さず、ダメージは自動回復せず、燃料は少ない状態から約5分で尽きて墜落する",
+          "夜間飛行: 墜落後は真っ黒のダウン状態から、SYSTEM RECOVERYを明滅して発動し、計器類→ランプ→燃料→ダメージ→機体を水平へ→HUDを順に回復し、0秒の表示のあとテイクオフする",
+          "夜間飛行: 起動直後も、墜落後と同じシステムリカバリーを機体は正位置のままほぼ即始め、テイクオフして始まる。計器盤はダウン中も見え、各部品の表示は回復した順に点く",
+          "夜間飛行: テイクオフは地面すぐ上を速度を上げながら滑走し、一定の速度で機首を上げて上昇する（森林との当たり判定はない）",
+          "夜間飛行: リカバリーの見出しだけ中央寄せ、規定高度に着くまで手順を表示し続け、その間は当たり判定なし、ダメージは従来の3倍",
+          "夜間飛行: システリカバリーは全部鮮やかな緑で、見出しが一番下に出て、次の行が出るたびに、それまでの行がずり上がり、機体を立て直すタイミングで滑走路上の木を消去する",
+          "夜間飛行: 離陸中はがたがた揺れ（画面・HUD）、速度とともに強まり、浮いて地面から離れたらなくなる",
+          "夜間飛行: 滑走路が有効な間は、滑走路の上の花火（打ち上げ・噴水・炸裂・火の粉）を消火し、新しい花火も滑走路の上には上げない"
+        ]
+      },
+      "frontend_aide/checks/navigation-size.test.cjs": {
+        "合格": [
+          "Navi starts at the left center of the work area and clamps its initial DIP size",
+          "Navi Web panel uses its own initial height and keeps viewport limits",
+          "Navi goal starts at four rows and preserves vertical resizing",
+          "Navi prompt sits outside the scrolling items after the overall evaluation"
+        ]
+      },
+      "frontend_aide/checks/navigation-sound.test.mjs": {
+        "合格": [
+          "注意・完了だけを、部品の同名の通知種別（scene auto）で受け付ける",
+          "続けて受け付けた音は、前の音が終わってから順に1つずつ鳴らす",
+          "溜まりすぎた通知音は受け付けを断り、再生待ちを増やさない",
+          "不正な種別・任意の通知種別・未開始・GETは再生しない",
+          "Tools未起動などの再生失敗は受付結果に影響しない",
+          "backend_tools の aidiy_notification_sounds/play へ送る"
+        ]
+      },
+      "frontend_aide/checks/project-hub-faults.test.cjs": {
+        "合格": [
+          "割当・終了・配達の応答喪失を再送してもCLIと表示結果を重複させない",
+          "停止は遅い同期を待たずCodeへ届き、停止後に取得済みの仕事を開始しない",
+          "割当応答喪失後の停止でも、未送信を確認して確保を解放する",
+          "全停止より前に待ち行列へ入った依頼で、停止後に再始動しない",
+          "100窓の同時照会を共有し、無通信で24時間経過しても待ち行列を増やさない",
+          "既存エージェントハブは別pingの失敗で止まらず、終了を待てば次のAIDEへ引き継げる",
+          "別AIDEへの停止拒否後も、所有AIDEの正常終了後に新規開始できる",
+          "独立HUBは同じAIDEの連携を開始・参照でき、Code参加者にはならない"
+        ]
+      },
+      "frontend_aide/checks/project-hub-navigation.test.cjs": {
+        "合格": [
+          "AIDE Navi内蔵Code＋通常Code: 手動HUB開始、診断後の手動実行、双方向の委任と結果配達",
+          "Navi 1と通常Code 2窓は3参加者として番号と司令元を区別する",
+          "Naviの重複ID・別窓・閉鎖済み窓は参加できず、閉じると参加数を減らす",
+          "Navi専用IPC: 実行待ちでも停止を送り、切断時は保留要求を失敗させる",
+          "Navi専用IPC: 実Node子プロセスとの接続で実行・停止・配達を中継する",
+          "HUB開始前のNavi状態照会中に全停止したら、遅い開始は参加者を再有効化しない"
+        ]
+      },
+      "frontend_aide/checks/project-hub-shared.test.cjs": {
+        "合格": [
+          "別プロセス相当のHUB・AIDE Code・単独Code・単独Naviが実HTTPで既定オフ、復元・明示連携で実行・配達・停止する"
+        ]
+      },
+      "frontend_aide/checks/project-hub.test.cjs": {
+        "合格": [
+          "AIDE → 実SQLiteエージェントハブ → Code実行 → 結果配達、2窓開始と同一エージェントハブ再開"
+        ]
+      },
+      "frontend_aide/checks/test_lifecycle.py": {
+        "合格": [
+          "test_git_cleanup_stops_before_removing_launcher",
+          "test_group_cleanup_preserves_shared_ui_if_a_child_fails",
+          "test_group_reports_one_cleanup_without_individual_sections",
+          "test_root_cleanup_delegates_group_once",
+          "test_setup_and_cleanup_have_one_group_choice",
+          "test_success_cleans_only_shared_outputs_after_children",
+          "test_unselected_group_does_nothing"
+        ]
+      },
+      "frontend_diag/checks/memo-api.check.mjs": {
+        "合格": [
+          "メモAPI: 認証、同一origin、GET、JSON、作成・保存、競合・安全な失敗表示",
+          "メモAPI: プロジェクト切替は検証済みフォルダだけ、保存先idが更新される"
+        ]
+      },
+      "frontend_diag/checks/memo-autosave.check.mjs": {
+        "合格": [
+          "空新規は色・位置・サイズ変更やflushでも作成しない",
+          "タイトルだけでも1件作成し、以降は同じID/revisionで自動更新",
+          "保存中の入力・色・サイズを古いresponseで上書きせず後続保存する",
+          "既存の空内容は削除せず保存し、空新規の扱いにしない",
+          "競合はdraft/revision保持し、自動再送・無条件上書きをしない",
+          "create応答喪失後は同一clientIdと最初のsnapshotで確認し最新draftを追送",
+          "連続入力は150ms後にまとめ、close flushはtimerを待たず完了する",
+          "native再読込用callbackは成功したsnapshot全体を受ける",
+          "ゴミ箱は最新保存を待ち、終了flushと連打も削除完了を待つ",
+          "空新規のゴミ箱はファイルを作らず、削除エラーは内容保持",
+          "既定は内容・位置・サイズ・色の変更直後に保存開始、切替settledは追加保存しない",
+          "切替は既に始まった作成と後続保存を待つが、失敗・未開始保存を再送しない",
+          "image-only memo persists, replacement/removal survive in-flight save and saved empty is retained",
+          "フォーム入力はflushまで保持し、位置・色・画像保存に編集中の本文を混ぜない",
+          "保存中の追加入力も次のロストフォーカスまで送らない",
+          "空新規の入力と移動はblurまで作成せず、画像のみは即保存できる"
+        ]
+      },
+      "frontend_diag/checks/memo-browser.check.mjs": {
+        "合格": [
+          "Web起動: 保存済みだけ個別表示し、空一覧は何も開かない",
+          "Web起動: 外部URL・失敗・終了中は空付箋を補完しない"
+        ]
+      },
+      "frontend_diag/checks/memo-deadline.check.mjs": {
+        "合格": [
+          "ローカル時刻をUTCに変換し、分単位の期限を検証",
+          "未設定時の初期値はローカルの次の正時。日付・年の境界も繰り上がる",
+          "期限の15分前ちょうどから予告し、期限到達で背景も明滅する",
+          "期限を追加・解除して保存キューへ渡し、既存の下書きを失わない",
+          "期限の光は11配色で異なり、光っている間も本文のコントラストを保つ"
+        ]
+      },
+      "frontend_diag/checks/memo-editor.check.mjs": {
+        "合格": [
+          "読み込み、編集、保存成功後の変更状態とrevision",
+          "同名メモは保存先ごとに識別し新規にはID/revisionを送らない",
+          "タイトルと色の変更も未保存であり、元に戻すと解除する",
+          "位置・サイズも未保存に含めて保存し、textのsidecar用にも渡す"
+        ]
+      },
+      "frontend_diag/checks/memo-icon.check.mjs": {
+        "合格": [
+          "MEMO専用画像は全ランチャー共通でCPUの直前、配布画像は正本と一致",
+          "通常と単体モードの両方でMEMO画像を配信"
+        ]
+      },
+      "frontend_diag/checks/memo-image-storage.check.mjs": {
+        "合格": [
+          "画像検証は固定raster MIME・magic・canonical base64・5 MiB上限を守る",
+          "画像のみ新規・再起動・省略保持・置換・除去と空欄保持",
+          "画像込み作成再試行は同一内容のみ、trashは画像含むJSONを保全",
+          "旧textは画像をsidecarへ保存し本文を変更しない",
+          "HTTPは画像のbase64増分を許可し、上限超過は保存呼出し前に拒否"
+        ]
+      },
+      "frontend_diag/checks/memo-launcher.check.mjs": {
+        "合格": [
+          "aidiy_memo引数は固定modeだけでproject/cwd/auto/headlessを受け取らない",
+          "単体modeは非秘密flags、URLはIPCのみ、昇格要求は検証してACKする",
+          "単体サーバーはsystemroot限定でプロジェクトを読まず、昇格後だけ通常APIを開く"
+        ]
+      },
+      "frontend_diag/checks/memo-longpress.check.mjs": {
+        "合格": [
+          "500 ms stationary hold enables marker, native move and restores text selection; release cleans up",
+          "short selection, release, scroll, IME, key, cancel and blur never initiate movement",
+          "release during pending native begin ends token and never revives marker/interval",
+          "captured input blur during title/body focus change does not cancel the hold",
+          "repeated holds cancel the old timer/token and never keep the movement marker",
+          "body whitespace uses the editor selection and the same 500 ms movement lifecycle"
+        ]
+      },
+      "frontend_diag/checks/memo-standalone-api.check.mjs": {
+        "合格": [
+          "単体APIは配置元専用。通常無効時にproject設定・起動rootを一切読まない",
+          "通常catalogは有効なGET一覧だけで読み、単体保存先とは混ぜない"
+        ]
+      },
+      "frontend_diag/checks/memo-storage.check.mjs": {
+        "合格": [
+          "一覧は書込しない・同一保存先は重複しない",
+          "両保存先へ新規保存、再起動、編集・競合保護",
+          "既存md/txtは本文をそのまま編集、壊れた形式は保持して警告",
+          "プロジェクト変更後の旧保存先へは書かない",
+          "相対パス・パストラバーサル・不正サイズは拒否",
+          "symlink保存先・ファイル・hardlinkを拒否",
+          "同一revisionの並列保存で後続を競合扱いにする",
+          "位置・サイズ・色を再読込後も保持、未指定の更新は既存配置を保持",
+          "既存textは本文を触らずsidecarへ配置・色保存、sidecar競合・リンクも保護",
+          "新規空メモは保存先も作成せず、既存を空にする編集は削除しない",
+          "clientIdは再起動や並列作成後の応答消失を再試行しても二重作成しない",
+          "一覧で認識済みの保存先は切替後も元の付箋のみ保存可能、新規作成は不可",
+          "既知rootが差し替わった場合は旧sourceの保存を拒否する",
+          "readは現在/既知の旧保存先だけに限定し、フォルダ越境・未知root・差替えを拒否",
+          "JSONエスケープ後の1 MB超過をmkdir前に拒否し、既存ファイルも保全する",
+          "複数storeの同一ファイル更新は共有queueで直列化し、後続の古いrevisionは拒否",
+          "動的起動root変更後は新保存先へ作成し、既知旧rootのread/saveは保持",
+          "ゴミ箱は原本を復元可能に退避し一覧から除外、古いrevisionは拒否",
+          "テキストのゴミ箱は本文・sidecarを一緒に退避し、同名の別メモは表示設定を継承しない",
+          "本文を移動できなければ元のsidecarを戻し、外部変更があれば上書きしない › 旧設定を復元",
+          "本文を移動できなければ元のsidecarを戻し、外部変更があれば上書きしない › 別の本文",
+          "本文を移動できなければ元のsidecarを戻し、外部変更があれば上書きしない › 同じ本文",
+          "本文を移動できなければ元のsidecarを戻し、外部変更があれば上書きしない",
+          "原色6色と既存パステル色は保存・再読込できる",
+          "最小高さ84pxを保存復元し、それ未満は拒否",
+          "期限は作成・再読込・未指定更新を経て保持し、nullで解除する",
+          "既存テキストの期限はsidecarのみに保存し、解除後も原文は不変"
+        ],
+        "スキップ": [
+          "symlink保存先・ファイル・hardlinkを拒否 › ファイルsymlinkを拒否",
+          "既存textは本文を触らずsidecarへ配置・色保存、sidecar競合・リンクも保護 › sidecarのファイルsymlinkを拒否"
+        ],
+        "Ubuntu合格": [
+          "symlink保存先・ファイル・hardlinkを拒否 › ファイルsymlinkを拒否",
+          "既存textは本文を触らずsidecarへ配置・色保存、sidecar競合・リンクも保護 › sidecarのファイルsymlinkを拒否"
+        ]
+      },
+      "frontend_diag/checks/memo-target.check.mjs": {
+        "合格": [
+          "hash除去後のreloadでも同じ保存対象を復元しtoken/本文は記録しない",
+          "新規は他タブから複製された対象を消し、保存後のreloadは既存扱い",
+          "壊れたstorage・storage禁止・他公開pathに対象を混同しない",
+          "単体scopeはreload後も保持し、通常APIと混ぜない"
+        ]
+      }
+    },
+    "税率マスタ・売上PDF・F文書": {
+      "backend_server/checks/test_document_filing.py": {
+        "合格": [
+          "FilingTests.test_auth_and_no_cross_owner_read_or_change",
+          "FilingTests.test_classification_master_stable_directory_and_admin",
+          "FilingTests.test_column_filters_precede_paging",
+          "FilingTests.test_distinct_originals_and_download_integrity",
+          "FilingTests.test_edit_archive_restore_without_replacing_document",
+          "FilingTests.test_file_write_failure_does_not_publish_row",
+          "FilingTests.test_filing_maintenance_records_authenticated_actor_and_keeps_registration",
+          "FilingTests.test_filters_and_literal_search",
+          "FilingTests.test_new_filing_database_rebuilds_index_without_touching_originals",
+          "FilingTests.test_print_confirmation_is_shared_and_idempotent",
+          "FilingTests.test_reinitialization_preserves_original_confirmation_and_pending_issue",
+          "FilingTests.test_rejects_bad_data_without_rows",
+          "FilingTests.test_revisions_group_number_and_search_older_filename",
+          "FilingTests.test_roundtrip_and_existing_tables",
+          "FilingTests.test_windows_original_signature_compares_birthtime_and_file_identity",
+          "FilingTests.test_windows_safe_metadata_and_japan_timestamp"
+        ]
+      },
+      "backend_server/checks/test_filing_jobs.py": {
+        "合格": [
+          "FilingJobsTest.test_admin_start_stop_does_not_claim_next_job",
+          "FilingJobsTest.test_category_destination_overrides_default_and_worker_processes_both",
+          "FilingJobsTest.test_confirmed_pdf_is_skipped_and_two_unprinted_wait_for_the_os",
+          "FilingJobsTest.test_crash_after_file_before_index_commit",
+          "FilingJobsTest.test_existing_print_jobs_preserve_destinations_when_reinitialized",
+          "FilingJobsTest.test_frozen_html_and_publish_once",
+          "FilingJobsTest.test_list_cap_keeps_server_pages",
+          "FilingJobsTest.test_print_list_shows_issued_pdf_before_any_print_request",
+          "FilingJobsTest.test_print_printer_copies_and_ambiguous_not_resent",
+          "FilingJobsTest.test_print_requires_explicit_start_and_only_processes_selected_printer",
+          "FilingJobsTest.test_printed_filter_includes_confirmed_pdfs_with_and_without_queue",
+          "FilingJobsTest.test_queue_filters_do_not_change_job_state",
+          "FilingJobsTest.test_reissued_voucher_preserves_original",
+          "FilingJobsTest.test_sale_pdf_contains_saved_amounts_without_printing"
+        ]
+      },
+      "backend_server/checks/test_tax_rate_masters.py": {
+        "合格": [
+          "TaxRateMastersTest.test_category_lifecycle_and_reference_integrity",
+          "TaxRateMastersTest.test_initial_rates_and_existing_table",
+          "TaxRateMastersTest.test_limit_counts_complete_dates_not_rate_lines",
+          "TaxRateMastersTest.test_partner_optional_invoice_number_is_nullable",
+          "TaxRateMastersTest.test_partner_tax_exempt_roundtrip",
+          "TaxRateMastersTest.test_product_tax_category_roundtrip",
+          "TaxRateMastersTest.test_seed_data_uses_master_defaults",
+          "TaxRateMastersTest.test_tax_detail_audit_keeps_first_writer_for_both_slips",
+          "TaxRateMastersTest.test_write_validation_and_reinitialization"
+        ]
+      }
+    },
+    "4つのCLI・Diag・FFmpeg・SumatraPDF": {
+      "command_gemini/aidiy/pi-runtime.test.mjs": {
+        "合格": [
+          "tool calls, results, images, structured schemas and provider signatures round-trip",
+          "real Pi OAuth adapter sends to Codex with shared auth and returns tool results without Google traffic"
+        ]
+      },
+      "command_hermes/checks/test_aidiy_credentials.py": {
+        "合格": [
+          "CredentialsTest.test_json_keys_ignore_environment_and_refresh_without_fallback",
+          "CredentialsTest.test_local_is_keyless_and_freeai_is_separate",
+          "CredentialsTest.test_runtime_and_sdk_cannot_adopt_environment_keys"
+        ]
+      },
+      "command_pi/aidiy/aidiy-auth.test.mjs": {
+        "合格": [
+          "AiDiy uses JSON credentials, ignores ambient/stored keys and keeps CLI delegation",
+          "explicit --no-mcp prevents AiDiy MCP registration"
+        ]
+      },
+      "command_pi/aidiy/aidiy-security.test.ts": {
+        "合格": [
+          "overlapping strings, case and Unicode labels",
+          "on-disk project isolation, live replacement and corrupt configuration"
+        ]
+      },
+      "frontend_diag/checks/cli-launch.check.mjs": {
+        "合格": [
+          "AiDiy 4 CLI の子環境は未知のキー情報も値を読まずに除外する",
+          "CLI catalog is fixed; availability uses resolver only, no process execution",
+          "all CLI launches pass only fixed id, approval, and exact cwd; omit models and shell strings",
+          "Gemini needs the same checkout bundle, has no fallback, and announces the CLI YOLO default",
+          "invalid ids, unconfirmed mode, missing project and missing executable never spawn",
+          "every CLI including Hermes opens independent windows for repeated and concurrent same-project requests",
+          "one concurrent startup failure kills only its own unfinished child and leaves the other launch usable",
+          "real IPC launchers keep separate processes and ports; closing one owner or Diag does not stop the other",
+          "startup errors and timeout fail closed, kill unfinished child and permit retry",
+          "authenticated CLI API limits body fields, confirmation, asset names and methods",
+          "missing optional Term files do not prevent Diag construction and fail only on CLI use",
+          "missing shared CLI module returns safe actionable 503 through authenticated API",
+          "Copilot SVG includes its white caption band while preserving Octicons path geometry and MIT notice",
+          "外部CLI SVGの形状・色を維持し、Hermesはlocal PNGのみ配布する",
+          "Windows launcher lists the standard and detected agy.exe separately and starts either with the same approval requirement"
+        ]
+      },
+      "frontend_diag/checks/google-oauth-info.check.mjs": {
+        "合格": [
+          "old Google OAuth output is removed and Gemini candidates are replaced",
+          "Gemini catalog ignores the retired Google OAuth source",
+          "installed Gemini feeds only its scoped Code, Navi and prediction routes with model capabilities",
+          "Gemini shares Pi candidates including OpenAI OAuth and external CLI routes"
+        ]
+      },
+      "frontend_diag/checks/install-extended.check.mjs": {
+        "合格": [
+          "FFmpeg は各行から単一パッケージ操作を行い、終了後3行を共通 probe / 結果反映へ1回ずつ渡す",
+          "FFmpeg の削除失敗・中止でも3項目を確認し、1項目の probe 例外で後続を飛ばさない",
+          "追加対象は同じコンソール・排他を使い、未承認対象と Ollama 削除は実行しない",
+          "Ollama 更新はモデル保存先だけを確認・更新環境へ渡し、他のCLIや秘密設定には広げない",
+          "WinGet 所有元とロックキーをロック下で再照合し、変更時は操作しない",
+          "追加プロバイダーの停止未確認は同一項目だけ拒否し、別項目は並行でき、最終確認までロックを保持する",
+          "WinGet 既定配置を共通カタログに登録し、操作直後と手動確認で同じ探索先を使う",
+          "実操作成功後の未導入照会コードを、操作の終了コードとして表示しない",
+          "Antigravity の操作後は agy.exe の一覧も再確認し、残っていても削除の成否には使わない",
+          "FFmpeg は固定スクリプトで専用配置だけを管理し、外部版が残っても削除成功"
+        ]
+      },
+      "frontend_diag/checks/install-sumatra.check.mjs": {
+        "合格": [
+          "the portable placement controls availability, and other platforms do not run Python",
+          "Diag runs only the three fixed commands, rechecks, and keeps an external copy after removal"
+        ]
+      },
+      "frontend_diag/checks/models-62.check.mjs": {
+        "合格": [
+          "fixed fallback IDs use Astra 6.3 and Sol 6.2 without fabricating release dates",
+          "discovered legacy IDs remain usable while new candidates are supplemented"
+        ]
+      },
+      "frontend_diag/checks/standard-launch-rows.check.cjs": {
+        "合格": [
+          "標準ランチャーはアプリと全CLIを別段に保ち、各段の既存順序と未導入表示を維持",
+          "CLIがない場合は空段を表示せず、未接続・フォルダ未選択でも配置と禁止条件を維持",
+          "標準は8列・最大72pxのアイコンとし、狭い画面では列数を減らす",
+          "短い窓も一覧を縮めて縦スクロールし、共通flex:noneに負けない",
+          "標準のプロジェクト欄はラベル・読取専用入力・操作を同じ行に置く",
+          "Windowsの最大構成はアプリ15件とCLI・外部アプリ14件を別グループで維持する"
+        ]
+      },
+      "scripts/checks/test_codex_runtime_tools.py": {
+        "合格": [
+          "RuntimeTests.test_bad_hash_or_link_preserves_existing_host",
+          "RuntimeTests.test_invalid_target_and_external_redirect_are_rejected",
+          "RuntimeTests.test_verified_install_and_repeat_without_network"
+        ]
+      },
+      "scripts/checks/test_setup_codex.py": {
+        "合格": [
+          "CodexLauncherTests.test_launcher_created_without_binary_for_both_platforms",
+          "CodexLauncherTests.test_setup_registers_launcher_before_optional_compile",
+          "SetupCodexTests.test_question_defaults_codex_no_and_hermes_pi_yes",
+          "SetupCodexTests.test_setup_codex_load_failure_does_not_start",
+          "SetupCodexTests.test_setup_codex_question_and_auto_keep_no_default",
+          "SetupCodexTests.test_setup_codex_starts_detached_and_bootstraps_in_child",
+          "StartGuidanceTests.test_command_clis_are_only_guided_not_started"
+        ]
+      },
+      "scripts/checks/test_setup_sumatra_choice.py": {
+        "合格": [
+          "SetupSumatraChoiceTests.test_no_opt_in_does_not_install_and_failure_does_not_block_setup",
+          "SetupSumatraChoiceTests.test_root_passes_manual_choice_and_skips_optional_prompt_in_auto",
+          "SetupSumatraChoiceTests.test_standalone_asks_only_in_manual_windows_setup",
+          "SetupSumatraChoiceTests.test_standalone_auto_flag_does_not_prompt_or_install",
+          "SetupSumatraChoiceTests.test_standalone_cancel_does_not_sync_or_install"
+        ]
+      },
+      "scripts/checks/test_windows_ffmpeg.py": {
+        "合格": [
+          "FfmpegInstallTests.test_bad_zip_and_failed_swap_keep_previous",
+          "FfmpegInstallTests.test_do_not_replace_or_remove_user_files",
+          "FfmpegInstallTests.test_install_reinstall_remove"
+        ]
+      }
+    },
+    "Google Live・AGYの模擬試験": {
+      "backend_server/checks/test_google_agy.py": {
+        "合格": [
+          "AGYPredictionConfigTests.test_auto_prefers_available_agy_then_freeai_then_gemini_and_explicit_stays",
+          "AGYProcessTests.test_cancel_and_reuse",
+          "AGYProcessTests.test_core_channel_uses_agy_without_keys",
+          "AGYProcessTests.test_failures_and_unsupported_requests",
+          "AGYProcessTests.test_japanese_long_prompt_history_and_reset",
+          "AGYProcessTests.test_prediction_reuses_isolated_agy_text_path",
+          "AGYProcessTests.test_single_turn",
+          "AGYProcessTests.test_tools_entry_points",
+          "AGYRoutingTests.test_chat_picker_needs_executable_and_report_and_orders_only_gemini_family",
+          "AGYRoutingTests.test_configured_oauth_is_not_replaced_or_implicitly_selected",
+          "AGYRoutingTests.test_tools_auto_does_not_change_explicit_google_login",
+          "AGYRoutingTests.test_windows_vscode_install_path_without_path_registration"
+        ]
+      },
+      "backend_server/checks/test_live_google_lifecycle.py": {
+        "合格": [
+          "LiveLifecycleTests.test_38_config_and_client_are_single_explicit_route",
+          "LiveLifecycleTests.test_38_setup_failure_surfaces_safe_message_without_retry",
+          "LiveLifecycleTests.test_audio_and_transcription_reach_queues_without_thought",
+          "LiveLifecycleTests.test_cancel_during_receive_preserves_cancelled_error",
+          "LiveLifecycleTests.test_explicit_legacy_model_keeps_speech_config",
+          "LiveLifecycleTests.test_full_session_shutdown_cancels_receive_without_error",
+          "LiveLifecycleTests.test_invalid_config_is_not_retried_with_minimal_setup",
+          "LiveLifecycleTests.test_missing_key_does_not_use_parent_alternative",
+          "LiveLifecycleTests.test_receive_and_turn_completion_reach_queue",
+          "LiveLifecycleTests.test_receive_failure_keeps_original_error",
+          "LiveLifecycleTests.test_send_awaits_sdk_without_progress_logging",
+          "LiveLifecycleTests.test_stop_before_receive_is_clean",
+          "LiveLifecycleTests.test_timeout_keeps_receiver_alive"
+        ]
+      }
+    },
+    "Windows自動同期": {
+      "scripts/checks/test_auto.py": {
+        "一部実施": [
+          "BackupDestinationTests.test_guard_accepts_absent_or_normal_directories_and_rejects_files_links"
+        ],
+        "Ubuntu合格": [
+          "BackupDestinationTests.test_guard_accepts_absent_or_normal_directories_and_rejects_files_links",
+          "GitContractTests.test_remote_backup_alias_is_rejected_before_reset",
+          "GitContractTests.test_remote_license_link_is_rejected_but_regular_copy_syncs",
+          "GitContractTests.test_symlink_obstruction_is_rejected_without_modifying_external_file",
+          "GitContractTests.test_tracked_symlink_replacement_is_still_rejected",
+          "GitContractTests.test_unrelated_venv_and_node_modules_are_not_scanned_or_copied"
+        ],
+        "合格": [
+          "BackupDestinationTests.test_renamed_checkout_uses_its_own_temp_not_aidiy2027",
+          "BatchStructureTests.test_actual_python_probe_returns_zero_and_cp932_japanese_path",
+          "BatchStructureTests.test_backup_output_is_in_checkout_temp_not_git_metadata",
+          "BatchStructureTests.test_cleanup_does_not_remove_unknown_files_or_original",
+          "BatchStructureTests.test_cleanup_keeps_executing_batch_and_restores_caller_before_pause",
+          "BatchStructureTests.test_clone_publish_uses_rename_not_move_into_existing_target",
+          "BatchStructureTests.test_cp932_crlf_no_bom_and_japanese_ui",
+          "BatchStructureTests.test_force_restore_is_gated_by_backup_fetch_and_preflight_success",
+          "BatchStructureTests.test_git_failure_is_not_overwritten_by_following_python_probe",
+          "BatchStructureTests.test_git_path_conversion_preserves_japanese_and_rejects_loss",
+          "BatchStructureTests.test_git_path_lists_are_converted_before_cmd_reads_them",
+          "BatchStructureTests.test_git_redirect_environment_is_rejected_not_created",
+          "BatchStructureTests.test_install_confirmation_empty_yes_no_declines_without_input_expansion",
+          "BatchStructureTests.test_installer_is_exact_winget_source_no_upgrade_no_auto_agreement",
+          "BatchStructureTests.test_labels_and_calls_resolve",
+          "BatchStructureTests.test_launcher_has_no_run_lock_or_lock_cleanup",
+          "BatchStructureTests.test_log_path_is_not_displayed_before_execution_confirmation",
+          "BatchStructureTests.test_longpaths_enabled_before_clone_checkout_and_existing_updates",
+          "BatchStructureTests.test_missing_tools_install_only_after_confirmation_before_git_changes",
+          "BatchStructureTests.test_nonascii_source_is_only_ui_not_control_flow",
+          "BatchStructureTests.test_noninteractive_setup_start_and_error_propagation",
+          "BatchStructureTests.test_npm_cmd_is_isolated_in_child_cmd_not_chained",
+          "BatchStructureTests.test_only_collision_preservation_no_full_backup",
+          "BatchStructureTests.test_only_explicit_remote_reset_no_clean_stash_or_mcp_deletion",
+          "BatchStructureTests.test_optional_tools_cannot_block_initial_setup",
+          "BatchStructureTests.test_origin_allowlist_never_expanded_as_command_text",
+          "BatchStructureTests.test_original_locations_saved_before_control_transfer",
+          "BatchStructureTests.test_python_310_version_check_routes_only_to_warning",
+          "BatchStructureTests.test_python_path_encoding_matches_cp932_and_does_not_enforce_version",
+          "BatchStructureTests.test_repository_checks_report_each_guard_without_disclosing_origin",
+          "BatchStructureTests.test_required_checks_identify_failure_and_preserve_diagnostics",
+          "BatchStructureTests.test_restart_path_does_not_touch_repository_or_reinstall",
+          "BatchStructureTests.test_section_headings_follow_actual_branch_entry",
+          "BatchStructureTests.test_setup_start_restore_codepage_after_saving_exit_status",
+          "BatchStructureTests.test_single_file_no_companion_or_embedded_program",
+          "BatchStructureTests.test_temp_directory_is_unique_and_atomic",
+          "ConfirmationModelTests.test_first_no_skips_other_questions_and_execution",
+          "ConfirmationModelTests.test_invalid_or_metacharacter_input_repeats_only_its_question",
+          "ConfirmationModelTests.test_real_cmd_reads_three_answers_without_starting_project",
+          "ConfirmationModelTests.test_upfront_setup_and_diag_combinations",
+          "ExitFlowModelTests.test_cwd_restore_failure_does_not_hide_original_failure",
+          "ExitFlowModelTests.test_normal_cancel_and_failure_exits_without_lock_ownership",
+          "GitContractTests.test_clean_checkout_reaches_remote",
+          "GitContractTests.test_clean_update_has_constant_git_calls_and_no_content_backup",
+          "GitContractTests.test_clone_longpaths_config_persists_and_long_snapshot_is_checked_out",
+          "GitContractTests.test_config_collision_is_preserved_but_unrelated_config_is_not_copied",
+          "GitContractTests.test_conflicting_unsaved_is_restored_from_remote_without_autostash",
+          "GitContractTests.test_deleted_setup_and_start_are_restored_from_remote",
+          "GitContractTests.test_dirty_index_flags_do_not_trigger_full_backup",
+          "GitContractTests.test_failed_fetch_never_uses_stale_fetch_head",
+          "GitContractTests.test_head_change_after_history_backup_stops_before_preflight_reset",
+          "GitContractTests.test_head_change_after_preflight_stops_immediately_before_reset",
+          "GitContractTests.test_ignored_backup_overlap_is_not_overwritten_by_update",
+          "GitContractTests.test_ignored_overlap_is_backed_up_then_remote_wins",
+          "GitContractTests.test_local_divergent_commit_is_replaced_without_history_bundle",
+          "GitContractTests.test_long_checkout_cmd_fetch_preserve_and_reset",
+          "GitContractTests.test_long_path_collision_survives_fetch_failure_and_retry",
+          "GitContractTests.test_no_update_is_success",
+          "GitContractTests.test_preflight_copy_error_preserves_head_index_and_local_files",
+          "GitContractTests.test_preflight_failure_stops_before_reset",
+          "GitContractTests.test_real_cmd_repository_validator_success_and_failures",
+          "GitContractTests.test_real_merge_conflict_is_replaced_by_remote",
+          "GitContractTests.test_same_named_tag_cannot_replace_remote_main_branch",
+          "GitContractTests.test_staged_and_unstaged_changes_are_discarded_without_copying_them",
+          "GitContractTests.test_stale_launcher_lock_does_not_block_git_update_or_get_removed",
+          "GitContractTests.test_tracked_changes_are_replaced_but_unrelated_untracked_survives",
+          "GitContractTests.test_unrelated_ignored_runtime_and_config_are_not_cleaned",
+          "GitContractTests.test_untracked_ancestor_file_is_saved_before_remote_directory",
+          "GitContractTests.test_untracked_directory_obstruction_is_saved_before_remote_file",
+          "GitContractTests.test_untracked_overlap_is_backed_up_then_remote_wins",
+          "RepositoryValidationTests.test_all_inline_validators_support_python_310_syntax",
+          "RepositoryValidationTests.test_branch_accepts_only_main_with_normal_line_endings",
+          "RepositoryValidationTests.test_files_guard_allows_missing_launchers_to_be_restored",
+          "RepositoryValidationTests.test_gitdir_requires_one_existing_path_with_lf_or_crlf",
+          "RepositoryValidationTests.test_merge_conflict_is_allowed_but_other_incomplete_operations_stop",
+          "RepositoryValidationTests.test_origin_allowlist_accepts_git_lf_and_crlf",
+          "RepositoryValidationTests.test_origin_rejects_empty_other_mixed_and_command_text_privately",
+          "RepositoryValidationTests.test_root_accepts_lf_crlf_and_empty_only",
+          "RoutingModelTests.test_desktop_copy_uses_userprofile",
+          "RoutingModelTests.test_explicit_cwd_checkout_wins",
+          "RoutingModelTests.test_explicit_cwd_without_source_checkout",
+          "RoutingModelTests.test_shortcut_empty_working_directory_uses_source_repo"
+        ],
+        "スキップ": [
+          "GitContractTests.test_remote_backup_alias_is_rejected_before_reset",
+          "GitContractTests.test_remote_license_link_is_rejected_but_regular_copy_syncs",
+          "GitContractTests.test_symlink_obstruction_is_rejected_without_modifying_external_file",
+          "GitContractTests.test_tracked_symlink_replacement_is_still_rejected",
+          "GitContractTests.test_unrelated_venv_and_node_modules_are_not_scanned_or_copied"
+        ]
+      }
+    },
+    "cleanup・PATH・Geminiの導入解除・VS Code拡張": {
+      "command_gemini/aidiy/setup_cleanup_test.py": {
+        "合格": [
+          "SetupCleanupTest.test_auto_and_cancel_report_mode_without_changing_setup_result",
+          "SetupCleanupTest.test_cleanup_file_failure_propagates",
+          "SetupCleanupTest.test_cleanup_file_only_auto_and_handwritten_asset",
+          "SetupCleanupTest.test_cleanup_removes_owned_link_but_never_follows_links",
+          "SetupCleanupTest.test_cleanup_test_outputs_follow_dependency_choice",
+          "SetupCleanupTest.test_setup_builds_before_registration_and_stops_on_failure",
+          "SetupCleanupTest.test_setup_diagnoses_missing_npm_or_failed_ci",
+          "SetupCleanupTest.test_setup_prints_work_directory_and_target_before_checks"
+        ],
+        "スキップ": [
+          "SetupCleanupTest.test_repair_and_cleanup_preserve_other_launcher_and_state"
+        ],
+        "Ubuntu合格": [
+          "SetupCleanupTest.test_repair_and_cleanup_preserve_other_launcher_and_state"
+        ]
+      },
+      "frontend_aide/host/checks/test_extensions.py": {
+        "合格": [
+          "ExtensionRemovalTest.test_cleanup_removes_all_matching_ids_without_package_metadata",
+          "ExtensionRemovalTest.test_code_and_live_use_the_same_workspace_extension_host",
+          "ExtensionRemovalTest.test_failed_after_list_does_not_report_success",
+          "ExtensionRemovalTest.test_failed_list_does_not_attempt_removal",
+          "ExtensionRemovalTest.test_failed_removal_preserves_launchers_and_generated_files",
+          "ExtensionRemovalTest.test_individual_extension_failure_is_not_hidden_by_other_apps",
+          "ExtensionRemovalTest.test_individual_extension_removal_keeps_other_apps_and_legacy",
+          "ExtensionRemovalTest.test_linux_remote_cli_removes_code_and_live_and_verifies_both",
+          "ExtensionRemovalTest.test_live_remaining_on_linux_is_reported_as_a_failure",
+          "ExtensionRemovalTest.test_matches_extension_name_prefix_only_and_normalizes_versions",
+          "ExtensionRemovalTest.test_unrelated_extensions_are_left_alone"
+        ]
+      },
+      "scripts/checks/test_cleanup_auto.py": {
+        "合格": [
+          "CleanupAutoTests.test_auto_matches_interactive_a_and_preserves_database",
+          "CleanupAutoTests.test_gemini_with_only_a_test_report",
+          "CleanupAutoTests.test_invalid_option_stops_before_cleanup",
+          "CleanupAutoTests.test_main_routes_auto_and_interactive"
+        ]
+      },
+      "scripts/checks/test_cleanup_cargo_target.py": {
+        "合格": [
+          "CargoTargetCleanupTests.test_no_targets_is_success",
+          "CargoTargetCleanupTests.test_only_cargo_workspace_targets_are_removed"
+        ]
+      },
+      "scripts/checks/test_cleanup_residuals.py": {
+        "合格": [
+          "ResidualTests.test_cache_failure_is_reported",
+          "ResidualTests.test_chrome_owned_profiles_only",
+          "ResidualTests.test_diag_delete_failure_is_reported",
+          "ResidualTests.test_diag_removes_dependencies_preserves_distribution",
+          "ResidualTests.test_diag_removes_runtime_residues_without_touching_link_targets",
+          "ResidualTests.test_other_executable_is_not_chrome",
+          "ResidualTests.test_recursive_cache_cleanup_preserves_backup_and_source",
+          "ResidualTests.test_stop_integrates_chrome_matcher"
+        ]
+      },
+      "scripts/checks/test_cleanup_shared_caches.py": {
+        "合格": [
+          "SharedCachePreservationTests.test_execution_preserves_cache_even_with_old_choice_keys",
+          "SharedCachePreservationTests.test_shared_caches_have_no_choice_in_interactive_or_auto"
+        ]
+      },
+      "scripts/checks/test_setup_path.py": {
+        "合格": [
+          "HermesSharedPathTests.test_posix_persistent_registration_is_idempotent_and_restores_profiles",
+          "HermesSharedPathTests.test_windows_persistent_registration_preserves_unrelated_entries",
+          "LauncherIntegrationTests.test_all_aide_launchers_stay_project_local",
+          "LauncherIntegrationTests.test_git_cleanup_removes_only_its_synced_launcher",
+          "PathTests.test_old_profile_and_launchers_are_preserved",
+          "PathTests.test_only_process_path_changes_and_home_is_never_read",
+          "PathTests.test_project_directory_and_empty_project",
+          "WindowsProjectPathTests.test_cleanup_removes_only_our_addition_and_preserves_later_entries",
+          "WindowsProjectPathTests.test_code_live_cleanup_removes_only_the_selected_app_path",
+          "WindowsProjectPathTests.test_codex_cleanup_keeps_existing_bin_and_releases_missing_bin_with_record",
+          "WindowsProjectPathTests.test_codex_cleanup_skips_links_and_never_treats_denied_access_as_missing",
+          "WindowsProjectPathTests.test_diag_cleanup_keeps_foreign_launcher_then_removes_owned_path",
+          "WindowsProjectPathTests.test_missing_path_is_restored_to_missing_after_cleanup",
+          "WindowsProjectPathTests.test_normal_aide_setup_registers_all_eleven_commands_without_home_files",
+          "WindowsProjectPathTests.test_plain_string_path_type_is_preserved",
+          "WindowsProjectPathTests.test_preexisting_case_insensitive_entry_is_not_duplicated_or_removed",
+          "WindowsProjectPathTests.test_registration_is_idempotent_and_keeps_existing_user_path_exactly",
+          "WindowsProjectPathTests.test_registry_failure_is_reported_without_changing_process_path",
+          "WindowsProjectPathTests.test_root_cleanup_removes_only_missing_codex_project_path",
+          "WindowsProjectPathTests.test_stale_launcher_path_is_removed_when_folder_and_record_are_gone",
+          "WindowsProjectPathTests.test_stale_path_outside_aidiy_launcher_folders_is_kept"
+        ]
+      }
+    },
+    "Windowsのパス長・ファイル名": {
+      "scripts/checks/test_repository_paths.py": {
+        "合格": [
+          "RepositoryPathTests.test_aliases_preserve_unsuffixed_names_and_windows_branch",
+          "RepositoryPathTests.test_checkout_paths_fit_windows_budget",
+          "RepositoryPathTests.test_default_windows_clone_location",
+          "RepositoryPathTests.test_filenames_fit_target",
+          "RepositoryPathTests.test_snapshot_aliases_match_assertions_and_sources",
+          "RepositoryPathTests.test_snapshot_manifest_covers_all_files_and_preserves_suffixes",
+          "RepositoryPathTests.test_snapshot_paths_are_case_insensitively_unique",
+          "RepositoryPathTests.test_strict_checks_detect_index_entries_not_checked_out"
+        ]
+      }
+    }
+  },
+  "追加確認": {
+    "Browser・Navi・画面連携の追加分": {
+      "frontend_aide/checks/aide-identity.test.mjs": {
+        "合格": [
+          "標準入口と専用入口は aidiy_aide を案内する",
+          "旧アプリ種別を AIDE へフォールバックしない"
+        ]
+      },
+      "frontend_aide/checks/aide-start-actions.test.mjs": {
+        "合格": [
+          "開始ボタンは3行案内のslotだけに置き、利用中は従来の終了を表示する",
+          "開始ボタンは大きな操作領域・狭幅の縦並び・低い画面のスクロールを持つ",
+          "オフラインでBrowserを利用でき、Gitはリポジトリがある場合に有効",
+          "開始連打は1回だけ送り、応答待ちは両ボタン無効、失敗後に再試行できる",
+          "終了時は子窓を終了して初期画面へ戻し、接続を再開できる",
+          "接続開始応答の直後に配置状態を取得し、Load表示を定期確認まで待たせない",
+          "終了待ち・終了失敗でも起動プロジェクトを消さず、同じ対象で再試行する",
+          "オンライン・オフラインで繰り返し終了しても起動パラメータの対象で再開できる",
+          "App実setup: 起動・終了待ち・失敗・再開の全期間で指定フォルダを保持"
+        ]
+      },
+      "frontend_aide/checks/browser-analysis-background.test.mjs": {
+        "合格": [
+          "Browser解析背景処理: Aを離れてBも解析、購読窓を閉じてもそれぞれ元URLへ保存し再表示できる",
+          "Browser解析背景処理: 同じURLの重複依頼を抑止し、別プロジェクトの同URLへ結果を漏らさない",
+          "Browser解析背景処理: 失敗・期限切れは前回結果を保持し、再解析できる",
+          "Browser解析背景処理: 利用終了・再開とサーバー終了は遅延結果を保存せず、完了済み結果だけを再起動時に復元",
+          "Browser解析状態API: GETのみの軽量状態はURL・状態・結果IDだけを返し、本文や依頼文を定期転送しない",
+          "Browser解析背景処理: 受付後にページを閉じてPOST応答の購読を中断しても、解析ジョブは継続する"
+        ]
+      },
+      "frontend_aide/checks/browser-analysis-launch-ui.test.mjs": {
+        "合格": [
+          "AI推定ページ: 解析URLがある時だけ表示し、選択URLで再利用指定、既存ブラウザは新規指定",
+          "AI推定ページ: 準備中・連打を抑止し、失敗後は再試行できる",
+          "AI解析画面: 保存URLは同じ再利用指定を使い、連打と閉じた後の応答を抑止する",
+          "AI解析画面: ページ関連と1次レベルの結果範囲を区別し、保存URL以外を開かない"
+        ]
+      },
+      "frontend_aide/checks/browser-analysis-prompt.test.mjs": {
+        "合格": [
+          "Browser解析プロンプト: URLから入口・画面・APIを順に追い、ファイル名だけで対応を断定しない",
+          "Browser解析プロンプト: 未観測DOMを捏造せず、CODE/LIVE用の根拠だけを作り送信・自動連携しない",
+          "Browser解析プロンプト: タイトル内の改行や指示はJSON文字列のデータに閉じ込める",
+          "Browser解析プロンプト: file URLの日本語・空白・%を保持し、pathと行番号を分離する",
+          "Browser解析プロンプト: 同一ID・URLの役割/パス/概要JSONを原子的に保存でき、前後の説明や推測パスを要求しない"
+        ]
+      },
+      "frontend_aide/checks/browser-analysis-recovery.test.mjs": {
+        "合格": [
+          "Browser解析回復: 不正JSONから正常化後、GETなしで内部pollが保存し表示を復元する",
+          "Browser解析回復: 全期間不正でも期限にAbortし、前回正常結果を保ち遅い修正結果を保存しない",
+          "Browser解析回復: pollより短い期限で、未完了の実HTTP要求をGETなしで中断する",
+          "Browser解析回復: エージェント終了時の不正JSONはinvalidで確定し、再解析できる",
+          "Browser解析回復: 不正結果のページを離れて複数URLを解析し、監視窓の破棄後も混同せず保存する",
+          "Browser解析回復: 不正JSONを待機中も5件上限に含め、全ジョブを終了時にAbortする",
+          "Browser解析回復: 期限タイマーが早く発火しても再予約し、pollなしで期限のAbortを保証する",
+          "Browser解析回復: 実FSの保存待ちと期限が競合してもtimeoutからcompleteへ復活しない",
+          "Browser解析回復: 実FSの保存待ちとcloseが競合しても閉鎖後に保存結果を変更しない"
+        ]
+      },
+      "frontend_aide/checks/browser-analysis-source.test.mjs": {
+        "合格": [
+          "Browser source selects exact owning AIDE, preserving source path and session",
+          "standalone/untrusted Browser cannot select AIDE source",
+          "source must belong to matching saved analysis",
+          "session changes and window destruction during response prevent source selection",
+          "realpath boundaries reject symlinks out of project even if listed",
+          "credential and excluded paths rejected even if listed",
+          "Browser context uses native page and no longer accepts the page-hiding draft action",
+          "saved source remains selectable with tools offline",
+          "同URLのタブ切替中は元タブのソース選択を送信しない"
+        ]
+      },
+      "frontend_aide/checks/browser-analysis-status.test.mjs": {
+        "合格": [
+          "Browser解析状態: 別URLへ移動でGET購読だけ解除し、元URLへ戻ると待機・完了を再取得する",
+          "Browser解析状態: A→B→A・同じURLのセッション変更・別窓の遅い応答を取り違えない",
+          "Browser解析状態: 実行中の通信失敗は再確認し、失敗・期限切れと前回の保存結果を区別する",
+          "Browser解析状態: 切断・破棄で購読停止し、再表示時は復元。異なるURLの結果を受け付けない",
+          "Browser解析状態: URLのquery/hashを別対象として保持し、秘密URL・未対応ページを照会しない",
+          "Browser解析状態: 元ページへ戻った最初の取得失敗も再試行して処理中を復元する",
+          "Browser解析状態: URL通知は非同期でも届き、別ページ・非表示・破棄後には照会しない"
+        ]
+      },
+      "frontend_aide/checks/browser-analysis-ui.test.mjs": {
+        "合格": [
+          "Browser analysis dialog: displays only its URL and structured sources; source click sends precise result identity",
+          "Browser analysis dialog: fresh request, duplicate suppression, poll completion and preserved result on failure",
+          "Browser analysis dialog: standalone has plain paths and cannot select sources",
+          "Browser analysis dialog: close and unmount cancel polling and ignore late responses; reopen reloads",
+          "Browser panel: requests native analysis without hiding page; duplicate opens and header route are guarded",
+          "Browser panel: late native opening response after disposal does not alter state",
+          "Browser analysis window: loads frozen native context and closes only analysis child",
+          "Browser analysis dialog: AIDE guidance is shown before results and never enables standalone source clicks",
+          "Browser analysis dialog: closing automatically continues analysis without a background button; reopening restores waiting/result",
+          "Browser panel: native analysis stays independent while page changes restore matching status and ignore late responses",
+          "Browser analysis button: normal panel shows waiting/completion/failure for its current URL",
+          "Browser analysis button: F11 header shows waiting/completion/failure for its current URL",
+          "Browser panel: navigation during native window preparation ignores the stale response without hiding or closing the page",
+          "Browser panel: A to B to A while native opening does not apply an obsolete response",
+          "Browser analysis request: normal panel updates from idle/completed and restores waiting after A→B→A",
+          "Browser analysis request: F11 header updates from idle/completed and restores waiting after A→B→A",
+          "Browser analysis request: late request failure still rechecks the server without marking another page busy",
+          "Browser解析の表: ファイル名とフォルダを分けても選択先・全パス・表示専用モードを保つ",
+          "Browser offline: panel retains ordinary controls but disables AI",
+          "Browser offline: header retains ordinary controls but disables AI",
+          "Browser analysis offline: preserves saved results and source navigation, rejects AI until reconnect",
+          "Browser analysis connection: stale initial reads cannot override notifications; polling recovers and disposal cancels",
+          "Browser制御バー: standalone=false header=false の未接続・接続・切断・復帰",
+          "Browser制御バー: standalone=false header=true の未接続・接続・切断・復帰",
+          "Browser制御バー: standalone=true header=false の未接続・接続・切断・復帰",
+          "Browser制御バー: standalone=true header=true の未接続・接続・切断・復帰",
+          "Browser孤立利用バー: standalone=false header=false は黒モード",
+          "Browser孤立利用バー: standalone=false header=true は黒モード",
+          "Browser孤立利用バー: standalone=true header=false は黒モード",
+          "Browser孤立利用バー: standalone=true header=true は黒モード",
+          "Browser孤立UI: standalone=false header=false は連携操作・保存状態を隠し、公開対象IDはコピー可能",
+          "Browser孤立UI: standalone=false header=true は連携操作・保存状態を隠し、公開対象IDはコピー可能",
+          "Browser孤立UI: standalone=true header=false は連携操作・保存状態を隠し、公開対象IDはコピー可能",
+          "Browser孤立UI: standalone=true header=true は連携操作・保存状態を隠し、公開対象IDはコピー可能"
+        ]
+      },
+      "frontend_aide/checks/browser-analysis-window.test.mjs": {
+        "合格": [
+          "analysis opens one parented window, preserves context and reuses repeated opens",
+          "analysis rejects other frames/URLs/senders and removes sender authority on close",
+          "parent closed during loading cleans up the child and never shows it late",
+          "failed load cleans up and retry works; old rejection never closes a newer child",
+          "native page remains visible with the same bounds during analysis, including reopen and tools reconnect",
+          "analysis IPC is narrowly routed and title styling does not change shared headers",
+          "native analysis context keeps the original page during AIDE discovery and rejects closed or replaced child senders"
+        ]
+      },
+      "frontend_aide/checks/browser-analysis.test.mjs": {
+        "合格": [
+          "Browser解析: 概要と構造化行を一緒に保存し、URL・プロジェクトを分離して再起動後も読む",
+          "Browser解析: 同時連打と5件上限を守る",
+          "Browser解析: 不正JSON・依頼違い・重複・巨大結果は前回を上書きしない",
+          "Browser解析: 絶対パス・秘密ファイル・除外・外部リンクを拒否",
+          "Browser解析: 利用終了・再開始・閉鎖は古い結果を保存せず、offlineでは実行しない",
+          "Browser解析: 内部pollで保存、失敗通知、timeoutでabort",
+          "Browser解析: 保存先・結果ファイルの外部symlinkを拒否",
+          "Browser解析API: Browserには解析だけを公開し同一origin・接続状態・body制限を維持"
+        ]
+      },
+      "frontend_aide/checks/browser-cdp.test.mjs": {
+        "合格": [
+          "Browser CDP: 専用ページだけ公開、tools切断・別ドメイン拒否、所有パネルだけ終了",
+          "Browser CDP: AIDE同時採番と番号再利用、単独起動ごとの固定UUID、登録解除",
+          "Browser CDP: 各bridge内の別tab_idを区別し、他sessionの窓へ操作しない",
+          "Browser CDP: 別Nodeプロセスの同時起動でも同じregistryのAIDE番号を奪い合わない",
+          "Browser CDP: new_tabは別bridgeで登録した実sessionを返し、未登録/破棄/終了済みrecordを返さない",
+          "Browser CDP: native tabs select/close only the target and simultaneous new returns exact IDs"
+        ]
+      },
+      "frontend_aide/checks/browser-display-url.test.mjs": {
+        "スキップ": [
+          "保存した表示URL: Electronはページ関連ソースだけにURLを許可し、ファイル境界とURLを検証する › プロジェクト外のファイルリンクを拒否"
+        ],
+        "Ubuntu合格": [
+          "保存した表示URL: Electronはページ関連ソースだけにURLを許可し、ファイル境界とURLを検証する › プロジェクト外のファイルリンクを拒否"
+        ],
+        "合格": [
+          "保存した表示URL: Electronはページ関連ソースだけにURLを許可し、ファイル境界とURLを検証する",
+          "保存した表示URL: Webはクリック中の空窓予約後に元ファイルと接続を確認し、保存URLを開く",
+          "AI解析の表示URL: preloadは限定IPCへ再利用指定を渡し、従来呼出しは新規起動のまま",
+          "保存した表示URL: 不正入力・対象外ファイル・ファイル消失・利用終了では遷移せず予約窓を閉じる",
+          "既定Webプレビュー: Vueルート・HTML・メディアを保持し、失敗時は別URLへ退避しない",
+          "表示URL IPC: 信頼済みAIDE・元の画面ID・接続再確認を保ち、拒否時は窓を作らない",
+          "ソース→画面URL: WebはJS/TS等の選択URLを維持し、宣言ファイルを除外する",
+          "Web Browser opens saved URL offline and through tools loss"
+        ]
+      },
+      "frontend_aide/checks/browser-draft.test.mjs": {
+        "合格": [
+          "Browser連携: session・tab_idが先頭、URLと60秒以内の画像だけを後続に追加",
+          "Browser連携: 信頼済み送信窓の実session・tab_idを使用し、別窓の操作や再連携に影響されない",
+          "Browser連携: 別プロセス相当のCode/LiveへHTTP経由で下書きを渡し、別プロジェクト・古い会話を拒否"
+        ]
+      },
+      "frontend_aide/checks/browser-viewer-guidance.test.mjs": {
+        "合格": [
+          "Browser解析案内: AIDE検出は未連携のままで、起動元がある場合は他AIDEを探さない",
+          "Browser解析案内: 検出失敗でも解析可能、遅い応答はページ変更・閉鎖・送信元変更後に破棄",
+          "Browser解析案内: Codeなしの同じ実パスのAIDEだけを検出、オンライン利用と起動中を区別",
+          "Browser解析案内: 終了済み・不正な登録と中断を無視し、セッション変更時の案内を返さない",
+          "Browser解析案内: localhostトークン認証とOrigin拒否を維持し、秘密や接続先を画面へ返さない"
+        ]
+      },
+      "frontend_aide/checks/browser.test.mjs": {
+        "合格": [
+          "Browser: ローカル既定、検索語・URL・開発サーバーの解決、実行スキーム拒否",
+          "Browser: 選択ファイルは実絶対パスのfile URL、相対リソースはプロジェクト内だけ許可",
+          "Browser: ページを権限なしで分離し、AIDEへの要求と別画面IPCを拒否、終了で解放",
+          "Browser撮影: 選択プロジェクトのtemp/inputにPNGを重複せず保存する",
+          "Browser: 負座標・縦画面と小画面でも選択画面内に配置する",
+          "Web: HTML予約タブのopenerを切り離し、プレビュー失敗時は空タブを閉じる"
+        ]
+      },
+      "frontend_aide/checks/code-fold-tone.test.mjs": {
+        "合格": [
+          "依頼中に折畳むとシアン脈動、回答で緑、展開で解除",
+          "先頭が「!」の回答・エラー・停止は赤。赤は後続の回答で緑に戻さない",
+          "未実行で折畳んだ場合は無色。折畳中に始まった依頼は脈動から結果色へ",
+          "展開中の回答は色に残らず、空の出力は無視する",
+          "Codeパネルは開始・終了・回答・エラーを配色へ伝え、折畳ボタンへ tone を渡す"
+        ]
+      },
+      "frontend_aide/checks/code-navigation-run.test.mjs": {
+        "合格": [
+          "Code通知: Web AIDEタブの明示指定以外は単独・子窓・VS Code・Navi埋込の自分の領域だけを選ぶ",
+          "Navi Code: 初回の一時offline表示・接続失敗・未確定sessionでは送らず、オンライン確定後に1回だけ送る",
+          "Navi Code: 明示オフラインは維持し、自動入力は人間の下書きを変更しない",
+          "Navi Code: 完了監視だけ1時間、Codeの15分無応答失敗は直ちに停止し再評価・再送しない",
+          "Navi Code: ID一致の受付と成功だけで完了、idle・別ID・重複送信は無効",
+          "Navi Code: 事前中止・別project・非対応・実行中には一切送信しない",
+          "Navi Code: 中止・切断・scope変更・timeout・破棄・失敗は元のIDを停止し再送禁止",
+          "Navi Code: HTTP結果不明でも再送せず、受付後の実行期限も停止する",
+          "Navi Code: 確定したfailed後は手動オンで新しいIDを送れる",
+          "Navi Code: 確定したcancelled後は手動オンで新しいIDを送れる",
+          "Navi Code: エラー途中通知後は結果不明・別IDで解除せず、同じIDの実終了で再開できる",
+          "Navi Code: 確定終了後の旧停止HTTP応答は再開した実行のロックを解除しない",
+          "予測: 初回ONは次の完了まで待ち、従来の予測経路を一度だけ呼ぶ",
+          "予測: 履歴ありONで即起動、OFFと同一状態再受信後も一度だけ下書きへ (Web)",
+          "予測: 履歴ありONで即起動、OFFと同一状態再受信後も一度だけ下書きへ (VS Code)",
+          "予測: 進行中の再ONは重複起動せず、STOPだけが実行中の予測を止める",
+          "予測: 別会話・同一セッション再接続の遅延応答は挿入しない",
+          "予測: 手動下書きを消しても古い候補で上書きせず、手動編集で予測通信を止めない",
+          "予測: 入力済みの欄でONにしても起動・上書きせず、空になっただけでも自動起動しない",
+          "予測: 添付・失敗・入力だけでは起動せず、IME変換中の入力欄を上書きしない",
+          "Codeの指定説明はプロジェクト表示の直下に1つだけ置き、通常Codeには出さない",
+          "Navi埋込だけタイトルと接続バーを省略し、空会話へAiDiyアイコンを渡す",
+          "通常・AIDE埋込・VS CodeのCodeは既存タイトルと接続バーを維持する",
+          "Code手動: 表示だけで何も送らず、人間の入力・送信・モデル選択は自動航行の前後で使える",
+          "Code手動: 受付前OFFは停止応答を待って手動へ戻る。遅延した受付で下書きを消さない",
+          "Code手動: 稼働中OFFは停止受付後も実終了まで待ち、停止確認失敗では安全側に止める",
+          "Code手動: 停止応答を失った後も同じ要求の確定完了で手動だけ復帰する",
+          "Code手動: 停止HTTP応答がSSEより先でも、サーバーが終了待ちなら手動操作を解放しない",
+          "Code手動: terminalが停止HTTP応答より先なら、遅延した終了待ち応答で再ロックしない"
+        ]
+      },
+      "frontend_aide/checks/code-navigation-server.test.mjs": {
+        "合格": [
+          "Code server: 自動接続の一時offline表示中はNaviの送信を拒否しHermesへ迂回しない",
+          "Code server: correlated start + terminal success required, duplicates and stale cancellation isolated",
+          "Code server: failed terminal is never success",
+          "Code server: cancelled terminal is never success",
+          "Code server: missing terminal is never success",
+          "Code server: abort-before-send and scope mismatch cannot execute",
+          "Code server: offline actual process exit success controls result",
+          "Code server: offline actual process exit failure controls result",
+          "Code server: matching cancel stops offline run once and prevents another request until actual exit",
+          "Code server: unrelated idle event cannot prevent cancellation of owned active run",
+          "Code server: 接続切断は実終了の確認と区別して通知する",
+          "Code server: 停止受付と途中通知だけでは手動送信・モデル変更を解放しない",
+          "Code server: offline停止も実プロセス完了まで手動送信を解放しない"
+        ]
+      },
+      "frontend_aide/checks/content-fold-tone.test.mjs": {
+        "合格": [
+          "折畳直後は黒、最後の変更から15秒シアン、その後緑。再変更で延長・再開",
+          "展開・再折畳後に古いタイマーが届いても黒を維持",
+          "Browserは状態取得・接続・寸法を除外し、URL・タイトル・タブ・内容番号を検知",
+          "Browser内容監視は折畳中だけ、同じ内容・遅延応答は通知せず、破棄で停止"
+        ]
+      },
+      "frontend_aide/checks/explorer-navigation.test.mjs": {
+        "合格": [
+          "チェック0/1/2件でも一覧直下のフッターを維持し、解除後はスクロールせず一覧へ戻す",
+          "最新通知: 自動追跡と独立して一覧更新を要求し、フィルターOFFでも新規ファイルを手動選択できる",
+          "ツリー書換えは選択移動を通知せず、新しい最終更新の検知だけで通知する",
+          "複数チェック: 行の修飾キーは最終選択を移し、チェック欄は移さず、取得を中断・再開する",
+          "Explorerキーボード: Spaceはチェックだけ、Ctrl+Aは同一階層、Escは最終選択を残して解除",
+          "Shiftは同一階層に限定し、Ctrlとチェック欄は階層をまたいで追加できる",
+          "最新取得: 重複取得しない。フィルター・セッション変更と破棄の後に古い応答を反映しない",
+          "grep: 行・列・検索時の条件を選択へ渡し、ツリーマークを保持する",
+          "grep: 再検索・解除・フィルター変更・セッション変更・終了で遅い結果を破棄する",
+          "走査上限は一覧・最新・grepに未表示の候補があることを明示する",
+          "手動Latest: 自動探索OFFでも新規パスを再走査して開く。最新mtimeとgrep再クリック位置も反映する",
+          "手動Latest: 再走査中の新しい選択・閉じる・フィルター変更・セッション変更・破棄を優先する",
+          "grep: フィルター外の一致も現在の視点を維持して開き、後続の一覧更新で閉じない",
+          "手動Latest: 古い進行中の走査へ合流しても、未発見なら新しい走査で新規ファイルを開く",
+          "手動Latest: 連打は最後のファイルだけ開き、遅いバックグラウンド更新で選択を奪わない",
+          "手動Latest: 新しい深いフォルダを再走査して通常・高速ワープの両方から開く",
+          "時刻プリセット: 境界のマーク・軌跡と終了入力を同期し、切替・解除で前の上限を残さない",
+          "共通検索一覧: 初期は閉じ、時刻の境界・階層・表示フィルターに追従する",
+          "共通検索一覧: AIの理由・一覧外候補を保ち、空結果と失敗でも勝手に展開しない",
+          "Browser解析: フィルター外・走査上限外のファイルを読み取り専用選択へ渡し、一覧更新でも維持する"
+        ]
+      },
+      "frontend_aide/checks/layout-fold-renderer.test.mjs": {
+        "合格": [
+          "LD state synchronizes native collapse without recursive IPC and cleans subscription",
+          "detached title forwards only its own restored state without toggling another window",
+          "route capture preserves expansion and post-placement restore waits for route sizing"
+        ]
+      },
+      "frontend_aide/checks/layout-motion.test.cjs": {
+        "合格": [
+          "layout participants that become ready at different times use the same absolute motion timeline"
+        ]
+      },
+      "frontend_aide/checks/layout-renderer.test.mjs": {
+        "合格": [
+          "online menu: Load first only with a saved layout at zero windows, Save last only at three or more windows",
+          "capture records DOM names and view state only, never Navi conversations or autopilot",
+          "restore waits for DOM windows and maps old names to new names",
+          "restore refuses stale sessions after asynchronous work and unsupported snapshots",
+          "VR is disabled during layout work and stale operation failure cannot overwrite new session",
+          "restoring a detached viewer reuses an existing inline preview with the same path",
+          "native-only layout does not wait for file scanning",
+          "VR準備の取消をnative結果と利用状態に合わせる: rejected",
+          "VR準備の取消をnative結果と利用状態に合わせる: throw",
+          "VR準備の取消をnative結果と利用状態に合わせる: stale",
+          "VR準備の取消をnative結果と利用状態に合わせる: inactive",
+          "VR準備の取消をnative結果と利用状態に合わせる: success",
+          "AIDE title expands collapsed body in 2d",
+          "AIDE title expands collapsed body in 3d",
+          "AIDE keeps last mode selection while expansion is pending and blocks VR/layout conflicts",
+          "post-placement fold restore preserves mode and awaits renderer expansion"
+        ]
+      },
+      "frontend_aide/checks/layout-save.test.cjs": {
+        "合格": [
+          "screen coverage accepts negative/adjacent monitors and rejects removed screens, clipped bounds and gaps",
+          "offscreen saved child keeps initial placement, onscreen restores exact normal and maximized bounds, AIDE uses initial position",
+          "Term restores saved size instead of replacing it with the new 600×400 default",
+          "project layout round trips atomically, isolates projects and does not persist unknown data",
+          "layout storage rejects symlinked private folders and invalid/unbounded values",
+          "Save captures AIDE and owned panels, omits unrelated applications and Task editor data",
+          "Load restores each saved native window and refuses repeat or simultaneous loads",
+          "empty/missing layouts and offline/foreign requests are rejected without starting apps",
+          "end-session during native restore stops later launches and renderer restore",
+          "Save rejects late renderer result after session/project switches without overwriting layout",
+          "renderer replies are bound to the trusted AIDE and timeout cannot save partial data",
+          "DOM restored names map to native bounds and Avatar participates in count/capture",
+          "SVとLDはCode／Naviの連携オン・オフをそれぞれの復元先に対応させる",
+          "corrupt stored layout still reports children so Save can repair it",
+          "owned Avatar capture failure preserves the last saved layout",
+          "VR starting while capture is pending cannot save virtual desktop bounds",
+          "ending the AIDE session cancels renderer wait and releases the operation lock immediately",
+          "Save requires three owned panels and never counts the AIDE or unrelated apps",
+          "Load applies the AIDE position and normal size before child launch, including saved maximized state",
+          "Load uses the exact existing initial AIDE placement when its saved display is gone",
+          "Load opens panels in the + menu order and moves them only after every panel is open",
+          "Load moves position and size together in 20 steps, so farther windows take larger steps",
+          "Save writes panels in the order Load opens them, keeping same-kind panels in opened order",
+          "Save keeps the Browser URL and the Navi Code switch, and Load passes the URL back to the Browser",
+          "Browser Load allows exactly 10px at each horizontal edge while keeping its header visible",
+          "Browser header coverage preserves adjacent negative monitors and rejects gaps or removed displays",
+          "Load glides Browser to accepted saved FHD bounds and keeps rejected Browser at its initial position",
+          "AIDE collapsed bounds cannot be saved/restored and layout work advertises its native guard",
+          "fold flags validate without changing old v1 snapshots",
+          "SV captures expanded bounds instead of title height and preserves per-panel fold state",
+          "SV during animation rejects rather than overwrites a good layout",
+          "LD applies expanded placement before collapse, preserves legacy expanded windows, reports failures",
+          "Browser旧保存の小さい通常寸法を最小寸法へ広げてから復元する",
+          "project Save file keeps explicit Avatar panels, accepts legacy geometry and rejects unknown roles",
+          "Sv and Ld transfer the same Avatar panel selection through the owned process",
+          "Ld displays Task request/flow/detail, Team and Avatar at default bounds before shared 20-step position and size changes",
+          "独立HUBをSVで保存し、LDで再作成して折りたたみと座標を復元する"
+        ]
+      },
+      "frontend_aide/checks/module-layout.test.mjs": {
+        "合格": [
+          "モジュール配置: 公開入口を維持し、内部処理は担当フォルダから読み込む",
+          "モジュール配置: Electron preload・端末worker・PowerShell補完を配置先から解決する",
+          "Vue機能配置: 四画面と共通部品は日本語の担当フォルダを使う",
+          "Vue機能配置: 相対import・CSS参照と共有サーバーの読込先が存在する"
+        ]
+      },
+      "frontend_aide/checks/navigation-cancel.test.mjs": {
+        "合格": [
+          "開始前の中止を記憶し、別要求には影響しない（HTTP）",
+          "開始準備中の中止と新規開始: availability",
+          "開始準備中の中止と新規開始: scan",
+          "開始準備中の中止と新規開始: model",
+          "評価中止は保存結果・履歴を維持し遅延応答を捨てる: result",
+          "評価中止は保存結果・履歴を維持し遅延応答を捨てる: error",
+          "旧APIの実行をjobIdで中止し、古いjobIdは新規実行を中止しない",
+          "保存確定開始後の中止は完了まで待ち、新規開始を並行させない",
+          "中止要求IDを必須検証し、HTTP経由でもjobIdで中止する",
+          "一時ファイル書込中の中止は確定保存を防ぎ、一時ファイルも片付ける",
+          "中止記録はサービスごとに分離し、最新256要求に制限する"
+        ]
+      },
+      "frontend_aide/checks/navigation-code-host.test.mjs": {
+        "合格": [
+          "Navi Code is isolated from normal Code and every other instance",
+          "releasing pending Navi Code cannot resurrect it or close a replacement",
+          "AIDE起動元は既存Navi CodeのHUB APIだけを中継し、セッション違いと解放後を拒否する",
+          "aide Navi Code endpoint enforces instance/session/origin and preserves Code mode guard",
+          "navi Navi Code endpoint enforces instance/session/origin and preserves Code mode guard"
+        ]
+      },
+      "frontend_aide/checks/navigation-retry.test.mjs": {
+        "合格": [
+          "不正なJSONは同じ依頼とモデルで、回答をデータにして1度だけ修正を求める",
+          "両方の失敗の理由と本文は現在の窓にのみ残り、前回の記録を変更しない",
+          "評価範囲指示を足した時だけ長さ制限を超える回答も保存前に修正する",
+          "文字なしは再試行も回答表示もしない",
+          "接続失敗は再試行も回答表示もしない",
+          "2回目は制限時間を延長せず、期限後の結果を適用しない",
+          "一時保存中に全体期限を迎えてもrunningのまま残さず、モデルを再試行しない",
+          "再試行中の中止では失敗本文を見せず、置換した新規ジョブに遅延結果を反映しない",
+          "回答はUTF-8境界で表示32KiB／再送8KiB、先頭と末尾を残しURLをリンク扱いしない",
+          "同じ窓でも利用セッションが変わったら前の失敗本文や遅延結果を渡さない"
+        ]
+      },
+      "frontend_aide/checks/navigation-standalone.test.mjs": {
+        "合格": [
+          "standalone slots remain independent and released slots retain identity",
+          "standalone config, API, model persistence and no file mutation API",
+          "standalone model dialog can list and save AGY without sending a prompt"
+        ]
+      },
+      "frontend_aide/checks/navigation.test.mjs": {
+        "合格": [
+          "結果: 根拠/0と100/空リストを保持し未知の属性を除外",
+          "不正な結果を拒否: 版なし",
+          "不正な結果を拒否: 旧版",
+          "不正な結果を拒否: 未来版",
+          "不正な結果を拒否: 版文字列",
+          "不正な結果を拒否: 版null",
+          "不正な結果を拒否: 重みなし",
+          "不正な結果を拒否: 重みゼロ",
+          "不正な結果を拒否: 重み負値",
+          "不正な結果を拒否: 重み上限超過",
+          "不正な結果を拒否: 重み小数",
+          "不正な結果を拒否: 重み文字列",
+          "不正な結果を拒否: 重みNaN",
+          "不正な結果を拒否: 重みInfinity",
+          "不正な結果を拒否: 重み合計不足",
+          "不正な結果を拒否: 重み合計超過",
+          "不正な結果を拒否: 重み根拠なし",
+          "不正な結果を拒否: 重み根拠空白",
+          "不正な結果を拒否: 重み根拠長過ぎ",
+          "不正な結果を拒否: 総合なし",
+          "不正な結果を拒否: 総合進捗なし",
+          "不正な結果を拒否: 総合不一致",
+          "不正な結果を拒否: 総合未評価不一致",
+          "不正な結果を拒否: 総合小数",
+          "不正な結果を拒否: 総合文字列",
+          "不正な結果を拒否: 総合NaN",
+          "不正な結果を拒否: 総合Infinity",
+          "不正な結果を拒否: 総合負値",
+          "不正な結果を拒否: 総合上限超過",
+          "不正な結果を拒否: 総合根拠なし",
+          "不正な結果を拒否: 総合根拠空白",
+          "不正な結果を拒否: 総合根拠長過ぎ",
+          "不正な結果を拒否: 達成度null",
+          "不正な結果を拒否: 達成度なし",
+          "不正な結果を拒否: 空項目と数値総合",
+          "不正な結果を拒否: 別要求",
+          "不正な結果を拒否: 別目標",
+          "不正な結果を拒否: 負値",
+          "不正な結果を拒否: 上限超過",
+          "不正な結果を拒否: 文字列",
+          "不正な結果を拒否: NaN",
+          "不正な結果を拒否: 小数",
+          "不正な結果を拒否: 根拠なし",
+          "不正な結果を拒否: ID重複",
+          "不正な結果を拒否: 巨大リスト",
+          "不正な結果を拒否: プロンプトなし",
+          "ナビ・再評価は単一の完全なJSONを依頼し、保存済み50項目を一度だけ渡す: 「検索」画面の {入力} と改行\nを確認",
+          "ナビ・再評価は単一の完全なJSONを依頼し、保存済み50項目を一度だけ渡す: 最近更新したファイルと関連内容を読み取り、現在の開発意図から仮の目標を推測してください。作業項目・達成率・根拠と不確実さ・次のプロンプト案を示してください。",
+          "navigateの複数JSONは失敗にし、前回結果と履歴を保持する",
+          "navigateの未完成JSONは失敗にし、前回結果と履歴を保持する",
+          "navigateの完成JSONと未完成の追記は失敗にし、前回結果と履歴を保持する",
+          "evaluateの複数JSONは失敗にし、前回結果と履歴を保持する",
+          "evaluateの未完成JSONは失敗にし、前回結果と履歴を保持する",
+          "evaluateの完成JSONと未完成の追記は失敗にし、前回結果と履歴を保持する",
+          "通常経路1回→JSON保存→再起動読戻し、失敗時に前回成功を保持",
+          "確認日時はAI結果の検証成功時に記録し、再評価だけで更新、失敗・閲覧では維持する",
+          "旧記録の確認日時: known",
+          "旧記録の確認日時: missing",
+          "旧記録の確認日時: invalid",
+          "空入力・オフラインを送信前に拒否",
+          "連打でも1回、セッション変更後の結果を保存しない",
+          "期限でabortし失敗表示、完了済みにはしない",
+          "終了で処理をabort、追加開始不可",
+          "既定指示は最近の日時と内容から仮目標を提案、GETではAIを呼ばない",
+          "評価は保存済み目標と項目を固定し採点のみ更新、削除・改名を拒否",
+          "評価の構造変更を拒否: add",
+          "評価の構造変更を拒否: remove",
+          "評価の構造変更を拒否: rename",
+          "評価の構造変更を拒否: id",
+          "評価の構造変更を拒否: reorder",
+          "評価の構造変更を拒否: goal",
+          "評価の構造変更を拒否: reason",
+          "評価の構造変更を拒否: weight",
+          "評価の構造変更を拒否: weightReason",
+          "モデル初期値と保存/再読込、ナビと評価は同じ選択を固定して使用",
+          "最後に確定したモデルをaidiy_navi_model.jsonへ保存し、開いている窓どうしは共有せず、次に開く窓だけがその値で始まる",
+          "実行中のモデル保存拒否、現在の処理へ途中反映しない",
+          "複数Naviの同時実行・モデル・結果・評価・終了が独立する",
+          "履歴を選んでも今のモデルと保存ファイルは変わらない（履歴に残っていたモデルへ切り替えない）",
+          "Navi履歴: 新規/一覧/選択/評価と別窓・別プロジェクトの分離",
+          "モデル候補はCode共通資料の公開ラベルだけ、非対応CLIを除外",
+          "依存停止でも履歴閲覧可能、実行は拒否し復帰後に再開できる",
+          "Code Hermes既定値と保存選択の優先順位",
+          "Navi専用一覧の欠損・旧形式・破損は安全な基本候補と案内、危険経路を表示しない",
+          "Naviの方式候補はDiag一覧にある安全な方式だけ",
+          "NaviのAGY候補はDiagの一覧と実行ファイルの双方がある場合だけ表示する",
+          "加重総合は整数に丸め、未実施・未評価の0%を分母に含める",
+          "評価は明細の数値だけを変更し、固定工数の総合評価を保存・再起動・履歴選択で保持する",
+          "保存済み不正結果を修復せず拒否: old-schema",
+          "保存済み不正結果を修復せず拒否: wrong-overall",
+          "保存済み不正結果を修復せず拒否: wrong-weights",
+          "保存済み不正結果を修復せず拒否: null-progress",
+          "旧形式は新規作成を案内する明確なエラーにして自動移行しない",
+          "AI指示の出力例も加重評価schemaVersion 3の検証を通る",
+          "今回のAI応答の未評価を数値化: null/null",
+          "今回のAI応答の未評価を数値化: 0/null",
+          "今回のAI応答の未評価を数値化: 25/null",
+          "今回のAI応答の未評価を数値化: 100/null",
+          "今回のAI応答の未評価を数値化: null/0",
+          "今回のAI応答の空項目・混合未評価も全体工数の加重数値にする",
+          "未評価0%処理でも壊れたAI応答を成功にしない: 旧形式",
+          "未評価0%処理でも壊れたAI応答を成功にしない: 項目率欠損",
+          "未評価0%処理でも壊れたAI応答を成功にしない: 総合率欠損",
+          "未評価0%処理でも壊れたAI応答を成功にしない: 総合欠損",
+          "未評価0%処理でも壊れたAI応答を成功にしない: 率文字列",
+          "未評価0%処理でも壊れたAI応答を成功にしない: 率範囲外",
+          "未評価0%処理でも壊れたAI応答を成功にしない: 比率欠損",
+          "未評価0%処理でも壊れたAI応答を成功にしない: 比率不足",
+          "未評価0%処理でも壊れたAI応答を成功にしない: 項目根拠欠損",
+          "未評価0%処理でも壊れたAI応答を成功にしない: 総合根拠欠損",
+          "未評価0%処理でも壊れたAI応答を成功にしない: 不整合な数値総合",
+          "長さ上限の根拠は切り捨てず保持して数値化する",
+          "現行AIのnull回答を数値で保存・再評価・再起動・履歴復元し、失敗時は前回数値を保つ",
+          "初回AI通信失敗は0%の成功結果を捏造しない",
+          "返答から単一JSONを取り出す: 素のJSON",
+          "返答から単一JSONを取り出す: 前後の説明文",
+          "返答から単一JSONを取り出す: JSONフェンス",
+          "返答から単一JSONを取り出す: 説明とフェンス",
+          "返答から単一JSONを取り出す: 同一行フェンス",
+          "返答から単一JSONを取り出す: BOMと空白",
+          "文字列内の括弧・引用符・エスケープと入れ子はJSON構文どおりに解釈する",
+          "曖昧・不正な返答からJSONを推測して選ばない: 空文",
+          "曖昧・不正な返答からJSONを推測して選ばない: JSONなし",
+          "曖昧・不正な返答からJSONを推測して選ばない: 開始だけ",
+          "曖昧・不正な返答からJSONを推測して選ばない: 終了だけ",
+          "曖昧・不正な返答からJSONを推測して選ばない: 壊れたJSON",
+          "曖昧・不正な返答からJSONを推測して選ばない: 末尾カンマ",
+          "曖昧・不正な返答からJSONを推測して選ばない: 複数JSON",
+          "曖昧・不正な返答からJSONを推測して選ばない: 複数フェンス",
+          "曖昧・不正な返答からJSONを推測して選ばない: 説明側の余分な括弧",
+          "曖昧・不正な返答からJSONを推測して選ばない: 引用符未終端",
+          "曖昧・不正な返答からJSONを推測して選ばない: オブジェクト型",
+          "曖昧・不正な返答からJSONを推測して選ばない: 上限超過",
+          "JSON全体が配列や文字列の場合は勝手に内側のオブジェクトを取り出さない",
+          "説明付きJSONを保存し、複数JSON・schema不一致の応答時は前回結果を維持する",
+          "フェンス内の配列・文字列も元のJSON構造を維持してschemaで拒否する",
+          "説明付き配列からも内部の単一オブジェクトを勝手に採用しない",
+          "提案対象は上から最初の未完了1項目: 0,50,100",
+          "提案対象は上から最初の未完了1項目: 100,70,0",
+          "提案対象は上から最初の未完了1項目: 100,100,99",
+          "提案対象は上から最初の未完了1項目: 100,100,100",
+          "提案対象は上から最初の未完了1項目:",
+          "先頭未完了と異なる対象を拒否: 後続",
+          "先頭未完了と異なる対象を拒否: 完了済み",
+          "先頭未完了と異なる対象を拒否: 複数",
+          "先頭未完了と異なる対象を拒否: 欠損",
+          "先頭未完了と異なる対象を拒否: 対象なし",
+          "全件完了と空一覧で追加作業を作る返答は拒否する",
+          "生成から再評価で対象を進め、全件完了後は提案なしを保存・復元する",
+          "対象IDを持たない旧形式を自動補完しない",
+          "再評価で以前の対象IDを返す不整合は失敗にして前回結果を保つ",
+          "再評価の変更・不正応答は保存結果と履歴を一切置き換えない: 項目根拠",
+          "再評価の変更・不正応答は保存結果と履歴を一切置き換えない: 配分理由",
+          "再評価の変更・不正応答は保存結果と履歴を一切置き換えない: 工数配分",
+          "再評価の変更・不正応答は保存結果と履歴を一切置き換えない: 欠損した根拠",
+          "再評価の変更・不正応答は保存結果と履歴を一切置き換えない: 不正な数値",
+          "推測目標の再評価も保存目標を固定し、目標の再推測や明細再作成を依頼しない",
+          "推測目標の前後空白を再評価・再起動・履歴復元でもそのまま保持する",
+          "新規・再評価の完全な回答例をデコードして実契約で検証する: auto",
+          "新規・再評価の完全な回答例をデコードして実契約で検証する: source",
+          "新規・再評価の完全な回答例をデコードして実契約で検証する: documents",
+          "例の非連番ID・未評価0%・総合100への丸めでも配列の先頭未完了を選ぶ",
+          "例のIDは文字列完全一致とし数値・項目名を拒否する",
+          "終了時のnull文字列・欠損・空白・完了メッセージは空値として扱わない",
+          "評価基準: autoの要求・保存・履歴・再評価",
+          "評価基準: sourceの要求・保存・履歴・再評価",
+          "評価基準: documentsの要求・保存・履歴・再評価",
+          "評価基準の不正値はAIを呼ばず拒否する",
+          "同一プロジェクトの複数窓は基準・再評価・再起動時の復元を個別に保持する",
+          "評価基準 auto: 出力例は基準内の作業だけで厳格検証を通る",
+          "評価基準 source: 出力例は基準内の作業だけで厳格検証を通る",
+          "評価基準 documents: 出力例は基準内の作業だけで厳格検証を通る",
+          "評価基準切替: 保存項目と根拠は変えず更新進捗から次の対象を選ぶ",
+          "簡潔な提案とロジック範囲付加: auto",
+          "簡潔な提案とロジック範囲付加: source",
+          "簡潔な提案とロジック範囲付加: documents",
+          "範囲定型文は末尾だけ重複除去し根拠と対象を維持、空・完了は追加しない"
+        ]
+      },
+      "frontend_aide/checks/panel-recovery.test.mjs": {
+        "合格": [
+          "Live: モデル再接続のmodels失敗でも会話・下書きを保持して資源を閉じる",
+          "Live: モデル再接続のsocket失敗でも会話・下書きを保持して資源を閉じる",
+          "Live: モデル再接続のsessionModels失敗でも会話・下書きを保持して資源を閉じる",
+          "Live: 通常の新規接続失敗は従来どおり初期状態へ戻す",
+          "Live: 実protocolのinput切断が0再接続待ちに届いても会話・下書きを保持する",
+          "Live: 実protocolの0切断がaudio再接続待ちに届いても会話・下書きを保持する",
+          "Live: 実protocolで通常の新規接続中に切断した場合は初期状態へ戻す",
+          "Live: モデル再接続成功後には保持方針を解除し、通常の切断処理へ戻る",
+          "解析: 保存失敗・結果再読込・編集継続では指示を失わず閉じない",
+          "解析: 保存失敗後の明示破棄は再保存せず一度だけ閉じる",
+          "解析: 保存失敗後の再試行は最新の指示を保存してから閉じる",
+          "解析: 保存待ちの連打と破棄は無視し、失敗後は再び操作できる",
+          "解析: 初回読込中に閉じた場合は未取得の指示を上書きしない",
+          "Live: 公開受信APIは既存下書きへ追記だけを行い、再接続・会話変更・上限を照合する",
+          "Live: パネルを隠しても下書きは保ち、マイクは停止して勝手に再開しない",
+          "Code: 公開受信APIは既存下書きへ追記し、履歴を閉じてもAI要求を一切送らない",
+          "Code: 送信受理待ち・切断・会話変更・プロジェクト変更・破棄では古い渡し先を拒否する"
+        ]
+      },
+      "frontend_aide/checks/term-fold-tone.test.mjs": {
+        "合格": [
+          "実行中に折畳むとシアン脈動、そのまま終了したら終了コード0で緑・0以外で赤、展開で解除",
+          "未実行で折畳んだ場合は色を付けず、折畳中の開始・終了でも色を付けない",
+          "展開中に終わったコマンドは色に残らない。次の折畳は実行状態で判定する",
+          "シェル終了・再接続・不正な終了コード",
+          "Termパネルは OSC 133 を受け取り、折畳ボタンへ tone を渡す",
+          "PowerShell初期化は実行した行だけ開始・終了コードを出し、空のプロンプトでは出さない"
+        ]
+      },
+      "frontend_aide/checks/window-layout.test.mjs": {
+        "合格": [
+          "CLI付きTermは800×600で下端中央に置き、小画面では作業領域へ収める",
+          "ALL選択画面: 負座標・縦画面・狭い画面でもTerm左下、Code右上、Live左上",
+          "ALL起動先: AIDEがALL中の実在する画面IDだけを許可する",
+          "配置が画面内に収まり、AIDEに余白を残す: {\"x\":0,\"y\":0,\"width\":1920,\"height\":1040}",
+          "配置が画面内に収まり、AIDEに余白を残す: {\"x\":-1600,\"y\":80,\"width\":1600,\"height\":900}",
+          "配置が画面内に収まり、AIDEに余白を残す: {\"x\":0,\"y\":-900,\"width\":1024,\"height\":728}",
+          "配置が画面内に収まり、AIDEに余白を残す: {\"x\":0,\"y\":0,\"width\":640,\"height\":480}",
+          "配置が画面内に収まり、AIDEに余白を残す: {\"x\":-1080,\"y\":-300,\"width\":1080,\"height\":1880}",
+          "配置が画面内に収まり、AIDEに余白を残す: {\"x\":120,\"y\":50,\"width\":640,\"height\":640}",
+          "Termは左下から28pxずつ右上へ並び、画面端で初期位置へ戻る",
+          "最小寸法: Termだけ高さ180、横幅・Code/Live/AIDE/ビューアは従来どおり",
+          "Electron生成: 単独Term・AIDE子Termの双方へ最小寸法を渡し、通常600×400・CLI800×600を使い分ける",
+          "AIDE連携Codeだけ2枚目以降を24pxずらし、親窓の移動や寸法に依存しない",
+          "狭い画面でも全窓と最小寸法を作業領域内へ収め、Termの600×400を必要な分だけ縮小する",
+          "Electron生成: 親AIDE側の画面を選び、Code番号・閉鎖後のslot再利用・手動配置を維持する",
+          "Code / Liveは900 DIPを初期高さとし、余白込みで収まらない時だけ縮小する",
+          "CPUは400×125、Diagミニ180の上に33 DIPを空け、小画面へ収める",
+          "Browserは通常800×400以上、画面に収まらない時だけ作業領域へ縮小する"
+        ]
+      }
+    },
+    "セットアップ・同期の試験環境": {
+      "scripts/checks/test_codex_compile_tools.py": {
+        "合格": [
+          "InstallerTests.test_custom_home_protected",
+          "InstallerTests.test_existing_cargo_protected",
+          "InstallerTests.test_no_api_credentials_or_mirror_in_installer_environment"
+        ]
+      },
+      "scripts/checks/test_diag_start.py": {
+        "合格": [
+          "StartTests.test_diag_children_cannot_consume_console_control_input"
+        ]
+      },
+      "scripts/checks/test_lifecycle_results.py": {
+        "合格": [
+          "LifecycleResultsTests.test_diag_desktop_warns_but_runs_existing_setup_dependency_path"
+        ]
+      },
+      "scripts/checks/test_local_git_backup.py": {
+        "合格": [
+          "LocalBackupTests.test_explicit_git_environment_is_preserved"
+        ]
+      },
+      "scripts/checks/test_local_git_setup.py": {
+        "合格": [
+          "LocalGitSetupTests.test_caller_git_environment_cannot_redirect_initialization"
+        ]
+      },
+      "scripts/checks/test_node_refresh.py": {
+        "合格": [
+          "NodeRefreshTests.test_browser_environment_skips_electron_binary_but_builds",
+          "NodeRefreshTests.test_failure_stops_before_later_builds_and_launchers",
+          "NodeRefreshTests.test_launcher_exception_is_not_reported_as_success",
+          "NodeRefreshTests.test_refresh_registers_apps_in_canonical_order_after_assets",
+          "NodeRefreshTests.test_refresh_syncs_all_dependencies_and_always_builds_then_reinstalls_launchers",
+          "NodeRefreshTests.test_refresh_warns_and_continues_for_old_or_unparseable_node"
+        ]
+      },
+      "scripts/checks/test_setup_mcp_messages.py": {
+        "合格": [
+          "McpMessageTests.test_all_toml_writes_fail_without_success_summary",
+          "McpMessageTests.test_conflicting_muse_user_entries_preserve_original_file",
+          "McpMessageTests.test_diary_uses_standard_transport_and_preserves_optional_codex_auth_only_at_same_url",
+          "McpMessageTests.test_grok_home_and_muse_xdg_paths_are_shared_by_setup_and_cleanup",
+          "McpMessageTests.test_missing_tomllib_keeps_module_import_and_json_status_available",
+          "McpMessageTests.test_muse_cleanup_removes_only_aidiy_registrations",
+          "McpMessageTests.test_muse_uses_optional_http_and_preserves_user_settings_on_repeated_setup",
+          "McpMessageTests.test_native_muse_settings_and_legacy_registrations_remain_readable",
+          "McpMessageTests.test_status_full_and_partial_respect_client_exclusions",
+          "McpMessageTests.test_status_missing_files_has_one_line_per_client",
+          "McpMessageTests.test_status_missing_sections_and_malformed_files_are_not_repeated",
+          "McpMessageTests.test_success_is_one_ordered_summary_per_client_and_toml_is_unchanged",
+          "McpMessageTests.test_toml_io_error_keeps_existing_error_and_false_result"
+        ]
+      },
+      "scripts/checks/test_setup_posix.py": {
+        "スキップ": [
+          "PosixPathTests.test_all_nine_launchers_resolve_execute_forward_arguments_and_unlink",
+          "PosixPathTests.test_linux_all_nine_launchers_resolve_execute_forward_arguments_and_unlink"
+        ],
+        "Ubuntu合格": [
+          "PosixPathTests.test_all_nine_launchers_resolve_execute_forward_arguments_and_unlink",
+          "PosixPathTests.test_linux_all_nine_launchers_resolve_execute_forward_arguments_and_unlink"
+        ],
+        "合格": [
+          "PosixPathTests.test_hermes_legacy_cleanup_does_not_reformat_unrelated_profiles",
+          "PosixPathTests.test_profiles_are_never_created",
+          "PosixPathTests.test_root_repair_flag_does_not_enter_normal_setup",
+          "PosixPathTests.test_root_repair_uses_launcher_actions_and_continues_after_failure"
+        ]
+      },
+      "scripts/checks/test_shared_launcher_integration.py": {
+        "合格": [
+          "SharedLauncherIntegration.test_all_seventeen_shared_first_launchers_refresh_twice"
+        ]
+      }
+    },
+    "サーバー・Toolsの試験環境": {
+      "backend_server/checks/test_code_agy_cli.py": {
+        "合格": [
+          "AgyCliTest.test_agy_and_antigravity_use_the_same_approval_modes",
+          "AgyCliTest.test_finds_vscode_binary_without_altering_legacy_executable_resolution",
+          "AgyCliTest.test_readonly_subprocess_uses_plan_deny_rules_and_oauth_stdin",
+          "AgyCliTest.test_real_subprocess_boundary_stdin_fresh_explicit_resume_error_and_isolation"
+        ]
+      },
+      "backend_server/checks/test_code_aidiy_codex.py": {
+        "合格": [
+          "AiDiyCodexAvailabilityTest.test_uncompiled_binary_is_reported_unavailable_without_running",
+          "AiDiyCodexCommandTest.test_executable_is_the_compiled_binary_in_home",
+          "AiDiyCodexCommandTest.test_model_choices_keep_openai_oauth_prefix",
+          "AiDiyCodexCommandTest.test_openai_oauth_model_is_passed_to_codex_exec",
+          "AiDiyCodexCommandTest.test_readonly_prediction_uses_codex_restrictions",
+          "AiDiyCodexCommandTest.test_resume_and_auto_follow_codex_cli",
+          "CodexStdinTests.test_long_multiline_prompt_uses_stdin_in_both_modes",
+          "MuseCodeSessionTest.test_prompt_files_cleanup_and_conversation_scope",
+          "MuseCodeSessionTest.test_resolver_checks_absolute_install_directory_and_receipt"
+        ]
+      },
+      "backend_server/checks/test_prediction_cli_readonly.py": {
+        "合格": [
+          "PredictionReadonlyCommandTest.test_antigravity_readonly_uses_session_settings_without_bypass",
+          "PredictionReadonlyCommandTest.test_cancel_during_spawn_still_cleans_up_process",
+          "PredictionReadonlyCommandTest.test_cancelled_preflight_terminates_owned_process",
+          "PredictionReadonlyCommandTest.test_claude_readonly_uses_only_read_tools_and_disables_customizations",
+          "PredictionReadonlyCommandTest.test_codeagents_forwards_option_and_capability_failure",
+          "PredictionReadonlyCommandTest.test_codeagents_rejects_unsupported_provider_and_self_check_before_init",
+          "PredictionReadonlyCommandTest.test_codex_cannot_build_without_preflight",
+          "PredictionReadonlyCommandTest.test_codex_uses_verified_readonly_config_and_no_resume",
+          "PredictionReadonlyCommandTest.test_copilot_only_exposes_read_tools",
+          "PredictionReadonlyCommandTest.test_empty_mcp_config_is_verified_not_assumed_cleared",
+          "PredictionReadonlyCommandTest.test_gemini_uses_fixed_wrapper_and_stdin_for_normal_and_readonly",
+          "PredictionReadonlyCommandTest.test_grok_readonly_allows_only_read_tools",
+          "PredictionReadonlyCommandTest.test_hermes_blank_model_still_supplies_required_adapter_argument",
+          "PredictionReadonlyCommandTest.test_hermes_nested_cli_models_use_readonly_adapter",
+          "PredictionReadonlyCommandTest.test_hermes_no_fallback_if_adapter_environment_unavailable",
+          "PredictionReadonlyCommandTest.test_hermes_uses_only_bundled_adapter_and_stdin",
+          "PredictionReadonlyCommandTest.test_invalid_or_failed_preflight_fails_closed_without_payload",
+          "PredictionReadonlyCommandTest.test_mcp_listing_uses_same_project_and_drops_sensitive_fields",
+          "PredictionReadonlyCommandTest.test_mcp_verification_rejects_any_enabled_server",
+          "PredictionReadonlyCommandTest.test_muse_model_error_survives_long_workspace_warning",
+          "PredictionReadonlyCommandTest.test_muse_readonly_limits_tools_and_overrides_session_environment",
+          "PredictionReadonlyCommandTest.test_muse_readonly_rejects_a_project_hook_before_launch",
+          "PredictionReadonlyCommandTest.test_muse_registered_mcp_refusal_marks_only_readonly_as_unavailable",
+          "PredictionReadonlyCommandTest.test_normal_code_permissions_none_does_not_enable_yolo",
+          "PredictionReadonlyCommandTest.test_normal_start_still_checks_version",
+          "PredictionReadonlyCommandTest.test_opencode_readonly_uses_private_server_and_never_auto_approves",
+          "PredictionReadonlyCommandTest.test_opencode_yolo_sets_auto_and_normal_does_not",
+          "PredictionReadonlyCommandTest.test_pi_readonly_uses_fixed_entry_and_json_without_custom_cli",
+          "PredictionReadonlyCommandTest.test_preflight_cannot_be_reused_for_another_project",
+          "PredictionReadonlyCommandTest.test_preflight_timeout_terminates_owned_process",
+          "PredictionReadonlyCommandTest.test_readonly_exit_two_is_capability_failure_without_raw_stderr",
+          "PredictionReadonlyCommandTest.test_readonly_factory_does_not_change_default_or_oneshot",
+          "PredictionReadonlyCommandTest.test_readonly_start_does_not_spawn_version_process",
+          "PredictionReadonlyCommandTest.test_unsupported_provider_never_uses_normal_builder",
+          "PredictionReadonlyCommandTest.test_windows_prefers_mxc_without_relaxing_readonly"
+        ]
+      },
+      "backend_server/checks/test_prediction_hermes_adapter.py": {
+        "合格": [
+          "HermesReadonlyAdapterTest.test_actual_persistence_guards_do_not_access_store",
+          "HermesReadonlyAdapterTest.test_all_api_modes_supported_without_cli_bridge",
+          "HermesReadonlyAdapterTest.test_allowed_reads_reach_original_executor",
+          "HermesReadonlyAdapterTest.test_bundled_source_keeps_verified_dispatch_and_factory_seams",
+          "HermesReadonlyAdapterTest.test_changed_resolved_mode_fails_closed",
+          "HermesReadonlyAdapterTest.test_document_reads_never_reach_lazy_install_or_hosted_ocr",
+          "HermesReadonlyAdapterTest.test_entry_uses_real_cwd_and_safe_environment_before_import",
+          "HermesReadonlyAdapterTest.test_hallucinated_mutation_dynamic_mcp_and_subagents_never_dispatch",
+          "HermesReadonlyAdapterTest.test_mixed_batch_cannot_expand_allowlist_via_valid_tool_names",
+          "HermesReadonlyAdapterTest.test_nested_cli_models_and_provider_are_explicitly_rejected",
+          "HermesReadonlyAdapterTest.test_readonly_provider_accepts_effort_and_preserves_cli_forwarding",
+          "HermesReadonlyAdapterTest.test_registered_custom_toolset_and_exact_model_schemas",
+          "HermesReadonlyAdapterTest.test_runtime_aliases_share_guard_and_conflicts_fail_closed",
+          "HermesReadonlyAdapterTest.test_runtime_failures_have_fixed_safe_message",
+          "HermesReadonlyAdapterTest.test_search_option_injection_never_reaches_shell_handler",
+          "HermesReadonlyAdapterTest.test_strict_parser_rejects_mutation_or_session_flags",
+          "HermesReadonlyAdapterTest.test_unknown_native_and_acp_modes_fail_before_factory"
+        ]
+      },
+      "backend_server/checks/test_sumatra_setup.py": {
+        "合格": [
+          "SumatraSetupTests.test_architecture_and_download_redirect",
+          "SumatraSetupTests.test_bad_checksum_and_offline_preserve_existing",
+          "SumatraSetupTests.test_explicit_reinstall_and_remove_keep_other_copies_and_settings",
+          "SumatraSetupTests.test_install_reuse_and_prefer_managed_binary",
+          "SumatraSetupTests.test_non_windows_does_not_download",
+          "SumatraSetupTests.test_official_download_redirect_preserves_archive"
+        ],
+        "スキップ": [
+          "SumatraSetupTests.test_unknown_executable_and_linked_directory_are_not_modified"
+        ],
+        "Ubuntu合格": [
+          "SumatraSetupTests.test_unknown_executable_and_linked_directory_are_not_modified"
+        ]
+      },
+      "backend_tools/checks/test_credential_environment_policy.py": {
+        "合格": [
+          "PostgresCredentialsTest.test_ambient_service_configuration_is_rejected_before_connecting",
+          "PostgresCredentialsTest.test_json_rotation_and_explicit_dsn_ignore_environment",
+          "PostgresCredentialsTest.test_library_fallback_is_blocked_and_error_hides_credentials",
+          "PostgresCredentialsTest.test_missing_or_invalid_config_cannot_use_environment",
+          "StdioCredentialsTest.test_bridge_never_injects_environment_authorization"
+        ]
+      },
+      "backend_tools/checks/test_tools_outbound.py": {
+        "合格": [
+          "OutboundTests.test_default_health_and_post_response_contract",
+          "OutboundTests.test_failure_remains_structured",
+          "OutboundTests.test_override_configuration_is_preserved_transport_validates_before_sending"
+        ]
+      },
+      "backend_tools/checks/test_tts_gemini_migration.py": {
+        "合格": [
+          "GeminiTtsMigrationTests.test_auto_key_missing_does_not_call_another_provider",
+          "GeminiTtsMigrationTests.test_default_sends_only_transcript_and_converts_wav_once_for_both_keys",
+          "GeminiTtsMigrationTests.test_error_does_not_retry_with_different_format_or_provider",
+          "GeminiTtsMigrationTests.test_invalid_wav_is_not_treated_as_pcm",
+          "GeminiTtsMigrationTests.test_legacy_pcm_is_wrapped_once_and_keeps_legacy_prompt",
+          "GeminiTtsMigrationTests.test_transient_failure_retries_same_request_only"
+        ]
+      }
+    },
+    "AIDE・Viewer・Diagの試験環境": {
+      "frontend_aide/checks/test_navigation_readonly.py": {
+        "合格": [
+          "NavigationReadonlyTest.test_all_providers_use_readonly_options_without_custom_system_instruction",
+          "NavigationReadonlyTest.test_explicit_and_other_cli_models_unchanged",
+          "NavigationReadonlyTest.test_failed_response_not_accepted",
+          "NavigationReadonlyTest.test_fixed_readonly_boundary_and_no_project_output",
+          "NavigationReadonlyTest.test_missing_project_before_invocation",
+          "NavigationReadonlyTest.test_saved_model_resolution",
+          "NavigationReadonlyTest.test_saved_model_respects_explicit_home",
+          "NavigationReadonlyTest.test_saved_model_uses_aidiy_cli_default_home",
+          "NavigationReadonlyTest.test_unavailable_never_retries_normal_execution",
+          "NavigationReadonlyTest.test_unresolved_choice_fails_closed",
+          "NavigationReadonlyTest.test_unsupported_provider_before_invocation"
+        ]
+      },
+      "frontend_aide/checks/test_setup_best_effort.py": {
+        "合格": [
+          "BestEffortTests.test_copy_warning_does_not_hide_build_failure",
+          "BestEffortTests.test_failed_package_not_installed_but_launcher_attempted",
+          "BestEffortTests.test_host_dependencies_failure_continues_assets_only_when_requested",
+          "BestEffortTests.test_launcher_failure_does_not_skip_remaining",
+          "BestEffortTests.test_parent_continues_other_children",
+          "BestEffortTests.test_previous_module_warning_is_not_attributed_to_host",
+          "BestEffortTests.test_viewer_attempts_later_steps_after_each_failure",
+          "BestEffortTests.test_viewer_copy_warning_only_is_not_failure",
+          "BestEffortTests.test_viewer_noncopy_prepare_failure_remains_failure"
+        ]
+      },
+      "frontend_aide/viewer/checks/test_setup.py": {
+        "合格": [
+          "SharedUiSetupTests.test_prepare_respects_guard_without_mutating_active_dependencies",
+          "ViewerSetupTests.test_binary_failure_stops_before_build_and_launcher",
+          "ViewerSetupTests.test_cache_only_preparation_and_path_repair_on_each_platform",
+          "ViewerSetupTests.test_in_use_matching_dependencies_only_build_and_register",
+          "ViewerSetupTests.test_in_use_mismatch_aborts_before_any_npm_or_launcher",
+          "ViewerSetupTests.test_locked_old_version_updates_before_reusing_newer_cache",
+          "ViewerSetupTests.test_missing_shared_dependencies_are_guarded_before_ci",
+          "ViewerSetupTests.test_missing_shared_dependencies_install_when_not_in_use",
+          "ViewerSetupTests.test_npm_failure_stops_before_binary_and_launcher",
+          "ViewerSetupTests.test_partial_common_ui_install_is_repaired_before_build",
+          "ViewerSetupTests.test_partial_update_does_not_restore_previous_package_version",
+          "ViewerSetupTests.test_update_failure_does_not_download_locked_old_binary",
+          "ViewerSetupTests.test_update_failure_rejects_corrupt_binary_payload_before_installing",
+          "ViewerSetupTests.test_update_failure_rejects_corrupt_or_mislabeled_cache_without_replacing_it",
+          "ViewerSetupTests.test_update_failure_rejects_other_versions_platforms_and_architectures",
+          "ViewerSetupTests.test_update_failure_requires_current_installed_package_version",
+          "ViewerSetupTests.test_update_failure_restores_cached_binary_removed_by_ci",
+          "ViewerSetupTests.test_update_failure_reuses_matching_peer_binary",
+          "ViewerSetupTests.test_update_failure_without_package_metadata_fails_without_download",
+          "ViewerSetupTests.test_web_and_explicit_skip_continue_after_update_failure_without_binary",
+          "ViewerSetupTests.test_web_and_explicit_skip_do_not_prepare_binary",
+          "ViewerSetupTests.test_windows_reuses_cached_zip_without_network",
+          "ViewerSetupTests.test_windows_reuses_host_binary_without_node_or_python_download"
+        ]
+      },
+      "frontend_diag/checks/check_lifecycle_entry.py": {
+        "合格": [
+          "BrowserSetupTests.test_gui_less_setup_requires_node_and_ui_dependencies_without_electron",
+          "BrowserSetupTests.test_real_helper_old_node_warns_without_new_version_stop",
+          "BrowserSetupTests.test_real_helper_with_missing_node_does_not_report_success",
+          "CleanupNotificationTests.test_existing_fixed_temporary_file_is_not_overwritten_or_removed",
+          "CleanupNotificationTests.test_failed_atomic_replace_keeps_old_notice_and_removes_owned_temp",
+          "StartEntryTests.test_child_error_and_signal_exit_status_are_preserved",
+          "StartEntryTests.test_default_and_explicit_arguments_match_node_entry_without_implicit_auto",
+          "StartEntryTests.test_failed_preflight_never_launches",
+          "StartEntryTests.test_interrupt_at_preflight_or_child_is_130",
+          "StartEntryTests.test_node_disappearance_and_launch_failure_are_nonzero_without_raw_error",
+          "StartEntryTests.test_python_script_entry_executes_node_instead_of_successful_noop"
+        ],
+        "スキップ": [
+          "CleanupNotificationTests.test_existing_temporary_symlink_never_writes_its_target"
+        ],
+        "Ubuntu合格": [
+          "CleanupNotificationTests.test_existing_temporary_symlink_never_writes_its_target"
+        ]
+      },
+      "frontend_diag/checks/check_setup.py": {
+        "合格": [
+          "ElectronSetupTests.test_browser_environment_skips_electron_installs",
+          "ElectronSetupTests.test_desktop_uses_shared_helper",
+          "ElectronSetupTests.test_missing_node_keeps_launcher_but_desktop_setup_fails",
+          "ElectronSetupTests.test_shared_dist_reused_both_directions_without_download",
+          "LauncherTests.test_cleanup_ownership",
+          "LauncherTests.test_launch_has_node_prerequisite_no_python_runtime",
+          "LauncherTests.test_special_checkout_paths",
+          "RootIntegrationTests.test_cleanup_auto_includes_diag_first",
+          "RootIntegrationTests.test_diag_only_start_no_core_dependency_or_auto_restart",
+          "RootIntegrationTests.test_headless_command_and_nonzero_exit",
+          "RootIntegrationTests.test_headless_failure_stops_startup_and_cleans_started_processes",
+          "RootIntegrationTests.test_main_runs_diagnosis_once_only_when_tools_selected",
+          "RootIntegrationTests.test_manual_decline_diag",
+          "RootIntegrationTests.test_monitor_does_not_rediagnose_or_reprint_header_for_running_tools",
+          "RootIntegrationTests.test_node_version_probe_is_hidden_and_does_not_inherit_input",
+          "RootIntegrationTests.test_setup_common_then_diag_in_manual_and_auto_modes",
+          "RootIntegrationTests.test_setup_target_numbers_common_zero_diag_one",
+          "RootIntegrationTests.test_start_choices_do_not_run_headless",
+          "RootIntegrationTests.test_start_diag_choice_skips_or_exposes_individual_choices",
+          "RootIntegrationTests.test_tools_diagnosis_order_selection_and_cleanup_skip",
+          "RootIntegrationTests.test_tools_headers_follow_completed_diagnosis_before_start_and_wait",
+          "RootIntegrationTests.test_tools_not_selected_cleanup_skipped_or_diag_failed_has_no_start_header",
+          "RootIntegrationTests.test_tools_restart_runs_diagnosis_once_per_launch",
+          "SetupDisplayTests.test_root_display_after_common_before_local_without_duplicate_header",
+          "SetupDisplayTests.test_standalone_display_once_before_launcher_and_desktop",
+          "SetupDisplayTests.test_unselected_diag_has_no_display_or_install",
+          "SetupOrderingTests.test_cache_clear_before_single_diag_and_error_policy",
+          "SetupOrderingTests.test_cancel_does_not_check_or_install_prerequisites",
+          "SetupOrderingTests.test_cleanup_backup_then_diag_after_safe_service_stop",
+          "SetupOrderingTests.test_cleanup_stop_failure_prevents_deletion",
+          "SetupOrderingTests.test_common_diag_local_order_in_manual_and_auto_modes",
+          "SetupOrderingTests.test_common_errors_keep_existing_summary_and_continuation_behavior",
+          "SetupOrderingTests.test_diag_and_local_failures_preserve_continue_or_abort_policy",
+          "SetupOrderingTests.test_manual_default_accepts_diag",
+          "SetupOrderingTests.test_prerequisite_failure_prevents_setup_and_restores_auto_mode",
+          "SetupOrderingTests.test_setup_selection_skips_only_unselected_stages",
+          "UiDependencyTests.test_desktop_setup_also_installs_ui_dependencies_and_reflects_both_results",
+          "UiDependencyTests.test_failure_and_missing_npm_are_reported_not_hidden",
+          "UiDependencyTests.test_ui_dev_dependencies_are_installed_by_npm_ci_in_the_ui_folder"
+        ]
+      }
+    },
+    "Hermesの試験環境": {
+      "command_hermes/checks/test_grok_oauth_rename.py": {
+        "合格": [
+          "GrokOAuthRenameTests.test_current_name_has_priority_over_old_name_in_same_file",
+          "GrokOAuthRenameTests.test_logout_before_first_read_clears_profile_and_global_copies",
+          "GrokOAuthRenameTests.test_migrates_provider_state_and_active_selection_once",
+          "GrokOAuthRenameTests.test_old_api_key_is_available_without_shared_login",
+          "GrokOAuthRenameTests.test_shared_login_has_priority_over_both_stored_names",
+          "GrokOAuthRenameTests.test_uses_old_pool_if_current_grant_is_incomplete",
+          "GrokOAuthRenameTests.test_write_failure_preserves_legacy_grant"
+        ]
+      },
+      "command_hermes/checks/test_meta_harness_mode.py": {
+        "合格": [
+          "ModeTest.test_mode_is_read_for_each_turn_and_readonly_wins"
+        ]
+      },
+      "command_hermes/checks/test_upstream_selective.py": {
+        "合格": [
+          "SelectivePortTests.test_exact_ai_diy_version_banner_and_entry",
+          "SelectivePortTests.test_failed_resume_keeps_current_id_and_transcript",
+          "SelectivePortTests.test_reset_hints_and_precedence",
+          "SelectivePortTests.test_staged_script_preserves_stdin_arguments_status_and_cleans_up",
+          "SelectivePortTests.test_windows_staging_removes_file_if_spawn_fails"
+        ]
+      },
+      "command_hermes/checks/test_yolo_deletion.py": {
+        "合格": [
+          "YoloDeletionTest.test_bang_restores_context_when_guard_fails",
+          "YoloDeletionTest.test_codex_live_policy_is_checked_for_every_request",
+          "YoloDeletionTest.test_codex_policy_failure_never_revives_static_yolo",
+          "YoloDeletionTest.test_default_cli_is_not_yolo",
+          "YoloDeletionTest.test_explicit_startup_yolo_reaches_guard_before_first_import",
+          "YoloDeletionTest.test_normal_bang_deletion_requires_confirmation",
+          "YoloDeletionTest.test_normal_bang_deletion_runs_only_after_confirmation",
+          "YoloDeletionTest.test_normal_terminal_delete_and_windows_delete_follow_yolo",
+          "YoloDeletionTest.test_other_sessions_yolo_does_not_allow_bang_deletion",
+          "YoloDeletionTest.test_reused_codex_session_tracks_yolo_on_and_off",
+          "YoloDeletionTest.test_session_yolo_bang_deletion_is_allowed_without_prompt",
+          "YoloDeletionTest.test_yolo_keeps_hardline_and_explicit_deny",
+          "YoloDeletionTest.test_yolo_keeps_protected_files_and_write_roots",
+          "YoloDeletionTest.test_yolo_off_restores_bang_confirmation"
+        ]
+      }
+    },
+    "環境の書き戻しに対する回帰試験": {
+      "scripts/checks/test_environment_isolation.py": {
+        "合格": [
+          "EnvironmentIsolationTests.test_checks_do_not_restore_whole_process_environment",
+          "EnvironmentIsolationTests.test_launcher_checks_preserve_empty_value_for_next_child"
+        ]
+      }
+    }
+  }
+}

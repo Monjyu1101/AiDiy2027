@@ -1695,6 +1695,17 @@ pub(crate) enum AppEvent {
         model: ModelPreset,
     },
 
+    // AiDiy: keep the selection pending until the user confirms a speed.
+    OpenAidiyOAuthSpeed {
+        model: String,
+        effort: Option<ReasoningEffort>,
+    },
+    ApplyAidiyOAuthSpeed {
+        model: String,
+        effort: Option<ReasoningEffort>,
+        fast: bool,
+    },
+
     /// Open the explicit Max/Ultra reasoning selection popup for a model.
     OpenAdvancedReasoningPopup {
         model: ModelPreset,

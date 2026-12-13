@@ -5,6 +5,28 @@ use codex_features::Features;
 use codex_protocol::config_types::SERVICE_TIER_DEFAULT_REQUEST_VALUE;
 use codex_protocol::config_types::ServiceTier;
 use codex_protocol::openai_models::ModelPreset;
+use codex_protocol::openai_models::ModelServiceTier;
+
+// AiDiy: Diag の区分付き ID を、同じモデルのサーバー側の Fast 能力と照合する。
+// 独自の候補や別の区分には、同名でも優先処理を補完しない。
+pub(crate) fn aidiy_oauth_fast_tier<'a>(
+    model: &str,
+    models: &'a [ModelPreset],
+) -> Option<&'a ModelServiceTier> {
+    let ("openai_oauth", slug) = codex_model_provider_info::split_aidiy_model(model)? else {
+        return None;
+    };
+    if slug.contains('/') {
+        return None;
+    }
+    models
+        .iter()
+        .find(|preset| preset.model == model && !preset.service_tiers.is_empty())
+        .or_else(|| models.iter().find(|preset| preset.model == slug))?
+        .service_tiers
+        .iter()
+        .find(|tier| tier.id == ServiceTier::Fast.request_value())
+}
 
 pub(crate) fn constrain_server_service_tiers(
     models: &mut [ModelPreset],
@@ -69,6 +91,19 @@ pub(crate) fn effective_service_tier(
     models: &[ModelPreset],
 ) -> Option<String> {
     let configured = configured_service_tier(tier, fast_default_opt_out);
+    // AiDiy: 区分を切り替えた際も、前の Fast を未対応の送信先に残さない。
+    if configured
+        .as_deref()
+        .and_then(ServiceTier::from_request_value)
+        == Some(ServiceTier::Fast)
+        && (codex_model_provider_info::split_aidiy_model(model).is_some()
+            || codex_model_provider_info::split_aidiy_cli_model(model).is_some())
+    {
+        let tier = aidiy_oauth_fast_tier(model, models)
+            .filter(|tier| features.service_tier_enabled(&tier.id))
+            .map_or(SERVICE_TIER_DEFAULT_REQUEST_VALUE, |tier| tier.id.as_str());
+        return Some(tier.to_owned());
+    }
     if configured.as_deref() == Some(ServiceTier::Flex.request_value()) {
         return configured;
     }

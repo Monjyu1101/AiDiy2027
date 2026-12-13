@@ -8,6 +8,7 @@ import importlib.util
 import base64
 import io
 import json
+import os
 import re
 from contextlib import redirect_stdout, ExitStack
 from pathlib import Path
@@ -40,7 +41,7 @@ class UiDependencyTests(unittest.TestCase):
         for electron,ui,expected in ((True,True,True),(True,False,False),(False,True,False)):
             helper=SimpleNamespace(setup_dependencies=lambda *a,**k:electron)
             with ExitStack() as stack:
-                stack.enter_context(patch.dict('os.environ',{'CODESPACES':''}))
+                stack.enter_context(patch.object(os, 'environ', {'CODESPACES':''}))
                 stack.enter_context(patch.object(setup.sys,'platform','win32'))
                 stack.enter_context(patch.object(setup.shutil,'which',return_value='tool'))
                 stack.enter_context(patch.object(setup.importlib.util,'module_from_spec',return_value=helper))
@@ -269,7 +270,7 @@ class SetupOrderingTests(unittest.TestCase):
             events.append('prerequisites')
             self.assertFalse(module.AUTO_MODE)
             raise RuntimeError('prerequisite failure')
-        with tempfile.TemporaryDirectory() as directory,patch.object(Path,'home',return_value=Path(directory)),patch.dict('os.environ',{'PATH':''}),patch.object(module,'AUTO_MODE',True),patch.object(module,'collect_setup_choices',return_value=choices),patch.object(module,'stop_setup_apps',side_effect=lambda:events.append('stop')),patch.object(module,'_load_folder_module') as loader,patch.object(module,'setup_common_global_tools') as common,patch.object(module,'ensure_prerequisites',side_effect=prerequisites),patch('builtins.print'):
+        with tempfile.TemporaryDirectory() as directory,patch.object(Path,'home',return_value=Path(directory)),patch.object(os, 'environ', {'PATH':''}),patch.object(module,'AUTO_MODE',True),patch.object(module,'collect_setup_choices',return_value=choices),patch.object(module,'stop_setup_apps',side_effect=lambda:events.append('stop')),patch.object(module,'_load_folder_module') as loader,patch.object(module,'setup_common_global_tools') as common,patch.object(module,'ensure_prerequisites',side_effect=prerequisites),patch('builtins.print'):
             with self.assertRaisesRegex(RuntimeError,'prerequisite failure'):
                 module.main()
             launcher=Path(directory)/'.local/bin'/('aidiy_diag.cmd' if setup.sys.platform=='win32' else 'aidiy_diag')
@@ -460,19 +461,19 @@ class ElectronSetupTests(unittest.TestCase):
         self.enterContext(patch.object(setup, 'ensure_launcher_path', return_value=True))
 
     def test_browser_environment_skips_electron_installs(self):
-        with patch.object(setup,'setup_ui_dependencies',return_value=True),patch.dict('os.environ',{'CODESPACES':'true'}),patch.dict('sys.modules',{'_runtime_requirements':SimpleNamespace(check_node_runtime=lambda *args,**kwargs:(True,'Node fixture'))}),patch.object(setup.shutil,'which') as which,patch('builtins.print'):
+        with patch.object(setup,'setup_ui_dependencies',return_value=True),patch.object(os, 'environ', {'CODESPACES':'true'}),patch.dict('sys.modules',{'_runtime_requirements':SimpleNamespace(check_node_runtime=lambda *args,**kwargs:(True,'Node fixture'))}),patch.object(setup.shutil,'which') as which,patch('builtins.print'):
             self.assertTrue(setup.setup_desktop());which.assert_not_called()
     def test_desktop_uses_shared_helper(self):
         from types import SimpleNamespace
         calls=[]
         helper=SimpleNamespace(setup_dependencies=lambda *args, **kwargs: calls.append(args) or True)
         spec=SimpleNamespace(loader=SimpleNamespace(exec_module=lambda module:None))
-        with patch.object(setup,'setup_ui_dependencies',return_value=True),patch.dict('os.environ',{'CODESPACES':'false','DISPLAY':':fixture'}),patch.object(setup.shutil,'which',return_value='/mock/npm'),patch.dict('sys.modules',{'_runtime_requirements':SimpleNamespace(check_project_node_runtime=lambda *args,**kwargs:(True,'Node fixture'))}),patch.object(setup.importlib.util,'spec_from_file_location',return_value=spec) as load,patch.object(setup.importlib.util,'module_from_spec',return_value=helper),patch('builtins.print'):
+        with patch.object(setup,'setup_ui_dependencies',return_value=True),patch.object(os, 'environ', {'CODESPACES':'false','DISPLAY':':fixture'}),patch.object(setup.shutil,'which',return_value='/mock/npm'),patch.dict('sys.modules',{'_runtime_requirements':SimpleNamespace(check_project_node_runtime=lambda *args,**kwargs:(True,'Node fixture'))}),patch.object(setup.importlib.util,'spec_from_file_location',return_value=spec) as load,patch.object(setup.importlib.util,'module_from_spec',return_value=helper),patch('builtins.print'):
             self.assertTrue(setup.setup_desktop())
         self.assertEqual(load.call_args.args[1],ROOT.parent/'scripts'/'_setup_electron.py')
         self.assertEqual(calls[0][0],ROOT)
     def test_missing_node_keeps_launcher_but_desktop_setup_fails(self):
-        with tempfile.TemporaryDirectory() as directory,patch.object(Path,'home',return_value=Path(directory)),patch.dict('os.environ',{'CODESPACES':'false','DISPLAY':':fixture'}),patch.object(setup.shutil,'which',return_value=None),patch.object(setup._path_helper,'launcher_directory',return_value=Path(directory)/'.local/bin'),patch('builtins.print'):
+        with tempfile.TemporaryDirectory() as directory,patch.object(Path,'home',return_value=Path(directory)),patch.object(os, 'environ', {'CODESPACES':'false','DISPLAY':':fixture'}),patch.object(setup.shutil,'which',return_value=None),patch.object(setup._path_helper,'launcher_directory',return_value=Path(directory)/'.local/bin'),patch('builtins.print'):
             self.assertFalse(setup.setup())
             self.assertTrue((Path(directory)/'.local/bin'/('aidiy_diag.cmd' if setup.sys.platform=='win32' else 'aidiy_diag')).exists())
     def test_shared_dist_reused_both_directions_without_download(self):

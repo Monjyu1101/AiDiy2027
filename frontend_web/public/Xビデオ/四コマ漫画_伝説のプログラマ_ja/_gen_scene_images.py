@@ -18,7 +18,7 @@ if sys.platform == 'win32':
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 OUTPUT_DIR = os.path.join(_THIS_DIR, 'images')
-TEMPLATE_IMAGE_DIR = 'C:\\Users\\admin\\Desktop\\AiDiy2027_dev\\frontend_web\\public\\Xビデオ\\小説解説_AiDiy誕生_ja\\images'
+TEMPLATE_IMAGE_DIR = ""
 IMAGE_GEN_API_URL = 'http://127.0.0.1:8095/aidiy_image_generation/generate'
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 

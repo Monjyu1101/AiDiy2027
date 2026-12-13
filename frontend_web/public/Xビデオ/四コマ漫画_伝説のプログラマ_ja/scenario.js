@@ -19,7 +19,9 @@ window.SCENARIO = {
     "audio_dir": "audio",
     "image_dir": "images",
     "avatar": "../_vrm/VRM_female.vrm",
-    "tts_provider": "edge:female"
+    "tts_provider": "edge:female",
+    "audio_mode": "tts",
+    "shared_scene_assets": true
   },
   "scenes": [
     {

@@ -108,12 +108,14 @@ class LocalGitSetupTests(unittest.TestCase):
     def test_caller_git_environment_cannot_redirect_initialization(self):
         elsewhere = self.root.parent / "elsewhere"
         elsewhere.mkdir()
-        with patch.dict(os.environ, {"GIT_DIR": str(elsewhere),
-                                      "GIT_WORK_TREE": str(elsewhere),
-                                      "GIT_INDEX_FILE": str(elsewhere / "index"),
-                                      "GIT_CONFIG_COUNT": "1",
-                                      "GIT_CONFIG_KEY_0": "core.bare",
-                                      "GIT_CONFIG_VALUE_0": "true"}):
+        with patch.object(os, "environ", {
+            "GIT_DIR": str(elsewhere),
+            "GIT_WORK_TREE": str(elsewhere),
+            "GIT_INDEX_FILE": str(elsewhere / "index"),
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "core.bare",
+            "GIT_CONFIG_VALUE_0": "true",
+        }):
             self.assertEqual(ensure_local_git(self.root)[0], "existing")
         self.assertEqual(list(elsewhere.iterdir()), [])
         self.assertFalse((self.root / ".git_local").exists())

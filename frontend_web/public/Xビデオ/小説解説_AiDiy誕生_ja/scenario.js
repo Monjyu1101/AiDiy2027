@@ -5,27 +5,28 @@ window.SCENARIO = {
   "source": {
     "type": "local_manuscript",
     "name": "小説解説_AiDiy誕生.md",
-    "url": "../小説解説_AiDiy誕生.md",
-    "summary": "一人の開発者とAIが、未来の開発スタイルを追究してAiDiyを育てたこの一年あまりの記録を土台に語る。"
+    "url": "小説解説_AiDiy誕生.md",
+    "summary": "2025年夏から2026年12月11日まで。一枚のHTMLに始まり、仕事場の伝票とその原本に帰ってくる開発の記録。"
   },
   "target": {
     "language": "ja-JP",
     "format": "html_css_scene_player_with_media",
     "tone": "静かな壮大さと温かな余韻を持つ、一人の語り手による開発史の物語",
-    "goal": "翻訳を消すという一行の思想が、声、顔、道具、記憶、群れ、未来の朝へ貫かれていくこの一年あまりを物語として届ける。"
+    "goal": "自分の言葉でシステムを育てるという願いを、声、顔、記憶、仲間、そして一枚の伝票を通して描く。"
   },
   "assets_policy": {
     "visual_style": "left_avatar_38_right_content_62",
     "audio_dir": "audio",
     "image_dir": "images",
     "avatar": "../_vrm/VRM_female.vrm",
-    "tts_provider": "edge:female"
+    "tts_provider": "edge:female",
+    "audio_mode": "tts"
   },
   "language": "ja",
   "visual_direction": {
     "aspect_ratio": "16:9",
     "use_case": "illustration-story",
-    "style": "オリジナルの現代日本を舞台にしたシネマチックな物語挠絵。静かな壮大さと温かな余韻を、青と藍色を基調に描く。企業ロゴ・製品画面を入れず、読める文字を入れない。",
+    "style": "オリジナルの現代日本を舞台にしたシネマチックな物語挿絵。静かな壮大さと温かな余韻を、青と藍色を基調に描く。企業ロゴ・製品画面を入れず、読める文字を入れない。",
     "continuity_guide": "Keep the single original Japanese male developer consistent across scenes: early forties, short black hair, navy cardigan over a white shirt. Prefer symbolic objects and compositions such as a small blue light, luminous gears, books, tools, gates and paths, and sealed letter-shaped lights for an unseen AI collaborator. Keep the palette quiet blue and indigo, epic yet intimate. Keep the left 38 percent quiet for the narrator overlay. No company logos, product screenshots, readable text, watermarks, real people, gore, or direct violence."
   },
   "scenes": [
@@ -35,9 +36,9 @@ window.SCENARIO = {
       "expression": "neutral",
       "accent": "#79b9c8",
       "accent_soft": "rgba(121, 185, 200, 0.20)",
-      "kicker": "PROLOGUE / THIRTEEN MONTHS",
-      "headline": "話しかけるだけで、システムが育つ世界へ",
-      "lead": "業務を知る本人が、自分の言葉で自分のシステムを育てる。その未来を目指した、一人の開発者とAIの、この一年あまり。",
+      "kicker": "AUG 2025  /  DEC 2026",
+      "headline": "一枚のHTMLから、一枚の伝票へ。",
+      "lead": "現場の人が、自分の言葉でシステムを育てる。一人の開発者とAIが追いかけた未来。",
       "subtitle": "物語を貫く問いは、いつも同じ。なんのために、それを作ったのか。",
       "image": "images/scene_000.png",
       "chips": [],
@@ -46,14 +47,14 @@ window.SCENARIO = {
       "facts": [],
       "evidence": [],
       "image_prompt": "Cinematic original editorial illustration of a modern Japanese office before dawn, one original Japanese male developer in his early forties with short black hair, navy cardigan and white shirt facing a small blue light that grows into a vast pathway of interconnected gears, books and luminous tools, quiet blue and indigo palette, epic yet intimate, no company logos, no product screenshots, no readable text, 16:9",
-      "short_narration": "全ては、未来の開発スタイルの追究から始まりました。業務をする本人が、自分の言葉で話しかけるだけで、自分のシステムを育てていく。これは、その世界を目指した一人の開発者とAI、この一年あまりの記録です。",
-      "long_narration": "全ては、未来の開発スタイルの追究から始まりました。目指した姿は、驚くほど簡単なものです。業務をしている本人が、自分の言葉で話しかける。それだけで、自分のシステムが少しずつ育っていく世界。しかし、その簡単な風景に届くには、いくつもの当たり前を疑わなければなりませんでした。なぜコードは英語でなければならないのか。なぜシステムを直す人と使う人は別なのか。なぜAIの仕事を、最後は人間が全部確かめるのか。答えを探し、一人の開発者とAIは、作っては壊し、壊しては記録しました。これはこの一年あまりの出来事を並べるだけの話ではありません。ひとつの思想が、声を持ち、顔を持ち、道具と記憶を得て、やがて群れになるまでの物語です。最初の扉は、たった一枚のHTMLでした。",
+      "short_narration": "冬の朝、一本の電話が鳴ります。『先日の伝票、最初の控えもありますか』。この問いに答えるために、少し時計を戻しましょう。AiDiyの始まりは、夏の机の、一枚のHTMLでした。",
+      "long_narration": "冬の朝の仕事場を、思い浮かべてください。電話が鳴ります。『先日の売上伝票、最初の控えもありますか』。ごく普通の問い合わせです。担当者は電話を耳に当てたまま、片手で取引先の名前を打ち込みます。いま、その指先に戻ってくる一枚の紙。そこへたどり着くまでに、一人の開発者とAIは、ずいぶん遠くまで旅をしました。全ては、未来の開発スタイルの追究から始まりました。目指した姿は、驚くほど簡単なものです。業務をしている本人が、自分の言葉で話しかける。それだけで、自分のシステムが少しずつ育っていく世界。しかし、その簡単な風景に届くには、いくつもの当たり前を疑わなければなりませんでした。なぜコードは英語でなければならないのか。なぜシステムを直す人と使う人は別なのか。なぜAIの仕事を、最後は人間が全部確かめるのか。答えを探し、一人の開発者とAIは、作っては壊し、壊しては記録しました。さあ、時計を巻き戻しましょう。2025年、夏。最初の扉は、たった一枚のHTMLでした。",
       "short_audio": "audio/short_scene_000.mp3",
       "long_audio": "audio/long_scene_000.mp3",
-      "short_start_sec": 0.0,
-      "short_duration_sec": 16.632,
-      "long_start_sec": 0.0,
-      "long_duration_sec": 55.608
+      "short_start_sec": 0,
+      "short_duration_sec": 15.488583,
+      "long_start_sec": 0,
+      "long_duration_sec": 82.228667
     },
     {
       "id": "scene_001",
@@ -76,10 +77,10 @@ window.SCENARIO = {
       "long_narration": "2025年の夏。まだ名前すらなかった頃、始まりは驚くほど素朴でした。Pythonでウェブの裏側を作るFastAPIという小さな骨組み。一枚のHTML。そして便利な仕組みを重ねない、生のJavaScript。ビルドの道具も、画面用の大きな枠組みもありません。少しウェブ開発を知る人なら、眉をひそめたかもしれません。それでも、そこで動いていた機能は、いまとほとんど同じでした。日本語でテーブルを作り、日本語でAPIを呼び、日本語の項目が返ってくる。チャットがあり、音声があり、コード支援がある。やりたいことは、最初から全部そこにあったのです。足りなかったのは器だけ。では、この素朴な一枚は、いったい何を先取りしていたのでしょう。",
       "short_audio": "audio/short_scene_001.mp3",
       "long_audio": "audio/long_scene_001.mp3",
-      "short_start_sec": 16.632,
-      "short_duration_sec": 16.272,
-      "long_start_sec": 55.608,
-      "long_duration_sec": 51.0
+      "short_start_sec": 15.488583,
+      "short_duration_sec": 17.410958,
+      "long_start_sec": 82.228667,
+      "long_duration_sec": 55.701833
     },
     {
       "id": "scene_002",
@@ -102,10 +103,10 @@ window.SCENARIO = {
       "long_narration": "驚くべきは、機能だけではありませんでした。いまの構造の源流が、この素朴な一枚の中に、すでに引かれていたのです。サーバーは一本ではなく、複数に分かれていました。そしてここが肝心なのですが、業務システムの共通部分と、個別のアプリ部分が、すでに切り離されていました。どこの会社でも要る、利用者、権限、採番のような土台。その会社にしか要らない、配車や生産や在庫のような業務。この二つを、混ぜない。なんのために。テンプレートとして配るものと、現場が自分の言葉で育てていくものは、別だからです。土台に手を入れずに業務を足せるなら、配った先で何を作られても、土台は壊れません。逆に土台を直せば、その恩恵は全部の業務へ一度に届きます。ユーザーによるシステム開発を本気で考えるなら、この線引きは、あとから引けるものではありません。一枚のHTMLと素のJavaScript。道具立ては驚くほど貧しかったけれど、引くべき線は、もう引かれていたのです。では、その一枚が背負っていた思想とは、何だったのでしょう。",
       "short_audio": "audio/short_scene_002.mp3",
       "long_audio": "audio/long_scene_002.mp3",
-      "short_start_sec": 32.904,
-      "short_duration_sec": 12.432,
-      "long_start_sec": 106.608,
-      "long_duration_sec": 70.248
+      "short_start_sec": 32.899541,
+      "short_duration_sec": 12.867333,
+      "long_start_sec": 137.9305,
+      "long_duration_sec": 80.085917
     },
     {
       "id": "scene_003",
@@ -128,10 +129,10 @@ window.SCENARIO = {
       "long_narration": "この物語を貫く一行があります。日本語でAIと会話するなら、コードの変数名も日本語であるべきだ。たとえば現場の人が『配車区分を追加したい』と頼み、それが英語の名前へ置き換えられた瞬間、静かに何かが失われます。配送なのか割り当てなのか。区分なのか種類なのか。選んだ英語が正しいか、頼んだ本人には確かめようがありません。翌日にはAIが別の英語を選ぶかもしれず、そのたび対応表にずれが生まれます。ならば、翻訳という工程ごと消してしまえばいい。M配車区分という名でテーブルを立て、配車区分IDという項目を置く。言った言葉が、そのままコードの中に見つかる。AIも聞いた言葉のまま検索できる。これは読みやすさではなく、人とAIが同じ語彙を共有するための設計でした。では、なぜその言葉は、日本語でなければならなかったのでしょう。",
       "short_audio": "audio/short_scene_003.mp3",
       "long_audio": "audio/long_scene_003.mp3",
-      "short_start_sec": 45.336,
-      "short_duration_sec": 14.256,
-      "long_start_sec": 176.856,
-      "long_duration_sec": 57.696
+      "short_start_sec": 45.766874,
+      "short_duration_sec": 14.260833,
+      "long_start_sec": 218.016417,
+      "long_duration_sec": 63.493208
     },
     {
       "id": "scene_004",
@@ -151,13 +152,13 @@ window.SCENARIO = {
       "image": "images/scene_004.png",
       "image_prompt": "Original allegorical illustration for a Japanese story about visual legibility of mixed writing systems. Two floating translucent indigo panels compared side by side: the left panel shows an abstract uniform texture of identical repeating small marks, flat and undifferentiated, hard to parse; the right panel shows the same area but built from clearly distinct families of abstract glyph-like shapes in contrasting weights and colors, where structural scaffolding shapes glow cool blue and meaning-carrying shapes glow warm gold, so the structure visibly separates at a glance. A soft beam of light passes from a human eye on one side and an abstract AI light-form on the other, both focused on the right panel. The recurring Japanese male developer stands quietly between them. Deep blue and indigo palette, warm golden accents, calm cinematic depth. Important: use only abstract non-linguistic glyph-like shapes. No readable text, no real letters, no real kanji, no numbers, no logos anywhere in the image.",
       "short_narration": "日本語は、ひらがな、カタカナ、漢字、そして英字を、一つの行の中で衝突させずに混ぜられます。だからコードの骨組みと業務の言葉が、字の形だけで見分けられるのです。",
-      "long_narration": "答えは、日本語という言語そのものの性質にありました。日本語は、ひらがな、カタカナ、漢字、そして英字という四つの文字を、一つの文の中で混ぜられます。境目で衝突せず、自然に同居できる。世界の言語を見渡しても、かなり珍しい性質です。これがコードの上で、思わぬ効き方をしました。たとえば、Mハイフン配車区分というテーブルを作る一行を思い浮かべてください。クラス、ベース、カラムといったプログラミング言語の骨組みは英字で書かれ、配車区分という業務の言葉は漢字で書かれます。字の形そのものが違うから、目が勝手に選り分けるのです。どこまでが仕組みで、どこからが業務なのか。読む前に、見た瞬間に分かる。英語だけで書かれたコードでは、こうはなりません。骨組みも業務の言葉も、全部同じ字種で、同じ色に溶けています。だから人は、単語の意味を一つずつ読んで、分類し直さなければなりません。日本語を混ぜると、その手間が消えます。目で見ただけで、構造が浮かび上がるのです。そして、ここから先が賭けでした。人間にとって見やすいなら、AIにとっても見やすいはずだ。当時、確証はありません。けれど筋は通っています。AIは、人間が書いた膨大な文章を読んで育っている。人間が読みやすいように整えた形は、AIにとっても、意味の切れ目が分かりやすい形であるはずだ、と。日本語ファーストは、愛国的な選択ではありません。字種が混ざるという日本語の利点を、そのまま設計に使った選択でした。",
+      "long_narration": "答えは、日本語という言語そのものの性質にありました。日本語は、ひらがな、カタカナ、漢字、そして英字という四つの文字を、一つの文の中で混ぜられます。境目で衝突せず、自然に同居できる。世界の言語を見渡しても、かなり珍しい性質です。これがコードの上で、思わぬ効き方をしました。たとえば、M配車区分というテーブルを作る一行を思い浮かべてください。クラス、ベース、カラムといったプログラミング言語の骨組みは英字で書かれ、配車区分という業務の言葉は漢字で書かれます。字の形そのものが違うから、目が勝手に選り分けるのです。どこまでが仕組みで、どこからが業務なのか。読む前に、見た瞬間に分かる。英語だけで書かれたコードでは、こうはなりません。骨組みも業務の言葉も、全部同じ字種で、同じ色に溶けています。だから人は、単語の意味を一つずつ読んで、分類し直さなければなりません。日本語を混ぜると、その手間が消えます。目で見ただけで、構造が浮かび上がるのです。そして、ここから先が賭けでした。人間にとって見やすいなら、AIにとっても見やすいはずだ。当時、確証はありません。けれど筋は通っています。AIは、人間が書いた膨大な文章を読んで育っている。人間が読みやすいように整えた形は、AIにとっても、意味の切れ目が分かりやすい形であるはずだ、と。日本語ファーストは、愛国的な選択ではありません。字種が混ざるという日本語の利点を、そのまま設計に使った選択でした。",
       "short_audio": "audio/short_scene_004.mp3",
       "long_audio": "audio/long_scene_004.mp3",
-      "short_start_sec": 59.592,
-      "short_duration_sec": 12.888,
-      "long_start_sec": 234.552,
-      "long_duration_sec": 100.104
+      "short_start_sec": 60.027707,
+      "short_duration_sec": 13.606917,
+      "long_start_sec": 281.509625,
+      "long_duration_sec": 111.865375
     },
     {
       "id": "scene_005",
@@ -180,10 +181,10 @@ window.SCENARIO = {
       "long_narration": "半年の沈黙を破ったのは、2026年1月の最後の日でした。最初のコミット、つまり変更を確定する日記の一行が刻まれます。そして、その二分後。299個のファイルが一度に世界へ現れました。半年ぶんの設計が、堰を切って流れ出したのです。利用者、採番、権限。準備と起動と停止の仕組み。そして見逃せないものが二つありました。AGENTS.mdとCLAUDE.md。プロジェクトの決まりや地図を、人間ではなくAIに読ませるための手紙です。コードと同時に、AIが迷わず働くための言葉が置かれていた。つまり作者は、最初の二分の時点から、これを人間だけで書くつもりがまったくなかったのです。けれど、創世の勢いの裏には、便利さをあえて捨てる奇妙な決断もありました。次に見るのは、その不便を選んだ理由です。",
       "short_audio": "audio/short_scene_005.mp3",
       "long_audio": "audio/long_scene_005.mp3",
-      "short_start_sec": 72.48,
-      "short_duration_sec": 15.408,
-      "long_start_sec": 334.656,
-      "long_duration_sec": 57.96
+      "short_start_sec": 73.634624,
+      "short_duration_sec": 15.812,
+      "long_start_sec": 393.375,
+      "long_duration_sec": 63.698917
     },
     {
       "id": "scene_006",
@@ -206,10 +207,10 @@ window.SCENARIO = {
       "long_narration": "創世の中には、二つの反抗がありました。ひとつは、データベースに番号を自動で振らせないこと。このシステムはC採番.pyという専用の仕組みでIDを管理します。なぜ、わざわざ面倒な道を選ぶのか。業務の番号は、業務の都合で決まるからです。年度と連番を組み合わせたい。棚卸のたびに数え直したい。現場には、データベースの常識では決められない理由があります。もうひとつは、設計変更を安全に積み上げるAlembicを使わないこと。安全な代わりに、過去の決定へ縛られる道を捨てました。この先、何百ものファイルを作っては壊す実験が待っています。だから、壊せる自由を安全より優先した。フレームワークへ業務を合わせるのではなく、器のほうを業務と実験へ合わせる。その選択が、翌月から始まる終わりのない改修を支えました。",
       "short_audio": "audio/short_scene_006.mp3",
       "long_audio": "audio/long_scene_006.mp3",
-      "short_start_sec": 87.888,
-      "short_duration_sec": 15.12,
-      "long_start_sec": 392.616,
-      "long_duration_sec": 58.176
+      "short_start_sec": 89.446624,
+      "short_duration_sec": 14.660458,
+      "long_start_sec": 457.073917,
+      "long_duration_sec": 62.075583
     },
     {
       "id": "scene_007",
@@ -232,10 +233,10 @@ window.SCENARIO = {
       "long_narration": "2026年2月の記録は、退屈なほど同じ言葉で埋まっています。AIコアを修正。AIコアを修正。記録された十三日のうち十二日が、同じ心臓への修正で始まりました。そこはチャット、音声、画像、ファイル、六枚のコード支援画面を、一本の通信路で束ねる場所です。さらに驚くのは、プロジェクト二日目の姿でした。すでに二種類の音声AIへ口がつき、live_toolsという部品が置かれていたのです。声をかければ返事をするだけなら、音声チャットで終わります。目指したのは、話している最中にAIがファイルを読み、データを調べ、道具を使うこと。声が、そのまま作業になることでした。聞く耳と話す口をつなぐ地味な配管を、毎日同じ場所で直し続ける。なぜ始まりから、そこまで声にこだわったのでしょう。答えは、使う人の手元にあります。けれど、この月に起きていたのは、それだけではありませんでした。",
       "short_audio": "audio/short_scene_007.mp3",
       "long_audio": "audio/long_scene_007.mp3",
-      "short_start_sec": 103.008,
-      "short_duration_sec": 16.632,
-      "long_start_sec": 450.792,
-      "long_duration_sec": 62.328
+      "short_start_sec": 104.107082,
+      "short_duration_sec": 17.433292,
+      "long_start_sec": 519.1495,
+      "long_duration_sec": 70.553333
     },
     {
       "id": "scene_008",
@@ -258,10 +259,10 @@ window.SCENARIO = {
       "long_narration": "この2月、画面はもう一度、ほとんど作り直されています。素のJavaScriptで書かれていた画面が、ブラウザの外でJavaScriptを動かす土台、Node.jsと、画面の組み立てを助ける枠組み、Vue.jsの上へ、まるごと移されました。思想は、一文字も変えていません。日本語のまま通す。共通部分と業務部分を分ける。声を前提に置く。変えたのは、器だけです。なんのために、動いているものを作り直したのか。理由は、拍子抜けするほど実務的でした。同じことを、もっと短いソースで書けるようにするためです。素のJavaScriptで百行かかっていた画面が、枠組みに乗せれば三十行で済む。行数が減ると、二つのことが同時に起きます。一つ、速くなる。書く量が減るのだから当然です。二つ、壊れにくくなる。不具合は書いた行数に比例して増えるので、書かなかった七十行には、バグが一つも入りません。そしてこれは、あとから効いてくる選択でした。この先、画面を書くのはAIになります。AIが書く量も、同じだけ減るのです。同じ考えのまま、二度作る。それができたのは、捨てられる設計にしてあったからでした。そして器を整えたうえで、作者はもう一つのことに、こだわり続けていました。声です。",
       "short_audio": "audio/short_scene_008.mp3",
       "long_audio": "audio/long_scene_008.mp3",
-      "short_start_sec": 119.64,
-      "short_duration_sec": 13.464,
-      "long_start_sec": 513.12,
-      "long_duration_sec": 86.976
+      "short_start_sec": 121.540374,
+      "short_duration_sec": 13.355875,
+      "long_start_sec": 589.702833,
+      "long_duration_sec": 94.450792
     },
     {
       "id": "scene_009",
@@ -284,10 +285,10 @@ window.SCENARIO = {
       "long_narration": "キーボードもコードエディタも、訓練された人の道具です。長いあいだ、業務を知らない人がシステムを作り、業務を知る人は完成品へ意見を言うしかありませんでした。けれど、声は誰でも持っています。配車係が普段の言葉で話し、その言葉がそのまま届くなら、訓練も翻訳もいらない。だから声は機能の一つではなく、未来の前提として最初に置かれました。同じ2月、英語だった音声処理のファイル名まで日本語へ書き換えられます。現場の人が『音声がおかしい』と言えば、AIがその日本語のまま該当ファイルを探せるようにするためです。さらに、システムが落ちた時刻を記録する仕組みも加わりました。落ちないふりをするのではなく、落ちた理由をあとで読めるようにする。のちにAIが自分でログを読み、仕事を確かめるための最初の一段です。2月の強さは、派手さではなく、同じ場所を叩き続けたことにありました。",
       "short_audio": "audio/short_scene_009.mp3",
       "long_audio": "audio/long_scene_009.mp3",
-      "short_start_sec": 133.104,
-      "short_duration_sec": 16.176,
-      "long_start_sec": 600.096,
-      "long_duration_sec": 58.632
+      "short_start_sec": 134.896249,
+      "short_duration_sec": 16.68875,
+      "long_start_sec": 684.153625,
+      "long_duration_sec": 65.807333
     },
     {
       "id": "scene_010",
@@ -310,10 +311,10 @@ window.SCENARIO = {
       "long_narration": "2026年3月、流れが変わります。コードを美しく見せるShikiが、実際に触って編集できるMonacoへ置き換えられました。一度作ったものでも、使って足りないと分かれば捨てる。見るための道具から、触るための道具への静かな移行です。そして同じ3月、VRMという三次元キャラクターの形式を使ったアバターが現れました。2月に作った声の行き先です。声だけの会話には、致命的に足りないものがあります。相手がいま聞いているのか、考えているのか、話そうとしているのか分かりません。人間同士なら、顔や口元の小さな動きから自然に読み取る気配です。それがなければ、会話は互いに譲り合い、ぶつかり続けます。だから背景の透けた身体を用意し、返事に合わせて口を動かした。顔は飾りではありません。自然な音声対話へ進むために、避けて通れない部品だったのです。",
       "short_audio": "audio/short_scene_010.mp3",
       "long_audio": "audio/long_scene_010.mp3",
-      "short_start_sec": 149.28,
-      "short_duration_sec": 15.216,
-      "long_start_sec": 658.728,
-      "long_duration_sec": 57.888
+      "short_start_sec": 151.584999,
+      "short_duration_sec": 15.602583,
+      "long_start_sec": 749.960958,
+      "long_duration_sec": 65.328208
     },
     {
       "id": "scene_011",
@@ -336,10 +337,10 @@ window.SCENARIO = {
       "long_narration": "3月の後半、アバターはデスクトップへ常駐する身体を得ました。いつでもそばにいるAIアシスタントは魅力的です。ところが、その同じ週に、ほとんど同じ体験が普通のブラウザでも動くように作られます。なぜ同じものを二度作るのでしょう。デスクトップアプリにはインストールが要ります。会社なら申請し、承認を待ち、権限をもらうこともあります。その時点で、『現場の人が気軽に触る』という思想から遠ざかってしまう。どれほど優れた体験でも、入口で立ち止まれば届きません。だから常駐する便利な身体と同時に、URLを開くだけで同じ対話が始まる道を残したのです。技術の都合で利用者を選ばない。未来の開発スタイルが、一部の詳しい人だけのものにならないようにする。その執念は、翌月、AIが忘れてしまうという別の壁へ向かいます。",
       "short_audio": "audio/short_scene_011.mp3",
       "long_audio": "audio/long_scene_011.mp3",
-      "short_start_sec": 164.496,
-      "short_duration_sec": 15.792,
-      "long_start_sec": 716.616,
-      "long_duration_sec": 55.536
+      "short_start_sec": 167.187582,
+      "short_duration_sec": 16.005792,
+      "long_start_sec": 815.289166,
+      "long_duration_sec": 61.979375
     },
     {
       "id": "scene_012",
@@ -362,10 +363,10 @@ window.SCENARIO = {
       "long_narration": "2026年4月、追加されたのは、たった七つのファイルでした。その小さな出来事が、物語の重心を動かします。知見を収めるフォルダ。AIのための記憶の書棚が生まれたのです。それまでは、修正を頼むたびに、採番や認証や画面の決まりを最初から説明していました。AIは賢い。けれど、昨日のことを覚えていません。ならば、覚えておく場所を外に作ればいい。作業が終わるたび、次に同じことをする者が読むべきことを残す。索引から過去の成功へたどり着き、同じ失敗を繰り返さない。最初の棚には、AIの扱い方と人間の運用ルールが並びました。これは単なるメモではなく、実験の結果を捨てずに残す仕組みです。使うほど育つテンプレート。このプロジェクトの中心的な主張は、この日に生まれました。けれど、棚を作ると決めた時点で、もう一つ、静かな選択が待っていました。その知識を、どう分けるのかという選択です。",
       "short_audio": "audio/short_scene_012.mp3",
       "long_audio": "audio/long_scene_012.mp3",
-      "short_start_sec": 180.288,
-      "short_duration_sec": 16.44,
-      "long_start_sec": 772.152,
-      "long_duration_sec": 64.944
+      "short_start_sec": 183.193374,
+      "short_duration_sec": 16.687583,
+      "long_start_sec": 877.268541,
+      "long_duration_sec": 72.01475
     },
     {
       "id": "scene_013",
@@ -388,10 +389,10 @@ window.SCENARIO = {
       "long_narration": "棚を作ると決めたとき、もう一つの選択がありました。見過ごされやすいけれど、重い選択です。いま世に出ているAIエージェントの多くは、二つの入れ物を用意します。やり方の手順を置くスキルと、覚えておく事実を置くメモリー。手順と記憶。一見、きれいな分類です。けれどこのプロジェクトは、その二択を採りませんでした。ナレッジの棚は、ひとつしかありません。手順も、判断基準も、注意点も、確かめ方も、同じ場所に並びます。分ける軸は、情報の種類ではなく、触る場所です。ファイル名の左に関係する場所を並べ、右にトピックを日本語で書く。それだけの規則で、いま七十を超える知見が一枚の棚に載っています。なんのために。書くときの問いと、読むときの問いが違うからです。書き終えたAIは迷います。これは手順か、覚え書きか。どちらとも言える。だからどちらに入れても、半分は間違いになる。けれど読むときの問いは、いつも一つきりです。いまからここを直す、何を知っておくべきか。そのとき欲しいものに、手順と記憶の区別はありません。分けた瞬間、AIは二か所を探し、片方を読み落とします。翻訳を消す。対応表を挟まない。どちらの棚かを引き直す作業もまた、一種の対応表でした。だから、このプロジェクトは棚を一枚にしたのです。そして同じ4月、AIにはもう一つ、決定的なものが渡されます。世界を確かめる、目と手でした。",
       "short_audio": "audio/short_scene_013.mp3",
       "long_audio": "audio/long_scene_013.mp3",
-      "short_start_sec": 196.728,
-      "short_duration_sec": 15.576,
-      "long_start_sec": 837.096,
-      "long_duration_sec": 98.664
+      "short_start_sec": 199.880957,
+      "short_duration_sec": 16.131042,
+      "long_start_sec": 949.283291,
+      "long_duration_sec": 108.231375
     },
     {
       "id": "scene_014",
@@ -414,10 +415,10 @@ window.SCENARIO = {
       "long_narration": "AIにコードを書かせるだけでは、足りませんでした。人間はコードを直したあと、画面を開き、データベースをのぞき、ログを読み、検査を走らせます。AIが『できました』と言っても、この確認だけは人間に残っていた。結局、人間がすべてを読むのなら、未来の開発スタイルには届きません。そこでMCPという、AIに道具を持たせる共通の作法が加わります。ブラウザを開く目。画面を撮る目。データとログを読む目。検査を動かす手。AIが自分の仕事を自分で確かめてから報告するための道具です。そして、その直後に差分バックアップが作られました。最初は全部を保存し、次から変わった分だけを積む。AIに自由に触らせるなら、まず戻れるようにしなければならない。アクセルより先にブレーキを作る。その順番に、実験を続ける者の覚悟が表れています。では、その道具は、いったい誰のために開かれていたのでしょう。",
       "short_audio": "audio/short_scene_014.mp3",
       "long_audio": "audio/long_scene_014.mp3",
-      "short_start_sec": 212.304,
-      "short_duration_sec": 15.216,
-      "long_start_sec": 935.76,
-      "long_duration_sec": 63.24
+      "short_start_sec": 216.011999,
+      "short_duration_sec": 15.248583,
+      "long_start_sec": 1057.514666,
+      "long_duration_sec": 68.846875
     },
     {
       "id": "scene_015",
@@ -440,10 +441,10 @@ window.SCENARIO = {
       "long_narration": "道具の作り方にも、はっきりした思想があります。19個の道具はばらばらに置かれず、すべてツールとしてひとまとめにされ、一つの入口から提供されました。そのうえで、扉が三つ開かれています。一つ目は、MCPの標準であるSSE。二つ目は、同じく標準のstdio。AIに道具を持たせるときの、決められた繋ぎ方の作法です。ここまでなら、行儀のよいMCPサーバーでした。三つ目が、この仕組みらしいところです。同じ道具が、ただのHTTP POSTでも呼べる。パソコンの中で動いている、どんなアプリからでも、決められた住所へ一行投げれば、同じ道具が動きます。MCPを喋れなくていい。専用の繋ぎ方を知らなくていい。なんのために。道具を、AI専用の持ち物にしないためです。規格に閉じてしまえば、その道具はMCPを喋れる者だけのものになります。けれどこの物語が目指していたのは、訓練が要るものを、一つずつ減らしていくことでした。絵を描く。声を合成する。画面を撮る。データを読む。これらはAIにとってだけ便利な機能でしょうか。違います。そのパソコンで動く、あらゆる仕組みにとって便利な機能です。この選択は、のちに効いてきます。自動でビデオを作る仕組みも、AIタスクも、AIチームも、必要な道具を直接叩いて動いているのです。道具は揃いました。では、その道具を使うエージェントそのものは、誰が作るのでしょう。",
       "short_audio": "audio/short_scene_015.mp3",
       "long_audio": "audio/long_scene_015.mp3",
-      "short_start_sec": 227.52,
-      "short_duration_sec": 13.632,
-      "long_start_sec": 999.0,
-      "long_duration_sec": 97.68
+      "short_start_sec": 231.260582,
+      "short_duration_sec": 14.621417,
+      "long_start_sec": 1126.361541,
+      "long_duration_sec": 107.3415
     },
     {
       "id": "scene_016",
@@ -466,10 +467,10 @@ window.SCENARIO = {
       "long_narration": "4月の終わり、千を超えるファイルが一度に加わりました。command_hermes。自前のAIエージェント基盤です。すでに使えるコード支援の道具はいくつもありました。それでも、なぜ自分で作るのか。他人の道具が他人の都合で変わるから、というだけではありません。エージェントの中身が黒い箱のままでは、未来の開発スタイルそのものを自分で設計できないからです。六十を超える道具。長くなった会話を途中で要約する仕組み。機能を差し替えるプラグインと、作法を教えるスキル。AIエージェントを部品のレベルまで分解し、もう一度組み直しました。何でできているのかを、作ることで確かめる最大級の実験です。こうして4月、このプロジェクトはAIに手伝わせるシステムから、AIが自分で作業できるシステムへ変わりました。そして翌月、その力を試す舞台は、意外にも一本の動画になります。",
       "short_audio": "audio/short_scene_016.mp3",
       "long_audio": "audio/long_scene_016.mp3",
-      "short_start_sec": 241.152,
-      "short_duration_sec": 13.68,
-      "long_start_sec": 1096.68,
-      "long_duration_sec": 57.984
+      "short_start_sec": 245.881999,
+      "short_duration_sec": 14.369042,
+      "long_start_sec": 1233.703041,
+      "long_duration_sec": 64.501292
     },
     {
       "id": "scene_017",
@@ -492,10 +493,10 @@ window.SCENARIO = {
       "long_narration": "2026年5月、Xビデオというフォルダが生まれます。シナリオを書き、場面ごとのページを作り、AIが絵を描き、AIが声を当て、ブラウザで自動再生する。この仕組みが、自分の道具を使って、自分の紹介動画を作り始めました。道具が、自分自身を説明する道具になったのです。けれど、これは自己紹介だけが目的ではありません。もっと残酷な実験でした。AIは二十枚のシーンを、最後まで破綻させずに構成できるか。一枚のページを作ることと、二十枚の言葉と絵と演出を一本の筋で通すことは、まったく違います。長い仕事の途中で目的を見失わず、最後まで完走できるか。それは、のちに業務システムの改修を丸ごと任せるための予行演習でした。画像を作るところから、声をつけ、届けるところまでがつながる。自分を語る試みは、自分がどこまで働けるかを測る試験でもあったのです。けれど、その問いへの答えは、簡単には返ってきませんでした。",
       "short_audio": "audio/short_scene_017.mp3",
       "long_audio": "audio/long_scene_017.mp3",
-      "short_start_sec": 254.832,
-      "short_duration_sec": 18.408,
-      "long_start_sec": 1154.664,
-      "long_duration_sec": 65.856
+      "short_start_sec": 260.251041,
+      "short_duration_sec": 18.540542,
+      "long_start_sec": 1298.204333,
+      "long_duration_sec": 73.686958
     },
     {
       "id": "scene_018",
@@ -518,10 +519,10 @@ window.SCENARIO = {
       "long_narration": "返ってきたのは、思い描いていたのとは違う形の答えでした。最初の発想は素直なものです。手順をPythonのスクリプトとして書き、AIにそれを実装させる。あとは実行すれば、最後まで出来上がるはずでした。ところが、一気には走りません。長い手順を一息で流そうとすると、必ずどこかで崩れる。途中で文脈を見失い、前提を取り違え、あるいは黙って止まる。5月の膨大なファイル数の正体は、その繰り返しでもありました。そして、答えが見つかります。AIが、ステップごとにスクリプトを呼ぶ。手順そのものはスクリプトの中にある。けれどそれを一息で走らせず、一段だけ実行し、結果を確かめ、次の一段を呼ぶ。台本を作る。確かめる。絵を描く。確かめる。声を当てる。確かめる。一段ごとに、成果物がファイルとして残ります。崩れたら、その一段だけをやり直せばいい。すると、毎回、同じように最後まで到達しました。必要だったのは、もっと賢いAIでも、もっと詳しい指示でもありません。手順を持つスクリプトと、それを一段ずつ辿るAI。分けた瞬間、実行が安定したのです。スクリプトは道筋を忘れない。AIは、一段ぶんなら見失わない。互いの弱点を、互いが埋めている。この形は、のちのAIタスクとAIチームへ、そのまま受け継がれていきます。動画を作っていたつもりで、AIに仕事を任せるための作法そのものを、見つけていました。",
       "short_audio": "audio/short_scene_018.mp3",
       "long_audio": "audio/long_scene_018.mp3",
-      "short_start_sec": 273.24,
-      "short_duration_sec": 16.272,
-      "long_start_sec": 1220.52,
-      "long_duration_sec": 101.592
+      "short_start_sec": 278.791583,
+      "short_duration_sec": 15.836458,
+      "long_start_sec": 1371.891291,
+      "long_duration_sec": 109.288375
     },
     {
       "id": "scene_019",
@@ -544,10 +545,10 @@ window.SCENARIO = {
       "long_narration": "2026年6月は、静かな時間でした。そこに小さな灯がともります。Gemmaを使い、自分のパソコンの中で動くAI推論サーバーが作られました。理由は二つあります。ひとつは、業務システムには外へ出せないデータがあること。配車先の住所、取引先の単価、従業員の情報。どれほど賢いAIでも、クラウドへ渡せないものは渡せません。これは技術ではなく、信義の問題です。もうひとつは、未来の開発スタイルがAPIキーと使った分だけ払う料金の上にしか成立しないなら、予算を持つ一部の人のものになること。自分の言葉でシステムを作れる未来を、月額を払える会社だけへ閉じてよいはずがありません。手元で完結する道が一本もなければ、DIYとは呼べない。そして小さなモデルは、クラウドとの差がどこまで縮んだかを測る定点観測所にもなります。6月の終わり、この仕組みはクラウドなしでも話せる灯を、自分の内側に宿しました。",
       "short_audio": "audio/short_scene_019.mp3",
       "long_audio": "audio/long_scene_019.mp3",
-      "short_start_sec": 289.512,
-      "short_duration_sec": 16.392,
-      "long_start_sec": 1322.112,
-      "long_duration_sec": 63.384
+      "short_start_sec": 294.628041,
+      "short_duration_sec": 16.570792,
+      "long_start_sec": 1481.179666,
+      "long_duration_sec": 72.340375
     },
     {
       "id": "scene_020",
@@ -570,10 +571,10 @@ window.SCENARIO = {
       "long_narration": "2026年7月前半、二千四百を超えるファイルの大改造と同じ日に、インベーダーの名が記録されます。続いて、モデル名をつけた三種類のピンボールが並びました。これは息抜きではなく、AIの実力を測る計測です。ゲームは、仕様が短い。『ピンボールを作れ』で伝わります。ところが中身は重い。当たり判定、状態の切り替え、入力、動きの繰り返し、得点、そして面白いかという答えのない判断まである。しかも動かせば、ボールが壁へめり込むかどうかまで一目で分かります。同じ課題を異なるAIへ投げ、出来上がった実物を横に並べる。どのAIが重い思考に向き、どのAIが速い作業に向くのか。カタログや公開された点数では、実際の仕事への向き不向きは分かりません。知る方法は、同じ課題の結果を見比べることだけでした。そして、この人間の見比べ方が、7月後半にシステムの構造へ変わります。",
       "short_audio": "audio/short_scene_020.mp3",
       "long_audio": "audio/long_scene_020.mp3",
-      "short_start_sec": 305.904,
-      "short_duration_sec": 16.56,
-      "long_start_sec": 1385.496,
-      "long_duration_sec": 62.688
+      "short_start_sec": 311.198833,
+      "short_duration_sec": 17.061667,
+      "long_start_sec": 1553.520041,
+      "long_duration_sec": 69.687917
     },
     {
       "id": "scene_021",
@@ -596,10 +597,10 @@ window.SCENARIO = {
       "long_narration": "7月後半、AIタスクが生まれます。これまでAIへ仕事を頼むには、人間が『まずこれ、次にこれ』と細かく分けなければなりませんでした。分解する人間が壁なら、AIがどれほど速くても、その速度を超えられません。そこで、分解そのものをAIへ任せます。要求を渡すと、AIがプロジェクトを読み、開始、処理、終了の明細へ分ける。しかも二段構えです。賢いモデルが中身を考え、従順なモデルが決まった形へ清書する。ゲームで見つけた得意の違いが、そのまま設計になりました。明細は一列ではありません。どの仕事が先に終わるべきかを結んだ依存の網となり、同時に進める枝と、最も時間のかかる道が描かれます。それでも、すべてを一度に任せはしません。開始はバックアップだけ。処理は一歩だけ。検証をつけ、失敗した時だけ一度やり直す。『全部任せる』ではなく、『検証つきで一歩ずつ任せる』。それが経験から生まれた作法でした。この一歩ずつという作法の出どころは、はっきりしています。5月、動画を一気に走らせようとして、何度も崩れたあの日々です。手順を持つスクリプトと、それを一段ずつ辿るAI。動画で見つけたその形が、ここでは業務システムの改修に向けられています。",
       "short_audio": "audio/short_scene_021.mp3",
       "long_audio": "audio/long_scene_021.mp3",
-      "short_start_sec": 322.464,
-      "short_duration_sec": 16.2,
-      "long_start_sec": 1448.184,
-      "long_duration_sec": 84.504
+      "short_start_sec": 328.2605,
+      "short_duration_sec": 16.818625,
+      "long_start_sec": 1623.207958,
+      "long_duration_sec": 93.795292
     },
     {
       "id": "scene_022",
@@ -622,10 +623,10 @@ window.SCENARIO = {
       "long_narration": "同じ7月下旬、AIチームが生まれました。依頼が来ると、登録された要員の中から、過去の経験値、得意分野、直近の学びを見て担当を選びます。仕事の回し方は二つ。計画して実行するPlanDoと、相談、計画、実行、評価、改善を巡るSPDCAです。そして厳しい掟がありました。ソースを書き換えてよいのは実行だけ。評価と改善は、読むことと試すことに徹します。自分の仕事を自分で採点すれば甘くなる。それは人でもAIでも同じだからです。自動作業を始めると、要員は実際のソースを読んでから、いま何をすべきか発言します。意見が集まれば、まとめ役が一つの仕事へ束ねる。AIたちが勝手に相談し始めるのです。終われば経験を記録し、次の担当選びへ使う。7月前半に人間がモデルを並べて見比べていた手つきが、後半にはシステム自身の頭脳になりました。",
       "short_audio": "audio/short_scene_022.mp3",
       "long_audio": "audio/long_scene_022.mp3",
-      "short_start_sec": 338.664,
-      "short_duration_sec": 16.368,
-      "long_start_sec": 1532.688,
-      "long_duration_sec": 61.872
+      "short_start_sec": 345.079125,
+      "short_duration_sec": 16.914,
+      "long_start_sec": 1717.00325,
+      "long_duration_sec": 69.597083
     },
     {
       "id": "scene_023",
@@ -648,18 +649,18 @@ window.SCENARIO = {
       "long_narration": "2026年8月、6月に蒔いた手元AIの種が、二千を超えるファイルの本体になります。同じ8月、静かで重い変化がありました。テストコードが書かれ始めたのです。壊して作り直す実験を続けるなら、『前は動いていたのに』を自動で見つける仕掛けが要ります。速く走るためではありません。速く走り続けるための安全網です。さらに知見の書棚が一斉に整えられ、七つの系統それぞれに、新しい業務機能を足す方法が文書になりました。配車も、生産も、在庫も、もう眺めるだけのサンプルではありません。同じ手順で会計や人事や顧客管理へ伸ばせる型になった。開発基盤がテンプレートとして成熟した瞬間です。過去のゲームや小さな実験も捨てられず、いつのAIがどこまでできたかを示す地層として残りました。壊す自由から始まった旅は、壊れたことに気づける強さを、ようやく手に入れたのです。",
       "short_audio": "audio/short_scene_023.mp3",
       "long_audio": "audio/long_scene_023.mp3",
-      "short_start_sec": 355.032,
-      "short_duration_sec": 18.384,
-      "long_start_sec": 1594.56,
-      "long_duration_sec": 59.304
+      "short_start_sec": 361.993125,
+      "short_duration_sec": 18.86125,
+      "long_start_sec": 1786.600333,
+      "long_duration_sec": 67.580958
     },
     {
       "id": "scene_024",
-      "title": "第十章　この一年の現在地",
+      "title": "第十章　九月の現在地",
       "expression": "neutral",
       "accent": "#4f93a6",
       "accent_soft": "rgba(79, 147, 166, 0.20)",
-      "kicker": "SEPTEMBER 2026 / NOW",
+      "kicker": "SEPTEMBER 2026  /  MILESTONE",
       "headline": "最初の一行へ、この一年あまりの答え",
       "lead": "五つのサーバー、十九個の道具、六枚のパネルを走る八種類のAI。それでも利用者には一つに見えます。",
       "subtitle": "DBから画面まで日本語が一本で通り、どこにも翻訳がない。",
@@ -671,16 +672,198 @@ window.SCENARIO = {
       "evidence": [],
       "image_prompt": "Epic original panoramic illustration of a unified Japanese digital city built from five luminous towers, nineteen distinct tool lights and six parallel work windows carrying eight abstract AI streams, one continuous blue language ribbon runs unbroken from database-like foundations to the user-facing surface, same developer in foreground, symbolic shapes only, no readable text or numerals, no logos, no screenshots, 16:9",
       "short_narration": "2026年9月、このシステムには五つのサーバー、十九個の道具、六枚のパネルで並走する八種類のAIがあります。そしてC利用者から利用者ID、API、画面ファイルまで日本語が一本で通る。序章の一行への、この一年あまりの答えです。",
-      "long_narration": "2026年9月、あの夏から一年あまりが過ぎました。一枚のページから始まったこのシステムには、いま五つのサーバーが同時に立っています。業務の中核、業務アプリ、AIの道具箱、手元の推論、そしてタスクとチーム。それらを利用者からは一つに見えるよう束ねています。AIの手には十九個の道具があり、ブラウザや画面やデータやログを確かめ、絵や動画や声を扱い、別のAIやパソコンまで動かします。六枚のパネルでは八種類のAIが並走する。そして何より、日本語がデータベースから画面まで一本で通っています。C利用者というテーブル。利用者IDという列。利用者一覧を呼ぶ日本語のAPI。C利用者一覧という画面ファイル。どこにも翻訳がありません。現場の人が口にした言葉と、システムに立つ名前が同じです。序章で掲げた一行へ、この一年あまりをかけて返した答えがここにあります。けれど、現在地は終点ではありません。次に見えるのは、ある朝の静かな風景です。",
+      "long_narration": "2026年9月、あの夏から一年あまりが過ぎました。一枚のページから始まったこのシステムには、いま五つのサーバーが同時に立っています。業務の中核、業務アプリ、AIの道具箱、手元の推論、そしてタスクとチーム。それらを利用者からは一つに見えるよう束ねています。AIの手には十九個の道具があり、ブラウザや画面やデータやログを確かめ、絵や動画や声を扱い、別のAIやパソコンまで動かします。六枚のパネルでは八種類のAIが並走する。そして何より、日本語がデータベースから画面まで一本で通っています。C利用者というテーブル。利用者IDという列。利用者一覧を呼ぶ日本語のAPI。C利用者一覧という画面ファイル。どこにも翻訳がありません。現場の人が口にした言葉と、システムに立つ名前が同じです。序章で掲げた一行へ、この一年あまりをかけて返した答えがここにあります。九月の終わりには、画面のアバターが頬に手を添え、そっと身を乗り出します。視線の先で、一つ、星が光りました。",
       "short_audio": "audio/short_scene_024.mp3",
       "long_audio": "audio/long_scene_024.mp3",
-      "short_start_sec": 373.416,
-      "short_duration_sec": 19.176,
-      "long_start_sec": 1653.864,
-      "long_duration_sec": 69.144
+      "short_start_sec": 380.854375,
+      "short_duration_sec": 20.057833,
+      "long_start_sec": 1854.181291,
+      "long_duration_sec": 78.957708
     },
     {
       "id": "scene_025",
+      "title": "第十一章　星の住所",
+      "expression": "neutral",
+      "accent": "#4f93a6",
+      "accent_soft": "rgba(79, 147, 166, 0.20)",
+      "kicker": "OCTOBER 2026  /  THE ATLAS",
+      "headline": "その星には、ファイル名があった。",
+      "lead": "フォルダーを銀河に、ファイルを星に。",
+      "subtitle": "秋、AIDEの宇宙で、昨日書いた一行に会う。",
+      "image": "images/scene_025.png",
+      "chips": [],
+      "metrics": [],
+      "cards": [],
+      "facts": [],
+      "evidence": [],
+      "image_prompt": "October, a galaxy of files. Seen from slightly above, a Japanese developer in his early forties, short black hair, navy cardigan over white collared shirt, small back view at far right on the edge of a brass and dark wood observatory balcony, gazes DOWN at an enormous spiral galaxy made of intricate glowing cyan diamond stars, connected by hair-thin golden filaments. Golden paper files like little folded folios are suspended among the stars. A single chosen star blooms like an unfurling open book at center right. Full deep space, vast luminous depth, one very strong spiral, no towers.",
+      "short_narration": "十月、画面に銀河が広がります。フォルダーが銀河で、一つ一つの星がファイルです。昨日、自分で書いたあの一行も、どこかで光っている。星を選んで、開いてみましょう。",
+      "long_narration": "十月。開発者の机に、宇宙が広がりました。ぐっと手前に引き寄せると、光の粒が離れ、ひとつずつに名前が浮かびます。どれも、見覚えのある名前です。開発画面、AIDEの中で、フォルダーは銀河に、ファイルは星になっていました。試しに、昨日まで自分が仕事をしていた場所を探してみます。ひときわ賑やかな一角に、売上の画面がある。そこから少し離れたところに、金額を計算するプログラムがある。いつもは、たった一つの保存ボタンに見えていたものです。その下で働いているものが、こんなに遠くに散らばっていた。星を選び、ファイルを開くと、宇宙はふっと消えて、いつもの文字が並びます。昨日、最後の一行に、自分がつけた日本語の名前。広いところへ出て、ようやく、自分のいる場所が分かりました。",
+      "short_audio": "audio/short_scene_025.mp3",
+      "long_audio": "audio/long_scene_025.mp3",
+      "short_start_sec": 400.912208,
+      "short_duration_sec": 13.769583,
+      "long_start_sec": 1933.138999,
+      "long_duration_sec": 61.247667
+    },
+    {
+      "id": "scene_026",
+      "title": "第十二章　四つの灯",
+      "expression": "neutral",
+      "accent": "#4f93a6",
+      "accent_soft": "rgba(79, 147, 166, 0.20)",
+      "kicker": "AUTUMN TO WINTER  /  FOUR LIGHTS",
+      "headline": "誰と、この続きを書こう。",
+      "lead": "Hermes　Pi　Codex　Gemini",
+      "subtitle": "作業の前にDiagで環境を確かめる。机を離れても、会話の続きは手の中にある。",
+      "image": "images/scene_026.png",
+      "chips": [],
+      "metrics": [],
+      "cards": [],
+      "facts": [],
+      "evidence": [],
+      "image_prompt": "Startup and choice of four assistants. Intimate overhead tabletop still life in an old Japanese clockmaker’s study at midnight. A single tiny glowing cobalt flame illuminates FOUR distinct exquisite small brass lanterns with different filigree cutouts, side by side on a wooden writing desk. Four lamps with blue glass bodies in an arc in the right two thirds, one taller one warm orange. Burnished brass, edges of old blank paper, leather notebook, a fountain pen, an out-of-focus rain-speckled window on a distant blue city. An evening before departure. No people. Focus on hand-crafted materials, cinematic macro shot.",
+      "short_narration": "作業の前に、まず環境を調べるディアグを開く。冬までに机には、エルメス、パイ、コーデックス、ジェミニ。四つの灯が並びました。今夜、誰と続きを書こう。",
+      "long_narration": "さて、星の数ほどあるファイルを前に、ひとつ気になることがあります。これを別の人の机に置いたら、明日の朝、ちゃんと動くだろうか。開発者のパソコンには、何か月もかけて揃えた道具がある。初めて来た人の机には、その何か月がありません。十月、環境を調べるディアグが、独立した入口になります。何が入っていて、何が足りないか。そこから必要な道具を揃え、サービスを起こせる。タスクとチームにも、それぞれの窓ができました。席を離れたあとも、ディスコードやスラックから仕事を頼めます。そして冬までに、プログラムを書く相棒を呼び出す入口が四つ、机の上に並びました。エルメス。パイ。コーデックス。ジェミニ。どれを選んでも、これから一緒に読むのは、さっきの星の中にあった、あの一行です。",
+      "short_audio": "audio/short_scene_026.mp3",
+      "long_audio": "audio/long_scene_026.mp3",
+      "short_start_sec": 414.681791,
+      "short_duration_sec": 13.289625,
+      "long_start_sec": 1994.386666,
+      "long_duration_sec": 60.383125
+    },
+    {
+      "id": "scene_027",
+      "title": "第十三章　「ここ」の距離",
+      "expression": "neutral",
+      "accent": "#4f93a6",
+      "accent_soft": "rgba(79, 147, 166, 0.20)",
+      "kicker": "NOVEMBER 2026  /  A GESTURE",
+      "headline": "「ここ」を、どう書き送るか。",
+      "lead": "ブラウザーで指した場所を、CodeやLiveの下書きへ。",
+      "subtitle": "Naviが目標から次の問いを考える。送る言葉は、指をさした本人が決める。",
+      "image": "images/scene_027.png",
+      "chips": [],
+      "metrics": [],
+      "cards": [],
+      "facts": [],
+      "evidence": [],
+      "image_prompt": "November. A single precise gesture. Over the shoulder close side view of the developer in a navy cardigan, white cuff. On the right of the frame, the large silhouette of his extended hand in profile is delicately pointing with one index finger, proper anatomy, to one small square of a translucent cobalt-blue, tall glass map hanging over an indigo city at night. The glass has a few thin luminous grid lines, small squares with one gold square outlined by his fingertip. A golden navigation trail arcs from the square towards a little north star hovering higher up against the dark evening sky. Keep the light touch the sole big emotional focus, magical and grounded, no lettering.",
+      "short_narration": "『ここの金額、少し右へ』。その、ここを伝えるのが難しかった。十一月、画面で指した場所を、コードやライブの下書きへ渡せるようになります。短い言葉に、指先が戻りました。",
+      "long_narration": "『ここの金額を、もう少し右に』。二人で同じ机に座っていれば、ほんの一秒の会話です。ところが、その一秒を文章にしてみると、なかなか難しい。商品売上の、明細の、右から何列目。そこまで書いて、合計欄にも金額があることに気づく。もう一度、画面に戻る。十一月、ブラウザーで場所を選ぶと、その場所の情報を、コードやライブの入力欄へ、下書きとして渡せるようになりました。そこで、ひと言だけ書き添えます。『ここを、右に』。相手に渡す前に、自分で読み返すこともできます。十二月には、撮った画面をコピーして、別のアプリにも貼れるようになりました。隣のナビには、仕事の目標を預けておく。次は何を尋ねればいいか、ナビが考える。人の指は、ようやく、場所を示すという得意な仕事に戻れました。",
+      "short_audio": "audio/short_scene_027.mp3",
+      "long_audio": "audio/long_scene_027.mp3",
+      "short_start_sec": 427.971416,
+      "short_duration_sec": 14.616083,
+      "long_start_sec": 2054.769791,
+      "long_duration_sec": 63.284375
+    },
+    {
+      "id": "scene_028",
+      "title": "第十四章　折り目",
+      "expression": "neutral",
+      "accent": "#4f93a6",
+      "accent_soft": "rgba(79, 147, 166, 0.20)",
+      "kicker": "NOVEMBER 2026  /  THE FOLD",
+      "headline": "紙は、開いても覚えている。",
+      "lead": "答えを待つあいだ、Naviの中で一枚の紙が折られていく。",
+      "subtitle": "鶴の羽がほどける。その向こうに、次の問いが待っていた。",
+      "image": "images/scene_028.png",
+      "chips": [],
+      "metrics": [],
+      "cards": [],
+      "facts": [],
+      "evidence": [],
+      "image_prompt": "November. A luminous origami crane expertly folded from a single sheet of pale cream washi paper with a fine glowing golden line along each crisp fold. A single huge sculptural bird floats just above a dark indigo desktop at night, prominent on the right half. The elegance of Japanese origami. Delicate paper texture on its broad wings. There is a faint reflection on the blue lacquered desktop. In the background a blurred circular blue progress arc, a bookshelf, tiny stars, gentle golden dust, quiet, minimal, serene, breathtaking.",
+      "short_narration": "返事を待つナビの画面で、一枚の紙が鶴になります。折って、開く。開くと、折り目が残る。春に作った記憶の書棚を、少し思い出しませんか。",
+      "long_narration": "十一月十七日。ここで、少しだけ、手を止めてみましょう。ナビが答えを待っているあいだ、画面の中に一枚の紙が現れます。角と角が出会う。三角ができる。いったん、開く。子どもの頃、折り紙を教わっていて、不思議に思ったことはありませんか。せっかく折ったのに、どうして開いてしまうんだろう。見ていると、次の角が、さっきの折り目にぴたりと重なります。ああ、このためだったのか。紙は、開いても覚えている。四月に、昨日の仕事を忘れてしまうAIのために、外に書棚を作りました。そこにも、同じ工夫がありました。一度試して、元へ戻したことが、次にどこへ手を置けばいいかを教えてくれる。やがて、細い首が立ち、左右に羽が開きます。鶴です。もう一度、机の上を見てください。いつのまにか、返事が届いています。",
+      "short_audio": "audio/short_scene_028.mp3",
+      "long_audio": "audio/long_scene_028.mp3",
+      "short_start_sec": 442.587499,
+      "short_duration_sec": 11.97625,
+      "long_start_sec": 2118.054166,
+      "long_duration_sec": 64.533792
+    },
+    {
+      "id": "scene_029",
+      "title": "第十五章　返事の集まる机",
+      "expression": "neutral",
+      "accent": "#4f93a6",
+      "accent_soft": "rgba(79, 147, 166, 0.20)",
+      "kicker": "DECEMBER 2026  /  THE HUB",
+      "headline": "三つの窓に、ひとつの問い。",
+      "lead": "HUBで、参加したCodeとNaviに仕事を分ける。",
+      "subtitle": "「画面と伝票の合計は、同じですか」それぞれの窓から答えが帰ってくる。",
+      "image": "images/scene_029.png",
+      "chips": [],
+      "metrics": [],
+      "cards": [],
+      "facts": [],
+      "evidence": [],
+      "image_prompt": "December, collaboration. Very wide aerial perspective, looking down from far above, a monumental circular brass railway turntable with a tiny blue glowing light at the centre, joining a few elegant curving elevated railway lines over a Japanese waterfront city, blue and saffron light trails from several paths converge at this hub then a single bright golden path goes out over the water toward the distant predawn horizon. Small luminous folded envelope shapes travel along the paths. Strong graphic composition with hub at right third. No people. No planets or screens. Exhilarating sense of connection, contrast with deep indigo shadows.",
+      "short_narration": "十二月。『画面と伝票の合計は同じですか』。ハブにつないだ仲間に、画面、計算、帳票を分けて調べてもらう。返事が一つの机に集まると、いよいよ伝票を出す番です。",
+      "long_narration": "十二月。たとえば、こんな問いを投げてみます。『画面に出ている合計と、お客さんに渡す紙の合計は、同じですか』。ひとつの窓で画面を調べる。次の窓で計算を追う。三つ目の窓では、印刷する帳票を開く。以前なら、それぞれの返事を抱えて、人が窓の間を行ったり来たりしたでしょう。そこで、机の真ん中にハブを置く。コードやナビの窓から、今回の仕事に参加するものを選びます。参加した窓に仕事を振り分けると、それぞれの報告が、頼んだところに帰ってくる。ここで、画面と帳票の両方に、一つ、同じ言葉を見つけます。売上日。伝票を印刷するのは、今日です。けれど、品物を売ったのは先月かもしれない。もしその間に税率が変わっていたら、どの日の数字で計算するのでしょう。",
+      "short_audio": "audio/short_scene_029.mp3",
+      "long_audio": "audio/long_scene_029.mp3",
+      "short_start_sec": 454.563749,
+      "short_duration_sec": 14.041708,
+      "long_start_sec": 2182.587958,
+      "long_duration_sec": 60.20125
+    },
+    {
+      "id": "scene_030",
+      "title": "第十六章　一枚の伝票",
+      "expression": "neutral",
+      "accent": "#4f93a6",
+      "accent_soft": "rgba(79, 147, 166, 0.20)",
+      "kicker": "DECEMBER 2026  /  THE SLIP",
+      "headline": "もう一度、HTMLに出会った。",
+      "lead": "税抜 1,600円　＋　税額 148円　＝　1,748円",
+      "subtitle": "T商品売上の「PDF文書発行」。保存した明細から、発行時の一枚をつくる。",
+      "image": "images/scene_030.png",
+      "chips": [],
+      "metrics": [],
+      "cards": [],
+      "facts": [],
+      "evidence": [],
+      "image_prompt": "December, one slip of paper, the climactic return to reality. Low macro angle in a modest, lived-in Japanese office before dawn. A single white paper sales slip emerging from an elegant ordinary compact desktop printer, just being lifted at its lower right corner by the developer’s relaxed right hand, navy cardigan sleeve with white shirt cuff. Pale thin ruled columns and two rows of tiny abstract non-legible marks, no actual words. The long curled paper is lit along its edge by a thin golden thread of light, as if an entire luminous city has been folded into that one warm sheet. A closed blue ruled notebook, a small cup of green tea, and faraway defocused city dawn seen through the window. The ONLY supernatural detail is the hairline glow of the page edge. Paper dominates right-center, warm gold morning entering from right.",
+      "short_narration": "売上日の税率で計算し、千七百四十八円。商品売上で、保存した伝票のPDF文書発行を選びます。あの夏、最初に書いたHTMLが、今度は、一枚の伝票の形になりました。",
+      "long_narration": "答えは、品物を売った日です。たとえば、税抜きで千円のお盆と、六百円のお茶の葉を届けたとしましょう。お盆は十パーセントで百円。茶葉は八パーセントで四十八円。売上日に有効な設定を使い、税率区分ごとに金額をまとめて、端数を処理する。合わせて百四十八円。伝票の右下に、税込み、千七百四十八円。担当者は、売上備考に、東口へお届け、と書いて保存します。商品売上の画面で、PDF文書発行を選びます。このとき、保存した取引先と明細、税額を、一枚の紙に並べるために、裏側で何を作っていると思いますか。HTMLです。あの夏、初めて机の上に置いたものと同じです。今度はそこに、品物の名前と金額が入っている。やがて発行済みになり、必要ならプリンターからも紙を取り出せます。ちょうどそのとき、先方から連絡が入ります。『すみません、届け先を西口に変えてください』。",
+      "short_audio": "audio/short_scene_030.mp3",
+      "long_audio": "audio/long_scene_030.mp3",
+      "short_start_sec": 468.605457,
+      "short_duration_sec": 16.400333,
+      "long_start_sec": 2242.789208,
+      "long_duration_sec": 74.532292
+    },
+    {
+      "id": "scene_031",
+      "title": "第十七章　最初の控え",
+      "expression": "neutral",
+      "accent": "#4f93a6",
+      "accent_soft": "rgba(79, 147, 166, 0.20)",
+      "kicker": "DECEMBER 2026  /  THE ARCHIVE",
+      "headline": "「最初の一枚も、ありますか」",
+      "lead": "東口から西口へ。備考を直して再発行したあとにも、初版が残る。",
+      "subtitle": "F文書内容で取引先を検索し、改訂履歴から発行時のPDF原本を開く。",
+      "image": "images/scene_031.png",
+      "chips": [],
+      "metrics": [],
+      "cards": [],
+      "facts": [],
+      "evidence": [],
+      "image_prompt": "A magical archive at dawn. A softly glowing, ordinary white sales slip with faint ruled lines reemerges from between thousands of indigo folders in the huge curved brass shelves of a grand midnight library, the edge of its page connected by one hair-thin golden thread of light to a little folded paper crane. A man with short black hair in navy cardigan, small back view on the right, is reaching up to receive the single page. A bright warm light on his hand and on this sheet of paper. Impossible height and scale, intricate layers of blue shelves of the library curve above into a galaxy of illuminated stars, an artful sense of wonder. No letters or text, no screens.",
+      "short_narration": "備考を東口から西口へ直して再発行。発行と一緒に、PDF原本がファイリングされます。後日、取引先を検索し、改訂履歴から初版を開く。『はい、東口です』。一枚目の言葉が、電話の向こうまで届きました。",
+      "long_narration": "担当者は、東の一文字を、西に直します。同じ売上伝票の備考だけを直して、保存し、もう一度、発行する。二枚目の紙には、西口へお届け。さて、ここで、冒頭の電話が鳴ります。『先日の売上伝票、最初の控えもありますか』。日付もうろ覚えで、伝票番号も手元にない。分かるのは、電話をくれた相手の名前だけです。担当者は、文書ファイリングの、エフ文書内容を開きます。取引先の名前を打つと、見覚えのある金額が出てきました。千七百四十八円。改訂履歴を開きます。二つの版が並んでいます。じつは、伝票が発行済みになったとき、PDFの原本は、もうこの書棚に入っていたのです。売上日、取引先、伝票番号、税込みの金額。あとで探す手掛かりも、一緒にです。担当者は初版のPDFを開き、備考を読み上げます。『はい、最初は東口です』。税額はどちらも百四十八円。電話の向こうで、誰かがほっと息をつきます。春に作った書棚は、昨日の仕事をAIが思い出すためのものでした。冬の書棚は、あの日、誰かと交わした約束を、人が思い出すためのものです。",
+      "short_audio": "audio/short_scene_031.mp3",
+      "long_audio": "audio/long_scene_031.mp3",
+      "short_start_sec": 485.00579,
+      "short_duration_sec": 18.291708,
+      "long_start_sec": 2317.3215,
+      "long_duration_sec": 90.694125
+    },
+    {
+      "id": "scene_032",
       "title": "終章　未来の朝",
       "expression": "neutral",
       "accent": "#67a6ad",
@@ -689,7 +872,7 @@ window.SCENARIO = {
       "headline": "彼は、キーボードを一度も触っていない",
       "lead": "配車係が日曜を午前と午後に分けたいと話す。AIはDBを見て、三十七件をどう分けるか聞き返します。",
       "subtitle": "バックアップを取り、一歩ずつ直し、確かめ、数分後に結果を返す。",
-      "image": "images/scene_025.png",
+      "image": "images/scene_032.png",
       "chips": [],
       "metrics": [],
       "cards": [],
@@ -698,15 +881,15 @@ window.SCENARIO = {
       "image_prompt": "Original hopeful morning scene in a contemporary Japanese dispatch office, an ordinary middle-aged dispatcher speaks casually with hands away from the keyboard while the same consistent neutral female digital avatar listens, behind them thirty-seven small light tokens divide carefully into morning and afternoon lanes as backup and verification symbols glow, blue-indigo sunrise, no readable text or numerals, no logos, no screenshots, 16:9",
       "short_narration": "未来の朝、配車係は『日曜を午前と午後で分けたい』と話すだけです。AIはDBの三十七件を見て聞き返し、バックアップから検証まで一歩ずつ進め、十四件と二十三件に分けた結果を報告する。彼はキーボードを一度も触りません。",
       "long_narration": "目指す未来を、一つの朝として見てみましょう。配車係が席につき、画面の隅のアバターへ話します。『日曜の配車を、午前と午後で分けたい。担当も別なんだ』。仕様書もチケットもいりません。AIはデータベースを実際に見てから、日曜の配車が三十七件あることを確かめ、どちらへ寄せるか聞き返します。彼は『午前でいい。ただし十五時以降は午後』と答える。それだけで、AIは仕事を分け始めます。バックアップを取り、配車区分へデータを足し、配車に項目を足し、週表示を直す。一歩ごとにログと型を確かめながら。数分後、十四件が午前、二十三件が午後へ入ったと報告し、画面の確認を頼みます。彼が見れば、合っている。それで終わりです。このあいだ翻訳は一度もなく、彼はキーボードを一度も触っていません。この静かな朝を成立させるために、この一年あまりは何を揃えてきたのでしょう。",
-      "short_audio": "audio/short_scene_025.mp3",
-      "long_audio": "audio/long_scene_025.mp3",
-      "short_start_sec": 392.592,
-      "short_duration_sec": 17.976,
-      "long_start_sec": 1723.008,
-      "long_duration_sec": 62.64
+      "short_audio": "audio/short_scene_032.mp3",
+      "long_audio": "audio/long_scene_032.mp3",
+      "short_start_sec": 503.297498,
+      "short_duration_sec": 18.091667,
+      "long_start_sec": 2408.015625,
+      "long_duration_sec": 68.549125
     },
     {
-      "id": "scene_026",
+      "id": "scene_033",
       "title": "四つの条件、その先へ",
       "expression": "neutral",
       "accent": "#78b8b0",
@@ -715,7 +898,7 @@ window.SCENARIO = {
       "headline": "声、母語、検証、記憶は、一つの体験を支える",
       "lead": "自然な音声対話、日本語ファースト、自己検証、経験の蓄積。どれか一つでも欠ければ、未来の朝は成立しません。",
       "subtitle": "やがて世界中の現場の人が、自分の言葉で、自分のシステムを持つ。",
-      "image": "images/scene_026.png",
+      "image": "images/scene_033.png",
       "chips": [],
       "metrics": [],
       "cards": [],
@@ -724,12 +907,12 @@ window.SCENARIO = {
       "image_prompt": "Original visionary illustration of four blue-indigo rivers representing natural voice, native language, self-verification and accumulated experience merging into one living system that grows through a modern Japanese workplace and continues toward diverse workplaces around the world, same developer and ordinary workers speaking naturally, no flags, no readable text, no logos, no screenshots, 16:9",
       "short_narration": "未来の朝には、自然な音声対話、日本語ファースト、自己検証、経験の蓄積という四つがすべて要ります。やがて『言えば直る』が日常になり、現場の言葉が資産となり、母語ファーストの仕組みが世界中へ広がっていくでしょう。",
       "long_narration": "あの朝を成立させる条件は四つです。訓練なしで頼める自然な音声対話。口にした言葉をそのままコードへ通す日本語ファースト。AIが結果を確かめてから報告する自己検証。そして次はもっと速くする経験の蓄積。この四つは別々の機能ではありません。ひとつ欠けても、話しかけるだけでシステムが育つ体験は成立しないのです。だからこの一年あまり、全部を同時に作りました。その延長には、前向きな未来が見えます。『言えば直る』ことが日常となり、業務システムは毎日の言葉で育つ生き物になる。現場の判断が会社の資産として残り、『あの人しか分からない』という属人化へ構造から効いていく。手元のAIがクラウドへ追いつけば、外へ出せないデータを持つ場所でも使える。そして日本語ファーストの核心は、母語ファーストです。世界中の現場の人が、自分の言葉のまま自分のシステムを持つ。この一年あまりの道は、その朝へ続いています。",
-      "short_audio": "audio/short_scene_026.mp3",
-      "long_audio": "audio/long_scene_026.mp3",
-      "short_start_sec": 410.568,
-      "short_duration_sec": 15.744,
-      "long_start_sec": 1785.648,
-      "long_duration_sec": 64.032
+      "short_audio": "audio/short_scene_033.mp3",
+      "long_audio": "audio/long_scene_033.mp3",
+      "short_start_sec": 521.389165,
+      "short_duration_sec": 16.797625,
+      "long_start_sec": 2476.56475,
+      "long_duration_sec": 70.259458
     },
     {
       "id": "scene_999",
@@ -739,8 +922,8 @@ window.SCENARIO = {
       "accent_soft": "rgba(208, 184, 120, 0.20)",
       "kicker": "EPILOGUE / TO BE CONTINUED",
       "headline": "あなたは、どんな未来を望みますか？",
-      "lead": "一枚のHTMLで選んだ『日本語のまま通す』という道は、一年あまりのち、自分で考えて働くAIのチームへ育ちました。",
-      "subtitle": "この物語は、最初から人間だけで書かれたことがない。次のページを書くのは、あなたです。",
+      "lead": "夏、一枚のHTML。秋、一羽の折り鶴。冬、誰かの手に戻った伝票。",
+      "subtitle": "次のページは、まだ白い。",
       "image": "images/scene_999.png",
       "chips": [],
       "metrics": [],
@@ -748,16 +931,16 @@ window.SCENARIO = {
       "facts": [],
       "evidence": [],
       "image_prompt": "Original uplifting epilogue illustration at blue hour, the same Japanese male developer and a gentle abstract AI light stand before an open book whose past pages transform from one simple pane into five towers, nineteen tool lights and a collaborating AI team, many blank luminous pages continue toward dawn, two sealed letters near the first page, blue, indigo and warm gold, no readable text, no logos, no screenshots, 16:9",
-      "short_narration": "一枚のHTMLで選んだ『日本語のまま通す』という道は、一年あまりのち、十九個の道具と五つのサーバー、考えて働くAIのチームへ育ちました。最初から人間とAIで書いてきた物語です。さて、あなたは、どんな未来を望みますか？この動画はAiDiyのビデオページ生成で作りました。",
-      "long_narration": "2025年の夏、一枚のHTMLで『日本語のまま通す』と決めた選択。それは一年あまりのち、十九個の道具と五つのサーバー、そして自分で考えて働くAIのチームになりました。けれど、この物語で本当に心に残るのは、最初の大きさではありません。最初のコミットから二分後、299個のファイルが現れたあの日。その中には、AGENTS.mdとCLAUDE.mdという、AIへの手紙がすでに入っていました。つまり、この物語は最初から、人間だけで書かれたことが一度もないのです。翻訳を消すという一行は、声になり、顔になり、道具と記憶を得て、群れとなり、誰かがキーボードへ触れずに自分のシステムを育てる朝へ続いています。これから書かれるページにも、きっと人間の願いとAIの手が並ぶのでしょう。そして、ここから先のページは、まだ白紙のままです。自分の言葉が、そのまま自分のシステムになる朝。訓練を受けた人だけでなく、現場にいるその人自身が、自分のシステムを育てていける世界。それを望むかどうかを決めるのは、作り手ではなく、使う人のほうです。だから最後に、ひとつだけ、聞かせてください。あなたは、どんな未来を望みますか？この動画はAiDiyのビデオページ生成で作りました。",
+      "short_narration": "一枚のHTML。一羽の折り鶴。そして、誰かの手に戻った、一枚の伝票。人とAIが一緒に書いてきた物語の、次のページは、まだ白紙です。あなたは、どんな未来を望みますか？この動画はAiDiyのビデオページ生成で作りました。",
+      "long_narration": "夏の机に、一枚のHTMLがありました。秋の終わりには、画面の中で、一枚の紙が鶴になりました。冬の朝、電話をかけてきた人に、あの日の約束を読み上げることができました。一枚の、売上伝票からです。銀河を旅して、ようやく、この机に帰ってきました。最初のコミットから二分後、299個のファイルが現れたあの日。その中には、AGENTS.mdとCLAUDE.mdという、AIへの手紙が、すでに入っていました。この物語は最初から、人間だけで書かれたことが、一度もないのです。さて、机の上には、もう一枚、紙が残っています。まだ何も書かれていません。明日、いつもの仕事をしていて、ここが、こうだったらな、とふと思う。そのひと言が、次のページの、最初の一行になるのかもしれません。だから最後に、ひとつだけ、聞かせてください。あなたは、どんな未来を望みますか？この動画はAiDiyのビデオページ生成で作りました。",
       "short_audio": "audio/short_scene_999.mp3",
       "long_audio": "audio/long_scene_999.mp3",
-      "short_start_sec": 426.312,
-      "short_duration_sec": 22.248,
-      "long_start_sec": 1849.68,
-      "long_duration_sec": 83.616
+      "short_start_sec": 538.18679,
+      "short_duration_sec": 19.309458,
+      "long_start_sec": 2546.824208,
+      "long_duration_sec": 74.478083
     }
   ],
-  "total_short_duration_sec": 448.56,
-  "total_long_duration_sec": 1933.296
+  "total_short_duration_sec": 557.496248,
+  "total_long_duration_sec": 2621.302291
 };
