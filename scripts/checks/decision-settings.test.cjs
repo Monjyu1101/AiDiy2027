@@ -142,4 +142,30 @@ for (const [project, relative] of [
       await b.loadConfig();assert.equal(b.decisionModels.DECISION_FREEAI_MODEL,'future-model');
     } finally {f.stop();}
   });
+  test(project + ': aidiy_geminiを手動で選択・保存・再読込でき、autoでは選ばない', async () => {
+    const model = 'google_oauth/gemini-4-neon';
+    const key = 'PREDICTION_AIDIY_GEMINI_MODEL';
+    const f = fixture({PREDICTION_AI_NAME:'auto'}, {
+      prediction_models:{aidiy_gemini:{[model]:'Gemini candidate'}},
+    });
+    try {
+      const b = f.bindings;
+      await b.loadConfig();
+      assert.equal(b.predictionResolvedAi.value, '');
+      assert.ok(b.predictionAiOptions.value.includes('aidiy_gemini'));
+      assert.match(await f.render(), /<option value="aidiy_gemini">aidiy_gemini<\/option>/);
+      b.selections.predictionAi = 'aidiy_gemini';
+      assert.equal(b.predictionResolvedAi.value, 'aidiy_gemini');
+      assert.equal(b.predictionHasCandidates.value, true);
+      const field = b.predictionFields.find(({key: fieldKey}) => fieldKey === key);
+      assert.ok(b.predictionModelOptions(field).some(option => option.value === model));
+      b.predictionModels[key] = model;
+      await b.handleSaveOnly();
+      assert.deepEqual({...f.calls.at(-1).body.モデル設定}, {PREDICTION_AI_NAME:'aidiy_gemini',[key]:model});
+      await b.loadConfig();
+      assert.equal(b.selections.predictionAi, 'aidiy_gemini');
+      assert.equal(b.predictionModels[key], model);
+      assert.doesNotMatch(await f.render(), /aidiy_gemini（保持値・未対応）/);
+    } finally {f.stop();}
+  });
 }

@@ -5,6 +5,9 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { modelCommand } from './modelCommand.js';
 import { type CommandContext } from './types.js';
 import { createMockCommandContext } from '../../test-utils/mockCommandContext.js';
@@ -83,6 +86,42 @@ describe('modelCommand', () => {
   });
 
   describe('set subcommand', () => {
+    it('keeps the selected AiDiy model and effort when the new effort is rejected', async () => {
+      const root = mkdtempSync(join(tmpdir(), 'aidiy-gemini-model-command-'));
+      const previous = 'openai_oauth/gpt-selected';
+      const target = 'openai_oauth/gpt-candidate';
+      const directory = join(root, '_AIDIY', 'aidiy_diag');
+      const setModel = vi.fn();
+      mockContext.services.agentContext = { config: { setModel } } as unknown as Config;
+      try {
+        mkdirSync(directory, { recursive: true });
+        writeFileSync(join(directory, 'aidiy_gemini_models_info.json'), JSON.stringify({
+          形式: 1,
+          専用: 'aidiy_gemini',
+          models: { [previous]: 'Selected', [target]: 'Candidate' },
+          model_info: { [previous]: { effort_list: ['high'] }, [target]: { effort_list: ['high'] } },
+        }));
+        vi.stubEnv('AIDIY_GEMINI_ROOT', root);
+        vi.stubEnv('AIDIY_GEMINI_PROVIDER', 'openai_oauth');
+        vi.stubEnv('AIDIY_GEMINI_EFFORT', 'high');
+        vi.stubEnv('AIDIY_GEMINI_EFFORT_MODEL', previous);
+        const setCommand = modelCommand.subCommands!.find((item) => item.name === 'set')!;
+
+        await setCommand.action!(mockContext, target + ',low --persist');
+
+        expect(mockContext.ui.addItem).toHaveBeenCalledWith(expect.objectContaining({
+          type: MessageType.ERROR,
+          text: expect.stringContaining('エフォート'),
+        }));
+        expect(setModel).not.toHaveBeenCalled();
+        expect(process.env['AIDIY_GEMINI_EFFORT']).toBe('high');
+        expect(process.env['AIDIY_GEMINI_EFFORT_MODEL']).toBe(previous);
+      } finally {
+        vi.unstubAllEnvs();
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+
     it('should set the model and log the command', async () => {
       const setCommand = modelCommand.subCommands?.find(
         (c) => c.name === 'set',

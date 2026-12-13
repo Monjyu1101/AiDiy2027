@@ -3,7 +3,7 @@
 // Commercial use requires prior written consent from all copyright holders.
 // See LICENSE for full terms. Thank you for keeping the rules.
 // https://github.com/monjyu1101/AiDiy2027
-import {lstat,realpath,readdir,mkdir,open,rename,unlink,link,writeFile} from 'node:fs/promises';
+import {lstat,realpath,readdir,mkdir,open,rename,unlink,link,writeFile,rmdir} from 'node:fs/promises';
 import {constants} from 'node:fs';
 import path from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
@@ -14,8 +14,9 @@ const 色一覧=new Set(['yellow','pink','blue','green','purple','vivid-red','vi
 const fail=(message,status=400)=>Object.assign(Error(message),{status});
 const hash=value=>createHash('sha256').update(value).digest('hex');
 const 有効名=name=>typeof name==='string'&&name.length<=240&&!/[\\/\x00-\x1f]/.test(name)&&!name.startsWith('.')&&/\.(?:memo\.json|md|txt)$/i.test(name);
-async function 安全読取(file){
+async function 安全読取(file,expectedIdentity){
  const stat=await lstat(file);
+ if(expectedIdentity&&(stat.dev!==expectedIdentity.dev||stat.ino!==expectedIdentity.ino))throw fail('ファイルが変更されました。再読込してください。',409);
  if(!stat.isFile()||stat.isSymbolicLink()||stat.nlink!==1||stat.size>最大メモバイト数)throw fail('通常のメモファイルではないか、容量上限を超えています。');
  const handle=await open(file,constants.O_RDONLY|(constants.O_NOFOLLOW||0));
  try{const now=await handle.stat();if(now.ino!==stat.ino||now.dev!==stat.dev)throw fail('ファイルが変更されました。再読込してください。',409);const data=await handle.readFile();if(data.length>最大メモバイト数)throw fail('メモの容量上限を超えています。');return data;}finally{await handle.close();}
@@ -45,8 +46,8 @@ function 表示(data,id,保存先,metadata){
  配置確認(fields);
  return {id,保存先,タイトル:fields.タイトル,本文:fields.本文,...(fields.画像?{画像:fields.画像}:{}),色:fields.色,...(fields.期限?{期限:fields.期限}:{}),...(fields.位置?{位置:fields.位置}:{}),...(fields.サイズ?{サイズ:fields.サイズ}:{}),形式:textFile(id)?'text':'memo',revision:revision(data,metadata)};
 }
-async function メモ読取(directory,id,source,expected){
- const data=await 安全読取(path.join(directory,id));let metadata;
+async function メモ読取(directory,id,source,expected,expectedIdentity){
+ const data=await 安全読取(path.join(directory,id),expectedIdentity);let metadata;
  if(textFile(id)){try{metadata=await 安全読取(metadataFile(directory,id));}catch(error){if(error.code!=='ENOENT')throw error;}}
  if(expected&&revision(data,metadata)!==expected)throw fail('別の画面または外部で変更されています。再読込してください。',409);
  return {data,metadata,note:表示(data,id,source,metadata)};
@@ -181,11 +182,30 @@ export function createMemoStore({launchRoot,getLaunchRoot=async()=>launchRoot,ge
   const stat=await lstat(trashRoot);
   if(!stat.isDirectory()||stat.isSymbolicLink()||await realpath(trashRoot)!==trashRoot)throw fail('ゴミ箱を安全に確認できません。');
   const destination=path.join(trashRoot,randomUUID());await mkdir(destination,{mode:0o700});
-  // textのsidecarは先に複製。本文移動に失敗しても元のメモは損なわない。
-  if(before.metadata)await writeFile(metadataFile(destination,body.id),before.metadata,{flag:'wx',mode:0o600});
-  await sourceFor(body.保存先,true);await folder(source);
-  await メモ読取(directory,body.id,source.id,body.revision);
-  await rename(path.join(directory,body.id),path.join(destination,body.id));
+  const file=path.join(directory,body.id),sidecar=metadataFile(directory,body.id),archivedSidecar=metadataFile(destination,body.id);
+  let originalBody,movedSidecar=false;
+  try{
+   await sourceFor(body.保存先,true);await folder(source);
+   if(await realpath(destination)!==destination)throw fail('ゴミ箱が変更されました。再読込してください。',409);
+   originalBody=await lstat(file);
+   await メモ読取(directory,body.id,source.id,body.revision,originalBody);
+   // 先にsidecarを移動し、本文移動後に同名の別ファイルが設定を拾う隙を作らない。
+   if(before.metadata){await rename(sidecar,archivedSidecar);movedSidecar=true;}
+   await rename(file,path.join(destination,body.id));
+  }catch(error){
+   if(movedSidecar){
+    // 本文が元のままのときだけ復元。外部の差し替えを上書きせず、復元できなければ退避を残す。
+    try{
+     await sourceFor(body.保存先,true);await folder(source);
+     if(!(await 安全読取(file,originalBody)).equals(before.data))throw fail('メモが変更されました。',409);
+     await writeFile(sidecar,before.metadata,{flag:'wx',mode:0o600});
+     if(await realpath(destination)===destination)await unlink(archivedSidecar);
+    }catch{throw fail('付箋を移動できませんでした。表示設定はゴミ箱に残しています。再読込してください。',409);}
+   }
+   // 自分が作った空フォルダだけ。中身やリンクの先は削除しない。
+   if(await realpath(destination).catch(()=>null)===destination)await rmdir(destination).catch(()=>{});
+   throw error;
+  }
   return {削除:true};
  }
  return {list,trash:body=>serial(()=>trash(body)),read:body=>serial(()=>read(body)),create:body=>serial(()=>write(body,false)),save:body=>serial(()=>write(body,true))};

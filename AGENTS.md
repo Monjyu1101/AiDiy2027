@@ -53,12 +53,12 @@
 
 ## サブシステムと詳細文書
 
-常駐バックエンド 5 つ、on-demand の CLI 基盤 3 つ（Hermes / Pi / Codex）、各フロントエンドで構成します。各行の詳細は「詳細」列の文書を参照してください。
+常駐バックエンド 5 つ、on-demand の CLI 基盤 4 つ（Hermes / Pi / Gemini / Codex）、各フロントエンドで構成します。各行の詳細は「詳細」列の文書を参照してください。
 
 | コンポーネント | 役割 | ポート | 詳細 |
 |----------------|------|--------|------|
 | `frontend_diag` | 環境診断・設定・導入・サービス起動管理（`aidiy_diag`）、付箋メモ（`aidiy_memo`） | 自動・loopback | [AGENTS.md](./frontend_diag/AGENTS.md) |
-| `backend_server` core / apps | core: C系・対応V系・A系・認証・AIコア／apps: M系・T系・V系・S系 | 8091 / 8098 | [AGENTS.md](./backend_server/AGENTS.md) |
+| `backend_server` core / apps | core: C系・対応V系・A系・Fファイリング・認証・AIコア／apps: M系・T系・V系・S系 | 8091 / 8098 | [AGENTS.md](./backend_server/AGENTS.md) |
 | `backend_tools` | MCP サーバー群（Windows 22 個・Linux / macOS 21 個）と OpenAI / Ollama 互換 Chat Completions | 8095 | [AGENTS.md](./backend_tools/AGENTS.md) |
 | `backend_local` | ローカル LLM（OpenAI 互換 Gemma 推論） | 8096 | [AGENTS.md](./backend_local/AGENTS.md) |
 | `backend_taskteam` | AIタスク実行・定期タスク・複数AIエージェントのチーム活動 | 8093 | [AGENTS.md](./backend_taskteam/AGENTS.md) |
@@ -71,7 +71,7 @@
 | `frontend_aide` | AIDE / HUB / Term / Browser / Navi / Code / Live / Task / Team / CPU の共通 Vue 画面、Git パネルと各単独起動 | 自動 | [AGENTS.md](./frontend_aide/AGENTS.md)、[host](./frontend_aide/host/AGENTS.md)（VS Code 拡張 Code / Live）、[viewer](./frontend_aide/viewer/AGENTS.md)（ファイルAPI・Office表示） |
 | `frontend_channels` | Discord（Hermes / Pi チャット・AIコア Live 音声）と Slack（双子、音声なし）の任意起動 Bot | 待受なし | [AGENTS.md](./frontend_channels/AGENTS.md)、[discord](./frontend_channels/discord/AGENTS.md)、[slack](./frontend_channels/slack/AGENTS.md) |
 
-Core / TaskTeam と Apps は別々の SQLite DB を使用し、Apps の T日誌はさらに専用 DB に保存します。保存先は実行ユーザーの `~/.aidiy/datas/`、現行ファイル名の正本は `scripts/業務DB.json` です。frontend_web の Vite proxy は `/core/*` を 8091、`/apps/*` を 8098、`/mcp/*` を先頭の `/mcp` を除いて 8095 へ転送します。現行実装では Task / Team は Web・Avatar 内に画面やプロキシを持たず、frontend_aide の独立アプリから専用プロキシ経由で 8093 の `/task/*`・`/team/*` に接続します。
+Core / TaskTeam と Apps は別々の SQLite DB を使用し、Apps の T日誌と Core の Fファイリングは、それぞれ専用 DB を使用します。F文書の原本と索引の扱いは [文書ファイリング](./_AIDIY/knowledge/共通,文書ファイリング.md) を参照してください。保存先は実行ユーザーの `~/.aidiy/datas/`、現行ファイル名の正本は `scripts/業務DB.json` です。frontend_web の Vite proxy は `/core/*` を 8091、`/apps/*` を 8098、`/mcp/*` を先頭の `/mcp` を除いて 8095 へ転送します。現行実装では Task / Team は Web・Avatar 内に画面やプロキシを持たず、frontend_aide の独立アプリから専用プロキシ経由で 8093 の `/task/*`・`/team/*` に接続します。
 
 その他のフォルダ：`_config/`（API キー・AI モデル・MCP などの共通設定）、`_icons/`（共通アイコン）、`docs/`（開発ガイド・[セルフテストと操作ガイド](./docs/セルフテスト、操作ガイド/_index.md)）、`_AIDIY/knowledge/`（HowTo と再利用ナレッジ）、`scripts/`（補助スクリプト）、`docker/`（Docker + nginx 構成）。最小入口は [_AIDIY.md](./_AIDIY.md) と [CLAUDE.md](./CLAUDE.md)、人間向けの紹介資料は [X自己紹介](./frontend_web/public/X自己紹介/index.html) です。
 

@@ -302,7 +302,7 @@ AIコアは、テキスト、音声、画像、ファイル、コード支援を
 |------|------|
 | `CHAT_AI_NAME` | テキストチャット。`google_agy` は公式 agy の Google ログインを利用し、モデルは `CHAT_GOOGLE_AGY_MODEL`（既定 `gemini-4-hydrogen`） |
 | `LIVE_AI_NAME` | 音声リアルタイム対話 |
-| `PREDICTION_AI_NAME` / `PREDICTION_*_MODEL` | 内部RESTでプロジェクト履歴から次のユーザー入力を予測。AGY、Pi、AiDiy Codex を含む10方式の設定は [設定管理](<../_AIDIY/knowledge/backend_server,設定管理(conf).md#default_config-のキー構成>) を参照 |
+| `PREDICTION_AI_NAME` / `PREDICTION_*_MODEL` | 内部RESTでプロジェクト履歴から次のユーザー入力を予測。AGY、Pi、AiDiy Gemini、AiDiy Codex を含む設定は [設定管理](<../_AIDIY/knowledge/backend_server,設定管理(conf).md#default_config-のキー構成>) を参照 |
 | `DECISION_AI_NAME` / `DECISION_*_MODEL` | AI判断の方式とモデル。AGY は保存済み Google ログインを使うテキスト専用方式 |
 | `CODE_AI1_NAME`〜`CODE_AI6_NAME` | code1〜code6 のコード支援 |
 | `TASK_AI_NAME` / `TASK_AI_MODEL_plan` / `_do` / `_check` | backend_taskteam の AIタスク自動実行 |
@@ -310,6 +310,6 @@ AIコアは、テキスト、音声、画像、ファイル、コード支援を
 
 TASK / TEAM のモデルは plan（計画）/ do（実施）/ check（検証）の3種指定です。
 
-Code AI の有効値は `claude_sdk`、`claude_cli`、`copilot_cli`、`codex_cli`、`antigravity_cli`、`agy_cli`、`grok_cli`、`muse_cli`、`opencode_cli`、`aidiy_hermes`、`aidiy_pi`、`aidiy_codex` を想定します。`aidiy_codex` は `~/.aidiy/bin/codex/aidiy_codex` にコンパイル済みの環境だけで候補に出ます。候補は `aidiy_codex_models_info.json` の `<区分>/<モデル名>` で。区分ごとの接続（Responses / Chat Completions / Anthropic Messages）は Hermes / Pi に合わせてある（`command_codex/AGENTS.md`）。
+Code AI の有効値は `claude_sdk`、`claude_cli`、`copilot_cli`、`codex_cli`、`antigravity_cli`、`agy_cli`、`grok_cli`、`muse_cli`、`opencode_cli`、`aidiy_hermes`、`aidiy_pi`、`aidiy_gemini`、`aidiy_codex` などを想定します。`aidiy_gemini` は Diag の `aidiy_gemini_models_info.json` を参照し、`agy_cli` とは別の実行経路です。`aidiy_codex` は `~/.aidiy/bin/codex/aidiy_codex` にコンパイル済みの環境だけで候補に出ます。候補は `aidiy_codex_models_info.json` の `<区分>/<モデル名>` で。区分ごとの接続（Responses / Chat Completions / Anthropic Messages）は Hermes / Pi に合わせてある（`command_codex/AGENTS.md`）。
 
 `agy_cli` は既存の `antigravity_cli` と別の Code AI です。モデル既定値は `CODE_AGY_CLI_MODEL`。Google OAuth で取得した `google_agy_models_info.json` を会話用 `google_agy` と共有しますが、接続・会話継続と設定値は共有しません。

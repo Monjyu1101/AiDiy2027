@@ -12,6 +12,7 @@ AI エージェントは、本書に個別手順や一時的な作業メモを�
 | 目的 | 参照先 |
 |------|--------|
 | frontend_web の実装パターン、UI ルール、qTubler、明細型編集 | [`../_AIDIY/knowledge/frontend_web,画面追加手順.md`](../_AIDIY/knowledge/frontend_web,画面追加手順.md) |
+| F文書分類・内容・発行・印刷の仕様 | [文書ファイリング](../_AIDIY/knowledge/共通,文書ファイリング.md)、[F文書 操作編](../docs/セルフテスト、操作ガイド/セルフテスト,frontend_web,F文書編.md) |
 | 業務画面追加 | [`../_AIDIY/knowledge/frontend_web,画面追加手順.md`](../_AIDIY/knowledge/frontend_web,画面追加手順.md) |
 | X系静的画面 / ゲーム / デモ追加 | [`../_AIDIY/knowledge/frontend_web,X系静的画面追加.md`](../_AIDIY/knowledge/frontend_web,X系静的画面追加.md) |
 | Vite proxy / CORS / ポート | [`../_AIDIY/knowledge/frontend_web,frontend_avatar,backend_server,Viteプロキシ設定.md`](../_AIDIY/knowledge/frontend_web,frontend_avatar,backend_server,Viteプロキシ設定.md) |
@@ -26,7 +27,7 @@ AI エージェントは、本書に個別手順や一時的な作業メモを�
 ## 概要
 
 `frontend_web` は AiDiy の通常 Web UI です。
-管理画面、マスタ、日誌を含むトランザクション、ビュー、スケジューラ、AIコア、X系デモを提供します。
+管理画面、Fファイリング、マスタ、日誌を含むトランザクション、ビュー、スケジューラ、AIコア、X系デモを提供します。
 
 ## 技術スタック
 
@@ -72,7 +73,7 @@ AI エージェントは、本書に個別手順や一時的な作業メモを�
 | Router | 対象 |
 |--------|------|
 | `index.ts` | 基底 + router 生成。ログイン、ログアウト、X系全般 |
-| `coreRouter.ts` | C系 / A系 / AIコア（`/AiDiy`） |
+| `coreRouter.ts` | C系 / A系 / Fファイリング / AIコア（`/AiDiy`） |
 | `appsRouter.ts` | M系 / T系 / V系 / S系 |
 
 詳細なルート一覧と追加手順は `_AIDIY/knowledge/frontend_web,Vue Routerパターン.md` を参照してください。

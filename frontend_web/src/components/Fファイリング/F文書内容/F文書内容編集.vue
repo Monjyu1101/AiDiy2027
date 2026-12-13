@@ -132,9 +132,11 @@ async function 保存() {
     activeTab.value = 'content'; エラー.value = 'ファイルを選んでください。'; return;
   }
   const raw = form.金額.trim();
-  if (raw && !/^\d{1,12}$/.test(raw)) { activeTab.value = 'content'; エラー.value = '金額は12桁以内の整数で入力してください。'; return; }
-  const { 有効, ...info } = form;
-  const data = { ...info, 金額: raw ? Number(raw) : null };
+  // 変更していない保存値は再送しない。大きな整数のJSON往復も避ける。
+  const 金額変更 = !編集.value || raw !== String(保存済み文書.value?.金額 ?? '');
+  if (金額変更 && raw && !/^\d{1,12}$/.test(raw)) { activeTab.value = 'content'; エラー.value = '金額は12桁以内の整数で入力してください。'; return; }
+  const { 有効, 金額: _金額, ...info } = form;
+  const data = 金額変更 ? { ...info, 金額: raw ? Number(raw) : null } : info;
   保存中.value = true; エラー.value = '';
   try {
     if (編集.value) await 文書操作<文書>('変更', { ...data, 文書ID: id.value, 有効 }, life.signal);

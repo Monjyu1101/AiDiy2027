@@ -262,6 +262,26 @@ try {
   await page.getByText(/^印刷済み /).waitFor();
   assert.equal(queued, 0);
   console.log('F文書内容: 認証付き原本・手動印刷・F文書印刷と共通の印刷確認 OK');
+  const entryURL = origin + '/Fファイリング/F文書内容/編集?文書ID=' + record.文書ID;
+  for (const oldAmount of [-5, 9007199254740992]) {
+    // 大きな整数はJSON受信時点で丸められる。元の値を確実に残すため変更要求に含めない。
+    record.金額 = oldAmount;
+    await page.goto(entryURL);
+    await page.getByLabel('備考', { exact: true }).fill('備考だけを変更');
+    const request = page.waitForRequest(req => decodeURI(new URL(req.url()).pathname) === '/core/F文書内容/変更');
+    await page.getByRole('button', { name: '更新', exact: true }).click();
+    assert.equal(Object.hasOwn((await request).postDataJSON(), '金額'), false);
+    await page.waitForURL(url => decodeURI(url.pathname) === '/Fファイリング/F文書内容/一覧');
+    assert.equal(record.金額, oldAmount);
+  }
+  await page.goto(entryURL);
+  await page.getByLabel('金額（円）').fill('');
+  const clearRequest = page.waitForRequest(req => decodeURI(new URL(req.url()).pathname) === '/core/F文書内容/変更');
+  await page.getByRole('button', { name: '更新', exact: true }).click();
+  assert.equal((await clearRequest).postDataJSON().金額, null);
+  await page.waitForURL(url => decodeURI(url.pathname) === '/Fファイリング/F文書内容/一覧');
+  assert.equal(record.金額, null);
+  console.log('F文書内容: 復元金額の再送なし・明示消去を確認');
 } finally {
   await browser.close();
 }

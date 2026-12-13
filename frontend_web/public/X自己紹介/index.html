@@ -9,7 +9,7 @@ https://github.com/monjyu1101/AiDiy2027 -->
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AiDiy - 日本語ファースト AI開発プラットフォーム</title>
-    <meta name="description" content="日本語で設計し、AIと育てる開発環境 AiDiy。AIDEから同じプロジェクトのAIをHUBでつなぎ、Hermes / Pi / Codexを使い分ける。音声会話、付箋、売上・仕入の税額計算、ファイリング管理、印刷スプーリング制御まで、開発と業務のサンプルを紹介します。">
+    <meta name="description" content="日本語で設計し、AIと育てる開発環境 AiDiy。AIDEから同じプロジェクトのAIをHUBでつなぎ、Hermes / Pi / Gemini / Codexを使い分ける。音声会話、付箋、売上・仕入の税額計算、ファイリング管理、印刷スプーリング制御まで、開発と業務のサンプルを紹介します。">
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Noto+Sans+JP:wght@300;400;700;900&display=swap');
 
@@ -1214,13 +1214,13 @@ https://github.com/monjyu1101/AiDiy2027 -->
         <p class="hero-description">
             プロジェクトを宇宙として眺め、次の一歩を考え、変更を AI に頼む。<br>
             日本語でつながる業務テンプレートと、開発のための作業環境です。<br>
-            Hermes / Pi / Codex の3種のAIハーネスと、音声会話・付箋メモを組み合わせて、<br>
+            Hermes / Pi / Gemini / Codex の4つのAIハーネスと、音声会話・付箋メモを組み合わせて、<br>
             アイデアから日々の改善まで、同じプロジェクトで進められます。
         </p>
         <div class="hero-actions">
             <a href="/AiDiy" class="cyber-button" target="_blank" rel="noopener noreferrer">AiDiy を開く</a>
             <a href="#開発スペース" class="cyber-button-ghost">AIDE を知る</a>
-            <a href="#追加機能" class="cyber-button-ghost">3種のAIハーネスを知る</a>
+            <a href="#追加機能" class="cyber-button-ghost">4つのAIハーネスを知る</a>
             <a href="#業務サンプル" class="cyber-button-ghost">業務サンプルを見る</a>
         </div>
         <div class="hero-tags">
@@ -1229,7 +1229,7 @@ https://github.com/monjyu1101/AiDiy2027 -->
             <span>Vue 3 + Vite + TypeScript</span>
             <span>Electron + VRM + 音声AI</span>
             <span>🧠 自己改善機構 — 使うほど育つ</span>
-            <span>コード AI 対応 12 方式 / 6 パネル / AIハーネス3種</span>
+            <span>6つのコードパネル / 4つのAIハーネス</span>
             <span>MCP — Windows 22 / Linux・macOS 21</span>
             <span>🤖 AIタスク自動実行 — AI分解 × 条件分岐・合流 × 並行実行</span>
             <span>🌌 11 の独立アプリ — AIDE / HUB / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU</span>
@@ -1239,7 +1239,7 @@ https://github.com/monjyu1101/AiDiy2027 -->
 
     <section class="section" id="追加機能" aria-labelledby="追加機能タイトル">
         <h2 class="section-title" id="追加機能タイトル">AI に頼む。思いつきを残す。</h2>
-        <p class="section-subtitle">標準で拡張性の高い Hermes、最小構成で拡張性の高い Pi、Rust による高速性と安定性を重視した Codex。3種のAIハーネスに加え、作業を記録する付箋と、Meta の Muse Code を紹介します。</p>
+        <p class="section-subtitle">拡張性を持つ Hermes と Pi、共通モデルを選べる Gemini、Rust 製の Codex。4つのAIハーネスに加え、作業を記録する付箋と Meta の Muse Code を紹介します。</p>
         <div class="spotlight-grid">
             <article class="spotlight" id="Hermes">
                 <span class="spotlight-label">AI HARNESS / AIDIY HERMES</span>
@@ -1267,10 +1267,10 @@ https://github.com/monjyu1101/AiDiy2027 -->
             </article>
             <article class="spotlight" id="Gemini">
                 <span class="spotlight-label">AI HARNESS / AIDIY GEMINI</span>
-                <h3>Gemini — Google の AI をターミナルへ。</h3>
-                <p>本家 Gemini CLI の nightly をベースにした AiDiy 版（0.75.0+aidiy）。Google API と FreeAI を接続先ごとに選べます。Google OAuth は対象環境のみ。専用のモデル一覧、ローカル MCP、登録文字列の送信を防ぐ A保護を備え、Diag では Pi の隣から起動します。</p>
+                <h3>Gemini — 好きなモデルを、Gemini CLIで。</h3>
+                <p>本家 Gemini CLI の nightly をベースにした AiDiy 版（0.75.0+aidiy）。Diag が Pi と同じ候補から作る専用一覧で、Google API／FreeAI や OpenAI OAuth などを選べます。通常実行はローカル MCP と A保護に対応。Diag では Pi の隣から起動します。</p>
                 <code class="launch-command">aidiy_gemini</code>
-                <p class="usage-note">全体セットアップまたは command_gemini の単独セットアップで導入します。</p>
+                <p class="usage-note">全体セットアップまたは command_gemini の単独セットアップで導入。Google OAuth はモデル一覧に含めず、認証済み agy.exe を使う経路とは別です。</p>
             </article>
             <article class="spotlight" id="Codex">
                 <span class="spotlight-label">AI HARNESS / AIDIY CODEX</span>
@@ -1382,7 +1382,7 @@ https://github.com/monjyu1101/AiDiy2027 -->
                 <p class="feature-description">
                     browser / capture / sqlite / postgres / logs / check / backup /<br>
                     image / movie / stt / tts / obs / ffmpeg / notify / agents / chat / decisions / task / team / diary / hub / windows の MCP サーバー同居（Windows は 22、Linux / macOS は 21）。<br>
-                    <a href="#muse-code">Muse Code</a> を含む主な 12 方式を code1〜code6 パネルで並走可能。
+                    <a href="#muse-code">Muse Code</a> など、導入済みの Code AI を code1〜code6 パネルで並走できます。
                 </p>
             </div>
             <div class="feature-card animate-on-scroll">
@@ -1644,7 +1644,7 @@ Key:   利用者名</pre>
             </div>
             <div class="sample-item animate-on-scroll" id="ファイリング管理">
                 <h3 class="sample-title">🗂️ ファイリング管理</h3>
-                <p>開発資料・領収書・売上伝票のPDFを分類して保管。同じ原本をF文書内容から検索・ダウンロードでき、印刷済みの確認も文書ごとに記録します。</p>
+                <p>C管理のFファイリングで、開発資料・領収書・納品書の原本と改訂を分類、保管。カメラで取り込んだ領収書や取引先のPDFから、AIで分類・日付・取引先・伝票番号・金額の入力候補を作れます。保存済みの売上伝票はF文書発行でPDFに。</p>
                 <div class="sample-tags">
                     <span class="sample-tag">F文書分類</span>
                     <span class="sample-tag">F文書内容</span>
@@ -1654,7 +1654,7 @@ Key:   利用者名</pre>
             </div>
             <div class="sample-item animate-on-scroll" id="印刷スプーリング制御">
                 <h3 class="sample-title">🖨️ 印刷スプーリング制御</h3>
-                <p>プリンターを選んで開始すると、待機依頼をOSのキューが空くたびに1件ずつ送信。印刷済みを除外し、ブラウザーからの手動印刷も選べます。</p>
+                <p>F文書印刷は開始後、分類別（未指定なら既定）のプリンターへ1件ずつ送信。ブラウザーでの手動印刷はサーバーのキューに入らず、Sumatra PDFも不要です。印刷を確認したら、文書ごとに「印刷済み」を記録できます。</p>
                 <div class="sample-tags">
                     <span class="sample-tag">F文書印刷</span>
                     <span class="sample-tag">開始・停止</span>
@@ -1676,7 +1676,7 @@ Key:   利用者名</pre>
             </div>
             <div class="architecture-item animate-on-scroll">
                 <h3 class="architecture-title">🔁 AI Flow</h3>
-                <p>マイク・テキスト・画像・コード操作 → REST + WebSocket + Vite Proxy → チャットは OpenAI API / OAuth・Gemini / FreeAI・OpenRouter・Ollama・ローカル Gemma、音声は Gemini Live / OpenAI Realtime、コードは 9 種の Code AI を用途ごとに切替 → チャット・音声応答・コード表示・アバター演出。</p>
+                <p>マイク・テキスト・画像・コード操作 → REST + WebSocket + Vite Proxy → チャットは OpenAI API / OAuth・Gemini / FreeAI・OpenRouter・Ollama・ローカル Gemma、音声は Gemini Live / OpenAI Realtime、コードは導入済みの Code AI を用途ごとに切替 → チャット・音声応答・コード表示・アバター演出。</p>
                 <div class="meta-tags"><span>Input</span><span>Transport</span><span>AI Core</span><span>Output</span></div>
             </div>
         </div>
@@ -1871,7 +1871,7 @@ Key:   利用者名</pre>
                     tools 接続が切れても作業セッションと子窓を保ち、復帰時に再接続します。
                 </p>
                 <div class="self-improve-detail" style="border-left-color:#00ffff; color:#aaf0ff;">
-                    AIコアなしでも Term と Code（Hermes / Pi 直接実行）を利用。<br>
+                    AIコアなしでも Term と Code（Hermes / Pi / Gemini の直接実行）を利用。<br>
                     AIコアへ接続すると Live 音声も使えます。<br>
                     ここでのオフラインは AIコア未接続の意味で、外部 AI の利用には通信が必要です。
                 </div>
@@ -2223,7 +2223,7 @@ Key:   利用者名</pre>
                 <span class="feature-icon">🔧</span>
                 <h3 class="feature-title">マルチ Code CLI 対応</h3>
                 <p class="feature-description">
-                    主な SDK / CLI の 12 方式を code1〜code6 パネルへ<br>
+                    導入済みの SDK / CLI を code1〜code6 パネルへ<br>
                     自由に割り当てて並走できます。<br>
                     新しいツールも手順に沿って追加可能。
                 </p>

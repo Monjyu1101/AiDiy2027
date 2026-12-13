@@ -173,6 +173,16 @@ describe('AiDiy Gemini model routes', () => {
     expect(aidiyGeminiModelArgument()).toBeUndefined();
     expect(process.env['AIDIY_GEMINI_EFFORT']).toBe('high');
     expect(() => aidiyGeminiModelArgument(id+',low')).toThrow();
+    expect(() => aidiyGeminiModelArgument('not_a_provider/invalid,high')).toThrow();
+    expect(process.env['AIDIY_GEMINI_EFFORT_MODEL']).toBe(id);
+    expect(aidiyGeminiThinking({ model: 'gemini-selected' })).toEqual({
+      model: 'gemini-selected',
+      config: { thinkingConfig: { thinkingLevel: 'HIGH' } },
+    });
+    expect(aidiyGeminiModelArgument(id)).toBe(id);
+    expect(aidiyGeminiThinking({ model: 'gemini-selected' })).toEqual({
+      model: 'gemini-selected',
+    });
   });
 
   it('keeps only actual Gemini quota model IDs, in observed order', () => {

@@ -108,7 +108,7 @@ Live の画面は frontend_aide の Vue 画面（`src/components/ライブ/`）�
 - Code のコードAIとモデルはAIコアのモデル情報APIから取得し、接続中のセッションへ反映する。
 - Code は通信切断時に約10秒間隔で再接続する。明示的な切断・破棄は再試行を止める。
 - Code の会話履歴は作業フォルダ別に管理し、AIコアのセッションIDで再開する。保存先はプロジェクトの `_AIDIY/aidiy_code/histories/<会話ID>.json`（`src/conversation-store.ts`）で、拡張・単独起動版・開発スペースが同じ形式で共用する。応答の途中経過ごとに書かないよう0.5秒まとめて書き、終了時に書き出す。旧 `workspaceState` 履歴は読み込まず、選択中の会話IDも同じプロジェクトに保存する。テストは一時フォルダへ書く（作業フォルダの `_AIDIY` に書かない）。旧Hermesの表示履歴は保持するが、CLIセッションIDをコアへ渡さない。
-- 未接続時の手動送信は選択した `aidiy_hermes` / `aidiy_pi` を直接実行し、検証ループは0回に固定する。オンラインと未接続のセッション・モデルは分けて保持する。
+- 未接続時の手動送信は選択した `aidiy_hermes` / `aidiy_pi` / `aidiy_gemini` を直接実行し、検証ループは0回に固定する。オンラインと未接続のセッション・モデルは分けて保持する。
 - 最終手動モデルはオンライン用 `_AIDIY/aidiy_code/aidiy_code_model.json`、未接続用 `_AIDIY/aidiy_code/aidiy_code_model_offline.json` に保存し、拡張・単独画面で共用する。
 - `src/runner.ts` と `src/protocol.ts` は引き続き Discord・Slack の直接CLI実行と対話CLIを支える。
 
@@ -149,7 +149,7 @@ Live の画面は frontend_aide の Vue 画面（`src/components/ライブ/`）�
 
 - 拡張 ID、ビュー、設定、VSIX（`dist/aidiy-code-0.1.0.vsix` / `dist/aidiy-live-0.1.0.vsix`）を分け、片方を無効にしても他方が動作する。
 - Code は選択コード添付、Provider / モデル選択、会話継続、停止、実行ログ、対話 CLI を提供し、既存 AIコードと同じ packet 識別子で進捗と正式回答を分離する。
-- Code のオフライン利用は `aidiy_hermes` / `aidiy_pi` を選択して直接実行する。エンジンとモデルはプロジェクトの `_AIDIY/aidiy_code/aidiy_code_model_offline.json` に保存し、オンライン用とは分ける。クラウドモデルの認証・通信は別途必要。
+- Code のオフライン利用は `aidiy_hermes` / `aidiy_pi` / `aidiy_gemini` を選択して直接実行する。エンジンとモデルはプロジェクトの `_AIDIY/aidiy_code/aidiy_code_model_offline.json` に保存し、オンライン用とは分ける。クラウドモデルの認証・通信は別途必要。
 - Live は接続時に作業フォルダを `CODE_BASE_PATH` として渡し、LiveAI とコードエージェントの回答（`output_request`）を表示する。
 - 単独起動版は Electron のフレームレスウィンドウ、または `--browser` でブラウザを使う。
 - VS Code 拡張・単独起動版はそのまま維持し、さらに開発スペース（AiDiy AIDE、`aidiy_aide`）の部品としても動作する。Electron 版 AIDE は「＋ Code」「＋ Live」で同じプロジェクト・利用モード・セッションの別ウィンドウを開き、Web 版は画面内タブで使う。同じ部品が3つの場所で動くことで、AIDE 開発への応用を広げる。

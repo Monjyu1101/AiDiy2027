@@ -424,7 +424,9 @@ def 変更(req: 変更入力, db: DB, user: 所有ID, audit: 監査情報):
     db.execute(text("BEGIN IMMEDIATE"))
     row = 所有文書(db, user, req.文書ID)
     分類確認(db, req.文書分類ID, row.文書分類ID)
-    for key, value in req.model_dump(exclude={"文書ID"}).items():
+    # 金額未指定は保存済みの整数を維持する。明示 null は消去。
+    除外 = {"文書ID"} if "金額" in req.model_fields_set else {"文書ID", "金額"}
+    for key, value in req.model_dump(exclude=除外).items():
         setattr(row, key, value)
     row.文書束ID = naming.文書束(row.文書分類ID, row.文書日付, row.取引先, row.伝票番号, row.金額, row.文書ID)
     for key, value in update_audit_fields(audit, timestamp=時計()).items():

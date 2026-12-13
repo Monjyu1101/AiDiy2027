@@ -122,7 +122,7 @@ const savedAgyUnavailable = computed(() =>
 );
 // 予測候補はDiag取得値だけ。autoは実行側と同じ優先順の1方式に絞る。
 const geminiPurposeDefault = (key: string) => /^(PREDICTION|DECISION)_(GOOGLE_AGY|GOOGLE|FREEAI)_MODEL$/.test(key) ? 'gemini-4-hydrogen' : 'auto';
-const predictionProviders = ['openai_oauth', 'freeai_chat', 'openai_chat', 'google_chat', 'google_agy', 'codex_cli', 'copilot_cli', 'aidiy_hermes', 'aidiy_pi', 'aidiy_codex'];
+const predictionProviders = ['openai_oauth', 'freeai_chat', 'openai_chat', 'google_chat', 'google_agy', 'codex_cli', 'copilot_cli', 'aidiy_hermes', 'aidiy_pi', 'aidiy_gemini', 'aidiy_codex'];
 const predictionAutoProviders = ['codex_cli', 'copilot_cli', 'aidiy_hermes', 'aidiy_pi', 'aidiy_codex', 'openai_oauth', 'google_agy', 'freeai_chat', 'google_chat', 'openai_chat'];
 const predictionAiOptions = computed(() => [...new Set(['auto', ...predictionProviders, selections.predictionAi])].filter(Boolean));
 const predictionCatalog = computed<Record<string, Record<string, string>>>(() => {

@@ -261,3 +261,34 @@ test('TASK / TEAM round trip retains all phases and does not revert a save from 
     assert.equal(b.state.selections.teamModelCheck,'review-three');
   } finally {a.stop();b.stop();}
 });
+
+test('aidiy_gemini is selectable for prediction and round-trips without entering auto resolution', async () => {
+  const model = 'google_oauth/gemini-4-neon';
+  const key = 'PREDICTION_AIDIY_GEMINI_MODEL';
+  const settings = {PREDICTION_AI_NAME:'auto'};
+  const available_models = {prediction_models:{aidiy_gemini:{[model]:'Gemini candidate'}}};
+  const calls = [];
+  const f = form(async (url, body) => {
+    calls.push([url, body]);
+    if (body?.save) Object.assign(settings, body.モデル設定);
+    return {data:{status:'OK',data:{モデル設定:{...settings},available_models}}};
+  });
+  try {
+    const b = f.state;
+    await tick();
+    assert.equal(b.predictionResolvedAi.value, '');
+    assert.ok(b.predictionAiOptions.value.includes('aidiy_gemini'));
+    assert.ok(b.predictionProviders.includes('aidiy_gemini'));
+    b.selections.predictionAi = 'aidiy_gemini';
+    assert.equal(b.predictionResolvedAi.value, 'aidiy_gemini');
+    assert.equal(b.predictionHasCandidates.value, true);
+    const field = b.predictionFields.find(({key: fieldKey}) => fieldKey === key);
+    assert.ok(b.predictionModelOptions(field).some(option => option.value === model));
+    b.predictionModels[key] = model;
+    await b.handleSaveOnly();
+    assert.deepEqual({...calls.at(-1)[1].モデル設定}, {PREDICTION_AI_NAME:'aidiy_gemini',[key]:model});
+    await b.loadConfig();
+    assert.equal(b.selections.predictionAi, 'aidiy_gemini');
+    assert.equal(b.predictionModels[key], model);
+  } finally {f.stop();}
+});

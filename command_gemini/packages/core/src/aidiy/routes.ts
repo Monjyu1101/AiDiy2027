@@ -165,9 +165,12 @@ export function aidiyGeminiModelInfo(id: string): Json {
 }
 
 export function aidiyGeminiModelArgument(requested?: string): string | undefined {
-  delete process.env['AIDIY_GEMINI_EFFORT'];
-  delete process.env['AIDIY_GEMINI_EFFORT_MODEL'];
+  const clearEffort = () => {
+    delete process.env['AIDIY_GEMINI_EFFORT'];
+    delete process.env['AIDIY_GEMINI_EFFORT_MODEL'];
+  };
   if (!requested || requested === 'same') {
+    clearEffort();
     const saved = read(state());
     if (typeof saved['model'] === 'string' && typeof saved['effort'] === 'string' &&
         aidiyGeminiEfforts(saved['model']).includes(saved['effort'])) {
@@ -176,15 +179,19 @@ export function aidiyGeminiModelArgument(requested?: string): string | undefined
     }
     return undefined;
   }
-  if (!requested.includes(',')) return requested;
+  if (!requested.includes(',')) {
+    clearEffort();
+    return requested;
+  }
   const [model, effort, ...extra] = requested.split(',');
-  const supported = aidiyGeminiModelInfo(selectAiDiyGoogleModel(model).id)['effort_list'];
+  const id = selectAiDiyGoogleModel(model).id;
+  const supported = aidiyGeminiModelInfo(id)['effort_list'];
   if (!model || !effort || extra.length || !(MODEL_EFFORTS as readonly string[]).includes(effort) ||
       !Array.isArray(supported) || !supported.includes(effort)) {
     throw new Error('この Gemini モデルでは指定したエフォートを使用できません。Diag で一覧を確認してください。');
   }
   process.env['AIDIY_GEMINI_EFFORT'] = effort;
-  process.env['AIDIY_GEMINI_EFFORT_MODEL'] = selectAiDiyGoogleModel(model).id;
+  process.env['AIDIY_GEMINI_EFFORT_MODEL'] = id;
   return model;
 }
 

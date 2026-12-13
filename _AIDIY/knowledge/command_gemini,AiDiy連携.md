@@ -3,6 +3,7 @@
 - 本体は `command_gemini`、起動名は `aidiy_gemini`。表示版は `0.75.0+aidiy`（上流 `0.75.0-nightly.20261208.g47337ee16` ベース。正式版への入れ替えではありません）。通常セットアップと単独セットアップの両方に対応し、Diag の Pi の次に表示します。Windows の選択メニューは `scripts/cli_bat/_gemini_cli.bat`。
 - `google_chat/...` は AiDiy の `google_key_id`、`freeai_chat/...` は `freeai_key_id` を使います。通常の Gemini API と FreeAI のキーを混ぜません。上流 Gemini CLI の Google ログインは [Google が一般利用者・Google AI Pro/Ultra について終了を告知](https://developers.google.com/gemini-code-assist/docs/deprecations/code-assist-individuals?hl=ja) しています。OAuth は許可済みアプリの `_config/AiDiy_key.json` の `google_oauth_client_id` と `google_oauth_client_secret` に設定し、ログイン先の利用資格を確認します。Diag のモデル一覧には `google_oauth` を載せません。Agy・別の API キーには切り替えません。
 - Diag は Pi と同じ候補・表示名・能力を経路付きにして実行用 `aidiy_gemini_models_info.json` を生成します。Google OAuth の一覧取得・出力は行わず、旧 `google_oauth_models_info.json` は書き込み成功時に削除します。対応が確認できた場合にだけモデル別の `max_tokens` / `effort_list` を書き出します。Code・Navi・入力予測・VS Code 拡張の Gemini 選択では、同じ配置先の `aidiy_gemini` を起動します。他のエンジンへ OAuth 候補や認証は渡しません。
+- Web・Avatar・Diag の「AI設定再起動」では、入力予測の方式として `aidiy_gemini` を手動選択できます。モデル候補は Diag の一覧を参照します。`auto` の優先順は変わりません。
 - 通常実行の MCP は `_config/AiDiy_mcp.json` から AiDiy のループバック HTTP だけを取り込み、`/sse` は同じ endpoint の `/mcp` に変換します。既存の Gemini ユーザー設定・組織設定・ツールの許可／拒否を尊重します。入力予測はツールなし。Navi は作業フォルダ内の一覧・検索・読取だけを使い、MCP・拡張・フックを起動しません。
 - Windows の日本語 IME は Gemini CLI の標準動作を利用し、Pi 専用の補正は流用しません。外部 CLI 委譲は Pi と同じ実行基盤を使用します。Discord / Slack 用のエンジン選択は今回のモデル通信とは別です。
 

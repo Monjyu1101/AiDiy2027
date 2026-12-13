@@ -4,10 +4,12 @@ Run: python -m unittest discover -s scripts/checks -p test_repository_paths.py
 """
 import json
 from functools import lru_cache
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import subprocess
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 # Leave 79 UTF-16 code units for the checkout root and separator under MAX_PATH.
@@ -30,11 +32,6 @@ def index_paths(include_others=False):
     return {p for p in result.split("\0") if p}
 
 
-@lru_cache(maxsize=1)
-def checkout_paths():
-    return [p for p in index_paths(True) if (ROOT / p).exists()]
-
-
 class RepositoryPathTests(unittest.TestCase):
     def test_default_windows_clone_location(self):
         # 48 UTF-16 units for the location, plus a separator, leave 210 for a path.
@@ -46,23 +43,51 @@ class RepositoryPathTests(unittest.TestCase):
         self.assertEqual(oversized, [], "Tracked paths must fit a standard Windows checkout")
 
     def test_checkout_paths_fit_windows_budget(self):
-        oversized = [p for p in checkout_paths()
-                     if len(p.encode("utf-16-le")) // 2 > MAX_RELATIVE_PATH]
+        # checkout に失敗すると対象のファイルは存在しない。改めて存在を確認しない。
+        oversized = sorted(p for p in index_paths(True)
+                           if len(p.encode("utf-16-le")) // 2 > MAX_RELATIVE_PATH)
         self.assertEqual(oversized, [], "Shorten paths instead of relying on long-path mode")
 
     def test_filenames_fit_target(self):
-        oversized = [p for p in checkout_paths()
-                     if len(Path(p).name.encode("utf-16-le")) // 2 > MAX_FILENAME]
+        oversized = sorted(p for p in index_paths(True)
+                           if len(PurePosixPath(p).name.encode("utf-16-le")) // 2 > MAX_FILENAME)
         self.assertEqual(oversized, [], "Keep individual filenames within 70 characters")
 
     def test_snapshot_paths_are_case_insensitively_unique(self):
         seen = {}
-        for path in checkout_paths():
-            if not path.endswith(".snap"):
-                continue
+        for path in sorted(index_paths(True)):
             key = path.casefold()
+            if not key.endswith(".snap"):
+                continue
             self.assertNotIn(key, seen, f"Windows snapshot collision: {path}")
             seen[key] = path
+
+    def test_strict_checks_detect_index_entries_not_checked_out(self):
+        # 一時Gitのインデックスだけへ追加し、Windowsで展開されなかった状態を再現する。
+        long_path = "/".join(["a" * 65, "b" * 65, "c" * 60, "test.txt"])
+        long_name = "name/" + "d" * 70 + ".txt"
+        paths = [long_path, long_name, "snapshots/Example.snap", "snapshots/example.SNAP"]
+        with TemporaryDirectory() as tmp:
+            cwd = Path(tmp)
+            subprocess.run(["git", "init", "--quiet"], cwd=cwd, check=True)
+            blob = subprocess.check_output(["git", "hash-object", "-w", "--stdin"], cwd=cwd, input=b"").decode().strip()
+            entries = "".join(f"100644 {blob}\t{p}\n" for p in paths).encode()
+            subprocess.run(["git", "-c", "core.ignorecase=false", "update-index", "--index-info"],
+                           cwd=cwd, input=entries, check=True)
+            self.assertTrue(all(not (cwd / p).exists() for p in paths))
+            index_paths.cache_clear()
+            try:
+                with patch(f"{__name__}.ROOT", cwd):
+                    self.assertEqual(index_paths(), set(paths))
+                    self.test_default_windows_clone_location()
+                    with self.assertRaisesRegex(AssertionError, "Shorten paths"):
+                        self.test_checkout_paths_fit_windows_budget()
+                    with self.assertRaisesRegex(AssertionError, "Keep individual filenames"):
+                        self.test_filenames_fit_target()
+                    with self.assertRaisesRegex(AssertionError, "Windows snapshot collision"):
+                        self.test_snapshot_paths_are_case_insensitively_unique()
+            finally:
+                index_paths.cache_clear()
 
     def test_aliases_preserve_unsuffixed_names_and_windows_branch(self):
         # These 31 assertions had no @suffix variants before the rename.

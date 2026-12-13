@@ -100,7 +100,10 @@ class FilingTests(unittest.TestCase):
         unclear_key = "c" * 32
         unclear = naming.保存相対パス("研究資料", "2026-12-02", "社_本社", "S-2", 100,
                                    "source.pdf", unclear_key, stamp, False)
-        for name in [custom, legacy, nested, unclear, "研究資料/作業用.tmp"]:
+        large_key, large_amount = "d" * 32, 9_007_199_254_740_993
+        large = naming.保存相対パス("領収書", "2026-12-02", "メーカー", "S-3", large_amount,
+                                 "source.pdf", large_key, stamp, False)
+        for name in [custom, legacy, nested, unclear, large, "研究資料/作業用.tmp"]:
             file = self.root / name
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(self.content)
@@ -119,7 +122,7 @@ class FilingTests(unittest.TestCase):
         with Session(self.engine) as db:
             docs = {row.文書ID: row for row in db.scalars(select(F文書内容))}
             self.assertEqual(set(docs), {first["文書ID"], revised["文書ID"], custom_key,
-                                         old_key, nested_key, unclear_key})
+                                         old_key, nested_key, unclear_key, large_key})
             self.assertEqual(docs[first["文書ID"]].文書束ID, docs[revised["文書ID"]].文書束ID)
             self.assertEqual(docs[first["文書ID"]].金額, 0)
             self.assertEqual((docs[custom_key].取引先, docs[custom_key].伝票番号,
@@ -132,6 +135,28 @@ class FilingTests(unittest.TestCase):
             self.assertEqual(db.get(classes.F文書分類, docs[custom_key].文書分類ID).文書分類名, "研究資料")
             for table in ("F文書発行", "F文書印刷", "F文書印刷確認"):
                 self.assertEqual(db.connection().exec_driver_sql(f'SELECT COUNT(*) FROM "{table}"').scalar(), 0)
+        # 復元された負数・ブラウザーで丸めが発生する大きな整数も、備考だけの更新では再送しない。
+        for key, original, amount in ((nested_key, nested, -5), (large_key, large, large_amount)):
+            with self.subTest(金額=amount):
+                row = self.post("取得", {"文書ID": key}, who="admin").json()["data"]
+                payload = {field: row[field] for field in (
+                    "文書ID", "文書分類ID", "文書日付", "タイトル", "伝票番号", "取引先", "有効"
+                )}
+                changed = self.post("変更", {**payload, "備考": "索引だけ更新"}, who="admin")
+                self.assertEqual(changed.status_code, 200, changed.text)
+                self.assertEqual(changed.json()["data"]["金額"], amount)
+                self.assertEqual(changed.json()["data"]["文書束ID"], row["文書束ID"])
+                with Session(self.engine) as db:
+                    saved = db.get(F文書内容, key)
+                    self.assertEqual((saved.文書ID, saved.相対パス, saved.金額), (key, original, amount))
+                    self.assertEqual(saved.SHA256, hashlib.sha256(self.content).hexdigest())
+                self.assertEqual(self.post("ファイル", {"文書ID": key}, who="admin").content, self.content)
+                for replacement in (123, None):
+                    changed = self.post("変更", {**payload, "金額": replacement}, who="admin")
+                    self.assertEqual(changed.status_code, 200, changed.text)
+                    self.assertEqual(changed.json()["data"]["金額"], replacement)
+                self.assertEqual(self.post("変更", {**payload, "金額": -5}, who="admin").status_code, 422)
+                self.assertEqual(self.post("ファイル", {"文書ID": key}, who="admin").content, self.content)
         self.assertEqual(self.post("ファイル", {"文書ID": custom_key}, who="admin").content, self.content)
         self.assertEqual(self.post("ファイル", {"文書ID": custom_key}, who="other").status_code, 404)
         self.assertEqual({p: (p.read_bytes(), p.stat().st_mtime_ns) for p in prior}, prior)

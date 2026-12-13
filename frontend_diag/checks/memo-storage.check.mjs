@@ -5,8 +5,9 @@
 // https://github.com/monjyu1101/AiDiy2027
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,mkdir,writeFile,readFile,readdir,lstat,symlink,link,rm,rename} from 'node:fs/promises';
+import fs,{mkdtemp,mkdir,writeFile,readFile,readdir,lstat,symlink,link,rm,rename} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
+import {syncBuiltinESMExports} from 'node:module';
 import path from 'node:path';
 import {createMemoStore} from '../memo/保存.mjs';
 async function fixture(t){const root=await mkdtemp(path.join(tmpdir(),'aidiy-memo-'));t.after(()=>rm(root,{recursive:true,force:true}));const launch=path.join(root,'launch'),project=path.join(root,'project');await mkdir(launch);await mkdir(project);return {root,launch,project};}
@@ -131,18 +132,61 @@ test('ゴミ箱は原本を復元可能に退避し一覧から除外、古いre
  assert.equal((await store.list()).メモ[0].本文,note.本文);
  await assert.rejects(store.trash({保存先:source.id,id:'../bad.txt',revision:note.revision}),{status:400});
 });
-test('テキストメモの本文とsidecarを退避しリンクのゴミ箱を拒否',async t=>{
+test('テキストのゴミ箱は本文・sidecarを一緒に退避し、同名の別メモは表示設定を継承しない',async t=>{
  const {launch,project}=await fixture(t),store=createMemoStore({launchRoot:launch});
  const source=(await store.list()).保存先[0];await mkdir(source.パス,{recursive:true});
- await writeFile(path.join(source.パス,'old.txt'),'legacy\r\n');
- let note=(await store.list()).メモ[0];note=await store.save({...edit(note,note.本文),色:'pink'});
+ const file=path.join(source.パス,'old.txt'),body='legacy\r\n',期限='2027-12-25T00:15:00.000Z';
+ const 画像='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+ await writeFile(file,body);
+ let note=(await store.list()).メモ[0];note=await store.save({...edit(note,note.本文),色:'pink',期限,画像});
+ const sidecar=(await readdir(source.パス)).find(name=>name.startsWith('.memo-'));
+ const originalSidecar=await readFile(path.join(source.パス,sidecar));
  await symlink(project,path.join(source.パス,'.trash'),process.platform==='win32'?'junction':'dir');
  await assert.rejects(store.trash({保存先:source.id,id:note.id,revision:note.revision}),{status:400});
  await rm(path.join(source.パス,'.trash'));
  await store.trash({保存先:source.id,id:note.id,revision:note.revision});
  const trash=path.join(source.パス,'.trash'),folder=path.join(trash,(await readdir(trash))[0]);
- assert.equal((await readdir(folder)).length,2);
- assert.equal(await readFile(path.join(folder,note.id),'utf8'),'legacy\r\n');
+ assert.deepEqual((await readdir(folder)).sort(),[sidecar,note.id].sort());
+ assert.equal(await readFile(path.join(folder,note.id),'utf8'),body);
+ assert.deepEqual(await readFile(path.join(folder,sidecar)),originalSidecar);
+ await assert.rejects(lstat(path.join(source.パス,sidecar)),{code:'ENOENT'});
+ await writeFile(file,'別の付箋',{flag:'wx'});
+ const replacement=await store.read({保存先:source.id,id:note.id});
+ assert.equal(replacement.本文,'別の付箋');assert.equal(replacement.色,'yellow');assert.equal(replacement.期限,undefined);assert.equal(replacement.画像,undefined);
+ await rm(file);await rename(path.join(folder,note.id),file);await rename(path.join(folder,sidecar),path.join(source.パス,sidecar));
+ assert.deepEqual(await createMemoStore({launchRoot:launch}).read({保存先:source.id,id:note.id}),note);
+});
+test('本文を移動できなければ元のsidecarを戻し、外部変更があれば上書きしない',async t=>{
+ const realRename=rename;
+ for(const changed of [false,'別の本文','同じ本文'])await t.test(changed||'旧設定を復元',async child=>{
+  const {launch}=await fixture(child),store=createMemoStore({launchRoot:launch}),source=(await store.list()).保存先[0];
+  await mkdir(source.パス,{recursive:true});const file=path.join(source.パス,'locked.txt');await writeFile(file,'元の本文');
+  let note=(await store.list()).メモ[0];note=await store.save({...edit(note,note.本文),色:'pink'});
+  const sidecar=(await readdir(source.パス)).find(name=>name.startsWith('.memo-'));
+  const original=await readFile(path.join(source.パス,sidecar));
+  const mock=child.mock.method(fs,'rename',async (from,to)=>{
+   if(from!==file)return realRename(from,to);
+   if(changed){
+    const replacement=path.join(source.パス,'.replacement');
+    await writeFile(replacement,changed==='同じ本文'?note.本文:'置き換えた本文');
+    await realRename(replacement,file);
+   }
+   throw Object.assign(new Error('locked'),{code:'EBUSY'});
+  });
+  syncBuiltinESMExports();
+  try{await assert.rejects(store.trash({保存先:source.id,id:note.id,revision:note.revision}),changed?{status:409}:{code:'EBUSY'});}
+  finally{mock.mock.restore();syncBuiltinESMExports();}
+  const trash=path.join(source.パス,'.trash');
+  if(changed){
+   const [entry]=await readdir(trash);
+   assert.deepEqual(await readFile(path.join(trash,entry,sidecar)),original);
+   const current=await store.read({保存先:source.id,id:note.id});
+   assert.equal(current.本文,changed==='同じ本文'?note.本文:'置き換えた本文');assert.equal(current.色,'yellow');
+  }else{
+   assert.deepEqual(await readdir(trash),[]);
+   assert.deepEqual(await store.read({保存先:source.id,id:note.id}),note);
+  }
+ });
 });
 test('原色6色と既存パステル色は保存・再読込できる',async t=>{
  const {launch}=await fixture(t),options={launchRoot:launch,getProjectRoot:()=>launch},store=createMemoStore(options);

@@ -13,7 +13,7 @@ AiDiy は、日本語を第一言語とするフルスタック業務システ�
 
 - Backend: FastAPI + SQLAlchemy + SQLite（core 8091 / apps 8098）。
 - Command Hermes: `aidiy_hermes` コード支援 CLI（常駐なし）。
-- Command Gemini: `aidiy_gemini`（`0.75.0+aidiy`）。Google API / FreeAI を区別する同梱 Gemini CLI。Google OAuth は対象環境のみ。常駐なし。
+- Command Gemini: `aidiy_gemini`（`0.75.0+aidiy`、常駐なし）。同梱 Gemini CLI と Pi の共通モデル情報を使い、Google API／FreeAI、OpenAI OAuth などを接続先ごとに選ぶ。[導入・対応範囲](./_AIDIY/knowledge/command_gemini,AiDiy連携.md)
 - Command Pi: `aidiy_pi` コード支援 CLI（MIT の Pi を同梱、常駐なし）。Hermes と同じ区分名でモデル一覧・キー・OAuth・MCP を使う。
 - Command Codex: `aidiy_codex` コード支援 CLI（Apache-2.0 の OpenAI Codex を同梱しコンパイルして `~/.aidiy/bin/codex` に配置、常駐なし）。Hermes / Pi と同じ区分名で `--model <区分>/<モデル名>` を使う。
 - Backend Tools: MCP サーバーは Windows で22、Linux / macOS で21（日誌・エージェントハブ MCP を含み、Windows Control は Windows のみ）。OpenAI / Ollama 互換の Chat Completions も提供（8095）。
@@ -21,9 +21,9 @@ AiDiy は、日本語を第一言語とするフルスタック業務システ�
 - Backend TaskTeam: AIタスク実行 + 定期タスクと複数AIエージェントのチーム活動を統合したサーバー（ポート 8093）。
 - Frontend Diag: `aidiy_diag` の環境診断・設定・起動管理（ポート自動割り当て）。付箋メモ `aidiy_memo` も同梱。
 - Frontend Web: Vue 3 + Vite + TypeScript の業務 UI。T日誌の一覧・編集は Apps の日誌 API と専用 SQLite DB を利用（8090）。
-- Fファイリング（Core / Web）: F文書分類マスタ、F文書内容で原本の保存・検索、F文書発行で売上伝票をPDF化、F文書印刷で選択プリンターのスプールを1件ずつ制御。ブラウザー印刷、文書ID単位の印刷確認を共用する。[仕様・運用](./_AIDIY/knowledge/共通,文書ファイリング.md)。
+- Fファイリング（Core / Web）: F文書分類、F文書内容、F文書発行、F文書印刷。原本・改訂の保管、カメラとAI入力候補、売上伝票のPDF化、分類別の逐次印刷と共通の印刷確認に対応。[仕様・運用](./_AIDIY/knowledge/共通,文書ファイリング.md)。
 - Frontend Avatar: Electron / Web デュアルモードの AI Avatar UI（ポート 8092）。
-- Frontend VS Code: VS Code 拡張 2 種（AIコアの各 Code CLI を選択し、未接続時は Hermes / Pi を選択して直接実行する AiDiy (Code)、AIコアへ接続する音声会話の AiDiy (Live)）と単独起動版（常駐なし）。どちらも開発スペース（`aidiy_aide`）の部品としても動作。
+- Frontend VS Code: VS Code 拡張 2 種（AIコアの各 Code CLI を選択し、未接続時は Hermes / Pi / Gemini を選択して直接実行する AiDiy (Code)、AIコアへ接続する音声会話の AiDiy (Live)）と単独起動版（常駐なし）。どちらも開発スペース（`aidiy_aide`）の部品としても動作。
 - Frontend Discord: Hermes / Pi チャットと AIコア Live 音声会話をつなぐ任意起動の Discord Bot（接続パネル付き）。
 - Frontend Slack: HTTPS の定期取得で Hermes / Pi チャットへ接続する任意起動の Slack Bot（音声なし）。Discord 版と双子の接続パネルで、両方をそろえて保守する。
 - Frontend Navi: `aidiy_navi` の開発案内。ナビ・再評価は読み取り専用。「自動航行」を明示的にオンにすると、専用 Code がファイルを変更し、再評価を繰り返す。AIDE の「＋ Navi」からも開ける。

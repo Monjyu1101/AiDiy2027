@@ -37,7 +37,7 @@
 
 - バックエンド: FastAPI + SQLAlchemy + SQLite
 - Command Hermes: `command_hermes` / `aidiy_hermes`（`0.23.6+aidiy`。上流のCLI向け修正を選んで取り込み）
-- Command Gemini: `command_gemini` / `aidiy_gemini`（`0.75.0+aidiy`）。本家 Gemini CLI の nightly を基に、Google API と FreeAI を接続先ごとに選択できます。Google OAuth は対象アカウント・許可済みアプリに限ります。[導入・認証・MCP](./_AIDIY/knowledge/command_gemini,AiDiy連携.md)
+- Command Gemini: `command_gemini` / `aidiy_gemini`（`0.75.0+aidiy`）。本家 Gemini CLI の nightly が土台。Diag が Pi と同じ候補から生成する専用のモデル一覧で、Google API／FreeAI、OpenAI OAuth などを切り替えます。Google OAuth は一覧に含めず、認証済み agy.exe を使う場合は別経路です。[導入・認証・MCP](./_AIDIY/knowledge/command_gemini,AiDiy連携.md)
 - Command Pi: `command_pi` / `aidiy_pi`（`1.8.0+aidiy`。MIT の Pi に AiDiy のモデル一覧・キー・OAuth・MCP を連携）
 - Command Codex: `command_codex` / `aidiy_codex`（OpenAI Codex 0.177.3 が土台の `0.177.3+aidiy`。Rust でコンパイルし `~/.aidiy/bin/codex` に配置）
 - Diagの「モデル一覧」を再取得・書込すると、対応モデルのコンテキスト上限と選択可能なエフォートを各CLIで利用できます。Hermes／Piは対応するAPI／OAuthモデルでも `/model` から選択できます。
@@ -68,17 +68,17 @@
 - **開発スペース（宇宙をテーマにした AIDE 開発環境）** — プロジェクトを宇宙に見立て、フォルダは銀河、ファイルは星・惑星として浮かびます。目指すのは「ソースをほぼ触らない AIDE」。宇宙で全体を眺め、エクスプローラーで辿り、読み取り専用のビューアで中身を読み、変更は Code（コード支援）と Live（音声会話）に頼んで AI に任せます。起点日時より後に AI が更新したファイルは明滅し、どこが変わったかをひと目で見つけられます。Code / Live は単独起動・VS Code 拡張のまま使え、さらに開発スペースの部品として AIDE の中から同じプロジェクトで呼び出せるため、AIDE 開発への応用が広がります。`aidiy_aide` で起動します
 - **エージェントハブとオーケストレーション** — AIDEの「HUB」、Diag、または単独の `aidiy_hub` から、同じプロジェクトの作業窓をつなぎます。Code／Navi右側の内蔵Codeで「HUB連携」をオンにし、普段の入力欄から送信すると、その会話が依頼を取りまとめます。連携は既定オフ、依頼の実行は2参加者以上です。HUBの「AI状況」「依頼」「履歴」で参加窓、進捗、結果を確認できます。重なる書込みは待機し、自動マージはしません。[使い方](./_AIDIY/knowledge/frontend_aide,エージェントハブ連携.md)。
 - **Browser の撮影と貼り付け** — カメラボタンで表示中のページをPNGとして保存し、同じ画像をクリップボードへコピーします。資料への貼り付けや、Code／Liveへの下書き連携に使えます。
-- **ファイリング管理（C管理 → Fファイリング）** — 開発資料・領収書・納品書・発行済み売上伝票をF文書内容で分類・検索し、同じPDF原本をダウンロードまたはブラウザーで印刷します。カメラ画像や取引先PDFから分類・日付・取引先・金額の入力候補を作れます。文書分類はF文書分類マスタで管理します。印刷済みの確認は文書ごとに記録し、F文書内容とF文書印刷で共用します。
-- **印刷スプーリング制御** — 保存済みの売上伝票をF文書発行でPDF化。F文書印刷ではプリンターを選んで開始し、その宛先の待機依頼を、OSのキューが空いてから1件ずつ送信します。印刷確認済み・同じ原本の送信済み依頼は再送しません。 [運用手順](./_AIDIY/knowledge/共通,文書ファイリング.md)
-- **商品売上・仕入の税額** — 商品と取引先の設定から、標準・軽減・非課税を区分して伝票単位で集計。編集画面の「税額計算」タブで入力中の試算を確認できます。
-- **マルチ Code CLI 対応** — `claude_sdk` / `claude_cli` / `copilot_cli` / `codex_cli` / `antigravity_cli` / `agy_cli` / `grok_cli` / `muse_cli` / `opencode_cli` / `aidiy_hermes` / `aidiy_pi` / `aidiy_codex`（コンパイル済みの場合）を切り替えて、`code1`〜`code6` の6コードパネルで同時並走
+- **ファイリング管理（C管理 → Fファイリング）** — F文書分類で分類を管理し、F文書内容で開発資料・領収書などの原本と改訂を保管・検索します。カメラ画像や取引先PDFから分類・日付・取引先・伝票番号・金額の入力候補を作り、確認して登録できます。新規DB作成時は原本から索引を復元し、発行・印刷履歴は復元しません。[F文書 操作編](./docs/セルフテスト、操作ガイド/セルフテスト,frontend_web,F文書編.md)
+- **印刷スプーリング制御** — 保存済みの売上伝票をF文書発行でPDF化。F文書印刷は停止状態から始まり、開始後に分類別（未指定なら既定）のプリンターへ、待機依頼を1件ずつ送ります。ブラウザー手動印刷はサーバーのキューやSumatra PDFを使いません。受付と印刷完了を分け、F文書内容・印刷で文書ごとの確認を共用します。 [運用手順](./_AIDIY/knowledge/共通,文書ファイリング.md)
+- **商品売上・仕入の税額** — 商品と取引先の設定から、標準・軽減・非課税を区分して伝票単位で集計。編集画面の「内容」タブで、見出しの右側（狭い画面では下）に入力中の試算を表示します。
+- **マルチ Code CLI 対応** — `claude_sdk` / `claude_cli` / `copilot_cli` / `codex_cli` / `antigravity_cli` / `agy_cli` / `grok_cli` / `muse_cli` / `opencode_cli` / `aidiy_hermes` / `aidiy_pi` / `aidiy_gemini` / `aidiy_codex`（コンパイル済みの場合）を切り替えて、`code1`〜`code6` の6コードパネルで同時並走
 - **Antigravity / Agy** — Windows の実行ファイルは `agy.exe`。従来の Code AI は `antigravity_cli`、保存済み Google ログインを使う場合はコードで `agy_cli`、テキストチャットで `google_agy` を選びます。Diag の「導入状況」では「Antigravity CLI」が標準配置を管理し、「agy.exe」が PATH・標準配置・VS Code 拡張の検出結果を表示します。[Agy の運用手順](./_AIDIY/knowledge/backend_server,AGY-Googleログイン運用.md)
 - **AIタスク自動実行** — 要求を登録すると AI が明細タスクへ分解し、`backend_taskteam` が Code CLI で実行。カンバン方式でも垂直の流れ作業だけでもなく、先行SEQ（複数指定可）で水平の並行分岐を含む**自由なタスクフロー**を定義でき、**クリティカルパス**基準のフロー図で可視化・実行（単独アプリ aidiy_task から操作）
 - **自己改善機構** — コードエージェントが修正後に変更を検出した場合、`_AIDIY/knowledge/` への知見整理を続け、次の作業で参照できるようにする
 - **T日誌** — Web の「Tトラン」から、利用者・日付ごとの作業や作業時間、明細本文、画像・ファイルを記録します。一覧では日付範囲・利用者・プロジェクト・文字検索で全利用者の日誌を探せます。AI は `aidiy_dialy_control` から同じ日誌を検索し、作業・明細を登録・変更・削除できます。[日誌 MCP の仕様](./_AIDIY/knowledge/backend_tools,構成.md#t日誌の操作)
 - **日本語ネイティブ** — テーブル名・API・コンポーネント名まで日本語で統一
 - **AI 音声対話コーディング** — Avatar に話しかけながらコードを書き進められる
-- **VS Code 拡張** — AiDiy (Code) はセカンダリサイドバーから AIコアへ接続して各 Code CLI を選び、未接続時は `aidiy_hermes` / `aidiy_pi` を選択して直接実行します。選択コード添付、モデル選択、会話継続、停止、実行ログを利用できます。AiDiy (Live) は AIコアへ接続し、作業フォルダを共有した音声・文字のライブ会話を利用。どちらも `aidiy_code` / `aidiy_live` で単独ウィンドウ起動が可能。さらに開発スペース（`aidiy_aide`）の部品としても動作し、AIDE の「＋ Code」「＋ Live」から同じプロジェクトの Code / Live を開けます
+- **VS Code 拡張** — AiDiy (Code) はセカンダリサイドバーから AIコアへ接続して各 Code CLI を選び、未接続時は `aidiy_hermes` / `aidiy_pi` / `aidiy_gemini` を選択して直接実行します。選択コード添付、モデル選択、会話継続、停止、実行ログを利用できます。AiDiy (Live) は AIコアへ接続し、作業フォルダを共有した音声・文字のライブ会話を利用。どちらも `aidiy_code` / `aidiy_live` で単独ウィンドウ起動が可能。さらに開発スペース（`aidiy_aide`）の部品としても動作し、AIDE の「＋ Code」「＋ Live」から同じプロジェクトの Code / Live を開けます
 
 ---
 
@@ -166,8 +166,8 @@ Diag を No にした場合は、以下を個別に選びます。
 
 Diag の選択にかかわらず、この配置先の既存プロセスを照合して停止対象を整理します。Diag を使う場合はその後に画面を開き、使わない場合は選択したサービスを順に起動します。Code / AIDE / Discord / Slack は通常の全体停止対象から除外されます。既定値は `scripts/起動対象.json` と `_start.py` の `collect_startup_choices()` を参照してください。
 
-`aidiy_hermes` / `aidiy_pi` / `aidiy_codex` は、AIコードパネルまたは端末から必要に応じて起動する CLI です。`aidiy_codex` はコンパイル後に利用できます。
-Code / Live は全体起動の個別選択のほか、VS Code のコマンドパレットの **AiDiy Code: チャットを開く** / **AiDiy Live: ライブ会話を開く**、または `aidiy_code` / `aidiy_live` で起動できます。Code のオンライン利用と Live は `backend_server`（8091）が必要です。Code は AIコア未接続時に Hermes / Pi を選択して直接実行でき、選んだ AI サービスの認証・通信は別途必要です。
+`aidiy_hermes` / `aidiy_pi` / `aidiy_gemini` / `aidiy_codex` は、AIコードパネルまたは端末から必要に応じて起動する CLI です。`aidiy_codex` はコンパイル後に利用できます。
+Code / Live は全体起動の個別選択のほか、VS Code のコマンドパレットの **AiDiy Code: チャットを開く** / **AiDiy Live: ライブ会話を開く**、または `aidiy_code` / `aidiy_live` で起動できます。Code のオンライン利用と Live は `backend_server`（8091）が必要です。Code は AIコア未接続時に Hermes / Pi / Gemini を選択して直接実行でき、選んだ AI サービスの認証・通信は別途必要です。
 
 `frontend_channels/` は外部接続チャンネル群の親ディレクトリです。`discord/` と `slack/` は同じ階層の独立モジュールで、将来のチャンネルもここへ追加します。構成と共通方針は [Channels README](./frontend_channels/README.md) を参照してください。
 
@@ -339,7 +339,7 @@ cleanup のために新しい Python / Node.js や対象仮想環境は要求し
 - `_start.py` は **CLI 引数で backend/web/avatar を切り替える方式ではありません**。起動時の対話で選びます。
 - Claude 系のブラウザ自動操作を使う場合は `backend_tools` も起動してください。
 - `_start.py` 起動時のバックエンドは `uvicorn --reload` なしです。コード変更を即反映したい場合は個別起動か reboot 機構を使います。
-- `command_gemini` は常駐しません。全体 setup または `python command_gemini/_setup.py` で導入し、Diag の Pi の隣または `aidiy_gemini` から起動します。Windows の選択メニューは `scripts/cli_bat/_gemini_cli.bat` です。
+- `command_gemini` は常駐しません。全体 setup または `python command_gemini/_setup.py` で導入し、Diag の Pi の隣または `aidiy_gemini` から起動します。Windows の選択メニューは `scripts/cli_bat/_gemini_cli.bat` です。[Gemini 操作編](./docs/セルフテスト、操作ガイド/セルフテスト,aidiy_gemini,操作編.md)
 - `command_hermes` / `command_pi` / `command_codex` は `_start.py` では起動しません。`python _setup.py` で導入（Codex はコンパイル）し、`aidiy_hermes` / `aidiy_pi` / `aidiy_codex` を必要時に実行します。
 - Code / Live の単独画面は `_start.py` の個別起動対象です。VS Code 拡張自体は VS Code から開きます。拡張の設定や対応範囲は Code が `frontend_aide/host/README.md`、Live が `frontend_aide/host/aidiy_live/README.md` を参照してください。
 - Web フロントの AI 画面ルートは **`/AiDiy`** です。
