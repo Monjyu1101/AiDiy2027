@@ -5,11 +5,13 @@ import contextlib
 import importlib.util
 import io
 import json
+import logging
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -167,6 +169,48 @@ class ChannelsGroupTests(unittest.TestCase):
         self.assertNotIn('フロントエンド(Discord) のクリーンアップ', self.output.getvalue())
         self.assertNotIn('フロントエンド(Slack) のクリーンアップ', self.output.getvalue())
         self.assertEqual(self.output.getvalue().count('Channels (Discord / Slack) のクリーンアップ完了'), 1)
+
+    def test_channels_config_check_does_not_claim_a_write(self):
+        for folder in FOLDERS:
+            with self.subTest(folder=folder), tempfile.TemporaryDirectory() as temporary:
+                module = load(f'{folder}/_setup.py')
+                fixture = Path(temporary)
+                fixture_conf = fixture / 'backend_server/conf/conf_json.py'
+                fixture_conf.parent.mkdir(parents=True)
+                fixture_conf.write_bytes((ROOT / 'backend_server/conf/conf_json.py').read_bytes())
+                settings = fixture / '_config/AiDiy_key.json'
+                settings.parent.mkdir()
+                settings.write_text('{"discord_bot_token":"synthetic-discord","slack_bot_token":"synthetic-slack"}',
+                                    encoding='utf-8')
+                with patch.object(module, 'THIS_DIR', fixture / folder), \
+                        patch.object(sys, 'path', sys.path[:]), \
+                        patch.dict(sys.modules, {'log_config': SimpleNamespace(get_logger=logging.getLogger)}):
+                    self.output.seek(0)
+                    self.output.truncate()
+                    with self.assertLogs(level='INFO') as first:
+                        module._supplement_config()
+                    saved = settings.read_bytes()
+                    config = json.loads(saved.decode('utf-8-sig'))
+                    self.assertEqual(config['discord_bot_token'], 'synthetic-discord')
+                    self.assertEqual(config['slack_bot_token'], 'synthetic-slack')
+                    self.assertIn('PORT_CORE', config)
+                    self.assertTrue(any('設定ファイル保存完了' in line for line in first.output))
+                    with self.assertLogs(level='INFO') as second:
+                        module._supplement_config()
+                    self.assertFalse(any('設定ファイル保存完了' in line for line in second.output))
+                    self.assertEqual(settings.read_bytes(), saved)
+                    self.assertEqual(self.output.getvalue().count('共通設定を確認しました。'), 2)
+                    self.assertNotIn('不足キーを補完しました', self.output.getvalue())
+                    self.assertNotIn('synthetic-', self.output.getvalue())
+
+                    invalid = b'{broken'
+                    settings.write_bytes(invalid)
+                    self.output.seek(0)
+                    self.output.truncate()
+                    with self.assertLogs(level='ERROR'), self.assertRaises(ValueError):
+                        module._supplement_config()
+                    self.assertEqual(settings.read_bytes(), invalid)
+                    self.assertNotIn('[OK]', self.output.getvalue())
 
     def test_setup_components_suppress_headers_without_skipping_work(self):
         for folder, label in zip(FOLDERS, ('discord', 'slack')):

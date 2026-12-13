@@ -34,6 +34,10 @@ Electronの基本操作・表示は [共通,Electronウィンドウ基本方針.
 9. 画面下部は aidiy_code / aidiy_live と同じ「モデル ▾」と現在のモデル（`Live: … · Code: aidiy_hermes - …`）を表示し、接続中に押すと設定を開いて「適用して再接続」で切断・保存・再接続する。接続中（接続処理中・再接続待ちを含む）に閉じると `panel/desktop.cjs` が終了を確認し、切断中はそのまま終了する。Slack 版（`frontend_channels/slack`）は同じ作りの双子で、変更時は対応するファイルを同じように変える（`frontend_channels/slack/AGENTS.md` の対応表）。
 10. 音声の自動接続は Bot 起動・Gateway 復旧・許可ユーザーの入退室で参加状態を照合する。接続準備中の退出を直ちに反映し、接続処理と通知先の取得が遅れても退出済みの利用者に対して開始しない。ミュート切替や Bot 自身の参加で重複接続しない。
 
+## セットアップ時の共通設定
+
+Discord / Slack のセットアップは共に `_config/AiDiy_key.json` を共通設定ローダーで確認する。不足キーの追加や既定の設定変換など、保存が必要な場合だけ「設定ファイル保存完了」がログに出る。「共通設定を確認しました」は確認の成功を示す表示で、書き換えや Bot 接続の成否を示すものではない。設定値やトークンは表示しない。
+
 ## 一括 build の依存同期
 
 `_setup.py` の `b=build` は Discord だけ `npm ci --include=dev` で配布 lock を固定して導入する。他の画面の `npm install` と混同しない。npm 11 の `install` は `@discordjs/voice` 配下の optional peer `opusscript@0.0.8` を削除し、ルートの `0.1.1` では prism-media の要求を満たせず `build:panel` が失敗する場合がある。lock 検証は無効化しない。

@@ -68,7 +68,7 @@ def _supplement_config():
     conf_json_mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(conf_json_mod)
     conf_json_mod.conf_json()
-    print_success("共通設定の不足キーを補完しました。")
+    print_success("共通設定を確認しました。")
 
 
 def setup(choices=None, *, report=True) -> bool:
