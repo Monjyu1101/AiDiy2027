@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Content-filter retries retain delivered output and append catalog guidance after each block.
 
 use super::*;
@@ -59,13 +60,15 @@ async fn content_filter_guidance_is_appended_after_each_block() -> Result<()> {
     .await;
     let requests = mock.requests();
     assert_eq!(requests.len(), 3);
-    insta::assert_snapshot!(
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
         "content_filter_guidance",
         context_snapshot::format_request_history_snapshot(
             "Repeated content-filter blocks append catalog guidance and retain delivered output.",
             &requests,
             &ContextSnapshotOptions::default().rewrite_known_segments(),
         )
-    );
+    )
+    });
     Ok(())
 }

@@ -29,7 +29,7 @@ setup / start の Code / AIDE / Discord 継続方針とは異なります。ル�
 - frontend_avatar/_cleanup.py  cleanup(choices)
 - command_hermes/_cleanup.py   cleanup(choices)（ランチャー/PATH も解除）
 - command_pi/_cleanup.py       cleanup(choices)（ランチャー/PATH 解除・依存物削除）
-- command_gemini/_cleanup.py   cleanup(choices)（ランチャー/PATH 解除・依存物とビルド成果物削除）
+- command_gemini/_cleanup.py   cleanup(choices)（ランチャー/PATH 解除・依存物とビルド成果物・テスト結果の削除）
 - frontend_aide/_cleanup.py   cleanup(choices)（AIDE群の拡張・ランチャー・依存物・共通UIを解除）
 - frontend_channels/discord/_cleanup.py / slack/_cleanup.py cleanup(choices)
   （Channels の1項目で両 Bot の停止確認・依存物削除）
@@ -514,6 +514,24 @@ def _is_directory_link(path: Path) -> bool:
     return path.is_symlink() or getattr(path, "is_junction", lambda: False)()
 
 
+def cleanup_codex_launcher_path(base_dir: Path) -> bool:
+    """Codex 本体とランチャーは保持し、消えたプロジェクト内 bin の登録だけを解除する。"""
+    if sys.platform != "win32":
+        return True
+    folder = base_dir / "_AIDIY" / "aidiy_codex"
+    directory = folder / "bin"
+    try:
+        if _is_directory_link(folder.parent) or _is_directory_link(folder):
+            return True
+        directory.lstat()  # リンク切れやアクセス拒否を、削除済みの bin と混同しない。
+    except FileNotFoundError:
+        return remove_launcher_path(directory)
+    except OSError as exc:
+        print_warning(f"aidiy_codex のランチャー配置先を確認できません: {exc}")
+        return False
+    return True
+
+
 def find_temp_directories(base_dir: Path) -> list[Path]:
     """全階層の一時・試験用ディレクトリを集める。Git 管理情報・保存版・リンク先は巡回しない。
 
@@ -806,9 +824,9 @@ def collect_cleanup_choices(base_dir: Path, auto: bool = False) -> dict | None:
     choices["gemini"] = ask_yes_no("コマンド(gemini)をクリーンアップしますか？", default="y")
     if choices["gemini"]:
         gemini = _load_folder_module(COMMAND_GEMINI_PATH)
-        if gemini.find_dependency_dirs():
+        if gemini.find_dependency_dirs() or gemini.find_dependency_files():
             choices["gemini_dependencies"] = ask_yes_no(
-                f"  {COMMAND_GEMINI_PATH} の依存物（node_modules / ビルド成果物）を削除しますか？", default="y",
+                f"  {COMMAND_GEMINI_PATH} の依存物・生成物（node_modules / ビルド成果物 / テスト結果）を削除しますか？", default="y",
             )
 
     choices["aide"] = ask_yes_no("AIDE群(AIDE / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU)をクリーンアップしますか？", default="y")
@@ -938,6 +956,9 @@ def execute_cleanup(base_dir: Path, choices: dict) -> bool:
 
     print()
     cleanup_errors.extend(cleanup_channels(choices))
+
+    if not cleanup_codex_launcher_path(base_dir):
+        cleanup_errors.append("aidiy_codex の削除済みランチャーの PATH 登録解除")
 
     # Diag の解除時点では他のランチャーが残るため、全項目の解除後に再確認する。
     if not remove_launcher_path():

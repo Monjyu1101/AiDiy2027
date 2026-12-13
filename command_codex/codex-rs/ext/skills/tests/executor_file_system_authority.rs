@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 use std::collections::HashMap;
 use std::io;
 use std::sync::Arc;
@@ -979,10 +980,12 @@ async fn pre_discovered_executor_catalog_snapshot() {
     let mut settings = insta::Settings::clone_current();
     settings.set_snapshot_path(snapshot_dir);
     settings.bind(|| {
-        insta::assert_snapshot!(
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(
             "pre_discovered_executor_catalog",
             serde_json::to_string_pretty(&snapshot).expect("serialize catalog snapshot")
-        );
+        )
+        });
     });
 
     std::fs::remove_dir_all(test_root).expect("remove skill directory");

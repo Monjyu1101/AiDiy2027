@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Verify that memory settings reserve enough space for wrapped choices.
 
 use super::*;
@@ -41,5 +42,7 @@ fn reset_confirmation_keeps_both_choices_at_wrap_boundary() {
         );
         snapshots.push(format!("width={width}\n{text}"));
     }
-    insta::assert_snapshot!(snapshots.join("\n\n"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(snapshots.join("\n\n"))
+    });
 }

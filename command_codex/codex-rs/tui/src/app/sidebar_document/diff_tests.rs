@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 #![cfg(test)]
 
 use super::*;
@@ -47,7 +48,7 @@ async fn slash_diff_opens_one_reader_and_only_the_latest_result_updates_it() -> 
     let mut remote_session = local_session.clone();
     let foreign_path = if cfg!(windows) { "/repo" } else { r"D:\repo" };
     remote_session.cwd = PathUri::try_from(LegacyAppPathString::from_string(foreign_path))?;
-    app.chat_widget.handle_thread_session(remote_session);
+    app.configure_test_session(remote_session);
     enable_side_retention(&mut app)?;
     app.local_settings.tui.animations = false;
     let mut tui = crate::tui::test_support::make_test_tui()?;
@@ -83,10 +84,11 @@ async fn slash_diff_opens_one_reader_and_only_the_latest_result_updates_it() -> 
     assert!(refreshing.contains("Refreshing…"));
     assert!(refreshing.contains("+const FEE: u32 = 7;"));
     app.focus_workspace_composer(&mut tui);
-    let updated = patch.replace("= 7", "= 8");
+    let updated =
+        crate::get_git_diff::format_diff(patch, patch.replace("= 7", "= 8").replace("= 5", "= 7"));
     boxed_future!(app.handle_event(&mut tui, &mut server, complete(refresh, &updated))).await?;
     assert_eq!(app.panel_focus(), Some(PaneFocus::Main));
-    let split = side_frame(&mut app, &mut tui, wide)?;
+    let split = side_frame(&mut app, &mut tui, Size { height: 14, ..wide })?;
     assert!(!split.contains("Refreshing…"));
     let sidebar_text = |frame: &str| {
         frame
@@ -105,12 +107,14 @@ async fn slash_diff_opens_one_reader_and_only_the_latest_result_updates_it() -> 
     assert!(refreshing_clean.contains("No changes detected."));
     assert!(refreshing_clean.contains("Refreshing…"));
     let refreshing_clean = sidebar_text(&refreshing_clean);
-    insta::assert_snapshot!(
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
         "slash_diff_sidebar",
         format!(
             "Focused at 42 columns\n{small}\n\nRefreshing at 42 columns\n{refreshing}\n\nRefreshed beside chat\n{sidebar}\n\nRefreshing a clean tree beside chat\n{refreshing_clean}"
         )
-    );
+    )
+    });
     let tab = SidebarTab::Document(app.sidebar().unwrap().diff_tab().unwrap());
     app.activate_sidebar_tab(&mut tui, &mut server, tab).await?;
     boxed_future!(app.handle_tui_event(
@@ -129,7 +133,7 @@ async fn slash_diff_opens_one_reader_and_only_the_latest_result_updates_it() -> 
     );
 
     let pending = invoke(&mut app, &mut tui, &mut server, &mut events).await?;
-    app.chat_widget.handle_thread_session(local_session);
+    app.configure_test_session(local_session);
     boxed_future!(app.handle_event(&mut tui, &mut server, complete(pending, patch))).await?;
     assert_eq!(app.panel_focus(), None);
     assert!(

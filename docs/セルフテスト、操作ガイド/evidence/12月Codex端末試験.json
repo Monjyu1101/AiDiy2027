@@ -1,0 +1,555 @@
+{
+  "実行対象": "codex-tui 0.174.0 lib / Windows x86_64-pc-windows-gnullvm",
+  "試験条件": "テスト用コンパイルのみ、TUIデバッグ情報なし、スタック32MiB、INSTA_UPDATE=no。配布用実行ファイルの差し替えなし。 一時設定に試験専用の値を使用。2スレッド、フィルターなし。",
+  "全体": {
+    "成功": 6432,
+    "失敗": 0,
+    "除外": 0
+  },
+  "判定の更新後": {
+    "成功": 6432,
+    "失敗": 0,
+    "除外": 0
+  },
+  "未解消の内訳": {},
+  "未解消": [],
+  "除外対象": [],
+  "実行時間（秒）": 643.05,
+  "ログのSHA256": "a4fefcdcff6acdd5350c968e2590688a1d17b4eba1cd7b7e18aff42664b94fe7",
+  "実行手順": "command_codex/変更点と最新版再移行要点.md",
+  "実行スクリプト": "command_codex/aidiy/check_tui.py",
+  "試験名での照合": {
+    "前回未解消から成功": 91,
+    "Windows除外から成功": 3,
+    "追加で成功": [
+      "chatwidget::tests::session_model_selection_tests::embedded_alternate_provider_keeps_default_effort_in_session"
+    ]
+  },
+  "前回の記録": {
+    "実行対象": "codex-tui 0.174.0 lib / Windows x86_64-pc-windows-gnullvm",
+    "試験条件": "テスト用コンパイルのみ、TUIデバッグ情報なし、スタック32MiB、INSTA_UPDATE=no。配布用実行ファイルの差し替えなし。",
+    "全体": {
+      "成功": 6331,
+      "失敗": 97,
+      "除外": 3
+    },
+    "初回失敗分の直列再試験": {
+      "成功": 3,
+      "失敗": 94,
+      "成功項目": [
+        "app::agents_overview::tests::worktrees_overview_groups_by_project_or_directory",
+        "app::tests::session_lifecycle_requests::fullscreen_archive_progress_handles_terminal_shrink",
+        "chatwidget::tests::slash_commands::slash_daybreak_custom_provider_requires_capability"
+      ]
+    },
+    "修正後の関連試験": {
+      "成功": 53,
+      "失敗": 5,
+      "除外": 0,
+      "再試験で解消": [
+        "app::tests::ctrl_l_preserves_the_transcript_and_draft_after_clearing_the_screen",
+        "app::tests::startup_frame_tests::owned_startup_preserves_loading_until_resume_replay_is_applied",
+        "startup_draft::tests::startup_draft_preserves_japanese_raw_paste_after_redraw"
+      ],
+      "対象": [
+        "app::tests::background_exit_tests::daemon_ctrl_c_during_paste_burst_does_not_show_exit_menu",
+        "app::tests::ctrl_l_preserves_the_transcript_and_draft_after_clearing_the_screen",
+        "app::tests::session_lifecycle_requests::underfilled_scrollback_fetches_older_pages_without_opening_the_transcript",
+        "app::tests::startup_frame_tests::owned_startup_preserves_loading_until_resume_replay_is_applied",
+        "bottom_pane::chat_composer::edit_history::tests::vim_replace_paste_bursts_preserve_overwritten_text_and_repeat",
+        "bottom_pane::chat_composer::paste_tests::paste_burst_expired_before_tab_still_queues",
+        "bottom_pane::chat_composer::paste_tests::paste_burst_keeps_newlines_after_short_unicode_and_flushed_lines",
+        "bottom_pane::chat_composer::paste_tests::paste_burst_modified_queue_binding_still_dispatches",
+        "bottom_pane::chat_composer::paste_tests::paste_burst_tab_does_not_accept_a_completion",
+        "bottom_pane::chat_composer::paste_tests::paste_burst_tabs_preserve_multiline_draft",
+        "bottom_pane::chat_composer::paste_tests::paste_burst_tabs_refresh_idle_timeout",
+        "bottom_pane::chat_composer::skill_completion_tests::skill_completion_keeps_space_before_a_punctuation_paste_burst",
+        "bottom_pane::chat_composer::tests::disable_paste_burst_flushes_pending_first_char_and_inserts_immediately",
+        "bottom_pane::chat_composer::tests::esc_keeps_shell_mode_when_paste_burst_flushes_pending_text",
+        "bottom_pane::chat_composer::tests::question_mark_does_not_toggle_during_paste_burst",
+        "bottom_pane::chat_composer::tests::shortcut_modified_input_does_not_enter_paste_bursts",
+        "bottom_pane::chat_composer::tests::slash_context_enter_ignores_paste_burst_enter_suppression",
+        "bottom_pane::custom_prompt_view::tests::paste_burst_newline_after_tab_does_not_submit",
+        "bottom_pane::custom_prompt_view::tests::paste_burst_newline_does_not_submit_short_first_line",
+        "bottom_pane::custom_prompt_view::tests::vim_insert_escape_clears_paste_burst_before_enter",
+        "bottom_pane::feedback_note_view::tests::feedback_paste_burst_preserves_multiline_note_until_submit",
+        "bottom_pane::paste_burst::tests::ascii_first_char_is_held_then_flushes_as_typed",
+        "bottom_pane::paste_burst::tests::ascii_two_fast_chars_start_buffer_from_pending_and_flush_as_paste",
+        "bottom_pane::paste_burst::tests::decide_begin_buffer_only_triggers_for_pastey_prefixes",
+        "bottom_pane::paste_burst::tests::flush_before_modified_input_includes_pending_first_char",
+        "bottom_pane::paste_burst::tests::newline_suppression_window_outlives_buffer_flush",
+        "startup_draft::layout::tests::configured_welcome_opt_out_disables_blossom_and_clicks",
+        "startup_draft::layout::tests::new_startup_decoration_tracks_draft_and_session_action",
+        "startup_draft::layout::tests::owned_startup_keeps_the_live_bottom_geometry",
+        "startup_draft::submission_tests::startup_enter_confirms_one_visible_draft_and_escape_cancels",
+        "startup_draft::submission_tests::startup_submission_accepts_enter_after_paste_ambiguity_expires",
+        "startup_draft::submission_tests::startup_submission_honors_configured_submit_binding",
+        "startup_draft::submission_tests::startup_submission_redirect_to_agents_preserves_only_editable_text",
+        "startup_draft::submission_tests::startup_submission_thread_change_preserves_only_editable_text",
+        "startup_draft::tests::failed_new_session_drains_queued_enter_before_returning_the_draft",
+        "startup_draft::tests::new_session_composer_renders_edits_before_thread_start_finishes",
+        "startup_draft::tests::new_session_handoff_keeps_delayed_raw_paste_newline",
+        "startup_draft::tests::startup_draft_allows_cancellation_before_onboarding_appears",
+        "startup_draft::tests::startup_draft_allows_cancellation_before_session_picker_appears",
+        "startup_draft::tests::startup_draft_allows_local_editor_shortcuts_without_startup_actions",
+        "startup_draft::tests::startup_draft_applies_paste_burst_preferences_without_losing_buffered_input",
+        "startup_draft::tests::startup_draft_applies_super_editor_keymap_without_inserting_pending_newline",
+        "startup_draft::tests::startup_draft_clears_loading_status_when_starting_fresh",
+        "startup_draft::tests::startup_draft_does_not_turn_a_standalone_enter_into_a_newline_at_handoff",
+        "startup_draft::tests::startup_draft_flushes_large_event_backlogs_without_submitting_or_retaining_app_events",
+        "startup_draft::tests::startup_draft_hydrates_its_header_without_moving_the_composer",
+        "startup_draft::tests::startup_draft_preserves_control_cancellation_and_forward_deletion",
+        "startup_draft::tests::startup_draft_preserves_deferred_paste_newlines_across_handoff",
+        "startup_draft::tests::startup_draft_preserves_japanese_raw_paste_after_redraw",
+        "startup_draft::tests::startup_draft_preserves_large_pastes_without_attaching_images",
+        "startup_draft::tests::startup_draft_preserves_literal_text_without_popups_or_startup_actions",
+        "startup_draft::tests::startup_draft_preserves_multiline_editing_without_submitting",
+        "startup_draft::tests::startup_draft_preserves_non_bracketed_multiline_pastes_without_submitting",
+        "startup_draft::tests::startup_draft_preserves_windows_altgr_text_input",
+        "startup_draft::tests::startup_draft_renders_full_empty_and_multiline_composer_frames",
+        "startup_draft::tests::startup_draft_waits_for_onboarding_before_accepting_input",
+        "startup_draft::tests::startup_draft_waits_for_session_picker_before_accepting_input",
+        "startup_draft::tests::terminal_app_ssh_fallback_renders_inline_startup"
+      ]
+    },
+    "判定の更新後": {
+      "成功": 6337,
+      "失敗": 91,
+      "除外": 3
+    },
+    "未解消の内訳": {
+      "待ち時間超過": 10,
+      "画面見本との差": 57,
+      "その他の期待値の不一致": 4,
+      "試験用サーバーへの要求数の不一致": 20
+    },
+    "未解消": [
+      {
+        "試験": "app::agents_overview::tests::resume_round_trip_drains_buffered_completion_without_sending_on_other_thread",
+        "分類": "待ち時間超過"
+      },
+      {
+        "試験": "app::agents_overview::tests::resume_round_trip_keeps_buffered_esc_retry_on_original_thread",
+        "分類": "待ち時間超過"
+      },
+      {
+        "試験": "app::agents_overview::tests::resume_round_trip_preserves_input_and_dispatches_idle_queue",
+        "分類": "待ち時間超過"
+      },
+      {
+        "試験": "app::daemon_menu::tests::daemon_menu_is_read_only_and_confirmation_can_cancel_or_handoff",
+        "分類": "画面見本との差",
+        "見本": "daemon_cli_confirmation"
+      },
+      {
+        "試験": "app::owned_transcript::empty_state_animation_tests::empty_state_animation_preserves_header_cursor_and_footer",
+        "分類": "画面見本との差",
+        "見本": "fresh_thread_header"
+      },
+      {
+        "試験": "app::sidebar_subagents::status::tests::opens_agent_transcript_beside_parent_and_returns_to_chooser",
+        "分類": "画面見本との差",
+        "見本": "watch_only_subagent"
+      },
+      {
+        "試験": "app::tests::active_reconnect::reconnect_allows_slow_hydration_but_bounds_a_stalled_server",
+        "分類": "画面見本との差",
+        "見本": "unavailable_conversation"
+      },
+      {
+        "試験": "app::tests::app_server_thread_replacement_clears_previous_transcript_before_replay",
+        "分類": "画面見本との差",
+        "見本": "thread_replacement_clears_transcript-2"
+      },
+      {
+        "試験": "app::tests::realtime_handoff_e2e::delegated_core_events_keep_private_output_hidden_and_deliver_final_speech",
+        "分類": "待ち時間超過"
+      },
+      {
+        "試験": "app::tests::realtime_requests::buffered_voice_items_reconcile_captions_after_thread_switch",
+        "分類": "画面見本との差",
+        "見本": "voice_buffered_replay_reconciles_captions"
+      },
+      {
+        "試験": "app::tests::realtime_requests::completed_voice_caption_survives_repeated_thread_replacement",
+        "分類": "画面見本との差",
+        "見本": "voice_completed_after_thread_switch"
+      },
+      {
+        "試験": "app::tests::realtime_requests::replay_reconciles_only_matching_voice_captions_one_for_one",
+        "分類": "画面見本との差",
+        "見本": "voice_replay_reconciles_matching_captions"
+      },
+      {
+        "試験": "app::tests::realtime_requests::switching_threads_keeps_the_source_voice_partial_only_on_reattach",
+        "分類": "画面見本との差",
+        "見本": "voice_partial_completed_after_thread_switch"
+      },
+      {
+        "試験": "app::tests::recap_generation::recap_generation_uses_bounded_structured_request_and_inserts_result",
+        "分類": "その他の期待値の不一致"
+      },
+      {
+        "試験": "app::tests::safety_buffering::active_turn_interrupt_is_nonblocking_and_coalesces_repeated_requests",
+        "分類": "待ち時間超過"
+      },
+      {
+        "試験": "app::tests::safety_buffering::agents_overview_acknowledges_inactive_steer_before_interrupt",
+        "分類": "待ち時間超過"
+      },
+      {
+        "試験": "app::tests::safety_buffering::safety_recourse_handles_a_policy_block",
+        "分類": "待ち時間超過"
+      },
+      {
+        "試験": "app::tests::safety_buffering::safety_retry_branch_failure_preserves_unsent_draft",
+        "分類": "試験用サーバーへの要求数の不一致"
+      },
+      {
+        "試験": "app::tests::safety_buffering::safety_retry_can_retry_a_first_turn_a_second_time",
+        "分類": "試験用サーバーへの要求数の不一致"
+      },
+      {
+        "試験": "app::tests::safety_buffering::safety_retry_forks_after_the_previous_turn_and_uses_faster_settings",
+        "分類": "試験用サーバーへの要求数の不一致"
+      },
+      {
+        "試験": "app::tests::safety_buffering::safety_retry_forks_first_turn_and_continues_without_duplicating_prompt",
+        "分類": "試験用サーバーへの要求数の不一致"
+      },
+      {
+        "試験": "app::tests::safety_buffering::safety_retry_preserves_a_committed_steer_from_the_interrupted_turn",
+        "分類": "試験用サーバーへの要求数の不一致"
+      },
+      {
+        "試験": "app::tests::safety_buffering::safety_retry_preserves_unconfirmed_permissions_on_its_first_turn",
+        "分類": "試験用サーバーへの要求数の不一致"
+      },
+      {
+        "試験": "app::tests::safety_buffering::safety_retry_rejects_unsupported_permissions_before_interrupting",
+        "分類": "試験用サーバーへの要求数の不一致"
+      },
+      {
+        "試験": "app::tests::safety_buffering::safety_retry_replays_older_interruption_notices",
+        "分類": "試験用サーバーへの要求数の不一致"
+      },
+      {
+        "試験": "app::tests::saved_chat_loading::closed_saved_chat_keeps_its_live_read_receipt_during_install",
+        "分類": "試験用サーバーへの要求数の不一致"
+      },
+      {
+        "試験": "app::tests::saved_chat_loading::fork_releases_a_provisional_saved_chat_on_its_original_connection",
+        "分類": "試験用サーバーへの要求数の不一致"
+      },
+      {
+        "試験": "app::tests::saved_chat_loading::saved_chat_replays_approval_after_a_stale_runtime_close",
+        "分類": "試験用サーバーへの要求数の不一致"
+      },
+      {
+        "試験": "app::tests::saved_chat_loading::sidebar_reopens_saved_side_chat_after_restart",
+        "分類": "試験用サーバーへの要求数の不一致"
+      },
+      {
+        "試験": "app::tests::session_lifecycle_requests::dynamic_tool_requests_ignore_other_namespaces_and_dispatch_tui_namespace",
+        "分類": "その他の期待値の不一致"
+      },
+      {
+        "試験": "app::tests::session_lifecycle_requests::first_prompt_counts_once_before_and_after_resume",
+        "分類": "試験用サーバーへの要求数の不一致"
+      },
+      {
+        "試験": "app::tests::session_lifecycle_requests::new_session_tests::cloud_fresh_session_refreshes_account_without_project_config",
+        "分類": "画面見本との差",
+        "見本": "cloud_fresh_session_refreshes_account_without_project_config"
+      },
+      {
+        "試験": "app::tests::session_lifecycle_requests::new_session_tests::same_backend_reopen_recovers_history_for_a_stale_blank",
+        "分類": "試験用サーバーへの要求数の不一致"
+      },
+      {
+        "試験": "app::tests::session_lifecycle_requests::new_session_tests::widget_replacement_preserves_mention_usage_with_history_disabled",
+        "分類": "画面見本との差",
+        "見本": "mentions_without_history"
+      },
+      {
+        "試験": "app::tests::session_lifecycle_requests::startup_defaults_tests::fresh_startup_reads_destination_and_cleared_model_uses_catalog",
+        "分類": "画面見本との差",
+        "見本": "fresh_startup_reads_destination_and_cleared_model_uses_catalog"
+      },
+      {
+        "試験": "app::tests::side_chat_policy_tests::overview_delete_removes_only_verified_saved_side_chats",
+        "分類": "試験用サーバーへの要求数の不一致"
+      },
+      {
+        "試験": "app::tests::side_chat_policy_tests::pending_scrollback_switch_keeps_pasted_input_in_the_source_draft",
+        "分類": "試験用サーバーへの要求数の不一致"
+      },
+      {
+        "試験": "app::tests::side_chat_policy_tests::saved_side_chat_title_uses_only_its_first_direct_input",
+        "分類": "試験用サーバーへの要求数の不一致"
+      },
+      {
+        "試験": "app::tests::side_chat_policy_tests::scrollback_cycles_saved_side_chats_after_resume",
+        "分類": "試験用サーバーへの要求数の不一致"
+      },
+      {
+        "試験": "app::tests::side_chat_policy_tests::temporary_side_chat_sends_policy_on_its_first_request",
+        "分類": "試験用サーバーへの要求数の不一致"
+      },
+      {
+        "試験": "app::tests::startup_frame_tests::owned_startup_hides_tip_in_transcript",
+        "分類": "画面見本との差",
+        "見本": "startup_tip_in_transcript"
+      },
+      {
+        "試験": "app::thread_title::tests::automatic_thread_title_replaces_the_provisional_name",
+        "分類": "待ち時間超過"
+      },
+      {
+        "試験": "app::thread_title::tests::automatic_thread_title_saves_the_first_message_if_generation_fails",
+        "分類": "試験用サーバーへの要求数の不一致"
+      },
+      {
+        "試験": "app::thread_title::tests::manual_rename_cancels_running_thread_title",
+        "分類": "待ち時間超過"
+      },
+      {
+        "試験": "app::thread_title::tests::overview_rename_cancels_running_thread_title",
+        "分類": "待ち時間超過"
+      },
+      {
+        "試験": "app::thread_title::tests::slash_rename_generates_editable_title_through_embedded_app_server",
+        "分類": "その他の期待値の不一致"
+      },
+      {
+        "試験": "chatwidget::rendering::tests::initial_session_header_starts_at_the_top_of_the_viewport",
+        "分類": "画面見本との差",
+        "見本": "initial_session_header_starts_at_the_top_of_the_viewport"
+      },
+      {
+        "試験": "chatwidget::tests::app_server::session_header_uses_catalog_display_name_without_changing_model",
+        "分類": "画面見本との差",
+        "見本": "catalog_model_session_header_startup"
+      },
+      {
+        "試験": "chatwidget::tests::bedrock_catalog_tests::bedrock_astra_model_and_reasoning_pickers",
+        "分類": "画面見本との差",
+        "見本": "bedrock_runtime_models"
+      },
+      {
+        "試験": "chatwidget::tests::history_replay::resumed_initial_messages_render_history",
+        "分類": "画面見本との差",
+        "見本": "resumed_daybreak_banner"
+      },
+      {
+        "試験": "chatwidget::tests::model_display_name_tests::custom_model_display_name_in_pickers_preserves_selection_slug",
+        "分類": "画面見本との差",
+        "見本": "custom_model_display_name_quick_picker"
+      },
+      {
+        "試験": "chatwidget::tests::model_picker_tests::model_picker_opens_after_discovery_populates_an_empty_catalog",
+        "分類": "画面見本との差",
+        "見本": "model_selection_popup"
+      },
+      {
+        "試験": "chatwidget::tests::popups_and_settings::model_picker_queued_all_models_uses_refreshed_catalog",
+        "分類": "画面見本との差",
+        "見本": "model_selection_popup"
+      },
+      {
+        "試験": "chatwidget::tests::popups_and_settings::model_picker_refresh_preserves_dismissal_and_reasoning_submenu",
+        "分類": "画面見本との差",
+        "見本": "model_selection_popup"
+      },
+      {
+        "試験": "chatwidget::tests::popups_and_settings::model_picker_refreshes_startup_catalog",
+        "分類": "画面見本との差",
+        "見本": "model_picker_refreshes_auto_models"
+      },
+      {
+        "試験": "chatwidget::tests::popups_and_settings::model_selection_popup_snapshot",
+        "分類": "画面見本との差",
+        "見本": "model_selection_popup"
+      },
+      {
+        "試験": "chatwidget::tests::session_model_selection_tests::enter_on_an_alternate_provider_only_changes_the_session",
+        "分類": "その他の期待値の不一致"
+      },
+      {
+        "試験": "chatwidget::tests::slash_commands::status_copies_the_open_report_from_any_tab",
+        "分類": "画面見本との差",
+        "見本": "slash_copy_whole_status"
+      },
+      {
+        "試験": "chatwidget::tests::status_command_tests::status_modal_fits_the_tallest_tab_and_scrolls_only_in_a_short_pane",
+        "分類": "画面見本との差",
+        "見本": "status_modal_scrolled_narrow"
+      },
+      {
+        "試験": "chatwidget::tests::status_command_tests::status_modal_selects_and_copies_fields_through_an_active_turn",
+        "分類": "画面見本との差",
+        "見本": "status_modal_overview"
+      },
+      {
+        "試験": "history_cell::tests::pnpm_update_available_history_cell_snapshot",
+        "分類": "画面見本との差",
+        "見本": "pnpm_update_available_history_cell_snapshot"
+      },
+      {
+        "試験": "history_cell::tests::session_header_clamps_to_narrow_width",
+        "分類": "画面見本との差",
+        "見本": "session_header_clamps_to_narrow_width"
+      },
+      {
+        "試験": "history_cell::tests::session_header_truncates_halfwidth_directory",
+        "分類": "画面見本との差",
+        "見本": "session_header_halfwidth_directory"
+      },
+      {
+        "試験": "history_cell::tests::session_info_availability_nux_tooltip_snapshot",
+        "分類": "画面見本との差",
+        "見本": "session_info_availability_nux_tooltip_snapshot"
+      },
+      {
+        "試験": "history_cell::tests::standalone_unix_update_available_history_cell_snapshot",
+        "分類": "画面見本との差",
+        "見本": "standalone_unix_update_available_history_cell_snapshot"
+      },
+      {
+        "試験": "history_cell::tests::standalone_windows_update_available_history_cell_snapshot",
+        "分類": "画面見本との差",
+        "見本": "standalone_windows_update_available_history_cell_snapshot"
+      },
+      {
+        "試験": "startup_draft::layout::tests::owned_startup_keeps_the_live_bottom_geometry",
+        "分類": "画面見本との差",
+        "見本": "owned_startup_layout"
+      },
+      {
+        "試験": "startup_draft::tests::startup_draft_clears_loading_status_when_starting_fresh",
+        "分類": "画面見本との差",
+        "見本": "startup_draft_fresh_session_transitions"
+      },
+      {
+        "試験": "startup_draft::tests::startup_draft_renders_full_empty_and_multiline_composer_frames",
+        "分類": "画面見本との差",
+        "見本": "startup_draft_full_frames"
+      },
+      {
+        "試験": "startup_draft::tests::startup_draft_waits_for_onboarding_before_accepting_input",
+        "分類": "画面見本との差",
+        "見本": "startup_draft_onboarding_transition"
+      },
+      {
+        "試験": "startup_draft::tests::terminal_app_ssh_fallback_renders_inline_startup",
+        "分類": "画面見本との差",
+        "見本": "terminal_app_ssh_startup"
+      },
+      {
+        "試験": "status::tests::status_snapshot_cached_limits_hide_credits_without_flag",
+        "分類": "画面見本との差",
+        "見本": "status_snapshot_cached_limits_hide_credits_without_flag"
+      },
+      {
+        "試験": "status::tests::status_snapshot_includes_credits_and_limits",
+        "分類": "画面見本との差",
+        "見本": "status_snapshot_includes_credits_and_limits"
+      },
+      {
+        "試験": "status::tests::status_snapshot_includes_enterprise_monthly_credit_limit",
+        "分類": "画面見本との差",
+        "見本": "status_snapshot_includes_enterprise_monthly_credit_limit"
+      },
+      {
+        "試験": "status::tests::status_snapshot_includes_forked_from",
+        "分類": "画面見本との差",
+        "見本": "status_snapshot_includes_forked_from"
+      },
+      {
+        "試験": "status::tests::status_snapshot_includes_monthly_limit",
+        "分類": "画面見本との差",
+        "見本": "status_snapshot_includes_monthly_limit"
+      },
+      {
+        "試験": "status::tests::status_snapshot_includes_reasoning_details",
+        "分類": "画面見本との差",
+        "見本": "status_snapshot_includes_reasoning_details"
+      },
+      {
+        "試験": "status::tests::status_snapshot_shows_active_user_defined_profile",
+        "分類": "画面見本との差",
+        "見本": "status_snapshot_shows_active_user_defined_profile"
+      },
+      {
+        "試験": "status::tests::status_snapshot_shows_auto_review_permissions",
+        "分類": "画面見本との差",
+        "見本": "status_snapshot_shows_auto_review_permissions"
+      },
+      {
+        "試験": "status::tests::status_snapshot_shows_chatgpt_plan_without_email",
+        "分類": "画面見本との差",
+        "見本": "status_snapshot_shows_chatgpt_plan_without_email"
+      },
+      {
+        "試験": "status::tests::status_snapshot_shows_missing_limits_message",
+        "分類": "画面見本との差",
+        "見本": "status_snapshot_shows_missing_limits_message"
+      },
+      {
+        "試験": "status::tests::status_snapshot_shows_refreshing_limits_notice",
+        "分類": "画面見本との差",
+        "見本": "status_snapshot_shows_refreshing_limits_notice"
+      },
+      {
+        "試験": "status::tests::status_snapshot_shows_stale_limits_message",
+        "分類": "画面見本との差",
+        "見本": "status_snapshot_shows_stale_limits_message"
+      },
+      {
+        "試験": "status::tests::status_snapshot_shows_unavailable_limits_message",
+        "分類": "画面見本との差",
+        "見本": "status_snapshot_shows_unavailable_limits_message"
+      },
+      {
+        "試験": "status::tests::status_snapshot_uses_default_reasoning_when_config_empty",
+        "分類": "画面見本との差",
+        "見本": "status_snapshot_uses_default_reasoning_when_config_empty"
+      },
+      {
+        "試験": "status::tests::status_snapshot_uses_generic_limit_labels_for_unsupported_windows",
+        "分類": "画面見本との差",
+        "見本": "status_snapshot_uses_generic_limit_labels_for_unsupported_windows"
+      },
+      {
+        "試験": "status::tests::status_snapshot_wraps_halfwidth_kana_in_narrow_terminal",
+        "分類": "画面見本との差",
+        "見本": "status_snapshot_truncates_halfwidth_kana_in_narrow_terminal"
+      },
+      {
+        "試験": "status::tests::status_snapshot_wraps_in_narrow_terminal",
+        "分類": "画面見本との差",
+        "見本": "status_snapshot_truncates_in_narrow_terminal"
+      },
+      {
+        "試験": "status::tests::status_uses_server_provider_id_and_auth_requirement",
+        "分類": "画面見本との差",
+        "見本": "status_server_auth_not_required"
+      },
+      {
+        "試験": "update_prompt::tests::long_update_command_keeps_selected_skip_visible_in_a_short_viewport",
+        "分類": "画面見本との差",
+        "見本": "update_picker_selected_28x12"
+      },
+      {
+        "試験": "update_prompt::tests::update_prompt_snapshot",
+        "分類": "画面見本との差",
+        "見本": "update_prompt_modal"
+      }
+    ],
+    "除外対象": [
+      "app::tests::clear_ui_after_long_transcript_snapshots_fresh_header_only",
+      "chatwidget::tests::status_and_layout::configured_pet_load_is_deferred_until_after_construction",
+      "history_cell::tests::session_header_indicates_yolo_mode"
+    ]
+  }
+}

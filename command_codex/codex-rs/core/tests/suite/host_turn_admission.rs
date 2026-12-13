@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Host capacity is acquired by the ordinary task startup path, including on a root.
 
 use std::collections::BTreeMap;
@@ -97,6 +98,7 @@ fn hold_tool() -> DynamicToolSpec {
         name: "hold_turn".into(),
         description: "Wait for the test to release this turn.".into(),
         input_schema: json!({"type": "object", "properties": {}}),
+        output_schema: None,
         defer_loading: false,
     })
 }
@@ -377,14 +379,19 @@ async fn root_denial_and_interruption_retain_input_and_grants_span_execution() -
     wait_for_successful_turn(&test.codex).await;
     assert!(released.is_cancelled());
     wait_for_idle(&test).await;
-    insta::assert_snapshot!(
-        "retained_input_after_admission",
-        context_snapshot::format_request_history_snapshot(
+    {
+        let aidiy_snapshot_value = context_snapshot::format_request_history_snapshot(
             "The admitted turn receives input retained after denial and interruption, then completes its tool call.",
             &responses::received_responses_requests(&server).await,
             &ContextSnapshotOptions::default().rewrite_known_segments(),
+        );
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(
+            "retained_input_after_admission",
+            aidiy_snapshot_value
         )
-    );
+        })
+    };
     test.codex.shutdown_and_wait().await?;
     Ok(())
 }
@@ -778,11 +785,16 @@ async fn injected_child_final_survives_parent_interrupt() -> Result<()> {
         responses::strip_metadata_from_json(json!(mail)),
         json!([[], [message]])
     );
-    insta::assert_snapshot!(context_snapshot::format_request_history_snapshot(
+    {
+        let aidiy_snapshot_value = context_snapshot::format_request_history_snapshot(
         "An acknowledged child final queued during parent sampling survives interruption and appears once in the next request.",
         &responses::received_responses_requests(&server).await,
         &ContextSnapshotOptions::default().rewrite_known_segments(),
-    ));
+    );
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(aidiy_snapshot_value)
+        })
+    };
     test.codex.shutdown_and_wait().await?;
     Ok(())
 }

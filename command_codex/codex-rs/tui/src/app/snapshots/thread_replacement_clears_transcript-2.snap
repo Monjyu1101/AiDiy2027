@@ -1,0 +1,13 @@
+---
+source: tui/src/app/tests.rs
+assertion_line: 6513
+expression: rendered
+---
+
+  >_ AiDiy CODEX (v0.177.3)
+     ▄▀▄ ▀ █▀▄ ▀ █ █    ▄▀▀ █▀█ █▀▄ █▀▀ ▀▄▀
+     █▀█ █ █▄▀ █ ▄█▀ ▀▀ ▀▄▄ █▄█ █▄▀ █▄▄ ▄▀▄
+     <thread cwd>
+
+
+› Next thread prompt

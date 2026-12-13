@@ -52,6 +52,8 @@ export { ExperimentFlags } from './src/code_assist/experiments/flagNames.js';
 export { getErrorStatus, ModelNotFoundError } from './src/utils/httpErrors.js';
 export {
   AIDIY_GOOGLE_PROVIDERS,
+  AIDIY_MODEL_PROVIDERS,
+  aidiyBridgeProvider,
   activeAiDiyGoogleProvider,
   aidiyGeminiRoot,
   aidiyGeminiMcpServers,
@@ -59,6 +61,7 @@ export {
   aidiyGeminiModelArgument,
   aidiyGeminiEfforts,
   aidiyGoogleApiKey,
+  aidiyGoogleOAuthApplication,
   aidiyGoogleModels,
   oauthCatalogIds,
   displayAiDiyGoogleModel,

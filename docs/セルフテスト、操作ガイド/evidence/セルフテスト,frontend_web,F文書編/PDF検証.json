@@ -1,0 +1,11 @@
+{
+  "pages": 15,
+  "images": 10,
+  "checklist_cases": 14,
+  "local_links": "全参照先の存在を確認",
+  "image_size": "10枚すべて縦横960px以下",
+  "rendering": "PDFium",
+  "visual_review": "F-303は5ページ。1・4・5・15ページを再確認。画像と印刷試験の掲載位置は変更なし。",
+  "pdf_sha256": "15c8111f9dd8c3c2c680263d7c80d0cb613d7fb2bcb46267eec08f4634d67bb8",
+  "source_sha256": "7e403d090ffb7fb24beeae26fc9b112ee7ecd45f9231fa7ba1920dbd7b8087f7"
+}

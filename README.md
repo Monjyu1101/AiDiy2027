@@ -39,7 +39,7 @@
 - Command Hermes: `command_hermes` / `aidiy_hermes`（`0.23.6+aidiy`。上流のCLI向け修正を選んで取り込み）
 - Command Gemini: `command_gemini` / `aidiy_gemini`（`0.75.0+aidiy`）。本家 Gemini CLI の nightly を基に、Google API と FreeAI を接続先ごとに選択できます。Google OAuth は対象アカウント・許可済みアプリに限ります。[導入・認証・MCP](./_AIDIY/knowledge/command_gemini,AiDiy連携.md)
 - Command Pi: `command_pi` / `aidiy_pi`（`1.8.0+aidiy`。MIT の Pi に AiDiy のモデル一覧・キー・OAuth・MCP を連携）
-- Command Codex: `command_codex` / `aidiy_codex`（OpenAI Codex 0.174.0 が土台の `0.174.0+aidiy`。Rust でコンパイルし `~/.aidiy/bin` に配置）
+- Command Codex: `command_codex` / `aidiy_codex`（OpenAI Codex 0.177.3 が土台の `0.177.3+aidiy`。Rust でコンパイルし `~/.aidiy/bin/codex` に配置）
 - Diagの「モデル一覧」を再取得・書込すると、対応モデルのコンテキスト上限と選択可能なエフォートを各CLIで利用できます。Hermes／Piは対応するAPI／OAuthモデルでも `/model` から選択できます。
 - フロントエンド Diag / Memo: `aidiy_diag` の環境診断・設定・起動管理と、`aidiy_memo` の付箋メモ（Node.js + Vue 3 + Electron / Web）
 - バックエンド Tools: FastAPI + Python MCP SDK。MCP サーバーは Windows で22、Linux / macOS で21。SSE / Streamable HTTP と stdio bridge に対応し、OpenAI / Ollama 互換の Chat Completions も提供します。全サーバーの一覧は [backend_tools/AGENTS.md](./backend_tools/AGENTS.md) を参照してください。
@@ -218,7 +218,7 @@ aidiy_hermes
 # Command Pi（登録済みランチャー。実行時のフォルダが作業場所）
 aidiy_pi
 
-# Command Codex（コンパイル後。~/.aidiy/bin に配置。進み具合は python command_codex/_compile.py --status）
+# Command Codex（コンパイル後。~/.aidiy/bin/codex に配置。進み具合は python command_codex/_compile.py --status）
 aidiy_codex --model openai_oauth/gpt-6-luna
 
 # 付箋メモ（配置元のシステム付箋を表示）

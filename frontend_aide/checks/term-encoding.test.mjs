@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { join } from 'node:path';
 import { termEnvironment } from '../aidiy_term/term-environment.mjs';
+import { aidiyCliEnvironment } from '../../scripts/aidiy-cli-environment.mjs';
 import { spawnTerm } from '../aidiy_term/term-process.mjs';
 
 test('Term UTF-8: WindowsのPTY子環境だけにPython既定値を追加する', () => {
@@ -39,10 +40,10 @@ test('Term共通PTY起動: shell/直接Pythonの両方へ渡し、親環境・�
   for (const executable of ['powershell.exe', 'python.exe']) {
     const child = new EventEmitter(), messages = [];
     child.stderr = new EventEmitter(); child.connected = true; child.send = value => messages.push(value);
-    const parentEnv = Object.freeze({ PATH: 'parent' });
+    const parentEnv = Object.freeze({ PATH: 'parent', OPENAI_API_KEY: 'fixture' });
     let forkOptions;
     const context = { EventEmitter, fileURLToPath, URL, process: { platform: 'win32', env: parentEnv },
-      termEnvironment: env => termEnvironment(env, 'win32'),
+      aidiyCliEnvironment, termEnvironment: env => termEnvironment(env, 'win32'),
       fork: (_file, _args, options) => { forkOptions = options; return child; },
       setTimeout, clearTimeout };
     vm.createContext(context);
@@ -54,6 +55,7 @@ test('Term共通PTY起動: shell/直接Pythonの両方へ渡し、親環境・�
     assert.deepEqual(start, { type: 'start', shell: executable, args: ['arg'], options: { ...options, env: { ...env, PYTHONIOENCODING: 'utf-8' } } });
     assert.equal(forkOptions.windowsHide, true);
     assert.equal(forkOptions.env.ELECTRON_RUN_AS_NODE, '1');
+    assert.equal(forkOptions.env.OPENAI_API_KEY, undefined);
     assert.equal(forkOptions.env.PYTHONUTF8, undefined, 'worker親環境は変更しない');
     assert.equal(env.PYTHONIOENCODING, undefined);
     child.emit('message', { type: 'ready' });

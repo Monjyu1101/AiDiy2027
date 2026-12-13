@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Desktop handoff output and clear-screen history reset behavior.
 
 use super::*;
@@ -14,14 +15,18 @@ fn desktop_thread_opened_history_snapshot() {
         /*hint*/ None,
     );
 
-    insta::assert_snapshot!("desktop_thread_opened_history", render_cell(&cell));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("desktop_thread_opened_history", render_cell(&cell))
+    });
 }
 
 #[test]
 fn desktop_thread_open_error_history_snapshot() {
     let cell = history_cell::new_error_event(desktop_thread_open_error_message("launch failed"));
 
-    insta::assert_snapshot!("desktop_thread_open_error_history", render_cell(&cell));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("desktop_thread_open_error_history", render_cell(&cell))
+    });
 }
 
 fn render_cell(cell: &impl HistoryCell) -> String {
@@ -78,8 +83,7 @@ async fn owned_clear_resets_navigation_and_retains_one_fresh_header() -> Result<
         &mut tui,
         Box::new(PlainHistoryCell::new(vec!["old".into()])),
     );
-    app.transcript_view
-        .jump_to_entry(&app.transcript_cells, /*index*/ 0);
+    app.jump_to_transcript_entry(/*index*/ 0);
     app.reset_transcript_state_after_clear();
     app.queue_clear_ui_header(&mut tui);
     app.queue_clear_ui_header(&mut tui);

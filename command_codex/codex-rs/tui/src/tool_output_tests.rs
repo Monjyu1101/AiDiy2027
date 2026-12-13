@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 use super::*;
 use crate::terminal_hyperlinks::visible_lines;
 use pretty_assertions::assert_eq;
@@ -20,13 +21,15 @@ fn preview_caps_wrapped_output_and_counts_hidden_logical_lines() {
             .iter()
             .all(|line| line.width() <= 16)
     );
-    insta::assert_snapshot!(
-        preview
-            .iter()
-            .map(ToString::to_string)
-            .collect::<Vec<_>>()
-            .join("\n")
-    );
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
+            preview
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join("\n")
+        )
+    });
 }
 
 #[test]
@@ -158,7 +161,8 @@ fn command_preview_matches_streamed_and_completed_output() {
     );
     let completed = cell.display_lines(/*width*/ 80);
     assert_eq!(&live[1..], &completed[1..]);
-    insta::assert_snapshot!(format!(
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(format!(
         "history:\n{}\n\ncompact:\n{}\n\ntranscript:\n{}",
         completed
             .iter()
@@ -175,5 +179,58 @@ fn command_preview_matches_streamed_and_completed_output() {
             .map(ToString::to_string)
             .collect::<Vec<_>>()
             .join("\n"),
-    ));
+    ))
+    });
+}
+
+#[test]
+fn command_preview_links_every_fragment_of_a_bare_url() {
+    use crate::exec_cell::CommandOutput;
+    use crate::exec_cell::new_active_exec_command;
+    use crate::history_cell::HistoryCell;
+    use codex_app_server_protocol::CommandExecutionSource;
+    use std::time::Duration;
+
+    let mut cell = new_active_exec_command(
+        "call-preview".into(),
+        vec!["bash".into(), "-lc".into(), "echo output".into()],
+        Vec::new(),
+        CommandExecutionSource::UnifiedExecStartup,
+        /*interaction_input*/ None,
+        /*animations_enabled*/ false,
+    );
+    let url = "https://example.test/reports/alpha-bravo-charlie-delta-echo-foxtrot";
+    cell.complete_call(
+        "call-preview",
+        CommandOutput::new(/*exit_code*/ 0, url.into()),
+        Duration::ZERO,
+    );
+    let rows = cell.display_hyperlink_lines(/*width*/ 40);
+    let mut fragments = Vec::new();
+    for row in rows {
+        for link in row.hyperlinks {
+            assert_eq!(link.terminal_destination().as_deref(), Some(url));
+            fragments.push(
+                row.line
+                    .to_string()
+                    .chars()
+                    .skip(link.columns.start)
+                    .take(link.columns.len())
+                    .collect::<String>(),
+            );
+        }
+    }
+    assert!(fragments.len() > 1);
+    assert_eq!(fragments.concat(), url);
+}
+
+#[test]
+fn bounded_preview_does_not_invent_a_destination_for_a_partial_url() {
+    let text = format!("https://example.test/{}", "a".repeat(200));
+    let rows = tool_output_hyperlink_preview(
+        [Line::from(text)],
+        /*width*/ 40,
+        /*total_lines*/ 1,
+    );
+    assert!(rows.iter().all(|row| row.hyperlinks.is_empty()));
 }

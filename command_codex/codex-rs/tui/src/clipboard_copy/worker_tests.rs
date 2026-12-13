@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Clipboard delivery, cancellation, and isolation across TUI sessions.
 
 use super::*;
@@ -194,7 +195,9 @@ async fn blocked_copy_allows_overlay_exit_rejects_backlog_and_wakes_completion()
             );
         }
     }
-    insta::assert_snapshot!("image_paste_while_copy_is_busy", feedback.join("\n"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("image_paste_while_copy_is_busy", feedback.join("\n"))
+    });
     release.send(()).unwrap();
     tokio::time::timeout(Duration::from_secs(/*secs*/ 5), draw_rx.recv())
         .await
@@ -520,15 +523,17 @@ async fn right_click_paste_uses_normal_input_and_discards_stale_reads() {
             }
             assert_eq!(app.chat_widget.composer_text_with_pending(), "draft ");
             if change == "submit" {
-                insta::assert_snapshot!(
-                    "pending_clipboard_submit",
-                    crate::chatwidget::tests::helpers::normalize_snapshot_paths(
-                        crate::chatwidget::tests::helpers::render_bottom_popup(
-                            &app.chat_widget,
-                            /*width*/ 80
+                insta::with_settings!({prepend_module_to_snapshot => false}, {
+                    insta::assert_snapshot!(
+                        "pending_clipboard_submit",
+                        crate::chatwidget::tests::helpers::normalize_snapshot_paths(
+                            crate::chatwidget::tests::helpers::render_bottom_popup(
+                                &app.chat_widget,
+                                /*width*/ 80
+                            )
                         )
                     )
-                );
+                });
             }
         } else if change == "native" {
             app.handle_tui_event(&mut tui, &mut server, TuiEvent::Paste("native".into()))
@@ -567,15 +572,17 @@ async fn right_click_paste_uses_normal_input_and_discards_stale_reads() {
             "{shortcut:?} {change}"
         );
         if shortcut.is_some() && change == "none" {
-            insta::assert_snapshot!(
-                "shortcut_clipboard_paste",
-                crate::chatwidget::tests::helpers::normalize_snapshot_paths(
-                    crate::chatwidget::tests::helpers::render_bottom_popup(
-                        &app.chat_widget,
-                        /*width*/ 80
+            insta::with_settings!({prepend_module_to_snapshot => false}, {
+                insta::assert_snapshot!(
+                    "shortcut_clipboard_paste",
+                    crate::chatwidget::tests::helpers::normalize_snapshot_paths(
+                        crate::chatwidget::tests::helpers::render_bottom_popup(
+                            &app.chat_widget,
+                            /*width*/ 80
+                        )
                     )
                 )
-            );
+            });
         }
     }
 }

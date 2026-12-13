@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Independent status effects and master-switch precedence.
 
 use super::*;
@@ -70,7 +71,9 @@ fn hook_status_reflows_at_the_prepared_frame() {
                     .unwrap();
                 format!("{ms} ms\n{}", terminal.backend())
             });
-            insta::assert_snapshot!(frames.join("\n"));
+            insta::with_settings!({prepend_module_to_snapshot => false}, {
+                insta::assert_snapshot!(frames.join("\n"))
+            });
         },
     );
 }
@@ -117,7 +120,9 @@ fn shimmer_and_progress_are_independent_and_obey_master_switch() {
                     "animations={animations}, shimmer={shimmer}, progress={progress}\n{header}\n{label:?}"
                 ));
             }
-            insta::assert_snapshot!(snapshots.join("\n\n"));
+            insta::with_settings!({prepend_module_to_snapshot => false}, {
+                insta::assert_snapshot!(snapshots.join("\n\n"))
+            });
         },
     );
 }

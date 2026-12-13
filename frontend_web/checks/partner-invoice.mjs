@@ -47,6 +47,8 @@ try {
 
   await page.goto(edit + '?取引先ID=INV1');
   await page.getByRole('button', { name: '更新', exact: true }).waitFor();
+  // 更新ボタンは詳細取得より先に表示される。登録内容の反映後に入力する。
+  await page.waitForFunction(() => document.querySelector('#form-partner-name')?.value === '試験取引先');
   await number.fill('T123');
   await page.getByText('Tと半角数字13桁で入力してください。', { exact: true }).waitFor();
   await page.getByRole('button', { name: '更新', exact: true }).click();

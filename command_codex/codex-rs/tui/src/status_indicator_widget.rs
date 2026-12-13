@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! A live task status row rendered above the composer while the agent is busy.
 //!
 //! The row renders a separately owned clock, the optional interrupt hint, and short inline
@@ -480,7 +481,9 @@ mod tests {
         terminal
             .draw(|f| w.with_timer(&timer).render(f.area(), f.buffer_mut()))
             .expect("draw");
-        insta::assert_snapshot!(terminal.backend());
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(terminal.backend())
+        });
     }
 
     #[test]
@@ -500,7 +503,9 @@ mod tests {
         terminal
             .draw(|f| w.with_timer(&timer).render(f.area(), f.buffer_mut()))
             .expect("draw");
-        insta::assert_snapshot!(terminal.backend());
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(terminal.backend())
+        });
     }
 
     #[test]
@@ -530,7 +535,9 @@ mod tests {
         terminal
             .draw(|f| w.with_timer(&timer).render(f.area(), f.buffer_mut()))
             .expect("draw");
-        insta::assert_snapshot!(terminal.backend());
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(terminal.backend())
+        });
     }
 
     #[test]
@@ -576,7 +583,9 @@ mod tests {
         terminal
             .draw(|f| w.with_timer(&timer).render(f.area(), f.buffer_mut()))
             .expect("draw");
-        insta::assert_snapshot!(terminal.backend());
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(terminal.backend())
+        });
     }
 
     #[test]
@@ -622,7 +631,9 @@ mod tests {
                     .expect("draw");
                 frames.push(format!("{width} columns:\n{}", terminal.backend()));
             }
-            insta::assert_snapshot!(snapshot, frames.join("\n"));
+            insta::with_settings!({prepend_module_to_snapshot => false}, {
+                insta::assert_snapshot!(snapshot, frames.join("\n"))
+            });
         }
     }
 

@@ -67,7 +67,7 @@ const wing=side=>face=>face.tags.includes(side);
 const center=face=>!face.tags.includes('left')&&!face.tags.includes('right');
 export function 兜の手順を作る() {
   let state=紙の初期状態();
-  const steps=[{title:'一枚の正方形から',note:'白い面を手前に。角を上下に向けて始めます。',faces:state,view:.28,elevation:.24}];
+  const steps=[{title:'一枚の正方形から',note:'白い面を手前に。まず、上の角を下の角に重ねます。',faces:state,view:.28,elevation:.24}];
   const add=(title,note,spec,{view=.22,elevation=.24,rehearse=false}={})=>{
     const op=折り操作(state,spec);
     steps.push({title,note,op,view,elevation});
@@ -88,7 +88,7 @@ export function 兜の手順を作る() {
   add('左の一枚を、上へ折り返す','手前の左側だけ。下の先端を上の角へ重ねます。',{a:[-.6,-.5,0],b:[.6,-.5,0],side:-1,angle:-Math.PI,select:wing('left'),tip:[0,-1,0]},{view:-.3});
   add('右の一枚も、上へ折り返す','左右の先端が、上の角でそろいます。',{a:[-.6,-.5,0],b:[.6,-.5,0],side:-1,angle:-Math.PI,select:wing('right'),tip:[0,-1,0]},{view:.3});
   const hornA=[-.1275/.55,-.5,0],hornB=[-.1525/.6,-.1525/.6,0];
-  add('左の角飾りを、外へ','金色の折り筋を軸に、先端を左へ開きます。',{a:hornA,b:hornB,side:-1,angle:-Math.PI,select:wing('left'),tip:[0,0,0]},{view:-.28,rehearse:true});
+  add('左の角飾りを、外へ','破線に沿って、上の角を左へ折り返します。',{a:hornA,b:hornB,side:-1,angle:-Math.PI,select:wing('left'),tip:[0,0,0]},{view:-.28,rehearse:true});
   add('右の角飾りも、外へ','左と同じ高さにそろえて折ります。',{a:hornA.map((v,i)=>i===0?-v:v),b:hornB.map((v,i)=>i===0?-v:v),side:1,select:wing('right'),tip:[0,0,0]},{view:.28});
   add('手前の下の一枚を、上へ','下に少し幅を残します。奥の一枚は動かしません。',{a:[-.6,-.58,0],b:[.6,-.58,0],side:-1,angle:-Math.PI,select:f=>center(f)&&f.tags.includes('front'),tip:[0,-1,0]},{view:.48,elevation:.3});
   add('残した細い幅を、折り上げる','帯をかぶせて、兜のふちを作ります。',{a:[-.6,-.5,0],b:[.6,-.5,0],side:-1,angle:-Math.PI,select:f=>center(f)&&f.tags.includes('front'),tip:[0,-.58,0]},{view:.16,elevation:.35});
@@ -153,7 +153,7 @@ function 花弁を開く(faces,front){
 }
 export function 折り鶴の手順を作る(){
   let state=鶴の紙();
-  const steps=[{title:'一枚の正方形から',note:'これから折り鶴を折ります。まず、中心の折り筋をつけます。',faces:state,view:.28,elevation:.24,center:0}];
+  const steps=[{title:'一枚の正方形から',note:'白い面を手前に。まず、上の角を下の角に重ねます。',faces:state,view:.28,elevation:.24,center:0}];
   const add=(title,note,op,{view=.22,elevation=.24,returnOnly=false,rehearse=false,center=-.3}={})=>{
     steps.push({title,note,op,view,elevation,center});
     if(returnOnly||rehearse)steps.push({title:'折り筋を残して、開き戻す',note:'次に折る線と、動かす紙の位置を確かめます。',op,reverse:true,view:view+.12,elevation,center});
@@ -162,14 +162,14 @@ export function 折り鶴の手順を作る(){
   };
   const fold=(title,note,spec,options)=>add(title,note,折り操作(state,spec),options);
   fold('横の折り筋をつける','上と下の角を合わせ、一度開きます。',{a:[-1,0,0],b:[1,0,0],side:1},{returnOnly:true,center:0});
-  fold('縦の折り筋もつける','左右の角を合わせ、中心を確かめます。',{a:[0,-1,0],b:[0,1,0],side:1},{returnOnly:true,view:-.3,center:0});
+  fold('縦の折り筋もつける','左の角を右の角に重ねます。',{a:[0,-1,0],b:[0,1,0],side:1,tip:[-1,0,0]},{returnOnly:true,view:-.3,center:0});
   fold('三角形に折る','上の角を、下の角へ合わせます。',{a:[-1,0,0],b:[1,0,0],side:1});
   add('右の袋を開いて、つぶす','中を開き、角を下へ。左右の面も連動して閉じます。',袋を開く(state,true),{view:.5,elevation:.3});
   add('裏側の袋も、開いてつぶす','裏に回って同じように折り、四角い基本形にします。',袋を開く(state,false),{view:Math.PI-.5,elevation:.3});
   state=花弁の面を分ける(state);
   const crease=(edge,front)=>{
     const face=state.find(f=>f.keys?.includes(edge)),point=face.points[face.keys.indexOf(edge)],k=鶴の折線,left=point[0]<0;
-    fold(left?'左の辺で折り筋をつける':'右の辺も中心へ合わせる','この斜めの折り筋で、次に袋を細長く開きます。',{a:[0,-1,0],b:[left?-k:k,-k,0],side:left?1:-1,angle:(left?1:-1)*(front?1:-1)*Math.PI,select:f=>f.keys?.includes(edge),tip:point},{returnOnly:true,view:front?(left?-.35:.35):Math.PI+(left?-.35:.35)});
+    fold(left===front?'左の辺を中心へ':'右の辺を中心へ','下の角を押さえて、斜めの辺を中央の縦線に合わせます。',{a:[0,-1,0],b:[left?-k:k,-k,0],side:left?1:-1,angle:(left?1:-1)*(front?1:-1)*Math.PI,select:f=>f.keys?.includes(edge),tip:point},{returnOnly:true,view:front?(left?-.35:.35):Math.PI+(left?-.35:.35)});
   };
   crease('RT',true);crease('TL',true);
   fold('上の小さな三角も折る','ここまでが、袋を開くための準備です。',{a:[-.6,-鶴の折線,0],b:[.6,-鶴の折線,0],side:1},{returnOnly:true});

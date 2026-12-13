@@ -15,7 +15,16 @@ export const AIDIY_GOOGLE_PROVIDERS = [
   'google_chat',
   'freeai_chat',
 ] as const;
-export type AiDiyGoogleProvider = (typeof AIDIY_GOOGLE_PROVIDERS)[number];
+export const AIDIY_MODEL_PROVIDERS = [
+  ...AIDIY_GOOGLE_PROVIDERS, 'openai_oauth', 'openai_chat', 'grok_oauth',
+  'claude_chat', 'openrt_chat', 'openrt_free', 'ollama_chat', 'local_chat',
+  'claude_cli', 'antigravity_cli', 'agy_cli', 'codex_cli', 'copilot_cli',
+  'opencode_cli', 'grok_cli', 'muse_cli',
+] as const;
+export type AiDiyGoogleProvider = (typeof AIDIY_MODEL_PROVIDERS)[number];
+export function aidiyBridgeProvider(provider = activeAiDiyGoogleProvider()): boolean {
+  return !!provider && !(AIDIY_GOOGLE_PROVIDERS as readonly string[]).includes(provider);
+}
 type Route = { provider: AiDiyGoogleProvider; model: string; id: string };
 type Json = Record<string, unknown>;
 const CONFIG_KEYS = {
@@ -44,18 +53,22 @@ export function parseAiDiyGoogleModel(
   const value = input.trim();
   // The official SDK also accepts a models/ prefix; it is not a provider.
   const clean = value.replace(/^models\//, '');
-  const split = clean.indexOf('/');
+  const firstSlash = clean.indexOf('/');
+  const split = firstSlash >= 0 && aidiyBridgeProvider(provider) &&
+    !(AIDIY_MODEL_PROVIDERS as readonly string[]).includes(clean.slice(0, firstSlash)) ? -1 : firstSlash;
   const selected = split < 0 ? provider : clean.slice(0, split);
   const model = (split < 0 ? clean : clean.slice(split + 1)).replace(
     /^models\//,
     '',
   );
   if (
-    !(AIDIY_GOOGLE_PROVIDERS as readonly string[]).includes(selected) ||
-    !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}$/.test(model)
+    !(AIDIY_MODEL_PROVIDERS as readonly string[]).includes(selected) ||
+    !/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,299}$/.test(model) ||
+    model.split('/').some(part => !part || part === '.' || part === '..') ||
+    ((AIDIY_GOOGLE_PROVIDERS as readonly string[]).includes(selected) && model.includes('/'))
   ) {
     throw new Error(
-      'モデルは google_oauth/<モデルID>、google_chat/<モデルID>、freeai_chat/<モデルID> の形式で指定してください。',
+      'モデルは Diag の一覧にある <プロバイダ>/<モデルID> の形式で指定してください。',
     );
   }
   return {
@@ -67,7 +80,7 @@ export function parseAiDiyGoogleModel(
 export function activeAiDiyGoogleProvider(): AiDiyGoogleProvider | undefined {
   if (!aidiyGeminiRoot()) return undefined;
   const value = process.env['AIDIY_GEMINI_PROVIDER'];
-  return AIDIY_GOOGLE_PROVIDERS.find((provider) => provider === value);
+  return AIDIY_MODEL_PROVIDERS.find((provider) => provider === value);
 }
 export function displayAiDiyGoogleModel(model: string): string {
   const provider = activeAiDiyGoogleProvider();
@@ -76,13 +89,15 @@ export function displayAiDiyGoogleModel(model: string): string {
 const state = () => join(homedir(), '.aidiy', 'gemini', 'model.json');
 export function selectAiDiyGoogleModel(explicit?: string): Route {
   const saved = read(state())['model'];
-  const previous =
-    typeof saved === 'string' && saved ? saved : 'google_oauth/auto';
+  const ids = Object.keys(object(dedicatedModelCatalog()['models']));
+  const fallback = ids.find(id => id.startsWith('openai_oauth/')) ??
+    ids.find(id => id.startsWith('google_chat/')) ?? 'google_chat/auto';
+  const previous = typeof saved === 'string' && saved ? saved : fallback;
   let persisted: Route;
   try {
     persisted = parseAiDiyGoogleModel(previous);
   } catch {
-    persisted = parseAiDiyGoogleModel('google_oauth/auto');
+    persisted = parseAiDiyGoogleModel(fallback);
   }
   return explicit
     ? parseAiDiyGoogleModel(explicit, persisted.provider)
@@ -111,7 +126,7 @@ export function aidiyGoogleApiKey(
   provider = activeAiDiyGoogleProvider(),
 ): string | undefined {
   const root = aidiyGeminiRoot();
-  if (!root || !provider || provider === 'google_oauth') return undefined;
+  if (!root || (provider !== 'google_chat' && provider !== 'freeai_chat')) return undefined;
   const value = read(join(root, '_config', 'AiDiy_key.json'))[
     CONFIG_KEYS[provider]
   ];
@@ -122,7 +137,17 @@ export function aidiyGoogleApiKey(
     );
   return key;
 }
-const MODEL_EFFORTS = ['minimal', 'low', 'medium', 'high'] as const;
+// AiDiy: OAuth アプリの秘密も共通 JSON だけから取得する。
+export function aidiyGoogleOAuthApplication() {
+  const root = aidiyGeminiRoot();
+  const config = root ? read(join(root, '_config', 'AiDiy_key.json')) : {};
+  const value = (name: string) => {
+    const key = typeof config[name] === 'string' ? config[name].trim() : '';
+    return key && !key.startsWith('<') ? key : undefined;
+  };
+  return { clientId: value('google_oauth_client_id'), clientSecret: value('google_oauth_client_secret') };
+}
+const MODEL_EFFORTS = ['none', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
 export function aidiyGeminiReadOnly(): boolean {
   return !!aidiyGeminiRoot() && process.env['AIDIY_GEMINI_READ_ONLY'] === '1';
 }
@@ -171,7 +196,7 @@ export function aidiyGeminiEfforts(id: string): string[] {
 export function aidiyGeminiThinking<T>(request: T): T {
   const provider = activeAiDiyGoogleProvider();
   const effort = process.env['AIDIY_GEMINI_EFFORT'];
-  if (!provider || !effort || !(MODEL_EFFORTS as readonly string[]).includes(effort)) return request;
+  if (!provider || aidiyBridgeProvider(provider) || !effort || !(MODEL_EFFORTS as readonly string[]).includes(effort)) return request;
   const args = object(request);
   const model = typeof args['model'] === 'string' ? args['model'].replace(/^models\//, '') : '';
   const id = `${provider}/${model}`;
@@ -191,7 +216,7 @@ export function aidiyGoogleModels(provider: AiDiyGoogleProvider): string[] {
   );
   const models = new Set<string>();
   if (report['形式'] !== 1 || report['専用'] !== 'aidiy_gemini')
-    return provider === 'google_oauth' ? [] : ['auto'];
+    return provider === 'google_chat' || provider === 'freeai_chat' ? ['auto'] : [];
   for (const [id, label] of Object.entries(object(report['models']))) {
     if (typeof label !== 'string') continue;
     try {
@@ -199,14 +224,14 @@ export function aidiyGoogleModels(provider: AiDiyGoogleProvider): string[] {
       if (
         value.id === id &&
         value.provider === provider &&
-        value.model !== 'same'
+        (value.model !== 'same' || provider.endsWith('_cli'))
       )
         models.add(value.model);
     } catch {
       /* Ignore malformed catalog records. */
     }
   }
-  return provider === 'google_oauth' && models.size === 0 ? [] : ['auto', ...models];
+  return aidiyBridgeProvider(provider) ? [...models] : provider === 'google_oauth' && models.size === 0 ? [] : [...new Set(['auto', ...models])];
 }
 export function aidiyGeminiMcpServers(): Record<string, { httpUrl: string }> {
   const root = aidiyGeminiRoot();

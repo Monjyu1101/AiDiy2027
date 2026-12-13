@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Citation rendering, literal Markdown boundaries, and filesystem-path compatibility.
 
 use crate::markdown::render_markdown_agent_with_links_and_cwd;
@@ -60,7 +61,9 @@ fn web_file_citation_snapshot() {
     let markdown = r#":codex-file-citation{path="https://docs.google.com/spreadsheets/d/example/edit?tab=Q1%20Plan#gid=123" purpose="output"}"#;
     let rendered =
         render_markdown_agent_with_links_and_cwd(markdown, /*width*/ None, /*cwd*/ None);
-    insta::assert_debug_snapshot!(rendered);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_debug_snapshot!(rendered)
+    });
 }
 
 #[test]

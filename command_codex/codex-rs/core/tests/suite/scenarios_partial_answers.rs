@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Partial answers retain their phase in live events and subsequent model requests.
 
 use super::super::guardian_retained_context::ForkTestLifecycle;
@@ -98,14 +99,16 @@ async fn partial_answers_preserve_phase_across_sampling_continuation() -> Result
             json!("final_answer")
         ]
     );
-    insta::assert_snapshot!(
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
         "partial_answer_continuation",
         context_snapshot::format_request_history_snapshot(
             "A nonterminal answer continues sampling; its phase survives an ordinary follow-up.",
             &requests,
             &ContextSnapshotOptions::default().rewrite_known_segments(),
         )
-    );
+    )
+    });
     Ok(())
 }
 
@@ -330,24 +333,28 @@ async fn partial_answers_survive_forked_child_requests(
                     .contains("/root/worker")
             );
         } else {
-            insta::assert_snapshot!(
+            insta::with_settings!({prepend_module_to_snapshot => false}, {
+                insta::assert_snapshot!(
                 "preserved_answer_fork",
                 context_snapshot::format_request_history_snapshot(
                     "A worker inherits the parent prefix, then receives its own window hint and instructions. Requests are grouped by parent, then child.",
                     &requests,
                     &ContextSnapshotOptions::default().rewrite_known_segments()
                 )
-            );
+            )
+            });
         }
     } else {
-        insta::assert_snapshot!(
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(
             "partial_answer_fork",
             context_snapshot::format_request_history_snapshot(
                 "A forked worker receives both stable answer fragments, with their phases preserved and parent commentary filtered out.",
                 &child_requests,
                 &ContextSnapshotOptions::default().rewrite_known_segments(),
             )
-        );
+        )
+        });
     }
     assert_eq!(assistant_messages, expected_messages);
     child.shutdown_and_wait().await?;

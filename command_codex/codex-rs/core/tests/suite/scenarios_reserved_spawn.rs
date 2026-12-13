@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Exercises host-reserved child startup with fresh and inherited history.
 
 use super::super::agent_control::TestAgentControl;
@@ -97,6 +98,7 @@ async fn host_spawn_fixture(
         name: "host_spawn".into(),
         description: "Ask the host to start a child from this invocation.".into(),
         input_schema: json!({"type": "object", "properties": {}}),
+        output_schema: None,
         defer_loading: false,
     })];
     test.codex.shutdown_and_wait().await?;
@@ -270,14 +272,16 @@ async fn prepared_child_instructions_preserve_native_inheritance(
     assert_eq!(requests.len(), 3);
     // One complete history shows both inherited fields; the assertions above cover every case.
     if custom_base.is_some() && subagent_developer.is_some() {
-        insta::assert_snapshot!(
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(
             "prepared_child_instructions_subagent_override",
             context_snapshot::format_request_history_snapshot(
                 "Host preparation preserves custom base instructions and applies the native subagent developer override when starting a child with a different model.",
                 &requests,
                 &ContextSnapshotOptions::default().include_request_settings(),
             )
-        );
+        )
+        });
     }
     child.shutdown_and_wait().await?;
     parent.shutdown_and_wait().await?;

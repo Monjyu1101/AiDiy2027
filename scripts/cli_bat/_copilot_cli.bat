@@ -21,7 +21,7 @@ if /I "%UPDATE%"=="y" (
 set "EFFORT_ARGS="
 ECHO.
 ECHO GitHub Copilot CLI model list
-ECHO   1: GPT-6.2 Astra (high) - frontier reasoning and coding
+ECHO   1: GPT-6.3 Astra (high) - frontier reasoning and coding
 ECHO   2: GPT-6.2 Sol (high) - frontier reasoning and coding
 ECHO   3: GPT-6.1 Terra (high) - balanced quality and cost
 ECHO   4: GPT-6 Luna (high) - fast, high-volume work
@@ -37,7 +37,7 @@ set /p "MODEL_NUMBER=Model number [Enter: default]: "
 if "%MODEL_NUMBER%"=="0" goto END
 if not defined MODEL_NUMBER goto LAUNCH
 if "%MODEL_NUMBER%"=="1" (
-    set "MODEL=gpt-6.2-astra"
+    set "MODEL=gpt-6.3-astra"
     set "EFFORT_ARGS=--reasoning-effort=high"
 )
 if "%MODEL_NUMBER%"=="2" (

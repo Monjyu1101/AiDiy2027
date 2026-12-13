@@ -151,7 +151,7 @@ class CodeAgents:
             if name and name not in candidates:
                 candidates.append(name)
         # 同梱エージェントは CODE_AI* の登録有無にかかわらず確認する。
-        # aidiy_codex はコンパイル済み（~/.aidiy/bin/aidiy_codex）のときだけ利用可になる。
+        # aidiy_codex はコンパイル済み（~/.aidiy/bin/codex/aidiy_codex）のときだけ利用可になる。
         for name in ("aidiy_hermes", "aidiy_pi", "aidiy_gemini", "aidiy_codex"):
             if name not in candidates:
                 candidates.append(name)

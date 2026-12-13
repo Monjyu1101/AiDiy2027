@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Covers model request history through authenticated MCP and retained cwd/environment roots.
 //! This scenario does not establish filesystem sandbox enforcement.
 
@@ -261,7 +262,8 @@ pub(super) async fn exercise(
         .iter()
         .map(context_snapshot::SnapshotEntry::body)
         .collect::<Vec<_>>();
-    insta::assert_snapshot!(
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
         "managed_worktree_model_creation",
         context_snapshot::format_context_snapshot(
             "Model request history for creating, polling and listing a task-attached checkout, then renaming another task through MCP. Separate assertions verify retained cwd/environment roots, not sandbox enforcement.",
@@ -270,6 +272,7 @@ pub(super) async fn exercise(
                 .rewrite_known_segments()
                 .include_request_settings(),
         )
-    );
+    )
+    });
     Ok(())
 }

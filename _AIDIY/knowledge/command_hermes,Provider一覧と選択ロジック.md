@@ -24,7 +24,7 @@ Diag の `models` は表示名の正本、同じ区分・モデルIDの `model_i
 4. "auto"（runtime 自動検出）
 ```
 
-`auto` の場合、`_ensure_runtime_credentials()` が環境変数や設定ファイルから認証情報を検出し、利用可能な provider を自動選択します。
+`auto` の場合、共有CodexログインがあればOAuthを使い、なければ共通JSONにキーがあるAPI区分を選びます。現行実装では `hermes_cli/aidiy_credentials.py` がAPIキーを `_config/AiDiy_key.json` だけから要求ごとに読み直します。環境変数・`.env`・HermesのAPIキーストア・`--api-key` は使用しません。明示区分のキーが未設定なら停止します。
 
 `aidiy_hermes --provider same --model same`（または `--model same/same`）は、前回手動で選んだ provider とモデルを復元します。対話起動の明示選択と `/model` の AiDiy picker 選択は `HERMES_HOME/aidiy_model.json`（既定 `~/.hermes/aidiy_model.json`）に保存します。API キーは保存せず、起動時の共通設定と認証ストアから読み直します。保存値がない・壊れている場合は Hermes の通常設定へ戻り、`same` を API provider / モデル名として送信しません。`--ignore-user-config` はこの保存値も無視します。旧版の保存値に `openrt` / `ollama` がある場合は、復元時だけ `openrt_chat` / `ollama_chat` として現在の接続先とキーを解決します。モデルIDと保存ファイルは変更せず、picker や明示指定に旧名を追加しません。
 
@@ -58,19 +58,19 @@ Ollama / Local / Grok OAuth の候補・接続処理は今回変更しません�
 
 ## OpenAI Chat の API キー
 
-`openai_chat` は `_config/AiDiy_key.json` の `openai_key_id` と `https://api.openai.com/v1` を使う直接 API 経路です。`--provider openai_chat`、`--model openai_chat/<model>`、保存した選択の復元、`/model` の選択で同じキーを使います。明示した `--api-key` / `--base-url` は従来どおり優先します。共通キーが未設定なら設定を案内して停止し、Ollama・OpenRouter・ChatGPT OAuth へ切り替えません。`openai_oauth` は別経路のままです。
+`openai_chat` は `_config/AiDiy_key.json` の `openai_key_id` と `https://api.openai.com/v1` を使う直接 API 経路です。`--provider openai_chat`、`--model openai_chat/<model>`、保存した選択の復元、`/model` の選択で同じキーを使います。`--api-key` は受け付けません。明示した `--base-url` の互換endpointでも共通JSONのキーだけを使用します。共通キーが未設定なら設定を案内して停止し、Ollama・OpenRouter・ChatGPT OAuth へ切り替えません。`openai_oauth` は別経路のままです。
 
 オフライン確認は `python command_hermes/checks/test_aidiy_model_catalog.py`。偽キーのみで prefix 起動・picker・キー欠落・OAuth 分離と custom credential pool による上書き防止を検証します。
 
 ## Anthropic の API キー専用運用
 
-AiDiy の Anthropic 接続は `claude_key_id`、明示した `--api-key`、`ANTHROPIC_API_KEY` を使います。
-直接の Hermes 管理コマンドで明示登録した API キーも対象ですが、選択したキーはリクエスト前や 401 / 429 の再試行で別の認証情報へ差し替えません。
+AiDiy の Anthropic 接続は `_config/AiDiy_key.json` の `claude_key_id` だけを使います。
+環境変数・引数・Hermesの保存APIキーへフォールバックしません。
 API キーが無い場合は設定を案内して停止し、`ANTHROPIC_TOKEN`、`CLAUDE_CODE_OAUTH_TOKEN`、Claude Code の保存済み OAuth を借用しません。
 既存の OAuth ファイルやセッション履歴は削除・移行しません。Anthropic の setup / auth add は API キー方式のみで、外部 `claude-code` CLI bridge、OpenAI / Grok など他 provider の認証方式は別扱いです。
 
 実装入口は `core/anthropic_credentials.py`、`core/credential_pool.py`、`hermes_cli/runtime_provider.py`、`base/run_agent.py`。
-オフラインの自動テストはありません。偽キーでの初期化・認証失敗と、実キーでの通常要求・モデル切替・直接 CLI の設定経路を手動で確認します。
+`checks/test_aidiy_credentials.py` で偽キーによる初期化、環境変数と引数の無視、未設定時の停止を確認します。実認証の更新や有料API呼び出しはこの検証では行いません。
 
 ## Provider Overlay 一覧
 

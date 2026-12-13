@@ -182,8 +182,9 @@ def _install_readonly_policy(cli, toolsets, executor, extraction, *, allow_cli=F
 
     original_configure = cli._configure_aidiy_cli_provider
 
-    def configure_provider(instance, provider, *, resumed=False, requested_model=None):
-        if allow_cli and original_configure(instance, provider, resumed=resumed, requested_model=requested_model):
+    def configure_provider(instance, provider, *, resumed=False, requested_model=None, requested_effort=None):
+        if allow_cli and original_configure(instance, provider, resumed=resumed,
+                                            requested_model=requested_model, requested_effort=requested_effort):
             return True
         _reject_cli_provider(cli, provider, requested_model)
         # CLI は constructor で store を用意するが、ここではまだ本文未投入。

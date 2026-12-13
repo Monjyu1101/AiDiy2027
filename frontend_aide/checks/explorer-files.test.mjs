@@ -209,9 +209,11 @@ test('Explorer API: 成功後は共有走査を無効化し、新項目と削除
 test('Explorer native: OSごとの引数はシェル文字列へパスを挿入しない', async () => {
   const source = '/tmp/日本語 $(touch hacked); "quote".txt';
   for (const platform of ['linux', 'darwin', 'win32']) {
-    const calls = [], native = createNativeExplorer({ platform, run: async (...args) => { calls.push(args); }, env: { TEST: '1' } });
+    const calls = [], native = createNativeExplorer({ platform, run: async (...args) => { calls.push(args); }, env: { TEST_SECRET: 'synthetic', PATH: '/test' } });
     await native.trash(source, 'file'); assert.equal(calls.length, 1);
     const [command, args, options] = calls[0]; assert.equal(options.shell, undefined);
+    assert.equal(options.env.PATH, '/test');
+    assert.equal('TEST_SECRET' in options.env, false);
     if (platform === 'linux') { assert.equal(command, 'gio'); assert.deepEqual(args, ['trash', '--', source]); }
     if (platform === 'darwin') { assert.equal(command, '/usr/bin/osascript'); assert.ok(args.includes(source)); assert.ok(!args[3].includes(source)); }
     if (platform === 'win32') {
@@ -229,6 +231,17 @@ test('Explorer native: WindowsはRecycle必須の事前ガードと失敗時中�
   assert.match(source, /SetOwnerWindow\(IntPtr window\)/); assert.match(source, /DriveType\.Fixed/);
   assert.match(source, /new Version\(6, 2\)/); assert.match(source, /ExactSpelling=true, PreserveSig=false/);
   assert.doesNotMatch(source, /Remove-Item|DeletePermanently|System\.IO\.File\]::Delete|System\.IO\.Directory\]::Delete/);
+});
+test('Explorer native: mvの終了コード0と1の衝突を区別し、他の失敗を保持する', async t => {
+  const { root } = await fixture(t);
+  const source = join(root, 'original'), target = join(root, 'taken');
+  await writeFile(source, 'original'); await writeFile(target, 'taken');
+  const failure = Object.assign(new Error('mv'), { code: 1 });
+  const native = createNativeExplorer({ platform: 'linux', run: async () => { throw failure; } });
+  await assert.rejects(native.rename(source, target, 'file'), { code: 'EEXIST' });
+  await assert.rejects(native.rename(source, join(root, 'missing'), 'file'), error => error === failure);
+  const silent = createNativeExplorer({ platform: 'linux', run: async () => {} });
+  await assert.rejects(silent.rename(source, target, 'file'), { code: 'EEXIST' });
 });
 test('Explorer native: Linux renameは途中のフォルダ衝突でも中へ移動せず、上書きしない', { skip: process.platform !== 'linux' }, async t => {
   const { root } = await fixture(t), native = createNativeExplorer();

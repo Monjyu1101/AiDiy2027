@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Syntax highlighting engine for the TUI.
 //!
 //! Wraps [syntect] with the [two_face] grammar and theme bundles to provide
@@ -682,6 +683,7 @@ fn highlight_to_line_spans_with_theme(
     code: &str,
     lang: &str,
     theme: &Theme,
+    max_lines: usize,
 ) -> Option<Vec<Vec<Span<'static>>>> {
     // Empty input has nothing to highlight; fall back to the plain text path
     // which correctly produces a single empty Line.
@@ -705,7 +707,7 @@ fn highlight_to_line_spans_with_theme(
     let mut h = HighlightLines::new(syntax, theme);
     let mut lines: Vec<Vec<Span<'static>>> = Vec::new();
 
-    for line in LinesWithEndings::from(code) {
+    for line in LinesWithEndings::from(code).take(max_lines) {
         let ranges = h.highlight_line(line, syntax_set()).ok()?;
         lines.push(highlighted_line_spans(ranges));
     }
@@ -731,18 +733,6 @@ fn highlighted_line_spans(ranges: Vec<(SyntectStyle, &str)>) -> Vec<Span<'static
     spans
 }
 
-/// Parse `code` using syntect for `lang` and return per-line styled spans.
-/// Each inner Vec represents one source line.  Returns None when the language
-/// is not recognized or the input exceeds safety limits.
-fn highlight_to_line_spans(code: &str, lang: &str) -> Option<Vec<Vec<Span<'static>>>> {
-    let active_theme = theme_lock();
-    let theme_guard = match active_theme.read() {
-        Ok(theme_guard) => theme_guard,
-        Err(poisoned) => poisoned.into_inner(),
-    };
-    highlight_to_line_spans_with_theme(code, lang, &theme_guard)
-}
-
 // -- Public API ---------------------------------------------------------------
 
 /// Highlight code in any supported language, returning styled ratatui `Line`s.
@@ -755,7 +745,7 @@ fn highlight_to_line_spans(code: &str, lang: &str) -> Option<Vec<Vec<Span<'stati
 /// Used by `markdown_render` for fenced code blocks and by `exec_cell` for bash
 /// command highlighting.
 pub(crate) fn highlight_code_to_lines(code: &str, lang: &str) -> Vec<Line<'static>> {
-    if let Some(line_spans) = highlight_to_line_spans(code, lang) {
+    if let Some(line_spans) = highlight_code_to_styled_spans(code, lang) {
         line_spans.into_iter().map(Line::from).collect()
     } else {
         // Fallback: plain text, one Line per source line.
@@ -788,7 +778,16 @@ pub(crate) fn highlight_code_to_styled_spans(
     code: &str,
     lang: &str,
 ) -> Option<Vec<Vec<Span<'static>>>> {
-    highlight_to_line_spans(code, lang)
+    highlight_code_prefix(code, lang, MAX_HIGHLIGHT_LINES)
+}
+
+/// Apply the same guardrails to the entire input, but only parse the requested source lines.
+pub(crate) fn highlight_code_prefix(
+    code: &str,
+    lang: &str,
+    max_lines: usize,
+) -> Option<Vec<Vec<Span<'static>>>> {
+    with_syntax_theme(|theme| highlight_to_line_spans_with_theme(code, lang, theme, max_lines))
 }
 
 #[cfg(test)]
@@ -888,6 +887,7 @@ mod tests {
             "fn main() { let answer = 42; println!(\"hello\"); }\n",
             "rust",
             &theme,
+            MAX_HIGHLIGHT_LINES,
         )
         .expect("expected highlighted spans");
         let mut colors: Vec<String> = lines
@@ -1168,6 +1168,7 @@ mod tests {
                 "fn main() { let answer = 42; println!(\"hello\"); }\n",
                 "rust",
                 &theme,
+                MAX_HIGHLIGHT_LINES,
             )
             .expect("expected highlighted spans");
             let mut has_non_default_fg = false;
@@ -1199,7 +1200,9 @@ mod tests {
                 out.push_str(&format!("  {color}\n"));
             }
         }
-        assert_snapshot!("ansi_family_foreground_palette", out);
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            assert_snapshot!("ansi_family_foreground_palette", out)
+        });
     }
 
     #[test]
@@ -1216,11 +1219,11 @@ mod tests {
     }
 
     #[test]
-    fn highlight_code_to_styled_spans_returns_some_for_known() {
-        let result = highlight_code_to_styled_spans("let x = 1;", "rust");
-        assert!(result.is_some());
-        let spans = result.unwrap_or_default();
-        assert!(!spans.is_empty());
+    fn highlight_code_prefix_preserves_multiline_styles() {
+        let code = "/* comment\r\nstill a comment */\r\nlet x = 1;";
+        let full = highlight_code_to_styled_spans(code, "rust").expect("Rust highlighting");
+        let preview = highlight_code_prefix(code, "rust", /*max_lines*/ 2).expect("Rust preview");
+        assert_eq!(preview, full[..2]);
     }
 
     #[test]
@@ -1261,6 +1264,7 @@ mod tests {
         let many_lines = "let x = 1;\n".repeat(MAX_HIGHLIGHT_LINES + 1);
         let result = highlight_code_to_styled_spans(&many_lines, "rust");
         assert!(result.is_none(), "too many lines should fall back to None");
+        assert!(highlight_code_prefix(&many_lines, "rust", /*max_lines*/ 3).is_none());
     }
 
     #[test]

@@ -110,6 +110,9 @@ async function withParallelTerminals(cli, run, options = () => ({})) {
       const resolver = await realpath(fileURLToPath(new URL('../../command_pi/packages/coding-agent/src/experimental/source-resolver.ts', import.meta.url)));
       const entry = await realpath(fileURLToPath(new URL('../../command_pi/aidiy/aidiy_pi.ts', import.meta.url)));
       prefix = ['--import', pathToFileURL(resolver).href, entry];
+    } else if (cli === 'aidiy_gemini') {
+      executable = process.execPath;
+      prefix = [await realpath(fileURLToPath(new URL('../../command_gemini/aidiy/aidiy_gemini.mjs', import.meta.url)))];
     }
     const starts = await Promise.allSettled(owners.map(async (owner, index) => {
       apps[index] = await startTerm(project, {

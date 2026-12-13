@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Managed policies and explicit user goals reach Guardian through their distinct trusted sources.
 
 use anyhow::Context;
@@ -113,14 +114,15 @@ guardian_extra_policy = "Draft reminders without sending them."
             let template = ResolvedModelMessages::bundled()
                 .auto_review()
                 .policy_template;
-            model
+            let auto_review = model
                 .model_messages
                 .as_mut()
                 .expect("reviewer model messages")
                 .auto_review
                 .as_mut()
-                .expect("reviewer policy")
-                .policy_template = Some(format!("{template}\n{catalog_instruction}").into());
+                .expect("reviewer policy");
+            auto_review.policy_template = Some(format!("{template}\n{catalog_instruction}").into());
+            auto_review.deny_threshold_basis_points = Some(10_000);
         })
         .with_model("gpt-5.5")
         .build_with_auto_env(&server)
@@ -197,7 +199,9 @@ guardian_extra_policy = "Draft reminders without sending them."
             .replace_all(&snapshot, replacement)
             .into_owned();
     }
-    insta::assert_snapshot!("extra_policy_reaches_guardian_review", snapshot);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("extra_policy_reaches_guardian_review", snapshot)
+    });
 
     let loader = CloudConfigBundleFixture::loader_with_enterprise_requirement(
         r#"

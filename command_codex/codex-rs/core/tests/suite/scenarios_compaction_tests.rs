@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Snapshots context retention across compaction, interruption, restart, and normal inference.
 
 use super::*;
@@ -9,11 +10,69 @@ use codex_protocol::protocol::SubAgentSource;
 use codex_protocol::protocol::TurnAbortReason;
 use codex_protocol::turn_input::InjectedResponseItem;
 use core_test_support::responses::ev_function_call;
+use core_test_support::responses::mount_sse_once;
+use core_test_support::responses::received_responses_requests;
 use core_test_support::responses::strip_metadata_from_json;
 use core_test_support::streaming_sse::StreamingSseChunk;
 use core_test_support::streaming_sse::start_streaming_sse_server;
 use pretty_assertions::assert_eq;
 use tokio::sync::oneshot;
+
+#[test_case::test_case(test_codex(), &[0, 1]; "ordinary thread")]
+#[test_case::test_case(test_codex().with_thread_extension(AutoCompactionDisabled), &[0]; "auto compaction disabled")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn async_compaction_respects_thread_policy(
+    builder: TestCodexBuilder,
+    expected_compaction_triggers: &[usize],
+) -> Result<()> {
+    skip_if_no_network!(Ok(()));
+    let server = start_mock_server().await;
+    mount_sse_once(
+        &server,
+        sse(vec![
+            ev_assistant_message("answer", "Run the release checks."),
+            ev_completed_with_tokens("answer", /*total_tokens*/ 70_000),
+        ]),
+    )
+    .await;
+    mount_sse_once(
+        &server,
+        sse(vec![
+            compaction_output("BACKGROUND_SUMMARY"),
+            ev_completed_with_tokens("compact", /*total_tokens*/ 500),
+        ]),
+    )
+    .await;
+    let (_config_server, test) = async_compaction_test(
+        builder,
+        &server.uri(),
+        vec![],
+        test_env().await?,
+        |config| {
+            // Only background compaction is eligible at 70k of the 100k window.
+            config.async_compaction_threshold_percent = 50;
+            config.model_auto_compact_token_limit = Some(90_000);
+            config.model_post_turn_compact_threshold_percent = 0;
+            config
+                .features
+                .disable(Feature::TokenBudget)
+                .expect("disable token budget");
+            config.model_provider.supports_websockets = false;
+        },
+    )
+    .await?;
+    test.submit_text_turn("Suggest my next message.").await?;
+    test.codex.wait_for_background_compaction_for_test().await;
+    assert_eq!(
+        received_responses_requests(&server)
+            .await
+            .iter()
+            .map(|request| request.inputs_of_type("compaction_trigger").len())
+            .collect::<Vec<_>>(),
+        expected_compaction_triggers
+    );
+    Ok(())
+}
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn interrupt_during_remote_compaction_preserves_summary_on_resume() -> Result<()> {
@@ -215,11 +274,13 @@ async fn interrupt_during_remote_compaction_preserves_summary_on_resume() -> Res
         assert_eq!(resume_messages, vec!["Resume."; request_index / 2]);
     }
     let entries = requests.iter().map(SnapshotEntry::body).collect::<Vec<_>>();
-    insta::assert_snapshot!(context_snapshot::format_context_snapshot(
-        "A child interrupted during mid-turn and post-turn remote compaction keeps both checkpoints, delivers its completed answer, and handles each Resume in a separate turn.",
-        &entries,
-        &ContextSnapshotOptions::default().rewrite_known_segments(),
-    ));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(context_snapshot::format_context_snapshot(
+            "A child interrupted during mid-turn and post-turn remote compaction keeps both checkpoints, delivers its completed answer, and handles each Resume in a separate turn.",
+            &entries,
+            &ContextSnapshotOptions::default().rewrite_known_segments(),
+        ))
+    });
     child.shutdown_and_wait().await?;
     server.shutdown().await;
     Ok(())
@@ -339,7 +400,8 @@ async fn remote_slash_compact_preserves_context_across_windows(retention: &str) 
         }
         return Ok(());
     }
-    insta::assert_snapshot!(
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
         "remote_slash_compact",
         context_snapshot::format_context_snapshot(
             "Pending mail survives repeated /compact and cold resume, then normal inference acknowledges it for subsequent compaction.",
@@ -352,6 +414,7 @@ async fn remote_slash_compact_preserves_context_across_windows(retention: &str) 
             ],
             &ContextSnapshotOptions::default().include_request_settings(),
         )
-    );
+    )
+    });
     Ok(())
 }

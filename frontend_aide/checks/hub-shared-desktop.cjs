@@ -24,8 +24,14 @@ process.on('message',async message=>{
   let value;
   if(message.action==='state')value=await js("window.aidiyWindow.projectHub('state')");
   else if(message.action==='text')value=await js('document.body.innerText');
-  else if(message.action==='connect')value=await js("[...document.querySelectorAll('button')].find(b=>b.textContent==='AiDiy接続利用')?.click(); true");
+  else if(message.action==='connect')value=await js("(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent==='AiDiy接続利用'&&!b.disabled);if(!b)return false;b.click();return true;})()");
+  else if(message.action==='ready')value=await js("!!document.querySelector('.window-all')&&[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Navi'&&!b.disabled)");
+  else if(message.action==='tabs')value=await js("[...document.querySelectorAll('.hub-tabs button')].map(b=>b.textContent.trim())");
   else if(message.action==='code')value=await js("window.aidiyWindow.openApp('code')");
+  else if(message.action==='hub')value=await js("window.aidiyWindow.openApp('hub')");
+  else if(message.action==='save')value=await js("window.aidiyWindow.layout('save')");
+  else if(message.action==='load')value=await js("window.aidiyWindow.layout('load')");
+  else if(message.action==='layout')value=await js("window.aidiyWindow.layout('state')");
   else if(message.action==='navi')value=await js("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Navi')?.click(); true");
   else if(message.action==='enable-links'){
    const input="document.querySelector('.hub-controls input[type=checkbox]')";

@@ -86,12 +86,15 @@ class BrowserSetupTests(unittest.TestCase):
         self.enterContext(patch.object(subprocess, 'run', side_effect=AssertionError('real install forbidden')))
         self.enterContext(patch.object(subprocess, 'Popen', side_effect=AssertionError('real launch forbidden')))
 
-    def test_gui_less_setup_requires_working_node_but_not_electron_or_npm(self):
+    def test_gui_less_setup_requires_node_and_ui_dependencies_without_electron(self):
         for ok, detail in ((False, 'Node unavailable'), (False, 'Node timeout'), (True, 'Node ready'), (True, '[WARN] Node old')):
-            with self.subTest(detail=detail), patch.object(runtime, 'check_node_runtime', return_value=(ok, detail)) as probe, patch.object(setup.shutil, 'which', side_effect=AssertionError('must not look for npm')):
+            with self.subTest(detail=detail), patch.object(runtime, 'check_node_runtime', return_value=(ok, detail)) as probe, patch.object(setup, 'setup_ui_dependencies', return_value=True) as ui:
                 self.assertEqual(setup.setup_desktop(), ok)
                 probe.assert_called_once_with('>=18')
+                self.assertEqual(ui.call_count, int(ok))
         self.assertIn('[WARN] Node old', self.output.getvalue())
+        with patch.object(runtime, 'check_node_runtime', return_value=(True, 'Node ready')), patch.object(setup, 'setup_ui_dependencies', return_value=False):
+            self.assertFalse(setup.setup_desktop())
 
     def test_real_helper_with_missing_node_does_not_report_success(self):
         with patch.object(setup.shutil, 'which', return_value=None):

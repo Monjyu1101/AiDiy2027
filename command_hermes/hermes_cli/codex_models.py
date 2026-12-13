@@ -24,7 +24,7 @@ def filter_retired_models(model_ids: List[str]) -> List[str]:
 
 DEFAULT_CODEX_MODELS: List[str] = [
     # Current AiDiy curated IDs. Live discovery overrides this ordering.
-    "gpt-6.2-astra",
+    "gpt-6.3-astra",
     # Do not synthesize unverified "-pro" variants for ChatGPT OAuth.
     "gpt-6.2-sol",
     "gpt-6.1-terra",
@@ -48,7 +48,7 @@ DEFAULT_CODEX_MODELS: List[str] = [
 ]
 
 _FORWARD_COMPAT_TEMPLATE_MODELS: List[tuple[str, tuple[str, ...]]] = [
-    ("gpt-6.2-astra", ("gpt-6-astra", "gpt-6.2-sol", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna")),
+    ("gpt-6.3-astra", ("gpt-6-astra", "gpt-6.2-sol", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna")),
     ("gpt-6.2-sol", ("gpt-6.1-sol", "gpt-5.5", "gpt-5.4")),
     ("gpt-6.1-terra", ("gpt-5.5", "gpt-5.4")),
     ("gpt-6-luna", ("gpt-5.5", "gpt-5.4")),

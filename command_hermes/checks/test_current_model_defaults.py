@@ -19,9 +19,9 @@ class CurrentModelDefaultsTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("codex_models", ROOT / "hermes_cli/codex_models.py")
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        self.assertEqual(module.DEFAULT_CODEX_MODELS[:2], ["gpt-6.2-astra", "gpt-6.2-sol"])
+        self.assertEqual(module.DEFAULT_CODEX_MODELS[:2], ["gpt-6.3-astra", "gpt-6.2-sol"])
         models = module._add_forward_compat_models(["gpt-6.1-sol", "gpt-6-astra"])
-        for model in ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-sol", "gpt-6-astra"]:
+        for model in ["gpt-6.2-sol", "gpt-6.3-astra", "gpt-6.1-sol", "gpt-6-astra"]:
             self.assertIn(model, models)
 
 if __name__ == "__main__":

@@ -42,6 +42,26 @@ class CleanupAutoTests(unittest.TestCase):
         self.assertTrue(auto["backend_envs"][".venv"])
         self.assertEqual(database.read_bytes(), b"preserved")
 
+    def test_gemini_with_only_a_test_report(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        folder = root / self.module.COMMAND_GEMINI_PATH
+        report = folder / "packages/core/junit.xml"
+        report.parent.mkdir(parents=True)
+        gemini = self.module._load_folder_module(self.module.COMMAND_GEMINI_PATH)
+        with patch.object(gemini, "GEMINI_DIR", folder), \
+                patch.object(self.module, "_load_folder_module", return_value=gemini), \
+                patch.object(self.module, "_read_single_key", side_effect=AssertionError("入力待ち")):
+            empty = self.module.collect_cleanup_choices(root, auto=True)
+            self.assertIsNone(empty["gemini_dependencies"])
+            report.write_text("<testsuites/>", encoding="utf-8")
+            auto = self.module.collect_cleanup_choices(root, auto=True)
+            self.assertIs(auto["gemini_dependencies"], True)
+            with patch.object(self.module, "ask_start_mode", return_value=(True, False)), \
+                    patch.object(self.module, "ask_yes_no", side_effect=lambda question, default: "テスト結果" not in question):
+                interactive = self.module.collect_cleanup_choices(root)
+            self.assertIs(interactive["gemini_dependencies"], False)
+            self.assertTrue(report.is_file())
+
     def test_main_routes_auto_and_interactive(self):
         for argv, auto in ((["--auto"], True), ([], False)):
             with self.subTest(argv=argv), \

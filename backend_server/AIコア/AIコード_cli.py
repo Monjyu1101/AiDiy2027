@@ -60,8 +60,8 @@ _STDINプロンプトAI = _CODEX系AI | {"aidiy_hermes", "aidiy_pi", "aidiy_gemi
 
 
 def _aidiy_codex実行ファイル() -> str:
-    """command_codex/_compile.py が配置する ~/.aidiy/bin/aidiy_codex(.exe)。"""
-    return str(Path.home() / ".aidiy" / "bin" / ("aidiy_codex.exe" if os.name == "nt" else "aidiy_codex"))
+    """command_codex/_compile.py が配置する ~/.aidiy/bin/codex/aidiy_codex(.exe)。"""
+    return str(Path.home() / ".aidiy" / "bin" / "codex" / ("aidiy_codex.exe" if os.name == "nt" else "aidiy_codex"))
 
 
 class 予測読取専用利用不可(ValueError):
@@ -381,9 +381,9 @@ class CodeAI:
         value = (self.code_model or "").strip()
         model, effort = モデル指定分離(value)
         if model and model not in ("auto", "same"):
-            if not re.fullmatch(r"(?:google_oauth|google_chat|freeai_chat)/[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}", model):
-                raise ValueError("aidiy_gemini には Google の経路付きモデル名を指定してください。")
-            if effort and effort not in ("minimal", "low", "medium", "high"):
+            if not re.fullmatch(r"(?:google_oauth|google_chat|freeai_chat|openai_oauth|openai_chat|grok_oauth|claude_chat|openrt_chat|openrt_free|ollama_chat|local_chat|claude_cli|antigravity_cli|agy_cli|codex_cli|copilot_cli|opencode_cli|grok_cli|muse_cli)/[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,299}", model):
+                raise ValueError("aidiy_gemini には Diag の経路付きモデル名を指定してください。")
+            if effort and effort not in ("none", "minimal", "low", "medium", "high", "xhigh", "max"):
                 raise ValueError("aidiy_gemini のエフォート指定が不正です。")
         elif effort:
             raise ValueError("aidiy_gemini のエフォート指定には具体的なモデル名が必要です。")
@@ -890,14 +890,11 @@ class CodeAI:
             if base is None:
                 base = [custom_cmd or self._コマンドパス取得()]
 
-            # model="local_chat" のときは backend_local(8096) の OpenAI 互換 API へ
-            # 疎結合接続する（hermes 標準の OpenAI 互換 provider に base-url を指定するだけ）。
+            # model="local_chat" のときも共通JSONを読むAiDiy区分を使う。
             # backend_local は req.model を無視し、AiDiy_key.json の CHAT_LOCAL_MODEL を使う。
             if (self.code_model or "").lower() == "local_chat":
                 local_args = [
-                    "--provider", "lmstudio",
-                    "--base-url", "http://127.0.0.1:8096/v1",
-                    "--api-key", "local",
+                    "--provider", "local_chat",
                     "--model", "local_chat",
                 ]
                 return base + ["-Q"] + local_args + ["--oneshot-stdin"]

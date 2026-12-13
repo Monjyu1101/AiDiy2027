@@ -3,6 +3,7 @@
 Run: python -m unittest discover -s scripts/checks -p test_repository_paths.py
 """
 import json
+from functools import lru_cache
 from pathlib import Path
 import re
 import subprocess
@@ -14,25 +15,31 @@ MAX_RELATIVE_PATH = 180
 MAX_FILENAME = 70
 
 
+@lru_cache(maxsize=2)
+def index_paths(include_others=False):
+    git = ["git"]
+    if not (ROOT / ".git").exists():
+        if not (ROOT / ".git_local" / "index").is_file():
+            raise unittest.SkipTest("Git管理情報のない配布ツリーではcheckout一覧を検証できない")
+        git += ["--git-dir=.git_local", "--work-tree=."]
+    args = ["ls-files", "--cached", "-z"]
+    if include_others:
+        args += ["--others", "--exclude-standard"]
+    args += ["--", ".", ":(exclude).git_local", ":(exclude).aidiy_backup"]
+    result = subprocess.check_output(git + args, cwd=ROOT).decode("utf-8")
+    return {p for p in result.split("\0") if p}
+
+
+@lru_cache(maxsize=1)
 def checkout_paths():
-    if not (ROOT / '.git').exists():
-        raise unittest.SkipTest('Git管理情報のない配布ツリーではcheckout一覧を検証できない')
-    result = subprocess.check_output(
-        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-        cwd=ROOT,
-    ).decode("utf-8")
-    return [p for p in set(result.split("\0")) if p and (ROOT / p).exists()]
+    return [p for p in index_paths(True) if (ROOT / p).exists()]
 
 
 class RepositoryPathTests(unittest.TestCase):
     def test_default_windows_clone_location(self):
         # 48 UTF-16 units for the location, plus a separator, leave 210 for a path.
         # Read the index even if checkout failed and a tracked file is missing.
-        if not (ROOT / ".git").exists():
-            self.skipTest("No Git index in this distribution")
-        paths = subprocess.check_output(
-            ["git", "ls-files", "--cached", "-z"], cwd=ROOT
-        ).decode("utf-8").split("\0")
+        paths = index_paths()
         oversized = sorted(
             path for path in paths if len(path.encode("utf-16-le")) // 2 > 210
         )
@@ -59,7 +66,7 @@ class RepositoryPathTests(unittest.TestCase):
 
     def test_aliases_preserve_unsuffixed_names_and_windows_branch(self):
         # These 31 assertions had no @suffix variants before the rename.
-        aliases = json.loads(Path(__file__).with_name("codex_snapshot_aliases.json").read_text())
+        aliases = json.loads(Path(__file__).with_name("codex_snapshot_aliases.json").read_text(encoding="utf-8"))
         for entry in aliases:
             with self.subTest(alias=entry["alias"]):
                 snap = ROOT / entry["snapshot"]
@@ -71,7 +78,7 @@ class RepositoryPathTests(unittest.TestCase):
                     r"with_settings!\(\{prepend_module_to_snapshot => false\}, \{\s*"
                     r'(?:insta::)?assert_snapshot!\(\s*"' + re.escape(entry["alias"]) + r'"'
                 ))
-        source = (ROOT / "command_codex/codex-rs/tui/src/external_agent_config_migration/mod.rs").read_text()
+        source = (ROOT / "command_codex/codex-rs/tui/src/external_agent_config_migration/mod.rs").read_text(encoding="utf-8")
         self.assertRegex(source, (
             r"#\[cfg\(windows\)\]\s*insta::with_settings!\("
             r"\{prepend_module_to_snapshot => false\}, \{\s*"
@@ -84,7 +91,7 @@ class RepositoryPathTests(unittest.TestCase):
         ))
 
     def test_snapshot_manifest_covers_all_files_and_preserves_suffixes(self):
-        entries = json.loads(Path(__file__).with_name("codex_snapshot_renames.json").read_text())
+        entries = json.loads(Path(__file__).with_name("codex_snapshot_renames.json").read_text(encoding="utf-8"))
         seen = set()
         for entry in entries:
             with self.subTest(path=entry["new"]):
@@ -95,12 +102,17 @@ class RepositoryPathTests(unittest.TestCase):
                 old_suffix = Path(entry["old"]).stem.partition("@")[2]
                 new_suffix = Path(entry["new"]).stem.partition("@")[2]
                 self.assertEqual(old_suffix, new_suffix)
+                if entry["old"].endswith("__snapshots.snap"):
+                    snap = ROOT / entry["new"]
+                    source = snap.read_text(encoding="utf-8").splitlines()[1].removeprefix("source: ")
+                    rust = (ROOT / "command_codex/codex-rs" / source).read_text(encoding="utf-8")
+                    self.assertIn(f'assert_snapshot!("{snap.stem}",', rust)
         actual = {p.relative_to(ROOT).as_posix().casefold()
                   for p in (ROOT / "command_codex/codex-rs").rglob("*.snap")}
         self.assertEqual(seen, actual)
 
     def test_snapshot_aliases_match_assertions_and_sources(self):
-        aliases = json.loads((Path(__file__).with_name("codex_snapshot_aliases.json")).read_text())
+        aliases = json.loads(Path(__file__).with_name("codex_snapshot_aliases.json").read_text(encoding="utf-8"))
         seen = set()
         for entry in aliases:
             with self.subTest(alias=entry["alias"]):

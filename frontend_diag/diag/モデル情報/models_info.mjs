@@ -19,7 +19,6 @@ import {PREDICTION_MODELS_FILE, predictionModelsInfo} from './prediction_info.mj
 import {DECISIONS_MODELS_FILE,decisionsModelsInfo} from './decisions_info.mjs';
 import {COPILOT_FALLBACK_MODELS, OAUTH_FALLBACK_SOURCE, oauthModelFallback} from './model_fallbacks.mjs';
 import {antigravityModels,resolveAgyOAuth} from './antigravity_models.mjs';
-import {writeGoogleOAuthInfo} from './google_oauth_info.mjs';
 import {AIDIY_GEMINI_MODELS_FILE,aidiyGeminiModelsInfo,aidiyGeminiInstalled} from './aidiy_gemini_info.mjs';
 import {HERMES_MODELS_FILE, hermesModelsInfo} from './hermes_info.mjs';
 import {PI_MODELS_FILE, PI_CODE_PROVIDER, PI_PROVISIONAL_MODELS, piModels, piModelsInfo, piInstalled} from './pi_info.mjs';
@@ -391,8 +390,6 @@ async function writeMergedModelsInfo(directory, installedClis, providers, result
   }
   merged.code = availableCodeModels(merged.code, installedClis);
   const selections = {};
-  const googleOAuth = await writeGoogleOAuthInfo(directory, writeResult, {readInfo:options.googleOAuthInfoFn,signal:options.signal});
-  if (googleOAuth.file) saved.push(googleOAuth.file);
   const geminiInstalled = installedClis.aidiy_gemini === true;
   let geminiInfo;
   for (const [group, info] of Object.entries(merged)) {
@@ -432,10 +429,8 @@ async function writeMergedModelsInfo(directory, installedClis, providers, result
     if (group === 'code') {
       // aidiy_codex_models_info.json を正本にし、Code の aidiy_codex 区分はそこから作る（コンパイル済みのときだけ）。
       // 入力予測・Navi は Code から派生し、各生成処理で外部CLIへの委譲候補を除外する。
-      geminiInfo=aidiyGeminiModelsInfo({oauthInfo:googleOAuth.info,googleChat:selections.chat?.[LAYOUT.google.chat],
-        freeaiChat:selections.chat?.[LAYOUT.freeai.chat],
-        googleDetails:infos.find(info=>info.プロバイダ==='google')?.モデル ?? [],
-        freeaiDetails:infos.find(info=>info.プロバイダ==='freeai')?.モデル ?? []});
+      geminiInfo=aidiyGeminiModelsInfo({chatModels:selections.chat,codeModels:nonempty,
+        providerInfos:hermesInfos,installedClis});
       if (!options.signal?.aborted) {
         await writeResult(path.join(directory,AIDIY_GEMINI_MODELS_FILE),geminiInfo);
         saved.push(AIDIY_GEMINI_MODELS_FILE);
@@ -466,7 +461,7 @@ async function writeMergedModelsInfo(directory, installedClis, providers, result
   await writeResult(path.join(directory, PI_MODELS_FILE), piModelsInfo({chatModels:selections.chat, codeModels:selections.code, providerInfos:hermesInfos, installedClis}));
   saved.push(PI_MODELS_FILE);
   // 新名への出力成功後にだけ、同じディレクトリの旧生成物を整理する。
-  for (const old of ['pi_models_info.json','hermes_models_info.json']) {
+  for (const old of ['pi_models_info.json','hermes_models_info.json','google_oauth_models_info.json']) {
     try { await unlink(path.join(directory, old)); }
     catch (error) { if (error?.code !== 'ENOENT') throw error; }
   }

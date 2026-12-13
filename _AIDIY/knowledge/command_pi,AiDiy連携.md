@@ -1,5 +1,7 @@
 # command_pi（aidiy_pi）AiDiy 連携
 
+APIキーは `_config/AiDiy_key.json` のみから取得し、環境変数・`.env`・別の保存APIキーへのフォールバックや、キーの環境変数への書き出しを行わない。OAuthは各CLIの共有ログインを使用する。 AiDiy起動時は組込みプロバイダの環境認証と `models.json` の認証上書きを無効にし、Diagから登録する区分を使う。`--api-key` は受け付けない。
+
 > 文書: `command_pi,AiDiy連携.md` | 実装: `command_pi/aidiy/`、`command_pi/_setup.py`、`command_pi/_cleanup.py`
 
 ## このメモを使う場面

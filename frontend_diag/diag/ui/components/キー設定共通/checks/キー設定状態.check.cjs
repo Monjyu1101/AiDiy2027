@@ -3,6 +3,7 @@
 // Commercial use requires prior written consent from all copyright holders.
 // See LICENSE for full terms. Thank you for keeping the rules.
 // https://github.com/monjyu1101/AiDiy2027
+require('../../../../../checks/ui-vue.cjs');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createRequire } = require('node:module');

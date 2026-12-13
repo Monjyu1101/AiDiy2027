@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Regression coverage for transcript viewer input, prompt selection, and restoration.
 //!
 //! The default-off feature must leave the existing viewer and its draft intact.
@@ -38,6 +39,61 @@ async fn press_key(
         TuiEvent::Key(KeyEvent::new(code, KeyModifiers::NONE)),
     )
     .await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn proposed_plan_preserves_interleaved_warnings_in_transcript_and_reflow() -> Result<()> {
+    let (mut app, _rx, _op_rx) = make_test_app_with_channels().await;
+    let mut tui = crate::tui::test_support::make_test_tui()?;
+    let fragment = |text: &'static str, continuation| -> Arc<dyn HistoryCell> {
+        Arc::new(history_cell::new_proposed_plan_stream(
+            vec![Line::from(text)],
+            continuation,
+        ))
+    };
+    let plan = |emitted_cells| {
+        AppEvent::ConsolidateProposedPlan(crate::streaming::controller::FinalizedPlan {
+            source: "First\n\nSecond".into(),
+            emitted_cells,
+        })
+    };
+    let warning: Arc<dyn HistoryCell> =
+        Arc::new(history_cell::new_warning_event("Diagnostic".into()));
+    app.transcript_cells = vec![
+        fragment("First", /*continuation*/ false),
+        warning.clone(),
+        fragment("Second", /*continuation*/ true),
+    ];
+    app.open_transcript_overlay(&mut tui);
+    app.apply_stream_event(&mut tui, plan(/*emitted_cells*/ 2))?;
+
+    assert_eq!(app.transcript_cells.len(), 2);
+    assert!(Arc::ptr_eq(&app.transcript_cells[1], &warning));
+    let Some(Overlay::Transcript(overlay)) = &app.overlay else {
+        panic!("viewer closed")
+    };
+    assert!(overlay.has_same_cells(&app.transcript_cells));
+    assert!(app.transcript_reflow.has_pending_reflow());
+    let lines = app
+        .render_transcript_lines_for_reflow(/*width*/ 60)
+        .lines
+        .iter()
+        .map(rendered_line_text)
+        .filter(|line| !line.trim().is_empty())
+        .collect::<Vec<_>>();
+    insta::assert_snapshot!(lines.join("\n"), @r"
+    • Proposed Plan
+      First
+      Second
+    ");
+    // No fragments were emitted for this completion. Leave the interrupted plan intact.
+    let previous = fragment("Interrupted", /*continuation*/ false);
+    let (mut app, _rx, _op_rx) = make_test_app_with_channels().await;
+    app.transcript_cells = vec![previous.clone()];
+    app.apply_stream_event(&mut tui, plan(/*emitted_cells*/ 0))?;
+    assert_eq!(app.transcript_cells.len(), 2);
+    assert!(Arc::ptr_eq(&app.transcript_cells[0], &previous));
     Ok(())
 }
 
@@ -112,7 +168,9 @@ async fn interleaved_notices_preserve_the_answer_in_transcript_and_reflow() -> R
         screens.push(buffer_text(&buffer));
     }
     assert_eq!(screens[0], screens[1]);
-    insta::assert_snapshot!(screens[0]);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(screens[0])
+    });
     Ok(())
 }
 
@@ -299,12 +357,11 @@ async fn transcript_flag_off_preserves_viewer_and_backtracking() -> Result<()> {
     let keymap_config = toml::from_str("[composer]\nsubmit = [\"ctrl-x enter\"]")?;
     app.keymap =
         crate::keymap::RuntimeKeymap::from_config(&keymap_config).expect("valid composer chord");
-    app.chat_widget
-        .apply_keymap_update(keymap_config, &app.keymap);
+    app.update_chat_keymap(keymap_config);
     let mut app_server = start_config_write_test_app_server(&app).await?;
     let mut tui = crate::tui::test_support::make_test_tui()?;
     let session = test_thread_session(ThreadId::new(), app.config.cwd.to_path_buf());
-    app.chat_widget.handle_thread_session(session);
+    app.configure_test_session(session);
     app.transcript_cells = ["first", "second"]
         .map(|message| {
             Arc::new(UserHistoryCell {
@@ -343,7 +400,9 @@ async fn transcript_flag_off_preserves_viewer_and_backtracking() -> Result<()> {
         panic!("viewer closed")
     };
     overlay.render(area, &mut buffer);
-    insta::assert_snapshot!("transcript_flag_off_viewer", buffer_text(&buffer));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("transcript_flag_off_viewer", buffer_text(&buffer))
+    });
     for (key, selected) in [
         (KeyCode::Esc, 1),
         (KeyCode::Left, 0),
@@ -415,13 +474,15 @@ async fn assert_transcript_close_repaints_inline_draft(mut app: Box<App>) -> Res
     assert!(!app.transcript_reflow.has_pending_reflow());
     assert!(app.deferred_history_lines.is_empty());
 
-    insta::assert_snapshot!(
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
         "transcript_close_restores_inline_draft",
         buffer_text(crate::custom_terminal::test_support::last_rendered_buffer(
             &tui.terminal
         ))
         .replace(&test_path_display("/tmp/project"), "/tmp/project")
-    );
+    )
+    });
     Ok(())
 }
 

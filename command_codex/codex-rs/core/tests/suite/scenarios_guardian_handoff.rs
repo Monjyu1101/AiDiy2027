@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Guardian sees root windows delivered along a nested delegation chain.
 use super::*;
 
@@ -46,6 +47,8 @@ async fn guardian_handoff_delegation_request_history(native_history: bool) -> Re
     } else {
         "guardian_handoff_delegation"
     };
-    insta::assert_snapshot!(snapshot_name, snapshot);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(snapshot_name, snapshot)
+    });
     Ok(())
 }

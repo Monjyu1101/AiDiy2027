@@ -72,7 +72,7 @@ def valid_pdf(content):
 
 def sumatra():
     roots = [Path(p) for name in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA") if (p := os.environ.get(name))]
-    managed = Path.home() / ".aidiy" / "bin" / "SumatraPDF.exe"
+    managed = Path.home() / ".aidiy" / "bin" / "sumatrapdf" / "SumatraPDF.exe"
     if not os.environ.get("AIDIY_PRINT_SUMATRA") and managed.is_file():
         return str(managed)
     return executable("AIDIY_PRINT_SUMATRA", ("SumatraPDF.exe",),

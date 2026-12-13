@@ -21,7 +21,9 @@ function load(filename, globals, imports, hooks) {
   const output = ts.transpileModule(`${script.content}\n${template.code}\ncomponent.render = render;module.exports = component`, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
   const module = { exports: {} };
   vm.runInNewContext(output, { module, exports: module.exports, console, URL, URLSearchParams, Event, ...globals,
-    require: id => id === 'vue' ? { ...vue, withDirectives: node => node, ...hooks } : imports[id] || { default: { name: id } },
+    require: id => id === 'vue' ? { ...vue, withDirectives: node => node, ...hooks }
+      : id.endsWith('/scripts/aidiy-model-effort.mjs') ? require('../../scripts/aidiy-model-effort.mjs')
+      : imports[id] || { default: { name: id } },
   });
   return module.exports;
 }

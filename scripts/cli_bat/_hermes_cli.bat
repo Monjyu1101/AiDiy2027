@@ -12,7 +12,7 @@ ECHO ============================================================
 :SELECT_MODEL
 ECHO.
 ECHO Model list
-ECHO   1: openai_oauth/gpt-6.2-astra (high)
+ECHO   1: openai_oauth/gpt-6.3-astra (high)
 ECHO   2: openai_oauth/gpt-6.2-sol (high)
 ECHO   3: openai_oauth/gpt-6.1-terra (high)
 ECHO   4: openai_oauth/gpt-6-luna (high)
@@ -26,7 +26,7 @@ set "MODEL_NUMBER="
 set /p "MODEL_NUMBER=Model number [Enter: openai_oauth/gpt-6.2-sol (high)]: "
 if "%MODEL_NUMBER%"=="0" goto END
 if not defined MODEL_NUMBER set "MODEL_NUMBER=2"
-if "%MODEL_NUMBER%"=="1" set "MODEL=openai_oauth/gpt-6.2-astra,high"
+if "%MODEL_NUMBER%"=="1" set "MODEL=openai_oauth/gpt-6.3-astra,high"
 if "%MODEL_NUMBER%"=="2" set "MODEL=openai_oauth/gpt-6.2-sol,high"
 if "%MODEL_NUMBER%"=="3" set "MODEL=openai_oauth/gpt-6.1-terra,high"
 if "%MODEL_NUMBER%"=="4" set "MODEL=openai_oauth/gpt-6-luna,high"

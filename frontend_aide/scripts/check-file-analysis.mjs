@@ -12,7 +12,8 @@
 // ルートから node frontend_aide/scripts/check-file-analysis.mjs。オフラインだけを使いAI接続はしない。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync, utimesSync } from 'node:fs';
+import { finishBrowserCheck } from './browser-check-cleanup.mjs';
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { startDevelopment } from '../server.mjs';
@@ -198,6 +199,5 @@ try {
   assert.deepEqual(errors,[]);console.log('FILE ANALYSIS PASS: ソースと画像の指示例・前回指示優先・保存失敗時の入力保持・×とEsc・編集継続・明示破棄・保存再試行・明示実行・閉じた後の保存・結果復元・HTML無効化・ビューア独立・縦表示');
   ws.close();
 } finally {
-  chrome.kill();await app.close();await sleep(300);
-  for(const path of [profile,project]){if(!resolve(path).startsWith(resolve(tmpdir())+(process.platform==='win32'?'\\':'/')))throw Error('一時パスが不正です');try{rmSync(path,{recursive:true,force:true});}catch{}}
+  await finishBrowserCheck(chrome, [profile, project], () => app.close());
 }

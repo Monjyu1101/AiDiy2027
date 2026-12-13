@@ -13,7 +13,8 @@
 import assert from 'node:assert/strict';
 import {checkOrbitRoutes} from '../checks/orbit-route-probe.mjs';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync, utimesSync } from 'node:fs';
+import { finishBrowserCheck } from './browser-check-cleanup.mjs';
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { startDevelopment } from '../server.mjs';
@@ -355,11 +356,5 @@ try {
   }
   ws.close();
 } finally {
-  chrome.kill();
-  await app.close();
-  await sleep(300);
-  if (!resolve(profile).startsWith(resolve(tmpdir()) + (process.platform === 'win32' ? '\\' : '/'))) throw new Error('一時パスが不正です');
-  if (!resolve(project).startsWith(resolve(tmpdir()) + (process.platform === 'win32' ? '\\' : '/'))) throw new Error('一時プロジェクトが不正です');
-  rmSync(project,{recursive:true,force:true});
-  try { rmSync(profile, { recursive: true, force: true }); } catch { /* Chrome が掴んでいれば残す */ }
+  await finishBrowserCheck(chrome, [profile, project], () => app.close());
 }

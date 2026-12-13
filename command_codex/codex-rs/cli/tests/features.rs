@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 use std::path::Path;
 
 use anyhow::Context;
@@ -26,19 +27,30 @@ fn codex_command(codex_home: &Path) -> Result<assert_cmd::Command> {
 }
 
 #[test]
-fn strict_config_rejects_unknown_config_override() -> Result<()> {
+fn config_overrides_reject_new_fields_even_without_strict_config() -> Result<()> {
     for (config_override, ignored_path) in [
         ("foo=bar", "foo"),
         ("tui.bogus_key_xyz=1", "tui.bogus_key_xyz"),
+        ("tui={bogus_key_xyz=1}", "tui.bogus_key_xyz"),
+        (
+            "skills.config=[{future_key=true}]",
+            "skills.config.future_key",
+        ),
     ] {
         let codex_home = TempDir::new()?;
         let mut cmd = codex_command(codex_home.path())?;
-        cmd.args(["--strict-config", "-c", config_override, "exec", "hello"])
-            .assert()
-            .failure()
-            .stderr(contains(format!(
-                "unknown configuration field `{ignored_path}`"
-            )));
+        cmd.args([
+            "-c",
+            config_override,
+            "exec",
+            "--config=model=example",
+            "hello",
+        ])
+        .assert()
+        .failure()
+        .stderr(contains(format!(
+            "unknown configuration field `{ignored_path}`"
+        )));
     }
 
     Ok(())
@@ -63,7 +75,9 @@ fn mcp_list_reports_invalid_keybinding_reason() -> Result<()> {
             .clone();
         let output = String::from_utf8(output)?;
         insta::allow_duplicates! {
-            insta::assert_snapshot!(output);
+            insta::with_settings!({prepend_module_to_snapshot => false}, {
+                insta::assert_snapshot!(output)
+            });
         }
     }
     Ok(())
@@ -153,21 +167,6 @@ url = "ws://127.0.0.1:4512"
         .assert()
         .failure()
         .stderr(contains("stdin is not a terminal"));
-
-    Ok(())
-}
-
-#[test]
-fn strict_config_is_not_supported_for_cloud_command() -> Result<()> {
-    let codex_home = TempDir::new()?;
-
-    let mut cmd = codex_command(codex_home.path())?;
-    cmd.args(["--strict-config", "-c", "foo=bar", "cloud", "list"])
-        .assert()
-        .failure()
-        .stderr(contains(
-            "`--strict-config` is not supported for `codex cloud`",
-        ));
 
     Ok(())
 }
@@ -351,6 +350,43 @@ async fn features_list_honors_cloud_managed_feature_requirements() -> Result<()>
 }
 
 #[test]
+fn cloud_exec_preserves_chatgpt_login_when_an_api_key_is_exported() -> Result<()> {
+    let home = TempDir::new()?;
+    std::fs::write(
+        home.path().join("config.toml"),
+        "cli_auth_credentials_store = 'file'\nforced_login_method = 'chatgpt'\n",
+    )?;
+    write_chatgpt_auth(
+        home.path(),
+        ChatGptAuthFixture::new("test-access-token")
+            .account_id("test-workspace")
+            .chatgpt_account_id("test-workspace")
+            .plan_type("free"),
+        AuthCredentialsStoreMode::File,
+    )?;
+    let auth_path = home.path().join("auth.json");
+    let saved_auth = std::fs::read(&auth_path)?;
+    // Invalid resume input stops exec before it can connect to Cloud.
+    let output = codex_command(home.path())?
+        .current_dir(home.path())
+        .env_remove("CODEX_ACCESS_TOKEN")
+        .env_remove("OPENAI_API_KEY")
+        .env("CODEX_API_KEY", "test-api-key")
+        .args(["exec", "--cloud", "--skip-git-repo-check"])
+        .args(["resume", "invalid-id", "hello"])
+        .assert()
+        .failure();
+    let error = std::str::from_utf8(&output.get_output().stderr)?;
+    assert!(
+        error.contains("remote resume requires a thread UUID")
+            || error.contains("Cloud cannot enforce managed execution requirements"),
+        "{error}"
+    );
+    assert_eq!(std::fs::read(auth_path)?, saved_auth);
+    Ok(())
+}
+
+#[test]
 fn cloud_launch_uses_the_interactive_terminal_with_or_without_a_prompt() -> Result<()> {
     let home = TempDir::new()?;
     for args in [vec!["--cloud"], vec!["--cloud", "hello"]] {
@@ -442,7 +478,12 @@ fn remote_start_rejects_add_dir_before_connecting() -> Result<()> {
         .get_output()
         .stderr
         .clone();
-    insta::assert_snapshot!(String::from_utf8(output)?);
+    {
+        let aidiy_snapshot_value = String::from_utf8(output)?;
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(aidiy_snapshot_value)
+        })
+    };
     Ok(())
 }
 

@@ -5,6 +5,7 @@ import {once} from 'node:events';
 import {createInterface} from 'node:readline';
 import {mkdtempSync,mkdirSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {testConnection} from '../checks/hub-connection.mjs';
 import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 import hubTest from '../checks/hub-python.cjs';
@@ -19,7 +20,9 @@ const pythonExit=once(python,'exit'),lines=createInterface({input:python.stdout}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function until(check,label){for(let i=0;i<100;i++){const result=await check();if(result)return result;await sleep(200);}throw Error(label+'の待機上限');}
 async function open(kind){
- const server=await startDevelopment(project,{kind});
+ // Coreの常駐状態から切り離し、HUBは専用HTTPと一時DBに接続する。
+ const connection=kind==='aide'?testConnection(project):undefined;
+ const server=await startDevelopment(project,{kind,connection});
  const env={...process.env,AIDIY_DEVELOPMENT_KIND:kind,AIDIY_DEVELOPMENT_URL:server.url,AIDIY_DEVELOPMENT_PROJECT:project,AIDIY_DEVELOPMENT_NEW_WINDOW:'1',AIDIY_FIXTURE_HUB_URL:url,AIDIY_FIXTURE_HUB_OUTPUT:output};delete env.ELECTRON_RUN_AS_NODE;
  const child=spawn(electronExecutable(),[join(root,'checks/hub-shared-desktop.cjs')],{env,windowsHide:false,stdio:['ignore','pipe','pipe','ipc']});
  child.stdout.on('data',v=>process.stdout.write(v));child.stderr.on('data',v=>process.stderr.write(v));
@@ -36,8 +39,11 @@ try{
  try{await until(async()=>{lastHub=await hub.call('state');return lastHub.ok&&lastHub.起動中;},'単独HUB起動通知');}
  catch(error){console.log(JSON.stringify({lastHub,screen:await hub.call('capture')}));throw error;}
  const initial=await hub.call('capture');assert.equal(initial.title,'AiDiy HUB');assert.ok(Math.abs(initial.bounds.width-600)<=1);
+ assert.deepEqual(await hub.call('tabs'),['AI状況','依頼','履歴']);
  const code=await open('code'),navi=await open('navi'),aide=await open('aide');
- await aide.call('connect');await sleep(1200);const opened=await aide.call('code');assert.equal(opened.ok,true,opened.error);await aide.call('navi');
+ await until(()=>aide.call('connect'),'AIDE接続ボタン');
+ await until(()=>aide.call('ready'),'AIDE接続完了');
+ const opened=await aide.call('code');assert.equal(opened.ok,true,opened.error);await aide.call('navi');
  const unlinked=await until(async()=>{const s=await hub.call('state');return s.窓.length===4?s:false;},'Code/Navi 4窓を検出');
  assert.ok(unlinked.窓.every(m=>!m.有効),'起動時は全窓が連携オフ');
  for(const c of [code,navi,aide])assert.ok(await c.call('enable-links')>0);
@@ -48,15 +54,33 @@ try{
  await until(async()=>{const text=await hub.call('text');return text.includes('4 / 4')&&text.includes('AIDE / Navi 1');},'HUB本文の4明細描画');
  for(const c of clients)await c.call('capture');
  writeFileSync(join(output,'result.json'),JSON.stringify({initial,snapshot,project},null,2));
+ // SVの最低枚数を満たし、HUB・Code・Naviの連携状態を同じプロジェクトに保存。
+ const panel=await aide.call('hub');assert.ok(panel.ok,panel.error);
+ await until(async()=> (await aide.call('layout')).count>=3,'保存対象の3窓');
+ const saved=await aide.call('save');assert.ok(saved.ok,saved.error);
  // AIDE終了は単独HUBと単独Code/Naviを止めない。
  aide.child.send({channel:'hub-display-test',action:'close'});await aide.exited;await aide.server.close();
  let remaining,lastRemaining;
  try{remaining=await until(async()=>{lastRemaining=await hub.call('state');return lastRemaining.窓.length===2?lastRemaining:false;},'AIDE退出後の単独2明細');}
  catch(error){console.log(JSON.stringify({lastRemaining}));throw error;}
  assert.equal(remaining.状態,'稼働');
+ const restarted=await open('aide');
+ await until(()=>restarted.call('connect'),'再起動後の接続ボタン');
+ await until(()=>restarted.call('ready'),'再起動後の接続');
+ const layout=await restarted.call('layout');
+ assert.equal(layout.count,0,'通常起動で勝手に復元しない');
+ assert.equal(layout.saved,true);
+ const loaded=await restarted.call('load');assert.ok(loaded.ok,loaded.error);
+ const restored=await until(async()=>{
+  const s=await hub.call('state');
+  return s.窓.length===4&&s.窓.every(m=>m.有効)&&s.窓.filter(m=>m.名称.startsWith('AIDE / ')).length===2?s:false;
+ },'再起動後にLDでCode・Naviの連携を復元');
+ assert.equal((await restarted.call('layout')).count,3);
+ restarted.child.send({channel:'hub-display-test',action:'close'});await restarted.exited;
+ await until(async()=> (await hub.call('state')).窓.length===2,'再退出後に単独2窓のみ');
  hub.child.send({channel:'hub-display-test',action:'close'});await hub.exited;
  const stopped=await until(async()=>{const s=await code.call('state');return s.ok&&!s.enabled&&!s.起動中?s:false;},'最後のHUB終了による連携解除');
- writeFileSync(join(output,'lifecycle.json'),JSON.stringify({remaining,stopped},null,2));console.log('PASS: 単独HUB / AIDE Code・Navi / 単独Code・Navi、4明細、AIDE退出後継続、HUB終了で解除');
+ writeFileSync(join(output,'lifecycle.json'),JSON.stringify({remaining,restored,stopped},null,2));console.log('PASS: 単独HUB / AIDE Code・Navi / 単独Code・Navi、4明細、AIDE退出後継続、再起動とSV・LD、HUB終了で解除');
 }finally{
  for(const c of clients){if(c.child.exitCode===null){c.child.send({channel:'hub-display-test',action:'close'});await Promise.race([c.exited,sleep(8000)]);if(c.child.exitCode===null)c.child.kill();}await c.server.close();}
  python.kill();await pythonExit;lines.close();

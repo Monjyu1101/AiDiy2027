@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Completion metadata rendering, date selection, and muted styling coverage.
 
 use super::*;
@@ -111,7 +112,9 @@ fn completion_uses_twenty_four_hour_time_with_dates_and_wrapping() {
             vec![Line::from(cell.label(next_year).unwrap())]
         );
     }
-    insta::assert_snapshot!(labels.join("\n"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(labels.join("\n"))
+    });
 }
 
 #[test]

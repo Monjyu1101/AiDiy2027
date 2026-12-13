@@ -1,7 +1,7 @@
 # COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
 # Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE.
 
-"""登録や管理者権限なしで、公式ポータブル版をAiDiy専用のbinへ配置する。"""
+"""登録や管理者権限なしで、公式ポータブル版を~/.aidiy/bin/sumatrapdfへ配置する。"""
 import hashlib
 from http.client import HTTPException
 import json
@@ -13,7 +13,7 @@ import sys
 from tempfile import TemporaryDirectory
 import time
 from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, build_opener
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 import zipfile
 
 VERSION = "3.6.1"
@@ -38,8 +38,14 @@ def windows_arch(env=None):
 class OfficialRedirects(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         url = urlsplit(newurl)
-        if (url.scheme != "https" or url.netloc != OFFICIAL_HOST or
-                not url.path.startswith(f"/dl/rel/{VERSION}/")):
+        if not req:
+            raise ValueError("転送元のリクエストがありません。")
+        filename = urlsplit(req.full_url).path.rsplit("/", 1)[-1]
+        targets = {
+            (OFFICIAL_HOST, f"/dl/rel/{VERSION}/{filename}"),
+            ("files.sumatrapdfreader.org", f"/software/sumatrapdf/rel/{VERSION}/{filename}"),
+        }
+        if url.scheme != "https" or (url.netloc, url.path) not in targets or url.query or url.fragment:
             raise ValueError("公式配布先以外への転送を拒否しました。")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
@@ -47,7 +53,8 @@ class OfficialRedirects(HTTPRedirectHandler):
 def download(url, archive):
     deadline = time.monotonic() + 45
     received = 0
-    with build_opener(OfficialRedirects()).open(url, timeout=12) as response, archive.open("wb") as file:
+    request = Request(url, headers={"User-Agent": "AiDiy/2027 (SumatraPDF setup)"})
+    with build_opener(OfficialRedirects()).open(request, timeout=12) as response, archive.open("wb") as file:
         while chunk := response.read(64 * 1024):
             received += len(chunk)
             if received > MAX_ARCHIVE or time.monotonic() > deadline:
@@ -74,8 +81,9 @@ def safe_stat(path, is_directory=False):
 
 def managed_paths(home=None):
     root = (home if home is not None else Path.home()) / ".aidiy"
-    folder = root / "bin"
+    folder = root / "bin" / "sumatrapdf"
     safe_stat(root, is_directory=True)
+    safe_stat(folder.parent, is_directory=True)
     safe_stat(folder, is_directory=True)
     return folder / "SumatraPDF.exe", folder / ".sumatrapdf-portable.json"
 

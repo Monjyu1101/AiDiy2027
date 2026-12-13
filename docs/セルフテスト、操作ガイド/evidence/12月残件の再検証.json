@@ -1,0 +1,318 @@
+{
+  "集計方法": "同じ対象は最後の全体実行を採用。補完・個別再試験は別記。unittestのskippedにはサブテストを含み、親テスト数とは単位が異なる。",
+  "Windows": {
+    "AIDE": {
+      "tests": 2659,
+      "fail": 0,
+      "skipped": 11
+    },
+    "Diag": {
+      "tests": 1484,
+      "fail": 0,
+      "skipped": 13
+    },
+    "Viewer（Windows）": {
+      "tests": 94,
+      "fail": 0,
+      "skipped": 0
+    },
+    "Avatar": {
+      "tests": 183,
+      "fail": 0,
+      "skipped": 2
+    },
+    "Web": {
+      "tests": 7,
+      "fail": 0,
+      "skipped": 0
+    },
+    "Discord・Slack": {
+      "tests": 245,
+      "fail": 0,
+      "skipped": 0
+    },
+    "VS Code・Live": {
+      "tests": 190,
+      "fail": 0,
+      "skipped": 4
+    },
+    "Hermes・Pi・Gemini": {
+      "tests": 144,
+      "fail": 0,
+      "skipped": 0
+    },
+    "Python（自動同期以外）": {
+      "tests": 1537,
+      "fail": 0,
+      "skipped": 27
+    },
+    "Windows自動同期": {
+      "tests": 88,
+      "fail": 0,
+      "skipped": 7
+    }
+  },
+  "型検査成功": [
+    "frontend_web-type",
+    "frontend_avatar-type",
+    "frontend_aide-type",
+    "host-type",
+    "discord-type",
+    "slack-type"
+  ],
+  "補完した項目（同じ親の条件はまとめて表示）": {
+    "backend_server-test_auth_keyring": [
+      "test_process_concurrent_issue_uses_same_key_and_retains_max",
+      "test_symlink_private_path_rejected"
+    ],
+    "backend_server-test_code_generated_files": [
+      "test_symlink_file_directory_and_parent_escape_are_never_read"
+    ],
+    "backend_server-test_folder_baseline": [
+      "test_alias_directories_and_files_are_not_traversed"
+    ],
+    "backend_server-test_internal_auth": [
+      "test_symlink_rejected"
+    ],
+    "backend_server-test_internal_file_access": [
+      "test_capture_temp_rejects_symlink",
+      "test_symlinks_are_rejected"
+    ],
+    "backend_server-test_sumatra_setup": [
+      "test_unknown_executable_and_linked_directory_are_not_modified"
+    ],
+    "backend_tools-test_taskteam_auth": [
+      "test_symlink_file_never_sends"
+    ],
+    "backend_taskteam-test_internal_client": [
+      "test_native_symlink_to_valid_token_is_rejected"
+    ],
+    "command_hermes-test_transport_body_limits": [
+      "test_aiohttp_actual_request_reader_chunked_boundary"
+    ],
+    "frontend_diag-check_lifecycle_entry": [
+      "test_existing_temporary_symlink_never_writes_its_target"
+    ],
+    "scripts-test_local_git_background": [
+      "test_broken_git_link_and_ancestor_git_prevent_git_worker"
+    ],
+    "scripts-test_local_git_backup": [
+      "test_broken_git_symlink_is_preserved",
+      "test_git_local_symlink_is_not_followed"
+    ],
+    "scripts-test_setup_electron_posix": [
+      "test_all_component_paths_reuse_new_cache_on_windows_and_posix",
+      "test_cached_zip_and_peer_preserve_framework_links_and_helper_permissions_without_unzip"
+    ],
+    "scripts-test_setup_posix": [
+      "test_all_nine_launchers_resolve_execute_forward_arguments_and_unlink",
+      "test_linux_all_nine_launchers_resolve_execute_forward_arguments_and_unlink"
+    ],
+    "scripts-test_setup_recovery": [
+      "test_regular_launchers_always_replaced_and_links_rejected"
+    ],
+    "scripts-test_shared_launcher": [
+      "test_preserves_linked_launcher_and_parent"
+    ],
+    "gemini-setup": [
+      "test_cleanup_removes_owned_link_but_never_follows_links",
+      "test_repair_and_cleanup_preserve_other_launcher_and_state"
+    ],
+    "auto2": [
+      "test_guard_accepts_absent_or_normal_directories_and_rejects_files_links",
+      "test_remote_backup_alias_is_rejected_before_reset",
+      "test_remote_license_link_is_rejected_but_regular_copy_syncs",
+      "test_symlink_obstruction_is_rejected_without_modifying_external_file",
+      "test_tracked_symlink_replacement_is_still_rejected",
+      "test_unrelated_venv_and_node_modules_are_not_scanned_or_copied"
+    ],
+    "aide2": [
+      ".gitignoreのファイルリンクを拒否",
+      "Explorer native: Linux gioを専用HOME/XDGゴミ箱だけで検証する",
+      "Explorer native: Linux renameは途中のフォルダ衝突でも中へ移動せず、上書きしない",
+      "Term Unix実PTY: 既存のCSI-u/Alt+Enterを改変せずCLIまで送る",
+      "ネイティブプレビュー: プロジェクト自身がリンクでもコピー名を保ち、確認中のルート差し替えを拒否",
+      "ネイティブプレビュー: 実行ビットとリンク先の拡張子にも確認を適用",
+      "ネイティブプレビュー: 確認中のファイル差し替え・削除・外部リンク化を拒否",
+      "ネイティブプレビュー: 見つからないファイル・フォルダ・外部リンクを拒否し内部リンクだけ許可",
+      "フォルダを開く: 不正パス・欠落・外部リンクを拒否し、内部リンクの所在を守る",
+      "プロジェクト外のファイルリンクを拒否",
+      "実Electronでプレビューの見出し・日本語・表・相対画像をPDF化"
+    ],
+    "diag2": [
+      "POSIX symlink と Windows npm shim の所有元を照合する",
+      "actual MCP SDK and production Chat/Code/Decision registrations return valid results",
+      "failed launcher escalates when real supervisor ignores SIGTERM",
+      "headless uses the same Agy model test and writes the CLI result",
+      "isolated Decisions API contract through real MCP SDK to Diag",
+      "npm link と package 内の bin symlink から外部配置を所有扱いしない",
+      "parent exit with inherited pipe holder is bounded",
+      "prefix ロックは同じ実体・Windows 大小文字違いを拒否し、別導入先と解除後を許可する",
+      "safe diagnostic log rejects FIFO and directory without blocking",
+      "sidecarのファイルsymlinkを拒否",
+      "ファイルsymlinkを拒否",
+      "任意 ID・操作を受け付けず、削除失敗時のリンクにも触れない",
+      "外部配置・リンク・hardlink・staging 残存・前回復旧残存を拒否する"
+    ],
+    "avatar": [
+      "POSIX: 自分のグループ内の終了拒否する孫も回収し、別プロセスを残す",
+      "file symlink rejection"
+    ],
+    "host": [
+      "配置元: marker/root/秘密ファイルのsymlinkを拒否する",
+      "内部認証: secretファイルのsymlinkを拒否する",
+      "内部認証: token親ディレクトリのsymlinkも拒否する",
+      "Codespaces のブラウザヘルパーへ localhost のポート・トークン付きパスを渡す"
+    ]
+  },
+  "追加確認": {
+    "Viewer Ubuntu": 11,
+    "MCP SDK Windows": 2,
+    "Markdown・PDF Windows": 9,
+    "Explorer Windows": {
+      "tests": 26,
+      "pass": 24,
+      "skipped": 2
+    },
+    "Explorerを含む4ファイル Ubuntu": 60,
+    "Diag バージョン検出 Ubuntu": 23,
+    "Diag ランチャー再試験 Ubuntu": 1,
+    "Web画面": 9,
+    "CLI起動": 12
+  },
+  "CLI応答": {
+    "Hermes・Pi・Gemini": "前回の短い挨拶で成功",
+    "Codex再実行": {
+      "model": "openai_oauth/gpt-6.3-astra",
+      "exit": 1,
+      "reply": false,
+      "unavailable": true,
+      "account": true,
+      "badArgs": false,
+      "timeout": false,
+      "auth": false
+    }
+  },
+  "Navi実AI累計": [
+    {
+      "name": "ナビ万華鏡2D",
+      "active": 0,
+      "calls": 1,
+      "success": 1
+    },
+    {
+      "name": "ナビ時計2D",
+      "active": 0,
+      "calls": 2,
+      "success": 2
+    },
+    {
+      "name": "ナビ羽衣ライディング3D",
+      "active": 0,
+      "calls": 3,
+      "success": 3
+    },
+    {
+      "name": "ナビ花火3D",
+      "active": 0,
+      "calls": 4,
+      "success": 4
+    },
+    {
+      "name": "ナビアクアリウム3D",
+      "active": 0,
+      "calls": 5,
+      "success": 5
+    },
+    {
+      "name": "ナビ水面波紋3D",
+      "active": 0,
+      "calls": 6,
+      "success": 6
+    },
+    {
+      "name": "ナビ迷路3D",
+      "active": 0,
+      "calls": 7,
+      "success": 7
+    },
+    {
+      "name": "ナビ依頼文3D",
+      "active": 0,
+      "calls": 8,
+      "success": 8
+    },
+    {
+      "name": "ナビ折り紙3D",
+      "active": 0,
+      "calls": 9,
+      "success": 9
+    },
+    {
+      "name": "ナビ夜間飛行3D",
+      "active": 0,
+      "calls": 10,
+      "success": 10
+    }
+  ],
+  "Navi単体繰り返し": {
+    "表示": 80,
+    "WebGL生成": 64,
+    "終了後のWebGL残存": 0,
+    "DOM内のcanvas残存": 0,
+    "実行エラー": 0
+  },
+  "資料": {
+    "冊数": 31,
+    "総ページ": 450,
+    "Markdownローカル参照欠落": 0
+  },
+  "F文書印刷": {
+    "判定": "F-702 合格",
+    "印刷先": "Microsoft Print to PDF",
+    "部数": 1,
+    "送信": 1,
+    "DB確認": 1,
+    "記録": "セルフテスト,frontend_web,F文書編/確認結果.json"
+  },
+  "F文書カメラ": {
+    "判定": "F-303 合格",
+    "記録": "セルフテスト,frontend_web,F文書編/確認結果.json"
+  },
+  "Codex端末試験（別集計）": {
+    "成功": 6432,
+    "失敗": 0,
+    "除外": 0,
+    "前回未解消から成功": 91,
+    "Windows除外から成功": 3,
+    "追加": 1,
+    "記録": "12月Codex端末試験.json"
+  },
+  "Codex 0.177.3 再移植（別集計）": {
+    "端末試験": {
+      "成功": 6752,
+      "失敗": 0,
+      "未実行": 0
+    },
+    "関連確認": {
+      "セットアップ・コンパイル・モデル選択・パス": 60,
+      "Diag": 35,
+      "失敗": 0,
+      "除外": 0
+    },
+    "実応答": {
+      "model": "openai_oauth/gpt-6.3-astra",
+      "client_version": "0.177.3",
+      "exact": true,
+      "modelAccountError": false,
+      "exit": 0,
+      "reply": true,
+      "unavailable": false,
+      "account": false,
+      "badArgs": false,
+      "timeout": false,
+      "auth": false
+    },
+    "記録": "12月Codex再移植_0.177.3.json"
+  }
+}

@@ -8,6 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+from urllib.request import Request
 import zipfile
 
 from scripts import windows_sumatra as setup
@@ -17,7 +18,7 @@ from core_filing import devices
 class SumatraSetupTests(unittest.TestCase):
     def setUp(self):
         self.home = Path(self.enterContext(TemporaryDirectory()))
-        self.exe = self.home / ".aidiy" / "bin" / "SumatraPDF.exe"
+        self.exe = self.home / ".aidiy" / "bin" / "sumatrapdf" / "SumatraPDF.exe"
         self.payload = b"MZ fake executable; never run"
         raw = io.BytesIO()
         with zipfile.ZipFile(raw, "w") as z:
@@ -28,6 +29,17 @@ class SumatraSetupTests(unittest.TestCase):
         self.enterContext(patch.dict(setup.RELEASES, {"amd64": ("-64", digest)}))
         self.enterContext(patch.object(setup, "windows_arch", return_value="amd64"))
         self.enterContext(patch.object(setup.sys, "platform", "win32"))
+
+    def test_official_download_redirect_preserves_archive(self):
+        name = f"SumatraPDF-{setup.VERSION}-64.zip"
+        req = Request(f"https://{setup.OFFICIAL_HOST}/dl/rel/{setup.VERSION}/{name}")
+        url = f"https://files.sumatrapdfreader.org/software/sumatrapdf/rel/{setup.VERSION}/{name}"
+        redirect = setup.OfficialRedirects().redirect_request
+        self.assertEqual(redirect(req, None, 307, "", {}, url).full_url, url)
+        for other in (url.replace("https:", "http:"), url.replace(".org/", ".org.example/"),
+                      url.replace("-64.zip", "-arm64.zip"), url.replace("/rel/", "/other/"), url + "?x"):
+            with self.subTest(url=other), self.assertRaises(ValueError):
+                redirect(req, None, 307, "", {}, other)
 
     def test_install_reuse_and_prefer_managed_binary(self):
         def download(url, path):

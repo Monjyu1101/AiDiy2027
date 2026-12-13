@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 use super::*;
 use pretty_assertions::assert_eq;
 
@@ -71,7 +72,9 @@ async fn unicode_math_termination_preserves_source_through_mode_and_resize() -> 
             let mut saved = Vec::new();
             while let Ok(event) = events.try_recv() {
                 if let AppEvent::ConsolidateAgentMessage { source, .. }
-                | AppEvent::ConsolidateProposedPlan(source) = &event
+                | AppEvent::ConsolidateProposedPlan(
+                    crate::streaming::controller::FinalizedPlan { source, .. },
+                ) = &event
                 {
                     saved.push(source.trim_end_matches('\n').to_owned());
                 }
@@ -102,7 +105,9 @@ async fn unicode_math_termination_preserves_source_through_mode_and_resize() -> 
                         &content
                     );
                     if !raw && width == 20 && !ending.is_empty() && kind != "plan_policy" {
-                        insta::assert_snapshot!(format!("{kind}_math_narrow"), rendered);
+                        insta::with_settings!({prepend_module_to_snapshot => false}, {
+                            insta::assert_snapshot!(format!("{kind}_math_narrow"), rendered)
+                        });
                     }
                 }
             }

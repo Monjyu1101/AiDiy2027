@@ -273,7 +273,7 @@ function modelDefinitions(id: string, section: Section, models: Record<string, s
 	});
 }
 
-function providerAuth(id: string, section: Section) {
+function providerAuth(id: string, section: Section, readKeys = readAidiyConfig) {
 	if (section.oauth) {
 		const label = section.oauth === "codex" ? "Codex CLI の共有ログイン (~/.codex/auth.json)" : "Grok CLI の共有ログイン (~/.grok/auth.json)";
 		return {
@@ -297,14 +297,14 @@ function providerAuth(id: string, section: Section) {
 			name: `${section.name}（AiDiy_key.json${section.keyName ? ` ${section.keyName}` : ""}）`,
 			async resolve() {
 				// Hermes と同じく要求ごとに共通設定を読み直す（キー変更を再起動なしで反映）。
-				const key = (section.keyName && validKey(readAidiyConfig()[section.keyName])) || section.fixedKey;
+				const key = (section.keyName && validKey(readKeys()[section.keyName])) || section.fixedKey;
 				return key ? { auth: { apiKey: key }, source: `AiDiy_key.json ${section.keyName ?? id}` } : undefined;
 			},
 		},
 	};
 }
 
-export function aidiyProviders(piModels: PiCatalog = readPiCatalog(), config = readAidiyConfig()) {
+export function aidiyProviders(piModels: PiCatalog = readPiCatalog(), config = readAidiyConfig(), readKeys = readAidiyConfig) {
 	const providers = [];
 	for (const [id, models] of Object.entries(piModels)) {
 		const section = SECTIONS[id];
@@ -316,7 +316,7 @@ export function aidiyProviders(piModels: PiCatalog = readPiCatalog(), config = r
 				id,
 				name: section.name,
 				baseUrl: section.baseUrl(config),
-				auth: providerAuth(id, section) as never,
+				auth: providerAuth(id, section, readKeys) as never,
 				models: definitions as never,
 				api: Object.fromEntries(apis.map((api) => [api, API_IMPLEMENTATIONS[api]()])) as never,
 			}),
@@ -361,9 +361,9 @@ function registerAidiyMcpServers(pi: ExtensionAPI): void {
 }
 
 /** Pi へ渡すインライン拡張。 */
-export function aidiyExtension(pi: ExtensionAPI, { readOnly = false }: { readOnly?: boolean } = {}): void {
+export function aidiyExtension(pi: ExtensionAPI, { readOnly = false, noMcp = false }: { readOnly?: boolean; noMcp?: boolean } = {}): void {
 	setAidiyModelOrder(readPiModels);
-	if (!readOnly) registerAidiyMcpServers(pi);
+	if (!readOnly && !noMcp) registerAidiyMcpServers(pi);
 	if (!existsSync(PI_MODELS_JSON)) {
 		console.error(
 			`[aidiy_pi] モデル一覧がありません: ${PI_MODELS_JSON}\n` +

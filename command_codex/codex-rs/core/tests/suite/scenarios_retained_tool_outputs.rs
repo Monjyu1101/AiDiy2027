@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Client-marked function outputs survive compaction and a cold resume in their original role.
 
 use super::*;
@@ -138,7 +139,8 @@ async fn retained_tool_output_survives_compaction_and_resume() -> Result<()> {
         } else {
             assert!(outputs.is_empty());
         }
-        insta::assert_snapshot!(
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(
             if enabled {
                 "retained_tool_output_survives_compaction_and_resume"
             } else {
@@ -153,7 +155,8 @@ async fn retained_tool_output_survives_compaction_and_resume() -> Result<()> {
                 &requests,
                 &ContextSnapshotOptions::default().rewrite_known_segments(),
             )
-        );
+        )
+        });
         resumed.codex.shutdown_and_wait().await?;
     }
     Ok(())

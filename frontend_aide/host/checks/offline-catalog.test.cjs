@@ -20,7 +20,7 @@ const { buildSync } = require('esbuild');
 
 const host = resolve(__dirname, '..');
 const oldModel = 'openai_oauth/gpt-6.2-sol';
-const newModel = 'openai_oauth/gpt-6.2-astra';
+const newModel = 'openai_oauth/gpt-6.3-astra';
 const onlinePreference = JSON.stringify({ provider: 'codex_cli', model: 'auto' }) + '\n';
 const flush = async () => { for (let i = 0; i < 8; i++) await new Promise(resolve => setImmediate(resolve)); };
 

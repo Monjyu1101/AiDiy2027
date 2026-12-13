@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Direct MCP review uses the current catalog and policy without dispatching the recorded call.
 
 use super::guardian_direct_review::assess_with_transcript_reviewer;
@@ -131,7 +132,9 @@ async fn direct_mcp_review_without_dispatch() -> Result<()> {
         &format!("environment {environment_id:?}"),
         "environment \"<ENVIRONMENT>\"",
     );
-    insta::assert_snapshot!("guardian_direct_mcp", snapshot);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("guardian_direct_mcp", snapshot)
+    });
     test.codex.shutdown_and_wait().await?;
     Ok(())
 }

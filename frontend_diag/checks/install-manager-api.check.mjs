@@ -145,8 +145,8 @@ test('FFmpeg 一式は1操作・3個別確認を共有一覧へ反映し、他�
   const all=['ffmpeg','ffprobe','ffplay','uv'].map(id=>({id,name:id})),checked=[],operations=[];
   const {handler,manager,writes}=fixture(t,{entries:all,scanFn:async()=>all.map(entry=>({id:entry.id,状態:'OK',バージョン:'before'})),
     probeFn:async entry=>{checked.push(entry.id);return {id:entry.id,状態:'OK',バージョン:'after'};},managerOptions:{platform:'win32',
-      inspectWingetFn:async({entries})=>({items:entries.map(entry=>({id:entry.id,操作:['再導入']})),context:{lockKey:'fixture-winget'}}),
-      executeWingetFn:async(entry,action)=>{operations.push([entry.id,action]);return success;}}});
+      inspectFfmpegFn:async entry=>({item:{id:entry.id,操作:['再導入']},context:{prefix:'fixture-ffmpeg'}}),
+      executeFfmpegFn:async(entry,action)=>{operations.push([entry.id,action]);return success;}}});
   await request(handler,'api/診断');assert.equal((await request(handler,'api/導入管理/ffprobe/再導入')).status,200);
   const job=await settled(manager);assert.equal(job.状態,'完了');assert.equal(job.確認済み,true);assert.deepEqual(operations,[['ffprobe','再導入']]);
   assert.deepEqual(checked,['ffmpeg','ffprobe','ffplay']);assert.deepEqual(job.結果一覧.map(row=>row.id),checked);assert.equal(job.結果.id,'ffprobe');

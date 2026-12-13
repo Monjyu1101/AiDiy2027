@@ -135,10 +135,16 @@ Chat・CLI共通の予測指示は、最新の完了・未完了情報を参考�
 | `CHROME_DEBUG_PORT` | `9222` | Chrome デバッグポート |
 | `PORT_TOOLS` / `MCP_PORT` | `8095` | `tools_main.py` を直接起動するときのポート。`PORT_TOOLS` を優先。通常の `_start.py` 起動ではランチャーの `PORT_TOOLS`（8095）を `uvicorn --port` に渡す |
 | `CHROME_EXECUTABLE` | 未設定 | Chrome 実行ファイルの明示指定 |
-| `AIDIY_PG_DSN` | 未設定 | PostgreSQL DSN |
-| `AIDIY_PG_HOST` など | 未設定 | PostgreSQL 個別接続情報 |
 
 mount path 系の環境変数を使う場合は `tools_main.py` の現行実装を確認する。
+
+## PostgreSQL 接続設定
+
+`aidiy_postgres_control` は要求の `dsn`（または生成時の明示DSN）を優先し、省略時は `_config/AiDiy_key.json` の `postgres_dsn` を要求ごとに読む。DSNには接続先・利用者・DB・必要な資格情報を設定する。既存のJSONを自動変更しない。
+
+`AIDIY_PG_*` による接続情報の読み取りは行わない。libpqの `PGPASSWORD` / `PGSSLPASSWORD` / `PGPASSFILE` / `PGSSLCERT` / `PGSSLKEY` から資格情報が補完されないよう、未指定の認証項目も明示して渡す。`PGSERVICE` / `PGSERVICEFILE` はライブラリに無効化用の引数がないため、環境変数に存在するときは値を読まず接続を停止する（`service=""` では空名のサービスを検索してしまう）。passfileが必要な場合はDSNへ明示する。DSNや接続例外の詳細は資格情報を含む可能性があるため診断結果に出さない。
+
+stdio MCPも認証トークンを環境変数から注入しない。ローカル日誌の内部認証はToolsサーバー側の直接loopback判定と所定の内部認証ファイルを使う。
 
 ## OBS Studio 接続設定
 

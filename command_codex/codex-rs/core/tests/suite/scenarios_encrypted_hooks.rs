@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Encrypted SessionStart context reaches sampling and survives a cold resume unchanged.
 
 use super::super::rmcp_client::remote_aware_environment_id;
@@ -136,14 +137,16 @@ async fn encrypted_session_start_context_survives_resume() -> Result<()> {
             1
         );
     }
-    insta::assert_snapshot!(
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
         "encrypted_session_start_context",
         context_snapshot::format_request_history_snapshot(
             "A synchronous MCP SessionStart hook returns a public status and marked memory. The status appears in the hook preview, and the named encrypted tool output reaches sampling before the user message and survives a cold resume.",
             &requests,
             &ContextSnapshotOptions::default().rewrite_known_segments(),
         )
-    );
+    )
+    });
     resumed.codex.shutdown_and_wait().await?;
     Ok(())
 }

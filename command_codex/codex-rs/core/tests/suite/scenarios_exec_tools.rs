@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Request-history coverage for incremental exec updates and full catalog refreshes.
 
 use anyhow::Result;
@@ -35,6 +36,7 @@ async fn changed_sections_and_entries_append_without_repeating_the_catalog(
     let server_config = |tools: &[&str], instructions: &str, omitted: &[&str]| {
         serde_json::from_value(json!({
             "command": command,
+            "cwd": std::path::Path::new(&command).parent(),
             "environment_id": environment_id,
             "env": {"MCP_TEST_SERVER_INSTRUCTIONS": instructions},
             "enabled_tools": tools,
@@ -432,7 +434,9 @@ async fn changed_sections_and_entries_append_without_repeating_the_catalog(
         &requests,
         &ContextSnapshotOptions::default().rewrite_known_segments(),
     );
-    insta::assert_snapshot!(snapshot_name, snapshot);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(snapshot_name, snapshot)
+    });
     Ok(())
 }
 
@@ -463,12 +467,9 @@ async fn exec_resume_tracks_all_tools_catalog_format() -> Result<()> {
                         .enable(feature)
                         .expect("enable catalog updates");
                 }
-                config
-                    .features
-                    .set_enabled(Feature::CodeModeAllToolsSchema, structured)
-                    .expect("set ALL_TOOLS format");
             })
-            .with_model_info_override("catalog-initial", |model| {
+            .with_model_info_override("catalog-initial", move |model| {
+                model.code_mode_all_tools_schema = Some(structured);
                 model.use_responses_lite = true;
                 model.tool_mode = Some(ToolMode::CodeModeOnly);
                 model.model_messages = None;

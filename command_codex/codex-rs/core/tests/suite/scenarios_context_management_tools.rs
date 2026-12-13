@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Outgoing context-tool definitions follow the captured acting model.
 
 use super::*;
@@ -83,12 +84,14 @@ async fn catalog_context_tool_definitions_follow_captured_models() -> Result<()>
             assert_eq!(tool["parameters"]["description"], "Catalog arguments.");
         }
     }
-    insta::assert_snapshot!(context_snapshot::format_request_history_snapshot(
-        "Context tool descriptions and parameters use the captured model; selecting a model with explicit empty descriptions preserves empty text and prior history.",
-        &requests,
-        &ContextSnapshotOptions::default()
-            .rewrite_known_segments()
-            .include_request_settings(),
-    ));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(context_snapshot::format_request_history_snapshot(
+            "Context tool descriptions and parameters use the captured model; selecting a model with explicit empty descriptions preserves empty text and prior history.",
+            &requests,
+            &ContextSnapshotOptions::default()
+                .rewrite_known_segments()
+                .include_request_settings(),
+        ))
+    });
     Ok(())
 }

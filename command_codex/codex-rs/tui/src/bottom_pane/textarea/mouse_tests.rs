@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Pointer editing follows rendered rows and preserves atomic text boundaries.
 
 use super::*;
@@ -81,7 +82,9 @@ fn wheel_at_edges_preserves_caret_following_or_browsing_after_resize() {
             ));
         }
     }
-    insta::assert_snapshot!("wheel_at_edges_after_resize", frames.join("\n\n"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("wheel_at_edges_after_resize", frames.join("\n\n"))
+    });
 }
 
 #[test]
@@ -191,7 +194,9 @@ fn mouse_drag_highlights_and_edits_wrapped_selection() {
             })
             .collect::<Vec<_>>()
             .join("\n");
-        insta::assert_snapshot!("mouse_wrapped_selection", rows);
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!("mouse_wrapped_selection", rows)
+        });
         t.input(key);
         assert_eq!((t.text(), t.cursor()), expected);
         if key.modifiers == KeyModifiers::CONTROL {
@@ -224,5 +229,24 @@ fn mouse_multiclick_preserves_the_initial_word_or_wrapped_line_when_reversing() 
         mouse(&mut t, state, Drag(Left), /*x*/ 1, /*y*/ 0);
         mouse(&mut t, state, Up(Left), /*x*/ 1, /*y*/ 0);
         assert_eq!(&t.text()[t.mouse_selection_range().unwrap()], backward);
+    }
+}
+
+#[test]
+fn mouse_click_cancels_pending_vim_counts() {
+    for prefix in ["d2", "2"] {
+        let mut t = TextArea::new();
+        t.insert_str("one two three");
+        t.set_vim_enabled(/*enabled*/ true);
+        let mut state = TextAreaState::default();
+        render(&t, Rect::new(0, 0, 20, 1), &mut state);
+        for ch in prefix.chars() {
+            t.input(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        mouse(&mut t, state, Down(Left), /*x*/ 0, /*y*/ 0);
+        for ch in "dw".chars() {
+            t.input(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        assert_eq!(t.text(), "two three", "prefix {prefix}");
     }
 }

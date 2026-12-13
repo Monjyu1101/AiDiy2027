@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Dynamic tool replacement takes effect between model requests, including after restart.
 
 use super::*;
@@ -29,6 +30,7 @@ fn tool(name: &str) -> DynamicToolSpec {
         name: name.to_string(),
         description: format!("Check {name}."),
         input_schema: json!({"type": "object", "properties": {}, "additionalProperties": false}),
+        output_schema: None,
         defer_loading: false,
     })
 }
@@ -184,13 +186,15 @@ async fn dynamic_tools_update_preserves_pending_calls_and_survives_resume() -> R
         "deployment"
     ));
     let requests = responses::received_responses_requests(&server).await;
-    insta::assert_snapshot!(context_snapshot::format_request_history_snapshot(
-        "A pending release call survives replacement with deployment. The next step uses deployment. Replacement and clearing each survive restart.",
-        &requests,
-        &ContextSnapshotOptions::default()
-            .rewrite_known_segments()
-            .include_request_settings(),
-    ));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(context_snapshot::format_request_history_snapshot(
+            "A pending release call survives replacement with deployment. The next step uses deployment. Replacement and clearing each survive restart.",
+            &requests,
+            &ContextSnapshotOptions::default()
+                .rewrite_known_segments()
+                .include_request_settings(),
+        ))
+    });
     test.codex.shutdown_and_wait().await?;
     Ok(())
 }

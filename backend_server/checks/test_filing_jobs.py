@@ -94,6 +94,27 @@ class FilingJobsTest(unittest.TestCase):
             self.assertEqual(documents.原本パス(doc.相対パス).read_bytes(), PDF)
         self.assertEqual(self.post("F文書発行/処理一覧", actor="other").json()["data"]["total"], 0)
 
+    def test_sale_pdf_contains_saved_amounts_without_printing(self):
+        if not devices.browser():
+            self.skipTest("PDF発行用のChromeまたはEdgeが必要")
+        import pypdfium2 as pdfium
+
+        row = self.enqueue()
+        with patch.object(devices, "spool") as spool:
+            self.issue.process(*self.issue.claim())
+            spool.assert_not_called()
+        self.assertEqual(self.enqueue()["ID"], row["ID"])
+        with self.session() as db:
+            self.assertEqual(db.get(jobs.F文書発行, row["ID"]).状態, "発行済み")
+            doc = db.get(F文書内容, row["文書ID"])
+            pdf = documents.原本パス(doc.相対パス).read_bytes()
+            self.assertEqual(hashlib.sha256(pdf).hexdigest(), doc.SHA256)
+        with pdfium.PdfDocument(pdf) as document:
+            text = "".join(page.get_textpage().get_text_bounded() for page in document)
+        compact = "".join(text.split()).replace("：", ":")
+        for value in ("HO00000001", "テスト商品", "伝票税抜金額:100", "税額合計:10", "伝票税込金額:110"):
+            self.assertIn(value, compact)
+
     def test_print_list_shows_issued_pdf_before_any_print_request(self):
         first = self.enqueue()
         route = "F文書印刷/処理一覧"

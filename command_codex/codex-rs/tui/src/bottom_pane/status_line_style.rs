@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Theme-derived styling for the configurable footer statusline.
 
 use ratatui::style::Color;
@@ -440,7 +441,9 @@ mod tests {
             );
             let mut buffer = Buffer::empty(area);
             line.render(area, &mut buffer);
-            insta::assert_snapshot!(format!("{buffer:?}"));
+            insta::with_settings!({prepend_module_to_snapshot => false}, {
+                insta::assert_snapshot!(format!("{buffer:?}"))
+            });
         });
     }
 

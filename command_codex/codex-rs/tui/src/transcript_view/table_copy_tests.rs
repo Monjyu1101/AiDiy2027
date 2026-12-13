@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Selection regressions through the real Markdown renderer, layout, and clipboard serializer.
 
 use super::*;
@@ -332,7 +333,9 @@ fn empty_selected_rows_keep_copy_spacing_without_newline_highlights() {
         },
     )
     .unwrap();
-    insta::assert_snapshot!(highlighted.join("\n"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("empty_row_copy_spacing", highlighted.join("\n"))
+    });
 }
 
 #[test]
@@ -404,7 +407,9 @@ fn mouse_selects_wrapped_cell_text_and_rectangles() {
         assert_eq!(copied, expected, "{from:?} → {to:?}");
     }
     let highlight = highlighted_rows(&mut view, last_row);
-    insta::assert_snapshot!("mouse_drag_selects_only_the_wrapped_table_cell", highlight);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("mouse_drag_selects_only_the_wrapped_table_cell", highlight)
+    });
 
     // The short size cell owns its column beside the wrapped description.
     view.begin_selection(&cells, position("+").0, last_row, /*clicks*/ 3);
@@ -444,7 +449,9 @@ fn mouse_selects_wrapped_cell_text_and_rectangles() {
         assert_eq!(view.selected_text(&cells).as_deref(), Some(expected));
         if expected == rectangle {
             let rectangle_highlight = highlighted_rows(&mut view, final_row);
-            insta::assert_snapshot!(rectangle_highlight);
+            insta::with_settings!({prepend_module_to_snapshot => false}, {
+                insta::assert_snapshot!(rectangle_highlight)
+            });
         }
     }
     mouse(&mut view, up, end);

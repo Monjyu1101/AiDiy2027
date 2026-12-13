@@ -135,11 +135,10 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped src="../../../assets/edit-common.css"></style>
+<style scoped src="../F編集共通.css"></style>
 <style scoped>
 .detail-panel { max-width: 700px; }
 .category-name { width: 320px; }
 .audit-input { text-align: center; }
-.valid-checkbox-label { max-width: 100%; }
-.detail-row + .detail-row { margin-top: -1px; }
 .detail-value { flex-wrap: wrap; gap: 6px; }
 </style>

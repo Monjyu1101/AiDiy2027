@@ -1,0 +1,17 @@
+/* COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
+   Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE. */
+.detail-form { width: 100%; max-width: 700px; }
+.detail-row + .detail-row { margin-top: -1px; }
+.detail-value { overflow-wrap: anywhere; }
+.detail-input { min-width: 0; font-size: 14px; }
+.detail-input:not(textarea) { height: 28px; padding: 0 8px; }
+.detail-input[type="date"] { flex: 0 1 160px; text-align: center; }
+textarea.detail-input { resize: vertical; }
+.valid-checkbox-label { max-width: 100%; }
+.tab-btn { font-size: 14px; top: 1px; }
+.tab-btn.active { border-bottom: 1px solid #fff; }
+.btn-primary, .btn-success, .btn-danger { border: 0; }
+
+@media (max-width: 640px) {
+  .detail-label { width: 104px; }
+}

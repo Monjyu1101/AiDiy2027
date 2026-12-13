@@ -1,5 +1,25 @@
 # Codex の再移植パッチ例
 
+## 0.177.3 の起動時入力
+
+[002-startup-japanese-paste-0.177.3.patch](002-startup-japanese-paste-0.177.3.patch) は本家 [rust-v0.177.3](https://github.com/openai/codex/releases/tag/rust-v0.177.3)（`58a34cdec07973026e933ce8ee6d436df11d22b9`）からの差分。起動時の保留改行とタブを後続の文字へつなぎ、再描画を挟んでも入力途中で送信しない。
+
+対象は `tui/src/` の `startup_draft_input.rs`、`startup_draft_tests.rs`、`bottom_pane/startup.rs`、`bottom_pane/chat_composer.rs` と `bottom_pane/chat_composer/paste_input.rs`。見本の短縮は独立して扱う。
+
+本家の未変更の `codex-rs/` を一時フォルダの `command_codex/` に置き、パッチの絶対パスを使って一時フォルダ直下で検査する。
+
+```powershell
+$patch = (Resolve-Path -LiteralPath "command_codex/再移植パッチ例/002-startup-japanese-paste-0.177.3.patch").Path
+# 以下は本家ソースを配置した一時フォルダへ移動した後に実行する。
+git apply --check $patch
+git apply $patch
+git apply --reverse --check $patch
+```
+
+この版の5ファイルで正方向の適用後に意図した差分と一致し、逆方向の適用後に元の内容に戻ることを確認した。適用先の動作は `startup_draft_preserves_japanese_raw_paste_after_redraw` と `startup_draft_preserves_deferred_paste_newlines_across_handoff` で確認する。既に移植したAiDiy版には重ねて適用しない。
+
+## 過去の通常入力の例
+
 [001-multiline-paste.patch](001-multiline-paste.patch)：日本語などの複数行を通常の入力欄へ貼り付けても、途中の改行で送信しない。起動時入力は別経路なので別途検証する。
 
 | 項目 | 内容 |

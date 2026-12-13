@@ -1,0 +1,112 @@
+{
+  "評価日": "2026-12-11",
+  "環境": "Windows / Chrome / 実Vue画面 / 模擬API / 一時SQLite",
+  "総合判定": "実施分合格。F-303は内蔵カメラの実画像、F-702はPDFライターによる実印刷で確認。",
+  "browser": {
+    "scripts": [
+      "frontend_web/checks/document-filing.mjs",
+      "frontend_web/checks/filing-jobs.mjs",
+      "frontend_web/checks/voucher-tax-category.mjs"
+    ],
+    "passed": 3,
+    "failed": 0,
+    "api": "模擬API。通常ログインと実APIを通した試験ではない。",
+    "viewports": [
+      1440,
+      768,
+      390
+    ],
+    "comparisons": [
+      "M商品編集",
+      "M税率区分編集",
+      "T商品売上一覧"
+    ]
+  },
+  "backend": {
+    "command": "backend_server/.venv/Scripts/python.exe -m unittest checks.test_document_filing checks.test_filing_jobs -q",
+    "working_directory": "backend_server",
+    "total": 30,
+    "passed": 30,
+    "failed": 0,
+    "failures": [],
+    "isolation": "一時DB・一時原本フォルダ。印刷は試験用。売上の帳票内容確認は実Chrome、その他のPDF生成は試験用。",
+    "再試験": "Windowsの索引復元と差替え検知が合格。発行APIでPDFを生成し、伝票ID・商品名・税抜額100円・税額10円・税込額110円を抽出して照合。"
+  },
+  "未確認": [
+    "多様な証憑の実AI解析精度",
+    "スマートフォンのカメラ直接起動",
+    "Linux/macOS実機",
+    "長時間連続運転"
+  ],
+  "資料画像": "撮影スクリプトが模擬APIから合成データを返した実Vue画面。発行済み表示だけで実PDF生成の証拠とはしない。",
+  "追加確認": {
+    "手順": "backend_server で .venv/Scripts/python.exe -X utf8 -m checks.sales_web",
+    "対象": "一時DB・実Chrome・実API・発行ワーカー・F文書検索・ダウンロード・別利用者からの非表示",
+    "判定": "合格",
+    "比較": "PDF抽出文字・紙面の目視・原本とダウンロードのSHA-256一致",
+    "テスト用帳票SHA256": "a1507c7ffe20859872b5775f765427929af4cc3fc4cfd7362fcd0369a535311d",
+    "印刷送信": 0
+  },
+  "実AI照合": {
+    "対象": "同一試験伝票の画像とPDFを解析処理に個別入力。画面の候補反映は模擬API。",
+    "一致項目": [
+      "売上伝票",
+      "売上日",
+      "伝票番号（PDFから抽出）",
+      "税込223円",
+      "取引先の記載なし"
+    ],
+    "一致数": {
+      "JPEG": 5,
+      "PDF": 5
+    }
+  },
+  "印刷試験": {
+    "判定": "F-702 合格",
+    "経路": "F文書印刷画面 → 一時DBのCore印刷ワーカー → SumatraPDF 3.6.1 → Windowsスプーラー → Microsoft Print To PDF",
+    "SumatraPDF": "AiDiy Diagの導入管理で導入、導入後の診断OK",
+    "キュー": "AiDiy-Test-PDF-223（一時・非共有・保存先指定）",
+    "画面": [
+      "未依頼の原本を選択",
+      "停止中に依頼を登録して待機。出力なし",
+      "開始後にスプーラー受付済み。印刷確認日時なし",
+      "停止して出力PDFを目視照合",
+      "印刷済みを記録。再読込後も印刷済み。"
+    ],
+    "印刷依頼件数": 1,
+    "スプーラー送信回数": 1,
+    "部数": 1,
+    "用紙": "A4",
+    "ページ数": 1,
+    "明細数": 2,
+    "税抜": 200,
+    "区分税額": [
+      8,
+      15
+    ],
+    "税額合計": 23,
+    "税込": 223,
+    "印刷確認件数": 1,
+    "原本": "商品売上伝票_印刷前原本.pdf",
+    "原本SHA256": "e83c433f52c541e0bd701dbefae64f0485a7545ee6a0ff85446628caf0048320",
+    "印刷後": "商品売上伝票_PDFライター出力.pdf",
+    "印刷後SHA256": "7db3ebdbd1e3613ae09f4c0161a5a05513979c159d83a1f148e7d80a9f32c095",
+    "照合": "PDFiumで双方を144dpiで描画。伝票番号・日付・品名・数量・単価・税区分・金額・罫線・日本語に欠けなし。印刷後は画像化されており文字抽出不可。",
+    "対象外": "紙への物理出力。指定によりPDFライター出力を完了条件とした。",
+    "後片付け": "専用プリンターとポートを削除。既定のプリンターは変更なし。"
+  },
+  "カメラ試験": {
+    "判定": "F-303 合格",
+    "環境": "Windows / Chrome / HP Wide Vision HD Camera",
+    "入力": "640×480 JPEG 1枚。ChromeでgetUserMediaを使い、撮影・停止後に「カメラで撮影」の画像選択に渡した。",
+    "試験": "backend_server で python -m checks.sales_web --camera",
+    "結果": [
+      "プレビュー寸法一致",
+      "登録後に再読込して取得",
+      "撮影画像と取得原本、保存原本と一時DBのSHA-256一致",
+      "別利用者で非表示",
+      "AI解析要求0件"
+    ],
+    "保存": "画像は試験終了時に破棄。撮影画像・認証情報は証跡に残さない。"
+  }
+}

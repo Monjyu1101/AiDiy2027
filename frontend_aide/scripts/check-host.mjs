@@ -12,7 +12,8 @@
 // node frontend_aide/scripts/check-host.mjs
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { readFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { finishBrowserCheck } from './browser-check-cleanup.mjs';
+import { readFileSync, existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { startDevelopment } from '../server.mjs';
@@ -279,9 +280,5 @@ try {
   console.log('Vue Code / Live: 送信・履歴確認・モデル候補・遅延応答・接続中フォルダ変更・保存中停止・音声Worklet・マイク中断・新規会話引継ぎ・音声変更・保存失敗・モデル再接続失敗時の会話と下書き保持を確認');
   ws.close();
 } finally {
-  chrome.kill();
-  await app.close();
-  await sleep(300);
-  if (!resolve(profile).startsWith(resolve(tmpdir()) + (process.platform === 'win32' ? '\\' : '/'))) throw new Error('一時パスが不正です');
-  try { rmSync(profile, { recursive: true, force: true }); } catch { /* Chrome が掴んでいれば残す */ }
+  await finishBrowserCheck(chrome, [profile], () => app.close());
 }

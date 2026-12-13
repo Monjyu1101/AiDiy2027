@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! The bottom-pane footer renders transient hints and context indicators.
 //!
 //! The footer is pure rendering: it measures and paints selected content without mutating state.
@@ -57,7 +58,6 @@ pub(crate) struct FooterProps {
     pub(crate) is_task_running: bool,
     pub(crate) queue_submissions: bool,
     pub(crate) collaboration_modes_enabled: bool,
-    pub(crate) is_wsl: bool,
     /// Which key the user must press again to quit.
     ///
     /// This is rendered when `mode` is `FooterMode::QuitShortcutReminder`.
@@ -116,6 +116,7 @@ impl FooterKeyHints {
             toggle_shortcuts: Some(key_hint::plain(KeyCode::Char('?')).into()),
             shortcut_guide: shortcut_overlay::ShortcutGuideKeys::from_keymap(
                 &crate::keymap::RuntimeKeymap::defaults(),
+                key_hint::ctrl(KeyCode::Char('v')),
             ),
             queue: Some(key_hint::plain(KeyCode::Tab).into()),
             insert_newline: Some(key_hint::ctrl(KeyCode::Char('j')).into()),
@@ -633,6 +634,7 @@ pub(crate) fn side_conversation_context_line(label: &str) -> Line<'static> {
             " for side",
         ]
         .into_iter()
+        .chain([" for Dot", " react to latest"])
         .find_map(|action| part.strip_suffix(action).map(|keys| (keys, action)))
         {
             line.extend(key_hint::key_label_spans(keys));
@@ -994,10 +996,12 @@ mod tests {
                 }
             })
             .collect::<Vec<_>>();
-        insta::assert_debug_snapshot!(
-            "voice_footer_rendered_styles",
-            (backend.to_string(), style_runs)
-        );
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_debug_snapshot!(
+                "voice_footer_rendered_styles",
+                (backend.to_string(), style_runs)
+            )
+        });
     }
 
     fn snapshot_footer(name: &str, props: FooterProps) {
@@ -1231,7 +1235,9 @@ mod tests {
             /*ide_context_active*/ false,
             context_line,
         );
-        assert_snapshot!(name, terminal.backend());
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            assert_snapshot!(name, terminal.backend())
+        });
     }
 
     fn render_footer_with_mode_indicator_and_context(
@@ -1270,7 +1276,9 @@ mod tests {
             ide_context_active,
             context_window_line(/*percent*/ None, /*used_tokens*/ None),
         );
-        assert_snapshot!(name, terminal.backend());
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            assert_snapshot!(name, terminal.backend())
+        });
     }
 
     #[test]
@@ -1283,7 +1291,6 @@ mod tests {
                 is_task_running: false,
                 queue_submissions: false,
                 collaboration_modes_enabled: false,
-                is_wsl: false,
                 quit_shortcut_key: key_hint::ctrl(KeyCode::Char('c')),
                 status_line_value: None,
                 status_line_enabled: false,
@@ -1300,7 +1307,6 @@ mod tests {
                 is_task_running: false,
                 queue_submissions: false,
                 collaboration_modes_enabled: false,
-                is_wsl: false,
                 quit_shortcut_key: key_hint::ctrl(KeyCode::Char('c')),
                 status_line_value: None,
                 status_line_enabled: false,
@@ -1320,7 +1326,6 @@ mod tests {
                 is_task_running: false,
                 queue_submissions: false,
                 collaboration_modes_enabled: true,
-                is_wsl: false,
                 quit_shortcut_key: key_hint::ctrl(KeyCode::Char('c')),
                 status_line_value: None,
                 status_line_enabled: false,
@@ -1337,7 +1342,6 @@ mod tests {
                 is_task_running: true,
                 queue_submissions: false,
                 collaboration_modes_enabled: false,
-                is_wsl: false,
                 quit_shortcut_key: key_hint::ctrl(KeyCode::Char('c')),
                 status_line_value: None,
                 status_line_enabled: false,
@@ -1354,7 +1358,6 @@ mod tests {
                 is_task_running: false,
                 queue_submissions: false,
                 collaboration_modes_enabled: false,
-                is_wsl: false,
                 quit_shortcut_key: key_hint::ctrl(KeyCode::Char('c')),
                 status_line_value: None,
                 status_line_enabled: false,
@@ -1371,7 +1374,6 @@ mod tests {
                 is_task_running: false,
                 queue_submissions: false,
                 collaboration_modes_enabled: false,
-                is_wsl: false,
                 quit_shortcut_key: key_hint::ctrl(KeyCode::Char('c')),
                 status_line_value: None,
                 status_line_enabled: false,
@@ -1388,7 +1390,6 @@ mod tests {
                 is_task_running: false,
                 queue_submissions: false,
                 collaboration_modes_enabled: false,
-                is_wsl: false,
                 quit_shortcut_key: key_hint::ctrl(KeyCode::Char('c')),
                 status_line_value: None,
                 status_line_enabled: false,
@@ -1405,7 +1406,6 @@ mod tests {
                 is_task_running: true,
                 queue_submissions: false,
                 collaboration_modes_enabled: false,
-                is_wsl: false,
                 quit_shortcut_key: key_hint::ctrl(KeyCode::Char('c')),
                 status_line_value: None,
                 status_line_enabled: false,
@@ -1424,7 +1424,6 @@ mod tests {
                 is_task_running: false,
                 queue_submissions: false,
                 collaboration_modes_enabled: false,
-                is_wsl: false,
                 quit_shortcut_key: key_hint::ctrl(KeyCode::Char('c')),
                 status_line_value: None,
                 status_line_enabled: false,
@@ -1443,7 +1442,6 @@ mod tests {
                 is_task_running: true,
                 queue_submissions: false,
                 collaboration_modes_enabled: false,
-                is_wsl: false,
                 quit_shortcut_key: key_hint::ctrl(KeyCode::Char('c')),
                 status_line_value: None,
                 status_line_enabled: false,
@@ -1458,7 +1456,6 @@ mod tests {
             is_task_running: false,
             queue_submissions: false,
             collaboration_modes_enabled: true,
-            is_wsl: false,
             quit_shortcut_key: key_hint::ctrl(KeyCode::Char('c')),
             status_line_value: None,
             status_line_enabled: false,
@@ -1486,7 +1483,6 @@ mod tests {
             is_task_running: true,
             queue_submissions: false,
             collaboration_modes_enabled: true,
-            is_wsl: false,
             quit_shortcut_key: key_hint::ctrl(KeyCode::Char('c')),
             status_line_value: None,
             status_line_enabled: false,
@@ -1507,7 +1503,6 @@ mod tests {
             is_task_running: false,
             queue_submissions: false,
             collaboration_modes_enabled: false,
-            is_wsl: false,
             quit_shortcut_key: key_hint::ctrl(KeyCode::Char('c')),
             status_line_value: Some(Line::from("Status line content".to_string()).into()),
             status_line_enabled: true,
@@ -1523,7 +1518,6 @@ mod tests {
             is_task_running: true,
             queue_submissions: false,
             collaboration_modes_enabled: false,
-            is_wsl: false,
             quit_shortcut_key: key_hint::ctrl(KeyCode::Char('c')),
             status_line_value: Some(Line::from("Status line content".to_string()).into()),
             status_line_enabled: true,
@@ -1539,7 +1533,6 @@ mod tests {
             is_task_running: false,
             queue_submissions: false,
             collaboration_modes_enabled: false,
-            is_wsl: false,
             quit_shortcut_key: key_hint::ctrl(KeyCode::Char('c')),
             status_line_value: Some(Line::from("Status line content".to_string()).into()),
             status_line_enabled: true,
@@ -1555,7 +1548,6 @@ mod tests {
             is_task_running: false,
             queue_submissions: false,
             collaboration_modes_enabled: true,
-            is_wsl: false,
             quit_shortcut_key: key_hint::ctrl(KeyCode::Char('c')),
             status_line_value: None, // command timed out / empty
             status_line_enabled: true,
@@ -1585,7 +1577,6 @@ mod tests {
             is_task_running: false,
             queue_submissions: false,
             collaboration_modes_enabled: true,
-            is_wsl: false,
             quit_shortcut_key: key_hint::ctrl(KeyCode::Char('c')),
             status_line_value: None,
             status_line_enabled: false,
@@ -1607,7 +1598,6 @@ mod tests {
             is_task_running: false,
             queue_submissions: false,
             collaboration_modes_enabled: false,
-            is_wsl: false,
             quit_shortcut_key: key_hint::ctrl(KeyCode::Char('c')),
             status_line_value: None,
             status_line_enabled: true,
@@ -1630,7 +1620,6 @@ mod tests {
             is_task_running: false,
             queue_submissions: false,
             collaboration_modes_enabled: true,
-            is_wsl: false,
             quit_shortcut_key: key_hint::ctrl(KeyCode::Char('c')),
             status_line_value: Some(
                 Line::from(
@@ -1658,7 +1647,6 @@ mod tests {
             is_task_running: false,
             queue_submissions: false,
             collaboration_modes_enabled: false,
-            is_wsl: false,
             quit_shortcut_key: key_hint::ctrl(KeyCode::Char('c')),
             status_line_value: None,
             status_line_enabled: false,
@@ -1674,7 +1662,6 @@ mod tests {
             is_task_running: false,
             queue_submissions: false,
             collaboration_modes_enabled: false,
-            is_wsl: false,
             quit_shortcut_key: key_hint::ctrl(KeyCode::Char('c')),
             status_line_value: Some(Line::from("Status line content".to_string()).into()),
             status_line_enabled: true,
@@ -1693,7 +1680,6 @@ mod tests {
             is_task_running: false,
             queue_submissions: false,
             collaboration_modes_enabled: true,
-            is_wsl: false,
             quit_shortcut_key: key_hint::ctrl(KeyCode::Char('c')),
             status_line_value: Some(Line::from(
                 "Status line content that is definitely too long to fit alongside the mode label"

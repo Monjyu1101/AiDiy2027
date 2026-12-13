@@ -12,6 +12,8 @@
 - 著作権・利用条件の正本は [LICENSE](./LICENSE)。既存の著作権表示を維持し、第三者資材の LICENSE / NOTICE を AiDiy 独自の表記で置き換えない。
 - 画面、URL、JSONキー、識別子は日本語を原則とする。DB項目名、API項目名、フロントエンド変数名はできるだけ一致させる。`request`、`query`、`item`、`items`、`total`、`limit` などの一般名は英字のままでよい。
 - 文字コードは UTF-8 固定。ファイル内容も UTF-8 指定で読む。
+- 漏洩防止のため、AiDiy 全体でキー情報（APIキー、認証トークン、クライアントシークレット、パスワード等）の環境変数による取得・保存・受け渡し・フォールバックを禁止する。AIのAPIキーは `_config/AiDiy_key.json`、その他の認証情報は各機能の所定の設定ファイル・認証ストアから必要時に取得する。OAuthは既存の共有ログインを使う。
+- 例外は **AiDiy以外の呼び出し先が環境変数以外の受け渡しに対応していない場合のみ**。必要なキーだけを当該呼び出しに限定して渡し、親プロセス・OSの環境変数や `.env` へ保存しない。キーをログ・診断出力・コマンドラインへ露出させない。例外の判断・実装方法は [設定管理](<./_AIDIY/knowledge/backend_server,設定管理(conf).md>) を参照する。
 - 実装を確認するときは、該当フォルダの `AGENTS.md` を確認したうえで実際のコードを優先する。docs と実装が食い違う場合は、現行実装を確認して「現行実装では」と明記する。
 - DB は現行スキーマでの新規作成が前提。破壊的なスキーマ変更は該当 DB のファイル名を `_vyyyymmdd.db` で更新する。旧テーブル・旧カラムの自動移行や互換フォールバックは行わず、アプリ起動やコード検証で既存 DB を削除・再構築しない（再作成は利用者が手動で行う）。
 - `npm run build` は日常的な確認手順に含めない。配布物作成、ビルド成果物確認、利用者の明示依頼など、実行理由が明確な場合だけ実行する。
@@ -63,7 +65,7 @@
 | `command_hermes` | `aidiy_hermes` CLI 基盤 | 常駐なし | [AGENTS.md](./command_hermes/AGENTS.md) |
 | `command_gemini` | `aidiy_gemini`（同梱 Gemini CLI を AiDiy 向けに最適化） | 常駐なし | [AGENTS.md](./command_gemini/AGENTS.md) / [再移植の進め方](./command_gemini/再移植の進め方.md) |
 | `command_pi` | `aidiy_pi` CLI 基盤（MIT の Pi を同梱。AiDiy 独自部分は `command_pi/aidiy/`） | 常駐なし | [AiDiy連携](./_AIDIY/knowledge/command_pi,AiDiy連携.md)、[AGENTS.md](./command_pi/AGENTS.md)（Pi 本体の開発規則） |
-| `command_codex` | `aidiy_codex` CLI 基盤（Apache-2.0 の Codex を内包し、`_compile.py` でコンパイルして `~/.aidiy/bin` に配置） | 常駐なし | [AGENTS.md](./command_codex/AGENTS.md)、[変更点と最新版再移行要点](./command_codex/変更点と最新版再移行要点.md) |
+| `command_codex` | `aidiy_codex` CLI 基盤（Apache-2.0 の Codex を内包し、`_compile.py` でコンパイルして `~/.aidiy/bin/codex` に配置） | 常駐なし | [AGENTS.md](./command_codex/AGENTS.md)、[変更点と最新版再移行要点](./command_codex/変更点と最新版再移行要点.md) |
 | `frontend_web` | 通常 Web UI（Vue 3 + Vite + TypeScript） | 8090 | [AGENTS.md](./frontend_web/AGENTS.md) |
 | `frontend_avatar` | Electron / Web デュアルモードの AI Avatar | 8092 | [AGENTS.md](./frontend_avatar/AGENTS.md) |
 | `frontend_aide` | AIDE / HUB / Term / Browser / Navi / Code / Live / Task / Team / CPU の共通 Vue 画面、Git パネルと各単独起動 | 自動 | [AGENTS.md](./frontend_aide/AGENTS.md)、[host](./frontend_aide/host/AGENTS.md)（VS Code 拡張 Code / Live）、[viewer](./frontend_aide/viewer/AGENTS.md)（ファイルAPI・Office表示） |

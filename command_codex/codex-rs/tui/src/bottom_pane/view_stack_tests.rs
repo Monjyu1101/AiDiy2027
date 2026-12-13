@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Exercises dialog layout independently of any production confirmation caller.
 
 use super::*;
@@ -79,5 +80,7 @@ fn centered_dialog_retains_backdrop_and_routes_cursor() {
         assert_eq!(stack.cursor_pos(area), overlay.cursor_pos(area));
         snapshots.push(format!("{width}x{height}\n{}", terminal.backend()));
     }
-    insta::assert_snapshot!(snapshots.join("\n"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(snapshots.join("\n"))
+    });
 }

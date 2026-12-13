@@ -60,6 +60,10 @@ export async function resolveProgramPaths(entry, options = {}) {
   const pathValue = env.PATH || (platform === 'win32' ? Object.entries(env).find(([key]) => key.toUpperCase() === 'PATH')?.[1] : '') || '';
   const directories = pathValue.split(platform === 'win32' ? ';' : ':').filter(Boolean);
   const candidates = [];
+  if (['ffmpeg', 'ffprobe', 'ffplay'].includes(entry.id)) {
+    const binary = entry.id + (platform === 'win32' ? '.exe' : '');
+    candidates.push(path.join(options.home || os.homedir(), '.aidiy', 'bin', 'ffmpeg', binary));
+  }
   for (const command of entry.commands) for (const directory of directories) for (const extension of (/\.(exe|com|cmd|bat|ps1)$/i.test(command) ? [''] : extensions)) {
     candidates.push(path.join(directory.replace(/^"(.*)"$/, '$1'), command + extension));
   }
@@ -113,6 +117,7 @@ export async function resolveProgram(entry, options = {}) {
 
 // 管理対象は Windows の固定配置のみ。PATH の他の agy を検出・操作対象にしない。
 export function installProbeEntry(entry, platform = process.platform) {
+  if (entry.id === 'aidiy_codex') return {...entry, commands:[]};
   return entry.id === 'agy' && entry.managedStandardOnly === true && platform === 'win32'
     ? {...entry, commands:[], paths:{win32:['$LOCALAPPDATA/agy/bin/agy.exe']}} : entry;
 }
@@ -204,7 +209,7 @@ async function probeSumatra(entry, options, result) {
     if (!await isFile(override)) return {...result, 状態:'NG', 説明:'AIDIY_PRINT_SUMATRA の指定先を確認してください。実在するファイルの絶対パスが必要です。'};
     return {...result, 状態:'OK', パス:path.resolve(override), 説明:'F文書印刷の明示指定先を確認しました。起動・印刷はしていません。'};
   }
-  const managed = path.join(options.home || os.homedir(), '.aidiy', 'bin', 'SumatraPDF.exe');
+  const managed = path.join(options.home || os.homedir(), '.aidiy', 'bin', 'sumatrapdf', 'SumatraPDF.exe');
   if (await isFile(managed)) return {...result, 状態:'OK', パス:managed, 説明:'AiDiyの配置先を確認しました。起動・印刷はしていません。'};
   const executable = await resolveProgram(entry, options);
   return executable

@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Marketplace startup failures reach the warning notice and its details view.
 
 use super::*;
@@ -100,11 +101,13 @@ async fn automatic_marketplace_upgrade_failure_shows_warning() -> Result<()> {
     let second_details = buffer_text(last_rendered_buffer(&tui.terminal));
     server.shutdown().await?;
 
-    insta::assert_snapshot!(
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
         "marketplace_upgrade_warning",
         normalize_snapshot_paths(format!(
             "Warning notice:\n{notice}\n\nFirst warning details:\n{first_details}\n\nSecond warning details:\n{second_details}"
         ))
-    );
+    )
+    });
     Ok(())
 }

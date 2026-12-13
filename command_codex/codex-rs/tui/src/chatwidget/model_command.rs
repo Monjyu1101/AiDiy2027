@@ -97,24 +97,15 @@ fn resolve_service_tier(
     if speed == "standard" {
         return Ok(Some(SERVICE_TIER_DEFAULT_REQUEST_VALUE.to_string()));
     }
-    if speed == "flex" {
-        return Ok(Some("flex".to_string()));
+    if chat.allows_unadvertised_speed(speed) {
+        return Ok(Some(speed.to_owned()));
     }
-    let tier = model
-        .service_tiers
-        .iter()
-        .find(|tier| tier.id == speed || tier.name.eq_ignore_ascii_case(speed))
-        .filter(|tier| chat.config.features.service_tier_enabled(&tier.id));
+    let tier = chat
+        .model_speed_tiers(model)
+        .find(|tier| tier.id == speed || tier.name.eq_ignore_ascii_case(speed));
     tier.map(|tier| Some(tier.id.clone())).ok_or_else(|| {
         let available = std::iter::once("standard".to_string())
-            .chain(std::iter::once("flex".to_string()))
-            .chain(
-                model
-                    .service_tiers
-                    .iter()
-                    .filter(|tier| chat.config.features.service_tier_enabled(&tier.id))
-                    .map(|tier| tier.id.clone()),
-            )
+            .chain(chat.model_speed_tiers(model).map(|tier| tier.id.clone()))
             .collect::<Vec<_>>()
             .join(", ");
         format!(
@@ -141,7 +132,7 @@ fn resolve_model_command(chat: &ChatWidget, args: &str) -> Result<ModelCommand, 
     let model_name = args
         .model
         .clone()
-        .unwrap_or_else(|| chat.selected_model().to_owned());
+        .unwrap_or_else(|| chat.selected_model_and_effort().0);
     let models = chat.model_catalog.try_list_models().unwrap_or_default();
     let models = chat.aidiy_picker_presets(models);
     let Some(model) = models

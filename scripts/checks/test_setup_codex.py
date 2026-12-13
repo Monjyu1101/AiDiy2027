@@ -81,7 +81,7 @@ class CodexLauncherTests(unittest.TestCase):
                 module = load("command_codex/_compile.py")
                 helper = module.load_path_helper()
                 with patch.object(module, "PROJECT_ROOT", root / "project"), \
-                     patch.object(module, "INSTALL_DIR", root / ".aidiy/bin"), \
+                     patch.object(module, "INSTALL_DIR", root / ".aidiy/bin/codex"), \
                      patch.object(module, "IS_WINDOWS", windows), \
                      patch.object(module, "EXE", ".exe" if windows else ""), \
                      patch.object(module, "load_path_helper", return_value=helper), \
@@ -95,13 +95,13 @@ class CodexLauncherTests(unittest.TestCase):
                     local = root / "project/_AIDIY/aidiy_codex/bin" / name
                     shared = root / ".local/bin" / name
                     self.assertEqual(local.read_bytes(), shared.read_bytes())
-                    self.assertFalse((root / ".aidiy/bin/aidiy_codex.exe").exists())
+                    self.assertFalse((root / ".aidiy/bin/codex/aidiy_codex.exe").exists())
                     self.assertEqual(ensure.call_count, 2)
                     shared.write_text("old", encoding="utf-8")
                     self.assertTrue(module.install_standalone_launcher())
                     self.assertEqual(local.read_bytes(), shared.read_bytes())
                     if not windows and os.name != 'nt':
-                        binary = root / ".aidiy/bin/aidiy_codex"
+                        binary = root / ".aidiy/bin/codex/aidiy_codex"
                         binary.parent.mkdir(parents=True)
                         binary.write_text('#!/bin/sh\npwd\nprintf "%s\\n" "$@"\nexit 7\n', encoding="utf-8")
                         binary.chmod(0o755)

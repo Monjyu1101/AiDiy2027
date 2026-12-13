@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Result rendering preserves answer styles and wrapped unanswered questions.
 
 use super::*;
@@ -52,7 +53,9 @@ fn completed_and_interrupted_results() {
                 cell.answers.clear();
                 cell.interrupted = true;
             }
-            insta::assert_snapshot!(snapshots.join("\n"));
+            insta::with_settings!({prepend_module_to_snapshot => false}, {
+                insta::assert_snapshot!(snapshots.join("\n"))
+            });
         },
     );
 }

@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Standalone transcript behavior exercised through the shared viewport.
 
 use super::*;
@@ -584,7 +585,9 @@ fn transcript_overlay_snapshots_paginated_history_states() {
         snapshots.push_str(&format!("--- {name} ---\n{}", buffer_to_text(&buf, area)));
     }
 
-    assert_snapshot!("transcript_overlay_paginated_history_states", snapshots);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        assert_snapshot!("transcript_overlay_paginated_history_states", snapshots)
+    });
 }
 
 #[test]
@@ -782,10 +785,12 @@ fn transcript_overlay_history_rebuild_preserves_only_the_live_tail() {
             reopened.render(area, &mut expected);
             assert_eq!(actual, expected);
             if tail.is_none() {
-                assert_snapshot!(
-                    "transcript_overlay_completed_stream",
-                    buffer_to_text(&actual, area)
-                );
+                insta::with_settings!({prepend_module_to_snapshot => false}, {
+                    assert_snapshot!(
+                        "transcript_overlay_completed_stream",
+                        buffer_to_text(&actual, area)
+                    )
+                });
             }
         }
     }

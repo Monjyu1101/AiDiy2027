@@ -4117,13 +4117,15 @@ describe('InputPrompt', () => {
   });
 
   it('should still allow input when shell is not focused', async () => {
-    const { stdin, unmount } = await renderWithProviders(
+    const { stdin, stdout, unmount } = await renderWithProviders(
       <TestInputPrompt {...props} />,
       {
         shellFocus: false,
       },
     );
 
+    await waitFor(() => expect(stdout.lastFrame()).toContain('>'));
+    expect(stdout.lastFrame()).toMatchSnapshot();
     await act(async () => {
       stdin.write('a');
     });

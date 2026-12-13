@@ -38,7 +38,7 @@ if /I "%UPDATE%"=="y" (
 set "MODEL="
 ECHO.
 ECHO Codex CLI model list
-ECHO   1: GPT-6.2 Astra (high) - frontier reasoning and coding
+ECHO   1: GPT-6.3 Astra (high) - frontier reasoning and coding
 ECHO   2: GPT-6.2 Sol (high) - frontier reasoning and coding
 ECHO   3: GPT-6.1 Terra (high) - balanced quality and cost
 ECHO   4: GPT-6 Luna (high) - fast, high-volume work
@@ -51,7 +51,7 @@ if not defined MODEL_NUMBER (
     set "MODEL=%PREVIOUS_MODEL%"
     goto LAUNCH
 )
-if "%MODEL_NUMBER%"=="1" set "MODEL=gpt-6.2-astra"
+if "%MODEL_NUMBER%"=="1" set "MODEL=gpt-6.3-astra"
 if "%MODEL_NUMBER%"=="2" set "MODEL=gpt-6.2-sol"
 if "%MODEL_NUMBER%"=="3" set "MODEL=gpt-6.1-terra"
 if "%MODEL_NUMBER%"=="4" set "MODEL=gpt-6-luna"
@@ -84,7 +84,7 @@ endlocal & exit /b 0
 
 :MODEL_EFFORT
 set "EFFORT_ARGS="
-for %%M in (gpt-6.2-astra gpt-6.2-sol gpt-6.1-terra gpt-6-luna) do (
+for %%M in (gpt-6.3-astra gpt-6.2-sol gpt-6.1-terra gpt-6-luna) do (
     if /I "%MODEL%"=="%%M" set "EFFORT_ARGS=-c model_reasoning_effort=high"
 )
 exit /b 0

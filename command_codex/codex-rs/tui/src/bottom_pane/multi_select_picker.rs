@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Multi-select picker widget for selecting multiple items from a list.
 //!
 //! This module provides a fuzzy-searchable, scrollable picker that allows users
@@ -1171,7 +1172,9 @@ pub(super) mod tests {
                 .collect::<Vec<_>>(),
             ["field-11"]
         );
-        insta::assert_snapshot!(snapshots.join("\n\n"));
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(snapshots.join("\n\n"))
+        });
     }
 
     #[test]
@@ -1224,8 +1227,10 @@ pub(super) mod tests {
         let last = render(&picker);
         picker.handle_key_event(KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE));
         let empty = render(&picker);
-        insta::assert_snapshot!(format!(
-            "First page:\n{first:?}\nLast page:\n{last:?}\nNo matches:\n{empty:?}"
-        ));
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(format!(
+                "First page:\n{first:?}\nLast page:\n{last:?}\nNo matches:\n{empty:?}"
+            ))
+        });
     }
 }

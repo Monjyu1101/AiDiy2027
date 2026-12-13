@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 #![cfg(test)]
 
 use super::*;
@@ -37,7 +38,9 @@ async fn archived_thread_notice_blocks_input_and_unarchives_with_draft() -> Resu
             Vec::new(),
         );
         channel.store.lock().await.input_state = Some(background_input.clone());
-        app.thread_event_channels.insert(background_id, channel);
+        app.threads
+            .thread_event_channels
+            .insert(background_id, channel);
         app.chat_widget.apply_external_edit("Retained draft".into());
         while events.try_recv().is_ok() {}
         app_server.thread_archive(thread_id).await?;
@@ -67,10 +70,12 @@ async fn archived_thread_notice_blocks_input_and_unarchives_with_draft() -> Resu
             "Retained draft"
         );
         for width in [40, 100] {
-            assert_snapshot!(
-                format!("archived_thread_notice_{width}"),
-                render_bottom_popup(&app.chat_widget, width)
-            );
+            insta::with_settings!({prepend_module_to_snapshot => false}, {
+                assert_snapshot!(
+                    format!("archived_thread_notice_{width}"),
+                    render_bottom_popup(&app.chat_widget, width)
+                )
+            });
         }
         crate::legacy_core::config::set_project_trust_level(
             app.config.codex_home.as_path(),
@@ -92,7 +97,7 @@ async fn archived_thread_notice_blocks_input_and_unarchives_with_draft() -> Resu
                 KeyEvent::new(KeyCode::Char('u'), KeyModifiers::NONE),
             ))
             .await;
-            assert!(app.thread_event_channels[&thread_id].archived);
+            assert!(app.threads.thread_event_channels[&thread_id].archived);
             assert!(app.chat_widget.is_archived_view());
             drop(lock);
         }
@@ -198,7 +203,8 @@ async fn archived_thread_notice_retains_draft_when_recovery_fails() -> Result<()
         AppEvent::ResumeUnarchivedThread(thread_id),
     )
     .await?;
-    assert!(app.chat_widget.is_archived_view());
+    assert!(app.chat_widget.is_read_only_view());
+    assert!(!app.chat_widget.is_archived_view());
     assert_eq!(
         app.chat_widget.composer_text_with_pending(),
         "Retained draft"
@@ -265,8 +271,8 @@ async fn unarchived_child_writer_conflict_preserves_retry_notice_and_draft() -> 
     assert_eq!(
         (
             app.current_displayed_thread_id(),
-            app.thread_event_channels[&child].archived,
-            app.thread_event_channels[&child].attachment(),
+            app.threads.thread_event_channels[&child].archived,
+            app.threads.thread_event_channels[&child].attachment(),
             app.chat_widget.is_external_writer_view(),
             app.chat_widget.composer_text_with_pending(),
         ),

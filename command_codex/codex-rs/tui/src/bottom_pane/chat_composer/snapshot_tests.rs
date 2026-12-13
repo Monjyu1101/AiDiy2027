@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Snapshot coverage for draft text, plugin mentions, shortcuts, and live voice controls.
 
 use super::tests::new_test_composer;
@@ -16,6 +17,58 @@ use crossterm::event::KeyModifiers;
 use pretty_assertions::assert_eq;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
+
+#[test]
+fn typing_preview_matches_settled_row_and_cursor_without_changing_draft() {
+    let paint = |composer: &super::ChatComposer, width| {
+        let area = Rect::new(
+            /*x*/ 0,
+            /*y*/ 0,
+            width,
+            composer.desired_height(width),
+        );
+        let mut buf = Buffer::empty(area);
+        composer.render(area, &mut buf);
+        (buf, composer.cursor_pos(area))
+    };
+    for (text, cursor, width, expected_preview) in [
+        ("ab cd", 2, 20, true),
+        // The visible URL and its hyperlink destination must change together.
+        ("https://a.example.org/", 9, 48, false),
+        ("https://a.example.org/", 22, 48, false),
+        ("https://a.example.org/.", 23, 48, false),
+        ("ab https://a.example.org/", 1, 48, true),
+        (
+            "first line\nalpha beta gamma 界",
+            "first line\nalpha beta gamma 界".len(),
+            15,
+            true,
+        ),
+        // The next character fills the line and moves the caret to another row.
+        ("abcdefg", 7, 11, false),
+        // Trailing spaces wrap across rows. Adding a letter makes those spaces hang.
+        ("abad        ", 12, 8, false),
+    ] {
+        let (mut composer, _rx) = new_test_composer();
+        composer.set_text_content(text.to_string(), Vec::new(), Vec::new());
+        composer.draft.textarea.set_cursor(cursor);
+        let before = paint(&composer, width);
+        let now = std::time::Instant::now();
+        composer.handle_input_basic_with_time(KeyCode::Char('x').into(), now);
+        assert!(composer.prepare_typing_preview(now));
+        let early = paint(&composer, width);
+        assert_eq!(
+            (
+                composer.draft.textarea.text(),
+                composer.draft.textarea.cursor()
+            ),
+            (text, cursor)
+        );
+        composer.handle_paste_burst_flush(now + super::PasteBurst::recommended_flush_delay());
+        let after = paint(&composer, width);
+        assert_eq!(early, if expected_preview { after } else { before });
+    }
+}
 
 #[test]
 fn plugin_mention_uses_display_name_for_opaque_id() {
@@ -150,7 +203,9 @@ fn draft_and_voice_composer_snapshots() {
                 } else {
                     "draft_composer"
                 };
-                insta::assert_snapshot!(name, rows);
+                insta::with_settings!({prepend_module_to_snapshot => false}, {
+                    insta::assert_snapshot!(name, rows)
+                });
             }
         },
     );

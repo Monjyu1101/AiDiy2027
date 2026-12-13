@@ -17,14 +17,16 @@ read-only 中心のクエリ機能を提供する。
 
 接続先は次の優先順で決定:
   1. 各ツール呼び出しで `dsn` を明示
-  2. 環境変数 `AIDIY_PG_DSN`
-  3. 環境変数 `AIDIY_PG_HOST` / `AIDIY_PG_PORT` / `AIDIY_PG_USER` /
-     `AIDIY_PG_PASSWORD` / `AIDIY_PG_DATABASE` から組み立て
+  2. `_config/AiDiy_key.json` の `postgres_dsn`
+
+環境変数の資格情報は使用しない。
 
 どれも無い場合は「DSN 未設定」として明示エラーを返す。
 """
 
+import json
 import os
+from pathlib import Path
 import re
 from typing import Any, Optional
 
@@ -67,43 +69,33 @@ class PgQuery:
                 "backend_tools で `uv sync --upgrade` を再実行してください。"
                 f"（import エラー: {_PSYCOPG_IMPORT_ERROR}）"
             )
-        self._default_dsn = dsn or self._env_dsn()
+        self._default_dsn = dsn
 
     # ------------------------------------------------------------------ #
     # 接続ヘルパ
     # ------------------------------------------------------------------ #
 
-    @staticmethod
-    def _env_dsn() -> Optional[str]:
-        """環境変数から DSN を組み立て。無ければ None"""
-        dsn = os.environ.get("AIDIY_PG_DSN")
-        if dsn:
-            return dsn
-        host = os.environ.get("AIDIY_PG_HOST")
-        user = os.environ.get("AIDIY_PG_USER")
-        db   = os.environ.get("AIDIY_PG_DATABASE")
-        if not (host and user and db):
+    _KEY_FILE = Path(__file__).resolve().parents[2] / "_config" / "AiDiy_key.json"
+
+    @classmethod
+    def _config_dsn(cls) -> Optional[str]:
+        """要求ごとに共通JSONを読み、資格情報を環境変数へ渡さない。"""
+        try:
+            data = json.loads(cls._KEY_FILE.read_text(encoding="utf-8-sig"))
+            value = data.get("postgres_dsn") if isinstance(data, dict) else None
+        except FileNotFoundError:
             return None
-        port = os.environ.get("AIDIY_PG_PORT", "5432")
-        pwd  = os.environ.get("AIDIY_PG_PASSWORD", "")
-        parts = [
-            f"host={host}",
-            f"port={port}",
-            f"dbname={db}",
-            f"user={user}",
-        ]
-        if pwd:
-            parts.append(f"password={pwd}")
-        # 接続タイムアウト（秒）
-        parts.append("connect_timeout=5")
-        return " ".join(parts)
+        except (OSError, ValueError):
+            raise PgQueryError("AiDiy_key.json のPostgreSQL接続設定を読み取れません。") from None
+        value = value.strip() if isinstance(value, str) else ""
+        return value if value and not value.startswith("<") else None
 
     def _resolve_dsn(self, dsn: Optional[str]) -> str:
-        dsn = dsn or self._default_dsn
+        dsn = dsn or self._default_dsn or self._config_dsn()
         if not dsn:
             raise PgQueryError(
-                "DSN が未設定です。引数 `dsn` か 環境変数 "
-                "`AIDIY_PG_DSN` / `AIDIY_PG_HOST`＋他 を設定してください"
+                "DSN が未設定です。引数 `dsn` か "
+                "AiDiy_key.json の `postgres_dsn` を設定してください。"
             )
         return dsn
 
@@ -113,15 +105,25 @@ class PgQuery:
         options = f"-c statement_timeout={self.DEFAULT_STATEMENT_TIMEOUT_MS}"
         if read_only:
             options += " -c default_transaction_read_only=on"
+        # libpqはservice=''でも空名のサービスを検索する。無効化用引数がないため、
+        # 環境由来サービスの資格情報を取り込む状況では値を読まず接続を停止する。
+        if "PGSERVICE" in os.environ or "PGSERVICEFILE" in os.environ:
+            raise PgQueryError("PGSERVICE / PGSERVICEFILE の環境変数は使用できません。AiDiy_key.json のpostgres_dsnへ接続情報を設定してください。")
         try:
+            params = psycopg.conninfo.conninfo_to_dict(dsn)
+            # libpq自身の環境変数・既定passfileによる資格情報補完も防ぐ。
+            for name in ("password", "sslpassword", "sslcert", "sslkey"):
+                params.setdefault(name, "")
+            params.setdefault("passfile", os.devnull)
+            params.setdefault("connect_timeout", "5")
+            params["options"] = options
             conn = psycopg.connect(
-                dsn,
+                **params,
                 row_factory=dict_row,
                 autocommit=False,
-                options=options,
             )
-        except Exception as e:
-            raise PgQueryError(f"接続エラー: {e}") from e
+        except Exception:
+            raise PgQueryError("PostgreSQL接続に失敗しました。接続先・資格情報を確認してください。") from None
         return conn
 
     # ------------------------------------------------------------------ #

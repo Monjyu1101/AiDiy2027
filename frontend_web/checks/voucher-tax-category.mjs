@@ -38,11 +38,13 @@ try {
     localStorage.setItem('user', JSON.stringify(value));
   }, user);
   let previewRequests = 0;
+  const issues = [];
   await page.route(url => url.origin === origin && /^\/(core|apps)\//.test(url.pathname), async route => {
     const path = decodeURI(new URL(route.request().url()).pathname);
     let data = {};
     if (path.endsWith('/現在利用者')) data = user;
     if (path.endsWith('/トークン更新')) data = { access_token: 'training-only' };
+    if (path === '/core/F文書発行/売上登録') issues.push(route.request().postDataJSON());
     if (path === '/core/F文書発行/処理一覧') data = {
       items: [], total: 0, スレッド: '停止中', 更新情報: { 件数: 0, 最終更新日時: null },
     };
@@ -89,6 +91,15 @@ try {
     await cell.waitFor();
     assert.equal(await cell.locator('input, select, textarea, [contenteditable]').count(), 0);
     if (kind === '売上') {
+      const issue = page.getByRole('button', { name: 'PDF文書発行', exact: true });
+      await issue.click();
+      await page.getByText(/保存済みの売上伝票「TAX」.*未保存/).waitFor();
+      await page.getByRole('button', { name: 'キャンセル', exact: true }).click();
+      assert.deepEqual(issues, []);
+      await issue.click();
+      await page.getByRole('button', { name: 'OK', exact: true }).click();
+      await page.getByText(/PDF文書発行依頼を登録しました/).waitFor();
+      assert.deepEqual(issues, [{ 売上伝票ID: 'TAX' }]);
       await page.getByRole('link', { name: 'F文書発行へ', exact: true }).click();
       await page.getByRole('heading', { name: /F文書発行.*一覧/ }).waitFor();
       const params = new URL(page.url()).searchParams;

@@ -8,6 +8,7 @@ import { constants } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { inspectOpenCodeNpm } from '../../scripts/opencode-npm.mjs';
+import { aidiyCliEnvironment } from '../../scripts/aidiy-cli-environment.mjs';
 
 // 診断メニューとTermが共有する固定許可リスト。モデル・プロンプト・任意コマンドは渡さない。
 // 各オプションはCLIのツール承認用。ログイン・信頼確認や組織の禁止設定は解除しない。
@@ -24,7 +25,7 @@ export const CLI_LAUNCHERS = Object.freeze([
   ['aidiy_pi', 'AiDiy Pi', null, 'YOLO（Pi標準）'],
   // Gemini は CLI 内で YOLO を既定にし、組織ポリシーと信頼設定を守る。
   ['aidiy_gemini', 'AiDiy Gemini', null, 'YOLO（Gemini標準）'],
-  // command_codex をコンパイルした ~/.aidiy/bin/aidiy_codex。Codex CLI と同じ承認・sandbox省略フラグ。
+  // command_codex をコンパイルした ~/.aidiy/bin/codex/aidiy_codex。Codex CLI と同じ承認・sandbox省略フラグ。
   ['aidiy_codex', 'AiDiy Codex', '--dangerously-bypass-approvals-and-sandbox', '承認・sandbox省略'],
 ].map(([id, name, flag, mode, autoApproveSupported = true]) => Object.freeze({ id, name, args: Object.freeze(flag ? [flag] : []), mode, autoApproveSupported })));
 // Windows の実ファイル用。Antigravity CLI と別の固定IDだが、承認モードは共通。
@@ -149,11 +150,11 @@ export async function geminiInvocation(root = AIDIY_ROOT) {
   } catch { throw Error('AiDiy Gemini: python command_gemini/_setup.py でセットアップしてください。'); }
 }
 
-// command_codex/_compile.py が配置する ~/.aidiy/bin/aidiy_codex(.exe)。PATH 上の同名は解析せず、この配置先だけを起動先にする。
+// command_codex/_compile.py が配置する ~/.aidiy/bin/codex/aidiy_codex(.exe)。PATH 上の同名は解析せず、この配置先だけを起動先にする。
 async function codexInvocation(home, platform) {
   try {
     if (!validPath(home) || !path.isAbsolute(home)) throw Error('home');
-    const file = path.join(home, '.aidiy', 'bin', platform === 'win32' ? 'aidiy_codex.exe' : 'aidiy_codex');
+    const file = path.join(home, '.aidiy', 'bin', 'codex', platform === 'win32' ? 'aidiy_codex.exe' : 'aidiy_codex');
     if (!await usable(file, platform)) throw Error('file');
     const executable = await realpath(file);
     if (!validPath(executable)) throw Error('real path');
@@ -165,6 +166,7 @@ async function codexInvocation(home, platform) {
 export async function resolveCliLaunch(id, { autoApprove = false, env = process.env, platform = process.platform } = {}) {
   validateCliOptions('term', { cli: id, cliAutoApprove: autoApprove });
   if (!id) throw Error('CLIを指定してください。');
+  if (id.startsWith('aidiy_')) env = aidiyCliEnvironment(env);
   const definition = byId[id], windows = platform === 'win32';
   if (id === 'aidiy_pi') {
     const invocation = await piInvocation();

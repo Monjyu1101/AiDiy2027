@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Quota selection, sparse updates, read ordering, and compact notice formatting.
 
 use super::*;
@@ -66,7 +67,9 @@ fn notice_details_fit_without_truncating_the_warning() {
                     .to_owned(),
             );
         }
-        insta::assert_snapshot!(name, lines.join("\n"));
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(name, lines.join("\n"))
+        });
     }
 }
 

@@ -169,6 +169,11 @@ def get_secret(name: str, default: Optional[str] = None) -> Optional[str]:
        - multiplex ACTIVE: FAIL CLOSED. Raise ``UnscopedSecretError`` so the
          missing scope is caught loudly instead of leaking a cross-profile value.
     """
+    # AiDiy: model secrets are never read from environment/profile overlays.
+    from hermes_cli.aidiy_credentials import credential_name, configured_secret
+    if credential_name(name):
+        return configured_secret(name)
+
     if _is_global_env(name):
         val = os.environ.get(name)
         return val if val is not None else default

@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Replay and captions reconcile once across thread and session changes.
 
 use super::*;
@@ -11,6 +12,7 @@ async fn replay_preserves_typed_updates_before_voice_steers_the_turn() {
     chat.replay_thread_turns(
         vec![Turn {
             id: "typed-then-voice".into(),
+            client_turn_id: None,
             root_turn_id: None,
             items: vec![
                 ThreadItem::untimed(user_item("Typed question")),
@@ -68,7 +70,9 @@ async fn replay_preserves_typed_updates_before_voice_steers_the_turn() {
     );
     assert!(rendered.contains("Typed reasoning summary"), "{rendered}");
     assert!(!rendered.contains("Private voice"), "{rendered}");
-    insta::assert_snapshot!("typed_turn_replay_before_voice_steering", rendered);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("typed_turn_replay_before_voice_steering", rendered)
+    });
 }
 
 #[tokio::test]
@@ -81,6 +85,7 @@ async fn in_progress_voice_replay_restores_the_late_reasoning_guard() {
     chat.replay_thread_turns(
         vec![Turn {
             id: "saved-voice-turn".into(),
+            client_turn_id: None,
             root_turn_id: None,
             items: vec![ThreadItem::untimed(voice_request.clone())],
             items_view: TurnItemsView::Full,
@@ -328,7 +333,9 @@ async fn captioned_voice_answer_does_not_duplicate_on_close() {
             );
         }
     }
-    insta::assert_snapshot!("captioned_voice_answer_on_close", rendered.join("\n"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("captioned_voice_answer_on_close", rendered.join("\n"))
+    });
 }
 
 #[tokio::test]

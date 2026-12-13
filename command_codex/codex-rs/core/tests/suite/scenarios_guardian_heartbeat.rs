@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Scheduled repetitions preserve human overrides without flooding review evidence.
 
 use codex_core::TurnInputRequest;
@@ -144,10 +145,12 @@ async fn heartbeat_repetitions_keep_later_human_authorization() -> anyhow::Resul
             .replace_all(&snapshot, replacement)
             .into_owned();
     }
-    insta::assert_snapshot!(
-        "heartbeat_repetitions_keep_later_human_authorization",
-        snapshot
-    );
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
+            "heartbeat_repetitions_keep_later_human_authorization",
+            snapshot
+        )
+    });
     streaming.shutdown().await;
     Ok(())
 }

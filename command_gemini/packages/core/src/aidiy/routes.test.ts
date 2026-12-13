@@ -13,6 +13,7 @@ import {
   aidiyGeminiModelArgument,
   aidiyGeminiThinking,
   aidiyGoogleApiKey,
+  aidiyGoogleOAuthApplication,
   aidiyGoogleModels,
   displayAiDiyGoogleModel,
   parseAiDiyGoogleModel,
@@ -60,6 +61,32 @@ describe('AiDiy Gemini model routes', () => {
       'google_chat/gemini-4-neon',
     );
   });
+  it('accepts Pi model routes and reasoning levels without borrowing Google credentials', () => {
+    expect(parseAiDiyGoogleModel('openai_oauth/gpt-6.2-sol').provider).toBe('openai_oauth');
+    expect(parseAiDiyGoogleModel('openrt_chat/openai/gpt-6.2-sol').model).toBe('openai/gpt-6.2-sol');
+    expect(parseAiDiyGoogleModel('openai/gpt-6.2-sol','openrt_chat').id).toBe('openrt_chat/openai/gpt-6.2-sol');
+    expect(parseAiDiyGoogleModel('ollama_chat/qwen:latest').model).toBe('qwen:latest');
+    expect(parseAiDiyGoogleModel('codex_cli/same').model).toBe('same');
+    expect(aidiyGoogleApiKey('openai_oauth')).toBeUndefined();
+    const id='openai_oauth/gpt-6.2-sol';
+    json('_AIDIY/aidiy_diag/aidiy_gemini_models_info.json',{
+      形式:1,専用:'aidiy_gemini',models:{[id]:'OAuth'},model_info:{[id]:{effort_list:['low','high','xhigh']}}
+    });
+    expect(selectAiDiyGoogleModel().id).toBe(id);
+    vi.stubEnv('AIDIY_GEMINI_PROVIDER','openai_oauth');
+    expect(aidiyGoogleModels('openai_oauth')).toEqual(['gpt-6.2-sol']);
+    expect(aidiyGeminiModelArgument(id+',xhigh')).toBe(id);
+    expect(aidiyGeminiThinking({model:'gpt-6.2-sol'})).toEqual({model:'gpt-6.2-sol'});
+    expect(()=>aidiyGeminiModelArgument(id+',max')).toThrow();
+  });
+  it('reads OAuth application credentials only from the common JSON', () => {
+    vi.stubEnv('AIDIY_GOOGLE_OAUTH_CLIENT_ID', 'env-id');
+    vi.stubEnv('AIDIY_GOOGLE_OAUTH_CLIENT_SECRET', 'env-secret');
+    expect(aidiyGoogleOAuthApplication()).toEqual({clientId: undefined, clientSecret: undefined});
+    json('_config/AiDiy_key.json', {google_oauth_client_id: 'json-id', google_oauth_client_secret: 'json-secret'});
+    expect(aidiyGoogleOAuthApplication()).toEqual({clientId: 'json-id', clientSecret: 'json-secret'});
+    expect(process.env['AIDIY_GOOGLE_OAUTH_CLIENT_SECRET']).toBe('env-secret');
+  });
   it('reads only the selected key and never copies it into environment or state', () => {
     json('_config/AiDiy_key.json', {
       google_key_id: '< placeholder >',
@@ -72,7 +99,7 @@ describe('AiDiy Gemini model routes', () => {
     expect(process.env['GEMINI_API_KEY']).toBe('fake-env');
   });
   it('persists qualified model selections and accepts old unqualified input in the saved route', () => {
-    expect(selectAiDiyGoogleModel().id).toBe('google_oauth/auto');
+    expect(selectAiDiyGoogleModel().id).toBe('google_chat/auto');
     expect(rememberAiDiyGoogleModel('gemini-4-neon')).toBe(true);
     expect(
       JSON.parse(readFileSync(join(root, '.aidiy/gemini/model.json'), 'utf8')),

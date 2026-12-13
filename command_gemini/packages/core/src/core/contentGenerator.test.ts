@@ -5,6 +5,9 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   createContentGenerator,
   AuthType,
@@ -47,6 +50,30 @@ const mockConfig = {
   isInteractive: vi.fn().mockReturnValue(false),
   getExperiments: vi.fn().mockReturnValue(undefined),
 } as unknown as Config;
+
+describe('AiDiy JSON authentication boundary', () => {
+  it('ignores environment, stored and argument keys for Google routes', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'aidiy-key-'));
+    try {
+      vi.stubEnv('AIDIY_GEMINI_ROOT', root);
+      vi.stubEnv('AIDIY_GEMINI_PROVIDER', 'freeai_chat');
+      vi.stubEnv('GEMINI_API_KEY', 'env-fixture');
+      vi.stubEnv('GOOGLE_API_KEY', 'env-google-fixture');
+      vi.stubEnv('GOOGLE_GENAI_USE_VERTEXAI', 'true');
+      vi.mocked(loadApiKey).mockResolvedValue('stored-fixture');
+      expect(getAuthTypeFromEnv()).toBe(AuthType.USE_GEMINI);
+      await expect(createContentGeneratorConfig(mockConfig, AuthType.USE_GEMINI, 'argument-fixture')).rejects.toThrow('freeai_key_id');
+      mkdirSync(join(root, '_config'));
+      writeFileSync(join(root, '_config/AiDiy_key.json'), JSON.stringify({freeai_key_id: 'json-fixture', google_key_id: 'other-fixture'}));
+      expect((await createContentGeneratorConfig(mockConfig, AuthType.USE_GEMINI, 'argument-fixture')).apiKey).toBe('json-fixture');
+      expect(process.env['GEMINI_API_KEY']).toBe('env-fixture');
+    } finally {
+      vi.unstubAllEnvs();
+      vi.mocked(loadApiKey).mockReset();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
 
 describe('getAuthTypeFromEnv', () => {
   beforeEach(() => {

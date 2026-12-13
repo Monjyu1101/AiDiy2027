@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Status line configuration view for customizing the TUI status bar.
 //!
 //! This module provides an interactive picker for selecting which items appear
@@ -688,7 +689,9 @@ mod tests {
             crate::keymap::RuntimeKeymap::defaults().list,
         );
 
-        assert_snapshot!(render_lines(&view, /*width*/ 72));
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            assert_snapshot!(render_lines(&view, /*width*/ 72))
+        });
     }
 
     #[test]
@@ -715,7 +718,9 @@ mod tests {
             crate::keymap::RuntimeKeymap::defaults().list,
         );
 
-        assert_snapshot!(render_lines(&view, /*width*/ 100));
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            assert_snapshot!(render_lines(&view, /*width*/ 100))
+        });
     }
 
     #[test]
@@ -742,12 +747,14 @@ mod tests {
             crate::keymap::RuntimeKeymap::defaults().list,
         );
 
-        assert_snapshot!(
-            render_lines(&view, /*width*/ 100)
-                .lines()
-                .map(str::trim_end)
-                .collect::<Vec<_>>()
-                .join("\n")
-        );
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            assert_snapshot!(
+                render_lines(&view, /*width*/ 100)
+                    .lines()
+                    .map(str::trim_end)
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            )
+        });
     }
 }

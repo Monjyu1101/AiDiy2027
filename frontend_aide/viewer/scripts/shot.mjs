@@ -14,7 +14,8 @@
 // 例:     node frontend_aide/viewer/scripts/shot.mjs "http://127.0.0.1:<起動ログのポート>/#/frontend_web" out.png 8000 "aidiyAIDE.flyHome()"
 // JS は Runtime.evaluate で評価し、戻り値（Promise なら解決値）を標準出力へ JSON で出す。
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { finishBrowserCheck } from '../../scripts/browser-check-cleanup.mjs';
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -63,7 +64,5 @@ try {
   console.log(`保存しました: ${out}`);
   ws.close();
 } finally {
-  chrome.kill();
-  await sleep(300);
-  try { rmSync(profile, { recursive: true, force: true }); } catch { /* Chrome が掴んでいれば残す */ }
+  await finishBrowserCheck(chrome, [profile]);
 }

@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Codex App directives embedded in assistant markdown.
 //!
 //! Preserve whitespace on unchanged lines: Markdown hard breaks and code can depend on it.
@@ -279,7 +280,9 @@ mod tests {
             Path::new("/repo"),
         );
 
-        insta::assert_snapshot!("code_comment_directive_fallback", parsed.visible_markdown);
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!("code_comment_directive_fallback", parsed.visible_markdown)
+        });
         assert_eq!(
             parsed.git_actions,
             vec![GitActionDirective::Stage {

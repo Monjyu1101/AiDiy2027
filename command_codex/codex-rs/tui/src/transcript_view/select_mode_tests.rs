@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 use super::*;
 use crate::clipboard_copy::CopyStatus;
 use crate::history_cell::AgentMarkdownCell;
@@ -325,14 +326,7 @@ fn configured_pager_page_motion_moves_the_select_cursor() {
         /*x*/ 0, /*y*/ 1, /*width*/ 32, /*height*/ 3,
     );
     let mut parked = Buffer::empty(parked_area);
-    view.render_parked(
-        parked_area,
-        &mut parked,
-        &cells,
-        /*active*/ None,
-        /*auxiliary*/ &[],
-        /*collapse_turn_details*/ false,
-    );
+    view.render_passive(parked_area, &mut parked, &cells);
     assert_eq!(view.position, saved_position);
     assert!(super::super::tests::text(&parked).contains("line 6"));
     let mut active = Buffer::empty(parked_area);
@@ -717,7 +711,7 @@ fn beginning_motion_finishes_at_the_first_grapheme_after_paging() {
     cells.insert(/*index*/ 0, cell(&["older"]));
     view.history_loaded(&cells, 0..1);
     view.history = TranscriptHistoryState::Complete;
-    view.complete_select_beginning(&cells);
+    view.finish_jump_to_beginning(&cells);
     press(&mut view, &cells, KeyCode::Char('v'));
     assert_eq!(view.selected_text(&cells).as_deref(), Some("o"));
 }
@@ -883,15 +877,17 @@ fn select_mode_renders_cursor_and_scannable_footer_hints() {
     press(&mut view, &cells, KeyCode::Right);
     let find_marked_buffer = render(&mut view, &cells);
 
-    insta::assert_snapshot!(format!(
-        "{buffer:?}\nunmarked wide: {}\nunmarked:\n{footer_buffer:?}\nunmarked narrow: {}\nmarked:\n{marked_buffer:?}\nmarked wide: {}\nmarked: {}\nfind:\n{find_buffer:?}\nfind footer: {}\nfind cursor: {:?}\nfind marked:\n{find_marked_buffer:?}",
-        unmarked_wide.text,
-        unmarked_narrow.text,
-        marked_wide.text,
-        marked.text,
-        find_footer_text,
-        find_footer.cursor_column,
-    ));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(format!(
+            "{buffer:?}\nunmarked wide: {}\nunmarked:\n{footer_buffer:?}\nunmarked narrow: {}\nmarked:\n{marked_buffer:?}\nmarked wide: {}\nmarked: {}\nfind:\n{find_buffer:?}\nfind footer: {}\nfind cursor: {:?}\nfind marked:\n{find_marked_buffer:?}",
+            unmarked_wide.text,
+            unmarked_narrow.text,
+            marked_wide.text,
+            marked.text,
+            find_footer_text,
+            find_footer.cursor_column,
+        ))
+    });
 }
 
 fn select_at_match(cells: &[Arc<dyn HistoryCell>], width: u16, query: &str) -> TranscriptView {
@@ -956,7 +952,9 @@ fn keyboard_table_mark_selects_cells_and_swaps_rectangle_corners() {
         })
         .collect::<Vec<_>>()
         .join("\n");
-    insta::assert_snapshot!(format!("{before}\n{highlight}\n{}", footer(&view)));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(format!("{before}\n{highlight}\n{}", footer(&view)))
+    });
 
     press(&mut view, &cells, KeyCode::Char('/'));
     press(&mut view, &cells, KeyCode::Esc);
@@ -1250,7 +1248,9 @@ fn markdown_mark_copies_wrapped_siblings_from_the_displayed_revision() {
         })
         .collect::<Vec<_>>()
         .join("\n");
-    insta::assert_snapshot!(format!("{}\n{}", selected.trim_end(), hints.join("\n")));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(format!("{}\n{}", selected.trim_end(), hints.join("\n")))
+    });
     let Some(ViewAction::Copy(text)) = view.handle_key(KeyCode::Char('y').into(), &updated) else {
         panic!("expected copy")
     };
@@ -1394,7 +1394,9 @@ fn markdown_mark_expands_nested_items_and_recovers_original_sibling_range() {
             })
             .collect::<String>()
     });
-    insta::assert_snapshot!("markdown_list_footer", hints.join("\n"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("markdown_list_footer", hints.join("\n"))
+    });
     press(&mut view, &cells, KeyCode::Tab);
     assert_eq!(
         view.selected_text(&cells).as_deref(),

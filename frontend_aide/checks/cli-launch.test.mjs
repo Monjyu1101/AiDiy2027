@@ -45,6 +45,7 @@ test('Term は Diag のない配置でも Grok と Muse を列挙し、それぞ
   };
   const source = await copy('frontend_aide/aidiy_term/cli-launch.mjs');
   await copy('scripts/opencode-npm.mjs');
+  await copy('scripts/aidiy-cli-environment.mjs');
   const {CLI_LAUNCHERS, resolveCliLaunch} = await import(pathToFileURL(source).href);
   assert.ok(CLI_LAUNCHERS.some(item => item.id === 'muse'));
   const windows = process.platform === 'win32', env = {PATH:directory};
@@ -87,12 +88,12 @@ test('CLI許可リスト: 各 CLI の固定argv、モデル指定なし、通常
     assert.ok(!automatic.args.some(value => /model|provider|prompt/.test(value)));
     assert.equal(normal.mode, '通常承認'); assert.equal(automatic.mode, item.mode);
   }
-  // aidiy_codex は PATH 上の同名を使わず、ホームの ~/.aidiy/bin/aidiy_codex だけを起動する。
+  // aidiy_codex は PATH 上の同名を使わず、ホームの ~/.aidiy/bin/codex/aidiy_codex だけを起動する。
   const codex = CLI_LAUNCHERS.find(item => item.id === 'aidiy_codex');
   assert.ok(Object.isFrozen(codex) && Object.isFrozen(codex.args)); assert.deepEqual(codex.args, ['--dangerously-bypass-approvals-and-sandbox']);
   const exe = process.platform === 'win32' ? '.exe' : '';
   await executable(path.join(directory, 'aidiy_codex' + exe));
-  const home = path.join(directory, 'home'), installed = path.join(home, '.aidiy', 'bin', 'aidiy_codex' + exe);
+  const home = path.join(directory, 'home'), installed = path.join(home, '.aidiy', 'bin', 'codex', 'aidiy_codex' + exe);
   const homeEnv = { PATH: directory, [process.platform === 'win32' ? 'USERPROFILE' : 'HOME']: home };
   await assert.rejects(resolveCliLaunch('aidiy_codex', { env: homeEnv, platform: process.platform }), /aidiy_codex|コンパイル/);
   await mkdir(path.dirname(installed), { recursive: true }); await executable(installed);

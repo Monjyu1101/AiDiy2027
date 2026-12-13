@@ -2949,6 +2949,9 @@ def create_openai_client(agent, client_kwargs: dict, *, reason: str, shared: boo
     )
     # Uses the module-level `OpenAI` name, resolved lazily on first
     # access via __getattr__ below. Tests patch via `run_agent.OpenAI`.
+    # AiDiy: never let the SDK adopt an ambient API key.
+    from hermes_cli.aidiy_credentials import wire_api_key
+    client_kwargs["api_key"] = wire_api_key(client_kwargs.get("base_url"), client_kwargs.get("api_key"))
     client = _ra().OpenAI(**client_kwargs)
     _ra().logger.info(
         "OpenAI client created (%s, shared=%s) %s",

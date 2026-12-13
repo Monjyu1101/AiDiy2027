@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Low-level markdown event renderer for the TUI transcript.
 //!
 //! This module consumes `pulldown-cmark` events and emits styled `ratatui`
@@ -3176,7 +3177,9 @@ mod tests {
             Style::default(),
         );
         let rendered: Vec<_> = lines.iter().map(|line| line.line.to_string()).collect();
-        insta::assert_debug_snapshot!(rendered);
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_debug_snapshot!(rendered)
+        });
     }
 
     // ---------------------------------------------------------------

@@ -31,7 +31,7 @@ test('AiDiy CLI: static OAuth choices have a high suffix, same routes do not', (
 });
 
 test('AiDiy Codex, Hermes and Pi use the same seven models and keep Enter on option 2 (Sol high)', () => {
-  const models = ['openai_oauth/gpt-6.2-astra', 'openai_oauth/gpt-6.2-sol',
+  const models = ['openai_oauth/gpt-6.3-astra', 'openai_oauth/gpt-6.2-sol',
     'openai_oauth/gpt-6.1-terra', 'openai_oauth/gpt-6-luna', 'codex_cli/same', 'copilot_cli/same'];
   for (const [file, previous] of [['_aidiy_codex_cli', 'same'], ['_hermes_cli', 'same/same'], ['_pi_cli', 'same']]) {
     const script = batch(file);

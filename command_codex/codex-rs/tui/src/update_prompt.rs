@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Shared picker presentation for the installed CLI's update choices.
 //! Update discovery and execution remain disabled in debug builds.
 
@@ -75,7 +76,9 @@ pub(crate) async fn run_update_prompt_if_needed(
         if let Some(event) = events.next().await {
             tui.screen_size_for_event(&event)?;
             match event {
-                TuiEvent::Key(key_event) => screen.handle_key(key_event),
+                TuiEvent::Key(key_event) => screen.handle_key(
+                    crate::key_hint::base_layout_shortcut(key_event).unwrap_or(key_event),
+                ),
                 TuiEvent::Paste(_) | TuiEvent::FocusLost | TuiEvent::Mouse(_) => {}
                 TuiEvent::Draw | TuiEvent::Resume | TuiEvent::Resize(_) | TuiEvent::FocusGained => {
                     tui.draw(u16::MAX, |frame| {
@@ -301,7 +304,9 @@ mod tests {
         terminal
             .draw(|frame| frame.render_widget_ref(&screen, frame.area()))
             .expect("render update prompt");
-        insta::assert_snapshot!("update_prompt_modal", terminal.backend());
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!("update_prompt_modal", terminal.backend())
+        });
     }
 
     #[test]
@@ -363,7 +368,9 @@ mod tests {
         let words = rendered.split_whitespace().collect::<Vec<_>>().join(" ");
         assert!(words.contains("enter continue · esc skip"));
         assert_eq!(screen.selection(), None);
-        insta::assert_snapshot!(format!("update_picker_selected_{width}x{height}"), rendered);
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(format!("update_picker_selected_{width}x{height}"), rendered)
+        });
         screen.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
         assert_eq!(screen.selection(), Some(UpdateSelection::NotNow));
     }

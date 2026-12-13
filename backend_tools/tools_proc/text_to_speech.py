@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from log_config import get_logger
+from tools_proc.ffmpeg_paths import resolve_ffmpeg
 
 logger = get_logger(__name__)
 
@@ -49,9 +50,9 @@ class TextToSpeech:
     provider:
         "auto"   — 設定の auto_provider を使う（初期値: edge）
         "edge"   — Microsoft Edge ニューラル TTS
-        "google" — Google Gemini TTS（GEMINI_API_KEY が必要）
-        "freeai" — FreeAI TTS（FREEAI_API_KEY が必要、実体は Gemini）
-        "openai" — OpenAI TTS（OPENAI_API_KEY が必要）
+        "google" — Google Gemini TTS（AiDiy_key.json の google_key_id が必要）
+        "freeai" — FreeAI TTS（AiDiy_key.json の freeai_key_id が必要、実体は Gemini）
+        "openai" — OpenAI TTS（AiDiy_key.json の openai_key_id が必要）
 
     選択したプロバイダだけで合成する。キー未設定や合成失敗を
     別プロバイダで補わず、エラーとして返す。
@@ -177,9 +178,9 @@ class TextToSpeech:
     def _probe_ffmpeg() -> dict[str, Any]:
         """ffmpeg -version を起動時に確認する（ffmpeg_control._probe_versions と同手順）"""
         exe = "ffmpeg"
-        resolved = shutil.which(exe)
+        resolved = resolve_ffmpeg(exe)
         if not resolved:
-            logger.warning(f"{exe} を解決できません: PATH 上に見つかりません。mp3↔wav 変換は無効化されます")
+            logger.warning(f"{exe} を解決できません: 専用配置または PATH 上に見つかりません。mp3↔wav 変換は無効化されます")
             return {"ok": False, "configured": exe, "error": "not found in PATH"}
         try:
             proc = subprocess.run(

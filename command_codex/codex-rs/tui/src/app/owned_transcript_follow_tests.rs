@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! The return control preserves composer geometry and draft across mouse navigation and resize.
 
 use super::*;
@@ -29,6 +30,7 @@ async fn follow_control_click_preserves_draft_caret_and_composer_geometry() -> R
                         thread_id: ThreadId::new().to_string(),
                         turn: codex_app_server_protocol::Turn {
                             id: "turn".into(),
+                            client_turn_id: None,
                             root_turn_id: None,
                             items_view: codex_app_server_protocol::TurnItemsView::Full,
                             items: Vec::new(),
@@ -50,15 +52,16 @@ async fn follow_control_click_preserves_draft_caret_and_composer_geometry() -> R
         let cursor = tui.terminal.last_known_cursor_pos;
         if running {
             let buffer = crate::custom_terminal::test_support::last_rendered_buffer(&tui.terminal);
-            insta::assert_snapshot!(
-                "running_without_composer_hint",
-                crate::chatwidget::tests::helpers::normalize_snapshot_paths(
-                    super::tests::buffer_text(buffer)
-                ),
-            );
+            insta::with_settings!({prepend_module_to_snapshot => false}, {
+                insta::assert_snapshot!(
+                    "running_without_composer_hint",
+                    crate::chatwidget::tests::helpers::normalize_snapshot_paths(
+                        super::tests::buffer_text(buffer)
+                    ),
+                )
+            });
         }
-        app.transcript_view
-            .scroll(&app.transcript_cells, /*rows*/ -10);
+        app.scroll_transcript(/*rows*/ -10);
         tui.screen_size_for_event(&TuiEvent::Resize(size))?;
         app.render_owned_transcript(&mut tui, size)?;
         let scrolled_cursor = tui.terminal.last_known_cursor_pos;
@@ -114,22 +117,26 @@ async fn follow_control_click_preserves_draft_caret_and_composer_geometry() -> R
             if running && height == 9 {
                 let buffer =
                     crate::custom_terminal::test_support::last_rendered_buffer(&tui.terminal);
-                insta::assert_snapshot!(
-                    "running_follow_control_short_terminal",
-                    crate::chatwidget::tests::helpers::normalize_snapshot_paths(
-                        super::tests::buffer_text(buffer)
-                    ),
-                );
+                insta::with_settings!({prepend_module_to_snapshot => false}, {
+                    insta::assert_snapshot!(
+                        "running_follow_control_short_terminal",
+                        crate::chatwidget::tests::helpers::normalize_snapshot_paths(
+                            super::tests::buffer_text(buffer)
+                        ),
+                    )
+                });
             }
         }
         let buffer = crate::custom_terminal::test_support::last_rendered_buffer(&tui.terminal);
         if running {
-            insta::assert_snapshot!(
-                "running_follow_control",
-                crate::chatwidget::tests::helpers::normalize_snapshot_paths(
-                    super::tests::buffer_text(buffer)
-                ),
-            );
+            insta::with_settings!({prepend_module_to_snapshot => false}, {
+                insta::assert_snapshot!(
+                    "running_follow_control",
+                    crate::chatwidget::tests::helpers::normalize_snapshot_paths(
+                        super::tests::buffer_text(buffer)
+                    ),
+                )
+            });
         }
         let (column, row) = buffer
             .content()
@@ -202,15 +209,18 @@ async fn follow_control_click_preserves_draft_caret_and_composer_geometry() -> R
             tui.screen_size_for_event(&TuiEvent::Resize(size))?;
             app.render_owned_transcript(&mut tui, size)?;
             for key in [KeyCode::F(4), KeyCode::Enter] {
-                app.transcript_view
-                    .handle_key(key.into(), &app.transcript_cells);
+                let thread_view = app.thread_views.current_mut();
+                thread_view
+                    .transcript_view
+                    .handle_key(key.into(), &thread_view.transcript_cells);
             }
             app.render_owned_transcript(&mut tui, size)?;
-            app.transcript_view
-                .scroll(&app.transcript_cells, /*rows*/ 2);
+            app.scroll_transcript(/*rows*/ 2);
             app.render_owned_transcript(&mut tui, size)?;
-            app.transcript_view
-                .handle_key(KeyCode::Enter.into(), &app.transcript_cells);
+            let thread_view = app.thread_views.current_mut();
+            thread_view
+                .transcript_view
+                .handle_key(KeyCode::Enter.into(), &thread_view.transcript_cells);
             app.transcript_view.show_copy_feedback(
                 &Ok(crate::clipboard_copy::CopyStatus::Confirmed),
                 /*characters*/ 24,
@@ -224,12 +234,14 @@ async fn follow_control_click_preserves_draft_caret_and_composer_geometry() -> R
                 "Collapsed tool group with copy feedback\n{collapsed}"
             ));
 
-            insta::assert_snapshot!(
+            insta::with_settings!({prepend_module_to_snapshot => false}, {
+                insta::assert_snapshot!(
                 "running_copy_feedback_spacing",
                 crate::chatwidget::tests::helpers::normalize_working_snapshot(
                     snapshots.join("\n\n")
                 ),
-            );
+            )
+            });
         }
     }
     tui.set_owned_screen(/*owned*/ false)?;

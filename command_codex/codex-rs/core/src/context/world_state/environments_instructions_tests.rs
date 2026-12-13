@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 use super::*;
 use crate::context::ContextualUserFragment;
 use crate::context::world_state::test_support::render_section_cases;
@@ -13,16 +14,18 @@ fn snapshots() {
     let disabled = EnvironmentsInstructionsState::new(/*enabled*/ false);
     let enabled = EnvironmentsInstructionsState::new(/*enabled*/ true);
 
-    insta::assert_snapshot!(render_section_cases(&[
-        (Absent, Absent),
-        (Absent, Known(&disabled)),
-        (Absent, Known(&enabled)),
-        (Known(&disabled), Known(&enabled)),
-        (Known(&enabled), Known(&enabled)),
-        (Known(&enabled), Known(&disabled)),
-        (Unknown, Known(&disabled)),
-        (Unknown, Known(&enabled)),
-    ]));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("environments_instructions_snapshots", render_section_cases(&[
+            (Absent, Absent),
+            (Absent, Known(&disabled)),
+            (Absent, Known(&enabled)),
+            (Known(&disabled), Known(&enabled)),
+            (Known(&enabled), Known(&enabled)),
+            (Known(&enabled), Known(&disabled)),
+            (Unknown, Known(&disabled)),
+            (Unknown, Known(&enabled)),
+        ]))
+    });
 }
 
 #[test]

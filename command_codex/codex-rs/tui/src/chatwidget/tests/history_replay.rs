@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 use super::helpers::drain_insert_history_transcript;
 use super::*;
 use crate::app_event::HistoryLookupResponse;
@@ -23,7 +24,7 @@ async fn resumed_initial_messages_render_history() {
         read_only_history: false,
         thread_settings_confirmed: true,
         confirmed_permissions: None,
-        primary_environment_cwd: None,
+        default_environment_cwd: None,
         daybreak_enabled: true,
         windows_sandbox_host: crate::app::WindowsSandboxHost::Local,
         thread_id,
@@ -126,7 +127,9 @@ async fn resumed_initial_messages_render_history() {
             &test_path_display("/home/user/project"),
             "/home/user/project",
         );
-    insta::assert_snapshot!("resumed_daybreak_banner", history);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("resumed_daybreak_banner", history)
+    });
 }
 
 #[tokio::test]
@@ -174,10 +177,12 @@ async fn replayed_failed_turns_preserve_overload_warnings_between_retries() {
 
     assert_eq!(rendered.matches(prompt).count(), 2);
     assert_eq!(rendered.matches(error_message).count(), 2);
-    insta::assert_snapshot!(
-        "replayed_failed_turns_preserve_overload_warnings_between_retries",
-        rendered
-    );
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
+            "replayed_failed_turns_preserve_overload_warnings_between_retries",
+            rendered
+        )
+    });
 }
 
 #[tokio::test]
@@ -190,7 +195,7 @@ async fn restored_conversation_ultra_remains_selected_after_switching_to_plan() 
         read_only_history: false,
         thread_settings_confirmed: true,
         confirmed_permissions: None,
-        primary_environment_cwd: None,
+        default_environment_cwd: None,
         daybreak_enabled: false,
         windows_sandbox_host: crate::app::WindowsSandboxHost::Local,
         thread_id: ThreadId::new(),
@@ -493,7 +498,9 @@ async fn replayed_nested_review_prompts_do_not_render_or_seed_composer_history()
         .collect::<String>();
     assert!(!rendered.contains(review_prompt));
     assert_eq!(rendered.matches(review_hint).count(), 4);
-    insta::assert_snapshot!("replayed_nested_review_prompts", rendered);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("replayed_nested_review_prompts", rendered)
+    });
 
     chat.handle_key_event(KeyEvent::new(KeyCode::Up, KeyModifiers::NONE));
     assert_eq!(chat.bottom_pane.composer_text(), review_hint);
@@ -517,7 +524,7 @@ async fn replayed_user_message_preserves_text_elements_and_local_images() {
         read_only_history: false,
         thread_settings_confirmed: true,
         confirmed_permissions: None,
-        primary_environment_cwd: None,
+        default_environment_cwd: None,
         daybreak_enabled: false,
         windows_sandbox_host: crate::app::WindowsSandboxHost::Local,
         thread_id,
@@ -594,7 +601,7 @@ async fn replayed_user_message_preserves_remote_image_urls() {
         read_only_history: false,
         thread_settings_confirmed: true,
         confirmed_permissions: None,
-        primary_environment_cwd: None,
+        default_environment_cwd: None,
         daybreak_enabled: false,
         windows_sandbox_host: crate::app::WindowsSandboxHost::Local,
         thread_id,
@@ -701,7 +708,7 @@ async fn session_configured_syncs_widget_config_permissions_and_cwd() {
         read_only_history: false,
         thread_settings_confirmed: true,
         confirmed_permissions: None,
-        primary_environment_cwd: None,
+        default_environment_cwd: None,
         daybreak_enabled: false,
         windows_sandbox_host: crate::app::WindowsSandboxHost::Local,
         thread_id: ThreadId::new(),
@@ -784,7 +791,7 @@ async fn session_configured_preserves_profile_workspace_roots() {
         read_only_history: false,
         thread_settings_confirmed: true,
         confirmed_permissions: None,
-        primary_environment_cwd: None,
+        default_environment_cwd: None,
         daybreak_enabled: false,
         windows_sandbox_host: crate::app::WindowsSandboxHost::Local,
         thread_id: ThreadId::new(),
@@ -836,7 +843,7 @@ async fn session_configured_external_sandbox_keeps_external_runtime_policy() {
         read_only_history: false,
         thread_settings_confirmed: true,
         confirmed_permissions: None,
-        primary_environment_cwd: None,
+        default_environment_cwd: None,
         daybreak_enabled: false,
         windows_sandbox_host: crate::app::WindowsSandboxHost::Local,
         thread_id: ThreadId::new(),
@@ -880,7 +887,7 @@ async fn replayed_user_message_with_only_remote_images_renders_history_cell() {
         read_only_history: false,
         thread_settings_confirmed: true,
         confirmed_permissions: None,
-        primary_environment_cwd: None,
+        default_environment_cwd: None,
         daybreak_enabled: false,
         windows_sandbox_host: crate::app::WindowsSandboxHost::Local,
         thread_id,
@@ -945,7 +952,7 @@ async fn replayed_user_message_with_only_local_images_renders_history_cell() {
         read_only_history: false,
         thread_settings_confirmed: true,
         confirmed_permissions: None,
-        primary_environment_cwd: None,
+        default_environment_cwd: None,
         daybreak_enabled: false,
         windows_sandbox_host: crate::app::WindowsSandboxHost::Local,
         thread_id,
@@ -1246,6 +1253,7 @@ async fn replayed_retryable_app_server_error_keeps_turn_running() {
             thread_id: "thread-1".to_string(),
             turn: AppServerTurn {
                 id: "turn-1".to_string(),
+                client_turn_id: None,
                 root_turn_id: None,
                 items_view: codex_app_server_protocol::TurnItemsView::Full,
                 items: Vec::new(),
@@ -1307,7 +1315,7 @@ async fn replayed_reasoning_item_preserves_summary_parts_and_hides_raw_reasoning
         read_only_history: false,
         thread_settings_confirmed: true,
         confirmed_permissions: None,
-        primary_environment_cwd: None,
+        default_environment_cwd: None,
         daybreak_enabled: false,
         windows_sandbox_host: crate::app::WindowsSandboxHost::Local,
         thread_id: ThreadId::new(),
@@ -1363,7 +1371,7 @@ async fn replayed_reasoning_item_shows_raw_reasoning_when_enabled() {
         read_only_history: false,
         thread_settings_confirmed: true,
         confirmed_permissions: None,
-        primary_environment_cwd: None,
+        default_environment_cwd: None,
         daybreak_enabled: false,
         windows_sandbox_host: crate::app::WindowsSandboxHost::Local,
         thread_id: ThreadId::new(),
@@ -1491,7 +1499,9 @@ async fn failed_repl_mcp_tool_call_preserves_status_and_result() {
             panic!("expected one completed MCP tool call for {server}");
         };
         if server == "cua_repl" {
-            insta::assert_snapshot!("failed_computer_activity", lines_to_single_string(lines));
+            insta::with_settings!({prepend_module_to_snapshot => false}, {
+                insta::assert_snapshot!("failed_computer_activity", lines_to_single_string(lines))
+            });
             continue;
         }
         insta::allow_duplicates! {
@@ -1589,6 +1599,7 @@ async fn live_reasoning_summary_is_not_rendered_twice_when_item_completes() {
             thread_id: "thread-1".to_string(),
             turn: AppServerTurn {
                 id: "turn-1".to_string(),
+                client_turn_id: None,
                 root_turn_id: None,
                 items_view: codex_app_server_protocol::TurnItemsView::Full,
                 items: Vec::new(),
@@ -1650,6 +1661,7 @@ async fn live_reasoning_summary_drops_empty_parts_without_losing_content() {
             thread_id: "thread-1".to_string(),
             turn: AppServerTurn {
                 id: "turn-1".to_string(),
+                client_turn_id: None,
                 root_turn_id: None,
                 items_view: codex_app_server_protocol::TurnItemsView::Full,
                 items: Vec::new(),

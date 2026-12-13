@@ -136,6 +136,7 @@ class NodeRefreshTests(unittest.TestCase):
             "frontend_aide/host": SimpleNamespace(setup_assets=Mock(return_value=True), install_standalone_launcher=Mock(return_value=True)),
             "frontend_aide/viewer": SimpleNamespace(install_launcher=Mock(return_value=None)),
             "frontend_aide/aidiy_navi": SimpleNamespace(setup=Mock(return_value=True)),
+            "frontend_aide/aidiy_hub": SimpleNamespace(setup=Mock(return_value=True)),
             "frontend_aide/aidiy_term": SimpleNamespace(setup=Mock(return_value=True)),
             "frontend_aide/aidiy_task": SimpleNamespace(setup=Mock(return_value=True)),
             "frontend_aide/aidiy_team": SimpleNamespace(setup=Mock(return_value=True)),
@@ -190,10 +191,10 @@ class NodeRefreshTests(unittest.TestCase):
         host.setup_assets.side_effect = lambda *args, **kwargs: events.append('assets') or True
         host.install_standalone_launcher.side_effect = lambda: events.extend(['code', 'live']) or True
         modules['frontend_aide/viewer'].install_launcher.side_effect = lambda *args: events.append('aide') or True
-        for kind in ('term', 'browser', 'navi', 'task', 'team', 'git', 'cpu'):
+        for kind in ('term', 'browser', 'navi', 'hub', 'task', 'team', 'git', 'cpu'):
             modules['frontend_aide/aidiy_' + kind].setup.side_effect = lambda kind=kind: events.append(kind) or True
         self.assertEqual(setup.setup_node_refresh(), [])
-        self.assertEqual(events, ['assets', 'aide', 'term', 'browser', 'navi', 'code', 'live', 'task', 'team', 'git', 'cpu'])
+        self.assertEqual(events, ['assets', 'aide', 'term', 'browser', 'navi', 'code', 'live', 'hub', 'task', 'team', 'git', 'cpu'])
 
     def test_browser_environment_skips_electron_binary_but_builds(self):
         run, prepare, _ = self.fixture(desktop=False)

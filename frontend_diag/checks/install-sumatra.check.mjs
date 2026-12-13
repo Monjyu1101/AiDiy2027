@@ -34,7 +34,7 @@ test('Diag runs only the three fixed commands, rechecks, and keeps an external c
     entries:[entry], platform:'win32', env:{PROCESSOR_ARCHITECTURE:'AMD64',GITHUB_TOKEN:'secret'},
     inspectSumatraFn:(entry,opts)=>inspectSumatra(entry,{...opts,resolve:options.resolve}),
     acquireLock:async(prefix,{scope})=>{
-      assert.equal(path.basename(prefix),'bin'); assert.equal(scope,SUMATRA_ID);
+      assert.equal(path.basename(prefix),'sumatrapdf'); assert.equal(path.basename(path.dirname(prefix)),'bin'); assert.equal(scope,SUMATRA_ID);
       locks++; return async()=>{};
     },
     run:async command=>{

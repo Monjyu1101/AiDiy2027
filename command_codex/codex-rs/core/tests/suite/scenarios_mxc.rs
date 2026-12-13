@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Exercises resolved local MXC selection in a real thread and snapshots its permission context.
 
 use anyhow::Result;
@@ -54,14 +55,16 @@ async fn preferred_mxc_reaches_local_thread_and_permission_context(prefer_mxc: b
         )]
     );
     if prefer_mxc {
-        insta::assert_snapshot!(
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(
             "preferred_mxc_permissions",
             context_snapshot::format_request_history_snapshot(
                 "Resolved local MXC selection preserves workspace-write permissions in a real agent turn.",
                 &mock.requests(),
                 &ContextSnapshotOptions::default(),
             )
-        );
+        )
+        });
     }
     Ok(())
 }

@@ -74,5 +74,5 @@ onBeforeUnmount(()=>cleanup());
 <style scoped>
 .万華鏡案内{position:absolute;left:0;right:0;bottom:0;padding:28px 12px 10px;pointer-events:none;text-align:center;background:linear-gradient(transparent,#010208bc);text-shadow:0 1px 5px #000}
 .万華鏡案内 span{display:block;color:#e6e5f2b8;font-size:11px;letter-spacing:.22em;margin-bottom:5px}
-.万華鏡案内 small{position:static;display:block;color:#bdd5df9c;font-size:10px}
+.万華鏡案内 small{position:static;display:block;color:#dae6ef;font-size:11px;text-shadow:0 1px 3px #000,0 0 6px #000}
 </style>

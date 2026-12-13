@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 use super::*;
 use pretty_assertions::assert_eq;
 
@@ -55,7 +56,9 @@ fn rtl_headers_remain_stable_during_the_sweep() {
                 );
                 headers.push(initial);
             }
-            insta::assert_debug_snapshot!(headers);
+            insta::with_settings!({prepend_module_to_snapshot => false}, {
+                insta::assert_debug_snapshot!(headers)
+            });
         },
     );
 }
@@ -109,7 +112,9 @@ fn short_and_long_labels_sweep_smoothly_in_both_themes() {
             }
         });
     }
-    insta::assert_snapshot!(frames.join("\n"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(frames.join("\n"))
+    });
 }
 
 #[test]

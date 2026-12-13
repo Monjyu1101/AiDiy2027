@@ -12,7 +12,8 @@
 // ルートから node frontend_aide/scripts/check-orbit.mjs。オフラインだけを使いAI接続はしない。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { finishBrowserCheck } from './browser-check-cleanup.mjs';
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { startDevelopment } from '../server.mjs';
@@ -156,9 +157,5 @@ try {
   console.log('ORBIT PASS: 楕円自動探索・手動操作後60秒停止・トグル初期ON/停止/再開・選択解除/Spaceキー連動');
   ws.close();
 } finally {
-  chrome.kill();
-  await app.close();
-  await sleep(300);
-  if (!resolve(profile).startsWith(resolve(tmpdir()) + (process.platform === 'win32' ? '\\' : '/'))) throw new Error('一時パスが不正です');
-  try { rmSync(profile, { recursive: true, force: true }); } catch { /* Chrome が掴んでいれば残す */ }
+  await finishBrowserCheck(chrome, [profile], () => app.close());
 }

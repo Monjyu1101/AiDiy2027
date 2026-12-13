@@ -66,6 +66,7 @@ import {
   recordExitFail,
   ShellExecutionService,
   saveApiKey,
+  aidiyGeminiRoot,
   debugLogger,
   isValidEditorType,
   coreEvents,
@@ -1095,6 +1096,10 @@ Logging in with Google... Restarting Gemini CLI to continue.
           return;
         }
 
+        if (aidiyGeminiRoot()) {
+          onAuthError('API キーは _config/AiDiy_key.json に設定してください。');
+          return;
+        }
         await saveApiKey(apiKey);
         await reloadApiKey();
         await config.refreshAuth(AuthType.USE_GEMINI);

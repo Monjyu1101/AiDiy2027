@@ -10,7 +10,7 @@ import {
   AuthType,
   type Config,
   loadApiKey,
-  activeAiDiyGoogleProvider,
+  aidiyGeminiRoot,
   debugLogger,
   isAccountSuspendedError,
   ProjectIdRequiredError,
@@ -33,7 +33,7 @@ export async function validateAuthMethodWithSettings(
     return null;
   }
   // The upstream keychain prompt is not used by AiDiy’s explicit provider routes.
-  if (authType === AuthType.USE_GEMINI && !activeAiDiyGoogleProvider()) {
+  if (authType === AuthType.USE_GEMINI && !aidiyGeminiRoot()) {
     return null;
   }
   return validateAuthMethod(authType);
@@ -69,6 +69,7 @@ export const useAuthCommand = (
   );
 
   const reloadApiKey = useCallback(async () => {
+    if (aidiyGeminiRoot()) { setApiKeyDefaultValue(undefined); return ''; }
     const envKey = process.env['GEMINI_API_KEY'];
     if (envKey !== undefined) {
       setApiKeyDefaultValue(envKey);
@@ -96,7 +97,7 @@ export const useAuthCommand = (
 
       const authType = settings.merged.security.auth.selectedType;
       if (!authType) {
-        if (process.env['GEMINI_API_KEY']) {
+        if (!aidiyGeminiRoot() && process.env['GEMINI_API_KEY']) {
           onAuthError(
             'Existing API key detected (GEMINI_API_KEY). Select "Gemini API Key" option to use it.',
           );
@@ -106,7 +107,7 @@ export const useAuthCommand = (
         return;
       }
 
-      if (authType === AuthType.USE_GEMINI && !activeAiDiyGoogleProvider()) {
+      if (authType === AuthType.USE_GEMINI && !aidiyGeminiRoot()) {
         const key = await reloadApiKey(); // Use the unified function
         if (!key) {
           setAuthState(AuthState.AwaitingApiKeyInput);

@@ -1,8 +1,10 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 use codex_feedback::CODEX_APP_DIRECTORY_CACHE_ATTACHMENT_FILENAME;
 use codex_feedback::CODEX_APPS_TOOLS_CACHE_ATTACHMENT_FILENAME;
 use codex_feedback::DOCTOR_REPORT_ATTACHMENT_FILENAME;
 use codex_feedback::FEEDBACK_DIAGNOSTICS_ATTACHMENT_FILENAME;
 use codex_feedback::FeedbackDiagnostics;
+use codex_feedback::GUARDIAN_MESSAGE_BOARD_ATTACHMENT_FILENAME;
 use codex_feedback::WINDOWS_SANDBOX_LOG_ATTACHMENT_FILENAME;
 use ratatui::style::Stylize;
 use ratatui::text::Line;
@@ -263,6 +265,12 @@ pub(crate) fn feedback_consent_params(
             format!("{CODEX_APP_DIRECTORY_CACHE_ATTACHMENT_FILENAME} (if available)").into(),
         ])
         .into(),
+        Line::from(vec![
+            "  • ".into(),
+            format!("{GUARDIAN_MESSAGE_BOARD_ATTACHMENT_FILENAME} (agent tree, if available)")
+                .into(),
+        ])
+        .into(),
     ];
     if include_windows_sandbox_log {
         header_lines.push(
@@ -402,7 +410,9 @@ mod tests {
 
         let rendered = render_renderable(params.header.as_ref(), /*width*/ 60);
 
-        insta::assert_snapshot!("feedback_upload_consent_lists_doctor_report", rendered);
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!("feedback_upload_consent_lists_doctor_report", rendered)
+        });
     }
 
     #[test]
@@ -421,10 +431,12 @@ mod tests {
 
         let rendered = render_renderable(params.header.as_ref(), /*width*/ 60);
 
-        insta::assert_snapshot!(
-            "feedback_upload_consent_lists_windows_sandbox_log_when_included",
-            rendered
-        );
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(
+                "feedback_upload_consent_lists_windows_sandbox_log_when_included",
+                rendered
+            )
+        });
     }
 
     #[test]
@@ -525,7 +537,9 @@ mod tests {
             ),
             /*width*/ 120,
         );
-        insta::assert_snapshot!("feedback_success_employee", rendered);
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!("feedback_success_employee", rendered)
+        });
     }
 
     #[test]

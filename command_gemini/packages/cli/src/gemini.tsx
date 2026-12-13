@@ -93,7 +93,8 @@ import {
 } from './utils/sessionUtils.js';
 
 import {
-  AIDIY_GOOGLE_PROVIDERS,
+  AIDIY_MODEL_PROVIDERS,
+  aidiyBridgeProvider,
   aidiyGeminiRoot,
   aidiyGoogleModels,
   selectAiDiyGoogleModel,
@@ -591,7 +592,7 @@ export async function main() {
     return;
   }
   if (aidiyGeminiRoot() && argv.listModels) {
-    const models = AIDIY_GOOGLE_PROVIDERS.flatMap((provider) =>
+    const models = AIDIY_MODEL_PROVIDERS.flatMap((provider) =>
       aidiyGoogleModels(provider).map((model) => `${provider}/${model}`),
     );
     process.stdout.write(
@@ -610,7 +611,7 @@ export async function main() {
     const auth =
       route.provider === 'google_oauth'
         ? AuthType.LOGIN_WITH_GOOGLE
-        : AuthType.USE_GEMINI;
+        : aidiyBridgeProvider(route.provider) ? AuthType.GATEWAY : AuthType.USE_GEMINI;
     if (
       settings.merged.security.auth.enforcedType &&
       settings.merged.security.auth.enforcedType !== auth
@@ -766,7 +767,7 @@ export async function main() {
       const auth =
         process.env['AIDIY_GEMINI_PROVIDER'] === 'google_oauth'
           ? AuthType.LOGIN_WITH_GOOGLE
-          : AuthType.USE_GEMINI;
+          : aidiyBridgeProvider() ? AuthType.GATEWAY : AuthType.USE_GEMINI;
       if (
         settings.merged.security.auth.enforcedType &&
         settings.merged.security.auth.enforcedType !== auth

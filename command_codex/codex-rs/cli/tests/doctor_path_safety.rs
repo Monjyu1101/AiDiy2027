@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Black-box coverage for safe diagnostic execution and config error reporting.
 
 use std::ffi::OsString;
@@ -300,7 +301,9 @@ fn doctor_reports_failed_database_paths() -> Result<()> {
                     .replace('\\', "/")
                 );
             } else {
-                insta::assert_snapshot!(snapshot_name, state_row);
+                insta::with_settings!({prepend_module_to_snapshot => false}, {
+                    insta::assert_snapshot!(snapshot_name, state_row)
+                });
             }
         }
         for path in &failed_paths {
@@ -411,7 +414,12 @@ fn doctor_reports_only_safe_config_error_metadata() -> Result<()> {
             assert!(!stdout.contains("sk-proj-ABC123example"));
             // Keep snapshots stable across serde_json feature sets in Cargo and Bazel.
             check.sort_all_objects();
-            insta::assert_snapshot!(snapshot_name, serde_json::to_string_pretty(&check)?);
+            {
+                let aidiy_snapshot_value = serde_json::to_string_pretty(&check)?;
+                insta::with_settings!({prepend_module_to_snapshot => false}, {
+                    insta::assert_snapshot!(snapshot_name, aidiy_snapshot_value)
+                })
+            };
         }
         std::fs::remove_file(config_file)?;
     }
@@ -484,7 +492,12 @@ extends = ":read-only"
     } else {
         "doctor_configured_filesystem_paths"
     };
-    insta::assert_snapshot!(snapshot_name, serde_json::to_string_pretty(&details)?);
+    {
+        let aidiy_snapshot_value = serde_json::to_string_pretty(&details)?;
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(snapshot_name, aidiy_snapshot_value)
+        })
+    };
     Ok(())
 }
 

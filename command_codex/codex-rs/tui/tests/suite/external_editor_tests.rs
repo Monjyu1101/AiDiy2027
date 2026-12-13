@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Exercise editor handoff through a terminal, including editors that switch screens.
 
 use super::PtyCodex;
@@ -55,6 +56,7 @@ fn external_editors_keep_the_screen_and_return_the_draft() -> Result<()> {
             .or_else(|_| codex_utils_cargo_bin::cargo_bin("codex"))?;
         let mut terminal = PtyCodex::start_binary(&codex, &repo_root, home, &args, Some(&editor))?;
         terminal.wait_for_startup()?;
+        terminal.answer_handoff_queries = true;
         terminal.wait_for_screen("GPT-5.6-Terra")?;
         terminal.write_input(b"initial draft")?;
         terminal.wait_for_screen("initial draft")?;
@@ -112,7 +114,9 @@ fn external_editors_keep_the_screen_and_return_the_draft() -> Result<()> {
         terminal.write_input(b"!")?;
         terminal.wait_for_screen("edited draft!")?;
         if let Some(visible) = visible {
-            insta::assert_snapshot!("external_editor_visible_handoff", visible);
+            insta::with_settings!({prepend_module_to_snapshot => false}, {
+                insta::assert_snapshot!("external_editor_visible_handoff", visible)
+            });
         }
     }
     Ok(())

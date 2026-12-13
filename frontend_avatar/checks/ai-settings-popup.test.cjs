@@ -35,6 +35,21 @@ function fixture(project) {
     decision_models: Object.fromEntries(['openai_decisions', 'openai_oauth', 'google_agy', 'google_chat', 'freeai_chat'].map(id => [id, {'decision-one': 'One', 'decision-two': 'Two'}])),
   };
   const calls = [], emitted = [], module = {exports: {}}, props = { isOpen: false, sessionId: 'fixture' };
+  // 共通のモデル選択も実物をコンパイルし、子のchangeと親のv-modelを一緒に検証する。
+  const pickerFile = path.join(root, 'frontend_aide/src/components/共通表示/モデル選択.vue');
+  const picker = compileScript(parse(fs.readFileSync(pickerFile, 'utf8')).descriptor,
+    {id:'model-picker-test', inlineTemplate:true, genDefaultAs:'picker'});
+  const pickerJs = ts.transpileModule(picker.content + '\nmodule.exports=picker;', {
+    compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS},
+  }).outputText;
+  let slots;
+  const child = {exports:{}};
+  vm.runInNewContext(pickerJs, {module:child,exports:child.exports,require(id){
+    if (id === 'vue') return {...vue,useSlots:()=>slots,renderSlot:(s,name)=>s[name]()};
+    if (id.endsWith('.css')) return {};
+    if (id.endsWith('/scripts/aidiy-model-effort.mjs')) return require('../../scripts/aidiy-model-effort.mjs');
+    throw Error(`Unexpected picker dependency: ${id}`);
+  }});
   const { descriptor } = parse(fs.readFileSync(path.join(root, project, filename), 'utf8'));
   const script = compileScript(descriptor, {id: 'settings-popup-test', genDefaultAs: 'component'});
   const template = compileTemplate({source: descriptor.template.content, filename, id: 'settings-popup-test', compilerOptions: {bindingMetadata: script.bindings}});
@@ -49,7 +64,9 @@ function fixture(project) {
         return {data: {status: 'OK', data: {available_models, モデル設定: copy(settings)}}};
       }}};
       if (id.endsWith('/utils/qAlert')) return {qAlert: async () => {}, qMessage: async () => {}, qConfirm: async () => true};
+      if (id.endsWith('/モデル選択.vue')) return {default: child.exports};
       if (id.endsWith('.vue')) return {default: {render: () => null}};
+      if (id.endsWith('/scripts/aidiy-model-effort.mjs')) return require('../../scripts/aidiy-model-effort.mjs');
       throw Error(`Unexpected dependency: ${id}`);
     },
   });
@@ -61,7 +78,15 @@ function fixture(project) {
     for (const child of children) {const found = walk(child, predicate);if (found) return found;}
   };
   const render = () => component.render({}, [], {...props, isOpen: true}, vue.proxyRefs(data), {}, {});
-  const control = id => walk(render(), node => node?.type === 'select' && node.props?.id === id);
+  const control = id => {
+    const node = walk(render(), node => node?.props?.id === id && (node.type === 'select' || node.type === child.exports));
+    if (node?.type !== child.exports) return node;
+    slots = node.children;
+    const emit = (event,value) => node.props[event === 'change' ? 'onChange' : 'onUpdate:modelValue']?.(value);
+    const draw = scope.run(()=>child.exports.setup(node.props,{emit,expose(){}}));
+    const model = draw({$attrs:{id,disabled:node.props.disabled},$slots:slots},[]).children[0];
+    return {...model,children:slots.default(),picker:true};
+  };
   return { data, calls, emitted, render, control, settings, available_models,
     async load() {await data.loadConfig();await flush();assert.equal(data.errorMessage.value, '');},
     async choose(id, value) {
@@ -70,8 +95,11 @@ function fixture(project) {
       walk(node, child => {if (child?.type === 'option') options.push({_value: child.props.value, selected: false});return false;});
       Object.assign(el, {options, multiple: false});
       Object.defineProperty(el, 'selectedIndex', {get: () => options.findIndex(o => o.selected), set: index => options.forEach((o, i) => o.selected = i === index)});
-      vue.vModelSelect.created(el, {value: '', modifiers: {}}, node);
-      vue.vModelSelect.mounted(el, {value: '', modifiers: {}});
+      if (node.picker) Object.defineProperty(el,'value',{get:()=>options[el.selectedIndex]?._value});
+      else {
+        vue.vModelSelect.created(el, {value: '', modifiers: {}}, node);
+        vue.vModelSelect.mounted(el, {value: '', modifiers: {}});
+      }
       el.addEventListener('change', event => {for (const fn of [node.props.onChange].flat().filter(Boolean)) fn(event);});
       el.selectedIndex = options.findIndex(o => o._value === value);assert.notEqual(el.selectedIndex, -1, `${id}: ${value}`);
       el.dispatchEvent(new Event('change'));await flush();

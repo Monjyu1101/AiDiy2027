@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Restored dashboard, visible controls, and responsive report regression coverage.
 
 use super::*;
@@ -48,7 +49,9 @@ fn twelve_hour_metadata_keeps_utc_across_renderers() {
                 .filter(|line| line.contains("Updated") || line.contains("Report updated")),
         );
     }
-    insta::assert_snapshot!(output.join("\n"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(output.join("\n"))
+    });
 }
 
 #[test]
@@ -70,7 +73,9 @@ fn tall_reports_use_available_height_and_wide_reports_put_details_beside_plot() 
                     .lines()
                     .any(|line| line.contains("4.4M tokens") && line.contains('─'))
             );
-            insta::assert_snapshot!(output);
+            insta::with_settings!({prepend_module_to_snapshot => false}, {
+                insta::assert_snapshot!("report_height_and_side_details", output)
+            });
         }
     }
 }

@@ -155,7 +155,7 @@ Chat / Code は既存 MCP、Live / Prediction は非公開の固定 loopback ア
 - live 全体が空なら `AiDiy_key.json` の `LIVE_AI_NAME` と対応する `LIVE_*_MODEL` を「仮設定（未検証）」として補完します。設定未作成・空値・未対応プロバイダなら空のままです。既存候補が1件でもあれば補完しません。code 全体が空なら従来どおり `aidiy_hermes / auto` を補います。config 自体は変更しません。
 - `live_voices_info.json` は取得・認証状態にかかわらず `freeai_live`、`google_live`、`openai_live` の3区分を常に保存します。既存の音声定義と順序を使用し、FreeAI/Gemini は各30件、OpenAI は13件です。
 - 仮モデルや音声候補の表示は、認証成功・モデル取得成功・利用可否の保証ではありません。
-- OpenAI OAuth の一覧取得失敗・空一覧は、Copilot 既定の OpenAI 系4モデル（`gpt-6.2-astra`、`gpt-6.2-sol`、`gpt-6.1-terra`、`gpt-6-luna`）を未検証候補として補い、診断状態を PASS とします。Chat の `openai_oauth` と Hermes の `openai_oauth/` 経路に使用し、成功時は取得結果を優先します。未設定は未実施のままで4候補を補わず、明示的なログアウト後は保存済みOAuth候補を合成しません。通信失敗とHTTP認証失敗はモデル取得処理ではともに NG ですが、4候補の補完後は既存の PASS を使います。失敗理由・未検証の警告は保持し、認証確認や実モデル応答を成功にはしません。
+- OpenAI OAuth の一覧取得失敗・空一覧は、Copilot 既定の OpenAI 系4モデル（`gpt-6.3-astra`、`gpt-6.2-sol`、`gpt-6.1-terra`、`gpt-6-luna`）を未検証候補として補い、診断状態を PASS とします。Chat の `openai_oauth` と Hermes の `openai_oauth/` 経路に使用し、成功時は取得結果を優先します。未設定は未実施のままで4候補を補わず、明示的なログアウト後は保存済みOAuth候補を合成しません。通信失敗とHTTP認証失敗はモデル取得処理ではともに NG ですが、4候補の補完後は既存の PASS を使います。失敗理由・未検証の警告は保持し、認証確認や実モデル応答を成功にはしません。
 - 回帰確認は `node --test frontend_diag/checks/*.check.mjs frontend_diag/checks/*.check.cjs`。実キーを使わず、未設定・無効・有効キー、旧保存結果、全区分の空プロバイダ除外、固定仮補完を合成データと設定ファイル未作成の実 headless 起動で検証します。runtime 変更後は README の配布物再生成と一致確認も行います。
 
 ## 判断用モデル一覧
@@ -265,7 +265,7 @@ AIチャット・AIコードの最終応答が空文字・空白だけ、また�
 「一括取得」後の「書込」、headless、全テストは、同じ処理で `_AIDIY/aidiy_diag/prediction_models_info.json` を生成します。OpenAI API は `openai_chat`、Google ログイン経由の候補は `google_agy` です。候補の収集・書込・明示試行は [Diag README の予測用モデル一覧](../../frontend_diag/README.md#予測用モデル一覧)、実行時の `auto` は [Tools の予測仕様](./backend_tools,構成.md#次のユーザー入力予測) を参照してください。
 
 - 各行の「確認」は認証付き `POST api/診断/<登録済みID>` を使用し、その項目だけ既存 probe で再確認する。全項目確認と書込は同じ実行排他を使う。今回確認していない前回保存済み結果は表示だけに使い、書込対象へ混ぜない。
-- 導入管理は `GET api/導入管理` で能力と実行状態を取得し、`POST api/導入管理/<登録済みID>/<導入・再導入・削除>` で開始、`DELETE api/導入管理/<実行ID>` で中止する。入力本文・クエリ・任意コマンドは不可。操作後は個別確認と共通の probe と結果反映を各対象に1回呼ぶ。FFmpeg は3行を確認し、`結果一覧` と対象行の `結果` を返す。
+- 導入管理は `GET api/導入管理` で能力と実行状態を取得し、`POST api/導入管理/<登録済みID>/<導入・再導入・削除>` で開始、`DELETE api/導入管理/<実行ID>` で中止する。入力本文・クエリ・任意コマンドは不可。操作後は個別確認と共通の probe と結果反映を各対象に1回呼ぶ。Windows x64 の FFmpeg は `scripts/windows_ffmpeg.py` が Gyan Essentials の固定版 ZIP を SHA-256 で照合し、3本と LICENSE・README.txt を `~/.aidiy/bin/ffmpeg/` 直下へ配置する。配布 ZIP 内の bin は重ねない。既存の PATH や外部導入分は変更しない。更新時は配布元の版・照合値を確認し、PACKAGE・SHA256 と実際の ZIP 構成を併せて検証する。操作後は3行を確認し、`結果一覧` と対象行の `結果` を返す。
 - CLI群7項目の「導入・更新」は常に表示し、サーバーの能力が新規なら「導入」、導入済みなら「再導入」APIを使う。所有元不明・未対応OS・能力読込中は無効にし、理由を行内にも表示する。診断結果のOKだけで操作を許可しない。Antigravity / Grok の再導入確認は旧ファイルの退避・失敗時の復元を案内する。
 - 対象は従来の npm4パッケージに加え、Windows の FFmpeg 一式・uv・Ollama（新規導入・上書き更新）・OBS・VS Code Stable・Antigravity。複数製品を `start` する BAT、`__pip_uninstall.bat`、広いフォルダ削除・PATH 編集は流用しない。Grokは `導入管理/grok.mjs` の公式Windowsインストーラー経路で対応する。Chrome / Python / Node.js / npm / Electron はこの導入操作の対象外。
 - WinGet は固定 ID・公式 source・実行ファイル・登録先・アンインストーラーを照合する。list の表示だけでは所有元としない。portable は WinGet 所有登録、native の OBS / Code は Diag の導入記録と実体ハッシュが一致する場合だけ破壊的操作を許す。scope 重複・別 PATH の優先・manual / 他方式・リンク・不明な process 状態では操作しない。Ollama は公式 Inno 登録・標準配置・有効な署名と実体ハッシュを確認した場合だけ「再導入」を `winget upgrade` 1回へ割り当て、アンインストール・削除は許さない。モデル・設定・履歴は残し、カスタム保存先 `OLLAMA_MODELS` だけを検査と更新環境へ引き継ぐ。更新なし終了コードも正常扱いにする。

@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Semantic terminal hyperlinks carried separately from visible TUI text.
 //!
 //! Layout code measures and wraps ordinary ratatui lines. Hyperlink annotations are applied only
@@ -76,6 +77,7 @@ impl std::fmt::Debug for TerminalHyperlink {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum DestinationKind {
     Agent(codex_protocol::ThreadId),
+    DotExchange,
     Web,
     /// A generated visualization, validated workspace artifact, or locally viewed image.
     TrustedFile,
@@ -259,6 +261,7 @@ impl TerminalHyperlink {
     pub(crate) fn sidebar_destination(&self) -> Option<ReaderLink> {
         match self.destination_kind {
             DestinationKind::TrustedFile | DestinationKind::Agent(_) => None,
+            DestinationKind::DotExchange => None,
             DestinationKind::Document(_) | DestinationKind::Web => {
                 self.reader_destination(/*documents*/ true)
             }
@@ -266,15 +269,28 @@ impl TerminalHyperlink {
     }
 
     pub(crate) fn interaction_destination(&self) -> Option<String> {
+        if self.destination_kind == DestinationKind::DotExchange {
+            return Some(self.destination.clone());
+        }
         if crate::thread_links::thread_id(&self.destination).is_some() {
             return Some(self.destination.clone());
         }
         self.terminal_destination()
     }
 
+    pub(crate) fn dot_exchange(columns: Range<usize>, message: &str) -> Self {
+        Self {
+            columns,
+            destination: format!("codex-dot-replies:{message}"),
+            destination_kind: DestinationKind::DotExchange,
+            markdown_source: None,
+        }
+    }
+
     pub(crate) fn terminal_destination(&self) -> Option<String> {
         match self.destination_kind {
             DestinationKind::Document(_) | DestinationKind::Agent(_) => None,
+            DestinationKind::DotExchange => None,
             DestinationKind::Web => web_destination(&self.destination),
             DestinationKind::TrustedFile => trusted_file_destination(&self.destination),
         }
@@ -563,6 +579,33 @@ pub(crate) fn annotate_web_urls_in_line(line: Line<'static>) -> HyperlinkLine {
     let mut out = HyperlinkLine::new(line);
     out.hyperlinks = web_links_in_text(&text);
     out
+}
+
+/// Hard newlines defeat terminal URL detection. Discover destinations on the source
+/// before projecting them onto wrapped rows, preserving any explicit link targets.
+pub(crate) fn with_detected_web_links(
+    line: &HyperlinkLine,
+    truncated: bool,
+) -> std::borrow::Cow<'_, HyperlinkLine> {
+    use std::borrow::Cow;
+
+    let mut text = line_text(&line.line);
+    if truncated {
+        // The final whitespace-delimited token may be only a prefix of a URL.
+        text.truncate(text.rfind(char::is_whitespace).unwrap_or_default());
+    }
+    let mut source = Cow::Borrowed(line);
+    for link in web_links_in_text(&text) {
+        if !line.hyperlinks.iter().any(|existing| {
+            existing.columns.start < link.columns.end && link.columns.start < existing.columns.end
+        }) {
+            source.to_mut().hyperlinks.push(link);
+        }
+    }
+    if let Cow::Owned(annotated) = &mut source {
+        annotated.hyperlinks.sort_by_key(|link| link.columns.start);
+    }
+    source
 }
 
 /// Project annotations from the exact source slices used by the existing wrapping algorithm.
@@ -1333,10 +1376,12 @@ mod tests {
             })
             .expect("render scrolled hyperlinks");
 
-        insta::assert_snapshot!(
-            "buffer_hyperlinks_follow_scrolled_wrapped_rows",
-            terminal.backend()
-        );
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(
+                "buffer_hyperlinks_follow_scrolled_wrapped_rows",
+                terminal.backend()
+            )
+        });
     }
 
     #[test]
@@ -1424,10 +1469,12 @@ mod tests {
             })
             .expect("render hyperlinks");
 
-        insta::assert_snapshot!(
-            "forced_width_hyperlinks_render_wide_and_halfwidth_cells",
-            terminal.backend()
-        );
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(
+                "forced_width_hyperlinks_render_wide_and_halfwidth_cells",
+                terminal.backend()
+            )
+        });
     }
 
     #[test]

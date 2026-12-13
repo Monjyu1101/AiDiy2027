@@ -69,10 +69,29 @@ onMounted(() => {
       const glow = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.max(w, h) * .62);
       glow.addColorStop(0, rgb(STATIC, .07)); glow.addColorStop(1, rgb(STATIC, 0)); ctx.fillStyle = glow; ctx.fillRect(0, 0, w, h);
 
+      // 日付を囲む60秒の目盛り。短い表示領域では日付を優先する。
+      const radius = Math.min(w * .32, h * .265);
+      if (radius >= 56) {
+        ctx.save(); ctx.translate(w / 2, h * .33);
+        for (let tick = 0; tick < 60; tick++) {
+          const nowTick = tick === date.getSeconds(), major = tick % 5 === 0;
+          ctx.strokeStyle = nowTick ? '#efffff' : tick < date.getSeconds() ? '#69e5ef' : rgb(STATIC, major ? .58 : .21);
+          ctx.lineWidth = nowTick ? 3 : major ? 2 : 1;
+          ctx.beginPath(); ctx.moveTo(0, -radius);
+          ctx.lineTo(0, -radius * (major ? .92 : .96)); ctx.stroke();
+          if (nowTick) {
+            ctx.shadowColor = '#45e7ff'; ctx.shadowBlur = 10;
+            ctx.fillStyle = '#d5fcff'; ctx.beginPath(); ctx.arc(0, -radius, 3.5, 0, Math.PI * 2); ctx.fill();
+            ctx.shadowBlur = 0;
+          }
+          ctx.rotate(Math.PI / 30);
+        }
+        ctx.restore();
+      }
       // 高さ75%の大きな時刻「hh:mm:ss」を等幅で、画面の幅いっぱいに収める。
       if (!fontWidth) {
         ctx.font = FONT(100); const unit = ctx.measureText('00:00:00').width;
-        fontSize = Math.max(14, Math.min(100 * (w * .92) / unit, h * .5)); fontWidth = w;
+        fontSize = Math.max(14, Math.min(100 * (w * .88) / unit, h * .34)); fontWidth = w;
       }
       ctx.font = FONT(fontSize); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
       const cell = ctx.measureText('0').width, left = (w - cell * clock.length) / 2, centerY = h * .75;
@@ -94,13 +113,13 @@ onMounted(() => {
       maskCtx.globalCompositeOperation = 'source-over';
       // にじみ（ぼかした下地）と本体を重ねる。
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      ctx.filter = `blur(${Math.max(2, fontSize * .08)}px)`; ctx.globalAlpha = .75; ctx.drawImage(mask, regionX, regionY, regionW, regionH);
+      ctx.filter = `blur(${Math.max(2, fontSize * .06)}px)`; ctx.globalAlpha = .36; ctx.drawImage(mask, regionX, regionY, regionW, regionH);
       ctx.restore();
       ctx.drawImage(mask, regionX, regionY, regionW, regionH);
 
       // 高さ33%に、少し大きくした日付を横中央揃えで表示する。
       ctx.font = FONT(100);
-      const dateSize = Math.min(Math.max(12, Math.min(w, h) * .075), 100 * w * .92 / ctx.measureText(text).width);
+      const dateSize = Math.min(Math.max(12, Math.min(w, h) * .069), 100 * (radius >= 56 ? radius * 1.62 : w * .88) / ctx.measureText(text).width);
       ctx.font = FONT(dateSize);
       const dateW = ctx.measureText(text).width + dateSize * .6, dateH = dateSize * 1.5;
       const dateX = (w - dateW) / 2, dateY = h * .33 - dateH / 2;
@@ -114,7 +133,7 @@ onMounted(() => {
       dateCtx.fillStyle = colorField(dateCtx, picker.u * dateW, picker.v * dateH, dateW, dateH); dateCtx.fillRect(0, 0, dateW, dateH);
       dateCtx.globalCompositeOperation = 'source-over';
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      ctx.filter = `blur(${Math.max(2, dateSize * .08)}px)`; ctx.globalAlpha = .75; ctx.drawImage(dateMask, dateX, dateY, dateW, dateH);
+      ctx.filter = `blur(${Math.max(2, dateSize * .08)}px)`; ctx.globalAlpha = .33; ctx.drawImage(dateMask, dateX, dateY, dateW, dateH);
       ctx.restore();
       ctx.drawImage(dateMask, dateX, dateY, dateW, dateH);
     }

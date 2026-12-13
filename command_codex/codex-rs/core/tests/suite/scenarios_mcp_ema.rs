@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Enterprise authentication and revocation preserve ordinary tools and accumulated history.
 
 use anyhow::Result;
@@ -66,7 +67,9 @@ http_headers = {{ Authorization = "Bearer ordinary-access" }}
                 _ => None,
             })
             .await;
-            insta::assert_snapshot!("enterprise_sign_in_required", error);
+            insta::with_settings!({prepend_module_to_snapshot => false}, {
+                insta::assert_snapshot!("enterprise_sign_in_required", error)
+            });
         }
         // Allow MCP's 30-second startup deadline before checking the result.
         let startup = wait_for_event_with_timeout(
@@ -131,10 +134,12 @@ http_headers = {{ Authorization = "Bearer ordinary-access" }}
         test.codex.shutdown_and_wait().await?;
     }
     assert_eq!(histories[0], histories[1]);
-    insta::assert_snapshot!(
-        "enterprise_failure_preserves_ordinary_mcp_history",
-        histories[1]
-    );
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
+            "enterprise_failure_preserves_ordinary_mcp_history",
+            histories[1]
+        )
+    });
     Ok(())
 }
 
@@ -316,6 +321,10 @@ http_headers = {{ Authorization = "Bearer ordinary-access" }}
         ))
         .with_config(move |config| {
             super::configure_scenario_catalog(config);
+            if matches!(scenario, EnterpriseLifecycle::Removal) {
+                config.mcp_oauth_credentials_store_mode =
+                    codex_config::types::OAuthCredentialsStoreMode::Disabled;
+            }
             config.model_provider.requires_openai_auth = true;
             config.model_provider.include_internal_metadata = true;
             config
@@ -472,6 +481,8 @@ http_headers = {{ Authorization = "Bearer ordinary-access" }}
         // Tool policy changes retain this EMA authority, while replacing its tool view.
         let current = test.codex.config().await;
         let mut next = current.as_ref().clone();
+        next.mcp_oauth_credentials_store_mode =
+            codex_config::types::OAuthCredentialsStoreMode::Disabled;
         let mut servers = next.mcp_servers.get().clone();
         let enterprise = servers.get_mut("enterprise").expect("enterprise server");
         enterprise.disabled_tools = Some(vec!["calendar_create_event".into()]);
@@ -741,7 +752,8 @@ http_headers = {{ Authorization = "Bearer ordinary-access" }}
             "Bearer ordinary-access"
         ]
     );
-    insta::assert_snapshot!(
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
         "enterprise_revocation_preserves_history_and_ordinary_tools",
         context_snapshot::format_request_history_snapshot(
             "Enterprise access disappears after revocation. Prior calls remain in history and ordinary tools still work.",
@@ -750,7 +762,8 @@ http_headers = {{ Authorization = "Bearer ordinary-access" }}
                 .rewrite_known_segments()
                 .include_request_settings(),
         )
-    );
+    )
+    });
     test.codex.shutdown_and_wait().await?;
     Ok(())
 }

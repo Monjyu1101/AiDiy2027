@@ -7,7 +7,11 @@
   "repositoryFiles": 4950,
   "sourceTargetFiles": 3333,
   "availableSourceFiles": 3333,
-  "sourceTargetManifestSha256": "0a7945220757137ab0ac9d108a6c3bbbfd2160d286425b0cb0316c00f25d69bf",
+  "sourceTargetManifestSha256": "424d710a961cd2142e7e590a515be77a8d5861beae34cae5ffebb4fc7d3e6176",
+  "localManifestVerification": {
+    "previousSha256": "0a7945220757137ab0ac9d108a6c3bbbfd2160d286425b0cb0316c00f25d69bf",
+    "note": "同梱の履歴資料とローカルGitの一致を確認。旧名 frontend_ide を含む重複なしの3333パス、各blob SHAの形式、分類別件数を照合。元コミットの再走査は未実施。"
+  },
   "groups": {
     "AGENTS.md": {
       "available": 1,
@@ -57,7 +61,7 @@
       "available": 55,
       "target": 55
     },
-    "frontend_aide": {
+    "frontend_ide": {
       "available": 313,
       "target": 313
     },
@@ -144,7 +148,7 @@
   "executionReferenceCount": 10439,
   "literalCandidateCount": 321,
   "uniqueSelectedBlobs": 3283,
-  "catalogSha256": "8fc01a18834139abdf1aee20c569293f66ac5f22c0179aae821d7d71faee9765",
+  "catalogSha256": "8b6dd9a8097e8d0086cfb3e02acb4dfad3b75c934bd071645b03c526e909ff28",
   "shellAudit": {
     "shellBatchDockerfileFiles": 66,
     "makefiles": 1,

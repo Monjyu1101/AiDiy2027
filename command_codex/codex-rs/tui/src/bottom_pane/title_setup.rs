@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Terminal title configuration view for customizing the terminal window/tab title.
 //!
 //! This module provides an interactive picker for selecting which items appear
@@ -326,10 +327,12 @@ mod tests {
             crate::keymap::RuntimeKeymap::defaults().list,
         );
         assert!(view.accepts_input_when_disconnected());
-        assert_snapshot!(
-            "terminal_title_setup_basic",
-            render_lines(&view, /*width*/ 84)
-        );
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            assert_snapshot!(
+                "terminal_title_setup_basic",
+                render_lines(&view, /*width*/ 84)
+            )
+        });
     }
 
     #[test]

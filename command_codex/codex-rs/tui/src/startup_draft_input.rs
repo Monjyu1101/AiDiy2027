@@ -78,10 +78,26 @@ impl StartupDraftPump {
             };
             if continues_paste && started_at.elapsed() <= STARTUP_PASTE_NEWLINE_TIMEOUT {
                 self.bottom_pane.handle_paste(newlines);
+                // A following plain key confirms that the deferred Enter was part of a raw
+                // paste. Keep the next short line protected even if a redraw flushes it.
+                if matches!(&event, TuiEvent::Key(_)) {
+                    self.bottom_pane
+                        .continue_startup_paste(Instant::now().into_std());
+                }
             }
         }
         match event {
             TuiEvent::Key(key) => {
+                let key =
+                    self.bottom_pane
+                        .keymap()
+                        .resolve_layout(key, &self.key_chord_matcher, || {
+                            if self.initial_screen == StartupDraftInitialScreen::Composer {
+                                self.bottom_pane.keymap_contexts()
+                            } else {
+                                crate::keymap::KeymapContextSet::default()
+                            }
+                        });
                 if self.initial_screen != StartupDraftInitialScreen::Composer
                     && !key_hint::ctrl(KeyCode::Char('c')).is_press(key)
                     && !key_hint::ctrl(KeyCode::Char('d')).is_press(key)

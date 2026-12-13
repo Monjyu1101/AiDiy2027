@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Picker confirmation and selected-file persistence leave the running renderer unchanged.
 
 use crate::app::tests::make_test_app_with_channels;
@@ -45,7 +46,9 @@ async fn tui_mode_picker_requires_confirmation_and_explains_restart() {
         assert_eq!(choices, vec![!current]);
         assert_eq!(app.chat_widget.local_settings, before);
     }
-    insta::assert_snapshot!(screens.join("\n\n"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(screens.join("\n\n"))
+    });
 }
 
 #[tokio::test]

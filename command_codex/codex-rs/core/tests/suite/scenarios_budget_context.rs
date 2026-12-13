@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Host budgets and agent session reads use World State.
 
 use super::super::agent_control::HostSessionReader;
@@ -297,6 +298,8 @@ async fn host_budget_context_refreshes_after_remote_compaction() -> Result<()> {
             .rewrite_known_segments()
             .preserve_environment_context(),
     );
-    insta::assert_snapshot!("host_budget_context_after_compaction", snapshot);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("host_budget_context_after_compaction", snapshot)
+    });
     Ok(())
 }

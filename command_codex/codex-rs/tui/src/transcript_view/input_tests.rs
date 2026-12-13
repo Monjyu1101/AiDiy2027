@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Mouse gestures preserve selection anchors and accumulate fractional transcript scrolling.
 
 use super::*;
@@ -50,7 +51,9 @@ fn mouse_scroll_speed_scales_rows_and_accumulates_fractional_movement() {
             }
         }
     }
-    insta::assert_snapshot!(frames.join("\n\n"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("mouse_scroll_fractional_rows", frames.join("\n\n"))
+    });
 }
 
 #[test]
@@ -220,7 +223,9 @@ fn agent_activity_underlines_the_full_wrapped_label() {
         })
         .collect::<Vec<_>>()
         .join("\n");
-    insta::assert_snapshot!(picture);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(picture)
+    });
 }
 
 #[test]
@@ -326,7 +331,9 @@ fn shift_click_extends_a_double_clicked_word_in_both_directions() {
         view.handle_mouse(mouse(kind, /*column*/ 17, /*row*/ 1), &cells);
     }
     assert_eq!(view.selected_text(&cells), None);
-    insta::assert_snapshot!(frames.join("\n\n"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(frames.join("\n\n"))
+    });
 }
 
 #[test]

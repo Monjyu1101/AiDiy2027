@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Guardian reviews a hosted worker using evidence from its root session.
 use super::*;
 use crate::suite::guardian_host::HostGuardianContext;
@@ -151,7 +152,9 @@ async fn host_guardian_context_is_required_for_review(
             &history,
             &test,
         )?;
-        insta::assert_snapshot!("hosted_guardian_allow", snapshot);
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!("hosted_guardian_allow", snapshot)
+        });
     }
 
     ThreadIdle::wait(&worker).await;

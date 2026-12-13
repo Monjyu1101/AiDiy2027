@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! The dashboard remains browsable while lifecycle requests hold the server lock.
 
 use super::*;
@@ -35,10 +36,11 @@ async fn modal_consumes_input_and_finishes_after_input_closes() -> color_eyre::R
             )?;
             let mut thread = server.thread_read(id, /*include_turns*/ false).await?;
             thread.cwd = test_path_buf("/tmp/project").abs().into();
-            app.agents_overview.threads.insert(id, Some(thread));
+            app.threads.overview.threads.insert(id, Some(thread));
         }
         let threads = app
-            .agents_overview
+            .threads
+            .overview
             .threads
             .values()
             .flatten()
@@ -49,7 +51,7 @@ async fn modal_consumes_input_and_finishes_after_input_closes() -> color_eyre::R
         app.chat_widget.show_bottom_pane_view(Box::new(view));
         let removed = app.agents_overview.visible_thread_ids[0];
         app.prepare_agents_overview_removal(&HashSet::from([removed]));
-        app.agents_overview.hidden_threads.insert(removed);
+        app.threads.overview.hidden_threads.insert(removed);
         app.agents_overview.view_state.lock().unwrap().removal = Some(action);
         app.repaint_agents_overview();
         assert!(!app.agents_overview.visible_thread_ids.contains(&removed));
@@ -112,7 +114,9 @@ async fn modal_consumes_input_and_finishes_after_input_closes() -> color_eyre::R
         terminal.draw(|frame| app.chat_widget.render(frame.area(), frame.buffer_mut()))?;
         let text = normalize_agent_center_snapshot(terminal.backend().to_string());
         let age = regex_lite::Regex::new(r" +[0-9]+d ago").unwrap();
-        insta::assert_snapshot!(snapshot, age.replace_all(&text, " [age]"));
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(snapshot, age.replace_all(&text, " [age]"))
+        });
         server.shutdown().await?;
     }
     Ok(())

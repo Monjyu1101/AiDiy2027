@@ -7,6 +7,7 @@ import io
 import os
 from pathlib import Path
 import subprocess
+import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
@@ -27,6 +28,7 @@ diag_start = load('lifecycle_diag_start', 'frontend_diag/_start.py')
 
 class LifecycleResultsTests(unittest.TestCase):
     def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.output = self.enterContext(contextlib.redirect_stdout(io.StringIO()))
         self.enterContext(patch.object(subprocess, 'run', side_effect=AssertionError('real process forbidden')))
         self.enterContext(patch.object(subprocess, 'Popen', side_effect=AssertionError('real process forbidden')))
@@ -73,7 +75,8 @@ class LifecycleResultsTests(unittest.TestCase):
 
     def test_root_aggregates_every_module_and_auxiliary_failure(self):
         functions = ('stop_all_services', 'cleanup_backup', 'uninstall_global_npm_tools', '_run_folder_cleanup',
-                     'remove_launcher_path', 'cleanup_temp_directories', '_remove_folder_import_cache', '_remove_root_python_caches')
+                     'remove_launcher_path', 'cleanup_temp_directories', 'cleanup_cargo_target_directories',
+                     '_remove_folder_import_cache', '_remove_root_python_caches')
         choices = dict.fromkeys(('diag', 'npm_uninstall', 'local', 'tools', 'backend', 'taskteam', 'web', 'avatar', 'hermes', 'aide', 'channels'), True)
         modules = ('frontend_diag', 'backend_local', 'backend_tools', 'backend_server', 'backend_taskteam',
                    'frontend_web', 'frontend_avatar', 'command_hermes', 'frontend_aide', 'frontend_channels/discord', 'frontend_channels/slack')
@@ -87,7 +90,7 @@ class LifecycleResultsTests(unittest.TestCase):
                         mocks[failure].side_effect = lambda name, _choices, target=folder, **kwargs: name != target
                     else:
                         mocks[failure].return_value = False
-                self.assertEqual(cleanup.execute_cleanup(ROOT, choices), failure is None)
+                self.assertEqual(cleanup.execute_cleanup(self.root, choices), failure is None)
                 self.assertEqual(mocks['_run_folder_cleanup'].call_count, len(modules))
                 mocks['stop_all_services'].assert_called_once_with(choices, keep_diag=False)
 

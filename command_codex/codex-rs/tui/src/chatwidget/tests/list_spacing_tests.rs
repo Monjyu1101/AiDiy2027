@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Exercise compact streaming and source-backed completion without list-specific holdback.
 
 use super::*;
@@ -94,7 +95,8 @@ async fn list_spacing_streams_compact_then_reflows_on_completion_or_interruption
                             ))
                                 as Box<dyn HistoryCell>);
                         }
-                        AppEvent::ConsolidateProposedPlan(final_source) => {
+                        AppEvent::ConsolidateProposedPlan(plan) => {
+                            let final_source = plan.source;
                             assert_eq!(final_source.trim_end(), source);
                             completed = Some(Box::new(history_cell::new_proposed_plan(
                                 final_source,
@@ -148,5 +150,7 @@ async fn list_spacing_streams_compact_then_reflows_on_completion_or_interruption
             }
         }
     }
-    insta::assert_snapshot!(stages.join("\n\n---\n\n"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("list_spacing_reflow", stages.join("\n\n---\n\n"))
+    });
 }

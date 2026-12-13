@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Renders and formats unified-exec background session summary text.
 //!
 //! This module provides one canonical summary string so the bottom pane can
@@ -101,7 +102,9 @@ mod tests {
         let height = footer.desired_height(width);
         let mut buf = Buffer::empty(Rect::new(0, 0, width, height));
         footer.render(Rect::new(0, 0, width, height), &mut buf);
-        assert_snapshot!("render_more_sessions", format!("{buf:?}"));
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            assert_snapshot!("render_more_sessions", format!("{buf:?}"))
+        });
     }
 
     #[test]
@@ -112,6 +115,8 @@ mod tests {
         let height = footer.desired_height(width);
         let mut buf = Buffer::empty(Rect::new(0, 0, width, height));
         footer.render(Rect::new(0, 0, width, height), &mut buf);
-        assert_snapshot!("render_many_sessions", format!("{buf:?}"));
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            assert_snapshot!("render_many_sessions", format!("{buf:?}"))
+        });
     }
 }

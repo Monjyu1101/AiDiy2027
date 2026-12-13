@@ -17,6 +17,7 @@
 import { setupCli } from "../packages/coding-agent/src/cli/setup.ts";
 import { parseArgs } from "../packages/coding-agent/src/cli/args.ts";
 import { main } from "../packages/coding-agent/src/main.ts";
+import { enableAidiyAuthPolicy } from "../packages/coding-agent/src/core/aidiy-auth-policy.ts";
 import { aidiyModeArgs, aidiyModeExtension, PI_VALUE_FLAGS } from "./aidiy-mode.ts";
 import { modelEffortArgs } from "./aidiy-model-args.ts";
 import { CLI_PROVIDERS } from "./aidiy-cli.ts";
@@ -95,12 +96,14 @@ export function aidiyArgs(input: string[]): string[] {
 	return model ? ["--model", model, ...args] : args;
 }
 
+enableAidiyAuthPolicy();
 setupCli();
 // 実行中の Pi から見た作業フォルダは、aidiy_pi を起動したフォルダ（プロジェクト）のまま。
 let mode: ReturnType<typeof aidiyModeArgs>;
 let startupArgs: string[];
 try {
 	mode = aidiyModeArgs(process.argv.slice(2));
+	if (parseArgs(mode.args).apiKey) throw new Error("API キーは _config/AiDiy_key.json に設定してください（--api-key は使用できません）。");
 	startupArgs = aidiyArgs(mode.args);
 } catch (error) {
 	console.error(`[aidiy_pi] ${error instanceof Error ? error.message : String(error)}`);
@@ -111,7 +114,7 @@ await main(startupArgs, {
 		name: "aidiy",
 		factory: (pi) => {
 			aidiyModeExtension(pi, mode.readOnly);
-			aidiyExtension(pi, { readOnly: mode.readOnly });
+			aidiyExtension(pi, { readOnly: mode.readOnly, noMcp: parseArgs(startupArgs).noMcp });
 		},
 	}],
 });

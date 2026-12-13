@@ -15,7 +15,8 @@
 // JS は Runtime.evaluate で評価し、戻り値（Promise なら解決値）を標準出力へ JSON で出す。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { readFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { finishBrowserCheck } from './browser-check-cleanup.mjs';
+import { readFileSync, existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { startDevelopment } from '../server.mjs';
@@ -210,9 +211,5 @@ try {
   console.log('Vue Code / Live: 初期文字送り・紙ヒコーキ・入力飛行・上下バー・進捗・中央回答・着地・再送・会話切替・Live種別色を確認');
   ws.close();
 } finally {
-  chrome.kill();
-  await app.close();
-  await sleep(300);
-  if (!resolve(profile).startsWith(resolve(tmpdir()) + (process.platform === 'win32' ? '\\' : '/'))) throw new Error('一時パスが不正です');
-  try { rmSync(profile, { recursive: true, force: true }); } catch { /* Chrome が掴んでいれば残す */ }
+  await finishBrowserCheck(chrome, [profile], () => app.close());
 }

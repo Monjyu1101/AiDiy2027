@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
@@ -94,6 +95,7 @@ use codex_thread_store::LoadThreadHistoryParams;
 use codex_utils_absolute_path::AbsolutePathBuf;
 use codex_utils_path_uri::PathUri;
 use codex_utils_string::approx_token_count;
+use core_test_support::AnswerPrompt;
 use core_test_support::apps_test_server::AppsTestServer;
 use core_test_support::apps_test_server::apps_enabled_builder;
 use core_test_support::context_snapshot;
@@ -1170,7 +1172,7 @@ pub(super) async fn repository_skill_grant_history(
     let (extensions, _events) =
         catalog_extensions(SkillCatalog::default(), /*include_host_provider*/ true);
     let harness = TestCodexHarness::with_auto_env_builder(
-        test_codex()
+        super::current_time_reminder::test_codex_with_fixed_clock()
             .with_extensions(extensions)
             .with_model_info_override("gpt-5.5", |model| {
                 model.include_skills_usage_instructions = false
@@ -1286,14 +1288,14 @@ pub(super) async fn repository_skill_grant_history(
                 harness.write_file("nested/.git", "").await?;
             }
             test.codex
-                .submit(Op::RequestPermissionsResponse {
-                    id: request.call_id,
-                    response: RequestPermissionsResponse {
+                .answer_permissions(
+                    &request,
+                    RequestPermissionsResponse {
                         permissions: permissions.clone(),
                         scope,
                         strict_auto_review: false,
                     },
-                })
+                )
                 .await?;
         }
         wait_for_event(&test.codex, |event| {
@@ -2208,14 +2210,14 @@ async fn executor_skill_tool_reads_references_under_current_permissions(
         };
         thread
             .thread
-            .submit(Op::RequestPermissionsResponse {
-                id: request.call_id,
-                response: RequestPermissionsResponse {
+            .answer_permissions(
+                &request,
+                RequestPermissionsResponse {
                     permissions: requested_permissions,
                     scope: PermissionGrantScope::Turn,
                     strict_auto_review: false,
                 },
-            })
+            )
             .await?;
     }
     wait_for_event(&thread.thread, |event| {
@@ -2734,6 +2736,7 @@ async fn assert_catalog_model_switch(max_context_tokens: Option<usize>) -> Resul
         exporter: OtelExporter::None,
         trace_exporter: OtelExporter::None,
         metrics_exporter: OtelExporter::OtlpHttp {
+            auth: None,
             endpoint: format!("{}/metrics", server.uri()),
             headers: Default::default(),
             protocol: OtelHttpProtocol::Json,
@@ -3886,7 +3889,8 @@ async fn production_turn_keeps_rebalanced_catalogs_stable_after_compaction_and_r
         );
     }
 
-    insta::assert_snapshot!(
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
         // The in-process executor uses the host OS. Windows guidance appears when it is ready.
         if cfg!(windows) {
             "cloud_skills_across_executor_readiness_windows"
@@ -3900,7 +3904,8 @@ async fn production_turn_keeps_rebalanced_catalogs_stable_after_compaction_and_r
                 .rewrite_known_segments()
                 .include_request_settings(),
         )
-    );
+    )
+    });
 
     Ok(())
 }

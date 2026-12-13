@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 use crate::diff_render::display_path_for;
 use crate::tui::FrameRequester;
 use crate::tui::Tui;
@@ -100,7 +101,7 @@ pub(crate) async fn run_external_agent_config_migration_prompt(
     }
 
     tui.discard_pending_input_before_interactive_screen()?;
-    let events = tui.event_stream();
+    let events = tui.prompt_event_stream();
     tokio::pin!(events);
 
     while !screen.is_done() {
@@ -868,7 +869,9 @@ mod tests {
         );
 
         let rendered = render_screen(&screen, /*width*/ 80, /*height*/ 24);
-        assert_snapshot!("external_agent_config_migration_prompt", rendered);
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            assert_snapshot!("external_agent_config_migration_prompt", rendered)
+        });
     }
 
     #[test]
@@ -884,12 +887,16 @@ mod tests {
 
         let rendered = render_screen(&screen, /*width*/ 80, /*height*/ 34);
         #[cfg(windows)]
-        assert_snapshot!(
-            "external_agent_config_migration_customize_windows",
-            rendered
-        );
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            assert_snapshot!(
+                "external_agent_config_migration_customize_windows",
+                rendered
+            )
+        });
         #[cfg(not(windows))]
-        assert_snapshot!("external_agent_config_migration_customize", rendered);
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            assert_snapshot!("external_agent_config_migration_customize", rendered)
+        });
     }
 
     #[test]
@@ -911,10 +918,12 @@ mod tests {
         screen.customize();
 
         let rendered = render_screen(&screen, /*width*/ 80, /*height*/ 18);
-        assert_snapshot!(
-            "external_agent_config_migration_secondary_source_customize",
-            rendered
-        );
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            assert_snapshot!(
+                "customize_secondary",
+                rendered
+            )
+        });
     }
 
     #[test]
@@ -931,12 +940,16 @@ mod tests {
 
         let rendered = render_screen(&screen, /*width*/ 80, /*height*/ 30);
         #[cfg(windows)]
-        assert_snapshot!(
-            "external_agent_config_migration_customize_action_windows",
-            rendered
-        );
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            assert_snapshot!(
+                "customize_windows",
+                rendered
+            )
+        });
         #[cfg(not(windows))]
-        assert_snapshot!("external_agent_config_migration_customize_action", rendered);
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            assert_snapshot!("external_agent_config_migration_customize_action", rendered)
+        });
     }
 
     #[test]

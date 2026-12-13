@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Grouped command details retain terminal input in raw output without exposing hidden reasoning.
 
 use super::*;
@@ -60,7 +61,9 @@ fn raw_grouped_history_retains_terminal_input_and_omits_reasoning() {
         .map(Line::to_string)
         .collect::<Vec<_>>()
         .join("\n");
-    insta::assert_snapshot!(format!("Rich\n{rich}\n\nRaw\n{}", raw.join("\n")));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(format!("Rich\n{rich}\n\nRaw\n{}", raw.join("\n")))
+    });
 
     let mut earlier = completed_read("earlier.txt", "earlier output");
     earlier

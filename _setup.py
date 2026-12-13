@@ -1000,7 +1000,7 @@ def setup_codex() -> bool:
     if result != 0:
         return False
     print_info("  進み具合: python command_codex/_compile.py --status（aidiy_diag の導入状況にも表示）")
-    print_info("  完了すると ~/.aidiy/bin/aidiy_codex に配置され、aidiy_codex で起動できます。")
+    print_info("  完了すると ~/.aidiy/bin/codex/aidiy_codex に配置され、aidiy_codex で起動できます。")
     return True
 
 
@@ -1012,7 +1012,7 @@ def print_app_launch_commands():
         ('Hermes', 'aidiy_hermes'),
         ('Pi', 'aidiy_pi'),
         ('Gemini', 'aidiy_gemini'),
-        ('Codex', 'aidiy_codex （コンパイル後。~/.aidiy/bin）'),
+        ('Codex', 'aidiy_codex （コンパイル後。~/.aidiy/bin/codex）'),
         ('AIDE', 'aidiy_aide'),
         ('Term', 'aidiy_term'),
         ('Browser', 'aidiy_browser'),

@@ -20,7 +20,7 @@ CLI 本体 `codex` を cargo でビルドします。同梱元の LICENSE / NOTI
 - Rust の版は `rust-toolchain.toml` に従い、未導入なら初回に rustup が自動取得します（ネットワーク使用）。
 - 依存は `Cargo.lock` に固定（`--locked`）。初回は crates.io / git から依存を取得します。
 - cargo の成果物 `target/<ターゲット>/<release|debug>/codex(.exe)` を、AiDiy 用の名前で
-  `~/.aidiy/bin/aidiy_codex(.exe)` に配置し、`~/.aidiy/bin` を PATH に登録します。
+  `~/.aidiy/bin/codex/aidiy_codex(.exe)` に配置し、起動用ランチャーを PATH に登録します。
   まず同じフォルダの `aidiy_codex_temp(.exe)` を完成させ、最後に本体と入れ替えます。
   入れ替え失敗時は一時ファイルを残すため、本体を終了して手動で入れ替えできます。
   Code Mode ホストも配置します。Windows は同じ版の公式 npm 配布物を SHA-512 検証して利用し、
@@ -83,7 +83,7 @@ BINARY = "codex"
 # AiDiy で使う成果物名と配置先。cargo の成果物 codex(.exe) をこの名前でホーム配下へ置く
 # （git clone・フォルダコピーの影響を受けず、複数の AiDiy から共有できる）。
 OBJECT_NAME = "aidiy_codex"
-INSTALL_DIR = Path.home() / ".aidiy" / "bin"
+INSTALL_DIR = Path.home() / ".aidiy" / "bin" / "codex"
 TOOLCHAIN_FILE = WORKSPACE_DIR / "rust-toolchain.toml"
 # ビルド作業フォルダ・状態・ログは利用者のホームに置く（clone・コピーした環境とも共有。プロジェクトに残さない）。
 BUILD_DIR = Path.home() / ".aidiy" / "cache" / "codex"
@@ -270,7 +270,7 @@ def install_standalone_launcher() -> bool:
 
 
 def prepare_install(target: str | None = None) -> bool:
-    """ビルド前に、exe 以外の配置（~/.aidiy/bin・libunwind.dll・設定 JSON・PATH 登録）を済ませる。
+    """ビルド前に、exe 以外の配置（~/.aidiy/bin/codex・libunwind.dll・設定 JSON・PATH 登録）を済ませる。
 
     ビルド後は exe を置くだけで終わるようにする（放置した後に残る処理・プロセスを少なくする）。
     プロジェクトの外（利用者のホーム）に置くため、git clone やフォルダのコピーの影響を受けない。
@@ -340,7 +340,7 @@ def install_object(built: Path, target: str | None = None) -> Path | None:
 # aidiy_codex の設定（実行ファイルの隣）。aidiy_root は AiDiy のキー（_config/AiDiy_key.json）を読む場所、
 # client_version はサーバーへ送る版番号（codex-rs/login/src/aidiy_settings.rs）。手修正できる。
 SETTINGS_FILE_NAME = "aidiy_codex_settings.json"
-DEFAULT_CLIENT_VERSION = "0.174.0"
+DEFAULT_CLIENT_VERSION = "0.177.3"
 def write_settings_file(install_dir: Path = INSTALL_DIR, project_root: Path = PROJECT_ROOT) -> Path:
     """実行ファイルの隣の設定に、無い項目（aidiy_root / client_version）だけを書き足す。
 

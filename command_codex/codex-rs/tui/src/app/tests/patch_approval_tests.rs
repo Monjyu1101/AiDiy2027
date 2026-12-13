@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Regression coverage for the live and replayed patch-approval pager.
 
 use super::*;
@@ -99,7 +100,8 @@ async fn enqueue_pending_patch(app: &mut App, thread_id: ThreadId) -> Result<()>
     .await?;
     let request = request(thread_id);
     assert_eq!(
-        app.pending_app_server_requests
+        app.threads
+            .pending_app_server_requests
             .note_server_request(&request),
         None
     );
@@ -153,7 +155,8 @@ fn assert_decision(
     assert_eq!(submitted, vec![(thread_id, expected_op.clone())]);
     let thread_id = thread_id.to_string();
     assert_eq!(
-        app.pending_app_server_requests
+        app.threads
+            .pending_app_server_requests
             .take_resolution(&thread_id, expected_op.clone()),
         Ok(Some(AppServerRequestResolution {
             request_id: AppServerRequestId::Integer(17),
@@ -161,7 +164,8 @@ fn assert_decision(
         }))
     );
     assert_eq!(
-        app.pending_app_server_requests
+        app.threads
+            .pending_app_server_requests
             .take_resolution(&thread_id, expected_op),
         Ok(None)
     );
@@ -224,7 +228,9 @@ async fn active_patch_approval_pager_preserves_changes_and_accepts_once() -> Res
     app.render_owned_transcript(&mut tui, size)?;
     let expanded = buffer_text(last_rendered_buffer(&tui.terminal));
     insta::with_settings!({snapshot_path => "../../snapshots"}, {
-        insta::assert_snapshot!("patch_approval_expanded_inline", normalize_snapshot_paths(expanded));
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!("patch_approval_expanded_inline", normalize_snapshot_paths(expanded))
+        });
     });
     let request = open_patch(&mut app, &mut rx);
     assert_eq!(request.changes, expected_changes());
@@ -237,7 +243,9 @@ async fn active_patch_approval_pager_preserves_changes_and_accepts_once() -> Res
     .await?;
     let first = render_pager(&mut app, /*width*/ 48, /*height*/ 11);
     insta::with_settings!({snapshot_path => "../../snapshots"}, {
-        insta::assert_snapshot!("patch_approval_pager_top", format!("{first:?}"));
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!("patch_approval_pager_top", format!("{first:?}"))
+        });
     });
 
     app.handle_tui_event(
@@ -248,7 +256,9 @@ async fn active_patch_approval_pager_preserves_changes_and_accepts_once() -> Res
     .await?;
     let last = render_pager(&mut app, /*width*/ 48, /*height*/ 11);
     insta::with_settings!({snapshot_path => "../../snapshots"}, {
-        insta::assert_snapshot!("patch_approval_pager_bottom", format!("{last:?}"));
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!("patch_approval_pager_bottom", format!("{last:?}"))
+        });
     });
     let _ = render_pager(&mut app, /*width*/ 36, /*height*/ 7);
     assert_eq!(render_pager(&mut app, /*width*/ 48, /*height*/ 11), last);
@@ -261,7 +271,8 @@ async fn active_patch_approval_pager_preserves_changes_and_accepts_once() -> Res
     .await?;
     assert!(app.overlay.is_none());
     assert!(
-        app.pending_app_server_requests
+        app.threads
+            .pending_app_server_requests
             .contains_server_request(&self::request(thread_id))
     );
     let mut next_patch = open_patch(&mut app, &mut rx);

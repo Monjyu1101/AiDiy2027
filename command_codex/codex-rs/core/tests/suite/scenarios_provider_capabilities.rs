@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Custom provider overrides constrain web access and enable V2 compaction.
 
 use super::*;
@@ -86,7 +87,8 @@ remote_compaction = "v2"
         .find(|tool| tool["type"] == "web_search")
         .expect("cached search");
     assert_eq!(web_search["external_web_access"], false);
-    insta::assert_snapshot!(
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
         "custom_provider_capabilities",
         context_snapshot::format_request_history_snapshot(
             "Custom provider overrides keep unrestricted search cached and enable V2 compaction.",
@@ -95,6 +97,7 @@ remote_compaction = "v2"
                 .rewrite_known_segments()
                 .include_request_settings(),
         )
-    );
+    )
+    });
     Ok(())
 }

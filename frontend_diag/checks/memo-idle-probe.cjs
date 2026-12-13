@@ -1,9 +1,12 @@
 // COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
 // Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE for full terms.
 const {app,BrowserWindow,ipcMain,screen,session,dialog}=require('electron');
-const {createServer}=require('node:http');const {readFileSync,mkdtempSync}=require('node:fs');const {join}=require('node:path');const {tmpdir}=require('node:os');
+const {createServer}=require('node:http');const {readFileSync}=require('node:fs');const {join}=require('node:path');
 const {メモ窓を作成}=require('../memo/ウィンドウ.cjs');const {checkIdle,until}=require('../../frontend_aide/checks/window-move-probe.cjs');
-app.setPath('userData',mkdtempSync(join(tmpdir(),'memo-idle-')));
+const profile=process.argv[2];
+if(!profile)throw Error('memo-idle-desktop.mjs から起動してください。');
+app.setPath('userData',profile);
+app.setPath('sessionData',profile);
 app.whenReady().then(async()=>{let server;try{
  const note={id:'idle.memo.json',保存先:'fixture',タイトル:'倍率表示試験',本文:'125%で触らず表示している付箋です。',色:'yellow',形式:'memo',revision:'a'.repeat(64)};
  const snapshot={保存先:[{id:'fixture',名前:'試験用',パス:'fixture'}],メモ:[note]};

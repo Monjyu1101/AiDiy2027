@@ -74,14 +74,10 @@ async function triggerPostAuthCallbacks(tokens: Credentials) {
 
 const userAccountManager = new UserAccountManager();
 
+import { aidiyGoogleOAuthApplication } from '../aidiy/routes.js';
+
 // AiDiy never distributes upstream OAuth application credentials.
-function getOAuthApplication() {
-  return {
-    clientId: process.env['AIDIY_GOOGLE_OAUTH_CLIENT_ID']?.trim() || undefined,
-    clientSecret:
-      process.env['AIDIY_GOOGLE_OAUTH_CLIENT_SECRET']?.trim() || undefined,
-  };
-}
+const getOAuthApplication = aidiyGoogleOAuthApplication;
 
 // OAuth Scopes for Cloud Code authorization.
 const OAUTH_SCOPE = [
@@ -134,7 +130,7 @@ async function initOauthClient(
     if (!clientId || !clientSecret) {
       throw new FatalAuthenticationError(
         'Google OAuth client configuration is missing. Set ' +
-          'AIDIY_GOOGLE_OAUTH_CLIENT_ID and AIDIY_GOOGLE_OAUTH_CLIENT_SECRET ' +
+          'AiDiy_key.json: google_oauth_client_id and google_oauth_client_secret ' +
           'for an authorized application before signing in.\n' +
           'Gemini CLI の個人向け Google ログインは終了しています。' +
           '個人契約で Google ログインを使う場合は Antigravity CLI を利用してください。',

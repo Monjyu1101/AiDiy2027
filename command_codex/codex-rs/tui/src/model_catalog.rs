@@ -208,11 +208,11 @@ pub(crate) fn merge_aidiy_models(mut models: Vec<ModelPreset>, aidiy: Vec<ModelP
                         preset.supported_reasoning_efforts = supported.clone();
                     }
                 }
-                // AiDiy: 公式モデル一覧 (2026-11-19) の明示値だけを UI の不足時に補完。
+                // AiDiy: 取得したモデル情報を優先し、固定候補だけは不足時に既定の選択肢を補完。
                 // https://developers.openai.com/api/docs/models
                 // API-key 接続は catalog discovery 非対応の場合がある。未知モデルへは広げない。
                 if preset.supported_reasoning_efforts.is_empty()
-                    && matches!(name, "gpt-6.2-sol" | "gpt-6.2-astra")
+                    && matches!(name, "gpt-6.2-sol" | "gpt-6.3-astra")
                 {
                     use codex_protocol::openai_models::ReasoningEffort;
                     use codex_protocol::openai_models::ReasoningEffortPreset;

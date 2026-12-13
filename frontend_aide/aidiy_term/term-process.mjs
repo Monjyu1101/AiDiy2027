@@ -7,13 +7,14 @@ import { fork, execFile } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { termEnvironment } from './term-environment.mjs';
+import { aidiyCliEnvironment } from '../../scripts/aidiy-cli-environment.mjs';
 
 // ネイティブPTYとその補助スレッドを端末ごとのプロセスに閉じ込める。
 // ElectronからもNodeモードで起動し、窓を閉じた時はプロセスツリーごと終了する。
 export function spawnTerm(shell, args, options) {
   const events = new EventEmitter();
   const child = fork(fileURLToPath(new URL('./term-worker.mjs', import.meta.url)), [], {
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, execArgv: [], windowsHide: true,
+    env: { ...aidiyCliEnvironment(process.env), ELECTRON_RUN_AS_NODE: '1' }, execArgv: [], windowsHide: true,
     stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
   });
   let ended = false, ready = false, failure = '', pending = [], stopping;

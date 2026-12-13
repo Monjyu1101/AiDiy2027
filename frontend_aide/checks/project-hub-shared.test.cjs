@@ -2,15 +2,26 @@
 // Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE for full terms.
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {spawn}=require('node:child_process'),{once}=require('node:events'),{createInterface}=require('node:readline');
-const {mkdtempSync,mkdirSync}=require('node:fs'),{tmpdir}=require('node:os'),{join}=require('node:path');
+const {mkdtempSync,mkdirSync,rmSync}=require('node:fs'),{tmpdir}=require('node:os'),{join}=require('node:path');
 const {hubPython,hubFixture}=require('./hub-python.cjs');
 const {createProjectHub}=require('../デスクトップ/エージェントハブ.cjs');
 const tick=()=>new Promise(r=>setImmediate(r));
-test('別プロセス相当のHUB・AIDE Code・単独Code・単独Naviが実HTTPで既定オフ、復元・明示連携で実行・配達・停止する', {timeout:45000},async()=>{
+test('別プロセス相当のHUB・AIDE Code・単独Code・単独Naviが実HTTPで既定オフ、復元・明示連携で実行・配達・停止する', {timeout:45000},async t=>{
  const folder=mkdtempSync(join(tmpdir(),'aidiy-shared-http-'));
- const python=spawn(hubPython,['-u',hubFixture('hub_http_fixture.py'),folder],{windowsHide:true,env:{...process.env,PYTHONIOENCODING:'utf-8'},stdio:['ignore','pipe','inherit']});
- const exited=once(python,'exit');const lines=createInterface({input:python.stdout});
- const [line]=await once(lines,'line'),{url}=JSON.parse(line);const clients=[];
+ let python,closed;
+ t.after(async()=>{
+  // Windows で試験DBのハンドルが解放されてから、今回作ったフォルダだけを消す。
+  python?.kill();
+  await closed;
+  rmSync(folder,{recursive:true,force:true,maxRetries:5,retryDelay:100});
+ });
+ python=spawn(hubPython,['-B','-u',hubFixture('hub_http_fixture.py'),folder],{windowsHide:true,env:{...process.env,PYTHONIOENCODING:'utf-8'},stdio:['ignore','pipe','inherit']});
+ closed=new Promise(resolve=>python.once('close',resolve));
+ const lines=createInterface({input:python.stdout});
+ const [line]=await Promise.race([once(lines,'line'),once(python,'close').then(([code])=>{
+  throw new Error(`HUB HTTP試験サーバーが起動前に終了しました (code=${code})`);
+ })]);
+ const {url}=JSON.parse(line);const clients=[];
  for(let i=0;i<50;i++){try{await fetch(url+'/docs');break;}catch{await new Promise(r=>setTimeout(r,100));}}
  const makeCode=()=>{let done;return{starts:0,stops:0,delivered:[],state:()=>({準備済:true,実行中:false,provider:'fixture',会話ID:'original'}),hold(){},run(t){this.starts++;this.task=t;return new Promise(r=>done=r);},finish(){done({成功:true,終了確認:true,結果:'HTTP経由の回答'});},stop(){this.stops++;done?.({成功:false,終了確認:true,結果:'停止済'});},deliver(id,text,conversation){this.delivered.push({id,text,conversation});return true;},diagnosis:()=>({result:{schemaVersion:3,requestId:'d1',checkedAt:10,nextPrompt:'診断から依頼',nextItemId:'x',items:[{id:'x',progress:0}]}})};};
  function client(kind,project=folder){
@@ -72,5 +83,5 @@ test('別プロセス相当のHUB・AIDE Code・単独Code・単独Naviが実HTT
   assert.ok(history.依頼.some(t=>t.結果==='HTTP経由の回答'&&t.状態==='完了'));
   assert.equal((await code.call('history',{offset:0})).ok,false,'履歴IPCはHUB窓専用');
   assert.deepEqual((await client('hub',otherPath).call('history',{offset:0})).依頼,[]);
- }finally{await Promise.all(clients.map(c=>c.manager.close()));python.kill();await exited;lines.close();}
+ }finally{await Promise.all(clients.map(c=>c.manager.close()));}
 });

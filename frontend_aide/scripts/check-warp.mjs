@@ -12,7 +12,8 @@
 // ルートから node frontend_aide/scripts/check-warp.mjs。オフラインだけを使いAI接続はしない。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync, utimesSync } from 'node:fs';
+import { finishBrowserCheck } from './browser-check-cleanup.mjs';
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { startDevelopment } from '../server.mjs';
@@ -275,11 +276,5 @@ try {
   console.log('WARP PASS: 船体位置を固定した旋回、正面を維持した前進、光跡、子階層到着、ゲート帰還');
   ws.close();
 } finally {
-  chrome.kill();
-  await app.close();
-  await sleep(300);
-  if (!resolve(profile).startsWith(resolve(tmpdir()) + (process.platform === 'win32' ? '\\' : '/'))) throw new Error('一時パスが不正です');
-  if (!resolve(project).startsWith(resolve(tmpdir()) + (process.platform === 'win32' ? '\\' : '/'))) throw new Error('一時プロジェクトが不正です');
-  rmSync(project,{recursive:true,force:true});
-  try { rmSync(profile, { recursive: true, force: true }); } catch { /* Chrome が掴んでいれば残す */ }
+  await finishBrowserCheck(chrome, [profile, project], () => app.close());
 }

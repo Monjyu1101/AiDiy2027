@@ -38,7 +38,7 @@ class NaviLifecycle(unittest.TestCase):
         with patch.object(setup, 'load_setup_module', return_value=launcher), patch.object(setup.subprocess, 'run', side_effect=AssertionError('no installation')), patch.object(setup.subprocess, 'Popen', side_effect=AssertionError('no launch')):
             self.assertTrue(setup.register_launchers(host))
         kinds = [call.args[1] for call in launcher.install_launcher.call_args_list]
-        self.assertEqual(kinds[:5], ['aide', 'hub', 'term', 'browser', 'navi'])
+        self.assertEqual(kinds[:5], ['aide', 'term', 'browser', 'navi', 'hub'])
         self.assertEqual(kinds.count('navi'), 1)
         self.assertNotIn('aidiy_navi', (ROOT / 'scripts/起動対象.json').read_text(encoding='utf-8'))
         for icon in ('frontend_aide/public/AiDiy_navi.png', 'frontend_diag/static/AiDiy_navi.png'):

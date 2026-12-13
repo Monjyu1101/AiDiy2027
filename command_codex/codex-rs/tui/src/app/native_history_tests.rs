@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Native output preserves ordering, quota warning visibility, and replay consistency.
 
 use super::*;
@@ -32,7 +33,9 @@ async fn quota_warnings_are_emitted_once_and_survive_native_replay() -> Result<(
         app.finish_initial_history_replay_buffer(&mut tui);
         let inserted = tui.pending_history_lines_for_test();
         insta::allow_duplicates! {
-            insta::assert_snapshot!("native_quota_warning", inserted.iter().map(|line| line.line.to_string()).collect::<Vec<_>>().join("\n"));
+            insta::with_settings!({prepend_module_to_snapshot => false}, {
+                insta::assert_snapshot!("native_quota_warning", inserted.iter().map(|line| line.line.to_string()).collect::<Vec<_>>().join("\n"))
+            });
         }
         assert_eq!(
             app.render_transcript_lines_for_reflow(/*width*/ 80).lines,
@@ -165,8 +168,14 @@ async fn settled_tool_precedes_queued_output_and_is_not_emitted_twice() -> Resul
     app.flush_native_history(&mut tui);
     assert_eq!(tui.pending_history_lines_for_test(), lines);
     // Rollback replay consumes even a queue larger than one frame's drain budget.
-    for cell in app.transcript_cells.iter().rev().take(CELLS_PER_FRAME + 1) {
-        app.native_history.defer(cell);
+    let thread_view = app.thread_views.current_mut();
+    for cell in thread_view
+        .transcript_cells
+        .iter()
+        .rev()
+        .take(CELLS_PER_FRAME + 1)
+    {
+        thread_view.native_history.defer(cell);
     }
     app.rebuild_transcript_after_backtrack(
         &mut tui,

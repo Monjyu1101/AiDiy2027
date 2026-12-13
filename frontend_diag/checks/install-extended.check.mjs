@@ -7,6 +7,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createInstallManager} from '../diag/導入管理/導入管理.mjs';
+import path from 'node:path';
+import {FFMPEG_IDS,inspectFfmpeg} from '../diag/導入管理/ffmpeg.mjs';
 import {catalog} from '../diag/診断/probes.mjs';
 const ids=['ffmpeg','ffprobe','ffplay','uv','ollama','obs','code','agy','node','grok','chrome','python','electron'];
 const entries=ids.map(id=>({id,name:id,commands:[id]}));
@@ -20,7 +22,7 @@ function fixture(t,overrides={}){
   const inspectAntigravityFn=async()=>({item:{id:'agy',操作:['導入','再導入','削除']},context:{prefix:'C:\\fixture\\agy\\bin'}});
   const inspectGrokFn=async()=>({item:{id:'grok',操作:['導入','再導入','削除']},context:{prefix:'C:\\fixture\\.grok\\bin',lockKey:'C:\\fixture\\.grok\\bin'}});
   const execute=async(entry,action,context,options)=>{calls.push({id:entry.id,action,context,options});options.onData('固定プロバイダーの合成ログ\n');return success;};
-  const manager=createInstallManager({entries,env:{PATH:'C:\\fixture',OPENAI_API_KEY:'fixture-private-key'},platform:'win32',findNpmFn:()=>assert.fail('npm 非対象'),inspectWingetFn,inspectAntigravityFn,inspectGrokFn,executeWingetFn:execute,executeAntigravityFn:execute,executeGrokFn:execute,acquireLock:async key=>{locks.push(key);return async()=>{};},run:()=>assert.fail('実コマンド禁止'),probeFn:async entry=>{probes.push(entry.id);return {id:entry.id,状態:'OK',説明:'共通 probe の合成結果',確認日時:'2026-10-19T23:00:00Z'};},onResult:result=>{results.push(result.id);return {確認済み:results.length===3};},...overrides});
+  const manager=createInstallManager({entries,env:{PATH:'C:\\fixture',OPENAI_API_KEY:'fixture-private-key'},platform:'win32',findNpmFn:()=>assert.fail('npm 非対象'),inspectWingetFn,inspectFfmpegFn:async entry=>({item:{id:entry.id,操作:['導入','再導入','削除']},context:{prefix:'fixture-ffmpeg'}}),executeFfmpegFn:execute,inspectAntigravityFn,inspectGrokFn,executeWingetFn:execute,executeAntigravityFn:execute,executeGrokFn:execute,acquireLock:async key=>{locks.push(key);return async()=>{};},run:()=>assert.fail('実コマンド禁止'),probeFn:async entry=>{probes.push(entry.id);return {id:entry.id,状態:'OK',説明:'共通 probe の合成結果',確認日時:'2026-10-19T23:00:00Z'};},onResult:result=>{results.push(result.id);return {確認済み:results.length===3};},...overrides});
   t.after(()=>manager.close());return {manager,probes,results,calls,locks};
 }
 test('FFmpeg は各行から単一パッケージ操作を行い、終了後3行を共通 probe / 結果反映へ1回ずつ渡す',async t=>{
@@ -36,7 +38,7 @@ test('FFmpeg は各行から単一パッケージ操作を行い、終了後3行
 test('FFmpeg の削除失敗・中止でも3項目を確認し、1項目の probe 例外で後続を飛ばさない',async t=>{
   for(const action of ['失敗','中止','probe例外']){
     const gate=defer();let executing=false;const probes=[];
-    const f=fixture(t,{executeWingetFn:async(_entry,_action,_context,options)=>{executing=true;if(action==='中止'){await gate.promise;assert.equal(options.signal.aborted,true);}if(action==='失敗')throw Object.assign(Error('合成の失敗'),{status:409});},probeFn:async entry=>{probes.push(entry.id);if(action==='probe例外'&&entry.id==='ffprobe')throw Error('private detail');return {id:entry.id,状態:'未検出',パス:null};}});
+    const f=fixture(t,{executeFfmpegFn:async(_entry,_action,_context,options)=>{executing=true;if(action==='中止'){await gate.promise;assert.equal(options.signal.aborted,true);}if(action==='失敗')throw Object.assign(Error('合成の失敗'),{status:409});},probeFn:async entry=>{probes.push(entry.id);if(action==='probe例外'&&entry.id==='ffprobe')throw Error('private detail');return {id:entry.id,状態:'未検出',パス:null};}});
     const state=await f.manager.start('ffmpeg','削除');await until(()=>executing);
     if(action==='中止'){await f.manager.cancel(state.実行.実行ID);gate.resolve();}
     const job=await settled(f.manager);assert.deepEqual(probes,['ffmpeg','ffprobe','ffplay']);assert.doesNotMatch(job.ログ,/private detail/);
@@ -110,4 +112,36 @@ test('Antigravity の操作後は agy.exe の一覧も再確認し、残って�
     assert.deepEqual(job.結果一覧.map(row=>row.id),['agy','agy-exe']);assert.equal(job.結果.id,'agy');assert.deepEqual(job.関連項目,['agy']);
     assert.match(job.ログ,/確認結果 \[agy\.exe\]: OK/);
   }
+});
+
+test('FFmpeg は固定スクリプトで専用配置だけを管理し、外部版が残っても削除成功',async t=>{
+  let state='missing';
+  const commands=[];
+  const home=path.resolve('fixture-home');
+  const f=fixture(t,{
+    inspectFfmpegFn:(entry,opts)=>inspectFfmpeg(entry,{...opts,home,resolve:async()=>path.resolve('python.exe')}),
+    executeFfmpegFn:undefined,
+    inspectWingetFn:async({entries})=>{
+      assert.ok(entries.every(entry=>!FFMPEG_IDS.includes(entry.id)));
+      return {items:entries.map(entry=>({id:entry.id,操作:[]}))};
+    },
+    run:async cmd=>{
+      assert.equal(path.basename(cmd.args[4]),'windows_ffmpeg.py');
+      assert.deepEqual(cmd.args.slice(0,4),['-I','-B','-X','utf8']);
+      assert.equal(cmd.env.OPENAI_API_KEY,undefined);
+      const action=cmd.args.at(-1);
+      if(action==='status')cmd.onData(JSON.stringify({state}));
+      else {commands.push(action);state=action==='remove'?'missing':'managed';}
+      return success;
+    },
+    probeFn:async entry=>({id:entry.id,状態:'OK',パス:'C:/external/'+entry.id+'.exe'}),
+  });
+  for(const [id,action] of [['ffplay','導入'],['ffprobe','再導入'],['ffmpeg','削除']]){
+    await f.manager.start(id,action);
+    const job=await settled(f.manager);
+    assert.equal(job.状態,'完了',job.ログ);
+    assert.equal(job.結果一覧.length,3);
+  }
+  assert.deepEqual(commands,['install','reinstall','remove']);
+  assert.deepEqual(f.locks,Array(3).fill(path.join(home,'.aidiy','bin','ffmpeg')));
 });

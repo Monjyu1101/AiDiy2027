@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 use codex_core_plugins::store::PLUGINS_CACHE_DIR;
 use codex_utils_path_uri::PathUri;
 use crossterm::event::KeyCode;
@@ -402,7 +403,9 @@ mod tests {
             popup.move_down();
         }
 
-        insta::assert_snapshot!("skill_popup_scrolled", render_popup(&popup, /*width*/ 72));
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!("skill_popup_scrolled", render_popup(&popup, /*width*/ 72))
+        });
     }
 
     #[test]
@@ -428,7 +431,9 @@ mod tests {
                 snapshots.push(format!("name={name:?}, width={width}\n{rendered}"));
             }
         }
-        insta::assert_snapshot!("skill_popup_category_tags", snapshots.join("\n\n"));
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!("skill_popup_category_tags", snapshots.join("\n\n"))
+        });
     }
 
     #[test]
@@ -452,10 +457,12 @@ mod tests {
                 (0, Some(vec![0, 1]), 0),
             ]
         );
-        insta::assert_snapshot!(
-            "skill_popup_lowercase_expansion",
-            render_popup(&popup, /*width*/ 48)
-        );
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(
+                "skill_popup_lowercase_expansion",
+                render_popup(&popup, /*width*/ 48)
+            )
+        });
     }
 
     #[test]
@@ -543,9 +550,11 @@ mod tests {
         );
 
         popup.set_query("tool-οσ");
-        insta::assert_snapshot!(
-            "skill_popup_folded_name",
-            render_popup(&popup, /*width*/ 48)
-        );
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(
+                "skill_popup_folded_name",
+                render_popup(&popup, /*width*/ 48)
+            )
+        });
     }
 }

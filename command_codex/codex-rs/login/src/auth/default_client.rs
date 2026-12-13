@@ -153,7 +153,7 @@ pub fn get_codex_user_agent() -> String {
     // OS discovery can spawn subprocesses on Linux. Reuse it across requests,
     // while continuing to read the mutable originator and suffix below.
     static OS_INFO: LazyLock<os_info::Info> = LazyLock::new(os_info::get);
-    // AiDiy: 送る版番号は実行ファイルの隣の aidiy_codex_settings.json の client_version（無ければ 0.169.0）。
+    // AiDiy: 送る版番号は実行ファイルの隣の aidiy_codex_settings.json の client_version（未設定時は実行ファイルの版）。
     let build_version = crate::aidiy_settings::aidiy_client_version();
     let os_info = &*OS_INFO;
     let originator = originator();

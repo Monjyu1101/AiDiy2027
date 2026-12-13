@@ -1,5 +1,6 @@
 import {
   activeAiDiyGoogleProvider,
+  aidiyBridgeProvider,
   aidiyGoogleApiKey,
   aidiyGeminiReadOnly,
 } from '../aidiy/routes.js';
@@ -1601,14 +1602,14 @@ export class Config implements McpContext, AgentLoopContext {
       const expected =
         aidiyProvider === 'google_oauth'
           ? AuthType.LOGIN_WITH_GOOGLE
-          : AuthType.USE_GEMINI;
+          : aidiyBridgeProvider(aidiyProvider) ? AuthType.GATEWAY : AuthType.USE_GEMINI;
       if (authMethod !== expected)
         throw new Error(
           '別の認証経路を使うには aidiy_gemini --model で起動し直してください。',
         );
       apiKey = aidiyGoogleApiKey(aidiyProvider);
       baseUrl =
-        aidiyProvider === 'google_oauth'
+        aidiyProvider === 'google_oauth' || aidiyBridgeProvider(aidiyProvider)
           ? undefined
           : 'https://generativelanguage.googleapis.com';
       customHeaders = undefined;

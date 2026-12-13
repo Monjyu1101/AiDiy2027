@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Offline edits retain the same attachment bookkeeping as ordinary text edits.
 
 use super::super::tests::new_test_composer;
@@ -109,7 +110,9 @@ fn offline_delete_reveals_the_edited_row_without_moving_the_caret() {
         })
         .collect::<Vec<_>>()
         .join("\n");
-    insta::assert_snapshot!("offline_delete_after_wheel", rows);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("offline_delete_after_wheel", rows)
+    });
 }
 
 #[test]
@@ -237,7 +240,9 @@ fn unavailable_thread_accepts_highlighted_recovery_completion() {
     terminal
         .draw(|frame| composer.render(frame.area(), frame.buffer_mut()))
         .unwrap();
-    insta::assert_snapshot!("unavailable_thread_recovery_completion", terminal.backend());
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("unavailable_thread_recovery_completion", terminal.backend())
+    });
     assert_eq!(
         composer.handle_restricted_key(
             KeyCode::Enter.into(),
@@ -351,7 +356,9 @@ fn disconnected_menu_keeps_its_selection_across_redraws_and_restores_the_catalog
     terminal
         .draw(|frame| composer.render(frame.area(), frame.buffer_mut()))
         .unwrap();
-    insta::assert_snapshot!("disconnected_command_menu", terminal.backend());
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("disconnected_command_menu", terminal.backend())
+    });
     assert_eq!(
         composer.handle_restricted_key(KeyCode::Tab.into(), mode),
         InputResult::None
@@ -362,7 +369,9 @@ fn disconnected_menu_keeps_its_selection_across_redraws_and_restores_the_catalog
     terminal
         .draw(|frame| composer.render(frame.area(), frame.buffer_mut()))
         .unwrap();
-    insta::assert_snapshot!("disconnected_server_command", terminal.backend());
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("disconnected_server_command", terminal.backend())
+    });
     for key in [KeyCode::Enter, KeyCode::Tab] {
         assert_eq!(
             composer.handle_restricted_key(key.into(), mode),
@@ -642,5 +651,28 @@ fn disconnected_mid_token_keeps_arguments_and_dispatches_literal_aliases() {
     assert_eq!(
         composer.handle_restricted_key(KeyCode::Enter.into(), mode),
         InputResult::Command(SlashCommand::Rc)
+    );
+}
+
+#[test]
+fn disconnected_shutdown_prefix_requires_completion_before_submit() {
+    let (mut composer, _) = new_test_composer();
+    let mode = RestrictedInputMode::Disconnected;
+    for ch in "/q".chars() {
+        composer.handle_restricted_key(KeyCode::Char(ch).into(), mode);
+    }
+    assert_eq!(
+        composer.handle_restricted_key(KeyCode::Enter.into(), mode),
+        InputResult::None
+    );
+    assert_eq!(composer.current_text(), "/q");
+    assert_eq!(
+        composer.handle_restricted_key(KeyCode::Tab.into(), mode),
+        InputResult::None
+    );
+    assert_eq!(composer.current_text(), "/quit ");
+    assert_eq!(
+        composer.handle_restricted_key(KeyCode::Enter.into(), mode),
+        InputResult::Command(SlashCommand::Quit)
     );
 }

@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 use crossterm::event::KeyCode;
 use crossterm::event::KeyEvent;
 use crossterm::event::KeyEventKind;
@@ -36,6 +37,7 @@ where
         header,
         blossom: std::cell::RefCell::new(blossom),
         motion: crate::motion::MotionMode::Animated,
+        max_conversation_width: None,
         bottom_pane: startup_draft_bottom_pane(
             AppEventSender::new(tx),
             FrameRequester::test_dummy(),
@@ -259,7 +261,9 @@ fn startup_draft_renders_full_empty_and_multiline_composer_frames() {
         snapshots.push(format!("{label} ({width} columns):\n{frame}"));
     }
 
-    insta::assert_snapshot!("startup_draft_full_frames", snapshots.join("\n---\n"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("startup_draft_full_frames", snapshots.join("\n---\n"))
+    });
 }
 
 #[test]
@@ -311,12 +315,14 @@ fn terminal_app_ssh_fallback_renders_inline_startup() {
             "terminal_app_over_ssh={prefer_inline_screen}, owned={owned}\n{frame}"
         ));
     }
-    insta::assert_snapshot!(
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
         "terminal_app_ssh_startup",
         frames
             .join("\n---\n")
             .replace(crate::version::CODEX_CLI_VERSION, "<VERSION>")
-    );
+    )
+    });
 }
 
 #[tokio::test]
@@ -402,10 +408,78 @@ async fn startup_draft_clears_loading_status_when_starting_fresh() {
         snapshots.push(format!("{label}:\nbefore:\n{before}\nafter:\n{after}"));
     }
 
-    insta::assert_snapshot!(
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
         "startup_draft_fresh_session_transitions",
         snapshots.join("\n---\n")
-    );
+    )
+    });
+}
+
+#[tokio::test]
+async fn first_startup_frame_caps_the_draft_without_resizing_the_viewport() -> anyhow::Result<()> {
+    use ratatui::layout::Size;
+    use ratatui::style::Color;
+
+    let size = Size::new(/*width*/ 164, /*height*/ 57);
+    let draft = format!("{}last startup word", "draft ".repeat(15));
+    let colors = crate::terminal_probe::DefaultColors {
+        fg: (225, 225, 225),
+        bg: (32, 37, 49),
+    };
+    crate::terminal_palette::with_test_default_colors(colors, || {
+        let composer_bg = crate::style::user_message_bg(colors.bg);
+        let mut snapshots = Vec::new();
+        for (mode, owned) in [("inline", false), ("owned", true)] {
+            let mut tui = crate::tui::test_support::make_test_tui_with_size(size)?;
+            tui.set_owned_screen(owned)?;
+            let mut pump = quiet_startup_test_pump();
+            pump.motion = crate::motion::MotionMode::Reduced;
+            pump.max_conversation_width = Some(80);
+            for (text, line) in [("", "Ask Codex"), (&draft, "› draft")] {
+                pump.bottom_pane.insert_str(text);
+                pump.show(&mut tui)?;
+
+                let buffer = tui.terminal.previous_buffer();
+                assert_eq!(buffer.area.width, size.width);
+                let rows = buffer
+                    .content()
+                    .chunks(usize::from(size.width))
+                    .collect::<Vec<_>>();
+                let row_text = |row: &[ratatui::buffer::Cell]| {
+                    row.iter()
+                        .map(ratatui::buffer::Cell::symbol)
+                        .collect::<String>()
+                };
+                let composer_row = rows
+                    .iter()
+                    .position(|row| row_text(row).contains(line))
+                    .expect("the first frame displays the placeholder or draft");
+                assert_eq!(rows[composer_row][79].bg, composer_bg);
+                assert_eq!(rows[composer_row][80].bg, Color::Reset);
+                assert!(tui.terminal.last_known_cursor_pos.x < 80);
+                if !text.is_empty() {
+                    assert!(row_text(rows[composer_row + 1]).contains("last startup word"));
+                    assert_eq!(rows[composer_row + 1][79].bg, composer_bg);
+                    assert_eq!(rows[composer_row + 1][80].bg, Color::Reset);
+                }
+
+                for row in &rows[composer_row..composer_row + 1 + usize::from(!text.is_empty())] {
+                    let shaded = row.iter().filter(|cell| cell.bg == composer_bg).count();
+                    snapshots.push(format!(
+                        "{mode} ({shaded}/{} shaded): {}",
+                        row.len(),
+                        row_text(row).trim_end()
+                    ));
+                }
+            }
+            tui.set_owned_screen(/*owned*/ false)?;
+        }
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!("startup_composer_width", snapshots.join("\n"))
+        });
+        Ok(())
+    })
 }
 
 #[tokio::test]
@@ -894,7 +968,9 @@ async fn startup_draft_applies_super_editor_keymap_without_inserting_pending_new
         })
         .collect::<Vec<_>>()
         .join("\n");
-    insta::assert_snapshot!("startup_draft_safe_chord_guide", text);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("startup_draft_safe_chord_guide", text)
+    });
     pump.handle_event(&mut tui, TuiEvent::Key(KeyCode::Char('e').into()))
         .expect("complete startup editor chord");
     assert_eq!(pump.bottom_pane.composer_cursor(), "draftx".len());
@@ -936,20 +1012,16 @@ async fn startup_draft_waits_for_onboarding_before_accepting_input() {
         codex_home.path().join("system.toml"),
     )
     .expect("resolve missing system configuration");
-    let search_override = [("web_search".to_string(), toml::Value::String("live".into()))];
-    pump.initial_screen =
-        if crate::startup_preflight::has_only_search_config_override(&search_override)
-            && crate::startup_preflight::should_delay_startup_composer_for_first_login(
-                codex_home.path(),
-                Ok(system_config_path),
-                || Ok(false),
-                |name| (name == "CODEX_HOME").then(|| codex_home.path().as_os_str().to_os_string()),
-            )
-        {
-            StartupDraftInitialScreen::Onboarding
-        } else {
-            StartupDraftInitialScreen::Composer
-        };
+    pump.initial_screen = if crate::startup_preflight::should_delay_startup_composer_for_first_login(
+        codex_home.path(),
+        Ok(system_config_path),
+        || Ok(false),
+        |name| (name == "CODEX_HOME").then(|| codex_home.path().as_os_str().to_os_string()),
+    ) {
+        StartupDraftInitialScreen::Onboarding
+    } else {
+        StartupDraftInitialScreen::Composer
+    };
     let mut tui = crate::tui::test_support::make_test_tui().expect("create test terminal");
     pump.redraw_if_visible(&mut tui)
         .expect("keep the composer hidden until onboarding finishes");
@@ -985,7 +1057,9 @@ async fn startup_draft_waits_for_onboarding_before_accepting_input() {
         .replace(crate::version::CODEX_CLI_VERSION, "<VERSION>");
     drop(renderable);
     frames.push_str(&format!("\n---\nafter onboarding:\n{visible_frame}"));
-    insta::assert_snapshot!("startup_draft_onboarding_transition", frames);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("startup_draft_onboarding_transition", frames)
+    });
 
     pump.handle_event(
         &mut tui,

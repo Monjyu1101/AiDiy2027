@@ -43,7 +43,7 @@ function menuFixture(mode='offline',active=true,connected=false){
 test('オフラインでBrowserを利用でき、Gitはリポジトリがある場合に有効',()=>{
  for(const mode of ['offline','online']){
   const f=menuFixture(mode);
-  const expected=mode==='offline'?['term','browser','code','git','cpu']:['term','browser','navigation','code','live','avatar','hub','task','team','git','cpu'];
+  const expected=mode==='offline'?['term','browser','code','git','cpu']:['term','browser','navigation','code','live','hub','task','team','avatar','git','cpu'];
   assert.deepEqual(Array.from(f.desktopItems.value,x=>x.key),expected);
   if(mode==='offline')assert.deepEqual(Array.from(f.webItems.value,x=>x.key),expected);
   assert.equal(f.available.value,true);

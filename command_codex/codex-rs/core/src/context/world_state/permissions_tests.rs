@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 use super::*;
 use crate::context::world_state::test_support::FragmentSectionTestExt as _;
 use crate::context::world_state::test_support::render_section_cases;
@@ -53,19 +54,21 @@ fn snapshots() {
         /*per_environment*/ true,
     );
 
-    insta::assert_snapshot!(render_section_cases(&[
-        (Absent, Absent),
-        (Absent, Known(&read_only)),
-        (Known(&read_only), Known(&read_only)),
-        (Known(&read_only), Known(&full_access)),
-        (Known(&read_only), Known(&never_ask)),
-        (Unknown, Known(&read_only)),
-        (Known(&read_only), Known(&only_a)),
-        (Known(&scoped), Known(&only_a)),
-        (Known(&only_a), Known(&only_a)),
-        (Known(&only_a), Known(&fallback)),
-        (Known(&only_a), Known(&read_only)),
-    ]));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("permissions_snapshots", render_section_cases(&[
+            (Absent, Absent),
+            (Absent, Known(&read_only)),
+            (Known(&read_only), Known(&read_only)),
+            (Known(&read_only), Known(&full_access)),
+            (Known(&read_only), Known(&never_ask)),
+            (Unknown, Known(&read_only)),
+            (Known(&read_only), Known(&only_a)),
+            (Known(&scoped), Known(&only_a)),
+            (Known(&only_a), Known(&only_a)),
+            (Known(&only_a), Known(&fallback)),
+            (Known(&only_a), Known(&read_only)),
+        ]))
+    });
 }
 
 #[test]
@@ -137,10 +140,12 @@ fn approved_prefix_is_rendered_without_reinjecting_permissions() {
     let model_visible_before_and_after = format!(
         "BEFORE APPROVAL — PERMISSIONS ALREADY IN CONTEXT (CONDENSED)\n{before_approval_permissions}\n\nAFTER APPROVAL — WORLD-STATE DIFF APPENDS\n{rendered_update}\n\nFULL PERMISSIONS BLOCK APPENDED AFTER APPROVAL\nNone",
     );
-    insta::assert_snapshot!(
-        "approved_prefix_is_rendered_without_reinjecting_permissions",
-        model_visible_before_and_after
-    );
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
+            "approved_prefix_is_rendered_without_reinjecting_permissions",
+            model_visible_before_and_after
+        )
+    });
 }
 
 #[test]

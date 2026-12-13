@@ -8,13 +8,14 @@
 // ルートから node frontend_aide/scripts/check-navigation.mjs。CHROME_PATHでブラウザを指定可能。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { finishBrowserCheck } from './browser-check-cleanup.mjs';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createCoreConnection } from '../viewer/core-connection.mjs';
-import {startMockDevelopment as startDevelopment,mockOutput,mockStage,removeMockDirectory} from '../checks/navigation-mock-support.mjs';
+import {startMockDevelopment as startDevelopment,mockOutput,mockStage} from '../checks/navigation-mock-support.mjs';
 
 const chromePath = process.env.CHROME_PATH || [process.env.PROGRAMFILES, process.env['PROGRAMFILES(X86)'], process.env.LOCALAPPDATA]
   .filter(Boolean).flatMap(base => ['Google/Chrome/Application/chrome.exe', 'Microsoft/Edge/Application/msedge.exe'].map(tail => join(base, tail))).find(existsSync)
@@ -40,7 +41,7 @@ const connection = createCoreConnection(project, { target: `http://127.0.0.1:${c
 let aiCalls=0,dependencyReady=true,failNext=false,holdNext=false,releaseHeld;
 const app = await startDevelopment(project, { connection, navigationOptions:{availability:async()=>({available:dependencyReady,reason:dependencyReady?'':'試験依存が停止しています'}),stateRoot:join(temporary,'navigation-state'),runAgent:async({prompt})=>{
  aiCalls++;if(holdNext){holdNext=false;await new Promise(resolve=>releaseHeld=resolve);}if(failNext){failNext=false;throw Error('試験用の応答失敗');}const shape=JSON.parse(prompt.slice(prompt.lastIndexOf('\n')+1).replace(/^入力データ: /,''));
- shape.items=[{id:'one',name:'検索画面の入力を整える',progress:0,reason:'入力欄を確認。空入力の検証を次に行います。'},{id:'two',name:'操作ガイドを整える',progress:50,reason:'既存の章に追記する方針です。'}];shape.items.push({id:'three',name:'長い項目名でも縮小窓で折り返して読めることを確認する',progress:100,reason:'表示確認用の模擬結果です。'});shape.schemaVersion=2;shape.items.forEach((item,index)=>{item.weight=[60,30,10][index];item.weightReason='表示試験用の作業量見積もり';});shape.overall={progress:25,reason:'作業量に基づく加重評価の模擬結果'};shape.nextPrompt='検索画面の空入力とエラー表示を確認し、必要なテストを追加してください。';
+ shape.items=[{id:'one',name:'検索画面の入力を整える',progress:0,reason:'入力欄を確認。空入力の検証を次に行います。'},{id:'two',name:'操作ガイドを整える',progress:50,reason:'既存の章に追記する方針です。'}];shape.items.push({id:'three',name:'長い項目名でも縮小窓で折り返して読めることを確認する',progress:100,reason:'表示確認用の模擬結果です。'});shape.schemaVersion=3;shape.nextItemId='one';shape.items.forEach((item,index)=>{item.weight=[60,30,10][index];item.weightReason='表示試験用の作業量見積もり';});shape.overall={progress:25,reason:'作業量に基づく加重評価の模擬結果'};shape.nextPrompt='検索画面の空入力とエラー表示を確認し、必要なテストを追加してください。';
  await new Promise(r=>setTimeout(r,300));return {content:JSON.stringify(shape)};
 }} });
 const chrome = spawn(chromePath, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${join(temporary, 'browser')}`,
@@ -111,8 +112,9 @@ try {
   assert.equal(aiCalls,0);assert.deepEqual(errors,[]);console.log(JSON.stringify({pass:true,externalAIRequests:0,viewport:[500,600],output:out}));
 
 } finally {
-  socket?.close(); const exited = once(chrome, 'exit'); chrome.kill(); await exited;
-  await code?.close();await standalone?.close();await app.close(); connection.close(); for (const timer of replies) clearTimeout(timer);
-  core.closeAllConnections(); await new Promise(done => core.close(done));
-  removeMockDirectory(temporary);
+  socket?.close();
+  await finishBrowserCheck(chrome, [temporary], async () => {
+    await code?.close();await standalone?.close();await app.close(); connection.close(); for (const timer of replies) clearTimeout(timer);
+    core.closeAllConnections(); await new Promise(done => core.close(done));
+  });
 }

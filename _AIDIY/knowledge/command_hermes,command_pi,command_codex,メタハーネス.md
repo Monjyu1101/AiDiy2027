@@ -21,7 +21,7 @@
 
 Pi / Hermes / Codex → 共通アダプターは JSON を UTF-8 stdin で渡す。共通 CodeAI → `codex_cli` / `aidiy_codex` も `exec ... -`（継続時は `resume <id> -`）と stdin を使い、会話全文をコマンド引数へ載せない。初回・継続・read-only・モデル再選択後の再実行で同じ経路を使う。これにより Windows のコマンド長上限（WinError 206）を避け、改行・引用符を維持する。
 
-`aidiy_codex` の通常モデルが使う Code Mode ホストは本体と同じ版を配置する。Windows では `_compile.py` が公式 npm 配布物の SHA-512 を検証して `~/.aidiy/bin/codex-code-mode-host.exe` を配置する。Windows の read-only 実機試験は共通 CodeAI と同じ `-c features.prefer_mxc=true` を使う。MXC 非対応環境では権限を広げず、元の sandbox 制約を維持する。
+`aidiy_codex` の通常モデルが使う Code Mode ホストは本体と同じ版を配置する。Windows では `_compile.py` が公式 npm 配布物の SHA-512 を検証して `~/.aidiy/bin/codex/codex-code-mode-host.exe` を配置する。Windows の read-only 実機試験は共通 CodeAI と同じ `-c features.prefer_mxc=true` を使う。MXC 非対応環境では権限を広げず、元の sandbox 制約を維持する。
 
 ## 権限モードの同期
 

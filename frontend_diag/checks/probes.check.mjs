@@ -9,6 +9,7 @@ import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import {probe,resolveProgram,resolveMuseInstallation,scan,catalog,expandPath} from '../diag/診断/probes.mjs';
+import {securityVersionWarning} from '../diag/診断/セキュリティバージョン.mjs';
 
 async function fixture(code,options={}) {
  const directory=await mkdtemp(path.join(os.tmpdir(),'diag-test-'));
@@ -66,7 +67,11 @@ test('GUI/no version and Windows wrappers only discover',async()=>{
  const result=await probe(entry,{resolve:async()=>'/fake/tool.cmd'});assert.equal(result.状態,'OK'); }
 });
 test('safe actual Node version',async()=>{
- const result=await probe({id:'node',commands:['node'],version_args:['--version']});assert.equal(result.状態,'OK');assert.equal(result.バージョン,process.versions.node);
+ const result=await probe({id:'node',commands:['node'],version_args:['--version']});
+ assert.equal(result.バージョン,process.versions.node);
+ const warning=securityVersionWarning('node',process.versions.node);
+ assert.equal(result.状態,warning?'注意':'OK');
+ if(warning)assert.ok(result.説明.includes(warning));
 });
 test('default deadline accepts a version command taking longer than five seconds',async()=>{
  const result=await fixture('setTimeout(()=>console.log("1.2.3"),6000)',{timeout:undefined});
@@ -167,7 +172,16 @@ test('coverage is pinned to complete selected-source manifest and exact catalog 
  const manifestBytes=lf(await readFile(new URL('../reference/source-manifest.json',import.meta.url)));
  const catalogBytes=lf(await readFile(new URL('../diag/診断/catalog.json',import.meta.url)));
  assert.equal(coverage.complete,true);assert.equal(coverage.sourceTargetFiles,3333);assert.equal(coverage.scannedSourceFiles,3333);
- assert.equal(JSON.parse(manifestBytes).length,3333);assert.equal(createHash('sha256').update(manifestBytes).digest('hex'),coverage.sourceTargetManifestSha256);
+ const manifest=JSON.parse(manifestBytes);
+ assert.equal(manifest.length,3333);assert.equal(createHash('sha256').update(manifestBytes).digest('hex'),coverage.sourceTargetManifestSha256);
+ assert.equal(new Set(manifest.map(entry=>entry.path)).size,manifest.length);
+ const groups={};
+ for(const entry of manifest){
+  assert.match(entry.sha,/^[a-f0-9]{40}$/);
+  const group=entry.path.split('/')[0];
+  groups[group]=(groups[group]??0)+1;
+ }
+ assert.deepEqual(groups,Object.fromEntries(Object.entries(coverage.groups).map(([name,group])=>[name,group.target])));
  assert.equal(JSON.parse(catalogBytes).length,31);assert.equal(createHash('sha256').update(catalogBytes).digest('hex'),coverage.catalogSha256);
  for (const entry of JSON.parse(catalogBytes)) assert.ok(entry.evidence?.length && entry.evidence.every(e=>e.path && Number.isInteger(e.line) && e.line>0));
 });
@@ -275,7 +289,7 @@ test('Sumatra PDF は Windows の F文書印刷と同じ優先順で配置のみ
  assert.equal(entry.category,'Windows文書印刷');
  const home=await mkdtemp(path.join(os.tmpdir(),'diag-sumatra-'));
  t.after(()=>rm(home,{recursive:true,force:true}));
- const managed=path.join(home,'.aidiy','bin'), custom=path.join(home,'on path');
+ const managed=path.join(home,'.aidiy','bin','sumatrapdf'), custom=path.join(home,'on path');
  const local=path.join(home,'Local AppData'), install=path.join(local,'Programs','SumatraPDF');
  for(const folder of [managed,custom,install]) await mkdir(folder,{recursive:true});
  const options={platform:'win32',home,env:{PATH:custom,LOCALAPPDATA:local},spawnFn:()=>assert.fail('実行してはいけない')};
@@ -295,4 +309,20 @@ test('Sumatra PDF は Windows の F文書印刷と同じ優先順で配置のみ
  await rm(files[1]);
  const result=await probe(entry,options);
  assert.equal(result.状態,'OK');assert.equal(result.パス,files[2]);assert.equal(result.バージョン,null);
+});
+
+test('FFmpeg 3本は専用の ffmpeg フォルダ を優先し、未配置なら PATH を使う',async t=>{
+ const home=await mkdtemp(path.join(os.tmpdir(),'diag-ffmpeg-'));
+ t.after(()=>rm(home,{recursive:true,force:true}));
+ const managed=path.join(home,'.aidiy','bin','ffmpeg'), external=path.join(home,'external');
+ for(const folder of [managed,external]) await mkdir(folder,{recursive:true});
+ for(const id of ['ffmpeg','ffprobe','ffplay']){
+  const entry=(await catalog()).find(item=>item.id===id);
+  const options={platform:'win32',home,env:{PATH:external}};
+  const filename=id+'.exe';
+  await writeFile(path.join(external,filename),'test');
+  assert.equal(await resolveProgram(entry,options),path.join(external,filename));
+  await writeFile(path.join(managed,filename),'test');
+  assert.equal(await resolveProgram(entry,options),path.join(managed,filename));
+ }
 });

@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Implements the `codex doctor` diagnostic report.
 //!
 //! Doctor is intentionally read-mostly: checks inspect the current installation,
@@ -92,6 +93,9 @@ mod updates;
 #[cfg(target_os = "windows")]
 mod windows_dev_drive;
 
+#[cfg(test)]
+#[path = "doctor/auth_tests.rs"]
+mod auth_tests;
 #[cfg(test)]
 #[path = "doctor/desktop_tests.rs"]
 mod desktop_tests;
@@ -445,7 +449,7 @@ async fn build_report(
                 },
                 async {
                     run_sync_check("auth", progress.clone(), || match &auth_manager_result {
-                        Ok(_) => auth_check(config),
+                        Ok(manager) => auth_check(config, manager.is_workload_identity_selected()),
                         Err(error) => DoctorCheck::new(
                             "auth.load",
                             "auth",
@@ -1227,7 +1231,7 @@ fn config_toml_details(config: &Config, details: &mut Vec<String>) {
     }
 }
 
-fn auth_check(config: &Config) -> DoctorCheck {
+fn auth_check(config: &Config, workload_identity_authenticated: bool) -> DoctorCheck {
     let mut details = Vec::new();
     let auth_path = config.codex_home.join("auth.json");
     details.push(format!(
@@ -1258,6 +1262,17 @@ fn auth_check(config: &Config) -> DoctorCheck {
         env_var_present,
     ) {
         return check;
+    }
+
+    if workload_identity_authenticated {
+        return DoctorCheck::new(
+            "auth.credentials",
+            "auth",
+            CheckStatus::Ok,
+            "authenticated using workload identity",
+        )
+        .details(details)
+        .detail("Run codex login status to check the current login.");
     }
 
     match load_auth_dot_json(
@@ -3337,7 +3352,9 @@ mod tests {
 
         assert!(!rendered.contains("private-close-reason"));
         assert!(!rendered.contains("private-stream-error"));
-        insta::assert_snapshot!("websocket_probe_human_output", rendered);
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!("websocket_probe_human_output", rendered)
+        });
     }
 
     #[test]
@@ -3382,11 +3399,12 @@ mod tests {
             ApiError::InvalidRequest { message: message() },
             ApiError::InvalidAudioInput {
                 message: message(),
-                per_recording: true,
+                kind: codex_protocol::error::AudioInputErrorKind::Recording,
             },
             ApiError::ModelNotFound {
                 message: message(),
                 status: Some(http::StatusCode::NOT_FOUND),
+                subreason: None,
             },
             ApiError::InvalidPrompt { message: message() },
             ApiError::ContentPolicyViolation {
@@ -4510,18 +4528,20 @@ mod tests {
                     codex_version: "0.0.0".to_string(),
                     checks: vec![check],
                 };
-                insta::assert_snapshot!(
-                    "doctor_dumb_non_interactive_human",
-                    render_human_report(
-                        &report,
-                        HumanOutputOptions {
-                            show_details: true,
-                            show_all: true,
-                            ascii: true,
-                            color_enabled: false,
-                        }
+                insta::with_settings!({prepend_module_to_snapshot => false}, {
+                    insta::assert_snapshot!(
+                        "doctor_dumb_non_interactive_human",
+                        render_human_report(
+                            &report,
+                            HumanOutputOptions {
+                                show_details: true,
+                                show_all: true,
+                                ascii: true,
+                                color_enabled: false,
+                            }
+                        )
                     )
-                );
+                });
             }
         }
     }
@@ -4609,7 +4629,8 @@ mod tests {
             check.issues[0].remedy.as_deref(),
             Some("check that $TERMINFO points to a readable directory")
         );
-        insta::assert_snapshot!(render_human_report(
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(render_human_report(
             &DoctorReport {
                 schema_version: 1,
                 generated_at: "0s since unix epoch".to_string(),
@@ -4623,7 +4644,8 @@ mod tests {
                 ascii: true,
                 color_enabled: false,
             }
-        ));
+        ))
+        });
     }
 
     #[test]

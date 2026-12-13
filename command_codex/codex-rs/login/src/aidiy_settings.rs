@@ -3,8 +3,8 @@
 // 項目は `client_version`（サーバーへ送る版番号。ここで読む）と `aidiy_root`（AiDiy の場所。
 // codex-model-provider-info の aidiy_sections.rs で読み、command_codex/_compile.py が書き足す）。
 // サーバーはクライアントの版でモデルを
-// 出し分ける（例: gpt-6-luna は 0.155.0 以上）。`~/.aidiy/bin/aidiy_codex(.exe)` の隣の
-// `aidiy_codex_settings.json` を読み、無ければ `{"client_version": "0.174.0"}` で書き出す。
+// 出し分ける（例: gpt-6-luna は 0.155.0 以上）。`~/.aidiy/bin/codex/aidiy_codex(.exe)` の隣の
+// `aidiy_codex_settings.json` を読み、無ければ `{"client_version": "0.177.3"}` で書き出す。
 // 手で書き換えた場合はその値を送る（再ビルド不要）。不正な内容なら既定値を使い、ファイルは上書きしない。
 // 使い道は User-Agent（default_client::get_codex_user_agent）とモデル一覧取得の client_version。
 
@@ -31,7 +31,7 @@ static CLIENT_VERSION: LazyLock<String> = LazyLock::new(|| {
         )
 });
 
-/// サーバーへ送る版番号（例: `0.174.0`）。プロセス内では最初に読んだ値を使い続ける。
+/// サーバーへ送る版番号（例: `0.177.3`）。プロセス内では最初に読んだ値を使い続ける。
 pub fn aidiy_client_version() -> &'static str {
     CLIENT_VERSION.as_str()
 }
@@ -93,11 +93,11 @@ mod tests {
     #[test]
     fn missing_file_is_written_with_default() {
         let dir = tempfile::tempdir().expect("tempdir");
-        assert_eq!(read_or_init_client_version(dir.path()), "0.174.0");
+        assert_eq!(read_or_init_client_version(dir.path()), "0.177.3");
         let written =
             std::fs::read_to_string(dir.path().join(AIDIY_SETTINGS_FILE)).expect("written");
         let settings: Value = serde_json::from_str(&written).expect("json");
-        assert_eq!(settings, serde_json::json!({"client_version": "0.174.0"}));
+        assert_eq!(settings, serde_json::json!({"client_version": "0.177.3"}));
     }
 
     #[test]
@@ -116,15 +116,15 @@ mod tests {
         let path = dir.path().join(AIDIY_SETTINGS_FILE);
         for text in [
             "",
-            "0.174.0",
+            "0.177.3",
             "{}",
             r#"{"client_version": 169}"#,
             r#"{"client_version": "0.169"}"#,
-            r#"{"client_version": "0.174.0 extra"}"#,
+            r#"{"client_version": "0.177.3 extra"}"#,
             r#"{"client_version": "1.2.3/4"}"#,
         ] {
             std::fs::write(&path, text).expect("write");
-            assert_eq!(read_or_init_client_version(dir.path()), "0.174.0", "{text:?}");
+            assert_eq!(read_or_init_client_version(dir.path()), "0.177.3", "{text:?}");
             assert_eq!(std::fs::read_to_string(&path).expect("read"), text);
         }
     }

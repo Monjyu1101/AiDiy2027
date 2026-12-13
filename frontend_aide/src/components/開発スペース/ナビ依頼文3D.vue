@@ -27,9 +27,39 @@ onMounted(() => {
   const el = stage.value;
   renderer.setClearColor(BACKGROUND, 1);
   const scene = new THREE.Scene();scene.name='ナビ依頼文3D';
-  scene.fog = new THREE.Fog(BACKGROUND, 25, 150);   // 遠くのコメントは暗く、近づくほどはっきり見える
+  scene.fog = new THREE.Fog(BACKGROUND, 38, 175);   // 遠くのコメントは暗く、近づくほどはっきり見える
   const camera = new THREE.PerspectiveCamera(62, 1, .2, 300);
   const plane = new THREE.PlaneGeometry(1, 1);
+  // 星は文字の背面にまとめて描き、視点を通過する前に消して奥へ戻す。
+  const sky = new THREE.BufferGeometry();
+  const stars = new Float32Array(600 * 3);
+  for (let i = 0; i < stars.length; i += 3) {
+    stars[i] = (Math.random() - .5) * 174;
+    stars[i + 1] = (Math.random() - .5) * 115;
+    stars[i + 2] = Math.random() * 145;
+  }
+  sky.setAttribute('position', new THREE.BufferAttribute(stars, 3));
+  const light = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: {uTime: {value: 0}},
+    vertexShader: `
+      uniform float uTime;
+      varying float vLight;
+      void main(){
+        float d = 3. + mod(position.z - uTime * 5., 145.);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position.xy, -d, 1.);
+        gl_PointSize = clamp(75. / d, 1.6, 4.);
+        vLight = smoothstep(3.,18.,d) * (1. - smoothstep(70.,148.,d));
+      }`,
+    fragmentShader: `
+      varying float vLight;
+      void main(){
+        float radius = length(gl_PointCoord - .5);
+        gl_FragColor = vec4(.52,.8,1.,vLight * (1. - smoothstep(.05,.5,radius)));
+      }`
+  });
+  const field = new THREE.Points(sky, light);
+  field.renderOrder = -2; field.frustumCulled = false; scene.add(field);
 
   // 文字は断片ごとに1度だけテクスチャにする（白＋黒の縁取り。色はマテリアルの色で掛ける）。
   const textures = new Map();
@@ -82,6 +112,7 @@ onMounted(() => {
       }
       // 視点：ゆっくり揺れる（急な動きはしない）
       camera.position.set(Math.sin(time * .31) * 1.4, Math.sin(time * .23) * .8, 0); camera.rotation.set(Math.sin(time * .19) * .02, Math.sin(time * .27) * .03, Math.sin(time * .17) * .035);
+      light.uniforms.uTime.value = time;
       renderer.render(scene, camera);
     }
     schedule();
@@ -94,6 +125,7 @@ onMounted(() => {
     disposed = true; stopWatch(); frameOwner?.cancelAnimationFrame(raf); unbind();
     for (const mesh of [...active, ...pool]) mesh.material.dispose();
     for (const {texture} of textures.values()) texture.dispose();
+    sky.dispose(); light.dispose();
     plane.dispose(); renderer.dispose(); renderer.forceContextLoss();
   };
 });

@@ -1,6 +1,8 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Dynamic calls must finish visibly whether transcript rows are retained or terminal-owned.
 
 use super::*;
+use crate::bottom_pane::UserInputRequest;
 use crate::transcript_mode::TranscriptMode;
 use codex_app_server_protocol::DynamicToolCallOutputContentItem;
 use codex_app_server_protocol::DynamicToolCallStatus;
@@ -114,10 +116,9 @@ async fn owned_dynamic_activity_updates_the_retained_row_after_config_refresh() 
 async fn turn_finalization_drains_lifecycle_queue_before_interrupting_remaining_calls() {
     let (mut chat, mut events, _ops) = make_chatwidget_manual(/*model_override*/ None).await;
     drain_insert_history(&mut events);
-    chat.interrupts.push_user_input(ToolRequestUserInputParams {
-        thread_id: "thread-1".to_string(),
-        turn_id: "turn-1".to_string(),
-        item_id: "question-1".to_string(),
+    chat.interrupts.push_user_input(UserInputRequest {
+        request_id: codex_app_server_protocol::RequestId::String("question-1".to_string()),
+        thread_id: codex_protocol::ThreadId::new(),
         questions: vec![ToolRequestUserInputQuestion {
             id: "scope".to_string(),
             header: "Scope".to_string(),
@@ -127,7 +128,6 @@ async fn turn_finalization_drains_lifecycle_queue_before_interrupting_remaining_
             options: None,
         }],
         is_blocking: true,
-        auto_resolution_ms: None,
     });
     chat.interrupts
         .push_item_started(dynamic_item("completed", DynamicToolCallStatus::InProgress));
@@ -168,5 +168,7 @@ async fn turn_finalization_drains_lifecycle_queue_before_interrupting_remaining_
     );
     let mut buffer = Buffer::empty(area);
     Paragraph::new(lines).render(area, &mut buffer);
-    insta::assert_snapshot!("interrupted_dynamic_activity", format!("{buffer:?}"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("interrupted_dynamic_activity", format!("{buffer:?}"))
+    });
 }

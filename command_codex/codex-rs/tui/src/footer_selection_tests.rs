@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Exercise the rendered-cell adapter; gesture and clipboard state machines have shared tests.
 
 use super::*;
@@ -58,7 +59,9 @@ fn rendered_selection_preserves_unicode_links_and_the_selected_revision() {
     for position in area.positions() {
         assert_eq!(buffer[position].symbol(), original[position].symbol());
     }
-    insta::assert_snapshot!(format!("{buffer:?}"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("selection_preserves_unicode_links_revision", format!("{buffer:?}"))
+    });
     // A new warning must replace the held revision even while the turn keeps running.
     selection.register(area, /*invalidate*/ true);
     assert!(!selection.view.has_selection_range());

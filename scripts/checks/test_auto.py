@@ -932,6 +932,62 @@ class GitContractTests(unittest.TestCase):
         self.assertEqual((self.repo / 'local.txt').read_text(), 'keep unsaved')
         self.assertEqual(self.git(self.repo, 'rev-parse', 'HEAD').stdout, before)
 
+    def test_long_path_collision_survives_fetch_failure_and_retry(self):
+        # Gitの長いパスと、退避先にディレクトリが増えるPython側の両方を通す。
+        relative = Path(*(['日本語の長い配置先' * 3] * 9), 'ローカル未追跡.txt')
+        self.git(self.repo, 'config', '--local', 'core.longpaths', 'true')
+        local = self.repo / relative
+        self.assertGreater(len(str(local)), 260)
+        local.parent.mkdir(parents=True)
+        local.write_bytes(b'local\x00unsaved')
+        (self.seed / relative).parent.mkdir(parents=True)
+        self.advance(relative)
+        before = self.git(self.repo, 'rev-parse', 'HEAD').stdout
+        self.git(self.repo, 'remote', 'set-url', 'origin', str(self.base / 'unavailable.git'))
+        self.assertNotEqual(self.update().returncode, 0)
+        self.assertEqual(self.git(self.repo, 'rev-parse', 'HEAD').stdout, before)
+        self.assertEqual(local.read_bytes(), b'local\x00unsaved')
+        self.git(self.repo, 'remote', 'set-url', 'origin', str(self.remote))
+        # 実行単位で異なる退避先を使う。
+        self.backup.rename(self.backup.with_name('failed-run'))
+        result = self.update()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(local.read_bytes(), (self.seed / relative).read_bytes())
+        self.assertEqual((self.backup / 'preserved-files' / relative).read_bytes(), b'local\x00unsaved')
+        manifest = json.loads((self.backup / 'preserved-manifest.json').read_text(encoding='utf-8'))
+        self.assertEqual(manifest['failed'], [])
+        self.assertEqual([Path(name) for name in manifest['saved']], [relative])
+
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows CMD の実行試験')
+    def test_long_checkout_cmd_fetch_preserve_and_reset(self):
+        # 本物のバッチから同期部分だけを取り出す。origin は一時ローカルGitに固定。
+        project = self.base / ('長い配置先' * 21) / 'AiDiy2027'
+        project.parent.mkdir()
+        clone = next(line for line in TEXT.splitlines() if line.startswith('git clone '))
+        self.git(self.base, *shlex.split(clone)[1:-2], str(self.remote), str(project))
+        relative = Path('深いフォルダ' * 16) / '未追跡.txt'
+        local = project / relative
+        self.assertGreater(len(str(local)), 260)
+        local.parent.mkdir()
+        local.write_bytes(b'unsaved')
+        (self.seed / relative).parent.mkdir()
+        self.advance(relative)
+        backup = project / 'temp/_auto/cmd-test'
+        backup.mkdir(parents=True)
+        (backup / 'head.txt').write_bytes(self.git(project, 'rev-parse', 'HEAD').stdout)
+        reset = 'git -c submodule.recurse=false reset --hard %RESTORE_HEAD%'
+        body = TEXT[TEXT.index('git fetch --'):TEXT.index(reset) + len(reset)]
+        batch = self.base / 'sync-test.cmd'
+        batch.write_text('@echo off\n' + body + '\nexit /b %ERRORLEVEL%\n:preservation_failed\n:failed\nexit /b 3\n', encoding='cp932')
+        env = dict(os.environ, BACKUP=str(backup), PYTHON=sys.executable,
+                   AIDIY_TEMP=str(self.base), LOG=str(self.base / 'sync.log'))
+        result = subprocess.run(['cmd.exe', '/d', '/c', str(batch)], cwd=project,
+                                env=env, capture_output=True, timeout=90)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((backup / 'preserved-files' / relative).read_bytes(), b'unsaved')
+        self.assertEqual(local.read_bytes(), (self.seed / relative).read_bytes())
+        self.assertEqual(self.git(project, 'rev-parse', 'HEAD').stdout, self.git(self.seed, 'rev-parse', 'HEAD').stdout)
 
     def test_preflight_failure_stops_before_reset(self):
         (self.repo / 'local.txt').write_text('keep unsaved')
@@ -943,19 +999,26 @@ class GitContractTests(unittest.TestCase):
         self.assertEqual((self.repo / 'local.txt').read_text(), 'keep unsaved')
         self.assertEqual(self.git(self.repo, 'rev-parse', 'HEAD').stdout, before)
 
-    def test_preflight_copy_error_is_recorded_and_reset_continues(self):
+    def test_preflight_copy_error_preserves_head_index_and_local_files(self):
+        before = self.git(self.repo, 'rev-parse', 'HEAD').stdout
+        (self.repo / 'local.txt').write_text('keep staged')
+        self.git(self.repo, 'add', 'local.txt')
         (self.repo / 'remote.txt').write_text('keep untracked')
         (self.repo / 'local.txt').write_text('keep unsaved')
         (self.repo / 'unrelated.txt').write_text('leave alone')
         self.advance()
         prefix = "from unittest.mock import patch;import shutil;patch.object(shutil,'copy2',side_effect=PermissionError('fixture copy denied')).start();"
         result = self.update(prefix)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b'overwrite cancelled', result.stderr)
         manifest = json.loads((self.backup / 'preserved-manifest.json').read_text())
         self.assertEqual(manifest['saved'], [])
         self.assertEqual(manifest['failed'], ['remote.txt'])
-        self.assertEqual((self.repo / 'remote.txt').read_text(), 'remote\n')
-        self.assertEqual((self.repo / 'local.txt').read_text(), 'base\n')
+        self.assertFalse(manifest['tracked_changes_discarded'])
+        self.assertEqual(self.git(self.repo, 'rev-parse', 'HEAD').stdout, before)
+        self.assertEqual(self.git(self.repo, 'show', ':local.txt').stdout, b'keep staged')
+        self.assertEqual((self.repo / 'remote.txt').read_text(), 'keep untracked')
+        self.assertEqual((self.repo / 'local.txt').read_text(), 'keep unsaved')
         self.assertEqual((self.repo / 'unrelated.txt').read_text(), 'leave alone')
 
     def test_remote_license_link_is_rejected_but_regular_copy_syncs(self):

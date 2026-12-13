@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 use core_test_support::test_codex::local_requests;
 use std::sync::Arc;
 use std::time::Duration;
@@ -879,6 +880,7 @@ async fn plugin_wait_wakes_on_turn_input(
                 name: "plugin_wait".to_string(),
                 description: "Wait for worker results or new input.".to_string(),
                 input_schema: json!({"type": "object", "properties": {}}),
+                output_schema: None,
                 defer_loading: false,
             })],
             ..StartThreadOptions::new(test.config.clone())
@@ -1282,7 +1284,9 @@ fn assert_two_responses_input_snapshot(snapshot_name: &str, requests: &[Vec<u8>]
         ],
         &options,
     );
-    insta::assert_snapshot!(snapshot_name, snapshot);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(snapshot_name, snapshot)
+    });
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -2017,6 +2021,7 @@ async fn steers_during_tool_drain_preserve_tool_output_and_each_input() {
                 name: "held_tool".to_string(),
                 description: "A tool held by the test until both steers are queued.".to_string(),
                 input_schema: json!({"type": "object", "properties": {}}),
+                output_schema: None,
                 defer_loading: false,
             })],
             ..StartThreadOptions::new(test.config.clone())
@@ -2141,6 +2146,7 @@ async fn steers_yield_exec_and_wait_without_stopping_the_cell(instant_interrupt:
                 name: "held_tool".into(),
                 description: "A tool held until the test responds.".into(),
                 input_schema: json!({"type": "object", "properties": {}}),
+                output_schema: None,
                 defer_loading: false,
             })],
             ..StartThreadOptions::new(test.config.clone())
@@ -2320,8 +2326,6 @@ async fn steer_during_compaction_is_sent_after_compaction() {
             ),
         ],
         response_completed_chunks("resp-follow-up"),
-        response_completed_chunks("resp-extra-compaction"),
-        response_completed_chunks("resp-steered"),
     ])
     .await;
     let test = test_codex()
@@ -2361,19 +2365,15 @@ async fn steer_during_compaction_is_sent_after_compaction() {
     .expect("turn should complete after the steer");
 
     let requests = server.requests().await;
-    let steer_counts = requests
-        .iter()
-        .skip(2)
-        .map(|request| {
-            let body: Value = from_slice(request).expect("parse follow-up request");
-            message_input_texts(&body, "user")
-                .into_iter()
-                .filter(|text| text == "old steer")
-                .count()
-        })
-        .collect::<Vec<_>>();
-    assert!(steer_counts.contains(&1), "steer counts: {steer_counts:?}");
-    assert!(steer_counts.iter().all(|count| *count <= 1));
+    assert_eq!(requests.len(), 3);
+    let body: Value = from_slice(&requests[2]).expect("parse first post-compaction request");
+    assert_eq!(
+        message_input_texts(&body, "user")
+            .into_iter()
+            .filter(|text| text == "old steer")
+            .count(),
+        1
+    );
 
     codex
         .shutdown_and_wait()
@@ -2445,6 +2445,7 @@ async fn input_preempts_response_and_yields_running_code_mode_call() {
                 name: "held_tool".into(),
                 description: "A tool held until the test responds.".into(),
                 input_schema: json!({"type": "object", "properties": {}}),
+                output_schema: None,
                 defer_loading: false,
             })],
             ..StartThreadOptions::new(test.config.clone())

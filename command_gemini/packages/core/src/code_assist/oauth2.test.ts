@@ -1,3 +1,5 @@
+import { aidiyGoogleOAuthApplication } from '../aidiy/routes.js';
+vi.mock('../aidiy/routes.js', () => ({ aidiyGoogleOAuthApplication: vi.fn() }));
 /**
  * @license
  * Copyright 2025 Google LLC
@@ -119,8 +121,7 @@ global.fetch = vi.fn();
 
 describe('oauth2', () => {
   beforeEach(() => {
-    vi.stubEnv('AIDIY_GOOGLE_OAUTH_CLIENT_ID', 'mock-oauth-client');
-    vi.stubEnv('AIDIY_GOOGLE_OAUTH_CLIENT_SECRET', 'mock-oauth-secret');
+    vi.mocked(aidiyGoogleOAuthApplication).mockReturnValue({clientId: 'mock-oauth-client', clientSecret: 'mock-oauth-secret'});
     vi.mocked(isHeadlessMode).mockReturnValue(false);
     (readline.createInterface as Mock).mockReturnValue({
       question: vi.fn((_query, callback) => callback('')),
@@ -152,7 +153,7 @@ describe('oauth2', () => {
     });
 
     it('requires an authorized application configuration before OAuth login', async () => {
-      vi.stubEnv('AIDIY_GOOGLE_OAUTH_CLIENT_SECRET', '');
+      vi.mocked(aidiyGoogleOAuthApplication).mockReturnValue({clientId: 'mock-oauth-client', clientSecret: undefined});
       await expect(
         getOauthClient(AuthType.LOGIN_WITH_GOOGLE, mockConfig),
       ).rejects.toThrow('Google OAuth client configuration is missing');

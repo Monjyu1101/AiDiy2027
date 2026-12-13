@@ -72,6 +72,18 @@ class FilingTests(unittest.TestCase):
             relative = db.get(F文書内容, row["文書ID"]).相対パス
         return filing.原本パス(relative)
 
+    def test_windows_original_signature_compares_birthtime_and_file_identity(self):
+        from core_filing import recovery
+        fields = dict(st_dev=1, st_ino=2, st_mode=3, st_size=4, st_mtime_ns=5,
+                      st_ctime_ns=6, st_birthtime_ns=7)
+        with patch.object(recovery.os, "name", "nt"):
+            expected = recovery._signature(SimpleNamespace(**fields))
+            fields["st_ctime_ns"] += 1
+            self.assertEqual(recovery._signature(SimpleNamespace(**fields)), expected)
+            for field in fields.keys() - {"st_ctime_ns"}:
+                changed = SimpleNamespace(**{**fields, field: fields[field] + 1})
+                self.assertNotEqual(recovery._signature(changed), expected, field)
+
     def test_new_filing_database_rebuilds_index_without_touching_originals(self):
         first = self.register(伝票番号="R20")
         revised = self.register(伝票番号="R20")

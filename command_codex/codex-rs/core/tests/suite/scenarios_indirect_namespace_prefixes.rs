@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Catalog function and namespace prefixes follow the current model without changing dispatch.
 
 use super::super::code_mode::custom_tool_output_last_non_empty_text;
@@ -264,7 +265,8 @@ text({descriptions, echo: report.structuredContent.echo, agent: agents.agents[0]
     ));
     assert_eq!(outputs[0], expected);
     if tool_mode == ToolMode::CodeModeOnly {
-        insta::assert_snapshot!(
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(
             "catalog_indirect_namespace_prefixes",
             context_snapshot::format_request_history_snapshot(
                 "Function prefixes annotate individual tools. Built-in namespace prefixes annotate headers. MCP guidance also appears in flat entries. A model switch clears both without changing dispatch.",
@@ -273,7 +275,8 @@ text({descriptions, echo: report.structuredContent.echo, agent: agents.agents[0]
                     .rewrite_known_segments()
                     .include_request_settings(),
             )
-        );
+        )
+        });
     }
     if include_search {
         test.codex

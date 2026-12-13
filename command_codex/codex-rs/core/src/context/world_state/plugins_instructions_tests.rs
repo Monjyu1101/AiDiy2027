@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Covers generic plugin wording transitions and recovery from retained developer history.
 #![cfg(test)]
 
@@ -45,16 +46,18 @@ fn snapshots() {
     let available =
         PluginsInstructionsState::new(/*available*/ true, bundled, std::iter::empty());
 
-    insta::assert_snapshot!(render_section_cases(&[
-        (Absent, Absent),
-        (Absent, Known(&unavailable)),
-        (Absent, Known(&available)),
-        (Known(&unavailable), Known(&available)),
-        (Known(&available), Known(&available)),
-        (Known(&available), Known(&unavailable)),
-        (Unknown, Known(&unavailable)),
-        (Unknown, Known(&available)),
-    ]));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("plugins_instructions_snapshots", render_section_cases(&[
+            (Absent, Absent),
+            (Absent, Known(&unavailable)),
+            (Absent, Known(&available)),
+            (Known(&unavailable), Known(&available)),
+            (Known(&available), Known(&available)),
+            (Known(&available), Known(&unavailable)),
+            (Unknown, Known(&unavailable)),
+            (Unknown, Known(&available)),
+        ]))
+    });
 }
 
 #[test]

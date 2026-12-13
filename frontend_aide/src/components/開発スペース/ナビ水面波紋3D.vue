@@ -65,23 +65,26 @@ onMounted(()=>{
       }
       vec3 environment(vec3 r){
         float horizon=pow(1.-abs(r.y),3.);
-        vec3 color=mix(vec3(.012,.042,.075),vec3(.10,.20,.27),horizon);
+        vec3 color=mix(vec3(.003,.017,.062),vec3(.15,.24,.46),horizon);
         // 広い光源の映り込み。水面の傾きで帯が屈折し、輪郭を明るくする。
         float silver=exp(-pow((r.x+.28)*3.7,2.)-pow((r.z+.38)*7.,2.));
         float teal=exp(-pow((r.x-.55)*4.,2.)-pow((r.z+.35)*3.8,2.));
         float blue=exp(-pow((r.x+.7)*5.,2.)-pow((r.z-.15)*3.,2.));
-        return color+silver*vec3(.68,.84,.9)+teal*vec3(.015,.32,.30)+blue*vec3(.025,.09,.28);
+        // 朝の低い光を反射方向で拾う。波の山ごとに金色の細い光が分かれて映る。
+        vec2 glint=(r.xz+vec2(.28,.38))*vec2(11.,15.);
+        float sun=exp(-dot(glint,glint));
+        return color+silver*vec3(.92,.52,.19)+sun*vec3(2.4,1.58,.64)+teal*vec3(.006,.44,.45)+blue*vec3(.01,.14,.4);
       }
       void main(){
         vec3 n=surfaceNormal(vWorld.xz),eye=normalize(cameraPosition-vWorld),r=reflect(-eye,n);
         float fresnel=.045+.955*pow(1.-max(dot(n,eye),0.),4.);
-        vec3 deep=vec3(.008,.035,.060);
+        vec3 deep=vec3(.003,.019,.055);
         float depthGlow=exp(-length(vWorld.xz-vec2(-2.,-4.))*.14);
         deep+=vec3(.006,.045,.055)*depthGlow;
         vec3 col=mix(deep,environment(r),.44+fresnel*.48);
         vec3 light=normalize(vec3(-.3,1.,-.4)),halfVector=normalize(light+eye);
         float specular=pow(max(dot(n,halfVector),0.),180.);
-        col+=vec3(.7,.85,.9)*specular*.9;
+        col+=vec3(.98,.86,.68)*specular*.9;
         // 透過光はごく弱く。頂点変位と同じ法線から反射を求める。
         col+=vec3(.015,.045,.045)*max(0.,vHeight);
         col*=1.-smoothstep(8.,23.,length(vWorld.xz))*.48;
@@ -165,6 +168,6 @@ onBeforeUnmount(()=>cleanup());
 .ナビ水面波紋3D canvas{display:block;width:100%;height:100%}
 .ナビ水面波紋3D:focus-visible{box-shadow:inset 0 0 0 2px #8de8e0}
 .navigation-water-shade{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 40%,transparent 30%,#0005 100%)}
-.ナビ水面波紋3D small{position:absolute;left:8px;right:8px;bottom:9px;text-align:center;color:#a0b8c7;font:10px/1.5 sans-serif;letter-spacing:.07em;text-shadow:0 1px 6px #000;pointer-events:none}
+.ナビ水面波紋3D small{position:absolute;inset:auto 0 0;padding:24px 8px 9px;background:linear-gradient(transparent,#001022b8);text-align:center;color:#f2faff;font:11px/1.5 sans-serif;letter-spacing:.07em;text-shadow:0 1px 4px #001229;pointer-events:none}
 .ナビ水面波紋3D small span{padding:0 8px;color:#618e9c}
 </style>

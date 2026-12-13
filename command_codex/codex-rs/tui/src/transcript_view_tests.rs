@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Viewport behavior and cache lifetime across scrolling, selection, and redraws.
 
 use super::*;
@@ -151,10 +152,12 @@ fn consecutive_user_prompts_share_one_background_block() {
         || {
             let mut view = TranscriptView::default();
             let buffer = render(&mut view, &cells, /*width*/ 32, /*height*/ 12);
-            insta::assert_snapshot!(
+            insta::with_settings!({prepend_module_to_snapshot => false}, {
+                insta::assert_snapshot!(
                 "consecutive_user_prompts_share_one_background_block",
                 format!("{buffer:?}")
-            );
+            )
+            });
         },
     );
 }
@@ -295,10 +298,12 @@ fn page_keys_follow_pager_scroll_bindings() {
             assert!(view.handle_key(key, &cells).is_none());
         }
     }
-    insta::assert_snapshot!(
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
         "page_keys_follow_pager_scroll_bindings",
         frames.join("\n\n")
-    );
+    )
+    });
 }
 
 #[test]
@@ -435,7 +440,9 @@ fn terminal_output_disclosure_counts_only_revealable_lines() {
             .trim_end()
         ));
     }
-    insta::assert_snapshot!(frames.join("\n\n"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(frames.join("\n\n"))
+    });
 }
 
 #[test]
@@ -816,7 +823,9 @@ fn selecting_within_an_edge_row_does_not_start_selection_autoscroll() {
             assert_eq!(view.selected_text(&cells).as_deref(), Some("row"));
         }
         if edge == 0 {
-            insta::assert_snapshot!("horizontal_selection_at_edge_0", text(&selected));
+            insta::with_settings!({prepend_module_to_snapshot => false}, {
+                insta::assert_snapshot!("horizontal_selection_at_edge_0", text(&selected))
+            });
         }
         let drag = MouseEvent {
             kind: MouseEventKind::Drag(MouseButton::Left),
@@ -920,7 +929,9 @@ fn wheel_scrolling_pauses_selection_autoscroll_until_the_next_drag() {
         view.handle_mouse(click, &cells);
         assert_eq!(view.selected_text(&cells), None);
     }
-    insta::assert_snapshot!("wheel_stops_selection_autoscroll", frames.join("\n\n"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("wheel_stops_selection_autoscroll", frames.join("\n\n"))
+    });
 }
 
 #[test]
@@ -1011,6 +1022,7 @@ fn resize_keeps_the_logical_reading_anchor() {
     assert!(!view.is_following());
     assert!(!view.unseen_activity);
     cells.push(cell("new output"));
+    assert!(parked_screen(&mut view, &cells, /*active*/ None).contains("new output"));
     render(&mut view, &cells, /*width*/ 20, /*height*/ 2);
     assert!(view.unseen_activity);
 }
@@ -1385,10 +1397,12 @@ fn user_prompt_has_a_background_without_a_terminal_palette() {
         || {
             let mut view = TranscriptView::default();
             let buffer = render(&mut view, &cells, /*width*/ 32, /*height*/ 8);
-            insta::assert_snapshot!(
+            insta::with_settings!({prepend_module_to_snapshot => false}, {
+                insta::assert_snapshot!(
                 "user_prompt_has_a_background_without_a_terminal_palette",
                 format!("{buffer:?}")
-            );
+            )
+            });
         },
     );
 }
@@ -1454,14 +1468,15 @@ fn parked_screen(
         /*x*/ 0, /*y*/ 0, /*width*/ 40, /*height*/ 8,
     );
     let mut buf = Buffer::empty(area);
-    view.render_parked(
-        area,
-        &mut buf,
-        cells,
+    let summary = view.sync_live_tool_summary(cells, /*enabled*/ true, active);
+    view.sync_tool_tail(
+        area.width,
+        /*key*/ None,
+        summary,
         active,
-        &[],
-        /*collapse_turn_details*/ true,
+        |_| Vec::new(),
     );
+    view.render_passive(area, &mut buf, cells);
     text(&buf).trim_end().to_owned()
 }
 
@@ -1536,7 +1551,9 @@ fn collapsing_tool_group_refills_viewport() {
     assert!(view.is_activity_focused());
     assert!(!view.is_following());
     assert_eq!(screen(&mut view), collapsed);
-    insta::assert_snapshot!(collapsed);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(collapsed)
+    });
 }
 
 #[test]

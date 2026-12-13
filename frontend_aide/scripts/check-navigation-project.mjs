@@ -11,9 +11,10 @@ import {runNavigationAgent} from '../ファイル機能/navigation-agent.mjs';
 import {readFileSync,readdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import { spawn } from 'node:child_process';
+import { finishBrowserCheck } from './browser-check-cleanup.mjs';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createCoreConnection } from '../viewer/core-connection.mjs';
@@ -102,8 +103,9 @@ try {
 
 } finally {
   writeFileSync(join(evidence,'file-integrity.json'),JSON.stringify({before,after:snapshot(),aiCalls,returned:actual.length},null,2));
-  socket?.close(); const exited = once(chrome, 'exit'); chrome.kill(); await exited;
-  await app.close(); connection.close(); for (const timer of replies) clearTimeout(timer);
-  core.closeAllConnections(); await new Promise(done => core.close(done));
-  rmSync(temporary, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  socket?.close();
+  await finishBrowserCheck(chrome, [temporary], async () => {
+    await app.close(); connection.close(); for (const timer of replies) clearTimeout(timer);
+    core.closeAllConnections(); await new Promise(done => core.close(done));
+  });
 }

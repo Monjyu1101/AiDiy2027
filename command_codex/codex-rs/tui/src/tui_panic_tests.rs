@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Exercise caught-panic recovery through a real terminal and the production panic hook.
 
 use std::fs::File;
@@ -133,7 +134,9 @@ fn caught_panic_rehides_cursor_before_repainting_and_restores_its_shape() {
             .collect::<Vec<_>>();
         format!("{name}: {}", commands.join(" "))
     });
-    insta::assert_snapshot!("caught_panic_cursor_commands", phases.join("\n"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("caught_panic_cursor_commands", phases.join("\n"))
+    });
 }
 
 #[tokio::test(flavor = "current_thread")]

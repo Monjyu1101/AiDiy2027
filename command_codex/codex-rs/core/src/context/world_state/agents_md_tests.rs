@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 use super::super::PreviousSectionState;
 use super::super::test_support::render_section_cases;
 use super::*;
@@ -16,14 +17,16 @@ fn snapshots() {
     let new = LoadedAgentsMd::from_text_for_testing("new instructions");
     let new = AgentsMdState::new(Some(&new));
 
-    insta::assert_snapshot!(render_section_cases(&[
-        (Absent, Absent),
-        (Absent, Known(&empty)),
-        (Absent, Known(&project_formatter)),
-        (Known(&project_formatter), Known(&project_formatter)),
-        (Known(&old), Known(&new)),
-        (Known(&new), Known(&empty)),
-        (Unknown, Known(&new)),
-        (Unknown, Known(&empty)),
-    ]));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("agents_md_snapshots", render_section_cases(&[
+            (Absent, Absent),
+            (Absent, Known(&empty)),
+            (Absent, Known(&project_formatter)),
+            (Known(&project_formatter), Known(&project_formatter)),
+            (Known(&old), Known(&new)),
+            (Known(&new), Known(&empty)),
+            (Unknown, Known(&new)),
+            (Unknown, Known(&empty)),
+        ]))
+    });
 }

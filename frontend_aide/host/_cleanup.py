@@ -293,7 +293,8 @@ def uninstall_extension(module: str | None = None) -> tuple[bool, int]:
             installed_for_module, uninstall, print_info, print_warning,
         )
         if ok and count:
-            print_info("  vscode 本体は停止していません。反映にはウィンドウ再読み込みが必要です。")
+            print_info("  VS Code 本体は停止していません。起動中のウィンドウは再読み込みしてください。")
+            print_info("  登録解除後に残った拡張フォルダーは VS Code が次回起動時に確認します。手動削除は不要です。")
         return ok, count
     except subprocess.CalledProcessError as exc:
         print_warning(f"vscode 拡張機能の解除に失敗しました: {exc}")

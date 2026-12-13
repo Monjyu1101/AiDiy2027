@@ -54,7 +54,7 @@ def モデルエフォート候補(provider, value, catalog=None):
             return []
         info = infos.get(model)
         levels = info.get("effort_list") if isinstance(info, dict) else None
-        return [level for level in levels if isinstance(level, str) and level in {"minimal", "low", "medium", "high"}] if isinstance(levels, list) else []
+        return [level for level in levels if isinstance(level, str) and level in {"none", "off", "minimal", "low", "medium", "high", "xhigh", "max"}] if isinstance(levels, list) else []
     route, model_id = _モデル経路(provider, model)
     if route.endswith("_cli"):
         return list(_CLIエフォート表().get(route, {}).get(model_id, ()))

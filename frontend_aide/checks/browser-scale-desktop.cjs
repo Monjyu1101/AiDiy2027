@@ -2,14 +2,17 @@
 // Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE for full terms.
 const {app,BrowserWindow,WebContentsView,session,ipcMain,screen}=require('electron');
 const {mkdtempSync,mkdirSync,writeFileSync}=require('node:fs');
-const {tmpdir}=require('node:os');
 const {resolve,join}=require('node:path');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
 const {createBrowserViews}=require('../デスクトップ/ブラウザ.cjs');
 const {createWindowPins}=require('../デスクトップ/最前面ピン.cjs');
 const root=resolve(__dirname,'..'),output=join(root,'temp/browser-scale-check');mkdirSync(output,{recursive:true});
-const project=mkdtempSync(join(output,'project-'));app.setPath('userData',mkdtempSync(join(tmpdir(),'aidiy-browser-scale-')));
+const profile=process.argv[2];
+if(!profile)throw Error('check-browser-scale.mjs から起動してください。');
+app.setPath('userData',profile);
+app.setPath('sessionData',profile);
+const project=mkdtempSync(join(output,'project-'));
 writeFileSync(join(project,'index.html'),'<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#102030;color:white;font:24px sans-serif;padding:30px}h1{color:cyan}</style><h1>Browser 倍率・FHD表示試験</h1><p>静止した本文です。</p>');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let server;

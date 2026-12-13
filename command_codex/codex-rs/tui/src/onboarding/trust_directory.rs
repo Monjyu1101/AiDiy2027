@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Folder trust disclosure with bounded paths, shared picker styling, and protected selection.
 
 use std::path::Path;
@@ -368,7 +369,9 @@ mod tests {
             .expect("draw");
 
         let screen = terminal.backend().to_string();
-        insta::assert_snapshot!(screen.lines().map(str::trim_end).join("\n"));
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(screen.lines().map(str::trim_end).join("\n"))
+        });
     }
 
     #[test]
@@ -399,7 +402,9 @@ mod tests {
         terminal
             .draw(|f| (&widget).render_ref(f.area(), f.buffer_mut()))
             .expect("draw");
-        insta::assert_snapshot!(terminal.backend());
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(terminal.backend())
+        });
         widget.handle_key_event(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
         assert!(widget.should_quit());
     }
@@ -421,15 +426,17 @@ mod tests {
             .draw(|f| (&widget).render_ref(f.area(), f.buffer_mut()))
             .expect("draw");
 
-        insta::assert_snapshot!(
-            terminal
-                .backend()
-                .to_string()
-                .lines()
-                .map(str::trim_end)
-                .collect::<Vec<_>>()
-                .join("\n")
-        );
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(
+                terminal
+                    .backend()
+                    .to_string()
+                    .lines()
+                    .map(str::trim_end)
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            )
+        });
     }
 
     #[test]
@@ -447,9 +454,13 @@ mod tests {
                 .draw(|f| (&widget).render_ref(f.area(), f.buffer_mut()))
                 .expect("draw");
             if existing_task {
-                insta::assert_snapshot!("existing_untrusted_task", terminal.backend());
+                insta::with_settings!({prepend_module_to_snapshot => false}, {
+                    insta::assert_snapshot!("existing_untrusted_task", terminal.backend())
+                });
             } else {
-                insta::assert_snapshot!(terminal.backend());
+                insta::with_settings!({prepend_module_to_snapshot => false}, {
+                    insta::assert_snapshot!(terminal.backend())
+                });
             }
         }
     }
@@ -467,7 +478,9 @@ mod tests {
             .draw(|f| (&widget).render_ref(f.area(), f.buffer_mut()))
             .expect("draw");
 
-        insta::assert_snapshot!(terminal.backend());
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(terminal.backend())
+        });
     }
 
     #[test]
@@ -483,7 +496,9 @@ mod tests {
         terminal
             .draw(|frame| (&widget).render_ref(frame.area(), frame.buffer_mut()))
             .expect("draw");
-        insta::assert_snapshot!("folder_picker_restricted_40x24", terminal.backend());
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!("folder_picker_restricted_40x24", terminal.backend())
+        });
     }
 
     #[test]
@@ -511,7 +526,9 @@ mod tests {
             terminal
                 .draw(|frame| (&widget).render_ref(frame.area(), frame.buffer_mut()))
                 .expect("draw");
-            insta::assert_snapshot!(snapshot, terminal.backend().to_string().replace('\\', "/"));
+            insta::with_settings!({prepend_module_to_snapshot => false}, {
+                insta::assert_snapshot!(snapshot, terminal.backend().to_string().replace('\\', "/"))
+            });
         }
     }
 }

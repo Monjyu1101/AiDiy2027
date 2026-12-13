@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 #![allow(clippy::unwrap_used)]
 
 use anyhow::Context;
@@ -566,14 +567,16 @@ async fn startup_recommendations_use_developer_message(
     test.submit_turn("suggest a plugin").await?;
 
     if feature == Feature::RecommendedPlugins && disabled_feature.is_none() {
-        insta::assert_snapshot!(
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(
             "startup_recommendations_developer_context",
             context_snapshot::format_request_history_snapshot(
                 "Startup recommendations share the developer message with other context.",
                 &model_response.requests(),
                 &ContextSnapshotOptions::default().rewrite_known_segments(),
             )
-        );
+        )
+        });
     }
 
     let request = model_response.single_request();
@@ -747,7 +750,8 @@ async fn catalog_plugin_recommendations_use_receiving_model(case: &str) -> Resul
                 .any(|text| text.contains("<recommended_plugins>"))
         );
     }
-    insta::assert_snapshot!(
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
         format!("catalog_plugin_recommendations_{case}"),
         context_snapshot::format_request_history_snapshot(
             "The first receiving model controls recommendation wording without changing feature eligibility, developer role, runtime plugin identities or retained-history deduplication.",
@@ -756,7 +760,8 @@ async fn catalog_plugin_recommendations_use_receiving_model(case: &str) -> Resul
                 .rewrite_known_segments()
                 .include_request_settings(),
         )
-    );
+    )
+    });
     test.codex.shutdown_and_wait().await?;
     Ok(())
 }
@@ -1683,6 +1688,68 @@ async fn run_remote_plugin_install_refresh_case(refreshed_tools: RefreshedAppsTo
             .is_some(),
         completed,
         "an unrelated runtime publication must retain the refreshed Apps catalog"
+    );
+    Ok(())
+}
+
+#[test_case(json!({"enabled": false, "plugins": []}); "legacy connectors")]
+#[test_case(json!({
+    "enabled": true,
+    "plugins": [{"id": "plugin_github", "name": "github", "display_name": "GitHub"}]
+}); "recommended plugins")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn exec_omits_install_tools(recommendations: Value) -> Result<()> {
+    skip_if_no_network!(Ok(()));
+
+    let expect_list_tool = recommendations["enabled"] == json!(false);
+    let server = start_mock_server().await;
+    let apps_server = AppsTestServer::mount(&server).await?;
+    mount_recommendations(
+        &server,
+        ResponseTemplate::new(200).set_body_json(recommendations),
+    )
+    .await;
+    let mock = mount_sse_sequence(
+        &server,
+        vec![
+            sse(vec![ev_response_created("resp-1"), ev_completed("resp-1")]),
+            sse(vec![ev_response_created("resp-2"), ev_completed("resp-2")]),
+        ],
+    )
+    .await;
+    let test = build_test(&server, &apps_server).await?;
+    test.submit_turn("list tools").await?;
+    test.codex
+        .set_app_server_client_info(
+            Some("codex_exec".to_string()),
+            /*app_server_client_version*/ None,
+        )
+        .await?;
+    test.submit_turn("list tools").await?;
+
+    let requests = mock.requests();
+    let original_tools = tool_names(&requests[0].body_json());
+    assert_eq!(
+        original_tools
+            .iter()
+            .any(|name| name == LIST_AVAILABLE_PLUGINS_TO_INSTALL_TOOL_NAME),
+        expect_list_tool
+    );
+    assert!(
+        original_tools
+            .iter()
+            .any(|name| name == REQUEST_PLUGIN_INSTALL_TOOL_NAME)
+    );
+    let tools = tool_names(&requests[1].body_json());
+    assert!(
+        !tools
+            .iter()
+            .any(|name| name == LIST_AVAILABLE_PLUGINS_TO_INSTALL_TOOL_NAME)
+    );
+    assert!(
+        !tools
+            .iter()
+            .any(|name| name == REQUEST_PLUGIN_INSTALL_TOOL_NAME)
     );
     Ok(())
 }

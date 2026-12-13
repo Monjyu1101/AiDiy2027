@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Recovery commands remain usable when only the current conversation is unavailable.
 
 use super::active_reconnect::drain_history;
@@ -8,10 +9,9 @@ use pretty_assertions::assert_eq;
 async fn cloud_shell_command_reports_error_and_allows_next_prompt() -> Result<()> {
     let (mut app, mut events, mut ops) = make_test_app_with_channels().await;
     let thread_id = ThreadId::new();
-    app.active_thread_id = Some(thread_id);
+    app.bind_thread_view(Some(thread_id));
     app.app_server_target = AppServerTarget::Cloud;
-    app.chat_widget
-        .handle_thread_session_quiet(test_thread_session(thread_id, app.config.cwd.to_path_buf()));
+    app.configure_test_thread_quiet(thread_id);
     let (client, mut requests, _server_events) =
         codex_app_server_client::CloudClient::channel(/*capacity*/ 1);
     let mut session = AppServerSession::new(
@@ -48,7 +48,7 @@ async fn cloud_shell_command_reports_error_and_allows_next_prompt() -> Result<()
     };
     assert!(matches!(result, AppRunControl::Continue));
     assert_snapshot!(next_history_message(&mut events), @"■ Shell commands starting with ! are unavailable in Cloud conversations.");
-    assert_eq!(app.active_thread_id, Some(thread_id));
+    assert_eq!(app.active_thread_id(), Some(thread_id));
 
     app.chat_widget
         .restore_user_message_to_composer("Continue the conversation".into());
@@ -61,13 +61,12 @@ async fn cloud_shell_command_reports_error_and_allows_next_prompt() -> Result<()
 async fn unavailable_thread_routes_local_and_recovery_commands() -> Result<()> {
     let (mut app, mut events, mut ops) = make_test_app_with_channels().await;
     let id = ThreadId::new();
-    app.active_thread_id = Some(id);
+    app.bind_thread_view(Some(id));
     app.primary_thread_id = Some(id);
     app.app_server_target = AppServerTarget::Remote {
         endpoint: crate::resolve_remote_addr("ws://127.0.0.1:1")?,
     };
-    app.chat_widget
-        .handle_thread_session(test_thread_session(id, app.config.cwd.to_path_buf()));
+    app.configure_test_thread(id);
     app.ensure_thread_channel(id).mark_replay_only();
     app.chat_widget
         .restore_user_message_to_composer("pending input".into());
@@ -132,10 +131,12 @@ async fn unavailable_thread_routes_local_and_recovery_commands() -> Result<()> {
         .await?;
     let history = drain_history(&mut app, &mut tui, &mut session, &mut events).await?;
     assert!(history.contains("Current working directory:"));
-    assert_snapshot!(
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        assert_snapshot!(
         "unavailable_thread_local_command",
         history.replace(&app.config.cwd.display().to_string(), "/project")
-    );
+    )
+    });
 
     app.chat_widget
         .restore_user_message_to_composer("/status".into());
@@ -199,13 +200,12 @@ async fn unavailable_thread_new_and_clear_start_a_writable_session() -> Result<(
     {
         let (mut app, mut events, _) = make_test_app_with_channels().await;
         let id = ThreadId::new();
-        app.active_thread_id = Some(id);
+        app.bind_thread_view(Some(id));
         app.primary_thread_id = Some(id);
         app.app_server_target = AppServerTarget::Remote {
             endpoint: crate::resolve_remote_addr("ws://127.0.0.1:1")?,
         };
-        app.chat_widget
-            .handle_thread_session(test_thread_session(id, app.config.cwd.to_path_buf()));
+        app.configure_test_thread(id);
         app.ensure_thread_channel(id).mark_replay_only();
         match activity {
             "review" => app.chat_widget.replay_thread_turns(
@@ -265,13 +265,12 @@ async fn unavailable_thread_new_and_clear_start_a_writable_session() -> Result<(
 async fn argument_popup_tracks_thread_availability_before_the_next_key() -> Result<()> {
     let (mut app, _events, _ops) = make_test_app_with_channels().await;
     let id = ThreadId::new();
-    app.active_thread_id = Some(id);
+    app.bind_thread_view(Some(id));
     app.primary_thread_id = Some(id);
     app.app_server_target = AppServerTarget::Remote {
         endpoint: crate::resolve_remote_addr("ws://127.0.0.1:1")?,
     };
-    app.chat_widget
-        .handle_thread_session(test_thread_session(id, app.config.cwd.to_path_buf()));
+    app.configure_test_thread(id);
     app.ensure_thread_channel(id).mark_live();
     app.chat_widget
         .restore_user_message_to_composer("/mcp ".into());

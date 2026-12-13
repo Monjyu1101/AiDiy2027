@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 use super::helpers::drain_insert_history_transcript;
 use super::*;
 use crate::bottom_pane::slash_commands::ServiceTierCommand;
@@ -149,10 +150,12 @@ async fn service_tier_commands_and_saved_selection_respect_independent_speed_pol
         } else {
             "ultrafast_command_denied"
         };
-        insta::assert_snapshot!(
-            snapshot_name,
-            normalize_snapshot_paths(render_bottom_popup(&chat, /*width*/ 80))
-        );
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(
+                snapshot_name,
+                normalize_snapshot_paths(render_bottom_popup(&chat, /*width*/ 80))
+            )
+        });
     }
 }
 
@@ -838,7 +841,7 @@ async fn goal_slash_command_uses_plain_text_for_mentions() {
             mention: "figma".to_string(),
             path: "app://figma".to_string(),
         }],
-        crate::bottom_pane::ShellPrefixHandling::Interpret,
+        crate::bottom_pane::CommandPrefixHandling::default(),
     );
 
     chat.handle_key_event(KeyEvent::new(KeyCode::End, KeyModifiers::NONE));
@@ -1283,7 +1286,7 @@ async fn interrupted_merged_message_history_encodes_mentions_once() {
             mention: "figma".to_string(),
             path: "app://figma".to_string(),
         }],
-        crate::bottom_pane::ShellPrefixHandling::Interpret,
+        crate::bottom_pane::CommandPrefixHandling::default(),
     );
 
     chat.handle_key_event(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
@@ -1683,7 +1686,9 @@ async fn slash_copy_picker_uses_completed_commentary_during_active_turn() {
     while rx.try_recv().is_ok() {}
 
     chat.dispatch_command(SlashCommand::Copy);
-    insta::assert_snapshot!(render_bottom_popup(&chat, /*width*/ 80));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(render_bottom_popup(&chat, /*width*/ 80))
+    });
     chat.handle_key_event(KeyEvent::new(KeyCode::Char('1'), KeyModifiers::NONE));
     assert_eq!(
         next_copy_selection(&mut rx),
@@ -2305,14 +2310,8 @@ async fn assert_daybreak_catalog_and_account_gates(provider_id: &str) {
         .set_composer_text(String::new(), Vec::new(), Vec::new());
     chat.bottom_pane
         .set_composer_text("/daybreak".to_string(), Vec::new(), Vec::new());
-    insta::assert_snapshot!(
-        render_bottom_popup(&chat, /*width*/ 80)
-            .lines()
-            .filter(|line| line.contains("broader access"))
-            .collect::<Vec<_>>()
-            .join("\n"),
-        @""
-    );
+    // AiDiy: both provider fixtures must hide this option.
+    assert!(!render_bottom_popup(&chat, /*width*/ 80).contains("broader access"));
     chat.has_chatgpt_account = true;
     chat.status_account_display = None;
     for (enabled, name) in [
@@ -2675,7 +2674,9 @@ async fn copy_shortcut_submits_markdown_and_reports_completion_once() {
         Ok(crate::clipboard_copy::CopyStatus::Pending(1)),
     );
     let pending = lines_to_single_string(&drain_insert_history(&mut rx)[0]);
-    insta::assert_snapshot!("pending_copy", pending);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("pending_copy", pending)
+    });
     let completion = (1, Ok(crate::clipboard_copy::CopyStatus::Confirmed));
     chat.finish_clipboard(&completion, /*composer_visible*/ true);
     let result = lines_to_single_string(&drain_insert_history(&mut rx)[0]);
@@ -2686,10 +2687,12 @@ async fn copy_shortcut_submits_markdown_and_reports_completion_once() {
         "last message",
         Ok(crate::clipboard_copy::CopyStatus::Unconfirmed),
     );
-    insta::assert_snapshot!(
-        "unconfirmed_copy",
-        lines_to_single_string(&drain_insert_history(&mut rx)[0])
-    );
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
+            "unconfirmed_copy",
+            lines_to_single_string(&drain_insert_history(&mut rx)[0])
+        )
+    });
 }
 
 #[tokio::test]
@@ -3132,6 +3135,41 @@ async fn slash_resume_with_arg_requests_named_session_while_mcp_startup_is_runni
     assert_matches!(
         rx.try_recv(),
         Ok(AppEvent::ResumeSessionByIdOrName(id_or_name)) if id_or_name == "my-saved-thread"
+    );
+    assert_matches!(op_rx.try_recv(), Err(TryRecvError::Empty));
+}
+
+#[tokio::test]
+async fn disabling_pets_hides_the_command_and_blocks_typed_and_queued_aliases() {
+    let (mut chat, mut rx, mut op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
+    chat.bottom_pane
+        .set_composer_text("/pe".to_string(), Vec::new(), Vec::new());
+    assert!(render_bottom_popup(&chat, /*width*/ 80).contains("/pets"));
+
+    chat.set_feature_enabled(Feature::Pets, /*enabled*/ false);
+    assert_chatwidget_snapshot!(
+        "slash_pets_disabled",
+        normalize_snapshot_paths(render_bottom_popup(&chat, /*width*/ 80))
+    );
+
+    for input in ["/pets", "/pet chefito"] {
+        chat.bottom_pane
+            .set_composer_text(input.to_string(), Vec::new(), Vec::new());
+        chat.handle_key_event(KeyEvent::from(KeyCode::Enter));
+        assert_eq!(chat.bottom_pane.composer_text(), input);
+        assert!(
+            drain_insert_history(&mut rx)
+                .iter()
+                .any(|lines| lines_to_single_string(lines).contains("Unrecognized command"))
+        );
+    }
+
+    let drain = chat.submit_queued_slash_prompt(UserMessage::from("/pet off").into());
+    assert_matches!(drain, QueueDrain::Continue);
+    assert!(
+        drain_insert_history(&mut rx)
+            .iter()
+            .any(|lines| lines_to_single_string(lines).contains("Unrecognized command '/pet'"))
     );
     assert_matches!(op_rx.try_recv(), Err(TryRecvError::Empty));
 }
@@ -3858,27 +3896,33 @@ async fn transcript_copy_feedback_stays_in_the_footer_without_history_or_interru
     chat.show_selection_copy_result(Ok(crate::clipboard_copy::CopyStatus::Confirmed));
     assert_eq!(drain_insert_history(&mut events).len(), 0);
     assert!(operations.try_recv().is_err());
-    insta::assert_snapshot!(
-        "transcript_copy_success",
-        normalize_snapshot_paths(render_bottom_popup(&chat, /*width*/ 80))
-    );
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
+            "transcript_copy_success",
+            normalize_snapshot_paths(render_bottom_popup(&chat, /*width*/ 80))
+        )
+    });
     chat.show_selection_copy_result(Ok(crate::clipboard_copy::CopyStatus::Unconfirmed));
     assert_eq!(drain_insert_history(&mut events).len(), 0);
     assert!(operations.try_recv().is_err());
-    insta::assert_snapshot!(
-        "transcript_copy_unconfirmed",
-        normalize_snapshot_paths(render_bottom_popup(&chat, /*width*/ 80))
-    );
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
+            "transcript_copy_unconfirmed",
+            normalize_snapshot_paths(render_bottom_popup(&chat, /*width*/ 80))
+        )
+    });
     chat.open_warnings(&[Arc::new(history_cell::new_warning_event(
         "selected café".into(),
     ))]);
     chat.show_selection_copy_result(Err("clipboard unavailable".to_string()));
     assert_eq!(drain_insert_history(&mut events).len(), 0);
     assert!(operations.try_recv().is_err());
-    insta::assert_snapshot!(
-        "transcript_copy_failure",
-        normalize_snapshot_paths(render_bottom_popup(&chat, /*width*/ 80))
-    );
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
+            "transcript_copy_failure",
+            normalize_snapshot_paths(render_bottom_popup(&chat, /*width*/ 80))
+        )
+    });
 }
 
 #[tokio::test]

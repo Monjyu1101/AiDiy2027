@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Renders doctor reports for terminal users.
 //!
 //! The renderer is intentionally separate from check construction so the JSON
@@ -1487,10 +1488,12 @@ Background Server
             ];
             assert_eq!(desktop_update_note(update).unwrap().summary, expected);
         }
-        insta::assert_snapshot!(
-            "doctor_human_report_environment_rows",
-            render_human_report(&report, detailed_no_color_unicode_options())
-        );
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(
+                "doctor_human_report_environment_rows",
+                render_human_report(&report, detailed_no_color_unicode_options())
+            )
+        });
     }
 
     #[test]
@@ -1946,10 +1949,12 @@ Run codex doctor without --summary for detailed diagnostics.
             checks: vec![check],
             ..sample_report()
         };
-        insta::assert_snapshot!(
-            "missing_env_diagnostics",
-            render_human_report(&report, detailed_all_no_color_unicode_options())
-        );
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(
+                "missing_env_diagnostics",
+                render_human_report(&report, detailed_all_no_color_unicode_options())
+            )
+        });
     }
 
     #[test]
@@ -2012,6 +2017,8 @@ Run codex doctor without --summary for detailed diagnostics.
         } else {
             "copyable_items_color"
         };
-        insta::assert_snapshot!(snapshot_name, rendered.replace('\u{1b}', "<ESC>"));
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(snapshot_name, rendered.replace('\u{1b}', "<ESC>"))
+        });
     }
 }

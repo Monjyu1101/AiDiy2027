@@ -69,7 +69,7 @@ class CLIAgentSetupMixin:
         runtime = None
         try:
             runtime = resolve_runtime_provider(
-                requested=self.requested_provider,
+                requested=getattr(self, "_aidiy_provider_slug", None) or self.requested_provider,
                 explicit_api_key=self._explicit_api_key,
                 explicit_base_url=self._explicit_base_url,
             )
@@ -231,7 +231,7 @@ class CLIAgentSetupMixin:
 
         try:
             runtime = resolve_runtime_provider(
-                requested=self.requested_provider,
+                requested=getattr(self, "_aidiy_provider_slug", None) or self.requested_provider,
                 explicit_api_key=self._explicit_api_key,
                 explicit_base_url=self._explicit_base_url,
             )

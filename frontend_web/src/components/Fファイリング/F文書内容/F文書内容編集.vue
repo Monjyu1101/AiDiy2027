@@ -303,16 +303,18 @@ onBeforeUnmount(() => {
   </div>
 </template>
 <style scoped src="../../../assets/edit-common.css"></style>
+<style scoped src="../F編集共通.css"></style>
 <style scoped>
 fieldset { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
 .detail-panel { max-width: 700px; }
-.valid-checkbox-label { max-width: 100%; }
 .detail-panel .money-input, .detail-panel .audit-input { flex: 0 1 160px; text-align: center; }
 .detail-panel .audit-input { flex-basis: 320px; }
 .detail-input { flex: 1; min-inline-size: 0; }
 .filing-values { flex-wrap: wrap; gap: 6px; }
-.detail-row + .detail-row { margin-top: -1px; }
+.filing-values .btn { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
 .file-drop { display: grid; gap: .5rem; border: 2px dashed #79a2bb; border-radius: .4rem; padding: .8rem; margin: .8rem 0; }
+.file-drop > * { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.file-drop input[type="file"] { margin: 0; }
 .receipt-preview { max-width: min(100%, 360px); max-height: 280px; object-fit: contain; object-position: left; }
 .camera-input { justify-self: start; position: relative; cursor: pointer; }
 .camera-input input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }

@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Catalog resource-tool text reaches direct calls and Code Mode without changing MCP execution.
 
 use super::super::rmcp_client::remote_aware_environment_id;
@@ -200,14 +201,16 @@ async fn mcp_resource_messages(tool_mode: ToolMode) -> Result<()> {
             .body_contains_text("This is a sample MCP resource served by the rmcp test server.")
     );
     if tool_mode == ToolMode::CodeModeOnly {
-        insta::assert_snapshot!(
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(
             "mcp_resource_messages",
             context_snapshot::format_request_history_snapshot(
                 "Broad discovery names the dormant server. Calling it by name returns its resources and templates through Code Mode.",
                 &requests,
                 &ContextSnapshotOptions::default().include_request_settings(),
             )
-        );
+        )
+        });
     }
     Ok(())
 }

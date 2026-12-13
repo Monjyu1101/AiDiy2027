@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 #![cfg(test)]
 
 use super::*;
@@ -127,7 +128,7 @@ async fn chooser_lists_subagents_by_observed_outcome() -> color_eyre::Result<()>
             /*is_closed*/ false,
         );
     }
-    app.agent_navigation.mark_parent_owned(first);
+    app.threads.agent_navigation.mark_parent_owned(first);
     app.sidebar_mut()
         .agents
         .states
@@ -151,7 +152,9 @@ async fn chooser_lists_subagents_by_observed_outcome() -> color_eyre::Result<()>
             .filter(|row| !row.trim().is_empty())
             .collect::<Vec<_>>()
             .join("\n");
-        insta::assert_snapshot!(name, rows);
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(name, rows)
+        });
     }
 
     let pane = app.sidebar_mut();
@@ -266,6 +269,7 @@ async fn discovery_updates_provisional_status_without_overwriting_newer_outcomes
         "a live status update must start discovery even without chooser input"
     );
     let request = app
+        .threads
         .agent_navigation
         .begin_picker_refresh(root)
         .expect("start discovery");
@@ -321,7 +325,7 @@ async fn discovery_updates_provisional_status_without_overwriting_newer_outcomes
         app.sidebar()
             .unwrap()
             .agents
-            .chooser_rows(&app.agent_navigation)
+            .chooser_rows(&app.threads.agent_navigation)
             .into_iter()
             .map(|row| (row.id, (row.status, row.selectable)))
             .collect::<HashMap<_, _>>()
@@ -349,7 +353,7 @@ async fn discovery_updates_provisional_status_without_overwriting_newer_outcomes
         Some(crate::app::sidebar::PaneFocus::Sidebar)
     );
     assert!(
-        app.agent_navigation.picker_refresh.is_some(),
+        app.threads.agent_navigation.picker_refresh.is_some(),
         "opening the hidden chooser retries discovery before the first draw"
     );
     let request = loop {
@@ -553,7 +557,8 @@ async fn opens_agent_transcript_beside_parent_and_returns_to_chooser() -> color_
         ),
     ));
     assert!(
-        app.agent_navigation
+        app.threads
+            .agent_navigation
             .picker_refresh
             .as_ref()
             .unwrap()
@@ -714,23 +719,28 @@ async fn opens_agent_transcript_beside_parent_and_returns_to_chooser() -> color_
     assert_eq!(app.docked_agent(), Some((root, child)));
     let screen = side_frame(&mut app, &mut tui, Size::new(180, 20))?;
     assert!(app.sidebar_has_focus());
-    insta::assert_snapshot!(
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
         "watch_only_subagent",
         crate::chatwidget::tests::helpers::normalize_agent_center_snapshot(
             screen.replace(&child.to_string(), "[agent id]")
         )
-    );
+    )
+    });
     assert!(!screen.contains("direct input is disabled"), "{screen}");
 
     let keymap = toml::from_str(
         r#"
         [pager]
         scroll_up = ["f12 u", "up"]
+        scroll_down = ["down", "f11"]
         find = ["f12 f", "f3"]
+        [chat]
+        scroll_up = ["f11", "f10 f11"]
         "#,
     )?;
     app.keymap = crate::keymap::RuntimeKeymap::from_config(&keymap).expect("valid pager bindings");
-    app.chat_widget.apply_keymap_update(keymap, &app.keymap);
+    app.update_chat_keymap(keymap);
     // A short viewport gives the displayed scroll key actual history to move through.
     let screen = side_frame(&mut app, &mut tui, Size::new(/*width*/ 180, /*height*/ 8))?;
     let footer = screen
@@ -743,10 +753,13 @@ async fn opens_agent_transcript_beside_parent_and_returns_to_chooser() -> color_
         .trim();
     insta::assert_snapshot!(footer, @"↑/↓ read · f3 find · ⌃x [ select");
     assert!(app.transcript_view.is_following());
+    // The docked pager owns F11 and leaves the main chat's chord prefix alone.
+    let prefix = KeyCode::F(10).into();
+    assert_eq!(app.route_key_chord_event(&mut tui, prefix), Some(prefix));
     Box::pin(app.handle_tui_event(&mut tui, &mut server, TuiEvent::Key(KeyCode::Up.into())))
         .await?;
     assert!(!app.transcript_view.is_following());
-    Box::pin(app.handle_tui_event(&mut tui, &mut server, TuiEvent::Key(KeyCode::End.into())))
+    Box::pin(app.handle_tui_event(&mut tui, &mut server, TuiEvent::Key(KeyCode::F(11).into())))
         .await?;
     assert!(app.transcript_view.is_following());
     side_frame(&mut app, &mut tui, Size::new(/*width*/ 180, /*height*/ 20))?;
@@ -782,6 +795,7 @@ async fn opens_agent_transcript_beside_parent_and_returns_to_chooser() -> color_
     Box::pin(app.handle_tui_event(&mut tui, &mut server, TuiEvent::Key(KeyCode::Esc.into())))
         .await?;
     assert_eq!(app.current_displayed_thread_id(), Some(child));
+    app.invalidate_thread_view(app.thread_view_key(child));
     Box::pin(app.handle_tui_event(&mut tui, &mut server, TuiEvent::Key(KeyCode::Esc.into())))
         .await?;
     while let Ok(event) = rx.try_recv() {
@@ -789,6 +803,7 @@ async fn opens_agent_transcript_beside_parent_and_returns_to_chooser() -> color_
     }
     assert_eq!(app.current_displayed_thread_id(), Some(root));
     assert_eq!(app.docked_agent(), None);
+    assert!(app.view_for_thread(child).is_none());
     let screen = side_frame(&mut app, &mut tui, Size::new(140, 20))?;
     assert!(screen.contains("Subagents  2"), "{screen}");
     let (row, column) = screen
@@ -843,6 +858,8 @@ async fn opens_agent_transcript_beside_parent_and_returns_to_chooser() -> color_
     while let Ok(event) = rx.try_recv() {
         Box::pin(app.handle_event(&mut tui, &mut server, event)).await?;
     }
+    // Retiring subscriptions on reconnect keeps the docked child's visible links.
+    app.retain_views_for_reset(/*keep_subscribed_views*/ true);
     let screen = side_frame(&mut app, &mut tui, Size::new(140, 20))?;
     let (row, column) = screen
         .lines()
@@ -870,8 +887,10 @@ async fn opens_agent_transcript_beside_parent_and_returns_to_chooser() -> color_
     }
     assert_eq!(app.current_displayed_thread_id(), Some(nested));
     assert_eq!(app.docked_agent(), Some((root, nested)));
+    assert!(app.view_for_thread(child).is_none());
     let screen = side_frame(&mut app, &mut tui, Size::new(140, 20))?;
     assert!(screen.contains("Nested review result"), "{screen}");
+    app.invalidate_thread_view(app.thread_view_key(nested));
     let close = app
         .conversation_frame
         .sidebar_targets
@@ -893,7 +912,8 @@ async fn opens_agent_transcript_beside_parent_and_returns_to_chooser() -> color_
     while let Ok(event) = rx.try_recv() {
         Box::pin(app.handle_event(&mut tui, &mut server, event)).await?;
     }
-    assert!(!app.side_companions.contains_key(&child));
+
+    assert!(app.view_for_thread(nested).is_none());
 
     // Closing a saved side chat can return to the last-used agent tab.
     app.open_sidebar_agent(&mut tui, &mut server, child).await?;
@@ -908,10 +928,10 @@ async fn opens_agent_transcript_beside_parent_and_returns_to_chooser() -> color_
         .lock()
         .await
         .set_session(started.session, started.turns);
-    app.thread_event_channels.insert(side, channel);
+    app.threads.thread_event_channels.insert(side, channel);
     let mut state = crate::app::side::SideThreadState::new(root);
     state.storage = crate::app_server_session::SideChatStorage::Attached;
-    app.side_threads.insert(side, state);
+    app.threads.side_threads.insert(side, state);
     app.activate_sidebar_tab(&mut tui, &mut server, SidebarTab::Chat(side))
         .await?;
     while let Ok(event) = rx.try_recv() {
@@ -921,7 +941,7 @@ async fn opens_agent_transcript_beside_parent_and_returns_to_chooser() -> color_
     app.close_sidebar_tab(&mut tui, &mut server, SidebarTab::Chat(side))
         .await?;
     assert_eq!(app.current_displayed_thread_id(), Some(child));
-    assert!(app.side_threads[&side].close_request.is_some());
+    assert!(app.threads.side_threads[&side].close_request.is_some());
     while let Ok(event) = rx.try_recv() {
         Box::pin(app.handle_event(&mut tui, &mut server, event)).await?;
     }

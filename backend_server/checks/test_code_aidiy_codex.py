@@ -121,7 +121,7 @@ class MuseCodeSessionTest(unittest.IsolatedAsyncioTestCase):
 
 class AiDiyCodexCommandTest(unittest.TestCase):
     def setUp(self):
-        # ホーム（~/.aidiy/bin）の解決に必要な環境変数は残し、上書き用の指定だけ外す。
+        # ホーム（~/.aidiy/bin/codex）の解決に必要な環境変数は残し、上書き用の指定だけ外す。
         self.enterContext(patch.dict(cli.os.environ, {}))
         cli.os.environ.pop("AIDIY_CODEX_CLI_PATH", None)
         self.enterContext(patch.object(MODULES["AIコア.AIモデル指定"], "_モデル一覧読込", return_value={
@@ -136,7 +136,7 @@ class AiDiyCodexCommandTest(unittest.TestCase):
 
     def test_executable_is_the_compiled_binary_in_home(self):
         ai = cli.CodeAI(AI_NAME="aidiy_codex", AI_MODEL="auto")
-        expected = Path.home() / ".aidiy" / "bin" / ("aidiy_codex.exe" if cli.os.name == "nt" else "aidiy_codex")
+        expected = Path.home() / ".aidiy" / "bin" / "codex" / ("aidiy_codex.exe" if cli.os.name == "nt" else "aidiy_codex")
         self.assertEqual(Path(ai._コマンドパス取得()), expected)
         with patch.dict(cli.os.environ, {"AIDIY_CODEX_CLI_PATH": "custom-codex"}):
             self.assertEqual(ai._コマンドパス取得(), "custom-codex")

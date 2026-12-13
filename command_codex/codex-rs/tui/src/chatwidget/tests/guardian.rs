@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 use super::helpers::drain_insert_history_transcript;
 use super::*;
 use pretty_assertions::assert_eq;
@@ -461,7 +462,7 @@ async fn guardian_approved_request_permissions_clears_status_without_history() {
     .expect("draw guardian request permissions approval history");
 
     assert_chatwidget_snapshot!(
-        "guardian_approved_request_permissions_clears_status_without_history",
+        "guardian_permissions_clear_status",
         normalize_working_snapshot(term.backend().vt100().screen().contents())
     );
 }

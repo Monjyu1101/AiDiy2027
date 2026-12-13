@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import {aidiyBridgeProvider, aidiyGeminiRoot, activeAiDiyGoogleProvider, aidiyGoogleApiKey} from '../aidiy/routes.js';
+import {createAiDiyProviderGenerator} from '../aidiy/providerGenerator.js';
 import { wrapAiDiyGeminiGenerator } from '../aidiy/security.js';
 import {
   GoogleGenAI,
@@ -79,6 +81,12 @@ export enum AuthType {
  * 3. GEMINI_API_KEY -> USE_GEMINI
  */
 export function getAuthTypeFromEnv(): AuthType | undefined {
+  // AiDiy: ambient keys must not select authentication either.
+  if (aidiyGeminiRoot()) {
+    const provider = activeAiDiyGoogleProvider();
+    return provider === 'google_oauth' ? AuthType.LOGIN_WITH_GOOGLE
+      : aidiyBridgeProvider(provider) ? AuthType.GATEWAY : AuthType.USE_GEMINI;
+  }
   if (process.env['GOOGLE_GENAI_USE_GCA'] === 'true') {
     return AuthType.LOGIN_WITH_GOOGLE;
   }
@@ -155,6 +163,16 @@ export async function createContentGeneratorConfig(
     vertexAiRouting,
   };
 
+  if (aidiyBridgeProvider()) return contentGeneratorConfig;
+  // AiDiy: SDK・環境変数・keychain にキー選択を委ねない。
+  if (aidiyGeminiRoot()) {
+    const provider = activeAiDiyGoogleProvider();
+    if (provider === 'google_oauth') return contentGeneratorConfig;
+    contentGeneratorConfig.apiKey = aidiyGoogleApiKey(provider ?? 'google_chat');
+    contentGeneratorConfig.vertexai = false;
+    return contentGeneratorConfig;
+  }
+
   const getEnv = (key: string) => {
     if (config?.env && config.env[key] !== undefined) {
       return config.env[key];
@@ -227,6 +245,9 @@ export async function createContentGenerator(
       );
       return new LoggingContentGenerator(fakeGenerator, gcConfig);
     }
+    if (aidiyBridgeProvider()) {
+      return new LoggingContentGenerator(await createAiDiyProviderGenerator(gcConfig),gcConfig);
+    }
     const version = await getVersion();
     const model = resolveModel(
       gcConfig.getModel(),
@@ -274,8 +295,15 @@ export async function createContentGenerator(
     }
 
     const customHeadersMap = parseCustomHeaders(customHeadersEnv);
+    // AiDiy: header-based keys cannot override the common JSON credentials.
+    const removeAuthHeaders = (headers: Record<string, string>) => {
+      if (aidiyGeminiRoot()) for (const name of Object.keys(headers)) {
+        if (/^(authorization|proxy-authorization|x-api-key|api-key|x-goog-api-key)$/i.test(name)) delete headers[name];
+      }
+    };
+    removeAuthHeaders(customHeadersMap);
     const apiKeyAuthMechanism =
-      process.env['GEMINI_API_KEY_AUTH_MECHANISM'] || 'x-goog-api-key';
+      aidiyGeminiRoot() ? 'x-goog-api-key' : process.env['GEMINI_API_KEY_AUTH_MECHANISM'] || 'x-goog-api-key';
     const apiVersionEnv = process.env['GOOGLE_GENAI_API_VERSION'];
 
     const baseHeaders: Record<string, string> = {
@@ -319,6 +347,7 @@ export async function createContentGenerator(
       if (config.customHeaders) {
         headers = { ...headers, ...config.customHeaders };
       }
+      removeAuthHeaders(headers);
       if (
         config.authType === AuthType.USE_VERTEX_AI &&
         config.vertexAiRouting

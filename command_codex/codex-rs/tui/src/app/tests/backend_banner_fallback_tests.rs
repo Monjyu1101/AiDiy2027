@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 use super::*;
 use crate::chatwidget::UserMessage;
 use crate::chatwidget::tests::helpers::normalize_snapshot_paths;
@@ -51,7 +52,7 @@ async fn backend_banner_fallback_updates_task_settings_and_keeps_notice() -> Res
     for mode_kind in [ModeKind::Default, ModeKind::Plan] {
         let (mut app, mut events, mut ops) = make_test_app_with_channels().await;
         let (mut server, requests, proxy) = start_fallback_thread(&mut app).await?;
-        let thread_id = app.active_thread_id.expect("active fallback thread");
+        let thread_id = app.active_thread_id().expect("active fallback thread");
         app.chat_widget
             .set_reasoning_effort(Some(ReasoningEffortConfig::Medium));
         if mode_kind == ModeKind::Plan {
@@ -112,10 +113,12 @@ async fn backend_banner_fallback_updates_task_settings_and_keeps_notice() -> Res
         let rendered = render_bottom_popup(&app.chat_widget, /*width*/ 72);
         assert!(rendered.contains("Selected model usage exhausted"));
         if mode_kind == ModeKind::Default {
-            insta::assert_snapshot!(
-                "backend_banner_after_fallback",
-                normalize_snapshot_paths(rendered)
-            );
+            insta::with_settings!({prepend_module_to_snapshot => false}, {
+                insta::assert_snapshot!(
+                    "backend_banner_after_fallback",
+                    normalize_snapshot_paths(rendered)
+                )
+            });
         }
         app.chat_widget
             .handle_key_event(KeyEvent::new(KeyCode::Char('1'), KeyModifiers::NONE));
@@ -131,7 +134,9 @@ async fn backend_banner_fallback_updates_task_settings_and_keeps_notice() -> Res
             })
             .collect::<Vec<_>>();
         assert_eq!(notices.len(), 1);
-        insta::assert_snapshot!("backend_banner_fallback_notice", notices[0]);
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!("backend_banner_fallback_notice", notices[0])
+        });
         assert!(!queued.iter().any(|event| matches!(
             event,
             AppEvent::PersistModelSelection { .. } | AppEvent::CodexOp(_)
@@ -191,7 +196,7 @@ async fn backend_banner_fallback_uses_current_task_and_accepted_generation() -> 
     );
     app.replace_chat_widget(ChatWidget::new_with_app_event(init));
     app.save_active_thread_state().await;
-    app.active_thread_id = None;
+    app.bind_thread_view(/*thread_id*/ None);
     app.enqueue_primary_thread_session(second.session, second.turns)
         .await?;
     configure_fallback_model(&mut app);
@@ -229,6 +234,47 @@ async fn backend_banner_fallback_uses_current_task_and_accepted_generation() -> 
 }
 
 #[tokio::test]
+async fn returning_to_a_parked_task_releases_its_first_prompt_on_the_recovered_model() -> Result<()>
+{
+    for fallback in [false, true] {
+        let (mut app, mut events, mut ops) = make_test_app_with_channels().await;
+        let (mut server, _, proxy) = start_fallback_thread(&mut app).await?;
+        let mut tui = crate::tui::test_support::make_test_tui()?;
+        let id = app.active_thread_id().expect("active task");
+        let key = app.thread_view_key(id);
+        app.chat_widget.hold_rate_limit_recovery();
+        app.chat_widget.initial_user_message = Some(UserMessage::from("continue"));
+
+        let second = app.thread_view_key(ThreadId::new());
+        let widget = super::view_routing_tests::widget(&app, &mut tui);
+        app.insert_attached_widget(second, widget);
+        app.select_loaded_view(second);
+        configure_fallback_model(&mut app);
+        if fallback {
+            app.chat_widget.update_backend_banner(&fallback_response());
+        }
+        while events.try_recv().is_ok() {}
+        while ops.try_recv().is_ok() {}
+
+        app.select_loaded_view(key);
+        app.finish_resident_selection(&mut tui, &mut server, id)
+            .await;
+        if fallback {
+            assert!(app.chat_widget.initial_user_message.is_some());
+            let event = std::iter::from_fn(|| events.try_recv().ok())
+                .find(|event| matches!(event, AppEvent::ApplyBackendBannerFallback { thread_id } if *thread_id == id))
+                .expect("reconcile the account banner before releasing the prompt");
+            app.handle_event(&mut tui, &mut server, event).await?;
+        }
+        let expected = if fallback { "gpt-5.6-terra" } else { "gpt-5.5" };
+        assert_matches!(next_user_turn_op(&mut ops), AppCommand::UserTurn { model, .. } if model == expected);
+        server.shutdown().await?;
+        proxy.await??;
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn backend_banner_fallback_keeps_existing_recovery_without_candidate() -> Result<()> {
     let (mut app, _events, _ops) = make_test_app_with_channels().await;
     let (mut server, requests, proxy) = start_fallback_thread(&mut app).await?;
@@ -246,10 +292,12 @@ async fn backend_banner_fallback_keeps_existing_recovery_without_candidate() -> 
         let rendered = render_bottom_popup(&app.chat_widget, /*width*/ 72);
         assert_eq!(rendered.contains("View usage"), expect_legacy_banner);
         if !expect_legacy_banner {
-            insta::assert_snapshot!(
-                "backend_banner_fallback_unavailable",
-                normalize_snapshot_paths(rendered)
-            );
+            insta::with_settings!({prepend_module_to_snapshot => false}, {
+                insta::assert_snapshot!(
+                    "backend_banner_fallback_unavailable",
+                    normalize_snapshot_paths(rendered)
+                )
+            });
         }
     }
     app.chat_widget.set_model("gpt-5.6-terra");
@@ -279,9 +327,8 @@ async fn backend_banner_fallback_handles_settings_failure_and_queued_manual_sele
     {
         let (mut app, mut events, _ops) = make_test_app_with_channels().await;
         let id = ThreadId::new();
-        app.active_thread_id = Some(id);
-        app.chat_widget
-            .handle_thread_session(test_thread_session(id, app.config.cwd.to_path_buf()));
+        app.bind_thread_view(Some(id));
+        app.configure_test_thread(id);
         if use_reserve {
             app.primary_session_configured =
                 Some(test_thread_session(id, app.config.cwd.to_path_buf()));
@@ -394,10 +441,12 @@ async fn backend_banner_fallback_handles_settings_failure_and_queued_manual_sele
             assert!(rendered.contains("Add credits"));
             assert!(!rendered.contains("You’re now using Luna"));
             if error_code == Some(-32601) {
-                insta::assert_snapshot!(
-                    "luna_reserve_settings_unavailable",
-                    normalize_snapshot_paths(rendered)
-                );
+                insta::with_settings!({prepend_module_to_snapshot => false}, {
+                    insta::assert_snapshot!(
+                        "luna_reserve_settings_unavailable",
+                        normalize_snapshot_paths(rendered)
+                    )
+                });
             }
             app.chat_widget
                 .handle_key_event(KeyEvent::new(KeyCode::Char('1'), KeyModifiers::NONE));
@@ -473,7 +522,9 @@ async fn backend_banner_fallback_preserves_permissions_for_first_eligible_cyber_
     );
     init.model_catalog = app.model_catalog.clone();
     app.replace_chat_widget(ChatWidget::new_with_app_event(init));
-    app.chat_widget
+    app.thread_views
+        .current_mut()
+        .chat_widget
         .handle_thread_session(app.primary_session_configured.clone().unwrap());
     app.chat_widget.set_model("gpt-5.5");
     app.chat_widget

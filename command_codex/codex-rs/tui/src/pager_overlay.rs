@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Static pager overlays and standalone transcript adapters.
 //!
 //! Static content retains its generic pager. Transcript previews share the main conversation
@@ -5,6 +6,7 @@
 
 mod scrolling;
 mod transcript;
+pub(crate) use transcript::DotPanel;
 
 pub(crate) use transcript::TranscriptOverlay;
 
@@ -51,6 +53,7 @@ impl Overlay {
     /// The transcript currently receiving input, if any.
     pub(crate) fn input_transcript(&self) -> Option<&TranscriptOverlay> {
         match self {
+            Self::Transcript(view) if view.dot_composer_focused() => None,
             Self::Transcript(view) => Some(view),
             _ => None,
         }
@@ -585,7 +588,9 @@ mod tests {
         let mut term = Terminal::new(TestBackend::new(/*width*/ 40, /*height*/ 10)).expect("term");
         term.draw(|f| overlay.render(f.area(), f.buffer_mut()))
             .expect("draw");
-        assert_snapshot!(term.backend());
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            assert_snapshot!(term.backend())
+        });
     }
 
     #[test]
@@ -597,7 +602,9 @@ mod tests {
         let mut term = Terminal::new(TestBackend::new(/*width*/ 24, /*height*/ 8)).expect("term");
         term.draw(|f| overlay.render(f.area(), f.buffer_mut()))
             .expect("draw");
-        assert_snapshot!(term.backend());
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            assert_snapshot!(term.backend())
+        });
     }
 
     #[test]

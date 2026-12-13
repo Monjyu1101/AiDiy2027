@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Command previews and full transcripts, retaining logical text through display wrapping.
 
 use std::time::Instant;
@@ -19,7 +20,7 @@ use crate::style::accent_color;
 use crate::terminal_hyperlinks::HyperlinkLine;
 use crate::terminal_hyperlinks::LogicalLineSource;
 use crate::terminal_hyperlinks::adaptive_wrap_hyperlink_lines;
-use crate::terminal_hyperlinks::plain_hyperlink_lines;
+use crate::terminal_hyperlinks::annotate_web_urls;
 use crate::terminal_hyperlinks::prefix_hyperlink_lines;
 use crate::terminal_hyperlinks::remap_source_wrapped_line;
 use crate::terminal_hyperlinks::visible_lines;
@@ -655,7 +656,7 @@ impl ExecCell {
                 let output_opts =
                     RtOptions::new(output_wrap_width).word_splitter(WordSplitter::NoHyphenation);
                 let wrapped_output = adaptive_wrap_hyperlink_lines(
-                    &plain_hyperlink_lines(raw_output.lines),
+                    &annotate_web_urls(raw_output.lines),
                     output_opts,
                 );
 
@@ -895,6 +896,7 @@ mod tests {
     use super::*;
     use crate::render::line_utils::prefix_lines;
     use crate::render::line_utils::push_owned_lines;
+    use crate::terminal_hyperlinks::plain_hyperlink_lines;
     use crate::wrapping::adaptive_wrap_line;
     use codex_app_server_protocol::CommandExecutionSource as ExecCommandSource;
     use pretty_assertions::assert_eq;
@@ -1153,10 +1155,12 @@ mod tests {
         let compact = visible_lines(cell.compact_hyperlink_lines(/*width*/ 60));
         let transcript = cell.transcript_lines(/*width*/ 60);
 
-        insta::assert_debug_snapshot!(
-            "truncated_live_output_preview_and_transcript",
-            (preview, compact, transcript)
-        );
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_debug_snapshot!(
+                "truncated_live_output_preview_and_transcript",
+                (preview, compact, transcript)
+            )
+        });
     }
 
     #[test]

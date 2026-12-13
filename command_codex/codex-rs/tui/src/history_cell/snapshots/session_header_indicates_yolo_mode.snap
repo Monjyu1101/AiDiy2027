@@ -1,0 +1,11 @@
+---
+source: tui/src/history_cell/tests.rs
+assertion_line: 1885
+expression: rendered
+---
+
+  >_ AiDiy CODEX (vtest)
+     ▄▀▄ ▀ █▀▄ ▀ █ █    ▄▀▀ █▀█ █▀▄ █▀▀ ▀▄▀
+     █▀█ █ █▄▀ █ ▄█▀ ▀▀ ▀▄▄ █▄█ █▄▀ █▄▄ ▄▀▄
+     /tmp/project
+  permissions: YOLO mode

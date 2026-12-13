@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 use super::super::test_support::render_section_cases;
 use super::*;
 use crate::context::MultiAgentRoleInstructions;
@@ -26,19 +27,21 @@ fn snapshots() {
     )));
     let empty = state(Some(MultiAgentMode::Custom(String::new())));
 
-    insta::assert_snapshot!(render_section_cases(&[
-        (Absent, Absent),
-        (Absent, Known(&inactive)),
-        (Absent, Known(&explicit)),
-        (Known(&explicit), Known(&explicit)),
-        (Known(&explicit), Known(&proactive)),
-        (Known(&proactive), Known(&inactive)),
-        (Known(&explicit), Known(&inactive)),
-        (Known(&explicit), Known(&custom)),
-        (Known(&custom), Known(&empty)),
-        (Unknown, Known(&explicit)),
-        (Unknown, Known(&inactive)),
-    ]));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("multi_agent_mode_snapshots", render_section_cases(&[
+            (Absent, Absent),
+            (Absent, Known(&inactive)),
+            (Absent, Known(&explicit)),
+            (Known(&explicit), Known(&explicit)),
+            (Known(&explicit), Known(&proactive)),
+            (Known(&proactive), Known(&inactive)),
+            (Known(&explicit), Known(&inactive)),
+            (Known(&explicit), Known(&custom)),
+            (Known(&custom), Known(&empty)),
+            (Unknown, Known(&explicit)),
+            (Unknown, Known(&inactive)),
+        ]))
+    });
 }
 
 #[test]
@@ -105,6 +108,7 @@ fn catalog_role_updates_remain_separate_from_active_mode() {
         base: base.to_string(),
         omit_update_plan_instructions: false,
         max_concurrency: 2,
+        config_tools_enabled: false,
         wait_agent_enabled: false,
         expose_model_overrides: false,
     };

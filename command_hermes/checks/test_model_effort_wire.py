@@ -16,12 +16,12 @@ from test_transport_body_limits import load_function
 ROOT = Path(__file__).resolve().parents[1]
 
 class ModelEffortWireTests(TestCase):
-    def test_openai_codex_62_keeps_max_and_excludes_none(self):
+    def test_openai_codex_sol_and_astra_keep_max_and_exclude_none(self):
         path = ROOT / "core/reasoning_effort.py"
         spec = importlib.util.spec_from_file_location("reasoning_effort", path)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        for model in ("gpt-6.2-sol", "openai_oauth/gpt-6.2-astra"):
+        for model in ("gpt-6.2-sol", "openai_oauth/gpt-6.3-astra"):
             allowed = module.codex_supported_efforts(model)
             self.assertNotIn("none", allowed)
             self.assertEqual(module.clamp_effort("max", allowed), "max")

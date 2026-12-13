@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Same-named executor MCP servers retain separate tools, resources, calls, and approvals.
 
 use super::*;
@@ -444,10 +445,12 @@ async fn same_named_executor_mcps_keep_calls_and_approvals_separate() -> Result<
     );
     let history = regex_lite::Regex::new(r"Wall time: [0-9]+(?:\.[0-9]+)? seconds")?
         .replace_all(&history, "Wall time: <DURATION> seconds");
-    insta::assert_snapshot!(format!(
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(format!(
         "Approval prompts\n{}\n\n{history}",
         approval_messages.join("\n")
-    ));
+    ))
+    });
     test.codex.shutdown_and_wait().await?;
     Ok(())
 }

@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 use codex_app_server_protocol::ThreadItem;
 use std::sync::Arc;
 
@@ -56,10 +57,12 @@ fn markdown_transcript_preserves_messages_and_formats_activity() {
         user("[Image #1] describe this", vec!["image.png".into()]),
     ];
 
-    insta::assert_snapshot!(
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
         "markdown_transcript",
         render_markdown_transcript(&cells).expect("exported transcript")
-    );
+    )
+    });
 }
 
 #[test]
@@ -84,6 +87,7 @@ fn transcript_export_excludes_hidden_review_prompts_and_nested_duplicates() {
     let duplicate_two = user("duplicate-two", "duplicate review prompt");
     let turn = |id: &str, items: Vec<ThreadItemPayload>, status| Turn {
         id: id.to_string(),
+        client_turn_id: None,
         root_turn_id: None,
         items: items.into_iter().map(ThreadItem::untimed).collect(),
         items_view: TurnItemsView::Full,
@@ -263,5 +267,7 @@ fn persisted_web_and_image_activity_preserves_full_details() {
         crate::thread_transcript::RawReasoningVisibility::Hidden,
         /*config*/ None,
     );
-    insta::assert_snapshot!(render_markdown_transcript(&cells).expect("exported transcript"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(render_markdown_transcript(&cells).expect("exported transcript"))
+    });
 }

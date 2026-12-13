@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Startup diagnostic ordering, aggregation, and transcript coverage.
 
 use super::*;
@@ -56,7 +57,7 @@ async fn deprecation_delivery_deduplicates_retained_transcript() -> Result<()> {
     app.chat_widget
         .handle_server_notification(notice.clone(), /*replay_kind*/ None);
     drain_history(&mut app, &mut tui, &mut events);
-    app.chat_widget.open_warnings(&app.transcript_cells);
+    app.open_warnings();
     app.chat_widget.handle_key_event(KeyCode::Esc.into());
     app.insert_history_cell(
         &mut tui,
@@ -87,7 +88,9 @@ async fn deprecation_delivery_deduplicates_retained_transcript() -> Result<()> {
     crate::terminal_palette::with_test_default_colors(/*colors*/ None, || {
         overlay.render(area, &mut buffer);
     });
-    insta::assert_snapshot!("deduplicated_deprecation_transcript", format!("{buffer:?}"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("deduplicated_deprecation_transcript", format!("{buffer:?}"))
+    });
 
     for (summary, details) in [
         ("`legacy_option` is deprecated.", None),
@@ -143,10 +146,7 @@ async fn deprecation_delivery_deduplicates_retained_transcript() -> Result<()> {
 async fn startup_warnings_preserve_stream_repair_and_backtrack_selection() -> Result<()> {
     let mut app = crate::app::test_support::make_test_app().await;
     let mut tui = crate::tui::test_support::make_test_tui()?;
-    app.chat_widget.handle_thread_session(test_thread_session(
-        ThreadId::new(),
-        app.config.cwd.to_path_buf(),
-    ));
+    app.configure_test_thread(ThreadId::new());
     app.transcript_cells = vec![Arc::new(UserHistoryCell {
         message: "Selected prompt".into(),
         text_elements: Vec::new(),
@@ -227,10 +227,12 @@ async fn mcp_startup_summary_counts_servers_and_sign_in_subset() -> Result<()> {
             ("MCP · gamma".into(), false)
         ],
     );
-    insta::assert_snapshot!(
-        "mcp_startup_details",
-        lines_to_single_string(&warnings.transcript_lines(/*width*/ 40))
-    );
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
+            "mcp_startup_details",
+            lines_to_single_string(&warnings.transcript_lines(/*width*/ 40))
+        )
+    });
     insert_warnings(&mut app, &mut tui, &["Skill manifest is invalid."]);
     assert_eq!(history_cell::warning_count(&app.transcript_cells), 4);
     Ok(())
@@ -277,7 +279,7 @@ async fn startup_skill_load_order_preserves_runtime_error_recurrence() -> Result
         let mut session = test_thread_session(ThreadId::new(), app.config.cwd.to_path_buf());
         session.cwd = cwd.clone();
         app.chat_widget.app_server_path_convention = Some(PathConvention::Posix);
-        app.chat_widget.handle_thread_session_quiet(session);
+        app.configure_test_session_quiet(session);
         let response = SkillsListResponse {
             data: vec![codex_app_server_protocol::SkillsListEntry {
                 cwd: PathBuf::from(server_cwd),

@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Exercises fixed model theme files through selection, preview, and cancellation.
 
 use super::*;
@@ -97,5 +98,7 @@ fn model_theme_files_preview_select_and_restore() {
             assert_eq!(highlight::current_syntax_theme(), original);
         });
     }
-    insta::assert_snapshot!(snapshot);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(snapshot)
+    });
 }

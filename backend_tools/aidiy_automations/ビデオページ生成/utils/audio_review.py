@@ -68,9 +68,14 @@ def _recognize_segments(path: str, language: str, window: float = 25.0, step: fl
     step < window にすると窓が重なる。窓の端で語が切れても、隣の窓では完全な形で認識される。
     """
     import speech_recognition as sr
+    from tools_proc.ffmpeg_paths import resolve_ffmpeg
 
+    ffprobe = resolve_ffmpeg("ffprobe")
+    ffmpeg = resolve_ffmpeg("ffmpeg")
+    if not ffmpeg or not ffprobe:
+        raise FileNotFoundError("音声照合には ffmpeg と ffprobe が必要です。")
     probe = subprocess.run(
-        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", path],
+        [ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", path],
         capture_output=True, text=True, encoding="utf-8", check=True, timeout=30,
     )
     duration = float(probe.stdout.strip())
@@ -83,7 +88,7 @@ def _recognize_segments(path: str, language: str, window: float = 25.0, step: fl
     while True:
         length = min(window, duration - start)
         wave = subprocess.run(
-            ["ffmpeg", "-v", "error", "-ss", f"{start:.3f}", "-t", f"{length:.3f}", "-i", path,
+            [ffmpeg, "-v", "error", "-ss", f"{start:.3f}", "-t", f"{length:.3f}", "-i", path,
              "-ac", "1", "-ar", "16000", "-f", "wav", "pipe:1"],
             capture_output=True, check=True, timeout=120,
         ).stdout

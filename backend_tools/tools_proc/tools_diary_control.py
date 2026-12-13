@@ -13,7 +13,6 @@ from pydantic import BaseModel, ConfigDict
 from starlette.responses import JSONResponse
 
 NAME = "aidiy_dialy_control"
-TOKEN_ENV = "AIDIY_DIARY_AUTHORIZATION"
 _TOKEN_FILE = Path(__file__).resolve().parents[2] / "_AIDIY/backend_core/internal_auth.json"
 DESCRIPTION = (
     "AiDiy 日誌。対象の利用者IDを指定する。作業・明細の登録時に省略するとadmin。ローカルCLIは内部認証を使用する。"

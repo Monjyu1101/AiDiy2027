@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Covers opt-in file copying, argument validation, and independent endpoint permissions.
 
 use anyhow::Context;
@@ -8,10 +9,10 @@ use codex_extension_api::ExtensionRegistryBuilder;
 use codex_features::Feature;
 use codex_protocol::protocol::EnvironmentConfigState;
 use codex_protocol::protocol::EventMsg;
-use codex_protocol::protocol::Op;
 use codex_protocol::user_input::UserInput;
 use codex_utils_path_uri::PathConvention;
 use codex_utils_path_uri::PathUri;
+use core_test_support::AnswerPrompt;
 use core_test_support::responses::ev_assistant_message;
 use core_test_support::responses::ev_completed;
 use core_test_support::responses::ev_function_call_with_namespace;
@@ -255,7 +256,9 @@ async fn copy_file_validates_endpoints() -> Result<()> {
         }
     };
     insta::with_settings!({snapshot_suffix => platform, sort_maps => true, filters => filters}, {
-        insta::assert_json_snapshot!("endpoint_errors", errors);
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_json_snapshot!("endpoint_errors", errors)
+        });
     });
     assert_eq!(
         test.fs()
@@ -452,14 +455,14 @@ async fn copy_file_uses_each_environments_permissions(use_grants: bool) -> Resul
                 anyhow::bail!("copy finished before requesting permissions");
             };
             test.codex
-                .submit(Op::RequestPermissionsResponse {
-                    id: request.call_id,
-                    response: RequestPermissionsResponse {
-                        permissions: request.permissions,
+                .answer_permissions(
+                    &request,
+                    RequestPermissionsResponse {
+                        permissions: request.permissions.clone(),
                         scope,
                         strict_auto_review: false,
                     },
-                })
+                )
                 .await?;
         }
     }
@@ -496,7 +499,9 @@ async fn copy_file_uses_each_environments_permissions(use_grants: bool) -> Resul
     // Linux hides inaccessible roots; other sandbox implementations may report a denial instead.
     #[cfg(target_os = "linux")]
     if !use_grants {
-        insta::assert_json_snapshot!("permission_errors", [read_error, write_error]);
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_json_snapshot!("permission_errors", [read_error, write_error])
+        });
     }
     assert_eq!(
         (fs::read(&source)?, fs::read(&target)?),

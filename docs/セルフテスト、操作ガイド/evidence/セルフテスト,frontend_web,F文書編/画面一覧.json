@@ -1,0 +1,68 @@
+{
+  "images": [
+    {
+      "name": "F文書_101_入口.png",
+      "mode": "実Vue画面・模擬API・対象領域を撮影",
+      "viewport": {
+        "width": 960,
+        "height": 900
+      }
+    },
+    {
+      "name": "F文書_201_分類設定.png",
+      "mode": "実Vue画面・模擬API・対象領域を撮影",
+      "viewport": {
+        "width": 960,
+        "height": 900
+      }
+    },
+    {
+      "name": "F文書_301_新規登録.png",
+      "mode": "実Vue画面・模擬API・対象領域を撮影",
+      "viewport": {
+        "width": 960,
+        "height": 900
+      }
+    },
+    {
+      "name": "F文書_401_検索と改訂履歴.png",
+      "mode": "実Vue画面・模擬API・対象領域を撮影",
+      "viewport": {
+        "width": 960,
+        "height": 640
+      }
+    },
+    {
+      "name": "F文書_501_文書情報.png",
+      "mode": "実Vue画面・模擬API・対象領域を撮影",
+      "viewport": {
+        "width": 960,
+        "height": 900
+      }
+    },
+    {
+      "name": "F文書_502_有効と保守情報.png",
+      "mode": "実Vue画面・模擬API・対象領域を撮影",
+      "viewport": {
+        "width": 960,
+        "height": 900
+      }
+    },
+    {
+      "name": "F文書_601_文書発行.png",
+      "mode": "実Vue画面・模擬API・対象領域を撮影",
+      "viewport": {
+        "width": 960,
+        "height": 640
+      }
+    },
+    {
+      "name": "F文書_701_文書印刷.png",
+      "mode": "実Vue画面・模擬API・対象領域を撮影",
+      "viewport": {
+        "width": 960,
+        "height": 720
+      }
+    }
+  ]
+}

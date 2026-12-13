@@ -185,6 +185,61 @@ class WindowsProjectPathTests(unittest.TestCase):
         self.assertEqual(self.registry['Path'], (self.original + str(other), 2))
         self.winreg.SetValueEx.assert_not_called()
 
+    def test_root_cleanup_removes_only_missing_codex_project_path(self):
+        with patch.object(helper.sys, 'platform', 'linux'):
+            cleanup = load(ROOT / '_cleanup.py')
+        project = self.root / '日本語 project'
+        target = project / '_AIDIY/aidiy_codex/bin'
+        other = self.root / 'other/_AIDIY/aidiy_codex/bin'
+        installed = Path.home() / '.aidiy/bin/codex'
+        before = self.original + f'{other};"{str(target).upper()}";{installed};{self.directory}'
+        self.registry['Path'] = (before, self.winreg.REG_EXPAND_SZ)
+        for method in ('stop_all_services', 'cleanup_backup', '_run_folder_cleanup',
+                       'cleanup_temp_directories', 'cleanup_cargo_target_directories',
+                       '_remove_folder_import_cache', '_remove_root_python_caches'):
+            self.enterContext(patch.object(cleanup, method, return_value=True))
+        self.enterContext(patch.object(cleanup, 'cleanup_channels', return_value=[]))
+        self.enterContext(patch.object(cleanup.time, 'sleep'))
+        self.enterContext(patch.object(cleanup, 'remove_launcher_path', side_effect=helper.remove_launcher_path))
+        choices = dict.fromkeys(('npm_uninstall', 'local', 'tools', 'backend', 'taskteam', 'web', 'avatar', 'hermes'), False)
+        with patch.object(self.winreg, 'SetValueEx', side_effect=PermissionError('fixture denied')):
+            self.assertFalse(cleanup.execute_cleanup(project, choices))
+            self.assertEqual(self.registry['Path'][0], before)
+        for _ in range(2):
+            self.assertTrue(cleanup.execute_cleanup(project, choices))
+        expected = self.original + f'{other};{installed};{self.directory}'
+        self.assertEqual(self.registry['Path'], (expected, self.winreg.REG_EXPAND_SZ))
+        self.winreg.SetValueEx.assert_called_once()
+
+    def test_codex_cleanup_keeps_existing_bin_and_releases_missing_bin_with_record(self):
+        with patch.object(helper.sys, 'platform', 'linux'):
+            cleanup = load(ROOT / '_cleanup.py')
+        project = self.root / 'checkout'
+        target = project / '_AIDIY/aidiy_codex/bin'
+        target.mkdir(parents=True)
+        self.assertTrue(helper.ensure_launcher_path(target))
+        with patch.object(cleanup, 'remove_launcher_path', side_effect=helper.remove_launcher_path):
+            self.assertTrue(cleanup.cleanup_codex_launcher_path(project))
+            self.assertEqual(self.registry['Path'], (self.original + str(target), 2))
+            self.assertTrue(helper._state_file(target).is_file())
+            target.rmdir()
+            self.assertTrue(cleanup.cleanup_codex_launcher_path(project))
+        self.assertEqual(self.registry['Path'], (self.original, 2))
+        self.assertFalse(helper._state_file(target).exists())
+
+    def test_codex_cleanup_skips_links_and_never_treats_denied_access_as_missing(self):
+        with patch.object(helper.sys, 'platform', 'linux'):
+            cleanup = load(ROOT / '_cleanup.py')
+        project = self.root / 'checkout'
+        with patch.object(cleanup, 'remove_launcher_path') as remove:
+            with patch.object(cleanup, '_is_directory_link', return_value=True):
+                self.assertTrue(cleanup.cleanup_codex_launcher_path(project))
+            with patch.object(Path, 'lstat', side_effect=PermissionError('fixture denied')):
+                self.assertFalse(cleanup.cleanup_codex_launcher_path(project))
+            with patch.object(helper.sys, 'platform', 'linux'):
+                self.assertTrue(cleanup.cleanup_codex_launcher_path(project))
+            remove.assert_not_called()
+
     def test_preexisting_case_insensitive_entry_is_not_duplicated_or_removed(self):
         original = self.original + str(self.directory).upper().replace('/', '\\')
         self.registry['Path'] = (original, 1)

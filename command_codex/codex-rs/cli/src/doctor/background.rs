@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Reports app-server daemon state without starting or stopping the daemon.
 //!
 //! The background-server check is deliberately passive. It reads the daemon
@@ -341,7 +342,9 @@ mod tests {
             })
             .collect::<Vec<_>>()
             .join("\n");
-        insta::assert_snapshot!("configured_updater", details);
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!("configured_updater", details)
+        });
     }
 
     #[test]

@@ -84,6 +84,7 @@ import {
 } from "./provider-composer.ts";
 import { withPersonalizedCatalog, withRemoteCatalog } from "./remote-catalog-provider.ts";
 import { RuntimeCredentials } from "./runtime-credentials.ts";
+import { aidiyAuthPolicyEnabled } from "./aidiy-auth-policy.ts";
 import {
 	createVirtualModel,
 	findLatestResponse,
@@ -218,7 +219,7 @@ export class ModelRuntime implements Models {
 	static async create(options: CreateModelRuntimeOptions = {}): Promise<ModelRuntime> {
 		const credentials = new RuntimeCredentials(options.credentials ?? DefaultAuthStorage.create(options.authPath));
 		const modelsPath =
-			options.modelsPath === null ? undefined : (options.modelsPath ?? join(getAgentDir(), "models.json"));
+			aidiyAuthPolicyEnabled() || options.modelsPath === null ? undefined : (options.modelsPath ?? join(getAgentDir(), "models.json"));
 		const config = await ModelConfig.load(modelsPath);
 		const modelsStore =
 			options.modelsStore ??
@@ -307,6 +308,13 @@ export class ModelRuntime implements Models {
 
 	/** The provider without virtual models, or undefined when nothing defines it. */
 	private composeProvider(providerId: string): Provider | undefined {
+		// AiDiy: Diag 経路の認証を models.json・環境変数・保存 API キーで上書きしない。
+		if (aidiyAuthPolicyEnabled()) {
+			const native = this.nativeExtensionProviders.get(providerId);
+			if (native) return native;
+			const cli = this.extensionProviders.get(providerId);
+			if (!cli || cli.baseUrl !== "local://aidiy-cli" || cli.apiKey !== "local-cli") return undefined;
+		}
 		const base = this.nativeExtensionProviders.get(providerId) ?? this.builtins.get(providerId);
 		const extension = this.extensionProviders.get(providerId);
 		if (!this.config.getProvider(providerId) && !extension) {
@@ -705,7 +713,7 @@ export class ModelRuntime implements Models {
 			model: requestModel,
 			options: {
 				...providerOptions,
-				apiKey: providerOptions.apiKey ?? resolution.auth.apiKey,
+				apiKey: aidiyAuthPolicyEnabled() ? resolution.auth.apiKey : providerOptions.apiKey ?? resolution.auth.apiKey,
 				headers,
 				env,
 			} as Omit<TOptions, "transformHeaders"> & ProviderRequestOptions<TModel>,

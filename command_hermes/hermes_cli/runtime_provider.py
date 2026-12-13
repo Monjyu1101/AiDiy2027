@@ -1995,7 +1995,23 @@ def resolve_runtime_provider(
     persisted default. Other callers can leave it None to preserve existing
     behavior (api_mode derived from config).
     """
+    # AiDiy: native API/OAuth resolution never consults environment keys or API-key pools.
+    from hermes_cli.aidiy_credentials import ALIASES, api_runtime
     requested_provider = resolve_requested_provider(requested)
+    selected = ALIASES.get(requested_provider, requested_provider)
+    if selected in {"auto", ""}:
+        from hermes_cli.auth import get_codex_auth_status
+        if get_codex_auth_status().get("logged_in"):
+            selected = "openai-codex"
+    if selected in {"openai-codex", "grok_oauth"}:
+        creds = (resolve_codex_runtime_credentials() if selected == "openai-codex"
+                 else resolve_grok_oauth_runtime_credentials())
+        return {"provider": selected, "api_mode": "codex_responses",
+                "base_url": creds.get("base_url", "").rstrip("/"),
+                "api_key": creds.get("api_key", ""), "source": creds.get("source", "hermes-auth-store"),
+                "last_refresh": creds.get("last_refresh"), "requested_provider": requested_provider}
+    if not _is_external_process_provider(selected):
+        return api_runtime(selected, explicit_base_url, explicit_api_key)
 
     # Honour ``providers.<name>.enabled: false`` for BOTH user-defined
     # custom providers and the built-in ones (openai / anthropic /

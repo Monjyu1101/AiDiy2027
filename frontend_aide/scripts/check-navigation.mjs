@@ -9,14 +9,15 @@
 // --step-4 は画面からの作成・再評価と保存内容の整合確認だけを実行する。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { finishBrowserCheck } from './browser-check-cleanup.mjs';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve, sep } from 'node:path';
+import { join } from 'node:path';
 import { createNavigationScreenRecord } from './navigation-step4-check.mjs';
 import { createCoreConnection } from '../viewer/core-connection.mjs';
-import {startMockDevelopment as startDevelopment,mockOutput,mockStage,removeMockDirectory} from '../checks/navigation-mock-support.mjs';
+import {startMockDevelopment as startDevelopment,mockOutput,mockStage} from '../checks/navigation-mock-support.mjs';
 
 const chromePath = process.env.CHROME_PATH || [process.env.PROGRAMFILES, process.env['PROGRAMFILES(X86)'], process.env.LOCALAPPDATA]
   .filter(Boolean).flatMap(base => ['Google/Chrome/Application/chrome.exe', 'Microsoft/Edge/Application/msedge.exe'].map(tail => join(base, tail))).find(existsSync)
@@ -210,10 +211,10 @@ try {
 } catch(error) {
   await record.capture('failure',error);throw error;
 } finally {
-  socket?.close(); if(chrome.exitCode===null&&chrome.signalCode===null){const exited = once(chrome, 'exit'); chrome.kill(); await exited;}
-  await standalone?.close();await app.close(); connection.close(); for (const timer of replies) clearTimeout(timer);
-  core.closeAllConnections(); await new Promise(done => core.close(done));
-  if(!resolve(temporary).startsWith(resolve(tmpdir())+sep))throw Error('一時保存先が不正です。');
-  removeMockDirectory(temporary);
+  socket?.close();
+  await finishBrowserCheck(chrome, [temporary], async () => {
+    await standalone?.close();await app.close(); connection.close(); for (const timer of replies) clearTimeout(timer);
+    core.closeAllConnections(); await new Promise(done => core.close(done));
+  });
 }
 

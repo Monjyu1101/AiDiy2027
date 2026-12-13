@@ -218,6 +218,11 @@ fn load_key_config() -> Value {
         .unwrap_or(Value::Null)
 }
 
+/// AiDiy: API キーの正本。環境変数や認証ストアへフォールバックしない。
+pub fn aidiy_api_key(name: &str) -> Option<String> {
+    valid_key(&load_key_config(), name).map(str::to_owned)
+}
+
 fn read_key_config(root: &Path) -> Value {
     std::fs::read_to_string(root.join("_config").join("AiDiy_key.json"))
         .ok()
@@ -234,6 +239,18 @@ mod tests {
 
     fn provider(section: &str, config: &Value) -> ModelProviderInfo {
         section_provider(section, config).expect("provider")
+    }
+
+    #[test]
+    fn aidiy_rejects_environment_auth_configuration() {
+        let mut api = provider("openai_chat", &json!({"openai_key_id": "json-fixture"}));
+        api.env_key = Some("PATH".to_string()); // Always set; never used as a credential.
+        assert!(api.api_key().unwrap_err().to_string().contains("AiDiy_key.json"));
+        api.env_key = None;
+        api.env_http_headers = Some(std::collections::HashMap::from([
+            ("Authorization".to_string(), "PATH".to_string())
+        ]));
+        assert!(api.build_header_map().unwrap_err().to_string().contains("AiDiy_key.json"));
     }
 
     #[test]
@@ -265,12 +282,12 @@ mod tests {
             assert_eq!(aidiy_api_model(model), model);
         }
         assert_eq!(
-            aidiy_api_model("openai_oauth/gpt-6.2-astra"),
-            "gpt-6.2-astra"
+            aidiy_api_model("openai_oauth/gpt-6.3-astra"),
+            "gpt-6.3-astra"
         );
         assert_eq!(
-            aidiy_api_model("openai_chat/gpt-6.2-astra"),
-            "gpt-6.2-astra"
+            aidiy_api_model("openai_chat/gpt-6.3-astra"),
+            "gpt-6.3-astra"
         );
         assert_eq!(aidiy_api_model("openrt_chat/google/g-4"), "google/g-4");
     }
@@ -287,8 +304,8 @@ mod tests {
                 .as_deref(),
             Some("google_chat")
         );
-        assert!(aidiy_model_provider("openai_oauth/gpt-6.2-astra").is_none());
-        assert!(aidiy_model_provider("gpt-6.2-astra").is_none());
+        assert!(aidiy_model_provider("openai_oauth/gpt-6.3-astra").is_none());
+        assert!(aidiy_model_provider("gpt-6.3-astra").is_none());
     }
 
     #[test]

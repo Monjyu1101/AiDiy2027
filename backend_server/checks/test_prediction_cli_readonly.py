@@ -155,7 +155,10 @@ class PredictionReadonlyCommandTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("fixture prompt", argv)
         ai.実行オプション = options.AI実行オプション()
         self.assertEqual(self.build(ai)[2], "--aidiy-headless")
-        ai.code_model = "openai_oauth/gpt"
+        for model in ("openai_oauth/gpt-6.2-sol,xhigh", "openrt_chat/openai/gpt-6.2-sol", "ollama_chat/qwen:latest"):
+            ai.code_model = model
+            self.assertEqual(self.build(ai)[-2:], ["--model", model])
+        ai.code_model = "unknown/gpt"
         with self.assertRaisesRegex(ValueError, "経路付き"):
             self.build(ai)
         ai._gemini直接実行コマンド.return_value = None

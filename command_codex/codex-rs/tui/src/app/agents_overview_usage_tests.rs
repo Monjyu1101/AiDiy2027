@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 use super::*;
 use crate::app::agents_overview_usage::AgentsOverviewUsage;
 use crate::app::agents_overview_usage::usage_lines;
@@ -12,9 +13,10 @@ use pretty_assertions::assert_eq;
 
 #[tokio::test]
 async fn selected_usage_is_cached_and_account_changes_discard_old_results() -> Result<()> {
-    let mut app = make_test_app_with_chat().await;
+    let mut app = make_test_app().await;
     let app_server = crate::start_embedded_app_server_for_picker(&app.config).await?;
     app.app_server_backend_id = Some(app_server.backend_id());
+    attach_thread(&mut app, ThreadId::new());
     app.chat_widget.update_account_state(
         /*status_account_display*/ None,
         Some(PlanType::Business),
@@ -27,7 +29,7 @@ async fn selected_usage_is_cached_and_account_changes_discard_old_results() -> R
     let threads = [(selected, "Review parser"), (other, "Other task")].map(|(id, name)| {
         overview_thread(id, /*parent_thread_id*/ None, name, ThreadStatus::Idle)
     });
-    app.agents_overview.threads = threads
+    app.threads.overview.threads = threads
         .iter()
         .cloned()
         .map(|thread| (ThreadId::from_string(&thread.id).unwrap(), Some(thread)))
@@ -71,7 +73,7 @@ async fn selected_usage_is_cached_and_account_changes_discard_old_results() -> R
             Ok(ThreadUsageOutcome::Available(settlement)),
         );
         assert_eq!(
-            app.agents_overview.usage[&selected].estimate,
+            app.threads.overview.usage[&selected].estimate,
             Some(expected.clone())
         );
     }
@@ -84,7 +86,7 @@ async fn selected_usage_is_cached_and_account_changes_discard_old_results() -> R
         output_tokens: 4_000,
         reasoning_output_tokens: 0,
     };
-    app.agents_overview.threads.remove(&selected);
+    app.threads.overview.threads.remove(&selected);
     app.agents_overview.active_refresh = Some((request_id, app_server.backend_id()));
     app.track_agents_overview_notification(&ServerNotification::ThreadTokenUsageUpdated(
         ThreadTokenUsageUpdatedNotification {
@@ -110,7 +112,7 @@ async fn selected_usage_is_cached_and_account_changes_discard_old_results() -> R
         }),
     );
     assert_eq!(
-        app.agents_overview.usage[&selected].tokens,
+        app.threads.overview.usage[&selected].tokens,
         Some(tokens.clone())
     );
     assert!(
@@ -135,13 +137,15 @@ async fn selected_usage_is_cached_and_account_changes_discard_old_results() -> R
         "/tmp/project  2{}",
         " ".repeat(project.len().saturating_sub("/tmp/project".len()))
     );
-    insta::assert_snapshot!(
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
         "agents_overview_usage",
         render_bottom_popup(&app.chat_widget, /*width*/ 96)
             .replace(&format!("{project}  2"), &group)
             .replace(&project, "/tmp/project")
             .replace("fwd del", "del")
-    );
+    )
+    });
     for notification in [
         ServerNotification::ThreadReverted(codex_app_server_protocol::ThreadRevertedNotification {
             thread_id: selected.to_string(),
@@ -150,15 +154,20 @@ async fn selected_usage_is_cached_and_account_changes_discard_old_results() -> R
             thread_id: selected.to_string(),
         }),
     ] {
-        app.agents_overview.usage.get_mut(&selected).unwrap().tokens = Some(tokens.clone());
+        app.threads
+            .overview
+            .usage
+            .get_mut(&selected)
+            .unwrap()
+            .tokens = Some(tokens.clone());
         app.track_agents_overview_notification(&notification);
-        assert_eq!(app.agents_overview.usage[&selected].tokens, None);
+        assert_eq!(app.threads.overview.usage[&selected].tokens, None);
     }
     assert_eq!(
-        app.agents_overview.usage[&selected].estimate,
+        app.threads.overview.usage[&selected].estimate,
         Some(expected.clone())
     );
-    let other_usage = app.agents_overview.usage.entry(other).or_default();
+    let other_usage = app.threads.overview.usage.entry(other).or_default();
     other_usage.estimate = Some(expected.clone());
     other_usage.tokens = Some(tokens.clone());
     let foreign = ThreadId::new();
@@ -172,31 +181,34 @@ async fn selected_usage_is_cached_and_account_changes_discard_old_results() -> R
         "Foreign task",
         ThreadStatus::Idle,
     );
-    app.agents_overview
+    app.threads
+        .overview
         .threads
         .insert(foreign, Some(foreign_thread.clone()));
-    let foreign_usage = app.agents_overview.usage.entry(foreign).or_default();
+    let foreign_usage = app.threads.overview.usage.entry(foreign).or_default();
     foreign_usage.estimate = Some(expected.clone());
-    let row = app.agents_overview.threads.remove(&selected).unwrap();
-    app.agents_overview
+    let row = app.threads.overview.threads.remove(&selected).unwrap();
+    app.threads
+        .overview
         .search_matches
         .insert(selected, row.clone().unwrap());
     app.agents_overview.pending_usage = Some((thread_id, request_id));
     app.finish_agents_overview_usage(thread_id, request_id, Ok(ThreadUsageOutcome::Disabled));
-    app.agents_overview.threads.insert(selected, row);
+    app.threads.overview.threads.insert(selected, row);
     assert!(
-        app.agents_overview
+        app.threads
+            .overview
             .usage
             .iter()
             .filter(|(id, _)| **id != foreign)
             .all(|(_, usage)| usage.estimate.is_none())
     );
     assert_eq!(
-        app.agents_overview.usage[&foreign].estimate,
+        app.threads.overview.usage[&foreign].estimate,
         Some(expected.clone())
     );
     assert_eq!(
-        app.agents_overview.usage[&other].tokens,
+        app.threads.overview.usage[&other].tokens,
         Some(tokens.clone())
     );
     // A different selection must not retry an unavailable account-wide capability.
@@ -208,15 +220,15 @@ async fn selected_usage_is_cached_and_account_changes_discard_old_results() -> R
     assert_eq!(app.agents_overview.pending_usage, None);
     let view = app.agents_overview_view(vec![foreign_thread], Some(foreign));
     assert!(view.rows[0].details.usage_lines.is_empty());
-    app.agents_overview.usage.get_mut(&other).unwrap().estimate = Some(expected.clone());
+    app.threads.overview.usage.get_mut(&other).unwrap().estimate = Some(expected.clone());
     app.reset_agents_overview_usage_for_backend_switch();
     assert_eq!(
-        app.agents_overview.usage[&other].tokens,
+        app.threads.overview.usage[&other].tokens,
         Some(tokens.clone())
     );
-    assert_eq!(app.agents_overview.usage[&other].estimate, None);
-    assert!(!app.agents_overview.usage.contains_key(&foreign));
-    app.agents_overview.threads.remove(&foreign);
+    assert_eq!(app.threads.overview.usage[&other].estimate, None);
+    assert!(!app.threads.overview.usage.contains_key(&foreign));
+    app.threads.overview.threads.remove(&foreign);
     for event in [
         AppServerEvent::Lagged { skipped: 1 },
         AppServerEvent::ServerNotification(Box::new(ServerNotification::AccountUpdated(
@@ -227,7 +239,8 @@ async fn selected_usage_is_cached_and_account_changes_discard_old_results() -> R
             },
         ))),
     ] {
-        app.agents_overview
+        app.threads
+            .overview
             .usage
             .entry(selected)
             .or_default()
@@ -236,7 +249,7 @@ async fn selected_usage_is_cached_and_account_changes_discard_old_results() -> R
         app.agents_overview.usage_disabled = true;
         app.handle_app_server_event(&app_server, event).await;
         app.finish_agents_overview_usage(thread_id, request_id, Ok(result.clone()));
-        assert!(app.agents_overview.usage.is_empty());
+        assert!(app.threads.overview.usage.is_empty());
         assert_eq!(app.agents_overview.pending_usage, None);
         assert!(!app.agents_overview.usage_disabled);
     }
@@ -295,7 +308,7 @@ async fn selected_usage_is_cached_and_account_changes_discard_old_results() -> R
         request_id,
         Ok(ThreadUsageOutcome::Available(expected)),
     );
-    assert!(app.agents_overview.usage.is_empty());
+    assert!(app.threads.overview.usage.is_empty());
     assert_eq!(app.agents_overview.pending_usage, None);
     assert!(!app.agents_overview.usage_disabled);
     Ok(())

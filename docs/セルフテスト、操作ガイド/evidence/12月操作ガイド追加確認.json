@@ -1,0 +1,547 @@
+{
+  "対象": "Windows・操作ガイド追加試験",
+  "記録方法": "各項目の最終実行ログを抜粋。時刻は試験端末の表示値。パス、認証情報、会話履歴、音声、画面キャプチャーは含めない。",
+  "F-701": {
+    "終了コード": 0,
+    "ログ抜粋": [
+      "M税率区分 登録・変更・無効化・復帰・参照制限・書込3操作403 OK",
+      "M税率設定 登録・変更・無効化・復帰・参照制限・書込3操作403 OK",
+      "T商品売上 15%・8%の2明細、保存後の再表示とPDF発行依頼 OK",
+      "F-701 Chrome PDF保存・文書内容と印刷一覧の再読込後の日時一致 OK 2026/12/13 7:10:53",
+      "F文書内容 発行済みPDFを検索・取得・再表示、別利用者の一覧から除外 OK",
+      "OK",
+      "F-701 原本と印刷結果の濃度差 / 原本濃度 = 0.0000"
+    ]
+  },
+  "DiagからTerm": {
+    "終了コード": 0,
+    "ログ抜粋": [
+      "Diag aidiy_codex 202",
+      "Term exited 0",
+      "Diag aidiy_codex 202",
+      "Term exited 0",
+      "Diag aidiy_pi 202",
+      "Term exited 0",
+      "Diag aidiy_pi 202",
+      "Term exited 0",
+      "Diag aidiy_gemini 202",
+      "Term exited 0"
+    ]
+  },
+  "Navi復元": {
+    "終了コード": 0,
+    "ログ抜粋": [
+      "created 0",
+      "created 1",
+      "offline retained",
+      "online retained",
+      "restart retained",
+      {
+        "mockCalls": 2,
+        "projectUnchanged": true
+      },
+      {
+        "mockCalls": 0,
+        "projectUnchanged": true
+      }
+    ]
+  },
+  "Naviガイド": {
+    "終了コード": 0,
+    "ログ抜粋": [
+      "STAGE: ブラウザ起動",
+      "STAGE: debug port readable",
+      "STAGE: standalone",
+      "STAGE: welcome image",
+      "STAGE: standalone ready",
+      "STAGE: empty goal",
+      "STAGE: Tools online",
+      "STAGE: Tools offline",
+      "STAGE: Tools recovered",
+      "STAGE: history",
+      "STAGE: model",
+      "STAGE: Code comparison",
+      "{\"sameDPI\":true,\"naviTitle\":{\"height\":31,\"font\":\"14px\"},\"codeTitle\":{\"height\":31,\"font\":\"14px\"}}"
+    ]
+  },
+  "付箋": {
+    "終了コード": 0,
+    "ログ抜粋": [
+      "image nodes 1",
+      "memo paste project [ 73, 49 ] reopened",
+      "memo drop launch [ 94, 63 ] reopened",
+      "switch back OK"
+    ]
+  },
+  "実マイク": {
+    "終了コード": 0,
+    "ログ抜粋": [
+      "avatar {",
+      "  ok: true,",
+      "  live: 'live',",
+      "  peak: 0.38043212890625,",
+      "  levels: 197,",
+      "  frames: 50,",
+      "  stopped: true",
+      "}",
+      "live {",
+      "  ok: true,",
+      "  live: 'live',",
+      "  peak: 0.02779626458172109,",
+      "  levels: 52,",
+      "  frames: 50,",
+      "  stopped: true",
+      "}"
+    ]
+  },
+  "CPU": {
+    "終了コード": 0,
+    "ログ抜粋": [
+      "sample { toggle: 'false', charts: 1, values: true } 0",
+      "sample { toggle: 'true', charts: 1, values: true } 0.874447556800498",
+      "sample { toggle: 'false', charts: 1, values: true } 0"
+    ]
+  },
+  "Git": {
+    "終了コード": 0,
+    "ログ抜粋": [
+      "ok 1 - 差分のファイル名と、同じ記号で始まる追加・削除の本文を区別する",
+      "ok 2 - マージ差分は各親の変更記号を読み、本文中の記号は色分けに使わない",
+      "ok 3 - real Git panel: diff, staging, unstaging, commits, history, fetch, fast-forward and push on a generic remote",
+      "ok 4 - exact repository root only, linked worktrees work, checkout cannot be selected through HTTP",
+      "ok 5 - only the real github.com fetch/push pair exposes GitHub features and safe links",
+      "ok 6 - normal first push sets upstream; GitHub force requires explicit exact lease and rejects changed remote history",
+      "ok 7 - public CLI entry starts the isolated Git panel without Core or AIDE UI dependencies",
+      "ok 8 - the standalone command opens the current repository root and keeps explicitly selected workspaces",
+      "ok 9 - the standalone command reports missing Git, missing .git, and invalid .git before opening a window",
+      "ok 10 - Tools probe checks the same ping as Term and does not gate Git when unavailable",
+      "ok 11 - workspace selects direct repositories only; status, revisions and stage never cross repositories",
+      "# tests 11",
+      "# pass 11",
+      "# fail 0"
+    ]
+  },
+  "GitHub画面の模擬試験": {
+    "終了コード": 0,
+    "ログ抜粋": [
+      "pr open + closed OK",
+      "issue open + closed OK",
+      "network requests 0"
+    ]
+  },
+  "Discord音声": {
+    "終了コード": 0,
+    "ログ抜粋": [
+      "ok 1 - 48kHz stereo → 16/24kHz mono、24kHz mono → 48kHz stereo のレートと音量を検証",
+      "ok 2 - 同時話者を混合してクリップし、無音フレームと有界バッファを維持する",
+      "ok 3 - 実Opusの1秒音声を16/24kHzへ変換しても時間・周波数・音量が維持される",
+      "ok 4 - 20ms未満のチャンクは続きが届くまで保持し、発話末尾だけ待機後に無音で埋める",
+      "ok 5 - 再生側の要求ごとに20msのOpusを即座に供給し、余計な無音や送出待ちを挟まない",
+      "ok 6 - パネルの円型インジケーター用に、通過する PCM の音量と周波数分布を AnalyserNode と同じ尺度で求める",
+      "ok 7 - Live実装がinput→0→audioのinitを待ち、許可話者のOpusと無音をAIコアへ送る",
+      "ok 8 - initだけで接続済みにせず、LiveAIの待受準備完了後にマイクを開始する",
+      "ok 9 - LiveAIの開始拒否理由を保ち、秘密値を伏せ、接続済みとは扱わない",
+      "ok 10 - 停止するとDiscordボイス接続の準備待ちも解除し、AIコアへ接続しない",
+      "ok 11 - AI出力音声を再生し、cancel_audioで古いリソースを破棄、片側切断で全体を終了",
+      "ok 12 - 接続後のボイスエラーは通信状態と元の例外を保持し、秘密値を伏せて一度だけ終了する",
+      "ok 13 - 受信ストリームの暗号化エラーを一般案内で隠さず、音声中継の失敗として通知する",
+      "ok 14 - openai_liveの入力は初期選択よりinitを優先し、20msのPCM16 monoを同じaudioソケットへ送る",
+      "ok 15 - google_liveの入力は初期選択よりinitを優先し、20msのPCM16 monoを同じaudioソケットへ送る",
+      "ok 16 - freeai_liveの入力は初期選択よりinitを優先し、20msのPCM16 monoを同じaudioソケットへ送る",
+      "ok 17 - 音声ソケットの接続拒否でも先に開いたソケットとDiscord接続を回収する",
+      "ok 18 - 文字起こしはパネルへ逐次表示し、Discord へは人間側の最後の発言とAIの応答を1件にまとめて送る",
+      "ok 19 - モニター送信は設定した間だけ、無音を除く通過音声をレート付きで渡す",
+      "# tests 19",
+      "# pass 19",
+      "# fail 0"
+    ]
+  },
+  "MCP追試": {
+    "終了コード": 0,
+    "接続先": "ローカルの実Tools。共通設定から試験用ホームに展開し、試験プロジェクトを信頼済みとして確認。",
+    "結果": {
+      "pi": [
+        {
+          "name": "aidiy_chrome_devtools",
+          "connected": true,
+          "tools": 51
+        },
+        {
+          "name": "aidiy_desktop_capture",
+          "connected": true,
+          "tools": 4
+        },
+        {
+          "name": "aidiy_sqlite_control",
+          "connected": true,
+          "tools": 5
+        },
+        {
+          "name": "aidiy_postgres_control",
+          "connected": true,
+          "tools": 7
+        },
+        {
+          "name": "aidiy_logs",
+          "connected": true,
+          "tools": 3
+        },
+        {
+          "name": "aidiy_code_check",
+          "connected": true,
+          "tools": 4
+        },
+        {
+          "name": "aidiy_decisions_check",
+          "connected": true,
+          "tools": 2
+        },
+        {
+          "name": "aidiy_backup",
+          "connected": true,
+          "tools": 7
+        },
+        {
+          "name": "aidiy_image_generation",
+          "connected": true,
+          "tools": 1
+        },
+        {
+          "name": "aidiy_movie_generation",
+          "connected": true,
+          "tools": 1
+        },
+        {
+          "name": "aidiy_speech_to_text",
+          "connected": true,
+          "tools": 1
+        },
+        {
+          "name": "aidiy_text_to_speech",
+          "connected": true,
+          "tools": 1
+        },
+        {
+          "name": "aidiy_obs_studio_control",
+          "connected": true,
+          "tools": 10
+        },
+        {
+          "name": "aidiy_ffmpeg_control",
+          "connected": true,
+          "tools": 7
+        },
+        {
+          "name": "aidiy_notification_sounds",
+          "connected": true,
+          "tools": 2
+        },
+        {
+          "name": "aidiy_windows_control",
+          "connected": true,
+          "tools": 22
+        },
+        {
+          "name": "aidiy_dialy_control",
+          "connected": true,
+          "tools": 7
+        },
+        {
+          "name": "aidiy_agents_hub_control",
+          "connected": true,
+          "tools": 9
+        },
+        {
+          "name": "aidiy_code_agents",
+          "connected": true,
+          "tools": 2
+        },
+        {
+          "name": "aidiy_chat_llms",
+          "connected": true,
+          "tools": 2
+        },
+        {
+          "name": "aidiy_task_agents",
+          "connected": true,
+          "tools": 4
+        },
+        {
+          "name": "aidiy_team_agents",
+          "connected": true,
+          "tools": 5
+        }
+      ],
+      "gemini": [
+        {
+          "name": "aidiy_agents_hub_control",
+          "connected": true
+        },
+        {
+          "name": "aidiy_backup",
+          "connected": true
+        },
+        {
+          "name": "aidiy_chat_llms",
+          "connected": true
+        },
+        {
+          "name": "aidiy_chrome_devtools",
+          "connected": true
+        },
+        {
+          "name": "aidiy_code_agents",
+          "connected": true
+        },
+        {
+          "name": "aidiy_code_check",
+          "connected": true
+        },
+        {
+          "name": "aidiy_decisions_check",
+          "connected": true
+        },
+        {
+          "name": "aidiy_desktop_capture",
+          "connected": true
+        },
+        {
+          "name": "aidiy_dialy_control",
+          "connected": true
+        },
+        {
+          "name": "aidiy_ffmpeg_control",
+          "connected": true
+        },
+        {
+          "name": "aidiy_image_generation",
+          "connected": true
+        },
+        {
+          "name": "aidiy_logs",
+          "connected": true
+        },
+        {
+          "name": "aidiy_movie_generation",
+          "connected": true
+        },
+        {
+          "name": "aidiy_notification_sounds",
+          "connected": true
+        },
+        {
+          "name": "aidiy_obs_studio_control",
+          "connected": true
+        },
+        {
+          "name": "aidiy_postgres_control",
+          "connected": true
+        },
+        {
+          "name": "aidiy_speech_to_text",
+          "connected": true
+        },
+        {
+          "name": "aidiy_sqlite_control",
+          "connected": true
+        },
+        {
+          "name": "aidiy_task_agents",
+          "connected": true
+        },
+        {
+          "name": "aidiy_team_agents",
+          "connected": true
+        },
+        {
+          "name": "aidiy_text_to_speech",
+          "connected": true
+        },
+        {
+          "name": "aidiy_windows_control",
+          "connected": true
+        }
+      ]
+    }
+  },
+  "Termの入力試験": {
+    "終了コード": 0,
+    "成功件数": 19,
+    "ログ抜粋": [
+      "ok 1 - IME開始時の古い右端アンカー (補正=false)",
+      "ok 2 - IME開始時の古い右端アンカー (補正=true)",
+      "ok 3 - 未対応内部APIはno-op",
+      "ok 4 - open後に登録しunmountで解除",
+      "ok 5 - Term clipboard: 全キー段階でOSのコピー・貼付けを妨げず、制御文字も送らない",
+      "ok 6 - Term modified Enter: Alt・Shiftを区別し、keyup/keypressは二重送信しない",
+      "ok 7 - Term Win32文字入力: Ctrl+EnterのLFとAlt+EnterのCRを修飾情報と同時に保持する",
+      "ok 8 - Term ConPTY: 要求された時だけ全7組の修飾EnterをWin32 down/upで一度送る",
+      "ok 9 - Term ConPTY: 通常Enter・IME・AltGr・Meta・clipboardを変更しない",
+      "ok 10 - Term ConPTY: 解除・再接続・RISでリセットし、別端末や他モードを混同しない",
+      "ok 11 - Term実xterm parser: 分割/複合CSI・既存モード・解除・RISを透過して追跡する",
+      "ok 12 - Term IMEと通常キー: 変換確定・AltGr・既存の端末制御をxtermへ委ねる",
+      "ok 13 - Term修飾キー: Ctrlの英字・JIS記号、AltとShiftの組合せを欠落・重複なく送信する",
+      "ok 14 - Term Mac Option: 通常文字・Shift・dead key・IMEを既定のxterm入力へ委ねる",
+      "ok 15 - Term OS判定: 引数省略時は入力元navigator.platformを使う",
+      "ok 16 - Term Mac: Ctrl・Ctrl+Option・修飾Enterの既存送信は維持する",
+      "ok 17 - Term Windows/Linux: Alt文字を送り、AltGraphの文字入力は奪わない",
+      "ok 18 - Term clipboard: 実xtermのcopy/paste経路は選択モデル・日本語・bracketed pasteを保持する",
+      "ok 19 - Termモード保存: 分割・制御中断・文字列内ESCの解釈を実xtermと照合する"
+    ]
+  },
+  "GeminiのIMEカーソル試験": {
+    "終了コード": 0,
+    "成功件数": 8,
+    "ログ抜粋": [
+      "✓ src/ui/components/InputPrompt.test.tsx > InputPrompt > IME Cursor Support > should report correct cursor position for simple ASCII text 1144ms",
+      "✓ src/ui/components/InputPrompt.test.tsx > InputPrompt > IME Cursor Support > should report correct cursor position for text with double-width characters 1033ms",
+      "✓ src/ui/components/InputPrompt.test.tsx > InputPrompt > IME Cursor Support > should report correct cursor position for a line full of \"😀\" emojis 1020ms",
+      "✓ src/ui/components/InputPrompt.test.tsx > InputPrompt > IME Cursor Support > should report correct cursor position for mixed emojis and multi-line input 1030ms",
+      "✓ src/ui/components/InputPrompt.test.tsx > InputPrompt > IME Cursor Support > should report correct cursor position and focus for multi-line input 1031ms",
+      "✓ src/ui/components/InputPrompt.test.tsx > InputPrompt > IME Cursor Support > should report cursor position 0 when input is empty and placeholder is shown 1035ms",
+      "✓ src/ui/components/InputPrompt.test.tsx > InputPrompt > IME Cursor Support > should report cursor position 0 when input is empty and placeholder is empty 1033ms",
+      "✓ src/ui/components/InputPrompt.test.tsx > InputPrompt > IME Cursor Support > should report correct cursor position for CJK characters 1030ms"
+    ]
+  },
+  "共有設定と関連試験の再点検": {
+    "集計": {
+      "対象": 368,
+      "成功": 367,
+      "失敗": 0,
+      "Windows環境によるスキップ": 1,
+      "集計外": "重複する入力欄の再試験10件、F文書画面、CLI起動経路、配置の現物確認、資料照合。前回の累計には加算しない。"
+    },
+    "Gemini単体試験の成功数": {
+      "src/ui/commands/mcpCommand.test.ts": 7,
+      "src/ui/components/InputPrompt.test.tsx": 204,
+      "src/config/mcp/mcpServerEnablement.test.ts": 16,
+      "src/ui/components/views/McpStatus.test.tsx": 16,
+      "src/ui/hooks/useMcpStatus.test.tsx": 4,
+      "src/tools/mcp-client-manager.test.ts": 38
+    },
+    "Gemini表示比較追加後の再試験": {
+      "成功数": {
+        "src/ui/components/InputPrompt.test.tsx": 10
+      },
+      "条件": "IME Cursor Support 8件、シェルのフォーカス関連2件。比較対象の末尾改行をそろえた後の実行。"
+    },
+    "TermのIME・キー処理": [
+      "# tests 19",
+      "# suites 0",
+      "# pass 19",
+      "# fail 0",
+      "# cancelled 0",
+      "# skipped 0",
+      "# todo 0",
+      "# duration_ms 3083.5279"
+    ],
+    "配置・起動試験の成功数": {
+      "frontend_diag/checks/install-extended.check.mjs": 10,
+      "frontend_diag/checks/install-manager-api.check.mjs": 10,
+      "frontend_diag/checks/install-codex-compile.check.mjs": 9,
+      "frontend_diag/checks/install-sumatra.check.mjs": 2,
+      "frontend_aide/checks/cli-launch.test.mjs": 16,
+      "scripts/checks/test_windows_ffmpeg.py": 3,
+      "scripts/checks/test_setup_codex.py": 7,
+      "backend_server/checks/test_sumatra_setup.py": 6
+    },
+    "スキップ": "SumatraSetupTests.test_unknown_executable_and_linked_directory_are_not_modified。Windowsのシンボリックリンク作成不可。過去のUbuntu実行で成功。Windowsでは別途NTFSジャンクションでFFmpegとSumatraのリンク先に変更なし。",
+    "F文書画面": [
+      "F-701 印刷確認を取消後も未確認、記録・自動印刷ともに0件、再操作可能 OK",
+      "F文書内容: 認証付き原本・手動印刷・F文書印刷と共通の印刷確認 OK",
+      "RESULT document-filing 0",
+      "F文書内容／F文書発行／F文書印刷：更新確認、開始・停止、分類別と既定の印刷指定、メニュー・呼出元への戻り、手動印刷 OK",
+      "RESULT filing-jobs 0"
+    ],
+    "Pi起動条件": {
+      "normal": {
+        "共通設定読込": 1,
+        "個別設定": false,
+        "接続": 22,
+        "ツール": 157,
+        "会話": 0,
+        "終了コード": 0
+      },
+      "disabled": {
+        "共通設定読込": 0,
+        "個別設定": false,
+        "接続": 0,
+        "ツール": 0,
+        "会話": 0,
+        "終了コード": 0
+      },
+      "readOnly": {
+        "共通設定読込": 0,
+        "個別設定": false,
+        "接続": 0,
+        "ツール": 0,
+        "会話": 0,
+        "終了コード": 0
+      }
+    },
+    "Gemini起動条件": {
+      "normal": {
+        "初期化": 22,
+        "一覧取得": 22,
+        "ツール": 157,
+        "模擬モデルに提示したMCPツール": 157,
+        "MCP警告検出": false,
+        "終了コード": 0
+      },
+      "approval": {
+        "初期化": 22,
+        "一覧取得": 22,
+        "ツール": 157,
+        "模擬モデルに提示したMCPツール": 0,
+        "MCP警告検出": false,
+        "終了コード": 0
+      },
+      "readonly": {
+        "初期化": 0,
+        "一覧取得": 0,
+        "ツール": 0,
+        "模擬モデルに提示したMCPツール": 0,
+        "MCP警告検出": false,
+        "終了コード": 0
+      },
+      "navi": {
+        "初期化": 0,
+        "一覧取得": 0,
+        "ツール": 0,
+        "模擬モデルに提示したMCPツール": 0,
+        "MCP警告検出": false,
+        "終了コード": 0
+      }
+    },
+    "PiとGeminiで一致したサーバー別ツール数": {
+      "aidiy_agents_hub_control": 9,
+      "aidiy_backup": 7,
+      "aidiy_chat_llms": 2,
+      "aidiy_chrome_devtools": 51,
+      "aidiy_code_agents": 2,
+      "aidiy_code_check": 4,
+      "aidiy_decisions_check": 2,
+      "aidiy_desktop_capture": 4,
+      "aidiy_dialy_control": 7,
+      "aidiy_ffmpeg_control": 7,
+      "aidiy_image_generation": 1,
+      "aidiy_logs": 3,
+      "aidiy_movie_generation": 1,
+      "aidiy_notification_sounds": 2,
+      "aidiy_obs_studio_control": 10,
+      "aidiy_postgres_control": 7,
+      "aidiy_speech_to_text": 1,
+      "aidiy_sqlite_control": 5,
+      "aidiy_task_agents": 4,
+      "aidiy_team_agents": 5,
+      "aidiy_text_to_speech": 1,
+      "aidiy_windows_control": 22
+    },
+    "資料照合": {
+      "冊数": 31,
+      "台帳ページ数": 450,
+      "本文とPDFのSHA256一致": 62,
+      "両索引のリンク先確認": 124
+    }
+  }
+}

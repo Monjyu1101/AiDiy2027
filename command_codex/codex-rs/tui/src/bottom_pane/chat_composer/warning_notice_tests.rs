@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Warning notice layout, shortcut remapping, and input-priority coverage.
 
 use super::*;
@@ -64,7 +65,9 @@ fn warning_notice_styles() {
         },
         || render(&composer, /*width*/ 80, /*count*/ 3),
     );
-    insta::assert_debug_snapshot!("warning_notice_styles", styled);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_debug_snapshot!("warning_notice_styles", styled)
+    });
 }
 
 #[test]

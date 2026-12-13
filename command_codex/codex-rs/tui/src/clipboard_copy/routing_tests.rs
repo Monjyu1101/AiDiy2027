@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Clipboard routing, native ownership, and payload-boundary regressions.
 
 use super::ClipboardCopyMode;
@@ -220,7 +221,9 @@ fn empty_copy_reports_failure_without_touching_clipboards() {
         |_, _| panic!("empty input must not reach the native clipboard"),
         |_| panic!("empty input must not reach PowerShell"),
     );
-    insta::assert_snapshot!(result.err().expect("empty selection should fail"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(result.err().expect("empty selection should fail"))
+    });
 }
 
 #[test]
@@ -232,6 +235,27 @@ fn confirmed_copy_without_new_lease_preserves_native_ownership() {
         CopyStatus::Confirmed
     );
     assert!(lease.is_some());
+}
+
+#[cfg(any(target_os = "linux", target_os = "openbsd"))]
+#[test]
+#[ignore = "writes to a disposable X11 display without a clipboard manager"]
+fn native_copy_keeps_text_and_html_available_after_the_write() {
+    let display = std::env::var_os("CODEX_TEST_X11_DISPLAY")
+        .expect("set CODEX_TEST_X11_DISPLAY to the disposable DISPLAY");
+    assert!(!display.is_empty());
+    assert_eq!(std::env::var_os("DISPLAY"), Some(display));
+    assert!(std::env::var_os("WAYLAND_DISPLAY").is_none());
+
+    let text = "**hello**";
+    let html = "<strong>hello</strong>";
+    let clipboard = arboard::Clipboard::new().unwrap();
+    let _lease = super::arboard_copy(clipboard, text, Some(html)).unwrap();
+
+    // Opening the reader before the write would itself keep the X11 owner alive.
+    let mut reader = arboard::Clipboard::new().unwrap();
+    assert_eq!(reader.get_text().unwrap(), text);
+    assert_eq!(reader.get().html().unwrap(), html);
 }
 
 #[test]

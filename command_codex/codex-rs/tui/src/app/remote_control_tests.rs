@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 #![cfg(test)]
 
 use super::*;
@@ -70,7 +71,9 @@ async fn rc_menu_snapshot() {
     views.push(render_bottom_popup(&chat, /*width*/ 80));
     chat.show_selection_view(menu(/*connection*/ None, ADMIN_UPDATE_GUIDANCE));
     views.push(render_bottom_popup(&chat, /*width*/ 80));
-    insta::assert_snapshot!("rc_menu", views.join("\n\n"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("rc_menu", views.join("\n\n"))
+    });
 }
 
 #[tokio::test]

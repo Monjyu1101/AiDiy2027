@@ -25,6 +25,17 @@ async function fixture(t,options={}){
  },timeout:options.timeout??500});
  return {root,project,calls,resolved,manager};
 }
+test('AiDiy 4 CLI の子環境は未知のキー情報も値を読まずに除外する',async t=>{
+ const env={Path:'fixture-path',USERPROFILE:'fixture-user',PYTHONUTF8:'1'};
+ for(const key of ['OPENAI_API_KEY','Google_Api_Key','CODEX_ACCESS_TOKEN','CUSTOM_PASSWORD','UNLISTED_PROVIDER']){
+  Object.defineProperty(env,key,{enumerable:true,get(){throw Error('禁止された値の参照');}});
+ }
+ const f=await fixture(t,{platform:'win32',env:Object.freeze(env)});
+ for(const id of ids.filter(id=>id.startsWith('aidiy_'))){
+  await f.manager.launch(id,f.project,true);
+  assert.deepEqual(f.calls.at(-1).opts.env,{Path:'fixture-path',USERPROFILE:'fixture-user',PYTHONUTF8:'1',AIDIY_LAUNCHER_CHILD:'1'});
+ }
+});
 test('CLI catalog is fixed; availability uses resolver only, no process execution',async t=>{
  const f=await fixture(t,{missing:'grok'}),result=await f.manager.catalog();assert.deepEqual(result.対象.map(x=>x.id),ids);assert.equal(result.対象.find(x=>x.id==='grok').利用可能,false);assert.equal(f.calls.length,0);assert.equal(f.resolved.length,ids.length);assert.ok(f.resolved.every(x=>x.value.autoApprove===true));assert.doesNotMatch(JSON.stringify(result),/executable|private path/);
 });

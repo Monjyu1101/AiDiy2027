@@ -40,7 +40,7 @@ _model_cache: tuple[float, Dict[str, str]] = (0.0, {})
 _model_cache_lock = Lock()
 
 _FALLBACK_MODELS = (
-    "gpt-6.2-astra",
+    "gpt-6.3-astra",
     "gpt-6.2-sol",
     "gpt-6.1-terra",
     "gpt-6-luna",

@@ -97,7 +97,10 @@ def _paths(root):
 
 
 def _signature(info):
-    return info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+    # Windows では stat と fstat で ctime の意味が異なる場合がある。
+    # どちらも作成時刻で比較し、差替え・サイズ・更新日時の検査は維持する。
+    stamp = getattr(info, "st_birthtime_ns", info.st_ctime_ns) if os.name == "nt" else info.st_ctime_ns
+    return info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns, stamp
 
 
 def _read_original(path, info, limit):

@@ -18,9 +18,9 @@ const found=map=>async program=>map[program.id]??null;
 const ready={python:'C:\\py\\python.exe',cargo:'C:\\c\\cargo.exe','llvm-mingw':'C:\\l\\clang.exe'};
 const idle=async()=>null,noLog=async()=>null;
 
-test('the AiDiy object is ~/.aidiy/bin/aidiy_codex (outside the project, unaffected by clone or copy)',()=>{
-  assert.deepEqual(codexBinaries('win32','C:\\Users\\fixture'),[path.join('C:\\Users\\fixture','.aidiy','bin','aidiy_codex.exe')]);
-  assert.deepEqual(codexBinaries('linux','/home/fixture'),[path.join('/home/fixture','.aidiy','bin','aidiy_codex')]);
+test('the AiDiy object is ~/.aidiy/bin/codex/aidiy_codex (outside the project, unaffected by clone or copy)',()=>{
+  assert.deepEqual(codexBinaries('win32','C:\\Users\\fixture'),[path.join('C:\\Users\\fixture','.aidiy','bin','codex','aidiy_codex.exe')]);
+  assert.deepEqual(codexBinaries('linux','/home/fixture'),[path.join('/home/fixture','.aidiy','bin','codex','aidiy_codex')]);
   for(const file of codexBinaries())assert.ok(path.relative(CODEX_DIR,file).startsWith('..'),'プロジェクト内に置かない');
 });
 

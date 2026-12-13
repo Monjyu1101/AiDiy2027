@@ -82,6 +82,6 @@ onBeforeUnmount(()=>cleanup());
 .ナビアクアリウム3D canvas{display:block;width:100%;height:100%}
 .ナビアクアリウム3D:focus-visible{box-shadow:inset 0 0 0 2px #8de8e0}
 .aquarium-vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 38%,transparent 44%,#0006 100%)}
-.ナビアクアリウム3D small{position:absolute;bottom:9px;left:8px;right:8px;text-align:center;color:#afc8c7;font:10px/1.5 sans-serif;letter-spacing:.08em;text-shadow:0 1px 5px #000,0 0 8px #000;pointer-events:none}
+.ナビアクアリウム3D small{position:absolute;inset:auto 0 0;padding:22px 8px 9px;text-align:center;color:#defcf7;font:11px/1.5 sans-serif;letter-spacing:.08em;text-shadow:0 1px 5px #000;pointer-events:none;background:linear-gradient(transparent,#001019d9)}
 .ナビアクアリウム3D small span{padding:0 8px;color:#70aaa5}
 </style>

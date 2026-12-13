@@ -361,8 +361,8 @@ def register_tts_tools(mcp_ts, tts):
             language: 言語コード（デフォルト "ja"）。Edge の female/male 自動解決は
                       en / fr / de / es / pt / it / ru / nl / zh / ko / ar / ja に対応
             provider: "auto"=AiDiy_tools.json（初期値 edge、別プロバイダへは切り替えない） /
-                      "edge"（無料） / "google"（GEMINI_API_KEY） /
-                      "freeai"（FREEAI_API_KEY） / "openai"（OPENAI_API_KEY）
+                      "edge"（無料） / "google"（AiDiy_key.json の google_key_id） /
+                      "freeai"（AiDiy_key.json の freeai_key_id） / "openai"（AiDiy_key.json の openai_key_id）
             model: "auto"（自動選択、デフォルト）
             voice: "auto"（AiDiy_tools.json、初期値female）。"female" / "male" の指定も可。
             ratio: 話速倍率。None / 0 / "auto" は provider ごとの既定値。

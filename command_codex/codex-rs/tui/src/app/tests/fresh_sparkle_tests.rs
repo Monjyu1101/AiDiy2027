@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Covers confirmed new tasks, existing attachment paths, and the user model picker.
 
 use super::*;
@@ -297,8 +298,7 @@ async fn overlays_shortcuts_and_key_chords_leave_the_main_sparkle_untouched() ->
     .await?;
     let keymap_config = toml::from_str("[global]\ntoggle_raw_output = [\"ctrl-x r\"]")?;
     app.keymap = RuntimeKeymap::from_config(&keymap_config).expect("valid app chord");
-    app.chat_widget
-        .apply_keymap_update(keymap_config, &app.keymap);
+    app.update_chat_keymap(keymap_config);
     assert!(visible(&app.chat_widget));
 
     let ctrl = |ch| KeyEvent::new(KeyCode::Char(ch), KeyModifiers::CONTROL);
@@ -575,7 +575,9 @@ async fn astra_picker_confirms_the_model_at_application_after_an_automatic_updat
         }
         server.shutdown().await?;
     }
-    insta::assert_snapshot!(snapshots.join("\n\n"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("astra_picker_after_auto_update", snapshots.join("\n\n"))
+    });
     Ok(())
 }
 
@@ -737,7 +739,9 @@ async fn session_only_astra_picker_shows_stars_only_on_an_untouched_task() -> Re
         assert!(!visible(&app.chat_widget));
     }
 
-    insta::assert_snapshot!(snapshots.join("\n\n"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(snapshots.join("\n\n"))
+    });
     server.shutdown().await?;
     Ok(())
 }

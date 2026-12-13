@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Regression coverage for wide hook selection styling and URL-preserving detail truncation.
 
 use super::super::tests::hook;
@@ -101,8 +102,10 @@ fn wrapped_hook_command_preserves_the_complete_url_destination() {
         .map(ratatui::buffer::Cell::symbol)
         .collect::<Vec<_>>();
     assert_eq!(ellipses, vec!["…"]);
-    assert_snapshot!(
-        "hooks_browser_wrapped_url",
-        render_lines(&view, /*width*/ 44)
-    );
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        assert_snapshot!(
+            "hooks_browser_wrapped_url",
+            render_lines(&view, /*width*/ 44)
+        )
+    });
 }

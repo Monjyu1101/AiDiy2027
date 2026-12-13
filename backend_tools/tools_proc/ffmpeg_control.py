@@ -22,7 +22,6 @@ import asyncio
 import json
 import math
 import shlex
-import shutil
 import subprocess
 from pathlib import Path
 from typing import Any, Optional
@@ -35,6 +34,7 @@ except ImportError:  # Python 3.13+ で stdlib から削除されている環境
     _HAS_AUDIOOP = False
 
 from log_config import get_logger
+from tools_proc.ffmpeg_paths import resolve_ffmpeg
 
 logger = get_logger(__name__)
 
@@ -145,7 +145,7 @@ class FfmpegControl:
 
     def _resolve_executable(self, exe_path: str, label: str) -> str:
         """実行ファイルが見つからなければ FfmpegControlError を投げる。"""
-        # 区切り文字を含むならフルパス指定。そうでなければ which で解決。
+        # 区切り文字を含むならフルパス指定。既定名なら専用配置を優先。
         candidate = Path(exe_path)
         if any(sep in exe_path for sep in ("/", "\\")) or candidate.is_absolute():
             if candidate.is_file():
@@ -153,11 +153,11 @@ class FfmpegControl:
             raise FfmpegControlError(
                 f"{label} が見つかりません: {exe_path}"
             )
-        resolved = shutil.which(exe_path)
+        resolved = resolve_ffmpeg(exe_path)
         if resolved:
             return resolved
         raise FfmpegControlError(
-            f"{label} が PATH 上に見つかりません: {exe_path}"
+            f"{label} が専用配置または PATH 上に見つかりません: {exe_path}"
         )
 
     @staticmethod

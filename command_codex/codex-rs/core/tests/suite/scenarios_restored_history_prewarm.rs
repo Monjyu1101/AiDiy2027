@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Complete request histories for cold resumes with historical images.
 
 use super::*;
@@ -208,13 +209,15 @@ async fn warmup_includes_interrupted_image_and_generation_adds_injected_image() 
         .zip(labels)
         .map(|(body, label)| SnapshotEntry::body(body).labeled(label))
         .collect::<Vec<_>>();
-    insta::assert_snapshot!(context_snapshot::format_context_snapshot(
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("warmup_interrupted_image", context_snapshot::format_context_snapshot(
         "Warm-up includes the previously sampled image and the restored interrupted submit. Generation resends both images and adds the image injected after resume.",
         &entries,
         &ContextSnapshotOptions::default()
             .rewrite_known_segments()
             .include_request_settings(),
-    ));
+    ))
+    });
     test.codex.shutdown_and_wait().await?;
     server.shutdown().await;
     Ok(())
@@ -312,13 +315,15 @@ async fn vision_resume_resends_previously_omitted_image_then_continues_from_gene
     assert_eq!(bodies[4]["previous_response_id"], "generation");
     assert!(!bodies[4]["input"].to_string().contains("file_omitted"));
     let entries = bodies.iter().map(SnapshotEntry::body).collect::<Vec<_>>();
-    insta::assert_snapshot!(context_snapshot::format_context_snapshot(
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("vision_resume_omitted_image", context_snapshot::format_context_snapshot(
         "A text-only model sees a placeholder. A vision resume warms the image and submits it again on generation. The following turn continues from the real response.",
         &entries,
         &ContextSnapshotOptions::default()
             .rewrite_known_segments()
             .include_request_settings(),
-    ));
+    ))
+    });
     test.codex.shutdown_and_wait().await?;
     server.shutdown().await;
     Ok(())

@@ -1,6 +1,8 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Request-history coverage for incremental tools on Responses and Responses Lite.
 
 use anyhow::Result;
+use codex_config::types::McpServerConfig;
 use codex_core::ForkSnapshot;
 use codex_core::McpServersDisabled;
 use codex_core::compact::AutoCompactionDisabled;
@@ -14,6 +16,7 @@ use codex_otel::MetricsConfig;
 use codex_otel::TOOL_INCREMENTAL_UPDATES_METRIC;
 use codex_otel::TOOL_REGISTRATIONS_METRIC;
 use codex_otel::TOOL_SPEC_DESCRIPTION_BYTES_METRIC;
+use codex_protocol::config_types::ToolExposureSurface;
 use codex_protocol::openai_models::CodeModeToolMessages;
 use codex_protocol::openai_models::IncrementalToolMessages;
 use codex_protocol::openai_models::ToolMessage;
@@ -49,16 +52,20 @@ async fn prediction_fork_keeps_inherited_tools() -> Result<()> {
     );
     skip_if_no_network!(Ok(()));
     let server = responses::start_mock_server().await;
-    let mcp = serde_json::from_value(json!({
-        "command": remote_aware_stdio_server_bin()?,
+    let command = remote_aware_stdio_server_bin()?;
+    let deferred: McpServerConfig = serde_json::from_value(json!({
+        "command": command,
+        "cwd": std::path::Path::new(&command).parent(),
         "environment_id": remote_aware_environment_id(),
         "enabled_tools": ["echo"],
         "required": true,
     }))?;
+    let mut inline = deferred.clone();
+    inline.omit_tools_from = Some(vec![ToolExposureSurface::Deferred]);
     let mut test = test_codex()
         .with_model_info_override("gpt-5.4", |model| {
             model.use_responses_lite = true;
-            model.supports_search_tool = false;
+            model.supports_search_tool = true;
             model.tool_mode = Some(ToolMode::CodeModeOnly);
         })
         .with_config(move |config| {
@@ -70,15 +77,15 @@ async fn prediction_fork_keeps_inherited_tools() -> Result<()> {
                 .expect("enable incremental tools");
             config
                 .mcp_servers
-                .set(std::collections::HashMap::from([(
-                    "echo_service".into(),
-                    mcp,
-                )]))
-                .expect("set MCP server");
+                .set(std::collections::HashMap::from([
+                    ("echo_service".into(), inline),
+                    ("deferred_echo".into(), deferred),
+                ]))
+                .expect("set MCP servers");
         })
         .build_with_auto_env(&server)
         .await?;
-    wait_for_mcp_server(&test.codex, "echo_service").await?;
+    wait_for_mcp_server(&test.codex, "deferred_echo").await?;
     let mock = responses::mount_sse_sequence(
         &server,
         ["parent", "prediction", "continued-parent"]
@@ -139,16 +146,32 @@ async fn prediction_fork_keeps_inherited_tools() -> Result<()> {
         &child["input"].as_array().expect("child input")[..prefix.len()],
         prefix
     );
-    insta::assert_snapshot!(
-        "prediction_fork_inherited_tools",
-        context_snapshot::format_request_history_snapshot(
-            "Request 1 starts the parent thread. Request 2 is the prediction child's only turn. Request 3 continues the original parent and verifies that it still has its MCP tools.",
-            &requests,
-            &ContextSnapshotOptions::default()
-                .rewrite_known_segments()
-                .include_request_settings(),
-        )
+    let tool_lists = |request: &responses::ResponsesRequest| {
+        request
+            .message_input_texts("developer")
+            .into_iter()
+            .filter(|text| text.starts_with("<tools>"))
+            .collect::<Vec<_>>()
+    };
+    let parent_lists = tool_lists(&requests[0]);
+    assert!(
+        parent_lists
+            .iter()
+            .any(|text| text.contains("mcp__deferred_echo"))
     );
+    assert_eq!(tool_lists(&requests[1]), parent_lists);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
+            "prediction_fork_inherited_tools",
+            context_snapshot::format_request_history_snapshot(
+                "Request 1 starts the parent thread. Request 2 is the prediction child's only turn. Request 3 continues the original parent and verifies that it still has its MCP tools.",
+                &requests,
+                &ContextSnapshotOptions::default()
+                    .rewrite_known_segments()
+                    .include_request_settings(),
+            )
+        )
+    });
     Ok(())
 }
 
@@ -435,30 +458,32 @@ async fn incremental_tools_append_changed_catalog_without_rewriting_history(
             "Review results before responding."
         );
     }
-    insta::assert_snapshot!(
-        if suppress_model_change_announcements == Some(true) {
-            "incremental_tools_suppressed_announcements"
-        } else if incremental_tools && use_responses_lite {
-            "incremental_tools"
-        } else if incremental_tools {
-            "incremental_tools_regular_responses"
-        } else {
-            "incremental_tools_responses_api"
-        },
-        context_snapshot::format_request_history_snapshot(
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
             if suppress_model_change_announcements == Some(true) {
-                "A model switch suppresses the model ID announcement while appending changed tools and replacement instructions. Repeated turns preserve the prefix; compaction starts a new window with the updated base."
+                "incremental_tools_suppressed_announcements"
+            } else if incremental_tools && use_responses_lite {
+                "incremental_tools"
             } else if incremental_tools {
-                "Tool definitions precede the initial base instructions. A model switch appends one developer notice, changed tools, and replacement instructions without rewriting the prefix; compaction starts a new window with the updated base."
+                "incremental_tools_regular_responses"
             } else {
-                "Regular Responses requests carry the full current tool catalog without an incremental notice; changed execution instructions replace the catalog on subsequent requests."
+                "incremental_tools_responses_api"
             },
-            &requests,
-            &ContextSnapshotOptions::default()
-                .rewrite_known_segments()
-                .include_request_settings(),
+            context_snapshot::format_request_history_snapshot(
+                if suppress_model_change_announcements == Some(true) {
+                    "A model switch suppresses the model ID announcement while appending changed tools and replacement instructions. Repeated turns preserve the prefix; compaction starts a new window with the updated base."
+                } else if incremental_tools {
+                    "Tool definitions precede the initial base instructions. A model switch appends one developer notice, changed tools, and replacement instructions without rewriting the prefix; compaction starts a new window with the updated base."
+                } else {
+                    "Regular Responses requests carry the full current tool catalog without an incremental notice; changed execution instructions replace the catalog on subsequent requests."
+                },
+                &requests,
+                &ContextSnapshotOptions::default()
+                    .rewrite_known_segments()
+                    .include_request_settings(),
+            )
         )
-    );
+    });
     metrics.shutdown()?;
     Ok(())
 }
@@ -482,6 +507,7 @@ async fn tool_removal_appends_a_standalone_notice_without_rewriting_history(
     let server_config = |enabled_tools: &[&str], instructions: &str| {
         serde_json::from_value(json!({
             "command": command,
+            "cwd": std::path::Path::new(&command).parent(),
             "environment_id": environment_id,
             "env": {"MCP_TEST_SERVER_INSTRUCTIONS": instructions},
             "enabled_tools": enabled_tools,
@@ -696,15 +722,17 @@ async fn tool_removal_appends_a_standalone_notice_without_rewriting_history(
     } else {
         "incremental_tool_removals_regular_responses"
     };
-    insta::assert_snapshot!(
-        snapshot_name,
-        context_snapshot::format_request_history_snapshot(
-            scenario,
-            &requests,
-            &ContextSnapshotOptions::default()
-                .rewrite_known_segments()
-                .include_request_settings(),
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
+            snapshot_name,
+            context_snapshot::format_request_history_snapshot(
+                scenario,
+                &requests,
+                &ContextSnapshotOptions::default()
+                    .rewrite_known_segments()
+                    .include_request_settings(),
+            )
         )
-    );
+    });
     Ok(())
 }

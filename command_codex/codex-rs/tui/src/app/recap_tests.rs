@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 use super::App;
 use super::GeneratedRecap;
 use super::RECAP_DELAY;
@@ -45,6 +46,7 @@ use uuid::Uuid;
 fn turn(status: TurnStatus) -> Turn {
     Turn {
         id: "turn".to_string(),
+        client_turn_id: None,
         root_turn_id: None,
         items: Vec::new(),
         items_view: Default::default(),
@@ -925,7 +927,9 @@ fn recap_history_cell_preserves_line_breaks_and_optional_next() {
         .collect::<Vec<_>>()
         .join("\n");
 
-    insta::assert_snapshot!("recap_dimmed", format!("{buffer:?}"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("recap_dimmed", format!("{buffer:?}"))
+    });
     insta::assert_snapshot!(raw, @r"
     Conversation recap
     Finished the parser.
@@ -954,7 +958,7 @@ fn track_in_flight_recap(app: &mut App, thread_id: ThreadId) -> (RecapRequest, T
 
 async fn app_with_visible_thread(thread_id: ThreadId) -> Box<App> {
     let mut app = make_test_app().await;
-    app.active_thread_id = Some(thread_id);
+    app.bind_thread_view(Some(thread_id));
     app
 }
 

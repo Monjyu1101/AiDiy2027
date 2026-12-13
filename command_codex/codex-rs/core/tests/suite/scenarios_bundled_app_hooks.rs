@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 #![cfg(test)]
 //! The bundled Memory hook injects context at startup and after compaction without saved trust.
 
@@ -130,13 +131,15 @@ async fn bundled_memory_hook_injects_context() -> Result<()> {
     for request in [&requests[0], &requests[2]] {
         assert!(request.message_input_texts("developer").contains(&memory));
     }
-    insta::assert_snapshot!(
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
         "bundled_memory_hook_context",
         context_snapshot::format_request_history_snapshot(
             "A bundled App-only hook injects memory at startup and after compaction without saved trust.",
             &requests,
             &ContextSnapshotOptions::default().rewrite_known_segments(),
         )
-    );
+    )
+    });
     Ok(())
 }

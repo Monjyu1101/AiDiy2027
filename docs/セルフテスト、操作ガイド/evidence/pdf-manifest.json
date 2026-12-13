@@ -1,6 +1,6 @@
 {
-  "count": 29,
-  "pages": 430,
+  "count": 31,
+  "pages": 450,
   "generation": "docs/セルフテスト、操作ガイド/_tools/総合テストPDF.mjs",
   "files": [
     {
@@ -24,29 +24,29 @@
     {
       "file": "セルフテスト,aidiy_browser,操作編.pdf",
       "pages": 17,
-      "sha256": "d9371bc9d8b2f90cb73d4c9aa9e9159d240fc4e7f22fb511df133836ed0b893a",
-      "source_sha256": "43786e5de5e67ca9ef93609e7770afeee3a15027df41311a5ee218d24b787d43",
-      "review": "現行Markdownから再生成。過去の実機記録は今回の再試験ではない。",
-      "alignment_review": "2026-12-06: Markdown・画像・PDFリンク・ファイルハッシュを照合。",
+      "sha256": "5df5f3880f9e91d8eae020432eb4f1396f9fc16ae90ef71ef9733345fdd4adb7",
+      "source_sha256": "6bf3378ec4cfee8707fe67aa66c3ce67e38d20ca23e58c5b4052ba0b707189f3",
+      "review": "現行Markdownから再生成。過去の試験記録と今回の再確認を区別。",
+      "alignment_review": "12月の再照合で変更ページを目視し、参照先とハッシュを確認。",
       "generation": "総合テストPDF.mjs / Headless Chromium"
     },
     {
       "file": "セルフテスト,aidiy_code,操作編.pdf",
       "pages": 13,
-      "sha256": "7a5437c4b488eb3bd5a57685cf9dff733e561e0e92d9d278d1c8ccaa64eaf275",
-      "source_sha256": "eb400001c6360e5518dc8c93ebc917d4af30dd1be78e0180eb35bf7fb052cd22",
-      "review": "現行Markdownから再生成。過去の実機記録は今回の再試験ではない。",
-      "alignment_review": "2026-12-06: Markdown・画像・PDFリンク・ファイルハッシュを照合。",
+      "sha256": "e0bc5521294e7e3d074617bfb39b16b7cda545e191e8d0fb8911bd55093d2636",
+      "source_sha256": "dda300f32391f1534129dbbe8777f307c57b5b6f61e474f5c48cf8ef739c09f9",
+      "review": "現行Markdownから再生成。過去の試験記録と今回の再確認を区別。",
+      "alignment_review": "12月の再照合で変更ページを目視し、参照先とハッシュを確認。",
       "generation": "総合テストPDF.mjs / Headless Chromium"
     },
     {
       "file": "セルフテスト,aidiy_codex,操作編.pdf",
       "pages": 8,
-      "sha256": "6fa4a3232647134142211004add081b001f7a66d041e829c3111df9d248d77ac",
-      "source_sha256": "ab7d1aa8f25e73549a65f4830d9b7fe8b0e2648d77c57ead919ce7582c069173",
+      "sha256": "2688be6b7a572faae0e9cc22a441e5f07f8ad93dfa63e8517a3cfe30f127ac90",
+      "source_sha256": "8d0870f093886001bc76e6574126cc58620594e7935d8796de2179583577967e",
       "review": "現行のモデル選択またはCPUへの操作案内を反映。",
-      "alignment_review": "2026-11-29: 11月の追記を含むページを画像で確認。Markdown・PDF・掲載図・ローカルリンクを照合。",
-      "generation": "総合テストPDF.mjs / Headless Chrome、pdf-libでローカルリンクを相対化"
+      "alignment_review": "Codex 専用配置先を記載し、本文とPDFのパスを確認。",
+      "generation": "総合テストPDF.mjs / Headless Chromium"
     },
     {
       "file": "セルフテスト,aidiy_diag,AIモデル・Tools編.pdf",
@@ -69,19 +69,19 @@
     {
       "file": "セルフテスト,aidiy_diag,ランチャー編.pdf",
       "pages": 32,
-      "sha256": "ba21941a883d89eb1d67059b8cbc9b0420cb01ebd889b5e0ce1cfbcc8315b571",
-      "source_sha256": "4513ea87b37afe225605f88b1934dd625447fb73adae9d7439898bc1501deb9f",
-      "review": "現行Markdownから再生成。過去の実機記録は今回の再試験ではない。",
-      "alignment_review": "2026-12-06: Markdown・画像・PDFリンク・ファイルハッシュを照合。",
+      "sha256": "b879edd81fda3f2998980e73bc28e01ed4e7196687ce377b75f4af38477956d7",
+      "source_sha256": "e09efef87650d928d65b27c0db1e9ef51f71e0d8791245a932c3989cfc725aea",
+      "review": "現行Markdownから再生成。過去の試験記録と今回の再確認を区別。",
+      "alignment_review": "12月の再照合で変更ページを目視し、参照先とハッシュを確認。",
       "generation": "総合テストPDF.mjs / Headless Chromium"
     },
     {
       "file": "セルフテスト,aidiy_diag,環境確認編.pdf",
       "pages": 22,
-      "sha256": "ee11dcfbc4c1c563911bd77f325b73f169728daa9e72f32481672eb5e5e3ecd6",
-      "source_sha256": "20c1c3540a32856e12764bc08a20eeb30ac391aa3bc4437c123e9807d5fb40d5",
+      "sha256": "80a54099e772cedcc908581786aa1a2f716878f27847206b5b392e2a7df3ee90",
+      "source_sha256": "fc7ec1feadf8197a1136ad377f1b3b7138906a4b4c86c5570cf88d87e5c15eea",
       "review": "現行Markdownから再生成。過去の実機記録は今回の再試験ではない。",
-      "alignment_review": "2026-12-06: Markdown・画像・PDFリンク・ファイルハッシュを照合。",
+      "alignment_review": "12月の再照合で現行Markdownから生成したPDFと全ページの抽出文字が一致。既存PDFを維持。",
       "generation": "総合テストPDF.mjs / Headless Chromium"
     },
     {
@@ -114,38 +114,38 @@
     {
       "file": "セルフテスト,aidiy_aide,操作編.pdf",
       "pages": 34,
-      "sha256": "65538f17d1d7558c33b675cb7ee91447a0df24f5256df46a90aa4f162a992ce7",
-      "source_sha256": "88a103070a5a128ba075b76e331f13c1ecbfba113432fe072ba1cf4d034dcfd4",
-      "review": "現行Markdownから再生成。過去の実機記録は今回の再試験ではない。",
-      "alignment_review": "2026-12-06: Markdown・画像・PDFリンク・ファイルハッシュを照合。",
+      "sha256": "39b3cb886bdba4fdec0186fc209e80e2b4e1443bad5d49be8fc4f17fdbc853b1",
+      "source_sha256": "fd9fa21e626bd37b5d3355ced4e762b86fd4b6d24dfa97cbc23e3a84c1b11ab9",
+      "review": "現行Markdownから再生成。過去の試験記録と今回の再確認を区別。",
+      "alignment_review": "12月の再照合で変更ページを目視し、参照先とハッシュを確認。",
       "generation": "総合テストPDF.mjs / Headless Chromium"
     },
     {
       "file": "セルフテスト,aidiy_live,操作編.pdf",
       "pages": 17,
-      "sha256": "daa145aabb82d2164cd4caf5f69ab832eb08ebe912b720ed557bafde0dc8c5a3",
-      "source_sha256": "9d32a5ccd7b7f79fcf46601016af67493216fde3b104a59c9225183a6558ee13",
-      "review": "現行Markdownから再生成。過去の実機記録は今回の再試験ではない。",
-      "alignment_review": "2026-12-06: Markdown・画像・PDFリンク・ファイルハッシュを照合。",
+      "sha256": "410c40aa422d41e5e80d2d1e82ee068dfecd0be02e8a87b35eb3c94f811e6ce2",
+      "source_sha256": "cc35857f5209354a14bd2fed7047b4bb46c44ffca43309d0300e42843fe96a54",
+      "review": "現行Markdownから再生成。過去の試験記録と今回の再確認を区別。",
+      "alignment_review": "12月の再照合で変更ページを目視し、参照先とハッシュを確認。",
       "generation": "総合テストPDF.mjs / Headless Chromium"
     },
     {
       "file": "セルフテスト,aidiy_navi,操作編.pdf",
-      "pages": 31,
-      "sha256": "10bbcdf5e1aa728b7f9cf144fed2a2233d0cb161cff1e161c649951b2ecfeed5",
-      "source_sha256": "545ba4d205906b666a2a6b9bca7a5ce283e836acfb1185b8db99b1e2f744bf88",
-      "review": "現行Markdownから再生成。過去の実機記録は今回の再試験ではない。",
-      "alignment_review": "2026-12-06: Markdown・画像・PDFリンク・ファイルハッシュを照合。",
+      "pages": 30,
+      "sha256": "08529e63728f464342ae3e1b246ed725098be7c05723348968a5b644830d0995",
+      "source_sha256": "2fb28b4c380487e8445e78ddc51698b80bce31e21a05876425f9cc0e4429a236",
+      "review": "現行Markdownから再生成。過去の試験記録と今回の再確認を区別。",
+      "alignment_review": "12月の再照合で変更ページを目視し、参照先とハッシュを確認。",
       "generation": "総合テストPDF.mjs / Headless Chromium"
     },
     {
       "file": "セルフテスト,aidiy_pi,操作編.pdf",
       "pages": 8,
       "sha256": "dfdecf5e3b6d78d25b00a9363477fcee64b1639cdaa506c3b604b3f473c42ba4",
-      "source_sha256": "83204281a7aa13b82f51643aeec305f16c51e9c878e6ac382c73c2b83c2ae33a",
+      "source_sha256": "239af9a33f698e6c54d6ca291e506b785a762550818886be09c13a226d2e36a0",
       "review": "現行のモデル選択またはCPUへの操作案内を反映。",
-      "alignment_review": "2026-11-29: 11月の追記を含むページを画像で確認。Markdown・PDF・掲載図・ローカルリンクを照合。",
-      "generation": "総合テストPDF.mjs / Headless Chrome、pdf-libでローカルリンクを相対化"
+      "alignment_review": "12月の再照合で現行Markdownから生成したPDFと全ページの抽出文字が一致。既存PDFを維持。",
+      "generation": "総合テストPDF.mjs / Headless Chromium"
     },
     {
       "file": "セルフテスト,aidiy_slack,操作編.pdf",
@@ -186,10 +186,10 @@
     {
       "file": "セルフテスト,backend_tools,主要メソッド編.pdf",
       "pages": 12,
-      "sha256": "f8a9a862f8adb26e7b81157a1ae868390a3c46f6f988e43a116869f4641c4994",
-      "source_sha256": "44027b58d1eaefa7a2e461ee1e46d2cd8e4cea9c8bffa57da1939d2c48de8f24",
-      "review": "現行Markdownから再生成。過去の実機記録は今回の再試験ではない。",
-      "alignment_review": "2026-12-06: エージェントハブ制御MCPの新名称で再生成し、該当ページを描画確認。",
+      "sha256": "72e24e322fe7d8aaad021c0678e33bbd7f66cb075d19d7578897243a57ea8016",
+      "source_sha256": "01430bea21329b5c385f54dd7b491fe9e92b887fd3930549ab27a91bbaa09b05",
+      "review": "現行Markdownから再生成。過去の試験記録と今回の再確認を区別。",
+      "alignment_review": "12月の再照合で変更ページを目視し、参照先とハッシュを確認。",
       "generation": "総合テストPDF.mjs / Headless Chromium"
     },
     {
@@ -203,11 +203,11 @@
     },
     {
       "file": "セルフテスト,frontend_web,生産・在庫管理編.pdf",
-      "pages": 16,
-      "sha256": "7a89ca26756f46114e1d1bfa8e408f9799c973e5ab4535a1d554a0c2b51a6824",
-      "source_sha256": "3b4fd1978bbc2c8563236281f50e13db2769206f491e48502e8f0829f5dd79a5",
-      "review": "現行Markdownから再生成。過去の実機記録は今回の再試験ではない。",
-      "alignment_review": "2026-12-06: Markdown・画像・PDFリンク・ファイルハッシュを照合。",
+      "pages": 18,
+      "sha256": "544efd9103f8cbe8108affc595ca4f7f05f73dda601da45bf89605611f90909b",
+      "source_sha256": "80efaa8432fc79aa630ec762433bdf0fa14e5b625e3eaa50a7b110e279ea5758",
+      "review": "現行Markdownから再生成。過去の試験記録と今回の再確認を区別。",
+      "alignment_review": "12月の再照合で変更ページを目視し、参照先とハッシュを確認。",
       "generation": "総合テストPDF.mjs / Headless Chromium"
     },
     {
@@ -222,29 +222,29 @@
     {
       "file": "セルフテスト,共通,確認結果.pdf",
       "pages": 2,
-      "sha256": "d0a5b29e6d0356179fbea56883fb10b10fbe383b7e28dfaacbe109d8f65128f6",
-      "source_sha256": "0d6010311d97eff1fbae72d585eb0ddc2c6214ee944cc59d87cfbe52b753d28f",
-      "review": "現行Markdownから再生成。過去の実機記録は今回の再試験ではない。",
-      "alignment_review": "2026-12-06: 最新結果だけの台帳に整理し、全ページを描画確認。",
+      "sha256": "5e08ca47c830a1ad7a16a19428ed0d1f4df61e2cc6f93fa6816c5a7bb6d9ce58",
+      "source_sha256": "bb0dc37a7f921f57257e90aef7fed0e8dd6b48a8d89922a0d14d9e54182aa179",
+      "review": "現行Markdownから再生成。過去の試験記録と今回の再確認を区別。",
+      "alignment_review": "Codex 0.177.3 の端末試験とAstra 6.3の実応答を反映し、PDF・本文・参照先を照合。",
       "generation": "総合テストPDF.mjs / Headless Chromium"
     },
     {
       "file": "セルフテスト,aidiy_memo,操作編.pdf",
       "pages": 8,
       "sha256": "a71088d2a3ca44d7c7a64d63c2525fdce7cc38bf59816cd53b3bf86a0c8b8c5b",
-      "source_sha256": "24910c6c63a4dacef62942677b0a0eba3890869423f0a3fbd8a1c65ed051b7ce",
+      "source_sha256": "d98ac6b443c25f9959f2e8a10e46d96a68a71493c6f1115c5ec88a871524264d",
       "review": "2026-11-28: 期限の回転と明滅、解除の音声付き実演を追加。",
-      "alignment_review": "2026-11-28: 再生成後、見出し・リンク・全ページの縮小画像を照合。",
-      "generation": "総合テストPDF.mjs / Headless Chrome、pypdfでリンクを相対化"
+      "alignment_review": "12月の再照合で現行Markdownから生成したPDFと全ページの抽出文字が一致。既存PDFを維持。",
+      "generation": "総合テストPDF.mjs / Headless Chromium"
     },
     {
       "file": "セルフテスト,frontend_web,T日誌編.pdf",
       "pages": 3,
-      "sha256": "b357e2b53d8f6a9d40e85ec38f196ba18e42a9a557acb6c58c734e3fcef3a153",
-      "source_sha256": "8c70f3222b45f3bbf2ee3bb2503c886b79d94965fe9b7c1e461182615f4d84e0",
-      "review": "日単位の件数と添付上限を明記し、隔離Web操作と回帰試験の結果を掲載。",
-      "alignment_review": "2026-11-28: 再生成したPDFの全ページを画像化して全体を目視。ローカルリンクと本文・PDFのハッシュを照合。",
-      "generation": "総合テストPDF.mjs / Headless Chrome、pdf-libでローカルリンクを相対化"
+      "sha256": "7e5868df8a6c077c50fad78aa22193786e8d015a7ae5f9a762d13ea44a9fcdda",
+      "source_sha256": "c53555a093255e0a5248cecc59c9ca0e1d95460b7d2914d6ddac3a7067bce0ce",
+      "review": "現行Markdownから再生成。過去の試験記録と今回の再確認を区別。",
+      "alignment_review": "12月の再照合で変更ページを目視し、参照先とハッシュを確認。",
+      "generation": "総合テストPDF.mjs / Headless Chromium"
     },
     {
       "file": "セルフテスト,aidiy_git,操作編.pdf",
@@ -263,6 +263,24 @@
       "generation": "総合テストPDF.mjs / Headless Chromium",
       "alignment_review": "2026-12-06: Markdown・画像・PDFリンク・ファイルハッシュを照合。",
       "review": "現行Markdownから再生成。過去の実機記録は今回の再試験ではない。"
+    },
+    {
+      "file": "セルフテスト,frontend_web,F文書編.pdf",
+      "pages": 15,
+      "sha256": "15c8111f9dd8c3c2c680263d7c80d0cb613d7fb2bcb46267eec08f4634d67bb8",
+      "source_sha256": "7e403d090ffb7fb24beeae26fc9b112ee7ecd45f9231fa7ba1920dbd7b8087f7",
+      "review": "現行Markdownから再生成。過去の試験記録と今回の再確認を区別。",
+      "generation": "総合テストPDF.mjs / Headless Chromium",
+      "alignment_review": "F-303 実機カメラ試験を反映後、PDF・本文・参照先を照合。"
+    },
+    {
+      "file": "セルフテスト,aidiy_gemini,操作編.pdf",
+      "pages": 4,
+      "sha256": "e091c11dd99a8a97627c1c9d06fd50300b33c3078986fec566664312d4b14bcf",
+      "source_sha256": "2f116b34dda3b340c8e9d17ffdf132072e26747aaf7c6c6b5e6d0d11ed04399f",
+      "generation": "総合テストPDF.mjs / Headless Chromium",
+      "review": "現行Markdownから再生成。過去の試験記録と今回の再確認を区別。",
+      "alignment_review": "12月の再照合で変更ページを目視し、参照先とハッシュを確認。"
     }
   ],
   "visual_review": "2026-11-28: 更新した14冊の全ページを画像化し、縮小一覧とCPU・Naviの図、結果台帳の追記箇所を目視。ほかの冊子は参照先、ハッシュ、ページ数を全数照合。",
@@ -306,5 +324,10 @@
     "regenerated_books": 24,
     "scope": "ADE・ハブ・オーケストレーションの追補、既存のMarkdown・PDF不一致の解消。"
   },
-  "review_date": "2026-12-06"
+  "review_date": "2026-12-06",
+  "filing_guide_review": {
+    "date": "2026-12-11",
+    "book": "セルフテスト,frontend_web,F文書編.pdf",
+    "scope": "F文書編のみ追加・表示検証。既存冊子の再試験ではない。"
+  }
 }

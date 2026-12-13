@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Locked-thread fork shortcuts reuse the normal fork flow without taking the source lease.
 
 use super::session_lifecycle_requests::recorded_params;
@@ -212,7 +213,9 @@ async fn external_writer_fork_opens_editable_thread_without_taking_source_lease(
             _ => None,
         })
         .collect::<Vec<_>>();
-    insta::assert_snapshot!("fork_completion", messages.join("\n"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("fork_completion", messages.join("\n"))
+    });
     assert_eq!(
         recorded_params(&requests, "thread/fork")
             .into_iter()
@@ -253,8 +256,7 @@ async fn external_writer_fork_opens_editable_thread_without_taking_source_lease(
 async fn external_writer_fork_failure_keeps_the_locked_view_and_draft() -> Result<()> {
     let (mut app, mut events, _operations) = make_test_app_with_channels().await;
     let thread_id = ThreadId::new();
-    app.chat_widget
-        .handle_thread_session(test_thread_session(thread_id, app.config.cwd.to_path_buf()));
+    app.configure_test_thread(thread_id);
     app.chat_widget.insert_str("Retained draft");
     app.chat_widget.show_external_writer_thread();
     let mut server = crate::start_embedded_app_server_for_picker(&app.config).await?;

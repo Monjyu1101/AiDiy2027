@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Account-scoped authentication and request identity regression coverage.
 
 use super::*;
@@ -52,6 +53,11 @@ pub(in crate::analytics) async fn live(
         .await
         .unwrap();
     config.chatgpt_base_url = format!("{}/backend-api", server.uri());
+    // Keep a slow loopback plan lookup from being replayed via the system proxy.
+    config
+        .features
+        .disable(Feature::SystemProxyFallback)
+        .unwrap();
     config.cli_auth_credentials_store_mode = codex_login::AuthCredentialsStoreMode::File;
     sign_in(home.path(), "account-a", "user-a", plan);
     Mock::given(method("GET"))
@@ -813,7 +819,9 @@ async fn live_account_identity_is_visible_and_closing_aborts_pending_loads() {
     terminal
         .draw(|frame| view.render(frame.area(), frame.buffer_mut()))
         .unwrap();
-    insta::assert_snapshot!(terminal.backend().to_string());
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(terminal.backend().to_string())
+    });
     let (draw_tx, _) = tokio::sync::broadcast::channel(/*capacity*/ 1);
     let (cancelled_tx, cancelled_rx) = tokio::sync::oneshot::channel::<()>();
     view.sections[Section::Usage].history = super::super::data::Load::start(

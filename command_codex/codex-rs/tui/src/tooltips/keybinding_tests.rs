@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Tooltip placeholders follow current keybindings and chords, render safely as Markdown,
 //! and suppress tips when any referenced shortcut is invalid or unbound.
 
@@ -60,13 +61,15 @@ fn configured_shortcut_tips_render_at_narrow_width() {
         );
         lines.push("".into());
     }
-    insta::assert_snapshot!(
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
         lines
             .iter()
             .map(|line| format!("{line:?}"))
             .collect::<Vec<_>>()
             .join("\n")
-    );
+    )
+    });
 }
 
 #[test]

@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 use super::*;
 use crate::app::session_lifecycle::ThreadAttachPresentation;
 use crate::app::startup::statusline_enabled;
@@ -72,7 +73,7 @@ async fn experimental_features_use_selected_server_profile_and_preserve_task_set
     let (catalog_tx, catalog_rx) = oneshot::channel();
     app.fetch_experimental_features(&server, thread, catalog_tx);
     // Navigation while the write is pending must not change the new task's settings.
-    app.active_thread_id = Some(ThreadId::new());
+    app.bind_thread_view(Some(ThreadId::new()));
     let result = tokio::time::timeout(std::time::Duration::from_secs(/*secs*/ 15), response_rx)
         .await??
         .map_err(|error| color_eyre::eyre::eyre!(error))?;
@@ -109,7 +110,9 @@ async fn experimental_features_use_selected_server_profile_and_preserve_task_set
     };
     app.enable_feature_for_new_threads(&mut tui, &server, Feature::Collab)
         .await;
-    insta::assert_snapshot!("subagents_enable_notice", notice_text(&app));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("subagents_enable_notice", notice_text(&app))
+    });
     std::fs::write(
         &selected,
         format!(
@@ -119,7 +122,9 @@ async fn experimental_features_use_selected_server_profile_and_preserve_task_set
     )?;
     app.enable_feature_for_new_threads(&mut tui, &server, Feature::MemoryTool)
         .await;
-    insta::assert_snapshot!("memories_enable_notice", notice_text(&app));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("memories_enable_notice", notice_text(&app))
+    });
     let saved: toml::Value = toml::from_str(&std::fs::read_to_string(&selected)?)?;
     assert_eq!(saved["features"]["multi_agent"].as_bool(), Some(true));
     assert_eq!(saved["features"]["memories"].as_bool(), Some(true));
@@ -135,14 +140,26 @@ async fn experimental_features_use_selected_server_profile_and_preserve_task_set
     std::fs::write(&managed, "[features]\nmulti_agent = false\n")?;
     app.enable_feature_for_new_threads(&mut tui, &server, Feature::Collab)
         .await;
-    insta::assert_snapshot!(
-        "subagents_enable_overridden",
-        notice_text(&app).replace(managed.display().to_string().as_str(), "<managed config>")
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
+            "subagents_enable_overridden",
+            notice_text(&app).replace(managed.display().to_string().as_str(), "<managed config>")
+        )
+    });
+    // A failed save still reports to history after its popup and widget have closed.
+    let (app_tx, mut events) = mpsc::unbounded_channel();
+    app.app_event_tx = AppEventSender::for_app(app_tx);
+    let init = app.chatwidget_init_for_forked_or_resumed_thread(
+        &mut tui,
+        app.config.clone(),
+        /*initial_user_message*/ None,
     );
-    // A failed save still reports to history after its popup has closed.
+    let replacement = std::mem::replace(&mut app.chat_widget, ChatWidget::new_with_app_event(init));
+    while events.try_recv().is_ok() {}
     let (tx, rx) = oneshot::channel();
     drop(rx);
     app.save_experimental_features(&server, thread, vec![("missing_feature".into(), true)], tx);
+    app.chat_widget = replacement;
     assert!(matches!(
         events.recv().await,
         Some(AppEvent::InsertHistoryCell(_))

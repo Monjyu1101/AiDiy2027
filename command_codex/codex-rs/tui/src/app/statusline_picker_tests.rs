@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 #![cfg(test)]
 //! Verify focus during discovery and the handoff from a saved selection to the reader.
 
@@ -184,17 +185,21 @@ async fn discovery_batch_keeps_the_highlight() -> anyhow::Result<()> {
         ],
         &owner,
     );
-    insta::assert_snapshot!(render_bottom_popup(&app.chat_widget, /*width*/ 67));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(render_bottom_popup(&app.chat_widget, /*width*/ 67))
+    });
     assert_eq!(collector.snapshot(), ["picker_opened 1"]);
 
     app.chat_widget.handle_key_event(KeyCode::Esc.into());
     app.chat_widget.pause_unavailable_thread();
     app.reconnect.offline = true;
     app.open_statusline_picker(&owner);
-    insta::assert_snapshot!(
-        "statusline_providers_disconnected",
-        render_bottom_popup(&app.chat_widget, /*width*/ 67)
-    );
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
+            "statusline_providers_disconnected",
+            render_bottom_popup(&app.chat_widget, /*width*/ 67)
+        )
+    });
     let offline = app.statusline_picker.as_ref().unwrap().id;
     app.choose_statusline_provider(
         offline,
@@ -225,8 +230,7 @@ async fn discovery_only_starts_a_reader_on_explicit_selection() -> anyhow::Resul
     app.statusline_metrics = collector.metrics(&mut app.config);
     let thread = ThreadId::new();
     let cwd = app.config.cwd.to_path_buf();
-    app.chat_widget
-        .handle_thread_session(test_thread_session(thread, cwd));
+    app.configure_test_session(test_thread_session(thread, cwd));
     app.chat_widget.statusline_feature_enabled = true;
     let provider = advertised("work", "calendar", "ui://work/day");
 
@@ -290,7 +294,9 @@ async fn discovery_shows_a_bounded_warning_without_rpc_details() -> anyhow::Resu
     app.finish_statusline_discovery(canceled_scan, Vec::new(), &owner);
     app.chat_widget.open_warnings(&[]);
     let warning = render_bottom_popup(&app.chat_widget, /*width*/ 80);
-    insta::assert_snapshot!("statusline_discovery_warning_in_f2", warning);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("statusline_discovery_warning_in_f2", warning)
+    });
 
     app.chat_widget.handle_key_event(KeyCode::Esc.into());
     app.open_statusline_picker(&owner);

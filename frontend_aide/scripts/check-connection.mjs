@@ -8,9 +8,10 @@
 // ルートから node frontend_aide/scripts/check-connection.mjs。CHROME_PATHでブラウザを指定可能。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { finishBrowserCheck } from './browser-check-cleanup.mjs';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createCoreConnection } from '../viewer/core-connection.mjs';
@@ -99,8 +100,9 @@ try {
   await capture('03_reconnected'); assert.deepEqual(errors, []);
   console.log('CONNECTION PASS: 10秒周期、確認中の表示維持、切断検出、セッションを維持した再接続');
 } finally {
-  socket?.close(); const exited = once(chrome, 'exit'); chrome.kill(); await exited;
-  await app.close(); connection.close(); for (const timer of replies) clearTimeout(timer);
-  core.closeAllConnections(); await new Promise(done => core.close(done));
-  rmSync(temporary, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  socket?.close();
+  await finishBrowserCheck(chrome, [temporary], async () => {
+    await app.close(); connection.close(); for (const timer of replies) clearTimeout(timer);
+    core.closeAllConnections(); await new Promise(done => core.close(done));
+  });
 }

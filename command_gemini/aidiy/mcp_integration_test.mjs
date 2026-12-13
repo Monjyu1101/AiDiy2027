@@ -2,7 +2,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
-import {mkdir,mkdtemp,readFile,realpath,rm,symlink,writeFile} from 'node:fs/promises';
+import {mkdir,mkdtemp,readFile,realpath,rm,writeFile} from 'node:fs/promises';
 import {spawn} from 'node:child_process';
 import {dirname,join} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -20,7 +20,13 @@ test('AiDiy HTTP MCP runs a fixture read tool with approval; prediction exposes 
  const bundle=fileURLToPath(new URL('../bundle/',import.meta.url));
  const entry=join(command,'aidiy','aidiy_gemini.mjs');
  await write('command_gemini/aidiy/aidiy_gemini.mjs',await readFile(new URL('./aidiy_gemini.mjs',import.meta.url),'utf8'));
- await symlink(bundle,join(command,'bundle'),process.platform==='win32'?'junction':'dir');
+ await write('scripts/aidiy-cli-environment.mjs',await readFile(new URL('../../scripts/aidiy-cli-environment.mjs',import.meta.url),'utf8'));
+ // 子にNODE_OPTIONSを渡さず、通信を隔離した後にだけ配布バンドルを読み込む。
+ await write('command_gemini/bundle/gemini.js',`
+   if (['GEMINI_API_KEY','GOOGLE_API_KEY','GEMINI_CLI_CUSTOM_HEADERS','NODE_OPTIONS'].some(k => k in process.env))
+     throw Error('Unexpected inherited credentials or runtime options');
+   import('../../mock-fetch.mjs').then(()=>import(${JSON.stringify(pathToFileURL(join(bundle,'gemini.js')).href)}));
+ `);
  await write('scripts/aidiy-protected-strings.mjs',await readFile(new URL('../../scripts/aidiy-protected-strings.mjs',import.meta.url),'utf8'));
  await write('_config/AiDiy_key.json',{google_key_id:'fixture-no-real-key'});
  await write('_AIDIY/aidiy_diag/aidiy_gemini_models_info.json',{形式:1,専用:'aidiy_gemini',models:{'google_chat/gemini-3-flash-preview':'Fixture'},
@@ -55,7 +61,7 @@ test('AiDiy HTTP MCP runs a fixture read tool with approval; prediction exposes 
        res.writeHead(404,{'Content-Type':'application/json'}).end(JSON.stringify({error:{code:404,message:'Unexpected fixture URL',status:'NOT_FOUND'}}));return;
      }
      const declared=(input.tools??[]).flatMap(x=>x.functionDeclarations??[]);
-     requests.push({mode,declared:declared.map(x=>x.name),input:JSON.stringify(input.contents),thinking:input.generationConfig?.thinkingConfig?.thinkingLevel});
+     requests.push({mode,key:req.headers['x-goog-api-key'],auth:req.headers.authorization,declared:declared.map(x=>x.name),input:JSON.stringify(input.contents),thinking:input.generationConfig?.thinkingConfig?.thinkingLevel});
      const hasToolResult=JSON.stringify(input.contents).includes('fixture-mcp-output');
      const tool=mode==='normal'&&!hasToolResult&&declared.find(x=>x.name.endsWith('read_fixture'));
      if(tool)functionName=tool.name;
@@ -74,7 +80,7 @@ test('AiDiy HTTP MCP runs a fixture read tool with approval; prediction exposes 
  // Preserve the production fixed Google URL. Redirect only inside this isolated test process.
  await write('mock-fetch.mjs',`
    const next = globalThis.fetch;
-   const fixture = new URL(process.env.AIDIY_TEST_HTTP);
+   const fixture = new URL(${JSON.stringify(base)});
    globalThis.fetch = (request, options) => {
      const url = new URL(typeof request === 'object' && !(request instanceof URL) ? request.url : request);
      if (url.hostname === 'generativelanguage.googleapis.com') {
@@ -86,8 +92,8 @@ test('AiDiy HTTP MCP runs a fixture read tool with approval; prediction exposes 
    };
  `);
 
- const env={PATH:process.env.PATH,HOME:home,USERPROFILE:home,NO_PROXY:'127.0.0.1',no_proxy:'127.0.0.1',
-   NODE_OPTIONS:`--import=${pathToFileURL(join(dir,'mock-fetch.mjs')).href}`, AIDIY_TEST_HTTP:base,GEMINI_CLI_NO_RELAUNCH:'true',NO_BROWSER:'true',NO_COLOR:'1',
+ const env={GEMINI_API_KEY:'env-fixture',GOOGLE_API_KEY:'env-google-fixture',GEMINI_CLI_CUSTOM_HEADERS:'Authorization: Bearer env-header, x-goog-api-key: env-header',PATH:process.env.PATH,HOME:home,USERPROFILE:home,NO_PROXY:'127.0.0.1',no_proxy:'127.0.0.1',
+   GEMINI_CLI_NO_RELAUNCH:'true',NO_BROWSER:'true',NO_COLOR:'1',
    ...(process.platform==='win32'?{SystemRoot:process.env.SystemRoot}:{}),
  };
  async function run(args,prompt='Read the constant fixture',expectedCode=0){
@@ -131,5 +137,13 @@ test('AiDiy HTTP MCP runs a fixture read tool with approval; prediction exposes 
  assert.equal(methods.some(x=>x.mode==='navi'),false);
  const safe=new Set(['list_directory','read_file','grep_search','glob']);
  assert.ok(requests.some(x=>x.mode==='navi'&&x.declared.length>0&&x.declared.every(name=>safe.has(name))));
+ assert.ok(requests.every(x=>x.key==='fixture-no-real-key'&&!x.auth));
+ mode='missing-key';
+ await write('_config/AiDiy_key.json',{});
+ const missing=await run(['--aidiy-headless','--model',model],'fixture',null);
+ assert.notEqual(missing.code,0);
+ assert.match(missing.err+missing.out,/google_key_id/);
+ assert.ok(!requests.some(x=>x.mode==='missing-key'));
+
 
 });

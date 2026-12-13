@@ -4,6 +4,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {兜の手順を作る,折り鶴の手順を作る,折り紙を選ぶ,紙面積,折り途中,折線回転,再生状態を作る,再生を進める,角度差} from '../src/components/開発スペース/ナビ折り紙3D.js';
 const steps=兜の手順を作る(),near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} != ${b}`);
+test('目印は折る途中も動く紙の頂点を追い、折り鶴の縦の折り筋では左右の角を結ぶ',()=>{
+  const crane=折り鶴の手順を作る();
+  assert.deepEqual(crane[3].op.tip,[-1,0,0]);
+  for(const {op,title} of [...steps,...crane]){
+    if(!op)continue;
+    for(const t of [0,.25,.5,.75,1]){
+      const tip=op.tipAt?op.tipAt(t):折線回転(op.tip,op.a,op.b,op.angle*t);
+      const matches=p=>Math.hypot(...p.map((v,i)=>v-tip[i]))<1e-8;
+      assert.ok(折り途中(op,t).some(f=>f.moving&&f.points.some(matches)),title);
+    }
+  }
+});
 test('全工程で同じ一枚（面積2）を保持し、折りの途中も各辺長と折線上の位置を保つ',()=>{
   for(const s of steps){
     if(!s.op){near(s.faces.reduce((n,f)=>n+紙面積(f.points),0),2);continue;}

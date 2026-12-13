@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 #![cfg(test)]
 //! Exercise an explicit request for the bundled statusline authoring skill.
 
@@ -41,10 +42,12 @@ async fn explicit_statusline_mention_loads_the_bundled_skill() -> Result<()> {
             .iter()
             .all(|message| !message.contains("- create-statusline:"))
     );
-    insta::assert_snapshot!(context_snapshot::format_request_history_snapshot(
-        "A user requests the bundled statusline skill by name.",
-        &mock.requests(),
-        &ContextSnapshotOptions::default().rewrite_known_segments(),
-    ));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(context_snapshot::format_request_history_snapshot(
+            "A user requests the bundled statusline skill by name.",
+            &mock.requests(),
+            &ContextSnapshotOptions::default().rewrite_known_segments(),
+        ))
+    });
     Ok(())
 }

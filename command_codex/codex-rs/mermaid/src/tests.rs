@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 use super::RenderError;
 use super::render;
 use insta::assert_snapshot;
@@ -33,7 +34,9 @@ fn stadiums_with_other_shapes_in_every_direction() {
         assert_eq!(render(&source, width - 1), Err(RenderError::TooWide));
         cases.push(format!("{direction}\n{output}"));
     }
-    assert_snapshot!(cases.join("\n\n"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        assert_snapshot!(cases.join("\n\n"))
+    });
 }
 
 #[test]
@@ -66,7 +69,9 @@ fn multiline_edge_labels_in_every_direction() {
             .unwrap(),
         );
     }
-    assert_snapshot!(cases.join("\n\n"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        assert_snapshot!(cases.join("\n\n"))
+    });
 }
 
 #[test]
@@ -237,7 +242,9 @@ fn quoted_flowchart_labels_reject_malformed_and_unsafe_text() {
 #[test]
 fn branches_merges_and_retry_loop() {
     let source = "flowchart TD\nA[\"Go []; &\"] --> B{\"x < 3?\"}\nB -->|\"y|n\"| C[Reserve]\nB -->|no| D[Waitlist]\nC --> E{Paid?}\nE -->|yes| F[Ship]\nE -->|no| G[Retry payment]\nG --> E\nD --> H[Notify buyer]\nF --> H";
-    assert_snapshot!(render(source, /*max_width*/ 100).unwrap());
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        assert_snapshot!(render(source, /*max_width*/ 100).unwrap())
+    });
 }
 
 #[test]
@@ -258,7 +265,9 @@ fn flat_subgraphs_and_cross_group_edges() {
         let width = output.lines().map(UnicodeWidthStr::width).max().unwrap();
         assert_eq!(render(&source, width - 1), Err(RenderError::TooWide));
         if direction == "TB" {
-            assert_snapshot!(output);
+            insta::with_settings!({prepend_module_to_snapshot => false}, {
+                assert_snapshot!(output)
+            });
         }
     }
     assert_eq!(

@@ -332,7 +332,7 @@ class HermesModelCatalogTests(unittest.TestCase):
     def test_startup_explicit_keys_and_api_aliases(self):
         for provider, canonical in [("openai", "openai_chat"), ("anthropic", "claude_chat"), ("freeai", "freeai")]:
             defaults = self.ns["_load_aidiy_hermes_provider_defaults"](provider, "fake-override")
-            self.assertEqual(defaults["api_key"], "fake-override")
+            self.assertEqual(defaults["api_key"], self.picker._aidiy_config[{"openai": "openai_key_id", "anthropic": "claude_key_id", "freeai": "freeai_key_id"}[provider]])
             self.assertEqual(defaults["aidiy_provider_slug"], canonical)
         defaults = self.ns["_load_freeai_defaults"]({"freeai_key_id": "fake-free"})
         self.assertEqual(defaults["aidiy_provider_slug"], "freeai")
@@ -516,15 +516,12 @@ class HermesModelCatalogTests(unittest.TestCase):
         self.assertEqual(calls[0]["api_key"], "fake-current-cloud-key")
         self.assertEqual(calls[0]["model"], "saved-model")
 
-    def test_anthropic_environment_or_stored_api_key_resolution_remains_available(self):
+    def test_anthropic_requires_common_json_key(self):
         self.ns["_AIDIY_KEY_JSON"].write_text("{}", encoding="utf-8")
         for provider in ["anthropic", "claude_chat"]:
             code, calls = self.run_entry(provider)
-            self.assertEqual(code, 0)
-            self.assertEqual(calls[0]["provider"], "anthropic")
-            self.assertEqual(calls[0]["base_url"], "https://api.anthropic.com")
-            self.assertIsNone(calls[0]["api_key"])
-            self.assertEqual(calls[0]["aidiy_provider_slug"], "claude_chat")
+            self.assertEqual(code, 2)
+            self.assertEqual(calls, [])
 
     @unittest.skipUnless(shutil.which("node"), "Node.js required for Diag integration")
     def test_generated_javascript_catalog_round_trip(self):
@@ -536,7 +533,7 @@ console.log(JSON.stringify(hermesModelsInfo({{chatModels:{{google_chat:{{models}
         result = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, encoding="utf-8", check=True)
         self.path.write_text(result.stdout, encoding="utf-8")
         rows = self.picker._get_aidiy_provider_entry("gemini", True)["models"]
-        self.assertEqual(rows, [("Vision", "image-understanding"), ("Older", "gemini-3.8-flash"), ("Newer", "gemini-4-pro")])
+        self.assertEqual(rows, [("Older", "gemini-3.8-flash"), ("Newer", "gemini-4-pro")])
 
     def test_custom_runtime_does_not_replace_explicit_google_keys_from_pool(self):
         tree = ast.parse((ROOT / "hermes_cli/runtime_provider.py").read_text(encoding="utf-8"))
@@ -583,9 +580,8 @@ console.log(JSON.stringify(hermesModelsInfo({{chatModels:{{google_chat:{{models}
         self.assertEqual(calls[0]["api_key"], "fake-openrt_key_id")
         self.ns["_AIDIY_KEY_JSON"].write_text("{}", encoding="utf-8")
         code, calls = self.run_entry("openrt_free", "vendor/model:free")
-        self.assertEqual(code, 0)
-        self.assertEqual(calls[0]["provider"], "openrouter")
-        self.assertIsNone(calls[0]["api_key"], "通常OpenRouterの環境/設定キー解決へ渡す")
+        self.assertEqual(code, 2)
+        self.assertEqual(calls, [], "共通JSONにキーがなければ環境変数へフォールバックしない")
         for filename in ["core/chat_completion_helpers.py", "hermes_cli/cli_agent_setup_mixin.py"]:
             self.assertNotIn("openrt_free", (ROOT / filename).read_text(encoding="utf-8"))
 

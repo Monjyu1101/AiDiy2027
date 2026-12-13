@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 // This is derived from `ratatui::Terminal`, which is licensed under the following terms:
 //
 // The MIT License (MIT)
@@ -272,6 +273,11 @@ where
             Self::with_screen_size_and_cursor_position(backend, screen_size, cursor_pos);
         terminal.screen_size_override = Some(screen_size);
         terminal
+    }
+
+    #[cfg(all(test, unix))]
+    pub(crate) fn set_screen_size_for_test(&mut self, size: Size) {
+        self.screen_size_override = Some(size);
     }
 
     /// Get a Frame object which provides a consistent view into the terminal state for rendering.
@@ -1040,15 +1046,15 @@ mod tests {
             (crate::pets::ImageProtocol::KittyLocalFile, None),
             (crate::pets::ImageProtocol::Kitty, Some(0x80_0100)),
         ] {
-            let image = std::sync::Arc::new(
-                crate::transcript_image::TranscriptImage::load(
-                    &path,
-                    /*width*/ 40,
-                    protocol,
-                    crate::transcript_image::PreviewKind::Inspected,
-                )
-                .unwrap(),
-            );
+            let image = crate::transcript_image::PreparedImage::load_for_cells(
+                &crate::transcript_image::local::ImageFile::at(&path).unwrap(),
+                /*columns*/ 38,
+                protocol,
+                crate::transcript_image::PreviewKind::Inspected,
+                /*cell_size*/ None,
+            )
+            .unwrap()
+            .image;
             let mut terminal =
                 Terminal::with_options(CaptureBackend::new(/*width*/ 40, /*height*/ 12)).unwrap();
             terminal.virtual_image_base = tmux_base;
@@ -1097,10 +1103,12 @@ mod tests {
                 assert!(output.contains("i=8388864,U=1"));
                 let (_, grid) = output.split_once("\x1b[38;2;128;1;0m").unwrap();
                 let (grid, _) = grid.split_once("\x1b[39m").unwrap();
-                insta::assert_snapshot!(
+                insta::with_settings!({prepend_module_to_snapshot => false}, {
+                    insta::assert_snapshot!(
                     "fullscreen_tmux_image_cells",
                     grid.replace('\x1b', "\nESC").trim()
-                );
+                )
+                });
             }
             if protocol == crate::pets::ImageProtocol::KittyLocalFile {
                 assert!(output.contains("t=f") && output.contains("C=1"));
@@ -1129,6 +1137,7 @@ mod tests {
         terminal.set_viewport_area(size.into());
         let raster = Arc::new(TranscriptImage {
             protocol: ImageProtocol::Kitty,
+            survives_history_insertion: ImageProtocol::Kitty.survives_history_insertion(),
             columns: 2,
             rows: 2,
             pixels: image::RgbaImage::from_pixel(16, 32, image::Rgba([10, 110, 200, 255])),

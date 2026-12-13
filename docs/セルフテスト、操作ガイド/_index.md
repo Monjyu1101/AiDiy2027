@@ -2,9 +2,15 @@
 
 > 掲載画像と過去の試験証拠には、撮影時点の旧名称・旧画面が含まれます。現行の名称は AiDiy AIDE、起動コマンドは `aidiy_aide` です。
 
-T日誌・AiDiy Git・CPU・Naviを含む操作・検証ガイド28冊と結果台帳1冊を掲載しています。実施結果、残件、日時とエビデンスは本フォルダで管理します。
+F文書・T日誌・AiDiy Git・CPU・Naviを含む操作・検証ガイド30冊と結果台帳1冊を掲載しています。実施結果、残件、日時とエビデンスは本フォルダで管理します。
 
-**2026年12月10日の週次再検証**：[48コミットの結果](evidence/週次再検証_20261210/結果.md)。主要4,964件成功、34件スキップ。売上・仕入の税額計算をChromiumで確認。CodexのWindows向けパス長チェックは未解決です。
+[12月の操作ガイド追加確認](evidence/12月操作ガイド追加確認.md)に、F-701の実出力、Diag経由のモデル切替・復元、Naviの通信断と再起動、付箋、マイク、CPU透過、Git・Discordのローカル試験、Geminiの入力確認をまとめました。
+
+[12月の残件と再検証](evidence/12月残件の再検証.md)に、同期時の保全、4つのCLI、売上PDFとF文書、Naviの確認結果をまとめました。別集計の[Codex 0.177.3の再移植試験](evidence/12月Codex再移植_0.177.3.json)は、通常6,751件と個別実行1件がすべて成功しました。
+
+[12月1日〜11日の変更とセルフテストの照合](evidence/12月変更のテスト照合.md) に、税率・売上PDF・4つのCLI・Diag・HUB・Browser・Windows同期の追加検証と再実行方法、Astra 6.3の実応答と未確認範囲をまとめました。
+
+**2026年12月10日の週次再検証**：[48コミットの結果](evidence/週次再検証_20261210/結果.md)。主要4,964件成功、34件スキップ。売上・仕入の税額計算をChromiumで確認。当時のCodexのパス長超過は、上記の再試験で解消しました。
 
 2026年12月6日の全再実施では、680ファイルを対象に **6,450件成功・不合格0件・条件付きスキップ63件**、画面・実機・実CLIシナリオ26本と型検査6本が成功しました。実Claude / Codexの並列連携、独立HUB、125%倍率、42状態の静止計測も確認しています。[12月6日の全再テスト報告書・エビデンス](evidence/全セルフテスト再実施_20261206/結果.md) に修正内容、初回失敗からの再試験、未検証条件を記載しています。
 
@@ -28,6 +34,7 @@ T日誌・AiDiy Git・CPU・Naviを含む操作・検証ガイド28冊と結果�
 | [セルフテスト,aidiy_hermes,操作編](./セルフテスト,aidiy_hermes,操作編.md) | [PDF](./セルフテスト,aidiy_hermes,操作編.pdf) |
 | [セルフテスト,aidiy_pi,操作編](./セルフテスト,aidiy_pi,操作編.md) | [PDF](./セルフテスト,aidiy_pi,操作編.pdf) |
 | [セルフテスト,aidiy_codex,操作編](./セルフテスト,aidiy_codex,操作編.md) | [PDF](./セルフテスト,aidiy_codex,操作編.pdf) |
+| [セルフテスト,aidiy_gemini,操作編](./セルフテスト,aidiy_gemini,操作編.md) | [PDF](./セルフテスト,aidiy_gemini,操作編.pdf) |
 | [セルフテスト,aidiy_aide,操作編](./セルフテスト,aidiy_aide,操作編.md) | [PDF](./セルフテスト,aidiy_aide,操作編.pdf) |
 | [セルフテスト,aidiy_cpu,操作編](./セルフテスト,aidiy_cpu,操作編.md) | [PDF](./セルフテスト,aidiy_cpu,操作編.pdf) |
 | [セルフテスト,aidiy_git,操作編](./セルフテスト,aidiy_git,操作編.md) | [PDF](./セルフテスト,aidiy_git,操作編.pdf) |
@@ -39,6 +46,7 @@ T日誌・AiDiy Git・CPU・Naviを含む操作・検証ガイド28冊と結果�
 | [セルフテスト,aidiy_team,操作編](./セルフテスト,aidiy_team,操作編.md) | [PDF](./セルフテスト,aidiy_team,操作編.pdf) |
 | [セルフテスト,backend_tools,主要メソッド編](./セルフテスト,backend_tools,主要メソッド編.md) | [PDF](./セルフテスト,backend_tools,主要メソッド編.pdf) |
 | [セルフテスト,frontend_web,AiDiy編](./セルフテスト,frontend_web,AiDiy編.md) | [PDF](./セルフテスト,frontend_web,AiDiy編.pdf) |
+| [セルフテスト,frontend_web,F文書編](./セルフテスト,frontend_web,F文書編.md) | [PDF](./セルフテスト,frontend_web,F文書編.pdf) |
 | [セルフテスト,frontend_web,T日誌編](./セルフテスト,frontend_web,T日誌編.md) | [PDF](./セルフテスト,frontend_web,T日誌編.pdf) |
 | [セルフテスト,frontend_web,生産・在庫管理編](./セルフテスト,frontend_web,生産・在庫管理編.md) | [PDF](./セルフテスト,frontend_web,生産・在庫管理編.pdf) |
 | [セルフテスト,frontend_web,配車管理編](./セルフテスト,frontend_web,配車管理編.md) | [PDF](./セルフテスト,frontend_web,配車管理編.pdf) |
@@ -58,7 +66,7 @@ PDF更新はプロジェクトルートで次を実行します。対象名は�
 node "docs/セルフテスト、操作ガイド/_tools/総合テストPDF.mjs" "セルフテスト,aidiy_task,操作編.md"
 ```
 
-現在の資料はこの索引の29冊です。旧版・比較用の退避コピーは残しません。 [説明資料の書き方](../../_AIDIY/knowledge/セルフテスト,_説明資料の書き方.md)
+現在の資料はこの索引の31冊です。旧版・比較用の退避コピーは残しません。 [説明資料の書き方](../../_AIDIY/knowledge/セルフテスト,_説明資料の書き方.md)
 
 ## AIDE・エージェントハブ・オーケストレーション
 

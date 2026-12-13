@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Full-row prompt styles and source-free wrapping margins survive viewport painting and resize.
 
 use super::TextLayout;
@@ -92,7 +93,9 @@ fn prompt_margin_and_blank_background_survive_resize_without_changing_copy() {
             vec![" "; fresh_lines.len()],
         );
         if width == 20 {
-            insta::assert_snapshot!(name, format!("{actual:?}"));
+            insta::with_settings!({prepend_module_to_snapshot => false}, {
+                insta::assert_snapshot!(name, format!("{actual:?}"))
+            });
         }
     }
 

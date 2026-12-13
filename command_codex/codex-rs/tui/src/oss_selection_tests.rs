@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Presentation and new keyboard navigation checks for the local-provider startup picker.
 
 use super::*;
@@ -47,7 +48,9 @@ fn provider_picker_snapshots() {
         terminal
             .draw(|frame| frame.render_widget_ref(&widget, frame.area()))
             .expect("draw");
-        insta::assert_snapshot!(name, terminal.backend());
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(name, terminal.backend())
+        });
     }
 }
 

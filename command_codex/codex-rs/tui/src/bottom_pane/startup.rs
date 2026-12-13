@@ -143,6 +143,10 @@ impl BottomPane {
         self.composer.has_paste_window(now)
     }
 
+    pub(crate) fn continue_startup_paste(&mut self, now: Instant) {
+        self.composer.continue_startup_paste(now);
+    }
+
     pub(crate) fn flush_handoff_paste_if_due(&mut self) -> bool {
         self.composer.flush_paste_burst_if_due()
     }

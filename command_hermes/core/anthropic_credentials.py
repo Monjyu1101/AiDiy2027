@@ -779,7 +779,7 @@ def _resolve_anthropic_pool_token() -> Optional[str]:
 
 ANTHROPIC_API_KEY_REQUIRED = (
     "AiDiy Hermes requires an Anthropic API key. Set claude_key_id in "
-    "AiDiy_key.json, pass --api-key, or set ANTHROPIC_API_KEY. "
+    "_config/AiDiy_key.json. Environment keys and --api-key are not supported. "
     "Claude OAuth credentials are not used."
 )
 
@@ -788,7 +788,8 @@ def resolve_anthropic_api_key(
     explicit_api_key: Optional[str] = None, *, required: bool = False,
 ) -> Optional[str]:
     """設定された API キーだけを返す。OAuth の探索・更新は行わない。"""
-    key = str(explicit_api_key or "").strip() or _getenv("ANTHROPIC_API_KEY").strip()
+    from hermes_cli.aidiy_credentials import configured_secret
+    key = configured_secret("ANTHROPIC_API_KEY") or ""
     if key and _is_oauth_token(key):
         raise ValueError(
             "AiDiy Hermes does not support Anthropic OAuth tokens. "

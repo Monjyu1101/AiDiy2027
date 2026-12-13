@@ -780,13 +780,11 @@ def load_cli_config() -> Dict[str, Any]:
             "provider": "AUXILIARY_VISION_PROVIDER",
             "model": "AUXILIARY_VISION_MODEL",
             "base_url": "AUXILIARY_VISION_BASE_URL",
-            "api_key": "AUXILIARY_VISION_API_KEY",
         },
         "approval": {
             "provider": "AUXILIARY_APPROVAL_PROVIDER",
             "model": "AUXILIARY_APPROVAL_MODEL",
             "base_url": "AUXILIARY_APPROVAL_BASE_URL",
-            "api_key": "AUXILIARY_APPROVAL_API_KEY",
         },
     }
     
@@ -797,15 +795,12 @@ def load_cli_config() -> Dict[str, Any]:
         prov = str(task_cfg.get("provider", "")).strip()
         model = str(task_cfg.get("model", "")).strip()
         base_url = str(task_cfg.get("base_url", "")).strip()
-        api_key = str(task_cfg.get("api_key", "")).strip()
         if prov and prov != "auto":
             os.environ[env_map["provider"]] = prov
         if model:
             os.environ[env_map["model"]] = model
         if base_url:
             os.environ[env_map["base_url"]] = base_url
-        if api_key:
-            os.environ[env_map["api_key"]] = api_key
     
     # Security settings
     security_config = defaults.get("security", {})
@@ -5794,13 +5789,8 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
             or CLI_CONFIG["model"].get("base_url", "")
             or os.getenv("OPENROUTER_BASE_URL", "")
         ) or None
-        # Match key to resolved base_url: OpenRouter URL → prefer OPENROUTER_API_KEY,
-        # custom endpoint → prefer OPENAI_API_KEY (issue #560).
-        # Note: _ensure_runtime_credentials() re-resolves this before first use.
-        if self.base_url and base_url_host_matches(self.base_url, "openrouter.ai"):
-            self.api_key = api_key or os.getenv("OPENROUTER_API_KEY") or os.getenv("OPENAI_API_KEY")
-        else:
-            self.api_key = api_key or os.getenv("OPENAI_API_KEY") or os.getenv("OPENROUTER_API_KEY")
+        # AiDiy: keys passed here come from the common JSON; no environment fallback.
+        self.api_key = api_key
         # Max turns priority: CLI arg > config file > env var > default
         # All paths go through resolve_turn_limit() so that agent.max_turns
         # accepts "none"/"unlimited" (→ sys.maxsize) in addition to ints.
@@ -23935,13 +23925,6 @@ def _load_aidiy_hermes_provider_defaults(provider: str | None, api_key_override:
     except Exception:
         cfg = {}
 
-    if api_key_override:
-        key_name = {"openai_chat": "openai_key_id", "claude_chat": "claude_key_id",
-                    "gemini": "google_key_id", "freeai": "freeai_key_id", "openrt_chat": "openrt_key_id",
-                    "openrt_free": "openrt_key_id"}.get(provider_slug)
-        if key_name:
-            cfg[key_name] = api_key_override
-
     if provider_slug in _AIDIY_CHAT_PROVIDERS | {"ollama_chat"}:
         picker = HermesCLI.__new__(HermesCLI)
         picker._aidiy_config = cfg
@@ -23950,15 +23933,6 @@ def _load_aidiy_hermes_provider_defaults(provider: str | None, api_key_override:
             return {"provider": entry["runtime_provider"], "model": entry["default_model"],
                     "base_url": entry["base_url"], "api_key": entry["api_key"],
                     "aidiy_provider_slug": entry["slug"]}
-        if provider_slug == "claude_chat":
-            # 旧 --provider anthropic の環境変数・保存済み API キー経路を維持。
-            # /model の一覧表示には引き続き AiDiy の claude_key_id が必要。
-            return {"provider": "anthropic", "model": picker._aidiy_provider_default_model(provider_slug),
-                    "base_url": _CLAUDE_BASE_URL, "aidiy_provider_slug": "claude_chat"}
-        if provider_slug == "openrt_free":
-            # 一覧名だけを分離。キー解決は通常の OpenRouter と同じ経路。
-            return {"provider": "openrouter", "model": picker._aidiy_provider_default_model(provider_slug),
-                    "base_url": _OPENROUTER_BASE_URL, "aidiy_provider_slug": "openrt_free"}
         return {}
 
     if provider_slug == "local_chat":
@@ -24007,6 +23981,8 @@ def cli_entry(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     parser = _build_arg_parser()
     args = parser.parse_args(argv)
+    if args.api_key:
+        parser.error("API キーは _config/AiDiy_key.json に設定してください（--api-key は使用できません）。")
     from hermes_cli.aidiy_model_catalog import split_model_effort
     try:
         args.model, model_effort = split_model_effort(args.model)
@@ -24115,7 +24091,7 @@ def cli_entry(argv: list[str] | None = None) -> int:
     base_url = args.base_url or defaults.get("base_url")
     api_key = args.api_key or defaults.get("api_key")
     aidiy_provider_slug = defaults.get("aidiy_provider_slug") or _normalize_aidiy_chat_provider(args.provider)
-    if aidiy_provider_slug in {"freeai", "openai_chat"} and not _is_valid_key(api_key or ""):
+    if aidiy_provider_slug in _AIDIY_CHAT_PROVIDERS and not _is_valid_key(api_key or ""):
         print(f"AiDiy_key.json に {aidiy_provider_slug} の API キーを設定してください。", file=sys.stderr)
         return 2
     model = args.model if args.provider and args.model else (defaults.get("model") or args.model)

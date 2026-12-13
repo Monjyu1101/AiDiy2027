@@ -5027,6 +5027,9 @@ def get_env_value_prefer_dotenv(key: str) -> Optional[str]:
     is scope-checked rather than leaking another profile's raw ``os.environ``
     value — matching the credential-pool seeding path's behaviour.
     """
+    from hermes_cli.aidiy_credentials import credential_name, configured_secret
+    if credential_name(key):
+        return configured_secret(key)
     env_vars = load_env()
     val = env_vars.get(key)
     if val:

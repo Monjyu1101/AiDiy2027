@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 use std::collections::BTreeSet;
 use std::time::Duration;
 use std::time::Instant;
@@ -181,18 +182,20 @@ extends = "base"
         codex_version: "test".to_string(),
         checks: vec![check],
     };
-    insta::assert_snapshot!(
-        "doctor_read_restricted_filesystem_paths",
-        super::super::render_human_report(
-            &report,
-            super::super::HumanOutputOptions {
-                show_details: true,
-                show_all: false,
-                ascii: true,
-                color_enabled: false,
-            },
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
+            "doctor_read_restricted_filesystem_paths",
+            super::super::render_human_report(
+                &report,
+                super::super::HumanOutputOptions {
+                    show_details: true,
+                    show_all: false,
+                    ascii: true,
+                    color_enabled: false,
+                },
+            )
         )
-    );
+    });
 }
 
 #[tokio::test]

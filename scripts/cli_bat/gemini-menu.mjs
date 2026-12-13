@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 
 const entry=fileURLToPath(new URL('../../command_gemini/aidiy/aidiy_gemini.mjs',import.meta.url));
 const catalogFile=new URL('../../_AIDIY/aidiy_diag/aidiy_gemini_models_info.json',import.meta.url);
-const valid=id=>typeof id==='string' && /^(google_oauth|google_chat|freeai_chat)\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}$/.test(id);
+const valid=id=>typeof id==='string' && /^(google_oauth|google_chat|freeai_chat|openai_oauth|openai_chat|grok_oauth|claude_chat|openrt_chat|openrt_free|ollama_chat|local_chat|claude_cli|antigravity_cli|agy_cli|codex_cli|copilot_cli|opencode_cli|grok_cli|muse_cli)\/[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,299}$/.test(id);
 if (!existsSync(entry)) {
   console.error('Run python command_gemini/_setup.py.');
   process.exit(1);
@@ -36,7 +36,7 @@ try {
   if (!model) throw Error('Invalid model number.');
   chosen=model;
   const effortList=[...new Set((Array.isArray(detail?.[model]?.effort_list)?detail[model].effort_list:[])
-    .filter(value=>['minimal','low','medium','high'].includes(value)))];
+    .filter(value=>['none','off','minimal','low','medium','high','xhigh','max'].includes(value)))];
   if(effortList.length){
     const effort=(await input.question(`Effort (${effortList.join('/')}) [Enter: default]: `)).trim().toLowerCase();
     if(effort && !effortList.includes(effort))throw Error('Invalid effort.');

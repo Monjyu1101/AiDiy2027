@@ -121,6 +121,27 @@ export function ナビ万華鏡2D描画を作成() {
       ctx.drawImage(surface,-span*(.5+.1*Math.sin(t*.23)+lens.x*.07),-span*(.5+.1*Math.cos(t*.19)+lens.y*.07),span,span);
       ctx.restore();
     }
+    // 鏡の継ぎ目に、同じ対称数の二重の花芯を置く。切り替え時は模様と一緒に溶け込む。
+    ctx.globalCompositeOperation='screen';
+    const r=Math.min(w,h)*(.153+.009*Math.sin(t*1.4));
+    ctx.rotate(-rotation*2);
+    for(let ring=0;ring<2;ring++){
+      const length=r*(ring ? .6 : 1), side=length*Math.tan(step)*.84;
+      const hue=theme.hues[ring],glass=ctx.createLinearGradient(0,0,length,0);
+      glass.addColorStop(0,color(hue,86,.72));glass.addColorStop(.43,color(hue+32,51,.23));
+      glass.addColorStop(.8,color(hue+53,48,.1));glass.addColorStop(1,color(hue+55,72,.7));
+      ctx.rotate(step);ctx.fillStyle=glass;ctx.lineWidth=Math.max(.55,r/124);
+      for(let k=0;k<theme.mirrors;k++){
+        ctx.rotate(2*step);
+        ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(length*.54,-side);
+        ctx.lineTo(length,0);ctx.lineTo(length*.54,side);ctx.closePath();
+        ctx.strokeStyle=color(hue,80,.58);ctx.fill();ctx.stroke();
+        ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(length,0);ctx.lineTo(length*.54,side);
+        ctx.fillStyle=color(hue+16,68,.18);ctx.fill();ctx.fillStyle=glass;
+        ctx.beginPath();ctx.arc(length*1.1,0,Math.max(.7,r*.017),0,TAU);
+        ctx.fillStyle=color(hue,90,.88);ctx.fill();ctx.fillStyle=glass;
+      }
+    }
     ctx.restore();
   }
   function next(time) {

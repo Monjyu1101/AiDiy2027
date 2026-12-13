@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Verify captured catalog definitions and history attachments reach outgoing model requests.
 
 use std::collections::BTreeMap;
@@ -164,12 +165,14 @@ async fn history_images_reach_the_next_model_request() -> Result<(), Box<dyn std
                 {"type": "input_image", "image_url": format!("data:image/png;base64,{PNG}"), "detail": "original"}
         ])
     );
-    insta::assert_snapshot!(context_snapshot::format_request_history_snapshot(
-        "History/Notes catalog definitions preserve empty and whitespace namespace descriptions, and history images reach the next model request.",
-        &requests,
-        &ContextSnapshotOptions::default()
-            .rewrite_known_segments()
-            .include_request_settings(),
-    ));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(context_snapshot::format_request_history_snapshot(
+            "History/Notes catalog definitions preserve empty and whitespace namespace descriptions, and history images reach the next model request.",
+            &requests,
+            &ContextSnapshotOptions::default()
+                .rewrite_known_segments()
+                .include_request_settings(),
+        ))
+    });
     Ok(())
 }

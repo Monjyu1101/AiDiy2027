@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Direct policy comparisons, launch capture, and private approval text.
 
 use super::*;
@@ -49,10 +50,15 @@ fn reduced_permissions_require_review() -> anyhow::Result<()> {
         permissions.review_requirement(&current.policy, &baseline),
         Ok(expected)
     );
-    insta::assert_snapshot!(
-        "reduced_permissions",
-        permissions.approval_reason(expected)?
-    );
+    {
+        let aidiy_snapshot_value = permissions.approval_reason(expected)?;
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(
+            "reduced_permissions",
+            aidiy_snapshot_value
+        )
+        })
+    };
     Ok(())
 }
 
@@ -66,7 +72,12 @@ fn proxy_bypass_requires_review_even_when_permissions_match() -> anyhow::Result<
         permissions.review_requirement(&permissions.policy, &baseline),
         Ok(expected)
     );
-    insta::assert_snapshot!("proxy_bypass", permissions.approval_reason(expected)?);
+    {
+        let aidiy_snapshot_value = permissions.approval_reason(expected)?;
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!("proxy_bypass", aidiy_snapshot_value)
+        })
+    };
     Ok(())
 }
 
@@ -105,7 +116,7 @@ async fn captured_network_changes_require_review() -> anyhow::Result<()> {
     let (_session, mut turn) = make_session_and_context().await;
     let mut environment = turn
         .initial_environments
-        .primary()
+        .resolve_env(/*target*/ None)
         .expect("environment")
         .clone();
     environment.config_mut().permission_profile =
@@ -147,7 +158,12 @@ async fn captured_network_changes_require_review() -> anyhow::Result<()> {
         permissions.review_requirement(&current, environment.permission_profile()),
         Ok(expected)
     );
-    insta::assert_snapshot!("network_mode", permissions.approval_reason(expected)?);
+    {
+        let aidiy_snapshot_value = permissions.approval_reason(expected)?;
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!("network_mode", aidiy_snapshot_value)
+        })
+    };
 
     environment.config_mut().network_policy = Some(environment_policy_from_config(
         &proxy, /*managed_allowed_domains_only*/ false,
@@ -170,7 +186,7 @@ async fn internal_grants_do_not_require_review_or_hide_agent_grants() -> anyhow:
     let (_session, turn) = make_session_and_context().await;
     let mut environment = turn
         .initial_environments
-        .primary()
+        .resolve_env(/*target*/ None)
         .expect("environment")
         .clone();
     environment.config_mut().permission_profile =
@@ -210,7 +226,12 @@ async fn internal_grants_do_not_require_review_or_hide_agent_grants() -> anyhow:
         );
         if additional_permissions.is_none() {
             // Strict review can still request this description for ordinary stdin.
-            insta::assert_snapshot!("internal_grant", permissions.approval_reason(expected)?);
+            {
+                let aidiy_snapshot_value = permissions.approval_reason(expected)?;
+                insta::with_settings!({prepend_module_to_snapshot => false}, {
+                    insta::assert_snapshot!("internal_grant", aidiy_snapshot_value)
+                })
+            };
         }
         let mut bypassed = permissions;
         bypassed.launch_permissions = SandboxPermissions::RequireEscalated;
@@ -227,7 +248,7 @@ async fn readable_snapshot_does_not_require_stdin_approval() -> anyhow::Result<(
     let (_session, turn) = make_session_and_context().await;
     let mut environment = turn
         .initial_environments
-        .primary()
+        .resolve_env(/*target*/ None)
         .expect("environment")
         .clone();
     environment.config_mut().permission_profile =
@@ -266,7 +287,7 @@ async fn enabling_windows_sandbox_respects_the_launch_backend(
     let (_session, turn) = make_session_and_context().await;
     let mut environment = turn
         .initial_environments
-        .primary()
+        .resolve_env(/*target*/ None)
         .expect("environment")
         .clone();
     environment.selection.cwd = PathUri::parse("file:///C:/workspace")?;

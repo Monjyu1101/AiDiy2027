@@ -21,7 +21,7 @@ export function ナビアクアリウム3D描画を作成(canvas, model) {
   renderer.debug.onShaderError=()=>{throw new Error('水槽のシェーダーを初期化できませんでした');};
   const scene=new THREE.Scene();scene.name='ナビアクアリウム3D';scene.background=new THREE.Color('#020b11');scene.fog=new THREE.FogExp2('#04202a',.042);
   const camera=new THREE.PerspectiveCamera(38,1,.1,70);camera.position.set(0,0,16);
-  renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.25;
+  renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.45;
   const resources=new Set(), time={value:0}, dummy=new THREE.Object3D(), color=new THREE.Color();
   let width=14, lastWidth=0,lastHeight=0,lastDpr=0,disposed=false;
   const keep=value=>(resources.add(value),value);
@@ -46,8 +46,12 @@ export function ナビアクアリウム3D描画を作成(canvas, model) {
     const backdrop=mesh(geometry(new THREE.PlaneGeometry(1,1)),shader({depthWrite:false,fragmentShader:`
       varying vec2 vUv;uniform float time;
       void main(){float halo=exp(-length((vUv-vec2(.35,.95))*vec2(2.,1.2))*3.);
-      vec3 col=mix(vec3(.002,.009,.014),vec3(.012,.12,.15),halo);
-      col+=vec3(.015,.045,.045)*pow(max(0.,sin(vUv.x*17.+time*.09)),8.)*pow(vUv.y,4.);
+      // 底では藍に、水面付近ではターコイズに。屈折した光の幅を深さで広げる。
+      float depth=smoothstep(.2,.8,vUv.y);
+      float ray=vUv.x*85.+vUv.y*3.+sin(vUv.x*32.+time*.27)*.8;
+      float shaft=pow(max(0.,cos(ray+sin(ray*.41-time*.18))),5.);
+      vec3 col=mix(vec3(.008,.035,.092),vec3(.012,.29,.4),depth*halo*2.);
+      col+=vec3(.11,.34,.32)*shaft*depth*halo;
       gl_FragColor=vec4(col,1.);}` }));
     backdrop.position.set(0,0,-7);backdrop.scale.set(36,18,1);
 
@@ -65,7 +69,7 @@ export function ナビアクアリウム3D描画を作成(canvas, model) {
 
     const surface=mesh(geometry(new THREE.PlaneGeometry(1,1)),shader({transparent:true,depthWrite:false,side:THREE.DoubleSide,fragmentShader:`
       varying vec2 vUv;uniform float time;${caustic}
-      void main(){float c=caustic(vUv*vec2(18.,7.),time);gl_FragColor=vec4(.22,.6,.64,.08+c*.21);}` }));
+      void main(){float c=caustic(vUv*vec2(18.,7.),time);gl_FragColor=vec4(.27,.8,.85,.13+c*.33);}` }));
     surface.rotation.x=Math.PI/2;surface.position.set(0,4.95,-1);surface.scale.set(35,12,1);
 
     // 岩は同じ形状のインスタンス。頂点色で上面の苔と割れ目を作る。
@@ -147,7 +151,7 @@ export function ナビアクアリウム3D描画を作成(canvas, model) {
       }
       g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();return g;
     });
-    const bodyMat=standard({vertexColors:true,roughness:.36,metalness:.28});
+    const bodyMat=standard({vertexColors:true,roughness:.28,metalness:.13});
     const finMats=fishStyles.map(s=>standard({color:s.fin,side:THREE.DoubleSide,transparent:true,opacity:.73,depthWrite:false,forceSinglePass:true,roughness:.45}));
     const fishMeshes=model.fish.map(f=>{
       const group=new THREE.Group();scene.add(group);
@@ -200,7 +204,7 @@ export function ナビアクアリウム3D描画を作成(canvas, model) {
       float beam=exp(-pow((vUv.x-center)*5.,2.));
       float edge=smoothstep(0.,.3,vUv.y)*(1.-smoothstep(.93,1.,vUv.y));
       float shimmer=.75+.25*sin(time*.4+vUv.y*9.);
-      gl_FragColor=vec4(.23,.6,.63,beam*edge*shimmer*.055);}`});
+      gl_FragColor=vec4(.31,.8,.92,beam*edge*shimmer*.11);}`});
     const rayPlane=geometry(new THREE.PlaneGeometry(1,11));
     for(let i=0;i<5;i++){const ray=mesh(rayPlane,rayMat);ray.position.set((i-2)*2.8,.6,-3-i*.15);ray.rotation.z=-.18;ray.scale.x=.8+(i%3)*.65;}
 

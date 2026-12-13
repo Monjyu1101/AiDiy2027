@@ -42,7 +42,7 @@ mod codex_protocol { pub mod openai_models {
 }}
 use codex_protocol::openai_models::{ReasoningEffort, ReasoningEffortPreset};
 #[derive(Clone, Debug, PartialEq)]
-struct ModelPreset { model: String, show_in_picker: bool, default_reasoning_effort: ReasoningEffort,
+struct ModelPreset { model: String, description: String, show_in_picker: bool, default_reasoning_effort: ReasoningEffort,
                      supported_reasoning_efforts: Vec<ReasoningEffortPreset> }
 mod codex_model_provider_info {
     pub const AIDIY_CLI_PROVIDER: &str = "aidiy_cli";
@@ -53,7 +53,7 @@ mod codex_model_provider_info {
         s.split_once('/').filter(|(p, _)| *p == "copilot_cli")
     }
 }
-fn p(model: &str) -> ModelPreset { ModelPreset { model: model.into(), show_in_picker: true,
+fn p(model: &str) -> ModelPreset { ModelPreset { model: model.into(), description: String::new(), show_in_picker: true,
     default_reasoning_effort: "medium".into(), supported_reasoning_efforts: vec![] } }
 ''' + helpers + '''
 #[test] fn duplicate_filter_is_ui_only_and_provider_scoped() {
@@ -79,7 +79,7 @@ fn p(model: &str) -> ModelPreset { ModelPreset { model: model.into(), show_in_pi
 }
 #[test] fn documented_62_fallback_only_when_metadata_missing() {
     for section in ["openai_oauth", "openai_chat"] {
-        for slug in ["gpt-6.2-sol", "gpt-6.2-astra"] {
+        for slug in ["gpt-6.2-sol", "gpt-6.3-astra"] {
             let models = merge_aidiy_models(vec![], vec![p(&format!("{section}/{slug}"))]);
             assert_eq!(models[0].default_reasoning_effort.to_string(), "medium");
             assert_eq!(models[0].supported_reasoning_efforts.iter().map(|e| e.effort.to_string()).collect::<Vec<_>>(), vec!["low", "medium", "high", "xhigh", "max"]);
@@ -105,6 +105,7 @@ fn p(model: &str) -> ModelPreset { ModelPreset { model: model.into(), show_in_pi
     remote.default_reasoning_effort = "medium".into();
     remote.supported_reasoning_efforts = vec!["medium".into()];
     let mut diag = p("openrt_chat/vendor/model");
+    diag.description = "Diag".into();
     diag.default_reasoning_effort = "high".into();
     diag.supported_reasoning_efforts = vec!["high".into(), "max".into()];
     let merged = merge_aidiy_models(vec![remote], vec![diag.clone()]);
@@ -113,7 +114,7 @@ fn p(model: &str) -> ModelPreset { ModelPreset { model: model.into(), show_in_pi
 '''
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'policy.rs'
-            binary = Path(directory) / 'policy'
+            binary = Path(directory) / ('policy.exe' if os.name == 'nt' else 'policy')
             path.write_text(harness, encoding='utf-8')
             subprocess.run([rustc, '--edition=2024', '--test', str(path), '-o', str(binary)], check=True)
             subprocess.run([str(binary)], check=True)

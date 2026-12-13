@@ -26,6 +26,7 @@ const rows = computed(() => (['登録', '更新'] as const).flatMap(prefix => {
 </template>
 
 <style scoped src="../../assets/edit-common.css"></style>
+<style scoped src="./F編集共通.css"></style>
 <style scoped>
 .audit-input { flex: 0 1 320px; min-width: 0; text-align: center; }
 </style>

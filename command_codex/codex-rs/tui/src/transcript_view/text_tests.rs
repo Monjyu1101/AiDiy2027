@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Copy and painting regressions over the shared source-backed text layout.
 
 use super::TextLayout;
@@ -410,7 +411,9 @@ fn command_and_output_copy_preserve_hard_lines_across_resize() {
         );
         let mut buffer = Buffer::empty(area);
         narrow.render(area, &mut buffer, /*start_row*/ 0);
-        insta::assert_snapshot!(name, format!("{buffer:?}"));
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(name, format!("{buffer:?}"))
+        });
     }
 }
 
@@ -537,7 +540,9 @@ fn rtl_transcript_reflow_keeps_link_hits_highlights_and_copy_logical() {
             snapshots.push(rendered.trim_end().to_string());
         }
     }
-    insta::assert_snapshot!(snapshots.join("\n"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(snapshots.join("\n"))
+    });
 }
 
 #[test]

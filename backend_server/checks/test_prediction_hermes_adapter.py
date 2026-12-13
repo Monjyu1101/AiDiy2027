@@ -107,6 +107,19 @@ class HermesReadonlyAdapterTest(unittest.TestCase):
             with self.subTest(mode=mode):
                 self.assertEqual(self.cli.AIAgent(api_mode=mode, provider="api-provider").api_mode, mode)
 
+    def test_readonly_provider_accepts_effort_and_preserves_cli_forwarding(self):
+        instance = SimpleNamespace(_session_db=object())
+        self.assertFalse(self.cli._configure_aidiy_cli_provider(
+            instance, "openai-codex", requested_model="gpt-6-luna", requested_effort="low"))
+        runtime = make_runtime()
+        original = runtime[0]._configure_aidiy_cli_provider
+        original.return_value = True
+        adapter._install_readonly_policy(*runtime, allow_cli=True)
+        self.assertTrue(runtime[0]._configure_aidiy_cli_provider(
+            instance, "codex-cli", requested_model="same", requested_effort="high"))
+        original.assert_called_once_with(instance, "codex-cli", resumed=False,
+                                         requested_model="same", requested_effort="high")
+
     def test_unknown_native_and_acp_modes_fail_before_factory(self):
         for mode in (None, "codex_app_server", "acp", "claude_code", "future_native"):
             with self.subTest(mode=mode), self.assertRaises(adapter.ReadonlyUnavailable):

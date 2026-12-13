@@ -19,7 +19,7 @@ const read=async name=>{reads.push(name);throw Error('must not read model config
 const now=()=>new Date('2026-10-15T00:00:00Z');
 const emptyDefaults={chat:{},live:{},code:{aidiy_hermes:{models:{auto:'仮設定（未検証） - auto'}}}};
 const allClis={copilot_cli:true,claude_cli:true,codex_cli:true,antigravity_cli:true,grok_cli:true,muse_cli:true,opencode_cli:true};
-const writeModelsInfo=(providers,results,options={})=>saveModelsInfo(providers,results,{installedClis:allClis,googleOAuthInfoFn:async()=>({状態:'未導入',models:{}}),museModelsReader:async()=>({'muse-fixture':'yyyy/mm/dd - muse-fixture'}),configReader:()=> '{}',antigravityModelsReader:async()=>({'gemini-cli':'yyyy/mm/dd - gemini-cli'}),...options});
+const writeModelsInfo=(providers,results,options={})=>saveModelsInfo(providers,results,{installedClis:allClis,museModelsReader:async()=>({'muse-fixture':'yyyy/mm/dd - muse-fixture'}),configReader:()=> '{}',antigravityModelsReader:async()=>({'gemini-cli':'yyyy/mm/dd - gemini-cli'}),...options});
 const ok=(extra={})=>({状態:'OK',説明:'ok',確認日時:'2026-10-15T00:00:00Z',モデル:['m1'],モデル詳細:[{model_id:'m1',作成日:'2026/10/01',トークン数:'100',モダリティ:'text'}],...extra});
 
 test('no provider inserts xx/auto and partial merges discard old inserted records',async()=>{
@@ -103,7 +103,7 @@ test('Copilot installed fallback also retains versioned Claude candidates when o
   'claude-opus-5.5':'2026/09/21 - claude-opus-5.5',
   'claude-sonnet-5.5':'2026/09/28 - claude-sonnet-5.5',
   'claude-haiku-5.5':'2026/10/07 - claude-haiku-5.5',
-  'gpt-6.2-astra':'yyyy/mm/dd - gpt-6.2-astra',
+  'gpt-6.3-astra':'yyyy/mm/dd - gpt-6.3-astra',
   'gpt-6.2-sol':'yyyy/mm/dd - gpt-6.2-sol',
   'gpt-6.1-terra':'yyyy/mm/dd - gpt-6.1-terra',
   'gpt-6-luna':'2026/09/15 - gpt-6-luna',

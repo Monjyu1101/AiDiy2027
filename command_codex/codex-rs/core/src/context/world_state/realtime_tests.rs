@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 use super::super::test_support::render_section_cases;
 use super::*;
 use codex_protocol_test_support::ContentItemTestExt;
@@ -20,18 +21,20 @@ fn snapshots() {
         Some("changed custom realtime instructions"),
     );
 
-    insta::assert_snapshot!(render_section_cases(&[
-        (Absent, Absent),
-        (Absent, Known(&inactive)),
-        (Absent, Known(&active)),
-        (Known(&inactive), Known(&active)),
-        (Known(&inactive), Known(&custom_active)),
-        (Known(&active), Known(&active)),
-        (Known(&custom_active), Known(&changed_custom_active)),
-        (Known(&active), Known(&inactive)),
-        (Unknown, Known(&active)),
-        (Unknown, Known(&inactive)),
-    ]));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("realtime_snapshots", render_section_cases(&[
+            (Absent, Absent),
+            (Absent, Known(&inactive)),
+            (Absent, Known(&active)),
+            (Known(&inactive), Known(&active)),
+            (Known(&inactive), Known(&custom_active)),
+            (Known(&active), Known(&active)),
+            (Known(&custom_active), Known(&changed_custom_active)),
+            (Known(&active), Known(&inactive)),
+            (Unknown, Known(&active)),
+            (Unknown, Known(&inactive)),
+        ]))
+    });
 }
 
 #[test]

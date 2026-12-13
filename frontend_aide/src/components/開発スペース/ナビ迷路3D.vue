@@ -20,6 +20,7 @@ import {MAZE_ALGORITHMS, MAZE_SOLVERS, ナビ迷路3Dを生成, solveMaze, verif
 const emit = defineEmits(['unsupported']);
 const stage = ref(), canvas = ref();
 const labelBuild = ref(''), labelSolve = ref(''), labelCheck = ref(''), ready = ref(false);
+const buildPercent = ref(0);
 let cleanup = () => {};
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -63,6 +64,12 @@ onMounted(() => {
   floor.rotation.x = -Math.PI / 2; floor.position.y = -.01; floor.receiveShadow = true; scene.add(floor);
   const MAX_CELLS = 14, MAX_BLOCKS = mazeSize(MAX_CELLS) ** 2;
   const boxGeo = track(new THREE.BoxGeometry(1.002, 1, 1.002).translate(0, .5, 0));
+  // 盤面とともに回転する外周。盤面が変わっても線幅を一定に保つ。
+  const rim = track(new THREE.MeshStandardMaterial({color: 0x32638d, emissive: 0x235783}));
+  const borders = Array.from({length: 4}, () => {
+    const edge = new THREE.Mesh(boxGeo, rim);
+    board.add(edge); return edge;
+  });
   const blocks = new THREE.InstancedMesh(boxGeo, track(new THREE.MeshStandardMaterial({roughness: .65, metalness: .1})), MAX_BLOCKS);
   blocks.frustumCulled = false; blocks.count = 0; blocks.castShadow = true; blocks.receiveShadow = true; board.add(blocks);
   // 注目点（生成・探索・経路の先頭）の淡いにじみ
@@ -167,6 +174,13 @@ onMounted(() => {
     algorithm = pickDifferent(MAZE_ALGORITHMS, lastAlgorithm); lastAlgorithm = algorithm.id;
     const cells = 8 + Math.floor(Math.random() * (MAX_CELLS - 7));
     maze = ナビ迷路3Dを生成(cells, algorithm.id); M = mazeSize(cells);
+    const half = M / 2 + .26;
+    borders.forEach((edge, i) => {
+      const offset = i % 2 ? half : -half;
+      edge.position.set(i < 2 ? offset : 0, 0, i < 2 ? 0 : offset);
+      edge.scale.set(i < 2 ? .075 : half * 2, .04, i < 2 ? half * 2 : .075);
+    });
+    buildPercent.value = 0;
     // 入口と出口は、向かい合う角のセル
     const flipX = Math.random() < .5, flipY = Math.random() < .5;
     start = blockOf(cells, flipX ? cells - 1 : 0, flipY ? cells - 1 : 0); goal = blockOf(cells, flipX ? 0 : cells - 1, flipY ? 0 : cells - 1);
@@ -208,6 +222,7 @@ onMounted(() => {
         setBlock(start, ROUTE, false); setBlock(goal, ROUTE, false);
         labelBuild.value = `生成  ${algorithm.label}（${algorithm.how}）  完了`; labelSolve.value = `解法  ${solver.label}`; enter('solve');
       } else labelBuild.value = `生成  ${algorithm.label}（${algorithm.how}）  ${Math.floor(playhead / ops.length * 100)}%`;
+      buildPercent.value = labelSolve.value ? 100 : Math.floor(playhead / ops.length * 100);
       return;
     }
     if (phase === 'solve') {
@@ -293,6 +308,7 @@ onBeforeUnmount(() => cleanup());
   <div ref="stage" data-scene="ナビ迷路3D" class="ナビ迷路3D" tabindex="0" role="img" aria-label="ナビ迷路3D。ナビ調査中の表示。暗い3D空間で迷路ができる過程と、その迷路を解く経過、答え合わせを見せ、2秒後に次の迷路へ進みます。ドラッグで回転、ホイールで拡大縮小、Spaceで次の迷路へ進みます。">
     <canvas ref="canvas" aria-hidden="true"></canvas>
     <div v-if="ready" class="navigation-maze-labels" aria-hidden="true">
+      <div class="maze-build-track"><i :style="{transform:'scaleX('+buildPercent/100+')'}"></i></div>
       <span>{{ labelBuild }}</span><span v-if="labelSolve">{{ labelSolve }}</span><span v-if="labelCheck" class="navigation-maze-check">{{ labelCheck }}</span>
     </div>
     <small v-if="ready" class="navigation-maze-hint" aria-hidden="true">ドラッグで回転 / ホイールで拡大縮小 / Spaceで次の迷路へ</small>
@@ -303,6 +319,9 @@ onBeforeUnmount(() => cleanup());
 .ナビ迷路3D canvas{display:block;width:100%;height:100%}
 .ナビ迷路3D:focus-visible{box-shadow:inset 0 0 0 2px #3f5f7a}
 .navigation-maze-labels{position:absolute;left:12px;top:10px;display:flex;flex-direction:column;gap:3px;font:11px/1.35 ui-monospace,"Cascadia Mono",Consolas,monospace;color:#93abc6;pointer-events:none;text-shadow:0 0 4px #000}
-.navigation-maze-check{color:#a8c4d8}
-.navigation-maze-hint{position:absolute;left:0;right:0;bottom:5px;text-align:center;color:#56708a;font-size:10px;pointer-events:none}
+.ナビ迷路3D .navigation-maze-labels{max-width:calc(100% - 32px);color:#d6efff;line-height:1.55;text-shadow:0 1px 4px #010514,0 0 7px #010514}
+.maze-build-track{order:1;width:min(200px,100%);height:3px;background:#30405c;margin-top:3px}
+.maze-build-track i{display:block;height:100%;background:linear-gradient(90deg,#548bff,#79fff2);transform-origin:left;transition:transform .18s linear}
+.navigation-maze-check{color:#84f6d8}
+.navigation-maze-hint{position:absolute;inset:auto 0 0;padding:18px 8px 8px;text-align:center;color:#aec7de;font-size:11px;pointer-events:none;background:linear-gradient(transparent,#050810e0)}
 </style>

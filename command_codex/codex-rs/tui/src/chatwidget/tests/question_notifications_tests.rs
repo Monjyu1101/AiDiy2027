@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Async questions notify once on arrival and honor the terminal notification settings.
 
 use super::*;
@@ -146,5 +147,7 @@ async fn async_question_notification_expires_when_turn_ends() {
                 .map(Notification::display),
         ));
     }
-    insta::assert_debug_snapshot!("async_question_turn_end_notifications", outcomes);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_debug_snapshot!("async_question_turn_end_notifications", outcomes)
+    });
 }

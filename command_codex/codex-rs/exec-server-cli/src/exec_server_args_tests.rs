@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 #![cfg(test)]
 
 use assert_matches::assert_matches;
@@ -349,7 +350,9 @@ fn standalone_help_documents_executor_options() {
         .map(str::trim_end)
         .collect::<Vec<_>>()
         .join("\n");
-    insta::assert_snapshot!(help);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(help)
+    });
 }
 
 /// An inbound Noise listener requires remote registration and cannot expose direct RPC transport.

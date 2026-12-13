@@ -153,5 +153,10 @@
     "source": "command_codex/codex-rs/tui/src/markdown_render_tests.rs",
     "snapshot": "command_codex/codex-rs/tui/src/snapshots/fragmented_table_records.snap",
     "alias": "fragmented_table_records"
+  },
+  {
+    "source": "command_codex/codex-rs/tui/src/app/tests/conversation_width_tests.rs",
+    "snapshot": "command_codex/codex-rs/tui/src/app/tests/snapshots/width_full_access_dialog.snap",
+    "alias": "width_full_access_dialog"
   }
 ]

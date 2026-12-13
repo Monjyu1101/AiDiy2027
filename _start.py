@@ -1116,7 +1116,7 @@ def print_command_cli_guidance() -> None:
         names = (f"{program}.cmd", f"{program}.exe") if windows else (program,)
         directory = BASE_DIR / "_AIDIY" / program / "bin"
         return any((directory / name).is_file() for name in names) or shutil.which(program) is not None
-    codex = Path.home() / ".aidiy" / "bin" / ("aidiy_codex.exe" if windows else "aidiy_codex")
+    codex = Path.home() / ".aidiy" / "bin" / "codex" / ("aidiy_codex.exe" if windows else "aidiy_codex")
     rows = (
         ("Hermes", "aidiy_hermes", launcher("aidiy_hermes"), "未導入（python _setup.py で導入）"),
         ("Pi", "aidiy_pi", launcher("aidiy_pi"), "未導入（python _setup.py で導入）"),

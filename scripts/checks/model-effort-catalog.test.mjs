@@ -63,3 +63,9 @@ test('Code・Navi・DiagでCLI候補とAPI候補のエフォートを混同し�
  assert.equal(modelWithEffort('grok_cli','grok-4.7','medium'),'grok-4.7,high');
  assert.equal(modelWithEffort('copilot_cli','same','high'),'same');
 });
+
+test('Gemini exposes the same provider effort choices as Pi',async()=>{
+ const {modelEfforts}=await import('../aidiy-model-effort.mjs');
+ for(const model of ['openai_oauth/gpt-6.2-sol','google_chat/gemini-4-hydrogen','openrt_chat/openai/gpt-6.2-sol','claude_chat/claude-opus-4-6'])
+   assert.deepEqual(modelEfforts('aidiy_gemini',model),modelEfforts('aidiy_pi',model));
+});

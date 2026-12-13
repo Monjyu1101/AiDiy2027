@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Task markers share list indentation in streaming and completed Markdown.
 
 use super::ListSpacing;
@@ -39,5 +40,7 @@ fn lists_preserve_layout() {
         );
         stages.push(rendered.to_string());
     }
-    insta::assert_snapshot!(stages.join("\n---\n"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(stages.join("\n---\n"))
+    });
 }

@@ -17,7 +17,6 @@ use serde::Deserialize;
 #[cfg(test)]
 use serial_test::serial;
 use std::collections::HashMap;
-use std::env;
 use std::ffi::OsString;
 use std::fmt::Debug;
 use std::future::Future;
@@ -210,6 +209,19 @@ impl Debug for ApiKeyAuth {
             .field("api_key", &"[redacted]")
             .finish_non_exhaustive()
     }
+}
+
+/// Account metadata from the selected workload identity exchange.
+pub enum WorkloadIdentityAccount {
+    Chatgpt {
+        principal_id: String,
+        workspace_id: String,
+        email: Option<String>,
+    },
+    Api {
+        service_account_id: String,
+        project_id: String,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -1051,25 +1063,18 @@ pub const CODEX_API_KEY_ENV_VAR: &str = "CODEX_API_KEY";
 pub const CODEX_ACCESS_TOKEN_ENV_VAR: &str = "CODEX_ACCESS_TOKEN";
 
 pub fn read_openai_api_key_from_env() -> Option<String> {
-    env::var(OPENAI_API_KEY_ENV_VAR)
-        .ok()
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty())
+    // AiDiy: upstream 呼出し名は維持するが、環境変数は参照しない。
+    codex_model_provider_info::aidiy_api_key("openai_key_id")
 }
 
 pub fn read_codex_api_key_from_env() -> Option<String> {
-    read_non_empty_env_var(CODEX_API_KEY_ENV_VAR)
+    // AiDiy: OAuth を API キーで置き換えない。API は openai_chat/ を使用。
+    None
 }
 
 pub fn read_codex_access_token_from_env() -> Option<String> {
-    read_non_empty_env_var(CODEX_ACCESS_TOKEN_ENV_VAR)
-}
-
-fn read_non_empty_env_var(key: &str) -> Option<String> {
-    env::var(key)
-        .ok()
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty())
+    // AiDiy: OAuth は共有ログインからのみ取得。
+    None
 }
 
 /// Delete credentials for `codex_home` through the selected storage backend.
@@ -1199,11 +1204,16 @@ pub async fn login_with_access_token(
     )
 }
 
+#[derive(Debug, Error)]
+#[error("{0}")]
+struct WorkspaceDenied(String);
+
 fn ensure_auth_workspace_allowed(
     expected_workspace_ids: Option<&[String]>,
     account_id: &str,
 ) -> std::io::Result<()> {
     crate::server::ensure_workspace_account_allowed(expected_workspace_ids, account_id)
+        .map_err(WorkspaceDenied)
         .map_err(|message| std::io::Error::new(std::io::ErrorKind::PermissionDenied, message))
 }
 
@@ -1337,10 +1347,24 @@ impl AuthConfig {
 
     /// Applies the mode filter to the selected source before hydrating its credentials.
     /// A disallowed stored login or `CODEX_ACCESS_TOKEN` returns no credentials.
-    pub async fn load_auth_with_modes(
+    pub fn load_auth_with_modes(
         &self,
         enable_codex_api_key_env: bool,
         allowed_auth_modes: Option<&[AuthMode]>,
+    ) -> impl std::future::Future<Output = std::io::Result<Option<CodexAuth>>> + Send {
+        self.load_auth_with_cached_auth(
+            enable_codex_api_key_env,
+            allowed_auth_modes,
+            /*cached_auth*/ None,
+        )
+    }
+
+    /// Reloads the selected source, reusing hydrated metadata only for an unchanged credential.
+    pub async fn load_auth_with_cached_auth(
+        &self,
+        enable_codex_api_key_env: bool,
+        allowed_auth_modes: Option<&[AuthMode]>,
+        cached_auth: Option<&CodexAuth>,
     ) -> std::io::Result<Option<CodexAuth>> {
         let allowed_login_methods = self.allowed_login_methods();
         let workspaces = self.effective_chatgpt_workspaces();
@@ -1356,11 +1380,18 @@ impl AuthConfig {
             self.keyring_backend_kind,
             agent_identity_authapi_base_url.as_deref(),
             &self.auth_route_config,
-            /*cached_auth*/ None,
+            cached_auth,
             allowed_auth_modes,
         )
-        .await?;
-        Ok(auth.filter(|auth| self.allows_auth(auth)))
+        .await;
+        if cached_auth.is_some()
+            && let Err(error) = &auth
+            && let Some(cause) = error.get_ref()
+            && cause.is::<WorkspaceDenied>()
+        {
+            return Ok(None);
+        }
+        Ok(auth?.filter(|auth| self.allows_auth(auth)))
     }
 
     fn allowed_login_methods(&self) -> Vec<ForcedLoginMethod> {
@@ -1705,10 +1736,18 @@ async fn load_auth(
         auth_credentials_store_mode,
         keyring_backend_kind,
     );
-    let auth_dot_json = match load_stored_auth(storage).await? {
+    let mut auth_dot_json = match load_stored_auth(storage).await? {
         Some(auth) => auth,
         None => return Ok(None),
     };
+    // AiDiy: persisted API-key mode may select API auth, but never supplies its key.
+    // Keep OAuth tokens in the shared store; static keys come only from common JSON.
+    if auth_dot_json.resolved_mode() == AuthMode::ApiKey {
+        let Some(key) = codex_model_provider_info::aidiy_api_key("openai_key_id") else {
+            return Ok(None);
+        };
+        auth_dot_json.openai_api_key = Some(key);
+    }
     if !mode_allowed(auth_dot_json.resolved_mode())
         || !auth_mode_is_allowed(allowed_login_methods, auth_dot_json.resolved_mode())
     {
@@ -3343,6 +3382,27 @@ impl AuthManager {
 
     pub fn is_workload_identity_selected(&self) -> bool {
         self.workload_identity_selected
+    }
+
+    /// Returns cached workload identity account details without refreshing credentials.
+    pub fn workload_identity_account(&self) -> Option<WorkloadIdentityAccount> {
+        if !self.is_workload_identity_selected() {
+            return None;
+        }
+
+        let auth = self.auth_cached()?;
+        if let Some(metadata) = auth.api_workload_identity() {
+            return Some(WorkloadIdentityAccount::Api {
+                service_account_id: metadata.user_id.clone(),
+                project_id: metadata.api_project_id.clone(),
+            });
+        }
+
+        Some(WorkloadIdentityAccount::Chatgpt {
+            principal_id: auth.get_chatgpt_user_id()?,
+            workspace_id: auth.get_account_id()?,
+            email: auth.get_account_email(),
+        })
     }
 
     pub fn is_external_chatgpt_auth_active(&self) -> bool {

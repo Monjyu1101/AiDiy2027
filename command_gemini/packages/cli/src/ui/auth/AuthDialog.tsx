@@ -16,6 +16,7 @@ import {
 } from '../../config/settings.js';
 import {
   AuthType,
+  aidiyGeminiRoot,
   clearCachedCredentialFile,
   type Config,
   debugLogger,
@@ -106,7 +107,7 @@ export function AuthDialog({
       return item.value === defaultAuthType;
     }
 
-    if (process.env['GEMINI_API_KEY']) {
+    if (!aidiyGeminiRoot() && process.env['GEMINI_API_KEY']) {
       return item.value === AuthType.USE_GEMINI;
     }
 

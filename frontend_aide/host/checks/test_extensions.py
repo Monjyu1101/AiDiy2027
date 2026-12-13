@@ -71,16 +71,20 @@ class ExtensionRemovalTest(unittest.TestCase):
             target = f'aidiy.aidiy-{module}'
             with self.subTest(module=module), patch.object(cleanup, 'find_vscode_cli', return_value='code'), patch.object(
                 cleanup, 'get_installed_extensions', side_effect=[installed, installed - {target}]
-            ), patch.object(cleanup.subprocess, 'run') as command:
+            ), patch.object(cleanup.subprocess, 'run') as command, patch.object(cleanup, 'print_info') as info:
                 self.assertEqual(cleanup.uninstall_extension(module), (True, 1))
                 command.assert_called_once_with(['code', '--uninstall-extension', target], check=True, text=True, timeout=60)
+                self.assertTrue(any(
+                    '拡張フォルダー' in call.args[0] and '次回起動' in call.args[0] for call in info.call_args_list
+                ))
 
     def test_individual_extension_failure_is_not_hidden_by_other_apps(self):
         installed = {'aidiy.aidiy-code', 'aidiy.aidiy-live'}
         with patch.object(cleanup, 'find_vscode_cli', return_value='code'), patch.object(
             cleanup, 'get_installed_extensions', return_value=installed
-        ), patch.object(cleanup.subprocess, 'run'):
+        ), patch.object(cleanup.subprocess, 'run'), patch.object(cleanup, 'print_info') as info:
             self.assertEqual(cleanup.uninstall_extension('code'), (False, 0))
+        self.assertFalse(any('次回起動' in call.args[0] for call in info.call_args_list))
 
     def test_failed_list_does_not_attempt_removal(self):
         uninstall = Mock()

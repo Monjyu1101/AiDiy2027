@@ -16,7 +16,6 @@ pub use codex_client::is_azure_provider_name;
 use codex_protocol::auth::AuthMode;
 use codex_protocol::config_types::ModelProviderAuthInfo;
 use codex_protocol::error::CodexErr;
-use codex_protocol::error::EnvVarError;
 use codex_protocol::error::Result as CodexResult;
 use codex_utils_redacted_string::RedactedString;
 use http::HeaderMap;
@@ -39,6 +38,7 @@ use std::time::Duration;
 pub use aidiy_sections::AIDIY_GROK_AUTH_COMMAND;
 pub use aidiy_sections::AIDIY_SETTINGS_FILE;
 pub use aidiy_sections::aidiy_api_model;
+pub use aidiy_sections::aidiy_api_key;
 pub use aidiy_sections::aidiy_model_provider;
 // AiDiy: expose the authoritative section parser for UI labels.
 pub use aidiy_sections::split_aidiy_model;
@@ -111,6 +111,7 @@ pub const AMAZON_BEDROCK_GPT_6_1_SOL_MODEL_ID: &str = "openai.gpt-6.1-sol";
 pub const AMAZON_BEDROCK_GPT_6_1_TERRA_MODEL_ID: &str = "openai.gpt-6.1-terra";
 pub const AMAZON_BEDROCK_GPT_6_2_ASTRA_MODEL_ID: &str = "openai.gpt-6.2-astra";
 pub const AMAZON_BEDROCK_GPT_6_2_SOL_MODEL_ID: &str = "openai.gpt-6.2-sol";
+pub const AMAZON_BEDROCK_GPT_6_3_ASTRA_MODEL_ID: &str = "openai.gpt-6.3-astra";
 pub const AMAZON_BEDROCK_GPT_6_SOL_MODEL_ID: &str = "openai.gpt-6-sol";
 pub const AMAZON_BEDROCK_GPT_6_LUNA_MODEL_ID: &str = "openai.gpt-6-luna";
 pub const AMAZON_BEDROCK_GPT_6_ASTRA_MODEL_ID: &str = "openai.gpt-6-astra";
@@ -193,6 +194,10 @@ pub struct ModelProviderInfo {
     /// Setting this URL does not grant catalog access or guarantee that the endpoint
     /// accepts a regional API key. Existing discovery gates and entitlement checks apply.
     pub model_catalog_url: Option<RedactedString>,
+    /// Full URL of the provider's current-user spend endpoint (typically /v1/usage/me).
+    /// Only configure a trusted endpoint. Reads use the provider's credentials.
+    /// When omitted, account/rateLimits/read keeps its existing account backend.
+    pub usage_url: Option<RedactedString>,
     /// Environment variable that stores the user's API key for this provider.
     pub env_key: Option<String>,
 
@@ -392,6 +397,18 @@ other non-default provider fields are not supported"
         if self.is_gcp() {
             self.validate_gcp_credential_file()?;
         }
+        if let Some(url) = &self.usage_url {
+            codex_http_client::validate_endpoint_url(url, "usage_url")?;
+            if self.requires_openai_auth
+                || self.aws.is_some()
+                || self.is_amazon_bedrock()
+                || self.is_gcp()
+            {
+                return Err(
+                    "usage_url requires a custom provider with its own authentication".into(),
+                );
+            }
+        }
         if let Some(gateway) = &self.gateway_oauth {
             gateway.validate(self)?;
         }
@@ -490,6 +507,10 @@ other non-default provider fields are not supported"
 
         if let Some(env_headers) = &self.env_http_headers {
             for (header, env_var) in env_headers {
+                // AiDiy: authorization headers must not import credentials from environment.
+                if matches!(header.to_ascii_lowercase().as_str(), "authorization" | "proxy-authorization" | "x-api-key" | "api-key" | "x-goog-api-key") {
+                    return Err(CodexErr::InvalidRequest("認証ヘッダーの環境変数参照は禁止です。_config/AiDiy_key.json を使用してください。".into()));
+                }
                 if let Ok(val) = std::env::var(env_var)
                     && !val.trim().is_empty()
                     && let (Ok(name), Ok(value)) =
@@ -554,23 +575,10 @@ other non-default provider fields are not supported"
         })
     }
 
-    /// If `env_key` is Some, returns the API key for this provider if present
-    /// (and non-empty) in the environment. If `env_key` is required but
-    /// cannot be found, returns an error.
+    /// AiDiy: environment credentials are not supported.
     pub fn api_key(&self) -> CodexResult<Option<String>> {
         match &self.env_key {
-            Some(env_key) => {
-                let api_key = std::env::var(env_key)
-                    .ok()
-                    .filter(|v| !v.trim().is_empty())
-                    .ok_or_else(|| {
-                        CodexErr::EnvVar(EnvVarError {
-                            var: env_key.clone(),
-                            instructions: self.env_key_instructions.clone(),
-                        })
-                    })?;
-                Ok(Some(api_key))
-            }
+            Some(_) => Err(CodexErr::InvalidRequest("環境変数 env_key は使用できません。_config/AiDiy_key.json と区分付きモデルを使用してください。".into())),
             None => Ok(None),
         }
     }
@@ -608,6 +616,7 @@ other non-default provider fields are not supported"
             name: OPENAI_PROVIDER_NAME.into(),
             base_url,
             model_catalog_url: None,
+            usage_url: None,
             env_key: None,
             env_key_instructions: None,
             experimental_bearer_token: None,
@@ -661,6 +670,7 @@ other non-default provider fields are not supported"
             // endpoint override.
             base_url: None,
             model_catalog_url: None,
+            usage_url: None,
             env_key: None,
             env_key_instructions: None,
             experimental_bearer_token: None,
@@ -707,6 +717,7 @@ other non-default provider fields are not supported"
             name: GCP_PROVIDER_NAME.into(),
             base_url: None,
             model_catalog_url: None,
+            usage_url: None,
             env_key: None,
             env_key_instructions: None,
             experimental_bearer_token: None,
@@ -965,6 +976,7 @@ pub fn create_oss_provider_with_base_url(base_url: &str, wire_api: WireApi) -> M
         name: "gpt-oss".into(),
         base_url: Some(base_url.into()),
         model_catalog_url: None,
+        usage_url: None,
         env_key: None,
         env_key_instructions: None,
         experimental_bearer_token: None,

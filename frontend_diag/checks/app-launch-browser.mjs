@@ -52,7 +52,7 @@ try{
  ws.addEventListener('message',event=>{const message=JSON.parse(event.data);if(message.id){pending.get(message.id)?.(message);pending.delete(message.id);}if(message.method==='Runtime.exceptionThrown')errors.push(message.params.exceptionDetails.text);});
  const send=(method,params={})=>new Promise(resolve=>{pending.set(++seq,resolve);ws.send(JSON.stringify({id:seq,method,params}));});
  async function evaluate(expression){const response=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});assert.equal(response.result?.exceptionDetails,undefined,JSON.stringify(response));return response.result.result.value;}
- async function until(expression){for(let i=0;i<140;i++){if(await evaluate(expression))return;await sleep(50);}assert.fail(expression);}
+ async function until(expression){for(let i=0;i<140;i++){if(await evaluate(expression))return;await sleep(50);}const items=await evaluate(`[...document.querySelectorAll('.mini-app-button,.app-launch-card[data-app]')].map(b=>b.dataset.app)`);assert.fail(expression+' '+items.join(','));}
  const click=text=>evaluate(`[...document.querySelectorAll('button')].find(button=>button.getClientRects().length&&(button.textContent.trim()===${JSON.stringify(text)}||button.getAttribute('aria-label')===${JSON.stringify(text)})).click()`);
  async function capture(name){const response=await send('Page.captureScreenshot',{format:'png'});writeFileSync(join(output,name+'.png'),Buffer.from(response.result.data,'base64'));}
  async function fitMiniViewport(){
@@ -89,10 +89,10 @@ try{
  if(process.env.DIAG_GIT_ONLY==='1'){
   await click('アプリ起動');await verifyGit();
  }else{
- await click('ランチャー表示');await until(`document.querySelectorAll('.mini-app-button').length===9&&document.querySelectorAll('.mini-cli-button[data-app=chrome]').length===1`);
+ await click('ランチャー表示');await until(`document.querySelectorAll('.mini-app-button').length===11&&document.querySelectorAll('.mini-cli-button[data-app=chrome]').length===1`);
  await fitMiniViewport();
  await until(`[...document.querySelectorAll('.mini-app-button img')].every(img=>img.complete&&img.naturalWidth>0)`);
- assert.equal(await evaluate(`[...document.querySelectorAll('.mini-app-button')].every(button=>button.disabled)`),true);
+ assert.equal(await evaluate(`[...document.querySelectorAll('.mini-app-button')].every(button=>button.disabled===(button.dataset.app!=='memo'))`),true);
  assert.equal(await evaluate(`document.querySelector('.mini-app-message .mini-app-marquee').textContent`),'SELECT YOUR PROJECT  ▸▸  READY FOR LAUNCH');
  assert.equal(await evaluate(`getComputedStyle(document.querySelector('.mini-app-marquee')).animationName`),'mini-marquee');
  assert.equal(await evaluate(`document.querySelector('.mini-app-message').title`),'プロジェクト選択してね');
@@ -116,7 +116,7 @@ try{
   await until(`!document.querySelector('.start-mini')&&document.querySelector('nav.tabs button.active').textContent==='アプリ起動'`);
   await send('Emulation.setDeviceMetricsOverride',{width:1280,height:850,deviceScaleFactor:1,mobile:false});
  }
- await until(`document.querySelectorAll('.app-launch-card[data-app]').length===13`);
+ await until(`document.querySelectorAll('.app-launch-card[data-app]').length===15`);
  const launcherGeometry=`(()=>{
   const group=document.querySelector('[data-launch-row="app"]');
   const cli=document.querySelector('[data-launch-row="cli"]');
@@ -182,7 +182,7 @@ try{
  }
  await send('Emulation.setDeviceMetricsOverride',{width:1280,height:850,deviceScaleFactor:1,mobile:false});
  assert.equal(await evaluate(`document.querySelector('#run').getClientRects().length`),0);
- assert.deepEqual(await evaluate(`[...document.querySelectorAll('.app-launch-button:not(:disabled)')].map(button=>button.closest('[data-app]').dataset.app)`),['chrome']);
+ assert.deepEqual(await evaluate(`[...document.querySelectorAll('.app-launch-button:not(:disabled)')].map(button=>button.closest('[data-app]').dataset.app)`),['memo','chrome']);
  assert.equal(appCalls.length,0);assert.equal(taskChecks,0);
  await capture('app-no-project');
  await click('フォルダ選択');await until(`document.querySelector('.app-folder-dialog')`);
@@ -191,7 +191,7 @@ try{
  assert.equal(await evaluate(`document.querySelector('.app-project').classList.contains('required')&&getComputedStyle(document.querySelector('#app-project-folder')).animationName`),'app-project-alert','未選択の欄は赤で促す');
  await click('このフォルダを選択');await until(`document.querySelector('#app-project-folder').value===${JSON.stringify(project)}`);
  assert.equal(await evaluate(`document.querySelector('.app-project').classList.contains('required')`),false);
- assert.equal(await evaluate(`document.querySelectorAll('.app-launch-button:not(:disabled)').length`),10);
+ assert.equal(await evaluate(`document.querySelectorAll('.app-launch-button:not(:disabled)').length`),12);
  await sleep(900);assert.equal(taskChecks,0,'フォルダ選択・表示・待機ではアプリの稼働中確認をしない');
  for(const name of ['Avatar','AIDE','Term','Code','Live','Discord']){
   await click(`${name} を起動`);await until(`![...document.querySelectorAll('.app-launch-state')].some(state=>state.textContent==='起動確認中…')`);
@@ -205,16 +205,16 @@ try{
  await capture('app-desktop');
  const before=requests.filter(route=>route.includes('アプリ起動/開始')).length;await sleep(1200);assert.equal(requests.filter(route=>route.includes('アプリ起動/開始')).length,before,'表示待機でアプリ起動を再発行しない');assert.equal(taskChecks,3);
  await click('導入状況');await click('アプリ起動');assert.equal(await evaluate(`document.querySelector('#app-project-folder').value`),project);
- await click('ランチャー表示');await until(`document.querySelectorAll('.mini-app-button').length===9&&document.querySelectorAll('.mini-cli-button[data-app=chrome]').length===1`);
+ await click('ランチャー表示');await until(`document.querySelectorAll('.mini-app-button').length===11&&document.querySelectorAll('.mini-cli-button[data-app=chrome]').length===1`);
  assert.equal(await evaluate(`document.querySelector('.app-launch-panel').getClientRects().length`),0);
  await click('元のサイズに戻す');await until(`document.querySelector('nav.tabs button.active').textContent==='アプリ起動'`);
  assert.equal(await evaluate(`document.querySelector('#app-project-folder').value`),project);
  await click('ランチャー表示');await until(`document.querySelectorAll('.mini-service').length>0`);
  await evaluate(`[...document.querySelectorAll('.mini-service')].find(button=>button.textContent==='Core').click()`);
  await until(`document.querySelector('nav.tabs button.active').textContent==='システム起動'&&!document.querySelector('.start-mini')`);
- await click('システム起動');await click('ランチャー表示');await until(`document.querySelectorAll('.mini-app-button').length===9&&document.querySelectorAll('.mini-cli-button[data-app=chrome]').length===1`);
+ await click('システム起動');await click('ランチャー表示');await until(`document.querySelectorAll('.mini-app-button').length===11&&document.querySelectorAll('.mini-cli-button[data-app=chrome]').length===1`);
  await fitMiniViewport();
- assert.equal(await evaluate(`document.querySelectorAll('.mini-app-button:not(:disabled)').length`),9);
+ assert.equal(await evaluate(`document.querySelectorAll('.mini-app-button:not(:disabled)').length`),11);
  await evaluate(`document.querySelector('.mini-app-button[data-app="live"]').click()`);
  await until(`!document.querySelector('.mini-app-button[data-app="live"]').disabled&&document.querySelector('.mini-app-message').textContent===${JSON.stringify(project)}`);
  assert.equal(await evaluate(`document.querySelector('.mini-app-message').textContent.includes('起動済み')`),false);
@@ -231,7 +231,7 @@ try{
  await send('Emulation.setDeviceMetricsOverride',{width:390,height:780,deviceScaleFactor:1,mobile:true});await sleep(150);await capture('app-mobile');
  assert.equal(await evaluate(`document.documentElement.scrollWidth>innerWidth||document.documentElement.scrollHeight>innerHeight`),false);
  assert.equal(await evaluate(`getComputedStyle(document.querySelector('.app-launch-rows')).overflowY`),'auto');
- await click('解除');assert.deepEqual(await evaluate(`[...document.querySelectorAll('.app-launch-button:not(:disabled)')].map(button=>button.closest('[data-app]').dataset.app)`),['chrome']);
+ await click('解除');assert.deepEqual(await evaluate(`[...document.querySelectorAll('.app-launch-button:not(:disabled)')].map(button=>button.closest('[data-app]').dataset.app)`),['memo','chrome']);
  await send('Page.navigate',{url});await until(`document.querySelector('.diag-meta')?.textContent.includes('接続済')`);await click('アプリ起動');
  assert.equal(await evaluate(`document.querySelector('#app-project-folder').value`),'','再起動・再読込では毎回フォルダ未選択');
  assert.equal(await evaluate(`document.querySelector('.app-project').classList.contains('required')`),true);

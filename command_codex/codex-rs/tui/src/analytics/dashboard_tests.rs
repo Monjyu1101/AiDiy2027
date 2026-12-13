@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Overview cards retain alignment and geometry while selection and report states change.
 use super::*;
 use crate::style::accent_style;
@@ -84,7 +85,9 @@ fn dashboard_cards_align_and_keep_stable_summary_heights() {
             view.sections.0.each_ref().map(|state| state.group)
         )
     );
-    insta::assert_snapshot!(format!("{wide}\n{narrow}"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(format!("{wide}\n{narrow}"))
+    });
 }
 
 #[test]

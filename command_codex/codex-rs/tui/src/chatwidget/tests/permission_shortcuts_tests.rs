@@ -1,8 +1,58 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 use super::permissions::requirements_stack;
 use super::*;
 use ApprovalsReviewer::AutoReview;
 use ApprovalsReviewer::User;
 use pretty_assertions::assert_eq;
+
+#[tokio::test]
+async fn permission_shortcuts_reject_ambiguous_control_bindings() {
+    for action in ["next_permission_mode", "previous_permission_mode"] {
+        let (mut chat, mut events, _ops) = make_chatwidget_manual(/*model_override*/ None).await;
+        chat.thread_id = Some(ThreadId::new());
+        chat.set_feature_enabled(Feature::GuardianApproval, /*enabled*/ true);
+        #[cfg(target_os = "windows")]
+        chat.set_windows_sandbox_mode(Some(WindowsSandboxSetupMode::Unelevated));
+        chat.config
+            .permissions
+            .set_permission_profile_from_session_snapshot(PermissionProfileSnapshot::active(
+                PermissionProfile::read_only(),
+                ActivePermissionProfile::new(":read-only"),
+            ))
+            .expect("set initial read-only mode");
+        chat.config.approvals_reviewer = User;
+        chat.permission_discovery = Some(crate::permission_discovery::PermissionDiscovery::local(
+            &chat.config,
+        ));
+        let ambiguous = toml::from_str(&format!("[chat]\n{action} = 'ctrl-с'")).unwrap();
+        assert!(crate::keymap::RuntimeKeymap::from_config(&ambiguous).is_err());
+        let config = toml::from_str(&format!("[chat]\n{action} = 'alt-y'")).unwrap();
+        let runtime = crate::keymap::RuntimeKeymap::from_config(&config).unwrap();
+        chat.apply_keymap_update(config, &runtime);
+        while events.try_recv().is_ok() {}
+
+        for base_layout in [Some(('c', KeyModifiers::CONTROL)), None] {
+            chat.handle_key_event(KeyEvent {
+                base_layout,
+                ..KeyEvent::new(KeyCode::Char('с'), KeyModifiers::CONTROL)
+            });
+            assert!(
+                !std::iter::from_fn(|| events.try_recv().ok())
+                    .any(|event| matches!(event, AppEvent::ApplyPermissionShortcut { .. })),
+                "physical cancellation must not select a permission mode"
+            );
+        }
+        chat.handle_key_event(KeyEvent::new(KeyCode::Char('y'), KeyModifiers::ALT));
+        assert!(
+            std::iter::from_fn(|| events.try_recv().ok()).any(|event| matches!(
+                event,
+                AppEvent::ApplyPermissionShortcut { selection, .. }
+                    if selection.profile_id == ":workspace"
+            )),
+            "the safe shortcut must still select the next writable mode"
+        );
+    }
+}
 
 #[tokio::test]
 async fn permission_shortcuts_cycle_builtin_modes() {
@@ -140,10 +190,12 @@ async fn permission_shortcuts_respect_managed_mode_requirements() {
         else {
             panic!("must not submit a forbidden mode");
         };
-        insta::assert_snapshot!(
-            "permission_shortcut_no_alternative",
-            lines_to_single_string(&cell.display_lines(/*width*/ 80))
-        );
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(
+                "permission_shortcut_no_alternative",
+                lines_to_single_string(&cell.display_lines(/*width*/ 80))
+            )
+        });
         assert!(rx.try_recv().is_err(), "must not submit a forbidden mode");
     }
 }

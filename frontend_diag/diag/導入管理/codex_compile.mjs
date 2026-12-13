@@ -32,9 +32,9 @@ export function codexTargets(platform=process.platform,arch=process.arch) {
   if(platform==='win32')return [arch==='arm64'?'aarch64-pc-windows-gnullvm':'x86_64-pc-windows-gnullvm'];
   return [''];
 }
-// _compile.py が配置する ~/.aidiy/bin/aidiy_codex(.exe)。プロジェクトの外なので clone・コピーの影響を受けない。
+// _compile.py が配置する ~/.aidiy/bin/codex/aidiy_codex(.exe)。プロジェクトの外なので clone・コピーの影響を受けない。
 export function codexBinaries(platform=process.platform,home=os.homedir()) {
-  return [path.join(home,'.aidiy','bin',platform==='win32'?'aidiy_codex.exe':'aidiy_codex')];
+  return [path.join(home,'.aidiy','bin','codex',platform==='win32'?'aidiy_codex.exe':'aidiy_codex')];
 }
 
 async function firstExisting(files){for(const file of files)if(await exists(file))return file;return null;}
@@ -75,7 +75,7 @@ export async function inspectCodexCompile(entry,{env=process.env,platform=proces
   const item={id:entry.id,パッケージ:'command_codex（Codex CLI エンジン）→ aidiy_codex',表示名:LABELS,
     説明:'同梱の OpenAI Codex ソース（Apache-2.0）から python command_codex/_compile.py で aidiy_codex をコンパイルします。',
     再導入説明:'_compile.py をもう一度実行し、変更のあったクレートだけを再コンパイルします。不足する Rust / Windows llvm-mingw は導入しますが、既存ツールは更新しません。',
-    確認説明:'独立したプロセスで aidiy_codex をビルドし、~/.aidiy/bin に配置して PATH に登録します（Windows は MSVC 不要の gnullvm＋llvm-mingw）。Diag を閉じてもコンパイルは続きます。不足する Rust / Windows llvm-mingw も公式配布元から利用者領域へ導入します（Windows 自動導入は x64）。既存ツールは更新せず、Linux / macOS の OS 開発ツールが不足する場合は手順を案内して停止します。初回は Rust の固定版・依存（V8 のサブモジュールを含む）を取得し、数十分〜1時間程度かかります。認証・設定・会話履歴は変更しません。',操作:[]};
+    確認説明:'独立したプロセスで aidiy_codex をビルドし、~/.aidiy/bin/codex に配置して起動用ランチャーを PATH に登録します（Windows は MSVC 不要の gnullvm＋llvm-mingw）。Diag を閉じてもコンパイルは続きます。不足する Rust / Windows llvm-mingw も公式配布元から利用者領域へ導入します（Windows 自動導入は x64）。既存ツールは更新せず、Linux / macOS の OS 開発ツールが不足する場合は手順を案内して停止します。初回は Rust の固定版・依存（V8 のサブモジュールを含む）を取得し、数十分〜1時間程度かかります。認証・設定・会話履歴は変更しません。',操作:[]};
   let context=null;
   try{
     if(entry.id!==CODEX_COMPILE_ID)throw failure('未対応の導入操作です。');

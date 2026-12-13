@@ -405,6 +405,29 @@ onMounted(() => {
   const dummy = new THREE.Object3D();
   // 滑走路（機首の向きに、前方 RUNWAY_LENGTH・幅±16）。ここの木は、機体を立て直すタイミングで消去し、テイクオフが終われば再び生やす。
   const runway = {on: false, x: 0, z: 0, fx: 0, fz: 0, rx: 0, rz: 0}, treeFactor = new Float32Array(TREES).fill(1);
+  // 滑走路が決まった時だけ、地形に沿って両脇の誘導灯を配置する。
+  const spacing = 10, pairs = Math.floor(RUNWAY_LENGTH / spacing);
+  const lampPositions = new THREE.BufferAttribute(new Float32Array(pairs * 2 * 3), 3);
+  const lamps = new THREE.Points(
+    track(new THREE.BufferGeometry().setAttribute('position', lampPositions)),
+    track(new THREE.PointsMaterial({map: glowTex, color: 0x55beff, size: 1.15,
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false}))
+  );
+  lamps.visible = false; lamps.frustumCulled = false; scene.add(lamps);
+  function updateRunwayLights() {
+    if (lamps.visible === runway.on) return;
+    lamps.visible = runway.on;
+    if (!runway.on) return;
+    let index = 0;
+    for (let i = 1; i <= pairs; i++) {
+      for (const side of [-11, 11]) {
+        const x = runway.x + runway.fx * i * spacing + runway.rx * side;
+        const z = runway.z + runway.fz * i * spacing + runway.rz * side;
+        lampPositions.setXYZ(index++, x, terrain(x, z) + .4, z);
+      }
+    }
+    lampPositions.needsUpdate = true;
+  }
   const onRunway = (x, z, margin = 0) => {
     if (!runway.on) return false;
     const dx = x - runway.x, dz = z - runway.z, along = dx * runway.fx + dz * runway.fz;
@@ -671,6 +694,7 @@ onMounted(() => {
             // 機体を立て直すタイミング（計器類が点灯し、HUDが点く直前）で、滑走路上の木を消去する。規定高度に着いたら再び生やす。
       if (st.down && !runway.on && st.crash - st.impactAt >= RECOVERY.level[0]) Object.assign(runway, {on: true, x: st.x, z: st.z, fx: Math.sin(st.h), fz: -Math.cos(st.h), rx: Math.cos(st.h), rz: Math.sin(st.h)});
       else if (runway.on && !st.down && !st.takeoff) runway.on = false;
+      updateRunwayLights();
       updateGround(st.x, st.z); updateTrees(st.x, st.z, step);
       stepFireworks(step); stepParticles(step, st.x, st.y, st.z, time);
       st.spark = Math.max(0, st.spark - step * 1.3); st.shake = Math.max(0, st.shake - step);

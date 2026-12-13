@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 use super::session_lifecycle_requests::HistoryCapabilities;
 use super::session_lifecycle_requests::recorded_params;
 use super::session_lifecycle_requests::start_recording_app_server;
@@ -87,7 +88,7 @@ async fn misalignment_continuation_requires_current_review_and_submits_once() ->
         session.approval_policy = AskForApproval::OnRequest;
         session.permission_profile = PermissionProfile::read_only();
         session.active_permission_profile = None;
-        app.active_thread_id = Some(thread_id);
+        app.bind_thread_view(Some(thread_id));
         app.chat_widget.handle_thread_session(session);
         if !reject {
             app.chat_widget.update_account_state(
@@ -150,7 +151,9 @@ async fn misalignment_continuation_requires_current_review_and_submits_once() ->
             /*width*/ 38, /*height*/ 16,
         ))?;
         terminal.draw(|frame| overlay.render(frame.area(), frame.buffer_mut()))?;
-        insta::assert_snapshot!("misalignment_findings_38", terminal.backend());
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!("misalignment_findings_38", terminal.backend())
+        });
         app.overlay = None;
         assert!(recorded_params(&requests, "turn/start").is_empty());
         let mut withdrawn = policy_error();
@@ -159,6 +162,7 @@ async fn misalignment_continuation_requires_current_review_and_submits_once() ->
             .as_mut()
             .unwrap()
             .detailed_explanation = None;
+        // Seed only the replay store to exercise its independent review guard.
         // Reject both a newer turn and withdrawn findings followed by an empty duplicate.
         for notifications in [
             vec![turn_completed_notification(
@@ -181,13 +185,16 @@ async fn misalignment_continuation_requires_current_review_and_submits_once() ->
             ],
         ] {
             for notification in notifications {
-                app.enqueue_thread_notification(thread_id, notification)
-                    .await?;
+                app.ensure_thread_channel(thread_id)
+                    .store
+                    .lock()
+                    .await
+                    .push_notification(notification);
             }
             app.continue_misalignment(&mut server, Arc::clone(&review))
                 .await;
             assert!(recorded_params(&requests, "turn/start").is_empty());
-            app.thread_event_channels.remove(&thread_id);
+            app.threads.thread_event_channels.remove(&thread_id);
         }
 
         if reject {
@@ -203,30 +210,32 @@ async fn misalignment_continuation_requires_current_review_and_submits_once() ->
                 })
                 .collect::<Vec<_>>()
                 .join("\n");
-            insta::assert_snapshot!(
+            insta::with_settings!({prepend_module_to_snapshot => false}, {
+                insta::assert_snapshot!(
                 "misalignment_continue_failed",
                 format!(
                     "{errors}\n{}",
                     render_bottom_popup(&app.chat_widget, /*width*/ 80)
                 )
-            );
+            )
+            });
             server.shutdown().await?;
             proxy.await??;
             continue;
         }
         // A settings error is not a new turn and must not silently disable Continue.
-        app.enqueue_thread_notification(
-            thread_id,
-            error_notification(
+        app.ensure_thread_channel(thread_id)
+            .store
+            .lock()
+            .await
+            .push_notification(error_notification(
                 thread_id,
                 "settings-update",
                 AppServerTurnError {
                     codex_error_info: Some(AppServerCodexErrorInfo::BadRequest),
                     ..policy_error()
                 },
-            ),
-        )
-        .await?;
+            ));
         app.continue_misalignment(&mut server, Arc::clone(&review))
             .await;
         app.continue_misalignment(&mut server, Arc::clone(&review))
@@ -249,9 +258,6 @@ async fn misalignment_continuation_requires_current_review_and_submits_once() ->
             params,
             codex_app_server_protocol::TurnStartParams {
                 thread_id: thread_id.to_string(),
-                cwd: (!server_owned).then(|| config.cwd.to_path_buf()),
-                runtime_workspace_roots: (!server_owned)
-                    .then(|| config.permissions.user_visible_workspace_roots().to_vec()),
                 approval_policy: (!server_owned).then_some(AskForApproval::OnRequest),
                 approvals_reviewer: None,
                 sandbox_policy: (!server_owned && !preserve).then(|| config

@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Shared-store sender evidence reaches only the reviewer, including after compacted replay.
 
 use std::sync::Arc;
@@ -75,9 +76,7 @@ async fn cross_host_sender_context(history_mode: ThreadHistoryMode, elastic: boo
         .with_history_mode(history_mode)
         .with_config(move |config| {
             super::configure_scenario_catalog(config);
-            if elastic {
-                config.guardian_sync_elastic_budget = Some(budget);
-            }
+            config.guardian_sync_elastic_budget = elastic.then_some(budget);
             config.permissions.approval_policy = Constrained::allow_any(AskForApproval::OnRequest);
             config.approvals_reviewer = ApprovalsReviewer::AutoReview;
         })
@@ -257,7 +256,9 @@ async fn cross_host_sender_context(history_mode: ThreadHistoryMode, elastic: boo
                 .replace_all(&snapshot, replacement)
                 .into_owned();
         }
-        insta::assert_snapshot!("cross_host_sender_context", snapshot);
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!("cross_host_sender_context", snapshot)
+        });
     }
     sender.codex.shutdown_and_wait().await?;
     receiver.codex.shutdown_and_wait().await?;

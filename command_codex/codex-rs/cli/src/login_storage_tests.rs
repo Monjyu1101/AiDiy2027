@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Verifies storage failures remain visible in direct login diagnostics.
 
 use super::DEFAULT_LOGIN_LOG_FILTER;
@@ -49,7 +50,8 @@ fn login_default_filter_records_sanitized_storage_fallback() -> anyhow::Result<(
     assert!(!completion.contains(home.path().to_str().unwrap()));
     let cause = std::fs::read(&secrets_path).unwrap_err().to_string();
     // Windows reports access denied for directory reads; Unix reports a directory error.
-    insta::assert_snapshot!(
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
         logs.replace(secrets_path.to_str().unwrap(), "[SECRETS_PATH]")
             .replace(&cause, "[OS_ERROR]")
             .replace(
@@ -60,7 +62,8 @@ fn login_default_filter_records_sanitized_storage_fallback() -> anyhow::Result<(
                 "secure_error=\"other\"",
                 "secure_error=\"[OS_ERROR_CATEGORY]\""
             )
-    );
+    )
+    });
     Ok(())
 }
 
@@ -81,10 +84,12 @@ fn login_storage_error_displays_context_and_cause() -> anyhow::Result<()> {
     assert!(message.contains(&cause), "{message}");
     assert!(!message.contains("private-api-key"));
     // The temporary path and native filesystem error differ across platforms.
-    insta::assert_snapshot!(
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
         message
             .replace(secrets_path.to_str().unwrap(), "[SECRETS_PATH]")
             .replace(&cause, "[OS_ERROR]")
-    );
+    )
+    });
     Ok(())
 }

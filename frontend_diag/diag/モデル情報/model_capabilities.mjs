@@ -16,7 +16,7 @@ const openaiStandard = ['none', ...base, 'xhigh'];
 const claude46 = [...base, 'max'];
 const groups = {
   openai_chat: [
-    [1050000, openaiEfforts, 'gpt-6.2-astra gpt-6.2-sol gpt-6.1-sol gpt-6-astra'],
+    [1050000, openaiEfforts, 'gpt-6.3-astra gpt-6.2-sol gpt-6.1-sol gpt-6-astra'],
     [1050000, ['none', ...openaiEfforts], 'gpt-6.1-terra gpt-6-luna gpt-6-sol'],
     [1050000, openaiStandard, 'gpt-5.5 gpt-5.4'],
     [400000, openaiStandard, 'gpt-5.4-mini gpt-5.4-nano gpt-5.2'],
@@ -26,7 +26,7 @@ const groups = {
   // Codex 0.174 defaults and effort levels, used only when unavailable above.
   openai_oauth: [
     [500000, openaiEfforts, 'gpt-6.2-sol gpt-6.1-terra'],
-    [272000, openaiEfforts, 'gpt-6.2-astra gpt-6-luna'],
+    [272000, openaiEfforts, 'gpt-6.3-astra gpt-6-luna'],
     [272000, [...base, 'xhigh'], 'gpt-5.5'],
   ],
   claude_chat: [

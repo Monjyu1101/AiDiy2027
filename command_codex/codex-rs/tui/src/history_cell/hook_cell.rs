@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! History cell for hook execution.
 //!
 //! Hooks are intentionally quieter than normal tool calls. A hook that starts and finishes
@@ -587,7 +588,9 @@ mod tests {
                 "    across lines plain".to_string(),
             ],
         );
-        insta::assert_debug_snapshot!("completed_hook_system_message_ansi_styles", lines);
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_debug_snapshot!("completed_hook_system_message_ansi_styles", lines)
+        });
     }
 
     #[test]

@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Width-aware list policies preserve nested layout, paragraphs, and semantic link metadata.
 
 use super::ListSpacing;
@@ -33,7 +34,9 @@ fn list_spacing_is_uniform_per_list_and_preserves_item_paragraphs() {
             ));
         }
     }
-    insta::assert_snapshot!(stages.join("\n\n---\n\n"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(stages.join("\n\n---\n\n"))
+    });
 }
 
 #[test]

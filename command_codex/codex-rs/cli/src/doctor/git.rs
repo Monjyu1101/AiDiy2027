@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Inspects Git executable locations and repository metadata without running Git.
 
 use std::collections::BTreeSet;
@@ -147,14 +148,16 @@ mod tests {
             codex_version: "test".to_string(),
             checks: vec![check],
         };
-        insta::assert_snapshot!(super::super::render_human_report(
-            &report,
-            super::super::HumanOutputOptions {
-                show_details: true,
-                show_all: false,
-                ascii: true,
-                color_enabled: false,
-            },
-        ));
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(super::super::render_human_report(
+                &report,
+                super::super::HumanOutputOptions {
+                    show_details: true,
+                    show_all: false,
+                    ascii: true,
+                    color_enabled: false,
+                },
+            ))
+        });
     }
 }

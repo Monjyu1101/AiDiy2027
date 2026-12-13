@@ -57,10 +57,41 @@ onMounted(() => {
   // 床は塗らず線だけ。遠くは黒へ溶けて、宇宙空間に格子が浮かんで見える。
   scene.fog = new THREE.FogExp2(0x000000, 0.024);
   const camera = new THREE.PerspectiveCamera(62, 1, .1, 400);
+  // 遠景は方位に固定した円筒に一度だけ描き、走行中はカメラの位置だけを追う。
+  const sky = stage.value.ownerDocument.createElement('canvas');
+  sky.width = 4096; sky.height = 384;
+  const ink = sky.getContext('2d');
+  const dusk = ink.createLinearGradient(0,0,0,sky.height);
+  for (const [at,tone] of [[0,'#030515'],[.29,'#161346'],[.5,'#60368c'],[.62,'#f88fa5'],[.74,'#0d1131'],[1,'#000']]) dusk.addColorStop(at,tone);
+  ink.fillStyle=dusk;ink.fillRect(0,0,sky.width,sky.height);
+  for(let i=0;i<1550;i++){
+    const x=Math.random()*sky.width,y=Math.random()*210;
+    ink.fillStyle=i%9?'#c2dfff90':'#fff9dc';
+    ink.fillRect(x,y,i%9?1:2,i%9?1:2);
+  }
+  for(let layer=0;layer<3;layer++){
+    ink.beginPath();ink.moveTo(0,384);
+    for(let i=0;i<=512;i++){
+      const t=i*Math.PI/256;
+      const y=203+layer*35+18*Math.sin((13+layer*4)*t+layer)+11*Math.cos(37*t-layer)+6*Math.sin(89*t+layer);
+      ink.lineTo(i*8,y);
+    }
+    ink.lineTo(4096,384);ink.lineTo(0,384);ink.closePath();
+    const rock=ink.createLinearGradient(0,165+layer*39,0,344);
+    rock.addColorStop(0,['#644197','#362476','#152359'][layer]);rock.addColorStop(1,'#000');
+    ink.fillStyle=rock;ink.fill();ink.strokeStyle=['#ffc2d5','#c28aff','#48bfd9'][layer];ink.stroke();
+  }
+  const panorama=new THREE.CanvasTexture(sky);panorama.colorSpace=THREE.SRGBColorSpace;
+  const ridge=new THREE.Mesh(new THREE.CylinderGeometry(200,200,118,96,1,true),
+    new THREE.MeshBasicMaterial({map:panorama,side:THREE.BackSide,fog:false,depthWrite:false}));
+  ridge.renderOrder=-1;scene.add(ridge);
 
   const gridFine = new THREE.GridHelper(GRID_SIZE, GRID_SIZE / CELL, 0x0e4a5c, 0x0b2f3d);
   const gridBold = new THREE.GridHelper(GRID_SIZE, GRID_SIZE / (CELL * 5), 0x1fa6c4, 0x1a7f98);
   gridBold.position.y = .01;
+  for(const grid of [gridFine,gridBold]){
+    grid.material.transparent=true;grid.material.blending=THREE.AdditiveBlending;grid.material.depthWrite=false;
+  }
   scene.add(gridFine, gridBold);
 
   // バイク：進行方向 +X。接地点を軸に車体全体が傾き、前輪はハンドル角に合わせて切れる。
@@ -237,6 +268,7 @@ onMounted(() => {
     viewDir.set(lx - camera.position.x, -camera.position.y, lz - camera.position.z).normalize();
     camera.up.set(0, 1, 0).applyAxisAngle(viewDir, st.camRoll);
     camera.lookAt(lx, 0, lz);
+    ridge.position.copy(camera.position);ridge.position.y+=14;
     renderer.render(scene, camera);
   }
 
@@ -275,6 +307,7 @@ onMounted(() => {
     unbindKeys();
     for (const g of [gridFine, gridBold]) { g.geometry.dispose(); g.material.dispose(); }
     bandGeo.dispose(); bandMat.dispose(); sparkGeo.dispose(); sparkMat.dispose();
+    ridge.geometry.dispose();ridge.material.dispose();panorama.dispose();
     bodyGeo.dispose(); noseGeo.dispose(); riderGeo.dispose(); wheelGeo.dispose(); shipMat.dispose(); wheelMat.dispose(); glowMat.dispose(); tex.dispose();
     renderer.dispose(); renderer.forceContextLoss();
   };
@@ -291,5 +324,5 @@ onBeforeUnmount(() => cleanup());
 .ナビ羽衣ライディング3D{position:absolute;inset:0;overflow:hidden;background:#000;outline:none;touch-action:none;cursor:crosshair}
 .ナビ羽衣ライディング3D canvas{display:block;width:100%;height:100%}
 .ナビ羽衣ライディング3D:focus-visible{box-shadow:inset 0 0 0 2px #8de8e0}
-.navigation-cruise-hint{position:absolute;left:0;right:0;bottom:6px;text-align:center;color:#6f95a8;font-size:10px;pointer-events:none;text-shadow:0 0 4px #000}
+.navigation-cruise-hint{position:absolute;inset:auto 0 0;padding:20px 10px 8px;text-align:center;color:#bfe6f4;font:11px/1.6 system-ui;pointer-events:none;text-shadow:0 1px 4px #000;background:linear-gradient(transparent,#020514dd);text-wrap:balance}
 </style>

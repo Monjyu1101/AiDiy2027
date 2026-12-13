@@ -72,7 +72,7 @@ aidiy_diag --auto           # 画面を開き、保存済みの起動設定で�
 | GitHub Desktop / ChatGPT / Claude Desktop / Antigravity IDE | Windows では GUI 本体の検出と公式 WinGet の製品登録を照合し、対象製品を固定 ID で導入・削除します。自動操作に対応しない導入元では公式サイトまたは OS の操作手順を表示します。ChatGPT Classic だけが登録されている場合は Windows の設定から削除します。 |
 | Grok | 「導入」で公式サイトと Chrome・Edge のアプリ登録手順を表示します。「削除」は登録したブラウザーのアプリ管理から行い、「導入状況を再確認」で結果を反映します。 |
 | Claude Code / Codex / Copilot / OpenCode | 固定 npm グローバルパッケージ（OpenCode は 2.x の公式名 `@opencode/cli`）。標準 prefix / root と実体・shim を照合します。導入・更新は `npm install --global <パッケージ>@latest` を使用し、通常の更新に先立つ削除は行いません。Windows で PATH 上の別配布が優先されても、npm の導入先が一つだけ確認できれば、その npm 版だけを更新できます（別配布の更新や削除は行いません）。 Copilot は npm の Windows 用子パッケージと親を照合し、PATH 上に別配布があっても、確認できた npm 版だけを削除できます。削除後も別配布が残る場合、通常の診断は引き続き検出します。 VS Code の Copilot 起動用ファイルだけがある場合は、npm の登録済み導入先が空であることを確認して npm 版を追加できます。VS Code 側の起動用ファイルと PATH の順序は変更しません。 |
-| FFmpeg 一式 | Windows の `Gyan.FFmpeg`。ffmpeg / ffprobe / ffplay のどの行からもパッケージ操作は1回だけ。終了後は3行を各1回確認します。 |
+| FFmpeg 一式 | Windows x64 のポータブル版を ZIP から展開し、3本とライセンスを `~/.aidiy/bin/ffmpeg/` 直下に配置します。どの行からも3本をまとめて操作し、個別に確認します。PATH や他の配置は変更しません。 |
 | Ollama | Windows の `Ollama.Ollama`。新規導入と `winget upgrade` による上書き更新。公式 Inno 登録・標準配置・有効署名を確認し、更新時にアンインストールしません。削除は対象外です。 |
 | Chrome | Windows の `Google.Chrome` の新規導入のみ。プロファイル・拡張機能を保護するため再導入・削除は表示しません。 |
 | OBS | Windows の `OBSProject.OBSStudio`。標準配置と導入記録を確認できる場合のみ再導入・削除。設定・プロファイル・シーンを保持しますが、OBS 本体内の追加プラグインは再導入が必要になる場合があります。 |
@@ -84,7 +84,9 @@ aidiy_diag --auto           # 画面を開き、保存済みの起動設定で�
 
 ベース（Python / uv / Node.js / npm / npx / Electron）と VS Code は手動導入とし、導入ボタンを出しません。一覧での表示・確認・バージョン表記はほかの項目と同じです。
 
-FFmpeg・Ollama・Chrome・OBS の管理では、WinGet の一覧に出るだけでは所有確認にしません。公式 source、登録されたパッケージ・導入先・実行ファイル・アンインストーラーを照合し、native アプリはこの Diag が導入して記録したものだけを変更します。App Installer の `winget.exe` は実行エイリアスのため、標準位置（`%LOCALAPPDATA%\Microsoft\WindowsApps`）だけ lstat で存在を確認して使います。別の PATH 上の実行ファイル、手動導入、複数 scope、portable / Insiders、リンク・junction・所有不明の場合は再導入・削除を出しません。稼働中の対象・関連プロセスは利用者が終了してから再確認してください。自動でアプリを終了しません。Windows 以外の追加対象は確認だけです。
+FFmpeg は [Gyan の配布版](https://www.gyan.dev/ffmpeg/builds/) の ZIP を取得し、固定の SHA-256 と照合します。専用フォルダに手動追加したファイルがある場合や、配置記録とファイルの内容が一致しない場合は再導入・削除を行いません。
+
+Ollama・Chrome・OBS の管理では、WinGet の一覧に出るだけでは所有確認にしません。公式 source、登録されたパッケージ・導入先・実行ファイル・アンインストーラーを照合し、native アプリはこの Diag が導入して記録したものだけを変更します。App Installer の `winget.exe` は実行エイリアスのため、標準位置（`%LOCALAPPDATA%\Microsoft\WindowsApps`）だけ lstat で存在を確認して使います。別の PATH 上の実行ファイル、手動導入、複数 scope、portable / Insiders、リンク・junction・所有不明の場合は再導入・削除を出しません。稼働中の対象・関連プロセスは利用者が終了してから再確認してください。自動でアプリを終了しません。Windows 以外の追加対象は確認だけです。
 
 Grok Build の公式インストーラーは削除用のサブコマンドを持ちません。再導入では所有確認済みの実行ファイルを退避してから実行し、失敗・中止時は元に戻します。公式インストーラーは `~/.grok/config.toml` の `[cli]` installer 行を更新し、ユーザー PATH に `~/.grok/bin` が無ければ追加します。`GROK_*` の環境変数は渡さず、stable と既定の導入先に固定します。削除は署名を確認した実行ファイルだけを対象とし、認証・設定・セッション・PATH・同梱 git（`%LOCALAPPDATA%\grok`）を残します。レビュー済み installer の SHA256 が変わった場合は安全確認の更新まで停止します。
 
@@ -96,7 +98,7 @@ Ollama の「導入・更新」は、導入済みなら公式の `winget upgrade
 
 右パネルは共通の実行コンソールへ切り替わり、完了・失敗・中止後に「確認」ボタンと同じ固定 probe と結果反映を対象ごとに1回実行します。FFmpeg 一式では3行の結果を同じコンソールへ表示します。別項目・タブへ移った場合はその選択を維持し、新しい個別確認結果を古い実行結果で巻き戻しません。自動保存やモデル・認証試験は行いません。
 
-コマンドはサーバーの固定 ID 対応表だけから構築し、本文・クエリ・クライアント指定コマンドは受け付けません。秘密値を継承しない実行環境、1コマンド5分・出力4 MiB、表示ログ120,000文字の上限を使用します。npm は公式 registry と空の一時 npm 設定、WinGet は照合済み公式 source、Antigravity は固定の公式 URL と検証済み installer を使います。導入操作は項目ごとに独立して実行し、別の項目とは並行できます（npm の複数パッケージ導入も `_setup.py` の並列導入と同じ扱いです）。押せなくなるのは、実行中・受付中の項目（FFmpeg は3行一式）のボタンと、診断・書込・全テストだけです。実行中の各項目は導入状況パネル上部に並べて表示し、コンソールは項目ごとに分かれます。同じ Diag の診断・書込と排他し、同じ OS 利用者が起動した別 Diag とは同一導入先の同一パッケージ（項目）単位で排他します。別 OS 利用者との競合は WinGet 自身の制御に従い、共用フォルダの権限は変更しません。停止未確認中はロックを解除しません。
+コマンドはサーバーの固定 ID 対応表だけから構築し、本文・クエリ・クライアント指定コマンドは受け付けません。秘密値を継承しない実行環境、1コマンド5分（FFmpeg の導入処理は10分）・出力4 MiB、表示ログ120,000文字の上限を使用します。npm は公式 registry と空の一時 npm 設定、WinGet は照合済み公式 source、Antigravity は固定の公式 URL と検証済み installer を使います。導入操作は項目ごとに独立して実行し、別の項目とは並行できます（npm の複数パッケージ導入も `_setup.py` の並列導入と同じ扱いです）。押せなくなるのは、実行中・受付中の項目（FFmpeg は3行一式）のボタンと、診断・書込・全テストだけです。実行中の各項目は導入状況パネル上部に並べて表示し、コンソールは項目ごとに分かれます。同じ Diag の診断・書込と排他し、同じ OS 利用者が起動した別 Diag とは同一導入先の同一パッケージ（項目）単位で排他します。別 OS 利用者との競合は WinGet 自身の制御に従い、共用フォルダの権限は変更しません。停止未確認中はロックを解除しません。
 
 検証は合成プロセス・一時 fixture・Vue イベントで行い、実際のグローバル導入・削除は行いません。実 Windows のインストーラー・UAC・実アプリ・実ブラウザ画面は別途確認が必要です。詳しくは [環境診断運用](../_AIDIY/knowledge/frontend_diag,環境診断運用.md#個別確認と導入管理) を参照してください。
 
@@ -332,7 +334,7 @@ npm run check
 - アプリ（5）: GitHub Desktop、ChatGPT、Claude Desktop、Antigravity IDE、Grok。各行の「確認」で、アプリを起動せずに標準配置や OS のアプリ登録を調べます。
 - その他拡張（4）: ffmpeg、ffprobe、ffplay、OBS Studio。
 
-Sumatra PDF は「ベース」の Electron 直下に表示し、名前の横の「Web」で公式サイトを開けます。右側の詳細には Windows の文書印刷（F文書印刷の自動送信）に使うことを表示します。「導入」「再導入」「削除」でAiDiyのポータブル配置（`~/.aidiy/bin`）だけを管理します。別途導入した版・利用者設定は変更しません。Core / Appsの対話式セットアップでは `y` のときだけ導入し、自動セットアップではスキップします。ブラウザー印刷には不要です。
+Sumatra PDF は「ベース」の Electron 直下に表示し、名前の横の「Web」で公式サイトを開けます。右側の詳細には Windows の文書印刷（F文書印刷の自動送信）に使うことを表示します。「導入」「再導入」「削除」でAiDiyのポータブル配置（`~/.aidiy/bin/sumatrapdf`）だけを管理します。別途導入した版・利用者設定は変更しません。Core / Appsの対話式セットアップでは `y` のときだけ導入し、自動セットアップではスキップします。ブラウザー印刷には不要です。
 
 この分類は導入状況と導入状況JSONの表示用です。アプリ起動ランチャーの並び順は変更しません。
 
@@ -688,14 +690,13 @@ Diag から Memo を呼び出しますが、メモの保存先・ファイル形
 
 仕様参照: [OpenAI API](https://developers.openai.com/api/docs/models)、[Codex OAuth のモデル表](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/models-manager/models.json)、[Anthropic Models API](https://platform.claude.com/docs/en/api/models/list)、[Gemini の思考レベル](https://aistudio.google.com/docs/thinking#thinking-levels)、[OpenRouter のモデル別エフォート](https://openrouter.ai/docs/guides/best-practices/reasoning-tokens#discovering-per-model-reasoning-options)。
 
-### aidiy_gemini 専用の Google OAuth 候補
+### aidiy_gemini 専用のモデル候補
 
-モデル一覧の書き込みでは、セットアップ済みの `aidiy_gemini` から Google OAuth のモデル枠を取得し、
-`_AIDIY/aidiy_diag/google_oauth_models_info.json` に保存します。未ログイン時にログイン画面を
-起動せず、API キー・Agy・公開カタログにフォールバックしません。認証結果や生のエラーから
-トークン等をファイルへ出力しません。これは取得元ファイルです。Google API・FreeAI の候補と合わせて、プロバイダ付きの
-`aidiy_gemini_models_info.json` を別に生成します。`aidiy_gemini` が読む一覧は合成後のファイルだけです。
-OAuth 候補を共通 Chat / Code / Live、Hermes / Pi / Codex のモデル一覧には合成しません。
+モデル一覧の書き込みでは、Pi と同じ候補・表示名・能力から、プロバイダ付きの
+`aidiy_gemini_models_info.json` を生成します。Google OAuth の一覧取得・ファイル出力は行いません。
+保存済みの `google_oauth_models_info.json` は書き込み成功時に削除し、専用一覧とそこから派生する
+Code・Navi・入力予測の候補にも `google_oauth` を含めません。OpenAI OAuth を含むAPI/OAuth候補は共通です。
+外部CLI候補も専用一覧・Codeには含めますが、Navi・入力予測からはPiと同じように除外します。
 
 Pi と Hermes の専用一覧も `aidiy_` 接頭辞で揃えます。Diag の書き込みが成功すると旧名の生成物を整理します。更新後はモデル一覧を再生成してから CLI を開き直してください。
 
@@ -703,4 +704,4 @@ Pi と Hermes の専用一覧も `aidiy_` 接頭辞で揃えます。Diag の書
 
 AiDiy の区分名を `google_chat` / `google_live` / `google_agy` にそろえました。Google の製品名・API・実モデル ID（`gemini-...`）、`aidiy_gemini`、環境変数 `GEMINI_API_KEY` は変更しません。既存の環境は、更新後に Core を一度起動して `AiDiy_key.json` の設定を移行してから、Diag・Tools・各 CLI を単独起動してください。明示済みの有効な `google_key_id` を優先し、未設定なら従来の API キーを移行します。API と FreeAI の設定は別のままです。
 
-単独起動前に Diag で「モデル一覧」を再取得・書き込みし、`google_models_info.json` / `google_agy_models_info.json` および用途別一覧を更新してください。旧ファイル名は読みません。Agy と Gemini CLI の OAuth モデル一覧は別管理です。
+単独起動前に Diag で「モデル一覧」を再取得・書き込みし、`google_models_info.json` / `google_agy_models_info.json` および用途別一覧を更新してください。旧ファイル名は読みません。Agy の OAuth 候補と Gemini CLI の API 候補は別管理です。

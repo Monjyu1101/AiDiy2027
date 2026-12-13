@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 use super::*;
 use crate::key_hint;
 use crate::keymap::KeymapContext;
@@ -30,10 +31,12 @@ fn picker_prompt_keeps_multiline_cursor_and_escape_hint_visible_after_resize() {
                 })
                 .collect::<Vec<_>>();
             assert!(rows.last().unwrap().contains("esc normal mode"));
-            insta::assert_snapshot!(
+            insta::with_settings!({prepend_module_to_snapshot => false}, {
+                insta::assert_snapshot!(
                 format!("picker_prompt_multiline_{width}x{height}"),
                 rows.join("\n")
-            );
+            )
+            });
         }
     }
     view.handle_key_event(KeyEvent::from(KeyCode::Esc));
@@ -150,7 +153,7 @@ fn vim_prompt_hint_tracks_escape_behavior() {
         );
         let mut buf = Buffer::empty(area);
         view.render(area, &mut buf);
-        buf[(67, 4)].style().fg
+        buf[(72, 4)].style().fg
     };
 
     let mut hints = vec![rendered_hint(&view, /*width*/ 80)];
@@ -163,7 +166,9 @@ fn vim_prompt_hint_tracks_escape_behavior() {
     assert_eq!(vim_color(&view), Some(ratatui::style::Color::Magenta));
     view.handle_key_event(KeyEvent::from(KeyCode::Char('R')));
     hints.push(rendered_hint(&view, /*width*/ 80));
-    insta::assert_snapshot!(hints.join("\n"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(hints.join("\n"))
+    });
 }
 
 #[test]
@@ -177,7 +182,8 @@ fn vim_insert_cursor_tracks_mode_and_normal_mode_commands() {
         codex_config::types::KeybindingSpec("f2".to_string()),
     ));
     let mut keymap = RuntimeKeymap::from_config(&config).expect("valid editor remap");
-    keymap.vim_normal.delete_char = vec![key_hint::plain(KeyCode::F(3))];
+    std::sync::Arc::make_mut(&mut keymap.vim_normal).delete_char =
+        vec![key_hint::plain(KeyCode::F(3))];
     view.set_keymap_bindings(&keymap);
     view.handle_key_event(KeyEvent::from(KeyCode::F(2)));
     assert_eq!(view.textarea.cursor(), "rename".len() - 1);

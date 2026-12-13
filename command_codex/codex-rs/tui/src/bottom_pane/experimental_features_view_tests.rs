@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 use super::*;
 use pretty_assertions::assert_eq;
 
@@ -44,7 +45,9 @@ fn experimental_features_keep_following_choice_at_wrap_boundary() {
         );
         snapshots.push(format!("width={width}\n{text}"));
     }
-    insta::assert_snapshot!(snapshots.join("\n\n"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(snapshots.join("\n\n"))
+    });
 }
 
 /// Experimental settings show each feature's label, description, and default state.
@@ -55,6 +58,7 @@ fn experimental_features_display_metadata() {
         Feature::LoginShellPackagePath,
         Feature::RespectSystemProxy,
         Feature::TuiExtensionsStatusLine,
+        Feature::TuiMultiBackend,
     ] {
         let stage = feature.stage();
         let (app_tx, _app_rx) = tokio::sync::mpsc::unbounded_channel();
@@ -131,10 +135,12 @@ fn experimental_features_discovery_preserves_server_order_and_accepts_new_keys()
     );
     let mut buffer = Buffer::empty(area);
     view.render(area, &mut buffer);
-    insta::assert_snapshot!(
-        "experimental_features_server_discovery",
-        buffer_text(&buffer)
-    );
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
+            "experimental_features_server_discovery",
+            buffer_text(&buffer)
+        )
+    });
     // New server features are writable without a local Feature enum variant.
     view.state.selected_idx = Some(1);
     view.toggle_selected();
@@ -235,7 +241,9 @@ fn experimental_features_empty_error_and_cancel_remain_usable() {
         );
         let mut buffer = Buffer::empty(area);
         view.render(area, &mut buffer);
-        insta::assert_snapshot!(snapshot, buffer_text(&buffer));
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(snapshot, buffer_text(&buffer))
+        });
         view.toggle_selected();
         view.on_ctrl_c();
         assert!(view.is_complete());
@@ -278,5 +286,7 @@ fn snapshot_view(name: &str, view: &ExperimentalFeaturesView) {
     );
     let mut buffer = Buffer::empty(area);
     view.render(area, &mut buffer);
-    insta::assert_snapshot!(name, buffer_text(&buffer));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(name, buffer_text(&buffer))
+    });
 }

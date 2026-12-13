@@ -7,6 +7,7 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { aidiyCliEnvironment } from "../../scripts/aidiy-cli-environment.mjs";
 import {
 	type AssistantMessage, type AssistantMessageEventStream, type ModelThinkingLevel, type ThinkingLevelMap, type SimpleStreamOptions,
 	createAssistantMessageEventStream, getCurrentSystemPrompt,
@@ -51,7 +52,7 @@ async function runCli(root: string, request: { provider: string; model: string; 
 		const child = spawn(python, ["-B", join(root, "backend_tools", "tools_proc", "process_lifetime.py"),
 			"--parent-pid", String(process.pid), "--", python, "-B", join(root, "command_pi", "aidiy", "aidiy-cli.py")], {
 			cwd: request.project, windowsHide: true, stdio: ["pipe", "pipe", "pipe"], signal: options?.signal,
-			env: { ...process.env, PYTHONIOENCODING: "utf-8", PYTHONDONTWRITEBYTECODE: "1" },
+			env: { ...aidiyCliEnvironment(process.env), PYTHONIOENCODING: "utf-8", PYTHONDONTWRITEBYTECODE: "1" },
 		});
 		let pending = "", answer: string | undefined, failure: Error | undefined;
 		const timer = setTimeout(() => {

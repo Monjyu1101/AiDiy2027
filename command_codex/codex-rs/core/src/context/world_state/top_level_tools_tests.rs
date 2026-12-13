@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Catalog diffs preserve unchanged definitions, including tools inside namespaces.
 
 use super::*;
@@ -86,14 +87,16 @@ fn snapshots_catalog_transitions() {
     )
     .unwrap();
 
-    insta::assert_snapshot!(render_section_cases(&[
-        (Absent, Known(&original)),
-        (Known(&original), Known(&original)),
-        (Known(&original), Known(&updated)),
-        (Known(&updated), Known(&only_web)),
-        (Known(&only_web), Known(&empty)),
-        (Known(&empty), Known(&original)),
-    ]));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(render_section_cases(&[
+            (Absent, Known(&original)),
+            (Known(&original), Known(&original)),
+            (Known(&original), Known(&updated)),
+            (Known(&updated), Known(&only_web)),
+            (Known(&only_web), Known(&empty)),
+            (Known(&empty), Known(&original)),
+        ]))
+    });
 }
 
 #[tokio::test]
@@ -184,20 +187,22 @@ async fn snapshots_namespace_transitions() {
     )
     .unwrap();
 
-    insta::assert_snapshot!(render_section_cases(&[
-        (Absent, Known(&original)),
-        (Known(&original), Known(&original)),
-        (Known(&original), Known(&updated)),
-        (Known(&updated), Known(&only_other)),
-        (Known(&only_other), Known(&original)),
-        // A whole namespace and individual members can disappear in the same update.
-        (Known(&updated), Known(&only_functions)),
-        (Known(&updated), Known(&empty)),
-        // An empty catalog is known state; do not repeat its removal notice.
-        (Known(&empty), Known(&empty)),
-        // Restoration declares both an old member and one that has never been available.
-        (Known(&empty), Known(&restored)),
-    ]));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(render_section_cases(&[
+            (Absent, Known(&original)),
+            (Known(&original), Known(&original)),
+            (Known(&original), Known(&updated)),
+            (Known(&updated), Known(&only_other)),
+            (Known(&only_other), Known(&original)),
+            // A whole namespace and individual members can disappear in the same update.
+            (Known(&updated), Known(&only_functions)),
+            (Known(&updated), Known(&empty)),
+            // An empty catalog is known state; do not repeat its removal notice.
+            (Known(&empty), Known(&empty)),
+            // Restoration declares both an old member and one that has never been available.
+            (Known(&empty), Known(&restored)),
+        ]))
+    });
 
     let snapshot = metrics.snapshot().unwrap();
     let counter = snapshot
@@ -786,6 +791,7 @@ fn resumed_exec_refreshes_only_when_the_catalog_format_changes() {
                 codex_code_mode::DeferredToolDiscovery::Catalog,
                 /*incremental_exec_enabled*/ true,
                 format,
+                codex_code_mode::SchemaComposition::Legacy,
                 /*messages*/ None,
             );
         let declaration = exec_declaration(&description, "grammar");

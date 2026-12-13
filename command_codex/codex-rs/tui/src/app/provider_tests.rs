@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Provider browsing through loading, startup attachment, nested views, and dismissal.
 #![cfg(test)]
 
@@ -52,7 +53,7 @@ async fn loading_survives_initial_attachment_and_refreshes_under_an_overlay() ->
     );
     let loaded = next_provider_event(&mut events).await;
     let session = test_thread_session(ThreadId::new(), app.config.cwd.to_path_buf());
-    app.chat_widget.handle_thread_session_quiet(session);
+    app.configure_test_session_quiet(session);
     app.chat_widget.show_selection_view(SelectionViewParams {
         view_id: Some("test_overlay"),
         items: vec![back()],
@@ -113,20 +114,25 @@ async fn provider_views_show_reported_endpoints_and_ids_outside_the_catalog() ->
         default_provider_id: "lmstudio".into(),
         can_change_default: true,
     };
-    app.chat_widget.show_selection_view(list(
-        Some("ollama"),
-        Arc::new(Catalog {
-            backend: server.backend_id(),
-            page,
-        }),
-        /*client_override*/ None,
-        &app.keymap.list,
-        /*notice*/ None,
-    ));
-    insta::assert_snapshot!(
-        "provider_list",
-        render_bottom_popup(&app.chat_widget, /*width*/ 80)
-    );
+    app.thread_views
+        .current_mut()
+        .chat_widget
+        .show_selection_view(list(
+            Some("ollama"),
+            Arc::new(Catalog {
+                backend: server.backend_id(),
+                page,
+            }),
+            /*client_override*/ None,
+            &app.keymap.list,
+            /*notice*/ None,
+        ));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
+            "provider_list",
+            render_bottom_popup(&app.chat_widget, /*width*/ 80)
+        )
+    });
 
     app.chat_widget.handle_key_event(KeyCode::Enter.into());
     handle(
@@ -143,10 +149,12 @@ async fn provider_views_show_reported_endpoints_and_ids_outside_the_catalog() ->
     let first_page = terminal.backend().to_string();
     pager.handle_event(&mut tui, TuiEvent::Key(KeyCode::PageDown.into()))?;
     terminal.draw(|frame| pager.render(frame.area(), frame.buffer_mut()))?;
-    insta::assert_snapshot!(
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
         "openai_provider_details",
         format!("{first_page}\n{}", terminal.backend())
-    );
+    )
+    });
     server.shutdown().await?;
     Ok(())
 }
@@ -163,7 +171,7 @@ async fn space_saves_once_retries_and_preserves_the_current_chat() -> Result<()>
     let mut session = test_thread_session(ThreadId::new(), app.config.cwd.to_path_buf());
     session.model_provider_id = "test-provider".into();
     let original = session.model_provider_id.clone();
-    app.chat_widget.handle_thread_session_quiet(session);
+    app.configure_test_session_quiet(session);
     let (view, load) = loading();
     app.chat_widget.show_selection_view(view);
     handle(&mut app, &mut tui, &server, load);
@@ -253,10 +261,12 @@ async fn space_saves_once_retries_and_preserves_the_current_chat() -> Result<()>
     app.chat_widget.handle_key_event(KeyCode::Esc.into());
     app.chat_widget.handle_key_event(KeyCode::Home.into());
     assert_eq!(app.chat_widget.config_ref().model_provider_id, original);
-    insta::assert_snapshot!(
-        "saved_default_provider",
-        render_bottom_popup(&app.chat_widget, /*width*/ 100)
-    );
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(
+            "saved_default_provider",
+            render_bottom_popup(&app.chat_widget, /*width*/ 100)
+        )
+    });
 
     // Switch back, then dismiss the picker before the save result is delivered.
     app.chat_widget.handle_key_event(KeyCode::End.into());
@@ -404,7 +414,7 @@ async fn list_opened_before_first_attachment_shows_the_attached_provider() -> Re
 
     let mut session = test_thread_session(ThreadId::new(), app.config.cwd.to_path_buf());
     session.model_provider_id = "ollama".into();
-    app.chat_widget.handle_thread_session_quiet(session);
+    app.configure_test_session_quiet(session);
     assert!(app.chat_widget.active_view_is(LOADING_VIEW));
     handle(
         &mut app,
@@ -456,7 +466,9 @@ async fn adding_a_custom_provider_saves_to_the_server_and_preserves_the_default(
     };
     let mut terminal = Terminal::new(TestBackend::new(/*width*/ 72, /*height*/ 12))?;
     terminal.draw(|frame| pager.render(frame.area(), frame.buffer_mut()))?;
-    insta::assert_snapshot!("editable_provider_details", terminal.backend());
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("editable_provider_details", terminal.backend())
+    });
     app.handle_backtrack_overlay_event(&mut tui, &mut server, TuiEvent::Key(KeyCode::Enter.into()))
         .await?;
     handle(

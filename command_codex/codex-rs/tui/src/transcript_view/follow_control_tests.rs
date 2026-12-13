@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Follow gestures and the visible return control share one reading-state contract.
 
 use super::*;
@@ -289,7 +290,9 @@ fn control_tracks_pause_activity_hover_resize_and_click() {
     assert!(view.is_following());
     paint(&mut view, &cells, /*width*/ 20);
     assert!(view.follow_control.area.is_none());
-    insta::assert_snapshot!("follow_control", snapshots.join("\n\n"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!("follow_control", snapshots.join("\n\n"))
+    });
 }
 
 #[test]

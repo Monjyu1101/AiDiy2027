@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Two real agents share the detached board through ordinary HTTP MCP configuration.
 
 use super::*;
@@ -338,7 +339,8 @@ async fn http_board_is_shared_with_children(mode: BoardMode) -> anyhow::Result<(
                 }
             }
         }
-        insta::assert_snapshot!(
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(
             if mode == BoardMode::Feature {
                 "agent_message_board_mcp_feature_context"
             } else if plugin {
@@ -355,7 +357,8 @@ async fn http_board_is_shared_with_children(mode: BoardMode) -> anyhow::Result<(
                 &bodies.iter().map(SnapshotEntry::body).collect::<Vec<_>>(),
                 &ContextSnapshotOptions::default().rewrite_known_segments(),
             )
-        );
+        )
+        });
     }
     if mode == BoardMode::Feature {
         // The child must keep the shared board usable after its original host unloads.

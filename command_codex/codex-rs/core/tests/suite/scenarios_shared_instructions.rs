@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Exercises provider sharing and model-visible updates across parent unload and restart.
 
 use super::super::agents_md::RecordingThreadInstructionsProvider;
@@ -175,14 +176,16 @@ async fn running_descendants_refresh_only_shared_thread_instructions(shared: boo
             child.thread.shutdown_and_wait().await?;
             test.thread_manager.remove_thread(&child.thread_id).await;
         }
-        insta::assert_snapshot!(
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(
             "shared_instructions_update_running_descendants",
             context_snapshot::format_request_history_snapshot(
                 "A host updates and clears shared instructions for surviving descendants. A separately started thread uses captured instructions over its live provider, then resumes with them explicitly cleared.",
                 &request_history,
                 &ContextSnapshotOptions::default(),
             )
-        );
+        )
+        });
     }
     Ok(())
 }

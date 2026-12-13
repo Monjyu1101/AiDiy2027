@@ -314,7 +314,7 @@ _PROVIDER_MODELS: dict[str, list[str]] = {
     # with "openai-api" below — both ids normalize to the same route (models.py
     # treats them as equivalent aliases throughout).
     "openai": [
-        "gpt-6.2-astra",
+        "gpt-6.3-astra",
         "gpt-6.2-sol",
         "gpt-6.1-sol-pro",
         "gpt-6.1-terra",
@@ -323,7 +323,7 @@ _PROVIDER_MODELS: dict[str, list[str]] = {
         "gpt-6-luna-pro",
     ],
     "openai-api": [
-        "gpt-6.2-astra",
+        "gpt-6.3-astra",
         "gpt-6.2-sol",
         "gpt-6.1-sol-pro",
         "gpt-6.1-terra",
@@ -337,7 +337,7 @@ _PROVIDER_MODELS: dict[str, list[str]] = {
         "copilot-acp",
     ],
     "copilot": [
-        "gpt-6.2-astra",
+        "gpt-6.3-astra",
         "gpt-6.2-sol",
         "gpt-6.1-terra",
         "gpt-6-luna",

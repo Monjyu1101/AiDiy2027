@@ -413,7 +413,7 @@
       "backend_server/core_filing/devices.py",
       "scripts/windows_sumatra.py"
     ],
-    "notes": "Diagの導入操作、またはCore / Appsの対話式セットアップ（y）で ~/.aidiy/bin/SumatraPDF.exe に配置します。確認だけでは起動・印刷・導入は行いません。",
+    "notes": "Diagの導入操作、またはCore / Appsの対話式セットアップ（y）で ~/.aidiy/bin/sumatrapdf/SumatraPDF.exe に配置します。確認だけでは起動・印刷・導入は行いません。",
     "paths": {
       "win32": [
         "$PROGRAMFILES/SumatraPDF/SumatraPDF.exe",
@@ -996,7 +996,7 @@
       "command_codex/_compile.py",
       "command_codex/codex-rs/cli/Cargo.toml"
     ],
-    "notes": "npm 版の OpenAI Codex CLI とは別に、同梱ソースをコンパイルした ~/.aidiy/bin/aidiy_codex の有無で利用可否を判断します（プロジェクトの外に置くため、git clone やフォルダコピーの影響を受けません）。「コンパイル」「再コンパイル」ボタンで python command_codex/_compile.py を独立プロセスとして開始し、Diag を閉じても続行します。コンパイル中は状況を表示し、完了すると自動で確認します。前提として開発環境等の Rust と llvm-mingw（Windows）が必要です。認証は本物の codex と同じ ~/.codex を使います。--version だけを実行し、認証・モデル呼出は行いません。",
+    "notes": "npm 版の OpenAI Codex CLI とは別に、同梱ソースをコンパイルした ~/.aidiy/bin/codex/aidiy_codex の有無で利用可否を判断します（プロジェクトの外に置くため、git clone やフォルダコピーの影響を受けません）。「コンパイル」「再コンパイル」ボタンで python command_codex/_compile.py を独立プロセスとして開始し、Diag を閉じても続行します。コンパイル中は状況を表示し、完了すると自動で確認します。前提として開発環境等の Rust と llvm-mingw（Windows）が必要です。認証は本物の codex と同じ ~/.codex を使います。--version だけを実行し、認証・モデル呼出は行いません。",
     "priority": 27,
     "wholeSystemRequired": false,
     "diagnosticsRequired": false,
@@ -1021,13 +1021,13 @@
     "installAction": false,
     "paths": {
       "win32": [
-        "~/.aidiy/bin/aidiy_codex.exe"
+        "~/.aidiy/bin/codex/aidiy_codex.exe"
       ],
       "linux": [
-        "~/.aidiy/bin/aidiy_codex"
+        "~/.aidiy/bin/codex/aidiy_codex"
       ],
       "darwin": [
-        "~/.aidiy/bin/aidiy_codex"
+        "~/.aidiy/bin/codex/aidiy_codex"
       ]
     }
   },
@@ -1274,7 +1274,7 @@
       "backend_tools/tools_proc/text_to_speech.py",
       "backend_tools/aidiy_automations/ビデオページ生成/utils/audio_review.py"
     ],
-    "notes": "既存アプリは _config/mcp_ffmpeg_control.json の ffmpeg_path を使用可能。診断実装が設定パスを読まない場合はPATH外を未検出とする可能性があります。 TTSは別途PATH上のffmpegを探すためMCP設定パスのみ検出してもTTS利用を保証しない。lameencによる一部フォールバックあり。",
+    "notes": "AiDiy は ~/.aidiy/bin/ffmpeg/ を PATH より優先します。MCP は _config/mcp_ffmpeg_control.json の ffmpeg_path に指定した個別パスを優先します。",
     "priority": 30,
     "wholeSystemRequired": false,
     "diagnosticsRequired": false,
@@ -1317,7 +1317,7 @@
     "sources": [
       "backend_tools/tools_proc/ffmpeg_control.py"
     ],
-    "notes": "既存アプリは _config/mcp_ffmpeg_control.json の ffprobe_path を使用可能。診断実装が設定パスを読まない場合はPATH外を未検出とする可能性があります。",
+    "notes": "AiDiy は ~/.aidiy/bin/ffmpeg/ を PATH より優先します。MCP は _config/mcp_ffmpeg_control.json の ffprobe_path に指定した個別パスを優先します。",
     "priority": 30,
     "wholeSystemRequired": false,
     "diagnosticsRequired": false,
@@ -1370,7 +1370,7 @@
     "sources": [
       "backend_tools/tools_proc/ffmpeg_control.py"
     ],
-    "notes": "既存アプリは _config/mcp_ffmpeg_control.json の ffplay_path を使用可能。診断実装が設定パスを読まない場合はPATH外を未検出とする可能性があります。",
+    "notes": "AiDiy は ~/.aidiy/bin/ffmpeg/ を PATH より優先します。MCP は _config/mcp_ffmpeg_control.json の ffplay_path に指定した個別パスを優先します。",
     "priority": 30,
     "wholeSystemRequired": false,
     "diagnosticsRequired": false,

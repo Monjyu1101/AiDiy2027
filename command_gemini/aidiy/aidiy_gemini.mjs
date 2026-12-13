@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { aidiyCliEnvironment } from '../../scripts/aidiy-cli-environment.mjs';
 const directory = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const entry = resolve(directory, 'bundle', 'gemini.js');
 if (!existsSync(entry)) {
@@ -10,15 +11,12 @@ if (!existsSync(entry)) {
   process.exit(1);
 }
 // Never inherit a provider override from the caller. The parsed model chooses it.
-const env = { ...process.env, AIDIY_GEMINI_ROOT: resolve(directory, '..') };
-delete env.AIDIY_GEMINI_PROVIDER;
-delete env.AIDIY_GEMINI_OAUTH_CATALOG;
+const env = { ...aidiyCliEnvironment(process.env), AIDIY_GEMINI_ROOT: resolve(directory, '..') };
 const original = process.argv.slice(2);
 const offline = original[0] === '--aidiy-offline';
 const headless = offline || ['--aidiy-headless', '--aidiy-read-only','--aidiy-navi'].includes(original[0]);
 const navi = original[0] === '--aidiy-navi';
 const readonly = navi || original[0] === '--aidiy-read-only';
-for (const name of ['AIDIY_GEMINI_READ_ONLY','AIDIY_GEMINI_NAVI','AIDIY_GEMINI_EFFORT','AIDIY_GEMINI_EFFORT_MODEL']) delete env[name];
 let args = original;
 if (headless) {
   const requested = original.slice(1);
@@ -26,7 +24,7 @@ if (headless) {
     /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(requested[1] ?? '')
     ? requested.splice(0,2) : [];
   if (requested.length && (requested.length !== 2 || requested[0] !== '--model' ||
-      !/^(?:(?:google_oauth|google_chat|freeai_chat)\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}(?:,(?:minimal|low|medium|high))?|auto|same)$/.test(requested[1]))) {
+      !/^(?:(?:google_oauth|google_chat|freeai_chat|openai_oauth|openai_chat|grok_oauth|claude_chat|openrt_chat|openrt_free|ollama_chat|local_chat|claude_cli|antigravity_cli|agy_cli|codex_cli|copilot_cli|opencode_cli|grok_cli|muse_cli)\/[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,299}(?:,(?:none|off|minimal|low|medium|high|xhigh|max))?|auto|same)$/.test(requested[1]))) {
     console.error('aidiy_gemini: 不正なモデル指定です。');
     process.exit(2);
   }

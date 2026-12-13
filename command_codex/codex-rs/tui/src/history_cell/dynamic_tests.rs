@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 //! Dynamic tool projections keep truthful status and bounded previews without losing detail.
 
 use super::*;
@@ -73,7 +74,9 @@ fn dynamic_status_and_output_match_persisted_presentations() {
             }
         }
     }
-    insta::assert_snapshot!(snapshots.join("\n\n"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(snapshots.join("\n\n"))
+    });
 }
 
 #[test]
@@ -115,5 +118,7 @@ fn dynamic_preview_reports_hidden_lines_and_retains_full_output() {
             .join("\n");
         assert!(output.lines().all(|line| detailed.contains(line)));
     }
-    insta::assert_snapshot!(snapshots.join("\n\n"));
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_snapshot!(snapshots.join("\n\n"))
+    });
 }

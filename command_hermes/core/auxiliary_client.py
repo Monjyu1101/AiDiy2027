@@ -268,6 +268,9 @@ def _openai_http_client_kwargs(
     return {"http_client": client}
 
 def _create_openai_client(*, api_key: str, base_url: str, **kwargs: Any) -> Any:
+    # AiDiy: auxiliary requests follow the same JSON-only key policy as the main model.
+    from hermes_cli.aidiy_credentials import wire_api_key
+    api_key = wire_api_key(base_url, api_key)
     if _aux_probe_active():
         # Availability probe: credentials/base_url resolved — that is the
         # answer. Skip the openai import + httpx/SSL construction entirely.

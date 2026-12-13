@@ -11,6 +11,7 @@ import {access} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {resolveAgyOAuth} from '../../frontend_diag/diag/モデル情報/antigravity_models.mjs';
 import {resolveMuseInstallation} from '../../scripts/muse-installation.mjs';
+import {aidiyCliEnvironment} from '../../scripts/aidiy-cli-environment.mjs';
 const root=fileURLToPath(new URL('../../',import.meta.url));
 // HTTPの通常code_agents/runには読取専用境界がないため使わない。
 // セットアップ済みPythonから既存CLI読取専用オプションを固定した入口だけを呼ぶ。
@@ -19,7 +20,8 @@ export async function runNavigationAgent({project,prompt,signal,selection}){
  await access(python);
  signal?.throwIfAborted();
  return new Promise((resolve,reject)=>{
-  const child=spawn(python,['-B',join(root,'backend_tools','tools_proc','process_lifetime.py'),'--parent-pid',String(process.pid),'--',python,'-B',fileURLToPath(new URL('./navigation_readonly.py',import.meta.url))],{cwd:root,windowsHide:true,stdio:['pipe','pipe','ignore'],env:{...process.env,PYTHONIOENCODING:'utf-8',PYTHONDONTWRITEBYTECODE:'1'},signal});
+  const env={...aidiyCliEnvironment(process.env),PYTHONIOENCODING:'utf-8',PYTHONDONTWRITEBYTECODE:'1'};
+  const child=spawn(python,['-B',join(root,'backend_tools','tools_proc','process_lifetime.py'),'--parent-pid',String(process.pid),'--',python,'-B',fileURLToPath(new URL('./navigation_readonly.py',import.meta.url))],{cwd:root,windowsHide:true,stdio:['pipe','pipe','ignore'],env,signal});
   const chunks=[];let size=0,oversize=false;
   child.stdout.on('data',chunk=>{size+=chunk.length;if(size>1024*1024){oversize=true;child.kill();}else chunks.push(chunk);});
   child.on('error',reject);child.stdin.on('error',()=>{});
@@ -41,7 +43,7 @@ export async function navigationAvailability(selection){
   try{await access(join(root,'command_hermes','prediction_main.py'));await access(join(root,'command_hermes','.venv',process.platform==='win32'?'Scripts/python.exe':'bin/python'));}catch{return {available:false,reason:'Hermesの実行環境が見つかりません。セットアップ後に再確認してください。'};}
  }else if(selection.provider==='aidiy_codex'){
   // command_codex/_compile.py が配置する実行ファイルだけを使う（PATH 上の同名は使わない）。
-  try{await access(join(homedir(),'.aidiy','bin',process.platform==='win32'?'aidiy_codex.exe':'aidiy_codex'));}catch{return {available:false,reason:'aidiy_codex が未コンパイルです。Diagの「コンパイル」または python command_codex/_compile.py で作成してください。'};}
+  try{await access(join(homedir(),'.aidiy','bin','codex',process.platform==='win32'?'aidiy_codex.exe':'aidiy_codex'));}catch{return {available:false,reason:'aidiy_codex が未コンパイルです。Diagの「コンパイル」または python command_codex/_compile.py で作成してください。'};}
  }else if(selection.provider==='aidiy_pi'){
   try{
    await Promise.all(['command_pi/node_modules','command_pi/aidiy/aidiy_pi.ts','command_pi/packages/coding-agent/src/experimental/source-resolver.ts'].map(file=>access(join(root,file))));

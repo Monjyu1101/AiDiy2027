@@ -1,3 +1,4 @@
+// AiDiy: Keep external Insta snapshot filenames short for Windows checkouts.
 use super::StatusReport;
 use super::new_status_output;
 use super::new_status_output_with_rate_limits;
@@ -30,6 +31,7 @@ use codex_app_server_protocol::CreditsSnapshot;
 use codex_app_server_protocol::RateLimitSnapshot;
 use codex_app_server_protocol::RateLimitWindow;
 use codex_app_server_protocol::SpendControlLimitSnapshot;
+use codex_app_server_protocol::SpendControlUnit;
 use codex_config::LoaderOverrides;
 use codex_config::types::AuthCredentialsStoreMode;
 use codex_model_provider_info::ModelProviderAwsAuthInfo;
@@ -66,6 +68,7 @@ fn stale_monthly_limit_marks_fresh_rolling_snapshot_stale() {
         normal_model_slug: None,
         captured_at: now,
         primary: Some(RateLimitWindowDisplay {
+            captured_at: now,
             used_percent: 20.0,
             resets_at_unix: None,
             resets_at: Some("soon".to_string()),
@@ -323,7 +326,9 @@ async fn status_snapshot_includes_reasoning_details() {
         }
     }
     let sanitized = sanitize_directory(rendered_lines).join("\n");
-    assert_snapshot!(sanitized);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        assert_snapshot!(sanitized)
+    });
 }
 
 #[tokio::test]
@@ -427,7 +432,9 @@ async fn status_snapshot_shows_chatgpt_plan_without_email() {
     );
     let sanitized =
         sanitize_directory(render_lines(&composite.display_lines(/*width*/ 80))).join("\n");
-    assert_snapshot!(sanitized);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        assert_snapshot!(sanitized)
+    });
 }
 
 #[tokio::test]
@@ -742,7 +749,9 @@ async fn status_snapshot_shows_active_user_defined_profile() {
         }
     }
     let sanitized = sanitize_directory(rendered_lines).join("\n");
-    assert_snapshot!(sanitized);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        assert_snapshot!(sanitized)
+    });
 }
 
 #[tokio::test]
@@ -793,7 +802,9 @@ async fn status_uses_server_provider_id_and_auth_requirement() {
     );
     let rendered =
         sanitize_directory(render_lines(&composite.display_lines(/*width*/ 120))).join("\n");
-    assert_snapshot!("status_server_auth_not_required", rendered);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        assert_snapshot!("status_server_auth_not_required", rendered)
+    });
 
     config.model_provider_id = "openai-proxy".to_string();
     config.model_provider = ModelProviderInfo {
@@ -826,7 +837,9 @@ async fn status_uses_server_provider_id_and_auth_requirement() {
     );
     let rendered =
         sanitize_directory(render_lines(&composite.display_lines(/*width*/ 120))).join("\n");
-    assert_snapshot!("status_server_auth_required", rendered);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        assert_snapshot!("status_server_auth_required", rendered)
+    });
 
     assert_eq!(
         composite.usage_url(),
@@ -879,7 +892,9 @@ async fn status_snapshot_shows_auto_review_permissions() {
         }
     }
     let sanitized = sanitize_directory(rendered_lines).join("\n");
-    assert_snapshot!(sanitized);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        assert_snapshot!(sanitized)
+    });
 }
 
 #[tokio::test]
@@ -980,7 +995,9 @@ async fn status_snapshot_includes_forked_from() {
         }
     }
     let sanitized = sanitize_directory(rendered_lines).join("\n");
-    assert_snapshot!(sanitized);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        assert_snapshot!(sanitized)
+    });
 }
 
 #[tokio::test]
@@ -1047,7 +1064,9 @@ async fn status_snapshot_includes_monthly_limit() {
         }
     }
     let sanitized = sanitize_directory(rendered_lines).join("\n");
-    assert_snapshot!(sanitized);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        assert_snapshot!(sanitized)
+    });
 }
 
 #[tokio::test]
@@ -1079,6 +1098,7 @@ async fn status_snapshot_includes_enterprise_monthly_credit_limit() {
         secondary: None,
         credits: None,
         individual_limit: Some(SpendControlLimitSnapshot {
+            unit: SpendControlUnit::Credit,
             limit: "25000".to_string(),
             used: "8000".to_string(),
             remaining_percent: 68,
@@ -1114,7 +1134,9 @@ async fn status_snapshot_includes_enterprise_monthly_credit_limit() {
         }
     }
     let sanitized = sanitize_directory(rendered_lines).join("\n");
-    assert_snapshot!(sanitized);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        assert_snapshot!(sanitized)
+    });
 
     let mut rendered_lines = render_lines(&composite.display_lines(/*width*/ 46));
     if cfg!(windows) {
@@ -1123,10 +1145,12 @@ async fn status_snapshot_includes_enterprise_monthly_credit_limit() {
         }
     }
     let sanitized = sanitize_directory(rendered_lines).join("\n");
-    assert_snapshot!(
-        "status_snapshot_wraps_enterprise_monthly_credit_details_in_narrow_terminal",
-        sanitized
-    );
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        assert_snapshot!(
+            "status_enterprise_credit_wrap",
+            sanitized
+        )
+    });
 }
 
 #[tokio::test]
@@ -1197,7 +1221,9 @@ async fn status_snapshot_uses_generic_limit_labels_for_unsupported_windows() {
         }
     }
     let sanitized = sanitize_directory(rendered_lines).join("\n");
-    assert_snapshot!(sanitized);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        assert_snapshot!(sanitized)
+    });
 }
 
 #[tokio::test]
@@ -1435,7 +1461,9 @@ async fn status_snapshot_wraps_in_narrow_terminal() {
     }
     let sanitized = sanitize_directory(rendered_lines).join("\n");
 
-    assert_snapshot!("status_snapshot_truncates_in_narrow_terminal", sanitized);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        assert_snapshot!("status_snapshot_truncates_in_narrow_terminal", sanitized)
+    });
 }
 
 #[tokio::test]
@@ -1472,10 +1500,12 @@ async fn status_snapshot_wraps_halfwidth_kana_in_narrow_terminal() {
     let rendered_lines = render_lines(&composite.display_lines(/*width*/ 42));
     let sanitized = sanitize_directory(rendered_lines).join("\n");
 
-    assert_snapshot!(
-        "status_snapshot_truncates_halfwidth_kana_in_narrow_terminal",
-        sanitized
-    );
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        assert_snapshot!(
+            "status_snapshot_truncates_halfwidth_kana_in_narrow_terminal",
+            sanitized
+        )
+    });
 }
 
 #[tokio::test]
@@ -1524,7 +1554,9 @@ async fn status_snapshot_shows_missing_limits_message() {
         }
     }
     let sanitized = sanitize_directory(rendered_lines).join("\n");
-    assert_snapshot!(sanitized);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        assert_snapshot!(sanitized)
+    });
 }
 
 #[tokio::test]
@@ -1619,7 +1651,9 @@ async fn status_snapshot_uses_default_reasoning_when_config_empty() {
             }
         }
         let sanitized = sanitize_directory(rendered_lines).join("\n");
-        assert_snapshot!(snapshot, sanitized);
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            assert_snapshot!(snapshot, sanitized)
+        });
     }
 }
 
@@ -1689,7 +1723,9 @@ async fn status_snapshot_shows_refreshing_limits_notice() {
         }
     }
     let sanitized = sanitize_directory(rendered_lines).join("\n");
-    assert_snapshot!(sanitized);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        assert_snapshot!(sanitized)
+    });
 }
 
 #[tokio::test]
@@ -1767,7 +1803,9 @@ async fn status_snapshot_includes_credits_and_limits() {
         }
     }
     let sanitized = sanitize_directory(rendered_lines).join("\n");
-    assert_snapshot!(sanitized);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        assert_snapshot!(sanitized)
+    });
 }
 
 #[tokio::test]
@@ -1829,7 +1867,9 @@ async fn status_snapshot_shows_unavailable_limits_message() {
         }
     }
     let sanitized = sanitize_directory(rendered_lines).join("\n");
-    assert_snapshot!(sanitized);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        assert_snapshot!(sanitized)
+    });
 }
 
 #[tokio::test]
@@ -1962,7 +2002,9 @@ async fn status_snapshot_shows_stale_limits_message() {
         }
     }
     let sanitized = sanitize_directory(rendered_lines).join("\n");
-    assert_snapshot!(sanitized);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        assert_snapshot!(sanitized)
+    });
 }
 
 #[tokio::test]
@@ -2037,7 +2079,9 @@ async fn status_snapshot_cached_limits_hide_credits_without_flag() {
         }
     }
     let sanitized = sanitize_directory(rendered_lines).join("\n");
-    assert_snapshot!(sanitized);
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        assert_snapshot!(sanitized)
+    });
 }
 
 #[tokio::test]

@@ -32,7 +32,13 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const VERT = `attribute float size; attribute vec3 aColor; varying vec3 vC; uniform float uScale;
 void main(){ vC = aColor; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = clamp(size * uScale / max(-mv.z, 0.1), 0.0, 96.0); gl_Position = projectionMatrix * mv; }`;
 const FRAG = `varying vec3 vC;
-void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; float a = smoothstep(1.0, 0.0, d); a *= a; gl_FragColor = vec4(vC * a, 1.0); }`;
+void main(){
+  float d = length(gl_PointCoord - 0.5) * 2.0;
+  // 細い発光芯と外側の光を分離。密集する開花直後も色の筋を残す。
+  float core = 1.0 - smoothstep(.04,.34,d);
+  float halo = 1.0 - smoothstep(.0,1.,d);
+  gl_FragColor = vec4(vC * (core * 1.28 + .48 * halo * halo), 1.);
+}`;
 
 // ケプラー方程式 E - e sin E = M をニュートン法で解く。
 function kepler(M, e) {
@@ -285,7 +291,8 @@ onBeforeUnmount(() => cleanup());
 .ナビ花火3D{position:absolute;inset:0;overflow:hidden;background:#000;outline:none;touch-action:none}
 .ナビ花火3D canvas{display:block;width:100%;height:100%}
 .ナビ花火3D:focus-visible{box-shadow:inset 0 0 0 2px #8de8e0}
-.navigation-fireworks-hint{position:absolute;left:0;right:0;bottom:6px;text-align:center;color:#6f95a8;font-size:10px;pointer-events:none;text-shadow:0 0 4px #000}
+.navigation-fireworks-hint{position:absolute;left:0;right:0;bottom:7px;text-align:center;color:#f3dec1;font-size:11px;pointer-events:none;text-shadow:0 1px 3px #000,0 0 7px #000}
 .navigation-fireworks-gauge{position:absolute;left:25%;right:25%;bottom:24px;height:5px;background:#10202a;border:1px solid #2c5a6c;pointer-events:none}
-.navigation-fireworks-gauge>i{display:block;height:100%;background:linear-gradient(to right,#ffb347,#ff5ea8,#7fe8ff)}
+.navigation-fireworks-gauge>i{display:block;height:100%;background:linear-gradient(to right,#ff9547,#ffc770,#fff7df);box-shadow:0 0 10px #ffc066a8;position:relative}
+.navigation-fireworks-gauge>i::after{content:"";position:absolute;right:0;top:-2px;width:3px;height:9px;background:white;box-shadow:0 0 8px #ffe3aa}
 </style>
