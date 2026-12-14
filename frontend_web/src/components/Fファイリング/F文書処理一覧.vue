@@ -11,14 +11,16 @@ import F列フィルタ入力 from './F列フィルタ入力.vue';
 import { F列フィルタ } from './F列フィルタ';
 import F一覧オプション from './F一覧オプション.vue';
 import F画面見出し from './F画面見出し.vue';
+import SalesIssueDialog from './F文書発行/売上PDF発行.vue';
+import { 既定用紙サイズ, 用紙サイズ一覧, 用紙サイズ表示, type 用紙サイズ } from './用紙サイズ';
 import { F一覧遷移 } from './F画面遷移';
 import { qConfirm } from '../../utils/qAlert';
 import { ブラウザーでPDFを開く, 印刷済を記録, プリンター候補, 変更あり, 文書ダウンロード, 文書エラー, 文書操作 } from './F文書内容/文書API';
 import type { 文書, 更新情報 } from './F文書内容/文書API';
 
 type Job = { ID: string; 文書ID: string; タイトル: string; 状態: string; エラー: string; 受付日時: string;
-  取引先?: string; 伝票ID?: string; プリンター?: string; 部数?: number | null; 原本行?: boolean; OSジョブID?: string; 無効?: boolean; 印刷確認日時?: string | null };
-type Pdf = Pick<文書, '文書ID' | 'タイトル' | '印刷確認日時' | '分類プリンター'>;
+  用紙サイズ?: 用紙サイズ | null; 取引先?: string; 伝票ID?: string; プリンター?: string; 部数?: number | null; 原本行?: boolean; OSジョブID?: string; 無効?: boolean; 印刷確認日時?: string | null };
+type Pdf = Pick<文書, '文書ID' | 'タイトル' | '印刷確認日時' | '分類プリンター' | '用紙サイズ'>;
 
 const props = defineProps<{ 種別: 'F文書発行' | 'F文書印刷' }>();
 const route = useRoute(), auth = useAuthStore();
@@ -27,6 +29,7 @@ const columns = computed<Column[]>(() => [
   { key: '受付日時', label: 印刷.value ? '受付・発行日時' : '受付日時', sortable: false },
   { key: 'タイトル', label: '文書', sortable: false },
   { key: '送信情報', label: 印刷.value ? 'プリンター・部数' : '取引先', sortable: false },
+  { key: '用紙サイズ', label: '用紙サイズ', sortable: false },
   { key: '状態', label: '状態', sortable: false },
   { key: '処理結果', label: '処理結果', sortable: false },
   { key: '操作', label: '操作', sortable: false },
@@ -44,6 +47,7 @@ const 状態候補 = computed(() => ['待機', '処理中', ...(印刷.value ? [
 const ページ = ref(1), 全件 = ref(0), 制限前件数 = ref(0), ページ件数 = ref(30), 開始済み = ref(false), 処理中 = ref(false);
 const プリンター一覧 = ref<string[]>([]), 指定 = ref(''), 部数 = ref(1), 文書ID = ref('');
 const プリンター案内 = ref('');
+const 印刷用紙 = ref<用紙サイズ>(既定用紙サイズ);
 const PDF一覧 = ref<Pdf[]>([]);
 const 選択原本 = computed(() => PDF一覧.value.find(doc => doc.文書ID === 文書ID.value));
 const 既定印刷先 = computed(() => 運転先.value || 指定.value);
@@ -228,9 +232,9 @@ function 印刷登録() {
     if (!印刷先.value || !文書ID.value || !Number.isInteger(部数.value) || 部数.value < 1 || 部数.value > 20) {
       エラー.value = 'PDFとプリンターを選び、部数を1〜20で指定してください。'; return;
     }
-    const body = { 文書ID: 文書ID.value, プリンター: 既定印刷先.value || null, 確認先: 印刷先.value, 部数: 部数.value };
+    const body = { 文書ID: 文書ID.value, プリンター: 既定印刷先.value || null, 確認先: 印刷先.value, 部数: 部数.value, 用紙サイズ: 印刷用紙.value };
     const title = PDF一覧.value.find(row => row.文書ID === body.文書ID)?.タイトル;
-    if (!await qConfirm(`「${title}」を「${body.確認先}」へ ${body.部数} 部、印刷依頼しますか？`)) return;
+    if (!await qConfirm(`「${title}」を「${body.確認先}」へ ${用紙サイズ表示(body.用紙サイズ)}で ${body.部数} 部、印刷依頼しますか？`)) return;
     if (!requestId.value) requestId.value = Array.from(crypto.getRandomValues(new Uint8Array(16)),
       n => n.toString(16).padStart(2, '0')).join('');
     await call('登録', { ...body, 依頼ID: requestId.value });
@@ -241,7 +245,7 @@ function 印刷登録() {
 }
 function 表示日時(date: string) { return new Date(date).toLocaleString('ja-JP'); }
 
-watch([文書ID, 印刷先, 部数], () => { requestId.value = ''; });
+watch([文書ID, 印刷先, 部数, 印刷用紙], () => { requestId.value = ''; });
 watch(指定, value => { try { if (value) localStorage.setItem(printerKey.value, value); } catch { /* noop */ } });
 watch(() => route.query.文書ID, () => { if (印刷.value) void 候補更新(); });
 onMounted(() => {
@@ -278,9 +282,15 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); life.abor
         <option value="">選択してください</option><option v-for="doc in PDF一覧" :key="doc.文書ID" :value="doc.文書ID">{{ doc.タイトル }}</option>
       </select></label>
       <label class="filing-search-field"><span class="filing-search-label">部数</span> <input v-model.number="部数" class="detail-input copies" type="number" min="1" max="20" step="1" :disabled="処理中" required></label>
+      <label class="filing-search-field"><span class="filing-search-label">用紙サイズ</span>
+        <select aria-label="用紙サイズ" v-model="印刷用紙" class="detail-input" :disabled="処理中">
+          <option v-for="size in 用紙サイズ一覧" :key="size" :value="size">{{ 用紙サイズ表示(size) }}</option>
+        </select>
+      </label>
       <button type="submit" class="btn btn-primary" :disabled="処理中 || !文書ID || !印刷先 || !!選択原本?.印刷確認日時">印刷依頼</button>
-      <button type="button" class="btn btn-secondary" :disabled="処理中 || !文書ID" @click="手動印刷()">ブラウザーで印刷</button>
+      <button type="button" class="btn btn-secondary" :disabled="処理中 || !文書ID" title="用紙サイズはブラウザーの印刷画面で選びます" @click="手動印刷()">ブラウザーで印刷</button>
       <template v-if="選択原本">
+        <span v-if="選択原本.用紙サイズ">原本：{{ 用紙サイズ表示(選択原本.用紙サイズ) }}</span>
         <span v-if="印刷先">自動印刷先：{{ 印刷先 }}（{{ 選択原本.分類プリンター ? '文書分類' : '既定' }}）</span>
         <span v-if="選択原本.印刷確認日時">印刷済み {{ 表示日時(選択原本.印刷確認日時) }}</span>
         <template v-else><span>印刷未確認</span>
@@ -290,7 +300,10 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); life.abor
       <span v-if="プリンター案内">{{ プリンター案内 }}</span>
       <span v-else-if="!プリンター一覧.length">Coreホストのプリンター候補がありません。</span>
     </form>
-    <p v-else class="filing-note">T商品売上の編集画面から保存済み伝票をPDF文書発行できます。</p>
+    <div v-else class="toolbar filing-toolbar-fields">
+      <SalesIssueDialog :無効="処理中" @完了="通知 = 'PDF文書発行依頼を登録しました。'; ページ変更(1)" />
+      <span>保存済みの売上伝票を発行します。</span>
+    </div>
     <form class="toolbar filing-list-toolbar" aria-label="検索条件" @submit.prevent="再検索">
       <div class="filing-search-panel">
         <label class="detail-row"><span class="detail-label">状態</span>
@@ -321,6 +334,7 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); life.abor
       <template #cell="{ row, column, value }">
         <span v-if="column.key === '受付日時'">{{ 表示日時(value) }}</span>
         <span v-else-if="column.key === '送信情報'">{{ 印刷 ? (row.原本行 ? (row.プリンター || '未指定') : row.プリンター + ' / ' + row.部数 + ' 部') : row.取引先 }}</span>
+        <span v-else-if="column.key === '用紙サイズ'">{{ row.用紙サイズ ? 用紙サイズ表示(row.用紙サイズ) : '未設定' }}</span>
         <span v-else-if="column.key === '状態'">{{ value }}<small v-if="row.無効"> / 原本: 無効</small><small v-if="印刷 && !row.原本行 && row.印刷確認日時"> / 文書: 印刷済み</small></span>
         <span v-else-if="column.key === '処理結果'">{{ row.エラー || row.OSジョブID || '' }}</span>
         <div v-else-if="column.key === '操作'" class="filing-cell-actions">

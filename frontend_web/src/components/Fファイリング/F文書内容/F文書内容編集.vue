@@ -11,6 +11,7 @@ import { 金額表示 } from '../../../utils/伝票金額';
 import { ローカル日付 } from '../../../utils/暦日';
 import { qConfirm } from '../../../utils/qAlert';
 import { AI文書解析, 解析形式判定, ブラウザーでPDFを開く, 手動印刷可, 印刷済を記録, ファイルを読む, 文書分類操作, 最大ファイル, 文書操作, 文書ダウンロード, 文書エラー } from './文書API';
+import { 用紙サイズ表示 } from '../用紙サイズ';
 import type { 解析候補, 文書, 文書分類 } from './文書API';
 
 const route = useRoute(), router = useRouter(), life = new AbortController();
@@ -243,6 +244,10 @@ onBeforeUnmount(() => {
             <label class="detail-row"><span class="detail-label">取引先</span><span class="detail-value"><input v-model.trim="form.取引先" class="detail-input" maxlength="160"></span></label>
             <label class="detail-row"><span class="detail-label">伝票番号</span><span class="detail-value"><input v-model.trim="form.伝票番号" class="detail-input" maxlength="100" placeholder="任意"></span></label>
             <label class="detail-row"><span class="detail-label">金額（円）</span><span class="detail-value"><input v-model="金額欄" class="detail-input money-input" inputmode="numeric" :maxlength="金額入力中 ? 12 : 15" @focus="金額選択" @blur="金額入力中 = false"></span></label>
+            <div v-if="編集" class="detail-row">
+              <span class="detail-label">用紙サイズ</span>
+              <span class="detail-value">{{ 保存済み文書?.用紙サイズ ? 用紙サイズ表示(保存済み文書.用紙サイズ) : '未設定' }}</span>
+            </div>
             <label class="detail-row"><span class="detail-label">備考</span><span class="detail-value"><textarea v-model.trim="form.備考" class="detail-input" rows="3" maxlength="4000"></textarea></span></label>
             <div v-if="保存済み文書" class="detail-row"><span class="detail-label">原本</span>
               <span class="detail-value filing-values">

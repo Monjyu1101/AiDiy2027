@@ -15,6 +15,7 @@ import F画面見出し from '../F画面見出し.vue';
 import { F一覧遷移 } from '../F画面遷移';
 import { ブラウザーでPDFを開く, 手動印刷可, 印刷済を記録, 変更あり, 文書操作, 文書ダウンロード, 文書エラー } from './文書API';
 import type { 一覧結果, 文書, 更新情報 } from './文書API';
+import { 用紙サイズ表示 } from '../用紙サイズ';
 
 const columns: Column[] = [
   { key: '文書日付', label: '文書日付', sortable: false },
@@ -23,6 +24,7 @@ const columns: Column[] = [
   { key: '取引先', label: '取引先', sortable: false },
   { key: '伝票番号', label: '伝票番号', sortable: false },
   { key: '金額', label: '金額', align: 'right', sortable: false },
+  { key: '用紙サイズ', label: '用紙サイズ', sortable: false },
   { key: 'ファイル', label: 'ファイル', sortable: false },
   { key: '印刷状況', label: '印刷状況', sortable: false },
 ];
@@ -198,6 +200,7 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); 読込?.a
             <RouterLink class="filing-record-link" :to="編集先(row.文書ID)" @click="saveListSession">{{ value }}</RouterLink>
           </template>
           <span v-else-if="column.key === '金額'">{{ value == null ? '' : fmt.format(value) + '円' }}</span>
+          <span v-else-if="column.key === '用紙サイズ'">{{ row.用紙サイズ ? 用紙サイズ表示(row.用紙サイズ) : '未設定' }}</span>
           <div v-else-if="column.key === 'ファイル'">
             <div class="filing-cell-actions">
               <button v-if="row.版数 > 1" type="button" class="btn btn-secondary"
@@ -215,6 +218,7 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); 読込?.a
               <ul v-if="改訂表示[row.文書束ID].行">
                 <li v-for="version in 改訂表示[row.文書束ID].行!.items" :key="version.文書ID" class="filing-cell-actions">
                   <RouterLink class="filing-record-link" :to="編集先(version.文書ID)" @click="saveListSession">{{ version.タイトル }}</RouterLink>
+                  <small v-if="version.用紙サイズ">{{ 用紙サイズ表示(version.用紙サイズ) }}</small>
                   <small>{{ new Date(version.登録日時).toLocaleString('ja-JP') }}{{ version.有効 ? '' : '（無効）' }}</small>
                   <button type="button" class="btn btn-secondary" :disabled="!!ダウンロード中" @click="ダウンロード(version)">{{ version.ファイル名 }}</button>
                 </li>

@@ -293,6 +293,7 @@ export interface M取引先CreateRequest {
   取引先郵便番号?: string
   取引先住所?: string
   取引先電話番号?: string
+  取引先FAX番号?: string | null
   取引先メールアドレス?: string
   取引先備考?: string
   有効?: boolean
@@ -308,6 +309,7 @@ export interface M取引先UpdateRequest {
   取引先郵便番号?: string
   取引先住所?: string
   取引先電話番号?: string
+  取引先FAX番号?: string | null
   取引先メールアドレス?: string
   取引先備考?: string
   有効?: boolean

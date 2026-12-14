@@ -24,6 +24,12 @@ def 空欄を未設定に(value):
 ]
 
 
+FAX番号型 = Annotated[
+    Annotated[str, StringConstraints(strict=True, max_length=40, pattern=r"^[0-9０-９+＋()（）.． /／－ー‐-―-]*$")] | None,
+    BeforeValidator(空欄を未設定に),
+]
+
+
 # --- 取引先 (M取引先) ---
 
 class M取引先Base(BaseModel):
@@ -35,6 +41,7 @@ class M取引先Base(BaseModel):
     取引先郵便番号: Optional[str] = None
     取引先住所: Optional[str] = None
     取引先電話番号: Optional[str] = None
+    取引先FAX番号: FAX番号型 = None
     取引先メールアドレス: Optional[str] = None
     取引先備考: Optional[str] = None
     有効: bool = True
@@ -54,6 +61,7 @@ class M取引先Update(BaseModel):
     取引先郵便番号: Optional[str] = None
     取引先住所: Optional[str] = None
     取引先電話番号: Optional[str] = None
+    取引先FAX番号: FAX番号型 = None
     取引先メールアドレス: Optional[str] = None
     取引先備考: Optional[str] = None
     有効: Optional[bool] = None

@@ -10,6 +10,8 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 
+from .paper import 用紙, 用紙サイズ型
+
 PDF_LIMIT = 10 * 1024 * 1024
 
 
@@ -106,14 +108,20 @@ def printers():
         raise DeviceError("Coreホストのプリンターを取得できません。") from None
 
 
-def print_command(printer, copies, path):
+def print_command(printer, copies, path, 用紙サイズ: 用紙サイズ型 | None = None):
     if os.name == "nt":
         if not (exe := sumatra()):
             raise DeviceError("WindowsのCore / AppsセットアップでSumatraPDFを配置してください。")
-        return [exe, "-silent", "-print-to", printer, "-print-settings", f"{copies}x", str(path)]
+        settings = f"{copies}x"
+        if 用紙サイズ is not None:
+            settings += f",fit,portrait,{用紙[用紙サイズ][2]}"
+        return [exe, "-silent", "-print-to", printer, "-print-settings", settings, str(path)]
     if not (exe := shutil.which("lp")):
         raise DeviceError("印刷にはCoreホストにCUPSのlpコマンドが必要です。")
-    return [exe, "-d", printer, "-n", str(copies), "--", str(path)]
+    argv = [exe, "-d", printer, "-n", str(copies)]
+    if 用紙サイズ is not None:
+        argv.extend(["-o", f"media={用紙[用紙サイズ][3]}", "-o", "orientation-requested=3", "-o", "fit-to-page"])
+    return [*argv, "--", str(path)]
 
 
 def queue_idle(printer):

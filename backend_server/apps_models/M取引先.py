@@ -12,6 +12,9 @@ from sqlalchemy import Column, Boolean, String, Text, false
 from database import AppsBase as Base
 
 
+自社取引先ID = "T001"
+
+
 class M取引先(Base):
     """M取引先テーブル（取引先マスタ）"""
     __tablename__ = "M取引先"
@@ -26,6 +29,7 @@ class M取引先(Base):
     取引先郵便番号 = Column(Text)
     取引先住所 = Column(Text)
     取引先電話番号 = Column(Text)
+    取引先FAX番号 = Column(String(40), nullable=True)
     取引先メールアドレス = Column(Text)
     取引先備考 = Column(Text)
     有効 = Column(Boolean, nullable=False, default=True)

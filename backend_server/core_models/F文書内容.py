@@ -78,6 +78,7 @@ class F文書内容(保守項目, FilingBase):
     金額 = Column(Integer)
     備考 = Column(Text, nullable=False)
     ファイル名 = Column(Text, nullable=False)
+    用紙サイズ = Column(String(2), nullable=True)
     バイト数 = Column(Integer, nullable=False)
     SHA256 = Column(String(64), nullable=False)
     相対パス = Column(Text, nullable=False, unique=True)

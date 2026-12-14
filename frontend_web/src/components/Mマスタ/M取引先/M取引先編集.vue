@@ -51,6 +51,7 @@ const form = reactive({
   取引先郵便番号: '',
   取引先住所: '',
   取引先電話番号: '',
+  取引先FAX番号: '',
   取引先メールアドレス: '',
   取引先備考: '',
   有効: true
@@ -97,6 +98,7 @@ const resetForm = () => {
   form.取引先郵便番号 = '';
   form.取引先住所 = '';
   form.取引先電話番号 = '';
+  form.取引先FAX番号 = '';
   form.取引先メールアドレス = '';
   form.取引先備考 = '';
   form.有効 = true;
@@ -111,6 +113,7 @@ const applyDataToForm = (data: M取引先) => {
   form.取引先郵便番号 = data?.取引先郵便番号 || '';
   form.取引先住所 = data?.取引先住所 || '';
   form.取引先電話番号 = data?.取引先電話番号 || '';
+  form.取引先FAX番号 = data?.取引先FAX番号 || '';
   form.取引先メールアドレス = data?.取引先メールアドレス || '';
   form.取引先備考 = data?.取引先備考 || '';
   form.有効 = data?.有効 ?? true;
@@ -262,6 +265,7 @@ const saveData = async () => {
       取引先郵便番号: form.取引先郵便番号,
       取引先住所: form.取引先住所,
       取引先電話番号: form.取引先電話番号,
+      取引先FAX番号: form.取引先FAX番号.trim() || null,
       取引先メールアドレス: form.取引先メールアドレス,
       取引先備考: form.取引先備考,
       有効: form.有効
@@ -399,6 +403,10 @@ watch(() => route.query, async (query) => {
               <div class="detail-row">
                 <div class="detail-label">電話番号</div>
                 <div class="detail-value"><input v-model="form.取引先電話番号" type="text" class="detail-input w-2x center-input" :readonly="isViewMode" /></div>
+              </div>
+              <div class="detail-row">
+                <label for="form-partner-fax" class="detail-label">FAX番号</label>
+                <div class="detail-value"><input id="form-partner-fax" v-model="form.取引先FAX番号" type="tel" maxlength="40" class="detail-input w-2x center-input" :readonly="isViewMode" /></div>
               </div>
               <div class="detail-row">
                 <div class="detail-label">メールアドレス</div>

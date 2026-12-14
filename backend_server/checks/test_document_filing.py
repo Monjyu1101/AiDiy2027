@@ -115,16 +115,20 @@ class FilingTests(unittest.TestCase):
             except OSError:
                 pass  # Windowsではシンボリックリンクが許されない環境もある。
 
+        previous_db = Path(self.engine.url.database)
+        old_contents = previous_db.read_bytes()
         next_db = self.root.parent / "datas" / "files_v20261212.db"
         self.engine = database._engine(str(next_db))
         self.addCleanup(self.engine.dispose)
         initialize_filing(self.engine)
+        self.assertEqual(previous_db.read_bytes(), old_contents)
         with Session(self.engine) as db:
             docs = {row.文書ID: row for row in db.scalars(select(F文書内容))}
             self.assertEqual(set(docs), {first["文書ID"], revised["文書ID"], custom_key,
                                          old_key, nested_key, unclear_key, large_key})
             self.assertEqual(docs[first["文書ID"]].文書束ID, docs[revised["文書ID"]].文書束ID)
             self.assertEqual(docs[first["文書ID"]].金額, 0)
+            self.assertIsNone(docs[first["文書ID"]].用紙サイズ)
             self.assertEqual((docs[custom_key].取引先, docs[custom_key].伝票番号,
                               docs[custom_key].金額, docs[custom_key].登録日時),
                              ("メーカー", "S-1", None, "2026-12-11T03:30:00.123456+00:00"))

@@ -163,6 +163,18 @@ class TaxRateMastersTest(unittest.TestCase):
         item["取引先ID"] = "INV2"
         self.assertEqual(self.post("M取引先/登録", {**item, field: number})["data"][field], number)
 
+    def test_partner_fax_preserved_when_omitted_and_cleared_explicitly(self):
+        key = {"取引先ID": "FAX-TEST"}
+        item = {**key, "取引先名": "試験取引先", "取引先分類ID": "1"}
+        fax = "取引先FAX番号"
+        self.assertIsNone(self.post("M取引先/登録", item)["data"][fax])
+        value = "000-0000-0101"
+        self.post("M取引先/変更", {**key, fax: value})
+        self.post("M取引先/変更", {**key, "取引先備考": "部分更新"})
+        self.assertEqual(self.post("V取引先/一覧")["data"]["items"][0][fax], value)
+        self.post("M取引先/変更", {**key, fax: " "})
+        self.assertIsNone(self.post("M取引先/取得", key)["data"][fax])
+
     def test_seed_data_uses_master_defaults(self):
         from sqlalchemy.orm import Session
         from apps_crud.M商品 import init_M商品_data
@@ -172,6 +184,10 @@ class TaxRateMastersTest(unittest.TestCase):
         with Session(self.engine) as db:
             init_M商品_data(db)
             init_M取引先_data(db)
+            company = db.get(取引先行, "T001")
+            self.assertEqual(company.取引先分類ID, "0")
+            self.assertEqual(company.取引先FAX番号, "000-0000-0002")
+            self.assertIn("要設定", company.取引先名)
             self.assertEqual({row.税率区分ID for row in db.query(商品行)}, {1})
             self.assertEqual({(row.非課税取引先チェック_売上時, row.非課税取引先チェック_仕入時) for row in db.query(取引先行)}, {(False, False)})
 

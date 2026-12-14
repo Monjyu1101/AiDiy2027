@@ -3,6 +3,7 @@
 import axios from 'axios';
 import apiClient from '../../../api/client';
 import { qConfirm } from '../../../utils/qAlert';
+import type { 用紙サイズ } from '../用紙サイズ';
 
 export type 保守情報 = Partial<Record<
   '登録日時' | '登録利用者ID' | '登録利用者名' | '登録端末ID' |
@@ -25,7 +26,7 @@ export async function プリンター候補(signal?: AbortSignal) {
 export const 最大ファイル = 10 * 1024 * 1024;
 
 export interface 文書項目 {
-  文書分類ID: string; 文書日付: string; タイトル: string; 取引先: string; 伝票番号: string; 金額: number | null; 備考: string;
+  用紙サイズ?: 用紙サイズ | null; 文書分類ID: string; 文書日付: string; タイトル: string; 取引先: string; 伝票番号: string; 金額: number | null; 備考: string;
 }
 export interface 文書 extends 文書項目, 保守情報 {
   文書ID: string; 文書束ID: string; 版数?: number; 文書分類名: string; 分類プリンター?: string | null; ファイル名: string; バイト数: number; 有効: boolean; 印刷確認日時: string | null; 登録日時: string; 更新日時: string;

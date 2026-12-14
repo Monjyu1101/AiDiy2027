@@ -104,6 +104,8 @@ def update_M取引先(
         item.取引先住所 = request.取引先住所
     if request.取引先電話番号 is not None:
         item.取引先電話番号 = request.取引先電話番号
+    if "取引先FAX番号" in request.model_fields_set:
+        item.取引先FAX番号 = request.取引先FAX番号
     if request.取引先メールアドレス is not None:
         item.取引先メールアドレス = request.取引先メールアドレス
     if request.取引先備考 is not None:

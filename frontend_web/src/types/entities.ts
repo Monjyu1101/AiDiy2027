@@ -104,6 +104,7 @@ export interface M取引先 extends AuditFields {
   取引先郵便番号: string | null
   取引先住所: string | null
   取引先電話番号: string | null
+  取引先FAX番号: string | null
   取引先メールアドレス: string | null
   取引先備考: string | null
   有効: boolean

@@ -20,6 +20,7 @@ from core_crud.utils import create_audit_fields, update_audit_fields
 from core_models.F文書内容 import F文書内容, F文書分類, F文書印刷確認, FilingBase, FilingSessionLocal
 from core_router.F文書内容 import 原本パス, 原本を保存, 保存先を割り当て
 from . import devices, naming
+from .paper import 既定用紙サイズ
 
 log = logging.getLogger(__name__)
 LEASE = 180  # 外部コマンドの上限より長くする。異常終了時のみ期限切れ回収。
@@ -59,6 +60,7 @@ class F文書発行(QueueFields, FilingBase):
     文書日付: Mapped[str] = mapped_column(String(10))
     取引先: Mapped[str] = mapped_column(Text)
     金額: Mapped[int] = mapped_column(Integer)
+    用紙サイズ: Mapped[str] = mapped_column(String(2), default=既定用紙サイズ, server_default=既定用紙サイズ)
     HTML: Mapped[str] = mapped_column(Text)
     依頼署名: Mapped[str] = mapped_column(String(64))
     準備相対パス: Mapped[str] = mapped_column(Text, default="")
@@ -71,6 +73,7 @@ class F文書印刷(QueueFields, FilingBase):
     プリンター: Mapped[str] = mapped_column(Text)
     分類指定: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
     部数: Mapped[int] = mapped_column(Integer)
+    用紙サイズ: Mapped[str] = mapped_column(String(2), default=既定用紙サイズ, server_default=既定用紙サイズ)
     OSジョブID: Mapped[str | None] = mapped_column(Text)
     SHA256: Mapped[str] = mapped_column(String(64))
 
@@ -280,7 +283,7 @@ class Worker:
                 return
             if not exists:
                 原本を保存(target, pdf)
-            db.add(F文書内容(文書ID=row.文書ID, 利用者ID=row.利用者ID, 文書分類ID="売上伝票", 文書日付=row.文書日付,
+            db.add(F文書内容(文書ID=row.文書ID, 利用者ID=row.利用者ID, 文書分類ID="売上伝票", 文書日付=row.文書日付, 用紙サイズ=row.用紙サイズ,
                        タイトル=row.タイトル, 取引先=row.取引先, 伝票番号=row.伝票ID, 金額=row.金額, 備考="",
                        文書束ID=naming.文書束("売上伝票", row.文書日付, row.取引先, row.伝票ID, row.金額, row.文書ID),
                        ファイル名="売上伝票_" + re.sub(r"[^\w.-]", "_", row.伝票ID) + ".pdf", 相対パス=target, バイト数=len(pdf),
@@ -300,6 +303,7 @@ class Worker:
                 if doc is None or doc.利用者ID != row.利用者ID or not doc.有効:
                     raise devices.DeviceError("印刷対象の有効な文書がありません。")
                 target, printer, copies, sha = doc.相対パス, row.プリンター, row.部数, row.SHA256
+                用紙サイズ = row.用紙サイズ
             if confirmed:
                 self._mark(key, token, "対象外", "印刷済みの文書です。")
                 return
@@ -310,7 +314,7 @@ class Worker:
                 content = file.read(devices.PDF_LIMIT + 1)
             if not devices.valid_pdf(content) or hashlib.sha256(content).hexdigest() != sha:
                 raise devices.DeviceError("原本PDFが登録時の内容と一致しません。")
-            devices.print_command(printer, copies, path)
+            devices.print_command(printer, copies, path, 用紙サイズ)
         except devices.DeviceError as exc:
             self._mark(key, token, 失敗, str(exc))
             return
@@ -323,7 +327,7 @@ class Worker:
             with TemporaryDirectory(prefix="aidiy-print-") as directory:
                 staged = Path(directory) / f"文書_{key}.pdf"
                 staged.write_bytes(content)
-                job = devices.spool(devices.print_command(printer, copies, staged))
+                job = devices.spool(devices.print_command(printer, copies, staged, 用紙サイズ))
         except Exception:
             self._mark(key, token, 要確認, "受付が不明です。再印刷前にプリンターを確認してください。")
             return

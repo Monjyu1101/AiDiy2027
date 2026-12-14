@@ -208,7 +208,7 @@ def 分類確認(db, key, existing=None):
 def 表示(row, printed=None, classification=None):
     data = {key: getattr(row, key) for key in (
         "文書ID", "文書束ID", "文書日付", "文書分類ID", "タイトル", "取引先", "伝票番号", "金額", "備考",
-        "ファイル名", "バイト数", "有効", *保守列,
+        "ファイル名", "用紙サイズ", "バイト数", "有効", *保守列,
     )}
     return {**data, "印刷確認日時": printed, "文書分類名": classification or row.文書分類ID}
 
@@ -258,13 +258,16 @@ def 一覧(req: 一覧入力, db: DB, user: 所有ID):
     filters = req.列フィルタ
     fields = {"文書日付": F文書内容.文書日付, "タイトル": F文書内容.タイトル,
               "取引先": F文書内容.取引先, "伝票番号": F文書内容.伝票番号,
-              "金額": F文書内容.金額, "ファイル": F文書内容.ファイル名}
+              "金額": F文書内容.金額, "ファイル": F文書内容.ファイル名,
+              "用紙サイズ": F文書内容.用紙サイズ}
     for key, column in fields.items():
         if value := filters.get(key):
             if key == "金額":
                 value = value.replace(",", "").removesuffix("円").strip()
             elif key == "文書日付":
                 value = value.replace("/", "-")
+            elif key == "用紙サイズ":
+                value = value.partition("縦")[0]
             if value:
                 cond.append(listing.部分一致(column, value))
     if value := filters.get("文書分類名"):

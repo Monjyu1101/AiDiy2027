@@ -14,7 +14,8 @@ from sqlalchemy import case, func, literal, or_, select, text, update
 import deps
 from core_filing import devices, jobs, listing
 from core_crud.utils import create_audit_fields, update_audit_fields
-from core_filing.sales import 伝票HTML
+from core_filing.paper import 既定用紙サイズ, 用紙サイズ型
+from core_filing.sales import 宛名, 伝票HTML
 from core_models.F文書内容 import F文書内容, F文書分類, F文書印刷確認
 from core_router.F文書内容 import DB, 入力, 所有ID, 文書キー, 文書ID型, 所有文書, 原本パス, 印刷確認一覧, 監査情報
 from core_schema.common import ResponseBase
@@ -48,6 +49,7 @@ class 制御(入力):
 
 class 売上入力(入力):
     売上伝票ID: str = Field(min_length=1, max_length=100)
+    用紙サイズ: 用紙サイズ型 = 既定用紙サイズ
 
 
 class 印刷入力(文書キー):
@@ -55,6 +57,7 @@ class 印刷入力(文書キー):
     プリンター: str | None = Field(default=None, min_length=1, max_length=240)
     確認先: str | None = Field(default=None, min_length=1, max_length=240)
     部数: int = Field(default=1, strict=True, ge=1, le=20)
+    用紙サイズ: 用紙サイズ型 = 既定用紙サイズ
 
 
 class 依頼キー(入力):
@@ -66,7 +69,7 @@ def ok(data):
 
 
 def visible(row):
-    keys = ["ID", "文書ID", "タイトル", "状態", "エラー", "受付日時", "更新日時"]
+    keys = ["ID", "文書ID", "タイトル", "状態", "エラー", "受付日時", "更新日時", "用紙サイズ"]
     keys += ["伝票ID", "取引先"] if isinstance(row, jobs.F文書発行) else ["プリンター", "部数", "OSジョブID"]
     return {key: getattr(row, key) for key in keys}
 
@@ -74,7 +77,7 @@ def visible(row):
 @router.post("/F文書発行/売上登録", response_model=ResponseBase)
 def 売上登録(req: 売上入力, db: DB, user: 所有ID, audit: 監査情報, apps=Depends(deps.get_apps_db)):
     from apps_crud.T商品売上 import build_T商品売上_data, get_T商品売上
-    from apps_models.M取引先 import M取引先
+    from apps_models.M取引先 import M取引先, 自社取引先ID
 
     # 単一の読取トランザクションに固定。Appsには一切書き込まない。
     apps.execute(text("BEGIN"))
@@ -84,11 +87,21 @@ def 売上登録(req: 売上入力, db: DB, user: 所有ID, audit: 監査情報,
     if not data["明細一覧"]:
         raise HTTPException(422, "明細のある売上伝票を選んでください。")
     partner = apps.get(M取引先, data["取引先ID"]) if data["取引先ID"] else None
+    issuer = apps.get(M取引先, 自社取引先ID)
+    if not issuer or not issuer.有効:
+        raise HTTPException(422, "M取引先で自社情報（T001）を登録し、有効にしてください。")
     name = partner.取引先名 if partner else (data["取引先ID"] or "")
+
+    def 帳票宛名(record, 名前):
+        if record is None:
+            return 宛名(名前=名前)
+        return 宛名(名前=名前, 郵便番号=record.取引先郵便番号 or "", 住所=record.取引先住所 or "",
+                  電話番号=record.取引先電話番号 or "", FAX番号=record.取引先FAX番号 or "",
+                  インボイス登録番号=record.インボイス登録番号 or "")
     tax = data["税額"]
     if hasattr(tax, "model_dump"):
         data["税額"] = tax.model_dump()
-    html = 伝票HTML(data, name)
+    html = 伝票HTML(data, 帳票宛名(partner, name), 帳票宛名(issuer, issuer.取引先名), req.用紙サイズ)
     apps.rollback()
     frozen = html.encode("utf-8")
     if len(frozen) > 2 * 1024 * 1024:
@@ -101,7 +114,7 @@ def 売上登録(req: 売上入力, db: DB, user: 所有ID, audit: 監査情報,
     if row is None:
         row = model(ID=uuid.uuid4().hex, 利用者ID=user, 文書ID=uuid.uuid4().hex,
                     タイトル=f"売上伝票 {req.売上伝票ID}", 文書日付=date.fromisoformat(data["売上日"]).isoformat(),
-                    伝票ID=req.売上伝票ID, 取引先=name, 金額=int(tax["伝票税込金額"]), HTML=html, 依頼署名=digest, **create_audit_fields(audit, timestamp=jobs.now()))
+                    伝票ID=req.売上伝票ID, 取引先=name, 用紙サイズ=req.用紙サイズ, 金額=int(tax["伝票税込金額"]), HTML=html, 依頼署名=digest, **create_audit_fields(audit, timestamp=jobs.now()))
         db.add(row)
     db.commit()
     return ok(visible(row))
@@ -137,7 +150,7 @@ def PDF候補(db: DB, user: 所有ID):
     destinations = dict(db.execute(select(F文書分類.文書分類ID, F文書分類.プリンター)
                                    .where(F文書分類.文書分類ID.in_({row.文書分類ID for row in rows}))).all())
     return ok([{"文書ID": row.文書ID, "タイトル": row.タイトル, "印刷確認日時": printed.get(row.文書ID),
-                "分類プリンター": destinations.get(row.文書分類ID)} for row in rows])
+                "分類プリンター": destinations.get(row.文書分類ID), "用紙サイズ": row.用紙サイズ} for row in rows])
 
 
 def 印刷先(db, doc, preferred):
@@ -161,7 +174,7 @@ def 印刷登録(req: 印刷入力, db: DB, user: 所有ID, audit: 監査情報)
         if printer not in devices.printers():
             raise HTTPException(422, "文書分類に設定したプリンターが見つかりません。" if category_route
                                 else "一覧にある既定プリンターを指定してください。")
-        devices.print_command(printer, req.部数, 原本パス(doc.相対パス))
+        devices.print_command(printer, req.部数, 原本パス(doc.相対パス), req.用紙サイズ)
     except devices.DeviceError as exc:
         raise HTTPException(503, str(exc)) from None
     except OSError:
@@ -177,11 +190,12 @@ def 印刷登録(req: 印刷入力, db: DB, user: 所有ID, audit: 監査情報)
     if row is None and 印刷確認一覧(db, [doc.文書ID]):
         raise HTTPException(409, "印刷済みの文書です。再印刷する場合は「ブラウザーで印刷」を使ってください。")
     if row is not None:
-        if (row.利用者ID, row.文書ID, row.プリンター, row.部数) != (user, req.文書ID, printer, req.部数):
+        if (row.利用者ID, row.文書ID, row.プリンター, row.部数, row.用紙サイズ) != (
+                user, req.文書ID, printer, req.部数, req.用紙サイズ):
             raise HTTPException(409, "別の印刷依頼が同じIDを使用しています。")
     else:
         row = jobs.F文書印刷(ID=req.依頼ID, 利用者ID=user, 文書ID=doc.文書ID, タイトル=doc.タイトル,
-                       プリンター=printer, 分類指定=category_route, 部数=req.部数, SHA256=doc.SHA256, **create_audit_fields(audit, timestamp=jobs.now()))
+                       プリンター=printer, 分類指定=category_route, 部数=req.部数, 用紙サイズ=req.用紙サイズ, SHA256=doc.SHA256, **create_audit_fields(audit, timestamp=jobs.now()))
         db.add(row)
     db.commit()
     return ok(visible(row))
@@ -190,7 +204,7 @@ def 印刷登録(req: 印刷入力, db: DB, user: 所有ID, audit: 監査情報)
 def 発行済み未依頼(owner):
     doc, issued, queued = F文書内容, jobs.F文書発行, jobs.F文書印刷
     # PDF原本の確定と索引登録が済んだ発行分だけ。印刷依頼に変わったら二重表示しない。
-    return (select(doc.文書ID, doc.タイトル, doc.登録日時, doc.更新日時, doc.有効, doc.文書分類ID)
+    return (select(doc.文書ID, doc.タイトル, doc.登録日時, doc.更新日時, doc.有効, doc.文書分類ID, doc.用紙サイズ)
             .join(issued, issued.文書ID == doc.文書ID)
             .where(doc.利用者ID == owner, issued.利用者ID == owner, issued.状態 == "発行済み",
                    doc.相対パス.endswith(".pdf"),
@@ -202,7 +216,7 @@ def 印刷一覧(db, req, user):
     requests = (
         select(queued.ID, queued.文書ID, queued.タイトル, queued.状態, queued.エラー, queued.受付日時,
                queued.更新日時, queued.プリンター, queued.部数, queued.OSジョブID,
-               func.coalesce(doc.有効, True).label("有効"), literal(False).label("原本行"))
+               func.coalesce(doc.有効, True).label("有効"), literal(False).label("原本行"), queued.用紙サイズ.label("用紙サイズ"))
         .outerjoin(doc, (doc.文書ID == queued.文書ID) & (doc.利用者ID == user))
         .where(queued.利用者ID == user))
     pdf = 発行済み未依頼(user).subquery()
@@ -210,7 +224,7 @@ def 印刷一覧(db, req, user):
         select(literal("pdf:") + pdf.c.文書ID, pdf.c.文書ID, pdf.c.タイトル,
                case((stamp.確認日時.is_not(None), "印刷済み"), else_="印刷未依頼"), literal(""),
                pdf.c.登録日時, pdf.c.更新日時, F文書分類.プリンター, literal(None), literal(None),
-               pdf.c.有効, literal(True))
+               pdf.c.有効, literal(True), pdf.c.用紙サイズ)
         .outerjoin(stamp, stamp.文書ID == pdf.c.文書ID)
         .outerjoin(F文書分類, F文書分類.文書分類ID == pdf.c.文書分類ID))
     rows = requests.union_all(originals).subquery()
@@ -226,7 +240,7 @@ def 印刷一覧(db, req, user):
     count_query = select(func.count()).select_from(rows)
     base_total = db.scalar(count_query.where(*cond)) or 0
     columns = {"受付日時": (fields.受付日時,), "タイトル": (fields.タイトル,), "状態": (fields.状態,),
-               "送信情報": (fields.プリンター, fields.部数), "処理結果": (fields.エラー, fields.OSジョブID)}
+               "送信情報": (fields.プリンター, fields.部数), "用紙サイズ": (fields.用紙サイズ,), "処理結果": (fields.エラー, fields.OSジョブID)}
     for key, options in columns.items():
         if value := req.列フィルタ.get(key):
             if key == "状態" and value == "印刷済み":
@@ -234,6 +248,8 @@ def 印刷一覧(db, req, user):
                 continue
             if key == "受付日時":
                 value = value.replace("/", "-")
+            elif key == "用紙サイズ":
+                value = value.partition("縦")[0]
             cond.append(or_(*(listing.部分一致(column, value) for column in options)))
     total = db.scalar(count_query.where(*cond)) if any(req.列フィルタ.values()) else base_total
     shown, page, offset, size = listing.ページ範囲(total, req.ページ, req.件数制限)
@@ -293,11 +309,13 @@ def 一覧(queue_kind: 種類, req: 一覧条件, db: DB, user: 所有ID):
     count_query = select(func.count()).select_from(model).outerjoin(F文書内容, linked)
     base_total = db.scalar(count_query.where(*cond)) or 0
     fields = {"受付日時": (model.受付日時,), "タイトル": (model.タイトル,), "状態": (model.状態,),
-              "送信情報": (model.取引先,), "処理結果": (model.エラー,)}
+              "送信情報": (model.取引先,), "用紙サイズ": (model.用紙サイズ,), "処理結果": (model.エラー,)}
     for key, columns in fields.items():
         if value := req.列フィルタ.get(key):
             if key == "受付日時":
                 value = value.replace("/", "-")
+            elif key == "用紙サイズ":
+                value = value.partition("縦")[0]
             cond.append(or_(*(listing.部分一致(column, value) for column in columns)))
     total = db.scalar(count_query.where(*cond)) if any(req.列フィルタ.values()) else base_total
     shown, page, offset, size = listing.ページ範囲(total, req.ページ, req.件数制限)

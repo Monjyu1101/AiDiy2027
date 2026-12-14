@@ -18,6 +18,7 @@ import apiClient from '../../../api/client';
 import { qConfirm, qMessage } from '../../../utils/qAlert';
 import { saveReturnMessage } from '../../../utils/listSessionState';
 import InvoiceHeader from '../components/伝票見出し.vue';
+import SalesIssueDialog from '../../Fファイリング/F文書発行/売上PDF発行.vue';
 import { useInvoiceTaxPreview } from '../components/useInvoiceTaxPreview';
 import type { M取引先, 伝票税額 } from '../../../types';
 import { 税率区分名を取得, 税率区分表示 } from '../../Mマスタ/M税率/税率API';
@@ -567,22 +568,8 @@ onMounted(async () => {
   await applyQueryParams(route.query);
 });
 
-const PDF依頼中 = ref(false);
-async function 売上PDF文書発行() {
-  const id = form.売上伝票ID;
-  if (!id || PDF依頼中.value) return;
-  PDF依頼中.value = true;
-  try {
-    if (!await qConfirm(`保存済みの売上伝票「${id}」をPDF文書発行しますか？ 未保存の入力は含まれません。`)) return;
-    const { data } = await apiClient.post('/core/F文書発行/売上登録', { 売上伝票ID: id });
-    if (data.status !== 'OK') throw new Error(data.message || '発行依頼を登録できませんでした。');
-    showMessage('PDF文書発行依頼を登録しました。処理状況はF文書発行で確認できます。', 'success');
-  } catch (error) {
-    const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
-    showMessage(typeof detail === 'string' ? detail : 'PDF文書発行依頼を登録できませんでした。', 'error');
-  } finally {
-    PDF依頼中.value = false;
-  }
+function PDF発行受付済み() {
+  showMessage('PDF文書発行依頼を登録しました。処理状況はF文書発行で確認できます。', 'success');
 }
 
 watch(() => route.query, async (query) => {
@@ -604,8 +591,8 @@ watch(() => route.query, async (query) => {
       <div class="section">
         <div class="toolbar">
           <button class="btn btn-secondary" @click="backToList">一覧に戻る</button>
-          <button v-if="!isCreateMode && form.売上伝票ID && form.有効" type="button" class="btn btn-primary"
-                  :disabled="PDF依頼中" @click="売上PDF文書発行">PDF文書発行</button>
+          <SalesIssueDialog v-if="!isCreateMode && form.売上伝票ID && form.有効"
+                            :伝票ID="form.売上伝票ID" @完了="PDF発行受付済み" />
           <RouterLink class="btn btn-secondary" :to="{ name: 'F文書発行一覧', query: { URLメニュー: URLメニュー || '/Tトラン', URL戻り先: route.fullPath } }">F文書発行へ</RouterLink>
         </div>
 

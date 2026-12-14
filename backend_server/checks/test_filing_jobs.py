@@ -18,7 +18,8 @@ from sqlalchemy.orm import sessionmaker
 
 from database import _engine
 import deps
-from core_filing import devices, jobs
+from core_filing import devices, jobs, sales
+from apps_models.M取引先 import M取引先
 from core_models.F文書内容 import F文書内容, F文書分類 as Category, get_filing_db, initialize_filing
 from core_router import F文書処理, F文書内容 as documents, F文書分類 as categories
 
@@ -34,11 +35,16 @@ SALE = {"売上伝票ID": "HO00000001", "売上日": "2026-12-10", "売上備考
 class FilingJobsTest(unittest.TestCase):
     def setUp(self):
         root = Path(self.enterContext(TemporaryDirectory()))
-        self.engine = _engine(str(root / "datas/files_v20261211.db"))
+        self.engine = _engine(str(root / "datas/files_v20261212.db"))
         self.session = sessionmaker(bind=self.engine)
         self.addCleanup(self.engine.dispose)
         self.enterContext(patch.object(documents, "原本ルート", return_value=root / "files"))
         initialize_filing(self.engine)
+        M取引先.__table__.create(self.engine)
+        with self.session() as db:
+            db.add(M取引先(取引先ID="T001", 取引先名="自社の試験会社", 取引先分類ID="0", 有効=True,
+                        **create_audit_fields({"端末ID": "fixture"}, timestamp=jobs.now())))
+            db.commit()
         self.issue = jobs.Worker(jobs.F文書発行, self.session)
         self.printing = jobs.Worker(jobs.F文書印刷, self.session)
         self.addCleanup(self.issue.shutdown)
@@ -67,13 +73,13 @@ class FilingJobsTest(unittest.TestCase):
     def post(self, route, body=None, actor="owner"):
         return self.client.post("/core/" + route, json=body or {}, headers={"authorization": actor})
 
-    def enqueue(self):
-        r = self.post("F文書発行/売上登録", {"売上伝票ID": SALE["売上伝票ID"]})
+    def enqueue(self, **fields):
+        r = self.post("F文書発行/売上登録", {"売上伝票ID": SALE["売上伝票ID"], **fields})
         self.assertEqual(r.status_code, 200, r.text)
         return r.json()["data"]
 
-    def pdf(self):
-        row = self.enqueue()
+    def pdf(self, **fields):
+        row = self.enqueue(**fields)
         with patch.object(devices, "render", return_value=PDF):
             self.issue.process(*self.issue.claim())
         return row
@@ -85,7 +91,7 @@ class FilingJobsTest(unittest.TestCase):
             self.issue.process(*self.issue.claim())
         self.assertIn("&lt;script&gt;no", render.call_args.args[0])
         self.assertNotIn("更新後", render.call_args.args[0])
-        self.assertIn("伝票税込金額：110", render.call_args.args[0])
+        self.assertIn("<span>伝票税込金額：</span><span>110 円</span>", render.call_args.args[0])
         with self.session() as db:
             self.assertEqual(db.get(jobs.F文書発行, row["ID"]).状態, "発行済み")
             doc = db.get(F文書内容, row["文書ID"])
@@ -112,8 +118,75 @@ class FilingJobsTest(unittest.TestCase):
         with pdfium.PdfDocument(pdf) as document:
             text = "".join(page.get_textpage().get_text_bounded() for page in document)
         compact = "".join(text.split()).replace("：", ":")
-        for value in ("HO00000001", "テスト商品", "伝票税抜金額:100", "税額合計:10", "伝票税込金額:110"):
+        for value in ("HO00000001", "1/1", "テスト商品", "明細合計金額:100", "10%消費税額", "伝票税込金額:110"):
             self.assertIn(value, compact)
+
+    def test_paper_is_persisted_and_listed_separately_for_pdf_and_print(self):
+        row = self.pdf(用紙サイズ="A5")
+        self.assertEqual(row["用紙サイズ"], "A5")
+        for route in ("F文書発行/処理一覧", "F文書内容/一覧", "F文書印刷/処理一覧"):
+            items = self.post(route, {"列フィルタ": {"用紙サイズ": "A5縦"}}).json()["data"]["items"]
+            self.assertEqual([x["用紙サイズ"] for x in items], ["A5"])
+        self.assertEqual(self.post("F文書印刷/PDF候補").json()["data"][0]["用紙サイズ"], "A5")
+        body = {"依頼ID": "e" * 32, "文書ID": row["文書ID"], "プリンター": "Office", "用紙サイズ": "B5"}
+        with patch.object(devices, "printers", return_value=["Office"]), patch.object(
+                devices, "print_command", return_value=["fixture"]) as command, patch.object(devices, "spool", return_value="1"):
+            self.assertEqual(self.post("F文書印刷/登録", body).json()["data"]["用紙サイズ"], "B5")
+            self.assertEqual(self.post("F文書印刷/登録", {**body, "用紙サイズ": "A4"}).status_code, 409)
+            self.assertEqual(self.post("F文書印刷/登録", {**body, "用紙サイズ": "Illegal"}).status_code, 422)
+            self.printing.process(*self.printing.claim())
+            self.assertEqual(command.call_args.args[-1], "B5")
+        items = self.post("F文書印刷/処理一覧", {"列フィルタ": {"用紙サイズ": "B5縦（JIS）"}}).json()["data"]["items"]
+        self.assertEqual([x["用紙サイズ"] for x in items], ["B5"])
+        with self.session() as db:
+            self.assertEqual(db.get(F文書内容, row["文書ID"]).用紙サイズ, "A5")
+
+    def test_document_contacts_come_from_recipient_and_fixed_issuer(self):
+        with self.session() as db:
+            issuer = db.get(M取引先, "T001")
+            issuer.取引先FAX番号 = "000-0000-0002"
+            issuer.インボイス登録番号 = "T0000000000002"
+            db.add(M取引先(取引先ID="T101", 取引先名="相手先", 取引先分類ID="1", 有効=True,
+                        取引先FAX番号="000-0000-0001", インボイス登録番号="T0000000000001",
+                        **create_audit_fields({"端末ID": "fixture"}, timestamp=jobs.now())))
+            db.commit()
+        with patch.dict(SALE, {"取引先ID": "T101"}):
+            row = self.enqueue()
+            with self.session() as db:
+                html = db.get(jobs.F文書発行, row["ID"]).HTML
+                self.assertIn(sales._css文字列("FAX:000-0000-0001"), html)
+                left, right = html.split('<section class="party issuer">', 1)
+                self.assertIn("相手先 御中", left)
+                self.assertIn("登録番号：T0000000000001", left)
+                self.assertIn("FAX:000-0000-0002", right)
+                self.assertIn("登録番号：T0000000000002", right)
+                self.assertNotIn("T0000000000001", right)
+                db.get(M取引先, "T001").有効 = False
+                db.commit()
+            response = self.post("F文書発行/売上登録", {"売上伝票ID": SALE["売上伝票ID"]})
+            self.assertEqual(response.status_code, 422)
+            self.assertIn("T001", response.json()["detail"])
+
+    def test_multipage_pdf_uses_page_counters_and_saved_size(self):
+        if not devices.browser():
+            self.skipTest("PDF発行用のChromeまたはEdgeが必要")
+        import pypdfium2 as pdfium
+        rows = [{**SALE["明細一覧"][0], "明細SEQ": i, "商品名": f"ITEM{i:03d}"} for i in range(1, 71)]
+        html = sales.伝票HTML({**SALE, "明細一覧": rows},
+                             sales.宛名(インボイス登録番号="T0000000000001"), sales.宛名(), "A5")
+        with pdfium.PdfDocument(devices.render(html)) as doc:
+            self.assertGreater(len(doc), 1)
+            combined = []
+            for i, page in enumerate(doc, 1):
+                width, height = page.get_size()
+                self.assertAlmostEqual(width, 148 * 72 / 25.4, delta=1.5)
+                self.assertAlmostEqual(height, 210 * 72 / 25.4, delta=1.5)
+                text = "".join(page.get_textpage().get_text_bounded().split())
+                self.assertIn(f"HO00000001{i}/{len(doc)}", text)
+                self.assertEqual("伝票税込金額" in text, i == len(doc))
+                combined.append(text)
+            self.assertIn("登録番号：T0000000000001", combined[0])
+            self.assertTrue(all(f"ITEM{i:03d}" in "".join(combined) for i in range(1, 71)))
 
     def test_print_list_shows_issued_pdf_before_any_print_request(self):
         first = self.enqueue()
