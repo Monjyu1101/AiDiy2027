@@ -74,7 +74,12 @@ try {
     }
     if (path === '/core/F文書印刷/処理一覧') {
       printQueries.push(body);
-      const items = body.文書ID === key ? [latestRow, ...(body.無効も表示 ? previousRows : [])] : [];
+      // 本番の処理一覧は受付後に原本行を印刷依頼行へ置き換える。
+      const active = printRegistration
+        ? { ...latestRow, ID: printRegistration.依頼ID, 原本行: false, 状態: '待機',
+          プリンター: printRegistration.確認先, 部数: printRegistration.部数 }
+        : latestRow;
+      const items = body.文書ID === key ? [active, ...(body.無効も表示 ? previousRows : [])] : [];
       data = { ...data, items, total: items.length, total_all: items.length,
         スレッド: '停止中', 更新情報: { 件数: 3, 最終更新日時: '2026-12-14T00:00:00Z' } };
     }
@@ -171,6 +176,10 @@ try {
   const { 依頼ID, ...payload } = printRegistration;
   assert.match(依頼ID, /^[0-9a-f]{32}$/);
   assert.deepEqual(payload, { 文書ID: key, プリンター: '検証プリンター', 確認先: '検証プリンター', 部数: 1, 用紙サイズ: 'B5' });
+  await current.getByRole('cell', { name: '待機', exact: true }).waitFor();
+  assert.equal(await job.isDisabled(), true, '受付済みの印刷依頼を重複登録しない');
+  assert.equal(await current.getByRole('button', { name: 'ブラウザー印刷', exact: true }).isEnabled(), true,
+    '印刷依頼行に切り替わったあとも、最新版のブラウザー印刷を残す');
   const file = page.waitForRequest(req => decodeURI(new URL(req.url()).pathname) === '/core/F文書内容/ファイル');
   await current.getByRole('button', { name: 'ブラウザー印刷', exact: true }).click();
   assert.deepEqual((await file).postDataJSON(), { 文書ID: key });

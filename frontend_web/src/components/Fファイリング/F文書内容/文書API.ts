@@ -38,7 +38,7 @@ export interface 文書項目 {
   用紙サイズ?: 用紙サイズ | null; 文書分類ID: string; 文書日付: string; タイトル: string; 取引先ID?: string | null; 取引先: string; 伝票番号: string; 金額: number | null; 備考: string;
 }
 export interface 文書 extends 文書項目, 保守情報 {
-  伝票種別?: string | null; 伝票キー?: string | null; 文書ID: string; 文書束ID: string; 版数?: number; 文書分類名: string; 分類プリンター?: string | null; ファイル名: string; バイト数: number; 有効: boolean; 印刷確認日時: string | null; 登録日時: string; 更新日時: string;
+  採番ID?: string | null; 伝票キー?: string | null; 文書ID: string; 文書束ID: string; 版数?: number; 文書分類名: string; 分類プリンター?: string | null; ファイル名: string; バイト数: number; 有効: boolean; 印刷確認日時: string | null; 登録日時: string; 更新日時: string;
 }
 export type 更新情報 = { 件数: number; 最終更新日時: string | null };
 export const 変更あり = (before: 更新情報 | undefined, after: 更新情報) =>

@@ -85,9 +85,11 @@ class FilingTests(unittest.TestCase):
         row = self.register(取引先ID="T101", 取引先="要求本文の名称", 伝票番号="HO00000001")
         self.assertEqual((row["取引先ID"], row["取引先"]), ("T101", "取引先マスター"))
         self.assertEqual(row["伝票番号"], "HO00000001")
-        self.assertIsNone(row["伝票種別"])
+        self.assertIsNone(row["採番ID"])
         self.assertIsNone(row["伝票キー"])
-        self.assertEqual(self.post("登録", {**self.body, "伝票種別": "T商品売上"}).status_code, 422)
+        issued = self.post("発行済み確認", {"採番ID": "T商品売上", "伝票番号": row["伝票番号"]})
+        self.assertEqual(issued.json()["data"], {"発行済み": False})
+        self.assertEqual(self.post("登録", {**self.body, "採番ID": "T商品売上"}).status_code, 422)
         self.assertEqual(self.post("登録", {**self.body, "取引先ID": "missing"}).status_code, 422)
         change = {**self.meta, "文書ID": row["文書ID"], "有効": True, "取引先ID": None, "取引先": "未登録の取引先"}
         saved = self.post("変更", change).json()["data"]

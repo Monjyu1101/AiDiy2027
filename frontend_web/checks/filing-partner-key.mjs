@@ -12,7 +12,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH,
 const user = { 利用者ID: 'owner', 利用者名: 'テスト利用者', 権限ID: '1' };
 const classRows = [{ 文書分類ID: '開発資料', 文書分類名: '開発資料', 有効: true }];
 const base = { 文書日付: '2026-12-22', 文書分類ID: '開発資料', 文書分類名: '開発資料', タイトル: '自社発行文書',
-  取引先: 'サンプル得意先', 取引先ID: 'T101', 伝票種別: 'T商品売上', 伝票番号: 'HO0000000008',
+  取引先: 'サンプル得意先', 取引先ID: 'T101', 採番ID: 'T商品売上', 伝票番号: 'HO0000000008',
   伝票キー: 'T商品売上：HO0000000008', 金額: 37950, 備考: '', 有効: true,
   文書ID: '1'.repeat(32), 文書束ID: '1'.repeat(32), ファイル名: '原本.pdf', バイト数: 32,
   登録日時: '2026-12-14T00:00:00Z', 更新日時: '2026-12-14T00:00:00Z' };
@@ -43,7 +43,7 @@ try {
       assert.equal(body.取引先ID, 'T101');
       assert.equal(body.取引先, 'サンプル得意先');
       assert.equal('伝票キー' in body, false);
-      manual = { ...base, ...body, 文書ID: '2'.repeat(32), 文書束ID: '2'.repeat(32), 伝票キー: null, 伝票種別: null };
+      manual = { ...base, ...body, 文書ID: '2'.repeat(32), 文書束ID: '2'.repeat(32), 伝票キー: null, 採番ID: null };
       data = manual;
     }
     await route.fulfill({ json: { status: 'OK', message: '', data } });
@@ -66,7 +66,8 @@ try {
   await page.getByLabel('先方伝票番号').waitFor();
   assert.equal(await select.inputValue(), 'T101');
   await page.goto(entry + '?文書ID=' + base.文書ID);
-  await page.getByText(base.伝票キー, { exact: true }).waitFor();
+  await page.getByText('採番ID：T商品売上', { exact: true }).waitFor();
+  await page.getByText('伝票番号：HO0000000008', { exact: true }).waitFor();
   assert.equal(await page.getByLabel('先方伝票番号').count(), 0);
   console.log('F文書内容: マスター選択・手動登録・再読込・自社発行専用の伝票キー OK');
 } finally {

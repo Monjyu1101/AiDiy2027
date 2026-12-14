@@ -346,7 +346,7 @@ class Worker:
                            .values(状態="対象外", エラー="新しい版を発行したため印刷対象外です。", **audit))
             db.add(F文書内容(文書ID=row.文書ID, 利用者ID=row.利用者ID, 文書分類ID="売上伝票", 文書日付=row.文書日付, 用紙サイズ=row.用紙サイズ,
                        タイトル=row.タイトル, 取引先ID=row.取引先ID, 取引先=row.取引先,
-                       伝票種別=naming.売上発行元, 伝票番号=row.伝票ID, 金額=row.金額, 備考="",
+                       採番ID=naming.売上発行元, 伝票番号=row.伝票ID, 金額=row.金額, 備考="",
                        文書束ID=naming.文書束("売上伝票", row.文書日付, row.取引先, row.伝票ID, row.金額, row.文書ID),
                        ファイル名="売上伝票_" + re.sub(r"[^\w.-]", "_", row.伝票ID) + ".pdf", 相対パス=target, バイト数=len(pdf),
                        SHA256=sha, 有効=active, **create_audit_fields({"端末ID": "backend_core"}, timestamp=now())))

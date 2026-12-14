@@ -373,8 +373,9 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); life.abor
         <span v-else-if="column.key === '処理結果'">{{ row.エラー || row.OSジョブID || '' }}</span>
         <div v-else-if="column.key === '操作'" class="filing-cell-actions">
           <template v-if="対象文書ID">
-            <template v-if="row.原本行 && row.文書ID === 対象文書ID && !row.無効">
-              <button type="button" class="btn btn-primary" :disabled="処理中 || !選択原本 || !印刷先 || !!選択原本.印刷確認日時"
+            <template v-if="row.文書ID === 対象文書ID && !row.無効">
+              <button type="button" class="btn btn-primary"
+                :disabled="!row.原本行 || 処理中 || !選択原本 || !印刷先 || !!選択原本.印刷確認日時"
                 @click="印刷登録">印刷依頼</button>
               <button type="button" class="btn btn-secondary" :disabled="処理中 || !選択原本"
                 @click="手動印刷(row.文書ID)">ブラウザー印刷</button>

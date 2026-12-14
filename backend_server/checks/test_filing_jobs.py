@@ -187,14 +187,22 @@ class FilingJobsTest(unittest.TestCase):
             db.get(M取引先, "T101").取引先名 = "発行依頼の後で変更"
             db.commit()
         self.assertFalse(documents.原本パス(expected).exists())
+        issue_route = "F文書内容/発行済み確認"
+        source = {"採番ID": "T商品売上", "伝票番号": "HO0000000008"}
+        self.assertFalse(self.post(issue_route, source).json()["data"]["発行済み"])
         with patch.object(devices, "render", return_value=PDF):
             self.issue.process(*self.issue.claim())
+        self.assertTrue(self.post(issue_route, source).json()["data"]["発行済み"])
+        self.assertFalse(self.post(issue_route, {**source, "採番ID": "T商品加工"}).json()["data"]["発行済み"])
+        self.assertFalse(self.post(issue_route, source, actor="other").json()["data"]["発行済み"])
+        self.assertEqual(self.post(issue_route, {**source, "採番ID": ""}).status_code, 422)
         original = documents.原本パス(expected)
         self.assertEqual(original.read_bytes(), PDF)
         key = "T商品売上：HO0000000008"
         saved = self.post("F文書内容/取得", {"文書ID": row["文書ID"]}).json()["data"]
         self.assertEqual((saved["取引先ID"], saved["取引先"], saved["伝票キー"]), ("T101", "サンプル得意先", key))
         self.assertEqual(saved["タイトル"], saved["伝票キー"])
+        self.assertEqual((saved["採番ID"], saved["伝票番号"]), ("T商品売上", "HO0000000008"))
         self.assertEqual(self.post("F文書内容/一覧", {"列フィルタ": {"伝票キー": key}}).json()["data"]["total"], 1)
         change = {k: saved[k] for k in ("文書ID", "文書分類ID", "文書日付", "タイトル", "有効", "取引先ID")}
         changed = self.post("F文書内容/変更", {**change, "伝票番号": "別の番号"})
@@ -208,7 +216,7 @@ class FilingJobsTest(unittest.TestCase):
             self.assertEqual((restored.文書日付, restored.取引先, restored.伝票番号, restored.金額),
                              ("2026-12-22", "サンプル得意先", "HO0000000008", 37950))
             self.assertEqual(restored.相対パス, expected)
-            self.assertEqual((restored.取引先ID, restored.伝票種別), ("T101", "T商品売上"))
+            self.assertEqual((restored.取引先ID, restored.採番ID), ("T101", "T商品売上"))
             self.assertEqual(restored.タイトル, key)
 
     def test_labeled_sales_original_is_windows_safe_with_long_or_reserved_values(self):

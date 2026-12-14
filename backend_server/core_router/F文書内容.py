@@ -78,6 +78,11 @@ class 文書キー(入力):
     文書ID: 文書ID型
 
 
+class 発行キー(入力):
+    採番ID: str = Field(min_length=1, max_length=40)
+    伝票番号: str = Field(min_length=1, max_length=100)
+
+
 class 文書項目(入力):
     文書分類ID: 分類ID型
     文書日付: 日付文字列
@@ -218,15 +223,15 @@ def 選択した取引先を反映(req, apps):
 
 
 def 伝票キー列():
-    return F文書内容.伝票種別 + "：" + F文書内容.伝票番号
+    return F文書内容.採番ID + "：" + F文書内容.伝票番号
 
 
 def 表示(row, printed=None, classification=None):
     data = {key: getattr(row, key) for key in (
-        "文書ID", "文書束ID", "文書日付", "文書分類ID", "タイトル", "取引先ID", "取引先", "伝票種別", "伝票番号", "金額", "備考",
+        "文書ID", "文書束ID", "文書日付", "文書分類ID", "タイトル", "取引先ID", "取引先", "採番ID", "伝票番号", "金額", "備考",
         "ファイル名", "用紙サイズ", "バイト数", "有効", *保守列,
     )}
-    voucher = naming.伝票キー(row.伝票種別, row.伝票番号) if row.伝票種別 and row.伝票番号 else None
+    voucher = naming.伝票キー(row.採番ID, row.伝票番号) if row.採番ID and row.伝票番号 else None
     return {**data, "伝票キー": voucher, "印刷確認日時": printed, "文書分類名": classification or row.文書分類ID}
 
 
@@ -286,7 +291,7 @@ def 一覧(req: 一覧入力, db: DB, user: 所有ID):
             elif key == "用紙サイズ":
                 value = value.partition("縦")[0]
             elif key == "伝票番号":
-                cond.append(F文書内容.伝票種別.is_(None))
+                cond.append(F文書内容.採番ID.is_(None))
             if value:
                 cond.append(listing.部分一致(column, value))
     if value := filters.get("文書分類名"):
@@ -338,6 +343,15 @@ def 改訂一覧(req: 改訂一覧入力, db: DB, user: 所有ID):
     return ResponseBase(status="OK", message="", data={
         "items": [表示(row, printed.get(row.文書ID)) for row in rows], "total": total, "ページ": page,
         "limit": listing.ページ件数})
+
+
+@router.post("/発行済み確認", response_model=ResponseBase)
+def 発行済み確認(req: 発行キー, db: DB, user: 所有ID):
+    # キューにあるだけの依頼は未発行。原本の索引が確定して初めて発行済みとみなす。
+    row = db.scalar(select(F文書内容.文書ID).where(
+        F文書内容.利用者ID == user, F文書内容.採番ID == req.採番ID,
+        F文書内容.伝票番号 == req.伝票番号).limit(1))
+    return ResponseBase(status="OK", message="", data={"発行済み": row is not None})
 
 
 @router.post("/取得", response_model=ResponseBase)
@@ -453,7 +467,7 @@ def 変更(req: 変更入力, db: DB, apps: AppsDB, user: 所有ID, audit: 監�
     分類確認(db, req.文書分類ID, row.文書分類ID)
     # 自社発行の元キーは索引の手動編集では変更できない。
     除外 = {"文書ID"}
-    if row.伝票種別:
+    if row.採番ID:
         除外.add("伝票番号")
     if "取引先ID" not in req.model_fields_set:
         # 従来の名前だけの更新で、保存済みマスター選択を黙って消去しない。

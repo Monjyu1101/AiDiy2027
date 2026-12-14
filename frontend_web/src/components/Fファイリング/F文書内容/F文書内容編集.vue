@@ -278,7 +278,11 @@ onBeforeUnmount(() => {
             </div>
             <label class="detail-row"><span class="detail-label">金額（円）</span><span class="detail-value"><input v-model="金額欄" class="detail-input money-input" inputmode="numeric" :maxlength="金額入力中 ? 12 : 15" @focus="金額選択" @blur="金額入力中 = false"></span></label>
             <div v-if="保存済み文書?.伝票キー" class="detail-row">
-              <span class="detail-label">伝票キー</span><span class="detail-value">{{ 保存済み文書.伝票キー }}</span>
+              <span class="detail-label">伝票キー</span>
+              <div class="detail-value filing-values">
+                <span>採番ID：{{ 保存済み文書.採番ID }}</span>
+                <span>伝票番号：{{ 保存済み文書.伝票番号 }}</span>
+              </div>
             </div>
             <label v-else class="detail-row"><span class="detail-label">先方伝票番号</span>
               <span class="detail-value"><input v-model.trim="form.伝票番号" aria-label="先方伝票番号" class="detail-input" maxlength="100" placeholder="任意"></span>

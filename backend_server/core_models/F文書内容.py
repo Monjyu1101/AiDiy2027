@@ -66,6 +66,7 @@ class F文書内容(保守項目, FilingBase):
     __tablename__ = "F文書内容"
     __table_args__ = (
         Index("ix_F文書内容_所有日付", "利用者ID", "有効", "文書日付", "文書ID"),
+        Index("ix_F文書内容_所有伝票キー", "利用者ID", "採番ID", "伝票番号"),
         Index("ix_F文書内容_所有文書束", "利用者ID", "文書束ID", "登録日時", "文書ID"),
     )
 
@@ -73,7 +74,7 @@ class F文書内容(保守項目, FilingBase):
     利用者ID = Column(Text, nullable=False)
     文書分類ID = Column(String(40), ForeignKey("F文書分類.文書分類ID"), nullable=False)
     文書日付 = Column(String(10), nullable=False)
-    伝票種別 = Column(String(40), nullable=True)
+    採番ID = Column(String(40), nullable=True)
     伝票番号 = Column(String(100), nullable=False, default="")
     文書束ID = Column(String(32), nullable=False)
     タイトル = Column(Text, nullable=False)

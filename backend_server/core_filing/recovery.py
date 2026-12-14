@@ -167,7 +167,7 @@ def 原本索引を復元(conn):
             ).on_conflict_do_nothing())
         result = conn.execute(insert(table).values(
             文書ID=key, 利用者ID="admin", 文書分類ID=category_id, 文書日付=doc_date,
-            伝票種別=source_kind, 伝票番号=number, 文書束ID=naming.文書束(category_id, doc_date, partner, number, amount, key),
+            採番ID=source_kind, 伝票番号=number, 文書束ID=naming.文書束(category_id, doc_date, partner, number, amount, key),
             タイトル=naming.伝票キー(source_kind, number) if source_kind and number else source.name[:160], 取引先ID=partner_id, 取引先=partner, 金額=amount,
             備考="保存済み原本から復元。" + note, ファイル名=source.name, バイト数=len(content),
             SHA256=hashlib.sha256(content).hexdigest(), 相対パス=relative, 有効=True, **audit,
