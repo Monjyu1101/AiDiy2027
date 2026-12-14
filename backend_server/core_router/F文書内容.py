@@ -146,7 +146,7 @@ def 原本パス(relative: str, *, create: bool = False) -> Path:
     return target
 
 
-def 保存先を割り当て(db, user, category_id, category, date, partner, number, amount, filename, key, now):
+def 保存先を割り当て(db, user, category_id, category, date, partner, number, amount, filename, key):
     # 同じ利用者・同じ文書束の旧版を判定。保存名は文書ID付きで衝突させない。
     bundle = naming.文書束(category_id, date, partner, number, amount, key)
     revised = db.scalar(select(F文書内容.文書ID).where(
@@ -157,7 +157,7 @@ def 保存先を割り当て(db, user, category_id, category, date, partner, num
             F文書発行.利用者ID == user, F文書発行.文書日付 == date, F文書発行.取引先 == partner,
             F文書発行.伝票ID == number, F文書発行.金額 == amount, F文書発行.文書ID != key,
             F文書発行.準備相対パス != "").limit(1)) is not None
-    return naming.保存相対パス(category, date, partner, number, amount, filename, key, now, revised)
+    return naming.保存相対パス(category, date, partner, number, amount, filename, key, revised)
 
 
 def 原本を保存(relative: str, content: bytes) -> None:
@@ -402,7 +402,7 @@ def _登録保存(db, user, body, audit):
     key = uuid4().hex
     try:
         relative = 保存先を割り当て(db, user, req.文書分類ID, category.文書分類名, req.文書日付,
-                              req.取引先, req.伝票番号, req.金額, filename, key, now)
+                              req.取引先, req.伝票番号, req.金額, filename, key)
     except OSError:
         db.rollback()
         raise HTTPException(503, "原本の保存先を確認できません。") from None

@@ -14,9 +14,6 @@ from core_crud.utils import create_audit_fields
 from . import naming
 
 log = logging.getLogger(__name__)
-保存日時等 = re.compile(
-    r"(作成|改訂)_([0-9]{8}_[0-9]{6}_[0-9]{6})_([0-9a-f]{32})(?:\.[a-z0-9]{1,12})?\Z"
-)
 日付付き = re.compile(r"([0-9]{8})_(.+)_(-?[0-9]+|金額なし)")
 
 
@@ -28,13 +25,16 @@ def _名前の情報(parts, mtime):
     if naming.妥当な登録名(parts) or naming.妥当な階層(parts):
         if len(parts) == 2:
             tail = parts[1][len(category) + 1:]
-            match = 保存日時等.search(tail)
+            match = naming.保存ファイル名.search(tail)
             head = tail[:match.start() - 1]
         else:
             head, suffix = parts[1:]
-            match = 保存日時等.fullmatch(suffix)
-        _, saved, key = match.groups()
-        stamp = datetime.strptime(saved, "%Y%m%d_%H%M%S_%f").replace(tzinfo=naming.JST)
+            match = naming.保存ファイル名.fullmatch(suffix)
+        key = match["文書ID"]
+        if saved := match["保存日時"]:
+            stamp = datetime.strptime(saved, "%Y%m%d_%H%M%S_%f").replace(tzinfo=naming.JST)
+        else:
+            note = " 保存日時が保存名にないため、ファイルの更新日時を登録日時として仮設定。"
         compact, middle, money = 日付付き.fullmatch(head).groups()
         document_date = date.fromisoformat(compact).isoformat()
         amount = int(money) if money != "金額なし" else None

@@ -3,6 +3,8 @@
 
 import base64
 import hashlib
+import os
+from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -89,24 +91,28 @@ class FilingTests(unittest.TestCase):
         revised = self.register(伝票番号="R20")
         from core_filing import naming
 
-        stamp = "2026-12-11T03:30:00.123456+00:00"
         custom_key = "8" * 32
         custom = naming.保存相対パス("研究資料", "2026-12-02", "メーカー", "S-1", None,
-                                  "source.pdf", custom_key, stamp, False)
+                                  "source.pdf", custom_key, False)
+        legacy_flat_key = "e" * 32
+        legacy_flat = f"研究資料/研究資料_20261202_メーカー_S-1_金額なし_改訂_20261211_123000_123456_{legacy_flat_key}.pdf"
         old_key = "9" * 32
         legacy = f"F-{'1' * 24}/{old_key}.pdf"
         nested_key = "a" * 32
         nested = f"納品書/20261201_テスト社_-5/作成_20261211_123001_123456_{nested_key}.pdf"
         unclear_key = "c" * 32
         unclear = naming.保存相対パス("研究資料", "2026-12-02", "社_本社", "S-2", 100,
-                                   "source.pdf", unclear_key, stamp, False)
+                                   "source.pdf", unclear_key, False)
         large_key, large_amount = "d" * 32, 9_007_199_254_740_993
         large = naming.保存相対パス("領収書", "2026-12-02", "メーカー", "S-3", large_amount,
-                                 "source.pdf", large_key, stamp, False)
-        for name in [custom, legacy, nested, unclear, large, "研究資料/作業用.tmp"]:
+                                 "source.pdf", large_key, False)
+        for name in [custom, legacy, nested, legacy_flat, unclear, large, "研究資料/作業用.tmp"]:
             file = self.root / name
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(self.content)
+        mtime = int(datetime(2026, 12, 12, 4, 31, tzinfo=timezone.utc).timestamp())
+        os.utime(self.root / custom, (mtime, mtime))
+        os.utime(self.root / legacy_flat, (mtime, mtime))
         prior = {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in self.root.rglob("*") if p.is_file()}
         if hasattr(__import__("os"), "symlink"):
             linked_key = "f" * 32
@@ -125,13 +131,16 @@ class FilingTests(unittest.TestCase):
         with Session(self.engine) as db:
             docs = {row.文書ID: row for row in db.scalars(select(F文書内容))}
             self.assertEqual(set(docs), {first["文書ID"], revised["文書ID"], custom_key,
-                                         old_key, nested_key, unclear_key, large_key})
+                                         old_key, nested_key, unclear_key, large_key, legacy_flat_key})
             self.assertEqual(docs[first["文書ID"]].文書束ID, docs[revised["文書ID"]].文書束ID)
             self.assertEqual(docs[first["文書ID"]].金額, 0)
             self.assertIsNone(docs[first["文書ID"]].用紙サイズ)
             self.assertEqual((docs[custom_key].取引先, docs[custom_key].伝票番号,
                               docs[custom_key].金額, docs[custom_key].登録日時),
-                             ("メーカー", "S-1", None, "2026-12-11T03:30:00.123456+00:00"))
+                             ("メーカー", "S-1", None, "2026-12-12T04:31:00.000000+00:00"))
+            self.assertEqual(docs[legacy_flat_key].登録日時, "2026-12-11T03:30:00.123456+00:00")
+            self.assertEqual(docs[legacy_flat_key].文書束ID, docs[custom_key].文書束ID)
+            self.assertEqual(docs[custom_key].文書日付, "2026-12-02")
             self.assertEqual(docs[nested_key].金額, -5)
             self.assertIn("伝票日付が保存名にない", docs[old_key].備考)
             self.assertIn("社_本社_S-2", docs[unclear_key].備考)
@@ -200,7 +209,7 @@ class FilingTests(unittest.TestCase):
         with Session(self.engine) as db:
             record = db.get(F文書内容, row["文書ID"])
             self.assertEqual(record.SHA256, hashlib.sha256(self.content).hexdigest())
-            self.assertRegex(record.相対パス, rf"^領収書/領収書_20261210_サンプル_番号なし_0_作成_\d{{8}}_\d{{6}}_\d{{6}}_{row['文書ID']}\.pdf$")
+            self.assertEqual(record.相対パス, f"領収書/領収書_20261210_サンプル_番号なし_0_作成_{row['文書ID']}.pdf")
             self.assertEqual((self.root / record.相対パス).read_bytes(), self.content)
             self.assertNotIn("内容", F文書内容.__table__.columns)
             self.assertNotIn("相対パス", row)
@@ -269,7 +278,7 @@ class FilingTests(unittest.TestCase):
                          first["文書ID"])
         self.assertIn("_INV-01_0_改訂_", self.original(latest).name)
 
-    def test_windows_safe_metadata_and_japan_timestamp(self):
+    def test_windows_safe_metadata_and_file_name_has_no_saved_timestamp(self):
         partner = "../A:営業/本部 " + "長" * 80
         with patch.object(filing, "時計", return_value="2026-12-10T23:00:00.123456+00:00"):
             original = self.register(取引先=partner, 金額=None, ファイル名="写真.JPG")
@@ -277,7 +286,9 @@ class FilingTests(unittest.TestCase):
         self.assertEqual(stored.parent.name, "領収書")
         self.assertIn("_番号なし_金額なし_", stored.name)
         self.assertNotIn(":", stored.name)
-        self.assertIn("_作成_20261211_080000_123456_", stored.name)
+        self.assertTrue(stored.name.endswith(f"_作成_{original['文書ID']}.jpg"))
+        self.assertNotIn("20261211", stored.name)
+        self.assertEqual(original["登録日時"], "2026-12-10T23:00:00.123456+00:00")
         self.assertEqual(stored.suffix, ".jpg")
         self.assertEqual(self.post("取得", {"文書ID": original["文書ID"]}).json()["data"]["取引先"], partner)
         with self.assertRaises(OSError):

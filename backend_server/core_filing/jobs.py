@@ -310,7 +310,7 @@ class Worker:
             if not target:
                 group = db.get(F文書分類, "売上伝票")
                 target = 保存先を割り当て(db, row.利用者ID, "売上伝票", group.文書分類名 if group else "売上伝票",
-                                    row.文書日付, row.取引先, row.伝票ID, row.金額, "売上伝票.pdf", row.文書ID, now())
+                                    row.文書日付, row.取引先, row.伝票ID, row.金額, "売上伝票.pdf", row.文書ID)
             row.準備相対パス, row.準備SHA = target, sha
             _touch(row)
             db.commit()

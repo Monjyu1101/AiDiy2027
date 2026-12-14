@@ -1,7 +1,7 @@
 # COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
 # Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE.
 """原本の物理保存名。文書の元ファイル名とは独立させる。"""
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, timedelta, timezone
 import hashlib
 import json
 from pathlib import Path
@@ -10,7 +10,11 @@ import unicodedata
 
 JST = timezone(timedelta(hours=9))
 拡張子 = re.compile(r"\.[A-Za-z0-9]{1,12}")
-保存ファイル名 = re.compile(r"(?:作成|改訂)_\d{8}_\d{6}_\d{6}_[0-9a-f]{32}(?:\.[a-z0-9]{1,12})?")
+# 日時付きの既存原本も、移動や改名をせずに同じ経路で読み取る。
+保存ファイル名 = re.compile(
+    r"(?:作成|改訂)_(?:(?P<保存日時>[0-9]{8}_[0-9]{6}_[0-9]{6})_)?"
+    r"(?P<文書ID>[0-9a-f]{32})(?:\.[a-z0-9]{1,12})?\Z"
+)
 禁止 = re.compile(r'[<>:"/\\|?*\x00-\x1f\x7f]')
 予約名 = re.compile(r"(?:CON|PRN|AUX|NUL|COM[0-9¹²³]|LPT[0-9¹²³])(?:\..*)?", re.I)
 
@@ -38,17 +42,16 @@ def 文書束(category: str, document_date: str, partner: str, number: str, amou
 
 
 def 保存相対パス(category: str, document_date: str, partner: str, number: str, amount: int | None,
-           filename: str, key: str, now: str, revised: bool) -> str:
+           filename: str, key: str, revised: bool) -> str:
     category_part = 安全な部分(category, 30)
     compact = date.fromisoformat(document_date).isoformat().replace("-", "")
     partner_part = 安全な部分(partner or "取引先なし", 34)
     number_part = 安全な部分(number or "番号なし", 22)
     amount_part = str(amount) if amount is not None else "金額なし"
     ext = Path(filename).suffix
-    clock = datetime.fromisoformat(now).astimezone(JST).strftime("%Y%m%d_%H%M%S_%f")
     suffix = ext.lower() if 拡張子.fullmatch(ext) else ""
     label = "改訂" if revised else "作成"
-    return f"{category_part}/{category_part}_{compact}_{partner_part}_{number_part}_{amount_part}_{label}_{clock}_{key}{suffix}"
+    return f"{category_part}/{category_part}_{compact}_{partner_part}_{number_part}_{amount_part}_{label}_{key}{suffix}"
 
 
 def 妥当な登録名(parts: list[str]) -> bool:
@@ -58,7 +61,7 @@ def 妥当な登録名(parts: list[str]) -> bool:
     if not category or not filename.startswith(category + "_"):
         return False
     tail = filename[len(category) + 1:]
-    if not re.fullmatch(r"[0-9]{8}_.+_.+_(?:-?[0-9]+|金額なし)_(?:作成|改訂)_[0-9]{8}_[0-9]{6}_[0-9]{6}_[a-f0-9]{32}(?:\.[a-z0-9]{1,12})?", tail):
+    if not re.fullmatch(rf"[0-9]{{8}}_.+_.+_(?:-?[0-9]+|金額なし)_{保存ファイル名.pattern}", tail):
         return False
     return all(p == p.strip(" .") and p.isprintable() and not 禁止.search(p) and not 予約名.fullmatch(p)
                and len(p.encode("utf-8")) <= limit for p, limit in zip(parts, (30, 190)))

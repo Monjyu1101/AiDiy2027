@@ -166,7 +166,7 @@ class FilingJobsTest(unittest.TestCase):
         with self.session() as db:
             self.assertEqual(db.get(jobs.F文書発行, row["ID"]).状態, "発行済み")
             doc = db.get(F文書内容, row["文書ID"])
-            self.assertTrue(doc.相対パス.startswith("売上伝票/売上伝票_20261210_取引先なし_HO00000001_110_作成_"))
+            self.assertEqual(doc.相対パス, f"売上伝票/売上伝票_20261210_取引先なし_HO00000001_110_作成_{doc.文書ID}.pdf")
             self.assertEqual(doc.金額, 110)
             self.assertEqual(documents.原本パス(doc.相対パス).read_bytes(), PDF)
         self.assertEqual(self.post("F文書発行/処理一覧", actor="other").json()["data"]["total"], 0)
@@ -395,7 +395,7 @@ class FilingJobsTest(unittest.TestCase):
         with self.session() as db:
             job = db.get(jobs.F文書発行, row["ID"])
             target = documents.保存先を割り当て(db, job.利用者ID, "売上伝票", "売上伝票", job.文書日付, job.取引先, job.伝票ID, job.金額,
-                                            "売上.pdf", job.文書ID, jobs.now())
+                                            "売上.pdf", job.文書ID)
             job.準備相対パス = target
             job.準備SHA = hashlib.sha256(PDF).hexdigest()
             job.期限 = 0
@@ -414,8 +414,8 @@ class FilingJobsTest(unittest.TestCase):
         with self.session() as db:
             paths = [documents.原本パス(db.get(F文書内容, row["文書ID"]).相対パス) for row in (original, updated)]
         self.assertEqual(paths[0].parent, paths[1].parent)
-        self.assertIn("_110_作成_", paths[0].name)
-        self.assertIn("_110_改訂_", paths[1].name)
+        self.assertEqual(paths[0].name, f"売上伝票_20261210_取引先なし_HO00000001_110_作成_{original['文書ID']}.pdf")
+        self.assertEqual(paths[1].name, f"売上伝票_20261210_取引先なし_HO00000001_110_改訂_{updated['文書ID']}.pdf")
         self.assertEqual([p.read_bytes() for p in paths], [PDF, PDF])
 
     def test_latest_issue_keeps_all_evidence_and_retires_only_its_own_voucher(self):
