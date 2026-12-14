@@ -253,7 +253,8 @@ try {
   await Promise.all([waitFor('/core/F文書発行/売上登録'),
     page.getByRole('button', { name: 'PDF文書発行', exact: true }).click()]);
   await page.getByText('PDF文書発行依頼を登録しました。').waitFor();
-  assert.deepEqual(issueSubmission, { 売上伝票ID: 'HO00000001' });
+  assert.equal(issueSubmission.売上伝票ID, 'HO00000001');
+  assert.match(issueSubmission.依頼ID, /^[0-9a-f]{32}$/);
   assert.equal(await page.getByRole('dialog').count(), 0);
   assert.equal(await page.getByRole('combobox', { name: '用紙サイズ', exact: true }).count(), 0);
   await page.getByLabel('状態', { exact: true }).selectOption('発行済み');

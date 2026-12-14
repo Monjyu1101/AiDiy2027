@@ -12,7 +12,7 @@ from threading import Event, Lock, Thread
 import time
 from uuid import uuid4
 
-from sqlalchemy import Boolean, Integer, String, Text, Index, UniqueConstraint, func, or_, select, text, update
+from sqlalchemy import Boolean, Integer, String, Text, Index, UniqueConstraint, func, or_, select, text, tuple_, update
 from sqlalchemy.orm import Mapped, mapped_column
 
 from audit_columns import 保守項目
@@ -76,6 +76,26 @@ class F文書印刷(QueueFields, FilingBase):
     用紙サイズ: Mapped[str] = mapped_column(String(2), default=既定用紙サイズ, server_default=既定用紙サイズ)
     OSジョブID: Mapped[str | None] = mapped_column(Text)
     SHA256: Mapped[str] = mapped_column(String(64))
+
+
+def _同じ伝票の発行済み(row):
+    model = F文書発行
+    return select(model.文書ID).where(model.利用者ID == row.利用者ID, model.伝票ID == row.伝票ID,
+                                   model.状態 == "発行済み")
+
+
+def _依頼順():
+    return tuple_(F文書発行.受付日時, F文書発行.ID)
+
+
+def _新しい発行済みあり(db, row):
+    return db.scalar(_同じ伝票の発行済み(row).where(_依頼順() > (row.受付日時, row.ID)).limit(1)) is not None
+
+
+def 旧版の売上原本(db, doc):
+    issued = db.scalar(select(F文書発行).where(F文書発行.文書ID == doc.文書ID,
+                       F文書発行.利用者ID == doc.利用者ID, F文書発行.状態 == "発行済み").limit(1))
+    return issued is not None and _新しい発行済みあり(db, issued)
 
 
 class Worker:
@@ -283,11 +303,22 @@ class Worker:
                 return
             if not exists:
                 原本を保存(target, pdf)
+            # 金額や取引先が変更されても、発行側の利用者ID＋売上伝票IDで版を判定する。
+            # 古い失敗依頼を後で再試行しても、先に確定した新しい版を置き換えない。
+            active = not _新しい発行済みあり(db, row)
+            if active:
+                older = _同じ伝票の発行済み(row).where(_依頼順() < (row.受付日時, row.ID))
+                audit = _worker_update()
+                db.execute(update(F文書内容).where(F文書内容.利用者ID == row.利用者ID,
+                           F文書内容.文書ID.in_(older), F文書内容.有効.is_(True)).values(有効=False, **audit))
+                db.execute(update(F文書印刷).where(F文書印刷.利用者ID == row.利用者ID,
+                           F文書印刷.文書ID.in_(older), F文書印刷.状態 == 待機)
+                           .values(状態="対象外", エラー="新しい版を発行したため印刷対象外です。", **audit))
             db.add(F文書内容(文書ID=row.文書ID, 利用者ID=row.利用者ID, 文書分類ID="売上伝票", 文書日付=row.文書日付, 用紙サイズ=row.用紙サイズ,
                        タイトル=row.タイトル, 取引先=row.取引先, 伝票番号=row.伝票ID, 金額=row.金額, 備考="",
                        文書束ID=naming.文書束("売上伝票", row.文書日付, row.取引先, row.伝票ID, row.金額, row.文書ID),
                        ファイル名="売上伝票_" + re.sub(r"[^\w.-]", "_", row.伝票ID) + ".pdf", 相対パス=target, バイト数=len(pdf),
-                       SHA256=sha, 有効=True, **create_audit_fields({"端末ID": "backend_core"}, timestamp=now())))
+                       SHA256=sha, 有効=active, **create_audit_fields({"端末ID": "backend_core"}, timestamp=now())))
             row.状態, row.担当, row.期限 = "発行済み", "", 0
             _touch(row)
             db.commit()

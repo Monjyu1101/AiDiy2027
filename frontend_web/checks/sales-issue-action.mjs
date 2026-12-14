@@ -49,7 +49,8 @@ try {
     if (path === '/core/F文書発行/売上登録') {
       assert.ok(stored, '売上の保存成功後にだけ発行を頼む');
       writes.push(['発行', body.売上伝票ID]);
-      assert.deepEqual(Object.keys(body), ['売上伝票ID']);
+      assert.deepEqual(Object.keys(body), ['売上伝票ID', '依頼ID']);
+      assert.match(body.依頼ID, /^[0-9a-f]{32}$/);
       if (issueFails) return route.fulfill({ status: 503, json: { detail: '模擬発行停止' } });
       data = { 状態: '待機', 文書ID: key };
     }

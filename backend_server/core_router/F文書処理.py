@@ -53,6 +53,7 @@ class 売上キー(入力):
 
 
 class 売上入力(売上キー):
+    依頼ID: 文書ID型 | None = None
     用紙サイズ: Literal["A4"] = 既定用紙サイズ
 
 
@@ -110,13 +111,22 @@ def 売上登録(req: 売上入力, db: DB, user: 所有ID, audit: 監査情報,
     frozen = html.encode("utf-8")
     if len(frozen) > 2 * 1024 * 1024:
         raise HTTPException(422, "発行対象の明細が大きすぎます。")
-    digest = hashlib.sha256(frozen).hexdigest()
     model = jobs.F文書発行
     db.execute(text("BEGIN IMMEDIATE"))
-    row = db.scalar(select(model).where(model.利用者ID == user, model.伝票ID == req.売上伝票ID,
-                                         model.依頼署名 == digest))
+    if req.依頼ID:
+        row = db.get(model, req.依頼ID)
+        if row is not None and (row.利用者ID, row.伝票ID) != (user, req.売上伝票ID):
+            raise HTTPException(409, "別の発行依頼が同じIDを使用しています。")
+    else:
+        # 依頼IDを送らない呼び出しでも直前と同じ内容の再送は統合する。
+        row = db.scalar(select(model).where(model.利用者ID == user, model.伝票ID == req.売上伝票ID)
+                        .order_by(model.受付日時.desc(), model.ID.desc()).limit(1))
+        if row is not None and row.HTML != html:
+            row = None
     if row is None:
-        row = model(ID=uuid.uuid4().hex, 利用者ID=user, 文書ID=uuid.uuid4().hex,
+        request_id = req.依頼ID or uuid.uuid4().hex
+        digest = hashlib.sha256(request_id.encode("ascii") + frozen).hexdigest()
+        row = model(ID=request_id, 利用者ID=user, 文書ID=uuid.uuid4().hex,
                     タイトル=f"売上伝票 {req.売上伝票ID}", 文書日付=date.fromisoformat(data["売上日"]).isoformat(),
                     伝票ID=req.売上伝票ID, 取引先=name, 用紙サイズ=req.用紙サイズ, 金額=int(tax["伝票税込金額"]), HTML=html, 依頼署名=digest, **create_audit_fields(audit, timestamp=jobs.now()))
         db.add(row)
@@ -165,7 +175,7 @@ def 売上原本(req: 売上キー, db: DB, user: 所有ID):
                     .join(issued, (issued.文書ID == doc.文書ID) & (issued.利用者ID == doc.利用者ID))
                     .where(issued.利用者ID == user, issued.伝票ID == req.売上伝票ID,
                            issued.状態 == "発行済み", doc.有効.is_(True), doc.相対パス.endswith(".pdf"))
-                    .order_by(issued.受付日時.desc(), doc.登録日時.desc(), doc.文書ID.desc()).limit(1))
+                    .order_by(issued.受付日時.desc(), issued.ID.desc()).limit(1))
     return ok({"文書ID": key})
 
 

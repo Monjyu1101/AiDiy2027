@@ -73,8 +73,8 @@ class FilingJobsTest(unittest.TestCase):
     def post(self, route, body=None, actor="owner"):
         return self.client.post("/core/" + route, json=body or {}, headers={"authorization": actor})
 
-    def enqueue(self, **fields):
-        r = self.post("F文書発行/売上登録", {"売上伝票ID": SALE["売上伝票ID"], **fields})
+    def enqueue(self, *, actor="owner", **fields):
+        r = self.post("F文書発行/売上登録", {"売上伝票ID": SALE["売上伝票ID"], **fields}, actor=actor)
         self.assertEqual(r.status_code, 200, r.text)
         return r.json()["data"]
 
@@ -112,7 +112,7 @@ class FilingJobsTest(unittest.TestCase):
         with self.session() as db:
             db.get(F文書内容, second["文書ID"]).有効 = False
             db.commit()
-        self.assertEqual(self.post(route, key).json()["data"]["文書ID"], first["文書ID"])
+        self.assertIsNone(self.post(route, key).json()["data"]["文書ID"])
 
     def test_frozen_html_and_publish_once(self):
         row = self.enqueue()
@@ -289,9 +289,9 @@ class FilingJobsTest(unittest.TestCase):
 
     def test_printed_filter_includes_confirmed_pdfs_with_and_without_queue(self):
         manual = self.pdf()["文書ID"]
-        with patch.dict(SALE, {"売上備考": "自動印刷・確認済み"}):
+        with patch.dict(SALE, {"売上伝票ID": "HO00000002"}):
             confirmed = self.pdf()["文書ID"]
-        with patch.dict(SALE, {"売上備考": "自動印刷・未確認"}):
+        with patch.dict(SALE, {"売上伝票ID": "HO00000003"}):
             waiting_confirmation = self.pdf()["文書ID"]
         with self.session() as db:
             for key in (confirmed, waiting_confirmation):
@@ -377,6 +377,56 @@ class FilingJobsTest(unittest.TestCase):
         self.assertIn("_110_改訂_", paths[1].name)
         self.assertEqual([p.read_bytes() for p in paths], [PDF, PDF])
 
+    def test_latest_issue_keeps_all_evidence_and_retires_only_its_own_voucher(self):
+        other = self.pdf(actor="other")
+        first = self.pdf(依頼ID="1" * 32)
+        self.assertEqual(self.enqueue(依頼ID="1" * 32)["文書ID"], first["文書ID"])
+        first_id = first["文書ID"]
+        print_key = "a" * 32
+        body = {"依頼ID": print_key, "文書ID": first_id, "プリンター": "Office"}
+        with patch.object(devices, "printers", return_value=["Office"]), patch.object(devices, "print_command", return_value=["mock"]):
+            self.assertEqual(self.post("F文書印刷/登録", body).status_code, 200)
+        failed = self.enqueue(依頼ID="2" * 32)
+        with patch.object(devices, "render", side_effect=devices.DeviceError("fixture")):
+            self.issue.process(*self.issue.claim())
+        with self.session() as db:
+            self.assertTrue(db.get(F文書内容, first_id).有効)
+            self.assertEqual(db.get(jobs.F文書印刷, print_key).状態, "待機")
+
+        # 同じ伝票で日付や金額が変わっても、新しい依頼のPDFを別に発行する。
+        tax = {**SALE["税額"], "伝票税込金額": "220"}
+        with patch.dict(SALE, {"売上日": "2026-12-11", "税額": tax}):
+            latest = self.pdf(依頼ID="3" * 32)
+        latest_id = latest["文書ID"]
+        self.assertEqual(self.post("F文書発行/再試行", {"依頼ID": failed["ID"]}).status_code, 200)
+        with patch.object(devices, "render", return_value=PDF):
+            self.issue.process(*self.issue.claim())
+
+        with self.session() as db:
+            old = db.get(F文書内容, first_id)
+            self.assertFalse(old.有効)
+            self.assertFalse(db.get(F文書内容, failed["文書ID"]).有効)
+            self.assertTrue(db.get(F文書内容, latest_id).有効)
+            self.assertTrue(db.get(F文書内容, other["文書ID"]).有効)
+            self.assertEqual(db.get(jobs.F文書印刷, print_key).状態, "対象外")
+            change = {"文書ID": first_id, "文書分類ID": old.文書分類ID, "文書日付": old.文書日付,
+                      "タイトル": old.タイトル, "有効": True}
+        self.assertEqual(self.post("F文書内容/変更", change).status_code, 409)
+        self.assertEqual(self.post("F文書内容/ファイル", {"文書ID": first_id}).content, PDF)
+        self.assertEqual(self.post("F文書印刷/登録", body).status_code, 422)
+        self.assertEqual([row["文書ID"] for row in self.post("F文書印刷/PDF候補").json()["data"]], [latest_id])
+        for queue in ("F文書発行", "F文書印刷"):
+            route = queue + "/処理一覧"
+            self.assertEqual([row["文書ID"] for row in self.post(route).json()["data"]["items"]], [latest_id])
+            items = self.post(route, {"無効も表示": True}).json()["data"]["items"]
+            self.assertEqual({row["文書ID"] for row in items if row["無効"]}, {first_id, failed["文書ID"]})
+
+        # 同じ内容を意図してもう一度発行する場合は、新規IDで別原本を残す。
+        same_content = self.pdf(依頼ID="4" * 32)
+        self.assertNotEqual(first_id, same_content["文書ID"])
+        self.assertEqual(self.post("F文書印刷/売上原本", {"売上伝票ID": SALE["売上伝票ID"]}).json()["data"]["文書ID"],
+                         same_content["文書ID"])
+
     def test_print_printer_copies_and_ambiguous_not_resent(self):
         row = self.pdf()
         body = {"依頼ID": "a"*32, "文書ID": row["文書ID"], "プリンター": "Office", "部数": 2}
@@ -441,7 +491,7 @@ class FilingJobsTest(unittest.TestCase):
 
     def test_category_destination_overrides_default_and_worker_processes_both(self):
         category_doc = self.pdf()["文書ID"]
-        with patch.dict(SALE, {"売上備考": "既定側の別伝票"}):
+        with patch.dict(SALE, {"売上伝票ID": "HO00000002"}):
             default_doc = self.pdf()["文書ID"]
         with self.session() as db:
             db.get(F文書内容, default_doc).文書分類ID = "その他"
@@ -502,8 +552,8 @@ class FilingJobsTest(unittest.TestCase):
 
     def test_confirmed_pdf_is_skipped_and_two_unprinted_wait_for_the_os(self):
         rows = []
-        for label in ("出力済み", "未印刷1", "未印刷2"):
-            with patch.dict(SALE, {"売上備考": label}):
+        for number in range(1, 4):
+            with patch.dict(SALE, {"売上伝票ID": f"HO{number:08d}"}):
                 rows.append(self.pdf())
         occupied = Event()
         def spool_result(_):

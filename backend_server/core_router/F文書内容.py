@@ -426,6 +426,10 @@ def _登録保存(db, user, body, audit):
 def 変更(req: 変更入力, db: DB, user: 所有ID, audit: 監査情報):
     db.execute(text("BEGIN IMMEDIATE"))
     row = 所有文書(db, user, req.文書ID)
+    if req.有効 and not row.有効:
+        from core_filing.jobs import 旧版の売上原本
+        if 旧版の売上原本(db, row):
+            raise HTTPException(409, "新しい版が発行済みのため、旧版は有効にできません。")
     分類確認(db, req.文書分類ID, row.文書分類ID)
     # 金額未指定は保存済みの整数を維持する。明示 null は消去。
     除外 = {"文書ID"} if "金額" in req.model_fields_set else {"文書ID", "金額"}
