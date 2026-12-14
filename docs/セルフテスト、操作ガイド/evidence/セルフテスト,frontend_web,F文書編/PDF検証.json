@@ -5,7 +5,7 @@
   "local_links": "全参照先の存在を確認",
   "image_size": "10枚すべて縦横960px以下",
   "rendering": "pdftoppm",
-  "visual_review": "2026-12-14: 売上の登録/発行・更新/発行、再発行の操作案内を確認。",
-  "pdf_sha256": "4d79389d2d5d163c46c5cfe45660451f8c010f5839567e3053bcf44cb92fd24d",
-  "source_sha256": "e9dab8e9c033db4bf65fe3e29a84456c68b249503c8db9d7478eb3368e0c1781"
+  "visual_review": "2026-12-14: 売上の登録/発行・更新/発行、左上の再印刷の案内を確認。",
+  "pdf_sha256": "a1542f8368ab0bbf2881b1fda8199c7b49a375e59b2bb2924ff769f0f609ca06",
+  "source_sha256": "438a4ec792f01fa679f8b97e80ce9189a204be35c6c0f97cec3d6f90f5fe3e68"
 }

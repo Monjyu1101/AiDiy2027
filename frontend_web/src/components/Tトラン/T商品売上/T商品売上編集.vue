@@ -597,26 +597,26 @@ onMounted(async () => {
   await applyQueryParams(route.query);
 });
 
-const 再発行文書ID = ref('');
+const 再印刷文書ID = ref('');
 watch(() => {
   const id = normalizeQueryValue(route.query.売上伝票ID);
   return isEditMode.value && id === form.売上伝票ID ? form.売上伝票ID : '';
 }, async (id, _, onCleanup) => {
-  再発行文書ID.value = '';
+  再印刷文書ID.value = '';
   if (!id) return;
   const controller = new AbortController();
   onCleanup(() => controller.abort());
   try {
     const doc = await 売上原本ID(id, controller.signal);
-    if (!controller.signal.aborted) 再発行文書ID.value = doc;
+    if (!controller.signal.aborted) 再印刷文書ID.value = doc;
   } catch { /* 発行元の照会ができなくても売上編集は続けられる。 */ }
 });
 
-async function 再発行へ() {
-  const id = 再発行文書ID.value;
+async function 再印刷へ() {
+  const id = 再印刷文書ID.value;
   if (!id || 保存中.value) return;
   if (!保存不可.value && !await qConfirm('未保存の変更を反映せず、保存済みのPDFを開きますか？')) return;
-  if (id !== 再発行文書ID.value || 保存中.value) return;
+  if (id !== 再印刷文書ID.value || 保存中.value) return;
   await router.push({ name: 'F文書印刷一覧', query: {
     対象文書ID: id, URLメニュー: '/F文書', URL戻り先: route.fullPath,
   } });
@@ -641,6 +641,7 @@ watch(() => route.query, async (query) => {
       <div class="section">
         <div class="toolbar">
           <button class="btn btn-secondary" @click="backToList">一覧に戻る</button>
+          <button v-if="再印刷文書ID" type="button" class="btn btn-secondary" :disabled="保存中" @click="再印刷へ">再印刷</button>
         </div>
 
         <form class="detail-form" @input.capture="入力変更" @change.capture="入力変更" @submit.prevent="saveData">
@@ -838,7 +839,6 @@ watch(() => route.query, async (query) => {
 
           <div class="form-buttons" v-if="!isViewMode">
             <button type="submit" class="btn btn-success" :disabled="保存不可">{{ isCreateMode ? '登録/発行' : '更新/発行' }}</button>
-            <button v-if="再発行文書ID" type="button" class="btn btn-secondary" :disabled="保存中" @click="再発行へ">再発行</button>
             <button v-if="isEditMode" type="button" class="btn btn-danger" :disabled="保存中" @click="deleteData">削除</button>
           </div>
         </form>

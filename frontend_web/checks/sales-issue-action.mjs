@@ -15,11 +15,13 @@ const tax = { 明細: [], 伝票税抜金額: '200', 伝票税額合計: '0', �
 const sale = { 売上伝票ID: 'S001', 売上日: '2026-12-14', 売上備考: '保存済み', 有効: true, 税額: tax,
   明細一覧: [{ 明細SEQ: 1, 商品ID: 'P1', 売上数量: 2, 単価: '100.00', 税率区分ID: 1 }] };
 const doc = { 文書ID: key, タイトル: '売上伝票 S001', 有効: true, ファイル名: '売上.pdf' };
+const otherDoc = { 文書ID: 'c'.repeat(32), タイトル: '別の伝票 S002', 有効: true, ファイル名: '売上2.pdf' };
 const CDP = process.env.AIDIY_TEST_CDP;
 const browser = CDP ? await chromium.connectOverCDP(CDP)
   : await chromium.launch({ executablePath: process.env.CHROME_PATH, headless: true });
 let stored = false, hasPDF = false, issueFails = false, saveFails = false;
 const writes = [], printQueries = [];
+let candidateCalls = 0;
 try {
   const page = CDP ? browser.contexts()[0].pages().find(tab => tab.url() === 'about:blank') : await browser.newPage();
   assert.ok(page);
@@ -52,7 +54,8 @@ try {
       data = { 状態: '待機', 文書ID: key };
     }
     if (path === '/core/F文書印刷/売上原本') data = { 文書ID: hasPDF && body.売上伝票ID === 'S001' ? key : null };
-    if (path === '/core/F文書印刷/PDF候補' || path === '/core/F文書印刷/プリンター') data = [];
+    if (path === '/core/F文書印刷/PDF候補') { candidateCalls++; data = [doc, otherDoc]; }
+    if (path === '/core/F文書印刷/プリンター') data = [];
     if (path === '/core/F文書内容/取得') {
       assert.equal(body.文書ID, key);
       data = doc;
@@ -74,7 +77,7 @@ try {
   assert.equal(await btn('PDF文書発行').count(), 0);
   assert.equal(await page.getByRole('link', { name: 'F文書発行へ' }).count(), 0);
   assert.equal(await btn('登録/発行').isDisabled(), true);
-  assert.equal(await btn('再発行').count(), 0);
+  assert.equal(await btn('再印刷').count(), 0);
   await page.locator('#form-date').fill('2026-12-14');
   await page.locator('select.select-cell').selectOption('P1');
   await page.locator('tbody input[inputmode=numeric]:not([aria-label])').first().fill('2');
@@ -87,7 +90,7 @@ try {
   const remarks = page.locator('textarea').first();
   await page.waitForFunction(() => document.querySelector('textarea')?.value === '保存済み');
   assert.equal(await btn('更新/発行').isDisabled(), true);
-  assert.equal(await btn('再発行').count(), 0);
+  assert.equal(await btn('再印刷').count(), 0);
   await remarks.fill('試験更新');
   saveFails = true;
   await click(btn('更新/発行'));
@@ -103,20 +106,37 @@ try {
 
   hasPDF = true;
   await open('売上伝票ID=S001');
-  await btn('再発行').waitFor();
+  await btn('再印刷').waitFor();
+  const backBox = await btn('一覧に戻る').boundingBox();
+  const reprintBox = await btn('再印刷').boundingBox();
+  assert.ok(backBox && reprintBox && backBox.y === reprintBox.y
+    && backBox.x + backBox.width <= reprintBox.x, '再印刷は左上の「一覧に戻る」の右');
+  assert.equal(await page.locator('.form-buttons').getByRole('button', { name: '再印刷', exact: true }).count(), 0);
   assert.equal(await btn('更新/発行').isDisabled(), true);
   const before = writes.length;
-  await click(btn('再発行'));
+  await click(btn('再印刷'));
   await waitPath(printing);
   assert.equal(new URL(page.url()).searchParams.get('対象文書ID'), key);
   await page.getByRole('cell', { name: doc.タイトル }).waitFor();
   await page.waitForFunction(id => document.querySelector('select[aria-label=原本PDF]')?.value === id, key);
+  const pdfSelect = page.getByLabel('原本PDF', { exact: true });
+  assert.equal(await pdfSelect.isDisabled(), true);
+  assert.equal(await pdfSelect.locator('option').filter({ hasText: otherDoc.タイトル }).count(), 0);
+  assert.equal(candidateCalls, 0, '対象ありでは全候補を取得しない');
   assert.equal(printQueries.at(-1).文書ID, key);
-  assert.equal(writes.length, before, '再発行は画面遷移のみ');
+  assert.equal(writes.length, before, '再印刷は画面遷移のみ');
   await click(btn('戻る'));
   await waitPath(edit);
   assert.equal(new URL(page.url()).searchParams.get('売上伝票ID'), 'S001');
-  console.log('OK: 再発行は対象原本だけの印刷画面を開き、伝票へ戻れる');
+  console.log('OK: 再印刷は対象原本だけの印刷画面を開き、伝票へ戻れる');
+  await page.goto(origin + printing, { waitUntil: 'domcontentloaded' });
+  await pdfSelect.selectOption(otherDoc.文書ID);
+  assert.equal(await pdfSelect.isEnabled(), true);
+  assert.equal(await pdfSelect.inputValue(), otherDoc.文書ID);
+  assert.ok(candidateCalls > 0);
+  assert.equal(printQueries.at(-1).文書ID, undefined);
+  assert.equal(writes.length, before);
+  console.log('OK: 通常のF文書印刷では別の原本も選択できる');
 } finally {
   await browser.close();
 }

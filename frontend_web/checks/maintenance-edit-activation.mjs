@@ -78,11 +78,16 @@ try {
   };
   const open = (path, query = '?モード=新規') => page.goto(origin + path + query, { waitUntil: 'domcontentloaded' });
   const save = () => page.getByRole('button', { name: /^(登録|更新)(\/発行)?$|^保存$/ });
+  async function muted(element) {
+    await page.waitForFunction(button => getComputedStyle(button).backgroundColor === 'rgb(229, 231, 235)',
+      await element.elementHandle(), { timeout: 3000 });
+  }
   const editableText = 'form input:not([readonly]):not(:disabled):is([type=text],input:not([type])), form textarea:not([readonly]):not(:disabled)';
   for (const path of editorPaths) {
     if (path === '/A保護/編集') continue;
     await open(path);
     await disabled(save(), true);
+    await muted(save());
     const field = page.locator(editableText).filter({ visible: true }).first();
     const original = await field.inputValue();
     await field.focus();
@@ -90,6 +95,8 @@ try {
     await disabled(save(), true);
     await field.fill(original + '1');
     await disabled(save(), false);
+    await page.waitForFunction(button => ['rgb(40, 167, 69)', 'rgb(30, 126, 52)'].includes(getComputedStyle(button).backgroundColor),
+      await save().elementHandle(), { timeout: 3000 });
     await field.fill(original);
     await disabled(save(), false);
     console.log('OK: 初期無効・入力時有効・元に戻しても有効', path);
@@ -100,6 +107,8 @@ try {
   const remarks = page.locator('textarea').first();
   await page.waitForFunction(() => document.querySelector('textarea')?.value === '保存済み');
   await disabled(save(), true);
+  await save().hover();
+  await muted(save());
   await page.getByRole('button', { name: 'その他', exact: true }).click();
   await disabled(save(), true);
   await page.getByRole('button', { name: '内容', exact: true }).click();
@@ -137,6 +146,7 @@ try {
   await page.getByRole('button', { name: 'フォルダ選択' }).click();
   await page.getByRole('button', { name: '読込', exact: true }).click();
   await disabled(save(), true);
+  await muted(save());
   await page.getByLabel('ラベル 1').fill('変更');
   await disabled(save(), false);
   await page.getByLabel('ラベル 1').fill('test');

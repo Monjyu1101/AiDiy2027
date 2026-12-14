@@ -146,7 +146,7 @@ try {
   await contentTab.click();
   const date = page.getByLabel('文書日付', { exact: true });
   assert.equal(await date.locator('..').evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(255, 255, 255)');
-  assert.equal(await page.getByRole('button', { name: '登録', exact: true }).evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(40, 167, 69)');
+  assert.equal(await page.getByRole('button', { name: '登録', exact: true }).evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(229, 231, 235)');
   await page.getByRole('option', { name: '見積書保管', exact: true }).waitFor({ state: 'attached' });
   await page.getByLabel('文書分類', { exact: true }).selectOption('領収書');
   assert.equal(await page.getByLabel('文書分類', { exact: true }).inputValue(), '領収書');

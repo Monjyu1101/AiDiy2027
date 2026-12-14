@@ -93,3 +93,13 @@ th {
   letter-spacing: 0.05em;
 }
 tr:hover { background-color: #f8fafc; }
+
+/* 編集フォームの登録・更新・保存は、無効時を薄い緑ではなくグレーで示す。 */
+form.detail-form button.btn-success[type="submit"]:disabled {
+  background-color: #e5e7eb;
+  color: #4b5563;
+  border-color: #b9c1cc;
+  box-shadow: none;
+  opacity: 1;
+  cursor: not-allowed;
+}

@@ -53,7 +53,9 @@ const プリンター一覧 = ref<string[]>([]), 指定 = ref(''), 部数 = ref(
 const プリンター案内 = ref('');
 const 印刷用紙 = ref<用紙サイズ>(既定用紙サイズ);
 const PDF一覧 = ref<Pdf[]>([]);
-const 選択原本 = computed(() => PDF一覧.value.find(doc => doc.文書ID === 文書ID.value));
+const 対象文書に一致 = (id: string) => !対象文書ID.value || id === 対象文書ID.value;
+const 表示PDF一覧 = computed(() => PDF一覧.value.filter(doc => 対象文書に一致(doc.文書ID)));
+const 選択原本 = computed(() => 表示PDF一覧.value.find(doc => doc.文書ID === 文書ID.value));
 const 既定印刷先 = computed(() => 運転先.value || 指定.value);
 const 印刷先 = computed(() => 選択原本.value?.分類プリンター || 既定印刷先.value);
 const requestId = ref('');
@@ -137,20 +139,21 @@ async function 確認() {
 async function 原本候補更新(指定ID?: string, 案内 = false) {
   const v = ++pdfRevision, initialKey = 文書ID.value;
   try {
-    const docs = await call<Pdf[]>('PDF候補', {}, 'F文書印刷');
+    const 対象 = 対象文書ID.value;
+    const docs = 対象 ? [] : await call<Pdf[]>('PDF候補', {}, 'F文書印刷');
     if (v !== pdfRevision || life.signal.aborted) return;
-    const key = 指定ID || 文書ID.value;
+    const key = 対象 || 指定ID || 文書ID.value;
     if (key && /^[0-9a-f]{32}$/.test(key) && !docs.some(row => row.文書ID === key)) {
       try {
         const row = await 文書操作<文書>('取得', { 文書ID: key }, life.signal);
-        if (row.有効 && /\.pdf$/i.test(row.ファイル名)) docs.unshift(row);
+        if (row.文書ID === key && row.有効 && /\.pdf$/i.test(row.ファイル名)) docs.unshift(row);
       } catch (e) {
         if ((e as { response?: { status?: number } })?.response?.status !== 404) throw e;
       }
     }
-    if (v !== pdfRevision || life.signal.aborted) return;
+    if (v !== pdfRevision || life.signal.aborted || 対象 !== 対象文書ID.value) return;
     PDF一覧.value = docs;
-    if (指定ID || 文書ID.value === initialKey) 文書ID.value = docs.some(row => row.文書ID === key) ? key : '';
+    if (対象 || 指定ID || 文書ID.value === initialKey) 文書ID.value = docs.some(row => row.文書ID === key) ? key : '';
     原本再取得 = false;
   } catch (e) {
     if (v === pdfRevision && !life.signal.aborted) {
@@ -211,14 +214,16 @@ function PDF取得(id: string) {
     await 文書ダウンロード(doc, life.signal);
   });
 }
-function 手動印刷(id = 文書ID.value) {
+function 手動印刷(id = 選択原本.value?.文書ID || '') {
+  if (!id || !対象文書に一致(id)) return;
   return 操作(async () => {
-    if (id && await ブラウザーでPDFを開く(id, life.signal)) {
+    if (await ブラウザーでPDFを開く(id, life.signal)) {
       通知.value = '別タブのPDFから印刷し、完了後に「印刷済みを記録」を押してください。';
     }
   });
 }
 function 印刷確認(row: Pick<文書, '文書ID' | 'タイトル'>) {
+  if (!対象文書に一致(row.文書ID)) return;
   return 操作(async () => {
     const data = await 印刷済を記録(row, life.signal);
     if (!data) return;
@@ -234,12 +239,14 @@ function 印刷確認(row: Pick<文書, '文書ID' | 'タイトル'>) {
 
 function 印刷登録() {
   return 操作(async () => {
-    if (!印刷先.value || !文書ID.value || !Number.isInteger(部数.value) || 部数.value < 1 || 部数.value > 20) {
+    const original = 選択原本.value;
+    if (!印刷先.value || !original || !Number.isInteger(部数.value) || 部数.value < 1 || 部数.value > 20) {
       エラー.value = 'PDFとプリンターを選び、部数を1〜20で指定してください。'; return;
     }
-    const body = { 文書ID: 文書ID.value, プリンター: 既定印刷先.value || null, 確認先: 印刷先.value, 部数: 部数.value, 用紙サイズ: 印刷用紙.value };
-    const title = PDF一覧.value.find(row => row.文書ID === body.文書ID)?.タイトル;
+    const body = { 文書ID: original.文書ID, プリンター: 既定印刷先.value || null, 確認先: 印刷先.value, 部数: 部数.value, 用紙サイズ: 印刷用紙.value };
+    const title = original.タイトル;
     if (!await qConfirm(`「${title}」を「${body.確認先}」へ ${用紙サイズ表示(body.用紙サイズ)}で ${body.部数} 部、印刷依頼しますか？`)) return;
+    if (!対象文書に一致(body.文書ID)) return;
     if (!requestId.value) requestId.value = Array.from(crypto.getRandomValues(new Uint8Array(16)),
       n => n.toString(16).padStart(2, '0')).join('');
     await call('登録', { ...body, 依頼ID: requestId.value });
@@ -289,8 +296,8 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); life.abor
 
     <p v-if="対象文書ID" class="toolbar">選択した売上伝票の印刷データを表示しています。</p>
     <form v-if="印刷" class="toolbar filing-toolbar-fields" @submit.prevent="印刷登録">
-      <label class="filing-search-field"><span class="filing-search-label">原本PDF</span> <select aria-label="原本PDF" v-model="文書ID" class="detail-input" :disabled="処理中" required>
-        <option value="">選択してください</option><option v-for="doc in PDF一覧" :key="doc.文書ID" :value="doc.文書ID">{{ doc.タイトル }}</option>
+      <label class="filing-search-field"><span class="filing-search-label">原本PDF</span> <select aria-label="原本PDF" v-model="文書ID" class="detail-input" :disabled="処理中 || !!対象文書ID" required>
+        <option value="">選択してください</option><option v-for="doc in 表示PDF一覧" :key="doc.文書ID" :value="doc.文書ID">{{ doc.タイトル }}</option>
       </select></label>
       <label class="filing-search-field"><span class="filing-search-label">部数</span> <input v-model.number="部数" class="detail-input copies" type="number" min="1" max="20" step="1" :disabled="処理中" required></label>
       <label class="filing-search-field"><span class="filing-search-label">用紙サイズ</span>
@@ -298,8 +305,8 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); life.abor
           <option v-for="size in 用紙サイズ一覧" :key="size" :value="size">{{ 用紙サイズ表示(size) }}</option>
         </select>
       </label>
-      <button type="submit" class="btn btn-primary" :disabled="処理中 || !文書ID || !印刷先 || !!選択原本?.印刷確認日時">印刷依頼</button>
-      <button type="button" class="btn btn-secondary" :disabled="処理中 || !文書ID" title="用紙サイズはブラウザーの印刷画面で選びます" @click="手動印刷()">ブラウザーで印刷</button>
+      <button type="submit" class="btn btn-primary" :disabled="処理中 || !選択原本 || !印刷先 || !!選択原本.印刷確認日時">印刷依頼</button>
+      <button type="button" class="btn btn-secondary" :disabled="処理中 || !選択原本" title="用紙サイズはブラウザーの印刷画面で選びます" @click="手動印刷()">ブラウザーで印刷</button>
       <template v-if="選択原本">
         <span v-if="選択原本.用紙サイズ">原本：{{ 用紙サイズ表示(選択原本.用紙サイズ) }}</span>
         <span v-if="印刷先">自動印刷先：{{ 印刷先 }}（{{ 選択原本.分類プリンター ? '文書分類' : '既定' }}）</span>
