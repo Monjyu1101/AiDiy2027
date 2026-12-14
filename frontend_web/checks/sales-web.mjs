@@ -139,22 +139,24 @@ try {
   }
   await page.locator('.tax-gross').getByText('223', { exact: true }).waitFor();
   const response = page.waitForResponse(r => decodeURI(new URL(r.url()).pathname) === '/apps/T商品売上/登録');
-  await btn('登録').click();
+  const issued = page.waitForResponse(r => decodeURI(new URL(r.url()).pathname) === '/core/F文書発行/売上登録');
+  await btn('登録/発行').click();
   const saved = (await (await response).json()).data;
   assert.equal(saved.売上日, '2026-12-10');
   assert.equal(Number(saved.税額.伝票税込金額), 223);
   assert.equal(Number(saved.税額.伝票税額合計), 23);
+  assert.equal((await (await issued).json()).status, 'OK');
+  assert.equal((await issued).request().postDataJSON().売上伝票ID, saved.売上伝票ID);
+  await page.waitForURL(url => decodeURI(url.pathname) === '/Tトラン/T商品売上/一覧');
   await page.goto(origin + '/Tトラン/T商品売上/編集?' + new URLSearchParams({ モード: '編集', 売上伝票ID: saved.売上伝票ID }));
   await page.locator('.tax-gross').getByText('223', { exact: true }).waitFor();
-  await btn('PDF文書発行').click();
-  await btn('OK').click();
-  await page.getByText(/PDF文書発行依頼を登録しました/).waitFor();
+  assert.equal(await btn('PDF文書発行').count(), 0);
   console.log('T商品売上 15%・8%の2明細、保存後の再表示とPDF発行依頼 OK');
   // 発行ワーカーで保存した原本を、同じログインのF文書一覧から取得する。
   const title = '売上伝票 ' + saved.売上伝票ID;
   for (const actor of [page, reader]) {
-    await actor.goto(origin + '/C管理');
-    await actor.getByRole('region', {name:'Fファイリング'}).getByRole('link',{name:/F文書内容/}).click();
+    await actor.goto(origin + '/F文書');
+    await actor.getByRole('region', {name:/F文書ファイリング/}).getByRole('link',{name:/F文書内容/}).click();
     if (actor === reader) {
       await actor.getByText('文書がありません。').waitFor();
       assert.equal(await actor.getByRole('link',{name:title,exact:true}).count(),0);
@@ -201,7 +203,7 @@ try {
       const stamp = await page.locator('span').filter({hasText:/^印刷済み/}).locator('small').first().innerText();
       assert.match(stamp, /\d+:\d+:\d+/);
       await page.goto(origin + '/C管理');
-      await page.getByRole('region', {name:'Fファイリング'}).getByRole('link',{name:/F文書内容/}).click();
+      await page.getByRole('region', {name:/F文書ファイリング/}).getByRole('link',{name:/F文書内容/}).click();
       await link(title).waitFor();
       await link('F文書印刷へ').click();
       await page.getByText('印刷済み ' + stamp, {exact:true}).first().waitFor();

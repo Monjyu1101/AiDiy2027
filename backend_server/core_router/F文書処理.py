@@ -35,6 +35,7 @@ workers = {"F文書発行": jobs.issue_worker, "F文書印刷": jobs.print_worke
 
 class 一覧条件(入力):
     列フィルタ: listing.ColumnFilters = Field(default_factory=dict)
+    文書ID: 文書ID型 | None = None
     件数制限: bool = True
     無効も表示: bool = False
     状態: Literal["", "待機", "処理中", "発行済み", "印刷未依頼", "印刷済み", "スプーラー受付済み", "要確認", "失敗"] = ""
@@ -47,8 +48,11 @@ class 制御(入力):
     プリンター: str | None = Field(default=None, max_length=240)
 
 
-class 売上入力(入力):
+class 売上キー(入力):
     売上伝票ID: str = Field(min_length=1, max_length=100)
+
+
+class 売上入力(売上キー):
     用紙サイズ: Literal["A4"] = 既定用紙サイズ
 
 
@@ -153,6 +157,18 @@ def PDF候補(db: DB, user: 所有ID):
                 "分類プリンター": destinations.get(row.文書分類ID), "用紙サイズ": row.用紙サイズ} for row in rows])
 
 
+@router.post("/F文書印刷/売上原本", response_model=ResponseBase)
+def 売上原本(req: 売上キー, db: DB, user: 所有ID):
+    issued, doc = jobs.F文書発行, F文書内容
+    # 伝票IDで完全一致。未発行・無効原本・別利用者の文書は、再発行先に出さない。
+    key = db.scalar(select(doc.文書ID)
+                    .join(issued, (issued.文書ID == doc.文書ID) & (issued.利用者ID == doc.利用者ID))
+                    .where(issued.利用者ID == user, issued.伝票ID == req.売上伝票ID,
+                           issued.状態 == "発行済み", doc.有効.is_(True), doc.相対パス.endswith(".pdf"))
+                    .order_by(issued.受付日時.desc(), doc.登録日時.desc(), doc.文書ID.desc()).limit(1))
+    return ok({"文書ID": key})
+
+
 def 印刷先(db, doc, preferred):
     group = db.get(F文書分類, doc.文書分類ID)
     assigned = group.プリンター if group else None
@@ -232,6 +248,8 @@ def 印刷一覧(db, req, user):
     # 文書の印刷確認と、依頼のスプーラー状態は別。絞り込みは件数集計・ページ分けより先。
     印刷確認あり = select(stamp.文書ID).where(stamp.文書ID == fields.文書ID).exists()
     cond = [] if req.無効も表示 else [fields.有効.is_(True)]
+    if req.文書ID:
+        cond.append(fields.文書ID == req.文書ID)
     if req.状態:
         cond.append(印刷確認あり if req.状態 == "印刷済み" else fields.状態 == req.状態)
     if keyword := req.キーワード.strip():
@@ -297,6 +315,8 @@ def 一覧(queue_kind: 種類, req: 一覧条件, db: DB, user: 所有ID):
     # 依頼の状態と原本の有効・無効は別。未発行（原本未作成）も表示対象。
     linked = (F文書内容.文書ID == model.文書ID) & (F文書内容.利用者ID == user)
     cond = [model.利用者ID == user]
+    if req.文書ID:
+        cond.append(model.文書ID == req.文書ID)
     if not req.無効も表示:
         cond.append(or_(F文書内容.文書ID.is_(None), F文書内容.有効.is_(True)))
     if req.状態:

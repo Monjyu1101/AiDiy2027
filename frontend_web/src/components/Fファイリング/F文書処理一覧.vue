@@ -25,6 +25,10 @@ type Pdf = Pick<文書, '文書ID' | 'タイトル' | '印刷確認日時' | '�
 const props = defineProps<{ 種別: 'F文書発行' | 'F文書印刷' }>();
 const route = useRoute(), auth = useAuthStore();
 const 印刷 = computed(() => props.種別 === 'F文書印刷');
+const 対象文書ID = computed(() => {
+  const key = route.query.対象文書ID;
+  return 印刷.value && typeof key === 'string' && /^[0-9a-f]{32}$/.test(key) ? key : '';
+});
 const columns = computed<Column[]>(() => [
   { key: '受付日時', label: 印刷.value ? '受付・発行日時' : '受付日時', sortable: false },
   { key: 'タイトル', label: '文書', sortable: false },
@@ -87,7 +91,8 @@ async function 更新(自動 = false) {
   listBusy = true;
   const v = revision;
   try {
-    const result = await call<{ items: Job[]; total: number; total_all?: number; ページ?: number; limit?: number; スレッド: string; 処理プリンター?: string | null; 待機理由?: string; 更新情報: 更新情報 }>('処理一覧', { ...適用条件, 列フィルタ: 適用列, ページ: ページ.value });
+    const result = await call<{ items: Job[]; total: number; total_all?: number; ページ?: number; limit?: number; スレッド: string; 処理プリンター?: string | null; 待機理由?: string; 更新情報: 更新情報 }>('処理一覧', { ...適用条件, 列フィルタ: 適用列, ページ: ページ.value,
+      ...(対象文書ID.value ? { 文書ID: 対象文書ID.value } : {}) });
     if (v === revision) {
       行.value = result.items; 全件.value = result.total; 制限前件数.value = result.total_all ?? result.total;
       ページ.value = result.ページ ?? ページ.value; ページ件数.value = result.limit ?? 30; 状態.value = result.スレッド; 運転先.value = result.処理プリンター ?? null; 待機理由.value = result.待機理由 ?? ''; 更新印 = result.更新情報; 開始済み.value = true;
@@ -156,7 +161,7 @@ async function 原本候補更新(指定ID?: string, 案内 = false) {
 }
 
 async function 候補更新() {
-  const key = route.query.文書ID;
+  const key = 対象文書ID.value || route.query.文書ID;
   await Promise.all([
     原本候補更新(typeof key === 'string' ? key : undefined, true),
     プリンター候補(life.signal).then(printers => {
@@ -248,6 +253,11 @@ function 表示日時(date: string) { return new Date(date).toLocaleString('ja-J
 watch([文書ID, 印刷先, 部数, 印刷用紙], () => { requestId.value = ''; });
 watch(指定, value => { try { if (value) localStorage.setItem(printerKey.value, value); } catch { /* noop */ } });
 watch(() => route.query.文書ID, () => { if (印刷.value) void 候補更新(); });
+watch(対象文書ID, () => {
+  if (!印刷.value) return;
+  void 候補更新();
+  ページ変更(1);
+});
 onMounted(() => {
   resetOrRestoreListSession();
   適用条件 = { ...条件 };
@@ -277,6 +287,7 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); life.abor
       <span>停止は処理中の1件が終わってから反映します。<template v-if="!auth.isAdmin"> 開始・停止は管理者が操作します。</template></span>
     </div>
 
+    <p v-if="対象文書ID" class="toolbar">選択した売上伝票の印刷データを表示しています。</p>
     <form v-if="印刷" class="toolbar filing-toolbar-fields" @submit.prevent="印刷登録">
       <label class="filing-search-field"><span class="filing-search-label">原本PDF</span> <select aria-label="原本PDF" v-model="文書ID" class="detail-input" :disabled="処理中" required>
         <option value="">選択してください</option><option v-for="doc in PDF一覧" :key="doc.文書ID" :value="doc.文書ID">{{ doc.タイトル }}</option>

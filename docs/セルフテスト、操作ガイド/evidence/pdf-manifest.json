@@ -267,11 +267,11 @@
     {
       "file": "セルフテスト,frontend_web,F文書編.pdf",
       "pages": 15,
-      "sha256": "bf9110a4fe5adf4302b29741b6b8b9584ef99f2b08f5263311b6d37dc1a7fe6b",
-      "source_sha256": "6af73e8c2cad95291fc02063b1fbbf5fc947e3dbb402d77c8d18a712fdd411a5",
+      "sha256": "4d79389d2d5d163c46c5cfe45660451f8c010f5839567e3053bcf44cb92fd24d",
+      "source_sha256": "e9dab8e9c033db4bf65fe3e29a84456c68b249503c8db9d7478eb3368e0c1781",
       "review": "F-701の手動印刷結果とF-702の自動印刷結果を区別し、手動印刷の記録を参照。",
       "generation": "総合テストPDF.mjs 相当 / Headless Electron",
-      "alignment_review": "2026-12-14: F文書メニューの案内・画面・ハッシュを照合。"
+      "alignment_review": "2026-12-14: 保存後の発行と再発行時の印刷先を更新。案内・PDF・ハッシュを照合。"
     },
     {
       "file": "セルフテスト,aidiy_gemini,操作編.pdf",

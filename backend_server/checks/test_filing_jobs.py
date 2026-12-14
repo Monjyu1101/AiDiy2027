@@ -84,6 +84,36 @@ class FilingJobsTest(unittest.TestCase):
             self.issue.process(*self.issue.claim())
         return row
 
+    def test_sales_reprint_targets_latest_owned_ready_pdf_and_filters_exactly(self):
+        first = self.pdf()
+        with patch.dict(SALE, {"売上備考": "2版"}):
+            second = self.pdf()
+        with patch.dict(SALE, {"売上伝票ID": SALE["売上伝票ID"] + "0"}):
+            different = self.pdf()
+        with patch.dict(SALE, {"売上備考": "3版・制作待ち"}):
+            waiting = self.enqueue()
+        with self.session() as db:
+            # 時刻を同じにしたテスト実行で並びが乱数キーに依存しないよう固定する。
+            db.get(jobs.F文書発行, first["ID"]).受付日時 = "2026-12-10T01:00:00+00:00"
+            db.get(jobs.F文書発行, second["ID"]).受付日時 = "2026-12-10T02:00:00+00:00"
+            db.commit()
+        route = "F文書印刷/売上原本"
+        key = {"売上伝票ID": SALE["売上伝票ID"]}
+        self.assertEqual(self.post(route, key).json()["data"]["文書ID"], second["文書ID"])
+        self.assertIsNone(self.post(route, key, actor="other").json()["data"]["文書ID"])
+        self.assertIsNone(self.post(route, {"売上伝票ID": key["売上伝票ID"][:-1]}).json()["data"]["文書ID"])
+        listing = "F文書印刷/処理一覧"
+        actual = self.post(listing, {"文書ID": second["文書ID"]}).json()["data"]
+        self.assertEqual([row["文書ID"] for row in actual["items"]], [second["文書ID"]])
+        self.assertEqual(actual["total_all"], 1)
+        self.assertEqual(self.post(listing, {"文書ID": second["文書ID"]}, actor="other").json()["data"]["items"], [])
+        self.assertEqual(self.post(listing, {"文書ID": waiting["文書ID"]}).json()["data"]["items"], [])
+        self.assertNotEqual(different["文書ID"], second["文書ID"])
+        with self.session() as db:
+            db.get(F文書内容, second["文書ID"]).有効 = False
+            db.commit()
+        self.assertEqual(self.post(route, key).json()["data"]["文書ID"], first["文書ID"])
+
     def test_frozen_html_and_publish_once(self):
         row = self.enqueue()
         self.assertEqual(self.enqueue()["ID"], row["ID"])

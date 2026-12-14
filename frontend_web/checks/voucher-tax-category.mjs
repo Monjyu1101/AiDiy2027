@@ -91,23 +91,9 @@ try {
     await cell.waitFor();
     assert.equal(await cell.locator('input, select, textarea, [contenteditable]').count(), 0);
     if (kind === '売上') {
-      const issue = page.getByRole('button', { name: 'PDF文書発行', exact: true });
-      await issue.click();
-      await page.getByText(/保存済みの売上伝票「TAX」.*未保存/).waitFor();
-      await page.getByRole('button', { name: 'キャンセル', exact: true }).click();
+      assert.equal(await page.getByRole('button', { name: 'PDF文書発行', exact: true }).count(), 0);
+      assert.equal(await page.getByRole('link', { name: 'F文書発行へ', exact: true }).count(), 0);
       assert.deepEqual(issues, []);
-      await issue.click();
-      await page.getByRole('button', { name: 'OK', exact: true }).click();
-      await page.getByText(/PDF文書発行依頼を登録しました/).waitFor();
-      assert.deepEqual(issues, [{ 売上伝票ID: 'TAX' }]);
-      await page.getByRole('link', { name: 'F文書発行へ', exact: true }).click();
-      await page.getByRole('heading', { name: /F文書発行.*一覧/ }).waitFor();
-      const params = new URL(page.url()).searchParams;
-      assert.equal(params.get('URLメニュー'), '/Tトラン');
-      assert.ok(params.get('URL戻り先')?.includes('T商品売上/編集'));
-      await page.locator('.header-actions').getByRole('button', { name: '戻る', exact: true }).click();
-      await cell.waitFor();
-      assert.equal(new URL(page.url()).searchParams.get('売上伝票ID'), 'TAX');
     }
     const requestsBefore = previewRequests;
     const taxTab = page.getByRole('button', { name: '税額計算', exact: true });
@@ -185,7 +171,7 @@ try {
     await amount.press('Tab');
     await gross.getByRole('cell', { name: '41', exact: true }).waitFor();
     const update = page.waitForRequest(req => decodeURI(new URL(req.url()).pathname) === `/apps/T商品${kind}/変更`);
-    await page.getByRole('button', { name: '更新', exact: true }).click();
+    await page.getByRole('button', { name: kind === '売上' ? '更新/発行' : '更新', exact: true }).click();
     const sent = (await update).postDataJSON();
     assert.equal(sent.取引先ID, relevant);
     assert.equal(sent.明細一覧[0].単価, '2500.75');

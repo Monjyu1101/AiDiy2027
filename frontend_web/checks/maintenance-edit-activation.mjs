@@ -77,7 +77,7 @@ try {
     }, expected);
   };
   const open = (path, query = '?モード=新規') => page.goto(origin + path + query, { waitUntil: 'domcontentloaded' });
-  const save = () => page.getByRole('button', { name: /^(登録|更新|保存)$/ });
+  const save = () => page.getByRole('button', { name: /^(登録|更新)(\/発行)?$|^保存$/ });
   const editableText = 'form input:not([readonly]):not(:disabled):is([type=text],input:not([type])), form textarea:not([readonly]):not(:disabled)';
   for (const path of editorPaths) {
     if (path === '/A保護/編集') continue;

@@ -19,7 +19,8 @@ import apiClient from '../../../api/client';
 import { qConfirm, qMessage } from '../../../utils/qAlert';
 import { saveReturnMessage } from '../../../utils/listSessionState';
 import InvoiceHeader from '../components/伝票見出し.vue';
-import SalesIssueDialog from '../../Fファイリング/F文書発行/売上PDF発行.vue';
+import { 売上発行登録, 売上原本ID } from '../../Fファイリング/F文書発行/売上発行API';
+import { 文書エラー } from '../../Fファイリング/F文書内容/文書API';
 import { useInvoiceTaxPreview } from '../components/useInvoiceTaxPreview';
 import type { M取引先, 伝票税額 } from '../../../types';
 import { 税率区分名を取得, 税率区分表示 } from '../../Mマスタ/M税率/税率API';
@@ -417,7 +418,7 @@ const loadDetail = async (id: string) => {
   }
 };
 
-const { 保存不可, 入力変更, 変更した, 変更リセット, 編集初期化, 編集保存 } = use編集変更();
+const { 保存不可, 入力変更, 変更した, 変更リセット, 編集初期化, 編集保存, 保存中 } = use編集変更();
 
 const applyQueryParams = (query: any) => 編集初期化(async () => {
   resetValidation();
@@ -462,20 +463,20 @@ const buildListQuery = (extra = {}) => {
   return Object.keys(query).length ? query : undefined;
 };
 
-const pushReturnTarget = (messageText?: string): boolean => {
+const pushReturnTarget = (messageText?: string, type = 'success'): boolean => {
   const target = URL戻り先.value || URLメニュー.value;
   if (!target) return false;
   const halfwidthTarget = toHalfwidthUrl(target);
-  if (messageText) saveReturnMessage(halfwidthTarget, messageText, 'success');
+  if (messageText) saveReturnMessage(halfwidthTarget, messageText, type);
   router.push(halfwidthTarget);
   return true;
 };
 
-const handleSuccess = (messageText: string) => {
-  if (pushReturnTarget(messageText)) return;
+const handleSuccess = (messageText: string, type = 'success') => {
+  if (pushReturnTarget(messageText, type)) return;
   router.push({
     path: '/Tトラン/T商品売上/一覧',
-    query: buildListQuery({ message: messageText, type: 'success' })
+    query: buildListQuery({ message: messageText, type })
   });
 };
 
@@ -521,29 +522,46 @@ const 保存処理 = async () => {
     明細一覧: detailPayload
   };
 
+  const 新規 = isCreateMode.value;
+  const 既存ID = form.売上伝票ID;
+  let 伝票ID: string;
   try {
-    let res;
-    if (isCreateMode.value) {
-      res = await apiClient.post('/apps/T商品売上/登録', payload);
-    } else {
-      res = await apiClient.post('/apps/T商品売上/変更', payload, {
-        params: { 売上伝票ID: form.売上伝票ID }
-      });
+    const res = 新規
+      ? await apiClient.post('/apps/T商品売上/登録', payload)
+      : await apiClient.post('/apps/T商品売上/変更', payload, { params: { 売上伝票ID: 既存ID } });
+    if (res.data.status !== 'OK') {
+      showMessage(res.data.message || (新規 ? '登録に失敗しました。' : '更新に失敗しました。'), 'error');
+      return;
     }
+    伝票ID = 新規 ? String(res.data.data?.売上伝票ID ?? '') : 既存ID;
+  } catch {
+    showMessage(新規 ? '登録に失敗しました。' : '更新に失敗しました。', 'error');
+    return;
+  }
 
-    if (res.data.status === 'OK') {
-      変更リセット();
-      handleSuccess(res.data.message);
+  // 売上は既に保存済み。PDF失敗を保存失敗として扱うと新規の二重登録につながる。
+  変更リセット();
+  const 保存結果 = 新規 ? '商品売上を登録しました。' : '商品売上を更新しました。';
+  if (!payload.有効) {
+    handleSuccess(保存結果 + '無効にした伝票は発行しません。');
+    return;
+  }
+  try {
+    if (!伝票ID) throw new Error('保存結果に伝票IDがありません。');
+    const 発行 = await 売上発行登録(伝票ID);
+    if (発行?.状態 === '失敗') {
+      handleSuccess(保存結果 + `伝票「${伝票ID}」の発行は失敗状態です。F文書発行で再試行してください。`, 'error');
     } else {
-      showMessage(res.data.message || (isCreateMode.value ? '登録に失敗しました。' : '更新に失敗しました。'), 'error');
+      handleSuccess(保存結果 + 'PDF文書発行依頼を登録しました。');
     }
-  } catch (_e) {
-    showMessage(isCreateMode.value ? '登録に失敗しました。' : '更新に失敗しました。', 'error');
+  } catch (error) {
+    const detail = 文書エラー(error, 'PDF発行依頼の受付を確認できませんでした。');
+    handleSuccess(保存結果 + (伝票ID ? `伝票「${伝票ID}」: ` : '') + detail + ' F文書発行で状態を確認してください。', 'error');
   }
 };
 
 const deleteData = async () => {
-  if (!form.売上伝票ID) return;
+  if (保存中.value || !form.売上伝票ID) return;
 
   const confirmed = await qConfirm(`T商品売上「${form.売上伝票ID}」の有効をオフにしますか？`);
   if (!confirmed) return;
@@ -579,8 +597,29 @@ onMounted(async () => {
   await applyQueryParams(route.query);
 });
 
-function PDF発行受付済み() {
-  showMessage('PDF文書発行依頼を登録しました。処理状況はF文書発行で確認できます。', 'success');
+const 再発行文書ID = ref('');
+watch(() => {
+  const id = normalizeQueryValue(route.query.売上伝票ID);
+  return isEditMode.value && id === form.売上伝票ID ? form.売上伝票ID : '';
+}, async (id, _, onCleanup) => {
+  再発行文書ID.value = '';
+  if (!id) return;
+  const controller = new AbortController();
+  onCleanup(() => controller.abort());
+  try {
+    const doc = await 売上原本ID(id, controller.signal);
+    if (!controller.signal.aborted) 再発行文書ID.value = doc;
+  } catch { /* 発行元の照会ができなくても売上編集は続けられる。 */ }
+});
+
+async function 再発行へ() {
+  const id = 再発行文書ID.value;
+  if (!id || 保存中.value) return;
+  if (!保存不可.value && !await qConfirm('未保存の変更を反映せず、保存済みのPDFを開きますか？')) return;
+  if (id !== 再発行文書ID.value || 保存中.value) return;
+  await router.push({ name: 'F文書印刷一覧', query: {
+    対象文書ID: id, URLメニュー: '/F文書', URL戻り先: route.fullPath,
+  } });
 }
 
 watch(() => route.query, async (query) => {
@@ -602,9 +641,6 @@ watch(() => route.query, async (query) => {
       <div class="section">
         <div class="toolbar">
           <button class="btn btn-secondary" @click="backToList">一覧に戻る</button>
-          <SalesIssueDialog v-if="!isCreateMode && form.売上伝票ID && form.有効"
-                            :伝票ID="form.売上伝票ID" @完了="PDF発行受付済み" />
-          <RouterLink class="btn btn-secondary" :to="{ name: 'F文書発行一覧', query: { URLメニュー: URLメニュー || '/Tトラン', URL戻り先: route.fullPath } }">F文書発行へ</RouterLink>
         </div>
 
         <form class="detail-form" @input.capture="入力変更" @change.capture="入力変更" @submit.prevent="saveData">
@@ -801,8 +837,9 @@ watch(() => route.query, async (query) => {
           </div>
 
           <div class="form-buttons" v-if="!isViewMode">
-            <button type="submit" class="btn btn-success" :disabled="保存不可">{{ isCreateMode ? '登録' : '更新' }}</button>
-            <button v-if="isEditMode" type="button" class="btn btn-danger" @click="deleteData">削除</button>
+            <button type="submit" class="btn btn-success" :disabled="保存不可">{{ isCreateMode ? '登録/発行' : '更新/発行' }}</button>
+            <button v-if="再発行文書ID" type="button" class="btn btn-secondary" :disabled="保存中" @click="再発行へ">再発行</button>
+            <button v-if="isEditMode" type="button" class="btn btn-danger" :disabled="保存中" @click="deleteData">削除</button>
           </div>
         </form>
       </div>

@@ -2,7 +2,7 @@
      Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE. -->
 <script setup lang="ts">
 import { ref } from 'vue';
-import apiClient from '../../../api/client';
+import { 売上発行登録 } from './売上発行API';
 import { 文書エラー } from '../F文書内容/文書API';
 
 const props = defineProps<{ 伝票ID?: string; 無効?: boolean }>();
@@ -15,8 +15,7 @@ async function 発行() {
   処理中.value = true;
   エラー.value = '';
   try {
-    const { data } = await apiClient.post('/core/F文書発行/売上登録', { 売上伝票ID: id });
-    if (data.status !== 'OK') throw new Error(data.message || '発行依頼を登録できませんでした。');
+    await 売上発行登録(id);
     emit('完了');
   } catch (error) {
     エラー.value = 文書エラー(error, 'PDF文書発行依頼を登録できませんでした。');
