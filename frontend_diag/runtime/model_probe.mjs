@@ -151,6 +151,7 @@ function safeModelCapabilities(value) {
   const limit = source.max_tokens;
   if (typeof limit === "number" && Number.isSafeInteger(limit) && limit > 0) result.max_tokens = limit;
   if (Array.isArray(source.effort_list)) result.effort_list = capabilityEfforts.filter((x) => Array.isArray(source.effort_list) && source.effort_list.includes(x));
+  if (source.codex_persistent === true) result.codex_persistent = true;
   return result;
 }
 var empty = () => /* @__PURE__ */ Object.create(null);
@@ -337,7 +338,8 @@ function codexCatalog(body) {
     if (!Object.hasOwn(out, id)) continue;
     const effort_list = Array.isArray(item.supported_reasoning_levels) ? item.supported_reasoning_levels.map((level) => level?.effort) : void 0;
     const limit = safeModelCapabilities({ max_tokens: item.context_window }).max_tokens ?? item.max_context_window;
-    Object.assign(out[id], safeModelCapabilities({ max_tokens: limit, effort_list }));
+    const codex_persistent = id === "gpt-6.3-astra" && effort_list?.includes("persistent");
+    Object.assign(out[id], safeModelCapabilities({ max_tokens: limit, effort_list, codex_persistent }));
   }
   return out;
 }

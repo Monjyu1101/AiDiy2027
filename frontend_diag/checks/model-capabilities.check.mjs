@@ -84,3 +84,32 @@ test('Grok OAuth preserves an authenticated exact limit without changing the fix
   assert.equal(h.grok_oauth.models['not-a-candidate'],undefined);
   assert.equal(typeof hermesModelsInfo({providerInfos:[fallback]}).grok_oauth.models['grok-4.7'],'string');
 });
+
+test('advertised Persistent survives OAuth probe and is written only for AiDiy Codex Astra', async () => {
+  const id = 'gpt-6.3-astra', sol = 'gpt-6.2-sol';
+  const fromProbe = safeDetails(codexCatalog({models:[id, sol].map(slug => ({
+    slug,
+    context_window:272000,
+    supported_reasoning_levels:['high','max','persistent'].map(effort => ({effort})),
+  }))}), []);
+  const oauth = await modelsInfo({id:'openai_oauth', 設定済み:true}, {
+    状態:'OK', モデル詳細:fromProbe,
+  });
+  const input = {
+    chatModels:{openai_chat:{models:{[id]:'API Astra'}}},
+    codeModels:oauth.code,
+    providerInfos:[oauth],
+  };
+  const codex = codexModelsInfo(input);
+  assert.deepEqual(codex.openai_oauth.model_info[id].effort_list, ['high','max','persistent']);
+  assert.deepEqual(codex.openai_oauth.model_info[sol].effort_list, ['high','max']);
+  assert.ok(!codex.openai_chat.model_info[id].effort_list.includes('persistent'));
+  assert.deepEqual(piModelsInfo(input).openai_oauth.model_info[id].effort_list, ['high','max']);
+  assert.deepEqual(hermesModelsInfo(input).openai_oauth.models[id].effort_list, ['high','max']);
+  assert.ok(!codexModelsInfo({...input,providerInfos:[{...oauth,状態:'NG'}]})
+    .openai_oauth.model_info[id].effort_list.includes('persistent'));
+  const without = await modelsInfo({id:'openai_oauth', 設定済み:true}, {
+    状態:'OK', モデル詳細:fromProbe.map(({codex_persistent, ...row}) => row),
+  });
+  assert.deepEqual(codexModelsInfo({...input,providerInfos:[without]}).openai_oauth.model_info[id].effort_list, ['high','max']);
+});

@@ -6,7 +6,7 @@
 // backend_server/conf/conf_model.py (blob 7b70e037c3c9e5624509a6a7678f6d104c188f9a)
 // 由来の診断専用移植。I/O・OAuth・静的候補の補充なし。日付は元実装と同じローカル時刻。
 export type Pricing = Record<string,string|number|null|[]>;
-export type Model = {model_id:string; トークン数:unknown; モダリティ:unknown; 作成日:string|null; pricing?:Pricing|null; output_modalities?:string[]; supported_parameters?:string[]; max_tokens?:number; effort_list?:string[]};
+export type Model = {model_id:string; トークン数:unknown; モダリティ:unknown; 作成日:string|null; pricing?:Pricing|null; output_modalities?:string[]; supported_parameters?:string[]; max_tokens?:number; effort_list?:string[]; codex_persistent?:true};
 // 不明・非数値の料金は null を残し、無料と誤認しない。既知の項目だけを抜いて追加料金を捨てない。
 const DECIMAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 const ZERO_DECIMAL = /^[+-]?(?:0+(?:\.0*)?|\.0+)(?:[eE][+-]?\d+)?$/;
@@ -55,6 +55,7 @@ export function safeModelCapabilities(value:unknown):Partial<Model> {
  const limit=source.max_tokens;
  if(typeof limit==='number'&&Number.isSafeInteger(limit)&&limit>0)result.max_tokens=limit;
  if(Array.isArray(source.effort_list))result.effort_list=capabilityEfforts.filter(x=>Array.isArray(source.effort_list)&&source.effort_list.includes(x));
+ if(source.codex_persistent===true)result.codex_persistent=true;
  return result;
 }
 export type Catalog = Record<string,Model>;
@@ -201,7 +202,9 @@ export function codexCatalog(body:unknown):Catalog {
   if(!Object.hasOwn(out,id))continue;
   const effort_list=Array.isArray(item.supported_reasoning_levels)?item.supported_reasoning_levels.map(level=>level?.effort):undefined;
   const limit=safeModelCapabilities({max_tokens:item.context_window}).max_tokens??item.max_context_window;
-  Object.assign(out[id],safeModelCapabilities({max_tokens:limit,effort_list}));
+  // Persistent は Codex OAuth 専用の能力。汎用 effort_list に混ぜない。
+  const codex_persistent=id==='gpt-6.3-astra'&&effort_list?.includes('persistent');
+  Object.assign(out[id],safeModelCapabilities({max_tokens:limit,effort_list,codex_persistent}));
  }
  return out;
 }

@@ -26,7 +26,15 @@ export const isCliSection = section => /_cli$/.test(section);
 
 // 入力は Hermes / Pi と同じ合成結果のみ。API 呼出・設定読取・キー保存は行わない。
 export function codexModelsInfo(input = {}) {
-  return piModelsInfo(input);
+  const info = piModelsInfo(input);
+  const oauth = input.providerInfos?.find(row => row?.プロバイダ === 'openai_oauth' && row.状態 === 'OK');
+  const id = 'gpt-6.3-astra';
+  const model = info.openai_oauth?.model_info?.[id];
+  // Codex OAuth が明示した場合だけ、既存候補に追加する。Pi / Hermes や API キー側へは渡さない。
+  if (model && oauth?.chat?.モデル?.some(row => row.model_id === id && row.codex_persistent === true)) {
+    model.effort_list = [...(model.effort_list ?? []), 'persistent'];
+  }
+  return info;
 }
 
 // aidiy_codex_models_info.json（codexModelsInfo の結果）を Code の候補 `<区分>/<モデル名>` にする。

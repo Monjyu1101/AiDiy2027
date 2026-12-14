@@ -84,8 +84,10 @@ fn model_metadata(catalog: &Value, route: &str) -> Option<AidiyModelMetadata> {
     {
         for raw in values {
             let Some(raw) = raw.as_str() else { continue };
-            if !matches!(raw, "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra")
+            // AiDiy: Persistent は OAuth の Astra 6.3 専用。公開 API や外部 CLI へ流用しない。
+            if !matches!(raw, "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra" | "persistent")
                 || (raw == "ultra" && section != "openai_oauth")
+                || (raw == "persistent" && (section, id) != ("openai_oauth", "gpt-6.3-astra"))
             {
                 continue;
             }
@@ -183,6 +185,28 @@ mod tests {
         assert_eq!(compact_description("gpt-test", route, "yyyy/mm/dd - gpt-test"), "yyyy/mm/dd");
         assert_eq!(compact_description("gpt-test", route, route), "");
         assert_eq!(compact_description("gpt-test", route, "2026/10/05 - custom\nlabel"), "2026/10/05 - custom label");
+    }
+
+    #[test]
+    fn persistent_is_read_only_for_oauth_astra_63() {
+        let models = json!({
+            "gpt-6.3-astra": {"label": "Astra", "effort_list": ["high", "persistent", "persistent"]},
+            "gpt-6.2-sol": {"label": "Sol", "effort_list": ["high", "persistent"]}
+        });
+        let catalog = json!({
+            "openai_oauth": {"models": models.clone()},
+            "openai_chat": {"models": models.clone()},
+            "codex_cli": {"models": models}
+        });
+        for (route, expected) in [
+            ("openai_oauth/gpt-6.3-astra", vec![ReasoningEffort::High, ReasoningEffort::Persistent]),
+            ("openai_oauth/gpt-6.2-sol", vec![ReasoningEffort::High]),
+            ("openai_chat/gpt-6.3-astra", vec![ReasoningEffort::High]),
+            ("codex_cli/gpt-6.3-astra", vec![ReasoningEffort::High]),
+        ] {
+            let metadata = model_metadata(&catalog, route).expect(route);
+            assert_eq!(metadata.effort_list.into_iter().map(|level| level.effort).collect::<Vec<_>>(), expected);
+        }
     }
 
     #[test]
