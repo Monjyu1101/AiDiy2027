@@ -5,10 +5,10 @@ expression: "frames.join(\"\\n---\\n\").replace(crate::version::CODEX_CLI_VERSIO
 terminal_app_over_ssh=false, owned=true
 
   >_ AiDiy CODEX (v<VERSION>)
-      █  █ ██  █         ██  █  ██  ███ █ █
-     █ █   █ █   █ █    █   █ █ █ █ █   █ █
-     ███ █ █ █ █ █ █ ██ █   █ █ █ █ ██   █
-     █ █ █ █ █ █  ██    █   █ █ █ █ █   █ █
+      █    ██            ██  █  ██  ███ █ █
+     █ █ █ █ █ █ █ █    █   █ █ █ █ █   █ █
+     ███   █ █   █ █ ██ █   █ █ █ █ ██   █
+     █ █ █ █ █ █  █     █   █ █ █ █ █   █ █
      █ █ █ ██  █ ██      ██  █  ██  ███ █ █
      loading
 
@@ -23,10 +23,10 @@ terminal_app_over_ssh=false, owned=true
 terminal_app_over_ssh=true, owned=false
 
   >_ AiDiy CODEX (v<VERSION>)
-      █  █ ██  █         ██  █  ██  ███ █ █
-     █ █   █ █   █ █    █   █ █ █ █ █   █ █
-     ███ █ █ █ █ █ █ ██ █   █ █ █ █ ██   █
-     █ █ █ █ █ █  ██    █   █ █ █ █ █   █ █
+      █    ██            ██  █  ██  ███ █ █
+     █ █ █ █ █ █ █ █    █   █ █ █ █ █   █ █
+     ███   █ █   █ █ ██ █   █ █ █ █ ██   █
+     █ █ █ █ █ █  █     █   █ █ █ █ █   █ █
      █ █ █ ██  █ ██      ██  █  ██  ███ █ █
      loading
 

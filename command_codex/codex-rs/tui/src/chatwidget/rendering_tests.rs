@@ -388,11 +388,10 @@ async fn initial_session_header_starts_at_the_top_of_the_viewport() {
     widget.transcript.active_cell =
         Some(ChatWidget::placeholder_session_header_cell(&widget.config));
 
-    let frame = render_frame(&widget, /*width*/ 48);
-    let header = frame
+    let frame = render_frame(&widget, /*width*/ 64);
+    let rows = frame
         .content
         .chunks(usize::from(frame.area.width))
-        .take(/*n*/ 5) // AiDiy: include both logo rows and the working directory.
         .map(|row| {
             row.iter()
                 .map(ratatui::buffer::Cell::symbol)
@@ -400,19 +399,23 @@ async fn initial_session_header_starts_at_the_top_of_the_viewport() {
                 .trim_end()
                 .to_string()
         })
-        .collect::<Vec<_>>()
+        .collect::<Vec<_>>();
+    let cwd = widget.config.cwd.as_path().display().to_string();
+    let directory_row = rows
+        .iter()
+        .position(|row| row.trim() == cwd)
+        .expect("working directory in the startup header");
+    let header = rows[..=directory_row]
         .join("\n")
         .replace(crate::version::CODEX_CLI_VERSION, "<VERSION>");
 
-    let cwd = widget.config.cwd.as_path().display().to_string();
-
     insta::assert_snapshot!(header.replace(&cwd, "/tmp/project"), @r"
       >_ AiDiy CODEX (v<VERSION>)
-          █  █ ██  █         ██  █  ██  ███ █ █
-         █ █   █ █   █ █    █   █ █ █ █ █   █ █
-         ███ █ █ █ █ █ █ ██ █   █ █ █ █ ██   █
-         █ █ █ █ █ █  ██    █   █ █ █ █ █   █ █
-         █ █ █ ██  █ ██      ██  █  ██  ███ █ █
+          ██       ███                  ███  ██  ███  ████ █  █
+         █  █  ██  █  █  ██  █  █      █    █  █ █  █ █    █  █
+         ████      █  █      █  █ ████ █    █  █ █  █ ███   ██
+         █  █  ██  █  █  ██   ██       █    █  █ █  █ █    █  █
+         █  █  ██  ███   ██  ██         ███  ██  ███  ████ █  █
          /tmp/project
     ");
 }

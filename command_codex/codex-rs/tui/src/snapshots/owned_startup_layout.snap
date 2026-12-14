@@ -5,10 +5,10 @@ expression: "format!(\"cursor={:?}\\n{frame}\",\nlayout.cursor_pos(area)).replac
 cursor=Some((13, 13))
 
   >_ AiDiy CODEX (v<VERSION>)
-      █  █ ██  █         ██  █  ██  ███ █ █
-     █ █   █ █   █ █    █   █ █ █ █ █   █ █
-     ███ █ █ █ █ █ █ ██ █   █ █ █ █ ██   █
-     █ █ █ █ █ █  ██    █   █ █ █ █ █   █ █
+      █    ██            ██  █  ██  ███ █ █
+     █ █ █ █ █ █ █ █    █   █ █ █ █ █   █ █
+     ███   █ █   █ █ ██ █   █ █ █ █ ██   █
+     █ █ █ █ █ █  █     █   █ █ █ █ █   █ █
      █ █ █ ██  █ ██      ██  █  ██  ███ █ █
      loading
 

@@ -1799,6 +1799,12 @@ fn session_header_clamps_to_narrow_width() {
     assert!(widths.iter().all(|width| *width <= usize::from(WIDTH)));
     // AiDiy: 43列なら5行のロゴを出し、42列ならタイトル・作業場所・権限を残す。
     assert_eq!(cell.display_lines(/*width*/ 43).len(), 9);
+    // AiDiy: 59列で横4文字の版、58列までは省スペース版に切り替える。
+    let wide = cell.display_lines(/*width*/ 59);
+    let compact = cell.display_lines(/*width*/ 58);
+    assert_eq!(wide.len(), compact.len());
+    assert_eq!(wide[2..7].iter().map(line_width).max(), Some(59));
+    assert_eq!(compact[2..7].iter().map(line_width).max(), Some(43));
     let narrow = render_lines(&cell.display_lines(/*width*/ 42));
     assert_eq!(narrow.len(), 4);
     assert_eq!(narrow[2].trim(), "project");

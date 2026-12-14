@@ -52,16 +52,29 @@ pub(crate) fn codex_title(version: &str) -> Vec<Span<'static>> {
 }
 
 // AiDiy: 5行のロゴ。黄金色の AiDiy、灰色のハイフン、白色の CODEX。
-fn aidiy_logo_lines() -> [Line<'static>; 5] {
+fn aidiy_logo_lines(width: usize) -> [Line<'static>; 5] {
     let gold = Color::Rgb(255, 215, 0);
     let white = Color::Rgb(255, 255, 255);
     let gray = Color::Rgb(140, 140, 140);
-    let glyphs = [
+    let wide = [
+        ([" ██ ", "█  █", "████", "█  █", "█  █"], gold),
+        (["    ", " ██ ", "    ", " ██ ", " ██ "], gold),
+        (["███ ", "█  █", "█  █", "█  █", "███ "], gold),
+        (["    ", " ██ ", "    ", " ██ ", " ██ "], gold),
+        (["    ", "█  █", "█  █", " ██ ", "██  "], gold),
+        (["    ", "    ", "████", "    ", "    "], gray),
+        ([" ███", "█   ", "█   ", "█   ", " ███"], white),
+        ([" ██ ", "█  █", "█  █", "█  █", " ██ "], white),
+        (["███ ", "█  █", "█  █", "█  █", "███ "], white),
+        (["████", "█   ", "███ ", "█   ", "████"], white),
+        (["█  █", "█  █", " ██ ", "█  █", "█  █"], white),
+    ];
+    let compact = [
         ([" █ ", "█ █", "███", "█ █", "█ █"], gold),
-        (["█", " ", "█", "█", "█"], gold),
+        ([" ", "█", " ", "█", "█"], gold),
         (["██ ", "█ █", "█ █", "█ █", "██ "], gold),
-        (["█", " ", "█", "█", "█"], gold),
-        (["   ", "█ █", "█ █", " ██", "██ "], gold),
+        ([" ", "█", " ", "█", "█"], gold),
+        (["   ", "█ █", "█ █", " █ ", "██ "], gold),
         (["  ", "  ", "██", "  ", "  "], gray),
         ([" ██", "█  ", "█  ", "█  ", " ██"], white),
         ([" █ ", "█ █", "█ █", "█ █", " █ "], white),
@@ -69,6 +82,7 @@ fn aidiy_logo_lines() -> [Line<'static>; 5] {
         (["███", "█  ", "██ ", "█  ", "███"], white),
         (["█ █", "█ █", " █ ", "█ █", "█ █"], white),
     ];
+    let glyphs = if width >= 59 { &wide } else { &compact };
     std::array::from_fn(|row| {
         let mut spans = vec![Span::raw("     ")];
         for (index, (glyph, color)) in glyphs.iter().enumerate() {
@@ -422,7 +436,7 @@ impl HistoryCell for SessionHeaderHistoryCell {
         title.extend(codex_title(self.version));
         let mut lines = vec![Line::default(), Line::from(title)];
         // AiDiy: ロゴを横に切らず、狭い端末ではタイトルと作業フォルダだけを表示する。
-        let logo = aidiy_logo_lines();
+        let logo = aidiy_logo_lines(width);
         if logo.iter().all(|line| line_width(line) <= width) {
             lines.extend(logo);
         }
