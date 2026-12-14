@@ -11,6 +11,7 @@
 -->
 
 <script setup lang="ts">
+import { use編集変更 } from '../../../utils/編集変更';
 import { ref, onMounted, reactive, computed, watch, nextTick } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import apiClient from '../../../api/client';
@@ -450,11 +451,13 @@ const validateForm = () => {
 // 明細操作
 // ==================================================
 const addDetailRow = () => {
+  変更した();
   明細一覧.value.push(createEmptyDetail(明細一覧.value.length + 1));
   detailError.value = '';
 };
 
 const removeDetailRow = (index: number) => {
+  変更した();
   if (明細一覧.value.length === 1) {
     明細一覧.value = [];
   } else {
@@ -518,7 +521,9 @@ const formatLocalDate = (date: Date) => {
   return `${y}-${m}-${d}`;
 };
 
-const applyQueryParams = async (query: any) => {
+const { 保存不可, 入力変更, 変更した, 変更リセット, 編集初期化, 編集保存 } = use編集変更();
+
+const applyQueryParams = (query: any) => 編集初期化(async () => {
   resetValidation();
   activeTab.value = 'content';
 
@@ -547,7 +552,7 @@ const applyQueryParams = async (query: any) => {
   mode.value = 'create';
   detailData.value = null;
   resetForm();
-};
+});
 
 const buildListQuery = (extra = {}) => {
   const query: Record<string, any> = { ...extra };
@@ -586,6 +591,11 @@ const handleReturn = () => {
 // CRUD操作
 // ==================================================
 const saveData = async () => {
+  if (isViewMode.value) return;
+  await 編集保存(保存処理);
+};
+
+const 保存処理 = async () => {
   if (!validateForm()) { showMessage('入力内容を確認してください。', 'error'); activeTab.value = 'content'; return; }
 
   const detailPayload = validateDetails();
@@ -620,6 +630,7 @@ const saveData = async () => {
       res = await apiClient.post('/apps/T生産/変更', payload, { params: { 生産伝票ID: form.生産伝票ID } });
     }
     if (res.data.status === 'OK') {
+      変更リセット();
       handleSuccess(res.data.message);
     } else {
       showMessage(res.data.message || (isCreateMode.value ? '登録に失敗しました。' : '更新に失敗しました。'), 'error');
@@ -724,7 +735,7 @@ watch(() => form.受入商品ID, async (newValue) => {
           <button class="btn btn-secondary" @click="backToList">一覧に戻る</button>
         </div>
 
-        <form class="detail-form" @submit.prevent="saveData">
+        <form class="detail-form" @input.capture="入力変更" @change.capture="入力変更" @submit.prevent="saveData">
           <div class="tab-header">
             <button type="button" class="tab-btn" :class="{ active: activeTab === 'content' }" @click="activeTab = 'content'">内容</button>
             <button type="button" class="tab-btn" :class="{ active: activeTab === 'others' }" @click="activeTab = 'others'">その他</button>
@@ -1122,7 +1133,7 @@ watch(() => form.受入商品ID, async (newValue) => {
           </div>
 
           <div class="form-buttons" v-if="!isViewMode">
-            <button type="submit" class="btn btn-success">{{ isCreateMode ? '登録' : '更新' }}</button>
+            <button type="submit" class="btn btn-success" :disabled="保存不可">{{ isCreateMode ? '登録' : '更新' }}</button>
             <button v-if="isEditMode" type="button" class="btn btn-danger" @click="deleteData">削除</button>
           </div>
         </form>

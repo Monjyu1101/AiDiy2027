@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { use編集変更 } from '@/utils/編集変更';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import apiClient from '../../api/client'
 import { useAuthStore } from '../../stores/auth'
 import { qConfirm } from '../../utils/qAlert'
 import { 画面遷移先 } from '../../utils/画面遷移先'
+
+const { 保存不可, 入力変更, 変更した, 変更リセット } = use編集変更();
 
 type 保存済み = { id: string; ラベル: string; 文字数: number; 無効: boolean }
 type 行 = 保存済み | { ラベル: string; 値: string; 無効: boolean }
@@ -32,6 +35,7 @@ const 保存可能 = computed(() => 選択済み.value &&
     ('id' in 行 || (行.値.trim() && [...行.値].length <= 2048))))
 
 function 反映(設定: 設定) {
+  変更リセット()
   読込済み.value = 設定
   フォルダ.value = 設定.プロジェクトパス
   行一覧.value = 設定.文字列.map(行 => ({ ...行 }))
@@ -40,7 +44,7 @@ function 反映(設定: 設定) {
 async function 実行(保存する: boolean) {
   if (処理中.value || !auth.isAdmin) return
   const project = フォルダ.value
-  if (!project.trim() || (保存する && !保存可能.value)) return
+  if (!project.trim() || (保存する && (保存不可.value || !保存可能.value))) return
   処理中.value = true
   状態.value = ''
   エラー.value = ''
@@ -134,7 +138,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', ページ離脱
           <p v-if="未保存" class="guide" role="status">
             {{ 選択済み ? '未保存の変更があります。' : '読み込み済みのプロジェクトに未保存の変更があります。' }}
           </p>
-          <form v-if="選択済み" class="detail-form secret-form" autocomplete="off" @submit.prevent="実行(true)">
+          <form v-if="選択済み" class="detail-form secret-form" autocomplete="off" @input.capture="入力変更" @change.capture="入力変更" @submit.prevent="実行(true)">
             <h3 class="section-title">保護文字列</h3>
             <p v-if="!行一覧.length" class="guide">登録されている文字列はありません。</p>
             <div v-for="(行, i) in 行一覧" :key="'id' in 行 ? 行.id : 'new-' + i" class="detail-row secret-row">
@@ -152,13 +156,13 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', ページ離脱
                   無効
                 </label>
                 <button class="btn btn-danger compact-btn" type="button" :disabled="処理中"
-                  :aria-label="(i + 1) + '行目を外す'" @click="行一覧.splice(i, 1)">外す</button>
+                  :aria-label="(i + 1) + '行目を外す'" @click="行一覧.splice(i, 1); 変更した()">外す</button>
               </div>
             </div>
             <div class="form-buttons">
               <button class="btn btn-primary" type="button" :disabled="処理中 || 行一覧.length >= 128"
-                @click="行一覧.push({ ラベル: '', 値: '', 無効: false })">＋ 文字列追加</button>
-              <button class="btn btn-success" type="submit" :disabled="処理中 || !保存可能">保存</button>
+                @click="行一覧.push({ ラベル: '', 値: '', 無効: false }); 変更した()">＋ 文字列追加</button>
+              <button class="btn btn-success" type="submit" :disabled="処理中 || !保存可能 || 保存不可">保存</button>
             </div>
             <p class="guide notes">ラベルは画面に表示され、AI にも送られます。秘密の値は入れないでください。登録済みの値は再表示されません。「無効」をチェックして保存すると一時解除でき、
               チェックを外して保存すると再有効化できます。値を変える場合は、古い行を外して新しい値を追加してください。<br />

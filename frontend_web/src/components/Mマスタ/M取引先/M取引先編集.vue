@@ -11,6 +11,7 @@
 -->
 
 <script setup lang="ts">
+import { use編集変更 } from '../../../utils/編集変更';
 import { ref, onMounted, reactive, computed, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import apiClient from '../../../api/client';
@@ -185,7 +186,9 @@ const loadMasterData = async () => {
   }
   取引先分類一覧.value = [];
 };
-const applyQueryParams = async (query) => {
+const { 保存不可, 入力変更, 変更リセット, 編集初期化, 編集保存 } = use編集変更();
+
+const applyQueryParams = (query) => 編集初期化(async () => {
   resetValidation();
   activeTab.value = 'content';
   if (query.モード === '新規') {
@@ -207,7 +210,7 @@ const applyQueryParams = async (query) => {
   mode.value = 'create';
   detailData.value = null;
   resetForm();
-};
+});
 const buildListQuery = (extra = {}) => {
   const query: Record<string, any> = { ...extra };
   if (URLメニュー.value) query.URLメニュー = URLメニュー.value;
@@ -244,6 +247,11 @@ const handleReturn = () => {
 };
 const 番号不正 = computed(() => !!form.インボイス登録番号.trim() && !/^T[0-9]{13}$/.test(form.インボイス登録番号.trim()));
 const saveData = async () => {
+  if (isViewMode.value) return;
+  await 編集保存(保存処理);
+};
+
+const 保存処理 = async () => {
   if (番号不正.value) {
     activeTab.value = 'content';
     showMessage('インボイス登録番号はTと半角数字13桁で入力してください。', 'error');
@@ -271,8 +279,12 @@ const saveData = async () => {
       有効: form.有効
     };
     const res = await apiClient.post(isCreateMode.value ? '/apps/M取引先/登録' : '/apps/M取引先/変更', payload);
-    if (res.data.status === 'OK') handleSuccess(res.data.message);
-    else showMessage(res.data.message || '保存に失敗しました。', 'error');
+    if (res.data.status === 'OK') {
+      変更リセット();
+      handleSuccess(res.data.message);
+    } else {
+      showMessage(res.data.message || '保存に失敗しました。', 'error');
+    }
   } catch {
     showMessage('保存に失敗しました。', 'error');
   }
@@ -312,7 +324,7 @@ watch(() => route.query, async (query) => {
         <div class="toolbar">
           <button class="btn btn-secondary" @click="backToList">一覧に戻る</button>
         </div>
-        <form class="detail-form" @submit.prevent="saveData">
+        <form class="detail-form" @input.capture="入力変更" @change.capture="入力変更" @submit.prevent="saveData">
           <div class="form-layout">
             <div class="form-left">
           <div class="tab-header">
@@ -434,7 +446,7 @@ watch(() => route.query, async (query) => {
             </template>
           </div>
           <div class="form-buttons" v-if="!isViewMode">
-            <button type="submit" class="btn btn-success">{{ isCreateMode ? '登録' : '更新' }}</button>
+            <button type="submit" class="btn btn-success" :disabled="保存不可">{{ isCreateMode ? '登録' : '更新' }}</button>
             <button v-if="isEditMode" type="button" class="btn btn-danger" @click="deleteData">削除</button>
           </div>
             </div>

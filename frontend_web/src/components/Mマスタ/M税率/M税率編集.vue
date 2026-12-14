@@ -1,6 +1,7 @@
 <!-- COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
      Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE. -->
 <script setup lang="ts">
+import { use編集変更 } from '@/utils/編集変更';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
@@ -8,6 +9,8 @@ import { qConfirm } from '@/utils/qAlert';
 import { saveReturnMessage } from '@/utils/listSessionState';
 import { エラー表示, 半角URL, 税率API, 表示日付 } from './税率API';
 import type { 一覧結果, 管理項目, 税率区分行, 税率設定行 } from './税率API';
+
+const { 保存不可, 入力変更, 変更リセット } = use編集変更();
 
 const props = defineProps<{ 設定?: boolean }>();
 const master = props.設定 ? 'M税率設定' : 'M税率区分';
@@ -71,7 +74,7 @@ onMounted(async () => {
 });
 
 async function execute(remove = false) {
-  if (!編集可能.value || !loaded.value || busy.value) return;
+  if (!編集可能.value || !loaded.value || busy.value || (!remove && 保存不可.value)) return;
   if (!remove) activeTab.value = 'content';
   busy.value = true;
   error.value = '';
@@ -96,6 +99,7 @@ async function execute(remove = false) {
       body = { ...body, 税率区分名: 区分名.value.trim(), 税率区分備考: 区分備考.value, 有効: 基本区分.value || 有効.value };
     }
     const result = await 税率API(master, remove ? '削除' : 新規 ? '登録' : '変更', body);
+    変更リセット();
     saveReturnMessage(back.value, result.message, 'success');
     await router.push(back.value);
   } catch (e) {
@@ -118,7 +122,7 @@ async function execute(remove = false) {
     <div class="content editor-content">
       <div class="toolbar"><button class="btn btn-secondary" @click="router.push(back)">一覧に戻る</button></div>
       <p v-if="error" class="message-error" role="alert">{{ error }}</p>
-      <form v-if="loaded" class="detail-form" @submit.prevent="execute()">
+      <form v-if="loaded" class="detail-form" @input.capture="入力変更" @change.capture="入力変更" @submit.prevent="execute()">
         <div class="tab-header">
           <button type="button" class="tab-btn" :class="{ active: activeTab === 'content' }" @click="activeTab = 'content'">内容</button>
           <button type="button" class="tab-btn" :class="{ active: activeTab === 'others' }" @click="activeTab = 'others'">その他</button>
@@ -169,7 +173,7 @@ async function execute(remove = false) {
           </template>
         </fieldset>
         <div v-if="編集可能" class="form-buttons">
-          <button type="submit" class="btn btn-success" :disabled="busy">{{ 新規 ? '登録' : '更新' }}</button>
+          <button type="submit" class="btn btn-success" :disabled="busy || 保存不可">{{ 新規 ? '登録' : '更新' }}</button>
           <button v-if="!新規 && 有効 && !基本区分" type="button" class="btn btn-danger" :disabled="busy" @click="execute(true)">削除</button>
         </div>
       </form>

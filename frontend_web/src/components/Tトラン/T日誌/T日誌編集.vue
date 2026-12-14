@@ -272,7 +272,7 @@ function 保存内容(): 日誌保存 {
   };
 }
 async function 保存() {
-  if (操作中.value || 読込失敗.value) return;
+  if (操作中.value || 読込失敗.value || !未保存.value) return;
   エラー.value = '';
   操作中.value = true;
   try {
@@ -469,7 +469,7 @@ onBeforeUnmount(() => {
               <span class="help">添付は明細1行20ファイル、1ファイル5 MiB、日誌全体15 MiBまで。</span>
             </div>
             <div class="form-buttons">
-              <button type="submit" class="btn btn-success">{{ 編集 ? '更新' : '登録' }}</button>
+              <button type="submit" class="btn btn-success" :disabled="操作中 || !未保存">{{ 編集 ? '更新' : '登録' }}</button>
               <button v-if="編集" type="button" class="btn btn-danger" @click="日誌を削除">削除</button>
             </div>
           </fieldset>

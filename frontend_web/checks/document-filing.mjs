@@ -100,8 +100,8 @@ try {
   await otherTab.click();
   assert.equal(await categoryState.isChecked(), true);
   assert.equal(await categoryState.isDisabled(), true, '新規は常に有効');
-  await page.getByRole('button', { name: '登録', exact: true }).click();
-  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '文書分類名');
+  assert.equal(await page.getByRole('button', { name: '登録', exact: true }).isDisabled(), true);
+  await contentTab.click();
   await page.getByLabel('文書分類名', { exact: true }).fill('見積書');
   await page.getByRole('button', { name: '登録', exact: true }).click();
   await page.getByRole('link', { name: '見積書', exact: true }).click();
@@ -142,8 +142,8 @@ try {
   await otherTab.click();
   assert.equal(await categoryState.isChecked(), true);
   assert.equal(await categoryState.isDisabled(), true);
-  await page.getByRole('button', { name: '登録', exact: true }).click();
-  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'タイトル');
+  assert.equal(await page.getByRole('button', { name: '登録', exact: true }).isDisabled(), true);
+  await contentTab.click();
   const date = page.getByLabel('文書日付', { exact: true });
   assert.equal(await date.locator('..').evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(255, 255, 255)');
   assert.equal(await page.getByRole('button', { name: '登録', exact: true }).evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(40, 167, 69)');
@@ -267,7 +267,7 @@ try {
     // 大きな整数はJSON受信時点で丸められる。元の値を確実に残すため変更要求に含めない。
     record.金額 = oldAmount;
     await page.goto(entryURL);
-    await page.getByLabel('備考', { exact: true }).fill('備考だけを変更');
+    await page.getByLabel('備考', { exact: true }).fill('備考だけを変更 ' + oldAmount);
     const request = page.waitForRequest(req => decodeURI(new URL(req.url()).pathname) === '/core/F文書内容/変更');
     await page.getByRole('button', { name: '更新', exact: true }).click();
     assert.equal(Object.hasOwn((await request).postDataJSON(), '金額'), false);

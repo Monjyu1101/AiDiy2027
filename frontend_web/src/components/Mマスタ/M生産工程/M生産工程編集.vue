@@ -11,6 +11,7 @@
 -->
 
 <script setup lang="ts">
+import { use編集変更 } from '../../../utils/編集変更';
 import { ref, onMounted, reactive, computed, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import apiClient from '../../../api/client';
@@ -155,7 +156,9 @@ const loadDetail = async (processId) => {
   }
 };
 
-const applyQueryParams = async (query) => {
+const { 保存不可, 入力変更, 変更リセット, 編集初期化, 編集保存 } = use編集変更();
+
+const applyQueryParams = (query) => 編集初期化(async () => {
   message.value = '';
   resetValidation();
   activeTab.value = 'content';
@@ -182,7 +185,7 @@ const applyQueryParams = async (query) => {
   mode.value = 'create';
   detailData.value = null;
   resetForm();
-};
+});
 
 const buildListQuery = (extra = {}) => {
   const query: Record<string, any> = { ...extra };
@@ -225,6 +228,11 @@ const handleReturn = () => {
 };
 
 const saveData = async () => {
+  if (isViewMode.value) return;
+  await 編集保存(保存処理);
+};
+
+const 保存処理 = async () => {
   message.value = '';
   if (!validateForm()) {
     showMessage('入力内容を確認してください。', 'error');
@@ -250,6 +258,7 @@ const saveData = async () => {
     }
 
     if (res.data.status === 'OK') {
+      変更リセット();
       handleSuccess(res.data.message);
     } else {
       showMessage(res.data.message || (isCreateMode.value ? '登録に失敗しました。' : '更新に失敗しました。'), 'error');
@@ -302,7 +311,7 @@ watch(() => route.query, async (query) => {
           <button class="btn btn-secondary" @click="backToList">一覧に戻る</button>
         </div>
 
-        <form class="detail-form" @submit.prevent="saveData">
+        <form class="detail-form" @input.capture="入力変更" @change.capture="入力変更" @submit.prevent="saveData">
           <div class="tab-header">
             <button
               type="button"
@@ -476,7 +485,7 @@ watch(() => route.query, async (query) => {
           </div>
 
           <div class="form-buttons" v-if="!isViewMode">
-            <button type="submit" class="btn btn-success">
+            <button type="submit" class="btn btn-success" :disabled="保存不可">
               {{ isCreateMode ? '登録' : '更新' }}
             </button>
             <button v-if="isEditMode" type="button" class="btn btn-danger" @click="deleteData">削除</button>

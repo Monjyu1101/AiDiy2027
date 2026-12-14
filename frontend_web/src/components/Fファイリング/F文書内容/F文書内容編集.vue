@@ -1,6 +1,7 @@
 <!-- COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
      Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE. -->
 <script setup lang="ts">
+import { use編集変更 } from '@/utils/編集変更';
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
 import { saveReturnMessage } from '../../../utils/listSessionState';
@@ -13,6 +14,8 @@ import { qConfirm } from '../../../utils/qAlert';
 import { AI文書解析, 解析形式判定, ブラウザーでPDFを開く, 手動印刷可, 印刷済を記録, ファイルを読む, 文書分類操作, 最大ファイル, 文書操作, 文書ダウンロード, 文書エラー } from './文書API';
 import { 用紙サイズ表示 } from '../用紙サイズ';
 import type { 解析候補, 文書, 文書分類 } from './文書API';
+
+const { 保存不可, 入力変更, 変更した, 変更リセット } = use編集変更();
 
 const route = useRoute(), router = useRouter(), life = new AbortController();
 const id = computed(() => typeof route.query.文書ID === 'string' ? route.query.文書ID : '');
@@ -77,6 +80,7 @@ function 選択(files: FileList | null) {
     エラー.value = '空でない10 MiB以下のファイルを1件選んでください。';
     return;
   }
+  変更した();
   ファイル.value = files[0]; エラー.value = '';
   if (!form.タイトル.trim()) form.タイトル = files[0].name.slice(0, 160);
 }
@@ -122,7 +126,7 @@ watch(ファイル, file => {
 });
 
 async function 保存() {
-  if (操作中.value || !表示可.value) return;
+  if (操作中.value || !表示可.value || 保存不可.value) return;
   if (!form.文書分類ID || !form.文書日付 || !form.タイトル.trim()) {
     activeTab.value = 'content';
     await nextTick();
@@ -148,6 +152,7 @@ async function 保存() {
       await 文書操作<文書>('登録', { ...data, ファイル名: file.name, ファイル内容: base64 }, life.signal);
     }
     変更完了 = true;
+    変更リセット();
     saveReturnMessage(一覧へ戻る先.value, 編集.value ? '文書情報を更新しました。' : '文書を登録しました。', 'success');
     await router.push(一覧へ戻る先.value);
   } catch (e) { if (!life.signal.aborted) エラー.value = 文書エラー(e, '文書を保存できませんでした。'); }
@@ -196,6 +201,7 @@ function 離脱確認() {
 onBeforeRouteLeave(離脱確認);
 onBeforeRouteUpdate((to, from) => to.query.文書ID === from.query.文書ID || 離脱確認());
 watch(id, () => {
+  変更リセット();
   保存済み文書.value = null;
   activeTab.value = 'content'; 金額入力中.value = false;
   ファイル.value = null;
@@ -227,7 +233,7 @@ onBeforeUnmount(() => {
         <span v-if="操作中" role="status">処理中…</span></div>
       <p v-if="通知" role="status">{{ 通知 }}</p>
       <p v-if="エラー" role="alert" class="message-error">{{ エラー }}</p>
-      <form v-if="表示可" ref="editForm" class="detail-form" novalidate @submit.prevent="保存">
+      <form v-if="表示可" ref="editForm" class="detail-form" novalidate @input.capture="入力変更" @change.capture="入力変更" @submit.prevent="保存">
         <div class="tab-header">
           <button type="button" class="tab-btn" :class="{ active: activeTab === 'content' }" :aria-pressed="activeTab === 'content'" :disabled="操作中" @click="activeTab = 'content'">内容</button>
           <button type="button" class="tab-btn" :class="{ active: activeTab === 'others' }" :aria-pressed="activeTab === 'others'" :disabled="操作中" @click="activeTab = 'others'">その他</button>
@@ -304,7 +310,7 @@ onBeforeUnmount(() => {
             <FilingAudit :row="保存済み文書" />
           </template>
         </fieldset>
-        <div class="form-buttons"><button type="submit" class="btn btn-success" :disabled="操作中">{{ 編集 ? '更新' : '登録' }}</button></div>
+        <div class="form-buttons"><button type="submit" class="btn btn-success" :disabled="操作中 || 保存不可">{{ 編集 ? '更新' : '登録' }}</button></div>
       </form>
     </section></div>
   </div>

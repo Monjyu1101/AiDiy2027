@@ -11,6 +11,7 @@
 -->
 
 <script setup lang="ts">
+import { use編集変更 } from '../../../utils/編集変更';
 import { ローカル日付 } from '../../../utils/暦日';
 import { ref, onMounted, reactive, computed, watch, nextTick } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -372,11 +373,13 @@ const validateForm = () => {
 };
 
 const addDetailRow = () => {
+  変更した();
   明細一覧.value.push(createEmptyDetail(明細一覧.value.length + 1));
   detailError.value = '';
 };
 
 const removeDetailRow = (index: number) => {
+  変更した();
   if (明細一覧.value.length === 1) {
     明細一覧.value = [];
   } else {
@@ -414,7 +417,9 @@ const loadDetail = async (id: string) => {
   }
 };
 
-const applyQueryParams = async (query: any) => {
+const { 保存不可, 入力変更, 変更した, 変更リセット, 編集初期化, 編集保存 } = use編集変更();
+
+const applyQueryParams = (query: any) => 編集初期化(async () => {
   resetValidation();
   activeTab.value = 'content';
 
@@ -449,7 +454,7 @@ const applyQueryParams = async (query: any) => {
   detailData.value = null;
   resetForm();
   明細一覧.value = [createEmptyDetail(1)];
-};
+});
 
 const buildListQuery = (extra = {}) => {
   const query: Record<string, any> = { ...extra };
@@ -490,6 +495,11 @@ const handleReturn = () => {
 };
 
 const saveData = async () => {
+  if (isViewMode.value) return;
+  await 編集保存(保存処理);
+};
+
+const 保存処理 = async () => {
   if (!validateForm()) {
     showMessage('入力内容を確認してください。', 'error');
     activeTab.value = 'content';
@@ -522,6 +532,7 @@ const saveData = async () => {
     }
 
     if (res.data.status === 'OK') {
+      変更リセット();
       handleSuccess(res.data.message);
     } else {
       showMessage(res.data.message || (isCreateMode.value ? '登録に失敗しました。' : '更新に失敗しました。'), 'error');
@@ -596,7 +607,7 @@ watch(() => route.query, async (query) => {
           <RouterLink class="btn btn-secondary" :to="{ name: 'F文書発行一覧', query: { URLメニュー: URLメニュー || '/Tトラン', URL戻り先: route.fullPath } }">F文書発行へ</RouterLink>
         </div>
 
-        <form class="detail-form" @submit.prevent="saveData">
+        <form class="detail-form" @input.capture="入力変更" @change.capture="入力変更" @submit.prevent="saveData">
           <div class="tab-header">
             <button type="button" class="tab-btn" :class="{ active: activeTab === 'content' }" @click="activeTab = 'content'">内容</button>
             <button type="button" class="tab-btn" :class="{ active: activeTab === 'others' }" @click="activeTab = 'others'">その他</button>
@@ -790,7 +801,7 @@ watch(() => route.query, async (query) => {
           </div>
 
           <div class="form-buttons" v-if="!isViewMode">
-            <button type="submit" class="btn btn-success">{{ isCreateMode ? '登録' : '更新' }}</button>
+            <button type="submit" class="btn btn-success" :disabled="保存不可">{{ isCreateMode ? '登録' : '更新' }}</button>
             <button v-if="isEditMode" type="button" class="btn btn-danger" @click="deleteData">削除</button>
           </div>
         </form>

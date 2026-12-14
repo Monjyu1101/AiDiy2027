@@ -1,6 +1,7 @@
 <!-- COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
      Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE. -->
 <script setup lang="ts">
+import { use編集変更 } from '@/utils/編集変更';
 import { computed, nextTick, ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
 import { useAuthStore } from '../../../stores/auth';
@@ -11,6 +12,8 @@ import FilingAudit from '../F保守項目.vue';
 import { F編集遷移 } from '../F画面遷移';
 import { プリンター候補, 文書分類操作, 文書エラー } from '../F文書内容/文書API';
 import type { 文書分類 } from '../F文書内容/文書API';
+
+const { 保存不可, 入力変更, 変更リセット } = use編集変更();
 
 const route = useRoute(), router = useRouter(), auth = useAuthStore();
 const { メニュー, 戻り先, 一覧へ戻る先 } = F編集遷移('F文書分類一覧');
@@ -28,6 +31,7 @@ const 編集値 = () => JSON.stringify([名称.value, 有効.value, 印刷先.va
 const 未保存 = computed(() => auth.isAdmin && 準備済み.value && 初期値.value !== 編集値());
 
 async function 読む() {
+  変更リセット();
   reading?.abort();
   const token = new AbortController(); reading = token;
   エラー.value = ''; 準備済み.value = false; 保存完了 = false; 読込中.value = true;
@@ -50,7 +54,7 @@ async function 読む() {
 }
 
 async function 保存() {
-  if (!auth.isAdmin || !準備済み.value || 保存中.value) return;
+  if (!auth.isAdmin || !準備済み.value || 保存中.value || 保存不可.value) return;
   if (!名称.value.trim()) {
     activeTab.value = 'content';
     await nextTick();
@@ -64,6 +68,7 @@ async function 保存() {
     if (id.value) await 文書分類操作('変更', { ...body, 文書分類ID: id.value, 有効: 有効.value }, life.signal);
     else await 文書分類操作('登録', body, life.signal);
     保存完了 = true;
+    変更リセット();
     saveReturnMessage(一覧へ戻る先.value, id.value ? '文書分類を更新しました。' : '文書分類を登録しました。', 'success');
     await router.push(一覧へ戻る先.value);
   } catch (e) { if (!life.signal.aborted) エラー.value = 文書エラー(e, '文書分類を保存できません。'); }
@@ -94,7 +99,7 @@ onBeforeUnmount(() => {
         <button v-else-if="!準備済み && エラー" type="button" class="btn btn-primary" @click="読む">再読み込み</button>
       </div>
       <p v-if="エラー" role="alert" class="message-error">{{ エラー }}</p>
-      <form v-if="準備済み" class="detail-form" @submit.prevent="保存">
+      <form v-if="準備済み" class="detail-form" @input.capture="入力変更" @change.capture="入力変更" @submit.prevent="保存">
         <div class="tab-header">
           <button type="button" class="tab-btn" :class="{ active: activeTab === 'content' }" :aria-pressed="activeTab === 'content'" @click="activeTab = 'content'">内容</button>
           <button type="button" class="tab-btn" :class="{ active: activeTab === 'others' }" :aria-pressed="activeTab === 'others'" @click="activeTab = 'others'">その他</button>
@@ -127,7 +132,7 @@ onBeforeUnmount(() => {
           </template>
         </fieldset>
         <div v-if="auth.isAdmin" class="form-buttons">
-          <button class="btn btn-success" :disabled="保存中">{{ id ? '更新' : '登録' }}</button>
+          <button type="submit" class="btn btn-success" :disabled="保存中 || 保存不可">{{ id ? '更新' : '登録' }}</button>
         </div>
       </form>
     </section></div>
