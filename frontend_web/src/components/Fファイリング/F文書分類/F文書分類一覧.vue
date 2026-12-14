@@ -17,9 +17,9 @@ import { 文書分類操作, 文書エラー } from '../F文書内容/文書API'
 import type { 文書分類 } from '../F文書内容/文書API';
 
 const columns: Column[] = [
-  { key: '文書分類ID', label: '文書分類ID', sortable: false },
-  { key: '文書分類名', label: '文書分類名', sortable: false },
-  { key: 'プリンター', label: 'プリンター', sortable: false },
+  { key: '文書分類ID', label: '文書分類ID', width: '140px', sortable: false },
+  { key: '文書分類名', label: '文書分類名', width: '200px', sortable: false },
+  { key: 'プリンター', label: 'プリンター', width: '240px', sortable: false },
   { key: '有効', label: '有効', width: '60px', align: 'center', sortable: false },
 ];
 const route = useRoute(), router = useRouter(), auth = useAuthStore();

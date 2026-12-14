@@ -121,6 +121,26 @@ try {
     }
     await page.setViewportSize({ width: 1280, height: 900 });
   }
+  async function assertTableLayout(name) {
+    const table = page.locator('.filing-list table');
+    await page.setViewportSize({ width: 1920, height: 900 });
+    const widths = await table.locator('thead tr').first().locator('th').evaluateAll(cells =>
+      cells.map(cell => ({
+        actual: cell.getBoundingClientRect().width,
+        expected: Number.parseFloat(cell.style.width),
+        dummy: cell.classList.contains('dummy-column'),
+      })));
+    assert.equal(widths.at(-1).dummy, true, name);
+    assert.ok(widths.at(-1).actual > (name === 'F文書分類' ? 650 : 30), name + ': 右側の余白');
+    for (const { actual, expected } of widths.slice(0, -1)) {
+      assert.ok(Number.isFinite(expected) && actual >= expected - 1 && actual <= expected + 25,
+        name + ': 実列の幅 ' + actual + ' / ' + expected);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    const scrollArea = page.locator('.filing-list .table-container');
+    assert.ok(await scrollArea.evaluate(node => node.getBoundingClientRect().right <= window.innerWidth + 1), name);
+    await page.setViewportSize({ width: 1280, height: 900 });
+  }
   for (const name of ['F文書内容', 'F文書発行', 'F文書印刷']) {
     await page.goto(origin + '/F文書');
     await menu().getByRole('link', { name: new RegExp(name) }).click();
@@ -128,6 +148,7 @@ try {
     if (name === 'F文書内容') await page.getByRole('link', {name: doc.タイトル}).waitFor();
     else await page.getByText('依頼はありません。').waitFor();
     await assertSearchLayout(name);
+    await assertTableLayout(name);
     const table = page.locator('.filing-list');
     assert.equal(await table.locator('thead th').first().evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(55, 71, 79)');
     assert.equal(await table.locator('.table-footer .pager').count(), 1);
@@ -199,6 +220,7 @@ try {
   await page.goto(origin + '/F文書');
   await menu().getByRole('link', { name: /F文書分類/ }).click();
   await assertSearchLayout('F文書分類');
+  await assertTableLayout('F文書分類');
   const master = page.locator('.filing-list');
   assert.equal(await master.locator('thead th').first().evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(55, 71, 79)');
   const categoryFilter = master.getByRole('textbox', { name: '文書分類名フィルタ' });

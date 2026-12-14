@@ -32,15 +32,15 @@ const 対象文書ID = computed(() => {
 });
 const 条件 = reactive({ 状態: '', キーワード: '', 件数制限: true, 無効も表示: false });
 const columns = computed<Column[]>(() => [
-  { key: '受付日時', label: 印刷.value ? '受付・発行日時' : '受付日時', sortable: false },
-  { key: 'タイトル', label: '文書', sortable: false },
-  { key: '送信情報', label: 印刷.value ? 'プリンター・部数' : '取引先', sortable: false },
-  { key: '用紙サイズ', label: '用紙サイズ', sortable: false },
-  { key: '状態', label: '状態', sortable: false },
+  { key: '受付日時', label: 印刷.value ? '受付・発行日時' : '受付日時', width: '175px', sortable: false },
+  { key: 'タイトル', label: '文書', width: '235px', sortable: false },
+  { key: '送信情報', label: 印刷.value ? 'プリンター・部数' : '取引先', width: '175px', sortable: false },
+  { key: '用紙サイズ', label: '用紙サイズ', width: '110px', sortable: false },
+  { key: '状態', label: '状態', width: '150px', sortable: false },
   ...(印刷.value && 条件.無効も表示
     ? [{ key: '有効', label: '有効', width: '60px', align: 'center' as const, sortable: false }] : []),
-  { key: '処理結果', label: '処理結果', sortable: false },
-  { key: '操作', label: '操作', sortable: false },
+  { key: '処理結果', label: '処理結果', width: '250px', sortable: false },
+  { key: '操作', label: '操作', width: '230px', sortable: false },
 ]);
 const life = new AbortController();
 const 運転先 = ref<string | null>(null), 待機理由 = ref('');

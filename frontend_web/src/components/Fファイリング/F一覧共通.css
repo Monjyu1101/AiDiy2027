@@ -51,6 +51,13 @@
 .filing-record-link { color: #2563eb; font-weight: 600; text-decoration: none; }
 .filing-record-link:hover { text-decoration: underline; }
 .filing-list { min-height: 180px; }
+/* 実列は用途に合った列幅、余白は共通表の右端ダミー列に残す。 */
+.filing-list tbody td:not(.dummy-column),
+.filing-list .filing-cell-actions .btn {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.filing-list .filing-cell-actions .btn { max-width: 100%; }
 .filing-cell-actions { gap: 4px; }
 .filing-cell-actions .btn { padding: 3px 8px; font-size: 12px; }
 

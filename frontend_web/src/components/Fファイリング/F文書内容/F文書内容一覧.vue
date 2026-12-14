@@ -18,16 +18,16 @@ import type { 一覧結果, 文書, 更新情報 } from './文書API';
 import { 用紙サイズ表示 } from '../用紙サイズ';
 
 const columns: Column[] = [
-  { key: '文書日付', label: '文書日付', sortable: false },
-  { key: '文書分類名', label: '文書分類', sortable: false },
-  { key: 'タイトル', label: 'タイトル', sortable: false },
-  { key: '取引先', label: '取引先', sortable: false },
-  { key: '金額', label: '金額', align: 'right', sortable: false },
-  { key: '伝票キー', label: '伝票キー', sortable: false },
-  { key: '伝票番号', label: '先方伝票番号', sortable: false },
-  { key: '用紙サイズ', label: '用紙サイズ', sortable: false },
-  { key: 'ファイル', label: 'ファイル', sortable: false },
-  { key: '印刷状況', label: '印刷状況', sortable: false },
+  { key: '文書日付', label: '文書日付', width: '120px', sortable: false },
+  { key: '文書分類名', label: '文書分類', width: '128px', sortable: false },
+  { key: 'タイトル', label: 'タイトル', width: '200px', sortable: false },
+  { key: '取引先', label: '取引先', width: '168px', sortable: false },
+  { key: '金額', label: '金額', align: 'right', width: '104px', sortable: false },
+  { key: '伝票キー', label: '伝票キー', width: '214px', sortable: false },
+  { key: '伝票番号', label: '先方伝票番号', width: '145px', sortable: false },
+  { key: '用紙サイズ', label: '用紙サイズ', width: '110px', sortable: false },
+  { key: 'ファイル', label: 'ファイル', width: '330px', sortable: false },
+  { key: '印刷状況', label: '印刷状況', width: '148px', sortable: false },
 ];
 const route = useRoute(), router = useRouter(), auth = useAuthStore();
 const 条件 = reactive({ 文書分類ID: '', 開始日付: '', 終了日付: '', キーワード: '', 件数制限: true, 無効も表示: false });
