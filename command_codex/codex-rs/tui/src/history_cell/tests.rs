@@ -1797,6 +1797,12 @@ fn session_header_clamps_to_narrow_width() {
     let widths = lines.iter().map(line_width).collect::<Vec<_>>();
 
     assert!(widths.iter().all(|width| *width <= usize::from(WIDTH)));
+    // AiDiy: 43列なら5行のロゴを出し、42列ならタイトル・作業場所・権限を残す。
+    assert_eq!(cell.display_lines(/*width*/ 43).len(), 9);
+    let narrow = render_lines(&cell.display_lines(/*width*/ 42));
+    assert_eq!(narrow.len(), 4);
+    assert_eq!(narrow[2].trim(), "project");
+    assert!(narrow[3].contains("YOLO mode"));
     insta::with_settings!({prepend_module_to_snapshot => false}, {
         insta::assert_snapshot!(render_lines(&lines).join("\n"))
     });

@@ -673,7 +673,7 @@ async fn opens_agent_transcript_beside_parent_and_returns_to_chooser() -> color_
     // Use the same activity cell as replay and click the link in the parent transcript.
     app.transcript_view.agent_links = Some(backend);
     app.insert_history_cell(&mut tui, Box::new(cell));
-    let screen = side_frame(&mut app, &mut tui, Size::new(140, 20))?;
+    let screen = side_frame(&mut app, &mut tui, Size::new(140, 23))?;
     let (row, column) = screen
         .lines()
         .enumerate()
@@ -717,7 +717,7 @@ async fn opens_agent_transcript_beside_parent_and_returns_to_chooser() -> color_
     }
     assert_eq!(app.current_displayed_thread_id(), Some(child));
     assert_eq!(app.docked_agent(), Some((root, child)));
-    let screen = side_frame(&mut app, &mut tui, Size::new(180, 20))?;
+    let screen = side_frame(&mut app, &mut tui, Size::new(180, 23))?;
     assert!(app.sidebar_has_focus());
     insta::with_settings!({prepend_module_to_snapshot => false}, {
         insta::assert_snapshot!(

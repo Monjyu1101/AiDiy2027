@@ -3,11 +3,14 @@ source: tui/src/app/sidebar_agent_status_tests.rs
 expression: "crate::chatwidget::tests::helpers::normalize_agent_center_snapshot(screen.replace(&child.to_string(),\n\"[agent id]\"))"
 ---
   >_ AiDiy CODEX (v0.177.3)                                                                                            │ reviewer      ×                                      +  ›
-     ▄▀▄ ▀ █▀▄ ▀ █ █    ▄▀▀ █▀█ █▀▄ █▀▀ ▀▄▀                                                                            │esc back to agents · Watch only
-     █▀█ █ █▄▀ █ ▄█▀ ▀▀ ▀▄▄ █▄█ █▄▀ █▄▄ ▄▀▄                                                                            │
-     /tmp/project                                                                                                      │  >_ AiDiy CODEX (v0.177.3)
-                                                                                                                       │     ▄▀▄ ▀ █▀▄ ▀ █ █    ▄▀▀ █▀█ █▀▄ █▀▀ ▀▄▀
-  To get started, describe a task or try one of these commands:                                                        │     █▀█ █ █▄▀ █ ▄█▀ ▀▀ ▀▄▄ █▄█ █▄▀ █▄▄ ▄▀▄
+      █  █ ██  █         ██  █  ██  ███ █ █                                                                            │esc back to agents · Watch only
+     █ █   █ █   █ █    █   █ █ █ █ █   █ █                                                                            │
+     ███ █ █ █ █ █ █ ██ █   █ █ █ █ ██   █                                                                             │  >_ AiDiy CODEX (v0.177.3)
+     █ █ █ █ █ █  ██    █   █ █ █ █ █   █ █                                                                            │      █  █ ██  █         ██  █  ██  ███ █ █
+     █ █ █ ██  █ ██      ██  █  ██  ███ █ █                                                                            │     █ █   █ █   █ █    █   █ █ █ █ █   █ █
+     /tmp/project                                                                                                      │     ███ █ █ █ █ █ █ ██ █   █ █ █ █ ██   █
+                                                                                                                       │     █ █ █ █ █ █  ██    █   █ █ █ █ █   █ █
+  To get started, describe a task or try one of these commands:                                                        │     █ █ █ ██  █ ██      ██  █  ██  ███ █ █
                                                                                                                        │     /
   /init - create an AGENTS.md file with instructions for Codex                                                         │
   /status - show current session configuration                                                                         │

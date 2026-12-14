@@ -51,23 +51,23 @@ pub(crate) fn codex_title(version: &str) -> Vec<Span<'static>> {
     ]
 }
 
-// AiDiy: Pi風の2行ロゴ。AiDiy部分はHermesと同じ黄金色で表示する。
-fn aidiy_logo_lines() -> [Line<'static>; 2] {
-    let gold = Color::Rgb(255, 215, 0); // Hermesの_GOLDと同じ#FFD700
+// AiDiy: 5行のロゴ。黄金色の AiDiy、灰色のハイフン、白色の CODEX。
+fn aidiy_logo_lines() -> [Line<'static>; 5] {
+    let gold = Color::Rgb(255, 215, 0);
     let white = Color::Rgb(255, 255, 255);
     let gray = Color::Rgb(140, 140, 140);
     let glyphs = [
-        (["▄▀▄", "█▀█"], gold),
-        (["▀", "█"], gold),
-        (["█▀▄", "█▄▀"], gold),
-        (["▀", "█"], gold),
-        (["█ █", "▄█▀"], gold), // 高さを変えず、左へ曲がる裾で小文字のyを表現
-        (["  ", "▀▀"], gray),
-        (["▄▀▀", "▀▄▄"], white),
-        (["█▀█", "█▄█"], white), // 四角いO
-        (["█▀▄", "█▄▀"], white),
-        (["█▀▀", "█▄▄"], white), // 大文字Eの中央は上段の下線
-        (["▀▄▀", "▄▀▄"], white),
+        ([" █ ", "█ █", "███", "█ █", "█ █"], gold),
+        (["█", " ", "█", "█", "█"], gold),
+        (["██ ", "█ █", "█ █", "█ █", "██ "], gold),
+        (["█", " ", "█", "█", "█"], gold),
+        (["   ", "█ █", "█ █", " ██", "██ "], gold),
+        (["  ", "  ", "██", "  ", "  "], gray),
+        ([" ██", "█  ", "█  ", "█  ", " ██"], white),
+        ([" █ ", "█ █", "█ █", "█ █", " █ "], white),
+        (["██ ", "█ █", "█ █", "█ █", "██ "], white),
+        (["███", "█  ", "██ ", "█  ", "███"], white),
+        (["█ █", "█ █", " █ ", "█ █", "█ █"], white),
     ];
     std::array::from_fn(|row| {
         let mut spans = vec![Span::raw("     ")];
@@ -75,12 +75,12 @@ fn aidiy_logo_lines() -> [Line<'static>; 2] {
             if index > 0 {
                 spans.push(Span::raw(" "));
             }
-            let mut style = Style::default().fg(*color);
-            // AiDiy: Eの上段に下線を重ね、2行のまま中央の横棒を描く。
-            if index == 9 && row == 0 {
-                style = style.add_modifier(Modifier::UNDERLINED);
-            }
-            spans.push(Span::styled(glyph[row], style));
+            let text = if index + 1 == glyphs.len() {
+                glyph[row].trim_end()
+            } else {
+                glyph[row]
+            };
+            spans.push(Span::styled(text, Style::default().fg(*color)));
         }
         Line::from(spans)
     })
@@ -421,8 +421,11 @@ impl HistoryCell for SessionHeaderHistoryCell {
         let mut title = vec!["  ".into()];
         title.extend(codex_title(self.version));
         let mut lines = vec![Line::default(), Line::from(title)];
-        // AiDiy: タイトルの次の行から簡易ロゴを挟み込む。
-        lines.extend(aidiy_logo_lines());
+        // AiDiy: ロゴを横に切らず、狭い端末ではタイトルと作業フォルダだけを表示する。
+        let logo = aidiy_logo_lines();
+        if logo.iter().all(|line| line_width(line) <= width) {
+            lines.extend(logo);
+        }
         lines.push(Line::from(vec![
             "     ".into(),
             self.format_directory(Some(width.saturating_sub(/*rhs*/ 5)))

@@ -408,8 +408,11 @@ async fn initial_session_header_starts_at_the_top_of_the_viewport() {
 
     insta::assert_snapshot!(header.replace(&cwd, "/tmp/project"), @r"
       >_ AiDiy CODEX (v<VERSION>)
-         ▄▀▄ ▀ █▀▄ ▀ █ █    ▄▀▀ █▀█ █▀▄ █▀▀ ▀▄▀
-         █▀█ █ █▄▀ █ ▄█▀ ▀▀ ▀▄▄ █▄█ █▄▀ █▄▄ ▄▀▄
+          █  █ ██  █         ██  █  ██  ███ █ █
+         █ █   █ █   █ █    █   █ █ █ █ █   █ █
+         ███ █ █ █ █ █ █ ██ █   █ █ █ █ ██   █
+         █ █ █ █ █ █  ██    █   █ █ █ █ █   █ █
+         █ █ █ ██  █ ██      ██  █  ██  ███ █ █
          /tmp/project
     ");
 }

@@ -417,8 +417,11 @@ async fn cloud_fresh_session_refreshes_account_without_project_config() -> Resul
             let header = normalize_snapshot_paths(history).replace(crate::version::CODEX_CLI_VERSION, "<VERSION>");
             insta::assert_snapshot!(header.trim(), @"
             >_ AiDiy CODEX (v<VERSION>)
-                 ▄▀▄ ▀ █▀▄ ▀ █ █    ▄▀▀ █▀█ █▀▄ █▀▀ ▀▄▀
-                 █▀█ █ █▄▀ █ ▄█▀ ▀▀ ▀▄▄ █▄█ █▄▀ █▄▄ ▄▀▄
+                  █  █ ██  █         ██  █  ██  ███ █ █
+                 █ █   █ █   █ █    █   █ █ █ █ █   █ █
+                 ███ █ █ █ █ █ █ ██ █   █ █ █ █ ██   █
+                 █ █ █ █ █ █  ██    █   █ █ █ █ █   █ █
+                 █ █ █ ██  █ ██      ██  █  ██  ███ █ █
                  /tmp/project
             ");
         }
