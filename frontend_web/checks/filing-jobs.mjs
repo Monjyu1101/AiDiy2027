@@ -150,6 +150,7 @@ try {
     await assertSearchLayout(name);
     await assertTableLayout(name);
     const table = page.locator('.filing-list');
+    assert.equal((await table.locator('thead tr').first().locator('th').nth(name === 'F文書内容' ? 2 : 1).innerText()).trim(), 'タイトル');
     assert.equal(await table.locator('thead th').first().evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(55, 71, 79)');
     assert.equal(await table.locator('.table-footer .pager').count(), 1);
     const n = requests.filter(x => x === list).length;
@@ -172,7 +173,7 @@ try {
     assert.equal(await label.evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(225, 245, 254)');
     const columnFilter = page.locator('.filing-list thead .filter-input').filter({ visible: true });
     assert.ok(await columnFilter.count() >= 5);
-    const filter = table.getByRole('textbox', { name: name === 'F文書内容' ? 'タイトルフィルタ' : '文書フィルタ', exact: true });
+    const filter = table.getByRole('textbox', { name: 'タイトルフィルタ', exact: true });
     const [filtered] = await Promise.all([waitFor(list), filter.fill('越ページ')]);
     assert.deepEqual(filtered.request().postDataJSON().列フィルタ, { タイトル: '越ページ' });
     await Promise.all([waitFor(list), filter.clear()]);

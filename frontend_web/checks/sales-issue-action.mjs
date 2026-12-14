@@ -14,7 +14,7 @@ const user = { 利用者ID: 'owner', 利用者名: '検証利用者', 権限ID: 
 const tax = { 明細: [], 伝票税抜金額: '200', 伝票税額合計: '0', 伝票税込金額: '200' };
 const sale = { 売上伝票ID: 'S001', 売上日: '2026-12-14', 売上備考: '保存済み', 有効: true, 税額: tax,
   明細一覧: [{ 明細SEQ: 1, 商品ID: 'P1', 売上数量: 2, 単価: '100.00', 税率区分ID: 1 }] };
-const doc = { 文書ID: key, タイトル: '売上伝票 S001', 有効: true, ファイル名: '売上.pdf' };
+const doc = { 文書ID: key, タイトル: '売上伝票 S001', 伝票キー: 'T商品売上：S001', 有効: true, 用紙サイズ: 'B5', ファイル名: '売上.pdf' };
 const otherDoc = { 文書ID: 'c'.repeat(32), タイトル: '別の伝票 S002', 有効: true, ファイル名: '売上2.pdf' };
 const versionRow = (文書ID, タイトル, day, 無効 = false) => ({
   文書ID, タイトル, 無効, ID: 'pdf:' + 文書ID, 受付日時: `2026-12-${day}T00:00:00+00:00`, 状態: '印刷未依頼', 原本行: true,
@@ -27,7 +27,7 @@ const browser = CDP ? await chromium.connectOverCDP(CDP)
   : await chromium.launch({ executablePath: process.env.CHROME_PATH, headless: true });
 let stored = false, hasPDF = false, issueFails = false, saveFails = false;
 const writes = [], printQueries = [];
-let candidateCalls = 0;
+let candidateCalls = 0, printRegistration;
 try {
   const page = CDP ? browser.contexts()[0].pages().find(tab => tab.url() === 'about:blank') : await browser.newPage();
   assert.ok(page);
@@ -62,7 +62,12 @@ try {
     }
     if (path === '/core/F文書印刷/売上原本') data = { 文書ID: hasPDF && body.売上伝票ID === 'S001' ? key : null };
     if (path === '/core/F文書印刷/PDF候補') { candidateCalls++; data = [doc, otherDoc]; }
-    if (path === '/core/F文書印刷/プリンター') data = [];
+    if (path === '/core/F文書印刷/プリンター') data = ['検証プリンター'];
+    if (path === '/core/F文書印刷/登録') printRegistration = body;
+    if (path === '/core/F文書内容/ファイル') {
+      assert.equal(body.文書ID, key);
+      return route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.7\nfixture\n%%EOF\n' });
+    }
     if (path === '/core/F文書内容/取得') {
       assert.equal(body.文書ID, key);
       data = doc;
@@ -126,10 +131,18 @@ try {
   await waitPath(printing);
   assert.equal(new URL(page.url()).searchParams.get('対象文書ID'), key);
   await page.getByRole('cell', { name: doc.タイトル }).waitFor();
-  await page.waitForFunction(id => document.querySelector('select[aria-label=原本PDF]')?.value === id, key);
-  const pdfSelect = page.getByLabel('原本PDF', { exact: true });
-  assert.equal(await pdfSelect.isDisabled(), true);
-  assert.equal(await pdfSelect.locator('option').filter({ hasText: otherDoc.タイトル }).count(), 0);
+  const voucherSelect = page.getByLabel('伝票キー', { exact: true });
+  await voucherSelect.locator('option').filter({ hasText: doc.伝票キー }).waitFor({ state: 'attached' });
+  assert.equal(await voucherSelect.inputValue(), doc.伝票キー);
+  assert.equal(await voucherSelect.isDisabled(), true);
+  assert.equal(await voucherSelect.locator('option').count(), 1);
+  assert.equal(await voucherSelect.locator('option').filter({ hasText: doc.タイトル }).count(), 0);
+  assert.equal(await page.getByLabel('原本PDF', { exact: true }).count(), 0);
+  const keyToolbar = voucherSelect.locator('xpath=ancestor::form');
+  assert.equal(await keyToolbar.locator('input, select, button').count(), 1);
+  const current = page.getByRole('row').filter({ has: page.getByRole('cell', { name: doc.タイトル, exact: true }) });
+  assert.deepEqual(await current.getByRole('button').allTextContents(), ['印刷依頼', 'ブラウザー印刷']);
+  assert.equal(await current.getByRole('button', { name: '印刷依頼', exact: true }).isDisabled(), true);
   assert.equal(candidateCalls, 0, '対象ありでは全候補を取得しない');
   assert.equal(printQueries.at(-1).文書ID, key);
   assert.equal(writes.length, before, '再印刷は画面遷移のみ');
@@ -144,17 +157,30 @@ try {
     assert.equal(await mark.getAttribute('aria-checked'), String(!record.無効));
     if (record.無効) assert.equal(await row.getByRole('button', { name: /印刷|原本を選択/ }).count(), 0);
   }
-  assert.equal(await pdfSelect.inputValue(), key, '旧版の表示のみ。印刷原本は最新版のまま');
+  assert.equal(await voucherSelect.inputValue(), doc.伝票キー, '旧版の表示のみ。対象の伝票キーは変わらない');
   assert.equal(printQueries.at(-1).文書ID, key);
   assert.equal(printQueries.at(-1).無効も表示, true);
   await includeOld.uncheck();
   await page.getByRole('cell', { name: previousRows[0].タイトル, exact: true }).waitFor({ state: 'detached' });
   console.log('OK: 無効も表示で同一売上の3版と有効チェックを表示し、旧版は印刷させない');
+  await page.getByLabel('プリンター', { exact: true }).selectOption('検証プリンター');
+  const job = current.getByRole('button', { name: '印刷依頼', exact: true });
+  await job.click();
+  await page.getByRole('button', { name: 'OK', exact: true }).click();
+  await page.getByText(/印刷依頼を登録しました/).waitFor();
+  const { 依頼ID, ...payload } = printRegistration;
+  assert.match(依頼ID, /^[0-9a-f]{32}$/);
+  assert.deepEqual(payload, { 文書ID: key, プリンター: '検証プリンター', 確認先: '検証プリンター', 部数: 1, 用紙サイズ: 'B5' });
+  const file = page.waitForRequest(req => decodeURI(new URL(req.url()).pathname) === '/core/F文書内容/ファイル');
+  await current.getByRole('button', { name: 'ブラウザー印刷', exact: true }).click();
+  assert.deepEqual((await file).postDataJSON(), { 文書ID: key });
+  console.log('OK: キー欄には操作なし、最新版行から印刷依頼・ブラウザー印刷');
   await click(btn('戻る'));
   await waitPath(edit);
   assert.equal(new URL(page.url()).searchParams.get('売上伝票ID'), 'S001');
   console.log('OK: 再印刷は対象原本だけの印刷画面を開き、伝票へ戻れる');
   await page.goto(origin + printing, { waitUntil: 'domcontentloaded' });
+  const pdfSelect = page.getByLabel("原本PDF", { exact: true });
   await pdfSelect.selectOption(otherDoc.文書ID);
   assert.equal(await pdfSelect.isEnabled(), true);
   assert.equal(await pdfSelect.inputValue(), otherDoc.文書ID);

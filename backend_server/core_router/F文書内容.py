@@ -226,7 +226,7 @@ def 表示(row, printed=None, classification=None):
         "文書ID", "文書束ID", "文書日付", "文書分類ID", "タイトル", "取引先ID", "取引先", "伝票種別", "伝票番号", "金額", "備考",
         "ファイル名", "用紙サイズ", "バイト数", "有効", *保守列,
     )}
-    voucher = f"{row.伝票種別}：{row.伝票番号}" if row.伝票種別 and row.伝票番号 else None
+    voucher = naming.伝票キー(row.伝票種別, row.伝票番号) if row.伝票種別 and row.伝票番号 else None
     return {**data, "伝票キー": voucher, "印刷確認日時": printed, "文書分類名": classification or row.文書分類ID}
 
 

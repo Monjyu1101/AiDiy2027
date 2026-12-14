@@ -21,7 +21,7 @@ import type { 文書, 更新情報 } from './F文書内容/文書API';
 
 type Job = { ID: string; 文書ID: string; タイトル: string; 状態: string; エラー: string; 受付日時: string;
   用紙サイズ?: 用紙サイズ | null; 取引先?: string; 伝票ID?: string; プリンター?: string; 部数?: number | null; 原本行?: boolean; OSジョブID?: string; 無効?: boolean; 印刷確認日時?: string | null };
-type Pdf = Pick<文書, '文書ID' | 'タイトル' | '印刷確認日時' | '分類プリンター' | '用紙サイズ'>;
+type Pdf = Pick<文書, '文書ID' | 'タイトル' | '伝票キー' | '印刷確認日時' | '分類プリンター' | '用紙サイズ'>;
 
 const props = defineProps<{ 種別: 'F文書発行' | 'F文書印刷' }>();
 const route = useRoute(), auth = useAuthStore();
@@ -33,7 +33,7 @@ const 対象文書ID = computed(() => {
 const 条件 = reactive({ 状態: '', キーワード: '', 件数制限: true, 無効も表示: false });
 const columns = computed<Column[]>(() => [
   { key: '受付日時', label: 印刷.value ? '受付・発行日時' : '受付日時', width: '175px', sortable: false },
-  { key: 'タイトル', label: '文書', width: '235px', sortable: false },
+  { key: 'タイトル', label: 'タイトル', width: '235px', sortable: false },
   { key: '送信情報', label: 印刷.value ? 'プリンター・部数' : '取引先', width: '175px', sortable: false },
   { key: '用紙サイズ', label: '用紙サイズ', width: '110px', sortable: false },
   { key: '状態', label: '状態', width: '150px', sortable: false },
@@ -243,11 +243,14 @@ function 印刷確認(row: Pick<文書, '文書ID' | 'タイトル'>) {
 function 印刷登録() {
   return 操作(async () => {
     const original = 選択原本.value;
-    if (!印刷先.value || !original || !Number.isInteger(部数.value) || 部数.value < 1 || 部数.value > 20) {
-      エラー.value = 'PDFとプリンターを選び、部数を1〜20で指定してください。'; return;
+    const 再印刷 = Boolean(対象文書ID.value);
+    const copies = 再印刷 ? 1 : 部数.value;
+    if (!印刷先.value || !original || !Number.isInteger(copies) || copies < 1 || copies > 20) {
+      エラー.value = 再印刷 ? '伝票の原本とプリンターを確認してください。' : 'PDFとプリンターを選び、部数を1〜20で指定してください。'; return;
     }
-    const body = { 文書ID: original.文書ID, プリンター: 既定印刷先.value || null, 確認先: 印刷先.value, 部数: 部数.value, 用紙サイズ: 印刷用紙.value };
-    const title = original.タイトル;
+    const body = { 文書ID: original.文書ID, プリンター: 既定印刷先.value || null, 確認先: 印刷先.value,
+      部数: copies, 用紙サイズ: 再印刷 ? (original.用紙サイズ ?? 既定用紙サイズ) : 印刷用紙.value };
+    const title = 再印刷 ? (original.伝票キー ?? original.タイトル) : original.タイトル;
     if (!await qConfirm(`「${title}」を「${body.確認先}」へ ${用紙サイズ表示(body.用紙サイズ)}で ${body.部数} 部、印刷依頼しますか？`)) return;
     if (!対象文書に一致(body.文書ID)) return;
     if (!requestId.value) requestId.value = Array.from(crypto.getRandomValues(new Uint8Array(16)),
@@ -299,27 +302,36 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); life.abor
 
     <p v-if="対象文書ID" class="toolbar">選択した売上伝票の印刷データを表示しています。「無効も表示」で同じ伝票の旧版も確認できます。</p>
     <form v-if="印刷" class="toolbar filing-toolbar-fields" @submit.prevent="印刷登録">
-      <label class="filing-search-field"><span class="filing-search-label">原本PDF</span> <select aria-label="原本PDF" v-model="文書ID" class="detail-input" :disabled="処理中 || !!対象文書ID" required>
-        <option value="">選択してください</option><option v-for="doc in 表示PDF一覧" :key="doc.文書ID" :value="doc.文書ID">{{ doc.タイトル }}</option>
-      </select></label>
-      <label class="filing-search-field"><span class="filing-search-label">部数</span> <input v-model.number="部数" class="detail-input copies" type="number" min="1" max="20" step="1" :disabled="処理中" required></label>
-      <label class="filing-search-field"><span class="filing-search-label">用紙サイズ</span>
-        <select aria-label="用紙サイズ" v-model="印刷用紙" class="detail-input" :disabled="処理中">
-          <option v-for="size in 用紙サイズ一覧" :key="size" :value="size">{{ 用紙サイズ表示(size) }}</option>
+      <label v-if="対象文書ID" class="filing-search-field">
+        <span class="filing-search-label">伝票キー</span>
+        <select aria-label="伝票キー" class="detail-input" :value="選択原本?.伝票キー ?? ''" disabled>
+          <option v-if="選択原本?.伝票キー" :value="選択原本.伝票キー">{{ 選択原本.伝票キー }}</option>
+          <option v-else value="">伝票キー未取得</option>
         </select>
       </label>
-      <button type="submit" class="btn btn-primary" :disabled="処理中 || !選択原本 || !印刷先 || !!選択原本.印刷確認日時">印刷依頼</button>
-      <button type="button" class="btn btn-secondary" :disabled="処理中 || !選択原本" title="用紙サイズはブラウザーの印刷画面で選びます" @click="手動印刷()">ブラウザーで印刷</button>
-      <template v-if="選択原本">
-        <span v-if="選択原本.用紙サイズ">原本：{{ 用紙サイズ表示(選択原本.用紙サイズ) }}</span>
-        <span v-if="印刷先">自動印刷先：{{ 印刷先 }}（{{ 選択原本.分類プリンター ? '文書分類' : '既定' }}）</span>
-        <span v-if="選択原本.印刷確認日時">印刷済み {{ 表示日時(選択原本.印刷確認日時) }}</span>
-        <template v-else><span>印刷未確認</span>
-          <button type="button" class="btn btn-secondary" :disabled="処理中" @click="印刷確認(選択原本)">印刷済みを記録</button>
+      <label v-else class="filing-search-field"><span class="filing-search-label">原本PDF</span> <select aria-label="原本PDF" v-model="文書ID" class="detail-input" :disabled="処理中" required>
+        <option value="">選択してください</option><option v-for="doc in 表示PDF一覧" :key="doc.文書ID" :value="doc.文書ID">{{ doc.タイトル }}</option>
+      </select></label>
+      <template v-if="!対象文書ID">
+        <label class="filing-search-field"><span class="filing-search-label">部数</span> <input v-model.number="部数" class="detail-input copies" type="number" min="1" max="20" step="1" :disabled="処理中" required></label>
+        <label class="filing-search-field"><span class="filing-search-label">用紙サイズ</span>
+          <select aria-label="用紙サイズ" v-model="印刷用紙" class="detail-input" :disabled="処理中">
+            <option v-for="size in 用紙サイズ一覧" :key="size" :value="size">{{ 用紙サイズ表示(size) }}</option>
+          </select>
+        </label>
+        <button type="submit" class="btn btn-primary" :disabled="処理中 || !選択原本 || !印刷先 || !!選択原本.印刷確認日時">印刷依頼</button>
+        <button type="button" class="btn btn-secondary" :disabled="処理中 || !選択原本" title="用紙サイズはブラウザーの印刷画面で選びます" @click="手動印刷()">ブラウザーで印刷</button>
+        <template v-if="選択原本">
+          <span v-if="選択原本.用紙サイズ">原本：{{ 用紙サイズ表示(選択原本.用紙サイズ) }}</span>
+          <span v-if="印刷先">自動印刷先：{{ 印刷先 }}（{{ 選択原本.分類プリンター ? '文書分類' : '既定' }}）</span>
+          <span v-if="選択原本.印刷確認日時">印刷済み {{ 表示日時(選択原本.印刷確認日時) }}</span>
+          <template v-else><span>印刷未確認</span>
+            <button type="button" class="btn btn-secondary" :disabled="処理中" @click="印刷確認(選択原本)">印刷済みを記録</button>
+          </template>
         </template>
+        <span v-if="プリンター案内">{{ プリンター案内 }}</span>
+        <span v-else-if="!プリンター一覧.length">Coreホストのプリンター候補がありません。</span>
       </template>
-      <span v-if="プリンター案内">{{ プリンター案内 }}</span>
-      <span v-else-if="!プリンター一覧.length">Coreホストのプリンター候補がありません。</span>
     </form>
     <div v-else class="toolbar filing-toolbar-fields">
       <SalesIssueDialog :無効="処理中" @完了="通知 = 'PDF文書発行依頼を登録しました。'; ページ変更(1)" />
@@ -360,7 +372,15 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); life.abor
         <BooleanMark v-else-if="column.key === '有効'" :checked="!row.無効" aria-label="有効状態" />
         <span v-else-if="column.key === '処理結果'">{{ row.エラー || row.OSジョブID || '' }}</span>
         <div v-else-if="column.key === '操作'" class="filing-cell-actions">
-          <template v-if="印刷 && row.原本行 && !row.無効">
+          <template v-if="対象文書ID">
+            <template v-if="row.原本行 && row.文書ID === 対象文書ID && !row.無効">
+              <button type="button" class="btn btn-primary" :disabled="処理中 || !選択原本 || !印刷先 || !!選択原本.印刷確認日時"
+                @click="印刷登録">印刷依頼</button>
+              <button type="button" class="btn btn-secondary" :disabled="処理中 || !選択原本"
+                @click="手動印刷(row.文書ID)">ブラウザー印刷</button>
+            </template>
+          </template>
+          <template v-else-if="印刷 && row.原本行 && !row.無効">
             <button v-if="!row.印刷確認日時" type="button" class="btn btn-secondary" :disabled="処理中" @click="操作(() => 原本候補更新(row.文書ID, true))">原本を選択</button>
             <button type="button" class="btn btn-secondary" :disabled="処理中" @click="手動印刷(row.文書ID)">ブラウザーで印刷</button>
           </template>

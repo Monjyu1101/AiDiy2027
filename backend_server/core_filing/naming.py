@@ -25,6 +25,10 @@ JST = timezone(timedelta(hours=9))
 予約名 = re.compile(r"(?:CON|PRN|AUX|NUL|COM[0-9¹²³]|LPT[0-9¹²³])(?:\..*)?", re.I)
 
 
+def 伝票キー(発行元: str, 元キー: str) -> str:
+    return f"{発行元}：{元キー}"
+
+
 def 安全な部分(value: str, limit: int = 52, *, ラベル値: bool = False) -> str:
     original = unicodedata.normalize("NFC", value)
     safe = 禁止.sub("_", "".join(c if c.isprintable() else "_" for c in original)).strip(" .")

@@ -12,7 +12,7 @@ from pydantic import Field
 from sqlalchemy import case, func, literal, or_, select, text, update
 
 import deps
-from core_filing import devices, jobs, listing
+from core_filing import devices, jobs, listing, naming
 from core_crud.utils import create_audit_fields, update_audit_fields
 from core_filing.paper import 既定用紙サイズ, 用紙サイズ型
 from core_filing.sales import 宛名, 伝票HTML
@@ -134,7 +134,7 @@ def 売上登録(req: 売上入力, db: DB, user: 所有ID, audit: 監査情報,
         target = jobs.T商品売上の保存先(db, user, group.文書分類名 if group else "売上伝票",
                                   document_date, data["取引先ID"] or "", name, req.売上伝票ID, amount, document_id)
         row = model(ID=request_id, 利用者ID=user, 文書ID=document_id,
-                    タイトル=f"売上伝票 {req.売上伝票ID}", 文書日付=document_date,
+                    タイトル=naming.伝票キー(naming.売上発行元, req.売上伝票ID), 文書日付=document_date,
                     伝票ID=req.売上伝票ID, 取引先ID=data["取引先ID"] or None, 取引先=name, 用紙サイズ=req.用紙サイズ, 金額=amount,
                     HTML=html, 依頼署名=digest, 準備相対パス=target, **create_audit_fields(audit, timestamp=jobs.now()))
         db.add(row)
