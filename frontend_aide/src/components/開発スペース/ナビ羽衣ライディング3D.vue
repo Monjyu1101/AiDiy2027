@@ -69,6 +69,18 @@ onMounted(() => {
     ink.fillStyle=i%9?'#c2dfff90':'#fff9dc';
     ink.fillRect(x,y,i%9?1:2,i%9?1:2);
   }
+  // 円筒は横と縦で画素密度がほぼ同じ。山の背後に夕日を描き、稜線で自然に隠す。
+  const sunset=ink.createLinearGradient(0,140,0,215);
+  sunset.addColorStop(0,'#fff6b7');sunset.addColorStop(.58,'#ffab73');sunset.addColorStop(1,'#ff437e');
+  for(let x=0;x<=sky.width;x+=sky.width/4){
+    const halo=ink.createRadialGradient(x,179,34,x,179,155);
+    halo.addColorStop(0,'#ff8d6790');halo.addColorStop(1,'#fc426400');
+    ink.fillStyle=halo;ink.fillRect(x-165,0,330,330);
+    ink.save();ink.beginPath();ink.arc(x,179,39,0,Math.PI*2);ink.clip();
+    ink.fillStyle=sunset;ink.fillRect(x-40,139,80,30);
+    for(let k=0;k<6;k++)ink.fillRect(x-40,170+9*k,80,8-k);
+    ink.restore();
+  }
   for(let layer=0;layer<3;layer++){
     ink.beginPath();ink.moveTo(0,384);
     for(let i=0;i<=512;i++){
@@ -317,12 +329,11 @@ onBeforeUnmount(() => cleanup());
 <template>
   <div ref="stage" data-scene="ナビ羽衣ライディング3D" class="ナビ羽衣ライディング3D" :class="{ ready }" tabindex="0" role="img" aria-label="ナビ羽衣ライディング3D。ナビ調査中の遊び場。光るバイクが走り、背後に帯が伸びます。左右キーでハンドル、上下キーで加減速、押し続けると加速します。">
     <canvas ref="canvas"></canvas>
-    <small v-if="ready" class="navigation-cruise-hint" aria-hidden="true">←→でハンドル / ↑↓で加減速 / 押し続けて加速 / 自分の帯を突っ切ろう / ダブルクリックで帯を消去</small>
+    <small v-if="ready" class="navi-controls navigation-cruise-hint" aria-hidden="true"><span><kbd>← →</kbd> ハンドル</span><span><kbd>↑ ↓</kbd> 加減速</span><span><kbd>ダブルクリック</kbd> 帯を消去</span></small>
   </div>
 </template>
 <style>
 .ナビ羽衣ライディング3D{position:absolute;inset:0;overflow:hidden;background:#000;outline:none;touch-action:none;cursor:crosshair}
 .ナビ羽衣ライディング3D canvas{display:block;width:100%;height:100%}
 .ナビ羽衣ライディング3D:focus-visible{box-shadow:inset 0 0 0 2px #8de8e0}
-.navigation-cruise-hint{position:absolute;inset:auto 0 0;padding:20px 10px 8px;text-align:center;color:#bfe6f4;font:11px/1.6 system-ui;pointer-events:none;text-shadow:0 1px 4px #000;background:linear-gradient(transparent,#020514dd);text-wrap:balance}
 </style>

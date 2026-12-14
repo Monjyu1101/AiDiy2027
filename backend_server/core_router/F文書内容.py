@@ -26,6 +26,7 @@ from audit_request import 操作者情報
 from core_crud.utils import create_audit_fields, update_audit_fields
 from core_filing import listing, naming, receipt
 from core_models.F文書内容 import F文書内容, F文書分類, F文書印刷確認, 初期文書分類, get_filing_db
+from core_models.F文書内容 import 文書採番エラー, 文書伝票IDを採番
 from core_schema.common import ResponseBase
 
 router = APIRouter(prefix="/core/F文書内容", tags=["F文書内容"])
@@ -89,7 +90,7 @@ class 文書項目(入力):
     タイトル: str = Field(min_length=1, max_length=160)
     伝票番号: str = Field(default="", max_length=100)
     取引先ID: str | None = Field(default=None, min_length=1, max_length=100)
-    取引先: str = Field(default="", max_length=160)
+    取引先名: str = Field(default="", max_length=160)
     金額: int | None = Field(default=None, strict=True, ge=0, le=999_999_999_999)
     備考: str = Field(default="", max_length=4000)
 
@@ -97,7 +98,7 @@ class 文書項目(入力):
 class 解析候補(入力):
     文書分類ID: 分類ID型 | None = None
     文書日付: 日付文字列 | None = None
-    取引先: str | None = Field(default=None, max_length=160)
+    取引先名: str | None = Field(default=None, max_length=160)
     伝票番号: str | None = Field(default=None, max_length=100)
     金額: int | None = Field(default=None, strict=True, ge=0, le=999_999_999_999)
 
@@ -161,8 +162,8 @@ def 保存先を割り当て(db, user, category_id, category, date, partner, num
     if not revised and number and category_id == "売上伝票":
         from core_filing.jobs import F文書発行
         revised = db.scalar(select(F文書発行.ID).where(
-            F文書発行.利用者ID == user, F文書発行.文書日付 == date, F文書発行.取引先 == partner,
-            F文書発行.伝票ID == number, F文書発行.金額 == amount, F文書発行.文書ID != key,
+            F文書発行.利用者ID == user, F文書発行.文書日付 == date, F文書発行.取引先名 == partner,
+            F文書発行.伝票番号 == number, F文書発行.金額 == amount, F文書発行.文書ID != key,
             F文書発行.準備相対パス != "").limit(1)) is not None
     return naming.保存相対パス(category, date, partner, number, amount, filename, key, revised)
 
@@ -192,7 +193,7 @@ def 時計():
 def 印刷確認一覧(db, ids):
     if not ids:
         return {}
-    return dict(db.execute(select(F文書印刷確認.文書ID, F文書印刷確認.確認日時)
+    return dict(db.execute(select(F文書印刷確認.文書ID, F文書印刷確認.印刷確認日時)
                            .where(F文書印刷確認.文書ID.in_(ids))).all())
 
 
@@ -219,16 +220,27 @@ def 選択した取引先を反映(req, apps):
     selected = apps.get(M取引先, req.取引先ID)
     if selected is None or not selected.有効:
         raise HTTPException(422, "有効な取引先を選んでください。")
-    req.取引先 = selected.取引先名
+    req.取引先名 = selected.取引先名
 
 
 def 伝票キー列():
     return F文書内容.採番ID + "：" + F文書内容.伝票番号
 
 
+def 版キー列():
+    return func.coalesce(伝票キー列(), F文書内容.文書束ID)
+
+
+def 同一文書条件(row):
+    doc = F文書内容
+    if row.採番ID:
+        return doc.利用者ID == row.利用者ID, doc.採番ID == row.採番ID, doc.伝票番号 == row.伝票番号
+    return doc.利用者ID == row.利用者ID, doc.採番ID.is_(None), doc.文書束ID == row.文書束ID
+
+
 def 表示(row, printed=None, classification=None):
     data = {key: getattr(row, key) for key in (
-        "文書ID", "文書束ID", "文書日付", "文書分類ID", "タイトル", "取引先ID", "取引先", "採番ID", "伝票番号", "金額", "備考",
+        "文書ID", "文書伝票ID", "文書束ID", "文書日付", "文書分類ID", "タイトル", "取引先ID", "取引先名", "採番ID", "伝票番号", "金額", "備考",
         "ファイル名", "用紙サイズ", "バイト数", "有効", *保守列,
     )}
     voucher = naming.伝票キー(row.採番ID, row.伝票番号) if row.採番ID and row.伝票番号 else None
@@ -236,8 +248,11 @@ def 表示(row, printed=None, classification=None):
 
 
 def 表示文書(db, row):
+    from core_filing.jobs import 旧版か
     group = db.get(F文書分類, row.文書分類ID)
     return {**表示(row, 印刷確認一覧(db, [row.文書ID]).get(row.文書ID), group.文書分類名 if group else None),
+            "旧版": not row.有効 and 旧版か(db, row),
+            "原本ファイル名": Path(row.相対パス).name,
             "分類プリンター": group.プリンター if group else None}
 
 
@@ -266,7 +281,6 @@ def 一覧(req: 一覧入力, db: DB, user: 所有ID):
     cond = [F文書内容.利用者ID == user]
     if not req.無効も表示:
         cond.append(F文書内容.有効.is_(True))
-    visible_cond = cond.copy()
     if req.文書分類ID:
         cond.append(F文書内容.文書分類ID == req.文書分類ID)
     if req.開始日付:
@@ -275,18 +289,21 @@ def 一覧(req: 一覧入力, db: DB, user: 所有ID):
         cond.append(F文書内容.文書日付 <= req.終了日付)
     if req.キーワード:
         cond.append(or_(*(column.icontains(req.キーワード, autoescape=True) for column in
-                          (F文書内容.タイトル, F文書内容.ファイル名, F文書内容.取引先, F文書内容.取引先ID, F文書内容.伝票番号, 伝票キー列(), F文書内容.備考))))
-    base_total = db.scalar(select(func.count(func.distinct(F文書内容.文書束ID))).where(*cond)) or 0
+                          (F文書内容.文書伝票ID, F文書内容.タイトル, F文書内容.ファイル名, F文書内容.取引先名, F文書内容.取引先ID, F文書内容.伝票番号, 伝票キー列(), F文書内容.備考))))
+    count_query = select(func.count()).select_from(F文書内容)
+    base_total = db.scalar(count_query.where(*cond)) or 0
     filters = req.列フィルタ
-    fields = {"文書日付": F文書内容.文書日付, "タイトル": F文書内容.タイトル,
-              "取引先": F文書内容.取引先, "伝票番号": F文書内容.伝票番号, "伝票キー": 伝票キー列(),
-              "金額": F文書内容.金額, "ファイル": F文書内容.ファイル名,
-              "用紙サイズ": F文書内容.用紙サイズ}
+    fields = {"文書伝票ID": F文書内容.文書伝票ID, "文書日付": F文書内容.文書日付, "タイトル": F文書内容.タイトル,
+              "取引先ID": F文書内容.取引先ID, "取引先名": F文書内容.取引先名,
+              "伝票番号": F文書内容.伝票番号, "伝票キー": 伝票キー列(),
+              "金額": F文書内容.金額, "ファイル名": F文書内容.ファイル名,
+              "用紙サイズ": F文書内容.用紙サイズ,
+              "登録日時": func.strftime("%Y-%m-%d %H:%M:%S", F文書内容.登録日時, "+9 hours")}
     for key, column in fields.items():
         if value := filters.get(key):
             if key == "金額":
                 value = value.replace(",", "").removesuffix("円").strip()
-            elif key == "文書日付":
+            elif key in ("文書日付", "登録日時"):
                 value = value.replace("/", "-")
             elif key == "用紙サイズ":
                 value = value.partition("縦")[0]
@@ -301,24 +318,17 @@ def 一覧(req: 一覧入力, db: DB, user: 所有ID):
     if filters.get("印刷状況") in {"印刷済み", "印刷未確認"}:
         printed_match = select(F文書印刷確認.文書ID).where(F文書印刷確認.文書ID == F文書内容.文書ID).exists()
         cond.append(printed_match if filters["印刷状況"] == "印刷済み" else ~printed_match)
-    hits = select(F文書内容.文書束ID).where(*cond).distinct().cte("matched_bundles")
-    # 旧版のファイル名・タイトルに一致しても、束の先頭は常に閲覧可能な最新版。
-    total = db.scalar(select(func.count()).select_from(hits)) or 0
+    total = db.scalar(count_query.where(*cond)) if any(filters.values()) else base_total
     shown, page, offset, size = listing.ページ範囲(total, req.ページ, req.件数制限)
     model = F文書内容
-    ranked = (select(model.文書ID, func.row_number().over(
-                    partition_by=model.文書束ID, order_by=(model.登録日時.desc(), model.文書ID.desc())).label("rn"),
-                    func.count().over(partition_by=model.文書束ID).label("versions"))
-              .join(hits, model.文書束ID == hits.c.文書束ID).where(*visible_cond).subquery())
-    rows = db.execute(select(model, ranked.c.versions).join(ranked, model.文書ID == ranked.c.文書ID)
-                      .where(ranked.c.rn == 1)
+    rows = db.scalars(select(model).where(*cond)
                       .order_by(model.文書日付.desc(), model.登録日時.desc(), model.文書ID.desc())
                       .offset(offset).limit(size)).all()
-    printed = 印刷確認一覧(db, [row.文書ID for row, _ in rows])
+    printed = 印刷確認一覧(db, [row.文書ID for row in rows])
     categories = 分類候補(db)
     names = {entry["文書分類ID"]: entry["文書分類名"] for entry in categories}
     return ResponseBase(status="OK", message="", data={
-        "items": [{**表示(row, printed.get(row.文書ID), names.get(row.文書分類ID)), "版数": versions} for row, versions in rows],
+        "items": [表示(row, printed.get(row.文書ID), names.get(row.文書分類ID)) for row in rows],
         "total": shown, "total_all": base_total, "limit": listing.ページ件数, "ページ": page,
         "更新情報": 更新情報(db, user), "文書分類候補": categories})
 
@@ -330,14 +340,16 @@ class 改訂一覧入力(文書キー):
 
 @router.post("/改訂一覧", response_model=ResponseBase)
 def 改訂一覧(req: 改訂一覧入力, db: DB, user: 所有ID):
+    from core_filing.jobs import 版順位
     root = 所有文書(db, user, req.文書ID)
     model = F文書内容
-    cond = [model.利用者ID == user, model.文書束ID == root.文書束ID, model.文書ID != root.文書ID]
+    cond = [*同一文書条件(root), model.文書ID != root.文書ID]
     if not req.無効も表示:
         cond.append(model.有効.is_(True))
     total = db.scalar(select(func.count()).select_from(model).where(*cond)) or 0
     _, page, offset, size = listing.ページ範囲(total, req.ページ, False)
-    rows = db.scalars(select(model).where(*cond).order_by(model.登録日時.desc(), model.文書ID.desc())
+    ranked = 版順位(*cond)
+    rows = db.scalars(select(model).join(ranked, model.文書ID == ranked.c.文書ID).order_by(ranked.c.順)
                       .offset(offset).limit(size)).all()
     printed = 印刷確認一覧(db, [row.文書ID for row in rows])
     return ResponseBase(status="OK", message="", data={
@@ -414,6 +426,7 @@ async def 登録(request: Request, db: DB, apps: AppsDB, user: 所有ID, audit: 
 
 
 def _登録保存(db, apps, user, body, audit):
+    from core_filing.jobs import 旧版を無効化
     try:
         req = 登録入力.model_validate_json(body)
     except ValidationError:
@@ -436,16 +449,22 @@ def _登録保存(db, apps, user, body, audit):
     key = uuid4().hex
     try:
         relative = 保存先を割り当て(db, user, req.文書分類ID, category.文書分類名, req.文書日付,
-                              req.取引先, req.伝票番号, req.金額, filename, key)
+                              req.取引先名, req.伝票番号, req.金額, filename, key)
     except OSError:
         db.rollback()
         raise HTTPException(503, "原本の保存先を確認できません。") from None
     row = F文書内容(**req.model_dump(exclude={"ファイル内容"}), 文書ID=key, 利用者ID=user,
-              相対パス=relative, 文書束ID=naming.文書束(req.文書分類ID, req.文書日付, req.取引先, req.伝票番号, req.金額, key),
+              相対パス=relative, 文書束ID=naming.文書束(req.文書分類ID, req.文書日付, req.取引先名, req.伝票番号, req.金額, key),
               SHA256=hashlib.sha256(content).hexdigest(), バイト数=len(content),
               有効=True, **create_audit_fields(audit, timestamp=now))
+    try:
+        row.文書伝票ID, = 文書伝票IDを採番(db.connection(), audit)
+    except 文書採番エラー as exc:
+        db.rollback()
+        raise HTTPException(409, str(exc)) from None
     db.add(row)
     db.flush()
+    旧版を無効化(db, row, update_audit_fields(audit, timestamp=now))
     try:
         原本を保存(relative, content)
     except OSError:
@@ -458,36 +477,57 @@ def _登録保存(db, apps, user, body, audit):
 
 @router.post("/変更", response_model=ResponseBase)
 def 変更(req: 変更入力, db: DB, apps: AppsDB, user: 所有ID, audit: 監査情報):
+    from core_filing.jobs import 旧版か, 旧版を無効化
     db.execute(text("BEGIN IMMEDIATE"))
     row = 所有文書(db, user, req.文書ID)
-    if req.有効 and not row.有効:
-        from core_filing.jobs import 旧版の売上原本
-        if 旧版の売上原本(db, row):
-            raise HTTPException(409, "新しい版が発行済みのため、旧版は有効にできません。")
+    if req.有効 and not row.有効 and 旧版か(db, row):
+        raise HTTPException(409, "新しい版があるため、旧版は有効にできません。")
+    元の束 = row.文書束ID
     分類確認(db, req.文書分類ID, row.文書分類ID)
     # 自社発行の元キーは索引の手動編集では変更できない。
     除外 = {"文書ID"}
     if row.採番ID:
         除外.add("伝票番号")
-    if "取引先ID" not in req.model_fields_set:
+    if row.採番ID and row.伝票番号:
+        # 自社発行分は伝票に記録した日付・取引先名・金額を維持する。
+        除外.update({"文書日付", "取引先ID", "取引先名", "金額"})
+    elif "取引先ID" not in req.model_fields_set:
         # 従来の名前だけの更新で、保存済みマスター選択を黙って消去しない。
         除外.add("取引先ID")
         if row.取引先ID:
-            除外.add("取引先")
+            除外.add("取引先名")
     elif req.取引先ID and req.取引先ID != row.取引先ID:
         選択した取引先を反映(req, apps)
     elif req.取引先ID:
-        除外.add("取引先")  # 同じIDなら当時の名称を保持。
+        除外.add("取引先名")  # 同じIDなら当時の名称を保持。
     # 金額未指定は保存済みの整数を維持する。明示 null は消去。
     if "金額" not in req.model_fields_set:
         除外.add("金額")
     for key, value in req.model_dump(exclude=除外).items():
         setattr(row, key, value)
-    row.文書束ID = naming.文書束(row.文書分類ID, row.文書日付, row.取引先, row.伝票番号, row.金額, row.文書ID)
-    for key, value in update_audit_fields(audit, timestamp=時計()).items():
+    row.文書束ID = naming.文書束(row.文書分類ID, row.文書日付, row.取引先名, row.伝票番号, row.金額, row.文書ID)
+    更新情報 = update_audit_fields(audit, timestamp=時計())
+    for key, value in 更新情報.items():
         setattr(row, key, value)
+    if row.文書束ID != 元の束:
+        db.flush()
+        if row.有効 and 旧版か(db, row):
+            raise HTTPException(409, "変更先に新しい版があります。旧版は有効にできません。")
+        旧版を無効化(db, row, 更新情報)
     db.commit()
     return ResponseBase(status="OK", message="文書情報を更新しました。", data=表示文書(db, row))
+
+
+@router.post("/削除", response_model=ResponseBase)
+def 削除(req: 文書キー, db: DB, user: 所有ID, audit: 監査情報):
+    db.execute(text("BEGIN IMMEDIATE"))
+    row = 所有文書(db, user, req.文書ID)
+    if row.有効:
+        row.有効 = False
+        for key, value in update_audit_fields(audit, timestamp=時計()).items():
+            setattr(row, key, value)
+    db.commit()
+    return ResponseBase(status="OK", message="文書を無効にしました。", data=表示文書(db, row))
 
 
 @router.post("/印刷確認", response_model=ResponseBase)
@@ -505,11 +545,11 @@ def 印刷確認(req: 文書キー, db: DB, user: 所有ID, audit: 監査情報)
         if sending is not None:
             raise HTTPException(409, "印刷送信中です。受付結果が確定してから記録してください。")
         stamp = 時計()
-        db.add(F文書印刷確認(文書ID=row.文書ID, 確認日時=stamp, **create_audit_fields(audit, timestamp=stamp)))
+        db.add(F文書印刷確認(文書ID=row.文書ID, 印刷確認日時=stamp, **create_audit_fields(audit, timestamp=stamp)))
         for key, value in update_audit_fields(audit, timestamp=stamp).items():
             setattr(row, key, value)
     else:
-        stamp = confirmed.確認日時
+        stamp = confirmed.印刷確認日時
     db.commit()
     return ResponseBase(status="OK", message="印刷済みを記録しました。", data=表示文書(db, row))
 
@@ -524,7 +564,8 @@ def ファイル(req: 文書キー, db: DB, user: 所有ID):
         raise HTTPException(503, "保存済み原本を読み込めません。") from None
     if len(content) != row.バイト数 or hashlib.sha256(content).hexdigest() != row.SHA256:
         raise HTTPException(503, "保存済み原本が登録時の内容と一致しません。")
+    filename = naming.ダウンロード名(row.タイトル, row.ファイル名)
     return Response(content, media_type="application/octet-stream", headers={
-        "Content-Disposition": f"attachment; filename*=UTF-8''{quote(row.ファイル名, safe='')}",
+        "Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename, safe='')}",
         "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
     })

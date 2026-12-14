@@ -20,7 +20,6 @@ import qTublerFrame from '../../../_share/qTublerFrame.vue';
 import qBooleanCheckbox from '../../../_share/qBooleanCheckbox.vue';
 import type { Column } from '../../../../types/qTubler';
 
-import { 税率区分表示 } from '../../../Mマスタ/M税率/税率API';
 import { 金額表示, 円金額入力, 単価表示, 単価最小単位 } from '../../../../utils/伝票金額';
 
 const router = useRouter();
@@ -82,7 +81,6 @@ const filters = reactive({
   換算数量: '',
   単価: '',
   金額: '',
-  税率区分ID: '',
   仕入備考: '',
   更新日時: '',
   更新利用者名: ''
@@ -91,25 +89,23 @@ const rowKey = '一覧行ID';
 const columns = computed<Column[]>(() => {
   const baseColumns: Column[] = [
     { key: '仕入伝票ID', label: '仕入伝票ID', width: '120px', sortable: true, align: 'center' },
-    { key: '明細SEQ', label: '行', width: '48px', sortable: true, align: 'center' },
+    { key: '明細SEQ', label: '明細SEQ', width: '90px', sortable: true, align: 'center' },
     { key: '仕入日', label: '仕入日', width: '120px', sortable: true, align: 'center' },
     { key: '取引先ID', label: '取引先ID', width: '110px', sortable: true, align: 'center' },
-    { key: '非課税取引先', label: '非課税取引先', width: '115px', sortable: true, align: 'center' },
     { key: '商品ID', label: '商品ID', width: '100px', sortable: true, align: 'center' },
     { key: '商品名', label: '商品名', width: '150px', sortable: true },
-    { key: '仕入数量', label: '数量', width: '100px', sortable: true, align: 'right' },
+    { key: '仕入数量', label: '仕入数量', width: '100px', sortable: true, align: 'right' },
     { key: '単位', label: '単位', width: '65px', sortable: true, align: 'center' },
     { key: '換算係数', label: '換算係数', width: '90px', sortable: true, align: 'right' },
     { key: '換算数量', label: '換算数量', width: '110px', sortable: true, align: 'right' },
-    { key: '単価', label: '仕入単価', width: '145px', sortable: true, align: 'right' },
-    { key: '金額', label: '仕入金額', width: '155px', sortable: true, align: 'right' },
-    { key: '税率区分ID', label: '税率区分', width: '145px', sortable: true },
+    { key: '単価', label: '単価', width: '145px', sortable: true, align: 'right' },
+    { key: '金額', label: '金額', width: '155px', sortable: true, align: 'right' },
     { key: '仕入備考', label: '仕入備考', width: '220px', sortable: true },
     { key: '更新日時', label: '更新日時', width: '160px', sortable: true },
     { key: '更新利用者名', label: '更新利用者名', width: '130px', sortable: true }
   ];
   if (props.有効列表示) {
-    baseColumns.splice(14, 0, { key: '有効', label: '有効', width: '60px', sortable: true, align: 'center' });
+    baseColumns.splice(12, 0, { key: '有効', label: '有効', width: '60px', sortable: true, align: 'center' });
   }
   return baseColumns;
 });
@@ -137,8 +133,7 @@ const filteredRows = computed(() => {
     const columnMatch = columns.value.every((column) => {
       const filterValue = (filters[column.key] || '').trim();
       if (!filterValue) return true;
-      const cellValue = column.key === '税率区分ID'
-        ? 税率区分表示(row.税率区分ID, row.税率区分名) : row?.[column.key] ?? '';
+      const cellValue = row?.[column.key] ?? '';
       return String(cellValue).toLowerCase().includes(filterValue.toLowerCase());
     });
 
@@ -307,12 +302,6 @@ defineExpose({
       </template>
       <template v-else-if="column.key === '換算数量'">
         {{ value == null ? '' : numberFormatter.format(Number(value)) + ' ' + (row.換算単位 || '') }}
-      </template>
-      <template v-else-if="column.key === '非課税取引先'">
-        <qBooleanCheckbox :checked="Boolean(value)" ariaLabel="非課税取引先" />
-      </template>
-      <template v-else-if="column.key === '税率区分ID'">
-        {{ 税率区分表示(value, row.税率区分名) }}
       </template>
       <template v-else-if="column.key === '単価' || column.key === '金額'">
         {{ column.key === '単価' ? 単価表示(value) : 金額表示(value) }}

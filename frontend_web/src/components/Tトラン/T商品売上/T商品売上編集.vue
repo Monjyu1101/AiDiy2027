@@ -548,14 +548,14 @@ const 保存処理 = async () => {
   }
   try {
     if (!伝票ID) throw new Error('保存結果に伝票IDがありません。');
-    const 発行 = await 売上発行登録(伝票ID);
+    const 発行 = await 売上発行登録(伝票ID, true);
     if (発行?.状態 === '失敗') {
       handleSuccess(保存結果 + `伝票「${伝票ID}」の発行は失敗状態です。F文書発行で再試行してください。`, 'error');
     } else {
-      handleSuccess(保存結果 + 'PDF文書発行依頼を登録しました。');
+      handleSuccess(保存結果 + 'PDF発行と印刷を依頼しました。');
     }
   } catch (error) {
-    const detail = 文書エラー(error, 'PDF発行依頼の受付を確認できませんでした。');
+    const detail = 文書エラー(error, 'PDF発行・印刷依頼の受付を確認できませんでした。');
     handleSuccess(保存結果 + (伝票ID ? `伝票「${伝票ID}」: ` : '') + detail + ' F文書発行で状態を確認してください。', 'error');
   }
 };
@@ -600,7 +600,7 @@ onMounted(async () => {
 const 再印刷文書ID = ref('');
 watch(() => {
   const id = normalizeQueryValue(route.query.売上伝票ID);
-  return isEditMode.value && id === form.売上伝票ID ? form.売上伝票ID : '';
+  return !isCreateMode.value && id === form.売上伝票ID ? form.売上伝票ID : '';
 }, async (id, _, onCleanup) => {
   再印刷文書ID.value = '';
   if (!id) return;
@@ -618,7 +618,7 @@ async function 再印刷へ() {
   if (!保存不可.value && !await qConfirm('未保存の変更を反映せず、保存済みのPDFを開きますか？')) return;
   if (id !== 再印刷文書ID.value || 保存中.value) return;
   await router.push({ name: 'F文書印刷一覧', query: {
-    対象文書ID: id, URLメニュー: '/F文書', URL戻り先: route.fullPath,
+    対象文書ID: id, 採番ID: 'T商品売上', 伝票番号: form.売上伝票ID, URLメニュー: '/F文書', URL戻り先: route.fullPath,
   } });
 }
 
@@ -644,7 +644,7 @@ watch(() => route.query, async (query) => {
           <button v-if="再印刷文書ID" type="button" class="btn btn-secondary" :disabled="保存中" @click="再印刷へ">再印刷</button>
         </div>
 
-        <form class="detail-form" @input.capture="入力変更" @change.capture="入力変更" @submit.prevent="saveData">
+        <form class="detail-form" @input="入力変更" @change="入力変更" @submit.prevent="saveData">
           <div class="tab-header">
             <button type="button" class="tab-btn" :class="{ active: activeTab === 'content' }" @click="activeTab = 'content'">内容</button>
             <button type="button" class="tab-btn" :class="{ active: activeTab === 'others' }" @click="activeTab = 'others'">その他</button>
@@ -721,7 +721,7 @@ watch(() => route.query, async (query) => {
                   <table class="composition-table">
                     <thead>
                       <tr>
-                        <th class="w-seq">SEQ</th>
+                        <th class="w-seq">明細SEQ</th>
                         <th class="w-product">商品</th>
                         <th class="w-qty">売上数量</th>
                         <th class="w-unit">単位</th>
@@ -838,7 +838,7 @@ watch(() => route.query, async (query) => {
           </div>
 
           <div class="form-buttons" v-if="!isViewMode">
-            <button type="submit" class="btn btn-success" :disabled="保存不可">{{ isCreateMode ? '登録/発行' : '更新/発行' }}</button>
+            <button type="submit" class="btn btn-success" :disabled="保存不可">{{ isCreateMode ? '登録/印刷' : '更新/印刷' }}</button>
             <button v-if="isEditMode" type="button" class="btn btn-danger" :disabled="保存中" @click="deleteData">削除</button>
           </div>
         </form>
@@ -1185,7 +1185,7 @@ watch(() => route.query, async (query) => {
   font-weight: 600;
 }
 
-.w-seq { width: 50px; }
+.w-seq { width: 78px; }
 .w-unit { width: 70px; }
 .w-price { width: 140px; }
 .w-amount { width: 160px; }

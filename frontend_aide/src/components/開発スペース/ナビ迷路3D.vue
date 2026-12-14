@@ -50,7 +50,7 @@ onMounted(() => {
   const camera = new THREE.PerspectiveCamera(52, 1, .3, 400);
   const disposables = [], track = item => { disposables.push(item); return item; };
   // 光源は盤面の斜め上（水平から約35°）に固定する。盤面だけが回るので、壁の影が盤面の上をゆっくり動く。
-  scene.add(new THREE.AmbientLight(0x9aabcc, 1.15));
+  scene.add(new THREE.AmbientLight(0x9abbdf, 1.36));
   const sun = new THREE.DirectionalLight(0xd8e2f4, 2.7); sun.position.set(36, 30, 26); sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -.0005; sun.shadow.normalBias = .04; sun.shadow.radius = 3;
   sun.shadow.camera.near = 10; sun.shadow.camera.far = 140; scene.add(sun);
@@ -62,10 +62,15 @@ onMounted(() => {
   // 床と、1ブロック=1つのインスタンス
   const floor = new THREE.Mesh(track(new THREE.PlaneGeometry(260, 260)), track(new THREE.MeshStandardMaterial({color: 0x05080f, roughness: 1})));
   floor.rotation.x = -Math.PI / 2; floor.position.y = -.01; floor.receiveShadow = true; scene.add(floor);
+  const grid = new THREE.GridHelper(160, 80, 0x194566, 0x112743);
+  track(grid.geometry); track(grid.material);
+  grid.material.transparent = true; grid.material.opacity = .56;
+  grid.material.depthWrite = false;
+  scene.add(grid);
   const MAX_CELLS = 14, MAX_BLOCKS = mazeSize(MAX_CELLS) ** 2;
   const boxGeo = track(new THREE.BoxGeometry(1.002, 1, 1.002).translate(0, .5, 0));
   // 盤面とともに回転する外周。盤面が変わっても線幅を一定に保つ。
-  const rim = track(new THREE.MeshStandardMaterial({color: 0x32638d, emissive: 0x235783}));
+  const rim = track(new THREE.MeshStandardMaterial({color: 0x418cae, emissive: 0x2299ad}));
   const borders = Array.from({length: 4}, () => {
     const edge = new THREE.Mesh(boxGeo, rim);
     board.add(edge); return edge;
@@ -311,17 +316,16 @@ onBeforeUnmount(() => cleanup());
       <div class="maze-build-track"><i :style="{transform:'scaleX('+buildPercent/100+')'}"></i></div>
       <span>{{ labelBuild }}</span><span v-if="labelSolve">{{ labelSolve }}</span><span v-if="labelCheck" class="navigation-maze-check">{{ labelCheck }}</span>
     </div>
-    <small v-if="ready" class="navigation-maze-hint" aria-hidden="true">ドラッグで回転 / ホイールで拡大縮小 / Spaceで次の迷路へ</small>
+    <small v-if="ready" class="navi-controls navigation-maze-hint" aria-hidden="true"><span><kbd>ドラッグ</kbd> 回転</span><span><kbd>ホイール</kbd> 拡大縮小</span><span><kbd>Space</kbd> 次の迷路</span></small>
   </div>
 </template>
 <style>
 .ナビ迷路3D{position:absolute;inset:0;overflow:hidden;background:#04060c;outline:none;touch-action:none;cursor:grab}
 .ナビ迷路3D canvas{display:block;width:100%;height:100%}
 .ナビ迷路3D:focus-visible{box-shadow:inset 0 0 0 2px #3f5f7a}
-.navigation-maze-labels{position:absolute;left:12px;top:10px;display:flex;flex-direction:column;gap:3px;font:11px/1.35 ui-monospace,"Cascadia Mono",Consolas,monospace;color:#93abc6;pointer-events:none;text-shadow:0 0 4px #000}
+.navigation-maze-labels{position:absolute;left:12px;top:10px;padding:8px 12px;border-radius:6px;background:#060e1cc9;border:1px solid #89baff26;display:flex;flex-direction:column;gap:3px;font:clamp(11px,1.7cqi,14px)/1.35 ui-monospace,"Cascadia Mono",Consolas,monospace;color:#93abc6;pointer-events:none;text-shadow:0 0 4px #000}
 .ナビ迷路3D .navigation-maze-labels{max-width:calc(100% - 32px);color:#d6efff;line-height:1.55;text-shadow:0 1px 4px #010514,0 0 7px #010514}
-.maze-build-track{order:1;width:min(200px,100%);height:3px;background:#30405c;margin-top:3px}
+.maze-build-track{order:1;width:min(200px,100%);border-radius:3px;overflow:hidden;height:4px;background:#30405c;margin-top:3px}
 .maze-build-track i{display:block;height:100%;background:linear-gradient(90deg,#548bff,#79fff2);transform-origin:left;transition:transform .18s linear}
 .navigation-maze-check{color:#84f6d8}
-.navigation-maze-hint{position:absolute;inset:auto 0 0;padding:18px 8px 8px;text-align:center;color:#aec7de;font-size:11px;pointer-events:none;background:linear-gradient(transparent,#050810e0)}
 </style>

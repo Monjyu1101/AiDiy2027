@@ -7,11 +7,12 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vu
 import { saveReturnMessage } from '../../../utils/listSessionState';
 import F画面見出し from '../F画面見出し.vue';
 import FilingAudit from '../F保守項目.vue';
+import F原本ビューアー from './原本ビューアー.vue';
 import { F編集遷移 } from '../F画面遷移';
 import { 金額表示 } from '../../../utils/伝票金額';
 import { ローカル日付 } from '../../../utils/暦日';
 import { qConfirm } from '../../../utils/qAlert';
-import { AI文書解析, 解析形式判定, ブラウザーでPDFを開く, 手動印刷可, 印刷済を記録, ファイルを読む, 文書分類操作, 最大ファイル, 取引先候補取得, 文書操作, 文書ダウンロード, 文書エラー } from './文書API';
+import { AI文書解析, 解析形式判定, 手動印刷可, 初回印刷登録, ファイルを読む, 文書分類操作, 最大ファイル, 取引先候補取得, 文書操作, 文書ダウンロード, 文書エラー } from './文書API';
 import { 用紙サイズ表示 } from '../用紙サイズ';
 import type { 解析候補, 取引先候補, 文書, 文書分類 } from './文書API';
 
@@ -22,7 +23,7 @@ const id = computed(() => typeof route.query.文書ID === 'string' ? route.query
 const 編集 = computed(() => Boolean(id.value));
 const { メニュー, 戻り先, 一覧へ戻る先 } = F編集遷移('F文書内容一覧');
 const 既定編集値 = () => ({ 文書分類ID: '開発資料', 文書日付: ローカル日付(), タイトル: '',
-  取引先ID: '', 取引先: '', 伝票番号: '', 金額: '', 備考: '', 有効: true });
+  取引先ID: '', 取引先名: '', 伝票番号: '', 金額: '', 備考: '', 有効: true });
 const form = reactive(既定編集値());
 const activeTab = ref<'content' | 'others'>('content');
 const editForm = ref<HTMLFormElement | null>(null);
@@ -33,13 +34,14 @@ const 金額欄 = computed({
 });
 function 金額選択(event: FocusEvent) {
   const input = event.currentTarget as HTMLInputElement;
+  if (input.readOnly) return;
   金額入力中.value = true;
   void nextTick(() => { if (document.activeElement === input) input.select(); });
 }
 const ファイル = ref<File | null>(null), 保存済み文書 = ref<文書 | null>(null);
+const 自社発行 = computed(() => Boolean(保存済み文書.value?.採番ID && 保存済み文書.value.伝票番号));
 const 読込中 = ref(false), 保存中 = ref(false), 取得中 = ref(false), 通知 = ref(''), エラー = ref('');
 const 解析中 = ref(false), モデル = ref<string | null>(null), AI候補 = ref<解析候補 | null>(null);
-const 画像プレビュー = ref('');
 const 分類候補 = ref<文書分類[]>([]);
 const 取引先一覧 = ref<取引先候補[]>([]);
 const 取引先取得失敗 = ref(false);
@@ -50,8 +52,8 @@ async function 取引先読込() {
 function 取引先選択(event: Event) {
   const value = (event.currentTarget as HTMLSelectElement).value;
   const selected = 取引先一覧.value.find(row => row.取引先ID === value);
-  if (selected) form.取引先 = selected.取引先名;
-  else if (form.取引先ID) form.取引先 = '';
+  if (selected) form.取引先名 = selected.取引先名;
+  else if (form.取引先ID) form.取引先名 = '';
   form.取引先ID = selected?.取引先ID ?? '';
 }
 const 表示分類 = computed(() => 分類候補.value.filter(row => row.有効 || row.文書分類ID === 保存済み文書.value?.文書分類ID));
@@ -80,7 +82,7 @@ async function 読み込み() {
     const row = await 文書操作<文書>('取得', { 文書ID: id.value }, life.signal);
     保存済み文書.value = row;
     Object.assign(form, { 文書分類ID: row.文書分類ID, 文書日付: row.文書日付, タイトル: row.タイトル,
-      取引先ID: row.取引先ID ?? '', 取引先: row.取引先, 伝票番号: row.伝票番号 ?? '', 金額: row.金額 == null ? '' : String(row.金額), 備考: row.備考, 有効: row.有効 });
+      取引先ID: row.取引先ID ?? '', 取引先名: row.取引先名, 伝票番号: row.伝票番号 ?? '', 金額: row.金額 == null ? '' : String(row.金額), 備考: row.備考, 有効: row.有効 });
     初期値.value = JSON.stringify(form);
   } catch (e) { if (!life.signal.aborted) エラー.value = 文書エラー(e, '文書を読み込めませんでした。'); }
   finally { 読込中.value = false; }
@@ -126,21 +128,17 @@ function 候補反映() {
   const data = AI候補.value;
   if (data.文書分類ID != null && 表示分類.value.some(row => row.文書分類ID === data.文書分類ID)) form.文書分類ID = data.文書分類ID;
   if (data.文書日付 != null) form.文書日付 = data.文書日付;
-  if (data.取引先 != null && data.取引先.trim()) {
-    const matches = 取引先一覧.value.filter(row => row.取引先名 === data.取引先?.trim());
+  if (data.取引先名 != null && data.取引先名.trim()) {
+    const matches = 取引先一覧.value.filter(row => row.取引先名 === data.取引先名?.trim());
     form.取引先ID = matches.length === 1 ? matches[0]?.取引先ID ?? '' : '';
-    form.取引先 = data.取引先;
+    form.取引先名 = data.取引先名.trim();
   }
   if (data.伝票番号 != null && data.伝票番号.trim()) form.伝票番号 = data.伝票番号;
   if (data.金額 != null) form.金額 = String(data.金額);
   AI候補.value = null;
   通知.value = '候補を入力欄へ反映しました。原本を確認し、登録してください。';
 }
-watch(ファイル, file => {
-  AI候補.value = null;
-  if (画像プレビュー.value) URL.revokeObjectURL(画像プレビュー.value);
-  画像プレビュー.value = file && 解析形式判定(file) === 'jpeg' ? URL.createObjectURL(file) : '';
-});
+watch(ファイル, () => { AI候補.value = null; });
 
 async function 保存() {
   if (操作中.value || !表示可.value || 保存不可.value) return;
@@ -169,11 +167,29 @@ async function 保存() {
       if (life.signal.aborted) return;
       await 文書操作<文書>('登録', { ...data, ファイル名: file.name, ファイル内容: base64 }, life.signal);
     }
-    変更完了 = true;
-    変更リセット();
-    saveReturnMessage(一覧へ戻る先.value, 編集.value ? '文書情報を更新しました。' : '文書を登録しました。', 'success');
-    await router.push(一覧へ戻る先.value);
+    await 完了して一覧へ(編集.value ? '文書情報を更新しました。' : '文書を登録しました。');
   } catch (e) { if (!life.signal.aborted) エラー.value = 文書エラー(e, '文書を保存できませんでした。'); }
+  finally { 保存中.value = false; }
+}
+
+function 完了して一覧へ(message: string) {
+  変更完了 = true;
+  変更リセット();
+  saveReturnMessage(一覧へ戻る先.value, message, 'success');
+  return router.push(一覧へ戻る先.value);
+}
+
+async function 削除() {
+  const row = 保存済み文書.value;
+  if (!row?.有効 || 操作中.value) return;
+  const 注意 = 未保存.value ? '\n保存していない変更は破棄されます。' : '';
+  if (!await qConfirm(`「${row.タイトル}」を削除しますか？\n原本は残り、「無効も表示」で確認できます。${注意}`)) return;
+  if (life.signal.aborted || row !== 保存済み文書.value || 操作中.value) return;
+  保存中.value = true; エラー.value = '';
+  try {
+    await 文書操作('削除', { 文書ID: row.文書ID }, life.signal);
+    await 完了して一覧へ('文書を削除しました。「無効も表示」で確認できます。');
+  } catch (e) { if (!life.signal.aborted) エラー.value = 文書エラー(e, '文書を削除できませんでした。'); }
   finally { 保存中.value = false; }
 }
 
@@ -185,30 +201,30 @@ async function ファイル取得() {
   finally { 取得中.value = false; }
 }
 
-async function 手動印刷() {
+async function 初回印刷() {
   const row = 保存済み文書.value;
-  if (!row || 操作中.value) return;
-  取得中.value = true; エラー.value = ''; 通知.value = '';
+  if (!row || !手動印刷可(row) || row.印刷確認日時 || 操作中.value || 未保存.value) return;
+  保存中.value = true;
+  エラー.value = '';
   try {
-    if (await ブラウザーでPDFを開く(row.文書ID, life.signal)) {
-      通知.value = '別タブのPDFから印刷し、完了後に「印刷済みを記録」を押してください。';
-    }
-  } catch (e) { if (!life.signal.aborted) エラー.value = 文書エラー(e, '原本PDFを開けませんでした。'); }
-  finally { 取得中.value = false; }
+    await 初回印刷登録(row.文書ID, life.signal);
+  } catch (e) {
+    if (!life.signal.aborted) エラー.value = 文書エラー(e, '印刷依頼を登録できませんでした。');
+    return;
+  } finally { 保存中.value = false; }
+  if (!life.signal.aborted && row === 保存済み文書.value) 印刷画面へ();
 }
 
-async function 印刷確認() {
+function 印刷画面へ() {
   const row = 保存済み文書.value;
-  if (!row || 操作中.value) return;
-  取得中.value = true; エラー.value = '';
-  try {
-    const data = await 印刷済を記録(row, life.signal);
-    if (data && 保存済み文書.value?.文書ID === data.文書ID) {
-      保存済み文書.value.印刷確認日時 = data.印刷確認日時;
-      通知.value = '印刷済みを記録しました。';
-    }
-  } catch (e) { if (!life.signal.aborted) エラー.value = 文書エラー(e, '印刷確認を登録できませんでした。'); }
-  finally { 取得中.value = false; }
+  if (!row || !手動印刷可(row) || 操作中.value) return;
+  void router.push({ name: 'F文書印刷一覧', query: {
+    文書ID: row.文書ID,
+    ...(row.採番ID && row.伝票番号
+      ? { 採番ID: row.採番ID, 伝票番号: row.伝票番号 }
+      : { キーワード: row.文書伝票ID }),
+    URLメニュー: メニュー.value, URL戻り先: route.fullPath,
+  } });
 }
 
 function 離脱確認() {
@@ -238,7 +254,6 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   life.abort();
-  if (画像プレビュー.value) URL.revokeObjectURL(画像プレビュー.value);
   window.removeEventListener('beforeunload', 再読込確認);
 });
 </script>
@@ -246,46 +261,60 @@ onBeforeUnmount(() => {
   <div class="page-container">
     <F画面見出し :title="'【 F文書内容 】' + (編集 ? '編集' : '新規登録')" :menu="メニュー" :back="戻り先" :disabled="操作中" />
     <div class="content editor-content"><section class="section">
-      <div class="toolbar"><button type="button" class="btn btn-secondary" :disabled="操作中" @click="router.push(一覧へ戻る先)">一覧に戻る</button>
+      <div class="toolbar">
+        <button type="button" class="btn btn-secondary" :disabled="操作中" @click="router.push(一覧へ戻る先)">一覧に戻る</button>
+        <button v-if="保存済み文書?.印刷確認日時 && 手動印刷可(保存済み文書)" type="button" class="btn btn-secondary" :disabled="操作中" @click="印刷画面へ">再発行</button>
         <button v-if="表示準備済み && !表示可 && !読込中" type="button" class="btn btn-primary" @click="読み込み">再読み込み</button>
         <span v-if="操作中" role="status">処理中…</span></div>
       <p v-if="通知" role="status">{{ 通知 }}</p>
       <p v-if="エラー" role="alert" class="message-error">{{ エラー }}</p>
-      <form v-if="表示可" ref="editForm" class="detail-form" novalidate @input.capture="入力変更" @change.capture="入力変更" @submit.prevent="保存">
+      <div v-if="表示可" class="document-layout">
+      <form ref="editForm" class="detail-form" novalidate @input="入力変更" @change="入力変更" @submit.prevent="保存">
         <div class="tab-header">
           <button type="button" class="tab-btn" :class="{ active: activeTab === 'content' }" :aria-pressed="activeTab === 'content'" :disabled="操作中" @click="activeTab = 'content'">内容</button>
           <button type="button" class="tab-btn" :class="{ active: activeTab === 'others' }" :aria-pressed="activeTab === 'others'" :disabled="操作中" @click="activeTab = 'others'">その他</button>
         </div>
         <fieldset class="detail-panel" :disabled="操作中">
           <template v-if="activeTab === 'content'">
+            <label v-if="保存済み文書" class="detail-row"><span class="detail-label">文書伝票ID</span>
+              <span class="detail-value"><input class="detail-input number-input" :value="保存済み文書.文書伝票ID" readonly></span>
+            </label>
             <label class="detail-row"><span class="detail-label">文書分類<span class="required-mark" aria-hidden="true">*</span></span>
               <span class="detail-value"><select v-model="form.文書分類ID" aria-label="文書分類" class="detail-input" required>
                 <option value="" disabled>選択してください</option>
                 <option v-for="value in 表示分類" :key="value.文書分類ID" :value="value.文書分類ID">{{ value.文書分類名 }}{{ value.有効 ? '' : '（無効）' }}</option>
               </select></span></label>
-            <label class="detail-row"><span class="detail-label">文書日付<span class="required-mark" aria-hidden="true">*</span></span><span class="detail-value"><input v-model="form.文書日付" aria-label="文書日付" class="detail-input" type="date" required></span></label>
+            <label class="detail-row"><span class="detail-label">文書日付<span class="required-mark" aria-hidden="true">*</span></span><span class="detail-value"><input v-model="form.文書日付" aria-label="文書日付" class="detail-input" type="date" :readonly="自社発行" required></span></label>
             <label class="detail-row"><span class="detail-label">タイトル<span class="required-mark" aria-hidden="true">*</span></span><span class="detail-value"><input v-model.trim="form.タイトル" aria-label="タイトル" class="detail-input" maxlength="160" required></span></label>
-            <div class="detail-row"><label for="f-document-partner" class="detail-label">取引先</label>
+            <div class="detail-row"><label for="f-document-partner" class="detail-label">取引先ID</label>
               <div class="detail-value filing-values">
-                <select id="f-document-partner" class="detail-input" :value="form.取引先ID" @change="取引先選択">
-                  <option value="">取引先を選択（未選択なら手入力可）</option>
-                  <option v-if="form.取引先ID && !取引先一覧.some(row => row.取引先ID === form.取引先ID)" :value="form.取引先ID">{{ form.取引先ID }}：{{ form.取引先 }}</option>
-                  <option v-for="row in 取引先一覧" :key="row.取引先ID" :value="row.取引先ID">{{ row.取引先ID }}：{{ row.取引先名 }}</option>
+                <select id="f-document-partner" class="detail-input" :value="form.取引先ID" :disabled="自社発行" @change="取引先選択">
+                  <option v-if="自社発行" :value="form.取引先ID">{{ form.取引先ID || '未設定' }}</option>
+                  <template v-else>
+                    <option value="">未選択（取引先名を手入力）</option>
+                    <option v-if="form.取引先ID && !取引先一覧.some(row => row.取引先ID === form.取引先ID)" :value="form.取引先ID">{{ form.取引先ID }}：{{ form.取引先名 }}</option>
+                    <option v-for="row in 取引先一覧" :key="row.取引先ID" :value="row.取引先ID">{{ row.取引先ID }}：{{ row.取引先名 }}</option>
+                  </template>
                 </select>
-                <input v-if="!form.取引先ID" v-model.trim="form.取引先" aria-label="取引先名（手入力）" class="detail-input" maxlength="160">
-                <small v-if="取引先取得失敗" role="status">取引先一覧を取得できませんでした。手入力できます。</small>
+                <small v-if="!自社発行 && 取引先取得失敗" role="status">取引先一覧を取得できませんでした。IDが未選択の場合は取引先名を入力できます。</small>
               </div>
             </div>
-            <label class="detail-row"><span class="detail-label">金額（円）</span><span class="detail-value"><input v-model="金額欄" class="detail-input money-input" inputmode="numeric" :maxlength="金額入力中 ? 12 : 15" @focus="金額選択" @blur="金額入力中 = false"></span></label>
-            <div v-if="保存済み文書?.伝票キー" class="detail-row">
+            <label class="detail-row"><span class="detail-label">取引先名</span>
+              <span class="detail-value"><input v-model.trim="form.取引先名" class="detail-input" maxlength="160" :readonly="自社発行 || !!form.取引先ID"></span>
+            </label>
+            <label class="detail-row"><span class="detail-label">金額（円）</span>
+              <span class="detail-value"><input v-model="金額欄" class="detail-input money-input" inputmode="numeric" :readonly="自社発行"
+                :maxlength="金額入力中 ? 12 : 15" @focus="金額選択" @blur="金額入力中 = false"></span>
+            </label>
+            <div v-if="自社発行" class="detail-row">
               <span class="detail-label">伝票キー</span>
               <div class="detail-value filing-values">
                 <span>採番ID：{{ 保存済み文書.採番ID }}</span>
                 <span>伝票番号：{{ 保存済み文書.伝票番号 }}</span>
               </div>
             </div>
-            <label v-else class="detail-row"><span class="detail-label">先方伝票番号</span>
-              <span class="detail-value"><input v-model.trim="form.伝票番号" aria-label="先方伝票番号" class="detail-input" maxlength="100" placeholder="任意"></span>
+            <label v-else class="detail-row"><span class="detail-label">伝票番号</span>
+              <span class="detail-value"><input v-model.trim="form.伝票番号" aria-label="伝票番号" class="detail-input" maxlength="100" placeholder="任意"></span>
             </label>
             <div v-if="編集" class="detail-row">
               <span class="detail-label">用紙サイズ</span>
@@ -294,8 +323,8 @@ onBeforeUnmount(() => {
             <label class="detail-row"><span class="detail-label">備考</span><span class="detail-value"><textarea v-model.trim="form.備考" class="detail-input" rows="3" maxlength="4000"></textarea></span></label>
             <div v-if="保存済み文書" class="detail-row"><span class="detail-label">原本</span>
               <span class="detail-value filing-values">
-                <button type="button" class="btn btn-secondary" @click="ファイル取得">{{ 保存済み文書.ファイル名 }}</button>
-                <button v-if="手動印刷可(保存済み文書)" type="button" class="btn btn-secondary" @click="手動印刷">ブラウザーで印刷</button>
+                <span class="original-name" :title="保存済み文書.原本ファイル名">{{ 保存済み文書.原本ファイル名 || '原本ファイル名未取得' }}</span>
+                <button type="button" class="btn btn-secondary" @click="ファイル取得">ダウンロード</button>
               </span>
             </div>
             <div v-else class="file-drop" @dragover.prevent @drop.prevent="選択($event.dataTransfer?.files ?? null)">
@@ -305,7 +334,6 @@ onBeforeUnmount(() => {
                 <input type="file" accept="image/*" capture="environment" aria-label="カメラで撮影" @change="inputFile">
               </label>
               <span v-if="ファイル" role="status">{{ ファイル.name }}</span>
-              <img v-if="画像プレビュー" :src="画像プレビュー" alt="取り込んだ原本のプレビュー" class="receipt-preview">
               <div v-if="ファイル && 解析形式判定(ファイル)" class="analysis-actions">
                 <button type="button" class="btn btn-primary" :disabled="!モデル || 解析中" @click="AI解析">AI解析</button>
                 <small v-if="モデル">送信先：{{ モデル }}</small>
@@ -317,9 +345,9 @@ onBeforeUnmount(() => {
                 <dl>
                   <dt>文書分類</dt><dd>{{ 分類名(AI候補.文書分類ID) }}</dd>
                   <dt>文書日付</dt><dd>{{ AI候補.文書日付 ?? '不明' }}</dd>
-                  <dt>取引先</dt><dd>{{ AI候補.取引先 || '不明' }}</dd>
+                  <dt>取引先名</dt><dd>{{ AI候補.取引先名 || '不明' }}</dd>
                   <dt>伝票番号</dt><dd>{{ AI候補.伝票番号 || '不明' }}</dd>
-                  <dt>伝票金額</dt><dd>{{ AI候補.金額 == null ? '不明' : AI候補.金額.toLocaleString('ja-JP') + '円' }}</dd>
+                  <dt>金額</dt><dd>{{ AI候補.金額 == null ? '不明' : AI候補.金額.toLocaleString('ja-JP') + '円' }}</dd>
                 </dl>
                 <button type="button" class="btn btn-secondary" @click="候補反映">候補を反映</button>
               </div>
@@ -327,9 +355,7 @@ onBeforeUnmount(() => {
             <div v-if="保存済み文書" class="detail-row"><span class="detail-label">印刷状況</span>
               <span class="detail-value filing-values">
                 <span v-if="保存済み文書.印刷確認日時">印刷済み <small>{{ new Date(保存済み文書.印刷確認日時).toLocaleString('ja-JP') }}</small></span>
-                <template v-else>印刷未確認
-                  <button v-if="保存済み文書.有効" type="button" class="btn btn-secondary" @click="印刷確認">印刷済みを記録</button>
-                </template>
+                <span v-else>印刷未確認</span>
               </span>
             </div>
             <p v-if="編集" class="file-note">更新するのは文書情報だけです。原本は差し替えません。無効にしても原本は残ります。</p>
@@ -339,16 +365,25 @@ onBeforeUnmount(() => {
               <span class="detail-label">有効</span>
               <div class="detail-value">
                 <label class="valid-checkbox-label">
-                  <input v-model="form.有効" type="checkbox" class="valid-checkbox" :disabled="!編集" aria-label="有効の切り替え">
+                  <input v-model="form.有効" type="checkbox" class="valid-checkbox" :disabled="!編集 || 保存済み文書?.旧版" aria-label="有効の切り替え">
                   <span aria-hidden="true" class="valid-checkbox-mark" :class="{ 'valid-checkbox-inactive': !form.有効 }">{{ form.有効 ? '✅' : '☐' }}</span>
                 </label>
+                <small v-if="保存済み文書?.旧版">新しい版があるため、旧版は有効にできません。</small>
               </div>
             </div>
             <FilingAudit :row="保存済み文書" />
           </template>
         </fieldset>
-        <div class="form-buttons"><button type="submit" class="btn btn-success" :disabled="操作中 || 保存不可">{{ 編集 ? '更新' : '登録' }}</button></div>
+        <div class="form-buttons">
+          <button type="submit" class="btn btn-success" :disabled="操作中 || 保存不可">{{ 編集 ? '更新' : '登録' }}</button>
+          <button v-if="保存済み文書 && 手動印刷可(保存済み文書) && !保存済み文書.印刷確認日時"
+            type="button" class="btn btn-primary" :disabled="操作中 || 未保存"
+            :title="未保存 ? '変更を保存してから印刷してください。' : '印刷を依頼してF文書印刷を開きます。'" @click="初回印刷">印刷</button>
+          <button v-if="保存済み文書?.有効" type="button" class="btn btn-danger" :disabled="操作中" @click="削除">削除</button>
+        </div>
       </form>
+      <F原本ビューアー :原本="保存済み文書" :選択ファイル="ファイル" />
+      </div>
     </section></div>
   </div>
 </template>
@@ -357,15 +392,22 @@ onBeforeUnmount(() => {
 <style scoped>
 fieldset { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
 .detail-panel { max-width: 700px; }
-.detail-panel .money-input, .detail-panel .audit-input { flex: 0 1 160px; text-align: center; }
+.document-layout { display: grid; grid-template-columns: minmax(410px, min(45%, 700px)) minmax(0, 1fr); gap: 16px; align-items: start; }
+.detail-form { min-width: 0; }
+@media (max-width: 900px) {
+  .document-layout { grid-template-columns: minmax(0, 1fr); }
+  .detail-form, .detail-panel { max-width: none; }
+}
+.detail-panel .number-input, .detail-panel .money-input, .detail-panel .audit-input { flex: 0 1 160px; text-align: center; }
 .detail-panel .audit-input { flex-basis: 320px; }
 .detail-input { flex: 1; min-inline-size: 0; }
+.detail-input[readonly], .detail-input:disabled { background-color: #f2f2f2; color: #444; }
 .filing-values { flex-wrap: wrap; gap: 6px; }
 .filing-values .btn { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
+.original-name { flex: 1 1 8rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-drop { display: grid; gap: .5rem; border: 2px dashed #79a2bb; border-radius: .4rem; padding: .8rem; margin: .8rem 0; }
 .file-drop > * { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .file-drop input[type="file"] { margin: 0; }
-.receipt-preview { max-width: min(100%, 360px); max-height: 280px; object-fit: contain; object-position: left; }
 .camera-input { justify-self: start; position: relative; cursor: pointer; }
 .camera-input input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
 .camera-input:focus-within { outline: 2px solid #1574aa; }

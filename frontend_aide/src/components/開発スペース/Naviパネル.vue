@@ -15,6 +15,7 @@ import {createNavigationMessage} from './Naviメッセージ.js';
 import StatusBar from '../共通表示/状態バー.vue';
 import PanelToggle from '../コード/パネル表示切替.vue';
 import { createActivityFoldTone } from './Navi折畳配色.js';
+import NaviView from './ナビ待機フレーム.vue';
 import TerminalWelcome from '../ターミナル/開始表示.vue';
 import NavigationRunButton from './ナビ実行ボタン.vue';
 import NavigationSceneMenu from './ナビ画面メニュー.vue';
@@ -427,7 +428,11 @@ onBeforeUnmount(()=>{void fetch('/api/navigation?instance='+encodeURIComponent(p
      <textarea readonly :value="response.text" rows="5" spellcheck="false" :aria-label="response.attempt===1?'初回の回答':'再試行の回答'" />
     </section>
    </details>
-   <div v-if="routing" class="navigation-cruise-stage" :class="{'is-3d':!待機画面非対応}"><component v-if="!待機画面非対応" :is="ナビ待機画面一覧[待機画面名]" :key="待機画面名" v-bind="待機画面名==='ナビ依頼文3D'?{text:recommendedPrompt||goal}:{}" @unsupported="待機画面非対応=true" /><TerminalWelcome v-if="待機画面非対応||!['ナビ夜間飛行3D','ナビ折り紙3D'].includes(待機画面名)" kind="navi" :routing="true" /></div>
+   <NaviView v-if="routing" class="navigation-cruise-stage" :scene="待機画面名" :status="operationLabel"
+     :fallback="待機画面非対応" :can-stop="canStop" :stopping="stopping" @stop="cancelNavigation">
+     <component v-if="!待機画面非対応" :is="ナビ待機画面一覧[待機画面名]" :key="待機画面名" v-bind="待機画面名==='ナビ依頼文3D'?{text:recommendedPrompt||goal}:{}" @unsupported="待機画面非対応=true" />
+     <TerminalWelcome v-if="待機画面非対応" kind="navi" :routing="true" />
+   </NaviView>
    <template v-else-if="result">
     <h2 class="navigation-task-heading">タスク<time v-if="checkedAt" class="navigation-checked-at" :datetime="checkedAt.iso" title="AI評価結果の確定日時（表示端末の時刻）"> ({{checkedAt.text}})</time><small v-else class="navigation-checked-at"> (確認日時不明)</small></h2>
     <p v-if="!result.items.length">対象の作業項目はありません。</p>
@@ -592,8 +597,8 @@ onBeforeUnmount(()=>{void fetch('/api/navigation?instance='+encodeURIComponent(p
 
 <style>
 /* ナビ調査中は3D格子面の遊び場を全面に敷き、アイコンなしの案内文3段を中央へ重ねる（案内文は操作を妨げない）。 */
-.navigation-cruise-stage{position:relative;height:calc(100% + 20px);min-height:240px;margin:-10px -12px}
-.navigation-cruise-stage.is-3d>.terminal-welcome{position:absolute;inset:0;z-index:1;min-height:0;padding:10px 12px;pointer-events:none;text-shadow:0 0 6px #000,0 0 12px #000}.navigation-cruise-stage:not(.is-3d){padding:10px 12px}
+.navigation-content:has(>.navigation-cruise-stage){display:flex;flex-direction:column;overflow:hidden;scrollbar-gutter:auto;padding:0}
+.navigation-content>.navigation-cruise-stage:not(.local):not(:fullscreen){position:relative;flex:1;min-height:0}
 </style>
 
 <style>

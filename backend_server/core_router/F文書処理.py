@@ -17,7 +17,7 @@ from core_crud.utils import create_audit_fields, update_audit_fields
 from core_filing.paper import 既定用紙サイズ, 用紙サイズ型
 from core_filing.sales import 宛名, 伝票HTML
 from core_models.F文書内容 import F文書内容, F文書分類, F文書印刷確認
-from core_router.F文書内容 import DB, 入力, 所有ID, 文書キー, 文書ID型, 所有文書, 原本パス, 印刷確認一覧, 監査情報
+from core_router.F文書内容 import DB, 入力, 所有ID, 文書キー, 文書ID型, 所有文書, 原本パス, 印刷確認一覧, 監査情報, 同一文書条件
 from core_schema.common import ResponseBase
 
 router = APIRouter(prefix="/core", tags=["Fファイリング"])
@@ -33,7 +33,20 @@ def admin(user=Depends(deps.get_現在利用者)):
 workers = {"F文書発行": jobs.issue_worker, "F文書印刷": jobs.print_worker}
 
 
-class 一覧条件(入力):
+class 伝票条件(入力):
+    採番ID: str = Field(default="", max_length=40)
+    伝票番号: str = Field(default="", max_length=100)
+
+    def 原本条件(self):
+        cond = []
+        if self.採番ID:
+            cond.append(F文書内容.採番ID == self.採番ID)
+        if self.伝票番号:
+            cond.append(F文書内容.伝票番号 == self.伝票番号)
+        return cond
+
+
+class 一覧条件(伝票条件):
     列フィルタ: listing.ColumnFilters = Field(default_factory=dict)
     文書ID: 文書ID型 | None = None
     件数制限: bool = True
@@ -53,12 +66,14 @@ class 売上キー(入力):
 
 
 class 売上入力(売上キー):
+    印刷依頼: bool = Field(default=False, strict=True)
     依頼ID: 文書ID型 | None = None
     用紙サイズ: Literal["A4"] = 既定用紙サイズ
 
 
 class 印刷入力(文書キー):
     依頼ID: 文書ID型
+    再印刷元ID: 文書ID型 | None = None
     プリンター: str | None = Field(default=None, min_length=1, max_length=240)
     確認先: str | None = Field(default=None, min_length=1, max_length=240)
     部数: int = Field(default=1, strict=True, ge=1, le=20)
@@ -75,7 +90,7 @@ def ok(data):
 
 def visible(row):
     keys = ["ID", "文書ID", "タイトル", "状態", "エラー", "受付日時", "更新日時", "用紙サイズ"]
-    keys += ["伝票ID", "取引先"] if isinstance(row, jobs.F文書発行) else ["プリンター", "部数", "OSジョブID"]
+    keys += ["採番ID", "伝票番号", "取引先名", "印刷依頼"] if isinstance(row, jobs.F文書発行) else ["プリンター", "部数", "OSジョブID"]
     return {key: getattr(row, key) for key in keys}
 
 
@@ -115,13 +130,13 @@ def 売上登録(req: 売上入力, db: DB, user: 所有ID, audit: 監査情報,
     db.execute(text("BEGIN IMMEDIATE"))
     if req.依頼ID:
         row = db.get(model, req.依頼ID)
-        if row is not None and (row.利用者ID, row.伝票ID) != (user, req.売上伝票ID):
+        if row is not None and (row.利用者ID, row.採番ID, row.伝票番号, row.印刷依頼) != (user, naming.売上発行元, req.売上伝票ID, req.印刷依頼):
             raise HTTPException(409, "別の発行依頼が同じIDを使用しています。")
     else:
         # 依頼IDを送らない呼び出しでも直前と同じ内容の再送は統合する。
-        row = db.scalar(select(model).where(model.利用者ID == user, model.伝票ID == req.売上伝票ID)
+        row = db.scalar(select(model).where(model.利用者ID == user, model.伝票番号 == req.売上伝票ID)
                         .order_by(model.受付日時.desc(), model.ID.desc()).limit(1))
-        if row is not None and (row.HTML != html or row.取引先ID != (data["取引先ID"] or None)):
+        if row is not None and (row.印刷依頼 != req.印刷依頼 or row.HTML != html or row.取引先ID != (data["取引先ID"] or None)):
             row = None
     if row is None:
         request_id = req.依頼ID or uuid.uuid4().hex
@@ -135,7 +150,7 @@ def 売上登録(req: 売上入力, db: DB, user: 所有ID, audit: 監査情報,
                                   document_date, data["取引先ID"] or "", name, req.売上伝票ID, amount, document_id)
         row = model(ID=request_id, 利用者ID=user, 文書ID=document_id,
                     タイトル=naming.伝票キー(naming.売上発行元, req.売上伝票ID), 文書日付=document_date,
-                    伝票ID=req.売上伝票ID, 取引先ID=data["取引先ID"] or None, 取引先=name, 用紙サイズ=req.用紙サイズ, 金額=amount,
+                    採番ID=naming.売上発行元, 伝票番号=req.売上伝票ID, 印刷依頼=req.印刷依頼, 取引先ID=data["取引先ID"] or None, 取引先名=name, 用紙サイズ=req.用紙サイズ, 金額=amount,
                     HTML=html, 依頼署名=digest, 準備相対パス=target, **create_audit_fields(audit, timestamp=jobs.now()))
         db.add(row)
     db.commit()
@@ -163,27 +178,28 @@ def プリンター(user: 所有ID):
 
 
 @router.post("/F文書印刷/PDF候補", response_model=ResponseBase)
-def PDF候補(db: DB, user: 所有ID):
+def PDF候補(db: DB, user: 所有ID, req: 伝票条件 | None = None):
     rows = db.scalars(select(F文書内容).where(F文書内容.利用者ID == user, F文書内容.有効.is_(True),
+                                         *(req.原本条件() if req else []),
                                          F文書内容.相対パス.endswith(".pdf"))
                       .order_by(F文書内容.登録日時.desc(), F文書内容.文書ID.desc()).limit(100))
     rows = list(rows)
     printed = 印刷確認一覧(db, [row.文書ID for row in rows])
     destinations = dict(db.execute(select(F文書分類.文書分類ID, F文書分類.プリンター)
                                    .where(F文書分類.文書分類ID.in_({row.文書分類ID for row in rows}))).all())
-    return ok([{"文書ID": row.文書ID, "タイトル": row.タイトル, "印刷確認日時": printed.get(row.文書ID),
+    return ok([{"文書ID": row.文書ID, "タイトル": row.タイトル, "採番ID": row.採番ID, "伝票番号": row.伝票番号,
+                "印刷確認日時": printed.get(row.文書ID),
                 "分類プリンター": destinations.get(row.文書分類ID), "用紙サイズ": row.用紙サイズ} for row in rows])
 
 
 @router.post("/F文書印刷/売上原本", response_model=ResponseBase)
 def 売上原本(req: 売上キー, db: DB, user: 所有ID):
-    issued, doc = jobs.F文書発行, F文書内容
-    # 伝票IDで完全一致。未発行・無効原本・別利用者の文書は、再発行先に出さない。
-    key = db.scalar(select(doc.文書ID)
-                    .join(issued, (issued.文書ID == doc.文書ID) & (issued.利用者ID == doc.利用者ID))
-                    .where(issued.利用者ID == user, issued.伝票ID == req.売上伝票ID,
-                           issued.状態 == "発行済み", doc.有効.is_(True), doc.相対パス.endswith(".pdf"))
-                    .order_by(issued.受付日時.desc(), issued.ID.desc()).limit(1))
+    # 原本から復元した自社伝票も対象。手入力の同番号や他人の原本を含めない。
+    doc = F文書内容
+    key = db.scalar(select(doc.文書ID).where(
+        doc.利用者ID == user, doc.採番ID == naming.売上発行元, doc.伝票番号 == req.売上伝票ID,
+        doc.有効.is_(True), doc.相対パス.endswith(".pdf"))
+        .order_by(doc.登録日時.desc(), doc.文書伝票ID.desc()).limit(1))
     return ok({"文書ID": key})
 
 
@@ -191,6 +207,25 @@ def 印刷先(db, doc, preferred):
     group = db.get(F文書分類, doc.文書分類ID)
     assigned = group.プリンター if group else None
     return assigned or preferred, bool(assigned)
+
+
+@router.post("/F文書印刷/初回登録", response_model=ResponseBase)
+def 初回登録(req: 文書キー, db: DB, user: 所有ID, audit: 監査情報):
+    db.execute(text("BEGIN IMMEDIATE"))
+    doc = 所有文書(db, user, req.文書ID)
+    if not doc.有効 or not doc.相対パス.lower().endswith(".pdf"):
+        raise HTTPException(422, "有効なPDFを指定してください。")
+    if db.get(F文書印刷確認, doc.文書ID):
+        raise HTTPException(409, "既に印刷済みです。文書を開き直して再発行してください。")
+    # 売上からの一括依頼や、別タブ・通信再試行による重複を避ける。
+    model = jobs.F文書印刷
+    row = db.scalar(select(model).where(model.利用者ID == user, model.文書ID == doc.文書ID,
+                    model.状態.in_((jobs.待機, jobs.処理中, jobs.要確認, "スプーラー受付済み")))
+                    .order_by(model.受付日時.desc(), model.ID.desc()).limit(1))
+    if row is None:
+        row = jobs.初回印刷を登録(db, doc, audit, uuid.uuid4().hex)
+    db.commit()
+    return ok(visible(row))
 
 
 @router.post("/F文書印刷/登録", response_model=ResponseBase)
@@ -221,28 +256,46 @@ def 印刷登録(req: 印刷入力, db: DB, user: 所有ID, audit: 監査情報)
     if 印刷先(db, doc, default) != (printer, category_route):
         raise HTTPException(409, "印刷先が変わりました。候補を再取得し、印刷先を確認してください。")
     row = db.get(jobs.F文書印刷, req.依頼ID)
-    if row is None and 印刷確認一覧(db, [doc.文書ID]):
-        raise HTTPException(409, "印刷済みの文書です。再印刷する場合は「ブラウザーで印刷」を使ってください。")
     if row is not None:
-        if (row.利用者ID, row.文書ID, row.プリンター, row.部数, row.用紙サイズ) != (
-                user, req.文書ID, printer, req.部数, req.用紙サイズ):
+        reprint = db.get(jobs.F文書再印刷, row.ID)
+        if (row.利用者ID, row.文書ID, row.プリンター, row.部数, row.用紙サイズ, reprint and reprint.再印刷元ID) != (
+                user, req.文書ID, printer, req.部数, req.用紙サイズ, req.再印刷元ID):
             raise HTTPException(409, "別の印刷依頼が同じIDを使用しています。")
     else:
+        confirmed = bool(印刷確認一覧(db, [doc.文書ID]))
+        if req.再印刷元ID:
+            # 画面に出ていた直前の依頼と照合し、別タブからの二重送信も防ぐ。
+            queue = jobs.F文書印刷
+            prior = select(queue).where(queue.文書ID == doc.文書ID, queue.利用者ID == user)
+            latest = db.scalar(prior.order_by(queue.受付日時.desc(), queue.ID.desc()).limit(1))
+            if db.scalar(prior.where(queue.状態.in_(("待機", "処理中", "要確認"))).limit(1)):
+                raise HTTPException(409, "未完了の印刷依頼があります。処理結果を確認してください。")
+            expected = latest.ID if latest else doc.文書ID
+            if req.再印刷元ID != expected or not (confirmed or (latest and latest.状態 == "スプーラー受付済み")):
+                raise HTTPException(409, "印刷状況が変わりました。再検索してください。")
+        elif confirmed:
+            raise HTTPException(409, "印刷済みの文書です。再印刷する場合は印刷状況を確認してください。")
         row = jobs.F文書印刷(ID=req.依頼ID, 利用者ID=user, 文書ID=doc.文書ID, タイトル=doc.タイトル,
                        プリンター=printer, 分類指定=category_route, 部数=req.部数, 用紙サイズ=req.用紙サイズ, SHA256=doc.SHA256, **create_audit_fields(audit, timestamp=jobs.now()))
         db.add(row)
+        if req.再印刷元ID:
+            db.flush()
+            db.add(jobs.F文書再印刷(依頼ID=row.ID, 再印刷元ID=req.再印刷元ID,
+                               **create_audit_fields(audit, timestamp=jobs.now())))
     db.commit()
     return ok(visible(row))
 
 
-def 発行済み未依頼(owner):
+def 未依頼PDF(owner, *, 原本指定=False):
     doc, issued, queued = F文書内容, jobs.F文書発行, jobs.F文書印刷
-    # PDF原本の確定と索引登録が済んだ発行分だけ。印刷依頼に変わったら二重表示しない。
-    return (select(doc.文書ID, doc.タイトル, doc.登録日時, doc.更新日時, doc.有効, doc.文書分類ID, doc.用紙サイズ)
-            .join(issued, issued.文書ID == doc.文書ID)
-            .where(doc.利用者ID == owner, issued.利用者ID == owner, issued.状態 == "発行済み",
-                   doc.相対パス.endswith(".pdf"),
-                   doc.文書ID.not_in(select(queued.文書ID).where(queued.利用者ID == owner))))
+    # 原本・伝票を指定した検索では、発行キューを経由しない手動登録や復元済みPDFも対象。
+    query = (select(doc.文書ID, doc.タイトル, doc.登録日時, doc.更新日時, doc.有効, doc.文書分類ID, doc.用紙サイズ)
+             .where(doc.利用者ID == owner, doc.相対パス.endswith(".pdf"),
+                    doc.文書ID.not_in(select(queued.文書ID).where(queued.利用者ID == owner))))
+    if not 原本指定:
+        query = query.join(issued, issued.文書ID == doc.文書ID).where(
+            issued.利用者ID == owner, issued.状態 == "発行済み")
+    return query
 
 
 def 印刷一覧(db, req, user):
@@ -261,10 +314,10 @@ def 印刷一覧(db, req, user):
                func.coalesce(doc.有効, True).label("有効"), literal(False).label("原本行"), queued.用紙サイズ.label("用紙サイズ"))
         .outerjoin(doc, (doc.文書ID == queued.文書ID) & (doc.利用者ID == user))
         .where(*queue_conditions))
-    pdf = 発行済み未依頼(user).subquery()
+    pdf = 未依頼PDF(user, 原本指定=bool(req.文書ID or req.採番ID or req.伝票番号)).subquery()
     originals = (
         select(literal("pdf:") + pdf.c.文書ID, pdf.c.文書ID, pdf.c.タイトル,
-               case((stamp.確認日時.is_not(None), "印刷済み"), else_="印刷未依頼"), literal(""),
+               case((stamp.印刷確認日時.is_not(None), "印刷済み"), else_="印刷未依頼"), literal(""),
                pdf.c.登録日時, pdf.c.更新日時, F文書分類.プリンター, literal(None), literal(None),
                pdf.c.有効, literal(True), pdf.c.用紙サイズ)
         .outerjoin(stamp, stamp.文書ID == pdf.c.文書ID)
@@ -274,27 +327,26 @@ def 印刷一覧(db, req, user):
     # 文書の印刷確認と、依頼のスプーラー状態は別。絞り込みは件数集計・ページ分けより先。
     印刷確認あり = select(stamp.文書ID).where(stamp.文書ID == fields.文書ID).exists()
     cond = [] if req.無効も表示 else [fields.有効.is_(True)]
+    if req.採番ID or req.伝票番号:
+        cond.append(fields.文書ID.in_(select(doc.文書ID).where(doc.利用者ID == user, *req.原本条件())))
     if req.文書ID:
         exact = fields.文書ID == req.文書ID
-        if req.無効も表示:
-            issued = jobs.F文書発行
-            voucher = (select(issued.伝票ID)
-                       .where(issued.利用者ID == user, issued.文書ID == req.文書ID, issued.状態 == "発行済み")
-                       .limit(1).scalar_subquery())
-            evidence = select(issued.文書ID).where(issued.利用者ID == user, issued.伝票ID == voucher,
-                                                   issued.状態 == "発行済み")
+        selected = db.scalar(select(doc).where(doc.利用者ID == user, doc.文書ID == req.文書ID))
+        if req.無効も表示 and selected:
+            evidence = select(doc.文書ID).where(*同一文書条件(selected))
             cond.append(or_(exact, fields.有効.is_(False) & fields.文書ID.in_(evidence)))
         else:
             cond.append(exact)
     if req.状態:
         cond.append(印刷確認あり if req.状態 == "印刷済み" else fields.状態 == req.状態)
     if keyword := req.キーワード.strip():
-        cond.append(or_(fields.タイトル.icontains(keyword, autoescape=True),
+        match = select(doc.文書ID).where(doc.利用者ID == user, doc.文書伝票ID.icontains(keyword, autoescape=True))
+        cond.append(or_(fields.文書ID.in_(match), fields.タイトル.icontains(keyword, autoescape=True),
                         fields.プリンター.icontains(keyword, autoescape=True)))
     count_query = select(func.count()).select_from(rows)
     base_total = db.scalar(count_query.where(*cond)) or 0
-    columns = {"受付日時": (fields.受付日時,), "タイトル": (fields.タイトル,), "状態": (fields.状態,),
-               "送信情報": (fields.プリンター, fields.部数), "用紙サイズ": (fields.用紙サイズ,), "処理結果": (fields.エラー, fields.OSジョブID)}
+    columns = {"受付日時": (func.strftime("%Y-%m-%d %H:%M:%S", fields.受付日時, "+9 hours"),), "タイトル": (fields.タイトル,), "状態": (fields.状態,),
+               "プリンター・部数": (fields.プリンター, fields.部数), "用紙サイズ": (fields.用紙サイズ,), "処理結果": (fields.エラー, fields.OSジョブID)}
     for key, options in columns.items():
         if value := req.列フィルタ.get(key):
             if key == "状態" and value == "印刷済み":
@@ -314,7 +366,6 @@ def 印刷一覧(db, req, user):
              .order_by(*ordering).offset(offset).limit(size)).mappings()]
     stamps = 印刷確認一覧(db, [item["文書ID"] for item in items])
     for item in items:
-        item["無効"] = not item.pop("有効")
         item["印刷確認日時"] = stamps.get(item["文書ID"])
     return {"items": items, "total": shown, "total_all": base_total, "ページ": page, "limit": listing.ページ件数}
 
@@ -325,7 +376,7 @@ def キュー更新情報(db, model, owner):
     doc_changed = db.scalar(select(func.max(F文書内容.更新日時)).where(F文書内容.利用者ID == owner))
     changed = max(changed or "", doc_changed or "") or None
     if model is jobs.F文書印刷:
-        count += db.scalar(select(func.count()).select_from(発行済み未依頼(owner).subquery())) or 0
+        count += db.scalar(select(func.count()).select_from(未依頼PDF(owner).subquery())) or 0
         category_changed = db.scalar(select(func.max(F文書分類.更新日時))
                                      .join(F文書内容, F文書内容.文書分類ID == F文書分類.文書分類ID)
                                      .where(F文書内容.利用者ID == owner))
@@ -362,13 +413,13 @@ def 一覧(queue_kind: 種類, req: 一覧条件, db: DB, user: 所有ID):
         cond.append(model.状態 == req.状態)
     keyword = req.キーワード.strip()
     if keyword:
-        fields = (model.タイトル, model.伝票ID, model.取引先)
+        fields = (model.タイトル, model.伝票番号, model.取引先名)
         cond.append(or_(*(field.icontains(keyword, autoescape=True) for field in fields)))
     info = キュー更新情報(db, model, user)
     count_query = select(func.count()).select_from(model).outerjoin(F文書内容, linked)
     base_total = db.scalar(count_query.where(*cond)) or 0
-    fields = {"受付日時": (model.受付日時,), "タイトル": (model.タイトル,), "状態": (model.状態,),
-              "送信情報": (model.取引先,), "用紙サイズ": (model.用紙サイズ,), "処理結果": (model.エラー,)}
+    fields = {"受付日時": (func.strftime("%Y-%m-%d %H:%M:%S", model.受付日時, "+9 hours"),), "タイトル": (model.タイトル,), "状態": (model.状態,),
+              "取引先名": (model.取引先名,), "用紙サイズ": (model.用紙サイズ,), "処理結果": (model.エラー,)}
     for key, columns in fields.items():
         if value := req.列フィルタ.get(key):
             if key == "受付日時":
@@ -380,7 +431,7 @@ def 一覧(queue_kind: 種類, req: 一覧条件, db: DB, user: 所有ID):
     shown, page, offset, size = listing.ページ範囲(total, req.ページ, req.件数制限)
     rows = db.execute(select(model, F文書内容.有効).outerjoin(F文書内容, linked).where(*cond)
                       .order_by(model.受付日時.desc(), model.ID.desc()).offset(offset).limit(size))
-    items = [{**visible(row), "無効": active is False} for row, active in rows]
+    items = [{**visible(row), "有効": active is not False} for row, active in rows]
     db.rollback()
     return ok({"items": items, "total": shown, "total_all": base_total, "ページ": page, "limit": listing.ページ件数, "更新情報": info, **worker.snapshot()})
 

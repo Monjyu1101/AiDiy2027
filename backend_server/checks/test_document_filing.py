@@ -10,17 +10,19 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+from urllib.parse import unquote
 
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.testclient import TestClient
 from core_crud.utils import create_audit_fields
 from apps_models.M取引先 import M取引先
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 import database
 import deps
 import core_filing.jobs  # F文書印刷テーブルの定義をテストDBにも登録
+from core_models.C採番 import C採番
 from core_models.F文書内容 import F文書内容, initialize_filing
 from core_router import F文書内容 as filing, F文書分類 as classes
 
@@ -29,6 +31,10 @@ class FilingTests(unittest.TestCase):
     def setUp(self):
         temp = self.enterContext(TemporaryDirectory())
         self.root = Path(temp) / "files"
+        core = database._engine(str(Path(temp) / "core.db"))
+        self.addCleanup(core.dispose)
+        C採番.__table__.create(core)
+        self.enterContext(patch.object(database, "SessionLocal", sessionmaker(core)))
         self.enterContext(patch.object(filing, "原本ルート", return_value=self.root))
         self.engine = database._engine(str(Path(temp) / "datas" / "files_v20261211.db"))
         self.addCleanup(self.engine.dispose)
@@ -57,7 +63,7 @@ class FilingTests(unittest.TestCase):
         app.dependency_overrides[filing.get_filing_db] = db
         app.dependency_overrides[deps.get_apps_db] = db
         self.client = self.enterContext(TestClient(app))
-        self.meta = dict(文書分類ID="領収書", 文書日付="2026-12-10", タイトル="開発費 100%", 取引先="サンプル",
+        self.meta = dict(文書分類ID="領収書", 文書日付="2026-12-10", タイトル="開発費 100%", 取引先名="サンプル",
                          金額=0, 備考="見本の文書")
         self.content = b"%PDF-1.7\nfixture\0"
         self.body = {**self.meta, "ファイル名": "領収書.pdf",
@@ -82,8 +88,10 @@ class FilingTests(unittest.TestCase):
             db.add(M取引先(取引先ID="T101", 取引先名="取引先マスター", 取引先分類ID="1", 有効=True,
                         **create_audit_fields({"端末ID": "fixture"}, timestamp=filing.時計())))
             db.commit()
-        row = self.register(取引先ID="T101", 取引先="要求本文の名称", 伝票番号="HO00000001")
-        self.assertEqual((row["取引先ID"], row["取引先"]), ("T101", "取引先マスター"))
+        row = self.register(取引先ID="T101", 取引先名="要求本文の名称", 伝票番号="HO00000001")
+        self.assertEqual((row["取引先ID"], row["取引先名"]), ("T101", "取引先マスター"))
+        filters = {"列フィルタ": {"取引先ID": "101", "取引先名": "マスター"}}
+        self.assertEqual(self.post("一覧", filters).json()["data"]["total"], 1)
         self.assertEqual(row["伝票番号"], "HO00000001")
         self.assertIsNone(row["採番ID"])
         self.assertIsNone(row["伝票キー"])
@@ -91,9 +99,11 @@ class FilingTests(unittest.TestCase):
         self.assertEqual(issued.json()["data"], {"発行済み": False})
         self.assertEqual(self.post("登録", {**self.body, "採番ID": "T商品売上"}).status_code, 422)
         self.assertEqual(self.post("登録", {**self.body, "取引先ID": "missing"}).status_code, 422)
-        change = {**self.meta, "文書ID": row["文書ID"], "有効": True, "取引先ID": None, "取引先": "未登録の取引先"}
+        change = {**self.meta, "文書ID": row["文書ID"], "有効": True, "取引先ID": None, "取引先名": "未登録の取引先"}
         saved = self.post("変更", change).json()["data"]
-        self.assertEqual((saved["取引先ID"], saved["取引先"]), (None, "未登録の取引先"))
+        self.assertEqual((saved["取引先ID"], saved["取引先名"]), (None, "未登録の取引先"))
+        self.assertEqual(self.post("一覧", {"列フィルタ": {"取引先ID": "101"}}).json()["data"]["total"], 0)
+        self.assertEqual(self.post("一覧", {"列フィルタ": {"取引先名": "未登録"}}).json()["data"]["total"], 1)
         self.assertEqual(self.post("一覧", {"列フィルタ": {"伝票キー": "HO00000001"}}).json()["data"]["total"], 0)
 
     def test_windows_original_signature_compares_birthtime_and_file_identity(self):
@@ -145,7 +155,7 @@ class FilingTests(unittest.TestCase):
 
         previous_db = Path(self.engine.url.database)
         old_contents = previous_db.read_bytes()
-        next_db = self.root.parent / "datas" / "files_v20261213.db"
+        next_db = self.root.parent / "datas" / "files_v20261214.db"
         self.engine = database._engine(str(next_db))
         self.addCleanup(self.engine.dispose)
         initialize_filing(self.engine)
@@ -157,7 +167,7 @@ class FilingTests(unittest.TestCase):
             self.assertEqual(docs[first["文書ID"]].文書束ID, docs[revised["文書ID"]].文書束ID)
             self.assertEqual(docs[first["文書ID"]].金額, 0)
             self.assertIsNone(docs[first["文書ID"]].用紙サイズ)
-            self.assertEqual((docs[custom_key].取引先, docs[custom_key].伝票番号,
+            self.assertEqual((docs[custom_key].取引先名, docs[custom_key].伝票番号,
                               docs[custom_key].金額, docs[custom_key].登録日時),
                              ("メーカー", "S-1", None, "2026-12-12T04:31:00.000000+00:00"))
             self.assertEqual(docs[legacy_flat_key].登録日時, "2026-12-11T03:30:00.123456+00:00")
@@ -175,7 +185,7 @@ class FilingTests(unittest.TestCase):
             with self.subTest(金額=amount):
                 row = self.post("取得", {"文書ID": key}, who="admin").json()["data"]
                 payload = {field: row[field] for field in (
-                    "文書ID", "文書分類ID", "文書日付", "タイトル", "伝票番号", "取引先", "有効"
+                    "文書ID", "文書分類ID", "文書日付", "タイトル", "伝票番号", "取引先名", "有効"
                 )}
                 changed = self.post("変更", {**payload, "備考": "索引だけ更新"}, who="admin")
                 self.assertEqual(changed.status_code, 200, changed.text)
@@ -218,6 +228,17 @@ class FilingTests(unittest.TestCase):
         self.assertEqual([row["文書分類名"] for row in data["items"]], ["領収書"])
         self.assertGreater(data["total_all"], data["total"])
 
+    def test_pdf_download_name(self):
+        from core_filing.naming import ダウンロード名
+        for title, expected in [
+            ('報告:12/14?*<>|"\\', '報告_12_14_______.pdf'),
+            ("T商品売上：HO00000008", "T商品売上：HO00000008.pdf"),
+            ("申請.PDF", "申請.pdf"), ("CON", "_CON.pdf"), ("...", "文書.pdf"),
+        ]:
+            self.assertEqual(ダウンロード名(title, "元.PDF"), expected)
+        self.assertEqual(ダウンロード名("画像", "写真.jpg"), "写真.jpg")
+        self.assertLessEqual(len(ダウンロード名("文" * 160, "元.pdf").encode()), 255)
+
     def test_roundtrip_and_existing_tables(self):
         row = self.register()
         self.assertEqual((row["金額"], row["バイト数"]), (0, len(self.content)))
@@ -225,7 +246,7 @@ class FilingTests(unittest.TestCase):
         response = self.post("ファイル", {"文書ID": row["文書ID"]})
         self.assertEqual(response.content, self.content)
         self.assertIn("attachment;", response.headers["content-disposition"])
-        self.assertIn("%E9%A0%98", response.headers["content-disposition"])
+        self.assertEqual(unquote(response.headers["content-disposition"]), "attachment; filename*=UTF-8''開発費 100%.pdf")
         self.assertEqual(response.headers["cache-control"], "no-store")
         self.assertEqual(response.headers["x-content-type-options"], "nosniff")
         with Session(self.engine) as db:
@@ -235,14 +256,32 @@ class FilingTests(unittest.TestCase):
             self.assertEqual((self.root / record.相対パス).read_bytes(), self.content)
             self.assertNotIn("内容", F文書内容.__table__.columns)
             self.assertNotIn("相対パス", row)
+            self.assertEqual(row["原本ファイル名"], Path(record.相対パス).name)
             self.assertEqual(db.connection().exec_driver_sql("SELECT memo FROM existing_fixture").scalar(), "keep")
+
+    def test_soft_delete_keeps_original_and_allows_restore(self):
+        saved = self.register()
+        key = {"文書ID": saved["文書ID"]}
+        path = self.original(saved)
+        for _ in range(2):
+            deleted = self.post("削除", key).json()["data"]
+            self.assertFalse(deleted["有効"])
+            for field in ("タイトル", "文書束ID", "金額", "原本ファイル名"):
+                self.assertEqual(deleted[field], saved[field])
+        self.assertEqual(self.post("一覧", {}).json()["data"]["total"], 0)
+        items = self.post("一覧", {"無効も表示": True}).json()["data"]["items"]
+        self.assertEqual([(row["文書ID"], row["有効"]) for row in items], [(key["文書ID"], False)])
+        self.assertEqual(path.read_bytes(), self.content)
+        self.assertEqual(self.post("ファイル", key).content, self.content)
+        self.assertTrue(self.post("変更", {**key, **self.meta, "有効": True}).json()["data"]["有効"])
+        self.assertEqual(self.post("一覧", {}).json()["data"]["total"], 1)
 
     def test_auth_and_no_cross_owner_read_or_change(self):
         key = {"文書ID": self.register()["文書ID"]}
         for who, expected in ((None, 401), ("internal", 403), ("inactive", 403)):
             self.assertEqual(self.post("一覧", {}, who).status_code, expected)
             self.assertEqual(self.post("登録", self.body, who).status_code, expected)
-        for route, body in (("取得", key), ("ファイル", key), ("変更", {**key, **self.meta, "有効": False})):
+        for route, body in (("取得", key), ("ファイル", key), ("削除", key), ("変更", {**key, **self.meta, "有効": False})):
             self.assertEqual(self.post(route, body, "other").status_code, 404)
         self.assertEqual(self.post("一覧", {"無効も表示": True}, "other").json()["data"]["total"], 0)
         self.assertEqual(self.post("登録", {**self.body, "利用者ID": "other"}).status_code, 422)
@@ -281,7 +320,38 @@ class FilingTests(unittest.TestCase):
         paths[1].unlink()
         self.assertEqual(self.post("ファイル", {"文書ID": rows[1]["文書ID"]}).status_code, 503)
 
-    def test_revisions_group_number_and_search_older_filename(self):
+    def test_document_numbers_follow_originals_and_remain_searchable(self):
+        first = self.register(伝票番号="INV-01")
+        latest = self.register(伝票番号="INV-01")
+        self.assertEqual((first["文書伝票ID"], latest["文書伝票ID"]), ("FD00010001", "FD00010002"))
+        self.assertEqual(self.post("一覧", {"キーワード": first["文書伝票ID"]}).json()["data"]["total"], 0)
+        for query in ({"列フィルタ": {"文書伝票ID": "10001"}}, {"キーワード": "fd00010001"}):
+            data = self.post("一覧", {**query, "無効も表示": True}).json()["data"]
+            self.assertEqual([row["文書ID"] for row in data["items"]], [first["文書ID"]])
+        self.assertEqual(self.post("登録", {**self.body, "文書伝票ID": "FD00010001"}).status_code, 422)
+        with database.SessionLocal.begin() as db:
+            db.get(C採番, "F文書内容").最終採番値 = 1
+        self.assertEqual(self.register()["文書伝票ID"], "FD00010003")
+        with database.SessionLocal.begin() as db:
+            db.get(C採番, "F文書内容").有効 = False
+        self.assertEqual(self.post("登録", self.body).status_code, 409)
+        self.assertEqual(self.post("一覧", {"無効も表示": True}).json()["data"]["total"], 3)
+
+    def test_document_id_is_stored_on_original_and_stable_across_restarts(self):
+        rows = [self.register() for _ in range(2)]
+        columns = F文書内容.__table__.c
+        self.assertTrue(columns.文書伝票ID.unique)
+        self.assertFalse(columns.文書伝票ID.nullable)
+        self.assertIn("取引先名", columns)
+        self.assertNotIn("取引先", columns)
+        initialize_filing(self.engine)
+        initialize_filing(self.engine)
+        for i, row in enumerate(rows):
+            saved = self.post("取得", {"文書ID": row["文書ID"]}).json()["data"]
+            self.assertEqual(saved["文書伝票ID"], f"FD0001000{i + 1}")
+            self.assertEqual(saved["更新日時"], row["更新日時"])
+
+    def test_list_each_revision_and_search_older_filename(self):
         first = self.register(伝票番号="INV-01", ファイル名="初版.pdf")
         latest = self.register(伝票番号="INV-01", ファイル名="最新版.pdf")
         separated = [
@@ -290,20 +360,58 @@ class FilingTests(unittest.TestCase):
         ]
         data = self.post("一覧", {}).json()["data"]
         self.assertEqual(data["total"], 5)
-        match = next(row for row in data["items"] if row["文書ID"] == latest["文書ID"])
-        self.assertEqual(match["版数"], 2)
         self.assertEqual({row["文書ID"] for row in data["items"]}, {latest["文書ID"], *(r["文書ID"] for r in separated)})
-        data = self.post("一覧", {"列フィルタ": {"ファイル": "初版"}}).json()["data"]
-        self.assertEqual([row["文書ID"] for row in data["items"]], [latest["文書ID"]])
+        data = self.post("一覧", {"無効も表示": True}).json()["data"]
+        self.assertEqual(data["total"], 6)
+        self.assertEqual([row["文書ID"] for row in data["items"] if not row["有効"]], [first["文書ID"]])
+        data = self.post("一覧", {"無効も表示": True, "列フィルタ": {"ファイル名": "初版"}}).json()["data"]
+        self.assertEqual((data["total"], data["total_all"]), (1, 6))
+        self.assertEqual([row["文書ID"] for row in data["items"]], [first["文書ID"]])
         self.assertEqual(self.post("改訂一覧", {"文書ID": latest["文書ID"]}, who="other").status_code, 404)
-        self.assertEqual(self.post("改訂一覧", {"文書ID": latest["文書ID"]}).json()["data"]["items"][0]["文書ID"],
-                         first["文書ID"])
+        self.assertEqual(self.post("改訂一覧", {"文書ID": latest["文書ID"]}).json()["data"]["items"], [])
+        old = self.post("改訂一覧", {"文書ID": latest["文書ID"], "無効も表示": True}).json()["data"]["items"][0]
+        self.assertEqual(old["文書ID"], first["文書ID"])
+        self.assertFalse(old["有効"])
         self.assertIn("_INV-01_0_改訂_", self.original(latest).name)
+
+    def test_only_latest_revision_can_be_active(self):
+        body = {**self.body, "伝票番号": "INV-03"}
+        other = self.post("登録", body, who="other").json()["data"]
+        with patch.object(filing, "時計", return_value="2026-12-10T23:00:00.123456+00:00"):
+            first, middle, latest = [self.register(伝票番号="INV-03") for _ in range(3)]
+        def get(row):
+            return self.post("取得", {"文書ID": row["文書ID"]}).json()["data"]
+        self.assertEqual([get(row)["有効"] for row in (first, middle, latest)], [False, False, True])
+        self.assertTrue(get(first)["旧版"])
+        self.assertEqual(self.post("一覧", {}, who="other").json()["data"]["items"][0]["文書ID"], other["文書ID"])
+        self.post("削除", {"文書ID": latest["文書ID"]})
+        self.assertEqual(self.post("一覧", {}).json()["data"]["total"], 0)
+        edit = {**self.meta, "伝票番号": "INV-03", "有効": True}
+        self.assertEqual(self.post("変更", {**edit, "文書ID": middle["文書ID"]}).status_code, 409)
+        self.assertEqual(self.post("変更", {**edit, "文書ID": latest["文書ID"]}).status_code, 200)
+        with Session(self.engine) as db:
+            db.get(F文書内容, first["文書ID"]).有効 = True
+            db.commit()
+        initialize_filing(self.engine)
+        self.assertFalse(get(first)["有効"])
+        self.assertTrue(get(latest)["有効"])
+        with patch.object(filing, "原本を保存", side_effect=OSError):
+            self.assertEqual(self.post("登録", body).status_code, 503)
+        self.assertTrue(get(latest)["有効"])
+
+    def test_edit_merging_revision_groups(self):
+        first = self.register(伝票番号="INV-04")
+        last = self.register(伝票番号="INV-05")
+        edit = {**self.meta, "有効": True, "伝票番号": "INV-04", "文書ID": last["文書ID"]}
+        self.assertEqual(self.post("変更", edit).status_code, 200)
+        self.assertFalse(self.post("取得", {"文書ID": first["文書ID"]}).json()["data"]["有効"])
+        rows = self.post("一覧", {}).json()["data"]["items"]
+        self.assertEqual([r["文書ID"] for r in rows], [last["文書ID"]])
 
     def test_windows_safe_metadata_and_file_name_has_no_saved_timestamp(self):
         partner = "../A:営業/本部 " + "長" * 80
         with patch.object(filing, "時計", return_value="2026-12-10T23:00:00.123456+00:00"):
-            original = self.register(取引先=partner, 金額=None, ファイル名="写真.JPG")
+            original = self.register(取引先名=partner, 金額=None, ファイル名="写真.JPG")
         stored = self.original(original)
         self.assertEqual(stored.parent.name, "領収書")
         self.assertIn("_番号なし_金額なし_", stored.name)
@@ -311,8 +419,11 @@ class FilingTests(unittest.TestCase):
         self.assertTrue(stored.name.endswith(f"_作成_{original['文書ID']}.jpg"))
         self.assertNotIn("20261211", stored.name)
         self.assertEqual(original["登録日時"], "2026-12-10T23:00:00.123456+00:00")
+        data = self.post("一覧", {"列フィルタ": {"登録日時": "2026/12/11 08:00:00"}}).json()["data"]
+        self.assertEqual([row["文書ID"] for row in data["items"]], [original["文書ID"]])
+        self.assertEqual(self.post("一覧", {"列フィルタ": {"登録日時": "2026/12/10"}}).json()["data"]["total"], 0)
         self.assertEqual(stored.suffix, ".jpg")
-        self.assertEqual(self.post("取得", {"文書ID": original["文書ID"]}).json()["data"]["取引先"], partner)
+        self.assertEqual(self.post("取得", {"文書ID": original["文書ID"]}).json()["data"]["取引先名"], partner)
         with self.assertRaises(OSError):
             filing.原本パス("領収書/../" + stored.name)
 
@@ -379,7 +490,7 @@ class FilingTests(unittest.TestCase):
         stamp = self.post("印刷確認", key).json()["data"]["印刷確認日時"]
         with Session(self.engine) as db:
             db.add(core_filing.jobs.F文書発行(ID="a"*32, 利用者ID="owner", 文書ID="b"*32, タイトル="売上",
-                   伝票ID="TEST", 文書日付="2026-12-10", 取引先="", 金額=0, HTML="sample", 依頼署名="c"*64, **create_audit_fields()))
+                   伝票番号="TEST", 文書日付="2026-12-10", 取引先名="", 金額=0, HTML="sample", 依頼署名="c"*64, **create_audit_fields()))
             db.commit()
         for _ in range(2):
             initialize_filing(self.engine)

@@ -35,17 +35,19 @@ export async function 取引先候補取得(signal?: AbortSignal) {
 }
 
 export interface 文書項目 {
-  用紙サイズ?: 用紙サイズ | null; 文書分類ID: string; 文書日付: string; タイトル: string; 取引先ID?: string | null; 取引先: string; 伝票番号: string; 金額: number | null; 備考: string;
+  用紙サイズ?: 用紙サイズ | null; 文書分類ID: string; 文書日付: string; タイトル: string; 取引先ID?: string | null; 取引先名: string; 伝票番号: string; 金額: number | null; 備考: string;
 }
 export interface 文書 extends 文書項目, 保守情報 {
-  採番ID?: string | null; 伝票キー?: string | null; 文書ID: string; 文書束ID: string; 版数?: number; 文書分類名: string; 分類プリンター?: string | null; ファイル名: string; バイト数: number; 有効: boolean; 印刷確認日時: string | null; 登録日時: string; 更新日時: string;
+  原本ファイル名?: string;
+  旧版?: boolean;
+  採番ID?: string | null; 伝票キー?: string | null; 文書ID: string; 文書伝票ID: string; 文書束ID: string; 文書分類名: string; 分類プリンター?: string | null; ファイル名: string; バイト数: number; 有効: boolean; 印刷確認日時: string | null; 登録日時: string; 更新日時: string;
 }
 export type 更新情報 = { 件数: number; 最終更新日時: string | null };
 export const 変更あり = (before: 更新情報 | undefined, after: 更新情報) =>
   !before || before.件数 !== after.件数 || before.最終更新日時 !== after.最終更新日時;
 export interface 一覧結果 { items: 文書[]; total: number; total_all?: number; limit: number; ページ: number; 更新情報?: 更新情報; 文書分類候補?: 文書分類[] }
 
-export async function 文書操作<T>(操作: '一覧' | '取得' | '登録' | '変更' | '更新確認' | '印刷確認' | '改訂一覧' | '解析設定' | 'AI解析', body: object, signal?: AbortSignal) {
+export async function 文書操作<T>(操作: '一覧' | '取得' | '登録' | '変更' | '削除' | '更新確認' | '印刷確認' | '解析設定' | 'AI解析', body: object, signal?: AbortSignal) {
   const { data } = await apiClient.post<{ status: string; message: string; data: T }>(
     '/core/F文書内容/' + 操作, body, { signal },
   );
@@ -76,13 +78,19 @@ export function ファイルを読む(file: File): Promise<string> {
   });
 }
 
+export function 原本取得(文書ID: string, signal?: AbortSignal) {
+  return apiClient.post<Blob>('/core/F文書内容/ファイル', { 文書ID }, { responseType: 'blob', signal });
+}
+
 export async function 文書ダウンロード(row: Pick<文書, '文書ID' | 'ファイル名'>, signal?: AbortSignal) {
-  const { data } = await apiClient.post<Blob>('/core/F文書内容/ファイル', { 文書ID: row.文書ID }, { responseType: 'blob', signal });
+  const { data, headers } = await 原本取得(row.文書ID, signal);
   if (signal?.aborted || !(data instanceof Blob)) return;
+  const filename = /filename\*=UTF-8''([^;]+)/i.exec(headers['content-disposition'] ?? '')?.[1];
+  const downloadName = filename ? decodeURIComponent(filename) : row.ファイル名;
   const url = URL.createObjectURL(data);
   const link = document.createElement('a');
   link.href = url;
-  link.download = row.ファイル名;
+  link.download = downloadName;
   document.body.appendChild(link);
   try { link.click(); }
   finally { link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
@@ -96,7 +104,7 @@ export async function ブラウザーでPDFを開く(文書ID: string, signal?: 
   let url: string | undefined;
   try {
     tab.opener = null;
-    const { data } = await apiClient.post<Blob>('/core/F文書内容/ファイル', { 文書ID }, { responseType: 'blob', signal });
+    const { data } = await 原本取得(文書ID, signal);
     if (signal?.aborted || tab.closed) { if (!tab.closed) tab.close(); return false; }
     if (!(data instanceof Blob) || data.size > 最大ファイル || await data.slice(0, 5).text() !== '%PDF-') {
       throw new Error('原本をPDFとして開けません。');
@@ -116,6 +124,13 @@ export async function ブラウザーでPDFを開く(文書ID: string, signal?: 
 
 export const 手動印刷可 = (row: Pick<文書, '有効' | 'ファイル名'>) => row.有効 && /\.pdf$/i.test(row.ファイル名);
 
+export async function 初回印刷登録(文書ID: string, signal?: AbortSignal) {
+  const { data } = await apiClient.post<{ status: string; message: string }>(
+    '/core/F文書印刷/初回登録', { 文書ID }, { signal },
+  );
+  if (data.status !== 'OK') throw new Error(data.message || '印刷依頼を登録できませんでした。');
+}
+
 export async function 印刷済を記録(row: Pick<文書, '文書ID' | 'タイトル'>, signal?: AbortSignal) {
   const confirmed = await qConfirm(`「${row.タイトル}」を実際に印刷できたことを確認し、印刷済みとして記録しますか？`);
   if (!confirmed || signal?.aborted) return undefined;
@@ -123,10 +138,10 @@ export async function 印刷済を記録(row: Pick<文書, '文書ID' | 'タイ�
 }
 
 export type 解析候補 = Pick<文書項目, '金額'> & {
-  文書分類ID: string | null; 文書日付: string | null; 取引先: string | null; 伝票番号: string | null;
+  文書分類ID: string | null; 文書日付: string | null; 取引先名: string | null; 伝票番号: string | null;
 };
 type 解析形式 = 'jpeg' | 'pdf' | 'text';
-export function 解析形式判定(file: File): 解析形式 | null {
+export function 解析形式判定(file: Pick<File, 'name' | 'type'>): 解析形式 | null {
   if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) return 'pdf';
   if (['text/plain', 'text/csv', 'text/markdown', 'text/tab-separated-values'].includes(file.type)
       || /\.(txt|csv|tsv|md)$/i.test(file.name)) return 'text';

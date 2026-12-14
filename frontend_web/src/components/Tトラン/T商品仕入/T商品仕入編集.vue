@@ -617,7 +617,7 @@ watch(() => route.query, async (query) => {
           <button class="btn btn-secondary" @click="backToList">一覧に戻る</button>
         </div>
 
-        <form class="detail-form" @input.capture="入力変更" @change.capture="入力変更" @submit.prevent="saveData">
+        <form class="detail-form" @input="入力変更" @change="入力変更" @submit.prevent="saveData">
           <div class="tab-header">
             <button
               type="button"
@@ -708,14 +708,14 @@ watch(() => route.query, async (query) => {
                   <table class="composition-table">
                     <thead>
                       <tr>
-                        <th class="w-seq">SEQ</th>
+                        <th class="w-seq">明細SEQ</th>
                         <th class="w-product">商品</th>
-                        <th class="w-qty">数量</th>
+                        <th class="w-qty">仕入数量</th>
                         <th class="w-unit">単位</th>
                         <th class="w-factor">換算係数</th>
                         <th class="w-converted">換算数量</th>
-                        <th class="w-price">仕入単価</th>
-                        <th class="w-amount">仕入金額</th>
+                        <th class="w-price">単価</th>
+                        <th class="w-amount">金額</th>
                         <th class="w-tax">税率区分</th>
                         <th class="w-note">明細備考</th>
                         <th v-if="!isViewMode" class="w-action">操作</th>
@@ -738,7 +738,7 @@ watch(() => route.query, async (query) => {
                         <td>
                           <input
                             :value="row.仕入数量"
-                            type="text" inputmode="numeric" aria-label="数量"
+                            type="text" inputmode="numeric" aria-label="仕入数量"
                             class="table-input number-cell"
                             :readonly="isViewMode" :aria-invalid="!!row.数量エラー"
                             @input="handleQuantityInput(row, '仕入数量', $event)"
@@ -758,14 +758,14 @@ watch(() => route.query, async (query) => {
                           <div v-if="row.数量エラー" class="detail-error" role="alert">{{ row.数量エラー }}</div>
                         </td>
                         <td>
-                          <qMoneyInput v-model="row.単価" kind="price" aria-label="仕入単価"
+                          <qMoneyInput v-model="row.単価" kind="price" aria-label="単価"
                                        class="table-input number-cell" :readonly="isViewMode"
                                        @update:model-value="row.手入力金額 = null"
                                        @blur="row.単価 = 単価入力整形(row.単価)" />
                         </td>
                         <td class="cell-money">
                           <qMoneyInput :model-value="row.手入力金額 ?? 行金額文字列(row)" kind="amount"
-                                       aria-label="仕入金額" class="table-input number-cell" :readonly="isViewMode"
+                                       aria-label="金額" class="table-input number-cell" :readonly="isViewMode"
                                        @update:model-value="row.手入力金額 = $event"
                                        @blur="金額入力終了(row)" />
                         </td>
@@ -1201,7 +1201,7 @@ watch(() => route.query, async (query) => {
   font-weight: 600;
 }
 
-.w-seq { width: 50px; }
+.w-seq { width: 78px; }
 .w-unit { width: 70px; }
 .w-factor { min-width: 78px; }
 .w-converted { min-width: 140px; }

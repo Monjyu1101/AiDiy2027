@@ -28,7 +28,7 @@
       "name": "F文書_401_検索と改訂履歴.png",
       "mode": "実Vue画面・模擬API・対象領域を撮影",
       "viewport": {
-        "width": 960,
+        "width": 1750,
         "height": 640
       }
     },
@@ -37,7 +37,7 @@
       "mode": "実Vue画面・模擬API・対象領域を撮影",
       "viewport": {
         "width": 960,
-        "height": 900
+        "height": 1080
       }
     },
     {
@@ -45,7 +45,7 @@
       "mode": "実Vue画面・模擬API・対象領域を撮影",
       "viewport": {
         "width": 960,
-        "height": 900
+        "height": 1080
       }
     },
     {
@@ -60,7 +60,7 @@
       "name": "F文書_701_文書印刷.png",
       "mode": "実Vue画面・模擬API・対象領域を撮影",
       "viewport": {
-        "width": 960,
+        "width": 1440,
         "height": 720
       }
     }

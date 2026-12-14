@@ -25,6 +25,10 @@ try {
     let data = {};
     if (path.endsWith('/現在利用者')) data = user;
     if (path.endsWith('/トークン更新')) data = { access_token: 'synthetic-check' };
+    if (path === '/core/F文書印刷/初回登録') {
+      assert.deepEqual(route.request().postDataJSON(), { 文書ID: record.文書ID });
+      ++queued;
+    }
     if (path === '/core/F文書印刷/登録') ++queued;
     if (path === '/core/F文書印刷/PDF候補') data = [record];
     if (path === '/core/F文書印刷/プリンター') data = ['検証プリンター'];
@@ -49,7 +53,7 @@ try {
         assert.equal(body.形式, 'pdf');
         assert.equal(body.モデル, 'freeai_chat/test-vision');
         assert.deepEqual(Buffer.from(body.ファイル内容, 'base64'), sample);
-        data = { 文書分類ID: '領収書', 文書日付: '2026-12-10', 取引先: 'テスト商店', 伝票番号: 'INV-001', 金額: 0 };
+        data = { 文書分類ID: '領収書', 文書日付: '2026-12-10', 取引先名: 'テスト商店', 伝票番号: 'INV-001', 金額: 0 };
       }
       if (path.endsWith('/一覧')) {
         search = body;
@@ -63,7 +67,8 @@ try {
         assert.equal(meta.金額, 0);
         assert.equal(meta.伝票番号, 'INV-001');
         assert.equal(meta.ファイル名, '領収書.pdf');
-        record = { ...meta, 文書分類名: '領収書', 文書ID: 'a'.repeat(32), 有効: true, バイト数: sample.length, 登録日時: '2026-12-10T12:00:00Z', 更新日時: '2026-12-10T12:00:00Z', 登録利用者ID: 'owner', 登録利用者名: '検証利用者', 登録端末ID: '端末A', 更新利用者ID: 'editor', 更新端末ID: '端末B' };
+        record = { ...meta, 文書伝票ID: 'FD00010007', 文書分類名: '領収書', 文書ID: 'a'.repeat(32), 有効: true, バイト数: sample.length, 登録日時: '2026-12-10T12:00:00Z', 更新日時: '2026-12-10T12:00:00Z', 登録利用者ID: 'owner', 登録利用者名: '検証利用者', 登録端末ID: '端末A', 更新利用者ID: 'editor', 更新端末ID: '端末B' };
+        record.原本ファイル名 = '領収書_20261210_テスト商店_INV-001_0_作成_' + record.文書ID + '.pdf';
         data = record;
       }
       if (path.endsWith('/取得')) data = record;
@@ -71,6 +76,11 @@ try {
         ++updateCount;
         assert.equal('ファイル内容' in body, false);
         record = { ...record, ...body };
+        data = record;
+      }
+      if (path.endsWith('/削除')) {
+        assert.deepEqual(body, { 文書ID: record.文書ID });
+        record.有効 = false;
         data = record;
       }
       if (path.endsWith('/印刷確認')) {
@@ -83,7 +93,8 @@ try {
         assert.equal(body.文書ID, record.文書ID);
         assert.equal(route.request().headers().authorization, 'Bearer synthetic-check');
         downloaded = true;
-        return route.fulfill({ contentType: 'application/octet-stream', body: sample });
+        return route.fulfill({ contentType: 'application/octet-stream', body: sample,
+          headers: { 'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(record.タイトル + '.pdf') } });
       }
     }
     return route.fulfill({ json: { status: 'OK', message: '', data } });
@@ -139,6 +150,8 @@ try {
   await page.getByText('文書がありません。').waitFor();
   await page.getByRole('link', { name: '新規登録' }).click();
   await page.getByRole('heading', { name: '【 F文書内容 】新規登録' }).waitFor();
+  const remove = page.getByRole('button', { name: '削除', exact: true });
+  assert.equal(await remove.count(), 0);
   await otherTab.click();
   assert.equal(await categoryState.isChecked(), true);
   assert.equal(await categoryState.isDisabled(), true);
@@ -155,8 +168,14 @@ try {
   const photo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD0sAAAAASUVORK5CYII=', 'base64');
   await camera.setInputFiles({name:'撮影.png', mimeType:'image/png', buffer:photo});
   await page.getByAltText('取り込んだ原本のプレビュー').waitFor();
+  await page.getByRole('button', { name: '画像を拡大' }).click();
+  assert.equal(await page.getByLabel('画像を全体表示').innerText(), '125%');
+  await page.getByLabel('画像を全体表示').click();
   assert.equal(analyzed, 0);
   await page.getByLabel('登録ファイル').setInputFiles({ name: '領収書.pdf', mimeType: 'application/pdf', buffer: sample });
+  const preview = page.locator('iframe[title="原本PDFのプレビュー"]');
+  await preview.waitFor();
+  assert.equal(await page.getByAltText('取り込んだ原本のプレビュー').count(), 0);
   assert.equal(analyzed, 0);
   await page.getByRole('button', { name: 'AI解析', exact: true }).click();
   await page.getByRole('button', { name: 'OK', exact: true }).click();
@@ -219,12 +238,40 @@ try {
   await validMark.waitFor();
   assert.equal(await validMark.getAttribute('aria-checked'), 'true');
   assert.equal(await includeInactive.isChecked(), true);
+  await page.getByRole('columnheader', { name: '印刷状況', exact: true }).waitFor();
+  await page.locator('tbody').getByText('印刷未確認', { exact: true }).waitFor();
+  assert.equal(await page.getByRole('columnheader', { name: 'ファイル', exact: true }).count(), 0);
+  assert.equal(await page.locator('tbody').getByRole('button', { name: /印刷|領収書\.pdf/ }).count(), 0);
+  assert.equal(await page.getByRole('link', { name: 'F文書印刷へ' }).count(), 0);
+  await page.getByRole('link', { name: '領収書を整理' }).click();
+  await page.getByText(record.原本ファイル名, { exact: true }).waitFor();
+  await preview.waitFor();
+  assert.match(await preview.getAttribute('src'), /^blob:/);
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const viewer = await preview.boundingBox(), form = await page.locator('.detail-form').boundingBox();
+    assert.ok(viewer.x + viewer.width <= width);
+    assert.ok(width > 900 ? viewer.x > form.x + form.width : viewer.y > form.y + form.height);
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const toolbar = page.locator('.toolbar');
+  assert.deepEqual(await toolbar.getByRole('button').allInnerTexts(), ['一覧に戻る']);
+  await page.getByText('印刷未確認', { exact: true }).waitFor();
+  assert.equal(await page.getByRole('button', { name: '印刷済みを記録' }).count(), 0);
   const event = page.waitForEvent('download');
-  await page.getByRole('button', { name: '領収書.pdf', exact: true }).click();
+  await page.getByRole('button', { name: 'ダウンロード', exact: true }).click();
   const download = await event;
-  assert.equal(download.suggestedFilename(), '領収書.pdf');
+  assert.equal(download.suggestedFilename(), '領収書を整理.pdf');
   assert.deepEqual(await readFile(await download.path()), sample);
   assert.equal(downloaded, true);
+  const editURL = page.url();
+  await page.locator('.form-buttons').getByRole('button', { name: '印刷', exact: true }).click();
+  await page.getByRole('button', { name: '印刷設定' }).click();
+  await page.getByRole('button', { name: 'ブラウザーで印刷' }).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('文書ID'), record.文書ID);
+  assert.equal(new URL(page.url()).searchParams.get('キーワード'), record.文書伝票ID);
+  assert.equal(await page.getByLabel('キーワード', {exact:true}).inputValue(), record.文書伝票ID);
+  assert.equal(await page.getByLabel('伝票キー', {exact:true}).count(), 0);
   await page.evaluate(() => {
     window.open = () => ({ opener: window, closed: false, close() {},
       location: { replace(url) {
@@ -237,30 +284,39 @@ try {
   await page.getByRole('button', { name: 'ブラウザーで印刷' }).click();
   await page.waitForFunction(() => document.body.dataset.docPdf === 'application/pdf %PDF-');
   assert.equal(confirmed, 0);
-  assert.equal(queued, 0);
-  const unconfirmed = page.locator('tbody').getByText('印刷未確認', { exact: true });
-  const recordPrint = page.getByRole('button', { name: '印刷済みを記録' });
+  assert.equal(queued, 1);
+  const settings = page.getByRole('button', { name: '印刷設定', exact: true });
+  const dialog = page.getByRole('dialog', { name: '印刷設定' });
+  const unconfirmed = dialog.getByText('印刷未確認', { exact: true });
+  const recordPrint = dialog.getByRole('button', { name: '印刷済みを記録' });
+  await settings.click();
   await unconfirmed.waitFor();
   await recordPrint.click();
   const cancel = page.getByRole('button', { name: 'キャンセル', exact: true });
   await cancel.click();
   await cancel.waitFor({ state: 'hidden' });
+  await settings.click();
   await unconfirmed.waitFor();
   await recordPrint.click();
   await page.getByRole('button', { name: 'OK', exact: true }).waitFor();
   assert.equal(confirmed, 0, '取消後の印刷確認API呼び出し');
-  assert.equal(queued, 0, '取消後の自動印刷依頼');
-  console.log('F-701 印刷確認を取消後も未確認、記録・自動印刷ともに0件、再操作可能 OK');
+  assert.equal(queued, 1, '取消後の自動印刷依頼');
+  console.log('F-701 印刷確認を取消後も未確認、初回の印刷依頼のみ1件、再操作可能 OK');
   await page.getByRole('button', { name: 'OK', exact: true }).click();
   await page.getByText('印刷済みを記録しました。').waitFor();
   assert.equal(confirmed, 1);
-  await page.getByRole('link', { name: '領収書を整理' }).click();
-  await page.getByRole('button', { name: 'ブラウザーで印刷' }).waitFor();
-  await page.getByText(/^印刷済み /).waitFor();
+  await page.getByRole('button', { name: '戻る', exact: true }).click();
+  await page.waitForURL(editURL);
+  await toolbar.getByRole('button', { name: '再発行', exact: true }).waitFor();
+  assert.equal(await page.locator('.form-buttons').getByRole('button', {name: '印刷', exact: true}).count(), 0);
   await page.getByRole('button', { name: '一覧に戻る' }).click();
-  await page.getByRole('link', { name: 'F文書印刷へ' }).click();
+  await page.locator('tbody').getByText(/^印刷済み /).waitFor();
+  await page.getByRole('link', { name: '領収書を整理' }).click();
   await page.getByText(/^印刷済み /).waitFor();
-  assert.equal(queued, 0);
+  await toolbar.getByRole('button', { name: '再発行', exact: true }).click();
+  await page.getByRole('button', { name: '印刷設定' }).click();
+  await page.getByText(/^印刷済み /).waitFor();
+  assert.equal(queued, 1);
   console.log('F文書内容: 認証付き原本・手動印刷・F文書印刷と共通の印刷確認 OK');
   const entryURL = origin + '/Fファイリング/F文書内容/編集?文書ID=' + record.文書ID;
   for (const oldAmount of [-5, 9007199254740992]) {
@@ -282,6 +338,27 @@ try {
   await page.waitForURL(url => decodeURI(url.pathname) === '/Fファイリング/F文書内容/一覧');
   assert.equal(record.金額, null);
   console.log('F文書内容: 復元金額の再送なし・明示消去を確認');
+  await page.goto(entryURL);
+  await remove.waitFor();
+  assert.equal(await remove.isEnabled(), true);
+  const title = page.getByLabel('タイトル', { exact: true });
+  await title.fill('未保存の変更');
+  await remove.click();
+  await cancel.click();
+  assert.equal(record.有効, true);
+  assert.equal(await title.inputValue(), '未保存の変更');
+  await remove.click();
+  await page.getByRole('button', { name: 'OK', exact: true }).click();
+  await page.getByText('文書を削除しました。「無効も表示」で確認できます。').waitFor();
+  assert.equal(record.有効, false);
+  assert.equal(record.タイトル, '領収書を整理');
+  await includeInactive.check();
+  await page.getByRole('link', { name: record.タイトル, exact: true }).click();
+  await page.getByRole('button', { name: 'ダウンロード' }).waitFor();
+  assert.equal(await remove.count(), 0);
+  await otherTab.click();
+  assert.equal(await categoryState.isChecked(), false);
+  console.log('F文書内容: 削除取消・未保存の変更を含めない論理削除・無効文書の再表示 OK');
 } finally {
   await browser.close();
 }

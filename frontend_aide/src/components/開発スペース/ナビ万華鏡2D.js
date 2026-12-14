@@ -167,7 +167,9 @@ export function ナビ万華鏡2D描画を作成() {
       // 鏡筒の周縁を柔らかく落とす。中央は透明で、模様を黒穴にしない。
       const radius=Math.hypot(w,h)*.5;
       const edge=ctx.createRadialGradient(w*.5,h*.5,Math.min(w,h)*.13,w*.5,h*.5,radius);
-      edge.addColorStop(0,'#0000');edge.addColorStop(.6,'#0000');edge.addColorStop(1,'#0009');
+      edge.addColorStop(0,'#a8dcff0d');edge.addColorStop(.27,'#0000');
+      edge.addColorStop(.56,'#b687ff10');edge.addColorStop(.62,'#77fffc0b');
+      edge.addColorStop(.72,'#0000');edge.addColorStop(1,'#000a');
       ctx.fillStyle=edge;ctx.fillRect(0,0,w,h);ctx.restore();
     },
     dispose(){disposed=true;pointer=null;for(const surface of surfaces)if(surface)surface.width=surface.height=0;surfaces.length=0;},

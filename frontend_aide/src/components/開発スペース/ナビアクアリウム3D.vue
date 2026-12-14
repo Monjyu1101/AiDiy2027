@@ -74,7 +74,7 @@ onBeforeUnmount(()=>cleanup());
     aria-label="ナビアクアリウム3D。クリックで水面から餌を投入。魚はポインターを避け、ポインターから気泡が上がります。食後15秒は餌を追いません。スペース・Enterで中央に餌を投入。">
     <canvas ref="canvas" aria-hidden="true"></canvas>
     <div class="aquarium-vignette" aria-hidden="true"></div>
-    <small aria-hidden="true">クリックで餌やり <span>·</span> ポインターから気泡</small>
+    <small aria-hidden="true" class="navi-controls"><span><kbd>クリック</kbd> 餌やり</span><span><kbd>ポインター</kbd> 気泡</span></small>
   </div>
 </template>
 <style>
@@ -82,6 +82,4 @@ onBeforeUnmount(()=>cleanup());
 .ナビアクアリウム3D canvas{display:block;width:100%;height:100%}
 .ナビアクアリウム3D:focus-visible{box-shadow:inset 0 0 0 2px #8de8e0}
 .aquarium-vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 38%,transparent 44%,#0006 100%)}
-.ナビアクアリウム3D small{position:absolute;inset:auto 0 0;padding:22px 8px 9px;text-align:center;color:#defcf7;font:11px/1.5 sans-serif;letter-spacing:.08em;text-shadow:0 1px 5px #000;pointer-events:none;background:linear-gradient(transparent,#001019d9)}
-.ナビアクアリウム3D small span{padding:0 8px;color:#70aaa5}
 </style>

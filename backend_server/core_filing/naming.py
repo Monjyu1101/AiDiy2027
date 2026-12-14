@@ -1,6 +1,6 @@
 # COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
 # Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE.
-"""原本の物理保存名。文書の元ファイル名とは独立させる。"""
+"""原本の物理保存名とダウンロード名。文書の元ファイル名とは独立させる。"""
 from datetime import date, timedelta, timezone
 import hashlib
 import json
@@ -17,7 +17,7 @@ JST = timezone(timedelta(hours=9))
 )
 売上発行元 = "T商品売上"
 売上登録名 = re.compile(
-    r"日付：(?P<日付>[0-9]{8}),(?P<取引先ID>[^：,]+)：(?P<取引先>[^：,]+),"
+    r"日付：(?P<日付>[0-9]{8}),(?P<取引先ID>[^：,]+)：(?P<取引先名>[^：,]+),"
     rf"金額：(?P<金額>-?[0-9]{{1,20}})円,{売上発行元}：(?P<元キー>[^：,]+),"
     r"(?:作成|改訂),(?P<文書ID>[0-9a-f]{32})\.pdf\Z"
 )
@@ -27,6 +27,17 @@ JST = timezone(timedelta(hours=9))
 
 def 伝票キー(発行元: str, 元キー: str) -> str:
     return f"{発行元}：{元キー}"
+
+
+def ダウンロード名(title: str, filename: str) -> str:
+    if not filename.lower().endswith(".pdf"):
+        return filename
+    stem = re.sub(r"\.pdf$", "", title.strip(), flags=re.I)
+    stem = 禁止.sub("_", stem).strip(" .") or "文書"
+    if 予約名.fullmatch(stem):
+        stem = "_" + stem
+    # 拡張子を含めて255バイト以内に収める。
+    return stem.encode("utf-8")[:251].decode("utf-8", errors="ignore").rstrip(" .") + ".pdf"
 
 
 def 安全な部分(value: str, limit: int = 52, *, ラベル値: bool = False) -> str:

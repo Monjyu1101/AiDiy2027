@@ -63,6 +63,7 @@ try {
     return [response.status, await response.json()];
   }, [path, body]);
   const page = await login('writer');
+  page.on('pageerror', error => console.log('画面エラー', error.message));
   const btn = name => page.getByRole('button', { name, exact: true });
   const link = name => page.getByRole('link', { name, exact: true });
   const list = master => origin + '/Mマスタ/' + master + '/一覧';
@@ -97,6 +98,7 @@ try {
     assert.deepEqual(await get(), saved);
     console.log(master, '登録・変更・無効化・復帰・参照制限・書込3操作403 OK');
   }
+  if (!process.argv.includes('--revisions')) {
   await page.goto(list('M税率区分'));
   await btn('新規').click();
   await form.getByLabel(/税率区分ID/).fill('12');
@@ -119,11 +121,12 @@ try {
   await lifecycle('M税率設定', day, { 税率適用日付: '2026-12-10' },
     row => assert.equal(row.明細.find(x => x.税率区分ID === 12).税率, '0.15'));
 
+  }
   const products = [[12, '追加品'], [2, '軽減品']];
   for (const [id, name] of products) {
     const result = await post(page, 'M商品/登録', { 商品ID: 'P' + id, 商品名: name, 税率区分ID: id,
       売上単価: '50.00', 単位: '個', 商品分類ID: 'TEST' });
-    assert.equal(result[1].status, 'OK');
+    assert.equal(result[1].status, 'OK', JSON.stringify(result[1]));
   }
   await page.goto(origin + '/Tトラン/T商品売上/一覧');
   await btn('新規').click();
@@ -140,7 +143,7 @@ try {
   await page.locator('.tax-gross').getByText('223', { exact: true }).waitFor();
   const response = page.waitForResponse(r => decodeURI(new URL(r.url()).pathname) === '/apps/T商品売上/登録');
   const issued = page.waitForResponse(r => decodeURI(new URL(r.url()).pathname) === '/core/F文書発行/売上登録');
-  await btn('登録/発行').click();
+  await btn('登録/印刷').click();
   const saved = (await (await response).json()).data;
   assert.equal(saved.売上日, '2026-12-10');
   assert.equal(Number(saved.税額.伝票税込金額), 223);
@@ -153,7 +156,103 @@ try {
   assert.equal(await btn('PDF文書発行').count(), 0);
   console.log('T商品売上 15%・8%の2明細、保存後の再表示とPDF発行依頼 OK');
   // 発行ワーカーで保存した原本を、同じログインのF文書一覧から取得する。
-  const title = '売上伝票 ' + saved.売上伝票ID;
+  assert.equal((await issued).request().postDataJSON().印刷依頼, true);
+  const title = 'T商品売上：' + saved.売上伝票ID;
+  const revisions = process.argv.includes('--revisions');
+  if (revisions) {
+    const edit = page.url();
+    const wait = path => page.waitForResponse(r => decodeURI(new URL(r.url()).pathname) === '/core/' + path);
+    async function printDoc(docID, reprint = false) {
+      const table = page.locator('.filing-list tbody');
+      const request = table.getByRole('button', { name: '印刷依頼', exact: true });
+      if (reprint) {
+        const view = new URL(edit);
+        view.searchParams.set('モード', '表示');
+        await page.goto(view.href);
+        await btn('再印刷').waitFor();
+        assert.equal(await btn('更新/印刷').count(), 0);
+        await btn('再印刷').click();
+      } else {
+        await page.goto(origin + '/Fファイリング/F文書内容/一覧');
+        const deadline = Date.now() + 90000;
+        const item = page.locator('a.filing-record-link').filter({hasText: title});
+        while (!(await item.first().getAttribute('href', {timeout:1000}).catch(()=>'') || '').includes(docID)) {
+          assert.ok(Date.now() < deadline, '発行された原本を確認できません');
+          await page.waitForTimeout(800);
+          await btn('再検索').click();
+        }
+        await item.click();
+        await btn('印刷').click();
+      }
+      await table.getByText(title, {exact:true}).waitFor();
+      const params = new URL(page.url()).searchParams;
+      for (const [key, value] of [['採番ID','T商品売上'],['伝票番号',saved.売上伝票ID]]) {
+        assert.equal(params.get(key), value);
+      }
+      assert.equal(await page.getByLabel('伝票キー', {exact:true}).inputValue(), title);
+      assert.equal(await table.locator('tr').count(), 1);
+      if (reprint) {
+        await page.getByLabel('無効も表示').check();
+        await table.getByText(/原本: 無効/).waitFor();
+        assert.equal(await table.locator('tr').count(), 2);
+        assert.equal(await request.count(), 1);
+        await request.click();
+        await page.getByText(/再印刷しますか？/).waitFor();
+        const submitted = wait('F文書印刷/登録');
+        await btn('OK').click();
+        const result = await submitted;
+        assert.equal(result.status(), 200, await result.text());
+        const job = (await result.json()).data;
+        assert.equal(job.文書ID, docID);
+        assert.equal(job.プリンター, 'Microsoft Print to PDF');
+        assert.ok(result.request().postDataJSON().再印刷元ID);
+      }
+      // 初回・訂正は売上画面から発行と印刷を一括依頼済み。ここでは状態を確認するだけ。
+      const deadline = Date.now() + 75000;
+      for (;;) {
+        await page.waitForTimeout(800);
+        const updated = wait('F文書印刷/処理一覧');
+        await btn('再検索').click();
+        const row = (await (await updated).json()).data.items.find(x => x.文書ID === docID && !x.原本行);
+        if (row?.状態 === 'スプーラー受付済み') {
+          assert.equal(row.プリンター, 'Microsoft Print to PDF');
+          break;
+        }
+        assert.ok(Date.now() < deadline && ['待機','処理中'].includes(row?.状態), JSON.stringify(row));
+      }
+      if (!reprint) {
+        await btn('印刷済みを記録').click();
+        await btn('OK').click();
+        await page.getByText('印刷済みを記録しました。').waitFor();
+      }
+      console.log(reprint ? '訂正版 再印刷' : '発行と印刷の一括依頼', 'Microsoft Print to PDF OK');
+    }
+    const first = (await (await issued).json()).data.文書ID;
+    await printDoc(first);
+    await page.goto(edit);
+    await page.locator('.tax-gross').getByText('223', {exact:true}).waitFor();
+    await btn('再印刷').waitFor();
+    await page.waitForLoadState('networkidle');
+    const qty = page.locator('tbody tr:has(option[value="P12"]:checked) input[inputmode=numeric]:not([aria-label])');
+    assert.equal(await qty.inputValue(), '2');
+    await qty.click();
+    await qty.fill('4');
+    assert.equal(await qty.inputValue(), '4');
+    await qty.press('Tab');
+    await page.locator('.tax-gross').getByText('338', {exact:true}).waitFor();
+    const next = wait('F文書発行/売上登録');
+    await btn('更新/印刷').click();
+    const second = (await (await next).json()).data.文書ID;
+    assert.notEqual(first, second);
+    await page.waitForURL(url => decodeURI(url.pathname) === '/Tトラン/T商品売上/一覧');
+    await printDoc(second);
+    await printDoc(second, true);
+    const pdf = wait('F文書内容/ファイル');
+    const [popup] = await Promise.all([page.waitForEvent('popup'), btn('ブラウザー印刷').click()]);
+    assert.equal((await pdf).request().postDataJSON().文書ID, second);
+    await writeFile(process.argv[3], await (await pdf).body());
+    await saveFromBrowser(popup);
+  } else {
   for (const actor of [page, reader]) {
     await actor.goto(origin + '/F文書');
     await actor.getByRole('region', {name:/F文書ファイリング/}).getByRole('link',{name:/F文書内容/}).click();
@@ -171,48 +270,56 @@ try {
     await item.waitFor();
     await page.getByLabel('キーワード').fill(saved.売上伝票ID);
     await btn('再検索').click();
-    await item.waitFor();
-    const [file] = await Promise.all([page.waitForEvent('download'),
-      page.getByRole('button',{name:/^売上伝票_.*\.pdf$/}).click()]);
-    await file.saveAs(process.argv[3]);
     await item.click();
+    const [file] = await Promise.all([page.waitForEvent('download'), btn('ダウンロード').click()]);
+    await file.saveAs(process.argv[3]);
     assert.equal(await page.getByLabel('タイトル',{exact:true}).inputValue(),title);
     assert.equal(await page.getByLabel('金額（円）').inputValue(),'223');
     if (writer) {
-      const root = dirname(process.argv[3]);
-      const output = join(root, 'print');
+      await btn('印刷').click();
+      await btn('印刷設定').click();
       const [popup] = await Promise.all([page.waitForEvent('popup'), btn('ブラウザーで印刷').click()]);
-      await popup.waitForURL('blob:**');
-      // Chrome 内蔵ビューアーは拡張機能内で初期化され、ページ側から内部DOMを参照できない。
-      await popup.waitForLoadState('load');
-      await popup.waitForTimeout(1800);
-      await popup.evaluate(() => { setTimeout(() => window.print(), 0); });
-      let file;
-      for (let i = 0; i < 60; i++) {
-        await page.waitForTimeout(500);
-        const pdf = (await readdir(output)).find(f => /\.pdf$/i.test(f));
-        if (pdf && (await readFile(join(output, pdf))).subarray(-32).includes('%%EOF')) { file = pdf; break; }
-      }
-      assert.ok(file, 'ChromeのPDF保存が完了していません');
-      await rename(join(output, file), join(root, 'printed.pdf'));
-      await popup.close();
-      await btn('印刷済みを記録').click();
+      await saveFromBrowser(popup);
+      await btn('印刷設定').click();
+      await page.getByRole('dialog', { name: '印刷設定' }).getByRole('button', { name: '印刷済みを記録' }).click();
       await btn('OK').click();
       await page.getByText('印刷済みを記録しました。').waitFor();
+      await btn('戻る').click();
+      await btn('再発行').waitFor();
       await page.reload();
       const stamp = await page.locator('span').filter({hasText:/^印刷済み/}).locator('small').first().innerText();
       assert.match(stamp, /\d+:\d+:\d+/);
-      await page.goto(origin + '/C管理');
+      await page.goto(origin + '/F文書');
       await page.getByRole('region', {name:/F文書ファイリング/}).getByRole('link',{name:/F文書内容/}).click();
-      await link(title).waitFor();
-      await link('F文書印刷へ').click();
+      await link(title).click();
+      await btn('再発行').click();
+      await btn('印刷設定').click();
       await page.getByText('印刷済み ' + stamp, {exact:true}).first().waitFor();
       await page.reload();
+      await btn('印刷設定').click();
       await page.getByText('印刷済み ' + stamp, {exact:true}).first().waitFor();
       console.log('F-701 Chrome PDF保存・文書内容と印刷一覧の再読込後の日時一致 OK', stamp);
     }
   }
   console.log('F文書内容 発行済みPDFを検索・取得・再表示、別利用者の一覧から除外 OK');
+  }
+  async function saveFromBrowser(popup) {
+    const root = dirname(process.argv[3]);
+    const output = join(root, 'print');
+    await popup.waitForURL('blob:**');
+    await popup.waitForLoadState('load');
+    await popup.waitForTimeout(1800);
+    await popup.evaluate(() => { setTimeout(() => window.print(), 0); });
+    let file;
+    for (let i = 0; i < 60; i++) {
+      await page.waitForTimeout(500);
+      const pdf = (await readdir(output)).find(f => /\.pdf$/i.test(f));
+      if (pdf && (await readFile(join(output, pdf))).subarray(-32).includes('%%EOF')) { file = pdf; break; }
+    }
+    assert.ok(file, 'ChromeのPDF保存が完了していません');
+    await rename(join(output, file), join(root, 'printed.pdf'));
+    await popup.close();
+  }
   if (process.argv.includes('--camera')) {
     const { checkCamera } = await import('./filing-camera.mjs');
     await checkCamera(page, reader, origin);

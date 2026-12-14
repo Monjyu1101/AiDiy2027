@@ -69,10 +69,13 @@ export async function checkCamera(page, reader, origin) {
   await page.getByRole('button', { name: '登録', exact: true }).click();
   await page.getByText('文書を登録しました。').waitFor();
   await page.reload();
-  await page.getByRole('link', { name: title }).waitFor();
+  await page.getByRole('link', { name: title }).click();
+  await page.locator('.original-name').filter({ hasText: /\.jpg$/i }).waitFor();
+  assert.equal(await page.getByRole('button', { name: /^(再)?印刷$/ }).count(), 0);
   const [download] = await Promise.all([page.waitForEvent('download'),
-    page.getByRole('button', { name: 'camera-test.jpg' }).click()]);
+    page.getByRole('button', { name: 'ダウンロード', exact: true }).click()]);
   const hash = createHash('sha256');
+  assert.equal(download.suggestedFilename(), 'camera-test.jpg');
   for await (const chunk of await download.createReadStream()) hash.update(chunk);
   await download.delete();
   assert.ok(hash.digest().equals(createHash('sha256').update(buffer).digest()), '原本が一致しません');

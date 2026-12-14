@@ -29,7 +29,7 @@ def _名前の情報(parts, mtime):
         partner_id = None if sale["取引先ID"] == "取引先" else sale["取引先ID"]
         source_kind = naming.売上発行元
         document_date = date.fromisoformat(sale["日付"]).isoformat()
-        partner, number, money = sale["取引先"], sale["元キー"], sale["金額"]
+        partner, number, money = sale["取引先名"], sale["元キー"], sale["金額"]
         amount = int(money)
         note = " 保存日時が保存名にないため、ファイルの更新日時を登録日時として仮設定。"
         if not -(2**63) <= amount < 2**63:
@@ -64,7 +64,7 @@ def _名前の情報(parts, mtime):
             partner, number = middle.split("_", 1)
         else:
             # 区切り文字を含む旧名に境界は記録されていない。推測で束ねない。
-            note += f" 取引先・伝票番号の元表記: {middle}"
+            note += f" 取引先名・伝票番号の元表記: {middle}"
     else:
         # 旧形式: 分類ID/文書ID.ext。伝票日付がないので原本の更新日を使う。
         key = parts[-1].split(".", 1)[0]
@@ -128,7 +128,7 @@ def _read_original(path, info, limit):
 
 
 def 原本索引を復元(conn):
-    from core_models.F文書内容 import F文書内容, F文書分類, 初期文書分類
+    from core_models.F文書内容 import F文書内容, F文書分類, 初期文書分類, 文書伝票IDを採番
     from core_router.F文書内容 import 原本ルート, 原本パス, 最大ファイル, 追加分類ID
 
     root = 原本ルート()
@@ -137,6 +137,7 @@ def 原本索引を復元(conn):
     categories.update((naming.安全な部分(name), name) for name in 初期文書分類)
     table = F文書内容.__table__
     category_table = F文書分類.__table__
+    復元行 = []
     for source in _paths(root):
         relative = source.relative_to(root).as_posix()
         parts = relative.split("/")
@@ -165,13 +166,17 @@ def 原本索引を復元(conn):
             conn.execute(insert(category_table).values(
                 文書分類ID=category_id, 文書分類名=category, 有効=True, **audit
             ).on_conflict_do_nothing())
-        result = conn.execute(insert(table).values(
+        復元行.append(dict(
             文書ID=key, 利用者ID="admin", 文書分類ID=category_id, 文書日付=doc_date,
             採番ID=source_kind, 伝票番号=number, 文書束ID=naming.文書束(category_id, doc_date, partner, number, amount, key),
-            タイトル=naming.伝票キー(source_kind, number) if source_kind and number else source.name[:160], 取引先ID=partner_id, 取引先=partner, 金額=amount,
+            タイトル=naming.伝票キー(source_kind, number) if source_kind and number else source.name[:160], 取引先ID=partner_id, 取引先名=partner, 金額=amount,
             備考="保存済み原本から復元。" + note, ファイル名=source.name, バイト数=len(content),
             SHA256=hashlib.sha256(content).hexdigest(), 相対パス=relative, 有効=True, **audit,
-        ).on_conflict_do_nothing())
+        ))
+    復元行.sort(key=lambda row: (row["登録日時"], row["文書ID"]))
+    番号一覧 = 文書伝票IDを採番(conn, {"端末ID": "backend_core"}, len(復元行))
+    for row, 番号 in zip(復元行, 番号一覧, strict=True):
+        result = conn.execute(insert(table).values(**row, 文書伝票ID=番号).on_conflict_do_nothing())
         count += result.rowcount
         skipped += 1 - result.rowcount
     log.info("F文書の新規DB: 原本索引 %d 件を復元（対象外・重複 %d 件）。", count, skipped)

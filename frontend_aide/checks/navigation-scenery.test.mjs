@@ -103,7 +103,9 @@ test('夜間飛行: コックピット視点だけで機体は描かず、花火
  for(const word of ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','drawCanopy','drawHud','unsupported'])assert.ok(source.includes(word),word);
  const panel=readFileSync(new URL('../src/components/開発スペース/Naviパネル.vue',import.meta.url),'utf8').replace(/\r\n/g,'\n');
  assert.ok(panel.includes(':is="ナビ待機画面一覧[待機画面名]"'));
- assert.ok(panel.includes('v-if="待機画面非対応||![\'ナビ夜間飛行3D\',\'ナビ折り紙3D\'].includes(待機画面名)"')); // 独自説明と3行表示を重ねない
+ assert.ok(panel.includes('<TerminalWelcome v-if="待機画面非対応" kind="navi" :routing="true"')); // 描画できないときだけ3行表示
+ assert.ok(panel.includes('<NaviView v-if="routing"'));
+ assert.ok(panel.includes('@stop="cancelNavigation"'));
 });
 
 test('時計: 左上に日付、中央に大きく時分秒（ミリ秒は出さない）。数字は文字のマスクで、見えないカラーピッカーがランダムに動いて虹色に移り変わり、日付と「:」は色を変えない（3行ターミナル表示・下線は出さない）',async()=>{

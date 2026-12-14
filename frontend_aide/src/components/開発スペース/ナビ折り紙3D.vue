@@ -225,14 +225,15 @@ onBeforeUnmount(()=>cleanup());
 .origami-key span:nth-child(2)::before{border:2px solid #53dbff;background:none}
 .origami-key span:last-child::before{width:20px;height:0;border:0;border-top:2px dashed #fffae9;border-radius:0;background:none}
 .origami-viewport{position:relative;min-height:0;min-width:0}.ナビ折り紙3D canvas{display:block;width:100%;height:100%;filter:drop-shadow(0 10px 12px #0006)}
+.origami-viewport::before{content:"";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);height:min(90%,80cqi);aspect-ratio:1;border:1px solid #f9d5a62b;border-radius:50%;box-shadow:0 0 0 6px #eac68f0b,inset 0 0 50px #f6c4830b;pointer-events:none}
 .ナビ折り紙3D .origami-guide{position:absolute;inset:0;filter:none;pointer-events:none}
 .ナビ折り紙3D .origami-caption{text-align:center;padding:8px 20px 14px;background:linear-gradient(transparent,#0b101355);pointer-events:none}
 .origami-phase{display:flex;align-items:center;justify-content:center;gap:6px;color:#e2be81;font-size:12px;letter-spacing:.12em;min-height:17px}.origami-phase i{width:4px;height:4px;border-radius:50%;background:#d8b47c}.origami-phase i.paused{background:#738080}
-.ナビ折り紙3D h3{margin:7px 0 4px;font-size:clamp(15px,2.6vw,20px);line-height:1.5;font-weight:500;letter-spacing:.06em;color:#eee7db}.ナビ折り紙3D p{margin:0;color:#d3dfe1;font-size:14px;line-height:1.7;min-height:19px}
+.ナビ折り紙3D h3{margin:7px 0 4px;font-size:clamp(15px,2.6cqi,20px);line-height:1.5;font-weight:500;letter-spacing:.06em;color:#eee7db}.ナビ折り紙3D p{margin:0;color:#d3dfe1;font-size:14px;line-height:1.7;min-height:19px}
 .ナビ折り紙3D nav{display:flex;gap:8px;justify-content:center;align-items:center;margin-top:13px;pointer-events:auto}
-.ナビ折り紙3D nav button{display:grid;place-items:center;width:32px;height:32px;padding:0;border:1px solid transparent;border-radius:50%;background:transparent;color:#859397;cursor:pointer;box-shadow:none}
+.ナビ折り紙3D nav button{display:grid;place-items:center;width:32px;height:32px;padding:0;border:1px solid transparent;border-radius:50%;background:transparent;color:#b2c4c8;cursor:pointer;box-shadow:none}
 .ナビ折り紙3D nav button:hover:enabled{background:#ffffff0a;color:#e7d6b9}.ナビ折り紙3D nav button:focus-visible{outline:1px solid #d8b47c;outline-offset:3px}.ナビ折り紙3D nav button:disabled{opacity:.25;cursor:default}
-.ナビ折り紙3D nav .origami-play{width:38px;height:38px;border-color:#cdb68c55;color:#e4d2af;background:#d8b47c08;margin:0 3px}.ナビ折り紙3D nav svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.ナビ折り紙3D nav .origami-play{width:38px;height:38px;border-color:#cdb68c99;color:#ffe3af;background:#d8b47c1a;margin:0 3px}.ナビ折り紙3D nav svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .origami-progress{position:absolute;left:0;right:0;bottom:0;height:2px;background:#a4937410}.origami-progress span{display:block;height:100%;width:100%;background:#bda276;transform-origin:left;transition:transform .15s linear}
 .ナビ折り紙3D .origami-heading{min-height:48px}
 @container (max-width:540px){

@@ -8,8 +8,8 @@
 export const COMMENT_PLACEHOLDER = '調査中…';
 export const COMMENT_MAX_LENGTH = 22;
 // 暗めで薄い（彩度を抑えた）色。暗い背景の上でぎりぎり読める程度にして、目に刺さらないようにする。薄い白灰を多めにする。
-export const COMMENT_COLORS = Object.freeze(['#99a2b0', '#99a2b0', '#a07676', '#a07d91', '#9d8a6e', '#9f9a74', '#789881', '#6f989f', '#7787a6', '#8a7ca2']);
-export const COMMENT_ALPHA = .68;   // 文字全体の濃さ（少し薄くする）
+export const COMMENT_COLORS = Object.freeze(['#a7afc4', '#a0afc7', '#d49895', '#d598bb', '#cba47d', '#b8b17d', '#86b599', '#81b9c3', '#8caadd', '#af9ad4']);
+export const COMMENT_ALPHA = .74;   // 文字全体の濃さ（少し薄くする）
 // 3D空間の範囲（視点は原点で -z 方向を向く）。単位はワールド座標。
 export const FLIGHT = Object.freeze({
   start: {min: 90, max: 160},      // 出現する遠さ（視点の前方 z = -start）

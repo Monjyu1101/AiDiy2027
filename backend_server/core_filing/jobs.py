@@ -12,13 +12,14 @@ from threading import Event, Lock, Thread
 import time
 from uuid import uuid4
 
-from sqlalchemy import Boolean, Integer, String, Text, Index, UniqueConstraint, func, or_, select, text, tuple_, update
+from sqlalchemy import Boolean, ForeignKey, Integer, String, Text, Index, UniqueConstraint, func, literal_column, or_, select, text, tuple_, update
 from sqlalchemy.orm import Mapped, mapped_column
 
 from audit_columns import 保守項目
 from core_crud.utils import create_audit_fields, update_audit_fields
 from core_models.F文書内容 import F文書内容, F文書分類, F文書印刷確認, FilingBase, FilingSessionLocal
-from core_router.F文書内容 import 原本パス, 原本を保存, 保存先を割り当て
+from core_models.F文書内容 import 文書採番エラー, 文書伝票IDを採番
+from core_router.F文書内容 import 原本パス, 原本を保存, 保存先を割り当て, 版キー列, 同一文書条件
 from . import devices, naming
 from .paper import 既定用紙サイズ
 
@@ -54,12 +55,14 @@ class QueueFields(保守項目):
 
 class F文書発行(QueueFields, FilingBase):
     __tablename__ = "F文書発行"
-    __table_args__ = (UniqueConstraint("利用者ID", "伝票ID", "依頼署名"),
+    __table_args__ = (UniqueConstraint("利用者ID", "採番ID", "伝票番号", "依頼署名"),
                       Index("ix_F文書発行_状態受付", "状態", "受付日時"))
-    伝票ID: Mapped[str] = mapped_column(Text)
+    採番ID: Mapped[str] = mapped_column(String(40), default=naming.売上発行元)
+    伝票番号: Mapped[str] = mapped_column(String(100))
+    印刷依頼: Mapped[bool] = mapped_column(Boolean, default=False)
     文書日付: Mapped[str] = mapped_column(String(10))
     取引先ID: Mapped[str | None] = mapped_column(Text)
-    取引先: Mapped[str] = mapped_column(Text)
+    取引先名: Mapped[str] = mapped_column(Text)
     金額: Mapped[int] = mapped_column(Integer)
     用紙サイズ: Mapped[str] = mapped_column(String(2), default=既定用紙サイズ, server_default=既定用紙サイズ)
     HTML: Mapped[str] = mapped_column(Text)
@@ -71,7 +74,7 @@ class F文書発行(QueueFields, FilingBase):
 class F文書印刷(QueueFields, FilingBase):
     __tablename__ = "F文書印刷"
     __table_args__ = (Index("ix_F文書印刷_状態受付", "状態", "受付日時"),)
-    プリンター: Mapped[str] = mapped_column(Text)
+    プリンター: Mapped[str | None] = mapped_column(Text)  # 未指定なら処理開始時の既定プリンター
     分類指定: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
     部数: Mapped[int] = mapped_column(Integer)
     用紙サイズ: Mapped[str] = mapped_column(String(2), default=既定用紙サイズ, server_default=既定用紙サイズ)
@@ -79,9 +82,27 @@ class F文書印刷(QueueFields, FilingBase):
     SHA256: Mapped[str] = mapped_column(String(64))
 
 
+class F文書再印刷(保守項目, FilingBase):
+    """明示的に確認された再印刷だけを通常の重複依頼と区別する。"""
+    __tablename__ = "F文書再印刷"
+    依頼ID: Mapped[str] = mapped_column(ForeignKey("F文書印刷.ID"), primary_key=True)
+    再印刷元ID: Mapped[str] = mapped_column(String(32))
+
+
+def 初回印刷を登録(db, doc, audit, request_id):
+    """原本の書き込みロック下で呼ぶ。送信先未指定なら印刷ワーカーの既定値を使う。"""
+    group = db.get(F文書分類, doc.文書分類ID)
+    printer = group.プリンター if group else None
+    row = F文書印刷(ID=request_id, 利用者ID=doc.利用者ID, 文書ID=doc.文書ID, タイトル=doc.タイトル,
+                 プリンター=printer, 分類指定=bool(printer), 部数=1, 用紙サイズ=doc.用紙サイズ or 既定用紙サイズ,
+                 SHA256=doc.SHA256, **create_audit_fields(audit, timestamp=now()))
+    db.add(row)
+    return row
+
+
 def _同じT商品売上(user, source_key):
-    # 現行の発行キューは T商品売上 専用。伝票ID 欄は発行元のヘッダーキーを保持する。
-    return (F文書発行.利用者ID == user, F文書発行.伝票ID == source_key)
+    # 現行の発行キューは T商品売上 専用。伝票番号 欄は発行元のヘッダーキーを保持する。
+    return (F文書発行.利用者ID == user, F文書発行.伝票番号 == source_key)
 
 
 def T商品売上の保存先(db, user, category, date, partner_id, partner, source_key, amount, document_id):
@@ -90,42 +111,35 @@ def T商品売上の保存先(db, user, category, date, partner_id, partner, sou
     return naming.売上保存相対パス(category, date, partner_id, partner, source_key, amount, document_id, revised)
 
 
-def _同じ伝票の発行済み(row):
-    return select(F文書発行.文書ID).where(*_同じT商品売上(row.利用者ID, row.伝票ID),
-                                        F文書発行.状態 == "発行済み")
-
-
-def _依頼順():
-    return tuple_(F文書発行.受付日時, F文書発行.ID)
-
-
-def _新しい発行済みあり(db, row):
-    return db.scalar(_同じ伝票の発行済み(row).where(_依頼順() > (row.受付日時, row.ID)).limit(1)) is not None
-
-
-def 旧版の売上原本(db, doc):
-    issued = db.scalar(select(F文書発行).where(F文書発行.文書ID == doc.文書ID,
-                       F文書発行.利用者ID == doc.利用者ID, F文書発行.状態 == "発行済み").limit(1))
-    return issued is not None and _新しい発行済みあり(db, issued)
-
-
-def 既発行旧版を無効化(db):
-    """起動時、旧実装で有効のまま残った売上PDFだけを整理する。"""
+def 版順位(*conditions):
+    """発行分は依頼順、手動登録・復元分は登録順。無効な最新版も順位に含める。"""
     doc, issued = F文書内容, F文書発行
-    versions = (
-        select(issued.利用者ID, issued.文書ID,
-               func.row_number().over(partition_by=(issued.利用者ID, issued.伝票ID),
-                                      order_by=(issued.受付日時.desc(), issued.ID.desc())).label("順"))
-        .join(doc, (doc.文書ID == issued.文書ID) & (doc.利用者ID == issued.利用者ID))
-        .where(issued.状態 == "発行済み", doc.相対パス.endswith(".pdf")).subquery()
-    )
+    # 同時刻の手動登録ではランダムな文書IDでなく、SQLiteの挿入順で判定する。
+    order = (func.coalesce(issued.受付日時, doc.登録日時).desc(), issued.ID.desc(),
+             literal_column('"F文書内容".rowid').desc())
+    group = (doc.利用者ID, 版キー列())
+    return (select(doc.利用者ID, doc.文書ID,
+                   func.row_number().over(partition_by=group, order_by=order).label("順"))
+            .select_from(doc).outerjoin(issued, (doc.文書ID == issued.文書ID) &
+                (doc.利用者ID == issued.利用者ID) & (issued.状態 == "発行済み"))
+            .where(*conditions).subquery())
+
+
+def 旧版か(db, row):
+    versions = 版順位(*同一文書条件(row))
+    return db.scalar(select(versions.c.順).where(versions.c.文書ID == row.文書ID)) > 1
+
+
+def 旧版を無効化(db, row=None, audit=None):
+    """登録・変更時は該当文書のみ、起動時は復元分を含む全件を確認する。"""
+    versions = 版順位(*同一文書条件(row)) if row is not None else 版順位()
     older = select(versions.c.利用者ID, versions.c.文書ID).where(versions.c.順 > 1)
-    audit = _worker_update()
+    doc, queued = F文書内容, F文書印刷
+    audit = audit or _worker_update()
     db.execute(update(doc).where(doc.有効.is_(True), tuple_(doc.利用者ID, doc.文書ID).in_(older))
                .values(有効=False, **audit))
-    queued = F文書印刷
     db.execute(update(queued).where(queued.状態 == 待機, tuple_(queued.利用者ID, queued.文書ID).in_(older))
-               .values(状態="対象外", エラー="新しい版を発行したため印刷対象外です。", **audit))
+               .values(状態="対象外", エラー="新しい版があるため印刷対象外です。", **audit))
 
 
 class Worker:
@@ -179,7 +193,7 @@ class Worker:
             self.thread.join(timeout=1)
 
     def _print_eligible(self):
-        return or_(F文書印刷.プリンター == self.printer, F文書印刷.分類指定.is_(True))
+        return or_(F文書印刷.プリンター.is_(None), F文書印刷.プリンター == self.printer, F文書印刷.分類指定.is_(True))
 
     def claim(self, target=None):
         model = self.model
@@ -193,16 +207,23 @@ class Worker:
                                                     model.プリンター == target).limit(1)):
                     db.commit()
                     return None
-                condition.extend((self._print_eligible(), model.プリンター == target))
+                condition.extend((self._print_eligible(), func.coalesce(model.プリンター, self.printer) == target))
             row = db.scalar(select(model).where(*condition).order_by(model.受付日時, model.ID).limit(1))
             if row is None:
                 db.commit()
                 return None
             if model is F文書印刷:
+                if row.プリンター is None:
+                    if not self.printer:
+                        db.commit()
+                        return None
+                    row.プリンター = self.printer
                 confirmed = db.get(F文書印刷確認, row.文書ID)
+                reprint = db.get(F文書再印刷, row.ID)
+                blocked = (処理中, 要確認) if reprint else (処理中, "スプーラー受付済み", 要確認)
                 prior = db.scalar(select(F文書印刷.ID).where(F文書印刷.文書ID == row.文書ID,
-                                  F文書印刷.状態.in_((処理中, "スプーラー受付済み", 要確認))).limit(1))
-                if confirmed or prior:
+                                  F文書印刷.状態.in_(blocked)).limit(1))
+                if (confirmed and not reprint) or prior:
                     row.状態 = "対象外"
                     _touch(row)
                     row.エラー = "印刷済みの文書です。" if confirmed else "同じ文書は送信済み、または結果を確認中です。"
@@ -228,10 +249,10 @@ class Worker:
                 self._recover_expired(db)
                 db.commit()
             active = select(F文書印刷.プリンター).where(F文書印刷.状態 == 処理中)
-            targets = list(db.scalars(select(F文書印刷.プリンター).where(F文書印刷.状態 == 待機, self._print_eligible(),
-                                                              F文書印刷.プリンター.not_in(active))
-                                      .group_by(F文書印刷.プリンター)
-                                      .order_by(func.min(F文書印刷.受付日時), F文書印刷.プリンター)))
+            destination = func.coalesce(F文書印刷.プリンター, self.printer)
+            targets = list(db.scalars(select(destination).where(
+                F文書印刷.状態 == 待機, self._print_eligible(), destination.not_in(active))
+                .group_by(destination).order_by(func.min(F文書印刷.受付日時), destination)))
         ready = None
         reasons = []
         for target in targets:
@@ -290,7 +311,7 @@ class Worker:
         else:
             try:
                 self._issue(key, token)
-            except devices.DeviceError as exc:
+            except (devices.DeviceError, 文書採番エラー) as exc:
                 self._mark(key, token, 失敗, str(exc))
             except OSError:
                 self._mark(key, token, 失敗, "PDF原本を保存または読込できませんでした。")
@@ -321,7 +342,7 @@ class Worker:
             if not target:
                 group = db.get(F文書分類, "売上伝票")
                 target = 保存先を割り当て(db, row.利用者ID, "売上伝票", group.文書分類名 if group else "売上伝票",
-                                    row.文書日付, row.取引先, row.伝票ID, row.金額, "売上伝票.pdf", row.文書ID)
+                                    row.文書日付, row.取引先名, row.伝票番号, row.金額, "売上伝票.pdf", row.文書ID)
             row.準備相対パス, row.準備SHA = target, sha
             _touch(row)
             db.commit()
@@ -331,27 +352,23 @@ class Worker:
             row = self._owned(db, key, token)
             if row is None:
                 return
-            if not exists:
-                原本を保存(target, pdf)
-            # 金額や取引先が変更されても、発行側の利用者ID＋売上伝票IDで版を判定する。
-            # 古い失敗依頼を後で再試行しても、先に確定した新しい版を置き換えない。
-            active = not _新しい発行済みあり(db, row)
-            if active:
-                older = _同じ伝票の発行済み(row).where(_依頼順() < (row.受付日時, row.ID))
-                audit = _worker_update()
-                db.execute(update(F文書内容).where(F文書内容.利用者ID == row.利用者ID,
-                           F文書内容.文書ID.in_(older), F文書内容.有効.is_(True)).values(有効=False, **audit))
-                db.execute(update(F文書印刷).where(F文書印刷.利用者ID == row.利用者ID,
-                           F文書印刷.文書ID.in_(older), F文書印刷.状態 == 待機)
-                           .values(状態="対象外", エラー="新しい版を発行したため印刷対象外です。", **audit))
-            db.add(F文書内容(文書ID=row.文書ID, 利用者ID=row.利用者ID, 文書分類ID="売上伝票", 文書日付=row.文書日付, 用紙サイズ=row.用紙サイズ,
-                       タイトル=row.タイトル, 取引先ID=row.取引先ID, 取引先=row.取引先,
-                       採番ID=naming.売上発行元, 伝票番号=row.伝票ID, 金額=row.金額, 備考="",
-                       文書束ID=naming.文書束("売上伝票", row.文書日付, row.取引先, row.伝票ID, row.金額, row.文書ID),
-                       ファイル名="売上伝票_" + re.sub(r"[^\w.-]", "_", row.伝票ID) + ".pdf", 相対パス=target, バイト数=len(pdf),
-                       SHA256=sha, 有効=active, **create_audit_fields({"端末ID": "backend_core"}, timestamp=now())))
+            doc = F文書内容(文書ID=row.文書ID, 利用者ID=row.利用者ID, 文書分類ID="売上伝票", 文書日付=row.文書日付, 用紙サイズ=row.用紙サイズ,
+                       タイトル=row.タイトル, 取引先ID=row.取引先ID, 取引先名=row.取引先名,
+                       採番ID=row.採番ID, 伝票番号=row.伝票番号, 金額=row.金額, 備考="",
+                       文書束ID=naming.文書束("売上伝票", row.文書日付, row.取引先名, row.伝票番号, row.金額, row.文書ID),
+                       ファイル名="売上伝票_" + re.sub(r"[^\w.-]", "_", row.伝票番号) + ".pdf", 相対パス=target, バイト数=len(pdf),
+                       SHA256=sha, 有効=True, **create_audit_fields({"端末ID": "backend_core"}, timestamp=now()))
+            doc.文書伝票ID, = 文書伝票IDを採番(db.connection(), {"端末ID": "backend_core"})
+            db.add(doc)
             row.状態, row.担当, row.期限 = "発行済み", "", 0
             _touch(row)
+            db.flush()
+            旧版を無効化(db, doc)
+            # PDF原本と同じトランザクションで初回印刷を登録。再試行で旧版に戻ったときは送らない。
+            if row.印刷依頼 and doc.有効:
+                初回印刷を登録(db, doc, {"端末ID": "backend_core"}, row.ID)
+            if not exists:
+                原本を保存(target, pdf)
             db.commit()
 
     def _print(self, key, token):
@@ -361,7 +378,7 @@ class Worker:
                 if row is None:
                     return
                 doc = db.get(F文書内容, row.文書ID)
-                confirmed = db.get(F文書印刷確認, row.文書ID) is not None
+                confirmed = db.get(F文書印刷確認, row.文書ID) is not None and db.get(F文書再印刷, row.ID) is None
                 if doc is None or doc.利用者ID != row.利用者ID or not doc.有効:
                     raise devices.DeviceError("印刷対象の有効な文書がありません。")
                 target, printer, copies, sha = doc.相対パス, row.プリンター, row.部数, row.SHA256

@@ -39,7 +39,7 @@ export function ナビアクアリウム3D描画を作成(canvas, model) {
   try {
     scene.add(new THREE.HemisphereLight('#99e8f3','#233426',2.2));
     const sun=new THREE.DirectionalLight('#dcfff1',3.1);sun.position.set(-3,9,5);scene.add(sun);
-    const rim=new THREE.DirectionalLight('#2b95d8',1.8);rim.position.set(5,2,-5);scene.add(rim);
+    const rim=new THREE.DirectionalLight('#4cdaff',2.65);rim.position.set(5,2,-5);scene.add(rim);
     const warm=new THREE.PointLight('#f7d493',10,18,2);warm.position.set(-5,1,5);scene.add(warm);
 
     // 水槽の奥は青緑から黒へ沈む。水面近くの細い光で上方向を伝える。
@@ -50,7 +50,7 @@ export function ナビアクアリウム3D描画を作成(canvas, model) {
       float depth=smoothstep(.2,.8,vUv.y);
       float ray=vUv.x*85.+vUv.y*3.+sin(vUv.x*32.+time*.27)*.8;
       float shaft=pow(max(0.,cos(ray+sin(ray*.41-time*.18))),5.);
-      vec3 col=mix(vec3(.008,.035,.092),vec3(.012,.29,.4),depth*halo*2.);
+      vec3 col=mix(vec3(.014,.047,.145),vec3(.008,.37,.49),depth*halo*2.);
       col+=vec3(.11,.34,.32)*shaft*depth*halo;
       gl_FragColor=vec4(col,1.);}` }));
     backdrop.position.set(0,0,-7);backdrop.scale.set(36,18,1);
@@ -62,7 +62,7 @@ export function ナビアクアリウム3D描画を作成(canvas, model) {
       float grain=fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);
       float ripple=sin(p.y*19.+sin(p.x*.8)*2.)*.025;
       vec3 col=mix(vec3(.09,.13,.12),vec3(.33,.32,.23),vUv.y);
-      col+=grain*.035+ripple;col+=caustic(p*.68,time)*vec3(.16,.24,.17);
+      col+=grain*.035+ripple;col+=caustic(p*.68,time)*vec3(.25,.35,.24);
       float path=exp(-pow((vUv.x-.5-sin(vUv.y*4.)*.035)*5.,2.));
       col*=.55+.5*path;gl_FragColor=vec4(col,1.);}` }));
     ground.rotation.x=-Math.PI/2;ground.position.set(0,-4.35,-1);ground.scale.set(35,15,1);
@@ -174,7 +174,7 @@ export function ナビアクアリウム3D描画を作成(canvas, model) {
         const pf=fin([[0,0],[-.3,-.24],[-.38,.025]],mat,group);pf.position.set(.1,-.05,side*.17);pf.rotation.y=side*.65;pectorals.push(pf);
       }
       // 元の全長の半分を基準に、目・ひれも一緒に細身のメダカ型へ揃える。
-      group.scale.set(f.size,f.size*.5,f.size*.65);
+      group.scale.set(f.size,f.size*.5,f.size*.65).multiplyScalar(1.32);
       return {group,tail,dorsal,pectorals};
     });
     const quaternion=new THREE.Quaternion(),orientation=new THREE.Euler(0,0,0,'YXZ');
@@ -194,7 +194,7 @@ export function ナビアクアリウム3D描画を作成(canvas, model) {
     dustGeo.setAttribute('position',new THREE.BufferAttribute(dustPositions,3));
     const dust=new THREE.Points(dustGeo,material(new THREE.ShaderMaterial({uniforms:{time},transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
       vertexShader:`uniform float time;void main(){vec3 p=position;p.x+=sin(time*.13+p.y)*.18;p.y=mod(p.y+5.+time*.035,10.)-5.;vec4 mv=modelViewMatrix*vec4(p,1.);gl_PointSize=clamp(22./-mv.z,1.,2.5);gl_Position=projectionMatrix*mv;}`,
-      fragmentShader:`void main(){float a=1.-smoothstep(.1,.5,length(gl_PointCoord-.5));gl_FragColor=vec4(.36,.72,.72,a*.23);}`,
+      fragmentShader:`void main(){float a=1.-smoothstep(.1,.5,length(gl_PointCoord-.5));gl_FragColor=vec4(.36,.72,.72,a*.38);}`,
     })));scene.add(dust);
 
     // 水面から差し込む光芒。透明面の端を消して、板ではなく柔らかい光にする。
@@ -204,7 +204,7 @@ export function ナビアクアリウム3D描画を作成(canvas, model) {
       float beam=exp(-pow((vUv.x-center)*5.,2.));
       float edge=smoothstep(0.,.3,vUv.y)*(1.-smoothstep(.93,1.,vUv.y));
       float shimmer=.75+.25*sin(time*.4+vUv.y*9.);
-      gl_FragColor=vec4(.31,.8,.92,beam*edge*shimmer*.11);}`});
+      gl_FragColor=vec4(.31,.8,.92,beam*edge*shimmer*.18);}`});
     const rayPlane=geometry(new THREE.PlaneGeometry(1,11));
     for(let i=0;i<5;i++){const ray=mesh(rayPlane,rayMat);ray.position.set((i-2)*2.8,.6,-3-i*.15);ray.rotation.z=-.18;ray.scale.x=.8+(i%3)*.65;}
 

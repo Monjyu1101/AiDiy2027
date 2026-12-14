@@ -65,14 +65,25 @@ onMounted(() => {
       const date = new Date(), text = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
       const clock = `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 
-      ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, h);
       const glow = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.max(w, h) * .62);
-      glow.addColorStop(0, rgb(STATIC, .07)); glow.addColorStop(1, rgb(STATIC, 0)); ctx.fillStyle = glow; ctx.fillRect(0, 0, w, h);
+      glow.addColorStop(0, '#112c40'); glow.addColorStop(1, '#040816'); ctx.fillStyle = glow; ctx.fillRect(0, 0, w, h);
 
       // 日付を囲む60秒の目盛り。短い表示領域では日付を優先する。
       const radius = Math.min(w * .32, h * .265);
       if (radius >= 56) {
         ctx.save(); ctx.translate(w / 2, h * .33);
+        const turn = Math.PI * 2, start = -Math.PI / 2;
+        ctx.strokeStyle = '#81ccfa36';
+        for (const r of [1.04, .86]) {
+          ctx.beginPath(); ctx.arc(0, 0, radius * r, 0, turn); ctx.stroke();
+        }
+        ctx.strokeStyle = '#68e4ef'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(0, 0, radius * 1.04, start, start + turn * date.getSeconds() / 60); ctx.stroke();
+        if (radius >= 75) {
+          ctx.fillStyle = '#b4d8ed'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.font = '500 ' + Math.round(radius * .14) + 'px system-ui';
+          ctx.fillText('日月火水木金土'[date.getDay()] + '曜日', 0, radius * .39);
+        }
         for (let tick = 0; tick < 60; tick++) {
           const nowTick = tick === date.getSeconds(), major = tick % 5 === 0;
           ctx.strokeStyle = nowTick ? '#efffff' : tick < date.getSeconds() ? '#69e5ef' : rgb(STATIC, major ? .58 : .21);

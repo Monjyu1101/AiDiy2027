@@ -67,12 +67,11 @@ onBeforeUnmount(()=>cleanup());
 <template>
   <div ref="stage" data-scene="ナビ万華鏡2D" class="navigation-scenery ナビ万華鏡2D" tabindex="0" role="img" :data-pattern="表情名" aria-label="ナビ万華鏡2D。色ガラスが鏡に反射して変化します。ポインターでガラスを動かし、クリック・Spaceで次の模様へ。">
     <canvas ref="canvas" aria-hidden="true"></canvas>
-    <div class="万華鏡案内" aria-hidden="true"><span>{{表情名}}</span><small>ポインターで色ガラスを動かす · クリック / Spaceで次の模様</small></div>
+    <div class="万華鏡案内" aria-hidden="true"><span>{{表情名}}</span><small class="navi-controls"><span><kbd>ポインター</kbd> 色ガラスを動かす</span><span><kbd>クリック</kbd> / <kbd>Space</kbd> 次の模様</span></small></div>
   </div>
 </template>
 <style src="./ナビ風景.css"></style>
 <style scoped>
 .万華鏡案内{position:absolute;left:0;right:0;bottom:0;padding:28px 12px 10px;pointer-events:none;text-align:center;background:linear-gradient(transparent,#010208bc);text-shadow:0 1px 5px #000}
-.万華鏡案内 span{display:block;color:#e6e5f2b8;font-size:11px;letter-spacing:.22em;margin-bottom:5px}
-.万華鏡案内 small{position:static;display:block;color:#dae6ef;font-size:11px;text-shadow:0 1px 3px #000,0 0 6px #000}
+.万華鏡案内>span{display:block;color:#e6e5f2b8;font-size:clamp(11px,1.6cqi,14px);letter-spacing:.22em;margin-bottom:5px}
 </style>

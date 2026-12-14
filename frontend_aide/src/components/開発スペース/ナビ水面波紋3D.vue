@@ -73,18 +73,21 @@ onMounted(()=>{
         // 朝の低い光を反射方向で拾う。波の山ごとに金色の細い光が分かれて映る。
         vec2 glint=(r.xz+vec2(.28,.38))*vec2(11.,15.);
         float sun=exp(-dot(glint,glint));
-        return color+silver*vec3(.92,.52,.19)+sun*vec3(2.4,1.58,.64)+teal*vec3(.006,.44,.45)+blue*vec3(.01,.14,.4);
+        return color+silver*vec3(.92,.52,.19)+sun*vec3(2.4,1.58,.64)+teal*vec3(.006,.65,.55)+blue*vec3(.01,.14,.4);
       }
       void main(){
         vec3 n=surfaceNormal(vWorld.xz),eye=normalize(cameraPosition-vWorld),r=reflect(-eye,n);
         float fresnel=.045+.955*pow(1.-max(dot(n,eye),0.),4.);
-        vec3 deep=vec3(.003,.019,.055);
+        vec3 deep=vec3(.002,.012,.055);
         float depthGlow=exp(-length(vWorld.xz-vec2(-2.,-4.))*.14);
-        deep+=vec3(.006,.045,.055)*depthGlow;
+        deep+=vec3(.004,.085,.095)*depthGlow;
         vec3 col=mix(deep,environment(r),.44+fresnel*.48);
         vec3 light=normalize(vec3(-.3,1.,-.4)),halfVector=normalize(light+eye);
         float specular=pow(max(dot(n,halfVector),0.),180.);
-        col+=vec3(.98,.86,.68)*specular*.9;
+        col+=vec3(1.,.87,.68)*specular*.95;
+        // 斜めの波面に空の細い光を反射させる。
+        float ribbon=r.z-.06*sin(r.x*8.)+.12;
+        col+=vec3(.18,.55,.66)*exp(-ribbon*ribbon*1900.)*smoothstep(.02,.32,length(n.xz));
         // 透過光はごく弱く。頂点変位と同じ法線から反射を求める。
         col+=vec3(.015,.045,.045)*max(0.,vHeight);
         col*=1.-smoothstep(8.,23.,length(vWorld.xz))*.48;
@@ -160,7 +163,7 @@ onBeforeUnmount(()=>cleanup());
   <div ref="stage" data-scene="ナビ水面波紋3D" class="ナビ水面波紋3D" :class="{ready}" tabindex="0" role="img" aria-label="ナビ水面波紋3D。ポインター付近に波紋が広がります。クリックでその位置に、スペースキーでランダムな位置に波紋を追加。">
     <canvas ref="canvas" aria-hidden="true"></canvas>
     <div class="navigation-water-shade" aria-hidden="true"></div>
-    <small aria-hidden="true">ポインターで波紋 <span>·</span> クリック / スペースで追加</small>
+    <small aria-hidden="true" class="navi-controls"><span><kbd>ポインター</kbd> 波紋</span><span><kbd>クリック</kbd> / <kbd>Space</kbd> 波を追加</span></small>
   </div>
 </template>
 <style>
@@ -168,6 +171,4 @@ onBeforeUnmount(()=>cleanup());
 .ナビ水面波紋3D canvas{display:block;width:100%;height:100%}
 .ナビ水面波紋3D:focus-visible{box-shadow:inset 0 0 0 2px #8de8e0}
 .navigation-water-shade{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 40%,transparent 30%,#0005 100%)}
-.ナビ水面波紋3D small{position:absolute;inset:auto 0 0;padding:24px 8px 9px;background:linear-gradient(transparent,#001022b8);text-align:center;color:#f2faff;font:11px/1.5 sans-serif;letter-spacing:.07em;text-shadow:0 1px 4px #001229;pointer-events:none}
-.ナビ水面波紋3D small span{padding:0 8px;color:#618e9c}
 </style>

@@ -9,8 +9,9 @@ const { chromium } = require(runtime ? join(runtime, 'playwright-core') : 'playw
 const origin = process.env.AIDIY_WEB_TEST_URL || 'http://127.0.0.1:8090';
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, headless: true });
 const admin = { 利用者ID: 'owner', 利用者名: '検証利用者', 権限ID: '1' };
-const doc = { 文書ID: 'a'.repeat(32), タイトル: '売上テスト', 文書日付: '2026-12-10',
-  文書分類ID: '売上伝票', 分類プリンター: null, 有効: true, ファイル名: '売上テスト.pdf' };
+const doc = { 文書ID: 'a'.repeat(32), タイトル: '売上テスト', 文書日付: '2026-12-10', 採番ID: 'T商品売上', 伝票番号: 'HO00000008',
+  文書分類ID: '売上伝票', 分類プリンター: null, 有効: true, ファイル名: '売上テスト.pdf',
+  原本ファイル名: '日付：20261222,T101：サンプル得意先,金額：37950円,T商品売上：HO00000008,作成,' + 'a'.repeat(32) + '.pdf' };
 const category = { 文書分類ID: '売上伝票', 文書分類名: '売上伝票', 有効: true, プリンター: null };
 const stamp = Object.fromEntries(['F文書内容','F文書発行','F文書印刷'].map(key => [key, { 件数: 1, 最終更新日時: 'a' }]));
 const state = { F文書発行: '稼働中', F文書印刷: '停止中' };
@@ -39,17 +40,19 @@ try {
     const [, kind, action] = path.match(/^\/core\/(F文書内容|F文書発行|F文書印刷)\/(.+)$/) || [];
     if (kind) {
       requests.push(path);
-      if (kind === 'F文書内容' && action === '改訂一覧') {
-        assert.equal(route.request().postDataJSON().文書ID, doc.文書ID);
-        data = { items: [{ ...doc, 文書ID: '2'.repeat(32), タイトル: '伝票の初版', ファイル名: '初版.pdf',
-          登録日時: '2026-12-10T09:00:00+09:00' }], total: 1, limit: 30, ページ: 1 };
+      if (kind === 'F文書内容' && action === '取得') data = doc;
+      if (kind === 'F文書内容' && action === '一覧') {
+        const latest = { ...doc, 文書束ID: '3'.repeat(32), 伝票番号: 'A-01', 登録日時: '2026-12-10T09:00:00Z' };
+        const items = [latest];
+        if (route.request().postDataJSON().無効も表示) items.push({ ...latest, 文書ID: '2'.repeat(32),
+          タイトル: '伝票の初版', ファイル名: '初版.pdf', 有効: false, 登録日時: '2026-12-10T08:00:00Z' });
+        data = { items, total: items.length, limit: 30, ページ: 1, 更新情報: stamp[kind] };
       }
-      if (action === '一覧') data = { items: [{ ...doc, 文書束ID: '3'.repeat(32), 伝票番号: 'A-01', 版数: 2 }], total: 1, limit: 30, ページ: 1, 更新情報: stamp[kind] };
       if (action === '処理一覧') {
-        const items = issued && kind === 'F文書発行' ? [{ ID: 'issued', 文書ID: doc.文書ID, タイトル: doc.タイトル,
-          状態: '発行済み', 受付日時: '2026-12-10T12:00:00+09:00', 取引先: '試験先' }] : [];
+        const items = issued && kind === 'F文書発行' ? [{ ID: 'issued', 有効: true, 採番ID: doc.採番ID, 伝票番号: doc.伝票番号, 文書ID: doc.文書ID, タイトル: doc.タイトル,
+          状態: '発行済み', 受付日時: '2026-12-10T12:00:00+09:00', 取引先名: '試験先' }] : [];
         if (kind === 'F文書印刷' && issuedForPrint && !submitted) items.push({ ID: 'pdf:' + doc.文書ID,
-          文書ID: doc.文書ID, タイトル: doc.タイトル, 状態: '印刷未依頼', 原本行: true, 受付日時: '2026-12-10T12:00:00+09:00' });
+          文書ID: doc.文書ID, タイトル: doc.タイトル, 状態: '印刷未依頼', 有効: true, 原本行: true, 受付日時: '2026-12-10T12:00:00+09:00' });
         data = { items, total: items.length, スレッド: state[kind], 更新情報: stamp[kind] };
       }
       if (action === '更新確認') data = { ...stamp[kind], スレッド: state[kind] };
@@ -80,6 +83,11 @@ try {
   async function assertSearchLayout(name) {
     const search = page.getByRole('form', { name: '検索条件' });
     await search.waitFor();
+    if (name === 'F文書内容') {
+      assert.deepEqual(await search.locator('.detail-label').allTextContents(), ['日付範囲', '文書分類', 'キーワード']);
+    } else if (name === 'F文書印刷') {
+      assert.deepEqual(await search.locator('.detail-label').allTextContents(), ['状態', 'キーワード']);
+    }
     for (const width of [1920, 768, 640, 360]) {
       await page.setViewportSize({ width, height: 900 });
       const dims = await search.evaluate(node => {
@@ -114,7 +122,7 @@ try {
       else near(dims.submit.x, dims.outer.x);
       if (dims.fresh) near(dims.fresh.right, dims.outer.right);
       if (name === 'F文書内容') {
-        const dates = dims.rows[1].inputs;
+        const dates = dims.rows[0].inputs;
         if (width <= 390) near(dates[0].x, dates[1].x);
         else near(dates[0].top, dates[1].top);
       }
@@ -143,6 +151,10 @@ try {
   }
   for (const name of ['F文書内容', 'F文書発行', 'F文書印刷']) {
     await page.goto(origin + '/F文書');
+    await menu().waitFor();
+    const rows = await menu().locator('.menu-row').evaluateAll(rows =>
+      rows.map(r => Array.from(r.querySelectorAll('.menu-card-title'), t => t.lastChild.textContent.trim())));
+    assert.deepEqual(rows, [['F文書内容','F文書印刷'], ['F文書分類','F文書発行']]);
     await menu().getByRole('link', { name: new RegExp(name) }).click();
     const list = '/core/' + name + '/' + (name === 'F文書内容' ? '一覧' : '処理一覧');
     if (name === 'F文書内容') await page.getByRole('link', {name: doc.タイトル}).waitFor();
@@ -150,7 +162,7 @@ try {
     await assertSearchLayout(name);
     await assertTableLayout(name);
     const table = page.locator('.filing-list');
-    assert.equal((await table.locator('thead tr').first().locator('th').nth(name === 'F文書内容' ? 2 : 1).innerText()).trim(), 'タイトル');
+    assert.equal((await table.locator('thead tr').first().locator('th').nth(name === 'F文書内容' ? 3 : 1).innerText()).trim(), 'タイトル');
     assert.equal(await table.locator('thead th').first().evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(55, 71, 79)');
     assert.equal(await table.locator('.table-footer .pager').count(), 1);
     const n = requests.filter(x => x === list).length;
@@ -184,8 +196,10 @@ try {
       await page.getByLabel('状態', { exact: true }).selectOption('待機');
       await page.getByRole('textbox', { name: 'キーワード' }).fill('検索試験');
       const [searched] = await Promise.all([waitFor(list), page.getByRole('button', { name: '再検索' }).click()]);
-      assert.deepEqual(searched.request().postDataJSON(), { 状態: '待機', キーワード: '検索試験', 件数制限: false, 無効も表示: true, 列フィルタ: {}, ページ: 1 });
+      assert.deepEqual(searched.request().postDataJSON(), { 状態: '待機', キーワード: '検索試験', 件数制限: false, 無効も表示: true, 列フィルタ: {}, ページ: 1,
+        ...(name === 'F文書印刷' ? { 採番ID: '', 伝票番号: '' } : {}) });
       if (name === 'F文書印刷') {
+        assert.equal(await page.getByLabel('伝票キー', {exact:true}).count(), 0);
         assert.equal(await page.getByRole('button', { name: '開始', exact: true }).isDisabled(), true);
         await page.getByLabel('プリンター', { exact: true }).selectOption('帳票専用');
       } else {
@@ -205,11 +219,13 @@ try {
   await page.clock.fastForward(15001);
   const unqueued = page.locator('.filing-list tbody tr').filter({ hasText: '印刷未依頼' });
   await unqueued.getByText(doc.タイトル, { exact: true }).waitFor();
-  await page.getByRole('option', { name: doc.タイトル, exact: true }).waitFor({ state: 'attached' });
+  assert.equal(await page.getByLabel('原本PDF').count(), 0);
+  assert.equal(await page.getByRole('spinbutton', { name: '部数' }).count(), 0);
   assert.equal(submitted, undefined, '発行済みPDFの表示だけでは印刷依頼を登録しない');
-  await unqueued.getByRole('button', { name: '原本を選択' }).click();
-  await page.waitForFunction(id => document.querySelector('select[aria-label="原本PDF"]').value === id, doc.文書ID);
   await page.getByLabel('プリンター', { exact: true }).selectOption('帳票専用');
+  await unqueued.getByRole('button', { name: '原本を選択' }).click();
+  await page.getByRole('dialog', { name: '印刷設定' }).waitFor();
+  assert.equal(await page.getByLabel('原本PDF').inputValue(), doc.文書ID);
   await page.getByRole('spinbutton', { name: '部数' }).fill('2');
   await page.getByRole('button', { name: '印刷依頼', exact: true }).click();
   await page.getByRole('button', { name: 'OK', exact: true }).click();
@@ -256,18 +272,51 @@ try {
   assert.equal(await page.getByRole('checkbox', { name: '無効も表示' }).isChecked(), false, 'メニューからの起動は初期化する');
   await titleButton('メニュー').click();
   await menu().getByRole('link', { name: /F文書内容/ }).click();
-  const versions = page.getByRole('button', { name: /改訂履歴（2版）/ });
-  await versions.click();
-  await page.getByRole('link', { name: '伝票の初版', exact: true }).waitFor();
-  assert.equal(await versions.getAttribute('aria-expanded'), 'true');
-  await versions.click();
-  assert.equal(await page.getByRole('link', { name: '伝票の初版', exact: true }).count(), 0);
-  const keyword = page.getByPlaceholder('タイトル・ファイル名・取引先・備考・伝票番号');
+  const headers = page.locator('.filing-list thead tr').first().locator('th:not(.dummy-column)');
+  const oldLink = page.getByRole('link', { name: '伝票の初版', exact: true });
+  const includeInactive = page.getByRole('checkbox', { name: '無効も表示' });
+  await page.getByText('2026/12/10 18:00:00', { exact: true }).waitFor();
+  assert.equal((await headers.last().innerText()).trim(), '登録日時');
+  assert.equal(await oldLink.count(), 0);
+  await includeInactive.check();
+  await oldLink.waitFor();
+  assert.deepEqual((await headers.allTextContents()).slice(-2).map(s => s.trim()), ['登録日時', '有効']);
+  const oldRow = page.getByRole('row').filter({ has: oldLink });
+  await oldRow.getByText('2026/12/10 17:00:00', { exact: true }).waitFor();
+  assert.equal(await oldRow.locator('[aria-label="有効状態"]').getAttribute('aria-checked'), 'false');
+  assert.equal(await page.getByRole('button', { name: /改訂履歴/ }).count(), 0);
+  assert.equal(await page.getByText('初版.pdf', { exact: true }).count(), 0);
+  await includeInactive.uncheck();
+  await oldLink.waitFor({ state: 'detached' });
+  const keyword = page.getByPlaceholder('文書伝票ID・タイトル・ファイル名・取引先名・備考・伝票番号');
   await keyword.fill('試験の絞り込み');
   await page.getByRole('button', { name: '再検索', exact: true }).click();
-  await page.getByRole('link', { name: 'F文書印刷へ', exact: true }).click();
-  await page.getByLabel('原本PDF').waitFor();
+  await page.getByRole('link', { name: doc.タイトル, exact: true }).click();
+  const filename = page.getByTitle(doc.原本ファイル名, { exact: true });
+  await filename.waitFor();
+  assert.equal(await filename.textContent(), doc.原本ファイル名);
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    assert.ok(await filename.evaluate(el => el.scrollWidth > el.clientWidth &&
+      getComputedStyle(el).textOverflow === 'ellipsis' && el.parentElement.scrollWidth <= el.parentElement.clientWidth + 1));
+  }
+  const [linked] = await Promise.all([waitFor('/core/F文書印刷/処理一覧'), page.getByRole('button', { name: '印刷', exact: true }).click()]);
+  for (const field of ['採番ID', '伝票番号']) {
+    assert.equal(linked.request().postDataJSON()[field], doc[field]);
+    assert.equal(new URL(page.url()).searchParams.get(field), doc[field]);
+  }
+  assert.equal(await page.getByLabel('伝票キー', {exact:true}).inputValue(), 'T商品売上：HO00000008');
+  assert.deepEqual(await page.locator('.filing-search-panel .detail-label').allTextContents(), ['状態', 'キーワード', '伝票キー']);
+  assert.equal(linked.request().postDataJSON().文書ID, doc.文書ID);
+  const settings = page.getByRole('button', { name: '印刷設定', exact: true });
+  await settings.waitFor();
+  assert.equal(await page.getByLabel('原本PDF').count(), 0);
+  await settings.click();
+  await page.getByRole('option', { name: doc.タイトル, exact: true }).waitFor({ state: 'attached' });
+  assert.equal(await page.getByLabel('原本PDF').inputValue(), doc.文書ID);
+  await page.getByRole('button', { name: '閉じる', exact: true }).click();
   await titleButton('戻る').click();
+  await page.getByRole('button', { name: '一覧に戻る', exact: true }).click();
   assert.equal(await keyword.inputValue(), '試験の絞り込み');
   await titleButton('メニュー').click();
   issued = true;
@@ -276,6 +325,7 @@ try {
   await Promise.all([waitFor('/core/F文書発行/売上登録'),
     page.getByRole('button', { name: 'PDF文書発行', exact: true }).click()]);
   await page.getByText('PDF文書発行依頼を登録しました。').waitFor();
+  assert.equal(issueSubmission.印刷依頼, false);
   assert.equal(issueSubmission.売上伝票ID, 'HO00000001');
   assert.match(issueSubmission.依頼ID, /^[0-9a-f]{32}$/);
   assert.equal(await page.getByRole('dialog').count(), 0);
@@ -285,7 +335,8 @@ try {
   await Promise.all([waitFor('/core/F文書発行/処理一覧'), page.getByRole('button', { name: '再検索' }).click()]);
   await Promise.all([waitFor('/core/F文書発行/処理一覧'), page.getByRole('checkbox', { name: '件数制限' }).uncheck()]);
   await page.getByRole('link', { name: '印刷へ', exact: true }).click();
-  await page.getByLabel('原本PDF').waitFor();
+  await settings.waitFor();
+  assert.equal(await page.getByLabel('原本PDF').count(), 0);
   await titleButton('戻る').click();
   await page.getByRole('link', { name: '印刷へ', exact: true }).waitFor();
   assert.equal(await page.getByLabel('状態', { exact: true }).inputValue(), '発行済み');
@@ -293,6 +344,7 @@ try {
   assert.equal(await page.getByRole('checkbox', { name: '件数制限' }).isChecked(), false);
   await titleButton('メニュー').click();
   await menu().getByRole('link', { name: /F文書印刷/ }).click();
+  await settings.click();
   await page.getByLabel('原本PDF').selectOption(doc.文書ID);
   await page.getByText('自動印刷先：複合機（文書分類）').waitFor();
   await page.getByRole('button', { name: '印刷依頼', exact: true }).click();
@@ -315,6 +367,7 @@ try {
   await page.getByRole('button', { name: '候補を再取得' }).click();
   await page.getByText('プリンター取得停止中').waitFor();
   const before = requests.filter(x => x === '/core/F文書印刷/登録').length;
+  await settings.click();
   await page.getByRole('button', { name: 'ブラウザーで印刷' }).click();
   await page.waitForFunction(() => document.body.dataset.manualPdf === 'application/pdf %PDF-');
   assert.equal(requests.filter(x => x === '/core/F文書印刷/登録').length, before);

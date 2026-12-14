@@ -20,5 +20,9 @@ export function F列フィルタ(keys: string[], reload: () => void) {
     return Object.fromEntries(keys.filter(key => values[key].trim()).map(key => [key, values[key].trim()]));
   }
   onBeforeUnmount(() => window.clearTimeout(timer));
-  return { values, change, restore, snapshot };
+  function clear() {
+    window.clearTimeout(timer);
+    for (const key of keys) values[key] = '';
+  }
+  return { values, change, restore, snapshot, clear };
 }

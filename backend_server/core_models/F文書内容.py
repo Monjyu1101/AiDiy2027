@@ -1,12 +1,14 @@
 # COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
 # Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE.
 
-from sqlalchemy import inspect, Boolean, Column, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import inspect, Boolean, Column, ForeignKey, Index, Integer, String, Text, func, select, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 from audit_columns import 保守項目
-from core_crud.utils import create_audit_fields
+from core_crud.utils import create_audit_fields, update_audit_fields
+from core_models.C採番 import C採番
+import database
 from database import _engine
 from database_paths import database_path
 
@@ -42,8 +44,7 @@ def initialize_filing(engine=filing_engine, *, restore_originals=True):
             from core_filing.recovery import 原本索引を復元
 
             原本索引を復元(conn)
-        if "F文書発行" in tables:
-            jobs.既発行旧版を無効化(conn)
+        jobs.旧版を無効化(conn)
 
 
 def get_filing_db():
@@ -62,6 +63,30 @@ class F文書分類(保守項目, FilingBase):
     有効 = Column(Boolean, nullable=False, default=True)
 
 
+class 文書採番エラー(RuntimeError):
+    pass
+
+
+def 文書伝票IDを採番(conn, 操作者, 件数=1) -> list[str]:
+    """ファイリングの書込中にCore側で連番を確保する。原本保存失敗時は欠番とする。"""
+    if not 件数:
+        return []
+    最大番号 = conn.scalar(select(func.max(F文書内容.文書伝票ID)))
+    下限 = max(10000, int(最大番号[2:]) if 最大番号 else 0)
+    with database.SessionLocal.begin() as core:
+        core.execute(insert(C採番).values(
+            採番ID="F文書内容", 最終採番値=下限, 採番備考="文書伝票IDの採番（FD）", 有効=True,
+            **create_audit_fields(操作者),
+        ).on_conflict_do_nothing(index_elements=[C採番.採番ID]))
+        最終値 = func.max(C採番.最終採番値, 下限) + 件数
+        終値 = core.scalar(update(C採番).where(
+            C採番.採番ID == "F文書内容", C採番.有効.is_(True), 最終値 <= 99999999,
+        ).values(最終採番値=最終値, **update_audit_fields(操作者)).returning(C採番.最終採番値))
+        if 終値 is None:
+            raise 文書採番エラー("C採番の「F文書内容」が無効か上限に達しています。")
+    return [f"FD{番号:08d}" for 番号 in range(終値 - 件数 + 1, 終値 + 1)]
+
+
 class F文書内容(保守項目, FilingBase):
     __tablename__ = "F文書内容"
     __table_args__ = (
@@ -71,6 +96,7 @@ class F文書内容(保守項目, FilingBase):
     )
 
     文書ID = Column(String(32), primary_key=True)
+    文書伝票ID = Column(String(10), nullable=False, unique=True)
     利用者ID = Column(Text, nullable=False)
     文書分類ID = Column(String(40), ForeignKey("F文書分類.文書分類ID"), nullable=False)
     文書日付 = Column(String(10), nullable=False)
@@ -79,7 +105,7 @@ class F文書内容(保守項目, FilingBase):
     文書束ID = Column(String(32), nullable=False)
     タイトル = Column(Text, nullable=False)
     取引先ID = Column(Text, nullable=True)
-    取引先 = Column(Text, nullable=False)
+    取引先名 = Column(Text, nullable=False)
     金額 = Column(Integer)
     備考 = Column(Text, nullable=False)
     ファイル名 = Column(Text, nullable=False)
@@ -96,4 +122,4 @@ class F文書印刷確認(保守項目, FilingBase):
     __tablename__ = "F文書印刷確認"
 
     文書ID = Column(String(32), ForeignKey("F文書内容.文書ID"), primary_key=True)
-    確認日時 = Column(Text, nullable=False)
+    印刷確認日時 = Column(Text, nullable=False)

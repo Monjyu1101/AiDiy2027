@@ -271,9 +271,9 @@ try {
     const detail = page.locator('.composition-table tbody tr').first();
     await detail.locator('select option[value="ITEM"]').waitFor({state: 'attached'});
     const selector = detail.locator('select');
-    const quantity = kind === '仕入' ? detail.getByRole('textbox', { name: '数量', exact: true }) : detail.locator('input[inputmode="numeric"]').first();
-    const price = detail.getByRole('textbox', { name: kind === '仕入' ? '仕入単価' : '単価', exact: true });
-    const amount = detail.getByRole('textbox', { name: kind === '仕入' ? '仕入金額' : '金額', exact: true });
+    const quantity = kind === '仕入' ? detail.getByRole('textbox', { name: '仕入数量', exact: true }) : detail.locator('input[inputmode="numeric"]').first();
+    const price = detail.getByRole('textbox', { name: '単価', exact: true });
+    const amount = detail.getByRole('textbox', { name: '金額', exact: true });
     await selector.selectOption('ITEM');
     if (kind === '売上') {
       assert.equal(await price.inputValue(), '100.25');

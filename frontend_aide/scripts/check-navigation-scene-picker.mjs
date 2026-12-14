@@ -26,7 +26,7 @@ const project=ref({path:'/fixture',name:'fixture'});window.changeProject=()=>pro
  return {contents:compiled.content+`\n{const style=document.createElement('style');style.textContent=${JSON.stringify(descriptor.styles.map(s=>s.src?readFileSync(join(dirname(args.path),s.src),'utf8'):s.content).join('\n'))};document.head.append(style);}`,resolveDir:dirname(args.path)};
 });}}]});
 if(process.argv.includes('--compile-only')){removeMockDirectory(temporary);console.log('PASS: Navi and context-menu Vue components compile in the isolated browser harness.');process.exit(0);}
-const css=readFileSync(join(root,useDist?'dist/app.css':'src/style.css'),'utf8');
+const css=(useDist?['dist/app.css']:['src/style.css','src/components/共通表示/会話表示.css']).map(file=>readFileSync(join(root,file),'utf8')).join('\n');
 const html=`<!doctype html><meta charset="utf-8"><style>${css}\nhtml,body,#app{margin:0;width:100%;height:100%;background:#000;color:#e5edf8}</style><div id="app"></div><script src="/app.js"></script>${useDist?'<script>window.dispose=()=>document.querySelector("#app").__vue_app__?.unmount()</script>':''}`;
 const result={schemaVersion:3,navigationId:'fixture',requestId:'initial',goal:'保存済みの目標',checkedAt:Date.now(),items:[{id:'first',name:'作業項目',progress:20,reason:'検証用の根拠',weight:100,weightReason:'検証用'}],overall:{progress:20,reason:'検証用の根拠'},nextItemId:'first',nextPrompt:'次の作業'};
 let job=null,available=true,holdCancellation=false,releaseCancellation;const requests=[],cancellations=[],codeMessages=[],codeStreams=new Set();
@@ -52,27 +52,27 @@ const server=createServer(async(req,res)=>{
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const chrome=spawn(process.env.CHROME_PATH||(process.platform==='win32'?'C:/Program Files/Google/Chrome/Application/chrome.exe':'/usr/bin/chromium'),['--headless=new','--no-sandbox','--enable-unsafe-swiftshader','--remote-debugging-port=0','--window-size=720,800','--user-data-dir='+temporary,'about:blank'],{stdio:['ignore','ignore','pipe']});
 let browserErrors='';chrome.stderr.on('data',data=>{browserErrors+=String(data);});
-const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));let socket;
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));let socket,evaluate,capture;
 async function until(check,label){mockStage(label);for(let n=0;n<150;n++){if(await check())return;await sleep(50);}throw Error('Timeout: '+label);}
 try{
  let port;await until(()=>{port=readMockDebugPort(join(temporary,'DevToolsActivePort'));return port;},'Chromium').catch(error=>{throw Error(error.message+'\n'+browserErrors);});
  const target=(await(await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(t=>t.type==='page');socket=new WebSocket(target.webSocketDebuggerUrl);await once(socket,'open');
  let id=0;const pending=new Map(),errors=[];socket.on('message',value=>{const data=JSON.parse(value);if(data.id){pending.get(data.id)?.(data);pending.delete(data.id);}if(data.method==='Runtime.exceptionThrown'){errors.push(data.params);console.log('BROWSER_EXCEPTION: '+JSON.stringify(data.params));}});
  const send=(method,params={})=>new Promise(resolve=>{pending.set(++id,resolve);socket.send(JSON.stringify({id,method,params}));});
- const evaluate=async expression=>{const response=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true,userGesture:true});assert.equal(response.result?.exceptionDetails,undefined,JSON.stringify(response));return response.result.result.value;};
+ evaluate=async expression=>{const response=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true,userGesture:true});assert.equal(response.result?.exceptionDetails,undefined,JSON.stringify(response));return response.result.result.value;};
  const point=selector=>evaluate(`(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()`);
  const mouse=async(type,selectorOrPoint)=>{const p=typeof selectorOrPoint==='string'?await point(selectorOrPoint):selectorOrPoint;await send('Input.dispatchMouseEvent',{type,button:'left',clickCount:1,...p});return p;};
  const click=async selector=>{const p=await mouse('mousePressed',selector);await mouse('mouseReleased',p);};
  const menu=()=>evaluate(`!!document.querySelector('.navigation-scene-picker')`);
  const reset=async()=>{job=null;available=true;await send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}`});await until(()=>evaluate(`document.querySelector('.navigation-evaluate')?.disabled===false`),'buttons');};
- const capture=async name=>{writeFileSync(join(output,name+'.png'),Buffer.from((await send('Page.captureScreenshot',{format:'png'})).result.data,'base64'));};
+ capture=async name=>{writeFileSync(join(output,name+'.png'),Buffer.from((await send('Page.captureScreenshot',{format:'png'})).result.data,'base64'));};
  const rightClick=async selector=>{const p=await point(selector);for(const type of ['mousePressed','mouseReleased'])await send('Input.dispatchMouseEvent',{type,button:'right',clickCount:1,...p});};
  const key=async(key,code=key,extra={})=>{for(const type of ['keyDown','keyUp'])await send('Input.dispatchKeyEvent',{type,key,code,...extra,...(type==='keyDown'&&['Enter',' '].includes(key)?{text:key==='Enter'?'\r':' ',unmodifiedText:key==='Enter'?'\r':' '}: {})});};
  await send('Runtime.enable');await send('Page.enable');await send('Page.bringToFront');
  const scenesOnly=process.argv.includes('--scenery-only');
  for(const selector of ['.navigation-start','.navigation-evaluate']){
    await reset();const before=requests.length;await rightClick(selector);await until(menu,'grouped menu');
-   assert.deepEqual(await evaluate(`[...document.querySelectorAll('.navigation-scene-group')].map(g=>({label:g.getAttribute('aria-label'),count:g.querySelectorAll('[role="menuitem"]').length}))`),[{label:'2D',count:2},{label:'3D',count:7}]);
+   assert.deepEqual(await evaluate(`[...document.querySelectorAll('.navigation-scene-group')].map(g=>({label:g.getAttribute('aria-label'),count:g.querySelectorAll('[role="menuitem"]').length}))`),[{label:'2D',count:2},{label:'3D',count:8}]);
    assert.equal(await evaluate(`[...document.querySelectorAll('.navigation-scene-group')].every(g=>[...g.querySelectorAll('[role="menuitem"]')].every(b=>b.textContent===b.dataset.scene.replace(/^ナビ/,'')&&b.textContent.endsWith(g.getAttribute('aria-label'))))`),true);
    await capture(selector.endsWith('evaluate')?'reevaluate-grouped-menu':'navigate-grouped-menu');await key('Escape');assert.equal(requests.length,before);
  }
@@ -95,7 +95,7 @@ try{
  }
  // 停止ボタンは調査/評価の区別を表示し、クリック・Enter・Spaceのいずれでも一度だけ中止する。
  // 実Codeの停止ボタンを参照し、Navi両側の通常・hover配色と白アイコンを照合する。
- await reset();await click('.navigation-code-toggle');await until(()=>evaluate(`!!document.querySelector('.navigation-code textarea')`),'Code reference');emitCode({...codeState,実行中:true});await until(()=>evaluate(`!!document.querySelector('.navigation-code .stop')`),'Code stop reference');
+ await reset();await click('.navigation-code-toggle');await until(()=>evaluate(`!!document.querySelector('.navigation-code textarea')&&!document.querySelector('.navigation-handoff').disabled`),'Code reference');emitCode({...codeState,実行中:true});await until(()=>evaluate(`!!document.querySelector('.navigation-code .stop')`),'Code stop reference');
  const stopStyle=selector=>evaluate(`(()=>{const button=document.querySelector(${JSON.stringify(selector)}),style=getComputedStyle(button),icon=button.querySelector('img'),iconStyle=getComputedStyle(icon),label=button.querySelector('span'),labelStyle=getComputedStyle(label);return {background:style.backgroundColor,color:style.color,border:style.borderTopColor,filter:iconStyle.filter,iconWidth:iconStyle.width,iconHeight:iconStyle.height,fontSize:labelStyle.fontSize,fontWeight:labelStyle.fontWeight,lineHeight:labelStyle.lineHeight};})()`);
  await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:0,y:0});const codeStopStyle=await stopStyle('.navigation-code .stop');assert.equal(codeStopStyle.background,'rgb(224, 68, 88)');assert.equal(codeStopStyle.color,'rgb(255, 255, 255)');await capture('code-stop-reference');
  await send('Input.dispatchMouseEvent',{type:'mouseMoved',...await point('.navigation-code .stop')});const codeHoverStyle=await stopStyle('.navigation-code .stop');assert.equal(codeHoverStyle.background,'rgb(200, 50, 70)');emitCode(codeState);
@@ -113,9 +113,25 @@ try{
  }
  }
  await send('Emulation.clearDeviceMetricsOverride');
- for(const [scene,selector]of [['ナビ羽衣ライディング3D','.ナビ羽衣ライディング3D'],['ナビ花火3D','.ナビ花火3D'],['ナビアクアリウム3D','.ナビアクアリウム3D'],['ナビ万華鏡2D','.ナビ万華鏡2D'],['ナビ水面波紋3D','.ナビ水面波紋3D'],['ナビ時計2D','.ナビ時計2D'],['ナビ迷路3D','.ナビ迷路3D'],['ナビ依頼文3D','.ナビ依頼文3D'],['ナビ夜間飛行3D','.ナビ夜間飛行3D']]){
-  if(scenesOnly&&!useDist&&!['ナビアクアリウム3D','ナビ万華鏡2D','ナビ水面波紋3D'].includes(scene))continue;
-  await reset();const before=requests.length;await rightClick('.navigation-evaluate');await until(menu,'scene menu');await click('[data-scene="'+scene+'"]');await until(()=>requests.length===before+1,'scene run');await until(()=>evaluate(`!!document.querySelector(${JSON.stringify(selector)})`),'selected '+scene);assert.equal(requests.at(-1).action,'evaluate');assert.equal(await menu(),false);assert.equal(await evaluate(`document.querySelector(${JSON.stringify(selector)}).dataset.scene`),scene);if(scene==='ナビ羽衣ライディング3D'){await until(()=>evaluate(`!!document.querySelector('.ナビ羽衣ライディング3D.ready canvas')`),'羽衣ライディングのWebGL描画');assert.match(await evaluate(`document.querySelector('.ナビ羽衣ライディング3D').getAttribute('aria-label')`),/^ナビ羽衣ライディング3D。/);await sleep(1500);await capture('selected-hagoromo-riding');}if(['ナビアクアリウム3D','ナビ万華鏡2D','ナビ水面波紋3D'].includes(scene)){if(scene==='ナビ水面波紋3D')await until(()=>evaluate(`!!document.querySelector('.ナビ水面波紋3D.ready')`),'3D water ready');if(scene==='ナビアクアリウム3D')await until(()=>evaluate(`!!document.querySelector('.ナビアクアリウム3D.ready')`),'3D aquarium ready');await sleep(800);await capture('selected-'+scene);}
+ for(const [scene,selector]of [['ナビ羽衣ライディング3D','.ナビ羽衣ライディング3D'],['ナビ花火3D','.ナビ花火3D'],['ナビアクアリウム3D','.ナビアクアリウム3D'],['ナビ万華鏡2D','.ナビ万華鏡2D'],['ナビ水面波紋3D','.ナビ水面波紋3D'],['ナビ時計2D','.ナビ時計2D'],['ナビ迷路3D','.ナビ迷路3D'],['ナビ依頼文3D','.ナビ依頼文3D'],['ナビ折り紙3D','.ナビ折り紙3D'],['ナビ夜間飛行3D','.ナビ夜間飛行3D']]){
+  await reset();const before=requests.length;await rightClick('.navigation-evaluate');await until(menu,'scene menu');await click('[data-scene="'+scene+'"]');await until(()=>requests.length===before+1,'scene run');await until(()=>evaluate(`!!document.querySelector(${JSON.stringify(selector)})`),'selected '+scene);assert.equal(requests.at(-1).action,'evaluate');assert.equal(await menu(),false);assert.equal(await evaluate(`document.querySelector(${JSON.stringify(selector)}).dataset.scene`),scene);
+  assert.equal(await evaluate(`document.querySelector('.navi-view-bar [role="status"]').textContent`),'評価中');
+  assert.ok(await evaluate(`document.querySelector('.navi-view-stage').clientHeight>80`),'待機画面の高さ');
+  if (scene==='ナビ時計2D') {
+    await click('.navi-view-size');
+    await until(()=>evaluate(`!!document.querySelector('.navi-view.expanded .navi-view-stop')`),'fullscreen');
+    await capture('fullscreen-clock');
+    await click('.navi-view-size');
+    await until(()=>evaluate(`!document.querySelector('.navi-view.expanded')`),'exit fullscreen');
+    assert.equal(requests.length,before+1,'表示切替は再実行しない');
+    const stopped = cancellations.length;
+    await click('.navi-view-size');
+    await until(()=>evaluate(`!!document.querySelector('.navi-view-stop')`),'fullscreen stop button');
+    await click('.navi-view-stop');
+    await until(()=>cancellations.length===stopped+1,'fullscreen cancellation');
+    await until(()=>evaluate(`!document.fullscreenElement && !document.querySelector('.navi-view')`),'restore after cancellation');
+  }
+  if(scene==='ナビ羽衣ライディング3D'){await until(()=>evaluate(`!!document.querySelector('.ナビ羽衣ライディング3D.ready canvas')`),'羽衣ライディングのWebGL描画');assert.match(await evaluate(`document.querySelector('.ナビ羽衣ライディング3D').getAttribute('aria-label')`),/^ナビ羽衣ライディング3D。/);await sleep(1500);await capture('selected-hagoromo-riding');}if(['ナビアクアリウム3D','ナビ万華鏡2D','ナビ水面波紋3D'].includes(scene)){if(scene==='ナビ水面波紋3D')await until(()=>evaluate(`!!document.querySelector('.ナビ水面波紋3D.ready')`),'3D water ready');if(scene==='ナビアクアリウム3D')await until(()=>evaluate(`!!document.querySelector('.ナビアクアリウム3D.ready')`),'3D aquarium ready');await sleep(800);await capture('selected-'+scene);}
  }
  if(!scenesOnly){
  await reset();let before=requests.length;await rightClick('.navigation-start');await until(menu,'outside menu');await click('textarea');await until(async()=>!await menu(),'outside dismiss');assert.equal(requests.length,before);
@@ -132,5 +148,5 @@ try{
  await reset();before=requests.length;p=await mouse('mousePressed','.navigation-start');await evaluate('dispose()');await sleep(600);await mouse('mouseReleased',p);assert.equal(requests.length,before,'unmount');assert.equal(await menu(),false);assert.deepEqual(errors,[]);
  }
  await evaluate('dispose()');assert.deepEqual(errors,[]);
- console.log((useDist?'DIST: ':'SOURCE: ')+(scenesOnly?'PASS: Navi menu selection and real rendering of aquarium3D / kaleidoscope2D / water3D. Screenshots: '+output:'PASS: real Vue normal/held clicks, compact right-click menus, all 10 selected scenes, outside/Escape/blur/project/unmount dismissal, keyboard, touch without hold picker, cross-document menus, embedded Code draft append without sending, persistent drafts across hide/show, research/evaluation labels and active-button click/Enter/Space cancellation. Screenshots: '+output));
+ console.log((useDist?'DIST: ':'SOURCE: ')+(scenesOnly?'PASS: Navi menu selection and rendering of all 10 scenes. Screenshots: '+output:'PASS: real Vue normal/held clicks, compact right-click menus, all 10 selected scenes, outside/Escape/blur/project/unmount dismissal, keyboard, touch without hold picker, cross-document menus, embedded Code draft append without sending, persistent drafts across hide/show, research/evaluation labels and active-button click/Enter/Space cancellation. Screenshots: '+output));
 }catch(error){try{console.log(JSON.stringify({failure:error.message,requests,cancellations,dom:await evaluate(`(()=>{const doc=window.testFrame?.contentDocument||document,p=doc.querySelector('.navigation-panel');return {iframe:!!window.testFrame,frameLoaded:doc.readyState,panel:!!p,buttons:[...doc.querySelectorAll('.navigation-run-actions button')].map(b=>({class:b.className,disabled:b.disabled,text:b.textContent})),menus:doc.querySelectorAll('.navigation-scene-picker').length,text:p?.textContent};})()`)}));await capture('failure');}catch(diagnostic){console.log('DIAGNOSTIC: '+diagnostic.message);}throw error;}finally{socket?.close();if(chrome.exitCode===null&&chrome.signalCode===null){const exited=once(chrome,'exit');chrome.kill();await exited;}for(const stream of codeStreams)stream.end();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await sleep(200);removeMockDirectory(temporary);}

@@ -22,17 +22,17 @@ const MAX_COMMENTS = 34, TEXTURE_PX = 72, BACKGROUND = 0x05070c;
 
 onMounted(() => {
   let renderer;
-  try { renderer = new THREE.WebGLRenderer({canvas: canvas.value, antialias: true, powerPreference: 'low-power'}); }
+  try { renderer = new THREE.WebGLRenderer({canvas: canvas.value, alpha: true, antialias: true, powerPreference: 'low-power'}); }
   catch { emit('unsupported'); return; }
   const el = stage.value;
-  renderer.setClearColor(BACKGROUND, 1);
+  renderer.setClearColor(0, 0);
   const scene = new THREE.Scene();scene.name='ナビ依頼文3D';
-  scene.fog = new THREE.Fog(BACKGROUND, 38, 175);   // 遠くのコメントは暗く、近づくほどはっきり見える
+  scene.fog = new THREE.Fog(BACKGROUND, 58, 178);   // 遠くのコメントは暗く、近づくほどはっきり見える
   const camera = new THREE.PerspectiveCamera(62, 1, .2, 300);
   const plane = new THREE.PlaneGeometry(1, 1);
   // 星は文字の背面にまとめて描き、視点を通過する前に消して奥へ戻す。
   const sky = new THREE.BufferGeometry();
-  const stars = new Float32Array(600 * 3);
+  const stars = new Float32Array(1000 * 3);
   for (let i = 0; i < stars.length; i += 3) {
     stars[i] = (Math.random() - .5) * 174;
     stars[i + 1] = (Math.random() - .5) * 115;
@@ -48,7 +48,7 @@ onMounted(() => {
       void main(){
         float d = 3. + mod(position.z - uTime * 5., 145.);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position.xy, -d, 1.);
-        gl_PointSize = clamp(75. / d, 1.6, 4.);
+        gl_PointSize = clamp(100. / d, 2., 4.);
         vLight = smoothstep(3.,18.,d) * (1. - smoothstep(70.,148.,d));
       }`,
     fragmentShader: `
@@ -81,11 +81,34 @@ onMounted(() => {
 
   // コメント（板）。使い回して、作り直しを避ける。
   const pool = [], active = [];
-  function spawn(farOffset = 0) {
+  // カメラに近い文を優先する。投影した範囲が重なる間だけ奥の文字を薄くする。
+  const visible = [];
+  function adjustLabels(dt) {
+    active.sort((a, b) => b.position.z - a.position.z);
+    visible.length = 0;
+    const ease = 1 - Math.exp(-dt * 10);
+    for (const mesh of active) {
+      const depth = Math.max(1, -mesh.position.z);
+      const x = mesh.position.x / depth, y = mesh.position.y / depth;
+      const w = mesh.scale.x * .5 / depth, h = mesh.scale.y * .6 / depth;
+      const overlap = visible.some(box => Math.abs(x - box.x) < w + box.w && Math.abs(y - box.y) < h + box.h);
+      const target = overlap ? .04 : COMMENT_ALPHA;
+      mesh.material.opacity += (target - mesh.material.opacity) * ease;
+      if (!overlap) visible.push({x, y, w, h});
+    }
+  }
+  function spawn(farOffset = 0, lane = null) {
     if (active.length >= MAX_COMMENTS) return;
-    const flight = ナビ依頼文3Dの飛行を作成(segments), {texture, aspect} = textureOf(flight.text);
+    const flight = ナビ依頼文3Dの飛行を作成(segments);
+    if (lane) flight.text = segments[active.length % segments.length];
+    const {texture, aspect} = textureOf(flight.text);
+    if (lane) {
+      const [x, y, z] = lane;
+      Object.assign(flight, {x: x * Math.min(1, camera.aspect), y, z, speed: FLIGHT.speed.min, height: 2.4});
+    }
     let mesh = pool.pop();
     if (!mesh) { mesh = new THREE.Mesh(plane, new THREE.MeshBasicMaterial({transparent: true, depthWrite: false, opacity: COMMENT_ALPHA})); scene.add(mesh); }
+    mesh.material.opacity = lane ? COMMENT_ALPHA : 0;
     mesh.material.map = texture; mesh.material.color.set(flight.color); mesh.visible = true;
     const textHeight = Math.min(flight.height, Math.max(.45, FLIGHT.width / (aspect * 1.5)));   // 幅が広がりすぎる長い断片は文字を小さく
     mesh.scale.set(textHeight * aspect * 1.5, textHeight * 1.5, 1);
@@ -102,7 +125,13 @@ onMounted(() => {
     if (!doc.hidden && rect.width > 0 && rect.height > 0) {
       const nw = Math.floor(rect.width), nh = Math.floor(rect.height), dpr = Math.min(owner.devicePixelRatio || 1, 1.5);
       if (nw !== width || nh !== height) { width = nw; height = nh; renderer.setPixelRatio(dpr); renderer.setSize(width, height, false); camera.aspect = width / height; camera.updateProjectionMatrix(); }
-      if (!started) { started = true; let far = 0; for (let k = 0; k < 18; k++) { spawn(far); far += 6 + Math.random() * 10; } }
+      if (!started) {
+        started = true;
+        // 最初の断片は上下に散らし、遠景から続く文が重ならないようにする。
+        for (const lane of [[-10, 10, -64], [11, -10, -66], [16, 13, -84], [-17, -14, -88]]) spawn(0, lane);
+        let far = 0;
+        for (let k = 0; k < 14; k++) { spawn(far); far += 6 + Math.random() * 10; }
+      }
       time += dt; nextSpawn -= dt; if (nextSpawn <= 0) { spawn(); nextSpawn = .2 + Math.random() * .4; }
       for (let i = active.length - 1; i >= 0; i--) {
         const mesh = active[i], flight = mesh.userData;
@@ -110,6 +139,7 @@ onMounted(() => {
         if (mesh.position.z > FLIGHT.passed) { recycle(i); continue; }
         mesh.rotation.y = -mesh.position.x * .012;   // 少しだけ視点側へ向け、かすめて通り過ぎる感じを出す
       }
+      adjustLabels(dt);
       // 視点：ゆっくり揺れる（急な動きはしない）
       camera.position.set(Math.sin(time * .31) * 1.4, Math.sin(time * .23) * .8, 0); camera.rotation.set(Math.sin(time * .19) * .02, Math.sin(time * .27) * .03, Math.sin(time * .17) * .035);
       light.uniforms.uTime.value = time;
@@ -137,6 +167,6 @@ onBeforeUnmount(() => cleanup());
   </div>
 </template>
 <style>
-.ナビ依頼文3D{position:absolute;inset:0;overflow:hidden;background:#05070c;outline:none}
+.ナビ依頼文3D{position:absolute;inset:0;overflow:hidden;background:radial-gradient(ellipse at 66% 38%,#112442 0,transparent 48%),radial-gradient(ellipse at 32% 62%,#25183a,#060916 62%);outline:none}
 .ナビ依頼文3D canvas{display:block;width:100%;height:100%}
 </style>

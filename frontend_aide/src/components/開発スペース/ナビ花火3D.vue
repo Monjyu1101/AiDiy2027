@@ -30,7 +30,7 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const lerp = (a, b, t) => a + (b - a) * t;
 
 const VERT = `attribute float size; attribute vec3 aColor; varying vec3 vC; uniform float uScale;
-void main(){ vC = aColor; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = clamp(size * uScale / max(-mv.z, 0.1), 0.0, 96.0); gl_Position = projectionMatrix * mv; }`;
+void main(){ vC = aColor; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = clamp(1.45 * size * uScale / max(-mv.z, 0.1), 0.0, 96.0); gl_Position = projectionMatrix * mv; }`;
 const FRAG = `varying vec3 vC;
 void main(){
   float d = length(gl_PointCoord - 0.5) * 2.0;
@@ -58,13 +58,21 @@ onMounted(() => {
   const reduced = false;
   const pixelRatio = Math.min(globalThis.devicePixelRatio || 1, 2);
   renderer.setPixelRatio(pixelRatio);
-  renderer.setClearColor(0x000000, 1);
   const scene = new THREE.Scene();scene.name='ナビ花火3D';
-  scene.fog = new THREE.FogExp2(0x000000, .006);
+  // 加算合成する火花の背景は不透明にして、粒子の四隅を透過色で汚さない。
+  const sky = stage.value.ownerDocument.createElement('canvas');
+  sky.width = sky.height = 512;
+  const ctx = sky.getContext('2d');
+  const dusk = ctx.createRadialGradient(256, 320, 0, 256, 320, 348);
+  dusk.addColorStop(0, '#201837'); dusk.addColorStop(.52, '#09142c'); dusk.addColorStop(1, '#020511');
+  ctx.fillStyle = dusk; ctx.fillRect(0, 0, 512, 512);
+  scene.background = new THREE.CanvasTexture(sky);
+  scene.background.colorSpace = THREE.SRGBColorSpace;
+  scene.fog = new THREE.FogExp2(0x09142c, .008);
   const camera = new THREE.PerspectiveCamera(62, 1, .1, 600);
 
   // 地面の薄い格子（奥行きの目安）と星。
-  const ground = new THREE.GridHelper(300, 30, 0x0d2b3a, 0x081a24);
+  const ground = new THREE.GridHelper(300, 30, 0x284060, 0x172644);
   scene.add(ground);
   const starCount = 360, starPos = new Float32Array(starCount * 3);
   for (let i = 0; i < starCount; i++) {
@@ -160,7 +168,7 @@ onMounted(() => {
 
   // 視点の楕円軌道（ケプラー軌道）。焦点は花火の中心で、近点付近（中心部）ほど速く通り抜ける。
   // 軌道は遠点（動きが遅い所）を通過するたびに、次のランダムな軌道（大きさ・扁平さ・向き・傾き・回る向き）へ滑らかに移る。
-  const orbit = { a: 30, e: .72, om: rand(0, TAU), inc: rand(.1, .8), M: rand(0, TAU), dir: 1 }, target = { ...orbit };
+  const orbit = { a: 30, e: .72, om: rand(0, TAU), inc: rand(.1, .8), M: rand(1.1, 2.4), dir: 1 }, target = { ...orbit };
   function newOrbit() {
     // 近点距離 rp を中心付近（打ち上げの円の内側、火花の真ん中）に取り、そこを速く突っ切る軌道にする。e = 1 - rp / a。
     target.a = rand(22, 40); target.e = 1 - rand(2.5, 9) / target.a; target.om = rand(0, TAU); target.inc = rand(-.9, .9); target.dir = Math.random() < .5 ? 1 : -1;
@@ -201,6 +209,21 @@ onMounted(() => {
   // 入力：スペースキーを押し下げている間だけ力を貯める。
   const input = { hover: false, space: false, held: 0 };
   let nextAuto = 1, salvo = 0, last = performance.now(), raf = 0, disposed = false, w = 0, hgt = 0;
+  function updateSparks(sdt, nowMs) {
+    // 火花の更新
+    const tp = Math.min(1, sdt * 18);
+    for (let i = 0; i < POOL; i++) {
+      if (life[i] <= 0) continue;
+      life[i] -= sdt; const o = i * 3;
+      if (life[i] <= 0) { siz[i] = 0; pos[o + 1] = -999; col[o] = col[o + 1] = col[o + 2] = 0; continue; }
+      const dk = Math.exp(-drag[i] * sdt); vel[o] *= dk; vel[o + 1] = vel[o + 1] * dk - grav[i] * sdt; vel[o + 2] *= dk;
+      pos[o] += vel[o] * sdt; pos[o + 1] += vel[o + 1] * sdt; pos[o + 2] += vel[o + 2] * sdt;
+      if (pos[o + 1] < 0) { pos[o + 1] = 0; vel[o + 1] *= -.2; }
+      const f = life[i] / maxLife[i], fade = f < .35 ? f / .35 : 1, tw = .75 + .25 * Math.sin(nowMs * .03 + i);
+      col[o] = base[o] * fade * tw; col[o + 1] = base[o + 1] * fade * tw; col[o + 2] = base[o + 2] * fade * tw; siz[i] = size0[i] * (.45 + .55 * f);
+      if (trailing[i] && Math.random() < tp) spark(pos[o], pos[o + 1], pos[o + 2], 0, 0, 0, base[o] * .7, base[o + 1] * .7, base[o + 2] * .7, .5, 1, 1, size0[i] * .6, false);
+    }
+  }
   function frame(nowMs) {
     if (disposed) return;
     raf = requestAnimationFrame(frame);
@@ -219,19 +242,7 @@ onMounted(() => {
       for (let k = 0; k < n; k++) { const t = rand(0, TAU), rr = RING_R * Math.sqrt(Math.random()), c = color(.08 + p * .55, .6); spark(Math.cos(t) * rr, .2, Math.sin(t) * rr, rand(-.8, .8), 4 + 12 * p + rand(0, 4), rand(-.8, .8), c.r, c.g, c.b, rand(.5, .9), 1, 2, .4 + p * .5, false); }
     }
     updateShells(sdt);
-    // 火花の更新
-    const tp = Math.min(1, sdt * 18);
-    for (let i = 0; i < POOL; i++) {
-      if (life[i] <= 0) continue;
-      life[i] -= sdt; const o = i * 3;
-      if (life[i] <= 0) { siz[i] = 0; pos[o + 1] = -999; col[o] = col[o + 1] = col[o + 2] = 0; continue; }
-      const dk = Math.exp(-drag[i] * sdt); vel[o] *= dk; vel[o + 1] = vel[o + 1] * dk - grav[i] * sdt; vel[o + 2] *= dk;
-      pos[o] += vel[o] * sdt; pos[o + 1] += vel[o + 1] * sdt; pos[o + 2] += vel[o + 2] * sdt;
-      if (pos[o + 1] < 0) { pos[o + 1] = 0; vel[o + 1] *= -.2; }
-      const f = life[i] / maxLife[i], fade = f < .35 ? f / .35 : 1, tw = .75 + .25 * Math.sin(nowMs * .03 + i);
-      col[o] = base[o] * fade * tw; col[o + 1] = base[o + 1] * fade * tw; col[o + 2] = base[o + 2] * fade * tw; siz[i] = size0[i] * (.45 + .55 * f);
-      if (trailing[i] && Math.random() < tp) spark(pos[o], pos[o + 1], pos[o + 2], 0, 0, 0, base[o] * .7, base[o + 1] * .7, base[o + 2] * .7, .5, 1, 1, size0[i] * .6, false);
-    }
+    updateSparks(sdt, nowMs);
     geo.attributes.position.needsUpdate = true; geo.attributes.aColor.needsUpdate = true; geo.attributes.size.needsUpdate = true;
     updateCamera(dt);
     renderer.render(scene, camera);
@@ -245,6 +256,13 @@ onMounted(() => {
   }
   const ro = new ResizeObserver(resize); ro.observe(stage.value); resize();
   orbitPosition(camPos); camera.position.copy(camPos); camera.lookAt(CENTER);
+  // 開始直後から開花が見えるように視線に直交する方向へ二発を配置し、尾も先に伸ばす。
+  const side = new THREE.Vector3().subVectors(camPos, CENTER).cross(camera.up).normalize();
+  burst(-side.x * 6, 19, -side.z * 6, 'double', .085, 1.55);
+  for (let i = 0; i < 20; i++) {
+    if (i === 5) burst(side.x * 7, 14, side.z * 7, 'sphere', .53, 1.15);
+    updateSparks(.025, last - (20 - i) * 25);
+  }
   launch(); launch();
 
   const el = stage.value;
@@ -274,7 +292,7 @@ onMounted(() => {
     disposed = true; cancelAnimationFrame(raf); ro.disconnect();
     el.removeEventListener('pointerenter', onEnter); el.removeEventListener('pointerleave', onLeave);
     unbindKeys();
-    ground.geometry.dispose(); ground.material.dispose(); starGeo.dispose(); starMat.dispose(); geo.dispose(); mat.dispose();
+    scene.background.dispose(); ground.geometry.dispose(); ground.material.dispose(); starGeo.dispose(); starMat.dispose(); geo.dispose(); mat.dispose();
     renderer.dispose(); renderer.forceContextLoss();
   };
 });
@@ -284,15 +302,14 @@ onBeforeUnmount(() => cleanup());
   <div ref="stage" data-scene="ナビ花火3D" class="ナビ花火3D" :class="{ ready }" tabindex="0" role="img" aria-label="ナビ花火3D。ナビ調査中の花火。スペースキーを押し続けて力を貯め、離すと大玉を打ち上げます。">
     <canvas ref="canvas"></canvas>
     <div v-show="charge > 0" class="navigation-fireworks-gauge" aria-hidden="true"><i :style="{ width: charge * 100 + '%' }"></i></div>
-    <small v-if="ready" class="navigation-fireworks-hint" aria-hidden="true">スペースキーを押し続けて貯め、離して大玉を打ち上げ</small>
+    <small v-if="ready" class="navi-controls navigation-fireworks-hint" aria-hidden="true"><span><kbd>Space</kbd> 長押しでためて、離して打ち上げ</span></small>
   </div>
 </template>
 <style>
-.ナビ花火3D{position:absolute;inset:0;overflow:hidden;background:#000;outline:none;touch-action:none}
+.ナビ花火3D{position:absolute;inset:0;overflow:hidden;background:#020511;outline:none;touch-action:none}
 .ナビ花火3D canvas{display:block;width:100%;height:100%}
 .ナビ花火3D:focus-visible{box-shadow:inset 0 0 0 2px #8de8e0}
-.navigation-fireworks-hint{position:absolute;left:0;right:0;bottom:7px;text-align:center;color:#f3dec1;font-size:11px;pointer-events:none;text-shadow:0 1px 3px #000,0 0 7px #000}
-.navigation-fireworks-gauge{position:absolute;left:25%;right:25%;bottom:24px;height:5px;background:#10202a;border:1px solid #2c5a6c;pointer-events:none}
+.navigation-fireworks-gauge{position:absolute;left:25%;right:25%;bottom:48px;height:5px;background:#10202a;border:1px solid #2c5a6c;pointer-events:none}
 .navigation-fireworks-gauge>i{display:block;height:100%;background:linear-gradient(to right,#ff9547,#ffc770,#fff7df);box-shadow:0 0 10px #ffc066a8;position:relative}
 .navigation-fireworks-gauge>i::after{content:"";position:absolute;right:0;top:-2px;width:3px;height:9px;background:white;box-shadow:0 0 8px #ffe3aa}
 </style>

@@ -99,7 +99,7 @@ onBeforeUnmount(() => {
         <button v-else-if="!準備済み && エラー" type="button" class="btn btn-primary" @click="読む">再読み込み</button>
       </div>
       <p v-if="エラー" role="alert" class="message-error">{{ エラー }}</p>
-      <form v-if="準備済み" class="detail-form" @input.capture="入力変更" @change.capture="入力変更" @submit.prevent="保存">
+      <form v-if="準備済み" class="detail-form" @input="入力変更" @change="入力変更" @submit.prevent="保存">
         <div class="tab-header">
           <button type="button" class="tab-btn" :class="{ active: activeTab === 'content' }" :aria-pressed="activeTab === 'content'" @click="activeTab = 'content'">内容</button>
           <button type="button" class="tab-btn" :class="{ active: activeTab === 'others' }" :aria-pressed="activeTab === 'others'" @click="activeTab = 'others'">その他</button>

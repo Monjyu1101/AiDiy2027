@@ -359,7 +359,21 @@ onMounted(() => {
   const sky = new THREE.Mesh(track(new THREE.SphereGeometry(900, 24, 16)), track(new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     vertexShader: 'varying vec3 v;void main(){v=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: 'varying vec3 v;void main(){float h=clamp(v.y,-.2,1.);vec3 top=vec3(.010,.018,.065),mid=vec3(.035,.06,.16),hor=vec3(.22,.12,.26);vec3 c=mix(hor,mid,smoothstep(0.,.25,h));c=mix(c,top,smoothstep(.2,.9,h));c+=vec3(.05,.12,.14)*pow(1.-abs(v.y),9.)*.7;gl_FragColor=vec4(c,1.);}',
+    fragmentShader: `varying vec3 v;
+      void main(){
+        vec3 dir=normalize(v);
+        float h=dir.y;
+        vec3 c=mix(vec3(.29,.16,.34),vec3(.045,.082,.2),smoothstep(0.,.24,h));
+        c=mix(c,vec3(.008,.015,.06),smoothstep(.2,.82,h));
+        // 天球上にゆるく蛇行する光のカーテン。機体を傾けても空に固定する。
+        float a=atan(dir.x,dir.z);
+        float fold=sin(4.*a+sin(7.*a))*.06+sin(11.*a)*.018;
+        float d=h-.27-fold;
+        float veil=smoothstep(-.055,.012,d)*exp(-max(d,0.)*10.);
+        float pleats=.8+.12*sin(67.*a+7.*d)+.08*sin(143.*a);
+        c+=mix(vec3(.06,.65,.49),vec3(.28,.16,.56),smoothstep(.01,.18,d))*veil*pleats*.6;
+        gl_FragColor=vec4(c,1.);
+      }`,
   })));
   sky.renderOrder = -2; scene.add(sky);
   const starPos = new Float32Array(900 * 3);
@@ -768,7 +782,7 @@ onBeforeUnmount(() => cleanup());
   <div ref="stage" data-scene="ナビ夜間飛行3D" class="ナビ夜間飛行3D" :class="{ready}" tabindex="0" role="img" aria-label="ナビ夜間飛行3D。ナビ調査中の遊び場。夜間飛行のコックピットから、夜の森林の上を左右から上がる花火と火花の中を突っ切って飛び続けます。左右キーで傾けて旋回、上下キーで加減速、Spaceで横転します。">
     <canvas ref="canvas" class="navigation-nightflight-world"></canvas>
     <canvas ref="hud" class="navigation-nightflight-hud" aria-hidden="true"></canvas>
-    <small v-if="ready" class="navigation-nightflight-hint" aria-hidden="true">←→で傾けて旋回 / ↑↓で加減速 / Spaceで横転</small>
+    <small v-if="ready" class="navigation-nightflight-hint" aria-hidden="true">← → 旋回　↑ ↓ 加減速　Space 横転</small>
   </div>
 </template>
 <style>
@@ -776,5 +790,5 @@ onBeforeUnmount(() => cleanup());
 .ナビ夜間飛行3D canvas{position:absolute;inset:0;display:block;width:100%;height:100%}
 .navigation-nightflight-hud{pointer-events:none}
 .ナビ夜間飛行3D:focus-visible{box-shadow:inset 0 0 0 2px #8de8e0}
-.navigation-nightflight-hint{position:absolute;left:0;right:0;bottom:3px;text-align:center;color:#6f95a8;font-size:10px;pointer-events:none;text-shadow:0 0 4px #000;opacity:.8}
+.navigation-nightflight-hint{position:absolute;left:0;right:0;bottom:3px;text-align:center;color:#bbdaec;font-size:clamp(10px,1.5cqi,14px);pointer-events:none;text-shadow:0 0 4px #000}
 </style>

@@ -30,6 +30,7 @@ class InstancedMesh extends Object3D {
 const THREE={Color,Object3D,InstancedMesh,Scene:Object3D,Group:Object3D,PerspectiveCamera:Object3D,FogExp2:Object3D,
  AmbientLight:Light,DirectionalLight:Light,PointLight:Light,PlaneGeometry:Geometry,BoxGeometry:Geometry,
  MeshStandardMaterial:Material,SpriteMaterial:Material,CanvasTexture:Geometry,Matrix4:class {makeScale(){return this;}},
+ GridHelper:class extends Object3D {geometry=new Geometry();material=new Material();},
  Mesh:class extends Object3D {constructor(geometry,material){super();this.material=material;}},
  Sprite:class extends Object3D {constructor(material){super();this.material=material;}}};
 const seeded=seed=>()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
