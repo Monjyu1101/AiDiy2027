@@ -14,7 +14,7 @@ const doc = { 文書ID: 'a'.repeat(32), タイトル: '売上テスト', 文書�
 const category = { 文書分類ID: '売上伝票', 文書分類名: '売上伝票', 有効: true, プリンター: null };
 const stamp = Object.fromEntries(['F文書内容','F文書発行','F文書印刷'].map(key => [key, { 件数: 1, 最終更新日時: 'a' }]));
 const state = { F文書発行: '稼働中', F文書印刷: '停止中' };
-let requests = [], submitted, printerOffline = false, issued = false, issuedForPrint = false;
+let requests = [], submitted, issueSubmission, printerOffline = false, issued = false, issuedForPrint = false;
 try {
   const page = await browser.newPage();
   await page.clock.install();
@@ -70,6 +70,7 @@ try {
         data = state[kind];
       }
       if (kind === 'F文書印刷' && action === '登録') submitted = route.request().postDataJSON();
+      if (kind === 'F文書発行' && action === '売上登録') issueSubmission = route.request().postDataJSON();
     }
     return route.fulfill({ json: { status: 'OK', message: '', data } });
   });
@@ -248,6 +249,13 @@ try {
   await titleButton('メニュー').click();
   issued = true;
   await menu().getByRole('link', { name: /F文書発行/ }).click();
+  await page.getByLabel('売上伝票ID', { exact: true }).fill('HO00000001');
+  await Promise.all([waitFor('/core/F文書発行/売上登録'),
+    page.getByRole('button', { name: 'PDF文書発行', exact: true }).click()]);
+  await page.getByText('PDF文書発行依頼を登録しました。').waitFor();
+  assert.deepEqual(issueSubmission, { 売上伝票ID: 'HO00000001' });
+  assert.equal(await page.getByRole('dialog').count(), 0);
+  assert.equal(await page.getByRole('combobox', { name: '用紙サイズ', exact: true }).count(), 0);
   await page.getByLabel('状態', { exact: true }).selectOption('発行済み');
   await page.getByRole('textbox', { name: 'キーワード' }).fill('保存した条件');
   await Promise.all([waitFor('/core/F文書発行/処理一覧'), page.getByRole('button', { name: '再検索' }).click()]);

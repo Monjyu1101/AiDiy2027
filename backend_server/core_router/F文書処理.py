@@ -49,7 +49,7 @@ class 制御(入力):
 
 class 売上入力(入力):
     売上伝票ID: str = Field(min_length=1, max_length=100)
-    用紙サイズ: 用紙サイズ型 = 既定用紙サイズ
+    用紙サイズ: Literal["A4"] = 既定用紙サイズ
 
 
 class 印刷入力(文書キー):
@@ -101,7 +101,7 @@ def 売上登録(req: 売上入力, db: DB, user: 所有ID, audit: 監査情報,
     tax = data["税額"]
     if hasattr(tax, "model_dump"):
         data["税額"] = tax.model_dump()
-    html = 伝票HTML(data, 帳票宛名(partner, name), 帳票宛名(issuer, issuer.取引先名), req.用紙サイズ)
+    html = 伝票HTML(data, 帳票宛名(partner, name), 帳票宛名(issuer, issuer.取引先名))
     apps.rollback()
     frozen = html.encode("utf-8")
     if len(frozen) > 2 * 1024 * 1024:

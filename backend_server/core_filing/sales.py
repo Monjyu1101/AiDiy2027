@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from html import escape
 
-from .paper import 既定用紙サイズ, 用紙, 用紙サイズ型
+from .paper import 既定用紙サイズ, 用紙
 
 
 @dataclass(frozen=True)
@@ -39,8 +39,8 @@ def _登録番号行(value):
     return f'<div class="line">登録番号：{t(value)}</div>' if value else ""
 
 
-def 伝票HTML(data, 宛先: 宛名, 発行元: 宛名, 用紙サイズ: 用紙サイズ型 = 既定用紙サイズ):
-    幅, 高さ, _, _ = 用紙[用紙サイズ]
+def 伝票HTML(data, 宛先: 宛名, 発行元: 宛名):
+    幅, 高さ, _, _ = 用紙[既定用紙サイズ]
     details = "".join(
         "<tr>" + "".join(f"<td>{t(v)}</td>" for v in (
             row["明細SEQ"], row["商品名"] or row["商品ID"], row["売上数量"], row["単位"],
@@ -68,18 +68,22 @@ def 伝票HTML(data, 宛先: 宛名, 発行元: 宛名, 用紙サイズ: 用紙�
 * {{box-sizing:border-box;}}
 body {{margin:0;min-height:{高さ - 34}mm;display:flex;flex-direction:column;
   font:10pt/1.45 "Yu Gothic","Meiryo","Noto Sans CJK JP",sans-serif;color:#17202a;}}
-.contacts {{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7mm;break-inside:avoid;}}
-.party {{min-width:0;overflow-wrap:anywhere;}}
-.issuer {{border-left:1px solid #a1a8ae;padding:5mm 0 0 6mm;}}
+.heading {{break-after:avoid;}}
+h1 {{margin:0 0 1mm;text-align:center;letter-spacing:.15em;font-size:18pt;}}
+.date {{margin:0;text-align:right;}}
+.contacts {{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 7mm;
+  margin-top:3mm;break-inside:avoid;}}
+.party {{display:grid;grid-row:1 / 4;grid-template-rows:subgrid;min-width:0;overflow-wrap:anywhere;}}
+.recipient {{grid-column:1;}}
+.issuer {{grid-column:2;border-left:1px solid #a1a8ae;padding-left:6mm;}}
 .address {{white-space:pre-wrap;}}
-.recipient .name {{margin-top:4mm;}}
-.name {{font-size:13pt;font-weight:bold;padding-bottom:1mm;border-bottom:3px double #34404a;}}
+.before-name {{padding-bottom:3mm;}}
+.name {{display:flex;align-items:flex-end;font-size:13pt;font-weight:bold;
+  padding-bottom:1mm;border-bottom:3px double #34404a;}}
 .line {{margin-top:1mm;}}
 .line span {{display:inline-block;max-width:100%;}}
 .line span + span {{margin-left:3mm;}}
-.heading {{break-after:avoid;}}
-h1 {{margin:6mm 0 2mm;text-align:center;letter-spacing:.15em;font-size:18pt;}}
-.date {{margin:0;text-align:right;}}
+.items-heading {{margin:4mm 0 1mm;font-size:12pt;break-after:avoid;}}
 .notes {{white-space:pre-wrap;overflow-wrap:anywhere;margin:1mm 0 2mm;}}
 .details {{border-collapse:collapse;width:100%;table-layout:fixed;}}
 thead {{display:table-header-group;}} tr {{break-inside:avoid;}}
@@ -93,22 +97,24 @@ td:nth-child(7) {{white-space:pre-wrap;}}
 .tax {{border-block:1px solid #34404a;}}
 .grand {{font-weight:bold;font-size:12pt;border-bottom:3px double #34404a;}}
 </style></head><body>
-<header class="contacts">
-<section class="party recipient">
-<div>{t(宛先.郵便番号)}</div><div class="address">{t(宛先.住所)}</div>
-<div class="name">{t(宛先.名前)}{" 御中" if 宛先.名前 else ""}</div>
-<div class="line">{_連絡先("TEL", 宛先.電話番号)}</div>
-{_登録番号行(宛先.インボイス登録番号)}
+<header class="heading"><h1>商品売上伝票</h1><p class="date">売上日：{t(data["売上日"])}</p></header>
+<div class="contacts">
+<section class="party recipient" aria-label="宛先">
+<div class="before-name"><div>{t(宛先.郵便番号)}</div><div class="address">{t(宛先.住所)}</div></div>
+<div class="name"><span>{t(宛先.名前)}{" 御中" if 宛先.名前 else ""}</span></div>
+<div><div class="line">{_連絡先("TEL", 宛先.電話番号)}</div>
+{_登録番号行(宛先.インボイス登録番号)}</div>
 </section>
-<section class="party issuer">
-<div class="name">{t(発行元.名前)}</div>
-<div class="address line">{t("　".join(filter(None, (発行元.郵便番号, 発行元.住所))))}</div>
+<section class="party issuer" aria-label="発行元">
+<div aria-hidden="true"></div>
+<div class="name"><span>{t(発行元.名前)}</span></div>
+<div><div class="address line">{t("　".join(filter(None, (発行元.郵便番号, 発行元.住所))))}</div>
 <div class="line">{_連絡先("TEL", 発行元.電話番号)}{_連絡先("FAX", 発行元.FAX番号)}</div>
-{_登録番号行(発行元.インボイス登録番号)}
+{_登録番号行(発行元.インボイス登録番号)}</div>
 </section>
-</header>
-<div class="heading"><h1>商品売上伝票</h1><p class="date">売上日：{t(data["売上日"])}</p></div>
+</div>
 <p class="notes">{t(data["売上備考"])}</p>
+<h2 class="items-heading">商品明細</h2>
 <table class="details"><colgroup><col style="width:6%"><col style="width:25%"><col style="width:10%">
 <col style="width:8%"><col style="width:15%"><col style="width:17%"><col style="width:19%"></colgroup>
 <thead><tr><th>行</th><th>商品</th><th>数量</th><th>単位</th><th>単価</th><th>金額</th><th>備考</th></tr></thead>

@@ -122,12 +122,15 @@ class FilingJobsTest(unittest.TestCase):
             self.assertIn(value, compact)
 
     def test_paper_is_persisted_and_listed_separately_for_pdf_and_print(self):
-        row = self.pdf(用紙サイズ="A5")
-        self.assertEqual(row["用紙サイズ"], "A5")
+        rejected = self.post("F文書発行/売上登録", {"売上伝票ID": SALE["売上伝票ID"], "用紙サイズ": "A5"})
+        self.assertEqual(rejected.status_code, 422)
+        row = self.pdf()
+        self.assertEqual(row["用紙サイズ"], "A4")
+        self.assertEqual(self.enqueue(用紙サイズ="A4")["ID"], row["ID"])
         for route in ("F文書発行/処理一覧", "F文書内容/一覧", "F文書印刷/処理一覧"):
-            items = self.post(route, {"列フィルタ": {"用紙サイズ": "A5縦"}}).json()["data"]["items"]
-            self.assertEqual([x["用紙サイズ"] for x in items], ["A5"])
-        self.assertEqual(self.post("F文書印刷/PDF候補").json()["data"][0]["用紙サイズ"], "A5")
+            items = self.post(route, {"列フィルタ": {"用紙サイズ": "A4縦"}}).json()["data"]["items"]
+            self.assertEqual([x["用紙サイズ"] for x in items], ["A4"])
+        self.assertEqual(self.post("F文書印刷/PDF候補").json()["data"][0]["用紙サイズ"], "A4")
         body = {"依頼ID": "e" * 32, "文書ID": row["文書ID"], "プリンター": "Office", "用紙サイズ": "B5"}
         with patch.object(devices, "printers", return_value=["Office"]), patch.object(
                 devices, "print_command", return_value=["fixture"]) as command, patch.object(devices, "spool", return_value="1"):
@@ -139,7 +142,7 @@ class FilingJobsTest(unittest.TestCase):
         items = self.post("F文書印刷/処理一覧", {"列フィルタ": {"用紙サイズ": "B5縦（JIS）"}}).json()["data"]["items"]
         self.assertEqual([x["用紙サイズ"] for x in items], ["B5"])
         with self.session() as db:
-            self.assertEqual(db.get(F文書内容, row["文書ID"]).用紙サイズ, "A5")
+            self.assertEqual(db.get(F文書内容, row["文書ID"]).用紙サイズ, "A4")
 
     def test_document_contacts_come_from_recipient_and_fixed_issuer(self):
         with self.session() as db:
@@ -155,7 +158,7 @@ class FilingJobsTest(unittest.TestCase):
             with self.session() as db:
                 html = db.get(jobs.F文書発行, row["ID"]).HTML
                 self.assertIn(sales._css文字列("FAX:000-0000-0001"), html)
-                left, right = html.split('<section class="party issuer">', 1)
+                left, right = html.split('<section class="party issuer"', 1)
                 self.assertIn("相手先 御中", left)
                 self.assertIn("登録番号：T0000000000001", left)
                 self.assertIn("FAX:000-0000-0002", right)
@@ -167,20 +170,57 @@ class FilingJobsTest(unittest.TestCase):
             self.assertEqual(response.status_code, 422)
             self.assertIn("T001", response.json()["detail"])
 
+    def test_sales_pdf_aligns_both_names_below_title_and_labels_detail_table(self):
+        if not devices.browser():
+            self.skipTest("PDF発行用のChromeまたはEdgeが必要")
+        import pypdfium2 as pdfium
+
+        recipient = sales.宛名(名前="株式会社宛先", 郵便番号="100-0000",
+                          住所="宛先の住所一行目\n住所二行目", FAX番号="000-0000-0001")
+        issuer = sales.宛名(名前="株式会社発行元", 郵便番号="530-0000", 住所="発行元の住所")
+        with pdfium.PdfDocument(devices.render(sales.伝票HTML(SALE, recipient, issuer))) as document:
+            self.assertEqual(len(document), 1)
+            page = document[0]
+            text = page.get_textpage()
+            try:
+                def position(value):
+                    search = text.search(value)
+                    try:
+                        match = search.get_next()
+                        self.assertIsNotNone(match, value)
+                        left, _, _, top = text.get_charbox(match[0])
+                        return left, top
+                    finally:
+                        search.close()
+
+                left_x, left_y = position("株式会社宛先")
+                right_x, right_y = position("株式会社発行元")
+                self.assertLess(left_x, right_x)
+                self.assertAlmostEqual(left_y, right_y, delta=1)
+                self.assertGreater(position("FAX:")[1], position("商品売上伝票")[1])
+                self.assertGreater(position("HO00000001")[1], position("商品売上伝票")[1])
+                self.assertGreater(position("商品売上伝票")[1], position("売上日")[1])
+                self.assertGreater(position("売上日")[1], left_y)
+                self.assertGreater(left_y, position("商品明細")[1])
+                self.assertGreater(position("商品明細")[1], position("テスト商品")[1])
+            finally:
+                text.close()
+                page.close()
+
     def test_multipage_pdf_uses_page_counters_and_saved_size(self):
         if not devices.browser():
             self.skipTest("PDF発行用のChromeまたはEdgeが必要")
         import pypdfium2 as pdfium
         rows = [{**SALE["明細一覧"][0], "明細SEQ": i, "商品名": f"ITEM{i:03d}"} for i in range(1, 71)]
         html = sales.伝票HTML({**SALE, "明細一覧": rows},
-                             sales.宛名(インボイス登録番号="T0000000000001"), sales.宛名(), "A5")
+                             sales.宛名(インボイス登録番号="T0000000000001"), sales.宛名())
         with pdfium.PdfDocument(devices.render(html)) as doc:
             self.assertGreater(len(doc), 1)
             combined = []
             for i, page in enumerate(doc, 1):
                 width, height = page.get_size()
-                self.assertAlmostEqual(width, 148 * 72 / 25.4, delta=1.5)
-                self.assertAlmostEqual(height, 210 * 72 / 25.4, delta=1.5)
+                self.assertAlmostEqual(width, 210 * 72 / 25.4, delta=1.5)
+                self.assertAlmostEqual(height, 297 * 72 / 25.4, delta=1.5)
                 text = "".join(page.get_textpage().get_text_bounded().split())
                 self.assertIn(f"HO00000001{i}/{len(doc)}", text)
                 self.assertEqual("伝票税込金額" in text, i == len(doc))

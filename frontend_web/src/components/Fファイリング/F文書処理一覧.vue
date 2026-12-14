@@ -302,7 +302,7 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); life.abor
     </form>
     <div v-else class="toolbar filing-toolbar-fields">
       <SalesIssueDialog :無効="処理中" @完了="通知 = 'PDF文書発行依頼を登録しました。'; ページ変更(1)" />
-      <span>保存済みの売上伝票を発行します。</span>
+      <span>保存済みの売上伝票をA4縦で発行します。</span>
     </div>
     <form class="toolbar filing-list-toolbar" aria-label="検索条件" @submit.prevent="再検索">
       <div class="filing-search-panel">
