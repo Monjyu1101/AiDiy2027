@@ -15,7 +15,7 @@
     <h2 id="filing-title" class="page-title">【 F文書ファイリング 】</h2>
     <section class="content" aria-labelledby="filing-title">
       <p>文書の電子的保存と、発行、印刷の管理メニュー</p>
-      <div class="menu-grid">
+      <div class="menu-row">
         <router-link class="menu-card menu-card-fixed" to="/Fファイリング/F文書分類/一覧?URLメニュー=／F文書">
           <div class="menu-card-title"><span class="icon">F分</span>F文書分類</div>
           <div class="menu-card-description">文書分類マスタの登録・変更</div>
@@ -39,7 +39,18 @@
 
 <style scoped src="../assets/menu-common.css"></style>
 <style scoped>
+.menu-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  margin-top: 20px;
+}
+
 @media (max-width: 768px) {
+  .menu-row {
+    flex-direction: column;
+  }
+
   .menu-card-fixed {
     width: 100%;
     min-width: 0;

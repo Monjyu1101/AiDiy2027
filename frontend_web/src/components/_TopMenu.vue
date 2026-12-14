@@ -35,6 +35,9 @@ const props = defineProps({
         <RouterLink to="/C管理" active-class="active" class="tab">
           C管理
         </RouterLink>
+        <RouterLink to="/F文書" active-class="active" class="tab">
+          F文書
+        </RouterLink>
         <RouterLink to="/Mマスタ" active-class="active" class="tab">
           Mマスタ
         </RouterLink>
@@ -46,9 +49,6 @@ const props = defineProps({
         </RouterLink>
         <RouterLink to="/Vビュー" active-class="active" class="tab">
           Vビュー
-        </RouterLink>
-        <RouterLink to="/F文書" active-class="active" class="tab">
-          F文書
         </RouterLink>
         <RouterLink to="/リンク" active-class="active" class="tab">
           リンク

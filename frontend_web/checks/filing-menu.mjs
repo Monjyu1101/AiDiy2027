@@ -42,10 +42,38 @@ try {
   await page.goto(origin + '/C管理');
   await page.getByRole('heading', { name: /管理/ }).waitFor();
   assert.equal(await page.getByRole('main').getByRole('link', { name: /F文書/ }).count(), 0);
-  await page.getByRole('navigation').getByRole('link', { name: 'F文書', exact: true }).click();
+  const nav = page.getByRole('navigation');
+  const topTabs = (await nav.getByRole('link').allTextContents()).map(label => label.trim());
+  assert.ok(topTabs.includes('C管理'));
+  assert.deepEqual(topTabs.slice(topTabs.indexOf('C管理'), topTabs.indexOf('C管理') + 3),
+    ['C管理', 'F文書', 'Mマスタ'], 'F文書はC管理のすぐ右');
+  const managementCard = await page.getByRole('main').locator('.menu-card-fixed').first().boundingBox();
+  assert.ok(managementCard);
+  await nav.getByRole('link', { name: 'F文書', exact: true }).click();
   await waitPath(page, '/F文書');
   const region = page.getByRole('region', { name: /F文書ファイリング/ });
   await region.getByText('文書の電子的保存と、発行、印刷の管理メニュー', { exact: true }).waitFor();
+  const cards = region.locator('.menu-card-fixed');
+  assert.equal(await cards.count(), 4);
+  const cardLayout = () => cards.evaluateAll(elements => elements.map(element => ({
+    x: element.offsetLeft, y: element.offsetTop, width: element.offsetWidth,
+  })));
+  const wide = await cardLayout();
+  assert.equal(wide[0].x, managementCard.x);
+  assert.ok(wide.every(card => card.width === managementCard.width));
+  assert.ok(wide.every((card, i) => card.y === wide[0].y &&
+    card.x === wide[0].x + i * (managementCard.width + 20)), '通常幅では左詰めで一列');
+  await page.setViewportSize({ width: 900, height: 900 });
+  const wrapped = await cardLayout();
+  assert.equal(wrapped[3].x, wrapped[0].x);
+  assert.ok(wrapped[3].y > wrapped[0].y, '狭いデスクトップでは左端に折り返す');
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobile = await cardLayout();
+  assert.ok(mobile.every((card, i) => card.x === mobile[0].x && card.width === mobile[0].width &&
+    (i === 0 || card.y > mobile[i - 1].y)), 'スマートフォンでは一列に縦並び');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  console.log('OK: F文書タブの並びとカードの左詰め・折り返し・縦並び');
+
   if (process.env.AIDIY_FILING_MENU_SCREENSHOT) {
     await page.locator('nav .tab.active').getByText('F文書', { exact: true }).waitFor();
     await page.screenshot({ path: process.env.AIDIY_FILING_MENU_SCREENSHOT, animations: 'disabled' });
