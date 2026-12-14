@@ -11,9 +11,9 @@ import { F編集遷移 } from '../F画面遷移';
 import { 金額表示 } from '../../../utils/伝票金額';
 import { ローカル日付 } from '../../../utils/暦日';
 import { qConfirm } from '../../../utils/qAlert';
-import { AI文書解析, 解析形式判定, ブラウザーでPDFを開く, 手動印刷可, 印刷済を記録, ファイルを読む, 文書分類操作, 最大ファイル, 文書操作, 文書ダウンロード, 文書エラー } from './文書API';
+import { AI文書解析, 解析形式判定, ブラウザーでPDFを開く, 手動印刷可, 印刷済を記録, ファイルを読む, 文書分類操作, 最大ファイル, 取引先候補取得, 文書操作, 文書ダウンロード, 文書エラー } from './文書API';
 import { 用紙サイズ表示 } from '../用紙サイズ';
-import type { 解析候補, 文書, 文書分類 } from './文書API';
+import type { 解析候補, 取引先候補, 文書, 文書分類 } from './文書API';
 
 const { 保存不可, 入力変更, 変更した, 変更リセット } = use編集変更();
 
@@ -22,7 +22,7 @@ const id = computed(() => typeof route.query.文書ID === 'string' ? route.query
 const 編集 = computed(() => Boolean(id.value));
 const { メニュー, 戻り先, 一覧へ戻る先 } = F編集遷移('F文書内容一覧');
 const 既定編集値 = () => ({ 文書分類ID: '開発資料', 文書日付: ローカル日付(), タイトル: '',
-  取引先: '', 伝票番号: '', 金額: '', 備考: '', 有効: true });
+  取引先ID: '', 取引先: '', 伝票番号: '', 金額: '', 備考: '', 有効: true });
 const form = reactive(既定編集値());
 const activeTab = ref<'content' | 'others'>('content');
 const editForm = ref<HTMLFormElement | null>(null);
@@ -41,6 +41,19 @@ const 読込中 = ref(false), 保存中 = ref(false), 取得中 = ref(false), �
 const 解析中 = ref(false), モデル = ref<string | null>(null), AI候補 = ref<解析候補 | null>(null);
 const 画像プレビュー = ref('');
 const 分類候補 = ref<文書分類[]>([]);
+const 取引先一覧 = ref<取引先候補[]>([]);
+const 取引先取得失敗 = ref(false);
+async function 取引先読込() {
+  try { 取引先一覧.value = await 取引先候補取得(life.signal); }
+  catch { if (!life.signal.aborted) 取引先取得失敗.value = true; }
+}
+function 取引先選択(event: Event) {
+  const value = (event.currentTarget as HTMLSelectElement).value;
+  const selected = 取引先一覧.value.find(row => row.取引先ID === value);
+  if (selected) form.取引先 = selected.取引先名;
+  else if (form.取引先ID) form.取引先 = '';
+  form.取引先ID = selected?.取引先ID ?? '';
+}
 const 表示分類 = computed(() => 分類候補.value.filter(row => row.有効 || row.文書分類ID === 保存済み文書.value?.文書分類ID));
 const 分類名 = (key: string | null) => 分類候補.value.find(row => row.文書分類ID === key)?.文書分類名 ?? '不明';
 async function 分類読込() {
@@ -67,7 +80,7 @@ async function 読み込み() {
     const row = await 文書操作<文書>('取得', { 文書ID: id.value }, life.signal);
     保存済み文書.value = row;
     Object.assign(form, { 文書分類ID: row.文書分類ID, 文書日付: row.文書日付, タイトル: row.タイトル,
-      取引先: row.取引先, 伝票番号: row.伝票番号 ?? '', 金額: row.金額 == null ? '' : String(row.金額), 備考: row.備考, 有効: row.有効 });
+      取引先ID: row.取引先ID ?? '', 取引先: row.取引先, 伝票番号: row.伝票番号 ?? '', 金額: row.金額 == null ? '' : String(row.金額), 備考: row.備考, 有効: row.有効 });
     初期値.value = JSON.stringify(form);
   } catch (e) { if (!life.signal.aborted) エラー.value = 文書エラー(e, '文書を読み込めませんでした。'); }
   finally { 読込中.value = false; }
@@ -113,7 +126,11 @@ function 候補反映() {
   const data = AI候補.value;
   if (data.文書分類ID != null && 表示分類.value.some(row => row.文書分類ID === data.文書分類ID)) form.文書分類ID = data.文書分類ID;
   if (data.文書日付 != null) form.文書日付 = data.文書日付;
-  if (data.取引先 != null && data.取引先.trim()) form.取引先 = data.取引先;
+  if (data.取引先 != null && data.取引先.trim()) {
+    const matches = 取引先一覧.value.filter(row => row.取引先名 === data.取引先?.trim());
+    form.取引先ID = matches.length === 1 ? matches[0]?.取引先ID ?? '' : '';
+    form.取引先 = data.取引先;
+  }
   if (data.伝票番号 != null && data.伝票番号.trim()) form.伝票番号 = data.伝票番号;
   if (data.金額 != null) form.金額 = String(data.金額);
   AI候補.value = null;
@@ -140,7 +157,8 @@ async function 保存() {
   // 変更していない保存値は再送しない。大きな整数のJSON往復も避ける。
   const 金額変更 = !編集.value || raw !== String(保存済み文書.value?.金額 ?? '');
   if (金額変更 && raw && !/^\d{1,12}$/.test(raw)) { activeTab.value = 'content'; エラー.value = '金額は12桁以内の整数で入力してください。'; return; }
-  const { 有効, 金額: _金額, ...info } = form;
+  const { 有効, 金額: _金額, 取引先ID, ...fields } = form;
+  const info = { ...fields, 取引先ID: 取引先ID || null };
   const data = 金額変更 ? { ...info, 金額: raw ? Number(raw) : null } : info;
   保存中.value = true; エラー.value = '';
   try {
@@ -215,7 +233,7 @@ function 再読込確認(event: BeforeUnloadEvent) {
   if (未保存.value && !変更完了) { event.preventDefault(); event.returnValue = ''; }
 }
 onMounted(() => {
-  表示準備済み.value = true; void モデル確認(); void 分類読込();
+  表示準備済み.value = true; void モデル確認(); void 分類読込(); void 取引先読込();
   window.addEventListener('beforeunload', 再読込確認);
 });
 onBeforeUnmount(() => {
@@ -247,9 +265,24 @@ onBeforeUnmount(() => {
               </select></span></label>
             <label class="detail-row"><span class="detail-label">文書日付<span class="required-mark" aria-hidden="true">*</span></span><span class="detail-value"><input v-model="form.文書日付" aria-label="文書日付" class="detail-input" type="date" required></span></label>
             <label class="detail-row"><span class="detail-label">タイトル<span class="required-mark" aria-hidden="true">*</span></span><span class="detail-value"><input v-model.trim="form.タイトル" aria-label="タイトル" class="detail-input" maxlength="160" required></span></label>
-            <label class="detail-row"><span class="detail-label">取引先</span><span class="detail-value"><input v-model.trim="form.取引先" class="detail-input" maxlength="160"></span></label>
-            <label class="detail-row"><span class="detail-label">伝票番号</span><span class="detail-value"><input v-model.trim="form.伝票番号" class="detail-input" maxlength="100" placeholder="任意"></span></label>
+            <div class="detail-row"><label for="f-document-partner" class="detail-label">取引先</label>
+              <div class="detail-value filing-values">
+                <select id="f-document-partner" class="detail-input" :value="form.取引先ID" @change="取引先選択">
+                  <option value="">取引先を選択（未選択なら手入力可）</option>
+                  <option v-if="form.取引先ID && !取引先一覧.some(row => row.取引先ID === form.取引先ID)" :value="form.取引先ID">{{ form.取引先ID }}：{{ form.取引先 }}</option>
+                  <option v-for="row in 取引先一覧" :key="row.取引先ID" :value="row.取引先ID">{{ row.取引先ID }}：{{ row.取引先名 }}</option>
+                </select>
+                <input v-if="!form.取引先ID" v-model.trim="form.取引先" aria-label="取引先名（手入力）" class="detail-input" maxlength="160">
+                <small v-if="取引先取得失敗" role="status">取引先一覧を取得できませんでした。手入力できます。</small>
+              </div>
+            </div>
             <label class="detail-row"><span class="detail-label">金額（円）</span><span class="detail-value"><input v-model="金額欄" class="detail-input money-input" inputmode="numeric" :maxlength="金額入力中 ? 12 : 15" @focus="金額選択" @blur="金額入力中 = false"></span></label>
+            <div v-if="保存済み文書?.伝票キー" class="detail-row">
+              <span class="detail-label">伝票キー</span><span class="detail-value">{{ 保存済み文書.伝票キー }}</span>
+            </div>
+            <label v-else class="detail-row"><span class="detail-label">先方伝票番号</span>
+              <span class="detail-value"><input v-model.trim="form.伝票番号" aria-label="先方伝票番号" class="detail-input" maxlength="100" placeholder="任意"></span>
+            </label>
             <div v-if="編集" class="detail-row">
               <span class="detail-label">用紙サイズ</span>
               <span class="detail-value">{{ 保存済み文書?.用紙サイズ ? 用紙サイズ表示(保存済み文書.用紙サイズ) : '未設定' }}</span>

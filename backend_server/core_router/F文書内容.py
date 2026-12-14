@@ -35,6 +35,7 @@ router = APIRouter(prefix="/core/F文書内容", tags=["F文書内容"])
 分類ID型 = Annotated[str, Field(min_length=1, max_length=40)]
 保存名 = re.compile(r"[0-9a-f]{32}(?:[.][A-Za-z0-9]{1,12})?")
 DB = Annotated[Session, Depends(get_filing_db)]
+AppsDB = Annotated[Session, Depends(deps.get_apps_db)]
 
 
 def 所有者(user=Depends(deps.get_現在利用者)) -> str:
@@ -82,6 +83,7 @@ class 文書項目(入力):
     文書日付: 日付文字列
     タイトル: str = Field(min_length=1, max_length=160)
     伝票番号: str = Field(default="", max_length=100)
+    取引先ID: str | None = Field(default=None, min_length=1, max_length=100)
     取引先: str = Field(default="", max_length=160)
     金額: int | None = Field(default=None, strict=True, ge=0, le=999_999_999_999)
     備考: str = Field(default="", max_length=4000)
@@ -205,12 +207,27 @@ def 分類確認(db, key, existing=None):
     return entry
 
 
+def 選択した取引先を反映(req, apps):
+    if req.取引先ID is None:
+        return
+    from apps_models.M取引先 import M取引先
+    selected = apps.get(M取引先, req.取引先ID)
+    if selected is None or not selected.有効:
+        raise HTTPException(422, "有効な取引先を選んでください。")
+    req.取引先 = selected.取引先名
+
+
+def 伝票キー列():
+    return F文書内容.伝票種別 + "：" + F文書内容.伝票番号
+
+
 def 表示(row, printed=None, classification=None):
     data = {key: getattr(row, key) for key in (
-        "文書ID", "文書束ID", "文書日付", "文書分類ID", "タイトル", "取引先", "伝票番号", "金額", "備考",
+        "文書ID", "文書束ID", "文書日付", "文書分類ID", "タイトル", "取引先ID", "取引先", "伝票種別", "伝票番号", "金額", "備考",
         "ファイル名", "用紙サイズ", "バイト数", "有効", *保守列,
     )}
-    return {**data, "印刷確認日時": printed, "文書分類名": classification or row.文書分類ID}
+    voucher = f"{row.伝票種別}：{row.伝票番号}" if row.伝票種別 and row.伝票番号 else None
+    return {**data, "伝票キー": voucher, "印刷確認日時": printed, "文書分類名": classification or row.文書分類ID}
 
 
 def 表示文書(db, row):
@@ -253,11 +270,11 @@ def 一覧(req: 一覧入力, db: DB, user: 所有ID):
         cond.append(F文書内容.文書日付 <= req.終了日付)
     if req.キーワード:
         cond.append(or_(*(column.icontains(req.キーワード, autoescape=True) for column in
-                          (F文書内容.タイトル, F文書内容.ファイル名, F文書内容.取引先, F文書内容.伝票番号, F文書内容.備考))))
+                          (F文書内容.タイトル, F文書内容.ファイル名, F文書内容.取引先, F文書内容.取引先ID, F文書内容.伝票番号, 伝票キー列(), F文書内容.備考))))
     base_total = db.scalar(select(func.count(func.distinct(F文書内容.文書束ID))).where(*cond)) or 0
     filters = req.列フィルタ
     fields = {"文書日付": F文書内容.文書日付, "タイトル": F文書内容.タイトル,
-              "取引先": F文書内容.取引先, "伝票番号": F文書内容.伝票番号,
+              "取引先": F文書内容.取引先, "伝票番号": F文書内容.伝票番号, "伝票キー": 伝票キー列(),
               "金額": F文書内容.金額, "ファイル": F文書内容.ファイル名,
               "用紙サイズ": F文書内容.用紙サイズ}
     for key, column in fields.items():
@@ -268,6 +285,8 @@ def 一覧(req: 一覧入力, db: DB, user: 所有ID):
                 value = value.replace("/", "-")
             elif key == "用紙サイズ":
                 value = value.partition("縦")[0]
+            elif key == "伝票番号":
+                cond.append(F文書内容.伝票種別.is_(None))
             if value:
                 cond.append(listing.部分一致(column, value))
     if value := filters.get("文書分類名"):
@@ -370,21 +389,22 @@ async def AI解析(request: Request, user: 所有ID, db: DB):
 @router.post("/登録", response_model=ResponseBase, openapi_extra={"requestBody": {"required": True, "content": {
     "application/json": {"schema": 登録入力.model_json_schema()},
 }}})
-async def 登録(request: Request, db: DB, user: 所有ID, audit: 監査情報):
+async def 登録(request: Request, db: DB, apps: AppsDB, user: 所有ID, audit: 監査情報):
     # 認証後に本文を受け、Content-Length が無い場合も総バイト数で止める。
     body = bytearray()
     async for chunk in request.stream():
         if len(body) + len(chunk) > 最大本文:
             raise HTTPException(413, "ファイルは10 MiBまでです。")
         body.extend(chunk)
-    return await run_in_threadpool(_登録保存, db, user, body, audit)
+    return await run_in_threadpool(_登録保存, db, apps, user, body, audit)
 
 
-def _登録保存(db, user, body, audit):
+def _登録保存(db, apps, user, body, audit):
     try:
         req = 登録入力.model_validate_json(body)
     except ValidationError:
         raise HTTPException(422, "日付・分類・タイトル・金額・ファイルを確認してください。") from None
+    選択した取引先を反映(req, apps)
     filename = req.ファイル名
     if filename in {".", ".."} or any(c in filename for c in '/\\:') or any(ord(c) < 32 or ord(c) == 127 for c in filename):
         raise HTTPException(422, "ファイル名にパスや制御文字は使えません。")
@@ -423,7 +443,7 @@ def _登録保存(db, user, body, audit):
 
 
 @router.post("/変更", response_model=ResponseBase)
-def 変更(req: 変更入力, db: DB, user: 所有ID, audit: 監査情報):
+def 変更(req: 変更入力, db: DB, apps: AppsDB, user: 所有ID, audit: 監査情報):
     db.execute(text("BEGIN IMMEDIATE"))
     row = 所有文書(db, user, req.文書ID)
     if req.有効 and not row.有効:
@@ -431,8 +451,22 @@ def 変更(req: 変更入力, db: DB, user: 所有ID, audit: 監査情報):
         if 旧版の売上原本(db, row):
             raise HTTPException(409, "新しい版が発行済みのため、旧版は有効にできません。")
     分類確認(db, req.文書分類ID, row.文書分類ID)
+    # 自社発行の元キーは索引の手動編集では変更できない。
+    除外 = {"文書ID"}
+    if row.伝票種別:
+        除外.add("伝票番号")
+    if "取引先ID" not in req.model_fields_set:
+        # 従来の名前だけの更新で、保存済みマスター選択を黙って消去しない。
+        除外.add("取引先ID")
+        if row.取引先ID:
+            除外.add("取引先")
+    elif req.取引先ID and req.取引先ID != row.取引先ID:
+        選択した取引先を反映(req, apps)
+    elif req.取引先ID:
+        除外.add("取引先")  # 同じIDなら当時の名称を保持。
     # 金額未指定は保存済みの整数を維持する。明示 null は消去。
-    除外 = {"文書ID"} if "金額" in req.model_fields_set else {"文書ID", "金額"}
+    if "金額" not in req.model_fields_set:
+        除外.add("金額")
     for key, value in req.model_dump(exclude=除外).items():
         setattr(row, key, value)
     row.文書束ID = naming.文書束(row.文書分類ID, row.文書日付, row.取引先, row.伝票番号, row.金額, row.文書ID)

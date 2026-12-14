@@ -14,6 +14,7 @@ from unittest.mock import patch
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.testclient import TestClient
 from core_crud.utils import create_audit_fields
+from apps_models.M取引先 import M取引先
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -36,6 +37,7 @@ class FilingTests(unittest.TestCase):
             db.exec_driver_sql("CREATE TABLE existing_fixture (memo TEXT)")
             db.exec_driver_sql("INSERT INTO existing_fixture VALUES ('keep')")
         initialize_filing(self.engine)
+        M取引先.__table__.create(self.engine)
         app = FastAPI()
         app.include_router(filing.router)
         app.include_router(classes.router)
@@ -53,6 +55,7 @@ class FilingTests(unittest.TestCase):
 
         app.dependency_overrides[deps.get_現在利用者] = actor
         app.dependency_overrides[filing.get_filing_db] = db
+        app.dependency_overrides[deps.get_apps_db] = db
         self.client = self.enterContext(TestClient(app))
         self.meta = dict(文書分類ID="領収書", 文書日付="2026-12-10", タイトル="開発費 100%", 取引先="サンプル",
                          金額=0, 備考="見本の文書")
@@ -73,6 +76,23 @@ class FilingTests(unittest.TestCase):
         with Session(self.engine) as db:
             relative = db.get(F文書内容, row["文書ID"]).相対パス
         return filing.原本パス(relative)
+
+    def test_master_partner_selection_and_external_reference(self):
+        with Session(self.engine) as db:
+            db.add(M取引先(取引先ID="T101", 取引先名="取引先マスター", 取引先分類ID="1", 有効=True,
+                        **create_audit_fields({"端末ID": "fixture"}, timestamp=filing.時計())))
+            db.commit()
+        row = self.register(取引先ID="T101", 取引先="要求本文の名称", 伝票番号="HO00000001")
+        self.assertEqual((row["取引先ID"], row["取引先"]), ("T101", "取引先マスター"))
+        self.assertEqual(row["伝票番号"], "HO00000001")
+        self.assertIsNone(row["伝票種別"])
+        self.assertIsNone(row["伝票キー"])
+        self.assertEqual(self.post("登録", {**self.body, "伝票種別": "T商品売上"}).status_code, 422)
+        self.assertEqual(self.post("登録", {**self.body, "取引先ID": "missing"}).status_code, 422)
+        change = {**self.meta, "文書ID": row["文書ID"], "有効": True, "取引先ID": None, "取引先": "未登録の取引先"}
+        saved = self.post("変更", change).json()["data"]
+        self.assertEqual((saved["取引先ID"], saved["取引先"]), (None, "未登録の取引先"))
+        self.assertEqual(self.post("一覧", {"列フィルタ": {"伝票キー": "HO00000001"}}).json()["data"]["total"], 0)
 
     def test_windows_original_signature_compares_birthtime_and_file_identity(self):
         from core_filing import recovery
@@ -123,7 +143,7 @@ class FilingTests(unittest.TestCase):
 
         previous_db = Path(self.engine.url.database)
         old_contents = previous_db.read_bytes()
-        next_db = self.root.parent / "datas" / "files_v20261212.db"
+        next_db = self.root.parent / "datas" / "files_v20261213.db"
         self.engine = database._engine(str(next_db))
         self.addCleanup(self.engine.dispose)
         initialize_filing(self.engine)

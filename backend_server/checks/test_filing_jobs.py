@@ -35,7 +35,7 @@ SALE = {"売上伝票ID": "HO00000001", "売上日": "2026-12-10", "売上備考
 class FilingJobsTest(unittest.TestCase):
     def setUp(self):
         root = Path(self.enterContext(TemporaryDirectory()))
-        self.engine = _engine(str(root / "datas/files_v20261212.db"))
+        self.engine = _engine(str(root / "datas/files_v20261213.db"))
         self.session = sessionmaker(bind=self.engine)
         self.addCleanup(self.engine.dispose)
         self.enterContext(patch.object(documents, "原本ルート", return_value=root / "files"))
@@ -190,6 +190,13 @@ class FilingJobsTest(unittest.TestCase):
             self.issue.process(*self.issue.claim())
         original = documents.原本パス(expected)
         self.assertEqual(original.read_bytes(), PDF)
+        key = "T商品売上：HO0000000008"
+        saved = self.post("F文書内容/取得", {"文書ID": row["文書ID"]}).json()["data"]
+        self.assertEqual((saved["取引先ID"], saved["取引先"], saved["伝票キー"]), ("T101", "サンプル得意先", key))
+        self.assertEqual(self.post("F文書内容/一覧", {"列フィルタ": {"伝票キー": key}}).json()["data"]["total"], 1)
+        change = {k: saved[k] for k in ("文書ID", "文書分類ID", "文書日付", "タイトル", "有効", "取引先ID")}
+        changed = self.post("F文書内容/変更", {**change, "伝票番号": "別の番号"})
+        self.assertEqual(changed.json()["data"]["伝票キー"], key)
 
         recovered_db = _engine(str(original.parent.parent.parent / "recovered.db"))
         self.addCleanup(recovered_db.dispose)
@@ -199,6 +206,7 @@ class FilingJobsTest(unittest.TestCase):
             self.assertEqual((restored.文書日付, restored.取引先, restored.伝票番号, restored.金額),
                              ("2026-12-22", "サンプル得意先", "HO0000000008", 37950))
             self.assertEqual(restored.相対パス, expected)
+            self.assertEqual((restored.取引先ID, restored.伝票種別), ("T101", "T商品売上"))
 
     def test_labeled_sales_original_is_windows_safe_with_long_or_reserved_values(self):
         from core_filing import naming

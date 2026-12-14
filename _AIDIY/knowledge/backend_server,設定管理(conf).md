@@ -47,7 +47,7 @@ paths.data_path          # 実行ユーザーの ~/.aidiy/datas/
 paths.core_database_path # ~/.aidiy/datas/core_v20261101.db
 paths.apps_database_path # ~/.aidiy/datas/apps_v20261212.db
 paths.diary_database_path # ~/.aidiy/datas/diary_v20261211.db
-paths.files_database_path # ~/.aidiy/datas/files_v20261212.db
+paths.files_database_path # ~/.aidiy/datas/files_v20261213.db
 paths.icons_path         # プロジェクトルートの _icons/
 ```
 

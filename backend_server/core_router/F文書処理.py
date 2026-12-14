@@ -121,7 +121,7 @@ def 売上登録(req: 売上入力, db: DB, user: 所有ID, audit: 監査情報,
         # 依頼IDを送らない呼び出しでも直前と同じ内容の再送は統合する。
         row = db.scalar(select(model).where(model.利用者ID == user, model.伝票ID == req.売上伝票ID)
                         .order_by(model.受付日時.desc(), model.ID.desc()).limit(1))
-        if row is not None and row.HTML != html:
+        if row is not None and (row.HTML != html or row.取引先ID != (data["取引先ID"] or None)):
             row = None
     if row is None:
         request_id = req.依頼ID or uuid.uuid4().hex
@@ -135,7 +135,7 @@ def 売上登録(req: 売上入力, db: DB, user: 所有ID, audit: 監査情報,
                                   document_date, data["取引先ID"] or "", name, req.売上伝票ID, amount, document_id)
         row = model(ID=request_id, 利用者ID=user, 文書ID=document_id,
                     タイトル=f"売上伝票 {req.売上伝票ID}", 文書日付=document_date,
-                    伝票ID=req.売上伝票ID, 取引先=name, 用紙サイズ=req.用紙サイズ, 金額=amount,
+                    伝票ID=req.売上伝票ID, 取引先ID=data["取引先ID"] or None, 取引先=name, 用紙サイズ=req.用紙サイズ, 金額=amount,
                     HTML=html, 依頼署名=digest, 準備相対パス=target, **create_audit_fields(audit, timestamp=jobs.now()))
         db.add(row)
     db.commit()

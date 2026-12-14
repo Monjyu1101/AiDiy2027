@@ -25,7 +25,7 @@ class DatabaseHomePathTest(unittest.TestCase):
             old.write_bytes(b"keep")
             with patch.object(Path, "home", return_value=home):
                 names = {"core": "core_v20261101.db", "apps": "apps_v20261212.db", "diary": "diary_v20261211.db",
-                         "files": "files_v20261212.db"}
+                         "files": "files_v20261213.db"}
                 paths = {kind: database_path(kind) for kind in names}
                 self.assertEqual(paths, {kind: home / ".aidiy" / "datas" / name for kind, name in names.items()})
                 self.assertFalse(database_dir().exists(), "パス取得だけでは保存先を作らない")

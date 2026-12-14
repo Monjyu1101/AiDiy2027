@@ -22,8 +22,9 @@ const columns: Column[] = [
   { key: '文書分類名', label: '文書分類', sortable: false },
   { key: 'タイトル', label: 'タイトル', sortable: false },
   { key: '取引先', label: '取引先', sortable: false },
-  { key: '伝票番号', label: '伝票番号', sortable: false },
   { key: '金額', label: '金額', align: 'right', sortable: false },
+  { key: '伝票キー', label: '伝票キー', sortable: false },
+  { key: '伝票番号', label: '先方伝票番号', sortable: false },
   { key: '用紙サイズ', label: '用紙サイズ', sortable: false },
   { key: 'ファイル', label: 'ファイル', sortable: false },
   { key: '印刷状況', label: '印刷状況', sortable: false },
@@ -199,6 +200,7 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); 読込?.a
           <template v-if="column.key === 'タイトル'">
             <RouterLink class="filing-record-link" :to="編集先(row.文書ID)" @click="saveListSession">{{ value }}</RouterLink>
           </template>
+          <span v-else-if="column.key === '伝票番号'">{{ row.伝票キー ? '' : value }}</span>
           <span v-else-if="column.key === '金額'">{{ value == null ? '' : fmt.format(value) + '円' }}</span>
           <span v-else-if="column.key === '用紙サイズ'">{{ row.用紙サイズ ? 用紙サイズ表示(row.用紙サイズ) : '未設定' }}</span>
           <div v-else-if="column.key === 'ファイル'">

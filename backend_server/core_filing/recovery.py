@@ -22,9 +22,12 @@ def _名前の情報(parts, mtime):
     stamp = datetime.fromtimestamp(mtime, timezone.utc)
     document_date = stamp.astimezone(naming.JST).date().isoformat()
     partner, number, amount, note = "", "", None, ""
+    partner_id, source_kind = None, None
     sale = naming.売上登録名.fullmatch(parts[1]) if len(parts) == 2 else None
     if sale:
         key = sale["文書ID"]
+        partner_id = None if sale["取引先ID"] == "取引先" else sale["取引先ID"]
+        source_kind = naming.売上発行元
         document_date = date.fromisoformat(sale["日付"]).isoformat()
         partner, number, money = sale["取引先"], sale["元キー"], sale["金額"]
         amount = int(money)
@@ -68,7 +71,7 @@ def _名前の情報(parts, mtime):
         note = " 伝票日付が保存名にないため、ファイルの更新日を仮設定。"
     partner = "" if partner == "取引先なし" else partner
     number = "" if number == "番号なし" else number
-    return key, document_date, partner, number, amount, stamp.astimezone(timezone.utc).isoformat(timespec="microseconds"), note
+    return key, document_date, partner_id, partner, source_kind, number, amount, stamp.astimezone(timezone.utc).isoformat(timespec="microseconds"), note
 
 
 def _entries(directory):
@@ -143,7 +146,7 @@ def 原本索引を復元(conn):
             if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= 最大ファイル:
                 skipped += 1
                 continue
-            key, doc_date, partner, number, amount, registered, note = _名前の情報(parts, info.st_mtime)
+            key, doc_date, partner_id, partner, source_kind, number, amount, registered, note = _名前の情報(parts, info.st_mtime)
             content = _read_original(path, info, 最大ファイル)
         except (OSError, OverflowError, ValueError):
             skipped += 1
@@ -164,8 +167,8 @@ def 原本索引を復元(conn):
             ).on_conflict_do_nothing())
         result = conn.execute(insert(table).values(
             文書ID=key, 利用者ID="admin", 文書分類ID=category_id, 文書日付=doc_date,
-            伝票番号=number, 文書束ID=naming.文書束(category_id, doc_date, partner, number, amount, key),
-            タイトル=source.name[:160], 取引先=partner, 金額=amount,
+            伝票種別=source_kind, 伝票番号=number, 文書束ID=naming.文書束(category_id, doc_date, partner, number, amount, key),
+            タイトル=source.name[:160], 取引先ID=partner_id, 取引先=partner, 金額=amount,
             備考="保存済み原本から復元。" + note, ファイル名=source.name, バイト数=len(content),
             SHA256=hashlib.sha256(content).hexdigest(), 相対パス=relative, 有効=True, **audit,
         ).on_conflict_do_nothing())
