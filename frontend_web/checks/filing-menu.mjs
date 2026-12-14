@@ -96,7 +96,28 @@ try {
   await waitPath(page, '/F文書');
   console.log('OK: 旧メニュー指定・直接URLからF文書へ復帰');
 
-  // 既存の保存形式を用いて、最終カテゴリに加えた独立項目をキーボードで開く。
+  // 旧形式のMマスタの選択が、カテゴリの並び替え後も同じ項目に復元される。
+  await page.evaluate(() => localStorage.setItem('メニュー_最終選択',
+    JSON.stringify({ rowIdx: 1, colIdx: [0, 3, 0, 0, 0, 0] })));
+  await page.goto(origin + '/メニュー');
+  await page.locator('.item-card.selected').getByText('M商品', { exact: true }).waitFor();
+  assert.deepEqual(await page.locator('.axis-tile .axis-letter').allTextContents(), ['C', 'F', 'M', 'T', 'S', 'V']);
+  await page.keyboard.press('ArrowUp'); // M → F
+  await page.keyboard.press('ArrowUp'); // F → C
+  await page.locator('.axis-tile.selected .axis-letter').getByText('C', { exact: true }).waitFor();
+  await page.keyboard.press('ArrowDown'); // C → F
+  await page.locator('.axis-tile.selected .axis-letter').getByText('F', { exact: true }).waitFor();
+  await page.reload();
+  await page.locator('.item-card.selected').getByText('F文書ファイリング', { exact: true }).waitFor();
+  assert.deepEqual(await page.evaluate(() => {
+    const { axis, items } = JSON.parse(localStorage.getItem('メニュー_最終選択'));
+    return [axis, items.M];
+  }), ['F', 'M商']);
+  await page.keyboard.press('Enter');
+  await waitPath(page, '/F文書');
+  console.log('OK: メニューのカテゴリ順、キーボード移動、新旧の選択復元');
+
+  // 以前の最後尾カテゴリとして保存されたF文書からも開ける。
   await page.evaluate(() => localStorage.setItem('メニュー_最終選択',
     JSON.stringify({ rowIdx: 5, colIdx: [0, 0, 0, 0, 0, 0] })));
   await page.goto(origin + '/メニュー');

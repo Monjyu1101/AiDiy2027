@@ -32,6 +32,12 @@ const rows = ref<MenuRow[]>([
     ],
   },
   {
+    axis: 'F', title: '文書', accent: '#446a5f', panelBg: '#d8ede4', panelBgStrong: '#c2e0d2',
+    items: [
+      { code: 'F文', label: 'F文書ファイリング', desc: '文書の電子的保存と、発行、印刷の管理メニュー', to: '/F文書' },
+    ],
+  },
+  {
     axis: 'M', title: 'マスタ', accent: '#7a6250', panelBg: '#f1d6c8', panelBgStrong: '#e8bdad',
     items: [
       { code: 'M車', label: 'M車両',     desc: '車両マスタ・情報登録',           to: q('/Mマスタ/M車両/一覧') },
@@ -77,12 +83,6 @@ const rows = ref<MenuRow[]>([
       { code: 'V推', label: 'V商品推移表', desc: '在庫推移・トレンド分析',       to: q('/Vビュー/V商品推移表') },
     ],
   },
-  {
-    axis: 'F', title: '文書', accent: '#446a5f', panelBg: '#d8ede4', panelBgStrong: '#c2e0d2',
-    items: [
-      { code: 'F文', label: 'F文書ファイリング', desc: '文書の電子的保存と、発行、印刷の管理メニュー', to: '/F文書' },
-    ],
-  },
 ]);
 
 const SHIFT_DELAY = 3600;
@@ -94,12 +94,18 @@ function loadSaved(): { rowIdx: number; colIdx: number[] } | null {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const d = JSON.parse(raw);
-    const r = Number(d?.rowIdx);
-    if (!Number.isInteger(r) || r < 0 || r >= rows.value.length) return null;
-    const cols = Array.isArray(d?.colIdx) ? d.colIdx : [];
-    const col = rows.value.map((row, i) => {
-      const v = Number(cols[i]);
-      return Number.isInteger(v) && v >= 0 && v < row.items.length ? v : 0;
+    // 旧保存形式の数値は旧並び順で解釈し、F文書の移動で選択先を変えない。
+    const 旧カテゴリ順 = ['C', 'M', 'T', 'S', 'V', 'F'];
+    const axis = typeof d?.axis === 'string' ? d.axis : 旧カテゴリ順[d?.rowIdx];
+    const r = rows.value.findIndex(row => row.axis === axis);
+    if (r < 0) return null;
+    const col = rows.value.map(row => {
+      if (d.items && typeof d.items === 'object') {
+        const i = row.items.findIndex(item => item.code === d.items[row.axis]);
+        return i >= 0 ? i : 0;
+      }
+      const i = Number(d.colIdx?.[旧カテゴリ順.indexOf(row.axis)]);
+      return Number.isInteger(i) && i >= 0 && i < row.items.length ? i : 0;
     });
     return { rowIdx: r, colIdx: col };
   } catch {
@@ -108,13 +114,14 @@ function loadSaved(): { rowIdx: number; colIdx: number[] } | null {
 }
 const saved = loadSaved();
 
-const rowIdx = ref<number>(saved?.rowIdx ?? 1);
+const rowIdx = ref<number>(saved?.rowIdx ?? rows.value.findIndex(row => row.axis === 'M'));
 const colIdx = ref<number[]>(saved?.colIdx ?? rows.value.map(() => 0));
 const mode   = ref<'center' | 'item'>(saved ? 'item' : 'center');
 
 watch([rowIdx, colIdx], ([r, c]) => {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ rowIdx: r, colIdx: c }));
+    const items = Object.fromEntries(rows.value.map((row, i) => [row.axis, row.items[c[i]].code]));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ axis: rows.value[r].axis, items }));
   } catch { /* noop */ }
 }, { deep: true });
 
