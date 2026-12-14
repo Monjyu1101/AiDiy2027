@@ -51,7 +51,7 @@ try{
   const tab=await center('[role=tab][aria-selected=false]');await move(tab);await click(tab);
   await until(()=>evaluate(`document.querySelector('input').value==='https://example.test/b'`),'switch address');
   assert.equal(await evaluate(`document.querySelector('.browser-tab-copy-hint').textContent`),'ダブルクリックでコピー');
-  const visibleText='session="aidiy_browser test" ,tab_id="b", title="長い日本語のページタイトルを表示するタブ"';
+  const visibleText='aidiy_browser, session="aidiy_browser test", tab_id="b", title="長い日本語のページタイトルを表示するタブ"';
   assert.equal(await evaluate(`document.querySelector('.browser-connection-target').value`),visibleText);
   const info=await center('.browser-connection-target');
   await move({x:tab.x,y:info.y});await move(info);

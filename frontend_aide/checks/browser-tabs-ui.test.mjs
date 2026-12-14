@@ -112,7 +112,7 @@ for(const header of [false,true])test(`tab hover/focus provides copyable metadat
  const f=fixture(header);try{
   f.notify(snapshot(2));assert.equal(f.state.connectionTarget.value,'');
   f.state.infoTabId.value='b';let input=nodes(f.render()).find(v=>v.props?.class==='browser-connection-target');
-  assert.equal(input.props.value,'session="test" ,tab_id="b", title="ページB"');assert.equal(input.props.readonly,'');
+  assert.equal(input.props.value,'aidiy_browser, session="test", tab_id="b", title="ページB"');assert.equal(input.props.readonly,'');
   let selected=false;input.props.onFocus({target:{select(){selected=true;}}});assert.equal(selected,true);
   f.state.navigationLeave();assert.equal(f.state.connectionTarget.value,'','mouse departure closes even with input focus');
   f.state.navigationKeydown({key:'Tab'});f.state.tabInfoFocus('a');assert.ok(f.state.connectionTarget.value);
@@ -161,7 +161,7 @@ for(const header of [false,true])test(`clicked tab stays open from button to dou
   f.notify(snapshot(2,'a',extra));
   const [,button]=nodes(f.render()).filter(v=>v.props?.role==='tab');
   button.props.onClick();
-  const expected='session="test" ,tab_id="b", title="日本語 \\"引用\\""';
+  const expected='aidiy_browser, session="test", tab_id="b", title="日本語 \\"引用\\""';
   assert.equal(infoInput(f).props.value,expected);
   assert.equal(copyHint(f),'ダブルクリックでコピー');
   const selection=f.pending.at(-1);assert.equal(selection.value,'b');

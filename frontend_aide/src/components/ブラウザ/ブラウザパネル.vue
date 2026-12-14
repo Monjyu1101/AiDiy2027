@@ -23,7 +23,7 @@ const captureTooltip=computed(()=>captureCopied.value===true?`${captureMessage.v
 // 公開識別子だけを表示する。CDPの認証情報や接続URLは含めない。
 const infoTabId=ref(''),tabInfoFeedback=ref('');
 let keyboardInput=false,clickedInfoTabId='',copyAttempt=0;
-const connectionTarget=computed(()=>{const tab=(page.value.tabs||[]).find(tab=>tab.id===infoTabId.value);return tab&&page.value.session?`session=${JSON.stringify(page.value.session)} ,tab_id=${JSON.stringify(tab.id)}, title=${JSON.stringify(tab.title||'')}`:'';});
+const connectionTarget=computed(()=>{const tab=(page.value.tabs||[]).find(tab=>tab.id===infoTabId.value);return tab&&page.value.session?`aidiy_browser, session=${JSON.stringify(page.value.session)}, tab_id=${JSON.stringify(tab.id)}, title=${JSON.stringify(tab.title||'')}`:'';});
 watch(connectionTarget,()=>{copyAttempt++;tabInfoFeedback.value='';},{flush:'sync'});
 function closeTabInfo(){clickedInfoTabId='';infoTabId.value='';}
 function setPanelHidden(hidden){panelHidden.value=hidden;if(hidden)closeTabInfo();}
