@@ -22,7 +22,17 @@ def _名前の情報(parts, mtime):
     stamp = datetime.fromtimestamp(mtime, timezone.utc)
     document_date = stamp.astimezone(naming.JST).date().isoformat()
     partner, number, amount, note = "", "", None, ""
-    if naming.妥当な登録名(parts) or naming.妥当な階層(parts):
+    sale = naming.売上登録名.fullmatch(parts[1]) if len(parts) == 2 else None
+    if sale:
+        key = sale["文書ID"]
+        document_date = date.fromisoformat(sale["日付"]).isoformat()
+        partner, number, money = sale["取引先"], sale["元キー"], sale["金額"]
+        amount = int(money)
+        note = " 保存日時が保存名にないため、ファイルの更新日時を登録日時として仮設定。"
+        if not -(2**63) <= amount < 2**63:
+            amount = None
+            note += f" 保存名の金額: {money}"
+    elif naming.妥当な登録名(parts) or naming.妥当な階層(parts):
         if len(parts) == 2:
             tail = parts[1][len(category) + 1:]
             match = naming.保存ファイル名.search(tail)

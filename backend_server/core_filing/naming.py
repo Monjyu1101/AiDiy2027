@@ -15,13 +15,21 @@ JST = timezone(timedelta(hours=9))
     r"(?:作成|改訂)_(?:(?P<保存日時>[0-9]{8}_[0-9]{6}_[0-9]{6})_)?"
     r"(?P<文書ID>[0-9a-f]{32})(?:\.[a-z0-9]{1,12})?\Z"
 )
+売上発行元 = "T商品売上"
+売上登録名 = re.compile(
+    r"日付：(?P<日付>[0-9]{8}),[^：,]+：(?P<取引先>[^：,]+),"
+    rf"金額：(?P<金額>-?[0-9]{{1,20}})円,{売上発行元}：(?P<元キー>[^：,]+),"
+    r"(?:作成|改訂),(?P<文書ID>[0-9a-f]{32})\.pdf\Z"
+)
 禁止 = re.compile(r'[<>:"/\\|?*\x00-\x1f\x7f]')
 予約名 = re.compile(r"(?:CON|PRN|AUX|NUL|COM[0-9¹²³]|LPT[0-9¹²³])(?:\..*)?", re.I)
 
 
-def 安全な部分(value: str, limit: int = 52) -> str:
+def 安全な部分(value: str, limit: int = 52, *, ラベル値: bool = False) -> str:
     original = unicodedata.normalize("NFC", value)
     safe = 禁止.sub("_", "".join(c if c.isprintable() else "_" for c in original)).strip(" .")
+    if ラベル値:
+        safe = safe.replace("：", "_").replace(",", "_")
     if not safe:
         safe = "未設定"
     if 予約名.fullmatch(safe):
@@ -54,15 +62,32 @@ def 保存相対パス(category: str, document_date: str, partner: str, number: 
     return f"{category_part}/{category_part}_{compact}_{partner_part}_{number_part}_{amount_part}_{label}_{key}{suffix}"
 
 
+def 売上保存相対パス(category: str, document_date: str, partner_id: str, partner: str,
+               source_key: str, amount: int, key: str, revised: bool) -> str:
+    category_part = 安全な部分(category, 30)
+    compact = date.fromisoformat(document_date).isoformat().replace("-", "")
+    partner_label = 安全な部分(partner_id or "取引先", 20, ラベル値=True)
+    source_part = 安全な部分(source_key, 25, ラベル値=True)
+    label = "改訂" if revised else "作成"
+    prefix = f"日付：{compact},{partner_label}："
+    suffix = f",金額：{amount}円,{売上発行元}：{source_part},{label},{key}.pdf"
+    limit = 190 - len((prefix + suffix).encode("utf-8"))
+    partner_part = 安全な部分(partner or "取引先なし", limit, ラベル値=True)
+    return f"{category_part}/{prefix}{partner_part}{suffix}"
+
+
 def 妥当な登録名(parts: list[str]) -> bool:
     if len(parts) != 2:
         return False
     category, filename = parts
-    if not category or not filename.startswith(category + "_"):
+    if not category:
         return False
-    tail = filename[len(category) + 1:]
-    if not re.fullmatch(rf"[0-9]{{8}}_.+_.+_(?:-?[0-9]+|金額なし)_{保存ファイル名.pattern}", tail):
-        return False
+    if not 売上登録名.fullmatch(filename):
+        if not filename.startswith(category + "_"):
+            return False
+        tail = filename[len(category) + 1:]
+        if not re.fullmatch(rf"[0-9]{{8}}_.+_.+_(?:-?[0-9]+|金額なし)_{保存ファイル名.pattern}", tail):
+            return False
     return all(p == p.strip(" .") and p.isprintable() and not 禁止.search(p) and not 予約名.fullmatch(p)
                and len(p.encode("utf-8")) <= limit for p, limit in zip(parts, (30, 190)))
 

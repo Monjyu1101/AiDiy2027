@@ -126,9 +126,17 @@ def 売上登録(req: 売上入力, db: DB, user: 所有ID, audit: 監査情報,
     if row is None:
         request_id = req.依頼ID or uuid.uuid4().hex
         digest = hashlib.sha256(request_id.encode("ascii") + frozen).hexdigest()
-        row = model(ID=request_id, 利用者ID=user, 文書ID=uuid.uuid4().hex,
-                    タイトル=f"売上伝票 {req.売上伝票ID}", 文書日付=date.fromisoformat(data["売上日"]).isoformat(),
-                    伝票ID=req.売上伝票ID, 取引先=name, 用紙サイズ=req.用紙サイズ, 金額=int(tax["伝票税込金額"]), HTML=html, 依頼署名=digest, **create_audit_fields(audit, timestamp=jobs.now()))
+        document_id = uuid.uuid4().hex
+        document_date = date.fromisoformat(data["売上日"]).isoformat()
+        amount = int(tax["伝票税込金額"])
+        group = db.get(F文書分類, "売上伝票")
+        # PDFと同じ取引先情報を依頼時点で固定する。原本はワーカーが保存する。
+        target = jobs.T商品売上の保存先(db, user, group.文書分類名 if group else "売上伝票",
+                                  document_date, data["取引先ID"] or "", name, req.売上伝票ID, amount, document_id)
+        row = model(ID=request_id, 利用者ID=user, 文書ID=document_id,
+                    タイトル=f"売上伝票 {req.売上伝票ID}", 文書日付=document_date,
+                    伝票ID=req.売上伝票ID, 取引先=name, 用紙サイズ=req.用紙サイズ, 金額=amount,
+                    HTML=html, 依頼署名=digest, 準備相対パス=target, **create_audit_fields(audit, timestamp=jobs.now()))
         db.add(row)
     db.commit()
     return ok(visible(row))

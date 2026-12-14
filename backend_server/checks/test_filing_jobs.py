@@ -166,10 +166,53 @@ class FilingJobsTest(unittest.TestCase):
         with self.session() as db:
             self.assertEqual(db.get(jobs.F文書発行, row["ID"]).状態, "発行済み")
             doc = db.get(F文書内容, row["文書ID"])
-            self.assertEqual(doc.相対パス, f"売上伝票/売上伝票_20261210_取引先なし_HO00000001_110_作成_{doc.文書ID}.pdf")
+            self.assertEqual(doc.相対パス, f"売上伝票/日付：20261210,取引先：取引先なし,金額：110円,T商品売上：HO00000001,作成,{doc.文書ID}.pdf")
             self.assertEqual(doc.金額, 110)
             self.assertEqual(documents.原本パス(doc.相対パス).read_bytes(), PDF)
         self.assertEqual(self.post("F文書発行/処理一覧", actor="other").json()["data"]["total"], 0)
+
+    def test_labeled_sales_original_uses_frozen_partner_and_restores_index(self):
+        with self.session() as db:
+            db.add(M取引先(取引先ID="T101", 取引先名="サンプル得意先", 取引先分類ID="1", 有効=True,
+                        **create_audit_fields({"端末ID": "fixture"}, timestamp=jobs.now())))
+            db.commit()
+        tax = {**SALE["税額"], "伝票税込金額": "37950"}
+        with patch.dict(SALE, {"取引先ID": "T101", "売上伝票ID": "HO0000000008", "売上日": "2026-12-22", "税額": tax}):
+            row = self.enqueue()
+        expected = (f"売上伝票/日付：20261222,T101：サンプル得意先,金額：37950円,"
+                    f"T商品売上：HO0000000008,作成,{row['文書ID']}.pdf")
+        with self.session() as db:
+            self.assertEqual(db.get(jobs.F文書発行, row["ID"]).準備相対パス, expected)
+            db.get(M取引先, "T101").取引先名 = "発行依頼の後で変更"
+            db.commit()
+        self.assertFalse(documents.原本パス(expected).exists())
+        with patch.object(devices, "render", return_value=PDF):
+            self.issue.process(*self.issue.claim())
+        original = documents.原本パス(expected)
+        self.assertEqual(original.read_bytes(), PDF)
+
+        recovered_db = _engine(str(original.parent.parent.parent / "recovered.db"))
+        self.addCleanup(recovered_db.dispose)
+        initialize_filing(recovered_db)
+        with sessionmaker(bind=recovered_db)() as db:
+            restored = db.get(F文書内容, row["文書ID"])
+            self.assertEqual((restored.文書日付, restored.取引先, restored.伝票番号, restored.金額),
+                             ("2026-12-22", "サンプル得意先", "HO0000000008", 37950))
+            self.assertEqual(restored.相対パス, expected)
+
+    def test_labeled_sales_original_is_windows_safe_with_long_or_reserved_values(self):
+        from core_filing import naming
+        target = naming.売上保存相対パス("売上伝票", "2026-12-22", "T:" * 50, "会社,＿金額：/商事" * 25,
+                                          "伝票_商品売上：\\" * 30, -(2**63), "0" * 32, True)
+        parts = target.split("/")
+        self.assertTrue(naming.妥当な登録名(parts))
+        filename = parts[1]
+        self.assertLessEqual(len(filename.encode("utf-8")), 190)
+        self.assertNotIn(":", filename)
+        self.assertNotIn(chr(92), filename)
+        self.assertIn(",金額：-9223372036854775808円,", filename)
+        self.assertEqual(filename.count(","), 5)
+        self.assertTrue(filename.endswith(f",改訂,{'0' * 32}.pdf"))
 
     def test_sale_pdf_contains_saved_amounts_without_printing(self):
         if not devices.browser():
@@ -394,9 +437,7 @@ class FilingJobsTest(unittest.TestCase):
         self.issue.claim()
         with self.session() as db:
             job = db.get(jobs.F文書発行, row["ID"])
-            target = documents.保存先を割り当て(db, job.利用者ID, "売上伝票", "売上伝票", job.文書日付, job.取引先, job.伝票ID, job.金額,
-                                            "売上.pdf", job.文書ID)
-            job.準備相対パス = target
+            target = job.準備相対パス
             job.準備SHA = hashlib.sha256(PDF).hexdigest()
             job.期限 = 0
             db.commit()
@@ -414,8 +455,8 @@ class FilingJobsTest(unittest.TestCase):
         with self.session() as db:
             paths = [documents.原本パス(db.get(F文書内容, row["文書ID"]).相対パス) for row in (original, updated)]
         self.assertEqual(paths[0].parent, paths[1].parent)
-        self.assertEqual(paths[0].name, f"売上伝票_20261210_取引先なし_HO00000001_110_作成_{original['文書ID']}.pdf")
-        self.assertEqual(paths[1].name, f"売上伝票_20261210_取引先なし_HO00000001_110_改訂_{updated['文書ID']}.pdf")
+        self.assertEqual(paths[0].name, f"日付：20261210,取引先：取引先なし,金額：110円,T商品売上：HO00000001,作成,{original['文書ID']}.pdf")
+        self.assertEqual(paths[1].name, f"日付：20261210,取引先：取引先なし,金額：110円,T商品売上：HO00000001,改訂,{updated['文書ID']}.pdf")
         self.assertEqual([p.read_bytes() for p in paths], [PDF, PDF])
 
     def test_latest_issue_keeps_all_evidence_and_retires_only_its_own_voucher(self):
@@ -434,9 +475,9 @@ class FilingJobsTest(unittest.TestCase):
             self.assertTrue(db.get(F文書内容, first_id).有効)
             self.assertEqual(db.get(jobs.F文書印刷, print_key).状態, "待機")
 
-        # 同じ伝票で日付や金額が変わっても、新しい依頼のPDFを別に発行する。
+        # 日付・取引先・金額が変わっても同じ売上伝票IDなら改訂版にする。
         tax = {**SALE["税額"], "伝票税込金額": "220"}
-        with patch.dict(SALE, {"売上日": "2026-12-11", "税額": tax}):
+        with patch.dict(SALE, {"売上日": "2026-12-11", "取引先ID": "T001", "税額": tax}):
             latest = self.pdf(依頼ID="3" * 32)
         latest_id = latest["文書ID"]
         self.assertEqual(self.post("F文書発行/再試行", {"依頼ID": failed["ID"]}).status_code, 200)
@@ -447,8 +488,15 @@ class FilingJobsTest(unittest.TestCase):
             old = db.get(F文書内容, first_id)
             self.assertFalse(old.有効)
             self.assertFalse(db.get(F文書内容, failed["文書ID"]).有効)
-            self.assertTrue(db.get(F文書内容, latest_id).有効)
-            self.assertTrue(db.get(F文書内容, other["文書ID"]).有効)
+            newest_doc = db.get(F文書内容, latest_id)
+            self.assertTrue(newest_doc.有効)
+            self.assertEqual(newest_doc.相対パス,
+                             f"売上伝票/日付：20261211,T001：自社の試験会社,金額：220円,"
+                             f"T商品売上：HO00000001,改訂,{latest_id}.pdf")
+            other_doc = db.get(F文書内容, other["文書ID"])
+            self.assertTrue(other_doc.有効)
+            self.assertIn(",作成,", other_doc.相対パス)
+            self.assertIn(",作成,", old.相対パス)
             self.assertEqual(db.get(jobs.F文書印刷, print_key).状態, "対象外")
             change = {"文書ID": first_id, "文書分類ID": old.文書分類ID, "文書日付": old.文書日付,
                       "タイトル": old.タイトル, "有効": True}

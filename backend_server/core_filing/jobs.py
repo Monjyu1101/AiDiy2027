@@ -78,10 +78,20 @@ class F文書印刷(QueueFields, FilingBase):
     SHA256: Mapped[str] = mapped_column(String(64))
 
 
+def _同じT商品売上(user, source_key):
+    # 現行の発行キューは T商品売上 専用。伝票ID 欄は発行元のヘッダーキーを保持する。
+    return (F文書発行.利用者ID == user, F文書発行.伝票ID == source_key)
+
+
+def T商品売上の保存先(db, user, category, date, partner_id, partner, source_key, amount, document_id):
+    revised = db.scalar(select(F文書発行.ID).where(
+        *_同じT商品売上(user, source_key), F文書発行.文書ID != document_id).limit(1)) is not None
+    return naming.売上保存相対パス(category, date, partner_id, partner, source_key, amount, document_id, revised)
+
+
 def _同じ伝票の発行済み(row):
-    model = F文書発行
-    return select(model.文書ID).where(model.利用者ID == row.利用者ID, model.伝票ID == row.伝票ID,
-                                   model.状態 == "発行済み")
+    return select(F文書発行.文書ID).where(*_同じT商品売上(row.利用者ID, row.伝票ID),
+                                        F文書発行.状態 == "発行済み")
 
 
 def _依頼順():
