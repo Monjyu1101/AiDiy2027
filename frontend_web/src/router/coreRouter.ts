@@ -65,6 +65,12 @@ export const coreRoutes: RouteRecordRaw[] = [
 
     // ---- F系 (ファイリング) ----
     {
+        path: '/F文書',
+        name: 'F文書',
+        component: () => import('../components/F文書.vue'),
+        meta: { requiresAuth: true, title: 'F文書ファイリング' }
+    },
+    {
         path: '/Fファイリング/F文書分類/一覧',
         name: 'F文書分類一覧',
         component: () => import('../components/Fファイリング/F文書分類/F文書分類一覧.vue'),

@@ -5,7 +5,7 @@
   "local_links": "全参照先の存在を確認",
   "image_size": "10枚すべて縦横960px以下",
   "rendering": "pdftoppm",
-  "visual_review": "1・5・10・11・15ページで総合評価、F-303、手動・自動印刷、画像、巻末を確認。",
-  "pdf_sha256": "80fcb4a131b2706fc39a9c030c8da3d80a2823290b8db0bcf2458a1388d07b27",
-  "source_sha256": "9e88a13c45a15b0103922bab11441217accae84cf1878332a78b1bb636794820"
+  "visual_review": "2026-12-14: 2ページ目のF文書メニュー、4つのカード、操作手順を確認。",
+  "pdf_sha256": "cf756a2ef8bfa82768dab9bb0fd4ecbbfd5cb2ef8d7e2eb9e59c7e430478afe3",
+  "source_sha256": "6af73e8c2cad95291fc02063b1fbbf5fc947e3dbb402d77c8d18a712fdd411a5"
 }

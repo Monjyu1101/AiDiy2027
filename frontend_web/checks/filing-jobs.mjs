@@ -74,7 +74,7 @@ try {
     }
     return route.fulfill({ json: { status: 'OK', message: '', data } });
   });
-  const menu = () => page.getByRole('region', { name: 'Fファイリング' });
+  const menu = () => page.getByRole('region', { name: /F文書ファイリング/ });
   const titleButton = name => page.locator('.page-title .header-actions').getByRole('button', { name, exact: true });
   const waitFor = path => page.waitForResponse(r => decodeURI(new URL(r.url()).pathname) === path);
   async function assertSearchLayout(name) {
@@ -122,7 +122,7 @@ try {
     await page.setViewportSize({ width: 1280, height: 900 });
   }
   for (const name of ['F文書内容', 'F文書発行', 'F文書印刷']) {
-    await page.goto(origin + '/C管理');
+    await page.goto(origin + '/F文書');
     await menu().getByRole('link', { name: new RegExp(name) }).click();
     const list = '/core/' + name + '/' + (name === 'F文書内容' ? '一覧' : '処理一覧');
     if (name === 'F文書内容') await page.getByRole('link', {name: doc.タイトル}).waitFor();
@@ -196,7 +196,7 @@ try {
   assert.equal(submitted.確認先, '帳票専用');
   assert.equal(submitted.部数, 2);
   assert.equal(submitted.文書ID, doc.文書ID);
-  await page.goto(origin + '/C管理');
+  await page.goto(origin + '/F文書');
   await menu().getByRole('link', { name: /F文書分類/ }).click();
   await assertSearchLayout('F文書分類');
   const master = page.locator('.filing-list');

@@ -1,0 +1,81 @@
+// COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
+// Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE.
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+
+const require = createRequire(import.meta.url);
+const runtime = process.env.AIDIY_DOCUMENT_NODE_MODULES;
+const { chromium } = require(runtime ? join(runtime, 'playwright-core') : 'playwright-core');
+const origin = process.env.AIDIY_WEB_TEST_URL || 'http://127.0.0.1:8090';
+const browser = process.env.AIDIY_TEST_CDP
+  ? await chromium.connectOverCDP(process.env.AIDIY_TEST_CDP)
+  : await chromium.launch({ executablePath: process.env.CHROME_PATH, headless: true });
+
+const admin = { 利用者ID: 'owner', 利用者名: '検証利用者', 権限ID: '1' };
+const routeFor = name => '/Fファイリング/' + name + '/一覧';
+const waitPath = (page, path) => page.waitForURL(url => decodeURI(url.pathname) === path);
+
+try {
+  const page = process.env.AIDIY_TEST_CDP
+    ? browser.contexts()[0].pages().find(tab => tab.url() === 'about:blank')
+    : await browser.newPage();
+  assert.ok(page, 'CDPテスト用ブラウザーに専用の空白タブが必要です');
+  await page.goto(origin + '/F文書');
+  await waitPath(page, '/ログイン');
+  console.log('OK: F文書メニューはログイン必須');
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(user => {
+    localStorage.setItem('token', 'synthetic-check');
+    localStorage.setItem('user', JSON.stringify(user));
+  }, admin);
+  await page.route(url => url.origin === origin && /^\/(?:core|apps)\//.test(url.pathname), route => {
+    const path = decodeURI(new URL(route.request().url()).pathname);
+    let data = { items: [], total: 0, total_all: 0, limit: 30, ページ: 1 };
+    if (path.endsWith('/現在利用者')) data = admin;
+    if (path.endsWith('/トークン更新')) data = { access_token: 'synthetic-check' };
+    if (/\/(?:PDF候補|プリンター)$/.test(path)) data = [];
+    return route.fulfill({ json: { status: 'OK', message: '', data } });
+  });
+
+  await page.goto(origin + '/C管理');
+  await page.getByRole('heading', { name: /管理/ }).waitFor();
+  assert.equal(await page.getByRole('main').getByRole('link', { name: /F文書/ }).count(), 0);
+  await page.getByRole('navigation').getByRole('link', { name: 'F文書', exact: true }).click();
+  await waitPath(page, '/F文書');
+  const region = page.getByRole('region', { name: /F文書ファイリング/ });
+  await region.getByText('文書の電子的保存と、発行、印刷の管理メニュー', { exact: true }).waitFor();
+  if (process.env.AIDIY_FILING_MENU_SCREENSHOT) {
+    await page.screenshot({ path: process.env.AIDIY_FILING_MENU_SCREENSHOT });
+  }
+  for (const name of ['F文書分類', 'F文書内容', 'F文書発行', 'F文書印刷']) {
+    await region.getByRole('link', { name: new RegExp(name) }).click();
+    await waitPath(page, routeFor(name));
+    await page.getByRole('heading', { name: new RegExp(name) }).waitFor();
+    await page.getByRole('button', { name: 'メニュー', exact: true }).click();
+    await waitPath(page, '/F文書');
+    console.log('OK: トップ → ' + name + ' → F文書');
+  }
+
+  // ブックマークと過去に保存されたメニュー指定でも新しい入口へ戻る。
+  await page.goto(origin + routeFor('F文書分類') + '?URLメニュー=／C管理');
+  await page.getByRole('button', { name: 'メニュー', exact: true }).click();
+  await waitPath(page, '/F文書');
+  await page.goto(origin + '/F文書内容/一覧');
+  await page.getByRole('button', { name: 'メニュー', exact: true }).click();
+  await waitPath(page, '/F文書');
+  console.log('OK: 旧メニュー指定・直接URLからF文書へ復帰');
+
+  // 既存の保存形式を用いて、最終カテゴリに加えた独立項目をキーボードで開く。
+  await page.evaluate(() => localStorage.setItem('メニュー_最終選択',
+    JSON.stringify({ rowIdx: 5, colIdx: [0, 0, 0, 0, 0, 0] })));
+  await page.goto(origin + '/メニュー');
+  await page.locator('.item-card.selected').getByText('F文書ファイリング', { exact: true }).waitFor();
+  await page.keyboard.press('Enter');
+  await waitPath(page, '/F文書');
+  console.log('OK: メニューの独立したF文書項目から開く');
+  await page.close();
+} finally {
+  await browser.close();
+}

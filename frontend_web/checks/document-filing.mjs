@@ -88,8 +88,8 @@ try {
     }
     return route.fulfill({ json: { status: 'OK', message: '', data } });
   });
-  await page.goto(origin + '/C管理');
-  await page.getByRole('region', { name: 'Fファイリング' }).getByRole('link', { name: /F文書分類/ }).click();
+  await page.goto(origin + '/F文書');
+  await page.getByRole('region', { name: /F文書ファイリング/ }).getByRole('link', { name: /F文書分類/ }).click();
   await page.getByRole('link', { name: '新規登録' }).click();
   await page.getByRole('heading', { name: '【 F文書分類 】新規登録' }).waitFor();
   const contentTab = page.getByRole('button', { name: '内容', exact: true });
@@ -134,8 +134,8 @@ try {
   assert.equal(await categoryState.isDisabled(), true, '売上伝票分類は無効化不可');
   await page.getByRole('button', { name: '一覧に戻る', exact: true }).click();
   await updatedCategory.waitFor();
-  await page.goto(origin + '/C管理');
-  await page.getByRole('region', { name: 'Fファイリング' }).getByRole('link', { name: /F文書内容/ }).click();
+  await page.goto(origin + '/F文書');
+  await page.getByRole('region', { name: /F文書ファイリング/ }).getByRole('link', { name: /F文書内容/ }).click();
   await page.getByText('文書がありません。').waitFor();
   await page.getByRole('link', { name: '新規登録' }).click();
   await page.getByRole('heading', { name: '【 F文書内容 】新規登録' }).waitFor();

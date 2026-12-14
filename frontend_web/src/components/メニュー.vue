@@ -29,8 +29,6 @@ const rows = ref<MenuRow[]>([
       { code: 'C権', label: 'C権限',   desc: '権限管理・アクセス制御',           to: q('/C管理/C権限/一覧') },
       { code: 'C利', label: 'C利用者', desc: '利用者情報・アカウント設定',       to: q('/C管理/C利用者/一覧') },
       { code: 'C採', label: 'C採番',   desc: 'ID 自動生成・シーケンス管理',      to: q('/C管理/C採番/一覧') },
-      { code: 'F分', label: 'F文書分類', desc: '文書分類マスタ', to: q('/Fファイリング/F文書分類/一覧') },
-      { code: 'F文', label: 'F文書内容', desc: 'ファイリング・原本ダウンロード', to: q('/Fファイリング/F文書内容/一覧') },
     ],
   },
   {
@@ -77,6 +75,12 @@ const rows = ref<MenuRow[]>([
     axis: 'V', title: 'ビュー', accent: '#6f628a', panelBg: '#e4daf2', panelBgStrong: '#d3c3e8',
     items: [
       { code: 'V推', label: 'V商品推移表', desc: '在庫推移・トレンド分析',       to: q('/Vビュー/V商品推移表') },
+    ],
+  },
+  {
+    axis: 'F', title: '文書', accent: '#446a5f', panelBg: '#d8ede4', panelBgStrong: '#c2e0d2',
+    items: [
+      { code: 'F文', label: 'F文書ファイリング', desc: '文書の電子的保存と、発行、印刷の管理メニュー', to: '/F文書' },
     ],
   },
 ]);

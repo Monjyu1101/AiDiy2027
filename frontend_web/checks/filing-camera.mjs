@@ -18,8 +18,8 @@ export async function checkCamera(page, reader, origin) {
     return url.origin === origin ? route.continue() : route.abort();
   });
   async function openList(actor) {
-    await actor.goto(origin + '/C管理');
-    await actor.getByRole('region', { name: 'Fファイリング' }).getByRole('link', { name: /F文書内容/ }).click();
+    await actor.goto(origin + '/F文書');
+    await actor.getByRole('region', { name: /F文書ファイリング/ }).getByRole('link', { name: /F文書内容/ }).click();
   }
   await openList(page);
   await page.getByRole('link', { name: '新規登録' }).click();

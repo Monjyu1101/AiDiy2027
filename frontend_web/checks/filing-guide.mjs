@@ -19,7 +19,7 @@ const audit = { 登録日時: '2026-12-10T12:00:00+09:00', 更新日時: '2026-1
 const classes = ['開発資料','領収書','売上伝票'].map(x => ({文書分類ID:x,文書分類名:x,有効:true,...audit}));
 const doc = {文書ID:'a'.repeat(32), 文書束ID:'b'.repeat(32), 文書分類ID:'領収書',文書分類名:'領収書',文書日付:'2026-12-10',タイトル:'事務用品購入の領収書',取引先:'株式会社サンプル商事',伝票番号:'INV-2026-1210',金額:128000,備考:'12月分の事務用品',ファイル名:'領収書_2026年12月_事務用品購入.pdf',有効:true,版数:2,...audit};
 const shots = [
- ['101_入口','/C管理'],
+ ['101_入口','/F文書'],
  ['201_分類設定','/Fファイリング/F文書分類/編集?文書分類ID=領収書'],
  ['301_新規登録','/Fファイリング/F文書内容/編集'],
  ['401_検索と改訂履歴','/Fファイリング/F文書内容/一覧'],
@@ -53,7 +53,7 @@ try {
  for(const [name,path,tab] of shots){
   await page.setViewportSize({width:960,height:name.startsWith('701') ? 720 : (name.startsWith('401') || name.startsWith('601')) ? 640 : 900});
   await page.goto(origin+path);
-  if(name.startsWith('101')) await page.getByRole('region',{name:'Fファイリング'}).waitFor();
+  if(name.startsWith('101')) await page.getByRole('region',{name:/F文書ファイリング/}).waitFor();
   else await page.locator('.page-title').waitFor();
   if(tab==='others') await page.getByRole('button',{name:'その他',exact:true}).click();
   if(name.startsWith('401')) await page.getByRole('button',{name:/改訂履歴/}).click();
@@ -61,7 +61,7 @@ try {
   await page.waitForLoadState('networkidle');
   await page.evaluate(()=>document.fonts.ready);
   const destination=join(dir,'F文書_'+name+'.png');
-  if(name.startsWith('101')) await page.getByRole('region',{name:'Fファイリング'}).screenshot({path:destination});
+  if(name.startsWith('101')) await page.getByRole('region',{name:/F文書ファイリング/}).screenshot({path:destination});
   else {
    const clip=await page.evaluate(()=>{
     const box=document.querySelector('.page-container').getBoundingClientRect();
