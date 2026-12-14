@@ -114,6 +114,47 @@ class FilingJobsTest(unittest.TestCase):
             db.commit()
         self.assertIsNone(self.post(route, key).json()["data"]["文書ID"])
 
+    def test_reprint_history_shows_three_versions_with_one_active_after_startup(self):
+        older, previous, latest = [self.pdf(依頼ID=str(i) * 32) for i in (1, 2, 3)]
+        other_owner = self.pdf(actor="other")
+        with patch.dict(SALE, {"売上伝票ID": "HO00000002"}):
+            other_sale = self.pdf()
+        with self.session() as db:
+            # 旧実装で全版が有効のまま残り、同じ原本に複数の印刷履歴がある状態。
+            for version in (older, previous):
+                db.get(F文書内容, version["文書ID"]).有効 = True
+            for index, status in enumerate(("スプーラー受付済み", "待機"), 1):
+                db.add(jobs.F文書印刷(ID=str(index) * 32, 文書ID=older["文書ID"], 利用者ID="owner",
+                                  タイトル="売上伝票の旧版", プリンター="Office", 部数=1, SHA256="fixture",
+                                  状態=status, 受付日時=f"2026-12-10T0{index}:00:00+00:00", **create_audit_fields()))
+            db.commit()
+        initialize_filing(self.engine)
+        with self.session() as db:
+            self.assertFalse(db.get(F文書内容, older["文書ID"]).有効)
+            self.assertFalse(db.get(F文書内容, previous["文書ID"]).有効)
+            self.assertTrue(db.get(F文書内容, latest["文書ID"]).有効)
+            self.assertTrue(db.get(F文書内容, other_owner["文書ID"]).有効)
+            self.assertTrue(db.get(F文書内容, other_sale["文書ID"]).有効)
+            self.assertEqual(db.get(jobs.F文書印刷, "1" * 32).状態, "スプーラー受付済み")
+            self.assertEqual(db.get(jobs.F文書印刷, "2" * 32).状態, "対象外")
+            stamp = db.get(F文書内容, older["文書ID"]).更新日時
+        initialize_filing(self.engine)
+        with self.session() as db:
+            self.assertEqual(db.get(F文書内容, older["文書ID"]).更新日時, stamp)
+        req = {"文書ID": latest["文書ID"]}
+        route = "F文書印刷/処理一覧"
+        rows = self.post(route, req).json()["data"]["items"]
+        self.assertEqual([(r["文書ID"], r["無効"]) for r in rows], [(latest["文書ID"], False)])
+        expanded = {**req, "無効も表示": True}
+        data = self.post(route, expanded).json()["data"]
+        self.assertEqual(data["total"], 3)
+        self.assertEqual(data["items"][0]["文書ID"], latest["文書ID"])
+        self.assertEqual({r["文書ID"]: r["無効"] for r in data["items"]},
+                         {latest["文書ID"]: False, older["文書ID"]: True, previous["文書ID"]: True})
+        self.assertEqual(self.post(route, expanded, actor="other").json()["data"]["items"], [])
+        general = self.post(route, {"無効も表示": True}).json()["data"]["items"]
+        self.assertEqual(sum(r["文書ID"] == older["文書ID"] for r in general), 2)
+
     def test_frozen_html_and_publish_once(self):
         row = self.enqueue()
         self.assertEqual(self.enqueue()["ID"], row["ID"])

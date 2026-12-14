@@ -16,6 +16,12 @@ const sale = { 売上伝票ID: 'S001', 売上日: '2026-12-14', 売上備考: '�
   明細一覧: [{ 明細SEQ: 1, 商品ID: 'P1', 売上数量: 2, 単価: '100.00', 税率区分ID: 1 }] };
 const doc = { 文書ID: key, タイトル: '売上伝票 S001', 有効: true, ファイル名: '売上.pdf' };
 const otherDoc = { 文書ID: 'c'.repeat(32), タイトル: '別の伝票 S002', 有効: true, ファイル名: '売上2.pdf' };
+const versionRow = (文書ID, タイトル, day, 無効 = false) => ({
+  文書ID, タイトル, 無効, ID: 'pdf:' + 文書ID, 受付日時: `2026-12-${day}T00:00:00+00:00`, 状態: '印刷未依頼', 原本行: true,
+});
+const latestRow = versionRow(key, doc.タイトル, 14);
+const previousRows = [versionRow('1'.repeat(32), '売上伝票 S001 旧版2', 13, true),
+  versionRow('2'.repeat(32), '売上伝票 S001 旧版1', 12, true)];
 const CDP = process.env.AIDIY_TEST_CDP;
 const browser = CDP ? await chromium.connectOverCDP(CDP)
   : await chromium.launch({ executablePath: process.env.CHROME_PATH, headless: true });
@@ -63,8 +69,9 @@ try {
     }
     if (path === '/core/F文書印刷/処理一覧') {
       printQueries.push(body);
-      data = { ...data, items: body.文書ID === key ? [{ ...doc, ID: 'pdf:' + key, 受付日時: '2026-12-14T00:00:00+00:00', 状態: '印刷未依頼', 原本行: true }] : [],
-        スレッド: '停止中', 更新情報: { 件数: 1, 最終更新日時: '2026-12-14T00:00:00Z' } };
+      const items = body.文書ID === key ? [latestRow, ...(body.無効も表示 ? previousRows : [])] : [];
+      data = { ...data, items, total: items.length, total_all: items.length,
+        スレッド: '停止中', 更新情報: { 件数: 3, 最終更新日時: '2026-12-14T00:00:00Z' } };
     }
     return route.fulfill({ json: { status, message, data } });
   });
@@ -126,6 +133,23 @@ try {
   assert.equal(candidateCalls, 0, '対象ありでは全候補を取得しない');
   assert.equal(printQueries.at(-1).文書ID, key);
   assert.equal(writes.length, before, '再印刷は画面遷移のみ');
+  assert.equal(await page.getByRole('cell', { name: previousRows[0].タイトル, exact: true }).count(), 0);
+  const includeOld = page.getByRole('checkbox', { name: '無効も表示', exact: true });
+  await includeOld.check();
+  await page.getByRole('columnheader', { name: '有効', exact: true }).waitFor();
+  for (const record of [latestRow, ...previousRows]) {
+    const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: record.タイトル, exact: true }) });
+    const mark = row.getByRole('checkbox', { name: '有効状態', exact: true });
+    await mark.waitFor();
+    assert.equal(await mark.getAttribute('aria-checked'), String(!record.無効));
+    if (record.無効) assert.equal(await row.getByRole('button', { name: /印刷|原本を選択/ }).count(), 0);
+  }
+  assert.equal(await pdfSelect.inputValue(), key, '旧版の表示のみ。印刷原本は最新版のまま');
+  assert.equal(printQueries.at(-1).文書ID, key);
+  assert.equal(printQueries.at(-1).無効も表示, true);
+  await includeOld.uncheck();
+  await page.getByRole('cell', { name: previousRows[0].タイトル, exact: true }).waitFor({ state: 'detached' });
+  console.log('OK: 無効も表示で同一売上の3版と有効チェックを表示し、旧版は印刷させない');
   await click(btn('戻る'));
   await waitPath(edit);
   assert.equal(new URL(page.url()).searchParams.get('売上伝票ID'), 'S001');

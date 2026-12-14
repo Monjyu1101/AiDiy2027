@@ -6,6 +6,7 @@ import { useRoute } from 'vue-router';
 import apiClient from '../../api/client';
 import { useAuthStore } from '../../stores/auth';
 import QTable from '../_share/qTublerFrame.vue';
+import BooleanMark from '../_share/qBooleanCheckbox.vue';
 import type { Column } from '../../types/qTubler';
 import F列フィルタ入力 from './F列フィルタ入力.vue';
 import { F列フィルタ } from './F列フィルタ';
@@ -29,19 +30,21 @@ const 対象文書ID = computed(() => {
   const key = route.query.対象文書ID;
   return 印刷.value && typeof key === 'string' && /^[0-9a-f]{32}$/.test(key) ? key : '';
 });
+const 条件 = reactive({ 状態: '', キーワード: '', 件数制限: true, 無効も表示: false });
 const columns = computed<Column[]>(() => [
   { key: '受付日時', label: 印刷.value ? '受付・発行日時' : '受付日時', sortable: false },
   { key: 'タイトル', label: '文書', sortable: false },
   { key: '送信情報', label: 印刷.value ? 'プリンター・部数' : '取引先', sortable: false },
   { key: '用紙サイズ', label: '用紙サイズ', sortable: false },
   { key: '状態', label: '状態', sortable: false },
+  ...(印刷.value && 条件.無効も表示
+    ? [{ key: '有効', label: '有効', width: '60px', align: 'center' as const, sortable: false }] : []),
   { key: '処理結果', label: '処理結果', sortable: false },
   { key: '操作', label: '操作', sortable: false },
 ]);
 const life = new AbortController();
 const 運転先 = ref<string | null>(null), 待機理由 = ref('');
 const 行 = ref<Job[]>([]), 状態 = ref(''), エラー = ref(''), 通知 = ref('');
-const 条件 = reactive({ 状態: '', キーワード: '', 件数制限: true, 無効も表示: false });
 let 適用条件 = { ...条件 };
 const 列 = F列フィルタ(columns.value.filter(c => c.key !== "操作").map(c => c.key), () => {
   適用列 = 列.snapshot(); ページ変更(1);
@@ -294,7 +297,7 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); life.abor
       <span>停止は処理中の1件が終わってから反映します。<template v-if="!auth.isAdmin"> 開始・停止は管理者が操作します。</template></span>
     </div>
 
-    <p v-if="対象文書ID" class="toolbar">選択した売上伝票の印刷データを表示しています。</p>
+    <p v-if="対象文書ID" class="toolbar">選択した売上伝票の印刷データを表示しています。「無効も表示」で同じ伝票の旧版も確認できます。</p>
     <form v-if="印刷" class="toolbar filing-toolbar-fields" @submit.prevent="印刷登録">
       <label class="filing-search-field"><span class="filing-search-label">原本PDF</span> <select aria-label="原本PDF" v-model="文書ID" class="detail-input" :disabled="処理中 || !!対象文書ID" required>
         <option value="">選択してください</option><option v-for="doc in 表示PDF一覧" :key="doc.文書ID" :value="doc.文書ID">{{ doc.タイトル }}</option>
@@ -354,6 +357,7 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); life.abor
         <span v-else-if="column.key === '送信情報'">{{ 印刷 ? (row.原本行 ? (row.プリンター || '未指定') : row.プリンター + ' / ' + row.部数 + ' 部') : row.取引先 }}</span>
         <span v-else-if="column.key === '用紙サイズ'">{{ row.用紙サイズ ? 用紙サイズ表示(row.用紙サイズ) : '未設定' }}</span>
         <span v-else-if="column.key === '状態'">{{ value }}<small v-if="row.無効"> / 原本: 無効</small><small v-if="印刷 && !row.原本行 && row.印刷確認日時"> / 文書: 印刷済み</small></span>
+        <BooleanMark v-else-if="column.key === '有効'" :checked="!row.無効" aria-label="有効状態" />
         <span v-else-if="column.key === '処理結果'">{{ row.エラー || row.OSジョブID || '' }}</span>
         <div v-else-if="column.key === '操作'" class="filing-cell-actions">
           <template v-if="印刷 && row.原本行 && !row.無効">

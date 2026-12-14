@@ -98,6 +98,25 @@ def 旧版の売上原本(db, doc):
     return issued is not None and _新しい発行済みあり(db, issued)
 
 
+def 既発行旧版を無効化(db):
+    """起動時、旧実装で有効のまま残った売上PDFだけを整理する。"""
+    doc, issued = F文書内容, F文書発行
+    versions = (
+        select(issued.利用者ID, issued.文書ID,
+               func.row_number().over(partition_by=(issued.利用者ID, issued.伝票ID),
+                                      order_by=(issued.受付日時.desc(), issued.ID.desc())).label("順"))
+        .join(doc, (doc.文書ID == issued.文書ID) & (doc.利用者ID == issued.利用者ID))
+        .where(issued.状態 == "発行済み", doc.相対パス.endswith(".pdf")).subquery()
+    )
+    older = select(versions.c.利用者ID, versions.c.文書ID).where(versions.c.順 > 1)
+    audit = _worker_update()
+    db.execute(update(doc).where(doc.有効.is_(True), tuple_(doc.利用者ID, doc.文書ID).in_(older))
+               .values(有効=False, **audit))
+    queued = F文書印刷
+    db.execute(update(queued).where(queued.状態 == 待機, tuple_(queued.利用者ID, queued.文書ID).in_(older))
+               .values(状態="対象外", エラー="新しい版を発行したため印刷対象外です。", **audit))
+
+
 class Worker:
     def __init__(self, model, session=FilingSessionLocal):
         self.model = model

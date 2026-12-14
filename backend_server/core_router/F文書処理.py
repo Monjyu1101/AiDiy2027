@@ -239,12 +239,20 @@ def 発行済み未依頼(owner):
 
 def 印刷一覧(db, req, user):
     doc, queued, stamp = F文書内容, jobs.F文書印刷, F文書印刷確認
+    queue_conditions = [queued.利用者ID == user]
+    if req.文書ID:
+        # 再印刷の明細は1版1行。通常一覧では引き続き全印刷依頼を表示する。
+        candidate = queued.__table__.alias("candidate")
+        latest = (select(candidate.c.ID)
+                  .where(candidate.c.利用者ID == user, candidate.c.文書ID == queued.文書ID)
+                  .order_by(candidate.c.受付日時.desc(), candidate.c.ID.desc()).limit(1).correlate(queued))
+        queue_conditions.append(queued.ID == latest.scalar_subquery())
     requests = (
         select(queued.ID, queued.文書ID, queued.タイトル, queued.状態, queued.エラー, queued.受付日時,
                queued.更新日時, queued.プリンター, queued.部数, queued.OSジョブID,
                func.coalesce(doc.有効, True).label("有効"), literal(False).label("原本行"), queued.用紙サイズ.label("用紙サイズ"))
         .outerjoin(doc, (doc.文書ID == queued.文書ID) & (doc.利用者ID == user))
-        .where(queued.利用者ID == user))
+        .where(*queue_conditions))
     pdf = 発行済み未依頼(user).subquery()
     originals = (
         select(literal("pdf:") + pdf.c.文書ID, pdf.c.文書ID, pdf.c.タイトル,
@@ -259,7 +267,17 @@ def 印刷一覧(db, req, user):
     印刷確認あり = select(stamp.文書ID).where(stamp.文書ID == fields.文書ID).exists()
     cond = [] if req.無効も表示 else [fields.有効.is_(True)]
     if req.文書ID:
-        cond.append(fields.文書ID == req.文書ID)
+        exact = fields.文書ID == req.文書ID
+        if req.無効も表示:
+            issued = jobs.F文書発行
+            voucher = (select(issued.伝票ID)
+                       .where(issued.利用者ID == user, issued.文書ID == req.文書ID, issued.状態 == "発行済み")
+                       .limit(1).scalar_subquery())
+            evidence = select(issued.文書ID).where(issued.利用者ID == user, issued.伝票ID == voucher,
+                                                   issued.状態 == "発行済み")
+            cond.append(or_(exact, fields.有効.is_(False) & fields.文書ID.in_(evidence)))
+        else:
+            cond.append(exact)
     if req.状態:
         cond.append(印刷確認あり if req.状態 == "印刷済み" else fields.状態 == req.状態)
     if keyword := req.キーワード.strip():
@@ -281,8 +299,11 @@ def 印刷一覧(db, req, user):
             cond.append(or_(*(listing.部分一致(column, value) for column in options)))
     total = db.scalar(count_query.where(*cond)) if any(req.列フィルタ.values()) else base_total
     shown, page, offset, size = listing.ページ範囲(total, req.ページ, req.件数制限)
+    ordering = [fields.受付日時.desc(), fields.ID.desc()]
+    if req.文書ID:
+        ordering.insert(0, fields.有効.desc())
     items = [dict(item) for item in db.execute(select(rows).where(*cond)
-             .order_by(fields.受付日時.desc(), fields.ID.desc()).offset(offset).limit(size)).mappings()]
+             .order_by(*ordering).offset(offset).limit(size)).mappings()]
     stamps = 印刷確認一覧(db, [item["文書ID"] for item in items])
     for item in items:
         item["無効"] = not item.pop("有効")

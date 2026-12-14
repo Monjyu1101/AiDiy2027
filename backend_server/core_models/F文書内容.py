@@ -18,7 +18,7 @@ FilingSessionLocal = sessionmaker(autoflush=False, bind=filing_engine)
 
 def initialize_filing(engine=filing_engine, *, restore_originals=True):
     # 直接初期化する場合も F文書発行・F文書印刷 のテーブル定義を読み込む。
-    from core_filing import jobs  # noqa: F401
+    from core_filing import jobs
 
     with engine.begin() as conn:
         conn.exec_driver_sql("BEGIN IMMEDIATE")
@@ -42,6 +42,8 @@ def initialize_filing(engine=filing_engine, *, restore_originals=True):
             from core_filing.recovery import 原本索引を復元
 
             原本索引を復元(conn)
+        if "F文書発行" in tables:
+            jobs.既発行旧版を無効化(conn)
 
 
 def get_filing_db():
