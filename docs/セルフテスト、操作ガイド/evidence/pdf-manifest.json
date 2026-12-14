@@ -267,7 +267,7 @@
     {
       "file": "セルフテスト,frontend_web,F文書編.pdf",
       "pages": 15,
-      "sha256": "cf756a2ef8bfa82768dab9bb0fd4ecbbfd5cb2ef8d7e2eb9e59c7e430478afe3",
+      "sha256": "bf9110a4fe5adf4302b29741b6b8b9584ef99f2b08f5263311b6d37dc1a7fe6b",
       "source_sha256": "6af73e8c2cad95291fc02063b1fbbf5fc947e3dbb402d77c8d18a712fdd411a5",
       "review": "F-701の手動印刷結果とF-702の自動印刷結果を区別し、手動印刷の記録を参照。",
       "generation": "総合テストPDF.mjs 相当 / Headless Electron",

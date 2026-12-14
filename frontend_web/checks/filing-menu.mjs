@@ -47,7 +47,8 @@ try {
   const region = page.getByRole('region', { name: /F文書ファイリング/ });
   await region.getByText('文書の電子的保存と、発行、印刷の管理メニュー', { exact: true }).waitFor();
   if (process.env.AIDIY_FILING_MENU_SCREENSHOT) {
-    await page.screenshot({ path: process.env.AIDIY_FILING_MENU_SCREENSHOT });
+    await page.locator('nav .tab.active').getByText('F文書', { exact: true }).waitFor();
+    await page.screenshot({ path: process.env.AIDIY_FILING_MENU_SCREENSHOT, animations: 'disabled' });
   }
   for (const name of ['F文書分類', 'F文書内容', 'F文書発行', 'F文書印刷']) {
     await region.getByRole('link', { name: new RegExp(name) }).click();

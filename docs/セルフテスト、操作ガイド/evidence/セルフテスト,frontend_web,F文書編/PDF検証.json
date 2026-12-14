@@ -6,6 +6,6 @@
   "image_size": "10枚すべて縦横960px以下",
   "rendering": "pdftoppm",
   "visual_review": "2026-12-14: 2ページ目のF文書メニュー、4つのカード、操作手順を確認。",
-  "pdf_sha256": "cf756a2ef8bfa82768dab9bb0fd4ecbbfd5cb2ef8d7e2eb9e59c7e430478afe3",
+  "pdf_sha256": "bf9110a4fe5adf4302b29741b6b8b9584ef99f2b08f5263311b6d37dc1a7fe6b",
   "source_sha256": "6af73e8c2cad95291fc02063b1fbbf5fc947e3dbb402d77c8d18a712fdd411a5"
 }
