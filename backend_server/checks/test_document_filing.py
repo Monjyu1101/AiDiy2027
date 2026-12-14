@@ -31,6 +31,8 @@ class FilingTests(unittest.TestCase):
     def setUp(self):
         temp = self.enterContext(TemporaryDirectory())
         self.root = Path(temp) / "files"
+        self.temp_input = Path(temp) / "temp" / "input"
+        self.enterContext(patch.object(filing.staging, "root", return_value=self.temp_input))
         core = database._engine(str(Path(temp) / "core.db"))
         self.addCleanup(core.dispose)
         C採番.__table__.create(core)
@@ -82,6 +84,46 @@ class FilingTests(unittest.TestCase):
         with Session(self.engine) as db:
             relative = db.get(F文書内容, row["文書ID"]).相対パス
         return filing.原本パス(relative)
+
+    def stage(self):
+        upload = {k: self.body[k] for k in ("ファイル名", "ファイル内容")}
+        self.assertEqual(self.post("取込", upload, who=None).status_code, 401)
+        self.assertEqual(self.post("取込", {**upload, "ファイル名": "../escape.pdf"}).status_code, 422)
+        response = self.post("取込", upload)
+        self.assertEqual(response.status_code, 200, response.text)
+        return response.json()["data"]["取込ID"]
+
+    def test_staging_keeps_owner_only_and_commits_exact_original_once(self):
+        token = self.stage()
+        self.assertFalse(self.root.exists() and list(self.root.rglob("*.pdf")))
+        stage = filing.staging.path_for("owner", token)
+        self.assertTrue(stage.is_relative_to(self.temp_input))
+        self.assertTrue(stage.read_bytes().endswith(self.content))
+        registration = {**self.meta, "タイトル": "確認後の表題", "取込ID": token}
+        self.assertEqual(self.post("登録", registration, "other").status_code, 404)
+        self.assertEqual(self.post("取込取消", {"取込ID": token}, "other").status_code, 200)
+        self.assertTrue(stage.exists())
+        self.assertEqual(self.post("登録", {**registration, "文書分類ID": "unknown"}).status_code, 422)
+        self.assertTrue(stage.exists(), "validation failure must allow retry")
+        saved = self.post("登録", registration)
+        self.assertEqual(saved.status_code, 200, saved.text)
+        row = saved.json()["data"]
+        self.assertEqual(row["タイトル"], "確認後の表題")
+        self.assertEqual(row["ファイル名"], "領収書.pdf")
+        self.assertEqual(self.original(row).read_bytes(), self.content)
+        self.assertFalse(stage.exists())
+        self.assertEqual(self.post("登録", registration).status_code, 404)
+
+    def test_staging_cancellation_and_expiration(self):
+        token = self.stage()
+        req = {**self.meta, "取込ID": token}
+        self.assertEqual(self.post("取込取消", {"取込ID": token}).status_code, 200)
+        self.assertEqual(self.post("登録", req).status_code, 404)
+        token = self.stage()
+        stage = filing.staging.path_for("owner", token)
+        with patch.object(filing.staging, "time", return_value=stage.stat().st_mtime + filing.staging.TTL):
+            self.assertEqual(self.post("登録", {**req, "取込ID": token}).status_code, 404)
+        self.assertFalse(stage.exists())
 
     def test_master_partner_selection_and_external_reference(self):
         with Session(self.engine) as db:

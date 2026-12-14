@@ -6,10 +6,11 @@ import { 原本取得, 解析形式判定, 最大ファイル, type 文書 } fro
 
 const props = defineProps<{ 原本: 文書 | null; 選択ファイル: File | null }>();
 const url = ref(''), 案内 = ref(''), PDF = ref(false), 倍率 = ref(100);
+const 本文 = ref<string | null>(null);
 const 再試行 = ref(0), 取得失敗 = ref(false);
 
 watch([() => props.原本, () => props.選択ファイル, 再試行], async ([row, file], _, cleanup) => {
-  url.value = '';
+  url.value = ''; 本文.value = null;
   倍率.value = 100;
   取得失敗.value = false;
   if (!row && !file) {
@@ -17,7 +18,7 @@ watch([() => props.原本, () => props.選択ファイル, 再試行], async ([r
     return;
   }
   const format = 解析形式判定(file ?? { name: row!.ファイル名, type: '' });
-  if (format !== 'pdf' && format !== 'jpeg') {
+  if (!format) {
     案内.value = 'この形式はプレビューに対応していません。';
     return;
   }
@@ -38,6 +39,17 @@ watch([() => props.原本, () => props.選択ファイル, 再試行], async ([r
     if (controller.signal.aborted) return;
     if (!(blob instanceof Blob) || !blob.size || blob.size > 最大ファイル) throw new Error();
     // 取得した原本は octet-stream。PDFの先頭を確認してから埋め込み用の型を付ける。
+    if (format === 'text') {
+      const limit = 64 * 1024;
+      const bytes = await blob.slice(0, limit).arrayBuffer();
+      if (controller.signal.aborted) return;
+      let value: string;
+      try { value = new TextDecoder('utf-8', { fatal: true }).decode(bytes, { stream: blob.size > limit }); }
+      catch { value = new TextDecoder('shift_jis').decode(bytes); }
+      本文.value = value + (blob.size > limit ? '\n…（先頭64 KiBを表示）' : '');
+      案内.value = '';
+      return;
+    }
     if (format === 'pdf') {
       const header = await blob.slice(0, 5).text();
       if (controller.signal.aborted) return;
@@ -63,6 +75,7 @@ watch([() => props.原本, () => props.選択ファイル, 再試行], async ([r
       {{ 案内 }}
       <button v-if="取得失敗" type="button" @click="再試行++">再読み込み</button>
     </div>
+    <pre v-else-if="本文 !== null" class="text-preview" aria-label="原本テキストのプレビュー">{{ 本文 }}</pre>
     <iframe v-else-if="PDF" title="原本PDFのプレビュー" :src="url + '#navpanes=0&view=FitH'" />
     <template v-else>
       <div class="zoom">
@@ -84,6 +97,7 @@ watch([() => props.原本, () => props.選択ファイル, 再試行], async ([r
   height: max(380px, calc(100dvh - 208px)); min-width: 0; overflow: hidden;
   background: #eef2f5; border: 1px solid #c3ced6; border-radius: 4px;
 }
+.text-preview { margin: 0; padding: 1rem; width: 100%; white-space: pre-wrap; overflow: auto; overflow-wrap: anywhere; }
 iframe { width: 100%; height: 100%; border: 0; }
 .notice { margin: auto; padding: 20px; color: #455a64; text-align: center; }
 .zoom { display: flex; justify-content: center; gap: 6px; padding: 6px; background: #37474f; }

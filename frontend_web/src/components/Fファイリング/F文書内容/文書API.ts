@@ -47,7 +47,7 @@ export const 変更あり = (before: 更新情報 | undefined, after: 更新情�
   !before || before.件数 !== after.件数 || before.最終更新日時 !== after.最終更新日時;
 export interface 一覧結果 { items: 文書[]; total: number; total_all?: number; limit: number; ページ: number; 更新情報?: 更新情報; 文書分類候補?: 文書分類[] }
 
-export async function 文書操作<T>(操作: '一覧' | '取得' | '登録' | '変更' | '削除' | '更新確認' | '印刷確認' | '解析設定' | 'AI解析', body: object, signal?: AbortSignal) {
+export async function 文書操作<T>(操作: '一覧' | '取得' | '登録' | '変更' | '削除' | '更新確認' | '印刷確認' | '解析設定' | 'AI解析' | '取込' | '取込取消', body: object, signal?: AbortSignal) {
   const { data } = await apiClient.post<{ status: string; message: string; data: T }>(
     '/core/F文書内容/' + 操作, body, { signal },
   );
@@ -138,6 +138,7 @@ export async function 印刷済を記録(row: Pick<文書, '文書ID' | 'タイ�
 }
 
 export type 解析候補 = Pick<文書項目, '金額'> & {
+  タイトル: string | null; 備考: string | null;
   文書分類ID: string | null; 文書日付: string | null; 取引先名: string | null; 伝票番号: string | null;
 };
 type 解析形式 = 'jpeg' | 'pdf' | 'text';

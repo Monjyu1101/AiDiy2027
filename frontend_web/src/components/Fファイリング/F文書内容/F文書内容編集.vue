@@ -41,7 +41,7 @@ function 金額選択(event: FocusEvent) {
 const ファイル = ref<File | null>(null), 保存済み文書 = ref<文書 | null>(null);
 const 自社発行 = computed(() => Boolean(保存済み文書.value?.採番ID && 保存済み文書.value.伝票番号));
 const 読込中 = ref(false), 保存中 = ref(false), 取得中 = ref(false), 通知 = ref(''), エラー = ref('');
-const 解析中 = ref(false), モデル = ref<string | null>(null), AI候補 = ref<解析候補 | null>(null);
+const 解析中 = ref(false), 取込中 = ref(false), 取込ID = ref(''), モデル = ref<string | null>(null);
 const 分類候補 = ref<文書分類[]>([]);
 const 取引先一覧 = ref<取引先候補[]>([]);
 const 取引先取得失敗 = ref(false);
@@ -57,7 +57,6 @@ function 取引先選択(event: Event) {
   form.取引先ID = selected?.取引先ID ?? '';
 }
 const 表示分類 = computed(() => 分類候補.value.filter(row => row.有効 || row.文書分類ID === 保存済み文書.value?.文書分類ID));
-const 分類名 = (key: string | null) => 分類候補.value.find(row => row.文書分類ID === key)?.文書分類名 ?? '不明';
 async function 分類読込() {
   try {
     分類候補.value = await 文書分類操作<文書分類[]>('一覧', { 無効も表示: true }, life.signal);
@@ -68,7 +67,7 @@ async function 分類読込() {
     }
   } catch (e) { if (!life.signal.aborted) エラー.value = 文書エラー(e, '文書分類を取得できませんでした。'); }
 }
-const 操作中 = computed(() => 読込中.value || 保存中.value || 取得中.value || 解析中.value);
+const 操作中 = computed(() => 読込中.value || 保存中.value || 取得中.value || 解析中.value || 取込中.value);
 const 表示準備済み = ref(false);
 const 表示可 = computed(() => 表示準備済み.value && (!編集.value || 保存済み文書.value != null));
 const 初期値 = ref(JSON.stringify(form));
@@ -88,20 +87,67 @@ async function 読み込み() {
   finally { 読込中.value = false; }
 }
 
-function 選択(files: FileList | null) {
+// 手入力は残し、差し替え前の原本に由来する値だけ戻す。取引先のIDと名前は一組。
+const 原本由来グループ = [
+  ['タイトル'], ['文書分類ID'], ['文書日付'], ['取引先ID', '取引先名'],
+  ['伝票番号'], ['金額'], ['備考'],
+] as const;
+const 原本由来の変更 = new Map<number, { 前: string[]; 後: string[] }>();
+function 原本由来を反映(反映: () => void) {
+  const 前 = 原本由来グループ.map(keys => keys.map(key => form[key]));
+  反映();
+  原本由来グループ.forEach((keys, i) => {
+    const before = 前[i]!;
+    const after = keys.map(key => form[key]);
+    if (before.every((value, j) => value === after[j])) return;
+    const prior = 原本由来の変更.get(i);
+    原本由来の変更.set(i, {
+      前: prior && before.every((value, j) => value === prior.後[j]) ? prior.前 : before,
+      後: after,
+    });
+  });
+}
+function 原本由来を戻す() {
+  原本由来グループ.forEach((keys, i) => {
+    const 変更 = 原本由来の変更.get(i);
+    if (変更 && keys.every((key, j) => form[key] === 変更.後[j])) {
+      keys.forEach((key, j) => { form[key] = 変更.前[j]!; });
+    }
+  });
+  原本由来の変更.clear();
+}
+
+function 一時取込を破棄(token: string) {
+  if (token) void 文書操作('取込取消', { 取込ID: token }).catch(() => { /* 一時領域の期限切れ掃除に任せる。 */ });
+}
+async function 選択(files: FileList | null) {
   if (操作中.value || 編集.value || !files?.length) return;
-  if (files.length !== 1 || files[0].size === 0 || files[0].size > 最大ファイル) {
-    ファイル.value = null;
+  const file = files[0];
+  if (files.length !== 1 || !file || file.size === 0 || file.size > 最大ファイル) {
     エラー.value = '空でない10 MiB以下のファイルを1件選んでください。';
     return;
   }
-  変更した();
-  ファイル.value = files[0]; エラー.value = '';
-  if (!form.タイトル.trim()) form.タイトル = files[0].name.slice(0, 160);
+  取込中.value = true; エラー.value = ''; 通知.value = '';
+  try {
+    const ファイル内容 = await ファイルを読む(file);
+    if (life.signal.aborted) return;
+    const data = await 文書操作<{ 取込ID: string }>('取込', { ファイル名: file.name, ファイル内容 }, life.signal);
+    if (!/^[0-9a-f]{32}$/.test(data?.取込ID ?? '')) throw new Error('一時ファイルを確認できません。');
+    if (life.signal.aborted) { 一時取込を破棄(data.取込ID); return; }
+    一時取込を破棄(取込ID.value);
+    原本由来を戻す();
+    取込ID.value = data.取込ID;
+    ファイル.value = file;
+    変更した();
+    if (!form.タイトル.trim()) 原本由来を反映(() => { form.タイトル = file.name.slice(0, 160); });
+  } catch (e) {
+    if (!life.signal.aborted) エラー.value = 文書エラー(e, '原本を取り込めませんでした。');
+  } finally { 取込中.value = false; }
 }
 function inputFile(event: Event) {
   const input = event.currentTarget as HTMLInputElement;
-  選択(input.files); input.value = '';
+  void 選択(input.files);
+  input.value = '';
 }
 
 async function モデル確認() {
@@ -112,20 +158,20 @@ async function モデル確認() {
 }
 async function AI解析() {
   const file = ファイル.value, model = モデル.value;
-  if (!file || !model || 操作中.value) return;
-  解析中.value = true; エラー.value = ''; AI候補.value = null;
+  if (!file || !取込ID.value || !model || 操作中.value) return;
+  解析中.value = true; エラー.value = ''; 通知.value = '';
   try {
     if (!await qConfirm(`「${model}」へ解析用の画像または本文を送信しますか？ クラウドモデルでは外部へ送信され、画像内の文字は伏せ字になりません。`)) return;
     const result = await AI文書解析(file, model, life.signal);
     if (!result || life.signal.aborted || ファイル.value !== file) return;
-    AI候補.value = result;
+    原本由来を反映(() => 候補反映(result));
   } catch (e) {
     if (!life.signal.aborted) エラー.value = 文書エラー(e, 'AI解析に失敗しました。手入力で登録できます。');
   } finally { 解析中.value = false; }
 }
-function 候補反映() {
-  if (!AI候補.value) return;
-  const data = AI候補.value;
+function 候補反映(data: 解析候補) {
+  if (data.タイトル?.trim()) form.タイトル = data.タイトル.trim();
+  if (data.備考?.trim()) form.備考 = data.備考.trim();
   if (data.文書分類ID != null && 表示分類.value.some(row => row.文書分類ID === data.文書分類ID)) form.文書分類ID = data.文書分類ID;
   if (data.文書日付 != null) form.文書日付 = data.文書日付;
   if (data.取引先名 != null && data.取引先名.trim()) {
@@ -135,10 +181,9 @@ function 候補反映() {
   }
   if (data.伝票番号 != null && data.伝票番号.trim()) form.伝票番号 = data.伝票番号;
   if (data.金額 != null) form.金額 = String(data.金額);
-  AI候補.value = null;
-  通知.value = '候補を入力欄へ反映しました。原本を確認し、登録してください。';
+  変更した();
+  通知.value = '読み取れた内容を反映しました。原本と照合し、必要なら修正して登録してください。';
 }
-watch(ファイル, () => { AI候補.value = null; });
 
 async function 保存() {
   if (操作中.value || !表示可.value || 保存不可.value) return;
@@ -148,7 +193,7 @@ async function 保存() {
     editForm.value?.reportValidity();
     return;
   }
-  if (!編集.value && !ファイル.value) {
+  if (!編集.value && !取込ID.value) {
     activeTab.value = 'content'; エラー.value = 'ファイルを選んでください。'; return;
   }
   const raw = form.金額.trim();
@@ -162,10 +207,8 @@ async function 保存() {
   try {
     if (編集.value) await 文書操作<文書>('変更', { ...data, 文書ID: id.value, 有効 }, life.signal);
     else {
-      const file = ファイル.value!;
-      const base64 = await ファイルを読む(file);
-      if (life.signal.aborted) return;
-      await 文書操作<文書>('登録', { ...data, ファイル名: file.name, ファイル内容: base64 }, life.signal);
+      await 文書操作<文書>('登録', { ...data, 取込ID: 取込ID.value }, life.signal);
+      取込ID.value = '';
     }
     await 完了して一覧へ(編集.value ? '文書情報を更新しました。' : '文書を登録しました。');
   } catch (e) { if (!life.signal.aborted) エラー.value = 文書エラー(e, '文書を保存できませんでした。'); }
@@ -238,7 +281,8 @@ watch(id, () => {
   変更リセット();
   保存済み文書.value = null;
   activeTab.value = 'content'; 金額入力中.value = false;
-  ファイル.value = null;
+  一時取込を破棄(取込ID.value); 取込ID.value = ''; ファイル.value = null;
+  原本由来の変更.clear();
   エラー.value = ''; 通知.value = '';
   変更完了 = false;
   Object.assign(form, 既定編集値());
@@ -254,6 +298,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   life.abort();
+  一時取込を破棄(取込ID.value);
   window.removeEventListener('beforeunload', 再読込確認);
 });
 </script>
@@ -268,7 +313,7 @@ onBeforeUnmount(() => {
         <span v-if="操作中" role="status">処理中…</span></div>
       <p v-if="通知" role="status">{{ 通知 }}</p>
       <p v-if="エラー" role="alert" class="message-error">{{ エラー }}</p>
-      <div v-if="表示可" class="document-layout">
+      <div v-if="表示可" class="document-layout" :class="{ 'intake-layout': !編集 }">
       <form ref="editForm" class="detail-form" novalidate @input="入力変更" @change="入力変更" @submit.prevent="保存">
         <div class="tab-header">
           <button type="button" class="tab-btn" :class="{ active: activeTab === 'content' }" :aria-pressed="activeTab === 'content'" :disabled="操作中" @click="activeTab = 'content'">内容</button>
@@ -327,31 +372,6 @@ onBeforeUnmount(() => {
                 <button type="button" class="btn btn-secondary" @click="ファイル取得">ダウンロード</button>
               </span>
             </div>
-            <div v-else class="file-drop" @dragover.prevent @drop.prevent="選択($event.dataTransfer?.files ?? null)">
-              <span>ファイルを選択またはドロップ（1件、10 MiBまで）</span>
-              <input type="file" aria-label="登録ファイル" @change="inputFile">
-              <label class="btn btn-secondary camera-input">カメラで撮影
-                <input type="file" accept="image/*" capture="environment" aria-label="カメラで撮影" @change="inputFile">
-              </label>
-              <span v-if="ファイル" role="status">{{ ファイル.name }}</span>
-              <div v-if="ファイル && 解析形式判定(ファイル)" class="analysis-actions">
-                <button type="button" class="btn btn-primary" :disabled="!モデル || 解析中" @click="AI解析">AI解析</button>
-                <small v-if="モデル">送信先：{{ モデル }}</small>
-                <small v-else>画像対応チャットモデルを設定してください。手入力でも登録できます。</small>
-                <span v-if="解析中" role="status">AI解析中…</span>
-              </div>
-              <div v-if="AI候補" class="analysis-result" aria-label="AI解析候補">
-                <strong>AI解析候補（読み取れない項目は反映しません）</strong>
-                <dl>
-                  <dt>文書分類</dt><dd>{{ 分類名(AI候補.文書分類ID) }}</dd>
-                  <dt>文書日付</dt><dd>{{ AI候補.文書日付 ?? '不明' }}</dd>
-                  <dt>取引先名</dt><dd>{{ AI候補.取引先名 || '不明' }}</dd>
-                  <dt>伝票番号</dt><dd>{{ AI候補.伝票番号 || '不明' }}</dd>
-                  <dt>金額</dt><dd>{{ AI候補.金額 == null ? '不明' : AI候補.金額.toLocaleString('ja-JP') + '円' }}</dd>
-                </dl>
-                <button type="button" class="btn btn-secondary" @click="候補反映">候補を反映</button>
-              </div>
-            </div>
             <div v-if="保存済み文書" class="detail-row"><span class="detail-label">印刷状況</span>
               <span class="detail-value filing-values">
                 <span v-if="保存済み文書.印刷確認日時">印刷済み <small>{{ new Date(保存済み文書.印刷確認日時).toLocaleString('ja-JP') }}</small></span>
@@ -375,14 +395,36 @@ onBeforeUnmount(() => {
           </template>
         </fieldset>
         <div class="form-buttons">
-          <button type="submit" class="btn btn-success" :disabled="操作中 || 保存不可">{{ 編集 ? '更新' : '登録' }}</button>
+          <button type="submit" class="btn btn-success" :disabled="操作中 || 保存不可 || (!編集 && !取込ID)">{{ 編集 ? '更新' : '登録' }}</button>
           <button v-if="保存済み文書 && 手動印刷可(保存済み文書) && !保存済み文書.印刷確認日時"
             type="button" class="btn btn-primary" :disabled="操作中 || 未保存"
             :title="未保存 ? '変更を保存してから印刷してください。' : '印刷を依頼してF文書印刷を開きます。'" @click="初回印刷">印刷</button>
           <button v-if="保存済み文書?.有効" type="button" class="btn btn-danger" :disabled="操作中" @click="削除">削除</button>
         </div>
       </form>
-      <F原本ビューアー :原本="保存済み文書" :選択ファイル="ファイル" />
+      <div v-if="!編集" class="analysis-column">
+        <template v-if="取込ID && ファイル && 解析形式判定(ファイル)">
+          <button type="button" class="analysis-arrow" :disabled="操作中 || !モデル" @click="AI解析">AI解析</button>
+          <small v-if="モデル">送信先：{{ モデル }}</small>
+          <small v-else>解析モデル未設定。手入力で登録できます。</small>
+          <span v-if="解析中" role="status">AI解析中…</span>
+        </template>
+      </div>
+      <div class="original-column">
+        <div v-if="!編集" class="file-drop" :class="{ 'file-loaded': ファイル }"
+          @dragover.prevent @drop.prevent="選択($event.dataTransfer?.files ?? null)">
+          <span v-if="ファイル" class="intake-filename">{{ ファイル.name }}</span>
+          <span v-else>ファイルを選択またはドロップ（1件、10 MiBまで）</span>
+          <label class="btn btn-secondary camera-input">{{ ファイル ? 'ファイルを変更' : 'ファイルを選択' }}
+            <input type="file" aria-label="登録ファイル" :disabled="操作中" @change="inputFile">
+          </label>
+          <label class="btn btn-secondary camera-input">カメラで撮影
+            <input type="file" accept="image/*" capture="environment" aria-label="カメラで撮影" :disabled="操作中" @change="inputFile">
+          </label>
+          <span v-if="取込中" role="status">一時保存中…</span>
+        </div>
+        <F原本ビューアー v-if="編集 || ファイル" :原本="保存済み文書" :選択ファイル="ファイル" />
+      </div>
       </div>
     </section></div>
   </div>
@@ -394,8 +436,18 @@ fieldset { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
 .detail-panel { max-width: 700px; }
 .document-layout { display: grid; grid-template-columns: minmax(410px, min(45%, 700px)) minmax(0, 1fr); gap: 16px; align-items: start; }
 .detail-form { min-width: 0; }
+.original-column { min-width: 0; }
+.intake-layout { grid-template-columns: minmax(350px, min(43%, 700px)) minmax(105px, 9%) minmax(0, 1fr); }
+.analysis-column { display: grid; gap: .5rem; min-width: 0; align-self: center; text-align: center; overflow-wrap: anywhere; }
+.analysis-arrow { padding: .85rem 1.4rem .85rem .55rem; border: 0; background: #176ba2; color: #fff; font: inherit; font-weight: bold; cursor: pointer; clip-path: polygon(0 12%, 76% 12%, 76% 0, 100% 50%, 76% 100%, 76% 88%, 0 88%); }
+.analysis-arrow:disabled { background: #576473; cursor: default; }
+.analysis-arrow:focus-visible { background: #124b71; }
 @media (max-width: 900px) {
-  .document-layout { grid-template-columns: minmax(0, 1fr); }
+  .document-layout, .intake-layout { grid-template-columns: minmax(0, 1fr); }
+  .intake-layout .original-column { grid-row: 1; }
+  .intake-layout .analysis-column { grid-row: 2; }
+  .intake-layout .detail-form { grid-row: 3; }
+  .analysis-arrow { justify-self: center; min-width: 120px; }
   .detail-form, .detail-panel { max-width: none; }
 }
 .detail-panel .number-input, .detail-panel .money-input, .detail-panel .audit-input { flex: 0 1 160px; text-align: center; }
@@ -408,11 +460,10 @@ fieldset { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
 .file-drop { display: grid; gap: .5rem; border: 2px dashed #79a2bb; border-radius: .4rem; padding: .8rem; margin: .8rem 0; }
 .file-drop > * { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .file-drop input[type="file"] { margin: 0; }
+.file-loaded { display: flex; flex-wrap: wrap; align-items: center; border: 0; padding: 0; margin-top: 0; }
+.intake-filename { flex: 1 1 9rem; }
 .camera-input { justify-self: start; position: relative; cursor: pointer; }
 .camera-input input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
 .camera-input:focus-within { outline: 2px solid #1574aa; }
-.analysis-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.analysis-result dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 8px 0; }
-.analysis-result dd { margin: 0; overflow-wrap: anywhere; }
 .file-note { overflow-wrap: anywhere; }
 </style>

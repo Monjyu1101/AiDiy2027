@@ -13,6 +13,8 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH,
 const user = { 利用者ID: 'owner', 利用者名: '検証利用者', 権限ID: '1' };
 const sample = Buffer.from('%PDF-1.7\nfixture');
 const docClasses = ['開発資料','領収書','納品書','売上伝票'].map(x => ({ 文書分類ID: x, 文書分類名: x, 有効: true }));
+const staged = new Map();
+let stageSequence = 0;
 let record, search, updateCount = 0, confirmed = 0, queued = 0, downloaded = false, analyzed = 0;
 try {
   const page = await browser.newPage({ acceptDownloads: true, viewport: { width: 1440, height: 900 } });
@@ -47,13 +49,19 @@ try {
     }
     if (path.startsWith('/core/F文書内容/')) {
       const body = route.request().postDataJSON();
+      if (path.endsWith('/取込')) {
+        const token = String(++stageSequence).padStart(32, '0');
+        staged.set(token, body);
+        data = { 取込ID: token };
+      }
+      if (path.endsWith('/取込取消')) staged.delete(body.取込ID);
       if (path.endsWith('/解析設定')) data = { モデル: 'freeai_chat/test-vision' };
       if (path.endsWith('/AI解析')) {
         ++analyzed;
         assert.equal(body.形式, 'pdf');
         assert.equal(body.モデル, 'freeai_chat/test-vision');
         assert.deepEqual(Buffer.from(body.ファイル内容, 'base64'), sample);
-        data = { 文書分類ID: '領収書', 文書日付: '2026-12-10', 取引先名: 'テスト商店', 伝票番号: 'INV-001', 金額: 0 };
+        data = { 文書分類ID: '領収書', 文書日付: '2026-12-10', 取引先名: 'テスト商店', 伝票番号: 'INV-001', 金額: 0, タイトル: 'AIの領収書', 備考: '原本の摘要' };
       }
       if (path.endsWith('/一覧')) {
         search = body;
@@ -61,13 +69,17 @@ try {
         data = { items, total: items.length, limit: 30, ページ: 1 };
       }
       if (path.endsWith('/登録')) {
-        const { ファイル内容, ...meta } = body;
-        assert.deepEqual(Buffer.from(ファイル内容, 'base64'), sample);
+        const { 取込ID, ...meta } = body;
+        assert.equal('ファイル内容' in body, false);
+        assert.equal('ファイル名' in body, false);
+        const file = staged.get(取込ID);
+        assert.deepEqual(Buffer.from(file.ファイル内容, 'base64'), sample);
+        assert.equal(meta.備考, '原本の摘要');
         assert.equal(meta.文書分類ID, '領収書');
         assert.equal(meta.金額, 0);
         assert.equal(meta.伝票番号, 'INV-001');
-        assert.equal(meta.ファイル名, '領収書.pdf');
-        record = { ...meta, 文書伝票ID: 'FD00010007', 文書分類名: '領収書', 文書ID: 'a'.repeat(32), 有効: true, バイト数: sample.length, 登録日時: '2026-12-10T12:00:00Z', 更新日時: '2026-12-10T12:00:00Z', 登録利用者ID: 'owner', 登録利用者名: '検証利用者', 登録端末ID: '端末A', 更新利用者ID: 'editor', 更新端末ID: '端末B' };
+        assert.equal(file.ファイル名, '領収書.pdf');
+        record = { ...meta, ファイル名: file.ファイル名, 文書伝票ID: 'FD00010007', 文書分類名: '領収書', 文書ID: 'a'.repeat(32), 有効: true, バイト数: sample.length, 登録日時: '2026-12-10T12:00:00Z', 更新日時: '2026-12-10T12:00:00Z', 登録利用者ID: 'owner', 登録利用者名: '検証利用者', 登録端末ID: '端末A', 更新利用者ID: 'editor', 更新端末ID: '端末B' };
         record.原本ファイル名 = '領収書_20261210_テスト商店_INV-001_0_作成_' + record.文書ID + '.pdf';
         data = record;
       }
@@ -158,12 +170,18 @@ try {
   assert.equal(await page.getByRole('button', { name: '登録', exact: true }).isDisabled(), true);
   await contentTab.click();
   const date = page.getByLabel('文書日付', { exact: true });
+  await date.fill('2026-12-09');
   assert.equal(await date.locator('..').evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(255, 255, 255)');
   assert.equal(await page.getByRole('button', { name: '登録', exact: true }).evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(229, 231, 235)');
   await page.getByRole('option', { name: '見積書保管', exact: true }).waitFor({ state: 'attached' });
   await page.getByLabel('文書分類', { exact: true }).selectOption('領収書');
   assert.equal(await page.getByLabel('文書分類', { exact: true }).inputValue(), '領収書');
   const camera = page.getByLabel('カメラで撮影');
+  assert.equal(await page.getByRole('button', { name: 'AI解析', exact: true }).count(), 0);
+  assert.equal(await page.getByRole('button', { name: '登録', exact: true }).isDisabled(), true);
+  const left = await page.locator('.detail-form').boundingBox();
+  const right = await page.locator('.original-column').boundingBox();
+  assert.ok(left && right && right.x > left.x + left.width);
   assert.equal(await camera.getAttribute('capture'), 'environment');
   const photo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD0sAAAAASUVORK5CYII=', 'base64');
   await camera.setInputFiles({name:'撮影.png', mimeType:'image/png', buffer:photo});
@@ -179,12 +197,31 @@ try {
   assert.equal(analyzed, 0);
   await page.getByRole('button', { name: 'AI解析', exact: true }).click();
   await page.getByRole('button', { name: 'OK', exact: true }).click();
-  await page.getByText('テスト商店', { exact: true }).waitFor();
+  await page.getByText(/読み取れた内容を反映/).waitFor();
   assert.equal(record, undefined);
-  assert.equal(await page.getByLabel('金額（円）').inputValue(), '');
-  await page.getByRole('button', { name: '候補を反映' }).click();
+  assert.equal(await page.getByLabel('取引先名', {exact:true}).inputValue(), 'テスト商店');
+  assert.equal(await page.getByLabel('タイトル', {exact:true}).inputValue(), 'AIの領収書');
+  assert.equal(await page.getByLabel('備考', {exact:true}).inputValue(), '原本の摘要');
   assert.equal(await page.getByLabel('金額（円）').inputValue(), '0');
   assert.equal(analyzed, 1);
+  await page.getByLabel('備考', {exact:true}).fill('手入力の備考');
+  await page.getByLabel('登録ファイル').setInputFiles({ name: '別の原本.txt', mimeType: 'text/plain', buffer: Buffer.from('replacement') });
+  await page.locator('.intake-filename').getByText('別の原本.txt', { exact: true }).waitFor();
+  assert.equal(await page.getByLabel('タイトル', {exact:true}).inputValue(), '別の原本.txt');
+  assert.equal(await page.getByLabel('取引先名', {exact:true}).inputValue(), '');
+  assert.equal(await page.getByLabel('伝票番号', {exact:true}).inputValue(), '');
+  assert.equal(await page.getByLabel('金額（円）').inputValue(), '');
+  assert.equal(await date.inputValue(), '2026-12-09');
+  assert.equal(await page.getByLabel('備考', {exact:true}).inputValue(), '手入力の備考');
+  assert.equal(await page.getByLabel('文書分類', {exact:true}).inputValue(), '領収書');
+  assert.equal(analyzed, 1);
+
+  await page.getByLabel('登録ファイル').setInputFiles({ name: '領収書.pdf', mimeType: 'application/pdf', buffer: sample });
+  await preview.waitFor();
+  await page.getByRole('button', { name: 'AI解析', exact: true }).click();
+  await page.getByRole('button', { name: 'OK', exact: true }).click();
+  await page.getByText(/読み取れた内容を反映/).waitFor();
+  assert.equal(analyzed, 2);
   await page.getByLabel('タイトル', { exact: true }).fill('領収書の見本');
   await page.getByLabel('金額（円）').fill('0');
   await page.getByRole('button', { name: '登録', exact: true }).click();

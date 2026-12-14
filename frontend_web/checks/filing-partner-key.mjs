@@ -43,13 +43,21 @@ try {
       const items = [base, manual].filter(Boolean);
       data = { items, total: items.length, limit: 30, ページ: 1, 文書分類候補: classRows };
     }
+    if (path === '/core/F文書内容/取込') {
+      const file = route.request().postDataJSON();
+      assert.equal(file.ファイル名, '先方資料.png');
+      assert.deepEqual(Buffer.from(file.ファイル内容, 'base64'), photo);
+      data = {取込ID:'a'.repeat(32)};
+    }
     if (path === '/core/F文書内容/登録') {
-      const { ファイル内容, ...body } = route.request().postDataJSON();
+      const { 取込ID, ...body } = route.request().postDataJSON();
+      assert.equal(取込ID, 'a'.repeat(32));
+      assert.equal('ファイル内容' in body, false);
       assert.equal(body.取引先ID, 'T101');
       assert.equal(body.取引先名, 'サンプル得意先');
       assert.equal('伝票キー' in body, false);
       assert.equal('文書伝票ID' in body, false);
-      manual = { ...base, ...body, 文書伝票ID: 'FD00010002', 文書ID: '2'.repeat(32), 文書束ID: '2'.repeat(32), 伝票キー: null, 採番ID: null };
+      manual = { ...base, ...body, ファイル名: '先方資料.png', 文書伝票ID: 'FD00010002', 文書ID: '2'.repeat(32), 文書束ID: '2'.repeat(32), 伝票キー: null, 採番ID: null };
       data = manual;
     }
     await route.fulfill({ json: { status: 'OK', message: '', data } });

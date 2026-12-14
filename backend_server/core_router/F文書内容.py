@@ -24,7 +24,7 @@ import httpx
 from audit_columns import 保守列
 from audit_request import 操作者情報
 from core_crud.utils import create_audit_fields, update_audit_fields
-from core_filing import listing, naming, receipt
+from core_filing import listing, naming, receipt, staging
 from core_models.F文書内容 import F文書内容, F文書分類, F文書印刷確認, 初期文書分類, get_filing_db
 from core_models.F文書内容 import 文書採番エラー, 文書伝票IDを採番
 from core_schema.common import ResponseBase
@@ -96,6 +96,8 @@ class 文書項目(入力):
 
 
 class 解析候補(入力):
+    タイトル: str | None = Field(default=None, max_length=160)
+    備考: str | None = Field(default=None, max_length=4000)
     文書分類ID: 分類ID型 | None = None
     文書日付: 日付文字列 | None = None
     取引先名: str | None = Field(default=None, max_length=160)
@@ -103,9 +105,21 @@ class 解析候補(入力):
     金額: int | None = Field(default=None, strict=True, ge=0, le=999_999_999_999)
 
 
-class 登録入力(文書項目):
+class 取込入力(入力):
     ファイル名: str = Field(min_length=1, max_length=240)
     ファイル内容: str = Field(min_length=4, max_length=4 * ((最大ファイル + 2) // 3))
+
+
+class 登録入力(文書項目, 取込入力):
+    pass
+
+
+class 取込キー(入力):
+    取込ID: 文書ID型
+
+
+class 取込登録入力(文書項目, 取込キー):
+    pass
 
 
 class 変更入力(文書項目, 文書キー):
@@ -412,26 +426,17 @@ async def AI解析(request: Request, user: 所有ID, db: DB):
     return ResponseBase(status="OK", message="", data=data.model_dump())
 
 
-@router.post("/登録", response_model=ResponseBase, openapi_extra={"requestBody": {"required": True, "content": {
-    "application/json": {"schema": 登録入力.model_json_schema()},
-}}})
-async def 登録(request: Request, db: DB, apps: AppsDB, user: 所有ID, audit: 監査情報):
+async def 取込本文(request: Request) -> bytearray:
     # 認証後に本文を受け、Content-Length が無い場合も総バイト数で止める。
     body = bytearray()
     async for chunk in request.stream():
         if len(body) + len(chunk) > 最大本文:
             raise HTTPException(413, "ファイルは10 MiBまでです。")
         body.extend(chunk)
-    return await run_in_threadpool(_登録保存, db, apps, user, body, audit)
+    return body
 
 
-def _登録保存(db, apps, user, body, audit):
-    from core_filing.jobs import 旧版を無効化
-    try:
-        req = 登録入力.model_validate_json(body)
-    except ValidationError:
-        raise HTTPException(422, "日付・分類・タイトル・金額・ファイルを確認してください。") from None
-    選択した取引先を反映(req, apps)
+def 原本デコード(req: 取込入力) -> bytes:
     filename = req.ファイル名
     if filename in {".", ".."} or any(c in filename for c in '/\\:') or any(ord(c) < 32 or ord(c) == 127 for c in filename):
         raise HTTPException(422, "ファイル名にパスや制御文字は使えません。")
@@ -443,6 +448,70 @@ def _登録保存(db, apps, user, body, audit):
         raise HTTPException(422, "空のファイルは登録できません。")
     if len(content) > 最大ファイル:
         raise HTTPException(413, "ファイルは10 MiBまでです。")
+    return content
+
+
+def _一時保存(body, owner):
+    try:
+        req = 取込入力.model_validate_json(body)
+    except ValidationError:
+        raise HTTPException(422, "ファイル名とファイル内容を確認してください。") from None
+    content = 原本デコード(req)
+    try:
+        return staging.store(owner, req.ファイル名, content)
+    except OverflowError:
+        raise HTTPException(429, "未登録の取り込みが多すぎます。別の登録画面を閉じるか、時間をおいてお試しください。") from None
+    except OSError:
+        raise HTTPException(503, "原本を一時保存できませんでした。") from None
+
+
+@router.post("/取込", response_model=ResponseBase)
+async def 取込(request: Request, user: 所有ID):
+    token = await run_in_threadpool(_一時保存, await 取込本文(request), user)
+    return ResponseBase(status="OK", message="", data={"取込ID": token})
+
+
+@router.post("/取込取消", response_model=ResponseBase)
+def 取込取消(req: 取込キー, user: 所有ID):
+    try:
+        staging.discard(user, req.取込ID)
+    except OSError:
+        raise HTTPException(503, "一時ファイルを削除できませんでした。") from None
+    return ResponseBase(status="OK", message="")
+
+
+@router.post("/登録", response_model=ResponseBase, openapi_extra={"requestBody": {"required": True, "content": {
+    "application/json": {"schema": {"oneOf": [登録入力.model_json_schema(), 取込登録入力.model_json_schema()]}},
+}}})
+async def 登録(request: Request, db: DB, apps: AppsDB, user: 所有ID, audit: 監査情報):
+    return await run_in_threadpool(_登録保存, db, apps, user, await 取込本文(request), audit)
+
+
+def _登録保存(db, apps, user, body, audit):
+    try:
+        # 従来の直接登録はAPI利用者向けに維持。Webは取込IDのみで確定する。
+        try:
+            req = 取込登録入力.model_validate_json(body)
+        except ValidationError:
+            req = 登録入力.model_validate_json(body)
+    except ValidationError:
+        raise HTTPException(422, "日付・分類・タイトル・金額・ファイルを確認してください。") from None
+    if isinstance(req, 取込登録入力):
+        try:
+            with staging.claim(user, req.取込ID, 最大ファイル) as (filename, content):
+                row = _登録確定(db, apps, user, req, audit, filename, content)
+        except FileNotFoundError:
+            raise HTTPException(404, "一時ファイルが見つかりません。原本を取り込み直してください。") from None
+        except (ValueError, OSError):
+            raise HTTPException(503, "一時ファイルを読み込めませんでした。") from None
+    else:
+        row = _登録確定(db, apps, user, req, audit, req.ファイル名, 原本デコード(req))
+    return ResponseBase(status="OK", message="文書を登録しました。", data=表示文書(db, row))
+
+
+def _登録確定(db, apps, user, req, audit, filename, content):
+    from core_filing.jobs import 旧版を無効化
+    選択した取引先を反映(req, apps)
     db.execute(text("BEGIN IMMEDIATE"))
     category = 分類確認(db, req.文書分類ID)
     now = 時計()
@@ -453,7 +522,7 @@ def _登録保存(db, apps, user, body, audit):
     except OSError:
         db.rollback()
         raise HTTPException(503, "原本の保存先を確認できません。") from None
-    row = F文書内容(**req.model_dump(exclude={"ファイル内容"}), 文書ID=key, 利用者ID=user,
+    row = F文書内容(**req.model_dump(exclude={"ファイル名", "ファイル内容", "取込ID"}), ファイル名=filename, 文書ID=key, 利用者ID=user,
               相対パス=relative, 文書束ID=naming.文書束(req.文書分類ID, req.文書日付, req.取引先名, req.伝票番号, req.金額, key),
               SHA256=hashlib.sha256(content).hexdigest(), バイト数=len(content),
               有効=True, **create_audit_fields(audit, timestamp=now))
@@ -472,7 +541,7 @@ def _登録保存(db, apps, user, body, audit):
         raise HTTPException(503, "原本を保存できませんでした。") from None
     # 公開済み原本が行の確定より先。確定できない場合は未登録の原本を保全する。
     db.commit()
-    return ResponseBase(status="OK", message="文書を登録しました。", data=表示文書(db, row))
+    return row
 
 
 @router.post("/変更", response_model=ResponseBase)

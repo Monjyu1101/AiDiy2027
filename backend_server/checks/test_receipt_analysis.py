@@ -51,7 +51,7 @@ class ReceiptAnalysisTests(unittest.TestCase):
     def test_text_candidates_no_missing_amount_guess(self):
         r = self.post("納品書\nサンプル商店\n2026/12/10".encode("cp932"))
         self.assertEqual(r.status_code, 200, r.text)
-        self.assertEqual(r.json()["data"], {"文書分類ID":"納品書","文書日付":"2026-12-10","取引先名":"サンプル商店","伝票番号":None,"金額":None})
+        self.assertEqual(r.json()["data"], {"文書分類ID":"納品書","文書日付":"2026-12-10","取引先名":"サンプル商店","伝票番号":None,"金額":None,"タイトル":None,"備考":None})
         self.assertEqual(self.model.call_args.args[:3], ("freeai_chat/mock", 8095, {"text": "納品書\nサンプル商店\n2026/12/10"}))
 
     def test_no_send_when_invalid_or_provider_changed(self):
@@ -89,6 +89,14 @@ class ReceiptAnalysisTests(unittest.TestCase):
         result = self.post(pdf, fmt="pdf")
         self.assertEqual(result.status_code, 200, result.text)
         self.assertEqual(self.model.call_args.args[2], {"text": "DELIVERY NOTE / TOTAL 1250"})
+
+    def test_title_and_notes_are_returned_without_registering(self):
+        self.model.return_value = '{"タイトル":"試験納品書","備考":"試験の摘要","金額":0}'
+        result = self.post(b"test")
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual(result.json()["data"]["タイトル"], "試験納品書")
+        self.assertEqual(result.json()["data"]["備考"], "試験の摘要")
+        self.assertEqual(result.json()["data"]["金額"], 0)
 
     def test_invalid_response_and_zero_amount(self):
         self.model.return_value = '{"文書日付":"2026-02-31","金額":"123"}'
