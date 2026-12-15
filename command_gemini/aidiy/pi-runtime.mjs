@@ -105,6 +105,22 @@ export async function loadPiRuntime(root) {
   }
 }
 
+function connectionTimeout(error) {
+  // Pi の一部アダプターは例外を AssistantMessage.errorMessage に変換する。
+  const code = /\bUND_ERR_CONNECT_TIMEOUT\b|Connect Timeout Error/i;
+  for (let current = error, depth = 0; current && depth < 4; current = current.cause, depth++) {
+    if (current.code === 'UND_ERR_CONNECT_TIMEOUT' || code.test(typeof current === 'string' ? current : current.message ?? '')) return true;
+  }
+  return false;
+}
+
+function modelHost(baseUrl) {
+  try {
+    const url = new URL(baseUrl);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.host : '';
+  } catch { return ''; }
+}
+
 export async function createPiRuntime(root,{runtime}={}) {
   const {ai,providers,cli}=runtime??await loadPiRuntime(root);
   return {
@@ -125,7 +141,7 @@ export async function createPiRuntime(root,{runtime}={}) {
         ...(provider!=='openai_oauth'&&request.config?.temperature!==undefined?{temperature:request.config.temperature}:{}),
         ...(reasoning&&entry.effort_list?.includes(reasoning)?{reasoning:reasoning==='none'?'off':reasoning}:{}),
         ...(request.config?.maxOutputTokens?{maxTokens:request.config.maxOutputTokens}:{})};
-      let stream;
+      let stream, host = '';
       if(cli.CLI_PROVIDERS.includes(provider)) {
         if(!allowCli)throw Error('外部 CLI 委譲は通常の YOLO モード専用です。Navi・入力予測・読み取り専用では API/OAuth モデルを選択してください。');
         let definition;
@@ -142,12 +158,19 @@ export async function createPiRuntime(root,{runtime}={}) {
         for(const definition of providers.aidiyProviders(catalog))models.setProvider(definition);
         const model=models.getModel(provider,selected);
         if(!model)throw Error('プロバイダを利用できません。共通設定・共有ログインを確認してください。');
+        host = modelHost(model.baseUrl);
         stream=models.streamSimple(model,geminiContext(request,model),options);
       }
       // 関数引数と署名を完成したメッセージ単位で返し、Gemini のツールループへ渡す。
-      const result=await stream.result();
-      signal?.throwIfAborted();
-      return geminiResponse(result);
+      try {
+        const result=await stream.result();
+        signal?.throwIfAborted();
+        return geminiResponse(result);
+      } catch (error) {
+        signal?.throwIfAborted();
+        if (!host || !connectionTimeout(error)) throw error;
+        throw Error(`「${id}」の接続先 ${host} への接続がタイムアウトしました（UND_ERR_CONNECT_TIMEOUT）。HTTP応答を受信していません。同じ端末から接続先への通信または設定済みプロキシを確認してください。別のモデルへは切り替えていません。`);
+      }
     },
   };
 }

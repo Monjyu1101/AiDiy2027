@@ -12,6 +12,8 @@ import {
   type Config,
   UserAccountManager,
   AuthType,
+  activeAiDiyGoogleProvider,
+  displayAiDiyGoogleModel,
 } from '@google/gemini-cli-core';
 import { isUltraTier } from '../../utils/tierUtils.js';
 
@@ -54,7 +56,9 @@ export const UserIdentity: React.FC<UserIdentityProps> = ({ config }) => {
               {email ? ` ${email}` : ''}
             </Text>
           ) : (
-            `Authenticated with ${authType}`
+            authType === AuthType.GATEWAY && activeAiDiyGoogleProvider()
+              ? `Model: ${displayAiDiyGoogleModel(config.getModel())}`
+              : `Authenticated with ${authType}`
           )}
         </Text>
         <Text color={theme.text.secondary}> /auth</Text>

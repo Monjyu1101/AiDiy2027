@@ -78,3 +78,31 @@ test('real Pi OAuth adapter sends to Codex with shared auth and returns tool res
  await assert.rejects(runtime.generate(request,settings),/auth|認証|credential|API key/i);
  assert.equal(calls,2);
 });
+
+test('connection timeout identifies the selected route without exposing URL credentials or switching providers', async t => {
+ const directory=await mkdtemp(join(tmpdir(),'gemini-pi-timeout-'));
+ t.after(()=>rm(directory,{recursive:true,force:true}));
+ await mkdir(join(directory,'_AIDIY/aidiy_diag'),{recursive:true});
+ await writeFile(join(directory,'_AIDIY/aidiy_diag/aidiy_gemini_models_info.json'),JSON.stringify({
+  形式:1,専用:'aidiy_gemini',models:{'openai_oauth/gpt-6.2-sol':'OAuth','openrt_chat/other':'Other'}
+ }));
+ let next=async()=>({stopReason:'error',errorMessage:'fetch failed: Connect Timeout Error (attempted addresses: 192.0.2.2:443) (UND_ERR_CONNECT_TIMEOUT)'});
+ const calls=[];
+ const runtime=await createPiRuntime(directory,{runtime:{
+  cli:{CLI_PROVIDERS:[]},providers:{aidiyProviders:()=>[]},
+  ai:{createModels:()=>({
+   getModel(provider,model){calls.push(provider+'/'+model);return {...wireModel,baseUrl:'https://private:secret@api.example.test/backend?token=private'};},
+   streamSimple:()=>({result:()=>next()}),
+  })},
+ }});
+ const settings={provider:'openai_oauth',model:'gpt-6.2-sol',project:directory};
+ const isTimeout=error=>/openai_oauth\/gpt-6\.2-sol/.test(error.message)&&
+  /api\.example\.test/.test(error.message)&&/HTTP応答を受信していません/.test(error.message)&&
+  !/192\.0\.2\.2|private|secret|token=/.test(error.message);
+ await assert.rejects(runtime.generate(request,settings),isTimeout);
+ next=async()=>{throw new TypeError('fetch failed',{cause:Object.assign(Error('connect failed'),{code:'UND_ERR_CONNECT_TIMEOUT'})});};
+ await assert.rejects(runtime.generate(request,settings),isTimeout);
+ next=async()=>({stopReason:'error',errorMessage:'HTTP 401'});
+ await assert.rejects(runtime.generate(request,settings),{message:'HTTP 401'});
+ assert.deepEqual(calls,Array(3).fill('openai_oauth/gpt-6.2-sol'));
+});

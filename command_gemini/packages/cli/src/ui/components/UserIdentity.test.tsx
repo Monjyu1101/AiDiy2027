@@ -159,6 +159,31 @@ describe('<UserIdentity />', () => {
     unmount();
   });
 
+  it('shows the selected AiDiy bridge model without claiming authentication', async () => {
+    vi.stubEnv('AIDIY_GEMINI_ROOT', '/fixture');
+    vi.stubEnv('AIDIY_GEMINI_PROVIDER', 'openai_oauth');
+    try {
+      const mockConfig = makeFakeConfig();
+      vi.spyOn(mockConfig, 'getContentGeneratorConfig').mockReturnValue({
+        authType: AuthType.GATEWAY,
+        model: 'gpt-6.2-sol',
+      } as unknown as ContentGeneratorConfig);
+      vi.spyOn(mockConfig, 'getModel').mockReturnValue('gpt-6.2-sol');
+      vi.spyOn(mockConfig, 'getUserTierName').mockReturnValue(undefined);
+      const { lastFrame, unmount } = await renderWithProviders(
+        <UserIdentity config={mockConfig} />,
+      );
+      try {
+        expect(lastFrame()).toContain('Model: openai_oauth/gpt-6.2-sol');
+        expect(lastFrame()).not.toContain('Authenticated with gateway');
+      } finally {
+        unmount();
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('should render specific tier name when provided', async () => {
     const mockConfig = makeFakeConfig();
     vi.spyOn(mockConfig, 'getContentGeneratorConfig').mockReturnValue({
