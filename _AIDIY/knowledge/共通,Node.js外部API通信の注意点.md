@@ -30,6 +30,12 @@ Discord の `プロキシ経路` と Diag の `proxyRoute` は次の優先順位
 
 `localhost`、`.localhost`、`127.*`、`[::1]` は除外指定がなくても直接接続する。Diag の Ollama は `127.0.0.1:11434` 固定、MCP / Live 試行は既存の固定 loopback・`agent:false` のまま。global agent を変更せず、外部モデル API 専用の agent を使うので、ローカル試行を外部プロキシへ流さない。任意ホスト名が内部 IP に解決されるケースまで保証する仕組みではない。
 
+## Diag から起動する CLI
+
+- Diag → Term → CLI では、起動元に設定した `HTTP_PROXY`・`HTTPS_PROXY`・`NO_PROXY`、対応する小文字名、`ALL_PROXY`、CA 関連の実行環境設定を引き継ぐ。AiDiy 系 CLI の API キー・トークン・その他未登録の環境変数は従来どおり引き継がない。OS や親プロセスの設定は書き換えない。
+- `NO_PROXY` の指定を残したまま、ローカル MCP 用に `localhost`・`.localhost`・`127.0.0.1`・IPv6 ループバックを子プロセス側に追加する。有効なプロキシ設定は、値をログに出さずに同じ起動経路で確認する。
+- `aidiy_pi` は CLI 起動時に `EnvHttpProxyAgent` を設定する。Pi 独自の `httpProxy` は、対応する環境変数が未設定のときに使う。`aidiy_gemini` は子プロセスに渡った HTTP(S) プロキシを自身の通信初期化で使う。OpenAI OAuth のモデル送信は同梱 Pi の SSE アダプターを使うが、Pi の CLI 設定ファイルまでは読まない。両方で同じ設定にする場合は、起動元に `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY` を設定する。
+
 ## TLS と認証情報
 
 - Diag は固定 HTTPS API に HTTP(S) proxy の CONNECT トンネルを使用する。HTTPS proxy 自身とトンネル内の API の双方で TLS 検証を有効にし、接続先ホスト名も検証する。
@@ -51,6 +57,8 @@ Discord は `frontend_channels/discord/src/接続/ネットワーク接続.ts` �
 Diag は旧 `model_probe.ts` の外部 HTTPS も `agent:false` 固定だったため環境 proxy を使わなかった。現行は `environment_proxy.ts` が経路選択と標準モジュールによる CONNECT を所有し、`model_probe.ts` が固定宛先・タイムアウト・応答上限・キャンセルを維持する。OAuth / 公開一覧 / 個別 API で同じ通信処理を使う。モデル試行の外部 API は MCP / Live 側の既存実装が担当し、この変更で一括制御されるわけではない。
 
 ## 再検証
+
+ランチャーの継承は `node --test frontend_diag/checks/cli-launch.check.mjs`。通信経路はセットアップ済みの Pi / Gemini で `node --test command_pi/scripts/aidiy-proxy.test.mjs command_gemini/aidiy/pi-cli.test.mjs` を使う。合成プロキシで CONNECT を観測し、外部サービスや実アカウントは使用しない。
 
 `node --test frontend_diag/checks/environment-proxy.check.mjs frontend_diag/checks/model-http.check.mjs` で、実キー・実 API を使わず loopback mock の proxy と TLS API へ接続する。proxy が CONNECT を受けたこと、API と proxy の認証ヘッダーが分離されること、NO_PROXY / 未指定時の直接接続、自己署名・ホスト名不一致の拒否、proxy 拒否・切断・中止・タイムアウト時の非直結、ローカル Ollama の直接接続、安全な失敗説明を検証する。TLS fixture はテスト子プロセスだけが信頼する公開ダミーで、OS 信頼ストアに入れない。
 

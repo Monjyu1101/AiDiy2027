@@ -8,7 +8,7 @@ import {stat,realpath,mkdir,open} from 'node:fs/promises';
 import {join,isAbsolute} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {randomUUID} from 'node:crypto';
-import {aidiyCliEnvironment} from '../../../scripts/aidiy-cli-environment.mjs';
+import {aidiyCliEnvironment,withAidiyLoopbackNoProxy} from '../../../scripts/aidiy-cli-environment.mjs';
 
 const ROOT=fileURLToPath(new URL('../../../',import.meta.url));
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
@@ -45,7 +45,7 @@ export function createCliLauncher({root=ROOT,node=process.execPath,spawnFn=spawn
   // 起動完了後のCLI・サーバー・窓の所有権と終了処理は、そのTermだけが持つ。
   try{await resolve(id,{autoApprove:item.autoApproveSupported!==false,env,platform});}catch{throw fail(`${item.name} の実行ファイルが見つからないか、利用できません。導入状況を確認してください。`,503);}
   const args=[join(root,'frontend_aide','launch.mjs'),'--app','term','--project',cwd,'--new-window','--cli',id,...(item.autoApproveSupported===false?[]:['--cli-auto-approve']),'--foreground'];
-  const childEnv={...(id.startsWith('aidiy_')?aidiyCliEnvironment(env):env),AIDIY_LAUNCHER_CHILD:'1'};
+  const childEnv={...withAidiyLoopbackNoProxy(id.startsWith('aidiy_')?aidiyCliEnvironment(env):env),AIDIY_LAUNCHER_CHILD:'1'};
   for(const name of Object.keys(childEnv))if(/^(ELECTRON_RUN_AS_NODE|NODE_OPTIONS|NODE_PATH|AIDIY_(?:DIAG_LAUNCHER_CHILD|DIAG_SETTINGS|DIAG_RUN))$/i.test(name))delete childEnv[name];
   if(copilotEnv){
    for(const name of Object.keys(childEnv))if(name.toUpperCase()===copilotEnv)delete childEnv[name];

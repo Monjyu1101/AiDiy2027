@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { aidiyCliEnvironment } from '../../scripts/aidiy-cli-environment.mjs';
+import { aidiyCliEnvironment, withAidiyLoopbackNoProxy } from '../../scripts/aidiy-cli-environment.mjs';
 const directory = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const entry = resolve(directory, 'bundle', 'gemini.js');
 if (!existsSync(entry)) {
@@ -11,7 +11,7 @@ if (!existsSync(entry)) {
   process.exit(1);
 }
 // Never inherit a provider override from the caller. The parsed model chooses it.
-const env = { ...aidiyCliEnvironment(process.env), AIDIY_GEMINI_ROOT: resolve(directory, '..') };
+const env = { ...withAidiyLoopbackNoProxy(aidiyCliEnvironment(process.env)), AIDIY_GEMINI_ROOT: resolve(directory, '..') };
 const original = process.argv.slice(2);
 const offline = original[0] === '--aidiy-offline';
 const headless = offline || ['--aidiy-headless', '--aidiy-read-only','--aidiy-navi'].includes(original[0]);
@@ -40,6 +40,10 @@ const oauthCatalog = args.length === 1 && args[0] === '--list-oauth-models';
 if (oauthCatalog) {
   // Same process: a cancelled Diag probe must not leave an OAuth subprocess behind.
   delete process.env.AIDIY_GEMINI_PROVIDER;
+  for (const name of Object.keys(process.env)) {
+    if (name.toUpperCase() === 'NO_PROXY') delete process.env[name];
+  }
+  process.env.NO_PROXY = env.NO_PROXY;
   process.env.AIDIY_GEMINI_ROOT = env.AIDIY_GEMINI_ROOT;
   process.env.AIDIY_GEMINI_OAUTH_CATALOG = '1';
   process.env.NO_BROWSER = 'true';

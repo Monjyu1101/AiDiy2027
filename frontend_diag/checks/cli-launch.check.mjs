@@ -33,8 +33,21 @@ test('AiDiy 4 CLI の子環境は未知のキー情報も値を読まずに除�
  const f=await fixture(t,{platform:'win32',env:Object.freeze(env)});
  for(const id of ids.filter(id=>id.startsWith('aidiy_'))){
   await f.manager.launch(id,f.project,true);
-  assert.deepEqual(f.calls.at(-1).opts.env,{Path:'fixture-path',USERPROFILE:'fixture-user',PYTHONUTF8:'1',AIDIY_LAUNCHER_CHILD:'1'});
+  assert.deepEqual(f.calls.at(-1).opts.env,{Path:'fixture-path',USERPROFILE:'fixture-user',PYTHONUTF8:'1',
+   NO_PROXY:'localhost,.localhost,127.0.0.1,[::1],::1',AIDIY_LAUNCHER_CHILD:'1'});
  }
+});
+test('every Diag CLI inherits proxy and CA settings; local targets are excluded without mutating the parent',async t=>{
+ const env=Object.freeze({Path:'fixture-path',https_proxy:'http://proxy.invalid:3128',HTTP_PROXY:'http://other.invalid:8080',
+   no_proxy:'example.invalid,localhost',NODE_EXTRA_CA_CERTS:'fixture.pem',NODE_USE_ENV_PROXY:'1'});
+ const f=await fixture(t,{platform:'win32',env});
+ for(const id of [...ids,'agy_exe']){
+  await f.manager.launch(id,f.project,true);
+  const childEnv=f.calls.at(-1).opts.env;
+  for(const key of ['https_proxy','HTTP_PROXY','NODE_EXTRA_CA_CERTS','NODE_USE_ENV_PROXY'])assert.equal(childEnv[key],env[key],id);
+  assert.equal(childEnv.NO_PROXY,'example.invalid,localhost,.localhost,127.0.0.1,[::1],::1',id);
+ }
+ assert.equal(env.no_proxy,'example.invalid,localhost');
 });
 test('CLI catalog is fixed; availability uses resolver only, no process execution',async t=>{
  const f=await fixture(t,{missing:'grok'}),result=await f.manager.catalog();assert.deepEqual(result.対象.map(x=>x.id),ids);assert.equal(result.対象.find(x=>x.id==='grok').利用可能,false);assert.equal(f.calls.length,0);assert.equal(f.resolved.length,ids.length);assert.ok(f.resolved.every(x=>x.value.autoApprove===true));assert.doesNotMatch(JSON.stringify(result),/executable|private path/);

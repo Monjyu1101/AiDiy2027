@@ -6,8 +6,9 @@ import {tmpdir} from 'node:os';
 import {join,dirname,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {spawn} from 'node:child_process';
+import {createServer} from 'node:http';
 
-test('bundled Gemini uses OpenAI OAuth and executes its own file tool', {timeout:60000},async t=>{
+test('bundled Gemini uses OpenAI OAuth, executes its file tool and honors the inherited proxy', {timeout:90000},async t=>{
  const root=resolve(import.meta.dirname,'../..');
  const directory=await mkdtemp(join(tmpdir(),'gemini-oauth-cli-'));
  t.after(()=>rm(directory,{recursive:true,force:true,maxRetries:8,retryDelay:200}));
@@ -16,7 +17,8 @@ test('bundled Gemini uses OpenAI OAuth and executes its own file tool', {timeout
  for(const file of ['command_gemini/aidiy/aidiy_gemini.mjs','command_gemini/aidiy/pi-runtime.mjs','scripts/aidiy-protected-strings.mjs','scripts/aidiy-cli-environment.mjs'])
    await write(file,await readFile(join(root,file),'utf8'));
  await write('command_gemini/bundle/gemini.js',`
-   import('../../mock-fetch.mjs').then(()=>import(${JSON.stringify(pathToFileURL(join(root,'command_gemini/bundle/gemini.js')).href)}));
+   (process.env.HTTPS_PROXY ? Promise.resolve() : import('../../mock-fetch.mjs'))
+     .then(()=>import(${JSON.stringify(pathToFileURL(join(root,'command_gemini/bundle/gemini.js')).href)}));
  `);
  await symlink(join(root,'command_pi'),join(directory,'command_pi'),process.platform==='win32'?'junction':'dir');
  const token=['fixture',Buffer.from(JSON.stringify({exp:Math.floor(Date.now()/1000)+3600,
@@ -48,17 +50,34 @@ test('bundled Gemini uses OpenAI OAuth and executes its own file tool', {timeout
  const home=join(directory,'home');
  const env={PATH:process.env.PATH,HOME:home,USERPROFILE:home,CODEX_HOME:join(home,'.codex'),
    GEMINI_CLI_NO_RELAUNCH:'true',NO_BROWSER:'true',NO_COLOR:'1',...(process.platform==='win32'?{SystemRoot:process.env.SystemRoot}:{})};
- const child=spawn(process.execPath,[join(directory,'command_gemini/aidiy/aidiy_gemini.mjs'),'--aidiy-offline','--model','openai_oauth/gpt-6.2-sol,high'],
-   {cwd:join(directory,'project'),env,windowsHide:true,stdio:['pipe','pipe','pipe']});
- let stdout='',stderr='';
- child.stdout.setEncoding('utf8').on('data',value=>stdout+=value);
- child.stderr.setEncoding('utf8').on('data',value=>stderr+=value);
- child.stdin.on('error',()=>{});child.stdin.end('Read fixture.txt with read_file and answer.');
- const timeout=setTimeout(()=>child.kill(),45000);
- const code=await new Promise((resolve,reject)=>{child.on('error',reject);child.on('close',resolve);}).finally(()=>clearTimeout(timeout));
+ const launch=async (extraEnv={})=>{
+   const child=spawn(process.execPath,[join(directory,'command_gemini/aidiy/aidiy_gemini.mjs'),'--aidiy-offline','--model','openai_oauth/gpt-6.2-sol,high'],
+     {cwd:join(directory,'project'),env:{...env,...extraEnv},windowsHide:true,stdio:['pipe','pipe','pipe']});
+   let stdout='',stderr='';
+   child.stdout.setEncoding('utf8').on('data',value=>stdout+=value);
+   child.stderr.setEncoding('utf8').on('data',value=>stderr+=value);
+   child.stdin.on('error',()=>{});child.stdin.end('Read fixture.txt with read_file and answer.');
+   const timeout=setTimeout(()=>child.kill(),30000);
+   const code=await new Promise((resolve,reject)=>{child.on('error',reject);child.on('close',resolve);}).finally(()=>clearTimeout(timeout));
+   return {code,stdout,stderr};
+ };
+ const {code,stdout,stderr}=await launch();
  assert.equal(code,0,stderr+'\n'+stdout);
  assert.match(stdout,/fixture final answer/);
  const records=(await readFile(join(directory,'requests.jsonl'),'utf8')).trim().split('\n').map(JSON.parse);
  assert.ok(records.some(item=>item.tool));assert.ok(records.some(item=>item.hasResult));
  assert.doesNotMatch(stdout+stderr,/Attempting to open authentication|Waiting for authentication/);
+
+ const connections=[];
+ const proxy=createServer();
+ proxy.on('connect',(req,socket)=>{
+   connections.push({url:req.url,authorization:req.headers.authorization});
+   socket.end('HTTP/1.1 407 Proxy Authentication Required\r\nContent-Length: 0\r\nConnection: close\r\n\r\n');
+ });
+ await new Promise(resolve=>proxy.listen(0,'127.0.0.1',resolve));
+ t.after(()=>new Promise(resolve=>proxy.close(resolve)));
+ const result=await launch({HTTPS_PROXY:`http://127.0.0.1:${proxy.address().port}`});
+ assert.ok(Number.isInteger(result.code)&&result.code!==0,result.stdout+result.stderr);
+ assert.ok(connections.some(attempt=>attempt.url==='chatgpt.com:443'),'OpenAI OAuth SSE must CONNECT through the inherited proxy');
+ assert.ok(connections.every(attempt=>attempt.authorization===undefined),'API authorization is not exposed to the CONNECT proxy');
 });
