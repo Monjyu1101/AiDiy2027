@@ -56,6 +56,7 @@ try {
       }
       if (path.endsWith('/取込取消')) staged.delete(body.取込ID);
       if (path.endsWith('/解析設定')) data = {
+        既定プロバイダ: 'freeai_chat',
         モデル: 'freeai_chat/test-vision',
         プロバイダ: { freeai_chat: { 'test-vision': '初期モデル' }, openrt_chat: { 'vendor/vision': '選択モデル' } },
       };
@@ -64,7 +65,7 @@ try {
         assert.equal(body.形式, 'pdf');
         assert.equal(body.モデル, 'openrt_chat/vendor/vision');
         assert.deepEqual(Buffer.from(body.ファイル内容, 'base64'), sample);
-        data = { 文書分類ID: '領収書', 文書日付: '2026-12-10', 取引先名: 'テスト商店', 伝票番号: 'INV-001', 金額: 0, タイトル: 'AIの領収書', 備考: '原本の摘要' };
+        data = { 文書分類ID: '領収書', 文書日付: '2026-12-10', 取引先名: 'テスト商店', 伝票番号: 'INV-001', 金額: analyzed === 1 ? 34500 : 0, タイトル: 'AIの領収書', 備考: '原本の摘要' };
       }
       if (path.endsWith('/一覧')) {
         search = body;
@@ -207,6 +208,8 @@ try {
   assert.equal(await page.getByRole('button', { name: 'AI解析', exact: true }).isDisabled(), true);
   await modelChoice.selectOption('vendor/vision');
   const arrow = page.getByRole('button', { name: 'AI解析', exact: true });
+  const [arrowBox, providerBox, modelBox] = await Promise.all([arrow.boundingBox(), providerChoice.boundingBox(), modelChoice.boundingBox()]);
+  assert.ok(arrowBox.y + arrowBox.height <= providerBox.y && providerBox.y + providerBox.height <= modelBox.y);
   assert.match(await arrow.evaluate(node => getComputedStyle(node).clipPath), /, 0(?:%|px) 50%,/);
   await arrow.click();
   await page.getByText(/openrt_chat\/vendor\/vision/).waitFor();
@@ -216,7 +219,7 @@ try {
   assert.equal(await page.getByLabel('取引先名', {exact:true}).inputValue(), 'テスト商店');
   assert.equal(await page.getByLabel('タイトル', {exact:true}).inputValue(), 'AIの領収書');
   assert.equal(await page.getByLabel('備考', {exact:true}).inputValue(), '原本の摘要');
-  assert.equal(await page.getByLabel('金額（円）').inputValue(), '0');
+  assert.equal(await page.getByLabel('金額（円）').inputValue(), '34,500');
   assert.equal(analyzed, 1);
   await page.getByLabel('備考', {exact:true}).fill('手入力の備考');
   await page.getByLabel('登録ファイル').setInputFiles({ name: '別の原本.txt', mimeType: 'text/plain', buffer: Buffer.from('replacement') });

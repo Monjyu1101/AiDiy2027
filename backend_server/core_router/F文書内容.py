@@ -386,8 +386,9 @@ def 取得(req: 文書キー, db: DB, user: 所有ID):
 
 
 def 文書解析設定(request: Request):
-    models = getattr(getattr(request.app, "conf", None), "models", None)
-    return receipt.chat_settings(models.get_chat_models() if models is not None else {})
+    config = getattr(request.app, "conf", None)
+    models = getattr(config, "models", None)
+    return receipt.chat_settings(models.get_chat_models() if models is not None else {}, getattr(config, "json", None))
 
 
 @router.post("/解析設定", response_model=ResponseBase)

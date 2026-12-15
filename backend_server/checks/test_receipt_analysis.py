@@ -1,5 +1,6 @@
 # COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
 # Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE.
+import asyncio
 import base64
 import io
 import json
@@ -12,6 +13,7 @@ from database import _engine
 from core_models.F文書内容 import initialize_filing, get_filing_db
 from unittest.mock import AsyncMock, patch
 
+import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -39,15 +41,13 @@ class ReceiptAnalysisTests(unittest.TestCase):
             return SimpleNamespace(利用者ID="owner", 有効=True)
         app.dependency_overrides[deps.get_現在利用者] = user
         self.client = self.enterContext(TestClient(app))
-        config = Path(tmp) / "test-key.json"
-        config.write_text(json.dumps({"CHAT_AI_NAME":"freeai_chat", "CHAT_FREEAI_MODEL":"mock", "PORT_TOOLS":8095}), encoding="utf-8")
-        self.enterContext(patch.object(receipt, "CONFIG_PATH", config))
+        self.config = {"CHAT_AI_NAME": "freeai_chat", "CHAT_FREEAI_MODEL": "mock", "PORT_TOOLS": 8095}
         self.catalog = {
             "freeai_chat": {"auto": "自動", "mock": "既定"},
             "openrt_chat": {"vendor/vision": "画像モデル"},
             "google_agy": {"text-model": "テキスト専用"},
         }
-        app.conf = SimpleNamespace(models=SimpleNamespace(get_chat_models=lambda: self.catalog))
+        app.conf = SimpleNamespace(json=self.config, models=SimpleNamespace(get_chat_models=lambda: self.catalog))
         self.model = self.enterContext(patch.object(receipt, "ask_chat", new_callable=AsyncMock))
         self.model.return_value = '{"文書分類ID":"納品書","文書日付":"2026-12-10","取引先名":"サンプル商店","金額":null}'
         self.headers = {"Authorization": "Bearer synthetic"}
@@ -72,7 +72,7 @@ class ReceiptAnalysisTests(unittest.TestCase):
 
     def test_model_choices_and_exact_provider_route(self):
         settings = self.client.post("/core/F文書内容/解析設定", headers=self.headers).json()["data"]
-        self.assertEqual(settings, {"モデル":"freeai_chat/mock", "プロバイダ":{
+        self.assertEqual(settings, {"既定プロバイダ":"freeai_chat", "モデル":"freeai_chat/mock", "プロバイダ":{
             "freeai_chat":{"mock":"既定"}, "openrt_chat":{"vendor/vision":"画像モデル"}}})
         result = self.post(b"test", name="openrt_chat/vendor/vision")
         self.assertEqual(result.status_code, 200, result.text)
@@ -83,6 +83,30 @@ class ReceiptAnalysisTests(unittest.TestCase):
         self.assertEqual(self.post(b"test", name="freeai_chat/auto").status_code, 409)
         self.assertEqual(self.post(b"test", name="google_agy/text-model").status_code, 409)
         self.model.assert_not_called()
+
+    def test_chat_configuration_sets_initial_selection_without_fallback(self):
+        self.config.update(CHAT_AI_NAME="openrt_chat", CHAT_OPENRT_MODEL="vendor/vision,high")
+        endpoint = "/core/F文書内容/解析設定"
+        data = self.client.post(endpoint, headers=self.headers).json()["data"]
+        self.assertEqual((data["既定プロバイダ"], data["モデル"]), ("openrt_chat", "openrt_chat/vendor/vision"))
+        self.config["CHAT_OPENRT_MODEL"] = "auto"
+        data = self.client.post(endpoint, headers=self.headers).json()["data"]
+        self.assertEqual((data["既定プロバイダ"], data["モデル"]), ("openrt_chat", None))
+        self.config["CHAT_AI_NAME"] = "google_agy"
+        data = self.client.post(endpoint, headers=self.headers).json()["data"]
+        self.assertEqual((data["既定プロバイダ"], data["モデル"]), (None, None))
+
+    def test_formatted_yen_amount_maps_to_integer(self):
+        for sent, expected in [(34500, 34500), ("￥３７，９５０円", 37950), ("0円", 0), (None, None)]:
+            with self.subTest(sent=sent):
+                self.model.return_value = json.dumps({"金額": sent})
+                response = self.post(b"test")
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()["data"]["金額"], expected)
+        for sent in ["34,50円", "-10円", "10.50円", "$123", "単価115円", "1000000000000円", True]:
+            with self.subTest(invalid=sent):
+                self.model.return_value = json.dumps({"金額": sent})
+                self.assertEqual(self.post(b"test").status_code, 502)
 
     def test_scanned_pdf_becomes_jpeg(self):
         f = io.BytesIO()
@@ -126,3 +150,23 @@ class ReceiptAnalysisTests(unittest.TestCase):
         self.assertEqual(self.post(b"test").status_code, 502)
         self.model.return_value = '```json\n{"金額":0}\n```'
         self.assertEqual(self.post(b"test").json()["data"]["金額"], 0)
+
+
+class ReceiptPromptTests(unittest.TestCase):
+    def test_request_asks_for_grand_total_and_line_amounts(self):
+        def mock(request):
+            self.assertEqual(str(request.url), "http://127.0.0.1:8095/aidiy_chat_completions/v1/chat/completions")
+            instructions, invoice = json.loads(request.content)["messages"]
+            self.assertEqual(instructions["role"], "system")
+            for term in ["合計金額", "伝票税込金額", "全明細", "金額」列", "税込総額を優先", "読めない"]:
+                self.assertIn(term, instructions["content"])
+            self.assertIn("金額 34,500", invoice["content"])
+            return httpx.Response(200, json={"choices": [{"message": {"content": '{"金額":34500}'}}]})
+
+        client_class = httpx.AsyncClient
+        with patch.object(receipt.httpx, "AsyncClient",
+                          new=lambda **kwargs: client_class(transport=httpx.MockTransport(mock), **kwargs)):
+            actual = asyncio.run(receipt.ask_chat(
+                "freeai_chat/mock", 8095, {"text": "商品売上伝票：金額 34,500"}, [],
+            ))
+        self.assertEqual(json.loads(actual)["金額"], 34500)

@@ -159,11 +159,14 @@ function inputFile(event: Event) {
 async function モデル確認() {
   解析候補読込中.value = true;
   try {
-    const data = await 文書操作<{ モデル: string | null; プロバイダ: Record<string, Record<string, string>> }>('解析設定', {}, life.signal);
+    const data = await 文書操作<{ 既定プロバイダ?: string | null; モデル: string | null; プロバイダ: Record<string, Record<string, string>> }>('解析設定', {}, life.signal);
     解析候補一覧.value = data?.プロバイダ ?? {};
     const initial = data?.モデル ?? '';
     const slash = initial.indexOf('/');
     const provider = initial.slice(0, slash), model = initial.slice(slash + 1);
+    if (data?.既定プロバイダ && Object.prototype.hasOwnProperty.call(解析候補一覧.value, data.既定プロバイダ)) {
+      解析プロバイダ.value = data.既定プロバイダ;
+    }
     if (slash > 0 && Object.prototype.hasOwnProperty.call(解析候補一覧.value[provider] ?? {}, model)) {
       解析プロバイダ.value = provider;
       解析モデルID.value = model;
@@ -419,6 +422,7 @@ onBeforeUnmount(() => {
       </form>
       <div v-if="!編集" class="analysis-column">
         <template v-if="取込ID && ファイル && 解析形式判定(ファイル)">
+          <button type="button" class="analysis-arrow" :disabled="操作中 || !モデル" @click="AI解析">AI解析</button>
           <template v-if="Object.keys(解析候補一覧).length">
             <label class="analysis-option">
               <span>プロバイダ</span>
@@ -437,7 +441,6 @@ onBeforeUnmount(() => {
           </template>
           <small v-else-if="解析候補読込中" role="status">モデル候補を取得中…</small>
           <small v-else>解析モデル候補がありません。手入力で登録できます。</small>
-          <button type="button" class="analysis-arrow" :disabled="操作中 || !モデル" @click="AI解析">AI解析</button>
           <span v-if="解析中" role="status">AI解析中…</span>
         </template>
       </div>
@@ -469,7 +472,7 @@ fieldset { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
 .detail-form { min-width: 0; }
 .original-column { min-width: 0; }
 .intake-layout { grid-template-columns: minmax(350px, min(43%, 700px)) minmax(165px, 15%) minmax(0, 1fr); }
-.analysis-column { display: grid; gap: .5rem; min-width: 0; align-self: center; text-align: center; overflow-wrap: anywhere; }
+.analysis-column { display: grid; gap: .5rem; min-width: 0; align-self: start; text-align: center; overflow-wrap: anywhere; }
 .analysis-option { display: grid; gap: .2rem; text-align: left; font-size: .875rem; }
 .analysis-option select { width: 100%; min-width: 0; padding: .35rem; border: 1px solid #94a3b8; border-radius: 4px; background: #fff; color: #1e293b; }
 .analysis-arrow { padding: .85rem .55rem .85rem 1.4rem; border: 0; background: #176ba2; color: #fff; font: inherit; font-weight: bold; cursor: pointer; clip-path: polygon(100% 12%, 24% 12%, 24% 0, 0 50%, 24% 100%, 24% 88%, 100% 88%); }
