@@ -19,23 +19,23 @@ export function createCliLauncher({root=ROOT,node=process.execPath,spawnFn=spawn
   try{
    const shared=await loadDefinitions();
    const items=[...shared.CLI_LAUNCHERS,...(platform==='win32'&&shared.AGY_EXE_LAUNCHER?[shared.AGY_EXE_LAUNCHER]:[])];
-   return {items,resolve:resolveCli||shared.resolveCliLaunch};
+   return {items,resolve:resolveCli||shared.resolveCliLaunch,copilotEnv:shared.DIAG_TERM_COPILOT_ENV,copilotLabel:shared.DIAG_TERM_COPILOT_LABEL};
   }
   catch{throw fail('Term のCLI起動ファイルが不足しています。同じ版の frontend_aide を準備してください。',503);}
  }
  async function catalog(){
-  const {items,resolve}=await definitions();
+  const {items,resolve,copilotLabel}=await definitions();
   const 対象=await Promise.all(items.map(async item=>{
    try{
     await resolve(item.id,{autoApprove:item.autoApproveSupported!==false,env,platform});
-    return {id:item.id,名前:item.name,モード:item.mode,利用可能:true,...(item.autoApproveSupported===false?{通常承認:true}:{})};
+    return {id:item.id,名前:item.name,モード:item.mode,利用可能:true,...(item.id==='copilot'&&copilotLabel?{初期モデル:copilotLabel}:{}),...(item.autoApproveSupported===false?{通常承認:true}:{})};
    }
    catch{return {id:item.id,名前:item.name,モード:item.mode,利用可能:false};}
   }));
   return {対象};
  }
  async function launch(id,project,approved){
-  const {items,resolve}=await definitions();
+  const {items,resolve,copilotEnv}=await definitions();
   const item=items.find(value=>value.id===id);
   if(!item)throw fail('CLIの起動対象が不正です。');
   if(item.autoApproveSupported!==false&&approved!==true)throw fail('自動承認モードの注意事項を確認してください。');
@@ -47,6 +47,10 @@ export function createCliLauncher({root=ROOT,node=process.execPath,spawnFn=spawn
   const args=[join(root,'frontend_aide','launch.mjs'),'--app','term','--project',cwd,'--new-window','--cli',id,...(item.autoApproveSupported===false?[]:['--cli-auto-approve']),'--foreground'];
   const childEnv={...(id.startsWith('aidiy_')?aidiyCliEnvironment(env):env),AIDIY_LAUNCHER_CHILD:'1'};
   for(const name of Object.keys(childEnv))if(/^(ELECTRON_RUN_AS_NODE|NODE_OPTIONS|NODE_PATH|AIDIY_(?:DIAG_LAUNCHER_CHILD|DIAG_SETTINGS|DIAG_RUN))$/i.test(name))delete childEnv[name];
+  if(copilotEnv){
+   for(const name of Object.keys(childEnv))if(name.toUpperCase()===copilotEnv)delete childEnv[name];
+   if(id==='copilot')childEnv[copilotEnv]='1';
+  }
   const logs=join(root,'temp','aidiy_diag','アプリ起動');await mkdir(logs,{recursive:true});
   const logPath=join(logs,`cli-${id}-${randomUUID()}.log`),output=await open(logPath,'a',0o600);let child;
   try{

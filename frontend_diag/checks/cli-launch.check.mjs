@@ -10,7 +10,7 @@ import {spawn} from 'node:child_process';
 import {mkdtemp,mkdir,rm,readFile,writeFile,symlink} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {resolveCliLaunch,geminiInvocation} from '../../frontend_aide/aidiy_term/cli-launch.mjs';
+import {DIAG_TERM_COPILOT_ENV,resolveCliLaunch,geminiInvocation} from '../../frontend_aide/aidiy_term/cli-launch.mjs';
 import {createCliLauncher} from '../diag/起動/CLI起動.mjs';
 import {createServer} from '../diag/diag_main.mjs';
 import {DIAG_TRANSPORT_BYTE_LIMIT} from '../runtime/transport_limit.mjs';
@@ -54,6 +54,24 @@ test('Gemini needs the same checkout bundle, has no fallback, and announces the 
  await assert.rejects(f.manager.launch('aidiy_gemini',f.project,false),/自動承認/);
  await f.manager.launch('aidiy_gemini',f.project,true);
  assert.deepEqual(f.calls[0].args.slice(-4),['--cli','aidiy_gemini','--cli-auto-approve','--foreground']);
+});
+test('Diag Copilot selects Sonnet high in Term without changing direct Term or other CLI defaults',async t=>{
+ const f=await fixture(t,{platform:'win32',env:{Path:'/fixture',aidiy_diag_term_copilot:'untrusted'}});
+ await writeFile(join(f.root,'copilot.exe'),'TEST FIXTURE, NEVER EXECUTE');
+ const {対象}=await f.manager.catalog();
+ assert.equal(対象.find(x=>x.id==='copilot').初期モデル,'claude-sonnet-5.5 (high)');
+ assert.equal(対象.find(x=>x.id==='codex').初期モデル,undefined);
+ await f.manager.launch('copilot',f.project,true);
+ const launchedEnv={...f.calls.at(-1).opts.env,Path:f.root};
+ assert.equal(launchedEnv[DIAG_TERM_COPILOT_ENV],'1');
+ const copilot=await resolveCliLaunch('copilot',{autoApprove:true,env:launchedEnv,platform:'win32'});
+ assert.deepEqual(copilot.args,['--yolo','--model','claude-sonnet-5.5','--reasoning-effort=high']);
+ assert.equal(copilot.env[DIAG_TERM_COPILOT_ENV],undefined);
+ const direct=await resolveCliLaunch('copilot',{autoApprove:true,env:{Path:f.root},platform:'win32'});
+ assert.deepEqual(direct.args,['--yolo']);
+ await f.manager.launch('codex',f.project,true);
+ assert.equal(f.calls.at(-1).opts.env[DIAG_TERM_COPILOT_ENV],undefined);
+ assert.equal(f.calls.at(-1).opts.env.aidiy_diag_term_copilot,undefined);
 });
 test('invalid ids, unconfirmed mode, missing project and missing executable never spawn',async t=>{
  const f=await fixture(t,{missing:'grok'});

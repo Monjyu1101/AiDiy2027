@@ -10,7 +10,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { inspectOpenCodeNpm } from '../../scripts/opencode-npm.mjs';
 import { aidiyCliEnvironment } from '../../scripts/aidiy-cli-environment.mjs';
 
-// 診断メニューとTermが共有する固定許可リスト。モデル・プロンプト・任意コマンドは渡さない。
+// Diag の Copilot ボタンからのみ使用する固定の起動設定。API入力や端末の共通既定にはしない。
+const DIAG_COPILOT_MODEL = 'claude-sonnet-5.5';
+const DIAG_COPILOT_EFFORT = 'high';
+export const DIAG_TERM_COPILOT_ENV = 'AIDIY_DIAG_TERM_COPILOT';
+export const DIAG_TERM_COPILOT_LABEL = `${DIAG_COPILOT_MODEL} (${DIAG_COPILOT_EFFORT})`;
+
+// 診断メニューとTermが共有する固定許可リスト。任意のモデル・プロンプト・コマンドは渡さない。
 // 各オプションはCLIのツール承認用。ログイン・信頼確認や組織の禁止設定は解除しない。
 export const CLI_LAUNCHERS = Object.freeze([
   ['claude', 'Claude Code', '--dangerously-skip-permissions', '承認省略'],
@@ -231,7 +237,12 @@ export async function resolveCliLaunch(id, { autoApprove = false, env = process.
     const invocation = windows && extension === '.cmd'
       ? await (id === 'aidiy_hermes' ? hermesInvocation(executable, platform) : npmInvocation(id, executable))
       : { executable, args: [] };
-    return { ...definition, ...invocation, args: [...invocation.args, ...(autoApprove ? definition.args : [])], env: { ...env }, autoApprove, mode: autoApprove ? definition.mode : '通常承認' };
+    const presetArgs = id === 'copilot' && get(DIAG_TERM_COPILOT_ENV) === '1'
+      ? ['--model', DIAG_COPILOT_MODEL, `--reasoning-effort=${DIAG_COPILOT_EFFORT}`] : [];
+    const cliEnv = { ...env };
+    for (const name of Object.keys(cliEnv)) if (name.toUpperCase() === DIAG_TERM_COPILOT_ENV) delete cliEnv[name];
+    return { ...definition, ...invocation, args: [...invocation.args, ...(autoApprove ? definition.args : []), ...presetArgs], env: cliEnv,
+      autoApprove, mode: autoApprove ? definition.mode : '通常承認' };
   }
   throw Error(`${definition.name} が見つかりません。PATHまたは公式CLIの標準配置先を確認してください。`);
 }
