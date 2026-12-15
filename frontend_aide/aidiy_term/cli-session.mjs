@@ -6,8 +6,8 @@
 
 import { termInputMode } from './input-mode.mjs';
 
-// 1つのTerm窓が1つのCLIプロセスを所有する。通信の再接続・重複startは再実行にしない。
-// 再接続猶予中は直近の出力を保持し、猶予切れまたは所有サーバー終了時にプロセスを片付ける。
+// 1つのTerm所有者が1つのPTYを保持する。通信の再接続・重複startでは再実行しない。
+// 直近の出力を保持し、所有サーバー終了時（WebのCLIは再接続猶予切れでも）に片付ける。
 export function createCliSession(launch, project, spawnTerm, { outputLimit = 256 * 1024 } = {}) {
   let terminal, state = 'idle', output = '', exitCode, error, closing;
   const listeners = new Set(), subscriptions = [], inputMode = termInputMode();

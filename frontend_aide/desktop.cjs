@@ -475,7 +475,7 @@ app.whenReady().then(async()=>{
      return{ok:true};
     }
     const startDevelopment=type==='git'?(await import('./aidiy_git/serve.mjs')).startGit:(await import('./server.mjs')).startDevelopment;
-    child=await startDevelopment(state.project.path,{kind:type,offline:state.mode==='offline',linked:true,projectFixed:['task','team'].includes(type)});
+    child=await startDevelopment(state.project.path,{kind:type,offline:state.mode==='offline',linked:true,termWindowOwned:type==='term',projectFixed:['task','team'].includes(type)});
     const current=await readState(record);
     if(quitting||trustedEvent(event)!==source||source.window.isDestroyed()||record.revision!==revision||record.window.isDestroyed()||!current.active||current.project?.path!==state.project.path||sessionKey(current)!==key||(source!==record&&source.linkKey!==key))throw Error('AIDEの利用状態が変わりました。もう一度開いてください。');
     if(type==='task'){

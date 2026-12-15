@@ -73,10 +73,26 @@ async function run() {
     const memoryArgs = await getMemoryNodeArgs();
     const { spawnArgs, env: newEnv } = getSpawnConfig(memoryArgs, scriptArgs);
 
+    // The AiDiy launcher supervises this process; the interactive CLI runs
+    // one level deeper when Gemini's normal relaunch is enabled.
+    const relayAiDiySwitch =
+      process.connected &&
+      !!process.env['AIDIY_GEMINI_ROOT'] &&
+      process.env['AIDIY_GEMINI_SWITCH_PARENT'] === String(process.ppid);
+    const aiDiySwitchExit = 79;
+    if (relayAiDiySwitch) {
+      newEnv['AIDIY_GEMINI_SWITCH_PARENT'] = String(process.pid);
+    }
+
     let latestAdminSettings: unknown = undefined;
     let selectedWorktreePath: string | undefined = undefined;
 
+    let modelSwitch:
+      | { type: 'aidiy-gemini-switch-model'; model: string; persist: boolean }
+      | undefined;
+
     const runner = () => {
+      modelSwitch = undefined;
       process.stdin.pause();
 
       const child = spawn(process.execPath, spawnArgs, {
@@ -100,7 +116,21 @@ async function run() {
           settings?: unknown;
           authType?: string;
           path?: string;
+          model?: unknown;
+          persist?: unknown;
         }) => {
+          if (
+            relayAiDiySwitch &&
+            msg?.type === 'aidiy-gemini-switch-model' &&
+            typeof msg.model === 'string' &&
+            typeof msg.persist === 'boolean'
+          ) {
+            modelSwitch = {
+              type: msg.type,
+              model: msg.model,
+              persist: msg.persist,
+            };
+          }
           if (msg?.type === 'admin-settings-update' && msg.settings) {
             latestAdminSettings = msg.settings;
           }
@@ -145,6 +175,17 @@ async function run() {
     while (true) {
       try {
         const exitCode = await runner();
+        if (exitCode === aiDiySwitchExit && relayAiDiySwitch && modelSwitch) {
+          // Wait for IPC delivery before exiting. The launcher still validates
+          // the model argument before respawning on this exit code.
+          const request = modelSwitch;
+          await new Promise<void>((resolve, reject) => {
+            process.send!(request, (error) => {
+              if (error) reject(error);
+              else resolve();
+            });
+          });
+        }
         if (process.platform === 'android' || exitCode !== RELAUNCH_EXIT_CODE) {
           process.exit(exitCode);
         }

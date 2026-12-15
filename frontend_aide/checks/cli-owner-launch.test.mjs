@@ -16,7 +16,7 @@ import { transformSync } from 'esbuild';
 
 // 実launch関数を使い、ブラウザ・Electron・HTTPサーバー・CLIは全てmockする。
 function fixture(opened, browser = true, desktopFailure = false) {
-  let closed = 0, armed = 0, disposed = 0, openCalls = 0, options, desktopEnv, desktopArgs;
+  let closed = 0, armed = 0, disposed = 0, openCalls = 0, options, desktopEnv, desktopArgs, desktopChild;
   const messages = [], process = new EventEmitter();
   Object.assign(process, { argv: [], env: { AIDIY_LAUNCHER_CHILD: '1' }, cwd: () => '/fixture', pid: 123, send: value => messages.push(value) });
   const app = { url: 'http://127.0.0.1:9999/', publicUrl: 'http://127.0.0.1:9999/', close: async () => { closed++; } };
@@ -30,7 +30,7 @@ function fixture(opened, browser = true, desktopFailure = false) {
     './aidiy_term/cli-session.mjs': { createCliOwnerLifetime: () => ({ arm: () => armed++, dispose: () => disposed++, started() {} }) },
     './viewer/launch-options.mjs': { projectFolder: () => '/fixture', useBrowser: () => browser, electronExecutable: () => 'fixture-electron' },
     './host/scripts/launch-project.mjs': { ブラウザで開く: async () => { openCalls++; return opened; } },
-    './デスクトップ/desktop-process.mjs': { spawnDesktop(_executable,_args,{env}) { desktopEnv=env;desktopArgs=_args;const child=new EventEmitter();child.kill=()=>{};queueMicrotask(()=>desktopFailure?child.emit('error',Error('Electron unavailable')):child.emit('message',{windowShown:true}));return child; } },
+    './デスクトップ/desktop-process.mjs': { spawnDesktop(_executable,_args,{env}) { desktopEnv=env;desktopArgs=_args;const child=desktopChild=new EventEmitter();child.kill=()=>{};queueMicrotask(()=>desktopFailure?child.emit('error',Error('Electron unavailable')):child.emit('message',{windowShown:true}));return child; } },
     './デスクトップ/project-profile.cjs': { projectIdentity: value => ({ path: value }) },
   };
   let source = readFileSync(new URL('../launch.mjs', import.meta.url), 'utf8');
@@ -38,7 +38,7 @@ function fixture(opened, browser = true, desktopFailure = false) {
   const module = { exports: {} };
   vm.runInNewContext(transformSync(source.replaceAll("import('./server.mjs')","Promise.resolve(require('./server.mjs'))"), { format: 'cjs', define: { 'import.meta.url': JSON.stringify(new URL('../launch.mjs', import.meta.url).href) } }).code,
     { module, exports: module.exports, process, URL, queueMicrotask, setTimeout, clearTimeout, console: { log() {}, warn() {} }, require: id => { if (!(id in modules)) throw Error(id); return modules[id]; } });
-  return { launch: module.exports.launch, messages, process, stats: () => ({ closed, armed, disposed, openCalls, options, desktopEnv, desktopArgs }) };
+  return { launch: module.exports.launch, messages, process, stats: () => ({ closed, armed, disposed, openCalls, options, desktopEnv, desktopArgs, desktopChild }) };
 }
 
 test('CLIのブラウザ起動失敗: 所有サーバーを閉じ、launchReadyを返さない', async () => {
@@ -51,7 +51,7 @@ test('CLIのブラウザ起動失敗: 所有サーバーを閉じ、launchReady�
 test('CLIのブラウザ起動成功: 初回開始期限を設け、放棄通知で所有サーバーを閉じる', async () => {
   const f = fixture(true);
   await f.launch('term', ['--cli', 'copilot', '--cli-auto-approve', '--browser', '--foreground']);
-  assert.equal(f.stats().armed, 1); assert.equal(f.messages[0].launchReady, true); assert.equal(f.stats().closed, 0);
+  assert.equal(f.stats().options.termWindowOwned(), false); assert.equal(f.stats().armed, 1); assert.equal(f.messages[0].launchReady, true); assert.equal(f.stats().closed, 0);
   await f.stats().options.onCliAbandoned(); assert.equal(f.stats().closed, 1); assert.equal(f.stats().disposed, 1);
 });
 
@@ -97,4 +97,15 @@ test('Standalone BrowserのElectron失敗はWebへ切り替えず、サーバー
  const f=fixture(true,true,true);
  await assert.rejects(f.launch('browser',['--foreground']),/Electron unavailable/);
  assert.equal(f.stats().openCalls,0);assert.equal(f.stats().closed,1);assert.equal(f.messages.length,0);
+});
+
+test('ElectronのTermは初回接続の期限を設けず、実際の窓終了でだけ所有サーバーを片付ける', async () => {
+  const f = fixture(true, false);
+  await f.launch('term', ['--cli', 'copilot', '--foreground']);
+  assert.equal(f.stats().options.termWindowOwned(), true);
+  assert.equal(f.stats().armed, 0);
+  assert.equal(f.stats().closed, 0);
+  f.stats().desktopChild.emit('exit', 0);
+  await Promise.resolve();
+  assert.equal(f.stats().closed, 1);
 });

@@ -16,7 +16,7 @@ import { shellHistory } from './shell-history.mjs';
 
 // AIDEのパネル中継だけが接続する、ランダムパス付きのローカル端末。
 // シェル・開始フォルダはサーバー側で決め、ブラウザから指定させない。
-export async function startTerm(project, { spawnTerm, env = process.env, cli, cliAutoApprove = false, cliReconnectGrace = 30000, onCliStarted, onCliAbandoned, checkTools, toolsPollInterval = 10000 } = {}) {
+export async function startTerm(project, { spawnTerm, env = process.env, cli, cliAutoApprove = false, windowOwned = false, cliReconnectGrace = 30000, onCliStarted, onCliAbandoned, checkTools, toolsPollInterval = 10000 } = {}) {
   validateCliOptions('term', { cli, cliAutoApprove });
   if (!Number.isFinite(cliReconnectGrace) || cliReconnectGrace < 0) throw Error('CLI再接続の猶予時間が不正です。');
   const cliLaunch = cli ? await resolveCliLaunch(cli, { autoApprove: cliAutoApprove, env }) : undefined;
@@ -36,6 +36,9 @@ export async function startTerm(project, { spawnTerm, env = process.env, cli, cl
   const cliOptionsJson = JSON.stringify(Object.fromEntries(Object.entries(cliCompletions).map(([name, item]) => [name, item.options]))).replaceAll("'", "''");
   const args = process.platform === 'win32'
     ? ['-NoLogo', '-NoProfile', '-NoExit', '-Command', `. '${completionScript}' -CliOptionsJson '${cliOptionsJson}'`] : history?.args || [];
+  const newShellSession = () => createCliSession({ executable: shell, args, env: history.env }, project, spawnTerm);
+  let shellSession = windowOwned && !cliLaunch ? newShellSession() : undefined;
+  let shellReset;
   const prefix = `/${randomBytes(24).toString('hex')}/`;
   const sessions = new Set(), stopping = new Set(), cliClients = new Set();
   let cliDisconnectTimer, cliActivated = false, cliAbandoned = false;
@@ -75,12 +78,12 @@ export async function startTerm(project, { spawnTerm, env = process.env, cli, cl
     sockets.handleUpgrade(req, socket, head, ws => sockets.emit('connection', ws));
   });
   sockets.on('connection', ws => {
-    let terminal, output, exit, failure, cliOutput, started = false, unacknowledged = 0, dead = false;
+    let terminal, output, exit, failure, retained, retainedOutput, starting = false, started = false, unacknowledged = 0, dead = false;
     const send = value => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(value)); };
     const stop = () => {
       if (dead) return; dead = true;
       clearTimeout(initializing); clearInterval(heartbeat);
-      output?.dispose(); exit?.dispose(); failure?.dispose(); cliOutput?.dispose();
+      output?.dispose(); exit?.dispose(); failure?.dispose(); retainedOutput?.dispose();
       if (terminal) {
         const pending = Promise.resolve(terminal.kill());
         stopping.add(pending); void pending.finally(() => stopping.delete(pending));
@@ -88,7 +91,7 @@ export async function startTerm(project, { spawnTerm, env = process.env, cli, cl
       sessions.delete(stop); ws.terminate();
       if (cliSession && started) {
         cliClients.delete(ws);
-        if (!closed && !cliAbandoned && !cliClients.size && !cliDisconnectTimer) {
+        if (!windowOwned && !closed && !cliAbandoned && !cliClients.size && !cliDisconnectTimer) {
           cliDisconnectTimer = setTimeout(() => {
             cliDisconnectTimer = undefined;
             if (closed || cliClients.size) return;
@@ -103,13 +106,13 @@ export async function startTerm(project, { spawnTerm, env = process.env, cli, cl
       }
     };
     sessions.add(stop);
-    // 消えたブラウザのシェルを残さない。表示中のタブ切替では接続を維持する。
+    // タイムアウトは通信だけを切る。Electronでは所有窓が閉じるまでPTYを維持する。
     let alive = true;
     const heartbeat = setInterval(() => { if (!alive) return stop(); alive = false; ws.ping(); }, 15000);
     heartbeat.unref(); ws.on('pong', () => { alive = true; });
     const initializing = setTimeout(stop, 10000); initializing.unref();
     ws.on('close', stop); ws.on('error', stop);
-    ws.on('message', (raw, binary) => {
+    ws.on('message', async (raw, binary) => {
       try {
         if (binary) throw Error('テキスト通信が必要です。');
         const message = JSON.parse(raw.toString());
@@ -117,14 +120,28 @@ export async function startTerm(project, { spawnTerm, env = process.env, cli, cl
           if (!Number.isInteger(message.cols) || message.cols < 2 || message.cols > 500
             || !Number.isInteger(message.rows) || message.rows < 1 || message.rows > 300) throw Error('端末サイズが不正です。');
         };
-        if (message.type === 'start' && cliSession) {
+        if (message.type === 'start' && (cliSession || shellSession)) {
           size(); clearTimeout(initializing);
-          if (started) return;
+          if (started || starting) return;
+          starting = true;
+          // デスクトップの通常シェルは、終了・エラー後の明示操作でだけ再起動する。
+          if (shellSession && message.restart === true && ['exited', 'error'].includes(shellSession.snapshot().state)) {
+            shellReset ??= shellSession.close().then(() => { if (!closed) shellSession = newShellSession(); });
+          }
+          if (shellReset) {
+            const pending = shellReset;
+            try { await pending; }
+            finally { if (shellReset === pending) shellReset = undefined; }
+          }
+          if (dead || closed) return;
           started = true;
-          cliClients.add(ws); clearTimeout(cliDisconnectTimer); cliDisconnectTimer = undefined;
-          cliSession.start(message.cols, message.rows);
-          if (!cliActivated) { cliActivated = true; onCliStarted?.(); }
-          const snapshot = cliSession.snapshot();
+          retained = cliSession || shellSession;
+          if (cliSession) {
+            cliClients.add(ws); clearTimeout(cliDisconnectTimer); cliDisconnectTimer = undefined;
+          }
+          retained.start(message.cols, message.rows);
+          if (cliSession && !cliActivated) { cliActivated = true; onCliStarted?.(); }
+          const snapshot = retained.snapshot();
           const sendCli = value => {
             if (value.type === 'data') {
               unacknowledged += value.data.length;
@@ -133,13 +150,15 @@ export async function startTerm(project, { spawnTerm, env = process.env, cli, cl
             }
             send(value);
           };
-          send({ type: 'ready', shell: cliLaunch.name, project, cli: cliInfo, completion: false, toolsOnline, toolsEnabled, state: snapshot.state });
+          send({ type: 'ready', shell: cliLaunch?.name || basename(shell), project, cli: cliInfo,
+            completion: !cliLaunch && process.platform === 'win32', toolsOnline, toolsEnabled, state: snapshot.state,
+            ...(windowOwned ? { windowOwned: true } : {}) });
           if (snapshot.output) sendCli({ type: 'data', data: snapshot.output });
           send({ type: 'keyboard-mode', win32InputMode: snapshot.win32InputMode });
           if (snapshot.error) send({ type: 'error', message: snapshot.error });
           if (snapshot.exitCode !== undefined) send({ type: 'exit', exitCode: snapshot.exitCode });
-          cliOutput = cliSession.subscribe(sendCli);
-          cliSession.resize(message.cols, message.rows);
+          retainedOutput = retained.subscribe(sendCli);
+          retained.resize(message.cols, message.rows);
         } else if (message.type === 'start' && !terminal) {
           size(); clearTimeout(initializing);
           terminal = spawnTerm(shell, args, { name: 'xterm-256color', cols: message.cols, rows: message.rows,
@@ -160,10 +179,10 @@ export async function startTerm(project, { spawnTerm, env = process.env, cli, cl
         } else if (message.type === 'tools-check' && typeof message.enabled === 'boolean') {
           toolsEnabled = message.enabled; toolsRevision++; toolsOnline = false;
           sendTools(); if (toolsEnabled) void updateTools();
-        } else if (message.type === 'input' && cliSession && started && typeof message.data === 'string' && message.data.length <= 32768) {
-          cliSession.write(message.data);
-        } else if (message.type === 'resize' && cliSession && started) {
-          size(); cliSession.resize(message.cols, message.rows);
+        } else if (message.type === 'input' && retained && typeof message.data === 'string' && message.data.length <= 32768) {
+          retained.write(message.data);
+        } else if (message.type === 'resize' && retained) {
+          size(); retained.resize(message.cols, message.rows);
         } else if (message.type === 'input' && terminal && typeof message.data === 'string' && message.data.length <= 32768) {
           terminal.write(message.data);
         } else if (message.type === 'resize' && terminal) {
@@ -181,7 +200,7 @@ export async function startTerm(project, { spawnTerm, env = process.env, cli, cl
     if (closed) return; closed = true;
     clearInterval(toolsTimer); clearTimeout(cliDisconnectTimer);
     for (const stop of [...sessions]) stop();
-    await Promise.allSettled([...stopping, ...(cliSession ? [cliSession.close()] : [])]);
+    await Promise.allSettled([...stopping, ...(cliSession ? [cliSession.close()] : []), ...(shellSession ? [shellSession.close()] : []), ...(shellReset ? [shellReset] : [])]);
     sockets.close(); server.closeAllConnections();
     await new Promise(resolve => server.close(resolve));
   } };

@@ -46,7 +46,7 @@ async function fixture(t,{desktop=false,linked=false,nativeTitle='',withFocus=fa
  }
  for(const event of ['Data','Key','Resize','CursorMove','Scroll','Render'])Terminal.prototype['on'+event]=function(callback){this.listeners[event]=callback;return{dispose:()=>delete this.listeners[event]};};
  class Socket{
-  static OPEN=1;readyState=1;
+  static OPEN=1;static CLOSED=3;readyState=1;
   constructor(){sockets.push(this);} send(data){packets.push(JSON.parse(data));} close(){this.readyState=3;this.onclose?.();}
   receive(message){this.onmessage({data:JSON.stringify(message)});}
  }
@@ -56,7 +56,7 @@ async function fixture(t,{desktop=false,linked=false,nativeTitle='',withFocus=fa
  const modules={'./横幅フォント.js':fontFit,'../コード/パネル表示切替.vue':{},'./CLIタイトル.js':cliTitles,'./キー入力.js':keyboard,'./入力フォーカス.js':focus,'./IME入力位置.js':imeAnchor,'./折畳配色.js':foldTone,'@xterm/xterm':{Terminal},'@xterm/addon-fit':fitModule.exports,'@xterm/xterm/css/xterm.css':{},'../共通表示/状態バー.vue':{},'../ターミナル/開始表示.vue':{},'../ターミナル/コマンド補完.js':completion};
  const script=compileScript(descriptor,{id:'TermPanel',genDefaultAs:'component'}),module={exports:{}};
  vm.runInNewContext(transformSync(script.content+'\nmodule.exports=component;',{format:'cjs'}).code,{
-  module,URL,window,WebSocket:Socket,ResizeObserver,location:{href:'http://localhost/'},
+  module,URL,window,document:doc,WebSocket:Socket,ResizeObserver,location:{href:'http://localhost/'},
   require(id){if(id==='vue')return{...vue,onMounted:callback=>mounted.push(callback),onBeforeUnmount:callback=>unmounted.push(callback)};if(id in modules)return modules[id];throw Error(id);},
  });
  const props=vue.reactive({base:'/',visible:true,desktop,linked}),scope=vue.effectScope(),state=scope.run(()=>module.exports.setup(props,{expose(){}}));
@@ -261,4 +261,38 @@ test('Term実setup: ready・窓復帰・タブ復帰と非表示/破棄の遅延
  f.state.panelCollapsed.value=true;await vue.nextTick();f.resize(1);assert.equal(f.terminal.rows,rows);assert.equal(socket.readyState,1);
  f.state.panelHidden.value=true;f.state.panelCollapsed.value=false;f.state.panelHidden.value=false;f.container.clientHeight=510;await vue.nextTick();await flush();f.resize(510);
  assert.equal(f.terminal.rows,30);assert.equal(f.sockets.length,1);assert.equal(f.resources.disposed,0);
+});
+
+test('Electron Term: ロック復帰・接続断を見ても開始要求を重ねず、終了時は再実行しない', async t => {
+ const f=await fixture(t,{desktop:true});
+ f.doc.hidden=true;
+ f.sockets[0].close();
+ assert.equal(f.state.status.value,'切断');
+ f.window.dispatchEvent(new Event('focus'));
+ assert.equal(f.sockets.length,1,'非表示では復帰イベントを無視');
+ f.doc.hidden=false;f.doc.dispatchEvent(new Event('visibilitychange'));
+ assert.equal(f.sockets.length,2);
+ f.window.dispatchEvent(new Event('online')); f.flushFocus();
+ assert.equal(f.sockets.length,2,'復帰通知が重なっても二重接続しない');
+ f.sockets[1].onopen();
+ assert.equal(f.packets.filter(packet=>packet.type==='start').length,2);
+ assert.equal(f.packets.at(-1).restart,undefined);
+ f.sockets[1].receive({type:'ready',project:'/fixture',shell:'bash',state:'running',windowOwned:true});
+ f.terminal.listeners.Data('replay-response');
+ assert.equal(f.packets.some(packet=>packet.data==='replay-response'),false);
+ f.sockets[1].receive({type:'keyboard-mode',win32InputMode:false});
+ f.terminal.listeners.Data('fresh-input');
+ assert.equal(f.packets.at(-1).data,'fresh-input');
+ f.sockets[1].close();
+ f.flushFocus();
+ assert.equal(f.sockets.length,3,'復帰通知がない場合も再接続を試す');
+ f.sockets[2].onopen();
+ f.sockets[2].receive({type:'ready',project:'/fixture',shell:'bash',state:'exited'});
+ f.sockets[2].receive({type:'exit',exitCode:7});
+ f.sockets[2].close();f.window.dispatchEvent(new Event('focus'));f.flushFocus();
+ assert.equal(f.sockets.length,3,'終了済みシェルの自動再起動はしない');
+ f.state.connect(true);f.sockets[3].onopen();
+ assert.equal(f.packets.at(-1).restart,true);
+ f.sockets[3].close();f.dispose();f.flushFocus();
+ assert.equal(f.sockets.length,4,'破棄後は保留中の再接続を取り消す');
 });

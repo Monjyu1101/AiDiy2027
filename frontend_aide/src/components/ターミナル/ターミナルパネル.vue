@@ -30,6 +30,24 @@ const inputStarted = ref(false);
 const completionDescription = computed(() => cliCompletions[completion.value.split(' ')[0]]?.description || '');
 const projectName = computed(() => project.value.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || project.value);
 let terminal, fit, fontFit, socket, observer, input, key, resize, cursor, scroll, render, osc, inputFocus, imeAnchor, keyInput, completionEnabled = false, disposed = false;
+let reconnectTimer, reconnectDelay = 1000, replaying = false;
+const ended = ref(false);
+function cancelReconnect() {
+  if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer);
+  reconnectTimer = undefined;
+}
+function retryConnection() {
+  if (!props.desktop || disposed || ended.value || socket?.readyState !== WebSocket.CLOSED || reconnectTimer !== undefined) return;
+  reconnectTimer = window.setTimeout(() => {
+    reconnectTimer = undefined;
+    if (socket?.readyState === WebSocket.CLOSED && !ended.value) connect();
+  }, reconnectDelay);
+  reconnectDelay = Math.min(8000, reconnectDelay * 2);
+}
+function resumeConnection() {
+  if (!props.desktop || disposed || ended.value || document.hidden || socket?.readyState !== WebSocket.CLOSED) return;
+  connect();
+}
 // 折畳アイコンの配色（実行中シアン脈動／終了コードで緑・赤。未実行で折畳・展開時は無色）。
 const foldTone = createCommandFoldTone();
 watch(panelCollapsed, collapsed => foldTone.collapsed(collapsed));
@@ -69,7 +87,7 @@ function updateCompletion() {
 }
 function send(value) { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(value)); }
 function sendInput(data) {
-  if (!connected.value) return;
+  if (!connected.value || replaying) return;
   for (let i = 0; i < data.length; i += 16000) send({ type: 'input', data: data.slice(i, i + 16000) });
 }
 function interrupt() {
@@ -85,34 +103,46 @@ function fitTerminal() {
   if (panelCollapsed.value || !props.visible || !container.value?.clientWidth || !container.value?.clientHeight) return;
   fontFit?.();
 }
-function connect() {
+function connect(restart = false) {
   if (disposed) return;
-  inputStarted.value = false;
+  cancelReconnect(); replaying = false;
+  if (restart) ended.value = false;
+  if (restart || !props.desktop) inputStarted.value = false;
   socketReady.value = false; toolsChanging.value = false;
-  socket?.close(); completion.value = ''; completionEnabled = false; connected.value = false; error.value = ''; status.value = '起動中'; foldTone.reset();
+  const previous = socket; socket = undefined; previous?.close();
+  completion.value = ''; completionEnabled = false; connected.value = false; error.value = ''; status.value = '起動中'; foldTone.reset();
   const url = new URL(props.base + 'socket', location.href); url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   const current = socket = new WebSocket(url);
   current.onopen = () => {
     if (current !== socket || disposed) return current.close();
     // reset()だけではxtermの未解析出力が残る。旧PTYの9001要求が後から
-    // 復活しないよう、先行出力を処理してからリセットし新PTYを開始する。
+    // 復活しないよう先行出力を排出してから表示をリセットし、所有PTYに接続する。
     terminal.write('', () => {
       if (current !== socket || disposed || current.readyState !== WebSocket.OPEN) return;
-      keyInput.reset(); terminal.reset(); fitTerminal(); send({ type: 'start', cols: terminal.cols, rows: terminal.rows });
+      keyInput.reset(); terminal.reset(); fitTerminal(); send({ type: 'start', cols: terminal.cols, rows: terminal.rows, ...(restart ? { restart: true } : {}) });
     });
   };
   current.onmessage = event => {
     if (current !== socket || disposed) return;
     const message = JSON.parse(event.data);
-    if (message.type === 'ready') { cli.value = message.cli || null; connected.value = !cli.value || message.state === 'running'; if (cli.value) { inputStarted.value = true; nextTick(fitTerminal); } socketReady.value = true; toolsOnline.value = !!message.toolsOnline; toolsEnabled.value = !!message.toolsEnabled; completionEnabled = !!message.completion; status.value = connected.value ? '実行中' : message.state === 'error' ? 'エラー' : '終了'; project.value = message.project; shell.value = message.shell; inputFocus.request(); }
+    if (message.type === 'ready') {
+      cancelReconnect(); reconnectDelay = 1000;
+      cli.value = message.cli || null;
+      replaying = message.windowOwned === true;
+      connected.value = message.state === undefined || message.state === 'running';
+      ended.value = message.state === 'exited' || message.state === 'error';
+      if (cli.value) { inputStarted.value = true; nextTick(fitTerminal); }
+      socketReady.value = true; toolsOnline.value = !!message.toolsOnline; toolsEnabled.value = !!message.toolsEnabled; completionEnabled = !!message.completion;
+      status.value = connected.value ? '実行中' : message.state === 'error' ? 'エラー' : '終了'; project.value = message.project; shell.value = message.shell; inputFocus.request();
+    }
     if (message.type === 'tools') { toolsOnline.value = !!message.online; toolsEnabled.value = !!message.enabled; toolsChanging.value = false; }
     if (message.type === 'data') terminal.write(message.data, () => { if (current === socket && current.readyState === WebSocket.OPEN) { current.send(JSON.stringify({ type: 'ack', length: message.data.length })); updateCompletion(); } });
-    // CLIは同じPTYへ再接続する。切り詰めた表示履歴の解析後に最新モードを復元する。
-    if (message.type === 'keyboard-mode') terminal.write('', () => { if (current === socket && !disposed) keyInput.restore(message.win32InputMode); });
-    if (message.type === 'exit') { foldTone.shellExited(message.exitCode); connected.value = false; completion.value = ''; status.value = `終了 (${message.exitCode})`; terminal.writeln(`\r\n[${cli.value?.name || 'シェル'}が終了しました: ${message.exitCode}]`); }
-    if (message.type === 'error') { if (cli.value) connected.value = false; error.value = message.message; status.value = 'エラー'; }
+    // 表示履歴の再生中にxtermが作った応答はPTYに送らない。再生後に最新モードを復元する。
+    if (message.type === 'keyboard-mode') terminal.write('', () => { if (current === socket && !disposed) { keyInput.restore(message.win32InputMode); replaying = false; } });
+    if (message.type === 'exit') { ended.value = true; foldTone.shellExited(message.exitCode); connected.value = false; completion.value = ''; status.value = `終了 (${message.exitCode})`; terminal.writeln(`\r\n[${cli.value?.name || 'シェル'}が終了しました: ${message.exitCode}]`); }
+    if (message.type === 'error') { if (cli.value || props.desktop) { ended.value = true; connected.value = false; } error.value = message.message; status.value = 'エラー'; }
   };
-  current.onclose = () => { if (current !== socket || disposed) return; socketReady.value = false; toolsChanging.value = false; connected.value = false; toolsOnline.value = false; completion.value = ''; if (status.value === '実行中' || status.value === '起動中') status.value = '切断'; };
+  current.onclose = () => { if (current !== socket || disposed) return; socketReady.value = false; toolsChanging.value = false; connected.value = false; toolsOnline.value = false; completion.value = ''; if (status.value === '実行中' || status.value === '起動中') status.value = '切断'; retryConnection(); };
   current.onerror = () => { if (current === socket && !disposed) error.value = '端末に接続できません。接続し直してください。'; };
 }
 watch(() => props.visible, async visible => { inputFocus?.cancel(); if (visible) { await nextTick(); if (!disposed && props.visible) { fitTerminal(); inputFocus?.request({ explicit: true }); } } });
@@ -136,15 +166,20 @@ onMounted(() => {
   scroll = terminal.onScroll(updateCompletion);
   render = terminal.onRender(updateCompletion);
   window.addEventListener('resize', fitTerminal);
+  if (props.desktop) {
+    window.addEventListener('focus', resumeConnection);
+    window.addEventListener('online', resumeConnection);
+    document.addEventListener('visibilitychange', resumeConnection);
+  }
   observer = new ResizeObserver(fitTerminal); observer.observe(container.value);
   connect();
 });
-onBeforeUnmount(() => { disposed = true; window.removeEventListener('resize', fitTerminal); inputFocus?.dispose(); imeAnchor?.dispose(); keyInput?.dispose(); socket?.close(); observer?.disconnect(); input?.dispose(); key?.dispose(); container.value?.removeEventListener('input', startInput, true); container.value?.removeEventListener('paste', startInput, true); resize?.dispose(); osc?.dispose(); cursor?.dispose(); scroll?.dispose(); render?.dispose(); terminal?.dispose(); });
+onBeforeUnmount(() => { disposed = true; cancelReconnect(); window.removeEventListener('focus', resumeConnection); window.removeEventListener('online', resumeConnection); document.removeEventListener('visibilitychange', resumeConnection); window.removeEventListener('resize', fitTerminal); inputFocus?.dispose(); imeAnchor?.dispose(); keyInput?.dispose(); socket?.close(); observer?.disconnect(); input?.dispose(); key?.dispose(); container.value?.removeEventListener('input', startInput, true); container.value?.removeEventListener('paste', startInput, true); resize?.dispose(); osc?.dispose(); cursor?.dispose(); scroll?.dispose(); render?.dispose(); terminal?.dispose(); });
 </script>
 <template>
   <section ref="panel" class="ai-component term-component" :class="{ 'panel-collapsed': panelHidden, 'desktop-window': desktop, 'term-waiting': !inputStarted }">
     <StatusBar :hide-connection-bar="panelHidden" :title="title" :mode="toolsEnabled ? 'online' : 'offline'" :status="toolsEnabled ? '' : '確認OFF'" :connected="toolsOnline" :desktop="desktop" clock-pulse><template #leading><PanelToggle :collapsed="panelCollapsed" :tone="foldTone.tone.value || undefined" :desktop="desktop" @toggle="panelCollapsed = !panelCollapsed" @hidden="panelHidden = $event" /></template></StatusBar>
-    <div class="component-toolbar"><span :title="project">プロジェクト: {{ projectName }}</span><nav><button class="auto-connect" role="switch" :aria-checked="toolsEnabled" :title="`Tools接続確認 ${toolsEnabled ? 'ON' : 'OFF'}`" :disabled="!socketReady || toolsChanging" @click="toggleTools"><span>Tools接続確認</span><span class="auto-connect-track" aria-hidden="true"><span class="auto-connect-thumb"></span></span></button><button :disabled="!connected" title="実行中の処理へ割り込みを送信（キーボードのCtrl+Cはコピー専用）" @click="interrupt">Ctrl+C送信</button><button @click="clearDisplay">表示クリア</button><button v-if="!connected" @click="connect">{{ cli ? '再接続' : '再起動' }}</button></nav></div>
+    <div class="component-toolbar"><span :title="project">プロジェクト: {{ projectName }}</span><nav><button class="auto-connect" role="switch" :aria-checked="toolsEnabled" :title="`Tools接続確認 ${toolsEnabled ? 'ON' : 'OFF'}`" :disabled="!socketReady || toolsChanging" @click="toggleTools"><span>Tools接続確認</span><span class="auto-connect-track" aria-hidden="true"><span class="auto-connect-thumb"></span></span></button><button :disabled="!connected" title="実行中の処理へ割り込みを送信（キーボードのCtrl+Cはコピー専用）" @click="interrupt">Ctrl+C送信</button><button @click="clearDisplay">表示クリア</button><button v-if="!connected" @click="connect(!cli && ended)">{{ cli || (desktop && !ended) ? '再接続' : '再起動' }}</button></nav></div>
     <div v-if="!inputStarted" class="term-welcome"><TerminalWelcome kind="term" :icon="icon || '/development/AiDiy.png'" /></div>
     <div class="term-screen" aria-label="ターミナル"><div ref="container" class="term-viewport"><div v-if="completion" class="term-completion" role="status" :aria-label="`${completion}（Tabで補完）`"><span v-for="(row, i) in ghostRows" :key="i" class="term-ghost-row" :style="row.style" aria-hidden="true">{{ row.text }}</span></div></div></div>
     <div class="term-meta"><span :title="cli ? `${cli.name} · ${cli.mode} · モデル指定なし` : completionDescription">{{ completion ? 'Tabで補完 · Enterで実行' : `${shell}${cli ? ` · ${cli.mode} · モデル指定なし` : ''} · ${status}` }}</span><span :title="'Toolsサーバーの稼働状態'">Tools {{ !toolsEnabled ? '確認OFF' : toolsOnline ? 'オンライン' : 'オフライン' }}</span></div>

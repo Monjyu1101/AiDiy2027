@@ -148,12 +148,26 @@ impl App {
         let Some(thread_id) = self.active_thread_id() else {
             return;
         };
+        let mode = self.chat_widget.effective_collaboration_mode();
+        let standard = (app_server.thread_params_mode() == crate::ThreadParamsMode::Embedded
+            && crate::service_tier_resolution::aidiy_persistent_requires_standard(
+                mode.model(),
+                mode.reasoning_effort().as_ref(),
+            ))
+        .then(|| codex_app_server_client::aidiy_speed::tier(false).to_owned());
         let params = ThreadSettingsUpdateParams {
             thread_id: thread_id.to_string(),
-            collaboration_mode: Some(self.chat_widget.effective_collaboration_mode()),
+            collaboration_mode: Some(mode),
+            service_tier: standard.clone().map(Some),
             ..ThreadSettingsUpdateParams::default()
         };
-        self.send_thread_settings_update(app_server, params).await;
+        if self.send_thread_settings_update(app_server, params).await
+            && let Some(tier) = standard
+        {
+            self.chat_widget.set_service_tier(Some(tier));
+            self.sync_active_thread_service_tier_to_cached_session().await;
+            self.save_aidiy_speed(false);
+        }
     }
 
     pub(super) async fn sync_override_turn_context_settings(

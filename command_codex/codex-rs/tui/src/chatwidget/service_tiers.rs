@@ -154,14 +154,19 @@ impl ChatWidget {
                 speeds.insert(Some(model.model.clone()), tiers);
             }
         }
-        if self.aidiy_oauth_fast_supported(&selected_model) {
+        if self.aidiy_oauth_fast_supported(&selected_model) && !commands.is_empty() {
             speeds.insert(None, vec![SPEED_TIER_FAST.to_owned()]);
         }
         self.bottom_pane.set_service_tier_commands(commands, speeds);
     }
 
     pub(crate) fn current_model_service_tier_commands(&self) -> Vec<ServiceTierCommand> {
-        let (model, _) = self.selected_model_and_effort();
+        let (model, effort) = self.selected_model_and_effort();
+        if self.uses_aidiy_picker()
+            && service_tier_resolution::aidiy_persistent_requires_standard(&model, effort.as_ref())
+        {
+            return Vec::new();
+        }
         // AiDiy: 通常のカタログは裸のモデル名を保持する。OAuth の別名でも /fast を有効にする。
         if self.uses_aidiy_picker()
             && self.fast_mode_enabled()

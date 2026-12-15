@@ -367,6 +367,10 @@ impl ChatWidget {
         // AiDiy: 確定前に速度を確認する。Plan の適用範囲と Ultra の確認は既存の導線を優先する。
         if !should_prompt_plan_mode_scope
             && effort_for_action != Some(ReasoningEffortConfig::Ultra)
+            && !crate::service_tier_resolution::aidiy_persistent_requires_standard(
+                &model_for_action,
+                effort_for_action.as_ref(),
+            )
             && self.aidiy_oauth_fast_supported(&model_for_action)
         {
             let scoped = self.scope_model_picker_event();

@@ -164,3 +164,65 @@ test('CLI再接続: 保持上限を超えた後もモードを履歴再送の後
   assert.equal(current.messages[modeIndex].win32InputMode, true);
  } finally { current?.ws.terminate(); await app.close(); }
 }));
+
+for (const cli of [undefined, 'copilot']) {
+  test(`デスクトップTerm: ${cli ?? '通常シェル'}は旧猶予を超えても同じPTYに戻る`, async () => fixture(async project => {
+    const ptys = [], connections = [];
+    let abandoned = 0, activated = 0;
+    const app = await startTerm(project, {
+      cli, windowOwned: true, cliReconnectGrace: 20,
+      env: { ...process.env, PATH: project, HOME: project, USERPROFILE: project, AIDIY_HOME: project },
+      checkTools: async () => false, onCliAbandoned: () => abandoned++, onCliStarted: () => activated++,
+      spawnTerm: () => {
+        const pty = { killed: 0, writes: [], resize() {},
+          write(data) { this.writes.push(data); }, kill() { this.killed++; },
+          onData(fn) { this.data = fn; return subscription(); }, onExit(fn) { this.exit = fn; return subscription(); } };
+        ptys.push(pty); return pty;
+      },
+    });
+    async function open(start = {}) {
+      const client = await connect(app.url); connections.push(client);
+      client.send({ type: 'start', cols: 80, rows: 24, ...start });
+      await until(() => client.messages.some(message => message.type === 'ready'));
+      return client;
+    }
+    async function detach(client) {
+      const closed = once(client.ws, 'close'); client.ws.terminate(); await closed;
+    }
+    try {
+      const first = await open();
+      assert.equal(first.messages.find(message => message.type === 'ready').state, 'running');
+      await detach(first);
+      await delay(80);
+      ptys[0].data('ロック中の出力');
+      assert.equal(ptys[0].killed, 0);
+      assert.equal(abandoned, 0);
+      const second = await open();
+      await until(() => second.messages.some(message => message.data === 'ロック中の出力'));
+      second.send({ type: 'input', data: '再接続後の入力' });
+      await until(() => ptys[0].writes.length === 1);
+      assert.deepEqual(ptys[0].writes, ['再接続後の入力']);
+      assert.equal(ptys.length, 1);
+      assert.equal(activated, cli ? 1 : 0);
+      ptys[0].exit({ exitCode: 7 });
+      await until(() => second.messages.some(message => message.type === 'exit'));
+      await detach(second);
+      const third = await open();
+      await until(() => third.messages.some(message => message.type === 'exit'));
+      assert.equal(third.messages.find(message => message.type === 'exit').exitCode, 7);
+      assert.equal(ptys.length, 1, '終了済みCLI・シェルを復帰時に再実行しない');
+      if (!cli) {
+        await detach(third);
+        const restarted = await open({ restart: true });
+        assert.equal(restarted.messages.find(message => message.type === 'ready').state, 'running');
+        assert.equal(ptys.length, 2, 'シェルを再起動するのは利用者の明示操作だけ');
+      }
+      await app.close();
+      assert.deepEqual(ptys.map(pty => pty.killed), cli ? [1] : [1, 1]);
+      await assert.rejects(fetch(app.url + 'config'));
+    } finally {
+      for (const client of connections) client.ws.terminate();
+      await app.close();
+    }
+  }));
+}

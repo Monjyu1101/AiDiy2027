@@ -6,6 +6,16 @@ use codex_protocol::config_types::SERVICE_TIER_DEFAULT_REQUEST_VALUE;
 use codex_protocol::config_types::ServiceTier;
 use codex_protocol::openai_models::ModelPreset;
 use codex_protocol::openai_models::ModelServiceTier;
+use codex_protocol::openai_models::ReasoningEffort;
+
+// AiDiy: Persistent では OpenAI OAuth の Fast を引き継がない。
+pub(crate) fn aidiy_persistent_requires_standard(
+    model: &str,
+    effort: Option<&ReasoningEffort>,
+) -> bool {
+    effort == Some(&ReasoningEffort::Persistent)
+        && codex_app_server_client::aidiy_speed::is_oauth_model(model)
+}
 
 // AiDiy: Diag の区分付き ID を、同じモデルのサーバー側の Fast 能力と照合する。
 // 独自の候補や別の区分には、同名でも優先処理を補完しない。

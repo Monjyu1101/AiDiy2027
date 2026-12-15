@@ -38,7 +38,7 @@ OpenAI Codex（openai/codex、Apache-2.0）の Rust ワークスペース `codex
 
 - Chat Completions（`wire_api = "chat"`、upstream では削除済み）と Anthropic Messages は AiDiy が追加した接続方式。実装は `codex-rs/codex-api/src/endpoint/chat_completions.rs` / `anthropic_messages.rs`。Codex が組み立てた Responses 形式の要求を変換し、ストリームを `ResponseEvent` に戻すので、core の再試行・認証・ツール実行はそのまま使う。
 - ツールは function をそのまま、custom（`apply_patch` など）を文字列 `input` 1つの function に、namespace 内を `<namespace>__<name>` にして送り、呼び出しを元のツールに戻す。Web 検索などの組み込みツールは送らない。Anthropic は `input_schema` 最上位の `oneOf` / `anyOf` / `allOf` を受け付けないため、各候補の `properties` を1つの object にまとめる（`required` は `allOf` の分だけ残す）。
-- aidiy_codex の設定は実行ファイルの隣の `~/.aidiy/bin/codex/aidiy_codex_settings.json` の1ファイルにまとめる。`_compile.py` は `aidiy_root`（AiDiy の場所）と `client_version`（送る版番号）のうち無い項目だけを書き足す。`openai_oauth_fast` は対話画面で選んだときだけ保存する任意の真偽値で、対応する `openai_oauth/` モデルの直接実行にも引き継ぐ。手修正した他の項目や読み取れない JSON は上書きしない。キーそのものは `~/.aidiy/bin/codex` にコピーしない。
+- aidiy_codex の設定は実行ファイルの隣の `~/.aidiy/bin/codex/aidiy_codex_settings.json` の1ファイルにまとめる。`_compile.py` は `aidiy_root`（AiDiy の場所）と `client_version`（送る版番号）のうち無い項目だけを書き足す。`openai_oauth_fast` は対話画面で選んだときだけ保存する任意の真偽値で、対応する `openai_oauth/` モデルの直接実行にも引き継ぐ。Persistent を確定すると速度を標準に切り替えて保存し、Persistent の間は `/fast` を表示しない。手修正した他の項目や読み取れない JSON は上書きしない。キーそのものは `~/.aidiy/bin/codex` にコピーしない。
 - `/model` の AiDiy 区分付きモデルは、API / OAuth / 外部 CLI 間で同じ会話のまま切り替える。接続先・認証・プロトコルを区分から一体で解決し、変更時に接続・WebSocket・sticky routing を再作成する。第三者 API へ OpenAI の認証を引き継がない。圧縮・prewarm も選択区分に合わせ、送信直前の区分不一致は送信せずエラーにする。管理者の必須 provider と矛盾する変更、および runtime 認証セッションの provider 変更は拒否する。
 
 ## メタハーネス

@@ -4147,6 +4147,39 @@ async fn persistent_reasoning_is_selected_from_the_more_reasoning_submenu() {
 }
 
 #[tokio::test]
+async fn aidiy_persistent_selection_skips_fast_picker_and_hides_fast() {
+    let (mut chat, mut rx, _op_rx) = make_chatwidget_manual(Some("gpt-5.4")).await;
+    chat.set_feature_enabled(Feature::FastMode, /*enabled*/ true);
+    set_fast_mode_test_catalog(&mut chat);
+    let mut preset = get_available_model(&chat, "gpt-5.4");
+    let model = "openai_oauth/gpt-5.4";
+    preset.model = model.to_owned();
+    preset.supported_reasoning_efforts = vec![ReasoningEffortPreset {
+        effort: ReasoningEffortConfig::Persistent,
+        description: "Continue working until put to sleep".to_string(),
+    }];
+    chat.set_model(model);
+    chat.set_reasoning_effort(Some(ReasoningEffortConfig::High));
+    chat.set_service_tier(Some(ServiceTier::Fast.request_value().to_owned()));
+    assert!(chat.aidiy_oauth_fast_supported(model));
+    assert!(!chat.current_model_service_tier_commands().is_empty());
+    chat.open_advanced_reasoning_popup(preset);
+    while rx.try_recv().is_ok() {}
+    chat.handle_key_event(KeyEvent::from(KeyCode::Enter));
+    assert_matches!(
+        rx.try_recv(),
+        Ok(AppEvent::ApplyModelSelection {
+            model,
+            effort: Some(ReasoningEffortConfig::Persistent),
+        }) if model == "openai_oauth/gpt-5.4"
+    );
+    chat.set_reasoning_effort(Some(ReasoningEffortConfig::Persistent));
+    assert!(chat.current_model_service_tier_commands().is_empty());
+    chat.set_reasoning_effort(Some(ReasoningEffortConfig::High));
+    assert!(!chat.current_model_service_tier_commands().is_empty());
+}
+
+#[tokio::test]
 async fn model_reasoning_selection_popup_applies_custom_effort() {
     let (mut chat, mut rx, _op_rx) = make_chatwidget_manual(Some("gpt-5.5")).await;
     let custom_effort = ReasoningEffortConfig::Custom("future".to_string());

@@ -65,10 +65,11 @@ export async function launch(defaultKind='aide',args=process.argv.slice(2)){
  if(kind!=='git'&&!existsSync(fileURLToPath(new URL(['task','team'].includes(kind)?'./dist/taskteam.js':'./dist/app.js',import.meta.url))))throw Error('Vue画面を準備してください: python frontend_aide/_setup.py');
  if(!values.foreground&&!values.wait&&!values.serve&&!values['no-open']&&!values.browser&&(['browser','hub'].includes(kind)||!useBrowser()))return launchDetached(kind,args);
  let app,desktop,lifetime,stopping=false;
+ let browser=!['browser','hub'].includes(kind)&&(values.browser||useBrowser());
  const stop=async()=>{if(stopping)return;stopping=true;lifetime?.dispose();if(desktop?.connected)desktop.disconnect();await app?.close();};
  if(values.cli)lifetime=createCliOwnerLifetime(stop);
  const startDevelopment=kind==='git'?(await import('./aidiy_git/serve.mjs')).startGit:(await import('./server.mjs')).startDevelopment;
- app=await startDevelopment(project,{kind,...(kind==='git'?{workspace:values.project!==undefined||positionals.length>0}:{}),projectFixed:!!values['project-fixed'],port,strict:values['strict-port'],offline:values.offline,provider,model,cli:values.cli,cliAutoApprove:values['cli-auto-approve'],autoConnect:values.connect,onCliStarted:()=>lifetime?.started(),onCliAbandoned:stop});
+ app=await startDevelopment(project,{kind,...(kind==='git'?{workspace:values.project!==undefined||positionals.length>0}:{}),projectFixed:!!values['project-fixed'],port,strict:values['strict-port'],offline:values.offline,provider,model,cli:values.cli,cliAutoApprove:values['cli-auto-approve'],autoConnect:values.connect,termWindowOwned:()=>!browser&&!values.serve&&!values['no-open'],onCliStarted:()=>lifetime?.started(),onCliAbandoned:stop});
  const launcherChild=process.env.AIDIY_LAUNCHER_CHILD==='1'&&!!process.send;
  if(launcherChild)process.once('disconnect',stop);
  const notifyReady=message=>{if(launcherChild){process.removeListener('disconnect',stop);process.send?.({launchReady:true,...message});}};
@@ -81,7 +82,6 @@ export async function launch(defaultKind='aide',args=process.argv.slice(2)){
   if(browser&&kind!=='code')console.log(`プロジェクト: ${project}`);
  };
  if(values['no-open']||values.serve){await publishReady(true);return app;}
- let browser=!['browser','hub'].includes(kind)&&(values.browser||useBrowser());
  if(!browser){
   try{
    const env={...process.env,AIDIY_DEVELOPMENT_URL:app.url,AIDIY_DEVELOPMENT_KIND:kind,AIDIY_DEVELOPMENT_PROJECT:project,AIDIY_DEVELOPMENT_PROJECT_FIXED:values['project-fixed']?'1':'0',AIDIY_DEVELOPMENT_CLI_WINDOW:values.cli?'1':'0',AIDIY_DEVELOPMENT_CLI_NAME:cliTitleName(cliLaunch),AIDIY_DEVELOPMENT_NEW_WINDOW:values['new-window']&&kind!=='live'?'1':'0'};delete env.ELECTRON_RUN_AS_NODE;
@@ -98,7 +98,7 @@ export async function launch(defaultKind='aide',args=process.argv.slice(2)){
   const opened=await ブラウザで開く(app.publicUrl,{ローカルURL:app.url,height:kind==='navi'?ウィンドウ.ナビ高さ:undefined});
   if(values.cli&&!opened){await stop();throw Error('CLI用のTerm画面をブラウザで開けませんでした。既定ブラウザまたはElectronのセットアップを確認して、もう一度起動してください。');}
  }
- lifetime?.arm();
+ if(browser)lifetime?.arm();
  notifyReady(ready);
  return app;
 }

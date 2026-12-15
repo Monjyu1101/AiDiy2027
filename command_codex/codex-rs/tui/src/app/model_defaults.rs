@@ -25,6 +25,13 @@ impl App {
         model: String,
         effort: Option<ReasoningEffort>,
     ) {
+        if app_server.thread_params_mode() == ThreadParamsMode::Embedded
+            && service_tier_resolution::aidiy_persistent_requires_standard(&model, effort.as_ref())
+        {
+            self.select_model_with_speed(app_server, model, effort, /*service_tier*/ None, true)
+                .await;
+            return;
+        }
         if self
             .active_thread_model_setting_update_params(model.clone())
             .is_some_and(|params| params.permissions.is_some())
@@ -156,6 +163,14 @@ impl App {
         }
         // Changing effort or speed for the effective model must preserve permissions.
         let model_changed = self.chat_widget.current_model() != model;
+        // Apply the effort and Standard together. An explicit or inherited Fast must not win.
+        let service_tier = if app_server.thread_params_mode() == ThreadParamsMode::Embedded
+            && service_tier_resolution::aidiy_persistent_requires_standard(&model, effort.as_ref())
+        {
+            Some(SERVICE_TIER_DEFAULT_REQUEST_VALUE.to_owned())
+        } else {
+            service_tier
+        };
         // AiDiy: hidden defaults must not count as a new speed choice.
         let speed_choice = (app_server.thread_params_mode() == ThreadParamsMode::Embedded
             && codex_app_server_client::aidiy_speed::is_oauth_model(&model))

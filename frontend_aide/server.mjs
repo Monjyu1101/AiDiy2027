@@ -26,7 +26,7 @@ import { validateCliOptions, resolveCliLaunch } from './aidiy_term/cli-launch.mj
 import { createFileHistory } from './ファイル機能/file-history.mjs';
 import { catppuccinAsset } from './src/components/ファイル閲覧/ファイルアイコン.js';
 const require=createRequire(import.meta.url),root=fileURLToPath(new URL('.',import.meta.url)),vscodeRoot=fileURLToPath(new URL('./host/',import.meta.url));
-export async function startDevelopment(project,{kind='aide',linked=false,projectFixed=false,port=0,strict=false,offline=false,provider,model,cli,cliAutoApprove=false,onCliStarted,onCliAbandoned,autoConnect=false,env=process.env,connection,aiSearchOptions,navigationOptions,fileAnalysisOptions,browserAnalysisOptions,explorerOptions}={}){
+export async function startDevelopment(project,{kind='aide',linked=false,projectFixed=false,port=0,strict=false,offline=false,provider,model,cli,cliAutoApprove=false,termWindowOwned=false,onCliStarted,onCliAbandoned,autoConnect=false,env=process.env,connection,aiSearchOptions,navigationOptions,fileAnalysisOptions,browserAnalysisOptions,explorerOptions}={}){
  if(!['code','live','aide','hub','term','task','team','browser','navi','cpu'].includes(kind))throw Error('アプリはcode / live / aide / hub / term / task / team / browser / navi / cpuから指定してください。');
  validateCliOptions(kind,{cli,cliAutoApprove,provider,model});
  const cliLaunch=cli?await resolveCliLaunch(cli,{autoApprove:cliAutoApprove,env}):undefined;
@@ -106,7 +106,7 @@ export async function startDevelopment(project,{kind='aide',linked=false,project
   },
   panelsFactory:(project,state)=>(panels=createPanels(project,state,async(type,folder,snapshot,{instance}={})=>{
    if(kind!=='aide'&&type!==kind&&!(kind==='navi'&&type==='code'&&instance))throw Error('このアプリでは利用できません。');
-   if(type==='term')return startTerm(folder,{env,cli,cliAutoApprove,onCliStarted,onCliAbandoned});
+   if(type==='term')return startTerm(folder,{env,cli,cliAutoApprove,windowOwned:typeof termWindowOwned==='function'?termWindowOwned():termWindowOwned,onCliStarted,onCliAbandoned});
    const bundle=require(join(vscodeRoot,'dist',`aidiy_${type}`,'server.cjs'));
    if(type==='code'){const code=await bundle.単独起動(folder,backend,{offline:snapshot.mode==='offline',lockedMode:kind==='aide'||kind==='navi'||linked,keepAlive:true,provider,model});if(kind==='code')codeServer=code;return code;}
    const vendor=provider==='openai_live'?'OPENAI':provider==='freeai_live'?'FREEAI':'GOOGLE';
