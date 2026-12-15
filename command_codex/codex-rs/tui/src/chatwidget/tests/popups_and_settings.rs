@@ -4092,6 +4092,61 @@ async fn model_advanced_reasoning_selection_popup_snapshot() {
 }
 
 #[tokio::test]
+async fn persistent_reasoning_is_selected_from_the_more_reasoning_submenu() {
+    let (mut chat, mut rx, _op_rx) = make_chatwidget_manual(Some("gpt-5.5")).await;
+    let mut preset = get_available_model(&chat, "gpt-5.5");
+    preset.default_reasoning_effort = ReasoningEffortConfig::Medium;
+    preset.supported_reasoning_efforts = vec![
+        ReasoningEffortPreset {
+            effort: ReasoningEffortConfig::Medium,
+            description: "Medium reasoning".to_string(),
+        },
+        ReasoningEffortPreset {
+            effort: ReasoningEffortConfig::Persistent,
+            description: "Continue working until put to sleep".to_string(),
+        },
+    ];
+    chat.set_reasoning_effort(Some(ReasoningEffortConfig::Persistent));
+    chat.open_reasoning_popup(preset);
+    let popup = render_bottom_popup(&chat, /*width*/ 80);
+    assert!(!popup.contains("Persistent"), "{popup}");
+    assert!(popup.contains("More reasoning… (current)"), "{popup}");
+    while rx.try_recv().is_ok() {}
+
+    for back in [true, false] {
+        chat.handle_key_event(KeyEvent::from(KeyCode::Enter));
+        let model = assert_matches!(
+            rx.try_recv(),
+            Ok(AppEvent::OpenAdvancedReasoningPopup { model }) => model
+        );
+        chat.open_advanced_reasoning_popup(model);
+        let submenu = render_bottom_popup(&chat, /*width*/ 80);
+        assert!(submenu.contains("Persistent (current)"), "{submenu}");
+        assert!(
+            !submenu.contains("Consumes usage limits faster"),
+            "{submenu}"
+        );
+        chat.handle_key_event(KeyEvent::from(if back {
+            KeyCode::Esc
+        } else {
+            KeyCode::Enter
+        }));
+        if back {
+            assert_eq!(render_bottom_popup(&chat, /*width*/ 80), popup);
+            assert!(rx.try_recv().is_err());
+        }
+    }
+
+    assert_matches!(
+        rx.try_recv(),
+        Ok(AppEvent::ApplyModelSelection {
+            model,
+            effort: Some(ReasoningEffortConfig::Persistent),
+        }) if model == "gpt-5.5"
+    );
+}
+
+#[tokio::test]
 async fn model_reasoning_selection_popup_applies_custom_effort() {
     let (mut chat, mut rx, _op_rx) = make_chatwidget_manual(Some("gpt-5.5")).await;
     let custom_effort = ReasoningEffortConfig::Custom("future".to_string());

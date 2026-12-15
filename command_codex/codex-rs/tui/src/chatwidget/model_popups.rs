@@ -175,11 +175,11 @@ impl ChatWidget {
                         &preset.model,
                         &self.config.model_provider_id,
                         !preset.supported_reasoning_efforts.is_empty(),
-                    ) && (Self::is_advanced_reasoning_effort(&preset.default_reasoning_effort)
+                    ) && (Self::is_more_reasoning_choice(&preset.default_reasoning_effort)
                         || preset
                             .supported_reasoning_efforts
                             .iter()
-                            .any(|option| Self::is_advanced_reasoning_effort(&option.effort)));
+                            .any(|option| Self::is_more_reasoning_choice(&option.effort)));
                 let actions: Vec<SelectionAction> = if requires_advanced_selection {
                     let preset_for_action = preset.clone();
                     let scoped = self.scope_model_picker_event();
@@ -321,7 +321,7 @@ impl ChatWidget {
                     [option] => Some(option.effort.clone()),
                     _ => None,
                 }
-                .filter(|effort| !Self::is_advanced_reasoning_effort(effort))
+                .filter(|effort| !Self::is_more_reasoning_choice(effort))
             };
             let single_supported_effort = direct_effort.is_some();
             let preset_for_action = preset.clone();
@@ -645,7 +645,7 @@ impl ChatWidget {
 
     /// Open a popup to choose the standard reasoning effort for the given model.
     ///
-    /// Max and Ultra require an explicit second step so expensive efforts cannot
+    /// Max, Ultra and Persistent require an explicit second step so these modes cannot
     /// be selected accidentally while moving through the normal effort scale.
     pub(crate) fn open_reasoning_popup(&mut self, preset: ModelPreset) {
         // AiDiy: 他社/CLI の既定値は変えず、effort 選択画面だけを省略する。
@@ -692,7 +692,7 @@ impl ChatWidget {
         }
         let (choices, advanced_choices): (Vec<_>, Vec<_>) = all_choices
             .into_iter()
-            .partition(|effort| !Self::is_advanced_reasoning_effort(effort));
+            .partition(|effort| !Self::is_more_reasoning_choice(effort));
 
         if choices.len() == 1 && advanced_choices.is_empty() {
             let selected_effort = choices.first().cloned();
@@ -785,15 +785,20 @@ impl ChatWidget {
         }
 
         if !advanced_choices.is_empty() {
-            let advanced_label = advanced_choices
-                .iter()
-                .map(Self::reasoning_effort_label)
-                .collect::<Vec<_>>()
-                .join(" and ");
-            let verb = if advanced_choices.len() == 1 {
-                "consumes"
+            let description = if advanced_choices.contains(&ReasoningEffortConfig::Persistent) {
+                "Choose an advanced reasoning mode".to_string()
             } else {
-                "consume"
+                let advanced_label = advanced_choices
+                    .iter()
+                    .map(Self::reasoning_effort_label)
+                    .collect::<Vec<_>>()
+                    .join(" and ");
+                let verb = if advanced_choices.len() == 1 {
+                    "consumes"
+                } else {
+                    "consume"
+                };
+                format!("{advanced_label} {verb} usage limits faster")
             };
             let preset_for_action = preset;
             let scoped = self.scope_model_picker_event();
@@ -804,11 +809,11 @@ impl ChatWidget {
             })];
             items.push(SelectionItem {
                 name: "More reasoning…".to_string(),
-                description: Some(format!("{advanced_label} {verb} usage limits faster")),
+                description: Some(description),
                 is_current: is_current_model
                     && highlight_choice
                         .as_ref()
-                        .is_some_and(Self::is_advanced_reasoning_effort),
+                        .is_some_and(Self::is_more_reasoning_choice),
                 actions,
                 dismiss_parent_on_child_accept: true,
                 ..Default::default()
@@ -828,7 +833,7 @@ impl ChatWidget {
         });
     }
 
-    /// Open the explicit Max/Ultra effort picker for the given model.
+    /// Open the explicit Max/Ultra/Persistent effort picker for the given model.
     pub(crate) fn open_advanced_reasoning_popup(&mut self, preset: ModelPreset) {
         if self.uses_aidiy_picker() && !crate::model_catalog::aidiy_effort_selection_allowed(
             &preset.model,
@@ -841,14 +846,16 @@ impl ChatWidget {
             .supported_reasoning_efforts
             .iter()
             .map(|option| option.effort.clone())
-            .filter(Self::is_advanced_reasoning_effort)
+            .filter(Self::is_more_reasoning_choice)
             .collect::<Vec<_>>();
-        if choices.is_empty()
-            && Self::is_advanced_reasoning_effort(&preset.default_reasoning_effort)
-        {
+        if choices.is_empty() && Self::is_more_reasoning_choice(&preset.default_reasoning_effort) {
             choices.push(preset.default_reasoning_effort.clone());
         }
-        choices.sort_by_key(|effort| matches!(effort, ReasoningEffortConfig::Ultra));
+        choices.sort_by_key(|effort| match effort {
+            ReasoningEffortConfig::Max => 0,
+            ReasoningEffortConfig::Ultra => 1,
+            _ => 2,
+        });
         if choices.is_empty() {
             return;
         }
@@ -858,6 +865,7 @@ impl ChatWidget {
         let highlight_choice = is_current_model
             .then(|| self.effective_reasoning_effort())
             .flatten();
+        let has_usage_warning = choices.iter().any(Self::is_advanced_reasoning_effort);
         let mut items = Vec::new();
         for effort in choices {
             let description = match &effort {
@@ -867,7 +875,8 @@ impl ChatWidget {
                 ReasoningEffortConfig::Ultra => {
                     "For demanding work using multiple agents · highest usage"
                 }
-                _ => unreachable!("advanced choices are limited to Max and Ultra"),
+                ReasoningEffortConfig::Persistent => "Continue working until put to sleep",
+                _ => unreachable!("unsupported More reasoning choice"),
             };
             let should_prompt_plan_mode_scope = self
                 .should_prompt_plan_mode_reasoning_scope(model_slug.as_str(), Some(effort.clone()));
@@ -889,16 +898,22 @@ impl ChatWidget {
             });
         }
 
-        let header = self.model_picker_header(vec![
-            Line::from("Advanced Reasoning".bold()),
-            Line::from("⚠ Consumes usage limits faster".cyan()),
-        ]);
+        let mut header_lines = vec![Line::from("Advanced Reasoning".bold())];
+        if has_usage_warning {
+            header_lines.push(Line::from("⚠ Consumes usage limits faster".cyan()));
+        }
+        let header = self.model_picker_header(header_lines);
         self.bottom_pane.show_selection_view(SelectionViewParams {
             view_id: Some(MODEL_OPTIONS_VIEW_ID),
             header,
             items,
             ..SelectionViewParams::picker()
         });
+    }
+
+    // AiDiy: Persistent is an advanced picker choice without changing the keyboard effort scale.
+    fn is_more_reasoning_choice(effort: &ReasoningEffortConfig) -> bool {
+        Self::is_advanced_reasoning_effort(effort) || effort == &ReasoningEffortConfig::Persistent
     }
 
     pub(super) fn is_advanced_reasoning_effort(effort: &ReasoningEffortConfig) -> bool {
