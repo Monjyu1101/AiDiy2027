@@ -8,7 +8,7 @@ import {museModels} from './muse_models.mjs';
 import {resolveMuseInstallation} from '../../../scripts/muse-installation.mjs';
 import {antigravityModels,resolveAgyOAuth} from './antigravity_models.mjs';
 import {oauthModelFallback} from './model_fallbacks.mjs';
-import {safeRouterMetadata} from '../../runtime/model_catalog.mjs';
+import {safeRouterMetadata,safeModelCapabilities} from '../../runtime/model_catalog.mjs';
 import {KEY_PROVIDERS,INTEGRATION_PROBES,carryOpenRouterProof,carryDecisionsProof} from '../../runtime/model_probe.mjs';
 import {runModels,cancelKeyProbes,createModelRunner} from '../../runtime/model_runner.mjs';
 export {KEY_PROVIDERS,INTEGRATION_PROBES,runModels,cancelKeyProbes,createModelRunner};
@@ -41,7 +41,13 @@ export async function testKey(id,options={}) {
   const data=response.data;
   if(!data || data.id!==id || !['未実施','OK','NG','PASS'].includes(data.状態) || !Array.isArray(data.モデル))return {...result,説明:reason('invalid')};
   const models=[...new Set(data.モデル.filter(v=>typeof v==='string' && /^~?[a-zA-Z0-9][a-zA-Z0-9._:/@+\-]{0,199}$/.test(v)))].slice(0,500);
-  const details=Array.isArray(data.モデル詳細)?data.モデル詳細.filter(row=>row && models.includes(row.model_id)).slice(0,500).map(row=>({model_id:row.model_id,作成日:text(row.作成日,20),トークン数:text(String(row.トークン数 ?? ''),30),モダリティ:text(row.モダリティ,200),...safeRouterMetadata(row)})):[];
+  const 能力=row=>{
+    const {codex_persistent,...capabilities}=safeModelCapabilities(row);
+    // 同じプローブの認証済み Astra だけ。仮候補・他のプロバイダへは流用しない。
+    return id==='openai_oauth'&&data.状態==='OK'&&row.model_id==='gpt-6.3-astra'&&codex_persistent===true
+      ? {...capabilities,codex_persistent:true} : capabilities;
+  };
+  const details=Array.isArray(data.モデル詳細)?data.モデル詳細.filter(row=>row && models.includes(row.model_id)).slice(0,500).map(row=>({model_id:row.model_id,作成日:text(row.作成日,20),トークン数:text(String(row.トークン数 ?? ''),30),モダリティ:text(row.モダリティ,200),...safeRouterMetadata(row),...能力(row)})):[];
   const safe = carryOpenRouterProof(data,{...result,認証確認:data.認証確認===true,状態:data.状態,説明:text(data.説明),モデル:models,モデル詳細:details,確認日時:typeof data.確認日時==='string' && Number.isFinite(Date.parse(data.確認日時))?data.確認日時:null,一覧範囲:text(data.一覧範囲),ライブ候補作成日:data.ライブ候補作成日&&typeof data.ライブ候補作成日==='object'&&!Array.isArray(data.ライブ候補作成日)?Object.fromEntries(Object.entries(data.ライブ候補作成日).filter(([id,date])=>/^~?[a-zA-Z0-9][a-zA-Z0-9._:/@+\-]{0,199}$/.test(id)&&(date===null||/^\d{4}\/\d{2}\/\d{2}$/.test(date))).slice(0,200)):{},ライブ候補:Array.isArray(data.ライブ候補)?data.ライブ候補.filter(v=>typeof v==='string' && /^~?[a-zA-Z0-9][a-zA-Z0-9._:/@+\-]{0,199}$/.test(v)).slice(0,200):[],補完:text(data.補完),警告:Array.isArray(data.警告)?data.警告.map(v=>text(v)).slice(0,5):[]});
   return carryDecisionsProof(data,oauthModelFallback(safe));
 }

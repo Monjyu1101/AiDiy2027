@@ -9,6 +9,7 @@ import {codexCatalog, claudeCatalog, googleCatalog, openrouterCatalog} from '../
 import {safeDetails} from '../runtime/model_probe.mjs';
 import {hermesModelsInfo} from '../diag/モデル情報/hermes_info.mjs';
 import {piModelsInfo} from '../diag/モデル情報/pi_info.mjs';
+import {testKey} from '../diag/モデル情報/key_status.mjs';
 import {modelsInfo} from '../diag/モデル情報/models_info.mjs';
 import {codexModelsInfo, codexCodeModels} from '../diag/モデル情報/codex_info.mjs';
 
@@ -92,9 +93,16 @@ test('advertised Persistent survives OAuth probe and is written only for AiDiy C
     context_window:272000,
     supported_reasoning_levels:['high','max','persistent'].map(effort => ({effort})),
   }))}), []);
-  const oauth = await modelsInfo({id:'openai_oauth', 設定済み:true}, {
-    状態:'OK', モデル詳細:fromProbe,
-  });
+  const result = await testKey('openai_oauth', {run:async (_action, id)=>({data:{
+    id, 状態:'OK', モデル:fromProbe.map(row=>row.model_id), モデル詳細:fromProbe,
+  }})});
+  assert.equal(result.モデル詳細.find(row=>row.model_id===id).codex_persistent,true);
+  assert.equal(result.モデル詳細.find(row=>row.model_id===sol).codex_persistent,undefined);
+  const wrong = await testKey('openai', {run:async (_action, id)=>({data:{
+    id, 状態:'OK', モデル:fromProbe.map(row=>row.model_id), モデル詳細:fromProbe,
+  }})});
+  assert.ok(wrong.モデル詳細.every(row=>row.codex_persistent===undefined));
+  const oauth = await modelsInfo({id:'openai_oauth', 設定済み:true}, result);
   const input = {
     chatModels:{openai_chat:{models:{[id]:'API Astra'}}},
     codeModels:oauth.code,
