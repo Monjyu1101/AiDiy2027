@@ -510,3 +510,7 @@ Windows では Rust / llvm-mingw の排他に所有者 PID とプロセス開始
 `frontend_diag/node_modules` と `frontend_diag/ui/node_modules` の両方に Vue がある環境では、同じバージョンでも別の実行時ライブラリとして読み込まれます。Node の部品試験で一方の `watch` が他方の `ref` を監視すると、配布画面では起きない反映待ちの失敗が発生します。
 
 プロジェクトルートで `node --import ./frontend_diag/checks/ui-runtime.mjs --test <試験ファイル>` を使って、ESM / CommonJS の Vue を UI 側へ統一してください。対象は `frontend_diag/diag/ui` 配下の `.check.mjs` などです。これは Node 試験専用の解決フックであり、製品起動には追加しません。実画面試験と `node frontend_diag/ui/verify.mjs` の配布物照合も別途行います。
+
+### 設定再起動のモデルとエフォート
+
+Diag・Web・Avatar で、Core が対応レベルを返すモデルにはモデル名の右側にエフォート欄を表示する。未指定で保存するとモデルIDだけを書き込み、実行側の既定動作は変えない。モデルを変更したら未指定に戻す。

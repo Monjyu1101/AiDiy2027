@@ -1,3 +1,5 @@
 /* COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
  * Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE. */
 .model-effort-picker{display:grid;gap:5px;min-width:0;width:100%}.model-effort-picker select{width:100%;min-width:0;padding:6px 8px;border:1px solid #6b7280;border-radius:4px;background:#000;color:#fff;font:inherit}.model-effort-row{display:flex;align-items:center;gap:8px;font-size:12px}.model-effort-row select{flex:1}
+
+.model-effort-picker-settings.model-effort-picker-has-effort{grid-template-columns:minmax(0,1fr) minmax(105px,34%);align-items:center;column-gap:8px}.model-effort-picker-settings .model-effort-row{gap:4px;white-space:nowrap;min-width:0}.model-effort-picker-settings .model-effort-row select{flex:1;min-width:0}

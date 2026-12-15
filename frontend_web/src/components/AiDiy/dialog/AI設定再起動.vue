@@ -208,7 +208,8 @@ const chatModelsFor = (provider: string) => {
   const models = availableModels.value?.chat_models?.[provider] || {};
   if (provider !== "google_agy") return models;
   const saved = String(currentSettings.value.CHAT_GOOGLE_AGY_MODEL || "auto");
-  const retained = saved === "auto" ? {} : {[saved]: saved + "（設定値）"};
+  const base = splitModelEffort(saved).model;
+  const retained = !base || base === "auto" ? {} : {[base]: base + "（設定値）"};
   return {auto: "auto (agy の既定モデル)", ...retained, ...models};
 };
 const chatModelOptions = computed(() =>
@@ -245,8 +246,10 @@ function codeModelsFor(aiName: string) {
 }
 function buildCodeModelOptions(aiName: string, ...selectedValues: (string | undefined)[]) {
   const options = Object.entries(codeModelsFor(aiName)).map(([value, label]) => ({ value, label: label || value }));
-  for (const selected of selectedValues) {
-    if (selected === undefined || options.some(option => option.value === selected)) continue;
+  for (const saved of selectedValues) {
+    if (saved === undefined) continue;
+    const selected = splitModelEffort(saved).model;
+    if (options.some(option => option.value === selected)) continue;
     options.push({ value: selected, label: selected ? selected + "（設定値・一覧外）" : "未設定" });
   }
   return options;
@@ -712,7 +715,7 @@ onMounted(() => {
               <div class="config-panel-field">
                 <label class="config-panel-label" for="config-chat-model-select">CHAT_MODEL:</label>
                 <div class="config-panel-control">
-                  <ModelSelect :catalog="availableModels.model_efforts" id="config-chat-model-select" v-model="selections.chatModel" class="config-panel-select" :provider="selections.chatAi">
+                  <ModelSelect settings-mode :catalog="availableModels.model_efforts" id="config-chat-model-select" v-model="selections.chatModel" class="config-panel-select" :provider="selections.chatAi">
                     <option v-for="model in chatModelOptions" :key="model.value" :value="model.value">{{ model.label }}</option>
                   </ModelSelect>
                 </div>
@@ -760,7 +763,7 @@ onMounted(() => {
               <div v-for="field in predictionFields" :key="field.key" class="config-panel-field">
                 <label class="config-panel-label" :for="'config-' + field.key">{{ field.key }}:</label>
                 <div class="config-panel-control">
-                  <ModelSelect :catalog="availableModels.model_efforts" :id="'config-' + field.key" v-model="predictionModels[field.key]" aria-describedby="config-prediction-note" class="config-panel-select" :provider="field.provider">
+                  <ModelSelect settings-mode :catalog="availableModels.model_efforts" :id="'config-' + field.key" v-model="predictionModels[field.key]" aria-describedby="config-prediction-note" class="config-panel-select" :provider="field.provider">
                     <option v-for="model in predictionModelOptions(field)" :key="model.value" :value="model.value">{{ model.label }}</option>
                   </ModelSelect>
                 </div>
@@ -785,7 +788,7 @@ onMounted(() => {
               <div v-for="field in decisionFields" :key="field.key" class="config-panel-field">
                 <label class="config-panel-label" :for="'config-' + field.key">{{ field.key }}:</label>
                 <div class="config-panel-control">
-                  <ModelSelect :catalog="availableModels.model_efforts" :id="'config-' + field.key" v-model="decisionModels[field.key]" aria-describedby="config-decision-note" class="config-panel-select" :provider="field.provider">
+                  <ModelSelect settings-mode :catalog="availableModels.model_efforts" :id="'config-' + field.key" v-model="decisionModels[field.key]" aria-describedby="config-decision-note" class="config-panel-select" :provider="field.provider">
                     <option v-for="model in decisionModelOptions(field)" :key="model.value" :value="model.value">{{ model.label }}</option>
                   </ModelSelect>
                 </div>
@@ -868,7 +871,7 @@ onMounted(() => {
                   <div class="config-panel-field">
                     <label class="config-panel-label" for="config-code-model1-select">CODE_MODEL1:</label>
                     <div class="config-panel-control">
-                      <ModelSelect :catalog="availableModels.model_efforts" id="config-code-model1-select" v-model="selections.codeModel1" class="config-panel-select" @change="copyCode1Settings" :provider="selections.codeAi1">
+                      <ModelSelect settings-mode :catalog="availableModels.model_efforts" id="config-code-model1-select" v-model="selections.codeModel1" class="config-panel-select" @change="copyCode1Settings" :provider="selections.codeAi1">
                         <option v-for="model in codeModelOptions1" :key="model.value" :value="model.value">{{ model.label }}</option>
                       </ModelSelect>
                     </div>
@@ -884,7 +887,7 @@ onMounted(() => {
                   <div class="config-panel-field">
                     <label class="config-panel-label" for="config-code-model2-select">CODE_MODEL2:</label>
                     <div class="config-panel-control">
-                      <ModelSelect :catalog="availableModels.model_efforts" id="config-code-model2-select" v-model="selections.codeModel2" class="config-panel-select" :provider="selections.codeAi2">
+                      <ModelSelect settings-mode :catalog="availableModels.model_efforts" id="config-code-model2-select" v-model="selections.codeModel2" class="config-panel-select" :provider="selections.codeAi2">
                         <option v-for="model in codeModelOptions2" :key="model.value" :value="model.value">{{ model.label }}</option>
                       </ModelSelect>
                     </div>
@@ -900,7 +903,7 @@ onMounted(() => {
                   <div class="config-panel-field">
                     <label class="config-panel-label" for="config-code-model3-select">CODE_MODEL3:</label>
                     <div class="config-panel-control">
-                      <ModelSelect :catalog="availableModels.model_efforts" id="config-code-model3-select" v-model="selections.codeModel3" class="config-panel-select" :provider="selections.codeAi3">
+                      <ModelSelect settings-mode :catalog="availableModels.model_efforts" id="config-code-model3-select" v-model="selections.codeModel3" class="config-panel-select" :provider="selections.codeAi3">
                         <option v-for="model in codeModelOptions3" :key="model.value" :value="model.value">{{ model.label }}</option>
                       </ModelSelect>
                     </div>
@@ -918,7 +921,7 @@ onMounted(() => {
                   <div class="config-panel-field">
                     <label class="config-panel-label" for="config-code-model4-select">CODE_MODEL4:</label>
                     <div class="config-panel-control">
-                      <ModelSelect :catalog="availableModels.model_efforts" id="config-code-model4-select" v-model="selections.codeModel4" class="config-panel-select" @change="copyCode4Settings" :provider="selections.codeAi4">
+                      <ModelSelect settings-mode :catalog="availableModels.model_efforts" id="config-code-model4-select" v-model="selections.codeModel4" class="config-panel-select" @change="copyCode4Settings" :provider="selections.codeAi4">
                         <option v-for="model in codeModelOptions4" :key="model.value" :value="model.value">{{ model.label }}</option>
                       </ModelSelect>
                     </div>
@@ -934,7 +937,7 @@ onMounted(() => {
                   <div class="config-panel-field">
                     <label class="config-panel-label" for="config-code-model5-select">CODE_MODEL5:</label>
                     <div class="config-panel-control">
-                      <ModelSelect :catalog="availableModels.model_efforts" id="config-code-model5-select" v-model="selections.codeModel5" class="config-panel-select" :provider="selections.codeAi5">
+                      <ModelSelect settings-mode :catalog="availableModels.model_efforts" id="config-code-model5-select" v-model="selections.codeModel5" class="config-panel-select" :provider="selections.codeAi5">
                         <option v-for="model in codeModelOptions5" :key="model.value" :value="model.value">{{ model.label }}</option>
                       </ModelSelect>
                     </div>
@@ -950,7 +953,7 @@ onMounted(() => {
                   <div class="config-panel-field">
                     <label class="config-panel-label" for="config-code-model6-select">CODE_MODEL6:</label>
                     <div class="config-panel-control">
-                      <ModelSelect :catalog="availableModels.model_efforts" id="config-code-model6-select" v-model="selections.codeModel6" class="config-panel-select" :provider="selections.codeAi6">
+                      <ModelSelect settings-mode :catalog="availableModels.model_efforts" id="config-code-model6-select" v-model="selections.codeModel6" class="config-panel-select" :provider="selections.codeAi6">
                         <option v-for="model in codeModelOptions6" :key="model.value" :value="model.value">{{ model.label }}</option>
                       </ModelSelect>
                     </div>
@@ -972,7 +975,7 @@ onMounted(() => {
               <div class="config-panel-field">
                 <label class="config-panel-label" for="config-task-model-plan-select">TASK_AI_MODEL_plan:</label>
                 <div class="config-panel-control">
-                  <ModelSelect :catalog="availableModels.model_efforts" id="config-task-model-plan-select" v-model="selections.taskModelPlan" class="config-panel-select" @change="handleTaskPlanChange" :provider="selections.taskAi">
+                  <ModelSelect settings-mode :catalog="availableModels.model_efforts" id="config-task-model-plan-select" v-model="selections.taskModelPlan" class="config-panel-select" @change="handleTaskPlanChange" :provider="selections.taskAi">
                     <option v-for="model in taskModelOptions" :key="model.value" :value="model.value">{{ model.label }}</option>
                   </ModelSelect>
                 </div>
@@ -980,7 +983,7 @@ onMounted(() => {
               <div class="config-panel-field">
                 <label class="config-panel-label" for="config-task-model-do-select">TASK_AI_MODEL_do:</label>
                 <div class="config-panel-control">
-                  <ModelSelect :catalog="availableModels.model_efforts" id="config-task-model-do-select" v-model="selections.taskModelDo" class="config-panel-select" @change="copyTaskSettingsToTeam" :provider="selections.taskAi">
+                  <ModelSelect settings-mode :catalog="availableModels.model_efforts" id="config-task-model-do-select" v-model="selections.taskModelDo" class="config-panel-select" @change="copyTaskSettingsToTeam" :provider="selections.taskAi">
                     <option v-for="model in taskModelOptions" :key="model.value" :value="model.value">{{ model.label }}</option>
                   </ModelSelect>
                 </div>
@@ -988,7 +991,7 @@ onMounted(() => {
               <div class="config-panel-field">
                 <label class="config-panel-label" for="config-task-model-check-select">TASK_AI_MODEL_check:</label>
                 <div class="config-panel-control">
-                  <ModelSelect :catalog="availableModels.model_efforts" id="config-task-model-check-select" v-model="selections.taskModelCheck" class="config-panel-select" @change="copyTaskSettingsToTeam" :provider="selections.taskAi">
+                  <ModelSelect settings-mode :catalog="availableModels.model_efforts" id="config-task-model-check-select" v-model="selections.taskModelCheck" class="config-panel-select" @change="copyTaskSettingsToTeam" :provider="selections.taskAi">
                     <option v-for="model in taskModelOptions" :key="model.value" :value="model.value">{{ model.label }}</option>
                   </ModelSelect>
                 </div>
@@ -1008,7 +1011,7 @@ onMounted(() => {
               <div class="config-panel-field">
                 <label class="config-panel-label" for="config-team-model-plan-select">TEAM_AI_MODEL_plan:</label>
                 <div class="config-panel-control">
-                  <ModelSelect :catalog="availableModels.model_efforts" id="config-team-model-plan-select" v-model="selections.teamModelPlan" class="config-panel-select" @change="handleTeamPlanChange" :provider="selections.teamAi">
+                  <ModelSelect settings-mode :catalog="availableModels.model_efforts" id="config-team-model-plan-select" v-model="selections.teamModelPlan" class="config-panel-select" @change="handleTeamPlanChange" :provider="selections.teamAi">
                     <option v-for="model in teamModelOptions" :key="model.value" :value="model.value">{{ model.label }}</option>
                   </ModelSelect>
                 </div>
@@ -1016,7 +1019,7 @@ onMounted(() => {
               <div class="config-panel-field">
                 <label class="config-panel-label" for="config-team-model-do-select">TEAM_AI_MODEL_do:</label>
                 <div class="config-panel-control">
-                  <ModelSelect :catalog="availableModels.model_efforts" id="config-team-model-do-select" v-model="selections.teamModelDo" class="config-panel-select" :provider="selections.teamAi">
+                  <ModelSelect settings-mode :catalog="availableModels.model_efforts" id="config-team-model-do-select" v-model="selections.teamModelDo" class="config-panel-select" :provider="selections.teamAi">
                     <option v-for="model in teamModelOptions" :key="model.value" :value="model.value">{{ model.label }}</option>
                   </ModelSelect>
                 </div>
@@ -1024,7 +1027,7 @@ onMounted(() => {
               <div class="config-panel-field">
                 <label class="config-panel-label" for="config-team-model-check-select">TEAM_AI_MODEL_check:</label>
                 <div class="config-panel-control">
-                  <ModelSelect :catalog="availableModels.model_efforts" id="config-team-model-check-select" v-model="selections.teamModelCheck" class="config-panel-select" :provider="selections.teamAi">
+                  <ModelSelect settings-mode :catalog="availableModels.model_efforts" id="config-team-model-check-select" v-model="selections.teamModelCheck" class="config-panel-select" :provider="selections.teamAi">
                     <option v-for="model in teamModelOptions" :key="model.value" :value="model.value">{{ model.label }}</option>
                   </ModelSelect>
                 </div>
