@@ -6,10 +6,8 @@
 
 import {
   activeAiDiyGoogleProvider,
-  aidiyGoogleModels,
+  aidiyGeminiSelectableModels,
   displayAiDiyGoogleModel,
-  parseAiDiyGoogleModel,
-  aidiyGeminiModelArgument,
   DEFAULT_GEMINI_MODEL_AUTO,
   DEFAULT_MODEL_CONFIGS,
   GEMINI_MODEL_ALIAS_AUTO,
@@ -27,6 +25,7 @@ import {
   type SlashCommand,
 } from './types.js';
 import { MessageType } from '../types.js';
+import { canChooseAiDiyCli, selectAiDiyModel } from '../../aidiy/modelSelection.js';
 
 function getValidModelNames(context: CommandContext): Set<string> {
   const validModels = new Set<string>([
@@ -84,25 +83,21 @@ const setModelCommand: SlashCommand = {
       return;
     }
 
-    let modelName = nonFlagParts[0];
+    const modelName = nonFlagParts[0];
     const provider = activeAiDiyGoogleProvider();
-    if (provider) {
+    const config = context.services.agentContext?.config;
+    if (provider && config) {
       try {
-        const [target, ...effort] = modelName.split(',');
-        const route = parseAiDiyGoogleModel(target, provider);
-        if (route.provider !== provider)
-          throw new Error(
-            `認証経路を変えるには aidiy_gemini --model ${route.id} で起動し直してください。`,
-          );
-        aidiyGeminiModelArgument([route.id,...effort].join(','));
-        modelName = route.model;
-      } catch (error) {
+        const route = await selectAiDiyModel(config, modelName, persist);
+        logModelSlashCommand(config, new ModelSlashCommandEvent(route.model));
         context.ui.addItem({
-          type: MessageType.ERROR,
-          text: (error as Error).message,
+          type: MessageType.INFO,
+          text: `Model set to ${route.id}${persist ? ' (persisted)' : ''}`,
         });
-        return;
+      } catch (error) {
+        context.ui.addItem({type: MessageType.ERROR, text: (error as Error).message});
       }
+      return;
     }
     const validModels = getValidModelNames(context);
     if (!provider && !validModels.has(modelName)) {
@@ -127,7 +122,7 @@ const setModelCommand: SlashCommand = {
   completion: async (context: CommandContext, partialArg: string) => {
     const provider = activeAiDiyGoogleProvider();
     const validModels = provider
-      ? aidiyGoogleModels(provider).map(displayAiDiyGoogleModel)
+      ? aidiyGeminiSelectableModels(canChooseAiDiyCli(context.services.agentContext?.config))
       : Array.from(getValidModelNames(context));
     return validModels.filter((model) => model.startsWith(partialArg));
   },
@@ -139,7 +134,7 @@ const manageModelCommand: SlashCommand = {
   kind: CommandKind.BUILT_IN,
   autoExecute: true,
   action: async (context: CommandContext) => {
-    if (context.services.agentContext?.config) {
+    if (!activeAiDiyGoogleProvider() && context.services.agentContext?.config) {
       await context.services.agentContext.config.refreshUserQuota();
     }
     return {

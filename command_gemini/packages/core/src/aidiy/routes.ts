@@ -240,6 +240,22 @@ export function aidiyGoogleModels(provider: AiDiyGoogleProvider): string[] {
   }
   return aidiyBridgeProvider(provider) ? [...models] : provider === 'google_oauth' && models.size === 0 ? [] : [...new Set(['auto', ...models])];
 }
+// /model と補完で同じ経路付き一覧を使用する。CLI は書込可能な YOLO 時だけ選択可能。
+export function aidiyGeminiSelectableModels(allowCli: boolean): string[] {
+  const models = object(dedicatedModelCatalog()['models']);
+  return Object.entries(models).filter(([id, label]) => {
+    try {
+      const { provider, model, id: canonical } = parseAiDiyGoogleModel(id);
+      return canonical === id &&
+        (allowCli || !provider.endsWith('_cli')) &&
+        (model !== 'same' || provider.endsWith('_cli')) &&
+        typeof label === 'string';
+    } catch {
+      return false;
+    }
+  }).map(([id]) => id);
+}
+
 export function aidiyGeminiMcpServers(): Record<string, { httpUrl: string }> {
   const root = aidiyGeminiRoot();
   if (!root) return {};

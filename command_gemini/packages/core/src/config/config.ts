@@ -1,4 +1,5 @@
 import {
+  aidiyGeminiRoot,
   activeAiDiyGoogleProvider,
   aidiyBridgeProvider,
   aidiyGoogleApiKey,
@@ -3839,7 +3840,7 @@ export class Config implements McpContext, AgentLoopContext {
   }
 
   getUseBackgroundColor(): boolean {
-    return this.useBackgroundColor;
+    return !aidiyGeminiRoot() && this.useBackgroundColor;
   }
 
   getUseAlternateBuffer(): boolean {

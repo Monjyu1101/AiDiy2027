@@ -1,8 +1,8 @@
 import {
   activeAiDiyGoogleProvider,
-  aidiyGoogleModels,
+  aidiyGeminiSelectableModels,
   aidiyGeminiEfforts,
-  aidiyGeminiModelArgument,
+  parseAiDiyGoogleModel,
   displayAiDiyGoogleModel,
 } from '@google/gemini-cli-core';
 /**
@@ -40,6 +40,7 @@ import { theme } from '../semantic-colors.js';
 import { DescriptiveRadioButtonSelect } from './shared/DescriptiveRadioButtonSelect.js';
 import { ConfigContext } from '../contexts/ConfigContext.js';
 import { useSettings } from '../contexts/SettingsContext.js';
+import { canChooseAiDiyCli, selectAiDiyModel } from '../../aidiy/modelSelection.js';
 
 interface ModelDialogProps {
   onClose: () => void;
@@ -57,10 +58,15 @@ export function ModelDialog({ onClose }: ModelDialogProps): React.JSX.Element {
   );
   const [persistMode, setPersistMode] = useState(false);
   const [effortModel, setEffortModel] = useState<string>();
+  const [restartModel, setRestartModel] = useState<string>();
+  const [modelError, setModelError] = useState('');
+  const [pending, setPending] = useState(false);
+  const provider = activeAiDiyGoogleProvider();
+  const allowCli = canChooseAiDiyCli(config);
 
   useEffect(() => {
     async function checkAccess() {
-      if (!config) return;
+      if (!config || provider) return;
       const noAccess = await config.getProModelNoAccess();
       setHasAccessToProModel(!noAccess);
       if (noAccess) {
@@ -68,7 +74,7 @@ export function ModelDialog({ onClose }: ModelDialogProps): React.JSX.Element {
       }
     }
     void checkAccess();
-  }, [config]);
+  }, [config, provider]);
 
   // Determine the Preferred Model (read once when the dialog opens).
   const preferredModel = config?.getModel() || GEMINI_MODEL_ALIAS_AUTO;
@@ -113,8 +119,13 @@ export function ModelDialog({ onClose }: ModelDialogProps): React.JSX.Element {
 
   useKeypress(
     (key) => {
+      if (pending) return true;
       if (key.name === 'escape') {
-        if (view === 'manual' && hasAccessToProModel) {
+        if (restartModel || effortModel) {
+          setRestartModel(undefined);
+          setEffortModel(undefined);
+          setModelError('');
+        } else if (view === 'manual' && hasAccessToProModel) {
           setView('main');
         } else {
           onClose();
@@ -312,15 +323,18 @@ export function ModelDialog({ onClose }: ModelDialogProps): React.JSX.Element {
   ]);
 
   const options = useMemo(() => {
-    const provider = activeAiDiyGoogleProvider();
-    if (provider)
-      return [...new Set([preferredModel, ...aidiyGoogleModels(provider)])].map(
+    if (provider) {
+      const selected = displayAiDiyGoogleModel(preferredModel);
+      const ids = aidiyGeminiSelectableModels(allowCli);
+      if (allowCli || !provider.endsWith('_cli')) ids.unshift(selected);
+      return [...new Set(ids)].map(
         (value) => ({
           value,
-          title: displayAiDiyGoogleModel(value),
+          title: value,
           key: value,
         }),
       );
+    }
     const rawOptions = view === 'main' ? mainOptions : manualOptions;
     const seen = new Set<string>();
     return rawOptions.filter((option) => {
@@ -330,11 +344,11 @@ export function ModelDialog({ onClose }: ModelDialogProps): React.JSX.Element {
       seen.add(option.value);
       return true;
     });
-  }, [view, mainOptions, manualOptions, preferredModel]);
+  }, [view, mainOptions, manualOptions, preferredModel, provider, allowCli]);
 
   // Calculate the initial index based on the preferred model.
   const initialIndex = useMemo(() => {
-    const idx = options.findIndex((option) => option.value === preferredModel);
+    const idx = options.findIndex((option) => option.value === (provider ? displayAiDiyGoogleModel(preferredModel) : preferredModel));
     if (idx !== -1) {
       return idx;
     }
@@ -343,35 +357,53 @@ export function ModelDialog({ onClose }: ModelDialogProps): React.JSX.Element {
       return manualIdx !== -1 ? manualIdx : 0;
     }
     return 0;
-  }, [preferredModel, options, view]);
+  }, [preferredModel, options, view, provider]);
 
-  // Handle selection internally (Autonomous Dialog).
-  const confirmModel = useCallback((model: string, effort?: string) => {
-      if (activeAiDiyGoogleProvider()) {
-        const id = displayAiDiyGoogleModel(model);
-        aidiyGeminiModelArgument(effort ? `${id},${effort}` : id);
-      }
-      if (config) {
-        config.setModel(model, !persistMode);
-        logModelSlashCommand(config, new ModelSlashCommandEvent(model));
-      }
+  const confirmModel = useCallback(async (model: string, effort?: string) => {
+    if (!config || pending) return;
+    setPending(true);
+    setModelError('');
+    try {
+      const id = effort ? `${model},${effort}` : model;
+      const applied = provider ? (await selectAiDiyModel(config, id, persistMode)).model : model;
+      if (!provider) config.setModel(model, !persistMode);
+      logModelSlashCommand(config, new ModelSlashCommandEvent(applied));
       onClose();
-    }, [config, onClose, persistMode]);
-  const handleSelect = useCallback(
-    (model: string) => {
-      if (model === 'Manual') {
-        setView('manual');
-        return;
-      }
+    } catch (error) {
+      setModelError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setPending(false);
+    }
+  }, [config, onClose, pending, persistMode, provider]);
 
-      if (activeAiDiyGoogleProvider() && aidiyGeminiEfforts(displayAiDiyGoogleModel(model)).length) {
-        setEffortModel(model);
-        return;
-      }
-      confirmModel(model);
-    },
-    [confirmModel],
-  );
+  const chooseEffort = (model: string, effort?: string) => {
+    if (provider && parseAiDiyGoogleModel(model, provider).provider !== provider) {
+      setRestartModel(effort ? `${model},${effort}` : model);
+      setModelError('');
+      return;
+    }
+    void confirmModel(model, effort);
+  };
+  const handleSelect = (model: string) => {
+    setModelError('');
+    if (!provider && model === 'Manual') {
+      setView('manual');
+      return;
+    }
+    if (provider && aidiyGeminiEfforts(model).length) {
+      setEffortModel(model);
+      return;
+    }
+    chooseEffort(model);
+  };
+  const restartOptions = [
+    {value: 'cancel', title: '戻る', key: 'cancel'},
+    {value: 'restart', title: '切り替えて新しい会話を開始', key: 'restart'},
+  ];
+  const effortOptions = effortModel ? [
+    {value: 'default', title: '未指定', key: 'default'},
+    ...aidiyGeminiEfforts(effortModel).map(value => ({value, title:value, key:value})),
+  ] : [];
 
   return (
     <Box
@@ -381,17 +413,25 @@ export function ModelDialog({ onClose }: ModelDialogProps): React.JSX.Element {
       padding={1}
       width="100%"
     >
-      <Text bold>{effortModel ? `Thinking Level: ${displayAiDiyGoogleModel(effortModel)}` : 'Select Model'}</Text>
-
+      <Text bold>{restartModel ? `接続先を変更: ${restartModel}` :
+        effortModel ? `エフォート: ${effortModel}` : 'Select Model'}</Text>
+      {restartModel && <Text color={theme.text.secondary}>元の会話は引き継ぎません。</Text>}
+      {modelError && <Text color={theme.status.error}>{modelError}</Text>}
       <Box marginTop={1}>
         <DescriptiveRadioButtonSelect
-          key={effortModel ?? 'model'}
-          items={effortModel ? [
-            {value: 'default', title:'Default', key:'default'},
-            ...aidiyGeminiEfforts(displayAiDiyGoogleModel(effortModel)).map(value => ({value, title:value, key:value})),
-          ] : options}
-          onSelect={effortModel ? effort => confirmModel(effortModel, effort === 'default' ? undefined : effort) : handleSelect}
-          initialIndex={effortModel ? 0 : initialIndex}
+          key={restartModel ? 'restart' : effortModel ?? 'model'}
+          items={restartModel ? restartOptions : effortModel ? effortOptions : options}
+          onSelect={value => {
+            if (pending) return;
+            if (restartModel) {
+              if (value === 'restart') void confirmModel(restartModel);
+              else { setRestartModel(undefined); setModelError(''); }
+            } else if (effortModel) chooseEffort(effortModel, value === 'default' ? undefined : value);
+            else handleSelect(value);
+          }}
+          initialIndex={restartModel || effortModel ? 0 : initialIndex}
+          isFocused={!pending}
+          showScrollArrows={true}
           showNumbers={true}
         />
       </Box>
@@ -408,7 +448,8 @@ export function ModelDialog({ onClose }: ModelDialogProps): React.JSX.Element {
       </Box>
       <Box flexDirection="column">
         <Text color={theme.text.secondary}>
-          {'> To use a specific Gemini model on startup, use the --model flag.'}
+          {provider ? '候補は Diag の Gemini モデル一覧。外部 CLI は YOLO 時のみ。' :
+            '> To use a specific Gemini model on startup, use the --model flag.'}
         </Text>
       </Box>
       <ModelQuotaDisplay

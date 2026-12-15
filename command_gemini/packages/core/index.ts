@@ -63,6 +63,7 @@ export {
   aidiyGoogleApiKey,
   aidiyGoogleOAuthApplication,
   aidiyGoogleModels,
+  aidiyGeminiSelectableModels,
   oauthCatalogIds,
   displayAiDiyGoogleModel,
   parseAiDiyGoogleModel,

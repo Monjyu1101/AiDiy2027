@@ -99,6 +99,8 @@ import {
   aidiyGoogleModels,
   selectAiDiyGoogleModel,
   aidiyGeminiModelArgument,
+  aidiyGeminiSelectableModels,
+  rememberAiDiyGoogleModel,
   rejectAiDiyGeminiInput,
   oauthCatalogIds,
 } from '@google/gemini-cli-core';
@@ -515,6 +517,7 @@ export async function main() {
   const requestedWorktree = cliConfig.getRequestedWorktreeName(settings);
   let worktreeInfo: WorktreeInfo | undefined;
   if (requestedWorktree !== undefined) {
+    delete process.env['AIDIY_GEMINI_SWITCH_PARENT'];
     const worktreeHandle = startupProfiler.start('setup_worktree');
     worktreeInfo = await setupWorktree(requestedWorktree || undefined);
     worktreeHandle?.end();
@@ -603,11 +606,26 @@ export async function main() {
     await runExitCleanup();
     return;
   }
+  const switchedModel = aidiyGeminiRoot() && process.send &&
+    process.env['AIDIY_GEMINI_SWITCH_PARENT'] === String(process.ppid)
+    ? process.env['AIDIY_GEMINI_SWITCH_MODEL'] : undefined;
+  const rememberSwitchedModel = !!switchedModel &&
+    process.env['AIDIY_GEMINI_SWITCH_PERSIST'] === '1';
+  delete process.env['AIDIY_GEMINI_SWITCH_MODEL'];
+  delete process.env['AIDIY_GEMINI_SWITCH_PERSIST'];
   if (aidiyGeminiRoot() && !argv.isCommand) {
-    const requested = Array.isArray(argv.model)
+    if (switchedModel) {
+      // 別サービスへ会話履歴・起動時プロンプトを引き継がない。
+      argv.resume = argv.sessionId = argv.sessionFile = undefined;
+      argv.prompt = argv.promptInteractive = argv.query = undefined;
+    }
+    const requested = switchedModel ?? (Array.isArray(argv.model)
       ? argv.model.at(-1)
-      : argv.model;
+      : argv.model);
     const route = selectAiDiyGoogleModel(aidiyGeminiModelArgument(requested));
+    if (switchedModel && !aidiyGeminiSelectableModels(true).includes(route.id)) {
+      throw new Error('選択したモデルは Diag の Gemini 一覧にありません。');
+    }
     const auth =
       route.provider === 'google_oauth'
         ? AuthType.LOGIN_WITH_GOOGLE
@@ -811,6 +829,9 @@ export async function main() {
       ? getNodeMemoryArgs(isDebugMode)
       : [];
     const sandboxConfig = await loadSandboxConfig(settings.merged, argv);
+    if (switchedModel && sandboxConfig) {
+      throw new Error('サンドボックスを有効にしたまま、選択したモデルを --model で指定して起動し直してください。');
+    }
     // We intentionally omit the list of extensions here because extensions
     // should not impact auth or setting up the sandbox.
     // TODO(jacobr): refactor loadCliConfig so there is a minimal version
@@ -1043,6 +1064,13 @@ export async function main() {
 
     // Render UI, passing necessary config values. Check that there is no command line question.
     if (config.isInteractive()) {
+      if (rememberSwitchedModel && !initialAuthFailed) {
+        try {
+          rememberAiDiyGoogleModel(config.getModel());
+        } catch {
+          coreEvents.emitFeedback('warning', 'モデルを次回用の設定に保存できませんでした。');
+        }
+      }
       // Earlier initialization phases (like TerminalCapabilityManager resolving
       // or authWithWeb) may have added and removed 'data' listeners on process.stdin.
       // When the listener count drops to 0, Node.js implicitly pauses the stream buffer.

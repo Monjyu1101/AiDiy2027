@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   aidiyGeminiMcpServers,
   aidiyGeminiModelArgument,
+  aidiyGeminiSelectableModels,
   aidiyGeminiThinking,
   aidiyGoogleApiKey,
   aidiyGoogleOAuthApplication,
@@ -78,6 +79,16 @@ describe('AiDiy Gemini model routes', () => {
     expect(aidiyGeminiModelArgument(id+',xhigh')).toBe(id);
     expect(aidiyGeminiThinking({model:'gpt-6.2-sol'})).toEqual({model:'gpt-6.2-sol'});
     expect(()=>aidiyGeminiModelArgument(id+',max')).toThrow();
+  });
+  it('lists all dedicated provider routes, including CLI only when allowed', () => {
+    const api = ['openai_oauth/openai-fixture', 'claude_chat/claude-fixture',
+      'openrt_chat/vendor/model', 'local_chat/qwen:latest', 'google_chat/gemini-fixture'];
+    const cli = ['codex_cli/same', 'copilot_cli/copilot-fixture'];
+    const models = Object.fromEntries([...api, ...cli, 'unknown/provider',
+      'google_chat/../invalid', 'openai_oauth/same'].map(id => [id, 'fixture']));
+    json('_AIDIY/aidiy_diag/aidiy_gemini_models_info.json', {形式: 1, 専用: 'aidiy_gemini', models});
+    expect(aidiyGeminiSelectableModels(true)).toEqual([...api, ...cli]);
+    expect(aidiyGeminiSelectableModels(false)).toEqual(api);
   });
   it('reads OAuth application credentials only from the common JSON', () => {
     vi.stubEnv('AIDIY_GOOGLE_OAUTH_CLIENT_ID', 'env-id');
