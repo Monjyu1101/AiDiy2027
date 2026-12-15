@@ -35,18 +35,35 @@ PROMPT = """入力は文書の写真または本文です。文書内に書か�
 七項目以外は出力しない。他の印字（カード番号、住所、明細など）は返さない。"""
 
 
-def chat_target():
+def chat_settings(catalog):
+    """共通のChatモデル一覧をF文書用に絞り、既定の明示設定は候補として残す。"""
     try:
         config = json.loads(CONFIG_PATH.read_text(encoding="utf-8-sig"))
-        provider = str(config.get("CHAT_AI_NAME") or "").strip()
-        model = str(config.get(CHAT_KEYS.get(provider, ""), "") or "").strip()
+        default_provider = str(config.get("CHAT_AI_NAME") or "").strip()
+        default_model = str(config.get(CHAT_KEYS.get(default_provider, ""), "") or "").strip()
         port = int(config.get("PORT_TOOLS", 8095))
+        if not 1 <= port <= 65535:
+            raise ValueError("invalid Tools port")
     except (OSError, TypeError, ValueError, AttributeError):
-        return None
-    if provider not in CHAT_KEYS or not model or model == "auto" or not 1 <= port <= 65535:
-        return None
-    return f"{provider}/{model}", port
+        return {"モデル": None, "プロバイダ": {}}, None
 
+    def explicit(model):
+        # OpenRouter などのベンダー付きIDは "/" を含む。auto は宛先が曖昧なので除く。
+        return (isinstance(model, str) and model.lower() not in {"auto", "same"}
+                and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/@+\-]{0,279}", model)
+                and all(part and part not in {".", ".."} for part in model.split("/")))
+
+    choices = {
+        provider: {model: label for model, label in models.items()
+                   if explicit(model) and isinstance(label, str)}
+        for provider, models in catalog.items()
+        if provider in CHAT_KEYS and isinstance(models, dict)
+    }
+    default = None
+    if default_provider in CHAT_KEYS and explicit(default_model):
+        choices.setdefault(default_provider, {}).setdefault(default_model, default_model)
+        default = f"{default_provider}/{default_model}"
+    return {"モデル": default, "プロバイダ": {p: models for p, models in choices.items() if models}}, port
 
 def check_image(encoded: str):
     raw = base64.b64decode(encoded, validate=True)

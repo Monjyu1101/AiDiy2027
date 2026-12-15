@@ -385,17 +385,19 @@ def 取得(req: 文書キー, db: DB, user: 所有ID):
     return ResponseBase(status="OK", message="", data=表示文書(db, 所有文書(db, user, req.文書ID)))
 
 
+def 文書解析設定(request: Request):
+    models = getattr(getattr(request.app, "conf", None), "models", None)
+    return receipt.chat_settings(models.get_chat_models() if models is not None else {})
+
+
 @router.post("/解析設定", response_model=ResponseBase)
-def 解析設定(user: 所有ID):
-    target = receipt.chat_target()
-    return ResponseBase(status="OK", message="", data={"モデル": target[0] if target else None})
+def 解析設定(request: Request, user: 所有ID):
+    settings, _ = 文書解析設定(request)
+    return ResponseBase(status="OK", message="", data=settings)
 
 
 @router.post("/AI解析", response_model=ResponseBase)
 async def AI解析(request: Request, user: 所有ID, db: DB):
-    target = receipt.chat_target()
-    if target is None:
-        raise HTTPException(409, "設定モデルで画像対応のチャットモデルを指定してください。")
     body = bytearray()
     async for chunk in request.stream():
         if len(body) + len(chunk) > receipt.B64_LIMIT + 4096:
@@ -405,8 +407,10 @@ async def AI解析(request: Request, user: 所有ID, db: DB):
         req = 解析入力.model_validate_json(body)
     except ValueError:
         raise HTTPException(422, "有効な解析対象ファイルを指定してください。") from None
-    if req.モデル != target[0]:
-        raise HTTPException(409, "チャットモデルが変更されました。画面を開き直して確認してください。")
+    settings, port = await run_in_threadpool(文書解析設定, request)
+    provider, _, model = req.モデル.partition("/")
+    if port is None or model not in settings["プロバイダ"].get(provider, {}):
+        raise HTTPException(409, "選択した解析モデルは利用できません。画面を開き直してモデルを選んでください。")
     try:
         document = await run_in_threadpool(receipt.prepare, req.形式, req.ファイル内容)
     except (ValueError, UnicodeError):
@@ -414,7 +418,7 @@ async def AI解析(request: Request, user: 所有ID, db: DB):
     try:
         categories = await run_in_threadpool(分類候補, db, True)
         await run_in_threadpool(db.rollback)
-        raw = await receipt.ask_chat(*target, document, categories)
+        raw = await receipt.ask_chat(req.モデル, port, document, categories)
     except (httpx.HTTPError, KeyError, ValueError, TypeError, IndexError, OSError):
         raise HTTPException(502, "AI解析に失敗しました。Toolsの起動状態とチャットモデルの画像対応を確認してください。") from None
     try:

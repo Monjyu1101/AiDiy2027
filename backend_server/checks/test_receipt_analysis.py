@@ -2,6 +2,7 @@
 # Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE.
 import base64
 import io
+import json
 from types import SimpleNamespace
 import unittest
 from pathlib import Path
@@ -38,7 +39,15 @@ class ReceiptAnalysisTests(unittest.TestCase):
             return SimpleNamespace(利用者ID="owner", 有効=True)
         app.dependency_overrides[deps.get_現在利用者] = user
         self.client = self.enterContext(TestClient(app))
-        self.target = self.enterContext(patch.object(receipt, "chat_target", return_value=("freeai_chat/mock", 8095)))
+        config = Path(tmp) / "test-key.json"
+        config.write_text(json.dumps({"CHAT_AI_NAME":"freeai_chat", "CHAT_FREEAI_MODEL":"mock", "PORT_TOOLS":8095}), encoding="utf-8")
+        self.enterContext(patch.object(receipt, "CONFIG_PATH", config))
+        self.catalog = {
+            "freeai_chat": {"auto": "自動", "mock": "既定"},
+            "openrt_chat": {"vendor/vision": "画像モデル"},
+            "google_agy": {"text-model": "テキスト専用"},
+        }
+        app.conf = SimpleNamespace(models=SimpleNamespace(get_chat_models=lambda: self.catalog))
         self.model = self.enterContext(patch.object(receipt, "ask_chat", new_callable=AsyncMock))
         self.model.return_value = '{"文書分類ID":"納品書","文書日付":"2026-12-10","取引先名":"サンプル商店","金額":null}'
         self.headers = {"Authorization": "Bearer synthetic"}
@@ -59,6 +68,20 @@ class ReceiptAnalysisTests(unittest.TestCase):
         self.assertEqual(self.post(b"text", name="other").status_code, 409)
         self.assertEqual(self.post(b"bad", fmt="pdf").status_code, 422)
         self.assertEqual(self.post(b"bad", fmt="jpeg").status_code, 422)
+        self.model.assert_not_called()
+
+    def test_model_choices_and_exact_provider_route(self):
+        settings = self.client.post("/core/F文書内容/解析設定", headers=self.headers).json()["data"]
+        self.assertEqual(settings, {"モデル":"freeai_chat/mock", "プロバイダ":{
+            "freeai_chat":{"mock":"既定"}, "openrt_chat":{"vendor/vision":"画像モデル"}}})
+        result = self.post(b"test", name="openrt_chat/vendor/vision")
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual(self.model.call_args.args[:2], ("openrt_chat/vendor/vision", 8095))
+        self.model.reset_mock()
+        self.catalog["openrt_chat"].clear()
+        self.assertEqual(self.post(b"test", name="openrt_chat/vendor/vision").status_code, 409)
+        self.assertEqual(self.post(b"test", name="freeai_chat/auto").status_code, 409)
+        self.assertEqual(self.post(b"test", name="google_agy/text-model").status_code, 409)
         self.model.assert_not_called()
 
     def test_scanned_pdf_becomes_jpeg(self):

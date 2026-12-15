@@ -41,7 +41,13 @@ function 金額選択(event: FocusEvent) {
 const ファイル = ref<File | null>(null), 保存済み文書 = ref<文書 | null>(null);
 const 自社発行 = computed(() => Boolean(保存済み文書.value?.採番ID && 保存済み文書.value.伝票番号));
 const 読込中 = ref(false), 保存中 = ref(false), 取得中 = ref(false), 通知 = ref(''), エラー = ref('');
-const 解析中 = ref(false), 取込中 = ref(false), 取込ID = ref(''), モデル = ref<string | null>(null);
+const 解析中 = ref(false), 取込中 = ref(false), 取込ID = ref('');
+const 解析候補一覧 = ref<Record<string, Record<string, string>>>({});
+const 解析プロバイダ = ref(''), 解析モデルID = ref('');
+const 選択可能モデル = computed(() => 解析候補一覧.value[解析プロバイダ.value] ?? {});
+const モデル = computed(() => 解析モデルID.value && Object.prototype.hasOwnProperty.call(選択可能モデル.value, 解析モデルID.value)
+  ? `${解析プロバイダ.value}/${解析モデルID.value}` : '');
+const 解析候補読込中 = ref(false);
 const 分類候補 = ref<文書分類[]>([]);
 const 取引先一覧 = ref<取引先候補[]>([]);
 const 取引先取得失敗 = ref(false);
@@ -151,10 +157,19 @@ function inputFile(event: Event) {
 }
 
 async function モデル確認() {
+  解析候補読込中.value = true;
   try {
-    const data = await 文書操作<{ モデル: string | null }>('解析設定', {}, life.signal);
-    モデル.value = data?.モデル ?? null;
+    const data = await 文書操作<{ モデル: string | null; プロバイダ: Record<string, Record<string, string>> }>('解析設定', {}, life.signal);
+    解析候補一覧.value = data?.プロバイダ ?? {};
+    const initial = data?.モデル ?? '';
+    const slash = initial.indexOf('/');
+    const provider = initial.slice(0, slash), model = initial.slice(slash + 1);
+    if (slash > 0 && Object.prototype.hasOwnProperty.call(解析候補一覧.value[provider] ?? {}, model)) {
+      解析プロバイダ.value = provider;
+      解析モデルID.value = model;
+    }
   } catch { /* ファイル登録・既存文書の表示は続ける。 */ }
+  finally { 解析候補読込中.value = false; }
 }
 async function AI解析() {
   const file = ファイル.value, model = モデル.value;
@@ -404,9 +419,25 @@ onBeforeUnmount(() => {
       </form>
       <div v-if="!編集" class="analysis-column">
         <template v-if="取込ID && ファイル && 解析形式判定(ファイル)">
+          <template v-if="Object.keys(解析候補一覧).length">
+            <label class="analysis-option">
+              <span>プロバイダ</span>
+              <select v-model="解析プロバイダ" aria-label="プロバイダ" :disabled="操作中" @change="解析モデルID = ''">
+                <option value="">選択してください</option>
+                <option v-for="(_, provider) in 解析候補一覧" :key="provider" :value="provider">{{ provider }}</option>
+              </select>
+            </label>
+            <label class="analysis-option">
+              <span>モデル</span>
+              <select v-model="解析モデルID" aria-label="モデル" :disabled="操作中 || !解析プロバイダ">
+                <option value="">選択してください</option>
+                <option v-for="(label, id) in 選択可能モデル" :key="id" :value="id">{{ label || id }}</option>
+              </select>
+            </label>
+          </template>
+          <small v-else-if="解析候補読込中" role="status">モデル候補を取得中…</small>
+          <small v-else>解析モデル候補がありません。手入力で登録できます。</small>
           <button type="button" class="analysis-arrow" :disabled="操作中 || !モデル" @click="AI解析">AI解析</button>
-          <small v-if="モデル">送信先：{{ モデル }}</small>
-          <small v-else>解析モデル未設定。手入力で登録できます。</small>
           <span v-if="解析中" role="status">AI解析中…</span>
         </template>
       </div>
@@ -437,9 +468,11 @@ fieldset { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
 .document-layout { display: grid; grid-template-columns: minmax(410px, min(45%, 700px)) minmax(0, 1fr); gap: 16px; align-items: start; }
 .detail-form { min-width: 0; }
 .original-column { min-width: 0; }
-.intake-layout { grid-template-columns: minmax(350px, min(43%, 700px)) minmax(105px, 9%) minmax(0, 1fr); }
+.intake-layout { grid-template-columns: minmax(350px, min(43%, 700px)) minmax(165px, 15%) minmax(0, 1fr); }
 .analysis-column { display: grid; gap: .5rem; min-width: 0; align-self: center; text-align: center; overflow-wrap: anywhere; }
-.analysis-arrow { padding: .85rem 1.4rem .85rem .55rem; border: 0; background: #176ba2; color: #fff; font: inherit; font-weight: bold; cursor: pointer; clip-path: polygon(0 12%, 76% 12%, 76% 0, 100% 50%, 76% 100%, 76% 88%, 0 88%); }
+.analysis-option { display: grid; gap: .2rem; text-align: left; font-size: .875rem; }
+.analysis-option select { width: 100%; min-width: 0; padding: .35rem; border: 1px solid #94a3b8; border-radius: 4px; background: #fff; color: #1e293b; }
+.analysis-arrow { padding: .85rem .55rem .85rem 1.4rem; border: 0; background: #176ba2; color: #fff; font: inherit; font-weight: bold; cursor: pointer; clip-path: polygon(100% 12%, 24% 12%, 24% 0, 0 50%, 24% 100%, 24% 88%, 100% 88%); }
 .analysis-arrow:disabled { background: #576473; cursor: default; }
 .analysis-arrow:focus-visible { background: #124b71; }
 @media (max-width: 900px) {
@@ -447,7 +480,9 @@ fieldset { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
   .intake-layout .original-column { grid-row: 1; }
   .intake-layout .analysis-column { grid-row: 2; }
   .intake-layout .detail-form { grid-row: 3; }
-  .analysis-arrow { justify-self: center; min-width: 120px; }
+  .analysis-column { width: min(100%, 340px); justify-self: center; }
+  .analysis-arrow { justify-self: center; min-width: 120px; padding: .6rem .85rem 1.2rem;
+    clip-path: polygon(12% 0, 88% 0, 88% 64%, 100% 64%, 50% 100%, 0 64%, 12% 64%); }
   .detail-form, .detail-panel { max-width: none; }
 }
 .detail-panel .number-input, .detail-panel .money-input, .detail-panel .audit-input { flex: 0 1 160px; text-align: center; }
