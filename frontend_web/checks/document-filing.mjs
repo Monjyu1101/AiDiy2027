@@ -63,7 +63,7 @@ try {
       if (path.endsWith('/AI解析')) {
         ++analyzed;
         assert.equal(body.形式, 'pdf');
-        assert.equal(body.モデル, 'openrt_chat/vendor/vision');
+        assert.equal(body.モデル, analyzed === 1 ? 'openrt_chat/vendor/vision' : 'freeai_chat/test-vision');
         assert.deepEqual(Buffer.from(body.ファイル内容, 'base64'), sample);
         data = { 文書分類ID: '領収書', 文書日付: '2026-12-10', 取引先名: 'テスト商店', 伝票番号: 'INV-001', 金額: analyzed === 1 ? 34500 : 0, タイトル: 'AIの領収書', 備考: '原本の摘要' };
       }
@@ -201,15 +201,19 @@ try {
   assert.equal(analyzed, 0);
   const providerChoice = page.getByLabel('プロバイダ', { exact: true });
   const modelChoice = page.getByLabel('モデル', { exact: true });
-  assert.equal(await providerChoice.inputValue(), 'freeai_chat');
-  assert.equal(await modelChoice.inputValue(), 'test-vision');
+  assert.equal(await providerChoice.inputValue(), 'auto');
+  assert.equal(await modelChoice.inputValue(), 'auto');
+  assert.equal(await modelChoice.isDisabled(), true);
   await providerChoice.selectOption('openrt_chat');
-  assert.equal(await modelChoice.inputValue(), '');
+  assert.equal(await modelChoice.isEnabled(), true);
+  assert.equal(await modelChoice.inputValue(), 'auto');
   assert.equal(await page.getByRole('button', { name: 'AI解析', exact: true }).isDisabled(), true);
   await modelChoice.selectOption('vendor/vision');
   const arrow = page.getByRole('button', { name: 'AI解析', exact: true });
   const [arrowBox, providerBox, modelBox] = await Promise.all([arrow.boundingBox(), providerChoice.boundingBox(), modelChoice.boundingBox()]);
   assert.ok(arrowBox.y + arrowBox.height <= providerBox.y && providerBox.y + providerBox.height <= modelBox.y);
+  const analysisColumn = await page.locator('.analysis-column').boundingBox();
+  assert.ok(Math.abs(arrowBox.y - analysisColumn.y - 100) < 1);
   assert.match(await arrow.evaluate(node => getComputedStyle(node).clipPath), /, 0(?:%|px) 50%,/);
   await arrow.click();
   await page.getByText(/openrt_chat\/vendor\/vision/).waitFor();
@@ -235,7 +239,12 @@ try {
 
   await page.getByLabel('登録ファイル').setInputFiles({ name: '領収書.pdf', mimeType: 'application/pdf', buffer: sample });
   await preview.waitFor();
-  await page.getByRole('button', { name: 'AI解析', exact: true }).click();
+  await providerChoice.selectOption('auto');
+  assert.equal(await modelChoice.inputValue(), 'auto');
+  assert.equal(await modelChoice.isDisabled(), true);
+  await arrow.click();
+  await page.getByText(/freeai_chat\/test-vision/).waitFor();
+  assert.equal(analyzed, 1);
   await page.getByRole('button', { name: 'OK', exact: true }).click();
   await page.getByText(/読み取れた内容を反映/).waitFor();
   assert.equal(analyzed, 2);

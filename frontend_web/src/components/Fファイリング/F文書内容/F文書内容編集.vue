@@ -43,10 +43,19 @@ const 自社発行 = computed(() => Boolean(保存済み文書.value?.採番ID &
 const 読込中 = ref(false), 保存中 = ref(false), 取得中 = ref(false), 通知 = ref(''), エラー = ref('');
 const 解析中 = ref(false), 取込中 = ref(false), 取込ID = ref('');
 const 解析候補一覧 = ref<Record<string, Record<string, string>>>({});
-const 解析プロバイダ = ref(''), 解析モデルID = ref('');
-const 選択可能モデル = computed(() => 解析候補一覧.value[解析プロバイダ.value] ?? {});
-const モデル = computed(() => 解析モデルID.value && Object.prototype.hasOwnProperty.call(選択可能モデル.value, 解析モデルID.value)
-  ? `${解析プロバイダ.value}/${解析モデルID.value}` : '');
+const 解析プロバイダ = ref('auto'), 解析モデルID = ref('auto');
+const チャット既定モデル = ref('');
+const プロバイダ自動 = computed(() => 解析プロバイダ.value === 'auto');
+const 選択可能モデル = computed(() => プロバイダ自動.value ? {} : 解析候補一覧.value[解析プロバイダ.value] ?? {});
+const モデル = computed(() => {
+  // auto の場合も、送信確認の前に宛先を確定し、別プロバイダへは切り替えない。
+  if (プロバイダ自動.value || 解析モデルID.value === 'auto') {
+    return プロバイダ自動.value || チャット既定モデル.value.startsWith(`${解析プロバイダ.value}/`)
+      ? チャット既定モデル.value : '';
+  }
+  return Object.prototype.hasOwnProperty.call(選択可能モデル.value, 解析モデルID.value)
+    ? `${解析プロバイダ.value}/${解析モデルID.value}` : '';
+});
 const 解析候補読込中 = ref(false);
 const 分類候補 = ref<文書分類[]>([]);
 const 取引先一覧 = ref<取引先候補[]>([]);
@@ -159,18 +168,13 @@ function inputFile(event: Event) {
 async function モデル確認() {
   解析候補読込中.value = true;
   try {
-    const data = await 文書操作<{ 既定プロバイダ?: string | null; モデル: string | null; プロバイダ: Record<string, Record<string, string>> }>('解析設定', {}, life.signal);
+    const data = await 文書操作<{ モデル: string | null; プロバイダ: Record<string, Record<string, string>> }>('解析設定', {}, life.signal);
     解析候補一覧.value = data?.プロバイダ ?? {};
     const initial = data?.モデル ?? '';
     const slash = initial.indexOf('/');
     const provider = initial.slice(0, slash), model = initial.slice(slash + 1);
-    if (data?.既定プロバイダ && Object.prototype.hasOwnProperty.call(解析候補一覧.value, data.既定プロバイダ)) {
-      解析プロバイダ.value = data.既定プロバイダ;
-    }
-    if (slash > 0 && Object.prototype.hasOwnProperty.call(解析候補一覧.value[provider] ?? {}, model)) {
-      解析プロバイダ.value = provider;
-      解析モデルID.value = model;
-    }
+    チャット既定モデル.value = slash > 0 && Object.prototype.hasOwnProperty.call(解析候補一覧.value[provider] ?? {}, model)
+      ? initial : '';
   } catch { /* ファイル登録・既存文書の表示は続ける。 */ }
   finally { 解析候補読込中.value = false; }
 }
@@ -423,24 +427,23 @@ onBeforeUnmount(() => {
       <div v-if="!編集" class="analysis-column">
         <template v-if="取込ID && ファイル && 解析形式判定(ファイル)">
           <button type="button" class="analysis-arrow" :disabled="操作中 || !モデル" @click="AI解析">AI解析</button>
-          <template v-if="Object.keys(解析候補一覧).length">
-            <label class="analysis-option">
-              <span>プロバイダ</span>
-              <select v-model="解析プロバイダ" aria-label="プロバイダ" :disabled="操作中" @change="解析モデルID = ''">
-                <option value="">選択してください</option>
-                <option v-for="(_, provider) in 解析候補一覧" :key="provider" :value="provider">{{ provider }}</option>
-              </select>
-            </label>
-            <label class="analysis-option">
-              <span>モデル</span>
-              <select v-model="解析モデルID" aria-label="モデル" :disabled="操作中 || !解析プロバイダ">
-                <option value="">選択してください</option>
-                <option v-for="(label, id) in 選択可能モデル" :key="id" :value="id">{{ label || id }}</option>
-              </select>
-            </label>
-          </template>
-          <small v-else-if="解析候補読込中" role="status">モデル候補を取得中…</small>
-          <small v-else>解析モデル候補がありません。手入力で登録できます。</small>
+          <label class="analysis-option">
+            <span>プロバイダ</span>
+            <select v-model="解析プロバイダ" aria-label="プロバイダ" :disabled="操作中 || 解析候補読込中 || !Object.keys(解析候補一覧).length" @change="解析モデルID = 'auto'">
+              <option value="auto">auto</option>
+              <option v-for="(_, provider) in 解析候補一覧" :key="provider" :value="provider">{{ provider }}</option>
+            </select>
+          </label>
+          <label class="analysis-option">
+            <span>モデル</span>
+            <select v-model="解析モデルID" aria-label="モデル" :disabled="操作中 || プロバイダ自動">
+              <option value="auto">auto</option>
+              <option v-for="(label, id) in 選択可能モデル" :key="id" :value="id">{{ label || id }}</option>
+            </select>
+          </label>
+          <small v-if="解析候補読込中" role="status">モデル候補を取得中…</small>
+          <small v-else-if="!Object.keys(解析候補一覧).length">解析モデル候補がありません。手入力で登録できます。</small>
+          <small v-else-if="!モデル">auto で使えるチャット設定がありません。プロバイダとモデルを選択してください。</small>
           <span v-if="解析中" role="status">AI解析中…</span>
         </template>
       </div>
@@ -475,7 +478,7 @@ fieldset { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
 .analysis-column { display: grid; gap: .5rem; min-width: 0; align-self: start; text-align: center; overflow-wrap: anywhere; }
 .analysis-option { display: grid; gap: .2rem; text-align: left; font-size: .875rem; }
 .analysis-option select { width: 100%; min-width: 0; padding: .35rem; border: 1px solid #94a3b8; border-radius: 4px; background: #fff; color: #1e293b; }
-.analysis-arrow { padding: .85rem .55rem .85rem 1.4rem; border: 0; background: #176ba2; color: #fff; font: inherit; font-weight: bold; cursor: pointer; clip-path: polygon(100% 12%, 24% 12%, 24% 0, 0 50%, 24% 100%, 24% 88%, 100% 88%); }
+.analysis-arrow { margin-top: 100px; padding: .85rem .55rem .85rem 1.4rem; border: 0; background: #176ba2; color: #fff; font: inherit; font-weight: bold; cursor: pointer; clip-path: polygon(100% 12%, 24% 12%, 24% 0, 0 50%, 24% 100%, 24% 88%, 100% 88%); }
 .analysis-arrow:disabled { background: #576473; cursor: default; }
 .analysis-arrow:focus-visible { background: #124b71; }
 @media (max-width: 900px) {
@@ -484,7 +487,7 @@ fieldset { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
   .intake-layout .analysis-column { grid-row: 2; }
   .intake-layout .detail-form { grid-row: 3; }
   .analysis-column { width: min(100%, 340px); justify-self: center; }
-  .analysis-arrow { justify-self: center; min-width: 120px; padding: .6rem .85rem 1.2rem;
+  .analysis-arrow { margin-top: 0; justify-self: center; min-width: 120px; padding: .6rem .85rem 1.2rem;
     clip-path: polygon(12% 0, 88% 0, 88% 64%, 100% 64%, 50% 100%, 0 64%, 12% 64%); }
   .detail-form, .detail-panel { max-width: none; }
 }
