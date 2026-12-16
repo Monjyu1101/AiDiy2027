@@ -13,7 +13,35 @@ import {Input} from '../packages/tui/src/components/input.ts';
 await import('../packages/coding-agent/src/experimental/source-resolver.ts');
 const {CustomEditor} = await import('../packages/coding-agent/src/modes/interactive/components/custom-editor.ts');
 
-for(const Renderer of [TuiMainScreen,TuiAltScreen])for(const visible of [false,true]){
+const {SettingsManager} = await import('../packages/coding-agent/src/core/settings-manager.ts');
+
+function hardwareCursor(platform, override, settings = {}) {
+ const originalPlatform=Object.getOwnPropertyDescriptor(process,'platform');
+ const originalOverride=process.env.PI_HARDWARE_CURSOR;
+ try {
+  Object.defineProperty(process,'platform',{...originalPlatform,value:platform});
+  if(override===undefined)delete process.env.PI_HARDWARE_CURSOR;
+  else process.env.PI_HARDWARE_CURSOR=override;
+  return SettingsManager.inMemory(settings).getShowHardwareCursor();
+ }finally{
+  Object.defineProperty(process,'platform',originalPlatform);
+  if(originalOverride===undefined)delete process.env.PI_HARDWARE_CURSOR;
+  else process.env.PI_HARDWARE_CURSOR=originalOverride;
+ }
+}
+
+test('Windows IME: 実端末カーソルはWindowsでのみ既定有効、明示設定を優先',()=>{
+ assert.equal(hardwareCursor('win32',undefined),true);
+ assert.equal(hardwareCursor('linux',undefined),false);
+ assert.equal(hardwareCursor('darwin',undefined),false);
+ assert.equal(hardwareCursor('win32','0'),false);
+ assert.equal(hardwareCursor('linux','1'),true);
+ assert.equal(hardwareCursor('win32','1',{showHardwareCursor:false}),false);
+ assert.equal(hardwareCursor('win32','0',{showHardwareCursor:true}),true);
+});
+
+const windowsDefault=hardwareCursor('win32',undefined);
+for(const Renderer of [TuiMainScreen,TuiAltScreen])for(const visible of [false,windowsDefault]){
  test(`${Renderer.name}: 1往復・差分・縮小後も同期終了時に入力カーソルを確定（可視=${visible}）`,async()=>{
   const output=[];
   const terminal=new Proxy({columns:40,rows:14,write:s=>output.push(s),hideCursor:()=>output.push('\x1b[?25l'),showCursor:()=>output.push('\x1b[?25h')},{get:(o,k)=>k in o?o[k]:()=>{}});

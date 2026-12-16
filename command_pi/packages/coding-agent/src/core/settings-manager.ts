@@ -1389,7 +1389,11 @@ export class SettingsManager {
 	}
 
 	getShowHardwareCursor(): boolean {
-		return this.settings.showHardwareCursor ?? process.env.PI_HARDWARE_CURSOR === "1";
+		if (this.settings.showHardwareCursor !== undefined) return this.settings.showHardwareCursor;
+		const override = process.env.PI_HARDWARE_CURSOR;
+		if (override === "1" || override === "0") return override === "1";
+		// Windows IME can anchor its preedit to the wrong column when the real cursor is hidden.
+		return process.platform === "win32";
 	}
 
 	setShowHardwareCursor(enabled: boolean): void {

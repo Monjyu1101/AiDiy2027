@@ -233,6 +233,6 @@ Piの更新で固定revisionやprovider構造が変わった場合は、公式re
 
 メイン画面は描画末尾・入力カーソル移動・可視性・同期終了を同じ `BoundedTerminalWriter` に積み、最後にまとめてflushする。xtermは同期描画中でもparseされた出力ごとにIME用textareaの位置を更新するため、描画とカーソル復帰を別々のstdout.writeにしない。カーソル復帰・可視性・同期終了の短い制御列は1 MiB境界でもまとめて送る。巨大描画の1 MiB分割とPTY側の分割自体は残るため、単一writeがOS全体での原子性を保証するわけではない。
 
-`showHardwareCursor` の明示設定・環境変数の挙動は変えず、入力フォーカスがなくmarkerがない場面では端末カーソルを隠す。IME対策として常時表示や強制focusを追加しない。
+Windows版 `aidiy_pi` は、入力欄にフォーカスがあるときに実端末カーソルを既定で表示する。実端末カーソルが非表示だと、変換中の文字が画面右端に出る端末があるため。macOS/Linux の既定は非表示のまま。`showHardwareCursor` の明示設定（`true` / `false`）を優先し、未設定なら `PI_HARDWARE_CURSOR=1` / `0` で指定できる。入力カーソルのmarkerがない場面では従来どおり非表示で、強制focusは行わない。Windowsで明示的に無効にしている場合は、`/settings` のハードウェアカーソル設定を有効にする。
 
-回帰確認は `command_pi` 内で `node --test scripts/aidiy-ime-cursor.test.mjs`。実Pi renderer・CustomEditorとheadless端末に、handleInputによる日本語入力→Enter送信→模擬応答→1往復完了、working表示解除、入力/非入力overlayのfocus移行と終了、行削除、focus復帰を流す。小さいframeの描画とカーソル復帰が同一writeであること、同期終了時のカーソル位置と可視/非表示を確認する。InteractiveModeの全セッションや本物のAI応答を起動する試験ではない。実AIを呼ばない。この試験はWindows IMEの変換中表示や候補窓自体の再現確認ではないため、aidiy_term／Windows Terminalなど利用端末での確認は別途必要。
+回帰確認は `command_pi` 内で `node --test scripts/aidiy-ime-cursor.test.mjs`。実Pi renderer・CustomEditorとheadless端末に、handleInputによる日本語入力→Enter送信→模擬応答→1往復完了、working表示解除、入力/非入力overlayのfocus移行と終了、行削除、focus復帰を流す。Windows既定と明示設定の優先順位、小さいframeの描画とカーソル復帰が同一writeであること、同期終了時のカーソル位置と可視/非表示を確認する。InteractiveModeの全セッションや本物のAI応答を起動する試験ではない。実AIを呼ばない。この試験はWindows IMEの変換中表示や候補窓自体の再現確認ではないため、aidiy_term／Windows Terminalなど利用端末での確認は別途必要。
