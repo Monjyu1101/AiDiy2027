@@ -29,6 +29,7 @@ CLI 本体 `codex` を cargo でビルドします。同梱元の LICENSE / NOTI
   release（既定）は thin LTO のため時間がかかります。動作確認だけなら `--debug` を使います。
 - 直接実行のビルド確認は [y]/n（Enter で開始）。全体 `_setup.py` のコンパイル選択は y/[n]（Enter でスキップ）のままです。
 - 通常表示は処理の進捗・警告・結果に絞り、ツールの場所・ターゲット・空き容量は `--check` で確認します。
+- Cargo の出力行には端末のローカル時刻（HH:MM:SS）を付け、直接実行と Diag のログで確認できます。
 - 並列ジョブ数は Cargo の自動判定に任せます。制限したいときだけ `--jobs N` を指定します。
   ただし、ビルド先の空き容量が 15GB 未満の場合は、指定値にかかわらず自動で 1 に制限します。
 - ビルド中のメモリ確保・メタデータのマップ失敗を検出した場合は、終了時に `--jobs 1` での再実行を案内します。
@@ -109,26 +110,32 @@ class Colors:
     ENDC = '\033[0m' if _COLOR else ''
 
 
+def print_log(message):
+    """出力行の先頭にローカル時刻を付け、端末・ログへすぐ書き出す。"""
+    for line in message.split("\n"):
+        print(f"{datetime.now():%H:%M:%S} {line}" if line.strip() else line, flush=True)
+
+
 def print_header(message):
-    print(f"\n{Colors.HEADER}{'=' * 60}{Colors.ENDC}")
-    print(f"{Colors.HEADER}{message}{Colors.ENDC}")
-    print(f"{Colors.HEADER}{'=' * 60}{Colors.ENDC}\n")
+    print_log(f"\n{Colors.HEADER}{'=' * 60}{Colors.ENDC}")
+    print_log(f"{Colors.HEADER}{message}{Colors.ENDC}")
+    print_log(f"{Colors.HEADER}{'=' * 60}{Colors.ENDC}\n")
 
 
 def print_success(message):
-    print(f"{Colors.OKBLUE}[OK] {message}{Colors.ENDC}")
+    print_log(f"{Colors.OKBLUE}[OK] {message}{Colors.ENDC}")
 
 
 def print_error(message):
-    print(f"{Colors.FAIL}[NG] {message}{Colors.ENDC}")
+    print_log(f"{Colors.FAIL}[NG] {message}{Colors.ENDC}")
 
 
 def print_warning(message):
-    print(f"{Colors.WARNING}[WARN] {message}{Colors.ENDC}")
+    print_log(f"{Colors.WARNING}[WARN] {message}{Colors.ENDC}")
 
 
 def print_info(message):
-    print(f"{Colors.OKGREEN}[INFO] {message}{Colors.ENDC}")
+    print_log(f"{Colors.OKGREEN}[INFO] {message}{Colors.ENDC}")
 
 
 def ask_yes_no(prompt, default="n") -> bool:
@@ -479,7 +486,7 @@ def run(command, env, label) -> bool:
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                   text=True, encoding="utf-8", errors="replace") as child:
                 for line in child.stdout:
-                    print(line, end="", flush=True)
+                    print_log(line.removesuffix("\n"))
                     lower = line.lower()
                     memory_error |= (
                         ("memory allocation" in lower and "failed" in lower)
@@ -508,13 +515,13 @@ def run(command, env, label) -> bool:
             print_warning("メモリ不足の可能性があります。並列ジョブ数はすでに 1 です。")
             if not debug and not reduced:
                 print_info("本体のLTOを無効にする省メモリビルドを試してください。")
-                print("  python _compile.py --yes --jobs 1 --low-memory")
+                print_log("  python _compile.py --yes --jobs 1 --low-memory")
             else:
                 print_info("同じ条件で再実行する前に、利用可能なメモリと空き容量を増やしてください。")
         else:
             print_warning("メモリ不足の可能性があります。並列ジョブ数を 1 にして再実行してください。")
             print_info("command_codex フォルダで次のコマンドを実行してください。")
-            print(f"  python _compile.py --yes{debug} --jobs 1")
+            print_log(f"  python _compile.py --yes{debug} --jobs 1")
         print_info("キャッシュは削除せず、そのまま再利用してください。")
         print_info("--jobs 1 でも再発する場合は、他のアプリを終了し、空き容量を確保して Windows のページファイル拡張を検討してください。"
                    if IS_WINDOWS else "--jobs 1 でも再発する場合は、他のアプリを終了し、メモリ・スワップの空きを確認してください。")

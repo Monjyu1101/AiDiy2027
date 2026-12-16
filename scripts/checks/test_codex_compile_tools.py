@@ -3,6 +3,8 @@ import contextlib
 import hashlib
 import importlib.util
 import io
+import re
+from datetime import datetime
 from pathlib import Path
 import tempfile
 import types
@@ -362,6 +364,24 @@ class CompileOutputTests(unittest.TestCase):
                 self.assertIsNone(compile.install_object(built))
             self.assertIn('手動で入れ替えてください', output.getvalue())
 
+    def test_compile_timestamps_each_nonblank_cargo_line(self):
+        script = (
+            'import sys; print("   Compiling crate_a", flush=True); '
+            'print("", flush=True); print("   Compiling crate_b", file=sys.stderr, flush=True); '
+            'print("    Finished", end="", flush=True)'
+        )
+        with patch.object(compile, "datetime") as clock, contextlib.redirect_stdout(io.StringIO()) as output:
+            clock.now.side_effect = [datetime(2026, 12, 16, 14, 3, n) for n in range(4)]
+            self.assertTrue(compile.run(
+                [compile.sys.executable, "-c", script], dict(compile.os.environ), "ビルド"))
+        self.assertEqual(output.getvalue().splitlines(), [
+            "14:03:00 [INFO] ビルド中...",
+            "14:03:01    Compiling crate_a",
+            "",
+            "14:03:02    Compiling crate_b",
+            "14:03:03     Finished",
+        ])
+
     def test_subprocess_keeps_progress_and_failure_code(self):
         with contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertFalse(compile.run(
@@ -393,7 +413,7 @@ class CompileOutputTests(unittest.TestCase):
                         command.append('--release')
                     self.assertEqual(compile.run(command, dict(compile.os.environ), 'ビルド'), code == 0)
                 result = output.getvalue()
-                self.assertIn(message, result)
+                self.assertIn(message, re.sub(r"(?m)^\d{2}:\d{2}:\d{2} ", "", result))
                 self.assertEqual('メモリ不足の可能性' in result, expected)
                 self.assertEqual(result.count('python _compile.py'), int(expected))
                 if expected:
