@@ -5,6 +5,19 @@
 // https://github.com/monjyu1101/AiDiy2027
 // Xテトリス.js - サイバーテーマのテトリスゲーム
 
+const byId = (id) => document.getElementById(id);
+
+function makeCells(container, count, className) {
+    const cells = Array.from({ length: count }, () => {
+        const cell = document.createElement('div');
+        cell.className = className;
+        cell.setAttribute('aria-hidden', 'true');
+        return cell;
+    });
+    container.replaceChildren(...cells);
+    return cells;
+}
+
 class CyberTetris {
     constructor() {
         // ボード設定
@@ -150,27 +163,32 @@ class CyberTetris {
         this.renderBoard();
         this.renderNextPiece();
         this.updateUI();
+        this.updateControls();
     }
     
     setupEventListeners() {
-        $('#start-btn').click(() => this.startGame());
-        $('#pause-btn').click(() => this.pauseGame());
-        $('#reset-btn').click(() => this.resetGame());
-        
-        // キーボード操作
-        $(document).on('keydown', (e) => this.handleKeyPress(e));
-        
-        // ウィンドウリサイズ
-        $(window).on('resize', () => this.handleResize());
-        this.handleResize();
+        byId('start-btn').addEventListener('click', () => this.startGame());
+        byId('pause-btn').addEventListener('click', () => this.pauseGame());
+        byId('reset-btn').addEventListener('click', () => this.resetGame());
+        for (const button of document.querySelectorAll('[data-action]')) {
+            button.addEventListener('click', () => this.useControl(button.dataset.action));
+        }
+        document.addEventListener('keydown', (e) => this.handleKeyPress(e));
     }
-    
-    handleResize() {
-        // リサイズ処理（必要に応じて）
-        const vh = window.innerHeight * 0.01;
-        document.documentElement.style.setProperty('--vh', `${vh}px`);
+
+    updateControls() {
+        const start = byId('start-btn');
+        start.disabled = this.gameRunning;
+        start.textContent = this.gameRunning ? 'プレイ中' : this.gameOver ? 'もう一度' : 'ゲーム開始';
+        const pause = byId('pause-btn');
+        pause.disabled = !this.gameRunning;
+        pause.textContent = this.gamePaused ? '再開' : '一時停止';
+        pause.setAttribute('aria-pressed', String(this.gamePaused));
+        for (const button of document.querySelectorAll('[data-action]')) {
+            button.disabled = !this.gameRunning || this.gamePaused;
+        }
     }
-    
+
     generateRandomPiece() {
         // 7種1巡のバッグ方式（同じピースばかり続く偏りを防ぐ）
         if (this.pieceBag.length === 0) {
@@ -199,7 +217,8 @@ class CyberTetris {
             this.gamePaused = false;
             this.spawnNewPiece();
             this.startGameLoop();
-            $('#start-btn').text('RUNNING');
+            this.updateControls();
+            byId('tetris-board').focus({ preventScroll: true });
         }
     }
     
@@ -210,21 +229,19 @@ class CyberTetris {
         
         if (this.gamePaused) {
             this.stopGameLoop();
-            $('#pause-btn').text('RESUME');
-            this.showMessage('PAUSED', false);
+            this.showMessage('一時停止中');
         } else {
             this.startGameLoop();
-            $('#pause-btn').text('PAUSE');
             this.hideMessage();
         }
+        this.updateControls();
     }
     
     resetGame() {
         this.stopGameLoop();
         this.clearPendingTimers();
         this.initializeGame();
-        $('#start-btn').text('START');
-        $('#pause-btn').text('PAUSE');
+        byId('tetris-board').classList.remove('board-pulse');
         this.hideMessage();
     }
 
@@ -277,33 +294,29 @@ class CyberTetris {
     }
     
     handleKeyPress(e) {
-        if (!this.gameRunning || this.gamePaused || this.gameOver) return;
-        if (!this.currentPiece || this.pieceLocked) return;
-        
-        switch (e.key) {
-            case 'ArrowLeft':
-                e.preventDefault();
-                this.movePieceLeft();
-                break;
-            case 'ArrowRight':
-                e.preventDefault();
-                this.movePieceRight();
-                break;
-            case 'ArrowDown':
-                e.preventDefault();
-                this.movePieceDown(true);
-                break;
-            case 'ArrowUp':
-                e.preventDefault();
-                this.rotatePiece();
-                break;
-            case ' ': // Space key for hard drop
-                e.preventDefault();
-                this.hardDrop();
-                break;
+        if (e.ctrlKey || e.altKey || e.metaKey || !this.gameRunning) return;
+        if (e.key.toLowerCase() === 'p' && !e.repeat) {
+            this.pauseGame();
+            return;
+        }
+        if (e.key === ' ' && e.target instanceof Element && e.target.closest('button')) return;
+        const actions = { ArrowLeft: 'left', ArrowRight: 'right', ArrowDown: 'down', ArrowUp: 'rotate', ' ': 'drop' };
+        if (!Object.hasOwn(actions, e.key)) return;
+        e.preventDefault();
+        this.useControl(actions[e.key]);
+    }
+
+    useControl(action) {
+        if (!this.gameRunning || this.gamePaused || this.gameOver || !this.currentPiece || this.pieceLocked) return;
+        switch (action) {
+            case 'left': this.movePieceLeft(); break;
+            case 'right': this.movePieceRight(); break;
+            case 'down': this.movePieceDown(true); break;
+            case 'rotate': this.rotatePiece(); break;
+            case 'drop': this.hardDrop(); break;
         }
     }
-    
+
     canPlacePiece(x, y, piece) {
         if (!piece) return false;
         const shape = piece.shape;
@@ -443,9 +456,6 @@ class CyberTetris {
             }
         }
         
-        // パーティクルエフェクト
-        this.createPlaceEffect();
-        
         const linesToClear = this.findCompletedLines();
         const clearedLines = linesToClear.length;
         
@@ -461,7 +471,7 @@ class CyberTetris {
                 if (!this.gameRunning || this.gameOver) return;
                 this.removeCompletedLines(linesToClear);
                 this.renderBoard();
-                this.createClearEffect(clearedLines);
+                this.createClearEffect();
                 this.setManagedTimeout(() => this.spawnNewPiece(), 100);
             }, 500);
         } else {
@@ -494,8 +504,8 @@ class CyberTetris {
     animateLineClear(lines) {
         lines.forEach(row => {
             for (let col = 0; col < this.BOARD_WIDTH; col++) {
-                const cell = $(`.tetris-cell:eq(${row * this.BOARD_WIDTH + col})`);
-                cell.addClass('clearing');
+                const cell = this.cells[row * this.BOARD_WIDTH + col];
+                cell.classList.add('clearing');
             }
         });
     }
@@ -520,92 +530,21 @@ class CyberTetris {
         }
     }
     
-    createPlaceEffect() {
-        const shape = this.currentPiece.shape;
-        
-        for (let row = 0; row < shape.length; row++) {
-            for (let col = 0; col < shape[row].length; col++) {
-                if (shape[row][col] === 1) {
-                    const boardX = this.currentX + col;
-                    const boardY = this.currentY + row;
-                    
-                    if (boardY >= 0) {
-                        this.createParticles(boardX, boardY);
-                    }
-                }
-            }
-        }
+    createClearEffect() {
+        const board = byId('tetris-board');
+        board.classList.remove('board-pulse');
+        void board.offsetWidth;
+        board.classList.add('board-pulse');
     }
-    
-    createClearEffect(lineCount) {
-        const colors = ['#00ffff', '#ff00ff', '#ffff00', '#00ff00'];
-        const particleCount = lineCount * 15;
-        
-        for (let i = 0; i < particleCount; i++) {
-            setTimeout(() => {
-                const particle = $('<div class="cyber-particle"></div>');
-                particle.css({
-                    left: Math.random() * window.innerWidth,
-                    top: window.innerHeight * 0.3 + Math.random() * window.innerHeight * 0.4,
-                    background: colors[Math.floor(Math.random() * colors.length)],
-                    width: Math.random() * 8 + 4,
-                    height: Math.random() * 8 + 4,
-                    animationDuration: `${Math.random() * 1.5 + 1}s`
-                });
-                
-                $('body').append(particle);
-                
-                setTimeout(() => {
-                    particle.remove();
-                }, 2000);
-            }, i * 20);
-        }
-    }
-    
-    createParticles(x, y) {
-        const boardElement = $('#tetris-board');
-        const boardRect = boardElement[0].getBoundingClientRect();
-        const cellWidth = boardRect.width / this.BOARD_WIDTH;
-        const cellHeight = boardRect.height / this.BOARD_HEIGHT;
-        
-        for (let i = 0; i < 6; i++) {
-            const particle = $('<div class="cyber-particle"></div>');
-            const colors = ['#00ffff', '#ff00ff', '#ffff00'];
-            
-            particle.css({
-                left: boardRect.left + (x + 0.5) * cellWidth + (Math.random() - 0.5) * cellWidth,
-                top: boardRect.top + (y + 0.5) * cellHeight + (Math.random() - 0.5) * cellHeight,
-                background: colors[Math.floor(Math.random() * colors.length)],
-                animationDelay: `${Math.random() * 0.3}s`
-            });
-            
-            $('body').append(particle);
-            
-            setTimeout(() => {
-                particle.remove();
-            }, 2000);
-        }
-    }
-    
+
     renderBoard() {
-        const boardElement = $('#tetris-board');
-        boardElement.empty();
-        
-        // 全セルを生成
+        this.cells ??= makeCells(byId('tetris-board'), this.BOARD_WIDTH * this.BOARD_HEIGHT, 'tetris-cell');
         for (let row = 0; row < this.BOARD_HEIGHT; row++) {
             for (let col = 0; col < this.BOARD_WIDTH; col++) {
-                const cell = $('<div class="tetris-cell"></div>');
-                
-                // 固定されたピースを描画
-                if (this.board[row][col] !== null) {
-                    cell.addClass('filled').addClass(this.board[row][col]);
-                }
-                
-                boardElement.append(cell);
+                const color = this.board[row][col];
+                this.cells[row * this.BOARD_WIDTH + col].className = color ? `tetris-cell filled ${color}` : 'tetris-cell';
             }
         }
-        
-        // 現在のピースを描画（ゴースト → 本体の順）
         if (this.currentPiece) {
             this.renderGhostPiece();
             this.renderCurrentPiece();
@@ -631,7 +570,7 @@ class CyberTetris {
 
                     if (boardY >= 0 && boardX >= 0 && boardX < this.BOARD_WIDTH && boardY < this.BOARD_HEIGHT) {
                         const cellIndex = boardY * this.BOARD_WIDTH + boardX;
-                        $(`.tetris-cell:eq(${cellIndex})`).addClass('ghost').addClass(color);
+                        this.cells[cellIndex].classList.add('ghost', color);
                     }
                 }
             }
@@ -650,8 +589,7 @@ class CyberTetris {
                     
                     if (boardY >= 0 && boardX >= 0 && boardX < this.BOARD_WIDTH && boardY < this.BOARD_HEIGHT) {
                         const cellIndex = boardY * this.BOARD_WIDTH + boardX;
-                        const cell = $(`.tetris-cell:eq(${cellIndex})`);
-                        cell.removeClass('ghost').addClass('filled').addClass(color);
+                        this.cells[cellIndex].className = `tetris-cell filled active ${color}`;
                     }
                 }
             }
@@ -659,17 +597,9 @@ class CyberTetris {
     }
     
     renderNextPiece() {
-        const nextElement = $('#next-piece');
-        nextElement.empty();
-        
-        // 4x4グリッドを生成
-        for (let row = 0; row < 4; row++) {
-            for (let col = 0; col < 4; col++) {
-                const cell = $('<div class="next-cell"></div>');
-                nextElement.append(cell);
-            }
-        }
-        
+        this.nextCells ??= makeCells(byId('next-piece'), 16, 'next-cell');
+        for (const cell of this.nextCells) cell.className = 'next-cell';
+
         if (this.nextPiece) {
             const shape = this.nextPiece.shape;
             const color = this.nextPiece.color;
@@ -682,8 +612,7 @@ class CyberTetris {
                 for (let col = 0; col < shape[row].length; col++) {
                     if (shape[row][col] === 1) {
                         const cellIndex = (offsetY + row) * 4 + (offsetX + col);
-                        const cell = $(`.next-cell:eq(${cellIndex})`);
-                        cell.addClass('filled').addClass(color);
+                        this.nextCells[cellIndex].classList.add('filled', color);
                     }
                 }
             }
@@ -691,27 +620,22 @@ class CyberTetris {
     }
     
     updateUI() {
-        $('#score').text(this.score.toLocaleString());
-        $('#level').text(this.level);
-        $('#lines').text(this.lines);
+        byId('score').textContent = this.score.toLocaleString();
+        byId('level').textContent = this.level;
+        byId('lines').textContent = this.lines;
     }
-    
+
     showMessage(text, isGameOver = false) {
-        const message = $(`<div class="game-message${isGameOver ? ' game-over' : ''}">${text}</div>`);
-        $('body').append(message);
-        
-        if (!isGameOver) {
-            // 一時的なメッセージは3秒後に消す
-            setTimeout(() => {
-                message.remove();
-            }, 3000);
-        }
+        const message = byId('game-message');
+        message.textContent = text;
+        message.classList.toggle('game-over', isGameOver);
+        message.hidden = false;
     }
-    
+
     hideMessage() {
-        $('.game-message').remove();
+        byId('game-message').hidden = true;
     }
-    
+
     endGame() {
         this.gameRunning = false;
         this.gameOver = true;
@@ -719,41 +643,10 @@ class CyberTetris {
         this.clearPendingTimers();
         this.currentPiece = null;
         this.pieceLocked = false;
-        
-        $('#start-btn').text('RESTART');
-        
-        this.showMessage(`GAME OVER<br>FINAL SCORE: ${this.score.toLocaleString()}`, true);
-        this.createGameOverEffect();
-    }
-    
-    createGameOverEffect() {
-        // ゲームオーバー時のエフェクト
-        for (let i = 0; i < 50; i++) {
-            setTimeout(() => {
-                const particle = $('<div class="cyber-particle"></div>');
-                particle.css({
-                    left: Math.random() * window.innerWidth,
-                    top: Math.random() * window.innerHeight,
-                    background: '#ff4757',
-                    width: Math.random() * 10 + 6,
-                    height: Math.random() * 10 + 6,
-                    animationDuration: `${Math.random() * 2 + 1}s`
-                });
-                
-                $('body').append(particle);
-                
-                setTimeout(() => {
-                    particle.remove();
-                }, 3000);
-            }, i * 50);
-        }
+        this.renderBoard();
+        this.updateControls();
+        this.showMessage(`ゲーム終了\nスコア：${this.score.toLocaleString()}`, true);
     }
 }
 
-// ゲーム開始
-$(document).ready(function() {
-    const game = new CyberTetris();
-    
-    // デバッグログ（必要時のみ）: サイバーテトリスシステム初期化完了
-    // デバッグログ（必要時のみ）: ニューラルブロック組立システム起動中...
-});
+new CyberTetris();
