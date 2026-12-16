@@ -15,36 +15,29 @@ https://github.com/monjyu1101/AiDiy2027 -->
   <main class="solar-app">
     <canvas id="solar-canvas" aria-label="太陽系シミュレーション"></canvas>
     <div id="load-error" class="load-error">
-      3D 表示を読み込み中です。表示されない場合はネットワーク接続を確認してください。
+      3D 表示を読み込み中です。
     </div>
 
     <section class="date-panel" aria-label="日付操作">
       <div class="title-block">
-        <p class="kicker">SOLAR SYSTEM</p>
+        <p class="kicker"><span></span> 太陽系観測デッキ</p>
         <h1>X太陽系</h1>
       </div>
 
       <div class="date-display">
         <span id="date-label">----</span>
         <span id="offset-label">今日</span>
+      <button type="button" id="today-button" disabled>今日に戻る</button>
       </div>
 
       <label class="slider-row">
         <span>速度</span>
-        <input id="speed-slider" type="range" min="0" max="10" step="1" value="6">
+        <input id="speed-slider" type="range" min="0" max="10" step="1" value="6" disabled>
       </label>
 
       <div class="speed-labels" aria-hidden="true">
-        <span>-360</span>
-        <span>-180</span>
-        <span>-60</span>
-        <span>-7</span>
-        <span>-1</span>
+        <span>−360</span>
         <span>0</span>
-        <span>+1</span>
-        <span>+7</span>
-        <span>+60</span>
-        <span>+180</span>
         <span>+360</span>
       </div>
 
@@ -54,9 +47,11 @@ https://github.com/monjyu1101/AiDiy2027 -->
     </section>
 
     <aside class="planet-panel" aria-label="惑星情報">
-      <div class="panel-heading">惑星の状況</div>
+      <h2 class="panel-heading">惑星を選ぶ</h2>
       <ol id="planet-list"></ol>
+      <p class="planet-detail" id="planet-detail">惑星を選ぶと軌道を強調します。</p>
     </aside>
+    <p class="model-note">軌道・大きさは模式表示</p>
   </main>
 
   <script type="module" src="index.js"></script>
