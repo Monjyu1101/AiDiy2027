@@ -47,6 +47,42 @@ for(const enabled of [false,true])test(`IME開始時の古い右端アンカー 
   hook?.dispose();textarea.style.left='351px';start();assert.equal(textarea.style.left,'351px','dispose後は補正なし');
  }finally{hook?.dispose();terminal.dispose();}
 });
+test('同期描画が右端とカーソル復帰で分割されてもIMEは確定済み描画位置を使う', async()=>{
+ const terminal=new xterm.Terminal({cols:40,rows:14}),core=terminal._core;
+ const textarea=dom ? dom.window.document.createElement('textarea') : new Textarea();
+ const start=()=>dom ? textarea.dispatchEvent(new dom.window.CompositionEvent('compositionstart',{bubbles:true,data:''})) : textarea.start();
+ const view={style:{},classList:{add(){},remove(){}},getBoundingClientRect:()=>({width:36,height:20})};
+ const render={refreshRows(){},dimensions:{css:{cell:{width:9,height:20}}}},sent=[];
+ const helper=new CompositionHelper(textarea,view,core._bufferService,core.optionsService,{triggerDataEvent:data=>sent.push(data)},render);
+ core.textarea=textarea;core._compositionView=view;core._compositionHelper=helper;core._renderService=render;
+ textarea.addEventListener('compositionstart',()=>helper.compositionstart());
+ const cursor=terminal.onCursorMove(()=>core._syncTextArea());
+ const originalSync=core._syncTextArea,originalUpdate=helper.updateCompositionElements;
+ const hook=termImeAnchor(terminal);
+ const write=bytes=>new Promise(done=>terminal.write(bytes,done));
+ const tick=()=>new Promise(resolve=>setTimeout(resolve,25));
+ try{
+  await write('\x1b[7;3H');
+  assert.equal(textarea.style.left,'18px');
+  await write('\x1b[?2026h\x1b[9;40H');
+  assert.equal(terminal.buffer.active.cursorX,39,'未確定の描画位置までパーサーが進んだ');
+  assert.equal(terminal.modes.synchronizedOutputMode,true);
+  assert.equal(textarea.style.left,'18px','変換開始前の候補位置を右端に動かさない');
+  start();textarea.value='にほん';helper.compositionupdate({data:'にほん'});
+  assert.equal(view.style.left,'18px');assert.equal(view.style.top,'120px');
+  assert.equal(textarea.style.width,'36px','位置を保ったまま変換文字列の幅を確保');
+  await write('\x1b[8;5H\x1b[?2026l');await tick();
+  assert.equal(textarea.style.left,'36px');assert.equal(textarea.style.top,'140px');
+  assert.equal(view.style.left,'36px');assert.deepEqual(sent,[]);
+  textarea.value='日本';helper.compositionend();await tick();
+  assert.deepEqual(sent,['日本']);
+ }finally{
+  hook.dispose();
+  assert.equal(core._syncTextArea,originalSync);
+  assert.equal(helper.updateCompositionElements,originalUpdate);
+  cursor.dispose();terminal.dispose();
+ }
+});
 test('未対応内部APIはno-op',()=>{termImeAnchor({textarea:new Textarea(),_core:{}}).dispose();});
 test('open後に登録しunmountで解除',async()=>{
  const text=await readFile(new URL('../src/components/ターミナル/ターミナルパネル.vue',import.meta.url),'utf8');
