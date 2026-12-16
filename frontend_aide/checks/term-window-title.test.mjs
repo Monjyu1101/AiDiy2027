@@ -14,6 +14,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import vm from 'node:vm';
+import * as paste from '../src/components/ターミナル/貼り付け.js';
 import * as foldTone from '../src/components/ターミナル/折畳配色.js';
 const require=createRequire(import.meta.url),vue=require('vue');
 const {parse,compileScript,compileTemplate}=require('@vue/compiler-sfc'),{transformSync}=require('esbuild');
@@ -28,8 +29,8 @@ function fixture({desktop=true,linked=true,title=()=>Promise.resolve('AiDiy AIDE
  class Terminal{constructor(options){this.options=options;}parser={registerCsiHandler:subscription,registerEscHandler:subscription,registerOscHandler:subscription};loadAddon(){}open(){}attachCustomKeyEventHandler(){}reset(){}dispose(){}onData=subscription;onKey=subscription;onResize=subscription;onCursorMove=subscription;onScroll=subscription;onRender=subscription;}
  const module={exports:{}};
  vm.runInNewContext(transformSync(script.content+'\n'+template.code+'\ncomponent.render=render;module.exports=component;',{format:'cjs'}).code,{
-  module,console,URL,window:{addEventListener(){},removeEventListener(){},aidiyWindow:{title:()=>{calls++;return title();}}},location:{href:'http://localhost/'},ResizeObserver:class{observe(){}disconnect(){}},WebSocket:class{close(){}},
-  require: id => id.endsWith('/aidiy-model-effort.mjs') ? modelEffort : id==='./IME入力位置.js'?ime:id==='./横幅フォント.js'?fontFit:id==='./折畳配色.js'?foldTone:id==='./CLIタイトル.js'?cliTitles:id==='./キー入力.js'?keyboard:id==='./入力フォーカス.js'?focus:id==='vue'?{...vue,onMounted:fn=>mounted.push(fn),onBeforeUnmount:fn=>unmounted.push(fn)}:id==='@xterm/xterm'?{Terminal}:id==='@xterm/addon-fit'?{FitAddon:class{proposeDimensions(){return{cols:80,rows:24};}fit(){}}}:id==='../ターミナル/コマンド補完.js'?{cliCompletions:{}}:{},
+  module,console,URL,document:new EventTarget(),window:{addEventListener(){},removeEventListener(){},aidiyWindow:{title:()=>{calls++;return title();}}},location:{href:'http://localhost/'},ResizeObserver:class{observe(){}disconnect(){}},WebSocket:class{close(){}},
+  require: id => id.endsWith('/aidiy-model-effort.mjs') ? modelEffort : id==='./IME入力位置.js'?ime:id==='./横幅フォント.js'?fontFit:id==='./折畳配色.js'?foldTone:id==='./貼り付け.js'?paste:id==='./CLIタイトル.js'?cliTitles:id==='./キー入力.js'?keyboard:id==='./入力フォーカス.js'?focus:id==='vue'?{...vue,onMounted:fn=>mounted.push(fn),onBeforeUnmount:fn=>unmounted.push(fn)}:id==='@xterm/xterm'?{Terminal}:id==='@xterm/addon-fit'?{FitAddon:class{proposeDimensions(){return{cols:80,rows:24};}fit(){}}}:id==='../ターミナル/コマンド補完.js'?{cliCompletions:{}}:{},
  });
  const scope=vue.effectScope(),component=module.exports,props={desktop,linked,visible:true,base:'/term/'};
  const state=scope.run(()=>component.setup(props,{expose(){}}));state.container.value={addEventListener:noop,removeEventListener:noop};

@@ -6,6 +6,7 @@
 const {contextBridge,ipcRenderer,webUtils}=require('electron');
 contextBridge.exposeInMainWorld('aidiyWindow',{
  selectedFilePath:file=>webUtils.getPathForFile(file),
+ readTermClipboard:()=>ipcRenderer.invoke('development:term-clipboard-text'),
  nativeWindowMove:true,
  projectHub:(action,value)=>ipcRenderer.invoke('development:hub',action,value),
  collapsePanel:(collapsed,name)=>ipcRenderer.invoke('development:panel-collapse',collapsed,name),

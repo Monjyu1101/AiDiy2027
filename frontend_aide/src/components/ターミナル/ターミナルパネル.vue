@@ -18,6 +18,7 @@ import { termInputFocus } from './入力フォーカス.js';
 import { termImeAnchor } from './IME入力位置.js';
 import { termCompletion, cliCompletions } from '../ターミナル/コマンド補完.js';
 import { createCommandFoldTone } from './折畳配色.js';
+import { 端末貼り付け文字列, ドロップしたフルパス } from './貼り付け.js';
 const props = defineProps({ base: String, icon: String, desktop: Boolean, linked: Boolean, visible: { type: Boolean, default: true } });
 const windowTitle = ref(''), panel = ref(null);
 const panelCollapsed = ref(false), panelHidden = ref(false);
@@ -89,6 +90,40 @@ function send(value) { if (socket?.readyState === WebSocket.OPEN) socket.send(JS
 function sendInput(data) {
   if (!connected.value || replaying) return;
   for (let i = 0; i < data.length; i += 16000) send({ type: 'input', data: data.slice(i, i + 16000) });
+}
+function 貼り付け可能() {
+  return !disposed && props.visible && !panelCollapsed.value && !panelHidden.value &&
+    connected.value && !replaying && socket?.readyState === WebSocket.OPEN;
+}
+function 端末に貼り付け(value) {
+  if (!貼り付け可能()) return;
+  const text = 端末貼り付け文字列(value, terminal.modes.bracketedPasteMode);
+  if (!text) return;
+  startInput(); terminal.focus(); terminal.paste(text);
+}
+async function 右クリック貼り付け(event) {
+  if (!event.isTrusted || event.button !== 2 || !貼り付け可能()) return;
+  const native = props.desktop && window.aidiyWindow?.readTermClipboard;
+  if (!native && typeof navigator.clipboard?.readText !== 'function') return;
+  event.preventDefault(); event.stopPropagation();
+  const current = socket;
+  try {
+    const value = await (native ? native() : navigator.clipboard.readText());
+    if (current === socket && document.hasFocus()) 端末に貼り付け(value);
+  } catch { /* 読み取りが許可されなければ何も送らない。Ctrl+Vは従来どおり。 */ }
+}
+function ファイルをドラッグ中(event) {
+  if (!event.dataTransfer?.types.includes('Files')) return;
+  event.preventDefault(); event.stopPropagation();
+  event.dataTransfer.dropEffect = props.desktop && window.aidiyWindow?.selectedFilePath && 貼り付け可能() ? 'copy' : 'none';
+}
+function ファイルをドロップ(event) {
+  if (!event.dataTransfer?.types.includes('Files') && !event.dataTransfer?.files.length) return;
+  event.preventDefault(); event.stopPropagation();
+  // 通常のWebでは File.name しか得られない。偽のフルパスを送らない。
+  const pathOf = props.desktop && window.aidiyWindow?.selectedFilePath;
+  if (!pathOf || !貼り付け可能()) return;
+  端末に貼り付け(ドロップしたフルパス(event.dataTransfer.files, pathOf, shell.value));
 }
 function interrupt() {
   if (!connected.value) return;
@@ -181,7 +216,7 @@ onBeforeUnmount(() => { disposed = true; cancelReconnect(); window.removeEventLi
     <StatusBar :hide-connection-bar="panelHidden" :title="title" :mode="toolsEnabled ? 'online' : 'offline'" :status="toolsEnabled ? '' : '確認OFF'" :connected="toolsOnline" :desktop="desktop" clock-pulse><template #leading><PanelToggle :collapsed="panelCollapsed" :tone="foldTone.tone.value || undefined" :desktop="desktop" @toggle="panelCollapsed = !panelCollapsed" @hidden="panelHidden = $event" /></template></StatusBar>
     <div class="component-toolbar"><span :title="project">プロジェクト: {{ projectName }}</span><nav><button class="auto-connect" role="switch" :aria-checked="toolsEnabled" :title="`Tools接続確認 ${toolsEnabled ? 'ON' : 'OFF'}`" :disabled="!socketReady || toolsChanging" @click="toggleTools"><span>Tools接続確認</span><span class="auto-connect-track" aria-hidden="true"><span class="auto-connect-thumb"></span></span></button><button :disabled="!connected" title="実行中の処理へ割り込みを送信（キーボードのCtrl+Cはコピー専用）" @click="interrupt">Ctrl+C送信</button><button @click="clearDisplay">表示クリア</button><button v-if="!connected" @click="connect(!cli && ended)">{{ cli || (desktop && !ended) ? '再接続' : '再起動' }}</button></nav></div>
     <div v-if="!inputStarted" class="term-welcome"><TerminalWelcome kind="term" :icon="icon || '/development/AiDiy.png'" /></div>
-    <div class="term-screen" aria-label="ターミナル"><div ref="container" class="term-viewport"><div v-if="completion" class="term-completion" role="status" :aria-label="`${completion}（Tabで補完）`"><span v-for="(row, i) in ghostRows" :key="i" class="term-ghost-row" :style="row.style" aria-hidden="true">{{ row.text }}</span></div></div></div>
+    <div class="term-screen" aria-label="ターミナル" @contextmenu.capture="右クリック貼り付け" @dragover.capture="ファイルをドラッグ中" @drop.capture="ファイルをドロップ"><div ref="container" class="term-viewport"><div v-if="completion" class="term-completion" role="status" :aria-label="`${completion}（Tabで補完）`"><span v-for="(row, i) in ghostRows" :key="i" class="term-ghost-row" :style="row.style" aria-hidden="true">{{ row.text }}</span></div></div></div>
     <div class="term-meta"><span :title="cli ? `${cli.name} · ${cli.mode} · モデル指定なし` : completionDescription">{{ completion ? 'Tabで補完 · Enterで実行' : `${shell}${cli ? ` · ${cli.mode} · モデル指定なし` : ''} · ${status}` }}</span><span :title="'Toolsサーバーの稼働状態'">Tools {{ !toolsEnabled ? '確認OFF' : toolsOnline ? 'オンライン' : 'オフライン' }}</span></div>
     <p v-if="error" class="term-error" role="alert">{{ error }}</p>
   </section>

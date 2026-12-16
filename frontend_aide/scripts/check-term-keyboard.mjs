@@ -20,7 +20,7 @@ const root=fileURLToPath(new URL('..',import.meta.url));
 const bundle=await build({
  stdin:{contents:`import {createApp} from 'vue';import Panel from './src/components/ターミナル/ターミナルパネル.vue';import './src/style.css';import {Terminal} from '@xterm/xterm';
 const open=Terminal.prototype.open;Terminal.prototype.open=function(...args){window.testTerminal=this;return open.apply(this,args);};
-const app=createApp(Panel,{base:'/term/'});app.mount('#app');window.dispose=()=>app.unmount();`,resolveDir:root},
+const app=createApp(Panel,{base:'/term/',desktop:true});app.mount('#app');window.dispose=()=>app.unmount();`,resolveDir:root},
  bundle:true,write:false,outdir:project,format:'iife',
  plugins:[{name:'vue',setup(build){build.onLoad({filter:/\.vue$/},args=>{
   const {descriptor,errors}=parse(readFileSync(args.path,'utf8'));assert.deepEqual(errors,[]);
@@ -55,7 +55,7 @@ try{
  const until=async expression=>{for(let i=0;i<100;i++){if(await evaluate(expression))return;await sleep(50);}throw Error(expression);};
  await send('Page.enable');
  await send('Runtime.enable');
- await send('Page.addScriptToEvaluateOnNewDocument',{source:`window.inputs=[];window.WebSocket=class {static OPEN=1;readyState=1;constructor(){window.termSocket=this;setTimeout(()=>this.onopen?.(),0);}send(raw){const packet=JSON.parse(raw);if(packet.type==='input')inputs.push(packet.data);if(packet.type==='start')setTimeout(()=>this.receive({type:'ready',project:'/fixture',shell:'fixture',completion:false}),0);}receive(packet){this.onmessage?.({data:JSON.stringify(packet)});}close(){this.readyState=3;this.onclose?.();}};`});
+ await send('Page.addScriptToEvaluateOnNewDocument',{source:`window.inputs=[];window.droppedPaths={};window.aidiyWindow={readTermClipboard:()=>navigator.clipboard.readText(),selectedFilePath:file=>droppedPaths[file.name]??''};window.WebSocket=class {static OPEN=1;readyState=1;constructor(){window.termSocket=this;setTimeout(()=>this.onopen?.(),0);}send(raw){const packet=JSON.parse(raw);if(packet.type==='input')inputs.push(packet.data);if(packet.type==='start')setTimeout(()=>this.receive({type:'ready',project:'/fixture',shell:'powershell.exe',completion:false}),0);}receive(packet){this.onmessage?.({data:JSON.stringify(packet)});}close(){this.readyState=3;this.onclose?.();}};`});
  await send('Browser.grantPermissions',{origin:new URL(app.url).origin,permissions:['clipboardReadWrite','clipboardSanitizedWrite']});
  await send('Emulation.setFocusEmulationEnabled',{enabled:true});
  await send('Page.navigate',{url:app.url});await until(`document.querySelector('.term-component')?.textContent.includes('実行中')`);
@@ -64,8 +64,32 @@ try{
  assert.equal(await evaluate(`document.querySelector('.term-meta span:last-child').textContent.trim().startsWith('Tools ')`),true);
  await evaluate(`navigator.clipboard.writeText(${JSON.stringify('貼り付け日本語 •・·\nsecond line')})`);
  await press('v','KeyV',86,2);assert.deepEqual(await evaluate('inputs.splice(0)'),['貼り付け日本語 •・·\rsecond line']);
+ // 右クリックは実マウスイベントで入り、通常端末へ改行やEnterを送らない。
+ const rightClick=async()=>{
+  const point=await evaluate("(()=>{const r=document.querySelector('.xterm-screen').getBoundingClientRect();return{x:r.left+22,y:r.top+8};})()");
+  for(const type of ['mousePressed','mouseReleased'])await send('Input.dispatchMouseEvent',{type,...point,button:'right',clickCount:1});
+ };
+ await rightClick();
+ await until('inputs.length>0');
+ assert.deepEqual(await evaluate('inputs.splice(0)'),['貼り付け日本語 •・· second line']);
+ await evaluate("navigator.clipboard.writeText('')");
+ await rightClick();await sleep(80);
+ assert.deepEqual(await evaluate('inputs.splice(0)'),[]);
+ const windowsPaths={"space.txt":String.raw`C:\作業 フォルダ\file.txt`,"plain.txt":String.raw`C:\作業\plain.txt`};
+ const drag=async names=>evaluate(`(()=>{Object.assign(droppedPaths,${JSON.stringify(windowsPaths)});
+  const dataTransfer=new DataTransfer();for(const name of ${JSON.stringify(names)})dataTransfer.items.add(new File(['fixture'],name));
+  const element=document.querySelector('.xterm-screen');const event=new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer});element.dispatchEvent(event);return event.defaultPrevented;
+ })()`);
+ assert.equal(await drag(['space.txt','plain.txt','no-native-path.txt']),true);
+ assert.deepEqual(await evaluate('inputs.splice(0)'),["'"+windowsPaths['space.txt']+"' "+windowsPaths['plain.txt']]);
+ await evaluate(`navigator.clipboard.writeText(${JSON.stringify('貼り付け日本語 •・·\nsecond line')})`);
  await evaluate(`termSocket.receive({type:'data',data:'\\x1b[?2004h'})`);await sleep(60);
  await press('v','KeyV',86,2);assert.deepEqual(await evaluate('inputs.splice(0)'),['\x1b[200~貼り付け日本語 •・·\rsecond line\x1b[201~']);
+ await rightClick();
+ await until('inputs.length>0');
+ assert.deepEqual(await evaluate('inputs.splice(0)'),['\x1b[200~貼り付け日本語 •・·\rsecond line\x1b[201~']);
+ assert.equal(await drag(['space.txt']),true);
+ assert.deepEqual(await evaluate('inputs.splice(0)'),["\x1b[200~'"+windowsPaths['space.txt']+"'\x1b[201~"]);
  for(const [modifiers,expected] of [[0,'\r'],[1,'\x1b\r'],[8,'\x1b[13;2u'],[9,'\x1b[13;4u']]){await press('Enter','Enter',13,modifiers);assert.deepEqual(await evaluate('inputs.splice(0)'),[expected]);}
  await press('c','KeyC',67,2);assert.deepEqual(await evaluate('inputs.splice(0)'),[]);
  await press('d','KeyD',68,2);assert.deepEqual(await evaluate('inputs.splice(0)'),['\x04']);

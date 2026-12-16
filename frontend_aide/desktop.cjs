@@ -399,6 +399,12 @@ app.whenReady().then(async()=>{
   }catch(error){return{ok:false,error:error.message};}
  });
  ipcMain.handle('development:draft-target-register',async(event,value)=>{const result=draftRouter.register(trustedEvent(event),value);if(result.ok&&value)await sharedDrafts();return result;});
+ // Term 画面の右クリックだけで使う。外部ページ・サブフレームや非アクティブな窓には渡さない。
+ ipcMain.handle('development:term-clipboard-text',event=>{
+  const record=trustedEvent(event);
+  if(quitting||!record||!['term','aide'].includes(record.kind)||!record.window.isFocused())return '';
+  return clipboard.readText();
+ });
  ipcMain.handle('development:copy-file-path',(event,path)=>nativePreviewActions.copyFilePath(event,path));
  ipcMain.handle('development:open-file',(event,path)=>nativePreviewActions.openFile(event,path));
  ipcMain.handle('development:open-folder',(event,path)=>nativePreviewActions.openFolder(event,path));

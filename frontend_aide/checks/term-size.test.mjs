@@ -14,6 +14,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import vm from 'node:vm';
 import * as completion from '../src/components/ターミナル/コマンド補完.js';
+import * as paste from '../src/components/ターミナル/貼り付け.js';
 import * as foldTone from '../src/components/ターミナル/折畳配色.js';
 const require=createRequire(import.meta.url),vue=require('vue');
 const {parse,compileScript,compileStyle}=require('@vue/compiler-sfc'),{transformSync}=require('esbuild');
@@ -34,7 +35,8 @@ async function fixture(t,{desktop=false,linked=false,nativeTitle='',withFocus=fa
  let terminal,titleCalls=0;
  window.aidiyWindow={title:async()=>{titleCalls++;return nativeTitle;}};
  class Terminal{
-  cols=80;rows=24;options={scrollback:5000};listeners={};buffer={active:{}};
+  cols=80;rows=24;options={scrollback:5000};listeners={};buffer={active:{}};modes={bracketedPasteMode:false};
+  paste(text){this.listeners.Data?.(text);}
   parserHandlers=new Map();
   registerParser=(id,callback)=>{const key=JSON.stringify(id);this.parserHandlers.set(key,callback);return{dispose:()=>this.parserHandlers.delete(key)};};
   parser={registerCsiHandler:this.registerParser,registerEscHandler:this.registerParser,registerOscHandler:this.registerParser};
@@ -53,7 +55,7 @@ async function fixture(t,{desktop=false,linked=false,nativeTitle='',withFocus=fa
  class ResizeObserver{
   constructor(callback){this.callback=callback;observers.add(this);} observe(target){this.target=target;} disconnect(){observers.delete(this);}
  }
- const modules={'./横幅フォント.js':fontFit,'../コード/パネル表示切替.vue':{},'./CLIタイトル.js':cliTitles,'./キー入力.js':keyboard,'./入力フォーカス.js':focus,'./IME入力位置.js':imeAnchor,'./折畳配色.js':foldTone,'@xterm/xterm':{Terminal},'@xterm/addon-fit':fitModule.exports,'@xterm/xterm/css/xterm.css':{},'../共通表示/状態バー.vue':{},'../ターミナル/開始表示.vue':{},'../ターミナル/コマンド補完.js':completion};
+ const modules={'./横幅フォント.js':fontFit,'../コード/パネル表示切替.vue':{},'./CLIタイトル.js':cliTitles,'./キー入力.js':keyboard,'./入力フォーカス.js':focus,'./IME入力位置.js':imeAnchor,'./折畳配色.js':foldTone,'./貼り付け.js':paste,'@xterm/xterm':{Terminal},'@xterm/addon-fit':fitModule.exports,'@xterm/xterm/css/xterm.css':{},'../共通表示/状態バー.vue':{},'../ターミナル/開始表示.vue':{},'../ターミナル/コマンド補完.js':completion};
  const script=compileScript(descriptor,{id:'TermPanel',genDefaultAs:'component'}),module={exports:{}};
  vm.runInNewContext(transformSync(script.content+'\nmodule.exports=component;',{format:'cjs'}).code,{
   module,URL,window,document:doc,WebSocket:Socket,ResizeObserver,location:{href:'http://localhost/'},
@@ -295,4 +297,21 @@ test('Electron Term: ロック復帰・接続断を見ても開始要求を重�
  assert.equal(f.packets.at(-1).restart,true);
  f.sockets[3].close();f.dispose();f.flushFocus();
  assert.equal(f.sockets.length,4,'破棄後は保留中の再接続を取り消す');
+});
+
+
+test('Term右クリック: 取得待ちに接続が変わったら貼り付けを破棄する', async t => {
+ const f=await fixture(t,{desktop:true});
+ let reply; f.window.aidiyWindow.readTermClipboard=()=>new Promise(resolve=>{reply=resolve;});
+ const right={isTrusted:true,button:2,preventDefault(){},stopPropagation(){}};
+ const input=()=>f.packets.filter(packet=>packet.type==='input').map(packet=>packet.data);
+ const pending=f.state.右クリック貼り付け(right);
+ f.state.connect();
+ f.sockets[1].onopen();
+ f.sockets[1].receive({type:'ready',project:'/fixture',shell:'bash'});
+ reply('前の端末'); await pending;
+ assert.deepEqual(input(),[]);
+ f.window.aidiyWindow.readTermClipboard=async()=> '日本語\n';
+ await f.state.右クリック貼り付け(right);
+ assert.deepEqual(input(),['日本語']);
 });

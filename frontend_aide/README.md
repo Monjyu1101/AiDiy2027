@@ -297,6 +297,7 @@ Canvas描画は `src/components/開発スペース/宇宙描画.js`、通信は 
 
 - AI検索の自動検証: `npm test`。模擬エージェントで実画面まで確認する場合はルートから `node frontend_aide/scripts/check-ai-search.mjs`（AI呼び出しなし、`nn-ai-search-*.png` を保存）。実際のエージェントとの疎通は `node frontend_aide/scripts/check-ai-search-live.mjs`（明示実行専用・AI利用あり）。
 
+- Termの入力欄は右クリックでクリップボードのテキストを貼り付けます。デスクトップ版ではエクスプローラーからファイルをドロップするとフルパスが入り、複数は空白区切りです。貼り付けでEnterは送りません。改行付きテキストは端末の貼り付けモードに応じて改行を保持するか、空白に置き換えます。
 - Termキー入力: `node --test checks/term-keyboard.test.mjs checks/term-size.test.mjs checks/term-window-title.test.mjs`。実ブラウザーのclipboard / 修飾Enter確認は `node scripts/check-term-keyboard.mjs`（`CHROME_PATH` でChromiumを指定可能、PTYはfixture）。Windows Electron / 各CLIでの改行動作は別途確認します。
 - Termフォーカス復帰: `node --test checks/term-focus.test.mjs checks/term-size.test.mjs`。実Vue/xtermの隔離画面は `node scripts/check-term-focus.mjs`（配布用build・実PTYなし、`--compile-only` はブラウザー不要）。OS固有の非アクティブ窓クリック・最小化復帰・IMEは別途実機確認します。
 - Term文字コード: WindowsのPowerShellセッション内だけでコンソール入出力と外部コマンド向け `$OutputEncoding` をBOMなしUTF-8にそろえます。共通PTY起動ではPythonの `PYTHONUTF8=1` / `PYTHONIOENCODING=utf-8` を未指定時だけ追加し、大小文字違いを含む明示設定を維持します。Diagからの直接CLI起動にも適用し、OS・親プロセス・利用者のプロファイルは変更しません。`node --test checks/term-encoding.test.mjs` で環境・IPCを確認し、Windowsでは実PTYのPowerShell経由／直接Pythonの `•・·日本語` 入出力も検証します（他OSではWindows実PTY部分をスキップ）。ElectronでのIME／貼付けとHermes入力欄の表示は別途実機確認します。
