@@ -61,6 +61,8 @@ Hermes / Pi と同じく、AI コア（Code）・AIタスク・入力予測・Na
 - 主な連携箇所: `backend_server/AIコア/AIコード_cli.py`（`_CODEX系AI`）、`AIコードモデル選択.py`、`AI実行オプション.py`、`frontend_diag/diag/モデル情報/models_info.mjs` / `codex_info.mjs`、`backend_tools/tools_proc/code_agents.py` / `prediction_llm.py`、`frontend_aide/ファイル機能/navigation-agent.mjs`、`scripts/cli_bat/_aidiy_codex_cli.bat`。
 - AIDE の Code オフライン直接実行と Discord / Slack は Hermes / Pi 専用のため対象外。
 
+- Codex 内蔵の右クリック貼り付け（`tui.right_click_paste`）は既定 `off`。明示設定は維持し、AiDiy Term の右クリック・Ctrl+V によるテキスト貼り付けは端末側で扱う。
+
 ## 構成と責務
 
 | 配置 | 責務 |

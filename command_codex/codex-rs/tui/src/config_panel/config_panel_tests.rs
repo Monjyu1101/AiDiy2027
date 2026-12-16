@@ -496,7 +496,7 @@ fn unavailable_right_click_paste_remains_editable() {
             render(&picker, /*width*/ 100)
         )
     });
-    picker.handle_key_event(KeyCode::Down.into());
+    picker.handle_key_event(KeyCode::Up.into());
     picker.handle_key_event(KeyCode::Enter.into());
     assert!(matches!(
         rx.try_recv().expect("save choice event"),

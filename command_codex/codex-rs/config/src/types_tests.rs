@@ -2,6 +2,23 @@ use super::*;
 use pretty_assertions::assert_eq;
 
 #[test]
+fn right_click_paste_defaults_to_off_and_keeps_explicit_settings() {
+    assert_eq!(RightClickPaste::default(), RightClickPaste::Off);
+    assert_eq!(Tui::default().right_click_paste, RightClickPaste::Off);
+    let omitted: Tui = toml::from_str("").expect("parse omitted right_click_paste");
+    assert_eq!(omitted.right_click_paste, RightClickPaste::Off);
+    for (value, expected) in [
+        ("auto", RightClickPaste::Auto),
+        ("on", RightClickPaste::On),
+        ("off", RightClickPaste::Off),
+    ] {
+        let tui: Tui = toml::from_str(&format!("right_click_paste = \"{value}\""))
+            .expect("parse explicit setting");
+        assert_eq!(tui.right_click_paste, expected);
+    }
+}
+
+#[test]
 fn plugin_activation_inherits_defaults_without_explicit_enablement() {
     for default_enabled in [None, Some(false), Some(true)] {
         let default_config = default_enabled.map_or_else(String::new, |enabled| {

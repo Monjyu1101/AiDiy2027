@@ -289,9 +289,9 @@ pub(crate) fn right_click_paste(
 
     let current = tui.right_click_paste;
     let modes = [
-        ("Auto (default)", RightClickPaste::Auto),
+        ("Auto", RightClickPaste::Auto),
         ("On", RightClickPaste::On),
-        ("Off", RightClickPaste::Off),
+        ("Off (default)", RightClickPaste::Off),
     ];
     SelectionViewParams {
         title: Some("Right-click paste".to_string()),

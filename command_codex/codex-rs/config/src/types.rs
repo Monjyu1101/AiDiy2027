@@ -837,11 +837,12 @@ pub enum TuiPetAnchor {
 #[serde(rename_all = "lowercase")]
 pub enum RightClickPaste {
     /// Enable on Windows/WSL/Linux, except recognized terminal-owned paste paths.
-    #[default]
     Auto,
     /// Enable on supported local platforms; selection and terminal-owned paste still win.
     On,
     /// Leave right-click paste to the terminal.
+    // AiDiy: let the terminal own right-click paste unless the user opts in.
+    #[default]
     Off,
 }
 
@@ -1056,7 +1057,7 @@ pub struct Tui {
     #[serde(default)]
     pub copy_on_select_clear_selection: bool,
 
-    /// Right-click text paste fallback. Defaults to `auto` (Windows/WSL/Linux).
+    /// Right-click text paste fallback. Defaults to `off`, leaving paste to the terminal.
     /// `on` also enables macOS; neither mode reads over SSH or in recognized VS Code terminals.
     /// This controls the fullscreen fallback, not the terminal's own paste binding.
     #[serde(default)]
