@@ -59,6 +59,9 @@ const モデル = computed(() => {
 const 解析候補読込中 = ref(false);
 const 分類候補 = ref<文書分類[]>([]);
 const AI分類候補ID = ref<string | null>(null);
+let AI分類選択値 = '';
+let 分類読込待ち: Promise<void> | undefined;
+function 手動分類選択() { AI分類選択値 = ''; }
 const 取引先一覧 = ref<取引先候補[]>([]);
 const 取引先取得失敗 = ref(false);
 async function 取引先読込() {
@@ -153,6 +156,8 @@ async function 選択(files: FileList | null) {
     if (life.signal.aborted) { 一時取込を破棄(data.取込ID); return; }
     一時取込を破棄(取込ID.value);
     原本由来を戻す();
+    if (AI分類選択値 && form.文書分類ID === AI分類選択値) form.文書分類ID = '';
+    AI分類選択値 = '';
     AI分類候補ID.value = null;
     取込ID.value = data.取込ID;
     ファイル.value = file;
@@ -188,6 +193,7 @@ async function AI解析() {
   try {
     if (!await qConfirm(`「${model}」へ解析用の画像または本文を送信しますか？ クラウドモデルでは外部へ送信され、画像内の文字は伏せ字になりません。`)) return;
     const result = await AI文書解析(file, model, life.signal);
+    await 分類読込待ち;
     if (!result || life.signal.aborted || ファイル.value !== file) return;
     原本由来を反映(() => 候補反映(result));
   } catch (e) {
@@ -197,7 +203,12 @@ async function AI解析() {
 function 候補反映(data: 解析候補) {
   if (data.タイトル?.trim()) form.タイトル = data.タイトル.trim();
   if (data.備考?.trim()) form.備考 = data.備考.trim();
-  AI分類候補ID.value = data.文書分類ID;
+  const 分類 = 分類候補.value.find(row => row.有効 && row.文書分類ID === data.文書分類ID);
+  AI分類候補ID.value = 分類?.文書分類ID ?? null;
+  if (分類 && (!form.文書分類ID || form.文書分類ID === AI分類選択値)) {
+    form.文書分類ID = 分類.文書分類ID;
+    AI分類選択値 = 分類.文書分類ID;
+  }
   if (data.文書日付 != null) form.文書日付 = data.文書日付;
   if (data.取引先名 != null && data.取引先名.trim()) {
     const matches = 取引先一覧.value.filter(row => row.取引先名 === data.取引先名?.trim());
@@ -313,6 +324,7 @@ watch(id, () => {
   エラー.value = ''; 通知.value = '';
   変更完了 = false;
   Object.assign(form, 既定編集値());
+  AI分類選択値 = '';
   AI分類候補ID.value = null;
   初期値.value = JSON.stringify(form);
   void 読み込み();
@@ -321,7 +333,7 @@ function 再読込確認(event: BeforeUnloadEvent) {
   if (未保存.value && !変更完了) { event.preventDefault(); event.returnValue = ''; }
 }
 onMounted(() => {
-  表示準備済み.value = true; void モデル確認(); void 分類読込(); void 取引先読込();
+  表示準備済み.value = true; void モデル確認(); 分類読込待ち = 分類読込(); void 取引先読込();
   window.addEventListener('beforeunload', 再読込確認);
 });
 onBeforeUnmount(() => {
@@ -353,7 +365,7 @@ onBeforeUnmount(() => {
               <span class="detail-value"><input class="detail-input number-input" :value="保存済み文書.文書伝票ID" readonly></span>
             </label>
             <label class="detail-row"><span class="detail-label">文書分類<span class="required-mark" aria-hidden="true">*</span></span>
-              <span class="detail-value"><select v-model="form.文書分類ID" aria-label="文書分類" class="detail-input" required>
+              <span class="detail-value"><select v-model="form.文書分類ID" aria-label="文書分類" class="detail-input" required @change="手動分類選択">
                 <option value="" disabled>選択してください</option>
                 <option v-for="value in 表示分類" :key="value.文書分類ID" :value="value.文書分類ID">{{ value.文書分類名 }}{{ value.有効 ? '' : '（無効）' }}</option>
               </select><small v-if="AI分類候補名 && AI分類候補ID !== form.文書分類ID" role="status">AI候補：{{ AI分類候補名 }}</small></span></label>

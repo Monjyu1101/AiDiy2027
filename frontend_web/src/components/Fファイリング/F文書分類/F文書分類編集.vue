@@ -123,10 +123,15 @@ onBeforeUnmount(() => {
           </template>
           <template v-else-if="activeTab === 'required'">
             <p>チェックした項目を、この文書分類の入力必須にします。</p>
-            <label v-for="[key, label] in 必須項目欄" :key="key" class="detail-row">
+            <div v-for="[key, label] in 必須項目欄" :key="key" class="detail-row">
               <span class="detail-label">{{ label }}</span>
-              <span class="detail-value"><input v-model="必須項目[key]" type="checkbox" :aria-label="`${label}を必須にする`">必須</span>
-            </label>
+              <div class="detail-value">
+                <label class="valid-checkbox-label">
+                  <input v-model="必須項目[key]" type="checkbox" class="valid-checkbox" :aria-label="`${label}を必須にする`">
+                  <span aria-hidden="true" class="valid-checkbox-mark" :class="{ 'valid-checkbox-inactive': !必須項目[key] }">{{ 必須項目[key] ? '✅' : '□' }}</span><span aria-hidden="true">{{ 必須項目[key] ? '必須' : '任意' }}</span>
+                </label>
+              </div>
+            </div>
           </template>
           <template v-else>
             <div class="detail-row">

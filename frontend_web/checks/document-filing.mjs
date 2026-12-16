@@ -143,7 +143,30 @@ try {
   assert.equal(await page.getByRole('checkbox', { name: '日付を必須にする' }).isChecked(), true);
   assert.equal(await page.getByRole('checkbox', { name: 'タイトルを必須にする' }).isChecked(), true);
   assert.equal(await page.getByRole('checkbox', { name: '金額を必須にする' }).isChecked(), false);
-  await memoRule.check();
+  const memoControl = memoRule.locator('..');
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const ruleBox = await memoControl.boundingBox();
+    const ruleMark = await memoControl.locator('.valid-checkbox-mark').evaluate(el => getComputedStyle(el).fontSize);
+    await otherTab.click();
+    const validControl = categoryState.locator('..');
+    const validBox = await validControl.boundingBox();
+    const validMark = await validControl.locator('.valid-checkbox-mark').evaluate(el => getComputedStyle(el).fontSize);
+    assert.deepEqual([ruleBox.x, ruleBox.width, ruleBox.height, ruleMark],
+      [validBox.x, validBox.width, validBox.height, validMark], '必須スイッチを有効欄の位置・寸法・文字サイズに合わせる');
+    assert.ok(ruleBox.x + ruleBox.width <= width);
+    await requiredTab.click();
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  assert.equal((await memoControl.textContent()).replace(/\s/g, ''), '□任意');
+  await memoControl.click();
+  assert.equal((await memoControl.textContent()).replace(/\s/g, ''), '✅必須');
+  assert.equal(await memoRule.isChecked(), true);
+  await memoRule.focus();
+  await memoRule.press('Space');
+  assert.equal(await memoRule.isChecked(), false);
+  await memoRule.press('Space');
+  assert.equal(await memoRule.isChecked(), true);
   await page.getByRole('button', { name: '登録', exact: true }).click();
   await page.getByRole('link', { name: '見積書', exact: true }).click();
   await page.getByRole('heading', { name: '【 F文書分類 】編集' }).waitFor();
@@ -216,6 +239,10 @@ try {
   await preview.waitFor();
   assert.equal(await page.getByAltText('取り込んだ原本のプレビュー').count(), 0);
   assert.equal(analyzed, 0);
+  const saveDocument = page.getByRole('button', { name: '登録', exact: true });
+  await saveDocument.click();
+  await page.getByRole('alert').filter({ hasText: '文書分類を選択してください。' }).waitFor();
+  assert.equal(record, undefined);
   const providerChoice = page.getByLabel('プロバイダ', { exact: true });
   const modelChoice = page.getByLabel('モデル', { exact: true });
   assert.equal(await providerChoice.inputValue(), 'auto');
@@ -242,13 +269,7 @@ try {
   assert.equal(await page.getByLabel('備考', {exact:true}).inputValue(), '原本の摘要');
   assert.equal(await page.getByLabel('金額（円）').inputValue(), '34,500');
   assert.equal(analyzed, 1);
-  await page.getByText('AI候補：領収書').waitFor();
-  assert.equal(await documentClass.inputValue(), '', 'AI候補は確定しない');
-  const saveDocument = page.getByRole('button', { name: '登録', exact: true });
-  await saveDocument.click();
-  await page.getByRole('alert').filter({ hasText: '文書分類を選択してください。' }).waitFor();
-  assert.equal(record, undefined);
-  await documentClass.selectOption('領収書');
+  assert.equal(await documentClass.inputValue(), '領収書', '有効なAI分類を選択欄へ反映');
   assert.equal(await page.getByLabel('取引先名', { exact: true }).getAttribute('required'), '');
   assert.equal(await page.getByLabel('金額（円）').getAttribute('required'), '');
   const amount = page.getByLabel('金額（円）');
@@ -258,7 +279,6 @@ try {
   await amount.fill('34500');
   await documentClass.selectOption('開発資料');
   assert.equal(await amount.getAttribute('required'), null);
-  await documentClass.selectOption('領収書');
   await page.getByLabel('備考', {exact:true}).fill('手入力の備考');
   await page.getByLabel('登録ファイル').setInputFiles({ name: '別の原本.txt', mimeType: 'text/plain', buffer: Buffer.from('replacement') });
   await page.locator('.intake-filename').getByText('別の原本.txt', { exact: true }).waitFor();
@@ -268,7 +288,7 @@ try {
   assert.equal(await page.getByLabel('金額（円）').inputValue(), '');
   assert.equal(await date.inputValue(), '2026-12-09');
   assert.equal(await page.getByLabel('備考', {exact:true}).inputValue(), '手入力の備考');
-  assert.equal(await page.getByLabel('文書分類', {exact:true}).inputValue(), '領収書');
+  assert.equal(await documentClass.inputValue(), '開発資料', '原本差し替えでも手動選択を保持');
   assert.equal(analyzed, 1);
 
   await page.getByLabel('登録ファイル').setInputFiles({ name: '領収書.pdf', mimeType: 'application/pdf', buffer: sample });
@@ -282,6 +302,9 @@ try {
   await page.getByRole('button', { name: 'OK', exact: true }).click();
   await page.getByText(/読み取れた内容を反映/).waitFor();
   assert.equal(analyzed, 2);
+  assert.equal(await documentClass.inputValue(), '開発資料', '解析で手動選択を上書きしない');
+  await page.getByText('AI候補：領収書').waitFor();
+  await documentClass.selectOption('領収書');
   await page.getByLabel('タイトル', { exact: true }).fill('領収書の見本');
   await page.getByLabel('金額（円）').fill('0');
   await page.getByRole('button', { name: '登録', exact: true }).click();
