@@ -32,6 +32,8 @@ const completionDescription = computed(() => cliCompletions[completion.value.spl
 const projectName = computed(() => project.value.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || project.value);
 let terminal, fit, fontFit, socket, observer, input, key, resize, cursor, scroll, render, osc, inputFocus, imeAnchor, keyInput, completionEnabled = false, disposed = false;
 let reconnectTimer, reconnectDelay = 1000, replaying = false;
+let 保留中の貼り付け;
+function 貼り付けを取り消す() { 保留中の貼り付け = undefined; }
 const ended = ref(false);
 function cancelReconnect() {
   if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer);
@@ -88,6 +90,7 @@ function updateCompletion() {
 }
 function send(value) { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(value)); }
 function sendInput(data) {
+  貼り付けを取り消す();
   if (!connected.value || replaying) return;
   for (let i = 0; i < data.length; i += 16000) send({ type: 'input', data: data.slice(i, i + 16000) });
 }
@@ -101,16 +104,26 @@ function 端末に貼り付け(value) {
   if (!text) return;
   startInput(); terminal.focus(); terminal.paste(text);
 }
-async function 右クリック貼り付け(event) {
+function 右クリック用クリップボード(event) {
   if (!event.isTrusted || event.button !== 2 || !貼り付け可能()) return;
-  const native = props.desktop && window.aidiyWindow?.readTermClipboard;
-  if (!native && typeof navigator.clipboard?.readText !== 'function') return;
+  if (props.desktop && window.aidiyWindow?.readTermClipboard) return () => window.aidiyWindow.readTermClipboard();
+  if (typeof navigator.clipboard?.readText === 'function') return () => navigator.clipboard.readText();
+}
+function 右クリックの端末送信を止める(event) {
+  // xtermはcontextmenuより先のmousedownでCLIに右ボタンを送る。
+  // Termが貼る場合だけ、その通知を止めてCLI側との二重貼り付けを防ぐ。
+  if (右クリック用クリップボード(event)) event.stopPropagation();
+}
+async function 右クリック貼り付け(event) {
+  const read = 右クリック用クリップボード(event);
+  if (!read) return;
   event.preventDefault(); event.stopPropagation();
-  const current = socket;
+  const current = socket, request = 保留中の貼り付け = {};
   try {
-    const value = await (native ? native() : navigator.clipboard.readText());
-    if (current === socket && document.hasFocus()) 端末に貼り付け(value);
+    const value = await read();
+    if (request === 保留中の貼り付け && current === socket && document.hasFocus()) 端末に貼り付け(value);
   } catch { /* 読み取りが許可されなければ何も送らない。Ctrl+Vは従来どおり。 */ }
+  finally { if (request === 保留中の貼り付け) 貼り付けを取り消す(); }
 }
 function ファイルをドラッグ中(event) {
   if (!event.dataTransfer?.types.includes('Files')) return;
@@ -140,7 +153,7 @@ function fitTerminal() {
 }
 function connect(restart = false) {
   if (disposed) return;
-  cancelReconnect(); replaying = false;
+  cancelReconnect(); 貼り付けを取り消す(); replaying = false;
   if (restart) ended.value = false;
   if (restart || !props.desktop) inputStarted.value = false;
   socketReady.value = false; toolsChanging.value = false;
@@ -201,6 +214,7 @@ onMounted(() => {
   scroll = terminal.onScroll(updateCompletion);
   render = terminal.onRender(updateCompletion);
   window.addEventListener('resize', fitTerminal);
+  window.addEventListener('blur', 貼り付けを取り消す);
   if (props.desktop) {
     window.addEventListener('focus', resumeConnection);
     window.addEventListener('online', resumeConnection);
@@ -209,14 +223,14 @@ onMounted(() => {
   observer = new ResizeObserver(fitTerminal); observer.observe(container.value);
   connect();
 });
-onBeforeUnmount(() => { disposed = true; cancelReconnect(); window.removeEventListener('focus', resumeConnection); window.removeEventListener('online', resumeConnection); document.removeEventListener('visibilitychange', resumeConnection); window.removeEventListener('resize', fitTerminal); inputFocus?.dispose(); imeAnchor?.dispose(); keyInput?.dispose(); socket?.close(); observer?.disconnect(); input?.dispose(); key?.dispose(); container.value?.removeEventListener('input', startInput, true); container.value?.removeEventListener('paste', startInput, true); resize?.dispose(); osc?.dispose(); cursor?.dispose(); scroll?.dispose(); render?.dispose(); terminal?.dispose(); });
+onBeforeUnmount(() => { disposed = true; cancelReconnect(); 貼り付けを取り消す(); window.removeEventListener('blur', 貼り付けを取り消す); window.removeEventListener('focus', resumeConnection); window.removeEventListener('online', resumeConnection); document.removeEventListener('visibilitychange', resumeConnection); window.removeEventListener('resize', fitTerminal); inputFocus?.dispose(); imeAnchor?.dispose(); keyInput?.dispose(); socket?.close(); observer?.disconnect(); input?.dispose(); key?.dispose(); container.value?.removeEventListener('input', startInput, true); container.value?.removeEventListener('paste', startInput, true); resize?.dispose(); osc?.dispose(); cursor?.dispose(); scroll?.dispose(); render?.dispose(); terminal?.dispose(); });
 </script>
 <template>
   <section ref="panel" class="ai-component term-component" :class="{ 'panel-collapsed': panelHidden, 'desktop-window': desktop, 'term-waiting': !inputStarted }">
     <StatusBar :hide-connection-bar="panelHidden" :title="title" :mode="toolsEnabled ? 'online' : 'offline'" :status="toolsEnabled ? '' : '確認OFF'" :connected="toolsOnline" :desktop="desktop" clock-pulse><template #leading><PanelToggle :collapsed="panelCollapsed" :tone="foldTone.tone.value || undefined" :desktop="desktop" @toggle="panelCollapsed = !panelCollapsed" @hidden="panelHidden = $event" /></template></StatusBar>
     <div class="component-toolbar"><span :title="project">プロジェクト: {{ projectName }}</span><nav><button class="auto-connect" role="switch" :aria-checked="toolsEnabled" :title="`Tools接続確認 ${toolsEnabled ? 'ON' : 'OFF'}`" :disabled="!socketReady || toolsChanging" @click="toggleTools"><span>Tools接続確認</span><span class="auto-connect-track" aria-hidden="true"><span class="auto-connect-thumb"></span></span></button><button :disabled="!connected" title="実行中の処理へ割り込みを送信（キーボードのCtrl+Cはコピー専用）" @click="interrupt">Ctrl+C送信</button><button @click="clearDisplay">表示クリア</button><button v-if="!connected" @click="connect(!cli && ended)">{{ cli || (desktop && !ended) ? '再接続' : '再起動' }}</button></nav></div>
     <div v-if="!inputStarted" class="term-welcome"><TerminalWelcome kind="term" :icon="icon || '/development/AiDiy.png'" /></div>
-    <div class="term-screen" aria-label="ターミナル" @contextmenu.capture="右クリック貼り付け" @dragover.capture="ファイルをドラッグ中" @drop.capture="ファイルをドロップ"><div ref="container" class="term-viewport"><div v-if="completion" class="term-completion" role="status" :aria-label="`${completion}（Tabで補完）`"><span v-for="(row, i) in ghostRows" :key="i" class="term-ghost-row" :style="row.style" aria-hidden="true">{{ row.text }}</span></div></div></div>
+    <div class="term-screen" aria-label="ターミナル" @mousedown.capture="右クリックの端末送信を止める" @contextmenu.capture="右クリック貼り付け" @dragover.capture="ファイルをドラッグ中" @drop.capture="ファイルをドロップ"><div ref="container" class="term-viewport"><div v-if="completion" class="term-completion" role="status" :aria-label="`${completion}（Tabで補完）`"><span v-for="(row, i) in ghostRows" :key="i" class="term-ghost-row" :style="row.style" aria-hidden="true">{{ row.text }}</span></div></div></div>
     <div class="term-meta"><span :title="cli ? `${cli.name} · ${cli.mode} · モデル指定なし` : completionDescription">{{ completion ? 'Tabで補完 · Enterで実行' : `${shell}${cli ? ` · ${cli.mode} · モデル指定なし` : ''} · ${status}` }}</span><span :title="'Toolsサーバーの稼働状態'">Tools {{ !toolsEnabled ? '確認OFF' : toolsOnline ? 'オンライン' : 'オフライン' }}</span></div>
     <p v-if="error" class="term-error" role="alert">{{ error }}</p>
   </section>

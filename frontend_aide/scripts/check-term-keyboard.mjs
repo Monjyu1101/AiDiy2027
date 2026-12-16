@@ -88,6 +88,28 @@ try{
  await rightClick();
  await until('inputs.length>0');
  assert.deepEqual(await evaluate('inputs.splice(0)'),['\x1b[200~貼り付け日本語 •・·\rsecond line\x1b[201~']);
+ // Codexと同じマウス通知を要求しても、右ボタン通知＋貼り付けの二経路にしない。
+ await evaluate(`termSocket.receive({type:'data',data:'\\x1b[?1000;1006h'})`);
+ await until("testTerminal.modes.mouseTrackingMode==='vt200'");
+ await rightClick();
+ await until("inputs.some(data=>data.startsWith('\\x1b[200~'))");
+ assert.deepEqual(await evaluate('inputs.splice(0)'),['\x1b[200~貼り付け日本語 •・·\rsecond line\x1b[201~'],'右クリック1回につき貼り付け1件');
+ await evaluate("navigator.clipboard.writeText('')");
+ await rightClick();await sleep(80);
+ assert.deepEqual(await evaluate('inputs.splice(0)'),[],'空のクリップボードはマウス通知も送らない');
+ // 到着前に新しい入力が入った読み取り結果は、変わったコマンド行には挿入しない。
+ await evaluate("window.savedReadTermClipboard=aidiyWindow.readTermClipboard;aidiyWindow.readTermClipboard=()=>new Promise(resolve=>window.finishTermClipboard=resolve)");
+ await rightClick();await until("typeof finishTermClipboard==='function'");
+ await press('x','KeyX',88);
+ await evaluate("finishTermClipboard('遅延した貼り付け');aidiyWindow.readTermClipboard=savedReadTermClipboard");
+ await sleep(80);
+ assert.deepEqual(await evaluate('inputs.splice(0)'),['x'],'入力後の古い結果は貼らない');
+ const leftPoint=await evaluate("(()=>{const r=document.querySelector('.xterm-screen').getBoundingClientRect();return{x:r.left+22,y:r.top+8};})()");
+ for(const type of ['mousePressed','mouseReleased'])await send('Input.dispatchMouseEvent',{type,...leftPoint,button:'left',clickCount:1});
+ assert.match((await evaluate('inputs.splice(0)')).join(''),/^\x1b\[<0;\d+;\d+M\x1b\[<0;\d+;\d+m$/,'左クリックはCLIに届く');
+ await evaluate(`termSocket.receive({type:'data',data:'\\x1b[?1000;1006l'})`);
+ await until("testTerminal.modes.mouseTrackingMode==='none'");
+ await evaluate(`navigator.clipboard.writeText(${JSON.stringify('貼り付け日本語 •・·\nsecond line')})`);
  assert.equal(await drag(['space.txt']),true);
  assert.deepEqual(await evaluate('inputs.splice(0)'),["\x1b[200~'"+windowsPaths['space.txt']+"'\x1b[201~"]);
  for(const [modifiers,expected] of [[0,'\r'],[1,'\x1b\r'],[8,'\x1b[13;2u'],[9,'\x1b[13;4u']]){await press('Enter','Enter',13,modifiers);assert.deepEqual(await evaluate('inputs.splice(0)'),[expected]);}
