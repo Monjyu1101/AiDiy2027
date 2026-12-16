@@ -99,10 +99,9 @@ const 編成表 = [
 ];
 
 const 空色 = 0x88bad6;
-const 霧色 = 0x9fc4dc;
 
 const HUD色 = '#7ff0d0';
-const HUD暗 = 'rgba(127, 240, 208, .45)';
+const HUD暗 = 'rgba(164, 255, 225, .68)';
 const 警告色 = '#ff6a4d';
 const ロック色 = '#ffd166';
 
@@ -113,6 +112,7 @@ const ロック色 = '#ffd166';
 const el = (id) => document.getElementById(id);
 
 const dom = {
+  stage: el('stage'),
   canvas: el('game'),
   hud: el('hud-canvas'),
   loadError: el('load-error'),
@@ -124,6 +124,14 @@ const dom = {
   overlay: el('overlay'),
   overlayText: el('overlay-text'),
   startBtn: el('start-btn'),
+  demoBtn: el('demo-btn'),
+  guide: el('controls-guide'),
+  introNote: el('intro-note'),
+  startupError: el('startup-error'),
+  flightControls: el('flight-controls'),
+  takeoverBtn: el('takeover-btn'),
+  viewBtn: el('view-btn'),
+  pauseBtn: el('pause-btn'),
 };
 
 let hudCtx = null;
@@ -135,6 +143,8 @@ let hudCtx = null;
 let renderer = null;
 let scene = null;
 let camera = null;
+let 空 = null;
+let 海 = null;
 
 let 実行中 = false;
 let 進行中 = false;
@@ -277,6 +287,18 @@ function 機体ジオメトリ準備() {
   for (let i = 半輪郭.length - 1; i >= 1; i--) 平面形.lineTo(-半輪郭[i][0], 半輪郭[i][1]);
   平面形.closePath();
 
+  // 遠景では翼端と長さを保ちつつ、細かな切り欠きは省略する。
+  const 簡略形 = new THREE.Shape();
+  簡略形.moveTo(0, 17.5);
+  for (const [x, y] of [[2, 3], [12.4, -8.2], [3.6, -9], [6.8, -15.4],
+    [0, -16.6], [-6.8, -15.4], [-3.6, -9], [-12.4, -8.2], [-2, 3]]) 簡略形.lineTo(x, y);
+  簡略形.closePath();
+  機体geo.遠景 = new THREE.ExtrudeGeometry(簡略形, { depth: 1.8, bevelEnabled: false });
+  機体geo.遠景.rotateX(-Math.PI / 2);
+  機体geo.遠景.translate(0, -.9, 0);
+  機体geo.パネル線 = new THREE.PlaneGeometry(4.2, .18);
+  機体geo.帯 = new THREE.PlaneGeometry(2.35, .62);
+
   const 厚み = 1.0;
   機体geo.翼 = new THREE.ExtrudeGeometry(平面形, { depth: 厚み, bevelEnabled: false });
   機体geo.翼.rotateX(-Math.PI / 2);
@@ -291,7 +313,7 @@ function 機体ジオメトリ準備() {
   機体geo.機首 = new THREE.ConeGeometry(1.8, 8.0, 8);
 
   // キャノピー（半球を前後に伸ばす）
-  機体geo.キャノピー = new THREE.SphereGeometry(1.55, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+  機体geo.キャノピー = new THREE.SphereGeometry(1.55, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2);
 
   // 外傾双垂直尾翼
   const 尾翼形 = new THREE.Shape();
@@ -310,9 +332,11 @@ function 機体ジオメトリ準備() {
 
 /** 機体のマテリアルだけ解放する（ジオメトリは全機共有なので破棄しない） */
 function 機体を捨てる(obj) {
+  const 材質 = new Set();
   obj.traverse((o) => {
-    if (o.isMesh && o.material) o.material.dispose();
+    if (o.isMesh && o.material) 材質.add(o.material);
   });
+  for (const mat of 材質) mat.dispose();
 }
 
 /**
@@ -322,18 +346,21 @@ function 機体を捨てる(obj) {
 function 機体を作る(色, 主翼色) {
   機体ジオメトリ準備();
   const g = new THREE.Group();
+  const lod = new THREE.LOD();
+  const 近景 = new THREE.Group();
+  const 中景 = new THREE.Group();
 
   const 機体材 = new THREE.MeshStandardMaterial({
-    color: 色, metalness: .62, roughness: .40, flatShading: true,
+    color: 色, metalness: .28, roughness: .34, flatShading: true,
   });
   const 翼材 = new THREE.MeshStandardMaterial({
-    color: 主翼色, metalness: .52, roughness: .46, flatShading: true,
+    color: 主翼色, metalness: .18, roughness: .38, flatShading: true,
   });
   const 暗部材 = new THREE.MeshStandardMaterial({
     color: 0x20262e, metalness: .5, roughness: .6, flatShading: true,
   });
 
-  g.add(new THREE.Mesh(機体geo.翼, 翼材));
+  近景.add(new THREE.Mesh(機体geo.翼, 翼材));
 
   // 胴は翼へ半分埋める。丸いままだと乗せただけに見えるので上下を潰す。
   // 断面の回し込みは rotation.y で行う。
@@ -344,7 +371,7 @@ function 機体を作る(色, 主翼色) {
   胴.rotation.y = Math.PI / 8;      // 上下と左右を平らな面にする（F-22 系の断面）
   胴.position.set(0, .18, -3.0);
   胴.scale.set(1, 1, .74);          // 回転前の Z（＝機体の上下）を潰す
-  g.add(胴);
+  近景.add(胴);
 
   // 機首コーンの先端を平面形の機首（z = -17.5）へ合わせる
   const 機首 = new THREE.Mesh(機体geo.機首, 機体材);
@@ -352,14 +379,14 @@ function 機体を作る(色, 主翼色) {
   機首.rotation.y = Math.PI / 8;
   機首.position.set(0, .18, -13.8);
   機首.scale.set(1, 1, .74);
-  g.add(機首);
+  近景.add(機首);
 
   const キャノピー = new THREE.Mesh(機体geo.キャノピー, new THREE.MeshStandardMaterial({
-    color: 0x9fd8e8, metalness: .9, roughness: .12, transparent: true, opacity: .62,
+    color: 0x3f778d, metalness: .36, roughness: .16, transparent: true, opacity: .77, depthWrite: false,
   }));
   キャノピー.scale.set(.92, .85, 2.9);
   キャノピー.position.set(0, 1.05, -8.4);
-  g.add(キャノピー);
+  近景.add(キャノピー);
 
   for (const 側 of [-1, 1]) {
     const 尾翼 = new THREE.Mesh(機体geo.尾翼, 翼材);
@@ -373,7 +400,8 @@ function 機体を作る(色, 主翼色) {
     台.position.set(側 * 3.2, .5, 10.6);
     台.rotation.z = 側 * .40;
     台.add(尾翼);
-    g.add(台);
+    近景.add(台);
+    中景.add(台.clone());
   }
 
   const 炎群 = [];
@@ -381,16 +409,36 @@ function 機体を作る(色, 主翼色) {
     const ノズル = new THREE.Mesh(機体geo.ノズル, 暗部材);
     ノズル.rotation.x = Math.PI / 2;
     ノズル.position.set(側 * 1.75, .18, 9.4);
-    g.add(ノズル);
+    近景.add(ノズル);
 
     const 炎 = new THREE.Mesh(機体geo.炎, new THREE.MeshBasicMaterial({
       color: 0x7fd6ff, transparent: true, opacity: .8,
     }));
     炎.rotation.x = Math.PI / 2;
     炎.position.set(側 * 1.75, .18, 14.2);
-    g.add(炎);
+    近景.add(炎);
     炎群.push(炎);
   }
+  // 装飾は近景だけ。中景は翼・胴・尾翼、遠景は輪郭を1メッシュで描く。
+  const 墨 = new THREE.MeshBasicMaterial({ color: 0x41566b });
+  const 帯色 = new THREE.MeshBasicMaterial({ color: 0xffbf6e });
+  for (const 側 of [-1, 1]) {
+    for (const [geo, mat, x, z, 角] of [
+      [機体geo.パネル線, 墨, 側 * 6.7, 7.3, 側 * .12],
+      [機体geo.帯, 帯色, 側 * 9.1, 6.3, 側 * .25],
+    ]) {
+      const m = new THREE.Mesh(geo, mat);
+      m.rotation.x = -Math.PI / 2;
+      m.rotation.z = 角;
+      m.position.set(x, .526, z);
+      近景.add(m);
+    }
+  }
+  中景.add(new THREE.Mesh(機体geo.翼, 翼材), 胴.clone(), 機首.clone());
+  lod.addLevel(近景, 0);
+  lod.addLevel(中景, 260, .12);
+  lod.addLevel(new THREE.Mesh(機体geo.遠景, 翼材), 1050, .12);
+  g.add(lod);
   g.userData.炎群 = 炎群;
 
   return g;
@@ -413,9 +461,24 @@ function 地形を作る() {
     pos.setY(i, Math.max(0, h));
   }
   geo.computeVertexNormals();
-
+  const colors = new Float32Array(pos.count * 3);
+  const 岸 = new THREE.Color(0x8c846a);
+  const 草 = new THREE.Color(0x527864);
+  const 岩 = new THREE.Color(0x677786);
+  const 尾根 = new THREE.Color(0xa7adad);
+  const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const h = pos.getY(i);
+    const 傾き = 1 - geo.attributes.normal.getY(i);
+    const 模様 = .5 + .5 * Math.sin(pos.getX(i) * .015) * Math.cos(pos.getZ(i) * .019);
+    c.copy(岸).lerp(草, THREE.MathUtils.smoothstep(h, 0, 120));
+    c.lerp(岩, Math.max(THREE.MathUtils.smoothstep(h, 390, 900), 傾き * .55));
+    c.lerp(尾根, THREE.MathUtils.smoothstep(h, 760, 1190) * .58);
+    c.multiplyScalar(.91 + 模様 * .15).toArray(colors, i * 3);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   const mat = new THREE.MeshStandardMaterial({
-    color: 0x4b6144, roughness: .96, metalness: .02, flatShading: true,
+    vertexColors: true, roughness: .95, metalness: 0,
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.y = -60;
@@ -431,10 +494,89 @@ function 標高(x, z) {
   return Math.max(0, h) - 60;
 }
 
+// 濃淡は画面の演出専用。太陽・雲・水面に外部素材や追加通信は不要。
+const 日差し = new THREE.Vector3(-.48, .24, -.84).normalize();
+const 水平線色 = new THREE.Color(0x9fbac6);
+
+function 空を作る() {
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false,
+    uniforms: {
+      sunDir: { value: 日差し },
+      horizon: { value: 水平線色 },
+      zenith: { value: new THREE.Color(0x184980) },
+      warm: { value: new THREE.Color(0xffbb78) },
+    },
+    vertexShader: `
+      varying vec3 ray;
+      void main() {
+        ray = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      varying vec3 ray;
+      uniform vec3 sunDir, horizon, zenith, warm;
+      void main() {
+        vec3 v = normalize(ray);
+        float y = pow(clamp(v.y, 0.0, 1.0), 0.57);
+        float sun = max(dot(v, sunDir), 0.0);
+        vec3 c = mix(horizon, zenith, y);
+        c = mix(c, warm, pow(sun, 11.0) * 0.32);
+        c += warm * (pow(sun, 100.0) * 0.35 + smoothstep(0.9991, 0.9996, sun) * 1.8);
+        gl_FragColor = vec4(c, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+  });
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(29000, 28, 16), mat);
+  dome.renderOrder = -100;
+  dome.frustumCulled = false;
+  return dome;
+}
+
 function 海を作る() {
   const geo = new THREE.PlaneGeometry(設定.空域半径 * 4, 設定.空域半径 * 4);
   geo.rotateX(-Math.PI / 2);
-  const mat = new THREE.MeshStandardMaterial({ color: 0x2b4f6b, roughness: .35, metalness: .35 });
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      time: { value: 0 },
+      sunDir: { value: 日差し },
+      horizon: { value: 水平線色 },
+      seaColor: { value: new THREE.Color(0x285573) },
+    },
+    vertexShader: `
+      varying vec3 world;
+      void main() {
+        world = (modelMatrix * vec4(position, 1.0)).xyz;
+        gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
+      }
+    `,
+    fragmentShader: `
+      varying vec3 world;
+      uniform float time;
+      uniform vec3 sunDir, horizon, seaColor;
+      void main() {
+        vec3 toEye = cameraPosition - world;
+        vec3 eye = normalize(toEye);
+        float distanceToWater = length(toEye);
+        vec2 p = world.xz;
+        float a = sin(dot(p, vec2(0.062, 0.023)) + time * 0.9);
+        float b = sin(dot(p, vec2(-0.023, 0.04)) - time * 0.75);
+        float fine = 1.0 - smoothstep(900.0, 4800.0, distanceToWater);
+        vec3 n = normalize(vec3(a * 0.12 * fine, 1.0, b * 0.08 * fine));
+        float reflection = pow(1.0 - clamp(dot(n, eye), 0.0, 1.0), 3.0);
+        float sparkle = pow(max(dot(reflect(-sunDir, n), eye), 0.0), 38.0);
+        vec3 c = mix(seaColor * (1.0 + (a + b) * fine * 0.12), horizon, 0.54 * reflection);
+        c += vec3(1.0, 0.59, 0.29) * sparkle * (0.40 + 0.20 * a * fine);
+        c = mix(c, horizon, smoothstep(3500.0, 17800.0, distanceToWater));
+        gl_FragColor = vec4(c, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+  });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.y = -70;
   return mesh;
@@ -442,28 +584,36 @@ function 海を作る() {
 
 function 雲を作る() {
   const g = new THREE.Group();
-  const mat = new THREE.MeshBasicMaterial({
-    color: 0xffffff, transparent: true, opacity: .17, depthWrite: false,
-  });
-  const geo = new THREE.SphereGeometry(1, 14, 10);
-  for (let i = 0; i < 58; i++) {
-    const 塊 = new THREE.Group();
-    const 数 = 3 + ((i * 7) % 3);
-    for (let j = 0; j < 数; j++) {
-      const m = new THREE.Mesh(geo, mat);
-      const s = 150 + ((i * 31 + j * 53) % 150);
-      m.scale.set(s * 1.6, s * .5, s);
-      m.position.set(
-        ((i * 97 + j * 41) % 420) - 210,
-        ((i * 17 + j * 23) % 60) - 30,
-        ((i * 53 + j * 71) % 420) - 210,
-      );
-      塊.add(m);
-    }
-    const 角 = (i / 58) * Math.PI * 2 * 3.7;
-    const r = 2600 + ((i * 137) % 9000);
-    塊.position.set(Math.cos(角) * r, 5200 + ((i * 211) % 2600), Math.sin(角) * r);
-    g.add(塊);
+  // ぼかした雲絵を共有する平面（1枚2三角形）。球を雲の塊ごとに重ねない。
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 128;
+  const ctx = c.getContext('2d');
+  if (!ctx) return g;
+  for (const [x, y, w, h] of [
+    [53, 78, 53, 36], [96, 62, 51, 47], [128, 50, 49, 48],
+    [157, 67, 47, 40], [199, 78, 51, 30], [120, 88, 103, 32],
+  ]) {
+    ctx.save();
+    ctx.translate(x, y); ctx.scale(w, h);
+    const gradient = ctx.createRadialGradient(-.12, -.26, .03, 0, 0, 1);
+    gradient.addColorStop(0, 'rgba(255, 246, 231, .88)');
+    gradient.addColorStop(.46, 'rgba(232, 235, 236, .58)');
+    gradient.addColorStop(1, 'rgba(151, 177, 199, 0)');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: .8, depthWrite: false });
+  for (let i = 0; i < 46; i++) {
+    const m = new THREE.Sprite(mat);
+    const 角 = (i / 46) * Math.PI * 2 * 2.7;
+    const r = 3300 + ((i * 239) % 12000);
+    const 幅 = 1050 + ((i * 237) % 1200);
+    m.scale.set(幅, 幅 * .34, 1);
+    m.position.set(Math.cos(角) * r, 2450 + ((i * 187) % 3450), Math.sin(角) * r);
+    g.add(m);
   }
   return g;
 }
@@ -496,16 +646,18 @@ function 初期化() {
 
   scene = new THREE.Scene();
   scene.background = new THREE.Color(空色);
-  scene.fog = new THREE.Fog(霧色, 3200, 17000);
+  scene.fog = new THREE.Fog(水平線色, 3500, 17800);
 
   camera = new THREE.PerspectiveCamera(設定.視野角, 1, 0.1, 40000);
 
-  scene.add(new THREE.HemisphereLight(0xdff0ff, 0x40503c, 1.05));
-  const 太陽 = new THREE.DirectionalLight(0xfff2d8, 1.5);
-  太陽.position.set(-4200, 5200, 2600);
+  scene.add(new THREE.HemisphereLight(0xbfdcff, 0x68727b, 1.25));
+  const 太陽 = new THREE.DirectionalLight(0xffd7ac, 2.05);
+  太陽.position.copy(日差し).multiplyScalar(9000);
   scene.add(太陽);
 
-  scene.add(海を作る());
+  空 = 空を作る();
+  海 = 海を作る();
+  scene.add(空, 海);
   scene.add(地形を作る());
   scene.add(雲を作る());
 
@@ -1206,7 +1358,7 @@ function 初期状態へ() {
   自機.obj.position.copy(自機.pos);
   自機.obj.quaternion.copy(自機.quat);
 
-  for (const k of Object.keys(入力)) 入力[k] = false;
+  入力を解除();
   無操作姿勢時間 = 0;
 
   得点 = 0; 面番号 = 0; 経過 = 0;
@@ -1226,24 +1378,32 @@ function 開始(demo = false) {
   デモ入力タイマー = 0;
   デモ次ミサイル = 2.5;
 
+  const 開始パネルにフォーカス = dom.overlay.contains(document.activeElement);
   dom.overlay.classList.remove('show');
+  操作欄更新();
+  if (開始パネルにフォーカス) dom.stage.focus({ preventScroll: true });
   解説を初期化();
   面開始();
   ループ開始();
 }
 
 function 終了(見出し) {
+  const 操作中 = !デモ中;
   進行中 = false;
   予約全解除();
+  入力を解除();
+  操作欄更新();
   dom.commentary.classList.remove('on');
 
-  dom.overlayText.innerHTML = デモ中
-    ? 'デモ飛行を終了しました。<br>MISSION START で操作できます。'
-    : `<b>${見出し}</b><br>SCORE ${String(得点).padStart(7, '0')}`;
+  dom.overlayText.textContent = デモ中
+    ? 'デモ飛行を終了しました。操縦するか、もう一度デモを見ることができます。'
+    : `${見出し} ｜ SCORE ${String(得点).padStart(7, '0')}`;
   dom.overlay.classList.add('show');
-  dom.startBtn.textContent = 'RETRY';
+  dom.startBtn.textContent = 操作中 ? 'もう一度操縦する' : '操縦する';
+  dom.introNote.hidden = 操作中;
+  if (操作中) dom.startBtn.focus({ preventScroll: true });
 
-  if (デモ中) 予約(() => { if (!進行中) 開始(true); }, 2600);
+  if (デモ中) 予約(() => デモを待つ(2600), 2600);
 }
 
 // ------------------------------------------------------------------
@@ -2212,6 +2372,9 @@ function 描画_下部パネル(ctx) {
 /* ---------- 任務情報（上部左右） ---------- */
 
 function 描画_情報(ctx) {
+  const 狭い = HUD幅 < 640;
+  const 余白 = 狭い ? 12 : 24;
+  const 上端 = 狭い && 進行中 ? 62 : 20;
   ctx.save();
   ctx.font = '11px "Segoe UI", sans-serif';
   ctx.textBaseline = 'top';
@@ -2219,25 +2382,25 @@ function 描画_情報(ctx) {
   // 左上：得点
   ctx.textAlign = 'left';
   ctx.fillStyle = HUD暗;
-  ctx.fillText('SCORE', 24, 20);
+  ctx.fillText('SCORE', 余白, 上端);
   ctx.fillStyle = HUD色;
   ctx.font = 'bold 20px "Segoe UI", sans-serif';
-  ctx.fillText(String(得点).padStart(7, '0'), 24, 34);
+  ctx.fillText(String(得点).padStart(7, '0'), 余白, 上端 + 14);
   ctx.font = '10px "Segoe UI", sans-serif';
   ctx.fillStyle = HUD暗;
-  ctx.fillText(`HIGH ${String(最高得点).padStart(7, '0')}`, 24, 58);
+  ctx.fillText(`HIGH ${String(最高得点).padStart(7, '0')}`, 余白, 上端 + 38);
 
   // 右上：任務と残敵
   ctx.textAlign = 'right';
   const 面 = 編成表[Math.min(面番号, 編成表.length - 1)];
   ctx.fillStyle = HUD暗;
-  ctx.fillText('MISSION', HUD幅 - 24, 20);
+  ctx.fillText('MISSION', HUD幅 - 余白, 上端);
   ctx.fillStyle = HUD色;
   ctx.font = 'bold 15px "Segoe UI", sans-serif';
-  ctx.fillText(面.名称, HUD幅 - 24, 33);
+  ctx.fillText(面.名称, HUD幅 - 余白, 上端 + 13);
   ctx.font = '11px "Segoe UI", sans-serif';
   ctx.fillStyle = 警告色;
-  ctx.fillText(`BANDITS ${敵残数()}`, HUD幅 - 24, 52);
+  ctx.fillText(`BANDITS ${敵残数()}`, HUD幅 - 余白, 上端 + 32);
 
   // 中央上：モード
   ctx.textAlign = 'center';
@@ -2284,6 +2447,23 @@ function 描画_警告(ctx) {
 
 /* ---------- HUD 全体 ---------- */
 
+function 描画_簡易計器(ctx) {
+  // 小さい画面では計器を中央の小窓にまとめ、左右のタッチボタンに重ねない。
+  const 幅 = 108;
+  const 中央 = タッチ画面.matches && HUD幅 < 460 ? HUD幅 / 2 + 36 : HUD幅 / 2;
+  const x = 中央 - 幅 / 2;
+  const y = HUD高 - 54;
+  パネル(ctx, x, y, 幅, 36);
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.font = '600 11px "Segoe UI", sans-serif';
+  ctx.fillStyle = '#eafff8';
+  ctx.fillText('HULL ' + Math.round(自機.耐久) + '%', 中央, y + 4);
+  ctx.fillText('MSL ' + 自機.ミサイル残, 中央, y + 19);
+  ctx.restore();
+}
+
 function HUD描画() {
   const ctx = hudCtx;
   ctx.clearRect(0, 0, HUD幅, HUD高);
@@ -2297,8 +2477,10 @@ function HUD描画() {
   描画_結合器(ctx);
 
   ctx.save();
-  ctx.shadowColor = 'rgba(127, 240, 208, .55)';
-  ctx.shadowBlur = 6;
+  // 明るい雲や水平線の上でも計器を読み取れるよう、発光の代わりに濃い縁を残す。
+  ctx.shadowColor = 'rgba(6, 23, 29, .84)';
+  ctx.shadowBlur = 2;
+  ctx.shadowOffsetY = 1;
 
   // 飛行計器はガラスの内側だけ。外へ流れると HUD に見えない
   ctx.save();
@@ -2317,9 +2499,13 @@ function HUD描画() {
   描画_ピッチラダー(ctx);
 
   // --- 計器盤（ガラスの外・ダッシュボード上） ---
-  描画_レーダー(ctx);
-  描画_武装(ctx);
-  描画_下部パネル(ctx);
+  if (HUD幅 < 640 || タッチ画面.matches) {
+    描画_簡易計器(ctx);
+  } else {
+    描画_レーダー(ctx);
+    描画_武装(ctx);
+    描画_下部パネル(ctx);
+  }
   描画_情報(ctx);
 
   ctx.restore();
@@ -2379,6 +2565,8 @@ function 拍(時刻) {
     経過 += dt;    // 警告の点滅は止めない
   }
 
+  空.position.copy(camera.position);
+  if (!一時停止) 海.material.uniforms.time.value += dt;
   renderer.render(scene, camera);
   HUD描画();
 }
@@ -2404,9 +2592,38 @@ function 視点切替() {
   合図(視点 === 'cockpit' ? 'COCKPIT VIEW' : 'CHASE VIEW');
 }
 
-function キー押下(ev) {
-  if (ev.repeat) return;
+function 操作欄更新() {
+  dom.flightControls.hidden = !進行中;
+  dom.takeoverBtn.hidden = !デモ中;
+  dom.pauseBtn.textContent = 一時停止 ? '再開' : '一時停止';
+  dom.touchPad.classList.toggle('on', 進行中 && !一時停止 && タッチ画面.matches);
+}
 
+const タッチ画面 = window.matchMedia('(pointer: coarse)');
+
+function 入力を解除() {
+  for (const k of Object.keys(入力)) 入力[k] = false;
+  for (const btn of dom.touchPad.querySelectorAll('.pressed')) btn.classList.remove('pressed');
+}
+
+function 一時停止切替() {
+  if (!進行中) return;
+  一時停止 = !一時停止;
+  入力を解除();
+  操作欄更新();
+  合図(一時停止 ? 'PAUSE' : 'RESUME');
+}
+
+function キー押下(ev) {
+  if (ev.defaultPrevented || ev.repeat || ev.altKey || ev.metaKey
+      || (ev.ctrlKey && !ev.code.startsWith('Control'))) return;
+
+  // ボタンと操作ガイドの Enter / Space はブラウザ標準の操作に任せる。
+  if ((ev.code === 'Enter' || ev.code === 'Space') && ev.target.closest?.('button, summary')) return;
+  if (!進行中) {
+    if (ev.code === 'Enter') { ev.preventDefault(); 開始(false); }
+    return;
+  }
   if (ev.code === 'KeyV') { ev.preventDefault(); 視点切替(); return; }
   if (ev.code === 'KeyH') {
     ev.preventDefault();
@@ -2414,44 +2631,43 @@ function キー押下(ev) {
     dom.hud.classList.toggle('hidden', !HUD表示);
     return;
   }
-  if (ev.code === 'KeyP') {
-    ev.preventDefault();
-    if (進行中) { 一時停止 = !一時停止; 合図(一時停止 ? 'PAUSE' : 'RESUME'); }
-    return;
-  }
-  if (ev.code === 'Enter' && !進行中) { ev.preventDefault(); 開始(false); return; }
+  if (ev.code === 'KeyP') { ev.preventDefault(); 一時停止切替(); return; }
 
   const 操作 = キー対応[ev.code];
-  if (!操作) return;
+  if (!操作 || 一時停止) return;
   ev.preventDefault();
-  入力[操作] = true;
   操作された();
+  入力[操作] = true;
 }
 
 function キー解放(ev) {
   const 操作 = キー対応[ev.code];
-  if (!操作) return;
-  ev.preventDefault();
-  入力[操作] = false;
+  if (操作) 入力[操作] = false;
 }
 
 function 操作された() {
   無操作時間 = 0;
   if (デモ中 && 進行中) {
     デモ中 = false;
+    入力を解除();
+    操作欄更新();
     合図('CONTROL TAKEN');
     解説を初期化();
   }
 }
 
 function パッド設定() {
-  if (!window.matchMedia('(pointer: coarse)').matches) return;
-  dom.touchPad.classList.add('on');
-
+  タッチ画面.addEventListener('change', () => { 入力を解除(); 操作欄更新(); });
   for (const btn of dom.touchPad.querySelectorAll('.pad-btn')) {
     const 操作 = btn.dataset.key;
-    const 押す = (ev) => { ev.preventDefault(); 入力[操作] = true; btn.classList.add('pressed'); 操作された(); };
-    const 離す = (ev) => { ev.preventDefault(); 入力[操作] = false; btn.classList.remove('pressed'); };
+    const 押す = (ev) => {
+      if (ev.button !== 0 || !進行中 || 一時停止) return;
+      ev.preventDefault();
+      操作された();
+      入力[操作] = true;
+      btn.classList.add('pressed');
+    };
+    const 離す = () => { 入力[操作] = false; btn.classList.remove('pressed'); };
     btn.addEventListener('pointerdown', 押す);
     btn.addEventListener('pointerup', 離す);
     btn.addEventListener('pointercancel', 離す);
@@ -2485,7 +2701,7 @@ function リサイズ() {
 function 離脱時停止() {
   ループ停止();
   予約全解除();
-  for (const k of Object.keys(入力)) 入力[k] = false;
+  入力を解除();
 }
 
 // ------------------------------------------------------------------
@@ -2497,16 +2713,31 @@ function 配線() {
   window.addEventListener('keyup', キー解放);
   window.addEventListener('resize', リサイズ);
   window.addEventListener('pagehide', 離脱時停止);
-  window.addEventListener('blur', () => {
-    for (const k of Object.keys(入力)) 入力[k] = false;
-  });
+  window.addEventListener('blur', 入力を解除);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) 離脱時停止();
     else if (!初期化失敗) { 前回時刻 = 0; ループ開始(); }
   });
 
   dom.startBtn.addEventListener('click', () => 開始(false));
+  dom.demoBtn.addEventListener('click', () => 開始(true));
+  dom.takeoverBtn.addEventListener('click', () => {
+    if (一時停止) 一時停止切替();
+    操作された();
+    dom.stage.focus({ preventScroll: true });
+  });
+  dom.viewBtn.addEventListener('click', 視点切替);
+  dom.pauseBtn.addEventListener('click', 一時停止切替);
   パッド設定();
+}
+
+function デモを待つ(待機) {
+  if (進行中) return;
+  if (dom.guide.open || dom.overlay.querySelector(':focus-visible')) {
+    予約(() => デモを待つ(待機), 待機);
+  } else {
+    開始(true);
+  }
 }
 
 function 起動() {
@@ -2514,8 +2745,9 @@ function 起動() {
     初期化();
   } catch (e) {
     初期化失敗 = true;
-    dom.loadError.textContent =
-      '3D 空域を初期化できませんでした。WebGL が無効か、同梱の three.js を読み込めていません。';
+    dom.loadError.classList.add('hidden');
+    dom.introNote.hidden = true;
+    dom.startupError.hidden = false;
     return;
   }
 
@@ -2523,13 +2755,15 @@ function 起動() {
   最高得点を読む();
   初期状態へ();
   配線();
+  dom.startBtn.disabled = false;
+  dom.demoBtn.disabled = false;
 
   const params = new URLSearchParams(window.location.search);
   if (params.get('demo') === '1') {
     開始(true);
   } else {
     ループ開始();
-    予約(() => { if (!進行中) 開始(true); }, 9000);
+    予約(() => デモを待つ(9000), 9000);
   }
 }
 
