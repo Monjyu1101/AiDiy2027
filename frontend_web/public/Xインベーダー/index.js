@@ -5,6 +5,8 @@
 // https://github.com/monjyu1101/AiDiy2027
 // Xインベーダー改 - Retro 640x400 Canvas版（挙動は現行を踏襲）
 
+const byId = (id) => document.getElementById(id);
+
 class RetroInvadersGame {
     constructor(canvas) {
         this.canvas = canvas;
@@ -81,53 +83,101 @@ class RetroInvadersGame {
             d: Math.random() * 0.5 + 0.2,
         }));
 
+        this.heldPointers = new Map();
+        this.controlButtons = [...document.querySelectorAll('[data-key]')];
+        this.backdrop = this.makeBackdrop();
         this.bindEvents();
         this.updateDisplay();
         this.loop = this.loop.bind(this);
+        this.clear();
+        this.drawStars();
     }
 
     bindEvents() {
         document.addEventListener('keydown', (e) => {
+            if (!this.gameRunning || e.ctrlKey || e.metaKey || e.altKey) return;
+            if (e.code === 'KeyP' && !e.repeat) this.togglePause();
+            if (e.code === 'Space' && e.target instanceof Element && e.target.closest('button')) return;
+            if (e.code === 'ArrowLeft' || e.code === 'ArrowRight' || e.code === 'Space') e.preventDefault();
             this.keys[e.code] = true;
-            if (e.code === 'Space' && this.gameRunning && !this.gamePaused) {
-                e.preventDefault();
-                this.shoot();
-            }
-            if (e.code === 'KeyP' && this.gameStarted && this.gameRunning) this.togglePause();
+            if (e.code === 'Space' && !this.gamePaused) this.shoot();
         });
         document.addEventListener('keyup', (e) => { this.keys[e.code] = false; });
+        window.addEventListener('blur', () => this.releaseInput());
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) this.releaseInput();
+        });
+        for (const button of this.controlButtons) {
+            const key = button.dataset.key;
+            button.addEventListener('pointerdown', (e) => {
+                if (e.button !== 0 || !this.gameRunning || this.gamePaused) return;
+                e.preventDefault();
+                button.setPointerCapture(e.pointerId);
+                this.heldPointers.set(e.pointerId, key);
+                if (key === 'Space') this.shoot();
+            });
+            for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+                button.addEventListener(type, (e) => this.heldPointers.delete(e.pointerId));
+            }
+            button.addEventListener('keydown', (e) => {
+                if (!['Space', 'Enter'].includes(e.code) || this.gamePaused) return;
+                e.preventDefault();
+                this.keys[key] = true;
+                if (key === 'Space') this.shoot();
+            });
+            button.addEventListener('keyup', () => { this.keys[key] = false; });
+            button.addEventListener('blur', () => { this.keys[key] = false; });
+            button.addEventListener('click', (e) => {
+                if (e.detail === 0 && key === 'Space' && this.gameRunning && !this.gamePaused) this.shoot();
+            });
+        }
+        byId('start-btn').addEventListener('click', () => this.startGame());
+        byId('restart-btn').addEventListener('click', () => this.restartGame());
+        byId('menu-btn').addEventListener('click', () => this.showMenu());
+        byId('pause-btn').addEventListener('click', () => this.togglePause());
+    }
 
-        $('#start-btn').on('click', () => this.startGame());
-        $('#restart-btn').on('click', () => this.restartGame());
-        $('#menu-btn').on('click', () => this.showMenu());
+    releaseInput() {
+        this.keys = {};
+        this.heldPointers.clear();
+    }
+
+    isHeld(key) {
+        if (this.keys[key]) return true;
+        for (const value of this.heldPointers.values()) if (value === key) return true;
+        return false;
     }
 
     startGame() {
-        $('#start-overlay').addClass('hidden');
+        byId('start-overlay').classList.add('hidden');
         this.gameStarted = true;
         this.gameRunning = true;
         this.resetGame();
         this.createInvaders();
+        this.canvas.focus({ preventScroll: true });
         this.startLoop();
     }
 
     restartGame() {
-        $('#over-overlay').addClass('hidden');
+        byId('over-overlay').classList.add('hidden');
         this.gameStarted = true;
         this.gameRunning = true;
         this.resetGame();
         this.createInvaders();
+        this.canvas.focus({ preventScroll: true });
         this.startLoop();
     }
 
     showMenu() {
-        $('#over-overlay').addClass('hidden');
-        $('#start-overlay').removeClass('hidden');
+        byId('over-overlay').classList.add('hidden');
+        byId('start-overlay').classList.remove('hidden');
         this.gameStarted = false;
         this.gameRunning = false;
         this.gamePaused = false;
         this.clearTimers();
-        this.keys = {};
+        this.releaseInput();
+        this.updateControls();
+        byId('start-btn').focus();
         this.stopLoop();
     }
 
@@ -195,7 +245,8 @@ class RetroInvadersGame {
         this.playerInvincibleTimer = 0;
         this.canShoot = true;
         this.shootCooldown = 150;
-        this.keys = {};
+        this.releaseInput();
+        this.updateControls();
         this.createBunkers();
         this.updateDisplay();
     }
@@ -257,9 +308,11 @@ class RetroInvadersGame {
         }
 
         // 入力
-        if (this.keys['ArrowLeft'] || this.keys['KeyA']) this.playerX -= this.playerSpeed * step;
-        if (this.keys['ArrowRight'] || this.keys['KeyD']) this.playerX += this.playerSpeed * step;
+        if (this.isHeld('ArrowLeft') || this.keys['KeyA']) this.playerX -= this.playerSpeed * step;
+        if (this.isHeld('ArrowRight') || this.keys['KeyD']) this.playerX += this.playerSpeed * step;
         this.playerX = Math.max(0, Math.min(this.gameWidth - this.playerWidth, this.playerX));
+
+        if (this.heldPointers.size && this.isHeld('Space')) this.shoot();
 
         // 自弾（トリプルショットは横方向にも移動）
         this.bullets = this.bullets.filter(b => {
@@ -551,38 +604,113 @@ class RetroInvadersGame {
         this.gameRunning = false;
         this.stopLoop();
         this.clearTimers();
-        $('#final-score').text(this.score); $('#over-overlay').removeClass('hidden');
+        this.releaseInput();
+        this.updateControls();
+        byId('final-score').textContent = this.score;
+        byId('over-overlay').classList.remove('hidden');
+        byId('restart-btn').focus();
     }
 
     togglePause() {
+        if (!this.gameRunning) return;
         this.gamePaused = !this.gamePaused;
+        this.releaseInput();
+        this.updateControls();
+    }
+
+    updateControls() {
+        for (const button of this.controlButtons) button.disabled = !this.gameRunning || this.gamePaused;
+        const pause = byId('pause-btn');
+        pause.disabled = !this.gameRunning;
+        pause.setAttribute('aria-pressed', String(this.gamePaused));
+        pause.textContent = this.gamePaused ? '再開' : '一時停止';
     }
 
     updateDisplay() {
-        $('#score').text(this.score); $('#lives').text(this.lives); $('#wave').text(this.wave);
+        byId('score').textContent = this.score;
+        byId('lives').textContent = this.lives;
+        byId('wave').textContent = this.wave;
     }
 
     // 描画
-    clear() { this.ctx.fillStyle = '#000'; this.ctx.fillRect(0, 0, this.gameWidth, this.gameHeight); }
+    // 静的な惑星と星雲はキャッシュし、飛行中には星と物体だけを動かす。
+    makeBackdrop() {
+        const surface = document.createElement('canvas');
+        surface.width = this.gameWidth;
+        surface.height = this.gameHeight;
+        const c = surface.getContext('2d');
+        c.fillStyle = '#04091f';
+        c.fillRect(0, 0, surface.width, surface.height);
+        for (const [x, y, radius, color] of [
+            [173, 142, 245, '#2a225b'],
+            [510, 310, 260, '#073e53'],
+        ]) {
+            const nebula = c.createRadialGradient(x, y, 0, x, y, radius);
+            nebula.addColorStop(0, color);
+            nebula.addColorStop(1, '#04091f00');
+            c.fillStyle = nebula;
+            c.fillRect(0, 0, surface.width, surface.height);
+        }
+        c.save();
+        c.translate(485, 220);
+        c.rotate(-0.34);
+        const rim = c.createRadialGradient(0, 0, 55, 0, 0, 90);
+        rim.addColorStop(0, '#28738a00');
+        rim.addColorStop(0.69, '#3da9c16e');
+        rim.addColorStop(1, '#3da9c100');
+        c.fillStyle = rim;
+        c.fillRect(-90, -90, 180, 180);
+        c.strokeStyle = '#87c3dc40';
+        for (const [rx, ry] of [[115, 21], [124, 25], [137, 29]]) {
+            c.beginPath(); c.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); c.stroke();
+        }
+        const planet = c.createLinearGradient(-35, -57, 40, 55);
+        planet.addColorStop(0, '#6fb8bc');
+        planet.addColorStop(0.45, '#234c75');
+        planet.addColorStop(1, '#071629');
+        c.fillStyle = planet;
+        c.beginPath(); c.arc(0, 0, 62, 0, Math.PI * 2); c.fill();
+        c.strokeStyle = '#c0e3ec52';
+        c.beginPath(); c.ellipse(0, 0, 124, 25, 0, 0, Math.PI); c.stroke();
+        c.restore();
+        // 防衛ラインは照準の邪魔をしない低コントラストにする。
+        c.fillStyle = '#6ba4bc32';
+        c.fillRect(12, 391, this.gameWidth - 24, 1);
+        for (let x = 16; x < this.gameWidth - 10; x += 16) c.fillRect(x, 391, 1, 4);
+        return surface;
+    }
+
+    clear() { this.ctx.drawImage(this.backdrop, 0, 0); }
 
     drawStars() {
         const c = this.ctx;
-        c.fillStyle = '#88a';
-        for (const s of this.stars) c.fillRect(s.x|0, s.y|0, 1, 1);
+        for (const s of this.stars) {
+            c.fillStyle = s.d > 0.57 ? '#c4ebffcb' : s.d > 0.37 ? '#8da9e192' : '#a499d74f';
+            c.fillRect(s.x|0, s.y|0, s.d > 0.64 ? 2 : 1, 1);
+        }
     }
 
     drawPlayer() {
         if (this.playerInvincibleTimer > 0 && Math.floor(this.playerInvincibleTimer / 90) % 2 === 0) return;
         const c = this.ctx; const x = this.playerX|0, y = this.playerY|0, w = this.playerWidth, h = this.playerHeight;
-        c.fillStyle = '#00ff66';
+        c.fillStyle = '#57d8e5';
         // 簡単なドット絵（台形風）
         c.fillRect(x+2, y+4, w-4, h-4);
         c.fillRect(x+4, y+2, w-8, 2);
         c.fillRect(x+Math.floor(w/2)-2, y, 4, 2);
+        c.fillStyle = '#e0fcff';
+        c.fillRect(x+6, y+4, w-12, 2);
+        c.fillStyle = '#16365a';
+        c.fillRect(x+8, y+7, w-16, 5);
+        c.fillStyle = '#ffcf72';
+        c.fillRect(x+3, y+h-3, 4, 2);
+        c.fillRect(x+w-7, y+h-3, 4, 2);
     }
 
     drawInvader(inv) {
-        const c = this.ctx; c.fillStyle = inv.type === 1 ? '#ff66aa' : (inv.type === 2 ? '#ffaa33' : '#9966ff');
+        const c = this.ctx;
+        const palette = inv.type === 1 ? ['#ffb9df', '#ff77b9', '#ae4a9a'] :
+            inv.type === 2 ? ['#ffe0a1', '#ffbe66', '#ae713f'] : ['#cbd1ff', '#a5a4ff', '#6256b6'];
         const x = inv.x|0, y = inv.y|0;
         const px = 2; // ドットサイズ
         // 8x6の2フレーム（足開閉）
@@ -604,6 +732,7 @@ class RetroInvadersGame {
         ];
         const pat = this.invaderAnimFrame === 0 ? open : closed;
         for (let r = 0; r < pat.length; r++) {
+            c.fillStyle = palette[r < 2 ? 0 : r < 4 ? 1 : 2];
             for (let col = 0; col < 8; col++) if (pat[r] & (1 << (7-col))) c.fillRect(x + col*px, y + r*px, px, px);
         }
     }
@@ -611,6 +740,8 @@ class RetroInvadersGame {
     drawBullet(b, enemy=false) {
         const c = this.ctx; c.fillStyle = enemy ? '#ff4488' : '#7fffd4';
         c.fillRect(b.x|0, b.y|0, b.w|0, b.h|0);
+        c.fillStyle = '#fff';
+        c.fillRect(b.x|0, (b.y + (enemy ? b.h - 2 : 0))|0, 1, 2);
     }
 
     drawUfo(u) {
@@ -694,6 +825,7 @@ class RetroInvadersGame {
         for (const b of this.bunkers) {
             for (let r = 0; r < b.rows; r++) {
                 for (let col = 0; col < b.cols; col++) {
+                    c.fillStyle = r < 2 ? '#a2edea' : ((col + r) % 3 === 0 ? '#4b9aab' : '#77bec4');
                     if (b.cells[r][col]) c.fillRect(b.x + col*b.px, b.y + r*b.px, b.px, b.px);
                 }
             }
@@ -743,7 +875,4 @@ class RetroInvadersGame {
     }
 }
 
-$(function() {
-    const game = new RetroInvadersGame(document.getElementById('game-canvas'));
-    // グローバルに露出しないが、必要なら window.game = game; でデバッグ可
-});
+new RetroInvadersGame(byId('game-canvas'));
