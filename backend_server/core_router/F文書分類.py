@@ -3,15 +3,15 @@
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException
-from pydantic import Field
+from pydantic import Field, StrictBool
 from sqlalchemy import func, or_, select, text
 
 from audit_columns import 保守列
 from core_crud.utils import create_audit_fields, update_audit_fields
 from core_filing import devices, listing
-from core_models.F文書内容 import F文書分類
+from core_models.F文書内容 import F文書分類, F文書分類入力条件
 from core_router.F文書処理 import 管理者
-from core_router.F文書内容 import DB, 所有ID, 入力, 分類ID型, 分類候補, 時計, 監査情報
+from core_router.F文書内容 import DB, 所有ID, 入力, 分類ID型, 分類候補, 分類表示, 時計, 監査情報
 from core_schema.common import ResponseBase
 
 router = APIRouter(prefix="/core/F文書分類", tags=["F文書分類"])
@@ -28,7 +28,18 @@ class 分類キー(入力):
     文書分類ID: 分類ID型
 
 
+class 必須項目設定(入力):
+    文書日付: StrictBool = True
+    タイトル: StrictBool = True
+    取引先ID: StrictBool = False
+    取引先名: StrictBool = False
+    金額: StrictBool = False
+    伝票番号: StrictBool = False
+    備考: StrictBool = False
+
+
 class 新規分類(入力):
+    必須項目: 必須項目設定 | None = None
     文書分類名: str = Field(min_length=1, max_length=80)
     プリンター: str | None = Field(default=None, min_length=1, max_length=240)
 
@@ -41,8 +52,20 @@ def ok(data):
     return ResponseBase(status="OK", message="", data=data)
 
 
-def visible(row):
-    return {"文書分類ID": row.文書分類ID, "文書分類名": row.文書分類名, "有効": row.有効, "プリンター": row.プリンター}
+def 設定を反映(row, rules, audit, now):
+    if rules is None:
+        return
+    changes = rules.model_dump(exclude_unset=True)
+    current = row.必須項目()
+    updated = {**current, **changes}
+    if updated == current:
+        return
+    if row.入力条件 is None:
+        row.入力条件 = F文書分類入力条件(設定=updated, **create_audit_fields(audit, timestamp=now))
+    else:
+        row.入力条件.設定 = updated
+        for key, value in update_audit_fields(audit, timestamp=now).items():
+            setattr(row.入力条件, key, value)
 
 
 @router.post("/一覧", response_model=ResponseBase)
@@ -66,7 +89,7 @@ def 一覧(req: 一覧条件, db: DB, user: 所有ID):
     shown, page, offset, size = listing.ページ範囲(total, req.ページ, req.件数制限)
     rows = db.scalars(select(model).where(*cond).order_by(model.文書分類名, model.文書分類ID)
                       .offset(offset).limit(size))
-    return ok({"items": [visible(row) for row in rows], "total": shown, "total_all": base_total,
+    return ok({"items": [分類表示(row) for row in rows], "total": shown, "total_all": base_total,
                "ページ": page, "limit": listing.ページ件数})
 
 
@@ -75,7 +98,7 @@ def 取得(req: 分類キー, db: DB, user: 所有ID):
     row = db.get(F文書分類, req.文書分類ID)
     if not row:
         raise HTTPException(404, "文書分類が見つかりません。")
-    return ok({**visible(row), **{key: getattr(row, key) for key in 保守列}})
+    return ok({**分類表示(row), **{key: getattr(row, key) for key in 保守列}})
 
 
 def 名確認(db, name, key=None):
@@ -101,10 +124,12 @@ def 登録(req: 新規分類, db: DB, admin: 管理者, audit: 監査情報):
     印刷先確認(req.プリンター)
     db.execute(text("BEGIN IMMEDIATE"))
     名確認(db, req.文書分類名)
-    row = F文書分類(文書分類ID="F-" + uuid4().hex[:24], 文書分類名=req.文書分類名, プリンター=req.プリンター, 有効=True, **create_audit_fields(audit, timestamp=時計()))
+    now = 時計()
+    row = F文書分類(文書分類ID="F-" + uuid4().hex[:24], 文書分類名=req.文書分類名, プリンター=req.プリンター, 有効=True, **create_audit_fields(audit, timestamp=now))
+    設定を反映(row, req.必須項目, audit, now)
     db.add(row)
     db.commit()
-    return ok(visible(row))
+    return ok(分類表示(row))
 
 
 @router.post("/変更", response_model=ResponseBase)
@@ -120,7 +145,9 @@ def 変更(req: 変更分類, db: DB, admin: 管理者, audit: 監査情報):
         印刷先確認(req.プリンター)
         row.プリンター = req.プリンター
     row.文書分類名, row.有効 = req.文書分類名, req.有効
-    for key, value in update_audit_fields(audit, timestamp=時計()).items():
+    now = 時計()
+    設定を反映(row, req.必須項目, audit, now)
+    for key, value in update_audit_fields(audit, timestamp=now).items():
         setattr(row, key, value)
     db.commit()
-    return ok(visible(row))
+    return ok(分類表示(row))

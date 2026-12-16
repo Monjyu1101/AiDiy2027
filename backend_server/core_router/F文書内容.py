@@ -86,8 +86,8 @@ class 発行キー(入力):
 
 class 文書項目(入力):
     文書分類ID: 分類ID型
-    文書日付: 日付文字列
-    タイトル: str = Field(min_length=1, max_length=160)
+    文書日付: 日付文字列 | Literal[""] = ""
+    タイトル: str = Field(default="", max_length=160)
     伝票番号: str = Field(default="", max_length=100)
     取引先ID: str | None = Field(default=None, min_length=1, max_length=100)
     取引先名: str = Field(default="", max_length=160)
@@ -217,7 +217,27 @@ def 分類候補(db, 有効のみ=False, *, limit=None):
         query = query.where(F文書分類.有効.is_(True))
     if limit is not None:
         query = query.limit(limit)
-    return [{key: getattr(item, key) for key in ("文書分類ID", "文書分類名", "有効", "プリンター")} for item in db.scalars(query)]
+    return [分類表示(item) for item in db.scalars(query)]
+
+
+def 分類表示(row):
+    return {
+        "文書分類ID": row.文書分類ID, "文書分類名": row.文書分類名, "有効": row.有効,
+        "プリンター": row.プリンター, "必須項目": row.必須項目(),
+    }
+
+
+def 必須入力を確認(category, values, *, 編集不可=()):
+    missing = []
+    for key, required in category.必須項目().items():
+        if not required or key in 編集不可:
+            continue
+        value = values.get(key)
+        # 0 円は入力済み。空白だけの文字列は未入力。
+        if value is None or (isinstance(value, str) and not value.strip()):
+            missing.append(key)
+    if missing:
+        raise HTTPException(422, "必須項目を入力してください：" + "、".join(missing))
 
 
 def 分類確認(db, key, existing=None):
@@ -519,6 +539,7 @@ def _登録確定(db, apps, user, req, audit, filename, content):
     選択した取引先を反映(req, apps)
     db.execute(text("BEGIN IMMEDIATE"))
     category = 分類確認(db, req.文書分類ID)
+    必須入力を確認(category, req.model_dump())
     now = 時計()
     key = uuid4().hex
     try:
@@ -557,14 +578,15 @@ def 変更(req: 変更入力, db: DB, apps: AppsDB, user: 所有ID, audit: 監�
     if req.有効 and not row.有効 and 旧版か(db, row):
         raise HTTPException(409, "新しい版があるため、旧版は有効にできません。")
     元の束 = row.文書束ID
-    分類確認(db, req.文書分類ID, row.文書分類ID)
+    category = 分類確認(db, req.文書分類ID, row.文書分類ID)
+    編集不可 = {"文書日付", "取引先ID", "取引先名", "金額"} if row.採番ID and row.伝票番号 else set()
     # 自社発行の元キーは索引の手動編集では変更できない。
     除外 = {"文書ID"}
     if row.採番ID:
         除外.add("伝票番号")
     if row.採番ID and row.伝票番号:
         # 自社発行分は伝票に記録した日付・取引先名・金額を維持する。
-        除外.update({"文書日付", "取引先ID", "取引先名", "金額"})
+        除外.update(編集不可)
     elif "取引先ID" not in req.model_fields_set:
         # 従来の名前だけの更新で、保存済みマスター選択を黙って消去しない。
         除外.add("取引先ID")
@@ -574,10 +596,12 @@ def 変更(req: 変更入力, db: DB, apps: AppsDB, user: 所有ID, audit: 監�
         選択した取引先を反映(req, apps)
     elif req.取引先ID:
         除外.add("取引先名")  # 同じIDなら当時の名称を保持。
-    # 金額未指定は保存済みの整数を維持する。明示 null は消去。
-    if "金額" not in req.model_fields_set:
-        除外.add("金額")
-    for key, value in req.model_dump(exclude=除外).items():
+    # 省略は既存値を保持。明示の空文字・null は入力条件に従い消去できる。
+    除外.update({"文書日付", "タイトル", "金額"} - req.model_fields_set)
+    更新値 = req.model_dump(exclude=除外)
+    最終値 = {key: 更新値.get(key, getattr(row, key)) for key in category.必須項目()}
+    必須入力を確認(category, 最終値, 編集不可=編集不可)
+    for key, value in 更新値.items():
         setattr(row, key, value)
     row.文書束ID = naming.文書束(row.文書分類ID, row.文書日付, row.取引先名, row.伝票番号, row.金額, row.文書ID)
     更新情報 = update_audit_fields(audit, timestamp=時計())

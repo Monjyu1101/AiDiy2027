@@ -138,7 +138,7 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); 読込?.a
             @change="列.change(column.key, $event)" />
         </template>
         <template #cell="{ row, column, value }">
-          <RouterLink v-if="column.key === '文書伝票ID' || column.key === 'タイトル'" class="filing-record-link" :to="編集先(row.文書ID)" @click="saveListSession">{{ value }}</RouterLink>
+          <RouterLink v-if="column.key === '文書伝票ID' || column.key === 'タイトル'" class="filing-record-link" :to="編集先(row.文書ID)" @click="saveListSession">{{ value || "（タイトルなし）" }}</RouterLink>
           <span v-else-if="column.key === '登録日時'">{{ value ? 日時書式.format(new Date(value)) : '' }}</span>
           <span v-else-if="column.key === '伝票番号'">{{ row.伝票キー ? '' : value }}</span>
           <span v-else-if="column.key === '金額'">{{ value == null ? '' : fmt.format(value) + '円' }}</span>

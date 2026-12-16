@@ -10,7 +10,16 @@ export type 保守情報 = Partial<Record<
   '更新日時' | '更新利用者ID' | '更新利用者名' | '更新端末ID', string | null
 >>;
 
-export type 文書分類 = 保守情報 & { 文書分類ID: string; 文書分類名: string; 有効: boolean; プリンター: string | null };
+export const 必須項目欄 = [
+  ['文書日付', '日付'], ['タイトル', 'タイトル'], ['取引先ID', '取引先ID'], ['取引先名', '取引先名'],
+  ['金額', '金額'], ['伝票番号', '伝票番号'], ['備考', '備考'],
+] as const;
+export type 必須項目設定 = Record<(typeof 必須項目欄)[number][0], boolean>;
+export const 新規分類の必須項目 = (): 必須項目設定 => ({
+  文書日付: true, タイトル: true, 取引先ID: false, 取引先名: false,
+  金額: false, 伝票番号: false, 備考: false,
+});
+export type 文書分類 = 保守情報 & { 文書分類ID: string; 文書分類名: string; 有効: boolean; プリンター: string | null; 必須項目: 必須項目設定 };
 export async function 文書分類操作<T>(操作: '一覧' | '取得' | '登録' | '変更', body: object, signal?: AbortSignal) {
   const { data } = await apiClient.post<{ status: string; message: string; data: T }>(
     '/core/F文書分類/' + 操作, body, { signal });

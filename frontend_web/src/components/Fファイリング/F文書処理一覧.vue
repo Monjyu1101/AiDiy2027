@@ -362,7 +362,7 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); life.abor
         <button type="button" class="btn btn-secondary close-settings" @click="印刷設定?.close()">閉じる</button>
         <label class="filing-search-field pdf-field"><span class="filing-search-label">原本PDF</span>
           <select aria-label="原本PDF" v-model="文書ID" class="detail-input" :disabled="処理中" required>
-            <option value="">選択してください</option><option v-for="doc in 表示PDF一覧" :key="doc.文書ID" :value="doc.文書ID">{{ doc.タイトル }}</option>
+            <option value="">選択してください</option><option v-for="doc in 表示PDF一覧" :key="doc.文書ID" :value="doc.文書ID">{{ doc.タイトル || "（タイトルなし）" }}</option>
           </select>
         </label>
         <label class="filing-search-field"><span class="filing-search-label">部数</span> <input v-model.number="部数" class="detail-input copies" type="number" min="1" max="20" step="1" :disabled="処理中" required></label>
@@ -427,6 +427,7 @@ onBeforeUnmount(() => { if (timer !== undefined) clearInterval(timer); life.abor
         <span v-else-if="column.key === '用紙サイズ'">{{ row.用紙サイズ ? 用紙サイズ表示(row.用紙サイズ) : '未設定' }}</span>
         <span v-else-if="column.key === '状態'">{{ value }}<small v-if="!row.有効"> / 原本: 無効</small><small v-if="印刷 && !row.原本行 && row.印刷確認日時"> / 文書: 印刷済み</small></span>
         <BooleanMark v-else-if="column.key === '有効'" :checked="row.有効" aria-label="有効状態" />
+        <span v-else-if="column.key === 'タイトル'">{{ value || "（タイトルなし）" }}</span>
         <span v-else-if="column.key === '処理結果'">{{ row.エラー || row.OSジョブID || '' }}</span>
         <div v-else-if="column.key === '操作'" class="filing-cell-actions">
           <template v-if="引継文書ID">

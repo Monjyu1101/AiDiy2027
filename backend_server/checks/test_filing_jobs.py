@@ -42,7 +42,7 @@ class FilingJobsTest(unittest.TestCase):
         self.addCleanup(core.dispose)
         C採番.__table__.create(core)
         self.enterContext(patch.object(database, "SessionLocal", sessionmaker(core)))
-        self.engine = _engine(str(root / "datas/files_v20261214.db"))
+        self.engine = _engine(str(root / "datas/files_v20261215.db"))
         self.session = sessionmaker(bind=self.engine)
         self.addCleanup(self.engine.dispose)
         self.enterContext(patch.object(documents, "原本ルート", return_value=root / "files"))
@@ -168,6 +168,7 @@ class FilingJobsTest(unittest.TestCase):
             self.pdf()
         manual = self.post("F文書内容/登録", {
             "文書分類ID": "領収書", "文書日付": "2026-12-10", "タイトル": "手動登録",
+            "取引先名": "試験商店", "金額": 0,
             "伝票番号": SALE["売上伝票ID"], "ファイル名": "test.pdf",
             "ファイル内容": base64.b64encode(PDF).decode("ascii"),
         }).json()["data"]["文書ID"]
@@ -431,6 +432,7 @@ class FilingJobsTest(unittest.TestCase):
 
     def test_print_keyword_identifies_upload_and_restored_sales_has_no_queue_dependency(self):
         body = {"文書分類ID": "領収書", "文書日付": "2026-12-10", "タイトル": "同名",
+                "取引先名": "試験商店", "金額": 0,
                 "ファイル名": "同名.pdf", "ファイル内容": base64.b64encode(PDF).decode("ascii")}
         a, b = [self.post("F文書内容/登録", body).json()["data"] for _ in range(2)]
         for doc in (a, b):

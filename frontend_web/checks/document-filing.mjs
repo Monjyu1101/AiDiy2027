@@ -12,7 +12,12 @@ const origin = process.env.AIDIY_WEB_TEST_URL || 'http://127.0.0.1:8090';
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, headless: true });
 const user = { 利用者ID: 'owner', 利用者名: '検証利用者', 権限ID: '1' };
 const sample = Buffer.from('%PDF-1.7\nfixture');
-const docClasses = ['開発資料','領収書','納品書','売上伝票'].map(x => ({ 文書分類ID: x, 文書分類名: x, 有効: true }));
+const requiredFields = slip => ({
+  文書日付: true, タイトル: true, 取引先ID: false, 取引先名: slip, 金額: slip, 伝票番号: false, 備考: false,
+});
+const docClasses = ['開発資料','領収書','納品書','売上伝票'].map(x => ({
+  文書分類ID: x, 文書分類名: x, 有効: true, 必須項目: requiredFields(x !== '開発資料'),
+}));
 const staged = new Map();
 let stageSequence = 0;
 let record, search, updateCount = 0, confirmed = 0, queued = 0, downloaded = false, analyzed = 0;
@@ -38,7 +43,9 @@ try {
     if (path === '/core/F文書分類/一覧') data = route.request().postDataJSON().ページ
       ? { items: docClasses, total: docClasses.length, total_all: docClasses.length, ページ: 1, limit: 30 } : docClasses;
     if (path === '/core/F文書分類/登録') {
-      data = { 文書分類ID: 'F-123456789012345678901234', 文書分類名: route.request().postDataJSON().文書分類名, 有効: true };
+        const body = route.request().postDataJSON();
+        assert.deepEqual(body.必須項目, { ...requiredFields(false), 備考: true });
+        data = { ...body, 文書分類ID: 'F-123456789012345678901234', 有効: true };
       docClasses.push(data);
     }
     if (path === '/core/F文書分類/取得') data = docClasses.find(row => row.文書分類ID === route.request().postDataJSON().文書分類ID);
@@ -130,10 +137,20 @@ try {
   assert.equal(await page.getByRole('button', { name: '登録', exact: true }).isDisabled(), true);
   await contentTab.click();
   await page.getByLabel('文書分類名', { exact: true }).fill('見積書');
+  const requiredTab = page.getByRole('button', { name: '入力必須', exact: true });
+  const memoRule = page.getByRole('checkbox', { name: '備考を必須にする' });
+  await requiredTab.click();
+  assert.equal(await page.getByRole('checkbox', { name: '日付を必須にする' }).isChecked(), true);
+  assert.equal(await page.getByRole('checkbox', { name: 'タイトルを必須にする' }).isChecked(), true);
+  assert.equal(await page.getByRole('checkbox', { name: '金額を必須にする' }).isChecked(), false);
+  await memoRule.check();
   await page.getByRole('button', { name: '登録', exact: true }).click();
   await page.getByRole('link', { name: '見積書', exact: true }).click();
   await page.getByRole('heading', { name: '【 F文書分類 】編集' }).waitFor();
   const category = page.getByLabel('文書分類名', { exact: true });
+  await requiredTab.click();
+  assert.equal(await memoRule.isChecked(), true);
+  await contentTab.click();
   await category.fill('見積書保管');
   const printer = page.getByLabel('プリンター', { exact: true });
   await printer.selectOption('検証プリンター');
@@ -178,8 +195,8 @@ try {
   assert.equal(await date.locator('..').evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(255, 255, 255)');
   assert.equal(await page.getByRole('button', { name: '登録', exact: true }).evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(229, 231, 235)');
   await page.getByRole('option', { name: '見積書保管', exact: true }).waitFor({ state: 'attached' });
-  await page.getByLabel('文書分類', { exact: true }).selectOption('領収書');
-  assert.equal(await page.getByLabel('文書分類', { exact: true }).inputValue(), '領収書');
+  const documentClass = page.getByLabel('文書分類', { exact: true });
+  assert.equal(await documentClass.inputValue(), '', '登録開始時は文書分類を選択しない');
   const camera = page.getByLabel('カメラで撮影');
   assert.equal(await page.getByRole('button', { name: 'AI解析', exact: true }).count(), 0);
   assert.equal(await page.getByRole('button', { name: '登録', exact: true }).isDisabled(), true);
@@ -225,6 +242,23 @@ try {
   assert.equal(await page.getByLabel('備考', {exact:true}).inputValue(), '原本の摘要');
   assert.equal(await page.getByLabel('金額（円）').inputValue(), '34,500');
   assert.equal(analyzed, 1);
+  await page.getByText('AI候補：領収書').waitFor();
+  assert.equal(await documentClass.inputValue(), '', 'AI候補は確定しない');
+  const saveDocument = page.getByRole('button', { name: '登録', exact: true });
+  await saveDocument.click();
+  await page.getByRole('alert').filter({ hasText: '文書分類を選択してください。' }).waitFor();
+  assert.equal(record, undefined);
+  await documentClass.selectOption('領収書');
+  assert.equal(await page.getByLabel('取引先名', { exact: true }).getAttribute('required'), '');
+  assert.equal(await page.getByLabel('金額（円）').getAttribute('required'), '');
+  const amount = page.getByLabel('金額（円）');
+  await amount.fill('');
+  await saveDocument.click();
+  await page.getByRole('alert').filter({ hasText: '必須項目を入力してください：金額' }).waitFor();
+  await amount.fill('34500');
+  await documentClass.selectOption('開発資料');
+  assert.equal(await amount.getAttribute('required'), null);
+  await documentClass.selectOption('領収書');
   await page.getByLabel('備考', {exact:true}).fill('手入力の備考');
   await page.getByLabel('登録ファイル').setInputFiles({ name: '別の原本.txt', mimeType: 'text/plain', buffer: Buffer.from('replacement') });
   await page.locator('.intake-filename').getByText('別の原本.txt', { exact: true }).waitFor();
@@ -393,6 +427,7 @@ try {
     await page.waitForURL(url => decodeURI(url.pathname) === '/Fファイリング/F文書内容/一覧');
     assert.equal(record.金額, oldAmount);
   }
+  docClasses.find(row => row.文書分類ID === '領収書').必須項目.金額 = false;
   await page.goto(entryURL);
   await page.getByLabel('金額（円）').fill('');
   const clearRequest = page.waitForRequest(req => decodeURI(new URL(req.url()).pathname) === '/core/F文書内容/変更');

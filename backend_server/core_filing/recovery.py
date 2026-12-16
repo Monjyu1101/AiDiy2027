@@ -14,7 +14,7 @@ from core_crud.utils import create_audit_fields
 from . import naming
 
 log = logging.getLogger(__name__)
-日付付き = re.compile(r"([0-9]{8})_(.+)_(-?[0-9]+|金額なし)")
+日付付き = re.compile(rf"([0-9]{{8}}|{naming.日付なし})_(.+)_(-?[0-9]+|金額なし)")
 
 
 def _名前の情報(parts, mtime):
@@ -49,7 +49,7 @@ def _名前の情報(parts, mtime):
         else:
             note = " 保存日時が保存名にないため、ファイルの更新日時を登録日時として仮設定。"
         compact, middle, money = 日付付き.fullmatch(head).groups()
-        document_date = date.fromisoformat(compact).isoformat()
+        document_date = "" if compact == naming.日付なし else date.fromisoformat(compact).isoformat()
         amount = int(money) if money != "金額なし" else None
         if amount is not None and not -(2**63) <= amount < 2**63:
             amount = None

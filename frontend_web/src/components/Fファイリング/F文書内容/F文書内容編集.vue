@@ -12,7 +12,7 @@ import { F編集遷移 } from '../F画面遷移';
 import { 金額表示 } from '../../../utils/伝票金額';
 import { ローカル日付 } from '../../../utils/暦日';
 import { qConfirm } from '../../../utils/qAlert';
-import { AI文書解析, 解析形式判定, 手動印刷可, 初回印刷登録, ファイルを読む, 文書分類操作, 最大ファイル, 取引先候補取得, 文書操作, 文書ダウンロード, 文書エラー } from './文書API';
+import { 必須項目欄, AI文書解析, 解析形式判定, 手動印刷可, 初回印刷登録, ファイルを読む, 文書分類操作, 最大ファイル, 取引先候補取得, 文書操作, 文書ダウンロード, 文書エラー } from './文書API';
 import { 用紙サイズ表示 } from '../用紙サイズ';
 import type { 解析候補, 取引先候補, 文書, 文書分類 } from './文書API';
 
@@ -22,7 +22,7 @@ const route = useRoute(), router = useRouter(), life = new AbortController();
 const id = computed(() => typeof route.query.文書ID === 'string' ? route.query.文書ID : '');
 const 編集 = computed(() => Boolean(id.value));
 const { メニュー, 戻り先, 一覧へ戻る先 } = F編集遷移('F文書内容一覧');
-const 既定編集値 = () => ({ 文書分類ID: '開発資料', 文書日付: ローカル日付(), タイトル: '',
+const 既定編集値 = () => ({ 文書分類ID: '', 文書日付: ローカル日付(), タイトル: '',
   取引先ID: '', 取引先名: '', 伝票番号: '', 金額: '', 備考: '', 有効: true });
 const form = reactive(既定編集値());
 const activeTab = ref<'content' | 'others'>('content');
@@ -58,6 +58,7 @@ const モデル = computed(() => {
 });
 const 解析候補読込中 = ref(false);
 const 分類候補 = ref<文書分類[]>([]);
+const AI分類候補ID = ref<string | null>(null);
 const 取引先一覧 = ref<取引先候補[]>([]);
 const 取引先取得失敗 = ref(false);
 async function 取引先読込() {
@@ -72,14 +73,15 @@ function 取引先選択(event: Event) {
   form.取引先ID = selected?.取引先ID ?? '';
 }
 const 表示分類 = computed(() => 分類候補.value.filter(row => row.有効 || row.文書分類ID === 保存済み文書.value?.文書分類ID));
+const 選択分類 = computed(() => 表示分類.value.find(row => row.文書分類ID === form.文書分類ID));
+const AI分類候補名 = computed(() => 表示分類.value.find(row => row.文書分類ID === AI分類候補ID.value)?.文書分類名);
+function 入力必須(key: (typeof 必須項目欄)[number][0]) {
+  if (自社発行.value && (key === '文書日付' || key === '取引先ID' || key === '取引先名' || key === '金額')) return false;
+  return 選択分類.value?.必須項目?.[key] ?? false;
+}
 async function 分類読込() {
   try {
     分類候補.value = await 文書分類操作<文書分類[]>('一覧', { 無効も表示: true }, life.signal);
-    if (!編集.value && !表示分類.value.some(row => row.文書分類ID === form.文書分類ID)) {
-      const autoDefault = form.文書分類ID === '開発資料';
-      form.文書分類ID = '';
-      if (autoDefault) 初期値.value = JSON.stringify({ ...JSON.parse(初期値.value), 文書分類ID: '' });
-    }
   } catch (e) { if (!life.signal.aborted) エラー.value = 文書エラー(e, '文書分類を取得できませんでした。'); }
 }
 const 操作中 = computed(() => 読込中.value || 保存中.value || 取得中.value || 解析中.value || 取込中.value);
@@ -104,7 +106,7 @@ async function 読み込み() {
 
 // 手入力は残し、差し替え前の原本に由来する値だけ戻す。取引先のIDと名前は一組。
 const 原本由来グループ = [
-  ['タイトル'], ['文書分類ID'], ['文書日付'], ['取引先ID', '取引先名'],
+  ['タイトル'], ['文書日付'], ['取引先ID', '取引先名'],
   ['伝票番号'], ['金額'], ['備考'],
 ] as const;
 const 原本由来の変更 = new Map<number, { 前: string[]; 後: string[] }>();
@@ -151,6 +153,7 @@ async function 選択(files: FileList | null) {
     if (life.signal.aborted) { 一時取込を破棄(data.取込ID); return; }
     一時取込を破棄(取込ID.value);
     原本由来を戻す();
+    AI分類候補ID.value = null;
     取込ID.value = data.取込ID;
     ファイル.value = file;
     変更した();
@@ -194,7 +197,7 @@ async function AI解析() {
 function 候補反映(data: 解析候補) {
   if (data.タイトル?.trim()) form.タイトル = data.タイトル.trim();
   if (data.備考?.trim()) form.備考 = data.備考.trim();
-  if (data.文書分類ID != null && 表示分類.value.some(row => row.文書分類ID === data.文書分類ID)) form.文書分類ID = data.文書分類ID;
+  AI分類候補ID.value = data.文書分類ID;
   if (data.文書日付 != null) form.文書日付 = data.文書日付;
   if (data.取引先名 != null && data.取引先名.trim()) {
     const matches = 取引先一覧.value.filter(row => row.取引先名 === data.取引先名?.trim());
@@ -209,8 +212,10 @@ function 候補反映(data: 解析候補) {
 
 async function 保存() {
   if (操作中.value || !表示可.value || 保存不可.value) return;
-  if (!form.文書分類ID || !form.文書日付 || !form.タイトル.trim()) {
+  const missing = 必須項目欄.filter(([key]) => 入力必須(key) && !form[key].trim()).map(([, label]) => label);
+  if (!選択分類.value || missing.length) {
     activeTab.value = 'content';
+    エラー.value = !選択分類.value ? '文書分類を選択してください。' : '必須項目を入力してください：' + missing.join('、');
     await nextTick();
     editForm.value?.reportValidity();
     return;
@@ -308,6 +313,7 @@ watch(id, () => {
   エラー.value = ''; 通知.value = '';
   変更完了 = false;
   Object.assign(form, 既定編集値());
+  AI分類候補ID.value = null;
   初期値.value = JSON.stringify(form);
   void 読み込み();
 }, { immediate: true });
@@ -350,27 +356,27 @@ onBeforeUnmount(() => {
               <span class="detail-value"><select v-model="form.文書分類ID" aria-label="文書分類" class="detail-input" required>
                 <option value="" disabled>選択してください</option>
                 <option v-for="value in 表示分類" :key="value.文書分類ID" :value="value.文書分類ID">{{ value.文書分類名 }}{{ value.有効 ? '' : '（無効）' }}</option>
-              </select></span></label>
-            <label class="detail-row"><span class="detail-label">文書日付<span class="required-mark" aria-hidden="true">*</span></span><span class="detail-value"><input v-model="form.文書日付" aria-label="文書日付" class="detail-input" type="date" :readonly="自社発行" required></span></label>
-            <label class="detail-row"><span class="detail-label">タイトル<span class="required-mark" aria-hidden="true">*</span></span><span class="detail-value"><input v-model.trim="form.タイトル" aria-label="タイトル" class="detail-input" maxlength="160" required></span></label>
-            <div class="detail-row"><label for="f-document-partner" class="detail-label">取引先ID</label>
+              </select><small v-if="AI分類候補名 && AI分類候補ID !== form.文書分類ID" role="status">AI候補：{{ AI分類候補名 }}</small></span></label>
+            <label class="detail-row"><span class="detail-label">文書日付<span v-if="入力必須('文書日付')" class="required-mark" aria-hidden="true">*</span></span><span class="detail-value"><input v-model="form.文書日付" aria-label="文書日付" class="detail-input" type="date" :readonly="自社発行" :required="入力必須('文書日付')"></span></label>
+            <label class="detail-row"><span class="detail-label">タイトル<span v-if="入力必須('タイトル')" class="required-mark" aria-hidden="true">*</span></span><span class="detail-value"><input v-model.trim="form.タイトル" aria-label="タイトル" class="detail-input" maxlength="160" :required="入力必須('タイトル')"></span></label>
+            <div class="detail-row"><label for="f-document-partner" class="detail-label">取引先ID<span v-if="入力必須('取引先ID')" class="required-mark" aria-hidden="true">*</span></label>
               <div class="detail-value filing-values">
-                <select id="f-document-partner" class="detail-input" :value="form.取引先ID" :disabled="自社発行" @change="取引先選択">
+                <select id="f-document-partner" class="detail-input" :value="form.取引先ID" :disabled="自社発行" :required="入力必須('取引先ID')" @change="取引先選択">
                   <option v-if="自社発行" :value="form.取引先ID">{{ form.取引先ID || '未設定' }}</option>
                   <template v-else>
-                    <option value="">未選択（取引先名を手入力）</option>
+                    <option value="">{{ 入力必須('取引先ID') ? '取引先を選択してください' : '未選択（取引先名を手入力）' }}</option>
                     <option v-if="form.取引先ID && !取引先一覧.some(row => row.取引先ID === form.取引先ID)" :value="form.取引先ID">{{ form.取引先ID }}：{{ form.取引先名 }}</option>
                     <option v-for="row in 取引先一覧" :key="row.取引先ID" :value="row.取引先ID">{{ row.取引先ID }}：{{ row.取引先名 }}</option>
                   </template>
                 </select>
-                <small v-if="!自社発行 && 取引先取得失敗" role="status">取引先一覧を取得できませんでした。IDが未選択の場合は取引先名を入力できます。</small>
+                <small v-if="!自社発行 && 取引先取得失敗" role="status">取引先一覧を取得できませんでした。<template v-if="入力必須('取引先ID')">取引先IDが必須のため、画面を開き直してください。</template><template v-else>IDが未選択の場合は取引先名を入力できます。</template></small>
               </div>
             </div>
-            <label class="detail-row"><span class="detail-label">取引先名</span>
-              <span class="detail-value"><input v-model.trim="form.取引先名" class="detail-input" maxlength="160" :readonly="自社発行 || !!form.取引先ID"></span>
+            <label class="detail-row"><span class="detail-label">取引先名<span v-if="入力必須('取引先名')" class="required-mark" aria-hidden="true">*</span></span>
+              <span class="detail-value"><input v-model.trim="form.取引先名" aria-label="取引先名" class="detail-input" maxlength="160" :readonly="自社発行 || !!form.取引先ID" :required="入力必須('取引先名')"></span>
             </label>
-            <label class="detail-row"><span class="detail-label">金額（円）</span>
-              <span class="detail-value"><input v-model="金額欄" class="detail-input money-input" inputmode="numeric" :readonly="自社発行"
+            <label class="detail-row"><span class="detail-label">金額（円）<span v-if="入力必須('金額')" class="required-mark" aria-hidden="true">*</span></span>
+              <span class="detail-value"><input v-model="金額欄" aria-label="金額（円）" class="detail-input money-input" inputmode="numeric" :readonly="自社発行" :required="入力必須('金額')"
                 :maxlength="金額入力中 ? 12 : 15" @focus="金額選択" @blur="金額入力中 = false"></span>
             </label>
             <div v-if="自社発行" class="detail-row">
@@ -380,14 +386,14 @@ onBeforeUnmount(() => {
                 <span>伝票番号：{{ 保存済み文書.伝票番号 }}</span>
               </div>
             </div>
-            <label v-else class="detail-row"><span class="detail-label">伝票番号</span>
-              <span class="detail-value"><input v-model.trim="form.伝票番号" aria-label="伝票番号" class="detail-input" maxlength="100" placeholder="任意"></span>
+            <label v-else class="detail-row"><span class="detail-label">伝票番号<span v-if="入力必須('伝票番号')" class="required-mark" aria-hidden="true">*</span></span>
+              <span class="detail-value"><input v-model.trim="form.伝票番号" aria-label="伝票番号" class="detail-input" maxlength="100" :required="入力必須('伝票番号')" :placeholder="入力必須('伝票番号') ? undefined : '任意'"></span>
             </label>
             <div v-if="編集" class="detail-row">
               <span class="detail-label">用紙サイズ</span>
               <span class="detail-value">{{ 保存済み文書?.用紙サイズ ? 用紙サイズ表示(保存済み文書.用紙サイズ) : '未設定' }}</span>
             </div>
-            <label class="detail-row"><span class="detail-label">備考</span><span class="detail-value"><textarea v-model.trim="form.備考" class="detail-input" rows="3" maxlength="4000"></textarea></span></label>
+            <label class="detail-row"><span class="detail-label">備考<span v-if="入力必須('備考')" class="required-mark" aria-hidden="true">*</span></span><span class="detail-value"><textarea v-model.trim="form.備考" aria-label="備考" class="detail-input" rows="3" maxlength="4000" :required="入力必須('備考')"></textarea></span></label>
             <div v-if="保存済み文書" class="detail-row"><span class="detail-label">原本</span>
               <span class="detail-value filing-values">
                 <span class="original-name" :title="保存済み文書.原本ファイル名">{{ 保存済み文書.原本ファイル名 || '原本ファイル名未取得' }}</span>

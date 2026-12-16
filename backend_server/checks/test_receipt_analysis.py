@@ -28,7 +28,7 @@ class ReceiptAnalysisTests(unittest.TestCase):
         app = FastAPI()
         app.include_router(F文書内容.router)
         tmp = self.enterContext(TemporaryDirectory())
-        engine = _engine(str(Path(tmp) / "files_v20261214.db"))
+        engine = _engine(str(Path(tmp) / "files_v20261215.db"))
         self.addCleanup(engine.dispose)
         initialize_filing(engine)
         def db():

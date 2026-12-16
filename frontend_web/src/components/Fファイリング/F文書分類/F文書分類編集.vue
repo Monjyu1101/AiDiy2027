@@ -10,7 +10,7 @@ import { saveReturnMessage } from '../../../utils/listSessionState';
 import F画面見出し from '../F画面見出し.vue';
 import FilingAudit from '../F保守項目.vue';
 import { F編集遷移 } from '../F画面遷移';
-import { プリンター候補, 文書分類操作, 文書エラー } from '../F文書内容/文書API';
+import { 必須項目欄, 新規分類の必須項目, プリンター候補, 文書分類操作, 文書エラー } from '../F文書内容/文書API';
 import type { 文書分類 } from '../F文書内容/文書API';
 
 const { 保存不可, 入力変更, 変更リセット } = use編集変更();
@@ -19,7 +19,8 @@ const route = useRoute(), router = useRouter(), auth = useAuthStore();
 const { メニュー, 戻り先, 一覧へ戻る先 } = F編集遷移('F文書分類一覧');
 const id = computed(() => typeof route.query.文書分類ID === 'string' ? route.query.文書分類ID : '');
 const 名称 = ref(''), 有効 = ref(true), 印刷先 = ref('');
-const activeTab = ref<'content' | 'others'>('content');
+const activeTab = ref<'content' | 'required' | 'others'>('content');
+const 必須項目 = ref(新規分類の必須項目());
 const nameInput = ref<HTMLInputElement | null>(null);
 const 候補 = ref<string[]>([]), 候補案内 = ref('');
 const 保存中 = ref(false), 読込中 = ref(false), 準備済み = ref(false), エラー = ref('');
@@ -27,7 +28,7 @@ const 保守情報行 = ref<文書分類 | null>(null);
 let reading: AbortController | undefined;
 const life = new AbortController(), 初期値 = ref('');
 let 保存完了 = false;
-const 編集値 = () => JSON.stringify([名称.value, 有効.value, 印刷先.value]);
+const 編集値 = () => JSON.stringify([名称.value, 有効.value, 印刷先.value, 必須項目.value]);
 const 未保存 = computed(() => auth.isAdmin && 準備済み.value && 初期値.value !== 編集値());
 
 async function 読む() {
@@ -47,6 +48,7 @@ async function 読む() {
     名称.value = row?.文書分類名 ?? '';
     有効.value = row?.有効 ?? true;
     印刷先.value = row?.プリンター ?? '';
+    必須項目.value = { ...新規分類の必須項目(), ...row?.必須項目 };
     保守情報行.value = row;
     初期値.value = 編集値(); 準備済み.value = true;
   } catch (e) { if (!token.signal.aborted) エラー.value = 文書エラー(e, '文書分類を取得できません。'); }
@@ -64,7 +66,7 @@ async function 保存() {
   }
   保存中.value = true; エラー.value = '';
   try {
-    const body = { 文書分類名: 名称.value.trim(), プリンター: 印刷先.value || null };
+    const body = { 文書分類名: 名称.value.trim(), プリンター: 印刷先.value || null, 必須項目: 必須項目.value };
     if (id.value) await 文書分類操作('変更', { ...body, 文書分類ID: id.value, 有効: 有効.value }, life.signal);
     else await 文書分類操作('登録', body, life.signal);
     保存完了 = true;
@@ -102,6 +104,7 @@ onBeforeUnmount(() => {
       <form v-if="準備済み" class="detail-form" @input="入力変更" @change="入力変更" @submit.prevent="保存">
         <div class="tab-header">
           <button type="button" class="tab-btn" :class="{ active: activeTab === 'content' }" :aria-pressed="activeTab === 'content'" @click="activeTab = 'content'">内容</button>
+          <button type="button" class="tab-btn" :class="{ active: activeTab === 'required' }" :aria-pressed="activeTab === 'required'" @click="activeTab = 'required'">入力必須</button>
           <button type="button" class="tab-btn" :class="{ active: activeTab === 'others' }" :aria-pressed="activeTab === 'others'" @click="activeTab = 'others'">その他</button>
         </div>
         <fieldset class="detail-panel" :disabled="!auth.isAdmin || 保存中">
@@ -116,6 +119,13 @@ onBeforeUnmount(() => {
                 <option v-if="印刷先 && !候補.includes(印刷先)" :value="印刷先">{{ 印刷先 }}（設定済み）</option>
                 <option v-for="name in 候補" :key="name" :value="name">{{ name }}</option>
               </select> <small v-if="候補案内">{{ 候補案内 }}</small></span>
+            </label>
+          </template>
+          <template v-else-if="activeTab === 'required'">
+            <p>チェックした項目を、この文書分類の入力必須にします。</p>
+            <label v-for="[key, label] in 必須項目欄" :key="key" class="detail-row">
+              <span class="detail-label">{{ label }}</span>
+              <span class="detail-value"><input v-model="必須項目[key]" type="checkbox" :aria-label="`${label}を必須にする`">必須</span>
             </label>
           </template>
           <template v-else>

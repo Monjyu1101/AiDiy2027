@@ -1,9 +1,9 @@
 # COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
 # Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE.
 
-from sqlalchemy import inspect, Boolean, Column, ForeignKey, Index, Integer, String, Text, func, select, update
+from sqlalchemy import inspect, Boolean, Column, ForeignKey, Index, Integer, JSON, String, Text, func, select, update
 from sqlalchemy.dialects.sqlite import insert
-from sqlalchemy.orm import declarative_base, sessionmaker
+from sqlalchemy.orm import declarative_base, relationship, sessionmaker
 
 from audit_columns import 保守項目
 from core_crud.utils import create_audit_fields, update_audit_fields
@@ -53,6 +53,15 @@ def get_filing_db():
 
 
 初期文書分類 = ("開発資料", "領収書", "納品書", "その他", "売上伝票")
+初期伝票分類 = frozenset(("領収書", "納品書", "売上伝票"))
+
+
+def 分類既定必須(分類ID):
+    伝票 = 分類ID in 初期伝票分類
+    return {
+        "文書日付": True, "タイトル": True, "取引先ID": False, "取引先名": 伝票,
+        "金額": 伝票, "伝票番号": False, "備考": False,
+    }
 
 
 class F文書分類(保守項目, FilingBase):
@@ -61,6 +70,17 @@ class F文書分類(保守項目, FilingBase):
     文書分類名 = Column(String(80), nullable=False, unique=True)
     プリンター = Column(Text)
     有効 = Column(Boolean, nullable=False, default=True)
+    入力条件 = relationship("F文書分類入力条件", uselist=False, lazy="selectin")
+
+    def 必須項目(self):
+        return {**分類既定必須(self.文書分類ID), **(self.入力条件.設定 if self.入力条件 else {})}
+
+
+class F文書分類入力条件(保守項目, FilingBase):
+    # 既存の索引・発行履歴を保全する。新しいテーブルだけを起動時に作成する。
+    __tablename__ = "F文書分類入力条件"
+    文書分類ID = Column(String(40), ForeignKey("F文書分類.文書分類ID"), primary_key=True)
+    設定 = Column(JSON, nullable=False)
 
 
 class 文書採番エラー(RuntimeError):

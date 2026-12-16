@@ -15,6 +15,7 @@ JST = timezone(timedelta(hours=9))
     r"(?:作成|改訂)_(?:(?P<保存日時>[0-9]{8}_[0-9]{6}_[0-9]{6})_)?"
     r"(?P<文書ID>[0-9a-f]{32})(?:\.[a-z0-9]{1,12})?\Z"
 )
+日付なし = "日付なし"
 売上発行元 = "T商品売上"
 売上登録名 = re.compile(
     r"日付：(?P<日付>[0-9]{8}),(?P<取引先ID>[^：,]+)：(?P<取引先名>[^：,]+),"
@@ -67,7 +68,7 @@ def 文書束(category: str, document_date: str, partner: str, number: str, amou
 def 保存相対パス(category: str, document_date: str, partner: str, number: str, amount: int | None,
            filename: str, key: str, revised: bool) -> str:
     category_part = 安全な部分(category, 30)
-    compact = date.fromisoformat(document_date).isoformat().replace("-", "")
+    compact = date.fromisoformat(document_date).isoformat().replace("-", "") if document_date else 日付なし
     partner_part = 安全な部分(partner or "取引先なし", 34)
     number_part = 安全な部分(number or "番号なし", 22)
     amount_part = str(amount) if amount is not None else "金額なし"
@@ -101,7 +102,7 @@ def 妥当な登録名(parts: list[str]) -> bool:
         if not filename.startswith(category + "_"):
             return False
         tail = filename[len(category) + 1:]
-        if not re.fullmatch(rf"[0-9]{{8}}_.+_.+_(?:-?[0-9]+|金額なし)_{保存ファイル名.pattern}", tail):
+        if not re.fullmatch(rf"(?:[0-9]{{8}}|{日付なし})_.+_.+_(?:-?[0-9]+|金額なし)_{保存ファイル名.pattern}", tail):
             return False
     return all(p == p.strip(" .") and p.isprintable() and not 禁止.search(p) and not 予約名.fullmatch(p)
                and len(p.encode("utf-8")) <= limit for p, limit in zip(parts, (30, 190)))

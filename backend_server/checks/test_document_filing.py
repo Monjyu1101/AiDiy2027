@@ -38,7 +38,7 @@ class FilingTests(unittest.TestCase):
         C採番.__table__.create(core)
         self.enterContext(patch.object(database, "SessionLocal", sessionmaker(core)))
         self.enterContext(patch.object(filing, "原本ルート", return_value=self.root))
-        self.engine = database._engine(str(Path(temp) / "datas" / "files_v20261211.db"))
+        self.engine = database._engine(str(Path(temp) / "datas" / "files_v20261214.db"))
         self.addCleanup(self.engine.dispose)
         # 専用DBを初期化しても既存の表は上書きしない。
         with self.engine.begin() as db:
@@ -74,6 +74,66 @@ class FilingTests(unittest.TestCase):
     def post(self, name, body, who="owner"):
         headers = {"Authorization": f"Bearer {who}"} if who else {}
         return self.client.post("/core/F文書内容/" + name, json=body, headers=headers)
+
+    def master(self, route, payload, user="admin"):
+        return self.client.post("/core/F文書分類/" + route, json=payload,
+                                headers={"Authorization": f"Bearer {user}"})
+
+    def test_default_required_fields_and_zero_amount(self):
+        rows = self.master("一覧", {}).json()["data"]
+        for row in rows:
+            seeded_slip = row["文書分類ID"] in {"領収書", "納品書", "売上伝票"}
+            self.assertEqual(row["必須項目"], dict(文書日付=True, タイトル=True, 取引先ID=False,
+                取引先名=seeded_slip, 金額=seeded_slip, 伝票番号=False, 備考=False))
+        token = self.stage()
+        for blank in ({"文書分類ID": ""}, {"文書日付": ""}, {"タイトル": " "}, {"取引先名": ""}, {"金額": None}):
+            rejected = self.post("登録", {**self.meta, "取込ID": token, **blank})
+            self.assertEqual(rejected.status_code, 422, rejected.text)
+            self.assertTrue(filing.staging.path_for("owner", token).exists())
+        saved = self.post("登録", {**self.meta, "取込ID": token})
+        self.assertEqual(saved.status_code, 200, saved.text)
+        self.assertEqual(saved.json()["data"]["金額"], 0)
+
+    def test_editable_rules_keep_existing_database_and_document(self):
+        existing = self.register()
+        with self.engine.begin() as db:
+            db.exec_driver_sql('DROP TABLE "F文書分類入力条件"')
+        initialize_filing(self.engine)
+        self.assertEqual(self.original(existing).read_bytes(), self.content)
+        created = self.master("登録", {"文書分類名": "試験用",
+            "必須項目": {"文書日付": False, "タイトル": False, "取引先ID": True, "伝票番号": True, "備考": True}})
+        self.assertEqual(created.status_code, 200, created.text)
+        key = created.json()["data"]["文書分類ID"]
+        self.assertEqual(self.master("変更", {"文書分類ID": key, "文書分類名": "試験用", "有効": True,
+            "必須項目": {"備考": False}}, user="owner").status_code, 403)
+        self.assertEqual(self.master("変更", {"文書分類ID": key, "文書分類名": "試験用", "有効": True,
+            "必須項目": {"備考": "false"}}).status_code, 422)
+        payload = {**self.body, "文書分類ID": key, "文書日付": "", "タイトル": "", "取引先名": "", "備考": "", "金額": None}
+        rejected = self.post("登録", payload)
+        self.assertEqual(rejected.status_code, 422)
+        self.assertEqual(rejected.json()["detail"], "必須項目を入力してください：取引先ID、伝票番号、備考")
+        with Session(self.engine) as db:
+            db.add(M取引先(取引先ID="T101", 取引先名="取引先マスター", 取引先分類ID="1", 有効=True,
+                **create_audit_fields({"端末ID": "fixture"}, timestamp=filing.時計())))
+            db.commit()
+        saved = self.register(**{**payload, "取引先ID": "T101", "伝票番号": "001", "備考": "確認"})
+        self.assertEqual((saved["文書日付"], saved["タイトル"], saved["取引先名"]), ("", "", "取引先マスター"))
+        file = self.original(saved)
+        self.assertIn("_日付なし_", file.name)
+        self.assertEqual(self.post("ファイル", {"文書ID": saved["文書ID"]}).content, self.content)
+        from core_filing import recovery
+        self.assertEqual(recovery._名前の情報([file.parent.name, file.name], file.stat().st_mtime)[1], "")
+        changed = {"文書ID": saved["文書ID"], "文書分類ID": key, "伝票番号": "001", "備考": "確認", "有効": True}
+        self.assertEqual(self.post("変更", {**changed, "取引先ID": None}).status_code, 422)
+        self.assertEqual(self.post("変更", changed).status_code, 200)
+        initialize_filing(self.engine)
+        self.assertTrue(self.master("取得", {"文書分類ID": key}).json()["data"]["必須項目"]["取引先ID"])
+        # 一部の設定だけを変更しても、他のチェックは維持する。
+        changed_rule = self.master("変更", {"文書分類ID": key, "文書分類名": "試験用", "有効": True,
+            "必須項目": {"備考": False}})
+        self.assertEqual(changed_rule.status_code, 200, changed_rule.text)
+        self.assertTrue(changed_rule.json()["data"]["必須項目"]["取引先ID"])
+        self.assertEqual(self.post("変更", {**changed, "備考": ""}).status_code, 200)
 
     def register(self, **kwargs):
         response = self.post("登録", {**self.body, **kwargs})
@@ -197,7 +257,7 @@ class FilingTests(unittest.TestCase):
 
         previous_db = Path(self.engine.url.database)
         old_contents = previous_db.read_bytes()
-        next_db = self.root.parent / "datas" / "files_v20261214.db"
+        next_db = self.root.parent / "datas" / "files_v20261215.db"
         self.engine = database._engine(str(next_db))
         self.addCleanup(self.engine.dispose)
         initialize_filing(self.engine)
@@ -238,6 +298,11 @@ class FilingTests(unittest.TestCase):
                     self.assertEqual((saved.文書ID, saved.相対パス, saved.金額), (key, original, amount))
                     self.assertEqual(saved.SHA256, hashlib.sha256(self.content).hexdigest())
                 self.assertEqual(self.post("ファイル", {"文書ID": key}, who="admin").content, self.content)
+                self.assertEqual(self.post("変更", {**payload, "金額": None}, who="admin").status_code, 422)
+                category = self.master("取得", {"文書分類ID": row["文書分類ID"]}).json()["data"]
+                relaxed = self.master("変更", {"文書分類ID": category["文書分類ID"], "文書分類名": category["文書分類名"],
+                    "有効": category["有効"], "必須項目": {"金額": False}})
+                self.assertEqual(relaxed.status_code, 200, relaxed.text)
                 for replacement in (123, None):
                     changed = self.post("変更", {**payload, "金額": replacement}, who="admin")
                     self.assertEqual(changed.status_code, 200, changed.text)
@@ -453,9 +518,9 @@ class FilingTests(unittest.TestCase):
     def test_windows_safe_metadata_and_file_name_has_no_saved_timestamp(self):
         partner = "../A:営業/本部 " + "長" * 80
         with patch.object(filing, "時計", return_value="2026-12-10T23:00:00.123456+00:00"):
-            original = self.register(取引先名=partner, 金額=None, ファイル名="写真.JPG")
+            original = self.register(文書分類ID="その他", 取引先名=partner, 金額=None, ファイル名="写真.JPG")
         stored = self.original(original)
-        self.assertEqual(stored.parent.name, "領収書")
+        self.assertEqual(stored.parent.name, "その他")
         self.assertIn("_番号なし_金額なし_", stored.name)
         self.assertNotIn(":", stored.name)
         self.assertTrue(stored.name.endswith(f"_作成_{original['文書ID']}.jpg"))

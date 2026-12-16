@@ -25,7 +25,7 @@ class DatabaseHomePathTest(unittest.TestCase):
             old.write_bytes(b"keep")
             with patch.object(Path, "home", return_value=home):
                 names = {"core": "core_v20261101.db", "apps": "apps_v20261212.db", "diary": "diary_v20261211.db",
-                         "files": "files_v20261214.db"}
+                         "files": "files_v20261215.db"}
                 paths = {kind: database_path(kind) for kind in names}
                 self.assertEqual(paths, {kind: home / ".aidiy" / "datas" / name for kind, name in names.items()})
                 self.assertFalse(database_dir().exists(), "パス取得だけでは保存先を作らない")
@@ -46,6 +46,8 @@ class DatabaseHomePathTest(unittest.TestCase):
                     diary.dispose()
                 legacy_files = database_dir() / "files.db"
                 legacy_files.write_bytes(b"legacy filing index")
+                previous_files = database_dir() / "files_v20261214.db"
+                previous_files.write_bytes(b"previous filing index")
                 original = home / ".aidiy" / "files" / "領収書" / "original.pdf"
                 original.parent.mkdir(parents=True)
                 original.write_bytes(b"fixture original")
@@ -57,12 +59,14 @@ class DatabaseHomePathTest(unittest.TestCase):
                 filing = database._engine(str(paths["files"]))
                 try:
                     self.assertEqual(set(inspect(filing).get_table_names()),
-                                     {"F文書内容", "F文書分類", "F文書印刷確認", "F文書発行", "F文書印刷", "F文書再印刷"})
+                                     {"F文書内容", "F文書分類", "F文書分類入力条件", "F文書印刷確認",
+                                      "F文書発行", "F文書印刷", "F文書再印刷"})
                     self.assertIn("プリンター", {col["name"] for col in inspect(filing).get_columns("F文書分類")})
                 finally:
                     filing.dispose()
                 self.assertEqual(legacy_files.read_bytes(), b"legacy filing index")
                 self.assertEqual(original.read_bytes(), b"fixture original")
-                self.assertEqual({path.name for path in database_dir().glob("*.db")}, {*names.values(), old_apps.name, legacy_files.name})
+                self.assertEqual({path.name for path in database_dir().glob("*.db")}, {*names.values(), old_apps.name, legacy_files.name, previous_files.name})
+                self.assertEqual(previous_files.read_bytes(), b"previous filing index")
                 self.assertEqual(old_apps.read_bytes(), b"legacy apps")
             self.assertEqual(old.read_bytes(), b"keep")
