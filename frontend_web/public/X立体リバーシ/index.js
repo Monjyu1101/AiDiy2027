@@ -5,7 +5,7 @@
 // https://github.com/monjyu1101/AiDiy2027
 // -*- coding: utf-8 -*-
 
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.179.1/build/three.module.js';
+const THREE = await import('https://cdn.jsdelivr.net/npm/three@0.179.1/build/three.module.js').catch(() => null);
 
 const SIZE = 4;
 const PLAYERS = {
@@ -59,22 +59,10 @@ const FACE_NORMALS = {
 };
 const FACE_VISIBLE_THRESHOLD = 0.18;
 
-// 青石・赤石のマテリアル定義（先手青 vs 後手赤 サイバーパンク配色）
+// 深い釉薬色と中立光で、発光に頼らず青石と赤石を見分けられるようにする。
 const PIECE_DEFS = {
-  black: {
-    color: 0x00051a,        // 深青（先手）
-    emissive: 0x0055dd,     // 青発光
-    emissiveIntensity: 1.2,
-    roughness: 0.28,
-    metalness: 0.70,
-  },
-  white: {
-    color: 0x1a0003,        // 深紅（後手CPU）
-    emissive: 0xcc1100,     // 赤熱発光
-    emissiveIntensity: 1.2,
-    roughness: 0.28,
-    metalness: 0.70,
-  },
+  black: { color: 0x216ee6, emissive: 0x04357a, emissiveIntensity: 0.26, roughness: 0.25, metalness: 0.26 },
+  white: { color: 0xe7454e, emissive: 0x6b080a, emissiveIntensity: 0.24, roughness: 0.25, metalness: 0.26 },
 };
 
 // WebAudio による効果音（音源ファイル不要のシンセ音）
@@ -167,6 +155,11 @@ class CubeReversi {
     this.bindEvents();
     this.init3d();
     this.reset();
+    document.getElementById('cube-status').hidden = true;
+    document.getElementById('face-controls').hidden = false;
+    this.canvas3d.addEventListener('webglcontextlost', () => {
+      showCubeUnavailable('3D描画が中断されました。ページを再読み込みしてください。');
+    });
   }
 
   cacheElements() {
@@ -853,30 +846,26 @@ class CubeReversi {
   // ─── 3D ───────────────────────────────────────────────────
 
   init3d() {
-    if (!this.canvas3d || !THREE.WebGLRenderer) return;
-
     const renderer = new THREE.WebGLRenderer({ canvas: this.canvas3d, antialias: true, alpha: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.65));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.13;
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
-    camera.position.set(0, 0, 8.4);
+    camera.position.set(0, 0, 9.5);
 
     const cube = new THREE.Group();
     scene.add(cube);
 
-    // サイバーパンクライティング
-    scene.add(new THREE.AmbientLight(0x0a1830, 1.10));
-    // シアンキーライト（上前方）
-    const keyLight = new THREE.DirectionalLight(0x00c8ff, 1.55);
-    keyLight.position.set(4, 6, 8);
+    scene.add(new THREE.HemisphereLight(0xd8efff, 0x967252, 1.28));
+    const keyLight = new THREE.DirectionalLight(0xffebd3, 2.10);
+    keyLight.position.set(5, 6, 7);
     scene.add(keyLight);
-    // マゼンタフィルライト（下後方）
-    const fillLight = new THREE.DirectionalLight(0xaa00ff, 0.65);
-    fillLight.position.set(-5, -4, 3);
+    const fillLight = new THREE.DirectionalLight(0x81bdff, 0.68);
+    fillLight.position.set(-5, 1, 3);
     scene.add(fillLight);
-    // リムライト（コマの輪郭強調）
-    const rimLight = new THREE.DirectionalLight(0x0066ff, 0.45);
-    rimLight.position.set(0, -2, -7);
+    const rimLight = new THREE.DirectionalLight(0xe8f5ff, 1.0);
+    rimLight.position.set(-2, 3, -8);
     scene.add(rimLight);
 
     const raycaster = new THREE.Raycaster();
@@ -886,7 +875,8 @@ class CubeReversi {
     this.build3dCube();
     this.bind3dControls();
     this.resize3d();
-    window.addEventListener('resize', () => this.resize3d());
+    this.resizeObserver = new ResizeObserver(() => this.resize3d());
+    this.resizeObserver.observe(this.canvas3d);
     this.animate3d();
   }
 
@@ -897,17 +887,20 @@ class CubeReversi {
     this.ringMeshes.clear();
     this.pieceMeshes.clear();
 
-    // ボード面: サイバーパンク暗黒
-    const boardMaterial = new THREE.MeshStandardMaterial({
-      color: 0x020810,
-      roughness: 0.55,
-      metalness: 0.18,
-      side: THREE.DoubleSide,
-    });
-    // グリッド線: ネオンシアン
-    const lineMaterial = new THREE.LineBasicMaterial({ color: 0x00ccff, transparent: true, opacity: 0.62 });
+    // 共通形状を使う。装飾タイルは面ごとに一括描画し、着手判定は従来のプレーンに任せる。
+    const boardGeometry = new THREE.BoxGeometry(3.975, 3.975, 0.033);
+    const boardMaterial = new THREE.MeshStandardMaterial({ color: 0xae7741, roughness: 0.38, metalness: 0.47 });
+    const tileMaterial = new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.16 });
+    const tileGeometry = new THREE.BoxGeometry(0.956, 0.956, 0.030);
+    const tileMatrix = new THREE.Matrix4();
+    const tileColors = [new THREE.Color(0x193345), new THREE.Color(0x294c5b)];
+    const hitGeometry = new THREE.PlaneGeometry(0.965, 0.965);
+    const ringGeometry = new THREE.TorusGeometry(0.32, 0.023, 6, 28);
+    this.pieceGeometry = new THREE.LatheGeometry([
+      [0, -0.06], [0.268, -0.06], [0.312, -0.045], [0.327, -0.016],
+      [0.327, 0.022], [0.305, 0.054], [0.267, 0.069], [0, 0.069],
+    ].map(([r, y]) => new THREE.Vector2(r, y)), 32);
     const cellSize = 4 / SIZE;
-    const gap = 0.035;
 
     FACES.forEach((face) => {
       const faceGroup = new THREE.Group();
@@ -916,35 +909,33 @@ class CubeReversi {
       faceGroup.rotation.set(...transform.rotation);
       cube.add(faceGroup);
 
-      const plane = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), boardMaterial.clone());
-      plane.userData = { type: 'face', face: face.id };
-      faceGroup.add(plane);
-
-      for (let i = 0; i <= SIZE; i += 1) {
-        const p = -2 + i * cellSize;
-        const hGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-2, p, 0.015), new THREE.Vector3(2, p, 0.015)]);
-        const vGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(p, -2, 0.015), new THREE.Vector3(p, 2, 0.015)]);
-        faceGroup.add(new THREE.Line(hGeo, lineMaterial));
-        faceGroup.add(new THREE.Line(vGeo, lineMaterial));
-      }
+      const plate = new THREE.Mesh(boardGeometry, boardMaterial);
+      plate.position.z = -0.017;
+      faceGroup.add(plate);
+      const tiles = new THREE.InstancedMesh(tileGeometry, tileMaterial, SIZE * SIZE);
+      faceGroup.add(tiles);
 
       for (let row = 0; row < SIZE; row += 1) {
         for (let col = 0; col < SIZE; col += 1) {
           const key = this.key({ face: face.id, row, col });
+          const cx = -2 + (col + 0.5) * cellSize;
+          const cy =  2 - (row + 0.5) * cellSize;
+          const tileIndex = row * SIZE + col;
+          tiles.setMatrixAt(tileIndex, tileMatrix.makeTranslation(cx, cy, 0));
+          tiles.setColorAt(tileIndex, tileColors[(row + col) % 2]);
           // クリック判定用の不可視プレーン
           const cell = new THREE.Mesh(
-            new THREE.PlaneGeometry(cellSize - gap, cellSize - gap),
+            hitGeometry,
             new THREE.MeshBasicMaterial({ color: 0x5effc6, transparent: true, opacity: 0, side: THREE.DoubleSide }),
           );
-          cell.position.set(-2 + (col + 0.5) * cellSize, 2 - (row + 0.5) * cellSize, 0.025);
+          cell.position.set(cx, cy, 0.025);
+          cell.visible = false;
           cell.userData = { type: 'cell', face: face.id, row, col, highlightType: null };
           faceGroup.add(cell);
           this.cellMeshes.set(key, cell);
-          const cx = -2 + (col + 0.5) * cellSize;
-          const cy =  2 - (row + 0.5) * cellSize;
-          // 内側ネオンリング（太め・高輝度）
+          // 置ける場所だけリングを描画する。
           const ring = new THREE.Mesh(
-            new THREE.TorusGeometry(0.32, 0.022, 8, 48),
+            ringGeometry,
             new THREE.MeshStandardMaterial({
               color: 0x0088ff,
               emissive: 0x0044ff,
@@ -956,6 +947,7 @@ class CubeReversi {
             }),
           );
           ring.position.set(cx, cy, 0.09);
+          ring.visible = false;
           ring.userData = { type: 'ring', face: face.id, row, col, highlightType: null };
           faceGroup.add(ring);
           this.ringMeshes.set(key, ring);
@@ -973,9 +965,10 @@ class CubeReversi {
       const ht = isLast ? 'last' : isLegal ? (this.mode === 'challenge' ? 'challenge' : 'legal') : null;
       mesh.userData.highlightType = ht;
       // last マスのみ cellMesh で白フラット表示、他は常に非表示（クリック専用）
+      mesh.visible = ht === 'last';
       if (ht === 'last') {
-        mesh.material.color.set(0xffffff);
-        mesh.material.opacity = 0.45;
+        mesh.material.color.set(0xf4c274);
+        mesh.material.opacity = 0.52;
       } else {
         mesh.material.opacity = 0;
       }
@@ -984,7 +977,7 @@ class CubeReversi {
       const ring = this.ringMeshes.get(key);
       if (ring) {
         ring.userData.highlightType = htRing;
-        if (!htRing) ring.material.opacity = 0;
+        if (!htRing) ring.visible = false;
       }
     });
 
@@ -1024,7 +1017,7 @@ class CubeReversi {
       roughness: def.roughness,
       metalness: def.metalness,
     });
-    const piece = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.12, 40), material);
+    const piece = new THREE.Mesh(this.pieceGeometry, material);
     piece.position.copy(cell.position);
     piece.position.z = 0.105;
     piece.rotation.x = Math.PI / 2;
@@ -1042,7 +1035,6 @@ class CubeReversi {
     const piece = this.pieceMeshes.get(key);
     if (!piece) return;
     piece.parent?.remove(piece);
-    piece.geometry.dispose();
     piece.material.dispose();
     this.pieceMeshes.delete(key);
   }
@@ -1158,7 +1150,15 @@ class CubeReversi {
 
   bind3dControls() {
     const canvas = this.canvas3d;
+    const animating = () => this.challengeTransitioning || Boolean(this.postMoveTimer) || this.cameraQueue.length > 0;
+    for (const button of document.querySelectorAll('#face-controls button')) {
+      button.addEventListener('click', () => {
+        if (!animating() && !this.isDragging3d) this.focus3dCamera(button.dataset.face);
+      });
+    }
     canvas.addEventListener('pointerdown', (event) => {
+      if (!event.isPrimary || event.button !== 0 || animating()) return;
+      this.dragPointerId = event.pointerId;
       this.isDragging3d = true;
       this.dragMoved3d = false;
       this.cameraMotion = null;
@@ -1167,7 +1167,7 @@ class CubeReversi {
       canvas.setPointerCapture(event.pointerId);
     });
     canvas.addEventListener('pointermove', (event) => {
-      if (!this.isDragging3d) return;
+      if (!this.isDragging3d || event.pointerId !== this.dragPointerId) return;
       const dx = event.clientX - this.dragStart.x;
       const dy = event.clientY - this.dragStart.y;
       if (Math.hypot(dx, dy) > 6) this.dragMoved3d = true;
@@ -1175,19 +1175,22 @@ class CubeReversi {
       this.cubeRotation.x = Math.max(-1.35, Math.min(1.1, this.rotationStart.x + dy * 0.008));
     });
     canvas.addEventListener('pointerup', (event) => {
+      if (!this.isDragging3d || event.pointerId !== this.dragPointerId) return;
       this.isDragging3d = false;
       canvas.releasePointerCapture(event.pointerId);
       if (!this.dragMoved3d) {
         this.handle3dPick(event);
       }
     });
-    canvas.addEventListener('pointercancel', () => {
-      this.isDragging3d = false;
-    });
+    for (const type of ['pointercancel', 'lostpointercapture']) {
+      canvas.addEventListener(type, (event) => {
+        if (event.pointerId === this.dragPointerId) this.isDragging3d = false;
+      });
+    }
   }
 
   handle3dPick(event) {
-    if (!this.three || this.gameOver || this.cpuThinking || this.challengeTransitioning) return;
+    if (!this.three || this.gameOver || this.cpuThinking || this.challengeTransitioning || this.flipAnimations.length > 0) return;
     if (this.isCpuControlled(this.currentPlayer)) return;
     const rect = this.canvas3d.getBoundingClientRect();
     this.three.pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
@@ -1207,6 +1210,7 @@ class CubeReversi {
     const height = Math.max(1, Math.floor(rect.height));
     this.three.renderer.setSize(width, height, false);
     this.three.camera.aspect = width / height;
+    this.three.camera.position.z = 9.5 / Math.min(1, this.three.camera.aspect);
     this.three.camera.updateProjectionMatrix();
   }
 
@@ -1221,7 +1225,8 @@ class CubeReversi {
 
     this.ringMeshes.forEach((ring) => {
       const ht = ring.userData.highlightType;
-      if (isAnimating || !ht) { ring.material.opacity = 0; return; }
+      ring.visible = !isAnimating && Boolean(ht);
+      if (!ring.visible) return;
       const phase = (ring.userData.row * SIZE + ring.userData.col) * 0.72;
       ring.position.z = 0.09 + 0.030 * Math.sin(now * 0.0024 + phase);
       ring.rotation.z = now * 0.0012;
@@ -1356,6 +1361,21 @@ class CubeReversi {
   }
 }
 
-window.addEventListener('DOMContentLoaded', () => {
-  new CubeReversi();
-});
+function showCubeUnavailable(message) {
+  const status = document.getElementById('cube-status');
+  status.textContent = message;
+  status.hidden = false;
+  document.getElementById('face-controls').hidden = true;
+  for (const input of document.querySelectorAll('.controls button, .controls input')) input.disabled = true;
+}
+
+if (!THREE) {
+  showCubeUnavailable('3Dライブラリを読み込めませんでした。ネット接続を確認して再読み込みしてください。');
+} else {
+  try {
+    new CubeReversi();
+  } catch (error) {
+    console.error(error);
+    showCubeUnavailable('3D盤面を起動できませんでした。WebGLを利用できるブラウザで開き直してください。');
+  }
+}

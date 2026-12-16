@@ -380,7 +380,7 @@ input {
 
 .cube-3d-panel {
   display: grid;
-  grid-template-rows: 26px 1fr;
+  grid-template-rows: 34px minmax(0, 1fr) auto;
   border: 1px solid rgba(0, 200, 255, 0.35);
   background: radial-gradient(ellipse at 50% 40%, rgba(0, 60, 120, 0.22), rgba(2, 5, 14, 0.96) 70%);
   box-shadow:
@@ -389,23 +389,11 @@ input {
     0 10px 30px rgba(0, 0, 0, 0.55);
   overflow: hidden;
   min-height: 0;
+  min-width: 0;
   position: relative;
-}
-
-/* スキャンライン効果 */
-.cube-3d-panel::after {
-  content: "";
-  position: absolute;
-  inset: 26px 0 0 0;
-  background: repeating-linear-gradient(
-    0deg,
-    transparent 0px,
-    transparent 3px,
-    rgba(0, 0, 0, 0.10) 3px,
-    rgba(0, 0, 0, 0.10) 4px
-  );
-  pointer-events: none;
-  z-index: 2;
+  border-radius: 13px;
+  border-color: #7794a178;
+  background: radial-gradient(ellipse at 54% 44%, #334b5b 0%, #1c2c3e 40%, #0a1425 78%);
 }
 
 .cube-3d-header {
@@ -427,7 +415,7 @@ input {
 }
 
 .cube-3d-header small {
-  color: #205a70;
+  color: #bdd4e0;
   font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
@@ -441,6 +429,8 @@ input {
   height: 100%;
   display: block;
   cursor: crosshair;
+  min-height: 0;
+  touch-action: none;
   position: relative;
   z-index: 1;
 }
@@ -719,23 +709,54 @@ input {
   100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
 }
 
-/* ─── レスポンシブ ──────────────────────────── */
+/* 見たい面に直接回り込める。ドラッグと併用可能。 */
+.face-controls {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px;
+  background: #101d2bdb;
+  border-top: 1px solid #9fb4c844;
+  z-index: 3;
+}
+.face-controls[hidden], .cube-status[hidden] { display: none; }
+.face-controls button {
+  min-width: 36px;
+  min-height: 34px;
+  border: 1px solid #758da9;
+  border-radius: 6px;
+  background: #25384f;
+  color: #edf5ff;
+  cursor: pointer;
+}
+.face-controls button:hover { background: #385773; }
+.face-controls button:focus-visible { outline: 2px solid #ffda98; outline-offset: 2px; }
+.cube-status {
+  position: absolute;
+  inset: 30% 12% auto;
+  z-index: 4;
+  text-align: center;
+  color: #f4e3bf;
+  background: #101d2b;
+  padding: .8em;
+  border: 1px solid #a88e62;
+  border-radius: 8px;
+}
 
 @media (max-width: 900px) {
   body { overflow: auto; }
-
   .app-shell {
     height: auto;
     min-height: 100%;
-    grid-template-columns: 1fr;
-    grid-template-rows: auto minmax(480px, 70vh);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    padding: 6px;
   }
-
   .side-panel { overflow-y: visible; }
-  .cube-3d-panel { min-height: 480px; }
+  .cube-3d-panel { grid-row: 1; height: clamp(272px, 90dvh, 570px); }
+  .face-controls button { min-width: 39px; min-height: 38px; }
   .legend { gap: 10px; }
-  .challenge-banner__text strong { font-size: 30px; }
-  .result-banner__text strong { font-size: 30px; }
+  .challenge-banner__text strong, .result-banner__text strong { font-size: 26px; }
   .flip-popup { font-size: 24px; }
   .flip-popup.big { font-size: 34px; }
 }
