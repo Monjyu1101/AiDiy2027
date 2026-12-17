@@ -48,7 +48,6 @@ class AiDiyIntroduction {
 
         this.autoScrollEnabled = false;
         this.scrollTimeout = null;
-        this.userInteracted = false;
         this.autoScrollSpeed = 1;
         this.expectedScrollY = 0;
 
@@ -59,98 +58,9 @@ class AiDiyIntroduction {
     }
 
     init() {
-        this.setupTitleAnimation();
         this.setupTypewriter();
         this.setupScrollAnimations();
         this.setupAutoScroll();
-    }
-
-    // -----------------------------------------------------------------
-    // タイトル合体演出 + 衝突パーティクル爆発
-    // -----------------------------------------------------------------
-    setupTitleAnimation() {
-        const leftEl   = document.getElementById('title-left');
-        const rightEl  = document.getElementById('title-right');
-        const assembly = document.getElementById('hero-title-assembly');
-        const flashEl  = document.getElementById('title-flash');
-        const finalEl  = document.getElementById('hero-title-final');
-        if (!leftEl || !finalEl) return;
-
-        // slideIn: delay 0.2s + duration 0.75s = ~0.95s 完了 → 1.05s で合体開始
-        setTimeout(() => {
-            leftEl.classList.add('merging');
-            rightEl.classList.add('merging');
-            if (flashEl) flashEl.classList.add('active');
-
-            // 衝突の瞬間にパーティクル爆発を実発動
-            if (!prefersReducedMotion) {
-                this._spawnImpactParticles();
-            }
-
-            setTimeout(() => {
-                if (assembly) assembly.style.visibility = 'hidden';
-                finalEl.classList.add('revealed');
-            }, 350);
-        }, 1050);
-    }
-
-    _spawnImpactParticles() {
-        const cx = window.innerWidth / 2;
-        const cy = (() => {
-            const el = document.getElementById('hero-title-assembly');
-            if (!el) return window.innerHeight * 0.35;
-            const r = el.getBoundingClientRect();
-            return r.top + r.height / 2;
-        })();
-
-        const COLORS = ['#00ffff', '#ff00ff', '#ffff00', '#ffffff', '#00ff88'];
-        const count  = 40;
-
-        // 一括レイヤーに追加して DOM 負荷を最小化
-        const layer = document.createElement('div');
-        layer.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:9999;';
-        document.body.appendChild(layer);
-
-        const dots = [];
-        for (let i = 0; i < count; i++) {
-            const angle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.5;
-            const speed = 90 + Math.random() * 180;
-            const dx    = Math.cos(angle) * speed;
-            const dy    = Math.sin(angle) * speed;
-            const color = COLORS[(Math.random() * COLORS.length) | 0];
-            const sz    = 3 + Math.random() * 4;
-            const dur   = 700 + Math.random() * 500;
-
-            const dot = document.createElement('div');
-            dot.style.cssText =
-                `position:absolute;border-radius:50%;` +
-                `width:${sz}px;height:${sz}px;` +
-                `background:${color};box-shadow:0 0 10px ${color};` +
-                `left:${cx}px;top:${cy}px;` +
-                `transform:translate3d(0,0,0);` +
-                `will-change:transform,opacity;`;
-            layer.appendChild(dot);
-            dots.push({ dot, dx, dy, dur, start: 0 });
-        }
-
-        const start = performance.now();
-        const tick = (now) => {
-            let allDone = true;
-            for (const d of dots) {
-                const p = Math.min(1, (now - start) / d.dur);
-                if (p < 1) allDone = false;
-                const e = 1 - p * p;
-                // translate3d で GPU 合成
-                d.dot.style.transform = `translate3d(${d.dx * p}px, ${d.dy * p}px, 0)`;
-                d.dot.style.opacity   = String(e);
-            }
-            if (allDone) {
-                layer.remove();
-            } else {
-                requestAnimationFrame(tick);
-            }
-        };
-        requestAnimationFrame(tick);
     }
 
     // -----------------------------------------------------------------
@@ -159,6 +69,10 @@ class AiDiyIntroduction {
     setupTypewriter() {
         const el = document.getElementById('typing-text');
         if (!el) return;
+        if (prefersReducedMotion) {
+            el.textContent = this.typewriterTexts[0];
+            return;
+        }
         this.typeNextText();
     }
 
@@ -248,6 +162,7 @@ class AiDiyIntroduction {
 
     animateCounters() {
         const counters = document.querySelectorAll('.stat-number');
+        if (prefersReducedMotion) return;
         let remaining = counters.length;
         counters.forEach(counter => {
             const target = parseInt(counter.dataset.count, 10);
@@ -284,63 +199,55 @@ class AiDiyIntroduction {
     // 自動スクロール
     // -----------------------------------------------------------------
     setupAutoScroll() {
-        if (prefersReducedMotion) return;
-        setTimeout(() => {
-            if (!this.userInteracted) this.startAutoScroll();
-        }, 10000);
-        this.setupUserInteractionDetection();
-    }
-
-    setupUserInteractionDetection() {
-        const events = ['wheel', 'touchstart', 'touchmove', 'keydown', 'click'];
-        for (const name of events) {
-            window.addEventListener(name, () => {
-                this.userInteracted = true;
-                if (this.autoScrollEnabled) this.stopAutoScroll();
-            }, { passive: true });
+        const button = document.getElementById('guided-scroll');
+        if (!button || prefersReducedMotion) return;
+        this.scrollButton = button;
+        button.hidden = false;
+        button.addEventListener('click', () => {
+            if (this.autoScrollEnabled) this.stopAutoScroll();
+            else this.startAutoScroll();
+        });
+        const interrupt = event => {
+            if (this.autoScrollEnabled && !button.contains(event.target)) this.stopAutoScroll();
+        };
+        for (const name of ['wheel', 'touchstart', 'keydown', 'pointerdown']) {
+            window.addEventListener(name, interrupt, { passive: true });
         }
         window.addEventListener('scroll', () => {
-            if (!this.autoScrollEnabled) return;
-            const diff = Math.abs(window.scrollY - this.expectedScrollY);
-            if (diff > 10) {
-                this.userInteracted = true;
+            if (this.autoScrollEnabled && Math.abs(window.scrollY - this.expectedScrollY) > 10) {
                 this.stopAutoScroll();
             }
         }, { passive: true });
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) this.stopAutoScroll();
+        });
+        window.addEventListener('pagehide', () => this.stopAutoScroll());
     }
 
     startAutoScroll() {
-        if (this.scrollTimeout || this.userInteracted) return;
+        if (this.autoScrollEnabled || !this.scrollButton) return;
         this.autoScrollEnabled = true;
-        this.expectedScrollY = window.scrollY;
-        showNotification('自動スクロール開始', 2000);
-
-        const scrollInterval = 21;
+        this.scrollButton.textContent = '自動スクロール停止';
+        this.scrollButton.setAttribute('aria-pressed', 'true');
         const step = () => {
-            if (!this.autoScrollEnabled) { clearTimeout(this.scrollTimeout); return; }
-            const prev = window.scrollY;
-            window.scrollBy(0, this.autoScrollSpeed);
-            const now = window.scrollY;
-            this.expectedScrollY = now;
-            if (prev === now) {
-                showNotification('最下部に到達', 2000);
-                this.stopAutoScroll();
-                return;
-            }
-            this.scrollTimeout = setTimeout(step, scrollInterval);
+            if (!this.autoScrollEnabled) return;
+            const previous = window.scrollY;
+            window.scrollBy({ top: this.autoScrollSpeed, behavior: 'instant' });
+            this.expectedScrollY = window.scrollY;
+            if (previous === this.expectedScrollY) this.stopAutoScroll();
+            else this.scrollTimeout = setTimeout(step, 21);
         };
         step();
     }
 
     stopAutoScroll() {
-        if (this.scrollTimeout) {
-            clearTimeout(this.scrollTimeout);
-            this.scrollTimeout = null;
-        }
-        if (this.autoScrollEnabled && this.userInteracted) {
-            showNotification('自動スクロール停止', 1500);
-        }
+        clearTimeout(this.scrollTimeout);
+        this.scrollTimeout = null;
         this.autoScrollEnabled = false;
+        if (this.scrollButton) {
+            this.scrollButton.textContent = '自動スクロール';
+            this.scrollButton.setAttribute('aria-pressed', 'false');
+        }
     }
 
     destroy() {
@@ -348,22 +255,6 @@ class AiDiyIntroduction {
         if (this._typeTimer)     clearTimeout(this._typeTimer);
         if (this._nextTypeTimer) clearTimeout(this._nextTypeTimer);
     }
-}
-
-// --------------------------------------------------------------------
-// 通知トースト（独立関数・jQuery 不要）
-// --------------------------------------------------------------------
-function showNotification(message, duration = 2000) {
-    const existing = document.querySelector('.auto-scroll-notification');
-    if (existing) existing.remove();
-
-    const n = document.createElement('div');
-    n.className = 'auto-scroll-notification';
-    n.textContent = message;
-    document.body.appendChild(n);
-
-    setTimeout(() => { n.classList.add('fade-out'); }, Math.max(0, duration - 300));
-    setTimeout(() => { n.remove(); }, duration);
 }
 
 // --------------------------------------------------------------------
@@ -510,17 +401,46 @@ function setupMouseGlow() {
 // --------------------------------------------------------------------
 function setupScrollProgress() {
     const bar = document.getElementById('fx-progress');
-    if (!bar) return;
+    const nav = document.querySelector('.page-nav');
+    if (!bar || !nav) return;
+    const chapters = Array.from(nav.querySelectorAll('a[href^="#"]')).map(link => ({
+        link,
+        target: document.getElementById(decodeURIComponent(link.hash.slice(1))),
+    })).filter(entry => entry.target).sort((a, b) => {
+        if (a.target === b.target) return 0;
+        return a.target.compareDocumentPosition(b.target) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
+    });
     let ticking = false;
+    let active = null;
+    let navBottom = 0;
+    const measureNav = () => {
+        navBottom = nav.getBoundingClientRect().height;
+        document.documentElement.style.setProperty('--intro-top', (navBottom + 11) + 'px');
+    };
     const update = () => {
-        const h = document.documentElement.scrollHeight - window.innerHeight;
-        const p = h > 0 ? Math.min(100, Math.max(0, (window.scrollY / h) * 100)) : 0;
-        bar.style.width = p + '%';
+        const range = document.documentElement.scrollHeight - window.innerHeight;
+        bar.style.width = (range > 0 ? Math.min(100, Math.max(0, window.scrollY / range * 100)) : 0) + '%';
+        const threshold = navBottom + 36;
+        const chapter = chapters.findLast(entry => entry.target.getBoundingClientRect().top <= threshold)
+            || chapters[0];
+        if (chapter !== active) {
+            active?.link.removeAttribute('aria-current');
+            chapter?.link.setAttribute('aria-current', 'location');
+            active = chapter;
+        }
         ticking = false;
     };
-    window.addEventListener('scroll', () => {
-        if (!ticking) { requestAnimationFrame(update); ticking = true; }
-    }, { passive: true });
+    const schedule = () => {
+        if (!ticking) {
+            ticking = true;
+            requestAnimationFrame(update);
+        }
+    };
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('hashchange', schedule);
+    window.addEventListener('resize', () => { measureNav(); schedule(); }, { passive: true });
+    if ('ResizeObserver' in window) new ResizeObserver(() => { measureNav(); schedule(); }).observe(nav);
+    measureNav();
     update();
 }
 

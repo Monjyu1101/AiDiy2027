@@ -1,0 +1,143 @@
+/* COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
+ * Licensed under "AiDiy 公開利用ライセンス v1.1".
+ * See LICENSE for full terms. https://github.com/monjyu1101/AiDiy2027 */
+:root { --intro-ink: #f3f4ec; --intro-muted: #bdc9d9; --intro-mint: #9ce8d8; --intro-violet: #d7bfff;
+    --intro-line: #a9c4e440; --intro-top: 75px; scroll-padding-top: var(--intro-top); }
+.intro-showcase {
+    background: #101524;
+    color: var(--intro-ink);
+    font-family: "Noto Sans JP", "Yu Gothic UI", Meiryo, sans-serif;
+    overflow-x: clip;
+}
+.intro-showcase .animated-bg {
+    background: radial-gradient(ellipse at 86% 0%, #372752 0, transparent 56%),
+        radial-gradient(ellipse at 6% 15%, #1c393d 0, transparent 51%), #101524;
+}
+.intro-showcase .page-nav {
+    padding: 8px max(12px, calc((100vw - 1160px) / 2));
+    background: #101826f5; border-bottom-color: var(--intro-line);
+    gap: 8px;
+}
+.intro-showcase .nav-brand { color: var(--intro-mint); flex-shrink: 0; padding: 2px 7px; }
+.intro-showcase .nav-links { gap: 3px; justify-content: center; }
+.intro-showcase .nav-links a {
+    min-height: 34px; padding: 3px 8px; border: 1px solid transparent;
+    border-radius: 6px; color: var(--intro-muted); white-space: nowrap;
+}
+.intro-showcase .nav-links a:hover, .intro-showcase .nav-links a[aria-current="location"] {
+    color: var(--intro-mint); background: #a1f0e814; border-color: #a1f0e842;
+}
+.guided-scroll {
+    min-height: 34px; padding: 4px 8px; flex-shrink: 0;
+    border: 1px solid var(--intro-line); border-radius: 7px;
+    background: #242e42; color: var(--intro-ink); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
+}
+.guided-scroll[hidden] { display: none; }
+.guided-scroll:hover, .guided-scroll[aria-pressed="true"] { color: var(--intro-mint); border-color: var(--intro-mint); }
+.intro-showcase :is(a,button,summary):focus-visible { outline: 2px solid #f4d19b; outline-offset: 3px; }
+
+.intro-showcase .hero-section {
+    max-width: 1200px; min-height: min(690px, calc(100vh - var(--intro-top))); margin: 0 auto;
+    padding: clamp(26px, 5vw, 72px) clamp(16px, 3vw, 32px);
+    display: grid; grid-template-columns: minmax(0, 1.36fr) minmax(275px, 1fr);
+    justify-content: normal; align-items: center; gap: clamp(16px, 4vw, 65px);
+    text-align: left; overflow: visible; isolation: isolate;
+}
+.intro-showcase .hero-section::before, .intro-showcase .hero-section::after { content: none; }
+.hero-copy { min-width: 0; }
+.intro-eyebrow { color: #f4d19b; font-size: 12px; font-weight: 750; letter-spacing: .15em; }
+.intro-eyebrow span { margin-right: 4px; }
+.intro-showcase .hero-title {
+    margin: 6px 0; font: 900 clamp(56px, 8vw, 110px)/.98 "Orbitron", "Segoe UI", sans-serif;
+    letter-spacing: -.055em; color: #dcfff2;
+    background: linear-gradient(95deg,#dcfff2,#96e8da 53%,#c4a8fa);
+    background-clip: text; -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+}
+.intro-showcase .hero-subtitle, .intro-showcase .hero-description,
+.intro-showcase .hero-actions, .intro-showcase .hero-tags, .intro-showcase .hero-tags span {
+    animation: none; opacity: 1; transform: none;
+}
+.intro-showcase .hero-subtitle { color: #f5f2ef;
+    font-family: inherit; font-weight: 800; font-size: clamp(19px, 2.7vw, 33px); line-height: 1.35; text-wrap: balance; margin: 15px 0 8px; }
+.intro-showcase .hero-description { color: var(--intro-muted); font-size: clamp(13px, 1.55vw, 16px);
+    line-height: 1.8; margin-bottom: 15px; }
+.intro-showcase .hero-actions { display: flex; flex-flow: row wrap; align-items: flex-start; justify-content: flex-start; gap: 7px; }
+.intro-showcase .hero-actions a { width: auto; min-height: 40px; padding: 8px 10px;
+    border: 1px solid #9bddde75; border-radius: 7px; background: #baf7fa0b; color: var(--intro-ink);
+    letter-spacing: .015em; text-transform: none; font: 750 12px/1.6 "Noto Sans JP", "Yu Gothic UI", sans-serif; }
+.intro-showcase .hero-actions a:hover { border-color: var(--intro-mint); }
+.intro-showcase .hero-actions .cyber-button { background: var(--intro-mint); color: #112924; }
+.intro-showcase .hero-actions .cyber-button::before { content: none; }
+.intro-specs { margin-top: 9px; border-top: 1px solid var(--intro-line); color: var(--intro-muted); font-size: 12px; }
+.intro-specs summary { width: fit-content; padding: 5px 4px 4px; cursor: pointer; }
+.intro-showcase .hero-tags { justify-content: flex-start; flex-direction: row; gap: 5px; margin: 2px 0 9px; }
+.intro-showcase .hero-tags span { padding: 3px 7px; color: var(--intro-muted); background: #a1f0e808;
+    border-color: var(--intro-line); font-size: 11px; }
+.intro-showcase .typing-text {
+    min-height: 1.5em; margin-top: 4px; color: #b2c2da; border-right: 0; animation: none;
+    font: 11px/1.45 ui-monospace, monospace; white-space: normal; overflow-wrap: anywhere;
+}
+.intro-showcase .typing-text:empty { display: none; }
+
+.intro-map {
+    min-width: 0; padding: 13px clamp(9px, 1.6vw, 16px) 8px; border: 1px solid #afc6eb4a;
+    background: radial-gradient(ellipse at 62% 61%, #253e49, transparent 64%),
+        linear-gradient(145deg,#24293d,#171b2d); border-radius: 17px;
+    box-shadow: 0 16px 38px #0005, inset 0 1px #c9def51f;
+}
+.intro-map-label { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
+.intro-map-label small { color: var(--intro-mint); font: 750 10px ui-monospace, monospace; letter-spacing: .16em; }
+.intro-map-label h2 { color: #ecf1fa; font-size: 14px; }
+.orbit-map { position: relative; height: clamp(225px, 30vw, 340px); isolation: isolate; }
+.intro-orbits { width: 100%; height: 100%; position: absolute; inset: 0; pointer-events: none; }
+.orbit-center {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    display: grid; place-content: center; text-align: center;
+    width: clamp(76px, 11vw, 106px); aspect-ratio: 1; border-radius: 50%;
+    border: 1px solid #adf4e2a6; background: radial-gradient(circle at 35% 30%, #2c625e, #1d3940 68%);
+    box-shadow: 0 0 24px #8fe5c850; color: #e1fbf3;
+}
+.orbit-center strong { font: 850 clamp(18px, 3vw, 28px) "Orbitron", sans-serif; }
+.orbit-center span { color: #bad8d7; font-size: 10px; }
+.orbit-node {
+    position: absolute; display: grid; align-content: center; min-height: 44px;
+    padding: 5px 7px; min-width: 84px; text-decoration: none;
+    border: 1px solid #b2bcea6a; border-radius: 8px; background: #222d44f5;
+    color: var(--intro-ink); box-shadow: 0 5px 12px #0004; transition: background .18s, border-color .18s;
+}
+.orbit-node strong { color: var(--intro-mint); font-size: clamp(12px,1.65vw,15px); line-height: 1.3; }
+.orbit-node small { color: #d1d8eb; font-size: 10px; }
+.orbit-node:hover, .orbit-node:focus-visible { border-color: var(--intro-mint); background: #345467; }
+.orbit-node:is(.orbit-ai,.orbit-diag) strong { color: var(--intro-violet); }
+.orbit-aide { left: 3%; top: 13%; }
+.orbit-ai { right: 2%; top: 22%; }
+.orbit-business { left: 4%; bottom: 13%; }
+.orbit-diag { right: 3%; bottom: 8%; }
+
+.intro-showcase .section-title {
+    color: #d2fbf1; background: none; -webkit-text-fill-color: #d2fbf1;
+}
+.intro-showcase .section .animate-on-scroll { opacity: 1; transform: none; }
+.intro-showcase .section.animated-scan::before { content: none; }
+.intro-showcase .section-title.animate-on-scroll.animated::after { animation: underlineGrow .45s ease-out forwards; }
+.intro-showcase #fx-progress { background: linear-gradient(90deg,#8eeada,#bda6fd); height: 2px; }
+.intro-showcase #fx-mouse-glow { opacity: 0; }
+@media (max-width: 720px) {
+    :root { --intro-top: 125px; }
+    .intro-showcase .page-nav { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 7px; padding: 6px 9px; }
+    .intro-showcase .nav-brand { grid-column: 1; grid-row: 1; justify-self: start; }
+    .intro-showcase .guided-scroll { grid-column: 2; grid-row: 1; }
+    .intro-showcase .nav-links { grid-column: 1 / -1; grid-row: 2; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 2px; }
+    .intro-showcase .nav-links a { min-height: 30px; justify-content: center; padding: 2px 3px; white-space: normal; text-align: center; }
+    .intro-showcase .hero-section { grid-template-columns: minmax(0, 1fr); gap: 14px; min-height: 0; padding: 22px 12px 18px; }
+    .intro-showcase .hero-description br { display: none; }
+    .intro-showcase .hero-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .intro-showcase .hero-actions a { display: grid; align-items: center; text-align: center; padding: 5px; }
+}
+@media (max-width: 360px) {
+    .orbit-map { height: 220px; }
+    .intro-showcase .nav-links a { font-size: .7rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .intro-showcase .section-title.animate-on-scroll.animated::after { animation: none; }
+}

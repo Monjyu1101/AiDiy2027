@@ -56,101 +56,6 @@ https://github.com/monjyu1101/AiDiy2027 -->
             overflow: hidden;
         }
 
-        /* タイトル合体アセンブリ */
-        .hero-title-assembly {
-            position: relative;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            height: 1.15em;
-            margin-bottom: 10px;
-        }
-
-        .title-half {
-            font-family: 'Orbitron', monospace;
-            font-size: 4.5rem;
-            font-weight: 900;
-            display: inline-block;
-            line-height: 1;
-        }
-
-        .title-left {
-            color: #00ffff;
-            text-shadow: 0 0 20px rgba(0,255,255,.9), 0 0 50px rgba(0,255,255,.5);
-            animation: slideInLeft 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both;
-        }
-
-        .title-right {
-            color: #ff00ff;
-            text-shadow: 0 0 20px rgba(255,0,255,.9), 0 0 50px rgba(255,0,255,.5);
-            animation: slideInRight 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both;
-        }
-
-        @keyframes slideInLeft {
-            from { opacity: 1; transform: translateX(-65vw); }
-            to   { opacity: 1; transform: translateX(0); }
-        }
-        @keyframes slideInRight {
-            from { opacity: 1; transform: translateX(65vw); }
-            to   { opacity: 1; transform: translateX(0); }
-        }
-
-        .title-half.merging {
-            animation: mergeFade 0.35s ease-in forwards !important;
-        }
-        @keyframes mergeFade {
-            0%   { opacity: 1; transform: scale(1);    filter: brightness(1); }
-            40%  { opacity: 1; transform: scale(1.15); filter: brightness(6); }
-            100% { opacity: 0; transform: scale(1.3);  filter: brightness(8); }
-        }
-
-        /* 衝撃フラッシュリング */
-        .title-flash {
-            position: absolute;
-            top: 50%; left: 50%;
-            width: 0; height: 0;
-            border-radius: 50%;
-            transform: translate(-50%, -50%);
-            pointer-events: none;
-            opacity: 0;
-        }
-        .title-flash.active {
-            animation: flashBurst 0.55s ease-out forwards;
-        }
-        @keyframes flashBurst {
-            0%  { width: 0;    height: 0;    opacity: 1;
-                  box-shadow: 0 0 0 0 rgba(255,255,255,.9); }
-            40% { width: 280px; height: 280px; opacity: .9;
-                  box-shadow: 0 0 60px 30px rgba(0,255,255,.55),
-                              0 0 120px 60px rgba(255,0,255,.3); }
-            100%{ width: 600px; height: 600px; opacity: 0;
-                  box-shadow: 0 0 0 0 transparent; }
-        }
-
-        /* 最終タイトル */
-        .hero-title {
-            font-family: 'Orbitron', monospace;
-            font-size: 4.5rem;
-            font-weight: 900;
-            margin-bottom: 10px;
-            background: linear-gradient(45deg, #00ffff, #ff00ff, #ffff00, #00ffff);
-            background-size: 400% 400%;
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
-            opacity: 0;
-        }
-
-        .hero-title.revealed {
-            animation: titleReveal 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both;
-        }
-
-        @keyframes titleReveal {
-            0%   { opacity: 0; transform: scale(0.5);  filter: blur(6px) brightness(5); }
-            60%  { opacity: 1; transform: scale(1.08); filter: blur(0)   brightness(1.5); }
-            100% { opacity: 1; transform: scale(1);    filter: blur(0)   brightness(1); }
-        }
-
         .hero-subtitle {
             font-family: 'Orbitron', monospace;
             font-size: 1.5rem;
@@ -808,16 +713,6 @@ https://github.com/monjyu1101/AiDiy2027 -->
             100% { width: 240px; height: 240px; opacity: 0;   border-width: 0; }
         }
 
-        /* タイトル revealed 後にグラデーションをゆっくり流す（GPU合成） */
-        .hero-title.revealed {
-            animation: titleReveal 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both,
-                       titleGradientShift 8s ease-in-out 0.6s infinite;
-        }
-        @keyframes titleGradientShift {
-            0%, 100% { background-position: 0% 50%; }
-            50%      { background-position: 100% 50%; }
-        }
-
         /* ===== わくわく追加レイヤー ===== */
 
         /* ヒーローのオーロラ光彩（CSS のみ・transform 合成） */
@@ -1167,8 +1062,9 @@ https://github.com/monjyu1101/AiDiy2027 -->
     </style>
     <noscript><style>
         .hero-title, .hero-subtitle, .hero-description, .hero-actions, .hero-tags, .hero-tags span, .animate-on-scroll { opacity: 1 !important; transform: none !important; }
-        .hero-title-assembly, .typing-text { display: none; }
+        .typing-text { display: none; }
     </style></noscript>
+    <link rel="stylesheet" href="showcase.css">
     <script type="importmap">
     {
         "imports": {
@@ -1180,7 +1076,7 @@ https://github.com/monjyu1101/AiDiy2027 -->
     }
     </script>
 </head>
-<body>
+<body class="intro-showcase">
     <a href="#main-content" class="skip-link">本文へ移動</a>
     <!-- 背景レイヤー -->
     <div class="animated-bg"></div>
@@ -1199,17 +1095,14 @@ https://github.com/monjyu1101/AiDiy2027 -->
             <a href="#業務サンプル">業務サンプル</a>
             <a href="#環境診断">Diag</a>
         </div>
+        <button class="guided-scroll" id="guided-scroll" type="button" aria-pressed="false" hidden>自動スクロール</button>
     </nav>
     <main id="main-content">
     <!-- ヒーローセクション -->
     <section class="hero-section" id="top">
-        <!-- タイトル合体アニメーション -->
-        <div class="hero-title-assembly" id="hero-title-assembly">
-            <span class="title-half title-left"  id="title-left">AI</span>
-            <span class="title-half title-right" id="title-right">DIY</span>
-            <div class="title-flash" id="title-flash"></div>
-        </div>
-        <h1 class="hero-title" id="hero-title-final" data-text="AiDiy">AiDiy</h1>
+        <div class="hero-copy">
+        <p class="intro-eyebrow"><span aria-hidden="true">✦</span> 日本語ファーストの開発環境</p>
+        <h1 class="hero-title" id="hero-title-final">AiDiy</h1>
         <h2 class="hero-subtitle">日本語で設計し、音声でもコードでも動かす。</h2>
         <p class="hero-description">
             プロジェクトを宇宙として眺め、次の一歩を考え、変更を AI に頼む。<br>
@@ -1223,7 +1116,9 @@ https://github.com/monjyu1101/AiDiy2027 -->
             <a href="#追加機能" class="cyber-button-ghost">4つのAIハーネスを知る</a>
             <a href="#業務サンプル" class="cyber-button-ghost">業務サンプルを見る</a>
         </div>
-        <div class="hero-tags">
+        <details class="intro-specs">
+            <summary>技術構成と対応範囲</summary>
+            <div class="hero-tags">
             <span>日本語テーブル名 / API / JSON / 画面</span>
             <span>FastAPI + SQLite</span>
             <span>Vue 3 + Vite + TypeScript</span>
@@ -1234,7 +1129,45 @@ https://github.com/monjyu1101/AiDiy2027 -->
             <span>🤖 AIタスク自動実行 — AI分解 × 条件分岐・合流 × 並行実行</span>
             <span>🌌 11 の独立アプリ — AIDE / HUB / Term / Browser / Navi / Code / Live / Task / Team / Git / CPU</span>
         </div>
-        <div class="typing-text" id="typing-text"></div>
+        </details>
+        <div class="typing-text" id="typing-text" aria-hidden="true"></div>
+        </div>
+        <aside class="intro-map" aria-labelledby="intro-map-title">
+            <div class="intro-map-label">
+                <small>PROJECT MAP</small><h2 id="intro-map-title">AiDiy の全体像</h2>
+            </div>
+            <div class="orbit-map">
+                <svg class="intro-orbits" viewBox="0 0 420 320" aria-hidden="true">
+                    <defs>
+                        <radialGradient id="intro-orbit-glow">
+                            <stop offset="0" stop-color="#4ba7a7" stop-opacity=".22"/>
+                            <stop offset="1" stop-color="#4ba7a7" stop-opacity="0"/>
+                        </radialGradient>
+                        <linearGradient id="intro-orbit-path" x2="100%" y2="100%">
+                            <stop stop-color="#93eadd"/><stop offset="1" stop-color="#c2a1ff"/>
+                        </linearGradient>
+                    </defs>
+                    <circle cx="210" cy="160" r="153" fill="url(#intro-orbit-glow)"/>
+                    <g fill="none" stroke="url(#intro-orbit-path)">
+                        <ellipse cx="210" cy="160" rx="168" ry="90" transform="rotate(28 210 160)" opacity=".52"/>
+                        <ellipse cx="210" cy="160" rx="167" ry="87" transform="rotate(-28 210 160)" opacity=".44"/>
+                        <circle cx="210" cy="160" r="79" opacity=".40" stroke-dasharray="2 5"/>
+                        <circle cx="210" cy="160" r="112" opacity=".27"/>
+                        <path d="M40 160h340M210 20v280" opacity=".28" stroke-dasharray="2 5"/>
+                    </g>
+                    <g fill="#e2ccff">
+                        <circle cx="194" cy="52" r="2"/><circle cx="317" cy="168" r="3"/>
+                        <circle cx="106" cy="185" r="2"/><circle cx="238" cy="270" r="2"/>
+                    </g>
+                </svg>
+                <div class="orbit-center" aria-hidden="true"><strong>AiDiy</strong><span>プロジェクト</span></div>
+                <a class="orbit-node orbit-aide" href="#開発スペース"><strong>AIDE / HUB</strong><small>開発スペース ↗</small></a>
+                <a class="orbit-node orbit-ai" href="#追加機能"><strong>AI ハーネス</strong><small>Hermes・Pi ほか ↗</small></a>
+                <a class="orbit-node orbit-business" href="#ファイリング管理"><strong>F文書</strong><small>文書管理・印刷 ↗</small></a>
+                <a class="orbit-node orbit-diag" href="#環境診断"><strong>Diag</strong><small>診断・起動 ↗</small></a>
+            </div>
+        </aside>
+
     </section>
 
     <section class="section" id="追加機能" aria-labelledby="追加機能タイトル">
