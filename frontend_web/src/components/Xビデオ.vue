@@ -31,6 +31,25 @@ const 小説解説_本好きの下剋上_jaUrl = `${baseUrl}Xビデオ/小説解
 // 四コマ漫画
 const 四コマ漫画_伝説のプログラマ_jaUrl = `${baseUrl}Xビデオ/四コマ漫画_伝説のプログラマ_ja/index.html`;
 
+const 作品棚 = [
+  { id: 'intro', label: 'AiDiy 紹介・解説', note: '', works: [
+    { url: allUrl, title: 'AiDiy紹介（総合）', desc: '業務アプリとAIを7つのテーマで紹介', duration: 'ショート 52秒 / ロング 12分10秒', cover: 'AiDiy', color: 'overview' },
+    { url: 解説AllUrl, title: 'AiDiy解説（売上伝票）', desc: '売上伝票の入力から税額の検算、PDFの発行と照合まで', duration: '12分45秒', cover: '伝票', color: 'business' },
+  ] },
+  { id: 'news', label: '時事ニュース・解説', note: '2026年下期・12月11日時点', works: [
+    { url: ニュース_2026下期_anthropic_jaUrl, title: 'Anthropic 編', desc: '図書館の二重通知を例に、Claudeの選び方と検証を解説', duration: '13分02秒', cover: 'A', color: 'anthropic' },
+    { url: ニュース_2026下期_openai_jaUrl, title: 'OpenAI 編', desc: 'GPT-6から6.3 Astraまで、返品を含む月例報告の作り方', duration: '13分26秒', cover: 'O', color: 'openai' },
+    { url: ニュース_2026下期_google_jaUrl, title: 'Google 編', desc: '陶芸教室の予約を題材に、Geminiの開発支援と音声翻訳を解説', duration: '13分22秒', cover: 'G', color: 'google' },
+  ] },
+  { id: 'novel', label: '小説', note: '', works: [
+    { url: 小説解説_AiDiy誕生_jaUrl, title: '小説解説『AiDiy誕生』', desc: '一枚のHTMLから、一枚の伝票へ。折り鶴と書庫を巡る、2026年12月までの物語', duration: '', cover: '誕生', color: 'origin' },
+    { url: 小説解説_本好きの下剋上_jaUrl, title: '小説解説『本好きの下剋上』全5部', desc: '本を求める少女の転生から始まる全5部の物語をネタバレ込みで紹介', duration: '', cover: '書庫', color: 'book' },
+  ] },
+  { id: 'comic', label: '四コマ漫画', note: '', works: [
+    { url: 四コマ漫画_伝説のプログラマ_jaUrl, title: '四コマ漫画『小話　伝説のプログラマ』', desc: '伝説のプログラマをめぐる小話を、日本語ナレーション付きの四コマ漫画で軽快に描く', duration: '', cover: '四コマ', color: 'comic' },
+  ] },
+];
+
 const route = useRoute();
 const router = useRouter();
 const normalizeQueryValue = (value: string | string[] | null | undefined): string | null =>
@@ -53,124 +72,61 @@ const handleReturn = () => {
   if (!URL戻り先.value) return;
   router.push(toHalfwidthUrl(URL戻り先.value));
 };
+
+function ジャンルへ移動(id: string) {
+  const heading = document.getElementById('video-' + id);
+  heading?.focus({ preventScroll: true });
+  heading?.scrollIntoView({ block: 'start', behavior: 'instant' });
+}
 </script>
 
 <template>
-  <div class="menu-view">
-    <h2 class="page-title">
+  <div class="menu-view video-library">
+    <header class="page-title">
       <span class="title-text">【 Xビデオ 】</span>
       <div class="header-actions">
         <button v-if="URLメニュー" class="btn-menu" @click="handleMenu">メニュー</button>
         <button v-if="URL戻り先 && URL戻り先 !== URLメニュー" class="btn-return" @click="handleReturn">戻る</button>
       </div>
-    </h2>
+    </header>
 
-    <div class="content">
-      <p>AiDiy の紹介・解説、ニュース、小説、四コマ漫画のビデオです。再生には AiDiy Tools と音声合成サービスへの接続が必要です。表示時間は目安です。</p>
-
-      <div class="video-menu-sections">
-        <div class="section-label">AiDiy紹介・解説</div>
-
-        <div class="menu-row">
-          <a class="menu-card menu-card-fixed" :href="allUrl" target="_blank" rel="noopener noreferrer">
-            <div class="menu-card-title">
-              <span class="icon">▶</span>
-              AiDiy紹介（総合）
-            </div>
-            <div class="menu-card-description">
-              業務アプリとAIを7つのテーマで紹介（ショート52秒／ロング12分10秒）
-            </div>
-          </a>
-
-          <a class="menu-card menu-card-fixed" :href="解説AllUrl" target="_blank" rel="noopener noreferrer">
-            <div class="menu-card-title">
-              <span class="icon">▶</span>
-              AiDiy解説（売上伝票）
-            </div>
-            <div class="menu-card-description">
-              売上伝票の入力から税額の検算、PDFの発行と照合まで（12分45秒）
-            </div>
-          </a>
-
+    <main class="content video-content">
+      <section class="library-intro" aria-labelledby="library-title">
+        <div class="library-intro-copy">
+          <p class="library-kicker">AIDIY SCREENING ROOM</p>
+          <h1 id="library-title">Xビデオ作品棚</h1>
+          <p>AiDiyの使い方からAIニュース、物語まで。気になる作品を選んで、映像とナレーションで楽しめます。</p>
+          <a class="intro-play" :href="allUrl" target="_blank" rel="noopener noreferrer">▶ AiDiy紹介を開く<span aria-hidden="true">↗</span><span class="sr-only">（別タブ）</span></a>
         </div>
+        <div class="library-count" aria-hidden="true"><strong>{{ 作品棚.reduce((count, shelf) => count + shelf.works.length, 0) }}</strong><span>作品</span></div>
+      </section>
 
-        <div class="section-label">時事ニュース・解説　2026年下期（12月11日時点）</div>
+      <nav class="library-nav" aria-label="作品ジャンル">
+        <a v-for="(shelf, i) in 作品棚" :key="shelf.id" :href="'#video-' + shelf.id" @click.prevent="ジャンルへ移動(shelf.id)">
+          <span aria-hidden="true">0{{ i + 1 }}</span>{{ shelf.label }}
+        </a>
+      </nav>
+      <p class="library-note">作品は別タブで開きます。音声再生には AiDiy Tools と音声合成サービスへの接続が必要です。表示時間は目安です。</p>
 
-        <div class="menu-row">
-          <a class="menu-card menu-card-fixed" :href="ニュース_2026下期_anthropic_jaUrl" target="_blank" rel="noopener noreferrer">
-            <div class="menu-card-title">
-              <span class="icon">🟠</span>
-              Anthropic 編
+      <section v-for="shelf in 作品棚" :key="shelf.id" class="library-section" :aria-labelledby="'video-' + shelf.id">
+        <h2 :id="'video-' + shelf.id" tabindex="-1">{{ shelf.label }}</h2>
+        <p v-if="shelf.note" class="shelf-note">{{ shelf.note }}</p>
+        <div class="library-cards">
+          <a v-for="work in shelf.works" :key="work.url" class="work-card" :class="'cover-' + work.color"
+            :href="work.url" target="_blank" rel="noopener noreferrer">
+            <div class="work-cover" aria-hidden="true">
+              <span class="work-symbol">{{ work.cover }}</span>
+              <span class="work-play">▶</span>
             </div>
-            <div class="menu-card-description">
-              図書館の二重通知を例に、Claudeの選び方と検証を解説（13分02秒）
+            <div class="work-copy">
+              <h3>{{ work.title }}<span class="sr-only">（別タブ）</span></h3>
+              <p>{{ work.desc }}</p>
+              <span v-if="work.duration" class="work-duration">{{ work.duration }}</span>
             </div>
           </a>
-
-          <a class="menu-card menu-card-fixed" :href="ニュース_2026下期_openai_jaUrl" target="_blank" rel="noopener noreferrer">
-            <div class="menu-card-title">
-              <span class="icon">🟢</span>
-              OpenAI 編
-            </div>
-            <div class="menu-card-description">
-              GPT-6から6.3 Astraまで、返品を含む月例報告の作り方（13分26秒）
-            </div>
-          </a>
-
-          <a class="menu-card menu-card-fixed" :href="ニュース_2026下期_google_jaUrl" target="_blank" rel="noopener noreferrer">
-            <div class="menu-card-title">
-              <span class="icon">🔵</span>
-              Google 編
-            </div>
-            <div class="menu-card-description">
-              陶芸教室の予約を題材に、Geminiの開発支援と音声翻訳を解説（13分22秒）
-            </div>
-          </a>
-
         </div>
-
-        <div class="section-label">小説</div>
-
-        <div class="menu-row">
-          <a class="menu-card menu-card-fixed" :href="小説解説_AiDiy誕生_jaUrl" target="_blank" rel="noopener noreferrer">
-            <div class="menu-card-title">
-              <span class="icon">誕生</span>
-              小説解説『AiDiy誕生』
-            </div>
-            <div class="menu-card-description">
-              一枚のHTMLから、一枚の伝票へ。折り鶴と書庫を巡る、2026年12月までの物語
-            </div>
-          </a>
-
-          <a class="menu-card menu-card-fixed" :href="小説解説_本好きの下剋上_jaUrl" target="_blank" rel="noopener noreferrer">
-            <div class="menu-card-title">
-              <span class="icon">本好</span>
-              小説解説『本好きの下剋上』全5部
-            </div>
-            <div class="menu-card-description">
-              本を求める少女の転生から始まる全 5 部の物語をネタバレ込みで紹介
-            </div>
-          </a>
-
-        </div>
-
-        <div class="section-label">四コマ漫画</div>
-
-        <div class="menu-row">
-          <a class="menu-card menu-card-fixed" :href="四コマ漫画_伝説のプログラマ_jaUrl" target="_blank" rel="noopener noreferrer">
-            <div class="menu-card-title">
-              <span class="icon">伝説</span>
-              四コマ漫画『小話　伝説のプログラマ』
-            </div>
-            <div class="menu-card-description">
-              伝説のプログラマをめぐる小話を、日本語ナレーション付きの四コマ漫画で軽快に描く
-            </div>
-          </a>
-
-        </div>
-
-      </div>
-    </div>
+      </section>
+    </main>
   </div>
 </template>
 
@@ -222,40 +178,89 @@ const handleReturn = () => {
   background-color: #c82333;
 }
 
-.video-menu-sections {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  margin-top: 20px;
+.video-library { font-family: system-ui, "Yu Gothic UI", Meiryo, sans-serif; }
+.video-content { padding: clamp(10px, 2.5vw, 28px); }
+.library-intro {
+  display: flex; align-items: center; justify-content: space-between; gap: 24px;
+  position: relative; isolation: isolate; overflow: hidden;
+  padding: clamp(20px, 5vw, 54px); border-radius: 22px; color: #f3f7ff;
+  border: 1px solid #3b4666;
+  background: radial-gradient(ellipse at 91% 12%, #373368, transparent 60%), linear-gradient(130deg, #101831, #171d36);
 }
-
-.menu-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 20px;
+.library-intro::after {
+  content: ""; position: absolute; z-index: -1; inset: 0 0 0 50%; pointer-events: none;
+  background: repeating-linear-gradient(120deg, transparent 0 18px, #c4c6ff18 19px 20px);
+  mask-image: linear-gradient(90deg, transparent, #000);
 }
-
-.section-label {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  color: #888;
-  text-transform: none;
-  border-bottom: 1px solid #333;
-  padding-bottom: 4px;
-  margin-top: 4px;
+.library-intro-copy { max-width: 610px; }
+.library-kicker { color: #b7ddff; font-size: 11px; font-weight: 800; letter-spacing: .2em; margin: 0 0 8px; }
+.library-intro h1 { font-size: clamp(24px, 4.5vw, 48px); margin: 0 0 12px; line-height: 1.14; }
+.library-intro-copy > p:not(.library-kicker) { color: #ccd5ee; margin: 0 0 18px; line-height: 1.7; }
+.library-count {
+  flex: 0 0 auto; min-width: 112px; padding: 12px 18px; text-align: center;
+  border: 1px solid #aebefa50; border-radius: 18px; background: #0d163a91; font-size: 13px;
 }
-
-@media (max-width: 768px) {
-  .menu-row {
-    flex-direction: column;
-  }
-
-  .menu-card-fixed {
-    width: 100%;
-    min-width: 0;
-    height: auto;
-    min-height: 158px;
-  }
+.library-count strong { display: block; color: #e4dcff; font-size: 44px; line-height: 1.05; }
+.intro-play {
+  display: inline-flex; min-height: 44px; align-items: center; flex-wrap: wrap; gap: 10px;
+  border-radius: 10px; padding: 6px 12px; text-decoration: none; background: #eff1ff; color: #202950;
+  font-weight: 800; font-size: 14px;
+}
+.intro-play:hover { background: #cdd7ff; }
+.library-nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 8px; }
+.library-nav a {
+  display: inline-flex; gap: 8px; align-items: center; padding: 6px 10px; min-height: 40px;
+  background: #eef2ff; border: 1px solid #c0cbe6; color: #273657;
+  font-size: 13px; border-radius: 9px; text-decoration: none; font-weight: 700;
+}
+.library-nav a:hover { background: #dce6ff; }
+.library-nav a span { color: #4b5e91; font: 700 11px monospace; }
+.library-note, .shelf-note { color: #43516a; line-height: 1.6; font-size: 13px; margin: 0; }
+.library-section { margin-top: 25px; }
+.library-section > h2 { margin: 0 0 6px; scroll-margin-top: 12px; font-size: 20px; color: #1d2b49; }
+.library-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 14px; margin-top: 10px; }
+.work-card {
+  --cover-tone: #5c75c6; display: flex; flex-direction: column; min-width: 0;
+  color: #202d49; background: #f8faff; border: 1px solid #c9d3e8;
+  border-radius: 16px; overflow: hidden; text-decoration: none;
+  box-shadow: 0 4px 14px #26385a12; transition: transform 150ms, box-shadow 150ms;
+}
+.work-card:hover { transform: translateY(-2px); box-shadow: 0 8px 18px #26385a24; }
+.work-cover {
+  color: white; position: relative; isolation: isolate; min-height: 108px;
+  display: grid; place-items: center; padding: 14px; overflow: hidden;
+  background: radial-gradient(ellipse at 70% 70%, var(--cover-tone), #10182c 86%);
+}
+.work-cover::before {
+  content: ""; z-index: -1; position: absolute; inset: 10px;
+  border: 1px solid #eeeaff4d; border-radius: 8px;
+  background: repeating-linear-gradient(135deg, transparent 0 16px, #fff1 17px 18px);
+}
+.work-symbol { font-size: clamp(30px, 4.6vw, 54px); font-weight: 900; line-height: 1.05; letter-spacing: .09em; text-shadow: 0 4px 20px #0b122a; }
+.work-play {
+  position: absolute; right: 17px; bottom: 17px; display: grid; place-items: center;
+  width: 36px; height: 36px; border-radius: 50%; color: #121b30; background: #f5f6ff; font-size: 13px;
+}
+.cover-business { --cover-tone: #206a93; }
+.cover-anthropic { --cover-tone: #9d4d43; }
+.cover-openai { --cover-tone: #237d68; }
+.cover-google { --cover-tone: #38579a; }
+.cover-origin { --cover-tone: #83529d; }
+.cover-book { --cover-tone: #8b5e34; }
+.cover-comic { --cover-tone: #b04e80; max-width: 540px; }
+.work-copy { display: flex; flex-direction: column; height: 100%; padding: 14px; gap: 7px; overflow-wrap: anywhere; }
+.work-copy h3 { font-size: 16px; line-height: 1.4; margin: 0; }
+.work-copy p { font-size: 13px; line-height: 1.55; color: #44526c; margin: 0; }
+.work-duration { font-size: 12px; color: #334d80; font-weight: 700; padding-top: 5px; margin-top: auto; }
+.video-content :focus-visible { outline: 3px solid #4863e1; outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+@media (max-width: 520px) {
+  .library-count { display: none; }
+  .library-intro { border-radius: 15px; }
+  .work-cover { min-height: 92px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .work-card { transition: none; }
+  .work-card:hover { transform: none; }
 }
 </style>

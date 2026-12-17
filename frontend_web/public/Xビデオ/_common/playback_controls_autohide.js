@@ -26,6 +26,9 @@
         height: 40px;
         align-self: end;
         transform: translateY(calc(100% + 2px));
+        background: linear-gradient(100deg, #14223c, #0d172b 60%, #1c2040);
+        border-top: 1px solid #98b9ff66;
+        box-shadow: 0 -5px 25px #03071366;
         transition: transform 300ms cubic-bezier(.2,.8,.2,1), opacity 220ms ease;
         will-change: transform;
       }
@@ -38,13 +41,45 @@
       footer.controls.video-controls-auto-hide button {
         height: 32px;
         min-width: 32px;
+        border: 1px solid #96acdc55;
+        border-radius: 7px;
+        color: #f3f7ff;
+        background: #233450;
+      }
+      footer.controls.video-controls-auto-hide button:hover {
+        background: #394f76;
+      }
+      footer.controls.video-controls-auto-hide button:focus-visible {
+        outline: 2px solid #a7dcff;
+        outline-offset: 1px;
+      }
+      footer.controls.video-controls-auto-hide #playBtn {
+        color: #122341;
+        background: #d5e8ff;
+        border-color: #d5e8ff;
+        font-weight: 900;
+      }
+      footer.controls.video-controls-auto-hide #playBtn:hover {
+        background: #f1f6ff;
+      }
+      footer.controls.video-controls-auto-hide #modeBtn.mode-long {
+        background: #3c3363;
+        border-color: #b0a5ed88;
+      }
+      footer.controls.video-controls-auto-hide #speakerBtn[aria-pressed="true"] {
+        background: #422d4c;
+        border-color: #e0a3d577;
+      }
+      footer.controls.video-controls-auto-hide .timer {
+        color: #e6edff;
+        font-variant-numeric: tabular-nums;
       }
       .video-progress-indicator {
         position: fixed;
         inset: auto 0 0;
         z-index: 22;
         width: 100%;
-        height: 8px;
+        height: 5px;
         background: transparent;
         pointer-events: none;
       }
@@ -54,10 +89,23 @@
       }
       .video-progress-indicator .progress {
         width: 100%;
-        height: 8px;
+        height: 5px;
         border: 0;
         border-radius: 0;
-        background: transparent;
+        background: #111b2dcc;
+        box-shadow: inset 0 1px #afcaf045;
+      }
+      .video-progress-indicator .progress-fill {
+        background: linear-gradient(90deg, #70b9fc, #9893fa 66%, #d3b0ff);
+        border-radius: 0 3px 3px 0;
+      }
+      @media (pointer: coarse) and (min-width: 350px) {
+        footer.controls.video-controls-auto-hide {
+          height: 48px;
+        }
+        footer.controls.video-controls-auto-hide button {
+          height: 42px;
+        }
       }
       #avatar-container,
       #avatar-left,
@@ -77,7 +125,8 @@
         }
       }
       @media (prefers-reduced-motion: reduce) {
-        footer.controls.video-controls-auto-hide {
+        footer.controls.video-controls-auto-hide,
+        .video-progress-indicator .progress-fill {
           transition: none;
         }
       }
@@ -96,6 +145,8 @@
     if (speakerButton) controlsRight.appendChild(speakerButton);
 
     controls.classList.add("video-controls-auto-hide");
+    controls.setAttribute("aria-label", "再生操作");
+    controls.setAttribute("role", "group");
     let hideTimer = null;
     // ポインタが欄の上にあるかどうか。非表示タイマーの発火時に参照する。
     let pointerInRevealZone = false;
@@ -115,7 +166,7 @@
       hideTimer = setTimeout(() => {
         hideTimer = null;
         // 欄の上にポインタが留まっている間だけ出したままにする。
-        if (pointerInRevealZone) return;
+        if (pointerInRevealZone || (!kiosk && controls.querySelector(":focus-visible"))) return;
         document.documentElement.classList.remove("video-controls-revealed");
       }, HIDE_DELAY_MS);
     }
@@ -153,8 +204,8 @@
       window.addEventListener("pointermove", updateForPointer, { passive: true });
       window.addEventListener("pointerup", releasePointer, { passive: true });
       window.addEventListener("pointercancel", releasePointer, { passive: true });
-      window.addEventListener("focusin", revealTemporarily);
-      window.addEventListener("focusout", hideSoon);
+      controls.addEventListener("focusin", reveal);
+      controls.addEventListener("focusout", hideSoon);
       controls.addEventListener("pointerenter", () => {
         pointerInRevealZone = true;
         reveal();
@@ -184,7 +235,7 @@
     window.addEventListener("keydown", revealTemporarily);
     window.addEventListener("touchstart", (event) => {
       const touch = event.touches[0];
-      if (touch && inRevealZone(touch.clientY)) revealTemporarily();
+      if (!kiosk && touch && inRevealZone(touch.clientY)) revealTemporarily();
     }, { passive: true });
 
     hideSoon();
