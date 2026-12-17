@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#071525">
+<title>X鈴鹿ライダー</title>
+<link rel="icon" href="{{FAVICON}}">
+<style>{{CSS}}</style>
+</head>
+<body data-screen="loading">
+<svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <defs>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="m6 3 7 9-7 9m8-18 7 9-7 9"/></symbol>
+    <symbol id="flag" viewBox="0 0 30 24"><path fill="currentColor" stroke="none" d="M2 1h2v22H2zm4 1h5v5H6zm10 0h5v5h-5zm-5 5h5v5h-5zm10 0h5v5h-5zM6 12h5v5H6zm10 0h5v5h-5z"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 3v18l15-9z"/></symbol>
+    <symbol id="sound" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor" stroke-linejoin="round"/></symbol>
+  </defs>
+</svg>
+<main id="stage" aria-label="X鈴鹿ライダー">
+  <canvas id="game" aria-label="鈴鹿サーキットのレース画面"></canvas>
+  <div id="loading" role="status"><strong><em>X</em>鈴鹿ライダー</strong><b></b><span id="loadLabel">コースを準備しています</span></div>
+  <section id="title" class="screen" aria-labelledby="logo" hidden>
+    <div class="brand"><svg><use href="#flag"/></svg>SUZUKA RIDER</div>
+    <div class="headline">
+      <div class="track-name"><i></i>鈴鹿サーキット<span>二輪フルコース</span></div>
+      <h1 id="logo"><span><em>X</em>鈴鹿</span><span>ライダー</span></h1>
+      <p class="spec"><b>5.821<small> km</small></b><i></i><b>1<small> 周</small></b><i></i><b>8<small> 台</small></b></p>
+      <div class="launch">
+        <button id="start" class="primary" type="button">レース開始 <svg><use href="#arrow"/></svg></button>
+        <button id="watch" type="button"><svg><use href="#play"/></svg>デモ走行</button>
+      </div>
+    </div>
+    <div id="help" class="key-guide">
+      <span><kbd>↑</kbd> 加速</span><span><kbd>↓</kbd> ブレーキ</span>
+      <span><kbd>←</kbd><kbd>→</kbd> コーナリング</span>
+      <span><kbd>V</kbd> 視点</span><span><kbd>P</kbd> 一時停止</span>
+      <span class="key-alt">W / A / S / D でも操作できます</span>
+    </div>
+    <div class="touch-hint">画面の左右のボタンで操作できます</div>
+  </section>
+
+  <section id="hud" aria-label="走行情報" hidden>
+    <div class="hud-left">
+      <div class="place slab"><div><small>POS</small><b id="position">8</b><span>/ 8</span></div><i></i><div class="lap"><small>LAP</small><b>1</b><span>/ 1</span></div></div>
+      <div class="clock slab"><small>TIME</small><strong id="clock">0:00.000</strong></div>
+    </div>
+    <div class="course">
+      <svg id="courseMap" role="img" aria-label="コース上の位置"></svg>
+      <span id="section">メインストレート</span>
+    </div>
+    <div id="meter" class="slab">
+      <div id="rpm" aria-hidden="true"></div>
+      <div class="velocity"><b id="gear">1</b><strong id="speed">0</strong><small>km/h</small></div>
+      <div class="pedals"><i id="braking"></i><i id="throttle"></i></div>
+    </div>
+    <div id="corner" class="slab" hidden></div>
+  </section>
+  <div id="countdown" role="status" hidden><div id="lights"><i></i><i></i><i></i></div><b id="number"></b></div>
+  <div id="message" role="status" hidden></div>
+  <button id="recover" type="button" hidden>コースに復帰</button>
+  <div id="demo" hidden><span>デモ走行</span><button id="join" class="primary" type="button">レース開始 <svg><use href="#arrow"/></svg></button></div>
+
+  <section id="pad" hidden aria-label="走行操作">
+    <div>
+      <button type="button" data-control="left" aria-label="左へ"><svg viewBox="0 0 24 24"><path d="m15 4-8 8 8 8"/></svg></button>
+      <button type="button" data-control="right" aria-label="右へ"><svg viewBox="0 0 24 24"><path d="m9 4 8 8-8 8"/></svg></button>
+    </div>
+    <div>
+      <button type="button" data-control="brake">ブレーキ</button>
+      <button type="button" data-control="gas">アクセル</button>
+    </div>
+  </section>
+
+  <section id="pause" class="veil" aria-labelledby="pauseHeading" hidden>
+    <div class="sheet">
+      <div class="tag">PAUSE</div>
+      <h2 id="pauseHeading">一時停止</h2>
+      <p class="pause-state" id="where"></p>
+      <button type="button" class="primary" id="resume">再開する <svg><use href="#play"/></svg></button>
+      <button type="button" class="secondary" id="redo">最初から走る</button>
+      <button type="button" class="text-btn" data-home>タイトルに戻る</button>
+    </div>
+  </section>
+
+  <section id="result" class="screen" aria-labelledby="finishHeading" hidden>
+    <div class="brand"><svg><use href="#flag"/></svg> RACE RESULT</div>
+    <div class="summary">
+      <h2 id="finishHeading">FINISH</h2>
+      <div class="rank"><strong id="finalRank"></strong><b>位</b><span>/ 8 台</span></div>
+      <dl>
+        <div><dt>タイム <em id="newBest" hidden>BEST</em></dt><dd id="totalTime"></dd></div>
+        <div><dt>自己ベスト</dt><dd id="recordTime"></dd></div>
+        <div><dt>最高速度</dt><dd id="maxKmh"></dd></div>
+      </dl>
+      <button class="primary" type="button" id="retry">もう一度走る <svg><use href="#arrow"/></svg></button>
+      <button class="text-btn" type="button" data-home>タイトルに戻る</button>
+    </div>
+  </section>
+</main>
+<nav id="tools" aria-label="ゲーム操作">
+  <button type="button" class="tool" id="view" title="視点を切り替える (V)" aria-label="視点を切り替える" hidden><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13" r="3.7"/></svg></button>
+  <button type="button" class="tool" id="pauseBtn" title="一時停止 (P)" aria-label="一時停止" hidden><svg viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M5 4h5v16H5zm9 0h5v16h-5z"/></svg></button>
+  <button type="button" class="tool" id="speaker" title="音をオンにする (M)" aria-label="サウンド" aria-pressed="false" disabled>
+    <svg viewBox="0 0 24 24"><use href="#sound"/><path class="off" d="m16.5 9.5 5 5m0-5-5 5"/><path class="on" d="M16 8q4 4 0 8m3-11q6.5 7 0 14"/></svg>
+    <span id="audioLabel">OFF</span>
+  </button>
+</nav>
+<noscript>このゲームを遊ぶには JavaScript を有効にしてください。</noscript>
+<!-- Three.js
+{{LICENSE}}
+-->
+<script>{{CODE}}</script>
+</body>
+</html>

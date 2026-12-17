@@ -7,7 +7,7 @@ V = View (V利用者, V車両, V商品, V取引先分類, V取引先, V商品推
  ※ Database VIEWは作成しない。生SQLで実装
 S = Scheduler/Special (S配車_週表示, S配車_日表示, S生産_週表示, S生産_日表示)
 A = AI/Advanced (AIコア, A会話履歴, Aタスク要求, Aタスク明細, Aチーム要員)
-X = Experimental (Xテトリス, Xインベーダー, Xリバーシ, X立体リバーシ, X世界の絶景, X太陽系, Xドッグファイト, Xビデオ)
+X = Experimental (Xテトリス, Xインベーダー, Xリバーシ, X立体リバーシ, X世界の絶景, X太陽系, Xドッグファイター, X鈴鹿ライダー, Xビデオ)
 
 ■ 命名パターン
 <プレフィックス><テーブル名>

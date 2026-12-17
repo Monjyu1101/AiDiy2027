@@ -98,10 +98,16 @@ const baseRoutes: RouteRecordRaw[] = [
         meta: { requiresAuth: true, title: 'X立体リバーシ' }
     },
     {
-        path: '/Xその他/Xドッグファイト/ゲーム',
-        name: 'Xドッグファイト',
-        component: () => import('../components/Xその他/Xドッグファイト.vue'),
-        meta: { requiresAuth: true, title: 'Xドッグファイト' }
+        path: '/Xその他/Xドッグファイター/ゲーム',
+        name: 'Xドッグファイター',
+        component: () => import('../components/Xその他/Xドッグファイター.vue'),
+        meta: { requiresAuth: true, title: 'Xドッグファイター' }
+    },
+    {
+        path: '/Xその他/X鈴鹿ライダー/ゲーム',
+        name: 'X鈴鹿ライダー',
+        component: () => import('../components/Xその他/X鈴鹿ライダー.vue'),
+        meta: { requiresAuth: true, title: 'X鈴鹿ライダー' }
     },
     {
         path: '/Xその他/X世界の絶景/表示',

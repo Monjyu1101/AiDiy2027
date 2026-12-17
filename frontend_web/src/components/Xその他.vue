@@ -193,13 +193,23 @@ onBeforeUnmount(() => {
             </div>
           </router-link>
 
-          <router-link class="menu-card menu-card-fixed" to="/Xその他/Xドッグファイト/ゲーム?URLメニュー=／Xその他">
+          <router-link class="menu-card menu-card-fixed" to="/Xその他/Xドッグファイター/ゲーム?URLメニュー=／Xその他">
             <div class="menu-card-title">
               <span class="icon">X空</span>
-              Xドッグファイト
+              Xドッグファイター
             </div>
             <div class="menu-card-description">
-              ロックオン・追尾ミサイル・レーダーを備えた3D空中戦闘
+              4編隊・18機と戦う、ロックオンとフレアを備えた3D空中戦闘
+            </div>
+          </router-link>
+
+          <router-link class="menu-card menu-card-fixed" to="/Xその他/X鈴鹿ライダー/ゲーム?URLメニュー=／Xその他">
+            <div class="menu-card-title">
+              <span class="icon">X鈴</span>
+              X鈴鹿ライダー
+            </div>
+            <div class="menu-card-description">
+              鈴鹿の二輪フルコースを7人のライバルと1周する3Dバイクレース
             </div>
           </router-link>
 
