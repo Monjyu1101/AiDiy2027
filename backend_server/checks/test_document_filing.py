@@ -319,6 +319,32 @@ class FilingTests(unittest.TestCase):
             self.assertIsNone(db.get(F文書内容, later_key))
 
 
+    def test_list_search_by_partner_and_amount(self):
+        with Session(self.engine) as db:
+            db.add(M取引先(取引先ID="T101", 取引先名="サンプル商店", 取引先分類ID="1", 有効=True,
+                **create_audit_fields({"利用者ID": "owner", "端末": "test"})))
+            db.commit()
+        coded = self.register(取引先ID="T101", 金額=1250, タイトル="コード登録")
+        manual = self.register(取引先名="商店100%支店", 金額=1500, タイトル="名称登録")
+        zero = self.register(取引先名="商店1000支店", 金額=0, タイトル="零円")
+        self.register(取引先ID="T101", 金額=900, タイトル="名称登録", 文書日付="2026-12-09")
+
+        def matching(query, user="owner"):
+            response = self.post("一覧", query, who=user)
+            self.assertEqual(response.status_code, 200, response.text)
+            return {row["文書ID"] for row in response.json()["data"]["items"]}
+
+        self.assertEqual(matching({"取引先ID": "T101", "取引先名": "異なる名前",
+            "開始日付": "2026-12-10", "終了日付": "2026-12-10", "文書分類ID": "領収書"}), {coded["文書ID"]})
+        self.assertEqual(matching({"取引先名": "100%", "キーワード": "名称"}), {manual["文書ID"]})
+        self.assertEqual(matching({"開始金額": 1250}), {coded["文書ID"]})
+        self.assertEqual(matching({"開始金額": 1250, "終了金額": 1500}), {coded["文書ID"], manual["文書ID"]})
+        self.assertEqual(matching({"開始金額": 0, "終了金額": 0}), {zero["文書ID"]})
+        self.assertEqual(matching({"終了金額": 0}), {zero["文書ID"]})
+        self.assertEqual(matching({"開始金額": 1250}, "other"), set())
+        self.assertEqual(self.post("一覧", {"開始金額": 1500, "終了金額": 1250}).status_code, 422)
+        self.assertEqual(self.post("一覧", {"開始金額": True}).status_code, 422)
+
     def test_column_filters_precede_paging(self):
         target = self.register(タイトル="古い文書 100%", 文書日付="2026-12-01", 金額=1200)
         for i in range(31):

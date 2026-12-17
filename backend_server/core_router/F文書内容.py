@@ -132,6 +132,10 @@ class 一覧入力(入力):
     開始日付: 日付文字列 | None = None
     終了日付: 日付文字列 | None = None
     キーワード: str = Field(default="", max_length=160)
+    取引先ID: str | None = Field(default=None, min_length=1, max_length=100)
+    取引先名: str = Field(default="", max_length=160)
+    開始金額: int | None = Field(default=None, strict=True, ge=-9_007_199_254_740_991, le=9_007_199_254_740_991)
+    終了金額: int | None = Field(default=None, strict=True, ge=-9_007_199_254_740_991, le=9_007_199_254_740_991)
     無効も表示: bool = False
     件数制限: bool = True
     ページ: int = Field(default=1, ge=1, le=100_000)
@@ -140,6 +144,8 @@ class 一覧入力(入力):
     def 範囲確認(self):
         if self.開始日付 and self.終了日付 and self.開始日付 > self.終了日付:
             raise ValueError("開始日は終了日以前を指定してください。")
+        if self.開始金額 is not None and self.終了金額 is not None and self.開始金額 > self.終了金額:
+            raise ValueError("金額範囲の上限は下限以上を指定してください。")
         return self
 
 
@@ -321,6 +327,15 @@ def 一覧(req: 一覧入力, db: DB, user: 所有ID):
         cond.append(F文書内容.文書日付 >= req.開始日付)
     if req.終了日付:
         cond.append(F文書内容.文書日付 <= req.終了日付)
+    if req.取引先ID:
+        cond.append(F文書内容.取引先ID == req.取引先ID)
+    elif req.取引先名:
+        cond.append(F文書内容.取引先名.icontains(req.取引先名, autoescape=True))
+    if req.開始金額 is not None:
+        cond.append(F文書内容.金額 >= req.開始金額)
+    金額上限 = req.終了金額 if req.終了金額 is not None else req.開始金額
+    if 金額上限 is not None:
+        cond.append(F文書内容.金額 <= 金額上限)
     if req.キーワード:
         cond.append(or_(*(column.icontains(req.キーワード, autoescape=True) for column in
                           (F文書内容.文書伝票ID, F文書内容.タイトル, F文書内容.ファイル名, F文書内容.取引先名, F文書内容.取引先ID, F文書内容.伝票番号, 伝票キー列(), F文書内容.備考))))
