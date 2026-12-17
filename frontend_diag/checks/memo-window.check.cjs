@@ -14,7 +14,12 @@ function fixture(snapshot={保存先:sources,メモ:[]},systemSnapshot={保存�
  class Window extends EventEmitter{
   constructor(options){super();this.options=options;this.bounds={x:options.x,y:options.y,width:options.width,height:options.height};this.contents=new EventEmitter();this.contents.mainFrame={};this.contents.isDestroyed=()=>this.isDestroyed();this.sent=[];this.contents.send=(...args)=>{this.sent.push(args);};this.contents.setWindowOpenHandler=fn=>this.openHandler=fn;windows.push(this);}
   get webContents(){if(this.destroyed)throw Error('destroyed getter');return this.contents;}
-  getBounds(){return {...this.bounds};} isDestroyed(){return !!this.destroyed;}isFocused(){return true;}isAlwaysOnTop(){return this.top;}
+  getBounds(){return {...this.bounds};}
+  setMinimumSize(width,height){this.minimum={width,height};}
+  setResizable(value){this.resizable=value;}
+  setSize(width,height){this.setBounds({...this.bounds,width,height});}
+  setBounds(bounds){assert.ok(bounds.width>=(this.minimum?.width??this.options.minWidth)&&bounds.height>=(this.minimum?.height??this.options.minHeight));this.bounds={...bounds};this.emit('resize');}
+  isDestroyed(){return !!this.destroyed;}isFocused(){return true;}isAlwaysOnTop(){return this.top;}
   setAlwaysOnTop(value){this.top=value;}setMenuBarVisibility(){}show(){this.emit('show');}focus(){}async loadURL(value){this.url=value;}
   destroy(){this.destroyed=true;this.emit('closed');}
   close(){const event={preventDefault(){this.prevented=true;}};this.emit('close',event);if(!event.prevented)this.destroy();}
@@ -149,4 +154,33 @@ test('plus places blank note right, below, then top-left of source display work 
  assert.deepEqual(追加付箋範囲({x:-1200,y:-80,width:280,height:230},screen),{x:-912,y:-80,width:280,height:230});
  await f.control.open(true);const original=f.windows[0];original.bounds={x:1600,y:40,width:280,height:230};
  assert.equal(await f.invoke(original,'newMemo'),true);const added=f.windows[1];assert.deepEqual(added.bounds,{x:1600,y:278,width:280,height:230});assert.equal(f.invoke(added,'getInitialState').note,null);
+});
+
+test('header fold never persists the short height on move, blur or close',async()=>{
+ const f=fixture({保存先:sources,メモ:[{...note,位置:{x:45,y:120},サイズ:{width:330,height:280}},{...note,id:'b.memo.json'}]});
+ await f.control.open();const [w,other]=f.windows;
+ assert.equal(f.invoke(w,'setCollapsed',true),false);
+ f.invoke(w,'getInitialState');assert.equal(f.invoke(w,'setCollapsed','true'),false);
+ assert.equal(f.invoke(w,'setCollapsed',true),true);
+ assert.equal(w.getBounds().height,42);assert.equal(f.invoke(w,'getInitialState').collapsed,true);assert.equal(w.resizable,false);assert.equal(other.getBounds().height,230);
+ w.bounds.x=70;w.emit('move');w.emit('blur');
+ assert.deepEqual(w.sent.filter(([name])=>name==='memo:bounds').at(-1)[1],{x:70,y:120,width:330,height:280});
+ assert.equal(w.sent.filter(([name])=>name==='memo:blur').at(-1)[1].bounds.height,280);
+ assert.equal(f.invoke(w,'setCollapsed',true),true);
+ assert.equal(f.invoke(w,'setCollapsed',false),true);
+ assert.deepEqual(w.getBounds(),{x:70,y:120,width:330,height:280});assert.equal(w.resizable,true);
+ assert.equal(f.invoke(w,'setCollapsed',true),true);
+ w.close();
+ const request=w.sent.findLast(([name])=>name==='memo:close-requested')[1];
+ assert.deepEqual(request.bounds,{x:70,y:120,width:330,height:280});
+ assert.equal(f.invoke(w,'setCollapsed',false),false);
+ await finishClose(f,w);
+});
+
+test('unfolding near the desktop edge brings the full-size note into the work area',async()=>{
+ const f=fixture({保存先:sources,メモ:[{...note,位置:{x:-600,y:250},サイズ:{width:330,height:300}}]});
+ await f.control.open();const w=f.windows[0];f.invoke(w,'getInitialState');
+ f.invoke(w,'setCollapsed',true);w.bounds.y=560;w.emit('move');
+ assert.equal(f.invoke(w,'setCollapsed',false),true);
+ assert.deepEqual(w.getBounds(),{x:-600,y:320,width:330,height:300});
 });

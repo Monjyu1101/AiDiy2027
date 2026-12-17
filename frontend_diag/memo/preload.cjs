@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('aidiyMemo',Object.freeze({
  updateSavedNote:note=>ipcRenderer.invoke('diag:memo-window','updateSavedNote',note),
  setNoteIdentity:value=>ipcRenderer.invoke('diag:memo-window','setNoteIdentity',value),
  newMemo:()=>ipcRenderer.invoke('diag:memo-window','newMemo'),
+ setCollapsed:value=>typeof value==='boolean'?ipcRenderer.invoke('diag:memo-window','setCollapsed',value):Promise.resolve(false),
  close:()=>ipcRenderer.invoke('diag:memo-window','close'),
  beginWindowMove:()=>ipcRenderer.invoke('diag:memo-window','beginWindowMove'),
  moveWindow:token=>typeof token==='string'?ipcRenderer.invoke('diag:memo-window','moveWindow',token):Promise.resolve(false),

@@ -107,3 +107,14 @@ body{font-family:system-ui,sans-serif;font-size:13px;color:#29322e;background:#f
  0%,100%{background-color:var(--sticky-pulse-base,var(--sticky-bg))}
  40%,60%{background-color:var(--sticky-glow)}
 }
+
+/* 見出し左の開閉は移動用ののりしろと分離する。折畳時は42pxの見出しだけを残す。 */
+.sticky-fold{flex:0 0 19px;width:19px;height:24px;border:0;border-radius:3px;padding:0;color:inherit;background:transparent;font:700 11px/1 system-ui,sans-serif;cursor:pointer}
+.sticky-fold:hover{background:#0002}
+.sticky-fold:focus-visible{outline:2px solid currentColor;outline-offset:1px}
+.sticky-fold:disabled,.sticky-fold[aria-disabled=true]{opacity:.5;cursor:default}
+.sticky-note.sticky-folded{height:42px;padding:0 7px 0 16px}
+.sticky-folded .sticky-header{height:100%;padding:0}
+.sticky-folded .sticky-title{pointer-events:none;cursor:inherit}
+.sticky-folded .sticky-adhesive{right:auto;bottom:0;width:1em;height:auto}
+.sticky-folded-due,.sticky-fold-error{flex:none;color:inherit;font:600 11px/1 system-ui,sans-serif}

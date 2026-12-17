@@ -26,10 +26,48 @@ function メモ一覧を読む(value,scope='normal'){
   });request.on('error',()=>finish(Error('memo unavailable')));
  });
 }
+const 最小付箋高さ=84,折畳付箋高さ=42;
+// 折畳中の移動は保存するが、一時的な高さは本文を開いた時の大きさに置き換える。
+function 保存用範囲(record){
+ const bounds=record.window.getBounds();
+ return record.expandedHeight===undefined?bounds:{...bounds,height:record.expandedHeight};
+}
+function 折畳を設定(record,collapsed,screen){
+ if(!record.ready||record.closePromise||typeof collapsed!=='boolean')return false;
+ const window=record.window,height=record.expandedHeight;
+ if(collapsed===(height!==undefined))return true;
+ const before=window.getBounds();
+ record.folding=true;
+ try{
+  if(collapsed){
+   record.expandedHeight=before.height;
+   window.setMinimumSize(200,折畳付箋高さ);
+   window.setSize(before.width,折畳付箋高さ);
+   window.setResizable(false);
+  }else{
+   const bounds=付箋範囲({位置:before,サイズ:{width:before.width,height}},screen);
+   window.setResizable(true);
+   window.setMinimumSize(200,最小付箋高さ);
+   window.setBounds(bounds);
+   record.expandedHeight=undefined;
+  }
+ }catch{
+  // ネイティブ操作の途中で失敗しても、表示状態と保存用寸法を食い違わせない。
+  record.expandedHeight=height;
+  try{
+   window.setResizable(true);
+   window.setMinimumSize(200,height===undefined?最小付箋高さ:折畳付箋高さ);
+   window.setBounds(before);
+   if(height!==undefined)window.setResizable(false);
+  }catch{}
+  return false;
+ }finally{record.folding=false;}
+ return true;
+}
 function 付箋範囲(note,screen,index=0){
  const primary=screen.getPrimaryDisplay().workArea;
  const finite=(value,fallback)=>Number.isFinite(value)?Math.round(value):fallback;
- const candidate={x:finite(note?.位置?.x,primary.x+40+index%8*24),y:finite(note?.位置?.y,primary.y+40+index%8*24),width:Math.max(200,Math.min(1200,finite(note?.サイズ?.width,280))),height:Math.max(84,Math.min(1600,finite(note?.サイズ?.height,230)))};
+ const candidate={x:finite(note?.位置?.x,primary.x+40+index%8*24),y:finite(note?.位置?.y,primary.y+40+index%8*24),width:Math.max(200,Math.min(1200,finite(note?.サイズ?.width,280))),height:Math.max(最小付箋高さ,Math.min(1600,finite(note?.サイズ?.height,230)))};
  const area=screen.getDisplayMatching(candidate)?.workArea||primary;
  candidate.width=Math.min(candidate.width,area.width);candidate.height=Math.min(candidate.height,area.height);
  candidate.x=Math.max(area.x,Math.min(candidate.x,area.x+area.width-candidate.width));candidate.y=Math.max(area.y,Math.min(candidate.y,area.y+area.height-candidate.height));return candidate;
@@ -71,10 +109,10 @@ function メモ窓を作成({BrowserWindow,ipcMain,dialog,screen,url,session,rea
   if(record.confirming)return;record.confirming=true;clearTimeout(record.closeTimer);
   try{const answer=await dialog.showMessageBox(record.window,{type:'question',title:'AiDiy Memo',message:'メモを保存できませんでした。変更を破棄して閉じますか？',detail:'戻ると付箋を残したまま、内容の確認や保存の再試行ができます。',buttons:['破棄して閉じる','戻る'],defaultId:1,cancelId:1,noLink:true});if(answer.response===0&&!record.window.isDestroyed()){record.window.destroy();}else settle(record,false);}catch{settle(record,false);}finally{record.confirming=false;}
  }
- function sendBounds(record){clearTimeout(record.boundsTimer);if(!record.window.isDestroyed())send(record,'memo:bounds',record.window.getBounds());}
+ function sendBounds(record){clearTimeout(record.boundsTimer);if(!record.window.isDestroyed())send(record,'memo:bounds',保存用範囲(record));}
  function dispatchClose(record){
   if(!record.ready||!record.closeId||record.closeSent)return;
-  record.closeSent=true;if(!record.waitOnly)sendBounds(record);send(record,'memo:close-requested',{requestId:record.closeId,waitOnly:record.waitOnly,...(!record.waitOnly?{bounds:record.window.getBounds()}: {})});
+  record.closeSent=true;if(!record.waitOnly)sendBounds(record);send(record,'memo:close-requested',{requestId:record.closeId,waitOnly:record.waitOnly,...(!record.waitOnly?{bounds:保存用範囲(record)}: {})});
  }
  function requestClose(record,waitOnly=false){
   if(record.window.isDestroyed())return Promise.resolve(true);
@@ -85,7 +123,7 @@ function メモ窓を作成({BrowserWindow,ipcMain,dialog,screen,url,session,rea
  }
  ipcMain.handle('diag:memo-window',(event,action,value)=>{
   const record=trusted(event);if(!record)return false;
-  if(action==='getInitialState'){record.ready=true;setImmediate(()=>dispatchClose(record));return {...record.initial,bounds:record.window.getBounds()};}
+  if(action==='getInitialState'){record.ready=true;setImmediate(()=>dispatchClose(record));return {...record.initial,bounds:保存用範囲(record),collapsed:record.expandedHeight!==undefined};}
   if(action==='updateSavedNote'){
    if(!保存済メモは有効(value)||value.保存先!==record.initial.sourceId)return false;
    const identity=key(value.保存先,value.id);
@@ -105,6 +143,11 @@ function メモ窓を作成({BrowserWindow,ipcMain,dialog,screen,url,session,rea
    const origin=record.window.getBounds();
    return enqueue(true,isStandalone()?'system':'normal',false,false,origin).finally(()=>{record.adding=false;});
   }
+  if(action==='setCollapsed'){
+   if(!折畳を設定(record,value,screen))return false;
+   sendBounds(record);
+   return true;
+  }
   if(action==='close'){void requestClose(record);return true;}
   if(action==='beginWindowMove')return drag.begin(event);
   if(action==='moveWindow')return typeof value==='string'&&drag.move(event,value);
@@ -117,14 +160,14 @@ function メモ窓を作成({BrowserWindow,ipcMain,dialog,screen,url,session,rea
   if(existing){if(focus&&!existing.window.isDestroyed()){if(existing.window.isMinimized?.())existing.window.restore();existing.window.show();existing.window.focus();}return true;}
   const bounds=!note&&origin?追加付箋範囲(origin,screen):付箋範囲(note,screen,records.size);
   const palette={yellow:'#fff2a8',pink:'#ffd7e5',blue:'#d1eaff',green:'#d7f3cd',purple:'#e5dbff','vivid-red':'#c62828','vivid-blue':'#1565c0','vivid-green':'#15803d','vivid-orange':'#c2410c','vivid-purple':'#7e22ce','vivid-cyan':'#007f8b'};
-  const window=new BrowserWindow({...bounds,minWidth:200,minHeight:84,maxWidth:1200,maxHeight:1600,title:'AiDiy Memo',frame:false,roundedCorners:false,show:false,backgroundColor:palette[note?.色]||palette.yellow,icon:path.join(__dirname,'../static/AiDiy_memo.png'),webPreferences:{session,preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true}});
+  const window=new BrowserWindow({...bounds,minWidth:200,minHeight:最小付箋高さ,maxWidth:1200,maxHeight:1600,title:'AiDiy Memo',frame:false,roundedCorners:false,show:false,backgroundColor:palette[note?.色]||palette.yellow,icon:path.join(__dirname,'../static/AiDiy_memo.png'),webPreferences:{session,preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true}});
   const contents=window.webContents;
   const record={window,kind:'diag',revision:0,identity,initial:{note,sources,sourceId,bounds,scope}};records.set(window.webContents,record);pins.register(window,{pinned:true,locked:true});window.setMenuBarVisibility(false);
   window.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   for(const name of ['will-navigate','will-redirect','will-attach-webview'])window.webContents.on(name,event=>event.preventDefault());
   window.on('close',event=>{event.preventDefault();void requestClose(record);});
-  window.on('blur',()=>{if(window.isDestroyed())return;sendBounds(record);send(record,'memo:blur',{bounds:window.getBounds()});});
-  const boundsChanged=()=>{sendBounds(record);};window.on('move',boundsChanged);window.on('resize',boundsChanged);
+  window.on('blur',()=>{if(window.isDestroyed())return;sendBounds(record);send(record,'memo:blur',{bounds:保存用範囲(record)});});
+  const boundsChanged=()=>{if(!record.folding)sendBounds(record);};window.on('move',boundsChanged);window.on('resize',boundsChanged);
   window.once('closed',()=>{clearTimeout(record.boundsTimer);records.delete(contents);settle(record,true);if(!records.size&&!busy)onEmpty();});
   try{await window.loadURL(target.href+(scope==='system'?'&scope=system':''));if(!window.isDestroyed())window.show();return true;}catch{if(!window.isDestroyed())window.destroy();return false;}
  }
