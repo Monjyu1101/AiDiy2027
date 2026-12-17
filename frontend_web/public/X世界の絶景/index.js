@@ -6,358 +6,328 @@
 // -*- coding: utf-8 -*-
 
 const AUTO_INTERVAL_MS = 24000;
-const COUNTRY_HOLD_MS = 3500;  // 国レベル表示の保持時間
-const LOCAL_REVEAL_MS = 5000;  // 地区レベル開始後に photo を許可するまでの時間
-
+const COUNTRY_HOLD_MS = 3500;
+const PHOTO_DELAY_MS = 5000;
+const FRAME_TIMEOUT_MS = 5500;
 const places = window.sceneryPlaces || [];
+const byId = (id) => document.getElementById(id);
+
+function wait(ms, signal) {
+  return new Promise((resolve) => {
+    if (signal.aborted) return resolve(false);
+    let timer;
+    const finish = (elapsed) => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', cancel);
+      resolve(elapsed);
+    };
+    const cancel = () => finish(false);
+    timer = setTimeout(() => finish(true), ms);
+    signal.addEventListener('abort', cancel, { once: true });
+  });
+}
+
+function loadFrame(frame, url, signal) {
+  return new Promise((resolve) => {
+    if (signal.aborted) return resolve(false);
+    let timer;
+    const finish = (loaded) => {
+      clearTimeout(timer);
+      frame.removeEventListener('load', onLoad);
+      signal.removeEventListener('abort', cancel);
+      resolve(loaded);
+    };
+    const onLoad = () => finish(true);
+    const cancel = () => finish(false);
+    frame.addEventListener('load', onLoad, { once: true });
+    signal.addEventListener('abort', cancel, { once: true });
+    timer = setTimeout(cancel, FRAME_TIMEOUT_MS);
+    frame.src = url;
+  });
+}
+
+function preloadPhoto(url, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason);
+    const image = new Image();
+    const finish = (ok) => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', cancel);
+      image.onload = image.onerror = null;
+      if (ok) resolve();
+      else {
+        image.removeAttribute('src');
+        reject(new Error('photo unavailable'));
+      }
+    };
+    const cancel = () => finish(false);
+    const timer = setTimeout(cancel, 6000);
+    signal.addEventListener('abort', cancel, { once: true });
+    image.onload = () => finish(true);
+    image.onerror = cancel;
+    image.src = url;
+  });
+}
 
 class WorldScenery {
   constructor() {
-    this.mapSlots = [];
-    this.activeMapIndex = 0;
-    this.currentIndex = -1;
+    this.shell = document.querySelector('.app-shell');
+    this.frames = [byId('map-a'), byId('map-b')];
+    this.photoLayer = byId('photo-layer');
+    this.photoCredit = byId('photo-credit');
+    this.mapLink = byId('map-link');
+    this.status = byId('scene-status');
+    this.historyEl = byId('history-list');
+    this.prev = byId('prev-btn');
+    this.next = byId('next-btn');
+    this.mapBtn = byId('map-btn');
+    this.autoBtn = byId('auto-btn');
+    this.fullscreenBtn = byId('fullscreen-btn');
+    this.progress = byId('auto-progress');
     this.history = [];
-    this.randomQueue = [];
+    this.queue = [];
+    this.photoCache = new Map();
+    this.trip = null;
+    this.preferMap = false;
     this.autoEnabled = true;
     this.autoTimer = null;
     this.progressTimer = null;
-    this.mapReadyPromise = Promise.resolve();
-    this.mapRequestId = 0;
-    this.progressStartedAt = 0;
-    this.photoRequestId = 0;
-    this.photoCache = new Map();
+    this.pageActive = true;
 
-    this.titleEl = document.getElementById('place-title');
-    this.locationEl = document.getElementById('place-location');
-    this.noteEl = document.getElementById('place-note');
-    this.categoryEl = document.getElementById('place-category');
-    this.coordsEl = document.getElementById('place-coords');
-    this.historyEl = document.getElementById('history-list');
-    this.progressEl = document.getElementById('auto-progress');
-    this.nextBtn = document.getElementById('next-btn');
-    this.prevBtn = document.getElementById('prev-btn');
-    this.autoBtn = document.getElementById('auto-btn');
-    this.fullscreenBtn = document.getElementById('fullscreen-btn');
-    this.photoLayer = document.getElementById('photo-layer');
-    this.photoCredit = document.getElementById('photo-credit');
-    this.appShell = document.querySelector('.app-shell');
-
-    this.initMap();
     this.bindEvents();
-    this.goRandom(true);
-    this.setAuto(true);
-  }
-
-  initMap() {
-    this.mapSlots = ['map-a', 'map-b'].map((id) => ({
-      element: document.getElementById(id),
-    }));
-    // 初期状態：両方非表示
-    this.mapSlots.forEach((s) => {
-      s.element.style.opacity = '0';
-      s.element.style.zIndex = '1';
-    });
-  }
-
-  buildMapUrl(place, zoom) {
-    return `https://maps.google.com/maps?q=${place.lat},${place.lng}&z=${zoom}&t=h&output=embed`;
-  }
-
-  countryZoom(place) {
-    // 目的地の国レベルズーム（上位概観）
-    return Math.min(5, Math.max(2, place.zoom - 4));
+    if (!places.length) {
+      this.status.textContent = '訪問先の一覧を読み込めませんでした';
+      [this.next, this.mapBtn, this.autoBtn].forEach((button) => { button.disabled = true; });
+      return;
+    }
+    this.goNext();
   }
 
   bindEvents() {
-    this.nextBtn.addEventListener('click', () => {
-      this.goRandom(false);
-      this.restartAutoIfNeeded();
+    this.next.addEventListener('click', () => this.goNext());
+    this.prev.addEventListener('click', () => this.goPrevious());
+    this.mapBtn.addEventListener('click', () => {
+      this.preferMap = !this.preferMap;
+      this.renderView();
     });
-    this.prevBtn.addEventListener('click', () => {
-      this.goPrevious();
-      this.restartAutoIfNeeded();
+    this.autoBtn.addEventListener('click', () => {
+      this.autoEnabled = !this.autoEnabled;
+      this.scheduleAuto();
     });
-    this.autoBtn.addEventListener('click', () => this.setAuto(!this.autoEnabled));
-    this.fullscreenBtn.addEventListener('click', () => this.toggleFullscreen());
+    this.fullscreenBtn.disabled = !document.fullscreenEnabled;
+    this.fullscreenBtn.addEventListener('click', async () => {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await document.documentElement.requestFullscreen();
+      } catch {
+        this.fullscreenBtn.textContent = '全画面にできません';
+      }
+    });
+    document.addEventListener('fullscreenchange', () => {
+      this.fullscreenBtn.textContent = document.fullscreenElement ? '全画面解除' : '全画面';
+    });
+    document.addEventListener('visibilitychange', () => this.scheduleAuto());
+    window.addEventListener('pagehide', () => {
+      this.pageActive = false;
+      this.clearAuto();
+      this.trip?.controller.abort();
+    });
+    window.addEventListener('pageshow', () => {
+      this.pageActive = true;
+      if (this.trip?.controller.signal.aborted) this.showPlace(this.history.at(-1));
+      else this.scheduleAuto();
+    });
     window.addEventListener('keydown', (event) => {
+      if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey ||
+          event.target.closest?.('button, a, input, summary, [contenteditable]')) return;
       if (event.key === 'ArrowRight' || event.key === ' ') {
         event.preventDefault();
-        this.goRandom(false);
-        this.restartAutoIfNeeded();
-      }
-      if (event.key === 'ArrowLeft') {
+        this.goNext();
+      } else if (event.key === 'ArrowLeft' && !this.prev.disabled) {
         event.preventDefault();
         this.goPrevious();
-        this.restartAutoIfNeeded();
       }
     });
   }
 
-  goRandom(initial = false) {
-    const nextIndex = this.takeRandomIndex(initial);
-    this.showPlace(nextIndex, true);
-  }
-
-  takeRandomIndex(initial = false) {
-    if (places.length <= 1) return 0;
-    if (this.randomQueue.length === 0) this.refillRandomQueue(initial);
-    return this.randomQueue.pop();
-  }
-
-  refillRandomQueue(initial = false) {
-    this.randomQueue = places
-      .map((_, index) => index)
-      .filter((index) => initial || index !== this.currentIndex);
-
-    for (let i = this.randomQueue.length - 1; i > 0; i -= 1) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [this.randomQueue[i], this.randomQueue[j]] = [this.randomQueue[j], this.randomQueue[i]];
+  goNext() {
+    if (!places.length) return;
+    const current = this.history.at(-1);
+    if (!this.queue.length) {
+      this.queue = places.map((_, index) => index).filter((index) => index !== current);
+      for (let i = this.queue.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [this.queue[i], this.queue[j]] = [this.queue[j], this.queue[i]];
+      }
     }
+    const next = this.queue.pop() ?? current ?? 0;
+    if (next === current) {
+      this.scheduleAuto();
+      return;
+    }
+    this.history.push(next);
+    if (this.history.length > 12) this.history.shift();
+    this.showPlace(next);
   }
 
   goPrevious() {
     if (this.history.length < 2) return;
     this.history.pop();
-    const previousIndex = this.history.pop();
-    this.showPlace(previousIndex, false);
+    this.showPlace(this.history.at(-1));
   }
 
-  showPlace(index, addToHistory) {
+  showPlace(index) {
     const place = places[index];
     if (!place) return;
-    this.currentIndex = index;
-    if (addToHistory) this.history.push(index);
-    if (this.history.length > 12) this.history = this.history.slice(-12);
-
-    this.titleEl.textContent = `${place.title} / ${place.country}`;
-    this.locationEl.textContent = `${place.country}`;
-    this.noteEl.textContent = place.note;
-    this.categoryEl.textContent = place.category;
-    this.coordsEl.textContent = `${place.lat.toFixed(4)}, ${place.lng.toFixed(4)}`;
-
-    this.appShell.classList.add('is-traveling');
-    this.mapReadyPromise = this.revealLoadedMap(place);
-    this.loadPhoto(place);
+    this.trip?.controller.abort();
+    const trip = { place, controller: new AbortController(), photo: null, photoFailed: false, ready: false, mapLoaded: false };
+    this.trip = trip;
+    const coords = `${place.lat},${place.lng}`;
+    this.mapLink.href = `https://maps.google.com/maps?q=${coords}`;
+    byId('place-title').textContent = place.title;
+    byId('place-location').textContent = place.country;
+    byId('place-note').textContent = place.note;
+    byId('place-category').textContent = place.category;
+    byId('place-coords').textContent = `${place.lat.toFixed(4)}, ${place.lng.toFixed(4)}`;
+    this.photoLayer.style.backgroundImage = '';
+    this.frames.forEach((frame) => frame.classList.remove('is-active'));
     this.renderHistory();
-  }
-
-  async loadPhoto(place) {
-    const requestId = ++this.photoRequestId;
-    this.photoLayer.classList.remove('visible');
-    this.appShell.classList.remove('photo-active');
-    this.photoCredit.textContent = 'Photo: loading...';
-
-    const cached = this.photoCache.get(place.wikiTitle);
-    if (cached) {
-      this.applyPhoto(cached, requestId, place);
-      return;
-    }
-
-    try {
-      const url = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(place.wikiTitle)}`;
-      const response = await fetch(url, { headers: { accept: 'application/json' } });
-      if (!response.ok) throw new Error(`photo fetch failed: ${response.status}`);
-      const data = await response.json();
-      const source = data?.originalimage?.source || data?.thumbnail?.source;
-      if (!source) throw new Error('photo not found');
-      const photo = {
-        url: source,
-        credit: `Photo: Wikipedia / Wikimedia Commons - ${data.title || place.title}`,
-      };
-      this.photoCache.set(place.wikiTitle, photo);
-      this.applyPhoto(photo, requestId, place);
-    } catch (error) {
-      if (requestId !== this.photoRequestId) return;
-      this.photoLayer.style.backgroundImage = '';
-      this.photoLayer.classList.remove('visible');
-      this.appShell.classList.remove('photo-active');
-      this.photoCredit.textContent = 'Photo: unavailable';
-      console.warn(error);
-    }
-  }
-
-  applyPhoto(photo, requestId, place) {
-    if (requestId !== this.photoRequestId) return;
-    const image = new Image();
-    image.onload = async () => {
-      if (requestId !== this.photoRequestId) return;
-      const mapReady = await this.mapReadyPromise;
-      if (!mapReady) return;
-      if (requestId !== this.photoRequestId) return;
-      this.photoLayer.style.backgroundImage = `url("${photo.url}")`;
-      this.photoLayer.classList.add('visible');
-      this.appShell.classList.add('photo-active');
-      this.photoCredit.textContent = photo.credit;
-      this.titleEl.textContent = place.title;
-    };
-    image.onerror = () => {
-      if (requestId !== this.photoRequestId) return;
-      this.photoCredit.textContent = 'Photo: unavailable';
-      this.photoLayer.classList.remove('visible');
-      this.appShell.classList.remove('photo-active');
-    };
-    image.src = photo.url;
-  }
-
-  async toggleFullscreen() {
-    try {
-      if (document.fullscreenElement) {
-        await document.exitFullscreen();
-        this.fullscreenBtn.textContent = '全画面';
-      } else {
-        await document.documentElement.requestFullscreen();
-        this.fullscreenBtn.textContent = '全画面解除';
-      }
-    } catch (error) {
-      console.warn(error);
-    }
-  }
-
-  // エレメントを即座に指定スタイルへスナップしてからトランジション開始
-  snapThenAnimate(el, snapStyles, animateStyles, transition) {
-    el.style.transition = 'none';
-    Object.assign(el.style, snapStyles);
-    void el.offsetWidth;
-    el.style.transition = transition;
-    Object.assign(el.style, animateStyles);
-  }
-
-  async revealLoadedMap(place) {
-    const requestId = ++this.mapRequestId;
-    const activeIdx = this.activeMapIndex;
-    const activeEl = this.mapSlots[activeIdx].element;
-    const nextIdx = 1 - activeIdx;
-    const nextEl = this.mapSlots[nextIdx].element;
-
-    // ── Phase 1: 国レベル表示（nextEl） ──
-    nextEl.src = this.buildMapUrl(place, this.countryZoom(place));
-    await this.waitForFrameReady(nextEl, 8000);
-    if (requestId !== this.mapRequestId) return false;
-
-    // 旧アクティブをフェードアウト
-    activeEl.style.transition = 'opacity 0.8s ease';
-    activeEl.style.zIndex = '1';
-    activeEl.style.opacity = '0';
-
-    // 国レベルフレームをスナップ→フェードイン＋スケールイン
-    this.snapThenAnimate(
-      nextEl,
-      { opacity: '0', transform: 'scale(1.1)', zIndex: '3' },
-      { opacity: '1', transform: 'scale(1)' },
-      'opacity 1.2s ease, transform 3.5s ease'
-    );
-
-    await this.wait(COUNTRY_HOLD_MS);
-    if (requestId !== this.mapRequestId) return false;
-
-    // ── Phase 2: 地区レベル表示（activeEl を再利用） ──
-    activeEl.src = this.buildMapUrl(place, place.zoom);
-    await this.waitForFrameReady(activeEl, 8000);
-    if (requestId !== this.mapRequestId) return false;
-
-    // 国レベルフレームをフェードアウト
-    nextEl.style.transition = 'opacity 0.8s ease';
-    nextEl.style.opacity = '0';
-
-    // 地区レベルフレームをスナップ→フェードイン＋スケールイン
-    this.snapThenAnimate(
-      activeEl,
-      { opacity: '0', transform: 'scale(1.07)', zIndex: '4' },
-      { opacity: '1', transform: 'scale(1)' },
-      'opacity 1.2s ease, transform 4.5s ease'
-    );
-
-    this.appShell.classList.remove('is-traveling');
-
-    // photo 許可まで少し待つ（地区フレームが見え始めてから）
-    await this.wait(LOCAL_REVEAL_MS);
-    if (requestId !== this.mapRequestId) return false;
-
-    // 落ち着いたら CSS クラスで管理（photo-active 時の opacity 制御に必要）
-    const snap = requestId;
-    this.wait(3000).then(() => {
-      if (snap !== this.mapRequestId) return;
-      activeEl.style.transition = 'none';
-      Object.assign(activeEl.style, { opacity: '', transform: '', zIndex: '' });
-      activeEl.className = 'world-map is-active';
-      nextEl.style.transition = '';
-      Object.assign(nextEl.style, { opacity: '', transform: '', zIndex: '' });
-      nextEl.className = 'world-map';
-      void activeEl.offsetWidth;
-    });
-
-    return true;
-  }
-
-  wait(ms) {
-    return new Promise((resolve) => window.setTimeout(resolve, ms));
-  }
-
-  waitForFrameReady(frame, timeoutMs) {
-    return new Promise((resolve) => {
-      let done = false;
-      const finish = () => {
-        if (done) return;
-        done = true;
-        frame.removeEventListener('load', finish);
-        window.setTimeout(resolve, 200);
-      };
-      frame.addEventListener('load', finish, { once: true });
-      window.setTimeout(finish, timeoutMs);
-    });
-  }
-
-  renderHistory() {
-    this.historyEl.innerHTML = '';
-    this.history.slice(-3).reverse().forEach((index) => {
-      const place = places[index];
-      const item = document.createElement('li');
-      item.textContent = `${place.title} / ${place.country}`;
-      this.historyEl.appendChild(item);
-    });
-  }
-
-  setAuto(enabled) {
-    this.autoEnabled = enabled;
-    this.autoBtn.classList.toggle('active', enabled);
-    this.autoBtn.textContent = enabled ? '自動巡回 ON' : '自動巡回 OFF';
-    this.clearAutoTimers();
-    if (enabled) this.scheduleAuto();
-    else this.progressEl.style.width = '0%';
-  }
-
-  restartAutoIfNeeded() {
-    if (!this.autoEnabled) return;
-    this.clearAutoTimers();
+    this.renderView();
+    this.loadPhoto(trip);
+    this.flyOver(trip, coords);
     this.scheduleAuto();
   }
 
-  scheduleAuto() {
-    this.progressStartedAt = performance.now();
-    this.autoTimer = window.setTimeout(() => {
-      this.goRandom(false);
-      this.scheduleAuto();
-    }, AUTO_INTERVAL_MS);
-    this.progressTimer = window.setInterval(() => {
-      const elapsed = performance.now() - this.progressStartedAt;
-      const percent = Math.min(100, (elapsed / AUTO_INTERVAL_MS) * 100);
-      this.progressEl.style.width = `${percent}%`;
-    }, 100);
+  async flyOver(trip, coords) {
+    const { place, controller: { signal } } = trip;
+    const [wide, local] = this.frames;
+    const url = (zoom) => `https://maps.google.com/maps?q=${coords}&z=${zoom}&t=h&output=embed`;
+    const arrived = await loadFrame(wide, url(Math.min(5, Math.max(2, place.zoom - 4))), signal);
+    if (signal.aborted) return;
+    if (arrived) {
+      wide.classList.add('is-active');
+      trip.mapLoaded = true;
+      this.renderView();
+      if (!await wait(COUNTRY_HOLD_MS, signal)) return;
+    }
+    const localLoaded = await loadFrame(local, url(place.zoom), signal);
+    if (signal.aborted) return;
+    if (localLoaded) {
+      local.classList.add('is-active');
+      wide.classList.remove('is-active');
+      trip.mapLoaded = true;
+      this.renderView();
+      if (!await wait(PHOTO_DELAY_MS, signal)) return;
+    }
+    trip.ready = true;
+    this.renderView();
   }
 
-  clearAutoTimers() {
-    if (this.autoTimer) {
-      window.clearTimeout(this.autoTimer);
-      this.autoTimer = null;
+  async loadPhoto(trip) {
+    const { place, controller } = trip;
+    const { signal } = controller;
+    let photo = this.photoCache.get(place.wikiTitle);
+    try {
+      if (!photo) {
+        const key = encodeURIComponent(place.wikiTitle);
+        const summary = `https://en.wikipedia.org/api/rest_v1/page/summary/${key}`;
+        // Limit stalled metadata requests so unavailable photos do not leave the UI loading.
+        const response = await fetch(summary, { signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
+          headers: { accept: 'application/json' } });
+        if (!response.ok) throw new Error('photo metadata unavailable');
+        const data = await response.json();
+        const sources = [...new Set([data?.originalimage?.source, data?.thumbnail?.source].filter(Boolean))];
+        for (const candidate of sources) {
+          if (signal.aborted) return;
+          try {
+            const source = new URL(candidate);
+            if (!['https://upload.wikimedia.org', 'https://thumb.wikimedia.org'].includes(source.origin)
+                || !source.pathname.startsWith('/wikipedia/')) continue;
+            const parts = source.pathname.split('/');
+            const commons = parts[2] === 'commons';
+            const leaf = parts[3] === 'thumb' ? parts[6] : parts[5];
+            const credit = commons && leaf
+              ? `https://commons.wikimedia.org/wiki/File:${leaf}`
+              : `https://en.wikipedia.org/wiki/${key}`;
+            await preloadPhoto(source.href, signal);
+            photo = { url: source.href, credit, commons };
+            break;
+          } catch {
+            // If the full-size image is unavailable, try its published thumbnail.
+          }
+        }
+        if (!photo || signal.aborted) throw new Error('photo unavailable');
+        this.photoCache.set(place.wikiTitle, photo);
+      }
+      trip.photo = photo;
+    } catch {
+      if (signal.aborted) return;
+      trip.photoFailed = true;
     }
-    if (this.progressTimer) {
-      window.clearInterval(this.progressTimer);
-      this.progressTimer = null;
+    this.renderView();
+  }
+
+  renderView() {
+    const trip = this.trip;
+    if (!trip) return;
+    const showPhoto = Boolean(trip.ready && trip.photo && !this.preferMap);
+    const photoVisible = this.photoLayer.classList.contains('visible');
+    if (showPhoto !== photoVisible) {
+      this.photoLayer.classList.toggle('visible', showPhoto);
+      if (showPhoto) this.photoLayer.style.backgroundImage = `url(${JSON.stringify(trip.photo.url)})`;
     }
-    this.progressEl.style.width = '0%';
+    this.shell.classList.toggle('photo-active', showPhoto);
+    this.frames.forEach((frame) => {
+      const interactive = !showPhoto && frame.classList.contains('is-active');
+      frame.tabIndex = interactive ? 0 : -1;
+      frame.setAttribute('aria-hidden', String(!interactive));
+    });
+    this.photoCredit.hidden = !showPhoto;
+    if (showPhoto) {
+      this.photoCredit.href = trip.photo.credit;
+      this.photoCredit.textContent = trip.photo.commons ? '写真の出典 · Wikimedia Commons ↗' : '写真の出典 · Wikipedia ↗';
+    }
+    this.mapLink.hidden = showPhoto;
+    this.mapBtn.setAttribute('aria-pressed', String(this.preferMap));
+    this.mapBtn.textContent = this.preferMap ? '写真へ戻る' : '地図表示';
+    this.status.textContent = showPhoto ? '絶景写真'
+      : trip.photoFailed && !this.preferMap ? '写真を読み込めませんでした'
+      : !trip.ready ? '目的地へ移動中'
+      : this.preferMap ? (trip.mapLoaded ? '地図表示' : '地図を読み込めませんでした')
+      : '写真を読み込み中';
+  }
+
+  renderHistory() {
+    this.prev.disabled = this.history.length < 2;
+    this.historyEl.replaceChildren();
+    this.history.slice(-5).reverse().forEach((index, rank) => {
+      const li = document.createElement('li');
+      const place = places[index];
+      li.textContent = `${place.title} / ${place.country}`;
+      if (!rank) li.setAttribute('aria-current', 'location');
+      this.historyEl.append(li);
+    });
+  }
+
+  clearAuto() {
+    clearTimeout(this.autoTimer);
+    clearInterval(this.progressTimer);
+    this.autoTimer = this.progressTimer = null;
+    this.progress.style.width = '0%';
+  }
+
+  scheduleAuto() {
+    this.clearAuto();
+    this.autoBtn.classList.toggle('active', this.autoEnabled);
+    this.autoBtn.textContent = this.autoEnabled ? '自動巡回 ON' : '自動巡回 OFF';
+    this.autoBtn.setAttribute('aria-pressed', String(this.autoEnabled));
+    if (!places.length || !this.autoEnabled || document.hidden || !this.pageActive) return;
+    const start = performance.now();
+    this.autoTimer = setTimeout(() => this.goNext(), AUTO_INTERVAL_MS);
+    this.progressTimer = setInterval(() => {
+      this.progress.style.width = `${Math.min(100, (performance.now() - start) / AUTO_INTERVAL_MS * 100)}%`;
+    }, 100);
   }
 }
 
-window.addEventListener('DOMContentLoaded', () => {
-  new WorldScenery();
-});
+new WorldScenery();
