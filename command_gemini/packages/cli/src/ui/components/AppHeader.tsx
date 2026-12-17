@@ -16,6 +16,7 @@ import { useTips } from '../hooks/useTips.js';
 import { theme } from '../semantic-colors.js';
 import { ThemedGradient } from './ThemedGradient.js';
 import { CliSpinner } from './CliSpinner.js';
+import { AidiyWelcomeLogo } from './AidiyWelcomeLogo.js';
 
 import { isAppleTerminal } from '@google/gemini-cli-core';
 
@@ -55,6 +56,8 @@ const LOGO_METADATA_PADDING = 20;
  * UI elements from wrapping or overlapping.
  */
 const NARROW_TERMINAL_BREAKPOINT = 60;
+// Leave room for the wider AiDiy mark and the provider-prefixed model label.
+const AIDIY_NARROW_TERMINAL_BREAKPOINT = 88;
 
 export const AppHeader = ({ version, showDetails = true }: AppHeaderProps) => {
   const settings = useSettings();
@@ -78,10 +81,11 @@ export const AppHeader = ({ version, showDetails = true }: AppHeaderProps) => {
     settings.merged.ui.hideBanner || config.getScreenReader()
   );
 
+  const isAidiy = version.endsWith('+aidiy');
   const ICON = isAppleTerminal() ? MAC_TERMINAL_ICON : DEFAULT_ICON;
 
   let logoTextArt = '';
-  if (loggedOut) {
+  if (!isAidiy && loggedOut) {
     const widthOfLongLogo =
       getAsciiArtWidth(longAsciiLogoCompactText) + LOGO_METADATA_PADDING;
 
@@ -92,20 +96,25 @@ export const AppHeader = ({ version, showDetails = true }: AppHeaderProps) => {
 
   // If the terminal is too narrow to fit the icon and metadata (especially long nightly versions)
   // side-by-side, we switch to column mode to prevent wrapping.
-  const isNarrow = terminalWidth < NARROW_TERMINAL_BREAKPOINT;
+  const isNarrow =
+    terminalWidth <
+    (isAidiy ? AIDIY_NARROW_TERMINAL_BREAKPOINT : NARROW_TERMINAL_BREAKPOINT);
 
-  const renderLogo = () => (
-    <Box flexDirection="row">
-      <Box flexShrink={0}>
-        <ThemedGradient>{ICON}</ThemedGradient>
-      </Box>
-      {logoTextArt && (
-        <Box marginLeft={3}>
-          <Text color={theme.text.primary}>{logoTextArt}</Text>
+  const renderLogo = () =>
+    isAidiy ? (
+      <AidiyWelcomeLogo availableColumns={terminalWidth - 1} />
+    ) : (
+      <Box flexDirection="row">
+        <Box flexShrink={0}>
+          <ThemedGradient>{ICON}</ThemedGradient>
         </Box>
-      )}
-    </Box>
-  );
+        {logoTextArt && (
+          <Box marginLeft={3}>
+            <Text color={theme.text.primary}>{logoTextArt}</Text>
+          </Box>
+        )}
+      </Box>
+    );
 
   const renderMetadata = (isBelow = false) => (
     <Box marginLeft={isBelow ? 0 : 2} flexDirection="column">

@@ -271,6 +271,35 @@ describe('<AppHeader />', () => {
     unmount();
   });
 
+  it('draws the one-column i glyphs and Gemini chevron with full cells', async () => {
+    const { lastFrame, waitUntilReady, unmount } = await renderWithProviders(
+      <AppHeader version="0.75.0+aidiy" />,
+      { uiState: { terminalWidth: 120 } },
+    );
+    await waitUntilReady();
+
+    const frame = lastFrame();
+    expect(frame).toContain('Gemini CLI v0.75.0+aidiy');
+    expect(frame).toContain('██████ █ ██  ██ █   ████');
+    expect(frame).toMatch(/^ {27,}██ *$/m);
+    expect(frame).not.toMatch(/[▀▄▜▟▗▝]/);
+    unmount();
+  });
+
+  it('retains AiDiy and the chevron when the pixel logo cannot fit', async () => {
+    const { lastFrame, waitUntilReady, unmount } = await renderWithProviders(
+      <AppHeader version="0.75.0+aidiy" showDetails={false} />,
+      { uiState: { terminalWidth: 24 } },
+    );
+    await waitUntilReady();
+
+    const frame = lastFrame();
+    expect(frame).toContain('AiDiy >');
+    expect(frame).toContain('Gemini CLI');
+    expect(frame).not.toContain('█');
+    unmount();
+  });
+
   it('should NOT render Tips when ui.hideTips is true', async () => {
     const mockConfig = makeFakeConfig();
     const { lastFrame, waitUntilReady, unmount } = await renderWithProviders(
