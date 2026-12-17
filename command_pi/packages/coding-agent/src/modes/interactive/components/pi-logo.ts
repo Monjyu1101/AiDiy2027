@@ -97,12 +97,16 @@ export function aidiyPiLogoLines(): [string, string] {
 	];
 }
 
-/** Large monochrome AiDiy-Pi logo (two characters per pixel) for the first-time setup dialog. */
+/** Large monochrome AiDiy-Pi logo for first-time setup; a narrow i stays one column wide. */
 export function aidiyPiSetupLogoLines(): string[] {
-	return AIDIY_PI_PIXELS.map((row) =>
-		[...row]
-			.map((pixel) => (pixel === "." ? "  " : "██"))
-			.join("")
+	const glyphs = [...AIDIY_PREFIX_GLYPHS, PI_GLYPH];
+	return [0, 1, 2, 3].map((row) =>
+		glyphs
+			.map((glyph) => {
+				const scale = glyph[0]!.length === 1 ? 1 : 2;
+				return [...glyph[row]!].map((pixel) => (pixel === "." ? " " : "█").repeat(scale)).join("");
+			})
+			.join("  ")
 			.trimEnd(),
 	);
 }
