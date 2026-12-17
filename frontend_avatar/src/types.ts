@@ -109,6 +109,8 @@ export interface ModelSettings {
   DECISION_GOOGLE_AGY_MODEL?: string;
   DECISION_GOOGLE_MODEL?: string;
   DECISION_FREEAI_MODEL?: string;
+  DECISION_FREEAI_DECISIONS_MODEL?: string;
+  DECISION_GOOGLE_DECISIONS_MODEL?: string;
   CODE_AI1_NAME: string;
   CODE_AI2_NAME: string;
   CODE_AI3_NAME: string;

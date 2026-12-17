@@ -452,12 +452,14 @@ Tools 接続中に専用タブで開始すると、`_config/AiDiy_key.json` の�
 
 ## 判断用モデル一覧
 
+判断の自動選択は `openai_oauth → google_agy → freeai_decisions → google_decisions → openai_decisions`。Google専用APIの両経路は `gemini-decision-2` を使い、それぞれのキーを使用します。旧Chat方式は明示指定のみです。
+
 `diag/モデル情報/decisions_info.mjs` が `_AIDIY/aidiy_diag/decisions_models_info.json` を生成する。既存の `*_models_info.json` 命名を使用し、`desisions_model_info.json` は作成しない。各方式は `{models: {モデルID: 表示名}}` を持ちます。表示名は `YYYY/MM/DD - ID`、取得日が不明なら `yyyy/mm/dd - ID`。認証付き一覧を取得できた方式だけを含める。
 
 - 既存のキー確認と同じGET・ページング・proxy/TLS・制限時間・キャンセルを使い、追加の生成API試行は行わない。判断用の元一覧は公開補完前に分離する。OpenAIは既存の240日・廃止モデル除外、OAuthはAPIが返した表示対象IDのみ、GoogleはgenerateContent対応モデルから候補を作る。明らかな音声・画像・Live・埋込などの専用モデルを除く。JSON/Decisions対応の保証ではなく、実行可否はToolsの既存起動チェックで確認する。
 - 公開OpenRouter一覧・同梱キャッシュ・OAuthの固定候補・将来版や900kの合成候補・設定モデルからの補完は行わない。認証の証跡は実行中のメモリだけに保持し、キー値や指紋をJSONへ保存しない。
 - OpenAI / Gemini API / FreeAI は、書込時に現在のキー（OpenAIは組織も）またはOpenAI OAuthのトークン・アカウントが取得時と一致することを確認します。再起動・設定再読込後は再確認が必要です。AGY は「Gemini (Agy)」で取得した候補を使い、今回未試験なら正常な保存済み一覧を利用します。
-- FreeAI/Geminiは判断実行と同じ優先キーを使い、優先キー未設定時だけ他方の認証付き取得結果を代用する。キーが設定済みで認証に失敗した場合は代用しない。
+- Google専用APIでは、FreeAIとGoogleそれぞれの設定キーで取得した候補だけを使う。他方のキーでの代用は、従来どおり旧Chat方式と入力予測に限る。
 - 空の方式は省略し、全方式が空なら `{}` を保存する。設定・autoの選択順・方式別既定値は書き換えない。生成確認済みの利用可能モデルとこの候補一覧を混同しない。
 - headlessと画面のモデル書込は共通処理で生成し、保存先一覧にもファイル名を含める。Pythonの読込口は `conf_models.get_decisions_models()`。Web/Avatar設定画面もこの一覧を利用し、取得済み候補と設定保持値を区別して表示する。
 - モック検証: `node --test frontend_diag/checks/decisions-info.check.mjs`。4方式、認証変更、公開/固定/旧保存候補の排除、キー代用、失敗・空一覧、共通書込とheadlessの保存先を確認する。
@@ -466,9 +468,9 @@ Tools 接続中に専用タブで開始すると、`_config/AiDiy_key.json` の�
 
 autoの優先順は `openai_oauth` → `google_agy`（テキストのみ）→ `freeai_chat` → `google_chat` → `openai_decisions`。起動チェックに成功した方式だけを優先対象にする。
 
-API方式とOpenAI OAuthの候補は `DECISION_MODEL_CANDIDATES` で絞ります。OpenAI両方式は `gpt-6-luna`、FreeAI / Gemini API は `gemini-4-hydrogen` を候補にします。AGY は `agy models` の取得結果が候補です。
+API方式とOpenAI OAuthの候補は `DECISION_MODEL_CANDIDATES` で絞ります。OpenAI両方式は `gpt-6-luna`、Google専用API両方式は `gemini-decision-2`（既定）と認証付き一覧にある `gemini-decision-1` を候補にします。旧Chat方式は `gemini-4-hydrogen` です。AGY は `agy models` の取得結果が候補です。
 
-判断の既定値に使う `gemini-4-hydrogen` は[Googleの明示モデルID](https://aistudio.google.com/docs/models/gemini-4-hydrogen)です。モデルIDを推測・合成せず、明示設定の latest alias は書き換えません。[latest](https://ai.google.dev/gemini-api/docs/models) は安定版専用ではなく、その解決先をこの実装で断定しません。
+AGYと旧Chat方式の既定値 `gemini-4-hydrogen` は[Googleの明示モデルID](https://aistudio.google.com/docs/models/gemini-4-hydrogen)です。モデルIDを推測・合成せず、明示設定の latest alias は書き換えません。[latest](https://ai.google.dev/gemini-api/docs/models) は安定版専用ではなく、その解決先をこの実装で断定しません。
 
 Diagは認証付きGET一覧に候補配列のIDそのものがある方式だけを掲載する。GoogleはgenerateContent対応を要求する。公開一覧・設定値・別バージョンから候補を捏造しない。未取得・認証なし・失敗・対象ID不在なら方式を省略し、全方式が空なら `{}`。モデル一覧は実行の許可リストではなく、設定画面の候補として扱う。
 
@@ -482,7 +484,7 @@ Diagは認証付きGET一覧に候補配列のIDそのものがある方式だ�
 
 設定モデル動作確認のPREDICTION直後に `DECISION / 挨拶の丁寧さ` を表示する。個別「テスト」と全体「動作確認」の両方で、既存MCP `/aidiy_decisions_check/mcp` の `decisions_check` を呼ぶ。HTTP `/check` への代替直結は行わない。Tools接続中の明示操作に限定し、headless・起動・全診断では実行しない。
 
-設定モデルの試行行は、方式を明示した場合に対応する `DECISION_*_MODEL` を使います。設定キーが不足している場合は AGY / Gemini / FreeAI が `gemini-4-hydrogen`、OpenAIの2方式が `auto` です。方式が `auto` の行はモデルも `auto` で送り、Tools が方式とモデルを解決します。結果には実際に使ったモデルを表示します。[判断の方式選択と設定](../_AIDIY/knowledge/backend_server,backend_tools,AI判断追加手順.md#構成と切り替え)
+設定モデルの試行行は、方式を明示した場合に対応する `DECISION_*_MODEL` を使います。設定未指定の専用APIは `auto` で方式別の既定モデルを使います。方式が `auto` の行はモデルも `auto` で送り、Tools が方式とモデルを解決します。結果には実際に使ったモデルを表示します。[判断の方式選択と設定](../_AIDIY/knowledge/backend_server,backend_tools,AI判断追加手順.md#構成と切り替え)
 
 入力は「おはよう」、質問は挨拶としての丁寧さ、choice名は `politeness`、選択肢は `high / medium / low`。3値すべてを正常な選択として受け付け、特定値を正解とはしない。MCPのJSON内のstatus、回答名・型・選択値、3候補の確率分布・合計、confidenceを検証する。不正JSON・欠落・未知選択肢・通信エラーはNG。結果詳細に選択値と検証済みJSON、実際の実行モデルを表示する。
 

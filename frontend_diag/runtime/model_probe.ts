@@ -294,8 +294,11 @@ export async function probe(id:string,{reader,oauthReader,codexLocalReader,fetch
    if(!Array.isArray(body.models))throw new Error('shape');const entries=[...body.models];let token=body.nextPageToken,pages=1;
    while(token){if(pages>=20)throw new Error('pages');body=await fetch(provider,headers,token,signal);if(!Array.isArray(body.models))throw new Error('shape');entries.push(...body.models);token=body.nextPageToken;pages++;}
    live=entries.filter(item=>record(item)&&typeof item.name==='string'&&Array.isArray(item.supportedGenerationMethods)&&item.supportedGenerationMethods.includes('bidiGenerateContent')).map(item=>String((item as Dictionary).name).replaceAll('models/',''));
-   models=googleCatalog(entries.map(item=>{if(!record(item)||typeof item.name!=='string'||(item.supportedGenerationMethods!==undefined&&(!Array.isArray(item.supportedGenerationMethods)||item.supportedGenerationMethods.some(x=>typeof x!=='string'))))throw new Error('shape');return {name:item.name,supported_actions:item.supportedGenerationMethods??[],input_token_limit:item.inputTokenLimit??null};}),router);
-   decisionModels=googleCatalog(entries.map(item=>{const value=item as Dictionary;return {name:value.name as string,supported_actions:(value.supportedGenerationMethods??[]) as string[],input_token_limit:value.inputTokenLimit??null};}));
+   const googleEntries=entries.map(item=>{if(!record(item)||typeof item.name!=='string'||(item.supportedGenerationMethods!==undefined&&(!Array.isArray(item.supportedGenerationMethods)||item.supportedGenerationMethods.some(x=>typeof x!=='string'))))throw new Error('shape');return {name:item.name,supported_actions:item.supportedGenerationMethods??[],input_token_limit:item.inputTokenLimit??null};});
+   const decisionId=(name:string)=>/^gemini-decision-[12]$/.test(name.replace(/^models\//,''));
+   const chatEntries=googleEntries.filter(item=>!decisionId(item.name));
+   models=googleCatalog(chatEntries,router);
+   decisionModels={...googleCatalog(chatEntries),...idsCatalog(googleEntries.filter(item=>decisionId(item.name)).map(item=>item.name.replace(/^models\//,'')))};
   }else {
    if(!Array.isArray(body.data))throw new Error('shape');
    if(provider==='openai')models=withoutRetired(openaiCatalog(body.data.map(item=>{if(!record(item)||typeof item.id!=='string'||typeof item.created!=='number')throw new Error('shape');return {id:item.id,created:item.created};}),router,now));

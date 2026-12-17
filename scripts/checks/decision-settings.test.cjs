@@ -68,7 +68,8 @@ for (const [project, relative] of [
 
   const fields = [
     ['DECISION_OPENAI_MODEL','openai_decisions'], ['DECISION_OPENAI_OAUTH_MODEL','openai_oauth'],
-    ['DECISION_GOOGLE_AGY_MODEL','google_agy'], ['DECISION_GOOGLE_MODEL','google_chat'], ['DECISION_FREEAI_MODEL','freeai_chat'],
+    ['DECISION_GOOGLE_AGY_MODEL','google_agy'], ['DECISION_FREEAI_DECISIONS_MODEL','freeai_decisions'],
+    ['DECISION_GOOGLE_DECISIONS_MODEL','google_decisions'], ['DECISION_GOOGLE_MODEL','google_chat'], ['DECISION_FREEAI_MODEL','freeai_chat'],
   ];
   const expectedDefault=key=>/^(DECISION)_(GOOGLE_AGY|GOOGLE|FREEAI)_MODEL$/.test(key)?'gemini-4-hydrogen':'auto';
   test(project + ': 新規5モデルの既定値とCHAT→LIVE→DECISION→CODE→TASK→TEAM順', async () => {
@@ -77,9 +78,12 @@ for (const [project, relative] of [
       const b=f.bindings;await b.loadConfig();
       assert.equal(b.selections.decisionAi,'auto');
       const html=await f.render();
-      const labels=['CHAT_AI_NAME:','LIVE_AI_NAME:','DECISION_AI_NAME:',...fields.map(([key])=>key+':'),'Code AI Setting','TASK_AI_NAME:','TEAM_AI_NAME:'];
+      const visible = ['DECISION_OPENAI_OAUTH_MODEL','DECISION_GOOGLE_AGY_MODEL','DECISION_FREEAI_DECISIONS_MODEL',
+        'DECISION_GOOGLE_DECISIONS_MODEL','DECISION_OPENAI_MODEL'];
+      assert.deepEqual([...b.decisionAiOptions.value], ['auto','openai_oauth','google_agy','freeai_decisions','google_decisions','openai_decisions']);
+      const labels=['CHAT_AI_NAME:','LIVE_AI_NAME:','DECISION_AI_NAME:', ...visible.map(key=>key+':'),'Code AI Setting','TASK_AI_NAME:','TEAM_AI_NAME:'];
       for(let i=1;i<labels.length;i++) assert.ok(html.indexOf(labels[i])>html.indexOf(labels[i-1]),labels[i]);
-      for(const [key] of fields){assert.equal(b.decisionModels[key],expectedDefault(key));assert.ok(html.includes('id="config-'+key+'"'));}
+      for(const [key] of fields){assert.equal(b.decisionModels[key],expectedDefault(key));assert.equal(html.includes('id="config-'+key+'"'), visible.includes(key));}
       const saved=b.buildNextSettings();assert.ok(!('DECISION_AI_MODEL' in saved));
       assert.doesNotMatch(source,/gpt-6-luna|gemini-flash-lite-latest|decision_fixed_models/);
     } finally {f.stop();}
@@ -111,7 +115,7 @@ for (const [project, relative] of [
       assert.ok(b.decisionAiOptions.value.includes('openai_jsonchat'));
       assert.equal(b.decisionModels.DECISION_OPENAI_MODEL,'auto');
       for(const [key] of fields.slice(1))assert.equal(b.decisionModels[key],expectedDefault(key));
-      assert.ok(b.decisionModelOptions(b.decisionFields[1]).some(o=>o.value==='known'));
+      assert.ok(b.decisionModelOptions(b.decisionFields.find(f=>f.key==='DECISION_OPENAI_OAUTH_MODEL')).some(o=>o.value==='known'));
       await b.handleSaveOnly();await b.loadConfig();
       assert.ok(!('DECISION_AI_MODEL' in b.buildNextSettings()));
       assert.equal(b.selections.decisionAi,'openai_jsonchat');

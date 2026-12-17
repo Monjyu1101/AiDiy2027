@@ -99,6 +99,8 @@ export function defaultModelSettings(): ModelSettings {
     DECISION_GOOGLE_AGY_MODEL: 'gemini-4-hydrogen',
     DECISION_GOOGLE_MODEL: 'gemini-4-hydrogen',
     DECISION_FREEAI_MODEL: 'gemini-4-hydrogen',
+    DECISION_FREEAI_DECISIONS_MODEL: 'auto',
+    DECISION_GOOGLE_DECISIONS_MODEL: 'auto',
     CODE_BASE_PATH: '../',
     CODE_PERMISSIONS: 'auto',
     CODE_AI1_NAME: 'codex_cli',

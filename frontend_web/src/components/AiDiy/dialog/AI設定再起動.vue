@@ -173,12 +173,14 @@ const predictionModelOptions = (field: { key: string; provider: string }) => {
 
 // 判断の候補はDiag取得値だけ。方式・モデルの保存値は一覧外でも失わない。
 const decisionAiOptions = computed(() => [...new Set([
-  'auto', 'openai_oauth', 'freeai_chat', 'openai_decisions', 'google_chat', 'google_agy', selections.decisionAi,
+  'auto', 'openai_oauth', 'google_agy', 'freeai_decisions', 'google_decisions', 'openai_decisions', selections.decisionAi,
 ])].filter(Boolean));
 const decisionFields = [
-  { key: 'DECISION_OPENAI_MODEL', provider: 'openai_decisions' },
   { key: 'DECISION_OPENAI_OAUTH_MODEL', provider: 'openai_oauth' },
   { key: 'DECISION_GOOGLE_AGY_MODEL', provider: 'google_agy' },
+  { key: 'DECISION_FREEAI_DECISIONS_MODEL', provider: 'freeai_decisions' },
+  { key: 'DECISION_GOOGLE_DECISIONS_MODEL', provider: 'google_decisions' },
+  { key: 'DECISION_OPENAI_MODEL', provider: 'openai_decisions' },
   { key: 'DECISION_GOOGLE_MODEL', provider: 'google_chat' },
   { key: 'DECISION_FREEAI_MODEL', provider: 'freeai_chat' },
 ];
@@ -785,7 +787,7 @@ onMounted(() => {
                   </select>
                 </div>
               </div>
-              <div v-for="field in decisionFields" :key="field.key" class="config-panel-field">
+              <div v-for="field in decisionFields.filter(({ provider }) => !['freeai_chat', 'google_chat'].includes(provider) || selections.decisionAi === provider)" :key="field.key" class="config-panel-field">
                 <label class="config-panel-label" :for="'config-' + field.key">{{ field.key }}:</label>
                 <div class="config-panel-control">
                   <ModelSelect settings-mode :catalog="availableModels.model_efforts" :id="'config-' + field.key" v-model="decisionModels[field.key]" aria-describedby="config-decision-note" class="config-panel-select" :provider="field.provider">

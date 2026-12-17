@@ -175,6 +175,8 @@ class conf_json:
         'DECISION_GOOGLE_AGY_MODEL': 'gemini-4-hydrogen',
         'DECISION_GOOGLE_MODEL': 'gemini-4-hydrogen',
         'DECISION_FREEAI_MODEL': 'gemini-4-hydrogen',
+        'DECISION_FREEAI_DECISIONS_MODEL': 'auto',
+        'DECISION_GOOGLE_DECISIONS_MODEL': 'auto',
 
         # CodeAI設定
         'CODE_BASE_PATH': '../',

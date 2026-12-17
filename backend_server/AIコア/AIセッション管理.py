@@ -88,6 +88,8 @@ def 初期モデル設定生成(app_conf, *, 候補に正規化: bool = True) ->
         "DECISION_GOOGLE_AGY_MODEL": app_conf.json.get("DECISION_GOOGLE_AGY_MODEL", "gemini-4-hydrogen"),
         "DECISION_GOOGLE_MODEL": app_conf.json.get("DECISION_GOOGLE_MODEL", "gemini-4-hydrogen"),
         "DECISION_FREEAI_MODEL": app_conf.json.get("DECISION_FREEAI_MODEL", "gemini-4-hydrogen"),
+        "DECISION_FREEAI_DECISIONS_MODEL": app_conf.json.get("DECISION_FREEAI_DECISIONS_MODEL", "auto"),
+        "DECISION_GOOGLE_DECISIONS_MODEL": app_conf.json.get("DECISION_GOOGLE_DECISIONS_MODEL", "auto"),
         # CodeAI設定
         "CODE_AI1_NAME": app_conf.json.get("CODE_AI1_NAME", "aidiy_hermes"),
         "CODE_AI1_MODEL": app_conf.json.get("CODE_AI1_MODEL", "auto"),

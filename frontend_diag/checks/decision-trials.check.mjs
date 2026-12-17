@@ -57,7 +57,7 @@ test('offline refuses start without request; connection failure and timeout cann
 });
 
 test('decision trial respects four provider settings and explicit auto',()=>{
- const fields={openai_decisions:'DECISION_OPENAI_MODEL',openai_oauth:'DECISION_OPENAI_OAUTH_MODEL',openai_jsonchat:'DECISION_OPENAI_OAUTH_MODEL',google_chat:'DECISION_GOOGLE_MODEL',freeai_chat:'DECISION_FREEAI_MODEL'};
+ const fields={freeai_decisions:'DECISION_FREEAI_DECISIONS_MODEL',google_decisions:'DECISION_GOOGLE_DECISIONS_MODEL',openai_decisions:'DECISION_OPENAI_MODEL',openai_oauth:'DECISION_OPENAI_OAUTH_MODEL',openai_jsonchat:'DECISION_OPENAI_OAUTH_MODEL',google_chat:'DECISION_GOOGLE_MODEL',freeai_chat:'DECISION_FREEAI_MODEL'};
  for(const [provider,key] of Object.entries(fields)){
   for(const value of ['selected','auto'])assert.equal(configRows({DECISION_AI_NAME:provider,[key]:value}).find(row=>row.id==='DECISION').モデル,value);
  }

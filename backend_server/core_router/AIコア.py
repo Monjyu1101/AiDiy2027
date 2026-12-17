@@ -616,7 +616,7 @@ async def モデル情報取得(http_request: Request, request: モデル情報�
             現在設定[key] = 予測設定.get(key, 現在設定.get(key, "auto")) or "auto"
         判断設定 = 共通設定 if 共通設定 is not None else 現在設定
         現在設定["DECISION_AI_NAME"] = 判断設定.get("DECISION_AI_NAME", "auto") or "auto"
-        for key in ("DECISION_OPENAI_MODEL", "DECISION_OPENAI_OAUTH_MODEL", "DECISION_GOOGLE_AGY_MODEL", "DECISION_GOOGLE_MODEL", "DECISION_FREEAI_MODEL"):
+        for key in ("DECISION_OPENAI_MODEL", "DECISION_OPENAI_OAUTH_MODEL", "DECISION_GOOGLE_AGY_MODEL", "DECISION_GOOGLE_MODEL", "DECISION_FREEAI_MODEL", "DECISION_FREEAI_DECISIONS_MODEL", "DECISION_GOOGLE_DECISIONS_MODEL"):
             現在設定[key] = 判断設定.get(key, 現在設定.get(key, "auto")) or "auto"
         利用可能モデル["decision_models"] = Decision.model_options(利用可能モデル.get("decision_models"))
 
@@ -762,7 +762,7 @@ async def モデル情報設定(http_request: Request, request: モデル設定�
             "PREDICTION_AIDIY_CODEX_MODEL",
             # DecisionAI設定
             "DECISION_AI_NAME",
-            "DECISION_OPENAI_MODEL", "DECISION_OPENAI_OAUTH_MODEL", "DECISION_GOOGLE_AGY_MODEL", "DECISION_GOOGLE_MODEL", "DECISION_FREEAI_MODEL",
+            "DECISION_OPENAI_MODEL", "DECISION_OPENAI_OAUTH_MODEL", "DECISION_GOOGLE_AGY_MODEL", "DECISION_GOOGLE_MODEL", "DECISION_FREEAI_MODEL", "DECISION_FREEAI_DECISIONS_MODEL", "DECISION_GOOGLE_DECISIONS_MODEL",
             # CodeAI設定
             "CODE_AI1_NAME", "CODE_AI2_NAME", "CODE_AI3_NAME", "CODE_AI4_NAME", "CODE_AI5_NAME", "CODE_AI6_NAME",
             "CODE_AI1_MODEL", "CODE_AI2_MODEL", "CODE_AI3_MODEL", "CODE_AI4_MODEL", "CODE_AI5_MODEL", "CODE_AI6_MODEL",

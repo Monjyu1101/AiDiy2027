@@ -36,11 +36,23 @@ test('Google decision auto default is the requested model',()=>{
  assert.equal(FREEAI_DECISION_MODEL,'gemini-4-hydrogen');
 });
 
+test('dedicated Google Decisions catalogs use only their own authenticated listing and never enter Chat',async()=>{
+ const model='gemini-decision-2';
+ const decisionFetch=async()=>({models:[{name:'models/'+model}]});
+ const google=await acquire('google',{fetch:decisionFetch});
+ assert.deepEqual(google.モデル,[]);
+ const info=await decisionsModelsInfo(providers,{google},options);
+ assert.deepEqual(Object.keys(info.google_decisions.models),[model]);
+ assert.equal(info.freeai_decisions,undefined);
+ const freeai=await acquire('freeai',{fetch:decisionFetch});
+ assert.deepEqual(Object.keys(await decisionsModelsInfo(providers,{freeai,google},options)),['freeai_decisions','google_decisions']);
+});
+
 test('four methods use authenticated raw lists without public, synthetic or nontext candidates',async()=>{
  const results=await allResults();
  assert.deepEqual(results.google.モデル,[FREEAI_DECISION_MODEL,'gemini-live'],'Hydrogen is also an authenticated Chat candidate');
  const info=await decisionsModelsInfo(providers,results,options);
- assert.deepEqual(Object.keys(info),['openai_oauth','freeai_chat','openai_decisions','google_chat']);
+ assert.deepEqual(Object.keys(info),['openai_oauth','openai_decisions','freeai_chat','google_chat']);
  assert.deepEqual(Object.keys(info.openai_oauth.models),['gpt-6-luna'],'no forward compatibility or 900k additions');
  assert.deepEqual(Object.keys(info.openai_decisions.models),['gpt-6-luna']);
  assert.deepEqual(Object.keys(info.freeai_chat.models),[FREEAI_DECISION_MODEL]);
@@ -62,6 +74,7 @@ test('FreeAI/Gemini fallback follows configured key preference, never failed-aut
  const fallbackReader=()=>JSON.stringify({freeai_key_id:'<unset>',google_key_id:config.google_key_id});
  const result=await acquire('google',{reader:fallbackReader});
  const info=await decisionsModelsInfo(providers,{google:result},{...options,configReader:fallbackReader});
+ assert.equal(info.freeai_decisions,undefined);
  assert.deepEqual(Object.keys(info.freeai_chat.models),[FREEAI_DECISION_MODEL]);
  assert.equal(info.freeai_chat.models[FREEAI_DECISION_MODEL],info.google_chat.models[FREEAI_DECISION_MODEL]);
  assert.ok(info.freeai_chat);

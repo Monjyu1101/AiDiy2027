@@ -750,14 +750,14 @@ async function probe(id, { reader, oauthReader, codexLocalReader, fetch = fetchM
         pages++;
       }
       live = entries2.filter((item) => record(item) && typeof item.name === "string" && Array.isArray(item.supportedGenerationMethods) && item.supportedGenerationMethods.includes("bidiGenerateContent")).map((item) => String(item.name).replaceAll("models/", ""));
-      models = googleCatalog(entries2.map((item) => {
+      const googleEntries = entries2.map((item) => {
         if (!record(item) || typeof item.name !== "string" || item.supportedGenerationMethods !== void 0 && (!Array.isArray(item.supportedGenerationMethods) || item.supportedGenerationMethods.some((x) => typeof x !== "string"))) throw new Error("shape");
         return { name: item.name, supported_actions: item.supportedGenerationMethods ?? [], input_token_limit: item.inputTokenLimit ?? null };
-      }), router);
-      decisionModels = googleCatalog(entries2.map((item) => {
-        const value = item;
-        return { name: value.name, supported_actions: value.supportedGenerationMethods ?? [], input_token_limit: value.inputTokenLimit ?? null };
-      }));
+      });
+      const decisionId = (name) => /^gemini-decision-[12]$/.test(name.replace(/^models\//, ""));
+      const chatEntries = googleEntries.filter((item) => !decisionId(item.name));
+      models = googleCatalog(chatEntries, router);
+      decisionModels = { ...googleCatalog(chatEntries), ...idsCatalog(googleEntries.filter((item) => decisionId(item.name)).map((item) => item.name.replace(/^models\//, ""))) };
     } else {
       if (!Array.isArray(body.data)) throw new Error("shape");
       if (provider === "openai") models = withoutRetired(openaiCatalog(body.data.map((item) => {

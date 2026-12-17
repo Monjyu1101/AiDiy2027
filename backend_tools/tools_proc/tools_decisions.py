@@ -59,12 +59,12 @@ def register_tools(mcp, decisions):
 
         model: openai_decisions/gpt-6-luna（APIキー）または
         openai_oauth/gpt-6-luna（Codex OAuthのResponses JSON Schema）。
-        freeai_chat/gemini-4-hydrogen / google_chat/gemini-4-hydrogenもJSON判断に対応。google_agy は Google ログインでテキスト判断に対応。
+        freeai_decisions と google_decisions は別々の設定キーでGemini Decisions APIを使用。旧Chat方式は明示指定のみ。google_agy は Google ログインでテキスト判断に対応。
         方式は明示引数を優先し、省略・autoはAiDiy_key.jsonのDECISION_AI_NAMEを参照する。
         NAME設定もautoなら起動チェック成功のopenai_oauthを優先し、
-        次にgoogle_agy（テキストのみ）、freeai_chat、google_chat、openai_decisionsの順。明示プロバイダは変更しない。
+        次にgoogle_agy（テキストのみ）、freeai_decisions、google_decisions、openai_decisionsの順。明示プロバイダは変更しない。
         モデルは明示model/ai_model → 方式別MODEL設定 → 既定値。
-        既定値はOpenAI両方式gpt-6-luna、FreeAI/Geminiはgemini-4-hydrogen。
+        既定値はOpenAI両方式gpt-6-luna、Google専用API両方式はgemini-decision-2、AGY・旧Chat方式はgemini-4-hydrogen。
         Diagの書き出し候補で絞るが、モデル指定を実行側で固定・上書きしない。通常Chat等には適用しない。
         questions: type・name・instructionsを持つ配列。
         type=predicate は真の確率、choice はchoices=[{value,description}]、

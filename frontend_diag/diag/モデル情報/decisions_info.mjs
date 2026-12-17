@@ -8,9 +8,14 @@ import {readConfig,configured,currentDecisionModels} from '../../runtime/model_p
 
 // backend_server/AIコア/AI判断共通.py と同じ既定モデル（parity testで照合）。
 export const FREEAI_DECISION_MODEL = 'gemini-4-hydrogen';
+export const GOOGLE_DECISIONS_MODEL = 'gemini-decision-2';
 export const OPENAI_DECISION_MODEL = 'gpt-6-luna';
 // 候補の絞り込みは書き出し側だけで管理する。モデル変更時はこの配列を調整する。
-export const DECISION_MODEL_CANDIDATES = Object.freeze({openai_oauth:[OPENAI_DECISION_MODEL],freeai_chat:[FREEAI_DECISION_MODEL],openai_decisions:[OPENAI_DECISION_MODEL],google_chat:[FREEAI_DECISION_MODEL]});
+export const DECISION_AUTO_ORDER = Object.freeze(['openai_oauth','google_agy','freeai_decisions','google_decisions','openai_decisions']);
+const googleDecisions = [GOOGLE_DECISIONS_MODEL,'gemini-decision-1'];
+export const DECISION_MODEL_CANDIDATES = Object.freeze({openai_oauth:[OPENAI_DECISION_MODEL],
+  freeai_decisions:googleDecisions,google_decisions:googleDecisions,openai_decisions:[OPENAI_DECISION_MODEL],
+  freeai_chat:[FREEAI_DECISION_MODEL],google_chat:[FREEAI_DECISION_MODEL]});
 export const DECISIONS_MODELS_FILE = 'decisions_models_info.json';
 const hasKey = (config,id) => configured(config[`${id}_key_id`],id)
   && !['""',"''",'“”','‘’'].includes(config[`${id}_key_id`].trim());
@@ -18,10 +23,12 @@ const preferred = (config, first, second) => hasKey(config,first) ? first
   : hasKey(config,second) ? second : first;
 // 一覧APIはJSON/Decisions対応可否を保証しない。選択対象が一覧にある場合だけ候補にし、
 // 実行可否は既存の判断起動チェックが決める。公開モデルや設定値の補充は行わない。
-export async function decisionsModelsInfo(providers,results,{configReader,oauthReader,agyModels={}}={}) {
+async function compose(providers,results,{configReader,oauthReader,agyModels={}}={}, purpose) {
   const [,config]=await readConfig(configReader);
-  const sources={openai_oauth:'openai_oauth',freeai_chat:preferred(config,'freeai','google'),
-    openai_decisions:'openai',google_chat:preferred(config,'google','freeai')};
+  const sources=purpose==='prediction'?{openai_oauth:'openai_oauth',freeai_chat:preferred(config,'freeai','google'),
+    openai_decisions:'openai',google_chat:preferred(config,'google','freeai')}:
+    {openai_oauth:'openai_oauth', freeai_decisions:'freeai',google_decisions:'google',openai_decisions:'openai',
+      freeai_chat:preferred(config,'freeai','google'),google_chat:preferred(config,'google','freeai')};
   const output={};
   for (const [name,id] of Object.entries(sources)) {
     if (!providers.some(row=>row.id===id&&row.設定済み===true)) continue;
@@ -32,5 +39,8 @@ export async function decisionsModelsInfo(providers,results,{configReader,oauthR
     if (Object.keys(models).length) output[name]={models};
   }
   if (Object.keys(agyModels).length) output.google_agy={models:{...agyModels}};
-  return output;
+  return purpose==='prediction'?output:Object.fromEntries([...DECISION_AUTO_ORDER,'freeai_chat','google_chat']
+    .filter(name=>Object.hasOwn(output,name)).map(name=>[name,output[name]]));
 }
+export const decisionsModelsInfo=(providers,results,options)=>compose(providers,results,options,'decision');
+export const predictionJsonModelsInfo=(providers,results,options)=>compose(providers,results,options,'prediction');

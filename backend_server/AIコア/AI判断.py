@@ -20,7 +20,7 @@ import httpx
 from pydantic import ValidationError
 
 from aidiy_security import 保護エラー, 保護文字列あり, 依頼保護検査
-from AIコア.AI判断共通 import DecisionError, DecisionRequest, OPENAI_DECISION_MODEL, FREEAI_DECISION_MODEL, first_configured_api_key, validate_answers
+from AIコア.AI判断共通 import DecisionError, DecisionRequest, OPENAI_DECISION_MODEL, FREEAI_DECISION_MODEL, GOOGLE_DECISIONS_MODEL, first_configured_api_key, validate_answers
 
 
 @dataclass(frozen=True)
@@ -39,11 +39,22 @@ class Provider:
 PROVIDERS = {
     "openai_decisions": Provider("AIコア.AI判断_openai_decisions", "DECISION_OPENAI_MODEL", OPENAI_DECISION_MODEL, "api_key", api_key_field="openai_key_id", auto_priority=400),
     "openai_oauth": Provider("AIコア.AI判断_openai_jsonchat", "DECISION_OPENAI_OAUTH_MODEL", OPENAI_DECISION_MODEL, "oauth", ("openai_jsonchat",), auto_priority=0),
-    "freeai_chat": Provider("AIコア.AI判断_freeai_jsonchat", "DECISION_FREEAI_MODEL", FREEAI_DECISION_MODEL, "api_key", api_key_field="freeai_key_id", auto_priority=50, fallback_key_fields=("google_key_id",)),
-    "google_chat": Provider("AIコア.AI判断_google_jsonchat", "DECISION_GOOGLE_MODEL", FREEAI_DECISION_MODEL, "api_key", api_key_field="google_key_id", auto_priority=300, fallback_key_fields=("freeai_key_id",)),
+    "freeai_chat": Provider("AIコア.AI判断_freeai_jsonchat", "DECISION_FREEAI_MODEL", FREEAI_DECISION_MODEL, "api_key", api_key_field="freeai_key_id", fallback_key_fields=("google_key_id",)),
+    "google_chat": Provider("AIコア.AI判断_google_jsonchat", "DECISION_GOOGLE_MODEL", FREEAI_DECISION_MODEL, "api_key", api_key_field="google_key_id", fallback_key_fields=("freeai_key_id",)),
     "google_agy": Provider("AIコア.AI判断_google_agy", "DECISION_GOOGLE_AGY_MODEL",
                           FREEAI_DECISION_MODEL, "google_cli_oauth", auto_priority=25, text_only=True),
+    "freeai_decisions": Provider("AIコア.AI判断_freeai_decisions", "DECISION_FREEAI_DECISIONS_MODEL", GOOGLE_DECISIONS_MODEL, "api_key", api_key_field="freeai_key_id", auto_priority=50),
+    "google_decisions": Provider("AIコア.AI判断_google_decisions", "DECISION_GOOGLE_DECISIONS_MODEL", GOOGLE_DECISIONS_MODEL, "api_key", api_key_field="google_key_id", auto_priority=300),
 }
+
+AUTO_PROVIDERS = ("openai_oauth", "google_agy", "freeai_decisions", "google_decisions", "openai_decisions")
+
+
+def _has_image(request):
+    return isinstance(request.input, list) and any(
+        isinstance(message.content, list) and any(part.type == "input_image" for part in message.content)
+        for message in request.input
+    )
 
 
 def is_default(value: str) -> bool:
@@ -114,12 +125,7 @@ class Decision:
         if is_default(name):
             name = str(config.get("DECISION_AI_NAME") or "auto").strip()
         if is_default(name):
-            has_image = isinstance(request.input, list) and any(
-                isinstance(message.content, list) and any(part.type == "input_image" for part in message.content)
-                for message in request.input
-            )
-            available = [key for key, provider in PROVIDERS.items()
-                         if self.availability.get(key, {}).get("ok") and not (has_image and provider.text_only)]
+            available = self._auto_available(request)
             if available:
                 name = min(available, key=lambda key: PROVIDERS[key].auto_priority)
             else:
@@ -129,6 +135,10 @@ class Decision:
         if is_default(model):
             model = self._default_model(provider, config)
         return name, model
+
+    def _auto_available(self, request):
+        return [key for key in AUTO_PROVIDERS if self.availability.get(key, {}).get("ok")
+                and not (PROVIDERS[key].text_only and _has_image(request))]
 
     @staticmethod
     def model_options(catalogs=None) -> dict[str, dict[str, str]]:
@@ -142,7 +152,7 @@ class Decision:
                     models[model] = label
             options[name] = models
         return {"auto": {"auto": "auto（方式別の既定モデル）", **{
-            model: label for models in options.values() for model, label in models.items() if model != "auto"
+            model: label for key in AUTO_PROVIDERS for model, label in options[key].items() if model != "auto"
         }}, **options}
 
     @staticmethod
@@ -163,7 +173,7 @@ class Decision:
                 ) or "auto").strip() or "auto" for key, provider in PROVIDERS.items()},
             },
             "providers": [{"ai_name": key, "implementation": provider.module.rsplit(".", 1)[-1], "aliases": list(provider.aliases), "auth": provider.auth, "default_model": self._default_model(provider, config), "model_config_key": provider.model_key} for key, provider in PROVIDERS.items()],
-            "selection_note": "方式は明示引数、DECISION_AI_NAMEの順。autoなら起動チェック成功の方式からOAuth → AGY（テキストのみ）→ FreeAI → Gemini → Decisions APIの順。モデルは明示model/ai_model → 方式別MODEL設定 → 低コスト既定値。Diagの候補は書き出し側で絞りますが、実行時のモデル指定を固定しません。既存設定値と明示プロバイダを保持します。",
+            "selection_note": "方式は明示引数、DECISION_AI_NAMEの順。autoなら起動チェック成功の方式からopenai_oauth → google_agy（テキストのみ）→ freeai_decisions → google_decisions → openai_decisionsの順。モデルは明示model/ai_model → 方式別MODEL設定 → 低コスト既定値。Diagの候補は書き出し側で絞りますが、実行時のモデル指定を固定しません。既存設定値と明示プロバイダを保持します。",
             "question_types": ["predicate", "choice", "score"],
             "availability": deepcopy(self.availability),
             "availability_checked": bool(self.availability),
@@ -171,7 +181,7 @@ class Decision:
                 f"{key}/{info['model']}"
                 for key, info in self.availability.items() if info["ok"]
             ],
-            "probability_note": "OAuth / FreeAI / GeminiのJSON判断の確率・confidenceは生成モデルの推定値で、Decisions APIと同じ校正値ではありません。",
+            "probability_note": "OAuth / AGY / 旧Chat方式のJSON判断の確率・confidenceは生成モデルの推定値で、Decisions APIと同じ校正値ではありません。",
         }
 
     def get_availability_status(self) -> dict:
@@ -238,9 +248,14 @@ class Decision:
             info["elapsed_ms"] = round((time.monotonic() - started) * 1000)
             return name, info
 
-        self.availability = dict(await asyncio.gather(*(
-            probe(name, provider) for name, provider in PROVIDERS.items()
-        )))
+        names = list(AUTO_PROVIDERS)
+        try:
+            configured = self._canonical(str(config.get("DECISION_AI_NAME") or "auto").strip())
+        except DecisionError:
+            configured = None
+        if configured and configured not in names:
+            names.append(configured)
+        self.availability = dict(await asyncio.gather(*(probe(name, PROVIDERS[name]) for name in names)))
         return deepcopy(self.availability)
 
     async def 実行(self, request: DecisionRequest | dict) -> dict:
@@ -258,8 +273,10 @@ class Decision:
         except 保護エラー as exc:
             raise DecisionProtectionError(exc) from None
         selected_model = request.model if not is_default(request.model) else request.ai_model
-        if is_default(request.ai_name) and "/" not in selected_model and self.availability and not self.get_availability_status()["available"]:
-            raise DecisionError(self.get_availability_status()["message"])
+        automatic = (is_default(request.ai_name) and "/" not in selected_model
+                     and is_default(str(config.get("DECISION_AI_NAME") or "auto").strip()))
+        if automatic and self.availability and not self._auto_available(request):
+            raise DecisionError("現在利用不可：指定の入力に対応するAI判断プロバイダがありません。")
         name, model = self.resolve(request, config)
         ai = importlib.import_module(PROVIDERS[name].module).DecisionAI()
         started = time.monotonic()
