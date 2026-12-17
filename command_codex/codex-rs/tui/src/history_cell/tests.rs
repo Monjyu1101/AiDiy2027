@@ -1805,6 +1805,22 @@ fn session_header_clamps_to_narrow_width() {
     assert_eq!(wide.len(), compact.len());
     assert_eq!(wide[2..7].iter().map(line_width).max(), Some(59));
     assert_eq!(compact[2..7].iter().map(line_width).max(), Some(43));
+    for (lines, starts, glyph_width) in [(&wide, [10, 20], 4), (&compact, [9, 15], 1)] {
+        let logo = render_lines(&lines[2..7]);
+        for (index, row) in logo.iter().enumerate() {
+            let want = usize::from(matches!(index, 1 | 3 | 4));
+            for start in starts {
+                assert_eq!(
+                    row.chars()
+                        .skip(start)
+                        .take(glyph_width)
+                        .filter(|&character| character == '█')
+                        .count(),
+                    want
+                );
+            }
+        }
+    }
     let narrow = render_lines(&cell.display_lines(/*width*/ 42));
     assert_eq!(narrow.len(), 4);
     assert_eq!(narrow[2].trim(), "project");

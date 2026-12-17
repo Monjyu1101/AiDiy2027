@@ -418,10 +418,10 @@ async fn cloud_fresh_session_refreshes_account_without_project_config() -> Resul
             insta::assert_snapshot!(header.trim(), @"
             >_ AiDiy CODEX (v<VERSION>)
                   ██       ███                  ███  ██  ███  ████ █  █
-                 █  █  ██  █  █  ██  █  █      █    █  █ █  █ █    █  █
+                 █  █  █   █  █  █   █  █      █    █  █ █  █ █    █  █
                  ████      █  █      █  █ ████ █    █  █ █  █ ███   ██
-                 █  █  ██  █  █  ██   ██       █    █  █ █  █ █    █  █
-                 █  █  ██  ███   ██  ██         ███  ██  ███  ████ █  █
+                 █  █  █   █  █  █    ██       █    █  █ █  █ █    █  █
+                 █  █  █   ███   █   ██         ███  ██  ███  ████ █  █
                  /tmp/project
             ");
         }
