@@ -5,598 +5,420 @@
 // https://github.com/monjyu1101/AiDiy2027
 'use strict';
 
-/* -----------------------------------------------------------------------
-   X動画再生BGM — 旧版寄りのシンプルな A/B 自動交互再生
-   ----------------------------------------------------------------------- */
-
-let PLAY_DURATION_MS = 1 * 60 * 1000;
-const FADE_DURATION_MS = 4000;
-const FADE_INTERVAL_MS = 50;
-const START_JUDGE_DELAY_MS = 10000;
-let MAX_VOLUME = 50;
-
-const st = {
-  players: { A: null, B: null },
-  ready: { A: false, B: false },
-  seekDone: { A: false, B: false },
-  currentVideo: { A: null, B: null },
-  playlistVideos: [],
-  activePlayer: 'B',
-  isCrossfading: false,
-  pendingFade: false,
-  fadeToPlayer: null,
-  startJudgeTimerId: null,
-  startJudgeSide: null,
-  pausedRetryTimerId: null,
-  pausedRetrySide: null,
-  playTimerId: null,
-  progressTimerId: null,
-  playStartTime: null,
+const FADE_MS = 4000;
+const START_TIMEOUT_MS = 10000;
+const TICK_MS = 50;
+const $ = (id) => document.getElementById(id);
+const otherSide = (side) => side === 'A' ? 'B' : 'A';
+const clock = (ms) => {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 };
-
-const $ = id => document.getElementById(id);
-const rand = n => Math.floor(Math.random() * n);
-
-function formatClock(totalSeconds) {
-  return Math.floor(totalSeconds / 60) + ':' + String(totalSeconds % 60).padStart(2, '0');
+const videos = typeof VIDEOS === 'undefined' ? [] : VIDEOS;
+const playlist = [...videos];
+for (let i = playlist.length - 1; i > 0; i -= 1) {
+  const j = Math.floor(Math.random() * (i + 1));
+  [playlist[i], playlist[j]] = [playlist[j], playlist[i]];
 }
 
-function refreshDurationLabels() {
-  const totalSeconds = Math.floor(PLAY_DURATION_MS / 1000);
-  if ($('time-total')) $('time-total').textContent = formatClock(totalSeconds);
-  if (!st.playStartTime) {
-    if ($('time-elapsed')) $('time-elapsed').textContent = '0:00';
-    if ($('time-remaining')) $('time-remaining').textContent = '残 ' + formatClock(totalSeconds);
+const decks = Object.fromEntries(['A', 'B'].map((side) => [
+  side, { side, root: $(`player-${side.toLowerCase()}-wrap`), player: null,
+    ready: false, video: null, appliedVolume: null },
+]));
+const state = {
+  active: null, pending: null, fade: null, elapsed: 0, startedAt: null, duration: 60000,
+  masterVolume: 50, blocked: false, buffering: false, resumingUntil: 0, autoHeld: false,
+  warning: '', entered: false, visible: true, ticker: null,
+};
+const playlistRows = [];
+let bootTimer;
+let handoffAnnounced = false;
+
+const ready = () => decks.A.ready && decks.B.ready;
+const elapsed = (now = performance.now()) => state.elapsed + (state.startedAt === null ? 0 : now - state.startedAt);
+const isPlaying = () => state.startedAt !== null;
+
+function setPlaying(playing) {
+  if (playing && !isPlaying()) state.startedAt = performance.now();
+  else if (!playing && isPlaying()) {
+    state.elapsed = elapsed();
+    state.startedAt = null;
   }
 }
 
-function reschedulePlayTimer() {
-  if (!st.playStartTime) {
-    refreshDurationLabels();
+function nextVideo(exclude = []) {
+  const pool = playlist.filter((video) => !exclude.includes(video.id));
+  return pool[Math.floor(Math.random() * pool.length)] || null;
+}
+
+function setVolume(deck, ratio) {
+  const volume = Math.round(state.masterVolume * ratio);
+  if (!deck.ready || deck.appliedVolume === volume) return;
+  deck.appliedVolume = volume;
+  deck.player.setVolume(volume);
+}
+
+function showMix(deck, ratio) {
+  setVolume(deck, ratio);
+  const id = deck.side.toLowerCase();
+  const percent = Math.round(ratio * 100) + '%';
+  $(`mix-${id}`).textContent = percent;
+  $(`meter-${id}`).style.width = percent;
+}
+
+function applyMix(fraction = 0) {
+  const incoming = state.fade?.to;
+  for (const deck of Object.values(decks)) {
+    showMix(deck, incoming === deck ? fraction : deck === state.active ? 1 - fraction : 0);
+  }
+}
+
+function markDecks() {
+  for (const deck of Object.values(decks)) {
+    const id = deck.side.toLowerCase();
+    const incoming = state.pending?.deck === deck || state.fade?.to === deck;
+    deck.root.dataset.state = deck === state.active ? 'active' : incoming ? 'incoming' : 'standby';
+    $(`label-${id}`).textContent = deck === state.active
+      ? state.fade ? 'フェードアウト' : isPlaying() ? '再生中' : state.buffering ? '読込中' : '一時停止'
+      : state.fade?.to === deck ? 'フェードイン' : incoming ? '準備中' : '待機';
+  }
+}
+
+function render() {
+  const active = state.active?.video;
+  const incoming = state.pending?.video || state.fade?.to.video;
+  const indicator = $('player-indicator');
+  indicator.textContent = state.active ? `DECK ${state.active.side}` : '—';
+  indicator.dataset.side = state.active?.side || '';
+  $('current-title').textContent = active?.name || incoming?.name || '再生する曲を選ぶ';
+  $('status-text').textContent = state.warning || (
+    !ready() ? 'YouTubeを読み込み中'
+      : state.fade ? `DECK ${state.fade.from.side} → ${state.fade.to.side} に切替中`
+      : state.blocked ? '「再生」を押して開始してください'
+      : incoming ? '次の動画を準備中'
+      : state.buffering ? '読み込み中'
+      : isPlaying() ? '自動交互再生中'
+      : active ? '一時停止中' : '再生できます'
+  );
+  const canPause = (isPlaying() || state.buffering || Boolean(state.fade)) && !state.blocked;
+  $('play-btn').disabled = !ready() || !videos.length;
+  $('play-btn').textContent = canPause ? 'Ⅱ 一時停止' : '▶ 再生';
+  $('next-btn').disabled = !ready() || !videos.length || Boolean(state.fade);
+  for (const row of playlistRows) {
+    const current = row.video.id === active?.id;
+    const queued = row.video.id === incoming?.id && !current;
+    row.li.classList.toggle('active', current);
+    row.li.classList.toggle('next', queued);
+    row.label.textContent = current ? '現在' : queued ? '次' : '';
+    if (current) row.button.setAttribute('aria-current', 'true');
+    else row.button.removeAttribute('aria-current');
+    row.button.disabled = !ready() || Boolean(state.fade);
+  }
+  markDecks();
+  renderProgress();
+}
+
+function renderProgress(now) {
+  const shown = Math.min(state.duration, elapsed(now));
+  const progress = $('play-progress');
+  if (progress.max !== state.duration / 1000) progress.max = state.duration / 1000;
+  if (progress.value !== shown / 1000) progress.value = shown / 1000;
+  const labels = [['time-elapsed', clock(shown)], ['time-total', clock(state.duration)],
+    ['time-remaining', '残 ' + clock(state.duration - shown)]];
+  for (const [id, value] of labels) {
+    const el = $(id);
+    if (el.textContent !== value) el.textContent = value;
+  }
+}
+
+function stopDeck(deck) {
+  if (!deck?.video) return;
+  deck.video = null; // Ignore a late STOPPED/ENDED callback from this load.
+  setVolume(deck, 0);
+  deck.player.stopVideo();
+}
+
+function cancelIncoming() {
+  const deck = state.pending?.deck || state.fade?.to;
+  state.pending = state.fade = null;
+  state.blocked = false;
+  if (deck !== state.active) stopDeck(deck);
+  applyMix();
+}
+
+function select(video, tried = []) {
+  if (!video || !ready() || state.fade || !state.visible) return;
+  cancelIncoming();
+  state.warning = '';
+  state.autoHeld = false;
+  const deck = state.active ? decks[otherSide(state.active.side)] : decks.A;
+  const offset = Math.floor(Math.random() * Math.max(0, video.dur - state.duration / 1000));
+  state.pending = { deck, video, tried: [...tried, video.id], deadline: performance.now() + START_TIMEOUT_MS };
+  deck.video = video;
+  setVolume(deck, 0);
+  // Start muted only for the initial automatic attempt. No simulated clicks.
+  if (!state.entered && !state.active) deck.player.mute();
+  deck.player.loadVideoById({ videoId: video.id, startSeconds: offset });
+  render();
+}
+
+function activate(deck) {
+  const old = state.active;
+  state.pending = state.fade = null;
+  state.active = deck;
+  state.elapsed = 0;
+  state.startedAt = null;
+  state.blocked = state.buffering = state.autoHeld = false;
+  state.resumingUntil = 0;
+  state.warning = '';
+  if (old !== deck) stopDeck(old);
+  deck.player.unMute();
+  setPlaying(true);
+  applyMix();
+  render();
+  const li = playlistRows.find((row) => row.video.id === deck.video?.id)?.li;
+  if (li) {
+    const container = $('playlist-list');
+    // Scroll only the queue; never jump the mobile page away from controls.
+    const top = li.offsetTop - container.offsetTop;
+    container.scrollTop = Math.max(0, top - container.clientHeight / 2);
+  }
+}
+
+function failIncoming(job) {
+  if (state.pending !== job) return;
+  const tried = job.tried;
+  cancelIncoming();
+  const replacement = tried.length < 3 && nextVideo([...tried, state.active?.video?.id]);
+  if (replacement) {
+    select(replacement, tried);
     return;
   }
+  state.autoHeld = true;
+  state.warning = '動画を開始できませんでした。別の曲を選べます。';
+  render();
+}
 
-  if (st.playTimerId) {
-    clearTimeout(st.playTimerId);
-    st.playTimerId = null;
-  }
-
-  const elapsed = Date.now() - st.playStartTime;
-  const remainingMs = PLAY_DURATION_MS - elapsed;
-  if (remainingMs <= 0) {
-    triggerCrossfade('時間経過');
+function handleState(deck, code) {
+  if (!deck.video || !state.visible) return;
+  // Ignore completions from a previous track after a quick second selection.
+  const actualId = deck.player.getVideoData?.()?.video_id;
+  if (actualId && actualId !== deck.video.id) return;
+  if (state.pending?.deck === deck) {
+    if (code !== YT.PlayerState.PLAYING) return;
+    const previous = state.active;
+    state.pending = null;
+    state.blocked = false;
+    if (!previous || !isPlaying()) activate(deck);
+    else {
+      deck.player.unMute();
+      state.fade = { from: previous, to: deck, start: performance.now() };
+      applyMix();
+      render();
+    }
     return;
   }
-
-  st.playTimerId = setTimeout(() => triggerCrossfade('時間経過'), remainingMs);
-  updateProgress();
-}
-
-function shuffleVideos(items) {
-  const list = [...items];
-  for (let i = list.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [list[i], list[j]] = [list[j], list[i]];
-  }
-  return list;
-}
-
-function getRandomVideo(excludeId) {
-  if (typeof VIDEOS === 'undefined' || VIDEOS.length === 0) {
-    return { name: 'Unknown', id: '', dur: 0 };
-  }
-  const pool = excludeId ? VIDEOS.filter(v => v.id !== excludeId) : VIDEOS;
-  const list = pool.length > 0 ? pool : VIDEOS;
-  return list[rand(list.length)];
-}
-
-function getSeekStartSeconds(side) {
-  const video = st.currentVideo[side];
-  const playDurSec = PLAY_DURATION_MS / 1000;
-  const dur = video?.dur || st.players[side]?.getDuration?.() || 0;
-  if (dur <= playDurSec) return 0;
-  return Math.floor(Math.random() * (dur - playDurSec));
-}
-
-function getRawPlayerState(side) {
-  try {
-    const player = st.players[side];
-    if (!player) return 'null';
-    return String(player.getPlayerState());
-  } catch (e) {
-    return 'err';
-  }
-}
-
-function requestSinglePlay(side, delay = 250) {
-  setTimeout(() => {
-    try {
-      st.players[side]?.playVideo();
-      renderRawPlayerState();
-    } catch (e) {
-      console.error(e);
+  if (state.fade?.to === deck) {
+    if (code === YT.PlayerState.PAUSED || code === YT.PlayerState.ENDED || code === YT.PlayerState.BUFFERING) {
+      cancelIncoming();
+      state.autoHeld = true;
+      state.warning = '切替先を再生できませんでした。';
+      render();
     }
-  }, delay);
-}
-
-function clickPlayerIframeCenter(side) {
-  const host = $(`player-${side.toLowerCase()}`);
-  const iframe = host?.querySelector('iframe');
-  if (!iframe) return false;
-
-  const rect = iframe.getBoundingClientRect();
-  const clientX = rect.left + rect.width / 2;
-  const clientY = rect.top + rect.height / 2;
-  const options = {
-    bubbles: true,
-    cancelable: true,
-    composed: true,
-    view: window,
-    clientX,
-    clientY,
-  };
-
-  try {
-    iframe.focus();
-    iframe.dispatchEvent(new PointerEvent('pointerdown', { ...options, pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, buttons: 1 }));
-    iframe.dispatchEvent(new MouseEvent('mousedown', { ...options, button: 0, buttons: 1 }));
-    iframe.dispatchEvent(new PointerEvent('pointerup', { ...options, pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, buttons: 0 }));
-    iframe.dispatchEvent(new MouseEvent('mouseup', { ...options, button: 0, buttons: 0 }));
-    iframe.dispatchEvent(new MouseEvent('click', { ...options, button: 0, buttons: 0 }));
-    renderRawPlayerState();
-    return true;
-  } catch (e) {
-    console.error(e);
-    return false;
+    return;
   }
-}
-
-function showUserPlayToast() {
-  const el = $('user-play-toast');
-  if (!el) return;
-  el.classList.add('visible');
-  setTimeout(() => el.classList.remove('visible'), 3000);
-}
-
-function clearPausedRetry() {
-  if (st.pausedRetryTimerId) {
-    clearTimeout(st.pausedRetryTimerId);
-    st.pausedRetryTimerId = null;
+  if (state.active !== deck) return;
+  if (code === YT.PlayerState.PLAYING) {
+    state.buffering = state.blocked = false;
+    state.resumingUntil = 0;
+    if (!state.autoHeld) state.warning = '';
+    setPlaying(true);
+  } else if (code === YT.PlayerState.PAUSED) {
+    setPlaying(false);
+    state.buffering = false;
+    state.resumingUntil = 0;
+    cancelIncoming();
+  } else if (code === YT.PlayerState.BUFFERING) {
+    setPlaying(false);
+    state.buffering = true;
+  } else if (code === YT.PlayerState.ENDED) {
+    setPlaying(false);
+    state.buffering = false;
+    if (!state.pending && !state.fade) select(nextVideo([deck.video.id]));
   }
-  st.pausedRetrySide = null;
+  render();
 }
 
-function schedulePausedRetryOnce(side) {
-  clearPausedRetry();
-  st.pausedRetrySide = side;
-  st.pausedRetryTimerId = setTimeout(() => {
-    const player = st.players[side];
-    const state = player ? player.getPlayerState() : YT.PlayerState.UNSTARTED;
-    clearPausedRetry();
-    if (state === YT.PlayerState.PAUSED) {
-      requestSinglePlay(side, 0);
-      showUserPlayToast();
-    }
-  }, 5000);
+function blocked(deck) {
+  if (state.pending?.deck !== deck && !(state.active === deck && !state.fade)) return;
+  if (state.pending?.deck === deck) state.pending.deadline = 0;
+  else setPlaying(false);
+  state.blocked = true;
+  state.buffering = false;
+  state.resumingUntil = 0;
+  state.warning = '';
+  render();
 }
 
-function getPlayerStateLabel(state) {
-  switch (state) {
-    case -1: return 'UNSTARTED';
-    case 0: return 'ENDED';
-    case 1: return 'PLAYING';
-    case 2: return 'PAUSED';
-    case 3: return 'BUFFERING';
-    case 5: return 'CUED';
-    case 'null': return 'NULL';
-    case 'err': return 'ERROR';
-    default: return String(state);
+function playOrPause() {
+  if (!ready() || !videos.length) return;
+  state.entered = true;
+  if ((isPlaying() || state.buffering || state.fade) && !state.blocked) {
+    cancelIncoming();
+    setPlaying(false);
+    state.buffering = false;
+    state.active?.player.pauseVideo();
+  } else if (state.pending) {
+    const job = state.pending;
+    state.blocked = false;
+    job.deadline = performance.now() + START_TIMEOUT_MS;
+    job.deck.player.unMute();
+    job.deck.player.playVideo();
+  } else if (state.active && state.active.player.getPlayerState() !== YT.PlayerState.ENDED) {
+    state.blocked = false;
+    state.warning = '';
+    state.resumingUntil = performance.now() + START_TIMEOUT_MS;
+    state.active.player.unMute();
+    state.active.player.playVideo();
+  } else select(nextVideo([state.active?.video?.id]) || playlist[0]);
+  render();
+}
+
+function tick() {
+  const now = performance.now();
+  if (state.fade) {
+    const fraction = Math.min(1, (now - state.fade.start) / FADE_MS);
+    if (fraction >= 1) activate(state.fade.to);
+    else applyMix(fraction);
+  } else if (state.pending?.deadline && now >= state.pending.deadline) failIncoming(state.pending);
+  else if (!state.pending && isPlaying() && !state.autoHeld && elapsed(now) >= state.duration) {
+    select(nextVideo([state.active?.video?.id]));
   }
-}
-
-function renderRawPlayerState() {
-  const el = $('status-text');
-  if (!el) return;
-  const stateA = getRawPlayerState('A');
-  const stateB = getRawPlayerState('B');
-  const playing = [];
-  if (stateA === '1') playing.push('A');
-  if (stateB === '1') playing.push('B');
-  const playingText = playing.length > 0 ? playing.join(',') : '-';
-  el.textContent = `A:${stateA}(${getPlayerStateLabel(Number(stateA))}) B:${stateB}(${getPlayerStateLabel(Number(stateB))}) active:${st.activePlayer} playing:${playingText}`;
-}
-
-function resetPendingSequence(side) {
-  if (!st.pendingFade || st.fadeToPlayer !== side) return;
-
-  try {
-    st.players[side]?.stopVideo();
-    st.players[side]?.setVolume(0);
-  } catch (e) {
-    console.error(e);
+  if (state.resumingUntil && now >= state.resumingUntil) {
+    state.resumingUntil = 0;
+    state.buffering = false;
+    state.warning = '再生を再開できませんでした。';
+    render();
   }
-
-  st.seekDone[side] = false;
-  st.currentVideo[side] = null;
-  st.pendingFade = false;
-  st.fadeToPlayer = null;
-  st.isCrossfading = false;
-  renderRawPlayerState();
+  renderProgress(now);
 }
 
-function clearStartJudge() {
-  if (st.startJudgeTimerId) {
-    clearTimeout(st.startJudgeTimerId);
-    st.startJudgeTimerId = null;
-  }
-  st.startJudgeSide = null;
+playlist.forEach((video, i) => {
+  const li = document.createElement('li');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.disabled = true;
+  const num = document.createElement('span');
+  num.className = 'pl-num'; num.textContent = String(i + 1).padStart(2, '0');
+  num.setAttribute('aria-hidden', 'true');
+  const name = document.createElement('span');
+  name.className = 'pl-name'; name.textContent = video.name;
+  const label = document.createElement('span');
+  label.className = 'pl-state';
+  button.append(num, name, label);
+  li.append(button);
+  $('playlist-list').append(li);
+  playlistRows.push({ li, button, label, video });
+  button.addEventListener('click', () => {
+    state.entered = true;
+    if (state.active?.video.id !== video.id) select(video);
+    else if (!isPlaying()) playOrPause();
+  });
+});
+$('playlist-count').textContent = `${playlist.length} 曲`;
+$('play-btn').addEventListener('click', playOrPause);
+$('next-btn').addEventListener('click', () => {
+  state.entered = true;
+  select(nextVideo([state.active?.video?.id, state.pending?.video.id]));
+});
+$('reload-btn').addEventListener('click', () => window.location.reload());
+$('max-volume-select').addEventListener('change', (event) => {
+  state.masterVolume = Number(event.target.value);
+  applyMix(state.fade ? Math.min(1, (performance.now() - state.fade.start) / FADE_MS) : 0);
+});
+$('play-duration-select').addEventListener('change', (event) => {
+  state.duration = Number(event.target.value) * 60000;
+  renderProgress();
+});
+
+function bootFailure() {
+  if (ready()) return;
+  clearTimeout(bootTimer);
+  state.warning = 'YouTubeを読み込めませんでした。接続を確認して再読み込みしてください。';
+  $('reload-btn').hidden = false;
+  render();
 }
 
-function judgeStartSequenceOnce(side) {
-  clearStartJudge();
-  st.startJudgeSide = side;
-  st.startJudgeTimerId = setTimeout(() => {
-    const player = st.players[side];
-    const state = player ? player.getPlayerState() : YT.PlayerState.UNSTARTED;
-    if (state === YT.PlayerState.PLAYING) {
-      clearStartJudge();
-      return;
-    }
-
-    clearStartJudge();
-    const failedId = st.currentVideo[side]?.id || st.currentVideo[st.activePlayer]?.id || null;
-    resetPendingSequence(side);
-    const nextVideo = getRandomVideo(failedId);
-    startSelectedVideoSequence(nextVideo);
-  }, START_JUDGE_DELAY_MS);
+function startOnce() {
+  if (!ready() || !state.visible || handoffAnnounced) return;
+  handoffAnnounced = true;
+  clearTimeout(bootTimer);
+  state.warning = '';
+  $('reload-btn').hidden = true;
+  render();
+  if (playlist.length) select(playlist[0]);
 }
 
-window.onYouTubeIframeAPIReady = function () {
-  const commonVars = {
-    autoplay: 0,
-    mute: 1,
-    controls: 1,
-    rel: 0,
-    modestbranding: 1,
-    enablejsapi: 1,
-    playsinline: 1,
-    origin: window.location.origin,
-  };
-
-  ['A', 'B'].forEach(side => {
-    st.players[side] = new YT.Player('player-' + side.toLowerCase(), {
-      height: '100%',
-      width: '100%',
-      videoId: '',
-      playerVars: commonVars,
+window.onYouTubeIframeAPIReady = () => {
+  if (decks.A.player || decks.B.player) return;
+  for (const deck of Object.values(decks)) {
+    deck.player = new YT.Player(`player-${deck.side.toLowerCase()}`, {
+      height: '100%', width: '100%',
+      playerVars: { autoplay: 0, mute: 1, controls: 1, rel: 0, playsinline: 1,
+        origin: window.location.origin },
       events: {
-        onReady: () => onPlayerReady(side),
-        onStateChange: e => onStateChange(e, side),
-        onError: e => onError(e, side),
+        onReady: (event) => {
+          deck.player = event.target;
+          deck.ready = true;
+          event.target.getIframe().title = `YouTube Deck ${deck.side}`;
+          setVolume(deck, 0);
+          startOnce();
+        },
+        onStateChange: (event) => handleState(deck, event.data),
+        onAutoplayBlocked: () => blocked(deck),
+        onError: () => {
+          if (state.pending?.deck === deck) failIncoming(state.pending);
+          else if (state.fade?.to === deck) {
+            cancelIncoming();
+            state.autoHeld = true;
+            state.warning = '切替先を再生できませんでした。';
+            render();
+          } else if (deck === state.active && !state.pending && !state.fade) {
+            setPlaying(false);
+            select(nextVideo([deck.video?.id]));
+          }
+        },
       },
     });
-  });
+  }
 };
 
-function onPlayerReady(side) {
-  st.ready[side] = true;
-  st.players[side].setVolume(0);
-  renderRawPlayerState();
-  if (st.ready.A && st.ready.B && !st.currentVideo.A) {
-    startInitialPlayback();
-  }
+function startTicker() {
+  if (state.ticker === null) state.ticker = setInterval(tick, TICK_MS);
 }
+window.addEventListener('pagehide', () => {
+  state.visible = false;
+  clearInterval(state.ticker);
+  state.ticker = null;
+  state.resumingUntil = 0;
+  cancelIncoming();
+  setPlaying(false);
+  state.active?.player.pauseVideo();
+});
+window.addEventListener('pageshow', () => {
+  state.visible = true;
+  startTicker();
+  startOnce();
+  render();
+});
 
-function startInitialPlayback() {
-  const video = st.playlistVideos[0] || getRandomVideo(null);
-  startSelectedVideoSequence(video);
-}
-
-function loadVideoOnPlayer(side, video) {
-  st.currentVideo[side] = video;
-  st.seekDone[side] = false;
-  st.players[side].loadVideoById({ videoId: video.id, startSeconds: 0 });
-  requestSinglePlay(side, 300);
-  schedulePausedRetryOnce(side);
-  judgeStartSequenceOnce(side);
-  renderRawPlayerState();
-}
-
-function activatePlayerWithoutFade(side) {
-  const wrapA = $('player-a-wrap');
-  const wrapB = $('player-b-wrap');
-  const player = st.players[side];
-
-  try {
-    if (player.isMuted()) player.unMute();
-    player.setVolume(MAX_VOLUME);
-    player.playVideo();
-  } catch (e) {
-    console.error(e);
-  }
-
-  if (wrapA) wrapA.className = 'player-box ' + (side === 'A' ? 'active' : 'inactive');
-  if (wrapB) wrapB.className = 'player-box ' + (side === 'B' ? 'active' : 'inactive');
-
-  st.activePlayer = side;
-  st.pendingFade = false;
-  st.fadeToPlayer = null;
-  st.isCrossfading = false;
-  updateNowPlaying(side, st.currentVideo[side]?.name || '');
-  startPlayTimer();
-}
-
-function onStateChange(event, side) {
-  const PS = YT.PlayerState;
-  renderRawPlayerState();
-
-  if (event.data === PS.PLAYING) {
-    if (!st.seekDone[side]) {
-      st.seekDone[side] = true;
-      const startSeconds = getSeekStartSeconds(side);
-      if (startSeconds > 0) {
-        try {
-          st.players[side].seekTo(startSeconds, true);
-          requestSinglePlay(side, 200);
-          judgeStartSequenceOnce(side);
-          renderRawPlayerState();
-        } catch (e) {
-          console.error(e);
-        }
-        return;
-      }
-    }
-
-    if (st.startJudgeSide === side) {
-      clearStartJudge();
-    }
-
-    if (st.pendingFade && side === st.fadeToPlayer) {
-      if (!st.currentVideo[st.activePlayer]?.id) {
-        activatePlayerWithoutFade(side);
-        return;
-      }
-      st.pendingFade = false;
-      executeFade(st.activePlayer, st.fadeToPlayer);
-    } else if (side === st.activePlayer && !st.isCrossfading) {
-      try {
-        st.players[side].unMute();
-        st.players[side].setVolume(MAX_VOLUME);
-      } catch (e) {
-        console.error(e);
-      }
-      startPlayTimer();
-    }
-  }
-
-  if (event.data === PS.ENDED && side === st.activePlayer && !st.isCrossfading) {
-    triggerCrossfade('動画終了');
-  }
-}
-
-function triggerCrossfade(reason, forcedVideo = null) {
-  if (st.isCrossfading) return;
-  st.isCrossfading = true;
-  clearPlayTimer();
-  renderRawPlayerState();
-
-  const next = st.activePlayer === 'A' ? 'B' : 'A';
-  const prevId = st.currentVideo[st.activePlayer]?.id;
-  const video = forcedVideo || getRandomVideo(prevId);
-
-  st.fadeToPlayer = next;
-  st.pendingFade = true;
-  st.players[next].setVolume(0);
-  loadVideoOnPlayer(next, video);
-  updatePlaylistMark(video.name, 'next');
-}
-
-function startSelectedVideoSequence(video) {
-  if (!video) return;
-  if (!st.ready.A || !st.ready.B) return;
-
-  if (!st.currentVideo.A && !st.currentVideo.B) {
-    triggerCrossfade('選曲', video);
-    return;
-  }
-
-  if (st.isCrossfading && st.pendingFade && st.fadeToPlayer) {
-    updateStatusText('切り替え中... (選曲)');
-    st.players[st.fadeToPlayer].setVolume(0);
-    loadVideoOnPlayer(st.fadeToPlayer, video);
-    updatePlaylistMark(video.name, 'next');
-    return;
-  }
-
-  triggerCrossfade('選曲', video);
-}
-
-function handlePlaylistItemClick(video) {
-  startSelectedVideoSequence(video);
-}
-
-function executeFade(from, to) {
-  const fromP = st.players[from];
-  const toP = st.players[to];
-  const fromWrap = $('player-' + from.toLowerCase() + '-wrap');
-  const toWrap = $('player-' + to.toLowerCase() + '-wrap');
-  const steps = Math.ceil(FADE_DURATION_MS / FADE_INTERVAL_MS);
-  let step = 0;
-
-  const iv = setInterval(() => {
-    step++;
-    const t = Math.min(step / steps, 1);
-    const tInv = 1 - t;
-
-    try {
-      if (toP.isMuted()) toP.unMute();
-      if (fromP.isMuted()) fromP.unMute();
-    } catch (e) {
-      console.error(e);
-    }
-
-    toP.setVolume(Math.round(MAX_VOLUME * t));
-    fromP.setVolume(Math.round(MAX_VOLUME * tInv));
-
-    if (toWrap) toWrap.style.opacity = String(t);
-    if (fromWrap) fromWrap.style.opacity = String(tInv);
-
-    if (t >= 1) {
-      clearInterval(iv);
-      fromP.stopVideo();
-      fromP.setVolume(0);
-      if (fromWrap) {
-        fromWrap.style.opacity = '1';
-        fromWrap.className = 'player-box inactive';
-      }
-      if (toWrap) {
-        toWrap.style.opacity = '1';
-        toWrap.className = 'player-box active';
-      }
-
-      st.activePlayer = to;
-      st.isCrossfading = false;
-      updateNowPlaying(to, st.currentVideo[to]?.name || '');
-      startPlayTimer();
-    }
-  }, FADE_INTERVAL_MS);
-}
-
-function startPlayTimer() {
-  clearPlayTimer();
-  st.playStartTime = Date.now();
-  st.playTimerId = setTimeout(() => triggerCrossfade('時間経過'), PLAY_DURATION_MS);
-  st.progressTimerId = setInterval(updateProgress, 1000);
-  if (st.activePlayer) {
-    judgeStartSequenceOnce(st.activePlayer);
-  }
-  renderRawPlayerState();
-  updateProgress();
-}
-
-function clearPlayTimer() {
-  if (st.playTimerId) {
-    clearTimeout(st.playTimerId);
-    st.playTimerId = null;
-  }
-  if (st.progressTimerId) {
-    clearInterval(st.progressTimerId);
-    st.progressTimerId = null;
-  }
-}
-
-function updateProgress() {
-  if (!st.playStartTime) return;
-  const elapsed = Date.now() - st.playStartTime;
-  const pct = Math.min((elapsed / PLAY_DURATION_MS) * 100, 100);
-  if ($('play-progress')) $('play-progress').style.width = pct + '%';
-  renderRawPlayerState();
-
-  const es = Math.floor(elapsed / 1000);
-  const rs = Math.max(0, Math.floor((PLAY_DURATION_MS - elapsed) / 1000));
-  if ($('time-elapsed')) $('time-elapsed').textContent = formatClock(es);
-  if ($('time-remaining')) $('time-remaining').textContent = '残 ' + formatClock(rs);
-  if ($('time-total')) $('time-total').textContent = formatClock(Math.floor(PLAY_DURATION_MS / 1000));
-}
-
-function updateNowPlaying(side, title) {
-  if ($('player-indicator')) {
-    $('player-indicator').textContent = 'Player ' + side;
-    $('player-indicator').className = 'player-badge player-' + side.toLowerCase();
-  }
-  if ($('current-title')) $('current-title').textContent = title;
-  updatePlaylistMark(title, 'active');
-}
-
-function updateStatusText(text) {
-  renderRawPlayerState();
-}
-
-function updatePlaylistMark(name, cls) {
-  const items = Array.from(document.querySelectorAll('#playlist-list li'));
-  let markedIndex = -1;
-
-  items.forEach((li, index) => {
-    li.classList.remove('active', 'next', 'is-before', 'is-after', 'is-far');
-    if (li.dataset.name === name) {
-      li.classList.add(cls);
-      markedIndex = index;
-    }
-  });
-
-  if (cls !== 'active' || markedIndex < 0) return;
-
-  items.forEach((li, index) => {
-    const delta = index - markedIndex;
-    if (delta === -1) li.classList.add('is-before');
-    else if (delta === 1) li.classList.add('is-after');
-    else if (Math.abs(delta) >= 2) li.classList.add('is-far');
-  });
-
-  const activeItem = items[markedIndex];
-  activeItem.scrollIntoView({ block: 'center', behavior: 'smooth' });
-}
-
-function onError(event, side) {
-  console.warn(`[BGM] Error side=${side} code=${event.data}`);
-  renderRawPlayerState();
-  if (side === st.activePlayer && !st.isCrossfading) {
-    setTimeout(() => triggerCrossfade('エラー'), 3000);
-  } else if (st.pendingFade && side === st.fadeToPlayer) {
-    st.pendingFade = false;
-    st.isCrossfading = false;
-    setTimeout(() => triggerCrossfade('リトライ'), 3000);
-  }
-}
-
-function buildPlaylist() {
-  const ul = $('playlist-list');
-  if (!ul) return;
-  ul.innerHTML = '';
-  st.playlistVideos = shuffleVideos(VIDEOS);
-  st.playlistVideos.forEach((v, i) => {
-    const li = document.createElement('li');
-    li.dataset.name = v.name;
-    li.innerHTML = `<span class="pl-num">${i + 1}</span><span class="pl-name">${v.name}</span>`;
-    li.onclick = () => handlePlaylistItemClick(v);
-    ul.appendChild(li);
-  });
-}
-
-document.addEventListener('DOMContentLoaded', () => {
-  buildPlaylist();
-  refreshDurationLabels();
-  renderRawPlayerState();
-
-  const volSelect = $('max-volume-select');
-  if (volSelect) {
-    MAX_VOLUME = parseInt(volSelect.value, 10);
-    volSelect.onchange = e => {
-      MAX_VOLUME = parseInt(e.target.value, 10);
-      if (!st.isCrossfading && st.activePlayer) {
-        try {
-          const p = st.players[st.activePlayer];
-          if (p && p.getPlayerState() === YT.PlayerState.PLAYING) {
-            p.setVolume(MAX_VOLUME);
-          }
-        } catch (err) {
-          console.error(err);
-        }
-      }
-    };
-  }
-
-  const playDurationSelect = $('play-duration-select');
-  if (playDurationSelect) {
-    playDurationSelect.value = String(PLAY_DURATION_MS / 60000);
-    playDurationSelect.onchange = e => {
-      PLAY_DURATION_MS = parseInt(e.target.value, 10) * 60 * 1000;
-      refreshDurationLabels();
-      reschedulePlayTimer();
-    };
-  }
-
+if (!playlist.length) state.warning = 'プレイリストを読み込めませんでした。';
+render();
+if (playlist.length) {
   const tag = document.createElement('script');
   tag.src = 'https://www.youtube.com/iframe_api';
+  tag.onerror = bootFailure;
+  bootTimer = setTimeout(bootFailure, 15000);
   document.head.appendChild(tag);
-});
+  startTicker();
+}

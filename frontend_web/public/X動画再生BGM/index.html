@@ -13,80 +13,60 @@ https://github.com/monjyu1101/AiDiy2027 -->
 </head>
 <body>
   <main class="app-shell">
-
-    <!-- 2プレイヤー並列表示 -->
-    <div class="players-container">
-      <div id="player-a-wrap" class="player-box inactive" data-side="A">
-        <div class="player-label">Player A</div>
-        <div id="player-a" class="yt-player"></div>
-      </div>
-      <div id="player-b-wrap" class="player-box active" data-side="B">
-        <div class="player-label">Player B</div>
-        <div id="player-b" class="yt-player"></div>
-      </div>
-    </div>
-
-    <!-- 情報パネル -->
-    <section class="info-panel">
-      <div class="info-left">
-        <div class="app-kicker">YOUTUBE BGM</div>
-        <div class="now-playing-row">
-          <span id="player-indicator" class="player-badge player-b">Player B</span>
-          <span id="current-title" class="current-title">読み込み中...</span>
+    <header class="page-header">
+      <div class="studio-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div><div class="app-kicker">YOUTUBE · A/B MIX</div><h1>X動画再生BGM</h1></div>
+    </header>
+    <section class="transport" aria-label="再生操作">
+      <div class="now-playing">
+        <div class="app-kicker">再生中 <span id="player-indicator" class="player-badge">—</span></div>
+        <h2 id="current-title">曲を読み込み中</h2>
+        <div class="timeline">
+          <span id="time-elapsed">0:00</span>
+          <progress id="play-progress" aria-label="切替までの再生経過" max="60" value="0"></progress>
+          <span id="time-total">1:00</span>
         </div>
-        <div class="status-row">
-          <span id="status-text" class="status-text">準備中</span>
-          <span class="sep">|</span>
-          <span id="time-elapsed" class="time-val">0:00</span>
-          <span class="time-slash">/</span>
-          <span id="time-total" class="time-val">1:00</span>
-          <span class="sep">|</span>
-          <span id="time-remaining" class="time-remain">残 1:00</span>
-          <span class="sep">|</span>
-          <div class="vol-control">
-            <span class="vol-label">VOL:</span>
-            <select id="max-volume-select" class="vol-select">
-              <option value="10">10%</option>
-              <option value="20">20%</option>
-              <option value="30">30%</option>
-              <option value="40">40%</option>
-              <option value="50" selected>50%</option>
-              <option value="60">60%</option>
-              <option value="70">70%</option>
-              <option value="80">80%</option>
-              <option value="90">90%</option>
-              <option value="100">100%</option>
-            </select>
-          </div>
-          <span class="sep">|</span>
-          <div class="vol-control">
-            <span class="vol-label">切替:</span>
-            <select id="play-duration-select" class="vol-select">
-              <option value="1" selected>1分</option>
-              <option value="5">5分</option>
-              <option value="10">10分</option>
-              <option value="20">20分</option>
-              <option value="30">30分</option>
-            </select>
-          </div>
-        </div>
-        <div class="progress-track">
-          <div id="play-progress" class="progress-bar"></div>
-        </div>
+        <div class="status-row"><span id="status-text" role="status">YouTubeを読み込み中</span><span id="time-remaining">残 1:00</span></div>
       </div>
-
-      <div class="info-right">
-        <div class="playlist-title">PLAYLIST</div>
-        <div class="playlist-drum">
-          <ol id="playlist-list" class="playlist-list"></ol>
+      <div class="transport-controls">
+        <div class="button-row">
+          <button type="button" id="play-btn" class="play-button" disabled>▶ 再生</button>
+          <button type="button" id="next-btn" disabled>次の曲へ ›</button>
+          <button type="button" id="reload-btn" hidden>再読み込み</button>
+        </div>
+        <div class="option-row">
+          <label for="max-volume-select">音量 <select id="max-volume-select">
+            <option value="10">10%</option><option value="20">20%</option>
+            <option value="30">30%</option><option value="40">40%</option>
+            <option value="50" selected>50%</option><option value="60">60%</option>
+            <option value="70">70%</option><option value="80">80%</option>
+            <option value="90">90%</option><option value="100">100%</option>
+          </select></label>
+          <label for="play-duration-select">切替間隔 <select id="play-duration-select">
+            <option value="1" selected>1分</option><option value="5">5分</option>
+            <option value="10">10分</option><option value="20">20分</option>
+            <option value="30">30分</option>
+          </select></label>
         </div>
       </div>
     </section>
-
-    <div id="user-play-toast" class="user-play-toast">▶ 再生を開始するには画面をクリックしてください</div>
-
+    <section class="players-container" aria-label="A/B プレイヤー">
+      <article class="player-box" id="player-a-wrap" data-side="A">
+        <div class="deck-heading"><strong>DECK A</strong><span id="label-a">待機</span><span class="deck-mix">配分 <b id="mix-a">0%</b></span></div>
+        <div class="video-frame"><div id="player-a" class="yt-player"></div></div>
+        <div class="mix-track" aria-hidden="true"><i id="meter-a"></i></div>
+      </article>
+      <article class="player-box" id="player-b-wrap" data-side="B">
+        <div class="deck-heading"><strong>DECK B</strong><span id="label-b">待機</span><span class="deck-mix">配分 <b id="mix-b">0%</b></span></div>
+        <div class="video-frame"><div id="player-b" class="yt-player"></div></div>
+        <div class="mix-track" aria-hidden="true"><i id="meter-b"></i></div>
+      </article>
+    </section>
+    <aside class="queue-panel" aria-label="プレイリスト">
+      <div class="queue-heading"><h2>プレイリスト</h2><span id="playlist-count"></span></div>
+      <ol id="playlist-list" class="playlist-list"></ol>
+    </aside>
   </main>
-
   <script src="playlist.js"></script>
   <script src="index.js"></script>
 </body>
