@@ -874,7 +874,7 @@ async def モデル情報設定(http_request: Request, request: モデル設定�
                     elif chat_ai in ("openai_chat", "openai_oauth"):
                         chat_model = 接続.モデル設定.get("CHAT_OPENAI_MODEL", "")
                     elif chat_ai == "google_agy":
-                        chat_model = 接続.モデル設定.get("CHAT_GOOGLE_AGY_MODEL", "gemini-4-hydrogen")
+                        chat_model = 接続.モデル設定.get("CHAT_GOOGLE_AGY_MODEL", "gemini-helium")
                     elif chat_ai in ("google_chat", "freeai_chat"):
                         key = "CHAT_FREEAI_MODEL" if chat_ai == "freeai_chat" else "CHAT_GOOGLE_MODEL"
                         chat_model = 接続.モデル設定.get(key, "")
@@ -1122,7 +1122,7 @@ async def websocket_endpoint(WebSocket接続: WebSocket):
             elif chat_ai in ("openai_chat", "openai_oauth"):
                 chat_model = セッション.モデル設定.get("CHAT_OPENAI_MODEL", "")
             elif chat_ai == "google_agy":
-                chat_model = セッション.モデル設定.get("CHAT_GOOGLE_AGY_MODEL", "gemini-4-hydrogen")
+                chat_model = セッション.モデル設定.get("CHAT_GOOGLE_AGY_MODEL", "gemini-helium")
             elif chat_ai in ("google_chat", "freeai_chat"):
                 key = "CHAT_FREEAI_MODEL" if chat_ai == "freeai_chat" else "CHAT_GOOGLE_MODEL"
                 chat_model = セッション.モデル設定.get(key, "")

@@ -78,7 +78,7 @@ class CodexLauncherTests(unittest.TestCase):
         for windows in (False, True):
             with self.subTest(windows=windows), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
-                module = load("command_codex/_compile.py")
+                module = load("command_codex/_build.py")
                 helper = module.load_path_helper()
                 with patch.object(module, "PROJECT_ROOT", root / "project"), \
                      patch.object(module, "INSTALL_DIR", root / ".aidiy/bin/codex"), \
@@ -130,7 +130,7 @@ class StartGuidanceTests(unittest.TestCase):
         self.assertIn("ここでは起動しません", text)
         for name in ("Hermes", "Pi", "Codex"):
             self.assertRegex(text, rf"{name}\s*: 未")
-        self.assertIn("command_codex/_compile.py", text)
+        self.assertIn("command_codex/_build.py", text)
         source = (ROOT / "_start.py").read_text(encoding="utf-8")
         for command in ("aidiy_hermes", "aidiy_pi", "aidiy_codex"):
             self.assertNotRegex(source, rf"Popen\([^)]*{command}")

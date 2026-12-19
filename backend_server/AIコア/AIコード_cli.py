@@ -60,7 +60,7 @@ _STDINプロンプトAI = _CODEX系AI | {"aidiy_hermes", "aidiy_pi", "aidiy_gemi
 
 
 def _aidiy_codex実行ファイル() -> str:
-    """command_codex/_compile.py が配置する ~/.aidiy/bin/codex/aidiy_codex(.exe)。"""
+    """command_codex/_build.py が配置する ~/.aidiy/bin/codex/aidiy_codex(.exe)。"""
     return str(Path.home() / ".aidiy" / "bin" / "codex" / ("aidiy_codex.exe" if os.name == "nt" else "aidiy_codex"))
 
 
@@ -470,7 +470,7 @@ class CodeAI:
                 "aidiy_pi.cmd" if os.name == 'nt' else "aidiy_pi")
             return str(launcher) if launcher.is_file() else "aidiy_pi"
         if self.code_ai == "aidiy_codex":
-            # command_codex/_compile.py が配置する実行ファイルだけを使う（PATH 上の同名は使わない）。
+            # command_codex/_build.py が配置する実行ファイルだけを使う（PATH 上の同名は使わない）。
             # 未コンパイルなら起動に失敗し、「利用できません」として扱われる。
             return _aidiy_codex実行ファイル()
         if self.code_ai == "opencode_cli":

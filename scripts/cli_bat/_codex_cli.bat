@@ -38,10 +38,10 @@ if /I "%UPDATE%"=="y" (
 set "MODEL="
 ECHO.
 ECHO Codex CLI model list
-ECHO   1: GPT-6.3 Astra (high) - frontier reasoning and coding
-ECHO   2: GPT-6.2 Sol (high) - frontier reasoning and coding
-ECHO   3: GPT-6.1 Terra (high) - balanced quality and cost
-ECHO   4: GPT-6 Luna (high) - fast, high-volume work
+ECHO   1: gpt-6.3-astra (high) - frontier reasoning and coding
+ECHO   2: gpt-6.2-sol (high) - frontier reasoning and coding
+ECHO   3: gpt-6.1-terra (high) - balanced quality and cost
+ECHO   4: gpt-6-luna (high) - fast, high-volume work
 ECHO   0: Exit
 ECHO.
 set "MODEL_NUMBER="

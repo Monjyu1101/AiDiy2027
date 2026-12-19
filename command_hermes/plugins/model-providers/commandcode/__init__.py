@@ -13,8 +13,8 @@ Two provider profiles are registered:
 
 ``commandcode-anthropic``
     ``api_mode=anthropic_messages`` — Anthropic Messages API-compatible.
-    Model names: ``claude-sonnet-4-6``, ``claude-opus-4-7``,
-    ``claude-haiku-4-5-20251001``.
+    Model names: ``claude-sonnet-5-5``, ``claude-opus-5-5``,
+    ``claude-haiku-5-5``.
 
 Both use the same ``COMMANDCODE_API_KEY`` env var and
 ``https://api.commandcode.ai/provider/v1`` base URL.  The
@@ -163,11 +163,11 @@ commandcode_anthropic = CommandCodeAnthropicProfile(
     base_url=_COMMANDCODE_BASE,
     models_url=_COMMANDCODE_MODELS_URL,
     fallback_models=(
-        "claude-sonnet-4-6",
-        "claude-opus-4-7",
-        "claude-haiku-4-5-20251001",
+        "claude-sonnet-5-5",
+        "claude-opus-5-5",
+        "claude-haiku-5-5",
     ),
-    default_aux_model="claude-haiku-4-5-20251001",
+    default_aux_model="claude-haiku-5-5",
 )
 
 

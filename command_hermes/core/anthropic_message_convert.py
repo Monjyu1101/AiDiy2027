@@ -41,8 +41,8 @@ def _is_bedrock_model_id(model: str) -> bool:
     """Detect AWS Bedrock model IDs that use dots as namespace separators.
 
     Bedrock model IDs come in two forms:
-    - Bare:    ``anthropic.claude-opus-4-7``
-    - Regional (inference profiles): ``us.anthropic.claude-sonnet-4-5-v1:0``
+    - Bare:    ``anthropic.claude-opus-5-5``
+    - Regional (inference profiles): ``us.anthropic.claude-sonnet-5-5``
 
     In both cases the dots separate namespace components, not version
     numbers, and must be preserved verbatim for the Bedrock API.
@@ -65,9 +65,9 @@ def normalize_model_name(model: str, preserve_dots: bool = False) -> str:
 
     - Strips 'anthropic/' prefix (OpenRouter format, case-insensitive)
     - Converts dots to hyphens in version numbers (OpenRouter uses dots,
-      Anthropic uses hyphens: claude-opus-4.6 → claude-opus-4-6), unless
+      Anthropic uses hyphens: claude-opus-5.5 → claude-opus-5-5), unless
       preserve_dots is True (e.g. for Alibaba/DashScope: qwen3.5-plus).
-    - Preserves Bedrock model IDs (``anthropic.claude-opus-4-7``) and
+    - Preserves Bedrock model IDs (``anthropic.claude-opus-5-5``) and
       regional inference profiles (``us.anthropic.claude-*``) whose dots
       are namespace separators, not version separators.
     """
@@ -76,7 +76,7 @@ def normalize_model_name(model: str, preserve_dots: bool = False) -> str:
         model = model[len("anthropic/"):]
     if not preserve_dots:
         # Bedrock model IDs use dots as namespace separators
-        # (e.g. "anthropic.claude-opus-4-7", "us.anthropic.claude-*").
+        # (e.g. "anthropic.claude-opus-5-5", "us.anthropic.claude-*").
         # These must not be converted to hyphens.  See issue #12295.
         if _is_bedrock_model_id(model):
             return model

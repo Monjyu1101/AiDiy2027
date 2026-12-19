@@ -218,7 +218,7 @@ aidiy_hermes
 # Command Pi（登録済みランチャー。実行時のフォルダが作業場所）
 aidiy_pi
 
-# Command Codex（コンパイル後。~/.aidiy/bin/codex に配置。進み具合は python command_codex/_compile.py --status）
+# Command Codex（コンパイル後。~/.aidiy/bin/codex に配置。進み具合は python command_codex/_build.py --status）
 aidiy_codex --model openai_oauth/gpt-6-luna
 
 # 付箋メモ（配置元のシステム付箋を表示）

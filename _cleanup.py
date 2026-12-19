@@ -146,9 +146,9 @@ def _load_folder_module(folder: str):
 
 
 def _load_codex_compile_module():
-    """aidiy_codex のコンパイル（command_codex/_compile.py）。実行中の中止に使う。"""
+    """aidiy_codex のコンパイル（command_codex/_build.py）。実行中の中止に使う。"""
     name = "aidiy_command_codex_compile_for_cleanup"
-    spec = importlib.util.spec_from_file_location(name, BASE_DIR / "command_codex" / "_compile.py")
+    spec = importlib.util.spec_from_file_location(name, BASE_DIR / "command_codex" / "_build.py")
     mod = importlib.util.module_from_spec(spec)
     sys.modules[name] = mod
     spec.loader.exec_module(mod)

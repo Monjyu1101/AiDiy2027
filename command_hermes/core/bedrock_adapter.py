@@ -1692,7 +1692,7 @@ def discover_bedrock_models(
     """Discover available Bedrock foundation models and inference profiles.
 
     Returns a list of model info dicts with keys:
-      - ``id``: Model ID (e.g. "anthropic.claude-sonnet-4-6-20250514-v1:0")
+      - ``id``: Model ID (e.g. "anthropic.claude-sonnet-5-5")
       - ``name``: Human-readable name
       - ``provider``: Model provider (e.g. "Anthropic", "Amazon", "Meta")
       - ``input_modalities``: List of input types (e.g. ["TEXT", "IMAGE"])
@@ -1892,31 +1892,14 @@ BEDROCK_CONTEXT_LENGTHS: Dict[str, int] = {
     # Anthropic Claude models on Bedrock.
     # Context windows per Anthropic's official models comparison
     # (https://platform.claude.com/docs/en/about-claude/models/overview).
-    # Fable / Sonnet 5.x / Opus 4.8 / 4.7 / 4.6 / Sonnet 4.6 have 1M generally
-    # available (no beta header required as of April 2026). Sonnet 4.5 and
-    # Sonnet 4 had their `context-1m-2025-08-07` beta retired on
-    # April 30, 2026, so they are standard 200K; Haiku 4.5 is 200K.
+    # Claude 5.x models have 1M generally available (no beta header required).
     # These 1M entries must match agent/model_metadata.py
     # DEFAULT_CONTEXT_LENGTHS or the agent compresses context prematurely.
-    # Keys are matched by longest-substring, so the versioned 4-6/4-7/4-8
-    # entries win over the generic "anthropic.claude-opus-4" fallback.
-    "anthropic.claude-fable-5":      1_000_000,
+    # Keys are matched by longest-substring.
     "anthropic.claude-fable":        1_000_000,
+    "anthropic.claude-opus-5-5":     1_000_000,
     "anthropic.claude-sonnet-5-5":   1_000_000,
-    "anthropic.claude-sonnet-5":     1_000_000,
-    "anthropic.claude-opus-4-8":     1_000_000,
-    "anthropic.claude-opus-4-7":     1_000_000,
-    "anthropic.claude-opus-4-6":     1_000_000,
-    "anthropic.claude-sonnet-4-6":   1_000_000,
-    "anthropic.claude-sonnet-4-5":   200_000,
-    "anthropic.claude-haiku-4-5":    200_000,
-    "anthropic.claude-opus-4":       200_000,
-    "anthropic.claude-sonnet-4":     200_000,
-    "anthropic.claude-3-5-sonnet":   200_000,
-    "anthropic.claude-3-5-haiku":    200_000,
-    "anthropic.claude-3-opus":       200_000,
-    "anthropic.claude-3-sonnet":     200_000,
-    "anthropic.claude-3-haiku":      200_000,
+    "anthropic.claude-haiku-5-5":    1_000_000,
     # Amazon Nova
     "amazon.nova-pro":               300_000,
     "amazon.nova-lite":              300_000,
@@ -1958,7 +1941,7 @@ def _static_bedrock_context_length(model_id: str) -> int:
     """Longest-substring-match lookup against the static fallback table.
 
     Uses substring matching so versioned IDs like
-    ``anthropic.claude-sonnet-4-6-20250514-v1:0`` resolve correctly.
+    ``anthropic.claude-sonnet-5-5`` resolve correctly.
     """
     model_lower = model_id.lower()
     best_key = ""

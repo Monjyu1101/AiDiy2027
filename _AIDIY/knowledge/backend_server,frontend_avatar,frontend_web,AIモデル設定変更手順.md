@@ -102,8 +102,8 @@ Web / AvatarのCode1〜6、Task / Teamでプロバイダを手動変更したと
 
 ### Gemini / FreeAI のChatモデル追加
 
-- 新規設定・設定欠落時は Chat / Prediction / Decision の Gemini・FreeAI・AGY のモデルを `gemini-4-hydrogen` にする。保存済みのモデルや `auto` は置き換えない。Hermes 独自の FreeAI 退避先は引き続き `gemini-4-carbon`。
-- DiagはGoogle APIが返した候補だけを使い、既知5モデル間を `gemini-4-carbon` → `gemini-4-neon` → `gemini-4-hydrogen` → `gemini-3.8-flash` → `gemini-3.8-flash-lite` の上位順に並べる。他モデルは従来の日付順・位置を維持し、日付や未取得IDは補わない。
+- 新規設定・設定欠落時は Chat / Prediction / Decision の Gemini・FreeAI・AGY のモデルを `gemini-helium` にする。保存済みのモデルや `auto` は置き換えない。Hermes 独自の FreeAI 退避先は引き続き `gemini-4-carbon`。
+- DiagはGoogle APIが返した候補だけを使い、既知5モデル間を `gemini-4-carbon` → `gemini-4-neon` → `gemini-helium` → `gemini-3.8-flash` → `gemini-3.8-flash-lite` の上位順に並べる。他モデルは従来の日付順・位置を維持し、日付や未取得IDは補わない。
 - HermesのGemini / Vertexの固定候補もこの5モデル。PiのGoogle / Vertexの既定値は先頭の `gemini-4-carbon`。
 - 既知5モデルはOpenRouterのメタデータに未掲載でもGoogle APIから取得できれば残す。OpenRouter / Copilot / Antigravityの提供候補へは転用しない。
 - `CHAT_OPENRT_MODEL` の画像モデルと Live の音声モデルは別用途のため維持する。候補更新はDiagのモデル再取得・書込で行い、実APIの利用可否はモデル試行で確認する。
@@ -140,9 +140,9 @@ Web / AvatarのCode1〜6、Task / Teamでプロバイダを手動変更したと
   "PREDICTION_AI_NAME": "auto",
   "PREDICTION_OPENAI_MODEL": "auto",
   "PREDICTION_OPENAI_OAUTH_MODEL": "auto",
-  "PREDICTION_GOOGLE_AGY_MODEL": "gemini-4-hydrogen",
-  "PREDICTION_GOOGLE_MODEL": "gemini-4-hydrogen",
-  "PREDICTION_FREEAI_MODEL": "gemini-4-hydrogen",
+  "PREDICTION_GOOGLE_AGY_MODEL": "gemini-helium",
+  "PREDICTION_GOOGLE_MODEL": "gemini-helium",
+  "PREDICTION_FREEAI_MODEL": "gemini-helium",
   "PREDICTION_CODEX_CLI_MODEL": "gpt-6-luna",
   "PREDICTION_COPILOT_CLI_MODEL": "gpt-6-luna",
   "PREDICTION_AIDIY_HERMES_MODEL": "openai_oauth/gpt-6-luna",
@@ -151,9 +151,9 @@ Web / AvatarのCode1〜6、Task / Teamでプロバイダを手動変更したと
   "DECISION_AI_NAME": "auto",
   "DECISION_OPENAI_MODEL": "auto",
   "DECISION_OPENAI_OAUTH_MODEL": "auto",
-  "DECISION_GOOGLE_AGY_MODEL": "gemini-4-hydrogen",
-  "DECISION_GOOGLE_MODEL": "gemini-4-hydrogen",
-  "DECISION_FREEAI_MODEL": "gemini-4-hydrogen",
+  "DECISION_GOOGLE_AGY_MODEL": "gemini-helium",
+  "DECISION_GOOGLE_MODEL": "gemini-helium",
+  "DECISION_FREEAI_MODEL": "gemini-helium",
   "CODE_PERMISSIONS": "auto",
   "CODE_AI1_NAME": "codex_cli",
   "CODE_AI1_MODEL": "auto",

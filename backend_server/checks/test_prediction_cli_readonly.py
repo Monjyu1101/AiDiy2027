@@ -143,12 +143,12 @@ class PredictionReadonlyCommandTest(unittest.IsolatedAsyncioTestCase):
 
     def test_gemini_uses_fixed_wrapper_and_stdin_for_normal_and_readonly(self):
         ai = self.make_cli("aidiy_gemini")
-        ai.code_model = "google_oauth/gemini-4-hydrogen,high"
+        ai.code_model = "google_oauth/gemini-helium,high"
         ai._gemini直接実行コマンド = Mock(return_value=["node", "same-checkout/aidiy_gemini.mjs"])
         with patch.object(cli.os, "environ", {"AIDIY_GEMINI_CLI_PATH": "wrong-cli"}):
             argv = self.build(ai)
         self.assertEqual(argv, ["node", "same-checkout/aidiy_gemini.mjs", "--aidiy-read-only",
-                                "--model", "google_oauth/gemini-4-hydrogen,high"])
+                                "--model", "google_oauth/gemini-helium,high"])
         self.assertIn("aidiy_gemini", cli._STDINプロンプトAI)
         self.assertNotIn("fixture prompt", argv)
         ai.実行オプション = options.AI実行オプション()

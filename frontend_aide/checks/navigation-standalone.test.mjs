@@ -43,7 +43,7 @@ test('standalone config, API, model persistence and no file mutation API',async(
 test('standalone model dialog can list and save AGY without sending a prompt',async t=>{
  const root=await mkdtemp(join(tmpdir(),'navi-agy-server-'));let a;
  t.after(async()=>{await a?.close();await rm(root,{recursive:true,force:true});});
- const file=join(root,'navi_models_info.json'),model='gemini-4-hydrogen-medium';
+ const file=join(root,'navi_models_info.json'),model='gemini-helium-medium';
  await writeFile(file,JSON.stringify({_meta:{schema:1,readOnly:true},agy_cli:{models:{[model]:'Hydrogen'}}}));
  a=await startDevelopment(root,{kind:'navi',navigationOptions:{
   providerList:()=>navigationProviders(file,async()=>'/fixture/agy'),stateRoot:join(root,'states'),

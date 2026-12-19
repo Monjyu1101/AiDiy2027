@@ -50,7 +50,7 @@ MODEL_KEYS = {
     "aidiy_codex": "PREDICTION_AIDIY_CODEX_MODEL",
 }
 def _configured_model(config, key):
-    default = "gemini-4-hydrogen" if key in (
+    default = "gemini-helium" if key in (
         "PREDICTION_GOOGLE_AGY_MODEL", "PREDICTION_GOOGLE_MODEL", "PREDICTION_FREEAI_MODEL"
     ) else "auto"
     return config.get(key, default)

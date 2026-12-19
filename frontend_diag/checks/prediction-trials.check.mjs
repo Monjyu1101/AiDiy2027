@@ -96,12 +96,12 @@ test('設定モデルの一括動作確認ではChat失敗後に追加の会話�
 });
 
 test('Prediction auto uses installed AGY with the configured model, then FreeAI and Gemini',async()=>{
- const models={models:{'gemini-4-hydrogen':'Hydrogen'}};
+ const models={models:{'gemini-helium':'Helium'}};
  for(const [agy,agyModels,free,expected] of [
   [true,models,true,'google_agy'],[false,models,true,'freeai_chat'],
   [true,{models:{other:'Other'}},true,'freeai_chat'],[false,models,false,'google_chat']
  ]){
-  const f=fixture({config:{...baseConfig,PREDICTION_AI_NAME:'auto',PREDICTION_GOOGLE_MODEL:'gemini-4-hydrogen'},
+  const f=fixture({config:{...baseConfig,PREDICTION_AI_NAME:'auto',PREDICTION_GOOGLE_MODEL:'gemini-helium'},
    modelLists:{prediction_models:{google_agy:agyModels,...(free?{freeai_chat:models}:{}),google_chat:models,openai_chat:models}},
    installedClisFn:async()=>({agy_cli:agy})});
   try{assert.equal((await f.trials.snapshot()).予測条件.プロバイダ,expected);}

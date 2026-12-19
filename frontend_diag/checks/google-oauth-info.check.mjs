@@ -47,13 +47,13 @@ test('Gemini catalog ignores the retired Google OAuth source',()=>{
 
 test('installed Gemini feeds only its scoped Code, Navi and prediction routes with model capabilities',async t=>{
  const {projectRoot:directory}=await fixture(t);
- const id='gemini-4-hydrogen';
+ const id='gemini-helium';
  const qualified='google_chat/'+id;
  await writeModelsInfo([{id:'google',名前:'Gemini (API)'}],{google:{状態:'OK',モデル:[id],モデル詳細:[{model_id:id,モダリティ:'text->text'}]}}, {directory,installedClis:{aidiy_gemini:true},configReader:()=> '{}',googleOAuthInfoFn:async()=>assert.fail('Google OAuth must not be queried')});
  const load=async name=>JSON.parse(await readFile(path.join(directory,name+'_models_info.json'),'utf8'));
  const dedicated=await load('aidiy_gemini');
  assert.equal(dedicated.model_info[qualified].max_tokens,1048576);
- assert.deepEqual(dedicated.model_info[qualified].effort_list,['low','medium','high','xhigh']);
+ assert.deepEqual(dedicated.model_info[qualified].effort_list,['minimal','low','medium','high','xhigh']);
  for(const consumer of ['code','navi','prediction']){
    const sections=await load(consumer);
    assert.ok(sections.aidiy_gemini.models[qualified],consumer);
@@ -67,7 +67,7 @@ test('Gemini shares Pi candidates including OpenAI OAuth and external CLI routes
  const {projectRoot:directory}=await fixture(t);
  const providers=[{id:'openai_oauth',名前:'OAuth'},{id:'google',名前:'Google'}];
  const results={openai_oauth:{状態:'OK',モデル:['gpt-6.2-sol'],モデル詳細:[{model_id:'gpt-6.2-sol',モダリティ:'text->text'}]},
-   google:{状態:'OK',モデル:['gemini-4-hydrogen'],モデル詳細:[{model_id:'gemini-4-hydrogen',モダリティ:'text->text'}]}};
+   google:{状態:'OK',モデル:['gemini-helium'],モデル詳細:[{model_id:'gemini-helium',モダリティ:'text->text'}]}};
  await writeModelsInfo(providers,results,{directory,installedClis:{aidiy_gemini:true,codex_cli:true},configReader:()=> '{}'});
  const load=async name=>JSON.parse(await readFile(path.join(directory,name+'_models_info.json'),'utf8'));
  const pi=await load('aidiy_pi'),gemini=await load('aidiy_gemini');

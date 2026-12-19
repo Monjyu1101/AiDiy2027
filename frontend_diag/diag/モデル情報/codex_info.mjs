@@ -51,7 +51,7 @@ export function codexCodeModels(info = {}) {
   return Object.keys(models).length ? models : {...CODEX_PROVISIONAL_MODELS};
 }
 
-// command_codex/_compile.py が配置した aidiy_codex(.exe) があるか。CLI は実行しない（未コンパイルなら無効）。
+// command_codex/_build.py が配置した aidiy_codex(.exe) があるか。CLI は実行しない（未コンパイルなら無効）。
 export async function codexInstalled({binaries = codexBinaries} = {}) {
   for (const file of binaries()) {
     try { await access(file); return true; } catch { /* 次の候補 */ }

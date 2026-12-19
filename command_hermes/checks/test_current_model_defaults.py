@@ -1,8 +1,11 @@
-"""Current curated IDs; historical metadata is intentionally not rewritten."""
+"""Current curated IDs."""
 import ast
+import importlib
 import importlib.util
 from pathlib import Path
+import sys
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -23,6 +26,34 @@ class CurrentModelDefaultsTests(unittest.TestCase):
         models = module._add_forward_compat_models(["gpt-6.1-sol", "gpt-6-astra"])
         for model in ["gpt-6.2-sol", "gpt-6.3-astra", "gpt-6.1-sol", "gpt-6-astra"]:
             self.assertIn(model, models)
+
+    def test_auxiliary_haiku_keeps_short_outputs_free_of_thinking(self):
+        sys.path[:0] = [str(ROOT / "base"), str(ROOT)]
+        try:
+            with patch.dict(sys.modules, {"agent": importlib.import_module("core")}):
+                aux = importlib.import_module("agent.auxiliary_client")
+                adapter = importlib.import_module("agent.anthropic_adapter")
+                self.assertEqual(aux._get_aux_model_for_provider("anthropic"), "claude-haiku-5-5")
+                sent = []
+
+                def capture(_client, kwargs, **_):
+                    sent.append(kwargs)
+                    raise RuntimeError("captured")
+
+                cls = next(c for c in vars(aux).values() if isinstance(c, type) and "create" in vars(c)
+                           and "build_anthropic_kwargs" in c.create.__code__.co_names)
+                with patch.object(adapter, "create_anthropic_message", side_effect=capture):
+                    for model in ("claude-haiku-5-5", "global.anthropic.claude-haiku-5-5"):
+                        for extra in ({}, {"_reasoning_config": {"enabled": True, "effort": "low"}}):
+                            client = cls(object(), model)
+                            with self.assertRaisesRegex(RuntimeError, "captured"):
+                                client.create(messages=[{"role": "user", "content": "hi"}], max_tokens=64,
+                                              temperature=0.3, **extra)
+                            expected = "adaptive" if extra else "disabled"
+                            self.assertEqual(sent[-1]["thinking"]["type"], expected, model)
+                            self.assertNotIn("temperature", sent[-1])
+        finally:
+            del sys.path[:2]
 
 if __name__ == "__main__":
     unittest.main()

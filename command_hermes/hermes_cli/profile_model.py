@@ -17,12 +17,12 @@ def _normalize_main_model_assignment(provider: str, model: str) -> tuple[str, st
     - The "Change" picker sends a real Hermes provider slug — fine.
     - The per-card "Use as → Main model" menu sends ``entry.provider``
       from the analytics rows, falling back to the model's VENDOR prefix
-      (``modelVendor("anthropic/claude-opus-4.6") == "anthropic"``) when
+      (``modelVendor("anthropic/claude-opus-5.5") == "anthropic"``) when
       the session row has no ``billing_provider`` (older sessions, NULL
       rows).  That wrote ``provider: anthropic`` +
-      ``default: anthropic/claude-opus-4.6`` to config — a vendor-prefixed
+      ``default: anthropic/claude-opus-5.5`` to config — a vendor-prefixed
       OpenRouter slug on the NATIVE Anthropic provider.  New sessions then
-      400 against api.anthropic.com ("model: anthropic/claude-opus-4.6 not
+      400 against api.anthropic.com ("model: anthropic/claude-opus-5.5 not
       found") and the user reads it as "changing models does nothing".
 
     Two repairs, both at this single chokepoint so every caller inherits:
@@ -41,8 +41,8 @@ def _normalize_main_model_assignment(provider: str, model: str) -> tuple[str, st
        looked exactly like the stray-vendor-prefix case above and got
        silently reassigned to ``openrouter``.
     2. Model-format normalization for the resolved provider via
-       ``normalize_model_for_provider`` (e.g. ``anthropic/claude-opus-4.6``
-       on native anthropic → ``claude-opus-4-6``).
+       ``normalize_model_for_provider`` (e.g. ``anthropic/claude-opus-5.5``
+       on native anthropic → ``claude-opus-5-5``).
     """
     from hermes_cli.config import get_compatible_custom_providers
     from hermes_cli.models import _KNOWN_PROVIDER_NAMES, normalize_provider

@@ -99,14 +99,11 @@ _REASONING_STALE_TIMEOUT_FLOORS: tuple[tuple[str, int], ...] = (
     ("o3-pro", 600),
     ("o3-mini", 300),
     ("o4-mini", 300),
-    # Anthropic Claude 4.x thinking variants.  Anchored at
-    # ``claude-opus-4`` so non-thinking Claude 3.x or future
+    # Anthropic Claude 5.x thinking variants.  Anchored at
+    # ``claude-opus-5`` so non-thinking Claude 3.x or future
     # non-reasoning Claude variants don't match.
-    ("claude-opus-4", 240),
     ("claude-opus-5", 240),
     ("claude-sonnet-5", 180),
-    ("claude-sonnet-4.5", 180),
-    ("claude-sonnet-4.6", 180),
     # Anthropic Mythos-class named reasoning models (claude-fable-5, …).
     # 1M context + 128K output — heavier thinking phase than the
     # numbered Claude line, so the floor is in the deep-reasoning tier
@@ -227,7 +224,7 @@ def get_reasoning_stale_timeout_floor(model: object) -> Optional[float]:
     180.0
     >>> get_reasoning_stale_timeout_floor("x-ai/grok-4-fast-reasoning")
     300.0
-    >>> get_reasoning_stale_timeout_floor("anthropic/claude-opus-4-6")
+    >>> get_reasoning_stale_timeout_floor("anthropic/claude-opus-5-5")
     240.0
     >>> get_reasoning_stale_timeout_floor("anthropic/claude-fable-5")
     600.0

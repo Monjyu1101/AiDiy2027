@@ -38,7 +38,7 @@ class ChatAI:
     """
 
     def __init__(self, 親=None, セッションID: str = "", チャンネル: int = 0, 絶対パス: str = None,
-                 AI_NAME: str = "gemini", AI_MODEL: str = "gemini-4-hydrogen",
+                 AI_NAME: str = "gemini", AI_MODEL: str = "gemini-helium",
                  api_key: str = None, system_instruction: str = None, 実行オプション=None):
         """初期化"""
 
@@ -872,7 +872,7 @@ if __name__ == "__main__":
             return {}
 
     conf = _load_config()
-    AI_MODEL = conf.get("CHAT_GOOGLE_MODEL", "gemini-4-hydrogen")
+    AI_MODEL = conf.get("CHAT_GOOGLE_MODEL", "gemini-helium")
     api_key = conf.get("google_key_id")
 
     if not api_key or str(api_key).startswith("<"):

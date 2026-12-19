@@ -250,7 +250,7 @@ test('Naviの方式候補はDiag一覧にある安全な方式だけ',async t=>{
 test('NaviのAGY候補はDiagの一覧と実行ファイルの双方がある場合だけ表示する',async t=>{
  const root=await mkdtemp(join(tmpdir(),'navi-agy-'));t.after(()=>rm(root,{recursive:true,force:true}));
  const file=join(root,'navi_models_info.json');
- const model='gemini-4-hydrogen-medium';
+ const model='gemini-helium-medium';
  const info={_meta:{schema:1,readOnly:true},codex_cli:{models:{test:'Codex'}},agy_cli:{models:{[model]:'Hydrogen'}}};
  await writeFile(file,JSON.stringify(info));
  assert.deepEqual((await navigationProviders(file,async()=>'/fixture/agy')).providers,['codex_cli','agy_cli']);

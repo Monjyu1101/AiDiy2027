@@ -842,7 +842,7 @@ def _derive_stream_stale_timeout(agent, api_kwargs: dict) -> float:
     # the Bedrock key (``modelId``). OpenAI/Anthropic wins first via the ``or``
     # chain, so those paths are unchanged. Bedrock carries the model as a
     # dotted, region-prefixed inference-profile id (e.g.
-    # ``us.anthropic.claude-opus-4-6-v1:0``) that the floor's start-of-slug
+    # ``us.anthropic.claude-opus-5-5``) that the floor's start-of-slug
     # regex cannot match directly — normalize it to a canonical slug first.
     _model_id = api_kwargs.get("model") or api_kwargs.get("modelId") or ""
     _reasoning_floor = get_reasoning_stale_timeout_floor(_model_id)
@@ -857,15 +857,15 @@ def _bedrock_reasoning_stale_floor(model_id: object) -> "float | None":
     """Map a Bedrock inference-profile id to its reasoning stale-timeout floor.
 
     Bedrock carries the model as a dotted, region-prefixed id such as
-    ``us.anthropic.claude-opus-4-6-v1:0``, whereas
+    ``us.anthropic.claude-opus-5-5``, whereas
     :func:`get_reasoning_stale_timeout_floor` anchors its slug patterns at the
-    start of a bare slug (``claude-opus-4``). Strip the region prefix
+    start of a bare slug (``claude-opus-5``). Strip the region prefix
     (``us.``/``eu.``/``apac.``/...) and try two candidate slugs against the
     floor:
 
-    * the segment after the provider namespace (``claude-opus-4-6-v1:0``) —
+    * the segment after the provider namespace (``claude-opus-5-5``) —
       matches Anthropic-style slugs whose floor key excludes the provider
-      (``claude-opus-4``); and
+      (``claude-opus-5``); and
     * the region-stripped id with the provider dot rewritten to a dash
       (``deepseek-r1-v1:0``) — matches provider-qualified floor keys
       (``deepseek-r1``).
@@ -875,9 +875,9 @@ def _bedrock_reasoning_stale_floor(model_id: object) -> "float | None":
     needed. First non-None wins; returns None for unknown models.
 
     The floor table mixes version-separator conventions: some keys are
-    keyed with a dashed version (``claude-opus-4``) while others embed a
-    dotted version (``claude-sonnet-4.5``, ``claude-sonnet-4.6``). Bedrock
-    always dashes the version (``claude-sonnet-4-5-v1:0``), so for every
+    keyed with a dashed version (``claude-opus-5``) while others embed a
+    dotted version (``claude-sonnet-5.5``). Bedrock
+    always dashes the version (``claude-sonnet-5-5``), so for every
     candidate slug we also try the alternate version-separator form —
     digit-dash-digit rewritten to digit-dot-digit and vice-versa — so a
     dashed Bedrock id matches a dotted floor key (and the reverse). The
@@ -899,7 +899,7 @@ def _bedrock_reasoning_stale_floor(model_id: object) -> "float | None":
             break
     base_candidates = [name]
     if "." in name:
-        base_candidates.append(name.rsplit(".", 1)[1])   # claude-opus-4-6-v1:0
+        base_candidates.append(name.rsplit(".", 1)[1])   # claude-opus-5-5
         base_candidates.append(name.replace(".", "-", 1))  # deepseek-r1-v1:0
     candidates: list[str] = []
     for cand in base_candidates:

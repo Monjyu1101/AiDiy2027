@@ -16,17 +16,17 @@
 |---|---|---|
 | `openai_decisions/gpt-6-luna` | `AI判断_openai_decisions.py` | `https://api.openai.com/v1/decisions`、`openai_key_id` |
 | `openai_oauth/gpt-6-luna` | `AI判断_openai_jsonchat.py` | `https://chatgpt.com/backend-api/codex/responses`、Codex OAuth |
-| `google_agy/gemini-4-hydrogen` | `AI判断_google_agy.py` | `agy` の保存済み Google ログイン、テキスト専用 |
+| `google_agy/gemini-helium` | `AI判断_google_agy.py` | `agy` の保存済み Google ログイン、テキスト専用 |
 | `freeai_decisions/gemini-decision-2` | `AI判断_freeai_decisions.py` | [Gemini Decisions API](https://aistudio.google.com/docs/decisions-api)、`freeai_key_id` 専用 |
 | `google_decisions/gemini-decision-2` | `AI判断_google_decisions.py` | 同じAPI、`google_key_id` 専用 |
-| `freeai_chat/gemini-4-hydrogen` | `AI判断_freeai_jsonchat.py` | Google generateContent JSON、`freeai_key_id`優先 |
-| `google_chat/gemini-4-hydrogen` | `AI判断_google_jsonchat.py` | Google generateContent JSON、`google_key_id`優先 |
+| `freeai_chat/gemini-helium` | `AI判断_freeai_jsonchat.py` | Google generateContent JSON、`freeai_key_id`優先 |
+| `google_chat/gemini-helium` | `AI判断_google_jsonchat.py` | Google generateContent JSON、`google_key_id`優先 |
 
 `openai_jsonchat` は `openai_oauth` の別名として受け付ける。`ai_name` / `ai_model` での個別指定も可能。結合形式との矛盾や未知のプロバイダはエラーにする。明示指定した方式から別方式へ自動フォールバックしない。
 
 プロバイダ未指定（空欄 / `auto`）では `DECISION_AI_NAME` を使います。設定も `auto` なら、起動チェック成功の方式を `openai_oauth` → `google_agy`（テキストのみ）→ `freeai_decisions` → `google_decisions` → `openai_decisions` の順で選びます。画像付きの自動選択では AGY を除外します。利用可否未確認の直接利用時は `openai_oauth` を使います。明示方式は維持し、通信エラー後の再送は行いません。
 
-実行モデルは、明示 `model` / `ai_model` → 方式別 `DECISION_*_MODEL` → 既定値の順で解決する。既存の設定値は保持し、各アダプターも渡されたモデルを使う。未指定の既定値はOpenAI両方式 `gpt-6-luna`、Google専用API両方式 `gemini-decision-2`、AGY・旧Chat方式は `gemini-4-hydrogen`。通常Chat/Live/Codeには適用しない。
+実行モデルは、明示 `model` / `ai_model` → 方式別 `DECISION_*_MODEL` → 既定値の順で解決する。既存の設定値は保持し、各アダプターも渡されたモデルを使う。未指定の既定値はOpenAI両方式 `gpt-6-luna`、Google専用API両方式 `gemini-decision-2`、AGY・旧Chat方式は `gemini-helium`。通常Chat/Live/Codeには適用しない。
 
 `AiDiy_key.json` の設定は `conf/conf_json.py` の既定値と同期し、LIVE設定ブロックの直後に保存する。不足したNAME / MODELキーは `auto` で補完する。設定管理を経由せず旧ファイルを直接読んだ場合も、不足キーを `auto` と扱う。既存の値や方式別モデル設定は上書きしない。
 
@@ -35,9 +35,9 @@
 | `DECISION_AI_NAME` | `auto` |
 | `DECISION_OPENAI_MODEL` | `auto` |
 | `DECISION_OPENAI_OAUTH_MODEL` | `auto` |
-| `DECISION_GOOGLE_AGY_MODEL` | `gemini-4-hydrogen` |
-| `DECISION_FREEAI_MODEL` | `gemini-4-hydrogen` |
-| `DECISION_GOOGLE_MODEL` | `gemini-4-hydrogen` |
+| `DECISION_GOOGLE_AGY_MODEL` | `gemini-helium` |
+| `DECISION_FREEAI_MODEL` | `gemini-helium` |
+| `DECISION_GOOGLE_MODEL` | `gemini-helium` |
 
 専用APIのモデル設定は `DECISION_FREEAI_DECISIONS_MODEL` と `DECISION_GOOGLE_DECISIONS_MODEL`（既定 `auto`）。旧Chat方式は明示選択時のみ使い、キーの相互流用は新方式では行いません。
 

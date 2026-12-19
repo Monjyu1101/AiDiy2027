@@ -115,11 +115,11 @@ describe('AiDiy Gemini model routes', () => {
     expect(
       JSON.parse(readFileSync(join(root, '.aidiy/gemini/model.json'), 'utf8')),
     ).toEqual({ model: 'google_chat/gemini-4-neon' });
-    expect(selectAiDiyGoogleModel('gemini-4-hydrogen').id).toBe(
-      'google_chat/gemini-4-hydrogen',
+    expect(selectAiDiyGoogleModel('gemini-helium').id).toBe(
+      'google_chat/gemini-helium',
     );
     expect(
-      selectAiDiyGoogleModel('freeai_chat/gemini-4-hydrogen').provider,
+      selectAiDiyGoogleModel('freeai_chat/gemini-helium').provider,
     ).toBe('freeai_chat');
   });
   it('reads only the dedicated combined catalog and filters by qualified route', () => {

@@ -10,7 +10,7 @@
 
 ## 始める前に
 
-`aidiy_codex` はApache-2.0のOpenAI CodexをAiDiyに同梱し、コンパイルしたCode CLIです。実行ファイルは `~/.aidiy/bin/codex/aidiy_codex.exe` に置かれます。未コンパイルの場合、Diagの「CODEX」は「未導入」と薄く表示されます。セットアップの「aidiy_codex のコンパイル」か `python command_codex/_compile.py` で準備します（release版は時間がかかります）。
+`aidiy_codex` はApache-2.0のOpenAI CodexをAiDiyに同梱し、コンパイルしたCode CLIです。実行ファイルは `~/.aidiy/bin/codex/aidiy_codex.exe` に置かれます。未コンパイルの場合、Diagの「CODEX」は「未導入」と薄く表示されます。セットアップの「aidiy_codex のコンパイル」か `python command_codex/_build.py` で準備します（release版は時間がかかります）。
 
 Diagで作業フォルダを選びます。起動ボタンの場所は[ランチャー編](セルフテスト,aidiy_diag,ランチャー編.md)、端末共通の操作は[Term操作編](セルフテスト,aidiy_term,操作編.md)を参照してください。Diagからの起動は確認なしで変更を許可する「YOLO mode」です。信頼できるプロジェクトだけで使います。
 

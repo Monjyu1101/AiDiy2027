@@ -1,5 +1,6 @@
 import * as T from '../three.js'
 import {shadowUniforms} from './shadow.js'
+import {lightningPhase} from '../sim/weather.js'
 
 // Display-referred colours keep distant fog, cloud photography, land and water
 // at exactly the same horizon value even on the low-cost path.
@@ -77,7 +78,7 @@ export class Sunlight {
     u.uQuality.value=quality
     let flash=0
     if (this.id===2) {
-      const k=(t+7)%18.5
+      const k=lightningPhase(t)
       flash=.38*(Math.exp(-k*11)+.6*Math.exp(-Math.abs(k-.23)*25))
     }
     u.uFlash.value=flash

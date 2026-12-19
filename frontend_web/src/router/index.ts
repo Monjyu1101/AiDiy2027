@@ -110,6 +110,12 @@ const baseRoutes: RouteRecordRaw[] = [
         meta: { requiresAuth: true, title: 'X鈴鹿ライダー' }
     },
     {
+        path: '/Xその他/X鈴鹿ラリー/ゲーム',
+        name: 'X鈴鹿ラリー',
+        component: () => import('../components/Xその他/X鈴鹿ラリー.vue'),
+        meta: { requiresAuth: true, title: 'X鈴鹿ラリー' }
+    },
+    {
         path: '/Xその他/X世界の絶景/表示',
         name: 'X世界の絶景',
         component: () => import('../components/Xその他/X世界の絶景.vue'),

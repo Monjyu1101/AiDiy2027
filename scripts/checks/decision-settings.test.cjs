@@ -71,7 +71,7 @@ for (const [project, relative] of [
     ['DECISION_GOOGLE_AGY_MODEL','google_agy'], ['DECISION_FREEAI_DECISIONS_MODEL','freeai_decisions'],
     ['DECISION_GOOGLE_DECISIONS_MODEL','google_decisions'], ['DECISION_GOOGLE_MODEL','google_chat'], ['DECISION_FREEAI_MODEL','freeai_chat'],
   ];
-  const expectedDefault=key=>/^(DECISION)_(GOOGLE_AGY|GOOGLE|FREEAI)_MODEL$/.test(key)?'gemini-4-hydrogen':'auto';
+  const expectedDefault=key=>/^(DECISION)_(GOOGLE_AGY|GOOGLE|FREEAI)_MODEL$/.test(key)?'gemini-helium':'auto';
   test(project + ': 新規5モデルの既定値とCHAT→LIVE→DECISION→CODE→TASK→TEAM順', async () => {
     const f=fixture();
     try {

@@ -370,7 +370,7 @@ _HERMES_MODEL_WARNING = (
 # Positive examples the regex must match:
 #   NousResearch/Hermes-3-Llama-3.1-70B, hermes-4-405b, openrouter/hermes3:70b
 # Negative examples it must NOT match:
-#   hermes-brain:qwen3-14b-ctx16k, qwen3:14b, claude-opus-4-6
+#   hermes-brain:qwen3-14b-ctx16k, qwen3:14b, claude-opus-5-5
 _NOUS_HERMES_NON_AGENTIC_RE = re.compile(
     r"(?:^|[/:])hermes[-_ ]?[34](?:[-_.:]|$)",
     re.IGNORECASE,
@@ -791,7 +791,7 @@ def resolve_startup_model_route(
     ``current_provider`` is the provider the session would otherwise use
     (config ``model.provider`` / ``--provider``). When it is a routing
     aggregator and the raw string is an aggregator-native slug
-    (``anthropic/claude-opus-4.6`` on OpenRouter), the input stays on the
+    (``anthropic/claude-opus-5.5`` on OpenRouter), the input stays on the
     aggregator — bare vendor slugs resolve WITHIN the aggregator first and a
     ``providers:`` block for the same vendor must not steal the route.
     """
@@ -832,7 +832,7 @@ def resolve_startup_model_route(
 
     # Aggregator-native slugs stay on the aggregator. A user on OpenRouter
     # whose config also has a ``providers.anthropic`` block must NOT have
-    # ``anthropic/claude-opus-4.6`` silently rerouted to native Anthropic.
+    # ``anthropic/claude-opus-5.5`` silently rerouted to native Anthropic.
     if current_provider:
         try:
             from hermes_cli.providers import (
@@ -1320,7 +1320,7 @@ def _model_sort_key(model_id: str, prefix: str) -> tuple:
     suffix = suffix_buf.lower().strip("-_.")
     suffix = suffix.strip()
 
-    # Split out YYYYMMDD date stamps (e.g. claude-opus-4-20250514): they are
+    # Split out YYYYMMDD date stamps (e.g. claude-opus-5-5): they are
     # snapshot markers, not version components, and would otherwise dwarf
     # real point versions (20250514 > 8).  Kept as a trailing tiebreaker so
     # bare IDs sort before their dated snapshots, and newer snapshots before
@@ -2509,7 +2509,7 @@ def switch_model(
     # chat_completions / codex_responses).  Mirrors the same logic in
     # hermes_cli.runtime_provider.resolve_runtime_provider; without the strip,
     # /model switches into an anthropic_messages-routed OpenCode model
-    # (e.g. `/model minimax-m2.7` on opencode-go, `/model claude-sonnet-4-6`
+    # (e.g. `/model minimax-m2.7` on opencode-go, `/model claude-sonnet-5-5`
     # on opencode-zen) hit a double /v1 and returned OpenCode's website 404
     # page — and without the re-append, a stripped URL persisted to
     # model.base_url broke every later chat_completions model (glm, deepseek,

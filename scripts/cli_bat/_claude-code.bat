@@ -22,10 +22,10 @@ if /I "%UPDATE%"=="y" (
 set "EFFORT_ARGS="
 ECHO.
 ECHO Claude Code model list
-ECHO   1: Fable (high) - latest Claude Fable
-ECHO   2: Opus (high) - latest Claude Opus
-ECHO   3: Sonnet (high) - latest Claude Sonnet
-ECHO   4: Haiku (high) - latest Claude Haiku
+ECHO   1: fable (high) - latest Claude Fable
+ECHO   2: opus (high) - latest Claude Opus
+ECHO   3: sonnet (high) - latest Claude Sonnet
+ECHO   4: haiku (high) - latest Claude Haiku
 ECHO   0: Exit
 ECHO.
 set "MODEL_NUMBER="

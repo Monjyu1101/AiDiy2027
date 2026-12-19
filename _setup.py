@@ -26,7 +26,7 @@ AI CLI ツール導入）のみこのスクリプトが直接担当し、フォ�
 - command_hermes/_setup.py   コマンド(hermes)
 - command_pi/_setup.py       コマンド(pi)（Hermes の後に導入）
 - command_gemini/_setup.py   コマンド(gemini)（Pi の後に導入）
-- command_codex/_compile.py  コマンド(aidiy_codex)（Gemini の後。既定は実行しない。独立プロセスでコンパイル）
+- command_codex/_build.py  コマンド(aidiy_codex)（Gemini の後。既定は実行しない。独立プロセスでコンパイル）
 - frontend_aide/_setup.py     AIDE群(AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / Git / CPU)
 - frontend_channels/discord/_setup.py / slack/_setup.py Channels (Discord / Slack、まとめて選択)
 
@@ -975,7 +975,7 @@ def setup_launchers_only() -> list[str]:
 def setup_codex_launcher() -> bool:
     """コンパイルの選択にかかわらず、既存・将来の本体への導線を登録する。"""
     try:
-        return _load_folder_module("command_codex", "_compile.py").install_standalone_launcher()
+        return _load_folder_module("command_codex", "_build.py").install_standalone_launcher()
     except Exception as exc:
         print_error(f"aidiy_codex: ランチャーを登録できません: {exc}")
         return False
@@ -988,9 +988,9 @@ def setup_codex() -> bool:
     """
     print_header("Codex (aidiy_codex) コンパイル")
     try:
-        codex = _load_folder_module("command_codex", "_compile.py")
+        codex = _load_folder_module("command_codex", "_build.py")
     except Exception as exc:  # 読込失敗は他の項目を止めない
-        print_error(f"aidiy_codex: _compile.py を読み込めません: {exc}")
+        print_error(f"aidiy_codex: _build.py を読み込めません: {exc}")
         return False
     print_info("  不足する Rust / Windows llvm-mingw は公式配布元から導入します。既存ツールは更新しません。")
     result = codex.start_detached(release=True, jobs=None)
@@ -999,7 +999,7 @@ def setup_codex() -> bool:
         return True
     if result != 0:
         return False
-    print_info("  進み具合: python command_codex/_compile.py --status（aidiy_diag の導入状況にも表示）")
+    print_info("  進み具合: python command_codex/_build.py --status（aidiy_diag の導入状況にも表示）")
     print_info("  完了すると ~/.aidiy/bin/codex/aidiy_codex に配置され、aidiy_codex で起動できます。")
     return True
 
@@ -1271,7 +1271,7 @@ def main():
                 print_setup_summary(error_locations)
                 sys.exit(1)
     else:
-        print_warning("aidiy_codex のコンパイルをスキップしました（aidiy_diag の「コンパイル」または python command_codex/_compile.py で後から実行できます）。")
+        print_warning("aidiy_codex のコンパイルをスキップしました（aidiy_diag の「コンパイル」または python command_codex/_build.py で後から実行できます）。")
 
     print()
     if choices.get("aide"):

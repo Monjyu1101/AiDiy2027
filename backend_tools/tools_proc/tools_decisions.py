@@ -64,7 +64,7 @@ def register_tools(mcp, decisions):
         NAME設定もautoなら起動チェック成功のopenai_oauthを優先し、
         次にgoogle_agy（テキストのみ）、freeai_decisions、google_decisions、openai_decisionsの順。明示プロバイダは変更しない。
         モデルは明示model/ai_model → 方式別MODEL設定 → 既定値。
-        既定値はOpenAI両方式gpt-6-luna、Google専用API両方式はgemini-decision-2、AGY・旧Chat方式はgemini-4-hydrogen。
+        既定値はOpenAI両方式gpt-6-luna、Google専用API両方式はgemini-decision-2、AGY・旧Chat方式はgemini-helium。
         Diagの書き出し候補で絞るが、モデル指定を実行側で固定・上書きしない。通常Chat等には適用しない。
         questions: type・name・instructionsを持つ配列。
         type=predicate は真の確率、choice はchoices=[{value,description}]、

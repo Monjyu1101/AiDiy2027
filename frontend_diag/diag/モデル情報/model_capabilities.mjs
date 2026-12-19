@@ -13,7 +13,6 @@ import cliCatalog from '../../../scripts/cli-effort-catalog.json' with {type: 'j
 const base = ['low', 'medium', 'high'];
 const openaiEfforts = [...base, 'xhigh', 'max'];
 const openaiStandard = ['none', ...base, 'xhigh'];
-const claude46 = [...base, 'max'];
 const groups = {
   openai_chat: [
     [1050000, openaiEfforts, 'gpt-6.3-astra gpt-6.2-sol gpt-6.1-sol gpt-6-astra'],
@@ -30,14 +29,12 @@ const groups = {
     [272000, [...base, 'xhigh'], 'gpt-5.5'],
   ],
   claude_chat: [
-    [1000000, openaiEfforts, 'claude-fable-5-2 claude-mythos-5-2 claude-fable-5-1 claude-mythos-5-1 claude-fable-5 claude-mythos-5 claude-opus-5-5 claude-opus-5 claude-opus-4-8 claude-opus-4-7 claude-sonnet-5-5 claude-sonnet-5 claude-haiku-5-5'],
-    [1000000, claude46, 'claude-opus-4-6 claude-sonnet-4-6 claude-mythos-preview'],
-    [200000, base, 'claude-opus-4-5 claude-opus-4-5-20251101'],
-    [200000, [], 'claude-haiku-4-5 claude-haiku-4-5-20251001'],
+    [1000000, openaiEfforts, 'claude-fable-5-2 claude-mythos-5-2 claude-opus-5-5 claude-sonnet-5-5 claude-haiku-5-5'],
   ],
   google_chat: [
     [1048576, base, 'gemini-4-carbon gemini-3.8-flash gemini-3.1-pro-preview'],
-    [1048576, [...base, 'xhigh'], 'gemini-4-neon gemini-4-hydrogen'],
+    [1048576, ['minimal', ...base, 'xhigh'], 'gemini-helium'],
+    [1048576, [...base, 'xhigh'], 'gemini-4-neon'],
     [1048576, ['minimal', ...base], 'gemini-3.6-flash gemini-3.5-flash-lite gemini-3.1-flash-lite gemini-3-flash-preview'],
     [1048576, ['low', 'high'], 'gemini-3-pro-preview'],
   ],

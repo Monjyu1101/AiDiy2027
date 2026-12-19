@@ -13,7 +13,7 @@ const { buildContextEntries, loadEntriesFromFile } = await import("../packages/c
 const { attachJsonlLineReader } = await import("../packages/coding-agent/src/modes/rpc/jsonl.ts");
 const { truncateTail } = await import("../packages/coding-agent/src/core/tools/truncate.ts");
 const { exportFromFile } = await import("../packages/coding-agent/src/core/export-html/index.ts");
-const { convertMessages } = await import("../packages/ai/src/api/google-shared.ts");
+const { convertMessages, requiresToolCallId, usesGoogleThinkingLevel } = await import("../packages/ai/src/api/google-shared.ts");
 const { normalizeContext } = await import("../packages/ai/src/utils/transcript.ts");
 const { isRetryableAssistantError } = await import("../packages/ai/src/utils/retry.ts");
 const shell = await import("../packages/coding-agent/src/utils/shell.ts");
@@ -79,7 +79,7 @@ test("bash keeps a UTF-8 tail before trailing blank lines and stays within the b
 });
 
 test("same-model Google thinking signature is retained, but not carried to a different model", () => {
-	const model = { id: "gemini-4-hydrogen", api: "google-generative-ai", provider: "google", input: ["text"] };
+	const model = { id: "gemini-helium", api: "google-generative-ai", provider: "google", input: ["text"] };
 	const signature = "Zm9v_-ab";
 	const transcript = normalizeContext({ messages: [
 		{ role: "user", content: "hi", timestamp: 1 },
@@ -92,6 +92,13 @@ test("same-model Google thinking signature is retained, but not carried to a dif
 	const parts = (target) => convertMessages(target, transcript).flatMap((entry) => entry.parts ?? []);
 	assert.ok(parts(model).some((part) => part.functionCall && part.thoughtSignature === signature));
 	assert.ok(!parts({ ...model, id: "gemini-4-neon" }).some((part) => part.thoughtSignature === signature));
+});
+
+test("Gemini Helium keeps Gemini 3+ behavior although its ID has no version number", () => {
+	assert.ok(requiresToolCallId("gemini-helium"));
+	assert.ok(usesGoogleThinkingLevel({ id: "gemini-helium" }));
+	assert.ok(!requiresToolCallId("gemini-2.5-flash"));
+	assert.ok(!usesGoogleThinkingLevel({ id: "gemini-2.5-flash" }));
 });
 
 test("retries transient gateway and Google stops, not malformed tool calls or quota failures", () => {

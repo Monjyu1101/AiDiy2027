@@ -28,7 +28,8 @@ class ModelEffortWireTests(TestCase):
 
     def test_gemini_thinking_levels_do_not_collapse_xhigh_or_minimal(self):
         build = load_function("core/transports/chat_completions.py", "_build_gemini_thinking_config", {})
-        for model, effort in (("gemini-4-neon", "xhigh"), ("gemini-4-hydrogen", "xhigh"),
+        for model, effort in (("gemini-4-neon", "xhigh"), 
+                              ("gemini-helium", "minimal"), ("gemini-helium", "xhigh"),
                               ("gemini-4-carbon", "medium"), ("gemini-3.6-flash", "minimal"),
                               ("gemini-3.1-pro-preview", "medium")):
             self.assertEqual(build(model, {"effort": effort})["thinkingLevel"], effort)

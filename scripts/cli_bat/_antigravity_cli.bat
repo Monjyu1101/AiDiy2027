@@ -22,9 +22,9 @@ if /I "%UPDATE%"=="y" (
 ECHO.
 ECHO Antigravity CLI model list
 ECHO   1: same
-ECHO   2: gemini-4-carbon(high)
-ECHO   3: gemini-4-neon(high)
-ECHO   4: gemini-4-hydrogen(high)
+ECHO   2: gemini-4-carbon-high
+ECHO   3: gemini-4-neon-high
+ECHO   4: gemini-helium-high
 ECHO   0: Exit
 ECHO.
 set "MODEL_NUMBER="
@@ -34,7 +34,7 @@ if not defined MODEL_NUMBER goto LAUNCH
 if "%MODEL_NUMBER%"=="1" goto LAUNCH
 if "%MODEL_NUMBER%"=="2" set "MODEL=gemini-4-carbon-high"
 if "%MODEL_NUMBER%"=="3" set "MODEL=gemini-4-neon-high"
-if "%MODEL_NUMBER%"=="4" set "MODEL=gemini-4-hydrogen-high"
+if "%MODEL_NUMBER%"=="4" set "MODEL=gemini-helium-high"
 if defined MODEL goto LAUNCH
 ECHO Invalid input. Enter a number or press Enter.
 goto SELECT_MODEL

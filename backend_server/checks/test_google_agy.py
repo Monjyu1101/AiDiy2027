@@ -58,17 +58,17 @@ print(json.dumps({"event":"result","result":{"status":"SUCCESS","response":answe
 class AGYPredictionConfigTests(unittest.TestCase):
     def test_auto_prefers_available_agy_then_freeai_then_gemini_and_explicit_stays(self):
         prediction = PredictionLLM()
-        models = {"models": {"gemini-4-hydrogen": "Google", "configured-agy": "AGY"}}
+        models = {"models": {"gemini-helium": "Google", "configured-agy": "AGY"}}
         catalog = dict.fromkeys(("google_agy", "freeai_chat", "google_chat", "openai_chat"), models)
         with patch.object(prediction, "_catalog", return_value=catalog):
             with patch.object(prediction._chat, "_load_key_json", return_value={}):
                 with patch("tools_proc.prediction_llm.agy_oauthコマンド", return_value="/fixture/agy"):
-                    self.assertEqual(prediction._resolve("auto", "auto"), ("google_agy", "gemini-4-hydrogen"))
+                    self.assertEqual(prediction._resolve("auto", "auto"), ("google_agy", "gemini-helium"))
                 with patch("tools_proc.prediction_llm.agy_oauthコマンド", return_value=None):
-                    self.assertEqual(prediction._resolve("auto", "auto"), ("freeai_chat", "gemini-4-hydrogen"))
+                    self.assertEqual(prediction._resolve("auto", "auto"), ("freeai_chat", "gemini-helium"))
                     catalog.pop("freeai_chat")
-                    self.assertEqual(prediction._resolve("auto", "auto"), ("google_chat", "gemini-4-hydrogen"))
-                self.assertEqual(prediction._resolve("google_agy", "auto"), ("google_agy", "gemini-4-hydrogen"))
+                    self.assertEqual(prediction._resolve("auto", "auto"), ("google_chat", "gemini-helium"))
+                self.assertEqual(prediction._resolve("google_agy", "auto"), ("google_agy", "gemini-helium"))
             with patch.object(prediction._chat, "_load_key_json", return_value={
                 "PREDICTION_AI_NAME": "google_agy", "PREDICTION_GOOGLE_AGY_MODEL": "configured-agy",
             }):
@@ -78,7 +78,7 @@ class AGYPredictionConfigTests(unittest.TestCase):
 class AGYProcessTests(unittest.IsolatedAsyncioTestCase):
     async def test_prediction_reuses_isolated_agy_text_path(self):
         prediction = PredictionLLM()
-        answer = await prediction._run_chat("google_agy", "gemini-4-hydrogen", "昨日の作業を確認", 5, self.project)
+        answer = await prediction._run_chat("google_agy", "gemini-helium", "昨日の作業を確認", 5, self.project)
         self.assertEqual(answer, "履歴なし:昨日の作業を確認")
 
     async def asyncSetUp(self):

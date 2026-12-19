@@ -21,8 +21,8 @@ if /I "%UPDATE%"=="y" (
 set "EFFORT_ARGS="
 ECHO.
 ECHO Grok Build CLI model list
-ECHO   1: Grok 4.7 (high) - coding and agent tasks
-ECHO   2: Grok 4.6 (high)
+ECHO   1: grok-4.7 (high) - coding and agent tasks
+ECHO   2: grok-4.6 (high)
 ECHO   0: Exit
 ECHO.
 set "MODEL_NUMBER="

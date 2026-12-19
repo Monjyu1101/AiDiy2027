@@ -2,6 +2,7 @@ import {RAD,DEG,TAU,mod,clamp,pad,lerp,clock} from '../math.js'
 import {ICE,WHITE,SKY,GOLD,RED,DIM,DARK,BG,FAINT,INK,JP} from './ink.js'
 import {FLARE_WAIT} from '../sim/weapons.js'
 import {bearing} from '../sim/flight.js'
+import {supplyRing} from './supply.js'
 import {WIDTH} from '../world.js'
 
 const ticks=['N','NE','E','SE','S','SW','W','NW']
@@ -201,15 +202,21 @@ export function radar(g,sim,map,x,y,r,scale=5200) {
   g.line(-r,0,r,0,'#b3edd85e',1)
   g.line(0,-r,0,r,'#b3edd85e',1)
   const sin=Math.sin(p.heading),cos=Math.cos(p.heading)
-  function mark(t,color,size,angle,selected=false) {
+  function mark(t,color,size,angle,selected=false,supply=false) {
     const dx=(t.x-p.pos.x)*ratio,dz=(t.z-p.pos.z)*ratio
     const d=Math.hypot(dx,dz)
     const k=Math.min(1,(r-7)/Math.max(1,d))
     const x=k*(dx*cos+dz*sin),y=k*(-dx*sin+dz*cos)
+    if(supply) {
+      supplyRing(g,x,y,size,color)
+      return
+    }
     if(selected)g.arc(x,y,9.3,color,1.75)
     if(angle!=null) g.fighter(x,y,size,color,angle-p.heading)
     else g.dot(x,y,size,color)
   }
+  for(const gate of sim.supplyGates)
+    mark(gate.pos,gate.readyAt>sim.time?'#8495ab':undefined,4.7,null,false,true)
   for(const m of sim.missiles)mark(m.pos,m.friendly?ICE:RED,3.25)
   for(const e of sim.enemies) {
     if(!e.alive)continue

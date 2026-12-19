@@ -5,7 +5,7 @@ cd /d "%~dp0../.."
 :SELECT_MODEL
 ECHO.
 ECHO OpenCode model list
-ECHO   1: Kimi K2.6 (Ollama cloud) - default
+ECHO   1: kimi-k2.6:cloud - default
 ECHO   0: Exit
 ECHO.
 set "MODEL_NUMBER="

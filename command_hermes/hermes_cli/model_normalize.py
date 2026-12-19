@@ -3,14 +3,14 @@
 Different LLM providers expect model identifiers in different formats:
 
 - **Aggregators** (OpenRouter, Nous, AI Gateway, Kilo Code) need
-  ``vendor/model`` slugs like ``anthropic/claude-sonnet-4.6``.
+  ``vendor/model`` slugs like ``anthropic/claude-sonnet-5.5``.
 - **Anthropic** native API expects bare names with dots replaced by
-  hyphens: ``claude-sonnet-4-6``.
+  hyphens: ``claude-sonnet-5-5``.
 - **Copilot** expects bare names *with* dots preserved:
-  ``claude-sonnet-4.6``.
+  ``claude-sonnet-5.5``.
 - **OpenCode Zen** preserves dots for GPT/GLM/Gemini/Kimi/MiniMax-style
   model IDs, but Claude still uses hyphenated native names like
-  ``claude-sonnet-4-6``.
+  ``claude-sonnet-5-5``.
 - **OpenCode Go** preserves dots in model names: ``minimax-m2.7``.
 - **DeepSeek** accepts only the first-class V-series IDs
   (``deepseek-v4-pro``, ``deepseek-v4-flash``, and any future
@@ -40,8 +40,8 @@ from typing import Optional
 # Maps the first hyphen-delimited token of a bare model name to the vendor
 # slug used by aggregator APIs (OpenRouter, Nous, etc.).
 #
-# Example: "claude-sonnet-4.6" -> first token "claude" -> vendor "anthropic"
-#          -> aggregator slug: "anthropic/claude-sonnet-4.6"
+# Example: "claude-sonnet-5.5" -> first token "claude" -> vendor "anthropic"
+#          -> aggregator slug: "anthropic/claude-sonnet-5.5"
 
 _VENDOR_PREFIXES: dict[str, str] = {
     "claude": "anthropic",
@@ -220,10 +220,10 @@ def _strip_vendor_prefix(model_name: str) -> str:
 
     Examples::
 
-        >>> _strip_vendor_prefix("anthropic/claude-sonnet-4.6")
-        'claude-sonnet-4.6'
-        >>> _strip_vendor_prefix("claude-sonnet-4.6")
-        'claude-sonnet-4.6'
+        >>> _strip_vendor_prefix("anthropic/claude-sonnet-5.5")
+        'claude-sonnet-5.5'
+        >>> _strip_vendor_prefix("claude-sonnet-5.5")
+        'claude-sonnet-5.5'
         >>> _strip_vendor_prefix("meta-llama/llama-4-scout")
         'llama-4-scout'
     """
@@ -236,7 +236,7 @@ def _dots_to_hyphens(model_name: str) -> str:
     """Replace dots with hyphens in a model name.
 
     Anthropic's native API uses hyphens where marketing names use dots:
-    ``claude-sonnet-4.6`` -> ``claude-sonnet-4-6``.
+    ``claude-sonnet-5.5`` -> ``claude-sonnet-5-5``.
     """
     return model_name.replace(".", "-")
 
@@ -306,11 +306,11 @@ def detect_vendor(model_name: str) -> Optional[str]:
 
     Examples::
 
-        >>> detect_vendor("claude-sonnet-4.6")
+        >>> detect_vendor("claude-sonnet-5.5")
         'anthropic'
         >>> detect_vendor("gpt-5.4-mini")
         'openai'
-        >>> detect_vendor("anthropic/claude-sonnet-4.6")
+        >>> detect_vendor("anthropic/claude-sonnet-5.5")
         'anthropic'
         >>> detect_vendor("my-custom-model")
     """
@@ -348,10 +348,10 @@ def _prepend_vendor(model_name: str) -> str:
 
     Examples::
 
-        >>> _prepend_vendor("claude-sonnet-4.6")
-        'anthropic/claude-sonnet-4.6'
-        >>> _prepend_vendor("anthropic/claude-sonnet-4.6")
-        'anthropic/claude-sonnet-4.6'
+        >>> _prepend_vendor("claude-sonnet-5.5")
+        'anthropic/claude-sonnet-5.5'
+        >>> _prepend_vendor("anthropic/claude-sonnet-5.5")
+        'anthropic/claude-sonnet-5.5'
         >>> _prepend_vendor("my-custom-thing")
         'my-custom-thing'
     """
@@ -434,9 +434,9 @@ def normalize_model_for_provider(model_input: str, target_provider: str) -> str:
 
     Args:
         model_input: The model name as provided by the user or config.
-            Can be bare (``"claude-sonnet-4.6"``), vendor-prefixed
-            (``"anthropic/claude-sonnet-4.6"``), or already in native
-            format (``"claude-sonnet-4-6"``).
+            Can be bare (``"claude-sonnet-5.5"``), vendor-prefixed
+            (``"anthropic/claude-sonnet-5.5"``), or already in native
+            format (``"claude-sonnet-5-5"``).
         target_provider: The canonical Hermes provider id, e.g.
             ``"openrouter"``, ``"anthropic"``, ``"copilot"``,
             ``"deepseek"``, ``"custom"``.  Should already be normalised
@@ -451,20 +451,20 @@ def normalize_model_for_provider(model_input: str, target_provider: str) -> str:
 
     Examples::
 
-        >>> normalize_model_for_provider("claude-sonnet-4.6", "openrouter")
-        'anthropic/claude-sonnet-4.6'
+        >>> normalize_model_for_provider("claude-sonnet-5.5", "openrouter")
+        'anthropic/claude-sonnet-5.5'
 
-        >>> normalize_model_for_provider("anthropic/claude-sonnet-4.6", "anthropic")
-        'claude-sonnet-4-6'
+        >>> normalize_model_for_provider("anthropic/claude-sonnet-5.5", "anthropic")
+        'claude-sonnet-5-5'
 
-        >>> normalize_model_for_provider("anthropic/claude-sonnet-4.6", "copilot")
-        'claude-sonnet-4.6'
+        >>> normalize_model_for_provider("anthropic/claude-sonnet-5.5", "copilot")
+        'claude-sonnet-5.5'
 
         >>> normalize_model_for_provider("openai/gpt-5.4", "copilot")
         'gpt-5.4'
 
-        >>> normalize_model_for_provider("claude-sonnet-4.6", "opencode-zen")
-        'claude-sonnet-4-6'
+        >>> normalize_model_for_provider("claude-sonnet-5.5", "opencode-zen")
+        'claude-sonnet-5-5'
 
         >>> normalize_model_for_provider("minimax-m2.5-free", "opencode-zen")
         'minimax-m2.5-free'
@@ -481,8 +481,8 @@ def normalize_model_for_provider(model_input: str, target_provider: str) -> str:
         >>> normalize_model_for_provider("my-model", "custom")
         'my-model'
 
-        >>> normalize_model_for_provider("claude-sonnet-4.6", "zai")
-        'claude-sonnet-4.6'
+        >>> normalize_model_for_provider("claude-sonnet-5.5", "zai")
+        'claude-sonnet-5.5'
 
         >>> normalize_model_for_provider("MiMo-V2.5-Pro", "xiaomi")
         'mimo-v2.5-pro'

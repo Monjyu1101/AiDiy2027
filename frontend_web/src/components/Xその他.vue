@@ -213,6 +213,16 @@ onBeforeUnmount(() => {
             </div>
           </router-link>
 
+          <router-link class="menu-card menu-card-fixed" to="/Xその他/X鈴鹿ラリー/ゲーム?URLメニュー=／Xその他">
+            <div class="menu-card-title">
+              <span class="icon">Xラ</span>
+              X鈴鹿ラリー
+            </div>
+            <div class="menu-card-description">
+              鈴鹿の森のグラベルコースを7台のライバルと1周する3Dラリー
+            </div>
+          </router-link>
+
         </div>
       </div>
     </div>

@@ -12733,7 +12733,7 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
         _cprint("    /model --provider openrt_free")
         _cprint("    /model grok-4.6 --provider grok_oauth")
         _cprint("    /model --provider claude-code")
-        _cprint("    /model openrt_chat:anthropic/claude-sonnet-4.5")
+        _cprint("    /model openrt_chat:anthropic/claude-sonnet-5.5")
 
     def _open_aidiy_model_picker(self) -> None:
         providers = self._list_aidiy_provider_entries(include_models=True)
@@ -23018,7 +23018,7 @@ def main(
         image: Optional local image path to attach to a single query
         toolsets: Comma-separated list of toolsets to enable (e.g., "web,terminal")
         skills: Comma-separated or repeated list of skills to preload for the session
-        model: Model to use (default: anthropic/claude-opus-4-20250514)
+        model: Model to use (default: anthropic/claude-opus-5-5)
         provider: Inference provider ("auto", "openrouter", "nous", "openai-codex", "zai", "kimi-coding", "minimax", "minimax-cn")
         reasoning: Reasoning effort for this run (none|minimal|low|medium|high|xhigh|max|ultra). Overrides agent.reasoning_effort.
         api_key: API key for authentication

@@ -3,9 +3,9 @@
 // Commercial use requires prior written consent from all copyright holders.
 // See LICENSE for full terms. Thank you for keeping the rules.
 // https://github.com/monjyu1101/AiDiy2027
-// aidiy_codex（command_codex の Codex CLI エンジン）を固定スクリプト command_codex/_compile.py でコンパイルする。
-// ボタンは `_compile.py --yes --detach` で独立プロセスを開始してすぐ戻る。Diag を閉じてもコンパイルは続き、
-// 進み具合は _compile.py が target/ に書く状態ファイルとログから表示する。任意の引数・コマンドは受け付けない。
+// aidiy_codex（command_codex の Codex CLI エンジン）を固定スクリプト command_codex/_build.py でコンパイルする。
+// ボタンは `_build.py --yes --detach` で独立プロセスを開始してすぐ戻る。Diag を閉じてもコンパイルは続き、
+// 進み具合は _build.py が target/ に書く状態ファイルとログから表示する。任意の引数・コマンドは受け付けない。
 import {readFile,open} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -16,10 +16,10 @@ import {exists} from './antigravity.mjs';
 export const CODEX_COMPILE_ID='aidiy_codex';
 const ROOT=fileURLToPath(new URL('../../../',import.meta.url));
 export const CODEX_DIR=path.join(ROOT,'command_codex');
-export const COMPILE_SCRIPT=path.join(CODEX_DIR,'_compile.py');
+export const COMPILE_SCRIPT=path.join(CODEX_DIR,'_build.py');
 // Codex CLI の部品群（Rust ワークスペース）は一段下の codex-rs/ に置く。
 export const WORKSPACE_DIR=path.join(CODEX_DIR,'codex-rs');
-// ビルド作業フォルダ・状態・ログは _compile.py と同じく利用者のホーム（~/.aidiy/cache/codex）。
+// ビルド作業フォルダ・状態・ログは _build.py と同じく利用者のホーム（~/.aidiy/cache/codex）。
 export const BUILD_DIR=path.join(os.homedir(),'.aidiy','cache','codex');
 export const STATUS_FILE=path.join(BUILD_DIR,'aidiy_codex_compile.json');
 // 独立プロセスを開始するだけなので短時間で戻る。
@@ -32,7 +32,7 @@ export function codexTargets(platform=process.platform,arch=process.arch) {
   if(platform==='win32')return [arch==='arm64'?'aarch64-pc-windows-gnullvm':'x86_64-pc-windows-gnullvm'];
   return [''];
 }
-// _compile.py が配置する ~/.aidiy/bin/codex/aidiy_codex(.exe)。プロジェクトの外なので clone・コピーの影響を受けない。
+// _build.py が配置する ~/.aidiy/bin/codex/aidiy_codex(.exe)。プロジェクトの外なので clone・コピーの影響を受けない。
 export function codexBinaries(platform=process.platform,home=os.homedir()) {
   return [path.join(home,'.aidiy','bin','codex',platform==='win32'?'aidiy_codex.exe':'aidiy_codex')];
 }
@@ -44,7 +44,7 @@ export function pidAlive(pid,kill=process.kill.bind(process)) {
   try{kill(pid,0);return true;}catch(error){return error?.code==='EPERM';}
 }
 
-// 状態ファイル（_compile.py が書く）。コンパイル中でもプロセスが無ければ中断として扱う。
+// 状態ファイル（_build.py が書く）。コンパイル中でもプロセスが無ければ中断として扱う。
 export async function readCompileStatus({file=STATUS_FILE,alive=pidAlive}={}) {
   let value;
   try{value=JSON.parse((await readFile(file,'utf8')).replace(/^﻿/,''));}catch{return null;}
@@ -73,8 +73,8 @@ const time=value=>{const date=new Date(value||'');return Number.isNaN(date.getTi
 
 export async function inspectCodexCompile(entry,{env=process.env,platform=process.platform,arch=process.arch,resolve=resolveProgram,statusReader=readCompileStatus,logReader=lastLogLine}={}) {
   const item={id:entry.id,パッケージ:'command_codex（Codex CLI エンジン）→ aidiy_codex',表示名:LABELS,
-    説明:'同梱の OpenAI Codex ソース（Apache-2.0）から python command_codex/_compile.py で aidiy_codex をコンパイルします。',
-    再導入説明:'_compile.py をもう一度実行し、変更のあったクレートだけを再コンパイルします。不足する Rust / Windows llvm-mingw は導入しますが、既存ツールは更新しません。',
+    説明:'同梱の OpenAI Codex ソース（Apache-2.0）から python command_codex/_build.py で aidiy_codex をコンパイルします。',
+    再導入説明:'_build.py をもう一度実行し、変更のあったクレートだけを再コンパイルします。不足する Rust / Windows llvm-mingw は導入しますが、既存ツールは更新しません。',
     確認説明:'独立したプロセスで aidiy_codex をビルドし、~/.aidiy/bin/codex に配置して起動用ランチャーを PATH に登録します（Windows は MSVC 不要の gnullvm＋llvm-mingw）。Diag を閉じてもコンパイルは続きます。不足する Rust / Windows llvm-mingw も公式配布元から利用者領域へ導入します（Windows 自動導入は x64）。既存ツールは更新せず、Linux / macOS の OS 開発ツールが不足する場合は手順を案内して停止します。初回は Rust の固定版・依存（V8 のサブモジュールを含む）を取得し、数十分〜1時間程度かかります。認証・設定・会話履歴は変更しません。',操作:[]};
   let context=null;
   try{
@@ -88,7 +88,7 @@ export async function inspectCodexCompile(entry,{env=process.env,platform=proces
       throw failure('コンパイル中です。完了すると自動で確認します。');
     }
     if(status&&['失敗','中断'].includes(status.状態))item.状況=`前回のコンパイルは${status.状態}しました（${time(status.終了日時||status.開始日時)}）。ログ: ~/.aidiy/cache/codex/aidiy_codex_compile.log`;
-    if(!await exists(COMPILE_SCRIPT)||!await exists(path.join(WORKSPACE_DIR,'Cargo.toml')))throw failure('command_codex のソースまたは _compile.py が見つかりません。');
+    if(!await exists(COMPILE_SCRIPT)||!await exists(path.join(WORKSPACE_DIR,'Cargo.toml')))throw failure('command_codex のソースまたは _build.py が見つかりません。');
     const python=await resolve({id:'python',commands:['python','python3']},{env,platform});
     if(!python)throw failure('Python が見つかりません。Python を導入してから再確認してください。');
     const home=envValue(env,'USERPROFILE')||envValue(env,'HOME');
@@ -114,7 +114,7 @@ export async function executeCodexCompile(entry,action,context,{env=process.env,
   if(entry.id!==CODEX_COMPILE_ID||!['導入','再導入'].includes(action))throw failure('未対応の導入操作です。',400);
   const fresh=await inspectCodexCompile(entry,{env,platform,arch,resolve,statusReader,logReader});
   if(!fresh.item.操作.includes(action)||!fresh.context?.python)throw failure(fresh.item.理由||'コンパイル状況が変わりました。操作せず再確認します。');
-  onData(`${LABELS[action]}を独立プロセスで開始します（python command_codex/_compile.py --yes --detach）。\n`);
+  onData(`${LABELS[action]}を独立プロセスで開始します（python command_codex/_build.py --yes --detach）。\n`);
   const result=await run({executable:fresh.context.python,args:['-X','utf8',COMPILE_SCRIPT,'--yes','--detach'],cwd:CODEX_DIR,
     env:{...env,PYTHONIOENCODING:'utf-8',PYTHONUNBUFFERED:'1',PYTHONDONTWRITEBYTECODE:'1',NO_COLOR:'1'},signal,timeout:START_TIMEOUT,onData,onUncertain,platform});
   if(result?.cancelled||signal?.aborted)throw failure('操作を中止しました。');

@@ -9,7 +9,7 @@ ECHO   AiDiy Codex CLI
 ECHO   %~nx0
 ECHO ============================================================
 
-REM command_codex/_compile.py places the binary here. The same name on PATH is not used.
+REM command_codex/_build.py places the binary here. The same name on PATH is not used.
 set "CODEX_CMD=%USERPROFILE%\.aidiy\bin\codex\aidiy_codex.exe"
 if not exist "%CODEX_CMD%" goto NOT_COMPILED
 
@@ -54,7 +54,7 @@ endlocal & exit /b %EXIT_CODE%
 
 :NOT_COMPILED
 ECHO aidiy_codex is not compiled: %CODEX_CMD%
-ECHO Run "python command_codex/_compile.py" or use "Compile" in aidiy_diag.
+ECHO Run "python command_codex/_build.py" or use "Compile" in aidiy_diag.
 endlocal & exit /b 1
 
 :END

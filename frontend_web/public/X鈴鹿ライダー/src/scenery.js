@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {Batch,V,TAU,group,lambert,texture,trackGroup,lettering,plane,basic} from './art.js'
+import {Batch,V,TAU,group,lambert,texture,trackGroup,lettering,sponsorBoard,plane,basic} from './art.js'
 import {road,frame,locate,delta,random,clamp,over} from './track.js'
 
 const ivory='#f7f0d9',red='#dc2e3f',iron='#414557',indigo='#20366c',amber='#fdb635',graphite='#343343'
@@ -120,20 +120,43 @@ export function landmarks(parent,sampler){
     const p=locate(s,d),g=plot(p,frame(s).yaw,270),b=new Batch()
     festival(b,rng,n);b.build(g,mat,true)
   }
-  const boards=[
-    lettering('鈴 鹿　 風 の 丘',ivory,'#165763',amber),
-    lettering('H I B I K I',ivory,'#a21a36',ivory),
-    lettering('MIE  MOTORS',indigo,'#f1f3ed',red),
-    lettering('RIDE THE WIND','#27293b',amber,ivory),
-    lettering('SAKURA   桜','#ffffff','#ea558b',ivory)
-  ].map(m=>basic(m))
-  for(let [s,side,label] of [[353,-1,3],[647,-1,1],[878,1,4],[1155,1,0],[1422,-1,1],[1721,1,2],[2078,-1,3],[2303,-1,0],[2687,1,4],[2972,-1,2],[3288,1,3],[3608,1,1],[3745,1,2],[4081,-1,0],[4670,1,3],[4874,1,2],[5164,-1,4],[5541,-1,1]]){
-    const pos=locate(s,side*21.1)
+  // Corner names and the distance markers have separate, unchanged artwork.
+  // Longer lines use the wide boards on open approaches, well above the fence.
+  const boards={
+    hill:lettering('鈴 鹿　 風 の 丘',ivory,'#165763',amber),
+    cherry:lettering('SAKURA   桜','#ffffff','#ea558b',ivory),
+    start:sponsorBoard('アイデアを、走らせよう。','race'),
+    japan:sponsorBoard('日本語ファースト'),
+    improve:sponsorBoard('使うほど育つ'),
+    aide:sponsorBoard('AiDiy AIDE','space'),
+    develop:sponsorBoard('AI と開発する場所','code'),
+    code:sponsorBoard('AiDiy Code','code'),
+    design:sponsorBoard('日本語で設計し、'),
+    grow:sponsorBoard('AIと育てる'),
+    galaxy:sponsorBoard('フォルダは銀河、','space'),
+    stars:sponsorBoard('ファイルは星。','space'),
+    example:sponsorBoard('このゲームも、AI＋DIY。','race'),
+    next:sponsorBoard('次は、あなたがつくる番。','race')
+  }
+  const panels=[
+    [339,-1,'start',21],[648,-1,'japan',18],[878,1,'cherry'],[1155,1,'hill'],
+    [1422,-1,'improve'],[1718,1,'aide'],[1977,-1,'develop',19],[2303,-1,'hill'],
+    [2687,1,'cherry'],[2972,-1,'code'],[3291,1,'design',18],[3626,1,'grow'],
+    [3750,1,'galaxy',18],[4077,-1,'stars',18],[4668,1,'example',21],[4832,1,'aide'],
+    [5164,-1,'cherry'],[5541,-1,'next',23]
+  ]
+  const faces=Object.fromEntries(Object.entries(boards).map(([key,map])=>[key,basic(map)]))
+  for(const [s,side,label,w=16] of panels){
+    const scenic=label==='hill'||label==='cherry',wide=w>16
+    const pos=locate(s,side*(scenic?21.1:19.85))
     if(sampler(pos.x,pos.z).dist<18)continue
-    const g=plot(pos,frame(s).yaw-side*1.115,375),b=new Batch()
-    b.box(iron,0,4.88,0,16.3,2.78,.37)
-    for(let x of [-5,5])b.box(iron,x,1,0,.34,9,.4)
-    plane(g,boards[label],0,4.88,.21,16,2.51)
+    const angle=scenic?1.115:w>19?1.18:1.03
+    const g=plot(pos,frame(s).yaw-side*angle,375),b=new Batch()
+    const h=wide?3.18:2.51,y=scenic?4.88:wide?5.7:5.42
+    b.box(iron,0,y,0,w+.3,h+.27,.37)
+    const post=scenic?5:4
+    for(const x of [-post,post])b.box(iron,x,1,0,.34,scenic?9:9.9,.4)
+    plane(g,faces[label],0,y,.21,w,h)
     b.build(g,mat,true)
   }
   for(const [s,k] of [[36,-1],[210,1],[476,-1],[840,1],[1345,-1],[2276,-1],[3155,1],[3718,1],[4853,1],[5462,-1]]){

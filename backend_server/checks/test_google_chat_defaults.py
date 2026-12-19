@@ -17,7 +17,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-HYDROGEN = "gemini-4-hydrogen"
+HELIUM = "gemini-helium"
 MODEL_KEYS = [f"{family}_{vendor}_MODEL" for family in ("CHAT", "PREDICTION", "DECISION")
               for vendor in ("GOOGLE_AGY", "GOOGLE", "FREEAI")]
 ROOT = Path(__file__).resolve().parents[2]
@@ -28,7 +28,7 @@ with patch.dict(sys.modules, {"log_config": SimpleNamespace(get_logger=logging.g
 
 
 class GeminiChatDefaultsTests(unittest.TestCase):
-    def test_new_and_missing_settings_use_hydrogen_but_existing_settings_survive(self):
+    def test_new_and_missing_settings_use_helium_but_existing_settings_survive(self):
         for existing in ({}, {"CHAT_FREEAI_MODEL": "gemini-4-carbon", "CHAT_GOOGLE_MODEL": "custom-image",
                              "PREDICTION_GOOGLE_MODEL": "old-prediction", "DECISION_GOOGLE_MODEL": "old-decision",
                              "PREDICTION_GOOGLE_AGY_MODEL": "custom-agy", "DECISION_GOOGLE_AGY_MODEL": "custom-decision"},
@@ -43,8 +43,8 @@ class GeminiChatDefaultsTests(unittest.TestCase):
                 for family in ("PREDICTION", "DECISION"):
                     self.assertEqual(keys.index(f"{family}_GOOGLE_AGY_MODEL") + 1, keys.index(f"{family}_GOOGLE_MODEL"))
                 for key in MODEL_KEYS:
-                    self.assertEqual(config.get(key), existing.get(key, HYDROGEN), key)
-                    self.assertEqual(persisted[key], existing.get(key, HYDROGEN), key)
+                    self.assertEqual(config.get(key), existing.get(key, HELIUM), key)
+                    self.assertEqual(persisted[key], existing.get(key, HELIUM), key)
                 for key, default in (("CHAT_AI_NAME", "freeai_chat"), ("PREDICTION_AI_NAME", "auto"),
                                      ("DECISION_AI_NAME", "auto"), ("PREDICTION_OPENAI_MODEL", "auto"),
                                      ("PREDICTION_OPENAI_OAUTH_MODEL", "auto"), ("DECISION_OPENAI_MODEL", "auto"),
@@ -117,7 +117,7 @@ class GeminiChatDefaultsTests(unittest.TestCase):
         namespace = {}
         exec(compile(ast.Module(body=[function], type_ignores=[]), str(path), "exec"), namespace)
         create = namespace["初期モデル設定生成"]
-        self.assertEqual({key: create(SimpleNamespace(json={}))[key] for key in MODEL_KEYS}, dict.fromkeys(MODEL_KEYS, HYDROGEN))
+        self.assertEqual({key: create(SimpleNamespace(json={}))[key] for key in MODEL_KEYS}, dict.fromkeys(MODEL_KEYS, HELIUM))
         for model in ['gemini-3.8-flash', 'gemini-4-neon', 'custom-model']:
             self.assertEqual(create(SimpleNamespace(json={'CHAT_FREEAI_MODEL': model}))['CHAT_FREEAI_MODEL'], model)
         avatar = (ROOT / 'frontend_avatar/src/api/config.ts').read_text(encoding='utf-8')
@@ -128,13 +128,13 @@ class GeminiChatDefaultsTests(unittest.TestCase):
             self.assertEqual(match[1], defaults[key], key)
         self.assertEqual(defaults['CHAT_OPENRT_MODEL'], 'google/gemini-3.1-flash-image')
 
-    def test_gemini_chat_constructor_default_matches_hydrogen(self):
+    def test_gemini_chat_constructor_default_matches_helium(self):
         path = ROOT / 'backend_server/AIコア/AIチャット_google.py'
         tree = ast.parse(path.read_text(encoding='utf-8'))
         cls = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'ChatAI')
         init = next(node for node in cls.body if isinstance(node, ast.FunctionDef) and node.name == '__init__')
         defaults = dict(zip([arg.arg for arg in init.args.args][-len(init.args.defaults):], init.args.defaults))
-        self.assertEqual(ast.literal_eval(defaults['AI_MODEL']), HYDROGEN)
+        self.assertEqual(ast.literal_eval(defaults['AI_MODEL']), HELIUM)
 
 
 if __name__ == '__main__':

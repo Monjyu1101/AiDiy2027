@@ -203,7 +203,7 @@ class CodeAgents:
                     return {**info, "version": "コマンドが見つかりません"}
                 if ai_name == "aidiy_codex" and not os.path.isfile(cmd_path):
                     # 未コンパイルの環境では実行せず、利用不可として返す。
-                    return {"ok": False, "version": "未コンパイル（python command_codex/_compile.py）", "cmd": cmd_path}
+                    return {"ok": False, "version": "未コンパイル（python command_codex/_build.py）", "cmd": cmd_path}
 
                 if ai_name == "aidiy_hermes":
                     base = dummy._hermes直接実行コマンド()

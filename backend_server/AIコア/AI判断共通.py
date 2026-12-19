@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 # 判断系専用の低コスト既定値。明示モデル/設定値で変更できる。
 OPENAI_DECISION_MODEL = "gpt-6-luna"
 GOOGLE_DECISIONS_MODEL = "gemini-decision-2"
-FREEAI_DECISION_MODEL = "gemini-4-hydrogen"
+FREEAI_DECISION_MODEL = "gemini-helium"
 
 
 class DecisionError(RuntimeError):

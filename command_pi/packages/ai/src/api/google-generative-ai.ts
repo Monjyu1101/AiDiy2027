@@ -319,7 +319,7 @@ export const streamSimple: StreamFunction<"google-generative-ai", SimpleStreamOp
 	}
 	// The Developer API accepts XHIGH for these models; the pinned SDK enum
 	// predates that wire value, though it forwards ThinkingConfig as-is.
-	if (clampedReasoning === "xhigh" && (model.id === "gemini-4-neon" || model.id === "gemini-4-hydrogen")) {
+	if (clampedReasoning === "xhigh" && ["gemini-4-neon", "gemini-helium"].includes(model.id)) {
 		return stream(model, context, { ...base, thinking: { enabled: true, level: "XHIGH" } } satisfies GoogleOptions);
 	}
 	const resolvedLevel = resolveGoogleThinkingLevel(model, clampedReasoning);

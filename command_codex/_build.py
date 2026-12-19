@@ -43,14 +43,14 @@ CLI 本体 `codex` を cargo でビルドします。同梱元の LICENSE / NOTI
   （再コンパイルは差分だけで済みます）。
 
 使い方:
-    python command_codex/_compile.py            # [y]/n 確認後に release ビルド（Enter で開始）
-    python command_codex/_compile.py --debug    # 開発用（速いが大きい）
-    python command_codex/_compile.py --check    # 前提確認だけ（ビルドしない）
-    python command_codex/_compile.py --yes      # 確認なしで実行
-    python command_codex/_compile.py --yes --low-memory  # 1ジョブでもreleaseがメモリ不足になる場合
-    python command_codex/_compile.py --yes --detach  # 独立プロセスで開始（Diag のボタンと同じ）
-    python command_codex/_compile.py --status   # コンパイル状態を表示
-    python command_codex/_compile.py --cancel   # 実行中のコンパイルを中止（全体 cleanup でも実行）
+    python command_codex/_build.py            # [y]/n 確認後に release ビルド（Enter で開始）
+    python command_codex/_build.py --debug    # 開発用（速いが大きい）
+    python command_codex/_build.py --check    # 前提確認だけ（ビルドしない）
+    python command_codex/_build.py --yes      # 確認なしで実行
+    python command_codex/_build.py --yes --low-memory  # 1ジョブでもreleaseがメモリ不足になる場合
+    python command_codex/_build.py --yes --detach  # 独立プロセスで開始（Diag のボタンと同じ）
+    python command_codex/_build.py --status   # コンパイル状態を表示
+    python command_codex/_build.py --cancel   # 実行中のコンパイルを中止（全体 cleanup でも実行）
 
 公開 API:
     compile_codex(release=True, jobs=None, low_memory=False) -> Path | None
@@ -515,13 +515,13 @@ def run(command, env, label) -> bool:
             print_warning("メモリ不足の可能性があります。並列ジョブ数はすでに 1 です。")
             if not debug and not reduced:
                 print_info("本体のLTOを無効にする省メモリビルドを試してください。")
-                print_log("  python _compile.py --yes --jobs 1 --low-memory")
+                print_log("  python _build.py --yes --jobs 1 --low-memory")
             else:
                 print_info("同じ条件で再実行する前に、利用可能なメモリと空き容量を増やしてください。")
         else:
             print_warning("メモリ不足の可能性があります。並列ジョブ数を 1 にして再実行してください。")
             print_info("command_codex フォルダで次のコマンドを実行してください。")
-            print_log(f"  python _compile.py --yes{debug} --jobs 1")
+            print_log(f"  python _build.py --yes{debug} --jobs 1")
         print_info("キャッシュは削除せず、そのまま再利用してください。")
         print_info("--jobs 1 でも再発する場合は、他のアプリを終了し、空き容量を確保して Windows のページファイル拡張を検討してください。"
                    if IS_WINDOWS else "--jobs 1 でも再発する場合は、他のアプリを終了し、メモリ・スワップの空きを確認してください。")
@@ -589,7 +589,7 @@ def load_process_helper():
 def cancel_compile(reason: str = "クリーンアップ") -> bool:
     """実行中のコンパイル（本スクリプトと配下の cargo / rustc）を中止する。
 
-    状態ファイルの pid が本スクリプト（_compile.py）を実行中の場合だけ、そのプロセスツリーを終了する。
+    状態ファイルの pid が本スクリプト（_build.py）を実行中の場合だけ、そのプロセスツリーを終了する。
     PID が再利用された別プロセスは対象にしない。実行中でない・中止できた場合は True。
     中止だけではビルド作業フォルダ（~/.aidiy/cache/codex/target）を残す（全体 cleanup は選択に応じて別に削除する）。
     """
@@ -601,7 +601,7 @@ def cancel_compile(reason: str = "クリーンアップ") -> bool:
     print_warning(f"aidiy_codex のコンパイルが実行中です（pid {pid}、開始 {status.get('開始日時')}）。中止します。")
 
     def matches(process: dict) -> bool:
-        return process.get("ProcessId") == pid and "_compile.py" in str(process.get("CommandLine") or "")
+        return process.get("ProcessId") == pid and "_build.py" in str(process.get("CommandLine") or "")
 
     try:
         stopped = load_process_helper().stop_matching(matches, print_info, print_error, "aidiy_codex のコンパイル")

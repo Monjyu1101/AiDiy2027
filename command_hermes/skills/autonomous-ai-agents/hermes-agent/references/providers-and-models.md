@@ -42,7 +42,7 @@ the built-in table, so a user `sonnet`/`grok` shadows the built-in.
 # Full form
 model_aliases:
   fav:
-    model: claude-sonnet-4.6
+    model: claude-sonnet-5.5
     provider: anthropic
   local-qwen:
     model: qwen3.5:397b
@@ -55,10 +55,10 @@ model_aliases:
     key_env: THETA_API_KEY        # or: api_key: "${THETA_API_KEY}"
 
 # Short form ("provider/model"), also via CLI:
-#   hermes config set model.aliases.fav openrouter/anthropic/claude-sonnet-4.6
+#   hermes config set model.aliases.fav openrouter/anthropic/claude-sonnet-5.5
 model:
   aliases:
-    fav: openrouter/anthropic/claude-sonnet-4.6
+    fav: openrouter/anthropic/claude-sonnet-5.5
 ```
 
 `/model fav` — session-scoped; add `--global` to persist as default.

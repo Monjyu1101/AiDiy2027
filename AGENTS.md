@@ -65,7 +65,7 @@
 | `command_hermes` | `aidiy_hermes` CLI 基盤 | 常駐なし | [AGENTS.md](./command_hermes/AGENTS.md) |
 | `command_gemini` | `aidiy_gemini`（同梱 Gemini CLI を AiDiy 向けに最適化） | 常駐なし | [AGENTS.md](./command_gemini/AGENTS.md) / [再移植の進め方](./command_gemini/再移植の進め方.md) |
 | `command_pi` | `aidiy_pi` CLI 基盤（MIT の Pi を同梱。AiDiy 独自部分は `command_pi/aidiy/`） | 常駐なし | [AiDiy連携](./_AIDIY/knowledge/command_pi,AiDiy連携.md)、[AGENTS.md](./command_pi/AGENTS.md)（Pi 本体の開発規則） |
-| `command_codex` | `aidiy_codex` CLI 基盤（Apache-2.0 の Codex を内包し、`_compile.py` でコンパイルして `~/.aidiy/bin/codex` に配置） | 常駐なし | [AGENTS.md](./command_codex/AGENTS.md)、[変更点と最新版再移行要点](./command_codex/変更点と最新版再移行要点.md) |
+| `command_codex` | `aidiy_codex` CLI 基盤（Apache-2.0 の Codex を内包し、`_build.py` でコンパイルして `~/.aidiy/bin/codex` に配置） | 常駐なし | [AGENTS.md](./command_codex/AGENTS.md)、[変更点と最新版再移行要点](./command_codex/変更点と最新版再移行要点.md) |
 | `frontend_web` | 通常 Web UI（Vue 3 + Vite + TypeScript） | 8090 | [AGENTS.md](./frontend_web/AGENTS.md) |
 | `frontend_avatar` | Electron / Web デュアルモードの AI Avatar | 8092 | [AGENTS.md](./frontend_avatar/AGENTS.md) |
 | `frontend_aide` | AIDE / HUB / Term / Browser / Navi / Code / Live / Task / Team / CPU の共通 Vue 画面、Git パネルと各単独起動 | 自動 | [AGENTS.md](./frontend_aide/AGENTS.md)、[host](./frontend_aide/host/AGENTS.md)（VS Code 拡張 Code / Live）、[viewer](./frontend_aide/viewer/AGENTS.md)（ファイルAPI・Office表示） |

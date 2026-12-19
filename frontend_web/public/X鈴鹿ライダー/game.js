@@ -31,13 +31,7 @@ function silence(){
   const old=audio
   audio=null
   speakerState(false)
-  if(old?.ctx){
-    if(old.out){
-      old.out.gain.cancelScheduledValues(0)
-      old.out.gain.value=0
-    }
-    old.ctx.close().catch(()=>{})
-  }
+  old?.close()
 }
 // Opening the file, starting a race, idle demos and saved records cannot
 // enable audio. Only the speaker button and its keyboard shortcut can.
@@ -129,6 +123,7 @@ function finish(){
 function recover(){
   if(state!=='playing'||countdown>0)return
   race.recover()
+  audio?.recover()
   $('recover').hidden=true
   notify('コースに復帰しました')
 }
@@ -222,7 +217,7 @@ function bindControls(){
     if(document.hidden){
       clearInput()
       if(state==='playing')pause()
-      audio?.mute()
+      audio?.mute(true)
       audio?.ctx?.suspend().catch(()=>{})
     }else if(audio?.ctx)audio.ctx.resume().catch(()=>{})
   })
@@ -259,7 +254,7 @@ function update(dt){
   }
   if(!demo&&race.rank<lastRank&&race.elapsed>2)audio?.pass(1)
   lastRank=race.rank
-  audio?.update(race,view,elapsed,!demo&&countdown>0?keys.gas:0)
+  audio?.update(race,view,elapsed,!demo&&countdown>0?keys.gas:0,back)
   const onTouch=document.body.classList.contains('touch')
   $('recover').hidden=demo||!onTouch||!race.me.off||noticeTime>0
   if(!demo&&noticeTime<=0&&countdown<-1.15){

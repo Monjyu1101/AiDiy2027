@@ -79,6 +79,8 @@ export function usesGoogleThinkingLevel<T extends GoogleApiType>(model: Model<T>
 		/gemini-3(?:\.\d+)?-(?:pro|flash)/.test(id) ||
 		// Match Gemini 4 and later, such as gemini-4-neon (#10890).
 		/gemini-(?:[4-9]|[1-9]\d)/.test(id) ||
+		// Gemini Helium succeeds Gemini 4 Hydrogen but has no version number in its ID.
+		id.includes("gemini-helium") ||
 		id === "gemini-flash-latest" ||
 		id === "gemini-flash-lite-latest" ||
 		// Match both hosted Gemma 4 naming forms: gemma-4-* and gemma4-*.
@@ -179,7 +181,10 @@ export function requiresToolCallId(modelId: string): boolean {
 }
 
 function getGeminiMajorVersion(modelId: string): number | undefined {
-	const match = modelId.toLowerCase().match(/^gemini(?:-live)?-(\d+)/);
+	const id = modelId.toLowerCase();
+	// Gemini Helium has no version number in its ID; it belongs with Gemini 4.
+	if (id.startsWith("gemini-helium")) return 4;
+	const match = id.match(/^gemini(?:-live)?-(\d+)/);
 	if (!match) return undefined;
 	return Number.parseInt(match[1], 10);
 }

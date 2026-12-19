@@ -174,7 +174,7 @@ Chat / Code は既存 MCP、Live / Prediction は非公開の固定 loopback ア
 
 autoの優先順は `openai_oauth` → `google_agy`（テキストのみ）→ `freeai_chat` → `google_chat` → `openai_decisions`。起動チェックに成功した方式だけを優先対象にする。
 
-判断系の候補方針は `frontend_diag/diag/モデル情報/decisions_info.mjs` の `DECISION_MODEL_CANDIDATES` で書き出す候補を絞って管理する。現在はOpenAI両方式が `gpt-6-luna`、FreeAI/Geminiが `gemini-4-hydrogen`。将来別モデルへ変更するときはこの候補配列を調整し、認証付き一覧を再取得・書き出しする。実行側や画面にモデル固定・恒久的な選択禁止は置かない。
+判断系の候補方針は `frontend_diag/diag/モデル情報/decisions_info.mjs` の `DECISION_MODEL_CANDIDATES` で書き出す候補を絞って管理する。現在はOpenAI両方式が `gpt-6-luna`、FreeAI/Geminiが `gemini-helium`。将来別モデルへ変更するときはこの候補配列を調整し、認証付き一覧を再取得・書き出しする。実行側や画面にモデル固定・恒久的な選択禁止は置かない。
 
 モデルIDの同期元は `frontend_diag/diag/モデル情報/decisions_info.mjs` の定数と `backend_server/AIコア/AI判断共通.py`。認証付き一覧で実在を確認し、番号やaliasの解決先を推測して候補を生成しない。
 
@@ -196,7 +196,7 @@ Chatの `aidiy_chat_llms/chat_llms_run`、Code系の `aidiy_code_agents/code_age
 
 設定モデル動作確認のPREDICTION直後に `DECISION / 挨拶の丁寧さ` を表示する。個別「テスト」と全体「動作確認」の両方で、既存MCP `/aidiy_decisions_check/mcp` の `decisions_check` を呼ぶ。HTTP `/check` への代替直結は行わない。Tools接続中の明示操作に限定し、headless・起動・全診断では実行しない。
 
-設定モデルの試行行は、方式を明示した場合に対応する `DECISION_*_MODEL` を使います。設定キーが不足している場合は AGY / Gemini / FreeAI が `gemini-4-hydrogen`、OpenAIの2方式が `auto` です。方式が `auto` の行はモデルも `auto` で送り、Tools が方式とモデルを解決します。結果には実際に使ったモデルを表示します。[判断の方式選択と設定](./backend_server,backend_tools,AI判断追加手順.md#構成と切り替え)
+設定モデルの試行行は、方式を明示した場合に対応する `DECISION_*_MODEL` を使います。設定キーが不足している場合は AGY / Gemini / FreeAI が `gemini-helium`、OpenAIの2方式が `auto` です。方式が `auto` の行はモデルも `auto` で送り、Tools が方式とモデルを解決します。結果には実際に使ったモデルを表示します。[判断の方式選択と設定](./backend_server,backend_tools,AI判断追加手順.md#構成と切り替え)
 
 入力は「おはよう」、質問は挨拶としての丁寧さ、choice名は `politeness`、選択肢は `high / medium / low`。3値すべてを正常な選択として受け付け、特定値を正解とはしない。MCPのJSON内のstatus、回答名・型・選択値、3候補の確率分布・合計、confidenceを検証する。不正JSON・欠落・未知選択肢・通信エラーはNG。結果詳細に選択値と検証済みJSON、実際の実行モデルを表示する。
 

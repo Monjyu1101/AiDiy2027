@@ -16,7 +16,7 @@ Features:
 Usage:
     from run_agent import AIAgent
     
-    agent = AIAgent(base_url="http://localhost:30000/v1", model="claude-opus-4-20250514")
+    agent = AIAgent(base_url="http://localhost:30000/v1", model="claude-opus-5-5")
     response = agent.run_conversation("Tell me about the latest Python updates")
 """
 
@@ -6775,7 +6775,7 @@ class AIAgent:
         that got seeded (and cached) when the startup token exchange degraded:
         the raw token routes the request to the restricted
         ``copilot-language-server`` integrator whose allowlist omits
-        enterprise-only models (e.g. ``claude-opus-4.8``).
+        enterprise-only models (e.g. ``claude-opus-5.5``).
 
         Recovery = evict the poisoned cache entry, force a fresh exchange to
         mint the real ~437-char API token, re-apply the Copilot headers, and
@@ -8065,8 +8065,8 @@ class AIAgent:
         OpenCode Go/Zen keeps dots for non-Claude models (e.g. minimax-m2.5-free).
         ZAI/Zhipu keeps dots (e.g. glm-4.7, glm-5.1).
         AWS Bedrock uses dotted inference-profile IDs
-        (e.g. ``global.anthropic.claude-opus-4-7``,
-        ``us.anthropic.claude-sonnet-4-5-20250929-v1:0``) and rejects
+        (e.g. ``global.anthropic.claude-opus-5-5``,
+        ``us.anthropic.claude-sonnet-5-5``) and rejects
         the hyphenated form with
         ``HTTP 400 The provided model identifier is invalid``.
         Regression for #11976; mirrors the opencode-go fix for #5211
@@ -9931,7 +9931,7 @@ def main(
 
     Args:
         query (str): Natural language query for the agent. Defaults to Python 3.13 example.
-        model (str): Model name to use (OpenRouter format: provider/model). Defaults to anthropic/claude-sonnet-4.6.
+        model (str): Model name to use (OpenRouter format: provider/model). Defaults to anthropic/claude-sonnet-5.5.
         api_key (str): API key for authentication. Uses OPENROUTER_API_KEY env var if not provided.
         base_url (str): Base URL for the model API. Defaults to https://openrouter.ai/api/v1
         max_turns (int): Maximum number of API call iterations. Defaults to 10.

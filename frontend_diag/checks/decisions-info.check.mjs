@@ -33,7 +33,7 @@ const acquire=async(id,extra={})=>probe(id,{reader:configReader,oauthReader,fetc
 const allResults=async()=>Object.fromEntries(await Promise.all(providers.map(async({id})=>[id,await acquire(id)])));
 
 test('Google decision auto default is the requested model',()=>{
- assert.equal(FREEAI_DECISION_MODEL,'gemini-4-hydrogen');
+ assert.equal(FREEAI_DECISION_MODEL,'gemini-helium');
 });
 
 test('dedicated Google Decisions catalogs use only their own authenticated listing and never enter Chat',async()=>{
@@ -50,7 +50,7 @@ test('dedicated Google Decisions catalogs use only their own authenticated listi
 
 test('four methods use authenticated raw lists without public, synthetic or nontext candidates',async()=>{
  const results=await allResults();
- assert.deepEqual(results.google.モデル,[FREEAI_DECISION_MODEL,'gemini-live'],'Hydrogen is also an authenticated Chat candidate');
+ assert.deepEqual(results.google.モデル,[FREEAI_DECISION_MODEL,'gemini-live'],'Helium is also an authenticated Chat candidate');
  const info=await decisionsModelsInfo(providers,results,options);
  assert.deepEqual(Object.keys(info),['openai_oauth','openai_decisions','freeai_chat','google_chat']);
  assert.deepEqual(Object.keys(info.openai_oauth.models),['gpt-6-luna'],'no forward compatibility or 900k additions');
@@ -114,7 +114,7 @@ test('writer creates exact schema, invalidates old cache and reports headless ou
   const prediction=JSON.parse(await readFile(path.join(directory,'prediction_models_info.json'),'utf8'));
   assert.equal(Object.keys(decisions).length,4);
   for(const provider of ['freeai_chat','google_chat']){
-   assert.deepEqual(Object.keys(decisions[provider].models),['gemini-4-hydrogen']);
+   assert.deepEqual(Object.keys(decisions[provider].models),['gemini-helium']);
    assert.deepEqual(prediction[provider],decisions[provider]);
   }
   await writeModelsInfo(providers,{}, {...options,directory,installedClis:{}});

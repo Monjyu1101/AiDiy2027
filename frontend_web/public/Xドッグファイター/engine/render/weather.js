@@ -1,5 +1,6 @@
 import * as T from '../three.js'
-import {randomSource,smooth,TAU} from '../math.js'
+import {randomSource,TAU} from '../math.js'
+import {rainAmount} from '../sim/weather.js'
 import {uniform} from './light.js'
 
 // Condensation along an open swept shell around the airframe. The inner
@@ -124,12 +125,13 @@ export class Weather {
       cone.position.copy(p.pos)
       cone.quaternion.copy(p.q)
     }
-    rain.visible=sim.mission.sky===2&&camera.position.y<3430
+    const amount=rainAmount(sim.mission.sky,camera.position.y)
+    rain.visible=amount>0
     if(rain.visible) {
       const u=rain.material.uniforms
       rain.geometry.instanceCount=[172,270,360][view.quality]
       u.uWind.value.set(52,-51,-13).addScaledVector(p.velocity,-1)
-      u.uAmount.value=(eye<10*10?.67:1)*(1-smooth(2030,3430,camera.position.y))
+      u.uAmount.value=(eye<10*10?.67:1)*amount
       u.uScale.value=4.36/(view.canvas.height*camera.projectionMatrix.elements[5])
     }
   }

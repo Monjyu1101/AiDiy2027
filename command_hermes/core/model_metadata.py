@@ -478,24 +478,16 @@ _LOCAL_CTX_PROBE_CACHE: Dict[tuple, tuple] = {}
 # all miss. Replaced the previous 80+ entry dict.
 # For provider-specific context lengths, models.dev is the primary source.
 DEFAULT_CONTEXT_LENGTHS = {
-    # Anthropic Claude 4.6 (1M context) — bare IDs only to avoid
-    # fuzzy-match collisions (e.g. "anthropic/claude-sonnet-4" is a
-    # substring of "anthropic/claude-sonnet-4.6").
+    # Anthropic Claude 5.x (1M context) — bare IDs only to avoid
+    # fuzzy-match collisions (e.g. "anthropic/claude-sonnet-5" is a
+    # substring of "anthropic/claude-sonnet-5.5").
     # OpenRouter-prefixed models resolve via OpenRouter live API or models.dev.
     "claude-fable-5": 1000000,
     "claude-fable": 1000000,
     "claude-opus-5": 1000000,
-    "claude-sonnet-5-5": 1000000,
+    "claude-haiku-5": 1000000,
     "claude-sonnet-5": 1000000,
-    "claude-opus-4-8": 1000000,
-    "claude-opus-4.8": 1000000,
-    "claude-opus-4-7": 1000000,
-    "claude-opus-4.7": 1000000,
-    "claude-opus-4-6": 1000000,
-    "claude-sonnet-4-6": 1000000,
-    "claude-opus-4.6": 1000000,
-    "claude-sonnet-4.6": 1000000,
-    # Catch-all for older Claude models (must sort after specific entries)
+    # Catch-all for other Claude models (must sort after specific entries)
     "claude": 200000,
     # OpenAI — GPT-5 family (most have 400k; specific overrides first)
     # Source: https://developers.openai.com/api/docs/models
@@ -2572,8 +2564,8 @@ def _query_local_context_length_uncached(model: str, base_url: str, api_key: str
 def _normalize_model_version(model: str) -> str:
     """Normalize version separators for matching.
 
-    Nous uses dashes: claude-opus-4-6, claude-sonnet-4-5
-    OpenRouter uses dots: claude-opus-4.6, claude-sonnet-4.5
+    Nous uses dashes: claude-opus-5-5, claude-sonnet-5-5
+    OpenRouter uses dots: claude-opus-5.5, claude-sonnet-5.5
     Normalize both to dashes for comparison.
     """
     return model.replace(".", "-")
@@ -2980,8 +2972,8 @@ def _resolve_nous_context_length(
     back to OpenRouter metadata with suffix/version matching.
 
     Nous model IDs are bare after prefix-stripping (e.g. 'qwen3.6-plus',
-    'claude-opus-4-6') while OpenRouter uses prefixed IDs (e.g.
-    'qwen/qwen3.6-plus', 'anthropic/claude-opus-4.6').  Version
+    'claude-opus-5-5') while OpenRouter uses prefixed IDs (e.g.
+    'qwen/qwen3.6-plus', 'anthropic/claude-opus-5.5').  Version
     normalization (dot↔dash) is applied to handle name drifts.
 
     Returns ``(context_length, source)`` where ``source`` is one of:
@@ -3396,7 +3388,7 @@ def get_model_context_length(
             # hardcoded catalog as a last resort.  A proxied/custom Anthropic
             # gateway (e.g. corporate proxy) fails the Ollama/local probes
             # above, but the model name may still match an entry in
-            # DEFAULT_CONTEXT_LENGTHS (e.g. "claude-opus-4-8" → 1M).
+            # DEFAULT_CONTEXT_LENGTHS (e.g. "claude-opus-5-5" → 1M).
             # Without this, the early return here short-circuits the catalog
             # lookup at step 8 and silently caps context at 256K.
             model_lower = model.lower()
@@ -3430,7 +3422,7 @@ def get_model_context_length(
     # 5. Provider-aware lookups (before generic OpenRouter cache)
     # These are provider-specific and take priority over the generic OR cache,
     # since the same model can have different context limits per provider
-    # (e.g. claude-opus-4.6 is 1M on Anthropic but 128K on GitHub Copilot).
+    # (e.g. claude-opus-5.5 is 1M on Anthropic but 128K on GitHub Copilot).
     # If provider is generic (openrouter/custom/empty), try to infer from URL.
     effective_provider = provider
     if not effective_provider or effective_provider in {"openrouter", "custom"}:
@@ -3581,7 +3573,7 @@ def get_model_context_length(
     # 8. Hardcoded defaults (fuzzy match — longest key first for specificity)
     # Only check `default_model in model` (is the key a substring of the input).
     # The reverse (`model in default_model`) causes shorter names like
-    # "claude-sonnet-4" to incorrectly match "claude-sonnet-4-6" and return 1M.
+    # "claude-sonnet-5" to incorrectly match "claude-sonnet-5-5" and return 1M.
     model_lower = model.lower()
     for default_model, length in sorted(
         DEFAULT_CONTEXT_LENGTHS.items(), key=lambda x: len(x[0]), reverse=True

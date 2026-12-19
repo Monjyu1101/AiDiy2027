@@ -62,7 +62,7 @@ test('native Codex: the same exact allowlist applies to selected and previous mo
 test('Claude, Copilot and Grok: menu labels match the arguments of numbered options', () => {
   for (const [name, expected, flag] of [
     ['_claude-code', [1,2,3,4], '--effort high'],
-    ['_copilot_cli', [1,2,3,4,5,6,7,8], '--reasoning-effort=high'],
+    ['_copilot_cli', [1,2,3,4,5,6,7,8,9,10,11], '--reasoning-effort=high'],
     ['_grok_cli', [1,2], '--reasoning-effort high'],
   ]) {
     const script = batch(name);
@@ -74,20 +74,35 @@ test('Claude, Copilot and Grok: menu labels match the arguments of numbered opti
     assert.match(script, /\) else \(\n    ECHO [^\n]+\n    call (?![^\n]*(?:%EFFORT_ARGS%|--model))/);
   }
   const copilot = batch('_copilot_cli');
-  assert.match(copilot, /^ECHO   9: Gemini 4 Hydrogen$/m);
-  assert.match(copilot, /^if "%MODEL_NUMBER%"=="9" set "MODEL=gemini-4-hydrogen"$/m);
+  for (const [index, model] of ['gemini-4-carbon', 'gemini-4-neon', 'gemini-helium'].entries()) {
+    assert.ok(copilot.includes(`ECHO   ${index + 9}: ${model} (high)\n`));
+    assert.ok(copilot.includes(`if "%MODEL_NUMBER%"=="${index + 9}" (\n    set "MODEL=${model}"\n    set "EFFORT_ARGS=--reasoning-effort=high"\n)`));
+  }
   assert.doesNotMatch(copilot, /gemini[- ]3\.8[- ]flash/i);
 });
 
-test('Antigravity has same and three native Gemini 4 High IDs; Ollama launchers do not assume high support', () => {
+test('menus show the exact model value passed to --model', () => {
+  for (const name of ['_copilot_cli', '_claude-code', '_codex_cli', '_grok_cli', '_antigravity_cli']) {
+    const script = batch(name);
+    const values = [...script.matchAll(/^if "%MODEL_NUMBER%"=="(\d+)" (?:\(\n    )?set "MODEL=([^"%]+)"/gm)].map(m => [m[1], m[2]]);
+    const labels = [...script.matchAll(/^ECHO +(\d+): (\S+)(?: .*)?$/gm)].map(m => [m[1], m[2]])
+      .filter(([, label]) => !['Exit', 'same'].includes(label));
+    assert.ok(values.length, name);
+    assert.deepEqual(labels, values, name);
+  }
+  const opencode = batch('_opencode_cli');
+  assert.ok(opencode.includes(`ECHO   1: ${opencode.match(/^call .*--model (\S+)/m)[1]} - default\n`));
+});
+
+test('Antigravity has same and three native Gemini High IDs; Ollama launchers do not assume high support', () => {
   const script = batch('_antigravity_cli');
-  assert.deepEqual(highMenuRows(script), [2, 3, 4]);
+  assert.deepEqual(highMenuRows(script), []);
   assert.match(script, /^ECHO   1: same$/m);
   assert.match(script, /^if not defined MODEL_NUMBER goto LAUNCH\nif "%MODEL_NUMBER%"=="1" goto LAUNCH$/m);
-  const expectedIds = ['carbon', 'neon', 'hydrogen'];
+  const expectedIds = ['gemini-4-carbon', 'gemini-4-neon', 'gemini-helium'];
   for (const [index, model] of expectedIds.entries()) {
-    assert.ok(script.includes(`ECHO   ${index + 2}: gemini-4-${model}(high)\n`));
-    assert.ok(script.includes(`if "%MODEL_NUMBER%"=="${index + 2}" set "MODEL=gemini-4-${model}-high"\n`));
+    assert.ok(script.includes(`ECHO   ${index + 2}: ${model}-high\n`));
+    assert.ok(script.includes(`if "%MODEL_NUMBER%"=="${index + 2}" set "MODEL=${model}-high"\n`));
   }
   assert.doesNotMatch(script, /gemini[- ]3\.8[- ]flash/i);
   assert.match(script, /^ *call "%AGY_RUN%" %AGY_ARGS% %\*$/m);

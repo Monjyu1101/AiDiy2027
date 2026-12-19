@@ -43,7 +43,7 @@ function toggleSound() {
   try {
     if(sound.enabled)sound.disable()
     else sound.enable(bank)
-    toast(sound.enabled?'サウンド オン':'サウンド オフ')
+    toast(!sound.enabled?'サウンド オフ':sound.mix.samples?'サウンド オン':'音源を読み込めないため簡易音で再生します')
   } catch(err) {
     sound.disable()
     console.warn(err)
@@ -72,7 +72,7 @@ function home() {
   game.demo=game.paused=false
   game.sim=null
   game.elapsed=game.after=0
-  sound.fly(null)
+  sound.resetFlight()
   hud.clear()
   el('overlay-text').textContent='敵の全4編隊、計18機を撃墜せよ。'
   el('launch-label').textContent='出撃する'
@@ -89,6 +89,7 @@ function onEvent(e,sim) {
   }
 }
 function engage(stage=0,previous=null) {
+  sound.resetFlight()
   const config={stage,seed:90071+stage*107,
     hp:previous?Math.min(100,previous.hp+25):100,
     baseScore:previous?.score||0,baseKills:previous?.kills||0}

@@ -42,6 +42,54 @@ export function lettering(label,fg='#fff',bg='#182136',accent=false,w=1024,h=128
     c.fillText(label,w*(accent?.56:.5),h*.555,w*(accent?.77:.95))
   },{wrap:true})
 }
+// Each board is painted once. Fit the actual glyphs, including the dots
+// and descender in AiDiy, so the same design works with local JP fonts.
+const sponsorColors={
+  brand:['#081c38','#ffffff','#53ffe2'],
+  concept:['#111922','#e2ff47','#ffffff'],
+  code:['#1645b4','#ffffff','#92faff'],
+  space:['#281955','#ffffff','#bbabff'],
+  paper:['#fffef4','#10234a','#00ab99'],
+  race:['#c7193b','#ffffff','#ffcd48']
+}
+export function sponsorBoard(label,style='paper',compact=false){
+  const [bg,ink,accent]=sponsorColors[style]
+  const latin=/^[a-zA-Z +＋]+$/.test(label)
+  return texture(1024,160,(c,w,h)=>{
+    c.fillStyle=bg;c.fillRect(0,0,w,h)
+    // Paired slashes echo the circuit's original SUZUKA boards.
+    const edge=latin?118:54
+    for(const x of [0,w]){
+      c.save()
+      c.translate(x,h/2)
+      if(x)c.rotate(Math.PI)
+      c.transform(1,0,-.31,1,0,0)
+      c.fillStyle=accent
+      c.fillRect(-30,-h/2,edge*.57+30,h)
+      c.fillStyle=ink
+      c.fillRect(edge*.7,-h/2,edge*.14,h)
+      c.restore()
+    }
+    c.font=latin?'italic 1000 124px "Arial Black", Arial, sans-serif':
+      '900 122px "Noto Sans JP", "Yu Gothic", Meiryo, "Hiragino Sans", sans-serif'
+    // Use the strong full-width plus in Japanese copy and the Latin plus
+    // in the large mark to keep the symbol aligned with the capitals.
+    const text=latin?label.replace('＋','+'):label
+    const m=c.measureText(text)
+    const split=style==='brand'?2:style==='concept'?3:0
+    const width=compact?w*.695:style==='brand'?w*.41:style==='concept'?w*.52:w-2*edge-48
+    const sx=Math.min(1.53,width/m.width),sy=h*(latin?.74:.70)/(m.actualBoundingBoxAscent+m.actualBoundingBoxDescent||122)
+    c.translate((w-sx*m.width)/2,(h+sy*(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent))/2)
+    c.scale(sx,sy)
+    c.fillStyle=ink
+    if(split){
+      const first=text.slice(0,split)
+      c.fillText(first,0,0)
+      c.fillStyle=accent
+      c.fillText(text.slice(split),c.measureText(first).width,0)
+    }else c.fillText(text,0,0)
+  },{wrap:true,aniso:8})
+}
 export function surfaceTexture(base,grain,seed,size=512,asphalt=false){
   const rng=random(seed)
   return texture(size,size,c=>{

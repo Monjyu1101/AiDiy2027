@@ -1,6 +1,7 @@
 import * as T from '../three.js'
 import {AircraftLibrary,Jet} from './aircraft.js'
 import {Effects} from './effects.js'
+import {SupplyGates} from './supply.js'
 import {Cockpit} from './cockpit.js'
 import {projectShadow} from './shadow.js'
 import {clamp,damp,smooth,lerp,TAU,RAD} from '../math.js'
@@ -13,6 +14,7 @@ export class Director {
     this.view=view
     this.library=new AircraftLibrary(view.light)
     this.effects=new Effects(view)
+    this.supplies=new SupplyGates(view.scene,view.light)
     this.interior=new Cockpit(view)
     this.hero=new Jet(view.scene,this.library)
     this.bandits=Array.from({length:6},()=>new Jet(view.scene,this.library,3))
@@ -104,6 +106,7 @@ export class Director {
         jet.show(enemy,cam,view.canvas.height,enemy.leader?4:3,scale)
       }
     }
+    this.supplies.update(sim,options.preview)
     this.effects.update(sim,options.time??sim.time,cam)
     view.light.set(sim.mission.sky)
     projectShadow(view.light.u,p)

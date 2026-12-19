@@ -1,3 +1,4 @@
+import {Comeback,PASS_WIDTH} from './comeback.js'
 import {LENGTH,road,ease,clamp,mix,random} from './track.js'
 
 export const STEP=1/120
@@ -18,7 +19,7 @@ function vehicle(i){
     sector:0,force:0,mistake:0,bias:0,target:0,pace:0,reaction:0,attack:0,style:0,seed:0,
     brace:0}
 }
-function engine(b,dt,accel=1) {
+function engine(b,dt,accel=1,gain=0,slip=b.slip) {
   b.shift=Math.max(0,b.shift-dt)
   if(!b.shift && b.v>gears[b.gear]*.961 && b.gear<6){
     b.gear++;b.shift=.09
@@ -26,12 +27,16 @@ function engine(b,dt,accel=1) {
     b.gear--;b.shift=.08
   }
   b.rpm=ease(b.rpm,clamp(b.v/gears[b.gear]*14700,1750+4200*b.gas,14900),28,dt)
-  const drag=.34+b.v*b.v*.00061
-  const drive=(b.shift?.18:1)*b.gas*(11.85-Math.max(0,b.v-23)*.103)*accel
+  // Shift the top end of the power curve under throttle. The speedometer,
+  // tyre motion and collision solver continue to use the actual speed.
+  const loadSpeed=b.v/(1+gain*b.gas)
+  const drag=.34+loadSpeed*loadSpeed*.00061
+  const drive=(b.shift?.18:1)*b.gas*(11.85-Math.max(0,loadSpeed-23)*.103)*accel
   const brake=b.brake*16.5+(b.gas<.1?1.2:0)
   // A tow reduces aerodynamic drag, with little effect off the line.
-  const tow=Math.min(2.3,b.v*b.v*.00034)*b.slip
-  b.v=clamp(b.v+dt*(drive+tow-drag-brake-road(b.s).grade*6.5),0,Math.max(89+3*b.slip,b.v-dt*2))
+  const tow=Math.min(2.3,b.v*b.v*.00034)*slip
+  const ceiling=(89+3*slip)*(1+gain)
+  b.v=clamp(b.v+dt*(drive+tow-drag-brake-road(b.s).grade*6.5),0,Math.max(ceiling,b.v-dt*2))
   b.roll+=dt*b.v/.316
   b.hit=Math.max(0,b.hit-dt)
 }
@@ -40,16 +45,19 @@ function advance(b,dt){
   b.brace=ease(b.brace,b.brake,b.brake>b.brace?7:4.4,dt)
   b.s+=Math.sqrt(Math.max(0,b.v*b.v-b.side*b.side))*dt/clamp(1-p.k*b.d,.84,1.22)
 }
-function playerStep(b,inputs,all,dt){
+function playerStep(race,inputs,dt){
+  const {me:b,comeback}=race
   const r=road(b.s), turn=clamp(inputs.steer,-1,1), brake=clamp(inputs.brake,0,1)
-  const nearest=all.some(o=>o!==b&&!o.finished&&o.s>b.s+1.8&&o.s<b.s+24&&Math.abs(o.d-b.d)<1.45)
-  b.slip=ease(b.slip,nearest&&b.v>23?1:0,nearest?2:4,dt)
+  const safe=road(b.s+Math.max(2,b.v*.125)).safe
+  comeback.update(race,safe,dt)
+  const gain=brake?0:comeback.gain
+  b.slip=ease(b.slip,comeback.drafting&&b.v>23?1:0,comeback.drafting?2:4,dt)
   b.turn=ease(b.turn,turn,turn?9:11,dt)
-  b.limit=road(b.s+Math.max(2,b.v*.125)).safe
+  b.limit=safe*(1+gain)
   const auto=clamp((b.v-b.limit*.956+1)*.66,0,1)
   b.brake=Math.max(brake,auto)
   b.gas=clamp(inputs.gas,0,1)*(1-b.brake)
-  engine(b,dt)
+  engine(b,dt,1,gain,b.slip*comeback.towScale)
   const v=b.v
   const speedFactor=clamp(v/13,0,1)
   // Rider balances a share of the centripetal demand. Steering adds lean
@@ -161,6 +169,7 @@ export class Race {
       return o
     })
     this.me=this.all[0]
+    this.comeback=new Comeback(this.all.length)
     this.elapsed=0
     this.topSpeed=0
     this.contacts=0
@@ -184,7 +193,7 @@ export class Race {
         advance(b,dt)
         continue
       }
-      if(!b.id)playerStep(b,inputs,this.all,dt)
+      if(!b.id)playerStep(this,inputs,dt)
       else botStep(b,this.all,dt,this.elapsed)
       if(b.s>=LENGTH){
         const fraction=clamp((LENGTH-before)/(b.s-before||1),0,1)
@@ -197,7 +206,7 @@ export class Race {
       const a=this.all[i]
       for(let j=i+1;j<this.all.length;j++){
         const o=this.all[j],ds=o.s-a.s,dx=o.d-a.d
-        if(a.finished||o.finished||Math.abs(ds)>1.96||Math.abs(dx)>.89)continue
+        if(a.finished||o.finished||Math.abs(ds)>1.96||Math.abs(dx)>PASS_WIDTH)continue
         const dir=dx>=0?1:-1, push=(.94-Math.abs(dx))*.54
         a.d-=dir*push;o.d+=dir*push
         if(!a.hit){

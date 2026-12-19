@@ -312,7 +312,7 @@ class HermesModelCatalogTests(unittest.TestCase):
             with self.subTest(model=model):
                 self.assertEqual(load({"CHAT_FREEAI_MODEL": model})["model"], model)
                 self.assertEqual(load({"CHAT_FREEAI_MODEL": "gemini-4-carbon"}, model)["model"], model)
-        ids = ["gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.8-flash-lite"]
+        ids = ["gemini-4-carbon", "gemini-4-neon", "gemini-helium", "gemini-3.8-flash", "gemini-3.8-flash-lite"]
         self.write({provider: {model: model for model in ids} for provider in ["gemini", "freeai"]})
         for provider in ["gemini", "freeai"]:
             self.assertEqual([model for _, model in self.picker._get_aidiy_provider_entry(provider, True)["models"]], ids)

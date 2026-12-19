@@ -351,7 +351,7 @@ _PROVIDER_MODELS: dict[str, list[str]] = {
     "gemini": [
         "gemini-4-carbon",
         "gemini-4-neon",
-        "gemini-4-hydrogen",
+        "gemini-helium",
         "gemini-3.8-flash",
         "gemini-3.8-flash-lite",
     ],
@@ -503,14 +503,14 @@ _PROVIDER_MODELS: dict[str, list[str]] = {
         "gpt-5",
         "gpt-5-codex",
         "gpt-5-nano",
-        "claude-fable-5",
+        "claude-fable-5-2",
         "claude-opus-5-5",
         "claude-sonnet-5.5",
-        "claude-haiku-4-5",
+        "claude-haiku-5-5",
         "gemini-3.7-flash",
         "gemini-3.6-flash",
         "gemini-3.5-flash",
-        "gemini-4-hydrogen",
+        "gemini-helium",
         "gemini-3.1-pro",
         "gemini-3-flash",
         "grok-4.6",
@@ -730,8 +730,8 @@ _PROVIDER_MODELS: dict[str, list[str]] = {
     # Use inference profile IDs (us.*) since most models require them.
     "bedrock": [
         "us.anthropic.claude-sonnet-5-5",
-        "us.anthropic.claude-opus-5-5-v1",
-        "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "us.anthropic.claude-opus-5-5",
+        "us.anthropic.claude-haiku-5-5",
         "openai.gpt-6.1-sol",
         "openai.gpt-6.1-terra",
         "openai.gpt-6-luna",
@@ -753,7 +753,7 @@ _PROVIDER_MODELS: dict[str, list[str]] = {
     "vertex": [
         "google/gemini-4-carbon",
         "google/gemini-4-neon",
-        "google/gemini-4-hydrogen",
+        "google/gemini-helium",
         "google/gemini-3.8-flash",
         "google/gemini-3.8-flash-lite",
     ],
@@ -3146,9 +3146,9 @@ def parse_model_input(raw: str, current_provider: str) -> tuple[str, str]:
 
     Supports ``provider:model`` syntax to switch providers at runtime::
 
-        openrouter:anthropic/claude-sonnet-4.5  →  ("openrouter", "anthropic/claude-sonnet-4.5")
+        openrouter:anthropic/claude-sonnet-5.5  →  ("openrouter", "anthropic/claude-sonnet-5.5")
         nous:hermes-3                           →  ("nous", "hermes-3")
-        anthropic/claude-sonnet-4.5             →  (current_provider, "anthropic/claude-sonnet-4.5")
+        anthropic/claude-sonnet-5.5             →  (current_provider, "anthropic/claude-sonnet-5.5")
         gpt-5.4                                 →  (current_provider, "gpt-5.4")
 
     The colon is only treated as a provider delimiter if the left side is a
@@ -3986,9 +3986,9 @@ def _find_openrouter_slug(model_name: str) -> Optional[str]:
     """Find the full OpenRouter model slug for a bare or partial model name.
 
     Handles:
-    - Exact match: ``anthropic/claude-opus-4.6`` → as-is
+    - Exact match: ``anthropic/claude-opus-5.5`` → as-is
     - Bare name: ``deepseek-chat`` → ``deepseek/deepseek-chat``
-    - Bare name: ``claude-opus-4.6`` → ``anthropic/claude-opus-4.6``
+    - Bare name: ``claude-opus-5.5`` → ``anthropic/claude-opus-5.5``
     """
     name_lower = model_name.strip().lower()
     if not name_lower:
@@ -4070,7 +4070,7 @@ def _is_openai_fast_model(model_id: Optional[str]) -> bool:
 
 
 def _strip_vendor_prefix(model_id: str) -> str:
-    """Strip vendor/ prefix from a model ID (e.g. 'anthropic/claude-opus-4-6' -> 'claude-opus-4-6')."""
+    """Strip vendor/ prefix from a model ID (e.g. 'anthropic/claude-opus-5-5' -> 'claude-opus-5-5')."""
     raw = str(model_id or "").strip().lower()
     if "/" in raw:
         raw = raw.split("/", 1)[1]
@@ -4112,7 +4112,7 @@ def _is_anthropic_fast_model(model_id: Optional[str]) -> bool:
         return False
     if "-fast" in base:
         return False
-    return any(v in base for v in ("opus-4-8", "opus-4.8", "opus-5"))
+    return any(v in base for v in ("opus-5",))
 
 
 def _fast_mode_route_supported(
@@ -5755,31 +5755,23 @@ _COPILOT_MODEL_ALIASES = {
     "openai/o3": "gpt-5.3-codex",
     "openai/o3-mini": "gpt-5-mini",
     "openai/o4-mini": "gpt-5-mini",
-    "anthropic/claude-opus-4.6": "claude-opus-4.6",
+    "anthropic/claude-fable-5.2": "claude-fable-5.2",
+    "anthropic/claude-opus-5.5": "claude-opus-5.5",
     "anthropic/claude-sonnet-5.5": "claude-sonnet-5.5",
-    "anthropic/claude-sonnet-5": "claude-sonnet-5",
-    "anthropic/claude-sonnet-4.6": "claude-sonnet-4.6",
-    "anthropic/claude-sonnet-4": "claude-sonnet-4",
-    "anthropic/claude-sonnet-4.5": "claude-sonnet-4.5",
     "anthropic/claude-haiku-5.5": "claude-haiku-5.5",
     # Dash-notation fallbacks: Hermes' default Claude IDs elsewhere use
     # hyphens (anthropic native format), but Copilot's API only accepts
     # dot-notation.  Accept both so users who configure copilot + a
     # default hyphenated Claude model don't hit HTTP 400
     # "model_not_supported".  See issue #6879.
+    "claude-fable-5-2": "claude-fable-5.2",
+    "claude-opus-5-5": "claude-opus-5.5",
     "claude-sonnet-5-5": "claude-sonnet-5.5",
-    "claude-sonnet-5": "claude-sonnet-5",
-    "claude-opus-4-6": "claude-opus-4.6",
-    "claude-sonnet-4-6": "claude-sonnet-4.6",
-    "claude-sonnet-4-0": "claude-sonnet-4",
-    "claude-sonnet-4-5": "claude-sonnet-4.5",
-    "claude-haiku-4-5": "claude-haiku-5.5",
-    "anthropic/claude-opus-4-6": "claude-opus-4.6",
+    "claude-haiku-5-5": "claude-haiku-5.5",
+    "anthropic/claude-fable-5-2": "claude-fable-5.2",
+    "anthropic/claude-opus-5-5": "claude-opus-5.5",
     "anthropic/claude-sonnet-5-5": "claude-sonnet-5.5",
-    "anthropic/claude-sonnet-4-6": "claude-sonnet-4.6",
-    "anthropic/claude-sonnet-4-0": "claude-sonnet-4",
-    "anthropic/claude-sonnet-4-5": "claude-sonnet-4.5",
-    "anthropic/claude-haiku-4-5": "claude-haiku-5.5",
+    "anthropic/claude-haiku-5-5": "claude-haiku-5.5",
 }
 
 

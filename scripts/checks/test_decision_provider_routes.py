@@ -119,7 +119,7 @@ class DecisionRoutes(unittest.IsolatedAsyncioTestCase):
             service = self.service(transport)
             for model in ['auto', 'gemini-flash-lite-latest']:
                 result = await service.実行(DecisionRequest(input='hello', questions=QUESTION, ai_name=name, ai_model=model))
-                expected = 'gemini-4-hydrogen' if model == 'auto' else model
+                expected = 'gemini-helium' if model == 'auto' else model
                 self.assertEqual(result['data']['model'], name + '/' + expected)
                 path, api_key = requests[-1]
                 self.assertTrue(path.endswith('/' + expected + ':generateContent'))
@@ -127,7 +127,7 @@ class DecisionRoutes(unittest.IsolatedAsyncioTestCase):
             req = DecisionRequest(input='hello', questions=QUESTION, ai_name=name)
             self.assertEqual(service.resolve(req, {field: 'gemini-flash-lite-latest'}),
                              (name, 'gemini-flash-lite-latest'))
-            self.assertEqual(service.resolve(req, {field: 'auto'}), (name, 'gemini-4-hydrogen'))
+            self.assertEqual(service.resolve(req, {field: 'auto'}), (name, 'gemini-helium'))
 
     async def test_google_login_decision_priority_and_validates_json(self):
         service = Decision(config={"DECISION_AI_NAME": "google_agy"}, transport=httpx.MockTransport(
@@ -140,9 +140,9 @@ class DecisionRoutes(unittest.IsolatedAsyncioTestCase):
             chat.実行 = AsyncMock(return_value="```json\n" + json.dumps(ANSWERS) + "\n```")
             chat.終了 = AsyncMock()
             actual = await service.実行(request)
-            self.assertEqual(actual["data"]["model"], "google_agy/gemini-4-hydrogen")
+            self.assertEqual(actual["data"]["model"], "google_agy/gemini-helium")
             self.assertEqual(actual["data"]["answers"], ANSWERS["answers"])
-            self.assertEqual(launch.call_args.kwargs["AI_MODEL"], "gemini-4-hydrogen")
+            self.assertEqual(launch.call_args.kwargs["AI_MODEL"], "gemini-helium")
             self.assertNotIn("api_key", launch.call_args.kwargs)
             self.assertIn("JSON Schema", launch.call_args.kwargs["system_instruction"])
             chat.終了.assert_awaited_once()

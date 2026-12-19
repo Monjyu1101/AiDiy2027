@@ -7,7 +7,7 @@
 import {readConfig,configured,currentDecisionModels} from '../../runtime/model_probe.mjs';
 
 // backend_server/AIコア/AI判断共通.py と同じ既定モデル（parity testで照合）。
-export const FREEAI_DECISION_MODEL = 'gemini-4-hydrogen';
+export const FREEAI_DECISION_MODEL = 'gemini-helium';
 export const GOOGLE_DECISIONS_MODEL = 'gemini-decision-2';
 export const OPENAI_DECISION_MODEL = 'gpt-6-luna';
 // 候補の絞り込みは書き出し側だけで管理する。モデル変更時はこの配列を調整する。

@@ -231,7 +231,7 @@ function reasoningMetadata(provider: string, api: unknown, modelId: string, info
 	const levels = new Set(info.effort_list.filter((level) => {
 		if (api !== "google-generative-ai") return true;
 		if (level === "max") return false;
-		return level !== "xhigh" || modelId === "gemini-4-neon" || modelId === "gemini-4-hydrogen";
+		return level !== "xhigh" || modelId === "gemini-4-neon" || modelId === "gemini-helium";
 	}));
 	if (![...levels].some((level) => level !== "off")) return { reasoning: false, thinkingLevelMap: undefined };
 	const thinkingLevelMap = Object.fromEntries(THINKING_LEVELS.map((level) => [
@@ -242,7 +242,7 @@ function reasoningMetadata(provider: string, api: unknown, modelId: string, info
 		thinkingLevelMap,
 		...(api === "anthropic-messages" && (
 			(template?.compat as Json | undefined)?.forceAdaptiveThinking === true ||
-			/^claude-(?:(?:opus|sonnet)-4-[678]|(?:opus|sonnet|haiku|fable|mythos)-5(?:-[1-9][0-9]*)?|mythos-preview)(?:-\d{8})?$/.test(modelId)
+			/^claude-(?:opus|sonnet|haiku|fable|mythos)-5(?:-[1-9][0-9]*)?(?:-\d{8})?$/.test(modelId)
 		) ? {
 			compat: { ...((template?.compat ?? {}) as Json), forceAdaptiveThinking: true },
 		} : {}),

@@ -486,7 +486,7 @@ class RuntimeMode:
     # The normalized ``agent.coding_context`` mode this posture was resolved
     # under (auto/focus/on/off). Toolset collapse is gated on ``focus``.
     config_mode: str = "auto"
-    # The model id this session runs (e.g. "anthropic/claude-opus-4.8"). Used
+    # The model id this session runs (e.g. "anthropic/claude-opus-5.5"). Used
     # only to steer edit-format guidance toward the model's family — see
     # ``_edit_format_line``. Fixed for the session, so cache-safe.
     model: Optional[str] = None

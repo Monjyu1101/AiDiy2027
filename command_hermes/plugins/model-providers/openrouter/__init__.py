@@ -21,13 +21,7 @@ _CACHE: list[str] | None = None
 # and keep only this explicit legacy allowlist of models that can. Mirrors the
 # default-to-newest philosophy in agent/anthropic_adapter._get_anthropic_max_output.
 _ANTHROPIC_REASONING_OPTIONAL_SUBSTRINGS = (
-    "claude-3",          # 3, 3.5, 3.7
-    "claude-opus-4-0", "claude-opus-4.0", "claude-opus-4-1", "claude-opus-4.1",
-    "claude-sonnet-4-0", "claude-sonnet-4.0",
-    "claude-opus-4-2025", "claude-sonnet-4-2025",  # date-stamped 4.0 IDs
-    "claude-opus-4-5", "claude-opus-4.5",
-    "claude-sonnet-4-5", "claude-sonnet-4.5",
-    "claude-haiku-4-5", "claude-haiku-5.5",
+    "claude-haiku-5-5", "claude-haiku-5.5",
 )
 
 
@@ -257,7 +251,7 @@ openrouter = OpenRouterProfile(
     base_url="https://openrouter.ai/api/v1",
     models_url="https://openrouter.ai/api/v1/models",
     fallback_models=(
-        "anthropic/claude-sonnet-4.6",
+        "anthropic/claude-sonnet-5.5",
         "openai/gpt-5.4",
         "deepseek/deepseek-chat",
         "google/gemini-3.8-flash",

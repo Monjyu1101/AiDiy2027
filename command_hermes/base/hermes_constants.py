@@ -1383,11 +1383,11 @@ def _canonical_model_variants(model: str) -> list[str]:
     The tricky case is that ``.`` appears in BOTH roles (word sep in some
     spellings, version sep in others), so a blanket ``.replace('.', '-')``
     is lossy — it collapses version dots into dashes and no later step
-    recovers the canonical form (``claude-opus-4.5``).
+    recovers the canonical form (``claude-opus-5.5``).
 
     Strategy: generate a small set of base forms, then apply version-dot
     recovery to EACH of them. This ensures symmetry:
-    ``claude-opus-4.5``, ``claude-opus-4-5``, and ``claude-opus.4.5`` all
+    ``claude-opus-5.5``, ``claude-opus-5-5``, and ``claude-opus.4.5`` all
     produce the same variant set.
 
     Steps:
@@ -1439,7 +1439,7 @@ def _canonical_model_variants(model: str) -> list[str]:
         _add_with_derivatives(bare)
 
     # Strip aggregator only (3+ parts)
-    # e.g. "openrouter/anthropic/claude-opus-4.5" → "anthropic/claude-opus-4.5"
+    # e.g. "openrouter/anthropic/claude-opus-5.5" → "anthropic/claude-opus-5.5"
     if len(parts) >= 3:
         _add_with_derivatives('/'.join(parts[1:]))
 

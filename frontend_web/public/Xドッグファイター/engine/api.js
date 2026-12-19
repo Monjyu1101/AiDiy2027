@@ -23,6 +23,11 @@ export function installAPI({game:g,controls,sound,start,action,advance,draw,dire
         無操作姿勢時間:fixed(p.afk),耐久:round(p.hp),機銃熱:round(100*p.heat),
         ミサイル残:p.ammo,生存:p.alive,フレア待ち:fixed(p.flareWait)
       }:{耐久:100,ミサイル残:MISSILES,生存:true},
+      補給ゲート:s?s.supplyGates.map(b=>({
+        番号:b.id,pos:b.pos.toArray().map(round),半径:b.r,距離:round(p.pos.distanceTo(b.pos)),
+        再使用まで:fixed(Math.max(0,b.readyAt-s.time))
+      })):[],
+      直近の補給:s?.lastSupply?{...s.lastSupply}:null,
       敵:s?s.enemies.filter(e=>e.alive).map(e=>({距離:round(e.range),体力:round(e.hp)})):[],
       敵残数:s?.remaining||0,弾数:s?.bullets.length||0,ミサイル数:s?.missiles.length||0,
       ロック:{対象あり:!!s?.target?.alive,進捗:fixed(s?.lockTime||0),完了:!!s?.locked},被ロック:!!s?.threat,

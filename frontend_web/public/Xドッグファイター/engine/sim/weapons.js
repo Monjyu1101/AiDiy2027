@@ -110,7 +110,7 @@ export function fire(sim,plane,aim,speed,power,spread) {
   if(friendly) {
     sim.stats.rounds++
     sim.emit('gun')
-  } else if(plane.range<730) sim.emit('hostileGun',{plane})
+  } else sim.emit('hostileGun',{plane})
 }
 
 export function launch(sim,plane,target) {
@@ -156,7 +156,7 @@ export function playerWeapons(sim,input,pressed,dt) {
       m.life=Math.min(m.life,m.age+.93)
       m.dir.addScaledVector(p.right,.38).addScaledVector(p.up,-.36).normalize()
       sim.stats.evades++
-      sim.emit('evade')
+      sim.emit('evade',{missile:m})
     }
   }
   if(input.gun && !p.jam) {
@@ -226,6 +226,9 @@ export function moveShots(sim,dt) {
     b.last.copy(b.pos)
     b.pos.addScaledVector(b.v,dt)
     let used=blockedShot(sim,b)
+    if(used&&b.pos.distanceToSquared(p.pos)<760*760) {
+      sim.emit('surface',{pos:b.pos,water:b.pos.y<=0&&sim.terrain.at(b.pos.x,b.pos.z)<=0})
+    }
     if(!used) {
       if(b.friendly) {
         for(const e of sim.enemies) {
@@ -237,7 +240,7 @@ export function moveShots(sim,dt) {
           }
         }
       } else if (p.alive && hit(b.last,b.pos,p,12)) {
-        sim.damage(p,b.power,'gun')
+        sim.damage(p,b.power,'gun',b)
         used=true
       } else if(p.alive&&!b.passed&&b.pos.distanceToSquared(p.pos)<119*119&&
           delta.subVectors(b.pos,p.pos).dot(line.subVectors(b.v,p.velocity))>0) {
@@ -269,7 +272,7 @@ export function moveShots(sim,dt) {
       m.distance=m.pos.distanceTo(enemy.pos)
       if(hit(m.last,m.pos,enemy,m.friendly?53:28)) {
         if(m.friendly) sim.stats.missileHits++
-        sim.damage(enemy,m.friendly?100:23,'missile')
+        sim.damage(enemy,m.friendly?100:23,'missile',m)
         contact=dead=true
       } else if(!m.friendly && (!sim.incoming||m.distance<sim.incoming.distance)) sim.incoming=m
     }

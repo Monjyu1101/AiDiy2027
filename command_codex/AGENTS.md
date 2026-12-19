@@ -7,17 +7,17 @@ APIキーは `_config/AiDiy_key.json` のみから取得し、環境変数・`.e
 ## 位置づけ
 
 `command_codex` は AiDiy のオンデマンド Code CLI `aidiy_codex` です。
-OpenAI Codex（openai/codex、Apache-2.0）の Rust ワークスペース `codex-rs/` を AiDiy に内包し、`_compile.py` でコンパイルして利用します。`aidiy_hermes` / `aidiy_pi` と同じく AiDiy 向けに最適化する CLI で、独立した upstream Codex リポジトリとして運用しません（AiDiy 向けの調整は一部継続中）。
+OpenAI Codex（openai/codex、Apache-2.0）の Rust ワークスペース `codex-rs/` を AiDiy に内包し、`_build.py` でコンパイルして利用します。`aidiy_hermes` / `aidiy_pi` と同じく AiDiy 向けに最適化する CLI で、独立した upstream Codex リポジトリとして運用しません（AiDiy 向けの調整は一部継続中）。
 
 全体方針は [AiDiy の AGENTS.md](../AGENTS.md)、手順の入口は [_AIDIY/knowledge/_index.md](../_AIDIY/knowledge/_index.md) です。
-コンパイル手順・オプションは [`_compile.py`](_compile.py) 冒頭の説明に集約し、本書には一時的な作業ログを書きません。
+コンパイル手順・オプションは [`_build.py`](_build.py) 冒頭の説明に集約し、本書には一時的な作業ログを書きません。
 
 - 常駐 HTTP サーバーではない。`_start.py` は起動せず、利用可否と起動コマンドだけを案内する。
 - 実行名は `aidiy_codex`。成果物は `~/.aidiy/bin/codex/aidiy_codex(.exe)` に置き、プロジェクト内には残さない。
 - 全体 `_setup.py` はコンパイルの選択に関係なく、`_AIDIY/aidiy_codex/bin` と `~/.local/bin` に本体へのランチャーを先に登録する。コンパイル前は本体が存在しないため起動できない。PATH 変更後は端末を開き直す。
 - TUI は AiDiy の組込みハーネスを使う。公式配布パッケージが必要な共有 daemon を暗黙に開始・再利用しない（別版の Codex が動くのを防ぐ）。明示 `--remote` は維持する。修正前のコンパイル済み本体は `aidiy_codex --no-daemon` で起動できる。
 - `_setup.py` の対象（既定は実行しない。独立プロセスでコンパイル）。aidiy_diag の「コンパイル」ボタンからも同じ処理を開始する。
-- 現行実装では、全体 cleanup（`_cleanup.py`）は実行中のコンパイルを最初に中止する（`python command_codex/_compile.py --cancel` と同じ）。次回のビルドで再利用する `~/.aidiy/cache/codex/target/`、配置済みの `~/.aidiy/bin/codex/`、設定 JSON・状態・ログは保持する。Windows でこのプロジェクトの `_AIDIY/aidiy_codex/bin/` が既に消えている場合は、対応するユーザー PATH 登録だけを外す。
+- 現行実装では、全体 cleanup（`_cleanup.py`）は実行中のコンパイルを最初に中止する（`python command_codex/_build.py --cancel` と同じ）。次回のビルドで再利用する `~/.aidiy/cache/codex/target/`、配置済みの `~/.aidiy/bin/codex/`、設定 JSON・状態・ログは保持する。Windows でこのプロジェクトの `_AIDIY/aidiy_codex/bin/` が既に消えている場合は、対応するユーザー PATH 登録だけを外す。
 - 認証は本物の `codex` と同じ `~/.codex` を使う（openai_oauth）。他の区分のキーは AiDiy の `_config/AiDiy_key.json`（Hermes / Pi と同じキー名）。
 - モデルは Hermes / Pi と同じ `<区分>/<モデル名>` 形式で指定する（`-m`、`exec`、config.toml の `model` / `review_model`）。`--model openai_oauth/gpt-6.3-astra` のように Codex 元のパラメータへ区分名付きのまま渡し、設定・app-server・履歴でもそのまま持ち回す。接続先はモデル名の区分から内部で決める（`--provider` などの指定・`model_provider` の選択肢は増やさない）。区分を外すのは API へ送るモデル名だけ（最初の `/` で区切る）。接頭辞なしのモデル名もそのまま使える（組み込みの openai）。
 
@@ -38,7 +38,7 @@ OpenAI Codex（openai/codex、Apache-2.0）の Rust ワークスペース `codex
 
 - Chat Completions（`wire_api = "chat"`、upstream では削除済み）と Anthropic Messages は AiDiy が追加した接続方式。実装は `codex-rs/codex-api/src/endpoint/chat_completions.rs` / `anthropic_messages.rs`。Codex が組み立てた Responses 形式の要求を変換し、ストリームを `ResponseEvent` に戻すので、core の再試行・認証・ツール実行はそのまま使う。
 - ツールは function をそのまま、custom（`apply_patch` など）を文字列 `input` 1つの function に、namespace 内を `<namespace>__<name>` にして送り、呼び出しを元のツールに戻す。Web 検索などの組み込みツールは送らない。Anthropic は `input_schema` 最上位の `oneOf` / `anyOf` / `allOf` を受け付けないため、各候補の `properties` を1つの object にまとめる（`required` は `allOf` の分だけ残す）。
-- aidiy_codex の設定は実行ファイルの隣の `~/.aidiy/bin/codex/aidiy_codex_settings.json` の1ファイルにまとめる。`_compile.py` は `aidiy_root`（AiDiy の場所）と `client_version`（送る版番号）のうち無い項目だけを書き足す。`openai_oauth_fast` は対話画面で選んだときだけ保存する任意の真偽値で、対応する `openai_oauth/` モデルの直接実行にも引き継ぐ。Persistent を確定すると速度を標準に切り替えて保存し、Persistent の間は `/fast` を表示しない。手修正した他の項目や読み取れない JSON は上書きしない。キーそのものは `~/.aidiy/bin/codex` にコピーしない。
+- aidiy_codex の設定は実行ファイルの隣の `~/.aidiy/bin/codex/aidiy_codex_settings.json` の1ファイルにまとめる。`_build.py` は `aidiy_root`（AiDiy の場所）と `client_version`（送る版番号）のうち無い項目だけを書き足す。`openai_oauth_fast` は対話画面で選んだときだけ保存する任意の真偽値で、対応する `openai_oauth/` モデルの直接実行にも引き継ぐ。Persistent を確定すると速度を標準に切り替えて保存し、Persistent の間は `/fast` を表示しない。手修正した他の項目や読み取れない JSON は上書きしない。キーそのものは `~/.aidiy/bin/codex` にコピーしない。
 - `/model` の AiDiy 区分付きモデルは、API / OAuth / 外部 CLI 間で同じ会話のまま切り替える。接続先・認証・プロトコルを区分から一体で解決し、変更時に接続・WebSocket・sticky routing を再作成する。第三者 API へ OpenAI の認証を引き継がない。圧縮・prewarm も選択区分に合わせ、送信直前の区分不一致は送信せずエラーにする。管理者の必須 provider と矛盾する変更、および runtime 認証セッションの provider 変更は拒否する。
 
 ## メタハーネス
@@ -67,7 +67,7 @@ Hermes / Pi と同じく、AI コア（Code）・AIタスク・入力予測・Na
 
 | 配置 | 責務 |
 |---|---|
-| `_compile.py` | 前提確認、cargo ビルド、`aidiy_codex` への配置と PATH 登録、設定 `aidiy_codex_settings.json` の書き足し、独立プロセス実行と状態・ログ |
+| `_build.py` | 前提確認、cargo ビルド、`aidiy_codex` への配置と PATH 登録、設定 `aidiy_codex_settings.json` の書き足し、独立プロセス実行と状態・ログ |
 | `aidiy/assets/` | AiDiy Codex アイコン（SVG / PNG）の正本。Diag には配布コピーだけを置く |
 | `変更点と最新版再移行要点.md` | upstream からの変更点の一覧（Apache-2.0 の変更表示）と、最新版への再移行の手順・注意点・確認方法・記録 |
 | `codex-rs/` | 内包した Codex の Rust ワークスペース。AiDiy の部品とは分けて一段下に置く |
@@ -83,12 +83,12 @@ Hermes / Pi と同じく、AI コア（Code）・AIタスク・入力予測・Na
 
 ## 変更時の基本方針
 
-- AiDiy 固有の処理は原則 `_compile.py` と `aidiy/` に置き、`codex-rs/` 側の変更は必要最小限にする。変更した箇所には `AiDiy:` のコメントを残す。
-- Windows は MSVC / Visual Studio を使わず、`x86_64-pc-windows-gnullvm`（ARM64 は `aarch64-pc-windows-gnullvm`）と llvm-mingw でビルドする。不足する Rust と Windows llvm-mingw は `_compile.py` の通常実行時に公式配布元から導入する（Windows の自動導入は x64）。既存ツールは尊重し、`--check` では導入しない。Linux / macOS は OS の C ツールチェーンを使い、不足時は管理者操作を自動実行せず案内する。
-- サーバーはクライアントの版でモデルを出し分ける（例: `gpt-6-luna` は `0.155.0` 以上）。送る版は実行ファイルと同じフォルダの `~/.aidiy/bin/codex/aidiy_codex_settings.json` の `client_version` に外出ししてある（`codex-rs/login/src/aidiy_settings.rs`）。通常は `_compile.py` が配置時に書き出し、設定ファイル自体が無ければ初回起動時に `{"client_version": "0.177.3"}` で書き出し、手修正されていればその値を送る（再ビルド不要。不正な内容ならビルドに対応する既定 `0.177.3` を使い、ファイルは上書きしない）。使うのは User-Agent とモデル一覧取得の `client_version`。
+- AiDiy 固有の処理は原則 `_build.py` と `aidiy/` に置き、`codex-rs/` 側の変更は必要最小限にする。変更した箇所には `AiDiy:` のコメントを残す。
+- Windows は MSVC / Visual Studio を使わず、`x86_64-pc-windows-gnullvm`（ARM64 は `aarch64-pc-windows-gnullvm`）と llvm-mingw でビルドする。不足する Rust と Windows llvm-mingw は `_build.py` の通常実行時に公式配布元から導入する（Windows の自動導入は x64）。既存ツールは尊重し、`--check` では導入しない。Linux / macOS は OS の C ツールチェーンを使い、不足時は管理者操作を自動実行せず案内する。
+- サーバーはクライアントの版でモデルを出し分ける（例: `gpt-6-luna` は `0.155.0` 以上）。送る版は実行ファイルと同じフォルダの `~/.aidiy/bin/codex/aidiy_codex_settings.json` の `client_version` に外出ししてある（`codex-rs/login/src/aidiy_settings.rs`）。通常は `_build.py` が配置時に書き出し、設定ファイル自体が無ければ初回起動時に `{"client_version": "0.177.3"}` で書き出し、手修正されていればその値を送る（再ビルド不要。不正な内容ならビルドに対応する既定 `0.177.3` を使い、ファイルは上書きしない）。使うのは User-Agent とモデル一覧取得の `client_version`。
 - 現在の土台は本家タグ `rust-v0.177.3`。`codex-rs/Cargo.toml` の `[workspace.package] version` と `Cargo.lock` のワークスペース分は `0.177.3`、CLI の `--version` は `0.177.3+aidiy` とする。既存の `client_version` は送信用設定なので、過去の `0.169.0` などが残っていても自動上書きしない。
 - 依存は `Cargo.lock` に従い `--locked` でビルドする。lockfile や toolchain の版を検証目的で勝手に更新しない。
-- `_compile.py` は `~/.aidiy/bin/codex`、Windows の公式同版 Code Mode ホスト（配布物のハッシュ検証付き）、`libunwind.dll`、設定 JSON、PATH をビルド前に準備する。Linux / macOS はホストも同時にコンパイル・配置する。本体は `aidiy_codex_temp(.exe)` を完成させて最後に入れ替え、交換失敗時は手動配置用に残す。ビルド後の起動確認（`--version`）は行わない。
+- `_build.py` は `~/.aidiy/bin/codex`、Windows の公式同版 Code Mode ホスト（配布物のハッシュ検証付き）、`libunwind.dll`、設定 JSON、PATH をビルド前に準備する。Linux / macOS はホストも同時にコンパイル・配置する。本体は `aidiy_codex_temp(.exe)` を完成させて最後に入れ替え、交換失敗時は手動配置用に残す。ビルド後の起動確認（`--version`）は行わない。
 - release ビルドは thin LTO で時間がかかる。日常の確認は `--check` / `--status` / `--debug` を優先し、release ビルドは理由が明確な場合だけ行う。
 - AiDiy の起動導線（Diag の診断カタログ・アプリ起動、`_setup.py`、`_start.py`、`scripts/checks/test_setup_codex.py`）と成果物名・配置先をそろえて変更する。
 - キー・トークン・`~/.codex` の認証ファイルの内容をログ、テスト証跡、コミットに含めない。有料API呼出しや実認証の更新をテスト目的で勝手に実行しない。
@@ -98,7 +98,7 @@ Hermes / Pi と同じく、AI コア（Code）・AIタスク・入力予測・Na
 ## ライセンスと upstream
 
 同梱 Codex の [LICENSE](codex-rs/LICENSE)（Apache-2.0、OpenAI）と [NOTICE](codex-rs/NOTICE)（Ratatui 由来部分を含む）を `codex-rs/` 内に維持します。
-AiDiy 独自部分（`_compile.py`、`aidiy/`）の利用条件は [リポジトリルートの LICENSE](../LICENSE) に従います。両者を混同してライセンス表示を一括置換しません。
+AiDiy 独自部分（`_build.py`、`aidiy/`）の利用条件は [リポジトリルートの LICENSE](../LICENSE) に従います。両者を混同してライセンス表示を一括置換しません。
 `aidiy_codex` のアイコンは Codex の公式ロゴを使わず、OpenAI による承認・提携を示すものではありません（[LICENSE_ICONS.md](../frontend_diag/static/LICENSE_ICONS.md)）。
 
 AiDiy が upstream に加えた変更の一覧と移植履歴は [変更点と最新版再移行要点.md](変更点と最新版再移行要点.md) にまとめます（Apache-2.0 第4条の変更表示を兼ねる）。`codex-rs/` を変更したら、同じ作業で一覧も更新してください。

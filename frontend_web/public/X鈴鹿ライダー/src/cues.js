@@ -9,7 +9,7 @@ export function mechanical(ctx){
     for(let i=0;i<data.length;i++)data[i]=voice(i/rate,rng()*2-1)
     return wave
   }
-  const burst=(t,d)=>t<0?0:Math.exp(-t/d)
+  const burst=(t,d)=>t<0?0:Math.min(1,t*1500)*Math.exp(-t/d)
   const clack=samples(.2,(t,x)=>{
     const first=.58*Math.sin(t*2150)+.36*Math.sin(t*4818)+x*.44
     const second=.42*Math.sin(t*997)+x*.6
@@ -26,18 +26,45 @@ export function mechanical(ctx){
 export class Cues {
   constructor(ctx,destination){
     this.ctx=ctx
-    this.output=destination
+    this.destination=destination
     this.sounds=mechanical(ctx)
+  }
+  // All notes, including delayed finish notes and their echoes, share
+  // one output for this run. A retry always gets a fresh output.
+  get output(){
+    if(this.bus)return this.bus
+    const ctx=this.ctx
+    this.bus=ctx.createGain()
+    this.bus.connect(this.destination)
     const delay=ctx.createDelay(.2),tail=ctx.createGain()
     delay.delayTime.value=.118;tail.gain.value=.092
-    delay.connect(tail);tail.connect(destination)
+    delay.connect(tail);tail.connect(this.bus)
     this.echo=delay
+    return this.bus
   }
-  sample(which,level,rate=1,output=this.output){
+  stop(immediate=false){
+    if(this.bus){
+      const t=this.ctx.currentTime,g=this.bus.gain
+      if(!immediate)g.setTargetAtTime(0,t,.005)
+      g.setValueAtTime(0,immediate?t:t+.04)
+      this.bus=this.echo=null
+    }
+    this.nextPass=0
+  }
+  sample(which,level,rate=1,output=this.output,side=0){
     const c=this.ctx,player=c.createBufferSource(),gain=c.createGain()
     gain.gain.value=level;player.buffer=this.sounds[which]
     player.playbackRate.value=rate
+    if(side){
+      const pan=c.createStereoPanner()
+      pan.pan.value=side
+      pan.connect(output)
+      output=pan
+    }
     player.connect(gain);gain.connect(output);player.start()
+  }
+  hit(side,strength,off){
+    this.sample('hit',.22+.245*strength,off ? .86 : 1,this.output,side*.66)
   }
   note(frequency,duration,level,type='sine',delay=0,end=frequency){
     const c=this.ctx,o=c.createOscillator(),g=c.createGain(),t=c.currentTime+delay
@@ -48,6 +75,7 @@ export class Cues {
     g.gain.setValueAtTime(0,t)
     g.gain.linearRampToValueAtTime(level,t+.004)
     g.gain.exponentialRampToValueAtTime(.0001,t+duration)
+    g.gain.linearRampToValueAtTime(0,t+duration+.015)
     o.start(t);o.stop(t+duration+.02)
   }
   chime(f,level,delay=0){

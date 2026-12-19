@@ -1,4 +1,5 @@
 import {Vector3} from '../three.js'
+import {supplyMarker} from './supply.js'
 import {TAU,RAD,pad,clamp,lerp} from '../math.js'
 import {SAFE_LAUNCH,canDeflect} from '../sim/weapons.js'
 import {ICE,WHITE,SKY,GOLD,RED,DIM,DARK,BG,FAINT,INK} from './ink.js'
@@ -11,7 +12,7 @@ function coords(v,camera,w,h) {
   screen.copy(v).project(camera)
   const x=(.5+.5*screen.x)*w,y=(.5-.5*screen.y)*h
   const angle=(Math.abs(cam.x)+Math.abs(cam.y)<.01&&cam.z>0)?Math.PI:Math.atan2(cam.x,cam.y)
-  return {x,y,angle,on:cam.z<-.2&&x>34&&x<w-34&&y>63&&y<h-72}
+  return {x,y,angle,depth:-cam.z,on:cam.z<-.2&&x>34&&x<w-34&&y>63&&y<h-72}
 }
 
 function brackets(g,x,y,r,color,width=2) {
@@ -100,6 +101,7 @@ function reticle(g,x,y,sim) {
 }
 
 export function targeting(g,sim,camera,w,h,compact,mode,cockpit=false) {
+  supplyMarker(g,sim,camera,w,h,compact,cockpit,coords)
   const p=sim.player
   const here=coords(point.copy(p.pos).addScaledVector(p.forward,1450),camera,w,h)
   // Draw the lead cue behind the lock symbol. Both use the same camera as

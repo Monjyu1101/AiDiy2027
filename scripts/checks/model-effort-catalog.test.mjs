@@ -31,7 +31,7 @@ test('external CLI capabilities are exact and survive all three Diag model catal
  const cfg = {codeModels: {
   grok_cli: {models: {same: 'same', 'grok-4.7': 'Grok', unknown: 'Unknown'}},
   copilot_cli: {models: {'gemini-3.8-flash': 'Flash', 'gpt-6.2-sol': 'Sol'}},
-  claude_cli: {models: {'claude-opus-4-6': 'Opus', 'claude-haiku-4-5': 'Haiku'}},
+  claude_cli: {models: {'claude-opus-5-5': 'Opus', 'claude-haiku-4-5': 'Haiku'}},
   agy_cli: {models: {'gemini-4-neon': 'Neon', 'gemini-4-neon-xhigh': 'Pinned Neon'}},
   opencode_cli: {models: {'gpt-6.2-sol': 'Sol', 'openai/gpt-6.1-sol': 'Verified variant'}},
  }};
@@ -40,7 +40,7 @@ test('external CLI capabilities are exact and survive all three Diag model catal
   const row = (provider, id) => info[provider].model_info?.[id] ?? info[provider].models[id];
   assert.deepEqual(row('grok_cli', 'grok-4.7').effort_list, ['high','xhigh']);
   assert.ok(row('copilot_cli', 'gpt-6.2-sol').effort_list.includes('high'));
-  assert.deepEqual(row('claude_cli', 'claude-opus-4-6').effort_list, ['low','medium','high','max']);
+  assert.deepEqual(row('claude_cli', 'claude-opus-5-5').effort_list, ['low','medium','high','xhigh','max']);
   assert.ok(row('agy_cli', 'gemini-4-neon').effort_list.includes('xhigh'));
   assert.deepEqual(row('opencode_cli','openai/gpt-6.1-sol').effort_list, ['high']);
   for (const [provider, id] of [['grok_cli','same'], ['grok_cli','unknown'], ['copilot_cli','gemini-3.8-flash'],
@@ -66,6 +66,6 @@ test('Code・Navi・DiagでCLI候補とAPI候補のエフォートを混同し�
 
 test('Gemini exposes the same provider effort choices as Pi',async()=>{
  const {modelEfforts}=await import('../aidiy-model-effort.mjs');
- for(const model of ['openai_oauth/gpt-6.2-sol','google_chat/gemini-4-hydrogen','openrt_chat/openai/gpt-6.2-sol','claude_chat/claude-opus-4-6'])
+ for(const model of ['openai_oauth/gpt-6.2-sol','google_chat/gemini-helium','openrt_chat/openai/gpt-6.2-sol','claude_chat/claude-opus-5-5'])
    assert.deepEqual(modelEfforts('aidiy_gemini',model),modelEfforts('aidiy_pi',model));
 });

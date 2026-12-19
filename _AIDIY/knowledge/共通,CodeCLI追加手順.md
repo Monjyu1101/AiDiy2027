@@ -69,7 +69,7 @@
 | AiDiy Codex / Hermes / Pi | AiDiy 独自の `--model <ID>,high` |
 | 標準 Codex | [`-c model_reasoning_effort=high`](https://developers.openai.com/cookbook/examples/codex/build_iterative_repair_loops_with_codex) |
 | Claude Code | [`--effort high`](https://code.claude.com/docs/en/cli-reference)。標準のモデルエイリアスが対象 |
-| GitHub Copilot CLI | [`--reasoning-effort=high`](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)。Gemini 4 Hydrogen はこの CLI の[エフォート選択対象](https://docs.github.com/en/copilot/reference/ai-models/supported-models#models-with-extended-capabilities)に載っていないため、指定しない |
+| GitHub Copilot CLI | [`--reasoning-effort=high`](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)。起動メニュー `_copilot_cli.bat` は Gemini 4 Carbon / Gemini 4 Neon / Gemini Helium にも `high` を渡す。これらは公式の[エフォート選択対象](https://docs.github.com/en/copilot/reference/ai-models/supported-models#models-with-extended-capabilities)には載っていない（2026-12-19 時点）ため、Code・Navi・Diag の候補にはエフォートを出さない |
 | Grok Build / Muse Code | [Grok Build](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-shell/README.md)、[Muse Code](https://dev.meta.ai/docs/muse-code/configuration) ともに `--reasoning-effort high`。Muse は取得した一覧のうち対応が確認できた ID のみ |
 | Antigravity | `same`（Enter も同じ）は `--model` を付けない。3つの Gemini 4 は [公式 CLI の high 付き ID](https://antigravity.google/docs/cli/headless/) を渡し、別のエフォート引数は足さない |
 
@@ -144,4 +144,4 @@ npm run type-check
 
 ### エフォート指定
 
-Code・Navi・Diag のエフォート候補と Core の CLI 引数は、`scripts/cli-effort-catalog.json` の CLI 区分と正確なモデル ID で照合します。同名の API モデルの候補は流用しません。エフォート非対応でもモデル自体は選択でき、古い設定に非対応エフォートが残っていても実行時はモデル ID だけを渡します。例: Copilot の `gemini-4-hydrogen` はエフォートなし、Gemini API の同名モデルは従来の候補を維持します。
+Code・Navi・Diag のエフォート候補と Core の CLI 引数は、`scripts/cli-effort-catalog.json` の CLI 区分と正確なモデル ID で照合します。同名の API モデルの候補は流用しません。エフォート非対応でもモデル自体は選択でき、古い設定に非対応エフォートが残っていても実行時はモデル ID だけを渡します。例: Copilot の `gemini-helium` はエフォートなし、Gemini API の同名モデルは従来の候補を維持します。

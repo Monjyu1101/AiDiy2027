@@ -8,7 +8,7 @@
 # https://github.com/monjyu1101/AiDiy2027
 # -------------------------------------------------------------------------
 
-"""aidiy_codex のコンパイル中止（_compile.py --cancel / 全体 cleanup）。実プロセスは操作しない。"""
+"""aidiy_codex のコンパイル中止（_build.py --cancel / 全体 cleanup）。実プロセスは操作しない。"""
 
 import contextlib
 import importlib.util
@@ -30,7 +30,7 @@ def load(name, relative):
     return module
 
 
-compile_module = load("aidiy_test_codex_compile", "command_codex/_compile.py")
+compile_module = load("aidiy_test_codex_compile", "command_codex/_build.py")
 
 
 class CancelCompileTests(unittest.TestCase):
@@ -62,10 +62,10 @@ class CancelCompileTests(unittest.TestCase):
         seen = {}
 
         def stop_matching(matches, info, error, label):
-            seen["own"] = matches({"ProcessId": 4321, "CommandLine": 'python.exe "C:/p/command_codex/_compile.py" --yes'})
+            seen["own"] = matches({"ProcessId": 4321, "CommandLine": 'python.exe "C:/p/command_codex/_build.py" --yes'})
             # PID が再利用された別プロセスや、配下の cargo そのものは照合しない（ツリーごと終了する）。
             seen["reused"] = matches({"ProcessId": 4321, "CommandLine": "notepad.exe"})
-            seen["other"] = matches({"ProcessId": 999, "CommandLine": "python _compile.py"})
+            seen["other"] = matches({"ProcessId": 999, "CommandLine": "python _build.py"})
             return True
 
         helper = types.SimpleNamespace(stop_matching=stop_matching)
@@ -106,7 +106,7 @@ class CancelCompileTests(unittest.TestCase):
     def test_cancel_option_exits_with_result(self):
         for result, code in ((True, 0), (False, 1)):
             with self.subTest(result=result), patch.object(compile_module, "cancel_compile", return_value=result) as cancel, \
-                    patch("sys.argv", ["_compile.py", "--cancel"]), self.assertRaises(SystemExit) as raised:
+                    patch("sys.argv", ["_build.py", "--cancel"]), self.assertRaises(SystemExit) as raised:
                 compile_module.main()
             self.assertEqual(raised.exception.code, code)
             cancel.assert_called_once()

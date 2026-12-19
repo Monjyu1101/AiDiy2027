@@ -76,7 +76,7 @@ test('labels are コンパイル / 再コンパイル; a running compile shows i
   assert.match(failed.item.状況,/失敗/);assert.equal(failed.item.操作.length,1);
 });
 
-test('the button only starts the fixed _compile.py --yes --detach and returns without waiting',async()=>{
+test('the button only starts the fixed _build.py --yes --detach and returns without waiting',async()=>{
   const calls=[];
   const run=async command=>{calls.push(command);return {code:0};};
   const result=await executeCodexCompile(entry,(await inspectCodexCompile(entry,{env,platform:'win32',arch:'x64',resolve:found(ready),statusReader:idle,logReader:noLog})).item.操作[0],{},

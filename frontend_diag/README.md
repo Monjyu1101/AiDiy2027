@@ -468,9 +468,9 @@ Tools 接続中に専用タブで開始すると、`_config/AiDiy_key.json` の�
 
 autoの優先順は `openai_oauth` → `google_agy`（テキストのみ）→ `freeai_chat` → `google_chat` → `openai_decisions`。起動チェックに成功した方式だけを優先対象にする。
 
-API方式とOpenAI OAuthの候補は `DECISION_MODEL_CANDIDATES` で絞ります。OpenAI両方式は `gpt-6-luna`、Google専用API両方式は `gemini-decision-2`（既定）と認証付き一覧にある `gemini-decision-1` を候補にします。旧Chat方式は `gemini-4-hydrogen` です。AGY は `agy models` の取得結果が候補です。
+API方式とOpenAI OAuthの候補は `DECISION_MODEL_CANDIDATES` で絞ります。OpenAI両方式は `gpt-6-luna`、Google専用API両方式は `gemini-decision-2`（既定）と認証付き一覧にある `gemini-decision-1` を候補にします。旧Chat方式は `gemini-helium` です。AGY は `agy models` の取得結果が候補です。
 
-AGYと旧Chat方式の既定値 `gemini-4-hydrogen` は[Googleの明示モデルID](https://aistudio.google.com/docs/models/gemini-4-hydrogen)です。モデルIDを推測・合成せず、明示設定の latest alias は書き換えません。[latest](https://ai.google.dev/gemini-api/docs/models) は安定版専用ではなく、その解決先をこの実装で断定しません。
+AGYと旧Chat方式の既定値 `gemini-helium` は[Googleの明示モデルID](https://aistudio.google.com/docs/models/gemini-helium)です。モデルIDを推測・合成せず、明示設定の latest alias は書き換えません。[latest](https://ai.google.dev/gemini-api/docs/models) は安定版専用ではなく、その解決先をこの実装で断定しません。
 
 Diagは認証付きGET一覧に候補配列のIDそのものがある方式だけを掲載する。GoogleはgenerateContent対応を要求する。公開一覧・設定値・別バージョンから候補を捏造しない。未取得・認証なし・失敗・対象ID不在なら方式を省略し、全方式が空なら `{}`。モデル一覧は実行の許可リストではなく、設定画面の候補として扱う。
 

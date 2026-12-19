@@ -1,6 +1,6 @@
 // COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
 // Licensed under AiDiy 公開利用ライセンス v1.1. See LICENSE.
-// _compile.py から呼ぶ Windows 専用入口。Diag と固定版・ハッシュ・排他を共用する。
+// _build.py から呼ぶ Windows 専用入口。Diag と固定版・ハッシュ・排他を共用する。
 import {inspectRust,executeRust,inspectLlvmMingw,executeLlvmMingw} from '../../frontend_diag/diag/導入管理/rust.mjs';
 import {runInstallCommand,acquireInstallLock,safeInstallLog} from '../../frontend_diag/diag/導入管理/導入管理.mjs';
 

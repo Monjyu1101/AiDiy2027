@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {Batch,V,TAU,plane,lambert,basic,group,texture,lettering,trackGroup,phong} from './art.js'
+import {Batch,V,TAU,plane,lambert,basic,group,texture,lettering,sponsorBoard,trackGroup,phong} from './art.js'
 import {locate,frame,random,delta,clamp} from './track.js'
 
 const steel='#8092a0',cream='#f1eee4',ink='#142235',red='#ed2b44',lemon='#caff2f',glass='#325272'
@@ -72,8 +72,14 @@ function ferris(parent,pos,yaw,radius=37){
 export function stadium(parent){
   const rng=random(821)
   const mat=lambert(null)
-  const signs=[['SUZUKA',cream,ink,red],['SUZUKA RIDER',ink,lemon,ink],['KAZE',cream,'#e5263f',cream],['MIE    JAPAN',cream,'#2344ae',lemon],['RACING CLUB',ink,cream,red]]
-    .map(args=>lambert(lettering(...args),{vertexColors:false}))
+  // The two sponsor designs repeat on the pit fascia and overhead gates.
+  const signs=[
+    lettering('SUZUKA',cream,ink,red),
+    lettering('SUZUKA RIDER',ink,lemon,ink),
+    sponsorBoard('AiDiy','brand'),
+    lettering('MIE    JAPAN',cream,'#2344ae',lemon),
+    sponsorBoard('AI＋DIY','concept')
+  ].map(map=>lambert(map,{vertexColors:false}))
   const crowd=lambert(crowdMap())
   const groups=[]
   const make=(s,d=0)=>{
@@ -106,7 +112,8 @@ export function stadium(parent){
   }
   for(let j=-2;j<=2;j++)seating(j*76,-1,75,23,true)
   for(let [s,k] of [[460,-1],[635,-1],[934,1],[1231,1],[1575,1],[1870,1],[2118,-1],[2741,1],[3632,1],[5205,-1],[5450,-1]])seating(s,k,68,11,false)
-  for(let i=-2;i<3;i++){
+  // Put the AiDiy logo one building ahead of the grid, below the timing panel.
+  for(const [i,label] of [[-2,0],[-1,1],[0,4],[1,2],[2,3]]){
     const g=make(68*i),b=new Batch(),letters=new Batch()
     b.box('#bcc2c4',32,4.1,0,19,12.2,68)
     b.box(cream,31.8,10.37,0,20,.83,68)
@@ -125,8 +132,9 @@ export function stadium(parent){
       b.box(red,21.95,4.87,j+2.12,.28,.35,4.25)
       b.box(cream,19.8,11.42,j,.16,1.58,.135)
     }
-    letters.quad(V(22,5.29,-34),V(22,5.29,34),V(22,7.16,34),V(22,7.16,-34),cream,[0,0,4,1])
-    letters.build(g,signs[i+2])
+    // Set the strip below the canopy, clear of the wire fence.
+    letters.quad(V(21.42,7.49,-34),V(21.42,7.49,34),V(21.42,9.61,34),V(21.42,9.61,-34),cream,[0,0,4,1])
+    letters.build(g,signs[label])
     b.build(g,mat,true)
   }
   for(const s of [151,-165]){

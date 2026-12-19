@@ -156,7 +156,7 @@ export async function geminiInvocation(root = AIDIY_ROOT) {
   } catch { throw Error('AiDiy Gemini: python command_gemini/_setup.py でセットアップしてください。'); }
 }
 
-// command_codex/_compile.py が配置する ~/.aidiy/bin/codex/aidiy_codex(.exe)。PATH 上の同名は解析せず、この配置先だけを起動先にする。
+// command_codex/_build.py が配置する ~/.aidiy/bin/codex/aidiy_codex(.exe)。PATH 上の同名は解析せず、この配置先だけを起動先にする。
 async function codexInvocation(home, platform) {
   try {
     if (!validPath(home) || !path.isAbsolute(home)) throw Error('home');
@@ -165,7 +165,7 @@ async function codexInvocation(home, platform) {
     const executable = await realpath(file);
     if (!validPath(executable)) throw Error('real path');
     return { executable, args: [] };
-  } catch { throw Error('AiDiy Codex: 起動先を確認できません。aidiy_diag の「コンパイル」または python command_codex/_compile.py でコンパイルしてください。'); }
+  } catch { throw Error('AiDiy Codex: 起動先を確認できません。aidiy_diag の「コンパイル」または python command_codex/_build.py でコンパイルしてください。'); }
 }
 
 // ファイルの存在と形式だけを検査する。--versionを含め、CLIやシェルは一切実行しない。

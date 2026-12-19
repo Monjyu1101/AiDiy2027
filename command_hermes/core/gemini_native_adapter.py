@@ -63,6 +63,9 @@ def bare_gemini_model_id(model: str) -> str:
 def _gemini_major_version(model: str) -> Optional[int]:
     """Extract the major version from a Gemini model id (``gemini-3.6-flash`` → 3)."""
     name = bare_gemini_model_id(model).lower()
+    # gemini-helium は版番号を持たないが、Gemini 4 Hydrogen の後継。
+    if name.startswith("gemini-helium"):
+        return 4
     match = re.match(r"gemini-(\d+)", name)
     if not match:
         return None

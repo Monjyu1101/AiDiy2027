@@ -4,6 +4,7 @@ import {plane,updatePlayer} from './flight.js'
 import {DIFFICULTY,MISSIONS,formation} from './missions.js'
 import {MISSILES,moveShots,playerWeapons,lock} from './weapons.js'
 import {bandit,updateBandit} from './pilots.js'
+import {makeSupplyGates,updateSupply} from './supply.js'
 export const HZ=90
 export const DT=1/HZ
 export const NEUTRAL=Object.freeze({pitch:0,roll:0,yaw:0,throttle:0,follow:false,gun:false,missile:false,
@@ -55,12 +56,14 @@ export class Battle {
     this.centre=new Vector3(x*.83,y,z*.74)
     Object.assign(p,{hp:config.hp,heat:0,jam:false,fireWait:0,ammo:MISSILES,
       trigger:0,launchWait:0,flareWait:0,side:1,agl:y-terrain.at(x,z)})
+    this.supplyGates=makeSupplyGates(terrain,p)
+    this.lastSupply=null
     this.enemies=formation(this.mission,terrain).map(o=>bandit(this,o))
     this.remaining=this.enemies.length
     lock(this,false,0)
   }
   emit(type,data={}) {this.onEvent({type,time:this.time,...data},this)}
-  damage(target,power,weapon) {
+  damage(target,power,weapon,projectile) {
     if(!target.alive||this.result) return
     const own=target===this.player
     if(own&&weapon!=='ground') power=Math.round(power*this.difficulty.damage)
@@ -70,7 +73,7 @@ export class Battle {
       this.stats.damage+=loss
       this.hitFlash=1
       this.shake=weapon==='missile'?1:.52
-      this.emit('damage',{weapon,loss})
+      this.emit('damage',{weapon,loss,pos:projectile?.pos,dir:projectile?.v||projectile?.dir})
     } else {
       this.hitMark=.19
       this.emit('hit',{target,weapon,loss})
@@ -142,5 +145,6 @@ export class Battle {
     for(const e of this.enemies) if(e.alive) updateBandit(this,e,DT)
     playerWeapons(this,input,this.pressed,DT)
     moveShots(this,DT)
+    if(this.supplyGates.length)updateSupply(this)
   }
 }

@@ -71,9 +71,9 @@ test('OAuth-only discovery finds a VS Code agy outside PATH and strips alternate
     const opts={resolve,env,platform:'win32',run:async(executable,args,options)=>{
       assert.equal(executable,binary);assert.deepEqual(args,['models']);
       assert.deepEqual(options.env,{PATH:'',USERPROFILE:directory});
-      return {stdout:'gemini-4-hydrogen-medium   Gemini 4 Hydrogen\n'};
+      return {stdout:'gemini-helium-medium   Gemini Helium\n'};
     }};
-    assert.deepEqual(await antigravityModels({...opts,oauthOnly:true}),{'gemini-4-hydrogen-medium':'yyyy/mm/dd - gemini-4-hydrogen-medium'});
+    assert.deepEqual(await antigravityModels({...opts,oauthOnly:true}),{'gemini-helium-medium':'yyyy/mm/dd - gemini-helium-medium'});
     assert.equal(env.GEMINI_API_KEY,'fixture');
     assert.deepEqual(await antigravityModels({...opts,run:async()=>assert.fail('legacy must not launch the extension copy')}),{});
   } finally {await rm(directory,{recursive:true,force:true});}
@@ -91,7 +91,7 @@ test('writes one isolated OAuth catalog and derives both Chat and Code lists whi
       configReader:()=>JSON.stringify({CHAT_GOOGLE_AGY_MODEL:'custom-chat',CODE_AGY_CLI_MODEL:'custom-code'}),
       antigravityModelsReader:async()=>({'legacy-only':'legacy'}),...opts});
     let calls=0;
-    const suffix='gemini-4-hydrogen-medium', label=`yyyy/mm/dd - ${suffix}`;
+    const suffix='gemini-helium-medium', label=`yyyy/mm/dd - ${suffix}`;
     const runner=createModelRunner();
     let executable=null;
     const run=(action,id,options)=>runner.run(action,id,{...options,reader:async()=>{throw Error('config unavailable');},oauthReader:async()=>{throw Error('no auth file');},fetch:async()=>assert.fail('must not call an API')});
@@ -191,7 +191,7 @@ test('headless uses the same Agy model test and writes the CLI result', {skip:pr
   const directory=await mkdtemp(path.join(os.tmpdir(),'diag-agy-headless-'));
   try {
     const executable=path.join(directory,'agy');
-    await writeFile(executable, "#!/bin/sh\n[ \"$#\" = 1 ] && [ \"$1\" = models ] || exit 90\nprintf 'gemini-4-hydrogen-low\\tGemini Hydrogen\\n'\n", {mode:0o700});
+    await writeFile(executable, "#!/bin/sh\n[ \"$#\" = 1 ] && [ \"$1\" = models ] || exit 90\nprintf 'gemini-helium-low\\tGemini Helium\\n'\n", {mode:0o700});
     const runner=createModelRunner();
     const run=(action,id,opts)=>runner.run(action,id,{...opts,reader:async()=>'{}',oauthReader:async()=>'',fetch:async()=>assert.fail('must not call an API')});
     const resolveAgy=async()=>executable;
@@ -201,6 +201,6 @@ test('headless uses the same Agy model test and writes the CLI result', {skip:pr
       publicCache:{refresh:async()=>{},input:()=>({})}});
     assert.deepEqual(result.集計,{OK:1});
     const saved=JSON.parse(await readFile(path.join(directory,'google_agy_models_info.json'),'utf8'));
-    assert.deepEqual(Object.keys(saved.models),['gemini-4-hydrogen-low']);
+    assert.deepEqual(Object.keys(saved.models),['gemini-helium-low']);
   } finally {await rm(directory,{recursive:true,force:true});}
 });

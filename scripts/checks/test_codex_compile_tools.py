@@ -19,7 +19,7 @@ def load(relative):
     spec.loader.exec_module(module)
     return module
 
-compile = load('command_codex/_compile.py')
+compile = load('command_codex/_build.py')
 helper = load('command_codex/aidiy/setup_tools.py')
 
 class CompilePromptTests(unittest.TestCase):
@@ -27,7 +27,7 @@ class CompilePromptTests(unittest.TestCase):
         for flags in ([], ["--debug"], ["--detach"], ["--low-memory"], ["--detach", "--low-memory"]):
             for answer in ("", "n", "y"):
                 with self.subTest(flags=flags, answer=answer), \
-                     patch.object(compile.sys, "argv", ["_compile.py", *flags]), \
+                     patch.object(compile.sys, "argv", ["_build.py", *flags]), \
                      patch("builtins.input", return_value=answer) as prompt, \
                      patch.object(compile, "running_compile", return_value=None), \
                      patch.object(compile, "compile_with_status", return_value=True) as build, \
@@ -50,7 +50,7 @@ class CompilePromptTests(unittest.TestCase):
     def test_eof_is_not_enter_and_yes_bypasses_question(self):
         with patch("builtins.input", side_effect=EOFError):
             self.assertFalse(compile.ask_yes_no("compile?", default="y"))
-        with patch.object(compile.sys, "argv", ["_compile.py", "--yes"]), \
+        with patch.object(compile.sys, "argv", ["_build.py", "--yes"]), \
              patch("builtins.input") as prompt, \
              patch.object(compile, "running_compile", return_value=None), \
              patch.object(compile, "compile_with_status", return_value=True) as build, \
@@ -187,7 +187,7 @@ class BootstrapTests(unittest.TestCase):
         fake.install_unix_rust.assert_not_called()
 
     def test_check_does_not_bootstrap(self):
-        with patch.object(compile.sys, 'argv', ['_compile.py', '--check']), patch.object(compile, 'check_prerequisites', return_value=({}, None)), patch.object(compile, 'ensure_prerequisites') as install, contextlib.redirect_stdout(io.StringIO()):
+        with patch.object(compile.sys, 'argv', ['_build.py', '--check']), patch.object(compile, 'check_prerequisites', return_value=({}, None)), patch.object(compile, 'ensure_prerequisites') as install, contextlib.redirect_stdout(io.StringIO()):
             with self.assertRaises(SystemExit) as error:
                 compile.main()
             self.assertEqual(error.exception.code, 0)
@@ -314,7 +314,7 @@ class CompileOutputTests(unittest.TestCase):
                 self.assertFalse(compile.run(command, dict(compile.os.environ), 'ビルド'))
             result = output.getvalue()
             self.assertIn('並列ジョブ数はすでに 1', result)
-            self.assertEqual('python _compile.py --yes --jobs 1 --low-memory' in result, expected)
+            self.assertEqual('python _build.py --yes --jobs 1 --low-memory' in result, expected)
             self.assertNotIn('1（明示指定）', result)
             self.assertIn('キャッシュは削除せず', result)
 
@@ -415,8 +415,8 @@ class CompileOutputTests(unittest.TestCase):
                 result = output.getvalue()
                 self.assertIn(message, re.sub(r"(?m)^\d{2}:\d{2}:\d{2} ", "", result))
                 self.assertEqual('メモリ不足の可能性' in result, expected)
-                self.assertEqual(result.count('python _compile.py'), int(expected))
+                self.assertEqual(result.count('python _build.py'), int(expected))
                 if expected:
                     debug = '' if release else ' --debug'
-                    self.assertIn(f'python _compile.py --yes{debug} --jobs 1', result)
+                    self.assertIn(f'python _build.py --yes{debug} --jobs 1', result)
                     self.assertIn('キャッシュは削除せず', result)

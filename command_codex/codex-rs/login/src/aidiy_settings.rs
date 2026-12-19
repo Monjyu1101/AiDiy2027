@@ -1,7 +1,7 @@
 // AiDiy: aidiy_codex の設定を、実行ファイルと同じフォルダの aidiy_codex_settings.json に外出しする。
 //
 // 項目は `client_version`（サーバーへ送る版番号。ここで読む）と `aidiy_root`（AiDiy の場所。
-// codex-model-provider-info の aidiy_sections.rs で読み、command_codex/_compile.py が書き足す）。
+// codex-model-provider-info の aidiy_sections.rs で読み、command_codex/_build.py が書き足す）。
 // サーバーはクライアントの版でモデルを
 // 出し分ける（例: gpt-6-luna は 0.155.0 以上）。`~/.aidiy/bin/codex/aidiy_codex(.exe)` の隣の
 // `aidiy_codex_settings.json` を読み、無ければ `{"client_version": "0.177.3"}` で書き出す。

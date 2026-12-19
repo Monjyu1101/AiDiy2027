@@ -144,7 +144,7 @@ class CodeCommonDefaultsTests(unittest.TestCase):
                     'CODE_ANTIGRAVITY_CLI_MODEL': 'legacy-custom', 'custom': 'keep'}
         self.write(existing)
         config = self.load()
-        self.assertEqual(self.saved()['CHAT_GOOGLE_AGY_MODEL'], 'gemini-4-hydrogen')
+        self.assertEqual(self.saved()['CHAT_GOOGLE_AGY_MODEL'], 'gemini-helium')
         self.assertEqual(self.saved()['CODE_AGY_CLI_MODEL'], 'auto')
         self.assertTrue(config.update({'CHAT_AI_NAME': 'google_agy', 'CHAT_GOOGLE_AGY_MODEL': 'chat-custom',
                                        'CODE_AGY_CLI_MODEL': 'code-custom'}))

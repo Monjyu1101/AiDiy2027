@@ -9,7 +9,8 @@ const soft=x=>x/(1+Math.abs(x))
 
 class Resonance {
   constructor(rate,hz,q){
-    const w=tau*hz/rate,a=Math.sin(w)/(2*q)
+    // Keep the high resonances below Nyquist even on a narrow-band output.
+    const w=tau*Math.min(hz/rate,.45),a=Math.sin(w)/(2*q)
     this.c=a/(1+a)
     this.p=2*Math.cos(w)/(1+a)
     this.q=(a-1)/(1+a)
@@ -31,9 +32,10 @@ export class Motor {
     this.gear=1
     this.cylinder=0
     this.until=0
+    this.phase=this.timing=0
     this.pulse=this.rattle=this.intake=this.lurch=0
     this.slowNoise=this.flutter=this.ignition=0
-    this.blip=this.cut=this.pop=0
+    this.blip=this.cut=this.pop=this.overrun=0
     this.collector=0
     this.exhaust=new Float32Array(Math.ceil(rate*.02))
     this.offset=0
@@ -56,16 +58,28 @@ export class Motor {
     this.fadeShift=decay(rate,.023)
     this.pitchFollow=1-decay(rate,.013)
     this.loadFollow=1-decay(rate,.025)
+    this.noiseFollow=1-decay(rate,.0052)
+    this.flutterFollow=1-decay(rate,.013)
+    this.ignitionFollow=1-decay(rate,.0042)
+    this.noiseLevel=Math.sqrt(rate/48000)
   }
   noise(){
     let x=this.seed
     x^=x<<13;x^=x>>>17;x^=x<<5;this.seed=x
     return x/2147483648
   }
+  // Enabling sound in gear or resuming a race is not a gear change.
+  sync(rpm,load,gear){
+    this.rpm=rpm
+    this.gas=load
+    this.gear=gear
+    this.cut=this.blip=this.lurch=this.pop=this.overrun=0
+    this.ignition=1
+  }
   process(buffer,rpm,load,brake,gear){
     if(this.gear!==gear){
-      if(gear>this.gear)this.cut=.07
-      else this.blip=1
+      if(gear>this.gear){this.cut=.065;this.blip=0}
+      else{this.blip=1;this.cut=0}
       this.gear=gear
       this.lurch=1
     }
@@ -73,9 +87,9 @@ export class Motor {
     const tick=1/rate
     const target=Math.max(850,Math.min(15200,rpm))
     for(let i=0;i<buffer.length;i++){
-      const noise=this.noise()
-      this.slowNoise+=.004*(noise-this.slowNoise)
-      this.flutter+=.0016*(this.slowNoise-this.flutter)
+      const noise=this.noise()*this.noiseLevel
+      this.slowNoise+=this.noiseFollow*(noise-this.slowNoise)
+      this.flutter+=this.flutterFollow*(this.slowNoise-this.flutter)
       this.rpm+=(target-this.rpm)*this.pitchFollow
       this.gas+=(load-this.gas)*this.loadFollow
       const lift=this.blip
@@ -83,24 +97,35 @@ export class Motor {
       const cut=this.cut>0
       if(cut){
         this.cut-=tick
-        if(this.cut<=0)this.pop=.64
+        if(this.cut<=0){this.pop=.48;this.overrun=.18}
       }
-      this.ignition+=(Number(!cut)-this.ignition)*.005
+      this.ignition+=(Number(!cut)-this.ignition)*this.ignitionFollow
       const throttle=Math.min(1,this.gas+lift*.75)*(.28+.72*this.ignition)
       const revs=(this.rpm+lift*1020)*(1+this.flutter*.58)
       const speed=revs/14500
-      this.until-=revs/(120*rate)
+      const advance=revs/(120*rate)
+      this.phase+=advance
+      if(this.phase>=1)this.phase--
+      this.until-=advance
+      if(this.overrun>0)this.overrun-=tick
       if(this.until<=0){
         const j=this.cylinder
         this.cylinder=(j+1)&3
-        const uneven=1+this.noise()*(.033+.06*(1-speed))
-        this.until+=spacing[j]*uneven
+        // Jitter relative to the crank. Correct the previous offset so
+        // the pitch stays centred on the actual RPM at steady speed.
+        const timing=this.noise()*(.006+.016*(1-speed))
+        this.until+=spacing[j]+timing-this.timing
+        this.timing=timing
         const amp=balance[j]*(1+this.noise()*.19)*(.42+.51*this.ignition+throttle*.22)
         this.pulse+=amp
         this.rattle+=amp
         this.intake+=amp
         this.collector+=amp*collector[j]
-        if(brake>.38&&speed>.54&&this.noise()>.977)this.pop=.29+this.noise()*.07
+        if(!cut&&speed>.54&&load<.2&&this.overrun<=0&&
+          (this.gas>.55||brake>.45&&this.noise()>.989)){
+          this.pop=.21+this.noise()*.055
+          this.overrun=.2
+        }
       }
       this.pulse*=this.fadePressure
       this.rattle*=this.fadeRattle
@@ -122,9 +147,12 @@ export class Motor {
       const bark=this.bark.step(pipe+.54*air)*.43+this.snarl.step(pipe+air*.58)*.76
       const edge=this.grit.step(this.rattle+air*.74+burst)*1.14+this.air.step(.56*air+this.rattle)*.55
       const hiss=this.click.step(.38*air+.37*this.rattle)
-      const raw=punch*.82+bark*(.65+.46*throttle)+edge*(.65+.38*speed+throttle*.52)
+      const phase=tau*this.phase
+      const intake=Math.sin(phase*4)*(.033+.055*throttle)+Math.sin(phase*8+.5)*.023
+      const raw=punch*.81+bark*(.65+.46*throttle)+edge*(.63+.355*speed+throttle*.49)
+        +speed*intake*this.ignition
       const level=.57+throttle*.37+speed*.1
-      buffer[i]=(soft(raw*(1.5+.69*throttle))+.41*hiss)*.48*level
+      buffer[i]=(soft(raw*(1.5+.69*throttle))+.35*hiss)*.48*level
     }
   }
 }

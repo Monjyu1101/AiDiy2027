@@ -229,8 +229,11 @@ def _build_gemini_thinking_config(model: str, reasoning_config: dict | None) -> 
     if effort not in {"minimal", "low", "medium", "high", "xhigh", "max", "ultra"}:
         effort = "medium"
 
-    if normalized_model in {"gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen"}:
-        high = "xhigh" if normalized_model in {"gemini-4-neon", "gemini-4-hydrogen"} else "high"
+    if normalized_model == "gemini-helium":
+        thinking_config["thinkingLevel"] = "xhigh" if effort in {"max", "ultra"} else effort
+        return thinking_config
+    if normalized_model in {"gemini-4-carbon", "gemini-4-neon"}:
+        high = "xhigh" if normalized_model == "gemini-4-neon" else "high"
         thinking_config["thinkingLevel"] = (
             high if effort in {"xhigh", "max", "ultra"} else "low" if effort == "minimal" else effort
         )

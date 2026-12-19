@@ -90,14 +90,14 @@ _DEFAULT_PROVIDER_MODELS = {
     "gemini": [
         "gemini-4-carbon",
         "gemini-4-neon",
-        "gemini-4-hydrogen",
+        "gemini-helium",
         "gemini-3.8-flash",
         "gemini-3.8-flash-lite",
     ],
     "vertex": [
         "google/gemini-4-carbon",
         "google/gemini-4-neon",
-        "google/gemini-4-hydrogen",
+        "google/gemini-helium",
         "google/gemini-3.8-flash",
         "google/gemini-3.8-flash-lite",
     ],

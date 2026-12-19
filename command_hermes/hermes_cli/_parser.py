@@ -181,7 +181,7 @@ def build_top_level_parser():
         "--model",
         default=None,
         help=(
-            "Model override for this invocation (e.g. anthropic/claude-sonnet-4.6). "
+            "Model override for this invocation (e.g. anthropic/claude-sonnet-5.5). "
             "Applies to -z/--oneshot and --tui. Also settable via HERMES_INFERENCE_MODEL env var."
         ),
     )
@@ -398,7 +398,7 @@ def build_top_level_parser():
         chat_parser,
         "-m", "--model",
         default=argparse.SUPPRESS,
-        help="Model to use (e.g., anthropic/claude-sonnet-4)",
+        help="Model to use (e.g., anthropic/claude-sonnet-5.5)",
     )
     chat_parser.add_argument(
         "-t", "--toolsets",

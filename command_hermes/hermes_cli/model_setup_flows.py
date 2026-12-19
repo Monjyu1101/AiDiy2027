@@ -1455,7 +1455,7 @@ def _model_flow_azure_foundry(config, current_model=""):
     else:
         try:
             model_name = line_input(
-                f"Model / deployment name [{current_model or 'e.g. gpt-5.4, claude-sonnet-4-6'}]: "
+                f"Model / deployment name [{current_model or 'e.g. gpt-5.4, claude-sonnet-5-5'}]: "
             ).strip()
         except (KeyboardInterrupt, EOFError):
             print("\nCancelled.")
@@ -2587,9 +2587,9 @@ def _model_flow_bedrock(config, current_model=""):
         # APAC (apac.*) picker pins its own region's profile of the same
         # model rather than a us.* one it can't route to (#28156).
         _RECOMMENDED_BASES = [
-            "anthropic.claude-sonnet-4-6",
-            "anthropic.claude-opus-4-6",
-            "anthropic.claude-haiku-4-5",
+            "anthropic.claude-sonnet-5-5",
+            "anthropic.claude-opus-5-5",
+            "anthropic.claude-haiku-5-5",
             "amazon.nova-pro",
             "amazon.nova-lite",
             "amazon.nova-micro",
@@ -3226,7 +3226,7 @@ def _model_flow_anthropic(config, current_model=""):
         )
     else:
         try:
-            selected = line_input("Model name (e.g., claude-sonnet-4-20250514): ").strip()
+            selected = line_input("Model name (e.g., claude-sonnet-5-5): ").strip()
         except (KeyboardInterrupt, EOFError):
             selected = None
 

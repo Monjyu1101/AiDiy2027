@@ -14,7 +14,7 @@
 // - openrt_chat / openrt_free / local_chat: Chat Completions
 // - ollama_chat:  キーがあれば Ollama Cloud、無ければローカル（Hermes と同じ。Chat Completions）
 // キーは AiDiy の `_config/AiDiy_key.json` から読む（Hermes / Pi と同じキー名）。AiDiy の場所は
-// 実行ファイルと同じフォルダの `aidiy_codex_settings.json` の `aidiy_root`（command_codex/_compile.py が書き出す。手修正可）。
+// 実行ファイルと同じフォルダの `aidiy_codex_settings.json` の `aidiy_root`（command_codex/_build.py が書き出す。手修正可）。
 
 use crate::ModelProviderInfo;
 use serde_json::Value;

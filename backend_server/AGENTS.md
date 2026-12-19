@@ -273,7 +273,7 @@ MCP の構成と使い分けは `_AIDIY/knowledge/backend_tools,構成.md` と `
 
 #### X系 Experimental
 
-- `Xテトリス`、`Xインベーダー`、`Xリバーシ`、`X立体リバーシ`、`Xドッグファイター`、`X鈴鹿ライダー`。
+- `Xテトリス`、`Xインベーダー`、`Xリバーシ`、`X立体リバーシ`、`Xドッグファイター`、`X鈴鹿ライダー`、`X鈴鹿ラリー`。
 - `X世界の絶景`、`X太陽系`、`X動画再生BGM`、`Xビデオ`。
 - `X自己紹介`。
 
@@ -310,7 +310,7 @@ AIコアは、テキスト、音声、画像、ファイル、コード支援を
 
 | 種別 | 役割 |
 |------|------|
-| `CHAT_AI_NAME` | テキストチャット。`google_agy` は公式 agy の Google ログインを利用し、モデルは `CHAT_GOOGLE_AGY_MODEL`（既定 `gemini-4-hydrogen`） |
+| `CHAT_AI_NAME` | テキストチャット。`google_agy` は公式 agy の Google ログインを利用し、モデルは `CHAT_GOOGLE_AGY_MODEL`（既定 `gemini-helium`） |
 | `LIVE_AI_NAME` | 音声リアルタイム対話 |
 | `PREDICTION_AI_NAME` / `PREDICTION_*_MODEL` | 内部RESTでプロジェクト履歴から次のユーザー入力を予測。AGY、Pi、AiDiy Gemini、AiDiy Codex を含む設定は [設定管理](<../_AIDIY/knowledge/backend_server,設定管理(conf).md#default_config-のキー構成>) を参照 |
 | `DECISION_AI_NAME` / `DECISION_*_MODEL` | AI判断の方式とモデル。AGY は保存済み Google ログインを使うテキスト専用方式 |

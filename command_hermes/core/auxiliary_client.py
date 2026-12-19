@@ -1248,7 +1248,7 @@ _API_KEY_PROVIDER_AUX_MODELS_FALLBACK: Dict[str, str] = {
     "stepfun": "step-3.5-flash",
     "kimi-coding-cn": "kimi-k2-turbo-preview",
     "gmi": "google/gemini-3.1-flash-lite-preview",
-    "anthropic": "claude-haiku-4-5-20251001",
+    "anthropic": "claude-haiku-5-5",
     "ai-gateway": "google/gemini-3-flash",
     "opencode-zen": "gemini-3-flash",
     "opencode-go": "glm-5",
@@ -2544,6 +2544,10 @@ class _AnthropicCompletionsAdapter:
                 _rc = _eb.get("reasoning")
                 if isinstance(_rc, dict):
                     _reasoning_cfg = _rc
+        # Haiku 5.5 は思考が既定で有効。題名生成や承認判定のような短い max_tokens を
+        # 思考だけで使い切らないよう、明示指定がなければ Haiku 4.5 と同じ思考なしにする。
+        if _reasoning_cfg is None and "claude-haiku" in str(model).lower():
+            _reasoning_cfg = {"enabled": False}
 
         anthropic_kwargs = build_anthropic_kwargs(
             model=model,
@@ -4437,7 +4441,7 @@ def _try_anthropic(
 
     from agent.anthropic_adapter import _is_oauth_token
     is_oauth = _is_oauth_token(token)
-    model = _get_aux_model_for_provider("anthropic") or "claude-haiku-4-5-20251001"
+    model = _get_aux_model_for_provider("anthropic") or "claude-haiku-5-5"
     if _aux_probe_active():
         # Availability probe — token + SDK adapter import resolved; skip
         # real client construction.
@@ -7671,7 +7675,7 @@ def resolve_provider_client(
         # a bare resolve_bedrock_region() here let auxiliary calls (compression,
         # memory, vision) leave the primary runtime's configured region.
         region = resolve_bedrock_runtime_region()
-        default_model = "anthropic.claude-haiku-4-5-20251001-v1:0"
+        default_model = "global.anthropic.claude-haiku-5-5"
         final_model = _normalize_resolved_model(model or default_model, provider) or default_model
 
         if is_openai_bedrock_model(final_model):

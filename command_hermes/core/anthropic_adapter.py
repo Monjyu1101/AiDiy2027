@@ -180,41 +180,18 @@ ADAPTIVE_EFFORT_MAP = {
 # stale the moment a model ships without a recognized number and silently
 # routes it down the legacy manual-thinking path.
 #
-# Instead we DEFAULT unknown Claude models to the modern contract and keep an
-# explicit *legacy* list of the older Claude families that still require manual
-# thinking.  This mirrors _get_anthropic_max_output's "default to newest" design
-# (future models are unlikely to regress to the older contract), so each new
-# Claude release works without a code change.
+# Instead every Claude model is treated as following the modern contract, so
+# each new Claude release works without a code change.
 #
 # Non-Claude Anthropic-Messages models (minimax, qwen3, GLM, …) are NOT Claude,
-# so they fall through to the legacy path automatically — exactly what those
+# so they fall through to the manual path automatically — exactly what those
 # manual-thinking endpoints need.
-
-# Older Claude families that DON'T support adaptive thinking (manual thinking
-# with budget_tokens only). Substring-matched against the model name.
-_LEGACY_MANUAL_THINKING_CLAUDE_SUBSTRINGS = (
-    "claude-3",          # 3, 3.5, 3.7
-    "claude-opus-4-0", "claude-opus-4.0", "claude-opus-4-1", "claude-opus-4.1",
-    "claude-sonnet-4-0", "claude-sonnet-4.0",
-    "claude-opus-4-2025", "claude-sonnet-4-2025",  # date-stamped 4.0 IDs
-    "claude-opus-4-5", "claude-opus-4.5",
-    "claude-sonnet-4-5", "claude-sonnet-4.5",
-    "claude-haiku-4-5", "claude-haiku-4.5",
-)
-
-# Older Claude families that DON'T accept the "xhigh" effort level (4.6 only
-# supports low/medium/high/max). xhigh arrived with Opus 4.7. Adaptive models
-# not in this list (4.7, 4.8, fable, future) accept xhigh.
-_NO_XHIGH_CLAUDE_SUBSTRINGS = (
-    "claude-opus-4-6", "claude-opus-4.6",
-    "claude-sonnet-4-6", "claude-sonnet-4.6",
-)
 
 # Adaptive Claude families that REJECT a thinking disable — thinking is
 # mandatory and ``thinking: {"type": "disabled"}`` answers HTTP 400. The Portal
 # catalog flags the same families with ``reasoning.mandatory``.
 #
-# Unlike the two lists above, the failure here is asymmetric: a missing entry
+# The failure here is asymmetric: a missing entry
 # 400s the turn, while a spurious one only leaves thinking on. When in doubt,
 # add the family.
 _MANDATORY_THINKING_CLAUDE_SUBSTRINGS = (
@@ -227,7 +204,7 @@ def _is_claude_model(model: str | None) -> bool:
     return "claude" in (model or "").lower()
 
 
-_FAST_MODE_SUPPORTED_SUBSTRINGS = ("opus-4-8", "opus-4.8", "opus-5")
+_FAST_MODE_SUPPORTED_SUBSTRINGS = ("opus-5",)
 
 # ── Max output token limits per Anthropic model ───────────────────────
 # Source: Anthropic docs + Cline model catalog.  Anthropic's API requires
@@ -236,32 +213,10 @@ _FAST_MODE_SUPPORTED_SUBSTRINGS = ("opus-4-8", "opus-4.8", "opus-5")
 _ANTHROPIC_OUTPUT_LIMITS = {
     # Mythos-class named models (claude-fable-5, …) — 1M context, reasoning
     "claude-fable":      128_000,
-    # Claude Sonnet 5.x
+    "claude-mythos":     128_000,
+    "claude-opus-5-5":   128_000,
     "claude-sonnet-5-5": 128_000,
-    "claude-sonnet-5":   128_000,
-    # Claude 4.8
-    "claude-opus-4-8":   128_000,
-    # Claude 4.7
-    "claude-opus-4-7":   128_000,
-    # Claude 4.6
-    "claude-opus-4-6":   128_000,
-    "claude-sonnet-4-6":  64_000,
-    # Claude 4.5
-    "claude-opus-4-5":    64_000,
-    "claude-sonnet-4-5":  64_000,
-    "claude-haiku-4-5":   64_000,
-    # Claude 4
-    "claude-opus-4":      32_000,
-    "claude-sonnet-4":    64_000,
-    # Claude 3.7
-    "claude-3-7-sonnet": 128_000,
-    # Claude 3.5
-    "claude-3-5-sonnet":   8_192,
-    "claude-3-5-haiku":    8_192,
-    # Claude 3
-    "claude-3-opus":       4_096,
-    "claude-3-sonnet":     4_096,
-    "claude-3-haiku":      4_096,
+    "claude-haiku-5-5":  128_000,
     # Third-party Anthropic-compatible providers
     "minimax":            131_072,
     # Qwen models via DashScope Anthropic-compatible endpoint
@@ -278,12 +233,12 @@ def _get_anthropic_max_output(model: str) -> int:
     """Look up the max output token limit for an Anthropic model.
 
     Uses substring matching against _ANTHROPIC_OUTPUT_LIMITS so date-stamped
-    model IDs (claude-sonnet-4-5-20250929) and variant suffixes (:1m, :fast)
-    resolve correctly.  Longest-prefix match wins to avoid e.g. "claude-3-5"
-    matching before "claude-3-5-sonnet".
+    model IDs (date suffixes) and variant suffixes (:1m, :fast)
+    resolve correctly.  Longest-prefix match wins to avoid e.g. "claude-sonnet-5"
+    matching before "claude-sonnet-5-5".
 
     Normalizes dots to hyphens so that model names like
-    ``anthropic/claude-opus-4.6`` match the ``claude-opus-4-6`` table key.
+    ``anthropic/claude-opus-5.5`` match the ``claude-opus-5-5`` table key.
     """
     m = model.lower().replace(".", "-")
     best_key = ""
@@ -355,9 +310,7 @@ def _resolve_anthropic_messages_max_tokens(
 def _supports_adaptive_thinking(model: str) -> bool:
     """Return True for Claude models that use adaptive thinking (4.6+).
 
-    Defaults *unknown* Claude models to adaptive (the modern contract) and
-    only returns False for the explicit legacy list of older Claude families
-    that require manual budget-based thinking. Non-Claude Anthropic-Messages
+    Every Claude model uses adaptive thinking. Non-Claude Anthropic-Messages
     models (minimax, qwen3, …) return False so they keep the manual path.
 
     Kimi / Moonshot models are the exception: their Anthropic-compatible
@@ -368,25 +321,16 @@ def _supports_adaptive_thinking(model: str) -> bool:
         return True
     if not _is_claude_model(model):
         return False
-    m = model.lower()
-    return not any(v in m for v in _LEGACY_MANUAL_THINKING_CLAUDE_SUBSTRINGS)
+    return True
 
 
 def _supports_xhigh_effort(model: str) -> bool:
     """Return True for models that accept the 'xhigh' adaptive effort level.
 
-    Opus 4.7 introduced xhigh as a distinct level between high and max.
-    Pre-4.7 adaptive models (Opus/Sonnet 4.6) only accept low/medium/high/max
-    and reject xhigh with an HTTP 400. Callers should downgrade xhigh→max
+    Every adaptive model accepts xhigh. Callers should downgrade xhigh→max
     when this returns False.
-
-    Defaults unknown adaptive Claude models to accepting xhigh (4.7+ contract);
-    only the 4.6 family and legacy manual-thinking models are excluded.
     """
-    if not _supports_adaptive_thinking(model):
-        return False
-    m = model.lower()
-    return not any(v in m for v in (*_NO_XHIGH_CLAUDE_SUBSTRINGS, "claude-mythos-preview"))
+    return _supports_adaptive_thinking(model)
 
 
 def _accepts_thinking_disable(model: str) -> bool:
@@ -397,10 +341,6 @@ def _accepts_thinking_disable(model: str) -> bool:
     omitting the parameter leaves the upstream default in place and the model
     thinks anyway.  Reasoning-mandatory families reject the disable outright
     with an HTTP 400, so they keep the omit-everything behavior.
-
-    Legacy manual-thinking Claude models are excluded because they need no
-    disable: thinking is opt-in there via ``budget_tokens``, so not sending
-    the block already means off.
 
     Scoped to Claude deliberately.  Kimi/Moonshot endpoints also speak the
     adaptive contract, but their documented disable behavior is omission
@@ -418,20 +358,11 @@ def _accepts_thinking_disable(model: str) -> bool:
 def _forbids_sampling_params(model: str) -> bool:
     """Return True for models that 400 on any non-default temperature/top_p/top_k.
 
-    Opus 4.7 introduced this restriction; later Claude releases follow it.
-    Defaults unknown Claude models to forbidding sampling params (the modern
-    contract). The 4.6 family still accepts them, and the legacy manual-thinking
-    families (4.5 and older) accept them too, so both are excluded. Non-Claude
-    models are unaffected. Callers should omit these fields entirely rather than
+    Every Claude model follows this restriction. Non-Claude models are
+    unaffected. Callers should omit these fields entirely rather than
     passing zero/default values (the API rejects anything non-null).
     """
-    if not _is_claude_model(model):
-        return False
-    m = model.lower()
-    # 4.6 family is adaptive but still accepts sampling params.
-    if any(v in m for v in _NO_XHIGH_CLAUDE_SUBSTRINGS):
-        return False
-    return not any(v in m for v in _LEGACY_MANUAL_THINKING_CLAUDE_SUBSTRINGS)
+    return _is_claude_model(model)
 
 
 def _supports_fast_mode(model: str) -> bool:
@@ -1156,9 +1087,6 @@ def build_anthropic_kwargs(
                 # Anthropic requires temperature=1 when thinking is enabled on older models
                 kwargs["temperature"] = 1
                 kwargs["max_tokens"] = max(effective_max_tokens, budget + 4096)
-                bare_model = model.lower().rsplit("/", 1)[-1]
-                if bare_model in {"claude-opus-4-5", "claude-opus-4.5", "claude-opus-4-5-20251101"} and effort in {"low", "medium", "high"}:
-                    kwargs["output_config"] = {"effort": effort}
 
     # ── Strip sampling params on 4.7+ ─────────────────────────────────
     # Opus 4.7 rejects any non-default temperature/top_p/top_k with a 400.

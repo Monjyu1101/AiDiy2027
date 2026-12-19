@@ -13,7 +13,7 @@ export const PREDICTION_PROVIDERS=Object.freeze(['openai_oauth','freeai_chat','o
 // autoは候補がある方式をCLI優先（codex → copilot → hermes → pi → aidiy_codex）、次にChat（OAuth → AGY → FreeAI → Gemini → OpenAI API）の順で選ぶ。
 export const PREDICTION_AUTO_PROVIDERS=Object.freeze(['codex_cli','copilot_cli','aidiy_hermes','aidiy_pi','aidiy_codex','openai_oauth','google_agy','freeai_chat','google_chat','openai_chat']);
 export const PREDICTION_MODEL_KEYS=Object.freeze({openai_chat:'PREDICTION_OPENAI_MODEL',openai_oauth:'PREDICTION_OPENAI_OAUTH_MODEL',google_agy:'PREDICTION_GOOGLE_AGY_MODEL',google_chat:'PREDICTION_GOOGLE_MODEL',freeai_chat:'PREDICTION_FREEAI_MODEL',codex_cli:'PREDICTION_CODEX_CLI_MODEL',copilot_cli:'PREDICTION_COPILOT_CLI_MODEL',aidiy_hermes:'PREDICTION_AIDIY_HERMES_MODEL',aidiy_pi:'PREDICTION_AIDIY_PI_MODEL',aidiy_gemini:'PREDICTION_AIDIY_GEMINI_MODEL',aidiy_codex:'PREDICTION_AIDIY_CODEX_MODEL'});
-export const geminiPurposeDefault = key => /^(PREDICTION|DECISION)_(GOOGLE_AGY|GOOGLE|FREEAI)_MODEL$/.test(key) ? 'gemini-4-hydrogen' : 'auto';
+export const geminiPurposeDefault = key => /^(PREDICTION|DECISION)_(GOOGLE_AGY|GOOGLE|FREEAI)_MODEL$/.test(key) ? 'gemini-helium' : 'auto';
 export const PREDICTION_CLI_PROVIDERS=Object.freeze(['codex_cli','copilot_cli','aidiy_hermes','aidiy_pi','aidiy_gemini','aidiy_codex']);
 // 予測の試行は、Chat試行でOKになったモデルで昔話の書き出し2ターンを履歴へ残してから実行する。
 export const PREDICTION_STORY_PROMPTS=Object.freeze(['昔々、あるところに','おじいさんと']);
