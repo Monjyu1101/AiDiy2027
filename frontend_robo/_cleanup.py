@@ -1,8 +1,10 @@
-"""Tiny:bit 専用の生成物だけを削除する。配布ファイル・資料・ソースは残す。"""
+"""Tiny:bit と PieCar の専用作業環境だけを削除する。"""
+import argparse
 import shutil
 import sys
 
 sys.dont_write_bytecode = True
+from _robo_targets import 対象引数, 選択処理, cleanup_piecar
 from _setup import 環境, 専用か確認, 停止を確認, 所有印
 
 
@@ -29,7 +31,10 @@ def cleanup():
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    対象引数(parser)
+    args = parser.parse_args()
     try:
-        cleanup()
-    except (OSError, ValueError) as 例外:
+        選択処理(args.target or "all", cleanup, cleanup_piecar)
+    except ValueError as 例外:
         sys.exit(f"クリーンアップを中止しました。{例外}")

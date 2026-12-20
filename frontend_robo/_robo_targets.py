@@ -1,0 +1,125 @@
+"""Tiny:bit と PieCar の共通 CLI。専用環境と配布ファイルは製品別。"""
+from contextlib import contextmanager
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import venv
+
+PIECAR = Path(__file__).resolve().parent / "piecar"
+OWNER = "aidiy_piecar_v1"
+ERRORS = (OSError, ValueError, subprocess.CalledProcessError)
+
+
+def 対象引数(parser):
+    parser.add_argument("--target", choices=("all", "tinybit", "piecar"),
+                        help="対象を指定（通常は両方）")
+
+
+def 選択処理(target, tinybit, piecar):
+    failures = []
+    for name, run in (("tinybit", tinybit), ("piecar", piecar)):
+        if target in ("all", name):
+            print(f"=== {name} ===", flush=True)
+            try:
+                run()
+            except ERRORS as error:
+                failures.append(f"{name}: {error}")
+    if failures:
+        raise ValueError("\n" + "\n".join(failures))
+
+
+def _exists(path):
+    return os.path.lexists(path)
+
+
+def _確認(path, *, root=PIECAR):
+    if path.resolve() != path or not path.is_relative_to(root) or path.is_symlink():
+        raise ValueError(f"PieCar の作業場所にリンクがあります: {path}")
+
+
+@contextmanager
+def _排他(root):
+    _確認(root, root=root)
+    if not root.is_dir():
+        raise ValueError("PieCar フォルダがありません。")
+    lock = root / ".piecar.lock"
+    try:
+        lock.mkdir()
+    except FileExistsError:
+        raise ValueError("PieCar の別の処理が実行中です。異常終了時は処理終了を確認してから .piecar.lock を確認してください。") from None
+    try:
+        yield root / ".piecar"
+    finally:
+        lock.rmdir()
+
+
+def _環境確認(work, root):
+    _確認(work, root=root)
+    marker = work / ".owner"
+    _確認(marker, root=root)
+    if not work.is_dir() or not marker.is_file() or marker.read_text(encoding="utf-8") != OWNER:
+        raise ValueError("PieCar 専用環境の所有印を確認できません。")
+    return marker
+
+
+def _python(work, root):
+    exe = work / "venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    _確認(exe, root=root)
+    return exe
+
+
+def setup_piecar(root=PIECAR):
+    with _排他(root) as work:
+        requirements = root / "requirements-build.txt"
+        _確認(requirements, root=root)
+        if not requirements.is_file():
+            raise ValueError("PieCar の requirements-build.txt がありません。")
+        if not _exists(work):
+            work.mkdir()
+            (work / ".owner").write_text(OWNER, encoding="utf-8")
+        _環境確認(work, root)
+        python = _python(work, root)
+        if not python.is_file():
+            venv.create(work / "venv", with_pip=True, symlinks=False)
+        subprocess.run([python, "-B", "-m", "pip", "install",
+                        "--disable-pip-version-check", "-r", requirements], cwd=root, check=True)
+        subprocess.run([python, "-B", "-c", "from pyfatfs.PyFatFS import PyFatFS"], cwd=root, check=True)
+        print("PieCar のFAT32ビルド環境を準備しました。")
+
+
+def build_piecar(replace=False, root=PIECAR):
+    with _排他(root) as work:
+        if not _exists(work):
+            raise ValueError("先に python _setup.py --target piecar を実行してください。")
+        _環境確認(work, root)
+        python = _python(work, root)
+        builder = root / "_build.py"
+        _確認(builder, root=root)
+        if not python.is_file() or not builder.is_file():
+            raise ValueError("PieCar のビルド環境または _build.py がありません。")
+        args = [python, "-B", "-X", "utf8", builder]
+        if replace:
+            args.append("--replace")
+        subprocess.run(args, cwd=root, check=True)
+        subprocess.run([python, "-B", "-X", "utf8", builder, "--check"], cwd=root, check=True)
+
+
+def cleanup_piecar(root=PIECAR):
+    with _排他(root) as work:
+        if not _exists(work):
+            print("削除する PieCar 専用環境はありません。")
+            return
+        marker = _環境確認(work, root)
+        children = [child for child in work.iterdir() if child != marker]
+        # 先にすべて検査し、拒否したときは何も削除しない。
+        for child in children:
+            _確認(child, root=root)
+        for child in children:
+            if child.is_dir():
+                shutil.rmtree(child)
+            else:
+                child.unlink()
+        marker.unlink()
+        work.rmdir()
+        print("PieCar 専用環境を削除しました。FAT32イメージとOSキャッシュは残しています。")

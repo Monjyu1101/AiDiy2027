@@ -1,4 +1,5 @@
-"""Tiny:bit Plus 専用の Python・Electron・MakeCode をこのフォルダに準備する。"""
+"""Tiny:bit Plus と PieCar の専用環境を準備する。"""
+import argparse
 import json
 import os
 from pathlib import Path
@@ -8,6 +9,7 @@ import sys
 import venv
 
 sys.dont_write_bytecode = True
+from _robo_targets import 対象引数, 選択処理, setup_piecar
 製品 = Path(__file__).resolve().parent / "tinybit_plus"
 環境 = 製品 / ".tinybit"
 所有印 = 環境 / ".owner"
@@ -80,7 +82,10 @@ def setup():
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    対象引数(parser)
+    args = parser.parse_args()
     try:
-        setup()
-    except (OSError, ValueError, subprocess.CalledProcessError) as 例外:
+        選択処理(args.target or "all", setup, setup_piecar)
+    except ValueError as 例外:
         sys.exit(f"セットアップを完了できませんでした。{例外}")

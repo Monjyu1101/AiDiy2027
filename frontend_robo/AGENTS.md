@@ -6,7 +6,7 @@
 
 ## 概要
 
-`frontend_robo` は、micro:bit V2 搭載の Yahboom Tiny:bit / Tiny:bit Plus を試す**実験的機能**です。`aidiy_tinybit` の PC リモコン、MakeCode 複合ファームウェアと日本語ガイドを同梱します。AiDiy の標準セットアップ・一括起動・業務用サービスとは独立していて、Core / Apps や業務 DB を必要としません。
+`frontend_robo` は、micro:bit V2 搭載の Yahboom Tiny:bit / Tiny:bit Plus を試す**実験的機能**です。`aidiy_tinybit` の PC リモコン、MakeCode 複合ファームウェアと日本語ガイドを同梱します。AiDiy の標準セットアップ・一括起動・業務用サービスとは独立していて、Core / Apps や業務 DB を必要としません。[PieCar](./piecar/README.md) も独立した実験的機能です。
 
 主な構成は Electron（リモコン）、Node.js（起動・検証）、Python（準備・USB 転送・音声）、MakeCode TypeScript（車体側）です。手動操作は Bluetooth、車載映像は Wi-Fi、外部カメラ映像は PC で扱います。外部 AI への画像送信や、外部 AI からの自動運転は現行実装に含みません。
 
@@ -14,7 +14,8 @@
 
 | パス | 役割 |
 |---|---|
-| `_setup.py` / `_build.py` / `_cleanup.py` | 専用環境の準備・検証と複合ファームウェアのビルド・専用作業領域の削除 |
+| `_setup.py` / `_build.py` / `_cleanup.py` | Tiny:bit・PieCarの共通入口。既定は両方、個別は `--target` で選択 |
+| `_robo_targets.py` / `piecar/.piecar/` | 対象振り分け・PieCar専用ビルド環境。配布ファイル、OSキャッシュと分離 |
 | `aidiy_tinybit.cmd` / `aidiy_tinybit` | Windows / POSIX シェル向けの起動入口。リモコンからの USB 自動転送は Windows のみ。起動スクリプトの提供は実機対応の保証とは別 |
 | `tinybit_plus/aidiy_tinybit/remote/` | リモコン。Electron の起動・IPC、BLE、映像、画面と自動テスト |
 | `tinybit_plus/aidiy_tinybit/firmware/` | 車体側 TypeScript と配布用 HEX、照合値。照合対象の HEX は Git の改行変換なしで保持する |

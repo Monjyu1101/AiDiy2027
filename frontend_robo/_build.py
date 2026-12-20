@@ -1,4 +1,4 @@
-"""PC 側をテストし、micro:bit V2 用の複合版をビルドする。USB へは送らない。"""
+"""Tiny:bit のHEXと PieCar のFAT32イメージをビルドする。実機には書き込まない。"""
 import argparse
 import hashlib
 import os
@@ -7,6 +7,7 @@ import subprocess
 import sys
 
 sys.dont_write_bytecode = True
+from _robo_targets import 対象引数, 選択処理, build_piecar
 from _setup import 専用か確認, 実行, モジュール, 環境, 製品
 
 
@@ -16,7 +17,7 @@ def build(反映=False):
     原本 = 製品 / "aidiy_tinybit/firmware"
     cli = モジュール / "pxt/cli.js"
     if not cli.is_file():
-        raise ValueError("先に python _setup.py を実行してください。")
+        raise ValueError("先に python _setup.py --target tinybit を実行してください。")
     実行("node", "--test", "test.cjs", cwd=リモコン)
     作業 = 環境 / "project"
     作業.mkdir(exist_ok=True)
@@ -47,8 +48,17 @@ def build(反映=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--apply", action="store_true", help="ビルド成功後に転送用の複合版と照合値を更新する")
+    対象引数(parser)
+    parser.add_argument("--apply", action="store_true", help="Tiny:bit の転送用HEXと照合値を更新")
+    parser.add_argument("--replace-piecar", action="store_true", help="PieCar の既存FAT32イメージを検証のうえ更新")
+    args = parser.parse_args()
+    target = args.target or ("all" if args.apply and args.replace_piecar else
+                             "tinybit" if args.apply else "piecar" if args.replace_piecar else "all")
+    if args.apply and target == "piecar":
+        parser.error("--apply は Tiny:bit 用です。")
+    if args.replace_piecar and target == "tinybit":
+        parser.error("--replace-piecar は PieCar 用です。")
     try:
-        build(parser.parse_args().apply)
-    except (OSError, ValueError, subprocess.CalledProcessError) as 例外:
+        選択処理(target, lambda: build(args.apply), lambda: build_piecar(args.replace_piecar))
+    except ValueError as 例外:
         sys.exit(f"ビルドを中止しました。{例外}")

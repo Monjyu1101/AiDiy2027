@@ -1,18 +1,29 @@
-# frontend_robo：Tiny:bit（実験的機能）
+# frontend_robo：Tiny:bit / PieCar（実験的機能）
 
 `frontend_robo` は、micro:bit V2 搭載の Tiny:bit / Tiny:bit Plus 用に、PC リモコン、複合ファームウェア、使い方をまとめた実験的機能です。AiDiy の標準セットアップ・一括起動には含まれません。実装の入口は [AGENTS.md](./AGENTS.md)、実機なしの確認は [セルフテスト](../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_tinybit,実験的機能編.md) を参照してください。
 
-## 実験用リモコンの起動
+## 共通の準備・ビルド・片付け
+
+`frontend_robo` で `python _setup.py`、`python _build.py`、`python _cleanup.py` を実行すると両方が対象です。`--target tinybit` または `--target piecar` で一方だけ指定できます。AiDiy本体の標準setupとは独立しています。
+
+| 対象 | 準備・生成 | 明示的に配布物を更新 |
+| --- | --- | --- |
+| Tiny:bit | Python・Electron・MakeCode、複合HEXのビルド | `python _build.py --apply` |
+| [PieCar](./piecar/README.md) | 専用Python環境、FAT32配布イメージの生成と再照合 | `python _build.py --replace-piecar` |
+
+PieCarの通常ビルドは既存FAT32を上書きせず、現在の収録内容と照合します。両方の配布物を更新する場合は `python _build.py --target all --apply --replace-piecar`。片付けるのは専用環境だけで、配布用HEX、FAT32、公式Pi OSキャッシュ、共有Electron ZIP、資料とソースは残します。USB・SDカードやGPIOには触れません。
+
+## Tiny:bitリモコンの起動
 
 [PC の準備と使い方](./tinybit_plus/aidiy_tinybit/_index.html#pc)を参照してください。次の操作はすべて `frontend_robo` で行います。AiDiy 全体のセットアップやサービス起動は不要です。
 
 | 目的 | Windows の操作 |
 | --- | --- |
-| 初回の準備 | Node.js 24（npm 付き）と Python 3.10 以上（Tkinter 付き）を用意し、`python _setup.py` |
+| 初回の準備 | Node.js 24（npm 付き）と Python 3.10 以上（Tkinter 付き）を用意し、`python _setup.py --target tinybit` |
 | リモコン起動 | [aidiy_tinybit.cmd](./aidiy_tinybit.cmd) をダブルクリック、または PowerShell で `.\aidiy_tinybit.cmd` |
-| 実機を使わずテストし、複合版を作成 | `python _build.py` |
+| 実機を使わずテストし、複合版を作成 | `python _build.py --target tinybit` |
 | テスト後に転送用の複合版も更新 | `python _build.py --apply` |
-| 専用環境と一時ビルドの削除 | リモコンを閉じて `python _cleanup.py` |
+| 専用環境と一時ビルドの削除 | リモコンを閉じて `python _cleanup.py --target tinybit` |
 
 起動時に PC 環境を自動確認します。リモコンからの USB 自動転送は Windows 専用です。起動後 30 秒以内に右下の赤い「プログラム転送」を押し、USB の接続先と上書きを確認してから書き込みます。Bluetooth 接続や映像表示を始めるとボタンは消えます。ほかの OS では [メーカーの USB 転送手順](https://microbit.org/get-started/user-guide/transfer-code-to-the-microbit/) を参照してください。POSIX シェルの起動入口は `./aidiy_tinybit` です（実機での利用可否は OS・機器によります）。
 
