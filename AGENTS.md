@@ -33,6 +33,7 @@
 | VS Code 拡張（Code / Live） | [`frontend_aide,VSCodeチャット拡張変更手順.md`](./_AIDIY/knowledge/frontend_aide,VSCodeチャット拡張変更手順.md) |
 | frontend_diag / 環境診断・付箋メモ | [`frontend_diag,環境診断運用.md`](./_AIDIY/knowledge/frontend_diag,環境診断運用.md) |
 | Discord・Slack | [`frontend_channels,Discord接続変更手順.md`](./_AIDIY/knowledge/frontend_channels,Discord接続変更手順.md) |
+| frontend_robo / Tiny:bit（実験的機能） | [frontend_robo,Tinybit運用手順.md](./_AIDIY/knowledge/frontend_robo,Tinybit運用手順.md) |
 | AI コア / Code CLI / MCP | [`AIコアWebSocket仕様.md`](./_AIDIY/knowledge/backend_server,frontend_avatar,frontend_web,AIコアWebSocket仕様.md)、[`CodeCLI追加手順.md`](./_AIDIY/knowledge/共通,CodeCLI追加手順.md)、[`MCP活用手順.md`](./_AIDIY/knowledge/backend_server,backend_tools,MCP活用手順.md) |
 | Hermes の Provider / Slash Command、Pi の AiDiy 連携 | [`command_hermes,Provider一覧と選択ロジック.md`](./_AIDIY/knowledge/command_hermes,Provider一覧と選択ロジック.md)、[`command_hermes,Slash Command一覧.md`](./_AIDIY/knowledge/command_hermes,Slash Command一覧.md)、[`command_pi,AiDiy連携.md`](./_AIDIY/knowledge/command_pi,AiDiy連携.md) |
 | GitHub issue 運用 | [`共通,GitHubIssue運用手順.md`](./_AIDIY/knowledge/共通,GitHubIssue運用手順.md) |
@@ -68,6 +69,7 @@
 | `command_codex` | `aidiy_codex` CLI 基盤（Apache-2.0 の Codex を内包し、`_build.py` でコンパイルして `~/.aidiy/bin/codex` に配置） | 常駐なし | [AGENTS.md](./command_codex/AGENTS.md)、[変更点と最新版再移行要点](./command_codex/変更点と最新版再移行要点.md) |
 | `frontend_web` | 通常 Web UI（Vue 3 + Vite + TypeScript） | 8090 | [AGENTS.md](./frontend_web/AGENTS.md) |
 | `frontend_avatar` | Electron / Web デュアルモードの AI Avatar | 8092 | [AGENTS.md](./frontend_avatar/AGENTS.md) |
+| `frontend_robo` | Tiny:bit / Tiny:bit Plus 用 PC リモコン・開発資料（実験的機能、標準セットアップと一括起動の対象外） | 常駐なし | [AGENTS.md](./frontend_robo/AGENTS.md) |
 | `frontend_aide` | AIDE / HUB / Term / Browser / Navi / Code / Live / Task / Team / CPU の共通 Vue 画面、Git パネルと各単独起動 | 自動 | [AGENTS.md](./frontend_aide/AGENTS.md)、[host](./frontend_aide/host/AGENTS.md)（VS Code 拡張 Code / Live）、[viewer](./frontend_aide/viewer/AGENTS.md)（ファイルAPI・Office表示） |
 | `frontend_channels` | Discord（Hermes / Pi チャット・AIコア Live 音声）と Slack（双子、音声なし）の任意起動 Bot | 待受なし | [AGENTS.md](./frontend_channels/AGENTS.md)、[discord](./frontend_channels/discord/AGENTS.md)、[slack](./frontend_channels/slack/AGENTS.md) |
 

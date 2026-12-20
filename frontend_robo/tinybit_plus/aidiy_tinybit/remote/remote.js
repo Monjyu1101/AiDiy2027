@@ -17,13 +17,15 @@ function 案内(text, error=false) {
 }
 
 // 起動時だけ表示し、接続を取り消しても再表示しない。
-const 転送期限 = setTimeout(転送ボタンを隠す, 30000)
+const USB転送対応 = new URLSearchParams(window.location.search).get('usbTransfer') === '1'
+const 転送期限 = USB転送対応 ? setTimeout(転送ボタンを隠す, 30000) : null
+$('transfer').hidden = !USB転送対応
 function 転送ボタンを隠す() {
   clearTimeout(転送期限)
   $('transfer').hidden = true
 }
 $('transfer').onclick = async () => {
-  if ($('transfer').hidden || 本体 || 選択中 || 受信中) return
+  if (!USB転送対応 || $('transfer').hidden || 本体 || 選択中 || 受信中) return
   転送ボタンを隠す()
   $('connect').disabled = $('view').disabled = $('pcCheck').disabled = true
   案内('USB 書き込み画面を閉じると、リモコンに戻ります。')
@@ -114,7 +116,7 @@ function 演出確認(先頭) {
 }
 $('effectsOpen').onclick = () => {
   if (!本体?.拡張 || 走行) return
-  停止()
+  停止(true)
   $('fxResult').textContent = '設定は接続中のみ有効です。'
   $('voicePanel').hidden = !本体.音声対応
   $('voiceOld').hidden = !!本体.音声対応
@@ -122,6 +124,10 @@ $('effectsOpen').onclick = () => {
   $('effects').showModal()
 }
 $('effectsClose').onclick = () => $('effects').close()
+$('effectsStop').onclick = () => {
+  if (音声処理) 音声中止()
+  else 停止(true)
+}
 $('level').oninput = () => $('levelOut').textContent = $('level').value+'%'
 $('period').oninput = () => $('periodOut').textContent = (+$('period').value/1000).toFixed(1)+' 秒'
 $('swap').onchange = () => {
@@ -162,6 +168,7 @@ function 表示更新() {
   $('connect').classList.toggle('active', ready)
   $('connect').querySelector('span').textContent = ready ? 'Bluetooth を切断' : (本体 || 選択中) ? '接続を中止' : 'Bluetooth で接続'
   const 拡張画面 = !ready || 本体.拡張
+  for (const id of ['effectsStop','pcStop']) $(id).disabled = !ready
   for (const id of ['effectsOpen','hazard']) {
     $(id).hidden = !拡張画面
     $(id).disabled = !ready || !!走行
@@ -257,8 +264,20 @@ for (const btn of 回数ボタン) btn.onclick = () => {
 }
 window.addEventListener('keydown',e => {
   if (e.code === 'Space' && e.target.closest?.('header button, #transfer') && !走行 && !本体?.接続済) return
-  if ($('pcReport').open && e.code === 'Space') { e.preventDefault(); 停止(true); return }
-  if ($('select').open || $('effects').open || $('pcReport').open) return
+  if ($('select').open) return
+  if ($('effects').open || $('pcReport').open) {
+    // 入力欄の空白・ボタンのキーボード操作は奪わない。Escape は既定の画面終了も行う。
+    const 停止キー = e.code === 'Escape' ||
+      e.code === 'Space' && !e.target.closest?.('input, textarea, select, button, summary, a, [contenteditable]')
+    if (停止キー) {
+      if (e.code === 'Space') e.preventDefault()
+      if (!e.repeat) {
+        if (音声処理) 音声中止()
+        else 停止(true)
+      }
+    }
+    return
+  }
   if (e.target instanceof HTMLSelectElement && e.code !== 'Escape') return
   if (e.code === 'Space' || e.code === 'Escape') {
     e.preventDefault()

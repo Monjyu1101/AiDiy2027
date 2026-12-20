@@ -1261,3 +1261,119 @@ test('判断用画像は視点とセンサーをセットにし、入力切替�
   運転.停止()
   assert.equal(運転.判断を反映(外部.番号,'後退'),false)
 })
+
+test('配布用の複合版と公式デモは、同梱された SHA-256 と一致する', () => {
+  const {createHash} = require('node:crypto')
+  const digest = path => createHash('sha256').update(readFileSync(join(__dirname,path))).digest('hex')
+  assert.equal(digest('../firmware/tinybit-plus-ble.hex'),
+    readFileSync(join(__dirname,'../firmware/tinybit-plus-ble.sha256'),'utf8').trim())
+  assert.equal(digest('../../1_デモ_bluetooth/microbit-Bluetooth-Control_with_UltrasonicV2.hex'),
+    'bae5ca0dfce3364835a6b96f5fa4357d6b24270c43858ca2ed7e5a3d5f9399dd')
+  assert.equal(digest('../../2_デモ_camera/microbit-wifi_tinybit_AP.hex'),
+    '46eb58fdb9ec722b84e55d7799023c73be577beb9328c406e91cd4cd1d24c3c3')
+})
+
+function 模擬リモコン(転送対応, 機体あり=true) {
+  const b = 基板()
+  b.wait(8000)
+  b.wait(4000)
+  b.event.connect()
+  b.send('?')
+  b.send('K1')
+  const 送信 = [], キー割当 = new Map(), 部品 = new Map()
+  let 転送画面 = 0
+  class 要素 {
+    constructor(name) {
+      this.name = name
+      this.children = []
+      this.classList = {toggle(){},add(){},remove(){}}
+      this.dataset = {}
+      this.value = ''
+      this.open = false
+      this.hidden = false
+    }
+    addEventListener() {}
+    setAttribute() {}
+    hasAttribute() { return false }
+    append(...nodes) { this.children.push(...nodes) }
+    replaceChildren(...nodes) { this.children = nodes }
+    showModal() { this.open = true }
+    close() { this.open = false }
+    getContext() { return {} }
+    querySelector() { return new 要素('span') }
+    closest(selector) { return selector.split(',').map(s=>s.trim()).includes(this.name) ? this : null }
+  }
+  class 入力欄 extends 要素 {}
+  class 選択欄 extends 要素 {}
+  const el = id => {
+    if (!部品.has(id)) 部品.set(id,new 要素(id))
+    return 部品.get(id)
+  }
+  const api = {
+    停止(){},終了前(){},機器一覧(){},映像エラー(){},画像(){},
+    PC環境(){ return null },
+    プログラム転送(){ 転送画面++; return true }
+  }
+  const context = vm.createContext({
+    TextEncoder,TextDecoder,URLSearchParams,performance,
+    setTimeout(){return 0},clearTimeout(){},setInterval(){return 0},clearInterval(){},
+    document:{getElementById:el,querySelectorAll:()=>[],hasFocus:()=>true,
+      addEventListener(){},createElement:name=>new 要素(name),hidden:false},
+    navigator:{},
+    window:{リモコン:api,location:{search:転送対応 ? '?usbTransfer=1' : '?usbTransfer=0'},
+      addEventListener:(key,fn)=>キー割当.set(key,fn)},
+    HTMLInputElement:入力欄,HTMLSelectElement:選択欄,
+    write(command){ 送信.push(command); b.send(command.slice(0,-1)) }
+  })
+  for (const name of ['ble.js','step.js','pc-camera.js','remote.js','environment.js']) {
+    vm.runInContext(readFileSync(join(__dirname,name),'utf8'),context,{filename:name})
+  }
+  if (機体あり) vm.runInContext(`本体 = new 車体(msg=>{throw Error(msg)})
+    Object.assign(本体,{接続済:true,拡張:true,顔対応:true,自動追跡:true,音声対応:true,顔状態:2,
+      tx:{properties:{write:true},writeValueWithResponse(data){write(new TextDecoder().decode(data))}}})`,context)
+  return {
+    b,el,送信,転送画面:()=>転送画面,
+    受信で顔確認(n=5) {for(let i=0;i<n;i++){b.wait(1000);b.send('H')} b.frame(左枠);b.frame(左枠)},
+    キー(code, tag='div') {
+      let prevented=false
+      const target=tag==='input' ? new 入力欄(tag) : tag==='select' ? new 選択欄(tag) : new 要素(tag)
+      キー割当.get('keydown')({code,target,preventDefault(){prevented=true},repeat:false})
+      return prevented
+    }
+  }
+}
+
+for (const [入口,画面,停止] of [
+  ['effectsOpen','effects','effectsStop'],['pcCheck','pcReport','pcStop']
+]) test(画面+'：表示時に顔追跡を止め、いつでも停止できる', async () => {
+  const m = 模擬リモコン(true)
+  m.受信で顔確認()
+  assert.notDeepEqual(m.b.motor(),静止)
+  m.el(入口).onclick()
+  assert.equal(m.el(画面).open,true)
+  assert.deepEqual(m.送信,['0#'])
+  assert.deepEqual(m.b.motor(),静止)
+  await Promise.resolve()
+  m.受信で顔確認(6)
+  assert.deepEqual(m.b.motor(),静止)
+  assert.equal(m.キー('Space','input'),false)
+  assert.equal(m.キー('Space','button'),false)
+  assert.deepEqual(m.送信,['0#'])
+  m.el(停止).onclick()
+  assert.deepEqual(m.送信,['0#','0#'])
+  await Promise.resolve()
+  assert.equal(m.キー('Escape'),false)
+  assert.deepEqual(m.送信,['0#','0#','0#'])
+})
+
+test('USB 自動転送を利用できない環境ではボタンも転送要求も有効にしない', async () => {
+  const unsupported = 模擬リモコン(false)
+  assert.equal(unsupported.el('transfer').hidden,true)
+  await unsupported.el('transfer').onclick()
+  assert.equal(unsupported.転送画面(),0)
+  const windows = 模擬リモコン(true,false)
+  assert.equal(windows.el('transfer').hidden,false)
+  await windows.el('transfer').onclick() // 実際の IPC は模擬する。
+  assert.equal(windows.転送画面(),1)
+  assert.equal(windows.el('transfer').hidden,true)
+})

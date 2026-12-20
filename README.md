@@ -20,6 +20,7 @@
 - [backend_taskteam/AGENTS.md](./backend_taskteam/AGENTS.md)
 - [frontend_web/AGENTS.md](./frontend_web/AGENTS.md)
 - [frontend_avatar/AGENTS.md](./frontend_avatar/AGENTS.md)
+- [frontend_robo/AGENTS.md](./frontend_robo/AGENTS.md)（実験的機能）
 - [frontend_diag/AGENTS.md](./frontend_diag/AGENTS.md)
 - [frontend_aide/AGENTS.md](./frontend_aide/AGENTS.md)
 - [frontend_channels/slack/AGENTS.md](./frontend_channels/slack/AGENTS.md)
@@ -47,6 +48,7 @@
 - バックエンド TaskTeam: `backend_taskteam`（ポート 8093、AIタスク実行 + 定期タスクと複数AIエージェントのチーム活動を統合した FastAPI）
 - フロントエンド Web: Node.js + Vue 3 + Vite + TypeScript + Pinia
 - フロントエンド Avatar: Node.js + Vue 3 + Vite + TypeScript + Electron
+- フロントエンド Robo（実験的機能）: `frontend_robo` の Tiny:bit / Tiny:bit Plus 用 PC リモコン `aidiy_tinybit`、複合ファームウェアと日本語ガイド。標準構成とは独立。[使い方](./frontend_robo/README.md)
 - フロントエンド VS Code: Node.js + Vue 3 共通画面 + TypeScript + VS Code Extension API + Electron（AiDiy (Code) / AiDiy (Live) の 2 拡張と単独起動版。さらに開発スペース `aidiy_aide` の部品としても動作、常駐なし）
 - フロントエンド Slack: Node.js + Vue 3 接続パネル + Electron / Web + TypeScript（HTTPS定期取得によるHermes / Piチャット、音声なし）
 - フロントエンド Discord: Node.js + Vue 3 接続パネル + Electron / Web + TypeScript + discord.js（Hermes / Pi チャットと AIコア Live 音声接続、任意起動の Bot）
@@ -129,6 +131,8 @@ python _setup.py
 11. `command_codex` の `aidiy_codex` コンパイル（既定 No。Rust・llvm-mingw が前提で、独立プロセスで実行し完了を待たない。release は 1 時間以上）
 12. `frontend_aide` の共通 Vue 依存、AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / Git / CPU のセットアップ、ランチャー登録、VS Code CLI がある場合の Code / Live 拡張配置
 13. Channels (Discord / Slack) を一括選択し、`frontend_channels/discord` と `frontend_channels/slack` の依存・パネル・ランチャーを準備
+
+**Robo（実験的機能）は別セットアップです。** 必要な場合だけ `frontend_robo` で `python _setup.py` を実行します。AiDiy の標準セットアップ・一括起動には含まれません。[専用の準備と起動](./frontend_robo/README.md#実験用リモコンの起動)
 
 通常セットアップでは、Git 未管理の配置先に `.git_local` を準備します。変更履歴の用途と扱いは [ローカル Git 管理](./_AIDIY/knowledge/共通,ローカルGit管理.md) を参照してください。
 

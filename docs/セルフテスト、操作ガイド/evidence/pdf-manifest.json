@@ -1,6 +1,6 @@
 {
   "count": 31,
-  "pages": 451,
+  "pages": 452,
   "generation": "docs/セルフテスト、操作ガイド/_tools/総合テストPDF.mjs",
   "files": [
     {
@@ -42,10 +42,10 @@
     {
       "file": "セルフテスト,aidiy_codex,操作編.pdf",
       "pages": 8,
-      "sha256": "e0a93da5459c44e07569e64622adb98b55913c80b913b665bb9ca3b348af2e29",
-      "source_sha256": "51895b8c8c8132d528fbe0ba230125a0292c6586231f28c4d6c969a928633176",
-      "review": "対応するOpenAI OAuthモデルの速度選択と、保存値を引き継ぐ直接実行の例を追加。",
-      "alignment_review": "5～8ページでモデル選択、処理速度、会話、終了、確認範囲の掲載位置を確認。",
+      "sha256": "e33925952ae6b8e9cd6eb6a32b0e4a271b858712f3313fdfa68bc3c4e64592ea",
+      "source_sha256": "db1086ca618a4c033bdc94a33f172e1437d9c5c8653b5a91a7e4029f68ff829f",
+      "review": "_build.py を案内する現行Markdownから再生成。過去の実機記録を保持。",
+      "alignment_review": "2026-12-21: 全ページを画像化して表示を確認し、現行本文・生成PDFのSHA-256を照合。実機の再試験は行っていない。",
       "generation": "総合テストPDF.mjs / Headless Chromium"
     },
     {
@@ -194,11 +194,11 @@
     },
     {
       "file": "セルフテスト,frontend_web,AiDiy編.pdf",
-      "pages": 18,
-      "sha256": "0e6a0c9a08c08948fd680a9b8cf76bbd511388507419266e7c2b7f5f96c4b11f",
-      "source_sha256": "cdfadb72d09b5fa6f81bf420f77426eed4956910d6922e76b51f5c666b42e29b",
-      "review": "現行Markdownから再生成。過去の実機記録は今回の再試験ではない。",
-      "alignment_review": "2026-12-06: Markdown・画像・PDFリンク・ファイルハッシュを照合。",
+      "pages": 19,
+      "sha256": "a89b7a5601a33e891ae7ff5c61cebf9b03941fbbe689dc94ae5d69836914e924",
+      "source_sha256": "cb494216f6052c9572fbf278c85fbd8caa5a2ee309db7c476892234fdd683bc8",
+      "review": "Xその他13項目・鈴鹿ライダー／ラリー・ドッグファイター対応の現行Markdownから再生成。",
+      "alignment_review": "2026-12-21: 全ページを画像化して表示を確認し、現行本文・生成PDFのSHA-256を照合。実機の再試験は行っていない。",
       "generation": "総合テストPDF.mjs / Headless Chromium"
     },
     {

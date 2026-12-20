@@ -58,18 +58,15 @@ const degToRad = (deg) => deg * Math.PI / 180;
 
 const orbitRadius = (au) => 12 + Math.sqrt(au / 30.069) * 112;
 
-const getSimulationDate = () => new Date(todayUtc + dayOffset * DAY_MS);
-
 const formatDate = (date) => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  const weekday = ['日', '月', '火', '水', '木', '金', '土'][date.getDay()];
+  const year = date.getUTCFullYear();
+  const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(date.getUTCDate()).padStart(2, '0');
+  const weekday = ['日', '月', '火', '水', '木', '金', '土'][date.getUTCDay()];
   return `${year}年${month}月${day}日 (${weekday})`;
 };
 
-const formatOffset = () => {
-  const roundedOffset = Math.round(dayOffset);
+const formatOffset = (roundedOffset) => {
   if (roundedOffset === 0) return '今日';
   const absDays = Math.abs(roundedOffset);
   const direction = roundedOffset > 0 ? '後' : '前';
@@ -285,8 +282,10 @@ const createPlanets = () => {
 };
 
 const updateDateLabels = () => {
-  dateLabel.textContent = formatDate(getSimulationDate());
-  offsetLabel.textContent = formatOffset();
+  // 起点はブラウザーの暦日を UTC で表した値。表示だけを同じ日数に丸める。
+  const roundedOffset = Math.round(dayOffset);
+  dateLabel.textContent = formatDate(new Date(todayUtc + roundedOffset * DAY_MS));
+  offsetLabel.textContent = formatOffset(roundedOffset);
 };
 
 const setSpeedFromSlider = () => {

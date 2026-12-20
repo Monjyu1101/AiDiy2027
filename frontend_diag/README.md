@@ -466,7 +466,7 @@ Tools 接続中に専用タブで開始すると、`_config/AiDiy_key.json` の�
 
 ### 判断系の候補管理
 
-autoの優先順は `openai_oauth` → `google_agy`（テキストのみ）→ `freeai_chat` → `google_chat` → `openai_decisions`。起動チェックに成功した方式だけを優先対象にする。
+判断の `auto` は `openai_oauth` → `google_agy`（テキストのみ）→ `freeai_decisions` → `google_decisions` → `openai_decisions` の順に、起動確認済みの方式から1件を選びます。実行時のエラーで次の方式へ再送しません。旧 `freeai_chat`・`google_chat` は明示指定のみです。
 
 API方式とOpenAI OAuthの候補は `DECISION_MODEL_CANDIDATES` で絞ります。OpenAI両方式は `gpt-6-luna`、Google専用API両方式は `gemini-decision-2`（既定）と認証付き一覧にある `gemini-decision-1` を候補にします。旧Chat方式は `gemini-helium` です。AGY は `agy models` の取得結果が候補です。
 

@@ -172,9 +172,9 @@ Chat / Code は既存 MCP、Live / Prediction は非公開の固定 loopback ア
 
 ### 判断系の候補管理
 
-autoの優先順は `openai_oauth` → `google_agy`（テキストのみ）→ `freeai_chat` → `google_chat` → `openai_decisions`。起動チェックに成功した方式だけを優先対象にする。
+判断の `auto` は `openai_oauth` → `google_agy`（テキストのみ）→ `freeai_decisions` → `google_decisions` → `openai_decisions` の順に、起動確認済みの方式から1件を選びます。実行時のエラーで次の方式へ再送しません。旧 `freeai_chat`・`google_chat` は明示指定のみです。
 
-判断系の候補方針は `frontend_diag/diag/モデル情報/decisions_info.mjs` の `DECISION_MODEL_CANDIDATES` で書き出す候補を絞って管理する。現在はOpenAI両方式が `gpt-6-luna`、FreeAI/Geminiが `gemini-helium`。将来別モデルへ変更するときはこの候補配列を調整し、認証付き一覧を再取得・書き出しする。実行側や画面にモデル固定・恒久的な選択禁止は置かない。
+判断系の候補方針は `frontend_diag/diag/モデル情報/decisions_info.mjs` の `DECISION_MODEL_CANDIDATES` で書き出す候補を絞って管理する。現在はOpenAI両方式が `gpt-6-luna`、Google専用API両方式が既定の `gemini-decision-2` と取得済みの `gemini-decision-1`、旧Chat方式が `gemini-helium`。将来別モデルへ変更するときはこの候補配列を調整し、認証付き一覧を再取得・書き出しする。実行側や画面にモデル固定・恒久的な選択禁止は置かない。
 
 モデルIDの同期元は `frontend_diag/diag/モデル情報/decisions_info.mjs` の定数と `backend_server/AIコア/AI判断共通.py`。認証付き一覧で実在を確認し、番号やaliasの解決先を推測して候補を生成しない。
 

@@ -133,6 +133,7 @@ Pi・Hermes・Codex の土台更新や独自機能の再移植は、下の [再�
 | frontend_avatar、Electron、VRM / VRMA、音声 | [`frontend_avatar,変更チェック.md`](./frontend_avatar,変更チェック.md)、[`frontend_avatar,ElectronIPC追加手順.md`](./frontend_avatar,ElectronIPC追加手順.md)、[`frontend_avatar,VRM_VRMA追加手順.md`](./frontend_avatar,VRM_VRMA追加手順.md)、[`frontend_avatar,frontend_web,アバター表示とVRMA.md`](./frontend_avatar,frontend_web,アバター表示とVRMA.md)、[`backend_server,frontend_avatar,AI音声処理.md`](./backend_server,frontend_avatar,AI音声処理.md) |
 | VS Code の AiDiy Code / AiDiy Live 拡張を変更・検証・配布する | [`frontend_aide,VSCodeチャット拡張変更手順.md`](./frontend_aide,VSCodeチャット拡張変更手順.md) |
 | Discord の Code / Live 接続、Bot 設定、音声中継を変更・検証する | [`frontend_channels,Discord接続変更手順.md`](./frontend_channels,Discord接続変更手順.md) |
+| Tiny:bit の PC リモコン・車体プログラムを確認する（実験的機能） | [frontend_robo の開発・運用手順](./frontend_robo,Tinybit運用手順.md) |
 | command_hermes の CLI 起動・確認 | [`command_hermes,backend_server,運用手順.md`](./command_hermes,backend_server,運用手順.md) |
 | backend_tools の起動・SSE・環境変数 | [`backend_tools,backend_server,運用手順.md`](./backend_tools,backend_server,運用手順.md) |
 | バックアップ保存先、旧 `.backup_local/`・`backup/` から `.aidiy_backup/` への移行、保存版との比較 | [`command_hermes,共通,MCPバックアップ検証手順.md`](./command_hermes,共通,MCPバックアップ検証手順.md) |

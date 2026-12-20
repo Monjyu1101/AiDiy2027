@@ -23,6 +23,7 @@ AiDiy は、日本語を第一言語とするフルスタック業務システ�
 - Frontend Web: Vue 3 + Vite + TypeScript の業務 UI。T日誌の一覧・編集は Apps の日誌 API と専用 SQLite DB を利用（8090）。
 - Fファイリング（Core / Web）: F文書分類、F文書内容、F文書発行、F文書印刷。原本・改訂の保管、カメラとAI入力候補、売上伝票のPDF化、分類別の逐次印刷と共通の印刷確認に対応。[仕様・運用](./_AIDIY/knowledge/共通,文書ファイリング.md)。
 - Frontend Avatar: Electron / Web デュアルモードの AI Avatar UI（ポート 8092）。
+- Frontend Robo: Tiny:bit / Tiny:bit Plus 用 PC リモコンと開発資料（実験的機能、標準セットアップ・一括起動の対象外）。[詳細](./frontend_robo/AGENTS.md)
 - Frontend VS Code: VS Code 拡張 2 種（AIコアの各 Code CLI を選択し、未接続時は Hermes / Pi / Gemini を選択して直接実行する AiDiy (Code)、AIコアへ接続する音声会話の AiDiy (Live)）と単独起動版（常駐なし）。どちらも開発スペース（`aidiy_aide`）の部品としても動作。
 - Frontend Discord: Hermes / Pi チャットと AIコア Live 音声会話をつなぐ任意起動の Discord Bot（接続パネル付き）。
 - Frontend Slack: HTTPS の定期取得で Hermes / Pi チャットへ接続する任意起動の Slack Bot（音声なし）。Discord 版と双子の接続パネルで、両方をそろえて保守する。

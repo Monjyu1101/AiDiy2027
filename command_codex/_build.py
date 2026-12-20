@@ -61,8 +61,10 @@ import argparse
 import filecmp
 import importlib.util
 import json
+import ntpath
 import os
 import platform
+import re
 import shutil
 import shlex
 import subprocess
@@ -586,10 +588,71 @@ def load_process_helper():
     return module
 
 
+def compile_worker_matches(process: dict, status: dict, parse_arguments) -> bool:
+    pid = status.get("pid")
+    if process.get("ProcessId") != pid:
+        return False
+    command = process.get("CommandLine")
+    if not isinstance(command, str) or not command:
+        return False
+
+    # Linux の ps は引用符を失うため、得られる場合は /proc の実引数を使う。
+    folder = status.get("作業フォルダ")
+    argv = None
+    if sys.platform == "linux" and not IS_WINDOWS:
+        proc = Path("/proc") / str(pid)
+        try:
+            argv = [os.fsdecode(arg) for arg in (proc / "cmdline").read_bytes().removesuffix(b"\0").split(b"\0")]
+            folder = os.readlink(proc / "cwd")
+        except OSError:
+            pass
+    if argv is None:
+        try:
+            argv = parse_arguments(command, IS_WINDOWS)
+        except ValueError:
+            return False
+    paths = ntpath if IS_WINDOWS else os.path
+    if not argv or not re.fullmatch(r"(?:python(?:w|[0-9]+(?:\.[0-9]+)*t?)?|py)(?:\.exe)?",
+                                    paths.basename(argv[0]), re.IGNORECASE):
+        return False
+
+    # 既知の Python 起動オプションだけを読み飛ばし、スクリプト本体の位置を照合する。
+    i = 1
+    while i < len(argv):
+        arg = argv[i]
+        if arg == "-X":
+            if i + 1 >= len(argv) or argv[i + 1] != "utf8":
+                return False
+            i += 2
+        elif arg in ("-B", "-E", "-I", "-s", "-S", "-u", "-Xutf8"):
+            i += 1
+        elif arg == "--":
+            i += 1
+            break
+        else:
+            break
+    if i == len(argv):
+        return False
+    script = argv[i]
+    if not paths.isabs(script):
+        # 相対名だけで別のクローンや同名スクリプトを終了しない。
+        if not isinstance(folder, str) or not paths.isabs(folder):
+            return False
+        script = paths.join(folder, script)
+    if paths.normcase(paths.normpath(script)) not in {
+        paths.normcase(paths.normpath(paths.join(str(CODEX_DIR), name)))
+        for name in ("_build.py", "_compile.py")
+    }:
+        return False
+    # ステータス照会・中止コマンドや、後続の引数にだけパスを含む別プロセスは対象外。
+    return not any(arg in ("--status", "--check", "--cancel", "--detach", "--help", "-h")
+                   for arg in argv[i + 1:])
+
+
 def cancel_compile(reason: str = "クリーンアップ") -> bool:
     """実行中のコンパイル（本スクリプトと配下の cargo / rustc）を中止する。
 
-    状態ファイルの pid が本スクリプト（_build.py）を実行中の場合だけ、そのプロセスツリーを終了する。
+    状態ファイルの pid がこのチェックアウトの _build.py（旧名 _compile.py を含む）を実行中の場合だけ終了する。
     PID が再利用された別プロセスは対象にしない。実行中でない・中止できた場合は True。
     中止だけではビルド作業フォルダ（~/.aidiy/cache/codex/target）を残す（全体 cleanup は選択に応じて別に削除する）。
     """
@@ -598,13 +661,19 @@ def cancel_compile(reason: str = "クリーンアップ") -> bool:
         print_info("実行中の aidiy_codex のコンパイルはありません。")
         return True
     pid = status["pid"]
-    print_warning(f"aidiy_codex のコンパイルが実行中です（pid {pid}、開始 {status.get('開始日時')}）。中止します。")
-
-    def matches(process: dict) -> bool:
-        return process.get("ProcessId") == pid and "_build.py" in str(process.get("CommandLine") or "")
-
     try:
-        stopped = load_process_helper().stop_matching(matches, print_info, print_error, "aidiy_codex のコンパイル")
+        helper = load_process_helper()
+
+        def matches(process: dict) -> bool:
+            return compile_worker_matches(process, status, helper.process_arguments)
+
+        own_process = any(matches(process) for process in helper.list_processes())
+        if not own_process and pid_alive(pid):
+            print_error(f"pid {pid} がこのチェックアウトの aidiy_codex ビルドだと確認できないため、中止していません。")
+            return False
+        if own_process:
+            print_warning(f"aidiy_codex のコンパイルが実行中です（pid {pid}、開始 {status.get('開始日時')}）。中止します。")
+        stopped = not own_process or helper.stop_matching(matches, print_info, print_error, "aidiy_codex のコンパイル")
     except Exception as e:  # 補助処理を読めない場合も、止めたことにはしない
         print_error(f"aidiy_codex のコンパイルを中止できません: {e}")
         return False
@@ -747,7 +816,7 @@ def compile_codex(release: bool = True, jobs: int | None = None, low_memory: boo
 def compile_with_status(release: bool, jobs: int | None, low_memory: bool = False) -> bool:
     """状態ファイルを更新しながらビルドする。中断・異常終了でも結果を残す。"""
     previous = read_status()
-    base = {"pid": os.getpid(), "種類": "release" if release else "debug",
+    base = {"pid": os.getpid(), "種類": "release" if release else "debug", "作業フォルダ": str(Path.cwd()),
             "開始日時": previous.get("開始日時") if previous.get("pid") == os.getpid() else now_iso(),
             "ログ": previous.get("ログ") if previous.get("pid") == os.getpid() else None}
     write_status(状態="コンパイル中", **base)
@@ -794,7 +863,8 @@ def start_detached(release: bool, jobs: int | None, low_memory: bool = False) ->
     finally:
         log.close()
     # 子が自分の状態を書く前でも、呼び出し元がすぐ「コンパイル中」と表示できるようにする。
-    write_status(状態="コンパイル中", pid=child.pid, 種類="release" if release else "debug", 開始日時=now_iso(), ログ=str(LOG_FILE))
+    write_status(状態="コンパイル中", pid=child.pid, 種類="release" if release else "debug",
+                 開始日時=now_iso(), ログ=str(LOG_FILE), 作業フォルダ=str(CODEX_DIR))
     print_success(f"コンパイルを独立プロセスで開始しました（pid {child.pid}）。ログ: {LOG_FILE}")
     return 0
 

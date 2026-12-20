@@ -1,4 +1,6 @@
-# Tiny:bit を micro:bit V2 で動かす
+# frontend_robo：Tiny:bit（実験的機能）
+
+`frontend_robo` は、micro:bit V2 搭載の Tiny:bit / Tiny:bit Plus 用に、PC リモコン、複合ファームウェア、使い方をまとめた実験的機能です。AiDiy の標準セットアップ・一括起動には含まれません。実装の入口は [AGENTS.md](./AGENTS.md)、実機なしの確認は [セルフテスト](../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_tinybit,実験的機能編.md) を参照してください。
 
 ## 実験用リモコンの起動
 
@@ -6,13 +8,13 @@
 
 | 目的 | Windows の操作 |
 | --- | --- |
-| 初回の準備 | Node.js 24 と Python 3.10 以上を用意し、`python _setup.py` |
+| 初回の準備 | Node.js 24（npm 付き）と Python 3.10 以上（Tkinter 付き）を用意し、`python _setup.py` |
 | リモコン起動 | [aidiy_tinybit.cmd](./aidiy_tinybit.cmd) をダブルクリック、または PowerShell で `.\aidiy_tinybit.cmd` |
 | 実機を使わずテストし、複合版を作成 | `python _build.py` |
 | テスト後に転送用の複合版も更新 | `python _build.py --apply` |
 | 専用環境と一時ビルドの削除 | リモコンを閉じて `python _cleanup.py` |
 
-起動時に PC 環境を自動確認します。実機への書き込みは起動後 30 秒以内に右下の赤い「プログラム転送」を押し、USB の接続先と上書きを確認してから行います。Bluetooth 接続や映像表示を始めるとボタンは消えます。
+起動時に PC 環境を自動確認します。リモコンからの USB 自動転送は Windows 専用です。起動後 30 秒以内に右下の赤い「プログラム転送」を押し、USB の接続先と上書きを確認してから書き込みます。Bluetooth 接続や映像表示を始めるとボタンは消えます。ほかの OS では [メーカーの USB 転送手順](https://microbit.org/get-started/user-guide/transfer-code-to-the-microbit/) を参照してください。POSIX シェルの起動入口は `./aidiy_tinybit` です（実機での利用可否は OS・機器によります）。
 
 **初めての方へ**　[写真付きの日本語ガイド](./tinybit_plus/_index.html)を開いてください。Windows では [かんたん起動.cmd](./tinybit_plus/aidiy_tinybit/かんたん起動.cmd) をダブルクリックすると、接続確認と書き込みができます。カメラ付きの Tiny:bit Plus にも対応しています。
 

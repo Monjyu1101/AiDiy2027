@@ -17,3 +17,8 @@
 
 # AIDE の配布用 Windows コマンドは Git の設定にかかわらず CRLF で展開する。
 /frontend_aide/aidiy_*.cmd text eol=crlf
+
+# Tiny:bit の配布 HEX は原本の SHA-256 照合のため改行を変換しない。
+/frontend_robo/tinybit_plus/**/*.hex -text
+/frontend_robo/tinybit_plus/aidiy_tinybit/firmware/tinybit-plus-ble.hex -diff
+/frontend_robo/aidiy_tinybit text eol=lf

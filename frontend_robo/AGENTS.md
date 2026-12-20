@@ -1,0 +1,30 @@
+# frontend_robo 実装概要
+
+## 本書の目的
+
+`frontend_robo` の役割、構成、変更時の入口を示します。プロジェクト共通の方針は [ルート AGENTS.md](../AGENTS.md)、操作手順は [README](./README.md) と [ナレッジ](../_AIDIY/knowledge/frontend_robo,Tinybit運用手順.md) を参照してください。
+
+## 概要
+
+`frontend_robo` は、micro:bit V2 搭載の Yahboom Tiny:bit / Tiny:bit Plus を試す**実験的機能**です。`aidiy_tinybit` の PC リモコン、MakeCode 複合ファームウェアと日本語ガイドを同梱します。AiDiy の標準セットアップ・一括起動・業務用サービスとは独立していて、Core / Apps や業務 DB を必要としません。
+
+主な構成は Electron（リモコン）、Node.js（起動・検証）、Python（準備・USB 転送・音声）、MakeCode TypeScript（車体側）です。手動操作は Bluetooth、車載映像は Wi-Fi、外部カメラ映像は PC で扱います。外部 AI への画像送信や、外部 AI からの自動運転は現行実装に含みません。
+
+## ファイル構成
+
+| パス | 役割 |
+|---|---|
+| `_setup.py` / `_build.py` / `_cleanup.py` | 専用環境の準備・検証と複合ファームウェアのビルド・専用作業領域の削除 |
+| `aidiy_tinybit.cmd` / `aidiy_tinybit` | Windows / POSIX シェル向けの起動入口。リモコンからの USB 自動転送は Windows のみ。起動スクリプトの提供は実機対応の保証とは別 |
+| `tinybit_plus/aidiy_tinybit/remote/` | リモコン。Electron の起動・IPC、BLE、映像、画面と自動テスト |
+| `tinybit_plus/aidiy_tinybit/firmware/` | 車体側 TypeScript と配布用 HEX、照合値。照合対象の HEX は Git の改行変換なしで保持する |
+| `tinybit_plus/aidiy_tinybit/tinybit_plus.py` / `音声合成.py` | PC 側のファームウェア転送・音声処理 |
+| `tinybit_plus/.tinybit/` | 専用の生成物。仮想環境、依存、Electron、ビルドの一時作業。ソース管理対象外 |
+| `tinybit_plus/0_hardware/`〜`3_プログラムガイド/` | ハードウェア、メーカー提供のデモと参考資料。第三者の著作権表示と利用条件を保持する |
+
+## 変更時の確認
+
+- リモコン・ファームウェアの通信を変える場合は、`remote/ble.js`、`firmware/main.ts`、`remote/test.cjs` と関連ガイドを一緒に確認します。メーカー提供のスマホ用デモと AiDiy 複合版は区別します。
+- 原則は実機なしの自動テストです。ビルド、配布用 HEX の更新、USB 書き込み、Bluetooth 操作は別の作業として扱います。単体テストの成功は実機の走行・映像・音声の確認ではありません。
+- 実機操作は明示依頼の範囲に限り、操作ガイドの注意事項を優先します。起動時に車輪が回る版があります。センサーの退避動作を安全装置として扱いません。
+- [開発・運用手順](../_AIDIY/knowledge/frontend_robo,Tinybit運用手順.md)／[セルフテスト・操作ガイド](../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_tinybit,実験的機能編.md)

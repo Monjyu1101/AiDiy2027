@@ -58,8 +58,9 @@ td span{display:inline-block;margin-right:9px}input{max-width:100%;padding:10px;
 @media print{.file,.file p,.file code{color:black;background:white}.file a{display:none}}
 </style>
 </head><body><main>
-<header><a href="../_index.html">← Tiny:bit Plus 総合ガイド</a><b>AiDiy　｜　独自プログラム</b></header>
+<header><a href="../_index.html">← Tiny:bit Plus 総合ガイド</a><b>AiDiy　｜　実験的機能</b></header>
 <h1>AiDiy リモコンの使い方</h1>
+<p>このリモコンは <code>frontend_robo</code> の独立した実験的機能です。AiDiy 全体のセットアップやサービス起動は不要です。</p>
 <p>micro:bit V2 専用の複合版 TB9 です。<a href="#voice">男性の声でしゃべる機能</a>を搭載しています。<a href="#remote">手動運転</a>には Bluetooth を使います。<a href="#face">顔追跡</a>には Wi-Fi 映像が必要です。走らせる前に<a href="#near">接近時の後退</a>と<a href="#edge">黒線の検出と注意点</a>を確認してください。</p>
 <section id="pc"><h2>パソコンの準備と起動</h2>
 <p>エクスプローラーで <b>frontend_robo</b> を開きます。資料の目次がある <code>tinybit_plus</code> の一つ上です。準備済みのパソコンでは、すぐに <b>aidiy_tinybit.cmd</b> をダブルクリックできます。</p>
@@ -93,7 +94,7 @@ td span{display:inline-block;margin-right:9px}input{max-width:100%;padding:10px;
         <li>転送中は USB を抜かずに待ちます。再接続の確認後、リモコンから開いた場合は「閉じてリモコンに戻る」を押し、<a href="#remote">リモコンの使い方</a>に進みます。結果が分からない場合は <a href="../0_hardware/_index.html#usb">USB の確認</a> を確認してください。</li>
       </ol>
       
-<p>Windows では Python 3 と Tkinter が必要です。このフォルダで <code>python tinybit_plus.py --check</code> を実行すると、書き込まずに接続先とファイルを確認できます。</p>
+<p>リモコンからの USB 自動転送は Windows 専用で、Python 3 と Tkinter が必要です。ほかの OS では <a href="https://microbit.org/get-started/user-guide/transfer-code-to-the-microbit/">手動の USB 転送手順</a>を参照してください。このフォルダで <code>python tinybit_plus.py --check</code> を実行すると、書き込まずに接続先とファイルを確認できます。</p>
 <p><a download href="firmware/tinybit-plus-ble.hex">手動でコピーする複合版の .hex</a> ／ <a href="../0_hardware/_index.html#usb">USB とドライバーの確認</a></p></section><section id="remote"><h2>パソコン用 Bluetooth リモコン</h2>
       <p>ここでは <b>リモコン複合版</b> を使います。メーカーのスマホ用プログラムとは別に、このリモコン用に作成したものです。最初は車輪を浮かせ、すぐに電源を切れる状態で試してください。<b>車載カメラの映像を受信すると、自動で顔を追います。Bluetooth 接続中は操作が約 5 秒途切れたときに追跡します。</b> 手動運転だけ試すときは、スマホも含めてカメラ映像の受信を止めてください。</p>
       <h3>パソコンで運転する</h3>
@@ -104,7 +105,7 @@ td span{display:inline-block;margin-right:9px}input{max-width:100%;padding:10px;
         <li>前照灯が白く点くことを確認し、<a href="#effects">「光と音」</a>を試します。最初は<b>低速・1 ステップ</b>で前進を押し、約 0.2 秒で止まるか確認します。矢印キーで前後左右、Q と E で左右の回転、スペースキーで停止します。</li>
         <li>「ステップ数」で 1～5 を選んでから、方向ボタンを 1 回押します。例えば <b>3 を選んで前進</b>すると、約 0.2 秒ずつ 3 回動き、各動作の間に約 0.2 秒止まります。長押しや連打で回数は増えません。</li>
       </ol>
-      <p class="notice"><b>途中で止めるとき</b>　画面の「停止」またはスペースキーで残りの動作を取り消します。本体の A ボタンでも停止でき、その場合は再接続が必要です。止まらない場合は車体の電源を切ってください。</p>
+      <p class="notice"><b>途中で止めるとき</b>　通常の操作画面では「停止」またはスペースキーで残りの動作を取り消します。「光と音」「PC環境」を開くと車体と顔追跡の停止命令を送り、各画面内の「車体を停止」でも操作できます。本体の A ボタンでも停止でき、その場合は再接続が必要です。止まらない場合は車体の電源を切ってください。</p>
       <p class="small">ステップ数は短く動かす回数です。車輪の回転数や進む距離は速度、床、電池の状態で変わります。</p>
       <h3 id="effects">光と音を試す</h3>
       <p>複合版（TB9）を使うと、Bluetooth 接続中は<b>前照灯が白く点灯</b>します。切断すると前照灯と車体の RGB LED が消えます。顔追跡が有効なまま停止中に「Bluetooth を切断」を押すと、約 5 秒後に未接続での顔確認に戻ります。追跡を止めておく場合は先に「停止」を押します。通信が途切れたときも、接続確認が約 3.5 秒届かなければ停止・消灯します。前照灯は接続の目印です。操作できるかは画面の「接続済み」で確認してください。</p>

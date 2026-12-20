@@ -91,8 +91,9 @@ function 開く() {
     if (e.sender !== web || e.senderFrame !== web.mainFrame || 転送画面中) return null
     return 環境確認(ip)
   })
+  const USB転送対応 = process.platform === 'win32'
   ipcMain.handle('プログラム転送', async e => {
-    if (e.sender !== web || e.senderFrame !== web.mainFrame || 転送画面中) return false
+    if (!USB転送対応 || e.sender !== web || e.senderFrame !== web.mainFrame || 転送画面中) return false
     転送画面中 = true
     // 最前面固定したリモコンの後ろに USB の確認画面が隠れないようにする。
     const 固定中 = pins.state(win).pinned
@@ -144,5 +145,5 @@ function 開く() {
     if (action === '説明') shell.openPath(path.resolve(__dirname,'../_index.html'))
   })
   win.once('ready-to-show', () => win.show())
-  win.loadFile(path.join(__dirname,'index.html'))
+  win.loadFile(path.join(__dirname,'index.html'), {query:{usbTransfer: USB転送対応 ? '1' : '0'}})
 }

@@ -23,7 +23,7 @@ async function PC環境を確認() {
   const カメラあり = 映像?.some(d=>d.kind === 'videoinput')
   const 無線状態 = 無線 === true ? '利用可' : 無線 === false ? '要確認' : '未確認'
   const カメラ状態 = カメラあり ? '検出' : '未確認'
-  const 転送可 = pc.Python && pc.Tk && pc.複合版
+  const 転送可 = USB転送対応 && pc.Python && pc.Tk && pc.複合版
   結果.replaceChildren()
   function 見出し(text) {
     const h = document.createElement('h3')
@@ -43,7 +43,7 @@ async function PC環境を確認() {
   項目('外部カメラ',カメラあり ? '映像入力を検出しました' : '未確認　カメラの接続と利用許可をご確認ください')
   項目('車載カメラ',pc.ネットワーク === true ? ip+' と同じネットワークです（映像は未確認）' :
     pc.ネットワーク === null ? 'IP アドレスをご確認ください' : '通信経路は未確認です。車載 Wi-Fi への接続後に再確認してください')
-  見出し('USB でプログラムを転送')
+  見出し(USB転送対応 ? 'USB でプログラムを転送' : 'USB 自動転送は Windows 専用')
   項目('Python・Tkinter',pc.Python ? pc.Python+' ／ Tk '+(pc.Tk || '未確認') : 'Python 3 と Tkinter の導入をご確認ください',!pc.Tk)
   項目('リモコン複合版',pc.複合版 ? 'TB9 の .hex を照合済み' : pc.複合版 === false ? 'ファイルがないか、内容が変わっています' : '未確認',!pc.複合版)
   項目('micro:bit',pc.USB === '未接続' ? '未接続　転送時に USB でつないでください' : pc.USB || 'USB の応答を確認できません')
@@ -52,16 +52,17 @@ async function PC環境を確認() {
   項目('MakeCode',pc.pxt && pc.microbit ? 'pxt '+pc.pxt+' ／ pxt-microbit '+pc.microbit :
     '未確認　frontend_robo で python _setup.py を実行してください')
   ボタン.textContent = 'PC環境'
-  ボタン.classList.add(無線 && 転送可 ? 'ready' : 'warn')
+  ボタン.classList.add(無線 && (!USB転送対応 || 転送可) ? 'ready' : 'warn')
   $('pcRetry').disabled = false
   // 遅れて届いた診断結果で接続・運転・転送の案内を上書きしない。
   if ($('message').hasAttribute('data-pc')) {
     const USB状態 = pc.USB?.startsWith('micro:bit') ? 'V2 検出' : pc.USB === '未接続' ? '未接続' : '要確認'
-    $('message').textContent = 'Bluetooth '+無線状態+'　外部カメラ '+カメラ状態+'　'+(転送可 ? 'USB '+USB状態 : '転送環境 要確認')
+    $('message').textContent = 'Bluetooth '+無線状態+'　外部カメラ '+カメラ状態+'　'+(!USB転送対応 ? 'USB 自動転送は Windows 専用' : 転送可 ? 'USB '+USB状態 : '転送環境 要確認')
   }
 }
 
-$('pcCheck').onclick = () => { 停止(); $('pcReport').showModal() }
+$('pcCheck').onclick = () => { 停止(true); $('pcReport').showModal() }
+$('pcStop').onclick = () => 停止(true)
 $('pcClose').onclick = () => $('pcReport').close()
 $('pcRetry').onclick = PC環境を確認
 PC環境を確認()

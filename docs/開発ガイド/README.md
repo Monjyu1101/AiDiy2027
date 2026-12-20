@@ -16,6 +16,7 @@
   - `taskteam_main.py` : `8093`（AIタスク実行 + 定期タスク + 複数AIエージェントのチーム活動）
 - Web フロントは `frontend_web`、ポート `8090`
 - Avatar フロントは `frontend_avatar`、ポート `8092`
+- Robo は `frontend_robo` の実験的機能。Tiny:bit / Tiny:bit Plus 用 PC リモコンは標準セットアップ・一括起動とは独立。[Robo の開発・運用](../../_AIDIY/knowledge/frontend_robo,Tinybit運用手順.md)
 - VS Code 拡張は `frontend_aide/host`。AiDiy (Code) はオンライン時に Core（`8091`）の AIコアへ接続して各 Code CLI を選び、未接続時は `aidiy_hermes` / `aidiy_pi` を選んで直接起動する。AiDiy (Live) は同じ AIコアへ接続する。どちらも常駐ポートなし（単独起動版は `aidiy_code` / `aidiy_live`）
 - Discord Bot は `frontend_channels/discord`（任意起動、待受ポートなし）。専用テキストチャンネルを `aidiy_hermes` / `aidiy_pi`、専用ボイスチャンネルを Core（`8091`）の AIコア Live へ接続する。起動は `aidiy_discord`
 - Slack Bot は `frontend_channels/slack`。HTTPS の定期取得で専用チャンネルの投稿を Hermes / Pi へ渡し、スレッドへ返信する（音声なし）。起動は `aidiy_slack`
@@ -89,6 +90,7 @@ AiDiy2027/
 │   ├── AGENTS.md / README.md / LICENSE  # 共通方針・ライセンス
 │   ├── discord/               # Discord: src/・panel/・checks/・起動入口
 │   └── slack/                 # Slack: src/・panel/・checks/・起動入口
+├── frontend_robo/             # Tiny:bit の PC リモコン・複合版・ガイド（実験的機能）
 └── docs/
 ```
 
