@@ -1,0 +1,10 @@
+{
+  "name": "aidiy-tinybit-remote",
+  "private": true,
+  "version": "1.0.0",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "node launch.cjs",
+    "test": "node --test test.cjs"
+  }
+}

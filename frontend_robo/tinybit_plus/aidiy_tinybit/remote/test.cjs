@@ -1,0 +1,1263 @@
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const { readFileSync } = require('node:fs')
+const { join } = require('node:path')
+const { stripTypeScriptTypes } = require('node:module')
+const vm = require('node:vm')
+const { 車体 } = require('./ble.js')
+const { ステップ操作 } = require('./step.js')
+const { JPEG抽出, 接続先 } = require('./camera.cjs')
+const { 同じネットワーク, 診断結果 } = require('./environment.cjs')
+
+test('起動診断はカメラへの接続なしで IPv4 とネットマスクを確認する',()=>{
+  const 一覧 = {wifi:[{family:'IPv4',address:'192.168.4.30',netmask:'255.255.255.0',internal:false}]}
+  assert.equal(同じネットワーク('192.168.4.1',一覧),true)
+  assert.equal(同じネットワーク('192.168.4.30',一覧),false)
+  assert.equal(同じネットワーク('192.168.5.1',一覧),false)
+  assert.equal(同じネットワーク('192.168.4.1',{}),false)
+  assert.equal(同じネットワーク('localhost',一覧),null)
+})
+
+test('USB が応答しない場合も完了した PC 側の診断を残す',()=>{
+  const pc = JSON.stringify({Python:'3.14.10',Tk:'9.0',複合版:true})
+  assert.deepEqual(診断結果(pc+'\r\n{"USB"'),JSON.parse(pc))
+  assert.equal(診断結果(pc+'\n{"USB":"未接続"}\n').USB,'未接続')
+  assert.deepEqual(診断結果(''),{})
+})
+
+test('カメラにはプライベート IPv4 の映像取得だけを許可する', () => {
+  assert.deepEqual(接続先('192.168.4.1'), {hostname:'192.168.4.1',port:81,path:'/stream',agent:false})
+  for (const ip of ['127.0.0.1','8.8.8.8','192.168.4.1:8888','10.999.0.1','localhost']) assert.throws(() => 接続先(ip))
+})
+
+test('分割された JPEG と複数フレームを取り出す', () => {
+  const frames = []
+  const add = JPEG抽出(x => frames.push(x.toString('hex')))
+  for (const x of ['1234ff','d8ab','ff','d9abcdffd81234ffd9']) add(Buffer.from(x,'hex'))
+  assert.deepEqual(frames,['ffd8abffd9','ffd81234ffd9'])
+})
+
+test('応答が分割されても接続し、滞留している移動指令より停止を優先する',async () => {
+  const car = new 車体(assert.fail)
+  const sent = []
+  let unblock
+  const rx = {properties:{indicate:true},addEventListener(){},async startNotifications(){}}
+  const tx = {properties:{write:true},async writeValueWithResponse(data){
+    sent.push(new TextDecoder().decode(data))
+    if (sent.length === 1) {
+      car.受信(Buffer.from('TB'))
+      car.受信(Buffer.from('3#OK#'))
+    } else if (sent.length === 2) await new Promise(done => { unblock = done })
+  }}
+  const gatt = {async connect(){return this},async getPrimaryService(){return this},async getCharacteristics(){return [rx,tx]}}
+  try {
+    assert.equal(car.送る('PA1#'),false)
+    await car.接続({gatt,addEventListener(){}})
+    assert.equal(car.送る('A1#'),false)
+    assert.equal(car.送る('PA1#'),true)
+    assert.equal(car.送る('PC2#'),false)
+    car.送る('0#')
+    unblock()
+    await new Promise(done => setImmediate(done))
+    assert.deepEqual(sent,['?#','PA1#','0#'])
+  } finally { car.終了() }
+})
+
+// MakeCode の入出力と時刻を置き換え、同梱の車体側ソースを直接検査する。
+function 基板() {
+  const event = {}, loops = [], writes = [], response = []
+  let now = 0, rx, duration, echo = 0, beforeEcho = null
+  let lights=[], dots=0, hz=0, cameraRx=''
+  let left=0, right=0, reads=0, heldA=false, failDrive=false
+  const cameraTx=[]
+  const voices = [], rates = [], tones = []
+  const mock = {
+    hex: ([s]) => Buffer.from(s,'hex'),
+    samples: {enable(){},setSampleRate(ch, hz){rates.push(hz)},playAsync(ch, buf){voices.push(Buffer.from(buf))}},
+    music: {setSilenceLevel(n){assert.equal(n,0)},setVolume(n){assert.equal(n,255)},isSoundPlaying(){return voices.length>0},setBuiltInSpeakerEnabled(on){assert.equal(on,true)}},
+    Math:Object.assign(Object.create(Math),{idiv:(x,y)=>Math.trunc(x/y)}),
+    light:{sendWS2812Buffer:(buf,p)=>{assert.equal(p,12);lights=[...buf]}},
+    AnalogPin:{P0:0},
+    led:{plot(x,y){dots |= 1<<(24-y*5-x)},unplot(x,y){dots &= ~(1<<(24-y*5-x))}},SerialPin:{}, BaudRate:{}, serial:{redirect(){},setRxBufferSize(){},writeString(s){cameraTx.push(s)},readString(){const s=cameraRx;cameraRx='';return s}},
+    Button:{A:'A',B:'B'}, DigitalPin:{P0:0,P12:12,P13:13,P14:14,P15:15,P16:16}, PinPullMode:{}, PulseValue:{High:'high'},
+    basic:{forever:fn=>loops.push(fn),pause(ms){
+      if(ms===40 && echo) {
+        const fn=beforeEcho;beforeEcho=null;fn?.()
+        duration=echo;event['15high']()
+      }
+    }},control:{inBackground(){},waitMicros(){}},
+    input:{buttonIsPressed:key=>key==='A' && heldA,onButtonPressed:(name,fn)=>event[name]=fn,runningTime:()=>now,temperature:()=>24},
+    bluetooth:{startUartService(){},onBluetoothConnected:fn=>event.connect=fn,
+      onBluetoothDisconnected:fn=>event.disconnect=fn,onUartDataReceived:(s,fn)=>event.rx=fn,
+      uartReadUntil:()=>rx,uartWriteString:s=>response.push(s)},
+    pins:{setAudioPinEnabled(on){assert.equal(on,false)},analogPitch(n){tones.push(n);hz=n},createBuffer:n=>Buffer.alloc(n),i2cWriteBuffer:(a,b)=>{writes.push([...b]);return failDrive && b[0]===2 && b.slice(1).some(Boolean) ? 1 : 0},setPull(){},
+      digitalReadPin:p=>{reads++;return p===13?left:right},digitalWritePin(pin,n){if(pin===0) assert.equal(n,0)},
+      onPulsed:(p,level,fn)=>event[p+level]=fn,pulseDuration:()=>duration}
+  }
+  const src = ['voice.ts','main.ts'].map(p=>readFileSync(join(__dirname,'../firmware',p),'utf8')).join('\n')
+  vm.runInNewContext(stripTypeScriptTypes(src),mock)
+  return {event, voices, rates, tones, response, 色:()=>lights,表示:()=>dots,音:()=>hz,
+    前照灯:()=>writes.filter(b=>b[0]===1).at(-1).slice(1), motor:()=>writes.filter(b=>b[0]===2).at(-1).slice(1),
+    holdA(){heldA=true}, failDrive(){failDrive=true},
+    drives:()=>writes.filter(b=>b[0]===2 && b.slice(1).some(Boolean)).map(b=>b.slice(1)),
+    line(l,r){left=l;right=r}, reads:()=>reads,
+    cameraTx, frame(s,ms=100){cameraRx=s;this.wait(ms)},
+    反射(us,fn=null){echo=us;beforeEcho=fn},
+    wait(ms){now+=ms;loops.forEach(f=>f())},
+    send(msg){rx=msg;event.rx()}
+  }
+}
+
+test('車体からのセンサー通知を分割受信し、反射なし・不正値・期限切れ・切断を区別する', () => {
+  const b=基板()
+  const car=new 車体(assert.fail)
+  b.event.connect()
+  b.wait(250)
+  assert.equal(b.response.length,0)
+  b.send('?')
+  car.接続済=true
+  b.send('PA1'); b.line(1,0); b.wait(10)
+  b.反射(58*37)
+  b.wait(250)
+  assert.equal(b.response.at(-1),'OK#S,37,1,0,24#')
+  for (const c of b.response.at(-1)) car.受信(Buffer.from(c))
+  const 値=car.センサー値()
+  assert.equal(値.前方距離cm,37)
+  assert.equal(値.本体温度,24)
+  assert.equal(値.左ライン,'黒')
+  assert.equal(値.右ライン,'白')
+  assert.equal(car.センサー値(値.受信時刻 + 1001),null)
+  car.受信(Buffer.from('S,501,1,0,10#S,0,0,0,0#S,15,2,1,42#S,1,1,1,250#'))
+  assert.equal(car.センサー値(),値)
+  for(const us of [0,30,30000]) {
+    b.反射(us); b.wait(250)
+    car.受信(Buffer.from(b.response.at(-1)))
+    assert.equal(car.センサー値().前方距離cm,null)
+    assert.equal(car.センサー値().本体温度,24)
+  }
+  car.終了()
+  assert.equal(car.センサー値(),null)
+})
+
+test('カメラ画像に受信時点の測定値を添え、古い値は取り除く', () => {
+  let now=2200
+  const control=new ステップ操作(()=>true,()=>{},()=>now)
+  const 値={受信時刻:2100,前方距離cm:12}
+  control.受信([7],now,値)
+  assert.equal(control.最新画像().センサー.前方距離cm,12)
+  control.受信([8],now,値)
+  now=3120
+  assert.equal(control.最新画像().センサー,null)
+})
+
+test('右回転 1 回と停止の I²C 書き込み結果を通知する', () => {
+  const b=基板()
+  b.event.connect(); b.send('?'); b.wait(250)
+  assert.ok(b.response.includes('M,0,0,0#'))
+  b.send('PF1')
+  assert.deepEqual(b.motor(),[90,0,0,90])
+  b.wait(200)
+  assert.deepEqual(b.motor(),[0,0,0,0])
+  assert.ok(b.response.includes('M,1,0,0#'))
+})
+
+test('車体は旧命令を拒否し、移動中の連打で期限を延ばさず、切断・本体 A でも停止する', () => {
+  const b = 基板()
+  const stop = [0,0,0,0]
+  b.event.connect()
+  b.send('PA3')
+  assert.deepEqual(b.motor(),stop)
+  b.send('?')
+  assert.equal(b.response[0],'TB9#')
+  b.send('A1')
+  assert.deepEqual(b.motor(),stop)
+  b.send('PA1')
+  assert.deepEqual(b.motor(),[90,0,90,0])
+  b.wait(180)
+  b.send('PE3')
+  assert.deepEqual(b.motor(),[90,0,90,0])
+  b.wait(20)
+  b.send('PE2')
+  assert.deepEqual(b.motor(),stop)
+  b.wait(100)
+  b.send('PE2')
+  assert.deepEqual(b.motor(),[0,120,120,0])
+  b.event.disconnect()
+  assert.deepEqual(b.motor(),stop)
+  b.wait(100)
+  b.event.connect();b.send('?');b.send('PA3')
+  assert.deepEqual(b.motor(),[150,0,150,0])
+  b.event.A();b.send('PA3')
+  assert.deepEqual(b.motor(),stop)
+})
+
+test('全方向とも停止指令が届かなくても車体自身が約 200 ms で停止する', () => {
+  for (const dir of 'ABCDEF') {
+    const b=基板()
+    b.event.connect()
+    b.send('?')
+    b.send('P'+dir+'2')
+    assert.ok(b.motor().some(x => x > 0))
+    b.wait(200)
+    assert.deepEqual(b.motor(),[0,0,0,0])
+    b.wait(500)
+    assert.deepEqual(b.motor(),[0,0,0,0])
+  }
+})
+
+test('PC からは 1 回の指令と停止のみ。途中の方向変更は予約しない', async () => {
+  const sent = []
+  const control = new ステップ操作(x => sent.push(x), () => {})
+  assert.equal(control.実行('F','1'), true)
+  assert.equal(control.実行('A','2'), false)
+  await new Promise(resolve => setTimeout(resolve,450))
+  assert.deepEqual(sent,['PF1#','0#'])
+})
+
+function 模擬操作(t) {
+  t.mock.timers.enable({apis:['setTimeout','Date'],now:1000})
+  const sent=[], status=[]
+  const control=new ステップ操作(x => sent.push(x), (...args) => status.push(args), () => Date.now())
+  return {control,sent,status,進める:(ms=200)=>t.mock.timers.tick(ms)}
+}
+
+test('1〜5 ステップだけを受け付け、各回に停止を挟み、最終回で終了する', t => {
+  const {control,sent,status,進める}=模擬操作(t)
+  for (const n of [0,-1,1.5,6,NaN,Infinity,'2',null]) assert.equal(control.実行('A','2',n),false)
+  assert.deepEqual(sent,[])
+  for (let n=1;n<=5;n++) {
+    sent.length=0
+    assert.equal(control.実行('E','2',n),true)
+    for (let i=1;i<=n;i++) {
+      assert.deepEqual(status.at(-1),['E',i,n,false])
+      進める()
+      if (i<n) {
+        assert.deepEqual(status.at(-1),['E',i,n,true])
+        assert.equal(control.実行('A','3'),false)
+        control.受信([7], Date.now())
+        assert.equal(control.最新画像(),null)
+      }
+      進める()
+    }
+    進める(1000)
+    assert.deepEqual(status.at(-1),[null])
+    assert.deepEqual(sent,Array(n).fill(['PE2#','0#']).flat())
+  }
+})
+
+test('動作中や休止中の停止、タイマーの遅延で残りの全ステップが取り消される', t => {
+  const {control,sent,進める}=模擬操作(t)
+  for (const delay of [50,250]) {
+    sent.length=0
+    control.実行('C','1',5)
+    進める(delay)
+    control.停止(true)
+    進める(3000)
+    assert.equal(sent.filter(v=>v==='PC1#').length,1)
+    assert.equal(sent.at(-1),'0#')
+  }
+  for (const phase of ['動作','休止']) {
+    sent.length=0
+    control.実行('A','2',3)
+    if(phase==='休止') 進める()
+    進める(3000)
+    進める(1000)
+    assert.equal(sent.filter(v=>v==='PA2#').length,1)
+    assert.equal(sent.at(-1),'0#')
+  }
+})
+
+test('画像は最新の 1 枚だけ。古い判断・同じ判断の再利用・任意命令・手動停止後の再発進を拒否する', () => {
+  let now=2000
+  const sent=[]
+  const control = new ステップ操作(x => sent.push(x), () => {}, () => now)
+  control.受信([1], now-1)
+  control.受信([2], now)
+  const frame=control.最新画像()
+  assert.deepEqual([...frame.jpeg],[2])
+  assert.equal(control.最新画像(),null)
+  assert.equal(control.判断を反映(frame.番号,'左回転'),true)
+  assert.equal(control.判断を反映(frame.番号,'左回転'),false)
+  control.停止()
+  now+=200
+  control.受信([3],now)
+  const stale=control.最新画像()
+  now+=1001
+  assert.equal(control.判断を反映(stale.番号,'前進'),false)
+  control.受信([4],now)
+  assert.equal(control.判断を反映(control.最新画像().番号,'PA3#'),false)
+  control.受信([5],now)
+  const pending=control.最新画像()
+  control.停止(true)
+  assert.equal(control.判断を反映(pending.番号,'前進'),false)
+  assert.deepEqual(sent,['PE1#','0#','0#'])
+})
+
+test('Bluetooth 未接続時と切断後はリモコンで走行できず、再接続後も識別応答まで待つ',()=>{
+  const b=基板()
+  const stop=[0,0,0,0]
+  assert.deepEqual(Object.keys(b.event).sort(),['15high','A','connect','disconnect','rx'])
+  b.send('?'); b.send('PF1'); b.wait(50)
+  assert.deepEqual(b.motor(),stop)
+  b.event.connect(); b.send('?'); b.send('PF1')
+  assert.deepEqual(b.motor(),[90,0,0,90])
+  b.event.disconnect()
+  assert.deepEqual(b.motor(),stop)
+  b.wait(300); b.send('PF1')
+  assert.deepEqual(b.motor(),stop)
+  b.event.connect(); b.send('PF1')
+  assert.deepEqual(b.motor(),stop)
+  b.send('?'); b.send('PF1')
+  assert.deepEqual(b.motor(),[90,0,0,90])
+  b.wait(200)
+  assert.deepEqual(b.motor(),stop)
+})
+
+test('TB9 の通常表示は接続中のみ前照灯を自動点灯。ハザード中も点灯し切断で消灯・消音する',()=>{
+  const b=基板()
+  assert.deepEqual(b.前照灯(),[0,0,0])
+  b.event.connect()
+  assert.deepEqual(b.前照灯(),[140,140,140])
+  b.send('?')
+  b.wait(10)
+  assert.deepEqual(b.色(),[45,0,114,45,0,114])
+  assert.equal(b.表示(),0x5022e)
+  b.send('M')
+  b.send('IHFF660010002')
+  b.wait(30)
+  assert.deepEqual(b.色(),[102,255,0,102,255,0])
+  assert.equal(b.表示(),0x421004)
+  b.wait(200)
+  assert.deepEqual(b.色(),[0,0,0,0,0,0])
+  b.send('Z2')
+  b.wait(50)
+  assert.equal(b.音(),523)
+  assert.deepEqual(b.前照灯(),[140,140,140])
+  b.event.disconnect()
+  b.wait(20)
+  assert.equal(b.音(),0)
+  assert.deepEqual(b.前照灯(),[0,0,0])
+  assert.deepEqual(b.色(),[0,0,0,0,0,0])
+  assert.equal(b.表示(),0x501d1)
+})
+
+test('方向表示と左右の点滅、停止後の赤表示。接続を維持して連続操作できる',()=>{
+  const b=基板()
+  b.event.connect(); b.send('?')
+  const images=new Set()
+  for (const d of 'ABCDEF'){
+    b.send('H'); b.send('P'+d+'1')
+    b.wait(50)
+    images.add(b.表示())
+    const l='ACEB'.includes(d), r='ADFB'.includes(d)
+    assert.equal(b.色().slice(0,3).some(Boolean),r)
+    assert.equal(b.色().slice(3).some(Boolean),l)
+    b.wait(150)
+    assert.deepEqual(b.motor(),[0,0,0,0])
+    b.wait(650)
+    assert.deepEqual(b.色(),[0,114,0,0,114,0])
+    assert.equal(b.表示(),0x739c0)
+  }
+  assert.equal(images.size,6)
+  assert.ok(b.response.includes('M,6,0,0#'))
+})
+
+test('手描きと文字スクロール、ブザーの再生中も走行時間は延びない',()=>{
+  const b=基板()
+  b.event.connect(); b.send('?')
+  b.send('D1000001'); b.wait(50)
+  assert.equal(b.表示(),0x1000001)
+  b.send('TA'); b.send('Z3'); b.send('PF1')
+  b.wait(80)
+  assert.equal(b.音(),988)
+  b.wait(120)
+  assert.deepEqual(b.motor(),[0,0,0,0])
+  b.wait(280)
+  assert.equal(b.表示(),0xe8fe31)
+  assert.equal(b.音(),0)
+  b.wait(950); b.wait(50)
+  assert.equal(b.表示(),0x1000001)
+  b.send('DA'); b.wait(40)
+  assert.equal(b.表示(),0x739c0)
+})
+
+test('停止中の距離警告、解除、左右反転、リセットは走行しない',()=>{
+  const b=基板()
+  b.event.connect(); b.send('?')
+  b.send('ILFF000010010')
+  b.wait(20)
+  assert.deepEqual(b.色(),[0,0,0,0,255,0])
+  b.send('K0'); b.wait(20)
+  assert.deepEqual(b.色(),[0,255,0,0,0,0])
+  b.send('K1'); b.wait(20)
+  assert.deepEqual(b.色(),[0,0,0,0,255,0])
+  b.send('W151'); b.反射(58*14); b.wait(250); b.wait(50)
+  assert.equal(b.表示(),0x421004)
+  assert.equal(b.音(),988)
+  b.wait(450)
+  assert.equal(b.音(),0)
+  b.反射(58*20); b.wait(250); b.wait(40)
+  assert.equal(b.表示(),0x5022e)
+  b.send('V'); b.wait(40)
+  assert.deepEqual(b.色(),[45,0,114,45,0,114])
+  assert.ok(b.response.filter(x=>x.startsWith('M,')).every(x=>x==='M,0,0,0#'))
+})
+
+test('AI 用の演出は許可した形式だけ。文字入力に走行指令を混ぜられない',()=>{
+  const {演出命令}=require('./ble.js')
+  const b=基板()
+  b.event.connect(); b.send('?')
+  for(const x of [null,{種類:'文字',文字:'A#PF3#'},{種類:'文字',文字:'車'},{種類:'絵',点:0x2000000},
+    {種類:'効果音',番号:4},{種類:'照明',モード:'右',色:'00#PA1'},{種類:'距離警告',cm:-1,音:false},{種類:'走行'}])
+    assert.equal(演出命令(x),null)
+  for (const x of [{種類:'照明',モード:'右点滅'},{種類:'絵',点:1},{種類:'文字',文字:'Hello-'},{種類:'効果音',番号:1},
+    {種類:'左右反転',有効:true},{種類:'表示連動'},{種類:'距離警告',cm:12,音:false},{種類:'連動に戻す'}]){
+    const cmd=演出命令(x)
+    assert.ok(cmd.length<=20)
+    b.send(cmd.slice(0,-1))
+    assert.equal(b.response.at(-1),'X'+cmd[0]+'#')
+  }
+  for(const invalid of ['IHFF660010102','IK00000001102','D2000000','Z9','W199','T#PF1']){
+    const count=b.response.length
+    b.send(invalid)
+    assert.equal(b.response.length,count)
+    assert.deepEqual(b.motor(),[0,0,0,0])
+  }
+})
+
+test('TB4 の接続時に左右を補正し、設定応答を受けるまで走行を許可しない',async()=>{
+  const car=new 車体(assert.fail)
+  const sent=[]
+  const rx={properties:{indicate:true},addEventListener(){},async startNotifications(){}}
+  const tx={properties:{write:true},async writeValueWithResponse(data){
+    const cmd=new TextDecoder().decode(data)
+    sent.push(cmd)
+    if (cmd==='?#') car.受信(Buffer.from('TB4#OK#'))
+    if (cmd==='K1#') {
+      assert.equal(car.送る('PF1#'),false)
+      car.受信(Buffer.from('X'))
+      car.受信(Buffer.from('K#'))
+    }
+  }}
+  const gatt={async connect(){return this},async getPrimaryService(){return this},async getCharacteristics(){return [tx,rx]}}
+  try {
+    await car.接続({gatt,addEventListener(){}})
+    assert.deepEqual(sent,['?#','K1#'])
+    assert.equal(car.接続済,true)
+  } finally { car.終了() }
+})
+
+test('右は先頭の LED、左は後ろの LED。手動変更を切断で解除する',()=>{
+  const b=基板()
+  b.event.connect(); b.send('?')
+  b.send('PD1'); b.wait(40)
+  assert.deepEqual(b.色(),[45,114,0,0,0,0])
+  b.wait(160); b.wait(100); b.send('K0')
+  b.send('PE1'); b.wait(40)
+  assert.deepEqual(b.色(),[45,114,0,0,0,0])
+  b.event.disconnect(); b.wait(300)
+  b.event.connect(); b.send('?'); b.send('PE1'); b.wait(40)
+  assert.deepEqual(b.色(),[0,0,0,45,114,0])
+})
+
+test('切断前の消灯はモーターも停止し、遅れて来た命令で点灯・再発進しない',()=>{
+  const b=基板()
+  b.event.connect(); b.send('?'); b.send('PF1'); b.wait(20)
+  b.send('!')
+  assert.equal(b.response.at(-1),'OFF#')
+  b.send('H'); b.send('PA1'); b.wait(250)
+  assert.deepEqual(b.motor(),[0,0,0,0])
+  assert.deepEqual(b.前照灯(),[0,0,0])
+  assert.deepEqual(b.色(),[0,0,0,0,0,0])
+  b.event.disconnect(); b.event.connect(); b.send('?'); b.wait(300)
+  assert.deepEqual(b.前照灯(),[140,140,140])
+  b.event.A()
+  assert.deepEqual(b.前照灯(),[0,0,0])
+})
+test('通信監視は接続維持中の白点灯を保ち、切断通知がなくても停止・消灯する',()=>{
+  const b=基板()
+  b.event.connect(); b.send('?')
+  for(let i=0;i<6;i++) { b.wait(1000); b.send('H') }
+  b.wait(3499)
+  assert.deepEqual(b.前照灯(),[140,140,140])
+  b.wait(1)
+  assert.deepEqual(b.前照灯(),[0,0,0])
+  b.send('PF1'); b.wait(10)
+  assert.deepEqual(b.motor(),[0,0,0,0])
+})
+for(const version of ['TB5','TB6','TB7','TB8','TB9']) test(version+' は消灯の応答を受けてから GATT を切断する',async()=>{
+  const car=new 車体(assert.fail)
+  const sent=[]
+  const tx={properties:{write:true},async writeValueWithResponse(bytes){
+    const cmd=new TextDecoder().decode(bytes)
+    sent.push(cmd)
+    if(cmd==='?#') car.受信(Buffer.from(version+'#OK#'))
+    if(cmd==='K1#') car.受信(Buffer.from('XK#'))
+    if(cmd==='!#') setImmediate(()=>car.受信(Buffer.from('OFF#')))
+  }}
+  const rx={properties:{notify:true},addEventListener(){},async startNotifications(){}}
+  const gatt={connected:true,disconnect(){sent.push('切断')},async connect(){return this},async getPrimaryService(){return this},async getCharacteristics(){return [tx,rx]}}
+  await car.接続({gatt,addEventListener(){}})
+  car.受信(Buffer.from('F2#'))
+  assert.equal(car.顔状態,version!=='TB5'?2:undefined)
+  assert.equal(car.送る('0#',true),true)
+  await new Promise(resolve=>setImmediate(resolve))
+  const end=car.切断する()
+  assert.equal(car.送る('PE1#'),false)
+  assert.equal(await end,true)
+  assert.deepEqual(sent,['?#','K1#',version!=='TB5'?'N#':'0#','0#','!#','切断'])
+})
+
+const 左枠 = '$020,050,080,130,#', 右枠 = '$210,050,290,130,#', 中央枠 = '$120,040,200,150,#'
+const 静止 = [0,0,0,0]
+function 顔準備(b) {
+  assert.equal(b.event.B,undefined)
+  起動を進める(b)
+  b.wait(4760)
+  b.wait(4000)
+  b.frame(左枠,3999)
+  b.wait(1)
+  assert.deepEqual(b.cameraTx,['wifi_mode:0','ai_mode:2'])
+  assert.deepEqual(b.motor(),静止)
+  assert.equal(b.表示(),0x1f87a10)
+}
+test('起動演出の期限切れ後は中央の点滅のみ。中断時は自動発進しない',()=>{
+  const b=基板()
+  assert.equal(b.表示(),4096)
+  b.wait(700); assert.equal(b.表示(),0)
+  b.wait(700); assert.equal(b.表示(),4096)
+  b.wait(8000); b.wait(4000)
+  b.frame(右枠); b.frame(右枠)
+  assert.deepEqual(b.motor(),静止)
+  assert.deepEqual(b.前照灯(),[0,0,0])
+  assert.deepEqual(b.cameraTx,['wifi_mode:0'])
+})
+test('Bluetooth なしで顔を追う。分割した枠、短い回転、休止、中央、A での解除',()=>{
+  const b=基板()
+  顔準備(b)
+  b.frame(左枠.slice(0,8)); b.frame(左枠.slice(8),30)
+  assert.deepEqual(b.motor(),静止)
+  b.frame(左枠)
+  assert.deepEqual(b.motor(),[0,90,90,0])
+  b.wait(100)
+  assert.deepEqual(b.motor(),静止)
+  b.frame(右枠); b.frame(右枠)
+  assert.deepEqual(b.motor(),静止)
+  b.frame(右枠,300); b.frame(右枠)
+  assert.deepEqual(b.motor(),[90,0,0,90])
+  assert.deepEqual(b.前照灯(),[0,0,0])
+  b.frame(中央枠,25)
+  assert.deepEqual(b.motor(),静止)
+  b.wait(30); assert.equal(b.表示(),0x5022e)
+  b.wait(700); assert.equal(b.表示(),0x1f87a10)
+  b.frame(右枠); b.frame(右枠); b.event.A()
+  assert.deepEqual(b.motor(),静止)
+  b.wait(500); b.frame(右枠); b.frame(右枠)
+  assert.equal(b.cameraTx.at(-1),'ai_mode:0')
+  assert.deepEqual(b.motor(),静止)
+})
+test('不正な枠、カメラ版の操作、古い座標、同時に届いた枠、A での停止後は動かない',()=>{
+  const b=基板()
+  顔準備(b)
+  for(const s of ['$A180#','$111,222,333,999,#','$003,010,010,100,#','$0A0,000,055,065,#','$060,120,020,130,#','$010,002,050,080#']) {
+    b.frame(s); b.frame(s)
+    assert.deepEqual(b.motor(),静止)
+  }
+  b.frame(左枠+左枠); b.frame(左枠,650)
+  b.frame(左枠.slice(0,8)); b.frame(左枠.slice(8),200)
+  assert.deepEqual(b.motor(),静止)
+  b.event.A(); b.frame(右枠); b.frame(右枠)
+  assert.deepEqual(b.motor(),静止)
+})
+test('4 回補正したら検出を続け、中央に戻るまで回転を休止する',()=>{
+  const b=基板()
+  顔準備(b)
+  for(let i=0;i<5;i++){
+    b.frame(右枠,500); b.frame(右枠)
+    assert.deepEqual(b.motor(),i<4?[90,0,0,90]:静止)
+    b.wait(100)
+    assert.deepEqual(b.motor(),静止)
+  }
+  assert.equal(b.cameraTx.at(-1),'ai_mode:2')
+  b.frame(中央枠,600); b.frame(左枠); b.frame(左枠)
+  assert.deepEqual(b.motor(),[0,90,90,0])
+})
+test('接続時の操作から 5 秒で顔確認。H は無視、通常のステップ終了後は再開、明示停止では解除',()=>{
+  const b=基板()
+  b.wait(8000); b.wait(4000)
+  b.event.connect(); b.send('?'); b.send('K1')
+  function 経過(n){for(let i=0;i<n;i++){b.wait(1000); b.send('H')}}
+  経過(4); b.send('Z1'); 経過(4)
+  b.frame(左枠,800); b.frame(左枠,199)
+  assert.deepEqual(b.motor(),静止)
+  assert.notEqual(b.表示(),0x1f87a10)
+  b.wait(1); b.wait(30)
+  assert.equal(b.表示(),0x1f87a10)
+  b.frame(左枠); b.frame(左枠)
+  assert.deepEqual(b.motor(),[0,90,90,0])
+  b.wait(200); b.wait(100)
+  b.send('PA1')
+  assert.deepEqual(b.motor(),[90,0,90,0])
+  b.wait(200); b.send('N'); 経過(5)
+  b.frame(右枠); b.frame(右枠)
+  assert.deepEqual(b.motor(),[90,0,0,90])
+  b.send('0'); 経過(6); b.frame(左枠); b.frame(左枠)
+  assert.deepEqual(b.motor(),静止)
+  assert.equal(b.cameraTx.filter(s=>s==='ai_mode:2').length,1)
+})
+test('接続時の自動回転も通信途絶と切断で解除する',()=>{
+  for(const event of ['disconnect','timeout']){
+    const b=基板()
+    b.wait(8000); b.wait(4000); b.event.connect(); b.send('?')
+    for(let i=0;i<5;i++){b.wait(1000); b.send('H')}
+    b.frame(右枠); b.frame(右枠)
+    assert.deepEqual(b.motor(),[90,0,0,90])
+    if(event==='disconnect') b.event.disconnect()
+    else b.wait(3500)
+    b.wait(5000); b.frame(右枠); b.frame(右枠)
+    assert.deepEqual(b.motor(),静止)
+    assert.deepEqual(b.前照灯(),[0,0,0])
+  }
+})
+
+test('停止・後退中にはラインを読まず、値なしと白を区別する',()=>{
+  const b=基板(),car=new 車体(assert.fail)
+  b.line(1,1); b.wait(1000); b.event.connect(); b.send('?'); b.wait(250)
+  b.send('PB1'); b.wait(100)
+  assert.deepEqual(b.motor(),[0,90,0,90])
+  b.wait(100); b.wait(500)
+  assert.equal(b.reads(),0)
+  assert.ok(!b.response.includes('EDGE#'))
+  car.接続済=true
+  car.受信(Buffer.from(b.response.at(-1)))
+  assert.equal(car.センサー値().左ライン,null)
+  assert.equal(car.センサー値().右ライン,null)
+  b.line(0,0); b.send('PA1'); b.wait(100)
+  car.受信(Buffer.from(b.response.at(-1)))
+  assert.equal(car.センサー値().左ライン,'白')
+  b.wait(100)
+  const n=b.reads()
+  b.wait(801)
+  car.受信(Buffer.from(b.response.at(-1)))
+  assert.equal(car.センサー値().左ライン,null)
+  assert.equal(b.reads(),n)
+})
+test('前進・左右折・両回転中は片方の黒でも停止して一度だけ低速退避。通常の区切りでは中断しない',()=>{
+  for (const dir of 'ACDEF') for(const line of [[1,0],[0,1],[1,1]]) {
+    const b=基板()
+    b.event.connect(); b.send('?'); b.send('P'+dir+'3')
+    b.wait(45); b.line(...line); b.wait(20)
+    assert.deepEqual(b.motor(),静止)
+    assert.ok(b.response.includes('EDGE#'))
+    const n=b.reads()
+    b.wait(59); assert.deepEqual(b.motor(),静止)
+    b.wait(1); assert.deepEqual(b.motor(),[0,90,0,90])
+    b.send('N'); b.wait(119)
+    assert.deepEqual(b.motor(),[0,90,0,90])
+    b.wait(1); assert.deepEqual(b.motor(),静止)
+    b.wait(220); b.send('PA3'); b.wait(60)
+    assert.deepEqual(b.motor(),静止)
+    assert.equal(b.reads(),n)
+    b.wait(2200); b.send('H'); b.send('PA1'); b.wait(60)
+    assert.deepEqual(b.motor(),静止)
+    b.line(0,0); b.wait(2500); b.send('H'); b.send('PA1'); b.wait(55)
+    b.line(...line); b.wait(20); b.wait(60)
+    assert.deepEqual(b.motor(),[0,90,0,90])
+  }
+})
+test('退避の待機中も後退中も本体 A、停止、消灯、切断で即中止。遅れた後退も行わない',()=>{
+  for(const action of ['A','0','!','disconnect','late']) for(const ms of [25,80]){
+    const b=基板()
+    b.event.connect(); b.send('?'); b.send('PE2')
+    b.line(0,1); b.wait(30)
+    if(action!=='late') {
+      b.wait(ms)
+      if(b.event[action]) b.event[action]()
+      else b.send(action)
+    }else b.wait(300)
+    assert.deepEqual(b.motor(),静止)
+    b.wait(60); assert.deepEqual(b.motor(),静止)
+  }
+})
+test('Bluetooth がなくても顔追跡の旋回中だけ境界を監視し、黒で一度退避して追跡を解除する',()=>{
+  const b=基板()
+  顔準備(b)
+  const 起動後の読取数=b.reads()
+  b.frame(中央枠); b.frame(左枠)
+  assert.equal(b.reads(),起動後の読取数)
+  b.frame(左枠); b.line(1,0); b.wait(25)
+  assert.deepEqual(b.motor(),静止)
+  const n=b.reads()
+  b.wait(60); assert.deepEqual(b.motor(),[0,90,0,90])
+  b.wait(120); assert.deepEqual(b.motor(),静止)
+  b.wait(6000); b.frame(左枠); b.frame(左枠)
+  assert.deepEqual(b.motor(),静止)
+  assert.equal(b.reads(),n)
+  assert.deepEqual(b.前照灯(),[0,0,0])
+})
+test('EDGE 通知で 5 回の予約を取り消し、退避を妨げる追加の停止を送らない',t=>{
+  const {control,sent,進める}=模擬操作(t)
+  const car=new 車体(assert.fail,()=>{},()=>control.境界で中断())
+  car.顔対応=true
+  control.実行('A','1',5)
+  進める(50)
+  car.受信(Buffer.from('ED')); car.受信(Buffer.from('GE#'))
+  進める(5000)
+  assert.deepEqual(sent,['PA1#'])
+})
+
+const 左低速=[0,90,90,0], 右低速=[90,0,0,90]
+const 起動間隔=[0,450,450,1100,120,400,120,600]
+function 起動を進める(b,回数=起動間隔.length){
+  for(const ms of 起動間隔.slice(0,回数)) b.wait(ms)
+}
+test('起動時だけ左・右・両側の点灯、左回転、停止、右回転、笑顔、消灯を順に行う',()=>{
+  const b=基板()
+  b.wait(0)
+  assert.deepEqual(b.色(),[0,0,0,45,114,0])
+  b.wait(450)
+  assert.deepEqual(b.色(),[45,114,0,0,0,0])
+  assert.deepEqual(b.前照灯(),[0,0,0])
+  b.wait(450)
+  assert.deepEqual(b.色(),[45,0,114,45,0,114])
+  assert.deepEqual(b.前照灯(),[140,140,140])
+  b.wait(1099)
+  assert.deepEqual(b.drives(),[])
+  assert.equal(b.reads(),0)
+  b.wait(1)
+  assert.deepEqual(b.motor(),左低速)
+  b.wait(119); assert.deepEqual(b.motor(),左低速)
+  b.wait(1); assert.deepEqual(b.motor(),静止)
+  b.wait(399); assert.deepEqual(b.motor(),静止)
+  b.wait(1); assert.deepEqual(b.motor(),右低速)
+  b.wait(120)
+  assert.deepEqual(b.motor(),静止)
+  assert.equal(b.表示(),0x5022e)
+  assert.deepEqual(b.色(),[114,0,0,114,0,0])
+  b.wait(600)
+  assert.deepEqual(b.色(),[0,0,0,0,0,0])
+  assert.deepEqual(b.前照灯(),[0,0,0])
+  assert.equal(b.表示(),0x1f87a10)
+  b.wait(700);assert.equal(b.表示(),0x1f87a10)
+  b.wait(4060);assert.deepEqual(b.cameraTx,['wifi_mode:0'])
+  b.event.connect(); b.send('?'); b.event.disconnect()
+  起動を進める(b)
+  assert.deepEqual(b.drives(),[左低速,右低速])
+})
+test('起動途中で A・Bluetooth が割り込んだ場合は停止して一巡を取り消す',()=>{
+  for(const event of ['A','connect']) for(let i=0;i<=7;i++){
+    const b=基板()
+    起動を進める(b,i)
+    const count=b.drives().length
+    b.event[event]()
+    assert.deepEqual(b.motor(),静止)
+    if(event==='connect') {
+      assert.deepEqual(b.前照灯(),[140,140,140])
+      b.event.disconnect()
+    }
+    起動を進める(b)
+    assert.equal(b.drives().length,count)
+    assert.deepEqual(b.前照灯(),[0,0,0])
+    assert.deepEqual(b.色(),[0,0,0,0,0,0])
+  }
+})
+test('A 長押し起動、期限超過、駆動失敗のときは起動回転を続行しない',()=>{
+  const b=基板()
+  b.holdA()
+  起動を進める(b)
+  assert.deepEqual(b.drives(),[])
+  const c=基板()
+  起動を進める(c,3)
+  c.wait(1400)
+  起動を進める(c)
+  assert.deepEqual(c.drives(),[])
+  const d=基板()
+  d.failDrive()
+  起動を進める(d)
+  assert.deepEqual(d.drives(),[左低速])
+  assert.deepEqual(d.motor(),静止)
+})
+test('起動の左右回転中に黒を検出すると残りを中止し、一度だけ退避する',()=>{
+  for(const i of [4,6]) {
+    const b=基板()
+    起動を進める(b,i)
+    b.line(1,0); b.wait(20)
+    assert.deepEqual(b.motor(),静止)
+    const n=b.reads()
+    b.wait(60);assert.deepEqual(b.motor(),[0,90,0,90])
+    b.wait(120);assert.deepEqual(b.motor(),静止)
+    起動を進める(b)
+    assert.equal(b.reads(),n)
+    assert.equal(b.drives().length,i===4?2:3)
+    assert.deepEqual(b.前照灯(),[0,0,0])
+    assert.deepEqual(b.色(),[0,0,0,0,0,0])
+  }
+})
+
+test('演出の途中で接続すると白い前照灯と通常の青・笑顔を維持し、切断で消灯する',()=>{
+  const b=基板()
+  起動を進める(b,4)
+  assert.deepEqual(b.前照灯(),[140,140,140])
+  b.event.connect(); b.send('?'); b.wait(500); b.wait(1500)
+  assert.deepEqual(b.前照灯(),[140,140,140])
+  assert.deepEqual(b.色(),[45,0,114,45,0,114])
+  assert.equal(b.表示(),0x5022e)
+  assert.deepEqual(b.drives(),[左低速])
+  assert.deepEqual(b.motor(),静止)
+  b.event.disconnect(); b.wait(1500)
+  assert.deepEqual(b.前照灯(),[0,0,0])
+  assert.deepEqual(b.色(),[0,0,0,0,0,0])
+})
+
+test('Yahboom 公式実測例のゼロ埋めなし座標を受け取り、分割受信からも復帰する',()=>{
+  const b=基板()
+  顔準備(b)
+  b.frame('$51,40,204,187,#')
+  b.frame('$44,36,198,191,#')
+  assert.deepEqual(b.motor(),左低速)
+  b.wait(120); b.wait(520)
+  b.frame('$80,35,220,174,#'); b.wait(20)
+  assert.deepEqual(b.motor(),静止)
+  assert.equal(b.表示(),0x5022e)
+  b.frame('$202,9,'); b.frame('308,95,#',25)
+  b.frame('$209,5,319,150,#')
+  assert.deepEqual(b.motor(),右低速)
+})
+test('可変長の座標も 4 項目・数字 1〜3 桁・末尾カンマ・範囲を厳守する',()=>{
+  const b=基板()
+  顔準備(b)
+  for(const s of ['$1,1,44,#','$1,1,44,99,8,#','$1,1,44,99,1#','$1,,44,99,#','$00x,1,44,99,#',
+    '$1,1,44,99#','$0010,1,44,99,#','$0,0,44,241,#','$110,1,321,99,#','$-1,1,44,99,#']){
+    b.frame(s); b.frame(s)
+  }
+  assert.deepEqual(b.drives(),[左低速,右低速])
+  b.frame('$1,1,44,99,#'); b.frame('$0,0,44,99,#')
+  assert.deepEqual(b.drives(),[左低速,右低速,左低速])
+})
+
+// 車体の正面から見える 5×5 の各行を固定し、方向の入れ違いも検査する。
+function 絵のビット(...行) {
+  return parseInt(行.join('').replaceAll('◆','1').replaceAll('・','0'),2)
+}
+const 車体左 = 絵のビット('・・◆・・','・・・◆・','◆◆◆◆◆','・・・◆・','・・◆・・')
+const 車体右 = 絵のビット('・・◆・・','・◆・・・','◆◆◆◆◆','・◆・・・','・・◆・・')
+// 回転は矢印の先が上側にある。左回転は反時計回り、右回転は時計回り。
+const 車体左回転 = 絵のビット('・◆・・・','◆◆◆◆・','・◆・・◆','・・・・◆','・◆◆◆・')
+const 車体右回転 = 絵のビット('・・・◆・','・◆◆◆◆','◆・・◆・','◆・・・・','・◆◆◆・')
+test('手動の前後・左右・回転矢印を車体の取付方向に合わせる。モーターの出力は維持',()=>{
+  for(const [dir,絵,出力] of [
+    ['A',絵のビット('・・◆・・','・・◆・・','◆◆◆◆◆','・◆・◆・','・・◆・・'),[90,0,90,0]],
+    ['B',絵のビット('・・◆・・','・◆・◆・','◆◆◆◆◆','・・◆・・','・・◆・・'),[0,90,0,90]],
+    ['C',車体左,[0,0,90,0]],['D',車体右,[90,0,0,0]],
+    ['E',車体左回転,左低速],['F',車体右回転,右低速]
+  ]) {
+    const b=基板()
+    b.event.connect(); b.send('?'); b.send('P'+dir+'1'); b.wait(30)
+    assert.equal(b.表示(),絵,dir)
+    assert.deepEqual(b.motor(),出力,dir)
+  }
+})
+test('起動演出の左・右・左回転・右回転も同じ絵を使う',()=>{
+  const b=基板()
+  b.wait(0);assert.equal(b.表示(),車体左)
+  b.wait(450);assert.equal(b.表示(),車体右)
+  b.wait(450);b.wait(1100);assert.equal(b.表示(),車体左回転)
+  b.wait(120);b.wait(400);assert.equal(b.表示(),車体右回転)
+})
+test('顔追跡中の左右矢印は本体の向きに合わせ、追跡の回転方向を維持',()=>{
+  for(const [枠,絵,出力] of [[左枠,車体左,左低速],[右枠,車体右,右低速]]){
+    const b=基板()
+    顔準備(b)
+    b.frame(枠);b.frame(枠)
+    assert.equal(b.表示(),絵)
+    assert.deepEqual(b.motor(),出力)
+  }
+})
+
+test('TB9 は正常起動後にボタン操作なしで顔確認。座標なし、中央、古い枠では追加駆動しない',()=>{
+  const b=基板()
+  顔準備(b)
+  b.wait(30000); b.frame(中央枠); b.frame(右枠); b.wait(1000)
+  assert.deepEqual(b.drives(),[左低速,右低速])
+  b.frame(右枠); b.frame(右枠)
+  assert.deepEqual(b.motor(),右低速)
+  b.event.A()
+  b.wait(12000); b.frame(右枠); b.frame(右枠)
+  assert.deepEqual(b.motor(),静止)
+  assert.deepEqual(b.drives(),[左低速,右低速,右低速])
+})
+test('通常の切断で一度停止・消灯し、新しい座標だけで 5 秒後に自動追跡する',()=>{
+  const b=基板()
+  顔準備(b)
+  b.event.connect(); b.wait(50); b.send('?')
+  for(let i=0;i<5;i++){b.wait(1000); b.send('H')}
+  b.frame(右枠); b.frame(右枠)
+  assert.deepEqual(b.motor(),右低速)
+  b.send('!F')
+  assert.equal(b.response.at(-1),'OFF#')
+  assert.deepEqual(b.motor(),静止)
+  b.wait(100); b.event.disconnect()
+  b.frame(左枠,4800); b.frame(左枠,199)
+  assert.deepEqual(b.motor(),静止)
+  b.wait(1); b.frame(左枠); assert.deepEqual(b.motor(),静止)
+  b.frame(左枠); assert.deepEqual(b.motor(),左低速)
+  assert.deepEqual(b.前照灯(),[0,0,0])
+  assert.deepEqual(b.cameraTx,['wifi_mode:0','ai_mode:2'])
+})
+test('緊急停止・明示停止・黒線検出・切断の遅延後は自動的に発進しない',()=>{
+  for(const action of ['A','0','!','delay','edge']){
+    const b=基板()
+    顔準備(b); b.event.connect(); b.send('?')
+    if(action==='A') b.event.A()
+    else if(action==='edge'){b.send('PA1'); b.line(1,0); b.wait(30)}
+    else if(action!=='delay') b.send(action)
+    b.send('!F')
+    if(action==='delay') b.wait(2100)
+    b.event.disconnect(); b.line(0,0)
+    b.wait(5000); b.wait(5000); b.frame(右枠); b.frame(右枠)
+    assert.deepEqual(b.motor(),静止)
+    assert.equal(b.cameraTx.at(-1),'ai_mode:0')
+  }
+})
+
+test('通常切断の追跡継続は TB9 だけが使用し、明示停止の送信中は予約を上書きしない',async()=>{
+  for(const mode of ['new','old','busy']){
+    const car=new 車体(assert.fail)
+    const sent=[]
+    car.接続済=true; car.消灯対応=true; car.自動追跡=mode!=='old'
+    car.tx={properties:{write:true},async writeValueWithResponse(bytes){
+      const s=new TextDecoder().decode(bytes)
+      sent.push(s)
+      if (s.startsWith('!')) setImmediate(()=>car.受信(Buffer.from('OFF#')))
+    }}
+    if(mode==='busy') car.送る('0#')
+    assert.equal(await car.切断する(true),true)
+    assert.deepEqual(sent,mode==='new'?['!F#']:mode==='old'?['0#','!#']:['0#','0#','!#'])
+  }
+})
+
+test('Windows のサービス取得中に切れた場合のみ一度つなぎ直し、識別は一度だけ送信する',async()=>{
+  const car=new 車体(assert.fail)
+  const sent=[]
+  let 回数=0
+  const tx={properties:{write:true}, async writeValueWithResponse(bytes){
+    const cmd=new TextDecoder().decode(bytes)
+    sent.push(cmd)
+    car.受信(Buffer.from(cmd==='?#'?'TB9#OK#':'XK#'))
+  }}
+  const rx={properties:{notify:true},addEventListener(){},async startNotifications(){}}
+  const gatt={
+    async connect(){回数++; this.connected=true;return this},
+    async getPrimaryService(){
+      if(回数===1){this.connected=false;throw Error('GATT disconnected')}
+      return this
+    },
+    async getCharacteristics(){return [tx,rx]},
+    disconnect(){this.connected=false}
+  }
+  try {
+    await car.接続({gatt,addEventListener(){}})
+    assert.equal(回数,2)
+    assert.equal(car.接続済,true)
+    assert.deepEqual(sent,['?#','K1#'])
+  } finally {car.終了()}
+})
+
+test('同じ端末への再接続を待つ間に取り消した場合は接続を開始しない',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']})
+  const device={id:'test-reconnect',gatt:{connected:false,connect:assert.fail}}
+  const old=new 車体(assert.fail)
+  old.device=device; old.終了()
+  const car=new 車体(assert.fail)
+  const msgs=[]
+  const pending=car.接続(device,msg=>msgs.push(msg))
+  assert.match(msgs[0],/前の接続/)
+  car.終了()
+  t.mock.timers.tick(4000)
+  await pending
+  assert.equal(car.接続済,false)
+})
+
+test('消灯通知が先に来ても、最後の GATT 書き込みの完了まで切断しない',async()=>{
+  const car=new 車体(assert.fail)
+  const 順序=[]
+  car.接続済=car.消灯対応=true
+  car.device={gatt:{connected:true,disconnect(){順序.push('切断')}}}
+  car.tx={properties:{write:true},async writeValueWithResponse(bytes){
+    if(new TextDecoder().decode(bytes)!=='!#')return
+    順序.push('消灯通知')
+    car.受信(Buffer.from('OFF#'))
+    await new Promise(resolve=>setImmediate(resolve))
+    順序.push('書込完了')
+  }}
+  assert.equal(await car.切断する(),true)
+  assert.deepEqual(順序,['消灯通知','書込完了','切断'])
+})
+
+test('前方 2 cm 以内は前進・左右折・両回転で停止して一度だけ低速退避する',()=>{
+  for(const dir of 'ACDEF') for(const us of [58,115,116]){
+    const b=基板()
+    b.event.connect();b.send('?');b.send('W000')
+    b.send('P'+dir+'3');b.反射(us);b.wait(20)
+    assert.deepEqual(b.motor(),静止)
+    assert.ok(b.response.includes('NEAR#EDGE#'))
+    b.wait(59);assert.deepEqual(b.motor(),静止)
+    b.wait(1);assert.deepEqual(b.motor(),[0,90,0,90])
+    b.send('N');b.wait(119);assert.deepEqual(b.motor(),[0,90,0,90])
+    b.wait(1);b.wait(500);b.send('PA3');b.wait(80)
+    assert.deepEqual(b.motor(),静止)
+    assert.equal(b.drives().length,2)
+  }
+})
+test('2 cm を超えた値・無効な反射・古い測定値では退避しない',()=>{
+  for(const us of [0,57,117,150,173,174,29001]){
+    const b=基板()
+    b.event.connect();b.send('?')
+    b.反射(116);b.wait(100)
+    assert.deepEqual(b.drives(),[])
+    b.反射(us);b.send('PA1');b.wait(35)
+    assert.deepEqual(b.motor(),[90,0,90,0])
+    b.wait(170);b.wait(70)
+    assert.deepEqual(b.motor(),静止)
+    assert.equal(b.drives().length,1)
+    assert.ok(!b.response.includes('NEAR#EDGE#'))
+  }
+})
+test('停止中の超音波が発進後に届いても、後退中に 2 cm を検出しても退避しない',()=>{
+  const b=基板()
+  b.event.connect();b.send('?')
+  b.反射(116,()=>b.send('PA1'));b.wait(70)
+  assert.deepEqual(b.motor(),[90,0,90,0])
+  b.send('0');b.wait(250);b.send('PB2');b.wait(80)
+  assert.deepEqual(b.motor(),[0,120,0,120])
+  b.wait(120);b.wait(250)
+  assert.deepEqual(b.motor(),静止)
+  assert.equal(b.drives().length,2)
+})
+test('前方に物が残ると後退を繰り返さず、3 cm 以上の測定後は再び検出できる',()=>{
+  const b=基板()
+  b.event.connect();b.send('?');b.反射(116)
+  for(const 期待回数 of [1,1,2]){
+    if(期待回数===2){b.反射(174);b.wait(60);b.反射(116)}
+    b.send('PA1');b.wait(60);b.wait(60);b.wait(120);b.wait(2400);b.send('H')
+    assert.equal(b.drives().filter(v=>v[1]===90 && v[3]===90).length,期待回数)
+  }
+})
+test('起動演出と Bluetooth 未接続の顔追跡でも接近で停止・退避し、残りを取り消す',()=>{
+  for(const start of [true,false]){
+    const b=基板()
+    if(start) 起動を進める(b,4)
+    else {顔準備(b);b.frame(左枠);b.frame(左枠)}
+    assert.deepEqual(b.motor(),左低速)
+    b.反射(116); b.wait(25);assert.deepEqual(b.motor(),静止)
+    b.wait(60);assert.deepEqual(b.motor(),[0,90,0,90])
+    b.wait(120);b.wait(400);b.wait(6000);b.frame(左枠);b.frame(左枠)
+    assert.deepEqual(b.motor(),静止)
+    assert.equal(b.drives().length,start?2:4)
+  }
+})
+test('接近時の退避も停止・A・切断を優先し、黒線と同時でも二重に後退しない',()=>{
+  for(const action of ['A','0','disconnect','line']){
+    const b=基板()
+    b.event.connect();b.send('?');b.send('PA2');b.反射(116)
+    if(action==='line')b.line(0,1)
+    b.wait(25);b.wait(60)
+    assert.deepEqual(b.motor(),[0,90,0,90])
+    if(action==='0')b.send('0')
+    else if(action==='line')b.wait(120)
+    else b.event[action]()
+    assert.deepEqual(b.motor(),静止)
+    b.wait(120);b.wait(600);assert.equal(b.drives().length,2)
+  }
+})
+test('接近通知で残りのステップを取り消し、直後の黒線通知と区別する',t=>{
+  const {control,sent,進める}=模擬操作(t)
+  const 原因=[]
+  const car=new 車体(assert.fail,()=>{},reason=>{原因.push(reason);control.境界で中断()})
+  car.顔対応=true
+  control.実行('A','1',5);進める(55)
+  car.受信(Buffer.from('NEAR#ED'));car.受信(Buffer.from('GE#'))
+  進める(5000)
+  assert.deepEqual(sent,['PA1#'])
+  car.受信(Buffer.from('EDGE#'))
+  assert.deepEqual(原因,['前方接近','黒線'])
+})
+
+test('男性音声の起動・接続・切断は一度ずつ鳴り、黒線と接近でもおっとが鳴る',()=>{
+  const b=基板()
+  const 定型=[...readFileSync(join(__dirname,'../firmware/voice.ts'),'utf8').matchAll(/hex`([a-f0-9]+)`/g)].map(m=>Buffer.from(m[1],'hex'))
+  assert.equal(定型.length,4)
+  assert.ok(定型.slice(0,3).every(s=>s.length>9900 && s.length<18000))
+  assert.ok(定型[3].length>4400 && 定型[3].length<11000)
+  assert.deepEqual(b.tones,[1760,0])
+  assert.deepEqual(b.rates,[11000])
+  assert.deepEqual(b.voices,[定型[0]])
+  b.event.connect();b.send('?');b.send('?')
+  assert.ok(b.response.includes('VO1#'))
+  assert.ok(b.response.includes('AUDIO01#'))
+  assert.deepEqual(b.voices,[定型[0],定型[1]])
+  b.line(1,0);b.send('PA1')
+  assert.deepEqual(b.voices.at(-1),定型[3])
+  b.wait(60);b.wait(120);b.line(0,0);b.wait(2400)
+  b.send('PF1');b.反射(116);b.wait(5)
+  assert.equal(b.voices.filter(v=>v.equals(定型[3])).length,2)
+  b.send('!');b.event.disconnect()
+  assert.deepEqual(b.voices.at(-1),定型[2])
+})
+
+function 音声接続() {
+  const b=基板(), sent=[]
+  const c=new 車体(assert.fail)
+  c.接続済=true
+  c.確認=()=>{}
+  b.event.connect()
+  const flush=()=>c.受信(new TextEncoder().encode(b.response.splice(0).join('')))
+  b.send('?');flush()
+  c.tx={properties:{write:true},async writeValueWithResponse(bytes){
+    const s=new TextDecoder().decode(bytes)
+    sent.push(s)
+    b.send(s.slice(0,-1))
+    flush()
+  }}
+  return {b,c,sent}
+}
+
+test('男性音声の定型再生と 2 ビット転送を実際の基板ロジックで往復する',async()=>{
+  const {b,c,sent}=音声接続()
+  await c.音声再生(4)
+  assert.equal(sent[0],'Q4#')
+  const progress=[]
+  await c.音声再生('F'+'A'.repeat(31),(n,total)=>progress.push([n,total]))
+  assert.deepEqual(progress,[[1,2],[2,2]])
+  assert.deepEqual(sent.slice(1),['U002#','JAAF'+'A'.repeat(15)+'#','JAB'+'A'.repeat(16)+'#','Y#'])
+  assert.equal(b.rates.at(-1),4800)
+  assert.equal(b.voices.at(-1).length,96)
+  assert.deepEqual([...b.voices.at(-1).slice(0,4)],[129,132,138,142])
+  assert.deepEqual(b.drives(),[])
+  for(const data of ['',5,-1,'A'.repeat(6401),'A'.repeat(12)+'#PA1']) await assert.rejects(c.音声再生(data))
+  assert.equal(sent.length,5)
+  c.終了()
+})
+
+test('音声の欠落・順序違い・時間切れ・過大データでは再生しない',()=>{
+  const b=基板()
+  b.event.connect();b.send('?')
+  const packet='JAA'+'A'.repeat(16)
+  for(const cmds of [['U401'],['U000'],['U002',packet,'Y'],['U002',packet,packet],['U002',packet.replace('JAA','JAB')],['U001',packet.slice(0,-1)+'!']]){
+    cmds.forEach(s=>b.send(s))
+    assert.equal(b.response.at(-1),'BAD#')
+  }
+  b.send('U001');b.wait(1850);b.send(packet);b.send('Y')
+  assert.equal(b.response.at(-1),'BAD#')
+  assert.ok(b.voices.slice(2).every(v=>v.length===16))
+  assert.deepEqual(b.drives(),[])
+})
+
+test('転送中の停止・切断は残りを破棄し走行命令を通さない',async()=>{
+  for(const disconnect of [false,true]){
+    const {b,c,sent}=音声接続()
+    let end
+    await assert.rejects(c.音声再生('A'.repeat(6400),()=>{
+      assert.equal(c.送る('PA1#'),false)
+      if(disconnect) end=c.切断する()
+      else assert.ok(c.送る('0#'))
+    }),/中止/)
+    if(disconnect) assert.equal(await end,true)
+    else await new Promise(resolve=>setTimeout(resolve,60))
+    assert.equal(sent.filter(x=>x.startsWith('J')).length,1)
+    assert.ok(sent.includes('0#'))
+    assert.ok(!sent.includes('Y#'))
+    assert.deepEqual(b.drives(),[])
+    c.終了()
+  }
+})
+
+const { 外部カメラ } = require('./pc-camera.js')
+
+function 模擬外部カメラ() {
+  let id = 0
+  const callbacks = new Map()
+  const video = {
+    srcObject:null, hidden:true, readyState:4,
+    async play(){},
+    requestVideoFrameCallback(fn){ callbacks.set(++id,fn);return id },
+    cancelVideoFrameCallback(n){ callbacks.delete(n) },
+    更新(時刻,撮影時刻=時刻){
+      for (const [n,fn] of [...callbacks]) {
+        callbacks.delete(n)
+        fn(時刻,{captureTime:撮影時刻})
+      }
+    }
+  }
+  const track = new EventTarget()
+  track.readyState='live'
+  track.stop=()=>{track.readyState='ended'}
+  const stream = {getVideoTracks:()=>[track],getTracks:()=>[track]}
+  const media = {
+    async getUserMedia(条件){ this.条件=条件;return stream },
+    async enumerateDevices(){return [{kind:'audioinput',deviceId:'mic'},{kind:'videoinput',deviceId:'usb'}]}
+  }
+  return {cam:new 外部カメラ(video,media),video,track,media,stream}
+}
+
+test('外部カメラは選んだ機器の映像だけを使い、切り替えると撮影も更新も止まる',async()=>{
+  const {cam,video,track,media}=模擬外部カメラ()
+  assert.deepEqual((await cam.一覧()).map(d=>d.deviceId),['usb'])
+  assert.equal(media.条件,undefined)
+  const frames=[]
+  await cam.開く('usb',t=>frames.push(t),assert.fail)
+  assert.equal(media.条件.audio,false)
+  assert.deepEqual(media.条件.video.deviceId,{exact:'usb'})
+  video.更新(300,250)
+  video.更新(1500,400)
+  track.muted=true
+  video.更新(1600)
+  cam.閉じる()
+  video.更新(1700)
+  assert.deepEqual(frames,[250])
+  assert.equal(track.readyState,'ended')
+  assert.equal(video.srcObject,null)
+  assert.equal(video.hidden,true)
+})
+
+test('許可待ちの間に車載へ戻した場合は遅れて届いた外部カメラを解放する',async()=>{
+  const {cam,video,track,media,stream}=模擬外部カメラ()
+  let 許可
+  media.getUserMedia=()=>new Promise(resolve=>{許可=resolve})
+  const pending=cam.開く('',assert.fail,assert.fail)
+  cam.閉じる()
+  許可(stream)
+  await pending
+  assert.equal(video.srcObject,null)
+  assert.equal(track.readyState,'ended')
+})
+
+test('外部カメラの切断と許可拒否を区別して再選択できる',async()=>{
+  const {cam,video,track,media}=模擬外部カメラ()
+  const msgs=[]
+  media.getUserMedia=async()=>{throw Object.assign(Error(),{name:'NotAllowedError'})}
+  await cam.開く('',assert.fail,m=>msgs.push(m))
+  assert.match(msgs[0],/許可/)
+  media.getUserMedia=async()=>({getTracks:()=>[track],getVideoTracks:()=>[track]})
+  await cam.開く('',assert.fail,m=>msgs.push(m))
+  track.dispatchEvent(new Event('ended'))
+  assert.match(msgs[1],/接続が切れ/)
+  assert.equal(video.srcObject,null)
+})
+
+test('判断用画像は視点とセンサーをセットにし、入力切替前の判断では動かない',()=>{
+  const 運転=new ステップ操作(assert.fail,()=>{},()=>100)
+  運転.受信([1],90)
+  const 車載=運転.最新画像()
+  assert.equal(車載.入力元,'車載カメラ')
+  運転.停止()
+  運転.受信([2],99,{受信時刻:95,前方距離cm:13},'外部カメラ')
+  assert.equal(運転.判断を反映(車載.番号,'前進'),false)
+  const 外部=運転.最新画像()
+  assert.equal(外部.入力元,'外部カメラ')
+  assert.equal(外部.受信時刻,99)
+  assert.equal(外部.センサー.前方距離cm,13)
+  assert.deepEqual([...外部.jpeg],[2])
+  運転.停止()
+  assert.equal(運転.判断を反映(外部.番号,'後退'),false)
+})

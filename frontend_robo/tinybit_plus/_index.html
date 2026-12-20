@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tiny:bit Plus ｜ はじめてのロボットカー</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f7fa;color:#122d45;font:16px/1.75 "Yu Gothic UI",Meiryo,sans-serif;overflow-wrap:anywhere}
+main{width:min(1100px,92%);margin:auto;padding:20px 0 36px}
+a{color:#1456ae;text-underline-offset:4px}
+header,.links,.addon,footer{display:flex;gap:10px 22px;align-items:center;flex-wrap:wrap}
+header{justify-content:space-between;font-size:14px;margin-bottom:18px}
+header b{font:700 15px/1.6 Arial,sans-serif;letter-spacing:.07em}
+.hero{display:grid;grid-template-columns:1.3fr 1fr;align-items:center;background:white;border:1px solid #dbe3ee;border-radius:22px;padding:14px 5%;gap:18px}
+.tag{color:#1659b1;font-weight:700;letter-spacing:.08em;font-size:14px}
+h1{font:750 clamp(38px,6vw,68px)/1.1 Arial,sans-serif;letter-spacing:-.04em;margin:6px 0}
+h1 span{color:#1660c6}
+h2{font-size:22px;margin:23px 0 12px}
+.hero h2{font-size:clamp(18px,2.2vw,25px);margin:8px 0}
+p{color:#435b70;margin:8px 0 16px}
+figure{margin:0;text-align:center}
+img{display:block;margin:auto;width:100%;max-width:356px;height:auto}
+figcaption,footer{color:#536b80;font-size:13px}
+.primary{display:inline-block;background:#1556ad;color:white;font-weight:700;border-radius:9px;padding:10px 18px;text-decoration:none}
+.primary:hover{background:#113f81}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}
+.grid a{display:flex;flex-direction:column;gap:8px;border:1px solid #d9e4ee;border-radius:14px;background:white;padding:18px;text-decoration:none}
+.grid a:hover,.grid a:focus-visible{border-color:#2766b3;box-shadow:0 4px 14px #174da015}
+.grid span{display:flex;align-items:center;justify-content:space-between;font:700 15px Arial,sans-serif;letter-spacing:.04em;color:#1153a3}
+.grid strong{font-size:18px;color:#142e49}
+.grid small{font-size:14px;color:#435b70}
+.grid i{font-size:21px;font-style:normal}
+.addon{border-radius:14px;background:#e1edf9;padding:17px 22px;margin:22px 0;justify-content:space-between}
+.addon h2{margin:0;font-size:18px}
+.addon p{margin:0;font-size:14px}
+.addon a{font-weight:700}
+footer{border-top:1px solid #d8e2ed;padding-top:14px}
+@media(max-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.hero{padding:20px 4%}}
+@media(max-width:630px){.hero{grid-template-columns:1fr}.hero figure{grid-row:1}.hero img{width:min(68%,235px)}.hero p{font-size:15px}.grid{gap:8px}.grid a{padding:13px}.grid strong{font-size:16px}.links{gap:5px 15px}h2{font-size:20px}}
+@media(max-width:375px){.grid{grid-template-columns:1fr}}
+</style>
+</head><body>
+<main>
+<header><b>YAHBOOM　/　micro:bit V2</b><div class="links"><a href="https://www.yahboom.net/study/Tiny_bit">公式教材（英語）↗</a><a href="https://www.yahboom.com/study/Tiny:bit">本家ページ（中国語）↗</a></div></header>
+<div class="hero">
+<div>
+<div class="tag">日本語スタートガイド</div>
+<h1>Tiny:bit <span>Plus</span></h1>
+<h2>はじめてのロボットカー</h2>
+<p>まずは車体のどこに USB ケーブルを差すか確認しましょう。その後は、スマホで運転するか、自分でプログラムを書くかを選べます。</p>
+<a class="primary" href="0_hardware/_index.html">車体と接続方法を見る　→</a>
+</div>
+<figure><a href="0_hardware/Tinybit_TinybitPlus_Yahboom.jpg" title="製品写真を拡大"><img src="0_hardware/Tinybit_TinybitPlus_Yahboom.jpg" width="800" height="800" alt="左上は青と白のカメラを載せた Tiny:bit Plus、右下はカメラなしの Tiny:bit"></a>
+<figcaption>左上が Plus、右下が標準機（写真提供元：Yahboom）</figcaption></figure>
+</div>
+<h2>公式教材を日本語で学ぶ</h2>
+<div class="grid">
+<a id="setup" href="0_hardware/_index.html"><span>0　HARDWARE<i>→</i></span><strong>本体と USB の準備</strong><small>製品写真で部品を確認し、パソコンにつなぐまで。</small></a>
+<a id="bluetooth" href="1_デモ_bluetooth/_index.html"><span>1　BLUETOOTH<i>→</i></span><strong>スマホで運転する</strong><small>Mbit でライトを変え、前方の距離を確認します。公式 .hex 付き。</small></a>
+<a id="camera" href="2_デモ_camera/_index.html"><span>2　CAMERA<i>→</i></span><strong>映像を見ながら操作</strong><small>Plus のカメラに Wi-Fi でつなぎ、YahboomCam で映像を表示。公式 .hex 付き。</small></a>
+<a href="3_プログラムガイド/_index.html"><span>3　PROGRAM<i>→</i></span><strong>プログラムを作る</strong><small>LED に絵を描き、前照灯や距離センサーの使い方を学びます。</small></a>
+</div>
+<p>1 と 2 は使いたい機能に合わせてどちらかを選びます。新しい .hex を書き込むと、前のプログラムは置き換わります。</p>
+<div class="links"><a id="usb" href="0_hardware/_index.html#usb">USB が見つからないとき</a><a id="pins" href="0_hardware/_index.html#pins">端子一覧</a><a id="commands" href="1_デモ_bluetooth/_index.html#commands">公式版の通信コマンド</a></div>
+<div class="addon" id="remote"><div><h2>AiDiy 独自のリモコン</h2><p><a href="aidiy_tinybit/_index.html#pc">初回の準備と PC 環境の確認</a>　起動は上の階層の <b>frontend_robo</b> にある <b>aidiy_tinybit.cmd</b> です。</p><p><a href="aidiy_tinybit/_index.html#start">TB9 は起動時に左右に回転します。</a> 手動運転は Bluetooth、顔追跡は純正カメラの Wi-Fi 映像を使います。</p></div>
+<div class="links"><a href="aidiy_tinybit/_index.html">設定と運転 →</a><a id="effects" href="aidiy_tinybit/_index.html#effects">光と音 →</a><a href="aidiy_tinybit/_index.html#face">顔追跡 →</a><a href="aidiy_tinybit/_index.html#edge">黒い境界線 →</a><a href="aidiy_tinybit/_index.html#near">接近時の後退 →</a></div></div>
+<footer id="files"><span>Yahboom の教材をもとに AiDiy が作成した日本語ガイドです。</span><a href="https://drive.google.com/drive/folders/10871uWWoee_TXdYhz001jBPFSjdhZIuG?usp=sharing">メーカーの日本語資料</a><a href="https://github.com/YahboomTechnology/Tiny-bit/tree/f9555f37892237654233fb59cd7d75913d0b3871">公式プログラムの配布元</a></footer>
+</main></body></html>

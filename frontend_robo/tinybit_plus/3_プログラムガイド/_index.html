@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>はじめてのプログラム ｜ Tiny:bit Plus</title>
+<style>
+*{box-sizing:border-box}
+:root{--accent:#554499;--ink:#142942;--border:#d5e0ea}
+body{margin:0;color:var(--ink);background:#f5f8fc;font:16px/1.82 "Yu Gothic UI",Meiryo,sans-serif;overflow-wrap:anywhere}
+main{margin:auto;max-width:860px;padding:24px clamp(16px,4vw,38px) 44px}
+a{color:var(--accent);text-underline-offset:4px}
+header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:14px}
+header b{color:var(--accent)}
+h1{font-size:clamp(25px,5vw,36px);line-height:1.4;margin:32px 0 8px}
+h2{font-size:21px;line-height:1.5;margin:0 0 14px}
+p{margin:10px 0}
+section{padding:clamp(16px,3vw,26px);border-radius:14px;border:1px solid var(--border);background:white;margin:20px 0}
+.tag{color:var(--accent);font-weight:bold;font-size:14px}
+aside{background:#fff4dd;color:#703e07;padding:13px 16px;border-left:4px solid #dc9226;border-radius:5px}
+code{font-family:Consolas,monospace;background:#eef3f9;padding:2px 5px;border-radius:4px}
+ol{padding-left:1.5em;margin:12px 0}
+li+li{margin-top:10px}
+li::marker{font-weight:bold;color:var(--accent)}
+.app{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.app img{width:112px;height:112px;object-fit:contain}
+.app p{flex:1;min-width:min(190px,100%)}
+figure{margin:16px 0 0}
+figure img{display:block;width:100%;max-width:500px;margin:auto;border-radius:8px}
+figcaption,footer{font-size:14px;color:#495e76}
+figcaption{text-align:center}
+details{border-top:1px solid var(--border);padding-top:10px;margin-top:14px}
+summary{cursor:pointer;font-weight:bold}
+@media print{body{background:white;color:black}section{break-inside:avoid}header{display:none}}
+dt{font-weight:bold;margin:12px 0 4px}dd{margin:0}
+.editor{display:flex;justify-content:space-evenly;align-items:center;gap:20px;flex-wrap:wrap}
+.editor>div{max-width:100%}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.55 Consolas,monospace;color:#eff4fc;background:#132743;padding:16px;overflow:auto;border-radius:10px;user-select:all}
+#grid{display:grid;gap:5px;grid-template-columns:repeat(5,min(38px,10vw));background:#192d46;padding:12px;border-radius:14px}
+button{cursor:pointer;font:inherit;border-radius:6px;color:var(--accent);background:#e9f1ff;border:0;padding:6px 14px}
+#grid button{background:#354b67;aspect-ratio:1;padding:0}
+#grid button[aria-pressed=true]{background:#ff6666;box-shadow:0 0 10px #ff494963}
+button:focus-visible{outline:3px solid #ffae22}
+.buttons{display:flex;justify-content:space-between;gap:8px;margin-top:8px}
+
+dt{font-weight:bold;margin:12px 0 4px}dd{margin:0}
+h3{font-size:17px;margin:22px 0 6px}h2 span{font-size:15px;color:var(--accent);padding-right:12px}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:10px;text-align:left;border-bottom:1px solid var(--border);vertical-align:top}th{background:#f3f7fb}
+td span{display:inline-block;margin-right:9px}input{max-width:100%;padding:10px;font:inherit;border:1px solid #abc0d2;border-radius:6px}
+.states{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.states img{aspect-ratio:1.14;object-fit:cover;object-position:bottom}.states figcaption{font-size:13px}
+.notice{padding:12px;background:#fff4dd;border-left:4px solid #f0a03a}.small{font-size:14px}
+.sources{margin:16px 0;border-top:1px solid var(--border);padding:14px 0;font-size:14px}
+.file{background:#112a46;color:white;border:0}
+.file code{display:block;color:white;background:none;margin:8px 0 16px;padding:0;font-size:16px}
+.file a{display:inline-block;border-radius:8px;padding:9px 18px;background:white;color:#123254;font-weight:bold;text-decoration:none}
+.file p{font-size:14px;color:#d5e5f6;margin-bottom:0}
+@media(max-width:500px){.states{gap:6px}.states figcaption{font-size:12px}th,td{padding:6px 4px}th{min-width:64px}h2{font-size:19px}section{padding:14px}}
+@media print{.file,.file p,.file code{color:black;background:white}.file a{display:none}}
+</style>
+</head><body><main>
+<header><a href="../_index.html">← Tiny:bit Plus 総合ガイド</a><b>Yahboom 教材　｜　3</b></header>
+<h1>はじめてのプログラム</h1>
+<p>Yahboom の入門教材から、画面の表示、前照灯、距離測定の順に試します。例はこのガイド用に書いたものです。最初の練習はパソコンだけでできます。</p>
+<section><div class="tag">01　準備</div><h2>MakeCode で新しい作品を開く</h2>
+<ol><li><a href="https://makecode.microbit.org/">micro:bit の MakeCode</a> を開き、「新しいプロジェクト」を選んで名前を付けます。</li>
+<li>「基本」の中から LED の点灯パターンを指定できるブロックを選び、「最初だけ」の内側に置きます。ブロックのマスを押して好きな絵を描きます。</li>
+<li>画面の micro:bit に同じ形が出れば成功です。この画面上の実験用の本体を「シミュレーター」といいます。</li></ol>
+<aside>スマホ用に配布されている Bluetooth 版の .hex は開かず、新しいプロジェクトで練習します。実機に書き込むと今のプログラムが置き換わります。</aside>
+<p><a href="https://www.yahboom.net/study/Tiny_bit/2670">Yahboom 公式教材　オンラインでプログラムを作る（英語）</a></p></section><section>
+<div class="tag">02　画面で練習</div>
+<h2>25 個の LED で絵を描く</h2>
+<p>下のマスを押すと点灯と消灯が切り替わります。MakeCode の例の <b>#</b> が点灯、<b>.</b> が消灯です。実機への送信は行いません。</p>
+<div class="editor">
+<div><div id="grid" role="group" aria-label="5行5列のLED"></div>
+<div class="buttons"><button id="heart" type="button">ハート</button><button id="clear" type="button">全消灯</button></div></div>
+<div><b>MakeCode の JavaScript</b><pre id="program"></pre>
+<b>MicroPython で同じ絵を表示</b><pre id="python"></pre></div>
+</div>
+<p>「全消灯」を押してから、左上の点だけを光らせましょう。MicroPython の例の先頭行が <code>90000</code> に変わります。0 は消灯、9 は最も明るい状態です。コロンで次の行に移ります。</p>
+<p>MakeCode の JavaScript と micro:bit 用の MicroPython は、同じ絵を表示する別々の書き方です。MicroPython を試す場合は <a href="https://python.microbit.org/">micro:bit 用 Python エディター</a>を使います。</p>
+<p><a href="https://www.yahboom.net/study/Tiny_bit/2888">Yahboom 公式教材　自分で絵を作る（英語）</a></p><details><summary>MakeCode のシミュレーターで試す</summary>
+<ol><li><a href="https://makecode.microbit.org/">MakeCode</a> で新しいプロジェクトを開き、JavaScript に切り替えます。</li>
+<li>上の <code>basic.showLeds</code> から末尾の閉じかっこまでをコピーし、新しいプロジェクトに貼り付けます。</li>
+<li>画面の micro:bit に同じ絵が出るか確認します。実機にダウンロードする必要はありません。</li></ol>
+<p>この例は表示だけを試す練習用です。公式 Bluetooth 版の .hex は MakeCode に読み込まずに使います。<a href="https://makecode.microbit.org/device/screen">LED 表示の公式解説</a></p></details>
+</section>
+<section><div class="tag">03　車体の準備</div>
+<h2>MakeCode に Tiny:bit の機能を追加する</h2>
+<p>ここからは実際の車体を使う練習です。車輪を浮かせ、車体の電源を切ってから作業します。下の例に走行命令はありません。</p>
+<ol>
+<li>MakeCode の「拡張機能」を開きます。見つからない場合は「高度なブロック」の中も確認します。</li>
+<li>検索欄に下の URL を貼り付け、Yahboom の Tiny-bitLib を選びます。<pre>https://github.com/YahboomTechnology/Tiny-bitLib</pre></li>
+<li>Tinybit の項目が増えたら、上部で JavaScript に切り替えます。次の例を一つずつ試してください。</li>
+</ol>
+<p><a href="https://www.yahboom.net/study/Tiny_bit/2670">公式の追加手順</a> ／ <a href="https://github.com/YahboomTechnology/Tiny-bitLib/blob/master/main.ts">メーカーの拡張機能のコード</a></p>
+</section>
+<section><div class="tag">04　車体で練習</div>
+<h2>前照灯を 1 秒だけ光らせる</h2>
+<pre>Tinybit.RGB_Car_Big2(0, 80, 0)
+basic.pause(1000)
+Tinybit.RGB_Car_Big2(0, 0, 0)</pre>
+<ol><li>3 つの数字は左から赤・緑・青の明るさです。最初の行は緑だけを点けます。</li><li>1000 ミリ秒、つまり 1 秒待って、最後の行で 3 色とも消します。</li>
+<li>「ダウンロード」で作った .hex を <a href="../0_hardware/_index.html#setup">MICROBIT ドライブ</a>にコピーします。転送が完了してから車体の電源を入れ、micro:bit のリセットボタンを短く 1 回押して前照灯を確認します。</li></ol>
+<p><b>次に試すこと</b>　最初の行を <code>Tinybit.RGB_Car_Big2(0, 0, 80)</code> に変えて書き込むと、何色になるでしょうか。</p>
+<details><summary>答えを見る</summary><p>青です。3 番目の数字だけを 80 にしたためです。</p></details>
+<p><a href="https://www.yahboom.net/study/Tiny_bit/2675">Yahboom 公式教材　前照灯を点ける（英語）</a></p></section>
+<section><div class="tag">05　センサーで練習</div><h2>前方の物までの距離を測る</h2>
+<p>同じプロジェクトで前照灯の例を次のコードに置き換えて書き込みます。V2 用の <code>Ultrasonic_CarV2</code> を使います。</p>
+<pre>basic.forever(function () {
+    let cm = Tinybit.Ultrasonic_CarV2()
+    if (cm &gt; 0) {
+        basic.showNumber(cm)
+    } else {
+        basic.showString("?")
+    }
+    basic.pause(500)
+})</pre>
+<p>車の前に本を立てて、ゆっくり遠ざけます。LED に表示される数字が大きくなれば成功です。単位は cm です。反射を測れず 0 が返ったときは「?」を表示します。車体は自動で走りません。</p>
+<p><a href="https://www.yahboom.net/study/Tiny_bit/2684">Yahboom 公式教材　超音波で距離を測る（英語）</a></p></section>
+<section id="face"><div class="tag">06　純正カメラで練習</div><h2>顔の位置を調べる</h2>
+<p>Yahboom の「Face following」では、カメラが顔を囲む四角形を見つけ、位置と大きさを micro:bit に伝えます。左右のずれで向き、大きさで前後の距離を調節する例です。周囲に物がない床で試してください。</p>
+<ol><li>電源を切り、純正カメラを取り付けて、車体底面の切り替えスイッチを <b>TXD</b> にします。</li>
+<li>MakeCode でカメラの拡張機能を追加します。実際の車体では送信を P1、受信を P2、通信速度を 115200 に指定し、顔検出の <code>Face_MODE</code> を選びます。</li>
+<li>カメラの Wi-Fi につないで YahboomCam で映像を開きます。公式教材では映像を閉じると認識も止まります。</li></ol>
+<p><a href="7.%20Face%20following.pdf">公式の顔追跡教材（英語 PDF）</a> ／ <a href="https://www.yahboom.net/study/Tiny_bit/12002/">公式の顔追跡ページ</a> ／ <a href="https://github.com/YahboomTechnology/ESP32-wifi-Microbit">カメラの拡張機能</a></p>
+<p>左右の向きだけ合わせたい場合は <a href="../aidiy_tinybit/_index.html#face">AiDiy 複合版の顔追跡</a> を使えます。</p></section>
+<section><h2>スマホ操作に戻すには</h2><p>練習用プログラムを書き込んだ後は、使いたい公式デモを選び、その .hex をもう一度書き込みます。画面だけで練習した方は操作不要です。</p>
+<p><a href="../1_デモ_bluetooth/_index.html">1　Bluetooth 版</a> ／ <a href="../2_デモ_camera/_index.html">2　Wi-Fi カメラ版</a></p></section>
+<footer><a href="../0_hardware/_index.html#pins">本体の端子一覧</a>
+<div class="sources"><a href="https://www.yahboom.net/study/Tiny_bit">Yahboom 公式教材（英語）</a> ／ <a href="https://www.yahboom.com/study/Tiny:bit">本家ページ（中国語）</a><br><a href="https://drive.google.com/drive/folders/10871uWWoee_TXdYhz001jBPFSjdhZIuG?usp=sharing">メーカーの日本語資料</a></div>
+<p>この日本語ガイドは AiDiy が作成しました。メーカーの教材・写真・プログラムの権利と利用条件は配布元に従います。</p>
+</footer></main><script>
+const grid = document.getElementById('grid')
+const heart = 0x0affdc4
+let bits = heart
+function draw() {
+  const rows = []
+  for (let y=0; y<5; y++) {
+    const row = []
+    for (let x=0; x<5; x++) {
+      const i = y*5+x
+      const on = Boolean(bits & (1 << (24-i)))
+      grid.children[i].setAttribute('aria-pressed', String(on))
+      row.push(on ? '#' : '.')
+    }
+    rows.push('    '+row.join(' '))
+  }
+  document.getElementById('program').textContent = 'basic.showLeds(`\n'+rows.join('\n')+'\n`)'
+  const pixels = rows.map(row => row.trim().replaceAll(' ', '').replaceAll('#', '9').replaceAll('.', '0'))
+  document.getElementById('python').textContent = 'from microbit import Image, display\ndisplay.show(Image("' + pixels.join(':') + '"))'
+}
+for (let i=0; i<25; i++) {
+  const b = document.createElement('button')
+  b.type='button'
+  b.setAttribute('aria-label',(1+Math.floor(i/5))+' 行 '+(1+i%5)+' 列')
+  b.onclick=()=>{bits ^= 1 << (24-i);draw()}
+  grid.append(b)
+}
+document.getElementById('heart').onclick=()=>{bits=heart;draw()}
+document.getElementById('clear').onclick=()=>{bits=0;draw()}
+draw()
+</script></body></html>

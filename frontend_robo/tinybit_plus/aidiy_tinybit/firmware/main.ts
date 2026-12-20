@@ -1,0 +1,898 @@
+// Tiny:bit Plus / micro:bit V2。カメラの受信線から走行指令は読み取らない。
+let linkUp = false
+let sessionOpen = false
+let lastContact = 0
+let retryOff = 0
+let lastOff = 0
+let armed = false
+let moving = false
+let lastDrive = 0
+let stoppedAt = -100
+let motorCount = 0
+let driveStatus = 0
+let stopStatus = 0
+let reportMotor = false
+let offlineAt = -1200
+let faceEnabled = false
+let resumeAfterClose = false
+let lastCommand = 0
+let lastTrackingReport = -1
+let tracking = false
+let autoTurning = false
+let wifiSent = false
+let faceMode = false
+let cameraReadyAt = 8000
+let boxData = ""
+let boxStart = 0
+let lastBox = -1000
+let boxSide = 0
+let sampleAt = -1
+let corrections = 0
+let guardForward = false
+let lineLeft = -1
+let lineRight = -1
+let lineAt = -1000
+let edgeStage = 0
+let edgeAt = -3000
+let edgeReport = false
+let backedAway = false
+let nearLimitCm = 2
+let nearLatched = false
+let nearEvent = false
+let startupStep = 0
+let startupNext = 0
+
+// 表示はモーターとは別の短い周期で更新する。スクロールや音の終了を待たない。
+let pixels = pins.createBuffer(6)
+let lastLeft = -1
+let lastRight = -1
+let lastFace = -1
+// 実機は進行方向を向いて先頭の LED が右側。K1 が補正済みの配列。
+let swapSides = true
+let mode = "A"
+let tint = 0xff6600
+let brightness = 45
+let intervalMs = 200
+let signalStart = 0
+let direction = ""
+let face = -1
+let scroll = ""
+let scrollStart = 0
+let warningCm = 0
+let warningSound = false
+let lastWarning = -3000
+let nearby = false
+let sound = 0
+let soundStart = 0
+let pitch = 0
+let alphabet = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!?-."
+// 5 行を上から順に 5 ビットずつ格納。左上がビット 24。
+let glyphs = [0x0, 0xe8fe31, 0x1e8fa3e, 0xf8420f, 0x1e8c63e, 0x1f87a1f, 0x1f87a10, 0xf84e2f, 0x118fe31, 0xe2108e, 0x710a4c, 0x1195251, 0x108421f, 0x11dd631, 0x11cd671, 0xe8c62e, 0x1e8fa10, 0xe8c66f, 0x1e8fa51, 0xf8383e, 0x1f21084, 0x118c62e, 0x118c544, 0x118d6ae, 0x1151151, 0x1151084, 0x1f1111f, 0xe8d62e, 0x46108e, 0xe0ba1f, 0x1e0983e, 0x232be2, 0x1f8783e, 0xe87a2e, 0x1f08888, 0xe8ba2e, 0xe8bc2e, 0x421004, 0xe08804, 0x7c00, 0x4]
+let happy = 0x5022e
+let sad = 0x501d1
+let square = 0x739c0
+let alertIcon = 0x421004
+// 取付方向に合わせて直線矢印を上下・左右とも反転。回転は左が反時計回り、右が時計回り。
+// 並び順は前進・後退・左折・右折・左回転・右回転。起動と顔追跡もこの絵を使う。
+let arrows = [0x427d44, 0x457c84, 0x417c44, 0x447d04, 0x8f242e, 0x27ca0e]
+
+function drawFace(bits: number) {
+    if (bits == lastFace) return
+    lastFace = bits
+    for (let i = 0; i < 25; i++) {
+        let x = i % 5
+        let y = Math.idiv(i, 5)
+        if ((bits >> (24 - i)) & 1) led.plot(x, y)
+        else led.unplot(x, y)
+    }
+}
+
+function pixel(offset: number, color: number) {
+    pixels[offset] = Math.idiv(((color >> 8) & 255) * brightness, 100)
+    pixels[offset + 1] = Math.idiv(((color >> 16) & 255) * brightness, 100)
+    pixels[offset + 2] = Math.idiv((color & 255) * brightness, 100)
+}
+
+function lamps(leftColor: number, rightColor: number) {
+    if (leftColor == lastLeft && rightColor == lastRight) return
+    lastLeft = leftColor
+    lastRight = rightColor
+    pixel(swapSides ? 3 : 0, leftColor)
+    pixel(swapSides ? 0 : 3, rightColor)
+    light.sendWS2812Buffer(pixels, DigitalPin.P12)
+}
+
+function tone(hz: number) {
+    if (hz == pitch) return
+    pitch = hz
+    pins.analogPitch(hz, 0)
+}
+
+function playEffect(n: number) {
+    sound = n
+    soundStart = input.runningTime()
+    if (!n) tone(0)
+}
+
+// 8 bit モノラル。非同期再生の参照先は常にグローバルに保持する。
+let quiet = hex`80808080808080808080808080808080`
+let clip = pins.createBuffer(0)
+let voiceChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+let chunks = 0
+let received = 0
+let predicted = 128
+let delta = 1
+let announced = false
+
+function speak(data: Buffer, rate: number = voiceRate) {
+    playEffect(0)
+    samples.setSampleRate(0, rate)
+    samples.playAsync(0, data)
+}
+
+function abortVoice() {
+    chunks = 0
+    speak(quiet)
+}
+
+function voiceData(msg: string) {
+    let op = msg.charAt(0)
+    if (op == "Q" && msg.length == 2) {
+        let n = valueOfDigits(msg, 1, 1, 10)
+        if (n < 0 || n > 4) return false
+        chunks = 0
+        if (n == 0) speak(quiet)
+        if (n == 1) speak(voice1)
+        if (n == 2) speak(voice2)
+        if (n == 3) speak(voice3)
+        if (n == 4) speak(voice4)
+        return true
+    }
+    if (op == "U" && msg.length == 4) {
+        let count = valueOfDigits(msg, 1, 3, 10)
+        if (count < 1 || count > 400) return false
+        abortVoice()
+        // 先に前の参照を外す。受信中はこの領域を再生しない。
+        clip = quiet
+        clip = pins.createBuffer(count * 48)
+        chunks = count
+        received = 0
+        predicted = 128
+        delta = 1
+        return true
+    }
+    if (chunks == 0) return false
+    if (msg == "Y" && received == chunks) {
+        chunks = 0
+        speak(clip, 4800)
+        return true
+    }
+    // 20 バイトの J + 連番2文字 + Base64 16文字 + #。1 文字につき 3 サンプル。
+    if (op != "J" || msg.length != 19 || received >= chunks ||
+        voiceChars.indexOf(msg.charAt(1)) != Math.idiv(received, 64) ||
+        voiceChars.indexOf(msg.charAt(2)) != received % 64) return false
+    let pos = received * 48
+    for (let i = 3; i < 19; i++) {
+        let value = voiceChars.indexOf(msg.charAt(i))
+        if (value < 0) return false
+        for (let shift = 4; shift >= 0; shift -= 2) {
+            let code = (value >> shift) & 3
+            let step = (code & 1) ? delta * 3 : delta
+            predicted = Math.max(0, Math.min(255, predicted + (code >= 2 ? -step : step)))
+            clip[pos++] = predicted
+            delta = (code & 1) ? Math.min(32, delta + Math.idiv(delta, 2) + 1) : Math.max(1, Math.idiv(delta * 3, 4))
+        }
+    }
+    received++
+    return true
+}
+
+function resetEffects() {
+    mode = "A"
+    face = -1
+    scroll = ""
+    direction = ""
+    nearby = false
+    warningCm = 0
+    warningSound = false
+    brightness = 45
+    intervalMs = 200
+    lastLeft = -1
+    playEffect(0)
+}
+
+function scrollBits(now: number) {
+    let step = Math.idiv(now - scrollStart, 120) - 4
+    if (step >= scroll.length * 6 || step < -4) {
+        scroll = ""
+        return 0
+    }
+    let bits = 0
+    for (let x = 0; x < 5; x++) {
+        let col = step + x
+        if (col < 0 || col % 6 == 5 || col >= scroll.length * 6) continue
+        let letter = alphabet.indexOf(scroll.charAt(Math.idiv(col, 6)))
+        let stripe = (glyphs[letter] >> (4 - col % 6)) & 0x108421
+        bits |= stripe << (4 - x)
+    }
+    return bits
+}
+
+function updateEffects() {
+    if (startupStep >= 0) return
+    let now = input.runningTime()
+    if (sound) {
+        let t = now - soundStart
+        if (t < 0 || t >= (sound == 1 ? 120 : 360)) playEffect(0)
+        else if (sound == 1) tone(880)
+        else if (sound == 2) tone(t < 120 ? 523 : t < 240 ? 659 : 784)
+        else tone(t < 120 || t >= 240 ? 988 : 0)
+    }
+    if (now - edgeAt >= 0 && now - edgeAt < 1200) {
+        drawFace(alertIcon)
+        lamps(sessionOpen ? 0xff0000 : 0, sessionOpen ? 0xff0000 : 0)
+        return
+    }
+    let seen = tracking && now >= lastBox && now - lastBox <= 600
+    let faceIcon = seen ? (boxSide < 0 ? arrows[2] : boxSide > 0 ? arrows[3] : happy) : glyphs[6]
+    if (!sessionOpen && tracking) {
+        drawFace(faceIcon)
+        return
+    }
+    if (!sessionOpen) {
+        if (now - offlineAt >= 1200) drawFace(now % 1400 < 700 ? 4096 : 0)
+        return
+    }
+    // 走行停止後も方向を短時間残し、0.2 秒の操作でも点滅を見せる。
+    let age = now - signalStart
+    let active = direction != "" && (moving || (age >= 0 && age < 800))
+    let flash = Math.idiv(Math.max(0, age), intervalMs) % 2 == 0
+    let l = 0
+    let r = 0
+    let image = 0
+    if (mode == "A") {
+        if (!active) {
+            if (direction != "" || (linkUp && !armed)) l = r = 0xff0000
+            else if (linkUp) l = r = 0x0066ff
+        } else if (direction == "A") l = r = 0x00ff00
+        else if (flash) {
+            if (direction == "B") l = r = 0xff0000
+            if (direction == "C" || direction == "E") l = 0xff6600
+            if (direction == "D" || direction == "F") r = 0xff6600
+        }
+    } else {
+        if (mode == "B" || mode == "C" || (flash && (mode == "L" || mode == "H"))) l = tint
+        if (mode == "B" || mode == "D" || (flash && (mode == "R" || mode == "H"))) r = tint
+    }
+    if (scroll != "") image = scrollBits(now)
+    else if (face >= 0) image = face
+    else if (mode == "H") image = alertIcon
+    else if (tracking) image = faceIcon
+    else if (active) image = arrows["ABCDEF".indexOf(direction)]
+    else if (direction != "" || (linkUp && !armed)) image = square
+    else image = happy
+    if (nearby && !moving) {
+        l = r = Math.idiv(now, 250) % 2 == 0 ? 0xff3300 : 0
+        image = alertIcon
+    }
+    lamps(l, r)
+    drawFace(image)
+}
+
+function valueOfDigits(text: string, start: number, length: number, base: number) {
+    let value = 0
+    for (let i = 0; i < length; i++) {
+        let digit = "0123456789ABCDEF".indexOf(text.charAt(start + i))
+        if (digit < 0 || digit >= base) return -1
+        value = value * base + digit
+    }
+    return value
+}
+
+// 表示命令は走行処理に渡さない。全命令が区切りを含め 20 バイト以内。
+function effectCommand(msg: string) {
+    let op = msg.charAt(0)
+    if (op == "I" && msg.length == 13) {
+        let kind = msg.charAt(1)
+        let color = valueOfDigits(msg, 2, 6, 16)
+        let level = valueOfDigits(msg, 8, 3, 10)
+        let period = valueOfDigits(msg, 11, 2, 10)
+        if ("ALRHBCDO".indexOf(kind) < 0 || color < 0 || level < 0 || level > 100 || period < 1 || period > 20) return false
+        mode = kind
+        tint = color
+        brightness = level
+        intervalMs = period * 100
+        lastLeft = -1
+        signalStart = input.runningTime()
+        direction = ""
+    } else if (msg == "K0" || msg == "K1") {
+        swapSides = msg == "K1"
+        lastLeft = -1
+    } else if (msg == "DA") {
+        face = -1
+        scroll = ""
+    } else if (op == "D" && msg.length == 8) {
+        let bits = valueOfDigits(msg, 1, 7, 16)
+        if (bits < 0 || bits > 0x1ffffff) return false
+        face = bits
+        scroll = ""
+    } else if (op == "T" && msg.length >= 2 && msg.length <= 17) {
+        for (let j = 1; j < msg.length; j++) {
+            if (alphabet.indexOf(msg.charAt(j)) < 0) return false
+        }
+        scroll = msg.substr(1)
+        scrollStart = input.runningTime()
+    } else if (op == "Z" && msg.length == 2) {
+        let n = valueOfDigits(msg, 1, 1, 10)
+        if (n < 0 || n > 3) return false
+        if (n == 0) abortVoice()
+        playEffect(n)
+    } else if (op == "W" && msg.length == 4) {
+        let cm = valueOfDigits(msg, 1, 2, 10)
+        if (cm < 0 || "01".indexOf(msg.charAt(3)) < 0) return false
+        warningCm = cm
+        warningSound = msg.charAt(3) == "1"
+        nearby = false
+    } else if (msg == "V") resetEffects()
+    else return false
+    return true
+}
+
+function showDirection(dir: string) {
+    direction = dir
+    signalStart = input.runningTime()
+}
+
+// STM8S のモーター出力。左正転、左逆転、右正転、右逆転の順。
+function motor(left: number, right: number) {
+    let out = pins.createBuffer(5)
+    out[0] = 2
+    out[1] = Math.max(0, left)
+    out[2] = Math.max(0, -left)
+    out[3] = Math.max(0, right)
+    out[4] = Math.max(0, -right)
+    let status = pins.i2cWriteBuffer(1, out)
+    guardForward = left > 0 || right > 0
+    moving = left != 0 || right != 0
+    if (moving) {
+        driveStatus = status
+        motorCount = (motorCount + 1) % 1000
+    } else {
+        stopStatus = status
+        reportMotor = true
+    }
+}
+
+function stopCar() {
+    edgeStage = 0
+    autoTurning = false
+    if (moving) stoppedAt = input.runningTime()
+    motor(0, 0)
+}
+
+// P13/P14 は前進・左折・右折・左右回転の駆動中だけ読む。停止中、後退中は読まない。
+function checkLine() {
+    if (!moving || !guardForward || edgeStage != 0) return
+    lineLeft = pins.digitalReadPin(DigitalPin.P13)
+    lineRight = pins.digitalReadPin(DigitalPin.P14)
+    lineAt = input.runningTime()
+    if (!lineLeft && !lineRight) {
+        if (lineAt - lastDrive >= 40) backedAway = false
+        return
+    }
+    retreat(false)
+}
+
+// 黒線・前方接近は同じ停止／退避処理に集約する。停止中の測定だけでは動かさない。
+function retreat(front: boolean) {
+    if (!moving || !guardForward || edgeStage != 0) return
+    let repeated = front ? nearLatched : backedAway
+    stopCar()
+    endStartup()
+    cancelTracking()
+    edgeAt = input.runningTime()
+    if (!repeated) speak(voice4)
+    nearEvent = front
+    edgeReport = linkUp && armed
+    if (front) nearLatched = true
+    else backedAway = true
+    if (!repeated && driveStatus == 0 && stopStatus == 0) edgeStage = 1
+}
+
+function edgeControl(now: number) {
+    let age = now - edgeAt
+    if (edgeStage == 1) {
+        // 停止を挟んで低速で 1 回だけ後退。遅れて処理が再開した場合は破棄。
+        if (age < 0 || age > 180 || stopStatus != 0) stopCar()
+        else if (age >= 60) {
+            edgeStage = 2
+            lastDrive = now
+            motor(-90, -90)
+            if (driveStatus != 0) stopCar()
+        }
+    } else if (edgeStage == 2) {
+        if (now < lastDrive || now - lastDrive >= 120) stopCar()
+    } else checkLine()
+}
+
+// 電源投入・リセット時に一巡だけ実行する。接続や中断の後は再開しない。
+function endStartup() {
+    if (startupStep < 0) return
+    startupStep = -1
+    if (moving) stopCar()
+    if (!sessionOpen && headlight(0) != 0) {
+        lastOff = input.runningTime()
+        retryOff = 4
+    }
+    lamps(0, 0)
+    drawFace(4096)
+}
+
+function updateStartup(now: number) {
+    if (startupStep < 0) return
+    // A を押したまま起動しても中止できる。遅れた回転は後から実行しない。
+    if (input.buttonIsPressed(Button.A) || linkUp || stopStatus != 0 || now - startupNext > 180) {
+        endStartup()
+        return
+    }
+    if (now < startupNext) return
+    let step = startupStep
+    startupStep++
+    if (step == 0 || step == 1) {
+        lamps(step == 0 ? 0xff6600 : 0, step == 1 ? 0xff6600 : 0)
+        drawFace(step == 0 ? arrows[2] : arrows[3])
+        startupNext = now + 450
+    } else if (step == 2) {
+        // 回転前の合図。起動演出を終えたら前照灯は接続状態に従う。
+        if (headlight(140) != 0) {
+            endStartup()
+            return
+        }
+        lamps(0x0066ff, 0x0066ff)
+        drawFace(alertIcon)
+        startupNext = now + 1100
+    } else if (step == 3 || step == 5) {
+        let left = step == 3
+        lamps(left ? 0xff6600 : 0, left ? 0 : 0xff6600)
+        drawFace(left ? arrows[4] : arrows[5])
+        lastDrive = now
+        startupNext = now + 120
+        motor(left ? -90 : 90, left ? 90 : -90)
+        if (driveStatus != 0) endStartup()
+        else checkLine()
+    } else if (step == 4 || step == 6) {
+        stopCar()
+        if (stopStatus != 0) {
+            endStartup()
+            return
+        }
+        let color = step == 4 ? 0 : 0x00ff00
+        lamps(color, color)
+        drawFace(step == 4 ? square : happy)
+        startupNext = now + (step == 4 ? 400 : 600)
+    } else {
+        endStartup()
+        // 正常に一巡したときだけ、未接続のまま顔確認を開始する。
+        if (!linkUp && stopStatus == 0 && !input.buttonIsPressed(Button.A)) {
+            clearDetection()
+            faceEnabled = true
+            tracking = true
+        }
+    }
+}
+
+function headlight(level: number) {
+    let out = pins.createBuffer(4)
+    out[0] = 1
+    out[1] = level
+    out[2] = level
+    out[3] = level
+    return pins.i2cWriteBuffer(1, out)
+}
+
+// 切断通知の遅延や、車体基板の一時的な書き込み失敗にも備える。
+function lightsOff() {
+    resumeAfterClose = false
+    endStartup()
+    edgeReport = false
+    lineAt = -1000
+    edgeAt = -3000
+    cancelTracking()
+    offlineAt = input.runningTime()
+    armed = false
+    sessionOpen = false
+    stopCar()
+    let status = headlight(0)
+    lastOff = input.runningTime()
+    retryOff = 4
+    resetEffects()
+    abortVoice()
+    lamps(0, 0)
+    drawFace(sad)
+    return status
+}
+
+function beginSession() {
+    lastContact = input.runningTime()
+    sessionOpen = true
+    retryOff = 0
+    headlight(140)
+}
+
+// 公式 Face_MODE の座標だけを受け付ける。手動用のカメラ命令は解釈しない。
+function clearDetection() {
+    boxData = ""
+    lastBox = -1000
+    boxSide = 0
+    sampleAt = -1
+}
+
+function cancelTracking() {
+    faceEnabled = false
+    pauseTracking()
+}
+
+function pauseTracking() {
+    lastCommand = input.runningTime()
+    tracking = false
+    clearDetection()
+    if (autoTurning) stopCar()
+}
+
+function readBox(msg: string) {
+    // ESP32 の出力例は $51,40,204,187,#。ゼロ埋めされた 3 桁の座標も受け取る。
+    let n = msg.length
+    if (n < 10 || n > 18 || msg.charAt(0) != "$" || msg.charAt(n - 1) != "#") return -1
+    let values: number[] = []
+    let start = 1
+    for (let i = 1; i < n - 1; i++) {
+        if (msg.charAt(i) != ",") continue
+        let digits = i - start
+        if (digits < 1 || digits > 3 || values.length >= 4) return -1
+        let value = valueOfDigits(msg, start, digits, 10)
+        if (value < 0) return -1
+        values.push(value)
+        start = i + 1
+    }
+    if (start != n - 1 || values.length != 4) return -1
+    let x1 = values[0]
+    let y1 = values[1]
+    let x2 = values[2]
+    let y2 = values[3]
+    if (x1 < 0 || y1 < 0 || x2 > 320 || y2 > 240 || x2 - x1 < 12 || y2 - y1 < 12) return -1
+    return Math.idiv(x1 + x2, 2)
+}
+
+function followFace(x: number, now: number) {
+    if (x < 0) {
+        if (autoTurning) stopCar()
+        clearDetection()
+        return
+    }
+    let side = x < 130 ? -1 : x > 190 ? 1 : 0
+    let fresh = now >= lastBox && now - lastBox <= 600 && boxSide == side
+    if (autoTurning && (!fresh || !side)) stopCar()
+    boxSide = side
+    lastBox = now
+    if (!side) corrections = 0
+    if (!side || moving || now - stoppedAt < 500 || now - edgeAt < 2500) {
+        sampleAt = -1
+        return
+    }
+    // 別々の受信で同じ側を確認。休止中に来た座標は次の回転には使わない。
+    if (!fresh || sampleAt < 0) {
+        sampleAt = now
+        return
+    }
+    if (now - sampleAt < 80) return
+    sampleAt = -1
+    // 同じ側に顔が残っても回り続けない。中央を確認するまで検出だけ続ける。
+    if (corrections >= 4) return
+    if (stopStatus != 0) {
+        cancelTracking()
+        return
+    }
+    corrections++
+    lastDrive = now
+    autoTurning = true
+    motor(90 * side, -90 * side)
+    if (driveStatus != 0) cancelTracking()
+    else checkLine()
+}
+
+function pollCamera() {
+    let data = serial.readString()
+    let now = input.runningTime()
+    if (now < cameraReadyAt) return
+    let wantFace = faceEnabled || resumeAfterClose
+    if (!wifiSent || faceMode != wantFace) {
+        // モード切替後、カメラの再起動中は座標を捨てる。
+        let command = "wifi_mode:0"
+        if (wifiSent) {
+            faceMode = wantFace
+            command = wantFace ? "ai_mode:2" : "ai_mode:0"
+        }
+        wifiSent = true
+        cameraReadyAt = now + 4000
+        clearDetection()
+        serial.writeString(command)
+        return
+    }
+    if (!tracking || !data.length || stopStatus != 0) return
+    if (linkUp && (!armed || now - lastContact >= 3500 || now < lastContact)) return
+    if (now - boxStart > 150) boxData = ""
+    let x = -2
+    for (let i = 0; i < data.length; i++) {
+        let ch = data.charAt(i)
+        if (ch == "$") {
+            boxStart = now
+            boxData = "$"
+        } else if (boxData != "") {
+            boxData += ch
+            if (ch == "#" || boxData.length >= 18) {
+                x = readBox(boxData)
+                boxData = ""
+            }
+        }
+    }
+    // 同じ受信バッファでは最新の完結した枠を 1 回だけ評価。
+    if (x != -2 && tracking) followFace(x, now)
+}
+
+stopCar()
+headlight(0)
+lamps(0, 0)
+drawFace(4096)
+// ミキサーを起動する前に車体ブザー側を切る。確認音・声・効果音は内蔵スピーカーのみ。
+pins.setAudioPinEnabled(false)
+pins.digitalWritePin(DigitalPin.P0, 0)
+music.setSilenceLevel(0)
+music.setBuiltInSpeakerEnabled(true)
+samples.enable()
+music.setVolume(255)
+// 確認音 → 無音 → 音声。待つのは起動時のモーター停止中だけ。
+basic.pause(180)
+tone(1760)
+basic.pause(120)
+tone(0)
+basic.pause(200)
+let resting = !music.isSoundPlaying()
+speak(voice1)
+basic.pause(100)
+// ミキサーの状態を報告。実際のスピーカーから出た音量は測っていない。
+let voiceCheck = "AUDIO" + (resting ? "0" : "1") + (music.isSoundPlaying() ? "1" : "0") + "#"
+serial.redirect(SerialPin.P1, SerialPin.P2, BaudRate.BaudRate115200)
+serial.setRxBufferSize(96)
+basic.forever(function () {
+    pollCamera()
+    basic.pause(25)
+})
+
+bluetooth.startUartService()
+bluetooth.onBluetoothConnected(function () {
+    endStartup()
+    resumeAfterClose = false
+    pauseTracking()
+    stopCar()
+    linkUp = true
+    armed = false
+    resetEffects()
+    swapSides = true
+    beginSession()
+    drawFace(happy)
+})
+bluetooth.onBluetoothDisconnected(function () {
+    // 正常な切断を明示した場合に限り、停止・消灯後に未接続の待機へ戻す。
+    let resume = resumeAfterClose && input.runningTime() - lastCommand < 2000
+    linkUp = false
+    swapSides = true
+    let status = lightsOff()
+    if (announced) speak(voice3)
+    announced = false
+    if (resume && status == 0 && stopStatus == 0) faceEnabled = true
+})
+input.onButtonPressed(Button.A, function () {
+    lightsOff()
+    drawFace(square)
+    if (linkUp) bluetooth.uartWriteString("LOCK#")
+})
+bluetooth.onUartDataReceived("#", function () {
+    let msg = bluetooth.uartReadUntil("#")
+    if (!linkUp) return
+    if (msg == "!" || msg == "!F") {
+        let resume = msg == "!F" && armed && sessionOpen && faceEnabled && edgeStage == 0
+        // 停止・消灯の順に出力し、前照灯の I²C 結果を返してから PC が切断する。
+        let status = lightsOff()
+        resumeAfterClose = resume && status == 0 && stopStatus == 0
+        bluetooth.uartWriteString(status == 0 && stopStatus == 0 ? "OFF#" : "ERR#")
+        return
+    }
+    if (msg == "?") {
+        resumeAfterClose = false
+        pauseTracking()
+        faceEnabled = true
+        corrections = 0
+        lastTrackingReport = -1
+        stopCar()
+        beginSession()
+        armed = true
+        chunks = 0
+        if (!announced) speak(voice2)
+        announced = true
+        bluetooth.uartWriteString("TB9#")
+        bluetooth.uartWriteString("VO1#")
+        bluetooth.uartWriteString(voiceCheck)
+        return
+    }
+    if (!sessionOpen || !armed) return
+    if (msg == "H") {
+        lastContact = input.runningTime()
+        return
+    }
+    // 通常終了の N や、行き違いで届いた次のステップは退避を中断しない。
+    if (edgeStage != 0 && msg != "0") return
+    if (msg == "N") {
+        checkLine()
+        if (edgeStage != 0) return
+    }
+    // H は通信監視専用。操作のたびに 5 秒を数え直す。
+    pauseTracking()
+    if (msg == "0" || msg == "N") {
+        // N は手動ステップの正常終了。明示的な停止では自動再開を禁止する。
+        if (msg == "0") {
+            faceEnabled = false
+            abortVoice()
+        }
+        stopCar()
+    } else if (msg.length && "UQJY".indexOf(msg.charAt(0)) >= 0) {
+        if (moving || stopStatus != 0 || !voiceData(msg)) {
+            chunks = 0
+            bluetooth.uartWriteString("BAD#")
+        } else {
+            lastContact = input.runningTime()
+            if (msg.charAt(0) != "J") bluetooth.uartWriteString("X" + msg.charAt(0) + "#")
+        }
+    } else if (chunks) {
+        chunks = 0
+        bluetooth.uartWriteString("BAD#")
+    } else if (msg.charAt(0) != "P") {
+        if (!moving && effectCommand(msg)) {
+            bluetooth.uartWriteString("X" + msg.charAt(0) + "#")
+        } else if (msg != "L" && msg != "M") stopCar()
+    } else {
+        // 旧版の走行命令は受理しない。P は 1 回分の短い動作。
+        let dir = msg.charAt(1)
+        let speed = msg.charAt(2)
+        let pwm = speed == "1" ? 90 : speed == "2" ? 120 : 150
+        if (msg.length != 3 || msg.charAt(0) != "P" || (speed != "1" && speed != "2" && speed != "3")) {
+            stopCar()
+            return
+        }
+        // 連打されても期限を延ばさず、停止直後に届いた命令も破棄する。
+        if (moving || input.runningTime() - stoppedAt < 100 || stopStatus != 0) return
+        if (dir != "B" && input.runningTime() - edgeAt < 2500) {
+            edgeReport = true
+            return
+        }
+        lastDrive = input.runningTime()
+        if (dir == "A") motor(pwm, pwm)
+        else if (dir == "B") motor(-pwm, -pwm)
+        else if (dir == "C") motor(0, pwm)
+        else if (dir == "D") motor(pwm, 0)
+        else if (dir == "E") motor(-pwm, pwm)
+        else if (dir == "F") motor(pwm, -pwm)
+        else stopCar()
+        if (moving) {
+            showDirection(dir)
+            faceEnabled = true
+            corrections = 0
+            checkLine()
+        }
+    }
+})
+
+startupNext = input.runningTime()
+basic.forever(function () {
+    let now = input.runningTime()
+    let silence = now - lastContact
+    if (chunks && now - lastCommand >= 1800) chunks = 0
+    if (resumeAfterClose && now - lastCommand >= 2000) resumeAfterClose = false
+    if (sessionOpen && (silence < 0 || silence >= (armed ? 3500 : 8000))) lightsOff()
+    if (!sessionOpen && retryOff > 0 && now - lastOff >= 150) {
+        lastOff = now
+        retryOff--
+        headlight(0)
+        if (stopStatus != 0) stopCar()
+    }
+    if (faceEnabled && !tracking && (!linkUp || armed) && !moving && now - lastCommand >= 5000) {
+        clearDetection()
+        tracking = true
+    }
+    edgeControl(now)
+    updateStartup(now)
+    let age = now - lastDrive
+    if (!moving && stopStatus != 0) {
+        cancelTracking()
+        stopCar()
+    }
+    if (moving && edgeStage == 0) {
+        if (startupStep >= 0) {
+            if (age < 0 || age >= 150) endStartup()
+        } else if (age < 0 || (autoTurning ? age >= 100 || !tracking : age >= 200 || !armed || !linkUp)) {
+            stopCar()
+        }
+    }
+    basic.pause(1)
+})
+basic.forever(function () {
+    updateEffects()
+    basic.pause(30)
+})
+// 超音波の反射待ちでモーターの停止処理を遅らせない。P15 の立ち下がりで幅を取得する。
+let echoPending = false
+let echoStarted = 0
+let echoDrive = -1
+let distanceCm = -1
+pins.setPull(DigitalPin.P13, PinPullMode.PullNone)
+pins.setPull(DigitalPin.P14, PinPullMode.PullNone)
+pins.setPull(DigitalPin.P15, PinPullMode.PullNone)
+pins.setPull(DigitalPin.P16, PinPullMode.PullNone)
+pins.onPulsed(DigitalPin.P15, PulseValue.High, function () {
+    if (!echoPending) return
+    let us = pins.pulseDuration()
+    let elapsed = input.runningTime() - echoStarted
+    if (elapsed < 0 || elapsed > 40 || us < 58 || us > 29000) return
+    echoPending = false
+    distanceCm = Math.floor(us / 58)
+    // cm 表示への切り捨て前に判定し、2.9 cm を 2 cm として扱わない。
+    if (us >= (nearLimitCm + 1) * 58) nearLatched = false
+    if (echoDrive == motorCount && us <= nearLimitCm * 58) retreat(true)
+})
+// BLE の通知周期（約 250 ms）とは独立。短い自動旋回中も車体側で測る。
+basic.forever(function () {
+    if ((linkUp && armed) || (moving && guardForward)) {
+        pins.digitalWritePin(DigitalPin.P16, 0)
+        control.waitMicros(4)
+        echoStarted = input.runningTime()
+        echoDrive = moving && guardForward && edgeStage == 0 ? motorCount : -1
+        echoPending = true
+        pins.digitalWritePin(DigitalPin.P16, 1)
+        control.waitMicros(15)
+        pins.digitalWritePin(DigitalPin.P16, 0)
+        basic.pause(40)
+        if (echoPending) distanceCm = -1
+        echoPending = false
+    } else distanceCm = -1
+})
+
+basic.forever(function () {
+    if (linkUp && armed) {
+        let close = warningCm > 0 && distanceCm > 0 && distanceCm <= warningCm
+        if (close && !nearby && warningSound && input.runningTime() - lastWarning >= 3000) {
+            lastWarning = input.runningTime()
+            playEffect(3)
+        }
+        nearby = close
+        // 停止後に I²C の書き込み結果を返す。実際の車輪回転数は計測していない。
+        if (!moving && reportMotor) {
+            reportMotor = false
+            bluetooth.uartWriteString("M," + motorCount + "," + driveStatus + "," + stopStatus + "#")
+        }
+        let state = !faceEnabled ? 0 : !tracking ? 1 : input.runningTime() - lastBox > 600 ? 2 : boxSide < 0 ? 3 : boxSide > 0 ? 5 : 4
+        if (state != lastTrackingReport) {
+            lastTrackingReport = state
+            bluetooth.uartWriteString("F" + state + "#")
+        }
+        if (edgeReport) {
+            edgeReport = false
+            // TB9 の既存リモコンでも EDGE で残りのステップを中断できる。
+            bluetooth.uartWriteString(nearEvent ? "NEAR#EDGE#" : "EDGE#")
+        }
+        let elapsed = input.runningTime() - lineAt
+        let left = elapsed >= 0 && elapsed < 800 ? lineLeft : -1
+        let right = elapsed >= 0 && elapsed < 800 ? lineRight : -1
+        // OK は従来の接続監視用。S は距離(cm)、左、右、基板温度(℃)。
+        bluetooth.uartWriteString("OK#S," + distanceCm + "," + left + "," + right + "," + input.temperature() + "#")
+    }
+    basic.pause(230)
+})

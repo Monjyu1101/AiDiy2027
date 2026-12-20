@@ -1,0 +1,18 @@
+const { contextBridge, ipcRenderer } = require('electron')
+const 受信 = key => fn => ipcRenderer.on(key, (_, ...args) => fn(...args))
+contextBridge.exposeInMainWorld('リモコン', {
+  プログラム転送: () => ipcRenderer.invoke('プログラム転送'),
+  PC環境: ip => ipcRenderer.invoke('PC環境',ip),
+  音声準備: 文章 => ipcRenderer.invoke('音声準備',文章),
+  窓: action => ipcRenderer.send('窓',action),
+  機器選択: id => ipcRenderer.send('決定',id),
+  映像: (id,ip) => ipcRenderer.send('カメラ',id,ip),
+  機器一覧: 受信('機器'), 画像: 受信('画像'), 映像エラー: 受信('映像エラー'),
+  停止: 受信('停止'), 終了前: 受信('終了前'), 最大化: 受信('最大化'),
+  pinState: () => ipcRenderer.invoke('タイトル操作','固定状態'),
+  togglePin: () => ipcRenderer.invoke('タイトル操作','固定切替'),
+  collapsePanel: value => ipcRenderer.invoke('タイトル操作','折り畳み',value),
+  beginWindowMove: () => ipcRenderer.invoke('タイトル操作','移動開始'),
+  moveWindow: token => ipcRenderer.invoke('タイトル操作','移動',token),
+  endWindowMove: token => ipcRenderer.invoke('タイトル操作','移動終了',token)
+})

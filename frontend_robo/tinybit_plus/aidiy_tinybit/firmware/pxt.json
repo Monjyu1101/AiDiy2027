@@ -1,0 +1,26 @@
+{
+  "name": "tinybit-plus-ble",
+  "description": "Tiny:bit Plus BLE remote and camera AP",
+  "dependencies": {
+    "core": "*",
+    "bluetooth": "*",
+    "microphone": "*",
+    "audio-samples": "*"
+  },
+  "files": [
+    "voice.ts",
+    "main.ts"
+  ],
+  "preferredEditor": "tsprj",
+  "yotta": {
+    "config": {
+      "microbit-dal": {
+        "bluetooth": {
+          "open": 1,
+          "whitelist": 0,
+          "security_level": null
+        }
+      }
+    }
+  }
+}

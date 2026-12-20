@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>本体と USB の準備 ｜ Tiny:bit Plus</title>
+<style>
+*{box-sizing:border-box}
+:root{--accent:#12509b;--ink:#142942;--border:#d5e0ea}
+body{margin:0;color:var(--ink);background:#f5f8fc;font:16px/1.82 "Yu Gothic UI",Meiryo,sans-serif;overflow-wrap:anywhere}
+main{margin:auto;max-width:860px;padding:24px clamp(16px,4vw,38px) 44px}
+a{color:var(--accent);text-underline-offset:4px}
+header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:14px}
+header b{color:var(--accent)}
+h1{font-size:clamp(25px,5vw,36px);line-height:1.4;margin:32px 0 8px}
+h2{font-size:21px;line-height:1.5;margin:0 0 14px}
+p{margin:10px 0}
+section{padding:clamp(16px,3vw,26px);border-radius:14px;border:1px solid var(--border);background:white;margin:20px 0}
+.tag{color:var(--accent);font-weight:bold;font-size:14px}
+aside{background:#fff4dd;color:#703e07;padding:13px 16px;border-left:4px solid #dc9226;border-radius:5px}
+code{font-family:Consolas,monospace;background:#eef3f9;padding:2px 5px;border-radius:4px}
+ol{padding-left:1.5em;margin:12px 0}
+li+li{margin-top:10px}
+li::marker{font-weight:bold;color:var(--accent)}
+.app{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.app img{width:112px;height:112px;object-fit:contain}
+.app p{flex:1;min-width:min(190px,100%)}
+figure{margin:16px 0 0}
+figure img{display:block;width:100%;max-width:500px;margin:auto;border-radius:8px}
+figcaption,footer{font-size:14px;color:#495e76}
+figcaption{text-align:center}
+details{border-top:1px solid var(--border);padding-top:10px;margin-top:14px}
+summary{cursor:pointer;font-weight:bold}
+@media print{body{background:white;color:black}section{break-inside:avoid}header{display:none}}
+dt{font-weight:bold;margin:12px 0 4px}dd{margin:0}
+.editor{display:flex;justify-content:space-evenly;align-items:center;gap:20px;flex-wrap:wrap}
+.editor>div{max-width:100%}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.55 Consolas,monospace;color:#eff4fc;background:#132743;padding:16px;overflow:auto;border-radius:10px;user-select:all}
+#grid{display:grid;gap:5px;grid-template-columns:repeat(5,min(38px,10vw));background:#192d46;padding:12px;border-radius:14px}
+button{cursor:pointer;font:inherit;border-radius:6px;color:var(--accent);background:#e9f1ff;border:0;padding:6px 14px}
+#grid button{background:#354b67;aspect-ratio:1;padding:0}
+#grid button[aria-pressed=true]{background:#ff6666;box-shadow:0 0 10px #ff494963}
+button:focus-visible{outline:3px solid #ffae22}
+.buttons{display:flex;justify-content:space-between;gap:8px;margin-top:8px}
+
+dt{font-weight:bold;margin:12px 0 4px}dd{margin:0}
+h3{font-size:17px;margin:22px 0 6px}h2 span{font-size:15px;color:var(--accent);padding-right:12px}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:10px;text-align:left;border-bottom:1px solid var(--border);vertical-align:top}th{background:#f3f7fb}
+td span{display:inline-block;margin-right:9px}input{max-width:100%;padding:10px;font:inherit;border:1px solid #abc0d2;border-radius:6px}
+.states{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.states img{aspect-ratio:1.14;object-fit:cover;object-position:bottom}.states figcaption{font-size:13px}
+.notice{padding:12px;background:#fff4dd;border-left:4px solid #f0a03a}.small{font-size:14px}
+.sources{margin:16px 0;border-top:1px solid var(--border);padding:14px 0;font-size:14px}
+.file{background:#112a46;color:white;border:0}
+.file code{display:block;color:white;background:none;margin:8px 0 16px;padding:0;font-size:16px}
+.file a{display:inline-block;border-radius:8px;padding:9px 18px;background:white;color:#123254;font-weight:bold;text-decoration:none}
+.file p{font-size:14px;color:#d5e5f6;margin-bottom:0}
+@media(max-width:500px){.states{gap:6px}.states figcaption{font-size:12px}th,td{padding:6px 4px}th{min-width:64px}h2{font-size:19px}section{padding:14px}}
+@media print{.file,.file p,.file code{color:black;background:white}.file a{display:none}}
+</style>
+</head><body><main>
+<header><a href="../_index.html">← Tiny:bit Plus 総合ガイド</a><b>Yahboom 教材　｜　0</b></header>
+<h1>本体と USB の準備</h1>
+<p>Yahboom の製品写真と接続図を見ながら、手元の車体を確認します。このページではまだ書き込みません。</p>
+<section><div class="tag">手順 1</div><h2>カメラがあるかを確認する</h2>
+<figure><a href="Tinybit_TinybitPlus_Yahboom.jpg"><img src="Tinybit_TinybitPlus_Yahboom.jpg" alt="左上はカメラ付きの Plus、右下は標準車体"></a><figcaption>Yahboom の製品写真。押すと大きく表示できます。</figcaption></figure>
+<dl><dt>青と白の四角い部品</dt><dd>Plus の Wi-Fi カメラです。スマホに映像を送ります。標準車体でも Bluetooth のデモを試せます。</dd>
+<dt>前面の銀色の筒 2 本</dt><dd>超音波センサーです。音が物に当たって戻るまでの時間から、前方の距離を測ります。</dd>
+<dt>車体の上にある黒い基板</dt><dd>micro:bit は車の動きを決める小さなコンピューターです。中央に 5 × 5 の LED があり、絵や数字を表示できます。</dd></dl>
+</section>
+<section id="setup"><div class="tag">手順 2</div><h2>micro:bit とパソコンをつなぐ</h2>
+<ol><li>車体の電源を切ります。車輪が浮いた状態で安定させ、指やケーブルがタイヤに触れないようにします。</li>
+<li>写真の矢印を見て、<b>micro:bit 本体の USB 端子</b>にデータ通信対応のケーブルを差します。車体の充電端子からは書き込めません。</li>
+<li>反対側を PC につなぎます。Windows では「Windows キー」と「E」を同時に押し、「PC」を開きます。<b>MICROBIT</b> と表示されれば準備完了です。</li></ol>
+<figure><a href="usb.png"><img src="usb.png" alt="書き込み用 USB 端子の位置"></a><figcaption><a href="3.How%20to%20download%20program.pdf">公式の接続図（PDF）</a> ／ <a href="https://www.yahboom.net/study/Tiny_bit/2673">公式の書き込み手順（英語）</a></figcaption></figure>
+</section>
+<section><div class="tag">手順 3</div><h2>次に試すことを選ぶ</h2>
+<p>.hex は micro:bit に入れるプログラムです。ファイルを 1 つ書き込むと前のプログラムは置き換わります。</p>
+<ul><li><a href="../1_デモ_bluetooth/_index.html">スマホで操作する</a>　カメラがなくても使えます。</li>
+<li><a href="../2_デモ_camera/_index.html">カメラの映像を見る</a>　Plus のカメラを使います。</li>
+<li><a href="../3_プログラムガイド/_index.html">プログラムを作る</a>　最初の LED 練習は書き込み不要です。</li></ul></section>
+<section id="usb"><h2>USB の確認とドライバーの入手</h2>
+      <p>ドライバーは、パソコンが接続した機器を使うためのソフトです。Windows 11 には書き込みに使う USB ドライバーが入っています。<b>「PC」に MICROBIT が表示されれば、追加のダウンロードは不要</b>です。</p>
+      <h3>つないでも表示されないとき</h3>
+      <ol>
+        <li><a href="usb.png">写真の矢印</a>と同じ端子か確認します。車体の充電用端子では書き込めません。</li>
+        <li>充電専用ケーブルでもランプは点きます。スマホとパソコンで写真を転送できるケーブルに替え、パソコンの別の USB 端子に直接つないでみます。</li>
+        <li>本体のリセットボタンを押さずにつなぎ直します。<code>MAINTENANCE</code> は保守用の表示です。ここには車のプログラムを入れないでください。</li>
+        <li>もう一度「PC」を開いて <code>MICROBIT</code> があるかを確認します。</li>
+      </ol>
+      <h3>Windows 11 でドライバーをダウンロードする方法</h3>
+      <ol>
+        <li>本体をつなぎ、パソコンをインターネットに接続します。画面下の <b>スタート → 設定 → Windows Update</b> を開きます。</li>
+        <li><b>詳細オプション → オプションの更新プログラム → ドライバー更新プログラム</b> の順に開きます。</li>
+        <li>該当する機器の更新がある場合だけ選び、<b>「ダウンロードしてインストール」</b> を押します。表示がなければ追加で選ぶものはありません。再起動を求められたら作業を保存して再起動します。</li>
+      </ol>
+      <p>古い Windows 向けの「Mbed Serial」ドライバーは接続に干渉することがあります。Windows 11 では手動で追加しないでください。</p>
+      <h3>書き込み後の確認</h3>
+      <p>転送後に .hex が消えるのは正常です。<code>FAIL.TXT</code> や <code>ASSERT.TXT</code> が出た場合は、書き込みで問題が起きています。ファイルを開いて内容を控え、ケーブルと接続先を確認してから再試行します。</p>
+      <p class="small">公式情報　<a href="https://support.microsoft.com/ja-jp/windows/hardware/drivers/automatically-get-recommended-and-updated-hardware-drivers">Windows での入手方法</a> ／ <a href="https://learn.microsoft.com/ja-jp/windows-hardware/drivers/usbcon/supported-usb-classes">標準の USB ドライバー</a> ／ <a href="https://support.microbit.org/support/solutions/articles/19000105428-webusb-troubleshooting">USB 接続の問題</a> ／ <a href="https://support.microbit.org/support/solutions/articles/19000129890-fail-txt">転送エラー</a></p></section><section id="pins"><h2>端子一覧</h2>
+      <p>標準車体の配線を調べるときに使います。スマホのデモだけなら、この表は読み飛ばして大丈夫です。</p>
+      <p>端子は基板と各部品をつなぐ接点です。通常の操作では配線を変える必要はありません。モーターと前照灯は、I²C 経由で車体側の STM8S が制御します。</p>
+      <table><thead><tr><th scope="col">端子</th><th scope="col">機能</th><th scope="col">信号</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><code>P0</code></th><td>ブザー</td><td>FM</td></tr>
+          <tr><th scope="row"><code>P1</code></th><td>音センサー</td><td>MIC</td></tr>
+          <tr><th scope="row"><code>P8</code></th><td>赤外線受信</td><td>RX</td></tr>
+          <tr><th scope="row"><code>P12</code></th><td>車体の RGB LED</td><td>LED-RGB</td></tr>
+          <tr><th scope="row"><code>P13 / P14</code></th><td>ラインセンサー</td><td>左 L-DET / 右 R-DET</td></tr>
+          <tr><th scope="row"><code>P15 / P16</code></th><td>超音波センサー</td><td>ECHO / TRIG</td></tr>
+          <tr><th scope="row"><code>P19 / P20</code></th><td>I²C 通信</td><td>SCL / SDA</td></tr>
+        </tbody>
+      </table>
+      <a class="more" href="Tinybit%20hardware%20interface%20manual.xls" download>モーターと前照灯の配線も確認する（XLS）</a></section>
+<footer><a href="Tinybit%20hardware%20interface%20manual.xls">Yahboom の端子表（Excel）</a>
+<div class="sources"><a href="https://www.yahboom.net/study/Tiny_bit">Yahboom 公式教材（英語）</a> ／ <a href="https://www.yahboom.com/study/Tiny:bit">本家ページ（中国語）</a><br><a href="https://drive.google.com/drive/folders/10871uWWoee_TXdYhz001jBPFSjdhZIuG?usp=sharing">メーカーの日本語資料</a></div>
+<p>この日本語ガイドは AiDiy が作成しました。メーカーの教材・写真・プログラムの権利と利用条件は配布元に従います。</p>
+</footer></main></body></html>

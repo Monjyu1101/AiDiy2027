@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>スマホで運転する ｜ Tiny:bit Plus</title>
+<style>
+*{box-sizing:border-box}
+:root{--accent:#1656b9;--ink:#142942;--border:#d5e0ea}
+body{margin:0;color:var(--ink);background:#f5f8fc;font:16px/1.82 "Yu Gothic UI",Meiryo,sans-serif;overflow-wrap:anywhere}
+main{margin:auto;max-width:860px;padding:24px clamp(16px,4vw,38px) 44px}
+a{color:var(--accent);text-underline-offset:4px}
+header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:14px}
+header b{color:var(--accent)}
+h1{font-size:clamp(25px,5vw,36px);line-height:1.4;margin:32px 0 8px}
+h2{font-size:21px;line-height:1.5;margin:0 0 14px}
+p{margin:10px 0}
+section{padding:clamp(16px,3vw,26px);border-radius:14px;border:1px solid var(--border);background:white;margin:20px 0}
+.tag{color:var(--accent);font-weight:bold;font-size:14px}
+aside{background:#fff4dd;color:#703e07;padding:13px 16px;border-left:4px solid #dc9226;border-radius:5px}
+code{font-family:Consolas,monospace;background:#eef3f9;padding:2px 5px;border-radius:4px}
+ol{padding-left:1.5em;margin:12px 0}
+li+li{margin-top:10px}
+li::marker{font-weight:bold;color:var(--accent)}
+.app{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.app img{width:112px;height:112px;object-fit:contain}
+.app p{flex:1;min-width:min(190px,100%)}
+figure{margin:16px 0 0}
+figure img{display:block;width:100%;max-width:500px;margin:auto;border-radius:8px}
+figcaption,footer{font-size:14px;color:#495e76}
+figcaption{text-align:center}
+details{border-top:1px solid var(--border);padding-top:10px;margin-top:14px}
+summary{cursor:pointer;font-weight:bold}
+@media print{body{background:white;color:black}section{break-inside:avoid}header{display:none}}
+dt{font-weight:bold;margin:12px 0 4px}dd{margin:0}
+.editor{display:flex;justify-content:space-evenly;align-items:center;gap:20px;flex-wrap:wrap}
+.editor>div{max-width:100%}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.55 Consolas,monospace;color:#eff4fc;background:#132743;padding:16px;overflow:auto;border-radius:10px;user-select:all}
+#grid{display:grid;gap:5px;grid-template-columns:repeat(5,min(38px,10vw));background:#192d46;padding:12px;border-radius:14px}
+button{cursor:pointer;font:inherit;border-radius:6px;color:var(--accent);background:#e9f1ff;border:0;padding:6px 14px}
+#grid button{background:#354b67;aspect-ratio:1;padding:0}
+#grid button[aria-pressed=true]{background:#ff6666;box-shadow:0 0 10px #ff494963}
+button:focus-visible{outline:3px solid #ffae22}
+.buttons{display:flex;justify-content:space-between;gap:8px;margin-top:8px}
+
+dt{font-weight:bold;margin:12px 0 4px}dd{margin:0}
+h3{font-size:17px;margin:22px 0 6px}h2 span{font-size:15px;color:var(--accent);padding-right:12px}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:10px;text-align:left;border-bottom:1px solid var(--border);vertical-align:top}th{background:#f3f7fb}
+td span{display:inline-block;margin-right:9px}input{max-width:100%;padding:10px;font:inherit;border:1px solid #abc0d2;border-radius:6px}
+.states{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.states img{aspect-ratio:1.14;object-fit:cover;object-position:bottom}.states figcaption{font-size:13px}
+.notice{padding:12px;background:#fff4dd;border-left:4px solid #f0a03a}.small{font-size:14px}
+.sources{margin:16px 0;border-top:1px solid var(--border);padding:14px 0;font-size:14px}
+.file{background:#112a46;color:white;border:0}
+.file code{display:block;color:white;background:none;margin:8px 0 16px;padding:0;font-size:16px}
+.file a{display:inline-block;border-radius:8px;padding:9px 18px;background:white;color:#123254;font-weight:bold;text-decoration:none}
+.file p{font-size:14px;color:#d5e5f6;margin-bottom:0}
+@media(max-width:500px){.states{gap:6px}.states figcaption{font-size:12px}th,td{padding:6px 4px}th{min-width:64px}h2{font-size:19px}section{padding:14px}}
+@media print{.file,.file p,.file code{color:black;background:white}.file a{display:none}}
+</style>
+</head><body><main>
+<header><a href="../_index.html">← Tiny:bit Plus 総合ガイド</a><b>Yahboom 教材　｜　1</b></header>
+<h1>スマホで運転する</h1>
+
+<p>Bluetooth で車体を操作し、前方の超音波センサーが測った距離をスマホで確認できます。カメラと Wi-Fi は不要です。</p>
+<section class="file">
+<b>公式 Bluetooth 版　｜　micro:bit V2</b>
+<code>microbit-Bluetooth-Control_with_UltrasonicV2.hex</code>
+<a href="microbit-Bluetooth-Control_with_UltrasonicV2.hex" download>公式 .hex を保存</a>
+<p>このページと同じフォルダに実物のファイルがあります。すでにお持ちの場合、保存は不要です。</p>
+</section>
+<aside><b>書き込む前に</b>　micro:bit に入っているプログラムは置き換わります。今のプログラムに戻す場合は、元の .hex ファイルを手元に用意しておきましょう。</aside>
+<section>
+<div class="tag">手順 1</div>
+<h2>micro:bit V2 に書き込む</h2>
+<p>メーカーの注意書きに従い、<b>この .hex は MakeCode で開いたり保存し直したりせず</b>、配布されたまま使います。</p>
+<ol>
+<li>車体の電源を切り、車輪が浮くように支えます。通信対応の USB ケーブルで、<a href="../0_hardware/usb.png">micro:bit 本体の USB 端子</a>とパソコンをつなぎます。</li>
+<li>Windows で <b>Windows キーと E</b> を同時に押し、「PC」に <code>MICROBIT</code> ドライブがあることを確認します。<a href="../0_hardware/_index.html#usb">表示されないときの対処</a></li>
+<li>このフォルダの <b>microbit-Bluetooth-Control_with_UltrasonicV2.hex</b> を <code>MICROBIT</code> にコピーします。PDF やフォルダごとコピーする必要はありません。</li>
+<li>背面の黄色いランプの点滅が終わり、ドライブが再び表示されるまで USB を抜かずに待ちます。.hex がドライブから消えても正常です。<code>FAIL.TXT</code> がある場合は転送エラーです。</li>
+</ol>
+
+</section>
+<section>
+<div class="tag">手順 2</div>
+<h2>Mbit で接続する</h2>
+<div class="app"><img src="app.png" alt="Mbit の配布ページを開く二次元コード"><p>スマホで二次元コードを読み取るか、<a href="https://www.yahboom.com/download_version/id/10002">Mbit の公式配布ページ</a>を開いてアプリを入れます。インターネットにつながっているうちに済ませてください。</p></div>
+<ol>
+<li>書き込みが終わったら車体に micro:bit を取り付け、両輪を浮かせたまま電源を入れます。</li>
+<li>スマホの Bluetooth をオンにして Mbit を開きます。自動で接続しない場合は <b>CONNECT（接続）</b> を押します。</li>
+<li><b>Car light（車のライト）</b> で色を変え、目の前の車体が反応するかを確かめます。公式資料の写真とライトの色が異なる場合があります。</li>
+<li>車体を止めた状態で、前方に本を立て、近づけたり離したりして距離の表示が変わるかを見ます。</li>
+</ol><details><summary>接続できないとき</summary><p>PC のリモコンやほかのスマホとの接続を解除し、車体の電源と書き込んだファイル末尾の <code>UltrasonicV2.hex</code> を確認します。専用アプリの操作画面は <a href="First%20Trial.pdf#page=4">公式資料の 4 ページ</a>を参照してください。</p></details>
+</section>
+<section><div class="tag">手順 3</div><h2>接続したか見分ける</h2><p>下の 3 枚はメーカーの初回ガイドにある例です。同梱の V2 版では色が異なることがあるため、アプリでライトの色を変え、目の前の車体に反映されれば接続成功です。</p><div class="states">
+        <figure><img loading="lazy" src="waiting.png" alt="車体前面が赤く点灯"><figcaption><b>接続待ち</b> 赤いライト</figcaption></figure>
+        <figure><img loading="lazy" src="connected.png" alt="車体前面が緑に点灯"><figcaption><b>接続完了</b> 緑のライト</figcaption></figure>
+        <figure><img loading="lazy" src="disconnected.png" alt="LED に泣き顔を表示"><figcaption><b>切断</b> 泣き顔の表示</figcaption></figure>
+      </div>
+      <p><a href="https://www.yahboom.net/study/Tiny_bit/2669">公式の初回ガイド（英語）</a> ／ <a href="https://www.yahboom.net/software/app">公式アプリ一覧</a></p></section><section id="commands"><h2>通信コマンド</h2>
+      <p>この表はメーカーのスマホ用 Bluetooth 版専用です。スマホで操作するだけなら入力は不要です。コマンドとは、アプリから車体に送る短い命令です。末尾の <code>#</code> も含めます。走行停止は <b>数字のゼロ</b> を使う <code>0#</code>、消音は英字の <code>O#</code> です。</p>
+      <label class="search" hidden><input type="search" id="filter" placeholder="操作名・コマンドで絞り込み" aria-label="操作名・コマンドで絞り込み"></label>
+      <table id="codes"><thead><tr><th scope="col">操作</th><th scope="col">送信する文字列</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">走行停止</th><td><b>停止</b> <code>0#</code>（数字のゼロ）</td></tr>
+          <tr><th scope="row">前進・後退</th><td><span>前進 <code>A#</code></span> <span>後退 <code>B#</code></span></td></tr>
+          <tr><th scope="row">旋回</th><td><span>左折 <code>C#</code></span> <span>右折 <code>D#</code></span></td></tr>
+          <tr><th scope="row">その場で回転</th><td><span>左回転 <code>E#</code></span> <span>右回転 <code>F#</code></span></td></tr>
+          <tr><th scope="row">ライト</th><td><span>赤 <code>G#</code></span> <span>緑 <code>H#</code></span> <span>青 <code>I#</code></span> <span>黄 <code>J#</code></span> <span>シアン <code>K#</code></span> <span>マゼンタ <code>L#</code></span> <span>消灯 <code>M#</code></span></td></tr>
+          <tr><th scope="row">RGB 演出</th><td><span>流れる光 <code>N#</code></span> <span>順次点灯 <code>P#</code></span> <span>明滅 <code>Q#</code></span> <span>色変更 <code>R#</code></span> <span>終了 <code>W#</code></span></td></tr>
+          <tr><th scope="row">自動走行</th><td><span>ライントレース <code>S#</code></span> <span>障害物回避 <code>T#</code></span> <span>追従 <code>U#</code></span> <span>モード終了 <code>V#</code></span></td></tr>
+          <tr><th scope="row">音階</th><td><span>ド <code>1#</code></span> <span>レ <code>2#</code></span> <span>ミ <code>3#</code></span> <span>ファ <code>4#</code></span> <span>ソ <code>5#</code></span> <span>ラ <code>6#</code></span> <span>シ <code>7#</code></span> <span>高いド <code>8#</code></span></td></tr>
+          <tr><th scope="row">音楽</th><td><span>消音 <code>O#</code>（英字のオー）</span> <span>追加ボタン <code>B1#</code> <code>B2#</code> <code>B3#</code> <code>B4#</code> <code>B5#</code></span></td></tr>
+        </tbody>
+      </table>
+      <p id="empty" hidden role="status">該当する操作がありません。別の語句でお試しください。</p>
+      <h3>車体からの受信例</h3>
+      <p><code>$CSB120,23#</code> は超音波センサーの距離値が 120、温度が 23 ℃ の例です。Mbit の距離表示は cm 単位です。</p>
+      </section>
+<footer>
+<b>メーカー資料</b>　<a href="First%20Trial.pdf">初回ガイド（PDF）</a> ／ <a href="Readme.txt">メーカーの注意書き</a> ／ <a href="APP%20communication%20protocol.pdf">通信仕様（PDF）</a>
+<details><summary>ファイル照合用 SHA-256</summary><code>BAE5CA0DFCE3364835A6B96F5FA4357D6B24270C43858CA2ED7E5A3D5F9399DD</code></details>
+<p><a href="https://github.com/YahboomTechnology/Tiny-bit/tree/f9555f37892237654233fb59cd7d75913d0b3871">公式プログラムの配布元</a></p>
+<div class="sources"><a href="https://www.yahboom.net/study/Tiny_bit">Yahboom 公式教材（英語）</a> ／ <a href="https://www.yahboom.com/study/Tiny:bit">本家ページ（中国語）</a><br><a href="https://drive.google.com/drive/folders/10871uWWoee_TXdYhz001jBPFSjdhZIuG?usp=sharing">メーカーの日本語資料</a></div>
+<p>この日本語ガイドは AiDiy が作成しました。メーカーの教材・写真・プログラムの権利と利用条件は配布元に従います。</p>
+</footer></main><script>
+const 検索 = document.getElementById("filter");
+const 行一覧 = [...document.querySelectorAll("#codes tbody tr")];
+const 正規化 = s => s.normalize("NFKC").toUpperCase().replace(/\s/g, "");
+検索.parentElement.hidden = false;
+検索.addEventListener("input", () => {
+  for (const 行 of 行一覧) 行.hidden = !正規化(行.textContent).includes(正規化(検索.value));
+  document.getElementById("empty").hidden = 行一覧.some(行 => !行.hidden);
+});
+
+</script></body></html>

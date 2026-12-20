@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AiDiy リモコンの使い方 ｜ Tiny:bit Plus</title>
+<style>
+*{box-sizing:border-box}
+:root{--accent:#1656b9;--ink:#142942;--border:#d5e0ea}
+body{margin:0;color:var(--ink);background:#f5f8fc;font:16px/1.82 "Yu Gothic UI",Meiryo,sans-serif;overflow-wrap:anywhere}
+main{margin:auto;max-width:860px;padding:24px clamp(16px,4vw,38px) 44px}
+a{color:var(--accent);text-underline-offset:4px}
+header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:14px}
+header b{color:var(--accent)}
+h1{font-size:clamp(25px,5vw,36px);line-height:1.4;margin:32px 0 8px}
+h2{font-size:21px;line-height:1.5;margin:0 0 14px}
+p{margin:10px 0}
+section{padding:clamp(16px,3vw,26px);border-radius:14px;border:1px solid var(--border);background:white;margin:20px 0}
+.tag{color:var(--accent);font-weight:bold;font-size:14px}
+aside{background:#fff4dd;color:#703e07;padding:13px 16px;border-left:4px solid #dc9226;border-radius:5px}
+code{font-family:Consolas,monospace;background:#eef3f9;padding:2px 5px;border-radius:4px}
+ol{padding-left:1.5em;margin:12px 0}
+li+li{margin-top:10px}
+li::marker{font-weight:bold;color:var(--accent)}
+.app{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.app img{width:112px;height:112px;object-fit:contain}
+.app p{flex:1;min-width:min(190px,100%)}
+figure{margin:16px 0 0}
+figure img{display:block;width:100%;max-width:500px;margin:auto;border-radius:8px}
+figcaption,footer{font-size:14px;color:#495e76}
+figcaption{text-align:center}
+details{border-top:1px solid var(--border);padding-top:10px;margin-top:14px}
+summary{cursor:pointer;font-weight:bold}
+@media print{body{background:white;color:black}section{break-inside:avoid}header{display:none}}
+dt{font-weight:bold;margin:12px 0 4px}dd{margin:0}
+.editor{display:flex;justify-content:space-evenly;align-items:center;gap:20px;flex-wrap:wrap}
+.editor>div{max-width:100%}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.55 Consolas,monospace;color:#eff4fc;background:#132743;padding:16px;overflow:auto;border-radius:10px;user-select:all}
+#grid{display:grid;gap:5px;grid-template-columns:repeat(5,min(38px,10vw));background:#192d46;padding:12px;border-radius:14px}
+button{cursor:pointer;font:inherit;border-radius:6px;color:var(--accent);background:#e9f1ff;border:0;padding:6px 14px}
+#grid button{background:#354b67;aspect-ratio:1;padding:0}
+#grid button[aria-pressed=true]{background:#ff6666;box-shadow:0 0 10px #ff494963}
+button:focus-visible{outline:3px solid #ffae22}
+.buttons{display:flex;justify-content:space-between;gap:8px;margin-top:8px}
+
+dt{font-weight:bold;margin:12px 0 4px}dd{margin:0}
+h3{font-size:17px;margin:22px 0 6px}h2 span{font-size:15px;color:var(--accent);padding-right:12px}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:10px;text-align:left;border-bottom:1px solid var(--border);vertical-align:top}th{background:#f3f7fb}
+td span{display:inline-block;margin-right:9px}input{max-width:100%;padding:10px;font:inherit;border:1px solid #abc0d2;border-radius:6px}
+.states{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.states img{aspect-ratio:1.14;object-fit:cover;object-position:bottom}.states figcaption{font-size:13px}
+.notice{padding:12px;background:#fff4dd;border-left:4px solid #f0a03a}.small{font-size:14px}
+.sources{margin:16px 0;border-top:1px solid var(--border);padding:14px 0;font-size:14px}
+.file{background:#112a46;color:white;border:0}
+.file code{display:block;color:white;background:none;margin:8px 0 16px;padding:0;font-size:16px}
+.file a{display:inline-block;border-radius:8px;padding:9px 18px;background:white;color:#123254;font-weight:bold;text-decoration:none}
+.file p{font-size:14px;color:#d5e5f6;margin-bottom:0}
+@media(max-width:500px){.states{gap:6px}.states figcaption{font-size:12px}th,td{padding:6px 4px}th{min-width:64px}h2{font-size:19px}section{padding:14px}}
+@media print{.file,.file p,.file code{color:black;background:white}.file a{display:none}}
+</style>
+</head><body><main>
+<header><a href="../_index.html">← Tiny:bit Plus 総合ガイド</a><b>AiDiy　｜　独自プログラム</b></header>
+<h1>AiDiy リモコンの使い方</h1>
+<p>micro:bit V2 専用の複合版 TB9 です。<a href="#voice">男性の声でしゃべる機能</a>を搭載しています。<a href="#remote">手動運転</a>には Bluetooth を使います。<a href="#face">顔追跡</a>には Wi-Fi 映像が必要です。走らせる前に<a href="#near">接近時の後退</a>と<a href="#edge">黒線の検出と注意点</a>を確認してください。</p>
+<section id="pc"><h2>パソコンの準備と起動</h2>
+<p>エクスプローラーで <b>frontend_robo</b> を開きます。資料の目次がある <code>tinybit_plus</code> の一つ上です。準備済みのパソコンでは、すぐに <b>aidiy_tinybit.cmd</b> をダブルクリックできます。</p>
+<ol>
+<li>初めての PC では Python 3.10 以上（Tkinter 付き）と Node.js 24（npm 付き）を準備します。<code>frontend_robo</code> の空いているところを右クリックして「ターミナルで開く」を選びます。</li>
+<li>インターネットに接続し、<code>python _setup.py</code> と入力して Enter を押します。専用の Electron、音声変換、MakeCode が <code>tinybit_plus\.tinybit</code> に入ります。初回は数分かかります。</li>
+<li><code>.\aidiy_tinybit.cmd</code> で起動します。画面下部に PC の確認結果が出ます。右上の「PC環境」で詳細を開き、「再確認」で結果を更新できます。Bluetooth の利用可否と、車体への接続状態は別の表示です。</li>
+</ol>
+<p>USB が未接続でも運転できます。車載カメラの項目では、PC と入力した IP が同じネットワークかを調べます。映像は「映像を表示」を押して確認します。外部カメラのみで使う場合は車載 Wi-Fi は不要です。</p>
+<h3>タイトルバーの操作</h3>
+<p>左端の <b>▽</b> でタイトルバーだけに折り畳み、<b>▶</b> で元に戻します。このボタンをドラッグすると移動できます。折り畳むと走行と顔追跡に停止命令を送り、Bluetooth とカメラの接続は維持します。右上の <b>📌</b> はグレーのとき通常表示です。押してカラーと水色の枠に変わると最前面に固定され、もう一度押すと解除できます。</p>
+<details><summary>開発するときと専用環境を片付けるとき</summary>
+<p>同梱の .hex を使うときはビルド不要です。次のコマンドはすべて <code>frontend_robo</code> で実行します。</p>
+<ul><li><code>python _build.py</code> で自動テストを実行し、V2 用の <code>tinybit_plus\.tinybit\project\built\binary.hex</code> を作ります。</li>
+<li><code>python _build.py --apply</code> は転送画面で使う複合版と照合値も更新します。どちらも本体には書き込みません。</li>
+<li><code>python _cleanup.py</code> はリモコンを閉じてから実行します。専用環境、ウィンドウの設定、一時ビルドを削除します。資料、ソース、転送用の .hex は残ります。再び使うときは <code>python _setup.py</code> を実行します。</li></ul></details></section>
+<section id="start"><h2>電源を入れると左右に回ります</h2>
+<p class="notice"><b>書き込み直後・電源投入・リセットのたびに車輪が動きます。</b> 最初は車体を安定させて両輪を浮かせ、指やコードを離してください。机の端で電源を入れないでください。起動時に本体の A を押し続けるとライトと回転の演出を省略できます。起動音は鳴ります。</p>
+<ol><li>短い確認音に続いて、「起動しました」と話します。左、右の順にオレンジが点灯し、両側が青に変わって白い前照灯が点きます。マトリックスの「！」が回転前の合図です。</li>
+<li>低速で左に約 0.12 秒、約 0.4 秒止まってから、右に約 0.12 秒回ります。床やタイヤの状態で向きは多少変わります。</li>
+<li>両側が緑になり、笑顔が出ます。音の準備を含めて全体で約 3.8 秒です。正常に終了すると前照灯と左右のライトが消え、「F」を表示して顔の座標を待ちます。</li></ol>
+<p>途中で A を押すと中止します。B と A＋B に専用の操作はありません。Bluetooth がつながると白い前照灯が点いて通常の接続表示になります。回転中に黒線や前方 2 cm 以内の物を検出すると残りの演出を中止し、<a href="#near">低速での退避</a>に移ります。両輪を浮かせたときも床からの反射が足りず、黒として扱う場合があります。</p>
+<p>USB で micro:bit に給電されていると、車体の電源を後から入れても演出が終わっていることがあります。安全を確認したうえで、再度見たい場合だけ micro:bit 裏面のリセットを短く 1 回押してください。</p></section>
+<section id="setup"><h2>初回の準備と公式デモからの戻し方</h2>
+<p>スマホのアプリを閉じ、車体の電源を切ってから <a href="../0_hardware/_index.html#setup">micro:bit 本体とパソコンを USB でつなぎます</a>。すでに複合版が入っていれば、次の「パソコン用 Bluetooth リモコン」に進みます。</p><h3>日本語の画面で書き込む</h3>
+      <ol>
+        <li>リモコンを起動し、右下の赤い <b>「プログラム転送」</b> を押します。ボタンは起動後 30 秒で消えます。Bluetooth 接続や映像表示を始めた場合も消えます。見当たらないときは、このページと同じフォルダの <b>「かんたん起動.cmd」</b> からも同じ書き込み画面を開けます。</li>
+        <li><b>「接続を確認する」</b> を押します。接続先が表示されたら、車輪が床に触れないように車体を支えてください。</li>
+        <li>パソコンから操作する場合は <b>「リモコン複合版」</b> を押します。スマホ専用の公式版を使う場合は <a href="../1_デモ_bluetooth/_index.html">Bluetooth 版</a> または <a href="../2_デモ_camera/_index.html">Wi-Fi カメラ版</a> を選びます。後から書き込んだものだけが残ります。</li>
+        <li>確認画面で書き込み先を見て「はい」を押します。<b>現在のプログラムは上書きされます。</b> 元に戻すためのファイルが必要なら「いいえ」で中止し、先に元のファイルを確保してください。</li>
+        <li>転送中は USB を抜かずに待ちます。再接続の確認後、リモコンから開いた場合は「閉じてリモコンに戻る」を押し、<a href="#remote">リモコンの使い方</a>に進みます。結果が分からない場合は <a href="../0_hardware/_index.html#usb">USB の確認</a> を確認してください。</li>
+      </ol>
+      
+<p>Windows では Python 3 と Tkinter が必要です。このフォルダで <code>python tinybit_plus.py --check</code> を実行すると、書き込まずに接続先とファイルを確認できます。</p>
+<p><a download href="firmware/tinybit-plus-ble.hex">手動でコピーする複合版の .hex</a> ／ <a href="../0_hardware/_index.html#usb">USB とドライバーの確認</a></p></section><section id="remote"><h2>パソコン用 Bluetooth リモコン</h2>
+      <p>ここでは <b>リモコン複合版</b> を使います。メーカーのスマホ用プログラムとは別に、このリモコン用に作成したものです。最初は車輪を浮かせ、すぐに電源を切れる状態で試してください。<b>車載カメラの映像を受信すると、自動で顔を追います。Bluetooth 接続中は操作が約 5 秒途切れたときに追跡します。</b> 手動運転だけ試すときは、スマホも含めてカメラ映像の受信を止めてください。</p>
+      <h3>パソコンで運転する</h3>
+      <ol>
+        <li>車体に電源を入れ、パソコンの Bluetooth をオンにします。スマホの接続を解除してください。</li>
+        <li>リモコンが開いていれば、そのまま次へ進みます。開いていない場合は「かんたん起動」の <b>「パソコンのリモコンを開く」</b> を押すか、<code>aidiy_tinybit</code> 内の <b>「リモコン起動.cmd」</b> をダブルクリックします。</li>
+        <li>「Bluetooth で接続」を押し、対象の「BBC micro:bit」で始まる名前を選びます。同じ機体につなぎ直すときは、前の切断から約 4 秒待つので、そのままお待ちください。複合版の応答があるまで走行ボタンは使えません。</li>
+        <li>前照灯が白く点くことを確認し、<a href="#effects">「光と音」</a>を試します。最初は<b>低速・1 ステップ</b>で前進を押し、約 0.2 秒で止まるか確認します。矢印キーで前後左右、Q と E で左右の回転、スペースキーで停止します。</li>
+        <li>「ステップ数」で 1～5 を選んでから、方向ボタンを 1 回押します。例えば <b>3 を選んで前進</b>すると、約 0.2 秒ずつ 3 回動き、各動作の間に約 0.2 秒止まります。長押しや連打で回数は増えません。</li>
+      </ol>
+      <p class="notice"><b>途中で止めるとき</b>　画面の「停止」またはスペースキーで残りの動作を取り消します。本体の A ボタンでも停止でき、その場合は再接続が必要です。止まらない場合は車体の電源を切ってください。</p>
+      <p class="small">ステップ数は短く動かす回数です。車輪の回転数や進む距離は速度、床、電池の状態で変わります。</p>
+      <h3 id="effects">光と音を試す</h3>
+      <p>複合版（TB9）を使うと、Bluetooth 接続中は<b>前照灯が白く点灯</b>します。切断すると前照灯と車体の RGB LED が消えます。顔追跡が有効なまま停止中に「Bluetooth を切断」を押すと、約 5 秒後に未接続での顔確認に戻ります。追跡を止めておく場合は先に「停止」を押します。通信が途切れたときも、接続確認が約 3.5 秒届かなければ停止・消灯します。前照灯は接続の目印です。操作できるかは画面の「接続済み」で確認してください。</p>
+      <ol>
+        <li>車体操作の左下にある<b>「光と音」</b>を押します。「点灯」「消灯」と表示される場合は旧版です。新版のリモコン複合版を書き込んでください。</li>
+        <li>「光り方」を「左点滅」にして<b>「照明を反映」</b>を押します。「左右を反転」は初めからオンです。進行方向を向いて右側が光る場合だけ、チェックを外します。前照灯とは別の小さな LED が光ります。</li>
+        <li>「明るさ」と「点滅間隔」（点灯・消灯それぞれの長さ）を選びます。「連動」では色は自動で決まり、それ以外は色見本を押して好きな色を選べます。「照明を反映」で送ります。</li>
+        <li>マトリックスのマスを押して絵を描き、<b>「絵を表示」</b>を押します。「白紙」から「絵を表示」で消せます。「流す」は半角英数字と空白、! ? - . を最大 16 文字まで一度流し、元の表示に戻します。</li>
+        <li>「ピッ」「音階」「警告」で短い音を鳴らせます。「消音」は再生中の音を止めます。</li>
+        <li>「距離警告」は 1〜99 cm で設定します。「音も鳴らす」を選ぶと範囲に入ったときに音が鳴ります。停止中は赤橙色に点滅し、！が表示されます。解除は 0 を入力して「設定」を押します。<b>警告の設定を 0 にしても、<a href="#near">2 cm 以内での退避</a>は有効です。</b></li>
+        <li>「光・表示・音を初期化」で連動に戻し、警告を解除します。左右反転の変更は切断まで保持し、次の接続時にオンに戻ります。「閉じる」で運転に戻ります。切断後は設定し直してください。</li>
+      </ol>
+      <p><a href="images/effects-example.png">「光と音」の画面を見る（模擬接続）</a></p>
+      <p>「連動」では接続時に青と笑顔、前進で緑、後退で赤点滅、左折・右折・その場回転では対応する側がオレンジに点滅します。本体には方向を示す矢印が出ます。短い動きでも見えるよう、動き始めから約 0.8 秒は方向を表示し、その後は赤と■に変わります。モーターの動作は 1 回約 0.2 秒です。</p>
+      <p>両側を点滅させるには右下の<b>「ハザード」</b>を押します。もう一度押すと照明は標準の連動設定に戻ります。続けて操作するときは Bluetooth を接続したままにしてください。</p>
+      <h3 id="voice">本体を男性の声でしゃべらせる</h3>
+      <p>「かんたん起動」で「男性音声」と書かれた複合版を選びます。<b>車体の電源を切って書き込んでください。</b> 電源を入れる前に両輪を浮かせます。起動時に左右に回転します。リモコンを開いていた場合は閉じて起動し直してください。</p>
+      <p>micro:bit V2 の内蔵スピーカーから、起動時に「起動しました」、リモコンと通信できたときに「接続しました」、Bluetooth が切れたときに「切断しました」、黒線や接近で退避するときに「おっと！」と聞こえます。4 種類の音声は本体に保存済みです。車体のブザーは使いません。</p>
+      <p><a href="男性音声サンプル.wav">4 種類の音声をパソコンで試聴する</a> ／ <a href="images/voice-example.png">操作画面の例を見る（模擬接続）</a></p>
+      <p>聞き取りづらいときは下の再生ボタンで同じ音声を PC で確認できます。音声と効果音は micro:bit V2 の内蔵スピーカーだけから鳴ります。待機中にもジーという音が続く場合は、車体の電源を切り、書き込み中でないことを確認して USB を外してください。</p>
+      <audio controls preload="none" style="max-width:100%" aria-label="男性の声で起動しました、接続しました、切断しました、おっと！" src="男性音声サンプル.wav"></audio>
+      <ol>
+        <li>Bluetooth で接続し、「停止」を押します。<b>「光と音」→「本体でしゃべる」</b>を開きます。</li>
+        <li>まず「おっと」を押します。声だけを再生し、退避動作はしません。「切断」ボタンも声だけです。</li>
+        <li>好きな言葉を話させるには「こんにちは」などを入力して<b>「合成して再生」</b>を押します。上限は 40 文字で、読み上げが 4 秒を超える場合は短くしてください。</li>
+        <li>録音済みなら<b>「WAV・MP3 を選んで再生」</b>で 4 秒以内、4 MB 以下のファイルを選びます。選ぶと自動で転送を始めます。</li>
+        <li>転送中は画面を開いたまま待ちます。再生時間より転送時間が長くなります。「音声と車体を停止」で転送や再生と顔追跡を止められます。</li>
+      </ol>
+      <p>文章は合成時に Microsoft の音声サービスに送られます。個人情報は入力しないでください。カメラの Wi-Fi でインターネットが使えない場合は、PC を普段のネットワークにつなぎます。定型音声とファイル再生にはインターネットは不要です。任意の音声は電源を切ると消えます。</p>
+      <h3>センサーの値を確認する</h3>
+      <p>「かんたん起動」で<b>リモコン複合版 TB9（男性音声・自動顔追跡・黒線・接近退避）</b>を書き込み、Bluetooth で接続します。カメラを切り替えても、映像欄の下部に前方距離、左右のライン、本体温度が表示されます。Wi-Fi は不要です。<a href="images/sensor-example.png">画面例を見る（模擬データ）</a></p>
+      <details class="manual"><summary>センサーの試し方と「未受信」「測定不可」の意味</summary>
+        <ul>
+          <li><b>前方距離</b>　止めた車の正面に本を立て、ゆっくり遠ざけて cm の値が変わるか確認します。反射が取れないと「測定不可」と表示します。前方に障害物がないとは限りません。</li>
+          <li><b>左ライン・右ライン</b>　前進や左右の動作中だけ測ります。直近の値を約 0.8 秒間送信し、未測定になると「—」に戻ります。<a href="#edge">床での確認手順</a>に従ってください。</li>
+          <li><b>本体温度</b>　micro:bit のチップの温度です。室温とは差が出る場合があります。</li>
+          <li><b>未受信</b>　接続後に測定値が届かない場合や、1 秒以上更新がない場合に表示します。以前の複合版でも操作だけはできるため、表示が変わらないときはセンサー対応版に書き換えてください。</li>
+        </ul>
+        <p>停止中は前方距離を表示し、警告の設定に応じて光や音で知らせます。停止中と後退中には、接近を検出しても自動で後退しません。</p>
+      </details>
+      <h3 id="camera">車載カメラと外部カメラを切り替える</h3>
+      <p>画面左上で、見たい映像を 1 つ選びます。切り替えると前の映像が閉じ、手動運転の残りのステップも取り消されます。切り替えたあとに「映像を表示」を押します。Bluetooth の接続はそのままです。</p>
+      <p><b>外部カメラで外から車を見る</b></p>
+      <ol>
+        <li>車体と走行範囲が一緒に映るように、PC内蔵カメラまたは USBカメラの向きを調整します。画面のイラストは機器の例です。</li>
+        <li>「外部カメラ」を押します。上部の一覧から機器を選んで「映像を表示」を押します。カメラの許可を求められたら、映像の利用を許可します。最初に「既定のカメラ」しか出ない場合は、一度表示して閉じるとほかのカメラを選べることがあります。</li>
+        <li>映像を見ながら車体を操作します。車体の向きによっては、画面上の左右と車体から見た左右が逆になります。操作ボタンは車体から見た向きです。「映像を閉じる」で撮影を止めます。</li>
+      </ol>
+      <p>外部カメラには Wi-Fi は不要です。マイクの音は取り込みません。外部カメラの画像は顔追跡には使われません。スマホなどで別途車載カメラを受信中は、顔追跡で車体が回る場合があります。止めるには「停止」を押します。</p>
+      <p><a href="images/pc-camera.png">外部カメラを選んだ画面を見る（模擬接続）</a></p>
+      <p><b>車載カメラで進行方向を見る</b></p>
+      <p>電源を切ってカメラを取り付け、底面のスイッチを <b>TXD</b> にします。電源を入れて約 16 秒待ちます。PC の Wi-Fi を <code>Yahboom_ESP32_WIFI</code> に切り替え、リモコン左上の「車載カメラ」を選び、映像の上の IP 欄は <code>192.168.4.1</code> のまま「映像を表示」を押します。インターネット接続が切れることがあります。<b>カメラ版を重ねて書き込む必要はありません。</b> 映像が不要なら、Wi-Fi を変更せず Bluetooth だけで運転できます。</p>
+      <p class="small">複合版はペアリング不要の設定です。周囲に別の操作者がいない場所で使用し、使い終わったら車体の電源を切ってください。</p></section><section>
+<h2 id="near">物に近づいたら短くバック</h2>
+<p class="notice"><b>前方 2 cm はメーカーの測定範囲外です。</b> <a href="https://www.yahboom.net/study/Tiny_bit/2686/">Yahboom の公式教材</a>では約 3〜450 cm です。近すぎると測れないことがあります。接触を防げる保証はありません。後ろに人や物がない場所で使い、必要なときは本体 A で停止してください。</p>
+<ol><li>前進・左折・右折・左右回転の動作中に、前方の超音波センサーが 2 cm 以下の有効な距離を返すと、車体が停止します。起動演出と顔追跡の回転も対象です。</li>
+<li>残りのステップや顔追跡を取り消し、約 0.06 秒待ってから低速で約 0.12 秒だけ後退します。前進・旋回は約 2.5 秒休みます。</li>
+<li>同じ物に対して何度も後退しないよう、再び 3 cm 以上を測れるまで次の接近検出では停止だけにします。測定不可のときは距離による退避ができません。</li></ol>
+<p>画面は整数の cm 表示です。退避は切り捨て前の値で判定するため、2.5 cm を「2 cm」と表示しても後退しません。旧画面では接近を黒線として表示する場合があります。リモコンを開き直すと区別できます。</p>
+</section><section><h2 id="edge">黒い境界線を床で試す</h2>
+<p class="notice"><b>机からの転落を防げる保証はありません。</b> 底面の左右のセンサーは赤外線の反射を見ています。段差や車体の後ろは検出できません。机で使う場合は縁に物理的な囲いを設けてください。</p>
+<ol>
+<li>まず広い明るい色の床に、つや消しの黒いテープで太い線を引きます。直射日光を避け、線の先にも後ろにも空間を取ります。カメラ映像は閉じます。</li>
+<li>「低速」「1 ステップ」で少しずつ前進し、車体の底面が線にかかるようにします。左右どちらかが黒になると、車体に「！」が出て、残りの操作と顔追跡が解除されます。</li>
+<li>いったん停止し、約 0.06 秒待ってから低速で約 0.12 秒だけ後退して止まります。前進・左右の操作は約 2.5 秒間休止します。黒が続いても後退を繰り返しません。止めたいときは本体 A を押します。</li>
+<li>左折、右折、その場での左右回転も同じように確かめます。電池や床、進入角度、速度で止まる位置が変わります。線を越える場合は使用をやめてください。</li></ol>
+<p>顔追跡中の回転も対象です。停止中と後退中はラインセンサーを読みません。暗い床や車輪を浮かせた状態では、黒い線と同じ反応が出ることがあります。<a href="https://www.yahboom.net/study/Tiny_bit/3302/">メーカーのラインセンサー解説</a></p>
+</section><section id="face"><h2>顔を中央に映す</h2>
+<p>純正カメラの ESP32 が内部で顔の位置を検出し、車体がその場で短く左右に回ります。顔に向かって前進しません。黒線や前方 2 cm 以内の物を検出したときは退避が優先されます。</p>
+<ol><li>最初は両輪を安定して浮かせます。電源を切ってカメラを取り付け、底面を <b>TXD</b> に切り替えてから電源を入れます。正常に起動すると自動で「F」が出ます。</li>
+<li><b>Bluetooth なし</b>で使う場合は、ボタンを押さずにそのまま映像を受信してください。<b>Bluetooth 接続中</b>は、接続または最後の操作の後、約 5 秒で自動的に顔確認に入ります。接続を保つ通信は操作に数えません。</li>
+<li>起動から約 16 秒、モード変更後は約 4 秒待ちます。カメラの Wi-Fi に接続し、スマホの YahboomCam か PC のリモコンで <code>192.168.4.1</code> から受信を続けます。PC では<b>「車載カメラ」→「映像を表示」</b>を押し、映像を開いたままにします。モード変更で映像が切れたら開き直します。</li>
+<li>標準表示は「F」が顔の確認中、左右の矢印が顔の方向、笑顔が中央です。「F」のままなら、カメラの向き、TXD、映像、カメラの顔検出機能を確認します。顔を見失ったときは探し回りません。</li></ol>
+<p><b>「F」のままのとき</b>　「F」は顔の座標を待っている表示です。接続やカメラの起動が成功したという意味ではありません。底面が TXD か、PC では「車載カメラ」に映像が映り「受信中」と表示されているかを確かめてください。「映像を閉じる」で PC からの受信を終了できます。映像が途切れたら、車体を本体 A で停止してから接続を見直してください。</p>
+<p>顔が続けて同じ側にあるときに低速で約 0.1 秒回り、少なくとも約 0.5 秒休みます。中央に戻らないまま 4 回補正した後は、顔の検出を続けながら回転を休みます。中央に顔が戻ると、再び左右に追えるようになります。</p>
+<p class="notice"><b>すぐに止めるには本体 A</b> を押します。リモコンで再び操作するには再接続してください。接続中は「停止」やスペースキーでも追跡を解除できます。明示的な停止、黒線や接近の検出、通信エラーで追跡を解除した後は、時間が経っても自動では再開しません。未接続で再開するときは安全を確かめてから再起動してください。起動時の回転も再び行います。</p>
+<p><a href="../3_プログラムガイド/_index.html#face">メーカーの顔追跡教材</a>も参照できます。ESP32 のボタン操作は通常不要です。<a href="https://www.yahboom.net/study/ESP32Cam/11985">メーカーの顔検出手順</a>では AI 対応のカメラ用ファームウェアが必要です。カメラが顔の枠を返すか、実際の回転方向と退避距離が適切かは、実機で確認が必要です。</p>
+</section><section><div class="tag">通信を読む</div>
+<h2>車体から届くセンサーの数字</h2><p>複合版では車載カメラの設定に P1 と P2 を使用します。車載カメラ映像は Wi-Fi で受信します。</p>
+<p>AiDiy 複合版が送る例を見てみましょう。</p>
+<pre>S,37,1,0,24#</pre>
+<dl><dt>37　前方の距離</dt><dd>37 cm です。−1 は測定できなかったことを示します。前方に障害物がないとは限りません。</dd>
+<dt>1,0　左右のラインセンサー</dt><dd>左は黒、右は白です。1 が黒、0 が白、−1 が未測定です。</dd>
+<dt>24　本体温度</dt><dd>micro:bit のチップの温度が 24 ℃ です。</dd></dl>
+<p>接続時は PC から <code>?#</code> を送り、今回の複合版は <code>TB9#</code> を返します。停止の命令は数字のゼロと区切りを使う <code>0#</code> です。公式スマホ版の<a href="../1_デモ_bluetooth/_index.html#commands">命令一覧</a>とは別の仕様です。</p>
+</section>
+<section>
+<div class="tag">コードを探す</div>
+<h2>AiDiy の処理をたどる</h2>
+<p><code>aidiy_tinybit</code> の中に、基板に書くプログラムと PC で動くプログラムがあります。コードを見るときはエディターで開き、検索で次の名前を探してください。</p>
+<dl>
+<dt><a href="remote/remote.js">remote/remote.js</a></dt><dd>画面の入力を受け取ります。「絵を表示」は <code>sendDots</code> から処理をたどれます。</dd>
+<dt><a href="remote/ble.js">remote/ble.js</a></dt><dd><code>演出命令</code> が指定された絵を Bluetooth で送れる文字列に変えます。<code>受信</code> が車体からの応答を読み取ります。</dd>
+<dt><a href="firmware/main.ts">firmware/main.ts</a></dt><dd>車体側で <code>effectCommand</code> が命令を読み、<code>drawFace</code> が LED の点灯を決めます。点滅や音の間もモーターは別の処理で停止します。</dd>
+<dt><a href="remote/step.js">remote/step.js</a></dt><dd>「ステップ操作」は約 0.2 秒の動きと停止を組み合わせます。回数は命令を送る回数で、タイヤの実測回転数ではありません。</dd>
+<dt><a href="tinybit_plus.py">tinybit_plus.py</a></dt><dd>書き込みファイルを照合し、本体を確認して転送します。ファイル選択は <code>候補</code>、転送は <code>書き込む</code> で確認できます。</dd>
+</dl>
+<details><summary>実機を動かさずにテストする</summary>
+<p>Node.js 24 を使い、<code>aidiy_tinybit</code> フォルダで次を実行します。テスト用の基板と時計を使うため、実機には命令を送りません。</p>
+<pre>node --test remote/test.cjs</pre>
+<p>ソースを編集しても、書き込み用の .hex は自動では変わりません。複合版を作り直す手順は <a href="remote/README.md">開発用 README</a> にあります。</p></details>
+</section>
+<section><h2>ドット絵を送る仕組み</h2><p>左上の点から右へ、上の行から下の行へと順番に 25 個の点を読みます。左上だけを点ける命令は <code>D1000000#</code>、ハートは <code>D0AFFDC4#</code> です。D の後ろは 7 桁の 16 進数で、末尾の # が命令の区切りです。<a href="remote/README.md">複合版の通信仕様</a></p><p><a href="https://www.yahboom.net/study/ESP32Cam/11142">純正カメラの映像配信仕様</a> ／ <a href="https://github.com/YahboomTechnology/ESP32-wifi-Microbit">カメラ設定</a></p></section>
+<footer><a href="../_index.html">総合ガイドへ戻る</a>
+<div class="sources"><a href="https://www.yahboom.net/study/Tiny_bit">Yahboom 公式教材（英語）</a> ／ <a href="https://www.yahboom.com/study/Tiny:bit">本家ページ（中国語）</a><br><a href="https://drive.google.com/drive/folders/10871uWWoee_TXdYhz001jBPFSjdhZIuG?usp=sharing">メーカーの日本語資料</a></div>
+<p>この日本語ガイドは AiDiy が作成しました。メーカーの教材・写真・プログラムの権利と利用条件は配布元に従います。</p>
+</footer></main></body></html>

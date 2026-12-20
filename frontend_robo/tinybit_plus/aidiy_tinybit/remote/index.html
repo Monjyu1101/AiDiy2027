@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; img-src 'self' blob:; connect-src 'none'">
+<title>AiDiy Tiny:bit Plus Control</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="ble.js"></script><script defer src="step.js"></script><script defer src="pc-camera.js"></script><script defer src="remote.js"></script>
+<script defer src="environment.js"></script>
+<script defer src="デスクトップ/窓操作.js"></script>
+<script defer src="デスクトップ/パネル切替ドラッグ.js"></script>
+<script defer src="title.js"></script>
+</head>
+<body>
+<header>
+  <button type="button" id="fold" data-aidiy-no-window-move aria-expanded="true" aria-label="パネル内容を非表示" title="パネル内容を非表示（ドラッグで移動）"><span aria-hidden="true">▽</span></button>
+  <strong>AiDiy Tiny:bit <b>Plus</b> Control</strong>
+  <button id="pcCheck" class="guide" aria-haspopup="dialog">PC環境を確認中</button>
+  <button data-window="説明" class="guide">使い方</button>
+  <button data-window="最小" title="最小化" aria-label="最小化"><span class="minIcon" aria-hidden="true"></span></button>
+  <button data-window="最大" title="最大化" aria-label="最大化"><span class="maxIcon" aria-hidden="true"></span></button>
+  <button id="pin" aria-pressed="false" aria-label="ピン止め（最前面 ON）" disabled><span aria-hidden="true">📌</span></button>
+  <button data-window="終了" title="閉じる" aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
+</header>
+<main>
+  <section class="view" aria-label="映像とセンサー">
+    <div class="row cameraTop">
+      <div class="sources" role="group" aria-label="映像の入力元">
+        <button type="button" id="onboard" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h12v14H3z M15 10l6-4v12l-6-4"/></svg>車載カメラ</button>
+        <button type="button" id="pc" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="10" r="7"/><circle cx="12" cy="10" r="2.5"/><path d="M9 16l-3 5h12l-3-5"/></svg>外部カメラ</button>
+      </div>
+      <span class="state" id="videoState" role="status">未接続</span>
+    </div>
+    <form id="camera">
+      <label for="ip" id="ipLabel">車載カメラの IP</label>
+      <input id="ip" value="192.168.4.1" maxlength="15" autocomplete="off" spellcheck="false">
+      <label for="pcDevice" id="pcLabel" hidden>外部カメラ</label>
+      <select id="pcDevice" hidden><option value="">既定のカメラ</option></select>
+      <button id="view">映像を表示</button>
+    </form>
+    <div class="monitor">
+      <img id="feed" hidden alt="車載カメラの映像">
+      <video id="pcFeed" hidden muted playsinline aria-label="外部カメラの映像"></video>
+      <span id="faceState" class="live" hidden></span>
+      <div id="placeholder">
+        <div id="product" aria-label="Yahboom の製品写真">
+          <img src="../../0_hardware/Tinybit_TinybitPlus_Yahboom.jpg" alt="青と白のカメラを載せた Tiny:bit Plus">
+        </div>
+        <div id="pcExamples" hidden>
+          <figure><img src="pc-built-in.svg" alt="ノートPCの画面上部にあるレンズ"><figcaption>PC内蔵カメラ</figcaption></figure>
+          <figure><img src="usb-camera.svg" alt="USBケーブルの付いた外付けカメラ"><figcaption>USBカメラ</figcaption></figure>
+        </div>
+        <div class="cameraHelp">
+        <strong id="videoMessage">車載カメラは Wi-Fi で接続</strong>
+        <p id="videoHint">PC の Wi-Fi で <b>Yahboom_ESP32_WIFI</b> を選びます。<br>TB9 は起動時に左右に回転します。<br>映像受信中は自動で顔追跡。本体 A で停止。</p>
+        <p id="pcHint" hidden>上の一覧でカメラを選び、「映像を表示」を押します。<br>Wi-Fi は不要です。音声は取り込みません。</p>
+        </div>
+      </div>
+      <span id="fps" hidden></span>
+    </div>
+    <dl class="sensors" aria-label="Bluetooth センサー">
+      <div><dt>前方距離</dt><dd id="distance">—</dd></div>
+      <div><dt>左ライン</dt><dd id="leftLine">—</dd></div>
+      <div><dt>右ライン</dt><dd id="rightLine">—</dd></div>
+      <div><dt>本体温度</dt><dd id="temperature">—</dd></div>
+    </dl>
+  </section>
+  <section class="controller">
+    <div class="row"><h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6l13 11-6 5V2l6 5L5 18"/></svg> 車体操作</h2><span class="state" id="carState">未接続</span></div>
+    <button class="primary" id="connect"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6l13 11-6 5V2l6 5L5 18"/></svg><span>Bluetooth で接続</span></button>
+    <div class="speed"><span>速度</span><div><button data-speed="1" aria-pressed="true">低速</button><button data-speed="2" aria-pressed="false">中速</button><button data-speed="3" aria-pressed="false">高速</button></div></div>
+    <div class="speed steps" role="group" aria-label="ステップ数">
+      <span>ステップ数</span>
+      <div>
+        <button data-count="1" aria-pressed="true">1</button>
+        <button data-count="2" aria-pressed="false">2</button>
+        <button data-count="3" aria-pressed="false">3</button>
+        <button data-count="4" aria-pressed="false">4</button>
+        <button data-count="5" aria-pressed="false">5</button>
+      </div>
+    </div>
+    <div class="pad">
+      <button data-dir="E" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10a8 8 0 1 1 2 8M5 4v6h6"/></svg>左回転<small>Q</small></button>
+      <button data-dir="A" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"/></svg>前進<small>↑</small></button>
+      <button data-dir="F" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 10a8 8 0 1 0-2 8M19 4v6h-6"/></svg>右回転<small>E</small></button>
+      <button data-dir="C" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4l7-7M4 12l7 7"/></svg>左折<small>←</small></button>
+      <button data-dir="0" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg>停止</button>
+      <button data-dir="D" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16l-7-7M20 12l-7 7"/></svg>右折<small>→</small></button>
+      <button id="effectsOpen" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16M9 5v6M15 13v6"/></svg>光と音</button><button data-dir="L" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 22h4M9 15C2 8 7 2 12 2s10 6 3 13Z"/></svg>点灯</button>
+      <button data-dir="B" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16l-7-7M12 20l7-7"/></svg>後退<small>↓</small></button>
+      <button id="hazard" hidden aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20ZM12 9v5m0 2v1"/></svg>ハザード</button><button data-dir="M" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 22h4M9 15C2 8 7 2 12 2s10 6 3 13ZM3 3l18 18"/></svg>消灯</button>
+    </div>
+    <div class="keys">1 ステップは約 0.2 秒　<kbd>Space</kbd> で停止</div>
+  </section>
+</main>
+<footer>
+  <span id="activity">待機中</span>
+  <div id="message" role="status" data-pc>PC環境を確認しています…</div>
+  <button type="button" id="transfer" title="USB 書き込み画面を開きます。起動後 30 秒間、接続開始まで表示">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>プログラム転送
+  </button>
+</footer>
+<dialog id="pcReport" aria-labelledby="pcTitle">
+  <div class="row"><h2 id="pcTitle">PC環境の確認</h2><button id="pcClose">閉じる</button></div>
+  <p>使いたい機能の項目だけ確認してください。USB はプログラム転送時に使います。</p>
+  <div id="pcResults" role="status"></div>
+  <div class="row"><small>機器への接続・撮影・書き込みは行いません。</small><button id="pcRetry">再確認</button></div>
+</dialog>
+<dialog id="effects" aria-labelledby="fxTitle">
+  <div class="row"><h2 id="fxTitle">光と音</h2><button id="effectsClose">閉じる</button></div>
+  <p>前照灯は Bluetooth 接続中、白く点灯します。ここでは車体の RGB LED と本体表示を設定します。</p>
+  <p id="voiceOld" hidden>本体で声を鳴らすには、音声対応のリモコン複合版を書き込んでください。</p>
+  <details id="voicePanel" hidden>
+    <summary>本体でしゃべる　<span>AiDiy 男性音声・音声ファイル</span></summary>
+    <fieldset id="voiceInput">
+      <div class="fxLine">
+        <button data-voice="1">起動</button><button data-voice="2">接続</button>
+        <button data-voice="3">切断</button><button data-voice="4">おっと</button>
+        <button id="voiceFile">WAV・MP3 を選んで再生</button>
+      </div>
+      <div class="fxLine"><input id="speech" aria-label="読み上げる文章" placeholder="こんにちは" maxlength="40">
+        <button id="voiceSend">合成して再生</button></div>
+    </fieldset>
+    <small>最長 4 秒。合成時のみ文章を Microsoft Edge の音声サービスに送信します。40 文字まで。</small>
+    <div class="fxLine"><output id="voiceState" aria-live="polite"></output><button id="voiceStop">音声と車体を停止</button></div>
+  </details>
+  <div class="fxColumns">
+    <div>
+      <h3>ウィンカー・車体の色</h3>
+      <div class="fxLine"><label for="mode">光り方</label><select id="mode">
+        <option>連動</option><option>左点滅</option><option>右点滅</option><option>ハザード</option>
+        <option>両側</option><option>左</option><option>右</option><option>消灯</option>
+      </select><input id="tint" type="color" value="#ff6600" aria-label="LED の色"></div>
+      <label class="fxLine">明るさ<input id="level" type="range" min="0" max="100" value="45"><output id="levelOut">45%</output></label>
+      <label class="fxLine">点滅間隔<input id="period" type="range" min="100" max="2000" step="100" value="200"><output id="periodOut">0.2 秒</output></label>
+      <div class="fxLine"><label><input type="checkbox" id="swap"> 左右を反転</label><button id="sendLed">照明を反映</button></div>
+      <h3>効果音</h3>
+      <div class="fxLine"><button data-tone="1">ピッ</button><button data-tone="2">音階</button><button data-tone="3">警告</button><button data-tone="0">消音</button></div>
+      <h3>距離警告</h3>
+      <div class="fxLine"><label>前方 <input id="warnCm" type="number" min="0" max="99" value="0"> cm 以内</label><label><input id="warnSound" type="checkbox"> 音も鳴らす</label></div>
+      <div class="fxLine"><span>0 で警告解除・退避は 2 cm 固定</span><button id="sendWarn">設定</button></div>
+    </div>
+    <div>
+      <h3>5 × 5 マトリックス</h3>
+      <div class="fxLine">
+        <div id="dots" role="group" aria-label="ドット絵を編集"></div>
+        <div class="presets"><button data-face="笑顔">笑顔</button><button data-face="泣き顔">泣き顔</button><button data-face="ハート">ハート</button><button data-face="空白">白紙</button></div>
+      </div>
+      <div class="fxLine"><button id="sendDots">絵を表示</button><button id="autoDots">走行表示に戻す</button></div>
+      <h3>文字を一度流す</h3>
+      <div class="fxLine"><input id="marquee" value="HELLO!" maxlength="16" aria-label="表示する文字" spellcheck="false"><button id="sendText">流す</button></div>
+      <small>半角英数字・空白・! ? - . のみ、16 文字まで</small>
+    </div>
+  </div>
+  <div class="fxLine fxBottom"><span id="fxResult" role="status"></span><button id="resetFx">光・表示・音を初期化</button></div>
+</dialog>
+<dialog id="select">
+  <h2>micro:bit を選択</h2>
+  <p>車輪を浮かせ、ほかのアプリとの接続を解除してください。</p>
+  <div id="devices">近くの micro:bit を探しています…</div>
+  <button id="cancel">キャンセル</button>
+</dialog>
+</body></html>
