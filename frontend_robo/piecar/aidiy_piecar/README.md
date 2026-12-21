@@ -37,6 +37,14 @@ python3 -m venv --system-site-packages .venv
 
 続きは[写真付き導入・操作ガイド](../3_プログラムガイド/導入と操作.md)へ。走行は既定で模擬、GPIOは明示指定のときだけ使用します。イメージは起動用ではなく、公式OSも既存SDも書き換えません。
 
+### 車載カメラの左右操作（任意）
+
+[OSOYOO V4.0 Lesson 6](https://osoyoo.com/ja/2024/12/23/osoyoo-robot-car-v4-0-for-raspberry-pi-lesson-6-web-camera-controlled-iot-raspberry-pi-robot-car-python/) のカメラ用単軸サーボ（PWM HATの15番）専用です。Piを `--camera --camera-pan-us LEFT CENTER RIGHT --camera-pan-mount camera-only` 付きで起動します。大文字3項目は実機で可動範囲を確認したパルス幅（μs、1000〜2000の範囲内）に置き換えます。角度はソフトウェアで実測せず、初回は正面を基準とします。起動時に自動で首振りはしません。実機の初回確認は走行を無効にして行います。
+
+公式カメラ構成では、同じサーボ台を使う超音波センサーを取り外します。この場合は `camera-only` のまま **走行を有効にしません**。超音波センサーを別の台に正面固定している場合に限り、`fixed-distance` と `--sensors osoyoo-v4` を組み合わせられます。カメラと超音波センサーの共回りは禁止です。サーボがない・構成が不明な場合は、方向操作のオプションを付けず `--camera` だけで使用します。
+
+PiとPCを更新し、車載画像が表示されると左右の半透明ボタンが出ます。1押しで左・正面・右の隣の位置へ進み、その後の画像を表示します。外部カメラ、映像停止、切断、画像失効時には出ません。旧版・固定カメラでは従来どおり静止画だけが使えます。上下・斜めには対応しません。
+
 ## Raspberry Pi OSの元イメージ
 
 加工前の公式イメージ（`.img.xz`）は `~/.aidiy/chache/` に保存します。配布用の `~/.aidiy/bin/piecar/` とは分け、展開や加工にはコピーを使います。

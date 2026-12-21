@@ -1,5 +1,6 @@
 """OSOYOO V4.0 Model X + PWM HAT V1.0 ドライバー。"""
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
+from time import monotonic
 
 
 class OsoyooV4:
@@ -53,3 +54,57 @@ class OsoyooV4:
 
     def close(self):
         self.cleanup.close()
+
+
+class CameraPan:
+    """V4 Lesson 6 camera-only servo, PWM HAT channel 15, with calibrated endpoints."""
+    CHANNEL = 15
+    SETTLE = 0.45
+
+    @staticmethod
+    def valid(pulses):
+        left, center, right = pulses
+        return (all(1000 <= value <= 2000 for value in pulses)
+                and (left < center < right or right < center < left))
+
+    def __init__(self, channel, pulses, clock=monotonic):
+        if not self.valid(pulses):
+            raise ValueError("Invalid camera servo calibration")
+        self.channel, self.pulses, self.clock = channel, pulses, clock
+        self.position, self.until = 1, 0
+        self.channel.duty_cycle = 0  # No movement on startup.
+
+    @property
+    def moving(self):
+        return self.clock() < self.until
+
+    def step(self, direction):
+        if direction not in (-1, 1):
+            raise ValueError("Invalid camera pan direction")
+        target = max(0, min(2, self.position + direction))
+        if target != self.position:
+            duty = round(self.pulses[target] * 0xffff / 20_000)  # 50 Hz, microseconds
+            self.channel.duty_cycle = duty
+            self.position = target
+            self.until = self.clock() + self.SETTLE
+
+    def close(self):
+        self.channel.duty_cycle = 0
+
+
+@contextmanager
+def camera_pan(pulses, shared_pwm=None):
+    with ExitStack() as scope:
+        if shared_pwm is None:
+            import board
+            import busio
+            from adafruit_pca9685 import PCA9685
+
+            bus = busio.I2C(board.SCL, board.SDA)
+            scope.callback(bus.deinit)
+            shared_pwm = PCA9685(bus)
+            scope.callback(shared_pwm.deinit)
+            shared_pwm.frequency = 50
+        pan = CameraPan(shared_pwm.channels[CameraPan.CHANNEL], pulses)
+        scope.callback(pan.close)
+        yield pan

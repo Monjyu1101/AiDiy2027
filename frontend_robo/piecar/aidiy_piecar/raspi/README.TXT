@@ -22,3 +22,8 @@ the actual HAT, wiring and GPIO voltages first; keep the wheels off the ground
 during initial checks. Sensors can be enabled separately with --sensors osoyoo-v4.
 Only after verification use --drive osoyoo-v4 together with --sensors osoyoo-v4.
 A software 2 cm threshold is not a physical guarantee or an emergency stop.
+
+Optional camera pan: see the repository guide for --camera-pan-us and
+--camera-pan-mount. These are only for a verified PWM15 camera servo with
+calibrated endpoints. Never use a distance sensor that turns with the camera.
+Camera-only mounting is not supported for physical drive.

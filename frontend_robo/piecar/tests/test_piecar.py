@@ -16,11 +16,38 @@ from dbus_next.aio import MessageBus
 from dbus_next.auth import AuthAnnonymous
 from dbus_next.errors import DBusError
 
-from piecar_ble import (APP, IMAGE_CHAR, IMAGE_CTRL, IMAGE_META, SERVICE, Rx, Tx, authorized_path, export_gatt, protect_callbacks)
+from piecar_ble import (APP, IMAGE_CHAR, IMAGE_CTRL, IMAGE_META, IMAGE_PAN, SERVICE, Rx, Tx, authorized_path, export_gatt, protect_callbacks)
 from piecar_control import Control, MockMotor, Reading
-from piecar_motor import OsoyooV4
+from piecar_motor import CameraPan, OsoyooV4
 from piecar_camera import Snapshot
 from piecar_sensors import OsoyooSensors, cm_from_pulse
+
+
+class Pan(unittest.TestCase):
+    def test_calibrated_steps_are_bounded_and_reversible(self):
+        channel, clock = SimpleNamespace(duty_cycle=-1), [0]
+        pan = CameraPan(channel, (1750, 1500, 1250), lambda: clock[0])
+        self.assertEqual(channel.duty_cycle, 0)
+        pan.step(-1)
+        self.assertEqual((pan.position, channel.duty_cycle), (0, 5734))
+        self.assertTrue(pan.moving)
+        clock[0] = 1
+        pan.step(-1)
+        self.assertFalse(pan.moving)
+        pan.step(1)
+        self.assertEqual((pan.position, channel.duty_cycle), (1, 4915))
+        clock[0] = 2
+        pan.step(1)
+        self.assertEqual((pan.position, channel.duty_cycle), (2, 4096))
+        pan.close()
+        self.assertEqual(channel.duty_cycle, 0)
+
+    def test_invalid_calibration_does_not_touch_pwm(self):
+        for pulses in ((600, 1500, 1900), (1500, 1400, 1500), (1200, 1200, 1800)):
+            channel = SimpleNamespace(duty_cycle=-1)
+            with self.assertRaises(ValueError):
+                CameraPan(channel, pulses)
+            self.assertEqual(channel.duty_cycle, -1)
 
 
 class Motion(unittest.TestCase):
@@ -235,6 +262,8 @@ class Bluetooth(unittest.TestCase):
         call = Message(path=SERVICE + "/rx", member="WriteValue", serial=1, sender=":1.6")
         self.assertEqual(protect_callbacks(":1.5", call).error_name, "org.bluez.Error.NotAuthorized")
         self.assertIsNone(protect_callbacks(":1.6", call))
+        pan = Message(path=IMAGE_PAN, member="WriteValue", serial=1, sender=":1.6")
+        self.assertEqual(protect_callbacks(":1.5", pan).error_name, "org.bluez.Error.NotAuthorized")
 
     def test_disconnect_binding_stops_motor(self):
         self.tx.active = True
@@ -259,12 +288,15 @@ class Bluetooth(unittest.TestCase):
                     return jpeg
 
                 camera = self.rx.snapshot = Snapshot(lambda: self.control.direction is None, capture)
+                pan_clock = [0]
+                self.rx.pan = CameraPan(SimpleNamespace(duty_cycle=0), (1250, 1500, 1750), lambda: pan_clock[0])
                 export_gatt(server, self.rx, self.tx, camera)
                 service = server.unique_name
                 root = client.get_proxy_object(service, APP, await client.introspect(service, APP))
                 objects = await root.get_interface("org.freedesktop.DBus.ObjectManager").call_get_managed_objects()
                 self.assertIn(SERVICE + "/rx", objects)
                 self.assertIn(IMAGE_CHAR, objects)
+                self.assertIn(IMAGE_PAN, objects)
                 char = SERVICE + "/rx"
                 proxy = client.get_proxy_object(service, char, await client.introspect(service, char))
                 api = proxy.get_interface("org.bluez.GattCharacteristic1")
@@ -307,8 +339,23 @@ class Bluetooth(unittest.TestCase):
                 meta = await proxy(IMAGE_META)
                 photo = await proxy(IMAGE_CTRL)
                 self.assertIn("encrypt-read", await image.get_flags())
+                pan = await proxy(IMAGE_PAN)
+                self.assertIn("encrypt-write", await pan.get_flags())
+                for val, opts in [(b"R", {}), (b"up", self.options)]:
+                    with self.assertRaises(DBusError):
+                        await pan.call_write_value(val, opts)
+                await pan.call_write_value(b"L", self.options)
+                self.assertEqual(self.rx.pan.position, 0)
+                await api.call_write_value(b"PF1#", self.options)
+                self.assertEqual(self.motor.motion, (0, 0))
+                pan_clock[0] = 1
+                await pan.call_write_value(b"R", self.options)
+                self.assertEqual(self.rx.pan.position, 1)
+                pan_clock[0] = 2
                 await photo.call_write_value(b"\x01", self.options)
                 await started.wait()
+                with self.assertRaisesRegex(DBusError, "wait for the camera"):
+                    await pan.call_write_value(b"R", self.options)
                 await api.call_write_value(b"PF1#", self.options)
                 self.assertEqual(self.motor.motion, (0, 0))
                 finish.set()
@@ -322,6 +369,8 @@ class Bluetooth(unittest.TestCase):
                 await photo.call_write_value(b"\x03", self.options)
                 await api.call_write_value(b"PF1#", self.options)
                 self.assertEqual(self.motor.motion, (1, 1))
+                with self.assertRaisesRegex(DBusError, "Stop the vehicle"):
+                    await pan.call_write_value(b"R", self.options)
                 await notify_api.call_stop_notify()
                 self.assertEqual(self.motor.motion, (0, 0))
             finally:

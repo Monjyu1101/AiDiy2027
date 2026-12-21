@@ -32,3 +32,10 @@
 @media(max-width:740px){
   .piecar .sources button{min-height:38px}
 }
+
+#camera-pan{position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:0 12px;pointer-events:none}
+#camera-pan[hidden]{display:none}
+#camera-pan button{pointer-events:auto;display:grid;place-items:center;width:42px;height:52px;padding:0;border-radius:10px;border:1px solid #ffffff70;background:#07101c55;color:#fff;font-size:34px;line-height:1;text-shadow:0 1px 4px #000}
+#camera-pan button:not(:disabled):is(:hover,:focus-visible){background:#07101ca0;border-color:#fff}
+#camera-pan button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#camera-pan button:disabled{opacity:.55;cursor:wait}

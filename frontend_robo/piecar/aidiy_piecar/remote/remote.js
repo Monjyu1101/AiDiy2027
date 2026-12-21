@@ -99,6 +99,8 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
   const connect = get("connect"), disconnect = get("disconnect");
   const pauseVideo = get("pause-video"), cameraTab = get("camera-tab");
   const photoImage = get("photo-image"), photoStatus = get("photo-status"), placeholder = get("photo-placeholder");
+  const panPanel = get("camera-pan");
+  const panButtons = [...(panPanel?.querySelectorAll("button") ?? [])];
   const pcTab = get("pc-tab"), pcVideo = get("pc-image"), pcStatus = get("pc-status");
   const pcPlaceholder = get("pc-placeholder"), pcDevice = get("pc-device");
   let selected = "camera", paused = false, external = null;
@@ -193,6 +195,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
       photoImage.hidden = true;
     }
     if (placeholder) placeholder.hidden = false;
+    if (panPanel) panPanel.hidden = true;
   }
   let connection = null;
   const status = label => { get("status").textContent = label; };
@@ -222,7 +225,11 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
       status(reason);
     },
   });
+  const canPan = c => c === connection && !!c?.camera?.pan && cameraSelected() && !!photoUrl &&
+    !doc.hidden && doc.hasFocus?.() !== false && !doc.querySelector?.("main")?.inert && !get("select")?.open;
   const redraw = () => {
+    if (panPanel) panPanel.hidden = !(connection?.camera?.pan && cameraSelected() && photoUrl);
+    for (const button of panButtons) button.disabled = !!(connection?.panPending || connection?.panning);
     connect.disabled = !!connection || !bluetooth;
     disconnect.disabled = !connection;
     disconnect.textContent = connection && !connection.device ? "接続を中止" : "Bluetooth を切断";
@@ -311,6 +318,8 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
             meta: await pictures.getCharacteristic(photoUUID(4)),
             data: await pictures.getCharacteristic(photoUUID(2)),
           };
+          try { c.camera.pan = await pictures.getCharacteristic(photoUUID(5)); }
+          catch { /* Old software and fixed cameras can still show JPEGs. */ }
         } catch {
           c.camera = null; // This Pi may have been started without --camera.
         }
@@ -423,7 +432,18 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
     event.preventDefault();
     if (!event.repeat) command(driveKeys[event.code]);
   });
-  events?.addEventListener("blur", stop);
+  for (const button of panButtons) button.addEventListener("click", () => {
+    const c = connection;
+    if (!canPan(c) || c.panPending || c.panning) return;
+    c.panPending = button.dataset.cameraPan;
+    redraw();
+    if (!c.photo) schedulePhoto();
+  });
+  events?.addEventListener("blur", () => {
+    if (connection) connection.panPending = null;
+    redraw();
+    stop();
+  });
   function schedulePhoto(delay = 0) {
     clearTimeout(nextFrame);
     if (cameraSelected() && !doc.hidden && connection?.ready && connection.camera && !connection.photo) {
@@ -438,7 +458,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
     const signal = c.photo.signal;
     const active = () => c === connection && cameraSelected() && !signal.aborted;
     const timer = setTimeout(() => { if (c === connection) close("画像転送の時間を超えたため切断しました"); }, 185000);
-    let delay = frameGapMs;
+    let delay = frameGapMs, panFailed = false;
     redraw();
     try {
       photoStatus.textContent = "撮影中…";
@@ -450,6 +470,17 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
       signal.throwIfAborted();
       if (c.busy) throw new Error("操作チャネルが使用中です");
       await c.rx.writeValueWithResponse(new TextEncoder().encode("0#"));
+      if (c.panPending) {
+        const direction = c.panPending;
+        c.panPending = null;
+        if (canPan(c) && !signal.aborted) {
+          c.panning = true;
+          redraw();
+          try { await c.camera.pan.writeValueWithResponse(new TextEncoder().encode(direction)); }
+          catch { panFailed = true; }
+        }
+      }
+      signal.throwIfAborted();
       const image = await readPhoto(c.camera, {signal, canRelease: () => c === connection, progress(received, total) {
         if (active()) photoStatus.textContent = `受信中：${Math.floor(100 * received / total)}%`;
       }});
@@ -459,8 +490,12 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
       photoImage.src = photoUrl;
       photoImage.hidden = false;
       if (placeholder) placeholder.hidden = true;
-      photoStatus.textContent = "640×400 カラーJPEG";
-      staleTimer = setTimeout(clearPhoto, staleMs);
+      photoStatus.textContent = panFailed ? "カメラの向きを変えられませんでした" : "640×400 カラーJPEG";
+      staleTimer = setTimeout(() => {
+        if (connection === c) c.panPending = null;
+        clearPhoto();
+        redraw();
+      }, staleMs);
     } catch (error) {
       if (active()) {
         photoStatus.textContent = `撮影できませんでした：${error.message}`;
@@ -475,6 +510,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
         // Keep the camera lock through the control handshake; only this frame schedules its successor.
         await write(c, "?#");
         c.photo = null;
+        c.panning = false;
         if (c === connection) {
           redraw();
           schedulePhoto(delay);
@@ -504,6 +540,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
       if (element) element.hidden = tab !== belongsTo;
     }
     if (previous === "camera") {
+      if (connection) connection.panPending = null;
       clearTimeout(nextFrame);
       connection?.photo?.abort();
       clearPhoto();
@@ -531,6 +568,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
     paused = !paused;
     pauseVideo.textContent = paused ? "映像を再開" : "映像を停止";
     if (paused) {
+      if (connection) connection.panPending = null;
       clearTimeout(nextFrame);
       connection?.photo?.abort();
       clearPhoto();

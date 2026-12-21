@@ -13,7 +13,8 @@ from dbus_next.service import ServiceInterface, dbus_property, method
 from dbus_next.constants import PropertyAccess
 
 from piecar_control import Control, MockMotor, Reading
-from piecar_camera import Snapshot
+from piecar_camera import Snapshot, capture_jpeg
+from piecar_motor import CameraPan, camera_pan
 
 APP = "/org/aidiy/piecar"
 SERVICE = APP + "/service0"
@@ -22,9 +23,11 @@ IMAGE_SERVICE = APP + "/image0"
 IMAGE_CHAR = IMAGE_SERVICE + "/jpeg"
 IMAGE_CTRL = IMAGE_SERVICE + "/control"
 IMAGE_META = IMAGE_SERVICE + "/metadata"
+IMAGE_PAN = IMAGE_SERVICE + "/pan"
 IMAGE_SERVICE_UUID = "d8591001-ec99-40ec-bd32-6940b3d6dbb6"
 IMAGE_CHAR_UUID = "d8591002-ec99-40ec-bd32-6940b3d6dbb6"
 IMAGE_CTRL_UUID = "d8591003-ec99-40ec-bd32-6940b3d6dbb6"
+IMAGE_PAN_UUID = "d8591005-ec99-40ec-bd32-6940b3d6dbb6"
 IMAGE_META_UUID = "d8591004-ec99-40ec-bd32-6940b3d6dbb6"
 NUS = "6e40000{}-b5a3-f393-e0a9-e50e24dcca9e"
 BLUEZ = "org.bluez"
@@ -107,10 +110,10 @@ class Tx(Characteristic):
 
 
 class Rx(Characteristic):
-    def __init__(self, control, tx, snapshot=None):
+    def __init__(self, control, tx, snapshot=None, pan=None):
         super().__init__(2, ["write", "encrypt-write"])
         self.control, self.tx, self.peer_path = control, tx, None
-        self.snapshot = snapshot
+        self.snapshot, self.pan = snapshot, pan
 
     def update_peer(self, path):
         if self.peer_path != path:
@@ -137,7 +140,7 @@ class Rx(Characteristic):
         value = bytes(value)
         if self.snapshot and value == b"0#":
             self.snapshot.clear()
-        if self.snapshot and self.snapshot.busy and value[:1] == b"P":
+        if value[:1] == b"P" and ((self.snapshot and self.snapshot.busy) or (self.pan and self.pan.moving)):
             self.tx.send(b"XB#")
         else:
             reply = self.control.receive(value, self.tx.send)
@@ -201,6 +204,33 @@ class JpegControl(Characteristic):
             raise DBusError("org.bluez.Error.InProgress", str(exc)) from exc
 
 
+class CameraPanWrite(Characteristic):
+    def __init__(self, rx, snapshot, pan):
+        super().__init__(0, ["write", "encrypt-write"], IMAGE_SERVICE, IMAGE_PAN_UUID)
+        self.rx, self.snapshot, self.pan = rx, snapshot, pan
+
+    def rejection(self, value, options):
+        rejection = self.rx.rejection(options)
+        if rejection:
+            return rejection
+        if bytes(value) not in (b"L", b"R"):
+            return ("org.bluez.Error.NotSupported", "Use L or R")
+        self.snapshot.drop_expired()
+        if self.snapshot.busy or self.pan.moving or not self.snapshot.idle():
+            return ("org.bluez.Error.InProgress", "Stop the vehicle and wait for the camera")
+        return None
+
+    @method()
+    def WriteValue(self, value: "ay", options: "a{sv}"):
+        rejection = self.rejection(value, options)
+        if rejection:
+            raise DBusError(*rejection)
+        try:
+            self.pan.step(-1 if bytes(value) == b"L" else 1)
+        except (OSError, RuntimeError) as exc:
+            raise DBusError("org.bluez.Error.Failed", "Camera servo write failed") from exc
+
+
 class Advertisement(ServiceInterface):
     def __init__(self, stop):
         super().__init__("org.bluez.LEAdvertisement1")
@@ -227,7 +257,7 @@ class Advertisement(ServiceInterface):
 def protect_callbacks(bluez_owner, msg):
     # System bus上の別プロセスからハードウェア用コールバックを直接呼べないようにする。
     if (msg.message_type == MessageType.METHOD_CALL
-            and msg.path in (SERVICE + "/rx", SERVICE + "/tx", IMAGE_CHAR, IMAGE_META, IMAGE_CTRL, ADV)
+            and msg.path in (SERVICE + "/rx", SERVICE + "/tx", IMAGE_CHAR, IMAGE_META, IMAGE_CTRL, IMAGE_PAN, ADV)
             and msg.member in ("WriteValue", "ReadValue", "StartNotify", "StopNotify", "Release")
             and msg.sender != bluez_owner):
         return Message.new_error(msg, "org.bluez.Error.NotAuthorized", "BlueZ only")
@@ -235,13 +265,19 @@ def protect_callbacks(bluez_owner, msg):
 
 
 def export_gatt(bus, rx, tx, snapshot=None):
+    pan_write = CameraPanWrite(rx, snapshot, rx.pan) if snapshot is not None and rx.pan is not None else None
+
     def reject_write(msg):
         # Normal rejection is not an unexpected dbus-next service exception.
-        if (msg.message_type == MessageType.METHOD_CALL and msg.path == SERVICE + "/rx"
-                and msg.member == "WriteValue" and msg.signature == "aya{sv}"):
+        if msg.message_type != MessageType.METHOD_CALL or msg.member != "WriteValue" or msg.signature != "aya{sv}":
+            return None
+        reason = None
+        if msg.path == SERVICE + "/rx":
             reason = rx.rejection(msg.body[1])
-            if reason:
-                return Message.new_error(msg, *reason)
+        elif msg.path == IMAGE_PAN and pan_write is not None:
+            reason = pan_write.rejection(*msg.body)
+        if reason:
+            return Message.new_error(msg, *reason)
         return None
 
     bus.add_message_handler(reject_write)
@@ -255,16 +291,23 @@ def export_gatt(bus, rx, tx, snapshot=None):
         bus.export(IMAGE_CHAR, JpegRead(rx, snapshot))
         bus.export(IMAGE_META, JpegRead(rx, snapshot, meta=True))
         bus.export(IMAGE_CTRL, JpegControl(rx, snapshot))
+        if pan_write is not None:
+            bus.export(IMAGE_PAN, pan_write)
 
 
-async def run(args, control, sample):
+async def run(args, control, sample, pan=None):
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for signum in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(signum, stop.set)
     bus = await asyncio.wait_for(MessageBus(bus_type=BusType.SYSTEM).connect(), 5)
     tasks = []
-    snapshot = Snapshot(lambda: control.direction is None) if args.camera else None
+    async def capture():
+        if pan and pan.moving:
+            await asyncio.sleep(max(0, pan.until - pan.clock()))
+        return await capture_jpeg()
+
+    snapshot = Snapshot(lambda: control.direction is None, capture) if args.camera else None
     try:
         owner_call = Message(destination="org.freedesktop.DBus", path="/org/freedesktop/DBus",
                              interface="org.freedesktop.DBus", member="GetNameOwner", signature="s", body=[BLUEZ])
@@ -274,15 +317,15 @@ async def run(args, control, sample):
         bus.add_message_handler(lambda msg: protect_callbacks(owner.body[0], msg))
         root = bus.get_proxy_object(BLUEZ, "/", await asyncio.wait_for(bus.introspect(BLUEZ, "/"), 5))
         objects = root.get_interface("org.freedesktop.DBus.ObjectManager")
-        snapshot = await asyncio.wait_for(objects.call_get_managed_objects(), 5)
+        initial_objects = await asyncio.wait_for(objects.call_get_managed_objects(), 5)
         adapter = "/org/bluez/" + args.adapter
-        if not {"org.bluez.GattManager1", "org.bluez.LEAdvertisingManager1"}.issubset(snapshot.get(adapter, {})):
+        if not {"org.bluez.GattManager1", "org.bluez.LEAdvertisingManager1"}.issubset(initial_objects.get(adapter, {})):
             raise RuntimeError(f"{args.adapter}: BlueZ の GATT/LE 広告が使えません。")
         adapter_obj = bus.get_proxy_object(BLUEZ, adapter, await asyncio.wait_for(bus.introspect(BLUEZ, adapter), 5))
         gatt = adapter_obj.get_interface("org.bluez.GattManager1")
         advertising = adapter_obj.get_interface("org.bluez.LEAdvertisingManager1")
         tx = Tx(control.reset)
-        rx = Rx(control, tx, snapshot)
+        rx = Rx(control, tx, snapshot, pan)
         export_gatt(bus, rx, tx, snapshot)
         bus.export(ADV, Advertisement(stop))
         await asyncio.wait_for(gatt.call_register_application(APP, {}), 5)
@@ -353,7 +396,15 @@ def main():
     parser.add_argument("--drive", choices=["osoyoo-v4"], help="対象基板でモーターを有効にする")
     parser.add_argument("--sensors", choices=["osoyoo-v4"], help="対象基板でセンサーを有効にする")
     parser.add_argument("--camera", action="store_true", help="許可済みPCへのJPEG静止画返却を有効化")
+    parser.add_argument("--camera-pan-us", nargs=3, type=int, metavar=("LEFT", "CENTER", "RIGHT"),
+                        help="PWM15の実測済み3位置（マイクロ秒）。未指定は方向操作なし")
+    parser.add_argument("--camera-pan-mount", choices=("camera-only", "fixed-distance"),
+                        help="超音波なし、または超音波が別マウントで正面固定")
     args = parser.parse_args()
+    if bool(args.camera_pan_us) != bool(args.camera_pan_mount) or (args.camera_pan_us and (
+            not args.camera or not CameraPan.valid(args.camera_pan_us)
+            or bool(args.sensors) != (args.camera_pan_mount == "fixed-distance"))):
+        parser.error("カメラ方向には --camera と確認済み3位置・マウント種別が必要です。超音波の共回りは禁止です。")
     if (not re.fullmatch(r"hci\d+", args.adapter)
             or (args.peer is not None and not re.fullmatch(r"(?:[0-9A-F]{2}:){5}[0-9A-F]{2}", args.peer))
             or (args.pairing and (args.drive or args.sensors or args.camera)) or (args.drive and not args.sensors)):
@@ -371,7 +422,8 @@ def main():
                 motor = OsoyooV4()
             scope.callback(motor.close)
             control = Control(motor, sample.read if sample else Reading)
-            asyncio.run(run(args, control, sample))
+            pan = scope.enter_context(camera_pan(args.camera_pan_us, getattr(motor, "pwm", None))) if args.camera_pan_us else None
+            asyncio.run(run(args, control, sample, pan))
     except (OSError, RuntimeError, DBusError, ImportError, asyncio.TimeoutError) as exc:
         parser.exit(1, f"[NG] PieCar BLE: {exc}\n")
     return 0

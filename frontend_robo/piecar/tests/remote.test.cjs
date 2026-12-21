@@ -157,7 +157,7 @@ async function until(check, timeout = 2000) {
   }
 }
 
-for (const ending of ["switch", "disconnect", "hide"]) test(`camera tab streams, expires stale frame, and stops on ${ending}`, async () => {
+for (const ending of ["switch", "disconnect", "hide", "pan", "fixed"]) test(`camera tab streams, expires stale frame, and stops on ${ending}`, async () => {
   const {checksum32} = require("../aidiy_piecar/remote/remote.js");
   const jpeg = Uint8Array.of(255, 216, 10, 20, 255, 217);
   const fields = Object.fromEntries(
@@ -167,6 +167,10 @@ for (const ending of ["switch", "disconnect", "hide"]) test(`camera tab streams,
   for (const id of ["camera-tab"]) fields[id].setAttribute = (key, value) => {fields[id][key] = value;};
   fields["photo-image"].hidden = true;
   fields["photo-image"].removeAttribute = key => { delete fields["photo-image"][key]; };
+  const panButtons = ["L", "R"].map(side => Object.assign(new Element(), {dataset:{cameraPan:side}}));
+  fields["camera-pan"] = { querySelectorAll: () => panButtons };
+  const panWrites = [];
+  const wire = [];
   const doc = new Element();
   doc.querySelectorAll = () => [];
   doc.getElementById = key => fields[key];
@@ -189,6 +193,7 @@ for (const ending of ["switch", "disconnect", "hide"]) test(`camera tab streams,
     if (cmd === 3) releases++;
     if (cmd === 1) {
       captures++;
+      wire.push("capture");
       await notify("XC#"); // Pi's driving lease lapses while the photo owns GATT.
     }
   }};
@@ -214,9 +219,18 @@ for (const ending of ["switch", "disconnect", "hide"]) test(`camera tab streams,
     disconnect() { disconnects++; },
     connect: async () => ({
       getPrimaryService: async uuid => ({
-        getCharacteristic: async ch => uuid.startsWith("6e4")
-          ? (ch.startsWith("6e400002") ? rx : tx)
-          : ch.startsWith("d8591003") ? control : ch.startsWith("d8591004") ? meta : data,
+        getCharacteristic: async ch => {
+          if (ch.startsWith("d8591005")) {
+            if (ending !== "pan") throw new Error("not present");
+            return {async writeValueWithResponse(value) {
+              const side = new TextDecoder().decode(value);
+              panWrites.push(side);
+              wire.push(side);
+            }};
+          }
+          return uuid.startsWith("6e4") ? (ch.startsWith("6e400002") ? rx : tx)
+            : ch.startsWith("d8591003") ? control : ch.startsWith("d8591004") ? meta : data;
+        },
       }),
     }),
   };
@@ -224,6 +238,23 @@ for (const ending of ["switch", "disconnect", "hide"]) test(`camera tab streams,
   const page = setupPage(doc, {requestDevice: async () => device},
     {staleMs: useDefaultExpiry ? undefined : 80, frameGapMs: 10});
   try {
+    if (["pan", "fixed"].includes(ending)) {
+      assert.equal(fields["camera-pan"].hidden, true);
+      await fields.connect.fire("click");
+      await until(() => !fields["photo-image"].hidden);
+      assert.equal(fields["camera-pan"].hidden, ending === "fixed");
+      await panButtons[0].fire("click");
+      if (ending === "pan") {
+        await panButtons[1].fire("click"); // Don't stack rapid commands.
+        await until(() => wire.includes("L") && wire.at(-1) === "capture");
+        assert.deepEqual(panWrites, ["L"]);
+      } else assert.deepEqual(panWrites, []);
+      await fields["pause-video"].fire("click");
+      assert.equal(fields["camera-pan"].hidden, true);
+      await panButtons[1].fire("click");
+      assert.deepEqual(panWrites, ending === "pan" ? ["L"] : []);
+      return;
+    }
     // Default selection starts the camera only after the common Bluetooth connection.
     assert.equal(captures, 0);
     await fields.connect.fire("click");
