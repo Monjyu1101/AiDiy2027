@@ -1396,10 +1396,9 @@ test('USB 自動転送を利用できない環境ではボタンも転送要求�
   assert.equal(windows.el('transfer').hidden,true)
 })
 
-test('車載はBluetooth接続・タブ選択で自動表示し、最後の画像から3.5秒で初期表示に戻る',async()=>{
+test('車載は初期選択・Bluetooth接続で自動表示し、最後の画像から3.5秒で初期表示に戻る',async()=>{
   const m=模擬リモコン(false,false)
   m.el('ip').value='192.168.4.1'
-  m.el('onboard').onclick()
   assert.deepEqual(m.映像要求,[])
   m.evaluate('本体={接続済:true,センサー値:()=>null,切断する:async()=>true}; 映像開始()')
   const [id,ip]=m.映像要求.at(-1)
@@ -1413,11 +1412,14 @@ test('車載はBluetooth接続・タブ選択で自動表示し、最後の画�
   assert.equal(m.el('feed').hidden,true)
   await m.画像(id)
   assert.equal(m.el('feed').hidden,false)
-  m.el('noCamera').onclick()
+  m.el('pauseVideo').onclick()
   assert.equal(m.映像要求.at(-1)[1],null)
   await m.画像(id)
   assert.equal(m.el('feed').hidden,true)
   assert.equal(m.映像要求.length,2)
+  assert.equal(m.el('videoMessage').textContent,'映像を停止中')
+  m.el('pauseVideo').onclick()
+  assert.equal(m.映像要求.at(-1)[1],'192.168.4.1')
 })
 
 test('外部入力も最後の有効画像から3.5秒、切替後の遅い画像は使わない',async()=>{
@@ -1435,8 +1437,26 @@ test('外部入力も最後の有効画像から3.5秒、切替後の遅い画�
   assert.equal(m.el('placeholder').hidden,true)
   m.時間(1)
   assert.equal(m.el('placeholder').hidden,false)
-  m.el('noCamera').onclick()
+  m.el('pauseVideo').onclick()
   assert.equal(m.evaluate('closeCount'),2)
   await m.evaluate('cameraCallback(performance.now())')
   assert.equal(m.el('placeholder').hidden,false)
+})
+
+test('映像を先に停止すればBluetooth接続後も受信しない',()=>{
+  const m=模擬リモコン(false,false)
+  m.el('ip').value='192.168.4.1'
+  m.el('pauseVideo').onclick()
+  m.evaluate('本体={接続済:true,センサー値:()=>null}; 映像開始()')
+  assert.deepEqual(m.映像要求,[])
+  m.el('pauseVideo').onclick()
+  assert.equal(m.映像要求.at(-1)[1],'192.168.4.1')
+})
+
+test('起動画面は車載カメラ選択、映像入力元は車載・外部の2つだけ',()=>{
+  const html=readFileSync(join(__dirname,'index.html'),'utf8')
+  const sources=html.match(/<div class="sources"[^>]*>([\s\S]*?)<\/div>/)[1]
+  assert.deepEqual([...sources.matchAll(/<button[^>]*id="([^"]+)"[^>]*aria-pressed="([^"]+)"/g)]
+    .map(match=>match.slice(1)), [['onboard','true'],['pc','false']])
+  assert.match(html, /<button[^>]*id="pauseVideo"/)
 })

@@ -1,56 +1,78 @@
 <!doctype html>
 <html lang="ja">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AiDiy PieCar</title>
-<style>
-:root{color-scheme:dark;font:16px system-ui,sans-serif;background:#10181d;color:#edf5f6}
-main{max-width:36rem;margin:10vh auto;padding:0 1.25rem} h1{margin-bottom:.35rem}
-small{color:#9dd9dc} #photo-image{display:block;width:100%;height:auto;margin-top:.75rem} #photo-image[hidden]{display:none} section{margin-top:1.5rem;background:#18262c;border:1px solid #365158;border-radius:.8rem;padding:1rem}
-button{font:inherit;color:inherit;background:#244047;border:1px solid #668f96;border-radius:.5rem;padding:.7rem .8rem;min-height:44px}
-nav{display:flex;gap:.45rem;margin-top:1.5rem} nav button[aria-pressed="true"]{background:#285e65;border-color:#a8e4e7} #pc-image{display:block;width:100%;height:auto;margin-top:.75rem} #pc-image[hidden]{display:none} #pc-image[data-waiting]{position:absolute;width:1px;height:1px;opacity:.01} #photo-placeholder,#pc-placeholder{padding:2rem .5rem;text-align:center;color:#9dd9dc;border:1px dashed #365158;border-radius:.5rem}
-button:disabled{opacity:.45} button:not(:disabled){cursor:pointer}
-button[data-command="0#"]{background:#672f33} .pad{display:grid;max-width:19rem;grid-template-columns:repeat(3,1fr);gap:.45rem}
-.pad button:first-child,.pad button:last-child{grid-column:2} .pad button:first-child{grid-row:1}
-.pad button:nth-child(2){grid-row:2;grid-column:1}.pad button:nth-child(3){grid-row:2;grid-column:2}
-.pad button:nth-child(4){grid-row:2;grid-column:3}.pad button:last-child{grid-row:3}
-@media(max-width:480px){main{margin:1.5rem auto}}
-</style>
+<title>AiDiy PieCar Control</title>
+<link rel="stylesheet" href="/robo-style.css">
+<link rel="stylesheet" href="/piecar.css">
+<script src="/remote.js" defer></script>
+</head>
+<body class="piecar">
+<header><strong>AiDiy <b>PieCar</b> Control</strong></header>
 <main>
-<h1>AiDiy PieCar</h1>
-<small>実験的機能 · 手動操作 · Tiny:bitとは別接続</small>
-<section aria-label="接続">
-<button id="connect">Bluetooth接続</button>
-<button id="disconnect" disabled>切断</button>
-<p id="status" role="status" aria-live="polite">未接続</p>
-</section>
-<nav aria-label="表示切り替え">
-<button id="drive-tab" aria-pressed="true" aria-controls="drive-panel">操作</button>
-<button id="camera-tab" aria-pressed="false" aria-controls="camera-panel">車載カメラ</button>
-<button id="pc-tab" aria-pressed="false" aria-controls="pc-panel">外部カメラ</button>
-</nav>
-<section id="drive-panel" aria-label="手動操作">
-<div class="pad">
-<button data-command="PF1#" disabled>前進</button>
-<button data-command="PL1#" disabled>左</button>
-<button data-command="0#" disabled>停止</button>
-<button data-command="PR1#" disabled>右</button>
-<button data-command="PB1#" disabled>後退</button>
-</div>
-<p>1回押すと短く動きます。自動走行はしません。</p>
-<p>距離：<output id="range">未取得</output>　ライン（左→右）：<output id="lines">-----</output></p>
-</section>
-<section id="camera-panel" aria-label="車載カメラ" hidden>
-<p id="photo-status" role="status">Bluetooth未接続</p>
-<div id="photo-placeholder">車載カメラの画像はまだありません</div>
-<img id="photo-image" alt="PieCarのカメラで撮影した画像" hidden>
-</section>
-<section id="pc-panel" aria-label="外部カメラ" hidden>
-<label>入力機器 <select id="pc-device"><option value="">既定のカメラ</option></select></label>
-<p id="pc-status" role="status">Bluetooth未接続</p>
-<div id="pc-placeholder">外部カメラの画像はまだありません</div>
-<video id="pc-image" muted playsinline hidden aria-label="外部カメラの映像"></video>
-</section>
+  <section class="view" aria-label="映像とセンサー">
+    <div class="row cameraTop">
+      <div class="sources" role="group" aria-label="映像の入力元">
+        <button type="button" id="camera-tab" aria-pressed="true" aria-controls="camera-panel">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h12v14H3z M15 10l6-4v12l-6-4"/></svg>車載カメラ
+        </button>
+        <button type="button" id="pc-tab" aria-pressed="false" aria-controls="pc-panel">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="10" r="7"/><circle cx="12" cy="10" r="2.5"/><path d="M9 16l-3 5h12l-3-5"/></svg>外部カメラ
+        </button>
+      </div>
+    </div>
+    <div class="monitor">
+      <div id="camera-panel" class="camera-panel">
+        <p id="photo-status" class="state camera-state" role="status">Bluetooth未接続</p>
+        <div id="photo-placeholder" class="camera-placeholder">
+          <svg class="rover-mark" viewBox="0 0 96 64" aria-hidden="true">
+            <path d="M22 28h52l8 10v10H14V38z M27 28l4-10h34l4 10 M48 18V8 M41 8h14 M14 40h68"/>
+            <path d="M21 48v7h12v-7 M63 48v7h12v-7 M28 35h8 M60 35h8"/>
+            <circle cx="48" cy="35" r="3"/>
+          </svg>
+          <strong>車載カメラ</strong>
+          <p>車載カメラの画像を待っています。</p>
+        </div>
+        <img id="photo-image" class="camera-media" alt="PieCarのカメラで撮影した画像" hidden>
+      </div>
+      <div id="pc-panel" class="camera-panel" hidden>
+        <div class="camera-input">
+          <label for="pc-device">入力機器</label>
+          <select id="pc-device"><option value="">既定のカメラ</option></select>
+        </div>
+        <p id="pc-status" class="state camera-state" role="status">Bluetooth未接続</p>
+        <div id="pc-placeholder" class="camera-placeholder">
+          <strong>外部カメラ</strong>
+          <p>外部カメラの画像を待っています。</p>
+        </div>
+        <video id="pc-image" class="camera-media" muted playsinline hidden aria-label="外部カメラの映像"></video>
+      </div>
+    </div>
+    <dl class="sensors" aria-label="Bluetooth センサー">
+      <div><dt>前方距離</dt><dd id="range">未取得</dd></div>
+      <div><dt>ライン（左→右）</dt><dd id="lines">-----</dd></div>
+    </dl>
+  </section>
+  <section class="controller" aria-label="車体操作">
+    <div class="row">
+      <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6l13 11-6 5V2l6 5L5 18"/></svg>車体操作</h2>
+      <span class="state" id="status" role="status" aria-live="polite">未接続</span>
+    </div>
+    <div class="connection">
+      <button type="button" id="connect" class="primary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6l13 11-6 5V2l6 5L5 18"/></svg>Bluetooth で接続</button>
+      <button type="button" id="disconnect" class="primary active" disabled>Bluetooth を切断</button>
+    </div>
+    <div class="pad" role="group" aria-label="方向と停止">
+      <button type="button" data-command="PF1#" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>前進</button>
+      <button type="button" data-command="PL1#" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>左</button>
+      <button type="button" data-command="0#" data-dir="0" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg>停止</button>
+      <button type="button" data-command="PR1#" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>右</button>
+      <button type="button" data-command="PB1#" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16m-7-7 7 7 7-7"/></svg>後退</button>
+    </div>
+    <div class="keys"><button type="button" id="pause-video" class="preview-toggle">映像を停止</button><br>走行するときは映像を停止します。方向ボタンを1回押すと短く動きます。</div>
+  </section>
 </main>
-<script src="remote.js" defer></script>
+<footer><span id="activity">実験的機能</span><span>PieCar 専用・手動操作</span></footer>
+</body>
 </html>

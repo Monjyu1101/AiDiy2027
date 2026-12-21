@@ -1,0 +1,37 @@
+/* Robo theme is served from Tiny:bit's stylesheet; only browser/PieCar differences live here. */
+.piecar{height:auto;min-height:100vh;min-height:100dvh;grid-template-rows:31px 1fr auto}
+.piecar .view{grid-template-rows:auto minmax(19rem,1fr) auto}
+.piecar .controller{grid-template-rows:auto auto minmax(15rem,1fr) auto}
+.piecar .controller h2,.piecar .sources button{white-space:nowrap}
+.piecar .sources{flex-wrap:wrap}
+.piecar .sensors{grid-template-columns:1fr 1fr}
+.piecar .sensors dd{white-space:nowrap}
+.piecar .connection button{width:100%}
+.piecar .connection:has(#disconnect:not(:disabled)) #connect,
+.piecar #disconnect:disabled{display:none}
+.piecar .pad button:nth-child(1){grid-area:1 / 2}
+.piecar .pad button:nth-child(2){grid-area:2 / 1}
+.piecar .pad button:nth-child(3){grid-area:2 / 2}
+.piecar .pad button:nth-child(4){grid-area:2 / 3}
+.piecar .pad button:nth-child(5){grid-area:3 / 2}
+.piecar .pad button:disabled{opacity:.7}
+.piecar #status{justify-content:flex-end;text-align:right;overflow-wrap:anywhere}
+.piecar #status::before,.piecar .camera-state::before{flex:none}
+.camera-panel{position:absolute;inset:0;display:grid;place-items:center;isolation:isolate}
+.camera-placeholder{grid-area:1 / 1;text-align:center;color:var(--ink);padding:1.5rem}
+.camera-placeholder strong{font-size:clamp(16px,1.5vw,21px)}
+.camera-placeholder p{margin:.4rem 0 0}
+.camera-placeholder .rover-mark{display:block;width:106px;height:70px;color:var(--cyan);margin:0 auto 12px}
+.camera-media{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#030609;z-index:1}
+#pc-image[data-waiting]{width:1px;height:1px;opacity:.01}
+.camera-state,.camera-input{position:absolute;z-index:2;background:#091525ed;border-radius:6px;padding:.4rem .6rem}
+.camera-state{inset:auto .75rem .75rem .75rem;margin:0;width:max-content;max-width:calc(100% - 1.5rem)}
+.camera-input{inset:.6rem .75rem auto .75rem;display:flex;gap:.6rem;align-items:center;width:max-content;max-width:calc(100% - 1.5rem)}
+#pc-device{flex:1;min-width:0;max-width:100%;border:1px solid var(--border);border-radius:8px;background:#101926;color:var(--ink);font:inherit;padding:.33rem}
+#pc-device:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+@media(max-width:740px){
+  .piecar main{grid-template-columns:minmax(0,1fr)}
+  .piecar .view{grid-template-rows:auto minmax(13rem,1fr) auto}
+  .piecar .controller{grid-template-rows:auto auto minmax(12rem,1fr) auto}
+  .piecar .sources button{min-height:38px}
+}

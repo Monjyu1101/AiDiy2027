@@ -6,9 +6,11 @@ import runpy
 import webbrowser
 
 ROOT = Path(__file__).resolve().parent
+ROBO_STYLE = ROOT.parents[1] / "tinybit_plus/aidiy_tinybit/remote/style.css"
 REMOTE_FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/index.html": ("index.html", "text/html; charset=utf-8"),
+    "/piecar.css": ("piecar.css", "text/css; charset=utf-8"),
     "/remote.js": ("remote.js", "text/javascript; charset=utf-8"),
 }
 
@@ -56,8 +58,11 @@ def main():
     if not diag.is_file():
         parser.error("PieCar の診断ファイルが見つかりません。")
     remote = ROOT / "remote"
-    ready = all((remote / name).is_file() and (remote / name).resolve() == remote / name
-                for name, _ in REMOTE_FILES.values())
+    # Serve one explicit theme file, not the Tiny:bit directory.
+    assets = {route: (remote / name, media_type)
+              for route, (name, media_type) in REMOTE_FILES.items()}
+    assets["/robo-style.css"] = (ROBO_STYLE, "text/css; charset=utf-8")
+    ready = all(path.is_file() and path.resolve() == path for path, _ in assets.values())
     if args.check:
         print("[OK] aidiy_piecar 起動確認: " + ("リモコン同梱" if ready else "診断のみ"))
         return 0
@@ -67,8 +72,8 @@ def main():
         runpy.run_path(str(diag), run_name="__main__")
         return 0
 
-    files = {route: ((remote / name).read_bytes(), media_type)
-             for route, (name, media_type) in REMOTE_FILES.items()}
+    files = {route: (path.read_bytes(), media_type)
+             for route, (path, media_type) in assets.items()}
     with make_server(files) as server:
         url = f"http://127.0.0.1:{server.server_port}/"
         print(f"[OK] PieCar リモコン: {url}", flush=True)

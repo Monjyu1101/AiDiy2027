@@ -12,12 +12,12 @@ test("only PieCar identity and valid sensor frames are recognized", () => {
 });
 
 test("UI cannot issue movement before handshake; clears on screen exit", async () => {
-  const connect = new Element(), disconnect = new Element(), status = new Element();
+  const connect = new Element(), disconnect = new Element(), status = new Element(), pause = new Element();
   const range = new Element(), lines = new Element(), forward = new Element();
   forward.dataset = {command: "PF1#"};
   const doc = new Element();
   doc.querySelectorAll = () => [forward];
-  doc.getElementById = id => ({connect, disconnect, status, range, lines})[id];
+  doc.getElementById = id => ({connect, disconnect, status, range, lines, "pause-video": pause, "photo-status": new Element()})[id];
   const tx = new Element();
   tx.startNotifications = async () => {};
   const written = [];
@@ -36,6 +36,8 @@ test("UI cannot issue movement before handshake; clears on screen exit", async (
     assert.deepEqual(written, ["?#"]);
     assert.equal(forward.disabled, true);
     await tx.fire("characteristicvaluechanged", {target: {value: new TextEncoder().encode("PC1#")}});
+    assert.equal(forward.disabled, true);
+    await pause.fire("click");
     assert.equal(forward.disabled, false);
     await forward.fire("click");
     assert.deepEqual(written, ["?#", "PF1#"]);
@@ -113,10 +115,10 @@ for (const ending of ["switch", "disconnect", "hide"]) test(`camera tab streams,
   const {checksum32} = require("../aidiy_piecar/remote/remote.js");
   const jpeg = Uint8Array.of(255, 216, 10, 20, 255, 217);
   const fields = Object.fromEntries(
-    ["connect", "disconnect", "status", "range", "lines", "drive-tab", "camera-tab", "drive-panel", "camera-panel", "photo-placeholder", "photo-image", "photo-status"]
+    ["connect", "disconnect", "status", "range", "lines", "pause-video", "camera-tab", "camera-panel", "photo-placeholder", "photo-image", "photo-status"]
       .map(key => [key, new Element()]),
   );
-  for (const id of ["drive-tab", "camera-tab"]) fields[id].setAttribute = (key, value) => {fields[id][key] = value;};
+  for (const id of ["camera-tab"]) fields[id].setAttribute = (key, value) => {fields[id][key] = value;};
   fields["photo-image"].hidden = true;
   fields["photo-image"].removeAttribute = key => { delete fields["photo-image"][key]; };
   const doc = new Element();
@@ -171,8 +173,7 @@ for (const ending of ["switch", "disconnect", "hide"]) test(`camera tab streams,
   const page = setupPage(doc, {requestDevice: async () => device},
     {staleMs: useDefaultExpiry ? undefined : 80, frameGapMs: 10});
   try {
-    // Selecting the tab before the common Bluetooth connection must also start the camera.
-    await fields["camera-tab"].fire("click");
+    // Default selection starts the camera only after the common Bluetooth connection.
     assert.equal(captures, 0);
     await fields.connect.fire("click");
     await until(() => !fields["photo-image"].hidden);
@@ -186,7 +187,7 @@ for (const ending of ["switch", "disconnect", "hide"]) test(`camera tab streams,
     if (useDefaultExpiry) assert.ok(Date.now() - shownAt >= 3450, "default grace period is 3.5s");
     assert.equal(fields["photo-image"].src, undefined);
     assert.equal(fields["photo-placeholder"].hidden, false);
-    if (ending === "switch") await fields["drive-tab"].fire("click");
+    if (ending === "switch") await fields["pause-video"].fire("click");
     if (ending === "disconnect") await fields.disconnect.fire("click");
     if (ending === "hide") {
       doc.hidden = true;
@@ -195,8 +196,8 @@ for (const ending of ["switch", "disconnect", "hide"]) test(`camera tab streams,
     finishRead();
     if (ending === "switch") {
       await until(() => releases === 2);
-      assert.equal(fields["camera-panel"].hidden, true);
-      assert.equal(fields["drive-panel"].hidden, false);
+      assert.equal(fields["pause-video"].textContent,"映像を再開");
+      assert.equal(fields["photo-status"].textContent,"映像を停止中");
       assert.equal(disconnects, 0);
     } else {
       assert.equal(disconnects, 1);
@@ -205,7 +206,7 @@ for (const ending of ["switch", "disconnect", "hide"]) test(`camera tab streams,
     assert.equal(captures, 2);
     assert.equal(fields["photo-image"].hidden, true);
     if (ending === "switch") {
-      await fields["camera-tab"].fire("click");
+      await fields["pause-video"].fire("click");
       await until(() => captures >= 3 && !fields["photo-image"].hidden);
     }
   } finally {
@@ -215,9 +216,9 @@ for (const ending of ["switch", "disconnect", "hide"]) test(`camera tab streams,
 });
 
 test("external camera follows tab and BLE; slow or stale frames cannot leak into another tab", async () => {
-  const ids = ["connect","disconnect","status","range","lines","drive-tab","camera-tab","pc-tab","drive-panel","camera-panel","pc-panel","pc-status","pc-placeholder","pc-image","pc-device","photo-status"];
+  const ids = ["connect","disconnect","status","range","lines","pause-video","camera-tab","pc-tab","camera-panel","pc-panel","pc-status","pc-placeholder","pc-image","pc-device","photo-status"];
   const fields = Object.fromEntries(ids.map(id=>[id,new Element()]));
-  for (const id of ["drive-tab","camera-tab","pc-tab"]) fields[id].setAttribute = () => {};
+  for (const id of ["camera-tab","pc-tab"]) fields[id].setAttribute = () => {};
   const doc = new Element(), tx = new Element(), device = new Element();
   doc.getElementById = id => fields[id];
   doc.querySelectorAll = () => [];
@@ -250,7 +251,7 @@ test("external camera follows tab and BLE; slow or stale frames cannot leak into
     assert.equal(opened,0);
     await fields.connect.fire("click");
     await until(()=>opened===1);
-    await fields["drive-tab"].fire("click");
+    await fields["camera-tab"].fire("click");
     pending(stream);
     await until(()=>stopped===1);
     assert.equal(video.srcObject,null);

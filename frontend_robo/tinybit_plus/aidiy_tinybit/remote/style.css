@@ -101,6 +101,7 @@ form button{color:var(--ink);height:44px}
 .pad button[data-dir="0"]:hover:enabled{background:#862b40}
 .pad button.pressed:enabled{background:var(--cyan);color:#092429}
 .keys{text-align:center;color:var(--dim);font-size:13px}
+.preview-toggle{padding:4px 10px;margin-bottom:4px;font-size:inherit}
 kbd{font:13px Consolas,monospace;border:1px solid #47586c;background:#222f42;padding:2px 5px;border-radius:4px;color:var(--ink)}
 footer{padding:2px 26px 18px;gap:15px;color:var(--dim);font-size:14px}
 #activity{color:var(--cyan);font-weight:bold;white-space:nowrap;border-right:1px solid var(--border);padding-right:15px}

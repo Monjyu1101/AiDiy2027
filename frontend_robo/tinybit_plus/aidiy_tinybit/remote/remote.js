@@ -223,7 +223,7 @@ const 運転 = new ステップ操作((cmd, 正常終了) => {
     画像世代++
     if (!document.hasFocus() || document.hidden || !本体?.接続済) return false
     if (受信中 && (!映像中 || performance.now() - 最終表示 > 950)) {
-      案内('映像の更新を待っています。映像なしで操作する場合は「映像なし」を選んでください。',true)
+      案内('映像の更新を待っています。手動操作だけ行う場合は「映像を停止」を押してください。',true)
       return false
     }
   }
@@ -394,7 +394,7 @@ $('connect').onclick = async () => {
 
 const 外部入力 = new 外部カメラ($('pcFeed'),navigator.mediaDevices)
 const JPEG変換 = 画像変換器($('pcFeed'))
-let 外部選択 = false, 映像なし = true, 一覧番号 = 0, 表示期限, decoding = null
+let 外部選択 = false, 映像停止中 = false, 一覧番号 = 0, 表示期限, decoding = null
 
 async function 機器更新() {
   if (!外部選択) return
@@ -429,29 +429,27 @@ function プレビュー消去() {
   $('pcFeed').dataset.waiting = ''
   $('feed').removeAttribute('src')
 }
-function 待機表示(msg, state='未接続') {
+function 待機表示(msg, state=映像停止中 ? '停止中' : '未接続') {
   $('placeholder').hidden = false
-  $('videoMessage').textContent = msg || (映像なし ? '映像なし' :
+  $('videoMessage').textContent = msg || (映像停止中 ? '映像を停止中' :
     外部選択 ? 'Bluetooth 接続後に外部カメラを表示' : '車載カメラは Wi-Fi で接続')
   $('videoState').textContent = state
   $('videoState').classList.remove('live')
-  $('videoHint').hidden = 外部選択 || 映像なし
+  $('videoHint').hidden = 外部選択 || 映像停止中
   $('pcHint').hidden = !外部選択
 }
 
 function 入力切替(source) {
-  const pc = source === 'pc', off = source === 'off'
-  if (pc !== 外部選択 || off !== 映像なし) {
+  const pc = source === 'pc'
+  if (pc !== 外部選択) {
     停止()
     映像解放()
     外部選択 = pc
-    映像なし = off
-    $('product').hidden = pc || off
+    $('product').hidden = pc
     $('pcExamples').hidden = !pc
-    $('onboard').setAttribute('aria-pressed',String(!pc && !off))
+    $('onboard').setAttribute('aria-pressed',String(!pc))
     $('pc').setAttribute('aria-pressed',String(pc))
-    $('noCamera').setAttribute('aria-pressed',String(off))
-    $('ipLabel').hidden = $('ip').hidden = pc || off
+    $('ipLabel').hidden = $('ip').hidden = pc
     $('pcLabel').hidden = $('pcDevice').hidden = !pc
     待機表示()
     機器更新()
@@ -460,7 +458,14 @@ function 入力切替(source) {
 }
 $('onboard').onclick = () => 入力切替('onboard')
 $('pc').onclick = () => 入力切替('pc')
-$('noCamera').onclick = () => 入力切替('off')
+$('pauseVideo').onclick = () => {
+  停止()
+  映像解放()
+  映像停止中 = !映像停止中
+  $('pauseVideo').textContent = 映像停止中 ? '映像を再開' : '映像を停止'
+  待機表示()
+  映像開始()
+}
 
 function 描画通知(時刻) {
   $('placeholder').hidden = true
@@ -506,7 +511,7 @@ async function 外部画像(id,時刻) {
 }
 
 function 映像開始() {
-  if (映像なし || 受信中 || !本体?.接続済 || document.hidden) return
+  if (映像停止中 || 受信中 || !本体?.接続済 || document.hidden) return
   転送ボタンを隠す()
   受信中 = true
   $('videoState').textContent = '接続中'
@@ -522,7 +527,7 @@ function 映像開始() {
   } else api.映像(id,$('ip').value.trim())
 }
 function 設定反映() {
-  if (映像なし) return
+  if (映像停止中) return
   if (受信中) { 停止(); 映像解放() }
   映像開始()
 }

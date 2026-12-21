@@ -82,12 +82,12 @@ function setupPage(doc, bluetooth, {staleMs = 3500, frameGapMs = 300, retryMs = 
   const get = id => doc.getElementById(id);
   const buttons = [...doc.querySelectorAll("[data-command]")];
   const connect = get("connect"), disconnect = get("disconnect");
-  const driveTab = get("drive-tab"), cameraTab = get("camera-tab");
+  const pauseVideo = get("pause-video"), cameraTab = get("camera-tab");
   const photoImage = get("photo-image"), photoStatus = get("photo-status"), placeholder = get("photo-placeholder");
   const pcTab = get("pc-tab"), pcVideo = get("pc-image"), pcStatus = get("pc-status");
   const pcPlaceholder = get("pc-placeholder"), pcDevice = get("pc-device");
-  let selected = "drive", external = null;
-  const cameraSelected = () => selected === "camera";
+  let selected = "camera", paused = false, external = null;
+  const cameraSelected = () => selected === "camera" && !paused;
   function setExternalVisible(visible) {
     if (!pcVideo) return;
     pcVideo.hidden = !external?.stream;
@@ -111,7 +111,7 @@ function setupPage(doc, bluetooth, {staleMs = 3500, frameGapMs = 300, retryMs = 
   }
 
   async function syncExternal() {
-    if (selected !== "pc" || external || doc.hidden || !connection?.ready || connection.photo) return;
+    if (selected !== "pc" || paused || external || doc.hidden || !connection?.ready || connection.photo) return;
     if (!media?.getUserMedia || !pcVideo?.requestVideoFrameCallback) {
       pcStatus.textContent = "この環境では外部カメラを利用できません";
       return;
@@ -185,7 +185,7 @@ function setupPage(doc, bluetooth, {staleMs = 3500, frameGapMs = 300, retryMs = 
     connect.disabled = !!connection || !bluetooth;
     disconnect.disabled = !connection;
     for (const button of buttons) {
-      button.disabled = !!connection?.photo || selected !== "drive" || !connection?.ready;
+      button.disabled = !!connection?.photo || !paused || !connection?.ready;
     }
   };
 
@@ -256,7 +256,7 @@ function setupPage(doc, bluetooth, {staleMs = 3500, frameGapMs = 300, retryMs = 
         } catch {
           c.camera = null; // This Pi may have been started without --camera.
         }
-        if (stillHere()) photoStatus.textContent = c.camera ? "カメラ待機中" : "Pi側のカメラ機能が無効です";
+        if (stillHere() && !paused) photoStatus.textContent = c.camera ? "カメラ待機中" : "Pi側のカメラ機能が無効です";
       }
       if (!stillHere()) return;
       c.onFrame = event => {
@@ -300,7 +300,7 @@ function setupPage(doc, bluetooth, {staleMs = 3500, frameGapMs = 300, retryMs = 
   for (const button of buttons) {
     button.addEventListener("click", () => {
       const c = connection;
-      if (!c?.ready || c.photo || selected !== "drive" || doc.hidden) return;
+      if (!c?.ready || c.photo || !paused || doc.hidden) return;
       if (button.dataset.command === "0#" && c.busy) c.pendingStop = true;
       else void write(c, button.dataset.command);
     });
@@ -371,7 +371,7 @@ function setupPage(doc, bluetooth, {staleMs = 3500, frameGapMs = 300, retryMs = 
     }
     const previous = selected;
     selected = tab;
-    for (const [name,button] of [["drive",driveTab],["camera",cameraTab],["pc",pcTab]]) {
+    for (const [name,button] of [["camera",cameraTab],["pc",pcTab]]) {
       if (!button) continue;
       button.setAttribute("aria-pressed", String(tab === name));
       get(`${name}-panel`).hidden = tab !== name;
@@ -382,7 +382,10 @@ function setupPage(doc, bluetooth, {staleMs = 3500, frameGapMs = 300, retryMs = 
       clearPhoto();
     }
     if (previous === "pc") closeExternal("外部カメラ待機中");
-    if (tab === "camera" && connection?.ready && connection.camera) {
+    if (paused) {
+      if (tab === "camera") photoStatus.textContent = "映像を停止中";
+      else pcStatus.textContent = "映像を停止中";
+    } else if (tab === "camera" && connection?.ready && connection.camera) {
       photoStatus.textContent = "画像待ち…";
       schedulePhoto();
     } else if (tab === "pc") {
@@ -397,7 +400,29 @@ function setupPage(doc, bluetooth, {staleMs = 3500, frameGapMs = 300, retryMs = 
     redraw();
   }
   cameraTab?.addEventListener("click", () => selectTab("camera"));
-  driveTab?.addEventListener("click", () => selectTab("drive"));
+  pauseVideo?.addEventListener("click", () => {
+    paused = !paused;
+    pauseVideo.textContent = paused ? "映像を再開" : "映像を停止";
+    if (paused) {
+      clearTimeout(nextFrame);
+      connection?.photo?.abort();
+      clearPhoto();
+      closeExternal("映像を停止中");
+      photoStatus.textContent = "映像を停止中";
+    } else {
+      const c = connection;
+      if (c?.ready && !c.photo) {
+        if (c.busy) c.pendingStop = true;
+        else void write(c, "0#");
+      }
+      photoStatus.textContent = !c ? "Bluetooth未接続" : c.camera
+        ? "画像待ち…" : "Pi側のカメラ機能が無効です";
+      if (pcStatus) pcStatus.textContent = c ? "外部カメラ待機中" : "Bluetooth未接続";
+      schedulePhoto();
+      void syncExternal();
+    }
+    redraw();
+  });
   pcTab?.addEventListener("click", () => selectTab("pc"));
   pcDevice?.addEventListener("change", () => {
     closeExternal("外部カメラ待機中");

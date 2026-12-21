@@ -26,15 +26,14 @@
   <section class="view" aria-label="映像とセンサー">
     <div class="row cameraTop">
       <div class="sources" role="group" aria-label="映像の入力元">
-        <button type="button" id="onboard" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h12v14H3z M15 10l6-4v12l-6-4"/></svg>車載カメラ</button>
+        <button type="button" id="onboard" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h12v14H3z M15 10l6-4v12l-6-4"/></svg>車載カメラ</button>
         <button type="button" id="pc" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="10" r="7"/><circle cx="12" cy="10" r="2.5"/><path d="M9 16l-3 5h12l-3-5"/></svg>外部カメラ</button>
-        <button type="button" id="noCamera" aria-pressed="true">映像なし</button>
       </div>
       <span class="state" id="videoState" role="status">未接続</span>
     </div>
     <form id="camera">
-      <label for="ip" id="ipLabel" hidden>車載カメラの IP</label>
-      <input id="ip" hidden value="192.168.4.1" maxlength="15" autocomplete="off" spellcheck="false">
+      <label for="ip" id="ipLabel">車載カメラの IP</label>
+      <input id="ip" value="192.168.4.1" maxlength="15" autocomplete="off" spellcheck="false">
       <label for="pcDevice" id="pcLabel" hidden>外部カメラ</label>
       <select id="pcDevice" hidden><option value="">既定のカメラ</option></select>
     </form>
@@ -43,7 +42,7 @@
       <video id="pcFeed" hidden muted playsinline aria-label="外部カメラの映像"></video>
       <span id="faceState" class="live" hidden></span>
       <div id="placeholder">
-        <div id="product" hidden aria-label="Yahboom の製品写真">
+        <div id="product" aria-label="Yahboom の製品写真">
           <img src="../../0_hardware/Tinybit_TinybitPlus_Yahboom.jpg" alt="青と白のカメラを載せた Tiny:bit Plus">
         </div>
         <div id="pcExamples" hidden>
@@ -51,8 +50,8 @@
           <figure><img src="usb-camera.svg" alt="USBケーブルの付いた外付けカメラ"><figcaption>USBカメラ</figcaption></figure>
         </div>
         <div class="cameraHelp">
-        <strong id="videoMessage">映像なし</strong>
-        <p id="videoHint" hidden>PC の Wi-Fi で <b>Yahboom_ESP32_WIFI</b> を選びます。<br>TB9 は起動時に左右に回転します。<br>映像受信中は自動で顔追跡。本体 A で停止。</p>
+        <strong id="videoMessage">車載カメラは Wi-Fi で接続</strong>
+        <p id="videoHint">PC の Wi-Fi で <b>Yahboom_ESP32_WIFI</b> を選びます。<br>TB9 は起動時に左右に回転します。<br>映像受信中は自動で顔追跡。本体 A で停止。</p>
         <p id="pcHint" hidden>Bluetooth 接続中、上の一覧で選んだカメラを自動表示します。<br>Wi-Fi は不要です。音声は取り込みません。</p>
         </div>
       </div>
@@ -90,7 +89,7 @@
       <button data-dir="B" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16l-7-7M12 20l7-7"/></svg>後退<small>↓</small></button>
       <button id="hazard" hidden aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20ZM12 9v5m0 2v1"/></svg>ハザード</button><button data-dir="M" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 22h4M9 15C2 8 7 2 12 2s10 6 3 13ZM3 3l18 18"/></svg>消灯</button>
     </div>
-    <div class="keys">1 ステップは約 0.2 秒　<kbd>Space</kbd> で停止</div>
+    <div class="keys"><button type="button" id="pauseVideo" class="preview-toggle">映像を停止</button><br>1 ステップは約 0.2 秒　<kbd>Space</kbd> で停止</div>
   </section>
 </main>
 <footer>
