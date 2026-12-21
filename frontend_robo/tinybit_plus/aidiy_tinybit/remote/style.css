@@ -15,7 +15,8 @@ header b,h1 svg,h2 svg{color:var(--cyan)}
 header button{-webkit-app-region:no-drag;border:0;border-radius:5px;background:transparent;width:28px;height:28px;color:var(--dim);padding:0}
 header button svg{width:17px;height:17px}
 header .guide{width:auto;font-size:14px;margin-right:10px;padding:0 7px}
-#pcCheck{margin-left:auto;gap:7px}
+header > .guide:nth-child(1 of .guide:not([hidden])){margin-inline-start:auto}
+#pcCheck{gap:7px}
 #pcCheck:before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
 #pcCheck.ready{color:var(--cyan)}
 #pcCheck.warn{color:#ffc28f}
@@ -23,6 +24,10 @@ header .guide{width:auto;font-size:14px;margin-right:10px;padding:0 7px}
  header strong{font-size:14px}
  header .guide{font-size:12px;margin-right:2px;padding:0 3px}
  #pcCheck{gap:4px}
+}
+@media(max-width:740px){
+ header strong{position:static;transform:none;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+ header button{flex-shrink:0}
 }
 header button:hover:enabled{background:transparent;color:var(--ink)}
 header button:last-child:hover:enabled{color:#ff8e9e}

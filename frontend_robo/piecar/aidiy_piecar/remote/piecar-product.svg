@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 280">
+  <defs>
+    <g id="wheel">
+      <ellipse rx="31" ry="41" fill="#151b23"/>
+      <ellipse cx="-4" rx="25" ry="34" fill="#354153"/>
+      <ellipse cx="-7" rx="20" ry="27" fill="#f4bd36"/>
+      <ellipse cx="-7" rx="9" ry="13" fill="#a96c09"/>
+      <ellipse cx="-7" rx="5" ry="8" fill="#ffde81"/>
+    </g>
+  </defs>
+  <rect width="400" height="280" fill="#f3f7fb"/>
+  <ellipse cx="202" cy="226" rx="153" ry="19" fill="#cdd9e4"/>
+  <use href="#wheel" transform="translate(300 130) scale(.85)"/>
+  <use href="#wheel" transform="translate(111 144) scale(.85)"/>
+  <path d="m57 155 170 61 112-59v-19l-167-59-115 55z" fill="#202936" stroke="#455367" stroke-width="3"/>
+  <path d="m57 134 170 61 112-57-167-59z" fill="#45546a"/>
+  <use href="#wheel" transform="translate(89 166)"/>
+  <use href="#wheel" transform="translate(228 208)"/>
+  <path d="M116 123v24m133 13v24m53-70v27m-131-48v23" stroke="#879db0" stroke-width="6" stroke-linecap="round"/>
+  <path d="m100 114 147 53 64-33v-11l-146-53-65 33z" fill="#202936"/>
+  <path d="m100 103 147 53 64-33-146-53z" fill="#374659"/>
+  <path d="m142 106 76 28 46-24-76-28z" fill="#238371"/>
+  <path d="m187 101 28 10 16-8-28-10z" fill="#15282d"/>
+  <path d="M265 114V73" stroke="#6d7d91" stroke-width="6"/>
+  <rect x="246" y="53" width="39" height="28" rx="5" fill="#263449"/>
+  <circle cx="265" cy="66" r="9" fill="#88bed4"/>
+  <circle cx="265" cy="66" r="5" fill="#18344e"/>
+</svg>

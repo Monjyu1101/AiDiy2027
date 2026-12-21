@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {parseFrame, setupPage} = require("../aidiy_piecar/remote/remote.js");
+const {parseFrame, setupPage, setupProductPreview} = require("../aidiy_piecar/remote/remote.js");
 
 test("only PieCar identity and valid sensor frames are recognized", () => {
   assert.equal(parseFrame("TB9#"), null);
@@ -268,4 +268,24 @@ test("external camera follows tab and BLE; slow or stale frames cannot leak into
     assert.equal(video.srcObject,null);
     assert.equal(fields["pc-placeholder"].hidden,false);
   } finally { page.close(); }
+});
+
+test("product photo only replaces the offline illustration after it loads", () => {
+  const listeners = {};
+  const photo = {complete: false, naturalWidth: 0, addEventListener: (event, fn) => { listeners[event] = fn; }};
+  const illustration = {};
+  setupProductPreview(photo, illustration);
+  assert.equal(photo.hidden, true);
+  assert.equal(illustration.hidden, false);
+  photo.complete = true;
+  listeners.error();
+  assert.equal(photo.hidden, true);
+  assert.equal(illustration.hidden, false);
+  photo.naturalWidth = 360;
+  listeners.load();
+  assert.equal(photo.hidden, false);
+  assert.equal(illustration.hidden, true);
+  const cached = {};
+  setupProductPreview(photo, cached);
+  assert.equal(cached.hidden, true);
 });

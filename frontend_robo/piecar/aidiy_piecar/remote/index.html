@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; img-src 'self' blob:; media-src 'self' blob:; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; img-src 'self' blob: https://osoyoo.com/picture/pie_car_V4/1.jpg; media-src 'self' blob:; connect-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AiDiy PieCar Control</title>
 <link rel="stylesheet" href="../../../tinybit_plus/aidiy_tinybit/remote/style.css">
@@ -40,13 +40,14 @@
       <div id="camera-panel" class="camera-panel">
         <p id="photo-status" class="state camera-state" role="status">Bluetooth未接続</p>
         <div id="photo-placeholder" class="camera-placeholder">
-          <svg class="rover-mark" viewBox="0 0 96 64" aria-hidden="true">
-            <path d="M22 28h52l8 10v10H14V38z M27 28l4-10h34l4 10 M48 18V8 M41 8h14 M14 40h68"/>
-            <path d="M21 48v7h12v-7 M63 48v7h12v-7 M28 35h8 M60 35h8"/>
-            <circle cx="48" cy="35" r="3"/>
-          </svg>
-          <strong>車載カメラ</strong>
-          <p>車載カメラの画像を待っています。</p>
+          <div class="camera-product">
+            <img id="product-illustration" src="piecar-product.svg" alt="カメラと黄色い車輪を備えた PieCar のイラスト">
+            <img id="product-photo" src="https://osoyoo.com/picture/pie_car_V4/1.jpg" referrerpolicy="no-referrer" alt="OSOYOO Raspberry Pi Robot Car V4.0 の製品写真" hidden>
+          </div>
+          <div class="cameraHelp">
+            <strong>車載カメラ</strong>
+            <p>Bluetooth 接続後、車載カメラの映像を表示します。</p>
+          </div>
         </div>
         <img id="photo-image" class="camera-media" alt="PieCarのカメラで撮影した画像" hidden>
       </div>

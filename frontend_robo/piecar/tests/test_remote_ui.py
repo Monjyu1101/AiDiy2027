@@ -71,6 +71,18 @@ class RemoteUI(unittest.TestCase):
                          {"PF1#", "PL1#", "0#", "PR1#", "PB1#"})
         self.assertTrue(all("disabled" in attrs for attrs in pie.commands))
 
+    def test_product_waiting_image_has_a_local_fallback(self):
+        html = (PIE / "index.html").read_text(encoding="utf-8")
+        dom = Shell(html)
+        fallback = dom.by_id["product-illustration"]
+        photo = dom.by_id["product-photo"]
+        self.assertTrue((PIE / fallback["src"]).is_file())
+        self.assertNotIn("hidden", fallback)
+        self.assertIn("hidden", photo)
+        self.assertEqual(photo["referrerpolicy"], "no-referrer")
+        self.assertIn("img-src 'self' blob: " + photo["src"] + ";", html)
+        self.assertIn("connect-src 'none'", html)
+
     @unittest.skipUnless(shutil.which("node"), "Node.js is required")
     def test_both_public_entry_points_report_electron_not_http(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -93,6 +105,13 @@ class RemoteUI(unittest.TestCase):
                 result = subprocess.run([*args, "--check"], check=True, capture_output=True, text=True)
                 self.assertEqual(result.stdout.strip(), f"{command} / Electron 44.13.2")
                 self.assertNotIn("127.0.0.1", result.stdout)
+                if app == PIE:
+                    illustration = copy / "piecar-product.svg"
+                    illustration.unlink()
+                    missing = subprocess.run([*args, "--check"], capture_output=True, text=True)
+                    self.assertNotEqual(missing.returncode, 0)
+                    self.assertIn(command, missing.stderr)
+                    shutil.copy(PIE / illustration.name, illustration)
 
                 if os.name != "nt":
                     executable = runtime / "dist/mock-electron"

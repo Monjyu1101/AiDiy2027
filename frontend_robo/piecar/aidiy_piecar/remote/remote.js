@@ -449,8 +449,20 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
   return {close,stop,report:status};
 }
 
-if (typeof module !== "undefined") module.exports = {parseFrame, setupPage, readPhoto, checksum32};
+function setupProductPreview(photo, illustration) {
+  const update = () => {
+    const available = photo.complete && photo.naturalWidth > 0;
+    photo.hidden = !available;
+    illustration.hidden = available;
+  };
+  photo.addEventListener("load", update);
+  photo.addEventListener("error", update);
+  update();
+}
+
+if (typeof module !== "undefined") module.exports = {parseFrame, setupPage, readPhoto, checksum32, setupProductPreview};
 if (typeof document !== "undefined") {
+  setupProductPreview(document.getElementById("product-photo"), document.getElementById("product-illustration"));
   const api = window.リモコン;
   const pick = setupRoboPicker(document,api);
   window.piecarPage = setupPage(document,navigator.bluetooth,{
