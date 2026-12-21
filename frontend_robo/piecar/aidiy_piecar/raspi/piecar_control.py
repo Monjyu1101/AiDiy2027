@@ -6,7 +6,9 @@ from time import monotonic
 # 左右の車輪。既存の L/R はその場回転、T/U は内輪停止の左折・右折。
 MOTION = {"F": (1, 1), "B": (-1, -1), "L": (-1, 1), "R": (1, -1),
           "T": (0, 1), "U": (1, 0)}
+STANDARD = dict(zip("ABCDEF", ("F", "B", "T", "U", "L", "R")))
 STEP_SECONDS = 0.25
+STANDARD_STEP_SECONDS = 0.20
 SESSION_SECONDS = 1.5
 REST_SECONDS = 0.15
 
@@ -40,6 +42,7 @@ class Control:
     def reset(self):
         self.session = self.until = self.rest = None
         self.direction = None
+        self.standard = False
         self.motor.stop()
 
     def halt(self, now):
@@ -52,6 +55,7 @@ class Control:
         now = self.clock()
         if self.session is not None and now >= self.session:
             self.session = None
+            self.standard = False
             self.halt(now)
             return b"XC#"
         if self.direction is not None:
@@ -61,34 +65,47 @@ class Control:
                 return f"X{reason or 'T'}#".encode("ascii")
         return None
 
-    def receive(self, data):
+    def receive(self, data, notify=None):
         now = self.clock()
-        self.tick()
-        if data == b"0#":
+        report = self.tick()
+        if report is not None and notify is not None:
+            notify(report)
+        if data == b"0#" or (self.standard and data == b"N#"):
             self.halt(now)
             return b"OK#"
         if data == b"?#":
             self.halt(now)
             self.session = now + SESSION_SECONDS
+            self.standard = False
             return b"PC1#"
         if self.session is None:
             return b"XC#"
         if data == b"H#":
             self.session = now + SESSION_SECONDS
             return self.read().frame()
-        if len(data) != 4 or data[:1] != b"P" or data[-2:] != b"1#" or chr(data[1]) not in MOTION:
+        if data == b"V3#":
+            if self.direction is not None:
+                return b"XB#"
+            self.standard = True
+            return b"V3#"
+        table = STANDARD if self.standard else MOTION
+        speeds = b"123" if self.standard else b"1"
+        if (len(data) != 4 or data[:1] != b"P" or data[3:] != b"#"
+                or data[2] not in speeds or chr(data[1]) not in table):
             self.reset()
             return b"XE#"
         # 走行中の連打・逆転・休止中の予約を受け付けない。
         if self.direction is not None or (self.rest is not None and now < self.rest):
             return b"XB#"
-        direction = chr(data[1])
+        code = chr(data[1])
+        direction = STANDARD[code] if self.standard else code
+        speed = int(chr(data[2]))
         reason = self.read().block(direction)
         if reason is not None:
             return f"X{reason}#".encode("ascii")
-        self.direction, self.until = direction, now + STEP_SECONDS
+        self.direction, self.until = direction, now + (STANDARD_STEP_SECONDS if self.standard else STEP_SECONDS)
         try:
-            self.motor.drive(*MOTION[direction])
+            self.motor.drive(*MOTION[direction], speed=speed)
         except Exception:
             self.reset()
             raise
@@ -99,10 +116,12 @@ class MockMotor:
     def __init__(self):
         self.motion = (0, 0)
 
-    def drive(self, left, right):
+    def drive(self, left, right, *, speed=1):
         self.motion = left, right
+        self.speed = speed
 
     def stop(self):
         self.motion = (0, 0)
+        self.speed = 0
 
     close = stop

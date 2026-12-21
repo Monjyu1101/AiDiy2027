@@ -28,6 +28,8 @@ class Shell(HTMLParser):
         self.assets = []
         self.controls = set()
         self.commands = []
+        self.speeds = []
+        self.counts = []
         self.feed(html)
 
     def handle_starttag(self, tag, attrs):
@@ -42,6 +44,10 @@ class Shell(HTMLParser):
             self.assets.append(attrs["src"])
         if "data-window" in attrs:
             self.controls.add(attrs["data-window"])
+        if "data-speed" in attrs:
+            self.speeds.append(attrs)
+        if "data-count" in attrs:
+            self.counts.append(attrs)
         if "data-command" in attrs:
             self.commands.append(attrs)
 
@@ -78,6 +84,13 @@ class RemoteUI(unittest.TestCase):
         self.assertEqual({attrs["data-command"] for attrs in pie.commands if "data-turn" in attrs},
                          {"PT1#", "PU1#"})
         self.assertTrue(all("disabled" in attrs for attrs in pie.commands))
+        tiny = Shell((TINY / "index.html").read_text(encoding="utf-8"))
+        for key, pie_settings, tiny_settings in [("data-speed", pie.speeds, tiny.speeds),
+                                                 ("data-count", pie.counts, tiny.counts)]:
+            self.assertEqual([(a[key],a["aria-pressed"]) for a in pie_settings],
+                             [(a[key],a["aria-pressed"]) for a in tiny_settings])
+            self.assertTrue(all("disabled" in a for a in pie_settings))
+
 
     def test_product_waiting_image_has_a_local_fallback(self):
         html = (PIE / "index.html").read_text(encoding="utf-8")

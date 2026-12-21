@@ -12,9 +12,10 @@ Stop it after pairing and mark that PC trusted using BlueZ on the Pi. Then start
 piecar_ble.py --peer <PC Bluetooth address> (mock motor by default). Start the PC
 Electron remote with aidiy_piecar. The device name is "AiDiy PieCar".
 Pause the camera preview before driving. Arrow keys (or WASD) move or turn;
-Q/E spin left/right in place. Space or Esc stops. Every move is a single
-low-speed step (up to 250 ms). The PC and Pi programs must both be updated
-for the new steering controls. Older Pi programs still support spins.
+Q/E spin left/right in place. Space or Esc stops. Each move is a timed step. With current PC and Pi programs, choose PWM speed 1–3 and 1–5
+steps. Each step lasts up to 200 ms, with a stop before the next step. Older
+software uses a single low-speed step up to 250 ms. The kit uses DC gear
+motors; the step count does not measure distance or angle.
 
 Only OSOYOO V4.0 Model X + PWM HAT V1.0 is mapped for physical control. Check
 the actual HAT, wiring and GPIO voltages first; keep the wheels off the ground

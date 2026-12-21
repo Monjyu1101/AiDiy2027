@@ -5,7 +5,8 @@ from contextlib import ExitStack
 class OsoyooV4:
     GPIO = (23, 24, 27, 22)
     PWM = (0, 1)
-    DUTY = 0x2FFF
+    # 従来の低速を基準に段階を分ける。回転数の実測値ではない。
+    DUTY = {1: 0x2FFF, 2: 0x3FFF, 3: 0x4FFF}
 
     def __init__(self):
         import board
@@ -42,12 +43,13 @@ class OsoyooV4:
         if error is not None:
             raise error
 
-    def drive(self, left, right):
+    def drive(self, left, right, *, speed=1):
         self.stop()  # PWMを落としてから方向を切り替える
+        duty = self.DUTY[speed]
         for index, movement in enumerate((left, right)):
             if movement:
                 self.pins[index * 2 + (movement > 0)].on()
-                self.pwm.channels[self.PWM[index]].duty_cycle = self.DUTY
+                self.pwm.channels[self.PWM[index]].duty_cycle = duty
 
     def close(self):
         self.cleanup.close()

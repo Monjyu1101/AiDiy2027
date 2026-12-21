@@ -18,6 +18,7 @@ from dbus_next.errors import DBusError
 
 from piecar_ble import (APP, IMAGE_CHAR, IMAGE_CTRL, IMAGE_META, SERVICE, Rx, Tx, authorized_path, export_gatt, protect_callbacks)
 from piecar_control import Control, MockMotor, Reading
+from piecar_motor import OsoyooV4
 from piecar_camera import Snapshot
 from piecar_sensors import OsoyooSensors, cm_from_pulse
 
@@ -63,6 +64,62 @@ class Motion(unittest.TestCase):
                 self.now += .25
                 self.assertEqual(self.control.tick(), b"XT#")
                 self.assertEqual(self.motor.motion, (0, 0))
+
+    def test_negotiated_commands_match_tinybit_directions_and_speeds(self):
+        for direction, wheels in zip("ABCDEF", [(1, 1), (-1, -1), (0, 1), (1, 0), (-1, 1), (1, -1)]):
+            for speed in (1, 2, 3):
+                with self.subTest(direction=direction, speed=speed):
+                    self.control.reset()
+                    self.control.receive(b"?#")
+                    self.assertEqual(self.control.receive(b"V3#"), b"V3#")
+                    self.assertEqual(self.control.receive(f"P{direction}{speed}#".encode()), b"OK#")
+                    self.assertEqual(self.motor.motion, wheels)
+                    self.assertEqual(self.motor.speed, speed)
+                    self.assertEqual(self.control.receive(b"N#"), b"OK#")
+                    self.assertEqual(self.motor.motion, (0, 0))
+
+    def test_legacy_forward_and_standard_right_spin_never_mix(self):
+        self.control.receive(b"?#")
+        self.assertEqual(self.control.receive(b"PF1#"), b"OK#")
+        self.assertEqual(self.motor.motion, (1, 1))
+        self.assertEqual(self.control.receive(b"V3#"), b"XB#")
+        self.control.receive(b"0#")
+        self.now += .2
+        self.assertEqual(self.control.receive(b"V3#"), b"V3#")
+        self.assertEqual(self.control.receive(b"PF1#"), b"OK#")
+        self.assertEqual(self.motor.motion, (1, -1))
+        self.control.reset()
+        self.control.receive(b"?#")
+        self.assertEqual(self.control.receive(b"PF1#"), b"OK#")
+        self.assertEqual(self.motor.motion, (1, 1))
+
+    def test_heartbeat_delivers_stop_even_when_it_arrives_on_step_deadline(self):
+        self.control.receive(b"?#")
+        self.control.receive(b"V3#")
+        self.control.receive(b"PA3#")
+        self.now += .198
+        self.assertIsNone(self.control.tick())
+        self.now += .004
+        reports = []
+        self.assertTrue(self.control.receive(b"H#", reports.append).startswith(b"S"))
+        self.assertEqual(reports, [b"XT#"])
+        self.assertEqual(self.motor.motion, (0, 0))
+        self.assertEqual(self.control.receive(b"PA3#"), b"XB#")
+
+    def test_pwm_levels_and_direction_with_mock_outputs(self):
+        motor = object.__new__(OsoyooV4)
+        motor.pwm = SimpleNamespace(channels=[SimpleNamespace(duty_cycle=-1) for _ in range(2)])
+        values = [False] * 4
+        def pin(i):
+            return SimpleNamespace(on=lambda: values.__setitem__(i, True), off=lambda: values.__setitem__(i, False))
+        motor.pins = [pin(i) for i in range(4)]
+        for speed, duty in [(1, 0x2FFF), (2, 0x3FFF), (3, 0x4FFF)]:
+            motor.drive(1, -1, speed=speed)
+            self.assertEqual(values, [False, True, True, False])
+            self.assertEqual([x.duty_cycle for x in motor.pwm.channels], [duty, duty])
+            motor.stop()
+            self.assertEqual(values, [False]*4)
+            self.assertEqual([x.duty_cycle for x in motor.pwm.channels], [0, 0])
 
     def test_hold_and_heartbeat_do_not_extend_and_no_reverse(self):
         self.control.receive(b"?#")
@@ -231,7 +288,16 @@ class Bluetooth(unittest.TestCase):
                 notify_obj.get_interface("org.freedesktop.DBus.Properties").on_properties_changed(record)
                 await api.call_write_value(b"?#", self.options)
                 self.assertEqual(self.tx.value, b"PC1#")
-                self.assertEqual(advertised, [b"C2#", b"PC1#"])
+                self.assertEqual(advertised, [b"C2#", b"C3#", b"PC1#"])
+                await api.call_write_value(b"V3#", self.options)
+                self.assertEqual(self.tx.value, b"V3#")
+                await api.call_write_value(b"PF3#", self.options)
+                self.assertEqual(self.motor.motion, (1, -1))
+                self.assertEqual(self.motor.speed, 3)
+                await api.call_write_value(b"0#", self.options)
+                self.assertEqual(self.motor.motion, (0, 0))
+                await asyncio.sleep(.17)  # The stop-to-restart guard also covers a new handshake.
+                await api.call_write_value(b"?#", self.options)
                 def proxy(path):
                     async def cache():
                         interface = client.get_proxy_object(service, path, await client.introspect(service, path))

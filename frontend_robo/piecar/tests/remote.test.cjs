@@ -18,7 +18,10 @@ test("UI cannot issue movement before handshake; clears on screen exit", async (
   turn.dataset = {command:"PU1#",turn:""};
   rotate.dataset = {command:"PR1#"};
   forward.dataset = {command: "PF1#"};
-  const doc = new Element();
+  const doc = new Element(), main = {inert:false};
+  let focused = true;
+  doc.querySelector = selector => selector === "main" ? main : null;
+  doc.hasFocus = () => focused;
   doc.querySelectorAll = () => [forward,turn,rotate];
   doc.getElementById = id => ({connect, disconnect, status, range, lines, select:chooser, "pause-video": pause, "photo-status": new Element()})[id];
   const tx = new Element();
@@ -67,6 +70,14 @@ test("UI cannot issue movement before handshake; clears on screen exit", async (
     await key("KeyE");
     chooser.open = false;
     assert.equal(written.length,sent);
+    main.inert = true;
+    await key("KeyE");
+    assert.equal(written.length,sent);
+    main.inert = false;
+    focused = false;
+    await rotate.fire("click");
+    assert.equal(written.length,sent);
+    focused = true;
     await key("Space");
     assert.equal(written.at(-1),"0#");
     await key("KeyE");
@@ -160,13 +171,18 @@ for (const ending of ["switch", "disconnect", "hide"]) test(`camera tab streams,
   doc.querySelectorAll = () => [];
   doc.getElementById = key => fields[key];
   const tx = new Element(), device = new Element();
-  let captures = 0, disconnects = 0, releases = 0;
+  let captures = 0, disconnects = 0, releases = 0, modes = 0;
   let finishRead;
   const secondFrameGate = new Promise(resolve => {finishRead = resolve;});
   const notify = frame => tx.fire("characteristicvaluechanged", {target: {value: new TextEncoder().encode(frame)}});
   tx.startNotifications = async () => {};
   const rx = {async writeValueWithResponse(data) {
-    if (new TextDecoder().decode(data) === "?#") await notify("PC1#");
+    const command = new TextDecoder().decode(data);
+    if (command === "?#") {
+      if (ending === "switch") await notify("C3#");
+      await notify("PC1#");
+    }
+    if (command === "V3#") { modes++; await notify("V3#"); }
   }};
   const control = {async writeValueWithResponse(val) {
     const cmd = val instanceof DataView ? val.getUint8(0) : val[0];
@@ -216,6 +232,7 @@ for (const ending of ["switch", "disconnect", "hide"]) test(`camera tab streams,
     assert.match(fields["photo-image"].src, /^blob:/);
     assert.equal(fields["photo-placeholder"].hidden, true);
     await until(() => captures === 2);
+    if (ending === "switch") assert.ok(modes >= 2, "re-negotiate after the photo handshake");
     assert.equal(disconnects, 0);
     assert.equal(fields["photo-image"].hidden, false);
     await until(() => fields["photo-image"].hidden, useDefaultExpiry ? 4300 : 2000);
@@ -323,4 +340,100 @@ test("product photo only replaces the offline illustration after it loads", () =
   const cached = {};
   setupProductPreview(photo, cached);
   assert.equal(cached.hidden, true);
+});
+
+test("steps use Tiny:bit frames and only advance after acknowledged stop and rest", () => {
+  const {createPieCarSteps} = require("../aidiy_piecar/remote/steps.js");
+  let time=0, seq=0;
+  const timers=new Map(), writes=[], states=[], stops=[];
+  const steps=createPieCarSteps({
+    send: frame => { writes.push(frame); return true; }, state:p => states.push(p?.done ?? 0),
+    halt: reason => stops.push(reason), clock:()=>time,
+    defer: (fn,ms)=>{timers.set(++seq,{fn,at:time+ms}); return seq;},
+    clear:id=>timers.delete(id),
+  });
+  function advance(to, late=false) {
+    for (;;) {
+      const next=[...timers].filter(([id,t])=>t.at<=to).sort((a,b)=>a[1].at-b[1].at)[0];
+      if (!next) break;
+      const [id,{fn,at}]=next;
+      timers.delete(id); time=late?to:at; fn();
+    }
+    time=to;
+  }
+  assert.equal(steps.start("F","3",5),true);
+  assert.equal(steps.start("A","1",1),false);
+  for (let i=0;i<5;i++) {
+    const start=i*400;
+    steps.report("XT"); // Not acknowledged, or too early.
+    steps.report("OK");
+    advance(start+200);
+    assert.equal(writes.length,i+1);
+    steps.report("XT");
+    if(i<4) {
+      advance(start+399);
+      assert.equal(writes.length,i+1);
+      advance(start+400);
+    }
+  }
+  assert.deepEqual(writes,Array(5).fill("PF3#"));
+  assert.equal(steps.active,false);
+  assert.deepEqual(stops,[]);
+  assert.equal(states.at(-1),0);
+
+  const base=time;
+  steps.start("C","2",3);
+  steps.report("OK"); advance(base+200); steps.report("XT");
+  steps.report("XO"); // Obstacle during the pause cancels the rest.
+  advance(base+900);
+  assert.deepEqual(writes.slice(5),["PC2#"]);
+  assert.equal(steps.active,false);
+
+  steps.start("A","1",2);
+  steps.report("OK");
+  advance(time+650);
+  assert.match(stops.at(-1),/停止応答/);
+  const before=writes.length;
+  steps.start("A","1",2);
+  steps.report("OK"); advance(time+200); steps.report("XT");
+  advance(time+800,true); // A suspended renderer must never replay the next step.
+  assert.match(stops.at(-1),/再開が遅れ/);
+  assert.equal(writes.length,before+1);
+});
+
+test("renderer negotiates V3 before it sends Tiny:bit direction or speed aliases", async()=>{
+  const connect=new Element(), disconnect=new Element(), pause=new Element(), events=new Element();
+  const fields={connect,disconnect,status:new Element(),range:new Element(),lines:new Element(),
+    "pause-video":pause,"photo-status":new Element()};
+  const setting=(key,value)=>Object.assign(new Element(),{dataset:{[key]:String(value)},setAttribute(){}});
+  const faster=setting("speed",3), multiple=setting("count",5);
+  const spin=Object.assign(new Element(),{dataset:{command:"PR1#"}});
+  const doc=new Element();
+  doc.getElementById=id=>fields[id];
+  doc.querySelectorAll=selector=>({"[data-command]":[spin],"[data-speed]":[faster],"[data-count]":[multiple]})[selector] || [];
+  const bt=new Element(), writes=[];
+  bt.startNotifications=async()=>{};
+  const notice=value=>bt.fire("characteristicvaluechanged",{target:{value:new TextEncoder().encode(value)}});
+  const rx={writeValueWithResponse:async bytes=>writes.push(new TextDecoder().decode(bytes))};
+  const service={getCharacteristic:async uuid=>uuid.startsWith("6e400002") ? rx : bt};
+  const device=new Element();
+  device.gatt={connect:async()=>({getPrimaryService:async()=>service}),disconnect(){}};
+  const page=setupPage(doc,{requestDevice:async()=>device},{events});
+  try {
+    assert.equal(faster.disabled,false);
+    await faster.fire("click"); await multiple.fire("click");
+    await connect.fire("click");
+    await notice("C2#"); await notice("C3#"); await notice("PC1#");
+    assert.deepEqual(writes,["?#","V3#"]);
+    await pause.fire("click");
+    assert.equal(spin.disabled,true);
+    await notice("V3#");
+    assert.equal(faster.disabled,false);
+    await spin.fire("click");
+    assert.equal(writes.at(-1),"PF3#");
+    await notice("OK#");
+    await events.fire("keydown",{code:"Space",preventDefault(){}});
+    await notice("XT#");
+    assert.equal(writes.at(-1),"0#");
+  } finally { page.close(); }
 });
