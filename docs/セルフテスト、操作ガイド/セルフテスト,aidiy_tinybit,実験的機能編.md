@@ -7,7 +7,7 @@
 リポジトリのルートから、Node.js 24 で実行します。
 
 ```powershell
-node --test frontend_robo/tinybit_plus/aidiy_tinybit/remote/test.cjs
+node --test frontend_robo/tinybit_plus/aidiy_tinybit/remote/test.cjs frontend_robo/desktop/test.cjs
 ```
 
 | 確認 | 期待する結果 |

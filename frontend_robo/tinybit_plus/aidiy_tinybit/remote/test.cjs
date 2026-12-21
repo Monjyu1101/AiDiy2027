@@ -1332,7 +1332,7 @@ function 模擬リモコン(転送対応, 機体あり=true) {
     HTMLInputElement:入力欄,HTMLSelectElement:選択欄,
     write(command){ 送信.push(command); b.send(command.slice(0,-1)) }
   })
-  for (const name of ['ble.js','step.js','pc-camera.js','remote.js','environment.js']) {
+  for (const name of ['ble.js','step.js','pc-camera.js','../../../desktop/device-picker.js','remote.js','environment.js']) {
     vm.runInContext(readFileSync(join(__dirname,name),'utf8'),context,{filename:name})
   }
   if (機体あり) vm.runInContext(`本体 = new 車体(msg=>{throw Error(msg)})

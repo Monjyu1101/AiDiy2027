@@ -2,14 +2,28 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; img-src 'self' blob:; media-src 'self' blob:; connect-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AiDiy PieCar Control</title>
-<link rel="stylesheet" href="/robo-style.css">
-<link rel="stylesheet" href="/piecar.css">
-<script src="/remote.js" defer></script>
+<link rel="stylesheet" href="../../../tinybit_plus/aidiy_tinybit/remote/style.css">
+<link rel="stylesheet" href="piecar.css">
+<script defer src="../../../tinybit_plus/aidiy_tinybit/remote/デスクトップ/窓操作.js"></script>
+<script defer src="../../../tinybit_plus/aidiy_tinybit/remote/デスクトップ/パネル切替ドラッグ.js"></script>
+<script defer src="../../../desktop/title.js"></script>
+<script defer src="../../../desktop/device-picker.js"></script>
+<script defer src="remote.js"></script>
+<script defer src="title.js"></script>
 </head>
 <body class="piecar">
-<header><strong>AiDiy <b>PieCar</b> Control</strong></header>
+<header>
+  <button type="button" id="fold" data-aidiy-no-window-move aria-expanded="true" aria-label="パネル内容を非表示" title="パネル内容を非表示（ドラッグで移動）"><span aria-hidden="true">▽</span></button>
+  <strong>AiDiy <b>PieCar</b> Control</strong>
+  <button data-window="説明" class="guide">使い方</button>
+  <button data-window="最小" title="最小化" aria-label="最小化"><span class="minIcon" aria-hidden="true"></span></button>
+  <button data-window="最大" title="最大化" aria-label="最大化"><span class="maxIcon" aria-hidden="true"></span></button>
+  <button id="pin" aria-pressed="false" aria-label="ピン止め（最前面 ON）" disabled><span aria-hidden="true">📌</span></button>
+  <button data-window="終了" title="閉じる" aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
+</header>
 <main>
   <section class="view" aria-label="映像とセンサー">
     <div class="row cameraTop">
@@ -74,5 +88,11 @@
   </section>
 </main>
 <footer><span id="activity">実験的機能</span><span>PieCar 専用・手動操作</span></footer>
+<dialog id="select">
+  <h2>AiDiy PieCar を選択</h2>
+  <p>車輪を浮かせ、OS の Bluetooth 設定でペアリングしてください。</p>
+  <div id="devices">近くの PieCar を探しています…</div>
+  <button id="cancel">キャンセル</button>
+</dialog>
 </body>
 </html>

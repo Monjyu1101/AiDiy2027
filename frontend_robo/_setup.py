@@ -9,6 +9,7 @@ import sys
 import venv
 
 sys.dont_write_bytecode = True
+from _robo_electron import check_closed, node_tools, prepare
 from _robo_messages import error, header, info, ok
 from _robo_targets import 対象引数, 対象確認, 選択処理, setup_piecar
 製品 = Path(__file__).resolve().parent / "tinybit_plus"
@@ -26,34 +27,15 @@ def 専用か確認():
 
 
 def 停止を確認():
-    if (環境 / "running").exists():
-        raise ValueError("リモコンを閉じてください。異常終了した場合は一度起動して閉じ直してください。")
+    check_closed(環境, "Tiny:bit")
 
 
 def 実行(*引数, cwd=環境, **kwargs):
     subprocess.run(引数, cwd=cwd, check=True, **kwargs)
 
 
-def Electron準備():
-    # Diag・Avatar と同じバージョン別 ZIP を使い、展開先だけ Tiny:bit 専用にする。
-    共通 = 製品.parent.parent / "scripts"
-    if not (共通 / "_setup_electron.py").is_file():
-        # frontend_robo だけを別の PC にコピーした場合も単独で導入できる。
-        実行("node", モジュール / "electron/install.js")
-        return
-    sys.path.insert(0, str(共通))
-    try:
-        from _setup_electron import prepare_electron_binary
-        if not prepare_electron_binary(環境, "Tiny:bit"):
-            raise ValueError("Electron の準備に失敗しました。")
-    finally:
-        sys.path.pop(0)
-
-
 def setup():
-    if not shutil.which("node") or not shutil.which("npm"):
-        raise ValueError("Node.js 24 と npm を導入してください。")
-    実行("node", "-e", "if (+process.versions.node.split('.')[0]<24) throw Error('Node.js 24+ required')", cwd=製品)
+    node, npm = node_tools()
     if not 環境.exists():
         if 製品.resolve() != 製品:
             raise ValueError("製品フォルダのリンク先を確認してください。")
@@ -74,11 +56,11 @@ def setup():
             ".package-lock.json", "electron/install.js", "pxt/cli.js", "pxt-microbit/package.json")):
         for f in 入力:
             shutil.copyfile(製品 / f, 環境 / f)
-        実行(shutil.which("npm"), "ci", "--include=dev", "--ignore-scripts", "--prefer-offline", "--no-audit", "--no-fund")
+        実行(npm, "ci", "--include=dev", "--ignore-scripts", "--prefer-offline", "--no-audit", "--no-fund")
     (モジュール / "pxtcli.json").write_text(json.dumps({"targetdir": "pxt-microbit"}), encoding="utf-8")
-    Electron準備()
+    prepare(環境, "Tiny:bit", node)
     info("3/3 起動ファイルを確認しています。")
-    実行("node", 製品 / "aidiy_tinybit/remote/launch.cjs", "--check")
+    実行(node, 製品 / "aidiy_tinybit/remote/launch.cjs", "--check")
     ok("frontend_robo の aidiy_tinybit.cmd または ./aidiy_tinybit から起動できます。")
 
 

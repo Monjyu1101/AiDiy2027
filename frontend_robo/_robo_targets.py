@@ -7,6 +7,7 @@ import subprocess
 import venv
 
 import _piecar_launcher as launcher
+from _robo_electron import check_closed, install_piecar
 from _robo_messages import info, ok
 
 PIECAR = Path(__file__).resolve().parent / "piecar"
@@ -119,6 +120,7 @@ def setup_piecar(root=PIECAR):
             work.mkdir()
             (work / ".owner").write_text(OWNER, encoding="utf-8")
         _環境確認(work, root)
+        check_closed(work, "PieCar")
         python = _python(work, root)
         if not python.is_file():
             venv.create(work / "venv", with_pip=True, symlinks=False)
@@ -127,6 +129,8 @@ def setup_piecar(root=PIECAR):
                         "--disable-pip-version-check", "-r", requirements], cwd=root, check=True)
         subprocess.run([python, "-B", "-c", "from pyfatfs.PyFatFS import PyFatFS"], cwd=root, check=True)
         ok("PieCar の FAT32 ビルド環境を準備しました。")
+        info("Tiny:bit と同じ Electron を準備しています。")
+        install_piecar(work)
         info("aidiy_piecar の起動確認とランチャー登録を実行します。")
         launcher.install(root)
 
@@ -157,6 +161,7 @@ def cleanup_piecar(root=PIECAR):
             info("削除する PieCar 専用環境はありません。")
             return
         marker = _環境確認(work, root)
+        check_closed(work, "PieCar")
         children = [child for child in work.iterdir() if child != marker]
         # 先にすべて検査し、拒否したときは何も削除しない。
         for child in children:

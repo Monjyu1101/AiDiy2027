@@ -10,7 +10,7 @@
 
 ```powershell
 python -m unittest discover -s tests
-node --test tests/remote.test.cjs
+node --test tests/remote.test.cjs ../desktop/test.cjs
 python _build.py --output ./piecar-test.img
 python _build.py --check --output ./piecar-test.img
 ```
@@ -38,7 +38,7 @@ python _build.py --check --output ./piecar-test.img
 1. 車体の型番とHAT・駆動基板の印字を写真と照合。Pi GPIOへの電圧を確認する。
 2. モーター電源を切った状態でPC接続、前方距離、ライン5点を順に確認する。
 3. 両輪を浮かせて最低速度から、前後左右、停止、通信断での停止、再接続後に自動で動かないことを確認する。
-4. 使用したコードの版、配布イメージのSHA-256、Pi型番・OS版、PC・ブラウザ環境、各項目の合否と未確認項目を記録する。
+4. 使用したコードの版、配布イメージのSHA-256、Pi型番・OS版、PC・Electron環境、各項目の合否と未確認項目を記録する。
 
 ## 確認記録
 

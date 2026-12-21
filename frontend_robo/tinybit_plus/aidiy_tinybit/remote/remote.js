@@ -4,7 +4,7 @@ const 操作 = [...document.querySelectorAll('[data-dir]')]
 const 速度 = [...document.querySelectorAll('[data-speed]')]
 const 回数ボタン = [...document.querySelectorAll('[data-count]')]
 let ステップ数 = 1
-let 本体 = null, 速さ = '1', 選択中 = false, 走行 = null, 探索期限
+let 本体 = null, 速さ = '1', 選択中 = false, 走行 = null, 機器選択中
 let 映像番号 = 0, 映像中 = false, 受信中 = false, 枚数, 開始時刻, 最終表示
 const 名称 = { A:'前進', B:'後退', C:'左折', D:'右折', E:'左回転', F:'右回転' }
 const キー = { ArrowUp:'A', ArrowDown:'B', ArrowLeft:'C', ArrowRight:'D',
@@ -300,24 +300,7 @@ api.停止(() => {
 api.終了前(() => { 映像解放(); 切断('停止・消灯して終了します。') })
 document.querySelectorAll('[data-window]').forEach(btn => btn.onclick = () => { 停止(); api.窓(btn.dataset.window) })
 
-function 選ぶ(id) {
-  clearTimeout(探索期限)
-  $('select').close()
-  api.機器選択(id)
-}
-api.機器一覧(list => {
-  if (!選択中 || !$('select').open || !list.length) return
-  if ($('devices').dataset.list === JSON.stringify(list)) return
-  $('devices').dataset.list = JSON.stringify(list)
-  $('devices').replaceChildren(...list.map(device => {
-    const b = document.createElement('button')
-    b.textContent = device.deviceName + '  ·  ' + device.deviceId.slice(-5)
-    b.onclick = () => 選ぶ(device.deviceId)
-    return b
-  }))
-})
-$('cancel').onclick = () => 選ぶ('')
-$('select').oncancel = e => { e.preventDefault(); 選ぶ('') }
+const 機器を選ぶ = setupRoboPicker(document,api)
 
 function 切断(text, error=false, 通常切断=false) {
   clearTimeout(演出期限)
@@ -345,28 +328,24 @@ $('connect').onclick = async () => {
   if ($('connect').disabled) return
   転送ボタンを隠す()
   if (本体) return 切断('Bluetooth の接続を終了しました。',false,true)
-  if (選択中) return 選ぶ('')
+  if (選択中) return 機器選択中?.cancel()
   if (!navigator.bluetooth) return 案内('この環境で Bluetooth を利用できません。Windows の Bluetooth 設定を確認してください。',true)
   選択中 = true
   表示更新()
-  $('devices').dataset.list = ''
-  $('devices').textContent = '近くの micro:bit を探しています…'
-  $('select').showModal()
-  let timeout = false
-  探索期限 = setTimeout(() => { timeout = true; 選ぶ('') },30000)
   let device
   try {
-    device = await navigator.bluetooth.requestDevice({
-      filters: [{namePrefix:'BBC micro:bit'}, {namePrefix:'micro:bit'}, {services:[UART]}],
+    機器選択中 = 機器を選ぶ(navigator.bluetooth,{
+      filters:[{namePrefix:'BBC micro:bit'},{namePrefix:'micro:bit'},{services:[UART]}],
       optionalServices:[UART]
     })
+    device = await 機器選択中
   } catch (e) {
-    案内(timeout ? '見つかりません。機体の電源、複合版の書き込み、PC の Bluetooth 設定を確認してください。' :
-      e.name === 'NotFoundError' ? '機器が選択されませんでした。' : 'Bluetooth を使えません。PC の設定で Bluetooth をオンにしてください。',true)
+    案内(e.name === 'NotFoundError'
+      ? '機器が選択されませんでした。機体の電源、複合版の書き込み、PC の Bluetooth 設定を確認してください。'
+      : 'Bluetooth を使えません。PC の設定で Bluetooth をオンにしてください。',true)
     return
   } finally {
-    clearTimeout(探索期限)
-    $('select').close()
+    機器選択中 = null
     選択中 = false
     表示更新()
   }

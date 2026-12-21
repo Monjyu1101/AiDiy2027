@@ -15,13 +15,13 @@
 | 対象 | 準備・生成 | 明示的に配布物を更新 |
 | --- | --- | --- |
 | Tiny:bit | Python・Electron・MakeCode、複合HEXのビルド | `python _build.py --apply` |
-| [PieCar](./piecar/README.md) | 専用Python環境、FAT32配布イメージの生成と再照合 | `python _build.py --replace-piecar` |
+| [PieCar](./piecar/README.md) | Electron、専用Python環境、FAT32配布イメージの生成と再照合 | `python _build.py --replace-piecar` |
 
 PieCarの通常ビルドは既存FAT32を上書きせず、現在の収録内容と照合します。両方の配布物を更新する場合は `python _build.py --target all --apply --replace-piecar`。片付けるのは専用環境だけで、配布用HEX、FAT32、公式Pi OSキャッシュ、共有Electron ZIP、資料とソースは残します。USB・SDカードやGPIOには触れません。
 
 ## PieCar の起動
 
-`python _setup.py --target piecar` で FAT32 ビルド環境を準備し、`aidiy_piecar` を登録します。Windows は新しいターミナルで起動してください。POSIX は `~/.local/bin` を PATH に含めます。起動確認は `aidiy_piecar --check`、診断のみは `aidiy_piecar --diagnostics` です。通常起動はPC側のブラウザーリモコンを開きます。実車には自動接続しません。[Pi側の準備と対応範囲](./piecar/README.md)を参照してください。
+`python _setup.py --target piecar` で Electron と FAT32 ビルド環境を準備し、`aidiy_piecar` を登録します。Windows は新しいターミナルで起動してください。POSIX は `~/.local/bin` を PATH に含めます。起動確認は `aidiy_piecar --check`、診断のみは `aidiy_piecar --diagnostics` です。通常起動で Tiny:bit と同じ構成の Electron ウィンドウを開きます。外部ブラウザーや HTTP サーバーは起動せず、実車には自動接続しません。[Pi側の準備と対応範囲](./piecar/README.md)を参照してください。
 
 `python _cleanup.py --target piecar` は、このチェックアウトが登録したコマンドと専用環境を削除し、配布イメージと公式OSキャッシュを残します。
 

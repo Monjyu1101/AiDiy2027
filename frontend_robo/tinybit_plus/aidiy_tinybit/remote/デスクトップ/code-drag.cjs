@@ -10,7 +10,7 @@ function createCodeDrag({trustedEvent,screen,resolvePanel=()=>null,isCenterMove=
  const localEvents=new WeakMap();
  const localStarts=new WeakMap();
  const sizes=new WeakMap();
- const movableKinds=new Set(['tinybit','hub','cpu','aide','code','live','navi','term','task','team','git','browser','viewer','explorer','panel-viewer','panel-routes','panel-navigation','diag','avatar','discord','slack']);
+ const movableKinds=new Set(['tinybit','piecar','hub','cpu','aide','code','live','navi','term','task','team','git','browser','viewer','explorer','panel-viewer','panel-routes','panel-navigation','diag','avatar','discord','slack']);
  const centerMode=record=>record.kind==='aide'&&isCenterMove(record);
  function notifyCenter(record,drag,phase,x=0,y=0){if(!record.window.webContents.isDestroyed())record.window.webContents.send('development:space-center-move',{id:drag.token,phase,x,y});}
  function target(event,name){const source=localEvents.get(event)||trustedEvent(event);return name===undefined?source:source?.kind==='aide'&&typeof name==='string'?resolvePanel(source,name):null;}

@@ -1,13 +1,16 @@
 const { contextBridge, ipcRenderer } = require('electron')
 const 受信 = key => fn => ipcRenderer.on(key, (_, ...args) => fn(...args))
 contextBridge.exposeInMainWorld('リモコン', {
-  プログラム転送: () => ipcRenderer.invoke('プログラム転送'),
-  PC環境: ip => ipcRenderer.invoke('PC環境',ip),
-  音声準備: 文章 => ipcRenderer.invoke('音声準備',文章),
+  ...(process.argv.includes('--robo-product=tinybit') ? {
+    プログラム転送: () => ipcRenderer.invoke('プログラム転送'),
+    PC環境: ip => ipcRenderer.invoke('PC環境',ip),
+    音声準備: 文章 => ipcRenderer.invoke('音声準備',文章),
+    映像: (id,ip) => ipcRenderer.send('カメラ',id,ip),
+    画像: 受信('画像'), 映像エラー: 受信('映像エラー'),
+  } : {}),
   窓: action => ipcRenderer.send('窓',action),
   機器選択: id => ipcRenderer.send('決定',id),
-  映像: (id,ip) => ipcRenderer.send('カメラ',id,ip),
-  機器一覧: 受信('機器'), 画像: 受信('画像'), 映像エラー: 受信('映像エラー'),
+  機器一覧: 受信('機器'),
   停止: 受信('停止'), 終了前: 受信('終了前'), 最大化: 受信('最大化'),
   pinState: () => ipcRenderer.invoke('タイトル操作','固定状態'),
   togglePin: () => ipcRenderer.invoke('タイトル操作','固定切替'),

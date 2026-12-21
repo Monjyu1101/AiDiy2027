@@ -21,4 +21,4 @@
 
 ## PC の起動コマンド
 
-`frontend_robo` で `python _setup.py --target piecar` を実行し、新しいターミナルで `aidiy_piecar` を起動します。`--check` は起動ファイル確認、`--diagnostics` は環境診断のみ。リモコンを含まない版で通常起動すると、リモコンが未同梱であることを表示して診断を実行します。
+`frontend_robo` で `python _setup.py --target piecar` を実行し、新しいターミナルで `aidiy_piecar` を起動します。`--check` は起動ファイル確認、`--diagnostics` は環境診断のみ。通常起動は Tiny:bit と同じ Electron 共通構成です。未セットアップ時は起動準備が必要な旨を表示し、自動で診断へ切り替えません。

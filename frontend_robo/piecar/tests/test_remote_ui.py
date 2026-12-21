@@ -1,23 +1,29 @@
-"""Check the PieCar browser shell through its actual loopback entry point."""
+"""Check local assets and both launchers without running Electron or touching a real robot."""
 from html.parser import HTMLParser
+import json
+import os
 from pathlib import Path
-import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
-import urllib.error
-import urllib.request
+from unittest.mock import patch
 
-HERE = Path(__file__).resolve().parent
-LAUNCH = HERE.parent / "aidiy_piecar/launch.py"
-TINY_STYLE = HERE.parents[1] / "tinybit_plus/aidiy_tinybit/remote/style.css"
+ROBO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROBO))
+import _robo_electron
+
+TINY = ROBO / "tinybit_plus/aidiy_tinybit/remote"
+PIE = ROBO / "piecar/aidiy_piecar/remote"
 
 
 class Shell(HTMLParser):
     def __init__(self, html):
         super().__init__()
         self.by_id = {}
-        self.styles = []
+        self.assets = []
+        self.controls = set()
         self.commands = []
         self.feed(html)
 
@@ -25,49 +31,91 @@ class Shell(HTMLParser):
         attrs = dict(attrs)
         if "id" in attrs:
             if attrs["id"] in self.by_id:
-                raise ValueError(f"Duplicate element id: {attrs['id']}")
+                raise ValueError(f"Duplicate element ID: {attrs['id']}")
             self.by_id[attrs["id"]] = attrs
         if tag == "link" and attrs.get("rel") == "stylesheet":
-            self.styles.append(attrs["href"])
+            self.assets.append(attrs["href"])
+        if tag == "script" and "src" in attrs:
+            self.assets.append(attrs["src"])
+        if "data-window" in attrs:
+            self.controls.add(attrs["data-window"])
         if "data-command" in attrs:
             self.commands.append(attrs)
 
 
 class RemoteUI(unittest.TestCase):
-    def test_launcher_styles_and_shell(self):
-        with subprocess.Popen([sys.executable, "-B", str(LAUNCH), "--no-browser"],
-                              stdout=subprocess.PIPE, encoding="utf-8") as process:
-            try:
-                started = process.stdout.readline()
-                url = re.search(r"http://127\.0\.0\.1:\d+/", started).group()
-                with urllib.request.urlopen(url, timeout=3) as response:
-                    html = response.read().decode()
-                dom = Shell(html)
-                self.assertEqual(dom.styles, ["/robo-style.css", "/piecar.css"])
-                for path in dom.styles:
-                    with urllib.request.urlopen(url + path.lstrip("/"), timeout=3) as response:
-                        self.assertEqual(response.headers.get_content_type(), "text/css")
-                        css = response.read()
-                    if path == "/robo-style.css":
-                        self.assertEqual(css, TINY_STYLE.read_bytes())
-                for name in ("camera", "pc"):
-                    self.assertEqual(dom.by_id[f"{name}-tab"]["aria-controls"], f"{name}-panel")
-                    self.assertEqual("hidden" in dom.by_id[f"{name}-panel"], name != "camera")
-                self.assertEqual(dom.by_id["camera-tab"]["aria-pressed"], "true")
-                self.assertEqual(dom.by_id["pc-tab"]["aria-pressed"], "false")
-                self.assertNotIn("drive-tab", dom.by_id)
-                self.assertIn("pause-video", dom.by_id)
-                self.assertEqual({item["data-command"] for item in dom.commands},
-                                 {"PF1#", "PL1#", "0#", "PR1#", "PB1#"})
-                self.assertTrue(all("disabled" in item for item in dom.commands))
-                with urllib.request.urlopen(url + "remote.js", timeout=3) as response:
-                    self.assertEqual(response.headers.get_content_type(), "text/javascript")
-                with self.assertRaises(urllib.error.HTTPError) as e:
-                    urllib.request.urlopen(url + "tinybit_plus/aidiy_tinybit/remote/style.css", timeout=3)
-                self.assertEqual(e.exception.code, 404)
-            finally:
-                process.terminate()
-                process.wait(timeout=5)
+    def test_local_shells_use_the_same_desktop_assets(self):
+        for app in (TINY, PIE):
+            with self.subTest(app=app):
+                dom = Shell((app / "index.html").read_text(encoding="utf-8"))
+                assets = {(app / url).resolve() for url in dom.assets}
+                for asset in assets:
+                    self.assertTrue(asset.is_relative_to(ROBO))
+                    self.assertTrue(asset.is_file(), asset)
+                self.assertIn(TINY / "style.css", assets)
+                self.assertIn(ROBO / "desktop/title.js", assets)
+                self.assertIn(ROBO / "desktop/device-picker.js", assets)
+                self.assertEqual(dom.controls, {"説明", "最小", "最大", "終了"})
+                for field in ("fold", "pin", "select", "devices", "cancel"):
+                    self.assertIn(field, dom.by_id)
+
+        pie = Shell((PIE / "index.html").read_text(encoding="utf-8"))
+        for name in ("camera", "pc"):
+            self.assertEqual(pie.by_id[f"{name}-tab"]["aria-controls"], f"{name}-panel")
+            self.assertEqual("hidden" in pie.by_id[f"{name}-panel"], name != "camera")
+        self.assertEqual(pie.by_id["camera-tab"]["aria-pressed"], "true")
+        self.assertEqual(pie.by_id["pc-tab"]["aria-pressed"], "false")
+        self.assertNotIn("drive-tab", pie.by_id)
+        self.assertIn("pause-video", pie.by_id)
+        self.assertEqual({attrs["data-command"] for attrs in pie.commands},
+                         {"PF1#", "PL1#", "0#", "PR1#", "PB1#"})
+        self.assertTrue(all("disabled" in attrs for attrs in pie.commands))
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required")
+    def test_both_public_entry_points_report_electron_not_http(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            shutil.copytree(ROBO / "desktop", root / "desktop")
+            for app, env, command in ((TINY, ".tinybit", "aidiy_tinybit"), (PIE, ".piecar", "aidiy_piecar")):
+                copy = root / app.relative_to(ROBO)
+                shutil.copytree(app, copy)
+                runtime = copy.parents[1] / env / "node_modules/electron"
+                (runtime / "dist").mkdir(parents=True)
+                (runtime / "dist/mock-electron").touch()
+                (runtime / "package.json").write_text(json.dumps({"version": "44.13.2"}))
+                args = ([sys.executable, "-B", copy.parent / "launch.py"] if app == PIE
+                        else [shutil.which("node"), copy / "launch.cjs"])
+                if app == PIE:
+                    shutil.copy(PIE.parent / "launch.py", copy.parent / "launch.py")
+                missing = subprocess.run([*args, "--check"], capture_output=True)
+                self.assertNotEqual(missing.returncode, 0)
+                (runtime / "path.txt").write_text("mock-electron")
+                result = subprocess.run([*args, "--check"], check=True, capture_output=True, text=True)
+                self.assertEqual(result.stdout.strip(), f"{command} / Electron 44.13.2")
+                self.assertNotIn("127.0.0.1", result.stdout)
+
+                if os.name != "nt":
+                    executable = runtime / "dist/mock-electron"
+                    executable.write_text('#!/bin/sh\nprintf "%s\\n" "$1"\n')
+                    executable.chmod(0o755)
+                    started = subprocess.run(args, check=True, capture_output=True, text=True)
+                    self.assertEqual(started.stdout.strip(), str(copy))
+
+    def test_piecar_setup_uses_the_tinybit_electron_pin(self):
+        version = json.loads((ROBO / "tinybit_plus/package.json").read_text(encoding="utf-8"))["devDependencies"]["electron"]
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            with patch.object(_robo_electron,"node_tools",return_value=("node","npm")), \
+                    patch.object(_robo_electron.subprocess,"run") as run, \
+                    patch.object(_robo_electron,"prepare") as prepare:
+                _robo_electron.install_piecar(work)
+                args = run.call_args.args[0]
+                self.assertEqual(args[-1], f"electron@{version}")
+                self.assertIn("--ignore-scripts",args)
+                prepare.assert_called_once_with(work,"PieCar","node")
+            (work / "running").touch()
+            with self.assertRaises(ValueError):
+                _robo_electron.check_closed(work,"PieCar")
 
 
 if __name__ == "__main__":

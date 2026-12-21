@@ -78,7 +78,7 @@ async function readPhoto(camera, {signal, progress = () => {}, wait = pause, can
   }
 }
 
-function setupPage(doc, bluetooth, {staleMs = 3500, frameGapMs = 300, retryMs = 1500, media = globalThis.navigator?.mediaDevices} = {}) {
+function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.requestDevice(options), staleMs = 3500, frameGapMs = 300, retryMs = 1500, media = globalThis.navigator?.mediaDevices} = {}) {
   const get = id => doc.getElementById(id);
   const buttons = [...doc.querySelectorAll("[data-command]")];
   const connect = get("connect"), disconnect = get("disconnect");
@@ -165,7 +165,7 @@ function setupPage(doc, bluetooth, {staleMs = 3500, frameGapMs = 300, retryMs = 
       if ([...pcDevice.options].some(opt => opt.value === deviceId)) pcDevice.value = deviceId;
     } catch (error) {
       if (active()) closeExternal(error.name === "NotAllowedError"
-        ? "ブラウザーでカメラの利用を許可してください" : "外部カメラを開けませんでした");
+        ? "OS のカメラ利用設定を確認してください" : "外部カメラを開けませんでした");
     }
   }
   let photoUrl = null, staleTimer = null, nextFrame = null;
@@ -184,6 +184,7 @@ function setupPage(doc, bluetooth, {staleMs = 3500, frameGapMs = 300, retryMs = 
   const redraw = () => {
     connect.disabled = !!connection || !bluetooth;
     disconnect.disabled = !connection;
+    disconnect.textContent = connection && !connection.device ? "接続を中止" : "Bluetooth を切断";
     for (const button of buttons) {
       button.disabled = !!connection?.photo || !paused || !connection?.ready;
     }
@@ -195,6 +196,7 @@ function setupPage(doc, bluetooth, {staleMs = 3500, frameGapMs = 300, retryMs = 
     clearTimeout(nextFrame);
     closeExternal("Bluetooth未接続");
     if (c) {
+      c.cancelPicker?.();
       clearInterval(c.timer);
       c.photo?.abort();
       c.tx?.removeEventListener("characteristicvaluechanged", c.onFrame);
@@ -233,8 +235,12 @@ function setupPage(doc, bluetooth, {staleMs = 3500, frameGapMs = 300, retryMs = 
     redraw();
     const stillHere = () => c === connection;
     try {
-      c.device = await bluetooth.requestDevice({filters: [{name: piecarName}], optionalServices: [piecarUUID(1), photoUUID(1)]});
+      const result = requestDevice({filters: [{name: piecarName}], optionalServices: [piecarUUID(1), photoUUID(1)]});
+      c.cancelPicker = result.cancel;
+      c.device = await result;
+      c.cancelPicker = null;
       if (!stillHere()) return;
+      redraw();
       const gatt = await c.device.gatt.connect();
       if (!stillHere()) {
         c.device.gatt.disconnect();
@@ -293,7 +299,7 @@ function setupPage(doc, bluetooth, {staleMs = 3500, frameGapMs = 300, retryMs = 
       }, 300);
       void write(c, "?#");
     } catch (e) {
-      if (stillHere()) close(`接続できませんでした：${e.message}`);
+      if (stillHere()) close(e.name === "NotFoundError" ? "機器の選択を終了しました" : `接続できませんでした：${e.message}`);
     }
   });
 
@@ -432,10 +438,27 @@ function setupPage(doc, bluetooth, {staleMs = 3500, frameGapMs = 300, retryMs = 
   doc.addEventListener("visibilitychange", () => {
     if (doc.hidden && connection) close("画面を離れたため切断しました");
   });
-  if (!bluetooth) status("Web Bluetooth対応のChrome等でこの画面を開いてください。");
+  if (!bluetooth) status("この環境では Bluetooth を利用できません。OS の Bluetooth 設定を確認してください。");
   redraw();
-  return {close};
+  function stop() {
+    const c = connection;
+    if (!c?.ready || c.photo) return; // Capture already owns GATT and has sent a stop.
+    if (c.busy) c.pendingStop = true;
+    else void write(c,"0#");
+  }
+  return {close,stop,report:status};
 }
 
 if (typeof module !== "undefined") module.exports = {parseFrame, setupPage, readPhoto, checksum32};
-if (typeof document !== "undefined") setupPage(document, navigator.bluetooth);
+if (typeof document !== "undefined") {
+  const api = window.リモコン;
+  const pick = setupRoboPicker(document,api);
+  window.piecarPage = setupPage(document,navigator.bluetooth,{
+    requestDevice: options => pick(navigator.bluetooth,options)
+  });
+  api.停止(() => window.piecarPage.stop());
+  api.終了前(() => window.piecarPage.close());
+  window.addEventListener("pagehide",()=>window.piecarPage.close());
+  document.querySelectorAll("[data-window]").forEach(button =>
+    button.onclick = () => { window.piecarPage.stop(); api.窓(button.dataset.window); });
+}

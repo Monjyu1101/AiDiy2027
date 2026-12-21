@@ -1,5 +1,4 @@
 /* Robo theme is served from Tiny:bit's stylesheet; only browser/PieCar differences live here. */
-.piecar{height:auto;min-height:100vh;min-height:100dvh;grid-template-rows:31px 1fr auto}
 .piecar .view{grid-template-rows:auto minmax(19rem,1fr) auto}
 .piecar .controller{grid-template-rows:auto auto minmax(15rem,1fr) auto}
 .piecar .controller h2,.piecar .sources button{white-space:nowrap}
@@ -30,7 +29,6 @@
 #pc-device{flex:1;min-width:0;max-width:100%;border:1px solid var(--border);border-radius:8px;background:#101926;color:var(--ink);font:inherit;padding:.33rem}
 #pc-device:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 @media(max-width:740px){
-  .piecar main{grid-template-columns:minmax(0,1fr)}
   .piecar .view{grid-template-rows:auto minmax(13rem,1fr) auto}
   .piecar .controller{grid-template-rows:auto auto minmax(12rem,1fr) auto}
   .piecar .sources button{min-height:38px}

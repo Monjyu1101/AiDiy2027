@@ -1,0 +1,152 @@
+const {readFileSync} = require('node:fs')
+const vm = require('node:vm')
+const {EventEmitter} = require('node:events')
+const path = require('node:path')
+const {pathToFileURL} = require('node:url')
+const assert = require('node:assert/strict')
+const {test} = require('node:test')
+
+function load(name, intercept, globals = {}) {
+  const module = {exports:{}}
+  vm.runInNewContext(readFileSync(path.join(__dirname,name),'utf8'),{
+    require:key => Object.hasOwn(intercept,key) ? intercept[key] : require(key),
+    module, __dirname, process, URL, console, ...globals
+  },{filename:name})
+  return module.exports
+}
+
+for (const kind of ['tinybit','piecar']) test(kind+' uses the shared window, chooser and video-only permission rules',async()=>{
+  const app = new EventEmitter()
+  const ipcMain = new EventEmitter()
+  ipcMain.handle = (name,fn) => ipcMain[name] = fn
+  const records = {created:null,closed:0,pins:0,shown:0,quits:0,files:new Set(),opened:[]}
+  Object.assign(app,{setName(){},setPath(){},commandLine:{appendSwitch(){}},requestSingleInstanceLock:()=>true,
+    whenReady:()=>Promise.resolve(),quit:()=>records.quits++,exit(code){throw Error(String(code))}})
+  class BrowserWindow extends EventEmitter {
+    constructor(options) {
+      super()
+      records.created = this
+      this.options = options
+      this.webContents = Object.assign(new EventEmitter(),{
+        mainFrame:{}, send:(...args)=>records.sent.push(args),
+        getURL:()=>this.webContents.mainFrame.url, isCrashed:()=>false,
+        isDestroyed:()=>false, setWindowOpenHandler(fn){this.open=fn},
+        session:{
+          setPermissionCheckHandler(fn){this.check=fn},
+          setPermissionRequestHandler(fn){this.permission=fn}
+        }
+      })
+    }
+    async loadFile(entry){this.webContents.mainFrame.url=pathToFileURL(entry).href}
+    show(){records.shown++}
+    destroy(){records.closed++; this.emit('closed')}
+    isDestroyed(){return false}
+  }
+  const prefix = '../tinybit_plus/aidiy_tinybit/remote/デスクトップ/'
+  records.sent=[]
+  const {startDesktop}=load('main.cjs',{
+    electron:{app,ipcMain,BrowserWindow,screen:{getPrimaryDisplay:()=>({workAreaSize:{width:1200,height:800}})},shell:{openPath:file=>records.opened.push(file)}},
+    'node:fs':{mkdirSync(){},writeFileSync(file){records.files.add(file)},rmSync(file){records.files.delete(file)}},
+    [prefix+'最前面ピン.cjs']:{createWindowPins:()=>({register(){},toggle:()=>++records.pins})},
+    [prefix+'長押し窓移動.cjs']:{attachNativeWindowMove(){}},
+    [prefix+'パネル折り畳み.cjs']:{createPanelCollapse:()=>()=>({ok:true})},
+    [prefix+'code-drag.cjs']:{createCodeDrag:()=>({forRecord:()=>({})})}
+  },{setTimeout:fn=>fn()})
+  const deviceName = kind==='tinybit' ? 'BBC micro:bit' : 'AiDiy PieCar'
+  startDesktop({kind,title:kind,appDir:__dirname,environment:path.join(__dirname,kind),guide:'guide',deviceMatches:d=>d.deviceName===deviceName})
+  await new Promise(resolve=>setImmediate(resolve))
+  const window=records.created, web=window.webContents
+  const sender={sender:web,senderFrame:web.mainFrame}
+  const rogue={sender:web,senderFrame:{url:web.mainFrame.url}}
+  assert.equal(window.options.webPreferences.sandbox,true)
+  assert.equal(window.options.webPreferences.contextIsolation,true)
+  assert.equal(window.options.webPreferences.nodeIntegration,false)
+  assert.equal(web.open().action,'deny')
+  let prevented=false
+  web.emit('will-navigate',{preventDefault(){prevented=true}},'https://example.invalid')
+  assert.equal(prevented,true)
+  assert.equal(ipcMain['タイトル操作'](rogue,'固定切替'),false)
+  assert.equal(ipcMain['タイトル操作'](sender,'固定切替'),1)
+  const urls={isMainFrame:true,requestingUrl:web.mainFrame.url}
+  let allowed
+  web.session.permission(web,'media',value=>allowed=value,{...urls,mediaTypes:['video']})
+  assert.equal(allowed,true)
+  for (const details of [{...urls,mediaTypes:['audio','video']},{...urls,isMainFrame:false,mediaTypes:['video']},
+    {...urls,requestingUrl:'https://example.invalid',mediaTypes:['video']}]) {
+    web.session.permission(web,'media',value=>allowed=value,details)
+    assert.equal(allowed,false)
+  }
+  const chosen=[]
+  const devices=[{deviceName,deviceId:'ok'},{deviceName:'other',deviceId:'wrong'}]
+  web.emit('select-bluetooth-device',{preventDefault(){}},devices,id=>chosen.push(id))
+  assert.deepEqual(records.sent.at(-1)[1].map(d=>d.deviceId),['ok'])
+  ipcMain.emit('決定',rogue,'ok')
+  assert.deepEqual(chosen,[])
+  ipcMain.emit('決定',sender,'wrong')
+  assert.deepEqual(chosen,[''])
+  web.emit('select-bluetooth-device',{preventDefault(){}},devices,id=>chosen.push(id))
+  ipcMain.emit('決定',sender,'ok')
+  assert.deepEqual(chosen,['','ok'])
+  web.emit('select-bluetooth-device',{preventDefault(){}},devices,id=>chosen.push(id))
+  window.emit('close',{preventDefault(){}})
+  assert.equal(records.closed,1)
+  assert.equal(chosen.at(-1),'')
+  assert.equal(records.sent.at(-1)[0],'終了前')
+  app.emit('will-quit')
+  assert.equal(records.files.size,0)
+})
+
+test('shared preload only exposes Tiny:bit hardware-specific IPC in Tiny:bit',()=>{
+  for (const kind of ['tinybit','piecar']) {
+    let exposed
+    load('preload.cjs',{electron:{
+      contextBridge:{exposeInMainWorld:(name,api)=>{assert.equal(name,'リモコン');exposed=api}},
+      ipcRenderer:{}
+    }},{process:{argv:[`--robo-product=${kind}`]}})
+    assert.equal(typeof exposed.機器一覧,'function')
+    assert.equal(typeof exposed.collapsePanel,'function')
+    assert.equal('プログラム転送' in exposed,kind==='tinybit')
+    assert.equal('音声準備' in exposed,kind==='tinybit')
+  }
+})
+
+test('both renderers can select and cancel explicitly, without automatic device selection', async()=>{
+  const context={setTimeout(){},clearTimeout(){}}
+  vm.createContext(context)
+  vm.runInContext(readFileSync(path.join(__dirname,'device-picker.js'),'utf8'),context)
+  const choices=[]
+  const items={
+    set textContent(value){this.text=value;this.buttons=[]},
+    get textContent(){return this.text},
+    replaceChildren(...buttons){this.buttons=buttons;this.text=''}
+  }
+  const dialog={open:false,showModal(){this.open=true},close(){this.open=false},addEventListener(){}}
+  const cancel={}
+  const doc={getElementById:key=>({select:dialog,devices:items,cancel})[key],createElement:()=>({})}
+  let notify,resolve,reject
+  const api={機器一覧:fn=>{notify=fn},機器選択:id=>{choices.push(id); if (id) resolve(id); else reject(Error('cancelled'))}}
+  const bluetooth={requestDevice:()=>new Promise((yes,no)=>{resolve=yes;reject=no})}
+  const pick=context.setupRoboPicker(doc,api)
+  let request=pick(bluetooth,{})
+  const devices=[{deviceName:'Robo',deviceId:'device-id'}]
+  notify(devices)
+  const button=items.buttons[0]
+  notify(devices)
+  assert.equal(items.buttons[0],button)
+  assert.deepEqual(choices,[])
+  notify([])
+  assert.deepEqual(Array.from(items.buttons),[])
+  assert.equal(items.textContent,'近くの機器を探しています…')
+  assert.equal(dialog.open,true)
+  assert.deepEqual(choices,[])
+  notify([{deviceName:'Next',deviceId:'next-id'}])
+  assert.equal(items.buttons.length,1)
+  items.buttons[0].onclick()
+  assert.equal(await request,'next-id')
+  assert.equal(dialog.open,false)
+  request=pick(bluetooth,{})
+  cancel.onclick()
+  await assert.rejects(request,/cancelled/)
+  assert.equal(dialog.open,false)
+  assert.deepEqual(choices,['next-id',''])
+})
