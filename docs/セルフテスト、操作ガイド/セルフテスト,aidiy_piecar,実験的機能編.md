@@ -1,17 +1,18 @@
 # セルフテスト：aidiy_piecar（実験的機能）
 
-> GitHubの公開版は現在、環境診断とFAT32ビルドまでです。以下のBluetooth操作・センサー確認は、対応する開発版を使った場合の手順です。配布済みの診断版だけでは実行できません。
+> 実験的機能です。クラウド試験とWindows・Pi・実車での確認を分けて記録します。
 
 [写真付き導入・操作ガイド](../../frontend_robo/piecar/3_プログラムガイド/導入と操作.md)／[Pi・配布イメージの準備](../../frontend_robo/piecar/aidiy_piecar/README.md)。Tiny:bitと同様、**模擬・配布物・車体実機の合否は別記録**にします。
 
 ## 実機を使わない確認
 
-`frontend_robo/piecar` で実行します。テスト環境には `dbus-next==0.2.3` と `gpiozero==2.0.1` を入れます。FAT照合にはビルド専用の `requirements-build.txt` も必要です。
+`frontend_robo/piecar` で実行します。テスト環境には `dbus-next==0.2.3` を入れます。Linuxでは `dbus-daemon` があればローカルの模擬D-Busも確認します。FAT照合にはビルド専用の `requirements-build.txt` も必要です。
 
 ```powershell
 python -m unittest discover -s tests
 node --test tests/remote.test.cjs
-python _build.py --check
+python _build.py --output ./piecar-test.img
+python _build.py --check --output ./piecar-test.img
 ```
 
 | 確認 | 期待する結果 |
@@ -41,3 +42,7 @@ python _build.py --check
 ## 確認記録
 
 2026-12-21（JST）：センサー追加時点はWindowsでPieCarの模擬18件と既存Tiny:bit 76件が通過し、FAT32データ領域の生成・照合も完了。これは旧停止条件での記録です。最新条件のWindowsでの適用・再生成・実車のBLE接続、センサーと走行は別途確認します。
+
+クラウド再実装：境界判定、欠測の独立処理、操作期限、切断後の再開防止、模擬D-BusでのGATT登録・書き込み制限とブラウザー側の操作を確認しました。既存Tiny:bit側のソースは変更していません。WindowsのBluetooth実接続、実機GPIO・走行、SDカードへの書き込みは未確認です。
+
+画像返却：640×400カラーJPEGの生成、1回の要求で1回だけ撮影すること、BLEの分割返却と受信側の再結合・CRC照合、撮影・受信中の走行抑止を模擬確認。共通Bluetooth接続と「車載カメラ」選択がそろうと画像を順次取得し、最後の画像が3.5秒で初期表示に戻ること、タブ切替・切断で受信を中止し、遅い応答で画像が復活しないことも模擬確認。Piの実カメラと実回線での受信時間は未確認。

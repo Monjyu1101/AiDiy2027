@@ -27,7 +27,7 @@ function 転送ボタンを隠す() {
 $('transfer').onclick = async () => {
   if (!USB転送対応 || $('transfer').hidden || 本体 || 選択中 || 受信中) return
   転送ボタンを隠す()
-  $('connect').disabled = $('view').disabled = $('pcCheck').disabled = true
+  $('connect').disabled = $('pcCheck').disabled = true
   案内('USB 書き込み画面を閉じると、リモコンに戻ります。')
   try {
     const 正常終了 = await api.プログラム転送()
@@ -36,7 +36,7 @@ $('transfer').onclick = async () => {
   } catch {
     案内('書き込み画面を開けません。「かんたん起動.cmd」をお試しください。',true)
   } finally {
-    $('connect').disabled = $('view').disabled = $('pcCheck').disabled = false
+    $('connect').disabled = $('pcCheck').disabled = false
   }
 }
 
@@ -223,7 +223,7 @@ const 運転 = new ステップ操作((cmd, 正常終了) => {
     画像世代++
     if (!document.hasFocus() || document.hidden || !本体?.接続済) return false
     if (受信中 && (!映像中 || performance.now() - 最終表示 > 950)) {
-      案内('映像の更新を待っています。映像なしで操作する場合は「映像を閉じる」を押してください。',true)
+      案内('映像の更新を待っています。映像なしで操作する場合は「映像なし」を選んでください。',true)
       return false
     }
   }
@@ -289,7 +289,10 @@ window.addEventListener('keydown',e => {
   if (!e.repeat) 開始(キー[e.code])
 })
 window.addEventListener('blur',() => 停止())
-document.addEventListener('visibilitychange',() => { if(document.hidden) 停止() })
+document.addEventListener('visibilitychange',() => {
+  if (document.hidden) { 停止(); 映像解放(); 待機表示() }
+  else 映像開始()
+})
 api.停止(() => {
   if (音声処理 && 本体?.音声) 音声中止()
   else 停止(true)
@@ -327,6 +330,8 @@ function 切断(text, error=false, 通常切断=false) {
   const 追跡継続 = 通常切断 && old?.自動追跡 && !走行 && old.顔状態 > 0
   停止(!追跡継続)
   本体 = null
+  映像解放()
+  待機表示()
   if (old) $('connect').disabled = true
   if (old) old.切断する(追跡継続).then(ok => {
     if (本体 || 選択中 || error) return
@@ -381,6 +386,7 @@ $('connect').onclick = async () => {
     $('swap').checked = この車.拡張
     案内(この車.顔対応 ? '5秒間操作がないと顔を確認し、顔の方向に短く回ります。自動回転を止めるには「停止」を押します。' : device.name + (この車.拡張 ? ' に接続しました。前照灯は自動点灯します。「光と音」で設定できます。' : ' に接続しました。光と音には新版の書き込みが必要です。'))
     表示更新()
+    映像開始()
   } catch (e) {
     if (本体===この車) 切断(/複合版|ウィンカー/.test(e.message) ? e.message : 'Bluetooth の接続準備に失敗しました。機体の電源と、ほかの端末が接続していないかを確認してください。',true)
   } finally { clearTimeout(timer) }
@@ -388,7 +394,7 @@ $('connect').onclick = async () => {
 
 const 外部入力 = new 外部カメラ($('pcFeed'),navigator.mediaDevices)
 const JPEG変換 = 画像変換器($('pcFeed'))
-let 外部選択 = false, 一覧番号 = 0
+let 外部選択 = false, 映像なし = true, 一覧番号 = 0, 表示期限, decoding = null
 
 async function 機器更新() {
   if (!外部選択) return
@@ -406,45 +412,55 @@ navigator.mediaDevices?.addEventListener('devicechange',機器更新)
 function 映像解放() {
   const 車載受信 = !外部選択 && 受信中
   映像番号++
+  clearTimeout(表示期限)
+  decoding = null
   受信中 = 映像中 = false
   if (車載受信) api.映像(映像番号,null)
   外部入力.閉じる()
-  $('feed').hidden = $('fps').hidden = true
-  $('feed').removeAttribute('src')
+  プレビュー消去()
 }
 function 映像終了(msg) {
   停止()
   映像解放()
   待機表示(msg)
 }
-function 待機表示(msg) {
+function プレビュー消去() {
+  $('feed').hidden = $('fps').hidden = true
+  $('pcFeed').dataset.waiting = ''
+  $('feed').removeAttribute('src')
+}
+function 待機表示(msg, state='未接続') {
   $('placeholder').hidden = false
-  $('videoMessage').textContent = msg || (外部選択 ? '車体と周囲が映る位置にカメラを置きます' : '車載カメラは Wi-Fi で接続')
-  $('videoState').textContent = '未接続'
+  $('videoMessage').textContent = msg || (映像なし ? '映像なし' :
+    外部選択 ? 'Bluetooth 接続後に外部カメラを表示' : '車載カメラは Wi-Fi で接続')
+  $('videoState').textContent = state
   $('videoState').classList.remove('live')
-  $('videoHint').hidden = 外部選択
+  $('videoHint').hidden = 外部選択 || 映像なし
   $('pcHint').hidden = !外部選択
-  $('view').textContent = '映像を表示'
-  $('ip').disabled = $('pcDevice').disabled = false
 }
 
-function 入力切替(pc) {
-  if (pc === 外部選択) return
-  // 切替前の受信元を先に止め、カメラを自動で開かない。
-  停止()
-  映像解放()
-  外部選択 = pc
-  $('product').hidden = pc
-  $('pcExamples').hidden = !pc
-  $('onboard').setAttribute('aria-pressed',String(!pc))
-  $('pc').setAttribute('aria-pressed',String(pc))
-  $('ipLabel').hidden = $('ip').hidden = pc
-  $('pcLabel').hidden = $('pcDevice').hidden = !pc
-  待機表示()
-  機器更新()
+function 入力切替(source) {
+  const pc = source === 'pc', off = source === 'off'
+  if (pc !== 外部選択 || off !== 映像なし) {
+    停止()
+    映像解放()
+    外部選択 = pc
+    映像なし = off
+    $('product').hidden = pc || off
+    $('pcExamples').hidden = !pc
+    $('onboard').setAttribute('aria-pressed',String(!pc && !off))
+    $('pc').setAttribute('aria-pressed',String(pc))
+    $('noCamera').setAttribute('aria-pressed',String(off))
+    $('ipLabel').hidden = $('ip').hidden = pc || off
+    $('pcLabel').hidden = $('pcDevice').hidden = !pc
+    待機表示()
+    機器更新()
+  }
+  映像開始()
 }
-$('onboard').onclick = () => 入力切替(false)
-$('pc').onclick = () => 入力切替(true)
+$('onboard').onclick = () => 入力切替('onboard')
+$('pc').onclick = () => 入力切替('pc')
+$('noCamera').onclick = () => 入力切替('off')
 
 function 描画通知(時刻) {
   $('placeholder').hidden = true
@@ -452,6 +468,17 @@ function 描画通知(時刻) {
   $('videoState').classList.add('live')
   最終表示 = 時刻
   映像中 = true
+  clearTimeout(表示期限)
+  const id = 映像番号
+  表示期限 = setTimeout(() => {
+    if (id !== 映像番号) return
+    停止()
+    映像中 = false
+    プレビュー消去()
+    待機表示('次の画像を待っています','画像待ち')
+    開始時刻 = performance.now()
+    枚数 = 0
+  },3500)
   枚数++
   if (時刻 - 開始時刻 >= 1000) {
     $('fps').hidden = false
@@ -464,6 +491,7 @@ function 描画通知(時刻) {
 async function 外部画像(id,時刻) {
   if (id !== 映像番号 || !受信中 || !外部選択) return
   if (!映像中) 機器更新()
+  delete $('pcFeed').dataset.waiting
   描画通知(時刻)
   const 車 = 本体, 世代 = 画像世代
   if (!車?.接続済 || 走行 || document.hidden) return
@@ -478,37 +506,37 @@ async function 外部画像(id,時刻) {
 }
 
 function 映像開始() {
-  if ($('view').disabled) return
+  if (映像なし || 受信中 || !本体?.接続済 || document.hidden) return
   転送ボタンを隠す()
-  if (受信中) return 映像終了()
-  停止()
   受信中 = true
-  $('ip').disabled = $('pcDevice').disabled = true
   $('videoState').textContent = '接続中'
   $('videoMessage').textContent = (外部選択 ? '外部カメラ' : '車載カメラ')+'に接続しています…'
-  $('view').textContent = '映像を閉じる'
   枚数 = 0
   開始時刻 = performance.now()
   const id = ++映像番号
+  $('pcFeed').dataset.waiting = ''
   if (外部選択) {
     外部入力.開く($('pcDevice').value,時刻=>外部画像(id,時刻),msg=>{
       if (id === 映像番号) 映像終了(msg)
     })
   } else api.映像(id,$('ip').value.trim())
 }
-$('camera').onsubmit = e => {
-  e.preventDefault()
+function 設定反映() {
+  if (映像なし) return
+  if (受信中) { 停止(); 映像解放() }
   映像開始()
 }
+$('camera').onsubmit = e => e.preventDefault()
+$('ip').onchange = () => { if (!外部選択) 設定反映() }
+$('pcDevice').onchange = () => { if (外部選択) 設定反映() }
 window.addEventListener('pagehide',映像解放)
 api.映像エラー((id,msg) => { if (id===映像番号) 映像終了(msg) })
-let decoding = false
 api.画像(async (id,bytes,受信日時) => {
-  if (id !== 映像番号 || decoding || 外部選択 || !受信中) return
+  if (id !== 映像番号 || decoding === id || 外部選択 || !受信中) return
   const 受信時刻 = performance.now() - (Date.now() - 受信日時)
   const 受信元 = 本体, 世代 = 画像世代
   const センサー = 受信元?.センサー値(受信時刻)
-  decoding = true
+  decoding = id
   const url = URL.createObjectURL(new Blob([bytes],{type:'image/jpeg'}))
   const img = new Image()
   img.src = url
@@ -520,6 +548,6 @@ api.画像(async (id,bytes,受信日時) => {
     描画通知(受信時刻)
     if (本体?.接続済 && 受信元 === 本体 && 世代 === 画像世代) 運転.受信(bytes,受信時刻,センサー,'車載カメラ')
   } catch { if (id===映像番号) 映像終了('映像を読み取れませんでした。') }
-  finally { decoding = false; setTimeout(() => URL.revokeObjectURL(url), 1000) }
+  finally { if (decoding === id) decoding = null; setTimeout(() => URL.revokeObjectURL(url), 1000) }
 })
 表示更新()

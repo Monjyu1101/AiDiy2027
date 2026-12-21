@@ -62,7 +62,7 @@ class 外部カメラ {
         // カメラから取得できるときは撮影時刻を使い、古いフレームで次の走行を始めない。
         const 時刻 = data.captureTime > 0 && data.captureTime <= now ? data.captureTime : now
         if (now - 時刻 > 950) return
-        監視(1800)
+        clearTimeout(this.期限) // 映像が一時停止しても、同じ入力での復帰を待つ。
         受信(時刻)
       }
       this.frame = this.video.requestVideoFrameCallback(更新)

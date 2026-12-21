@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AiDiy PieCar</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui,sans-serif;background:#10181d;color:#edf5f6}
+main{max-width:36rem;margin:10vh auto;padding:0 1.25rem} h1{margin-bottom:.35rem}
+small{color:#9dd9dc} #photo-image{display:block;width:100%;height:auto;margin-top:.75rem} #photo-image[hidden]{display:none} section{margin-top:1.5rem;background:#18262c;border:1px solid #365158;border-radius:.8rem;padding:1rem}
+button{font:inherit;color:inherit;background:#244047;border:1px solid #668f96;border-radius:.5rem;padding:.7rem .8rem;min-height:44px}
+nav{display:flex;gap:.45rem;margin-top:1.5rem} nav button[aria-pressed="true"]{background:#285e65;border-color:#a8e4e7} #pc-image{display:block;width:100%;height:auto;margin-top:.75rem} #pc-image[hidden]{display:none} #pc-image[data-waiting]{position:absolute;width:1px;height:1px;opacity:.01} #photo-placeholder,#pc-placeholder{padding:2rem .5rem;text-align:center;color:#9dd9dc;border:1px dashed #365158;border-radius:.5rem}
+button:disabled{opacity:.45} button:not(:disabled){cursor:pointer}
+button[data-command="0#"]{background:#672f33} .pad{display:grid;max-width:19rem;grid-template-columns:repeat(3,1fr);gap:.45rem}
+.pad button:first-child,.pad button:last-child{grid-column:2} .pad button:first-child{grid-row:1}
+.pad button:nth-child(2){grid-row:2;grid-column:1}.pad button:nth-child(3){grid-row:2;grid-column:2}
+.pad button:nth-child(4){grid-row:2;grid-column:3}.pad button:last-child{grid-row:3}
+@media(max-width:480px){main{margin:1.5rem auto}}
+</style>
+<main>
+<h1>AiDiy PieCar</h1>
+<small>実験的機能 · 手動操作 · Tiny:bitとは別接続</small>
+<section aria-label="接続">
+<button id="connect">Bluetooth接続</button>
+<button id="disconnect" disabled>切断</button>
+<p id="status" role="status" aria-live="polite">未接続</p>
+</section>
+<nav aria-label="表示切り替え">
+<button id="drive-tab" aria-pressed="true" aria-controls="drive-panel">操作</button>
+<button id="camera-tab" aria-pressed="false" aria-controls="camera-panel">車載カメラ</button>
+<button id="pc-tab" aria-pressed="false" aria-controls="pc-panel">外部カメラ</button>
+</nav>
+<section id="drive-panel" aria-label="手動操作">
+<div class="pad">
+<button data-command="PF1#" disabled>前進</button>
+<button data-command="PL1#" disabled>左</button>
+<button data-command="0#" disabled>停止</button>
+<button data-command="PR1#" disabled>右</button>
+<button data-command="PB1#" disabled>後退</button>
+</div>
+<p>1回押すと短く動きます。自動走行はしません。</p>
+<p>距離：<output id="range">未取得</output>　ライン（左→右）：<output id="lines">-----</output></p>
+</section>
+<section id="camera-panel" aria-label="車載カメラ" hidden>
+<p id="photo-status" role="status">Bluetooth未接続</p>
+<div id="photo-placeholder">車載カメラの画像はまだありません</div>
+<img id="photo-image" alt="PieCarのカメラで撮影した画像" hidden>
+</section>
+<section id="pc-panel" aria-label="外部カメラ" hidden>
+<label>入力機器 <select id="pc-device"><option value="">既定のカメラ</option></select></label>
+<p id="pc-status" role="status">Bluetooth未接続</p>
+<div id="pc-placeholder">外部カメラの画像はまだありません</div>
+<video id="pc-image" muted playsinline hidden aria-label="外部カメラの映像"></video>
+</section>
+</main>
+<script src="remote.js" defer></script>
+</html>

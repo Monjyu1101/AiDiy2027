@@ -1,30 +1,17 @@
-# 1. 通信（Tiny:bit互換Bluetooth LE、設計）
+# 1. 通信：PieCar専用 Bluetooth LE（実験的機能）
 
-PieCarは実験的機能です。操作はBluetooth LEを先に検証し、Wi-Fiはカメラ映像用の候補として分離します。現段階は資料のみです。
+Tiny:bitと共通なのはNordic UARTサービスと通知・書き込みの考え方です。既存 `aidiy_tinybit` は変更せず、PieCarは別の `aidiy_piecar` として起動します。[Pi側のBLE静止画](../2_映像_camera/README.md) は別サービスで、撮影1回に対して640×400のJPEGを複数ページで返します。Wi-Fi映像は含めません。
 
-## 互換にする範囲
-
-PCは既存のaidiy_tinybitリモコンを入口にし、Raspberry PiをBLE周辺機器にします。Pi側はBlueZで広告とGATTを提供し、既存のNordic UARTサービスと書き込み・通知の組を使う設計です。車体のモーター・センサー処理は、Piカー用の実装に分けます。
-
-| 項目 | 設計 |
+| 項目 | 仕様 |
 | --- | --- |
-| 発見と接続 | 機器名は `AiDiy PieCar` とし、Tiny:bitを名乗らない。現行PC側はUARTサービスでも機器を探すので、Pi側の広告に同サービスを含め、Windowsで表示されるか確認する。 |
-| GATT | UARTサービスUUIDは `6e400001-b5a3-f393-e0a9-e50e24dcca9e`。PC側は書き込み・通知の属性で特性を識別する。通知を購読してから識別を開始する流れを踏襲する。 |
-| 識別 | 現行は `?#` への `TB3#`〜`TB9#` 応答を認識。PieCarは専用応答（案：`PC1#`）とし、PC側に判定を追加する。`TB9#` を名乗ると未実装の機能まで有効になるため使わない。識別文字列は認証ではない。 |
-| 最初の操作 | 死活確認 `H#`、明示停止 `0#`、ステップ終了 `N#`、短い手動走行 `P<方向><速度>#` の順。既存の `#` 区切りと、分割受信・連結受信の両方を確認する。旧走行命令や未対応コマンドは受理しない。 |
-| 停止条件 | 起動・切断・異常時は停止。通信監視と走行ごとの上限はPi側で独立させる。連打や死活確認で個々の走行期限を延長せず、再接続時は停止から始める。 |
-| 対象外 | カメラ映像、音声・LED演出、自動追跡は初期互換の対象外。接続できても対応済みとは扱わない。 |
+| 発見 | 広告名は `AiDiy PieCar`。PC側はその名前で探し、接続後にNUSサービス `6e400001-b5a3-f393-e0a9-e50e24dcca9e` を使う |
+| 信頼 | BlueZでペアリング・信頼設定済みの指定PCから、暗号化されたATT書き込みを受け付ける。ペアリング専用モードでは走行不可 |
+| 識別 | 通知を購読後、`?#` → `PC1#`。識別は認可の代わりではない |
+| 操作 | `PF1# / PB1# / PL1# / PR1#` は方向ごとの250msステップ。`0#` は停止。1回の応答付き書き込みにつき1フレーム |
+| 監視 | `H#` は通信の死活確認とセンサー表示用。ステップは延長せず、切断・通知解除・通信期限で停止し、自動再発進しない |
+| センサー | `S2.00,01000#` のように距離と左から右の5点を通知。欠測は距離 `--`、ラインの点 `-`。前方2cm以下（後退以外）か全点黒で停止 |
 
-## 確認順
-
-1. ダミーの車体ドライバーで、機器発見、接続、通知、識別、停止、切断・再接続を確認。
-2. Windowsの既存リモコンでTiny:bitにも接続できることを確認し、PieCarの未対応操作が表示または実行されないことを確認。
-3. 実機の型番・基板の版を確認後、初回は車輪を浮かせて手動の発進・停止を確認。車体を接地させる前に、通信断と電源再投入で意図せず動かないことを記録。
-
-## 参照
-
-- 現行コード： [PC側のBLE処理](../../tinybit_plus/aidiy_tinybit/remote/ble.js)、[接続画面](../../tinybit_plus/aidiy_tinybit/remote/remote.js)、[Tiny:bit側の受信処理](../../tinybit_plus/aidiy_tinybit/firmware/main.ts)
-- BlueZ： [GATT Manager](https://github.com/bluez/bluez/blob/master/doc/org.bluez.GattManager.rst)、[LE Advertising Manager](https://github.com/bluez/bluez/blob/master/doc/org.bluez.LEAdvertisingManager.rst)
+接続方法は[写真付き導入・操作ガイド](../3_プログラムガイド/導入と操作.md)。BlueZの[書き込み・通知仕様](https://github.com/bluez/bluez/blob/master/doc/org.bluez.GattCharacteristic.rst)を参照。クラウド試験はD-Busの疑似接続までで、実機の電波・ペアリングは未検証です。
 
 ## OSOYOO公式サンプルとの切り分け
 

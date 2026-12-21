@@ -1,0 +1,376 @@
+"""Pi用：BlueZ に PieCar 専用の BLE リモコンを登録する。既定はモーター模擬。"""
+import argparse
+import asyncio
+from contextlib import ExitStack
+import re
+import signal
+from struct import unpack
+
+from dbus_next import BusType, Message, MessageType
+from dbus_next.aio import MessageBus
+from dbus_next.errors import DBusError
+from dbus_next.service import ServiceInterface, dbus_property, method
+from dbus_next.constants import PropertyAccess
+
+from piecar_control import Control, MockMotor, Reading
+from piecar_camera import Snapshot
+
+APP = "/org/aidiy/piecar"
+SERVICE = APP + "/service0"
+ADV = "/org/aidiy/piecar_advertisement"
+IMAGE_SERVICE = APP + "/image0"
+IMAGE_CHAR = IMAGE_SERVICE + "/jpeg"
+IMAGE_CTRL = IMAGE_SERVICE + "/control"
+IMAGE_META = IMAGE_SERVICE + "/metadata"
+IMAGE_SERVICE_UUID = "d8591001-ec99-40ec-bd32-6940b3d6dbb6"
+IMAGE_CHAR_UUID = "d8591002-ec99-40ec-bd32-6940b3d6dbb6"
+IMAGE_CTRL_UUID = "d8591003-ec99-40ec-bd32-6940b3d6dbb6"
+IMAGE_META_UUID = "d8591004-ec99-40ec-bd32-6940b3d6dbb6"
+NUS = "6e40000{}-b5a3-f393-e0a9-e50e24dcca9e"
+BLUEZ = "org.bluez"
+
+
+def authorized_path(objects, adapter, peer):
+    if peer is None:
+        return None
+    for path, interfaces in objects.items():
+        if not path.startswith(adapter + "/"):
+            continue
+        values = {k: v.value for k, v in interfaces.get("org.bluez.Device1", {}).items()}
+        if (values.get("Address", "").upper() == peer
+                and all(values.get(k, False) for k in ("Trusted", "Paired", "Connected"))
+                and not values.get("Blocked", False)):
+            return path
+    return None
+
+
+class GattService(ServiceInterface):
+    def __init__(self, uuid=NUS.format(1)):
+        super().__init__("org.bluez.GattService1")
+        self.uuid = uuid
+
+    @dbus_property(access=PropertyAccess.READ)
+    def UUID(self) -> "s":
+        return self.uuid
+
+    @dbus_property(access=PropertyAccess.READ)
+    def Primary(self) -> "b":
+        return True
+
+
+class Characteristic(ServiceInterface):
+    def __init__(self, index, flags, service=SERVICE, uuid=None):
+        super().__init__("org.bluez.GattCharacteristic1")
+        self.uuid, self.service, self.flags = uuid or NUS.format(index), service, flags
+
+    @dbus_property(access=PropertyAccess.READ)
+    def UUID(self) -> "s":
+        return self.uuid
+
+    @dbus_property(access=PropertyAccess.READ)
+    def Service(self) -> "o":
+        return self.service
+
+    @dbus_property(access=PropertyAccess.READ)
+    def Flags(self) -> "as":
+        return self.flags
+
+
+class Tx(Characteristic):
+    def __init__(self, on_stop):
+        super().__init__(3, ["notify"])
+        self.active, self.value, self.on_stop = False, b"", on_stop
+
+    @dbus_property(access=PropertyAccess.READ)
+    def Value(self) -> "ay":
+        return self.value
+
+    @dbus_property(access=PropertyAccess.READ)
+    def Notifying(self) -> "b":
+        return self.active
+
+    @method()
+    def StartNotify(self):
+        self.active = True
+        self.emit_properties_changed({"Notifying": True})
+
+    @method()
+    def StopNotify(self):
+        self.active = False
+        self.on_stop()
+        self.emit_properties_changed({"Notifying": False})
+
+    def send(self, value):
+        if value is not None and self.active:
+            self.value = value
+            self.emit_properties_changed({"Value": value})
+
+
+class Rx(Characteristic):
+    def __init__(self, control, tx, snapshot=None):
+        super().__init__(2, ["write", "encrypt-write"])
+        self.control, self.tx, self.peer_path = control, tx, None
+        self.snapshot = snapshot
+
+    def update_peer(self, path):
+        if self.peer_path != path:
+            self.control.reset()
+            if self.snapshot:
+                self.snapshot.clear()
+            self.peer_path = path
+
+    def rejection(self, options):
+        peer = options["device"].value if "device" in options else None
+        if not self.peer_path or peer != self.peer_path or not self.tx.active:
+            return "org.bluez.Error.NotAuthorized", "Paired and trusted peer with notifications required"
+        if (("offset" in options and options["offset"].value)
+                or ("prepare-authorize" in options and options["prepare-authorize"].value)
+                or ("type" in options and options["type"].value != "request")):
+            return "org.bluez.Error.NotSupported", "Use a single ATT write request"
+        return None
+
+    @method()
+    def WriteValue(self, value: "ay", options: "a{sv}"):
+        rejection = self.rejection(options)
+        if rejection:
+            raise DBusError(*rejection)
+        value = bytes(value)
+        if self.snapshot and value == b"0#":
+            self.snapshot.clear()
+        if self.snapshot and self.snapshot.busy and value[:1] == b"P":
+            self.tx.send(b"XB#")
+        else:
+            self.tx.send(self.control.receive(value))
+
+
+def require_image_peer(rx, options):
+    peer = options["device"].value if "device" in options else None
+    if not peer or peer != rx.peer_path:
+        raise DBusError("org.bluez.Error.NotAuthorized", "Trusted peer required for snapshots")
+
+
+class JpegRead(Characteristic):
+    def __init__(self, rx, snapshot, *, meta=False):
+        super().__init__(0, ["read", "encrypt-read"], IMAGE_SERVICE,
+                         IMAGE_META_UUID if meta else IMAGE_CHAR_UUID)
+        self.rx, self.snapshot, self.meta = rx, snapshot, meta
+
+    @method()
+    def ReadValue(self, options: "a{sv}") -> "ay":
+        require_image_peer(self.rx, options)
+        offset = options["offset"].value if "offset" in options else 0
+        try:
+            if not self.meta:
+                return self.snapshot.data(offset)
+            value = self.snapshot.metadata()
+            if offset > len(value):
+                raise IndexError("Invalid metadata offset")
+            return value[offset:]
+        except IndexError as exc:
+            raise DBusError("org.bluez.Error.InvalidOffset", str(exc)) from exc
+
+
+class JpegControl(Characteristic):
+    def __init__(self, rx, snapshot):
+        super().__init__(0, ["write", "encrypt-write"], IMAGE_SERVICE, IMAGE_CTRL_UUID)
+        self.rx, self.snapshot = rx, snapshot
+
+    @method()
+    def WriteValue(self, value: "ay", options: "a{sv}"):
+        require_image_peer(self.rx, options)
+        keys = {key: item.value for key, item in options.items()}
+        if keys.get("offset") or keys.get("prepare-authorize") or keys.get("type", "request") != "request":
+            raise DBusError("org.bluez.Error.NotSupported", "Use a single ATT write request")
+        try:
+            if value == b"\x01":
+                self.snapshot.start()
+            elif len(value) == 11 and value[0] == 2:
+                self.snapshot.select(*unpack("<IIH", value[1:]))
+            elif value == b"\x03":
+                self.snapshot.clear()
+            else:
+                raise DBusError("org.bluez.Error.NotSupported", "Unrecognized camera command")
+        except IndexError as exc:
+            raise DBusError("org.bluez.Error.InvalidOffset", str(exc)) from exc
+        except BlockingIOError as exc:
+            raise DBusError("org.bluez.Error.InProgress", str(exc)) from exc
+
+
+class Advertisement(ServiceInterface):
+    def __init__(self, stop):
+        super().__init__("org.bluez.LEAdvertisement1")
+        self.stop = stop
+
+    @dbus_property(access=PropertyAccess.READ)
+    def Type(self) -> "s":
+        return "peripheral"
+
+    @dbus_property(access=PropertyAccess.READ)
+    def LocalName(self) -> "s":
+        return "AiDiy PieCar"
+
+    @dbus_property(access=PropertyAccess.READ)
+    def Discoverable(self) -> "b":
+        # 従来サイズの広告に収め、接続時は名前で選ぶ。GATT側のNUS UUIDは不変。
+        return True
+
+    @method()
+    def Release(self):
+        self.stop.set()
+
+
+def protect_callbacks(bluez_owner, msg):
+    # System bus上の別プロセスからハードウェア用コールバックを直接呼べないようにする。
+    if (msg.message_type == MessageType.METHOD_CALL
+            and msg.path in (SERVICE + "/rx", SERVICE + "/tx", IMAGE_CHAR, IMAGE_META, IMAGE_CTRL, ADV)
+            and msg.member in ("WriteValue", "ReadValue", "StartNotify", "StopNotify", "Release")
+            and msg.sender != bluez_owner):
+        return Message.new_error(msg, "org.bluez.Error.NotAuthorized", "BlueZ only")
+    return None
+
+
+def export_gatt(bus, rx, tx, snapshot=None):
+    def reject_write(msg):
+        # Normal rejection is not an unexpected dbus-next service exception.
+        if (msg.message_type == MessageType.METHOD_CALL and msg.path == SERVICE + "/rx"
+                and msg.member == "WriteValue" and msg.signature == "aya{sv}"):
+            reason = rx.rejection(msg.body[1])
+            if reason:
+                return Message.new_error(msg, *reason)
+        return None
+
+    bus.add_message_handler(reject_write)
+    # dbus-next adds the standard ObjectManager to explicitly exported paths.
+    bus.export(APP, ServiceInterface("org.aidiy.PieCar1"))
+    bus.export(SERVICE, GattService())
+    bus.export(SERVICE + "/rx", rx)
+    bus.export(SERVICE + "/tx", tx)
+    if snapshot is not None:
+        bus.export(IMAGE_SERVICE, GattService(IMAGE_SERVICE_UUID))
+        bus.export(IMAGE_CHAR, JpegRead(rx, snapshot))
+        bus.export(IMAGE_META, JpegRead(rx, snapshot, meta=True))
+        bus.export(IMAGE_CTRL, JpegControl(rx, snapshot))
+
+
+async def run(args, control, sample):
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for signum in (signal.SIGINT, signal.SIGTERM):
+        loop.add_signal_handler(signum, stop.set)
+    bus = await asyncio.wait_for(MessageBus(bus_type=BusType.SYSTEM).connect(), 5)
+    tasks = []
+    snapshot = Snapshot(lambda: control.direction is None) if args.camera else None
+    try:
+        owner_call = Message(destination="org.freedesktop.DBus", path="/org/freedesktop/DBus",
+                             interface="org.freedesktop.DBus", member="GetNameOwner", signature="s", body=[BLUEZ])
+        owner = await asyncio.wait_for(bus.call(owner_call), 5)
+        if owner.message_type != MessageType.METHOD_RETURN:
+            raise RuntimeError("BlueZ (bluetoothd) が見つかりません。")
+        bus.add_message_handler(lambda msg: protect_callbacks(owner.body[0], msg))
+        root = bus.get_proxy_object(BLUEZ, "/", await asyncio.wait_for(bus.introspect(BLUEZ, "/"), 5))
+        objects = root.get_interface("org.freedesktop.DBus.ObjectManager")
+        snapshot = await asyncio.wait_for(objects.call_get_managed_objects(), 5)
+        adapter = "/org/bluez/" + args.adapter
+        if not {"org.bluez.GattManager1", "org.bluez.LEAdvertisingManager1"}.issubset(snapshot.get(adapter, {})):
+            raise RuntimeError(f"{args.adapter}: BlueZ の GATT/LE 広告が使えません。")
+        adapter_obj = bus.get_proxy_object(BLUEZ, adapter, await asyncio.wait_for(bus.introspect(BLUEZ, adapter), 5))
+        gatt = adapter_obj.get_interface("org.bluez.GattManager1")
+        advertising = adapter_obj.get_interface("org.bluez.LEAdvertisingManager1")
+        tx = Tx(control.reset)
+        rx = Rx(control, tx, snapshot)
+        export_gatt(bus, rx, tx, snapshot)
+        bus.export(ADV, Advertisement(stop))
+        await asyncio.wait_for(gatt.call_register_application(APP, {}), 5)
+        await asyncio.wait_for(advertising.call_register_advertisement(ADV, {}), 5)
+
+        def on_removed(path, _):
+            if path == rx.peer_path:
+                rx.update_peer(None)
+        objects.on_interfaces_removed(on_removed)
+
+        def on_signal(msg):
+            if (msg.message_type == MessageType.SIGNAL and msg.sender == owner.body[0]
+                    and msg.path == rx.peer_path and msg.member == "PropertiesChanged"
+                    and msg.interface == "org.freedesktop.DBus.Properties" and len(msg.body) == 3
+                    and msg.body[0] == "org.bluez.Device1"):
+                _interface, changed, invalidated = msg.body
+                keys = ("Trusted", "Paired", "Connected")
+                if (any(key in invalidated or (key in changed and not changed[key].value) for key in keys)
+                        or ("Blocked" in changed and changed["Blocked"].value)):
+                    rx.update_peer(None)
+        bus.add_message_handler(on_signal)
+        match = Message(destination="org.freedesktop.DBus", path="/org/freedesktop/DBus",
+                        interface="org.freedesktop.DBus", member="AddMatch", signature="s",
+                        body=["type='signal',sender='org.bluez',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged'"])
+        reply = await asyncio.wait_for(bus.call(match), 5)
+        if reply.message_type != MessageType.METHOD_RETURN:
+            raise RuntimeError("BlueZ の切断通知を登録できません。")
+
+        async def watchdog():
+            while not stop.is_set():
+                if sample:
+                    sample.update()
+                tx.send(control.tick())
+                if snapshot is not None:
+                    snapshot.drop_expired()
+                await asyncio.sleep(0.02)
+
+        async def observe():
+            while not stop.is_set():
+                devices = await asyncio.wait_for(objects.call_get_managed_objects(), 0.30)
+                rx.update_peer(authorized_path(devices, adapter, args.peer))
+                await asyncio.sleep(0.05)
+
+        tasks = [asyncio.create_task(f()) for f in (watchdog, observe, stop.wait, bus.wait_for_disconnect)]
+        print("[OK] AiDiy PieCar BLE: " + ("ペアリング専用" if args.pairing else
+              "実機駆動" if args.drive else "模擬駆動"), flush=True)
+        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for task in done:
+            task.result()
+    finally:
+        try:
+            control.reset()
+        finally:
+            for task in tasks:
+                task.cancel()
+            if snapshot is not None:
+                await snapshot.close()
+            bus.disconnect()
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--pairing", action="store_true", help="走行コマンドを受け付けず広告する")
+    mode.add_argument("--peer", type=str.upper, help="ペアリング・信頼設定済み PC の Bluetooth アドレス")
+    parser.add_argument("--adapter", default="hci0")
+    parser.add_argument("--drive", choices=["osoyoo-v4"], help="対象基板でモーターを有効にする")
+    parser.add_argument("--sensors", choices=["osoyoo-v4"], help="対象基板でセンサーを有効にする")
+    parser.add_argument("--camera", action="store_true", help="許可済みPCへのJPEG静止画返却を有効化")
+    args = parser.parse_args()
+    if (not re.fullmatch(r"hci\d+", args.adapter)
+            or (args.peer is not None and not re.fullmatch(r"(?:[0-9A-F]{2}:){5}[0-9A-F]{2}", args.peer))
+            or (args.pairing and (args.drive or args.sensors or args.camera)) or (args.drive and not args.sensors)):
+        parser.error("アダプター・アドレスを確認してください。実機駆動にはセンサー指定も必要です。")
+    try:
+        with ExitStack() as scope:
+            sample = None
+            if args.sensors:
+                from piecar_sensors import OsoyooSensors
+                sample = OsoyooSensors()
+                scope.callback(sample.close)
+            motor = MockMotor()
+            if args.drive:
+                from piecar_motor import OsoyooV4
+                motor = OsoyooV4()
+            scope.callback(motor.close)
+            control = Control(motor, sample.read if sample else Reading)
+            asyncio.run(run(args, control, sample))
+    except (OSError, RuntimeError, DBusError, ImportError, asyncio.TimeoutError) as exc:
+        parser.exit(1, f"[NG] PieCar BLE: {exc}\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

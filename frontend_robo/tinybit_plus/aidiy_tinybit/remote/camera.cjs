@@ -41,7 +41,7 @@ function カメラ開始(ip, 表示, 異常) {
     const 追加 = JPEG抽出(frame => {
       if (closed || performance.now() - last < 32) return
       last = performance.now()
-      監視(2500)
+      clearTimeout(timer) // 受信が再開できるよう、表示期限はリモコン側で扱う。
       表示(frame)
     })
     res.on('data', chunk => { try { 追加(chunk) } catch { fail() } })

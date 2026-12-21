@@ -21,7 +21,7 @@ PieCarの通常ビルドは既存FAT32を上書きせず、現在の収録内容
 
 ## PieCar の起動
 
-`python _setup.py --target piecar` で FAT32 ビルド環境を準備し、`aidiy_piecar` を登録します。Windows は新しいターミナルで起動してください。POSIX は `~/.local/bin` を PATH に含めます。起動確認は `aidiy_piecar --check`、診断のみは `aidiy_piecar --diagnostics` です。リモコンが同梱されている版では通常起動でブラウザーが開き、診断のみの版ではその旨を表示します。実車には自動接続しません。
+`python _setup.py --target piecar` で FAT32 ビルド環境を準備し、`aidiy_piecar` を登録します。Windows は新しいターミナルで起動してください。POSIX は `~/.local/bin` を PATH に含めます。起動確認は `aidiy_piecar --check`、診断のみは `aidiy_piecar --diagnostics` です。通常起動はPC側のブラウザーリモコンを開きます。実車には自動接続しません。[Pi側の準備と対応範囲](./piecar/README.md)を参照してください。
 
 `python _cleanup.py --target piecar` は、このチェックアウトが登録したコマンドと専用環境を削除し、配布イメージと公式OSキャッシュを残します。
 

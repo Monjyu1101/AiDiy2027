@@ -1,0 +1,106 @@
+"""小型 PieCar の手動操作。入出力と時刻を注入して実機なしで検証できる。"""
+from dataclasses import dataclass
+from math import isfinite
+from time import monotonic
+
+MOTION = {"F": (1, 1), "B": (-1, -1), "L": (-1, 1), "R": (1, -1)}
+STEP_SECONDS = 0.25
+SESSION_SECONDS = 1.5
+REST_SECONDS = 0.15
+
+
+@dataclass(frozen=True)
+class Reading:
+    distance: float | None = None
+    lines: str = "-----"  # 1=黒、0=白、-=取得不可
+
+    def block(self, direction):
+        if self.lines == "11111":
+            return "L"
+        if direction != "B" and self.valid_distance and self.distance <= 2.0:
+            return "O"
+        return None
+
+    @property
+    def valid_distance(self):
+        return self.distance is not None and isfinite(self.distance) and self.distance > 0
+
+    def frame(self):
+        distance = f"{self.distance:.2f}" if self.valid_distance else "--"
+        return f"S{distance},{self.lines}#".encode("ascii")
+
+
+class Control:
+    def __init__(self, motor, read=Reading, clock=monotonic):
+        self.motor, self.read, self.clock = motor, read, clock
+        self.reset()
+
+    def reset(self):
+        self.session = self.until = self.rest = None
+        self.direction = None
+        self.motor.stop()
+
+    def halt(self, now):
+        if self.direction is not None:
+            self.direction, self.until = None, None
+            self.rest = now + REST_SECONDS
+            self.motor.stop()
+
+    def tick(self):
+        now = self.clock()
+        if self.session is not None and now >= self.session:
+            self.session = None
+            self.halt(now)
+            return b"XC#"
+        if self.direction is not None:
+            reason = self.read().block(self.direction)
+            if reason is not None or now >= self.until:
+                self.halt(now)
+                return f"X{reason or 'T'}#".encode("ascii")
+        return None
+
+    def receive(self, data):
+        now = self.clock()
+        self.tick()
+        if data == b"0#":
+            self.halt(now)
+            return b"OK#"
+        if data == b"?#":
+            self.halt(now)
+            self.session = now + SESSION_SECONDS
+            return b"PC1#"
+        if self.session is None:
+            return b"XC#"
+        if data == b"H#":
+            self.session = now + SESSION_SECONDS
+            return self.read().frame()
+        if len(data) != 4 or data[:1] != b"P" or data[-2:] != b"1#" or data[1] not in b"FBLR":
+            self.reset()
+            return b"XE#"
+        # 走行中の連打・逆転・休止中の予約を受け付けない。
+        if self.direction is not None or (self.rest is not None and now < self.rest):
+            return b"XB#"
+        direction = chr(data[1])
+        reason = self.read().block(direction)
+        if reason is not None:
+            return f"X{reason}#".encode("ascii")
+        self.direction, self.until = direction, now + STEP_SECONDS
+        try:
+            self.motor.drive(*MOTION[direction])
+        except Exception:
+            self.reset()
+            raise
+        return b"OK#"
+
+
+class MockMotor:
+    def __init__(self):
+        self.motion = (0, 0)
+
+    def drive(self, left, right):
+        self.motion = left, right
+
+    def stop(self):
+        self.motion = (0, 0)
+
+    close = stop

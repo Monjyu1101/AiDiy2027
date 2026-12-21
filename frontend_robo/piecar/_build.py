@@ -12,7 +12,8 @@ import tempfile
 PAYLOAD = Path(__file__).resolve().parent / "aidiy_piecar" / "raspi"
 DESTINATION = Path.home() / ".aidiy" / "bin" / "piecar" / "piecar-fat32.img"
 IMAGE_BYTES = 64 * 1024 * 1024
-FILES = ("README.TXT", "piecar_check.py")
+FILES = ("README.TXT", "piecar_check.py", "piecar_ble.py", "piecar_control.py",
+         "piecar_motor.py", "piecar_sensors.py", "piecar_camera.py", "requirements-runtime.txt")
 
 
 def payload_files() -> dict[str, bytes]:
@@ -27,7 +28,7 @@ def payload_files() -> dict[str, bytes]:
             {
                 "format": "aidiy-piecar-data-v1",
                 "bootable": False,
-                "stage": "diagnostics-only",
+                "stage": "experimental-ble-manual-control",
                 "files": {name: hashlib.sha256(data).hexdigest() for name, data in files.items()},
             },
             indent=2,

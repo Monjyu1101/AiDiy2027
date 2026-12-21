@@ -1,4 +1,4 @@
-# aidiy_piecar：イメージ配布（設計）
+# aidiy_piecar：イメージ配布（実験的機能）
 
 | 種別 | ファイル名（予定） | 役割 |
 | --- | --- | --- |
@@ -12,18 +12,28 @@
 
 ## 配布用FAT32イメージの作成
 
-`frontend_robo/piecar` で、ビルド専用のPython環境を使います。AiDiy用プログラムは `aidiy_piecar/raspi/` に置き、`_build.py` の明示的な収録一覧に追加します。
+PC側の `frontend_robo` で実行します。以前の診断版イメージを更新する場合だけ、最後のコマンドを使います。
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements-build.txt
-.\.venv\Scripts\python.exe _build.py
-.\.venv\Scripts\python.exe _build.py --check
+python _setup.py --target piecar
+python _build.py --target piecar
+python _build.py --replace-piecar
 ```
 
-成果物は `~/.aidiy/bin/piecar/piecar-fat32.img`（64 MiB）のFAT32データ領域です。現在は `PIECAR/` 内に読み取り専用の環境診断プログラム、案内、マニフェストを収録します。開き直してFAT形式と中身を照合し、SHA-256を表示します。既存ファイルは通常ビルドでは上書きせず、内容を更新する場合だけ `--replace` を指定します。別の出力先で確認する場合は `--output` に通常の `.img` ファイルを指定します。
+成果物は `~/.aidiy/bin/piecar/piecar-fat32.img`（64 MiB）のFAT32データ領域です。`PIECAR/` に診断、BLE手動操作、V4.0モーター・センサー処理、実行依存一覧、照合用マニフェストを収録します。生成後に内容を開き直して照合し、SHA-256を表示します。PCリモコンはリポジトリ内で `aidiy_piecar` から起動します。
 
-公式OSの元イメージは読み書きしません。配布用FATイメージはmicroSD全体へ書き込む起動用イメージではありません。Bluetooth接続・走行制御は未実装です。
+## Pi側の依存と起動
+
+公式 Raspberry Pi OS 上で `PIECAR/` の中身を作業フォルダにコピーします。BLEを使う環境ではOS側のBlueZを稼働させ、対象HATの実機確認を行う場合は公式手順でI²Cを準備します。Pi側では次を実行します。
+
+```sh
+python3 -m venv --system-site-packages .venv
+.venv/bin/python -m pip install -r requirements-runtime.txt
+.venv/bin/python piecar_check.py
+.venv/bin/python piecar_ble.py --pairing
+```
+
+続きは[写真付き導入・操作ガイド](../3_プログラムガイド/導入と操作.md)へ。走行は既定で模擬、GPIOは明示指定のときだけ使用します。イメージは起動用ではなく、公式OSも既存SDも書き換えません。
 
 ## Raspberry Pi OSの元イメージ
 

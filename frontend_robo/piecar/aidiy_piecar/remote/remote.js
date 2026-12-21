@@ -1,0 +1,416 @@
+"use strict";
+
+const piecarUUID = n => `6e40000${n}-b5a3-f393-e0a9-e50e24dcca9e`;
+const piecarName = "AiDiy PieCar";
+const stopLabels = {
+  XL: "停止：黒い停止線", XO: "停止：前方2cm以下", XT: "停止：操作時間終了",
+  XB: "走行中・休止中のため操作を見送りました", XC: "停止：接続確認切れ", XE: "停止：不明なコマンド",
+};
+
+function parseFrame(frame) {
+  if (frame === "PC1#") return {type: "hello"};
+  const sample = /^S(--|\d+\.\d{2}),([01-]{5})#$/.exec(frame);
+  if (sample) return {type: "sample", distance: sample[1], lines: sample[2]};
+  const stop = /^(X[LOTBCE])#$/.exec(frame);
+  if (stop) return {type: "status", label: stopLabels[stop[1]], expired: stop[1] === "XC"};
+  return null;
+}
+
+const photoUUID = n => `d859100${n}-ec99-40ec-bd32-6940b3d6dbb6`;
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+function checksum32(data) {
+  let crc = 0xffffffff;
+  for (const byte of data) {
+    crc ^= byte;
+    for (let i = 0; i < 8; i++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+async function readPhoto(camera, {signal, progress = () => {}, wait = pause, canRelease = () => !signal?.aborted} = {}) {
+  const check = () => signal?.throwIfAborted();
+  try {
+    check();
+    await camera.control.writeValueWithResponse(Uint8Array.of(1)); // only one exposure request
+    const start = Date.now();
+    let meta;
+    for (let attempt = 0; attempt < 40 && Date.now() - start < 8500; attempt++) {
+      check();
+      meta = await camera.meta.readValue();
+      if (meta.byteLength !== 16 || meta.getUint8(0) !== 2) throw new Error("カメラの通信仕様が一致しません");
+      if (meta.getUint8(1) === 2) break;
+      if (meta.getUint8(1) !== 1) throw new Error("カメラから画像を取得できません");
+      await wait(200);
+    }
+    if (!meta || meta.getUint8(1) !== 2) throw new Error("カメラの応答がありません");
+    const id = meta.getUint32(2, true), size = meta.getUint32(6, true);
+    const expected = meta.getUint32(10, true);
+    if (size < 4 || size > 96 * 1024 || !id) throw new Error("画像のサイズ情報が無効です");
+    let limit = meta.getUint16(14, true);
+    if (!limit || limit > 480) throw new Error("画像の分割サイズが無効です");
+    const image = new Uint8Array(size);
+    const request = new DataView(new ArrayBuffer(11));
+    request.setUint8(0, 2);
+    request.setUint32(1, id, true);
+    for (let offset = 0; offset < size;) {
+      check();
+      const count = Math.min(limit, size - offset);
+      request.setUint32(5, offset, true);
+      request.setUint16(9, count, true);
+      await camera.control.writeValueWithResponse(request);
+      const page = await camera.data.readValue();
+      const got = page.byteLength - 8;
+      if (got < 1 || got > count || page.getUint32(0, true) !== id || page.getUint32(4, true) !== offset) {
+        throw new Error("画像の分割データが一致しません");
+      }
+      image.set(new Uint8Array(page.buffer, page.byteOffset + 8, got), offset);
+      offset += got;
+      if (got < count) limit = got; // host with no long-read support: smaller subsequent pages
+      progress(offset, size);
+    }
+    check();
+    if (checksum32(image) !== expected || image[0] !== 255 || image[1] !== 216 ||
+        image[size - 2] !== 255 || image[size - 1] !== 217) throw new Error("画像の照合に失敗しました");
+    return image;
+  } finally {
+    if (canRelease()) await camera.control.writeValueWithResponse(Uint8Array.of(3)).catch(() => {});
+  }
+}
+
+function setupPage(doc, bluetooth, {staleMs = 3500, frameGapMs = 300, retryMs = 1500, media = globalThis.navigator?.mediaDevices} = {}) {
+  const get = id => doc.getElementById(id);
+  const buttons = [...doc.querySelectorAll("[data-command]")];
+  const connect = get("connect"), disconnect = get("disconnect");
+  const driveTab = get("drive-tab"), cameraTab = get("camera-tab");
+  const photoImage = get("photo-image"), photoStatus = get("photo-status"), placeholder = get("photo-placeholder");
+  const pcTab = get("pc-tab"), pcVideo = get("pc-image"), pcStatus = get("pc-status");
+  const pcPlaceholder = get("pc-placeholder"), pcDevice = get("pc-device");
+  let selected = "drive", external = null;
+  const cameraSelected = () => selected === "camera";
+  function setExternalVisible(visible) {
+    if (!pcVideo) return;
+    pcVideo.hidden = !external?.stream;
+    if (visible) delete pcVideo.dataset.waiting;
+    else pcVideo.dataset.waiting = "";
+    pcPlaceholder.hidden = visible;
+  }
+
+  function closeExternal(message) {
+    const session = external;
+    external = null;
+    if (session) {
+      clearTimeout(session.timer);
+      if (session.frame != null) pcVideo.cancelVideoFrameCallback(session.frame);
+      for (const track of session.stream?.getTracks() || []) track.stop();
+    }
+    if (!pcVideo) return;
+    pcVideo.srcObject = null;
+    setExternalVisible(false);
+    pcStatus.textContent = message;
+  }
+
+  async function syncExternal() {
+    if (selected !== "pc" || external || doc.hidden || !connection?.ready || connection.photo) return;
+    if (!media?.getUserMedia || !pcVideo?.requestVideoFrameCallback) {
+      pcStatus.textContent = "この環境では外部カメラを利用できません";
+      return;
+    }
+    const session = {};
+    external = session;
+    pcStatus.textContent = "外部カメラに接続中…";
+    const active = () => session === external;
+    try {
+      const deviceId = pcDevice.value;
+      const video = {width:{ideal:640},height:{ideal:400},...(deviceId && {deviceId:{exact:deviceId}})};
+      const stream = await media.getUserMedia({video,audio:false});
+      if (!active()) {
+        for (const track of stream.getTracks()) track.stop();
+        return;
+      }
+      session.stream = stream;
+      const track = stream.getVideoTracks()[0];
+      if (!track || track.readyState === "ended") throw new Error("外部カメラが見つかりません");
+      track.addEventListener("ended", () => {
+        if (active()) closeExternal("外部カメラの接続が切れました");
+      }, {once:true});
+      pcVideo.srcObject = stream;
+      setExternalVisible(false);
+      pcStatus.textContent = "画像待ち…";
+      await pcVideo.play();
+      if (!active()) return;
+      const frame = (now, metadata) => {
+        if (!active()) return;
+        session.frame = pcVideo.requestVideoFrameCallback(frame);
+        if (track.muted || pcVideo.readyState < 2 || (metadata.captureTime > 0 && now - metadata.captureTime > 950)) return;
+        setExternalVisible(true);
+        if (pcStatus.textContent !== "表示中") pcStatus.textContent = "表示中";
+        clearTimeout(session.timer);
+        session.timer = setTimeout(() => {
+          if (!active()) return;
+          setExternalVisible(false);
+          pcStatus.textContent = "次の画像を待っています";
+        },staleMs);
+      };
+      session.frame = pcVideo.requestVideoFrameCallback(frame);
+      const devices = await media.enumerateDevices?.().catch(() => []) || [];
+      if (!active()) return;
+      pcDevice.options.length = 1;
+      for (const device of devices.filter(d => d.kind === "videoinput" && d.deviceId && d.deviceId !== "default")) {
+        const opt = doc.createElement("option");
+        opt.value = device.deviceId;
+        opt.textContent = device.label || `カメラ ${pcDevice.options.length}`;
+        pcDevice.append(opt);
+      }
+      if ([...pcDevice.options].some(opt => opt.value === deviceId)) pcDevice.value = deviceId;
+    } catch (error) {
+      if (active()) closeExternal(error.name === "NotAllowedError"
+        ? "ブラウザーでカメラの利用を許可してください" : "外部カメラを開けませんでした");
+    }
+  }
+  let photoUrl = null, staleTimer = null, nextFrame = null;
+  function clearPhoto() {
+    clearTimeout(staleTimer);
+    if (photoUrl) URL.revokeObjectURL(photoUrl);
+    photoUrl = null;
+    if (photoImage) {
+      photoImage.removeAttribute("src");
+      photoImage.hidden = true;
+    }
+    if (placeholder) placeholder.hidden = false;
+  }
+  let connection = null;
+  const status = label => { get("status").textContent = label; };
+  const redraw = () => {
+    connect.disabled = !!connection || !bluetooth;
+    disconnect.disabled = !connection;
+    for (const button of buttons) {
+      button.disabled = !!connection?.photo || selected !== "drive" || !connection?.ready;
+    }
+  };
+
+  function close(label = "未接続") {
+    const c = connection;
+    connection = null;
+    clearTimeout(nextFrame);
+    closeExternal("Bluetooth未接続");
+    if (c) {
+      clearInterval(c.timer);
+      c.photo?.abort();
+      c.tx?.removeEventListener("characteristicvaluechanged", c.onFrame);
+      c.device?.removeEventListener("gattserverdisconnected", c.onDisconnect);
+      c.device?.gatt.disconnect();
+    }
+    get("range").textContent = "未取得";
+    get("lines").textContent = "-----";
+    clearPhoto();
+    if (photoStatus) photoStatus.textContent = "Bluetooth未接続";
+    status(label);
+    redraw();
+  }
+
+  async function write(c, command) {
+    if (!c.rx || c.busy || c !== connection) return;
+    c.busy = true;
+    try {
+      await c.rx.writeValueWithResponse(new TextEncoder().encode(command));
+    } catch (e) {
+      if (c.ready && c === connection) close(`通信を終了しました：${e.message}`);
+    } finally {
+      c.busy = false;
+      if (c === connection && c.pendingStop) {
+        c.pendingStop = false;
+        void write(c, "0#");
+      }
+    }
+  }
+
+  connect.addEventListener("click", async () => {
+    if (connection || !bluetooth) return;
+    const c = {ready: false};
+    connection = c;
+    status("接続中…");
+    redraw();
+    const stillHere = () => c === connection;
+    try {
+      c.device = await bluetooth.requestDevice({filters: [{name: piecarName}], optionalServices: [piecarUUID(1), photoUUID(1)]});
+      if (!stillHere()) return;
+      const gatt = await c.device.gatt.connect();
+      if (!stillHere()) {
+        c.device.gatt.disconnect();
+        return;
+      }
+      c.onDisconnect = () => { if (stillHere()) close("Bluetoothが切断されました"); };
+      c.device.addEventListener("gattserverdisconnected", c.onDisconnect);
+      const service = await gatt.getPrimaryService(piecarUUID(1));
+      c.rx = await service.getCharacteristic(piecarUUID(2));
+      c.tx = await service.getCharacteristic(piecarUUID(3));
+      if (cameraTab) {
+        try {
+          const pictures = await gatt.getPrimaryService(photoUUID(1));
+          c.camera = {
+            control: await pictures.getCharacteristic(photoUUID(3)),
+            meta: await pictures.getCharacteristic(photoUUID(4)),
+            data: await pictures.getCharacteristic(photoUUID(2)),
+          };
+        } catch {
+          c.camera = null; // This Pi may have been started without --camera.
+        }
+        if (stillHere()) photoStatus.textContent = c.camera ? "カメラ待機中" : "Pi側のカメラ機能が無効です";
+      }
+      if (!stillHere()) return;
+      c.onFrame = event => {
+        if (!stillHere()) return;
+        const frame = parseFrame(new TextDecoder().decode(event.target.value));
+        if (frame?.type === "hello") {
+          c.ready = true;
+          c.lastRx = Date.now();
+          status("接続済み · PieCar PC1");
+          redraw();
+          if (!c.photo) { schedulePhoto(); void syncExternal(); }
+        } else if (frame?.type === "sample") {
+          c.lastRx = Date.now();
+          get("range").textContent = frame.distance === "--" ? "未取得" : `${frame.distance} cm`;
+          get("lines").textContent = frame.lines;
+        } else if (frame?.type === "status") {
+          if (frame.expired) {
+            // While receiving a picture, the driving lease is intentionally not renewed.
+            if (!c.photo) close(frame.label);
+          } else status(frame.label);
+        }
+      };
+      c.tx.addEventListener("characteristicvaluechanged", c.onFrame);
+      await c.tx.startNotifications();
+      if (!stillHere()) return;
+      const started = Date.now();
+      c.timer = setInterval(() => {
+        if (c.photo) return; // GATT operations from the photo and controls must not overlap.
+        if (Date.now() - (c.lastRx || started) > (c.ready ? 1400 : 4500)) {
+          close(c.ready ? "応答が途絶えました" : "応答なし：ペアリングとPi側の信頼設定を確認してください");
+          return;
+        }
+        void write(c, c.ready ? "H#" : "?#");
+      }, 300);
+      void write(c, "?#");
+    } catch (e) {
+      if (stillHere()) close(`接続できませんでした：${e.message}`);
+    }
+  });
+
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      const c = connection;
+      if (!c?.ready || c.photo || selected !== "drive" || doc.hidden) return;
+      if (button.dataset.command === "0#" && c.busy) c.pendingStop = true;
+      else void write(c, button.dataset.command);
+    });
+  }
+  function schedulePhoto(delay = 0) {
+    clearTimeout(nextFrame);
+    if (cameraSelected() && !doc.hidden && connection?.ready && connection.camera && !connection.photo) {
+      nextFrame = setTimeout(takePhoto, delay);
+    }
+  }
+
+  async function takePhoto() {
+    const c = connection;
+    if (!cameraSelected() || doc.hidden || !c?.ready || c.photo || !c.camera) return;
+    c.photo = new AbortController();
+    const signal = c.photo.signal;
+    const active = () => c === connection && cameraSelected() && !signal.aborted;
+    const timer = setTimeout(() => { if (c === connection) close("画像転送の時間を超えたため切断しました"); }, 185000);
+    let delay = frameGapMs;
+    redraw();
+    try {
+      photoStatus.textContent = "撮影中…";
+      const deadline = Date.now() + 1500;
+      while (c.busy && Date.now() < deadline) {
+        await pause(30);
+        signal.throwIfAborted();
+      }
+      signal.throwIfAborted();
+      if (c.busy) throw new Error("操作チャネルが使用中です");
+      await c.rx.writeValueWithResponse(new TextEncoder().encode("0#"));
+      const image = await readPhoto(c.camera, {signal, canRelease: () => c === connection, progress(received, total) {
+        if (active()) photoStatus.textContent = `受信中：${Math.floor(100 * received / total)}%`;
+      }});
+      if (!active()) return;
+      clearPhoto();
+      photoUrl = URL.createObjectURL(new Blob([image], {type: "image/jpeg"}));
+      photoImage.src = photoUrl;
+      photoImage.hidden = false;
+      if (placeholder) placeholder.hidden = true;
+      photoStatus.textContent = "640×400 カラーJPEG";
+      staleTimer = setTimeout(clearPhoto, staleMs);
+    } catch (error) {
+      if (active()) {
+        photoStatus.textContent = `撮影できませんでした：${error.message}`;
+        delay = retryMs;
+      }
+    } finally {
+      clearTimeout(timer);
+      if (c === connection) {
+        c.ready = false;
+        c.lastRx = Date.now();
+        // Keep the camera lock through the control handshake; only this frame schedules its successor.
+        await write(c, "?#");
+        c.photo = null;
+        if (c === connection) {
+          redraw();
+          schedulePhoto(delay);
+          void syncExternal();
+        }
+      }
+    }
+  }
+
+  function selectTab(tab) {
+    if (selected === tab) {
+      if (tab === "pc") void syncExternal();
+      return;
+    }
+    const previous = selected;
+    selected = tab;
+    for (const [name,button] of [["drive",driveTab],["camera",cameraTab],["pc",pcTab]]) {
+      if (!button) continue;
+      button.setAttribute("aria-pressed", String(tab === name));
+      get(`${name}-panel`).hidden = tab !== name;
+    }
+    if (previous === "camera") {
+      clearTimeout(nextFrame);
+      connection?.photo?.abort();
+      clearPhoto();
+    }
+    if (previous === "pc") closeExternal("外部カメラ待機中");
+    if (tab === "camera" && connection?.ready && connection.camera) {
+      photoStatus.textContent = "画像待ち…";
+      schedulePhoto();
+    } else if (tab === "pc") {
+      const c = connection;
+      if (c?.ready && !c.photo) {
+        if (c.busy) c.pendingStop = true;
+        else void write(c,"0#");
+      }
+      if (!c) pcStatus.textContent = "Bluetooth未接続";
+      void syncExternal();
+    }
+    redraw();
+  }
+  cameraTab?.addEventListener("click", () => selectTab("camera"));
+  driveTab?.addEventListener("click", () => selectTab("drive"));
+  pcTab?.addEventListener("click", () => selectTab("pc"));
+  pcDevice?.addEventListener("change", () => {
+    closeExternal("外部カメラ待機中");
+    void syncExternal();
+  });
+  disconnect.addEventListener("click", () => close());
+  doc.addEventListener("visibilitychange", () => {
+    if (doc.hidden && connection) close("画面を離れたため切断しました");
+  });
+  if (!bluetooth) status("Web Bluetooth対応のChrome等でこの画面を開いてください。");
+  redraw();
+  return {close};
+}
+
+if (typeof module !== "undefined") module.exports = {parseFrame, setupPage, readPhoto, checksum32};
+if (typeof document !== "undefined") setupPage(document, navigator.bluetooth);

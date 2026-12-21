@@ -14,7 +14,7 @@
 
 | パス | 役割 |
 |---|---|
-| `_setup.py` / `_build.py` / `_cleanup.py` | Tiny:bit・PieCarの共通入口。既定は両方、個別は `--target` で選択 |
+| `_setup.py` / `_build.py` / `_cleanup.py` | Tiny:bit・PieCarの共通入口。引数なしは実行確認、`--auto` は両方 |
 | `_robo_targets.py` / `piecar/.piecar/` | 対象振り分け・PieCar専用ビルド環境。配布ファイル、OSキャッシュと分離 |
 | `aidiy_tinybit.cmd` / `aidiy_tinybit` | Windows / POSIX シェル向けの起動入口。リモコンからの USB 自動転送は Windows のみ。起動スクリプトの提供は実機対応の保証とは別 |
 | `tinybit_plus/aidiy_tinybit/remote/` | リモコン。Electron の起動・IPC、BLE、映像、画面と自動テスト |
@@ -32,6 +32,6 @@
 
 ### PieCar の PC 起動
 
-`_setup.py --target piecar` は `_piecar_launcher.py` 経由で AiDiy 共通のランチャーを登録する。入口は `piecar/aidiy_piecar/launch.py`。クリーンアップは同じ配置元のコマンドだけを削除し、生成済みイメージは削除しない。環境確認とブラウザー起動を走行処理から分離する。
+`_setup.py --target piecar` は `_piecar_launcher.py` 経由で AiDiy 共通のランチャーを登録する。入口は `piecar/aidiy_piecar/launch.py`。クリーンアップは同じ配置元のコマンドだけを削除し、生成済みイメージは削除しない。環境確認とブラウザー起動を走行処理から分離する。Pi側は `piecar/aidiy_piecar/raspi/piecar_ble.py` が入口。模擬駆動を既定とし、実機は確認したV4.0基板でのみ有効化する。実行期限と停止判定はPC側ではなくPi側で保持する。
 
 共通3コマンドは引数なしの場合に実行確認を行い、`a` で両方、`y` で製品別選択に進む。明示された `--target` または `--auto` は確認を省略する。書き換え用フラグは従来どおり明示指定が必要。

@@ -1,0 +1,247 @@
+"""実機を使わず、定義値・BLEの認可・停止処理を検証する。"""
+import asyncio
+from pathlib import Path
+import shutil
+import subprocess
+from struct import pack, unpack
+import sys
+import tempfile
+from types import SimpleNamespace
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "aidiy_piecar/raspi"))
+
+from dbus_next import Message, Variant
+from dbus_next.aio import MessageBus
+from dbus_next.auth import AuthAnnonymous
+from dbus_next.errors import DBusError
+
+from piecar_ble import (APP, IMAGE_CHAR, IMAGE_CTRL, IMAGE_META, SERVICE, Rx, Tx, authorized_path, export_gatt, protect_callbacks)
+from piecar_control import Control, MockMotor, Reading
+from piecar_camera import Snapshot
+from piecar_sensors import OsoyooSensors, cm_from_pulse
+
+
+class Motion(unittest.TestCase):
+    def setUp(self):
+        self.now = 10.0
+        self.sample = Reading()
+        self.motor = MockMotor()
+        self.control = Control(self.motor, lambda: self.sample, lambda: self.now)
+
+    def test_handshake_only_arms_not_drives(self):
+        self.assertEqual(self.control.receive(b"PF1#"), b"XC#")
+        self.assertEqual(self.control.receive(b"?#"), b"PC1#")
+        self.assertEqual(self.motor.motion, (0, 0))
+
+    def test_hold_and_heartbeat_do_not_extend_and_no_reverse(self):
+        self.control.receive(b"?#")
+        self.assertEqual(self.control.receive(b"PF1#"), b"OK#")
+        self.now += 0.1
+        self.assertEqual(self.control.receive(b"PB1#"), b"XB#")
+        self.assertTrue(self.control.receive(b"H#").startswith(b"S"))
+        self.assertEqual(self.motor.motion, (1, 1))
+        self.now += 0.15
+        self.assertEqual(self.control.tick(), b"XT#")
+        self.assertEqual(self.motor.motion, (0, 0))
+        self.assertEqual(self.control.receive(b"PF1#"), b"XB#")
+
+    def test_expired_session_and_manual_stop(self):
+        self.control.receive(b"?#")
+        self.control.receive(b"PR1#")
+        self.assertEqual(self.control.receive(b"0#"), b"OK#")
+        self.assertEqual(self.motor.motion, (0, 0))
+        self.now += 2
+        self.assertEqual(self.control.receive(b"PB1#"), b"XC#")
+
+    def test_disconnect_and_reconnect_no_auto_resume(self):
+        self.control.receive(b"?#")
+        self.control.receive(b"PR1#")
+        self.control.reset()
+        self.assertEqual(self.motor.motion, (0, 0))
+        self.assertEqual(self.control.receive(b"?#"), b"PC1#")
+        self.assertEqual(self.motor.motion, (0, 0))
+
+    def test_boundary_before_rounding(self):
+        for distance, expected in [(1.99, "O"), (2.0, "O"), (2.0001, None), (2.01, None)]:
+            with self.subTest(distance=distance):
+                pulse = distance / 17150
+                self.assertEqual(Reading(cm_from_pulse(pulse)).block("F"), expected)
+
+    def test_missing_readings_independent(self):
+        cases = [
+            (Reading(2, "-----"), "O"), (Reading(None, "11111"), "L"),
+            (Reading(None, "1111-"), None), (Reading(None, "-----"), None),
+            (Reading(0, "00000"), None), (Reading(float("nan")), None),
+        ]
+        for sample, expected in cases:
+            with self.subTest(sample=sample):
+                self.assertEqual(sample.block("R"), expected)
+        self.assertIsNone(Reading(2, "00000").block("B"))
+
+    def test_stop_on_sensor_change_during_motion(self):
+        self.control.receive(b"?#")
+        self.control.receive(b"PF1#")
+        self.sample = Reading(2.0)
+        self.assertEqual(self.control.tick(), b"XO#")
+        self.assertEqual(self.motor.motion, (0, 0))
+
+    def test_reject_partial_combined_or_unsupported_packets(self):
+        for frame in (b"P", b"PF1#PB1#", b"PF2#", b"foo"):
+            self.control.receive(b"?#")
+            self.assertEqual(self.control.receive(frame), b"XE#")
+            self.assertEqual(self.motor.motion, (0, 0))
+
+    def test_distance_frame_is_bounded_with_unavailable_values(self):
+        self.assertEqual(Reading().frame(), b"S--,-----#")
+        self.assertEqual(Reading(2, "01000").frame(), b"S2.00,01000#")
+        self.assertIsNone(cm_from_pulse(0))
+        self.assertIsNone(cm_from_pulse(.1))
+
+
+class SensorInput(unittest.TestCase):
+    def test_missing_pin_and_stale_echo_are_reported_independently(self):
+        from threading import Lock
+
+        class MissingPin:
+            @property
+            def is_active(self):
+                raise OSError("sensor missing")
+
+        sensors = object.__new__(OsoyooSensors)
+        sensors.clock, sensors.lock = lambda: 10.0, Lock()
+        sensors.lines = [SimpleNamespace(is_active=False)] * 4 + [MissingPin()]
+        sensors.last = (9.9, 2.0)
+        reading = sensors.read()
+        self.assertEqual(reading.lines, "1111-")
+        self.assertEqual(reading.block("F"), "O")
+        sensors.last = (9.0, 2.0)
+        reading = sensors.read()
+        self.assertIsNone(reading.distance)
+        self.assertIsNone(reading.block("F"))
+
+
+class Bluetooth(unittest.TestCase):
+    def setUp(self):
+        self.motor = MockMotor()
+        self.control = Control(self.motor)
+        self.tx = Tx(self.control.reset)
+        self.rx = Rx(self.control, self.tx)
+        self.peer = "/org/bluez/hci0/dev_test"
+        self.options = {"device": Variant("o", self.peer)}
+
+    def test_peer_requires_paired_trusted_connected_and_not_blocked(self):
+        props = {"Address": Variant("s", "AA:AA:AA:AA:AA:AA"),
+                 **{k: Variant("b", True) for k in ("Trusted", "Paired", "Connected")}}
+        snapshot = {self.peer: {"org.bluez.Device1": props}}
+        def peer():
+            return authorized_path(snapshot, "/org/bluez/hci0", "AA:AA:AA:AA:AA:AA")
+        self.assertEqual(peer(), self.peer)
+        for k in ("Trusted", "Paired", "Connected"):
+            props[k] = Variant("b", False)
+            self.assertIsNone(peer())
+            props[k] = Variant("b", True)
+        props["Blocked"] = Variant("b", True)
+        self.assertIsNone(peer())
+
+    def test_host_process_cannot_call_bluez_callbacks(self):
+        call = Message(path=SERVICE + "/rx", member="WriteValue", serial=1, sender=":1.6")
+        self.assertEqual(protect_callbacks(":1.5", call).error_name, "org.bluez.Error.NotAuthorized")
+        self.assertIsNone(protect_callbacks(":1.6", call))
+
+    def test_disconnect_binding_stops_motor(self):
+        self.tx.active = True
+        self.rx.update_peer(self.peer)
+        self.control.receive(b"?#")
+        self.control.receive(b"PF1#")
+        self.rx.update_peer(None)
+        self.assertEqual(self.motor.motion, (0, 0))
+
+    @unittest.skipUnless(shutil.which("dbus-daemon"), "requires private dbus-daemon")
+    def test_dbus_exports_and_write_authorization(self):
+        async def check(address):
+            server = await MessageBus(bus_address=address, auth=AuthAnnonymous()).connect()
+            client = await MessageBus(bus_address=address, auth=AuthAnnonymous()).connect()
+            try:
+                started, finish = asyncio.Event(), asyncio.Event()
+                jpeg = b"\xff\xd8" + bytes(200) + b"\xff\xd9"
+
+                async def capture():
+                    started.set()
+                    await finish.wait()
+                    return jpeg
+
+                camera = self.rx.snapshot = Snapshot(lambda: self.control.direction is None, capture)
+                export_gatt(server, self.rx, self.tx, camera)
+                service = server.unique_name
+                root = client.get_proxy_object(service, APP, await client.introspect(service, APP))
+                objects = await root.get_interface("org.freedesktop.DBus.ObjectManager").call_get_managed_objects()
+                self.assertIn(SERVICE + "/rx", objects)
+                self.assertIn(IMAGE_CHAR, objects)
+                char = SERVICE + "/rx"
+                proxy = client.get_proxy_object(service, char, await client.introspect(service, char))
+                api = proxy.get_interface("org.bluez.GattCharacteristic1")
+                with self.assertRaisesRegex(DBusError, "Paired and trusted"):
+                    await api.call_write_value(b"PF1#", self.options)
+                notify = SERVICE + "/tx"
+                proxy_tx = client.get_proxy_object(service, notify, await client.introspect(service, notify))
+                notify_api = proxy_tx.get_interface("org.bluez.GattCharacteristic1")
+                await notify_api.call_start_notify()
+                self.rx.update_peer(self.peer)
+                with self.assertRaises(DBusError):
+                    await api.call_write_value(b"?#", {"device": Variant("o", "/wrong")})
+                with self.assertRaises(DBusError):
+                    await api.call_write_value(b"?#", {**self.options, "offset": Variant("q", 1)})
+                await api.call_write_value(b"?#", self.options)
+                self.assertEqual(self.tx.value, b"PC1#")
+                def proxy(path):
+                    async def cache():
+                        interface = client.get_proxy_object(service, path, await client.introspect(service, path))
+                        return interface.get_interface("org.bluez.GattCharacteristic1")
+                    return cache()
+                image = await proxy(IMAGE_CHAR)
+                meta = await proxy(IMAGE_META)
+                photo = await proxy(IMAGE_CTRL)
+                self.assertIn("encrypt-read", await image.get_flags())
+                await photo.call_write_value(b"\x01", self.options)
+                await started.wait()
+                await api.call_write_value(b"PF1#", self.options)
+                self.assertEqual(self.motor.motion, (0, 0))
+                finish.set()
+                await camera.task
+                _version, _state, generation, length, _crc, _limit = unpack(
+                    "<BBIIIH", await meta.call_read_value(self.options))
+                await photo.call_write_value(pack("<BIIH", 2, generation, 0, length), self.options)
+                self.assertEqual(await image.call_read_value(self.options), pack("<II", generation, 0) + jpeg)
+                self.assertEqual(await image.call_read_value({**self.options, "offset": Variant("q", 22)}),
+                                 jpeg[14:])
+                await photo.call_write_value(b"\x03", self.options)
+                await api.call_write_value(b"PF1#", self.options)
+                self.assertEqual(self.motor.motion, (1, 1))
+                await notify_api.call_stop_notify()
+                self.assertEqual(self.motor.motion, (0, 0))
+            finally:
+                client.disconnect()
+                server.disconnect()
+                await asyncio.gather(client.wait_for_disconnect(), server.wait_for_disconnect())
+
+        with tempfile.TemporaryDirectory(prefix="piecar-dbus-") as tmp:
+            config = Path(tmp) / "dbus.conf"
+            # 模擬オブジェクトだけの一時バス。Pi実行時はこのバス設定を使用しない。
+            config.write_text(
+                '<busconfig><type>session</type>'
+                '<listen>tcp:host=127.0.0.1,port=0,family=ipv4</listen>'
+                '<auth>ANONYMOUS</auth><allow_anonymous/>'
+                '<policy context="default"><allow send_destination="*"/>'
+                '<allow receive_sender="*"/><allow own="*"/></policy></busconfig>',
+                encoding="utf-8",
+            )
+            with subprocess.Popen(["dbus-daemon", f"--config-file={config}", "--nofork",
+                                   "--print-address=1"], stdout=subprocess.PIPE, text=True) as bus:
+                try:
+                    address = bus.stdout.readline().strip()
+                    self.assertTrue(address.startswith("tcp:host=127.0.0.1,"))
+                    asyncio.run(asyncio.wait_for(check(address), 6))
+                finally:
+                    if bus.poll() is None:
+                        bus.terminate()

@@ -1282,6 +1282,8 @@ function 模擬リモコン(転送対応, 機体あり=true) {
   b.send('K1')
   const 送信 = [], キー割当 = new Map(), 部品 = new Map()
   let 転送画面 = 0
+  const 期限 = new Map(), 映像要求 = []
+  let now = 0, nextTimer = 0, 画像通知
   class 要素 {
     constructor(name) {
       this.name = name
@@ -1294,6 +1296,7 @@ function 模擬リモコン(転送対応, 機体あり=true) {
     }
     addEventListener() {}
     setAttribute() {}
+    removeAttribute(name) { delete this[name] }
     hasAttribute() { return false }
     append(...nodes) { this.children.push(...nodes) }
     replaceChildren(...nodes) { this.children = nodes }
@@ -1310,13 +1313,17 @@ function 模擬リモコン(転送対応, 機体あり=true) {
     return 部品.get(id)
   }
   const api = {
-    停止(){},終了前(){},機器一覧(){},映像エラー(){},画像(){},
+    停止(){},終了前(){},機器一覧(){},映像エラー(){},画像(fn){画像通知=fn},
+    映像(id,ip){映像要求.push([id,ip])},
     PC環境(){ return null },
     プログラム転送(){ 転送画面++; return true }
   }
   const context = vm.createContext({
-    TextEncoder,TextDecoder,URLSearchParams,performance,
-    setTimeout(){return 0},clearTimeout(){},setInterval(){return 0},clearInterval(){},
+    TextEncoder,TextDecoder,URLSearchParams,Blob,URL,Image:class { async decode(){} },
+    Option:class { constructor(text,value){this.text=text;this.value=value} },
+    performance:{now:()=>now},
+    setTimeout(fn,ms){const id=++nextTimer; 期限.set(id,{fn,at:now+ms});return id},
+    clearTimeout(id){期限.delete(id)},setInterval(){return 0},clearInterval(){},
     document:{getElementById:el,querySelectorAll:()=>[],hasFocus:()=>true,
       addEventListener(){},createElement:name=>new 要素(name),hidden:false},
     navigator:{},
@@ -1332,7 +1339,18 @@ function 模擬リモコン(転送対応, 機体あり=true) {
     Object.assign(本体,{接続済:true,拡張:true,顔対応:true,自動追跡:true,音声対応:true,顔状態:2,
       tx:{properties:{write:true},writeValueWithResponse(data){write(new TextDecoder().decode(data))}}})`,context)
   return {
-    b,el,送信,転送画面:()=>転送画面,
+    b,el,送信,転送画面:()=>転送画面,映像要求,
+    evaluate:code=>vm.runInContext(code,context),
+    async 画像(id){await 画像通知(id,Uint8Array.of(255,216,255,217),Date.now())},
+    時間(ms) {
+      const end=now+ms
+      for (;;) {
+        const due=[...期限].sort((a,b)=>a[1].at-b[1].at)[0]
+        if (!due || due[1].at>end) break
+        期限.delete(due[0]); now=due[1].at; due[1].fn()
+      }
+      now=end
+    },
     受信で顔確認(n=5) {for(let i=0;i<n;i++){b.wait(1000);b.send('H')} b.frame(左枠);b.frame(左枠)},
     キー(code, tag='div') {
       let prevented=false
@@ -1376,4 +1394,49 @@ test('USB 自動転送を利用できない環境ではボタンも転送要求�
   await windows.el('transfer').onclick() // 実際の IPC は模擬する。
   assert.equal(windows.転送画面(),1)
   assert.equal(windows.el('transfer').hidden,true)
+})
+
+test('車載はBluetooth接続・タブ選択で自動表示し、最後の画像から3.5秒で初期表示に戻る',async()=>{
+  const m=模擬リモコン(false,false)
+  m.el('ip').value='192.168.4.1'
+  m.el('onboard').onclick()
+  assert.deepEqual(m.映像要求,[])
+  m.evaluate('本体={接続済:true,センサー値:()=>null,切断する:async()=>true}; 映像開始()')
+  const [id,ip]=m.映像要求.at(-1)
+  assert.equal(ip,'192.168.4.1')
+  await m.画像(id)
+  assert.equal(m.el('placeholder').hidden,true)
+  m.時間(3499)
+  assert.equal(m.el('feed').hidden,false)
+  m.時間(1)
+  assert.equal(m.el('placeholder').hidden,false)
+  assert.equal(m.el('feed').hidden,true)
+  await m.画像(id)
+  assert.equal(m.el('feed').hidden,false)
+  m.el('noCamera').onclick()
+  assert.equal(m.映像要求.at(-1)[1],null)
+  await m.画像(id)
+  assert.equal(m.el('feed').hidden,true)
+  assert.equal(m.映像要求.length,2)
+})
+
+test('外部入力も最後の有効画像から3.5秒、切替後の遅い画像は使わない',async()=>{
+  const m=模擬リモコン(false,false)
+  m.evaluate(`本体={接続済:true,センサー値:()=>null};
+    let cameraCallback, closeCount=0;
+    外部入力.開く=(_,frame)=>{cameraCallback=frame};
+    外部入力.閉じる=()=>{closeCount++}`)
+  m.el('pc').onclick()
+  await m.evaluate('cameraCallback(performance.now())')
+  assert.equal(m.el('placeholder').hidden,true)
+  m.時間(3000)
+  await m.evaluate('cameraCallback(performance.now())')
+  m.時間(3499)
+  assert.equal(m.el('placeholder').hidden,true)
+  m.時間(1)
+  assert.equal(m.el('placeholder').hidden,false)
+  m.el('noCamera').onclick()
+  assert.equal(m.evaluate('closeCount'),2)
+  await m.evaluate('cameraCallback(performance.now())')
+  assert.equal(m.el('placeholder').hidden,false)
 })

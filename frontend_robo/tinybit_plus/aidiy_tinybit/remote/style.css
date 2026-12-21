@@ -54,7 +54,6 @@ section{background:var(--panel);border:1px solid var(--border);border-radius:16p
 .sources svg{width:18px;height:18px}
 #pcDevice{min-width:0;flex:1;height:44px;font:inherit;color:var(--ink);background:#101926;border-radius:9px;border:1px solid var(--border);padding:0 10px}
 #pcDevice:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
-#view{color:var(--cyan);white-space:nowrap}
 #faceState{position:absolute;z-index:2;top:12px;right:12px;background:#091525d9;font-size:13px;padding:5px 9px;border-radius:6px}
 #pcHint{margin:10px 0 0}
 .sensors{display:grid;grid-template-columns:1.25fr 1fr 1fr 1.1fr;margin:0;padding:10px 0;border:1px solid var(--border);border-radius:10px;background:#101926;text-align:center}
@@ -75,6 +74,8 @@ h1,h2{font-size:18px;margin:0}
 .monitor:after{transform:rotate(180deg);z-index:0}
 #feed,#pcFeed{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#030609;z-index:1}
 #fps{position:absolute;z-index:2;top:14px;left:14px;background:#091525c9;font:14px Consolas,monospace;padding:5px 9px;border-radius:6px}
+/* Keep the video composited while waiting for a fresh frame, not visible in the preview. */
+#pcFeed[data-waiting]{width:1px;height:1px;opacity:.01}
 #placeholder{text-align:center;padding:24px}
 #placeholder strong{font-size:clamp(16px,1.5vw,21px)}
 p{color:var(--dim);font-size:14px;line-height:1.9}
