@@ -14,10 +14,13 @@ test("only PieCar identity and valid sensor frames are recognized", () => {
 test("UI cannot issue movement before handshake; clears on screen exit", async () => {
   const connect = new Element(), disconnect = new Element(), status = new Element(), pause = new Element();
   const range = new Element(), lines = new Element(), forward = new Element();
+  const events = new Element(), turn = new Element(), rotate = new Element(), chooser = {open:false};
+  turn.dataset = {command:"PU1#",turn:""};
+  rotate.dataset = {command:"PR1#"};
   forward.dataset = {command: "PF1#"};
   const doc = new Element();
-  doc.querySelectorAll = () => [forward];
-  doc.getElementById = id => ({connect, disconnect, status, range, lines, "pause-video": pause, "photo-status": new Element()})[id];
+  doc.querySelectorAll = () => [forward,turn,rotate];
+  doc.getElementById = id => ({connect, disconnect, status, range, lines, select:chooser, "pause-video": pause, "photo-status": new Element()})[id];
   const tx = new Element();
   tx.startNotifications = async () => {};
   const written = [];
@@ -28,7 +31,9 @@ test("UI cannot issue movement before handshake; clears on screen exit", async (
   const page = setupPage(doc, {requestDevice: async ({filters}) => {
     assert.deepEqual(filters, [{name: "AiDiy PieCar"}]);
     return device;
-  }});
+  }},{events});
+  const key = (code, extra={}) => events.fire("keydown",{code,preventDefault(){},...extra});
+  const frame = value => tx.fire("characteristicvaluechanged",{target:{value:new TextEncoder().encode(value)}});
   try {
     assert.equal(forward.disabled, true);
     await forward.fire("click");
@@ -41,6 +46,36 @@ test("UI cannot issue movement before handshake; clears on screen exit", async (
     assert.equal(forward.disabled, false);
     await forward.fire("click");
     assert.deepEqual(written, ["?#", "PF1#"]);
+    assert.equal(turn.disabled,true); // An older Pi still supports the existing spins.
+    await turn.fire("click");
+    await key("ArrowRight");
+    assert.deepEqual(written, ["?#","PF1#"]);
+    await key("KeyE");
+    assert.equal(written.at(-1),"PR1#");
+    await frame("C2#");
+    assert.equal(turn.disabled,false);
+    await turn.fire("click");
+    assert.equal(written.at(-1),"PU1#");
+    await key("ArrowLeft");
+    assert.equal(written.at(-1),"PT1#");
+    await key("KeyQ");
+    assert.equal(written.at(-1),"PL1#");
+    const sent = written.length;
+    await key("KeyE",{repeat:true});
+    await key("KeyE",{target:{closest:()=>true}});
+    chooser.open = true;
+    await key("KeyE");
+    chooser.open = false;
+    assert.equal(written.length,sent);
+    await key("Space");
+    assert.equal(written.at(-1),"0#");
+    await key("KeyE");
+    await events.fire("blur");
+    assert.equal(written.at(-1),"0#");
+    await pause.fire("click");
+    await key("KeyE");
+    assert.equal(written.at(-1),"0#");
+    assert.equal(rotate.disabled,true);
     await tx.fire("characteristicvaluechanged", {target: {value: new TextEncoder().encode("S2.00,01-01#")}});
     assert.equal(range.textContent, "2.00 cm");
     doc.hidden = true;

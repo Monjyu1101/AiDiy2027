@@ -22,6 +22,8 @@ python _build.py --replace-piecar
 
 成果物は `~/.aidiy/bin/piecar/piecar-fat32.img`（64 MiB）のFAT32データ領域です。`PIECAR/` に診断、BLE手動操作、V4.0モーター・センサー処理、実行依存一覧、照合用マニフェストを収録します。生成後に内容を開き直して照合し、SHA-256を表示します。PCリモコンはリポジトリ内で `aidiy_piecar` から起動します。
 
+PC側のセットアップは公式写真を `.piecar/assets` に保存します。インストール後の待機画面ではローカル画像だけを読み、未配置時はイラストを表示します。外部カメラ待機画面は Tiny:bit と同じPC内蔵／USBカメラ画像を使用します。
+
 ## Pi側の依存と起動
 
 公式 Raspberry Pi OS 上で `PIECAR/` の中身を作業フォルダにコピーします。BLEを使う環境ではOS側のBlueZを稼働させ、対象HATの実機確認を行う場合は公式手順でI²Cを準備します。Pi側では次を実行します。

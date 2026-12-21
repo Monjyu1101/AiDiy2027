@@ -1,17 +1,23 @@
 """Tiny:bit と PieCar の共通 CLI。専用環境と配布ファイルは製品別。"""
 from contextlib import contextmanager
+from hashlib import sha256
 import os
 from pathlib import Path
 import shutil
 import subprocess
+from tempfile import NamedTemporaryFile
+from urllib.request import Request, urlopen
 import venv
 
 import _piecar_launcher as launcher
 from _robo_electron import check_closed, install_piecar
-from _robo_messages import info, ok
+from _robo_messages import info, ok, warn
 
 PIECAR = Path(__file__).resolve().parent / "piecar"
 OWNER = "aidiy_piecar_v1"
+PIECAR_PHOTO_URL = "https://osoyoo.com/picture/pie_car_V4/1.jpg"
+PIECAR_PHOTO_SHA256 = "72e38584c725d458f336faca576e9ad80bba9928504eb83dae72cbfe91ab045b"
+PIECAR_PHOTO_LIMIT = 2 * 1024 * 1024
 ERRORS = (OSError, ValueError, subprocess.CalledProcessError)
 
 
@@ -110,6 +116,39 @@ def _python(work, root):
     return exe
 
 
+def prepare_piecar_photo(work, root):
+    """Cache the pinned maker reference once; the desktop does not fetch it."""
+    assets = work / "assets"
+    destination = assets / "piecar-product.jpg"
+    _確認(assets, root=root)
+    _確認(destination, root=root)
+    try:
+        if destination.is_file() and destination.stat().st_size <= PIECAR_PHOTO_LIMIT:
+            if sha256(destination.read_bytes()).hexdigest() == PIECAR_PHOTO_SHA256:
+                return True
+        request = Request(PIECAR_PHOTO_URL, headers={"User-Agent": "AiDiy PieCar setup/2027", "Accept": "image/jpeg"})
+        with urlopen(request, timeout=6) as response:
+            if response.geturl() != PIECAR_PHOTO_URL:
+                raise ValueError("公式写真の参照先が変更されました。")
+            data = response.read(PIECAR_PHOTO_LIMIT + 1)
+        if (len(data) > PIECAR_PHOTO_LIMIT or not data.startswith(b"\xff\xd8")
+                or sha256(data).hexdigest() != PIECAR_PHOTO_SHA256):
+            raise ValueError("公式写真の照合に失敗しました。")
+        assets.mkdir(exist_ok=True)
+        with NamedTemporaryFile(dir=assets, delete=False) as temporary:
+            temp = Path(temporary.name)
+            try:
+                temporary.write(data)
+                temporary.close()
+                temp.replace(destination)
+            finally:
+                temp.unlink(missing_ok=True)
+        return True
+    except (OSError, ValueError) as error:
+        warn(f"PieCar の製品写真は未配置です。車体イラストを使います: {error}")
+        return False
+
+
 def setup_piecar(root=PIECAR):
     with _排他(root) as work:
         requirements = root / "requirements-build.txt"
@@ -131,6 +170,8 @@ def setup_piecar(root=PIECAR):
         ok("PieCar の FAT32 ビルド環境を準備しました。")
         info("Tiny:bit と同じ Electron を準備しています。")
         install_piecar(work)
+        if prepare_piecar_photo(work, root):
+            ok("PieCar の製品写真をローカルに準備しました。")
         info("aidiy_piecar の起動確認とランチャー登録を実行します。")
         launcher.install(root)
 

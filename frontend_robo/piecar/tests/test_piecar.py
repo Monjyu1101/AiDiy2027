@@ -34,6 +34,36 @@ class Motion(unittest.TestCase):
         self.assertEqual(self.control.receive(b"?#"), b"PC1#")
         self.assertEqual(self.motor.motion, (0, 0))
 
+    def test_six_manual_directions_match_both_wheels(self):
+        for frame, expected in [
+            (b"PF1#", (1, 1)), (b"PB1#", (-1, -1)),
+            (b"PT1#", (0, 1)), (b"PU1#", (1, 0)),
+            (b"PL1#", (-1, 1)), (b"PR1#", (1, -1)),
+        ]:
+            with self.subTest(frame=frame):
+                self.control.reset()
+                self.control.receive(b"?#")
+                self.assertEqual(self.control.receive(frame), b"OK#")
+                self.assertEqual(self.motor.motion, expected)
+                self.assertEqual(self.control.receive(b"0#"), b"OK#")
+                self.assertEqual(self.motor.motion, (0, 0))
+
+    def test_turns_and_spins_keep_the_same_obstacle_guards(self):
+        for frame in (b"PT1#", b"PU1#", b"PL1#", b"PR1#"):
+            with self.subTest(frame=frame):
+                self.control.reset()
+                self.control.receive(b"?#")
+                self.sample = Reading(2)
+                self.assertEqual(self.control.receive(frame), b"XO#")
+                self.sample = Reading(None, "11111")
+                self.assertEqual(self.control.receive(frame), b"XL#")
+                self.assertEqual(self.motor.motion, (0, 0))
+                self.sample = Reading(None, "-----")
+                self.assertEqual(self.control.receive(frame), b"OK#")
+                self.now += .25
+                self.assertEqual(self.control.tick(), b"XT#")
+                self.assertEqual(self.motor.motion, (0, 0))
+
     def test_hold_and_heartbeat_do_not_extend_and_no_reverse(self):
         self.control.receive(b"?#")
         self.assertEqual(self.control.receive(b"PF1#"), b"OK#")
@@ -192,8 +222,16 @@ class Bluetooth(unittest.TestCase):
                     await api.call_write_value(b"?#", {"device": Variant("o", "/wrong")})
                 with self.assertRaises(DBusError):
                     await api.call_write_value(b"?#", {**self.options, "offset": Variant("q", 1)})
+                advertised = []
+                def record(interface, changed, _invalidated):
+                    if interface == "org.bluez.GattCharacteristic1" and "Value" in changed:
+                        advertised.append(bytes(changed["Value"].value))
+                notify_proxy = await client.introspect(service, notify)
+                notify_obj = client.get_proxy_object(service, notify, notify_proxy)
+                notify_obj.get_interface("org.freedesktop.DBus.Properties").on_properties_changed(record)
                 await api.call_write_value(b"?#", self.options)
                 self.assertEqual(self.tx.value, b"PC1#")
+                self.assertEqual(advertised, [b"C2#", b"PC1#"])
                 def proxy(path):
                     async def cache():
                         interface = client.get_proxy_object(service, path, await client.introspect(service, path))

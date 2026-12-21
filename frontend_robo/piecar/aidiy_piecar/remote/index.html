@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; img-src 'self' blob: https://osoyoo.com/picture/pie_car_V4/1.jpg; media-src 'self' blob:; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; img-src 'self' blob:; media-src 'self' blob:; connect-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AiDiy PieCar Control</title>
 <link rel="stylesheet" href="../../../tinybit_plus/aidiy_tinybit/remote/style.css">
@@ -35,31 +35,39 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="10" r="7"/><circle cx="12" cy="10" r="2.5"/><path d="M9 16l-3 5h12l-3-5"/></svg>外部カメラ
         </button>
       </div>
+      <span id="photo-status" class="state camera-state" role="status">未接続</span>
+      <span id="pc-status" class="state camera-state" role="status" hidden>未接続</span>
     </div>
+    <form id="camera">
+      <span id="onboard-label">車載カメラの接続</span>
+      <output id="onboard-source">Bluetooth</output>
+      <label for="pc-device" id="pc-label" hidden>外部カメラ</label>
+      <select id="pc-device" hidden><option value="">既定のカメラ</option></select>
+    </form>
     <div class="monitor">
       <div id="camera-panel" class="camera-panel">
-        <p id="photo-status" class="state camera-state" role="status">Bluetooth未接続</p>
-        <div id="photo-placeholder" class="camera-placeholder">
+        <div id="photo-placeholder" class="camera-wait">
           <div class="camera-product">
             <img id="product-illustration" src="piecar-product.svg" alt="カメラと黄色い車輪を備えた PieCar のイラスト">
-            <img id="product-photo" src="https://osoyoo.com/picture/pie_car_V4/1.jpg" referrerpolicy="no-referrer" alt="OSOYOO Raspberry Pi Robot Car V4.0 の製品写真" hidden>
+            <img id="product-photo" src="../../.piecar/assets/piecar-product.jpg" alt="OSOYOO Raspberry Pi Robot Car V4.0 の製品写真" hidden>
           </div>
           <div class="cameraHelp">
-            <strong>車載カメラ</strong>
-            <p>Bluetooth 接続後、車載カメラの映像を表示します。</p>
+            <strong>車載カメラは Bluetooth で接続</strong>
+            <p id="photo-hint">接続すると車載カメラの映像を表示します。</p>
           </div>
         </div>
         <img id="photo-image" class="camera-media" alt="PieCarのカメラで撮影した画像" hidden>
       </div>
       <div id="pc-panel" class="camera-panel" hidden>
-        <div class="camera-input">
-          <label for="pc-device">入力機器</label>
-          <select id="pc-device"><option value="">既定のカメラ</option></select>
-        </div>
-        <p id="pc-status" class="state camera-state" role="status">Bluetooth未接続</p>
-        <div id="pc-placeholder" class="camera-placeholder">
-          <strong>外部カメラ</strong>
-          <p>外部カメラの画像を待っています。</p>
+        <div id="pc-placeholder" class="camera-wait">
+          <div class="camera-examples">
+            <figure><img src="../../../tinybit_plus/aidiy_tinybit/remote/pc-built-in.svg" alt="ノートPCの画面上部にあるレンズ"><figcaption>PC内蔵カメラ</figcaption></figure>
+            <figure><img src="../../../tinybit_plus/aidiy_tinybit/remote/usb-camera.svg" alt="USBケーブルの付いた外付けカメラ"><figcaption>USBカメラ</figcaption></figure>
+          </div>
+          <div class="cameraHelp">
+            <strong>Bluetooth 接続後に外部カメラを表示</strong>
+            <p id="pc-hint">Bluetooth 接続中、上の一覧で選んだカメラを自動表示します。<br>Wi-Fi は不要です。音声は取り込みません。</p>
+          </div>
         </div>
         <video id="pc-image" class="camera-media" muted playsinline hidden aria-label="外部カメラの映像"></video>
       </div>
@@ -78,14 +86,18 @@
       <button type="button" id="connect" class="primary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6l13 11-6 5V2l6 5L5 18"/></svg>Bluetooth で接続</button>
       <button type="button" id="disconnect" class="primary active" disabled>Bluetooth を切断</button>
     </div>
+    <div class="speed"><span>速度</span><div><output class="fixed-drive-setting">低速</output></div></div>
+    <div class="speed steps"><span>ステップ数</span><div><output class="fixed-drive-setting">1</output></div></div>
     <div class="pad" role="group" aria-label="方向と停止">
-      <button type="button" data-command="PF1#" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>前進</button>
-      <button type="button" data-command="PL1#" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>左</button>
+      <button type="button" data-command="PL1#" data-dir="E" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10a8 8 0 1 1 2 8M5 4v6h6"/></svg>左回転<small>Q</small></button>
+      <button type="button" data-command="PF1#" data-dir="A" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"/></svg>前進<small>↑</small></button>
+      <button type="button" data-command="PR1#" data-dir="F" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 10a8 8 0 1 0-2 8M19 4v6h-6"/></svg>右回転<small>E</small></button>
+      <button type="button" data-command="PT1#" data-turn title="Pi側の新しいプログラムが必要です" data-dir="C" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4l7-7M4 12l7 7"/></svg>左折<small>←</small></button>
       <button type="button" data-command="0#" data-dir="0" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg>停止</button>
-      <button type="button" data-command="PR1#" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>右</button>
-      <button type="button" data-command="PB1#" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16m-7-7 7 7 7-7"/></svg>後退</button>
+      <button type="button" data-command="PU1#" data-turn title="Pi側の新しいプログラムが必要です" data-dir="D" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16l-7-7M20 12l-7 7"/></svg>右折<small>→</small></button>
+      <button type="button" data-command="PB1#" data-dir="B" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16l-7-7M12 20l7-7"/></svg>後退<small>↓</small></button>
     </div>
-    <div class="keys"><button type="button" id="pause-video" class="preview-toggle">映像を停止</button><br>走行するときは映像を停止します。方向ボタンを1回押すと短く動きます。</div>
+    <div class="keys"><button type="button" id="pause-video" class="preview-toggle">映像を停止</button><br>走行前に映像を停止<br>1 ステップは約 0.25 秒　<kbd>Space</kbd> で停止</div>
   </section>
 </main>
 <footer><span id="activity">実験的機能</span><span>PieCar 専用・手動操作</span></footer>

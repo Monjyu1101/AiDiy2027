@@ -1,6 +1,8 @@
 """Check local assets and both launchers without running Electron or touching a real robot."""
 from html.parser import HTMLParser
 import json
+from hashlib import sha256
+from io import BytesIO
 import os
 from pathlib import Path
 import shutil
@@ -13,6 +15,7 @@ from unittest.mock import patch
 ROBO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROBO))
 import _robo_electron
+import _robo_targets
 
 TINY = ROBO / "tinybit_plus/aidiy_tinybit/remote"
 PIE = ROBO / "piecar/aidiy_piecar/remote"
@@ -67,8 +70,13 @@ class RemoteUI(unittest.TestCase):
         self.assertEqual(pie.by_id["pc-tab"]["aria-pressed"], "false")
         self.assertNotIn("drive-tab", pie.by_id)
         self.assertIn("pause-video", pie.by_id)
-        self.assertEqual({attrs["data-command"] for attrs in pie.commands},
-                         {"PF1#", "PL1#", "0#", "PR1#", "PB1#"})
+        self.assertEqual(
+            [(attrs["data-dir"], attrs["data-command"]) for attrs in pie.commands],
+            [("E", "PL1#"), ("A", "PF1#"), ("F", "PR1#"), ("C", "PT1#"),
+             ("0", "0#"), ("D", "PU1#"), ("B", "PB1#")],
+        )
+        self.assertEqual({attrs["data-command"] for attrs in pie.commands if "data-turn" in attrs},
+                         {"PT1#", "PU1#"})
         self.assertTrue(all("disabled" in attrs for attrs in pie.commands))
 
     def test_product_waiting_image_has_a_local_fallback(self):
@@ -79,9 +87,35 @@ class RemoteUI(unittest.TestCase):
         self.assertTrue((PIE / fallback["src"]).is_file())
         self.assertNotIn("hidden", fallback)
         self.assertIn("hidden", photo)
-        self.assertEqual(photo["referrerpolicy"], "no-referrer")
-        self.assertIn("img-src 'self' blob: " + photo["src"] + ";", html)
+        self.assertEqual((PIE / photo["src"]).resolve(),
+                         ROBO / "piecar/.piecar/assets/piecar-product.jpg")
+        self.assertIn("img-src 'self' blob:;", html)
         self.assertIn("connect-src 'none'", html)
+        self.assertNotIn("https://osoyoo.com", html)
+        for name in ("pc-built-in.svg", "usb-camera.svg"):
+            relative = f"../../../tinybit_plus/aidiy_tinybit/remote/{name}"
+            self.assertIn(f'src="{relative}"', html)
+            self.assertTrue((PIE / relative).is_file())
+
+    def test_setup_photo_validates_and_reuses_local_asset(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            work = root / ".piecar"
+            work.mkdir()
+            jpeg = b"\xff\xd8mock-jpeg"
+            sample = BytesIO(jpeg)
+            sample.geturl = lambda: _robo_targets.PIECAR_PHOTO_URL
+            with patch.object(_robo_targets, "urlopen", return_value=sample) as request, \
+                    patch.object(_robo_targets, "PIECAR_PHOTO_SHA256", sha256(jpeg).hexdigest()):
+                self.assertTrue(_robo_targets.prepare_piecar_photo(work, root))
+                self.assertTrue(_robo_targets.prepare_piecar_photo(work, root))
+                request.assert_called_once()
+                photo = work / "assets/piecar-product.jpg"
+                self.assertEqual(photo.read_bytes(), jpeg)
+                photo.unlink()
+                with patch.object(_robo_targets, "urlopen", side_effect=OSError("offline")):
+                    self.assertFalse(_robo_targets.prepare_piecar_photo(work, root))
+                self.assertFalse(photo.exists())
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is required")
     def test_both_public_entry_points_report_electron_not_http(self):

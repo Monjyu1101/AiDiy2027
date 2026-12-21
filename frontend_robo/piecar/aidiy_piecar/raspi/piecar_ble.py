@@ -140,7 +140,11 @@ class Rx(Characteristic):
         if self.snapshot and self.snapshot.busy and value[:1] == b"P":
             self.tx.send(b"XB#")
         else:
-            self.tx.send(self.control.receive(value))
+            reply = self.control.receive(value)
+            if reply == b"PC1#":
+                # 古いリモコンは追加通知を無視し、従来どおり PC1# で接続する。
+                self.tx.send(b"C2#")
+            self.tx.send(reply)
 
 
 def require_image_peer(rx, options):

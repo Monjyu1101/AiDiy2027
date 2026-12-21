@@ -3,7 +3,9 @@ from dataclasses import dataclass
 from math import isfinite
 from time import monotonic
 
-MOTION = {"F": (1, 1), "B": (-1, -1), "L": (-1, 1), "R": (1, -1)}
+# 左右の車輪。既存の L/R はその場回転、T/U は内輪停止の左折・右折。
+MOTION = {"F": (1, 1), "B": (-1, -1), "L": (-1, 1), "R": (1, -1),
+          "T": (0, 1), "U": (1, 0)}
 STEP_SECONDS = 0.25
 SESSION_SECONDS = 1.5
 REST_SECONDS = 0.15
@@ -74,7 +76,7 @@ class Control:
         if data == b"H#":
             self.session = now + SESSION_SECONDS
             return self.read().frame()
-        if len(data) != 4 or data[:1] != b"P" or data[-2:] != b"1#" or data[1] not in b"FBLR":
+        if len(data) != 4 or data[:1] != b"P" or data[-2:] != b"1#" or chr(data[1]) not in MOTION:
             self.reset()
             return b"XE#"
         # 走行中の連打・逆転・休止中の予約を受け付けない。
