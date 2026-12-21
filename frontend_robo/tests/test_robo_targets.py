@@ -30,11 +30,44 @@ class Targets(unittest.TestCase):
     def test_entrypoint_targets(self):
         for filename in ("_setup.py", "_build.py", "_cleanup.py"):
             with self.subTest(filename=filename):
-                for args, expected in (([], "all"), (["--target", "piecar"], "piecar"),
+                for args, expected in ((["--auto"], "all"), (["--target", "all"], "all"),
+                                       (["--target", "piecar"], "piecar"),
                                        (["--target", "tinybit"], "tinybit")):
                     with patch.object(sys, "argv", [filename, *args]), patch.object(common, "選択処理") as run:
                         runpy.run_path(str(ROBO / filename), run_name="__main__")
                         self.assertEqual(run.call_args.args[0], expected)
+
+    def test_interactive_choices_from_all_three_entrypoints(self):
+        scripts = {"_setup.py": "セットアップ", "_build.py": "ビルド", "_cleanup.py": "クリーンアップ"}
+        options = [
+            (["a"], "all", 1),
+            (["y", "", ""], "all", 3),
+            (["Y", "n", "y"], "piecar", 3),
+            (["y", "y", "n"], "tinybit", 3),
+            (["n"], None, 1),
+            ([""], None, 1),
+            (["y", "n", "n"], None, 3),
+            (["?", "A"], "all", 2),
+            ([EOFError()], None, 1),
+            (["y", "y", EOFError()], None, 3),
+        ]
+        for filename, label in scripts.items():
+            for answers, expected, count in options:
+                with self.subTest(filename=filename, answers=answers), contextlib.redirect_stdout(io.StringIO()):
+                    with patch.object(sys, "argv", [filename]), patch("builtins.input", side_effect=answers) as ask, patch.object(common, "選択処理") as run:
+                        if expected is None:
+                            with self.assertRaises(SystemExit) as stopped:
+                                runpy.run_path(str(ROBO / filename), run_name="__main__")
+                            self.assertEqual(stopped.exception.code, 0)
+                            run.assert_not_called()
+                        else:
+                            runpy.run_path(str(ROBO / filename), run_name="__main__")
+                            self.assertEqual(run.call_args.args[0], expected)
+                        self.assertEqual(ask.call_count, count)
+                        self.assertEqual(ask.call_args_list[0].args[0], f"{label}しますか？ y/n/[a]auto ? ")
+                        if count == 3:
+                            self.assertEqual([c.args[0] for c in ask.call_args_list[1:]],
+                                             ["Tinybit [Y]/n ? ", "PieCar  [Y]/n ? "])
 
     def test_apply_legacy_and_replace_routing(self):
         for flag, expected, callback in (("--apply", "tinybit", 1), ("--replace-piecar", "piecar", 2)):

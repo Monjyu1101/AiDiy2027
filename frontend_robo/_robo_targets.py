@@ -6,27 +6,67 @@ import shutil
 import subprocess
 import venv
 
+import _piecar_launcher as launcher
+from _robo_messages import info, ok
+
 PIECAR = Path(__file__).resolve().parent / "piecar"
 OWNER = "aidiy_piecar_v1"
 ERRORS = (OSError, ValueError, subprocess.CalledProcessError)
 
 
 def 対象引数(parser):
-    parser.add_argument("--target", choices=("all", "tinybit", "piecar"),
-                        help="対象を指定（通常は両方）")
+    options = parser.add_mutually_exclusive_group()
+    options.add_argument("--target", choices=("all", "tinybit", "piecar"),
+                         help="確認を省略して対象を指定")
+    options.add_argument("--auto", action="store_true", help="確認を省略して両方を実行")
+
+
+def 確認入力(prompt, choices, default):
+    while True:
+        try:
+            answer = input(prompt).strip().lower()
+        except EOFError:
+            return None
+        if not answer:
+            return default
+        if answer in choices:
+            return answer
+        info("表示されている選択肢を入力してください。")
+
+
+def 対象確認(operation):
+    mode = 確認入力(f"{operation}しますか？ y/n/[a]auto ? ", ("y", "n", "a"), "n")
+    if mode == "a":
+        return "all"
+    if mode != "y":
+        return None
+    tinybit = 確認入力("Tinybit [Y]/n ? ", ("y", "n"), "y")
+    if tinybit is None:
+        return None
+    piecar = 確認入力("PieCar  [Y]/n ? ", ("y", "n"), "y")
+    if piecar is None:
+        return None
+    if tinybit == piecar == "y":
+        return "all"
+    if tinybit == "y":
+        return "tinybit"
+    if piecar == "y":
+        return "piecar"
+    return None
 
 
 def 選択処理(target, tinybit, piecar):
     failures = []
     for name, run in (("tinybit", tinybit), ("piecar", piecar)):
         if target in ("all", name):
-            print(f"=== {name} ===", flush=True)
+            info("対象: " + ("Tiny:bit" if name == "tinybit" else "PieCar"))
+            info(f"作業ディレクトリ: {Path(__file__).resolve().parent / ("tinybit_plus" if name == "tinybit" else "piecar")}")
             try:
                 run()
             except ERRORS as error:
                 failures.append(f"{name}: {error}")
     if failures:
-        raise ValueError("\n" + "\n".join(failures))
+        raise ValueError(" / ".join(failures))
 
 
 def _exists(path):
@@ -82,10 +122,13 @@ def setup_piecar(root=PIECAR):
         python = _python(work, root)
         if not python.is_file():
             venv.create(work / "venv", with_pip=True, symlinks=False)
+        info(f"実行中: {python} -m pip install -r {requirements}")
         subprocess.run([python, "-B", "-m", "pip", "install",
                         "--disable-pip-version-check", "-r", requirements], cwd=root, check=True)
         subprocess.run([python, "-B", "-c", "from pyfatfs.PyFatFS import PyFatFS"], cwd=root, check=True)
-        print("PieCar のFAT32ビルド環境を準備しました。")
+        ok("PieCar の FAT32 ビルド環境を準備しました。")
+        info("aidiy_piecar の起動確認とランチャー登録を実行します。")
+        launcher.install(root)
 
 
 def build_piecar(replace=False, root=PIECAR):
@@ -101,14 +144,17 @@ def build_piecar(replace=False, root=PIECAR):
         args = [python, "-B", "-X", "utf8", builder]
         if replace:
             args.append("--replace")
+        info(f"実行中: {builder}" + (" --replace" if replace else ""))
         subprocess.run(args, cwd=root, check=True)
+        info(f"実行中: {builder} --check")
         subprocess.run([python, "-B", "-X", "utf8", builder, "--check"], cwd=root, check=True)
 
 
 def cleanup_piecar(root=PIECAR):
     with _排他(root) as work:
         if not _exists(work):
-            print("削除する PieCar 専用環境はありません。")
+            launcher.remove(root)
+            info("削除する PieCar 専用環境はありません。")
             return
         marker = _環境確認(work, root)
         children = [child for child in work.iterdir() if child != marker]
@@ -122,4 +168,5 @@ def cleanup_piecar(root=PIECAR):
                 child.unlink()
         marker.unlink()
         work.rmdir()
-        print("PieCar 専用環境を削除しました。FAT32イメージとOSキャッシュは残しています。")
+        launcher.remove(root)
+        ok("PieCar 専用環境を削除しました。FAT32 イメージと OS キャッシュは残しています。")

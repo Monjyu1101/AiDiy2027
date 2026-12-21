@@ -4,7 +4,13 @@
 
 ## 共通の準備・ビルド・片付け
 
-`frontend_robo` で `python _setup.py`、`python _build.py`、`python _cleanup.py` を実行すると両方が対象です。`--target tinybit` または `--target piecar` で一方だけ指定できます。AiDiy本体の標準setupとは独立しています。
+`frontend_robo` で `python _setup.py`、`python _build.py`、`python _cleanup.py` を引数なしで実行すると、最初に実行するかを確認します。
+
+- `y`：Tinybit、PieCar の順で選択。各機種で Enter は `Y`。
+- `n` または最初の確認で Enter：何も実行しません。
+- `a`：機種選択を省いて両方を実行。ビルド済みの配布物を強制上書きする指定ではありません。
+
+自動実行では `--auto` または `--target all` で両方、`--target tinybit` / `--target piecar` で一方を確認なしで実行します。AiDiy本体の標準setupとは独立しています。
 
 | 対象 | 準備・生成 | 明示的に配布物を更新 |
 | --- | --- | --- |
@@ -12,6 +18,12 @@
 | [PieCar](./piecar/README.md) | 専用Python環境、FAT32配布イメージの生成と再照合 | `python _build.py --replace-piecar` |
 
 PieCarの通常ビルドは既存FAT32を上書きせず、現在の収録内容と照合します。両方の配布物を更新する場合は `python _build.py --target all --apply --replace-piecar`。片付けるのは専用環境だけで、配布用HEX、FAT32、公式Pi OSキャッシュ、共有Electron ZIP、資料とソースは残します。USB・SDカードやGPIOには触れません。
+
+## PieCar の起動
+
+`python _setup.py --target piecar` で FAT32 ビルド環境を準備し、`aidiy_piecar` を登録します。Windows は新しいターミナルで起動してください。POSIX は `~/.local/bin` を PATH に含めます。起動確認は `aidiy_piecar --check`、診断のみは `aidiy_piecar --diagnostics` です。リモコンが同梱されている版では通常起動でブラウザーが開き、診断のみの版ではその旨を表示します。実車には自動接続しません。
+
+`python _cleanup.py --target piecar` は、このチェックアウトが登録したコマンドと専用環境を削除し、配布イメージと公式OSキャッシュを残します。
 
 ## Tiny:bitリモコンの起動
 

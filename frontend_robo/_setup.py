@@ -9,7 +9,8 @@ import sys
 import venv
 
 sys.dont_write_bytecode = True
-from _robo_targets import 対象引数, 選択処理, setup_piecar
+from _robo_messages import error, header, info, ok
+from _robo_targets import 対象引数, 対象確認, 選択処理, setup_piecar
 製品 = Path(__file__).resolve().parent / "tinybit_plus"
 環境 = 製品 / ".tinybit"
 所有印 = 環境 / ".owner"
@@ -60,13 +61,13 @@ def setup():
         所有印.write_text(識別子, encoding="utf-8")
     専用か確認()
     停止を確認()
-    print("1/3　音声・USB 転送用の Python を準備しています。", flush=True)
+    info("1/3 音声・USB 転送用の Python を準備しています。")
     if not 専用Python.is_file():
         venv.create(環境 / "venv", with_pip=True)
     実行(専用Python, "-B", "-X", "utf8", "-m", "pip", "install", "--disable-pip-version-check",
        "-q", "-r", 製品 / "requirements.txt")
     実行(専用Python, "-B", "-c", "import tkinter, edge_tts, imageio_ffmpeg; imageio_ffmpeg.get_ffmpeg_exe()")
-    print("2/3　Electron と MakeCode を準備しています。", flush=True)
+    info("2/3 Electron と MakeCode を準備しています。")
     入力 = ("package.json", "package-lock.json")
     同一 = all((環境 / f).is_file() and (環境 / f).read_bytes() == (製品 / f).read_bytes() for f in 入力)
     if not 同一 or not all((モジュール / f).is_file() for f in (
@@ -76,16 +77,23 @@ def setup():
         実行(shutil.which("npm"), "ci", "--include=dev", "--ignore-scripts", "--prefer-offline", "--no-audit", "--no-fund")
     (モジュール / "pxtcli.json").write_text(json.dumps({"targetdir": "pxt-microbit"}), encoding="utf-8")
     Electron準備()
-    print("3/3　起動ファイルを確認しています。", flush=True)
+    info("3/3 起動ファイルを確認しています。")
     実行("node", 製品 / "aidiy_tinybit/remote/launch.cjs", "--check")
-    print("準備ができました。frontend_robo の aidiy_tinybit.cmd を開いてください。")
+    ok("frontend_robo の aidiy_tinybit.cmd または ./aidiy_tinybit から起動できます。")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     対象引数(parser)
     args = parser.parse_args()
+    header("Robo (Tiny:bit / PieCar) セットアップ")
+    target = args.target or ("all" if args.auto else 対象確認("セットアップ"))
+    if target is None:
+        info("対象が選択されていないため、何も実行しません。")
+        sys.exit(0)
     try:
-        選択処理(args.target or "all", setup, setup_piecar)
+        選択処理(target, setup, setup_piecar)
     except ValueError as 例外:
-        sys.exit(f"セットアップを完了できませんでした。{例外}")
+        error(f"セットアップに失敗しました: {例外}")
+        sys.exit(1)
+    ok("Robo セットアップが完了しました。")

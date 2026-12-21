@@ -109,8 +109,8 @@ def main() -> int:
         parser.exit(1, f"PieCar image verification/build failed: {error}\n")
     with output.open("rb") as image:
         digest = hashlib.file_digest(image, "sha256").hexdigest() if hasattr(hashlib, "file_digest") else hashlib.sha256(image.read()).hexdigest()
-    print(f"{result}: {output}")
-    print(f"SHA-256: {digest}")
+    print(f"[OK] {result}: {output}")
+    print(f"[INFO] SHA-256: {digest}")
     return 0
 
 
