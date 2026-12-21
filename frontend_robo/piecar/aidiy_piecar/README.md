@@ -1,14 +1,106 @@
-# aidiy_piecar：イメージ配布（実験的機能）
+# PieCar for OSOYOO V4.0 の Model X ＋ PWM HAT V1.0 用
 
-| 種別 | ファイル名（予定） | 役割 |
+## 組み立てと配線
+
+車体の組み立てと Model X・PWM HAT の配線は、**[OSOYOO 公式の写真付き手順（V4.0 Lesson 1）](https://osoyoo.com/2023/03/09/raspberry-pi-robot-car-v4-0-lesson-1-basic-installation-and-movement/)** で確認できます。`aidiy_piecar` の接続前の写真下にある「組み立て・配線図（公式）」からも、同じページをブラウザーで開けます。
+
+- ページ上部の **III. Hardware Installation** に車体の組み立て順、**IV. Circuit Connection** に配線図があります。特に、下段の Model X の取り付け向きは III の手順 4、PWM HAT との接続は IV の手順 3 で確認します。
+- 起動時の左右回転には、[5点ラインセンサー（Lesson 2）](https://osoyoo.com/2023/03/30/raspberry-pi-v4-0-car-lesson-2-line-tracking-python/) と [正面を向いた超音波センサー（Lesson 3）](https://osoyoo.com/2023/03/30/raspberry-pi-v4-0-car-lesson-3-obstacle-avoidance/) も必要です。[基板と電圧の確認事項](../0_hardware/写真と基板の見分け方.md)を確認してから電源を入れてください。
+- 起動用イメージには OS と制御プログラムが入っています。メーカーのサンプルを追加でインストールする必要はありません。
+
+## 起動用イメージの選び方
+
+PC の `~/.aidiy/bin/piecar/` に作成します。実機版は対象基板と配線を確認済みの場合だけ使います。
+
+| ファイル名 | 起動直後の動作 |
+| --- | --- |
+| **`PieCar-for-OSOYOO-V4.0-Model-X+PWM-HAT-V1.0-Pi3B-v2.img`** | Pi 3B 用の実機版。PC 接続前に、条件が整えば低速で左右に短く回転して停止し、Bluetooth 待受を開始。起動ログ付き |
+| `piecar-sd.img` | Raspberry Pi OS Lite 32-bit 入りの模擬版。車輪を動かさずにリモコンを確認 |
+| `piecar-fat32.img` | OS を含まないファイル配布専用。起動不可 |
+
+## 画面なしで起動する
+
+1. [Raspberry Pi 3 Model B](https://www.raspberrypi.com/products/raspberry-pi-3-model-b/) と [V4.0 の車体・配線・電圧](../0_hardware/写真と基板の見分け方.md)を照合します。**初回は車輪を浮かせ、手や配線を離し、すぐ電源を切れる場所で試してください。** Pi は内蔵 Bluetooth LE を使います。操作する PC にも Bluetooth LE が必要です。
+2. 書き込み済みのカードはそのまま使えます。新しく書き込む場合は、次のいずれかで作成します。**選択したカードのデータは消えます。** Windows が Linux 領域のフォーマットを求めた場合はキャンセルします。
+   - [Raspberry Pi Imager](https://www.raspberrypi.com/software/) でカスタムイメージと書き込み先の microSD を選び、OS カスタマイズをスキップして書き込み・検証します。
+   - [Win32 Disk Imager 1.0](https://sourceforge.net/projects/win32diskimager/) では「Image File」に上記の起動用 `.img` を指定します。「Device」が対象の microSD であることを確認して「Write」を押し、完了後に「Verify Only」で照合します。「Read」はカードからファイルに読み出す操作です。
+3. カードを Pi に入れて電源を入れます。初回は領域拡張があるため待ちます。実機版はセンサーの測定後に、**左回転 約0.12秒 → 停止 約0.4秒 → 右回転 約0.12秒 → 停止**を1回行います。正面の距離が15cm以下、測定値なし、ラインが全点黒、処理の遅れなどで中止し、後からやり直しません。待受開始時に対応する Pi の ACT ランプが短く3回点滅します。モニター・キーボード・Wi-Fi・SSH は不要です。
+4. 使用する PC ごとに初回だけ Windows の「設定」→「Bluetooth とデバイス」→「デバイスの追加」→「Bluetooth」で「AiDiy PieCar」を追加します。番号照合はないため、ほかの機器が接続できない場所で行ってください。
+5. PC で `aidiy_piecar` を起動し「Bluetooth で接続」→「AiDiy PieCar」を選択します。ペアリング済みなら電源を入れてこの手順だけです。未導入なら `frontend_robo` で `python _setup.py --target piecar` を先に実行します。
+6. 実機は「V4.0 実機」とセンサー値を確認し、「映像を停止」を押して低速・1ステップで方向、停止、切断を試します。「車体初期化失敗・模擬」と出たら、終了後に基板と配線を確認します。
+7. 車輪と映像を停止し、モーター電源を個別に切れる場合は切ります。接続中に画面下の「Pi を終了」→「シャットダウン」を選択します。切断時点では終了処理中です。Pi の終了処理が完了し、ACT ランプの点滅が止まってから本体電源を切ります。
+
+### 操作する PC を替える
+
+Pi は待受専用で、接続を開始するのは PC です。**起動後に最初にペアリング済みの状態で接続した1台**が次の起動まで操作できます。待受に時間制限はありません。機器検索や過去のペアリング履歴だけでは選ばれません。切断すると停止し、同じ PC から再接続できます。
+
+PC を替えるときは Pi を終了し、前の PC が自動接続しないようにしてから Pi の電源を入れ、使いたい PC から接続します。SD の書き直しは不要です。
+
+### 「AiDiy PieCar」が選べないとき
+
+Windows では `aidiy_piecar --diagnostics` の `bluetooth_le` で PC 側だけを確認できます。車体に接続せずに実行できます。リモコンの起動時にも同じ確認を行います。
+
+| 結果 | 対処 |
+| --- | --- |
+| `classic` / `no-central` | 今のアダプターは BLE 機器を検索できません。BLE のセントラル機能に対応する USB アダプターか PC を使います。 |
+| `absent` / `off` | アダプターの接続または Windows の Bluetooth 設定を確認します。 |
+| `ready` | PC が BLE 機器を検索できる状態です。初回は Windows で「AiDiy PieCar」を追加し、リモコンの「Bluetooth で接続」から選びます。 |
+| `unknown` | 自動診断で判定できませんでした。Windows の設定と機器一覧で確認してください。 |
+
+アダプターを交換したら「Bluetooth を再確認」を押します。検索中に `Starting Advertisement Watcher failed` が続くときは、いったんリモコンを閉じてから開き直します。
+
+### 接続と起動のログ
+
+1. リモコンの **「PC環境」** を開きます。Windows で未登録なら **「Bluetooth 設定」→「デバイスの追加」→「Bluetooth」** で **AiDiy PieCar** を選び、アプリに戻って「再確認」を押します。カードを書き直した後で古い登録が残っている場合は、その登録を削除して追加し直します。`--diagnostics` の `piecar_pairing` は Windows に同名の登録があるかを示します。機器一覧に名前が出るだけでは登録は完了していません。
+2. リモコンで接続したら **「PC環境」→「Pi ログを取得」→「ログを保存」** を押します。操作中の PC だけが起動時のセンサー値と判定を読み取れます。旧カードでは Pi ログの読み取りはできません。
+3. 接続できない場合も **「ログを保存」** で PC の記録を保存できます。自動保存先は `~/.aidiy/logs/piecar/PieCar-PC-*.log` です。時刻は UTC です。最後に成功した処理と最初のエラーを確認します。
+4. **Pi の終了後**、カードの Windows から見える領域（bootfs）にある **`PIECAR.LOG`** をコピーします。Pi の再起動で更新されます。時刻は起動後の秒数です。最初の案内文だけなら、ログの出力まで進まなかったか、カードに書き込めていません。
+
+| 見る場所 | 記録 | 確認できること |
 | --- | --- | --- |
-| 配布用FAT32イメージ | `~/.aidiy/bin/piecar/piecar-fat32.img` | Raspberry Pi向けのPieCar配布ファイル。OS起動用ではありません。 |
-| OS入り起動イメージ（必要な場合） | `~/.aidiy/bin/piecar/piecar-sd.img` | microSD全体のイメージ。FAT32のブート領域とLinux側のルート領域を含みます。 |
+| PC | `device_selected` → `gatt_connected` → `notifications_enabled` | 機器選択、BLE 接続、通知の準備までの進み具合 |
+| PC | `write_hello authentication` / `hello_rejected` | 初回の送信で認証エラー、または書き込み失敗。Windows の登録と、先に接続した PC を確認 |
+| PC | `hello_accepted` → `hello_no_reply` | 書き込み成功後、Pi の接続応答を確認できなかった |
+| Pi | `error sensor_init` / `error motor_init` | センサー初期化、またはモーター基板の初期化に失敗。例外名と電源・配線を確認 |
+| Pi | `sensors cm=... lines=...` / `startup` | 起動判定時の距離とライン。距離なしは `no_distance`、15 cm 以下は `distance_le_15cm`、全点黒は `all_black` |
+| Pi | `bluetooth advertising` / `pairing waiting` | 機器名の送信開始、ペアリング待ち |
+| Pi | `paired=0` / `first_pc_trusted` | まだ未登録、または操作する PC を決定済み |
+| Pi | `rx hello_received` / `protocol V3` | 最初の通信を受信、または標準操作の接続確認完了 |
 
-`~/.aidiy/bin/piecar/` は、イメージを作成・保管するPCのユーザーフォルダ配下です。Gitに登録するのは資料・生成手順・設定例まで。イメージに実ユーザーの資格情報を埋め込みません。成果物には対象機種、作成元の版、SHA-256を添えます。SDへの自動書き込みは行いません。
+ログは端末内に保存します。Bluetooth アドレス、認証情報、画像は記録しません。`startup complete` は左右の駆動指示が完了したことを示します。車輪の回転を計測する機能はありません。
 
-- [Raspberry Pi OSの導入手順](https://www.raspberrypi.com/documentation/computers/getting-started.html)
-- [ブート領域とルート領域の説明](https://www.raspberrypi.com/documentation/computers/linux_kernel.html)
+### 電源を入れてもタイヤが回らないとき
+
+起動動作の判定は Bluetooth 待受の前に1回だけです。接続後に PC の「前方距離」と「ライン」を見てください。表示値はその時点の値で、起動時の記録は含みません。
+
+- 「車体初期化失敗・模擬」なら、Pi を終了してから PWM HAT の取り付けと電源・配線を確認します。
+- 「V4.0 実機」で距離が未取得または 15 cm 以下なら、超音波センサーの正面に十分な空間を取り、少し離れた平らな面に向けて測定できるか確認します。
+- 「ライン」が `11111` や欠測なら、車輪を浮かせたままセンサーの下に白い紙を近づけ、値が変わるか確認します。動作中は手を車輪に近づけないでください。
+- 測定条件を整えても後から自動で回りません。再度起動動作を確認するときは「Pi を終了」で OS の終了を待ってから電源を入れ直します。
+
+### 実機への切り替え
+
+Pi を終了してからカードを PC に戻し、`bootfs` の `piecar.toml` を UTF-8 で編集します。次の起動から有効です。書式が不正な場合は動作を開始しません。
+
+| 設定 | 動作 |
+| --- | --- |
+| `mode = "mock"` | モーターとセンサーは模擬。通常版の初期設定 |
+| `mode = "sensors-v4"` | 正面固定の超音波と5点ラインセンサーのみ。モーターは模擬 |
+| `mode = "drive-v4"` | 確認済みの Model X ＋ PWM HAT V1.0、実センサーとモーターを使用。実機版の初期設定 |
+| `startup_motion = true` | `drive-v4` の場合のみ起動時に左右に短く回転。実機版で有効。**回転だけを止めるには `false`** |
+| `camera = false` | 初期設定。対応する CSI カメラを使う場合のみ `true`。静止画は操作 PC の要求時だけ取得 |
+
+### OS 入りイメージを作り直す場合
+
+Linux / WSL（Python 3.11 以上、`dpkg`、`e2fsprogs`、`mtools`、`dosfstools`）で `frontend_robo` から実行します。下は実機版の例です。Windows のユーザー名に置き換えてください。模擬版は `--osoyoo-v4` を省きます。
+
+```sh
+python3 -B piecar/_build_sd.py --osoyoo-v4 --aidiy "/mnt/c/Users/USER_NAME/.aidiy"
+```
+
+Linux のホームを使う場合は `--aidiy` を省略します。ビルドは既存イメージを上書きせず、物理ディスクには触れません。公式 OS は `~/.aidiy/chache/`、ハッシュを固定した ARM 用ライブラリは `~/.aidiy/chache/piecar-sd/` に保存します。FAT と ext4 の検査、ファイルの読み戻し、全体の SHA-256 照合を行い、同じ場所に `.img.sha256`、`.manifest.json`、手順書 `.txt` を出力します。
+
+自動起動は `aidiy-piecar.service`、実行ファイルは `/opt/aidiy-piecar/` です。操作 PC と起動動作の実行済み情報は `/run/aidiy-piecar/` に置き、サービスの再起動では保持、Pi の再起動で解除します。ペアリング履歴は BlueZ が管理します。専用イメージでは対話式ユーザー作成と cloud-init を無効にし、OS のアカウントはロック状態を維持します。手動でログインして開発する場合は公式 OS と配布用ファイルを使います。
 
 ## 配布用FAT32イメージの作成
 
@@ -25,6 +117,8 @@ python _build.py --replace-piecar
 PC側のセットアップは公式写真を `.piecar/assets` に保存します。インストール後の待機画面ではローカル画像だけを読み、未配置時はイラストを表示します。外部カメラ待機画面は Tiny:bit と同じPC内蔵／USBカメラ画像を使用します。
 
 ## Pi側の依存と起動
+
+以下は配布用 FAT32 を使って手動導入する場合の手順です。起動用 SD では実行不要です。
 
 公式 Raspberry Pi OS 上で `PIECAR/` の中身を作業フォルダにコピーします。BLEを使う環境ではOS側のBlueZを稼働させ、対象HATの実機確認を行う場合は公式手順でI²Cを準備します。Pi側では次を実行します。
 
@@ -49,7 +143,7 @@ PiとPCを更新し、車載画像が表示されると左右の半透明ボタ�
 
 加工前の公式イメージ（`.img.xz`）は `~/.aidiy/chache/` に保存します。配布用の `~/.aidiy/bin/piecar/` とは分け、展開や加工にはコピーを使います。
 
-初期の候補は [Raspberry Pi OS Lite 32-bit](https://www.raspberrypi.com/software/operating-systems/)（デスクトップなし）。元のZero Wも視野に入れた選択です。使用機種とカメラ・制御ライブラリの組み合わせは、実機で別に確認します。ファイル名で版を区別し、公式ページのSHA-256と一致することを確認してから使用します。
+起動用 SD には [Raspberry Pi OS Lite 32-bit](https://www.raspberrypi.com/software/operating-systems/)（デスクトップなし）を採用しています。元のZero Wも視野に入れた選択です。使用機種とカメラ・制御ライブラリの組み合わせは、実機で別に確認します。ファイル名で版を区別し、公式ページのSHA-256と一致することを確認してから使用します。
 
 ### 公式ベースの扱い
 

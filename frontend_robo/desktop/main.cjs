@@ -1,15 +1,16 @@
 // Shared desktop shell. Product modules supply their device filter and hardware features.
-const {app, BrowserWindow, ipcMain, screen, shell} = require('electron')
+const {app, BrowserWindow, dialog, ipcMain, screen, shell} = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 const {pathToFileURL} = require('node:url')
+const {checkBluetooth,checkPiecarPairing} = require('./bluetooth.cjs')
 const desktop = '../tinybit_plus/aidiy_tinybit/remote/デスクトップ'
 const {createWindowPins} = require(desktop+'/最前面ピン.cjs')
 const {attachNativeWindowMove} = require(desktop+'/長押し窓移動.cjs')
 const {createPanelCollapse} = require(desktop+'/パネル折り畳み.cjs')
 const {createCodeDrag} = require(desktop+'/code-drag.cjs')
 
-function startDesktop({title, kind, environment, appDir, guide, deviceMatches, query, features = () => ({})}) {
+function startDesktop({title, kind, environment, appDir, guide, assemblyGuide, deviceMatches, query, features = () => ({})}) {
   app.setName(title)
   const running = path.join(environment,'running')
   const profile = path.join(environment,'profile')
@@ -50,6 +51,20 @@ function startDesktop({title, kind, environment, appDir, guide, deviceMatches, q
       catch { return false }
     }
     const trusted = event => event.sender === web && event.senderFrame === web.mainFrame && isPage(event.senderFrame.url)
+    let checkingBluetooth
+    ipcMain.handle('Bluetooth確認', event => {
+      if (!trusted(event)) return 'unknown'
+      checkingBluetooth ??= checkBluetooth().finally(() => { checkingBluetooth = null })
+      return checkingBluetooth
+    })
+    if (kind === 'piecar') {
+      let checkingPairing
+      ipcMain.handle('PieCar登録確認', event => {
+        if (!trusted(event)) return 'unknown'
+        checkingPairing ??= checkPiecarPairing().finally(() => { checkingPairing = null })
+        return checkingPairing
+      })
+    }
     web.setWindowOpenHandler(() => ({action:'deny'}))
     web.on('will-navigate', event => event.preventDefault())
     web.on('will-attach-webview', event => event.preventDefault())
@@ -120,6 +135,15 @@ function startDesktop({title, kind, environment, appDir, guide, deviceMatches, q
       if (action === '最小') win.minimize()
       if (action === '最大' && !panel.panelCollapsed) win.isMaximized() ? win.unmaximize() : win.maximize()
       if (action === '説明') shell.openPath(guide)
+      if (action === 'Bluetooth設定' && process.platform === 'win32') {
+        shell.openExternal('ms-settings:bluetooth').catch(() =>
+          dialog.showErrorBox('設定を開けませんでした', 'Windows の設定から「Bluetooth とデバイス」を開いてください。'))
+      }
+      // リンク先は機種ごとの固定値だけを使い、画面から URL を受け取らない。
+      if (action === '組み立て' && assemblyGuide) {
+        shell.openExternal(assemblyGuide).catch(() =>
+          dialog.showErrorBox('組み立てガイドを開けませんでした', 'ブラウザーで次のページを開いてください。\n'+assemblyGuide))
+      }
     })
     win.once('ready-to-show',()=>win.show())
     await win.loadFile(entry,query ? {query} : undefined)

@@ -2,7 +2,7 @@
 
 この PC リモコンは AiDiy の **実験的機能** `frontend_robo` の一部です。標準の AiDiy サービスには含まれません。実装全体は [frontend_robo/AGENTS.md](../../../AGENTS.md) を参照してください。
 
-[日本語の操作ガイド](../_index.html#remote)を参照してください。Windows では `frontend_robo` で初回に `python _setup.py` を実行し、[aidiy_tinybit.cmd](../../../aidiy_tinybit.cmd) で起動します。起動時にネット接続やバックエンドは必要ありません。リモコンからの USB 自動転送は Windows 専用で、POSIX シェルの起動入口は `frontend_robo` の `./aidiy_tinybit` です。
+[日本語の操作ガイド](../_index.html#remote)を参照してください。初回は `frontend_robo` で `python _setup.py --target tinybit` を実行し、新しいターミナルで `aidiy_tinybit` と入力します。`aidiy_tinybit --check` は起動ファイルの確認、`aidiy_tinybit --diagnostics` は PC の Bluetooth 診断です。どちらも車体に接続しません。Windows では [aidiy_tinybit.cmd](../../../aidiy_tinybit.cmd)、POSIX シェルでは `./aidiy_tinybit` からも起動できます。起動時にネット接続やバックエンドは必要ありません。リモコンからの USB 自動転送は Windows 専用です。
 
 ## 本体の男性音声
 

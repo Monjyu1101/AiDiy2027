@@ -9,7 +9,7 @@ from tempfile import NamedTemporaryFile
 from urllib.request import Request, urlopen
 import venv
 
-import _piecar_launcher as launcher
+import _robo_launcher as launcher
 from _robo_electron import check_closed, install_piecar
 from _robo_messages import info, ok, warn
 
@@ -67,7 +67,8 @@ def 選択処理(target, tinybit, piecar):
     for name, run in (("tinybit", tinybit), ("piecar", piecar)):
         if target in ("all", name):
             info("対象: " + ("Tiny:bit" if name == "tinybit" else "PieCar"))
-            info(f"作業ディレクトリ: {Path(__file__).resolve().parent / ("tinybit_plus" if name == "tinybit" else "piecar")}")
+            directory = "tinybit_plus" if name == "tinybit" else "piecar"
+            info(f"作業ディレクトリ: {Path(__file__).resolve().parent / directory}")
             try:
                 run()
             except ERRORS as error:
@@ -173,7 +174,7 @@ def setup_piecar(root=PIECAR):
         if prepare_piecar_photo(work, root):
             ok("PieCar の製品写真をローカルに準備しました。")
         info("aidiy_piecar の起動確認とランチャー登録を実行します。")
-        launcher.install(root)
+        launcher.install(root, "aidiy_piecar")
 
 
 def build_piecar(replace=False, root=PIECAR):
@@ -198,7 +199,7 @@ def build_piecar(replace=False, root=PIECAR):
 def cleanup_piecar(root=PIECAR):
     with _排他(root) as work:
         if not _exists(work):
-            launcher.remove(root)
+            launcher.remove(root, "aidiy_piecar")
             info("削除する PieCar 専用環境はありません。")
             return
         marker = _環境確認(work, root)
@@ -214,5 +215,5 @@ def cleanup_piecar(root=PIECAR):
                 child.unlink()
         marker.unlink()
         work.rmdir()
-        launcher.remove(root)
+        launcher.remove(root, "aidiy_piecar")
         ok("PieCar 専用環境を削除しました。FAT32 イメージと OS キャッシュは残しています。")

@@ -5,6 +5,7 @@ const 速度 = [...document.querySelectorAll('[data-speed]')]
 const 回数ボタン = [...document.querySelectorAll('[data-count]')]
 let ステップ数 = 1
 let 本体 = null, 速さ = '1', 選択中 = false, 走行 = null, 機器選択中
+let 無線の問題 = null, 無線確認中 = false
 let 映像番号 = 0, 映像中 = false, 受信中 = false, 枚数, 開始時刻, 最終表示
 const 名称 = { A:'前進', B:'後退', C:'左折', D:'右折', E:'左回転', F:'右回転' }
 const キー = { ArrowUp:'A', ArrowDown:'B', ArrowLeft:'C', ArrowRight:'D',
@@ -166,7 +167,8 @@ function 表示更新() {
   $('carState').textContent = ready ? '接続済み' : (本体 || 選択中) ? '接続中' : '未接続'
   $('carState').classList.toggle('live', ready)
   $('connect').classList.toggle('active', ready)
-  $('connect').querySelector('span').textContent = ready ? 'Bluetooth を切断' : (本体 || 選択中) ? '接続を中止' : 'Bluetooth で接続'
+  $('connect').querySelector('span').textContent = ready ? 'Bluetooth を切断' : (本体 || 選択中) ? '接続を中止' :
+    無線確認中 ? 'Bluetooth を確認中…' : 無線の問題 ? 'Bluetooth を再確認' : 'Bluetooth で接続'
   const 拡張画面 = !ready || 本体.拡張
   for (const id of ['effectsStop','pcStop']) $(id).disabled = !ready
   for (const id of ['effectsOpen','hazard']) {
@@ -326,6 +328,8 @@ function 切断(text, error=false, 通常切断=false) {
 }
 $('connect').onclick = async () => {
   if ($('connect').disabled) return
+  if (!本体 && !選択中 && 無線確認中) return
+  if (!本体 && !選択中 && 無線の問題) return PC環境を確認()
   転送ボタンを隠す()
   if (本体) return 切断('Bluetooth の接続を終了しました。',false,true)
   if (選択中) return 機器選択中?.cancel()

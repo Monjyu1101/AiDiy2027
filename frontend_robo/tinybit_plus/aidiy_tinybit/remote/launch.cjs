@@ -1,3 +1,7 @@
 const path = require('node:path')
 const {launch} = require('../../../desktop/launch.cjs')
-launch({command:'aidiy_tinybit',appDir:__dirname,environment:path.resolve(__dirname,'../../.tinybit')})
+launch({
+  command:'aidiy_tinybit',appDir:__dirname,environment:path.resolve(__dirname,'../../.tinybit'),
+  checkFiles:['ble.js','step.js','pc-camera.js','environment.js','environment.cjs','camera.cjs','voice.cjs','style.css']
+    .map(name=>path.join(__dirname,name))
+})

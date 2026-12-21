@@ -25,6 +25,123 @@ function fixture(t,overrides={}){
   const manager=createInstallManager({entries,env:{PATH:'C:\\fixture',OPENAI_API_KEY:'fixture-private-key'},platform:'win32',findNpmFn:()=>assert.fail('npm 非対象'),inspectWingetFn,inspectFfmpegFn:async entry=>({item:{id:entry.id,操作:['導入','再導入','削除']},context:{prefix:'fixture-ffmpeg'}}),executeFfmpegFn:execute,inspectAntigravityFn,inspectGrokFn,executeWingetFn:execute,executeAntigravityFn:execute,executeGrokFn:execute,acquireLock:async key=>{locks.push(key);return async()=>{};},run:()=>assert.fail('実コマンド禁止'),probeFn:async entry=>{probes.push(entry.id);return {id:entry.id,状態:'OK',説明:'共通 probe の合成結果',確認日時:'2026-10-19T23:00:00Z'};},onResult:result=>{results.push(result.id);return {確認済み:results.length===3};},...overrides});
   t.after(()=>manager.close());return {manager,probes,results,calls,locks};
 }
+test('Windows の一覧取得は導入元を最大2件ずつ確認し、全項目を登録順に返す',async t=>{
+  let active=0,peak=0;
+  const ids=['sumatra-pdf','grok','agy','ffmpeg','ffprobe','ffplay'];
+  const checks=[];
+  const inspect=async entry=>{
+    checks.push(entry.id);
+    peak=Math.max(peak,++active);
+    await new Promise(resolve=>setImmediate(resolve));
+    active--;
+    return {item:{id:entry.id,操作:['導入']}};
+  };
+  const {manager}=fixture(t,{
+    entries:ids.map(id=>({id,name:id})),
+    inspectSumatraFn:inspect,inspectGrokFn:inspect,inspectAntigravityFn:inspect,inspectFfmpegFn:inspect,
+  });
+  const result=await manager.snapshot();
+  assert.equal(peak,2);
+  assert.deepEqual(checks.sort(),['agy','ffmpeg','grok','sumatra-pdf']);
+  assert.deepEqual(result.項目.map(item=>item.id),ids);
+});
+
+test('個別導入は無関係な導入元を照会せず、ロック前後と完了後に対象を再確認する',async t=>{
+  let installed=false,locked=false,winget=0,desktop=0;
+  const checks=[];
+  const {manager}=fixture(t,{
+    entries:['sumatra-pdf','chrome','claude-app'].map(id=>({id,name:id})),
+    inspectWingetFn:async()=>{winget++;return {items:[{id:'chrome',操作:['導入']}]};},
+    inspectDesktopAppsFn:async()=>{desktop++;return {items:[{id:'claude-app',操作:['削除']}]};},
+    inspectSumatraFn:async entry=>{
+      checks.push([locked,installed]);
+      return {item:{id:entry.id,操作:installed?['再導入','削除']:['導入']},context:{lockKey:'fixture-sumatra'}};
+    },
+    acquireLock:async()=>{locked=true;return async()=>{locked=false;};},
+    executeSumatraFn:async()=>{installed=true;return success;},
+  });
+  const initial=await manager.snapshot();
+  checks.length=0;
+  await manager.start('sumatra-pdf','導入');
+  assert.equal((await settled(manager)).状態,'完了');
+  assert.deepEqual(checks,[[false,false],[true,false],[true,true]]);
+  assert.equal(winget,1);assert.equal(desktop,1);
+  const state=await manager.snapshot();
+  assert.deepEqual(state.項目[0].操作,['再導入','削除']);
+  assert.deepEqual(state.項目.slice(1),initial.項目.slice(1));
+  manager.invalidate();await manager.snapshot();
+  assert.equal(winget,2);assert.equal(desktop,2);
+});
+
+test('並行導入で後から完了した確認が、先に更新した別項目の操作可否を元に戻さない',async t=>{
+  const gate=defer(),installed=new Set();
+  let waiting=false;
+  const inspect=async entry=>{
+    const done=installed.has(entry.id);
+    if(done&&entry.id==='grok'){waiting=true;await gate.promise;}
+    return {item:{id:entry.id,操作:done?['削除']:['導入']},context:{lockKey:entry.id}};
+  };
+  const execute=async entry=>{installed.add(entry.id);return success;};
+  const {manager}=fixture(t,{
+    entries:['grok','agy'].map(id=>({id,name:id})),
+    inspectGrokFn:inspect,inspectAntigravityFn:inspect,
+    executeGrokFn:execute,executeAntigravityFn:execute,
+  });
+  await manager.snapshot();
+  try{
+    await manager.start('grok','導入');await until(()=>waiting);
+    await manager.start('agy','導入');
+    await until(async()=>!(await manager.snapshot()).実行.実行中);
+    assert.deepEqual((await manager.snapshot()).項目[1].操作,['削除']);
+  }finally{gate.resolve();}
+  await settled(manager);
+  assert.deepEqual((await manager.snapshot()).項目.map(item=>item.操作),[['削除'],['削除']]);
+});
+
+test('Rust と LLVM の並行導入は Codex の前提表示を新しい確認結果に保つ',async t=>{
+  const gate=defer(),installed=new Set();
+  let waiting=false;
+  const inspect=async entry=>({item:{id:entry.id,操作:installed.has(entry.id)?['削除']:['導入']},context:{lockKey:entry.id}});
+  const execute=async entry=>{installed.add(entry.id);return success;};
+  const {manager}=fixture(t,{
+    entries:['rust','llvm-mingw','aidiy_codex'].map(id=>({id,name:id})),
+    inspectRustFn:inspect,inspectLlvmMingwFn:inspect,
+    executeRustFn:execute,executeLlvmMingwFn:execute,
+    inspectCodexCompileFn:async entry=>{
+      const count=installed.size;
+      if(count===1){waiting=true;await gate.promise;}
+      return {item:{id:entry.id,操作:['導入'],状況:String(count)}};
+    },
+  });
+  await manager.snapshot();
+  try{
+    await manager.start('rust','導入');await until(()=>waiting);
+    await manager.start('llvm-mingw','導入');
+    await until(async()=>!(await manager.snapshot()).実行.実行中);
+    assert.equal((await manager.snapshot()).項目[2].状況,'2');
+  }finally{gate.resolve();}
+  await settled(manager);
+  const state=await manager.snapshot();
+  assert.deepEqual(state.項目.slice(0,2).map(item=>item.操作),[['削除'],['削除']]);
+  assert.equal(state.項目[2].状況,'2');
+});
+
+test('外部コンパイルの進捗確認中は無関係な導入元を再照会しない',async t=>{
+  let running=true,otherChecks=0;
+  const {manager,probes}=fixture(t,{
+    entries:['aidiy_codex','sumatra-pdf'].map(id=>({id,name:id})),
+    inspectCodexCompileFn:async entry=>({item:{id:entry.id,外部実行中:running,操作:[]}}),
+    inspectSumatraFn:async entry=>{otherChecks++;return {item:{id:entry.id,操作:['導入']}};},
+  });
+  assert.equal((await manager.snapshot()).項目[0].外部実行中,true);
+  await manager.snapshot();
+  running=false;
+  const result=await manager.snapshot();
+  assert.equal(result.項目[0].最終確認.状態,'OK');
+  assert.deepEqual(probes,['aidiy_codex']);
+  assert.equal(otherChecks,1);
+});
+
 test('FFmpeg は各行から単一パッケージ操作を行い、終了後3行を共通 probe / 結果反映へ1回ずつ渡す',async t=>{
   for(const id of ['ffmpeg','ffprobe','ffplay']){
     const f=fixture(t);await f.manager.start(id,'再導入');const job=await settled(f.manager);

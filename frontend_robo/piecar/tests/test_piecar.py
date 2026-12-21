@@ -16,7 +16,7 @@ from dbus_next.aio import MessageBus
 from dbus_next.auth import AuthAnnonymous
 from dbus_next.errors import DBusError
 
-from piecar_ble import (APP, IMAGE_CHAR, IMAGE_CTRL, IMAGE_META, IMAGE_PAN, SERVICE, Rx, Tx, authorized_path, export_gatt, protect_callbacks)
+from piecar_ble import (APP, IMAGE_CHAR, IMAGE_CTRL, IMAGE_META, IMAGE_PAN, LOG_CHAR, SERVICE, Rx, Tx, authorized_path, export_gatt, protect_callbacks)
 from piecar_control import Control, MockMotor, Reading
 from piecar_motor import CameraPan, OsoyooV4
 from piecar_camera import Snapshot
@@ -290,13 +290,20 @@ class Bluetooth(unittest.TestCase):
                 camera = self.rx.snapshot = Snapshot(lambda: self.control.direction is None, capture)
                 pan_clock = [0]
                 self.rx.pan = CameraPan(SimpleNamespace(duty_cycle=0), (1250, 1500, 1750), lambda: pan_clock[0])
-                export_gatt(server, self.rx, self.tx, camera)
+                diagnostics = SimpleNamespace(snapshot=lambda: b"PIECAR-LOG/1\nstartup complete\n")
+                export_gatt(server, self.rx, self.tx, camera, diagnostics)
                 service = server.unique_name
                 root = client.get_proxy_object(service, APP, await client.introspect(service, APP))
                 objects = await root.get_interface("org.freedesktop.DBus.ObjectManager").call_get_managed_objects()
                 self.assertIn(SERVICE + "/rx", objects)
                 self.assertIn(IMAGE_CHAR, objects)
                 self.assertIn(IMAGE_PAN, objects)
+                self.assertIn(LOG_CHAR, objects)
+                logs = client.get_proxy_object(service, LOG_CHAR, await client.introspect(service, LOG_CHAR))
+                log = logs.get_interface("org.bluez.GattCharacteristic1")
+                self.assertIn("encrypt-read", await log.get_flags())
+                with self.assertRaisesRegex(DBusError, "Trusted peer"):
+                    await log.call_read_value(self.options)
                 char = SERVICE + "/rx"
                 proxy = client.get_proxy_object(service, char, await client.introspect(service, char))
                 api = proxy.get_interface("org.bluez.GattCharacteristic1")
@@ -307,6 +314,12 @@ class Bluetooth(unittest.TestCase):
                 notify_api = proxy_tx.get_interface("org.bluez.GattCharacteristic1")
                 await notify_api.call_start_notify()
                 self.rx.update_peer(self.peer)
+                self.assertEqual(await log.call_read_value(self.options), diagnostics.snapshot())
+                self.assertEqual(await log.call_read_value({**self.options, "offset": Variant("q", 8)}),
+                                 diagnostics.snapshot()[8:])
+                with self.assertRaises(DBusError):
+                    await log.call_read_value({"device": Variant("o", "/wrong")})
+                self.assertEqual(self.motor.motion, (0, 0))
                 with self.assertRaises(DBusError):
                     await api.call_write_value(b"?#", {"device": Variant("o", "/wrong")})
                 with self.assertRaises(DBusError):

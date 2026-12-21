@@ -43,9 +43,12 @@
       <video id="pcFeed" hidden muted playsinline aria-label="外部カメラの映像"></video>
       <span id="faceState" class="live" hidden></span>
       <div id="placeholder">
-        <div id="product" aria-label="Yahboom の製品写真">
-          <img src="../../0_hardware/Tinybit_TinybitPlus_Yahboom.jpg" alt="青と白のカメラを載せた Tiny:bit Plus">
-        </div>
+        <figure id="product" class="kit-preview">
+          <div class="tinybit-product">
+            <img src="../../0_hardware/Tinybit_TinybitPlus_Yahboom.jpg" alt="青と白のカメラを載せた Tiny:bit Plus">
+          </div>
+          <figcaption>Yahboom Tiny:bit / Tiny:bit Plus<span>micro:bit V2 用</span></figcaption>
+        </figure>
         <div id="pcExamples" hidden>
           <figure><img src="pc-built-in.svg" alt="ノートPCの画面上部にあるレンズ"><figcaption>PC内蔵カメラ</figcaption></figure>
           <figure><img src="usb-camera.svg" alt="USBケーブルの付いた外付けカメラ"><figcaption>USBカメラ</figcaption></figure>
@@ -104,7 +107,7 @@
   <div class="row"><h2 id="pcTitle">PC環境の確認</h2><div><button id="pcStop">車体を停止</button> <button id="pcClose">閉じる</button></div></div>
   <p>使いたい機能の項目だけ確認してください。USB はプログラム転送時に使います。</p>
   <div id="pcResults" role="status"></div>
-  <div class="row"><small>機器への接続・撮影・書き込みは行いません。</small><button id="pcRetry">再確認</button></div>
+  <div class="row"><small>機器への接続・撮影・書き込みは行いません。</small><button id="btSettings" hidden>Bluetooth 設定</button><button id="pcRetry">再確認</button></div>
 </dialog>
 <dialog id="effects" aria-labelledby="fxTitle">
   <div class="row"><h2 id="fxTitle">光と音</h2><div><button id="effectsStop">車体を停止</button> <button id="effectsClose">閉じる</button></div></div>

@@ -8,20 +8,28 @@ async function 確認を待つ(処理) {
 }
 
 async function PC環境を確認() {
+  if ($('pcRetry').disabled) return
   const ボタン = $('pcCheck'), 結果 = $('pcResults')
   $('pcRetry').disabled = true
   ボタン.classList.remove('ready','warn')
   ボタン.textContent = 'PC環境を確認中'
   結果.textContent = '確認しています…'
   const ip = $('ip').value.trim()
-  const [情報,無線,映像] = await Promise.all([
+  無線確認中 = !!api.Bluetooth確認
+  if (無線確認中) 表示更新()
+  const [情報,利用可,映像,状態] = await Promise.all([
     確認を待つ(()=>api.PC環境(ip)),
     確認を待つ(()=>navigator.bluetooth?.getAvailability?.()),
-    確認を待つ(()=>navigator.mediaDevices?.enumerateDevices())
+    確認を待つ(()=>navigator.mediaDevices?.enumerateDevices()),
+    確認を待つ(()=>api.Bluetooth確認?.())
   ])
+  無線確認中 = false
+  無線の問題 = roboBluetoothProblem(状態)
+  const 無線 = 無線の問題 ? false : 利用可
+  表示更新()
   const pc = 情報 || {}
   const カメラあり = 映像?.some(d=>d.kind === 'videoinput')
-  const 無線状態 = 無線 === true ? '利用可' : 無線 === false ? '要確認' : '未確認'
+  const 無線状態 = 無線の問題?.[0] ?? (無線 === true ? '利用可' : 無線 === false ? '要確認' : '未確認')
   const カメラ状態 = カメラあり ? '検出' : '未確認'
   const 転送可 = USB転送対応 && pc.Python && pc.Tk && pc.複合版
   結果.replaceChildren()
@@ -39,7 +47,7 @@ async function PC環境を確認() {
   }
   見出し('リモコンと映像')
   項目('起動環境','Node.js '+(pc.node || '未確認')+' ／ Electron '+(pc.Electron || '未確認'))
-  項目('Bluetooth',無線 ? 'PC の機能を利用できます' : 無線状態+'　Windows の Bluetooth 設定をご確認ください',!無線)
+  項目('Bluetooth',無線の問題?.join('　') ?? (無線 ? 'PC の機能を利用できます' : 無線状態+'　PC の Bluetooth 設定をご確認ください'),!無線)
   項目('外部カメラ',カメラあり ? '映像入力を検出しました' : '未確認　カメラの接続と利用許可をご確認ください')
   項目('車載カメラ',pc.ネットワーク === true ? ip+' と同じネットワークです（映像は未確認）' :
     pc.ネットワーク === null ? 'IP アドレスをご確認ください' : '通信経路は未確認です。車載 Wi-Fi への接続後に再確認してください')
@@ -65,4 +73,11 @@ $('pcCheck').onclick = () => { 停止(true); $('pcReport').showModal() }
 $('pcStop').onclick = () => 停止(true)
 $('pcClose').onclick = () => $('pcReport').close()
 $('pcRetry').onclick = PC環境を確認
+if (api.Bluetooth設定) {
+  $('btSettings').hidden = false
+  $('btSettings').onclick = () => { 停止(true); api.Bluetooth設定() }
+}
+navigator.bluetooth?.addEventListener?.('availabilitychanged', () => {
+  if (!本体 && !選択中) void PC環境を確認()
+})
 PC環境を確認()

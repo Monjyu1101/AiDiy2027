@@ -5,7 +5,7 @@
 // https://github.com/monjyu1101/AiDiy2027
 // 明示操作専用の導入管理。登録済みの固定プロバイダーだけを実行します。
 import {acquireProcessInstallLock} from './process_lock.mjs';
-import {createInstallProcessTracker,readWindowsInstallProcesses} from './process_state.mjs';
+import {createInstallProcessReader,createInstallProcessTracker,readWindowsInstallProcesses} from './process_state.mjs';
 import {spawn,execFile} from 'node:child_process';
 import {readFile,readdir,realpath,stat,lstat,mkdtemp,writeFile,rm,open,unlink} from 'node:fs/promises';
 import {randomUUID,createHash} from 'node:crypto';
@@ -13,7 +13,7 @@ import {stripVTControlCharacters} from 'node:util';
 import {StringDecoder} from 'node:string_decoder';
 import path from 'node:path';
 import os from 'node:os';
-import {resolveProgram,resolveProgramPaths,probe,isVsCodeCopilotShimPath} from '../診断/probes.mjs';
+import {resolveProgram,resolveProgramPaths,probe,scan,isVsCodeCopilotShimPath} from '../診断/probes.mjs';
 import {WINGET_PACKAGES,inspectWinget,executeWinget} from './winget.mjs';
 import {isDesktopApp,inspectDesktopApps,executeDesktopApp} from './デスクトップアプリ.mjs';
 import {inspectAntigravity,executeAntigravity} from './antigravity.mjs';
@@ -95,7 +95,7 @@ export function runInstallCommand({executable,args,cwd,env,signal,onData=noop,on
     if(signal?.aborted){finish(null);return;}
     try{child=spawnFn(executable,args,{cwd,env,shell:false,windowsHide:true,...(platform==='win32'&&windowsVerbatimArguments?{windowsVerbatimArguments:true}:{}),detached:platform!=='win32',stdio:['ignore','pipe','pipe']});}
     catch{finish(null,true);return;}
-    if(platform==='win32'&&!isTreeRunning&&child.pid){processTracker=createInstallProcessTracker(child.pid,{read:readProcesses||(()=>readWindowsInstallProcesses({env}))});check();}
+    if(platform==='win32'&&!isTreeRunning&&child.pid){processTracker=createInstallProcessTracker(child.pid,{read:readProcesses||(()=>readWindowsInstallProcesses({env,trackingOnly:true}))});check();}
     signal?.addEventListener('abort',stop,{once:true});
     for(const stream of [child.stdout,child.stderr])if(stream){
       const decoder=new StringDecoder('utf8');
@@ -295,33 +295,42 @@ export function npmCommands(npm,id,action,configFile,capability) {
 export function createInstallManager({entries,probeFn=probe,onResult=()=>({}),env=process.env,platform=process.platform,findNpmFn=findNpm,capabilityFn=npmCapability,inspectWingetFn=inspectWinget,inspectDesktopAppsFn=inspectDesktopApps,executeWingetFn=executeWinget,inspectAntigravityFn=inspectAntigravity,executeAntigravityFn=executeAntigravity,inspectGrokFn=inspectGrok,executeGrokFn=executeGrok,inspectRustFn=inspectRust,executeRustFn=executeRust,inspectLlvmMingwFn=inspectLlvmMingw,executeLlvmMingwFn=executeLlvmMingw,inspectCodexCompileFn=inspectCodexCompile,executeCodexCompileFn=executeCodexCompile,inspectFfmpegFn=inspectFfmpeg,executeFfmpegFn=executeFfmpeg,inspectSumatraFn=inspectSumatra,executeSumatraFn=executeSumatra,run=runInstallCommand,timeout=300000,acquireLock=acquireInstallLock}={}) {
   // 実行は項目ごとに独立して持つ。同じ項目（関連項目を含む）だけを排他し、別項目は並行して実行する。
   const jobs=[],tasks=new Set();let closed=false,cache=null,loading=null,generation=0;
+  // コマンド本体は並行実行し、終了監視のプロセス一覧だけをこの Diag 内で共有する。
+  // Rust / LLVM のロック所有者の照合は従来どおり取得時点で個別に行う。
+  if(platform==='win32'&&run===runInstallCommand){
+    const readProcesses=createInstallProcessReader(()=>readWindowsInstallProcesses({env:installEnvironment(env),trackingOnly:true}));
+    run=command=>runInstallCommand({...command,readProcesses});
+  }
   // Diag の外で動く独立プロセス（aidiy_codex のコンパイル）の終了を検知し、自動で確認するための記録。
   let externalRunning=false,externalChecked=false;
   const active=job=>Boolean(job?.実行中);
   const busy=()=>jobs.some(active);
   const append=(job,text)=>{job.raw=(job.raw+String(text)).slice(-LOG_LIMIT*2);};
-  async function inspect(){
+  async function inspect(targets=entries){
     let npm,reason,winget,desktop,antigravity,grok,rust,llvmMingw,codexCompile,sumatra,ffmpeg;
-    const apps=entries.filter(entry=>isDesktopApp(entry.id));
-    const windowsEntries=entries.filter(entry=>providerFor(entry.id)==='winget');
-    const agy=entries.find(entry=>entry.id==='agy'),grokEntry=entries.find(entry=>entry.id==='grok');
-    const rustEntry=entries.find(entry=>entry.id==='rust'),llvmEntry=entries.find(entry=>entry.id==='llvm-mingw'),codexEntry=entries.find(entry=>entry.id===CODEX_COMPILE_ID);
-    const ffmpegEntry=entries.find(entry=>FFMPEG_IDS.includes(entry.id));
-    const sumatraEntry=entries.find(entry=>entry.id===SUMATRA_ID);
-    // 導入元ごとの読み取り確認は互いに独立しているため並行して行う。
-    await Promise.all([
-      (async()=>{if(apps.length)desktop=await inspectDesktopAppsFn(apps,{env,platform,probeFn,run:command=>run({...command,env:installEnvironment(env)})});})(),
-      (async()=>{if(entries.some(entry=>packageFor(entry.id)))try{npm=await findNpmFn({env,platform,run});}catch(error){reason=error.status?error.message:'npm の導入先を確認できません。';}})(),
-      (async()=>{if(windowsEntries.length)try{winget=await inspectWingetFn({entries:windowsEntries,env:installEnvironment(env,{ollama:windowsEntries.some(entry=>entry.id==='ollama')}),platform,run});}catch{winget={items:windowsEntries.map(entry=>({id:entry.id,操作:[],理由:'WinGet の導入元を確認できません。'}))};}})(),
-      (async()=>{if(agy)try{antigravity=await inspectAntigravityFn(agy,{env:installEnvironment(env),platform,run});}catch{antigravity={item:{id:'agy',操作:[],理由:'Antigravity の導入元を確認できません。'}};}})(),
-      (async()=>{if(grokEntry)try{grok=await inspectGrokFn(grokEntry,{env:installEnvironment(env),platform,run});}catch{grok={item:{id:'grok',操作:[],理由:'Grok Build の導入元を確認できません。'}};}})(),
-      (async()=>{if(rustEntry)try{rust=await inspectRustFn(rustEntry,{env:installEnvironment(env),platform,run});}catch{rust={item:{id:'rust',操作:[],理由:'Rust の導入元を確認できません。'}};}})(),
-      (async()=>{if(llvmEntry)try{llvmMingw=await inspectLlvmMingwFn(llvmEntry,{env:installEnvironment(env),platform,run});}catch{llvmMingw={item:{id:'llvm-mingw',操作:[],理由:'llvm-mingw の導入元を確認できません。'}};}})(),
-      (async()=>{if(ffmpegEntry)try{ffmpeg=await inspectFfmpegFn(ffmpegEntry,{env:installEnvironment(env),platform,run});}catch{ffmpeg={item:{操作:[],理由:'FFmpeg の配置先を確認できません。'}};}})(),
-      (async()=>{if(sumatraEntry)try{sumatra=await inspectSumatraFn(sumatraEntry,{env:installEnvironment(env),platform,run});}catch{sumatra={item:{id:SUMATRA_ID,操作:[],理由:'Sumatra PDF の配置先を確認できません。'}};}})(),
-      (async()=>{if(codexEntry)try{codexCompile=await inspectCodexCompileFn(codexEntry,{env:installEnvironment(env),platform,run});}catch{codexCompile={item:{id:CODEX_COMPILE_ID,操作:[],理由:'コンパイルの前提を確認できません。'}};}})(),
-    ]);
-    const items=await Promise.all(entries.map(async entry=>{
+    const apps=targets.filter(entry=>isDesktopApp(entry.id));
+    // WinGet は共通の登録一覧・実行状態をまとめて照合する。ほかの導入元では起動しない。
+    const isWinget=entry=>providerFor(entry.id)==='winget';
+    const windowsEntries=targets.some(isWinget)?entries.filter(isWinget):[];
+    const agy=targets.find(entry=>entry.id==='agy'),grokEntry=targets.find(entry=>entry.id==='grok');
+    const rustEntry=targets.find(entry=>entry.id==='rust'),llvmEntry=targets.find(entry=>entry.id==='llvm-mingw'),codexEntry=targets.find(entry=>entry.id===CODEX_COMPILE_ID);
+    const ffmpegEntry=targets.find(entry=>FFMPEG_IDS.includes(entry.id));
+    const sumatraEntry=targets.find(entry=>entry.id===SUMATRA_ID);
+    // Windows は多数の PowerShell が同時に起動すると、配置先を確認するだけでも期限を超え得る。
+    // 導入元の読み取りだけを制限し、別項目の導入操作は引き続き並行して実行する。
+    const checks=[];
+    if(ffmpegEntry)checks.push(async()=>{try{ffmpeg=await inspectFfmpegFn(ffmpegEntry,{env:installEnvironment(env),platform,run});}catch{ffmpeg={item:{操作:[],理由:'FFmpeg の配置先を確認できません。'}};}});
+    if(sumatraEntry)checks.push(async()=>{try{sumatra=await inspectSumatraFn(sumatraEntry,{env:installEnvironment(env),platform,run});}catch{sumatra={item:{id:SUMATRA_ID,操作:[],理由:'Sumatra PDF の配置先を確認できません。'}};}});
+    if(targets.some(entry=>packageFor(entry.id)))checks.push(async()=>{try{npm=await findNpmFn({env,platform,run});}catch(error){reason=error.status?error.message:'npm の導入先を確認できません。';}});
+    if(apps.length)checks.push(async()=>{desktop=await inspectDesktopAppsFn(apps,{env,platform,probeFn,run:command=>run({...command,env:installEnvironment(env)})});});
+    if(windowsEntries.length)checks.push(async()=>{try{winget=await inspectWingetFn({entries:windowsEntries,env:installEnvironment(env,{ollama:windowsEntries.some(entry=>entry.id==='ollama')}),platform,run});}catch{winget={items:windowsEntries.map(entry=>({id:entry.id,操作:[],理由:'WinGet の導入元を確認できません。'}))};}});
+    if(agy)checks.push(async()=>{try{antigravity=await inspectAntigravityFn(agy,{env:installEnvironment(env),platform,run});}catch{antigravity={item:{id:'agy',操作:[],理由:'Antigravity の導入元を確認できません。'}};}});
+    if(grokEntry)checks.push(async()=>{try{grok=await inspectGrokFn(grokEntry,{env:installEnvironment(env),platform,run});}catch{grok={item:{id:'grok',操作:[],理由:'Grok Build の導入元を確認できません。'}};}});
+    if(rustEntry)checks.push(async()=>{try{rust=await inspectRustFn(rustEntry,{env:installEnvironment(env),platform,run});}catch{rust={item:{id:'rust',操作:[],理由:'Rust の導入元を確認できません。'}};}});
+    if(llvmEntry)checks.push(async()=>{try{llvmMingw=await inspectLlvmMingwFn(llvmEntry,{env:installEnvironment(env),platform,run});}catch{llvmMingw={item:{id:'llvm-mingw',操作:[],理由:'llvm-mingw の導入元を確認できません。'}};}});
+    if(codexEntry)checks.push(async()=>{try{codexCompile=await inspectCodexCompileFn(codexEntry,{env:installEnvironment(env),platform,run});}catch{codexCompile={item:{id:CODEX_COMPILE_ID,操作:[],理由:'コンパイルの前提を確認できません。'}};}});
+    await scan(checks,check=>check(),platform==='win32'?2:checks.length);
+    const items=await Promise.all(targets.map(async entry=>{
       const provider=providerFor(entry.id);
       if(provider==='desktop')return desktop.items.find(item=>item.id===entry.id);
       if(provider==='winget')return winget.items.find(item=>item.id===entry.id)||{id:entry.id,操作:[],理由:'WinGet の導入元を確認できません。'};
@@ -367,22 +376,57 @@ export function createInstallManager({entries,probeFn=probe,onResult=()=>({}),en
     if(codexItem){externalRunning=nowRunning;externalChecked=true;}
     return {npm,winget:winget?.context,desktop:desktop?.context,antigravity:antigravity?.context,grok:grok?.context,rust:rust?.context,llvmMingw:llvmMingw?.context,codexCompile:codexCompile?.context,sumatra:sumatra?.context,ffmpeg:ffmpeg?.context,items};
   }
+  // コンパイルは不足するツールも導入し、ツールの導入・削除は Codex の前提表示を変える。
+  function 更新対象(id){
+    if(id===CODEX_COMPILE_ID)return [id,'rust','llvm-mingw'];
+    if(id==='rust'||id==='llvm-mingw')return [id,CODEX_COMPILE_ID];
+    return affectedIds(id);
+  }
+  const 更新待ち=new Set(),最新照会=new Map();
+  function 一覧に反映(items){
+    if(items.length===entries.length){cache={items};return;}
+    // 初回の一覧取得前に操作が始まっても、部分結果を全件として保存しない。
+    if(!cache)return;
+    const updates=new Map(items.map(item=>[item.id,item]));
+    cache={items:cache.items.map(item=>updates.get(item.id)??item)};
+  }
   async function capabilities(){
-    if(cache)return cache;
-    if(!loading){const version=generation;loading=inspect().then(value=>{if(version===generation)cache=value;}).finally(()=>{loading=null;});}
-    await loading;return cache||capabilities();
+    if(cache&&!更新待ち.size)return cache;
+    if(!loading){
+      const version=generation,targets=cache?entries.filter(item=>更新待ち.has(item.id)):entries;
+      loading=inspect(targets).then(({items})=>{
+        if(version!==generation)return;
+        一覧に反映(items);更新待ち.clear();
+      }).finally(()=>{loading=null;});
+    }
+    await loading;return capabilities();
+  }
+  // 並行操作の完了順に依存せず、同じ行の照会が前後した場合だけ古い結果を捨てる。
+  async function 操作後の更新(entry){
+    const ids=更新対象(entry.id);
+    const version=++generation;
+    for(const id of ids)最新照会.set(id,version);
+    try{
+      const fresh=await inspect(entries.filter(item=>ids.includes(item.id)));
+      一覧に反映(fresh.items.filter(item=>最新照会.get(item.id)===version));
+    }catch{cache=null;}
   }
   const publicJob=job=>{const {raw,controller,...rest}=job;return {...rest,ログ:safeInstallLog(raw,env).slice(-LOG_LIMIT)};};
   async function snapshot(){
     // 実行中は確認処理を待たず、直近の確認結果で応答する（開始・中止・ポーリングを遅らせない）。
     // 独立プロセスが動いている間は、直前の確認結果を使わず毎回その状態を読み直す。
-    if(!busy()&&cache?.items?.some(item=>item.外部実行中)){cache=null;generation++;}
+    if(!busy()&&!loading&&cache?.items.some(item=>item.外部実行中))invalidate(CODEX_COMPILE_ID);
     const state=busy()&&cache?cache:busy()?null:await capabilities();
     const list=jobs.map(publicJob);
     // 実行 は互換のため最後に開始した1件。全件は 実行一覧 で返す。
     return {項目:state?.items||entries.map(entry=>({id:entry.id,操作:[],理由:'導入元を確認しています。'})),実行:list.at(-1)||null,実行一覧:list};
   }
-  function invalidate(){if(!busy()){cache=null;generation++;}}
+  function invalidate(id){
+    if(busy())return;
+    generation++;
+    if(!id||!cache){cache=null;更新待ち.clear();return;}
+    for(const target of 更新対象(id))更新待ち.add(target);
+  }
   const ensureAllowed=(state,entry,action)=>{
     if(!state.items.find(item=>item.id===entry.id)?.操作?.includes(action))throw failure('導入状況または所有元が変わりました。操作せず再確認します。',409);
   };
@@ -407,7 +451,8 @@ export function createInstallManager({entries,probeFn=probe,onResult=()=>({}),en
     };
     try{
       await loading;
-      let fresh=await inspect();cache=fresh;ensureAllowed(fresh,entry,action);
+      const targets=entries.filter(item=>overlaps(item.id,entry.id));
+      let fresh=await inspect(targets);ensureAllowed(fresh,entry,action);
       if(controller.signal.aborted)throw failure('操作を中止しました。');
       const selectedCapability=fresh.items.find(item=>item.id===entry.id);
       const context=provider==='npm'&&selectedCapability?.npmPrefix?{...fresh.npm,prefix:selectedCapability.npmPrefix,root:selectedCapability.npmRoot}:fresh[provider];
@@ -431,7 +476,7 @@ export function createInstallManager({entries,probeFn=probe,onResult=()=>({}),en
           throw failure('OpenCode の移行対象が確認時から変わりました。移行説明を再確認してから操作してください。',409);
         }
       }else{
-        fresh=await inspect();cache=fresh;ensureAllowed(fresh,entry,action);
+        fresh=await inspect(targets);ensureAllowed(fresh,entry,action);
         const lockedKey=fresh[provider]?.lockKey||fresh[provider]?.prefix;
         if(lockedKey!==lockKey)throw failure('導入先が変わりました。操作せず再確認します。',409);
       }
@@ -502,7 +547,7 @@ ${result.説明||''}
       job.結果一覧=checked;
       // 並行中の別項目があっても、終わった項目の操作可否は最新の確認結果で表示する。
       // 確認中も直前の結果を表示し続け、新しい結果がそろってから置き換える。
-      {const version=++generation;try{const value=await inspect();if(version===generation)cache=value;}catch{if(version===generation)cache=null;}}
+      await 操作後の更新(entry);
       if(releaseLock)await releaseLock().catch(()=>{status='失敗';message='導入操作の排他ロックを解除できませんでした。';log(`${message}\n`);});
       job.状態=status;job.説明=message;job.終了日時=new Date().toISOString();job.実行中=false;
     }

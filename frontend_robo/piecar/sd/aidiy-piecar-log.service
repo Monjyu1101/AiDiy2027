@@ -1,0 +1,24 @@
+[Unit]
+Description=Export PieCar diagnostic events to bootfs
+RequiresMountsFor=/boot/firmware
+After=systemd-sysusers.service
+Before=aidiy-piecar.service
+
+[Service]
+User=aidiy-piecar
+ExecStart=/usr/bin/python3 -I -B /opt/aidiy-piecar/piecar_log.py
+StandardOutput=file:/boot/firmware/PIECAR.LOG
+StandardError=journal
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+UMask=0077

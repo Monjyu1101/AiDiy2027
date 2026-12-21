@@ -1361,6 +1361,26 @@ function 模擬リモコン(転送対応, 機体あり=true) {
   }
 }
 
+test('Bluetooth Classic のみの PC ではスキャンせずに再確認し、交換後は次のクリックで選択する', async () => {
+  const m = 模擬リモコン(true,false)
+  await new Promise(resolve=>setImmediate(resolve))
+  m.evaluate(`api.Bluetooth確認=async()=>'classic'
+    navigator.bluetooth={getAvailability:async()=>true,requestDevice:async()=>{throw Error('unexpected')}}
+    globalThis.attempts=0
+    navigator.bluetooth.requestDevice=async()=>{attempts++;throw Error('mock')}
+  `)
+  await m.el('pcRetry').onclick()
+  assert.match(m.evaluate("無線の問題[0]"),/BLE 非対応/)
+  await m.el('connect').onclick()
+  assert.equal(m.evaluate('attempts'),0)
+  m.evaluate("api.Bluetooth確認=async()=>'ready'")
+  await m.el('connect').onclick()
+  assert.equal(m.evaluate('attempts'),0)
+  assert.equal(m.evaluate('無線の問題'),null)
+  await m.el('connect').onclick()
+  assert.equal(m.evaluate('attempts'),1)
+})
+
 for (const [入口,画面,停止] of [
   ['effectsOpen','effects','effectsStop'],['pcCheck','pcReport','pcStop']
 ]) test(画面+'：表示時に顔追跡を止め、いつでも停止できる', async () => {

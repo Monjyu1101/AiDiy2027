@@ -8,27 +8,26 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from threading import Thread
 import unittest
 from unittest.mock import Mock, patch
-from urllib.error import HTTPError
-from urllib.request import urlopen
 
 ROBO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROBO))
 sys.path.insert(0, str(ROBO / "piecar/aidiy_piecar"))
-import _piecar_launcher as launcher
+import _robo_launcher as launcher
 import _robo_targets as common
 import launch
 
 
 class Launcher(unittest.TestCase):
     @unittest.skipIf(os.name == "nt", "This is the POSIX launcher integration test")
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required by the Electron launcher")
     def test_setup_installs_commands_and_cleanup_only_removes_owned(self):
         with tempfile.TemporaryDirectory(prefix="AiDiy テスト ") as directory:
             home = Path(directory).resolve()
             root = home / "piecar"
             shutil.copytree(ROBO / "piecar", root, ignore=shutil.ignore_patterns(".piecar", ".piecar.lock"))
+            shutil.copytree(ROBO / "desktop", home / "desktop")
             work = root / ".piecar"
             exe = common._python(work, root)
             exe.parent.mkdir(parents=True)
@@ -44,14 +43,23 @@ class Launcher(unittest.TestCase):
                     return subprocess.CompletedProcess(cmd, 0)
                 return real_run(cmd, **kwargs)
 
+            def mock_electron(work):
+                runtime = work / "node_modules/electron"
+                (runtime / "dist").mkdir(parents=True)
+                (runtime / "dist/mock-electron").touch()
+                (runtime / "path.txt").write_text("mock-electron", encoding="utf-8")
+                (runtime / "package.json").write_text('{"version":"44.13.2"}', encoding="utf-8")
+
             with patch.object(Path, "home", return_value=home), patch.object(launcher, "_helper", return_value=helper):
-                with patch.object(subprocess, "run", side_effect=mocked_pip):
+                with patch.object(subprocess, "run", side_effect=mocked_pip), \
+                        patch.object(common, "install_piecar", side_effect=mock_electron), \
+                        patch.object(common, "prepare_piecar_photo", return_value=False):
                     common.setup_piecar(root)
                 shared = home / ".local/bin/aidiy_piecar"
                 project = helper.launcher_directory("aidiy_piecar") / "aidiy_piecar"
                 for path in (project, shared):
                     checked = real_run([path, "--check"], cwd=home, check=True, capture_output=True, text=True)
-                    self.assertIn("[OK] aidiy_piecar", checked.stdout)
+                    self.assertEqual(checked.stdout.strip(), "aidiy_piecar / Electron 44.13.2")
                     result = real_run([path, "--diagnostics"], cwd=home, check=True, capture_output=True, text=True)
                     self.assertFalse(json.loads(result.stdout)["vehicle_control"])
                 # A command replaced by a different checkout must not be removed.
@@ -62,26 +70,64 @@ class Launcher(unittest.TestCase):
                 self.assertFalse(work.exists())
 
     def test_windows_command_is_ascii_and_restores_unicode_path(self):
-        entry = Path("C:/作業 フォルダ/piecar/launch.py")
-        with patch.object(launcher.shutil, "which", side_effect=lambda exe: exe if exe == "python.exe" else None):
-            content = launcher._content(entry, "rem aidiy-launcher-owner: 作業", windows=True)
-        self.assertTrue(next(line for line in content.splitlines() if line.startswith("python.exe")).isascii())
-        encoded, = re.findall(r"b64decode\('([^']+)'\)", content)
-        self.assertEqual(base64.b64decode(encoded).decode(), str(entry))
-        self.assertIn(" %*\nexit /b %errorlevel%", content)
+        helper = launcher._helper()
+        for program in launcher.PROGRAMS:
+            entry = launcher._entry(Path("C:/作業 フォルダ 10%"), program)
+            content = launcher._content(entry, helper, windows=True)
+            self.assertTrue(next(line for line in content.splitlines() if line.startswith("node.exe")).isascii())
+            encoded, = re.findall(r"Buffer.from\('([^']+)'", content)
+            self.assertEqual(json.loads(base64.b64decode(encoded)), ["node.exe", str(entry)])
+            self.assertIn(" %*\nexit /b %errorlevel%", content)
 
-    def test_remote_only_serves_explicit_files_on_loopback(self):
-        with launch.make_server({"/": (b"test page", "text/html")}) as server:
-            self.assertEqual(server.server_address[0], "127.0.0.1")
-            thread = Thread(target=server.serve_forever)
-            thread.start()
-            try:
-                url = f"http://127.0.0.1:{server.server_port}"
-                with urlopen(url, timeout=5) as response:
-                    self.assertEqual(response.read(), b"test page")
-                with self.assertRaises(HTTPError) as error:
-                    urlopen(url + "/piecar_check.py", timeout=5)
-                self.assertEqual(error.exception.code, 404)
-            finally:
-                server.shutdown()
-                thread.join()
+    @unittest.skipUnless(shutil.which("node"), "Node.js required")
+    def test_both_programs_share_the_installer_and_diagnostics(self):
+        with tempfile.TemporaryDirectory(prefix="AiDiy 起動 確認 ") as folder:
+            home = Path(folder).resolve()
+            helper = launcher._helper()
+            helper.launcher_directory = lambda name: home / "_AIDIY" / name / "bin"
+            helper.ensure_launcher_path = Mock(return_value=True)
+            helper.remove_launcher_path = Mock(return_value=True)
+            shutil.copytree(ROBO / "desktop", home / "desktop")
+            with patch.object(Path, "home", return_value=home):
+                for program, product, env in (("aidiy_tinybit","tinybit_plus",".tinybit"),
+                                              ("aidiy_piecar","piecar",".piecar")):
+                    root = home / product
+                    shutil.copytree(ROBO / product / program / "remote", root / program / "remote")
+                    runtime = root / env / "node_modules/electron"
+                    (runtime / "dist").mkdir(parents=True)
+                    (runtime / "dist/mock-electron").touch()
+                    (runtime / "path.txt").write_text("mock-electron", encoding="utf-8")
+                    (runtime / "package.json").write_text('{"version":"44.13.2"}', encoding="utf-8")
+                    launcher.install(root, program, helper=helper)
+                    name = program + (".cmd" if os.name == "nt" else "")
+                    project = helper.launcher_directory(program) / name
+                    shared = home / ".local/bin" / name
+                    self.assertEqual(shared.read_bytes(), project.read_bytes())
+                    def invoke(*args):
+                        return subprocess.run([str(shared), *args], cwd=home, capture_output=True)
+                    self.assertEqual(invoke("--check").stdout.strip().decode(), program+" / Electron 44.13.2")
+                    result = invoke("--diagnostics")
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    values = json.loads(result.stdout)
+                    self.assertEqual(values["component"], program)
+                    self.assertEqual(values["stage"], "diagnostics-only")
+                    self.assertIn("bluetooth_le", values)
+                    self.assertFalse(values["vehicle_control"])
+                    self.assertEqual(invoke("--check", "--diagnostics").returncode, 2)
+                    self.assertEqual(invoke("--invalid").returncode, 2)
+                    launcher.remove(home / "different", program, helper=helper)
+                    self.assertTrue(project.exists() and shared.exists())
+                    shared.write_text("別の配置元",encoding="utf-8")
+                    launcher.remove(root, program, helper=helper)
+                    self.assertFalse(project.exists())
+                    self.assertEqual(shared.read_text(encoding="utf-8"), "別の配置元")
+            self.assertFalse(any(c.args[0] == home / ".local/bin" for c in helper.remove_launcher_path.call_args_list))
+
+    def test_pc_launch_only_calls_the_local_remote(self):
+        # PC側はローカルのElectron。PiのBLE起動・ファイル配信・SD書き込みは行わない。
+        for flags in ([], ["--check"], ["--diagnostics"]):
+            with self.subTest(flags=flags), patch.object(sys, "argv", ["aidiy_piecar", *flags]), \
+                    patch.object(shutil, "which", return_value="node"), \
+                    patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as run:
+                self.assertEqual(launch.main(), 0)
+                run.assert_called_once_with(["node", launch.ROOT / "remote/launch.cjs", *flags], check=False)

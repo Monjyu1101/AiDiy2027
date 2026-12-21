@@ -316,7 +316,7 @@ export function createHandler({token, prefix='/', entries=[], coverage={}, scanF
         const started=new Date();
         try {
           const result=await probeFn(entry);
-          const state=recordInstallResult(result,started);management.invalidate();
+          const state=recordInstallResult(result,started);management.invalidate(entry.id);
           reply(200,{結果:result,...state});
         } finally { individualProbes.delete(entry.id); }
         return;

@@ -1,4 +1,4 @@
-# PieCar（実験的機能）
+# PieCar for OSOYOO V4.0 の Model X ＋ PWM HAT V1.0 用（実験的機能）
 
 [OSOYOOのRaspberry Pi用ロボットカーキット](https://www.amazon.co.jp/dp/B08M8TFPK8)向けの開発資料です。Tiny:bit Plusとは別管理とし、AiDiyの標準セットアップには組み込みません。
 
@@ -11,7 +11,11 @@
 | [3_プログラムガイド](./3_プログラムガイド/README.md) | 実装・セルフテストの進め方 |
 | [aidiy_piecar](./aidiy_piecar/README.md) | Raspberry Pi向けイメージの配置と配布 |
 
-配布物の配置先はPC側の `~/.aidiy/bin/piecar/`。FAT32配布物に環境診断・BLE手動操作・センサー処理を収録します。対象は OSOYOO V4.0 の Model X ＋ PWM HAT V1.0。実車接続は未検証で、SDへの自動書き込みや自動走行は行いません。
+電源を入れるだけで Pi 側を起動する場合は **[Raspberry Pi 3B 用の OS 入り起動イメージ](./aidiy_piecar/README.md#画面なしで起動する)** を使います。モニター・キーボード・Wi-Fi・SSH は不要です。PC から Bluetooth で接続し、Pi の起動後に最初につながった1台だけが次の起動まで操作できます。
+
+- **実機版 `PieCar-for-OSOYOO-V4.0-Model-X+PWM-HAT-V1.0-Pi3B-v2.img`** は起動時に低速で左・停止・右・停止を1回行います。PC 接続前にタイヤが回るため、**初回は車輪を浮かせてください**。距離・ラインの測定条件を満たさないときは回りません。起動結果は [「PC環境」またはカードの PIECAR.LOG](./aidiy_piecar/README.md#接続と起動のログ) で確認できます。
+- 模擬版 `piecar-sd.img` は車輪を動かさずにリモコンを確認できます。
+- 配置先は `~/.aidiy/bin/piecar/` です。別の `piecar-fat32.img` は配布専用で起動できません。実車の電波・走行は未検証です。
 
 ## 写真付きガイドとセルフテスト
 

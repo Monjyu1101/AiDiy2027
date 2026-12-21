@@ -17,9 +17,31 @@
 | Tiny:bit | Python・Electron・MakeCode、複合HEXのビルド | `python _build.py --apply` |
 | [PieCar](./piecar/README.md) | Electron、専用Python環境、FAT32配布イメージの生成と再照合 | `python _build.py --replace-piecar` |
 
-PieCarの通常ビルドは既存FAT32を上書きせず、現在の収録内容と照合します。両方の配布物を更新する場合は `python _build.py --target all --apply --replace-piecar`。片付けるのは専用環境だけで、配布用HEX、FAT32、公式Pi OSキャッシュ、共有Electron ZIP、資料とソースは残します。USB・SDカードやGPIOには触れません。
+PieCarの通常ビルドは既存FAT32を上書きせず、現在の収録内容と照合します。両方の配布物を更新する場合は `python _build.py --target all --apply --replace-piecar`。クリーンアップは選択した専用環境と同じ配置元の起動コマンドを片付けます。配布用HEX、FAT32、起動イメージ、公式Pi OSキャッシュ、共有Electron ZIP、資料とソースは残します。USB・SDカードやGPIOには触れません。
+
+## PC リモコンの共通操作と機種別の違い
+
+両方使うときは `frontend_robo` で `python _setup.py --target all` を実行し、新しいターミナルを開きます。初回の準備後はどのフォルダーからでも次のコマンドを使えます。起動だけで車体に接続することはありません。
+
+| 操作 | Tiny:bit / Tiny:bit Plus | PieCar |
+| --- | --- | --- |
+| 片方だけ準備 | `python _setup.py --target tinybit` | `python _setup.py --target piecar` |
+| 起動 | `aidiy_tinybit` | `aidiy_piecar` |
+| Windows で直接起動 | [aidiy_tinybit.cmd](./aidiy_tinybit.cmd) | [aidiy_piecar.cmd](./aidiy_piecar.cmd) |
+| 起動ファイルの確認 | `aidiy_tinybit --check` | `aidiy_piecar --check` |
+| 車体に接続せず診断 | `aidiy_tinybit --diagnostics` | `aidiy_piecar --diagnostics` |
+| 車体側 | micro:bit V2 に TB9 の HEX を USB 転送 | Raspberry Pi 3B に OS 入りの microSD |
+| 初回の接続 | リモコンで micro:bit を選択 | 先に Windows で AiDiy PieCar を追加し、リモコンで選択 |
+| 起動モーション | TB9 は光と音の後に左右へ短く回転 | 実機版は距離と5点ラインの条件を満たしたときに左右へ短く回転 |
+| 車載映像 | Wi-Fi、対応版は顔追跡あり | Bluetooth の静止画、初期設定は無効。走行前に映像を停止 |
+| 距離とライン | 条件により停止後に短く後退 | 全点黒や前方接近で停止。自動後退なし |
+| 終了 | 車体停止と切断を確認 | 車体と映像を止めて「Pi を終了」。OS の終了を待つ |
+
+どちらも「PC環境」で Bluetooth を確認できます。標準の走行操作は速度3段階、1〜5ステップ、1ステップ約0.2秒。矢印または W/A/S/D、Q/E で左右回転、Space で停止します。最初は車輪を浮かせてください。診断の `bluetooth_le` が `ready` でも、ペアリングや実機からの応答は別に確認します。[PieCar のログの読み方](./piecar/aidiy_piecar/README.md#接続と起動のログ)も参照してください。
 
 ## PieCar の起動
+
+Pi の電源投入だけで使う場合は [OS 入り起動用イメージ](./piecar/aidiy_piecar/README.md#画面なしで起動する) を使います。OSOYOO V4.0 の Model X ＋ PWM HAT V1.0 用は条件が整うと起動時に左右に短く回転します。初回は車輪を浮かせてください。PC から Bluetooth で接続し、起動ごとに最初に接続したペアリング済みの1台が操作できます。`piecar-fat32.img` は配布専用です。
 
 `python _setup.py --target piecar` で Electron と FAT32 ビルド環境を準備し、`aidiy_piecar` を登録します。Windows は新しいターミナルで起動してください。POSIX は `~/.local/bin` を PATH に含めます。起動確認は `aidiy_piecar --check`、診断のみは `aidiy_piecar --diagnostics` です。通常起動で Tiny:bit と同じ構成の Electron ウィンドウを開きます。外部ブラウザーや HTTP サーバーは起動せず、実車には自動接続しません。[Pi側の準備と対応範囲](./piecar/README.md)を参照してください。
 
@@ -32,7 +54,7 @@ PieCarの通常ビルドは既存FAT32を上書きせず、現在の収録内容
 | 目的 | Windows の操作 |
 | --- | --- |
 | 初回の準備 | Node.js 24（npm 付き）と Python 3.10 以上（Tkinter 付き）を用意し、`python _setup.py --target tinybit` |
-| リモコン起動 | [aidiy_tinybit.cmd](./aidiy_tinybit.cmd) をダブルクリック、または PowerShell で `.\aidiy_tinybit.cmd` |
+| リモコン起動 | 新しいターミナルで `aidiy_tinybit`、または [aidiy_tinybit.cmd](./aidiy_tinybit.cmd) をダブルクリック |
 | 実機を使わずテストし、複合版を作成 | `python _build.py --target tinybit` |
 | テスト後に転送用の複合版も更新 | `python _build.py --apply` |
 | 専用環境と一時ビルドの削除 | リモコンを閉じて `python _cleanup.py --target tinybit` |

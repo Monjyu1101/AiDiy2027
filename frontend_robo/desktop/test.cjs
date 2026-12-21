@@ -45,7 +45,9 @@ for (const kind of ['tinybit','piecar']) test(kind+' uses the shared window, cho
   const prefix = '../tinybit_plus/aidiy_tinybit/remote/デスクトップ/'
   records.sent=[]
   const {startDesktop}=load('main.cjs',{
-    electron:{app,ipcMain,BrowserWindow,screen:{getPrimaryDisplay:()=>({workAreaSize:{width:1200,height:800}})},shell:{openPath:file=>records.opened.push(file)}},
+    './bluetooth.cjs':{checkBluetooth:async()=> 'ready',checkPiecarPairing:async()=> 'unpaired'},
+    electron:{app,ipcMain,BrowserWindow,screen:{getPrimaryDisplay:()=>({workAreaSize:{width:1200,height:800}})},
+      shell:{openPath:file=>records.opened.push(file),openExternal:async url=>records.opened.push(url)}},
     'node:fs':{mkdirSync(){},writeFileSync(file){records.files.add(file)},rmSync(file){records.files.delete(file)}},
     [prefix+'最前面ピン.cjs']:{createWindowPins:()=>({register(){},toggle:()=>++records.pins})},
     [prefix+'長押し窓移動.cjs']:{attachNativeWindowMove(){}},
@@ -53,7 +55,11 @@ for (const kind of ['tinybit','piecar']) test(kind+' uses the shared window, cho
     [prefix+'code-drag.cjs']:{createCodeDrag:()=>({forRecord:()=>({})})}
   },{setTimeout:fn=>fn()})
   const deviceName = kind==='tinybit' ? 'BBC micro:bit' : 'AiDiy PieCar'
-  startDesktop({kind,title:kind,appDir:__dirname,environment:path.join(__dirname,kind),guide:'guide',deviceMatches:d=>d.deviceName===deviceName})
+  let assemblyGuide
+  if (kind==='piecar') load('../piecar/aidiy_piecar/remote/main.cjs',{
+    '../../../desktop/main.cjs':{startDesktop:options=>{assemblyGuide=options.assemblyGuide}}
+  })
+  startDesktop({kind,title:kind,appDir:__dirname,environment:path.join(__dirname,kind),guide:'guide',assemblyGuide,deviceMatches:d=>d.deviceName===deviceName})
   await new Promise(resolve=>setImmediate(resolve))
   const window=records.created, web=window.webContents
   const sender={sender:web,senderFrame:web.mainFrame}
@@ -62,6 +68,25 @@ for (const kind of ['tinybit','piecar']) test(kind+' uses the shared window, cho
   assert.equal(window.options.webPreferences.contextIsolation,true)
   assert.equal(window.options.webPreferences.nodeIntegration,false)
   assert.equal(web.open().action,'deny')
+  assert.equal(await ipcMain['Bluetooth確認'](rogue),'unknown')
+  assert.equal(await ipcMain['Bluetooth確認'](sender),'ready')
+  if (kind==='piecar') {
+    assert.equal(await ipcMain['PieCar登録確認'](rogue),'unknown')
+    assert.equal(await ipcMain['PieCar登録確認'](sender),'unpaired')
+  } else assert.equal(ipcMain['PieCar登録確認'],undefined)
+  ipcMain.emit('窓',rogue,'組み立て')
+  ipcMain.emit('窓',sender,'https://example.invalid')
+  assert.deepEqual(records.opened,[])
+  ipcMain.emit('窓',sender,'説明')
+  ipcMain.emit('窓',sender,'組み立て','https://example.invalid')
+  assert.deepEqual(records.opened,kind==='piecar'
+    ? ['guide','https://osoyoo.com/2023/03/09/raspberry-pi-robot-car-v4-0-lesson-1-basic-installation-and-movement/']
+    : ['guide'])
+  const opened=records.opened.length
+  ipcMain.emit('窓',rogue,'Bluetooth設定')
+  assert.equal(records.opened.length,opened)
+  ipcMain.emit('窓',sender,'Bluetooth設定','https://example.invalid')
+  assert.deepEqual(records.opened.slice(opened),process.platform==='win32'?['ms-settings:bluetooth']:[])
   let prevented=false
   web.emit('will-navigate',{preventDefault(){prevented=true}},'https://example.invalid')
   assert.equal(prevented,true)
@@ -104,10 +129,51 @@ test('shared preload only exposes Tiny:bit hardware-specific IPC in Tiny:bit',()
       ipcRenderer:{}
     }},{process:{argv:[`--robo-product=${kind}`]}})
     assert.equal(typeof exposed.機器一覧,'function')
+    assert.equal(typeof exposed.Bluetooth確認,'function')
+    assert.equal('PieCarログ保存' in exposed,kind==='piecar')
+    assert.equal('PieCar記録' in exposed,kind==='piecar')
+    assert.equal('PieCar登録確認' in exposed,kind==='piecar')
     assert.equal(typeof exposed.collapsePanel,'function')
     assert.equal('プログラム転送' in exposed,kind==='tinybit')
     assert.equal('音声準備' in exposed,kind==='tinybit')
   }
+})
+
+test('Windows LE capability probe is read-only and ignores unrecognized output',async()=>{
+  let reply, failure
+  const {checkBluetooth} = load('bluetooth.cjs',{
+    'node:child_process':{execFile(file,args,options,complete){
+      assert.match(file,/powershell\.exe$/i)
+      assert.ok(options.windowsHide && options.timeout<10000)
+      assert.match(args.at(-1),/IsLowEnergySupported/)
+      assert.match(args.at(-1),/IsCentralRoleSupported/)
+      assert.doesNotMatch(args.at(-1),/SetStateAsync|PairAsync|AdvertisementWatcher|Start-Service/)
+      complete(failure,reply)
+    }}
+  },{process:{platform:'win32',env:{}}})
+  for (const state of ['classic','absent','off','ready','no-central']) {
+    reply=state+'\r\n'
+    assert.equal(await checkBluetooth(),state)
+  }
+  reply='invalid'
+  assert.equal(await checkBluetooth(),'unknown')
+  failure=new Error('timeout')
+  reply='classic'
+  assert.equal(await checkBluetooth(),'unknown')
+})
+
+test('Windows pairing check only examines stored LE devices',async()=>{
+  let reply
+  const {checkPiecarPairing} = load('bluetooth.cjs',{
+    'node:child_process':{execFile(file,args,options,complete){
+      assert.match(args.at(-1),/GetDeviceSelectorFromPairingState\(\$true\)/)
+      assert.doesNotMatch(args.at(-1),/PairAsync|UnpairAsync|AdvertisementWatcher/)
+      complete(null,reply)
+    }}
+  },{process:{platform:'win32',env:{}}})
+  for (reply of ['paired','unpaired','unknown']) assert.equal(await checkPiecarPairing(),reply)
+  reply='unexpected'
+  assert.equal(await checkPiecarPairing(),'unknown')
 })
 
 test('both renderers can select and cancel explicitly, without automatic device selection', async()=>{

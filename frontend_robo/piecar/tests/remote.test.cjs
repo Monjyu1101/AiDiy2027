@@ -1,10 +1,43 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {parseFrame, setupPage, setupProductPreview} = require("../aidiy_piecar/remote/remote.js");
+const {parseFrame, setupPage, setupProductPreview, describeBoot, errorKind} = require("../aidiy_piecar/remote/remote.js");
+
+test("PC diagnostics only save bounded stage records and no BLE address or exception message", async t => {
+  const fs = require("node:fs/promises"), path = require("node:path");
+  const temp = await fs.mkdtemp(path.join(require("node:os").tmpdir(),"piecar-log-"));
+  t.after(async () => {await fs.rm(temp,{recursive:true,force:true});});
+  const log = require("../aidiy_piecar/remote/diagnostics.cjs").createLog(temp);
+  log.record("pairing","unpaired");
+  log.record("connect","notifications_enabled");
+  const error = {name:"NetworkError",message:"Not paired with 00:11:22:33:44:55"};
+  log.record("error","write_hello "+errorKind(error));
+  log.record("error",error.message);
+  log.record("unknown","invalid");
+  log.record("pi","injected\nline");
+  log.record("protocol","a".repeat(121));
+  await log.flush();
+  const data = await fs.readFile(log.file,"utf8");
+  assert.equal(data,log.report());
+  assert.match(data,/pairing unpaired/);
+  assert.match(data,/write_hello authentication/);
+  assert.doesNotMatch(data,/00:11:22:33:44:55|Not paired|invalid|injected|aaaaaa/);
+});
+
+test("diagnostics distinguish actual startup reasons from live sensor values", () => {
+  const report = describeBoot("PIECAR-LOG/1\nsensors cm=-- lines=00000\nstartup before no_distance\n");
+  assert.match(report.label,/超音波/);
+  assert.match(report.label,/lines=00000/);
+  assert.match(describeBoot("PIECAR-LOG/1\nstartup left all_black\n").label,/5点とも黒/);
+  assert.throws(()=>describeBoot("PIECAR-LOG/1\npeer 00:11:22:33:44:55\n"));
+  assert.throws(()=>describeBoot("PIECAR-LOG/1\n"+"mode drive-v4\n".repeat(40)));
+  assert.throws(()=>describeBoot("PIECAR-LOG/1\nstartup complete\n<script>"));
+});
 
 test("only PieCar identity and valid sensor frames are recognized", () => {
   assert.equal(parseFrame("TB9#"), null);
   assert.deepEqual(parseFrame("PC1#"), {type: "hello"});
+  assert.equal(parseFrame("CSD4#").mode, "V4.0 実機");
+  assert.equal(parseFrame("CSDE#").mode, "車体初期化失敗・模擬");
   assert.deepEqual(parseFrame("S2.00,01-01#"), {type: "sample", distance: "2.00", lines: "01-01"});
   assert.equal(parseFrame("S--,-----#").distance, "--");
   assert.equal(parseFrame("S2.00,black#"), null);
@@ -104,6 +137,152 @@ function Element() {
   this.removeEventListener = name => events.delete(name);
   this.fire = (name, event) => events.get(name)?.(event);
 }
+
+test("Pi log retrieval only reads the authenticated characteristic and blocks driving in the report", async () => {
+  const doc = new Element(), events = new Element(), device = new Element(), tx = new Element();
+  const fields = Object.fromEntries(["connect","disconnect","status","range","lines","pause-video","photo-status",
+    "pcReport","pcCheck","pcRetry","pcStop","pcClose","readLog","saveLog","logResult","bootResult","pairResult",
+    "btSettings","btResult","linkResult"].map(id => [id,new Element()]));
+  fields.pcCheck.classList = {add(){},remove(){},toggle(){}};
+  fields.pcReport.showModal = () => { fields.pcReport.open = true; };
+  fields.pcReport.close = () => { fields.pcReport.open = false; };
+  doc.getElementById = id => fields[id];
+  doc.querySelectorAll = () => [];
+  const log = [], written = [];
+  let saved=0, reads=0, settings=0;
+  const frame = value => tx.fire("characteristicvaluechanged",{target:{value:new TextEncoder().encode(value)}});
+  tx.startNotifications = async () => {};
+  const rx = {writeValueWithResponse:async bytes => written.push(new TextDecoder().decode(bytes))};
+  const reader = {readValue:async () => {
+    reads++;
+    return new TextEncoder().encode("PIECAR-LOG/1\nmode drive-v4\nstartup before all_black\n");
+  }};
+  const service = {getCharacteristic:async uuid => ({"6e400002":rx,"6e400003":tx,"6e400004":reader})[uuid.slice(0,8)]};
+  device.gatt = {connect:async()=>({getPrimaryService:async()=>service}),disconnect(){}};
+  const page = setupPage(doc,{requestDevice:async()=>device},{events,
+    checkBluetooth:async()=>"ready",checkPairing:async()=>"unpaired",
+    saveLog:async()=>{saved++;return "saved";},openSettings:()=>{settings++;},
+    record:(topic,value)=>log.push([topic,value])
+  });
+  try {
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.match(fields.pairResult.textContent,/未登録/);
+    await fields.pcCheck.fire("click");
+    await fields.readLog.fire("click");
+    assert.equal(reads,0);
+    await fields.btSettings.fire("click");
+    assert.equal(settings,1);
+    await fields.saveLog.fire("click");
+    assert.equal(saved,1);
+    assert.equal(written.length,0);
+    await fields.pcClose.fire("click");
+    await new Promise(resolve=>setImmediate(resolve));
+    await fields.connect.fire("click");
+    for (const data of ["CSD4#","C3#","PC1#","V3#","S22.00,10001#"]) await frame(data);
+    await fields["pause-video"].fire("click");
+    await fields.pcCheck.fire("click");
+    await events.fire("keydown",{code:"ArrowUp",preventDefault(){}});
+    await fields.readLog.fire("click");
+    assert.match(fields.bootResult.textContent,/5点とも黒/);
+    assert.equal(fields.range.textContent,"22.00 cm");
+    assert.equal(reads,1);
+    assert.equal(written.some(frame=>frame.startsWith("P")),false);
+    assert.ok(log.some(([key,value])=>key==="pi" && value==="startup before all_black"));
+    assert.ok(log.some(([key,value])=>key==="sensors" && value==="cm=22.00 lines=10001"));
+    await fields.btSettings.fire("click");
+    assert.equal(settings,1);
+    await fields.saveLog.fire("click");
+    assert.match(fields.logResult.textContent,/保存しました/);
+  } finally { page.close(); }
+});
+
+test("a classic-only adapter never starts a BLE watcher and replacement requires a fresh click", async () => {
+  const doc = new Element(), events = new Element(), bluetooth = new Element();
+  const fields = Object.fromEntries(["connect","connect-label","disconnect","status","range","lines",
+    "connection-tip","pause-video","photo-status"].map(id => [id, new Element()]));
+  doc.getElementById = id => fields[id];
+  doc.querySelectorAll = () => [];
+  let state = "classic", attempts = 0;
+  const page = setupPage(doc, bluetooth, {
+    events, checkBluetooth: async () => state,
+    requestDevice: async () => { attempts++; throw Object.assign(new Error(),{name:"NotFoundError"}); },
+  });
+  try {
+    assert.equal(fields.connect.disabled,true);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.match(fields.status.textContent,/BLE 非対応/);
+    assert.match(fields["connect-label"].textContent,/再確認/);
+    for (const [value,label] of [["off","オフ"],["absent","未検出"],["no-central","検索不可"]]) {
+      state = value;
+      await fields.connect.fire("click");
+      assert.ok(fields.status.textContent.includes(label));
+    }
+    state = "ready";
+    await bluetooth.fire("availabilitychanged");
+    assert.equal(fields["connect-label"].textContent,"Bluetooth で接続");
+    assert.equal(attempts,0);
+    await fields.connect.fire("click");
+    assert.equal(attempts,1);
+  } finally { page.close(); }
+});
+
+test("SD shutdown requires a stopped vehicle and explicit confirmation", async () => {
+  const doc = new Element(), events = new Element(), tx = new Element(), device = new Element();
+  const fields = Object.fromEntries(["connect","disconnect","status","range","lines","pause-video","photo-status",
+    "poweroff","poweroff-dialog","poweroff-confirm","poweroff-cancel",
+    "connection-help","sd-help","sd-mode","sd-hint"].map(id => [id, new Element()]));
+  const dialog = fields["poweroff-dialog"];
+  dialog.showModal = () => { dialog.open = true; };
+  dialog.close = () => { dialog.open = false; };
+  doc.getElementById = id => fields[id];
+  doc.querySelectorAll = () => [];
+  tx.startNotifications = async () => {};
+  const written = [];
+  const rx = {writeValueWithResponse: async bytes => {written.push(new TextDecoder().decode(bytes));}};
+  const service = {getCharacteristic: async uuid => uuid.startsWith("6e400002") ? rx : tx};
+  device.gatt = {connect: async () => ({getPrimaryService: async () => service}), disconnect() {}};
+  const page = setupPage(doc, {requestDevice: async () => device}, {events});
+  const frame = value => tx.fire("characteristicvaluechanged", {target:{value:new TextEncoder().encode(value)}});
+  const advance = () => events.fire("keydown", {code:"ArrowUp",preventDefault(){}});
+  try {
+    assert.equal(fields.poweroff.hidden, true);
+    assert.equal(fields["sd-help"].hidden, true);
+    await fields.connect.fire("click");
+    await frame("CSD#");
+    await frame("C3#");
+    await frame("PC1#");
+    await frame("V3#");
+    assert.equal(fields["connection-help"].hidden, true);
+    assert.equal(fields["sd-mode"].textContent, "模擬");
+    assert.match(fields["sd-hint"].textContent, /車輪は動きません/);
+    assert.equal(fields.poweroff.hidden, false);
+    assert.equal(fields.poweroff.disabled, true);
+    await fields["pause-video"].fire("click");
+    await advance();
+    assert.equal(fields.poweroff.disabled, true);
+    await fields.poweroff.fire("click");
+    assert.ok(!dialog.open);
+    page.stop();
+    await fields.poweroff.fire("click");
+    assert.equal(dialog.open, true);
+    const before = written.length;
+    await advance();
+    await fields["poweroff-cancel"].fire("click");
+    await fields["poweroff-confirm"].fire("click");
+    assert.equal(written.length, before);
+    await fields.poweroff.fire("click");
+    await fields["poweroff-confirm"].fire("click");
+    await advance();
+    assert.deepEqual(written.slice(before), ["OFF#"]);
+    await frame("OFF#");
+    assert.match(fields.status.textContent, /終了処理を開始/);
+    assert.equal(fields.poweroff.hidden, true);
+    assert.equal(fields["sd-help"].hidden, true);
+    assert.equal(fields["connection-help"].hidden, false);
+  } finally {
+    page.close();
+  }
+});
 
 test("one exposure, automatic page reads, CRC check, and release", async () => {
   const {readPhoto, checksum32} = require("../aidiy_piecar/remote/remote.js");

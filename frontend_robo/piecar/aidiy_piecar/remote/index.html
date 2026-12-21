@@ -19,6 +19,7 @@
 <header>
   <button type="button" id="fold" data-aidiy-no-window-move aria-expanded="true" aria-label="パネル内容を非表示" title="パネル内容を非表示（ドラッグで移動）"><span aria-hidden="true">▽</span></button>
   <strong>AiDiy <b>PieCar</b> Control</strong>
+  <button id="pcCheck" class="guide" aria-haspopup="dialog">PC環境</button>
   <button data-window="説明" class="guide">使い方</button>
   <button data-window="最小" title="最小化" aria-label="最小化"><span class="minIcon" aria-hidden="true"></span></button>
   <button data-window="最大" title="最大化" aria-label="最大化"><span class="maxIcon" aria-hidden="true"></span></button>
@@ -48,13 +49,22 @@
     <div class="monitor">
       <div id="camera-panel" class="camera-panel">
         <div id="photo-placeholder" class="camera-wait">
-          <div class="camera-product">
-            <img id="product-illustration" src="piecar-product.svg" alt="カメラと黄色い車輪を備えた PieCar のイラスト">
-            <img id="product-photo" src="../../.piecar/assets/piecar-product.jpg" alt="OSOYOO Raspberry Pi Robot Car V4.0 の製品写真" hidden>
+          <figure class="kit-preview">
+            <div class="camera-product">
+              <img id="product-illustration" src="piecar-product.svg" alt="カメラと黄色い車輪を備えた PieCar のイラスト">
+              <img id="product-photo" src="../../.piecar/assets/piecar-product.jpg" alt="OSOYOO Raspberry Pi Robot Car V4.0 の製品写真" hidden>
+            </div>
+            <figcaption>PieCar for OSOYOO V4.0<span>Model X ＋ PWM HAT V1.0 用</span>
+              <button type="button" data-window="組み立て" title="OSOYOO V4.0 Lesson 1 をブラウザーで開く">組み立て・配線図（公式）<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4 10 14M10 5H5v14h14v-5"/></svg></button>
+            </figcaption>
+          </figure>
+          <div class="cameraHelp" id="connection-help">
+            <strong id="connection-tip">PC から Bluetooth で接続</strong>
+            <p id="photo-hint">起動モーション有効時は左右に短く回転します。<br>初回は車輪を浮かせてください。</p>
           </div>
-          <div class="cameraHelp">
-            <strong>車載カメラは Bluetooth で接続</strong>
-            <p id="photo-hint">接続すると車載カメラの映像を表示します。</p>
+          <div class="cameraHelp" id="sd-help" hidden>
+            <strong id="sd-mode"></strong>
+            <p id="sd-hint"></p>
           </div>
         </div>
         <img id="photo-image" class="camera-media" alt="PieCarのカメラで撮影した画像" hidden>
@@ -88,7 +98,7 @@
       <span class="state" id="status" role="status" aria-live="polite">未接続</span>
     </div>
     <div class="connection">
-      <button type="button" id="connect" class="primary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6l13 11-6 5V2l6 5L5 18"/></svg>Bluetooth で接続</button>
+      <button type="button" id="connect" class="primary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6l13 11-6 5V2l6 5L5 18"/></svg><span id="connect-label">Bluetooth で接続</span></button>
       <button type="button" id="disconnect" class="primary active" disabled>Bluetooth を切断</button>
     </div>
     <div class="speed"><span>速度</span><div><button type="button" disabled data-speed="1" aria-pressed="true">低速</button><button type="button" disabled data-speed="2" aria-pressed="false">中速</button><button type="button" disabled data-speed="3" aria-pressed="false">高速</button></div></div>
@@ -114,10 +124,39 @@
     <div class="keys"><button type="button" id="pause-video" class="preview-toggle">映像を停止</button><br>走行前に映像を停止<br>1 ステップは約 0.2 秒（旧Piは約 0.25 秒）　<kbd>Space</kbd> で停止</div>
   </section>
 </main>
-<footer><span id="activity" role="status">待機中</span><span>PieCar 専用・手動操作</span></footer>
+<footer>
+  <span id="activity" role="status">待機中</span>
+  <button type="button" id="poweroff" aria-haspopup="dialog" hidden>Pi を終了</button>
+  <span>PieCar 専用・手動操作</span>
+</footer>
+<dialog id="poweroff-dialog" aria-labelledby="poweroff-title">
+  <h2 id="poweroff-title">車体の Raspberry Pi を終了しますか？</h2>
+  <p>車輪の停止を確認してください。モーターの電源を個別に切れる場合は切ります。Pi の終了処理が完了するまで本体の電源を切らず、microSD を抜かないでください。</p>
+  <div>
+    <button type="button" id="poweroff-cancel" autofocus>キャンセル</button>
+    <button type="button" id="poweroff-confirm">シャットダウン</button>
+  </div>
+</dialog>
+<dialog id="pcReport" aria-labelledby="pcTitle">
+  <div class="row"><h2 id="pcTitle">PC環境と PieCar の診断</h2><div><button id="pcStop" disabled>車体を停止</button> <button id="pcClose">閉じる</button></div></div>
+  <div id="pcResults" role="status">
+    <div><span>Bluetooth LE</span><output id="btResult">確認中…</output></div>
+    <div><span>ペアリング</span><output id="pairResult">確認中…</output></div>
+    <div><span>通信</span><output id="linkResult">未接続</output></div>
+    <div><span>Pi の起動結果</span><output id="bootResult">接続後に「Pi ログを取得」を押してください。</output></div>
+  </div>
+  <p>PC 側のログは接続できなくても保存できます。Pi 側は、終了後にカードの <b>PIECAR.LOG</b> からも確認できます。</p>
+  <div class="diagnostic-actions">
+    <button id="btSettings" hidden>Bluetooth 設定</button>
+    <button id="pcRetry">再確認</button>
+    <button id="readLog" disabled>Pi ログを取得</button>
+    <button id="saveLog">ログを保存</button>
+  </div>
+  <p id="logResult" role="status"></p>
+</dialog>
 <dialog id="select">
   <h2>AiDiy PieCar を選択</h2>
-  <p>車輪を浮かせ、OS の Bluetooth 設定でペアリングしてください。</p>
+  <p>車輪を浮かせてください。初回は先に PC の Bluetooth 設定で「AiDiy PieCar」を追加します。</p>
   <div id="devices">近くの PieCar を探しています…</div>
   <button id="cancel">キャンセル</button>
 </dialog>

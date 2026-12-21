@@ -64,7 +64,10 @@ class RemoteUI(unittest.TestCase):
                 self.assertIn(TINY / "style.css", assets)
                 self.assertIn(ROBO / "desktop/title.js", assets)
                 self.assertIn(ROBO / "desktop/device-picker.js", assets)
-                self.assertEqual(dom.controls, {"説明", "最小", "最大", "終了"})
+                controls = {"説明", "最小", "最大", "終了"}
+                if app == PIE:
+                    controls.add("組み立て")
+                self.assertEqual(dom.controls, controls)
                 for field in ("fold", "pin", "select", "devices", "cancel"):
                     self.assertIn(field, dom.by_id)
 

@@ -1,0 +1,13 @@
+# PieCar for OSOYOO V4.0 の Model X ＋ PWM HAT V1.0 用 / Raspberry Pi 3 Model B
+# 毎回、起動後に最初にBluetooth接続が成立したPCが次の起動まで操作できます。
+# mock       = 模擬。モーター・センサーの端子には触れません。
+# sensors-v4 = OSOYOO V4.0の確認済み実センサーだけを使用。
+# drive-v4   = Model X + PWM HAT V1.0 の実センサーと実モーターを使用。
+# 実機モードは基板・配線・電圧の確認後に選択してください。
+mode = "mock"
+
+# drive-v4 で true にすると起動時に低速で左・停止・右・停止。初回は車輪を浮かせること。
+startup_motion = false
+
+# 対応するCSIカメラを接続した場合だけ true にします。
+camera = false

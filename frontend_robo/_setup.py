@@ -10,6 +10,7 @@ import venv
 
 sys.dont_write_bytecode = True
 from _robo_electron import check_closed, node_tools, prepare
+import _robo_launcher as launcher
 from _robo_messages import error, header, info, ok
 from _robo_targets import 対象引数, 対象確認, 選択処理, setup_piecar
 製品 = Path(__file__).resolve().parent / "tinybit_plus"
@@ -59,9 +60,8 @@ def setup():
         実行(npm, "ci", "--include=dev", "--ignore-scripts", "--prefer-offline", "--no-audit", "--no-fund")
     (モジュール / "pxtcli.json").write_text(json.dumps({"targetdir": "pxt-microbit"}), encoding="utf-8")
     prepare(環境, "Tiny:bit", node)
-    info("3/3 起動ファイルを確認しています。")
-    実行(node, 製品 / "aidiy_tinybit/remote/launch.cjs", "--check")
-    ok("frontend_robo の aidiy_tinybit.cmd または ./aidiy_tinybit から起動できます。")
+    info("3/3 aidiy_tinybit の起動確認とランチャー登録を実行します。")
+    launcher.install(製品, "aidiy_tinybit")
 
 
 if __name__ == "__main__":

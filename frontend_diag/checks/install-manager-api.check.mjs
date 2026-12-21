@@ -34,6 +34,25 @@ function fixture(t,{managerOptions={},...options}={}){
 }
 async function settled(manager){await until(()=>!manager.busy());return (await manager.snapshot()).実行;}
 
+test('個別確認では該当行だけ操作可否を更新し、一括確認では全行を取り直す',async t=>{
+  const reads=[];
+  const {handler,commands}=fixture(t,{managerOptions:{capabilityFn:async entry=>{
+    reads.push(entry.id);return {id:entry.id,操作:['導入']};
+  }}});
+  const status=async()=>{
+    const response=await request(handler,'api/導入管理',{method:'GET'});
+    assert.equal(response.status,200);
+    assert.deepEqual(response.body.項目.map(item=>item.id),entries.map(item=>item.id));
+  };
+  await status();assert.deepEqual(reads.splice(0),['codex','claude']);
+  assert.equal((await request(handler,'api/診断/codex')).status,200);
+  await status();assert.deepEqual(reads.splice(0),['codex']);
+  await status();assert.deepEqual(reads,[]);
+  assert.equal((await request(handler,'api/診断')).status,200);
+  await status();assert.deepEqual(reads,['codex','claude']);
+  assert.deepEqual(commands,[]);
+});
+
 test('導入 API は認証・本文・クエリ・固定 ID/操作/経路を検証し、不正入力で実行しない',async t=>{
   const {handler,commands,probes}=fixture(t);
   for(const [route,method] of [['api/導入管理','GET'],['api/導入管理/codex/導入','POST'],['api/導入管理/unknown','DELETE']]){

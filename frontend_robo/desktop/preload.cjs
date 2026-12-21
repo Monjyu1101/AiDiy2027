@@ -9,6 +9,13 @@ contextBridge.exposeInMainWorld('リモコン', {
     画像: 受信('画像'), 映像エラー: 受信('映像エラー'),
   } : {}),
   窓: action => ipcRenderer.send('窓',action),
+  Bluetooth確認: () => ipcRenderer.invoke('Bluetooth確認'),
+  ...(process.platform === 'win32' ? {Bluetooth設定: () => ipcRenderer.send('窓','Bluetooth設定')} : {}),
+  ...(process.argv.includes('--robo-product=piecar') ? {
+    PieCar登録確認: () => ipcRenderer.invoke('PieCar登録確認'),
+    PieCar記録: (topic,value) => ipcRenderer.send('PieCar記録',topic,value),
+    PieCarログ保存: () => ipcRenderer.invoke('PieCarログ保存')
+  } : {}),
   機器選択: id => ipcRenderer.send('決定',id),
   機器一覧: 受信('機器'),
   停止: 受信('停止'), 終了前: 受信('終了前'), 最大化: 受信('最大化'),
