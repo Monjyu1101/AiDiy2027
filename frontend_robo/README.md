@@ -32,7 +32,7 @@ PieCarの通常ビルドは既存FAT32を上書きせず、現在の収録内容
 | 車体に接続せず診断 | `aidiy_tinybit --diagnostics` | `aidiy_piecar --diagnostics` |
 | 車体側 | micro:bit V2 に TB9 の HEX を USB 転送 | Raspberry Pi 3B に OS 入りの microSD |
 | 初回の接続 | リモコンで micro:bit を選択 | 先に Windows で AiDiy PieCar を追加し、リモコンで選択 |
-| 起動モーション | TB9 は光と音の後に左右へ短く回転 | 実機版は距離と5点ラインの条件を満たしたときに左右へ短く回転 |
+| 起動モーション | 同梱の TB9 は光と音の後、距離・黒線に関係なく左右へ短く回転 | 実機版 v3 は距離・ラインに関係なく左右へ短く回転 |
 | 車載映像 | Wi-Fi、対応版は顔追跡あり | Bluetooth の静止画、初期設定は無効。走行前に映像を停止 |
 | 距離とライン | 条件により停止後に短く後退 | 全点黒や前方接近で停止。自動後退なし |
 | 終了 | 車体停止と切断を確認 | 車体と映像を止めて「Pi を終了」。OS の終了を待つ |
@@ -41,7 +41,7 @@ PieCarの通常ビルドは既存FAT32を上書きせず、現在の収録内容
 
 ## PieCar の起動
 
-Pi の電源投入だけで使う場合は [OS 入り起動用イメージ](./piecar/aidiy_piecar/README.md#画面なしで起動する) を使います。OSOYOO V4.0 の Model X ＋ PWM HAT V1.0 用は条件が整うと起動時に左右に短く回転します。初回は車輪を浮かせてください。PC から Bluetooth で接続し、起動ごとに最初に接続したペアリング済みの1台が操作できます。`piecar-fat32.img` は配布専用です。
+Pi の電源投入だけで使う場合は [OS 入り起動用イメージ](./piecar/aidiy_piecar/README.md#画面なしで起動する) を使います。OSOYOO V4.0 の Model X ＋ PWM HAT V1.0 用の v3 は起動時にセンサー値に関係なく左右に短く回転します。初回は車輪を浮かせてください。PC から Bluetooth で接続し、起動ごとに最初に接続したペアリング済みの1台が操作できます。`piecar-fat32.img` は配布専用です。
 
 `python _setup.py --target piecar` で Electron と FAT32 ビルド環境を準備し、`aidiy_piecar` を登録します。Windows は新しいターミナルで起動してください。POSIX は `~/.local/bin` を PATH に含めます。起動確認は `aidiy_piecar --check`、診断のみは `aidiy_piecar --diagnostics` です。通常起動で Tiny:bit と同じ構成の Electron ウィンドウを開きます。外部ブラウザーや HTTP サーバーは起動せず、実車には自動接続しません。[Pi側の準備と対応範囲](./piecar/README.md)を参照してください。
 
@@ -63,7 +63,7 @@ Pi の電源投入だけで使う場合は [OS 入り起動用イメージ](./pi
 
 **初めての方へ**　[写真付きの日本語ガイド](./tinybit_plus/_index.html)を開いてください。Windows では [かんたん起動.cmd](./tinybit_plus/aidiy_tinybit/かんたん起動.cmd) をダブルクリックすると、接続確認と書き込みができます。カメラ付きの Tiny:bit Plus にも対応しています。
 
-**パソコンで運転するとき**は「リモコン複合版」を書き込み、[aidiy_tinybit.cmd](./aidiy_tinybit.cmd) を開きます。[操作方法](./tinybit_plus/aidiy_tinybit/_index.html#remote)と[プログラムの構成](./tinybit_plus/aidiy_tinybit/remote/README.md)を参照してください。[男性音声での読み上げと短い音声ファイルの再生](./tinybit_plus/aidiy_tinybit/_index.html#voice)にも対応しています。手動操作には Bluetooth を使います。[車載カメラ（Wi-Fi）と外部カメラの映像を切り替えられます](./tinybit_plus/aidiy_tinybit/_index.html#camera)。[TB9 は起動時に車輪が回ります](./tinybit_plus/aidiy_tinybit/_index.html#start)。最初は両輪を浮かせてください。車載カメラの映像を受信中は Bluetooth 未接続なら通常起動後に、Bluetooth 接続中なら操作が 5 秒途切れたときに自動で[顔追跡](./tinybit_plus/aidiy_tinybit/_index.html#face)を行います。前進・左右の動作中は[黒い境界線](./tinybit_plus/aidiy_tinybit/_index.html#edge)や[前方 2 cm 以内の物](./tinybit_plus/aidiy_tinybit/_index.html#near)を検出して低速で短く後退します。2 cm は超音波センサーの公称測定範囲外です。転落や接触を防げる保証はありません。
+**パソコンで運転するとき**は「リモコン複合版」を書き込み、[aidiy_tinybit.cmd](./aidiy_tinybit.cmd) を開きます。[操作方法](./tinybit_plus/aidiy_tinybit/_index.html#remote)と[プログラムの構成](./tinybit_plus/aidiy_tinybit/remote/README.md)を参照してください。[男性音声での読み上げと短い音声ファイルの再生](./tinybit_plus/aidiy_tinybit/_index.html#voice)にも対応しています。手動操作には Bluetooth を使います。[車載カメラ（Wi-Fi）と外部カメラの映像を切り替えられます](./tinybit_plus/aidiy_tinybit/_index.html#camera)。[TB9 は起動時に車輪が回ります](./tinybit_plus/aidiy_tinybit/_index.html#start)。最初は両輪を浮かせてください。車載カメラの映像を受信中は Bluetooth 未接続なら通常起動後に、Bluetooth 接続中なら操作が 5 秒途切れたときに自動で[顔追跡](./tinybit_plus/aidiy_tinybit/_index.html#face)を行います。起動演出後の前進・左右の動作中は[黒い境界線](./tinybit_plus/aidiy_tinybit/_index.html#edge)や[前方 2 cm 以内の物](./tinybit_plus/aidiy_tinybit/_index.html#near)を検出して低速で短く後退します。2 cm は超音波センサーの公称測定範囲外です。転落や接触を防げる保証はありません。
 
 Electron は AiDiy 共通のセットアップ処理で、同じバージョンと OS・CPU に対応した `~/.aidiy/cache/electron` の ZIP を再利用します。展開先は `tinybit_plus/.tinybit` です。`_cleanup.py` は共有 ZIP を残します。`frontend_robo` のみを別の PC にコピーし、共通スクリプトがない場合は Electron 標準のインストーラーを使います。
 

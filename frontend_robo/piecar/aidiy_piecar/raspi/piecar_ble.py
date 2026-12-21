@@ -14,6 +14,7 @@ from dbus_next.constants import PropertyAccess
 
 from piecar_control import Control, MockMotor, Reading
 from piecar_camera import Snapshot, capture_jpeg
+from piecar_stream import LiveStream
 from piecar_motor import CameraPan, camera_pan
 
 APP = "/org/aidiy/piecar"
@@ -127,16 +128,19 @@ class Tx(Characteristic):
 
 
 class Rx(Characteristic):
-    def __init__(self, control, tx, snapshot=None, pan=None):
+    def __init__(self, control, tx, snapshot=None, pan=None, live=None):
         super().__init__(2, ["write", "encrypt-write"])
         self.control, self.tx, self.peer_path = control, tx, None
         self.snapshot, self.pan = snapshot, pan
+        self.live = live
 
     def update_peer(self, path):
         if self.peer_path != path:
             self.control.reset()
             if self.snapshot:
                 self.snapshot.clear()
+            if self.live:
+                self.live.stop()
             self.peer_path = path
             self.tx.log("peer", "authorized" if path else "released")
 
@@ -158,6 +162,33 @@ class Rx(Characteristic):
         if rejection:
             raise DBusError(*rejection)
         value = bytes(value)
+        if self.live:
+            if value == b"\xf1":
+                self.control.halt(self.control.clock())
+                self.live.stop()
+                return
+            if len(value) == 17 and value[0] == 0xf0:
+                self.control.tick()
+                if (not self.control.standard or self.control.session is None or
+                        self.control.direction is not None or self.snapshot.busy):
+                    self.tx.send(b"XJ#")
+                    return
+                mtu = options["mtu"].value if "mtu" in options else 23
+                try:
+                    self.live.start(value[1:], mtu)
+                except ImportError:
+                    self.tx.send(b"XJ#")
+                return
+            if self.live.active:
+                if len(value) in (6, 8) and value[-1:] == b"#" and (
+                        (len(value) == 6 and value[:1] == b"H") or
+                        (len(value) == 8 and value[:1] == b"P")):
+                    self.live.confirm(unpack("<I", value[-5:-1])[0])
+                    value = value[:-5] + b"#"
+                if value[:1] == b"P" and not self.live.fresh:
+                    self.control.halt(self.control.clock())
+                    self.tx.send(b"XB#")
+                    return
         if value == b"?#":
             self.tx.log("rx", "hello_received")
         if self.snapshot and value == b"0#":
@@ -170,7 +201,19 @@ class Rx(Characteristic):
                 # 古いリモコンは追加通知を無視し、従来どおり PC1# で接続する。
                 self.tx.send(b"C2#")
                 self.tx.send(b"C3#")
+                if self.live:
+                    self.tx.send(b"CJ#")
             self.tx.send(reply)
+
+    def tick(self):
+        reply = self.control.tick()
+        if self.live and self.live.active:
+            if self.control.session is None:
+                self.live.stop()
+            elif self.control.direction is not None and not self.live.fresh:
+                self.control.halt(self.control.clock())
+                reply = b"XB#"
+        self.tx.send(reply)
 
 
 class DiagnosticRead(Characteristic):
@@ -234,6 +277,8 @@ class JpegControl(Characteristic):
     @method()
     def WriteValue(self, value: "ay", options: "a{sv}"):
         require_image_peer(self.rx, options)
+        if getattr(self.rx, "live", None) and self.rx.live.active:
+            raise DBusError("org.bluez.Error.InProgress", "Live preview is active")
         keys = {key: item.value for key, item in options.items()}
         if keys.get("offset") or keys.get("prepare-authorize") or keys.get("type", "request") != "request":
             raise DBusError("org.bluez.Error.NotSupported", "Use a single ATT write request")
@@ -363,6 +408,7 @@ async def run(args, control, sample, pan=None, *, on_ready=None, diagnostics=Non
         return await capture_jpeg()
 
     snapshot = Snapshot(lambda: control.direction is None, capture) if args.camera else None
+    live = None
     try:
         owner_call = Message(destination="org.freedesktop.DBus", path="/org/freedesktop/DBus",
                              interface="org.freedesktop.DBus", member="GetNameOwner", signature="s", body=[BLUEZ])
@@ -379,8 +425,15 @@ async def run(args, control, sample, pan=None, *, on_ready=None, diagnostics=Non
         adapter_obj = bus.get_proxy_object(BLUEZ, adapter, await asyncio.wait_for(bus.introspect(BLUEZ, adapter), 5))
         gatt = adapter_obj.get_interface("org.bluez.GattManager1")
         advertising = adapter_obj.get_interface("org.bluez.LEAdvertisingManager1")
-        tx = Tx(control.reset, diagnostics)
-        rx = Rx(control, tx, snapshot, pan)
+        def reset():
+            control.reset()
+            if live:
+                live.stop()
+
+        tx = Tx(reset, diagnostics)
+        if snapshot and pan is None:
+            live = LiveStream(tx)
+        rx = Rx(control, tx, snapshot, pan, live)
         export_gatt(bus, rx, tx, snapshot, diagnostics)
         bus.export(ADV, Advertisement(stop))
         await asyncio.wait_for(gatt.call_register_application(APP, {}), 5)
@@ -415,7 +468,7 @@ async def run(args, control, sample, pan=None, *, on_ready=None, diagnostics=Non
             while not stop.is_set():
                 if sample:
                     sample.update()
-                tx.send(control.tick())
+                rx.tick()
                 if snapshot is not None:
                     snapshot.drop_expired()
                 await asyncio.sleep(0.02)
@@ -440,6 +493,8 @@ async def run(args, control, sample, pan=None, *, on_ready=None, diagnostics=Non
         finally:
             for task in tasks:
                 task.cancel()
+            if live:
+                await live.close()
             if snapshot is not None:
                 await snapshot.close()
             bus.disconnect()

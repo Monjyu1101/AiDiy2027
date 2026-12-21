@@ -24,10 +24,10 @@ SHA = "e6cf74d7dc6eed69aa6a5f4761296c33af87a4cbe4865ee2bf61e98d54c13d7a"
 PARTITIONS = ((0x0C, 16384, 1048576), (0x83, 1064960, 4440064))
 SERVICE = "aidiy-piecar.service"
 LOG_SERVICE = "aidiy-piecar-log.service"
-V4_IMAGE = "PieCar-for-OSOYOO-V4.0-Model-X+PWM-HAT-V1.0-Pi3B-v2.img"
+V4_IMAGE = "PieCar-for-OSOYOO-V4.0-Model-X+PWM-HAT-V1.0-Pi3B-v4.img"
 APP = "opt/aidiy-piecar"
 MODULES = ("piecar_ble.py", "piecar_camera.py", "piecar_check.py", "piecar_control.py",
-           "piecar_motor.py", "piecar_sensors.py", "requirements-runtime.txt")
+           "piecar_motor.py", "piecar_sensors.py", "piecar_stream.py", "requirements-runtime.txt")
 CHUNK = 2**20
 
 
@@ -84,7 +84,9 @@ def boot_data(name, v4):
     data = path.read_bytes().replace(b"\r\n", b"\n")
     if v4 and name == "piecar.toml":
         for old, new in ((b'mode = "mock"', b'mode = "drive-v4"'),
-                         (b"startup_motion = false", b"startup_motion = true")):
+                         (b"startup_motion = false", b"startup_motion = true"),
+                         (b"startup_sonar = false", b"startup_sonar = true"),
+                         (b"camera = false", b"camera = true")):
             if data.count(old) != 1:
                 raise ValueError("起動用の車体設定を確認してください。")
             data = data.replace(old, new)
@@ -116,10 +118,11 @@ def stage(directory, cache, *, v4=False):
     boot_settings = {name: hashlib.sha256(boot_data(name, v4)).hexdigest()
                      for name in (SERVICE, LOG_SERVICE, "piecar.toml", "PIECAR.TXT", "PIECAR.LOG")}
     (app / "manifest.json").write_text(json.dumps({
-        "format": "aidiy-piecar-sd-v2", "base": NAME, "base_sha256": SHA,
+        "format": "aidiy-piecar-sd-v4", "base": NAME, "base_sha256": SHA,
         "target": "Raspberry Pi 3 Model B / Bluetooth LE",
         "kit": "PieCar for OSOYOO V4.0 Model X + PWM HAT V1.0",
         "mode": "drive-v4" if v4 else "mock", "startup_motion": v4,
+        "startup_sensor_gate": False, "startup_sonar": v4, "camera": v4,
         "peer": "first connected bonded device on each boot",
         "files": manifest, "settings": boot_settings,
     }, indent=2, sort_keys=True) + "\n", encoding="utf-8")

@@ -3,7 +3,7 @@ const {app, BrowserWindow, dialog, ipcMain, screen, shell} = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 const {pathToFileURL} = require('node:url')
-const {checkBluetooth,checkPiecarPairing} = require('./bluetooth.cjs')
+const {checkBluetooth,checkPiecarPairing,pairSelectedPiecar} = require('./bluetooth.cjs')
 const desktop = '../tinybit_plus/aidiy_tinybit/remote/デスクトップ'
 const {createWindowPins} = require(desktop+'/最前面ピン.cjs')
 const {attachNativeWindowMove} = require(desktop+'/長押し窓移動.cjs')
@@ -57,6 +57,12 @@ function startDesktop({title, kind, environment, appDir, guide, assemblyGuide, d
       checkingBluetooth ??= checkBluetooth().finally(() => { checkingBluetooth = null })
       return checkingBluetooth
     })
+    let chosenPiecar, pairingTask
+    function cancelPairing() {
+      chosenPiecar = null
+      pairingTask?.abort()
+      pairingTask = null
+    }
     if (kind === 'piecar') {
       let checkingPairing
       ipcMain.handle('PieCar登録確認', event => {
@@ -64,6 +70,20 @@ function startDesktop({title, kind, environment, appDir, guide, assemblyGuide, d
         checkingPairing ??= checkPiecarPairing().finally(() => { checkingPairing = null })
         return checkingPairing
       })
+      ipcMain.handle('PieCar認証', async event => {
+        // 認証先を IPC の引数で指定させない。直前に一覧で選択された1台だけを一度使う。
+        if (!trusted(event) || !chosenPiecar || pairingTask) return 'cancelled'
+        const selected = chosenPiecar
+        chosenPiecar = null
+        if (Date.now() - selected.at > 30000) return 'cancelled'
+        const controller = new AbortController()
+        pairingTask = controller
+        try { return await pairSelectedPiecar(selected.id,controller.signal) }
+        finally { if (pairingTask === controller) pairingTask = null }
+      })
+      ipcMain.on('PieCar認証中止', event => { if (trusted(event)) cancelPairing() })
+      web.on('did-start-navigation',cancelPairing)
+      win.on('closed',cancelPairing)
     }
     web.setWindowOpenHandler(() => ({action:'deny'}))
     web.on('will-navigate', event => event.preventDefault())
@@ -104,6 +124,10 @@ function startDesktop({title, kind, environment, appDir, guide, assemblyGuide, d
       select = null
       const allowed = candidates.some(device => device.deviceId === id)
       candidates = []
+      if (kind === 'piecar' && callback) {
+        cancelPairing()
+        if (allowed && id) chosenPiecar = {id,at:Date.now()}
+      }
       callback?.(allowed ? id : '')
     }
     web.on('select-bluetooth-device',(e,devices,callback) => {
@@ -121,6 +145,7 @@ function startDesktop({title, kind, environment, appDir, guide, assemblyGuide, d
       if (closing || web.isDestroyed() || web.isCrashed()) return
       e.preventDefault()
       closing = true
+      cancelPairing()
       send('終了前')
       choose('')
       product.dispose?.()

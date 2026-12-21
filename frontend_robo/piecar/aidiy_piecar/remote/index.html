@@ -60,7 +60,7 @@
           </figure>
           <div class="cameraHelp" id="connection-help">
             <strong id="connection-tip">PC から Bluetooth で接続</strong>
-            <p id="photo-hint">起動モーション有効時は左右に短く回転します。<br>初回は車輪を浮かせてください。</p>
+            <p id="photo-hint">起動時は距離・黒線に関係なく左右に回転します。<br>初回は車輪を浮かせてください。</p>
           </div>
           <div class="cameraHelp" id="sd-help" hidden>
             <strong id="sd-mode"></strong>
@@ -121,7 +121,7 @@
       <button type="button" data-command="PU1#" data-turn title="Pi側の新しいプログラムが必要です" data-dir="D" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16l-7-7M20 12l-7 7"/></svg>右折<small>→</small></button>
       <button type="button" data-command="PB1#" data-dir="B" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16l-7-7M12 20l7-7"/></svg>後退<small>↓</small></button>
     </div>
-    <div class="keys"><button type="button" id="pause-video" class="preview-toggle">映像を停止</button><br>走行前に映像を停止<br>1 ステップは約 0.2 秒（旧Piは約 0.25 秒）　<kbd>Space</kbd> で停止</div>
+    <div class="keys"><button type="button" id="pause-video" class="preview-toggle">映像を停止</button><span id="drive-hint" role="status">接続後、映像とセンサーを確認してください</span>1 ステップは約 0.2 秒（旧Piは約 0.25 秒）　<kbd>Space</kbd> で停止</div>
   </section>
 </main>
 <footer>
@@ -156,7 +156,7 @@
 </dialog>
 <dialog id="select">
   <h2>AiDiy PieCar を選択</h2>
-  <p>車輪を浮かせてください。初回は先に PC の Bluetooth 設定で「AiDiy PieCar」を追加します。</p>
+  <p>車輪を浮かせてください。初回は機器を選ぶと Windows の認証に進みます。</p>
   <div id="devices">近くの PieCar を探しています…</div>
   <button id="cancel">キャンセル</button>
 </dialog>

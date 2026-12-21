@@ -28,9 +28,37 @@ test("diagnostics distinguish actual startup reasons from live sensor values", (
   assert.match(report.label,/超音波/);
   assert.match(report.label,/lines=00000/);
   assert.match(describeBoot("PIECAR-LOG/1\nstartup left all_black\n").label,/5点とも黒/);
+  assert.match(describeBoot("PIECAR-LOG/1\nsensors cm=43.80 lines=11111\nstartup complete\n").label,/左右の回転指示を完了/);
   assert.throws(()=>describeBoot("PIECAR-LOG/1\npeer 00:11:22:33:44:55\n"));
   assert.throws(()=>describeBoot("PIECAR-LOG/1\n"+"mode drive-v4\n".repeat(40)));
   assert.throws(()=>describeBoot("PIECAR-LOG/1\nstartup complete\n<script>"));
+});
+
+test("live JPEG uses notifications and piggybacks delivery on heartbeat or movement", async () => {
+  const {liveReceiver,controlBytes} = require("../aidiy_piecar/remote/remote.js");
+  const crypto = require("node:crypto").webcrypto;
+  const received = [], errors = [];
+  const r = await liveReceiver((jpeg,n)=>received.push([jpeg,n]),()=>errors.push(true),crypto);
+  assert.equal(r.request.length,17);
+  const key = await crypto.subtle.importKey("raw",r.request.slice(1),"AES-GCM",false,["encrypt"]);
+  const jpeg = Uint8Array.of(255,216,1,2,3,4,255,217);
+  const iv = new Uint8Array(12);
+  const cipher = await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:Uint8Array.of(1,0,0,0)},key,jpeg);
+  const data = new Uint8Array([...iv,...new Uint8Array(cipher)]);
+  function chunk(n, offset) {
+    const v = new DataView(new Uint8Array([255,n,0,0,0,offset,0,data.length,0,...data.slice(offset,offset+18)]).buffer);
+    return r.accept(v);
+  }
+  await chunk(1,18);
+  assert.deepEqual(received,[]);
+  await chunk(1,0); await chunk(1,18);
+  assert.deepEqual(received,[[jpeg,1]]);
+  await chunk(2,0); await chunk(2,18);
+  assert.equal(errors.length,1);
+  assert.equal(received.length,1);
+  assert.deepEqual([...controlBytes("H#",1)],[72,1,0,0,0,35]);
+  assert.deepEqual([...controlBytes("PA1#",2)],[80,65,49,2,0,0,0,35]);
+  assert.deepEqual([...controlBytes("0#",2)],[48,35]);
 });
 
 test("only PieCar identity and valid sensor frames are recognized", () => {
@@ -142,14 +170,14 @@ test("Pi log retrieval only reads the authenticated characteristic and blocks dr
   const doc = new Element(), events = new Element(), device = new Element(), tx = new Element();
   const fields = Object.fromEntries(["connect","disconnect","status","range","lines","pause-video","photo-status",
     "pcReport","pcCheck","pcRetry","pcStop","pcClose","readLog","saveLog","logResult","bootResult","pairResult",
-    "btSettings","btResult","linkResult"].map(id => [id,new Element()]));
+    "btSettings","btResult","linkResult","connect-label"].map(id => [id,new Element()]));
   fields.pcCheck.classList = {add(){},remove(){},toggle(){}};
   fields.pcReport.showModal = () => { fields.pcReport.open = true; };
   fields.pcReport.close = () => { fields.pcReport.open = false; };
   doc.getElementById = id => fields[id];
   doc.querySelectorAll = () => [];
   const log = [], written = [];
-  let saved=0, reads=0, settings=0;
+  let saved=0, reads=0, settings=0, picks=0, pairing="unpaired";
   const frame = value => tx.fire("characteristicvaluechanged",{target:{value:new TextEncoder().encode(value)}});
   tx.startNotifications = async () => {};
   const rx = {writeValueWithResponse:async bytes => written.push(new TextDecoder().decode(bytes))};
@@ -159,25 +187,33 @@ test("Pi log retrieval only reads the authenticated characteristic and blocks dr
   }};
   const service = {getCharacteristic:async uuid => ({"6e400002":rx,"6e400003":tx,"6e400004":reader})[uuid.slice(0,8)]};
   device.gatt = {connect:async()=>({getPrimaryService:async()=>service}),disconnect(){}};
-  const page = setupPage(doc,{requestDevice:async()=>device},{events,
-    checkBluetooth:async()=>"ready",checkPairing:async()=>"unpaired",
+  const page = setupPage(doc,{requestDevice:async()=>{picks++;return device;}},{events,
+    checkBluetooth:async()=>"ready",checkPairing:async()=>pairing,
     saveLog:async()=>{saved++;return "saved";},openSettings:()=>{settings++;},
     record:(topic,value)=>log.push([topic,value])
   });
   try {
     await new Promise(resolve=>setImmediate(resolve));
     assert.match(fields.pairResult.textContent,/未登録/);
+    assert.equal(fields["connect-label"].textContent,"Bluetooth で接続");
+    assert.equal(picks,0);
     await fields.pcCheck.fire("click");
     await fields.readLog.fire("click");
     assert.equal(reads,0);
     await fields.btSettings.fire("click");
     assert.equal(settings,1);
+    await new Promise(resolve=>setImmediate(resolve));
+    pairing = "paired";
+    await events.fire("focus");
+    assert.equal(fields["connect-label"].textContent,"Bluetooth で接続");
+    assert.equal(picks,0);
     await fields.saveLog.fire("click");
     assert.equal(saved,1);
     assert.equal(written.length,0);
     await fields.pcClose.fire("click");
     await new Promise(resolve=>setImmediate(resolve));
     await fields.connect.fire("click");
+    assert.equal(picks,1);
     for (const data of ["CSD4#","C3#","PC1#","V3#","S22.00,10001#"]) await frame(data);
     await fields["pause-video"].fire("click");
     await fields.pcCheck.fire("click");
@@ -194,6 +230,111 @@ test("Pi log retrieval only reads the authenticated characteristic and blocks dr
     await fields.saveLog.fire("click");
     assert.match(fields.logResult.textContent,/保存しました/);
   } finally { page.close(); }
+});
+
+test("a rejected hello stops immediately even when Windows pairing detection is stale", async () => {
+  const doc = new Element(), events = new Element(), device = new Element(), tx = new Element();
+  const fields = Object.fromEntries(["connect","disconnect","status","range","lines","pause-video","photo-status",
+    "pcReport","btSettings"].map(id=>[id,new Element()]));
+  doc.getElementById = id => fields[id];
+  doc.querySelectorAll = () => [];
+  fields.pcReport.close = () => { fields.pcReport.open = false; };
+  const written = [], log = [];
+  let disconnected=0;
+  tx.startNotifications = async () => {};
+  const rx = {writeValueWithResponse:async data=>{
+    written.push(new TextDecoder().decode(data));
+    throw new Error("Not paired");
+  }};
+  const service = {getCharacteristic:async uuid=>uuid.startsWith("6e400002") ? rx : tx};
+  device.gatt = {connect:async()=>({getPrimaryService:async()=>service}),disconnect(){disconnected++;}};
+  const page = setupPage(doc,{requestDevice:async()=>device},{events,
+    checkBluetooth:async()=>"ready",checkPairing:async()=>"unpaired",
+    openSettings:assert.fail,record:(topic,value)=>log.push([topic,value])
+  });
+  try {
+    await new Promise(resolve=>setImmediate(resolve));
+    await fields.connect.fire("click");
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(disconnected,1);
+    assert.deepEqual(written,["?#"]);
+    assert.match(fields.status.textContent,/認証失敗/);
+    assert.ok(log.some(([key,value])=>key==="error" && value==="hello_rejected"));
+    assert.equal(fields.connect.disabled,false);
+  } finally { page.close(); }
+});
+
+test("Windows selects once then authenticates only that device, and cancels before GATT", async () => {
+  for (const result of ["registered","paired","unknown","cancelled","failed","timeout","mismatch","abort"]) {
+    const doc=new Element(), device=new Element(), tx=new Element(), events=new Element(), order=[];
+    const fields=Object.fromEntries(["connect","connect-label","disconnect","status","range","lines","pause-video",
+      "photo-status","btSettings","pairResult"].map(id=>[id,new Element()]));
+    doc.getElementById=id=>fields[id];
+    doc.querySelectorAll=()=>[];
+    let finish;
+    const rx={writeValueWithResponse:async bytes=>order.push(new TextDecoder().decode(bytes))};
+    tx.startNotifications=async()=>{};
+    device.gatt={connect:async()=>{
+      order.push("gatt");
+      return {getPrimaryService:async()=>({getCharacteristic:async uuid=>uuid.startsWith("6e400002")?rx:tx})};
+    },disconnect(){}};
+    const page=setupPage(doc,{requestDevice:async()=>{order.push("choose");return device;}},{
+      events,checkBluetooth:async()=>"ready",checkPairing:async()=>"unpaired",openSettings:assert.fail,
+      pairSelected:()=>{order.push("auth");return new Promise(resolve=>{finish=resolve;});},
+      cancelPairing:()=>order.push("abort")
+    });
+    try {
+      await new Promise(resolve=>setImmediate(resolve));
+      assert.equal(fields["connect-label"].textContent,"Bluetooth で接続");
+      assert.deepEqual(order,[]);
+      const request=fields.connect.fire("click");
+      await new Promise(resolve=>setImmediate(resolve));
+      assert.deepEqual(order,["choose","auth"]);
+      assert.match(fields.status.textContent,/認証/);
+      if(result==="abort") await fields.disconnect.fire("click");
+      finish(result==="abort"?"paired":result);
+      await request;
+      assert.deepEqual(order,["choose","auth",...(["registered","paired","unknown"].includes(result)
+        ? ["gatt","?#"] : result==="abort"?["abort"]:[])]);
+    } finally {page.close();}
+  }
+});
+
+test("no camera service allows manual controls, and sensor stop messages follow live samples",async()=>{
+  const doc=new Element(), device=new Element(), tx=new Element(), events=new Element(), written=[];
+  const fields=Object.fromEntries(["connect","disconnect","status","range","lines","camera-tab","pause-video",
+    "photo-status","drive-hint","connection-help","sd-help","sd-mode","sd-hint"].map(id=>[id,new Element()]));
+  const forward=Object.assign(new Element(),{dataset:{command:"PF1#"}});
+  doc.getElementById=id=>fields[id];
+  doc.querySelectorAll=selector=>selector==="[data-command]"?[forward]:[];
+  tx.startNotifications=async()=>{};
+  const rx={writeValueWithResponse:async bytes=>written.push(new TextDecoder().decode(bytes))};
+  device.gatt={connect:async()=>({getPrimaryService:async uuid=>{
+    if (!uuid.startsWith("6e4000")) throw Error("no camera");
+    return {getCharacteristic:async id=>id.startsWith("6e400002")?rx:tx};
+  }}),disconnect(){}};
+  const page=setupPage(doc,{requestDevice:async()=>device},{events});
+  const frame=value=>tx.fire("characteristicvaluechanged",{target:{value:new TextEncoder().encode(value)}});
+  try {
+    await fields.connect.fire("click");
+    for(const value of ["CSD4#","C3#","PC1#","V3#","S37.64,11111#"])await frame(value);
+    assert.equal(fields["pause-video"].hidden,true);
+    assert.match(fields["drive-hint"].textContent,/11111/);
+    assert.match(fields["sd-hint"].textContent,/黒判定/);
+    await frame("XL#");
+    await frame("S1.20,10001#");
+    assert.match(fields["drive-hint"].textContent,/後退以外/);
+    assert.doesNotMatch(fields.status.textContent,/黒い停止線/);
+    await frame("S29.63,10001#");
+    assert.match(fields["drive-hint"].textContent,/手動操作/);
+    assert.equal(forward.disabled,false);
+    assert.ok(!written.some(value=>value.startsWith("P")));
+    await forward.fire("click");
+    assert.equal(written.at(-1),"PA1#");
+    await fields.disconnect.fire("click");
+    assert.equal(forward.disabled,true);
+    assert.equal(fields["pause-video"].hidden,false);
+  } finally {page.close();}
 });
 
 test("a classic-only adapter never starts a BLE watcher and replacement requires a fresh click", async () => {
@@ -326,6 +467,61 @@ test("one exposure, automatic page reads, CRC check, and release", async () => {
   meta.setUint32(10, 1, true);
   await assert.rejects(readPhoto(camera), /照合/);
   assert.equal(releases, 2);
+});
+
+test("live view permits driving after decode, stops on stale image and ends on pause", async () => {
+  const fields = Object.fromEntries(["connect","disconnect","status","lines","range","pause-video","camera-tab",
+    "photo-image","photo-status","photo-placeholder","drive-hint"].map(id=>[id,new Element()]));
+  fields["photo-image"].hidden=true;
+  fields["photo-image"].removeAttribute=()=>{};
+  const doc=new Element(), device=new Element(), tx=new Element(), forward=new Element();
+  forward.dataset={command:"PF1#"};
+  doc.querySelectorAll = selector => selector==="[data-command]" ? [forward] : [];
+  doc.getElementById = id => fields[id];
+  const notify = value => tx.fire("characteristicvaluechanged",{target:{value:typeof value==="string"?new TextEncoder().encode(value):value}});
+  tx.startNotifications=async()=>{};
+  const writes=[];
+  let request;
+  const rx={async writeValueWithResponse(data){
+    writes.push(data.slice());
+    if(data[0]===240) request=data.slice();
+    const command=new TextDecoder().decode(data);
+    if(command==="?#") for(const f of ["C3#","CJ#","PC1#"]) await notify(f);
+    if(command==="V3#") await notify("V3#");
+    if(data[0]===72) await notify("S33.00,00000#");
+  }};
+  device.gatt={disconnect(){},connect:async()=>({getPrimaryService:async()=>({getCharacteristic:async id=>{
+    if(id.startsWith("d8591005")) throw Error("fixed");
+    return id.startsWith("6e400002") ? rx : tx;
+  }})})};
+  const old=globalThis.Image;
+  globalThis.Image=class {async decode(){}};
+  const page=setupPage(doc,{requestDevice:async()=>device});
+  try {
+    await fields.connect.fire("click");
+    await until(()=>request);
+    assert.equal(forward.disabled,true);
+    const key=await crypto.subtle.importKey("raw",request.slice(1),"AES-GCM",false,["encrypt"]);
+    const iv=new Uint8Array(12), img=Uint8Array.of(255,216,10,255,217);
+    const encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:Uint8Array.of(1,0,0,0)},key,img);
+    const bytes=new Uint8Array([255,1,0,0,0,0,0,33,0,...iv,...new Uint8Array(encrypted)]);
+    await notify(new DataView(bytes.buffer));
+    await until(()=>!forward.disabled);
+    await forward.fire("click");
+    await until(()=>writes.some(x=>x[0]===80 && x.length===8));
+    await notify("OK#");
+    await new Promise(resolve=>setTimeout(resolve,180));
+    await notify("XT#");
+    await until(()=>fields["photo-image"].hidden);
+    assert.equal(forward.disabled,true);
+    assert.ok(writes.some(x=>x[0]===48));
+    await fields["pause-video"].fire("click");
+    await until(()=>writes.some(x=>x[0]===241));
+  } finally {
+    page.close();
+    if (old===undefined) delete globalThis.Image;
+    else globalThis.Image=old;
+  }
 });
 
 async function until(check, timeout = 2000) {

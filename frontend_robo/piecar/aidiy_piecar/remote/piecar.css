@@ -5,6 +5,8 @@
 .piecar .sensors{grid-template-columns:1fr 1fr}
 .piecar .sensors dd{white-space:nowrap}
 .piecar .connection button{width:100%}
+.piecar #drive-hint{display:block;line-height:1.45;margin-bottom:3px}
+.piecar #drive-hint.warn,.piecar .sensors dd.warn{color:#ffbe7a;font-weight:700}
 .piecar .diagnostic-actions{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end}
 .piecar #pcReport .row>div{display:flex;align-items:center;gap:7px}
 .piecar #pcReport .diagnostic-actions button{padding:8px 10px}

@@ -777,20 +777,27 @@ test('A 長押し起動、期限超過、駆動失敗のときは起動回転を
   assert.deepEqual(d.drives(),[左低速])
   assert.deepEqual(d.motor(),静止)
 })
-test('起動の左右回転中に黒を検出すると残りを中止し、一度だけ退避する',()=>{
-  for(const i of [4,6]) {
+test('起動時は黒線・接近に関係なく低速で左右に回り、後退せず停止する',()=>{
+  for(const [left,right,us] of [[1,0,0],[0,1,0],[0,0,116],[1,1,58]]) {
     const b=基板()
-    起動を進める(b,i)
-    b.line(1,0); b.wait(20)
-    assert.deepEqual(b.motor(),静止)
-    const n=b.reads()
-    b.wait(60);assert.deepEqual(b.motor(),[0,90,0,90])
-    b.wait(120);assert.deepEqual(b.motor(),静止)
-    起動を進める(b)
-    assert.equal(b.reads(),n)
-    assert.equal(b.drives().length,i===4?2:3)
+    b.line(left,right)
+    b.反射(us,()=>assert.fail('起動回転中に超音波を測定'))
+    起動を進める(b,4)
+    for(const turn of [左低速,右低速]){
+      if(turn===右低速) b.wait(400)
+      b.wait(60);assert.deepEqual(b.motor(),turn)
+      b.wait(60);assert.deepEqual(b.motor(),静止)
+    }
+    b.wait(600)
+    assert.equal(b.reads(),0)
+    assert.deepEqual(b.drives(),[左低速,右低速])
     assert.deepEqual(b.前照灯(),[0,0,0])
     assert.deepEqual(b.色(),[0,0,0,0,0,0])
+    b.event.connect();b.send('?');b.反射(us)
+    b.send('PE1');b.wait(25)
+    assert.deepEqual(b.motor(),静止)
+    b.wait(60);assert.deepEqual(b.motor(),[0,90,0,90])
+    b.wait(120);assert.deepEqual(b.motor(),静止)
   }
 })
 
@@ -1043,18 +1050,15 @@ test('前方に物が残ると後退を繰り返さず、3 cm 以上の測定後
     assert.equal(b.drives().filter(v=>v[1]===90 && v[3]===90).length,期待回数)
   }
 })
-test('起動演出と Bluetooth 未接続の顔追跡でも接近で停止・退避し、残りを取り消す',()=>{
-  for(const start of [true,false]){
-    const b=基板()
-    if(start) 起動を進める(b,4)
-    else {顔準備(b);b.frame(左枠);b.frame(左枠)}
-    assert.deepEqual(b.motor(),左低速)
-    b.反射(116); b.wait(25);assert.deepEqual(b.motor(),静止)
-    b.wait(60);assert.deepEqual(b.motor(),[0,90,0,90])
-    b.wait(120);b.wait(400);b.wait(6000);b.frame(左枠);b.frame(左枠)
-    assert.deepEqual(b.motor(),静止)
-    assert.equal(b.drives().length,start?2:4)
-  }
+test('Bluetooth 未接続の顔追跡では接近で停止・退避し、残りを取り消す',()=>{
+  const b=基板()
+  顔準備(b);b.frame(左枠);b.frame(左枠)
+  assert.deepEqual(b.motor(),左低速)
+  b.反射(116); b.wait(25);assert.deepEqual(b.motor(),静止)
+  b.wait(60);assert.deepEqual(b.motor(),[0,90,0,90])
+  b.wait(120);b.wait(400);b.wait(6000);b.frame(左枠);b.frame(左枠)
+  assert.deepEqual(b.motor(),静止)
+  assert.equal(b.drives().length,4)
 })
 test('接近時の退避も停止・A・切断を優先し、黒線と同時でも二重に後退しない',()=>{
   for(const action of ['A','0','disconnect','line']){

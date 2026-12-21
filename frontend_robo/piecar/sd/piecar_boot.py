@@ -67,7 +67,9 @@ class SdControl(Control):
 
 def settings(config=CONFIG, state=PEER):
     data = tomllib.loads(config.read_text(encoding="utf-8-sig"))
-    if (set(data) != {"mode", "camera", "startup_motion"}
+    data.setdefault("startup_sonar", False)
+    if (set(data) != {"mode", "camera", "startup_motion", "startup_sonar"}
+            or type(data["startup_sonar"]) is not bool
             or data["mode"] not in ("mock", "sensors-v4", "drive-v4")
             or type(data["camera"]) is not bool or type(data["startup_motion"]) is not bool):
         raise ValueError("piecar.toml の設定を確認してください。")
@@ -76,6 +78,7 @@ def settings(config=CONFIG, state=PEER):
         raise ValueError("今回の操作PCの情報が不正です。Piを再起動してください。")
     return SimpleNamespace(adapter="hci0", peer=peer, pairing=peer is None, camera=data["camera"],
                            mode=data["mode"], startup=data["mode"] == "drive-v4" and data["startup_motion"],
+                           sonar=data["mode"] == "drive-v4" and data["startup_motion"] and data["startup_sonar"],
                            sensors=data["mode"] != "mock", drive=data["mode"] == "drive-v4")
 
 
@@ -88,51 +91,48 @@ def first_start(args, marker=STARTUP):
     return args.startup and args.peer is None
 
 
-async def startup_motion(motor, sample, clock=time.monotonic, sleep=asyncio.sleep):
-    """BLE待受の前に、Tiny:bitと同じ時間で低速の左回転・停止・右回転を1回。"""
-    reason = "cancelled"
-    initial = True
+async def startup_sonar(motor, sleep):
+    """Lesson 3 の超音波用 SG90。走行用 PWM 0/1 と同じ 50 Hz の 15 番。"""
+    motor.stop()
+    channel = motor.pwm.channels[15]
+    def pulse(us):
+        channel.duty_cycle = round(us * 65535 / 20000)
 
-    def clear():
-        nonlocal initial, reason
-        reading = sample.read()
-        if not reading.valid_distance:
-            reason = "no_distance"
-        elif reading.distance <= 15:
-            reason = "distance_le_15cm"
-        elif not re.fullmatch("[01]{5}", reading.lines):
-            reason = "invalid_lines"
-        elif reading.lines == "11111":
-            reason = "all_black"
-        else:
-            reason = ""
-        if initial or reason:
-            distance = f"{reading.distance:.2f}" if reading.valid_distance else "--"
-            trace("sensors", f"cm={distance} lines={reading.lines}")
-            initial = False
-        return not reason
+    trace("sonar", "centering")
+    try:
+        for us in (1500, 1650, 1350):
+            pulse(us)
+            await sleep(0.35)
+    finally:
+        try:
+            pulse(1500)
+            await sleep(0.45)
+        finally:
+            channel.duty_cycle = 0
+    trace("sonar", "center_command_complete")
 
-    async def wait(seconds, monitor=True):
+
+async def startup_motion(motor, sample, clock=time.monotonic, sleep=asyncio.sleep, *, sonar=False):
+    """起動時の定位置回転だけはセンサー判定を行わず、停止後に診断値を記録する。"""
+    reason = "interrupted"
+
+    async def wait(seconds):
         nonlocal reason
         end = clock() + seconds
         while True:
-            sample.update()
             remaining = end - clock()
             if remaining < -0.05:
                 reason = "timing"
-                return False
-            if monitor and not clear():
                 return False
             if remaining <= 0:
                 return True
             await sleep(min(remaining, 0.01))
 
-    trace("startup", "checking")
+    trace("startup", "rotation_sonar" if sonar else "rotation_only")
     motor.stop()
     phase = "before"
     try:
-        # 超音波の初回測定を待つ。値がない場合も後から動き出さない。
-        if not await wait(1.0, monitor=False) or not clear():
+        if not await wait(1.0):
             return False
         for direction in ("L", "R"):
             if direction == "R" and not await wait(0.40):
@@ -143,11 +143,25 @@ async def startup_motion(motor, sample, clock=time.monotonic, sleep=asyncio.slee
                 return False
             motor.stop()
             phase = "pause"
+        if sonar:
+            phase = "sonar"
+            await startup_sonar(motor, sleep)
         phase = "complete"
-        return True
     finally:
         motor.stop()
-        trace("startup", "complete" if phase == "complete" else f"{phase} {reason or 'interrupted'}")
+        trace("startup", "complete" if phase == "complete" else f"{phase} {reason}")
+
+    # 超音波の応答待ちや読み取りエラーで駆動時間を延ばさない。
+    if sample is not None:
+        try:
+            sample.update()
+            await sleep(0.05)
+            reading = sample.read()
+            distance = f"{reading.distance:.2f}" if reading.valid_distance else "--"
+            trace("sensors", f"cm={distance} lines={reading.lines}")
+        except Exception as exc:
+            trace.error("startup_sample", exc)
+    return True
 
 
 def hardware(args, scope):
@@ -364,8 +378,8 @@ async def main():
             loop = asyncio.get_running_loop()
             loop.add_signal_handler(signal.SIGTERM, asyncio.current_task().cancel)
             try:
-                if not await startup_motion(motor, sample):
-                    print("[INFO] センサーまたはタイミングの条件により起動動作を中止しました。", flush=True)
+                if not await startup_motion(motor, sample, sonar=args.sonar):
+                    print("[INFO] 処理の遅れにより起動動作を中止しました。", flush=True)
             finally:
                 loop.remove_signal_handler(signal.SIGTERM)
         trace("bluetooth", "preparing")

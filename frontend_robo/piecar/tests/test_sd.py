@@ -131,7 +131,7 @@ class Headless(unittest.IsolatedAsyncioTestCase):
         self.peer.unlink()
         args = boot.settings(self.config, self.peer)
         self.assertTrue(args.sensors and args.drive and args.startup)
-        self.assertFalse(args.camera)
+        self.assertTrue(args.camera and args.sonar)
         self.assertIsNone(args.peer)
         self.assertTrue(boot.first_start(args, self.marker))
         self.assertFalse(boot.first_start(args, self.marker))
@@ -142,12 +142,14 @@ class Headless(unittest.IsolatedAsyncioTestCase):
             self.config.write_text(f'mode="{mode}"\ncamera=false\nstartup_motion=true', encoding="utf-8")
             self.assertFalse(boot.settings(self.config, self.peer).startup)
 
-    async def test_left_stop_right_stop_and_abort_on_block_or_cancellation(self):
+    async def test_startup_turns_ignore_sensors_but_honor_stop_and_deadline(self):
         def clock():
             return round(now[0], 6)
 
         async def sleep(delay):
             now[0] += delay
+            if late and now[0] >= 1.05:
+                now[0] += 0.2
             if cancel and now[0] >= 1.05:
                 raise asyncio.CancelledError
 
@@ -161,31 +163,69 @@ class Headless(unittest.IsolatedAsyncioTestCase):
                     events.append((clock(), (0, 0), 0))
                 super().stop()
 
-        motor, events, now, cancel = Wheels(), [], [0.0], False
+        motor, events, now, cancel, late = Wheels(), [], [0.0], False, False
+        expected = [(1, (-1, 1), 1), (1.12, (0, 0), 0),
+                    (1.52, (1, -1), 1), (1.64, (0, 0), 0)]
         sample = Mock()
-        sample.read.return_value = Reading(40, "00000")
-        self.assertTrue(await boot.startup_motion(motor, sample, lambda: now[0], sleep))
-        self.assertEqual(self.trace.summary["startup"], "complete")
-        self.assertIn(b"sensors cm=40.00 lines=00000", self.trace.snapshot())
-        self.assertEqual(events, [(1, (-1, 1), 1), (1.12, (0, 0), 0),
-                                  (1.52, (1, -1), 1), (1.64, (0, 0), 0)])
-        for invalid, reason in ((Reading(), "no_distance"), (Reading(15, "00000"), "distance_le_15cm"),
-                                (Reading(40, "11111"), "all_black"), (Reading(40, "00-00"), "invalid_lines")):
-            events.clear()
-            sample.read.return_value = invalid
-            self.assertFalse(await boot.startup_motion(motor, sample, lambda: now[0], sleep))
-            self.assertIn(reason, self.trace.summary["startup"])
-            self.assertFalse(events)
+        samples_at = []
+        sample.update.side_effect = lambda: samples_at.append((clock(), motor.motion))
+        for reading in (Reading(), Reading(1, "11111"), Reading(40, "00-00"), Reading(43.8, "11111")):
+            with self.subTest(reading=reading):
+                events.clear()
+                samples_at.clear()
+                now[0] = 0
+                sample.read.return_value = reading
+                self.assertTrue(await boot.startup_motion(motor, sample, lambda: now[0], sleep))
+                self.assertEqual(events, expected)
+                self.assertEqual(samples_at, [(1.64, (0, 0))])
+                self.assertEqual(self.trace.summary["startup"], "complete")
+        self.assertIn(b"sensors cm=43.80 lines=11111", self.trace.snapshot())
+        events.clear()
         now[0] = 0
-        sample.read.side_effect = lambda: Reading(40 if now[0] < 1.05 else 4, "00000")
+        sample.read.side_effect = OSError
+        self.assertTrue(await boot.startup_motion(motor, sample, lambda: now[0], sleep))
+        self.assertEqual(events, expected)
+        self.assertEqual(self.trace.summary["error"], "startup_sample OSError")
+        events.clear()
+        now[0], late = 0, True
         self.assertFalse(await boot.startup_motion(motor, sample, lambda: now[0], sleep))
         self.assertEqual(motor.motion, (0, 0))
         self.assertEqual(len(events), 2)
-        self.assertEqual(self.trace.summary["startup"], "left distance_le_15cm")
-        now[0], cancel = 0, True
+        self.assertEqual(self.trace.summary["startup"], "left timing")
+        now[0], cancel, late = 0, True, False
         with self.assertRaises(asyncio.CancelledError):
             await boot.startup_motion(motor, sample, lambda: now[0], sleep)
         self.assertEqual(motor.motion, (0, 0))
+        self.assertEqual(self.trace.summary["startup"], "left interrupted")
+        now[0], cancel = 0, False
+        with patch.object(motor, "drive", side_effect=OSError), patch.object(motor, "stop", wraps=motor.stop) as stop:
+            with self.assertRaises(OSError):
+                await boot.startup_motion(motor, sample, lambda: now[0], sleep)
+            self.assertEqual(stop.call_count, 2)
+
+    async def test_sonar_sweeps_after_wheels_and_returns_to_center_even_on_cancel(self):
+        motor = MockMotor()
+        writes = []
+        class Servo:
+            @property
+            def duty_cycle(self):
+                return writes[-1][0]
+            @duty_cycle.setter
+            def duty_cycle(self, value):
+                writes.append((value, motor.motion))
+        motor.pwm = Mock(channels={15: Servo()})
+        now = [0.0]
+        async def sleep(delay):
+            now[0] += delay
+        self.assertTrue(await boot.startup_motion(motor, None, lambda:now[0], sleep, sonar=True))
+        self.assertEqual(writes, [(round(n * 65535 / 20000), (0, 0)) for n in (1500,1650,1350,1500,0)])
+        writes.clear()
+        async def interrupter(delay):
+            if len(writes) == 2:
+                raise asyncio.CancelledError
+        with self.assertRaises(asyncio.CancelledError):
+            await boot.startup_sonar(motor, interrupter)
+        self.assertEqual(writes[-2:], [(4915, (0, 0)), (0, (0, 0))])
 
     def test_hardware_failure_is_visible_and_disables_motor(self):
         self.config.write_bytes(builder.boot_data("piecar.toml", True))

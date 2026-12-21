@@ -1,11 +1,17 @@
 # PieCar for OSOYOO V4.0 の Model X ＋ PWM HAT V1.0 用
 
+## SD v4 の実機構成
+
+固定 CSI カメラと PWM HAT 15 番の超音波用サーボを使います。初回は車輪を浮かせます。車輪の左右回転後に超音波だけを小さく左右に振り、正面に戻す指令を送ります。正面に戻ったことを目視してください。`startup_sonar = false` で首振りだけを止められます。
+
+車載映像は Bluetooth LE の通知で連続受信します。Wi-Fi や IP 設定は不要です。v4 同士では新しい画像を表示中に操作でき、画像が途切れると走行を停止します。PC ログの `camera live` に受信量、受信時間、更新間隔を記録します。旧版の静止画転送では走行前に映像を停止します。
+
 ## 組み立てと配線
 
 車体の組み立てと Model X・PWM HAT の配線は、**[OSOYOO 公式の写真付き手順（V4.0 Lesson 1）](https://osoyoo.com/2023/03/09/raspberry-pi-robot-car-v4-0-lesson-1-basic-installation-and-movement/)** で確認できます。`aidiy_piecar` の接続前の写真下にある「組み立て・配線図（公式）」からも、同じページをブラウザーで開けます。
 
 - ページ上部の **III. Hardware Installation** に車体の組み立て順、**IV. Circuit Connection** に配線図があります。特に、下段の Model X の取り付け向きは III の手順 4、PWM HAT との接続は IV の手順 3 で確認します。
-- 起動時の左右回転には、[5点ラインセンサー（Lesson 2）](https://osoyoo.com/2023/03/30/raspberry-pi-v4-0-car-lesson-2-line-tracking-python/) と [正面を向いた超音波センサー（Lesson 3）](https://osoyoo.com/2023/03/30/raspberry-pi-v4-0-car-lesson-3-obstacle-avoidance/) も必要です。[基板と電圧の確認事項](../0_hardware/写真と基板の見分け方.md)を確認してから電源を入れてください。
+- 通常走行の停止判定には、[5点ラインセンサー（Lesson 2）](https://osoyoo.com/2023/03/30/osoyoo-raspberry-pi-v4-0-car-lesson-2-line-tracking-python/) と [正面を向いた超音波センサー（Lesson 3）](https://osoyoo.com/2023/03/30/osoyoo-raspberry-pi-v4-0-car-lesson-3-obstacle-avoidance/) も必要です。[基板と電圧の確認事項](../0_hardware/写真と基板の見分け方.md)を確認してから電源を入れてください。
 - 起動用イメージには OS と制御プログラムが入っています。メーカーのサンプルを追加でインストールする必要はありません。
 
 ## 起動用イメージの選び方
@@ -14,7 +20,7 @@ PC の `~/.aidiy/bin/piecar/` に作成します。実機版は対象基板と�
 
 | ファイル名 | 起動直後の動作 |
 | --- | --- |
-| **`PieCar-for-OSOYOO-V4.0-Model-X+PWM-HAT-V1.0-Pi3B-v2.img`** | Pi 3B 用の実機版。PC 接続前に、条件が整えば低速で左右に短く回転して停止し、Bluetooth 待受を開始。起動ログ付き |
+| **`PieCar-for-OSOYOO-V4.0-Model-X+PWM-HAT-V1.0-Pi3B-v4.img`** | Pi 3B 用の実機版。PC 接続前に、センサー値に関係なく低速で左右に短く回転して停止し、Bluetooth 待受を開始。起動ログ付き |
 | `piecar-sd.img` | Raspberry Pi OS Lite 32-bit 入りの模擬版。車輪を動かさずにリモコンを確認 |
 | `piecar-fat32.img` | OS を含まないファイル配布専用。起動不可 |
 
@@ -24,10 +30,10 @@ PC の `~/.aidiy/bin/piecar/` に作成します。実機版は対象基板と�
 2. 書き込み済みのカードはそのまま使えます。新しく書き込む場合は、次のいずれかで作成します。**選択したカードのデータは消えます。** Windows が Linux 領域のフォーマットを求めた場合はキャンセルします。
    - [Raspberry Pi Imager](https://www.raspberrypi.com/software/) でカスタムイメージと書き込み先の microSD を選び、OS カスタマイズをスキップして書き込み・検証します。
    - [Win32 Disk Imager 1.0](https://sourceforge.net/projects/win32diskimager/) では「Image File」に上記の起動用 `.img` を指定します。「Device」が対象の microSD であることを確認して「Write」を押し、完了後に「Verify Only」で照合します。「Read」はカードからファイルに読み出す操作です。
-3. カードを Pi に入れて電源を入れます。初回は領域拡張があるため待ちます。実機版はセンサーの測定後に、**左回転 約0.12秒 → 停止 約0.4秒 → 右回転 約0.12秒 → 停止**を1回行います。正面の距離が15cm以下、測定値なし、ラインが全点黒、処理の遅れなどで中止し、後からやり直しません。待受開始時に対応する Pi の ACT ランプが短く3回点滅します。モニター・キーボード・Wi-Fi・SSH は不要です。
-4. 使用する PC ごとに初回だけ Windows の「設定」→「Bluetooth とデバイス」→「デバイスの追加」→「Bluetooth」で「AiDiy PieCar」を追加します。番号照合はないため、ほかの機器が接続できない場所で行ってください。
-5. PC で `aidiy_piecar` を起動し「Bluetooth で接続」→「AiDiy PieCar」を選択します。ペアリング済みなら電源を入れてこの手順だけです。未導入なら `frontend_robo` で `python _setup.py --target piecar` を先に実行します。
-6. 実機は「V4.0 実機」とセンサー値を確認し、「映像を停止」を押して低速・1ステップで方向、停止、切断を試します。「車体初期化失敗・模擬」と出たら、終了後に基板と配線を確認します。
+3. カードを Pi に入れて電源を入れます。初回は領域拡張があるため待ちます。実機版 v4 は **左回転 約0.12秒 → 停止 約0.4秒 → 右回転 約0.12秒 → 停止**を1回行います。**起動時の回転だけは、前方接近、全点黒、測定値なしでも行います。** 走行時のセンサー判定は有効です。初期化失敗や処理の遅れで中止した場合は再試行しません。待受開始時に対応する Pi の ACT ランプが短く3回点滅します。モニター・キーボード・Wi-Fi・SSH は不要です。
+4. PC で `aidiy_piecar` を起動します。未導入なら先に `frontend_robo` で `python _setup.py --target piecar` を実行します。初回はほかの機器が先に接続しない場所で操作します。
+5. **「Bluetooth で接続」→「AiDiy PieCar」** を選びます。初回は Windows の確認が出たら承認します。登録済みの PC でも同じ手順です。
+6. 実機は「V4.0 実機」とセンサー値を確認し、画像が更新されている状態で低速・1ステップで方向、停止、切断を試します。「車体初期化失敗・模擬」と出たら、終了後に基板と配線を確認します。
 7. 車輪と映像を停止し、モーター電源を個別に切れる場合は切ります。接続中に画面下の「Pi を終了」→「シャットダウン」を選択します。切断時点では終了処理中です。Pi の終了処理が完了し、ACT ランプの点滅が止まってから本体電源を切ります。
 
 ### 操作する PC を替える
@@ -52,7 +58,7 @@ Windows では `aidiy_piecar --diagnostics` の `bluetooth_le` で PC 側だけ�
 ### 接続と起動のログ
 
 1. リモコンの **「PC環境」** を開きます。Windows で未登録なら **「Bluetooth 設定」→「デバイスの追加」→「Bluetooth」** で **AiDiy PieCar** を選び、アプリに戻って「再確認」を押します。カードを書き直した後で古い登録が残っている場合は、その登録を削除して追加し直します。`--diagnostics` の `piecar_pairing` は Windows に同名の登録があるかを示します。機器一覧に名前が出るだけでは登録は完了していません。
-2. リモコンで接続したら **「PC環境」→「Pi ログを取得」→「ログを保存」** を押します。操作中の PC だけが起動時のセンサー値と判定を読み取れます。旧カードでは Pi ログの読み取りはできません。
+2. リモコンで接続したら **「PC環境」→「Pi ログを取得」→「ログを保存」** を押します。操作中の PC だけが起動結果とセンサー値を読み取れます。Pi ログには SD v2 以降が必要です。
 3. 接続できない場合も **「ログを保存」** で PC の記録を保存できます。自動保存先は `~/.aidiy/logs/piecar/PieCar-PC-*.log` です。時刻は UTC です。最後に成功した処理と最初のエラーを確認します。
 4. **Pi の終了後**、カードの Windows から見える領域（bootfs）にある **`PIECAR.LOG`** をコピーします。Pi の再起動で更新されます。時刻は起動後の秒数です。最初の案内文だけなら、ログの出力まで進まなかったか、カードに書き込めていません。
 
@@ -62,7 +68,7 @@ Windows では `aidiy_piecar --diagnostics` の `bluetooth_le` で PC 側だけ�
 | PC | `write_hello authentication` / `hello_rejected` | 初回の送信で認証エラー、または書き込み失敗。Windows の登録と、先に接続した PC を確認 |
 | PC | `hello_accepted` → `hello_no_reply` | 書き込み成功後、Pi の接続応答を確認できなかった |
 | Pi | `error sensor_init` / `error motor_init` | センサー初期化、またはモーター基板の初期化に失敗。例外名と電源・配線を確認 |
-| Pi | `sensors cm=... lines=...` / `startup` | 起動判定時の距離とライン。距離なしは `no_distance`、15 cm 以下は `distance_le_15cm`、全点黒は `all_black` |
+| Pi | `startup rotation_only` → `startup complete` → `sensors cm=... lines=...` | v3 の左右回転開始、駆動指示完了、停止後の距離・ラインの記録。`error startup_sample` は停止後の診断値取得失敗 |
 | Pi | `bluetooth advertising` / `pairing waiting` | 機器名の送信開始、ペアリング待ち |
 | Pi | `paired=0` / `first_pc_trusted` | まだ未登録、または操作する PC を決定済み |
 | Pi | `rx hello_received` / `protocol V3` | 最初の通信を受信、または標準操作の接続確認完了 |
@@ -71,12 +77,12 @@ Windows では `aidiy_piecar --diagnostics` の `bluetooth_le` で PC 側だけ�
 
 ### 電源を入れてもタイヤが回らないとき
 
-起動動作の判定は Bluetooth 待受の前に1回だけです。接続後に PC の「前方距離」と「ライン」を見てください。表示値はその時点の値で、起動時の記録は含みません。
+起動動作は Bluetooth 待受の前に1回だけです。まず「PC環境」→「Pi ログを取得」か、カードの `PIECAR.LOG` で確認します。リモコンの「前方距離」「ライン」は現在の値です。
 
 - 「車体初期化失敗・模擬」なら、Pi を終了してから PWM HAT の取り付けと電源・配線を確認します。
-- 「V4.0 実機」で距離が未取得または 15 cm 以下なら、超音波センサーの正面に十分な空間を取り、少し離れた平らな面に向けて測定できるか確認します。
-- 「ライン」が `11111` や欠測なら、車輪を浮かせたままセンサーの下に白い紙を近づけ、値が変わるか確認します。動作中は手を車輪に近づけないでください。
-- 測定条件を整えても後から自動で回りません。再度起動動作を確認するときは「Pi を終了」で OS の終了を待ってから電源を入れ直します。
+- `startup disabled` なら `piecar.toml` の実機設定を確認します。`timing` は処理遅延、`interrupted` は中断です。`startup complete` で動かない場合は、電源を切ってモーター用電源や Model X の端子、PWM HAT の配線を確認します。
+- `startup before all_black`、`no_distance`、`distance_le_15cm`、`invalid_lines` は旧版の起動条件です。v3 は起動時にこれらを判定しません。通常走行ではラインが `11111` なら全方向、距離が 2 cm 以下なら後退以外を停止します。
+- 同じ起動中には繰り返しません。再度起動動作を確認するときは「Pi を終了」で OS の終了を待ってから電源を入れ直します。
 
 ### 実機への切り替え
 

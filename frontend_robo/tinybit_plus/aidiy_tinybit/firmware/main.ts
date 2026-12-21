@@ -352,7 +352,8 @@ function motor(left: number, right: number) {
     out[3] = Math.max(0, right)
     out[4] = Math.max(0, -right)
     let status = pins.i2cWriteBuffer(1, out)
-    guardForward = left > 0 || right > 0
+    // 起動演出の左右回転だけは、黒線や接近で中断・後退しない。
+    guardForward = startupStep < 0 && (left > 0 || right > 0)
     moving = left != 0 || right != 0
     if (moving) {
         driveStatus = status
@@ -370,7 +371,7 @@ function stopCar() {
     motor(0, 0)
 }
 
-// P13/P14 は前進・左折・右折・左右回転の駆動中だけ読む。停止中、後退中は読まない。
+// P13/P14 は通常走行と顔追跡の前進・左折・右折・左右回転中だけ読む。
 function checkLine() {
     if (!moving || !guardForward || edgeStage != 0) return
     lineLeft = pins.digitalReadPin(DigitalPin.P13)
@@ -459,7 +460,6 @@ function updateStartup(now: number) {
         startupNext = now + 120
         motor(left ? -90 : 90, left ? 90 : -90)
         if (driveStatus != 0) endStartup()
-        else checkLine()
     } else if (step == 4 || step == 6) {
         stopCar()
         if (stopStatus != 0) {

@@ -13,6 +13,10 @@ contextBridge.exposeInMainWorld('リモコン', {
   ...(process.platform === 'win32' ? {Bluetooth設定: () => ipcRenderer.send('窓','Bluetooth設定')} : {}),
   ...(process.argv.includes('--robo-product=piecar') ? {
     PieCar登録確認: () => ipcRenderer.invoke('PieCar登録確認'),
+    ...(process.platform === 'win32' ? {
+      PieCar認証: () => ipcRenderer.invoke('PieCar認証'),
+      PieCar認証中止: () => ipcRenderer.send('PieCar認証中止')
+    } : {}),
     PieCar記録: (topic,value) => ipcRenderer.send('PieCar記録',topic,value),
     PieCarログ保存: () => ipcRenderer.invoke('PieCarログ保存')
   } : {}),
