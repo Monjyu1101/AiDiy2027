@@ -13,7 +13,23 @@ photo.addEventListener("load",productPreview);
 photo.addEventListener("error",productPreview);
 productPreview();
 let connected=false, busy=false, frame=0, accepted=0, url, timer, generation=0, speed=1, stale=false;
-const stop=()=>{if(connected) void api.command("stop").catch(()=>{});};
+const motionKeys={ArrowUp:"A",ArrowDown:"B",ArrowLeft:"C",ArrowRight:"D",
+  KeyW:"A",KeyS:"B",KeyA:"C",KeyD:"D",KeyQ:"E",KeyE:"F"};
+const canDrive=()=>connected && !document.hidden && document.hasFocus() && !document.querySelector("main").inert &&
+  !!url && !stale && performance.now()-accepted<950;
+let seenReply=0, holdSupported=false;
+const drive=createRoboMotionTimer({
+  period:()=>holdSupported ? 1000 : 430,
+  send:(dir,first)=>canDrive() && api.command(holdSupported ? (first ? "G"+dir+speed+"#" : "R#") : "P"+dir+speed+"#"),
+  onFailure:()=>stop(),
+});
+const held=createRoboHold({events:window, start:dir=>canDrive() && drive.start(dir), stop});
+function stop() {
+  held.clear();
+  drive.cancel();
+  if(connected) void api.command("stop").catch(()=>{});
+  render();
+}
 function clear() {
   if(url) URL.revokeObjectURL(url);
   url=null;get("photo-image").removeAttribute("src");get("photo-image").hidden=true;get("photo-placeholder").hidden=false;
@@ -23,7 +39,10 @@ function render() {
   get("disconnect").disabled=!connected&&!busy;
   document.querySelector('[data-dir="0"]').disabled=!connected;
   get("transfer").disabled=connected||busy;
-  buttons.forEach(b=>{b.disabled=!connected||!url||stale;});
+  buttons.forEach(b=>{
+    b.disabled=!connected||!url||stale;
+    b.classList.toggle("pressed",b.dataset.dir===drive.active);
+  });
   speeds.forEach(b=>{b.disabled=!connected; b.setAttribute("aria-pressed",String(Number(b.dataset.speed)===speed));});
   get("photo-status").textContent=!connected ? "未接続" : url&&!stale ? "映像受信中" : "映像待ち";
   get("activity").textContent=connected ? "Wi‑Fi Direct 接続中" : busy ? "接続確認中" : "待機中";
@@ -40,6 +59,12 @@ async function loop(seq) {
     get("lines").textContent=sample?.[2] || "-----";
     if(status.reply && status.reply.startsWith("X")) get("status").textContent="停止・操作保留："+status.reply;
     else get("status").textContent="Wi-Fi Direct 接続中";
+    if(status.replySeq!==seenReply) {
+      seenReply=status.replySeq;
+      if (drive.active && status.reply?.startsWith("X")) stop();
+    }
+    if (drive.active && sample &&
+        (sample[2]==="11111" || (drive.active!=="B" && Number(sample[1])>0 && Number(sample[1])<=2))) stop();
     const v=await api.frame(frame);
     if(seq!==generation) return;
     if(v) {
@@ -58,7 +83,7 @@ async function loop(seq) {
     }
     if(seq!==generation) return;
     const age=performance.now()-accepted;
-    if(url && age>=950 && !stale) {stale=true;render();await api.command("stop");}
+    if(url && age>=950 && !stale) {stale=true;stop();}
     if(url && age>=3500) clear();
     render();
   } catch {
@@ -70,7 +95,7 @@ async function loop(seq) {
 }
 async function reset(message) {
   const seq=++generation;
-  clearTimeout(timer);connected=false;busy=true;clear();render();
+  clearTimeout(timer);held.clear();drive.cancel();connected=false;busy=true;clear();render();
   get("range").textContent="未取得";
   get("lines").textContent="-----";
   get("status").textContent=message;
@@ -81,18 +106,17 @@ get("connect").onclick=async()=>{
   if(busy||connected)return;
   busy=true;const seq=++generation;render();get("status").textContent="Wi-Fi Direct 接続確認中…";
   try {
-    await api.connect();
+    const result=await api.connect();
     if(seq!==generation)return;
-    connected=true;frame=accepted=0;stale=false;void loop(seq);
+    holdSupported=result?.hold===true;
+    connected=true;frame=accepted=seenReply=0;stale=false;void loop(seq);
   } catch(e){if(seq===generation)get("status").textContent=e.message;}
   finally {if(seq===generation){busy=false;render();}}
 };
 get("disconnect").onclick=()=>reset("切断しました");
-document.querySelector('[data-dir="0"]').onclick=()=>api.command("stop");
-for(const button of speeds) button.onclick=()=>{speed=Number(button.dataset.speed);render();};
-for(const button of buttons) button.onclick=()=>{
-  if (!button.disabled && performance.now()-accepted<950) void api.command("P"+button.dataset.dir+speed+"#");
-};
+document.querySelector('[data-dir="0"]').onclick=stop;
+for(const button of speeds) button.onclick=()=>{if(drive.active) stop();speed=Number(button.dataset.speed);render();};
+for(const button of buttons) held.pointer(button,button.dataset.dir);
 document.querySelectorAll("[data-window]").forEach(button=>
   button.onclick=()=>{stop();desktop.窓(button.dataset.window);});
 get("transfer").onclick=async()=>{
@@ -102,6 +126,18 @@ get("transfer").onclick=async()=>{
 };
 setupRoboTitle({api:desktop,stop,report:text=>{get("status").textContent=text;}});
 desktop.停止(stop);
-document.addEventListener("keydown",e=>{if(e.code==="Escape"&&connected)void api.command("stop");});
-document.addEventListener("visibilitychange",()=>{if(document.hidden&&connected)void api.command("stop");});
+window.addEventListener("keydown",e=>{
+  if (!connected || e.isComposing || e.defaultPrevented) return;
+  const editable=e.target?.closest?.("input,textarea,select,[contenteditable]");
+  if (e.code==="Escape" || (e.code==="Space" && !editable && !e.target?.closest?.("button:not([data-dir]),a"))) {
+    e.preventDefault();
+    if (!e.repeat) stop();
+    return;
+  }
+  if (!canDrive() || editable || e.ctrlKey || e.altKey || e.metaKey || !Object.hasOwn(motionKeys,e.code)) return;
+  e.preventDefault();
+  if (!e.repeat) held.press("key:"+e.code,motionKeys[e.code]);
+});
+window.addEventListener("blur",stop);
+document.addEventListener("visibilitychange",()=>{if(document.hidden) stop();});
 render();

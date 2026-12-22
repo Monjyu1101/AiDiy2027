@@ -188,11 +188,11 @@ class Rx(Characteristic):
                 return
             if self.live.active:
                 if len(value) in (6, 8) and value[-1:] == b"#" and (
-                        (len(value) == 6 and value[:1] == b"H") or
-                        (len(value) == 8 and value[:1] == b"P")):
+                        (len(value) == 6 and value[:1] in (b"H", b"R")) or
+                        (len(value) == 8 and value[:1] in (b"P", b"G"))):
                     self.live.confirm(unpack("<I", value[-5:-1])[0])
                     value = value[:-5] + b"#"
-                if value[:1] == b"P" and not self.live.fresh:
+                if value[:1] in (b"P", b"G", b"R") and not self.live.fresh:
                     self.control.halt(self.control.clock())
                     self.tx.send(b"XB#")
                     return
@@ -200,7 +200,7 @@ class Rx(Characteristic):
             self.tx.log("rx", "hello_received")
         if self.snapshot and value == b"0#":
             self.snapshot.clear()
-        if value[:1] == b"P" and ((self.snapshot and self.snapshot.busy) or (self.pan and self.pan.moving)):
+        if value[:1] in (b"P", b"G", b"R") and ((self.snapshot and self.snapshot.busy) or (self.pan and self.pan.moving)):
             self.tx.send(b"XB#")
         else:
             reply = self.control.receive(value, self.tx.send)
@@ -208,6 +208,7 @@ class Rx(Characteristic):
                 # 古いリモコンは追加通知を無視し、従来どおり PC1# で接続する。
                 self.tx.send(b"C2#")
                 self.tx.send(b"C3#")
+                self.tx.send(b"C4#")
                 if self.live:
                     self.tx.send(b"CJ#")
             self.tx.send(reply)

@@ -29,8 +29,10 @@ function 演出命令(指定) {
 }
 
 class 車体 {
-  constructor(異常, 演出応答 = () => {}, 境界検出 = () => {}) {
+  constructor(異常, 演出応答 = () => {}, 境界検出 = () => {}, 保持終了 = () => {}) {
     this.境界検出 = 境界検出
+    this.保持終了 = 保持終了
+    this.押下対応 = false
     this.演出応答 = 演出応答
     this.拡張 = false
     this.消灯対応 = false
@@ -143,6 +145,8 @@ class 車体 {
         }
         continue
       }
+      if (msg === 'HG') this.押下対応 = true
+      if (msg === 'HX') this.保持終了()
       if (msg === 'VO1') this.音声対応 = true
       if (/^AUDIO[01]{2}$/.test(msg)) this.起動音確認 = msg === 'AUDIO01'
       if (['XU','XY','XQ','BAD'].includes(msg)) this.音声応答(msg)
@@ -242,7 +246,8 @@ class 車体 {
 
   送る(cmd, 正常終了 = false) {
     if (!this.有効 || this.切断中 || (!this.接続済 && cmd !== '?#')) return false
-    if (typeof cmd !== 'string' || !/^(?:[?0LM]|P[A-F][123])#$/.test(cmd)) return false
+    if (typeof cmd !== 'string' || !/^(?:[?0LMR]|[PG][A-F][123])#$/.test(cmd)) return false
+    if ((cmd[0] === 'G' || cmd === 'R#') && !this.押下対応) return false
     // 走行は予約しない。送信中に受け付けるのは停止だけ。
     if ((this.busy || this.音声) && cmd !== '0#') return false
     if (cmd === '0#') this.音声終了('転送を中止しました。')

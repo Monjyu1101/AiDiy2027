@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "raspi"))
 from serve import LEASE, Session, handler, bound_address
-from piecar_control import Control, MockMotor, Reading
+from piecar_control import Control, HOLD_SECONDS, MockMotor, Reading
 
 JPEG = b"\xff\xd8fake\xff\xd9"
 TOKEN = "a" * 43
@@ -75,6 +75,30 @@ class TestSession(unittest.TestCase):
         self.now += .41
         self.session.publish(JPEG)  # The camera is active, but the displayed frame is old.
         self.assertEqual(self.session.dispatch(ident, "PA1#"), "XB#")
+
+    def test_hold_does_not_resume_after_lost_frames_or_expired_on(self):
+        ident = self.session.open("pc")
+        self.fresh(ident)
+        self.assertEqual(self.session.dispatch(ident, "GA1#"), "OK#")
+        for _ in range(3):
+            self.now += .4
+            self.fresh(ident)
+        self.assertEqual(self.session.dispatch(ident, "R#"), "OK#")
+        for _ in range(5):
+            self.now += HOLD_SECONDS / 5 + .01
+            self.fresh(ident)
+        self.assertEqual(self.motor.motion, (0,0))
+        self.assertEqual(self.session.dispatch(ident, "R#"), "XB#")
+        self.assertEqual(self.session.dispatch(ident, "GA1#"), "XB#")
+        self.session.dispatch(ident, "stop")
+        self.now += .16
+        self.fresh(ident)
+        self.assertEqual(self.session.dispatch(ident, "GA1#"), "OK#")
+        self.now += .6
+        self.session.dispatch(ident, 0)
+        self.now += .41
+        self.assertEqual(self.session.dispatch(ident, "R#"), "XB#")
+        self.assertEqual(self.motor.motion, (0,0))
 
     def test_plain_AP_rejected(self):
         with patch("serve.subprocess.check_output", return_value="\ttype AP\n"):
@@ -176,8 +200,11 @@ const {openTransport}=require(process.argv[1]);
    }
    assert.equal(frames,3);
    await wait(180);
-   t.command("PA1#");await wait(65);assert.equal(t.status().reply,"OK#");
+   assert.equal(t.status().hold,true);
+   t.command("GA1#");await wait(65);assert.equal(t.status().reply,"OK#");
+   t.command("R#");await wait(35);assert.equal(t.status().reply,"OK#");
    t.command("stop");await wait(35);assert.equal(t.status().reply,"OK#");
+   t.command("R#");await wait(35);assert.equal(t.status().reply,"XB#");
  } finally { t.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});
 """

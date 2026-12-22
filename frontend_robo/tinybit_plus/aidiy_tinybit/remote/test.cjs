@@ -168,7 +168,7 @@ test('車体は旧命令を拒否し、移動中の連打で期限を延ばさ�
   b.send('PA3')
   assert.deepEqual(b.motor(),stop)
   b.send('?')
-  assert.equal(b.response[0],'TB9#')
+  assert.deepEqual(b.response.slice(0,2),['HG#','TB9#'])
   b.send('A1')
   assert.deepEqual(b.motor(),stop)
   b.send('PA1')
@@ -1328,7 +1328,7 @@ function 模擬リモコン(転送対応, 機体あり=true) {
     performance:{now:()=>now},
     setTimeout(fn,ms){const id=++nextTimer; 期限.set(id,{fn,at:now+ms});return id},
     clearTimeout(id){期限.delete(id)},setInterval(){return 0},clearInterval(){},
-    document:{getElementById:el,querySelectorAll:()=>[],hasFocus:()=>true,
+    document:{getElementById:el,querySelector:()=>null,querySelectorAll:()=>[],hasFocus:()=>true,
       addEventListener(){},createElement:name=>new 要素(name),hidden:false},
     navigator:{},
     window:{リモコン:api,location:{search:転送対応 ? '?usbTransfer=1' : '?usbTransfer=0'},
@@ -1336,7 +1336,7 @@ function 模擬リモコン(転送対応, 機体あり=true) {
     HTMLInputElement:入力欄,HTMLSelectElement:選択欄,
     write(command){ 送信.push(command); b.send(command.slice(0,-1)) }
   })
-  for (const name of ['ble.js','step.js','pc-camera.js','../../../desktop/device-picker.js','remote.js','environment.js']) {
+  for (const name of ['../../../desktop/drive-hold.js','ble.js','step.js','pc-camera.js','../../../desktop/device-picker.js','remote.js','environment.js']) {
     vm.runInContext(readFileSync(join(__dirname,name),'utf8'),context,{filename:name})
   }
   if (機体あり) vm.runInContext(`本体 = new 車体(msg=>{throw Error(msg)})
@@ -1356,6 +1356,7 @@ function 模擬リモコン(転送対応, 機体あり=true) {
       now=end
     },
     受信で顔確認(n=5) {for(let i=0;i<n;i++){b.wait(1000);b.send('H')} b.frame(左枠);b.frame(左枠)},
+    離す:code=>キー割当.get('keyup')({code}),
     キー(code, tag='div') {
       let prevented=false
       const target=tag==='input' ? new 入力欄(tag) : tag==='select' ? new 選択欄(tag) : new 要素(tag)
@@ -1483,4 +1484,41 @@ test('起動画面は車載カメラ選択、映像入力元は車載・外部�
   assert.deepEqual([...sources.matchAll(/<button[^>]*id="([^"]+)"[^>]*aria-pressed="([^"]+)"/g)]
     .map(match=>match.slice(1)), [['onboard','true'],['pc','false']])
   assert.match(html, /<button[^>]*id="pauseVideo"/)
+})
+
+
+test('更新オンは約2秒で失効し、通信監視と遅いオンでは再発進しない',()=>{
+  const b=基板()
+  b.event.connect(); b.send('?'); b.wait(250)
+  b.send('GA1')
+  assert.deepEqual(b.motor(),[90,0,90,0])
+  b.wait(1000); b.send('H'); b.send('R')
+  b.wait(1000); b.send('H')
+  assert.deepEqual(b.motor(),[90,0,90,0])
+  b.wait(951)
+  assert.deepEqual(b.motor(),[0,0,0,0])
+  b.send('R')
+  assert.equal(b.response.at(-1),'HX#')
+  assert.deepEqual(b.motor(),[0,0,0,0])
+  b.wait(150); b.send('GB1')
+  assert.deepEqual(b.motor(),[0,90,0,90])
+  b.send('0'); b.send('R')
+  assert.deepEqual(b.motor(),[0,0,0,0])
+})
+
+test('Tiny:bitの矢印キー操作は走行開始、オン更新、離して停止の順',async()=>{
+  const m=模擬リモコン()
+  m.evaluate('本体.押下対応=true')
+  m.キー('ArrowUp')
+  await Promise.resolve()
+  assert.equal(m.送信.at(-1),'GA1#')
+  m.時間(1000)
+  await Promise.resolve()
+  assert.equal(m.送信.at(-1),'R#')
+  m.離す('ArrowUp')
+  await Promise.resolve()
+  assert.equal(m.送信.at(-1),'0#')
+  const n=m.送信.length
+  m.時間(5000)
+  assert.equal(m.送信.length,n)
 })

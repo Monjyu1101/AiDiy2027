@@ -182,21 +182,19 @@ class RemoteUI(unittest.TestCase):
                     executable = runtime / "dist/mock-electron"
                     executable.write_text('#!/bin/sh\nprintf "%s\\n" "$1"\n')
                     executable.chmod(0o755)
-                    started = subprocess.run(args, check=True, capture_output=True, text=True)
+                    started = subprocess.run([*args, "--wait"], check=True, capture_output=True, text=True)
                     self.assertEqual(started.stdout.strip(), str(copy))
 
-    def test_piecar_setup_uses_the_tinybit_electron_pin(self):
+    def test_piecar_setup_uses_the_tinybit_electron_range(self):
         version = json.loads((ROBO / "tinybit_plus/package.json").read_text(encoding="utf-8"))["devDependencies"]["electron"]
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
             with patch.object(_robo_electron,"node_tools",return_value=("node","npm")), \
-                    patch.object(_robo_electron.subprocess,"run") as run, \
                     patch.object(_robo_electron,"prepare") as prepare:
                 _robo_electron.install_piecar(work)
-                args = run.call_args.args[0]
-                self.assertEqual(args[-1], f"electron@{version}")
-                self.assertIn("--ignore-scripts",args)
-                prepare.assert_called_once_with(work,"PieCar","node")
+                settings = json.loads((work / "package.json").read_text(encoding="utf-8"))
+                self.assertEqual(settings["devDependencies"], {"electron": version})
+                prepare.assert_called_once_with(work,"PieCar","npm")
             (work / "running").touch()
             with self.assertRaises(ValueError):
                 _robo_electron.check_closed(work,"PieCar")

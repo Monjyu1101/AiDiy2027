@@ -41,6 +41,7 @@ class Session:
         self.shown = 0
         self.shown_at = 0.0
         self.sent.clear()
+        self.blocked = False
         self.control.reset()
 
     def open(self, peer):
@@ -72,15 +73,20 @@ class Session:
     def tick(self):
         if self.id and self.clock() - self.received >= LEASE:
             self.end()
-        if self.require_video and not self.fresh():
+        if self.require_video and not self.fresh() and self.control.direction is not None:
+            self.blocked = True
             self.control.halt(self.clock())
-        self.control.tick()
+        was_holding = self.control.holding
+        report = self.control.tick()
+        if report in (b"XO#", b"XL#") or (was_holding and report is not None):
+            self.blocked = True
 
     def dispatch(self, ident, command):
         self.tick()
         if self.id != ident or not ident:
             raise ValueError("controller session expired")
         if command == "stop":
+            self.blocked = False
             self.control.receive(b"0#")
             return "OK#"
         if type(command) is int:
@@ -90,10 +96,13 @@ class Session:
                 self.shown, self.shown_at = command, timestamp
             self.received = self.clock()
             return self.control.receive(b"H#").decode()
-        if isinstance(command, str) and re.fullmatch(r"P[A-F][1-3]#", command):
-            if self.require_video and not self.fresh():
+        if isinstance(command, str) and (command == "R#" or re.fullmatch(r"[PG][A-F][1-3]#", command)):
+            if self.blocked or (self.require_video and not self.fresh()):
                 return "XB#"
-            return self.control.receive(command.encode("ascii")).decode()
+            reply = self.control.receive(command.encode("ascii")).decode()
+            if reply in ("XO#", "XL#"):
+                self.blocked = True
+            return reply
         raise ValueError("unknown command")
 
 
@@ -126,7 +135,7 @@ def handler(session, token):
             role = hello.get("role")
             if role == "control":
                 ident = session.open(peer)
-                writer.write((json.dumps({"session": ident}) + "\n").encode())
+                writer.write((json.dumps({"session": ident, "hold": True}) + "\n").encode())
                 await asyncio.wait_for(writer.drain(), .35)
                 while True:
                     reply = session.dispatch(ident, await line(reader, LEASE))

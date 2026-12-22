@@ -2,8 +2,6 @@ const api = window.リモコン
 const $ = id => document.getElementById(id)
 const 操作 = [...document.querySelectorAll('[data-dir]')]
 const 速度 = [...document.querySelectorAll('[data-speed]')]
-const 回数ボタン = [...document.querySelectorAll('[data-count]')]
-let ステップ数 = 1
 let 本体 = null, 速さ = '1', 選択中 = false, 走行 = null, 機器選択中
 let 無線の問題 = null, 無線確認中 = false
 let 映像番号 = 0, 映像中 = false, 受信中 = false, 枚数, 開始時刻, 最終表示
@@ -223,7 +221,7 @@ $('voiceFile').onclick = () => 話す(null)
 const 運転 = new ステップ操作((cmd, 正常終了) => {
   if (cmd !== '0#') {
     画像世代++
-    if (!document.hasFocus() || document.hidden || !本体?.接続済) return false
+    if (保持運転.active || !document.hasFocus() || document.hidden || !本体?.接続済) return false
     if (受信中 && (!映像中 || performance.now() - 最終表示 > 950)) {
       案内('映像の更新を待っています。手動操作だけ行う場合は「映像を停止」を押してください。',true)
       return false
@@ -231,38 +229,50 @@ const 運転 = new ステップ操作((cmd, 正常終了) => {
   }
   return 本体?.送る(cmd, 正常終了)
 }, (dir, 現在, 合計, 休止) => {
-  走行 = dir ? (休止 ? '休止' : 名称[dir]) + ' ' + 現在 + '/' + 合計 : null
+  走行 = dir ? (休止 ? '休止' : 名称[dir]) : null
   操作.forEach(b => b.classList.toggle('pressed',!休止 && b.dataset.dir === dir))
   表示更新()
 })
 let 画像世代 = 0
-function 停止(force=false) { 画像世代++; 運転.停止(force) }
+const 保持運転=createRoboMotionTimer({
+  send: (dir,最初) => {
+    if (!document.hasFocus() || document.hidden || document.querySelector('main')?.inert || !本体?.接続済) return false
+    if (受信中 && (!映像中 || performance.now()-最終表示>950)) return false
+    if (本体.busy) return 'busy'
+    return 本体.送る(最初 ? 'G'+dir+速さ+'#' : 'R#')
+  },
+  onFailure: () => 停止(true),
+})
+const 押下 = createRoboHold({events:window, start:開始, stop:停止})
+function 停止(force=false) {
+  const 走行中 = !!保持運転.active
+  押下.clear()
+  保持運転.cancel()
+  画像世代++
+  運転.停止(force || 走行中)
+}
 function 開始(dir) {
   if (dir === '0') return 停止(true)
-  if (!本体?.接続済 || !document.hasFocus() || 走行 || document.querySelector('main').inert) return
+  if (!本体?.接続済 || !document.hasFocus() || 走行 || document.querySelector('main')?.inert) return false
   if (dir === 'L' || dir === 'M') { 本体.送る(dir+'#'); return }
-  運転.実行(dir,速さ,ステップ数)
+  if (!本体.押下対応) return 運転.実行(dir,速さ,1,true)
+  if (!保持運転.start(dir)) return false
+  画像世代++
+  運転.画像=運転.判断待ち=null
+  走行=名称[dir]
+  操作.forEach(b=>b.classList.toggle('pressed',b.dataset.dir===dir))
+  表示更新()
+  return true
 }
 
 for (const btn of 操作) {
-  btn.onpointerdown = e => {
-    if (e.button === 0) 開始(btn.dataset.dir)
-  }
-  btn.onpointercancel = () => 停止()
-  btn.oncontextmenu = e => e.preventDefault()
-  btn.onclick = e => {
-    if (e.detail === 0 && '0LM'.includes(btn.dataset.dir)) 開始(btn.dataset.dir)
-  }
+  if ('0LM'.includes(btn.dataset.dir)) btn.onclick = () => 開始(btn.dataset.dir)
+  else 押下.pointer(btn,btn.dataset.dir)
 }
 for (const btn of 速度) btn.onclick = () => {
   停止()
   速さ = btn.dataset.speed
   速度.forEach(b => b.setAttribute('aria-pressed',String(b===btn)))
-}
-for (const btn of 回数ボタン) btn.onclick = () => {
-  停止()
-  ステップ数 = Number(btn.dataset.count)
-  回数ボタン.forEach(b => b.setAttribute('aria-pressed',String(b===btn)))
 }
 window.addEventListener('keydown',e => {
   if (e.code === 'Space' && e.target.closest?.('header button, #transfer') && !走行 && !本体?.接続済) return
@@ -286,9 +296,10 @@ window.addEventListener('keydown',e => {
     if (!e.repeat) 停止(true)
     return
   }
-  if (e.target instanceof HTMLInputElement || e.ctrlKey || e.altKey || e.metaKey || !キー[e.code]) return
+  if (e.isComposing || e.defaultPrevented || e.target instanceof HTMLInputElement ||
+      e.target.closest?.('textarea, [contenteditable]') || e.ctrlKey || e.altKey || e.metaKey || !キー[e.code]) return
   e.preventDefault()
-  if (!e.repeat) 開始(キー[e.code])
+  if (!e.repeat) 押下.press("key:"+e.code,キー[e.code])
 })
 window.addEventListener('blur',() => 停止())
 document.addEventListener('visibilitychange',() => {
@@ -355,9 +366,13 @@ $('connect').onclick = async () => {
   }
   const この車 = new 車体(msg => { if (本体 === この車) 切断(msg,true) }, key => { if (本体 === この車) 演出確認(key) }, 原因 => {
     if (本体 !== この車) return
+    押下.clear()
+    保持運転.cancel()
     運転.境界で中断()
     const 検出 = 原因 === '前方接近' ? '前方 2 cm 以内に物を検出しました。' : '黒い境界を検出しました。'
     案内(検出+'残りの動作を取り消しました。車体と周囲を確認してください。',true)
+  }, () => {
+    if (本体 === この車 && 保持運転.active) 停止(true)
   })
   本体 = この車
   表示更新()
@@ -487,7 +502,7 @@ async function 外部画像(id,時刻) {
   try {
     const jpeg = await JPEG変換(時刻)
     if (jpeg && id === 映像番号 && 世代 === 画像世代 && 車 === 本体 && 車.接続済 && performance.now()-時刻 < 950)
-      運転.受信(jpeg,時刻,値,'外部カメラ')
+      if (!保持運転.active) 運転.受信(jpeg,時刻,値,'外部カメラ')
   } catch {
     if (id === 映像番号) 映像終了('外部カメラの画像を読み取れませんでした。')
   }
@@ -534,7 +549,7 @@ api.画像(async (id,bytes,受信日時) => {
     $('feed').src = url
     $('feed').hidden = false
     描画通知(受信時刻)
-    if (本体?.接続済 && 受信元 === 本体 && 世代 === 画像世代) 運転.受信(bytes,受信時刻,センサー,'車載カメラ')
+    if (!保持運転.active && 本体?.接続済 && 受信元 === 本体 && 世代 === 画像世代) 運転.受信(bytes,受信時刻,センサー,'車載カメラ')
   } catch { if (id===映像番号) 映像終了('映像を読み取れませんでした。') }
   finally { if (decoding === id) decoding = null; setTimeout(() => URL.revokeObjectURL(url), 1000) }
 })

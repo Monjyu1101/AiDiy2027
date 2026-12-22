@@ -11,6 +11,7 @@ STEP_SECONDS = 0.25
 STANDARD_STEP_SECONDS = 0.20
 SESSION_SECONDS = 1.5
 REST_SECONDS = 0.15
+HOLD_SECONDS = 1.95  # Allow time for the independent Pi watchdog tick.
 
 
 @dataclass(frozen=True)
@@ -42,12 +43,12 @@ class Control:
     def reset(self):
         self.session = self.until = self.rest = None
         self.direction = None
-        self.standard = False
+        self.standard = self.holding = False
         self.motor.stop()
 
     def halt(self, now):
         if self.direction is not None:
-            self.direction, self.until = None, None
+            self.direction, self.until, self.holding = None, None, False
             self.rest = now + REST_SECONDS
             self.motor.stop()
 
@@ -83,6 +84,11 @@ class Control:
         if data == b"H#":
             self.session = now + SESSION_SECONDS
             return self.read().frame()
+        if data == b"R#" and self.standard:
+            if not self.holding or self.direction is None:
+                return b"XB#"
+            self.until = now + HOLD_SECONDS
+            return b"OK#"
         if data == b"V3#":
             if self.direction is not None:
                 return b"XB#"
@@ -90,7 +96,8 @@ class Control:
             return b"V3#"
         table = STANDARD if self.standard else MOTION
         speeds = b"123" if self.standard else b"1"
-        if (len(data) != 4 or data[:1] != b"P" or data[3:] != b"#"
+        hold = self.standard and data[:1] == b"G"
+        if (len(data) != 4 or (data[:1] != b"P" and not hold) or data[3:] != b"#"
                 or data[2] not in speeds or chr(data[1]) not in table):
             self.reset()
             return b"XE#"
@@ -103,7 +110,8 @@ class Control:
         reason = self.read().block(direction)
         if reason is not None:
             return f"X{reason}#".encode("ascii")
-        self.direction, self.until = direction, now + (STANDARD_STEP_SECONDS if self.standard else STEP_SECONDS)
+        duration = HOLD_SECONDS if hold else STANDARD_STEP_SECONDS if self.standard else STEP_SECONDS
+        self.direction, self.until, self.holding = direction, now + duration, hold
         try:
             self.motor.drive(*MOTION[direction], speed=speed)
         except Exception:

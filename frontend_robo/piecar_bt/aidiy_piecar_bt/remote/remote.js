@@ -2,6 +2,8 @@
 
 const piecarUUID = n => `6e40000${n}-b5a3-f393-e0a9-e50e24dcca9e`;
 const piecarName = "AiDiy PieCar";
+const holdFactory = typeof module === "undefined" ? createRoboHold : require("../../../desktop/drive-hold.js").createRoboHold;
+const motionTimer = typeof module === "undefined" ? createRoboMotionTimer : require("../../../desktop/drive-hold.js").createRoboMotionTimer;
 const stepFactory = typeof module === "undefined" ? createPieCarSteps : require("./steps.js").createPieCarSteps;
 const bluetoothProblem = typeof module === "undefined" ? roboBluetoothProblem : require("../../../desktop/device-picker.js").roboBluetoothProblem;
 
@@ -48,6 +50,7 @@ function parseFrame(frame) {
   if (frame === "PC1#") return {type: "hello"};
   if (frame === "C2#") return {type: "turns"};
   if (frame === "C3#") return {type: "standard-capable"};
+  if (frame === "C4#") return {type: "hold-capable"};
   if (frame === "CJ#") return {type: "live-capable"};
   if (frame === "XJ#") return {type: "live-error"};
   const sdMode = {"CSD#":"模擬", "CSDS#":"センサー確認", "CSD4#":"V4.0 実機", "CSDE#":"車体初期化失敗・模擬"};
@@ -101,7 +104,7 @@ async function liveReceiver(onImage, onError, crypto = globalThis.crypto) {
 function controlBytes(command, number) {
   if (typeof command !== "string") return command;
   const data = new TextEncoder().encode(command);
-  if (!number || !(command === "H#" || /^P[A-F][123]#$/.test(command))) return data;
+  if (!number || !(command === "H#" || command === "R#" || /^[PG][A-F][123]#$/.test(command))) return data;
   const out = new Uint8Array(data.length+4);
   out.set(data);
   new DataView(out.buffer).setUint32(data.length-1,number,true);
@@ -171,10 +174,8 @@ async function readPhoto(camera, {signal, progress = () => {}, wait = pause, can
 function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.requestDevice(options), checkBluetooth, checkPairing, pairSelected, cancelPairing, record = () => {}, saveLog, openSettings, staleMs = 3500, frameGapMs = 300, retryMs = 1500, media = globalThis.navigator?.mediaDevices, events = doc.defaultView} = {}) {
   const get = id => doc.getElementById(id);
   const buttons = [...doc.querySelectorAll("[data-command]")];
-  const settingButtons = selector => [...doc.querySelectorAll(selector)].filter(button =>
-    selector === "[data-speed]" ? button.dataset?.speed : button.dataset?.count);
-  const speedButtons = settingButtons("[data-speed]"), countButtons = settingButtons("[data-count]");
-  let speed = "1", count = 1;
+  const speedButtons = [...doc.querySelectorAll("[data-speed]")].filter(button => button.dataset?.speed);
+  let speed = "1";
   const connect = get("connect"), disconnect = get("disconnect");
   const poweroff = get("poweroff"), powerDialog = get("poweroff-dialog"), powerConfirm = get("poweroff-confirm");
   const pauseVideo = get("pause-video"), cameraTab = get("camera-tab");
@@ -328,19 +329,30 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
   const manualAvailable = () => driveAvailable() && !doc.hidden && doc.hasFocus?.() !== false &&
     !doc.querySelector?.("main")?.inert && !get("select")?.open && !powerDialog?.open && !pcReport?.open && !connection?.readingLog;
   const canChooseSettings = () => !connection?.ready || !!connection.standard;
+  const drive = motionTimer({
+    send(dir,first) {
+      const c=connection;
+      if (!c?.ready || !c.standard || !c.canHold || !manualAvailable() || c.photo || c.pendingStop) return false;
+      if (c.busy) return "busy";
+      return write(c,first ? "G"+dir+speed+"#" : "R#");
+    },
+    onFailure:stop,
+  });
+  const held = holdFactory({events, start:command, stop});
+  const driving = () => steps.active || !!drive.active;
   const steps = stepFactory({
     send(frame) {
       const c = connection;
-      if (!c?.ready || !c.standard || !manualAvailable() || c.photo || c.busy || c.pendingStop) return false;
+      if (!c?.ready || !manualAvailable() || c.photo || c.busy || c.pendingStop) return false;
       void write(c,frame);
       return true;
     },
     state(plan) {
       const activity = get("activity");
-      const dir = plan?.frame[1];
+      const dir = plan?.direction;
       const resting = plan?.phase === "rest";
       if (activity) activity.textContent = plan
-        ? `${resting ? "休止" : directionLabel[dir]} ${plan.done}/${plan.count}`
+        ? resting ? "休止" : directionLabel[dir]
         : connection?.ready ? "停止中" : "待機中";
       for (const button of buttons) button.classList?.toggle("pressed", !!dir && !resting && button.dataset.dir === dir);
       redraw();
@@ -353,10 +365,10 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
   const canPan = c => c === connection && !!c?.camera?.pan && cameraSelected() && !!photoUrl &&
     !doc.hidden && doc.hasFocus?.() !== false && !doc.querySelector?.("main")?.inert && !get("select")?.open;
   const canPowerOff = () => connection?.sd && connection.ready && connection.standard &&
-    videoStopped() && !steps.active && !connection.photo && !connection.pendingStop;
+    videoStopped() && !driving() && !connection.photo && !connection.pendingStop;
   const redraw = () => {
     if (get("pcRetry")) get("pcRetry").disabled = checking || !!connection;
-    if (readLog) readLog.disabled = !connection?.ready || !connection.sd || !!connection.readingLog || !!connection.photo || !!connection.ending || steps.active;
+    if (readLog) readLog.disabled = !connection?.ready || !connection.sd || !!connection.readingLog || !!connection.photo || !!connection.ending || driving();
     if (get("btSettings")) get("btSettings").disabled = !!connection;
     if (get("pcStop")) get("pcStop").disabled = !connection?.ready;
     if (pcCheck) pcCheck.disabled = !!connection && !connection.ready;
@@ -382,7 +394,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
           mode !== "V4.0 実機" ? "モーターは模擬動作です。\n実際の車輪は動きません。" :
           lineStop ? "底面の5点がすべて黒判定です。\n白い面でセンサーの反応を確認してください。" :
           nearStop ? "前方の障害物を確認してください。\n後退以外の動きは停止します。" :
-          videoOff ? "初回は車輪を浮かせて、\n低速・1ステップで確認してください。" :
+          videoOff ? "初回は車輪を浮かせて、\n低速・短い押下で確認してください。" :
           connection.live ? "カメラの映像を待っています。\n初回は車輪を浮かせてください。" :
           "走行前に「映像を停止」を押します。\n初回は車輪を浮かせてください。";
       }
@@ -401,17 +413,16 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
       poweroff.disabled = !canPowerOff();
       poweroff.title = videoOff ? "車体を停止してから Pi を終了します" : "先に映像を停止してください";
     }
-    for (const button of [...speedButtons,...countButtons]) {
+    for (const button of speedButtons) {
       const selectable = canChooseSettings();
       button.disabled = !selectable;
-      const selected = button.dataset.speed ? button.dataset.speed === (selectable ? speed : "1")
-        : Number(button.dataset.count) === (selectable ? count : 1);
+      const selected = button.dataset.speed === (selectable ? speed : "1");
       button.setAttribute("aria-pressed",String(selected));
     }
     for (const button of buttons) {
       const isTurn = button.dataset.turn !== undefined;
       button.disabled = !!connection?.photo || (!driveAvailable() && button.dataset.command !== "0#") ||
-        !connection?.ready || (isTurn && !connection.turns) || (steps.active && button.dataset.command !== "0#");
+        !connection?.ready || (isTurn && !connection.turns);
       if (isTurn) button.title = connection?.ready && !connection.turns ? "Pi側を更新すると左折・右折が使えます" : "";
     }
   };
@@ -420,6 +431,8 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
     const c = connection;
     connection = null;
     if (powerDialog?.open) powerDialog.close();
+    held.clear();
+    drive.cancel();
     steps.cancel();
     clearTimeout(nextFrame);
     closeExternal("Bluetooth未接続");
@@ -588,7 +601,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
         pcCheck?.classList.add("ready");
         c.lastRx = Date.now();
         c.connectedLabel = c.sd ? `接続済み · ${c.sd}` :
-          c.standard ? "接続済み · 速度・ステップ対応" : "接続済み · 旧Pi（低速・1ステップ）";
+          c.standard && c.canHold ? "接続済み · 押して走行" : c.standard ? "接続済み · 旧Pi（短い動作を反復）" : "接続済み · 旧Pi（低速）";
         status(c.connectedLabel);
         steps.cancel(); // Refresh the connected, stationary state after negotiation.
         const delay = c.resumeDelay ?? 0;
@@ -627,6 +640,8 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
           redraw();
         } else if (frame?.type === "standard-capable") {
           if (!c.ready) c.canStandard = true;
+        } else if (frame?.type === "hold-capable") {
+          if (!c.ready) c.canHold = true;
         } else if (frame?.type === "hello") {
           if (c.ready || c.switching) return;
           record("notify","PC1");
@@ -665,7 +680,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
           } else if (steps.active && frame.code === "XT") {
             steps.report("XT");
           } else {
-            if (steps.active) stop();
+            if (driving()) stop();
             c.lastRejection = ["XL","XO"].includes(frame.code) ? frame.code : null;
             status(frame.label);
           }
@@ -708,18 +723,24 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
 
   function command(frame) {
     const c = connection;
-    if (frame === "0#") { stop(); return; }
-    if (!c?.ready || c.photo || !manualAvailable()) return;
-    if ((frame === "PT1#" || frame === "PU1#") && !c.turns) return;
-    if (c.standard) steps.start(standardDirection[frame.slice(0,-1)],speed,count);
-    else void write(c, frame);
+    if (!c?.ready || c.photo || !manualAvailable()) return false;
+    if ((frame === "PT1#" || frame === "PU1#") && !c.turns) return false;
+    const dir=standardDirection[frame.slice(0,-1)];
+    if (!c.standard || !c.canHold) return steps.hold(dir,speed,!c.standard);
+    if (c.pendingStop || !drive.start(dir)) return false;
+    if (get("activity")) get("activity").textContent=directionLabel[dir];
+    for (const b of buttons) b.classList?.toggle("pressed",b.dataset.dir===dir);
+    redraw();
+    return true;
   }
-  for (const button of buttons) button.addEventListener("click", () => command(button.dataset.command));
-  for (const button of [...speedButtons,...countButtons]) button.addEventListener("click", () => {
+  for (const button of buttons) {
+    if (button.dataset.command === "0#") button.addEventListener("click",stop);
+    else held.pointer(button,button.dataset.command);
+  }
+  for (const button of speedButtons) button.addEventListener("click", () => {
     if (!canChooseSettings()) return;
-    if (steps.active) stop();
-    if (button.dataset.speed) speed = button.dataset.speed;
-    else count = Number(button.dataset.count);
+    if (driving()) stop();
+    speed = button.dataset.speed;
     redraw();
   });
   events?.addEventListener("keydown", event => {
@@ -735,7 +756,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
     if (editable || event.ctrlKey || event.altKey || event.metaKey || !connection?.ready || !manualAvailable()) return;
     if (!Object.hasOwn(driveKeys,event.code)) return;
     event.preventDefault();
-    if (!event.repeat) command(driveKeys[event.code]);
+    if (!event.repeat) held.press("key:"+event.code,driveKeys[event.code]);
   });
   for (const button of panButtons) button.addEventListener("click", () => {
     const c = connection;
@@ -917,6 +938,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
       if (tab === "pc") void syncExternal();
       return;
     }
+    if (driving()) stop();
     const previous = selected;
     selected = tab;
     for (const [name,button] of [["camera",cameraTab],["pc",pcTab]]) {
@@ -1013,7 +1035,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
   });
   readLog?.addEventListener("click", async () => {
     const c = connection;
-    if (!pcReport.open || readLog.disabled || !c?.ready || steps.active || c.photo || c.ending) return;
+    if (!pcReport.open || readLog.disabled || !c?.ready || driving() || c.photo || c.ending) return;
     c.readingLog = true;
     redraw();
     show("logResult","Pi の起動結果を読み取り中…");
@@ -1021,7 +1043,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
       // 停止指示を優先し、GATT が空いてから読む。長引いた場合も通常の通信監視を維持。
       for (let n=0; n<25 && c.busy && c===connection; n++) await pause(20);
       if (c !== connection) return;
-      if (c.busy || c.photo || steps.active) throw new Error("Busy");
+      if (c.busy || c.photo || driving()) throw new Error("Busy");
       c.busy = true;
       let data;
       try {
@@ -1061,7 +1083,15 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
   }
   redraw();
   function stop() {
+    held.clear();
+    const moving = !!drive.active;
+    drive.cancel();
     if (steps.active) steps.cancel();
+    if (moving) {
+      if (get("activity")) get("activity").textContent = "停止中";
+      for (const b of buttons) b.classList?.toggle("pressed",false);
+      redraw();
+    }
     const c = connection;
     if (!c?.ready || c.photo) return; // Capture already owns GATT and has sent a stop.
     if (c.busy) c.pendingStop = true;

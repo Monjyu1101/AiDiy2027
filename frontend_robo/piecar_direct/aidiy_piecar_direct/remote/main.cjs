@@ -54,7 +54,7 @@ function directFeatures({win,ipcMain,trusted}) {
       const t=await waitForTransport(job.link.pair,cfg,()=>disconnect(job),{signal:job.abort.signal});
       if (current!==job) {t.close();throw Error("Canceled");}
       job.transport=t;
-      return true;
+      return {hold:t.status().hold};
     } catch(e) { disconnect(job); throw e; }
   });
   receive("wifi:disconnect",()=>disconnect());
@@ -66,7 +66,10 @@ function directFeatures({win,ipcMain,trusted}) {
   receive("wifi:shown", id=>current?.transport?.acknowledge(id));
   receive("wifi:status",()=>({connected:!!current?.transport,...current?.transport?.status()}));
   receive("wifi:command",cmd=>{
-    if (cmd==="stop" || (win.isFocused() && typeof cmd==="string" && /^P[A-F][1-3]#$/.test(cmd))) current?.transport?.command(cmd);
+    if (cmd==="stop" || (win.isFocused() && typeof cmd==="string" && (cmd==="R#" || /^[PG][A-F][1-3]#$/.test(cmd)))) {
+      return current?.transport?.command(cmd) ?? false;
+    }
+    return false;
   });
   win.on("blur",()=>current?.transport?.command("stop"));
   // Close and crash must stop even if the renderer cannot send an IPC message.

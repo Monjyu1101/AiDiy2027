@@ -17,7 +17,7 @@ from dbus_next.auth import AuthAnnonymous
 from dbus_next.errors import DBusError
 
 from piecar_ble import (APP, IMAGE_CHAR, IMAGE_CTRL, IMAGE_META, IMAGE_PAN, LOG_CHAR, SERVICE, Rx, Tx, authorized_path, export_gatt, protect_callbacks)
-from piecar_control import Control, MockMotor, Reading
+from piecar_control import Control, HOLD_SECONDS, MockMotor, Reading
 from piecar_motor import CameraPan, OsoyooV4
 from piecar_camera import Snapshot
 from piecar_sensors import OsoyooSensors, cm_from_pulse
@@ -132,6 +132,26 @@ class Motion(unittest.TestCase):
         self.assertEqual(reports, [b"XT#"])
         self.assertEqual(self.motor.motion, (0, 0))
         self.assertEqual(self.control.receive(b"PA3#"), b"XB#")
+
+    def test_continuous_on_lease_not_renewed_by_normal_heartbeat(self):
+        self.control.receive(b"?#")
+        self.control.receive(b"V3#")
+        self.assertEqual(self.control.receive(b"GA2#"), b"OK#")
+        self.now += 1
+        self.control.receive(b"H#")
+        self.assertEqual(self.control.receive(b"R#"), b"OK#")
+        self.now += 1
+        self.control.receive(b"H#")
+        self.assertEqual(self.motor.motion, (1,1))
+        self.now += HOLD_SECONDS - 1 + .01
+        self.assertEqual(self.control.tick(), b"XT#")
+        self.assertEqual(self.control.receive(b"R#"), b"XB#")
+        self.assertEqual(self.motor.motion, (0,0))
+        self.now += .2
+        self.assertEqual(self.control.receive(b"GF1#"), b"OK#")
+        self.control.receive(b"0#")
+        self.assertEqual(self.control.receive(b"R#"), b"XB#")
+        self.assertEqual(self.motor.motion, (0,0))
 
     def test_pwm_levels_and_direction_with_mock_outputs(self):
         motor = object.__new__(OsoyooV4)
@@ -333,7 +353,7 @@ class Bluetooth(unittest.TestCase):
                 notify_obj.get_interface("org.freedesktop.DBus.Properties").on_properties_changed(record)
                 await api.call_write_value(b"?#", self.options)
                 self.assertEqual(self.tx.value, b"PC1#")
-                self.assertEqual(advertised, [b"C2#", b"C3#", b"PC1#"])
+                self.assertEqual(advertised, [b"C2#", b"C3#", b"C4#", b"PC1#"])
                 await api.call_write_value(b"V3#", self.options)
                 self.assertEqual(self.tx.value, b"V3#")
                 await api.call_write_value(b"PF3#", self.options)

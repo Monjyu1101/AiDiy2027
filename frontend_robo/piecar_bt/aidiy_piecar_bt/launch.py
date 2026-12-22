@@ -12,6 +12,7 @@ def main():
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--check", action="store_true", help="Electron 起動ファイルの確認のみ")
     group.add_argument("--diagnostics", action="store_true", help="環境診断のみ")
+    group.add_argument("--wait", "--foreground", action="store_true", help="Electron の終了まで待機")
     args = parser.parse_args()
     node = shutil.which("node")
     if not node:
@@ -21,6 +22,8 @@ def main():
         command.append("--check")
     elif args.diagnostics:
         command.append("--diagnostics")
+    elif args.wait:
+        command.append("--wait")
     return subprocess.run(command, check=False).returncode
 
 

@@ -1,4 +1,4 @@
-// PieCar confirms motion stopped before an operator-requested next step is sent.
+// Send each bounded pulse only after the Pi has acknowledged and stopped the last one.
 function createPieCarSteps({send, state, halt, clock = () => Date.now(), defer = setTimeout, clear = clearTimeout}) {
   let plan, timer;
   function cancel() {
@@ -24,15 +24,23 @@ function createPieCarSteps({send, state, halt, clock = () => Date.now(), defer =
     state(current);
     timer = defer(() => fail("停止：車体の停止応答がありません"), 650);
   }
+  function begin(frame, direction, count) {
+    const queuedAt = clock();
+    plan = {frame, direction, count, done:0, phase:"waiting"};
+    startStep(plan,queuedAt,queuedAt+150);
+    return true;
+  }
   return {
     cancel,
     get active() { return !!plan; },
     start(dir,speed,count) {
       if (plan || !/^[A-F]$/.test(dir) || !/^[1-3]$/.test(speed) || !Number.isInteger(count) || count < 1 || count > 5) return false;
-      plan = {frame: `P${dir}${speed}#`, count, done:0, phase:"waiting"};
-      const queuedAt = clock();
-      startStep(plan,queuedAt,queuedAt+150);
-      return true;
+      return begin(`P${dir}${speed}#`,dir,count);
+    },
+    hold(dir,speed,legacy=false) {
+      if (plan || !/^[A-F]$/.test(dir) || !/^[1-3]$/.test(speed)) return false;
+      const frame = legacy ? "P" + "FBTULR"["ABCDEF".indexOf(dir)] + "1#" : `P${dir}${speed}#`;
+      return begin(frame,dir,Infinity);
     },
     report(code) {
       const current = plan;

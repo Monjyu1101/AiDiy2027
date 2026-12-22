@@ -19,3 +19,7 @@
 ## OSOYOO公式サンプルとの切り分け
 
 [V2.1 Lesson 4](https://osoyoo.com/2022/07/22/osoyoo-raspberry-pi-v2-1-car-lesson-4-use-mobile-app-to-control-with-udppython/) と [V4.0 Lesson 4](https://osoyoo.com/2023/03/30/osoyoo-raspberry-pi-v2-0-car-lesson-4-use-mobile-app-to-control-with-udppython/) の純正リモコン例はWi-Fi上のUDPです。純正動作の確認はそのサンプルを使い、Tiny:bit互換BLEとしては扱いません。対象機種の公式BLE例が確認できた場合は優先し、既存リモコンと互換にならない部分だけをAiDiy側で補います。
+
+### 押下走行
+
+`C4#` と `V3#` を確認できたPiでは、開始 `G<方向><速度>#`、走行オン更新 `R#`（約1秒間隔）、停止 `0#` を使います。更新の欠落はPi側で約2秒以内に停止し、通常の接続確認 `H#` や遅れた更新は発進させません。旧版は短い指令を反復する互換動作です。

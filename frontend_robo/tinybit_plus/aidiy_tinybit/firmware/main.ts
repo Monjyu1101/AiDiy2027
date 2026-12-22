@@ -7,6 +7,8 @@ let lastOff = 0
 let armed = false
 let moving = false
 let lastDrive = 0
+let holding = false
+let holdAt = 0
 let stoppedAt = -100
 let motorCount = 0
 let driveStatus = 0
@@ -366,6 +368,7 @@ function motor(left: number, right: number) {
 
 function stopCar() {
     edgeStage = 0
+    holding = false
     autoTurning = false
     if (moving) stoppedAt = input.runningTime()
     motor(0, 0)
@@ -719,6 +722,7 @@ bluetooth.onUartDataReceived("#", function () {
         chunks = 0
         if (!announced) speak(voice2)
         announced = true
+        bluetooth.uartWriteString("HG#")
         bluetooth.uartWriteString("TB9#")
         bluetooth.uartWriteString("VO1#")
         bluetooth.uartWriteString(voiceCheck)
@@ -727,6 +731,22 @@ bluetooth.onUartDataReceived("#", function () {
     if (!sessionOpen || !armed) return
     if (msg == "H") {
         lastContact = input.runningTime()
+        return
+    }
+    if (msg == "R") {
+        // 継続信号はモーターを起動しない。切れた保持期限を後から延ばさない。
+        let now = input.runningTime()
+        let age = now - holdAt
+        if (holding && moving && edgeStage == 0 && age >= 0 && age < 1950) {
+            holdAt = now
+            lastCommand = now
+        } else {
+            if (holding) {
+                cancelTracking()
+                stopCar()
+            }
+            bluetooth.uartWriteString("HX#")
+        }
         return
     }
     // 通常終了の N や、行き違いで届いた次のステップは退避を中断しない。
@@ -755,16 +775,16 @@ bluetooth.onUartDataReceived("#", function () {
     } else if (chunks) {
         chunks = 0
         bluetooth.uartWriteString("BAD#")
-    } else if (msg.charAt(0) != "P") {
+    } else if (msg.charAt(0) != "P" && msg.charAt(0) != "G") {
         if (!moving && effectCommand(msg)) {
             bluetooth.uartWriteString("X" + msg.charAt(0) + "#")
         } else if (msg != "L" && msg != "M") stopCar()
     } else {
-        // 旧版の走行命令は受理しない。P は 1 回分の短い動作。
+        // P は1回分の短い動作。G は押下保持の開始。
         let dir = msg.charAt(1)
         let speed = msg.charAt(2)
         let pwm = speed == "1" ? 90 : speed == "2" ? 120 : 150
-        if (msg.length != 3 || msg.charAt(0) != "P" || (speed != "1" && speed != "2" && speed != "3")) {
+        if (msg.length != 3 || (speed != "1" && speed != "2" && speed != "3")) {
             stopCar()
             return
         }
@@ -783,6 +803,14 @@ bluetooth.onUartDataReceived("#", function () {
         else if (dir == "F") motor(pwm, -pwm)
         else stopCar()
         if (moving) {
+            holding = msg.charAt(0) == "G"
+            holdAt = lastDrive
+            if (holding && driveStatus != 0) {
+                cancelTracking()
+                stopCar()
+                bluetooth.uartWriteString("HX#")
+                return
+            }
             showDirection(dir)
             faceEnabled = true
             corrections = 0
@@ -818,6 +846,13 @@ basic.forever(function () {
     if (moving && edgeStage == 0) {
         if (startupStep >= 0) {
             if (age < 0 || age >= 150) endStartup()
+        } else if (holding) {
+            let holdAge = now - holdAt
+            if (holdAge < 0 || holdAge >= 1950 || !armed || !linkUp) {
+                cancelTracking()
+                stopCar()
+                if (linkUp && armed) bluetooth.uartWriteString("HX#")
+            }
         } else if (age < 0 || (autoTurning ? age >= 100 || !tracking : age >= 200 || !armed || !linkUp)) {
             stopCar()
         }

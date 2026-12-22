@@ -94,7 +94,6 @@ form button{color:var(--ink);height:44px}
 .speed{color:var(--dim);font-size:14px}
 .speed div{display:flex;padding:4px;border-radius:10px;background:#0f1927;width:calc(100% - 80px)}
 .steps{margin-top:-6px}
-.steps button{font-variant-numeric:tabular-nums}
 .speed button{padding:7px 0;flex:1;background:transparent;border:0;border-radius:7px}
 .speed button[aria-pressed=true]{background:#28444c;color:#82f2e1}
 .pad{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:10px}

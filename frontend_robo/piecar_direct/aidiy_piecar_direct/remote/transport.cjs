@@ -98,7 +98,7 @@ function parseFrames(onFrame) {
 async function openTransport(pair, config, onClose, signal) {
   const opts = {host:pair.remote, port:config.port, localAddress:pair.local,
     servername:"aidiy-piecar", ca:config.ca, rejectUnauthorized:true, minVersion:"TLSv1.2"};
-  let ctrl, vid, ping, active = true, latest = null, session, reply="", telemetry, shown=0, ready=false;
+  let ctrl, vid, ping, active = true, latest = null, session, reply="", replySeq=0, hold=false, telemetry, shown=0, ready=false;
   function close() {
     if (!active) return;
     active = false;
@@ -110,8 +110,9 @@ async function openTransport(pair, config, onClose, signal) {
   }
   function attach(s) { s.on("error",close); s.on("close",close); }
   function write(x) {
-    if (!active || !session || ctrl.writableLength > 512) { close(); return; }
+    if (!active || !session || ctrl.writableLength > 512) { close(); return false; }
     ctrl.write(JSON.stringify(x) + "\n");
+    return true;
   }
   signal?.throwIfAborted();
   signal?.addEventListener("abort",close,{once:true});
@@ -138,10 +139,11 @@ async function openTransport(pair, config, onClose, signal) {
             data=data.slice(i+1);
             if (!session && typeof msg.session === "string" && /^[A-Za-z0-9_-]{20,60}$/.test(msg.session)) {
               session=msg.session;
+              hold=msg.hold===true;
               resolve();
             } else if (typeof msg.reply === "string" && msg.reply.length < 40) {
               if (msg.reply.startsWith("S")) telemetry=msg.reply;
-              else reply=msg.reply;
+              else { reply=msg.reply; replySeq++; }
             } else throw Error("Invalid reply");
           }
         } catch(e) { reject(e); close(); }
@@ -162,7 +164,7 @@ async function openTransport(pair, config, onClose, signal) {
       close, command:value=>write(value),
       acknowledge:id=>{ if (Number.isInteger(id) && id > shown && id <= (latest?.id ?? 0)) shown=id; },
       frame:after=>latest && performance.now()-latest.at < 750 && latest.id > after ? latest : null,
-      status:()=>({reply,telemetry}),
+      status:()=>({reply,replySeq,hold,telemetry}),
     };
   } catch(e) { close(); throw e; }
 }

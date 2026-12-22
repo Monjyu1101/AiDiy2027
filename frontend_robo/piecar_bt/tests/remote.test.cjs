@@ -59,6 +59,8 @@ test("live JPEG uses notifications and piggybacks delivery on heartbeat or movem
   assert.deepEqual([...controlBytes("H#",1)],[72,1,0,0,0,35]);
   assert.deepEqual([...controlBytes("PA1#",2)],[80,65,49,2,0,0,0,35]);
   assert.deepEqual([...controlBytes("0#",2)],[48,35]);
+  assert.deepEqual([...controlBytes("GA1#",2)],[71,65,49,2,0,0,0,35]);
+  assert.deepEqual([...controlBytes("R#",2)],[82,2,0,0,0,35]);
 });
 
 test("only PieCar identity and valid sensor frames are recognized", () => {
@@ -100,7 +102,7 @@ test("UI cannot issue movement before handshake; clears on screen exit", async (
   const frame = value => tx.fire("characteristicvaluechanged",{target:{value:new TextEncoder().encode(value)}});
   try {
     assert.equal(forward.disabled, true);
-    await forward.fire("click");
+    await forward.fire("pointerdown",{button:0,pointerId:1});
     await connect.fire("click");
     assert.deepEqual(written, ["?#"]);
     assert.equal(forward.disabled, true);
@@ -108,22 +110,33 @@ test("UI cannot issue movement before handshake; clears on screen exit", async (
     assert.equal(forward.disabled, true);
     await pause.fire("click");
     assert.equal(forward.disabled, false);
-    await forward.fire("click");
+    await forward.fire("click"); // A synthetic click must not start movement.
+    assert.deepEqual(written, ["?#"]);
+    await forward.fire("pointerdown",{button:0,pointerId:1});
     assert.deepEqual(written, ["?#", "PF1#"]);
-    assert.equal(turn.disabled,true); // An older Pi still supports the existing spins.
-    await turn.fire("click");
+    await events.fire("pointerup",{pointerId:1});
+    assert.equal(written.at(-1),"0#");
+    assert.equal(turn.disabled,true);
+    const beforeUnsupported=written.length;
+    await turn.fire("pointerdown",{button:0,pointerId:1});
     await key("ArrowRight");
-    assert.deepEqual(written, ["?#","PF1#"]);
+    assert.equal(written.length,beforeUnsupported);
     await key("KeyE");
     assert.equal(written.at(-1),"PR1#");
+    await events.fire("keyup",{code:"KeyE"});
+    assert.equal(written.at(-1),"0#");
     await frame("C2#");
     assert.equal(turn.disabled,false);
-    await turn.fire("click");
+    await turn.fire("pointerdown",{button:0,pointerId:1});
     assert.equal(written.at(-1),"PU1#");
+    await events.fire("pointercancel",{pointerId:1});
+    assert.equal(written.at(-1),"0#");
     await key("ArrowLeft");
     assert.equal(written.at(-1),"PT1#");
+    await events.fire("keyup",{code:"ArrowLeft"});
     await key("KeyQ");
     assert.equal(written.at(-1),"PL1#");
+    await events.fire("keyup",{code:"KeyQ"});
     const sent = written.length;
     await key("KeyE",{repeat:true});
     await key("KeyE",{target:{closest:()=>true}});
@@ -136,7 +149,7 @@ test("UI cannot issue movement before handshake; clears on screen exit", async (
     assert.equal(written.length,sent);
     main.inert = false;
     focused = false;
-    await rotate.fire("click");
+    await rotate.fire("pointerdown",{button:0,pointerId:1});
     assert.equal(written.length,sent);
     focused = true;
     await key("Space");
@@ -329,7 +342,7 @@ test("no camera service allows manual controls, and sensor stop messages follow 
     assert.match(fields["drive-hint"].textContent,/手動操作/);
     assert.equal(forward.disabled,false);
     assert.ok(!written.some(value=>value.startsWith("P")));
-    await forward.fire("click");
+    await forward.fire("pointerdown",{button:0,pointerId:1});
     assert.equal(written.at(-1),"PA1#");
     await fields.disconnect.fire("click");
     assert.equal(forward.disabled,true);
@@ -507,7 +520,7 @@ test("live view permits driving after decode, stops on stale image and ends on p
     const bytes=new Uint8Array([255,1,0,0,0,0,0,33,0,...iv,...new Uint8Array(encrypted)]);
     await notify(new DataView(bytes.buffer));
     await until(()=>!forward.disabled);
-    await forward.fire("click");
+    await forward.fire("pointerdown",{button:0,pointerId:1});
     await until(()=>writes.some(x=>x[0]===80 && x.length===8));
     await notify("OK#");
     await new Promise(resolve=>setTimeout(resolve,180));
@@ -812,11 +825,11 @@ test("renderer negotiates V3 before it sends Tiny:bit direction or speed aliases
   const fields={connect,disconnect,status:new Element(),range:new Element(),lines:new Element(),
     "pause-video":pause,"photo-status":new Element()};
   const setting=(key,value)=>Object.assign(new Element(),{dataset:{[key]:String(value)},setAttribute(){}});
-  const faster=setting("speed",3), multiple=setting("count",5);
+  const faster=setting("speed",3);
   const spin=Object.assign(new Element(),{dataset:{command:"PR1#"}});
   const doc=new Element();
   doc.getElementById=id=>fields[id];
-  doc.querySelectorAll=selector=>({"[data-command]":[spin],"[data-speed]":[faster],"[data-count]":[multiple]})[selector] || [];
+  doc.querySelectorAll=selector=>({"[data-command]":[spin],"[data-speed]":[faster]})[selector] || [];
   const bt=new Element(), writes=[];
   bt.startNotifications=async()=>{};
   const notice=value=>bt.fire("characteristicvaluechanged",{target:{value:new TextEncoder().encode(value)}});
@@ -827,16 +840,16 @@ test("renderer negotiates V3 before it sends Tiny:bit direction or speed aliases
   const page=setupPage(doc,{requestDevice:async()=>device},{events});
   try {
     assert.equal(faster.disabled,false);
-    await faster.fire("click"); await multiple.fire("click");
+    await faster.fire("click");
     await connect.fire("click");
-    await notice("C2#"); await notice("C3#"); await notice("PC1#");
+    await notice("C2#"); await notice("C3#"); await notice("C4#"); await notice("PC1#");
     assert.deepEqual(writes,["?#","V3#"]);
     await pause.fire("click");
     assert.equal(spin.disabled,true);
     await notice("V3#");
     assert.equal(faster.disabled,false);
-    await spin.fire("click");
-    assert.equal(writes.at(-1),"PF3#");
+    await spin.fire("pointerdown",{button:0,pointerId:1});
+    assert.equal(writes.at(-1),"GF3#");
     await notice("OK#");
     await events.fire("keydown",{code:"Space",preventDefault(){}});
     await notice("XT#");
