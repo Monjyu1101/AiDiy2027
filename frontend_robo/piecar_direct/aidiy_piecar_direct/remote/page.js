@@ -150,7 +150,7 @@ async function reset(message) {
 }
 get("connect").onclick=async()=>{
   if(busy||connected)return;
-  busy=true;const seq=++generation;render();get("status").textContent="Wi-Fi Direct 接続確認中…";
+  busy=true;const seq=++generation;render();get("status").textContent="Wi-Fi Direct 接続確認中… Windowsに確認が出た場合は承認してください。";
   try {
     const result=await api.connect();
     if(seq!==generation)return;

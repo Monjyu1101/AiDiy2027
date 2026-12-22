@@ -7,4 +7,4 @@
 
 独立した `_setup.py`、`_build.py`、`_cleanup.py` を使用。専用環境は `piecar_direct/.piecar/` で、起動用は `~/.aidiy/bin/piecar_direct/piecar_direct.img`。別版の環境や配布物を削除しない。
 
-Pi側の日常起動は `raspi/start-direct.py`。専用P2Pグループの成立を待ち、IP/DHCPとアプリを一緒に起動し、グループ消失でアプリを先に止める。初回のWindows承認と固定証明書・トークンは維持し、接続のリトライはネットワーク準備中のエラーに限る。通常LANに切り替えない。
+Pi側の日常起動は `raspi/start-direct.py`。専用P2Pグループの成立を待ち、IP/DHCPとアプリを一緒に起動し、グループ消失でアプリを先に止める。初回の「接続」からWindows標準のペアリングを依頼する。登録済みの機器は再利用し、Windowsの承認・固定証明書・トークンは維持する。接続のリトライはネットワーク準備中のエラーに限る。通常LANに切り替えない。

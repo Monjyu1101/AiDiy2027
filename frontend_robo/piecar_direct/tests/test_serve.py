@@ -161,9 +161,10 @@ class TestWire(unittest.IsolatedAsyncioTestCase):
             await writer.drain()
 
         async with srv:
-            bad, w = await dial()
-            await send(w, {"role":"control", "token":"wrong"})
-            self.assertEqual(await asyncio.wait_for(bad.read(), 1), b"")
+            for bad_token in ("wrong-first", "wrong-second"):
+                bad, w = await dial()
+                await send(w, {"role":"control", "token":bad_token})
+                self.assertEqual(await asyncio.wait_for(bad.read(), 1), b"")
             self.assertIsNone(state.id)
             reader, control = await dial()
             await send(control, {"role":"control", "token":TOKEN})
@@ -189,7 +190,8 @@ class TestWire(unittest.IsolatedAsyncioTestCase):
             await self.finish(control)
             await asyncio.sleep(.05)
             self.assertIsNone(state.id)
-            self.assertEqual(events, ["TLS connected", "TLS connected", "control authenticated", "TLS connected",
+            self.assertEqual(events, ["TLS connected", "token rejected", "TLS connected", "TLS connected",
+                                      "control authenticated", "TLS connected",
                                       "video authenticated", "first frame sent", "frame acknowledged", "control closed"])
 
     @staticmethod

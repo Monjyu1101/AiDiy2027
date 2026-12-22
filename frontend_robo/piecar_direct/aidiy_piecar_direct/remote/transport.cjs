@@ -68,14 +68,20 @@ async function windowsLink(name, expected, signal) {
   try {
     const pairs = await new Promise((resolve, reject) => {
       let stdout = "", stderr = "";
-      const timer = setTimeout(() => finish(Error("Wi-Fi Direct 接続がタイムアウトしました")), 80000);
+      const timer = setTimeout(() => finish(Error("Wi-Fi Direct 接続がタイムアウトしました")), 125000);
       const onError = error => finish(error);
       const onExit = () => {
         const message = stderr.trim();
         if (message === "WFD_PAIRING_REQUIRED") {
-          finish(Error("初回のみ、Windowsの「デバイスの追加」で指定のPieCarをペアリングしてください。"));
+          finish(Error("Windowsからペアリングできませんでした。初回のみWindowsの「デバイスの追加」で対象を登録してください。"));
+        } else if (message === "WFD_NOT_FOUND") {
+          finish(Error("指定のPieCarが見つかりません。車体の待機状態と登録名を確認してください。"));
+        } else if (message === "WFD_PAIRING_TIMEOUT") {
+          finish(Error("Windowsのペアリング確認が時間切れです。再接続し、確認が表示されたら承認してください。"));
+        } else if (message === "WFD_PAIRING_CANCELED") {
+          finish(Error("Windowsのペアリングを中止しました。"));
         } else if (message === "WFD_MULTIPLE_MATCHES") {
-          finish(Error("同名の登録機器が複数あります。対象のPieCarだけ残してください。"));
+          finish(Error("同名の機器が複数あります。対象の機器名を確認してください。"));
         } else finish(Error(message.slice(0, 250) || "WindowsのWi-Fi Direct接続を確認してください。"));
       };
       function finish(error, value) {
@@ -206,6 +212,9 @@ async function openTransport(pair, config, onClose, signal) {
   } catch(e) {
     close();
     if (afterHandshake && RETRYABLE.has(e.code)) e.afterHandshake=true;
+    if (typeof e.code === "string" && /^(?:ERR_TLS_CERT_|CERT_|DEPTH_ZERO_SELF_SIGNED_CERT|SELF_SIGNED_CERT_IN_CHAIN|UNABLE_TO_(?:VERIFY_LEAF_SIGNATURE|GET_ISSUER_CERT(?:_LOCALLY)?))/.test(e.code)) {
+      throw Object.assign(Error("車体の証明書を確認できません。PCと車体の組み合わせを確認してください。", {cause:e}), {code:e.code});
+    }
     throw e;
   }
 }

@@ -28,20 +28,39 @@ function Wait-Wfd($operation, [Type]$type, [int]$milliseconds, [string]$timeout)
         $cancel.Dispose()
     }
 }
+function Select-WfdTarget($rows, [string]$name) {
+    $candidates = @($rows | Where-Object { $_.Name -ceq $name })
+    if ($candidates.Count -eq 0) { throw 'WFD_NOT_FOUND' }
+    if ($candidates.Count -ne 1) { throw 'WFD_MULTIPLE_MATCHES' }
+    $candidates[0]
+}
+function Confirm-WfdTarget($target, [Type]$resultType) {
+    if ($target.Pairing.IsPaired) { return }
+    if (-not $target.Pairing.CanPair) { throw 'WFD_PAIRING_REQUIRED' }
+    $result = Wait-Wfd ($target.Pairing.PairAsync()) $resultType 40000 'WFD_PAIRING_TIMEOUT'
+    $status = [string]$result.Status
+    switch ($status) {
+        'Paired' { return }
+        'AlreadyPaired' { return }
+        'PairingCanceled' { throw 'WFD_PAIRING_CANCELED' }
+        'RejectedByHandler' { throw 'WFD_PAIRING_CANCELED' }
+        default { throw 'WFD_PAIRING_REQUIRED' }
+    }
+}
 $device = $null
 try {
     $name = [Console]::ReadLine()
     $expected = [Console]::ReadLine()
     $selector = $wfd::GetDeviceSelector($selectorType::AssociationEndpoint)
-    $props = [string[]]@('System.Devices.Aep.IsPaired')
-    $rows = @(Wait-Wfd ($info::FindAllAsync($selector, $props, $kind::AssociationEndpoint)) $collection 18000 'WindowsのWi-Fi Direct機器の検索がタイムアウトしました。' |
-        Where-Object { $_.Name -ceq $name -and $_.Pairing.IsPaired })
-    if ($rows.Count -eq 0) { throw 'WFD_PAIRING_REQUIRED' }
-    if ($rows.Count -ne 1) { throw 'WFD_MULTIPLE_MATCHES' }
+    $props = [string[]]@('System.Devices.Aep.IsPaired', 'System.Devices.Aep.CanPair')
+    $rows = @(Wait-Wfd ($info::FindAllAsync($selector, $props, $kind::AssociationEndpoint)) $collection 18000 'WindowsのWi-Fi Direct機器の検索がタイムアウトしました。')
+    $target = Select-WfdTarget $rows $name
+    $pairingResult = [Windows.Devices.Enumeration.DevicePairingResult,Windows.Devices.Enumeration,ContentType=WindowsRuntime]
+    Confirm-WfdTarget $target $pairingResult
     # Prefer client mode: the Pi needs to host the P2P group and DHCP.
     $parameters = $connectionType::new()
     $parameters.GroupOwnerIntent = 0
-    $device = Wait-Wfd ($wfd::FromIdAsync($rows[0].Id, $parameters)) $wfd 38000 'Wi-Fi Directの接続がタイムアウトしました。車体の待機状態とDHCPを確認してください。'
+    $device = Wait-Wfd ($wfd::FromIdAsync($target.Id, $parameters)) $wfd 38000 'Wi-Fi Directの接続がタイムアウトしました。車体の待機状態とDHCPを確認してください。'
     if ($null -eq $device) { throw 'Wi-Fi Directの接続を確立できません。車体の待機状態とDHCPを確認してください。' }
     $deadline = [DateTime]::UtcNow.AddSeconds(18)
     do {

@@ -117,9 +117,10 @@ async def line(reader, timeout=2):
 def handler(session, token, report=None):
     slots = asyncio.Semaphore(6)
     video = False
+    warned_rejection = False
 
     async def handle(reader, writer):
-        nonlocal video
+        nonlocal video, warned_rejection
         ident = None
         feed = False
         admitted = False
@@ -134,6 +135,9 @@ def handler(session, token, report=None):
             hello = await line(reader)
             if not isinstance(hello, dict) or not isinstance(hello.get("token"), str) or not secrets.compare_digest(
                     hello["token"].encode(), token.encode()):
+                if report and not warned_rejection:
+                    warned_rejection = True
+                    report("token rejected")
                 return
             role = hello.get("role")
             if role == "control":
