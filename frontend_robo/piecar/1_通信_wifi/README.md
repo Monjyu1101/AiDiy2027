@@ -1,6 +1,6 @@
-# Wi-Fi（映像用の候補）
+# メーカー提供の Wi-Fi / UDP
 
-操作系の設計は [Tiny:bit互換Bluetooth LE](../1_通信_bluetooth/README.md) を参照。Wi-Fiは将来のカメラ映像用として別に検討し、初期の手動操作には必須としません。利用者のWi-Fi設定は配布物に含めません。
+ここはOSOYOO純正の参考情報です。AiDiyの [Bluetooth版](../../piecar_bt/README.md) と [Wi-Fi Direct（P2P）版](../../piecar_direct/README.md) の実装手順とは別です。
 
 ## 純正の確認
 

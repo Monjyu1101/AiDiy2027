@@ -2,6 +2,8 @@
 
 Windowsの内蔵無線とPiを **Wi-Fi Direct (P2P)** で接続し、既存の `aidiy_piecar_bt`（Bluetooth版）と別で動かします。会場のWi-FiにPiを参加させず、PCのSSIDをPieCar用の普通のAPへ切り替えません。USBドングルは前提にしません。PC側のインターネットは既存の接続を使います。内蔵アダプターの同時接続対応、Windows/Piの初回ペアリング・再接続、フレームレートはいずれも実機未確認です。
 
+[共通・メーカー資料](../piecar/README.md)／[Bluetooth版](../piecar_bt/README.md)
+
 ## 構成
 
 - WindowsはOSで登録したWi-Fi Direct機器から、アプリで指定した名前の1台に接続します。WinRTが返したローカル/リモートIPを照合し、ローカルソケットをP2P側IPに限定します。通常のLAN IPへのフォールバックはしません。
@@ -15,7 +17,7 @@ Windowsの内蔵無線とPiを **Wi-Fi Direct (P2P)** で接続し、既存の `
 2. PiのP2P機器名を、Windowsのプロファイルに記載するものと一致させます。対象PCの **P2P側** MACを確認して `sh raspi/pair-p2p.sh wlan0 <PCのP2P側MAC>` を実行。Windowsの機器追加で対象機器を選び、OSの確認に従います。このスクリプトは指定した1台のみをPBCで一時承認します。PBC非対応やMAC変化、PiがGOになれない場合は設定を見直します。接続後 `iw dev` で `type P2P-GO` のインターフェース名を確認します。通常の `type AP` は対象外です。
 3. 別端末で `sudo sh raspi/direct-ip.sh <P2P-GOインターフェース>` を実行し、維持します。P2P側だけにプライベートIPv4とDHCPを設定し、既定ゲートウェイ・DNS・インターネット共有は配布しません。既存サブネットと競合する場合は作業を中断します。Piの論理グループが作り直された場合は、新しいグループに対してこの工程とサーバー起動をやり直してください。
 4. TLS鍵・証明書・専用トークンはリポジトリ外に保管します。Pi専用の自己署名証明書を使う場合、証明書には `DNS:aidiy-piecar` を設定し、公開証明書だけをWindowsへ安全にコピーします。トークンは `python3 -c "import secrets; print(secrets.token_urlsafe(32))"` などで生成してPi/PCの専用ファイルに保存します（ログや共有ファイル、引数、Gitに入れない）。TLS秘密鍵はPi外へコピーしません。
-5. リポジトリの `frontend_robo` を含む構造をPiに置き、`python3 raspi/serve.py --interface <P2P-GOインターフェース> --cert <証明書> --key <秘密鍵> --token-file <トークンファイル>` を実行します（カレントは `piecar_direct`）。`--no-camera` は模擬診断のみ。映像と停止を確認した後に限り `--drive` を明示できます。Pi側はP2PグループのIPv4だけで接続を待ち受けます。
+5. Piに `frontend_robo/piecar` と `frontend_robo/piecar_direct` を兄弟フォルダとして配置し（`piecar_bt` は不要）、`python3 raspi/serve.py --interface <P2P-GOインターフェース> --cert <証明書> --key <秘密鍵> --token-file <トークンファイル>` を実行します（カレントは `piecar_direct`）。`--no-camera` は模擬診断のみ。映像と停止を確認した後に限り `--drive` を明示できます。Pi側はP2PグループのIPv4だけで接続を待ち受けます。
 
 ## Windows
 

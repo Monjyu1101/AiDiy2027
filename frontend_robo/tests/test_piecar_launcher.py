@@ -13,7 +13,7 @@ from unittest.mock import Mock, patch
 
 ROBO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROBO))
-sys.path.insert(0, str(ROBO / "piecar/aidiy_piecar_bt"))
+sys.path.insert(0, str(ROBO / "piecar_bt/aidiy_piecar_bt"))
 import _robo_launcher as launcher
 import _robo_targets as common
 import launch
@@ -28,6 +28,7 @@ class Launcher(unittest.TestCase):
             root = home / "piecar"
             shutil.copytree(ROBO / "piecar", root, ignore=shutil.ignore_patterns(".piecar", ".piecar.lock"))
             shutil.copytree(ROBO / "desktop", home / "desktop")
+            shutil.copytree(ROBO / "piecar_bt", home / "piecar_bt")
             work = root / ".piecar"
             exe = common._python(work, root)
             exe.parent.mkdir(parents=True)
@@ -101,10 +102,12 @@ class Launcher(unittest.TestCase):
             shutil.copytree(ROBO / "desktop", home / "desktop")
             with patch.object(Path, "home", return_value=home):
                 for program, product, env in (("aidiy_tinybit","tinybit_plus",".tinybit"),
-                                              ("aidiy_piecar_bt","piecar",".piecar")):
+                                              ("aidiy_piecar_bt","piecar_bt",".piecar")):
                     root = home / product
                     shutil.copytree(ROBO / product / program / "remote", root / program / "remote")
-                    runtime = root / env / "node_modules/electron"
+                    if program == "aidiy_piecar_bt":
+                        shutil.copytree(ROBO / "piecar/assets", home / "piecar/assets")
+                    runtime = (home / "piecar" if program == "aidiy_piecar_bt" else root) / env / "node_modules/electron"
                     (runtime / "dist").mkdir(parents=True)
                     (runtime / "dist/mock-electron").touch()
                     (runtime / "path.txt").write_text("mock-electron", encoding="utf-8")

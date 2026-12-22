@@ -18,7 +18,8 @@ import _robo_electron
 import _robo_targets
 
 TINY = ROBO / "tinybit_plus/aidiy_tinybit/remote"
-PIE = ROBO / "piecar/aidiy_piecar_bt/remote"
+PIE = ROBO / "piecar_bt/aidiy_piecar_bt/remote"
+ASSETS = ROBO / "piecar/assets"
 
 
 class Shell(HTMLParser):
@@ -60,7 +61,7 @@ class RemoteUI(unittest.TestCase):
                 page = (app / "index.html").read_text(encoding="utf-8")
                 shell = Shell(page)
                 self.assertIn(TINY / "style.css", {(app / ref).resolve() for ref in shell.assets})
-                self.assertIn(PIE / "piecar.css", {(app / ref).resolve() for ref in shell.assets})
+                self.assertIn(ASSETS / "piecar.css", {(app / ref).resolve() for ref in shell.assets})
                 self.assertTrue(all((app / ref).is_file() for ref in shell.assets))
                 self.assertIn("id=\"transfer\"", page.split("<footer>", 1)[1].split("</footer>", 1)[0])
                 self.assertEqual(shell.by_id["transfer"]["aria-haspopup"], "dialog")
@@ -151,10 +152,11 @@ class RemoteUI(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             shutil.copytree(ROBO / "desktop", root / "desktop")
+            shutil.copytree(ASSETS, root / "piecar/assets")
             for app, env, command in ((TINY, ".tinybit", "aidiy_tinybit"), (PIE, ".piecar", "aidiy_piecar_bt")):
                 copy = root / app.relative_to(ROBO)
                 shutil.copytree(app, copy)
-                runtime = copy.parents[1] / env / "node_modules/electron"
+                runtime = (root / "piecar" if app == PIE else copy.parents[1]) / env / "node_modules/electron"
                 (runtime / "dist").mkdir(parents=True)
                 (runtime / "dist/mock-electron").touch()
                 (runtime / "package.json").write_text(json.dumps({"version": "44.13.2"}))
@@ -169,12 +171,12 @@ class RemoteUI(unittest.TestCase):
                 self.assertEqual(result.stdout.strip(), f"{command} / Electron 44.13.2")
                 self.assertNotIn("127.0.0.1", result.stdout)
                 if app == PIE:
-                    illustration = copy / "piecar-product.svg"
+                    illustration = root / "piecar/assets/piecar-product.svg"
                     illustration.unlink()
                     missing = subprocess.run([*args, "--check"], capture_output=True, text=True)
                     self.assertNotEqual(missing.returncode, 0)
                     self.assertIn(command, missing.stderr)
-                    shutil.copy(PIE / illustration.name, illustration)
+                    shutil.copy(ASSETS / illustration.name, illustration)
 
                 if os.name != "nt":
                     executable = runtime / "dist/mock-electron"

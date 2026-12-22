@@ -67,7 +67,7 @@ def 選択処理(target, tinybit, piecar):
     for name, run in (("tinybit", tinybit), ("piecar", piecar)):
         if target in ("all", name):
             info("対象: " + ("Tiny:bit" if name == "tinybit" else "PieCar"))
-            directory = "tinybit_plus" if name == "tinybit" else "piecar"
+            directory = "tinybit_plus" if name == "tinybit" else "piecar_bt"
             info(f"作業ディレクトリ: {Path(__file__).resolve().parent / directory}")
             try:
                 run()
@@ -152,8 +152,9 @@ def prepare_piecar_photo(work, root):
 
 def setup_piecar(root=PIECAR):
     with _排他(root) as work:
-        requirements = root / "requirements-build.txt"
-        _確認(requirements, root=root)
+        bt = root.with_name("piecar_bt")
+        requirements = bt / "requirements-build.txt"
+        _確認(requirements, root=bt)
         if not requirements.is_file():
             raise ValueError("PieCar の requirements-build.txt がありません。")
         if not _exists(work):
@@ -166,15 +167,15 @@ def setup_piecar(root=PIECAR):
             venv.create(work / "venv", with_pip=True, symlinks=False)
         info(f"実行中: {python} -m pip install -r {requirements}")
         subprocess.run([python, "-B", "-m", "pip", "install",
-                        "--disable-pip-version-check", "-r", requirements], cwd=root, check=True)
-        subprocess.run([python, "-B", "-c", "from pyfatfs.PyFatFS import PyFatFS"], cwd=root, check=True)
+                        "--disable-pip-version-check", "-r", requirements], cwd=bt, check=True)
+        subprocess.run([python, "-B", "-c", "from pyfatfs.PyFatFS import PyFatFS"], cwd=bt, check=True)
         ok("PieCar の FAT32 ビルド環境を準備しました。")
         info("Tiny:bit と同じ Electron を準備しています。")
         install_piecar(work)
         if prepare_piecar_photo(work, root):
             ok("PieCar の製品写真をローカルに準備しました。")
         info("aidiy_piecar_bt の起動確認とランチャー登録を実行します。")
-        launcher.install(root, "aidiy_piecar_bt")
+        launcher.install(bt, "aidiy_piecar_bt")
 
 
 def build_piecar(replace=False, root=PIECAR):
@@ -183,23 +184,24 @@ def build_piecar(replace=False, root=PIECAR):
             raise ValueError("先に python _setup.py --target piecar を実行してください。")
         _環境確認(work, root)
         python = _python(work, root)
-        builder = root / "_build.py"
-        _確認(builder, root=root)
+        bt = root.with_name("piecar_bt")
+        builder = bt / "_build.py"
+        _確認(builder, root=bt)
         if not python.is_file() or not builder.is_file():
             raise ValueError("PieCar のビルド環境または _build.py がありません。")
         args = [python, "-B", "-X", "utf8", builder]
         if replace:
             args.append("--replace")
         info(f"実行中: {builder}" + (" --replace" if replace else ""))
-        subprocess.run(args, cwd=root, check=True)
+        subprocess.run(args, cwd=bt, check=True)
         info(f"実行中: {builder} --check")
-        subprocess.run([python, "-B", "-X", "utf8", builder, "--check"], cwd=root, check=True)
+        subprocess.run([python, "-B", "-X", "utf8", builder, "--check"], cwd=bt, check=True)
 
 
 def cleanup_piecar(root=PIECAR):
     with _排他(root) as work:
         if not _exists(work):
-            launcher.remove(root, "aidiy_piecar_bt")
+            launcher.remove(root.with_name("piecar_bt"), "aidiy_piecar_bt")
             info("削除する PieCar 専用環境はありません。")
             return
         marker = _環境確認(work, root)
@@ -215,5 +217,5 @@ def cleanup_piecar(root=PIECAR):
                 child.unlink()
         marker.unlink()
         work.rmdir()
-        launcher.remove(root, "aidiy_piecar_bt")
+        launcher.remove(root.with_name("piecar_bt"), "aidiy_piecar_bt")
         ok("PieCar 専用環境を削除しました。FAT32 イメージと OS キャッシュは残しています。")

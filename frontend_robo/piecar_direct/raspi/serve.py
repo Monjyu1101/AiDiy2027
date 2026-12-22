@@ -15,7 +15,7 @@ import subprocess
 import sys
 from time import monotonic
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "piecar" / "aidiy_piecar_bt" / "raspi"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "piecar" / "raspi"))
 from piecar_control import Control, MockMotor, Reading
 
 MAX_FRAME = 262144

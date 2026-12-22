@@ -2,8 +2,10 @@
 import argparse
 import asyncio
 from contextlib import ExitStack
+from pathlib import Path
 import re
 import signal
+import sys
 from struct import unpack
 
 from dbus_next import BusType, Message, MessageType
@@ -11,6 +13,11 @@ from dbus_next.aio import MessageBus
 from dbus_next.errors import DBusError
 from dbus_next.service import ServiceInterface, dbus_property, method
 from dbus_next.constants import PropertyAccess
+
+# リポジトリから実行する場合だけ共通モジュールを参照。SDでは同じ階層に同梱。
+_here = Path(__file__).resolve().parent
+if _here.parent.name == "aidiy_piecar_bt" and _here.parent.parent.name == "piecar_bt":
+    sys.path.insert(0, str(_here.parents[2] / "piecar" / "raspi"))
 
 from piecar_control import Control, MockMotor, Reading
 from piecar_camera import Snapshot, capture_jpeg

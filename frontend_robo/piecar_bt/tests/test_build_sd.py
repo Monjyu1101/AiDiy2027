@@ -1,6 +1,7 @@
 """起動用イメージのキャッシュ・構成・上書き防止を小さなファイルで検証する。"""
 from hashlib import sha256
 import lzma
+import subprocess
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -9,6 +10,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _build_sd as sd
+from _build import payload_files
 
 
 class BuildSD(unittest.TestCase):
@@ -17,6 +19,14 @@ class BuildSD(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.work = Path(temporary.name)
         self.output = self.work / "bin/piecar/piecar-sd.img"
+
+    def test_fat_payload_ble_entry_starts_without_source_tree(self):
+        for name, data in payload_files().items():
+            (self.work / name).write_bytes(data)
+        run = subprocess.run([sys.executable, "-E", "-B", str(self.work / "piecar_ble.py"), "--help"],
+                             cwd=self.work, capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn("--pairing", run.stdout)
 
     def test_bad_cache_is_not_modified_or_used(self):
         cache = self.work / sd.NAME

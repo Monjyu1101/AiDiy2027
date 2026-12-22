@@ -27,7 +27,7 @@ async function showSdWrite({kind, win, dialog, shell, guide, home = os.homedir()
       ? 'Direct専用の起動イメージはまだありません。Raspberry Pi OSをImagerで書き込み、その後、版別の手順で設定してください。Bluetooth版のイメージは使いません。'
       : ((hasImage ? 'Imagerの「カスタムイメージを使う」でV4の起動用イメージを選びます。' :
         'V4の起動用イメージが未配置です。版別の手順で準備してください。') +
-        ' FAT32配布データでは起動できません。実機版は起動直後に車輪が回る設定です。確認時は車輪を浮かせてください。')) +
+        ' 旧カードの案内に aidiy_piecar とあっても、PCでは aidiy_piecar_bt を起動してください。 FAT32配布データでは起動できません。実機版は起動直後に車輪が回る設定です。確認時は車輪を浮かせてください。')) +
       '\n対象のmicroSDはImagerで選択し、内容が消去されることを確認してから書き込んでください。',
     buttons: [...actions.map(([label]) => label), '閉じる'], defaultId: cancelId, cancelId, noLink:true,
   })

@@ -128,7 +128,8 @@ class PieCarWork(unittest.TestCase):
         exe = common._python(self.work, self.root)
         exe.parent.mkdir(parents=True)
         exe.touch()
-        builder = self.root / "_build.py"
+        builder = self.root.with_name("piecar_bt") / "_build.py"
+        builder.parent.mkdir()
         builder.touch()
         with patch.object(subprocess, "run") as run:
             common.build_piecar(True, self.root)

@@ -1,10 +1,6 @@
-# PieCarの作業方針
+# PieCar 共通の作業方針
 
-- 入口は [README.md](./README.md)。PieCarは実験的機能としてTiny:bit Plusから分離する。
-- 機種、車体基板の版、カメラと端子は実物またはメーカー資料で確認し、Tiny:bitの端子番号や通信仕様を流用しない。
-- 配布イメージは `~/.aidiy/bin/piecar/` に置き、生成物や個別のWi-Fi設定・認証情報をGitに入れない。
-- FAT32の配布用イメージと、Raspberry Pi OSを含む起動用の全体イメージを混同しない。
-- テスト時は模擬と実機を分け、起動時停止と通信断後の停止を確認する。実機未確認の項目はそのまま明記する。
-
-PC画面はTiny:bitと同じElectronの共通実装を使用する。
-共通モジュールは [../desktop](../desktop)、個別設定は `aidiy_piecar_bt/remote`、Raspberry Pi 側は `aidiy_piecar_bt/raspi`。
+- 構成の入口は [README.md](./README.md)。ここにはメーカー資料、画面素材、Piの共通車体モジュールを置きます。
+- 機種、基板の版、カメラ、端子は実物またはメーカー資料で照合します。Tiny:bitの端子番号やメーカー純正のUDP仕様をAiDiyの接続方式に流用しません。
+- Bluetoothの実装・SDビルドは [piecar_bt](../piecar_bt/AGENTS.md)、Wi-Fi Directは [piecar_direct](../piecar_direct/AGENTS.md) に置きます。一方の実装を他方から直接参照しません。
+- 共通車体モジュールの変更時は両版で検証し、模擬と実機を区別します。機器固有の設定や認証情報、生成物はGitに入れません。

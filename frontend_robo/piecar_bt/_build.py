@@ -10,17 +10,21 @@ from pathlib import Path
 import tempfile
 
 PAYLOAD = Path(__file__).resolve().parent / "aidiy_piecar_bt" / "raspi"
+COMMON = PAYLOAD.parents[2] / "piecar" / "raspi"
+COMMON_FILES = ("piecar_control.py", "piecar_motor.py", "piecar_sensors.py")
 DESTINATION = Path.home() / ".aidiy" / "bin" / "piecar" / "piecar-fat32.img"
 IMAGE_BYTES = 64 * 1024 * 1024
 FILES = ("README.TXT", "piecar_check.py", "piecar_ble.py", "piecar_control.py",
-         "piecar_motor.py", "piecar_sensors.py", "piecar_camera.py", "requirements-runtime.txt")
+         "piecar_motor.py", "piecar_sensors.py", "piecar_camera.py", "piecar_stream.py",
+         "requirements-runtime.txt")
 
 
 def payload_files() -> dict[str, bytes]:
     files = {}
     for name in FILES:
-        path = PAYLOAD / name
-        if path.is_symlink() or not path.is_file() or path.resolve().parent != PAYLOAD:
+        source = COMMON if name in COMMON_FILES else PAYLOAD
+        path = source / name
+        if path.is_symlink() or not path.is_file() or path.resolve().parent != source:
             raise ValueError(f"Invalid payload file: {path}")
         files[name] = path.read_bytes()
     files["manifest.json"] = (

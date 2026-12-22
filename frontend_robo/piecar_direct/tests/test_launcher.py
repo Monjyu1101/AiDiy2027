@@ -3,6 +3,7 @@ import base64
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -26,6 +27,26 @@ class DirectLauncherTest(unittest.TestCase):
                          launcher._entry(DIRECT, launcher.PIECAR_DIRECT))
         self.assertTrue((ROBO / entry.replace("\\", "/")).is_file())
         self.assertIn("exit /b %errorlevel%", batch.splitlines())
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js required")
+    def test_direct_entries_do_not_require_bt_tree(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for source in (ROBO / "desktop", ROBO / "piecar/assets", ROBO / "piecar/raspi", DIRECT):
+                shutil.copytree(source, root / source.relative_to(ROBO),
+                                ignore=shutil.ignore_patterns(".piecar-direct", "__pycache__"))
+            runtime = root / "piecar/.piecar/node_modules/electron"
+            (runtime / "dist").mkdir(parents=True)
+            (runtime / "dist/mock-electron").touch()
+            (runtime / "path.txt").write_text("mock-electron", encoding="utf-8")
+            (runtime / "package.json").write_text('{"version":"44.13.2"}', encoding="utf-8")
+            entry = launcher._entry(root / DIRECT.name, launcher.PIECAR_DIRECT)
+            pc = subprocess.run(["node", str(entry), "--check"], capture_output=True, text=True, check=True)
+            self.assertIn("aidiy_piecar_direct / Electron", pc.stdout)
+            pi = subprocess.run([sys.executable, "-E", "-B", str(root / DIRECT.name / "raspi/serve.py"), "--help"],
+                                capture_output=True, text=True, check=True)
+            self.assertIn("--interface", pi.stdout)
+            self.assertFalse((root / "piecar_bt").exists())
 
     def test_setup_changes_only_owned_alias_and_preserves_it_during_bt_cleanup(self):
         with tempfile.TemporaryDirectory(prefix="AiDiy テスト 10% ") as tmp:
@@ -64,7 +85,7 @@ class DirectLauncherTest(unittest.TestCase):
                     encoded, = re.findall(r"Buffer.from\('([^']+)'", body)
                     self.assertEqual(json.loads(base64.b64decode(encoded)), ["node.exe", str(direct_entry)])
                     self.assertIn(" %*\nexit /b %errorlevel%", body)
-                launcher.remove(bt_root, launcher.PIECAR_BT, helper=helper)
+                launcher.remove(bt_root.with_name("piecar_bt"), launcher.PIECAR_BT, helper=helper)
                 self.assertTrue(canonical.exists() and shared.exists() and old_project.exists())
                 launcher.remove(root, launcher.PIECAR_DIRECT, helper=helper)
                 self.assertFalse(canonical.exists() or shared.exists() or old_project.exists())

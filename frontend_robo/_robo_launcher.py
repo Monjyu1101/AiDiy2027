@@ -102,7 +102,8 @@ def remove(root, program, *, helper=None):
     if helper is None:
         return
     entry = _entry(root, program)
-    _remove_owned(program, (entry,), helper)
+    entries = (entry, _entry(root.with_name("piecar"), program)) if program == PIECAR_BT else (entry,)
+    _remove_owned(program, entries, helper)
     if os.name == "nt" and program == PIECAR_DIRECT:
         _remove_owned(_LEGACY_PIECAR, (entry,), helper)
     if program == PIECAR_BT:
@@ -111,7 +112,7 @@ def remove(root, program, *, helper=None):
 
 def _remove_legacy_piecar(root, helper):
     # 旧コマンドは互換登録しない。同じチェックアウトの所有印が一致する場合にだけ解除する。
-    legacy = root / _LEGACY_PIECAR
+    legacy = root.with_name("piecar") / _LEGACY_PIECAR
     _remove_owned(_LEGACY_PIECAR, (legacy / "remote/launch.cjs", legacy / "launch.py"), helper)
 
 

@@ -57,7 +57,7 @@ for (const kind of ['tinybit','piecar']) test(kind+' uses the shared window, cho
   },{setTimeout:fn=>fn(),AbortController})
   const deviceName = kind==='tinybit' ? 'BBC micro:bit' : 'AiDiy PieCar'
   let assemblyGuide
-  if (kind==='piecar') load('../piecar/aidiy_piecar_bt/remote/main.cjs',{
+  if (kind==='piecar') load('../piecar_bt/aidiy_piecar_bt/remote/main.cjs',{
     '../../../desktop/main.cjs':{startDesktop:options=>{assemblyGuide=options.assemblyGuide}}
   })
   startDesktop({kind,title:kind,appDir:__dirname,environment:path.join(__dirname,kind),guide:'guide',assemblyGuide,deviceMatches:d=>d.deviceName===deviceName})

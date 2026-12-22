@@ -11,7 +11,7 @@
 車体の組み立てと Model X・PWM HAT の配線は、**[OSOYOO 公式の写真付き手順（V4.0 Lesson 1）](https://osoyoo.com/2023/03/09/raspberry-pi-robot-car-v4-0-lesson-1-basic-installation-and-movement/)** で確認できます。`aidiy_piecar_bt` の接続前の写真下にある「組み立て・配線図（公式）」からも、同じページをブラウザーで開けます。
 
 - ページ上部の **III. Hardware Installation** に車体の組み立て順、**IV. Circuit Connection** に配線図があります。特に、下段の Model X の取り付け向きは III の手順 4、PWM HAT との接続は IV の手順 3 で確認します。
-- 通常走行の停止判定には、[5点ラインセンサー（Lesson 2）](https://osoyoo.com/2023/03/30/osoyoo-raspberry-pi-v4-0-car-lesson-2-line-tracking-python/) と [正面を向いた超音波センサー（Lesson 3）](https://osoyoo.com/2023/03/30/osoyoo-raspberry-pi-v4-0-car-lesson-3-obstacle-avoidance/) も必要です。[基板と電圧の確認事項](../0_hardware/写真と基板の見分け方.md)を確認してから電源を入れてください。
+- 通常走行の停止判定には、[5点ラインセンサー（Lesson 2）](https://osoyoo.com/2023/03/30/osoyoo-raspberry-pi-v4-0-car-lesson-2-line-tracking-python/) と [正面を向いた超音波センサー（Lesson 3）](https://osoyoo.com/2023/03/30/osoyoo-raspberry-pi-v4-0-car-lesson-3-obstacle-avoidance/) も必要です。[基板と電圧の確認事項](../../piecar/0_hardware/写真と基板の見分け方.md)を確認してから電源を入れてください。
 - 起動用イメージには OS と制御プログラムが入っています。メーカーのサンプルを追加でインストールする必要はありません。
 
 ## 起動用イメージの選び方
@@ -26,7 +26,7 @@ PC の `~/.aidiy/bin/piecar/` に作成します。実機版は対象基板と�
 
 ## 画面なしで起動する
 
-1. [Raspberry Pi 3 Model B](https://www.raspberrypi.com/products/raspberry-pi-3-model-b/) と [V4.0 の車体・配線・電圧](../0_hardware/写真と基板の見分け方.md)を照合します。**初回は車輪を浮かせ、手や配線を離し、すぐ電源を切れる場所で試してください。** Pi は内蔵 Bluetooth LE を使います。操作する PC にも Bluetooth LE が必要です。
+1. [Raspberry Pi 3 Model B](https://www.raspberrypi.com/products/raspberry-pi-3-model-b/) と [V4.0 の車体・配線・電圧](../../piecar/0_hardware/写真と基板の見分け方.md)を照合します。**初回は車輪を浮かせ、手や配線を離し、すぐ電源を切れる場所で試してください。** Pi は内蔵 Bluetooth LE を使います。操作する PC にも Bluetooth LE が必要です。
 2. 書き込み済みのカードはそのまま使えます。新しく書き込む場合は、次のいずれかで作成します。**選択したカードのデータは消えます。** Windows が Linux 領域のフォーマットを求めた場合はキャンセルします。
    - [Raspberry Pi Imager](https://www.raspberrypi.com/software/) でカスタムイメージと書き込み先の microSD を選び、OS カスタマイズをスキップして書き込み・検証します。
    - [Win32 Disk Imager 1.0](https://sourceforge.net/projects/win32diskimager/) では「Image File」に上記の起動用 `.img` を指定します。「Device」が対象の microSD であることを確認して「Write」を押し、完了後に「Verify Only」で照合します。「Read」はカードからファイルに読み出す操作です。
@@ -101,7 +101,7 @@ Pi を終了してからカードを PC に戻し、`bootfs` の `piecar.toml` �
 Linux / WSL（Python 3.11 以上、`dpkg`、`e2fsprogs`、`mtools`、`dosfstools`）で `frontend_robo` から実行します。下は実機版の例です。Windows のユーザー名に置き換えてください。模擬版は `--osoyoo-v4` を省きます。
 
 ```sh
-python3 -B piecar/_build_sd.py --osoyoo-v4 --aidiy "/mnt/c/Users/USER_NAME/.aidiy"
+python3 -B piecar_bt/_build_sd.py --osoyoo-v4 --aidiy "/mnt/c/Users/USER_NAME/.aidiy"
 ```
 
 Linux のホームを使う場合は `--aidiy` を省略します。ビルドは既存イメージを上書きせず、物理ディスクには触れません。公式 OS は `~/.aidiy/chache/`、ハッシュを固定した ARM 用ライブラリは `~/.aidiy/chache/piecar-sd/` に保存します。FAT と ext4 の検査、ファイルの読み戻し、全体の SHA-256 照合を行い、同じ場所に `.img.sha256`、`.manifest.json`、手順書 `.txt` を出力します。
