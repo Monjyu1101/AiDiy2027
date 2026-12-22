@@ -15,7 +15,7 @@ COMMON = PAYLOAD.parents[1] / "piecar" / "raspi"
 COMMON_FILES = ("piecar_control.py", "piecar_motor.py", "piecar_sensors.py")
 DESTINATION = Path.home() / ".aidiy" / "bin" / "piecar_direct" / "piecar-direct-fat32.img"
 IMAGE_BYTES = fat32.IMAGE_BYTES
-FILES = ("README.TXT", "serve.py", "pair-p2p.sh", "direct-ip.sh", *COMMON_FILES)
+FILES = ("README.TXT", "serve.py", "start-direct.py", "pair-p2p.sh", "direct-ip.sh", *COMMON_FILES)
 
 
 def payload_files() -> dict[str, bytes]:

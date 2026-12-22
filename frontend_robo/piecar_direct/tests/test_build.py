@@ -36,3 +36,7 @@ class DirectDataImage(unittest.TestCase):
             result = subprocess.run([sys.executable, "-B", str(payload / "serve.py"), "--help"],
                                     capture_output=True, text=True, check=True)
             self.assertIn("--interface", result.stdout)
+            startup = subprocess.run([sys.executable, "-B", str(payload / "start-direct.py"), "--help"],
+                                     capture_output=True, text=True, check=True)
+            self.assertIn("--radio", startup.stdout)
+            self.assertIn("--group-interface", startup.stdout)

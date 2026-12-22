@@ -6,3 +6,5 @@
 - Wi-Fi Directの有効化・ペアリング実機結果と、TCP/TLS模擬試験を区別して記録する。運用は [README](./README.md)。
 
 独立した `_setup.py`、`_build.py`、`_cleanup.py` を使用。専用環境は `piecar_direct/.piecar/` で、別版の環境や配布物を削除しない。
+
+Pi側の日常起動は `raspi/start-direct.py`。専用P2Pグループの成立を待ち、IP/DHCPとアプリを一緒に起動し、グループ消失でアプリを先に止める。初回のWindows承認と固定証明書・トークンは維持し、接続のリトライはネットワーク準備中のエラーに限る。通常LANに切り替えない。

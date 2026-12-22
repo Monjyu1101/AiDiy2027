@@ -3,12 +3,17 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const os = require("node:os");
 const {isIPv4} = require("node:net");
-const {windowsLink,openTransport} = require("./transport.cjs");
+const {windowsLink,waitForTransport} = require("./transport.cjs");
 
 let current;
 const profile=path.join(os.homedir(),".aidiy","piecar_direct.json");
 async function config() {
-  const settings=JSON.parse(await fs.readFile(profile,"utf8"));
+  let settings;
+  try { settings=JSON.parse((await fs.readFile(profile,"utf8")).replace(/^\uFEFF/,"")); }
+  catch(e) {
+    if (e.code==="ENOENT") throw Error("初回のみ、操作ガイドに沿って .aidiy\\piecar_direct.json を準備してください。");
+    throw Error("piecar_direct.json を読み込めません。ファイルの形式を確認してください。");
+  }
   const {name,address,port=18473,certificate,tokenFile} = settings;
   const oct=String(address).split(".").map(Number);
   if (typeof name !== "string" || !name.trim() || /[\x00-\x1f\x7f]/.test(name) || name.length > 64 ||
@@ -43,7 +48,10 @@ function directFeatures({win,ipcMain,trusted}) {
       job.link=await windowsLink(cfg.name,cfg.address,job.abort.signal);
       if (current!==job) { job.link.close(); throw Error("Canceled"); }
       job.link.child.once("exit",()=>disconnect(job));
-      const t=await openTransport(job.link.pair,cfg,()=>disconnect(job));
+      if (job.link.child.exitCode !== null || job.link.child.signalCode !== null) {
+        throw Error("WindowsのWi-Fi Direct接続が終了しました。");
+      }
+      const t=await waitForTransport(job.link.pair,cfg,()=>disconnect(job),{signal:job.abort.signal});
       if (current!==job) {t.close();throw Error("Canceled");}
       job.transport=t;
       return true;

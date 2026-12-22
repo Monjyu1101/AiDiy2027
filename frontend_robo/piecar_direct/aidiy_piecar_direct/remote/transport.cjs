@@ -4,12 +4,27 @@ const {isIPv4} = require("node:net");
 const path = require("node:path");
 const tls = require("node:tls");
 const {once} = require("node:events");
+const {setTimeout:delay} = require("node:timers/promises");
+
+const RETRYABLE = new Set(["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "ETIMEDOUT"]);
+async function waitForTransport(pair, config, onClose, {signal, dial=openTransport, pause=delay}={}) {
+  for (let attempt=0; ; attempt++) {
+    signal?.throwIfAborted();
+    try { return await dial(pair, config, onClose, signal); }
+    catch (error) {
+      signal?.throwIfAborted();
+      // Never retry bad credentials, an unexpected certificate or an invalid protocol.
+      if (attempt>=5 || !RETRYABLE.has(error.code)) throw error;
+      await pause(900, undefined, {signal});
+    }
+  }
+}
 
 function endpoint(pairs, expected) {
   if (!Array.isArray(pairs)) throw Error("Windows did not return Wi-Fi Direct endpoints");
   const valid = pairs.filter(p => p?.remote === expected && isIPv4(p.remote) && isIPv4(p.local) &&
-    p.local !== p.remote && !p.local.startsWith("127.") && p.local !== "0.0.0.0");
-  if (valid.length !== 1) throw Error("Wi-Fi Direct endpoint does not match the Pi address");
+    p.local !== p.remote && !/^(127\.|169\.254\.)/.test(p.local) && p.local !== "0.0.0.0");
+  if (valid.length !== 1) throw Error("PieCarのP2Pアドレスを取得できません。Pi側のDirect待機とDHCPを確認してください。");
   return valid[0];
 }
 
@@ -21,19 +36,27 @@ async function windowsLink(name, expected, signal) {
     Buffer.from(script, "utf16le").toString("base64")], {windowsHide: true, signal});
   child.on("error", () => {});
   child.stdin.on("error", () => {});
-  child.stdin.write(name + "\n");
+  child.stderr.setEncoding("utf8");
+  child.stdin.write(name + "\n" + expected + "\n");
   let done = false;
   try {
     const pairs = await new Promise((resolve, reject) => {
       let stdout = "", stderr = "";
-      const timer = setTimeout(() => finish(Error("Wi-Fi Direct 接続がタイムアウトしました")), 49000);
+      const timer = setTimeout(() => finish(Error("Wi-Fi Direct 接続がタイムアウトしました")), 62000);
       const onError = error => finish(error);
-      const onExit = () => finish(Error(stderr.trim().slice(0, 250) || "WindowsのWi-Fi Directペアリングを確認してください"));
+      const onExit = () => {
+        const message = stderr.trim();
+        if (message === "WFD_PAIRING_REQUIRED") {
+          finish(Error("初回のみ、Windowsの「デバイスの追加」で指定のPieCarをペアリングしてください。"));
+        } else if (message === "WFD_MULTIPLE_MATCHES") {
+          finish(Error("同名の登録機器が複数あります。対象のPieCarだけ残してください。"));
+        } else finish(Error(message.slice(0, 250) || "WindowsのWi-Fi Direct接続を確認してください。"));
+      };
       function finish(error, value) {
         clearTimeout(timer);
         child.stdout.off("data", onData);
         child.off("error", onError);
-        child.off("exit", onExit);
+        child.off("close", onExit);
         if (error) reject(error); else resolve(value);
       }
       function onData(chunk) {
@@ -47,7 +70,7 @@ async function windowsLink(name, expected, signal) {
       child.stderr.on("data", b => { if (stderr.length < 4096) stderr += b; });
       child.stdout.on("data", onData);
       child.once("error", onError);
-      child.once("exit", onExit);
+      child.once("close", onExit);
     });
     const pair = endpoint(pairs, expected);
     done = true;
@@ -72,32 +95,38 @@ function parseFrames(onFrame) {
   };
 }
 
-async function openTransport(pair, config, onClose) {
+async function openTransport(pair, config, onClose, signal) {
   const opts = {host:pair.remote, port:config.port, localAddress:pair.local,
     servername:"aidiy-piecar", ca:config.ca, rejectUnauthorized:true, minVersion:"TLSv1.2"};
-  let ctrl, vid, ping, active = true, latest = null, session, reply="", telemetry, shown=0;
+  let ctrl, vid, ping, active = true, latest = null, session, reply="", telemetry, shown=0, ready=false;
   function close() {
     if (!active) return;
     active = false;
     clearInterval(ping);
     ctrl?.destroy(); vid?.destroy();
     latest = null;
-    onClose?.();
+    signal?.removeEventListener("abort", close);
+    if (ready) onClose?.();
   }
   function attach(s) { s.on("error",close); s.on("close",close); }
   function write(x) {
     if (!active || !session || ctrl.writableLength > 512) { close(); return; }
     ctrl.write(JSON.stringify(x) + "\n");
   }
+  signal?.throwIfAborted();
+  signal?.addEventListener("abort",close,{once:true});
+  const secure = (socket, label) => Promise.race([
+    once(socket,"secureConnect"), once(socket,"close").then(()=>{throw Error(label);}),
+  ]);
   try {
     ctrl = tls.connect(opts);
     attach(ctrl);
     ctrl.setTimeout(3000, close);
-    await Promise.race([once(ctrl,"secureConnect"),once(ctrl,"close").then(()=>{throw Error("Wi-Fi Direct TLS 接続失敗")})]);
+    await secure(ctrl,"Wi-Fi Direct TLS 接続失敗");
     ctrl.setTimeout(2000, close);
     ctrl.write(JSON.stringify({role:"control",token:config.token}) + "\n");
     await new Promise((resolve,reject) => {
-      ctrl.once("close",()=>reject(Error("Piが操作接続を受け付けませんでした")));
+      ctrl.once("close",()=>reject(Error("Piが操作接続を受け付けませんでした。登録した専用トークンとPiの状態を確認してください。")));
       let data = "";
       ctrl.on("data", value => {
         try {
@@ -121,10 +150,14 @@ async function openTransport(pair, config, onClose) {
     vid = tls.connect(opts);
     attach(vid);
     vid.setTimeout(3500,close);
-    vid.on("secureConnect",()=>vid.write(JSON.stringify({role:"video",token:config.token,session}) + "\n"));
     const receive = parseFrames((id,frame)=>{ latest={id,frame,at:performance.now()}; });
     vid.on("data",data=>{ try { receive(data); } catch {close();} });
+    write(shown);
     ping=setInterval(()=>write(shown),150);
+    await secure(vid,"映像側のTLS接続に失敗しました。");
+    if (!active) throw Error("接続を終了しました。");
+    vid.write(JSON.stringify({role:"video",token:config.token,session}) + "\n");
+    ready=true;
     return {
       close, command:value=>write(value),
       acknowledge:id=>{ if (Number.isInteger(id) && id > shown && id <= (latest?.id ?? 0)) shown=id; },
@@ -134,4 +167,4 @@ async function openTransport(pair, config, onClose) {
   } catch(e) { close(); throw e; }
 }
 
-module.exports={endpoint,windowsLink,openTransport,parseFrames};
+module.exports={endpoint,windowsLink,openTransport,waitForTransport,parseFrames};
