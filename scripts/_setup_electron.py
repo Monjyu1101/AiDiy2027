@@ -12,6 +12,7 @@
 import json
 import os
 import platform
+import re
 import shutil
 import ssl
 import stat
@@ -22,6 +23,7 @@ import time
 import urllib.request
 import urllib.error
 import zipfile
+import zlib
 from pathlib import Path, PurePosixPath
 
 
@@ -93,6 +95,36 @@ def _archive_ready(archive: Path, version: str) -> bool:
             )
     except (OSError, KeyError, ValueError, zipfile.BadZipFile):
         return False
+
+
+def latest_cached_compatible_version(minimum: str) -> str:
+    """同じ major の正式版 ZIP のみ、数値順で最新を選ぶ。
+
+    npm パッケージをその版へ揃えてから prepare_electron_binary を呼ぶこと。
+    版違いのバイナリの流用や旧版 ZIP の削除はしない。
+    """
+    if not re.fullmatch(r"\d+\.\d+\.\d+", minimum):
+        raise ValueError(f"Electron の固定版が不正です: {minimum}")
+    floor = tuple(map(int, minimum.split(".")))
+    plat, arch = _electron_platform_arch()
+    pattern = re.compile(rf"electron-v(\d+\.\d+\.\d+)-{re.escape(plat)}-{re.escape(arch)}\.zip")
+    candidates = []
+    for archive in CACHE_DIR.glob("electron-v*.zip"):
+        match = pattern.fullmatch(archive.name)
+        if match:
+            version = match.group(1)
+            key = tuple(map(int, version.split(".")))
+            if key[0] == floor[0] and key > floor:
+                candidates.append((key, version, archive))
+    for _, version, archive in sorted(candidates, reverse=True):
+        if _archive_ready(archive, version):
+            try:
+                with zipfile.ZipFile(archive) as zipped:
+                    if zipped.testzip() is None:
+                        return version
+            except (OSError, ValueError, zipfile.BadZipFile, RuntimeError, NotImplementedError, zlib.error):
+                continue
+    return minimum
 
 
 def _download_archive(archive: Path, version: str, label: str, info) -> None:
@@ -228,7 +260,12 @@ def prepare_electron_binary(frontend_dir: Path, label: str, *, allow_download: b
             return True
 
         project_root = frontend_dir.parent.parent if frontend_dir.parent.name in ('frontend_aide', 'frontend_channels') else frontend_dir.parent
-        for name in ("frontend_diag", "frontend_avatar", "frontend_aide/host", "frontend_aide/viewer", "frontend_channels/discord", "frontend_channels/slack"):
+        robo_root = next((parent for parent in frontend_dir.parents if parent.name == "frontend_robo"), None)
+        if robo_root is not None:
+            project_root = robo_root.parent
+        for name in ("frontend_diag", "frontend_avatar", "frontend_aide/host", "frontend_aide/viewer",
+                     "frontend_channels/discord", "frontend_channels/slack", "frontend_robo/tinybit_plus/.tinybit",
+                     "frontend_robo/piecar_bt/.piecar", "frontend_robo/piecar_direct/.piecar"):
             peer = project_root / name
             if peer.resolve() == frontend_dir.resolve():
                 continue

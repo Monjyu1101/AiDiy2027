@@ -1,0 +1,179 @@
+"""全3機種のキャッシュ選択と npm パッケージの版一致を回帰確認する。"""
+import json
+import importlib.util
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+import zipfile
+
+ROBO = Path(__file__).resolve().parents[1]
+ROOT = ROBO.parent
+sys.path.insert(0, str(ROBO))
+sys.path.insert(0, str(ROOT / "scripts"))
+import _robo_electron as robo
+import _setup_electron as shared
+
+
+class SharedCacheTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.cache = self.root / "cache"
+        self.cache.mkdir()
+        self.enterContext(patch.object(shared, "CACHE_DIR", self.cache))
+        self.enterContext(patch.object(shared, "_runtime_in_use", return_value=False))
+        self.enterContext(patch.object(shared.sys, "platform", "win32"))
+        self.enterContext(patch.object(shared.platform, "machine", return_value="AMD64"))
+        self.down = self.enterContext(patch.object(shared, "_download_archive"))
+        self.enterContext(patch.object(robo, "_baseline_version", return_value="44.13.2"))
+
+    def archive(self, name_version, contents_version=None, platform="win32", arch="x64"):
+        archive = self.cache / f"electron-v{name_version}-{platform}-{arch}.zip"
+        with zipfile.ZipFile(archive, "w") as z:
+            z.writestr("version", contents_version or name_version)
+            z.writestr("electron.exe", b"fixture")
+        return archive
+
+    @staticmethod
+    def package(work, version):
+        package = work / "node_modules/electron"
+        package.mkdir(parents=True, exist_ok=True)
+        (package / "package.json").write_text(json.dumps({"version": version}), encoding="utf-8")
+        (package / "install.js").touch()
+
+    def test_all_three_use_newer_cache_and_matching_package(self):
+        old = self.archive("44.13.2")
+        new = self.archive("44.13.3")
+        for name in ("tinybit_plus/.tinybit", "piecar_bt/.piecar", "piecar_direct/.piecar"):
+            work = self.root / name
+            self.package(work, "44.13.2")
+            with self.subTest(name=name), patch.object(robo.subprocess, "run") as run:
+                def npm(command, **kwargs):
+                    if command[1] == "update":
+                        self.assertEqual(command[2], "electron")
+                        self.assertIn("--prefer-online", command)
+                        return  # 模擬の古いレジストリ情報
+                    self.package(kwargs["cwd"], command[-1].split("@")[1])
+                run.side_effect = npm
+                robo.prepare(work, name, "npm")
+                self.assertEqual(run.call_args_list[0].args[0][1:3], ["update", "electron"])
+                self.assertEqual(run.call_args.args[0][-1], "electron@44.13.3")
+                self.assertIn("--ignore-scripts", run.call_args.args[0])
+                self.assertTrue(shared.electron_binary_ready(work))
+                self.assertEqual(shared.get_electron_version(work), "44.13.3")
+                run.reset_mock()
+                robo.prepare(work, name, "npm")
+                self.assertEqual(run.call_count, 1)
+                self.assertEqual(run.call_args.args[0][1:3], ["update", "electron"])
+        self.down.assert_not_called()
+        self.assertTrue(old.exists() and new.exists())
+
+    def test_registry_newer_than_cache_updates_binary(self):
+        self.archive("44.13.3")
+        work = self.root / "tinybit"
+        self.package(work, "44.13.2")
+        def download(archive, version, *_):
+            self.assertEqual(version, "44.14.2")
+            self.assertEqual(self.archive(version), archive)
+        self.down.side_effect = download
+        with patch.object(robo.subprocess, "run", side_effect=lambda *a, **k: self.package(work, "44.14.2")):
+            robo.prepare(work, "Tiny:bit", "npm")
+        self.down.assert_called_once()
+        self.assertEqual(shared.get_electron_version(work), "44.14.2")
+        self.assertTrue(shared.electron_binary_ready(work))
+
+    def test_piecar_manifest_contains_only_electron_matching_tinybit(self):
+        work = self.root / "piecar"
+        work.mkdir()
+        with patch.object(robo, "node_tools", return_value=("node","npm")), patch.object(robo, "prepare") as prepare:
+            robo.install_piecar(work)
+        self.assertEqual(json.loads((work / "package.json").read_text())["devDependencies"], {"electron":robo._electron_range()})
+        prepare.assert_called_once_with(work,"PieCar","npm")
+
+    def test_numeric_order_and_wrong_platform_or_invalid_archives(self):
+        self.archive("44.13.9")
+        self.archive("44.13.10")
+        self.archive("44.13.11", contents_version="44.13.1")
+        (self.cache / "electron-v44.13.12-win32-x64.zip").write_bytes(b"not a zip")
+        self.archive("44.13.13", arch="arm64")
+        self.archive("44.13.14", platform="linux")
+        self.archive("45.1.0")
+        self.assertEqual(shared.latest_cached_compatible_version("44.13.2"), "44.13.10")
+        self.assertEqual(shared.latest_cached_compatible_version("44.13.15"), "44.13.15")
+        self.archive("44.14.0")
+        self.assertEqual(shared.latest_cached_compatible_version("44.13.2"), "44.14.0")
+
+    def test_does_not_use_new_binary_when_package_install_fails(self):
+        self.archive("44.13.3")
+        work = self.root / "tinybit"
+        self.package(work, "44.13.2")
+        with patch.object(robo.subprocess, "run"):  # package version did not change
+            with self.assertRaisesRegex(ValueError, "版が一致"):
+                robo.prepare(work, "Tiny:bit", "npm")
+        self.down.assert_not_called()
+
+    def test_peer_dist_is_reused_across_normal_and_robo_paths(self):
+        work = self.root / "frontend_robo/piecar_bt/.piecar"
+        self.package(work, "44.13.3")
+        peer = self.root / "frontend_diag"
+        self.package(peer, "44.13.3")
+        dist = peer / "node_modules/electron/dist"
+        dist.mkdir()
+        (dist / "version").write_text("44.13.3")
+        (dist / "electron.exe").touch()
+        self.assertTrue(shared.prepare_electron_binary(work, "PieCar", allow_download=False))
+        self.assertTrue(shared.electron_binary_ready(work))
+        self.down.assert_not_called()
+
+
+class MakeCodeDependenciesTests(unittest.TestCase):
+    def test_electron_update_does_not_reinstall_makecode_on_next_setup(self):
+        spec = importlib.util.spec_from_file_location("robo_setup_fixture", ROBO / "_setup.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            product, work = root / "source", root / "work"
+            product.mkdir()
+            work.mkdir()
+            deps = {"electron":"^44.7.0", "pxt":"0.5.1", "pxt-microbit":"9.1.3"}
+            (product / "package.json").write_text(json.dumps({"devDependencies":deps}))
+            source_lock = {"packages":{"":{"devDependencies":deps},"node_modules/electron":{"version":"44.13.3"}}}
+            (product / "package-lock.json").write_text(json.dumps(source_lock))
+            calls = []
+            def run(*args):
+                calls.append(args)
+                for f in (".package-lock.json", "electron/install.js", "pxt/cli.js", "pxt-microbit/package.json"):
+                    p = work / "node_modules" / f
+                    p.parent.mkdir(parents=True, exist_ok=True)
+                    p.touch()
+            module.prepare_makecode_dependencies(product,work,"npm",run)
+            self.assertEqual(len(calls),1)
+            # 実際の npm update は --no-save でも作業 lock を更新する。
+            generated = json.loads((work / "package-lock.json").read_text())
+            generated["packages"]["node_modules/electron"]["version"] = "44.14.0"
+            (work / "package-lock.json").write_text(json.dumps(generated))
+            module.prepare_makecode_dependencies(product,work,"npm",run)
+            self.assertEqual(len(calls),1)
+            self.assertEqual(json.loads((product / "package-lock.json").read_text()),source_lock)
+            # 配布 lock が変わったときは旧作業環境のままにしない。
+            source_lock["packages"]["node_modules/electron"]["version"]="44.14.1"
+            (product / "package-lock.json").write_text(json.dumps(source_lock))
+            module.prepare_makecode_dependencies(product,work,"npm",run)
+            self.assertEqual(len(calls),2)
+
+
+class DeclaredVersionTests(unittest.TestCase):
+    def test_robo_baseline_matches_normal_distribution_locks(self):
+        version = robo._baseline_version()
+        for folder in ("frontend_diag", "frontend_avatar", "frontend_aide/host", "frontend_aide/viewer", "frontend_channels/discord", "frontend_channels/slack", "frontend_robo/tinybit_plus"):
+            with self.subTest(folder=folder):
+                lock = json.loads((ROOT / folder / "package-lock.json").read_text(encoding="utf-8"))
+                self.assertEqual(lock["packages"]["node_modules/electron"]["version"], version)
+                manifest = json.loads((ROOT / folder / "package.json").read_text(encoding="utf-8"))
+                self.assertEqual(manifest["devDependencies"]["electron"], robo._electron_range())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,5 +1,6 @@
 """Tiny:bit Plus と PieCar の専用環境を準備する。"""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -35,8 +36,33 @@ def 実行(*引数, cwd=環境, **kwargs):
     subprocess.run(引数, cwd=cwd, check=True, **kwargs)
 
 
+def prepare_makecode_dependencies(product, work, npm, run):
+    """配布 lock の世代で初期導入を判定し、Electron 更新後の作業 lock は維持する。"""
+    inputs = ("package.json", "package-lock.json")
+    source = [product.joinpath(name).read_bytes() for name in inputs]
+    stamp = work / ".dependency-source.json"
+    fingerprint = [hashlib.sha256(data).hexdigest() for data in source]
+    modules = work / "node_modules"
+    try:
+        same = (json.loads(stamp.read_text(encoding="utf-8")) == fingerprint
+                and (work / inputs[0]).read_bytes() == source[0]
+                and json.loads((work / inputs[1]).read_text(encoding="utf-8"))["packages"][""]["devDependencies"]
+                == json.loads(source[0])["devDependencies"])
+    except (OSError, KeyError, ValueError, TypeError):
+        same = False
+    if not same or not all((modules / name).is_file() for name in (
+            ".package-lock.json", "electron/install.js", "pxt/cli.js", "pxt-microbit/package.json")):
+        # npm ci が成功した後にだけ配布元の世代を記録する。
+        stamp.unlink(missing_ok=True)
+        for name in inputs:
+            shutil.copyfile(product / name, work / name)
+        run(npm, "ci", "--include=dev", "--ignore-scripts", "--prefer-offline", "--no-audit", "--no-fund")
+        stamp.write_text(json.dumps(fingerprint), encoding="utf-8")
+    (modules / "pxtcli.json").write_text(json.dumps({"targetdir": "pxt-microbit"}), encoding="utf-8")
+
+
 def setup():
-    node, npm = node_tools()
+    _, npm = node_tools()
     if not 環境.exists():
         if 製品.resolve() != 製品:
             raise ValueError("製品フォルダのリンク先を確認してください。")
@@ -51,15 +77,8 @@ def setup():
        "-q", "-r", 製品 / "requirements.txt")
     実行(専用Python, "-B", "-c", "import tkinter, edge_tts, imageio_ffmpeg; imageio_ffmpeg.get_ffmpeg_exe()")
     info("2/3 Electron と MakeCode を準備しています。")
-    入力 = ("package.json", "package-lock.json")
-    同一 = all((環境 / f).is_file() and (環境 / f).read_bytes() == (製品 / f).read_bytes() for f in 入力)
-    if not 同一 or not all((モジュール / f).is_file() for f in (
-            ".package-lock.json", "electron/install.js", "pxt/cli.js", "pxt-microbit/package.json")):
-        for f in 入力:
-            shutil.copyfile(製品 / f, 環境 / f)
-        実行(npm, "ci", "--include=dev", "--ignore-scripts", "--prefer-offline", "--no-audit", "--no-fund")
-    (モジュール / "pxtcli.json").write_text(json.dumps({"targetdir": "pxt-microbit"}), encoding="utf-8")
-    prepare(環境, "Tiny:bit", node)
+    prepare_makecode_dependencies(製品, 環境, npm, 実行)
+    prepare(環境, "Tiny:bit", npm)
     info("3/3 aidiy_tinybit の起動確認とランチャー登録を実行します。")
     launcher.install(製品, "aidiy_tinybit")
 

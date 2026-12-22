@@ -20,13 +20,26 @@ function startDesktop({title, kind, environment, appDir, guide, assemblyGuide, d
   app.setPath('sessionData',profile)
   if (!direct) app.commandLine.appendSwitch('enable-web-bluetooth')
   let win
-  if (!app.requestSingleInstanceLock()) { app.quit(); return }
+  // 起動元 IPC は表示を確認するためだけに使う。表示後の切断では終了しない。
+  const launcher = typeof process.send === 'function' && process.connected
+  const abandoned = () => app.quit()
+  if (launcher) process.once('disconnect',abandoned)
+  function notifyLauncher(message, done) {
+    if (!launcher) { done?.(); return }
+    process.removeListener('disconnect',abandoned)
+    if (!process.connected) { app.quit(); return }
+    process.send(message,error => {
+      if (error) app.quit()
+      else done?.()
+    })
+  }
+  if (!app.requestSingleInstanceLock()) { notifyLauncher({alreadyRunning:true},()=>app.quit()); return }
   fs.writeFileSync(running,String(process.pid),'utf8')
   const clearRunning = () => fs.rmSync(running,{force:true})
   app.on('will-quit',clearRunning)
   app.on('second-instance', () => { win?.restore(); win?.focus() })
   app.on('window-all-closed', () => app.quit())
-  app.whenReady().then(open).catch(error => { console.error(error); clearRunning(); app.exit(1) })
+  app.whenReady().then(open).catch(error => { console.error(error); clearRunning(); notifyLauncher({launchError:error.message},()=>app.exit(1)) })
 
   async function open() {
     const {width,height} = screen.getPrimaryDisplay().workAreaSize
@@ -181,8 +194,10 @@ function startDesktop({title, kind, environment, appDir, guide, assemblyGuide, d
         finally { pending = false }
       })
     }
-    win.once('ready-to-show',()=>win.show())
+    const shown = new Promise(resolve => win.once('ready-to-show',()=>{win.show();resolve()}))
     await win.loadFile(entry,query ? {query} : undefined)
+    await shown
+    notifyLauncher({windowShown:true})
   }
 }
 module.exports = {startDesktop}

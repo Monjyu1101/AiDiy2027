@@ -44,6 +44,8 @@ for (const kind of ['tinybit','piecar']) test(kind+' uses the shared window, cho
   }
   const prefix = '../tinybit_plus/aidiy_tinybit/remote/デスクトップ/'
   records.sent=[]
+  const launcher = Object.assign(new EventEmitter(),{pid:123,platform:process.platform,connected:true,
+    send(message,callback){records.launchMessage=message;callback()}})
   const {startDesktop}=load('main.cjs',{
     './bluetooth.cjs':{checkBluetooth:async()=> 'ready',checkPiecarPairing:async()=> 'unpaired',
       pairSelectedPiecar:async(id,signal)=>{records.paired=id;records.signal=signal;return 'paired'}},
@@ -54,7 +56,7 @@ for (const kind of ['tinybit','piecar']) test(kind+' uses the shared window, cho
     [prefix+'長押し窓移動.cjs']:{attachNativeWindowMove(){}},
     [prefix+'パネル折り畳み.cjs']:{createPanelCollapse:()=>()=>({ok:true})},
     [prefix+'code-drag.cjs']:{createCodeDrag:()=>({forRecord:()=>({})})}
-  },{setTimeout:fn=>fn(),AbortController})
+  },{setTimeout:fn=>fn(),AbortController,process:launcher})
   const deviceName = kind==='tinybit' ? 'BBC micro:bit' : 'AiDiy PieCar'
   let assemblyGuide
   if (kind==='piecar') load('../piecar_bt/aidiy_piecar_bt/remote/main.cjs',{
@@ -63,6 +65,16 @@ for (const kind of ['tinybit','piecar']) test(kind+' uses the shared window, cho
   startDesktop({kind,title:kind,appDir:__dirname,environment:path.join(__dirname,kind),guide:'guide',assemblyGuide,deviceMatches:d=>d.deviceName===deviceName})
   await new Promise(resolve=>setImmediate(resolve))
   const window=records.created, web=window.webContents
+  assert.equal(records.launchMessage,undefined)
+  assert.equal(launcher.listenerCount('disconnect'),1)
+  window.emit('ready-to-show')
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(records.shown,1)
+  assert.equal(records.launchMessage.windowShown,true)
+  assert.equal(launcher.listenerCount('disconnect'),0)
+  launcher.connected=false
+  launcher.emit('disconnect')
+  assert.equal(records.quits,0)
   const sender={sender:web,senderFrame:web.mainFrame}
   const rogue={sender:web,senderFrame:{url:web.mainFrame.url}}
   assert.equal(window.options.webPreferences.sandbox,true)

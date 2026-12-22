@@ -20,20 +20,56 @@ async function diagnostics(command) {
   }))
 }
 
+// AIDE と同様、表示完了までは起動結果を待ち、その後は端末から独立させる。
+async function launchDetached(electron, appDir, command, env) {
+  const child = spawn(electron,[appDir],{
+    detached:true, windowsHide:false, stdio:['ignore','ignore','ignore','ipc'], env
+  })
+  try {
+    const result = await new Promise((resolve,reject) => {
+      const timer = setTimeout(() => finish(Error('Electron の表示がタイムアウトしました。')),30000)
+      function finish(error,value) {
+        clearTimeout(timer)
+        child.off('message',message)
+        child.off('exit',exit)
+        child.off('error',failure)
+        child.off('disconnect',disconnect)
+        error ? reject(error) : resolve(value)
+      }
+      function message(value) {
+        if (value?.windowShown === true || value?.alreadyRunning === true) finish(null,value)
+        else if (typeof value?.launchError === 'string') finish(Error(value.launchError))
+      }
+      const exit = code => finish(Error(`Electron が起動前に終了しました（終了コード: ${code}）。`))
+      const failure = error => finish(error)
+      const disconnect = () => finish(Error('Electron の起動確認が切断されました。'))
+      child.on('message',message)
+      child.once('exit',exit)
+      child.once('error',failure)
+      child.once('disconnect',disconnect)
+    })
+    if (child.connected) child.disconnect()
+    child.unref()
+    console.log(result.alreadyRunning ? `${command} はすでに起動中です。` : `${command} を起動しました。`)
+  } catch (error) {
+    if (child.connected) child.disconnect()
+    child.kill()
+    throw error
+  }
+}
+
 function launch({appDir, environment, command, checkFiles = [], appFiles = ["package.json","main.cjs","index.html","remote.js","title.js"], allowDiagnostics = true}) {
   const dir = path.resolve(environment,'node_modules/electron')
   try {
     const args = process.argv.slice(2)
-    if (!allowDiagnostics && ["--help","-h"].includes(args[0]) && args.length === 1) {
-      console.log(command+" [--check]（Windows Wi-Fi Direct）"); return
-    }
-    if (args.length > 1 || (args.length && !['--check','--help','-h', ...(allowDiagnostics ? ['--diagnostics'] : [])].includes(args[0]))) {
-      console.error(`使い方: ${command} [--check | --diagnostics]`)
+    const usage = `${command} [--check${allowDiagnostics?' | --diagnostics':''} | --foreground | --wait]`
+    if (args.length > 1 || (args.length && !['--check','--help','-h','--foreground','--wait', ...(allowDiagnostics ? ['--diagnostics'] : [])].includes(args[0]))) {
+      console.error(`使い方: ${usage}`)
       process.exitCode = 2
       return
     }
     if (args[0] === '--help' || args[0] === '-h') {
-      console.log(`${command} [--check | --diagnostics]\n--check  起動ファイルの確認\n--diagnostics  PC の Bluetooth 環境診断（車体には接続しません）`)
+      console.log(usage+'\n--check  起動ファイルの確認'+(allowDiagnostics?'\n--diagnostics  PC の Bluetooth 環境診断（車体には接続しません）':'\nWindows Wi-Fi Direct 専用')+'\n通常起動は画面表示後にコマンドラインへ戻ります。--foreground / --wait は終了まで待機します。')
       return
     }
     if (args[0] === '--diagnostics') return diagnostics(command).catch(fail)
@@ -49,7 +85,10 @@ function launch({appDir, environment, command, checkFiles = [], appFiles = ["pac
       console.log(`${command} / Electron ${require(path.join(dir,'package.json')).version}`)
       return
     }
-    const child = spawn(electron,[appDir],{stdio:'inherit'})
+    const env = {...process.env}
+    delete env.ELECTRON_RUN_AS_NODE
+    if (!args.length) return launchDetached(electron,appDir,command,env).catch(fail)
+    const child = spawn(electron,[appDir],{stdio:'inherit',env})
     child.on('error',error => fail(error))
     child.on('exit',code => { process.exitCode = code ?? 1 })
   } catch (error) {
