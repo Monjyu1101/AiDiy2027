@@ -1,0 +1,279 @@
+"""実ドライブを開かずに、候補・照合・書き込み失敗時の扱いを検査する。"""
+from contextlib import contextmanager, nullcontext
+from hashlib import sha256
+from io import BytesIO
+import json
+import os
+from pathlib import Path
+import struct
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import Mock, patch
+
+ROBO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROBO / "desktop"))
+import sd_card as card
+import sd_image as sd
+import sd_windows as win
+
+
+def disk():
+    return dict(number=3, model="reader", bus="USB", pnp="address", device="reader-path",
+                boot=False, system=False, offline=False, readonly=False, clustered=False,
+                media=True, online=True, loaded=True, sector=512, size=32_000_000_000, change="01000000",
+                count=1, parts=[dict(letter="E", label="bootfs", boot=False, system=False,
+                                     paths=["E:\\", "\\\\?\\Volume{00000000-0000-0000-0000-000000000001}\\"])])
+
+
+class Candidates(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt", "Windows の読み取り専用ドライブ一覧")
+    def test_inventory_retries_once_on_temporary_windows_failure(self):
+        timeout = subprocess.TimeoutExpired("powershell", 12)
+        result = subprocess.CompletedProcess([], 0, json.dumps([disk()]).encode("utf-8"))
+        with patch.object(subprocess, "run", side_effect=[timeout, result]) as run:
+            self.assertEqual(win.inventory(), [disk()])
+            self.assertEqual(run.call_count, 2)
+        with patch.object(subprocess, "run", side_effect=timeout) as run, self.assertRaisesRegex(ValueError, "一覧を更新"):
+            win.inventory()
+        self.assertEqual(run.call_count, 2)
+
+    def test_reject_internal_unknown_unsafe_and_inconsistent_devices(self):
+        for bus in ("SD", "USB", "MMC"):
+            self.assertTrue(win.eligible(dict(disk(), bus=bus)))
+        for change in (dict(bus="SATA"), dict(bus="NVMe"), dict(media=False), dict(media=None),
+                       dict(loaded=False), dict(boot=True), dict(system=True), dict(offline=True),
+                       dict(online=False), dict(readonly=True), dict(clustered=True), dict(sector=4096),
+                       dict(pnp=""), dict(size=0), dict(number=-1), dict(count=2), dict(parts=None), dict(size=None)):
+            with self.subTest(change=change):
+                self.assertFalse(win.eligible(dict(disk(), **change)))
+        for change in (dict(letter="C"), dict(boot=True), dict(system=True), dict(paths=["E:\\"]),
+                       dict(paths=None), dict(paths=[None]), dict(letter=None)):
+            invalid = disk()
+            invalid["parts"][0].update(change)
+            self.assertFalse(win.eligible(invalid))
+        self.assertTrue(win.eligible(dict(disk(), count=0, parts=[])))
+
+    def test_identity_uses_device_partition_and_media_change_not_just_letter(self):
+        original = disk()
+        key = win.fingerprint(original)
+        with patch.object(win, "cards", return_value=[original]):
+            self.assertEqual(win.selected(key, sd.IMAGE_BYTES), original)
+            with self.assertRaisesRegex(ValueError, "容量"):
+                win.selected(key, original["size"] + 512)
+        for values in ([], [original, original], [dict(original, pnp="other")],
+                       [dict(original, change="02000000")], [dict(original, parts=[])]):
+            with patch.object(win, "cards", return_value=values), self.assertRaisesRegex(ValueError, "選択時"):
+                win.selected(key, sd.IMAGE_BYTES)
+
+    def test_multi_partition_card_shown_once_without_internal_identity(self):
+        drive = disk()
+        drive["parts"].append(dict(letter="F", label="other"))
+        with patch.object(win, "cards", return_value=[drive]), patch.object(sd, "metadata", return_value="a"*64):
+            result = card.list_cards(Path("piecar_direct.img"))
+        self.assertEqual(len(result["cards"]), 1)
+        self.assertEqual(result["cards"][0]["drives"], "E: bootfs / F: other")
+        self.assertNotIn("reader-path", json.dumps(result))
+
+    def test_revalidate_open_reader_and_card_before_write(self):
+        original = disk()
+        descriptor = bytearray(48)
+        descriptor[10] = 1
+        struct.pack_into("<I", descriptor, 28, win.BUS["USB"])
+        responses = {
+            win.IOCTL_STORAGE_GET_DEVICE_NUMBER: struct.pack("<III", 7, 3, 0),
+            win.IOCTL_STORAGE_QUERY_PROPERTY: descriptor,
+            win.IOCTL_DISK_GET_LENGTH_INFO: struct.pack("<Q", original["size"]),
+            win.IOCTL_STORAGE_CHECK_VERIFY2: bytes.fromhex(original["change"]),
+            win.IOCTL_DISK_IS_WRITABLE: b"",
+        }
+        with patch.object(win, "ioctl", side_effect=lambda _, code, *args: responses[code]):
+            original["reader"] = win.reader_signature("handle", original)
+            win.validate_handle("handle", original)
+            for change in (dict(number=4), dict(bus="SD"), dict(size=512), dict(change="02000000")):
+                with self.assertRaises(ValueError):
+                    win.validate_handle("handle", dict(original, **change))
+            descriptor[-1] = 7
+            with self.assertRaises(ValueError):
+                win.validate_handle("handle", original)
+            descriptor[10] = 0
+            with self.assertRaises(ValueError):
+                win.reader_signature("handle", original)
+
+    @unittest.skipUnless(os.name == "nt", "Windows のハンドルの模擬")
+    def test_lock_all_volumes_before_dismount_and_release_even_on_error(self):
+        original = disk()
+        original["parts"].append({"paths": [original["parts"][0]["paths"][1].replace("1}", "2}")]})
+        calls = []
+
+        @contextmanager
+        def fake_open(path, *args):
+            try:
+                yield path
+            finally:
+                calls.append("close")
+
+        def control(_, code):
+            calls.append(code)
+            if calls.count(win.FSCTL_LOCK_VOLUME) == 2:
+                raise OSError("busy")
+
+        with patch.object(win, "kernel"), patch.object(win.ct, "get_last_error", return_value=0), \
+                patch.object(win, "selected", return_value=original), patch.object(win, "device", fake_open), \
+                patch.object(win, "validate_handle"), patch.object(win, "device_number", return_value=3), \
+                patch.object(win, "ioctl", side_effect=control), self.assertRaisesRegex(OSError, "busy"):
+            with win.locked_card("unused", 512, Path(__file__)):
+                self.fail("ロックに失敗したカードを開いた")
+        self.assertEqual(calls, [win.FSCTL_LOCK_VOLUME, win.FSCTL_LOCK_VOLUME, "close", "close", "close"])
+
+
+class FakeCard(BytesIO):
+    flushed = False
+
+    def transfer(self, block, *, write):
+        if write:
+            self.write(block)
+        else:
+            if not self.flushed:
+                raise AssertionError("書き込みがフラッシュされていません")
+            self.readinto(block)
+
+    def flush(self):
+        self.flushed = True
+
+
+@unittest.skipUnless(os.name == "nt", "Windows の管理者確認・共有メモリの模擬")
+class Approval(unittest.TestCase):
+    def setUp(self):
+        self.shell = self.enterContext(patch.object(card.ct, "WinDLL")).return_value
+        self.kernel = self.enterContext(patch.object(win, "kernel"))
+        self.kernel.WaitForSingleObject.return_value = 0
+        self.write = self.enterContext(patch.object(card, "write_card"))
+        self.events = []
+
+    def launch(self):
+        card.elevated("piecar_direct", "a" * 64, "b" * 64, lambda *event: self.events.append(event))
+
+    def test_cancelled_approval_does_not_open_media(self):
+        self.shell.ShellExecuteExW.return_value = False
+        with patch.object(card.ct, "get_last_error", return_value=1223), self.assertRaisesRegex(ValueError, "キャンセル"):
+            self.launch()
+        self.write.assert_not_called()
+        self.kernel.WaitForSingleObject.assert_not_called()
+
+    def test_worker_result_requires_exit_and_verified_readback(self):
+        def run_as(info):
+            args = info._obj
+            self.assertEqual(args.verb, "runas")
+            self.assertEqual(args.file, sys._base_executable)
+            self.assertIn(str(Path(card.__file__).resolve()), args.args)
+            self.code = card.main(["worker", *args.args.split(" worker ")[1].split()])
+            args.process = 123
+            return True
+
+        def exit_code(handle, result):
+            self.assertEqual(handle, 123)
+            result._obj.value = self.code
+            return True
+
+        self.shell.ShellExecuteExW.side_effect = run_as
+        self.kernel.GetExitCodeProcess.side_effect = exit_code
+        self.write.side_effect = lambda image, identity, sha, report: report("verify", 100)
+        self.launch()
+        self.assertEqual(self.events, [("elevate", 0), ("verify", 100)])
+        self.write.side_effect = lambda image, identity, sha, report: report("write", 100)
+        with self.assertRaisesRegex(ValueError, "中断"):
+            self.launch()
+        self.write.side_effect = ValueError("照合失敗")
+        with self.assertRaisesRegex(ValueError, "照合失敗"):
+            self.launch()
+        self.assertEqual(self.kernel.CloseHandle.call_count, 3)
+
+
+class ImageAndWrite(unittest.TestCase):
+    def setUp(self):
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.home = Path(temporary.name).resolve()
+        self.image = sd.destination(self.home, "piecar_bt")
+        self.image.parent.mkdir(parents=True)
+        self.assertEqual(self.image, self.home / "bin/piecar_bt/piecar_bt.img")
+        self.assertEqual(sd.destination(self.home, "piecar_direct"), self.home / "bin/piecar_direct/piecar_direct.img")
+        header = bytearray(512)
+        header[-2:] = b"\x55\xaa"
+        for i, part in enumerate(sd.PARTITIONS):
+            struct.pack_into("<B3xII", header, 450 + i * 16, *part)
+        self.content = bytes(header) + b"\xa5" * 1024
+        self.sha = sha256(self.content).hexdigest()
+        self.image.write_bytes(self.content)
+        self.manifest = self.image.with_suffix(".manifest.json")
+        self.info = dict(product="piecar_bt", format=sd.PRODUCTS["piecar_bt"], base_sha256=sd.SHA, image_sha256=self.sha)
+        self.manifest.write_text(json.dumps(self.info), encoding="utf-8")
+        self.image.with_suffix(".img.sha256").write_text(f"{self.sha}  {self.image.name}\n", encoding="utf-8")
+        self.enterContext(patch.object(sd, "IMAGE_BYTES", len(self.content)))
+        self.enterContext(patch.object(card, "CHUNK", 1024))
+        self.enterContext(patch.object(win, "image_reader", os.open))
+
+    def test_success_exact_bytes_flush_readback_and_progress(self):
+        target = FakeCard(b"\0" * 2048)
+        events = []
+        with patch.object(win, "locked_card", return_value=nullcontext(target)) as lock:
+            card.write_card(self.image, "id", self.sha, lambda *args: events.append(args))
+        lock.assert_called_once_with("id", len(self.content), self.image)
+        self.assertEqual(target.getvalue(), self.content + bytes(512))
+        self.assertEqual([phase for phase, value in events if value == 0], ["check", "lock", "write", "verify"])
+        self.assertEqual(events[-1], ("verify", 100))
+
+    def test_bad_source_never_opens_target(self):
+        with patch.object(win, "locked_card") as lock:
+            with self.assertRaises(ValueError):
+                card.write_card(self.image, "id", "0"*64, Mock())
+            self.image.write_bytes(self.content[:-1] + b"!")
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                card.write_card(self.image, "id", self.sha, Mock())
+            self.image.write_bytes(bytes(len(self.content)))
+            with self.assertRaisesRegex(ValueError, "パーティション"):
+                card.write_card(self.image, "id", self.sha, Mock())
+            self.manifest.write_text(json.dumps(dict(self.info, product="piecar_direct")), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "機種"):
+                card.write_card(self.image, "id", self.sha, Mock())
+            lock.assert_not_called()
+
+    def test_reject_partial_write_and_corrupt_readback(self):
+        with self.assertRaisesRegex(OSError, "途中"):
+            card.transfer(BytesIO(b"short"), FakeCard(), 512, self.sha, Mock())
+
+        class Corrupt(FakeCard):
+            def flush(self):
+                super().flush()
+                self.seek(800)
+                self.write(b"!")
+
+        with self.assertRaisesRegex(ValueError, "読み戻し"):
+            card.transfer(BytesIO(self.content), Corrupt(), len(self.content), self.sha, Mock())
+
+    def test_reject_old_and_malformed_manifests_before_opening_target(self):
+        with patch.object(win, "locked_card") as lock:
+            for data in ([], dict(self.info, format="aidiy-piecar-sd-v3"), dict(self.info, image_sha256=None)):
+                self.manifest.write_text(json.dumps(data), encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    card.write_card(self.image, "id", self.sha, Mock())
+            lock.assert_not_called()
+
+    def test_both_checks_reject_missing_and_data_only_files(self):
+        for product in sd.PRODUCTS:
+            folder = self.home / "empty"
+            image = sd.destination(folder, product)
+            image.parent.mkdir(parents=True)
+            (image.parent / "old-version.img").write_bytes(b"old")
+            with patch.object(sd, "fetch") as fetch, self.assertRaises(ValueError):
+                sd.build(Path("_build.py"), folder, product, check=True)
+            fetch.assert_not_called()
+            image.write_bytes(b"FAT32")
+            with self.assertRaises(ValueError):
+                sd.verify(image)
+
+
+if __name__ == "__main__":
+    unittest.main()

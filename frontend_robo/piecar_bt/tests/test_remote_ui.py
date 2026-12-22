@@ -153,6 +153,7 @@ class RemoteUI(unittest.TestCase):
             root = Path(tmp)
             shutil.copytree(ROBO / "desktop", root / "desktop")
             shutil.copytree(ASSETS, root / "piecar/assets")
+            shutil.copy(ROBO / "piecar/sd_image.py", root / "piecar")
             for app, env, command in ((TINY, ".tinybit", "aidiy_tinybit"), (PIE, ".piecar", "aidiy_piecar_bt")):
                 copy = root / app.relative_to(ROBO)
                 shutil.copytree(app, copy)

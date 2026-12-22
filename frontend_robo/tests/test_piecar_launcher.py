@@ -28,7 +28,8 @@ class Launcher(unittest.TestCase):
             root = home / "piecar_bt"
             shutil.copytree(ROBO / "piecar", home / "piecar", ignore=shutil.ignore_patterns(".piecar", ".piecar.lock"))
             shutil.copytree(ROBO / "desktop", home / "desktop")
-            shutil.copytree(ROBO / "piecar_bt", home / "piecar_bt")
+            shutil.copytree(ROBO / "piecar_bt", home / "piecar_bt",
+                            ignore=shutil.ignore_patterns(".piecar", ".piecar.lock", "__pycache__"))
             work = root / ".piecar"
             exe = common._python(work, root)
             exe.parent.mkdir(parents=True)
@@ -107,6 +108,7 @@ class Launcher(unittest.TestCase):
                     shutil.copytree(ROBO / product / program / "remote", root / program / "remote")
                     if program == "aidiy_piecar_bt":
                         shutil.copytree(ROBO / "piecar/assets", home / "piecar/assets")
+                        shutil.copy(ROBO / "piecar/sd_image.py", home / "piecar")
                     runtime = root / env / "node_modules/electron"
                     (runtime / "dist").mkdir(parents=True)
                     (runtime / "dist/mock-electron").touch()

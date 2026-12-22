@@ -282,7 +282,7 @@ test("Windows selects once then authenticates only that device, and cancels befo
   for (const result of ["registered","paired","unknown","cancelled","failed","timeout","mismatch","abort"]) {
     const doc=new Element(), device=new Element(), tx=new Element(), events=new Element(), order=[];
     const fields=Object.fromEntries(["connect","connect-label","disconnect","status","range","lines","pause-video",
-      "photo-status","btSettings","pairResult"].map(id=>[id,new Element()]));
+      "photo-status","btSettings","pairResult","linkResult"].map(id=>[id,new Element()]));
     doc.getElementById=id=>fields[id];
     doc.querySelectorAll=()=>[];
     let finish;
@@ -308,10 +308,55 @@ test("Windows selects once then authenticates only that device, and cancels befo
       if(result==="abort") await fields.disconnect.fire("click");
       finish(result==="abort"?"paired":result);
       await request;
+      if (result==="failed") assert.match(fields.linkResult.textContent,/デバイスの追加.*すべてのデバイスを表示/);
       assert.deepEqual(order,["choose","auth",...(["registered","paired","unknown"].includes(result)
         ? ["gatt","?#"] : result==="abort"?["abort"]:[])]);
     } finally {page.close();}
   }
+});
+
+test("SD 再作成後の接続失敗、サービス検索の時間切れ、映像停止中の再接続",async()=>{
+  const doc=new Element(),device=new Element(),events=new Element(),tx=new Element(),writes=[];
+  const fields=Object.fromEntries(["connect","disconnect","status","range","lines","linkResult",
+    "camera-tab","pause-video","photo-status","pc-status"].map(id=>[id,new Element()]));
+  doc.getElementById=id=>fields[id];
+  doc.querySelectorAll=()=>[];
+  tx.startNotifications=async()=>{};
+  const rx={writeValueWithResponse:async data=>writes.push(new TextDecoder().decode(data))};
+  let attempts=0,closed=0,late;
+  const service={getCharacteristic:async id=>id.startsWith("6e400002")?rx:tx};
+  device.gatt={
+    async connect(){
+      attempts++;
+      if(attempts===1) throw new DOMException("Connection attempt failed.","NetworkError");
+      if(attempts===2) return {getPrimaryService:()=>new Promise(resolve=>{late=resolve;})};
+      return {getPrimaryService:async()=>service};
+    },
+    disconnect(){closed++;}
+  };
+  const page=setupPage(doc,{requestDevice:async()=>device},{events,serviceTimeoutMs:20,
+    pairSelected:async()=>"paired",openSettings:assert.fail});
+  try {
+    await fields["pause-video"].fire("click");
+    await fields.connect.fire("click");
+    assert.match(fields.linkResult.textContent,/SDを書き直した後.*再登録/);
+    await fields.connect.fire("click");
+    assert.equal(fields.connect.disabled,false);
+    assert.match(fields.status.textContent,/時間切れ.*もう一度/);
+    assert.equal(closed,2);
+    assert.deepEqual(writes,[]);
+    await fields.connect.fire("click");
+    late(service);
+    for(const text of ["CSD4#","C3#","PC1#","V3#","S34.12,00000#"]){
+      await tx.fire("characteristicvaluechanged",{target:{value:new TextEncoder().encode(text)}});
+    }
+    assert.equal(attempts,3);
+    assert.equal(fields.status.textContent,"接続済み · V4.0 実機");
+    assert.equal(fields.range.textContent,"34.12 cm");
+    assert.equal(fields["photo-status"].textContent,"映像を停止中");
+    assert.equal(fields["pc-status"].textContent,"映像を停止中");
+    assert.deepEqual(writes,["?#","V3#"]);
+  } finally {page.close();}
 });
 
 test("no camera service allows manual controls, and sensor stop messages follow live samples",async()=>{
@@ -483,7 +528,7 @@ test("one exposure, automatic page reads, CRC check, and release", async () => {
   assert.equal(releases, 2);
 });
 
-test("live view and manual hold remain independent before a frame, after expiry and on pause", async () => {
+function liveRemote(onWrite, frameGapMs=40, {power, numeric=false}={}) {
   const fields = Object.fromEntries(["connect","disconnect","status","lines","range","pause-video","camera-tab",
     "photo-image","photo-status","photo-placeholder","drive-hint"].map(id=>[id,new Element()]));
   fields["photo-image"].hidden=true;
@@ -497,10 +542,11 @@ test("live view and manual hold remain independent before a frame, after expiry 
   const writes=[];
   let request;
   const rx={async writeValueWithResponse(data){
-    writes.push(data.slice());
-    if(data[0]===240) request=data.slice();
-    const command=new TextDecoder().decode(data);
-    if(command==="?#") for(const f of ["C3#","C4#","CI#","CJ#","PC1#"]) await notify(f);
+    const command=data[0]===0xf0 ? "start" : data[0]===0xf1 ? "end" : new TextDecoder().decode(data);
+    writes.push(command);
+    if(command==="start") request=data.slice();
+    if (onWrite) await onWrite(command);
+    if(command==="?#") for(const f of ["C3#","C4#",...(numeric?["C5#"]:[]),"CI#","CJ#","PC1#"]) await notify(f);
     if(command==="V3#") await notify("V3#");
     if(data[0]===72) await notify("S33.00,00000#");
   }};
@@ -508,31 +554,77 @@ test("live view and manual hold remain independent before a frame, after expiry 
     if(id.startsWith("d8591005")) throw Error("fixed");
     return id.startsWith("6e400002") ? rx : tx;
   }})})};
-  const old=globalThis.Image;
-  globalThis.Image=class {async decode(){}};
-  const page=setupPage(doc,{requestDevice:async()=>device},{events,staleMs:80});
-  try {
-    await fields.connect.fire("click");
-    await until(()=>request);
-    assert.equal(fields["photo-image"].hidden,true);
-    assert.equal(forward.disabled,false);
-    await forward.fire("pointerdown",{button:0,pointerId:1});
-    await until(()=>writes.some(x=>x[0]===71));
+  const page=setupPage(doc,{requestDevice:async()=>device},{events,staleMs:80,frameGapMs,
+    readMotorPower:power ? async()=>power : undefined});
+  async function frame() {
     const key=await crypto.subtle.importKey("raw",request.slice(1),"AES-GCM",false,["encrypt"]);
     const iv=new Uint8Array(12), img=Uint8Array.of(255,216,10,255,217);
     const encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:Uint8Array.of(1,0,0,0)},key,img);
     const bytes=new Uint8Array([255,1,0,0,0,0,0,33,0,...iv,...new Uint8Array(encrypted)]);
-    await notify(new DataView(bytes.buffer));
+    return notify(new DataView(bytes.buffer));
+  }
+  return {page,fields,forward,events,writes,frame,notify};
+}
+
+test("BTはC5通知を受けた車体にPC設定の数値を送り、未対応の車体には速度段階を送る", async () => {
+  for (const numeric of [true,false]) {
+    const {page,fields,forward,events,writes}=liveRemote(undefined,40,{numeric,power:["24","27","30"]});
+    try {
+      await fields.connect.fire("click");
+      await until(()=>writes.includes("start"));
+      assert.equal(writes.some(code=>code.startsWith("G")),false);
+      await forward.fire("pointerdown",{button:0,pointerId:2});
+      await until(()=>writes.some(code=>code.startsWith("G")));
+      assert.deepEqual(writes.filter(code=>code==="end"||code.startsWith("G")),["end",numeric?"GA24#":"GA1#"]);
+      await events.fire("pointerup",{pointerId:2});
+      await until(()=>writes.includes("0#"));
+    } finally { page.close(); }
+  }
+});
+
+test("押下時に車載映像の取得だけを止め、長押し中は最後の画像と「操作中」を表示し、解放後に再開する", async () => {
+  const {page,fields,forward,events,writes,frame}=liveRemote();
+  const old=globalThis.Image;
+  globalThis.Image=class {async decode(){}};
+  try {
+    await fields.connect.fire("click");
+    await until(()=>writes.includes("start"));
+    await frame();
     await until(()=>!fields["photo-image"].hidden);
+    const lastImage=fields["photo-image"].src;
     assert.equal(forward.disabled,false);
-    await until(()=>fields["photo-image"].hidden);
-    assert.equal(forward.disabled,false);
-    await fields["pause-video"].fire("click");
-    await until(()=>writes.some(x=>x[0]===241));
-    await until(()=>writes.some(x=>x[0]===82)); // Renew while the camera is paused.
-    assert.ok(!writes.some(x=>x[0]===48));
+    await forward.fire("pointerdown",{button:0,pointerId:1});
+    assert.equal(fields["photo-image"].hidden,false);
+    assert.equal(fields["photo-status"].textContent,"操作中");
+    await until(()=>writes.includes("GA1#"));
+    await frame(); // すでに送信されていた通知は表示しない。
+    await until(()=>writes.includes("R#"));
+    assert.equal(fields["photo-image"].hidden,false);
+    assert.equal(fields["photo-image"].src,lastImage);
+    assert.equal(fields["photo-placeholder"].hidden,true);
+    assert.equal(fields["photo-status"].textContent,"操作中");
+    assert.deepEqual(writes.filter(x=>!x.startsWith("H")),["?#","V3#","start","end","GA1#","R#"]);
     await events.fire("pointerup",{pointerId:1});
-    await until(()=>writes.some(x=>x[0]===48));
+    await until(()=>writes.filter(x=>x==="start").length===2);
+    assert.deepEqual(writes.filter(x=>!x.startsWith("H")).slice(-2),["0#","start"]);
+    assert.equal(fields["photo-image"].src,lastImage);
+    assert.equal(fields["photo-image"].hidden,false);
+    assert.notEqual(fields["photo-status"].textContent,"操作中");
+    await frame();
+    await until(()=>fields["photo-image"].src!==lastImage && !fields["photo-image"].hidden);
+    await until(()=>fields["photo-image"].hidden); // 無操作中の画像失効でも走行できる。
+    assert.equal(forward.disabled,false);
+    await events.fire("keydown",{code:"KeyW",preventDefault(){}});
+    await until(()=>writes.filter(x=>x==="GA1#").length===2);
+    assert.equal(fields["photo-status"].textContent,"操作中");
+    await fields["pause-video"].fire("click");
+    await events.fire("keyup",{code:"KeyW"});
+    await until(()=>writes.filter(x=>x==="0#").length===2);
+    await new Promise(resolve=>setTimeout(resolve,90));
+    assert.equal(fields["photo-status"].textContent,"映像を停止中");
+    assert.equal(writes.filter(x=>x==="start").length,2);
+    await fields["pause-video"].fire("click");
+    await until(()=>writes.filter(x=>x==="start").length===3);
     assert.equal(forward.disabled,false);
 
   } finally {
@@ -540,6 +632,51 @@ test("live view and manual hold remain independent before a frame, after expiry 
     if (old===undefined) delete globalThis.Image;
     else globalThis.Image=old;
   }
+});
+
+test("映像開始の応答待ちで短押ししても停止を先に送り、離した後に走行しない",async()=>{
+  let finish;
+  const {page,fields,forward,events,writes}=liveRemote(command=>{
+    if(command==="start" && !finish) return new Promise(resolve=>{finish=resolve;});
+  });
+  try {
+    await fields.connect.fire("click");
+    await until(()=>finish);
+    await forward.fire("pointerdown",{button:0,pointerId:2});
+    await events.fire("pointercancel",{pointerId:2});
+    finish();
+    await until(()=>writes.filter(x=>x==="start").length===2);
+    assert.deepEqual(writes.filter(x=>!x.startsWith("H")),["?#","V3#","start","0#","end","start"]);
+  } finally { finish?.(); page.close(); }
+});
+
+test("停止の応答中や連続操作の合間は映像を再開しない",async()=>{
+  let finish;
+  const {page,fields,events,writes,notify}=liveRemote(command=>{
+    if(command==="0#" && !finish) return new Promise(resolve=>{finish=resolve;});
+  });
+  const key=()=>events.fire("keydown",{code:"ArrowUp",preventDefault(){}});
+  try {
+    await fields.connect.fire("click");
+    await until(()=>writes.includes("start"));
+    await key();
+    await until(()=>writes.includes("GA1#"));
+    await events.fire("keyup",{code:"ArrowUp"});
+    await until(()=>finish);
+    await new Promise(resolve=>setTimeout(resolve,80));
+    assert.equal(writes.filter(x=>x==="start").length,1);
+    finish();
+    await until(()=>fields["photo-status"].textContent==="画像待ち…");
+    await key();
+    await until(()=>writes.filter(x=>x==="GA1#").length===2);
+    await fields["pause-video"].fire("click");
+    await fields["pause-video"].fire("click");
+    await new Promise(resolve=>setTimeout(resolve,80));
+    assert.equal(writes.filter(x=>x==="start").length,1);
+    await notify("XO#");
+    await until(()=>writes.filter(x=>x==="start").length===2);
+    assert.deepEqual(writes.filter(x=>!x.startsWith("H")).slice(-6),["end","GA1#","0#","GA1#","0#","start"]);
+  } finally { finish?.(); page.close(); }
 });
 
 async function until(check, timeout = 2000) {
@@ -550,7 +687,7 @@ async function until(check, timeout = 2000) {
   }
 }
 
-for (const ending of ["switch", "disconnect", "hide", "pan", "fixed"]) test(`still camera refresh expires stale frame and handles ${ending}`, async () => {
+for (const ending of ["hold", "legacy", "switch", "disconnect", "hide", "pan", "fixed"]) test(`still camera refresh expires stale frame and handles ${ending}`, async () => {
   const {checksum32} = require("../aidiy_piecar_bt/remote/remote.js");
   const jpeg = Uint8Array.of(255, 216, 10, 20, 255, 217);
   const fields = Object.fromEntries(
@@ -570,6 +707,8 @@ for (const ending of ["switch", "disconnect", "hide", "pan", "fixed"]) test(`sti
   doc.getElementById = key => fields[key];
   const tx = new Element(), device = new Element();
   let captures = 0, disconnects = 0, releases = 0, modes = 0;
+  const holdDuringCapture = ending === "hold" || ending === "legacy";
+  let lastImage;
   let waitingSecond=true;
   const finishRead=()=>{waitingSecond=false;};
   const notify = frame => tx.fire("characteristicvaluechanged", {target: {value: new TextEncoder().encode(frame)}});
@@ -578,8 +717,8 @@ for (const ending of ["switch", "disconnect", "hide", "pan", "fixed"]) test(`sti
     const command = new TextDecoder().decode(data);
     wire.push(command);
     if (command === "?#") {
-      if (ending === "switch") { await notify("C3#"); await notify("C4#"); }
-      await notify("CI#");
+      if (ending === "hold") { await notify("C3#"); await notify("C4#"); }
+      if (ending !== "legacy") await notify("CI#");
       await notify("PC1#");
     }
     if (command === "V3#") { modes++; await notify("V3#"); }
@@ -587,10 +726,15 @@ for (const ending of ["switch", "disconnect", "hide", "pan", "fixed"]) test(`sti
   }};
   const control = {async writeValueWithResponse(val) {
     const cmd = val instanceof DataView ? val.getUint8(0) : val[0];
-    if (cmd === 3) releases++;
+    if (cmd === 3) { releases++; wire.push("release"); }
     if (cmd === 1) {
       captures++;
       wire.push("capture");
+      // 2枚目の要求と同時に押す。短縮した画像期限とテスト側のポーリングを競合させない。
+      if (holdDuringCapture && captures === 2) {
+        lastImage = fields["photo-image"].src;
+        forward.fire("pointerdown",{button:0,pointerId:8});
+      }
     }
   }};
   const meta = {async readValue() {
@@ -659,14 +803,26 @@ for (const ending of ["switch", "disconnect", "hide", "pan", "fixed"]) test(`sti
     assert.match(fields["photo-image"].src, /^blob:/);
     assert.equal(fields["photo-placeholder"].hidden, true);
     await until(() => captures === 2);
-    if (ending === "switch") {
-      assert.equal(modes,1,"image updates do not restart the control session");
+    if (holdDuringCapture) {
+      const movement = ending === "hold" ? "GA1#" : "PF1#";
       assert.equal(forward.disabled,false);
-      await forward.fire("pointerdown",{button:0,pointerId:8});
-      await until(()=>wire.includes("GA1#")); // Second snapshot remains in flight.
+      assert.equal(fields["photo-image"].hidden,false);
+      assert.equal(fields["photo-status"].textContent,"操作中");
+      await until(()=>wire.includes(movement));
+      assert.equal(releases,2);
+      assert.ok(wire.lastIndexOf("release") < wire.indexOf(movement));
+      await new Promise(resolve=>setTimeout(resolve,125));
+      assert.equal(captures,2,"操作中は次の静止画を取得しない");
+      assert.equal(fields["photo-image"].src,lastImage);
+      assert.equal(fields["photo-image"].hidden,false);
+      assert.equal(fields["photo-status"].textContent,"操作中");
+      finishRead();
       await events.fire("pointerup",{pointerId:8});
-      await until(()=>wire.includes("0#"));
-      assert.equal(captures,2);
+      await until(()=>captures>=3 && !fields["photo-image"].hidden && fields["photo-image"].src!==lastImage);
+      assert.ok(wire.indexOf("0#") > wire.indexOf(movement));
+      assert.ok(wire.indexOf("0#") < wire.lastIndexOf("capture"));
+      assert.equal(modes,ending==="hold" ? 1 : 0);
+      return;
     }
     assert.equal(disconnects, 0);
     assert.equal(fields["photo-image"].hidden, false);

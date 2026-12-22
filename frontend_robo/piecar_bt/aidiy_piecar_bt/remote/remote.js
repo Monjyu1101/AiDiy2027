@@ -51,6 +51,7 @@ function parseFrame(frame) {
   if (frame === "C2#") return {type: "turns"};
   if (frame === "C3#") return {type: "standard-capable"};
   if (frame === "C4#") return {type: "hold-capable"};
+  if (frame === "C5#") return {type: "pwm-capable"};
   if (frame === "CI#") return {type: "camera-independent"};
   if (frame === "CJ#") return {type: "live-capable"};
   if (frame === "XJ#") return {type: "live-error"};
@@ -172,7 +173,7 @@ async function readPhoto(camera, {signal, progress = () => {}, wait = pause, can
   }
 }
 
-function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.requestDevice(options), checkBluetooth, checkPairing, pairSelected, cancelPairing, record = () => {}, saveLog, openSettings, staleMs = 3500, frameGapMs = 300, retryMs = 1500, media = globalThis.navigator?.mediaDevices, events = doc.defaultView} = {}) {
+function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.requestDevice(options), checkBluetooth, checkPairing, pairSelected, cancelPairing, readMotorPower, record = () => {}, saveLog, openSettings, staleMs = 3500, frameGapMs = 300, retryMs = 1500, serviceTimeoutMs = 20000, media = globalThis.navigator?.mediaDevices, events = doc.defaultView} = {}) {
   const get = id => doc.getElementById(id);
   const buttons = [...doc.querySelectorAll("[data-command]")];
   const speedButtons = [...doc.querySelectorAll("[data-speed]")].filter(button => button.dataset?.speed);
@@ -268,11 +269,29 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
         ? "OS のカメラ利用設定を確認してください" : "外部カメラを開けませんでした");
     }
   }
-  let photoUrl = null, staleTimer = null, nextFrame = null;
+  let photoUrl = null, photoFrozen = false, staleTimer = null, nextFrame = null;
+  function displayPhoto(url) {
+    clearTimeout(staleTimer);
+    const previous = photoUrl;
+    photoImage.src = photoUrl = url;
+    photoFrozen = false;
+    photoImage.hidden = false;
+    if (placeholder) placeholder.hidden = true;
+    if (previous) URL.revokeObjectURL(previous);
+  }
+  function expirePhoto(c) {
+    clearTimeout(staleTimer);
+    staleTimer = setTimeout(() => {
+      clearPhoto();
+      if (c === connection && cameraSelected()) photoStatus.textContent = "次の画像を待っています";
+      redraw();
+    }, staleMs);
+  }
   function clearPhoto() {
     clearTimeout(staleTimer);
     if (photoUrl) URL.revokeObjectURL(photoUrl);
     photoUrl = null;
+    photoFrozen = false;
     if (photoImage) {
       photoImage.removeAttribute("src");
       photoImage.hidden = true;
@@ -283,10 +302,11 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
   let connection = null;
   const pcReport = get("pcReport"), readLog = get("readLog"), pcCheck = get("pcCheck");
   const show = (id,text) => { const el=get(id); if (el) el.textContent = text; };
-  const status = label => {
+  const status = (label, detail = label) => {
     show("status",label);
-    show("linkResult",label);
+    show("linkResult",detail);
   };
+  const addDeviceHelp = "「Bluetooth 設定」→「デバイスの追加」→「Bluetooth」で AiDiy PieCar を選びます。見えない場合は「すべてのデバイスを表示」を押してください。";
   let checking = false, adapterProblem = null, pairing = "unknown", settingsOpened = false;
   const needsPairing = () => pairing === "unpaired" && !!openSettings;
   function showSettings() {
@@ -333,7 +353,8 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
       const c=connection;
       if (!c?.ready || !c.standard || !c.canHold || !manualAvailable() || c.pendingStop) return false;
       if (!motorSlot(c)) return "busy";
-      return write(c,first ? "G"+dir+speed+"#" : "R#");
+      const output = c.canPwm && c.power ? c.power[Number(speed)-1] : speed;
+      return write(c,first ? "G"+dir+output+"#" : "R#");
     },
     onFailure:stop,
   });
@@ -361,7 +382,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
       status(reason);
     },
   });
-  const canPan = c => c === connection && !!c?.camera?.pan && cameraSelected() && !!photoUrl &&
+  const canPan = c => c === connection && !!c?.camera?.pan && cameraSelected() && !!photoUrl && !photoFrozen &&
     !doc.hidden && doc.hasFocus?.() !== false && !doc.querySelector?.("main")?.inert && !get("select")?.open;
   const canPowerOff = () => connection?.sd && connection.ready && connection.standard &&
     videoStopped() && !driving() && !connection.photo && !connection.pendingStop;
@@ -374,12 +395,14 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
     const lineStop = connection?.sensorStop === "XL", nearStop = connection?.sensorStop === "XO";
     const videoOff = videoStopped();
     if (pauseVideo) pauseVideo.hidden = !!noOnboardVideo();
+    if (cameraSelected() && connection?.cameraHeld) photoStatus.textContent = "操作中";
     show("drive-hint", !connection?.ready ? "接続後、映像とセンサーを確認してください" :
       lineStop ? "ラインが全点黒（11111）・全方向を停止" :
       nearStop ? "前方 2 cm 以下・後退以外を停止" :
-      photoUrl || (selected === "pc" && external?.stream && pcPlaceholder?.hidden)
-        ? "映像を見ながら操作できます"
-        : "映像がない間は車体と周囲を直接確認してください");
+      cameraSelected() && connection.cameraHeld ? "" :
+      photoUrl ? "車体と周囲を直接確認してください" :
+      selected === "pc" && external?.stream && pcPlaceholder?.hidden ? "映像を見ながら操作できます" :
+      "映像がない間は車体と周囲を直接確認してください");
     get("drive-hint")?.classList?.toggle("warn",lineStop || nearStop);
     get("lines")?.classList?.toggle("warn",lineStop);
     get("range")?.classList?.toggle("warn",nearStop);
@@ -396,7 +419,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
           "初回は車輪を浮かせて、\n低速・短い押下で確認してください。";
       }
     }
-    if (panPanel) panPanel.hidden = !(connection?.camera?.pan && cameraSelected() && photoUrl);
+    if (panPanel) panPanel.hidden = !(connection?.camera?.pan && cameraSelected() && photoUrl && !photoFrozen);
     for (const button of panButtons) button.disabled = !!connection?.panning || driving();
     connect.disabled = !!connection || !bluetooth || checking;
     const label = get("connect-label");
@@ -423,7 +446,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
     }
   };
 
-  function close(label = "未接続") {
+  function close(label = "未接続", detail = label) {
     const c = connection;
     connection = null;
     if (powerDialog?.open) powerDialog.close();
@@ -437,6 +460,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
       if (c.authorizing) cancelPairing?.();
       c.cancelPicker?.();
       clearInterval(c.timer);
+      c.cancelDiscovery?.();
       clearTimeout(c.powerTimer);
       clearTimeout(c.live?.timer);
       c.live = null;
@@ -449,7 +473,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
     get("lines").textContent = "-----";
     clearPhoto();
     if (photoStatus) photoStatus.textContent = "Bluetooth未接続";
-    status(label);
+    status(label, detail);
     redraw();
   }
 
@@ -459,6 +483,14 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
     if (powerConfirm) powerConfirm.disabled = true;
     try {
       await c.rx.writeValueWithResponse(controlBytes(command, c.live?.number));
+      if (command === "0#" && c === connection && c.cameraHeld && !driving() && !c.pendingStop) {
+        // 解放時点ではまだ走行指令の送信中の場合がある。停止の書き込み完了から間隔を空ける。
+        c.cameraHeld = false;
+        if (cameraSelected()) photoStatus.textContent = "画像待ち…";
+        if (photoFrozen) expirePhoto(c);
+        redraw();
+        schedulePhoto(frameGapMs);
+      }
       if (command === "?#" && !c.helloSent && c === connection) {
         c.helloSent = true;
         record("write","hello_accepted");
@@ -489,15 +521,23 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
     if (c.pendingStop) {
       c.pendingStop = false;
       void write(c,"0#");
-    } else if (c.endLive && !c.motionWaiting) {
+    } else if (c.endLive) {
       c.endLive = false;
-      void write(c,Uint8Array.of(0xf1)).catch(()=>{}).then(redraw);
+      void write(c,Uint8Array.of(0xf1)).catch(()=>record("camera","live_stop_failed")).then(redraw);
     } else if (c.switching) c.negotiate?.();
   }
   function motorSlot(c) {
-    const legacyCapture = !!c.photo && !c.cameraIndependent;
-    if (legacyCapture) c.photo.abort();
-    c.motionWaiting = !!c.busy || legacyCapture;
+    if (c.camera && !c.cameraHeld) {
+      // 押下時に次の撮影も受信中の画像も取り消す。手動の「映像を停止」とは別に管理する。
+      c.cameraHeld = true;
+      clearTimeout(nextFrame);
+      clearTimeout(staleTimer);
+      photoFrozen = !!photoUrl;
+      c.photo?.abort();
+      if (c.live) endLive(c, {keepPhoto:true});
+      else redraw();
+    }
+    c.motionWaiting = !!c.busy || !!c.photo || !!c.endLive;
     return !c.motionWaiting;
   }
   async function cameraGatt(c, signal, operation, cleanup=false) {
@@ -568,6 +608,10 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
       c.cancelPicker = null;
       if (!stillHere()) return;
       stage("device_selected");
+      if (readMotorPower) {
+        c.power = await readMotorPower();
+        if (!stillHere()) return;
+      }
       if (pairSelected) {
         c.authorizing = true;
         status("認証を確認中…");
@@ -580,7 +624,8 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
         if (result === "cancelled") return close("認証を中止しました");
         if (result === "mismatch") return close("選んだ機器を確認できませんでした");
         if (result === "timeout") return close("認証が時間切れです。もう一度接続してください");
-        if (result === "failed") return close("認証失敗。「PC環境」で登録を確認してください");
+        if (result === "failed") return close("認証失敗。「PC環境」から機器を追加してください", addDeviceHelp);
+        c.wasPaired = result === "paired";
         if (result === "paired" || result === "registered") {
           pairing = "paired";
           show("pairResult","Windows に AiDiy PieCar の登録があります");
@@ -601,7 +646,21 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
         close("Bluetoothが切断されました");
       };
       c.device.addEventListener("gattserverdisconnected", c.onDisconnect);
-      const service = await gatt.getPrimaryService(piecarUUID(1));
+      // 再登録直後、Windows 側のサービス検索が応答しない場合も手動でやり直せるようにする。
+      status("車体の通信を準備中…");
+      let discoveryTimer;
+      const service = await Promise.race([
+        gatt.getPrimaryService(piecarUUID(1)),
+        new Promise((resolve,reject) => {
+          c.cancelDiscovery = () => resolve(null);
+          discoveryTimer = setTimeout(() => reject(new DOMException(
+            "車体の通信準備が時間切れです。もう一度接続してください。", "TimeoutError")), serviceTimeoutMs);
+        }),
+      ]).finally(() => {
+        clearTimeout(discoveryTimer);
+        c.cancelDiscovery = null;
+      });
+      if (!stillHere()) return;
       c.service = service;
       stage("service_found");
       c.rx = await service.getCharacteristic(piecarUUID(2));
@@ -622,7 +681,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
           if (stillHere()) record("camera","service_missing "+errorKind(error));
         }
         if (stillHere() && c.camera) record("camera","service_found");
-        if (stillHere() && !paused) photoStatus.textContent = c.camera ? "カメラ待機中" : "車載カメラ無効";
+        if (stillHere()) photoStatus.textContent = !c.camera ? "車載カメラ無効" : paused ? "映像を停止中" : "カメラ待機中";
       }
       if (!stillHere()) return;
       function connected() {
@@ -630,6 +689,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
         stage("ready");
         record("protocol", c.standard ? "V3" : "PC1");
         show("pairResult","この PC から Pi に接続できました");
+        if (paused) show("pc-status","映像を停止中");
         pcCheck?.classList.remove("warn");
         pcCheck?.classList.add("ready");
         c.lastRx = Date.now();
@@ -676,6 +736,8 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
           if (!c.ready) c.canStandard = true;
         } else if (frame?.type === "hold-capable") {
           if (!c.ready) c.canHold = true;
+        } else if (frame?.type === "pwm-capable") {
+          if (!c.ready) c.canPwm = true;
         } else if (frame?.type === "hello") {
           if (c.ready || c.switching) return;
           record("notify","PC1");
@@ -747,6 +809,11 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
     } catch (e) {
       if (!stillHere()) return;
       record("error",c.stage+" "+errorKind(e));
+      if (c.stage === "device_selected" && c.wasPaired && e.name === "NetworkError" && openSettings) {
+        return close("接続失敗。「PC環境」で登録を確認してください",
+          "車体の電源と距離を確認してください。SDを書き直した後は、Windowsで対象の AiDiy PieCar の古い登録を削除して再登録します。" + addDeviceHelp);
+      }
+      if (c.stage === "gatt_connected" && e.name === "TimeoutError") return close(e.message);
       close(e.name === "NotFoundError" ? (c.device ? "PieCar の通信サービスが見つかりません" : "機器の選択を終了しました") : `接続できませんでした：${e.message}`);
     }
   }
@@ -818,20 +885,28 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
     redraw();
     stop();
   });
+  function canAcquire(c) {
+    return cameraSelected() && !doc.hidden && c?.ready && c.camera && !c.photo && !c.live &&
+      !c.cameraHeld && !driving();
+  }
+
   function schedulePhoto(delay = 0) {
     clearTimeout(nextFrame);
-    if (cameraSelected() && !doc.hidden && connection?.ready && connection.camera && !connection.photo) {
+    if (canAcquire(connection)) {
       nextFrame = setTimeout(connection.canLive && connection.standard ? startLive : takePhoto, delay);
     }
   }
 
-  function endLive(c) {
+  function endLive(c, {keepPhoto = false} = {}) {
     if (!c?.live) return;
-    clearTimeout(c.live.timer);
+    const live = c.live;
+    clearTimeout(live.timer);
     c.live = null;
-    c.endLive = true;
-    settleGatt(c);
-    clearPhoto();
+    if (live.requested) {
+      c.endLive = true;
+      settleGatt(c);
+    }
+    if (!keepPhoto) clearPhoto();
     redraw();
   }
 
@@ -847,7 +922,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
 
   async function startLive() {
     const c = connection;
-    if (!cameraSelected() || doc.hidden || !c?.ready || c.photo || c.live || !c.camera) return;
+    if (!canAcquire(c)) return;
     if (c.busy || c.endLive || c.pendingStop || c.motionWaiting) { schedulePhoto(35); return; }
     const live = c.live = {start:performance.now(), count:0};
     const active = () => c === connection && c.live === live && cameraSelected() && !doc.hidden;
@@ -865,12 +940,8 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
           await decoded.decode();
           const now = performance.now(), age = now-at;
           if (!active() || age >= 1100 || number <= (live.number || 0)) return;
-          const previous = photoUrl;
-          photoImage.src = photoUrl = url;
+          displayPhoto(url);
           retained = true;
-          if (previous) URL.revokeObjectURL(previous);
-          photoImage.hidden = false;
-          if (placeholder) placeholder.hidden = true;
           live.number = number;
           c.liveFailures=0;
           const interval = Math.round(now-(live.last || live.start));
@@ -901,15 +972,16 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
         return;
       }
       record("camera","live_start");
+      live.requested = true;
       await write(c, live.receiver.request);
-      live.receiver.request.fill(0);
     } catch { if (active()) failLive(c); }
+    finally { live.receiver?.request.fill(0); }
   }
 
   async function takePhoto() {
     const c = connection;
-    if (!cameraSelected() || doc.hidden || !c?.ready || c.photo || !c.camera) return;
-    if (c.panning || (!c.cameraIndependent && driving())) { schedulePhoto(frameGapMs); return; }
+    if (!canAcquire(c)) return;
+    if (c.panning) { schedulePhoto(frameGapMs); return; }
     c.photo = new AbortController();
     const signal = c.photo.signal;
     const active = () => c === connection && cameraSelected() && !signal.aborted;
@@ -934,17 +1006,9 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
       });
       if (!active()) return;
       cameraResult("received");
-      clearPhoto();
-      photoUrl = URL.createObjectURL(new Blob([image], {type: "image/jpeg"}));
-      photoImage.src = photoUrl;
-      photoImage.hidden = false;
-      if (placeholder) placeholder.hidden = true;
+      displayPhoto(URL.createObjectURL(new Blob([image], {type: "image/jpeg"})));
       photoStatus.textContent = "Bluetooth · カラーJPEG";
-      staleTimer = setTimeout(() => {
-        clearPhoto();
-        if (c===connection && cameraSelected()) photoStatus.textContent="次の画像を待っています";
-        redraw();
-      }, staleMs);
+      expirePhoto(c);
     } catch (error) {
       if (active()) {
         cameraResult(stage+" "+errorKind(error));
@@ -1072,7 +1136,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
         data = await characteristic.readValue();
       } finally {
         c.busy = false;
-        if (c === connection && c.pendingStop) { c.pendingStop = false; void write(c,"0#"); }
+        settleGatt(c);
       }
       if (c !== connection) return;
       const boot = describeBoot(new TextDecoder().decode(data));
@@ -1139,17 +1203,12 @@ if (typeof document !== "undefined") {
   const pick = setupRoboPicker(document,api);
   window.piecarPage = setupPage(document,navigator.bluetooth,{
     checkBluetooth: api.Bluetooth確認,
+    readMotorPower: api.PieCar速度,
     checkPairing: api.PieCar登録確認,
     pairSelected: api.PieCar認証, cancelPairing: api.PieCar認証中止,
     record: api.PieCar記録, saveLog: api.PieCarログ保存, openSettings: api.Bluetooth設定,
     requestDevice: options => pick(navigator.bluetooth,options)
   });
-  const transfer = document.getElementById("transfer");
-  transfer.onclick = async () => {
-    if (transfer.disabled) return;
-    try { await api.SD書き込み(); }
-    catch { window.piecarPage.report("SD書き込みの案内を開けませんでした。"); }
-  };
   api.停止(() => window.piecarPage.stop());
   api.終了前(() => window.piecarPage.close());
   window.addEventListener("pagehide",()=>window.piecarPage.close());

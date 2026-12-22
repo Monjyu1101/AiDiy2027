@@ -133,7 +133,7 @@ function startDesktop({title, kind, environment, appDir, guide, assemblyGuide, d
     win.on('maximize',()=>send('最大化',true))
     win.on('unmaximize',()=>send('最大化',false))
     web.on('did-finish-load',()=>send('最大化',win.isMaximized()))
-    let select, candidates = []
+    let sd, select, candidates = []
     function choose(id) {
       const callback = select
       select = null
@@ -147,15 +147,16 @@ function startDesktop({title, kind, environment, appDir, guide, assemblyGuide, d
     }
     web.on('select-bluetooth-device',(e,devices,callback) => {
       e.preventDefault()
-      if (direct || !isPage(web.getURL())) return callback('')
+      if (sd?.writing || direct || !isPage(web.getURL())) return callback('')
       select = callback
       candidates = devices.filter(deviceMatches)
       send('機器',candidates)
     })
     ipcMain.on('決定',(e,id) => { if (trusted(e)) choose(id) })
-    const product = features({win,web,ipcMain,send,trusted,pins})
+    const product = features({win,web,ipcMain,send,trusted,pins,sdBusy:()=>!!sd?.writing})
     let closing = false
     win.on('close', e => {
+      if (sd?.writing) { e.preventDefault(); return }
       if (product.beforeClose && !product.beforeClose()) { e.preventDefault(); return }
       if (closing || web.isDestroyed() || web.isCrashed()) return
       e.preventDefault()
@@ -166,7 +167,7 @@ function startDesktop({title, kind, environment, appDir, guide, assemblyGuide, d
       product.dispose?.()
       setTimeout(() => { if (!win.isDestroyed()) win.destroy() },1150)
     })
-    web.on('render-process-gone', () => win.destroy())
+    web.on('render-process-gone', () => { if (!sd?.writing) win.destroy() })
     win.on('closed', () => { choose(''); product.dispose?.() })
     win.on('blur', () => send('停止'))
     ipcMain.on('窓',(e,action) => {
@@ -186,12 +187,18 @@ function startDesktop({title, kind, environment, appDir, guide, assemblyGuide, d
       }
     })
     if (kind === 'piecar' || direct) {
-      let pending = false
-      ipcMain.handle('PieCarSD書き込み', async event => {
-        if (!trusted(event) || pending || (direct && !product.canPrepareSd?.())) return false
-        pending = true
-        try { return await require('./sd-write.cjs').showSdWrite({kind,win,dialog,shell,guide}) }
-        finally { pending = false }
+      if (!direct) ipcMain.handle('PieCar速度',event=>{
+        if (!trusted(event)) throw Error('Invalid window')
+        return require('./piecar-speed.cjs').readMotorPower()
+      })
+      sd = require('./sd-write.cjs').createSdWriter({kind,environment,win,dialog,shell,send,
+        canPrepare:() => !closing && !select && !pairingTask && (!direct || product.canPrepareSd?.()),
+      })
+      ipcMain.handle('PieCarSDドライブ', event => trusted(event) && sd.list())
+      ipcMain.handle('PieCarSD書き込み', async (event,key) => {
+        if (!trusted(event)) return false
+        try { return await sd.write(key) }
+        finally { if (!win.isDestroyed() && web.isCrashed() && !sd.writing) win.destroy() }
       })
     }
     const shown = new Promise(resolve => win.once('ready-to-show',()=>{win.show();resolve()}))

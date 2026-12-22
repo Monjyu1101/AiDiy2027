@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; img-src 'self' blob:; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; img-src 'self' blob:; media-src 'self' blob:; connect-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AiDiy PieCar · Wi-Fi Direct</title>
 <link rel="stylesheet" href="../../../tinybit_plus/aidiy_tinybit/remote/style.css">
@@ -11,6 +11,8 @@
 <script defer src="../../../tinybit_plus/aidiy_tinybit/remote/デスクトップ/パネル切替ドラッグ.js"></script>
 <script defer src="../../../desktop/title.js"></script>
 <script defer src="../../../desktop/drive-hold.js"></script>
+<script defer src="../../../desktop/sd-dialog.js"></script>
+  <script defer src="external-camera.js"></script>
 <script defer src="page.js"></script>
 </head>
 <body class="piecar">
@@ -30,12 +32,18 @@
         <button type="button" id="camera-tab" aria-pressed="true" aria-controls="camera-panel">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h12v14H3z M15 10l6-4v12l-6-4"/></svg>車載カメラ
         </button>
+        <button type="button" id="pc-tab" aria-pressed="false" aria-controls="pc-panel">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="10" r="7"/><circle cx="12" cy="10" r="2.5"/><path d="M9 16l-3 5h12l-3-5"/></svg>外部カメラ
+        </button>
       </div>
       <span id="photo-status" class="state camera-state" role="status">未接続</span>
+      <span id="pc-status" class="state camera-state" role="status" hidden>外部カメラ待機中</span>
     </div>
     <form id="camera">
       <span id="onboard-label">車載カメラの接続</span>
       <output id="onboard-source">Wi‑Fi Direct</output>
+      <label for="pc-device" id="pc-label" hidden>外部カメラ</label>
+      <select id="pc-device" hidden><option value="">既定のカメラ</option></select>
     </form>
     <div class="monitor">
       <div id="camera-panel" class="camera-panel">
@@ -46,6 +54,7 @@
               <img id="product-photo" src="../../.piecar/assets/piecar-product.jpg" alt="OSOYOO Raspberry Pi Robot Car V4.0 の製品写真" hidden>
             </div>
             <figcaption>PieCar for OSOYOO V4.0<span>Model X ＋ PWM HAT V1.0 用</span>
+              <span class="raspi-model">＋ Raspberry Pi 3B/4B</span>
               <button type="button" data-window="組み立て" title="OSOYOO V4.0 Lesson 1 をブラウザーで開く">組み立て・配線図（公式）<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4 10 14M10 5H5v14h14v-5"/></svg></button>
             </figcaption>
           </figure>
@@ -55,6 +64,20 @@
           </div>
         </div>
         <img id="photo-image" class="camera-media" alt="PieCarのカメラで撮影した画像" hidden>
+        <span id="inset-label" hidden>車載</span>
+      </div>
+      <div id="pc-panel" class="camera-panel" hidden>
+        <div id="pc-placeholder" class="camera-wait">
+          <div class="camera-examples">
+            <figure><img src="../../../tinybit_plus/aidiy_tinybit/remote/pc-built-in.svg" alt="ノートPCのカメラ"><figcaption>PC内蔵カメラ</figcaption></figure>
+            <figure><img src="../../../tinybit_plus/aidiy_tinybit/remote/usb-camera.svg" alt="USB接続のカメラ"><figcaption>USBカメラ</figcaption></figure>
+          </div>
+          <div class="cameraHelp">
+            <strong id="pc-hint">外部カメラの映像を待っています</strong>
+            <p>PCのカメラで車体と周囲を確認できます。<br>音声は取り込みません。</p>
+          </div>
+        </div>
+        <video id="pc-image" class="camera-media" muted playsinline hidden aria-label="外部カメラの映像"></video>
       </div>
     </div>
     <dl class="sensors" aria-label="Wi‑Fi Direct センサー">
@@ -87,7 +110,7 @@
 <footer>
   <span id="activity" role="status">待機中</span>
   <span>PieCar 専用・手動操作</span>
-  <button type="button" id="transfer" aria-haspopup="dialog" title="Raspberry Pi のSD書き込み手順を開く">
+  <button type="button" id="transfer" aria-haspopup="dialog" title="SDドライブを選んで piecar_direct.img を書き込む">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>SD書き込み
   </button>
 </footer>

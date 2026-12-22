@@ -8,6 +8,7 @@ import signal
 import ssl
 import subprocess
 import sys
+from threading import Thread
 from time import monotonic, sleep
 
 HERE = Path(__file__).resolve().parent
@@ -33,9 +34,41 @@ def output(*args):
     return subprocess.check_output(args, text=True, encoding="utf-8", errors="replace", timeout=5)
 
 
+def network_log(stream):
+    from direct_radio import mark
+    # Never copy client names, addresses, or arbitrary subprocess output to the boot partition.
+    with stream:
+        for line in stream:
+            event = re.search(rb"\b(DHCP(?:DISCOVER|OFFER|REQUEST|ACK|NAK|DECLINE|RELEASE|INFORM))\b", line)
+            if event:
+                mark(event[1].decode("ascii"))
+            elif b"DHCP, IP range" in line:
+                mark("DHCP ready")
+            elif b"no address range" in line or b"no address available" in line:
+                mark("DHCP address unavailable")
+            elif b"failed" in line or b"error" in line:
+                mark("DHCP error")
+
+
+def service_log(stream):
+    from direct_radio import mark
+    allowed = {b"server ready", b"TLS connected", b"control authenticated", b"video authenticated",
+               b"first frame sent", b"frame acknowledged", b"control closed"}
+    with stream:
+        for line in stream:
+            prefix, _, stage = line.strip().partition(b" ")
+            if prefix == b"[Direct]" and stage in allowed:
+                mark(stage.decode("ascii"))
+
+
 @contextmanager
-def child(*args):
-    process = subprocess.Popen(args)
+def child(*args, monitor=False):
+    process = subprocess.Popen(args, stderr=subprocess.PIPE if monitor == "network" else None,
+                               stdout=subprocess.PIPE if monitor == "service" else None)
+    if monitor == "network":
+        Thread(target=network_log, args=(process.stderr,), daemon=True).start()
+    elif monitor == "service":
+        Thread(target=service_log, args=(process.stdout,), daemon=True).start()
     try:
         yield process
     finally:
@@ -53,12 +86,23 @@ def need_running(proc, label):
         raise RuntimeError(f"{label} が終了しました (exit={proc.returncode})。上のログを確認してください。")
 
 
-def supervise(args):
+def supervise(args, managed=None):
+    if managed:
+        from direct_radio import mark
+
     def group():
+        if managed:
+            managed.poll()
         return group_interface(output("iw", "dev"), args.radio, args.group_interface)
 
     def wpa(*command):
+        if managed:
+            return managed.command(*command)
         return output("wpa_cli", "-i", args.radio, *command).strip()
+
+    def has_address(iface):
+        ip = output("ip", "-o", "-4", "addr", "show", "dev", iface)
+        return re.search(rf"\binet\s+{re.escape(IP)}/24\b", ip)
 
     deadline = 0
     listening = False
@@ -81,19 +125,31 @@ def supervise(args):
                     failures = 0
                     if not listening:
                         print("[INFO] Wi-Fi Direct待機中。Windowsから「接続」を押してください。", flush=True)
+                        if managed:
+                            mark("p2p listening")
                     listening = True
                     # Give invitations time to complete before renewing the listen window.
                     deadline = monotonic() + 45
-                sleep(.5)
+                sleep(.2 if managed else .5)
                 continue
             listening = False
             deadline = 0
-            with child("sh", str(HERE / "direct-ip.sh"), iface) as network:
+            if managed:
+                # iw reports the new GO interface during WPS, before the group is ready.
+                until = monotonic() + 8
+                while managed.group != iface and monotonic() < until:
+                    sleep(.1)
+                    if group() != iface:
+                        break
+                if group() != iface:
+                    continue
+                mark("group ready" if managed.group == iface else "GO detected without event")
+            options = {"monitor": "network"} if managed else {}
+            with child("sh", str(HERE / "direct-ip.sh"), iface, **options) as network:
                 until = monotonic() + 8
                 while group() == iface:
                     need_running(network, "P2P IP/DHCP")
-                    ip = output("ip", "-o", "-4", "addr", "show", "dev", iface)
-                    if re.search(rf"\binet\s+{re.escape(IP)}/24\b", ip):
+                    if has_address(iface):
                         break
                     if monotonic() >= until:
                         raise RuntimeError("P2P用のIPアドレスが準備できませんでした。")
@@ -107,10 +163,23 @@ def supervise(args):
                     command.append("--drive")
                 if args.no_camera:
                     command.append("--no-camera")
-                with child(*command) as server:
+                if managed:
+                    mark("server starting")
+                with child(*command, **({"monitor": "service"} if managed else {})) as server:
+                    if managed:
+                        from direct_radio import LinkStatus
+                        link = LinkStatus(iface)
+                        link.poll()
+                    address_check = monotonic() + 1
                     while group() == iface:
                         need_running(network, "P2P IP/DHCP")
                         need_running(server, "PieCar Direct")
+                        if managed and monotonic() >= address_check:
+                            if not has_address(iface):
+                                mark("GO address lost")
+                                break
+                            link.poll()
+                            address_check = monotonic() + 2
                         sleep(.5)
             print("[INFO] P2P切断。車体停止後、次の接続を待ちます。", flush=True)
     finally:
@@ -125,6 +194,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--radio", default="wlan0")
     parser.add_argument("--group-interface", help="Known P2P-GO interface; otherwise use p2p-<radio>-*")
+    parser.add_argument("--managed-radio", action="store_true", help="PC登録済みの専用SDで無線を管理")
     settings = Path.home() / ".aidiy" / "piecar_direct"
     parser.add_argument("--cert", type=Path, default=settings / "cert.pem")
     parser.add_argument("--key", type=Path, default=settings / "key.pem")
@@ -148,10 +218,18 @@ def main():
         ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER).load_cert_chain(args.cert, args.key)
         if not re.fullmatch(r"[A-Za-z0-9_-]{43,128}", args.token_file.read_text(encoding="utf-8").strip()):
             raise ValueError("Piの専用トークンファイルを確認してください。")
-        supervise(args)
+        if args.managed_radio:
+            from direct_radio import managed_radio
+            with managed_radio(args.radio, args.cert.parent) as radio:
+                supervise(args, radio)
+        else:
+            supervise(args)
     except KeyboardInterrupt:
         return
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        if args.managed_radio:
+            from direct_radio import mark
+            mark("startup " + type(exc).__name__)
         parser.exit(1, f"[NG] {exc}\n")
 
 

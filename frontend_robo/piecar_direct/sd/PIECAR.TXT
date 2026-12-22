@@ -1,0 +1,19 @@
+AiDiy PieCar Wi-Fi Direct ／ piecar_direct.img
+Raspberry Pi 3B/4B ／ Raspberry Pi OS Lite 32-bit
+
+設定済みの場合
+1. 電源を切った車体にカードを戻して起動します。初回設定・更新時は1回再起動します。
+2. Windows で aidiy_piecar_direct を開き、「Wi-Fi Direct で接続」を押します。
+3. 車載映像とセンサーの更新を確認します。初めて走行を試すときは車輪を浮かせます。
+   電源投入時、接続時や再接続時に自動で発進する機能はありません。
+4. 診断記録は PIECAR.LOG、テストの再開手順は PC 側の
+   frontend_robo/piecar_direct/aidiy_piecar_direct/実機テスト再開.md にあります。
+
+初回のみ
+・配布イメージには共通パスワードや車体の秘密鍵を含めていません。
+・PC 側の frontend_robo/piecar_direct/README.md の「専用SDの初回設定」を確認します。
+  Windows で専用設定を追加するか、モニターとキーボードをつないで Pi 側で設定します。
+・プログラムは /opt/aidiy/piecar-direct/、認証ファイルは /etc/aidiy/piecar-direct/ です。
+
+カード全体を再作成すると認証情報とペアリングが消えます。更新には設定を維持する手順を使います。
+Windows のフォーマット要求はキャンセルしてください。

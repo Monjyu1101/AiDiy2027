@@ -62,6 +62,31 @@ class Motion(unittest.TestCase):
         self.assertEqual(self.control.receive(b"?#"), b"PC1#")
         self.assertEqual(self.motor.motion, (0, 0))
 
+    def test_numeric_power_only_after_negotiation_and_within_limits(self):
+        self.control.receive(b"?#")
+        self.assertEqual(self.control.receive(b"PA25#"), b"XE#")
+        for frame in (b"GA00#", b"GB32#", b"GA99#", b"PA+1#", b"GA2 #", b"GA025#"):
+            self.control.receive(b"?#")
+            self.control.receive(b"V3#")
+            self.assertEqual(self.control.receive(frame), b"XE#")
+            self.assertEqual(self.motor.motion, (0,0))
+        self.control.receive(b"?#")
+        self.control.receive(b"V3#")
+        self.sample = Reading(1)
+        self.assertEqual(self.control.receive(b"GA25#"), b"XO#")
+        self.sample = Reading(45)
+        self.assertEqual(self.control.receive(b"GA25#"), b"OK#")
+        self.assertEqual(self.motor.pwm_percent,25)
+        self.assertEqual(self.control.receive(b"R#"), b"OK#")
+        self.assertEqual(self.control.receive(b"0#"), b"OK#")
+        self.assertIsNone(self.motor.pwm_percent)
+        self.now += .25
+        self.assertEqual(self.control.receive(b"PE31#"), b"OK#")
+        self.assertEqual(self.motor.pwm_percent,31)
+        self.now += .21
+        self.assertEqual(self.control.tick(), b"XT#")
+        self.assertEqual(self.motor.motion, (0,0))
+
     def test_six_manual_directions_match_both_wheels(self):
         for frame, expected in [
             (b"PF1#", (1, 1)), (b"PB1#", (-1, -1)),
@@ -167,6 +192,12 @@ class Motion(unittest.TestCase):
             motor.stop()
             self.assertEqual(values, [False]*4)
             self.assertEqual([x.duty_cycle for x in motor.pwm.channels], [0, 0])
+        motor.drive(1,0,pwm_percent=25)
+        self.assertEqual([x.duty_cycle for x in motor.pwm.channels], [16384,0])
+        for value in (False, 0, 1.2, 32, 100):
+            with self.assertRaises(ValueError):
+                motor.drive(1,1,pwm_percent=value)
+            self.assertEqual([x.duty_cycle for x in motor.pwm.channels], [0,0])
 
     def test_hold_and_heartbeat_do_not_extend_and_no_reverse(self):
         self.control.receive(b"?#")
@@ -353,7 +384,7 @@ class Bluetooth(unittest.TestCase):
                 notify_obj.get_interface("org.freedesktop.DBus.Properties").on_properties_changed(record)
                 await api.call_write_value(b"?#", self.options)
                 self.assertEqual(self.tx.value, b"PC1#")
-                self.assertEqual(advertised, [b"C2#", b"C3#", b"C4#", b"CI#", b"PC1#"])
+                self.assertEqual(advertised, [b"C2#", b"C3#", b"C4#", b"C5#", b"CI#", b"PC1#"])
                 await api.call_write_value(b"V3#", self.options)
                 self.assertEqual(self.tx.value, b"V3#")
                 await api.call_write_value(b"PF3#", self.options)

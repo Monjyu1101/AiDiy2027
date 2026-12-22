@@ -1,8 +1,7 @@
-"""Build a read-verified FAT32 data image without touching physical disks."""
+"""piecar_direct の起動用 SD イメージを生成する。物理デバイスには書き込まない。"""
 
 from __future__ import annotations
 
-import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -13,9 +12,8 @@ import fat32
 PAYLOAD = Path(__file__).resolve().parent / "raspi"
 COMMON = PAYLOAD.parents[1] / "piecar" / "raspi"
 COMMON_FILES = ("piecar_control.py", "piecar_motor.py", "piecar_sensors.py")
-DESTINATION = Path.home() / ".aidiy" / "bin" / "piecar_direct" / "piecar-direct-fat32.img"
 IMAGE_BYTES = fat32.IMAGE_BYTES
-FILES = ("README.TXT", "serve.py", "start-direct.py", "pair-p2p.sh", "direct-ip.sh", *COMMON_FILES)
+FILES = ("README.TXT", "serve.py", "start-direct.py", "direct_radio.py", "pair-p2p.sh", "direct-ip.sh", *COMMON_FILES)
 
 
 def payload_files() -> dict[str, bytes]:
@@ -25,7 +23,8 @@ def payload_files() -> dict[str, bytes]:
         path = source / name
         if path.is_symlink() or not path.is_file() or path.resolve().parent != source:
             raise ValueError(f"Invalid payload file: {path}")
-        files[name] = path.read_bytes()
+        data = path.read_bytes()
+        files[name] = data.replace(b"\r\n", b"\n") if name.endswith(".sh") else data
     files["README.md"] = (PAYLOAD.parent / "README.md").read_bytes()
     files["manifest.json"] = (
         json.dumps(
@@ -51,32 +50,9 @@ def build_image(output: Path, *, replace: bool) -> str:
 
 
 def main() -> int:
-    from _build_environment import use_prepared_python
-    delegated = use_prepared_python(Path(__file__))
-    if delegated is not None:
-        return delegated
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=DESTINATION, help="Output .img file")
-    group = parser.add_mutually_exclusive_group()
-    group.add_argument("--replace", action="store_true", help="Replace an existing image after verification")
-    group.add_argument("--check", action="store_true", help="Read and verify an existing image only")
-    args = parser.parse_args()
-    try:
-        output = args.output.absolute()
-        if args.check:
-            verify_image(output, payload_files())
-            result = "Verified"
-        else:
-            result = build_image(output, replace=args.replace)
-    except ModuleNotFoundError as error:
-        parser.exit(1, f"Build dependency missing: {error}. Install requirements-build.txt.\n")
-    except Exception as error:
-        parser.exit(1, f"PieCar image verification/build failed: {error}\n")
-    with output.open("rb") as image:
-        digest = hashlib.file_digest(image, "sha256").hexdigest() if hasattr(hashlib, "file_digest") else hashlib.sha256(image.read()).hexdigest()
-    print(f"[OK] {result}: {output}")
-    print(f"[INFO] SHA-256: {digest}")
-    return 0
+    from _build_environment import run_build
+    return run_build(Path(__file__), "piecar_direct", "piecar-direct-fat32.img", build_image,
+                     lambda output: verify_image(output, payload_files()))
 
 
 if __name__ == "__main__":

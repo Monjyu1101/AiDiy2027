@@ -4,7 +4,9 @@
 
 固定 CSI カメラと PWM HAT 15 番の超音波用サーボを使います。初回は車輪を浮かせます。車輪の左右回転後に超音波だけを小さく左右に振り、正面に戻す指令を送ります。正面に戻ったことを目視してください。`startup_sonar = false` で首振りだけを止められます。
 
-車載映像は Bluetooth LE の通知で連続受信します。Wi-Fi や IP 設定は不要です。新しいPi側では車載映像を最大160×100のカラーJPEGに軽量化し、低い通信容量ではさらに縮小します。画像待ち・表示更新や映像の停止／再開で車体操作は無効になりません。映像が途切れたら車体と周囲を直接確認してください。走行オンが途絶えた場合の車体側停止、切断・センサーによる停止は従来どおりです。旧Piは互換の静止画方式で、走行指示を優先するときは撮影を譲ります。PCログの `camera live` に受信量、受信時間、更新間隔を記録します。
+**方向ボタンや走行キーを押すと、最後の車載画像を残して「操作中」と表示します。** 押している間は Bluetooth での画像取得を休みます。離すと車体に停止指令を送り、書き込み完了から約0.3秒後に取得を再開します。「映像を停止」を選んだ場合は「映像を再開」を押すまで停止したままです。走行中は車体と周囲を直接確認してください。
+
+Wi-Fi や IP 設定は不要です。新しい Pi は最大160×100のカラーJPEGを Bluetooth LE で送ります。PCログの `camera live` に受信量、受信時間、更新間隔を記録します。PCの外部カメラは走行中も表示できます。通信断やセンサーによる停止は引き続き有効です。
 
 ## 組み立てと配線
 
@@ -14,20 +16,17 @@
 - 通常走行の停止判定には、[5点ラインセンサー（Lesson 2）](https://osoyoo.com/2023/03/30/osoyoo-raspberry-pi-v4-0-car-lesson-2-line-tracking-python/) と [正面を向いた超音波センサー（Lesson 3）](https://osoyoo.com/2023/03/30/osoyoo-raspberry-pi-v4-0-car-lesson-3-obstacle-avoidance/) も必要です。[基板と電圧の確認事項](../../piecar/0_hardware/写真と基板の見分け方.md)を確認してから電源を入れてください。
 - 起動用イメージには OS と制御プログラムが入っています。メーカーのサンプルを追加でインストールする必要はありません。
 
-## 起動用イメージの選び方
+## 起動用イメージ
 
-PC の `~/.aidiy/bin/piecar/` に作成します。実機版は対象基板と配線を確認済みの場合だけ使います。
+`~/.aidiy/bin/piecar_bt/piecar_bt.img` が Bluetooth 版の起動用です。Pi 3B/4B と V4.0 の車体・配線を照合してから使います。既定は起動時に車輪が回る実機設定です。模擬で使う場合は、書き込み後、電源投入前に `bootfs` の `piecar.toml` で `mode = "mock"` に変更します。
 
-| ファイル名 | 起動直後の動作 |
-| --- | --- |
-| **`PieCar-for-OSOYOO-V4.0-Model-X+PWM-HAT-V1.0-Pi3B-v4.img`** | Pi 3B 用の実機版。PC 接続前に、センサー値に関係なく低速で左右に短く回転して停止し、Bluetooth 待受を開始。起動ログ付き |
-| `piecar-sd.img` | Raspberry Pi OS Lite 32-bit 入りの模擬版。車輪を動かさずにリモコンを確認 |
-| `piecar-fat32.img` | OS を含まないファイル配布専用。起動不可 |
+ボタンを押している間は車載画像の取得を休み、直前の画像に「操作中」と表示します。離すと取得を再開します。押下中の静止画では車体の移動を確認できないため、必要に応じて外部カメラを使います。走行時の出力は[PC側の速度設定](../../piecar/README.md#速度設定)から読み込みます。
 
 ## 画面なしで起動する
 
 1. [Raspberry Pi 3 Model B](https://www.raspberrypi.com/products/raspberry-pi-3-model-b/) と [V4.0 の車体・配線・電圧](../../piecar/0_hardware/写真と基板の見分け方.md)を照合します。**初回は車輪を浮かせ、手や配線を離し、すぐ電源を切れる場所で試してください。** Pi は内蔵 Bluetooth LE を使います。操作する PC にも Bluetooth LE が必要です。
 2. 書き込み済みのカードはそのまま使えます。新しく書き込む場合は、次のいずれかで作成します。**選択したカードのデータは消えます。** Windows が Linux 領域のフォーマットを求めた場合はキャンセルします。
+   - Windows の `aidiy_piecar_bt` では右下の「SD書き込み」から[対象ドライブを選び、書き込みと照合](../../piecar/README.md#windows-での書き込み)を行います。
    - [Raspberry Pi Imager](https://www.raspberrypi.com/software/) でカスタムイメージと書き込み先の microSD を選び、OS カスタマイズをスキップして書き込み・検証します。
    - [Win32 Disk Imager 1.0](https://sourceforge.net/projects/win32diskimager/) では「Image File」に上記の起動用 `.img` を指定します。「Device」が対象の microSD であることを確認して「Write」を押し、完了後に「Verify Only」で照合します。「Read」はカードからファイルに読み出す操作です。
 3. カードを Pi に入れて電源を入れます。初回は領域拡張があるため待ちます。実機版 v4 は **左回転 約0.12秒 → 停止 約0.4秒 → 右回転 約0.12秒 → 停止**を1回行います。**起動時の回転だけは、前方接近、全点黒、測定値なしでも行います。** 走行時のセンサー判定は有効です。初期化失敗や処理の遅れで中止した場合は再試行しません。待受開始時に対応する Pi の ACT ランプが短く3回点滅します。モニター・キーボード・Wi-Fi・SSH は不要です。
@@ -41,6 +40,15 @@ PC の `~/.aidiy/bin/piecar/` に作成します。実機版は対象基板と�
 Pi は待受専用で、接続を開始するのは PC です。**起動後に最初にペアリング済みの状態で接続した1台**が次の起動まで操作できます。待受に時間制限はありません。機器検索や過去のペアリング履歴だけでは選ばれません。切断すると停止し、同じ PC から再接続できます。
 
 PC を替えるときは Pi を終了し、前の PC が自動接続しないようにしてから Pi の電源を入れ、使いたい PC から接続します。SD の書き直しは不要です。
+
+### SDを書き直した後に接続できないとき
+
+Windows に以前の登録が残ると、機器を選べても接続に失敗することがあります。車体の電源と距離を確認し、車輪を浮かせた状態で進めます。
+
+1. リモコンの「PC環境」→「Bluetooth 設定」を開き、対象の **AiDiy PieCar** に古い登録が残っていれば、その1台だけを削除します。
+2. 「デバイスの追加」→「Bluetooth」で **AiDiy PieCar** を選びます。候補に出なければ「すべてのデバイスを表示」を押します。リモコンからの初回認証が失敗した場合も、この方法で登録できます。
+3. Windowsで追加が完了したら、リモコンの「PC環境」→「再確認」で登録を確認します。診断画面を閉じ、「Bluetooth で接続」から同じ車体を選びます。通信準備が時間切れになった場合は、登録を残してもう一度接続します。
+4. 「接続済み · V4.0 実機」と距離・ラインの更新を確認します。「映像を停止中」はカメラの状態です。車載映像が必要なら「映像を再開」を押します。
 
 ### 「AiDiy PieCar」が選べないとき
 
@@ -90,35 +98,23 @@ Pi を終了してからカードを PC に戻し、`bootfs` の `piecar.toml` �
 
 | 設定 | 動作 |
 | --- | --- |
-| `mode = "mock"` | モーターとセンサーは模擬。通常版の初期設定 |
+| `mode = "mock"` | モーターとセンサーを模擬で試す場合に指定 |
 | `mode = "sensors-v4"` | 正面固定の超音波と5点ラインセンサーのみ。モーターは模擬 |
 | `mode = "drive-v4"` | 確認済みの Model X ＋ PWM HAT V1.0、実センサーとモーターを使用。実機版の初期設定 |
 | `startup_motion = true` | `drive-v4` の場合のみ起動時に左右に短く回転。実機版で有効。**回転だけを止めるには `false`** |
-| `camera = false` | 初期設定。対応する CSI カメラを使う場合のみ `true`。静止画は操作 PC の要求時だけ取得 |
+| `camera = true` | 実機版の初期設定。対応する CSI カメラを使わない場合は `false`。静止画は操作 PC の要求時だけ取得 |
 
 ### OS 入りイメージを作り直す場合
 
-Linux / WSL（Python 3.11 以上、`dpkg`、`e2fsprogs`、`mtools`、`dosfstools`）で `frontend_robo` から実行します。下は実機版の例です。Windows のユーザー名に置き換えてください。模擬版は `--osoyoo-v4` を省きます。
-
-```sh
-python3 -B piecar_bt/_build_sd.py --osoyoo-v4 --aidiy "/mnt/c/Users/USER_NAME/.aidiy"
-```
-
-Linux のホームを使う場合は `--aidiy` を省略します。ビルドは既存イメージを上書きせず、物理ディスクには触れません。公式 OS は `~/.aidiy/chache/`、ハッシュを固定した ARM 用ライブラリは `~/.aidiy/chache/piecar-sd/` に保存します。FAT と ext4 の検査、ファイルの読み戻し、全体の SHA-256 照合を行い、同じ場所に `.img.sha256`、`.manifest.json`、手順書 `.txt` を出力します。
+`frontend_robo/piecar_bt` で初回は `python _build.py`、既存のイメージを更新するときだけ `python _build.py --replace` を実行します。Windows からは WSL を使用します。検証だけなら `python _build.py --check` です。[ビルド要件・キャッシュ・出力ファイル](../../piecar/README.md#イメージの生成) を参照してください。
 
 自動起動は `aidiy-piecar.service`、実行ファイルは `/opt/aidiy-piecar/` です。操作 PC と起動動作の実行済み情報は `/run/aidiy-piecar/` に置き、サービスの再起動では保持、Pi の再起動で解除します。ペアリング履歴は BlueZ が管理します。専用イメージでは対話式ユーザー作成と cloud-init を無効にし、OS のアカウントはロック状態を維持します。手動でログインして開発する場合は公式 OS と配布用ファイルを使います。
 
 ## 配布用FAT32イメージの作成
 
-PC側の `frontend_robo` で実行します。以前の診断版イメージを更新する場合だけ、最後のコマンドを使います。
+PC側の `frontend_robo/piecar_bt` で `python _build.py --fat32` を実行します。更新時は `--replace` を付けます。
 
-```powershell
-python _setup.py --target piecar
-python _build.py --target piecar
-python _build.py --replace-piecar
-```
-
-成果物は `~/.aidiy/bin/piecar/piecar-fat32.img`（64 MiB）のFAT32データ領域です。`PIECAR/` に診断、BLE手動操作、V4.0モーター・センサー処理、実行依存一覧、照合用マニフェストを収録します。生成後に内容を開き直して照合し、SHA-256を表示します。PCリモコンはリポジトリ内で `aidiy_piecar_bt` から起動します。
+成果物は `~/.aidiy/bin/piecar_bt/piecar-fat32.img`（64 MiB）のFAT32データ領域です。`PIECAR/` に診断、BLE手動操作、V4.0モーター・センサー処理、実行依存一覧、照合用マニフェストを収録します。生成後に内容を開き直して照合し、SHA-256を表示します。PCリモコンはリポジトリ内で `aidiy_piecar_bt` から起動します。
 
 PC側のセットアップは公式写真を `.piecar/assets` に保存します。インストール後の待機画面ではローカル画像だけを読み、未配置時はイラストを表示します。外部カメラ待機画面は Tiny:bit と同じPC内蔵／USBカメラ画像を使用します。
 
@@ -147,7 +143,7 @@ PiとPCを更新し、車載画像が表示されると左右の半透明ボタ�
 
 ## Raspberry Pi OSの元イメージ
 
-加工前の公式イメージ（`.img.xz`）は `~/.aidiy/chache/` に保存します。配布用の `~/.aidiy/bin/piecar/` とは分け、展開や加工にはコピーを使います。
+加工前の公式イメージ（`.img.xz`）は `~/.aidiy/chache/` に保存します。配布用の `~/.aidiy/bin/piecar_bt/` とは分け、展開や加工にはコピーを使います。
 
 起動用 SD には [Raspberry Pi OS Lite 32-bit](https://www.raspberrypi.com/software/operating-systems/)（デスクトップなし）を採用しています。元のZero Wも視野に入れた選択です。使用機種とカメラ・制御ライブラリの組み合わせは、実機で別に確認します。ファイル名で版を区別し、公式ページのSHA-256と一致することを確認してから使用します。
 

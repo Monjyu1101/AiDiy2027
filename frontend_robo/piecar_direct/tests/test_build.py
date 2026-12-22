@@ -18,8 +18,8 @@ class DirectDataImage(unittest.TestCase):
             bt.write_bytes(b"BT fixture")
             image = root / "piecar-direct-fat32.img"
             def run(*args):
-                return subprocess.run([sys.executable, "-B", str(DIRECT / "_build.py"),
-                                       "--output", str(image), *args], capture_output=True, text=True, check=True)
+                return subprocess.run([sys.executable, "-B", "-X", "utf8", str(DIRECT / "_build.py"),
+                                       "--output", str(image), *args], capture_output=True, encoding="utf-8", check=True)
             run()
             digest = sha256(image.read_bytes()).hexdigest()
             run("--check")
@@ -33,10 +33,12 @@ class DirectDataImage(unittest.TestCase):
                 for name in fs.listdir("/PIECAR-DIRECT"):
                     self.assertNotIn("ble", name)
                     (payload / name).write_bytes(fs.readbytes("/PIECAR-DIRECT/" + name))
-            result = subprocess.run([sys.executable, "-B", str(payload / "serve.py"), "--help"],
-                                    capture_output=True, text=True, check=True)
+            for script in ("pair-p2p.sh", "direct-ip.sh"):
+                self.assertNotIn(b"\r", (payload / script).read_bytes())
+            result = subprocess.run([sys.executable, "-B", "-X", "utf8", str(payload / "serve.py"), "--help"],
+                                    capture_output=True, encoding="utf-8", check=True)
             self.assertIn("--interface", result.stdout)
-            startup = subprocess.run([sys.executable, "-B", str(payload / "start-direct.py"), "--help"],
-                                     capture_output=True, text=True, check=True)
+            startup = subprocess.run([sys.executable, "-B", "-X", "utf8", str(payload / "start-direct.py"), "--help"],
+                                     capture_output=True, encoding="utf-8", check=True)
             self.assertIn("--radio", startup.stdout)
             self.assertIn("--group-interface", startup.stdout)

@@ -12,6 +12,7 @@
 <script defer src="../../../desktop/title.js"></script>
 <script defer src="../../../desktop/device-picker.js"></script>
 <script defer src="../../../desktop/drive-hold.js"></script>
+<script defer src="../../../desktop/sd-dialog.js"></script>
 <script defer src="steps.js"></script>
 <script defer src="remote.js"></script>
 <script defer src="title.js"></script>
@@ -56,6 +57,7 @@
               <img id="product-photo" src="../../.piecar/assets/piecar-product.jpg" alt="OSOYOO Raspberry Pi Robot Car V4.0 の製品写真" hidden>
             </div>
             <figcaption>PieCar for OSOYOO V4.0<span>Model X ＋ PWM HAT V1.0 用</span>
+              <span class="raspi-model">＋ Raspberry Pi 3B/4B</span>
               <button type="button" data-window="組み立て" title="OSOYOO V4.0 Lesson 1 をブラウザーで開く">組み立て・配線図（公式）<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4 10 14M10 5H5v14h14v-5"/></svg></button>
             </figcaption>
           </figure>
@@ -119,7 +121,7 @@
   <span id="activity" role="status">待機中</span>
   <button type="button" id="poweroff" aria-haspopup="dialog" hidden>Pi を終了</button>
   <span>PieCar 専用・手動操作</span>
-  <button type="button" id="transfer" aria-haspopup="dialog" title="Raspberry Pi のSD書き込み手順を開く">
+  <button type="button" id="transfer" aria-haspopup="dialog" title="SDドライブを選んで piecar_bt.img を書き込む">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>SD書き込み
   </button>
 </footer>

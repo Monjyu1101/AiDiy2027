@@ -188,7 +188,7 @@ def setup_piecar(root=PIECAR, *, direct=False):
         subprocess.run([python, "-B", "-m", "pip", "install",
                         "--disable-pip-version-check", "-r", requirements], cwd=root, check=True)
         subprocess.run([python, "-B", "-c", "from pyfatfs.PyFatFS import PyFatFS"], cwd=root, check=True)
-        ok(f"{label} FAT32 ビルド環境を準備しました。")
+        ok(f"{label} の Python 環境を準備しました。")
         install_piecar(work)
         if prepare_piecar_photo(work, root):
             ok(f"{label} の製品写真をローカルに準備しました。")
@@ -247,7 +247,7 @@ def cleanup_piecar(root=PIECAR, *, direct=False):
         marker.unlink()
         work.rmdir()
         launcher.remove(root, program)
-        ok(f"{label} 専用環境を削除しました。FAT32イメージとOSキャッシュは残しています。")
+        ok(f"{label} 専用環境を削除しました。生成済みイメージとOSキャッシュは残しています。")
 
 
 def cleanup_piecar_direct(root=PIECAR_DIRECT):

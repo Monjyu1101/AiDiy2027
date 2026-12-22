@@ -1,4 +1,4 @@
-const {spawn} = require("node:child_process");
+const {spawn,execFile} = require("node:child_process");
 const {readFile} = require("node:fs/promises");
 const {isIPv4} = require("node:net");
 const path = require("node:path");
@@ -7,6 +7,32 @@ const {once} = require("node:events");
 const {setTimeout:delay} = require("node:timers/promises");
 
 const RETRYABLE = new Set(["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "ETIMEDOUT"]);
+
+// PCの接続先を変更しない。ネットワーク名や機器の識別子は画面・ログに渡さない。
+function radioHint(interfaces, capabilities) {
+  const bands=[...interfaces.matchAll(/^\s*(?:Band|バンド|周波数帯)\s*[:：]\s*([\d.]+)\s*GHz\s*$/gmi)];
+  const limits=[...capabilities.matchAll(/^\s*(?:Number of Concurrent Channels Supported|サポートされる同時チャネル数)\s*[:：]\s*(\d+)\s*$/gmi)];
+  if (bands.length!==1 || limits.length!==1 || limits[0][1]!=="1" || !["5","6"].includes(bands[0][1])) return "";
+  return `PCは${bands[0][1]}GHz・同時1チャンネルです。3Bは2.4GHz専用です。`;
+}
+
+async function connectionMessage(error) {
+  if (error?.afterHandshake || !RETRYABLE.has(error?.code)) return error;
+  if (error.code==="ECONNREFUSED") return Error("車体のIP取得済み。Pi側の待ち受けを確認してください。");
+  const fallback="車体のIP取得後に応答がありません。Pi側の通信ログを確認してください。";
+  if (process.platform!=="win32") return Error(fallback);
+  const exe=path.join(process.env.SystemRoot || "C:\\Windows","System32","netsh.exe");
+  const show=what=>new Promise(resolve=>{
+    execFile(exe,["wlan","show",what],{windowsHide:true,timeout:3000,encoding:"buffer"},(err,out)=>{
+      if(err) return resolve("");
+      const text=out.toString("utf8");
+      resolve(text.includes("\uFFFD") ? new TextDecoder("shift_jis").decode(out) : text);
+    });
+  });
+  const hint=radioHint(...await Promise.all([show("interfaces"),show("wirelesscapabilities")]));
+  return Error(hint ? "IP取得後に応答なし。"+hint : fallback);
+}
+
 async function waitForTransport(pair, config, onClose, {signal, dial=openTransport, pause=delay}={}) {
   for (let attempt=0; ; attempt++) {
     signal?.throwIfAborted();
@@ -14,7 +40,7 @@ async function waitForTransport(pair, config, onClose, {signal, dial=openTranspo
     catch (error) {
       signal?.throwIfAborted();
       // Never retry bad credentials, an unexpected certificate or an invalid protocol.
-      if (attempt>=5 || !RETRYABLE.has(error.code)) throw error;
+      if (error.afterHandshake || !RETRYABLE.has(error.code) || attempt >= (error.code==="ETIMEDOUT"?2:5)) throw error;
       await pause(900, undefined, {signal});
     }
   }
@@ -42,7 +68,7 @@ async function windowsLink(name, expected, signal) {
   try {
     const pairs = await new Promise((resolve, reject) => {
       let stdout = "", stderr = "";
-      const timer = setTimeout(() => finish(Error("Wi-Fi Direct 接続がタイムアウトしました")), 62000);
+      const timer = setTimeout(() => finish(Error("Wi-Fi Direct 接続がタイムアウトしました")), 80000);
       const onError = error => finish(error);
       const onExit = () => {
         const message = stderr.trim();
@@ -99,6 +125,7 @@ async function openTransport(pair, config, onClose, signal) {
   const opts = {host:pair.remote, port:config.port, localAddress:pair.local,
     servername:"aidiy-piecar", ca:config.ca, rejectUnauthorized:true, minVersion:"TLSv1.2"};
   let ctrl, vid, ping, active = true, latest = null, session, reply="", replySeq=0, hold=false, telemetry, shown=0, ready=false;
+  let pwmMax = 0, mode = "unknown", motion = "unknown";
   function close() {
     if (!active) return;
     active = false;
@@ -119,11 +146,18 @@ async function openTransport(pair, config, onClose, signal) {
   const secure = (socket, label) => Promise.race([
     once(socket,"secureConnect"), once(socket,"close").then(()=>{throw Error(label);}),
   ]);
+  let afterHandshake = false;
   try {
     ctrl = tls.connect(opts);
     attach(ctrl);
-    ctrl.setTimeout(3000, close);
+    let tcpReady=false;
+    ctrl.once("connect",()=>{tcpReady=true;});
+    const onTimeout=()=>ctrl.destroy(tcpReady ? Error("車体のTLS応答がタイムアウトしました。") :
+      Object.assign(Error("車体のIP取得後、TCP接続がタイムアウトしました。"),{code:"ETIMEDOUT"}));
+    ctrl.setTimeout(3000,onTimeout);
     await secure(ctrl,"Wi-Fi Direct TLS 接続失敗");
+    afterHandshake = true;
+    ctrl.off("timeout",onTimeout);
     ctrl.setTimeout(2000, close);
     ctrl.write(JSON.stringify({role:"control",token:config.token}) + "\n");
     await new Promise((resolve,reject) => {
@@ -140,8 +174,11 @@ async function openTransport(pair, config, onClose, signal) {
             if (!session && typeof msg.session === "string" && /^[A-Za-z0-9_-]{20,60}$/.test(msg.session)) {
               session=msg.session;
               hold=msg.hold===true;
+              pwmMax=msg.pwmMax===31 ? 31 : 0;
+              mode=["drive-v4","mock"].includes(msg.mode) ? msg.mode : "unknown";
               resolve();
             } else if (typeof msg.reply === "string" && msg.reply.length < 40) {
+              if (typeof msg.motion === "string" && /^(?:stop|[FBLRTU])$/.test(msg.motion)) motion=msg.motion;
               if (msg.reply.startsWith("S")) telemetry=msg.reply;
               else { reply=msg.reply; replySeq++; }
             } else throw Error("Invalid reply");
@@ -164,9 +201,13 @@ async function openTransport(pair, config, onClose, signal) {
       close, command:value=>write(value),
       acknowledge:id=>{ if (Number.isInteger(id) && id > shown && id <= (latest?.id ?? 0)) shown=id; },
       frame:after=>latest && performance.now()-latest.at < 750 && latest.id > after ? latest : null,
-      status:()=>({reply,replySeq,hold,telemetry}),
+      status:()=>({reply,replySeq,hold,telemetry,pwmMax,mode,motion}),
     };
-  } catch(e) { close(); throw e; }
+  } catch(e) {
+    close();
+    if (afterHandshake && RETRYABLE.has(e.code)) e.afterHandshake=true;
+    throw e;
+  }
 }
 
-module.exports={endpoint,windowsLink,openTransport,waitForTransport,parseFrames};
+module.exports={endpoint,windowsLink,openTransport,waitForTransport,parseFrames,connectionMessage,radioHint};

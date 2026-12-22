@@ -44,9 +44,14 @@ class OsoyooV4:
         if error is not None:
             raise error
 
-    def drive(self, left, right, *, speed=1):
+    def drive(self, left, right, *, speed=1, pwm_percent=None):
         self.stop()  # PWMを落としてから方向を切り替える
-        duty = self.DUTY[speed]
+        if pwm_percent is None:
+            duty = self.DUTY[speed]
+        else:
+            if type(pwm_percent) is not int or not 1 <= pwm_percent <= self.DUTY[3] * 100 // 65535:
+                raise ValueError("モーター出力が範囲外です")
+            duty = round(pwm_percent * 65535 / 100)
         for index, movement in enumerate((left, right)):
             if movement:
                 self.pins[index * 2 + (movement > 0)].on()

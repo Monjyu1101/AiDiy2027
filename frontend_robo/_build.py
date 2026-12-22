@@ -1,4 +1,4 @@
-"""Tiny:bit のHEXと PieCar のFAT32イメージをビルドする。実機には書き込まない。"""
+"""Tiny:bit のHEXと PieCar の起動用SDイメージをビルドする。実機には書き込まない。"""
 import argparse
 import hashlib
 import os
@@ -52,8 +52,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     対象引数(parser)
     parser.add_argument("--apply", action="store_true", help="Tiny:bit の転送用HEXと照合値を更新")
-    parser.add_argument("--replace-piecar", action="store_true", help="PieCar の既存FAT32イメージを検証のうえ更新")
-    parser.add_argument("--replace-piecar-direct", action="store_true", help="Directの既存FAT32配布データを更新")
+    parser.add_argument("--replace-piecar", action="store_true", help="piecar_bt.img を検証のうえ更新")
+    parser.add_argument("--replace-piecar-direct", action="store_true", help="piecar_direct.img を検証のうえ更新")
     args = parser.parse_args()
     requested = tuple(name for active,name in ((args.apply,"tinybit"),
         (args.replace_piecar,"piecar-bt"),(args.replace_piecar_direct,"piecar-direct")) if active)

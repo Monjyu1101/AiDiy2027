@@ -202,6 +202,7 @@ class Rx(Characteristic):
                 self.tx.send(b"C2#")
                 self.tx.send(b"C3#")
                 self.tx.send(b"C4#")
+                self.tx.send(b"C5#")  # PCから2桁のモーター出力率を受け取れる。
                 if self.snapshot:
                     self.tx.send(b"CI#")
                 if self.live:

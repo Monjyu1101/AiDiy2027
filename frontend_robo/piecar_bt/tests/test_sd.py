@@ -125,7 +125,7 @@ class Headless(unittest.IsolatedAsyncioTestCase):
             self.config.write_text(text, encoding="utf-8")
             with self.assertRaises(ValueError):
                 boot.settings(self.config, self.peer)
-        self.config.write_bytes(builder.boot_data("piecar.toml", True))
+        self.config.write_bytes(builder.boot_data("piecar.toml"))
         self.peer.write_text("*", encoding="ascii")
         with self.assertRaises(ValueError):
             boot.settings(self.config, self.peer)
@@ -229,7 +229,7 @@ class Headless(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(writes[-2:], [(4915, (0, 0)), (0, (0, 0))])
 
     def test_hardware_failure_is_visible_and_disables_motor(self):
-        self.config.write_bytes(builder.boot_data("piecar.toml", True))
+        self.config.write_bytes(builder.boot_data("piecar.toml"))
         args = boot.settings(self.config, self.peer)
         with ExitStack() as scope, patch("piecar_sensors.OsoyooSensors") as sensors, \
                 patch("piecar_motor.OsoyooV4", side_effect=OSError):

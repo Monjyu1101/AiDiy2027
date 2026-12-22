@@ -18,8 +18,9 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-dnsmasq --conf-file=/dev/null --no-daemon --port=0 --interface="$iface" --bind-interfaces \
-    --dhcp-range=172.31.250.20,172.31.250.39,255.255.255.0,5m \
+dnsmasq --conf-file=/dev/null --no-daemon --port=0 --interface="$iface" --bind-dynamic \
+    --dhcp-authoritative --dhcp-broadcast --log-facility=- \
+    --dhcp-range=172.31.250.20,172.31.250.29,255.255.255.0,5m \
     --dhcp-option=3 --dhcp-option=6 --leasefile-ro &
 pid=$!
 wait "$pid"

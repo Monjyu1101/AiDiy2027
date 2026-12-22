@@ -51,6 +51,25 @@ class TestSession(unittest.TestCase):
             self.session.dispatch(i, "PA1#")
         self.assertEqual(self.session.dispatch(j, "PA1#"), "XB#")
 
+    def test_numeric_control_needs_fresh_video_and_keeps_limits_and_stop_timer(self):
+        ident = self.session.open("pc")
+        self.assertEqual(self.session.dispatch(ident, "PA25#"), "XB#")
+        self.fresh(ident)
+        for invalid in ("PA00#", "GA32#", "GA99#", "GA-1#", "GA２５#", "PA005#"):
+            with self.assertRaises(ValueError):
+                self.session.dispatch(ident, invalid)
+            self.assertEqual(self.motor.motion, (0, 0))
+        self.assertEqual(self.session.dispatch(ident, "PA25#"), "OK#")
+        self.assertEqual((self.motor.motion, self.motor.pwm_percent), ((1, 1), 25))
+        self.now += .21
+        self.session.tick()
+        self.assertEqual(self.motor.motion, (0, 0))
+        self.now += .2
+        self.fresh(ident)
+        self.distance = 1
+        self.assertEqual(self.session.dispatch(ident, "GA31#"), "XO#")
+        self.assertEqual(self.motor.motion, (0, 0))
+
     def test_stale_frame_repetition_and_sensor_stop(self):
         i = self.session.open("pc")
         self.fresh(i)
@@ -126,7 +145,8 @@ class TestWire(unittest.IsolatedAsyncioTestCase):
     async def test_tls_control_and_independent_video(self):
         motor = MockMotor()
         state = Session(Control(motor))
-        srv = await asyncio.start_server(handler(state, TOKEN), "127.0.0.1", 0,
+        events = []
+        srv = await asyncio.start_server(handler(state, TOKEN, events.append), "127.0.0.1", 0,
                                          ssl=self.server_tls, limit=512)
         port = srv.sockets[0].getsockname()[1]
 
@@ -169,6 +189,8 @@ class TestWire(unittest.IsolatedAsyncioTestCase):
             await self.finish(control)
             await asyncio.sleep(.05)
             self.assertIsNone(state.id)
+            self.assertEqual(events, ["TLS connected", "TLS connected", "control authenticated", "TLS connected",
+                                      "video authenticated", "first frame sent", "frame acknowledged", "control closed"])
 
     @staticmethod
     async def finish(writer):
@@ -201,10 +223,20 @@ const {openTransport}=require(process.argv[1]);
    assert.equal(frames,3);
    await wait(180);
    assert.equal(t.status().hold,true);
-   t.command("GA1#");await wait(65);assert.equal(t.status().reply,"OK#");
-   t.command("R#");await wait(35);assert.equal(t.status().reply,"OK#");
-   t.command("stop");await wait(35);assert.equal(t.status().reply,"OK#");
-   t.command("R#");await wait(35);assert.equal(t.status().reply,"XB#");
+   assert.equal(t.status().pwmMax,31);
+   assert.equal(t.status().mode,"mock");
+   const command=async(cmd,reply,motion)=>{
+     const seq=t.status().replySeq;
+     assert.ok(t.command(cmd));
+     for(let i=0;i<50 && t.status().replySeq===seq;i++)await wait(10);
+     assert.equal(t.status().replySeq,seq+1);
+     assert.equal(t.status().reply,reply);
+     assert.equal(t.status().motion,motion);
+   };
+   await command("GA25#","OK#","F");
+   await command("R#","OK#","F");
+   await command("stop","OK#","stop");
+   await command("R#","XB#","stop");
  } finally { t.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});
 """

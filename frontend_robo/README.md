@@ -15,10 +15,12 @@
 | 対象 | 準備・生成 | 明示的に配布物を更新 |
 | --- | --- | --- |
 | Tiny:bit | Python・Electron・MakeCode、複合HEXのビルド | `python _build.py --apply` |
-| [PieCar BT](./piecar_bt/README.md) | 独立Electron、Python、FAT32配布イメージ | `python _build.py --replace-piecar` |
-| [PieCar Direct](./piecar_direct/README.md) | 独立Electron、Python、Direct専用FAT32配布データ | `python _build.py --replace-piecar-direct` |
+| [PieCar BT](./piecar_bt/README.md) | 独立Electron、Python、起動用 `piecar_bt.img` | `python _build.py --replace-piecar` |
+| [PieCar Direct](./piecar_direct/README.md) | 独立Electron、Python、起動用 `piecar_direct.img` | `python _build.py --replace-piecar-direct` |
 
-PieCarの通常ビルドは既存FAT32を上書きせず、現在の収録内容と照合します。両方の配布物を更新する場合は `python _build.py --target all --apply --replace-piecar`。クリーンアップは選択した専用環境と同じ配置元の起動コマンドを片付けます。配布用HEX、FAT32、起動イメージ、公式Pi OSキャッシュ、共有Electron ZIP、資料とソースは残します。USB・SDカードやGPIOには触れません。
+PieCar の各フォルダで `python _build.py` を実行すると起動用イメージを作成します。既存ファイルは照合のみで、更新は `--replace` を付けたときだけ行います。上位から両版を作り直すには `python _build.py --target piecar --replace-piecar --replace-piecar-direct` を実行します。セットアップ・ビルド・クリーンアップではSDカードに書き込みません。クリーンアップは生成済みイメージと公式OSキャッシュを残します。
+
+Windows の両リモコンで、車体から切断して右下の「SD書き込み」を開きます。起動イメージは機種ごとに固定です。対象ドライブを選んで書き込むと **カード全体のデータが消えます**。[生成先、書き込みと照合の手順](./piecar/README.md#起動用sdの作成) を参照してください。
 
 ## PC リモコンの共通操作と機種別の違い
 
@@ -34,7 +36,7 @@ PieCarの通常ビルドは既存FAT32を上書きせず、現在の収録内容
 | 車体側 | micro:bit V2 に TB9 の HEX を USB 転送 | Raspberry Pi 3B に OS 入りの microSD |
 | 初回の接続 | リモコンで micro:bit を選択 | 先に Windows で AiDiy PieCar を追加し、リモコンで選択 |
 | 起動モーション | 同梱の TB9 は光と音の後、距離・黒線に関係なく左右へ短く回転 | 実機版 v3 は距離・ラインに関係なく左右へ短く回転 |
-| 車載映像 | Wi-Fi、対応版は顔追跡あり | Bluetooth の静止画、初期設定は無効。走行前に映像を停止 |
+| 車載映像 | Wi-Fi、対応版は顔追跡あり | Bluetooth で自動更新。走行操作中は一時停止し、停止指令の送信後に再開 |
 | 距離とライン | 条件により停止後に短く後退 | 全点黒や前方接近で停止。自動後退なし |
 | 終了 | 車体停止と切断を確認 | 車体と映像を止めて「Pi を終了」。OS の終了を待つ |
 
@@ -50,7 +52,7 @@ PieCarの通常ビルドは既存FAT32を上書きせず、現在の収録内容
 
 Bluetooth版の起動名は `aidiy_piecar_bt` です。更新後は `python _setup.py --target piecar-bt` を実行し直してください。このチェックアウトが作った旧ランチャーだけを解除します。車体側のBluetooth機器名「AiDiy PieCar」、既存SD、イメージの保存先はそのまま使えます。
 
-Pi の電源投入だけで使う場合は [OS 入り起動用イメージ](./piecar_bt/aidiy_piecar_bt/README.md#画面なしで起動する) を使います。OSOYOO V4.0 の Model X ＋ PWM HAT V1.0 用の v3 は起動時にセンサー値に関係なく左右に短く回転します。初回は車輪を浮かせてください。PC から Bluetooth で接続し、起動ごとに最初に接続したペアリング済みの1台が操作できます。`piecar-fat32.img` は配布専用です。
+Pi の電源投入だけで使う場合は [OS 入り起動用イメージ](./piecar_bt/aidiy_piecar_bt/README.md#画面なしで起動する) を使います。OSOYOO V4.0 の Model X ＋ PWM HAT V1.0 用の `piecar_bt.img` は起動時にセンサー値に関係なく左右に短く回転します。初回は車輪を浮かせてください。PC から Bluetooth で接続し、起動ごとに最初に接続したペアリング済みの1台が操作できます。`piecar-fat32.img` は配布専用です。
 
 `python _setup.py --target piecar-bt` で Electron と FAT32 ビルド環境を準備し、`aidiy_piecar_bt` を登録します。Windows は新しいターミナルで起動してください。POSIX は `~/.local/bin` を PATH に含めます。起動確認は `aidiy_piecar_bt --check`、診断のみは `aidiy_piecar_bt --diagnostics` です。通常起動で Tiny:bit と同じ構成の Electron ウィンドウを開きます。外部ブラウザーや HTTP サーバーは起動せず、実車には自動接続しません。[Pi側の準備と対応範囲](./piecar_bt/README.md)を参照してください。
 

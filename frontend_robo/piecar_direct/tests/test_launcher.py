@@ -34,7 +34,8 @@ class DirectLauncherTest(unittest.TestCase):
             root = Path(tmp)
             for source in (ROBO / "desktop", ROBO / "piecar/assets", ROBO / "piecar/raspi", DIRECT):
                 shutil.copytree(source, root / source.relative_to(ROBO),
-                                ignore=shutil.ignore_patterns(".piecar-direct", "__pycache__"))
+                                ignore=shutil.ignore_patterns(".piecar", ".piecar-direct", "__pycache__"))
+            shutil.copy(ROBO / "piecar/sd_image.py", root / "piecar")
             runtime = root / "piecar_direct/.piecar/node_modules/electron"
             (runtime / "dist").mkdir(parents=True)
             (runtime / "dist/mock-electron").touch()
@@ -43,8 +44,8 @@ class DirectLauncherTest(unittest.TestCase):
             entry = launcher._entry(root / DIRECT.name, launcher.PIECAR_DIRECT)
             pc = subprocess.run(["node", str(entry), "--check"], capture_output=True, text=True, check=True)
             self.assertIn("aidiy_piecar_direct / Electron", pc.stdout)
-            pi = subprocess.run([sys.executable, "-E", "-B", str(root / DIRECT.name / "raspi/serve.py"), "--help"],
-                                capture_output=True, text=True, check=True)
+            pi = subprocess.run([sys.executable, "-E", "-B", "-X", "utf8", str(root / DIRECT.name / "raspi/serve.py"), "--help"],
+                                capture_output=True, encoding="utf-8", check=True)
             self.assertIn("--interface", pi.stdout)
             self.assertFalse((root / "piecar_bt").exists())
 

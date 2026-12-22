@@ -1,48 +1,113 @@
-const fs = require('node:fs/promises')
-const os = require('node:os')
+const {spawn} = require('node:child_process')
+const {randomUUID} = require('node:crypto')
 const path = require('node:path')
-const IMAGER = 'https://www.raspberrypi.com/software/'
-const DIRECT_DATA_IMAGE = 'piecar-direct-fat32.img'
-const BT_IMAGE = 'PieCar-for-OSOYOO-V4.0-Model-X+PWM-HAT-V1.0-Pi3B-v4.img'
+const {createInterface} = require('node:readline')
 
-async function showSdWrite({kind, win, dialog, shell, guide, home = os.homedir(),
-    platform = process.platform, programFiles = process.env.ProgramFiles, stat = fs.lstat}) {
-  const direct = kind === 'piecar-direct'
-  // No file/drive/command is accepted from the renderer. Actual writes are only in Imager.
-  const image = path.join(home, '.aidiy', 'bin', 'piecar', BT_IMAGE)
-  const directData = path.join(home, '.aidiy', 'bin', 'piecar_direct', DIRECT_DATA_IMAGE)
-  const hasImage = !direct && await stat(image).then(item => item.isFile(), () => false)
-  const hasDirectData = direct && await stat(directData).then(item => item.isFile(), () => false)
-  const imager = platform === 'win32' && programFiles && path.isAbsolute(programFiles)
-    ? path.join(programFiles, 'Raspberry Pi Ltd', 'Imager', 'rpi-imager.exe') : null
-  const ready = imager && await stat(imager).then(item => item.isFile(), () => false)
-  const actions = [
-    ready ? ['Imager を起動', () => shell.openPath(imager)]
-      : ['公式 Imager のページを開く', () => shell.openExternal(IMAGER)],
-    ['版別の手順を開く', () => shell.openPath(guide)],
-    ...(hasDirectData ? [['Direct 配布データの場所を表示', () => shell.showItemInFolder(directData)]] : []),
-    ...(hasImage ? [['BT イメージの場所を表示', () => shell.showItemInFolder(image)]] : []),
-  ]
-  const cancelId = actions.length
-  const {response} = await dialog.showMessageBox(win, {
-    type: 'info', title: 'SD書き込み',
-    message: direct ? 'Wi‑Fi Direct版のSD準備' : 'Bluetooth版のSD書き込み',
-    detail: (direct
-      ? 'Direct専用の起動イメージはまだありません。Raspberry Pi OSをImagerで書き込み、その後、版別の手順で設定してください。Bluetooth版のイメージは使いません。Direct用FAT32は配布データであり起動できません。'
-      : ((hasImage ? 'Imagerの「カスタムイメージを使う」でV4の起動用イメージを選びます。' :
-        'V4の起動用イメージが未配置です。版別の手順で準備してください。') +
-        ' 旧カードの案内に aidiy_piecar とあっても、PCでは aidiy_piecar_bt を起動してください。 FAT32配布データでは起動できません。実機版は起動直後に車輪が回る設定です。確認時は車輪を浮かせてください。')) +
-      '\n対象のmicroSDはImagerで選択し、内容が消去されることを確認してから書き込んでください。',
-    buttons: [...actions.map(([label]) => label), '閉じる'], defaultId: cancelId, cancelId, noLink:true,
+const IMAGER = 'https://www.raspberrypi.com/software/'
+const SHA = /^[a-f0-9]{64}$/
+const size = bytes => (bytes / 1e9).toFixed(2) + ' GB'
+const clean = value => String(value).replace(/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/g,' ').slice(0,100)
+
+function runHelper(environment, args, progress) {
+  return new Promise((resolve, reject) => {
+    const python = path.join(environment, 'venv', 'Scripts', 'python.exe')
+    const child = spawn(python, ['-I','-S','-B','-X','utf8',path.join(__dirname,'sd_card.py'),...args], {
+      windowsHide:true, stdio:['ignore','pipe','ignore'],
+    })
+    let result
+    const lines = createInterface({input:child.stdout})
+    lines.on('line', line => {
+      let data
+      try { data = JSON.parse(line) } catch { return }
+      if (data.phase) progress?.(data)
+      else result = data
+    })
+    child.once('error', () => reject(Error('専用の Python を起動できません。該当機種の _setup.py を実行してください。')))
+    child.once('close', code => {
+      if (code === 0 && result) resolve(result)
+      else reject(Error(result?.error || 'SD処理が中断されました。ドライブと実行環境を確認してください。'))
+    })
   })
-  if (!actions[response]) return false
-  try {
-    const result = await actions[response][1]()
-    if (typeof result === 'string' && result) throw Error(result)
-    return true
-  } catch {
-    dialog.showErrorBox('SD書き込みの案内を開けませんでした', `Imager公式ページ: ${IMAGER}`)
-    return false
-  }
 }
-module.exports = {showSdWrite, BT_IMAGE, DIRECT_DATA_IMAGE}
+
+function createSdWriter({kind, environment, win, dialog, shell, send, canPrepare, platform = process.platform, run = runHelper}) {
+  const direct = kind === 'piecar-direct'
+  if (!direct && kind !== 'piecar') throw Error('PieCar 専用です。')
+  const product = direct ? 'piecar_direct' : 'piecar_bt'
+  const image = product + '.img'
+  const note = direct ? '初回設定とペアリングが必要です。設定済みのカードは認証情報も消えます。更新手順は「使い方」を確認してください。' :
+    '実機版は Pi の起動時に車輪が回ります。初回は車輪を浮かせてください。'
+  const choices = new Map()
+  let pending = false
+  let writing = false
+  const available = () => !win.isDestroyed() && canPrepare()
+  const progress = ({phase, percent}) => {
+    send('PieCarSD進捗', {phase,percent})
+    const step = ['check','write','verify'].indexOf(phase)
+    if (!win.isDestroyed()) win.setProgressBar(step < 0 ? 2 : (step + percent/100) / 3)
+  }
+  async function list() {
+    if (pending || !available()) return false
+    choices.clear()
+    pending = true
+    try {
+      if (platform !== 'win32') {
+        const {response} = await dialog.showMessageBox(win, {
+          type:'info', title:'SD書き込み', message:'リモコンからのSD書き込みは Windows 用です。',
+          detail:'Raspberry Pi Imager で ~/.aidiy/bin/' + product + '/' + image + ' を選んでください。\n' + note,
+          buttons:['公式 Imager のページを開く','閉じる'], defaultId:1, cancelId:1,
+        })
+        if (response === 0) await shell.openExternal(IMAGER)
+        return false
+      }
+      const data = await run(environment, ['list', product])
+      if (data.image !== image || !Number.isSafeInteger(data.bytes) || data.bytes <= 0) throw Error('起動イメージを確認できません。')
+      if (data.error || !SHA.test(data.sha)) {
+        return {image, note, error:(data.error || '起動イメージを確認できません。') +
+          '\nfrontend_robo/' + product + ' で python _build.py を実行してください。'}
+      }
+      const cards = data.cards.map(card => {
+        if (!SHA.test(card.id) || !Number.isSafeInteger(card.bytes) || card.bytes <= 0 ||
+            !Number.isInteger(card.number) || card.number < 0) throw Error('ドライブ情報を取得できません。')
+        const key = randomUUID()
+        const item = {key, drives:clean(card.drives), name:clean(card.name), number:card.number,
+          size:size(card.bytes), small:card.bytes < data.bytes}
+        if (!item.small) choices.set(key, {...item, id:card.id, sha:data.sha})
+        return item
+      })
+      return {image, note, size:size(data.bytes), cards}
+    } catch (error) {
+      choices.clear()
+      return {image, note, error:error.message}
+    } finally { pending = false }
+  }
+  async function write(key) {
+    // 画面は直近の一覧で発行した一時 ID だけを返す。パス、物理番号、コマンドは受け取らない。
+    const card = choices.get(key)
+    if (!card || pending || !available()) return false
+    pending = true
+    try {
+      const {response} = await dialog.showMessageBox(win, {
+        type:'warning', title:'SD書き込みの最終確認', noLink:true,
+        message:card.drives + ' のカード全体を消去して書き込みますか？',
+        detail:'ディスク ' + card.number + '　' + card.name + '　' + card.size + '\n' +
+          '書き込むイメージ　' + image + '\n\n全パーティションのデータが失われます。元に戻せません。\n' + note,
+        buttons:['キャンセル','消去して書き込む'], defaultId:0, cancelId:0,
+      })
+      if (response !== 1 || !available()) return {cancelled:true}
+      choices.clear()
+      writing = true
+      const result = await run(environment, ['write',product,card.id,card.sha], progress)
+      if (result.done !== true) throw Error('読み戻しの完了を確認できません。')
+      return {done:true}
+    } catch (error) {
+      choices.clear()
+      return {error:error.message}
+    } finally {
+      pending = writing = false
+      if (!win.isDestroyed()) win.setProgressBar(-1)
+    }
+  }
+  return {list, write, get writing() { return writing }}
+}
+module.exports = {createSdWriter, runHelper}

@@ -1,5 +1,5 @@
 PieCar for OSOYOO V4.0 の Model X ＋ PWM HAT V1.0 用
-Raspberry Pi 3 Model B ／ SD v4 ／ モニター・キーボード不要
+Raspberry Pi 3B/4B ／ piecar_bt.img ／ モニター・キーボード不要
 ====================================================
 
 【起動前に確認】
@@ -44,7 +44,7 @@ ECHO の Pi 側入力は 3.3 V 以下にしてください。5 V を GPIO に直
 ・起動時の回転だけを止めるには startup_motion = false
 ・車輪とセンサーの両方を模擬にするには mode = "mock"
 ・実センサーの確認だけを行うには mode = "sensors-v4"
-・実機版は mode = "drive-v4" と startup_motion = true。通常の模擬版では両方無効です。
+・出荷設定は mode = "drive-v4" と startup_motion = true。模擬では起動時に回転しません。
 ・実機版は camera = true、startup_sonar = true。対応しない機器は false にしてください。
 ・startup_sonar = false で首振りだけを、startup_motion = false で起動動作全体を止めます。
 
@@ -63,7 +63,7 @@ ECHO の Pi 側入力は 3.3 V 以下にしてください。5 V を GPIO に直
   Pi は起動のたびに最初の1台を選びます。カードを書き直すとペアリング情報は消えます。
   Windows に以前の「AiDiy PieCar」が残っている場合、古い登録を削除して再度追加します。
 
-再作成には Raspberry Pi Imager のカスタムイメージで .img を選び、OS 設定を変更せずに
-書き込みます。選択したカードのデータは消えます。Windows のフォーマット要求は
+Windows で再作成する場合は aidiy_piecar_bt の「SD書き込み」で、
+対象のドライブと容量を確認します。カード全体のデータが消えます。フォーマット要求は
 キャンセルしてください。ログイン用の共通パスワードや Wi-Fi 設定は収録していません。
 PC リモコンは別途導入します。詳細は frontend_robo/piecar_bt/aidiy_piecar_bt/README.md を参照。

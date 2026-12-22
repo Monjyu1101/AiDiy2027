@@ -19,7 +19,7 @@ from time import monotonic
 _here = Path(__file__).resolve().parent
 if _here.parent.name == "piecar_direct" and _here.name == "raspi":
     sys.path.insert(0, str(_here.parents[1] / "piecar" / "raspi"))
-from piecar_control import Control, MockMotor, Reading
+from piecar_control import Control, MAX_PWM_PERCENT, MockMotor, Reading, pwm_request
 
 MAX_FRAME = 262144
 LEASE = 0.75
@@ -96,7 +96,8 @@ class Session:
                 self.shown, self.shown_at = command, timestamp
             self.received = self.clock()
             return self.control.receive(b"H#").decode()
-        if isinstance(command, str) and (command == "R#" or re.fullmatch(r"[PG][A-F][1-3]#", command)):
+        if isinstance(command, str) and (command == "R#" or re.fullmatch(r"[PG][A-F][1-3]#", command)
+                                         or (command.isascii() and pwm_request(command.encode("ascii")))):
             if self.blocked or (self.require_video and not self.fresh()):
                 return "XB#"
             reply = self.control.receive(command.encode("ascii")).decode()
@@ -113,7 +114,7 @@ async def line(reader, timeout=2):
     return json.loads(raw)
 
 
-def handler(session, token):
+def handler(session, token, report=None):
     slots = asyncio.Semaphore(6)
     video = False
 
@@ -127,6 +128,8 @@ def handler(session, token):
                 return
             await slots.acquire()
             admitted = True
+            if report:
+                report("TLS connected")
             peer = writer.get_extra_info("peername")[0]
             hello = await line(reader)
             if not isinstance(hello, dict) or not isinstance(hello.get("token"), str) or not secrets.compare_digest(
@@ -135,17 +138,27 @@ def handler(session, token):
             role = hello.get("role")
             if role == "control":
                 ident = session.open(peer)
-                writer.write((json.dumps({"session": ident, "hold": True}) + "\n").encode())
+                if report:
+                    report("control authenticated")
+                writer.write((json.dumps({"session": ident, "hold": True, "pwmMax": MAX_PWM_PERCENT,
+                                          "mode": "mock" if isinstance(session.control.motor, MockMotor) else "drive-v4"}) + "\n").encode())
                 await asyncio.wait_for(writer.drain(), .35)
+                displayed = False
                 while True:
                     reply = session.dispatch(ident, await line(reader, LEASE))
-                    writer.write((json.dumps({"reply": reply}) + "\n").encode())
+                    if report and not displayed and session.shown:
+                        displayed = True
+                        report("frame acknowledged")
+                    writer.write((json.dumps({"reply": reply, "motion": session.control.direction or "stop"}) + "\n").encode())
                     await asyncio.wait_for(writer.drain(), .35)
             elif (role == "video" and not video and session.id and hello.get("session") == session.id
                   and peer == session.peer):
                 video = feed = True
+                if report:
+                    report("video authenticated")
                 ident_video = session.id
                 num = 0
+                sent = False
                 while session.id == ident_video:
                     session.changed.clear()
                     item = session.latest
@@ -155,6 +168,9 @@ def handler(session, token):
                         session.sent_frame(ident_video, num, captured)
                         writer.write(struct.pack(">II", num, len(jpeg)) + jpeg)
                         await asyncio.wait_for(writer.drain(), .35)
+                        if report and not sent:
+                            sent = True
+                            report("first frame sent")
                     else:
                         try:
                             await asyncio.wait_for(session.changed.wait(), .3)
@@ -165,6 +181,8 @@ def handler(session, token):
         finally:
             if ident and session.id == ident:
                 session.end()
+            if ident and report:
+                report("control closed")
             if feed:
                 video = False
             if admitted:
@@ -226,7 +244,11 @@ async def run(args, ip, tls, token, control, sensors):
     for sig in (signal.SIGINT, signal.SIGTERM):
         asyncio.get_running_loop().add_signal_handler(sig, stop.set)
     session = Session(control, require_video=not args.no_camera)
-    srv = await asyncio.start_server(handler(session, token), ip, args.port, ssl=tls,
+    # The supervisor writes only these stage names to the SD, outside the motor watchdog loop.
+    def report(stage):
+        print("[Direct]", stage, flush=True)
+
+    srv = await asyncio.start_server(handler(session, token, report), ip, args.port, ssl=tls,
                                      ssl_handshake_timeout=2, limit=512, backlog=8)
 
     async def watch():
@@ -241,6 +263,7 @@ async def run(args, ip, tls, token, control, sensors):
         tasks.append(asyncio.create_task(camera(session)))
     try:
         async with srv:
+            report("server ready")
             print(f"PieCar Wi-Fi Direct: {ip}:{args.port} / {'実機' if args.drive else '模擬'}", flush=True)
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             for t in done:

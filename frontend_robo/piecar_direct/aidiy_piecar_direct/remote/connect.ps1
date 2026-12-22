@@ -10,13 +10,23 @@ $info = [Windows.Devices.Enumeration.DeviceInformation,Windows.Devices.Enumerati
 $kind = [Windows.Devices.Enumeration.DeviceInformationKind,Windows.Devices.Enumeration,ContentType=WindowsRuntime]
 $collection = [Windows.Devices.Enumeration.DeviceInformationCollection,Windows.Devices.Enumeration,ContentType=WindowsRuntime]
 $asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
-    $_.Name -eq 'AsTask' -and $_.IsGenericMethodDefinition -and $_.GetParameters().Count -eq 1 -and
+    $_.Name -eq 'AsTask' -and $_.IsGenericMethodDefinition -and $_.GetParameters().Count -eq 2 -and
+    $_.GetParameters()[1].ParameterType -eq [Threading.CancellationToken] -and
     $_.GetGenericArguments().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
 } | Select-Object -First 1
-function Wait-Wfd($operation, [Type]$type, [int]$milliseconds) {
-    $task = $asTask.MakeGenericMethod($type).Invoke($null, @($operation))
-    if (-not $task.Wait($milliseconds)) { $operation.Cancel(); throw 'Wi-Fi Direct timeout' }
-    $task.GetAwaiter().GetResult()
+function Wait-Wfd($operation, [Type]$type, [int]$milliseconds, [string]$timeout) {
+    # Windows PowerShell projects IAsyncOperation as a COM object without a Cancel() method.
+    $cancel = [Threading.CancellationTokenSource]::new()
+    try {
+        $task = $asTask.MakeGenericMethod($type).Invoke($null, @($operation, $cancel.Token))
+        if (-not $task.Wait($milliseconds)) {
+            $cancel.Cancel()
+            throw $timeout
+        }
+        $task.GetAwaiter().GetResult()
+    } finally {
+        $cancel.Dispose()
+    }
 }
 $device = $null
 try {
@@ -24,15 +34,15 @@ try {
     $expected = [Console]::ReadLine()
     $selector = $wfd::GetDeviceSelector($selectorType::AssociationEndpoint)
     $props = [string[]]@('System.Devices.Aep.IsPaired')
-    $rows = @(Wait-Wfd ($info::FindAllAsync($selector, $props, $kind::AssociationEndpoint)) $collection 12000 |
+    $rows = @(Wait-Wfd ($info::FindAllAsync($selector, $props, $kind::AssociationEndpoint)) $collection 18000 'WindowsのWi-Fi Direct機器の検索がタイムアウトしました。' |
         Where-Object { $_.Name -ceq $name -and $_.Pairing.IsPaired })
     if ($rows.Count -eq 0) { throw 'WFD_PAIRING_REQUIRED' }
     if ($rows.Count -ne 1) { throw 'WFD_MULTIPLE_MATCHES' }
     # Prefer client mode: the Pi needs to host the P2P group and DHCP.
     $parameters = $connectionType::new()
     $parameters.GroupOwnerIntent = 0
-    $device = Wait-Wfd ($wfd::FromIdAsync($rows[0].Id, $parameters)) $wfd 25000
-    if ($null -eq $device) { throw 'Windows could not create a Wi-Fi Direct session.' }
+    $device = Wait-Wfd ($wfd::FromIdAsync($rows[0].Id, $parameters)) $wfd 38000 'Wi-Fi Directの接続がタイムアウトしました。車体の待機状態とDHCPを確認してください。'
+    if ($null -eq $device) { throw 'Wi-Fi Directの接続を確立できません。車体の待機状態とDHCPを確認してください。' }
     $deadline = [DateTime]::UtcNow.AddSeconds(18)
     do {
         $pairs = @($device.GetConnectionEndpointPairs() | ForEach-Object {

@@ -8,7 +8,9 @@ if (direct) contextBridge.exposeInMainWorld('piecar', {
 })
 contextBridge.exposeInMainWorld('リモコン', {
   ...(direct || process.argv.includes('--robo-product=piecar') ? {
-    SD書き込み: () => ipcRenderer.invoke('PieCarSD書き込み'),
+    SDドライブ: () => ipcRenderer.invoke('PieCarSDドライブ'),
+    SD書き込み: key => ipcRenderer.invoke('PieCarSD書き込み',key),
+    SD進捗: 受信('PieCarSD進捗'),
   } : {}),
   ...(process.argv.includes('--robo-product=tinybit') ? {
     プログラム転送: () => ipcRenderer.invoke('プログラム転送'),
@@ -21,6 +23,7 @@ contextBridge.exposeInMainWorld('リモコン', {
   Bluetooth確認: () => ipcRenderer.invoke('Bluetooth確認'),
   ...(process.platform === 'win32' ? {Bluetooth設定: () => ipcRenderer.send('窓','Bluetooth設定')} : {}),
   ...(process.argv.includes('--robo-product=piecar') ? {
+    PieCar速度: () => ipcRenderer.invoke('PieCar速度'),
     PieCar登録確認: () => ipcRenderer.invoke('PieCar登録確認'),
     ...(process.platform === 'win32' ? {
       PieCar認証: () => ipcRenderer.invoke('PieCar認証'),

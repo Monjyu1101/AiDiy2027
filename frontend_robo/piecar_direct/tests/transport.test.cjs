@@ -22,7 +22,42 @@ test("invalid size or JPEG rejected",()=>{
  const sanitized=packet(1);sanitized[11]=0;assert.throws(()=>parseFrames(()=>{})(sanitized));
 });
 
-const {waitForTransport}=require("../aidiy_piecar_direct/remote/transport.cjs");
+const {waitForTransport,radioHint,connectionMessage,openTransport}=require("../aidiy_piecar_direct/remote/transport.cjs");
+
+test("一つの無線で同時1チャンネルかつ5GHzの場合のみ3B向けの注意を表示する",()=>{
+ const bands="    SSID : private-network\r\n    Band : 5 GHz\r\n    Channel : 36\r\n";
+ const caps="    Number of Concurrent Channels Supported     : 1\r\n";
+ assert.match(radioHint(bands,caps),/5GHz.*1チャンネル.*3B/);
+ assert.doesNotMatch(radioHint(bands,caps),/private-network/);
+ assert.equal(radioHint(bands.replace("5 GHz","2.4 GHz"),caps),"");
+ assert.equal(radioHint(bands,caps.replace("1","2")),"");
+ assert.equal(radioHint(bands,caps+caps),"");
+ assert.equal(radioHint("",caps),"");
+});
+
+test("TCPの無応答とTLS開始後の無応答を区別し、認証後に通信が切れても再認証しない",async t=>{
+ const {EventEmitter}=require("node:events");
+ const tls=require("node:tls");
+ let stage;
+ t.mock.method(tls,"connect",()=>{
+   const socket=new EventEmitter();
+   socket.setTimeout=(_ms,fn)=>socket.once("timeout",fn);
+   socket.destroy=err=>{if(err)socket.emit("error",err);queueMicrotask(()=>socket.emit("close"));};
+   queueMicrotask(()=>{
+     if(stage==="TLS")socket.emit("connect");
+     socket.emit("timeout");
+   });
+   return socket;
+ });
+ await assert.rejects(openTransport({},{}),{code:"ETIMEDOUT"});
+ stage="TLS";
+ await assert.rejects(openTransport({},{}),error=>/TLS応答/.test(error.message)&&!error.code);
+ const err=Object.assign(Error("after login"),{code:"ETIMEDOUT",afterHandshake:true});
+ assert.equal(await connectionMessage(err),err);
+ let count=0;
+ await assert.rejects(waitForTransport({},{},null,{dial:async()=>{count++;throw err;},pause:async()=>{}}),e=>e===err);
+ assert.equal(count,1);
+});
 test("one connection click waits for the Pi listener without rescanning or re-pairing",async()=>{
  const pair={local:"172.31.250.20",remote:"172.31.250.1"}, cfg={}, res={};
  let calls=0, pauses=0;
@@ -44,6 +79,7 @@ test("network retries are bounded, cancelable and never repeat auth failures",as
    assert.equal(calls,expected);
  }
  await check("EHOSTUNREACH",6);
+  await check("ETIMEDOUT",3);
  await check("ERR_TLS_CERT_ALTNAME_INVALID",1);
  await check(undefined,1);
  const abort=new AbortController();

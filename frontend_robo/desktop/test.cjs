@@ -84,8 +84,11 @@ for (const kind of ['tinybit','piecar']) test(kind+' uses the shared window, cho
   assert.equal(await ipcMain['Bluetooth確認'](rogue),'unknown')
   assert.equal(await ipcMain['Bluetooth確認'](sender),'ready')
   if (kind === 'piecar') {
+    assert.equal(await ipcMain['PieCarSDドライブ'](rogue),false)
     assert.equal(await ipcMain['PieCarSD書き込み'](rogue),false)
+    assert.equal(await ipcMain['PieCarSD書き込み'](sender,'E:'),false)
   } else {
+    assert.equal(ipcMain['PieCarSDドライブ'],undefined)
     assert.equal(ipcMain['PieCarSD書き込み'],undefined)
   }
   if (kind==='piecar') {
@@ -159,6 +162,9 @@ test('shared preload only exposes Tiny:bit hardware-specific IPC in Tiny:bit',()
     assert.equal(typeof exposed.機器一覧,'function')
     assert.equal(typeof exposed.Bluetooth確認,'function')
     assert.equal('PieCarログ保存' in exposed,kind==='piecar')
+    assert.equal('SDドライブ' in exposed,kind==='piecar')
+    assert.equal('SD書き込み' in exposed,kind==='piecar')
+    assert.equal('SD進捗' in exposed,kind==='piecar')
     assert.equal('PieCar記録' in exposed,kind==='piecar')
     assert.equal('PieCar登録確認' in exposed,kind==='piecar')
     assert.equal('PieCar認証' in exposed,kind==='piecar')

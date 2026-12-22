@@ -12,6 +12,13 @@ STANDARD_STEP_SECONDS = 0.20
 SESSION_SECONDS = 1.5
 REST_SECONDS = 0.15
 HOLD_SECONDS = 1.95  # Allow time for the independent Pi watchdog tick.
+MAX_PWM_PERCENT = 31  # 従来の高速 (0x4FFF) を超えない整数のデューティ比。
+
+
+def pwm_request(data):
+    """標準方向の後ろに10進2桁の出力率。従来の1桁の速度段階とは区別する。"""
+    return (len(data) == 5 and data[:1] in (b"G", b"P") and chr(data[1]) in STANDARD
+            and data[-1:] == b"#" and data[2:4].isdigit() and 1 <= int(data[2:4]) <= MAX_PWM_PERCENT)
 
 
 @dataclass(frozen=True)
@@ -97,8 +104,9 @@ class Control:
         table = STANDARD if self.standard else MOTION
         speeds = b"123" if self.standard else b"1"
         hold = self.standard and data[:1] == b"G"
-        if (len(data) != 4 or (data[:1] != b"P" and not hold) or data[3:] != b"#"
-                or data[2] not in speeds or chr(data[1]) not in table):
+        percent = self.standard and pwm_request(data)
+        if not percent and (len(data) != 4 or (data[:1] != b"P" and not hold) or data[3:] != b"#"
+                            or data[2] not in speeds or chr(data[1]) not in table):
             self.reset()
             return b"XE#"
         # 走行中の連打・逆転・休止中の予約を受け付けない。
@@ -106,14 +114,17 @@ class Control:
             return b"XB#"
         code = chr(data[1])
         direction = STANDARD[code] if self.standard else code
-        speed = int(chr(data[2]))
+        speed = int(data[2:-1])
         reason = self.read().block(direction)
         if reason is not None:
             return f"X{reason}#".encode("ascii")
         duration = HOLD_SECONDS if hold else STANDARD_STEP_SECONDS if self.standard else STEP_SECONDS
         self.direction, self.until, self.holding = direction, now + duration, hold
         try:
-            self.motor.drive(*MOTION[direction], speed=speed)
+            if percent:
+                self.motor.drive(*MOTION[direction], pwm_percent=speed)
+            else:
+                self.motor.drive(*MOTION[direction], speed=speed)
         except Exception:
             self.reset()
             raise
@@ -124,12 +135,14 @@ class MockMotor:
     def __init__(self):
         self.motion = (0, 0)
 
-    def drive(self, left, right, *, speed=1):
+    def drive(self, left, right, *, speed=1, pwm_percent=None):
         self.motion = left, right
         self.speed = speed
+        self.pwm_percent = pwm_percent
 
     def stop(self):
         self.motion = (0, 0)
         self.speed = 0
+        self.pwm_percent = None
 
     close = stop
