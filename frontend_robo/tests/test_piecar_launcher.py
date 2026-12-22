@@ -82,6 +82,15 @@ class Launcher(unittest.TestCase):
                 self.assertFalse(work.exists())
                 self.assertTrue(legacy_shared.exists())
 
+    def test_tinybit_repo_launchers_use_renamed_directory(self):
+        batch = (ROBO / "aidiy_tinybit.cmd").read_text(encoding="utf-8")
+        entry, = re.findall(r'node\.exe "%~dp0([^"]+)" %\*', batch)
+        expected = ROBO / "tinybit/aidiy_tinybit/remote/launch.cjs"
+        self.assertEqual(ROBO / entry.replace("\\", "/"), expected)
+        shell = (ROBO / "aidiy_tinybit").read_text(encoding="utf-8")
+        self.assertIn(')/tinybit/aidiy_tinybit/remote/launch.cjs" "$@"', shell)
+        self.assertTrue(expected.is_file())
+
     def test_windows_command_is_ascii_and_restores_unicode_path(self):
         helper = launcher._helper()
         for program in launcher.PROGRAMS:
@@ -102,7 +111,7 @@ class Launcher(unittest.TestCase):
             helper.remove_launcher_path = Mock(return_value=True)
             shutil.copytree(ROBO / "desktop", home / "desktop")
             with patch.object(Path, "home", return_value=home):
-                for program, product, env in (("aidiy_tinybit","tinybit_plus",".tinybit"),
+                for program, product, env in (("aidiy_tinybit","tinybit",".tinybit"),
                                               ("aidiy_piecar_bt","piecar_bt",".piecar")):
                     root = home / product
                     shutil.copytree(ROBO / product / program / "remote", root / program / "remote")

@@ -14,7 +14,7 @@ from _robo_electron import check_closed, node_tools, prepare
 import _robo_launcher as launcher
 from _robo_messages import error, header, info, ok
 from _robo_targets import 対象引数, 対象確認, 選択処理, setup_piecar, setup_piecar_direct
-製品 = Path(__file__).resolve().parent / "tinybit_plus"
+製品 = Path(__file__).resolve().parent / "tinybit"
 環境 = 製品 / ".tinybit"
 所有印 = 環境 / ".owner"
 識別子 = "aidiy_tinybit_v1"

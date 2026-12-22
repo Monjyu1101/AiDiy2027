@@ -60,7 +60,7 @@ Pi の電源投入だけで使う場合は [OS 入り起動用イメージ](./pi
 
 ## Tiny:bitリモコンの起動
 
-[PC の準備と使い方](./tinybit_plus/aidiy_tinybit/_index.html#pc)を参照してください。次の操作はすべて `frontend_robo` で行います。AiDiy 全体のセットアップやサービス起動は不要です。
+[PC の準備と使い方](./tinybit/aidiy_tinybit/_index.html#pc)を参照してください。次の操作はすべて `frontend_robo` で行います。AiDiy 全体のセットアップやサービス起動は不要です。
 
 | 目的 | Windows の操作 |
 | --- | --- |
@@ -72,34 +72,36 @@ Pi の電源投入だけで使う場合は [OS 入り起動用イメージ](./pi
 
 起動時に PC 環境を自動確認します。リモコンからの USB 自動転送は Windows 専用です。起動後 30 秒以内に右下の赤い「プログラム転送」を押し、USB の接続先と上書きを確認してから書き込みます。Bluetooth 接続や映像表示を始めるとボタンは消えます。ほかの OS では [メーカーの USB 転送手順](https://microbit.org/get-started/user-guide/transfer-code-to-the-microbit/) を参照してください。POSIX シェルの起動入口は `./aidiy_tinybit` です（実機での利用可否は OS・機器によります）。
 
-**初めての方へ**　[写真付きの日本語ガイド](./tinybit_plus/_index.html)を開いてください。Windows では [かんたん起動.cmd](./tinybit_plus/aidiy_tinybit/かんたん起動.cmd) をダブルクリックすると、接続確認と書き込みができます。カメラ付きの Tiny:bit Plus にも対応しています。
+**初めての方へ**　[写真付きの日本語ガイド](./tinybit/_index.html)を開いてください。Windows では [かんたん起動.cmd](./tinybit/aidiy_tinybit/かんたん起動.cmd) をダブルクリックすると、接続確認と書き込みができます。カメラ付きの Tiny:bit Plus にも対応しています。
 
-**パソコンで運転するとき**は「リモコン複合版」を書き込み、[aidiy_tinybit.cmd](./aidiy_tinybit.cmd) を開きます。[操作方法](./tinybit_plus/aidiy_tinybit/_index.html#remote)と[プログラムの構成](./tinybit_plus/aidiy_tinybit/remote/README.md)を参照してください。[男性音声での読み上げと短い音声ファイルの再生](./tinybit_plus/aidiy_tinybit/_index.html#voice)にも対応しています。手動操作には Bluetooth を使います。[車載カメラ（Wi-Fi）と外部カメラの映像を切り替えられます](./tinybit_plus/aidiy_tinybit/_index.html#camera)。[TB9 は起動時に車輪が回ります](./tinybit_plus/aidiy_tinybit/_index.html#start)。最初は両輪を浮かせてください。車載カメラの映像を受信中は Bluetooth 未接続なら通常起動後に、Bluetooth 接続中なら操作が 5 秒途切れたときに自動で[顔追跡](./tinybit_plus/aidiy_tinybit/_index.html#face)を行います。起動演出後の前進・左右の動作中は[黒い境界線](./tinybit_plus/aidiy_tinybit/_index.html#edge)や[前方 2 cm 以内の物](./tinybit_plus/aidiy_tinybit/_index.html#near)を検出して低速で短く後退します。2 cm は超音波センサーの公称測定範囲外です。転落や接触を防げる保証はありません。
+**パソコンで運転するとき**は「リモコン複合版」を書き込み、[aidiy_tinybit.cmd](./aidiy_tinybit.cmd) を開きます。[操作方法](./tinybit/aidiy_tinybit/_index.html#remote)と[プログラムの構成](./tinybit/aidiy_tinybit/remote/README.md)を参照してください。[男性音声での読み上げと短い音声ファイルの再生](./tinybit/aidiy_tinybit/_index.html#voice)にも対応しています。手動操作には Bluetooth を使います。[車載カメラ（Wi-Fi）と外部カメラの映像を切り替えられます](./tinybit/aidiy_tinybit/_index.html#camera)。[TB9 は起動時に車輪が回ります](./tinybit/aidiy_tinybit/_index.html#start)。最初は両輪を浮かせてください。車載カメラの映像を受信中は Bluetooth 未接続なら通常起動後に、Bluetooth 接続中なら操作が 5 秒途切れたときに自動で[顔追跡](./tinybit/aidiy_tinybit/_index.html#face)を行います。起動演出後の前進・左右の動作中は[黒い境界線](./tinybit/aidiy_tinybit/_index.html#edge)や[前方 2 cm 以内の物](./tinybit/aidiy_tinybit/_index.html#near)を検出して低速で短く後退します。2 cm は超音波センサーの公称測定範囲外です。転落や接触を防げる保証はありません。
 
-Electron は AiDiy 共通のセットアップ処理で、同じバージョンと OS・CPU に対応した `~/.aidiy/cache/electron` の ZIP を再利用します。展開先は `tinybit_plus/.tinybit` です。`_cleanup.py` は共有 ZIP を残します。`frontend_robo` のみを別の PC にコピーし、共通スクリプトがない場合は Electron 標準のインストーラーを使います。
+Electron は AiDiy 共通のセットアップ処理で、同じバージョンと OS・CPU に対応した `~/.aidiy/cache/electron` の ZIP を再利用します。展開先は `tinybit/.tinybit` です。`_cleanup.py` は共有 ZIP を残します。`frontend_robo` のみを別の PC にコピーし、共通スクリプトがない場合は Electron 標準のインストーラーを使います。
 
-## tinybit_plus の構成
+## tinybit の構成
+
+旧配置から更新した場合は、リモコンを閉じてからこのフォルダの一つ上の `frontend_robo` で `python _setup.py --target tinybit` を実行してください。新しい専用環境とランチャーを作り直します。旧フォルダに残った専用環境は自動で削除しません。
 
 | 保存先 | 内容 |
 | --- | --- |
-| [日本語ガイド](./tinybit_plus/_index.html) | 初回設定と使い方 |
-| [0_hardware](./tinybit_plus/0_hardware/_index.html) | 車体写真、USB 接続、基板の端子表 |
-| [1_デモ_bluetooth](./tinybit_plus/1_デモ_bluetooth/_index.html) | スマホ用 Bluetooth 版、Mbit の資料と通信仕様 |
-| [2_デモ_camera](./tinybit_plus/2_デモ_camera/_index.html) | スマホ用カメラ版、取り付け写真と接続手順 |
-| [3_プログラムガイド](./tinybit_plus/3_プログラムガイド/_index.html) | MakeCode と MicroPython の表示、前照灯、距離測定 |
-| [aidiy_tinybit](./tinybit_plus/aidiy_tinybit/_index.html) | Python 書き込みツール、Electron リモコン、複合版のソースと HEX |
+| [日本語ガイド](./tinybit/_index.html) | 初回設定と使い方 |
+| [0_hardware](./tinybit/0_hardware/_index.html) | 車体写真、USB 接続、基板の端子表 |
+| [1_デモ_bluetooth](./tinybit/1_デモ_bluetooth/_index.html) | スマホ用 Bluetooth 版、Mbit の資料と通信仕様 |
+| [2_デモ_camera](./tinybit/2_デモ_camera/_index.html) | スマホ用カメラ版、取り付け写真と接続手順 |
+| [3_プログラムガイド](./tinybit/3_プログラムガイド/_index.html) | MakeCode と MicroPython の表示、前照灯、距離測定 |
+| [aidiy_tinybit](./tinybit/aidiy_tinybit/_index.html) | Python 書き込みツール、Electron リモコン、複合版のソースと HEX |
 
 ## スマホ用の公式 Bluetooth 版
 
-Yahboom のロボットカー Tiny:bit を Bluetooth で操作するための資料です。初回は **[microbit-Bluetooth-Control_with_UltrasonicV2.hex](./tinybit_plus/1_デモ_bluetooth/microbit-Bluetooth-Control_with_UltrasonicV2.hex)** を使います。超音波センサーの距離表示にも対応します。
+Yahboom のロボットカー Tiny:bit を Bluetooth で操作するための資料です。初回は **[microbit-Bluetooth-Control_with_UltrasonicV2.hex](./tinybit/1_デモ_bluetooth/microbit-Bluetooth-Control_with_UltrasonicV2.hex)** を使います。超音波センサーの距離表示にも対応します。
 
 ## 1. PC から書き込む
 
 **書き込むと、micro:bit 上のプログラムが置き換わります。** 元に戻す予定がある場合は、手元に元のプロジェクトや `.hex` があることを確認してください。
 
-1. データ通信対応の USB ケーブルで、PC と **micro:bit 本体の USB 端子** をつなぎます。車体の拡張基板の端子からは書き込めません。[接続写真を見る](./tinybit_plus/0_hardware/3.How%20to%20download%20program.pdf)
+1. データ通信対応の USB ケーブルで、PC と **micro:bit 本体の USB 端子** をつなぎます。車体の拡張基板の端子からは書き込めません。[接続写真を見る](./tinybit/0_hardware/3.How%20to%20download%20program.pdf)
 2. エクスプローラーで `MICROBIT` ドライブを確認します。表示されない場合は、USB 端子とケーブルがデータ通信対応かを確認します。
-3. `tinybit_plus/1_デモ_bluetooth/` にある上記の `.hex` を、そのまま `MICROBIT` ドライブにコピーします。[メーカーの注意書き](./tinybit_plus/1_デモ_bluetooth/Readme.txt)に従い、MakeCode で開いたり再保存したりせずに使います。
+3. `tinybit/1_デモ_bluetooth/` にある上記の `.hex` を、そのまま `MICROBIT` ドライブにコピーします。[メーカーの注意書き](./tinybit/1_デモ_bluetooth/Readme.txt)に従い、MakeCode で開いたり再保存したりせずに使います。
 4. 書き込み中の LED の点滅が終わり、ドライブが再接続されるまで待ちます。コピーした `.hex` がドライブから消えるのは正常です。[micro:bit 公式の転送手順](https://microbit.org/get-started/user-guide/transfer-code-to-the-microbit/)
 
 公式の初回ガイドには別のファイル名も載っています。V2 では、このフォルダにある末尾が `UltrasonicV2.hex` のファイルを選んでください。後から別のプログラムを書き込んだ場合は、同じ手順で Bluetooth 制御に戻せます。
@@ -110,18 +112,18 @@ Yahboom のロボットカー Tiny:bit を Bluetooth で操作するための資
 2. スマートフォンの Bluetooth を有効にして、Yahboom の **Mbit** アプリを開きます。自動接続しない場合はアプリの **CONNECT** を押します。
 3. **Car light** で色を変えて、車体が反応するか確認します。公式ガイドの写真では緑ですが、同梱した V2 版の現行実装では接続時に赤、切断時に青を指定しています。走行テストは車輪を浮かせた状態で始めてください。
 
-[初回ガイド（英語）](./tinybit_plus/1_デモ_bluetooth/First%20Trial.pdf)の 2～3 ページに接続時の表示、4～5 ページに操作画面があります。
+[初回ガイド（英語）](./tinybit/1_デモ_bluetooth/First%20Trial.pdf)の 2～3 ページに接続時の表示、4～5 ページに操作画面があります。
 
 ## 3. PC・AiDiy からの制御を調べる
 
-- [Bluetooth コマンドと端子の早見表](./tinybit_plus/1_デモ_bluetooth/通信と端子.md)に、停止指令、センサーの受信例、実機で確認する項目をまとめています。
-- [アプリ通信仕様書（PDF）](./tinybit_plus/1_デモ_bluetooth/APP%20communication%20protocol.pdf)と[ハードウェア端子表（Excel）](./tinybit_plus/0_hardware/Tinybit%20hardware%20interface%20manual.xls)はメーカーの原本です。
+- [Bluetooth コマンドと端子の早見表](./tinybit/1_デモ_bluetooth/通信と端子.md)に、停止指令、センサーの受信例、実機で確認する項目をまとめています。
+- [アプリ通信仕様書（PDF）](./tinybit/1_デモ_bluetooth/APP%20communication%20protocol.pdf)と[ハードウェア端子表（Excel）](./tinybit/0_hardware/Tinybit%20hardware%20interface%20manual.xls)はメーカーの原本です。
 
-この章のコマンドはスマホ用の公式版が対象です。[AiDiy の複合版](./tinybit_plus/aidiy_tinybit/remote/README.md)は独自の命令で通信します。
+この章のコマンドはスマホ用の公式版が対象です。[AiDiy の複合版](./tinybit/aidiy_tinybit/remote/README.md)は独自の命令で通信します。
 
 ## 配布元と照合
 
-`tinybit_plus/` には [YahboomTechnology/Tiny-bit の配布版](https://github.com/YahboomTechnology/Tiny-bit/tree/f9555f37892237654233fb59cd7d75913d0b3871)から、元のファイル名を保ち、用途別に整理して必要な資料を抜粋しました。第三者の著作権表示と利用条件は配布元に従ってください。[Yahboom 公式教材（英語）](https://www.yahboom.net/study/Tiny_bit)と[本家ページ（中国語）](https://www.yahboom.com/study/Tiny:bit)にも各機能の解説があります。
+`tinybit/` には [YahboomTechnology/Tiny-bit の配布版](https://github.com/YahboomTechnology/Tiny-bit/tree/f9555f37892237654233fb59cd7d75913d0b3871)から、元のファイル名を保ち、用途別に整理して必要な資料を抜粋しました。第三者の著作権表示と利用条件は配布元に従ってください。[Yahboom 公式教材（英語）](https://www.yahboom.net/study/Tiny_bit)と[本家ページ（中国語）](https://www.yahboom.com/study/Tiny:bit)にも各機能の解説があります。
 
 V2 用ファイルの SHA-256 は `BAE5CA0DFCE3364835A6B96F5FA4357D6B24270C43858CA2ED7E5A3D5F9399DD` です。
 

@@ -19,11 +19,11 @@
 | `_robo_launcher.py` / `aidiy_tinybit` / `aidiy_piecar_bt` | 共通のランチャー登録と各機種の起動入口。Windows のローカル起動は同名の `.cmd`。リモコンからの USB 自動転送は Windows の Tiny:bit のみ |
 | `piecar/` / `piecar_bt/` / `piecar_direct/` | 共通・メーカー資料 / Bluetooth実装 / Wi-Fi Direct実装。両版の共通素材と車体モジュールは `piecar/` |
 | `desktop/`, `_robo_electron.py` | 共通の Electron 起動・IPC・ウィンドウ操作・Bluetooth 選択・PieCar の SD 書き込み・Electron 配布 |
-| `tinybit_plus/aidiy_tinybit/remote/`, `piecar_bt/aidiy_piecar_bt/remote/` | 同じ名前の `launch.cjs`、`main.cjs`、`index.html`、`remote.js`、`title.js` を持つ。車体・センサー・映像の機種別処理 |
-| `tinybit_plus/aidiy_tinybit/firmware/` | 車体側 TypeScript と配布用 HEX、照合値。照合対象の HEX は Git の改行変換なしで保持する |
-| `tinybit_plus/aidiy_tinybit/tinybit_plus.py` / `音声合成.py` | PC 側のファームウェア転送・音声処理 |
-| `tinybit_plus/.tinybit/` | 専用の生成物。仮想環境、依存、Electron、ビルドの一時作業。ソース管理対象外 |
-| `tinybit_plus/0_hardware/`〜`3_プログラムガイド/` | ハードウェア、メーカー提供のデモと参考資料。第三者の著作権表示と利用条件を保持する |
+| `tinybit/aidiy_tinybit/remote/`, `piecar_bt/aidiy_piecar_bt/remote/` | 同じ名前の `launch.cjs`、`main.cjs`、`index.html`、`remote.js`、`title.js` を持つ。車体・センサー・映像の機種別処理 |
+| `tinybit/aidiy_tinybit/firmware/` | 車体側 TypeScript と配布用 HEX、照合値。照合対象の HEX は Git の改行変換なしで保持する |
+| `tinybit/aidiy_tinybit/tinybit_plus.py` / `音声合成.py` | PC 側のファームウェア転送・音声処理 |
+| `tinybit/.tinybit/` | 専用の生成物。仮想環境、依存、Electron、ビルドの一時作業。ソース管理対象外 |
+| `tinybit/0_hardware/`〜`3_プログラムガイド/` | ハードウェア、メーカー提供のデモと参考資料。第三者の著作権表示と利用条件を保持する |
 
 ## 変更時の確認
 

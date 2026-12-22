@@ -1,2 +1,2 @@
 #!/usr/bin/env sh
-exec node "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/tinybit_plus/aidiy_tinybit/remote/launch.cjs" "$@"
+exec node "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/tinybit/aidiy_tinybit/remote/launch.cjs" "$@"

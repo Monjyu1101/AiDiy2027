@@ -63,10 +63,10 @@ td span{display:inline-block;margin-right:9px}input{max-width:100%;padding:10px;
 <p>このリモコンは <code>frontend_robo</code> の独立した実験的機能です。AiDiy 全体のセットアップやサービス起動は不要です。</p>
 <p>micro:bit V2 専用の複合版 TB9 です。<a href="#voice">男性の声でしゃべる機能</a>を搭載しています。<a href="#remote">手動運転</a>には Bluetooth を使います。<a href="#face">顔追跡</a>には Wi-Fi 映像が必要です。走らせる前に<a href="#near">接近時の後退</a>と<a href="#edge">黒線の検出と注意点</a>を確認してください。</p>
 <section id="pc"><h2>パソコンの準備と起動</h2>
-<p>エクスプローラーで <b>frontend_robo</b> を開きます。資料の目次がある <code>tinybit_plus</code> の一つ上です。準備済みのパソコンでは、すぐに <b>aidiy_tinybit.cmd</b> をダブルクリックできます。</p>
+<p>エクスプローラーで <b>frontend_robo</b> を開きます。資料の目次がある <code>tinybit</code> の一つ上です。準備済みのパソコンでは、すぐに <b>aidiy_tinybit.cmd</b> をダブルクリックできます。</p>
 <ol>
 <li>初めての PC では Python 3.10 以上（Tkinter 付き）と Node.js 24（npm 付き）を準備します。<code>frontend_robo</code> の空いているところを右クリックして「ターミナルで開く」を選びます。</li>
-<li>インターネットに接続し、<code>python _setup.py</code> と入力して Enter を押します。専用の Electron、音声変換、MakeCode が <code>tinybit_plus\.tinybit</code> に入ります。初回は数分かかります。</li>
+<li>インターネットに接続し、<code>python _setup.py</code> と入力して Enter を押します。専用の Electron、音声変換、MakeCode が <code>tinybit\.tinybit</code> に入ります。初回は数分かかります。</li>
 <li><code>.\aidiy_tinybit.cmd</code> で起動します。画面下部に PC の確認結果が出ます。右上の「PC環境」で詳細を開き、「再確認」で結果を更新できます。Bluetooth の利用可否と、車体への接続状態は別の表示です。</li>
 </ol>
 <p>USB が未接続でも運転できます。車載カメラの項目では、PC と入力した IP が同じネットワークかを調べます。映像は 初期選択は「車載カメラ」で、Bluetooth 接続後に自動で受信します。外部カメラのみで使う場合は車載 Wi-Fi は不要です。</p>
@@ -74,7 +74,7 @@ td span{display:inline-block;margin-right:9px}input{max-width:100%;padding:10px;
 <p>左端の <b>▽</b> でタイトルバーだけに折り畳み、<b>▶</b> で元に戻します。このボタンをドラッグすると移動できます。折り畳むと走行と顔追跡に停止命令を送り、Bluetooth とカメラの接続は維持します。右上の <b>📌</b> はグレーのとき通常表示です。押してカラーと水色の枠に変わると最前面に固定され、もう一度押すと解除できます。</p>
 <details><summary>開発するときと専用環境を片付けるとき</summary>
 <p>同梱の .hex を使うときはビルド不要です。次のコマンドはすべて <code>frontend_robo</code> で実行します。</p>
-<ul><li><code>python _build.py</code> で自動テストを実行し、V2 用の <code>tinybit_plus\.tinybit\project\built\binary.hex</code> を作ります。</li>
+<ul><li><code>python _build.py</code> で自動テストを実行し、V2 用の <code>tinybit\.tinybit\project\built\binary.hex</code> を作ります。</li>
 <li><code>python _build.py --apply</code> は転送画面で使う複合版と照合値も更新します。どちらも本体には書き込みません。</li>
 <li><code>python _cleanup.py</code> はリモコンを閉じてから実行します。専用環境、ウィンドウの設定、一時ビルドを削除します。資料、ソース、転送用の .hex は残ります。再び使うときは <code>python _setup.py</code> を実行します。</li></ul></details></section>
 <section id="start"><h2>電源を入れると左右に回ります</h2>

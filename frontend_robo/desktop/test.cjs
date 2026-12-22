@@ -42,7 +42,7 @@ for (const kind of ['tinybit','piecar']) test(kind+' uses the shared window, cho
     destroy(){records.closed++; this.emit('closed')}
     isDestroyed(){return false}
   }
-  const prefix = '../tinybit_plus/aidiy_tinybit/remote/デスクトップ/'
+  const prefix = '../tinybit/aidiy_tinybit/remote/デスクトップ/'
   records.sent=[]
   const launcher = Object.assign(new EventEmitter(),{pid:123,platform:process.platform,connected:true,
     send(message,callback){records.launchMessage=message;callback()}})

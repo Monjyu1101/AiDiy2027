@@ -1,13 +1,13 @@
 # セルフテスト：aidiy_tinybit（実験的機能）
 
-`frontend_robo` は Tiny:bit / Tiny:bit Plus（micro:bit V2）を試す独立の実験的機能です。標準の AiDiy サービスは起動しません。現行の操作は [写真付き日本語ガイド](../../frontend_robo/tinybit_plus/aidiy_tinybit/_index.html)、専用の準備とビルドは [README](../../frontend_robo/README.md) を参照してください。
+`frontend_robo` は Tiny:bit / Tiny:bit Plus（micro:bit V2）を試す独立の実験的機能です。標準の AiDiy サービスは起動しません。現行の操作は [写真付き日本語ガイド](../../frontend_robo/tinybit/aidiy_tinybit/_index.html)、専用の準備とビルドは [README](../../frontend_robo/README.md) を参照してください。
 
 ## 実機を使わないセルフテスト
 
 リポジトリのルートから、Node.js 24 で実行します。
 
 ```powershell
-node --test frontend_robo/tinybit_plus/aidiy_tinybit/remote/test.cjs frontend_robo/desktop/test.cjs
+node --test frontend_robo/tinybit/aidiy_tinybit/remote/test.cjs frontend_robo/desktop/test.cjs
 ```
 
 | 確認 | 期待する結果 |

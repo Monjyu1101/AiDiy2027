@@ -9,7 +9,7 @@
 [画面と試聴](../_index.html#voice)は「光と音」から試せます。定型音声 4 種類は `firmware/voice.ts` に収録済みです。再生成する場合だけ、frontend_robo フォルダから次を実行し、下記の手順で複合版を作り直します。
 
 ```powershell
-.\tinybit_plus\.tinybit\venv\Scripts\python.exe -B -X utf8 .\tinybit_plus\aidiy_tinybit\音声合成.py --生成
+.\tinybit\.tinybit\venv\Scripts\python.exe -B -X utf8 .\tinybit\aidiy_tinybit\音声合成.py --生成
 ```
 
 任意再生では `voice.cjs` が Tiny:bit 専用の仮想環境で [音声合成.py](../音声合成.py) を呼び出します。FFmpeg は imageio-ffmpeg に同梱しています。文章は edge-tts で Edge の日本語男性（ja-JP-KeitaNeural）に指定して合成します。文章だけが合成先に送られ、選んだファイルは PC 内で変換します。任意音声は 4,800 Hz モノラルを 2 ビットの可変ステップ差分に圧縮して送り、本体で 8 ビットに戻します。4 秒で圧縮前 19,200 バイト、圧縮後 4,800 バイト、区切りや連番を含む転送データは約 8,000 バイトです。
@@ -42,7 +42,7 @@
 
 ## 構成
 
-- `launch.cjs` は tinybit_plus/.tinybit の Electron を使います。ウィンドウの移動、折り畳み、最前面固定には AIDE と同じ操作用コードをこのフォルダの「デスクトップ」に同梱しています。
+- `launch.cjs` は tinybit/.tinybit の Electron を使います。ウィンドウの移動、折り畳み、最前面固定には AIDE と同じ操作用コードをこのフォルダの「デスクトップ」に同梱しています。
 - `main.cjs` と `preload.cjs` は選択した周辺機器を Web Bluetooth に渡し、映像用の JPEG を画面へ送ります。`camera.cjs` は指定したローカル IP の TCP 81 番に HTTP GET で `/stream` を要求します。カメラに走行指令は送りません。
 - `ble.js` は Bluetooth UART サービス `6e400001-b5a3-f393-e0a9-e50e24dcca9e` 内で書き込みと通知の特性を判別します。機体に `?#` を送って `TB9#` の返答を待ちます。TB4、TB5、TB6、TB7、TB8 でも従来の機能を使えます。TB3 では従来の操作画面を表示します。旧版の `TB2#` では運転できません。識別用の応答であり、アクセス認証は行いません。
 - 方向ボタン、矢印キーなどを押している間だけ走行します。離す、画面を離れる、停止を押す、映像が途絶える場合は走行を打ち切ります。ステップ数の設定はありません。新版の複合版では約1秒ごとに走行オンを更新し、更新が途絶えると基板側で約2秒以内に停止します。旧複合版は同じ押下操作で短い動作を反復します。新版への切り替えには「プログラム転送」で同梱HEXを一度書き込みます。
@@ -127,7 +127,7 @@ Node.js 24 でこのフォルダから `node --test test.cjs` を実行します
 
     python _build.py
 
-自動テストを通してから micro:bit V2 用にビルドします。出力は tinybit_plus/.tinybit/project/built/binary.hex です。転送画面で使う複合版と照合値も更新するときだけ、次を実行します。
+自動テストを通してから micro:bit V2 用にビルドします。出力は tinybit/.tinybit/project/built/binary.hex です。転送画面で使う複合版と照合値も更新するときだけ、次を実行します。
 
     python _build.py --apply
 

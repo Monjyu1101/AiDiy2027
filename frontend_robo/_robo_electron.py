@@ -33,7 +33,7 @@ def _shared_setup():
 
 
 def _electron_range():
-    version = json.loads((ROBO / "tinybit_plus/package.json").read_text(encoding="utf-8"))["devDependencies"]["electron"]
+    version = json.loads((ROBO / "tinybit/package.json").read_text(encoding="utf-8"))["devDependencies"]["electron"]
     if not re.fullmatch(r"\^\d+\.\d+\.\d+", version):
         raise ValueError("Robo 共通の Electron は他の画面と同じ ^ のバージョン範囲を指定してください。")
     return version
@@ -41,7 +41,7 @@ def _electron_range():
 
 def _baseline_version():
     # 配布時の既知の版。npm 更新で古いメタデータが返っても古い ZIP を取りに行かない。
-    lock = json.loads((ROBO / "tinybit_plus/package-lock.json").read_text(encoding="utf-8"))
+    lock = json.loads((ROBO / "tinybit/package-lock.json").read_text(encoding="utf-8"))
     return lock["packages"]["node_modules/electron"]["version"]
 
 

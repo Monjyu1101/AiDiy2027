@@ -68,7 +68,7 @@ def 選択処理(target, tinybit, piecar_bt, piecar_direct):
         {"piecar-bt", "piecar-direct"} if target == "piecar" else
         {target} if isinstance(target, str) else set(target or ()))
     for name, directory, label, run in (
-        ("tinybit", "tinybit_plus", "Tiny:bit", tinybit),
+        ("tinybit", "tinybit", "Tiny:bit", tinybit),
         ("piecar-bt", "piecar_bt", "PieCar-BT", piecar_bt),
         ("piecar-direct", "piecar_direct", "PieCar-Direct", piecar_direct),
     ):

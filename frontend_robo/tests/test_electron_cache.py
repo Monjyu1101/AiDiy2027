@@ -45,7 +45,7 @@ class SharedCacheTests(unittest.TestCase):
     def test_all_three_use_newer_cache_and_matching_package(self):
         old = self.archive("44.13.2")
         new = self.archive("44.13.3")
-        for name in ("tinybit_plus/.tinybit", "piecar_bt/.piecar", "piecar_direct/.piecar"):
+        for name in ("tinybit/.tinybit", "piecar_bt/.piecar", "piecar_direct/.piecar"):
             work = self.root / name
             self.package(work, "44.13.2")
             with self.subTest(name=name), patch.object(robo.subprocess, "run") as run:
@@ -167,7 +167,7 @@ class MakeCodeDependenciesTests(unittest.TestCase):
 class DeclaredVersionTests(unittest.TestCase):
     def test_robo_baseline_matches_normal_distribution_locks(self):
         version = robo._baseline_version()
-        for folder in ("frontend_diag", "frontend_avatar", "frontend_aide/host", "frontend_aide/viewer", "frontend_channels/discord", "frontend_channels/slack", "frontend_robo/tinybit_plus"):
+        for folder in ("frontend_diag", "frontend_avatar", "frontend_aide/host", "frontend_aide/viewer", "frontend_channels/discord", "frontend_channels/slack", "frontend_robo/tinybit"):
             with self.subTest(folder=folder):
                 lock = json.loads((ROOT / folder / "package-lock.json").read_text(encoding="utf-8"))
                 self.assertEqual(lock["packages"]["node_modules/electron"]["version"], version)

@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROBO))
 import _robo_electron
 import _robo_targets
 
-TINY = ROBO / "tinybit_plus/aidiy_tinybit/remote"
+TINY = ROBO / "tinybit/aidiy_tinybit/remote"
 PIE = ROBO / "piecar_bt/aidiy_piecar_bt/remote"
 ASSETS = ROBO / "piecar/assets"
 
@@ -123,7 +123,7 @@ class RemoteUI(unittest.TestCase):
         self.assertIn("connect-src 'none'", html)
         self.assertNotIn("https://osoyoo.com", html)
         for name in ("pc-built-in.svg", "usb-camera.svg"):
-            relative = f"../../../tinybit_plus/aidiy_tinybit/remote/{name}"
+            relative = f"../../../tinybit/aidiy_tinybit/remote/{name}"
             self.assertIn(f'src="{relative}"', html)
             self.assertTrue((PIE / relative).is_file())
 
@@ -187,7 +187,7 @@ class RemoteUI(unittest.TestCase):
                     self.assertEqual(started.stdout.strip(), str(copy))
 
     def test_piecar_setup_uses_the_tinybit_electron_range(self):
-        version = json.loads((ROBO / "tinybit_plus/package.json").read_text(encoding="utf-8"))["devDependencies"]["electron"]
+        version = json.loads((ROBO / "tinybit/package.json").read_text(encoding="utf-8"))["devDependencies"]["electron"]
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
             with patch.object(_robo_electron,"node_tools",return_value=("node","npm")), \
