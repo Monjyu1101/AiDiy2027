@@ -12,4 +12,11 @@ OSOYOO Raspberry Pi Robot Car V4.0（Model X ＋ PWM HAT V1.0）向けです。�
 - [製品写真と基板の見分け方](./0_hardware/写真と基板の見分け方.md)
 - [メーカー純正の Wi-Fi / UDP 参考資料](./1_通信_wifi/README.md)。AiDiyのWi-Fi Directとは別方式です。
 
-共通素材は `assets/`、Piの共通車体モジュールは `raspi/`。セットアップで生成する共通Electron環境とローカル製品写真は、従来どおり `.piecar/` に置きます。BTの配布イメージ保存先 `~/.aidiy/bin/piecar/` も変わりません。
+共通素材は `assets/`、Piの共通車体モジュールは `raspi/`。生成するElectron環境と製品写真はBT版・Direct版それぞれの `.piecar/` に置きます。この共通フォルダにsetup・build・cleanupはありません。旧共通環境は移行時に自動削除しません。BTの配布イメージ保存先 `~/.aidiy/bin/piecar/` も変わりません。
+
+各プロジェクトのスクリプト（直接実行可）:
+
+| 版 | setup | build | cleanup |
+| --- | --- | --- | --- |
+| BT | [_setup.py](../piecar_bt/_setup.py) | [_build.py](../piecar_bt/_build.py) | [_cleanup.py](../piecar_bt/_cleanup.py) |
+| Direct | [_setup.py](../piecar_direct/_setup.py) | [_build.py](../piecar_direct/_build.py) | [_cleanup.py](../piecar_direct/_cleanup.py) |

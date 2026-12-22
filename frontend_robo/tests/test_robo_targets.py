@@ -21,17 +21,19 @@ class Targets(unittest.TestCase):
             order.append("tinybit")
             raise ValueError("Tiny:bit fixture")
         with self.assertRaisesRegex(ValueError, "Tiny:bit fixture"):
-            common.選択処理("all", fail, lambda: order.append("piecar"))
-        self.assertEqual(order, ["tinybit", "piecar"])
+            common.選択処理("all", fail, lambda: order.append("piecar-bt"), lambda: order.append("piecar-direct"))
+        self.assertEqual(order, ["tinybit", "piecar-bt", "piecar-direct"])
         order.clear()
-        common.選択処理("piecar", fail, lambda: order.append("piecar"))
-        self.assertEqual(order, ["piecar"])
+        common.選択処理("piecar", fail, lambda: order.append("piecar-bt"), lambda: order.append("piecar-direct"))
+        self.assertEqual(order, ["piecar-bt", "piecar-direct"])
 
     def test_entrypoint_targets(self):
         for filename in ("_setup.py", "_build.py", "_cleanup.py"):
             with self.subTest(filename=filename):
                 for args, expected in ((["--auto"], "all"), (["--target", "all"], "all"),
                                        (["--target", "piecar"], "piecar"),
+                                       (["--target", "piecar-bt"], "piecar-bt"),
+                                       (["--target", "piecar-direct"], "piecar-direct"),
                                        (["--target", "tinybit"], "tinybit")):
                     with patch.object(sys, "argv", [filename, *args]), patch.object(common, "選択処理") as run:
                         runpy.run_path(str(ROBO / filename), run_name="__main__")
@@ -41,12 +43,14 @@ class Targets(unittest.TestCase):
         scripts = {"_setup.py": "セットアップ", "_build.py": "ビルド", "_cleanup.py": "クリーンアップ"}
         options = [
             (["a"], "all", 1),
-            (["y", "", ""], "all", 3),
-            (["Y", "n", "y"], "piecar", 3),
-            (["y", "y", "n"], "tinybit", 3),
+            (["y", "", "", ""], "all", 4),
+            (["Y", "n", "y", "y"], "piecar", 4),
+            (["Y", "n", "y", "n"], "piecar-bt", 4),
+            (["Y", "n", "n", "y"], "piecar-direct", 4),
+            (["y", "y", "n", "n"], "tinybit", 4),
             (["n"], None, 1),
             ([""], None, 1),
-            (["y", "n", "n"], None, 3),
+            (["y", "n", "n", "n"], None, 4),
             (["?", "A"], "all", 2),
             ([EOFError()], None, 1),
             (["y", "y", EOFError()], None, 3),
@@ -65,12 +69,12 @@ class Targets(unittest.TestCase):
                             self.assertEqual(run.call_args.args[0], expected)
                         self.assertEqual(ask.call_count, count)
                         self.assertEqual(ask.call_args_list[0].args[0], f"{label}しますか？ y/n/[a]auto ? ")
-                        if count == 3:
+                        if count == 4:
                             self.assertEqual([c.args[0] for c in ask.call_args_list[1:]],
-                                             ["Tinybit [Y]/n ? ", "PieCar  [Y]/n ? "])
+                                             ["Tinybit [Y]/n ? ", "PieCar-BT [Y]/n ? ", "PieCar-Direct [Y]/n ? "])
 
     def test_apply_legacy_and_replace_routing(self):
-        for flag, expected, callback in (("--apply", "tinybit", 1), ("--replace-piecar", "piecar", 2)):
+        for flag, expected, callback in (("--apply", "tinybit", 1), ("--replace-piecar", "piecar-bt", 2), ("--replace-piecar-direct", "piecar-direct", 3)):
             with patch.object(sys, "argv", ["_build.py", flag]), patch.object(common, "選択処理") as run:
                 runpy.run_path(str(ROBO / "_build.py"), run_name="__main__")
                 self.assertEqual(run.call_args.args[0], expected)
@@ -88,7 +92,7 @@ class PieCarWork(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name).resolve() / "piecar"
+        self.root = Path(self.temp.name).resolve() / "piecar_bt"
         self.root.mkdir()
         self.work = self.root / ".piecar"
 
@@ -128,11 +132,39 @@ class PieCarWork(unittest.TestCase):
         exe = common._python(self.work, self.root)
         exe.parent.mkdir(parents=True)
         exe.touch()
-        builder = self.root.with_name("piecar_bt") / "_build.py"
-        builder.parent.mkdir()
+        builder = self.root / "_build.py"
         builder.touch()
         with patch.object(subprocess, "run") as run:
             common.build_piecar(True, self.root)
         cmd, verify = [r.args[0] for r in run.call_args_list]
         self.assertEqual(cmd[-2:], [builder, "--replace"])
         self.assertEqual(verify[-2:], [builder, "--check"])
+
+
+class IndependentPieCar(unittest.TestCase):
+    def test_direct_cleanup_does_not_change_bt_or_legacy_assets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            bt, direct, legacy = [root / name for name in ("piecar_bt", "piecar_direct", "piecar")]
+            for product, owner in ((bt, common.OWNER), (direct, "aidiy_piecar_direct_v1"), (legacy, common.OWNER)):
+                work = product / ".piecar"
+                work.mkdir(parents=True)
+                (work / ".owner").write_text(owner)
+                (work / "fixture").write_text("preserve")
+            with patch.object(common.launcher, "remove") as remove:
+                common.cleanup_piecar_direct(direct)
+                remove.assert_called_once_with(direct, "aidiy_piecar_direct")
+                self.assertFalse((direct / ".piecar").exists())
+                self.assertTrue((bt / ".piecar/fixture").exists())
+                self.assertTrue((legacy / ".piecar/fixture").exists())
+                common.cleanup_piecar(bt)
+                self.assertFalse((bt / ".piecar").exists())
+                self.assertTrue((legacy / ".piecar/fixture").exists())
+
+    def test_standalone_scripts_route_to_only_their_version(self):
+        for product, suffix in (("piecar_bt",""),("piecar_direct","_direct")):
+            for action in ("setup","cleanup"):
+                with self.subTest(product=product, action=action), patch.object(sys,"argv",[f"_{action}.py"]), \
+                     patch.object(common, action + "_piecar" + suffix) as run:
+                    runpy.run_path(str(ROBO / product / f"_{action}.py"),run_name="__main__")
+                    run.assert_called_once_with()

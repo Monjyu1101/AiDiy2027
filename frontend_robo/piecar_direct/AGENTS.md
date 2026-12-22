@@ -4,3 +4,5 @@
 - Pi側は共通の `../piecar/raspi` の車体制御・センサー停止を再利用する。起動・切断・再接続で自動走行させない。車体の試験はまず模擬、次に車輪を浮かせた実機で行う。
 - PCは Windows の Wi-Fi Direct セッションから得た両端IPで接続する。操作と映像を別のTLS接続にし、証明書検証を無効化しない。
 - Wi-Fi Directの有効化・ペアリング実機結果と、TCP/TLS模擬試験を区別して記録する。運用は [README](./README.md)。
+
+独立した `_setup.py`、`_build.py`、`_cleanup.py` を使用。専用環境は `piecar_direct/.piecar/` で、別版の環境や配布物を削除しない。

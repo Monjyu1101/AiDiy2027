@@ -1,16 +1,19 @@
-"""準備済みの共通 Electron を再利用し、Wi-Fi Direct 版ランチャーだけを登録する。"""
+"""piecar_direct の専用環境を操作する。"""
+import argparse
 from pathlib import Path
-import subprocess
 import sys
-
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent))
-from _robo_launcher import install
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from _robo_messages import header, info, ok, error
+from _robo_targets import setup_piecar_direct, ERRORS
 
 if __name__ == "__main__":
-    if sys.platform != "win32":
-        raise SystemExit("PC用のランチャー登録は Windows 専用です。")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.parse_args()
+    header("piecar_direct setup")
     try:
-        install(HERE, "aidiy_piecar_direct")
-    except (OSError, ValueError, subprocess.CalledProcessError) as e:
-        raise SystemExit(f"先に frontend_robo/_setup.py --target piecar で共通 Electron を準備してください: {e}")
+        setup_piecar_direct()
+    except ERRORS as exc:
+        error(str(exc))
+        sys.exit(1)
+    ok("完了しました。")

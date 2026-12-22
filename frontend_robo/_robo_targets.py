@@ -13,7 +13,8 @@ import _robo_launcher as launcher
 from _robo_electron import check_closed, install_piecar
 from _robo_messages import info, ok, warn
 
-PIECAR = Path(__file__).resolve().parent / "piecar"
+PIECAR = Path(__file__).resolve().parent / "piecar_bt"
+PIECAR_DIRECT = PIECAR.with_name("piecar_direct")
 OWNER = "aidiy_piecar_v1"
 PIECAR_PHOTO_URL = "https://osoyoo.com/picture/pie_car_V4/1.jpg"
 PIECAR_PHOTO_SHA256 = "72e38584c725d458f336faca576e9ad80bba9928504eb83dae72cbfe91ab045b"
@@ -23,9 +24,9 @@ ERRORS = (OSError, ValueError, subprocess.CalledProcessError)
 
 def 対象引数(parser):
     options = parser.add_mutually_exclusive_group()
-    options.add_argument("--target", choices=("all", "tinybit", "piecar"),
+    options.add_argument("--target", choices=("all", "tinybit", "piecar-bt", "piecar-direct", "piecar"),
                          help="確認を省略して対象を指定")
-    options.add_argument("--auto", action="store_true", help="確認を省略して両方を実行")
+    options.add_argument("--auto", action="store_true", help="確認を省略して全対象を実行")
 
 
 def 確認入力(prompt, choices, default):
@@ -47,27 +48,32 @@ def 対象確認(operation):
         return "all"
     if mode != "y":
         return None
-    tinybit = 確認入力("Tinybit [Y]/n ? ", ("y", "n"), "y")
-    if tinybit is None:
-        return None
-    piecar = 確認入力("PieCar  [Y]/n ? ", ("y", "n"), "y")
-    if piecar is None:
-        return None
-    if tinybit == piecar == "y":
+    selected = []
+    for name, label in (("tinybit", "Tinybit"), ("piecar-bt", "PieCar-BT"), ("piecar-direct", "PieCar-Direct")):
+        choice = 確認入力(f"{label} [Y]/n ? ", ("y", "n"), "y")
+        if choice is None:
+            return None
+        if choice == "y":
+            selected.append(name)
+    if len(selected) == 3:
         return "all"
-    if tinybit == "y":
-        return "tinybit"
-    if piecar == "y":
+    if selected == ["piecar-bt", "piecar-direct"]:
         return "piecar"
-    return None
+    return selected[0] if len(selected) == 1 else tuple(selected) or None
 
 
-def 選択処理(target, tinybit, piecar):
+def 選択処理(target, tinybit, piecar_bt, piecar_direct):
     failures = []
-    for name, run in (("tinybit", tinybit), ("piecar", piecar)):
-        if target in ("all", name):
-            info("対象: " + ("Tiny:bit" if name == "tinybit" else "PieCar"))
-            directory = "tinybit_plus" if name == "tinybit" else "piecar_bt"
+    selected = {"tinybit", "piecar-bt", "piecar-direct"} if target == "all" else (
+        {"piecar-bt", "piecar-direct"} if target == "piecar" else
+        {target} if isinstance(target, str) else set(target or ()))
+    for name, directory, label, run in (
+        ("tinybit", "tinybit_plus", "Tiny:bit", tinybit),
+        ("piecar-bt", "piecar_bt", "PieCar-BT", piecar_bt),
+        ("piecar-direct", "piecar_direct", "PieCar-Direct", piecar_direct),
+    ):
+        if name in selected:
+            info("対象: " + label)
             info(f"作業ディレクトリ: {Path(__file__).resolve().parent / directory}")
             try:
                 run()
@@ -102,11 +108,11 @@ def _排他(root):
         lock.rmdir()
 
 
-def _環境確認(work, root):
+def _環境確認(work, root, owner=OWNER):
     _確認(work, root=root)
     marker = work / ".owner"
     _確認(marker, root=root)
-    if not work.is_dir() or not marker.is_file() or marker.read_text(encoding="utf-8") != OWNER:
+    if not work.is_dir() or not marker.is_file() or marker.read_text(encoding="utf-8") != owner:
         raise ValueError("PieCar 専用環境の所有印を確認できません。")
     return marker
 
@@ -150,64 +156,87 @@ def prepare_piecar_photo(work, root):
         return False
 
 
-def setup_piecar(root=PIECAR):
+def _版情報(direct):
+    return ("PieCar-Direct", "aidiy_piecar_direct", "aidiy_piecar_direct_v1") if direct else (
+            "PieCar-BT", "aidiy_piecar_bt", OWNER)
+
+
+def _停止確認(work, root, direct):
+    label, _, _ = _版情報(direct)
+    check_closed(work, label)
+    # 旧配置で稼働中のウィンドウも確認。旧環境そのものには触れない。
+    legacy = root / ".piecar-direct" if direct else root.with_name("piecar") / ".piecar"
+    check_closed(legacy, label)
+
+
+def setup_piecar(root=PIECAR, *, direct=False):
+    label, program, owner = _版情報(direct)
     with _排他(root) as work:
-        bt = root.with_name("piecar_bt")
-        requirements = bt / "requirements-build.txt"
-        _確認(requirements, root=bt)
+        requirements = root / "requirements-build.txt"
+        _確認(requirements, root=root)
         if not requirements.is_file():
-            raise ValueError("PieCar の requirements-build.txt がありません。")
+            raise ValueError("requirements-build.txt がありません。")
+        _停止確認(work, root, direct)
         if not _exists(work):
             work.mkdir()
-            (work / ".owner").write_text(OWNER, encoding="utf-8")
-        _環境確認(work, root)
-        check_closed(work, "PieCar")
+            (work / ".owner").write_text(owner, encoding="utf-8")
+        _環境確認(work, root, owner)
         python = _python(work, root)
         if not python.is_file():
             venv.create(work / "venv", with_pip=True, symlinks=False)
         info(f"実行中: {python} -m pip install -r {requirements}")
         subprocess.run([python, "-B", "-m", "pip", "install",
-                        "--disable-pip-version-check", "-r", requirements], cwd=bt, check=True)
-        subprocess.run([python, "-B", "-c", "from pyfatfs.PyFatFS import PyFatFS"], cwd=bt, check=True)
-        ok("PieCar の FAT32 ビルド環境を準備しました。")
-        info("Tiny:bit と同じ Electron を準備しています。")
+                        "--disable-pip-version-check", "-r", requirements], cwd=root, check=True)
+        subprocess.run([python, "-B", "-c", "from pyfatfs.PyFatFS import PyFatFS"], cwd=root, check=True)
+        ok(f"{label} FAT32 ビルド環境を準備しました。")
         install_piecar(work)
         if prepare_piecar_photo(work, root):
-            ok("PieCar の製品写真をローカルに準備しました。")
-        info("aidiy_piecar_bt の起動確認とランチャー登録を実行します。")
-        launcher.install(bt, "aidiy_piecar_bt")
+            ok(f"{label} の製品写真をローカルに準備しました。")
+        if direct and os.name != "nt":
+            subprocess.run(["node", root / program / "remote/launch.cjs", "--check"], cwd=root, check=True)
+            info("Direct版のPC無線接続はWindows専用です。ここではビルド環境のみ登録しました。")
+        else:
+            launcher.install(root, program)
 
 
-def build_piecar(replace=False, root=PIECAR):
+def setup_piecar_direct(root=PIECAR_DIRECT):
+    return setup_piecar(root, direct=True)
+
+
+def build_piecar(replace=False, root=PIECAR, *, direct=False):
+    label, _, owner = _版情報(direct)
     with _排他(root) as work:
         if not _exists(work):
-            raise ValueError("先に python _setup.py --target piecar を実行してください。")
-        _環境確認(work, root)
+            raise ValueError(f"先に {label} の _setup.py を実行してください。")
+        _環境確認(work, root, owner)
         python = _python(work, root)
-        bt = root.with_name("piecar_bt")
-        builder = bt / "_build.py"
-        _確認(builder, root=bt)
+        builder = root / "_build.py"
+        _確認(builder, root=root)
         if not python.is_file() or not builder.is_file():
-            raise ValueError("PieCar のビルド環境または _build.py がありません。")
+            raise ValueError("ビルド環境または _build.py がありません。")
         args = [python, "-B", "-X", "utf8", builder]
         if replace:
             args.append("--replace")
         info(f"実行中: {builder}" + (" --replace" if replace else ""))
-        subprocess.run(args, cwd=bt, check=True)
+        subprocess.run(args, cwd=root, check=True)
         info(f"実行中: {builder} --check")
-        subprocess.run([python, "-B", "-X", "utf8", builder, "--check"], cwd=bt, check=True)
+        subprocess.run([python, "-B", "-X", "utf8", builder, "--check"], cwd=root, check=True)
 
 
-def cleanup_piecar(root=PIECAR):
+def build_piecar_direct(replace=False, root=PIECAR_DIRECT):
+    return build_piecar(replace, root, direct=True)
+
+
+def cleanup_piecar(root=PIECAR, *, direct=False):
+    label, program, owner = _版情報(direct)
     with _排他(root) as work:
+        _停止確認(work, root, direct)
         if not _exists(work):
-            launcher.remove(root.with_name("piecar_bt"), "aidiy_piecar_bt")
-            info("削除する PieCar 専用環境はありません。")
+            launcher.remove(root, program)
+            info("削除する専用環境はありません。")
             return
-        marker = _環境確認(work, root)
-        check_closed(work, "PieCar")
+        marker = _環境確認(work, root, owner)
         children = [child for child in work.iterdir() if child != marker]
-        # 先にすべて検査し、拒否したときは何も削除しない。
         for child in children:
             _確認(child, root=root)
         for child in children:
@@ -217,5 +246,9 @@ def cleanup_piecar(root=PIECAR):
                 child.unlink()
         marker.unlink()
         work.rmdir()
-        launcher.remove(root.with_name("piecar_bt"), "aidiy_piecar_bt")
-        ok("PieCar 専用環境を削除しました。FAT32 イメージと OS キャッシュは残しています。")
+        launcher.remove(root, program)
+        ok(f"{label} 専用環境を削除しました。FAT32イメージとOSキャッシュは残しています。")
+
+
+def cleanup_piecar_direct(root=PIECAR_DIRECT):
+    return cleanup_piecar(root, direct=True)

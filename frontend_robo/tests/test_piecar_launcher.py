@@ -25,8 +25,8 @@ class Launcher(unittest.TestCase):
     def test_setup_installs_commands_and_cleanup_only_removes_owned(self):
         with tempfile.TemporaryDirectory(prefix="AiDiy テスト ") as directory:
             home = Path(directory).resolve()
-            root = home / "piecar"
-            shutil.copytree(ROBO / "piecar", root, ignore=shutil.ignore_patterns(".piecar", ".piecar.lock"))
+            root = home / "piecar_bt"
+            shutil.copytree(ROBO / "piecar", home / "piecar", ignore=shutil.ignore_patterns(".piecar", ".piecar.lock"))
             shutil.copytree(ROBO / "desktop", home / "desktop")
             shutil.copytree(ROBO / "piecar_bt", home / "piecar_bt")
             work = root / ".piecar"
@@ -54,7 +54,7 @@ class Launcher(unittest.TestCase):
             legacy = "aidiy_piecar"
             legacy_project = helper.launcher_directory(legacy) / legacy
             legacy_shared = home / ".local/bin" / legacy
-            for path, source in ((legacy_project, root), (legacy_shared, home / "別のコピー")):
+            for path, source in ((legacy_project, home / "piecar"), (legacy_shared, home / "別のコピー")):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 entry = source / legacy / "remote/launch.cjs"
                 path.write_text(launcher._content(entry, helper, windows=False), encoding="utf-8")
@@ -107,7 +107,7 @@ class Launcher(unittest.TestCase):
                     shutil.copytree(ROBO / product / program / "remote", root / program / "remote")
                     if program == "aidiy_piecar_bt":
                         shutil.copytree(ROBO / "piecar/assets", home / "piecar/assets")
-                    runtime = (home / "piecar" if program == "aidiy_piecar_bt" else root) / env / "node_modules/electron"
+                    runtime = root / env / "node_modules/electron"
                     (runtime / "dist").mkdir(parents=True)
                     (runtime / "dist/mock-electron").touch()
                     (runtime / "path.txt").write_text("mock-electron", encoding="utf-8")

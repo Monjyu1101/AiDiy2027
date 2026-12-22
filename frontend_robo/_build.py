@@ -8,7 +8,7 @@ import sys
 
 sys.dont_write_bytecode = True
 from _robo_messages import error, header, info, ok
-from _robo_targets import 対象引数, 対象確認, 選択処理, build_piecar
+from _robo_targets import 対象引数, 対象確認, 選択処理, build_piecar, build_piecar_direct
 from _setup import 専用か確認, 実行, モジュール, 環境, 製品
 
 
@@ -53,13 +53,15 @@ if __name__ == "__main__":
     対象引数(parser)
     parser.add_argument("--apply", action="store_true", help="Tiny:bit の転送用HEXと照合値を更新")
     parser.add_argument("--replace-piecar", action="store_true", help="PieCar の既存FAT32イメージを検証のうえ更新")
+    parser.add_argument("--replace-piecar-direct", action="store_true", help="Directの既存FAT32配布データを更新")
     args = parser.parse_args()
-    target = args.target or ("all" if args.auto or (args.apply and args.replace_piecar) else
-                             "tinybit" if args.apply else "piecar" if args.replace_piecar else None)
-    if args.apply and target == "piecar":
-        parser.error("--apply は Tiny:bit 用です。")
-    if args.replace_piecar and target == "tinybit":
-        parser.error("--replace-piecar は PieCar 用です。")
+    requested = tuple(name for active,name in ((args.apply,"tinybit"),
+        (args.replace_piecar,"piecar-bt"),(args.replace_piecar_direct,"piecar-direct")) if active)
+    target = args.target or ("all" if args.auto else requested[0] if len(requested)==1 else requested or None)
+    allowed = {"tinybit","piecar-bt","piecar-direct"} if target=="all" else (
+        {"piecar-bt","piecar-direct"} if target=="piecar" else {target} if isinstance(target,str) else set(target or ()))
+    if requested and not set(requested).issubset(allowed):
+        parser.error("上書き指定と --target の対象が一致しません。")
     header("Robo (Tiny:bit / PieCar) ビルド")
     if target is None:
         target = 対象確認("ビルド")
@@ -67,7 +69,7 @@ if __name__ == "__main__":
         info("対象が選択されていないため、何も実行しません。")
         sys.exit(0)
     try:
-        選択処理(target, lambda: build(args.apply), lambda: build_piecar(args.replace_piecar))
+        選択処理(target, lambda: build(args.apply), lambda: build_piecar(args.replace_piecar), lambda: build_piecar_direct(args.replace_piecar_direct))
     except ValueError as 例外:
         error(f"ビルドに失敗しました: {例外}")
         sys.exit(1)

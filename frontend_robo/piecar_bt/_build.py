@@ -5,15 +5,16 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import os
 from pathlib import Path
-import tempfile
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "piecar"))
+import fat32
 
 PAYLOAD = Path(__file__).resolve().parent / "aidiy_piecar_bt" / "raspi"
 COMMON = PAYLOAD.parents[2] / "piecar" / "raspi"
 COMMON_FILES = ("piecar_control.py", "piecar_motor.py", "piecar_sensors.py")
 DESTINATION = Path.home() / ".aidiy" / "bin" / "piecar" / "piecar-fat32.img"
-IMAGE_BYTES = 64 * 1024 * 1024
+IMAGE_BYTES = fat32.IMAGE_BYTES
 FILES = ("README.TXT", "piecar_check.py", "piecar_ble.py", "piecar_control.py",
          "piecar_motor.py", "piecar_sensors.py", "piecar_camera.py", "piecar_stream.py",
          "requirements-runtime.txt")
@@ -43,58 +44,18 @@ def payload_files() -> dict[str, bytes]:
 
 
 def verify_image(image: Path, files: dict[str, bytes]) -> None:
-    from pyfatfs.PyFat import PyFat
-    from pyfatfs.PyFatFS import PyFatFS
-
-    with PyFatFS(str(image), read_only=True) as filesystem:
-        if filesystem.fs.fat_type != PyFat.FAT_TYPE_FAT32 or image.stat().st_size != IMAGE_BYTES:
-            raise ValueError("Unexpected FAT type or image size")
-        if set(filesystem.listdir("/")) != {"PIECAR"}:
-            raise ValueError("Unexpected entries in the image root")
-        if set(filesystem.listdir("/PIECAR")) != set(files):
-            raise ValueError("Unexpected payload file list")
-        for name, expected in files.items():
-            if filesystem.readbytes(f"/PIECAR/{name}") != expected:
-                raise ValueError(f"Image contents do not match: {name}")
+    fat32.verify_image(image, files, directory="PIECAR")
 
 
 def build_image(output: Path, *, replace: bool) -> str:
-    from pyfatfs.PyFat import PyFat
-    from pyfatfs.PyFatFS import PyFatFS
-
-    if output.suffix.lower() != ".img" or output.is_symlink():
-        raise ValueError("The output must be a regular .img file")
-    files = payload_files()
-    if output.exists():
-        if not output.is_file():
-            raise ValueError("The output path is not a regular file")
-        if not replace:
-            verify_image(output, files)
-            return "Existing image verified"
-    output.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix=".piecar-build-", dir=output.parent) as scratch:
-        work = Path(scratch) / "piecar.img"
-        work.touch(exist_ok=False)
-        formatter = PyFat()
-        try:
-            formatter.mkfs(str(work), fat_type=PyFat.FAT_TYPE_FAT32, size=IMAGE_BYTES, label="AIDIYPIECAR")
-        finally:
-            if formatter.initialized:
-                formatter.close()
-        with PyFatFS(str(work)) as filesystem:
-            filesystem.makedir("/PIECAR")
-            for name, data in files.items():
-                filesystem.writebytes(f"/PIECAR/{name}", data)
-        verify_image(work, files)
-        if replace:
-            os.replace(work, output)
-        else:
-            # Publish without clobbering a file created during the build.
-            os.link(work, output)
-    return "Built and verified"
+    return fat32.build_image(output, payload_files(), replace=replace, directory="PIECAR", label="AIDIYPIECAR")
 
 
 def main() -> int:
+    from _build_environment import use_prepared_python
+    delegated = use_prepared_python(Path(__file__))
+    if delegated is not None:
+        return delegated
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=DESTINATION, help="Output .img file")
     group = parser.add_mutually_exclusive_group()

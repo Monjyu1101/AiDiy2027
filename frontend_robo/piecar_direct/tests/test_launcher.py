@@ -35,7 +35,7 @@ class DirectLauncherTest(unittest.TestCase):
             for source in (ROBO / "desktop", ROBO / "piecar/assets", ROBO / "piecar/raspi", DIRECT):
                 shutil.copytree(source, root / source.relative_to(ROBO),
                                 ignore=shutil.ignore_patterns(".piecar-direct", "__pycache__"))
-            runtime = root / "piecar/.piecar/node_modules/electron"
+            runtime = root / "piecar_direct/.piecar/node_modules/electron"
             (runtime / "dist").mkdir(parents=True)
             (runtime / "dist/mock-electron").touch()
             (runtime / "path.txt").write_text("mock-electron", encoding="utf-8")

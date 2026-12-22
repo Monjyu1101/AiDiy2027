@@ -67,7 +67,7 @@ function directFeatures({win,ipcMain,trusted}) {
 }
 startDesktop({
   title: "AiDiy PieCar · Wi-Fi Direct", kind: "piecar-direct",
-  appDir: __dirname, environment: path.resolve(__dirname,"../../.piecar-direct"),
+  appDir: __dirname, environment: path.resolve(__dirname,"../../.piecar"),
   guide: path.resolve(__dirname,"../../README.md"),
   assemblyGuide: 'https://osoyoo.com/2023/03/09/raspberry-pi-robot-car-v4-0-lesson-1-basic-installation-and-movement/',
   features: directFeatures,

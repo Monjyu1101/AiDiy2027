@@ -14,8 +14,8 @@
 
 | パス | 役割 |
 |---|---|
-| `_setup.py` / `_build.py` / `_cleanup.py` | Tiny:bit・PieCarの共通入口。引数なしは実行確認、`--auto` は両方 |
-| `_robo_targets.py` / `piecar/.piecar/` | 対象振り分け・PieCar専用ビルド環境。配布ファイル、OSキャッシュと分離 |
+| `_setup.py` / `_build.py` / `_cleanup.py` | Tiny:bit・PieCar BT・PieCar Directの共通入口。各版を個別選択、`--auto` は全対象 |
+| `_robo_targets.py` / `piecar_bt/.piecar/` / `piecar_direct/.piecar/` | 対象振り分け・PieCar専用ビルド環境。配布ファイル、OSキャッシュと分離 |
 | `_robo_launcher.py` / `aidiy_tinybit` / `aidiy_piecar_bt` | 共通のランチャー登録と各機種の起動入口。Windows のローカル起動は同名の `.cmd`。リモコンからの USB 自動転送は Windows の Tiny:bit のみ |
 | `piecar/` / `piecar_bt/` / `piecar_direct/` | 共通・メーカー資料 / Bluetooth実装 / Wi-Fi Direct実装。両版の共通素材と車体モジュールは `piecar/` |
 | `desktop/`, `_robo_electron.py` | 共通の Electron 起動・IPC・ウィンドウ操作・Bluetooth 選択・Electron 配布 |
@@ -34,6 +34,6 @@
 
 ### リモコンの PC 起動
 
-`_setup.py` は両機種とも `_robo_launcher.py` 経由で AiDiy 共通のランチャーを登録する。入口は各機種の `remote/launch.cjs`。クリーンアップは同じ配置元のコマンドだけを削除し、生成済みイメージは削除しない。PC リモコンは両機種とも Electron。共通の起動チェック、Bluetooth 診断、ウィンドウ、IPC、機器選択は `desktop/` を修正し、機種別に複製しない。Electron の固定版は `tinybit_plus/package.json` のみで管理する。PieCar の作業領域は `.piecar`、Tiny:bit は `.tinybit`。PC 診断と Pi 側の走行・配布処理を分離する。Pi 側は `piecar_bt/aidiy_piecar_bt/raspi/piecar_ble.py`、起動カード版は `piecar_bt/sd/piecar_boot.py` が入口。模擬駆動を既定とし、実機は確認したV4.0基板でのみ有効化する。実行期限と停止判定は Pi 側で保持する。
+`_setup.py` は両機種とも `_robo_launcher.py` 経由で AiDiy 共通のランチャーを登録する。入口は各機種の `remote/launch.cjs`。クリーンアップは同じ配置元のコマンドだけを削除し、生成済みイメージは削除しない。PC リモコンは両機種とも Electron。共通の起動チェック、Bluetooth 診断、ウィンドウ、IPC、機器選択は `desktop/` を修正し、機種別に複製しない。Electron の固定版は `tinybit_plus/package.json` のみで管理する。PieCar の作業領域は各版内の独立した `.piecar`、Tiny:bit は `.tinybit`。PC 診断と Pi 側の走行・配布処理を分離する。Pi 側は `piecar_bt/aidiy_piecar_bt/raspi/piecar_ble.py`、起動カード版は `piecar_bt/sd/piecar_boot.py` が入口。模擬駆動を既定とし、実機は確認したV4.0基板でのみ有効化する。実行期限と停止判定は Pi 側で保持する。
 
-共通3コマンドは引数なしの場合に実行確認を行い、`a` で両方、`y` で製品別選択に進む。明示された `--target` または `--auto` は確認を省略する。書き換え用フラグは従来どおり明示指定が必要。
+共通3コマンドは引数なしの場合に実行確認を行い、`a` で全対象、`y` で製品別選択に進む。明示された `--target` または `--auto` は確認を省略する。書き換え用フラグは従来どおり明示指定が必要。

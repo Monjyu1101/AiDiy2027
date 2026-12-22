@@ -118,7 +118,7 @@ class RemoteUI(unittest.TestCase):
         self.assertNotIn("hidden", fallback)
         self.assertIn("hidden", photo)
         self.assertEqual((PIE / photo["src"]).resolve(),
-                         ROBO / "piecar/.piecar/assets/piecar-product.jpg")
+                         ROBO / "piecar_bt/.piecar/assets/piecar-product.jpg")
         self.assertIn("img-src 'self' blob:;", html)
         self.assertIn("connect-src 'none'", html)
         self.assertNotIn("https://osoyoo.com", html)
@@ -156,7 +156,7 @@ class RemoteUI(unittest.TestCase):
             for app, env, command in ((TINY, ".tinybit", "aidiy_tinybit"), (PIE, ".piecar", "aidiy_piecar_bt")):
                 copy = root / app.relative_to(ROBO)
                 shutil.copytree(app, copy)
-                runtime = (root / "piecar" if app == PIE else copy.parents[1]) / env / "node_modules/electron"
+                runtime = copy.parents[1] / env / "node_modules/electron"
                 (runtime / "dist").mkdir(parents=True)
                 (runtime / "dist/mock-electron").touch()
                 (runtime / "package.json").write_text(json.dumps({"version": "44.13.2"}))

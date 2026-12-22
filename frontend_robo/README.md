@@ -6,16 +6,17 @@
 
 `frontend_robo` で `python _setup.py`、`python _build.py`、`python _cleanup.py` を引数なしで実行すると、最初に実行するかを確認します。
 
-- `y`：Tinybit、PieCar の順で選択。各機種で Enter は `Y`。
+- `y`：Tinybit、PieCar-BT、PieCar-Direct の順で選択。各機種で Enter は `Y`。
 - `n` または最初の確認で Enter：何も実行しません。
-- `a`：機種選択を省いて両方を実行。ビルド済みの配布物を強制上書きする指定ではありません。
+- `a`：機種選択を省いて全対象を実行。ビルド済みの配布物を強制上書きする指定ではありません。
 
-自動実行では `--auto` または `--target all` で両方、`--target tinybit` / `--target piecar` で一方を確認なしで実行します。AiDiy本体の標準setupとは独立しています。
+自動実行では `--auto` または `--target all` で全対象、`--target tinybit` / `--target piecar-bt` / `--target piecar-direct` で個別を確認なしで実行します。AiDiy本体の標準setupとは独立しています。
 
 | 対象 | 準備・生成 | 明示的に配布物を更新 |
 | --- | --- | --- |
 | Tiny:bit | Python・Electron・MakeCode、複合HEXのビルド | `python _build.py --apply` |
-| [PieCar BT](./piecar_bt/README.md) | Electron、専用Python環境、FAT32配布イメージの生成と再照合 | `python _build.py --replace-piecar` |
+| [PieCar BT](./piecar_bt/README.md) | 独立Electron、Python、FAT32配布イメージ | `python _build.py --replace-piecar` |
+| [PieCar Direct](./piecar_direct/README.md) | 独立Electron、Python、Direct専用FAT32配布データ | `python _build.py --replace-piecar-direct` |
 
 PieCarの通常ビルドは既存FAT32を上書きせず、現在の収録内容と照合します。両方の配布物を更新する場合は `python _build.py --target all --apply --replace-piecar`。クリーンアップは選択した専用環境と同じ配置元の起動コマンドを片付けます。配布用HEX、FAT32、起動イメージ、公式Pi OSキャッシュ、共有Electron ZIP、資料とソースは残します。USB・SDカードやGPIOには触れません。
 
@@ -25,7 +26,7 @@ PieCarの通常ビルドは既存FAT32を上書きせず、現在の収録内容
 
 | 操作 | Tiny:bit / Tiny:bit Plus | PieCar |
 | --- | --- | --- |
-| 片方だけ準備 | `python _setup.py --target tinybit` | `python _setup.py --target piecar` |
+| 片方だけ準備 | `python _setup.py --target tinybit` | `python _setup.py --target piecar-bt` |
 | 起動 | `aidiy_tinybit` | `aidiy_piecar_bt` |
 | Windows で直接起動 | [aidiy_tinybit.cmd](./aidiy_tinybit.cmd) | [aidiy_piecar_bt.cmd](./aidiy_piecar_bt.cmd) |
 | 起動ファイルの確認 | `aidiy_tinybit --check` | `aidiy_piecar_bt --check` |
@@ -45,15 +46,15 @@ PieCarの通常ビルドは既存FAT32を上書きせず、現在の収録内容
 - [`piecar_bt/`](./piecar_bt/README.md)：Bluetooth版・SDビルド
 - [`piecar_direct/`](./piecar_direct/README.md)：Windows Wi-Fi Direct版
 
-以下はBluetooth版の手順です。Direct版の登録は `python piecar_direct/_setup.py` を参照してください。
+以下はBluetooth版の手順です。Direct版は独立した [setup／build／cleanup](./piecar_direct/README.md#Windows) を使用します。
 
-Bluetooth版の起動名は `aidiy_piecar_bt` です。更新後は `python _setup.py --target piecar` を実行し直してください。このチェックアウトが作った旧ランチャーだけを解除します。車体側のBluetooth機器名「AiDiy PieCar」、既存SD、イメージの保存先はそのまま使えます。
+Bluetooth版の起動名は `aidiy_piecar_bt` です。更新後は `python _setup.py --target piecar-bt` を実行し直してください。このチェックアウトが作った旧ランチャーだけを解除します。車体側のBluetooth機器名「AiDiy PieCar」、既存SD、イメージの保存先はそのまま使えます。
 
 Pi の電源投入だけで使う場合は [OS 入り起動用イメージ](./piecar_bt/aidiy_piecar_bt/README.md#画面なしで起動する) を使います。OSOYOO V4.0 の Model X ＋ PWM HAT V1.0 用の v3 は起動時にセンサー値に関係なく左右に短く回転します。初回は車輪を浮かせてください。PC から Bluetooth で接続し、起動ごとに最初に接続したペアリング済みの1台が操作できます。`piecar-fat32.img` は配布専用です。
 
-`python _setup.py --target piecar` で Electron と FAT32 ビルド環境を準備し、`aidiy_piecar_bt` を登録します。Windows は新しいターミナルで起動してください。POSIX は `~/.local/bin` を PATH に含めます。起動確認は `aidiy_piecar_bt --check`、診断のみは `aidiy_piecar_bt --diagnostics` です。通常起動で Tiny:bit と同じ構成の Electron ウィンドウを開きます。外部ブラウザーや HTTP サーバーは起動せず、実車には自動接続しません。[Pi側の準備と対応範囲](./piecar_bt/README.md)を参照してください。
+`python _setup.py --target piecar-bt` で Electron と FAT32 ビルド環境を準備し、`aidiy_piecar_bt` を登録します。Windows は新しいターミナルで起動してください。POSIX は `~/.local/bin` を PATH に含めます。起動確認は `aidiy_piecar_bt --check`、診断のみは `aidiy_piecar_bt --diagnostics` です。通常起動で Tiny:bit と同じ構成の Electron ウィンドウを開きます。外部ブラウザーや HTTP サーバーは起動せず、実車には自動接続しません。[Pi側の準備と対応範囲](./piecar_bt/README.md)を参照してください。
 
-`python _cleanup.py --target piecar` は、このチェックアウトが登録したコマンドと専用環境を削除し、配布イメージと公式OSキャッシュを残します。
+`python _cleanup.py --target piecar-bt` は、このチェックアウトが登録したコマンドと専用環境を削除し、配布イメージと公式OSキャッシュを残します。
 
 ## Tiny:bitリモコンの起動
 

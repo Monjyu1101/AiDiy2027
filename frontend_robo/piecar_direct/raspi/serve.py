@@ -15,7 +15,10 @@ import subprocess
 import sys
 from time import monotonic
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "piecar" / "raspi"))
+# Source layout or flat FAT32 payload; no Bluetooth modules are required.
+_here = Path(__file__).resolve().parent
+if _here.parent.name == "piecar_direct" and _here.name == "raspi":
+    sys.path.insert(0, str(_here.parents[1] / "piecar" / "raspi"))
 from piecar_control import Control, MockMotor, Reading
 
 MAX_FRAME = 262144

@@ -33,8 +33,12 @@
 
 ## PC の起動コマンド
 
-`frontend_robo` で `python _setup.py --target piecar` を実行し、新しいターミナルで `aidiy_piecar_bt` を起動します。`--check` は起動ファイル確認、`--diagnostics` は環境診断のみ。旧SDの案内が `aidiy_piecar` でも、Bluetooth版は `aidiy_piecar_bt` で起動してください。通常起動は Tiny:bit と同じ Electron 共通構成です。未セットアップ時は起動準備が必要な旨を表示し、自動で診断へ切り替えません。
+`frontend_robo` で `python _setup.py --target piecar-bt` を実行し、新しいターミナルで `aidiy_piecar_bt` を起動します。`--check` は起動ファイル確認、`--diagnostics` は環境診断のみ。旧SDの案内が `aidiy_piecar` でも、Bluetooth版は `aidiy_piecar_bt` で起動してください。通常起動は Tiny:bit と同じ Electron 共通構成です。未セットアップ時は起動準備が必要な旨を表示し、自動で診断へ切り替えません。
 
 ### SD書き込みボタン
 
 右下の「SD書き込み」から、BT版の起動用イメージの場所、[公式 Raspberry Pi Imager](https://www.raspberrypi.com/software/) のページ、版別の手順を確認できます。標準の場所に導入済みのWindowsではImagerを起動できます。データ配布用のFAT32イメージとは別です。書き込むmicroSDの選択と消去の承認はImagerで行い、アプリからは書き込みません。
+
+## 独立した準備・生成・片付け
+
+このフォルダで `python _setup.py`、`python _build.py`、`python _cleanup.py` を個別に実行できます。上位からは `--target piecar-bt`。専用作業環境はこのフォルダ内の `.piecar/` となり、旧共通環境は自動削除しません。既存FAT32配布データを更新する場合のみ `--replace`（上位では `--replace-piecar`）。既存の起動SDとは別です。
