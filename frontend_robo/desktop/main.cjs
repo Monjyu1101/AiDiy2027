@@ -11,13 +11,14 @@ const {createPanelCollapse} = require(desktop+'/パネル折り畳み.cjs')
 const {createCodeDrag} = require(desktop+'/code-drag.cjs')
 
 function startDesktop({title, kind, environment, appDir, guide, assemblyGuide, deviceMatches, query, features = () => ({})}) {
+  const direct = kind === "piecar-direct"
   app.setName(title)
   const running = path.join(environment,'running')
   const profile = path.join(environment,'profile')
   fs.mkdirSync(profile,{recursive:true})
   app.setPath('userData',profile)
   app.setPath('sessionData',profile)
-  app.commandLine.appendSwitch('enable-web-bluetooth')
+  if (!direct) app.commandLine.appendSwitch('enable-web-bluetooth')
   let win
   if (!app.requestSingleInstanceLock()) { app.quit(); return }
   fs.writeFileSync(running,String(process.pid),'utf8')
@@ -52,7 +53,7 @@ function startDesktop({title, kind, environment, appDir, guide, assemblyGuide, d
     }
     const trusted = event => event.sender === web && event.senderFrame === web.mainFrame && isPage(event.senderFrame.url)
     let checkingBluetooth
-    ipcMain.handle('Bluetooth確認', event => {
+    if (!direct) ipcMain.handle('Bluetooth確認', event => {
       if (!trusted(event)) return 'unknown'
       checkingBluetooth ??= checkBluetooth().finally(() => { checkingBluetooth = null })
       return checkingBluetooth
@@ -98,9 +99,10 @@ function startDesktop({title, kind, environment, appDir, guide, assemblyGuide, d
       details.mediaTypes?.length === 1 && details.mediaTypes[0] === 'video'))
     const pins = createWindowPins()
     pins.register(win)
-    attachNativeWindowMove(win,screen,kind)
+    const panelKind = direct ? "piecar" : kind
+    attachNativeWindowMove(win,screen,panelKind)
     const send = (key,...args) => { if (!web.isDestroyed()) web.send(key,...args) }
-    const panel = {window:win,kind,revision:0}
+    const panel = {window:win,kind:panelKind,revision:0}
     const collapse = createPanelCollapse({trustedEvent:()=>panel})
     const move = createCodeDrag({screen,trustedEvent:()=>null}).forRecord(panel)
     ipcMain.handle('タイトル操作',(e,action,value) => {
@@ -132,7 +134,7 @@ function startDesktop({title, kind, environment, appDir, guide, assemblyGuide, d
     }
     web.on('select-bluetooth-device',(e,devices,callback) => {
       e.preventDefault()
-      if (!isPage(web.getURL())) return callback('')
+      if (direct || !isPage(web.getURL())) return callback('')
       select = callback
       candidates = devices.filter(deviceMatches)
       send('機器',candidates)
@@ -160,7 +162,7 @@ function startDesktop({title, kind, environment, appDir, guide, assemblyGuide, d
       if (action === '最小') win.minimize()
       if (action === '最大' && !panel.panelCollapsed) win.isMaximized() ? win.unmaximize() : win.maximize()
       if (action === '説明') shell.openPath(guide)
-      if (action === 'Bluetooth設定' && process.platform === 'win32') {
+      if (action === 'Bluetooth設定' && !direct && process.platform === 'win32') {
         shell.openExternal('ms-settings:bluetooth').catch(() =>
           dialog.showErrorBox('設定を開けませんでした', 'Windows の設定から「Bluetooth とデバイス」を開いてください。'))
       }
@@ -170,6 +172,15 @@ function startDesktop({title, kind, environment, appDir, guide, assemblyGuide, d
           dialog.showErrorBox('組み立てガイドを開けませんでした', 'ブラウザーで次のページを開いてください。\n'+assemblyGuide))
       }
     })
+    if (kind === 'piecar' || direct) {
+      let pending = false
+      ipcMain.handle('PieCarSD書き込み', async event => {
+        if (!trusted(event) || pending || (direct && !product.canPrepareSd?.())) return false
+        pending = true
+        try { return await require('./sd-write.cjs').showSdWrite({kind,win,dialog,shell,guide}) }
+        finally { pending = false }
+      })
+    }
     win.once('ready-to-show',()=>win.show())
     await win.loadFile(entry,query ? {query} : undefined)
   }

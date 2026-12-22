@@ -18,7 +18,7 @@ import _robo_electron
 import _robo_targets
 
 TINY = ROBO / "tinybit_plus/aidiy_tinybit/remote"
-PIE = ROBO / "piecar/aidiy_piecar/remote"
+PIE = ROBO / "piecar/aidiy_piecar_bt/remote"
 
 
 class Shell(HTMLParser):
@@ -53,6 +53,19 @@ class Shell(HTMLParser):
 
 
 class RemoteUI(unittest.TestCase):
+    def test_direct_layout_uses_shared_assets_and_sd_footer(self):
+        direct = ROBO / "piecar_direct/aidiy_piecar_direct/remote"
+        for app in (PIE, direct):
+            with self.subTest(app=app):
+                page = (app / "index.html").read_text(encoding="utf-8")
+                shell = Shell(page)
+                self.assertIn(TINY / "style.css", {(app / ref).resolve() for ref in shell.assets})
+                self.assertIn(PIE / "piecar.css", {(app / ref).resolve() for ref in shell.assets})
+                self.assertTrue(all((app / ref).is_file() for ref in shell.assets))
+                self.assertIn("id=\"transfer\"", page.split("<footer>", 1)[1].split("</footer>", 1)[0])
+                self.assertEqual(shell.by_id["transfer"]["aria-haspopup"], "dialog")
+                self.assertEqual(shell.by_id["camera-tab"]["aria-controls"], "camera-panel")
+                self.assertIn("前方距離", page)
     def test_local_shells_use_the_same_desktop_assets(self):
         for app in (TINY, PIE):
             with self.subTest(app=app):
@@ -138,7 +151,7 @@ class RemoteUI(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             shutil.copytree(ROBO / "desktop", root / "desktop")
-            for app, env, command in ((TINY, ".tinybit", "aidiy_tinybit"), (PIE, ".piecar", "aidiy_piecar")):
+            for app, env, command in ((TINY, ".tinybit", "aidiy_tinybit"), (PIE, ".piecar", "aidiy_piecar_bt")):
                 copy = root / app.relative_to(ROBO)
                 shutil.copytree(app, copy)
                 runtime = copy.parents[1] / env / "node_modules/electron"

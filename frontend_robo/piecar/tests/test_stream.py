@@ -9,7 +9,7 @@ from time import monotonic
 import unittest
 from unittest.mock import Mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "aidiy_piecar/raspi"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "aidiy_piecar_bt/raspi"))
 from PIL import Image
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from dbus_next import Variant

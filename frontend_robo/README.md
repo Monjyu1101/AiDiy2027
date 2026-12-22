@@ -26,10 +26,10 @@ PieCarの通常ビルドは既存FAT32を上書きせず、現在の収録内容
 | 操作 | Tiny:bit / Tiny:bit Plus | PieCar |
 | --- | --- | --- |
 | 片方だけ準備 | `python _setup.py --target tinybit` | `python _setup.py --target piecar` |
-| 起動 | `aidiy_tinybit` | `aidiy_piecar` |
-| Windows で直接起動 | [aidiy_tinybit.cmd](./aidiy_tinybit.cmd) | [aidiy_piecar.cmd](./aidiy_piecar.cmd) |
-| 起動ファイルの確認 | `aidiy_tinybit --check` | `aidiy_piecar --check` |
-| 車体に接続せず診断 | `aidiy_tinybit --diagnostics` | `aidiy_piecar --diagnostics` |
+| 起動 | `aidiy_tinybit` | `aidiy_piecar_bt` |
+| Windows で直接起動 | [aidiy_tinybit.cmd](./aidiy_tinybit.cmd) | [aidiy_piecar_bt.cmd](./aidiy_piecar_bt.cmd) |
+| 起動ファイルの確認 | `aidiy_tinybit --check` | `aidiy_piecar_bt --check` |
+| 車体に接続せず診断 | `aidiy_tinybit --diagnostics` | `aidiy_piecar_bt --diagnostics` |
 | 車体側 | micro:bit V2 に TB9 の HEX を USB 転送 | Raspberry Pi 3B に OS 入りの microSD |
 | 初回の接続 | リモコンで micro:bit を選択 | 先に Windows で AiDiy PieCar を追加し、リモコンで選択 |
 | 起動モーション | 同梱の TB9 は光と音の後、距離・黒線に関係なく左右へ短く回転 | 実機版 v3 は距離・ラインに関係なく左右へ短く回転 |
@@ -37,13 +37,15 @@ PieCarの通常ビルドは既存FAT32を上書きせず、現在の収録内容
 | 距離とライン | 条件により停止後に短く後退 | 全点黒や前方接近で停止。自動後退なし |
 | 終了 | 車体停止と切断を確認 | 車体と映像を止めて「Pi を終了」。OS の終了を待つ |
 
-どちらも「PC環境」で Bluetooth を確認できます。標準の走行操作は速度3段階、1〜5ステップ、1ステップ約0.2秒。矢印または W/A/S/D、Q/E で左右回転、Space で停止します。最初は車輪を浮かせてください。診断の `bluetooth_le` が `ready` でも、ペアリングや実機からの応答は別に確認します。[PieCar のログの読み方](./piecar/aidiy_piecar/README.md#接続と起動のログ)も参照してください。
+どちらも「PC環境」で Bluetooth を確認できます。標準の走行操作は速度3段階、1〜5ステップ、1ステップ約0.2秒。矢印または W/A/S/D、Q/E で左右回転、Space で停止します。最初は車輪を浮かせてください。診断の `bluetooth_le` が `ready` でも、ペアリングや実機からの応答は別に確認します。[PieCar のログの読み方](./piecar/aidiy_piecar_bt/README.md#接続と起動のログ)も参照してください。
 
 ## PieCar の起動
 
-Pi の電源投入だけで使う場合は [OS 入り起動用イメージ](./piecar/aidiy_piecar/README.md#画面なしで起動する) を使います。OSOYOO V4.0 の Model X ＋ PWM HAT V1.0 用の v3 は起動時にセンサー値に関係なく左右に短く回転します。初回は車輪を浮かせてください。PC から Bluetooth で接続し、起動ごとに最初に接続したペアリング済みの1台が操作できます。`piecar-fat32.img` は配布専用です。
+Bluetooth版の起動名は `aidiy_piecar_bt` です。更新後は `python _setup.py --target piecar` を実行し直してください。このチェックアウトが作った旧ランチャーだけを解除します。車体側のBluetooth機器名「AiDiy PieCar」、既存SD、イメージの保存先はそのまま使えます。
 
-`python _setup.py --target piecar` で Electron と FAT32 ビルド環境を準備し、`aidiy_piecar` を登録します。Windows は新しいターミナルで起動してください。POSIX は `~/.local/bin` を PATH に含めます。起動確認は `aidiy_piecar --check`、診断のみは `aidiy_piecar --diagnostics` です。通常起動で Tiny:bit と同じ構成の Electron ウィンドウを開きます。外部ブラウザーや HTTP サーバーは起動せず、実車には自動接続しません。[Pi側の準備と対応範囲](./piecar/README.md)を参照してください。
+Pi の電源投入だけで使う場合は [OS 入り起動用イメージ](./piecar/aidiy_piecar_bt/README.md#画面なしで起動する) を使います。OSOYOO V4.0 の Model X ＋ PWM HAT V1.0 用の v3 は起動時にセンサー値に関係なく左右に短く回転します。初回は車輪を浮かせてください。PC から Bluetooth で接続し、起動ごとに最初に接続したペアリング済みの1台が操作できます。`piecar-fat32.img` は配布専用です。
+
+`python _setup.py --target piecar` で Electron と FAT32 ビルド環境を準備し、`aidiy_piecar_bt` を登録します。Windows は新しいターミナルで起動してください。POSIX は `~/.local/bin` を PATH に含めます。起動確認は `aidiy_piecar_bt --check`、診断のみは `aidiy_piecar_bt --diagnostics` です。通常起動で Tiny:bit と同じ構成の Electron ウィンドウを開きます。外部ブラウザーや HTTP サーバーは起動せず、実車には自動接続しません。[Pi側の準備と対応範囲](./piecar/README.md)を参照してください。
 
 `python _cleanup.py --target piecar` は、このチェックアウトが登録したコマンドと専用環境を削除し、配布イメージと公式OSキャッシュを残します。
 
@@ -113,3 +115,5 @@ Yahboom のロボットカー Tiny:bit を Bluetooth で操作するための資
 `tinybit_plus/` には [YahboomTechnology/Tiny-bit の配布版](https://github.com/YahboomTechnology/Tiny-bit/tree/f9555f37892237654233fb59cd7d75913d0b3871)から、元のファイル名を保ち、用途別に整理して必要な資料を抜粋しました。第三者の著作権表示と利用条件は配布元に従ってください。[Yahboom 公式教材（英語）](https://www.yahboom.net/study/Tiny_bit)と[本家ページ（中国語）](https://www.yahboom.com/study/Tiny:bit)にも各機能の解説があります。
 
 V2 用ファイルの SHA-256 は `BAE5CA0DFCE3364835A6B96F5FA4357D6B24270C43858CA2ED7E5A3D5F9399DD` です。
+
+Windows内蔵無線の [Wi-Fi Direct版 aidiy_piecar_direct](./piecar_direct/README.md) は別の実験機能です。Bluetooth版の `aidiy_piecar_bt` とは別に準備します。[aidiy_piecar.cmd](./aidiy_piecar.cmd) は Direct 版を起動します。

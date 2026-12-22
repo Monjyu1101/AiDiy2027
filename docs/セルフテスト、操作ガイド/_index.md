@@ -73,7 +73,7 @@ node "docs/セルフテスト、操作ガイド/_tools/総合テストPDF.mjs" "
 ## 実験的機能のセルフテスト
 
 - [aidiy_tinybit：実験的機能編](./セルフテスト,aidiy_tinybit,実験的機能編.md)（Markdown。実機を使わない確認と実機確認を区別）
-- [aidiy_piecar：実験的機能編](./セルフテスト,aidiy_piecar,実験的機能編.md)（Markdown。模擬・配布物・実機を区別）
+- [aidiy_piecar_bt：実験的機能編](./セルフテスト,aidiy_piecar_bt,実験的機能編.md)（Markdown。模擬・配布物・実機を区別）
 
 ## AIDE・エージェントハブ・オーケストレーション
 

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; img-src 'self' blob:; connect-src 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AiDiy PieCar · Wi-Fi Direct</title>
+<link rel="stylesheet" href="../../../tinybit_plus/aidiy_tinybit/remote/style.css">
+<link rel="stylesheet" href="../../../piecar/aidiy_piecar_bt/remote/piecar.css">
+<script defer src="../../../tinybit_plus/aidiy_tinybit/remote/デスクトップ/窓操作.js"></script>
+<script defer src="../../../tinybit_plus/aidiy_tinybit/remote/デスクトップ/パネル切替ドラッグ.js"></script>
+<script defer src="../../../desktop/title.js"></script>
+<script defer src="page.js"></script>
+</head>
+<body class="piecar">
+<header>
+  <button type="button" id="fold" data-aidiy-no-window-move aria-expanded="true" aria-label="パネル内容を非表示" title="パネル内容を非表示（ドラッグで移動）"><span aria-hidden="true">▽</span></button>
+  <strong>AiDiy <b>PieCar</b> Control</strong>
+  <button data-window="説明" class="guide">使い方</button>
+  <button data-window="最小" title="最小化" aria-label="最小化"><span class="minIcon" aria-hidden="true"></span></button>
+  <button data-window="最大" title="最大化" aria-label="最大化"><span class="maxIcon" aria-hidden="true"></span></button>
+  <button id="pin" aria-pressed="false" aria-label="ピン止め（最前面 ON）" disabled><span aria-hidden="true">📌</span></button>
+  <button data-window="終了" title="閉じる" aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
+</header>
+<main>
+  <section class="view" aria-label="映像とセンサー">
+    <div class="row cameraTop">
+      <div class="sources" role="group" aria-label="映像の入力元">
+        <button type="button" id="camera-tab" aria-pressed="true" aria-controls="camera-panel">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h12v14H3z M15 10l6-4v12l-6-4"/></svg>車載カメラ
+        </button>
+      </div>
+      <span id="photo-status" class="state camera-state" role="status">未接続</span>
+    </div>
+    <form id="camera">
+      <span id="onboard-label">車載カメラの接続</span>
+      <output id="onboard-source">Wi‑Fi Direct</output>
+    </form>
+    <div class="monitor">
+      <div id="camera-panel" class="camera-panel">
+        <div id="photo-placeholder" class="camera-wait">
+          <figure class="kit-preview">
+            <div class="camera-product">
+              <img id="product-illustration" src="../../../piecar/aidiy_piecar_bt/remote/piecar-product.svg" alt="カメラと黄色い車輪を備えた PieCar のイラスト">
+              <img id="product-photo" src="../../../piecar/.piecar/assets/piecar-product.jpg" alt="OSOYOO Raspberry Pi Robot Car V4.0 の製品写真" hidden>
+            </div>
+            <figcaption>PieCar for OSOYOO V4.0<span>Model X ＋ PWM HAT V1.0 用</span>
+              <button type="button" data-window="組み立て" title="OSOYOO V4.0 Lesson 1 をブラウザーで開く">組み立て・配線図（公式）<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4 10 14M10 5H5v14h14v-5"/></svg></button>
+            </figcaption>
+          </figure>
+          <div class="cameraHelp" id="connection-help">
+            <strong id="connection-tip">PC から Wi‑Fi Direct で接続</strong>
+            <p id="photo-hint">通常のWi‑Fiを切り替えずに接続します。<br>初回は車輪を浮かせてください。</p>
+          </div>
+        </div>
+        <img id="photo-image" class="camera-media" alt="PieCarのカメラで撮影した画像" hidden>
+      </div>
+    </div>
+    <dl class="sensors" aria-label="Wi‑Fi Direct センサー">
+      <div><dt>前方距離</dt><dd id="range">未取得</dd></div>
+      <div><dt>ライン（左→右）</dt><dd id="lines">-----</dd></div>
+    </dl>
+  </section>
+  <section class="controller" aria-label="車体操作">
+    <div class="row">
+      <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8a15 15 0 0 1 18 0M6 12a10 10 0 0 1 12 0M9 16a5 5 0 0 1 6 0M12 20h.01"/></svg>車体操作</h2>
+      <span class="state" id="status" role="status" aria-live="polite">未接続</span>
+    </div>
+    <div class="connection">
+      <button type="button" id="connect" class="primary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8a15 15 0 0 1 18 0M6 12a10 10 0 0 1 12 0M9 16a5 5 0 0 1 6 0M12 20h.01"/></svg><span id="connect-label">Wi‑Fi Direct で接続</span></button>
+      <button type="button" id="disconnect" class="primary active" disabled>Wi‑Fi Direct を切断</button>
+    </div>
+    <div class="speed"><span>速度</span><div><button type="button" disabled data-speed="1" aria-pressed="true">低速</button><button type="button" disabled data-speed="2" aria-pressed="false">中速</button><button type="button" disabled data-speed="3" aria-pressed="false">高速</button></div></div>
+    <div class="speed steps"><span>ステップ数</span><span>1（1押し1回）</span></div>
+    <div class="pad" role="group" aria-label="方向と停止">
+      <button type="button" data-dir="E" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10a8 8 0 1 1 2 8M5 4v6h6"/></svg>左回転</button>
+      <button type="button" data-dir="A" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"/></svg>前進</button>
+      <button type="button" data-dir="F" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 10a8 8 0 1 0-2 8M19 4v6h-6"/></svg>右回転</button>
+      <button type="button" data-dir="C" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4l7-7M4 12l7 7"/></svg>左折</button>
+      <button type="button" data-dir="0" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg>停止</button>
+      <button type="button" data-dir="D" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16l-7-7M20 12l-7 7"/></svg>右折</button>
+      <button type="button" data-dir="B" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16l-7-7M12 20l7-7"/></svg>後退</button>
+    </div>
+    <div class="keys"><span id="drive-hint" role="status">接続後、映像とセンサーを確認してください</span><kbd>Esc</kbd> で停止</div>
+  </section>
+</main>
+<footer>
+  <span id="activity" role="status">待機中</span>
+  <span>PieCar 専用・手動操作</span>
+  <button type="button" id="transfer" aria-haspopup="dialog" title="Raspberry Pi のSD書き込み手順を開く">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>SD書き込み
+  </button>
+</footer>
+</body>
+</html>

@@ -1,4 +1,4 @@
-"""両リモコンの実行コマンドを AiDiy の標準配置に登録する。"""
+"""リモコンの実行コマンドを AiDiy の標準配置に登録する。"""
 import importlib.util
 import os
 from pathlib import Path
@@ -8,7 +8,10 @@ from tempfile import NamedTemporaryFile
 
 from _robo_messages import info, ok, warn
 
-PROGRAMS = ("aidiy_piecar", "aidiy_tinybit")
+PIECAR_BT = "aidiy_piecar_bt"
+PIECAR_DIRECT = "aidiy_piecar_direct"
+PROGRAMS = (PIECAR_BT, "aidiy_tinybit", PIECAR_DIRECT)
+_LEGACY_PIECAR = "aidiy_piecar"
 PROJECT = Path(__file__).resolve().parents[1]
 
 
@@ -45,6 +48,31 @@ def install(root, program, *, helper=None):
         warn(f'単独配置のため PATH には登録しません。直接起動: node "{entry}"')
         return
     windows = os.name == "nt"
+    if windows and program == PIECAR_DIRECT:
+        _check_direct_alias(root, entry, helper)
+    _install_entry(program, entry, helper, windows=windows)
+    if windows and program == PIECAR_DIRECT:
+        _install_entry(_LEGACY_PIECAR, entry, helper, windows=True)
+    if program == PIECAR_BT:
+        _remove_legacy_piecar(root, helper)
+
+
+def _check_direct_alias(root, entry, helper):
+    # 別コピーが登録した同名コマンドやユーザーのバッチを黙って置き換えない。
+    legacy = root.parent / "piecar" / _LEGACY_PIECAR
+    entries = (entry, legacy / "remote/launch.cjs", legacy / "launch.py")
+    owners = {helper.launcher_owner_comment(path) for path in entries}
+    project = helper.launcher_directory(_LEGACY_PIECAR)
+    for base in (project, Path.home() / ".local/bin"):
+        path = base / (_LEGACY_PIECAR + ".cmd")
+        if not os.path.lexists(path):
+            continue
+        if (path.resolve() != path or path.is_symlink() or not path.is_file()
+                or not owners.intersection(path.read_text(encoding="utf-8", errors="replace").splitlines())):
+            raise ValueError(f"別の配置元のランチャーを変更しません: {path}")
+
+
+def _install_entry(program, entry, helper, *, windows):
     target = helper.launcher_directory(program) / (program + ".cmd" if windows else program)
     content = _content(entry, helper, windows=windows)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -74,11 +102,22 @@ def remove(root, program, *, helper=None):
     if helper is None:
         return
     entry = _entry(root, program)
+    _remove_owned(program, (entry,), helper)
+    if os.name == "nt" and program == PIECAR_DIRECT:
+        _remove_owned(_LEGACY_PIECAR, (entry,), helper)
+    if program == PIECAR_BT:
+        _remove_legacy_piecar(root, helper)
+
+
+def _remove_legacy_piecar(root, helper):
+    # 旧コマンドは互換登録しない。同じチェックアウトの所有印が一致する場合にだけ解除する。
+    legacy = root / _LEGACY_PIECAR
+    _remove_owned(_LEGACY_PIECAR, (legacy / "remote/launch.cjs", legacy / "launch.py"), helper)
+
+
+def _remove_owned(program, entries, helper):
     name = program + ".cmd" if os.name == "nt" else program
-    owners = {helper.launcher_owner_comment(entry)}
-    if program == "aidiy_piecar":
-        # 同じコピーから旧版を登録した場合も、所有印が完全一致したものだけを削除する。
-        owners.add(helper.launcher_owner_comment(root / program / "launch.py"))
+    owners = {helper.launcher_owner_comment(entry) for entry in entries}
     project = helper.launcher_directory(program)
     for base in (project, Path.home() / ".local/bin"):
         path = base / name

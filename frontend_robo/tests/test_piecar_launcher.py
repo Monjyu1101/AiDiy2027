@@ -13,7 +13,7 @@ from unittest.mock import Mock, patch
 
 ROBO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROBO))
-sys.path.insert(0, str(ROBO / "piecar/aidiy_piecar"))
+sys.path.insert(0, str(ROBO / "piecar/aidiy_piecar_bt"))
 import _robo_launcher as launcher
 import _robo_targets as common
 import launch
@@ -34,7 +34,7 @@ class Launcher(unittest.TestCase):
             exe.touch()
             (work / ".owner").write_text(common.OWNER, encoding="utf-8")
             helper = launcher._helper()
-            helper.launcher_directory = lambda _: home / "_AIDIY/aidiy_piecar/bin"
+            helper.launcher_directory = lambda name: home / "_AIDIY" / name / "bin"
             helper.ensure_launcher_path = Mock(return_value=True)
             real_run = subprocess.run
 
@@ -50,16 +50,26 @@ class Launcher(unittest.TestCase):
                 (runtime / "path.txt").write_text("mock-electron", encoding="utf-8")
                 (runtime / "package.json").write_text('{"version":"44.13.2"}', encoding="utf-8")
 
+            legacy = "aidiy_piecar"
+            legacy_project = helper.launcher_directory(legacy) / legacy
+            legacy_shared = home / ".local/bin" / legacy
+            for path, source in ((legacy_project, root), (legacy_shared, home / "別のコピー")):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                entry = source / legacy / "remote/launch.cjs"
+                path.write_text(launcher._content(entry, helper, windows=False), encoding="utf-8")
+
             with patch.object(Path, "home", return_value=home), patch.object(launcher, "_helper", return_value=helper):
                 with patch.object(subprocess, "run", side_effect=mocked_pip), \
                         patch.object(common, "install_piecar", side_effect=mock_electron), \
                         patch.object(common, "prepare_piecar_photo", return_value=False):
                     common.setup_piecar(root)
-                shared = home / ".local/bin/aidiy_piecar"
-                project = helper.launcher_directory("aidiy_piecar") / "aidiy_piecar"
+                self.assertFalse(legacy_project.exists())
+                self.assertTrue(legacy_shared.exists())
+                shared = home / ".local/bin/aidiy_piecar_bt"
+                project = helper.launcher_directory("aidiy_piecar_bt") / "aidiy_piecar_bt"
                 for path in (project, shared):
                     checked = real_run([path, "--check"], cwd=home, check=True, capture_output=True, text=True)
-                    self.assertEqual(checked.stdout.strip(), "aidiy_piecar / Electron 44.13.2")
+                    self.assertEqual(checked.stdout.strip(), "aidiy_piecar_bt / Electron 44.13.2")
                     result = real_run([path, "--diagnostics"], cwd=home, check=True, capture_output=True, text=True)
                     self.assertFalse(json.loads(result.stdout)["vehicle_control"])
                 # A command replaced by a different checkout must not be removed.
@@ -68,6 +78,7 @@ class Launcher(unittest.TestCase):
                 self.assertFalse(project.exists())
                 self.assertTrue(shared.exists())
                 self.assertFalse(work.exists())
+                self.assertTrue(legacy_shared.exists())
 
     def test_windows_command_is_ascii_and_restores_unicode_path(self):
         helper = launcher._helper()
@@ -90,7 +101,7 @@ class Launcher(unittest.TestCase):
             shutil.copytree(ROBO / "desktop", home / "desktop")
             with patch.object(Path, "home", return_value=home):
                 for program, product, env in (("aidiy_tinybit","tinybit_plus",".tinybit"),
-                                              ("aidiy_piecar","piecar",".piecar")):
+                                              ("aidiy_piecar_bt","piecar",".piecar")):
                     root = home / product
                     shutil.copytree(ROBO / product / program / "remote", root / program / "remote")
                     runtime = root / env / "node_modules/electron"
@@ -126,7 +137,7 @@ class Launcher(unittest.TestCase):
     def test_pc_launch_only_calls_the_local_remote(self):
         # PC側はローカルのElectron。PiのBLE起動・ファイル配信・SD書き込みは行わない。
         for flags in ([], ["--check"], ["--diagnostics"]):
-            with self.subTest(flags=flags), patch.object(sys, "argv", ["aidiy_piecar", *flags]), \
+            with self.subTest(flags=flags), patch.object(sys, "argv", ["aidiy_piecar_bt", *flags]), \
                     patch.object(shutil, "which", return_value="node"), \
                     patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as run:
                 self.assertEqual(launch.main(), 0)

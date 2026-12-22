@@ -57,7 +57,7 @@ for (const kind of ['tinybit','piecar']) test(kind+' uses the shared window, cho
   },{setTimeout:fn=>fn(),AbortController})
   const deviceName = kind==='tinybit' ? 'BBC micro:bit' : 'AiDiy PieCar'
   let assemblyGuide
-  if (kind==='piecar') load('../piecar/aidiy_piecar/remote/main.cjs',{
+  if (kind==='piecar') load('../piecar/aidiy_piecar_bt/remote/main.cjs',{
     '../../../desktop/main.cjs':{startDesktop:options=>{assemblyGuide=options.assemblyGuide}}
   })
   startDesktop({kind,title:kind,appDir:__dirname,environment:path.join(__dirname,kind),guide:'guide',assemblyGuide,deviceMatches:d=>d.deviceName===deviceName})
@@ -71,6 +71,11 @@ for (const kind of ['tinybit','piecar']) test(kind+' uses the shared window, cho
   assert.equal(web.open().action,'deny')
   assert.equal(await ipcMain['Bluetooth確認'](rogue),'unknown')
   assert.equal(await ipcMain['Bluetooth確認'](sender),'ready')
+  if (kind === 'piecar') {
+    assert.equal(await ipcMain['PieCarSD書き込み'](rogue),false)
+  } else {
+    assert.equal(ipcMain['PieCarSD書き込み'],undefined)
+  }
   if (kind==='piecar') {
     assert.equal(await ipcMain['PieCar登録確認'](rogue),'unknown')
     assert.equal(await ipcMain['PieCar登録確認'](sender),'unpaired')

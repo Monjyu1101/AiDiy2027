@@ -1,5 +1,5 @@
 {
-  "name": "aidiy-piecar-remote",
+  "name": "aidiy-piecar-bt-remote",
   "private": true,
   "version": "1.0.0",
   "main": "main.cjs"

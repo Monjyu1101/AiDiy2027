@@ -173,8 +173,8 @@ def setup_piecar(root=PIECAR):
         install_piecar(work)
         if prepare_piecar_photo(work, root):
             ok("PieCar の製品写真をローカルに準備しました。")
-        info("aidiy_piecar の起動確認とランチャー登録を実行します。")
-        launcher.install(root, "aidiy_piecar")
+        info("aidiy_piecar_bt の起動確認とランチャー登録を実行します。")
+        launcher.install(root, "aidiy_piecar_bt")
 
 
 def build_piecar(replace=False, root=PIECAR):
@@ -199,7 +199,7 @@ def build_piecar(replace=False, root=PIECAR):
 def cleanup_piecar(root=PIECAR):
     with _排他(root) as work:
         if not _exists(work):
-            launcher.remove(root, "aidiy_piecar")
+            launcher.remove(root, "aidiy_piecar_bt")
             info("削除する PieCar 専用環境はありません。")
             return
         marker = _環境確認(work, root)
@@ -215,5 +215,5 @@ def cleanup_piecar(root=PIECAR):
                 child.unlink()
         marker.unlink()
         work.rmdir()
-        launcher.remove(root, "aidiy_piecar")
+        launcher.remove(root, "aidiy_piecar_bt")
         ok("PieCar 専用環境を削除しました。FAT32 イメージと OS キャッシュは残しています。")

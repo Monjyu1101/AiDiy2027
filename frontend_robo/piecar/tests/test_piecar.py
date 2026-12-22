@@ -9,7 +9,7 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "aidiy_piecar/raspi"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "aidiy_piecar_bt/raspi"))
 
 from dbus_next import Message, Variant
 from dbus_next.aio import MessageBus

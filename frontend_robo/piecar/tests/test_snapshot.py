@@ -8,7 +8,7 @@ import sys
 import unittest
 from zlib import crc32
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "aidiy_piecar/raspi"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "aidiy_piecar_bt/raspi"))
 
 from PIL import Image
 from piecar_camera import FAILED, IDLE, IDLE_TTL, JPEG_LIMIT, READY, SIZE, Snapshot, preview_jpeg

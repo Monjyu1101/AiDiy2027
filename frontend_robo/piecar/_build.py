@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 import tempfile
 
-PAYLOAD = Path(__file__).resolve().parent / "aidiy_piecar" / "raspi"
+PAYLOAD = Path(__file__).resolve().parent / "aidiy_piecar_bt" / "raspi"
 DESTINATION = Path.home() / ".aidiy" / "bin" / "piecar" / "piecar-fat32.img"
 IMAGE_BYTES = 64 * 1024 * 1024
 FILES = ("README.TXT", "piecar_check.py", "piecar_ble.py", "piecar_control.py",

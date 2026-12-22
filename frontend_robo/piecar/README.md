@@ -15,11 +15,11 @@
 | [1_通信_wifi](./1_通信_wifi/README.md) | 映像用ネットワークの候補 |
 | [2_映像_camera](./2_映像_camera/README.md) | Pi側のBLE静止画、受信仕様と実機確認 |
 | [3_プログラムガイド](./3_プログラムガイド/README.md) | 実装・セルフテストの進め方 |
-| [aidiy_piecar](./aidiy_piecar/README.md) | Raspberry Pi向けイメージの配置と配布 |
+| [aidiy_piecar_bt](./aidiy_piecar_bt/README.md) | Raspberry Pi向けイメージの配置と配布 |
 
-電源を入れるだけで Pi 側を起動する場合は **[Raspberry Pi 3B 用の OS 入り起動イメージ](./aidiy_piecar/README.md#画面なしで起動する)** を使います。モニター・キーボード・Wi-Fi・SSH は不要です。PC から Bluetooth で接続し、Pi の起動後に最初につながった1台だけが次の起動まで操作できます。
+電源を入れるだけで Pi 側を起動する場合は **[Raspberry Pi 3B 用の OS 入り起動イメージ](./aidiy_piecar_bt/README.md#画面なしで起動する)** を使います。モニター・キーボード・Wi-Fi・SSH は不要です。PC から Bluetooth で接続し、Pi の起動後に最初につながった1台だけが次の起動まで操作できます。
 
-- **実機版 `PieCar-for-OSOYOO-V4.0-Model-X+PWM-HAT-V1.0-Pi3B-v4.img`** は起動時に低速で左・停止・右・停止を1回行います。PC 接続前にタイヤが回るため、**初回は車輪を浮かせてください**。起動時の回転だけは、距離・ラインの値や欠測に関係なく行います。通常走行にはセンサー判定があります。起動結果は [「PC環境」またはカードの PIECAR.LOG](./aidiy_piecar/README.md#接続と起動のログ) で確認できます。
+- **実機版 `PieCar-for-OSOYOO-V4.0-Model-X+PWM-HAT-V1.0-Pi3B-v4.img`** は起動時に低速で左・停止・右・停止を1回行います。PC 接続前にタイヤが回るため、**初回は車輪を浮かせてください**。起動時の回転だけは、距離・ラインの値や欠測に関係なく行います。通常走行にはセンサー判定があります。起動結果は [「PC環境」またはカードの PIECAR.LOG](./aidiy_piecar_bt/README.md#接続と起動のログ) で確認できます。
 - 模擬版 `piecar-sd.img` は車輪を動かさずにリモコンを確認できます。
 - 配置先は `~/.aidiy/bin/piecar/` です。別の `piecar-fat32.img` は配布専用で起動できません。実車の電波・走行は未検証です。
 
@@ -27,8 +27,12 @@
 
 - [製品写真と基板の見分け方](./0_hardware/写真と基板の見分け方.md)
 - [導入・操作ガイド](./3_プログラムガイド/導入と操作.md)
-- [セルフテスト](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_piecar,実験的機能編.md)
+- [セルフテスト](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_piecar_bt,実験的機能編.md)
 
 ## PC の起動コマンド
 
-`frontend_robo` で `python _setup.py --target piecar` を実行し、新しいターミナルで `aidiy_piecar` を起動します。`--check` は起動ファイル確認、`--diagnostics` は環境診断のみ。通常起動は Tiny:bit と同じ Electron 共通構成です。未セットアップ時は起動準備が必要な旨を表示し、自動で診断へ切り替えません。
+`frontend_robo` で `python _setup.py --target piecar` を実行し、新しいターミナルで `aidiy_piecar_bt` を起動します。`--check` は起動ファイル確認、`--diagnostics` は環境診断のみ。通常起動は Tiny:bit と同じ Electron 共通構成です。未セットアップ時は起動準備が必要な旨を表示し、自動で診断へ切り替えません。
+
+### SD書き込みボタン
+
+右下の「SD書き込み」から、BT版の起動用イメージの場所、[公式 Raspberry Pi Imager](https://www.raspberrypi.com/software/) のページ、版別の手順を確認できます。標準の場所に導入済みのWindowsではImagerを起動できます。データ配布用のFAT32イメージとは別です。書き込むmicroSDの選択と消去の承認はImagerで行い、アプリからは書き込みません。

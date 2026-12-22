@@ -7,7 +7,7 @@ const os = require('node:os')
 async function diagnostics(command) {
   const {checkBluetooth,checkPiecarPairing} = require('./bluetooth.cjs')
   const [bluetooth_le,pairing] = await Promise.all([
-    checkBluetooth(), command === 'aidiy_piecar' && process.platform === 'win32' ? checkPiecarPairing() : undefined
+    checkBluetooth(), command === 'aidiy_piecar_bt' && process.platform === 'win32' ? checkPiecarPairing() : undefined
   ])
   let bluetooth_adapters = []
   if (process.platform === 'linux') {
@@ -20,11 +20,14 @@ async function diagnostics(command) {
   }))
 }
 
-function launch({appDir, environment, command, checkFiles = []}) {
+function launch({appDir, environment, command, checkFiles = [], appFiles = ["package.json","main.cjs","index.html","remote.js","title.js"], allowDiagnostics = true}) {
   const dir = path.resolve(environment,'node_modules/electron')
   try {
     const args = process.argv.slice(2)
-    if (args.length > 1 || (args.length && !['--check','--diagnostics','--help','-h'].includes(args[0]))) {
+    if (!allowDiagnostics && ["--help","-h"].includes(args[0]) && args.length === 1) {
+      console.log(command+" [--check]（Windows Wi-Fi Direct）"); return
+    }
+    if (args.length > 1 || (args.length && !['--check','--help','-h', ...(allowDiagnostics ? ['--diagnostics'] : [])].includes(args[0]))) {
       console.error(`使い方: ${command} [--check | --diagnostics]`)
       process.exitCode = 2
       return
@@ -37,8 +40,8 @@ function launch({appDir, environment, command, checkFiles = []}) {
     const entry = fs.readFileSync(path.join(dir,'path.txt'),'utf8').trim()
     const electron = path.join(dir,'dist',entry)
     if (!entry || path.isAbsolute(entry) || entry.split(/[\\/]/).includes('..') ||
-        ![electron, ...['package.json','main.cjs','index.html','remote.js','title.js'].map(file => path.join(appDir,file)),
-          ...['main.cjs','preload.cjs','title.js','device-picker.js','bluetooth.cjs'].map(file => path.join(__dirname,file)),
+        ![electron, ...appFiles.map(file => path.join(appDir,file)),
+          ...['main.cjs','preload.cjs','title.js','device-picker.js','bluetooth.cjs','sd-write.cjs'].map(file => path.join(__dirname,file)),
           ...checkFiles].every(file => fs.statSync(file).isFile())) {
       throw Error('Electron または起動ファイルがありません。')
     }

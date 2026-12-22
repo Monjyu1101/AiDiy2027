@@ -12,7 +12,7 @@ def main() -> None:
         item.name for item in bluetooth.iterdir() if re.fullmatch(r"hci\d+", item.name)
     ) if platform.system() == "Linux" and bluetooth.is_dir() else []
     print(json.dumps({
-        "component": "aidiy_piecar",
+        "component": "aidiy_piecar_bt",
         "stage": "diagnostics-only",
         "system": platform.system(),
         "machine": platform.machine(),

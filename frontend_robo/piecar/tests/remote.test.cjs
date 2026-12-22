@@ -1,12 +1,12 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {parseFrame, setupPage, setupProductPreview, describeBoot, errorKind} = require("../aidiy_piecar/remote/remote.js");
+const {parseFrame, setupPage, setupProductPreview, describeBoot, errorKind} = require("../aidiy_piecar_bt/remote/remote.js");
 
 test("PC diagnostics only save bounded stage records and no BLE address or exception message", async t => {
   const fs = require("node:fs/promises"), path = require("node:path");
   const temp = await fs.mkdtemp(path.join(require("node:os").tmpdir(),"piecar-log-"));
   t.after(async () => {await fs.rm(temp,{recursive:true,force:true});});
-  const log = require("../aidiy_piecar/remote/diagnostics.cjs").createLog(temp);
+  const log = require("../aidiy_piecar_bt/remote/diagnostics.cjs").createLog(temp);
   log.record("pairing","unpaired");
   log.record("connect","notifications_enabled");
   const error = {name:"NetworkError",message:"Not paired with 00:11:22:33:44:55"};
@@ -35,7 +35,7 @@ test("diagnostics distinguish actual startup reasons from live sensor values", (
 });
 
 test("live JPEG uses notifications and piggybacks delivery on heartbeat or movement", async () => {
-  const {liveReceiver,controlBytes} = require("../aidiy_piecar/remote/remote.js");
+  const {liveReceiver,controlBytes} = require("../aidiy_piecar_bt/remote/remote.js");
   const crypto = require("node:crypto").webcrypto;
   const received = [], errors = [];
   const r = await liveReceiver((jpeg,n)=>received.push([jpeg,n]),()=>errors.push(true),crypto);
@@ -426,7 +426,7 @@ test("SD shutdown requires a stopped vehicle and explicit confirmation", async (
 });
 
 test("one exposure, automatic page reads, CRC check, and release", async () => {
-  const {readPhoto, checksum32} = require("../aidiy_piecar/remote/remote.js");
+  const {readPhoto, checksum32} = require("../aidiy_piecar_bt/remote/remote.js");
   const original = new Uint8Array(4001);
   original[0] = 255;
   original[1] = 216;
@@ -533,7 +533,7 @@ async function until(check, timeout = 2000) {
 }
 
 for (const ending of ["switch", "disconnect", "hide", "pan", "fixed"]) test(`camera tab streams, expires stale frame, and stops on ${ending}`, async () => {
-  const {checksum32} = require("../aidiy_piecar/remote/remote.js");
+  const {checksum32} = require("../aidiy_piecar_bt/remote/remote.js");
   const jpeg = Uint8Array.of(255, 216, 10, 20, 255, 217);
   const fields = Object.fromEntries(
     ["connect", "disconnect", "status", "range", "lines", "pause-video", "camera-tab", "camera-panel", "photo-placeholder", "photo-image", "photo-status"]
@@ -749,7 +749,7 @@ test("product photo only replaces the offline illustration after it loads", () =
 });
 
 test("steps use Tiny:bit frames and only advance after acknowledged stop and rest", () => {
-  const {createPieCarSteps} = require("../aidiy_piecar/remote/steps.js");
+  const {createPieCarSteps} = require("../aidiy_piecar_bt/remote/steps.js");
   let time=0, seq=0;
   const timers=new Map(), writes=[], states=[], stops=[];
   const steps=createPieCarSteps({

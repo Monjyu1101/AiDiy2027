@@ -10,7 +10,7 @@ diagnostics. With BlueZ available and the runtime requirements installed in a Pi
 virtual environment, run piecar_ble.py --pairing before pairing in the host OS.
 Stop it after pairing and mark that PC trusted using BlueZ on the Pi. Then start
 piecar_ble.py --peer <PC Bluetooth address> (mock motor by default). Start the PC
-Electron remote with aidiy_piecar. The device name is "AiDiy PieCar".
+Electron remote with aidiy_piecar_bt. The device name is "AiDiy PieCar".
 Pause the camera preview before driving. Arrow keys (or WASD) move or turn;
 Q/E spin left/right in place. Space or Esc stops. Each move is a timed step. With current PC and Pi programs, choose PWM speed 1–3 and 1–5
 steps. Each step lasts up to 200 ms, with a stop before the next step. Older

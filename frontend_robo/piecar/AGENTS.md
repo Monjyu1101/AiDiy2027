@@ -7,4 +7,4 @@
 - テスト時は模擬と実機を分け、起動時停止と通信断後の停止を確認する。実機未確認の項目はそのまま明記する。
 
 PC画面はTiny:bitと同じElectronの共通実装を使用する。
-共通モジュールは [../desktop](../desktop)、個別設定は `aidiy_piecar/remote`、Raspberry Pi 側は `aidiy_piecar/raspi`。
+共通モジュールは [../desktop](../desktop)、個別設定は `aidiy_piecar_bt/remote`、Raspberry Pi 側は `aidiy_piecar_bt/raspi`。

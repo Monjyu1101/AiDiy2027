@@ -1,6 +1,6 @@
 # 1. 通信：PieCar専用 Bluetooth LE（実験的機能）
 
-両機種は PC の起動処理と Bluetooth LE の診断を共用します。Tiny:bit は `aidiy_tinybit`、PieCar は `aidiy_piecar` で起動します。両方とも Nordic UART サービスを使いますが、ペアリングと機種の識別応答は異なります。[Pi側のBLE静止画](../2_映像_camera/README.md) は別サービスで、撮影1回に対して640×400のJPEGを複数ページで返します。Wi-Fi映像は含めません。
+両機種は PC の起動処理と Bluetooth LE の診断を共用します。Tiny:bit は `aidiy_tinybit`、PieCar は `aidiy_piecar_bt` で起動します。両方とも Nordic UART サービスを使いますが、ペアリングと機種の識別応答は異なります。[Pi側のBLE静止画](../2_映像_camera/README.md) は別サービスで、撮影1回に対して640×400のJPEGを複数ページで返します。Wi-Fi映像は含めません。
 
 | 項目 | 仕様 |
 | --- | --- |

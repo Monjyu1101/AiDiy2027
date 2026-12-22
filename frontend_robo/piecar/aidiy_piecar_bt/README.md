@@ -8,7 +8,7 @@
 
 ## 組み立てと配線
 
-車体の組み立てと Model X・PWM HAT の配線は、**[OSOYOO 公式の写真付き手順（V4.0 Lesson 1）](https://osoyoo.com/2023/03/09/raspberry-pi-robot-car-v4-0-lesson-1-basic-installation-and-movement/)** で確認できます。`aidiy_piecar` の接続前の写真下にある「組み立て・配線図（公式）」からも、同じページをブラウザーで開けます。
+車体の組み立てと Model X・PWM HAT の配線は、**[OSOYOO 公式の写真付き手順（V4.0 Lesson 1）](https://osoyoo.com/2023/03/09/raspberry-pi-robot-car-v4-0-lesson-1-basic-installation-and-movement/)** で確認できます。`aidiy_piecar_bt` の接続前の写真下にある「組み立て・配線図（公式）」からも、同じページをブラウザーで開けます。
 
 - ページ上部の **III. Hardware Installation** に車体の組み立て順、**IV. Circuit Connection** に配線図があります。特に、下段の Model X の取り付け向きは III の手順 4、PWM HAT との接続は IV の手順 3 で確認します。
 - 通常走行の停止判定には、[5点ラインセンサー（Lesson 2）](https://osoyoo.com/2023/03/30/osoyoo-raspberry-pi-v4-0-car-lesson-2-line-tracking-python/) と [正面を向いた超音波センサー（Lesson 3）](https://osoyoo.com/2023/03/30/osoyoo-raspberry-pi-v4-0-car-lesson-3-obstacle-avoidance/) も必要です。[基板と電圧の確認事項](../0_hardware/写真と基板の見分け方.md)を確認してから電源を入れてください。
@@ -31,7 +31,7 @@ PC の `~/.aidiy/bin/piecar/` に作成します。実機版は対象基板と�
    - [Raspberry Pi Imager](https://www.raspberrypi.com/software/) でカスタムイメージと書き込み先の microSD を選び、OS カスタマイズをスキップして書き込み・検証します。
    - [Win32 Disk Imager 1.0](https://sourceforge.net/projects/win32diskimager/) では「Image File」に上記の起動用 `.img` を指定します。「Device」が対象の microSD であることを確認して「Write」を押し、完了後に「Verify Only」で照合します。「Read」はカードからファイルに読み出す操作です。
 3. カードを Pi に入れて電源を入れます。初回は領域拡張があるため待ちます。実機版 v4 は **左回転 約0.12秒 → 停止 約0.4秒 → 右回転 約0.12秒 → 停止**を1回行います。**起動時の回転だけは、前方接近、全点黒、測定値なしでも行います。** 走行時のセンサー判定は有効です。初期化失敗や処理の遅れで中止した場合は再試行しません。待受開始時に対応する Pi の ACT ランプが短く3回点滅します。モニター・キーボード・Wi-Fi・SSH は不要です。
-4. PC で `aidiy_piecar` を起動します。未導入なら先に `frontend_robo` で `python _setup.py --target piecar` を実行します。初回はほかの機器が先に接続しない場所で操作します。
+4. PC で `aidiy_piecar_bt` を起動します。未導入なら先に `frontend_robo` で `python _setup.py --target piecar` を実行します。初回はほかの機器が先に接続しない場所で操作します。
 5. **「Bluetooth で接続」→「AiDiy PieCar」** を選びます。初回は Windows の確認が出たら承認します。登録済みの PC でも同じ手順です。
 6. 実機は「V4.0 実機」とセンサー値を確認し、画像が更新されている状態で低速・1ステップで方向、停止、切断を試します。「車体初期化失敗・模擬」と出たら、終了後に基板と配線を確認します。
 7. 車輪と映像を停止し、モーター電源を個別に切れる場合は切ります。接続中に画面下の「Pi を終了」→「シャットダウン」を選択します。切断時点では終了処理中です。Pi の終了処理が完了し、ACT ランプの点滅が止まってから本体電源を切ります。
@@ -44,7 +44,7 @@ PC を替えるときは Pi を終了し、前の PC が自動接続しないよ
 
 ### 「AiDiy PieCar」が選べないとき
 
-Windows では `aidiy_piecar --diagnostics` の `bluetooth_le` で PC 側だけを確認できます。車体に接続せずに実行できます。リモコンの起動時にも同じ確認を行います。
+Windows では `aidiy_piecar_bt --diagnostics` の `bluetooth_le` で PC 側だけを確認できます。車体に接続せずに実行できます。リモコンの起動時にも同じ確認を行います。
 
 | 結果 | 対処 |
 | --- | --- |
@@ -118,7 +118,7 @@ python _build.py --target piecar
 python _build.py --replace-piecar
 ```
 
-成果物は `~/.aidiy/bin/piecar/piecar-fat32.img`（64 MiB）のFAT32データ領域です。`PIECAR/` に診断、BLE手動操作、V4.0モーター・センサー処理、実行依存一覧、照合用マニフェストを収録します。生成後に内容を開き直して照合し、SHA-256を表示します。PCリモコンはリポジトリ内で `aidiy_piecar` から起動します。
+成果物は `~/.aidiy/bin/piecar/piecar-fat32.img`（64 MiB）のFAT32データ領域です。`PIECAR/` に診断、BLE手動操作、V4.0モーター・センサー処理、実行依存一覧、照合用マニフェストを収録します。生成後に内容を開き直して照合し、SHA-256を表示します。PCリモコンはリポジトリ内で `aidiy_piecar_bt` から起動します。
 
 PC側のセットアップは公式写真を `.piecar/assets` に保存します。インストール後の待機画面ではローカル画像だけを読み、未配置時はイラストを表示します。外部カメラ待機画面は Tiny:bit と同じPC内蔵／USBカメラ画像を使用します。
 

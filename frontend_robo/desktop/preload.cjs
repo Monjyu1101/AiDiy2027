@@ -1,6 +1,15 @@
 const { contextBridge, ipcRenderer } = require('electron')
 const 受信 = key => fn => ipcRenderer.on(key, (_, ...args) => fn(...args))
+const direct = process.argv.includes('--robo-product=piecar-direct')
+if (direct) contextBridge.exposeInMainWorld('piecar', {
+  connect: () => ipcRenderer.invoke('wifi:connect'), disconnect: () => ipcRenderer.invoke('wifi:disconnect'),
+  frame: after => ipcRenderer.invoke('wifi:frame', after), shown: id => ipcRenderer.invoke('wifi:shown', id),
+  status: () => ipcRenderer.invoke('wifi:status'), command: cmd => ipcRenderer.invoke('wifi:command', cmd),
+})
 contextBridge.exposeInMainWorld('リモコン', {
+  ...(direct || process.argv.includes('--robo-product=piecar') ? {
+    SD書き込み: () => ipcRenderer.invoke('PieCarSD書き込み'),
+  } : {}),
   ...(process.argv.includes('--robo-product=tinybit') ? {
     プログラム転送: () => ipcRenderer.invoke('プログラム転送'),
     PC環境: ip => ipcRenderer.invoke('PC環境',ip),

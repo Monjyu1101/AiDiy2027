@@ -394,6 +394,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
     if (label) label.textContent = checking ? "Bluetooth を確認中…" :
       adapterProblem ? "Bluetooth を再確認" : "Bluetooth で接続";
     disconnect.disabled = !connection;
+    if (get("transfer")) get("transfer").disabled = !!connection;
     disconnect.textContent = connection && (!connection.device || connection.authorizing) ? "接続を中止" : "Bluetooth を切断";
     if (poweroff) {
       poweroff.hidden = !connection?.sd || !connection.standard;
@@ -1092,6 +1093,12 @@ if (typeof document !== "undefined") {
     record: api.PieCar記録, saveLog: api.PieCarログ保存, openSettings: api.Bluetooth設定,
     requestDevice: options => pick(navigator.bluetooth,options)
   });
+  const transfer = document.getElementById("transfer");
+  transfer.onclick = async () => {
+    if (transfer.disabled) return;
+    try { await api.SD書き込み(); }
+    catch { window.piecarPage.report("SD書き込みの案内を開けませんでした。"); }
+  };
   api.停止(() => window.piecarPage.stop());
   api.終了前(() => window.piecarPage.close());
   window.addEventListener("pagehide",()=>window.piecarPage.close());

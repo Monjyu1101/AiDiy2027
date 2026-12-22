@@ -16,7 +16,7 @@ ECHO の Pi 側入力は 3.3 V 以下にしてください。5 V を GPIO に直
    車体初期化失敗や処理の遅れで中止した場合は、自動でやり直しません。
    Bluetooth 待受開始時に、対応する Pi では ACT ランプが短く3回点滅します。
 
-2. 接続は PC から開始します。Windows では aidiy_piecar を開きます。
+2. 接続は PC から開始します。Windows では aidiy_piecar_bt を開きます。
    初回は機器選択の後、Windows に確認が出たら承認します。ほかの機器が先に
    接続できない場所で使用してください。PC 側にも Bluetooth LE が必要です。
 
@@ -66,4 +66,4 @@ ECHO の Pi 側入力は 3.3 V 以下にしてください。5 V を GPIO に直
 再作成には Raspberry Pi Imager のカスタムイメージで .img を選び、OS 設定を変更せずに
 書き込みます。選択したカードのデータは消えます。Windows のフォーマット要求は
 キャンセルしてください。ログイン用の共通パスワードや Wi-Fi 設定は収録していません。
-PC リモコンは別途導入します。詳細は frontend_robo/piecar/aidiy_piecar/README.md を参照。
+PC リモコンは別途導入します。詳細は frontend_robo/piecar/aidiy_piecar_bt/README.md を参照。

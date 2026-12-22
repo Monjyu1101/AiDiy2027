@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, Mock, patch
 from dbus_next import Variant
 
 PIECAR = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(PIECAR / "sd"), str(PIECAR / "aidiy_piecar/raspi")]
+sys.path[:0] = [str(PIECAR / "sd"), str(PIECAR / "aidiy_piecar_bt/raspi")]
 import piecar_boot as boot
 from piecar_log import Diagnostics, export_latest
 from piecar_ble import Rx, Tx, authorized_path, refresh_peer

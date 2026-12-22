@@ -17,7 +17,7 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 SD = HERE / "sd"
-PI = HERE / "aidiy_piecar" / "raspi"
+PI = HERE / "aidiy_piecar_bt" / "raspi"
 NAME = "2026-12-18-raspios-trixie-armhf-lite.img.xz"
 BASE = "https://downloads.raspberrypi.com/raspios_lite_armhf/images/raspios_lite_armhf-2026-12-18/" + NAME
 SHA = "e6cf74d7dc6eed69aa6a5f4761296c33af87a4cbe4865ee2bf61e98d54c13d7a"
