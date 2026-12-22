@@ -196,6 +196,7 @@ ADAPTIVE_EFFORT_MAP = {
 # add the family.
 _MANDATORY_THINKING_CLAUDE_SUBSTRINGS = (
     "claude-mythos", "claude-opus-5-5", "claude-opus-5.5", "claude-sonnet-5-5", "claude-sonnet-5.5",
+    "claude-opus-5-6", "claude-opus-5.6", "claude-sonnet-5-6", "claude-sonnet-5.6",
     "claude-fable",
 )
 
@@ -216,6 +217,8 @@ _ANTHROPIC_OUTPUT_LIMITS = {
     "claude-mythos":     128_000,
     "claude-opus-5-5":   128_000,
     "claude-sonnet-5-5": 128_000,
+    "claude-opus-5-6":   128_000,
+    "claude-sonnet-5-6": 128_000,
     "claude-haiku-5-5":  128_000,
     # Third-party Anthropic-compatible providers
     "minimax":            131_072,
@@ -386,7 +389,8 @@ def _supports_fast_mode(model: str) -> bool:
     model that drops fast mode again fails closed (standard speed) instead
     of silently 400'ing.
     """
-    if "-fast" in model:
+    # Opus 5.6 fast mode is not offered on the direct Claude Platform route.
+    if "-fast" in model or "opus-5-6" in model.replace(".", "-"):
         return False
     return any(v in model for v in _FAST_MODE_SUPPORTED_SUBSTRINGS)
 

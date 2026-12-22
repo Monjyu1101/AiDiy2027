@@ -29,7 +29,7 @@ const groups = {
     [272000, [...base, 'xhigh'], 'gpt-5.5'],
   ],
   claude_chat: [
-    [1000000, openaiEfforts, 'claude-fable-5-2 claude-mythos-5-2 claude-opus-5-5 claude-sonnet-5-5 claude-haiku-5-5'],
+    [1000000, openaiEfforts, 'claude-fable-5-2 claude-mythos-5-2 claude-opus-5-5 claude-sonnet-5-5 claude-haiku-5-5 claude-opus-5-6 claude-sonnet-5-6'],
   ],
   google_chat: [
     [1048576, base, 'gemini-4-carbon gemini-3.8-flash gemini-3.1-pro-preview'],

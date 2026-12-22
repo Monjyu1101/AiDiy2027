@@ -18,7 +18,7 @@ DEFAULT_MOA_REFERENCE_MODELS: list[dict[str, str]] = [
 
 DEFAULT_MOA_AGGREGATOR: dict[str, str] = {
     "provider": "openrouter",
-    "model": "anthropic/claude-opus-5.5",
+    "model": "anthropic/claude-opus-5.6",
 }
 
 DEFAULT_MOA_REFERENCE_TIMEOUT: float | None = None

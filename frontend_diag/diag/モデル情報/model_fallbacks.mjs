@@ -6,8 +6,8 @@
 // Copilot の既存定義を共有し、OAuth の仮候補を別のモデル名で複製しない。
 export const COPILOT_FALLBACK_MODELS = Object.freeze({
   'claude-fable-5.2':'2026/08/28 - claude-fable-5.2',
-  'claude-opus-5.5':'2026/09/21 - claude-opus-5.5',
-  'claude-sonnet-5.5':'2026/09/28 - claude-sonnet-5.5',
+  'claude-opus-5.6':'2026/12/21 - claude-opus-5.6',
+  'claude-sonnet-5.6':'2026/12/21 - claude-sonnet-5.6',
   'claude-haiku-5.5':'2026/10/07 - claude-haiku-5.5',
   'gpt-6.3-astra':'yyyy/mm/dd - gpt-6.3-astra',
   'gpt-6.2-sol':'yyyy/mm/dd - gpt-6.2-sol',

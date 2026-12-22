@@ -2,7 +2,9 @@
   "claude_cli": {
     "claude-fable-5-2": ["low", "medium", "high", "xhigh", "max"],
     "claude-opus-5-5": ["low", "medium", "high", "xhigh", "max"],
+    "claude-opus-5-6": ["low", "medium", "high", "xhigh", "max"],
     "claude-sonnet-5-5": ["low", "medium", "high", "xhigh", "max"],
+    "claude-sonnet-5-6": ["low", "medium", "high", "xhigh", "max"],
     "claude-haiku-5-5": ["low", "medium", "high", "xhigh", "max"]
   },
   "codex_cli": {
@@ -25,7 +27,9 @@
     "gpt-5.3-codex": ["low", "medium", "high", "xhigh"],
     "claude-fable-5.2": ["low", "medium", "high", "xhigh", "max"],
     "claude-opus-5.5": ["low", "medium", "high", "xhigh", "max"],
+    "claude-opus-5.6": ["low", "medium", "high", "xhigh", "max"],
     "claude-sonnet-5.5": ["low", "medium", "high", "xhigh", "max"],
+    "claude-sonnet-5.6": ["low", "medium", "high", "xhigh", "max"],
     "claude-haiku-5.5": ["low", "medium", "high", "xhigh", "max"]
   },
   "grok_cli": {

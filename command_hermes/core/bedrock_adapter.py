@@ -1899,6 +1899,8 @@ BEDROCK_CONTEXT_LENGTHS: Dict[str, int] = {
     "anthropic.claude-fable":        1_000_000,
     "anthropic.claude-opus-5-5":     1_000_000,
     "anthropic.claude-sonnet-5-5":   1_000_000,
+    "anthropic.claude-opus-5-6":     1_000_000,
+    "anthropic.claude-sonnet-5-6":   1_000_000,
     "anthropic.claude-haiku-5-5":    1_000_000,
     # Amazon Nova
     "amazon.nova-pro":               300_000,

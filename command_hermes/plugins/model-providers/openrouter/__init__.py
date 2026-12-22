@@ -251,7 +251,7 @@ openrouter = OpenRouterProfile(
     base_url="https://openrouter.ai/api/v1",
     models_url="https://openrouter.ai/api/v1/models",
     fallback_models=(
-        "anthropic/claude-sonnet-5.5",
+        "anthropic/claude-sonnet-5.6",
         "openai/gpt-5.4",
         "deepseek/deepseek-chat",
         "google/gemini-3.8-flash",

@@ -12318,7 +12318,7 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
                 cfg.get("CHAT_FREEAI_MODEL") or cfg.get("CHAT_GOOGLE_MODEL")
             )
         if provider == "claude_chat":
-            return cfg.get("CHAT_CLAUDE_MODEL") or "claude-sonnet-5-5"
+            return cfg.get("CHAT_CLAUDE_MODEL") or "claude-sonnet-5-6"
         if provider == "local_chat":
             return cfg.get("CHAT_LOCAL_MODEL") or "google/gemma-4-E2B-it"
         if provider == _OPENAI_OAUTH_SLUG:
@@ -12733,7 +12733,7 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
         _cprint("    /model --provider openrt_free")
         _cprint("    /model grok-4.6 --provider grok_oauth")
         _cprint("    /model --provider claude-code")
-        _cprint("    /model openrt_chat:anthropic/claude-sonnet-5.5")
+        _cprint("    /model openrt_chat:anthropic/claude-sonnet-5.6")
 
     def _open_aidiy_model_picker(self) -> None:
         providers = self._list_aidiy_provider_entries(include_models=True)
@@ -23018,7 +23018,7 @@ def main(
         image: Optional local image path to attach to a single query
         toolsets: Comma-separated list of toolsets to enable (e.g., "web,terminal")
         skills: Comma-separated or repeated list of skills to preload for the session
-        model: Model to use (default: anthropic/claude-opus-5-5)
+        model: Model to use (default: anthropic/claude-opus-5-6)
         provider: Inference provider ("auto", "openrouter", "nous", "openai-codex", "zai", "kimi-coding", "minimax", "minimax-cn")
         reasoning: Reasoning effort for this run (none|minimal|low|medium|high|xhigh|max|ultra). Overrides agent.reasoning_effort.
         api_key: API key for authentication

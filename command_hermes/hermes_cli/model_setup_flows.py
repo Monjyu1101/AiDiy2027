@@ -2587,8 +2587,8 @@ def _model_flow_bedrock(config, current_model=""):
         # APAC (apac.*) picker pins its own region's profile of the same
         # model rather than a us.* one it can't route to (#28156).
         _RECOMMENDED_BASES = [
-            "anthropic.claude-sonnet-5-5",
-            "anthropic.claude-opus-5-5",
+            "anthropic.claude-sonnet-5-6",
+            "anthropic.claude-opus-5-6",
             "anthropic.claude-haiku-5-5",
             "amazon.nova-pro",
             "amazon.nova-lite",

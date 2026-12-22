@@ -39,6 +39,8 @@ class GeminiHeliumPricingTest(unittest.TestCase):
                 for provider, name, rates in (
                     ("anthropic", "claude-opus-5.5", ("4", "20", "0.2", "5")),
                     ("anthropic", "claude-sonnet-5-5", ("2", "10", "0.1", "2.5")),
+                    ("anthropic", "claude-opus-5.6", ("4", "20", "0.2", "5")),
+                    ("anthropic", "claude-sonnet-5-6", ("2", "10", "0.1", "2.5")),
                     ("bedrock", "us.anthropic.claude-haiku-5-5", ("0.1", "0.5", "0.01", "0.125")),
                 ):
                     entry = pricing.get_pricing_entry(name, provider=provider)

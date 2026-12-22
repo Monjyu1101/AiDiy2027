@@ -26,8 +26,8 @@ ECHO   2: gpt-6.2-sol (high) - frontier reasoning and coding
 ECHO   3: gpt-6.1-terra (high) - balanced quality and cost
 ECHO   4: gpt-6-luna (high) - fast, high-volume work
 ECHO   5: claude-fable-5.2 (high) - highest Claude capability
-ECHO   6: claude-opus-5.5 (high) - complex agentic coding
-ECHO   7: claude-sonnet-5.5 (high) - balanced coding and speed
+ECHO   6: claude-opus-5.6 (high) - complex agentic coding
+ECHO   7: claude-sonnet-5.6 (high) - balanced coding and speed
 ECHO   8: claude-haiku-5.5 (high) - fast and lightweight
 ECHO   9: gemini-4-carbon (high)
 ECHO   10: gemini-4-neon (high)
@@ -59,11 +59,11 @@ if "%MODEL_NUMBER%"=="5" (
     set "EFFORT_ARGS=--reasoning-effort=high"
 )
 if "%MODEL_NUMBER%"=="6" (
-    set "MODEL=claude-opus-5.5"
+    set "MODEL=claude-opus-5.6"
     set "EFFORT_ARGS=--reasoning-effort=high"
 )
 if "%MODEL_NUMBER%"=="7" (
-    set "MODEL=claude-sonnet-5.5"
+    set "MODEL=claude-sonnet-5.6"
     set "EFFORT_ARGS=--reasoning-effort=high"
 )
 if "%MODEL_NUMBER%"=="8" (

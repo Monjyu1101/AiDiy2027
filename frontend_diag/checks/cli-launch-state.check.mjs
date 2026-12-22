@@ -9,7 +9,7 @@ import {ref} from '../ui/node_modules/vue/index.mjs';
 import {CLI状態を作成} from '../diag/ui/components/アプリ起動/CLI状態.mjs';
 function fixture(overrides={}){
  const requests=[],confirmations=[],アプリ={フォルダ:ref('/日本語 path & ;'),処理中:ref(''),選択中:ref(false)};
- const state=CLI状態を作成({アプリ,確認:async text=>{confirmations.push(text);return true;},api:async(route,_method,_signal,_format,body)=>{requests.push({route,body});return route==='api/CLI起動'?{対象:[{id:'copilot',名前:'GitHub Copilot CLI',モード:'YOLO',利用可能:true,初期モデル:'claude-sonnet-5.5 (high)'},{id:'grok',名前:'Grok',利用可能:false}]}:{通知:'Term を開きました'};},...overrides});
+ const state=CLI状態を作成({アプリ,確認:async text=>{confirmations.push(text);return true;},api:async(route,_method,_signal,_format,body)=>{requests.push({route,body});return route==='api/CLI起動'?{対象:[{id:'copilot',名前:'GitHub Copilot CLI',モード:'YOLO',利用可能:true,初期モデル:'claude-sonnet-5.6 (high)'},{id:'grok',名前:'Grok',利用可能:false}]}:{通知:'Term を開きました'};},...overrides});
  return {state,アプリ,requests,confirmations};
 }
 test('only available CLI entries appear and idle loading cannot launch anything',async()=>{const f=fixture();await f.state.読込();assert.deepEqual(f.state.項目.value.map(x=>x.id),['copilot']);assert.equal(f.requests.length,1);assert.equal(f.confirmations.length,0);});
@@ -21,7 +21,7 @@ test('未導入CLIは内部の全項目に保持するが表示一覧から除�
  f.state.切断();assert.deepEqual(f.state.全項目.value,[]);assert.deepEqual(f.state.項目.value,[]);
 });
 test('explicit risk confirmation includes chosen project/mode/model default; payload has no model/command',async()=>{
- const f=fixture();await f.state.読込();await f.state.起動('copilot');assert.equal(f.confirmations.length,1);for(const value of ['YOLO','claude-sonnet-5.5 (high)','ファイルの変更','コマンド実行','サンドボックス','/日本語 path & ;'])assert.ok(f.confirmations[0].includes(value));
+ const f=fixture();await f.state.読込();await f.state.起動('copilot');assert.equal(f.confirmations.length,1);for(const value of ['YOLO','claude-sonnet-5.6 (high)','ファイルの変更','コマンド実行','サンドボックス','/日本語 path & ;'])assert.ok(f.confirmations[0].includes(value));
  assert.deepEqual(f.requests.at(-1).body,{対象:'copilot',フォルダ:f.アプリ.フォルダ.value,自動承認確認:true});assert.equal(f.state.通知.value,'');assert.equal(f.アプリ.処理中.value,'');
 });
 test('mini launch skips confirmation and sends an independent request per click for CLI and Hermes',async()=>{

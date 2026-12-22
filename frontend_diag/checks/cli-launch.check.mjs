@@ -72,13 +72,13 @@ test('Diag Copilot selects Sonnet high in Term without changing direct Term or o
  const f=await fixture(t,{platform:'win32',env:{Path:'/fixture',aidiy_diag_term_copilot:'untrusted'}});
  await writeFile(join(f.root,'copilot.exe'),'TEST FIXTURE, NEVER EXECUTE');
  const {対象}=await f.manager.catalog();
- assert.equal(対象.find(x=>x.id==='copilot').初期モデル,'claude-sonnet-5.5 (high)');
+ assert.equal(対象.find(x=>x.id==='copilot').初期モデル,'claude-sonnet-5.6 (high)');
  assert.equal(対象.find(x=>x.id==='codex').初期モデル,undefined);
  await f.manager.launch('copilot',f.project,true);
  const launchedEnv={...f.calls.at(-1).opts.env,Path:f.root};
  assert.equal(launchedEnv[DIAG_TERM_COPILOT_ENV],'1');
  const copilot=await resolveCliLaunch('copilot',{autoApprove:true,env:launchedEnv,platform:'win32'});
- assert.deepEqual(copilot.args,['--yolo','--model','claude-sonnet-5.5','--reasoning-effort=high']);
+ assert.deepEqual(copilot.args,['--yolo','--model','claude-sonnet-5.6','--reasoning-effort=high']);
  assert.equal(copilot.env[DIAG_TERM_COPILOT_ENV],undefined);
  const direct=await resolveCliLaunch('copilot',{autoApprove:true,env:{Path:f.root},platform:'win32'});
  assert.deepEqual(direct.args,['--yolo']);

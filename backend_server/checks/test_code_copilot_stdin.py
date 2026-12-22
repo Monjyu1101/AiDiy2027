@@ -22,7 +22,7 @@ class CopilotStdinTests(unittest.IsolatedAsyncioTestCase):
     def make(self, project, readonly=False):
         option = options.AI実行オプション(会話継続=not readonly, 履歴保存=False,
             ストリーム送信=False, 出力ファイル保存=False, CLI読取専用=readonly)
-        ai = cli.CodeAI(AI_NAME='copilot_cli', AI_MODEL='claude-sonnet-5.5',
+        ai = cli.CodeAI(AI_NAME='copilot_cli', AI_MODEL='claude-sonnet-5.6',
                         絶対パス=project, 実行オプション=option)
         ai.is_alive = True
         ai._CLI起動コマンド先頭 = Mock(return_value=(['fixture-copilot'], False))
@@ -47,7 +47,7 @@ class CopilotStdinTests(unittest.IsolatedAsyncioTestCase):
                         self.assertNotIn('--prompt', command)
                         self.assertLess(sum(map(len, command)), 5000)
                         self.assertIn(prompt, sent['stdin_text'])
-                        self.assertEqual(command[command.index('--model') + 1], 'claude-sonnet-5.5')
+                        self.assertEqual(command[command.index('--model') + 1], 'claude-sonnet-5.6')
                         self.assertNotIn('--continue', command)
                         self.assertEqual('--session-id' in command, not readonly)
                         self.assertEqual('--allow-all-tools' in command, not readonly)
@@ -60,7 +60,7 @@ class CopilotStdinTests(unittest.IsolatedAsyncioTestCase):
             ("copilot_cli", "gpt-6.2-sol", "--reasoning-effort", "high"),
             ("grok_cli", "grok-4.7", "--reasoning-effort", "xhigh"),
             ("muse_cli", "muse-spark-1.3", "--reasoning-effort", "high"),
-            ("claude_cli", "claude-sonnet-5-5", "--effort", "max"),
+            ("claude_cli", "claude-sonnet-5-6", "--effort", "max"),
             ("codex_cli", "gpt-6.2-sol", "-c", 'model_reasoning_effort="high"'),
             ("antigravity_cli", "gemini-4-neon", "--effort", "xhigh"),
             ("agy_cli", "gemini-4-neon", "--effort", "xhigh"),

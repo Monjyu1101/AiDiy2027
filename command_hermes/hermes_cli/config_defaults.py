@@ -1253,7 +1253,7 @@ DEFAULT_CONFIG = {
         # the main agent's model.
         "review": {
             "provider": "auto",    # auto (= inherit main model) | openrouter | nous | anthropic | ...
-            "model": "",           # e.g. "anthropic/claude-opus-5.5" — a strong reviewer model
+            "model": "",           # e.g. "anthropic/claude-opus-5.6" — a strong reviewer model
             "base_url": "",        # direct OpenAI-compatible endpoint (takes precedence over provider)
             "api_key": "",         # API key for base_url / provider override
             "api_mode": "",        # force transport: chat_completions | anthropic_messages | codex_responses
@@ -2290,7 +2290,7 @@ DEFAULT_CONFIG = {
                     {"provider": "openai-codex", "model": "gpt-5.5"},
                     {"provider": "openrouter", "model": "deepseek/deepseek-v4-pro"},
                 ],
-                "aggregator": {"provider": "openrouter", "model": "anthropic/claude-opus-5.5"},
+                "aggregator": {"provider": "openrouter", "model": "anthropic/claude-opus-5.6"},
                 "max_tokens": 4096,
                 "enabled": True,
             }

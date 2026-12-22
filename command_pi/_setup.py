@@ -244,7 +244,10 @@ def verify_cli() -> bool:
     return True
 
 
-BUNDLED_MODEL_REVISION = "sha256-4cbd75daee429216860f6e5b7e13b4ddb12b495f6947061e5777edd27ce0b4f1"
+# 同梱版は上流カタログに Claude 5.6（Anthropic / Bedrock US）の確認済み項目を追加。
+# https://platform.claude.com/docs/en/models/overview
+# https://docs.aws.amazon.com/bedrock/latest/userguide/model-cards-anthropic.html
+BUNDLED_MODEL_REVISION = "sha256-b7c841ef120daa7db4fa2e37f7b0329e3e09713d1b0b7d21074479f9a67e3daa"
 
 
 def hydrate_bundled_model_data() -> bool:

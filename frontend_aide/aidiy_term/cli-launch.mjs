@@ -11,7 +11,7 @@ import { inspectOpenCodeNpm } from '../../scripts/opencode-npm.mjs';
 import { aidiyCliEnvironment } from '../../scripts/aidiy-cli-environment.mjs';
 
 // Diag の Copilot ボタンからのみ使用する固定の起動設定。API入力や端末の共通既定にはしない。
-const DIAG_COPILOT_MODEL = 'claude-sonnet-5.5';
+const DIAG_COPILOT_MODEL = 'claude-sonnet-5.6';
 const DIAG_COPILOT_EFFORT = 'high';
 export const DIAG_TERM_COPILOT_ENV = 'AIDIY_DIAG_TERM_COPILOT';
 export const DIAG_TERM_COPILOT_LABEL = `${DIAG_COPILOT_MODEL} (${DIAG_COPILOT_EFFORT})`;

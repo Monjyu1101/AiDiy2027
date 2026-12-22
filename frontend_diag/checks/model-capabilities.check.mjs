@@ -123,3 +123,11 @@ test('advertised Persistent survives OAuth probe and is written only for AiDiy C
   });
   assert.deepEqual(codexModelsInfo({...input,providerInfos:[without]}).openai_oauth.model_info[id].effort_list, ['high','max']);
 });
+
+test('Claude 5.6 annotates the native API IDs without copying limits to Copilot',()=>{
+ for (const family of ['opus','sonnet']) {
+  const api=modelCapability('claude_chat',`claude-${family}-5-6`);
+  assert.deepEqual(api,{max_tokens:1000000,effort_list:['low','medium','high','xhigh','max']});
+  assert.deepEqual(modelCapability('copilot_cli',`claude-${family}-5.6`),{effort_list:['low','medium','high','xhigh','max']});
+ }
+});

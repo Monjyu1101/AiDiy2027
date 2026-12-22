@@ -16,7 +16,7 @@ AIコアへ未接続の間も、文字を入力すると送信できます。送
 直接指定する場合:
 
 ```powershell
-aidiy_code --provider copilot_cli --model claude-sonnet-5.5
+aidiy_code --provider copilot_cli --model claude-sonnet-5.6
 aidiy_code --provider aidiy_hermes --model openai_oauth/gpt-6.3-astra --browser
 aidiy_code --offline --model openai_oauth/gpt-6.2-sol
 ```

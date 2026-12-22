@@ -122,13 +122,13 @@ test('実Vue CLI行: 確認なしで並行起動し、処理中・成功・失�
  const {CLI状態を作成}=await import('../diag/ui/components/アプリ起動/CLI状態.mjs');const アプリ={フォルダ:vue.ref(''),処理中:vue.ref(''),選択中:vue.ref(false)};
  const launches=[],pending=[];let prompts=0;
  const state=CLI状態を作成({アプリ,確認:()=>{prompts++;return false;},api:async(route,method,_signal,format,body)=>{
-  if(route==='api/CLI起動')return {対象:[{id:'copilot',名前:'GitHub Copilot CLI',モード:'YOLO',利用可能:true,初期モデル:'claude-sonnet-5.5 (high)'}]};
+  if(route==='api/CLI起動')return {対象:[{id:'copilot',名前:'GitHub Copilot CLI',モード:'YOLO',利用可能:true,初期モデル:'claude-sonnet-5.6 (high)'}]};
   assert.equal(route,'api/CLI起動/開始');launches.push({method,format,body});return new Promise((resolve,reject)=>pending.push({resolve,reject}));
  }});
  const ui=mount(compile('components/アプリ起動/ミニCLI起動.vue'),()=>({state,appState:アプリ,online:true}));
  const cli=()=>ui.nodes().find(n=>n.props['data-cli']==='copilot'),message=()=>ui.nodes().find(n=>n.props.class?.includes('mini-cli-message'));
  try{
-  await flush();assert.equal(cli().props.disabled,true);assert.equal(text(cli()),'');assert.equal(cli().props['aria-label'],'GitHub Copilot CLI をTermで起動（YOLO）');assert.equal(descendants(cli()).find(n=>n.tag==='img').props.src,'CLI_copilot.svg');assert.match(cli().props.title,/YOLO.*claude-sonnet-5\.5 \(high\)/);
+  await flush();assert.equal(cli().props.disabled,true);assert.equal(text(cli()),'');assert.equal(cli().props['aria-label'],'GitHub Copilot CLI をTermで起動（YOLO）');assert.equal(descendants(cli()).find(n=>n.tag==='img').props.src,'CLI_copilot.svg');assert.match(cli().props.title,/YOLO.*claude-sonnet-5\.6 \(high\)/);
   アプリ.フォルダ.value='/日本語 path & ;';await flush();assert.equal(cli().props.disabled,false);
   cli().props.onClick();cli().props.onClick();assert.equal(prompts,0);assert.equal(launches.length,2);
   assert.deepEqual(launches[0],{method:'POST',format:'json',body:{対象:'copilot',フォルダ:'/日本語 path & ;',自動承認確認:true}});

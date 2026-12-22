@@ -83,9 +83,9 @@ def _custom_provider_ssl_context(base_url: str):
 OPENROUTER_MODELS: list[tuple[str, str]] = [
     # Anthropic
     ("anthropic/claude-fable-5.2",             ""),
-    ("anthropic/claude-opus-5.5",              ""),
+    ("anthropic/claude-opus-5.6",              ""),
     ("anthropic/claude-opus-5.5-fast",         "2x price, higher output speed"),
-    ("anthropic/claude-sonnet-5.5",              ""),
+    ("anthropic/claude-sonnet-5.6",              ""),
     ("anthropic/claude-haiku-5.5",             ""),
     # OpenAI
     ("openai/gpt-6.2-sol",                     ""),
@@ -158,8 +158,8 @@ VERCEL_AI_GATEWAY_MODELS: list[tuple[str, str]] = [
     ("alibaba/qwen3.6-plus",                 ""),
     ("zai/glm-5.1",                          ""),
     ("minimax/minimax-m2.7",                 ""),
-    ("anthropic/claude-sonnet-5.5",             ""),
-    ("anthropic/claude-opus-5.5",             ""),
+    ("anthropic/claude-sonnet-5.6",             ""),
+    ("anthropic/claude-opus-5.6",             ""),
     ("anthropic/claude-haiku-5.5",           ""),
     ("openai/gpt-6.2-sol",                     ""),
     ("openai/gpt-6.1-terra",                 ""),
@@ -266,7 +266,7 @@ _PROVIDER_MODELS: dict[str, list[str]] = {
         # Anthropic
         "anthropic/claude-fable-5.2",
         "anthropic/claude-opus-5.5",
-        "anthropic/claude-sonnet-5.5",
+        "anthropic/claude-sonnet-5.6",
         "anthropic/claude-haiku-5.5",
         # OpenAI
         "openai/gpt-6.2-sol",
@@ -341,7 +341,8 @@ _PROVIDER_MODELS: dict[str, list[str]] = {
         "gpt-6.2-sol",
         "gpt-6.1-terra",
         "gpt-6-luna",
-        "claude-sonnet-5.5",
+        "claude-opus-5.6",
+        "claude-sonnet-5.6",
         "claude-haiku-5.5",
         "gemini-3.1-pro-preview",
         "gemini-3-pro-preview",
@@ -436,8 +437,8 @@ _PROVIDER_MODELS: dict[str, list[str]] = {
     ],
     "anthropic": [
         "claude-fable-5-2",
-        "claude-opus-5-5",
-        "claude-sonnet-5-5",
+        "claude-opus-5-6",
+        "claude-sonnet-5-6",
         "claude-haiku-5-5",
     ],
     "deepseek": [
@@ -504,8 +505,8 @@ _PROVIDER_MODELS: dict[str, list[str]] = {
         "gpt-5-codex",
         "gpt-5-nano",
         "claude-fable-5-2",
-        "claude-opus-5-5",
-        "claude-sonnet-5.5",
+        "claude-opus-5-6",
+        "claude-sonnet-5-6",
         "claude-haiku-5-5",
         "gemini-3.7-flash",
         "gemini-3.6-flash",
@@ -729,8 +730,8 @@ _PROVIDER_MODELS: dict[str, list[str]] = {
     # prefers live discovery via ListFoundationModels + ListInferenceProfiles.
     # Use inference profile IDs (us.*) since most models require them.
     "bedrock": [
-        "us.anthropic.claude-sonnet-5-5",
-        "us.anthropic.claude-opus-5-5",
+        "us.anthropic.claude-sonnet-5-6",
+        "us.anthropic.claude-opus-5-6",
         "us.anthropic.claude-haiku-5-5",
         "openai.gpt-6.1-sol",
         "openai.gpt-6.1-terra",
@@ -5757,7 +5758,9 @@ _COPILOT_MODEL_ALIASES = {
     "openai/o4-mini": "gpt-5-mini",
     "anthropic/claude-fable-5.2": "claude-fable-5.2",
     "anthropic/claude-opus-5.5": "claude-opus-5.5",
+    "anthropic/claude-opus-5.6": "claude-opus-5.6",
     "anthropic/claude-sonnet-5.5": "claude-sonnet-5.5",
+    "anthropic/claude-sonnet-5.6": "claude-sonnet-5.6",
     "anthropic/claude-haiku-5.5": "claude-haiku-5.5",
     # Dash-notation fallbacks: Hermes' default Claude IDs elsewhere use
     # hyphens (anthropic native format), but Copilot's API only accepts
@@ -5766,11 +5769,15 @@ _COPILOT_MODEL_ALIASES = {
     # "model_not_supported".  See issue #6879.
     "claude-fable-5-2": "claude-fable-5.2",
     "claude-opus-5-5": "claude-opus-5.5",
+    "claude-opus-5-6": "claude-opus-5.6",
     "claude-sonnet-5-5": "claude-sonnet-5.5",
+    "claude-sonnet-5-6": "claude-sonnet-5.6",
     "claude-haiku-5-5": "claude-haiku-5.5",
     "anthropic/claude-fable-5-2": "claude-fable-5.2",
     "anthropic/claude-opus-5-5": "claude-opus-5.5",
+    "anthropic/claude-opus-5-6": "claude-opus-5.6",
     "anthropic/claude-sonnet-5-5": "claude-sonnet-5.5",
+    "anthropic/claude-sonnet-5-6": "claude-sonnet-5.6",
     "anthropic/claude-haiku-5-5": "claude-haiku-5.5",
 }
 

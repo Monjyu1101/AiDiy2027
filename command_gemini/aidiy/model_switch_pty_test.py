@@ -63,8 +63,8 @@ export async function createPiRuntime() {{
             write("_config/AiDiy_mcp.json", {"mcpServers": {}})
             write("_AIDIY/aidiy_diag/aidiy_gemini_models_info.json", {
                 "形式": 1, "専用": "aidiy_gemini",
-                "models": {"openai_oauth/source-fixture": "OpenAI", "claude_chat/target-fixture": "API", "copilot_cli/claude-sonnet-5.5": "CLI"},
-                "model_info": {"copilot_cli/claude-sonnet-5.5": {"effort_list": ["high"]}},
+                "models": {"openai_oauth/source-fixture": "OpenAI", "claude_chat/target-fixture": "API", "copilot_cli/claude-sonnet-5.6": "CLI"},
+                "model_info": {"copilot_cli/claude-sonnet-5.6": {"effort_list": ["high"]}},
             })
             env = {"PATH": os.environ["PATH"], "HOME": str(home), "TERM": "xterm-256color",
                    "LANG": "C.UTF-8", "NO_BROWSER": "true"}
@@ -92,7 +92,7 @@ export async function createPiRuntime() {{
                 submit("/model")
                 child.expect("Select Model")
                 child.expect("claude_chat/target-fixture")
-                child.expect("copilot_cli/claude-sonnet-5.5")
+                child.expect("copilot_cli/claude-sonnet-5.6")
                 child.send("\x1b")
                 time.sleep(0.15)
                 submit("only-on-old-route")
@@ -100,7 +100,7 @@ export async function createPiRuntime() {{
                 # The real picker and its provider-switch confirmation, not a direct launch flag.
                 submit("/model")
                 child.expect("Select Model")
-                child.expect("copilot_cli/claude-sonnet-5.5")
+                child.expect("copilot_cli/claude-sonnet-5.6")
                 child.send("\t")
                 child.send("3")
                 expect_terminal("エフォート:")
@@ -118,7 +118,7 @@ export async function createPiRuntime() {{
                 self.assertTrue(records[-1]["route"]["allowCli"])
                 self.assertNotIn("only-on-old-route", json.dumps(records[-1]["text"]))
                 saved = json.loads((home / ".aidiy/gemini/model.json").read_text())
-                self.assertEqual(saved["model"], "copilot_cli/claude-sonnet-5.5")
+                self.assertEqual(saved["model"], "copilot_cli/claude-sonnet-5.6")
                 self.assertEqual(saved["effort"], "high")
                 submit("/quit")
                 child.expect(pexpect.EOF)
