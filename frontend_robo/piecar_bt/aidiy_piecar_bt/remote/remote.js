@@ -51,6 +51,7 @@ function parseFrame(frame) {
   if (frame === "C2#") return {type: "turns"};
   if (frame === "C3#") return {type: "standard-capable"};
   if (frame === "C4#") return {type: "hold-capable"};
+  if (frame === "CI#") return {type: "camera-independent"};
   if (frame === "CJ#") return {type: "live-capable"};
   if (frame === "XJ#") return {type: "live-error"};
   const sdMode = {"CSD#":"模擬", "CSDS#":"センサー確認", "CSD4#":"V4.0 実機", "CSDE#":"車体初期化失敗・模擬"};
@@ -121,16 +122,16 @@ function checksum32(data) {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
-async function readPhoto(camera, {signal, progress = () => {}, wait = pause, canRelease = () => !signal?.aborted} = {}) {
+async function readPhoto(camera, {signal, progress = () => {}, wait = pause, canRelease = () => !signal?.aborted, gatt = operation => operation()} = {}) {
   const check = () => signal?.throwIfAborted();
   try {
     check();
-    await camera.control.writeValueWithResponse(Uint8Array.of(1)); // only one exposure request
+    await gatt(() => camera.control.writeValueWithResponse(Uint8Array.of(1))); // only one exposure request
     const start = Date.now();
     let meta;
     for (let attempt = 0; attempt < 40 && Date.now() - start < 8500; attempt++) {
       check();
-      meta = await camera.meta.readValue();
+      meta = await gatt(() => camera.meta.readValue());
       if (meta.byteLength !== 16 || meta.getUint8(0) !== 2) throw new Error("カメラの通信仕様が一致しません");
       if (meta.getUint8(1) === 2) break;
       if (meta.getUint8(1) !== 1) throw new Error("カメラから画像を取得できません");
@@ -151,8 +152,8 @@ async function readPhoto(camera, {signal, progress = () => {}, wait = pause, can
       const count = Math.min(limit, size - offset);
       request.setUint32(5, offset, true);
       request.setUint16(9, count, true);
-      await camera.control.writeValueWithResponse(request);
-      const page = await camera.data.readValue();
+      await gatt(() => camera.control.writeValueWithResponse(request));
+      const page = await gatt(() => camera.data.readValue());
       const got = page.byteLength - 8;
       if (got < 1 || got > count || page.getUint32(0, true) !== id || page.getUint32(4, true) !== offset) {
         throw new Error("画像の分割データが一致しません");
@@ -167,7 +168,7 @@ async function readPhoto(camera, {signal, progress = () => {}, wait = pause, can
         image[size - 2] !== 255 || image[size - 1] !== 217) throw new Error("画像の照合に失敗しました");
     return image;
   } finally {
-    if (canRelease()) await camera.control.writeValueWithResponse(Uint8Array.of(3)).catch(() => {});
+    if (canRelease()) await gatt(() => camera.control.writeValueWithResponse(Uint8Array.of(3)), true).catch(() => {});
   }
 }
 
@@ -322,18 +323,16 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
   const noOnboardVideo = () => selected === "camera" && connection?.ready &&
     connection.camera === null && !connection.photo && !external;
   const videoStopped = () => paused || noOnboardVideo();
-  const liveReady = () => !!connection?.live?.number && cameraSelected() && !!photoUrl &&
-    performance.now() < connection.live.until;
-  const driveAvailable = () => !connection?.endLive && (videoStopped() || liveReady());
+
   // Tiny:bit と同様、折り畳み中・別ウィンドウ・非表示では走行を受け付けない。
-  const manualAvailable = () => driveAvailable() && !doc.hidden && doc.hasFocus?.() !== false &&
+  const manualAvailable = () => !doc.hidden && doc.hasFocus?.() !== false &&
     !doc.querySelector?.("main")?.inert && !get("select")?.open && !powerDialog?.open && !pcReport?.open && !connection?.readingLog;
   const canChooseSettings = () => !connection?.ready || !!connection.standard;
   const drive = motionTimer({
     send(dir,first) {
       const c=connection;
-      if (!c?.ready || !c.standard || !c.canHold || !manualAvailable() || c.photo || c.pendingStop) return false;
-      if (c.busy) return "busy";
+      if (!c?.ready || !c.standard || !c.canHold || !manualAvailable() || c.pendingStop) return false;
+      if (!motorSlot(c)) return "busy";
       return write(c,first ? "G"+dir+speed+"#" : "R#");
     },
     onFailure:stop,
@@ -343,7 +342,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
   const steps = stepFactory({
     send(frame) {
       const c = connection;
-      if (!c?.ready || !manualAvailable() || c.photo || c.busy || c.pendingStop) return false;
+      if (!c?.ready || !manualAvailable() || c.pendingStop || !motorSlot(c)) return false;
       void write(c,frame);
       return true;
     },
@@ -378,9 +377,9 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
     show("drive-hint", !connection?.ready ? "接続後、映像とセンサーを確認してください" :
       lineStop ? "ラインが全点黒（11111）・全方向を停止" :
       nearStop ? "前方 2 cm 以下・後退以外を停止" :
-      liveReady() ? "映像を見ながら操作できます" :
-      connection?.live ? "映像待ち・走行停止中" :
-      videoOff ? "手動操作・低速から確認してください" : "走行前に「映像を停止」を押してください");
+      photoUrl || (selected === "pc" && external?.stream && pcPlaceholder?.hidden)
+        ? "映像を見ながら操作できます"
+        : "映像がない間は車体と周囲を直接確認してください");
     get("drive-hint")?.classList?.toggle("warn",lineStop || nearStop);
     get("lines")?.classList?.toggle("warn",lineStop);
     get("range")?.classList?.toggle("warn",nearStop);
@@ -394,13 +393,11 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
           mode !== "V4.0 実機" ? "モーターは模擬動作です。\n実際の車輪は動きません。" :
           lineStop ? "底面の5点がすべて黒判定です。\n白い面でセンサーの反応を確認してください。" :
           nearStop ? "前方の障害物を確認してください。\n後退以外の動きは停止します。" :
-          videoOff ? "初回は車輪を浮かせて、\n低速・短い押下で確認してください。" :
-          connection.live ? "カメラの映像を待っています。\n初回は車輪を浮かせてください。" :
-          "走行前に「映像を停止」を押します。\n初回は車輪を浮かせてください。";
+          "初回は車輪を浮かせて、\n低速・短い押下で確認してください。";
       }
     }
     if (panPanel) panPanel.hidden = !(connection?.camera?.pan && cameraSelected() && photoUrl);
-    for (const button of panButtons) button.disabled = !!(connection?.panPending || connection?.panning);
+    for (const button of panButtons) button.disabled = !!connection?.panning || driving();
     connect.disabled = !!connection || !bluetooth || checking;
     const label = get("connect-label");
     if (label) label.textContent = checking ? "Bluetooth を確認中…" :
@@ -421,8 +418,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
     }
     for (const button of buttons) {
       const isTurn = button.dataset.turn !== undefined;
-      button.disabled = !!connection?.photo || (!driveAvailable() && button.dataset.command !== "0#") ||
-        !connection?.ready || (isTurn && !connection.turns);
+      button.disabled = !connection?.ready || (isTurn && !connection.turns);
       if (isTurn) button.title = connection?.ready && !connection.turns ? "Pi側を更新すると左折・右折が使えます" : "";
     }
   };
@@ -458,7 +454,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
   }
 
   async function write(c, command) {
-    if (!c.rx || c.busy || c !== connection) return;
+    if (!c.rx || c.busy || c !== connection || (command === "H#" && c.motionWaiting)) return;
     c.busy = true;
     if (powerConfirm) powerConfirm.disabled = true;
     try {
@@ -477,19 +473,56 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
         close("認証失敗。「PC環境」で登録を確認してください");
         return;
       }
+      if (command instanceof Uint8Array && (command[0] === 0xf0 || command[0] === 0xf1)) throw e;
       if ((c.ready || c.switching || c.ending) && c === connection) close(`通信を終了しました：${e.message}`);
     } finally {
       c.busy = false;
       if (c === connection && powerConfirm) powerConfirm.disabled = false;
-      if (c === connection && c.pendingStop) {
-        c.pendingStop = false;
-        void write(c, "0#");
-      } else if (c === connection && c.endLive) {
-        c.endLive = false;
-        void write(c, Uint8Array.of(0xf1)).then(redraw);
-      }
-      if (c === connection && c.switching) c.negotiate?.();
+      settleGatt(c);
     }
+  }
+
+  // Windows の ATT では同時書き込み・読み取りを避け、画像は一操作ごとに
+  // 制御へ譲る。映像のデコードや次の撮影待ちには接続ロックを持たない。
+  function settleGatt(c) {
+    if (c !== connection || c.busy) return;
+    if (c.pendingStop) {
+      c.pendingStop = false;
+      void write(c,"0#");
+    } else if (c.endLive && !c.motionWaiting) {
+      c.endLive = false;
+      void write(c,Uint8Array.of(0xf1)).catch(()=>{}).then(redraw);
+    } else if (c.switching) c.negotiate?.();
+  }
+  function motorSlot(c) {
+    const legacyCapture = !!c.photo && !c.cameraIndependent;
+    if (legacyCapture) c.photo.abort();
+    c.motionWaiting = !!c.busy || legacyCapture;
+    return !c.motionWaiting;
+  }
+  async function cameraGatt(c, signal, operation, cleanup=false) {
+    const check=()=>{
+      if (c !== connection) throw Error("Bluetooth切断");
+      if (!cleanup) signal?.throwIfAborted();
+    };
+    const deadline=Date.now()+1250;
+    check();
+    while (c.busy || c.pendingStop || (!cleanup && c.motionWaiting)) {
+      if (Date.now()>deadline) throw Error("操作通信を優先しました");
+      await pause(10);
+      check();
+    }
+    c.busy=true;
+    try { return await operation(); }
+    finally { c.busy=false; settleGatt(c); }
+  }
+  function cameraWait(signal, ms) {
+    return new Promise(resolve=>{
+      if (signal.aborted) return resolve();
+      const end=()=>{clearTimeout(id);signal.removeEventListener("abort",end);resolve();};
+      const id=setTimeout(end,ms);
+      signal.addEventListener("abort",end,{once:true});
+    });
   }
 
   poweroff?.addEventListener("click", () => {
@@ -604,9 +637,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
           c.standard && c.canHold ? "接続済み · 押して走行" : c.standard ? "接続済み · 旧Pi（短い動作を反復）" : "接続済み · 旧Pi（低速）";
         status(c.connectedLabel);
         steps.cancel(); // Refresh the connected, stationary state after negotiation.
-        const delay = c.resumeDelay ?? 0;
-        c.resumeDelay = undefined;
-        if (!c.photo) { schedulePhoto(delay); void syncExternal(); }
+        if (!c.photo) { schedulePhoto(); void syncExternal(); }
       }
       function negotiate() {
         if (!stillHere() || !c.switching || c.v3Sent || c.busy) return;
@@ -628,8 +659,11 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
           else if (frame?.type === "status") close("Pi を終了できませんでした。再接続してください");
           return;
         }
-        if (frame?.type === "live-capable") {
-          c.canLive = !!c.camera && !c.camera.pan && !!globalThis.crypto?.subtle;
+        if (frame?.type === "camera-independent") {
+          c.cameraIndependent = true;
+        } else if (frame?.type === "live-capable") {
+          // Older Pi firmware gated driving on a live frame. Use its still mode instead.
+          c.canLive = !!c.camera && c.cameraIndependent && !!globalThis.crypto?.subtle;
         } else if (frame?.type === "live-error") {
           if (c.live) failLive(c);
         } else if (frame?.type === "sd-capable") {
@@ -675,8 +709,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
           get("lines").textContent = frame.lines;
         } else if (frame?.type === "status") {
           if (frame.expired) {
-            // While receiving a picture, the driving lease is intentionally not renewed.
-            if (!c.photo) close(frame.label);
+            close(frame.label);
           } else if (steps.active && frame.code === "XT") {
             steps.report("XT");
           } else {
@@ -692,7 +725,6 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
       stage("notifications_enabled");
       const started = Date.now();
       c.timer = setInterval(() => {
-        if (c.photo) return; // GATT operations from the photo and controls must not overlap.
         if (c.switching) {
           if (Date.now()-c.switching > 1000) {
             record("error","V3_timeout");
@@ -723,7 +755,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
 
   function command(frame) {
     const c = connection;
-    if (!c?.ready || c.photo || !manualAvailable()) return false;
+    if (!c?.ready || !manualAvailable()) return false;
     if ((frame === "PT1#" || frame === "PU1#") && !c.turns) return false;
     const dir=standardDirection[frame.slice(0,-1)];
     if (!c.standard || !c.canHold) return steps.hold(dir,speed,!c.standard);
@@ -758,15 +790,31 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
     event.preventDefault();
     if (!event.repeat) held.press("key:"+event.code,driveKeys[event.code]);
   });
-  for (const button of panButtons) button.addEventListener("click", () => {
+  for (const button of panButtons) button.addEventListener("click", async () => {
     const c = connection;
-    if (!canPan(c) || c.panPending || c.panning) return;
-    c.panPending = button.dataset.cameraPan;
+    if (!canPan(c) || c.panning || driving()) return;
+    c.panning=true;
     redraw();
-    if (!c.photo) schedulePhoto();
+    try {
+      c.photo?.abort();
+      const deadline=Date.now()+1250;
+      while (c===connection && c.photo && !driving()) {
+        if (Date.now()>deadline) throw Error("撮影の終了待ち");
+        await pause(15);
+      }
+      await cameraGatt(c,null,()=>{
+        if (!canPan(c) || driving()) return;
+        return c.camera.pan.writeValueWithResponse(new TextEncoder().encode(button.dataset.cameraPan));
+      });
+    } catch {
+      if (c===connection) photoStatus.textContent="カメラの向きを変えられませんでした";
+    } finally {
+      c.panning=false;
+      if (c===connection && !c.live) schedulePhoto();
+      redraw();
+    }
   });
   events?.addEventListener("blur", () => {
-    if (connection) connection.panPending = null;
     redraw();
     stop();
   });
@@ -782,7 +830,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
     clearTimeout(c.live.timer);
     c.live = null;
     c.endLive = true;
-    stop(); // 走行停止の応答を待ってからカメラ停止。送信中の指令を追い越さない。
+    settleGatt(c);
     clearPhoto();
     redraw();
   }
@@ -791,13 +839,16 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
     if (connection !== c || !c.live) return;
     record("camera","live_failed");
     endLive(c);
-    photoStatus.textContent = "映像受信エラー・映像を停止して再開してください";
+    c.liveFailures=(c.liveFailures||0)+1;
+    if (c.liveFailures>=2) c.canLive=false;
+    photoStatus.textContent = c.canLive ? "映像の再接続を待っています" : "画像を順次取得します";
+    schedulePhoto(retryMs);
   }
 
   async function startLive() {
     const c = connection;
     if (!cameraSelected() || doc.hidden || !c?.ready || c.photo || c.live || !c.camera) return;
-    if (c.busy || c.endLive || c.pendingStop) { schedulePhoto(35); return; }
+    if (c.busy || c.endLive || c.pendingStop || c.motionWaiting) { schedulePhoto(35); return; }
     const live = c.live = {start:performance.now(), count:0};
     const active = () => c === connection && c.live === live && cameraSelected() && !doc.hidden;
     photoStatus.textContent = "Bluetooth 映像を開始中…";
@@ -821,7 +872,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
           photoImage.hidden = false;
           if (placeholder) placeholder.hidden = true;
           live.number = number;
-          live.until = at+1100;
+          c.liveFailures=0;
           const interval = Math.round(now-(live.last || live.start));
           live.last = now;
           if (live.count++ % 20 === 0) record("camera",
@@ -831,20 +882,19 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
           live.timer = setTimeout(() => {
             if (!active()) return;
             live.number = 0;
-            stop();
             clearPhoto();
             record("camera","live_stale");
-            photoStatus.textContent = "映像待ち・走行停止中";
+            photoStatus.textContent = "次の画像を待っています";
             redraw();
             live.timer = setTimeout(() => failLive(c), 6000);
-          }, live.until-now);
+          }, staleMs);
           redraw();
         } finally {
           if (!retained) URL.revokeObjectURL(url);
         }
       }, () => { if (active()) record("camera","live_frame_invalid"); });
       if (!active()) return;
-      if (c.busy || c.pendingStop) {
+      if (c.busy || c.pendingStop || c.motionWaiting) {
         clearTimeout(live.timer);
         c.live = null;
         schedulePhoto(35);
@@ -859,11 +909,12 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
   async function takePhoto() {
     const c = connection;
     if (!cameraSelected() || doc.hidden || !c?.ready || c.photo || !c.camera) return;
+    if (c.panning || (!c.cameraIndependent && driving())) { schedulePhoto(frameGapMs); return; }
     c.photo = new AbortController();
     const signal = c.photo.signal;
     const active = () => c === connection && cameraSelected() && !signal.aborted;
-    const timer = setTimeout(() => { if (c === connection) close("画像転送の時間を超えたため切断しました"); }, 185000);
-    let delay = frameGapMs, panFailed = false, stage = "stop";
+    const timer = setTimeout(() => c.photo?.abort(), 185000);
+    let delay = frameGapMs, stage = "capture";
     const cameraResult = result => {
       if (c.lastCameraResult !== result) record("camera",result);
       c.lastCameraResult = result;
@@ -871,30 +922,16 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
     redraw();
     try {
       photoStatus.textContent = "撮影中…";
-      const deadline = Date.now() + 1500;
-      while (c.busy && Date.now() < deadline) {
-        await pause(30);
-        signal.throwIfAborted();
-      }
-      signal.throwIfAborted();
-      if (c.busy) throw new Error("操作チャネルが使用中です");
-      await c.rx.writeValueWithResponse(new TextEncoder().encode("0#"));
-      if (c.panPending) {
-        const direction = c.panPending;
-        c.panPending = null;
-        if (canPan(c) && !signal.aborted) {
-          c.panning = true;
-          redraw();
-          try { await c.camera.pan.writeValueWithResponse(new TextEncoder().encode(direction)); }
-          catch { panFailed = true; }
-        }
-      }
-      signal.throwIfAborted();
-      stage = "capture";
-      const image = await readPhoto(c.camera, {signal, canRelease: () => c === connection, progress(received, total) {
-        stage = "transfer";
-        if (active()) photoStatus.textContent = `受信中：${Math.floor(100 * received / total)}%`;
-      }});
+      const image = await readPhoto(c.camera, {
+        signal,
+        gatt:(operation,cleanup) => cameraGatt(c,signal,operation,cleanup),
+        wait:ms=>cameraWait(signal,ms),
+        canRelease:()=>c===connection,
+        progress(received,total) {
+          stage="transfer";
+          if (active()) photoStatus.textContent=`受信中：${Math.floor(100 * received / total)}%`;
+        },
+      });
       if (!active()) return;
       cameraResult("received");
       clearPhoto();
@@ -902,10 +939,10 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
       photoImage.src = photoUrl;
       photoImage.hidden = false;
       if (placeholder) placeholder.hidden = true;
-      photoStatus.textContent = panFailed ? "カメラの向きを変えられませんでした" : "640×400 カラーJPEG";
+      photoStatus.textContent = "Bluetooth · カラーJPEG";
       staleTimer = setTimeout(() => {
-        if (connection === c) c.panPending = null;
         clearPhoto();
+        if (c===connection && cameraSelected()) photoStatus.textContent="次の画像を待っています";
         redraw();
       }, staleMs);
     } catch (error) {
@@ -917,18 +954,10 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
     } finally {
       clearTimeout(timer);
       if (c === connection) {
-        c.ready = c.standard = false;
-        c.resumeDelay = delay;
-        c.lastRx = Date.now();
-        // Keep the camera lock through the control handshake; only this frame schedules its successor.
-        await write(c, "?#");
         c.photo = null;
-        c.panning = false;
-        if (c === connection) {
-          redraw();
-          schedulePhoto(delay);
-          void syncExternal();
-        }
+        redraw();
+        schedulePhoto(delay);
+        void syncExternal();
       }
     }
   }
@@ -938,7 +967,6 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
       if (tab === "pc") void syncExternal();
       return;
     }
-    if (driving()) stop();
     const previous = selected;
     selected = tab;
     for (const [name,button] of [["camera",cameraTab],["pc",pcTab]]) {
@@ -955,7 +983,6 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
     }
     if (previous === "camera") {
       endLive(connection);
-      if (connection) connection.panPending = null;
       clearTimeout(nextFrame);
       connection?.photo?.abort();
       clearPhoto();
@@ -969,12 +996,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
       photoStatus.textContent = "画像待ち…";
       schedulePhoto();
     } else if (tab === "pc") {
-      const c = connection;
-      if (c?.ready && !c.photo) {
-        if (c.busy) c.pendingStop = true;
-        else void write(c,"0#");
-      }
-      if (!c) pcStatus.textContent = "Bluetooth未接続";
+      if (!connection) pcStatus.textContent = "Bluetooth未接続";
       void syncExternal();
     }
     redraw();
@@ -985,14 +1007,12 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
     pauseVideo.textContent = paused ? "映像を再開" : "映像を停止";
     if (paused) {
       endLive(connection);
-      if (connection) connection.panPending = null;
       clearTimeout(nextFrame);
       connection?.photo?.abort();
       clearPhoto();
       closeExternal("映像を停止中");
       photoStatus.textContent = "映像を停止中";
     } else {
-      stop();
       const c = connection;
       photoStatus.textContent = !c ? "Bluetooth未接続" : c.camera
         ? "画像待ち…" : "車載カメラ無効";
@@ -1093,7 +1113,8 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
       redraw();
     }
     const c = connection;
-    if (!c?.ready || c.photo) return; // Capture already owns GATT and has sent a stop.
+    if (!c?.ready) return;
+    c.motionWaiting=false;
     if (c.busy) c.pendingStop = true;
     else void write(c,"0#");
   }

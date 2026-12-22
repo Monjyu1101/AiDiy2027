@@ -107,7 +107,7 @@ test("UI cannot issue movement before handshake; clears on screen exit", async (
     assert.deepEqual(written, ["?#"]);
     assert.equal(forward.disabled, true);
     await tx.fire("characteristicvaluechanged", {target: {value: new TextEncoder().encode("PC1#")}});
-    assert.equal(forward.disabled, true);
+    assert.equal(forward.disabled, false);
     await pause.fire("click");
     assert.equal(forward.disabled, false);
     await forward.fire("click"); // A synthetic click must not start movement.
@@ -159,8 +159,9 @@ test("UI cannot issue movement before handshake; clears on screen exit", async (
     assert.equal(written.at(-1),"0#");
     await pause.fire("click");
     await key("KeyE");
-    assert.equal(written.at(-1),"0#");
-    assert.equal(rotate.disabled,true);
+    assert.equal(written.at(-1),"PR1#");
+    await events.fire("keyup",{code:"KeyE"});
+    assert.equal(rotate.disabled,false);
     await tx.fire("characteristicvaluechanged", {target: {value: new TextEncoder().encode("S2.00,01-01#")}});
     assert.equal(range.textContent, "2.00 cm");
     doc.hidden = true;
@@ -339,7 +340,7 @@ test("no camera service allows manual controls, and sensor stop messages follow 
     assert.match(fields["drive-hint"].textContent,/後退以外/);
     assert.doesNotMatch(fields.status.textContent,/黒い停止線/);
     await frame("S29.63,10001#");
-    assert.match(fields["drive-hint"].textContent,/手動操作/);
+    assert.match(fields["drive-hint"].textContent,/周囲を直接確認/);
     assert.equal(forward.disabled,false);
     assert.ok(!written.some(value=>value.startsWith("P")));
     await forward.fire("pointerdown",{button:0,pointerId:1});
@@ -482,12 +483,12 @@ test("one exposure, automatic page reads, CRC check, and release", async () => {
   assert.equal(releases, 2);
 });
 
-test("live view permits driving after decode, stops on stale image and ends on pause", async () => {
+test("live view and manual hold remain independent before a frame, after expiry and on pause", async () => {
   const fields = Object.fromEntries(["connect","disconnect","status","lines","range","pause-video","camera-tab",
     "photo-image","photo-status","photo-placeholder","drive-hint"].map(id=>[id,new Element()]));
   fields["photo-image"].hidden=true;
   fields["photo-image"].removeAttribute=()=>{};
-  const doc=new Element(), device=new Element(), tx=new Element(), forward=new Element();
+  const doc=new Element(), device=new Element(), tx=new Element(), forward=new Element(), events=new Element();
   forward.dataset={command:"PF1#"};
   doc.querySelectorAll = selector => selector==="[data-command]" ? [forward] : [];
   doc.getElementById = id => fields[id];
@@ -499,7 +500,7 @@ test("live view permits driving after decode, stops on stale image and ends on p
     writes.push(data.slice());
     if(data[0]===240) request=data.slice();
     const command=new TextDecoder().decode(data);
-    if(command==="?#") for(const f of ["C3#","CJ#","PC1#"]) await notify(f);
+    if(command==="?#") for(const f of ["C3#","C4#","CI#","CJ#","PC1#"]) await notify(f);
     if(command==="V3#") await notify("V3#");
     if(data[0]===72) await notify("S33.00,00000#");
   }};
@@ -509,27 +510,31 @@ test("live view permits driving after decode, stops on stale image and ends on p
   }})})};
   const old=globalThis.Image;
   globalThis.Image=class {async decode(){}};
-  const page=setupPage(doc,{requestDevice:async()=>device});
+  const page=setupPage(doc,{requestDevice:async()=>device},{events,staleMs:80});
   try {
     await fields.connect.fire("click");
     await until(()=>request);
-    assert.equal(forward.disabled,true);
+    assert.equal(fields["photo-image"].hidden,true);
+    assert.equal(forward.disabled,false);
+    await forward.fire("pointerdown",{button:0,pointerId:1});
+    await until(()=>writes.some(x=>x[0]===71));
     const key=await crypto.subtle.importKey("raw",request.slice(1),"AES-GCM",false,["encrypt"]);
     const iv=new Uint8Array(12), img=Uint8Array.of(255,216,10,255,217);
     const encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:Uint8Array.of(1,0,0,0)},key,img);
     const bytes=new Uint8Array([255,1,0,0,0,0,0,33,0,...iv,...new Uint8Array(encrypted)]);
     await notify(new DataView(bytes.buffer));
-    await until(()=>!forward.disabled);
-    await forward.fire("pointerdown",{button:0,pointerId:1});
-    await until(()=>writes.some(x=>x[0]===80 && x.length===8));
-    await notify("OK#");
-    await new Promise(resolve=>setTimeout(resolve,180));
-    await notify("XT#");
+    await until(()=>!fields["photo-image"].hidden);
+    assert.equal(forward.disabled,false);
     await until(()=>fields["photo-image"].hidden);
-    assert.equal(forward.disabled,true);
-    assert.ok(writes.some(x=>x[0]===48));
+    assert.equal(forward.disabled,false);
     await fields["pause-video"].fire("click");
     await until(()=>writes.some(x=>x[0]===241));
+    await until(()=>writes.some(x=>x[0]===82)); // Renew while the camera is paused.
+    assert.ok(!writes.some(x=>x[0]===48));
+    await events.fire("pointerup",{pointerId:1});
+    await until(()=>writes.some(x=>x[0]===48));
+    assert.equal(forward.disabled,false);
+
   } finally {
     page.close();
     if (old===undefined) delete globalThis.Image;
@@ -545,7 +550,7 @@ async function until(check, timeout = 2000) {
   }
 }
 
-for (const ending of ["switch", "disconnect", "hide", "pan", "fixed"]) test(`camera tab streams, expires stale frame, and stops on ${ending}`, async () => {
+for (const ending of ["switch", "disconnect", "hide", "pan", "fixed"]) test(`still camera refresh expires stale frame and handles ${ending}`, async () => {
   const {checksum32} = require("../aidiy_piecar_bt/remote/remote.js");
   const jpeg = Uint8Array.of(255, 216, 10, 20, 255, 217);
   const fields = Object.fromEntries(
@@ -559,22 +564,26 @@ for (const ending of ["switch", "disconnect", "hide", "pan", "fixed"]) test(`cam
   fields["camera-pan"] = { querySelectorAll: () => panButtons };
   const panWrites = [];
   const wire = [];
-  const doc = new Element();
-  doc.querySelectorAll = () => [];
+  const doc = new Element(), events = new Element(), forward = new Element();
+  forward.dataset={command:"PF1#"};
+  doc.querySelectorAll = selector=>selector==="[data-command]" ? [forward] : [];
   doc.getElementById = key => fields[key];
   const tx = new Element(), device = new Element();
   let captures = 0, disconnects = 0, releases = 0, modes = 0;
-  let finishRead;
-  const secondFrameGate = new Promise(resolve => {finishRead = resolve;});
+  let waitingSecond=true;
+  const finishRead=()=>{waitingSecond=false;};
   const notify = frame => tx.fire("characteristicvaluechanged", {target: {value: new TextEncoder().encode(frame)}});
   tx.startNotifications = async () => {};
   const rx = {async writeValueWithResponse(data) {
     const command = new TextDecoder().decode(data);
+    wire.push(command);
     if (command === "?#") {
-      if (ending === "switch") await notify("C3#");
+      if (ending === "switch") { await notify("C3#"); await notify("C4#"); }
+      await notify("CI#");
       await notify("PC1#");
     }
     if (command === "V3#") { modes++; await notify("V3#"); }
+    if (command === "H#") await notify("S30.00,00000#");
   }};
   const control = {async writeValueWithResponse(val) {
     const cmd = val instanceof DataView ? val.getUint8(0) : val[0];
@@ -582,13 +591,12 @@ for (const ending of ["switch", "disconnect", "hide", "pan", "fixed"]) test(`cam
     if (cmd === 1) {
       captures++;
       wire.push("capture");
-      await notify("XC#"); // Pi's driving lease lapses while the photo owns GATT.
     }
   }};
   const meta = {async readValue() {
     const m = new DataView(new ArrayBuffer(16));
     m.setUint8(0, 2);
-    m.setUint8(1, 2);
+    m.setUint8(1, captures>1 && waitingSecond ? 1 : 2);
     m.setUint32(2, 1, true);
     m.setUint32(6, jpeg.length, true);
     m.setUint32(10, checksum32(jpeg), true);
@@ -596,7 +604,6 @@ for (const ending of ["switch", "disconnect", "hide", "pan", "fixed"]) test(`cam
     return m;
   }};
   const data = {async readValue() {
-    if (captures > 1) await secondFrameGate;
     const b = new Uint8Array(8 + jpeg.length);
     const v = new DataView(b.buffer);
     v.setUint32(0, 1, true);
@@ -624,17 +631,18 @@ for (const ending of ["switch", "disconnect", "hide", "pan", "fixed"]) test(`cam
   };
   const useDefaultExpiry = ending === "switch";
   const page = setupPage(doc, {requestDevice: async () => device},
-    {staleMs: useDefaultExpiry ? undefined : 80, frameGapMs: 10});
+    {staleMs: useDefaultExpiry ? undefined : 80, frameGapMs: 10, events});
   try {
     if (["pan", "fixed"].includes(ending)) {
       assert.equal(fields["camera-pan"].hidden, true);
       await fields.connect.fire("click");
       await until(() => !fields["photo-image"].hidden);
       assert.equal(fields["camera-pan"].hidden, ending === "fixed");
-      await panButtons[0].fire("click");
+      const panFirst=panButtons[0].fire("click");
       if (ending === "pan") {
-        await panButtons[1].fire("click"); // Don't stack rapid commands.
-        await until(() => wire.includes("L") && wire.at(-1) === "capture");
+        await panButtons[1].fire("click"); // Don't stack simultaneous commands.
+        await panFirst;
+        await until(() => wire.includes("L"));
         assert.deepEqual(panWrites, ["L"]);
       } else assert.deepEqual(panWrites, []);
       await fields["pause-video"].fire("click");
@@ -651,7 +659,15 @@ for (const ending of ["switch", "disconnect", "hide", "pan", "fixed"]) test(`cam
     assert.match(fields["photo-image"].src, /^blob:/);
     assert.equal(fields["photo-placeholder"].hidden, true);
     await until(() => captures === 2);
-    if (ending === "switch") assert.ok(modes >= 2, "re-negotiate after the photo handshake");
+    if (ending === "switch") {
+      assert.equal(modes,1,"image updates do not restart the control session");
+      assert.equal(forward.disabled,false);
+      await forward.fire("pointerdown",{button:0,pointerId:8});
+      await until(()=>wire.includes("GA1#")); // Second snapshot remains in flight.
+      await events.fire("pointerup",{pointerId:8});
+      await until(()=>wire.includes("0#"));
+      assert.equal(captures,2);
+    }
     assert.equal(disconnects, 0);
     assert.equal(fields["photo-image"].hidden, false);
     await until(() => fields["photo-image"].hidden, useDefaultExpiry ? 4300 : 2000);

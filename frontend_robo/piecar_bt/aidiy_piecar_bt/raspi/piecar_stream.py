@@ -8,8 +8,8 @@ from time import monotonic
 from piecar_camera import RAW_LIMIT
 
 HEADER = 9
-FRESH = 1.25
-MAX_FRAME = 4096
+LIVE_WIDTH, LIVE_HEIGHT = 160, 100
+LOW_MTU_BUDGET, MAX_FRAME = 900, 1500
 
 
 def compact_jpeg(source, budget):
@@ -19,10 +19,10 @@ def compact_jpeg(source, budget):
         if not (0 < image.width <= 640 and 0 < image.height <= 480):
             raise ValueError("Invalid preview dimensions")
         rgb = image.convert("RGB")
-        sizes = ((320, 200), (240, 150), (160, 100), (112, 70), (80, 50))
-        for size in sizes[2 if budget < 1800 else 0:]:
+        sizes = ((LIVE_WIDTH, LIVE_HEIGHT), (128, 80), (96, 60), (80, 50), (64, 40))
+        for size in sizes[1 if budget <= LOW_MTU_BUDGET else 0:]:
             scaled = ImageOps.fit(rgb, size, Image.Resampling.BILINEAR)
-            for quality in (45, 26, 14):
+            for quality in (32, 20, 12):
                 output = BytesIO()
                 scaled.save(output, format="JPEG", subsampling=2, quality=quality, optimize=True)
                 if output.tell() <= budget:
@@ -34,8 +34,8 @@ async def camera_frames(queue):
     """1回の起動で連続撮影。送信を待つ間もパイプを空にし、最新の1枚だけ保持。"""
     process = await asyncio.create_subprocess_exec(
         "rpicam-vid", "--nopreview", "--timeout", "0", "--codec", "mjpeg",
-        "--width", "320", "--height", "200", "--framerate", "6",
-        "--quality", "65", "--output", "-", "--flush",
+        "--width", str(LIVE_WIDTH), "--height", str(LIVE_HEIGHT), "--framerate", "6",
+        "--quality", "40", "--output", "-", "--flush",
         stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.DEVNULL, limit=RAW_LIMIT,
     )
@@ -72,16 +72,10 @@ class LiveStream:
         self.task = self.ack = None
         self.active = False
         self.number = 0
-        self.valid_until = 0
-
-    @property
-    def fresh(self):
-        return self.active and self.clock() < self.valid_until
 
     def confirm(self, number):
-        # 同じ確認の再送で、古い映像の有効期間を延ばさない。
+        # 表示確認は転送の流量調整専用。運転可否には使わない。
         if self.active and self.ack is not None and number == self.number:
-            self.valid_until = self.captured + FRESH
             self.ack.set()
 
     def start(self, key, mtu):
@@ -92,7 +86,7 @@ class LiveStream:
         self.task = asyncio.create_task(self._send(cipher, mtu, self.task))
 
     def stop(self):
-        self.active, self.ack, self.valid_until = False, None, 0
+        self.active, self.ack = False, None
         if self.task is not None and not self.task.done() and not self.task.cancelling():
             self.task.cancel()
 
@@ -116,10 +110,9 @@ class LiveStream:
                 captured, raw = await asyncio.wait_for(queue.get(), 6)
                 if self.clock() - captured > 0.35:
                     continue
-                budget = min(3200, max(1100, (mtu - 12) * 85))
+                budget = min(MAX_FRAME, max(LOW_MTU_BUDGET, (mtu - 12) * 64))
                 jpeg = await asyncio.to_thread(compact_jpeg, raw, budget)
                 self.number = self.number % 0xffffffff + 1
-                self.captured = captured
                 self.ack = asyncio.Event()
                 for packet in packets(cipher, self.number, jpeg, mtu):
                     self.tx.send(packet)
@@ -135,7 +128,6 @@ class LiveStream:
                 self.ack = None
         except Exception as exc:
             self.tx.log("camera", "live_error " + type(exc).__name__)
-            self.valid_until = 0
             self.ack = None
             self.tx.send(b"XJ#")
         finally:

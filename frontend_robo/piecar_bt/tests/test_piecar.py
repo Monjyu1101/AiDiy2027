@@ -307,7 +307,7 @@ class Bluetooth(unittest.TestCase):
                     await finish.wait()
                     return jpeg
 
-                camera = self.rx.snapshot = Snapshot(lambda: self.control.direction is None, capture)
+                camera = self.rx.snapshot = Snapshot(lambda: True, capture)
                 pan_clock = [0]
                 self.rx.pan = CameraPan(SimpleNamespace(duty_cycle=0), (1250, 1500, 1750), lambda: pan_clock[0])
                 diagnostics = SimpleNamespace(snapshot=lambda: b"PIECAR-LOG/1\nstartup complete\n")
@@ -353,7 +353,7 @@ class Bluetooth(unittest.TestCase):
                 notify_obj.get_interface("org.freedesktop.DBus.Properties").on_properties_changed(record)
                 await api.call_write_value(b"?#", self.options)
                 self.assertEqual(self.tx.value, b"PC1#")
-                self.assertEqual(advertised, [b"C2#", b"C3#", b"C4#", b"PC1#"])
+                self.assertEqual(advertised, [b"C2#", b"C3#", b"C4#", b"CI#", b"PC1#"])
                 await api.call_write_value(b"V3#", self.options)
                 self.assertEqual(self.tx.value, b"V3#")
                 await api.call_write_value(b"PF3#", self.options)
@@ -390,6 +390,8 @@ class Bluetooth(unittest.TestCase):
                 with self.assertRaisesRegex(DBusError, "wait for the camera"):
                     await pan.call_write_value(b"R", self.options)
                 await api.call_write_value(b"PF1#", self.options)
+                self.assertEqual(self.motor.motion, (1, 1))
+                await api.call_write_value(b"0#", self.options)
                 self.assertEqual(self.motor.motion, (0, 0))
                 finish.set()
                 await camera.task
@@ -400,6 +402,7 @@ class Bluetooth(unittest.TestCase):
                 self.assertEqual(await image.call_read_value({**self.options, "offset": Variant("q", 22)}),
                                  jpeg[14:])
                 await photo.call_write_value(b"\x03", self.options)
+                await asyncio.sleep(.16)
                 await api.call_write_value(b"PF1#", self.options)
                 self.assertEqual(self.motor.motion, (1, 1))
                 with self.assertRaisesRegex(DBusError, "Stop the vehicle"):

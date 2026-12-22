@@ -3,7 +3,8 @@ AiDiy PieCar — experimental Raspberry Pi payload (not a bootable image)
 Read ../README.md in the repository for the current guide. This FAT32 image is a
 data volume. Use the official Raspberry Pi OS separately. Do not flash this image
 over an OS SD card. Autonomous drive and video streaming are not included. --camera enables one
-640x400 color JPEG per capture request, with paged BLE transfer and PC preview.
+Up to 160x100 color BLE live preview; 192x120 paged stills as fallback.
+Video and driving run independently. Motion still requires current control signals.
 
 Start with the motor power disconnected. Run python3 piecar_check.py for read-only
 diagnostics. With BlueZ available and the runtime requirements installed in a Pi

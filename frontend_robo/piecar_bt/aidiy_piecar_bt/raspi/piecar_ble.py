@@ -171,13 +171,12 @@ class Rx(Characteristic):
         value = bytes(value)
         if self.live:
             if value == b"\xf1":
-                self.control.halt(self.control.clock())
                 self.live.stop()
                 return
             if len(value) == 17 and value[0] == 0xf0:
                 self.control.tick()
-                if (not self.control.standard or self.control.session is None or
-                        self.control.direction is not None or self.snapshot.busy):
+                if (not self.control.standard or self.control.session is None
+                        or (self.snapshot is not None and self.snapshot.busy)):
                     self.tx.send(b"XJ#")
                     return
                 mtu = options["mtu"].value if "mtu" in options else 23
@@ -192,15 +191,9 @@ class Rx(Characteristic):
                         (len(value) == 8 and value[:1] in (b"P", b"G"))):
                     self.live.confirm(unpack("<I", value[-5:-1])[0])
                     value = value[:-5] + b"#"
-                if value[:1] in (b"P", b"G", b"R") and not self.live.fresh:
-                    self.control.halt(self.control.clock())
-                    self.tx.send(b"XB#")
-                    return
         if value == b"?#":
             self.tx.log("rx", "hello_received")
-        if self.snapshot and value == b"0#":
-            self.snapshot.clear()
-        if value[:1] in (b"P", b"G", b"R") and ((self.snapshot and self.snapshot.busy) or (self.pan and self.pan.moving)):
+        if value[:1] in (b"P", b"G", b"R") and self.pan and self.pan.moving:
             self.tx.send(b"XB#")
         else:
             reply = self.control.receive(value, self.tx.send)
@@ -209,18 +202,16 @@ class Rx(Characteristic):
                 self.tx.send(b"C2#")
                 self.tx.send(b"C3#")
                 self.tx.send(b"C4#")
+                if self.snapshot:
+                    self.tx.send(b"CI#")
                 if self.live:
                     self.tx.send(b"CJ#")
             self.tx.send(reply)
 
     def tick(self):
         reply = self.control.tick()
-        if self.live and self.live.active:
-            if self.control.session is None:
-                self.live.stop()
-            elif self.control.direction is not None and not self.live.fresh:
-                self.control.halt(self.control.clock())
-                reply = b"XB#"
+        if self.live and self.live.active and self.control.session is None:
+            self.live.stop()
         self.tx.send(reply)
 
 
@@ -317,7 +308,7 @@ class CameraPanWrite(Characteristic):
         if bytes(value) not in (b"L", b"R"):
             return ("org.bluez.Error.NotSupported", "Use L or R")
         self.snapshot.drop_expired()
-        if self.snapshot.busy or self.pan.moving or not self.snapshot.idle():
+        if self.snapshot.busy or self.pan.moving or self.rx.control.direction is not None:
             return ("org.bluez.Error.InProgress", "Stop the vehicle and wait for the camera")
         return None
 
@@ -415,7 +406,7 @@ async def run(args, control, sample, pan=None, *, on_ready=None, diagnostics=Non
             await asyncio.sleep(max(0, pan.until - pan.clock()))
         return await capture_jpeg()
 
-    snapshot = Snapshot(lambda: control.direction is None, capture) if args.camera else None
+    snapshot = Snapshot(lambda: True, capture) if args.camera else None
     live = None
     try:
         owner_call = Message(destination="org.freedesktop.DBus", path="/org/freedesktop/DBus",
@@ -439,7 +430,7 @@ async def run(args, control, sample, pan=None, *, on_ready=None, diagnostics=Non
                 live.stop()
 
         tx = Tx(reset, diagnostics)
-        if snapshot and pan is None:
+        if snapshot:
             live = LiveStream(tx)
         rx = Rx(control, tx, snapshot, pan, live)
         export_gatt(bus, rx, tx, snapshot, diagnostics)

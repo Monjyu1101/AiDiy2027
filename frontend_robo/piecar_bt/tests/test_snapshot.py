@@ -20,7 +20,7 @@ class Camera(unittest.TestCase):
     def test_high_detail_color_image_retains_resolution_and_fits_budget(self):
         pixels = Random(22527).randbytes(640 * 400 * 3)
         source = BytesIO()
-        Image.frombytes("RGB", SIZE, pixels).save(source, "JPEG", quality=92)
+        Image.frombytes("RGB", (640, 400), pixels).save(source, "JPEG", quality=92)
         data = preview_jpeg(source.getvalue())
         self.assertGreater(len(data), 500)
         self.assertLessEqual(len(data), JPEG_LIMIT)

@@ -5,8 +5,8 @@ from struct import pack
 from time import monotonic
 from zlib import crc32
 
-SIZE = (640, 400)
-JPEG_LIMIT = 96 * 1024
+SIZE = (192, 120)
+JPEG_LIMIT = 8 * 1024
 PAGE_LIMIT = 480  # 8-byte metadata + 480-byte data fits the 512-byte attribute limit.
 RAW_LIMIT = 768 * 1024
 IDLE_TTL = 18.0
@@ -23,7 +23,7 @@ def preview_jpeg(source):
             if not (0 < image.width <= 1920 and 0 < image.height <= 1080):
                 raise ValueError("Unexpected camera image dimensions")
             color = ImageOps.fit(image.convert("RGB"), SIZE, Image.Resampling.LANCZOS)
-            for quality in (72, 60, 48, 36, 24, 14, 8):
+            for quality in (36, 26, 18, 10, 6):
                 output = BytesIO()
                 color.save(output, format="JPEG", subsampling=2, quality=quality, optimize=True)
                 data = output.getvalue()
@@ -37,7 +37,7 @@ def preview_jpeg(source):
 async def capture_jpeg():
     process = await asyncio.create_subprocess_exec(
         "rpicam-still", "--nopreview", "--timeout", "500",
-        "--width", str(SIZE[0]), "--height", str(SIZE[1]), "--quality", "82",
+        "--width", str(SIZE[0]), "--height", str(SIZE[1]), "--quality", "45",
         "--thumb", "none", "--encoding", "jpg", "--output", "-",
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
         stdin=asyncio.subprocess.DEVNULL,
