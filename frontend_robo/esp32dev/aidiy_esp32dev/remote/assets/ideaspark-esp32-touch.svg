@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 216" role="img" aria-labelledby="title">
+  <title id="title">ideaspark ESP32 2.8インチ Touch の製品イラスト</title>
+  <defs>
+    <linearGradient id="glass" x2="1" y2="1">
+      <stop stop-color="#31465e"/>
+      <stop offset="1" stop-color="#101a2b"/>
+    </linearGradient>
+    <pattern id="pins" width="8" height="10" patternUnits="userSpaceOnUse">
+      <path d="M0 5h8" stroke="#b7a98a" stroke-width="2"/>
+    </pattern>
+  </defs>
+  <rect x="36" y="26" width="8" height="158" fill="url(#pins)"/>
+  <rect x="43" y="14" width="121" height="184" rx="4" fill="#20252e" stroke="#6b7480" stroke-width="2"/>
+  <rect x="47" y="29" width="113" height="151" rx="3" fill="#768399"/>
+  <rect x="50" y="32" width="107" height="145" rx="2" fill="url(#glass)"/>
+  <path d="M50 32h107v21L50 164Z" fill="#fff" opacity=".08"/>
+  <g fill="#101826" stroke="#9ba3ae" stroke-width="2">
+    <circle cx="51" cy="22" r="3"/><circle cx="156" cy="22" r="3"/>
+    <circle cx="51" cy="190" r="3"/><circle cx="156" cy="190" r="3"/>
+  </g>
+  <g fill="#aeb7c3">
+    <rect x="146" y="185" width="5" height="8" rx="1"/>
+    <rect x="57" y="185" width="6" height="8" rx="1"/>
+  </g>
+  <rect x="85" y="183" width="34" height="19" rx="3" fill="#7b899b" stroke="#a1adbb"/>
+  <rect x="91" y="194" width="22" height="5" rx="2" fill="#20242d"/>
+  <g font-family="system-ui, sans-serif">
+    <text x="181" y="90" fill="#edf4fc" font-size="23" font-weight="700">ESP32</text>
+    <text x="181" y="115" fill="#8fcddd" font-size="16">2.8″ IPS Touch</text>
+    <text x="181" y="136" fill="#a7b6c8" font-size="13">ideaspark</text>
+  </g>
+</svg>

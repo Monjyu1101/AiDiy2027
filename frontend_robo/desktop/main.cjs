@@ -10,7 +10,7 @@ const {attachNativeWindowMove} = require(desktop+'/長押し窓移動.cjs')
 const {createPanelCollapse} = require(desktop+'/パネル折り畳み.cjs')
 const {createCodeDrag} = require(desktop+'/code-drag.cjs')
 
-function startDesktop({title, kind, environment, appDir, guide, assemblyGuide, deviceMatches, query, features = () => ({})}) {
+function startDesktop({title, kind, environment, appDir, guide, assemblyGuide, deviceMatches, query, windowSize, features = () => ({})}) {
   const direct = kind === "piecar-direct"
   app.setName(title)
   const running = path.join(environment,'running')
@@ -45,9 +45,13 @@ function startDesktop({title, kind, environment, appDir, guide, assemblyGuide, d
     const {width,height} = screen.getPrimaryDisplay().workAreaSize
     const entry = path.join(appDir,'index.html')
     const localPage = pathToFileURL(entry)
+    const initialWidth = Math.min(windowSize?.width ?? 1190, width, windowSize?.nearSquare ? height : width)
+    const initialHeight = Math.min(windowSize?.height ?? 790, height)
     win = new BrowserWindow({
-      width: Math.min(1190,width), height: Math.min(790,height),
-      minWidth: 750, minHeight: 600, frame: false, show: false, backgroundColor: '#101722',
+      width: initialWidth, height: initialHeight,
+      minWidth: windowSize ? Math.min(700,initialWidth) : 750,
+      minHeight: windowSize ? Math.min(600,initialHeight) : 600,
+      frame: false, show: false, alwaysOnTop: false, backgroundColor: '#101722',
       title, autoHideMenuBar: true, webPreferences: {
         preload:path.join(__dirname,'preload.cjs'), additionalArguments:[`--robo-product=${kind}`],
         sandbox:true, nodeIntegration:false, contextIsolation:true, backgroundThrottling:true

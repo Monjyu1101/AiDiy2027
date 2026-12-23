@@ -16,47 +16,50 @@
   <button data-window="説明" class="guide">使い方</button>
   <button data-window="最小" aria-label="最小化"><span class="minIcon" aria-hidden="true"></span></button>
   <button data-window="最大" aria-label="最大化"><span class="maxIcon" aria-hidden="true"></span></button>
-  <button id="pin" aria-pressed="false" aria-label="ピン止め" disabled>📌</button>
+  <button id="pin" aria-pressed="false" aria-label="ピン止め（最前面 ON）" disabled><span aria-hidden="true">📌</span></button>
   <button data-window="終了" aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
 </header>
 <main>
-  <section class="view sent-view" aria-labelledby="sent-title">
-    <div class="row"><h2 id="sent-title">最終送信結果</h2><span class="state" id="sent-size">未送信</span></div>
-    <div class="monitor esp-monitor">
-      <p id="sent-empty">送信に成功すると、ここに表示されます。</p>
-      <canvas id="sent" hidden aria-label="ESP32が表示済みと応答した画面"></canvas>
+  <section class="esp-displays" aria-label="入力と送信結果">
+    <div class="display-pane draft-view" aria-labelledby="draft-title">
+      <div class="row"><h2 id="draft-title">入力プレビュー</h2><span class="state" id="draft-size">横 · 320 × 240</span></div>
+      <div class="monitor esp-monitor"><canvas id="preview" width="320" height="240" aria-label="編集内容の入力プレビュー"></canvas></div>
+    </div>
+    <div class="display-pane sent-view" aria-labelledby="sent-title">
+      <div class="row"><h2 id="sent-title">表示中の内容</h2><span class="state" id="sent-size">未接続</span></div>
+      <div class="monitor esp-monitor">
+        <img id="product-image" src="assets/ideaspark-esp32-touch.svg" alt="ideaspark ESP32 2.8インチ Touch の製品イラスト">
+        <canvas id="sent" hidden aria-label="最後にESP32が表示済みと応答した画面"></canvas>
+      </div>
+      <div class="connection-bar">
+        <button type="button" id="connect" disabled>Bluetooth で接続</button>
+        <span class="state" id="status" role="status">未接続</span>
+      </div>
     </div>
   </section>
-  <section class="controller esp-editor" aria-labelledby="edit-title">
-    <div class="row editor-head">
-      <h2 id="edit-title">表示設定</h2>
-      <span class="state" id="status" role="status">未接続</span>
-      <button type="button" id="connect" disabled>Bluetooth で接続</button>
-    </div>
-    <div class="edit-grid">
-      <div class="edit-fields" id="editor-controls" inert>
+  <section class="esp-editor" aria-label="入力欄">
+    <div class="edit-fields" id="editor-controls" inert>
+      <div class="text-settings">
+        <label class="field-label" for="message">表示テキスト</label>
+        <textarea id="message" rows="3" maxlength="240" placeholder="入力した文字を画面中央に表示">Hello World!</textarea>
+        <p class="fit-note" id="fit-note"></p>
+      </div>
+      <div class="appearance">
         <fieldset><legend>縦横表示</legend>
           <label><input type="radio" name="orientation" value="landscape" checked> 横表示</label>
           <label><input type="radio" name="orientation" value="portrait"> 縦表示</label>
         </fieldset>
+        <label class="font-control" for="font-size">フォントサイズ <input type="number" id="font-size" min="12" max="96" step="1" value="28"> px</label>
         <div class="field-label" id="image-label">背景画像</div>
         <div class="image-actions">
           <label class="file-choose"><input id="image" aria-labelledby="image-label" type="file" accept="image/png,image/jpeg,image/webp"><span>選択</span></label>
           <button type="button" id="clear-image" disabled>解除</button>
+          <span class="file-name" id="image-name">画像なし</span>
         </div>
-        <span class="file-name" id="image-name">画像なし</span>
         <div class="colors">
           <label>背景色 <input type="color" id="background" value="#000000"></label>
           <label>文字色 <input type="color" id="foreground" value="#ffffff"></label>
         </div>
-        <label class="field-label" for="message">表示テキスト</label>
-        <textarea id="message" rows="4" maxlength="240" placeholder="入力した文字を画面中央に表示">Hello World!</textarea>
-        <label class="font-control" for="font-size">フォントサイズ <input type="number" id="font-size" min="12" max="96" step="1" value="28"> px</label>
-        <p class="fit-note" id="fit-note"></p>
-      </div>
-      <div class="draft-view">
-        <div class="row"><h3>送信プレビュー</h3><span class="state" id="draft-size">320 × 240</span></div>
-        <div class="monitor esp-monitor"><canvas id="preview" width="320" height="240" aria-label="編集内容の送信プレビュー"></canvas></div>
       </div>
     </div>
     <div class="send-bar">

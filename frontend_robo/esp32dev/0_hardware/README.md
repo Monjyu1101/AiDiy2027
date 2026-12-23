@@ -12,7 +12,7 @@
 | ESP32のArduino導入 | [Espressif公式](https://docs.espressif.com/projects/arduino-esp32/en/latest/installing.html) |
 | Arduino IDEでの書き込み | [Arduino公式](https://support.arduino.cc/hc/en-us/articles/4733681441116-Upload-a-sketch-in-Arduino-IDE) |
 
-販売元の画像・説明書・サンプルをAiDiy制作物として転載しません。手元のカードはそのまま保管し、閲覧・検証はカードリーダーでPCにコピーしたものを使ってください。本体を買い替えた場合は、同梱資料で版と配線を照合します。
+未接続時のアプリにはTouch版を識別するためのAiDiy製品イラストを同梱しています。販売元の画像・説明書・サンプルをAiDiy制作物として転載しません。手元のカードはそのまま保管し、閲覧・検証はカードリーダーでPCにコピーしたものを使ってください。本体を買い替えた場合は、同梱資料で版と配線を照合します。
 
 ## 販売元掲載の配線表
 

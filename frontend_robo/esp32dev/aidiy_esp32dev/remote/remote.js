@@ -14,7 +14,7 @@ function withDeadline(promise,ms,message){
 function labels(){
   $('status').textContent=sending?'送信中':writer?'接続中':connecting?'接続処理中':'未接続'
   $('connect').textContent=writer?'接続を切る':'Bluetooth で接続'
-  $('connect').disabled=connecting||restoring
+  $('connect').disabled=connecting||restoring||(!writer&&!!sending)
   $('send').disabled=!writer||!!sending||!draft||imageLoading
   $('clear-image').disabled=!bitmap&&!imageLoading
   $('background').disabled=!!bitmap
@@ -122,14 +122,14 @@ $('image').onchange=()=>{
   })()
 }
 function showSent(frame){
-  display($('sent'),frame);$('sent').hidden=false;$('sent-empty').hidden=true
+  display($('sent'),frame);$('sent').hidden=false;$('product-image').hidden=true
   $('sent-size').textContent=describe(frame)
 }
 async function restore(){
   try{
     const saved=await api.表示復元()
     if(!saved)return
-    const {scene,frame}=saved
+    const {scene}=saved
     if(scene.image)bitmap=await createImageBitmap(new Blob([decode(scene.image)],{type:'image/png'}))
     imageData=scene.image;filename=scene.imageName
     for(const input of document.querySelectorAll('[name="orientation"]'))input.checked=input.value===scene.orientation
@@ -137,7 +137,6 @@ async function restore(){
     $('font-size').value=String(scene.fontSize)
     $('background').value=scene.background
     $('foreground').value=scene.foreground
-    showSent({...protocol.modeSize(frame.mode),bytes:decode(frame.bytes)})
   }catch{report('保存済みの表示設定を復元できませんでした。初期値を使用します。')}
   finally{
     restoring=false;$('editor-controls').inert=false
@@ -147,6 +146,7 @@ async function restore(){
 function disconnect(message='Bluetooth 接続を切りました。'){
   sending?.abort()
   const current=device;device=null;writer=status=null
+  $('sent').hidden=true;$('product-image').hidden=false;$('sent-size').textContent='未接続'
   current?.gatt?.disconnect()
   labels();report(message)
 }
@@ -171,7 +171,7 @@ $('connect').onclick=async()=>{
     })(),45000,'接続の確認が時間切れになりました。')
     while(imageLoading)await imagePending
     if(device!==selected||!selected.gatt.connected)throw Error('本体との接続が切れました。')
-    writer=w;status=s;connecting=false
+    writer=w;status=s;connecting=false;$('sent-size').textContent='表示確認中'
     await sendDisplay(false)
   }catch(error){disconnect(error.name==='NotFoundError'?'機器選択をキャンセルしました。':'接続できません。'+(error.message||'ESP32の起動とペアリングを確認してください。'))}
   finally{connecting=false;labels()}
@@ -191,7 +191,7 @@ async function sendDisplay(remember){
         await api.表示保存({version:1,scene:sent.scene,frame:{mode:sent.mode,bytes:encode(sent.bytes)}})
       }catch{report('ESP32に表示しましたが、次回用の設定を保存できませんでした。');return}
     }
-    report('ESP32に表示しました。')
+    if(writer)report('ESP32に表示しました。')
   }catch(error){
     if(error.message===deadline)disconnect(deadline)
     else if(!transaction.signal.aborted)report('送信できませんでした。'+error.message)
