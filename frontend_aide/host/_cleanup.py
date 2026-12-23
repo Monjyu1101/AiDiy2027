@@ -265,9 +265,34 @@ def get_installed_extensions(vscode_cli: str) -> set[str] | None:
         return None
 
 
-def uninstall_extension(module: str | None = None) -> tuple[bool, int]:
+def may_have_aidiy_extensions() -> bool:
+    """CLI がない場合、確認不能な接続や既知の拡張配置は安全側に残す。"""
+    if any(os.environ.get(name) for name in (
+        "VSCODE_CWD", "VSCODE_IPC_HOOK_CLI", "VSCODE_AGENT_FOLDER",
+        "VSCODE_PORTABLE", "VSCODE_EXTENSIONS", "VSCODE_EXTENSIONS_DIR",
+    )):
+        return True
+    home = Path.home()
+    try:
+        for editor in (".vscode", ".vscode-insiders", ".vscode-server", ".vscode-server-insiders", ".vscode-remote", ".vscode-oss"):
+            folder = home / editor / "extensions"
+            try:
+                entries = {entry.name for entry in folder.iterdir()}
+            except FileNotFoundError:
+                continue
+            if aidiy_extension_ids(entries):
+                return True
+    except OSError:
+        return True
+    return False
+
+
+def uninstall_extension(module: str | None = None, *, allow_missing_cli: bool = False) -> tuple[bool, int]:
     vscode_cli = find_vscode_cli()
     if vscode_cli is None:
+        if allow_missing_cli and not may_have_aidiy_extensions():
+            print_warning("VS Code CLI が見つからないため、拡張は変更せず単独版の生成物だけを整理します。")
+            return True, 0
         print_warning("vscode CLI (code) が見つからないため、拡張機能の解除を確認できません。")
         return False, 0
 
@@ -308,7 +333,7 @@ def stop_standalone_processes(module: str | None = None) -> bool:
     return stop_standalone(FRONTEND_VSCODE_DIR.resolve(), print_info, print_warning, module)
 
 
-def cleanup_app(module: str, *, report: bool = True) -> bool:
+def cleanup_app(module: str, *, report: bool = True, allow_missing_cli: bool = False) -> bool:
     """Code / Liveをそれぞれ解除し、共有依存物は残す。"""
     if module not in ('code', 'live'):
         raise ValueError(f'未対応のアプリです: {module}')
@@ -317,7 +342,8 @@ def cleanup_app(module: str, *, report: bool = True) -> bool:
         print_header(f"{label} のクリーンアップ")
         print_info(f"{label} のVS Code拡張・単独起動ランチャー・専用生成物を解除します。")
 
-    extension_ok, deleted_count = uninstall_extension(module)
+    extension_ok, deleted_count = (uninstall_extension(module, allow_missing_cli=True)
+                                   if allow_missing_cli else uninstall_extension(module))
     if not extension_ok:
         print_warning("拡張機能の解除を確認できないため、ランチャーと生成物の削除を中止します。")
         return False
@@ -362,11 +388,12 @@ def cleanup_app(module: str, *, report: bool = True) -> bool:
     return remove_launcher_path(launcher_dir) and cleanup_ok
 
 
-def cleanup_shared(*, report: bool = True) -> bool:
+def cleanup_shared(*, report: bool = True, allow_missing_cli: bool = False) -> bool:
     """個別解除後に旧版登録と共有通信基盤を片付ける。"""
     if report:
         print_info('共有通信基盤の依存関係・生成物と旧版登録を解除します。')
-    extension_ok, _ = uninstall_extension()
+    extension_ok, _ = (uninstall_extension(allow_missing_cli=True)
+                       if allow_missing_cli else uninstall_extension())
     if not extension_ok or not stop_standalone_processes():
         return False
     ok = True

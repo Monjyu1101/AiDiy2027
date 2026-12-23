@@ -31,6 +31,7 @@ setup / start の Code / AIDE / Discord 継続方針とは異なります。ル�
 - command_pi/_cleanup.py       cleanup(choices)（ランチャー/PATH 解除・依存物削除）
 - command_gemini/_cleanup.py   cleanup(choices)（ランチャー/PATH 解除・依存物とビルド成果物・テスト結果の削除）
 - frontend_aide/_cleanup.py   cleanup(choices)（AIDE群の拡張・ランチャー・依存物・共通UIを解除）
+- frontend_robo/_cleanup.py --auto（専用環境とランチャーのみ）
 - frontend_channels/discord/_cleanup.py / slack/_cleanup.py cleanup(choices)
   （Channels の1項目で両 Bot の停止確認・依存物削除）
 
@@ -81,6 +82,12 @@ BACKEND_HERMES_ENV_LIST = [".venv", "venv"]
 COMMAND_PI_PATH = "command_pi"
 COMMAND_GEMINI_PATH = "command_gemini"
 
+ROBO_WORK_DIRS = (
+    "frontend_robo/tinybit/.tinybit",
+    "frontend_robo/piecar_bt/.piecar",
+    "frontend_robo/piecar_direct/.piecar",
+    "frontend_robo/esp32dev/.esp32dev",
+)
 BACKUP_PATH = ".aidiy_backup"
 TEMP_DIR_NAMES = frozenset(("temp", "_temp", ".temp", "tmp"))
 # 試験用の作業フォルダ。正式なテスト（tests/ など）は名前が違うため対象外。
@@ -739,6 +746,7 @@ def collect_cleanup_choices(base_dir: Path, auto: bool = False) -> dict | None:
         "avatar":         False,
         "hermes":         False,
         "aide":            False,
+        "robo":            False,
         "channels":       False,
         "hermes_envs":    {},
         "hermes_temp":    None,
@@ -830,6 +838,9 @@ def collect_cleanup_choices(base_dir: Path, auto: bool = False) -> dict | None:
             )
 
     choices["aide"] = ask_yes_no("AIDE群(AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / Git / CPU)をクリーンアップしますか？", default="y")
+    if any((base_dir / path).exists() or _is_directory_link(base_dir / path) for path in ROBO_WORK_DIRS):
+        choices["robo"] = ask_yes_no("Robo 4機種の専用環境・ランチャーをクリーンアップしますか？", default="y")
+
     choices["channels"] = ask_yes_no("Channels (Discord / Slack)をクリーンアップしますか？", default="y")
 
     return choices
@@ -860,6 +871,21 @@ def cleanup_channels(choices: dict) -> list[str]:
 # ============================================================
 # メイン
 # ============================================================
+def cleanup_robo(base_dir: Path) -> bool:
+    """既存の所有確認・停止確認付きクリーンアップに委譲する。"""
+    folder = base_dir / "frontend_robo"
+    script = folder / "_cleanup.py"
+    try:
+        if (_is_directory_link(folder) or script.is_symlink()
+                or not script.is_file() or script.resolve().parent != folder.resolve()):
+            raise ValueError("Robo のクリーンアップ先を確認できません。")
+        subprocess.run([sys.executable, "-B", str(script), "--auto"], cwd=folder, check=True)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        print_error(f"Robo のクリーンアップに失敗しました: {exc}")
+        return False
+    return True
+
+
 def execute_cleanup(base_dir: Path, choices: dict) -> bool:
     """選択済みの処理を、プロセス停止から順番に実行する。"""
     print_header("一括実行開始")
@@ -956,6 +982,9 @@ def execute_cleanup(base_dir: Path, choices: dict) -> bool:
 
     print()
     cleanup_errors.extend(cleanup_channels(choices))
+
+    if choices.get("robo") and not cleanup_robo(base_dir):
+        cleanup_errors.append("Robo (Tiny:bit / PieCar / ESP32 Dev)")
 
     if not cleanup_codex_launcher_path(base_dir):
         cleanup_errors.append("aidiy_codex の削除済みランチャーの PATH 登録解除")

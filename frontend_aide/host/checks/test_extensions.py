@@ -16,6 +16,8 @@ import io
 import json
 from pathlib import Path
 import unittest
+import tempfile
+import os
 from unittest.mock import Mock, patch
 
 
@@ -85,6 +87,18 @@ class ExtensionRemovalTest(unittest.TestCase):
         ), patch.object(cleanup.subprocess, 'run'), patch.object(cleanup, 'print_info') as info:
             self.assertEqual(cleanup.uninstall_extension('code'), (False, 0))
         self.assertFalse(any('次回起動' in call.args[0] for call in info.call_args_list))
+
+    def test_aggregate_cleanup_can_leave_extensions_untouched_without_cli(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(Path, "home", return_value=Path(folder)), \
+                patch.dict(os.environ, {}, clear=True), patch.object(cleanup, "find_vscode_cli", return_value=None), \
+                patch.object(cleanup.subprocess, "run") as command:
+            self.assertEqual(cleanup.uninstall_extension(), (False, 0))
+            self.assertEqual(cleanup.uninstall_extension(allow_missing_cli=True), (True, 0))
+            extension = Path(folder) / ".vscode/extensions/aidiy.aidiy-code-0.1.0"
+            extension.mkdir(parents=True)
+            self.assertEqual(cleanup.uninstall_extension(allow_missing_cli=True), (False, 0))
+            self.assertTrue(extension.is_dir())
+            command.assert_not_called()
 
     def test_failed_list_does_not_attempt_removal(self):
         uninstall = Mock()

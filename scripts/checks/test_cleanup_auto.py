@@ -10,6 +10,8 @@ import importlib.util
 import io
 from pathlib import Path
 import tempfile
+import subprocess
+import sys
 import unittest
 from unittest.mock import patch
 
@@ -61,6 +63,28 @@ class CleanupAutoTests(unittest.TestCase):
                 interactive = self.module.collect_cleanup_choices(root)
             self.assertIs(interactive["gemini_dependencies"], False)
             self.assertTrue(report.is_file())
+
+    def test_robo_only_selected_when_work_exists(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.assertFalse(self.module.collect_cleanup_choices(root, auto=True)["robo"])
+        work = root / self.module.ROBO_WORK_DIRS[0]
+        work.mkdir(parents=True)
+        self.assertTrue(self.module.collect_cleanup_choices(root, auto=True)["robo"])
+        with patch.object(self.module, "ask_start_mode", return_value=(True, False)), \
+                patch.object(self.module, "ask_yes_no", side_effect=lambda prompt, default: "Robo" not in prompt):
+            self.assertFalse(self.module.collect_cleanup_choices(root)["robo"])
+
+    def test_robo_delegates_to_existing_cleanup_and_reports_failure(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        script = root / "frontend_robo/_cleanup.py"
+        script.parent.mkdir()
+        script.touch()
+        command = [sys.executable, "-B", str(script), "--auto"]
+        with patch.object(self.module.subprocess, "run") as run:
+            self.assertTrue(self.module.cleanup_robo(root))
+            run.assert_called_once_with(command, cwd=script.parent, check=True)
+            run.side_effect = subprocess.CalledProcessError(1, command)
+            self.assertFalse(self.module.cleanup_robo(root))
 
     def test_main_routes_auto_and_interactive(self):
         for argv, auto in ((["--auto"], True), ([], False)):

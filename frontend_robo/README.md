@@ -12,7 +12,7 @@
 - `n` または最初の確認で Enter：何も実行しません。
 - `a`：機種選択を省いて全対象を実行。ビルド済みの配布物を強制上書きする指定ではありません。
 
-自動実行では `--auto` または `--target all` で全対象、`--target tinybit` / `--target piecar-bt` / `--target piecar-direct` / `--target esp32dev` で個別を確認なしで実行します。AiDiy本体の標準setupとは独立しています。
+自動実行では `--auto` または `--target all` で全対象、`--target tinybit` / `--target piecar-bt` / `--target piecar-direct` / `--target esp32dev` で個別を確認なしで実行します。AiDiy本体の標準setupとは独立しています。本体ルートの `_cleanup.py` は専用作業環境がある場合に限り Robo の削除選択を表示し、`--auto` では既存の Robo クリーンアップを実行します。共有の `~/.aidiy` や配布用イメージは残します。
 
 | 対象 | 準備・生成 | 明示的に配布物を更新 |
 | --- | --- | --- |

@@ -27,12 +27,12 @@ def cleanup(choices=None):
     results = [_load_cleanup('viewer').cleanup(choices, report=False)]
     results.extend(_load_cleanup('aidiy_' + kind).cleanup(choices, report=False) for kind in ('hub', 'term', 'browser', 'navi'))
     host = _load_cleanup('host')
-    results.extend(host.cleanup_app(module, report=False) for module in ('code', 'live'))
+    results.extend(host.cleanup_app(module, report=False, allow_missing_cli=True) for module in ('code', 'live'))
     results.extend(_load_cleanup('aidiy_' + kind).cleanup(choices, report=False) for kind in ('task', 'team', 'git', 'cpu'))
     if not all(results):
         print('AIDE群の解除が完了していないため、共通UIの依存関係・生成物を残します。')
         return False
-    if not host.cleanup_shared(report=False):
+    if not host.cleanup_shared(report=False, allow_missing_cli=True):
         print('共有通信基盤の解除が完了していないため、共通UIの依存関係・生成物を残します。')
         return False
     for name in ('node_modules', 'dist', '__pycache__'):
