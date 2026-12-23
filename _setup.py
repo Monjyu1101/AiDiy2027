@@ -901,8 +901,8 @@ def setup_node_refresh() -> list[str]:
         ("Avatar: ビルド", lambda: build("frontend_avatar")),
         ("Avatar: aidiy_avatar", lambda: _load_folder_module("frontend_avatar").install_standalone_launcher()),
         # Pi は依存同期・モデルデータ・ランチャーを個別 setup がまとめて行う（ビルドなし）。
-        ("Pi: 依存 / aidiy_pi", lambda: _load_folder_module("command_pi").setup()),
-        ("Gemini: 依存・ビルド / aidiy_gemini", lambda: _load_folder_module("command_gemini").setup()),
+        ("Pi: 依存 / aidiy_pi", lambda: _load_folder_module("command_pi").setup({"_force_node_setup": True})),
+        ("Gemini: 依存・ビルド / aidiy_gemini", lambda: _load_folder_module("command_gemini").setup({"_force_node_setup": True})),
         ("AIDE UI: 依存", lambda: dependencies("frontend_aide")),
         ("Code / Live: 依存", lambda: dependencies("frontend_aide/host", electron=True)),
         # hostの既存compile/packageは共通Vueのビルドも行うため、二重ビルドしない。

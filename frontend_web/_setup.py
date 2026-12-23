@@ -32,6 +32,7 @@ FRONTEND_WEB_DIR = THIS_DIR
 FRONTEND_COMMAND = "npm"
 sys.path.insert(0, str(THIS_DIR.parent / "scripts"))
 from _runtime_requirements import check_project_node_runtime
+from _setup_node_reuse import SetupReuse
 
 AUTO_MODE = False
 
@@ -174,6 +175,11 @@ def setup(choices: dict | None = None) -> bool:
         print_error(f"{label}: package.json が見つかりません: {package_json}")
         return False
 
+    cache = SetupReuse(FRONTEND_WEB_DIR, excludes=(FRONTEND_WEB_DIR / "dist",))
+    if cache.ready():
+        print_info("☆ソース変更無し、依存の導入・更新を省略します。")
+        return True
+    cache.begin()
     if not run_command([npm_command(), "install"], cwd=FRONTEND_WEB_DIR):
         print_error(f"{label}: セットアップに失敗しました。")
         return False
@@ -182,6 +188,7 @@ def setup(choices: dict | None = None) -> bool:
         print_error(f"{label}: 依存関係の最新版への更新に失敗しました。")
         return False
 
+    cache.save()
     print_success(f"{label}: セットアップが完了しました。")
     return True
 

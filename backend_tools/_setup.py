@@ -50,6 +50,7 @@ sys.path.insert(0, str(THIS_DIR))
 sys.path.insert(0, str(THIS_DIR.parent / "scripts"))
 from db_mcp_names import DB_MCP_RENAMES, migrated_db_endpoint
 from _runtime_requirements import python_requirement
+from _setup_node_reuse import SetupReuse
 from _cli_mcp_settings import MUSE_MCP_KEYS, get_grok_config_path, get_muse_config_path, mcp_section_key
 PROJECT_ROOT = THIS_DIR.parent
 BASE_DIR = PROJECT_ROOT
@@ -829,10 +830,16 @@ def setup_mcp_module(module: dict) -> bool:
         if not check_npm_installed():
             print_error(f"{label}: npm がインストールされていません。")
             return False
-        if not run_command([npm_command(), "install"], cwd=mcp_dir):
-            print_error(f"{label}: npm install に失敗しました。")
-            return False
-        print_success(f"{label}: npm パッケージのインストールが完了しました。")
+        cache = SetupReuse(mcp_dir, sources=(mcp_dir, Path(__file__)))
+        if cache.ready():
+            print_info("☆ソース変更無し、npm install を省略します。")
+        else:
+            cache.begin()
+            if not run_command([npm_command(), "install"], cwd=mcp_dir):
+                print_error(f"{label}: npm install に失敗しました。")
+                return False
+            cache.save()
+            print_success(f"{label}: npm パッケージのインストールが完了しました。")
 
     print_success(f"{label}: セットアップが完了しました。")
     print_info(f"  起動方法: cd {module['dir']} && {module.get('start', 'uv run tools_main.py')}")

@@ -26,7 +26,7 @@ def checked(path):
 
 
 @contextlib.contextmanager
-def workspace(root, create=False):
+def workspace(root, create=False, *, allow_running=False):
     checked(root)
     lock = checked(root / ".esp32dev.lock")
     try:
@@ -35,7 +35,8 @@ def workspace(root, create=False):
         raise ValueError("ESP32 Dev の別の処理が実行中です。") from None
     try:
         work = checked(root / ".esp32dev")
-        electron.check_closed(work, "ESP32 Dev")
+        if not allow_running:
+            electron.check_closed(work, "ESP32 Dev")
         if not work.exists() and create:
             work.mkdir()
             (work / ".owner").write_text(OWNER, encoding="utf-8")
@@ -49,9 +50,18 @@ def workspace(root, create=False):
 
 
 def setup(root=ROOT):
-    with workspace(root, create=True) as work:
-        electron.install_runtime(work, "ESP32 Dev", "aidiy-esp32dev-runtime")
+    with workspace(root, create=True, allow_running=True) as work:
+        cache, message = electron.setup_reuse(root, work)
+        reused = cache.ready()
+        if reused:
+            info(message)
+        else:
+            electron.check_closed(work, "ESP32 Dev")
+            cache.begin()
+            electron.install_runtime(work, "ESP32 Dev", "aidiy-esp32dev-runtime")
         launcher.install(root, PROGRAM)
+        if not reused:
+            cache.save()
         info("本体用のArduino環境はREADMEを参照してください。USB書き込みは行いません。")
 
 

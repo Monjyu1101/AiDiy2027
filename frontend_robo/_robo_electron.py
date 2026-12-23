@@ -110,3 +110,15 @@ def install_runtime(work, label, package_name):
 
 def install_piecar(work):
     return install_runtime(work, "PieCar", "aidiy-piecar-runtime")
+
+
+def setup_reuse(root, work, *, outputs=()):
+    """Validate the build for this Robo product, not another product's workspace."""
+    _shared_setup()
+    from _setup_node_reuse import MESSAGE, SetupReuse, electron_files
+
+    inputs = (root, ROBO / "desktop", *sorted(ROBO.glob("_*.py")),
+              ROBO / "tinybit/package.json", ROBO / "tinybit/package-lock.json")
+    cache = SetupReuse(work, sources=inputs, required_packages=False,
+                       outputs=(work / "package.json", *electron_files(work), *outputs))
+    return cache, MESSAGE

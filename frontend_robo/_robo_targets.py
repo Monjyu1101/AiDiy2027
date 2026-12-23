@@ -10,7 +10,7 @@ from urllib.request import Request, urlopen
 import venv
 
 import _robo_launcher as launcher
-from _robo_electron import check_closed, install_piecar
+from _robo_electron import check_closed, install_piecar, setup_reuse
 from _robo_messages import info, ok, warn
 
 PIECAR = Path(__file__).resolve().parent / "piecar_bt"
@@ -177,12 +177,22 @@ def setup_piecar(root=PIECAR, *, direct=False):
         _確認(requirements, root=root)
         if not requirements.is_file():
             raise ValueError("requirements-build.txt がありません。")
-        _停止確認(work, root, direct)
         if not _exists(work):
+            _停止確認(work, root, direct)
             work.mkdir()
             (work / ".owner").write_text(owner, encoding="utf-8")
         _環境確認(work, root, owner)
         python = _python(work, root)
+        cache, message = setup_reuse(root, work, outputs=(work / "venv/pyvenv.cfg",))
+        if python.is_file() and cache.ready():
+            if direct and os.name != "nt":
+                info("☆ソース変更無し、Direct版のビルド環境を再利用します。")
+            else:
+                info(message)
+                launcher.install(root, program)
+            return
+        _停止確認(work, root, direct)
+        cache.begin()
         if not python.is_file():
             venv.create(work / "venv", with_pip=True, symlinks=False)
         info(f"実行中: {python} -m pip install -r {requirements}")
@@ -198,6 +208,7 @@ def setup_piecar(root=PIECAR, *, direct=False):
             info("Direct版のPC無線接続はWindows専用です。ここではビルド環境のみ登録しました。")
         else:
             launcher.install(root, program)
+        cache.save()
 
 
 def setup_piecar_direct(root=PIECAR_DIRECT):

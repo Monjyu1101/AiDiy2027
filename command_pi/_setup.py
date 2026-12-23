@@ -59,6 +59,7 @@ MODEL_DATA_DIR = PI_DIR / "packages" / "ai" / "src" / "providers" / "data"
 
 sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
 from _runtime_requirements import check_project_node_runtime  # noqa: E402
+from _setup_node_reuse import SetupReuse, MESSAGE
 
 _path_spec = importlib.util.spec_from_file_location("aidiy_pi_setup_path", PROJECT_ROOT / "scripts" / "_setup_path.py")
 _path_helper = importlib.util.module_from_spec(_path_spec)
@@ -288,7 +289,7 @@ def hydrate_model_data() -> bool:
 # セットアップ本体
 # ============================================================
 def setup(choices: dict | None = None) -> bool:
-    del choices
+    force = bool((choices or {}).get("_force_node_setup"))
     label = "Pi"
     print_header(f"{label} セットアップ")
     print_info(f"作業ディレクトリ: {PI_DIR}")
@@ -307,6 +308,11 @@ def setup(choices: dict | None = None) -> bool:
         print_error(f"{label}: npm が見つかりません。")
         return False
 
+    cache = SetupReuse(PI_DIR, outputs=(MODEL_DATA_DIR,))
+    if not force and cache.ready():
+        print_info(MESSAGE)
+        return install_standalone_launcher()
+    cache.begin()
     # lockfile が依存の正。lifecycle script は Pi の方針どおり実行しない。
     if not run_command([npm_command(), "ci", "--ignore-scripts", "--no-fund", "--no-audit"], cwd=PI_DIR):
         print_error(f"{label}: npm ci に失敗しました。")
@@ -319,6 +325,7 @@ def setup(choices: dict | None = None) -> bool:
         return False
     if not verify_cli():
         return False
+    cache.save()
 
     print_success(f"{label}: セットアップが完了しました。")
     print_info(f"  起動: {PROGRAM_NAME}（初回は Pi 内で /login を実行してプロバイダへ接続）")

@@ -1,0 +1,170 @@
+"""Filesystem and entry-point regressions for unchanged Node setup."""
+import importlib.util
+import io
+import json
+import os
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from contextlib import ExitStack, redirect_stdout
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+from _setup_node_reuse import MESSAGE, SetupReuse, electron_files
+
+
+def load(folder):
+    spec = importlib.util.spec_from_file_location("setup_fixture", ROOT / folder / "_setup.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class SetupReuseTest(unittest.TestCase):
+    def put(self, name, text="fixture"):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def setUp(self):
+        self.root = Path(self.enterContext(TemporaryDirectory()))
+        self.put("package.json", "{}")
+        self.put("package-lock.json", "{}")
+        self.source = self.put("src/main.js")
+        self.output = self.put("dist/index.js")
+        self.put("node_modules/.package-lock.json", json.dumps({"packages": {"node_modules/dep": {"version": "1"}}}))
+        self.dep = self.put("node_modules/dep/package.json", '{"version":"1"}')
+        node = self.put("temp/fake-node")
+        self.enterContext(patch("shutil.which", return_value=str(node)))
+        self.enterContext(patch.dict(os.environ, {"AIDIY_SETUP_FORCE_NODE": ""}))
+        self.cache = SetupReuse(self.root, outputs=(self.output,), excludes=(self.root / "dist",))
+
+    def complete(self):
+        self.cache.begin()
+        self.cache.save()
+        self.assertTrue(self.cache.ready())
+
+    def test_temp_is_ignored_and_incomplete_run_cannot_be_reused(self):
+        self.assertFalse(self.cache.ready())
+        self.complete()
+        self.put("temp/input.js", "not a project source")
+        self.put("node_modules/test-tmp.js", "ignored")
+        self.assertTrue(self.cache.ready())
+        self.cache.begin()
+        self.assertFalse(self.cache.ready())
+
+    def test_newer_source_invalidates(self):
+        self.complete()
+        st = self.source.stat()
+        os.utime(self.source, ns=(st.st_atime_ns, st.st_mtime_ns + 100))
+        self.assertFalse(self.cache.ready())
+        self.assertTrue(self.output.is_file())
+        self.assertTrue(self.cache.stamp.is_file())
+
+    def test_deletion_only_detected_with_old_valid_artifacts(self):
+        public_asset = self.put("public/asset.svg")
+        self.complete()
+        public_asset.unlink()
+        self.assertTrue(self.dep.is_file())
+        self.assertTrue(self.output.is_file())
+        self.assertTrue(self.cache.stamp.is_file())
+        self.assertFalse(self.cache.ready())
+
+    def test_addition_lock_edit_and_source_changed_during_install(self):
+        self.complete()
+        self.put("src/new.js")
+        self.assertFalse(self.cache.ready())
+        self.cache.begin()
+        self.put("package-lock.json", '{"changed":true}')
+        self.cache.save()
+        self.assertTrue(self.cache.ready())
+        self.put("package-lock.json", '{"changed":false}')
+        self.assertFalse(self.cache.ready())
+        self.cache.begin()
+        self.put("src/new.js", "changed during setup")
+        self.cache.save()
+        self.assertFalse(self.cache.ready())
+
+    def test_missing_output_missing_dependency_and_force(self):
+        self.complete()
+        with patch.dict(os.environ, {"AIDIY_SETUP_FORCE_NODE": "1"}):
+            self.assertFalse(self.cache.ready())
+        self.output.unlink()
+        self.assertFalse(self.cache.ready())
+        self.put("dist/index.js")
+        self.complete()
+        self.dep.unlink()
+        self.assertFalse(self.cache.ready())
+
+    def test_discord_and_slack_relink_without_rebuild(self):
+        for name in ("discord", "slack"):
+            with self.subTest(name=name), ExitStack() as stack:
+                module = load(f"frontend_channels/{name}")
+                stack.enter_context(patch.object(module, "THIS_DIR", self.root))
+                stack.enter_context(patch.object(module, "check_project_node_runtime", return_value=(True, "ok")))
+                running = stack.enter_context(patch.object(module, f"_{name}_in_use", return_value=False))
+                run = stack.enter_context(patch.object(module.subprocess, "run"))
+                prepare = stack.enter_context(patch.object(module, "prepare_electron_binary", return_value=True))
+                launcher = stack.enter_context(patch.object(module, "install_launcher", return_value=True))
+                supplement = stack.enter_context(patch.object(module, "_supplement_config", return_value=True))
+                output = stack.enter_context(redirect_stdout(io.StringIO()))
+                for part in electron_files(self.root):
+                    self.put(str(part.relative_to(self.root)))
+                self.put("panel/view.js")
+                self.put("panel/build-manifest.json")
+                self.cache.stamp.unlink(missing_ok=True)
+                self.assertTrue(module.setup(report=False))
+                self.assertEqual(run.call_count, 4)
+                running.return_value = True
+                self.assertTrue(module.setup(report=False))
+                self.assertEqual(run.call_count, 4)
+                self.assertEqual(prepare.call_count, 1)
+                self.assertEqual(supplement.call_count, 1)
+                self.assertEqual(launcher.call_count, 2)
+                self.assertIn(MESSAGE, output.getvalue())
+                (self.root / "panel/view.js").unlink()
+                running.return_value = False
+                self.assertTrue(module.setup(report=False))
+                self.assertEqual(run.call_count, 8)
+                self.assertFalse(self.cache.stamp.is_file())
+
+    def test_gemini_uses_bundle_and_explicit_rebuild_bypasses_receipt(self):
+        module = load("command_gemini")
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(module, "GEMINI_DIR", self.root))
+            stack.enter_context(patch.object(module, "check_project_node_runtime", return_value=(True, "ok")))
+            launcher = stack.enter_context(patch.object(module, "install_standalone_launcher", return_value=True))
+            stack.enter_context(patch.object(module, "verify_cli", return_value=True))
+            stack.enter_context(redirect_stdout(io.StringIO()))
+
+            def run(args, **kwargs):
+                if args[-1] == "bundle":
+                    self.put("bundle/gemini.js")
+                    self.put("packages/cli/src/generated/git-commit.ts")
+                return True
+
+            mock = stack.enter_context(patch.object(module, "run_command", side_effect=run))
+            self.assertTrue(module.setup())
+            self.assertTrue(module.setup())
+            self.assertEqual(mock.call_count, 2)
+            self.assertEqual(launcher.call_count, 2)
+            self.assertTrue(module.setup({"_force_node_setup": True}))
+            self.assertEqual(mock.call_count, 4)
+
+    def test_vscode_checks_receipt_owner_even_when_version_matches(self):
+        module = load("frontend_aide/host")
+        p = self.put("extension/aidiy-installation.json", json.dumps({"version": 1, "root": str(self.root)}))
+        self.put("extension/package.json", '{"version":"0.1.0"}')
+        extensions = [("fixture.code", "0.1.0", self.output)]
+        with patch.object(module.subprocess, "run") as run:
+            run.return_value.stdout = str(p.parent) + "\n"
+            self.assertFalse(module.installed_extensions_match_checkout("code", extensions))
+            p.write_text(json.dumps({"version": 1, "root": str(ROOT)}), encoding="utf-8")
+            self.assertTrue(module.installed_extensions_match_checkout("code", extensions))
+
+
+if __name__ == "__main__":
+    unittest.main()

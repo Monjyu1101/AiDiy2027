@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent / "scripts"))
 from _setup_electron import frontend_dependency_guard
 from _runtime_requirements import check_project_node_runtime
+from _setup_node_reuse import SetupReuse
 
 def prepare(*, continue_on_error=False):
     ok, detail = check_project_node_runtime(ROOT, dependency="vite", fallback="^20.19.0 || >=22.12.0")
@@ -27,11 +28,17 @@ def prepare(*, continue_on_error=False):
     if not npm:
         print("[NG] npm が見つかりません。対応する Node.js と同梱の npm を導入してください。")
         return False
+    cache = SetupReuse(ROOT, name="common-deps", sources=(ROOT / "package.json",
+                       ROOT / "package-lock.json", Path(__file__)))
+    if cache.ready():
+        return True
     try:
         reuse = frontend_dependency_guard(ROOT, 'AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / Git / CPU 共通UI', desktop=False, **({'continue_on_error': True} if continue_on_error else {}))
         if reuse is not None:
             return reuse
+        cache.begin()
         subprocess.run([npm, 'ci', '--include=dev', '--no-fund', '--no-audit'], cwd=ROOT, check=True)
+        cache.save()
         return True
     except (OSError, subprocess.CalledProcessError):
         return False

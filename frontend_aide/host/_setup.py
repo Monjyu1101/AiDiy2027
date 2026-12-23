@@ -41,6 +41,7 @@ FRONTEND_COMMAND = "npm"
 # 単体実行とルートセットアップの両方から共通処理を参照する。
 sys.path.insert(0, str(THIS_DIR.parent.parent / "scripts"))
 from _setup_electron import setup_dependencies
+from _setup_node_reuse import SetupReuse, MESSAGE, aide_generated, electron_files
 from _runtime_requirements import check_project_node_runtime, check_vscode_runtime
 from _setup_path import launcher_directory, ensure_launcher_path, windows_launcher_command, launcher_owner_comment, sync_shared_launcher
 
@@ -268,6 +269,25 @@ def get_installed_extensions(vscode_cli: str, show_versions: bool = False) -> se
         return None
 
 
+def installed_extensions_match_checkout(vscode_cli, extensions):
+    """版が同じでも、別の作業コピーに接続された拡張は再配置する。"""
+    expected = FRONTEND_VSCODE_DIR.parent.parent.resolve()
+    for extension_id, version, _ in extensions:
+        try:
+            result = subprocess.run([vscode_cli, "--locate-extension", extension_id], check=True,
+                                    capture_output=True, text=True, encoding="utf-8", timeout=10)
+            paths = [Path(line.strip()) for line in result.stdout.splitlines() if line.strip()]
+            if len(paths) != 1 or not paths[0].is_absolute():
+                return False
+            marker = json.loads((paths[0] / "aidiy-installation.json").read_text(encoding="utf-8"))
+            package = json.loads((paths[0] / "package.json").read_text(encoding="utf-8"))
+            if marker.get("version") != 1 or Path(marker["root"]).resolve() != expected or package.get("version") != version:
+                return False
+        except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError):
+            return False
+    return True
+
+
 def install_standalone_launcher(*, register_path: bool = True) -> bool:
     """aidiy_code / aidiy_live の単独起動コマンドを配置する。"""
     scripts = {name: FRONTEND_VSCODE_DIR / name / "launch.mjs" for name in ("aidiy_code", "aidiy_live")}
@@ -418,6 +438,25 @@ def setup(choices: dict | None = None) -> bool:
     copy_warnings = choices.setdefault("_setup_warnings", [])
     warning_count = len(copy_warnings)
     continue_on_error = bool(choices.get("continue_on_error"))
+    vscode_cli = find_vscode_cli()
+    roots = (FRONTEND_VSCODE_DIR, FRONTEND_VSCODE_DIR / "aidiy_live")
+    extensions = [get_extension_metadata(root) for root in roots] if vscode_cli else []
+    shared = FRONTEND_VSCODE_DIR.parent
+    shared_outputs, generated = aide_generated(shared)
+    output_files = [FRONTEND_VSCODE_DIR / path for path in (
+        "dist/extension.js", "dist/aidiy_code/server.cjs", "dist/aidiy_live/server.cjs", "aidiy_live/dist/extension.js",
+    )]
+    output_files.extend(data[2] for data in extensions if data is not None)
+    cache = SetupReuse(FRONTEND_VSCODE_DIR, sources=(shared,), excludes=generated,
+                       outputs=(*electron_files(FRONTEND_VSCODE_DIR), *shared_outputs, *output_files),
+                       dependency_roots=(shared,), extra=vscode_cli)
+    if all(data is not None for data in extensions) and cache.ready():
+        print_info(MESSAGE)
+        if vscode_cli and not installed_extensions_match_checkout(vscode_cli, extensions):
+            if not install_extensions(vscode_cli):
+                return False
+        return bool(choices.get("_defer_aide_launchers")) or install_standalone_launcher()
+    cache.begin()
     failed = False
     if not setup_dependencies(
         FRONTEND_VSCODE_DIR, npm_path, label, run_command,
@@ -434,6 +473,8 @@ def setup(choices: dict | None = None) -> bool:
         if not continue_on_error:
             return False
     assets_ok = setup_assets(npm_path, choices=choices, copy_warning_count=warning_count)
+    if assets_ok and not failed and len(copy_warnings) == warning_count and all(data is not None for data in extensions):
+        cache.save()
     if failed:
         print_error("Code / Live: 依存準備に失敗した項目があります。")
     if len(copy_warnings) > warning_count:
@@ -443,7 +484,7 @@ def setup(choices: dict | None = None) -> bool:
 
 
 def setup_assets(npm_path: str, *, choices=None, copy_warning_count=None) -> bool:
-    """導入済み依存から共通UI・Code/Live拡張を必ず再生成し、既存配置処理を使う。"""
+    """明示的な再生成または通常セットアップの生成・配置工程。"""
     label = "Code / Live"
     continue_on_error = bool(choices and choices.get("continue_on_error"))
     failed = False

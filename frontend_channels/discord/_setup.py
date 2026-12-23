@@ -26,6 +26,7 @@ _launcher_spec.loader.exec_module(_launcher)
 install_launcher = _launcher.install_launcher
 sys.path.insert(0, str(THIS_DIR.parent.parent / 'scripts'))
 from _setup_electron import prepare_electron_binary, _runtime_in_use
+from _setup_node_reuse import SetupReuse, MESSAGE, electron_files
 from _runtime_requirements import check_project_node_runtime
 from _setup_processes import snapshot, process_role
 from _cleanup_processes import process_arguments
@@ -108,6 +109,15 @@ def setup(choices=None, *, report=True) -> bool:
     print_info("対象: Discord / Node.js / Vue 3 / TypeScript / Electron")
     if report:
         print_info("外部チャンネル: Discord / Slack")
+    cache = SetupReuse(THIS_DIR, outputs=(*electron_files(THIS_DIR),
+                       THIS_DIR / "panel/view.js", THIS_DIR / "panel/build-manifest.json"))
+    if cache.ready():
+        print_info(MESSAGE)
+        try:
+            return install_launcher(THIS_DIR) is not False
+        except (OSError, ValueError) as exc:
+            print_error(f"Discord: ランチャー登録に失敗しました: {exc}")
+            return False
     # 続行を明示した場合だけ、稼働中でも停止せず可能な処理を試す。
     try:
         if _discord_in_use():
@@ -154,6 +164,7 @@ def setup(choices=None, *, report=True) -> bool:
         [npm, "run", "build:panel"],
         [npm, "run", "check:panel"],
     ]
+    cache.begin()
     for args in commands:
         print_info(f"実行中: {' '.join(args)}")
         if not attempt(' '.join(args[1:]), lambda: subprocess.run(args, cwd=THIS_DIR, env=env, check=True)):
@@ -179,7 +190,9 @@ def setup(choices=None, *, report=True) -> bool:
         return False
     if copy_warnings:
         print_info('[WARN] Discord: 警告あり／Electron配置未確認。画面を閉じてセットアップを再実行してください。')
-    elif report:
+    else:
+        cache.save()
+    if not copy_warnings and report:
         print_success("Discord: aidiy_discord で起動できます。")
     return True
 

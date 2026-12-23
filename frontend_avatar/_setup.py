@@ -38,6 +38,7 @@ FRONTEND_COMMAND = "npm"
 # 単体実行とルートセットアップの両方から共通処理を参照する。
 sys.path.insert(0, str(THIS_DIR.parent / "scripts"))
 from _setup_electron import setup_dependencies
+from _setup_node_reuse import SetupReuse, MESSAGE, electron_files
 from _runtime_requirements import check_project_node_runtime
 from _setup_path import launcher_directory, ensure_launcher_path, windows_launcher_command, launcher_owner_comment, launcher_owned_by, sync_shared_launcher
 
@@ -211,7 +212,14 @@ def setup(choices: dict | None = None) -> bool:
     continue_on_error = bool((choices or {}).get("continue_on_error"))
     copy_warnings = choices.setdefault("_setup_warnings", []) if choices is not None else []
     warning_count = len(copy_warnings)
-    dependencies_ok = setup_dependencies(
+    cache = SetupReuse(FRONTEND_AVATAR_DIR, outputs=electron_files(FRONTEND_AVATAR_DIR),
+                       excludes=tuple(FRONTEND_AVATAR_DIR / name for name in ("dist", "dist-electron")))
+    reused = cache.ready()
+    if reused:
+        print_info(MESSAGE)
+    else:
+        cache.begin()
+    dependencies_ok = reused or setup_dependencies(
         FRONTEND_AVATAR_DIR, npm_command(), label, run_command,
         info=print_info, warning=print_warning, error=print_error,
         continue_on_error=continue_on_error, copy_warnings=copy_warnings,
@@ -231,6 +239,8 @@ def setup(choices: dict | None = None) -> bool:
     if len(copy_warnings) > warning_count:
         print_warning(f"{label}: セットアップ処理は終了しましたが、Electron の配置は未確認です。")
         return True
+    if not reused:
+        cache.save()
     print_success(f"{label}: セットアップが完了しました。")
     print_info("起動方法: aidiy_avatar （または cd frontend_avatar && npm run dev）")
     return True

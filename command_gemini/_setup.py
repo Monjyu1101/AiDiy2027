@@ -24,6 +24,7 @@ ENTRY_PATH = GEMINI_DIR / "aidiy" / "aidiy_gemini.mjs"
 
 sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
 from _runtime_requirements import check_project_node_runtime  # noqa: E402
+from _setup_node_reuse import SetupReuse, MESSAGE
 
 _path_spec = importlib.util.spec_from_file_location("aidiy_gemini_setup_path", PROJECT_ROOT / "scripts" / "_setup_path.py")
 _path_helper = importlib.util.module_from_spec(_path_spec)
@@ -213,7 +214,7 @@ def verify_cli() -> bool:
 
 
 def setup(choices: dict | None = None) -> bool:
-    del choices
+    force = bool((choices or {}).get("_force_node_setup"))
     label = "Gemini"
     print_header(f"{label} セットアップ")
     print_info(f"作業ディレクトリ: {GEMINI_DIR}")
@@ -233,6 +234,15 @@ def setup(choices: dict | None = None) -> bool:
         print_error(f"{label}: npm が見つかりません。")
         return False
 
+    cache = SetupReuse(GEMINI_DIR, npm=npm, outputs=(GEMINI_DIR / "bundle",),
+                       excludes=(*(path / "dist" for path in (GEMINI_DIR / "packages").glob("*")),
+                                 *(GEMINI_DIR / "packages" / name / "src/generated/git-commit.ts"
+                                   for name in ("cli", "core")),
+                                 GEMINI_DIR / "packages/devtools/src/_client-assets.ts"))
+    if not force and cache.ready():
+        print_info(MESSAGE)
+        return install_standalone_launcher()
+    cache.begin()
     env = {**os.environ, "GIT_COMMIT": PIN}
     if not run_command([npm, "ci", "--ignore-scripts", "--no-fund", "--no-audit"], cwd=GEMINI_DIR, env=env):
         print_error(f"{label}: npm ci に失敗しました。")
@@ -242,6 +252,7 @@ def setup(choices: dict | None = None) -> bool:
         return False
     if not verify_cli() or not install_standalone_launcher():
         return False
+    cache.save()
 
     print_success(f"{label}: セットアップが完了しました。")
     print_info(f"  起動: {PROGRAM_NAME}")

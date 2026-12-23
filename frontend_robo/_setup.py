@@ -10,7 +10,7 @@ import sys
 import venv
 
 sys.dont_write_bytecode = True
-from _robo_electron import check_closed, node_tools, prepare
+from _robo_electron import check_closed, node_tools, prepare, setup_reuse
 import _robo_launcher as launcher
 from _robo_messages import error, header, info, ok
 from esp32dev.tools import setup as setup_esp32dev
@@ -70,7 +70,16 @@ def setup():
         環境.mkdir()
         所有印.write_text(識別子, encoding="utf-8")
     専用か確認()
+    cache, message = setup_reuse(製品, 環境, outputs=(
+        環境 / "venv/pyvenv.cfg", モジュール / "pxt/cli.js", モジュール / "pxt-microbit/package.json",
+        モジュール / "pxtcli.json", モジュール / ".package-lock.json",
+    ))
+    if 専用Python.is_file() and cache.ready():
+        info(message)
+        launcher.install(製品, "aidiy_tinybit")
+        return
     停止を確認()
+    cache.begin()
     info("1/3 音声・USB 転送用の Python を準備しています。")
     if not 専用Python.is_file():
         venv.create(環境 / "venv", with_pip=True)
@@ -82,6 +91,7 @@ def setup():
     prepare(環境, "Tiny:bit", npm)
     info("3/3 aidiy_tinybit の起動確認とランチャー登録を実行します。")
     launcher.install(製品, "aidiy_tinybit")
+    cache.save()
 
 
 if __name__ == "__main__":

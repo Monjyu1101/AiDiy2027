@@ -33,6 +33,7 @@ _launcher_spec.loader.exec_module(_launcher)
 install_launcher = _launcher.install_launcher
 sys.path.insert(0, str(THIS_DIR.parents[1] / 'scripts'))
 from _setup_electron import prepare_electron_binary, frontend_dependency_guard
+from _setup_node_reuse import SetupReuse, MESSAGE, aide_generated, electron_files
 from _runtime_requirements import check_project_node_runtime
 
 
@@ -92,10 +93,32 @@ def setup(choices=None) -> bool:
     if not npm:
         print_error("Node.js 22.13 以降と npm を導入してください。")
         return False
+    vue = THIS_DIR.parent
+    web_only = (os.environ.get('CODESPACES') == 'true'
+                or (sys.platform.startswith('linux') and not (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')))
+                or os.environ.get('ELECTRON_SKIP_BINARY_DOWNLOAD') == '1')
+    shared_outputs, generated = aide_generated(vue)
+    cache = SetupReuse(THIS_DIR, sources=(vue,), excludes=generated, dependency_roots=(vue,),
+                       outputs=(*electron_files(THIS_DIR, binary=not web_only), *shared_outputs), extra=web_only)
+    if cache.ready():
+        print_info(MESSAGE)
+        if choices and choices.get("_defer_aide_launchers"):
+            return True
+        try:
+            return install_launcher(THIS_DIR) is not False
+        except (OSError, ValueError) as exc:
+            print_error(f"AIDE: ランチャー登録に失敗しました: {exc}")
+            return False
+    cache.begin()
     if choices and choices.get("continue_on_error"):
-        return _setup_best_effort(npm, choices)
+        warning_count = len(choices.get("_setup_warnings", []))
+        result = _setup_best_effort(npm, choices)
+        if result and len(choices.get("_setup_warnings", [])) == warning_count:
+            cache.save()
+        return result
     # ロックファイルがあれば再現性のある npm ci、初回だけ npm install で作る。
     command = "ci" if (THIS_DIR / "package-lock.json").exists() else "install"
+    updated = True
     try:
         # 起動中のElectronを壊さず、依存が一致するときだけ配置済み資産を使う。
         reuse = frontend_dependency_guard(
@@ -140,6 +163,8 @@ def setup(choices=None) -> bool:
     except (OSError, subprocess.CalledProcessError):
         print_error("AIDE の依存導入または aidiy_aide の登録に失敗しました。")
         return False
+    if updated:
+        cache.save()
     if not (choices and choices.get("aide")):
         print_success("AIDE: aidiy_aide で起動できます。")
     return True
