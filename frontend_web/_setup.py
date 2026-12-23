@@ -32,7 +32,7 @@ FRONTEND_WEB_DIR = THIS_DIR
 FRONTEND_COMMAND = "npm"
 sys.path.insert(0, str(THIS_DIR.parent / "scripts"))
 from _runtime_requirements import check_project_node_runtime
-from _setup_node_reuse import SetupReuse
+from _setup_node_reuse import SetupReuse, print_reused
 
 AUTO_MODE = False
 
@@ -177,7 +177,7 @@ def setup(choices: dict | None = None) -> bool:
 
     cache = SetupReuse(FRONTEND_WEB_DIR, excludes=(FRONTEND_WEB_DIR / "dist",))
     if cache.ready():
-        print_info("☆ソース変更無し、依存の導入・更新を省略します。")
+        print_reused("ソース変更無し、依存の導入・更新を省略します。")
         return True
     cache.begin()
     if not run_command([npm_command(), "install"], cwd=FRONTEND_WEB_DIR):

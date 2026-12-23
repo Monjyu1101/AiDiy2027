@@ -186,9 +186,9 @@ def setup_piecar(root=PIECAR, *, direct=False):
         cache, message = setup_reuse(root, work, outputs=(work / "venv/pyvenv.cfg",))
         if python.is_file() and cache.ready():
             if direct and os.name != "nt":
-                info("☆ソース変更無し、Direct版のビルド環境を再利用します。")
+                warn("ソース変更無し、Direct版のビルド環境を再利用します。")
             else:
-                info(message)
+                warn(message)
                 launcher.install(root, program)
             return
         _停止確認(work, root, direct)

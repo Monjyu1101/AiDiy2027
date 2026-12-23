@@ -13,7 +13,7 @@ if str(ROBO) not in sys.path:
 
 import _robo_electron as electron
 import _robo_launcher as launcher
-from _robo_messages import info, ok
+from _robo_messages import info, ok, warn
 
 PROGRAM = "aidiy_esp32dev"
 OWNER = PROGRAM + "_v1"
@@ -54,7 +54,7 @@ def setup(root=ROOT):
         cache, message = electron.setup_reuse(root, work)
         reused = cache.ready()
         if reused:
-            info(message)
+            warn(message)
         else:
             electron.check_closed(work, "ESP32 Dev")
             cache.begin()

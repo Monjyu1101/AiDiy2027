@@ -26,7 +26,7 @@ install_launcher = _launcher.install_launcher
 sys.path.insert(0, str(THIS_DIR.parent.parent / 'scripts'))
 from _runtime_requirements import check_project_node_runtime
 from _setup_electron import prepare_electron_binary, _runtime_in_use
-from _setup_node_reuse import SetupReuse, MESSAGE, electron_files
+from _setup_node_reuse import SetupReuse, print_reused, electron_files
 from slack_processes import slack_tree_pids
 
 
@@ -85,7 +85,7 @@ def setup(choices=None, *, report=True) -> bool:
     cache = SetupReuse(THIS_DIR, outputs=(*electron_files(THIS_DIR),
                        THIS_DIR / "panel/view.js", THIS_DIR / "panel/build-manifest.json"))
     if cache.ready():
-        print_info(MESSAGE)
+        print_reused()
         try:
             return install_launcher(THIS_DIR) is not False
         except (OSError, ValueError) as exc:

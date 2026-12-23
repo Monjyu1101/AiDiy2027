@@ -38,7 +38,7 @@ FRONTEND_COMMAND = "npm"
 # 単体実行とルートセットアップの両方から共通処理を参照する。
 sys.path.insert(0, str(THIS_DIR.parent / "scripts"))
 from _setup_electron import setup_dependencies
-from _setup_node_reuse import SetupReuse, MESSAGE, electron_files
+from _setup_node_reuse import SetupReuse, print_reused, electron_files
 from _runtime_requirements import check_project_node_runtime
 from _setup_path import launcher_directory, ensure_launcher_path, windows_launcher_command, launcher_owner_comment, launcher_owned_by, sync_shared_launcher
 
@@ -217,7 +217,7 @@ def setup(choices: dict | None = None) -> bool:
                        excludes=tuple(FRONTEND_AVATAR_DIR / name for name in ("dist", "dist-electron")))
     reused = cache.ready()
     if reused:
-        print_info(MESSAGE)
+        print_reused()
     else:
         cache.begin()
     dependencies_ok = reused or setup_dependencies(

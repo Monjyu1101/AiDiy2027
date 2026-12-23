@@ -50,7 +50,7 @@ sys.path.insert(0, str(THIS_DIR))
 sys.path.insert(0, str(THIS_DIR.parent / "scripts"))
 from db_mcp_names import DB_MCP_RENAMES, migrated_db_endpoint
 from _runtime_requirements import python_requirement
-from _setup_node_reuse import SetupReuse
+from _setup_node_reuse import SetupReuse, print_reused
 from _cli_mcp_settings import MUSE_MCP_KEYS, get_grok_config_path, get_muse_config_path, mcp_section_key
 PROJECT_ROOT = THIS_DIR.parent
 BASE_DIR = PROJECT_ROOT
@@ -832,7 +832,7 @@ def setup_mcp_module(module: dict) -> bool:
             return False
         cache = SetupReuse(mcp_dir, sources=(mcp_dir, Path(__file__)))
         if cache.ready():
-            print_info("☆ソース変更無し、npm install を省略します。")
+            print_reused("ソース変更無し、npm install を省略します。")
         else:
             cache.begin()
             if not run_command([npm_command(), "install"], cwd=mcp_dir):

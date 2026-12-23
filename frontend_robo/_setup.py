@@ -12,7 +12,7 @@ import venv
 sys.dont_write_bytecode = True
 from _robo_electron import check_closed, node_tools, prepare, setup_reuse
 import _robo_launcher as launcher
-from _robo_messages import error, header, info, ok
+from _robo_messages import error, header, info, ok, warn
 from esp32dev.tools import setup as setup_esp32dev
 from _robo_targets import 対象引数, 対象確認, 選択処理, setup_piecar, setup_piecar_direct
 製品 = Path(__file__).resolve().parent / "tinybit"
@@ -75,7 +75,7 @@ def setup():
         モジュール / "pxtcli.json", モジュール / ".package-lock.json",
     ))
     if 専用Python.is_file() and cache.ready():
-        info(message)
+        warn(message)
         launcher.install(製品, "aidiy_tinybit")
         return
     停止を確認()

@@ -59,7 +59,7 @@ MODEL_DATA_DIR = PI_DIR / "packages" / "ai" / "src" / "providers" / "data"
 
 sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
 from _runtime_requirements import check_project_node_runtime  # noqa: E402
-from _setup_node_reuse import SetupReuse, MESSAGE
+from _setup_node_reuse import SetupReuse, print_reused
 
 _path_spec = importlib.util.spec_from_file_location("aidiy_pi_setup_path", PROJECT_ROOT / "scripts" / "_setup_path.py")
 _path_helper = importlib.util.module_from_spec(_path_spec)
@@ -310,7 +310,7 @@ def setup(choices: dict | None = None) -> bool:
 
     cache = SetupReuse(PI_DIR, outputs=(MODEL_DATA_DIR,))
     if not force and cache.ready():
-        print_info(MESSAGE)
+        print_reused()
         return install_standalone_launcher()
     cache.begin()
     # lockfile が依存の正。lifecycle script は Pi の方針どおり実行しない。

@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
-from _setup_node_reuse import MESSAGE, SetupReuse, electron_files
+from _setup_node_reuse import MESSAGE, SetupReuse, electron_files, print_reused
 
 
 def load(folder):
@@ -47,6 +47,20 @@ class SetupReuseTest(unittest.TestCase):
         self.cache.begin()
         self.cache.save()
         self.assertTrue(self.cache.ready())
+
+    def test_reuse_message_uses_warning_color_and_label(self):
+        plain = "[WARN] ソース変更無し、リンクだけ再接続します。\n"
+        with patch.dict(os.environ):
+            os.environ.pop("NO_COLOR", None)
+            for tty, expected in ((True, f"\033[93m{plain.rstrip()}\033[0m\n"),
+                                  (False, plain)):
+                with redirect_stdout(io.StringIO()) as output, patch.object(output, "isatty", return_value=tty):
+                    print_reused()
+                self.assertEqual(output.getvalue(), expected)
+            os.environ["NO_COLOR"] = "1"
+            with redirect_stdout(io.StringIO()) as output, patch.object(output, "isatty", return_value=True):
+                print_reused()
+            self.assertEqual(output.getvalue(), plain)
 
     def test_temp_is_ignored_and_incomplete_run_cannot_be_reused(self):
         self.assertFalse(self.cache.ready())

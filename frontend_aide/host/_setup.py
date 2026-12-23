@@ -41,7 +41,7 @@ FRONTEND_COMMAND = "npm"
 # 単体実行とルートセットアップの両方から共通処理を参照する。
 sys.path.insert(0, str(THIS_DIR.parent.parent / "scripts"))
 from _setup_electron import setup_dependencies
-from _setup_node_reuse import SetupReuse, MESSAGE, aide_generated, electron_files
+from _setup_node_reuse import SetupReuse, print_reused, aide_generated, electron_files
 from _runtime_requirements import check_project_node_runtime, check_vscode_runtime
 from _setup_path import launcher_directory, ensure_launcher_path, windows_launcher_command, launcher_owner_comment, sync_shared_launcher
 
@@ -451,7 +451,7 @@ def setup(choices: dict | None = None) -> bool:
                        outputs=(*electron_files(FRONTEND_VSCODE_DIR), *shared_outputs, *output_files),
                        dependency_roots=(shared,), extra=vscode_cli)
     if all(data is not None for data in extensions) and cache.ready():
-        print_info(MESSAGE)
+        print_reused()
         if vscode_cli and not installed_extensions_match_checkout(vscode_cli, extensions):
             if not install_extensions(vscode_cli):
                 return False

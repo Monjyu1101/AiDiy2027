@@ -24,7 +24,7 @@ ENTRY_PATH = GEMINI_DIR / "aidiy" / "aidiy_gemini.mjs"
 
 sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
 from _runtime_requirements import check_project_node_runtime  # noqa: E402
-from _setup_node_reuse import SetupReuse, MESSAGE
+from _setup_node_reuse import SetupReuse, print_reused
 
 _path_spec = importlib.util.spec_from_file_location("aidiy_gemini_setup_path", PROJECT_ROOT / "scripts" / "_setup_path.py")
 _path_helper = importlib.util.module_from_spec(_path_spec)
@@ -245,7 +245,7 @@ def setup(choices: dict | None = None) -> bool:
                                    for name in ("cli", "core", "test-utils")),
                                  GEMINI_DIR / "evals/logs", GEMINI_DIR / "temp_agents"))
     if not force and cache.ready():
-        print_info(MESSAGE)
+        print_reused()
         return install_standalone_launcher()
     cache.begin()
     env = {**os.environ, "GIT_COMMIT": PIN}

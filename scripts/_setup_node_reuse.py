@@ -9,7 +9,7 @@ import stat
 import sys
 import tempfile
 
-MESSAGE = "☆ソース変更無し、リンクだけ再接続します。"
+MESSAGE = "ソース変更無し、リンクだけ再接続します。"
 # Match only exact temp directory names, not similarly named sources such as temp_helpers.
 TEMP_DIRS = {"temp", "_temp", ".temp", "tmp", "_tmp", ".tmp"}
 OS_METADATA = {"desktop.ini", "thumbs.db", ".ds_store"}
@@ -24,6 +24,14 @@ FLAGS = (
     "npm_config_platform", "npm_config_arch", "npm_config_omit", "npm_config_ignore_scripts",
 )
 REPARSE = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+
+
+def print_reused(message=MESSAGE, *, label=None):
+    """正常な省略を、通常のセットアップと見分けやすい警告表示にする。"""
+    line = f"[WARN] {label}: {message}" if label else f"[WARN] {message}"
+    if sys.stdout.isatty() and "NO_COLOR" not in os.environ:
+        line = f"\033[93m{line}\033[0m"
+    print(line, flush=True)
 
 
 def linked(p):

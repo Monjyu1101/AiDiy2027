@@ -33,7 +33,7 @@ _launcher_spec.loader.exec_module(_launcher)
 install_launcher = _launcher.install_launcher
 sys.path.insert(0, str(THIS_DIR.parents[1] / 'scripts'))
 from _setup_electron import prepare_electron_binary, frontend_dependency_guard
-from _setup_node_reuse import SetupReuse, MESSAGE, aide_generated, electron_files
+from _setup_node_reuse import SetupReuse, print_reused, aide_generated, electron_files
 from _runtime_requirements import check_project_node_runtime
 
 
@@ -101,7 +101,7 @@ def setup(choices=None) -> bool:
     cache = SetupReuse(THIS_DIR, sources=(vue,), excludes=generated, dependency_roots=(vue,),
                        outputs=(*electron_files(THIS_DIR, binary=not web_only), *shared_outputs), extra=web_only)
     if cache.ready():
-        print_info(MESSAGE)
+        print_reused()
         if choices and choices.get("_defer_aide_launchers"):
             return True
         try:

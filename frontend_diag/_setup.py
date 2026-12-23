@@ -17,7 +17,7 @@ import tempfile
 
 THIS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(THIS_DIR.parent / "scripts"))
-from _setup_node_reuse import SetupReuse, MESSAGE, electron_files
+from _setup_node_reuse import SetupReuse, print_reused, electron_files
 
 
 class Colors:
@@ -123,7 +123,7 @@ def setup_ui_dependencies(npm=None):
         return False
     cache = SetupReuse(ui, sources=(ui, Path(__file__)), npm=npm, label="Diag UI")
     if cache.ready():
-        print_info(f"Diag UI: {MESSAGE}")
+        print_reused(label="Diag UI")
         return True
     cache.begin()
     print_info('Diag UI の開発用依存（@vue/compiler-sfc など）を導入します: npm ci')
@@ -176,7 +176,7 @@ def setup_desktop(*, continue_on_error=False, copy_warnings=None):
                        excludes=(THIS_DIR / "ui",), outputs=electron_files(THIS_DIR))
     reused = cache.ready()
     if reused:
-        print_info(f"Diag Electron: {MESSAGE}")
+        print_reused(label="Diag Electron")
     else:
         cache.begin()
     warning_count = len(copy_warnings or ())
