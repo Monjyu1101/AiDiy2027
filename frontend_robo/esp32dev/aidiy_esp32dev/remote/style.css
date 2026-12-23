@@ -1,10 +1,41 @@
-/* Tiny:bit と同じタイトル、表示パネル、操作パネル。 */
+/* 共通Roboのタイトル・窓操作を使い、編集と送信済みを分ける。 */
 [hidden]{display:none!important}
 header strong{flex:1}
-main .monitor{min-height:320px;display:grid;place-items:center;background:#080d15}
-#preview{width:min(100%,240px);height:auto;aspect-ratio:3 / 4;background:#000}
-.controller label,.controller input[type=file],.controller textarea,.controller progress{display:block;width:100%;margin:.5rem 0;box-sizing:border-box}
-.controller textarea{resize:vertical;min-height:6rem;background:#0d1521;color:#edf4fc;border:1px solid #40536d;padding:.6rem;border-radius:.4rem;font:inherit}
-.esp-tabs{justify-content:start;gap:.5rem;margin-top:1rem}
-.esp-tabs [aria-pressed=true]{border-color:#58cdf0;color:#9de7ff}
-#detail{overflow-wrap:anywhere}
+main{grid-template-columns:minmax(220px, .78fr) minmax(0, 1.65fr);gap:14px}
+main .sent-view,main .esp-editor{min-width:0;min-height:0;overflow:auto;align-content:start}
+main .sent-view{grid-template-rows:auto auto}
+main .esp-editor{grid-template-rows:auto auto auto}
+.esp-monitor{container-type:normal;display:grid;place-items:center;padding:12px;background:#080d15;min-height:0;aspect-ratio:auto}
+.sent-view .esp-monitor{min-height:176px}
+.sent-view .esp-monitor:has(canvas:not([hidden])){min-height:0;justify-self:center;width:fit-content;max-width:100%}
+.esp-monitor:has(canvas:not([hidden]))::before,.esp-monitor:has(canvas:not([hidden]))::after{display:none}
+.esp-monitor canvas{max-width:100%;max-height:365px;width:auto;height:auto;object-fit:contain;border:1px solid #354659;background:#000}
+#sent-empty{padding:12px;color:#a7b6c8;text-align:center;font-size:13px}
+.editor-head{justify-content:flex-start;gap:10px;flex-wrap:wrap}
+.editor-head #connect{margin-left:auto}
+.edit-grid{display:grid;grid-template-columns:minmax(200px,1fr) minmax(150px,1fr);gap:16px}
+.edit-fields,.draft-view{min-width:0}
+.edit-fields fieldset{border:1px solid #2a3b51;margin:0 0 12px;padding:6px 10px 10px;border-radius:6px}
+.edit-fields fieldset input{vertical-align:middle}
+.edit-fields fieldset label+label{margin-left:14px}
+.field-label,.font-control{display:block;margin:10px 0 5px}
+.image-actions,.colors,.send-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.colors label{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.file-choose{position:relative;display:inline-flex;align-items:center;min-height:32px;padding:5px 12px;border:1px solid #40536d;border-radius:6px;background:#142438;cursor:pointer}
+.file-choose:focus-within{outline:2px solid #8cdcf0;outline-offset:2px}
+.file-choose input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.file-name{font-size:12px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:4px 0;color:#a7b6c8}
+.colors input[type=color]{width:38px;height:30px;padding:2px}
+.esp-editor textarea,.font-control input{background:#0d1521;color:#edf4fc;border:1px solid #40536d;border-radius:5px;font:inherit;padding:6px}
+.esp-editor textarea{display:block;resize:vertical;width:100%;box-sizing:border-box;min-height:70px}
+.font-control input{width:68px}
+.fit-note{min-height:1.25em;color:#f4ce84;font-size:12px;margin:3px 0}
+.draft-view h3{font-size:14px;margin:0}
+.draft-view .row{flex-wrap:wrap;margin-bottom:6px}
+.draft-view .monitor{min-height:0;justify-self:center;width:fit-content;max-width:100%;margin-inline:auto}
+.draft-view canvas{max-height:272px}
+.send-bar{gap:10px;align-items:center}
+.send-bar #send{width:auto;margin:0}
+.send-bar #detail{margin:0;overflow-wrap:anywhere;font-size:12px;flex:1;min-width:160px}
+@media(max-width:900px){.edit-grid{grid-template-columns:1fr}.draft-view canvas{max-height:230px}}
+@media(max-width:620px){main{grid-template-columns:1fr}.sent-view .esp-monitor{min-height:165px}}

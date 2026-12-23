@@ -20,22 +20,50 @@
   <button data-window="終了" aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
 </header>
 <main>
-  <section class="view" aria-label="表示プレビュー">
-    <div class="row"><h2>表示プレビュー</h2><span>2.8インチ · 240 × 320</span></div>
-    <div class="monitor"><canvas id="preview" width="240" height="320" aria-label="ESP32に送る画面"></canvas></div>
-  </section>
-  <section class="controller">
-    <div class="row"><h2>画面に送る</h2><span class="state" id="status" role="status">未接続</span></div>
-    <button type="button" class="primary" id="connect">Bluetooth で接続</button>
-    <div class="esp-tabs row" role="group" aria-label="送る内容">
-      <button type="button" data-mode="image" aria-pressed="false">画像</button>
-      <button type="button" data-mode="text" aria-pressed="true">メッセージ</button>
+  <section class="view sent-view" aria-labelledby="sent-title">
+    <div class="row"><h2 id="sent-title">最終送信結果</h2><span class="state" id="sent-size">未送信</span></div>
+    <div class="monitor esp-monitor">
+      <p id="sent-empty">送信に成功すると、ここに表示されます。</p>
+      <canvas id="sent" hidden aria-label="ESP32が表示済みと応答した画面"></canvas>
     </div>
-    <div id="imagePane" hidden><label for="image">画像ファイル</label><input id="image" type="file" accept="image/png,image/jpeg,image/webp"></div>
-    <div id="textPane"><label for="message">メッセージ</label><textarea id="message" rows="6" maxlength="96" placeholder="日本語・改行に対応"></textarea></div>
-    <button type="button" class="primary" id="send" disabled>本体に表示</button>
-    <progress id="progress" hidden max="1" value="0" aria-label="転送の進捗"></progress>
-    <p id="detail" aria-live="polite">Wi-Fi不要。接続中も、表示ボタンを押すまで送信しません。</p>
+  </section>
+  <section class="controller esp-editor" aria-labelledby="edit-title">
+    <div class="row editor-head">
+      <h2 id="edit-title">表示設定</h2>
+      <span class="state" id="status" role="status">未接続</span>
+      <button type="button" id="connect">Bluetooth で接続</button>
+    </div>
+    <div class="edit-grid">
+      <div class="edit-fields">
+        <fieldset><legend>縦横表示</legend>
+          <label><input type="radio" name="orientation" value="portrait" checked> 縦</label>
+          <label><input type="radio" name="orientation" value="landscape"> 横</label>
+        </fieldset>
+        <div class="field-label" id="image-label">背景画像</div>
+        <div class="image-actions">
+          <label class="file-choose"><input id="image" aria-labelledby="image-label" type="file" accept="image/png,image/jpeg,image/webp"><span>選択</span></label>
+          <button type="button" id="clear-image" disabled>解除</button>
+        </div>
+        <span class="file-name" id="image-name">画像なし</span>
+        <div class="colors">
+          <label>背景色 <input type="color" id="background" value="#000000"></label>
+          <label>文字色 <input type="color" id="foreground" value="#ffffff"></label>
+        </div>
+        <label class="field-label" for="message">表示テキスト</label>
+        <textarea id="message" rows="4" maxlength="240" placeholder="入力した文字を画面中央に表示"></textarea>
+        <label class="font-control" for="font-size">フォントサイズ <input type="number" id="font-size" min="12" max="96" step="1" value="28"> px</label>
+        <p class="fit-note" id="fit-note"></p>
+      </div>
+      <div class="draft-view">
+        <div class="row"><h3>送信プレビュー</h3><span class="state" id="draft-size">240 × 320</span></div>
+        <div class="monitor esp-monitor"><canvas id="preview" width="240" height="320" aria-label="編集内容の送信プレビュー"></canvas></div>
+      </div>
+    </div>
+    <div class="send-bar">
+      <button type="button" class="primary" id="send" disabled>本体に表示</button>
+      <progress id="progress" hidden max="1" value="0" aria-label="転送の進捗"></progress>
+      <p id="detail" aria-live="polite">「本体に表示」を押すまで送信しません。</p>
+    </div>
   </section>
 </main>
 <dialog id="select"><h2>Bluetooth 機器を選択</h2><div id="devices"></div><button type="button" id="cancel">キャンセル</button></dialog>

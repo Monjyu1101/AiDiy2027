@@ -22,7 +22,7 @@ static bool locked(){return xSemaphoreTake(mutex,portMAX_DELAY)==pdTRUE;}
 static void unlock(){xSemaphoreGive(mutex);}
 static bool authorized(const NimBLEConnInfo &info){return info.getConnHandle()==active&&info.isEncrypted()&&info.isAuthenticated();}
 static void idleScreen(){
-  tft.fillScreen(TFT_BLACK);tft.setTextColor(TFT_WHITE,TFT_BLACK);
+  tft.setRotation(0);tft.fillScreen(TFT_BLACK);tft.setTextColor(TFT_WHITE,TFT_BLACK);
   tft.drawCentreString("AiDiy ESP32 Dev",120,120,4);
   tft.drawCentreString("Bluetooth display",120,160,2);
 }
@@ -70,18 +70,15 @@ class Characteristics : public NimBLECharacteristicCallbacks {
 };
 static ServerCallbacks serverCallbacks;
 static Characteristics callbacks;
-static uint16_t rgb332(uint8_t p){
-  return (((p>>5)*31/7)<<11)|((((p>>2)&7)*63/7)<<5)|((p&3)*31/3);
-}
 static void paint(){
-  static uint16_t line[240];
+  static uint16_t line[320];
+  const bool sideways=aidiy::landscape(receiver.mode);
+  const unsigned width=sideways?320:240,height=sideways?240:320;
+  tft.setRotation(sideways?1:0);
   tft.startWrite();
-  for(unsigned y=0;y<320;y++){
-    for(unsigned x=0;x<240;x++){
-      if(receiver.mode==1)line[x]=rgb332(receiver.pixels[(y/2)*120+x/2]);
-      else{const auto i=y*240+x;line[x]=(receiver.pixels[i/8]&(128>>(i%8)))?TFT_WHITE:TFT_BLACK;}
-    }
-    tft.pushImage(0,y,240,1,line);
+  for(unsigned y=0;y<height;y++){
+    for(unsigned x=0;x<width;x++)line[x]=aidiy::pixel(receiver.pixels,receiver.mode,x,y);
+    tft.pushImage(0,y,width,1,line);
   }
   tft.endWrite();
 }
@@ -114,7 +111,7 @@ void loop(){
     if(displayPin){
       displayPin=false;pinVisible=true;
       char number[7];snprintf(number,sizeof(number),"%06lu",static_cast<unsigned long>(pinCode));
-      tft.fillScreen(TFT_BLACK);tft.setTextColor(TFT_WHITE,TFT_BLACK);
+      tft.setRotation(0);tft.fillScreen(TFT_BLACK);tft.setTextColor(TFT_WHITE,TFT_BLACK);
       tft.drawCentreString("Bluetooth pairing",120,110,2);tft.drawCentreString(number,120,154,4);
     }
     if(clearPin){clearPin=false;if(pinVisible){pinVisible=false;idleScreen();}}

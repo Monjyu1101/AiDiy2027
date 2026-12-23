@@ -2,10 +2,11 @@
 const api=window.リモコン, protocol=ESP32DEV_PROTOCOL
 const $=id=>document.getElementById(id)
 const chooseDevice=setupRoboPicker(document,api)
-const canvas=$('preview'),ctx=canvas.getContext('2d')
-const source=document.createElement('canvas'),draw=source.getContext('2d',{willReadFrequently:true})
-let kind='text',bitmap=null,imageRun=0,device,writer,status,connecting=false,sending, pairingId
+const source=document.createElement('canvas'),mask=source.getContext('2d',{willReadFrequently:true})
+const imageSource=document.createElement('canvas'),photoCtx=imageSource.getContext('2d',{willReadFrequently:true})
+let bitmap=null,filename='',imageRun=0,imageLoading=false,draft,device,writer,status,connecting=false,sending,pairingId
 const report=text=>{$('detail').textContent=text}
+const graphemes=new Intl.Segmenter('ja',{granularity:'grapheme'})
 function withDeadline(promise,ms,message){
   let timer
   return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(message)),ms)})]).finally(()=>clearTimeout(timer))
@@ -14,50 +15,89 @@ function labels(){
   $('status').textContent=sending?'送信中':writer?'接続中':connecting?'接続処理中':'未接続'
   $('connect').textContent=writer?'接続を切る':'Bluetooth で接続'
   $('connect').disabled=connecting
-  $('send').disabled=!writer||!!sending||!(kind==='text'?$('message').value.trim():bitmap)
+  $('send').disabled=!writer||!!sending||!draft||imageLoading
+  $('clear-image').disabled=!bitmap&&!imageLoading
+  $('background').disabled=!!bitmap
+  $('image-name').textContent=imageLoading?'読込中…':filename||'画像なし'
+  $('image-name').title=filename
+}
+function rgb(value){return [1,3,5].map(i=>parseInt(value.slice(i,i+2),16))}
+function describe(frame){return (frame.width>frame.height?'横':'縦')+' · '+frame.width+' × '+frame.height}
+function display(canvas,frame){
+  canvas.width=frame.width;canvas.height=frame.height
+  const context=canvas.getContext('2d')
+  context.putImageData(new ImageData(protocol.pixels(frame),frame.width,frame.height),0,0)
+}
+function wrap(text,width){
+  const lines=[]
+  for(const paragraph of text.split('\n')){
+    let line=''
+    for(const item of graphemes.segment(paragraph)){
+      const grapheme=item.segment
+      if(line&&mask.measureText(line+grapheme).width>width){lines.push(line);line=''}
+      line+=grapheme
+    }
+    lines.push(line)
+  }
+  return lines
+}
+function textLayer(text,width,height,fontSize){
+  source.width=width;source.height=height
+  mask.fillStyle='#fff';mask.font='bold '+fontSize+'px sans-serif';mask.textAlign='center';mask.textBaseline='alphabetic'
+  const lines=wrap(text,width-24), lineHeight=Math.ceil(fontSize*1.24)
+  const metrics=mask.measureText('あAg'), ascent=metrics.fontBoundingBoxAscent||fontSize*.8,descent=metrics.fontBoundingBoxDescent||fontSize*.2
+  const count=Math.max(1,Math.floor((height-24-ascent-descent)/lineHeight)+1)
+  const truncated=lines.length>count, visible=lines.slice(0,count)
+  if(truncated){
+    const last=[...graphemes.segment(visible.at(-1))].map(item=>item.segment)
+    while(last.length&&mask.measureText(last.join('')+'…').width>width-24)last.pop()
+    visible[visible.length-1]=last.join('')+'…'
+  }
+  const baseline=(height-(visible.length-1)*lineHeight+ascent-descent)/2
+  visible.forEach((line,i)=>mask.fillText(line,width/2,baseline+i*lineHeight,width-24))
+  $('fit-note').textContent=truncated?'画面に収まらない末尾は「…」で表示します。':''
+  return mask.getImageData(0,0,width,height).data
 }
 function update(){
-  const {width,height}=protocol.MODES[kind]
-  if(source.width!==width||source.height!==height){source.width=width;source.height=height}
-  draw.fillStyle='#000';draw.fillRect(0,0,width,height)
-  if(kind==='image'&&bitmap){
-    const scale=Math.min(width/bitmap.width,height/bitmap.height)
-    const w=Math.round(bitmap.width*scale),h=Math.round(bitmap.height*scale)
-    draw.drawImage(bitmap,Math.floor((width-w)/2),Math.floor((height-h)/2),w,h)
+  const landscape=document.querySelector('[name="orientation"]:checked').value==='landscape'
+  const width=landscape?320:240,height=landscape?240:320
+  const background=rgb($('background').value),foreground=rgb($('foreground').value)
+  const fontSize=Math.min(96,Math.max(12,$('font-size').valueAsNumber||28))
+  let photo
+  if(bitmap){
+    const w=width/2,h=height/2
+    imageSource.width=w;imageSource.height=h
+    photoCtx.fillStyle='#000';photoCtx.fillRect(0,0,w,h)
+    const scale=Math.max(w/bitmap.width,h/bitmap.height),dw=bitmap.width*scale,dh=bitmap.height*scale
+    photoCtx.drawImage(bitmap,(w-dw)/2,(h-dh)/2,dw,dh)
+    photo=photoCtx.getImageData(0,0,w,h).data
   }
-  if(kind==='text'){
-    draw.fillStyle='#fff';draw.font='bold 25px sans-serif';draw.textAlign='center';draw.textBaseline='middle'
-    const result=[]
-    for(const paragraph of $('message').value.split('\n')){
-      let line=''
-      for(const letter of paragraph){
-        if(line&&draw.measureText(line+letter).width>216){result.push(line);line=''}
-        line+=letter
-      }
-      result.push(line)
-    }
-    const lines=result.length>9?[...result.slice(0,8),'…']:result
-    lines.forEach((line,n)=>draw.fillText(line,width/2,height/2+(n-(lines.length-1)/2)*31))
-  }
-  ctx.imageSmoothingEnabled=false;ctx.drawImage(source,0,0,canvas.width,canvas.height)
-  labels()
+  draft=protocol.compose({landscape,background,foreground,mask:textLayer($('message').value,width,height,fontSize),photo})
+  display($('preview'),draft);$('draft-size').textContent=describe(draft);labels()
 }
-for(const button of document.querySelectorAll('[data-mode]'))button.onclick=()=>{
-  kind=button.dataset.mode
-  for(const item of document.querySelectorAll('[data-mode]'))item.setAttribute('aria-pressed',String(item===button))
-  $('textPane').hidden=kind!=='text';$('imagePane').hidden=kind!=='image';update()
+for(const field of document.querySelectorAll('#message,#background,#foreground,#font-size,[name="orientation"]')){
+  field.addEventListener('input',update)
 }
-$('message').oninput=update
+$('font-size').addEventListener('change',()=>{
+  $('font-size').value=String(Math.min(96,Math.max(12,Math.round($('font-size').valueAsNumber||28))))
+  update()
+})
+$('clear-image').onclick=()=>{
+  imageRun++;imageLoading=false;bitmap?.close();bitmap=null;filename='';$('image').value='';update()
+}
 $('image').onchange=async()=>{
-  const run=++imageRun,file=$('image').files[0]
-  bitmap?.close();bitmap=null;update()
+  const file=$('image').files[0]
+  $('image').value=''
   if(!file)return
-  if(file.size>10*1024*1024||!['image/png','image/jpeg','image/webp'].includes(file.type)){report('10MB以下のPNG・JPEG・WebPを選んでください。');return}
+  const run=++imageRun
+  if(file.size>10*1024*1024||!['image/png','image/jpeg','image/webp'].includes(file.type)){imageLoading=false;labels();report('10MB以下のPNG・JPEG・WebPを選んでください。');return}
+  imageLoading=true;labels()
   try{
     const decoded=await createImageBitmap(file)
     if(run!==imageRun){decoded.close();return}
-    bitmap=decoded;update();report('プレビューを用意しました。')
+    bitmap?.close();bitmap=decoded;filename=file.name;report('背景画像を選択しました。')
   }catch{if(run===imageRun)report('画像を開けませんでした。')}
+  finally{if(run===imageRun){imageLoading=false;update()}}
 }
 function disconnect(message='Bluetooth 接続を切りました。'){
   sending?.abort()
@@ -80,21 +120,24 @@ $('connect').onclick=async()=>{
       const service=await server.getPrimaryService(protocol.SERVICE)
       const w=await service.getCharacteristic(protocol.WRITE),s=await service.getCharacteristic(protocol.STATUS)
       const version=await s.readValue()
-      if(device!==selected||!server.connected||version.byteLength!==4||version.getUint8(0)!==1)throw Error('本体と接続できないか、ファームウェアが一致しません。')
+      if(device!==selected||!server.connected)throw Error('本体との接続が切れました。')
+      if(version.byteLength!==4||version.getUint8(0)!==protocol.VERSION)throw Error('本体のファームウェアをPC側と同じ版に更新してください。')
       return {w,s}
     })(),45000,'接続の確認が時間切れになりました。')
     writer=w;status=s;report('接続しました。画像またはメッセージを送れます。')
-  }catch(error){disconnect(error.name==='NotFoundError'?'機器選択をキャンセルしました。':'接続できません。ESP32の起動とペアリングを確認してください。')}
+  }catch(error){disconnect(error.name==='NotFoundError'?'機器選択をキャンセルしました。':'接続できません。'+(error.message||'ESP32の起動とペアリングを確認してください。'))}
   finally{connecting=false;labels()}
 }
 $('send').onclick=async()=>{
-  if(!writer||sending)return
-  const mode=kind,bytes=protocol.encode(mode,draw.getImageData(0,0,source.width,source.height).data),transaction=new AbortController()
+  if(!writer||sending||imageLoading||!draft)return
+  const sent=draft,transaction=new AbortController()
   sending=transaction;labels();$('progress').hidden=false;$('progress').value=0
   report('転送を開始しました。')
   const deadline='送信が時間切れになりました。'
   try{
-    await withDeadline(protocol.send({writer,status,kind:mode,bytes,signal:transaction.signal,progress:(n,total)=>{$('progress').value=n/total}}),180000,deadline)
+    await withDeadline(protocol.send({writer,status,mode:sent.mode,bytes:sent.bytes,signal:transaction.signal,progress:(n,total)=>{$('progress').value=n/total}}),180000,deadline)
+    display($('sent'),sent);$('sent').hidden=false;$('sent-empty').hidden=true
+    $('sent-size').textContent=describe(sent)
     report('ESP32に表示しました。')
   }catch(error){
     if(error.message===deadline)disconnect(deadline)
