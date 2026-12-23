@@ -51,6 +51,7 @@ class ViewerSetupTests(unittest.TestCase):
         self.enterContext(patch.object(common.platform, 'machine', return_value='AMD64'))
         self.enterContext(patch.object(os, 'environ', {}))
         self.enterContext(patch.object(viewer.shutil, 'which', return_value='npm.cmd'))
+        self.prepare_shared = self.enterContext(patch.object(viewer, 'prepare_shared_ui', return_value=True))
         self.guard = self.enterContext(patch.object(viewer, 'frontend_dependency_guard', return_value=None))
         self.enterContext(patch.object(common, '_runtime_in_use', return_value=False))
         self.run = self.enterContext(patch.object(viewer.subprocess, 'run'))
@@ -58,17 +59,17 @@ class ViewerSetupTests(unittest.TestCase):
         self.download = self.enterContext(patch.object(common.urllib.request, 'urlopen', side_effect=OSError('network unavailable')))
         self.output = self.enterContext(contextlib.redirect_stdout(io.StringIO()))
 
-    def test_partial_common_ui_install_is_repaired_before_build(self):
-        # runtime directories can remain after a failed npm install, while Vite is incomplete.
-        (self.target.parent / 'node_modules/vite/dist/node/index.js').unlink()
-        self.assertFalse(viewer.common_ui_dependencies_ready(self.target.parent))
+    def test_common_ui_uses_shared_prepare_before_build(self):
         with patch.object(os, 'environ', {'ELECTRON_SKIP_BINARY_DOWNLOAD': '1'}):
             for choices in ({}, {'continue_on_error': True}):
                 with self.subTest(choices=choices):
                     self.run.reset_mock()
+                    self.prepare_shared.reset_mock()
                     self.assertTrue(viewer.setup(choices))
+                    expected = {'continue_on_error': True} if choices else {}
+                    self.prepare_shared.assert_called_once_with(self.target.parent, **expected)
                     commands = [c.args[0][1:] for c in self.run.call_args_list if c.kwargs.get('cwd') == self.target.parent]
-                    self.assertEqual(commands, [['ci', '--include=dev', '--no-fund', '--no-audit'], ['run', 'build']])
+                    self.assertEqual(commands, [['run', 'build']])
 
     def make_cached_zip(self, version='44.7.0', *, name=None, contents_version=None):
         self.cache.mkdir(parents=True, exist_ok=True)
@@ -292,11 +293,11 @@ class ViewerSetupTests(unittest.TestCase):
                 prepare.assert_not_called()
         self.download.assert_not_called()
 
-    def test_in_use_matching_dependencies_only_build_and_register(self):
+    def test_in_use_matching_dependencies_refresh_licenses_then_build_and_register(self):
         self.guard.return_value = True
         with patch.object(viewer, 'prepare_electron_binary') as prepare:
             self.assertTrue(viewer.setup())
-        self.run.assert_called_once_with(['npm.cmd', 'run', 'build'], cwd=self.target.parent, check=True)
+        self.assertEqual([c.args[0][1:] for c in self.run.call_args_list], [['run', 'licenses'], ['run', 'build']])
         prepare.assert_not_called()
         self.launcher.assert_called_once_with(self.target)
         self.guard.assert_called_once()
@@ -310,21 +311,13 @@ class ViewerSetupTests(unittest.TestCase):
         prepare.assert_not_called()
         self.launcher.assert_not_called()
 
-    def test_missing_shared_dependencies_are_guarded_before_ci(self):
-        (self.target.parent / 'node_modules/node-pty').rmdir()
-        self.guard.side_effect = [True, False]
+    def test_shared_dependency_failure_does_not_build_or_register(self):
+        self.guard.return_value = True
+        self.prepare_shared.return_value = False
         self.assertFalse(viewer.setup())
-        self.run.assert_not_called()
+        self.prepare_shared.assert_called_once_with(self.target.parent)
+        self.run.assert_called_once_with(['npm.cmd', 'run', 'licenses'], cwd=self.target, check=True)
         self.launcher.assert_not_called()
-        self.assertEqual(self.guard.call_args.args[0], self.target.parent)
-        self.assertFalse(self.guard.call_args.kwargs['desktop'])
-
-    def test_missing_shared_dependencies_install_when_not_in_use(self):
-        (self.target.parent / 'node_modules/node-pty').rmdir()
-        self.guard.side_effect = [True, None]
-        self.assertTrue(viewer.setup())
-        self.assertEqual([call.args[0][1] for call in self.run.call_args_list], ['ci', 'run'])
-        self.assertTrue(all(call.kwargs['cwd'] == self.target.parent for call in self.run.call_args_list))
 
     def test_npm_failure_stops_before_binary_and_launcher(self):
         self.run.side_effect = subprocess.CalledProcessError(1, 'npm ci')

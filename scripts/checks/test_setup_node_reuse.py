@@ -164,6 +164,60 @@ class SetupReuseTest(unittest.TestCase):
             self.assertEqual(setup.call_count, 2)
             self.assertIn("前回成功時より新しいソース・設定", output.getvalue())
 
+    def test_viewer_postinstall_licenses_are_validated_outputs_not_source_edits(self):
+        module = load("frontend_aide/viewer")
+        shared = self.root
+        viewer = shared / "viewer"
+        self.put("LICENSE", "canonical license source")
+        generated = ("LICENSE", "web/LICENSE.txt", "web/THIRD_PARTY_NOTICES.txt", "web/licenses.html")
+        self.put("viewer/node_modules/.package-lock.json", json.dumps({"packages": {"": {}}}))
+        self.put("viewer/package-lock.json", "{}")
+        for part in electron_files(viewer, binary=False):
+            self.put(part.relative_to(shared))
+
+        def npm(args, *, cwd, **_kwargs):
+            if cwd == viewer and (args[1] == "ci" or args[1:] == ["run", "licenses"]):
+                for part in generated:
+                    self.put(f"viewer/{part}")
+            if args[1:] == ["run", "build"]:
+                for path in module.aide_generated(shared)[0]:
+                    self.put(path.relative_to(shared) / "sample" if path.suffix == "" else path.relative_to(shared))
+
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(module, "THIS_DIR", viewer))
+            stack.enter_context(patch.object(module, "check_project_node_runtime", return_value=(True, "ok")))
+            guard = stack.enter_context(patch.object(module, "frontend_dependency_guard", return_value=None))
+            stack.enter_context(patch.object(module, "prepare_shared_ui", return_value=True))
+            setup = stack.enter_context(patch.object(module.subprocess, "run", side_effect=npm))
+            launcher = stack.enter_context(patch.object(module, "install_launcher", return_value=True))
+            output = stack.enter_context(redirect_stdout(io.StringIO()))
+            stack.enter_context(patch.dict(os.environ, {"ELECTRON_SKIP_BINARY_DOWNLOAD": "1"}))
+
+            self.assertTrue(module.setup())
+            self.assertTrue((viewer / "node_modules/.aidiy-setup-node.json").is_file())
+            self.assertEqual(setup.call_count, 3)
+            self.assertTrue(module.setup())
+            self.assertEqual(setup.call_count, 3)
+            self.assertEqual(launcher.call_count, 2)
+            self.assertIn(MESSAGE, output.getvalue())
+            self.put("host/package-lock.json", "host setup lock output")
+            self.assertTrue(module.setup())
+            self.assertEqual(setup.call_count, 3)
+
+            # 使用中でも依存を触らず、欠けている配布用ライセンスは作り直す。
+            (viewer / "web/licenses.html").unlink()
+            guard.return_value = True
+            self.assertTrue(module.setup())
+            self.assertEqual(setup.call_args_list[-2].args[0][1:], ["run", "licenses"])
+            self.assertTrue((viewer / "web/licenses.html").is_file())
+            self.assertTrue((viewer / "node_modules/.aidiy-setup-node.json").is_file())
+
+            # 元のライセンスは、引き続きソースの変更として検知する。
+            self.put("LICENSE", "new canonical license source")
+            self.assertTrue(module.setup())
+            self.assertEqual(setup.call_count, 7)
+            self.assertIn("前回成功時より新しいソース・設定", output.getvalue())
+
     def test_diag_ui_change_does_not_reinstall_electron(self):
         module = load("frontend_diag")
         with ExitStack() as stack:

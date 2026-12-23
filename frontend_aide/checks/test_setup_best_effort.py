@@ -16,7 +16,7 @@ class BestEffortTests(unittest.TestCase):
         self.enterContext(contextlib.redirect_stdout(io.StringIO()))
     def test_viewer_attempts_later_steps_after_each_failure(self):
         m=load('frontend_aide/viewer/_setup.py')
-        with patch.object(m.subprocess,'run',side_effect=subprocess.CalledProcessError(1,'fixture')) as run, patch.object(m,'frontend_dependency_guard',return_value=None), patch.object(m,'prepare_electron_binary',return_value=False) as prepare, patch.object(m,'install_launcher') as launcher, patch.object(m.os, 'environ', {'DISPLAY':':fixture'}):
+        with patch.object(m.subprocess,'run',side_effect=subprocess.CalledProcessError(1,'fixture')) as run, patch.object(m,'frontend_dependency_guard',return_value=None), patch.object(m,'prepare_shared_ui',return_value=True), patch.object(m,'prepare_electron_binary',return_value=False) as prepare, patch.object(m,'install_launcher') as launcher, patch.object(m.os, 'environ', {'DISPLAY':':fixture'}):
             self.assertFalse(m._setup_best_effort('npm',{}))
             self.assertGreaterEqual(run.call_count,3)
             self.assertTrue(any(call.args[0][1:3]==['run','build'] for call in run.call_args_list))
@@ -26,11 +26,11 @@ class BestEffortTests(unittest.TestCase):
         def copy_failure(*args,**kwargs):
             kwargs['copy_warnings'].append('fixture copy failed')
             return False
-        with patch.object(m.subprocess,'run'), patch.object(m,'frontend_dependency_guard',return_value=None), patch.object(m,'prepare_electron_binary',side_effect=copy_failure), patch.object(m,'install_launcher'), patch.object(m.os, 'environ', {'DISPLAY':':fixture'}):
+        with patch.object(m.subprocess,'run'), patch.object(m,'frontend_dependency_guard',return_value=None), patch.object(m,'prepare_shared_ui',return_value=True), patch.object(m,'prepare_electron_binary',side_effect=copy_failure), patch.object(m,'install_launcher'), patch.object(m.os, 'environ', {'DISPLAY':':fixture'}):
             self.assertTrue(m._setup_best_effort('npm',choices));self.assertEqual(choices['_setup_warnings'],['fixture copy failed'])
     def test_viewer_noncopy_prepare_failure_remains_failure(self):
         m=load('frontend_aide/viewer/_setup.py')
-        with patch.object(m.subprocess,'run'), patch.object(m,'frontend_dependency_guard',return_value=None), patch.object(m,'prepare_electron_binary',return_value=False), patch.object(m,'install_launcher') as launcher, patch.object(m.os, 'environ', {'DISPLAY':':fixture'}):
+        with patch.object(m.subprocess,'run'), patch.object(m,'frontend_dependency_guard',return_value=None), patch.object(m,'prepare_shared_ui',return_value=True), patch.object(m,'prepare_electron_binary',return_value=False), patch.object(m,'install_launcher') as launcher, patch.object(m.os, 'environ', {'DISPLAY':':fixture'}):
             self.assertFalse(m._setup_best_effort('npm',{'continue_on_error':True}));launcher.assert_called_once()
     def test_copy_warning_does_not_hide_build_failure(self):
         m=load('frontend_aide/viewer/_setup.py')
@@ -39,7 +39,7 @@ class BestEffortTests(unittest.TestCase):
             return False
         def run(command,**kwargs):
             if command[1:3]==['run','build']:raise subprocess.CalledProcessError(1,command)
-        with patch.object(m.subprocess,'run',side_effect=run), patch.object(m,'frontend_dependency_guard',return_value=None), patch.object(m,'prepare_electron_binary',side_effect=copy_failure), patch.object(m,'install_launcher') as launcher, patch.object(m.os, 'environ', {'DISPLAY':':fixture'}):
+        with patch.object(m.subprocess,'run',side_effect=run), patch.object(m,'frontend_dependency_guard',return_value=None), patch.object(m,'prepare_shared_ui',return_value=True), patch.object(m,'prepare_electron_binary',side_effect=copy_failure), patch.object(m,'install_launcher') as launcher, patch.object(m.os, 'environ', {'DISPLAY':':fixture'}):
             self.assertFalse(m._setup_best_effort('npm',{'continue_on_error':True}));launcher.assert_called_once()
     def test_host_dependencies_failure_continues_assets_only_when_requested(self):
         m=load('frontend_aide/host/_setup.py')

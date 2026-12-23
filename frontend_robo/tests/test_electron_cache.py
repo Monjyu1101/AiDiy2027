@@ -128,6 +128,26 @@ class SharedCacheTests(unittest.TestCase):
 
 
 class MakeCodeDependenciesTests(unittest.TestCase):
+    def test_tinybit_writes_makecode_config_after_npm_prunes_unmanaged_files(self):
+        spec = importlib.util.spec_from_file_location("robo_setup_fixture", ROBO / "_setup.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        with tempfile.TemporaryDirectory() as folder:
+            work = Path(folder)
+            config = work / "node_modules/pxtcli.json"
+            config.parent.mkdir()
+
+            def npm_update(*_args):
+                config.unlink(missing_ok=True)
+
+            with patch.object(module, "prepare_makecode_dependencies") as makecode, \
+                    patch.object(module, "prepare", side_effect=npm_update) as electron:
+                config.write_text('{"targetdir":"old"}', encoding="utf-8")
+                module.prepare_tinybit_runtime(work, work, "npm", None)
+                self.assertEqual(json.loads(config.read_text(encoding="utf-8")), {"targetdir": "pxt-microbit"})
+                makecode.assert_called_once_with(work, work, "npm", None)
+                electron.assert_called_once_with(work, "Tiny:bit", "npm")
+
     def test_electron_update_does_not_reinstall_makecode_on_next_setup(self):
         spec = importlib.util.spec_from_file_location("robo_setup_fixture", ROBO / "_setup.py")
         module = importlib.util.module_from_spec(spec)

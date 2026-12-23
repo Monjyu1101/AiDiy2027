@@ -447,7 +447,11 @@ def setup(choices: dict | None = None) -> bool:
         "dist/extension.js", "dist/aidiy_code/server.cjs", "dist/aidiy_live/server.cjs", "aidiy_live/dist/extension.js",
     )]
     output_files.extend(data[2] for data in extensions if data is not None)
-    cache = SetupReuse(FRONTEND_VSCODE_DIR, sources=(shared,), excludes=generated,
+    # Viewer の依存・ライセンスは別工程。Viewer の再生成で Code / Live を作り直さない。
+    viewer_outputs = tuple(shared / 'viewer' / name for name in (
+        'package-lock.json', 'LICENSE', 'web/LICENSE.txt', 'web/THIRD_PARTY_NOTICES.txt', 'web/licenses.html',
+    ))
+    cache = SetupReuse(FRONTEND_VSCODE_DIR, sources=(shared,), excludes=(*generated, *viewer_outputs),
                        outputs=(*electron_files(FRONTEND_VSCODE_DIR), *shared_outputs, *output_files),
                        dependency_roots=(shared,), extra=vscode_cli)
     if all(data is not None for data in extensions) and cache.ready():

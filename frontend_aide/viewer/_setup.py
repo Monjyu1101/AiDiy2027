@@ -19,6 +19,7 @@
 """
 import importlib.util
 import os
+import runpy
 import shutil
 import subprocess
 import sys
@@ -37,14 +38,10 @@ from _setup_node_reuse import SetupReuse, print_reused, aide_generated, electron
 from _runtime_requirements import check_project_node_runtime
 
 
-def common_ui_dependencies_ready(root):
-    """中断した npm 導入の空ディレクトリを準備済みと誤認しない。"""
-    modules = root / 'node_modules'
-    runtime = ('vue', '@xterm/xterm', '@xterm/addon-fit', 'node-pty', 'ws')
-    build_files = ('vite/package.json', 'vite/dist/node/index.js',
-                   '@vitejs/plugin-vue/package.json', 'esbuild/package.json')
-    return (all((modules / name).is_dir() for name in runtime)
-            and all((modules / name).is_file() for name in build_files))
+def prepare_shared_ui(root, *, continue_on_error=False):
+    # Code / Live と同じ依存準備・成功記録を使用する。
+    prepare = runpy.run_path(str(root / '_setup.py'))['prepare']
+    return prepare(continue_on_error=continue_on_error)
 
 
 class Colors:
@@ -98,8 +95,14 @@ def setup(choices=None) -> bool:
                 or (sys.platform.startswith('linux') and not (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')))
                 or os.environ.get('ELECTRON_SKIP_BINARY_DOWNLOAD') == '1')
     shared_outputs, generated = aide_generated(vue)
-    cache = SetupReuse(THIS_DIR, sources=(vue,), excludes=generated, dependency_roots=(vue,),
-                       outputs=(*electron_files(THIS_DIR, binary=not web_only), *shared_outputs), extra=web_only)
+    # licenses.mjs が postinstall で書く配布物。共通側 LICENSE や生成スクリプトはソースのまま。
+    license_outputs = tuple(THIS_DIR / name for name in (
+        'LICENSE', 'web/LICENSE.txt', 'web/THIRD_PARTY_NOTICES.txt', 'web/licenses.html',
+    ))
+    host_locks = (vue / 'host/package-lock.json', vue / 'host/aidiy_live/package-lock.json')
+    cache = SetupReuse(THIS_DIR, sources=(vue,), excludes=(*generated, *host_locks), dependency_roots=(vue,),
+                       outputs=(*electron_files(THIS_DIR, binary=not web_only), *shared_outputs, *license_outputs),
+                       extra=web_only)
     if cache.ready():
         print_reused()
         if choices and choices.get("_defer_aide_launchers"):
@@ -147,16 +150,12 @@ def setup(choices=None) -> bool:
                     print_info("導入済みバージョンに一致する配置済み本体・共有 ZIP から復旧します（ダウンロードなし）。")
                 if not prepare_electron_binary(THIS_DIR, 'AIDE', allow_download=updated, info=print_info, error=print_error):
                     return False
+        if reuse is True:
+            # 使用中の依存は触らず、postinstall で作る配布用ライセンスだけ同期する。
+            subprocess.run([npm, 'run', 'licenses'], cwd=THIS_DIR, check=True)
         vue = THIS_DIR.parent.parent / 'frontend_aide'
-        if not common_ui_dependencies_ready(vue):
-            vue_reuse = frontend_dependency_guard(
-                vue, 'Term / Code / Live / AIDE 共通UI', desktop=False,
-                info=print_info, warning=print_warning, error=print_error,
-            )
-            if vue_reuse is False:
-                return False
-            if vue_reuse is not True:
-                subprocess.run([npm, 'ci', '--include=dev', '--no-fund', '--no-audit'], cwd=vue, check=True)
+        if not prepare_shared_ui(vue):
+            return False
         subprocess.run([npm, 'run', 'build'], cwd=vue, check=True)
         if not (choices and choices.get("_defer_aide_launchers")):
             install_launcher(THIS_DIR)
@@ -206,12 +205,7 @@ def _setup_best_effort(npm, choices):
             return ready or len(copy_warnings) > before
         attempt('Electron 配置', place_electron)
     vue = THIS_DIR.parent.parent / 'frontend_aide'
-    if not common_ui_dependencies_ready(vue):
-        attempt('共通UI使用中確認', lambda: frontend_dependency_guard(
-            vue, 'Term / Code / Live / AIDE 共通UI', desktop=False,
-            info=print_info, warning=print_warning, error=print_error, continue_on_error=True,
-        ))
-        attempt('共通UI依存', lambda: subprocess.run([npm, 'ci', '--include=dev', '--no-fund', '--no-audit'], cwd=vue, check=True))
+    attempt('共通UI依存', lambda: prepare_shared_ui(vue, continue_on_error=True))
     attempt('共通UI生成', lambda: subprocess.run([npm, 'run', 'build'], cwd=vue, check=True))
     if not choices.get('_defer_aide_launchers'):
         attempt('ランチャー登録', lambda: install_launcher(THIS_DIR))

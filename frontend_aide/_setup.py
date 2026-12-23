@@ -29,7 +29,8 @@ def prepare(*, continue_on_error=False):
         print("[NG] npm が見つかりません。対応する Node.js と同梱の npm を導入してください。")
         return False
     cache = SetupReuse(ROOT, name="common-deps", sources=(ROOT / "package.json",
-                       ROOT / "package-lock.json", Path(__file__)))
+                       ROOT / "package-lock.json", Path(__file__)),
+                       outputs=(ROOT / "node_modules/vite/dist/node/index.js",))
     if cache.ready():
         return True
     try:

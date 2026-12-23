@@ -17,3 +17,11 @@ python -m unittest discover -s scripts/checks -p 'test_setup_node_reuse.py'
 python -m unittest discover -s scripts/checks -p 'test_node_refresh.py'
 python -m unittest discover -s scripts/checks -p 'test_setup*.py'
 ```
+
+## Viewer の成功記録と Node.js 系の実行検証
+
+- Windows の報告と同じ警告を Linux の実 Viewer セットアップで再現。postinstall が書き直す `viewer/LICENSE`、`viewer/web/LICENSE.txt`、`viewer/web/THIRD_PARTY_NOTICES.txt`、`viewer/web/licenses.html` の4点だけが、ソース変更の判定を引き起こしていた。4点を確認必須の配布物に変更し、元の共通 LICENSE はソース扱いのままにした。
+- AIDE 全体を実行すると、Viewer と Code / Live が互いの専用 npm ロックの更新を見て2回目も npm・ビルドを繰り返した。両方が同じ共通依存の準備処理・成功記録を使い、相手の専用ロックと Viewer の生成物では再導入しないようにした。修正後の通常セットアップは1回目が npm 7回、未変更の2回目が npm 0回。ランチャーの再登録は2回目も完了した。
+- Linux クラウドで Pi、Gemini、Avatar、Diag（Electron と UI）、Discord、Slack、Web をそれぞれ通常導入してから変更なしで再実行し、2回目の npm はすべて0回。Tools は現行のルートに npm マニフェストがないため、ローカル依存を使う模擬モジュールで実 npm を1回目だけ実行し、2回目は省略した。
+- Robo 全4種も実セットアップで確認。修正前の Tiny:bit では Electron の npm update が MakeCode 用の pxtcli.json を消していた。Electron 更新後に設定を生成するよう修正し、Tiny:bit 単体と Robo 全体の未変更2回目で npm 0回かつ Python 依存の再導入なしを確認した。
+- setup 共通162件、Node再生成・AIDE・Robo関連76件の自動テストが成功。Windows 実機、VSIX の導入、車体・基板との接続や書き込みは試験範囲外。

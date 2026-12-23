@@ -59,7 +59,14 @@ def prepare_makecode_dependencies(product, work, npm, run):
             shutil.copyfile(product / name, work / name)
         run(npm, "ci", "--include=dev", "--ignore-scripts", "--prefer-offline", "--no-audit", "--no-fund")
         stamp.write_text(json.dumps(fingerprint), encoding="utf-8")
-    (modules / "pxtcli.json").write_text(json.dumps({"targetdir": "pxt-microbit"}), encoding="utf-8")
+
+def prepare_tinybit_runtime(product, work, npm, run):
+    prepare_makecode_dependencies(product, work, npm, run)
+    prepare(work, "Tiny:bit", npm)
+    # npm update electron は管理外の設定を削除するため、最後に CLI 設定を書く。
+    (work / "node_modules/pxtcli.json").write_text(
+        json.dumps({"targetdir": "pxt-microbit"}), encoding="utf-8",
+    )
 
 
 def setup():
@@ -87,8 +94,7 @@ def setup():
        "-q", "-r", 製品 / "requirements.txt")
     実行(専用Python, "-B", "-c", "import tkinter, edge_tts, imageio_ffmpeg; imageio_ffmpeg.get_ffmpeg_exe()")
     info("2/3 Electron と MakeCode を準備しています。")
-    prepare_makecode_dependencies(製品, 環境, npm, 実行)
-    prepare(環境, "Tiny:bit", npm)
+    prepare_tinybit_runtime(製品, 環境, npm, 実行)
     info("3/3 aidiy_tinybit の起動確認とランチャー登録を実行します。")
     launcher.install(製品, "aidiy_tinybit")
     cache.save()
