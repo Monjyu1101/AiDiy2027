@@ -27,7 +27,7 @@ const CLI禁止=item=>item.利用可能!==true||!props.online||!props.state.フ�
 <template>
 <section class="panel app-launch-panel" v-show="visible" aria-label="アプリ起動">
  <div class="panel-heading"><h2>アプリ起動</h2></div>
- <div class="app-project" :class="{required:!state.フォルダ.value}"><div class="app-project-row"><label for="app-project-folder">プロジェクト:</label><input id="app-project-folder" :value="state.フォルダ.value" readonly placeholder="プロジェクト選択してね"><button class="app-project-select" :disabled="!online||!!state.処理中.value||state.選択中.value" @click="state.選択()">フォルダ選択</button><button v-if="state.フォルダ.value" :disabled="!!state.処理中.value||state.選択中.value" @click="state.解除()">解除</button></div></div>
+ <div class="app-project" :class="{required:!state.フォルダ.value}"><div class="app-project-row"><label for="app-project-folder">プロジェクト:</label><input id="app-project-folder" :value="state.フォルダ.value" readonly placeholder="プロジェクト選択してね"><button class="app-project-select" :disabled="!online||!!state.処理中.value||state.選択中.value" @click="state.選択()">フォルダ選択</button><button v-if="state.フォルダ.value" :disabled="!!state.処理中.value||state.選択中.value" title="AiDiy のルートフォルダに戻す" @click="state.解除()">解除</button></div></div>
  <p v-if="state.通知.value" class="app-launch-message" role="status">{{state.通知.value}}</p>
  <p v-if="cliState?.失敗.value&&cliState.通知.value" class="app-launch-message error" role="status">{{cliState.通知.value}}</p>
  <div class="app-launch-rows">

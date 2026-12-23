@@ -69,7 +69,7 @@ export function createAppLauncher({root=ROOT,spawnFn=spawn,tasks=タスク一覧
   // 判定はサーバー内で完結し、設定値やキーをランチャーへ渡さない。
   // Chrome は導入タブと同じ実行ファイル探索のみ。起動やバージョン確認はしない。
   const visibleApps=アプリ一覧.filter(app=>app.id==='chrome'?showChrome:!['discord','slack'].includes(app.id)||configured(config[`${app.id}_bot_token`],app.id));
-  return {対象:visibleApps.map(app=>app.id==='git'?{...app,利用可能:false}:taskTeam(app.id)?{...app,...state}:app.id==='slack'?{...app,...slackState}:app.id==='chrome'?{...app,...chromeState}:app.id==='browser'?{...app,...browserState}:app),フォルダ,起動フォルダ};
+  return {対象:visibleApps.map(app=>app.id==='git'?{...app,利用可能:false}:taskTeam(app.id)?{...app,...state}:app.id==='slack'?{...app,...slackState}:app.id==='chrome'?{...app,...chromeState}:app.id==='browser'?{...app,...browserState}:app),フォルダ,起動フォルダ,リポジトリルート:resolve(root)};
  }
  async function folder(value){
   if(typeof value!=='string'||!value.trim()||value.length>4096||value.includes('\0')||!isAbsolute(value))throw fail('プロジェクトフォルダを選択してください。');

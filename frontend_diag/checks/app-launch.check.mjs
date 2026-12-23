@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import {mkdtemp,mkdir,writeFile,readFile,rm,realpath} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {join,resolve} from 'node:path';
 import {spawn,execFileSync} from 'node:child_process';
 import {createAppLauncher,アプリタスク,タスク一覧} from '../diag/起動/アプリ起動.mjs';
 import {createServer} from '../diag/diag_main.mjs';
@@ -152,7 +152,7 @@ test('catalog copies CODE_BASE_PATH including ../ without modifying config or la
  for(const value of [undefined,null,42,{},[],false,'','   ','../',' ../ ',f.project,'C:\\日本語 空白\\project','../other-project']){
   const raw='\uFEFF'+JSON.stringify({CODE_BASE_PATH:value,openai_key_id:'synthetic-private-key',OTHER:'private'});
   await writeFile(filename,raw);const data=await manager.catalog();
-  assert.deepEqual(Object.keys(data).sort(),['対象','フォルダ','起動フォルダ'].sort());
+  assert.deepEqual(Object.keys(data).sort(),['対象','フォルダ','起動フォルダ','リポジトリルート'].sort());
   assert.equal(data.フォルダ,typeof value==='string'?value:'');
   assert.ok(!JSON.stringify(data).includes('private'));
   assert.equal(await readFile(filename,'utf8'),raw);
@@ -166,7 +166,7 @@ test('configured ../ and relative folders resolve against backend_server for val
  const config=join(f.root,'_config','AiDiy_key.json');
  for(const [configured,expected] of [['../',await realpath(f.root)],['..\\',await realpath(f.root)],['../日本語 空白 project',f.project],[f.project,f.project]]){
   await writeFile(config,JSON.stringify({CODE_BASE_PATH:configured}));
-  const data=await f.manager.catalog();assert.equal(data.フォルダ,configured);assert.equal(data.起動フォルダ,expected);
+  const data=await f.manager.catalog();assert.equal(data.フォルダ,configured);assert.equal(data.起動フォルダ,expected);assert.equal(data.リポジトリルート,resolve(f.root));
   await f.manager.launch('code',data.起動フォルダ);assert.equal(f.calls.at(-1).options.cwd,expected);
  }
  for(const configured of ['', '   ', 'C:relative', 'bad\0path', 'bad\npath', '../\n', 'x'.repeat(4097)]){

@@ -22,7 +22,9 @@ export function CLI状態を作成({api,アプリ,接続可能=()=>true,確認=m
  async function 起動(id,{確認省略=false,開始時}={}){
   if(!接続可能()||確認待ち||アプリ.処理中.value&&!アプリ.処理中.value.startsWith('cli:')||アプリ.選択中.value||!アプリ.フォルダ.value)return;
   const item=項目.value.find(value=>value.id===id);if(!item||item.利用可能===false)return;
-  const project=アプリ.フォルダ.value,launchProject=アプリ.起動フォルダ?.()??project,run=++起動番号,connection=接続番号;
+  const project=アプリ.フォルダ.value,launchProject=アプリ.起動フォルダ?.()??project;
+  if(!launchProject)return;
+  const run=++起動番号,connection=接続番号;
   起動待ち.set(run,id);処理を反映();起動エラー.value=null;読込エラー.value=null;
   if(確認省略!==true)確認待ち=run;
   try{
