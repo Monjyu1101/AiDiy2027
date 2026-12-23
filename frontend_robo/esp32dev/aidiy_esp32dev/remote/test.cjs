@@ -74,3 +74,113 @@ test('BLEペアリングは表示コードへの明示回答だけを許可す�
     assert.deepEqual(answers.at(-1),{confirmed:false});assert.equal(answers.length,3)
   }finally{feature.dispose()}
 })
+
+test('表示設定と送信フレームの保存・復元、無効な保存を拒否',async t=>{
+  const os=require('node:os'),path=require('node:path'),fs=require('node:fs/promises')
+  const {createStore}=require('./scene-store.cjs')
+  const home=await fs.mkdtemp(path.join(os.tmpdir(),'esp32dev-scene-'))
+  t.after(()=>fs.rm(home,{recursive:true,force:true}))
+  const store=createStore(home)
+  assert.equal(await store.load(),null)
+  const scene={orientation:'landscape',text:'Hello World!',background:'#012345',foreground:'#ffffff',
+    fontSize:32,image:null,imageName:''}
+  const saved={version:1,scene,frame:{mode:2,bytes:Buffer.alloc(p.modeSize(2).length).toString('base64')}}
+  await store.save(saved)
+  assert.deepEqual(await createStore(home).load(),saved)
+  const file=path.join(home,'.aidiy','frontend_robo','esp32dev-last-sent.json')
+  assert.deepEqual(JSON.parse(await fs.readFile(file,'utf8')),saved)
+  await assert.rejects(store.save({...saved,scene:{...scene,orientation:'portrait'}}))
+  assert.deepEqual(await store.load(),saved)
+  await fs.writeFile(file,'not JSON')
+  await assert.rejects(store.load())
+})
+test('表示保存・復元 IPC は製品のメイン画面だけに許可',()=>{
+  const handlers=new Map(), calls=[]
+  require('./scene-store.cjs').install({
+    ipcMain:{handle:(name,handler)=>handlers.set(name,handler)},
+    trusted:event=>event==='own-window',
+  },{load:()=>calls.push('load'),save:value=>calls.push(value)})
+  assert.throws(()=>handlers.get('ESP32表示復元')('foreign-window'))
+  assert.throws(()=>handlers.get('ESP32表示保存')('foreign-window',{}))
+  handlers.get('ESP32表示復元')('own-window')
+  handlers.get('ESP32表示保存')('own-window','saved')
+  assert.deepEqual(calls,['load','saved'])
+})
+
+test('画面初期値・接続時の自動送信・手動送信時点の保存と再起動',async()=>{
+  const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path')
+  const renderer=fs.readFileSync(path.join(__dirname,'remote.js'),'utf8')
+  const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVQIHWP4DwABBAEAIKgedQAAAABJRU5ErkJggg=='
+  const flush=async()=>{for(let n=0;n<12;n++)await Promise.resolve()}
+  function boot(saved){
+    const control=(props={})=>({addEventListener(){},...props})
+    const landscape=control({value:'landscape',checked:true}),portrait=control({value:'portrait',checked:false})
+    const input=[landscape,portrait], fields=new Map(),canvases=[]
+    function canvas(){
+      return control({getContext(){return {putImageData(data){this.shown=data},fillRect(){},fillText(){},
+        drawImage(){},measureText(text){return {width:text.length*8}},
+        getImageData(_x,_y,w,h){return {data:new Uint8ClampedArray(w*h*4)}}}},toDataURL:()=>`data:image/png;base64,${png}`})
+    }
+    const field=id=>{
+      if(!fields.has(id))fields.set(id,['sent','preview'].includes(id)?canvas():control())
+      return fields.get(id)
+    }
+    Object.assign(field('message'),{value:'Hello World!'})
+    Object.assign(field('background'),{value:'#000000'})
+    Object.assign(field('foreground'),{value:'#ffffff'})
+    const font=field('font-size');Object.defineProperty(font,'valueAsNumber',{get(){return Number(font.value)}})
+    font.value='28';field('sent').hidden=true
+    const document={getElementById:field,querySelector:()=>input.find(item=>item.checked),
+      querySelectorAll:selector=>selector.includes('data-window')?[]:input,
+      createElement:()=>{const item=canvas();canvases.push(item);return item}}
+    const writes=[],saves=[],gatt={connected:false,async connect(){this.connected=true;return this},
+      disconnect(){this.connected=false},async getPrimaryService(){return {getCharacteristic:async()=>{
+        return {readValue:async()=>new DataView(Uint8Array.of(2,0,0,0).buffer)}
+      }}}}
+    const options={wait:null,fail:false}
+    const api={ペアリング開始(){},ペアリング終了(){},終了前(){},表示復元:async()=>saved,表示保存:async value=>saves.push(value)}
+    vm.runInNewContext(renderer,{document,window:{リモコン:api},navigator:{bluetooth:{}},
+      setupRoboPicker:()=>async()=>({gatt,addEventListener(){}}),ESP32DEV_PROTOCOL:{...p,send:async request=>{
+        writes.push(request.mode)
+        if(options.wait)await options.wait
+        if(options.fail)throw Error('fixture')
+      }}, ImageData:class{constructor(data,w,h){Object.assign(this,{data,w,h})}},
+      setTimeout,clearTimeout,AbortController,Blob,atob,btoa,
+      createImageBitmap:async()=>({width:16,height:16,close(){}})})
+    return {field,landscape,portrait,writes,saves,options}
+  }
+  const app=boot(null)
+  await flush()
+  assert.equal(app.field('connect').disabled,false)
+  await app.field('connect').onclick()
+  assert.deepEqual(app.writes,[2]);assert.deepEqual(app.saves,[])
+  assert.match(app.field('sent-size').textContent,/320 × 240/)
+  app.field('image').files=[{type:'image/png',name:'色.png',size:100}]
+  app.field('image').onchange();await flush()
+  app.landscape.checked=false;app.portrait.checked=true
+  // Remote normally rebuilds on DOM input; firing font change takes the same path.
+  app.field('message').value='保存する文'
+  app.field('font-size').value='42'
+  // Loading a replacement image triggers an update after the same input values.
+  app.field('image').onchange();await flush()
+  let resolve
+  app.options.wait=new Promise(r=>{resolve=r})
+  const send=app.field('send').onclick()
+  app.field('message').value='まだ送ってない文'
+  resolve();await send
+  assert.equal(app.saves[0].scene.text,'保存する文')
+  assert.equal(app.saves[0].scene.image,png)
+  assert.equal(app.saves[0].scene.fontSize,42)
+  assert.equal(app.saves[0].frame.mode,3)
+  app.options.fail=true
+  await app.field('send').onclick()
+  assert.equal(app.saves.length,1)
+  const restarted=boot(app.saves[0])
+  await flush()
+  assert.equal(restarted.field('message').value,'保存する文')
+  assert.equal(restarted.field('image-name').textContent,'色.png')
+  assert.equal(restarted.portrait.checked,true)
+  assert.match(restarted.field('sent-size').textContent,/240 × 320/)
+  await restarted.field('connect').onclick()
+  assert.deepEqual(restarted.writes,[3])
+})

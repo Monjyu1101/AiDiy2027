@@ -16,4 +16,6 @@
 
 `frontend_robo` から `python _setup.py --target esp32dev` を実行し、`aidiy_esp32dev` でPC画面を開きます。Windowsの直接起動は [aidiy_esp32dev.cmd](../aidiy_esp32dev.cmd) です。本体は [Arduino IDEでUSB書き込み](./3_プログラムガイド/導入と操作.md#本体側の導入usb書き込み) します。microSDにプログラムを焼く方式ではありません。
 
+初回は横表示で「Hello World!」です。Bluetooth接続時に右側の設定を自動送信します。「本体に表示」で成功した設定と送信結果は、次回起動時にも復元します。
+
 [setup](./_setup.py) / [build](./_build.py) / [cleanup](./_cleanup.py) は独立して実行できます。製品付属のサンプル・説明書はAiDiyのソースや成果物と区別してください。

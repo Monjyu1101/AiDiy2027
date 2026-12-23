@@ -22,6 +22,8 @@ contextBridge.exposeInMainWorld('リモコン', {
   ...(process.argv.includes('--robo-product=esp32dev') ? {
     ペアリング開始: 受信('ESP32ペアリング開始'),ペアリング終了: 受信('ESP32ペアリング終了'),
     ペアリング応答: (id,pin) => ipcRenderer.send('ESP32ペアリング応答',id,pin),
+    表示復元: () => ipcRenderer.invoke('ESP32表示復元'),
+    表示保存: value => ipcRenderer.invoke('ESP32表示保存',value),
   } : {}),
   窓: action => ipcRenderer.send('窓',action),
   Bluetooth確認: () => ipcRenderer.invoke('Bluetooth確認'),

@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id)
 const chooseDevice=setupRoboPicker(document,api)
 const source=document.createElement('canvas'),mask=source.getContext('2d',{willReadFrequently:true})
 const imageSource=document.createElement('canvas'),photoCtx=imageSource.getContext('2d',{willReadFrequently:true})
-let bitmap=null,filename='',imageRun=0,imageLoading=false,draft,device,writer,status,connecting=false,sending,pairingId
+let bitmap=null,imageData=null,filename='',imageRun=0,imageLoading=false,imagePending,draft,device,writer,status,connecting=false,sending,pairingId,restoring=true
 const report=text=>{$('detail').textContent=text}
 const graphemes=new Intl.Segmenter('ja',{granularity:'grapheme'})
 function withDeadline(promise,ms,message){
@@ -14,7 +14,7 @@ function withDeadline(promise,ms,message){
 function labels(){
   $('status').textContent=sending?'送信中':writer?'接続中':connecting?'接続処理中':'未接続'
   $('connect').textContent=writer?'接続を切る':'Bluetooth で接続'
-  $('connect').disabled=connecting
+  $('connect').disabled=connecting||restoring
   $('send').disabled=!writer||!!sending||!draft||imageLoading
   $('clear-image').disabled=!bitmap&&!imageLoading
   $('background').disabled=!!bitmap
@@ -59,10 +59,11 @@ function textLayer(text,width,height,fontSize){
   return mask.getImageData(0,0,width,height).data
 }
 function update(){
-  const landscape=document.querySelector('[name="orientation"]:checked').value==='landscape'
+  const orientation=document.querySelector('[name="orientation"]:checked').value
+  const landscape=orientation==='landscape'
   const width=landscape?320:240,height=landscape?240:320
   const background=rgb($('background').value),foreground=rgb($('foreground').value)
-  const fontSize=Math.min(96,Math.max(12,$('font-size').valueAsNumber||28))
+  const fontSize=Math.min(96,Math.max(12,Math.round($('font-size').valueAsNumber||28)))
   let photo
   if(bitmap){
     const w=width/2,h=height/2
@@ -72,7 +73,10 @@ function update(){
     photoCtx.drawImage(bitmap,(w-dw)/2,(h-dh)/2,dw,dh)
     photo=photoCtx.getImageData(0,0,w,h).data
   }
-  draft=protocol.compose({landscape,background,foreground,mask:textLayer($('message').value,width,height,fontSize),photo})
+  const text=$('message').value
+  draft={...protocol.compose({landscape,background,foreground,mask:textLayer(text,width,height,fontSize),photo}),
+    scene:{orientation,text,fontSize,background:$('background').value,foreground:$('foreground').value,
+      image:imageData,imageName:filename}}
   display($('preview'),draft);$('draft-size').textContent=describe(draft);labels()
 }
 for(const field of document.querySelectorAll('#message,#background,#foreground,#font-size,[name="orientation"]')){
@@ -83,21 +87,62 @@ $('font-size').addEventListener('change',()=>{
   update()
 })
 $('clear-image').onclick=()=>{
-  imageRun++;imageLoading=false;bitmap?.close();bitmap=null;filename='';$('image').value='';update()
+  imageRun++;imageLoading=false;bitmap?.close();bitmap=null;imageData=null;filename='';$('image').value='';update()
 }
-$('image').onchange=async()=>{
+function decode(value){return Uint8Array.from(atob(value),c=>c.charCodeAt(0))}
+function encode(bytes){return btoa(Array.from(bytes,b=>String.fromCharCode(b)).join(''))}
+async function editableImage(file){
+  const decoded=await createImageBitmap(file)
+  try{
+    const canvas=document.createElement('canvas')
+    const scale=Math.min(1,768/Math.max(decoded.width,decoded.height))
+    canvas.width=Math.max(1,Math.round(decoded.width*scale))
+    canvas.height=Math.max(1,Math.round(decoded.height*scale))
+    canvas.getContext('2d').drawImage(decoded,0,0,canvas.width,canvas.height)
+    const image=canvas.toDataURL('image/png').split(',')[1]
+    if(!image||image.length>3500000)throw Error('背景画像を保存できません。')
+    return {image,bitmap:await createImageBitmap(canvas)}
+  }finally{decoded.close()}
+}
+$('image').onchange=()=>{
   const file=$('image').files[0]
   $('image').value=''
   if(!file)return
   const run=++imageRun
   if(file.size>10*1024*1024||!['image/png','image/jpeg','image/webp'].includes(file.type)){imageLoading=false;labels();report('10MB以下のPNG・JPEG・WebPを選んでください。');return}
   imageLoading=true;labels()
+  imagePending=(async()=>{
+    try{
+      const loaded=await editableImage(file)
+      if(run!==imageRun){loaded.bitmap.close();return}
+      bitmap?.close();bitmap=loaded.bitmap;imageData=loaded.image;filename=file.name.slice(0,255)
+      report('背景画像を選択しました。')
+    }catch{if(run===imageRun)report('画像を開けませんでした。')}
+    finally{if(run===imageRun){imageLoading=false;update()}}
+  })()
+}
+function showSent(frame){
+  display($('sent'),frame);$('sent').hidden=false;$('sent-empty').hidden=true
+  $('sent-size').textContent=describe(frame)
+}
+async function restore(){
   try{
-    const decoded=await createImageBitmap(file)
-    if(run!==imageRun){decoded.close();return}
-    bitmap?.close();bitmap=decoded;filename=file.name;report('背景画像を選択しました。')
-  }catch{if(run===imageRun)report('画像を開けませんでした。')}
-  finally{if(run===imageRun){imageLoading=false;update()}}
+    const saved=await api.表示復元()
+    if(!saved)return
+    const {scene,frame}=saved
+    if(scene.image)bitmap=await createImageBitmap(new Blob([decode(scene.image)],{type:'image/png'}))
+    imageData=scene.image;filename=scene.imageName
+    for(const input of document.querySelectorAll('[name="orientation"]'))input.checked=input.value===scene.orientation
+    $('message').value=scene.text
+    $('font-size').value=String(scene.fontSize)
+    $('background').value=scene.background
+    $('foreground').value=scene.foreground
+    showSent({...protocol.modeSize(frame.mode),bytes:decode(frame.bytes)})
+  }catch{report('保存済みの表示設定を復元できませんでした。初期値を使用します。')}
+  finally{
+    restoring=false;$('editor-controls').inert=false
+    update()
+  }
 }
 function disconnect(message='Bluetooth 接続を切りました。'){
   sending?.abort()
@@ -107,7 +152,7 @@ function disconnect(message='Bluetooth 接続を切りました。'){
 }
 $('connect').onclick=async()=>{
   if(writer){disconnect();return}
-  if(connecting)return
+  if(connecting||restoring||sending)return
   if(!navigator.bluetooth){report('このPCで Bluetooth LE が利用できません。');return}
   connecting=true;labels()
   try{
@@ -124,11 +169,15 @@ $('connect').onclick=async()=>{
       if(version.byteLength!==4||version.getUint8(0)!==protocol.VERSION)throw Error('本体のファームウェアをPC側と同じ版に更新してください。')
       return {w,s}
     })(),45000,'接続の確認が時間切れになりました。')
-    writer=w;status=s;report('接続しました。画像またはメッセージを送れます。')
+    while(imageLoading)await imagePending
+    if(device!==selected||!selected.gatt.connected)throw Error('本体との接続が切れました。')
+    writer=w;status=s;connecting=false
+    await sendDisplay(false)
   }catch(error){disconnect(error.name==='NotFoundError'?'機器選択をキャンセルしました。':'接続できません。'+(error.message||'ESP32の起動とペアリングを確認してください。'))}
   finally{connecting=false;labels()}
 }
-$('send').onclick=async()=>{
+$('send').onclick=()=>sendDisplay(true)
+async function sendDisplay(remember){
   if(!writer||sending||imageLoading||!draft)return
   const sent=draft,transaction=new AbortController()
   sending=transaction;labels();$('progress').hidden=false;$('progress').value=0
@@ -136,8 +185,12 @@ $('send').onclick=async()=>{
   const deadline='送信が時間切れになりました。'
   try{
     await withDeadline(protocol.send({writer,status,mode:sent.mode,bytes:sent.bytes,signal:transaction.signal,progress:(n,total)=>{$('progress').value=n/total}}),180000,deadline)
-    display($('sent'),sent);$('sent').hidden=false;$('sent-empty').hidden=true
-    $('sent-size').textContent=describe(sent)
+    showSent(sent)
+    if(remember){
+      try{
+        await api.表示保存({version:1,scene:sent.scene,frame:{mode:sent.mode,bytes:encode(sent.bytes)}})
+      }catch{report('ESP32に表示しましたが、次回用の設定を保存できませんでした。');return}
+    }
     report('ESP32に表示しました。')
   }catch(error){
     if(error.message===deadline)disconnect(deadline)
@@ -156,3 +209,4 @@ $('pair').addEventListener('cancel',event=>{event.preventDefault();pairAnswer(nu
 api.終了前(()=>{pairAnswer(null);disconnect()})
 for(const button of document.querySelectorAll('[data-window]'))button.onclick=()=>api.窓(button.dataset.window)
 update()
+restore()
