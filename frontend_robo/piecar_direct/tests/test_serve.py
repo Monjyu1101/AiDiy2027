@@ -23,7 +23,8 @@ class TestSession(unittest.TestCase):
         self.motor = MockMotor()
         self.distance = 15
         clock = lambda: self.now
-        self.session = Session(Control(self.motor, lambda: Reading(self.distance), clock), clock=clock)
+        self.lines = "01010"
+        self.session = Session(Control(self.motor, lambda: Reading(self.distance, self.lines), clock), clock=clock)
 
     def fresh(self, ident):
         self.session.publish(JPEG)
@@ -36,6 +37,89 @@ class TestSession(unittest.TestCase):
         self.assertEqual(self.session.dispatch(ident, "PA1#"), "XB#")
         with self.assertRaises(ValueError):
             self.session.open("other")
+
+    def test_sensor_frames_and_all_six_buttons(self):
+        i = self.session.open("pc")
+        self.fresh(i)
+        self.assertEqual(self.session.dispatch(i, 0), "S15.00,01010#")
+        self.distance = None
+        self.assertEqual(self.session.dispatch(i, 0), "S--,01010#")
+        self.distance, self.lines = 24.68, "-----"
+        self.assertEqual(self.session.dispatch(i, 0), "S24.68,-----#")
+        for key, motion in zip("ABCDEF", [(1, 1), (-1, -1), (0, 1), (1, 0), (-1, 1), (1, -1)]):
+            for pwm in (25, 28, 31):
+                self.now += .16
+                self.fresh(i)
+                self.assertEqual(self.session.dispatch(i, f"G{key}{pwm}#"), "OK#")
+                self.assertEqual((self.motor.motion, self.motor.pwm_percent), (motion, pwm))
+                self.assertEqual(self.session.dispatch(i, "stop"), "OK#")
+                self.assertEqual(self.motor.motion, (0, 0))
+
+    def test_one_second_renewals_then_heartbeat_only_does_not_extend_two_seconds(self):
+        i = self.session.open("pc")
+        self.fresh(i)
+        self.assertEqual(self.session.dispatch(i, "GA25#"), "OK#")
+        for t in range(1, 16):
+            self.now += .25
+            self.fresh(i)
+            self.assertEqual(self.motor.motion, (1, 1))
+            if t in (4, 8):
+                self.assertEqual(self.session.dispatch(i, "R#"), "OK#")
+        self.now = 103.94
+        self.fresh(i)
+        self.assertEqual(self.motor.motion, (1, 1))
+        self.now = 104.0
+        self.fresh(i)
+        self.assertEqual(self.motor.motion, (0, 0))
+        self.assertEqual(self.session.blocked, "XT#")
+        self.now += .2
+        self.assertEqual(self.session.dispatch(i, "R#"), "XB#")
+        self.assertEqual(self.session.dispatch(i, "GA25#"), "XB#")
+        self.assertEqual(self.session.dispatch(i, "stop"), "OK#")
+        self.assertEqual(self.session.dispatch(i, "GA25#"), "OK#")
+        self.assertEqual(self.session.dispatch(i, "stop"), "OK#")
+        self.assertEqual(self.motor.motion, (0, 0))
+
+    def test_line_stop_and_distance_stop_latch_and_require_release(self):
+        i = self.session.open("pc")
+        self.fresh(i)
+        self.session.dispatch(i, "GA25#")
+        self.distance = 2
+        self.session.tick()
+        self.assertEqual(self.session.blocked, "XO#")
+        self.assertEqual(self.motor.motion, (0, 0))
+        self.session.dispatch(i, "stop")
+        self.now += .2
+        self.assertEqual(self.session.dispatch(i, "GB25#"), "OK#")
+        self.lines = "11111"
+        self.session.tick()
+        self.assertEqual(self.motor.motion, (0, 0))
+        self.assertEqual(self.session.blocked, "XL#")
+        self.lines = "00000"
+        self.now += .2
+        self.assertEqual(self.session.dispatch(i, "R#"), "XB#")
+        self.assertEqual(self.motor.motion, (0, 0))
+
+    def test_application_can_only_lower_power_or_add_stops(self):
+        i = self.session.open("pc")
+        self.fresh(i)
+        self.session.policy = dict(pwm=20, block="", note="")
+        self.session.trial = True
+        self.assertEqual(self.session.dispatch(i, "GA31#"), "XB#")
+        self.session.trial = False
+        self.assertEqual(self.session.dispatch(i, "GA31#"), "OK#")
+        self.assertEqual(self.motor.pwm_percent, 20)
+        self.session.policy["pwm"] = 19
+        self.session.tick()
+        self.assertEqual(self.session.blocked, "XA#")
+        self.assertEqual(self.motor.motion, (0, 0))
+        self.session.dispatch(i, "stop")
+        self.now += .2
+        self.session.policy["block"] = "F"
+        self.assertEqual(self.session.dispatch(i, "GA25#"), "XA#")
+        self.session.policy.update(block="", pwm=31)
+        self.assertEqual(self.session.dispatch(i, "R#"), "XB#")
+        self.assertEqual(self.motor.motion, (0, 0))
 
     def test_disconnect_and_expiry_do_not_replay(self):
         i = self.session.open("pc")
@@ -202,7 +286,7 @@ class TestWire(unittest.IsolatedAsyncioTestCase):
     @unittest.skipUnless(__import__("shutil").which("node"), "requires Node.js")
     async def test_electron_transport_module_with_pi_server(self):
         motor = MockMotor()
-        state = Session(Control(motor))
+        state = Session(Control(motor, lambda: Reading(18.25, "01010")))
         srv = await asyncio.start_server(handler(state, TOKEN), "127.0.0.1", 0,
                                          ssl=self.server_tls, limit=512)
         port = srv.sockets[0].getsockname()[1]
@@ -227,6 +311,7 @@ const {openTransport}=require(process.argv[1]);
    assert.equal(t.status().hold,true);
    assert.equal(t.status().pwmMax,31);
    assert.equal(t.status().mode,"mock");
+   assert.equal(t.status().telemetry,"S18.25,01010#");
    const command=async(cmd,reply,motion)=>{
      const seq=t.status().replySeq;
      assert.ok(t.command(cmd));

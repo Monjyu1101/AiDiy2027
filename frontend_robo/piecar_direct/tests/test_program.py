@@ -1,0 +1,383 @@
+"""一時鍵とループバックTLSで車載アプリの送受信・確定・復旧を確認する。"""
+import asyncio
+import base64
+import json
+from pathlib import Path
+import shutil
+import ssl
+import subprocess
+import sys
+import tempfile
+import unittest
+
+DIRECT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(DIRECT / "raspi"), str(DIRECT / "sd")]
+from direct_program import FACTORY, FORMAT, MAX_SOURCE, Programs, Worker, digest, header
+from prepare_card import CERT, SIGNER, MONITOR, prepare_monitor, update_public_key
+from serve import Session, handler
+from piecar_control import Control, MockMotor, Reading
+from piecar_monitor import monitor
+from piecar_lcd import render
+
+ROOT = DIRECT / "aidiy_piecar_direct/remote"
+TOKEN = "a" * 43
+SOURCE = FACTORY.read_bytes().replace(b"\r\n", b"\n")
+MONITOR_SOURCE = (DIRECT.parent / "piecar/raspi/piecar_monitor.py").read_bytes().replace(b"\r\n", b"\n")
+
+
+class Fixture:
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.pc = Path(tmp.name) / "pc"
+        self.pi = Path(tmp.name) / "pi"
+        self.pc.mkdir()
+        self.pi.mkdir()
+        self.cert = self.pi / "cert.pem"
+        self.key = self.pi / "key.pem"
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256",
+                        "-nodes", "-subj", "/CN=aidiy-piecar", "-addext", "subjectAltName=DNS:aidiy-piecar",
+                        "-days", "1", "-keyout", self.key, "-out", self.cert], check=True, capture_output=True)
+        (self.pc / CERT).write_bytes(self.cert.read_bytes())
+        (self.pi / "update.pub").write_bytes(update_public_key(self.pc))
+        self.store = Programs(self.cert)
+
+    def sign(self, source, version=1):
+        body = self.pc / "message"
+        body.write_bytes(f"{FORMAT}\n{self.store.device}\n{version}\n{digest(source)}\n".encode("ascii"))
+        signature = subprocess.run(["openssl", "pkeyutl", "-sign", "-inkey", self.pc / SIGNER,
+                                    "-rawin", "-in", body], capture_output=True, check=True).stdout
+        return {"v": version, "size": len(source), "sha": digest(source),
+                "sig": base64.b64encode(signature).decode("ascii")}
+
+
+class Verification(Fixture, unittest.TestCase):
+    @unittest.skipUnless(shutil.which("node"), "requires Node.js")
+    def test_first_program_and_manual_stage_include_identical_monitor(self):
+        prepare_monitor(self.pc, self.cert.read_bytes())
+        js = """
+const assert = require("node:assert/strict");
+const {stage, staged} = require(process.argv[1] + "/program.cjs");
+const dir = process.argv[2], ca = require("node:fs").readFileSync(dir+"/piecar-direct-cert.pem");
+(async()=>{
+  const first = await staged(ca,dir);
+  assert.equal(first.info.v,1);
+  assert.equal(await staged(Buffer.from("other car"),dir),null);
+  await stage(dir);
+  const next = await staged(ca,dir);
+  assert.ok(next.info.v > 1);
+  assert.equal(next.info.sha,first.info.sha);
+  assert.ok(next.source.equals(first.source));
+})().catch(e=>{console.error(e);process.exitCode=1});
+"""
+        subprocess.run(["node", "-e", js, ROOT, self.pc], check=True, timeout=15)
+
+    def test_application_signature_is_bound_to_device_version_and_body(self):
+        source = SOURCE + b"\n"
+        info = self.sign(source)
+        self.assertEqual(self.store.offer(info), "send")
+        for values in (dict(size=MAX_SOURCE + 1), dict(size=-1), dict(v=True), dict(v=0), dict(sha="x"),
+                       dict(sig=""), dict(name="other.py")):
+            with self.assertRaises(ValueError):
+                header(dict(info, **values))
+        for values in (dict(v=3), dict(sha="f" * 64), dict(sig=self.sign(source, 2)["sig"])):
+            with self.assertRaises(subprocess.CalledProcessError):
+                self.store.offer(dict(info, **values))
+        with self.assertRaises(ValueError):
+            self.store.stage(info, source[:-1] + b"!")
+        self.cert.write_bytes(self.cert.read_bytes() + b"\n")
+        with self.assertRaises(subprocess.CalledProcessError):
+            Programs(self.cert).offer(info)
+        self.assertFalse(self.store.state.exists())
+
+    def test_trial_needs_confirmation_and_failed_version_is_not_replayed(self):
+        source = SOURCE + b"\n"
+        info = self.sign(source)
+        release = self.store.stage(info, source)
+        self.assertEqual(Programs(self.cert).source(), SOURCE)
+        self.assertEqual(Programs(self.cert).offer(info), "skipped")
+        self.store.confirm(release)
+        self.assertEqual(Programs(self.cert).source(), source)
+        self.assertEqual(Programs(self.cert).offer(info), "same")
+        next_source = source + b"\n"
+        second = self.sign(next_source, 2)
+        self.store.confirm(self.store.stage(second, next_source))
+        self.assertEqual(Programs(self.cert).source(), next_source)
+        self.store.rollback()
+        self.assertEqual(Programs(self.cert).source(), source)
+        self.assertEqual(Programs(self.cert).offer(second), "skipped")
+        self.store.rollback()
+        self.assertEqual(Programs(self.cert).source(), SOURCE)
+
+    def test_corrupted_active_record_never_runs_and_previous_is_verified(self):
+        first, second = SOURCE + b"\n", SOURCE + b"\n\n"
+        for v, src in enumerate((first, second), 1):
+            self.store.confirm(self.store.stage(self.sign(src, v), src))
+        state = json.loads(self.store.state.read_text(encoding="utf-8"))
+        state["active"]["data"] = base64.b64encode(second + b"!").decode("ascii")
+        self.store.state.write_text(json.dumps(state), encoding="utf-8")
+        recovered = Programs(self.cert)
+        self.assertEqual(recovered.source(), first)
+        self.assertEqual(recovered.offer(None), "rollback")
+        self.assertEqual(recovered.highest, 2)
+
+
+class ApplicationProtocol(unittest.IsolatedAsyncioTestCase):
+    async def test_lcd_is_graphics_only_and_uses_both_sensor_and_motor_state(self):
+        worker = Worker()
+        self.addAsyncCleanup(worker.close)
+        await worker.start(MONITOR_SOURCE + b"\n" + SOURCE, installed=True)
+        for data, direction, power, mode in (("S--,-----#", "stop", 0, "mock"),
+                                            ("S45.10,10-01#", "L", 28, "drive-v4"),
+                                            ("S1.50,11111#", "stop", 0, "drive-v4")):
+            reply = await worker.sample(data, direction, lcd=(power, mode))
+            self.assertEqual(render(reply["lcd"]), render(monitor(data, direction, power, mode)))
+            self.assertNotIn("lcd", await worker.sample(data, direction))
+        bad = Worker()
+        self.addAsyncCleanup(bad.close)
+        with self.assertRaisesRegex(ValueError, "LCD"):
+            await bad.start(b"def monitor(*args): return [['gpio',17,0,0,0,0]]\n" + SOURCE)
+
+    async def test_factory_worker_handles_missing_and_real_samples(self):
+        worker = Worker()
+        self.addAsyncCleanup(worker.close)
+        await worker.start(SOURCE)
+        self.assertEqual((worker.fps, worker.quality), (15, 70))
+        self.assertEqual((await worker.sample("S--,-----#", "stop"))["note"], "")
+        self.assertEqual((await worker.sample("S2.00,00100#", "F"))["note"], "前方2cm以内")
+        self.assertEqual((await worker.sample("S--,11111#", "B"))["note"], "ライン全点黒")
+
+    async def test_updated_worker_runs_under_restricted_account(self):
+        worker = Worker()
+        self.addAsyncCleanup(worker.close)
+        await worker.start(SOURCE, installed=True)
+        self.assertEqual((await worker.sample("S--,-----#", "stop"))["pwm"], 31)
+        if sys.platform.startswith("linux") and __import__("os").geteuid() == 0:
+            proc = Path("/proc") / str(worker.process.pid)
+            flags = (proc / "status").read_text(encoding="utf-8")
+            self.assertRegex(flags, r"Uid:\s+65534\s")
+            self.assertRegex(flags, r"NoNewPrivs:\s+1")
+            self.assertNotEqual((proc / "ns/net").readlink(), Path("/proc/self/ns/net").readlink())
+
+    async def test_unusable_or_out_of_range_app_fails_before_driving(self):
+        for source in (b"bad syntax !", SOURCE.replace(b'"pwm": 31', b'"pwm": 32'),
+                       SOURCE.replace(b'"fps": 15', b'"fps": 99'),
+                       SOURCE.replace(b'"block": ""', b'"block": "unknown"')):
+            worker = Worker()
+            try:
+                with self.assertRaises(ValueError):
+                    await worker.start(source)
+            finally:
+                await worker.close()
+
+
+class Transmission(Fixture, unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.motor = MockMotor()
+        self.state = Session(Control(self.motor, lambda: Reading(15.25, "00100")))
+        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        tls.load_cert_chain(self.cert, self.key)
+        self.client = ssl.create_default_context(cafile=str(self.cert))
+        self.stages = []
+        self.server = await asyncio.start_server(handler(self.state, TOKEN, self.stages.append, self.store),
+                                                 "127.0.0.1", 0, ssl=tls, limit=512)
+        self.port = self.server.sockets[0].getsockname()[1]
+
+    async def asyncTearDown(self):
+        self.server.close()
+        await self.server.wait_closed()
+        for _ in range(150):
+            if self.stages.count("control authenticated") == self.stages.count("control closed"):
+                break
+            await asyncio.sleep(.02)
+        self.assertEqual(self.motor.motion, (0, 0))
+        self.assertEqual(self.stages.count("control authenticated"), self.stages.count("control closed"))
+
+    async def dial(self, info=None, token=TOKEN):
+        reader, writer = await asyncio.open_connection("127.0.0.1", self.port, ssl=self.client,
+                                                       server_hostname="aidiy-piecar")
+        writer.write(json.dumps(dict(role="control", token=token, program=info)).encode() + b"\n")
+        await writer.drain()
+        return reader, writer
+
+    async def test_prepared_monitor_uploads_once_and_clears_when_disconnected(self):
+        prepare_monitor(self.pc, self.cert.read_bytes())
+        record = json.loads((self.pc / MONITOR).read_text(encoding="utf-8"))
+        source = base64.b64decode(record["data"])
+        self.assertEqual(source, MONITOR_SOURCE + b"\n" + SOURCE)
+        frames = asyncio.Queue()
+        self.state.lcd = type("LCD", (), {"submit": staticmethod(frames.put_nowait)})()
+        reader, writer = await self.dial(record["info"])
+        self.assertEqual(json.loads(await reader.readline()), {"upload": FORMAT})
+        writer.write(source)
+        hello = json.loads(await reader.readline())
+        self.assertEqual(hello["program"], "testing")
+        self.state.publish(b"\xff\xd8test\xff\xd9")
+        self.state.sent_frame(hello["session"], self.state.serial, self.state.clock())
+        writer.write(f'{self.state.serial}\n"GA25#"\n'.encode())
+        self.assertEqual(json.loads(await reader.readline())["program"], "updated")
+        self.assertEqual(json.loads(await reader.readline())["motion"], "F")
+        # 最初のサンプルが走行直前の場合もある。接続中の実際の出力率を待つ。
+        expected = monitor("S15.25,00100#", "F", 25, "mock")
+        for _ in range(4):
+            if await asyncio.wait_for(frames.get(), .6) == expected:
+                break
+        else:
+            self.fail("driving state not displayed")
+        writer.close()
+        await writer.wait_closed()
+        while (await asyncio.wait_for(frames.get(), 1)) is not None:
+            pass
+        self.assertEqual(self.motor.motion, (0, 0))
+        for _ in range(80):
+            if "control closed" in self.stages:
+                break
+            await asyncio.sleep(.01)
+        again, writer = await self.dial(record["info"])
+        self.assertEqual(json.loads(await again.readline())["program"], "same")
+        writer.close()
+        await writer.wait_closed()
+        self.assertEqual(self.stages.count("program verified"), 1)
+
+    async def test_no_upload_on_wrong_token_or_invalid_signature(self):
+        info = self.sign(SOURCE + b"\n")
+        reader, writer = await self.dial(info, "wrong")
+        self.assertEqual(await reader.read(), b"")
+        writer.close()
+        reader, writer = await self.dial(dict(info, v=2))
+        self.assertEqual(json.loads(await reader.readline()), {"error": "program"})
+        writer.close()
+        self.assertFalse(self.store.state.exists())
+
+    async def test_incomplete_transfer_and_second_controller_are_refused(self):
+        source = SOURCE + b"\n"
+        reader, writer = await self.dial(self.sign(source))
+        self.assertEqual(json.loads(await reader.readline())["upload"], FORMAT)
+        writer.write(source[:20])
+        other, second = await self.dial()
+        self.assertEqual(await other.read(), b"")
+        second.close()
+        with self.assertRaises(ValueError):
+            self.state.dispatch(self.state.id, "GA25#")
+        writer.close()
+        await writer.wait_closed()
+        self.assertFalse(self.store.state.exists())
+
+    async def test_disconnect_before_display_keeps_old_version(self):
+        source = SOURCE + b"\n"
+        reader, writer = await self.dial(self.sign(source))
+        self.assertEqual(json.loads(await reader.readline())["upload"], FORMAT)
+        writer.write(source)
+        welcome = json.loads(await reader.readline())
+        self.assertEqual(welcome["program"], "testing")
+        writer.write(b'"GA25#"\n')
+        self.assertEqual(json.loads(await reader.readline())["reply"], "XB#")
+        writer.close()
+        await writer.wait_closed()
+        self.assertEqual(Programs(self.cert).source(), SOURCE)
+
+    async def test_bad_start_returns_previous_version_and_stays_stopped(self):
+        source = b"bad syntax !"
+        reader, writer = await self.dial(self.sign(source))
+        self.assertEqual(json.loads(await reader.readline())["upload"], FORMAT)
+        writer.write(source)
+        welcome = json.loads(await reader.readline())
+        self.assertEqual(welcome["program"], "rollback")
+        self.assertEqual(welcome["sha"], digest(SOURCE))
+        self.assertEqual(Programs(self.cert).source(), SOURCE)
+        writer.close()
+        await writer.wait_closed()
+
+    async def test_running_worker_loss_stops_and_rolls_back_to_factory(self):
+        source = SOURCE.replace(b"    distance, lines =", b'    if motion == "F" and sensor == "S15.25,00100#":\n'
+                                b'        raise SystemExit(1)\n    distance, lines =')
+        self.store.confirm(self.store.stage(self.sign(source), source))
+        reader, writer = await self.dial()
+        welcome = json.loads(await reader.readline())
+        self.assertEqual(welcome["sha"], digest(source))
+        self.state.publish(b"\xff\xd8test\xff\xd9")
+        self.state.sent_frame(welcome["session"], self.state.serial, self.state.clock())
+        writer.write(f'{self.state.serial}\n"GA25#"\n'.encode())
+        self.assertEqual(json.loads(await reader.readline())["reply"], "S15.25,00100#")
+        self.assertEqual(json.loads(await reader.readline())["motion"], "F")
+        for _ in range(50):
+            if self.state.id is None:
+                break
+            await asyncio.sleep(.01)
+        self.assertIsNone(self.state.id)
+        self.assertEqual(self.motor.motion, (0, 0))
+        writer.close()
+        await writer.wait_closed()
+        for _ in range(100):
+            if "program rollback" in self.stages:
+                break
+            await asyncio.sleep(.02)
+        self.assertIn("program rollback", self.stages)
+        self.assertEqual(Programs(self.cert).source(), SOURCE)
+
+    @unittest.skipUnless(shutil.which("node"), "requires Node.js")
+    async def test_node_signs_pi_verifies_and_confirms_after_telemetry_and_video(self):
+        source = SOURCE.replace(b'"pwm": 31', b'"pwm": 20')
+        (self.pc / "direct_app.py").write_bytes(source)
+        js = """
+const assert=require("node:assert/strict"), fs=require("node:fs");
+const {stage,staged}=require(process.argv[1]+"/program.cjs");
+const {openTransport}=require(process.argv[1]+"/transport.cjs");
+const dir=process.argv[2], wait=ms=>new Promise(r=>setTimeout(r,ms));
+(async()=>{
+ const ca=fs.readFileSync(dir+"/piecar-direct-cert.pem");
+ const sha=await stage(dir,dir+"/direct_app.py");
+ const program=await staged(ca,dir);
+ assert.equal(await staged(Buffer.from("other"),dir),null);
+ const cfg={ca,token:"a".repeat(43),port:Number(process.argv[3]),program};
+ const pair={remote:"127.0.0.1",local:"127.0.0.1"};
+ const t=await openTransport(pair,cfg);
+ try {
+   assert.equal(t.status().program,"testing");
+   assert.equal(t.status().version,sha.slice(0,8));
+   assert.equal(t.command("GA25#"),false);
+   for(let i=0;i<100 && !t.frame(0);i++) await wait(20);
+   assert.ok(t.frame(0));
+   t.acknowledge(t.frame(0).id);
+   for(let i=0;i<100 && t.status().program==="testing";i++) await wait(20);
+   assert.equal(t.status().program,"updated");
+   assert.equal(t.status().motion,"stop");
+   assert.equal(t.status().limit,20);
+   assert.equal(t.status().telemetry,"S15.25,00100#");
+   assert.ok(t.command("GA25#"));
+   for(let i=0;i<30 && t.status().motion!=="F";i++) await wait(10);
+   assert.equal(t.status().motion,"F");
+   assert.ok(t.command("stop"));
+   for(let i=0;i<30 && t.status().motion!=="stop";i++) await wait(10);
+   assert.equal(t.status().motion,"stop");
+ } finally {t.close();}
+ await wait(350);
+ const next=await openTransport(pair,cfg);
+ try { assert.equal(next.status().program,"same"); } finally {next.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});
+"""
+        async def watch():
+            while True:
+                self.state.tick()
+                if not self.state.preparing:
+                    self.state.publish(b"\xff\xd8test\xff\xd9")
+                await asyncio.sleep(.02)
+
+        task = asyncio.create_task(watch())
+        try:
+            process = await asyncio.create_subprocess_exec("node", "-e", js, ROOT, self.pc, str(self.port),
+                                                           stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+            try:
+                out, err = await asyncio.wait_for(process.communicate(), 15)
+                self.assertEqual(process.returncode, 0, (out, err))
+            finally:
+                if process.returncode is None:
+                    process.kill()
+                    await process.wait()
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+        self.assertEqual(Programs(self.cert).source(), source)
+        self.assertEqual(self.stages.count("program verified"), 1)
+        self.assertEqual(self.stages.count("program confirmed"), 1)
+        self.assertLess(self.stages.index("video authenticated"), self.stages.index("program confirmed"))

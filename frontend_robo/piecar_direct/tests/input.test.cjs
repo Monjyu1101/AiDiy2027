@@ -21,7 +21,7 @@ function remote(mediaDevices, power) {
  const flush=()=>new Promise(setImmediate);
  Object.assign(win,{リモコン:{停止(){}},piecar:{
    connect:async()=>({hold:true,power}),status:async()=>({connected:true,replySeq:0}),
-   frame:async(n)=>frames?{id:n+1,jpeg:"/9j/2Q=="}:null,
+   frame:async(n)=>frames?{id:n+1,jpeg:Uint8Array.of(255,216,255,217).buffer}:null,
    shown:async id=>shown.push(id),disconnect:async()=>{},
    command:async value=>{sent.push(value);return true;},
  }});
@@ -46,6 +46,19 @@ function remote(mediaDevices, power) {
  return {get,win,document,emit,step,forward,sent,shown,flush,sendFrames(value){frames=value;},
    cameraFrame:(age=0)=>callback(clock,{captureTime:clock-age}),getCallback:()=>callback};
 }
+
+test("模擬モードと通信が途切れた段階を表示し、切断後は走行できない",async()=>{
+ const {get,win,step,forward,flush,sent}=remote();
+ win.piecar.connect=async()=>({mode:"mock"});
+ await get("connect").onclick();await flush();
+ assert.match(get("status").textContent,/模擬.*走行なし/);
+ assert.match(get("drive-hint").textContent,/実センサー未使用/);
+ win.piecar.status=async()=>({connected:false,stopped:"映像の応答なし・停止"});
+ await step(150);
+ assert.equal(get("status").textContent,"映像の応答なし・停止");
+ assert.equal(forward.disabled,true);
+ assert.deepEqual(sent,[]);
+});
 
 test("Direct window sends start, repeated on, and off; lost video disarms a held key", async()=>{
  const {get,win,emit,step,forward,sent,flush,sendFrames}=remote();
@@ -79,6 +92,53 @@ test("Direct sends numeric power only after negotiation, and never repeats the s
  emit(forward,"pointerdown",{button:0,pointerId:4});await flush();
  emit(win,"pointerup",{pointerId:4});await flush();
  assert.deepEqual(sent,["GA24#","stop"]);
+});
+
+test("車体アプリ試用時は発進を保留し、車体応答と映像統計を表示。センサー停止後に再発進しない",async()=>{
+ const {get,win,emit,step,forward,sent,flush}=remote(undefined,["25","28","31"]);
+ const state={connected:true,program:"testing",version:"12345678",telemetry:"S8.20,10001#",
+   motion:"stop",replySeq:0,video:{fps:15,mbps:"4.80"}};
+ win.piecar.connect=async()=>({hold:true,power:["25","28","31"],mode:"drive-v4",program:"testing"});
+ win.piecar.status=async()=>state;
+ await get("connect").onclick();await flush();
+ assert.equal(forward.disabled,true);
+ emit(win,"keydown",{code:"ArrowUp"});await flush();
+ assert.deepEqual(sent,[]);
+ assert.match(get("program").textContent,/確認中/);
+ assert.equal(get("range").textContent,"8.20 cm");
+ assert.equal(get("lines").textContent,"10001");
+ assert.equal(get("motion").textContent,"停止");
+ assert.match(get("onboard-source").textContent,/4\.80 Mbps.*15 fps/);
+ state.program="updated";await step(80);
+ assert.match(get("program").textContent,/更新済み.*12345678/);
+ assert.match(get("status").textContent,/実車/);
+ emit(win,"keydown",{code:"ArrowUp"});await flush();
+ state.motion="F";await step(80);
+ assert.equal(get("motion").textContent,"前進");
+ assert.deepEqual(sent,["GA25#"]);
+ Object.assign(state,{motion:"stop",telemetry:"S--,11111#",blocked:"XL#"});
+ await step(100);
+ assert.equal(get("range").textContent,"未取得");
+ assert.equal(get("lines").classList.warn,true);
+ assert.match(get("drive-hint").textContent,/全点黒/);
+ assert.deepEqual(sent,["GA25#","stop"]);
+ state.telemetry="S--,-----#";state.blocked="";
+ await step(2400);
+ assert.equal(get("lines").classList.warn,false);
+ assert.deepEqual(sent,["GA25#","stop"]);
+ await get("disconnect").onclick();
+ assert.equal(get("motion").textContent,"未接続");
+ assert.doesNotMatch(get("onboard-source").textContent,/Mbps/);
+});
+
+test("通常の映像と通信があっても、走行オンの期限が切れたら更新を打ち切る",async()=>{
+ const {get,win,emit,step,sent,flush}=remote();
+ await get("connect").onclick();await flush();
+ emit(win,"keydown",{code:"ArrowLeft"});await flush();
+ win.piecar.status=async()=>({connected:true,replySeq:0,motion:"stop",blocked:"XT#"});
+ await step(1300);
+ assert.match(get("drive-hint").textContent,/期限切れ/);
+ assert.deepEqual(sent,["GC1#","stop"]);
 });
 
 function mockCameras() {

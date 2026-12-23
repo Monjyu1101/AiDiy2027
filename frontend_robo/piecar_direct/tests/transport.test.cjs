@@ -4,6 +4,15 @@ const {endpoint,parseFrames}=require("../aidiy_piecar_direct/remote/transport.cj
 function packet(n){
   const b=Buffer.from([0,0,0,0,0,0,0,4,255,216,255,217]);b.writeUInt32BE(n);return b;
 }
+test("映像受信の実効Mbpsとfpsは完成したJPEGから計算し、停止時に古い値を残さない",()=>{
+ let now=0;
+ const meter=require("../aidiy_piecar_direct/remote/transport.cjs").videoMeter(()=>now);
+ assert.equal(meter.read(),null);
+ for(let i=1;i<=15;i++) {now=i*1000/15;meter.add(40000);}
+ assert.deepEqual(meter.read(),{fps:15,mbps:"4.80"});
+ now=3010;
+ assert.equal(meter.read(),null);
+});
 test("requires one exact native endpoint pair",()=>{
  const good={local:"172.31.250.20",remote:"172.31.250.1"};
  assert.equal(endpoint([{local:"192.168.0.9",remote:"192.168.0.1"},good],good.remote),good);

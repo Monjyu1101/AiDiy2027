@@ -23,6 +23,8 @@ from piecar_control import Control, MockMotor, Reading
 from piecar_camera import Snapshot, capture_jpeg
 from piecar_stream import LiveStream
 from piecar_motor import CameraPan, camera_pan
+from piecar_lcd import Display
+from piecar_monitor import monitor
 
 APP = "/org/aidiy/piecar"
 SERVICE = APP + "/service0"
@@ -40,6 +42,7 @@ IMAGE_PAN_UUID = "d8591005-ec99-40ec-bd32-6940b3d6dbb6"
 IMAGE_META_UUID = "d8591004-ec99-40ec-bd32-6940b3d6dbb6"
 NUS = "6e40000{}-b5a3-f393-e0a9-e50e24dcca9e"
 BLUEZ = "org.bluez"
+DEVICE_NAME = "AiDiy PieCar BT"
 
 
 def authorized_path(objects, adapter, peer):
@@ -335,7 +338,7 @@ class Advertisement(ServiceInterface):
 
     @dbus_property(access=PropertyAccess.READ)
     def LocalName(self) -> "s":
-        return "AiDiy PieCar"
+        return DEVICE_NAME
 
     @dbus_property(access=PropertyAccess.READ)
     def Discoverable(self) -> "b":
@@ -395,6 +398,26 @@ def export_gatt(bus, rx, tx, snapshot=None, diagnostics=None):
             bus.export(IMAGE_PAN, pan_write)
 
 
+def lcd_frame(control, mode):
+    return monitor(control.read().frame().decode("ascii"), control.direction or "stop",
+                   control.pwm_percent, mode if control.session is not None else "idle")
+
+
+async def display_loop(control, mode):
+    # 任意の周辺機器。表示の失敗で Bluetooth や停止監視を終了しない。
+    screen = None
+    try:
+        screen = Display()
+        while not screen.closed:
+            screen.submit(lcd_frame(control, mode))
+            await asyncio.sleep(.1)
+    except Exception as error:
+        print(f"[LCD] 表示を停止しました ({type(error).__name__})", flush=True)
+    finally:
+        if screen:
+            await asyncio.to_thread(screen.close)
+
+
 async def run(args, control, sample, pan=None, *, on_ready=None, diagnostics=None):
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
@@ -402,6 +425,7 @@ async def run(args, control, sample, pan=None, *, on_ready=None, diagnostics=Non
         loop.add_signal_handler(signum, stop.set)
     bus = await asyncio.wait_for(MessageBus(bus_type=BusType.SYSTEM).connect(), 5)
     tasks = []
+    lcd = None
     async def capture():
         if pan and pan.moving:
             await asyncio.sleep(max(0, pan.until - pan.clock()))
@@ -479,10 +503,13 @@ async def run(args, control, sample, pan=None, *, on_ready=None, diagnostics=Non
                 await asyncio.sleep(0.05)
 
         tasks = [asyncio.create_task(f()) for f in (watchdog, observe, stop.wait, bus.wait_for_disconnect)]
+        if getattr(args, "lcd", False):
+            mode = getattr(args, "mode", "drive-v4" if args.drive else "sensors-v4" if sample else "mock")
+            lcd = asyncio.create_task(display_loop(control, mode))
         if on_ready is not None:
             # SD版は広告と停止監視の両方が動いてから初回登録を受け付ける。
             tasks.append(asyncio.create_task(on_ready(bus, objects, owner.body[0])))
-        print("[OK] AiDiy PieCar BLE: " + ("ペアリング専用" if args.pairing else
+        print(f"[OK] {DEVICE_NAME}: " + ("ペアリング専用" if args.pairing else
               "実機駆動" if args.drive else "模擬駆動"), flush=True)
         done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
         for task in done:
@@ -491,6 +518,8 @@ async def run(args, control, sample, pan=None, *, on_ready=None, diagnostics=Non
         try:
             control.reset()
         finally:
+            if lcd:
+                tasks.append(lcd)
             for task in tasks:
                 task.cancel()
             if live:
@@ -510,6 +539,7 @@ def main():
     parser.add_argument("--drive", choices=["osoyoo-v4"], help="対象基板でモーターを有効にする")
     parser.add_argument("--sensors", choices=["osoyoo-v4"], help="対象基板でセンサーを有効にする")
     parser.add_argument("--camera", action="store_true", help="許可済みPCへのJPEG静止画返却を有効化")
+    parser.add_argument("--lcd", action="store_true", help="DIANN ST7789V 液晶にセンサーと駆動状態を表示")
     parser.add_argument("--camera-pan-us", nargs=3, type=int, metavar=("LEFT", "CENTER", "RIGHT"),
                         help="PWM15の実測済み3位置（マイクロ秒）。未指定は方向操作なし")
     parser.add_argument("--camera-pan-mount", choices=("camera-only", "fixed-distance"),

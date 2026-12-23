@@ -55,11 +55,18 @@ class Card(unittest.TestCase):
         card.prepare(self.boot, self.pc, {PEER}, "JP", drive=True)
         first = self.boot / "AIDIYDIR"
         self.verify(first)
+        self.assertTrue((self.pc / card.MONITOR).is_file())
+        self.assertTrue((first / "piecar_lcd.py").is_file())
+        self.assertFalse(list(self.boot.rglob("piecar_monitor.py")))
+        self.assertFalse(list(self.boot.rglob(card.MONITOR)))
         self.assertFalse((self.pc / "key.pem").exists())
         ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER).load_cert_chain(first / "cert.pem", first / "key.pem")
         token = (first / "token.txt").read_bytes()
         self.assertEqual((self.pc / "piecar-direct-token.txt").read_bytes(), token)
         self.assertIn("--drive", (first / "direct.conf").read_text(encoding="ascii"))
+        self.assertEqual((first / "update.pub").read_bytes(), card.update_public_key(self.pc))
+        self.assertFalse(list(self.boot.rglob(card.SIGNER)))
+        self.assertEqual(len((first / "update.pub").read_bytes()), 44)
         with self.assertRaises(ValueError):
             card.update_connection(self.boot, self.pc)
         for name in ("key.pem", "token.txt", "peers.txt"):
@@ -76,6 +83,7 @@ class Card(unittest.TestCase):
         (first / "cert.pem").write_bytes(public)
         update = card.update_connection(self.boot, self.pc)
         self.verify(update)
+        self.assertEqual((update / "update.pub").read_bytes(), (first / "update.pub").read_bytes())
         for name, data in card.programs().items():
             self.assertEqual((update / name).read_bytes(), data)
         self.assertFalse({"token.txt", "key.pem", "peers.txt", "wpa.conf", "direct.conf"} &
@@ -84,8 +92,152 @@ class Card(unittest.TestCase):
         self.assertEqual((self.pc / "piecar-direct-token.txt").read_bytes(), token)
         self.assertEqual((self.pc / "piecar-direct-cert.pem").read_bytes(), public)
 
+    def test_channel_choice_is_restricted_and_optional(self):
+        for invalid in (1, 0, "false", None):
+            with self.assertRaises(ValueError):
+                card.service_config(invalid)
+        self.assertEqual(card.channel_config(None), b"")
+        for channel in (0, 2, 12, 36, True, "11", "1\nother=1"):
+            with self.assertRaises(ValueError):
+                card.channel_config(channel)
+        for channel in (1, 6, 11):
+            config = card.channel_config(channel)
+            for key in ("listen", "oper"):
+                self.assertIn(f"p2p_{key}_channel={channel}\n".encode(), config)
+                self.assertIn(f"p2p_{key}_reg_class=81\n".encode(), config)
+
+    def test_rewrite_requires_explicit_backup_and_keeps_mock(self):
+        (self.pc / card.CERT).write_bytes(b"previous certificate")
+        (self.pc / card.TOKEN).write_bytes(b"previous token")
+        before = card.pc_identity(self.pc, True)
+        with self.assertRaises(FileExistsError):
+            card.prepare(self.boot, self.pc, {PEER}, "JP")
+        self.assertFalse((self.boot / "AIDIYDIR").exists())
+        card.prepare(self.boot, self.pc, {PEER}, "JP", channel=11, archive_existing=True)
+        stage = self.boot / "AIDIYDIR"
+        self.verify(stage)
+        backup, = (self.pc / "piecar_direct_history").iterdir()
+        self.assertEqual({p.name: p.read_bytes() for p in backup.iterdir()}, before)
+        self.assertIn(b"country=JP\n", (stage / "wpa.conf").read_bytes())
+        self.assertIn(card.channel_config(11), (stage / "wpa.conf").read_bytes())
+        self.assertNotIn(b"--drive", (stage / "direct.conf").read_bytes())
+        self.assertIn(card.BOOT_ARGS.encode(), (self.boot / "cmdline.txt").read_bytes())
+        for name, src in ((card.CERT, "cert.pem"), (card.TOKEN, "token.txt")):
+            self.assertEqual((self.pc / name).read_bytes(), (stage / src).read_bytes())
+            self.assertNotEqual((self.pc / name).read_bytes(), before[name])
+        self.assertFalse(list(self.pc.rglob("key.pem")))
+
+    def test_cancel_on_incomplete_identity_or_failed_schedule(self):
+        (self.pc / card.CERT).write_bytes(b"previous certificate")
+        with self.assertRaises(ValueError):
+            card.prepare(self.boot, self.pc, {PEER}, "JP", archive_existing=True)
+        self.assertFalse((self.boot / "AIDIYDIR").exists())
+        (self.pc / card.TOKEN).write_bytes(b"previous token")
+        before = card.pc_identity(self.pc, True)
+        with patch.object(card, "schedule", side_effect=OSError("readback")), self.assertRaises(OSError):
+            card.prepare(self.boot, self.pc, {PEER}, "JP", archive_existing=True)
+        self.assertEqual(card.pc_identity(self.pc, True), before)
+        self.assertEqual((self.boot / "cmdline.txt").read_bytes(), self.original)
+
+    def test_failed_identity_activation_restores_pair(self):
+        (self.pc / card.CERT).write_bytes(b"previous certificate")
+        (self.pc / card.TOKEN).write_bytes(b"previous token")
+        before = card.pc_identity(self.pc, True)
+        (self.boot / "cert.pem").write_bytes(b"new certificate")
+        (self.boot / "token.txt").write_bytes(b"new token")
+        replace = card.os.replace
+        def fail_second(source, dest):
+            if dest == self.pc / card.TOKEN:
+                raise OSError("busy")
+            return replace(source, dest)
+        with patch.object(card.os, "replace", side_effect=fail_second), self.assertRaises(OSError):
+            card.activate_identity(self.pc, before, self.boot)
+        self.assertEqual(card.pc_identity(self.pc, True), before)
+
+    def test_firstboot_preserves_new_partition_id_and_rejects_other_changes(self):
+        initial = self.original.rstrip() + b" resize\n"
+        (self.boot / "cmdline.txt").write_bytes(initial)
+        card.prepare(self.boot, self.pc, {PEER}, "JP", channel=11)
+        stage = self.boot / "AIDIYDIR"
+        script = (stage / "firstboot.sh").read_text(encoding="utf-8").split("<<'PY'\n", 1)[1].split("\nPY\n", 1)[0]
+        def run():
+            return subprocess.run([sys.executable, "-B", "-X", "utf8", "-", str(stage), str(self.boot)],
+                                  input=script.encode("utf-8"), cwd=stage, capture_output=True)
+        pending = (self.boot / "cmdline.txt").read_bytes()
+        resized = pending.replace(b"abcd0123-02", b"9876dcba-02").replace(b" resize", b"")
+        for invalid in (resized.replace(b"-02", b"-01"), resized.replace(b" rootwait", b" rootwait debug"),
+                        resized.replace(b"AIDIYDIR", b"OTHER")):
+            (self.boot / "cmdline.txt").write_bytes(invalid)
+            self.assertNotEqual(run().returncode, 0)
+            self.assertFalse((self.boot / "cmdline.new").exists())
+        (self.boot / "cmdline.txt").write_bytes(resized)
+        result = run()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.boot / "cmdline.new").read_bytes(), self.original.replace(b"abcd0123", b"9876dcba"))
+        self.assertEqual((stage / "CMDLINE.BAK").read_bytes(), initial)
+
+    def test_does_not_change_custom_spi_config(self):
+        custom = b"#dtparam=spi=on\ndtparam=spi=off\n"
+        (self.boot / "config.txt").write_bytes(custom)
+        card.prepare(self.boot, self.pc, {PEER}, "JP")
+        self.assertFalse((self.boot / "AIDIYDIR/SPI.NEW").exists())
+        self.assertEqual((self.boot / "config.txt").read_bytes(), custom)
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "requires Linux shell tools")
+    def test_full_firstboot_with_resize_in_isolated_directories(self):
+        original = self.original.rstrip() + b" resize\n"
+        line = self.boot / "cmdline.txt"
+        line.write_bytes(original)
+        config = self.boot / "config.txt"
+        config.write_bytes(b"#dtparam=spi=on\n")
+        with patch.object(card, "PRE_LCD_CONFIG", sha256(config.read_bytes()).hexdigest()):
+            card.prepare(self.boot, self.pc, {PEER}, "JP", channel=11)
+        stage = self.boot / "AIDIYDIR"
+        line.write_bytes(line.read_bytes().replace(b"abcd0123", b"9876dcba").replace(b" resize", b""))
+        root = self.pc / "test-root"
+        etc, app = root / "etc", root / "app"
+        units = etc / "systemd/system"
+        (units / "multi-user.target.wants").mkdir(parents=True)
+        (units / "aidiy-piecar-direct.service").touch()
+        (app / "vendor").mkdir(parents=True)
+        script = (stage / "firstboot.sh").read_text(encoding="utf-8")
+        script = script.replace("boot=/boot/firmware", f"boot={self.boot}")
+        script = script.replace("app=/opt/aidiy/piecar-direct", f"app={app}").replace("/etc/", f"{etc}/")
+        script = script.replace("\nsync\n", "\n:\n")
+        subprocess.run(["sh", "-eu", "-c", script], check=True, cwd=root)
+        self.assertEqual(config.read_bytes(), b"dtparam=spi=on\n")
+        self.assertEqual(line.read_bytes(), self.original.replace(b"abcd0123", b"9876dcba"))
+        self.assertIn("Direct setup complete", (self.boot / "PIECAR.LOG").read_text(encoding="ascii"))
+        cfg = etc / "aidiy/piecar-direct"
+        self.assertIn(card.channel_config(11), (cfg / "wpa.conf").read_bytes())
+        self.assertEqual((self.pc / card.CERT).read_bytes(), (cfg / "cert.pem").read_bytes())
+        self.assertEqual((self.pc / card.TOKEN).read_bytes(), (cfg / "token.txt").read_bytes())
+        self.assertTrue((units / "multi-user.target.wants/aidiy-piecar-direct.service").is_file())
+        self.assertEqual((cfg / "update.pub").read_bytes(), card.update_public_key(self.pc))
+        self.assertEqual((units / "aidiy-piecar-direct.service.d/10-pc.conf").read_bytes(), card.service_config(False))
+        for name, data in card.programs().items():
+            self.assertEqual((app / name).read_bytes(), data)
+        for name in ("key.pem", "token.txt", "peers.txt"):
+            self.assertFalse((stage / name).exists())
+            self.assertTrue((cfg / name).is_file())
+
     @unittest.skipUnless(sys.platform.startswith("linux"), "requires Linux shell tools")
     def test_run_update_script_in_isolated_directories(self):
+        self.run_update(None)
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "requires Linux shell tools")
+    def test_update_channel_preserves_registered_group(self):
+        self.run_update(11)
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "requires Linux shell tools")
+    def test_update_selects_drive_only_when_requested(self):
+        self.run_update(11, True)
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "requires Linux shell tools")
+    def test_update_can_restore_mock(self):
+        self.run_update(None, False)
+
+    def run_update(self, channel, drive=None):
         first = self.boot / "AIDIYDIR"
         app, cfg = self.pc / "app", self.pc / "cfg"
         first.mkdir()
@@ -94,15 +246,25 @@ class Card(unittest.TestCase):
         public = b"-----BEGIN CERTIFICATE-----\ntest\n"
         for folder in (first, cfg):
             (folder / "cert.pem").write_bytes(public)
-        (cfg / "wpa.conf").write_bytes(b"keep")
+        settings = b"country=JP\nnetwork={\n\tssid=fixture\n\tdisabled=2\n}\n"
+        (cfg / "wpa.conf").write_bytes(card.channel_config(1) + settings)
         (self.pc / "piecar-direct-cert.pem").write_bytes(public)
         (self.boot / "PIECAR.LOG").write_text("Direct setup complete\n", encoding="ascii")
         (app / "serve.py").write_bytes(b"old")
-        stage = card.update_connection(self.boot, self.pc)
-        # Exercise the same installer with its three absolute paths confined to this temporary tree.
+        unit = self.pc / "10-pc.conf"
+        original_mode = drive is not True
+        unit.write_bytes(card.service_config(original_mode))
+        config = self.boot / "config.txt"
+        config.write_bytes(b"dtparam=i2c_arm=on\n#dtparam=spi=on\n")
+        with patch.object(card, "PRE_LCD_CONFIG", sha256(config.read_bytes()).hexdigest()):
+            stage = card.update_connection(self.boot, self.pc, channel=channel, drive=drive)
+        self.assertEqual((stage / "direct.conf").exists(), drive is not None)
+        self.assertEqual((stage / "CHANNEL.CFG").exists(), channel is not None)
+        # All filesystem writes, including the optional systemd change, stay inside this test tree.
         script = (stage / "update.sh").read_text(encoding="utf-8")
         for old, new in (("/boot/firmware", self.boot), ("/etc/aidiy/piecar-direct", cfg),
-                         ("/opt/aidiy/piecar-direct", app)):
+                         ("/opt/aidiy/piecar-direct", app),
+                         ("/etc/systemd/system/aidiy-piecar-direct.service.d/10-pc.conf", unit)):
             self.assertIn("=" + old, script)
             script = script.replace("=" + old, '="' + str(new) + '"')
         # Keep the manifest intact. The harness runs from the same directory as update.sh.
@@ -112,10 +274,27 @@ class Card(unittest.TestCase):
         self.assertNotEqual(subprocess.run(["sh", harness]).returncode, 0)
         self.assertEqual((app / "serve.py").read_bytes(), b"old")
         (stage / "serve.py").write_bytes(card.programs()["serve.py"])
+        (cfg / "update.pub").write_bytes(b"different public key")
+        self.assertNotEqual(subprocess.run(["sh", harness], capture_output=True).returncode, 0)
+        self.assertEqual((app / "serve.py").read_bytes(), b"old")
+        (cfg / "update.pub").unlink()
+        self.assertEqual(unit.read_bytes(), card.service_config(original_mode))
+        if drive is not None:
+            unit.write_bytes(b"other service\n")
+            self.assertNotEqual(subprocess.run(["sh", harness], capture_output=True).returncode, 0)
+            self.assertEqual(unit.read_bytes(), b"other service\n")
+            unit.write_bytes(card.service_config(original_mode))
+        else:
+            (stage / "direct.conf").write_bytes(card.service_config(False))
+            self.assertNotEqual(subprocess.run(["sh", harness], capture_output=True).returncode, 0)
+            (stage / "direct.conf").unlink()
         subprocess.run(["sh", harness], check=True)
+        self.assertEqual(config.read_bytes(), b"dtparam=i2c_arm=on\ndtparam=spi=on\n")
         self.assertEqual((self.boot / "cmdline.txt").read_bytes(), self.original)
         self.assertIn("Direct update complete", (self.boot / "PIECAR.LOG").read_text(encoding="ascii"))
-        self.assertEqual((cfg / "wpa.conf").read_bytes(), b"keep")
+        self.assertEqual((cfg / "wpa.conf").read_bytes(), card.channel_config(channel or 1) + settings)
+        self.assertEqual(unit.read_bytes(), card.service_config(original_mode if drive is None else drive))
+        self.assertEqual((cfg / "update.pub").read_bytes(), card.update_public_key(self.pc))
         for name, data in card.programs().items():
             self.assertEqual((app / name).read_bytes(), data)
 

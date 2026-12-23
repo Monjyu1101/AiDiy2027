@@ -15,7 +15,7 @@ sys.path[:0] = [str(PIECAR / "sd"), str(PIECAR / "aidiy_piecar_bt/raspi"),
                 str(PIECAR.with_name("piecar") / "raspi")]
 import piecar_boot as boot
 from piecar_log import Diagnostics, export_latest
-from piecar_ble import Rx, Tx, authorized_path, refresh_peer
+from piecar_ble import Advertisement, Rx, Tx, authorized_path, refresh_peer
 from piecar_control import Control, MockMotor, Reading
 
 sys.path.insert(0, str(PIECAR))
@@ -63,6 +63,14 @@ class Headless(unittest.IsolatedAsyncioTestCase):
 
     def properties(self):
         return [(args[5][1], args[5][2].value) for args, _ in self.call.call_args_list if args[3] == "Set"]
+
+    async def test_advertisement_matches_bluez_alias(self):
+        name = Advertisement(asyncio.Event()).LocalName
+        self.assertEqual(name, "AiDiy PieCar BT")
+        with patch.object(boot, "MessageBus") as factory:
+            factory.return_value.connect = AsyncMock(return_value=self.bus)
+            await boot.prepare(self.args)
+        self.assertIn(("Alias", name), self.properties())
 
     def test_generic_image_never_drives(self):
         self.assertTrue(self.args.pairing)

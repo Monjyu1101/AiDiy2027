@@ -15,7 +15,7 @@
   <script defer src="external-camera.js"></script>
 <script defer src="page.js"></script>
 </head>
-<body class="piecar">
+<body class="piecar direct">
 <header>
   <button type="button" id="fold" data-aidiy-no-window-move aria-expanded="true" aria-label="パネル内容を非表示" title="パネル内容を非表示（ドラッグで移動）"><span aria-hidden="true">▽</span></button>
   <strong>AiDiy <b>PieCar</b> Control</strong>
@@ -60,7 +60,7 @@
           </figure>
           <div class="cameraHelp" id="connection-help">
             <strong id="connection-tip">PC から Wi‑Fi Direct で接続</strong>
-            <p id="photo-hint">通常のWi‑Fiを切り替えずに接続します。<br>初回は車輪を浮かせてください。</p>
+            <p id="photo-hint">Windowsの「デバイスの追加」は閉じます。<br>初回は車輪を浮かせてください。</p>
           </div>
         </div>
         <img id="photo-image" class="camera-media" alt="PieCarのカメラで撮影した画像" hidden>
@@ -82,7 +82,8 @@
     </div>
     <dl class="sensors" aria-label="Wi‑Fi Direct センサー">
       <div><dt>前方距離</dt><dd id="range">未取得</dd></div>
-      <div><dt>ライン（左→右）</dt><dd id="lines">-----</dd></div>
+      <div title="左から右へ、1は黒、0は白、- は未取得"><dt>ライン（左→右）</dt><dd id="lines">-----</dd></div>
+      <div><dt>走行応答</dt><dd id="motion">未接続</dd></div>
     </dl>
   </section>
   <section class="controller" aria-label="車体操作">
@@ -109,7 +110,7 @@
 </main>
 <footer>
   <span id="activity" role="status">待機中</span>
-  <span>PieCar 専用・手動操作</span>
+  <span id="program">PieCar 専用・手動操作</span>
   <button type="button" id="transfer" aria-haspopup="dialog" title="SDドライブを選んで piecar_direct.img を書き込む">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>SD書き込み
   </button>

@@ -34,16 +34,83 @@ function Select-WfdTarget($rows, [string]$name) {
     if ($candidates.Count -ne 1) { throw 'WFD_MULTIPLE_MATCHES' }
     $candidates[0]
 }
-function Confirm-WfdTarget($target, [Type]$resultType) {
+function New-WfdClientParameters {
+    # 初回ペアリングの時点で、Pi をグループオーナーにする交渉を指定する。
+    # Windows 側でグループを作る Invitation では Pi の DHCP を利用できない。
+    $procedure = [Windows.Devices.WiFiDirect.WiFiDirectPairingProcedure,Windows.Devices.WiFiDirect,ContentType=WindowsRuntime]
+    $method = [Windows.Devices.WiFiDirect.WiFiDirectConfigurationMethod,Windows.Devices.WiFiDirect,ContentType=WindowsRuntime]
+    $parameters = $connectionType::new()
+    $parameters.GroupOwnerIntent = 0
+    $parameters.PreferredPairingProcedure = $procedure::GroupOwnerNegotiation
+    # Windows PowerShell では WinRT のリストが __ComObject として返る。
+    $list = [System.Collections.Generic.ICollection`1].MakeGenericType($method)
+    $methods = $parameters.PreferenceOrderedConfigurationMethods
+    [void]$list.GetMethod('Clear').Invoke($methods, $null)
+    [void]$list.GetMethod('Add').Invoke($methods, @($method::PushButton))
+    return $parameters
+}
+function Get-WfdPairingType {
+    # Wi-Fi Direct の PushButton は ConfirmOnly。Windows の同意画面は OS に任せる。
+    # 通知は別スレッドから届くため、PowerShell の Runspace に依存しないハンドラーを使う。
+    $code = @"
+using System;
+using Windows.Devices.Enumeration;
+using Windows.Devices.WiFiDirect;
+using Windows.Foundation;
+
+public sealed class PieCarPairing : IDisposable {
+    private readonly DeviceInformationCustomPairing source;
+    private readonly string target;
+
+    public PieCarPairing(DeviceInformation device) {
+        target = device.Id;
+        source = device.Pairing.Custom;
+        source.PairingRequested += OnRequest;
+    }
+    private void OnRequest(DeviceInformationCustomPairing sender, DevicePairingRequestedEventArgs request) {
+        if (request.PairingKind == DevicePairingKinds.ConfirmOnly && request.DeviceInformation.Id == target)
+            request.Accept();
+    }
+    public IAsyncOperation<DevicePairingResult> Start(WiFiDirectConnectionParameters settings) {
+        return source.PairAsync(DevicePairingKinds.ConfirmOnly, DevicePairingProtectionLevel.Default, settings);
+    }
+    public void Dispose() { source.PairingRequested -= OnRequest; }
+}
+"@
+    $meta = Join-Path $env:SystemRoot 'System32\WinMetadata'
+    $options = New-Object System.CodeDom.Compiler.CompilerParameters
+    $options.GenerateInMemory = $true
+    $refs = @("$meta\Windows.Devices.winmd", "$meta\Windows.Foundation.winmd", [System.WindowsRuntimeSystemExtensions].Assembly.Location)
+    foreach ($assembly in 'System.Runtime', 'System.Runtime.InteropServices.WindowsRuntime') {
+        $refs += [Reflection.Assembly]::Load("$assembly, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a").Location
+    }
+    $options.ReferencedAssemblies.AddRange([string[]]$refs)
+    $compiler = New-Object Microsoft.CSharp.CSharpCodeProvider
+    try { $result = $compiler.CompileAssemblyFromSource($options, $code) }
+    finally { $compiler.Dispose() }
+    if ($result.Errors.HasErrors) { throw 'WFD_PAIRING_REQUIRED' }
+    return $result.CompiledAssembly.GetType('PieCarPairing')
+}
+function New-WfdPairing($target) {
+    $type = Get-WfdPairingType
+    return $type::new($target)
+}
+function Confirm-WfdTarget($target, [Type]$resultType, $parameters) {
     if ($target.Pairing.IsPaired) { return }
     if (-not $target.Pairing.CanPair) { throw 'WFD_PAIRING_REQUIRED' }
-    $result = Wait-Wfd ($target.Pairing.PairAsync()) $resultType 40000 'WFD_PAIRING_TIMEOUT'
+    $custom = New-WfdPairing $target
+    try { $result = Wait-Wfd ($custom.Start($parameters)) $resultType 70000 'WFD_PAIRING_TIMEOUT' }
+    finally { $custom.Dispose() }
     $status = [string]$result.Status
     switch ($status) {
         'Paired' { return }
         'AlreadyPaired' { return }
         'PairingCanceled' { throw 'WFD_PAIRING_CANCELED' }
         'RejectedByHandler' { throw 'WFD_PAIRING_CANCELED' }
+        'AuthenticationTimeout' { throw 'WFD_PAIRING_TIMEOUT' }
+        'OperationAlreadyInProgress' { throw 'WFD_PAIRING_BUSY' }
+        'ConnectionRejected' { throw 'WFD_PAIRING_REJECTED' }
+        'AuthenticationFailure' { throw 'WFD_PAIRING_REJECTED' }
         default { throw 'WFD_PAIRING_REQUIRED' }
     }
 }
@@ -56,10 +123,8 @@ try {
     $rows = @(Wait-Wfd ($info::FindAllAsync($selector, $props, $kind::AssociationEndpoint)) $collection 18000 'WindowsのWi-Fi Direct機器の検索がタイムアウトしました。')
     $target = Select-WfdTarget $rows $name
     $pairingResult = [Windows.Devices.Enumeration.DevicePairingResult,Windows.Devices.Enumeration,ContentType=WindowsRuntime]
-    Confirm-WfdTarget $target $pairingResult
-    # Prefer client mode: the Pi needs to host the P2P group and DHCP.
-    $parameters = $connectionType::new()
-    $parameters.GroupOwnerIntent = 0
+    $parameters = New-WfdClientParameters
+    Confirm-WfdTarget $target $pairingResult $parameters
     $device = Wait-Wfd ($wfd::FromIdAsync($target.Id, $parameters)) $wfd 38000 'Wi-Fi Directの接続がタイムアウトしました。車体の待機状態とDHCPを確認してください。'
     if ($null -eq $device) { throw 'Wi-Fi Directの接続を確立できません。車体の待機状態とDHCPを確認してください。' }
     $deadline = [DateTime]::UtcNow.AddSeconds(18)

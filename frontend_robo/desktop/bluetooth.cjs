@@ -46,8 +46,8 @@ $selector = $le::GetDeviceSelectorFromPairingState($true)
 # 空のプロパティ一覧では、登録済みの機器でも Pairing.IsPaired が False になる環境がある。
 $props = [string[]]@('System.Devices.Aep.IsPaired')
 $rows = Wait-RoboDevice ($info::FindAllAsync($selector, $props, $kind::AssociationEndpoint)) $collection
-if ($rows | Where-Object { $_.Name -eq 'AiDiy PieCar' -and $_.Pairing.IsPaired }) { 'paired' }
-elseif ($rows | Where-Object { $_.Name -eq 'AiDiy PieCar' }) { 'unknown' }
+if ($rows | Where-Object { $_.Name -eq 'AiDiy PieCar BT' -and $_.Pairing.IsPaired }) { 'paired' }
+elseif ($rows | Where-Object { $_.Name -eq 'AiDiy PieCar BT' }) { 'unknown' }
 else { 'unpaired' }
 `
 
@@ -64,7 +64,7 @@ try {
     $id = $device.DeviceInformation.Id
     $row = Wait-RoboDevice ($info::CreateFromIdAsync($id,$props,$kind::AssociationEndpoint)) $info 5000
     if ($null -eq $row) { 'unknown'; exit }
-    if ($row.Id -ne $id -or $row.Name -ne 'AiDiy PieCar') { 'mismatch'; exit }
+    if ($row.Id -ne $id -or $row.Name -ne 'AiDiy PieCar BT') { 'mismatch'; exit }
     if ($row.Pairing.IsPaired) { 'paired'; exit }
     if (-not $row.Pairing.CanPair) { 'unavailable'; exit }
     $resultType = [Windows.Devices.Enumeration.DevicePairingResult,Windows.Devices.Enumeration,ContentType=WindowsRuntime]

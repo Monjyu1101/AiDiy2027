@@ -37,7 +37,7 @@ Windows の両リモコンで、車体から切断して右下の「SD書き込�
 | 起動ファイルの確認 | `aidiy_tinybit --check` | `aidiy_piecar_bt --check` |
 | 車体に接続せず診断 | `aidiy_tinybit --diagnostics` | `aidiy_piecar_bt --diagnostics` |
 | 車体側 | micro:bit V2 に TB9 の HEX を USB 転送 | Raspberry Pi 3B に OS 入りの microSD |
-| 初回の接続 | リモコンで micro:bit を選択 | 先に Windows で AiDiy PieCar を追加し、リモコンで選択 |
+| 初回の接続 | リモコンで micro:bit を選択 | Windows で AiDiy PieCar BT を追加し、リモコンで選択 |
 | 起動モーション | 同梱の TB9 は光と音の後、距離・黒線に関係なく左右へ短く回転 | 実機版 v3 は距離・ラインに関係なく左右へ短く回転 |
 | 車載映像 | Wi-Fi、対応版は顔追跡あり | Bluetooth で自動更新。走行操作中は一時停止し、停止指令の送信後に再開 |
 | 距離とライン | 条件により停止後に短く後退 | 全点黒や前方接近で停止。自動後退なし |
@@ -53,7 +53,7 @@ Windows の両リモコンで、車体から切断して右下の「SD書き込�
 
 以下はBluetooth版の手順です。Direct版は独立した [setup／build／cleanup](./piecar_direct/README.md#Windows) を使用します。
 
-Bluetooth版の起動名は `aidiy_piecar_bt` です。更新後は `python _setup.py --target piecar-bt` を実行し直してください。このチェックアウトが作った旧ランチャーだけを解除します。車体側のBluetooth機器名「AiDiy PieCar」、既存SD、イメージの保存先はそのまま使えます。
+Bluetooth版の起動名は `aidiy_piecar_bt` です。更新後は `python _setup.py --target piecar-bt` を実行し直してください。このチェックアウトが作った旧ランチャーだけを解除します。Bluetooth の機器名は「AiDiy PieCar BT」です。旧名「AiDiy PieCar」で動いているSDは車体側の更新も必要です。[Bluetooth版の手順](./piecar_bt/aidiy_piecar_bt/README.md)を確認してください。Wi-Fi Direct 版は「AiDiy PieCar Wi-Fi」です。
 
 Pi の電源投入だけで使う場合は [OS 入り起動用イメージ](./piecar_bt/aidiy_piecar_bt/README.md#画面なしで起動する) を使います。OSOYOO V4.0 の Model X ＋ PWM HAT V1.0 用の `piecar_bt.img` は起動時にセンサー値に関係なく左右に短く回転します。初回は車輪を浮かせてください。PC から Bluetooth で接続し、起動ごとに最初に接続したペアリング済みの1台が操作できます。`piecar-fat32.img` は配布専用です。
 

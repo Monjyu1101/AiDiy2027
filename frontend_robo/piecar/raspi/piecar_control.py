@@ -3,6 +3,8 @@ from dataclasses import dataclass
 from math import isfinite
 from time import monotonic
 
+from piecar_motor import OsoyooV4
+
 # 左右の車輪。既存の L/R はその場回転、T/U は内輪停止の左折・右折。
 MOTION = {"F": (1, 1), "B": (-1, -1), "L": (-1, 1), "R": (1, -1),
           "T": (0, 1), "U": (1, 0)}
@@ -50,12 +52,14 @@ class Control:
     def reset(self):
         self.session = self.until = self.rest = None
         self.direction = None
+        self.pwm_percent = 0
         self.standard = self.holding = False
         self.motor.stop()
 
     def halt(self, now):
         if self.direction is not None:
             self.direction, self.until, self.holding = None, None, False
+            self.pwm_percent = 0
             self.rest = now + REST_SECONDS
             self.motor.stop()
 
@@ -123,8 +127,10 @@ class Control:
         try:
             if percent:
                 self.motor.drive(*MOTION[direction], pwm_percent=speed)
+                self.pwm_percent = speed
             else:
                 self.motor.drive(*MOTION[direction], speed=speed)
+                self.pwm_percent = round(OsoyooV4.DUTY[speed] * 100 / 65535)
         except Exception:
             self.reset()
             raise

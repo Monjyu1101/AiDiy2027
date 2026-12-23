@@ -12,6 +12,7 @@ import re
 import struct
 import subprocess
 import sys
+import time
 import uuid
 
 HERE = Path(__file__).resolve().parent
@@ -170,6 +171,68 @@ def emit(**data):
     print(json.dumps(data), flush=True)
 
 
+def direct_partition(before, disks):
+    # 書き込みで変わるディスク署名・パーティション・ドライブ文字は選択の根拠にしない。
+    keys = ("number", "size", "sector", "bus", "pnp", "device", "reader", "change")
+    matches = [disk for disk in disks if disk["number"] == before["number"]]
+    if not matches:
+        return None
+    if len(matches) != 1 or any(before[k] != matches[0][k] for k in keys):
+        raise ValueError("選択したSDカードの識別情報が変わりました。")
+    parts = [p for p in matches[0]["parts"] if p["offset"] == 8388608 and p["size"] == 536870912
+             and p["letter"] and p["label"] == "bootfs"]
+    if len(parts) != 1:
+        return None
+    volumes = [v for v in parts[0]["paths"] if win.VOLUME.fullmatch(v)]
+    if len(volumes) != 1:
+        raise ValueError("起動領域を一つに特定できません。")
+    return parts[0]["letter"], volumes[0]
+
+
+def setup_direct(before, card, previous, peers, report, *, drive=False):
+    report("mount", 0)
+    deadline = time.monotonic() + 40
+    while True:
+        target = direct_partition(before, win.cards())
+        if target:
+            break
+        if time.monotonic() >= deadline:
+            raise ValueError("書き込んだカードの bootfs が見つかりません。")
+        time.sleep(1)
+    letter, volume = target
+    if card.windows_info(letter, expected_disk=before["number"]) != peers:
+        raise ValueError("PCのWi-Fi Directアダプターが変わりました。")
+    # 別の機器にドライブ文字が再割り当てされても書き込まないよう、確認したボリュームGUIDを使う。
+    with win.device(volume[:-1]) as handle:
+        if win.device_number(handle) != before["number"] or card.pc_identity(card.PC, True) != previous:
+            raise ValueError("カードまたはPCの接続設定が変わりました。")
+        with win.device(win.physical_path(before)) as physical:
+            if (win.reader_signature(physical, before) != before["reader"]
+                    or win.media_number(physical) != before["change"]):
+                raise ValueError("カードが取り外されました。")
+            report("setup", 0)
+            card.prepare(Path(volume), card.PC, peers, "JP", drive=drive, channel=11, archive_existing=True)
+
+
+def write_and_setup(product, identity, sha, report, *, drive=False):
+    # 初回設定は利用者のPCに紐付く。昇格するのは従来の物理書き込み・読み戻しのみ。
+    if product != "piecar_direct":
+        raise ValueError("Direct版専用の初回設定です。")
+    sys.path.insert(0, str(HERE.parent / "piecar_direct" / "sd"))
+    import prepare_card as card
+    card.find_openssl()
+    previous = card.pc_identity(card.PC, True)
+    peers = card.windows_info()
+    before = win.selected(identity, sd_image.IMAGE_BYTES)
+    card.update_public_key(card.PC)
+    elevated(product, identity, sha, report)
+    try:
+        setup_direct(before, card, previous, peers, report, drive=drive)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        detail = str(exc) if isinstance(exc, (OSError, ValueError)) else "Windowsの確認または証明書作成に失敗しました。"
+        raise ValueError("イメージ照合済み。初回設定は未確認です。再消去や起動をせず「使い方」の初回設定を確認してください。\n" + detail) from exc
+
+
 def main(args):
     if os.name != "nt" or len(args) < 2:
         return 2
@@ -182,10 +245,19 @@ def main(args):
         return 2
     if action == "worker" and len(values) == 3 and re.fullmatch(CHANNEL + "[0-9a-f]{32}", values[2]):
         return worker(image, *values)
-    if action != "write" or len(values) != 2:
+    if len(values) != 2:
         return 2
-    elevated(product, *values, lambda phase, percent: emit(phase=phase, percent=percent))
-    emit(done=True)
+    def report(phase, percent):
+        emit(phase=phase, percent=percent)
+    if action in ("write-setup", "write-setup-drive") and product == "piecar_direct":
+        drive = action == "write-setup-drive"
+        write_and_setup(product, *values, report, drive=drive)
+        emit(done=True, configured=True, drive=drive)
+    elif action == "write":
+        elevated(product, *values, report)
+        emit(done=True)
+    else:
+        return 2
     return 0
 
 

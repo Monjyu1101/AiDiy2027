@@ -16,11 +16,30 @@ from dbus_next.aio import MessageBus
 from dbus_next.auth import AuthAnnonymous
 from dbus_next.errors import DBusError
 
-from piecar_ble import (APP, IMAGE_CHAR, IMAGE_CTRL, IMAGE_META, IMAGE_PAN, LOG_CHAR, SERVICE, Rx, Tx, authorized_path, export_gatt, protect_callbacks)
+from piecar_ble import (APP, IMAGE_CHAR, IMAGE_CTRL, IMAGE_META, IMAGE_PAN, LOG_CHAR, SERVICE, Rx, Tx,
+                        authorized_path, export_gatt, lcd_frame, protect_callbacks)
 from piecar_control import Control, HOLD_SECONDS, MockMotor, Reading
 from piecar_motor import CameraPan, OsoyooV4
 from piecar_camera import Snapshot
 from piecar_sensors import OsoyooSensors, cm_from_pulse
+from piecar_lcd import render
+from piecar_monitor import monitor
+
+
+class CarDisplay(unittest.TestCase):
+    def test_display_follows_accepted_motion_and_sensor_stop(self):
+        sample = [Reading(34.5, "01000")]
+        control = Control(MockMotor(), lambda: sample[0])
+        self.assertEqual(lcd_frame(control, "drive-v4"), monitor("S34.50,01000#", "stop", 0, "idle"))
+        for value in (b"?#", b"V3#", b"GA25#"):
+            control.receive(value)
+        expected = monitor("S34.50,01000#", "F", 25, "drive-v4")
+        self.assertEqual(render(lcd_frame(control, "drive-v4")), render(expected))
+        sample[0] = Reading(1.5, "00100")
+        self.assertEqual(control.tick(), b"XO#")
+        self.assertEqual(lcd_frame(control, "drive-v4"), monitor("S1.50,00100#", "stop", 0, "drive-v4"))
+        control.reset()
+        self.assertEqual(lcd_frame(control, "drive-v4"), monitor("S1.50,00100#", "stop", 0, "idle"))
 
 
 class Pan(unittest.TestCase):

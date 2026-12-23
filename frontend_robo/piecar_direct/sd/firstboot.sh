@@ -15,38 +15,72 @@ printf 'Direct setup started\n' >"$boot/PIECAR.LOG"
 trap 'printf "setup failed\n" >>"$boot/PIECAR.LOG"; sync' EXIT
 sha256sum --check --status FILES.SHA
 install -d -m 700 "$cfg"
-for file in cert.pem key.pem token.txt peers.txt wpa.conf; do
+for file in cert.pem key.pem token.txt peers.txt wpa.conf update.pub; do
     if [ -f "$cfg/$file" ]; then
         cmp -s "$file" "$cfg/$file"
     else
         install -m 600 "$file" "$cfg/$file"
     fi
 done
-for file in serve.py start-direct.py direct_radio.py direct-ip.sh pair-p2p.sh piecar_control.py piecar_motor.py piecar_sensors.py; do
+for file in serve.py start-direct.py direct_radio.py direct_program.py direct_app.py direct-ip.sh pair-p2p.sh piecar_control.py piecar_motor.py piecar_sensors.py piecar_lcd.py; do
     install -m 644 "$file" "$app/$file"
 done
-python3 -B - "$cfg" <<'PY'
+python3 -B - "$cfg" "$boot" <<'PY'
 from pathlib import Path
 import re, ssl, sys
 cfg = Path(sys.argv[1])
 ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER).load_cert_chain(cfg/"cert.pem", cfg/"key.pem")
 if not re.fullmatch(r"[A-Za-z0-9_-]{43,128}", (cfg/"token.txt").read_text(encoding="ascii").strip()):
     raise ValueError("token file")
+# 新品SDではinitramfsが領域拡張時にディスクIDを変更し、resizeを消す。
+# 起動前のCMDLINE.BAKで上書きすると、再起動時にrootを発見できなくなる。
+boot = Path(sys.argv[2])
+original = Path("CMDLINE.BAK").read_text(encoding="ascii").strip()
+live = (boot / "cmdline.txt").read_text(encoding="ascii").strip()
+args = (" systemd.run=/boot/firmware/AIDIYDIR/firstboot.sh "
+        "systemd.run_success_action=reboot systemd.run_failure_action=poweroff "
+        "systemd.unit=kernel-command-line.target")
+if not live.endswith(args):
+    raise ValueError("missing firstboot arguments")
+clean = live.removesuffix(args)
+if original.endswith(" resize") and clean != original:
+    root = r"root=PARTUUID=[0-9a-fA-F]{8}-02"
+    current = re.search(root, clean)
+    if current is None:
+        raise ValueError("invalid root partition")
+    original = re.sub(root, current.group(), original.removesuffix(" resize"), count=1)
+if clean != original:
+    raise ValueError("unexpected boot changes")
+target = boot / "cmdline.new"
+data = (clean + "\n").encode("ascii")
+target.write_bytes(data)
+if target.read_bytes() != data:
+    raise OSError("boot readback failed")
 PY
 install -d -m 755 /etc/NetworkManager/conf.d "/etc/systemd/system/$unit.d"
 printf '[keyfile]\nunmanaged-devices=interface-name:wlan0;interface-name:p2p-dev-wlan0;interface-name:p2p-wlan0-*\n' \
     >/etc/NetworkManager/conf.d/91-aidiy-direct.conf
 install -m 644 direct.conf "/etc/systemd/system/$unit.d/10-pc.conf"
+if grep -q ' --drive$' direct.conf; then
+    printf 'Direct mode drive-v4\n' >>"$boot/PIECAR.LOG"
+else
+    printf 'Direct mode mock\n' >>"$boot/PIECAR.LOG"
+fi
 ln -sfn "../$unit" "/etc/systemd/system/multi-user.target.wants/$unit"
 # 専用の無人端末。アカウントのパスワードやSSHは設定しない。
 ln -sfn /dev/null /etc/systemd/system/userconfig.service
 install -d /etc/cloud
 touch /etc/cloud/cloud-init.disabled
-printf 'Direct setup complete\n' >>"$boot/PIECAR.LOG"
+if grep -Fq '  SPI.NEW' FILES.SHA && ! cmp -s SPI.NEW "$boot/config.txt"; then
+    cmp -s SPI.OLD "$boot/config.txt"
+    cp SPI.NEW SPI.TMP
+    cmp -s SPI.NEW SPI.TMP
+    mv -f SPI.TMP "$boot/config.txt"
+fi
 sync
-cp CMDLINE.BAK "$boot/cmdline.new"
 mv -f "$boot/cmdline.new" "$boot/cmdline.txt"
 sync
 rm -f key.pem token.txt peers.txt
+printf 'Direct setup complete\n' >>"$boot/PIECAR.LOG"
 trap - EXIT
 sync

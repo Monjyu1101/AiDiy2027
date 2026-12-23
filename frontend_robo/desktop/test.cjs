@@ -57,7 +57,7 @@ for (const kind of ['tinybit','piecar']) test(kind+' uses the shared window, cho
     [prefix+'パネル折り畳み.cjs']:{createPanelCollapse:()=>()=>({ok:true})},
     [prefix+'code-drag.cjs']:{createCodeDrag:()=>({forRecord:()=>({})})}
   },{setTimeout:fn=>fn(),AbortController,process:launcher})
-  const deviceName = kind==='tinybit' ? 'BBC micro:bit' : 'AiDiy PieCar'
+  const deviceName = kind==='tinybit' ? 'BBC micro:bit' : 'AiDiy PieCar BT'
   let assemblyGuide
   if (kind==='piecar') load('../piecar_bt/aidiy_piecar_bt/remote/main.cjs',{
     '../../../desktop/main.cjs':{startDesktop:options=>{assemblyGuide=options.assemblyGuide}}
@@ -205,7 +205,7 @@ test('Windows pairing check only examines stored LE devices',async()=>{
       assert.match(args.at(-1),/GetDeviceSelectorFromPairingState\(\$true\)/)
       assert.match(args.at(-1),/System\.Devices\.Aep\.IsPaired/)
       assert.match(args.at(-1),/FindAllAsync\(\$selector, \$props, \$kind::AssociationEndpoint\)/)
-      assert.match(args.at(-1),/\.Name -eq 'AiDiy PieCar' -and \$_\.Pairing\.IsPaired/)
+      assert.match(args.at(-1),/\.Name -eq 'AiDiy PieCar BT' -and \$_\.Pairing\.IsPaired/)
       assert.doesNotMatch(args.at(-1),/PairAsync|UnpairAsync|AdvertisementWatcher/)
       complete(null,reply)
     }}
@@ -226,7 +226,7 @@ test('only a valid selected LE address can start Windows basic pairing and the a
       assert.ok(!args.join(' ').includes(id))
       assert.match(body,/FromBluetoothAddressAsync\(\$address\)/)
       assert.match(body,/\$device\.BluetoothAddress -ne \$address/)
-      assert.match(body,/\$row\.Name -ne 'AiDiy PieCar'/)
+      assert.match(body,/\$row\.Name -ne 'AiDiy PieCar BT'/)
       assert.match(body,/\$row\.Pairing\.IsPaired[\s\S]*\$row\.Pairing\.PairAsync\(\)/)
       assert.doesNotMatch(body,/UnpairAsync|\.Custom|\.Accept\(/)
       return {stdin:{on(){},end(data){assert.equal(data,id+'\n');done(null,result)}}}

@@ -128,6 +128,71 @@ class Candidates(unittest.TestCase):
         self.assertEqual(calls, [win.FSCTL_LOCK_VOLUME, win.FSCTL_LOCK_VOLUME, "close", "close", "close"])
 
 
+class DirectSetup(unittest.TestCase):
+    def setUp(self):
+        self.before = dict(disk(), reader="reader-signature")
+        self.after = dict(disk(), reader="reader-signature", signature=111)
+        self.after["parts"][0].update(offset=8388608, size=536870912, letter="F")
+        self.volume = self.after["parts"][0]["paths"][1]
+
+    def test_require_same_card_and_mount_not_same_letter(self):
+        self.assertEqual(card.direct_partition(self.before, [self.after]), ("F", self.volume))
+        self.assertIsNone(card.direct_partition(self.before, []))
+        self.assertIsNone(card.direct_partition(self.before, [dict(self.after, number=2)]))
+        for change in (dict(reader="other"), dict(pnp="other"), dict(change="02000000"), dict(size=1234)):
+            with self.assertRaises(ValueError):
+                card.direct_partition(self.before, [dict(self.after, **change)])
+        for change in (dict(label="other"), dict(offset=0), dict(size=0), dict(letter="")):
+            changed = dict(self.after, parts=[dict(self.after["parts"][0], **change)])
+            self.assertIsNone(card.direct_partition(self.before, [changed]))
+
+    def test_prepare_only_verified_matching_volume(self):
+        setup = Mock(PC=Path("pc"))
+        peers = {"test"}
+        setup.windows_info.return_value = peers
+        setup.pc_identity.return_value = {}
+        report = Mock()
+        with patch.object(win, "cards", return_value=[self.after]), \
+                patch.object(win, "device", side_effect=lambda path: nullcontext(path)), \
+                patch.object(win, "device_number", return_value=self.before["number"]) as number, \
+                patch.object(win, "reader_signature", return_value=self.before["reader"]), \
+                patch.object(win, "media_number", return_value=self.before["change"]):
+            card.setup_direct(self.before, setup, {}, peers, report)
+            setup.prepare.assert_called_once_with(Path(self.volume), setup.PC, peers, "JP",
+                                                  drive=False, channel=11, archive_existing=True)
+            setup.windows_info.assert_called_once_with("F", expected_disk=3)
+            self.assertEqual([c.args[0] for c in report.call_args_list], ["mount", "setup"])
+            setup.prepare.reset_mock()
+            card.setup_direct(self.before, setup, {}, peers, report, drive=True)
+            setup.prepare.assert_called_once_with(Path(self.volume), setup.PC, peers, "JP",
+                                                  drive=True, channel=11, archive_existing=True)
+            setup.prepare.reset_mock()
+            number.return_value = 4
+            with self.assertRaises(ValueError):
+                card.setup_direct(self.before, setup, {}, peers, report)
+            setup.prepare.assert_not_called()
+
+    def test_preflight_and_readback_are_mandatory(self):
+        setup = Mock()
+        with patch.dict(sys.modules, prepare_card=setup), patch.object(win, "selected", return_value=self.before), \
+                patch.object(card, "elevated") as write, patch.object(card, "setup_direct") as prepare:
+            with self.assertRaises(ValueError):
+                card.write_and_setup("piecar_bt", "a", "b", Mock())
+            setup.find_openssl.side_effect = FileNotFoundError()
+            with self.assertRaises(FileNotFoundError):
+                card.write_and_setup("piecar_direct", "a", "b", Mock())
+            write.assert_not_called()
+            setup.find_openssl.side_effect = None
+            write.side_effect = ValueError("bad readback")
+            with self.assertRaisesRegex(ValueError, "bad readback"):
+                card.write_and_setup("piecar_direct", "a", "b", Mock())
+            prepare.assert_not_called()
+            write.side_effect = None
+            prepare.side_effect = OSError("no mount")
+            with self.assertRaisesRegex(ValueError, "イメージ照合済み.*初回設定"):
+                card.write_and_setup("piecar_direct", "a", "b", Mock())
+
+
 class FakeCard(BytesIO):
     flushed = False
 

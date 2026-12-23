@@ -19,7 +19,9 @@ from time import monotonic
 _here = Path(__file__).resolve().parent
 if _here.parent.name == "piecar_direct" and _here.name == "raspi":
     sys.path.insert(0, str(_here.parents[1] / "piecar" / "raspi"))
-from piecar_control import Control, MAX_PWM_PERCENT, MockMotor, Reading, pwm_request
+from piecar_control import Control, MAX_PWM_PERCENT, MockMotor, Reading, STANDARD, pwm_request
+from piecar_lcd import Display
+from direct_program import Application, ERRORS, Programs
 
 MAX_FRAME = 262144
 LEASE = 0.75
@@ -27,8 +29,10 @@ FRESH = 1.0
 
 
 class Session:
-    def __init__(self, control, require_video=True, clock=monotonic):
+    def __init__(self, control, require_video=True, clock=monotonic, *, lcd=None):
         self.control, self.require_video, self.clock = control, require_video, clock
+        self.mode = "mock" if isinstance(control.motor, MockMotor) else "drive-v4"
+        self.lcd = lcd
         self.latest = None
         self.serial = 0
         self.changed = asyncio.Event()
@@ -41,19 +45,31 @@ class Session:
         self.shown = 0
         self.shown_at = 0.0
         self.sent.clear()
-        self.blocked = False
+        self.blocked = ""
+        self.preparing = self.trial = False
+        self.fps, self.quality = 15, 70
+        self.policy = None
+        self.power = 0
         self.control.reset()
+        if self.lcd:
+            self.lcd.submit(None)
 
-    def open(self, peer):
+    def open(self, peer, preparing=False):
         self.tick()
         if self.id:
             raise ValueError("controller already connected")
+        self.id, self.peer = secrets.token_urlsafe(24), peer
+        self.preparing = preparing
+        if not preparing:
+            self.ready()
+        return self.id
+
+    def ready(self):
         self.control.receive(b"?#")
         self.control.receive(b"V3#")
         self.received = self.clock()
-        self.id, self.peer = secrets.token_urlsafe(24), peer
         self.min_frame = self.serial + 1
-        return self.id
+        self.preparing = False
 
     def publish(self, jpeg):
         if 4 <= len(jpeg) <= MAX_FRAME and jpeg.startswith(b"\xff\xd8") and jpeg.endswith(b"\xff\xd9"):
@@ -70,23 +86,33 @@ class Session:
         return bool(self.shown and now - self.shown_at < FRESH
                     and self.latest and now - self.latest[1] < FRESH)
 
+    def record_stop(self, report):
+        if report in (b"XO#", b"XL#", b"XC#") or (report == b"XT#" and self.was_holding):
+            self.blocked = report.decode()
+
     def tick(self):
+        if self.preparing:
+            return
         if self.id and self.clock() - self.received >= LEASE:
             self.end()
         if self.require_video and not self.fresh() and self.control.direction is not None:
-            self.blocked = True
+            self.blocked = "video"
             self.control.halt(self.clock())
-        was_holding = self.control.holding
+        self.was_holding = self.control.holding
         report = self.control.tick()
-        if report in (b"XO#", b"XL#") or (was_holding and report is not None):
-            self.blocked = True
+        if report:
+            self.record_stop(report)
+        if (self.policy and self.control.direction and
+                (self.control.direction in self.policy["block"] or self.power > self.policy["pwm"])):
+            self.blocked = "XA#"
+            self.control.halt(self.clock())
 
     def dispatch(self, ident, command):
         self.tick()
-        if self.id != ident or not ident:
+        if self.id != ident or not ident or self.preparing:
             raise ValueError("controller session expired")
         if command == "stop":
-            self.blocked = False
+            self.blocked = ""
             self.control.receive(b"0#")
             return "OK#"
         if type(command) is int:
@@ -95,14 +121,23 @@ class Session:
             if command > self.shown and timestamp is not None and self.clock() - timestamp < FRESH:
                 self.shown, self.shown_at = command, timestamp
             self.received = self.clock()
-            return self.control.receive(b"H#").decode()
+            return self.control.receive(b"H#", self.record_stop).decode()
         if isinstance(command, str) and (command == "R#" or re.fullmatch(r"[PG][A-F][1-3]#", command)
                                          or (command.isascii() and pwm_request(command.encode("ascii")))):
-            if self.blocked or (self.require_video and not self.fresh()):
+            if self.trial or self.blocked or (self.require_video and not self.fresh()):
                 return "XB#"
-            reply = self.control.receive(command.encode("ascii")).decode()
+            if command != "R#" and self.policy:
+                if STANDARD[command[1]] in self.policy["block"]:
+                    self.blocked = "XA#"
+                    return self.blocked
+                requested = int(command[2:-1]) if len(command) == 5 else (18, 24, 31)[int(command[2]) - 1]
+                if requested > self.policy["pwm"]:
+                    command = command[:2] + f"{self.policy['pwm']:02d}#"
+            reply = self.control.receive(command.encode("ascii"), self.record_stop).decode()
+            if reply == "OK#" and self.policy and command != "R#":
+                self.power = min(requested, self.policy["pwm"])
             if reply in ("XO#", "XL#"):
-                self.blocked = True
+                self.blocked = reply
             return reply
         raise ValueError("unknown command")
 
@@ -114,15 +149,16 @@ async def line(reader, timeout=2):
     return json.loads(raw)
 
 
-def handler(session, token, report=None):
+def handler(session, token, report=None, programs=None):
     slots = asyncio.Semaphore(6)
-    video = False
+    video = None
+    control_busy = False
     warned_rejection = False
 
     async def handle(reader, writer):
-        nonlocal video, warned_rejection
+        nonlocal video, control_busy, warned_rejection
         ident = None
-        feed = False
+        feed = app = None
         admitted = False
         try:
             if slots.locked():
@@ -140,30 +176,54 @@ def handler(session, token, report=None):
                     report("token rejected")
                 return
             role = hello.get("role")
-            if role == "control":
-                ident = session.open(peer)
+            if role == "control" and not control_busy:
+                ident = session.open(peer, preparing=programs is not None)
+                control_busy = True
                 if report:
                     report("control authenticated")
-                writer.write((json.dumps({"session": ident, "hold": True, "pwmMax": MAX_PWM_PERCENT,
-                                          "mode": "mock" if isinstance(session.control.motor, MockMotor) else "drive-v4"}) + "\n").encode())
+                welcome = {"session": ident, "hold": True, "pwmMax": MAX_PWM_PERCENT, "mode": session.mode}
+                if programs:
+                    app = Application(programs, report)
+                    try:
+                        await asyncio.wait_for(app.negotiate(hello.get("program"), reader, writer, session), 18)
+                    except ERRORS:
+                        if report:
+                            report("program rejected")
+                        writer.write(b'{"error":"program"}\n')
+                        await asyncio.wait_for(writer.drain(), .35)
+                        return
+                    if reader.at_eof() or writer.is_closing() or session.id != ident:
+                        return
+                    session.ready()
+                    welcome.update(program=app.status, sha=app.sha)
+                writer.write((json.dumps(welcome) + "\n").encode())
                 await asyncio.wait_for(writer.drain(), .35)
                 displayed = False
-                while True:
+                while session.id == ident:
                     reply = session.dispatch(ident, await line(reader, LEASE))
+                    if app and app.trial and session.shown:
+                        await app.confirm(session, ident)
+                        if session.id != ident:
+                            return
                     if report and not displayed and session.shown:
                         displayed = True
                         report("frame acknowledged")
-                    writer.write((json.dumps({"reply": reply, "motion": session.control.direction or "stop"}) + "\n").encode())
+                    result = {"reply": reply, "motion": session.control.direction or "stop",
+                              "blocked": session.blocked}
+                    if app:
+                        result.update(program=app.status, note=session.policy["note"], limit=session.policy["pwm"])
+                    writer.write((json.dumps(result) + "\n").encode())
                     await asyncio.wait_for(writer.drain(), .35)
-            elif (role == "video" and not video and session.id and hello.get("session") == session.id
+            elif (role == "video" and not session.preparing and session.id and video != session.id
+                  and hello.get("session") == session.id
                   and peer == session.peer):
-                video = feed = True
+                video = feed = session.id
                 if report:
                     report("video authenticated")
                 ident_video = session.id
                 num = 0
                 sent = False
-                while session.id == ident_video:
+                while session.id == ident_video and not reader.at_eof() and not writer.is_closing():
                     session.changed.clear()
                     item = session.latest
                     if item and item[0] >= session.min_frame and item[0] != num and session.clock() - item[1] < FRESH:
@@ -180,18 +240,24 @@ def handler(session, token, report=None):
                             await asyncio.wait_for(session.changed.wait(), .3)
                         except TimeoutError:
                             pass
-        except (OSError, TimeoutError, ValueError, RuntimeError):
+        except (OSError, TimeoutError, ValueError, RuntimeError, asyncio.IncompleteReadError, RecursionError):
             pass
         finally:
-            if ident and session.id == ident:
+            if session.id and session.id in (ident, feed):
                 session.end()
-            if ident and report:
-                report("control closed")
-            if feed:
-                video = False
+            if feed and feed == video:
+                video = None
             if admitted:
                 slots.release()
             writer.close()
+            if ident:
+                try:
+                    if app:
+                        await app.close()
+                finally:
+                    control_busy = False
+                if report:
+                    report("control closed")
             try:
                 await asyncio.wait_for(writer.wait_closed(), .35)
             except (OSError, TimeoutError):
@@ -202,13 +268,14 @@ def handler(session, token, report=None):
 
 async def camera(session):
     while True:
-        if not session.id:
+        if not session.id or session.preparing:
             await asyncio.sleep(.1)
             continue
         ident = session.id
         process = await asyncio.create_subprocess_exec(
             "rpicam-vid", "-n", "-t", "0", "--codec", "mjpeg", "--width", "640", "--height", "400",
-            "--framerate", "15", "--quality", "70", "--flush", "-o", "-", stdout=asyncio.subprocess.PIPE,
+            "--framerate", str(session.fps), "--quality", str(session.quality),
+            "--flush", "-o", "-", stdout=asyncio.subprocess.PIPE,
             limit=MAX_FRAME, stderr=asyncio.subprocess.DEVNULL,
         )
         try:
@@ -243,16 +310,17 @@ def bound_address(interface):
     return ips[0]
 
 
-async def run(args, ip, tls, token, control, sensors):
+async def run(args, ip, tls, token, control, sensors, lcd=None):
     stop = asyncio.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         asyncio.get_running_loop().add_signal_handler(sig, stop.set)
-    session = Session(control, require_video=not args.no_camera)
+    session = Session(control, require_video=not args.no_camera, lcd=lcd)
     # The supervisor writes only these stage names to the SD, outside the motor watchdog loop.
     def report(stage):
         print("[Direct]", stage, flush=True)
 
-    srv = await asyncio.start_server(handler(session, token, report), ip, args.port, ssl=tls,
+    programs = Programs(args.cert) if args.cert.with_name("update.pub").is_file() else None
+    srv = await asyncio.start_server(handler(session, token, report, programs), ip, args.port, ssl=tls,
                                      ssl_handshake_timeout=2, limit=512, backlog=8)
 
     async def watch():
@@ -304,11 +372,26 @@ def main():
             if args.drive:
                 from piecar_motor import OsoyooV4
                 from piecar_sensors import OsoyooSensors
-                sensors = OsoyooSensors()
-                cleanup.callback(sensors.close)
-                motor = OsoyooV4()
+                try:
+                    sensors = OsoyooSensors()
+                    cleanup.callback(sensors.close)
+                    motor = OsoyooV4()
+                except Exception:
+                    print("[Direct] hardware initialization failed", flush=True)
+                    raise
+                print("[Direct] hardware ready", flush=True)
             cleanup.callback(motor.close)
-            asyncio.run(run(args, ip, tls, token, Control(motor, sensors.read if sensors else Reading), sensors))
+            lcd = None
+            if Path("/dev/spidev0.0").exists() and args.cert.with_name("update.pub").is_file():
+                try:
+                    lcd = Display()
+                except RuntimeError:
+                    print("[LCD] 表示を開始できませんでした", flush=True)
+            try:
+                asyncio.run(run(args, ip, tls, token, Control(motor, sensors.read if sensors else Reading), sensors, lcd))
+            finally:
+                if lcd:
+                    lcd.close()
     except (ValueError, OSError, subprocess.SubprocessError, ImportError, RuntimeError) as exc:
         parser.exit(1, f"[NG] {exc}\n")
 

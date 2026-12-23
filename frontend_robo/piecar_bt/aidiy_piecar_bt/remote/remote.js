@@ -1,7 +1,7 @@
 "use strict";
 
 const piecarUUID = n => `6e40000${n}-b5a3-f393-e0a9-e50e24dcca9e`;
-const piecarName = "AiDiy PieCar";
+const piecarName = "AiDiy PieCar BT";
 const holdFactory = typeof module === "undefined" ? createRoboHold : require("../../../desktop/drive-hold.js").createRoboHold;
 const motionTimer = typeof module === "undefined" ? createRoboMotionTimer : require("../../../desktop/drive-hold.js").createRoboMotionTimer;
 const stepFactory = typeof module === "undefined" ? createPieCarSteps : require("./steps.js").createPieCarSteps;
@@ -306,7 +306,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
     show("status",label);
     show("linkResult",detail);
   };
-  const addDeviceHelp = "「Bluetooth 設定」→「デバイスの追加」→「Bluetooth」で AiDiy PieCar を選びます。見えない場合は「すべてのデバイスを表示」を押してください。";
+  const addDeviceHelp = "「Bluetooth 設定」→「デバイスの追加」→「Bluetooth」で AiDiy PieCar BT を選びます。見えない場合は「すべてのデバイスを表示」を押してください。";
   let checking = false, adapterProblem = null, pairing = "unknown", settingsOpened = false;
   const needsPairing = () => pairing === "unpaired" && !!openSettings;
   function showSettings() {
@@ -331,7 +331,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
     record("pairing",pairing);
     show("btResult",adapterProblem?.join("　") ?? (result === "ready" ? "BLE 検索に対応・電源オン" : "アダプターの状態は未確認"));
     show("pairResult",pairing === "unpaired" ? "未登録です。「Bluetooth で接続」から選ぶと初回の認証に進みます。" :
-         pairing === "paired" ? "Windows に AiDiy PieCar の登録があります" : "初回は PC の Bluetooth 設定で追加します。");
+         pairing === "paired" ? "Windows に AiDiy PieCar BT の登録があります" : "初回は PC の Bluetooth 設定で追加します。");
     pcCheck?.classList.toggle("warn",!!adapterProblem);
     pcCheck?.classList.toggle("ready",!adapterProblem && pairing === "paired");
     if (adapterProblem) status(adapterProblem[0]);
@@ -628,7 +628,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
         c.wasPaired = result === "paired";
         if (result === "paired" || result === "registered") {
           pairing = "paired";
-          show("pairResult","Windows に AiDiy PieCar の登録があります");
+          show("pairResult","Windows に AiDiy PieCar BT の登録があります");
         }
         // 登録情報が取得できない場合も従来どおり GATT で認証結果を確認する。
         status("接続中…");
@@ -811,7 +811,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
       record("error",c.stage+" "+errorKind(e));
       if (c.stage === "device_selected" && c.wasPaired && e.name === "NetworkError" && openSettings) {
         return close("接続失敗。「PC環境」で登録を確認してください",
-          "車体の電源と距離を確認してください。SDを書き直した後は、Windowsで対象の AiDiy PieCar の古い登録を削除して再登録します。" + addDeviceHelp);
+          "車体の電源と距離を確認してください。SDを書き直した後は、Windowsで対象の AiDiy PieCar BT の古い登録を削除して再登録します。" + addDeviceHelp);
       }
       if (c.stage === "gatt_connected" && e.name === "TimeoutError") return close(e.message);
       close(e.name === "NotFoundError" ? (c.device ? "PieCar の通信サービスが見つかりません" : "機器の選択を終了しました") : `接続できませんでした：${e.message}`);

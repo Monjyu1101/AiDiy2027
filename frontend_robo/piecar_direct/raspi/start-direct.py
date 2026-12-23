@@ -53,7 +53,9 @@ def network_log(stream):
 def service_log(stream):
     from direct_radio import mark
     allowed = {b"server ready", b"TLS connected", b"control authenticated", b"video authenticated",
-               b"first frame sent", b"frame acknowledged", b"control closed", b"token rejected"}
+               b"first frame sent", b"frame acknowledged", b"control closed", b"token rejected",
+               b"hardware ready", b"hardware initialization failed", b"program verified",
+               b"program confirmed", b"program rollback", b"program rejected"}
     with stream:
         for line in stream:
             prefix, _, stage = line.strip().partition(b" ")

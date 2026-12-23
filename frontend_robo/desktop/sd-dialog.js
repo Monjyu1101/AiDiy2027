@@ -23,7 +23,8 @@
   const cards = find('cards'), progress = find('progress'), status = find('status')
   let selected, writing = false, loading = false
   const phases = {elevate:'Windows の管理者承認を待っています', check:'起動イメージを照合中',
-    lock:'SDカードを再確認中', write:'SDカードに書き込み中', verify:'SDカードを読み戻して照合中'}
+    lock:'SDカードを再確認中', write:'SDカードに書き込み中', verify:'SDカードを読み戻して照合中',
+    mount:'書き込んだカードの起動領域を確認中', setup:'Wi-Fi Direct の初回設定と認証情報を照合中'}
   function message(text, kind = '') {
     status.textContent = text
     status.dataset.kind = kind
@@ -76,7 +77,7 @@
   api.SD進捗(({phase,percent}) => {
     if (!writing || !Object.hasOwn(phases,phase)) return
     progress.hidden = false
-    const pending = phase === 'elevate' || phase === 'lock'
+    const pending = ['elevate','lock','mount','setup'].includes(phase)
     if (pending) progress.removeAttribute('value')
     else progress.value = percent
     message(phases[phase] + (pending ? '…' : '　' + percent + '%') + '\n完了するまでカードを抜かないでください。')
@@ -92,7 +93,16 @@
         return
       }
       if (!result?.done) throw Error(result?.error || 'ドライブを選び直してください。')
-      message('書き込みと読み戻し照合が完了しました。\nWindows で安全に取り外してください。フォーマットを求められたらキャンセルします。','ok')
+      let detail = 'Windows で安全に取り外してください。'
+      if (result.configured === true) {
+        const mode = result.drive ? '実車・センサーと手動走行' : '模擬・走行なし'
+        detail = '初回設定済み（日本・11ch・' + mode + '）。' + detail +
+          '\n車輪を浮かせて起動し、自動再起動後にリモコンから接続してください。'
+      } else if (result.configured === false) {
+        detail = '初回設定は未実施です。このままでは接続できません。「使い方」の初回設定を行ってください。'
+      }
+      message('書き込みと読み戻し照合が完了しました。\n' + detail +
+        '\nフォーマットを求められたらキャンセルします。', result.configured === false ? 'warn' : 'ok')
     } catch (error) {
       message(error.message,'error')
     } finally {

@@ -8,7 +8,7 @@ function createLog(directory = path.join(os.homedir(),'.aidiy','logs','piecar'))
   const file = path.join(directory,name)
   const rows = []
   let writing = Promise.resolve(), created = false
-  function report() { return 'AiDiy PieCar / PC / UTC\r\n'+rows.join('\r\n')+'\r\n' }
+  function report() { return 'AiDiy PieCar BT / PC / UTC\r\n'+rows.join('\r\n')+'\r\n' }
   function record(topic, value) {
     if (typeof topic !== 'string' || !/^(app|bluetooth|pairing|connect|error|write|notify|protocol|sensors|camera|pi|disconnect)$/.test(topic) ||
         typeof value !== 'string' || !/^[A-Za-z0-9 ._=/+-]{1,120}$/.test(value)) return

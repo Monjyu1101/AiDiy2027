@@ -20,7 +20,7 @@ from dbus_next.aio import MessageBus
 from dbus_next.errors import DBusError
 from dbus_next.service import ServiceInterface, method
 
-from piecar_ble import BLUEZ, run
+from piecar_ble import BLUEZ, DEVICE_NAME, run
 from piecar_control import Control, MockMotor, MOTION, Reading
 
 ADAPTER = "/org/bluez/hci0"
@@ -77,6 +77,7 @@ def settings(config=CONFIG, state=PEER):
     if peer is not None and not ADDRESS.fullmatch(peer):
         raise ValueError("今回の操作PCの情報が不正です。Piを再起動してください。")
     return SimpleNamespace(adapter="hci0", peer=peer, pairing=peer is None, camera=data["camera"],
+                           lcd=Path("/dev/spidev0.0").exists(),
                            mode=data["mode"], startup=data["mode"] == "drive-v4" and data["startup_motion"],
                            sonar=data["mode"] == "drive-v4" and data["startup_motion"] and data["startup_sonar"],
                            sensors=data["mode"] != "mock", drive=data["mode"] == "drive-v4")
@@ -220,7 +221,7 @@ async def prepare(args):
     try:
         await set_property(bus, "Powered", "b", True)
         await set_property(bus, "Pairable", "b", False)
-        await set_property(bus, "Alias", "s", "AiDiy PieCar")
+        await set_property(bus, "Alias", "s", DEVICE_NAME)
         if args.peer:
             objects, = await call(bus, "/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects", "", [])
             saved = bonds(objects).get(args.peer)

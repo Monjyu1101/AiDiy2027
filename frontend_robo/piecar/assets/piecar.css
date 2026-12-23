@@ -4,6 +4,11 @@
 .piecar .sources{flex-wrap:wrap}
 .piecar .sensors{grid-template-columns:1fr 1fr}
 .piecar .sensors dd{white-space:nowrap}
+.piecar.direct .sensors{grid-template-columns:1fr 1.1fr 1fr}
+.piecar.direct #lines{letter-spacing:.15em;padding-left:.15em}
+.piecar.direct #onboard-source{font-variant-numeric:tabular-nums}
+.piecar.direct #program{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.piecar.direct #program.warn{color:#ffbe7a}
 .piecar .connection button{width:100%}
 .piecar #drive-hint{display:block;line-height:1.45;margin-bottom:3px}
 .piecar #drive-hint.warn,.piecar .sensors dd.warn{color:#ffbe7a;font-weight:700}

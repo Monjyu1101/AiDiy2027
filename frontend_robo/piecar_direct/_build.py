@@ -11,9 +11,10 @@ import fat32
 
 PAYLOAD = Path(__file__).resolve().parent / "raspi"
 COMMON = PAYLOAD.parents[1] / "piecar" / "raspi"
-COMMON_FILES = ("piecar_control.py", "piecar_motor.py", "piecar_sensors.py")
+COMMON_FILES = ("piecar_control.py", "piecar_motor.py", "piecar_sensors.py", "piecar_lcd.py")
 IMAGE_BYTES = fat32.IMAGE_BYTES
-FILES = ("README.TXT", "serve.py", "start-direct.py", "direct_radio.py", "pair-p2p.sh", "direct-ip.sh", *COMMON_FILES)
+FILES = ("README.TXT", "serve.py", "start-direct.py", "direct_radio.py", "direct_program.py",
+         "direct_app.py", "pair-p2p.sh", "direct-ip.sh", *COMMON_FILES)
 
 
 def payload_files() -> dict[str, bytes]:

@@ -15,8 +15,8 @@ from sd_image import NAME, PRODUCTS, SHA, command, digest, install_packages, ins
 SERVICE = "aidiy-piecar.service"
 LOG_SERVICE = "aidiy-piecar-log.service"
 APP = "opt/aidiy-piecar"
-MODULES = ("piecar_ble.py", "piecar_camera.py", "piecar_check.py", "piecar_control.py",
-           "piecar_motor.py", "piecar_sensors.py", "piecar_stream.py", "requirements-runtime.txt")
+MODULES = ("piecar_ble.py", "piecar_camera.py", "piecar_check.py", *COMMON_FILES,
+           "piecar_stream.py", "requirements-runtime.txt")
 
 
 def boot_data(name):
@@ -50,6 +50,7 @@ def stage(directory, cache):
         "kit": "PieCar for OSOYOO V4.0 Model X + PWM HAT V1.0",
         "mode": "drive-v4", "startup_motion": True,
         "startup_sensor_gate": False, "startup_sonar": True, "camera": True,
+        "lcd": "ST7789V 240x240 / SPI0 CE0 / bundled",
         "peer": "first connected bonded device on each boot",
         "files": manifest, "settings": boot_settings,
     }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -61,6 +62,9 @@ def root_files(work, app):
     def read(name):
         return command("debugfs", "-R", f"cat /{name}", root)
 
+    if (not any(row.startswith(b"spi:") for row in read("etc/group").splitlines())
+            or b"def spi_write(" not in read("usr/lib/python3/dist-packages/lgpio.py")):
+        raise ValueError("OS の SPI グループと lgpio を確認してください。")
     conf = read("etc/bluetooth/main.conf")
     if b"#ControllerMode = dual" not in conf:
         raise ValueError("BlueZの初期設定が想定と異なります。")

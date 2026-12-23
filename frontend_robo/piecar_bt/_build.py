@@ -11,10 +11,9 @@ import fat32
 
 PAYLOAD = Path(__file__).resolve().parent / "aidiy_piecar_bt" / "raspi"
 COMMON = PAYLOAD.parents[2] / "piecar" / "raspi"
-COMMON_FILES = ("piecar_control.py", "piecar_motor.py", "piecar_sensors.py")
+COMMON_FILES = ("piecar_control.py", "piecar_motor.py", "piecar_sensors.py", "piecar_lcd.py", "piecar_monitor.py")
 IMAGE_BYTES = fat32.IMAGE_BYTES
-FILES = ("README.TXT", "piecar_check.py", "piecar_ble.py", "piecar_control.py",
-         "piecar_motor.py", "piecar_sensors.py", "piecar_camera.py", "piecar_stream.py",
+FILES = ("README.TXT", "piecar_check.py", "piecar_ble.py", *COMMON_FILES, "piecar_camera.py", "piecar_stream.py",
          "requirements-runtime.txt")
 
 

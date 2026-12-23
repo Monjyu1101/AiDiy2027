@@ -35,7 +35,7 @@ function createSdWriter({kind, environment, win, dialog, shell, send, canPrepare
   if (!direct && kind !== 'piecar') throw Error('PieCar 専用です。')
   const product = direct ? 'piecar_direct' : 'piecar_bt'
   const image = product + '.img'
-  const note = direct ? '初回設定とペアリングが必要です。設定済みのカードは認証情報も消えます。更新手順は「使い方」を確認してください。' :
+  const note = direct ? 'イメージだけでは接続できません。初回設定は日本（JP）・11chで、模擬か実車を選べます。以前のPC認証情報は退避し、新しいカード用に切り替えます。' :
     '実機版は Pi の起動時に車輪が回ります。初回は車輪を浮かせてください。'
   const choices = new Map()
   let pending = false
@@ -92,14 +92,31 @@ function createSdWriter({kind, environment, win, dialog, shell, send, canPrepare
         message:card.drives + ' のカード全体を消去して書き込みますか？',
         detail:'ディスク ' + card.number + '　' + card.name + '　' + card.size + '\n' +
           '書き込むイメージ　' + image + '\n\n全パーティションのデータが失われます。元に戻せません。\n' + note,
-        buttons:['キャンセル','消去して書き込む'], defaultId:0, cancelId:0,
+        buttons:direct ? ['キャンセル','消去して初回設定まで行う','消去してイメージのみ書き込む'] :
+          ['キャンセル','消去して書き込む'], defaultId:0, cancelId:0,
       })
-      if (response !== 1 || !available()) return {cancelled:true}
+      if (!(response === 1 || (direct && response === 2)) || !available()) return {cancelled:true}
+      const setup = direct && response === 1
+      let drive = false
+      if (setup) {
+        const choice = await dialog.showMessageBox(win, {
+          type:'warning', title:'Wi-Fi Direct の初回設定', noLink:true,
+          message:'センサーと走行のモードを選んでください',
+          detail:card.drives + ' のカード全体を消去して設定します。起動・接続時は停止します。\n\n' +
+            '実車は OSOYOO V4.0（Model X ＋ PWM HAT V1.0）専用です。配線とセンサーを確認し、初回は車輪を浮かせてください。\n' +
+            '模擬では車載カメラと通信だけを確認でき、車輪は回りません。',
+          buttons:['キャンセル','模擬・走行なし','実車・センサーと手動走行'],defaultId:0,cancelId:0,
+        })
+        if (![1,2].includes(choice.response) || !available()) return {cancelled:true}
+        drive = choice.response === 2
+      }
       choices.clear()
       writing = true
-      const result = await run(environment, ['write',product,card.id,card.sha], progress)
+      const action = drive ? 'write-setup-drive' : setup ? 'write-setup' : 'write'
+      const result = await run(environment, [action,product,card.id,card.sha], progress)
       if (result.done !== true) throw Error('読み戻しの完了を確認できません。')
-      return {done:true}
+      if (setup && (result.configured !== true || result.drive !== drive)) throw Error('初回設定の完了を確認できません。SDを再消去せずに「使い方」を確認してください。')
+      return direct ? {done:true, configured:setup, drive} : {done:true}
     } catch (error) {
       choices.clear()
       return {error:error.message}

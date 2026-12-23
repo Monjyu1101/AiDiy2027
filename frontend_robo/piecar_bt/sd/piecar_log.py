@@ -8,7 +8,7 @@ import time
 
 
 RUNTIME = Path("/run/aidiy-piecar/diagnostics.log")
-HEADER = "AiDiy PieCar / Pi / seconds since boot\n"
+HEADER = "AiDiy PieCar BT / Pi / seconds since boot\n"
 LIMIT = 16384
 
 

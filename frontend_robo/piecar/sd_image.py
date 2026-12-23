@@ -80,10 +80,11 @@ def unpack_os(source, work):
 def boot_files(work, extras):
     boot = work / "boot"
     config = command("mtype", "-i", boot, "::config.txt")
-    if b"#dtparam=i2c_arm=on" not in config:
-        raise ValueError("I2C設定を確認できません。")
-    files = {"config.txt": config.replace(b"#dtparam=i2c_arm=on", b"dtparam=i2c_arm=on"),
-             **extras}
+    for setting in (b"dtparam=i2c_arm=on", b"dtparam=spi=on"):
+        if config.splitlines().count(b"#" + setting) != 1:
+            raise ValueError(f"起動設定を確認できません。{setting.decode('ascii')}")
+        config = config.replace(b"#" + setting, setting)
+    files = {"config.txt": config, **extras}
     for name, data in files.items():
         path = work / name
         path.write_bytes(data)

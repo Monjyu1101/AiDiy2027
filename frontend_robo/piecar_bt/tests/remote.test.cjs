@@ -95,7 +95,7 @@ test("UI cannot issue movement before handshake; clears on screen exit", async (
   const device = new Element();
   device.gatt = {connect: async () => ({getPrimaryService: async () => service}), disconnect() {}};
   const page = setupPage(doc, {requestDevice: async ({filters}) => {
-    assert.deepEqual(filters, [{name: "AiDiy PieCar"}]);
+    assert.deepEqual(filters, [{name: "AiDiy PieCar BT"}]);
     return device;
   }},{events});
   const key = (code, extra={}) => events.fire("keydown",{code,preventDefault(){},...extra});
