@@ -10,9 +10,11 @@ import sys
 import tempfile
 
 MESSAGE = "☆ソース変更無し、リンクだけ再接続します。"
+# Match only exact temp directory names, not similarly named sources such as temp_helpers.
+TEMP_DIRS = {"temp", "_temp", ".temp", "tmp", "_tmp", ".tmp"}
 WORK = {
     ".git", "node_modules", "__pycache__", ".pytest_cache", ".mypy_cache",
-    ".venv", "venv", "temp", "_temp", "tmp", ".tmp", ".cache", "coverage",
+    ".venv", "venv", ".cache", "coverage",
     "_data", "_config", ".gemini-clipboard", ".vscode-test", ".integration-tests",
     ".perf-tests", ".tinybit", ".piecar", ".piecar.lock", ".piecar-direct", ".esp32dev", ".esp32dev.lock",
 }
@@ -34,7 +36,8 @@ def files(root, excluded=(), *, sources=False):
     for directory, dirs, names in os.walk(root, onerror=inaccessible):
         root_path = Path(directory)
         dirs[:] = [name for name in sorted(dirs)
-                   if root_path / name not in excluded and not (sources and name in WORK)]
+                   if root_path / name not in excluded and not (sources and
+                       (name in WORK or name.casefold() in TEMP_DIRS))]
         if any(linked(root_path / name) for name in dirs):
             raise OSError("Linked source or output directory")
         for name in sorted(names):

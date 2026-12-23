@@ -56,6 +56,15 @@ class SetupReuseTest(unittest.TestCase):
         self.cache.begin()
         self.assertFalse(self.cache.ready())
 
+    def test_scratch_names_do_not_invalidate_the_setup_receipt(self):
+        self.complete()
+        for name in ("_tmp", "_TMP", "TeMp", "_TeMp", "Tmp", ".temp", ".tmp"):
+            with self.subTest(scratch=name):
+                self.put(f"src/{name}/probe.js", "not a project source")
+                self.assertTrue(self.cache.ready())
+        self.put("src/temp_helpers/actual.js", "real project source")
+        self.assertFalse(self.cache.ready())
+
     def test_newer_source_invalidates(self):
         self.complete()
         st = self.source.stat()
