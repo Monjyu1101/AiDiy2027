@@ -11,26 +11,22 @@ const RAINBOW = [
   '#E486BD',
   '#F59A97',
 ] as const;
-// Keep Gemini's original rainbow chevron, also drawn with full cells.
-const CHEVRON = ['██    ', '  ██  ', '    ██', '  ██  ', '██    '] as const;
+// ASCII cells never become double-width in a CJK terminal. Matching foreground
+// and background colors paint solid cells; monochrome terminals show '#'.
+const CHEVRON = ['##    ', '  ##  ', '    ##', '  ##  ', '##    '] as const;
 
-// AiDiy portion of Pi's welcome mark, without Pi's own icon or the trailing
-// hyphen. Full terminal cells keep the shape independent of half-block
-// alignment and font fallback in the embedded xterm renderer.
+// AiDiy uses the same four-column letter shapes as CODEX, with each lowercase
+// i occupying one column. Add exactly one empty cell between adjacent glyphs.
 const GLYPHS = [
-  ['.a.', 'a.a', 'aaa', 'a.a'], // A
-  ['a', '.', 'a', 'a'], // i: one terminal column
-  ['aa.', 'a.a', 'a.a', 'aa.'], // D
-  ['a', '.', 'a', 'a'], // i
-  ['a.a', 'a.a', '.aa', 'aa.'], // y
+  [' ## ', '#  #', '####', '#  #', '#  #'], // A
+  [' ', '#', ' ', '#', '#'], // i
+  ['### ', '#  #', '#  #', '#  #', '### '], // D
+  [' ', '#', ' ', '#', '#'], // i
+  ['    ', '#  #', '#  #', ' ## ', '##  '], // y
 ] as const;
 
-const ROWS = ([0, 1, 2, 3] as const).map((row) =>
-  GLYPHS.map((glyph) =>
-    Array.from(glyph[row], (pixel) =>
-      (pixel === 'a' ? '█' : ' ').repeat(glyph[0].length === 1 ? 1 : 2),
-    ).join(''),
-  ).join(' '),
+const ROWS = CHEVRON.map((_, row) =>
+  GLYPHS.map((glyph) => glyph[row]).join(' '),
 );
 
 const WORDMARK_WIDTH = ROWS[0]!.length;
@@ -60,13 +56,13 @@ export function AidiyWelcomeLogo({
   return (
     <Box flexDirection="column" width={AIDIY_WELCOME_LOGO_WIDTH} flexShrink={0}>
       {CHEVRON.map((chevron, index) => {
-        const row = ROWS[index] ?? ' '.repeat(WORDMARK_WIDTH);
+        const row = ROWS[index]!;
         const color = RAINBOW[index];
-        const arrowStart = chevron.indexOf('█');
+        const arrowStart = chevron.indexOf('#');
         return (
           <Text key={index} wrap="truncate">
-            {Array.from(row.matchAll(/█+| +/g), (run) =>
-              run[0].startsWith('█') ? (
+            {Array.from(row.matchAll(/#+| +/g), (run) =>
+              run[0].startsWith('#') ? (
                 <Text key={run.index} color={GOLD} backgroundColor={GOLD}>
                   {run[0]}
                 </Text>
@@ -77,7 +73,7 @@ export function AidiyWelcomeLogo({
             {GAP}
             {chevron.slice(0, arrowStart)}
             <Text color={color} backgroundColor={color}>
-              {'██'}
+              {'##'}
             </Text>
           </Text>
         );
