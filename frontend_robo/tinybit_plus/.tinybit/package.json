@@ -1,0 +1,14 @@
+{
+  "name": "aidiy-tinybit",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "start": "node aidiy_tinybit/remote/launch.cjs",
+    "test": "node --test aidiy_tinybit/remote/test.cjs"
+  },
+  "devDependencies": {
+    "electron": "^44.7.0",
+    "pxt": "0.5.1",
+    "pxt-microbit": "9.1.3"
+  }
+}
