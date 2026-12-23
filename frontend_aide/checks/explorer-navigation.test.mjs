@@ -219,10 +219,10 @@ test('grep: 再検索・解除・フィルター変更・セッション変更�
   }finally{for(const request of requests)request.resolve(result('done.js'));}
 });
 
-test('走査上限は一覧・最新・grepに未表示の候補があることを明示する',()=>{
+test('走査上限は一覧・最新・grepに未表示の候補があることを明示する',async()=>{
   assert.equal(scanWarning({truncated:false}),'');
   for(const reason of ['files','directories','entries','depth','time','cancelled'])assert.match(scanWarning({truncated:true,truncationReason:reason}),/一部のみ/);
-  const h=explorer();try{h.props.scan={truncated:true,truncationReason:'directories'};assert.match(h.state.treeWarning.value,/フォルダ数/);}finally{h.dispose();}
+  const h=explorer();try{h.props.scan={truncated:true,truncationReason:'directories'};await vue.nextTick();assert.match(h.state.treeWarning.value,/フォルダ数/);}finally{h.dispose();}
 });
 
 function space(t,fetcher){
@@ -397,4 +397,72 @@ test('Browser解析: フィルター外・走査上限外のファイルを読�
       assert.equal(await h.engine.goTo({type:'file',path:'missing.js',source:'other'}),false,'任意のsourceへは例外を広げない');
     }finally{h.dispose();}
   }
+});
+
+test('一覧行: フォルダ名を選んでも展開せず、選択の反映で一覧をスクロールしない',async()=>{
+  const h=explorer();let scrolled=0;
+  try{
+    h.props.tree={n:'project',f:[],d:[{n:'docs',d:[],f:[['a.txt',1,1000]]}]};
+    h.state.treeElement.value={focus(){},querySelector:()=>({scrollIntoView(){scrolled++;}})};
+    await vue.nextTick();
+    h.state.clickRow({},h.state.rows.value[0]);h.props.current='docs';
+    await vue.nextTick();await vue.nextTick();
+    assert.equal(h.state.rows.value.map(row=>row.path).join(','),'docs');
+    assert.equal(scrolled,0);
+    h.state.toggle(h.state.rows.value[0]);assert.equal(h.state.rows.value[1].path,'docs/a.txt');
+    h.state.clickRow({},h.state.rows.value[1]);h.props.selected='docs/a.txt';
+    await vue.nextTick();await vue.nextTick();
+    assert.equal(scrolled,0);
+  }finally{h.dispose();}
+});
+
+test('ポインター押下中は行の追加を保留し、押した行をクリックしてから更新する',async()=>{
+  const h=explorer(),view=Object.assign(new EventTarget(),{setTimeout,clearTimeout});
+  const event=type=>Object.assign(new Event(type),{pointerId:7});
+  try{
+    const original=h.state.rows.value[0];
+    h.state.beginPointer({currentTarget:{ownerDocument:{defaultView:view}},pointerId:7});
+    h.props.tree=scan(['a.js','old.js']).tree;await vue.nextTick();
+    assert.equal(h.state.rows.value[0].path,'old.js');
+    view.dispatchEvent(event('pointerup'));
+    h.state.clickRow({},original);
+    assert.equal(h.events.filter(([type])=>type==='select').at(-1)[1].path,'old.js');
+    await new Promise(resolve=>setTimeout(resolve,0));await vue.nextTick();
+    assert.equal(h.state.rows.value[0].path,'a.js');
+  }finally{h.dispose();}
+});
+
+test('右クリックメニュー中は遅れて届いたツリー・最終更新で一覧を動かさない',async()=>{
+  let request;
+  const h=explorer(()=>{request=deferred();return request.promise;});
+  try{
+    const poll=h.state.pollLatest();
+    h.state.cursor.value='old.js';
+    h.state.fileActionState.menu={target:{path:'old.js'}};
+    h.props.tree=scan(['new.js','old.js']).tree;h.props.selected='new.js';
+    request.resolve(reply({files:[{path:'new.js',mtime:5000}]}));await poll;
+    await vue.nextTick();
+    assert.equal(h.state.rows.value.map(row=>row.path).join(','),'old.js');
+    assert.equal(h.state.cursor.value,'old.js');
+    assert.equal(h.state.recentUpdates.value.length,1);
+    assert.equal(h.state.recentUpdates.value[0].path,'old.js');
+    h.state.fileActionState.menu=null;
+    await vue.nextTick();
+    assert.equal(h.state.rows.value.map(row=>row.path).join(','),'new.js,old.js');
+    request.resolve(reply({files:[{path:'new.js',mtime:5000}]}));await flush();
+    assert.equal(h.state.recentUpdates.value[0].path,'new.js');
+  }finally{h.dispose();}
+});
+
+test('一覧の操作通知だけでは手動選択の走査を中断しない',async t=>{
+  const pending=deferred();let calls=0;
+  const h=space(t,()=>++calls===1?Promise.resolve(reply(scan(['old.js']))):pending.promise);
+  try{
+    await h.engine.refresh(1);
+    const opening=h.engine.goTo({type:'file',path:'new.js',source:'latest'});
+    h.engine.interact({preserveNavigation:true});
+    pending.resolve(reply(scan(['old.js','new.js'])));
+    assert.equal(await h.finish(opening),true);
+    assert.equal(h.selected().path,'new.js');
+  }finally{h.dispose();}
 });

@@ -35,7 +35,6 @@ const checkedStatusText=computed(()=>checkedPaths.value.size
   : '');
 let checkAnchor='';
 const checkParent=path=>path.split('/').slice(0,-1).join('/');
-watch(()=>props.selected,path=>{if(path)checkedPaths.value=multipleChecked.value?new Set([...checkedPaths.value,path]):new Set([path]);},{immediate:true});
 watch(multipleChecked,paused=>{
   if(paused){latestRun++;latestController?.abort();latestController=null;}
   emit('pause-refresh',paused);
@@ -61,7 +60,7 @@ function clickRow(event,row){
     next.add(row.path);checkedPaths.value=next;
     if(!event.shiftKey||!sameAnchor)checkAnchor=row.path;
   }else {checkedPaths.value=new Set([row.path]);checkAnchor=row.path;}
-  treeElement.value?.focus({preventScroll:true});select(row);
+  treeElement.value?.focus({preventScroll:true});selectTreeRow(row);
 }
 const treeDrag=createExplorerDrag({activity:()=>emit('activity')});
 const panel=ref(),detached=ref(false),pinError=ref('');
@@ -144,12 +143,36 @@ async function prepareAllPanels(){
 }
 watch([()=>props.open,detached],async([open,away])=>{if(open&&!away){await nextTick();fadePanel(panel.value);}});
 // 一覧は宇宙と同じ（props.tree）。フィルター（星空画面の左下）が ON なら、宇宙もこの一覧もバックアップ対象だけになる。
-const tree = computed(() => props.tree);
+// 押下からクリック完了までと、右クリック・入力操作中は、背後の一覧を差し替えない。
+const pointerActive=ref(false);
+let releasePointer=()=>{};
+function beginPointer(event){
+  releasePointer();
+  const view=event.currentTarget?.ownerDocument?.defaultView;
+  if(!view){emit('activity');return;}
+  pointerActive.value=true;
+  const release=event=>{
+    if(event.pointerId!==undefined&&event.pointerId!==pointerId)return;
+    // pointerup後のclick/contextmenuまで同じ行を維持する。
+    view.clearTimeout(timer);timer=view.setTimeout(releasePointer,0);
+  };
+  const pointerId=event.pointerId;
+  let timer;
+  for(const type of ['pointerup','pointercancel','blur','pagehide'])view.addEventListener(type,release,true);
+  releasePointer=()=>{
+    view.clearTimeout(timer);
+    for(const type of ['pointerup','pointercancel','blur','pagehide'])view.removeEventListener(type,release,true);
+    pointerActive.value=false;releasePointer=()=>{};
+  };
+  emit('activity');
+}
+const tree=shallowRef(props.tree), displayedScan=shallowRef(props.scan);
 // 前回の最新日時以降を更新順で表示する。更新なしなら前回の一覧を保持する。
 const recentUpdates = shallowRef([]);
 let latestRun = 0, latestController, latestDisposed = false, updates = createLatestUpdates(), switchingFilter = false, initialSent = false;
 const latestScan = shallowRef(null);
-const treeWarning = computed(() => scanWarning(props.scan, '一覧'));
+const treeWarning = computed(() => scanWarning(displayedScan.value, '一覧'));
+let latestDeferred=false;
 const latestWarning = computed(() => scanWarning(latestScan.value, '最終更新'));
 function acceptUpdates(files) {
   const baseline = updates.since === null, changed = updates.accept(files);
@@ -163,6 +186,8 @@ function acceptUpdates(files) {
 }
 async function pollLatest() {
   if (latestDisposed || multipleChecked.value || (panel.value?.ownerDocument||document).hidden || latestController) return;   // 複数選択・非表示・取得中は問い合わせない
+  if(interactionActive.value){latestDeferred=true;return;}
+  latestDeferred=false;
   const run = ++latestRun, forFilter = props.filter, forRoot = props.root, forSession = props.startedAt, request = new AbortController();
   latestController = request;
   try {
@@ -171,6 +196,7 @@ async function pollLatest() {
     if (!response.ok) return;
     const result = await response.json();
     if (!latestDisposed && run === latestRun && forFilter === props.filter && forRoot === props.root && forSession === props.startedAt) {
+      if(interactionActive.value){latestDeferred=true;return;}
       latestScan.value = result.scan || result;
       // 前回の応答ではなく表示中の一覧と比較し、再読込が失敗しても次の周期で再試行する。
       const countChanged = !switchingFilter && fileCountChanged(props.scan, latestScan.value);
@@ -340,19 +366,22 @@ const rows = computed(() => {
 });
 function save() { if (props.root) try { localStorage.setItem(`aidiy_aide:explorer:${props.root}`,JSON.stringify({expanded:[...expanded.value]})); } catch {} }
 function toggle(row) { if(fileActionState.rename||fileActionState.busy)return;cancelSinceExpansion();const next=new Set(expanded.value); next.has(row.path)?next.delete(row.path):next.add(row.path); expanded.value=next; save(); }
-function reveal(path = props.selected || props.current) {
+function reveal(path = props.selected || props.current, automatic=false) {
   if (!path || searching.value || pendingSince) return;
   rootExpanded.value=true;
   const next=new Set(expanded.value), parts=path.split('/');
   for(let i=1;i<parts.length;i++)next.add(parts.slice(0,i).join('/'));
   expanded.value=next;cursor.value=path;save();
-  nextTick(()=>treeElement.value?.querySelector(`[data-path="${CSS.escape(path)}"]`)?.scrollIntoView({block:'nearest'}));
+  nextTick(()=>{if(cursor.value===path&&(!automatic||!interactionActive.value))treeElement.value?.querySelector(`[data-path="${CSS.escape(path)}"]`)?.scrollIntoView({block:'nearest'});});
 }
-function select(row, toggleSelection=false) {
+let lastTreeSelection;
+function selectTreeRow(row){select(row,false,true);}
+function select(row, toggleSelection=false, fromTree=false) {
+  lastTreeSelection=fromTree?row.path:undefined;
   fileNavigationVersion++;cancelSinceExpansion();
   if(toggleSelection&&!props.navigating&&row.type==='file'&&props.selected===row.path){cursor.value='';emit('clear');return;}
   cursor.value=row.path;
-  if(row.type==='dir'){if(row.path==='')rootExpanded.value=true;else expanded.value=new Set([...expanded.value,row.path]);save();}
+  if(!fromTree&&row.type==='dir'){if(row.path==='')rootExpanded.value=true;else expanded.value=new Set([...expanded.value,row.path]);save();}
   emit('select',{type:row.type,path:row.path,...(row.mtime != null ? {mtime:row.mtime} : {}),...(row.size != null ? {size:row.size} : {}),...(row.source ? {source:row.source} : {}),...(row.line ? {line:row.line,column:row.column,query:row.query,caseSensitive:row.caseSensitive,matchMtime:row.matchMtime,matchLength:row.matchLength} : {})});
 }
 function emitMarks() { emit('marks',{mode:mode.value,since:since.value,until:until.value,paths:mode.value==='ai'?[...aiFiles.value.keys()]:[...matches.value]}); }
@@ -439,7 +468,15 @@ const fileActions=createExplorerActions({root:()=>props.root||'',document:()=>pa
     if(isCurrent()&&navigation===fileNavigationVersion&&result.action!=='trash'&&!result.results){cursor.value=result.path;reveal(result.path);}
   }});
 const fileActionState=fileActions.state;
-function contextMenu(event,row){if(fileActionState.busy)return;fileNavigationVersion++;if(row)cursor.value=row.path;void fileActions.showMenu(event,row,panel.value);}
+const interactionActive=computed(()=>pointerActive.value||!!(fileActionState.menu||fileActionState.rename||fileActionState.dialog||draftRequest.value));
+watch(()=>props.selected,path=>{if(path&&!fileActionState.menu)checkedPaths.value=multipleChecked.value?new Set([...checkedPaths.value,path]):new Set([path]);},{immediate:true});
+watch([()=>props.tree,()=>props.scan,()=>props.root,()=>props.filter,()=>props.startedAt,interactionActive],([nextTree,nextScan,root,filter,session,locked],previous)=>{
+  const sameContext=root===previous[2]&&filter===previous[3]&&session===previous[4];
+  if(!sameContext)lastTreeSelection=undefined;
+  if(!locked||!sameContext){tree.value=nextTree;displayedScan.value=nextScan;}
+  if(!locked&&latestDeferred)void pollLatest();
+});
+function contextMenu(event,row){if(fileActionState.busy)return;emit('activity');fileNavigationVersion++;if(row)cursor.value=row.path;void fileActions.showMenu(event,row,panel.value);}
 function renameKey(event){
   if(event.isComposing||event.keyCode===229)return;
   if(event.key==='Escape'){event.preventDefault();fileActions.cancel();}
@@ -469,7 +506,7 @@ function key(event) {
   else if(event.key==='End')next=rows.value.length-1;
   else if(event.key==='ArrowRight'&&row?.type==='dir'&&!row.open)toggle(row);
   else if(event.key==='ArrowLeft'&&row?.type==='dir'&&row.open)toggle(row);
-  else if(event.key==='Enter'&&row)select(row);
+  else if(event.key==='Enter'&&row){event.preventDefault();event.stopPropagation();selectTreeRow(row);return;}
   else return;
   event.preventDefault();event.stopPropagation();if(rows.value[next]){cursor.value=rows.value[next].path;if(event.shiftKey)clickRow(event,rows.value[next]);reveal(cursor.value);}
 }
@@ -480,14 +517,19 @@ watch(()=>props.root,(value,previous)=>{
   routeListOpen.value=false;
 },{immediate:true});
 watch([routeMode,aiRoute,searchRoute],()=>emit('route',{mode:routeMode.value,paths:routeMode.value==='search'?searchRoute.value:aiRoute.value,records:routeMode.value==='ai'?aiResult.value?.routeRecords:undefined}),{immediate:true});
-watch(()=>[props.selected,props.current,props.open],()=>{if(props.open&&!props.navigating)reveal();});
+watch([()=>props.selected,()=>props.current,()=>props.open],([selected,current,open],[_selected,_current,wasOpen])=>{
+  if(!open||props.navigating||interactionActive.value)return;
+  const path=selected||current;
+  if(wasOpen&&lastTreeSelection!==undefined&&path===lastTreeSelection){lastTreeSelection=undefined;return;}
+  lastTreeSelection=undefined;reveal(path,true);
+});
 watch(()=>props.startedAt,()=>{mode.value='since';clearSearch();resetLatest();initialSent=false;since.value=props.startedAt;until.value=null;dateInput.value=localDateTimeInput(since.value);endDateInput.value='';preset.value='start';if(searchKind.value==='since')updateSinceRoute(false);void pollLatest();});
 watch(()=>props.filter,clearSearch);
 watch(mode,clearSearch);
 watch([mode,since,until,matches,aiResult],emitMarks,{immediate:true});
 // 再取得で同じ配列が作られても通知しない。銀河からの選択・移動と実際の一覧変更を比較する。
 watch(()=>JSON.stringify([props.root,props.current,props.selected,props.filter,rows.value,recentUpdates.value]),()=>contentFold.changed());
-onBeforeUnmount(()=>{treeDrag.dispose();routeToggleDrag?.dispose();allPanels=undefined;fileActions.dispose();routeDisposed=true;routeMotion.dispose();routeDocumentCleanup();routeWindow?.close();panelWindow?.close();cancelSinceExpansion();generation++;controller?.abort();clearInterval(latestTimer);latestDisposed=true;latestRun++;latestController?.abort();document.removeEventListener('pointerdown',closeRouteList);});
+onBeforeUnmount(()=>{treeDrag.dispose();releasePointer();routeToggleDrag?.dispose();allPanels=undefined;fileActions.dispose();routeDisposed=true;routeMotion.dispose();routeDocumentCleanup();routeWindow?.close();panelWindow?.close();cancelSinceExpansion();generation++;controller?.abort();clearInterval(latestTimer);latestDisposed=true;latestRun++;latestController?.abort();document.removeEventListener('pointerdown',closeRouteList);});
 function captureLayout(){
   if(routeDetached.value&&!['open','closed'].includes(routeMotionState.value.phase))throw Error('軌跡バーの開閉が終わってから保存してください。');
   return{explorerName:detached.value?panel.value?.ownerDocument.defaultView?.name:'',routesName:routeDetached.value?routeElement.value?.ownerDocument.defaultView?.name:'',...(routeDetached.value?{routesExpanded:routeListOpen.value}:{})};}
@@ -535,7 +577,7 @@ defineExpose({captureLayout,restoreLayout,restoreFoldState,reveal,focusDetached:
       </section>
       </div>
     </div>
-    <aside ref="panel" v-show="open" class="explorer-panel" aria-label="ファイルエクスプローラー" @contextmenu.self.prevent="contextMenu($event)" @pointerdown.capture="emit('activity')">
+    <aside ref="panel" v-show="open" class="explorer-panel" aria-label="ファイルエクスプローラー" @contextmenu.self.prevent="contextMenu($event)" @pointerdown.capture="beginPointer">
       <header v-if="!(detached&&nativePanels)">
         <button v-if="!allDisplays&&!(detached&&nativePanels)" class="burger-button explorer-burger" aria-label="エクスプローラーを閉じる" title="エクスプローラーを閉じる" :aria-expanded="true" @click="closeExplorer"><span class="burger burger-h" aria-hidden="true"><i></i><i></i></span></button><span>エクスプローラー</span>
         <button v-if="(!detached||!nativePanels)&&(!allDisplays||!detached)" class="explorer-detach panel-detach-pin" :class="{'pin-active':detached}" :aria-pressed="detached" :aria-label="detached?'本体へ戻す':'エクスプローラーを別ウィンドウで開く'" :title="detached?'本体へ戻す':'別ウィンドウで開く'" @click="detached?panelWindow.restore():pinExplorer()"><span aria-hidden="true">📌</span></button>

@@ -95,6 +95,11 @@ async function reloadExplorer(){
 }
 let navigationVersion=0;
 function navigationActivity(){navigationVersion++;}
+function explorerActivity(){
+  navigationActivity();
+  // 右クリックやチェック操作は自動追跡だけを止め、進行中の手動選択は取り消さない。
+  engine?.interact({preserveNavigation:true});
+}
 async function applyFileChange(result){
   const navigation=navigationVersion,session=props.startedAt,project=scan.value?.root;
   const results=result.results||[result];
@@ -235,7 +240,7 @@ onBeforeUnmount(()=>{disposed=true;unsubscribeCenter?.();unsubscribeBrowserSourc
         <button class="space-motion-toggle" :class="{driving:autoSpin&&driving}" role="switch" aria-label="自動探索" :aria-checked="autoSpin" :title="viewMode==='2d'?'最終更新のファイルを自動で開く（手動操作中は待機）':autoSpin&&driving?'自動探索中':''" @click="engine?.setAutoSpin(!autoSpin)"><span>自動探索</span><span class="motion-switch" aria-hidden="true"></span><span aria-hidden="true">{{ autoSpin?'ON':'OFF' }}</span></button>
       </div>
     </div>
-    <FileExplorer @pause-refresh="pauseRefresh" :apply-file-change="applyFileChange" :reload="reloadExplorer" @activity="navigationActivity();engine?.interact()" ref="explorer" :all-displays="allDisplays" @detached="value=>explorerDetached=value" v-model:open="open" :view-history="viewHistory" :view-voyages="viewVoyages" :tree="scan?.tree" :scan="scan" :root="scan?.root" :selected="browsedSelection?.path || (explorerNavigation ? (explorerNavigation.type==='file' ? explorerNavigation.path : undefined) : selected?.path)" :current="explorerNavigation ? (explorerNavigation.type==='dir' ? explorerNavigation.path : explorerNavigation.path.split('/').slice(0,-1).join('/')) : trail.join('/')" :navigating="!!explorerNavigation" :started-at="startedAt" :color="name=>engine?.color(name)||'#bac7da'" @select="selectExplorer" @clear="engine?.clear()" @marks="value=>marks=value" @latest="onLatest" @freshness="onFreshness" @route="value=>route=value" @clear-view-history="engine?.clearViewHistory()" :filter="filter" />
+    <FileExplorer @pause-refresh="pauseRefresh" :apply-file-change="applyFileChange" :reload="reloadExplorer" @activity="explorerActivity" ref="explorer" :all-displays="allDisplays" @detached="value=>explorerDetached=value" v-model:open="open" :view-history="viewHistory" :view-voyages="viewVoyages" :tree="scan?.tree" :scan="scan" :root="scan?.root" :selected="browsedSelection?.path || (explorerNavigation ? (explorerNavigation.type==='file' ? explorerNavigation.path : undefined) : selected?.path)" :current="explorerNavigation ? (explorerNavigation.type==='dir' ? explorerNavigation.path : explorerNavigation.path.split('/').slice(0,-1).join('/')) : trail.join('/')" :navigating="!!explorerNavigation" :started-at="startedAt" :color="name=>engine?.color(name)||'#bac7da'" @select="selectExplorer" @clear="engine?.clear()" @marks="value=>marks=value" @latest="onLatest" @freshness="onFreshness" @route="value=>route=value" @clear-view-history="engine?.clearViewHistory()" :filter="filter" />
     <p v-if="scan?.truncated&&!open" class="space-scan-warning" role="status">{{ scanWarning(scan) }}</p>
     <button class="space-filter-toggle" role="switch" aria-label="フィルター" :aria-checked="filter" title="AiDiy のバックアップ対象のファイルだけを表示" @click="filter=!filter"><span>フィルター</span><span class="motion-switch" aria-hidden="true"></span><span aria-hidden="true">{{ filter?'ON':'OFF' }}</span></button>
     <ViewerSession v-for="entry in viewerSessions" :key="entry.file.path" :ref="value=>value?viewerRefs.set(entry.file.path,value):viewerRefs.delete(entry.file.path)" :file="entry.file" :root="scan?.root" :auto-spin="autoSpin" @select="value=>browsedSelection=value" @close="closeViewer(entry)" @pinning="value=>pinningViewer(entry,value)" @detached="detachedViewer(entry)" @recover="recoverViewer(entry)" />

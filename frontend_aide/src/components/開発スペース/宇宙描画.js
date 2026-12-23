@@ -880,16 +880,16 @@ function drawLabels(t) {
 let dragging = false, dragMoved = 0, lastX = 0, lastY = 0;
 const touch = new Map();
 // 手動操作: 自動飛行を1分止め、自動で開いたファイルもユーザーが見ている扱いにする
-const touchIdle = () => {
-  ++navigationSequence;
+const touchIdle = (preserveNavigation = false) => {
+  if (!preserveNavigation) ++navigationSequence;
   autoOrbit.interact(performance.now()); followedPath = null;
   // 到着済みの最終更新へは引き戻さず、未到着の新しい対象だけを保留する。
   pendingFollow = updatePaths.length || latestFollow !== lastFollowedPath ? latestFollow : null;
 };
 
-function interact() {
+function interact({preserveNavigation=false}={}) {
   if (disposed) return;
-  touchIdle();
+  touchIdle(preserveNavigation);
   if (following) invalidateNavigation();
   notify();
 }

@@ -40,7 +40,8 @@ export function createExplorerActions({ root, document: ownerDocument, checked =
   async function showMenu(event, row, panel) {
     event?.preventDefault(); event?.stopPropagation();
     if (state.busy || state.dialog || state.rename) return;
-    closeMenu(); clearMessage();
+    // 状態メッセージを消すと一覧の高さ・スクロール位置が変わる。実行時まで残す。
+    closeMenu();
     const run = epoch, target = { ...activeRow(row) }, rectangle = panel.getBoundingClientRect();
     const x = (event?.clientX ?? rectangle.left + 18) - rectangle.left;
     // ポインターから12px離して右へ。収まらなければメニュー全体を左へ回す。
@@ -56,7 +57,22 @@ export function createExplorerActions({ root, document: ownerDocument, checked =
     const outside = event => { if (!event.target.closest?.('.explorer-context-menu')) closeMenu(); };
     const escape = event => { if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); closeMenu(true); } };
     const resize = () => closeMenu();
-    const scroll = event => { if (!event.target.closest?.('.explorer-context-menu')) closeMenu(); };
+    // Chromium は位置を変えた後、次フレームで scroll を配信する。
+    // 開く前のスクロールでは閉じず、実際にメニューの基準位置を動かしたときだけ閉じる。
+    const scrollOrigins = new Map();
+    const rememberScroll = element => {
+      if (element) scrollOrigins.set(element, [element.scrollLeft, element.scrollTop]);
+    };
+    for (let element = event?.target; element; element = element.parentElement) {
+      rememberScroll(element);
+      if (element === panel) break;
+    }
+    rememberScroll(document.scrollingElement);
+    const scroll = event => {
+      const element = event.target === document ? document.scrollingElement : event.target;
+      const origin = scrollOrigins.get(element);
+      if (origin && (element.scrollLeft !== origin[0] || element.scrollTop !== origin[1])) closeMenu();
+    };
     document.addEventListener('pointerdown', outside, true); document.addEventListener('keydown', escape, true); document.addEventListener('scroll', scroll, true);
     view?.addEventListener('blur', resize); view?.addEventListener('resize', resize);
     cleanup = () => { document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', escape, true); document.removeEventListener('scroll', scroll, true); view?.removeEventListener('blur', resize); view?.removeEventListener('resize', resize); };

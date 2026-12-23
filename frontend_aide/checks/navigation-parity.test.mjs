@@ -204,7 +204,9 @@ test('2D統合: エクスプローラーのフォルダ/ファイル・ページ
   try {
     await h.click(node => node.props?.['data-path'] === 'src');
     assert.equal(h.props.get('FolderPages').current, 'src'); assert.equal(h.engine.selected, null);
+    await h.click(node=>hasClass(node,'chevron')&&node.parent?.props?.['data-path']==='src');
     await h.click(node => node.props?.['data-path'] === 'src/nested');
+    await h.click(node=>hasClass(node,'chevron')&&node.parent?.props?.['data-path']==='src/nested');
     await h.click(node => node.props?.['data-path'] === 'src/nested/deep.js'); selected(h, 'src/nested/deep.js');
     assert.equal(h.states.get('SpaceView').autoSpin.value, false);
     await h.click(node => node.props?.title === 'プロジェクトルートへ');
@@ -693,7 +695,9 @@ for(const mode of ['2d','3d'])test(`${mode}ルート行: 深い階層から戻�
   const finish=()=>finishFollow(h,()=>h.states.get('SpaceView').explorerNavigation.value===null);
   try{
     await h.click(node=>node.props?.['data-path']==='src');await finish();
+    await h.click(node=>hasClass(node,'chevron')&&node.parent?.props?.['data-path']==='src');
     await h.click(node=>node.props?.['data-path']==='src/nested');await finish();
+    await h.click(node=>hasClass(node,'chevron')&&node.parent?.props?.['data-path']==='src/nested');
     await h.click(node=>node.props?.['data-path']==='src/nested/deep.js');await finish();
     const calls=h.navigation.mock.calls.length;
     await h.click(node=>node.props?.['aria-label']==='ルートフォルダを折りたたむ');

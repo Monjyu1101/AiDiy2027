@@ -178,7 +178,9 @@ test('Explorer右クリック: 下端メニューの位置反映後にスクロ�
   // VueのDOM反映と同じpost flushで、表示上のtopを記録する。
   const stop=watchEffect(()=>{renderedY=actions.state.menu?.y;},{flush:'post'});
   try{
+    actions.state.notice='前回の操作結果';
     await actions.showMenu({clientX:80,clientY:390,preventDefault(){},stopPropagation(){}},file,panel);
+    assert.equal(actions.state.notice,'前回の操作結果','メニューを開くだけで背後の表示領域を変えない');
     assert.equal(actions.state.menu.y,94);
     assert.deepEqual(focusCalls,[{options:{preventScroll:true},y:94}]);
     assert.equal(actions.state.menu.target.path,file.path);
@@ -201,6 +203,23 @@ test('Explorer右クリック: 下端メニューの位置反映後にスクロ�
       assert.equal(focusCalls.length,2,'位置反映の途中で閉じてもフォーカスしない');
     }finally{cancelAfterPosition();}
   }finally{stop();actions.dispose();}
+});
+
+test('Explorer右クリック: 表示前のスクロール通知を無視し、表示後に行を動かした場合だけ閉じる',async()=>{
+  const listeners=new Map();
+  const view={addEventListener(){},removeEventListener(){}};
+  const document={defaultView:view,addEventListener(type,fn){listeners.set(type,fn);},removeEventListener(type){listeners.delete(type);}};
+  const panel={ownerDocument:document,getBoundingClientRect:()=>({left:0,top:0,width:360,height:400}),querySelector:()=>null};
+  const tree={scrollTop:500,scrollLeft:0,parentElement:panel};
+  const actions=createExplorerActions({root:()=>'/project',document:()=>document});
+  try{
+    await actions.showMenu({target:{parentElement:tree},preventDefault(){},stopPropagation(){}},file,panel);
+    listeners.get('scroll')({target:tree});
+    listeners.get('scroll')({target:{scrollTop:123}});
+    assert.equal(actions.state.menu.target.path,file.path);
+    tree.scrollTop+=25;listeners.get('scroll')({target:tree});
+    assert.equal(actions.state.menu,null);
+  }finally{actions.dispose();}
 });
 
 test('Explorer右クリック: 12px右を優先し、右端では左へ回り、狭いパネルでは枠内へ収める',async()=>{
