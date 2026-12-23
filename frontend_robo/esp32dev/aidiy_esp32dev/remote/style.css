@@ -1,0 +1,10 @@
+/* Tiny:bit と同じタイトル、表示パネル、操作パネル。 */
+[hidden]{display:none!important}
+header strong{flex:1}
+main .monitor{min-height:320px;display:grid;place-items:center;background:#080d15}
+#preview{width:min(100%,240px);height:auto;aspect-ratio:3 / 4;background:#000}
+.controller label,.controller input[type=file],.controller textarea,.controller progress{display:block;width:100%;margin:.5rem 0;box-sizing:border-box}
+.controller textarea{resize:vertical;min-height:6rem;background:#0d1521;color:#edf4fc;border:1px solid #40536d;padding:.6rem;border-radius:.4rem;font:inherit}
+.esp-tabs{justify-content:start;gap:.5rem;margin-top:1rem}
+.esp-tabs [aria-pressed=true]{border-color:#58cdf0;color:#9de7ff}
+#detail{overflow-wrap:anywhere}

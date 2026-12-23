@@ -21,10 +21,10 @@ class Targets(unittest.TestCase):
             order.append("tinybit")
             raise ValueError("Tiny:bit fixture")
         with self.assertRaisesRegex(ValueError, "Tiny:bit fixture"):
-            common.選択処理("all", fail, lambda: order.append("piecar-bt"), lambda: order.append("piecar-direct"))
-        self.assertEqual(order, ["tinybit", "piecar-bt", "piecar-direct"])
+            common.選択処理("all", fail, lambda: order.append("piecar-bt"), lambda: order.append("piecar-direct"), lambda: order.append("esp32dev"))
+        self.assertEqual(order, ["tinybit", "piecar-bt", "piecar-direct", "esp32dev"])
         order.clear()
-        common.選択処理("piecar", fail, lambda: order.append("piecar-bt"), lambda: order.append("piecar-direct"))
+        common.選択処理("piecar", fail, lambda: order.append("piecar-bt"), lambda: order.append("piecar-direct"), lambda: order.append("esp32dev"))
         self.assertEqual(order, ["piecar-bt", "piecar-direct"])
 
     def test_entrypoint_targets(self):
@@ -34,7 +34,7 @@ class Targets(unittest.TestCase):
                                        (["--target", "piecar"], "piecar"),
                                        (["--target", "piecar-bt"], "piecar-bt"),
                                        (["--target", "piecar-direct"], "piecar-direct"),
-                                       (["--target", "tinybit"], "tinybit")):
+                                       (["--target", "tinybit"], "tinybit"), (["--target", "esp32dev"], "esp32dev")):
                     with patch.object(sys, "argv", [filename, *args]), patch.object(common, "選択処理") as run:
                         runpy.run_path(str(ROBO / filename), run_name="__main__")
                         self.assertEqual(run.call_args.args[0], expected)
@@ -43,14 +43,15 @@ class Targets(unittest.TestCase):
         scripts = {"_setup.py": "セットアップ", "_build.py": "ビルド", "_cleanup.py": "クリーンアップ"}
         options = [
             (["a"], "all", 1),
-            (["y", "", "", ""], "all", 4),
-            (["Y", "n", "y", "y"], "piecar", 4),
-            (["Y", "n", "y", "n"], "piecar-bt", 4),
-            (["Y", "n", "n", "y"], "piecar-direct", 4),
-            (["y", "y", "n", "n"], "tinybit", 4),
+            (["y", "", "", "", ""], "all", 5),
+            (["Y", "n", "y", "y", "n"], "piecar", 5),
+            (["Y", "n", "y", "n", "n"], "piecar-bt", 5),
+            (["Y", "n", "n", "y", "n"], "piecar-direct", 5),
+            (["y", "y", "n", "n", "n"], "tinybit", 5),
+            (["y", "n", "n", "n", "y"], "esp32dev", 5),
             (["n"], None, 1),
             ([""], None, 1),
-            (["y", "n", "n", "n"], None, 4),
+            (["y", "n", "n", "n", "n"], None, 5),
             (["?", "A"], "all", 2),
             ([EOFError()], None, 1),
             (["y", "y", EOFError()], None, 3),
@@ -69,9 +70,9 @@ class Targets(unittest.TestCase):
                             self.assertEqual(run.call_args.args[0], expected)
                         self.assertEqual(ask.call_count, count)
                         self.assertEqual(ask.call_args_list[0].args[0], f"{label}しますか？ y/n/[a]auto ? ")
-                        if count == 4:
+                        if count == 5:
                             self.assertEqual([c.args[0] for c in ask.call_args_list[1:]],
-                                             ["Tinybit [Y]/n ? ", "PieCar-BT [Y]/n ? ", "PieCar-Direct [Y]/n ? "])
+                                             ["Tinybit [Y]/n ? ", "PieCar-BT [Y]/n ? ", "PieCar-Direct [Y]/n ? ", "ESP32 Dev [Y]/n ? "])
 
     def test_apply_legacy_and_replace_routing(self):
         for flag, expected, callback in (("--apply", "tinybit", 1), ("--replace-piecar", "piecar-bt", 2), ("--replace-piecar-direct", "piecar-direct", 3)):

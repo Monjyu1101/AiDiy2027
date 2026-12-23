@@ -10,7 +10,7 @@ from _robo_messages import info, ok, warn
 
 PIECAR_BT = "aidiy_piecar_bt"
 PIECAR_DIRECT = "aidiy_piecar_direct"
-PROGRAMS = (PIECAR_BT, "aidiy_tinybit", PIECAR_DIRECT)
+PROGRAMS = (PIECAR_BT, "aidiy_tinybit", PIECAR_DIRECT, "aidiy_esp32dev")
 _LEGACY_PIECAR = "aidiy_piecar"
 PROJECT = Path(__file__).resolve().parents[1]
 

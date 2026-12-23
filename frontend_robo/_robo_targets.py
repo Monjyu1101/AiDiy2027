@@ -24,7 +24,7 @@ ERRORS = (OSError, ValueError, subprocess.CalledProcessError)
 
 def 対象引数(parser):
     options = parser.add_mutually_exclusive_group()
-    options.add_argument("--target", choices=("all", "tinybit", "piecar-bt", "piecar-direct", "piecar"),
+    options.add_argument("--target", choices=("all", "tinybit", "piecar-bt", "piecar-direct", "piecar", "esp32dev"),
                          help="確認を省略して対象を指定")
     options.add_argument("--auto", action="store_true", help="確認を省略して全対象を実行")
 
@@ -49,28 +49,29 @@ def 対象確認(operation):
     if mode != "y":
         return None
     selected = []
-    for name, label in (("tinybit", "Tinybit"), ("piecar-bt", "PieCar-BT"), ("piecar-direct", "PieCar-Direct")):
+    for name, label in (("tinybit", "Tinybit"), ("piecar-bt", "PieCar-BT"), ("piecar-direct", "PieCar-Direct"), ("esp32dev", "ESP32 Dev")):
         choice = 確認入力(f"{label} [Y]/n ? ", ("y", "n"), "y")
         if choice is None:
             return None
         if choice == "y":
             selected.append(name)
-    if len(selected) == 3:
+    if len(selected) == 4:
         return "all"
     if selected == ["piecar-bt", "piecar-direct"]:
         return "piecar"
     return selected[0] if len(selected) == 1 else tuple(selected) or None
 
 
-def 選択処理(target, tinybit, piecar_bt, piecar_direct):
+def 選択処理(target, tinybit, piecar_bt, piecar_direct, esp32dev):
     failures = []
-    selected = {"tinybit", "piecar-bt", "piecar-direct"} if target == "all" else (
+    selected = {"tinybit", "piecar-bt", "piecar-direct", "esp32dev"} if target == "all" else (
         {"piecar-bt", "piecar-direct"} if target == "piecar" else
         {target} if isinstance(target, str) else set(target or ()))
     for name, directory, label, run in (
         ("tinybit", "tinybit", "Tiny:bit", tinybit),
         ("piecar-bt", "piecar_bt", "PieCar-BT", piecar_bt),
         ("piecar-direct", "piecar_direct", "PieCar-Direct", piecar_direct),
+        ("esp32dev", "esp32dev", "ESP32 Dev", esp32dev),
     ):
         if name in selected:
             info("対象: " + label)

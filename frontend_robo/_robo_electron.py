@@ -93,16 +93,20 @@ def prepare(work, label, npm):
         raise ValueError(f"{label} の Electron の準備に失敗しました。")
 
 
-def install_piecar(work):
-    """Tiny:bit と同じバージョン範囲。PiCar に MakeCode・音声用依存は入れない。"""
+def install_runtime(work, label, package_name):
+    """独立リモコンに Tiny:bit と同じ Electron バージョン範囲を適用する。"""
     _, npm = node_tools()
-    # PieCar 専用の生成環境。npm update electron が解決する依存を明示する。
-    manifest = {"name": "aidiy-piecar-runtime", "private": True,
+    # 専用の生成環境。npm update electron が解決する依存を明示する。
+    manifest = {"name": package_name, "private": True,
                 "devDependencies": {"electron": _electron_range()}}
     package = work / "package.json"
     if package.is_symlink():
-        raise ValueError("PieCar の専用 package.json がリンクです。")
+        raise ValueError(f"{label} の専用 package.json がリンクです。")
     content = json.dumps(manifest, indent=2) + "\n"
     if not package.is_file() or package.read_text(encoding="utf-8") != content:
         package.write_text(content, encoding="utf-8")
-    prepare(work, "PieCar", npm)
+    prepare(work, label, npm)
+
+
+def install_piecar(work):
+    return install_runtime(work, "PieCar", "aidiy-piecar-runtime")

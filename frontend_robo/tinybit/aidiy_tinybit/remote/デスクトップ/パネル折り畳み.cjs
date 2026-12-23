@@ -9,7 +9,7 @@ function createPanelCollapse({trustedEvent,resolvePanel=()=>null,now=()=>perform
  const states=new WeakMap();
  function collapseRecord(record,collapsed){
   const win=record?.window;
-  if(typeof collapsed!=='boolean'||!['tinybit','piecar'].includes(record?.kind)||!win||win.isDestroyed()||win.isFullScreen()||record.vrPanelMoving||record.owner?.vrPanelMoving||!canCollapse(record))return Promise.resolve({ok:false});
+  if(typeof collapsed!=='boolean'||!['tinybit','piecar','esp32dev'].includes(record?.kind)||!win||win.isDestroyed()||win.isFullScreen()||record.vrPanelMoving||record.owner?.vrPanelMoving||!canCollapse(record))return Promise.resolve({ok:false});
   let state=states.get(win);
   if(!state){
    if(!collapsed)return Promise.resolve({ok:true});

@@ -69,7 +69,7 @@ function launch({appDir, environment, command, checkFiles = [], appFiles = ["pac
       return
     }
     if (args[0] === '--help' || args[0] === '-h') {
-      console.log(usage+'\n--check  起動ファイルの確認'+(allowDiagnostics?'\n--diagnostics  PC の Bluetooth 環境診断（車体には接続しません）':'\nWindows Wi-Fi Direct 専用')+'\n通常起動は画面表示後にコマンドラインへ戻ります。--foreground / --wait は終了まで待機します。')
+      console.log(usage+'\n--check  起動ファイルの確認'+(allowDiagnostics?'\n--diagnostics  PC の Bluetooth 環境診断（機器には接続しません）':'\nWindows Wi-Fi Direct 専用')+'\n通常起動は画面表示後にコマンドラインへ戻ります。--foreground / --wait は終了まで待機します。')
       return
     }
     if (args[0] === '--diagnostics') return diagnostics(command).catch(fail)

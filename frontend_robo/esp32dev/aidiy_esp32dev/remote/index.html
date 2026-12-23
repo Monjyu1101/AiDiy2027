@@ -1,0 +1,44 @@
+<!doctype html><html lang="ja"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; img-src 'self' blob:; connect-src 'none'">
+<title>AiDiy ESP32 Dev</title>
+<link rel="stylesheet" href="../../../tinybit/aidiy_tinybit/remote/style.css">
+<link rel="stylesheet" href="style.css">
+<script defer src="../../../desktop/device-picker.js"></script>
+<script defer src="../../../tinybit/aidiy_tinybit/remote/デスクトップ/窓操作.js"></script>
+<script defer src="../../../tinybit/aidiy_tinybit/remote/デスクトップ/パネル切替ドラッグ.js"></script>
+<script defer src="../../../desktop/title.js"></script>
+<script defer src="ble.js"></script><script defer src="remote.js"></script><script defer src="title.js"></script>
+</head><body>
+<header>
+  <button type="button" id="fold" data-aidiy-no-window-move aria-expanded="true" aria-label="パネル内容を非表示"><span aria-hidden="true">▽</span></button>
+  <strong>AiDiy <b>ESP32 DEV</b></strong>
+  <button data-window="説明" class="guide">使い方</button>
+  <button data-window="最小" aria-label="最小化"><span class="minIcon" aria-hidden="true"></span></button>
+  <button data-window="最大" aria-label="最大化"><span class="maxIcon" aria-hidden="true"></span></button>
+  <button id="pin" aria-pressed="false" aria-label="ピン止め" disabled>📌</button>
+  <button data-window="終了" aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
+</header>
+<main>
+  <section class="view" aria-label="表示プレビュー">
+    <div class="row"><h2>表示プレビュー</h2><span>2.8インチ · 240 × 320</span></div>
+    <div class="monitor"><canvas id="preview" width="240" height="320" aria-label="ESP32に送る画面"></canvas></div>
+  </section>
+  <section class="controller">
+    <div class="row"><h2>画面に送る</h2><span class="state" id="status" role="status">未接続</span></div>
+    <button type="button" class="primary" id="connect">Bluetooth で接続</button>
+    <div class="esp-tabs row" role="group" aria-label="送る内容">
+      <button type="button" data-mode="image" aria-pressed="false">画像</button>
+      <button type="button" data-mode="text" aria-pressed="true">メッセージ</button>
+    </div>
+    <div id="imagePane" hidden><label for="image">画像ファイル</label><input id="image" type="file" accept="image/png,image/jpeg,image/webp"></div>
+    <div id="textPane"><label for="message">メッセージ</label><textarea id="message" rows="6" maxlength="96" placeholder="日本語・改行に対応"></textarea></div>
+    <button type="button" class="primary" id="send" disabled>本体に表示</button>
+    <progress id="progress" hidden max="1" value="0" aria-label="転送の進捗"></progress>
+    <p id="detail" aria-live="polite">Wi-Fi不要。接続中も、表示ボタンを押すまで送信しません。</p>
+  </section>
+</main>
+<dialog id="select"><h2>Bluetooth 機器を選択</h2><div id="devices"></div><button type="button" id="cancel">キャンセル</button></dialog>
+<dialog id="pair"><form id="pairForm"><h2>初回ペアリング</h2><p>ESP32の画面に出た6桁の数字を入力してください。</p><label for="pinCode">確認コード</label>
+<input id="pinCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required><button type="submit">接続する</button><button type="button" id="cancelPin">キャンセル</button></form></dialog>
+</body></html>
