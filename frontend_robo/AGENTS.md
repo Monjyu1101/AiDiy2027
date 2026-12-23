@@ -24,6 +24,7 @@
 | `tinybit/aidiy_tinybit/tinybit_plus.py` / `音声合成.py` | PC 側のファームウェア転送・音声処理 |
 | `tinybit/.tinybit/` | 専用の生成物。仮想環境、依存、Electron、ビルドの一時作業。ソース管理対象外 |
 | `tinybit/0_hardware/`〜`3_プログラムガイド/` | ハードウェア、メーカー提供のデモと参考資料。第三者の著作権表示と利用条件を保持する |
+| `esp32dev/0_hardware/`〜`3_プログラムガイド/` | ideaspark 2.8インチTouch版の販売元・付属資料、Bluetooth、表示デモ、AiDiyの導入と操作 |
 
 ## 変更時の確認
 
