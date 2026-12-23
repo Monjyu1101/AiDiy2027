@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from contextlib import ExitStack, redirect_stdout
 from unittest.mock import patch
@@ -108,6 +109,80 @@ class SetupReuseTest(unittest.TestCase):
         self.dep.unlink()
         self.assertFalse(self.cache.ready())
 
+    def test_only_required_native_pty_must_have_a_compiled_binary(self):
+        graph = {"node_modules/node-pty": {"optional": True}}
+        lock = self.put("node_modules/.package-lock.json", json.dumps({"packages": graph}))
+        self.put("node_modules/node-pty/package.json", "{}")
+        self.complete()
+        graph["node_modules/node-pty"]["optional"] = False
+        lock.write_text(json.dumps({"packages": graph}), encoding="utf-8")
+        self.cache.begin()
+        self.cache.save()
+        self.assertFalse(self.cache.stamp.is_file())
+
+    def test_npm_virtual_nested_workspace_path_does_not_block_pi_reuse(self):
+        self.put("node_modules/.package-lock.json", json.dumps({"packages": {
+            "node_modules/dep": {"version": "1"},
+            "packages/agent/node_modules/@earendil-works/pi-ai/node_modules/typebox": {"version": "1"},
+        }}))
+        self.complete()
+
+    def test_avatar_windows_metadata_does_not_trigger_npm(self):
+        module = load("frontend_avatar")
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(module, "FRONTEND_AVATAR_DIR", self.root))
+            stack.enter_context(patch.object(module, "check_project_node_runtime", return_value=(True, "ok")))
+            setup = stack.enter_context(patch.object(module, "setup_dependencies", return_value=True))
+            launcher = stack.enter_context(patch.object(module, "install_standalone_launcher", return_value=True))
+            output = stack.enter_context(redirect_stdout(io.StringIO()))
+            for part in electron_files(self.root):
+                self.put(part.relative_to(self.root))
+            self.assertTrue(module.setup())
+            self.put("public/Thumbs.db")
+            self.put("public/DESKTOP.INI")
+            self.put("dist-electron/main.js")
+            self.assertTrue(module.setup())
+            self.assertEqual(setup.call_count, 1)
+            self.assertEqual(launcher.call_count, 2)
+            self.assertIn(MESSAGE, output.getvalue())
+            self.put("public/source.png")
+            self.assertTrue(module.setup())
+            self.assertEqual(setup.call_count, 2)
+            self.assertIn("前回成功時より新しいソース・設定", output.getvalue())
+
+    def test_diag_ui_change_does_not_reinstall_electron(self):
+        module = load("frontend_diag")
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(module, "THIS_DIR", self.root))
+            stack.enter_context(patch.dict(os.environ, {"DISPLAY": ":9", "CODESPACES": ""}))
+            stack.enter_context(patch("_runtime_requirements.check_project_node_runtime", return_value=(True, "ok")))
+            spec = stack.enter_context(patch.object(module.importlib.util, "spec_from_file_location"))
+            stack.enter_context(patch.object(module.importlib.util, "module_from_spec", return_value=SimpleNamespace()))
+            output = stack.enter_context(redirect_stdout(io.StringIO()))
+            prepare = spec.return_value.loader.exec_module
+            calls = []
+            def provide_helper(helper):
+                helper.setup_dependencies = lambda *args, **kwargs: (calls.append("electron") or True)
+            prepare.side_effect = provide_helper
+            spec.return_value.name = "fake_electron_helper"
+            self.put("ui/package.json", "{}")
+            self.put("ui/package-lock.json", "{}")
+            self.put("ui/node_modules/.package-lock.json",
+                     json.dumps({"packages": {"node_modules/ui-dep": {"version": "1"}}}))
+            self.put("ui/node_modules/ui-dep/package.json", "{}")
+            for part in electron_files(self.root):
+                self.put(part.relative_to(self.root))
+            run = stack.enter_context(patch.object(module.subprocess, "run"))
+            self.assertTrue(module.setup_desktop(continue_on_error=True))
+            self.put("ui/package-lock.json", '{"step":2}')
+            self.assertTrue(module.setup_desktop(continue_on_error=True))
+            self.assertEqual(calls, ["electron"])
+            self.assertEqual(run.call_count, 2)
+            self.assertIn(f"Diag Electron: {MESSAGE}", output.getvalue())
+            self.assertTrue(module.setup_desktop(continue_on_error=True))
+            self.assertEqual(run.call_count, 2)
+            self.assertIn(f"Diag UI: {MESSAGE}", output.getvalue())
+
     def test_discord_and_slack_relink_without_rebuild(self):
         for name in ("discord", "slack"):
             with self.subTest(name=name), ExitStack() as stack:
@@ -142,6 +217,10 @@ class SetupReuseTest(unittest.TestCase):
 
     def test_gemini_uses_bundle_and_explicit_rebuild_bypasses_receipt(self):
         module = load("command_gemini")
+        self.put("node_modules/.package-lock.json", json.dumps({"packages": {
+            "node_modules/node-pty": {"optional": True},
+        }}))
+        self.put("node_modules/node-pty/package.json", "{}")
         with ExitStack() as stack:
             stack.enter_context(patch.object(module, "GEMINI_DIR", self.root))
             stack.enter_context(patch.object(module, "check_project_node_runtime", return_value=(True, "ok")))
@@ -162,6 +241,10 @@ class SetupReuseTest(unittest.TestCase):
             self.assertEqual(launcher.call_count, 2)
             self.assertTrue(module.setup({"_force_node_setup": True}))
             self.assertEqual(mock.call_count, 4)
+            self.put("bundle/asset.js")
+            (self.root / "bundle/gemini.js").unlink()
+            self.assertTrue(module.setup())
+            self.assertEqual(mock.call_count, 6)
 
     def test_vscode_checks_receipt_owner_even_when_version_matches(self):
         module = load("frontend_aide/host")

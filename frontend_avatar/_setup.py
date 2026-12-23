@@ -212,7 +212,8 @@ def setup(choices: dict | None = None) -> bool:
     continue_on_error = bool((choices or {}).get("continue_on_error"))
     copy_warnings = choices.setdefault("_setup_warnings", []) if choices is not None else []
     warning_count = len(copy_warnings)
-    cache = SetupReuse(FRONTEND_AVATAR_DIR, outputs=electron_files(FRONTEND_AVATAR_DIR),
+    cache = SetupReuse(FRONTEND_AVATAR_DIR, npm=npm_command(), label=label,
+                       outputs=electron_files(FRONTEND_AVATAR_DIR),
                        excludes=tuple(FRONTEND_AVATAR_DIR / name for name in ("dist", "dist-electron")))
     reused = cache.ready()
     if reused:

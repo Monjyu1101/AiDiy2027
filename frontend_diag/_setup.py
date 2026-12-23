@@ -121,9 +121,9 @@ def setup_ui_dependencies(npm=None):
     if not npm:
         print(f'Diag UI の依存導入には npm が必要です。導入後に python "{THIS_DIR / "_setup.py"}" を再実行してください。')
         return False
-    cache = SetupReuse(ui, sources=(ui, Path(__file__)))
+    cache = SetupReuse(ui, sources=(ui, Path(__file__)), npm=npm, label="Diag UI")
     if cache.ready():
-        print_info(MESSAGE)
+        print_info(f"Diag UI: {MESSAGE}")
         return True
     cache.begin()
     print_info('Diag UI の開発用依存（@vue/compiler-sfc など）を導入します: npm ci')
@@ -170,17 +170,20 @@ def setup_desktop(*, continue_on_error=False, copy_warnings=None):
             return True
         except (OSError, subprocess.SubprocessError):
             return False
-    cache = SetupReuse(THIS_DIR, outputs=electron_files(THIS_DIR))
+    # UI は独立した npm プロジェクト。UI の lock 更新だけで
+    # Electron の成功記録を無効にしない。
+    cache = SetupReuse(THIS_DIR, npm=npm, label="Diag Electron",
+                       excludes=(THIS_DIR / "ui",), outputs=electron_files(THIS_DIR))
     reused = cache.ready()
     if reused:
-        print_info(MESSAGE)
+        print_info(f"Diag Electron: {MESSAGE}")
     else:
         cache.begin()
     warning_count = len(copy_warnings or ())
     electron_ok = reused or helper.setup_dependencies(THIS_DIR, npm, 'Diag', run, continue_on_error=continue_on_error, copy_warnings=copy_warnings)
     # Electron の準備に失敗しても UI の依存導入は試し、結果は両方を反映する。
     ui_ok = setup_ui_dependencies(npm)
-    if ui_ok and electron_ok and not reused and len(copy_warnings or ()) == warning_count:
+    if electron_ok and not reused and len(copy_warnings or ()) == warning_count:
         cache.save()
     return ui_ok and electron_ok
 

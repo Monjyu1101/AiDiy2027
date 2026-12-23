@@ -12,6 +12,7 @@ import tempfile
 MESSAGE = "☆ソース変更無し、リンクだけ再接続します。"
 # Match only exact temp directory names, not similarly named sources such as temp_helpers.
 TEMP_DIRS = {"temp", "_temp", ".temp", "tmp", "_tmp", ".tmp"}
+OS_METADATA = {"desktop.ini", "thumbs.db", ".ds_store"}
 WORK = {
     ".git", "node_modules", "__pycache__", ".pytest_cache", ".mypy_cache",
     ".venv", "venv", ".cache", "coverage",
@@ -42,7 +43,10 @@ def files(root, excluded=(), *, sources=False):
             raise OSError("Linked source or output directory")
         for name in sorted(names):
             path = root_path / name
-            if path not in excluded and not (sources and name.endswith((".pyc", ".tsbuildinfo", ".log", ".pid", ".pid.lock"))):
+            if path not in excluded and not (sources and (
+                name.casefold() in OS_METADATA or
+                name.endswith((".pyc", ".tsbuildinfo", ".log", ".pid", ".pid.lock"))
+            )):
                 yield path
 
 
@@ -63,7 +67,7 @@ def electron_files(root, *, binary=True):
 
 class SetupReuse:
     def __init__(self, root, *, name="node", sources=None, excludes=(), outputs=(), extra=None,
-                 npm=None, required_packages=True, dependency_roots=()):
+                 npm=None, required_packages=True, dependency_roots=(), label=None):
         self.root = Path(root)
         self.sources = tuple(sources or (root,))
         self.outputs = tuple(outputs)
@@ -73,6 +77,12 @@ class SetupReuse:
         self.dependency_roots = ((self.root,) if required_packages else ()) + tuple(dependency_roots)
         self.stamp = self.root / "node_modules" / f".aidiy-setup-{name}.json"
         self.before = None
+        self.label = label or self.root.name
+        self.reason = None
+        self.newest_path = None
+
+    def report(self, level, message):
+        print(f"[{level}] {self.label}: {message}")
 
     def inputs(self):
         regular = hashlib.sha256()
@@ -88,6 +98,7 @@ class SetupReuse:
         regular.update(json.dumps((str(self.root.resolve()), sys.platform, platform.machine(),
                                    tools, [os.environ.get(key) for key in FLAGS], self.extra)).encode())
         newest = 0
+        self.newest_path = None
 
         def include(path):
             nonlocal newest
@@ -98,7 +109,9 @@ class SetupReuse:
             target.update(os.fsencode(str(path)) + b"\0" + str((info.st_size, info.st_mtime_ns)).encode())
             if linked(path):
                 target.update(os.fsencode(os.readlink(path)) + b"\0")
-            newest = max(newest, info.st_mtime_ns)
+            if info.st_mtime_ns > newest:
+                newest = info.st_mtime_ns
+                self.newest_path = path
 
         shared = Path(__file__).resolve().parent
         for name in ("_setup_node_reuse.py", "_setup_electron.py", "_setup_path.py", "_runtime_requirements.py"):
@@ -131,19 +144,36 @@ class SetupReuse:
             if not packages:
                 raise ValueError("npm dependency list is empty")
             for name, record in sorted(packages.items()):
+                # npm はワークスペースリンク下の仮想パスも記録する。
+                # ルート直下の導入記録以外に、実体があると仮定しない。
                 if not name.startswith("node_modules/") or ".." in Path(name).parts:
                     continue
                 package = root / name / "package.json"
                 if package.is_file() or not record.get("optional"):
                     include(package, date=True)
-            if "node_modules/node-pty" in packages:
+            # Gemini installs without lifecycle scripts: its unbuilt optional
+            # legacy fallback is not required. Term/AIDE's mandatory node-pty is.
+            pty = packages.get("node_modules/node-pty")
+            if pty is not None and not pty.get("optional"):
                 from _setup_electron import _electron_platform_arch
                 plat, arch = _electron_platform_arch()
                 dirs = ("build/Release", "build/Debug", f"prebuilds/{plat}-{arch}")
                 names = ("conpty.node", "conpty_console_list.node") if plat == "win32" else ("pty.node",)
                 runtime = root / "node_modules/node-pty"
-                if not any(all((runtime / directory / name).is_file() for name in names) for directory in dirs):
-                    raise OSError("Missing native node-pty runtime")
+                for directory in dirs:
+                    if all((runtime / directory / name).is_file() for name in names):
+                        for name in names:
+                            include(runtime / directory / name)
+                        break
+                else:
+                    raise OSError("node-pty の必須ネイティブファイルがありません")
+            if "node_modules/@lydell/node-pty" in packages:
+                from _setup_electron import _electron_platform_arch
+                plat, arch = _electron_platform_arch()
+                native = root / f"node_modules/@lydell/node-pty-{plat}-{arch}"
+                # 未対応・optional 省略時の既存動作は保つ。導入済みなら欠損は見逃さない。
+                if native.relative_to(root).as_posix() in packages or native.is_dir():
+                    include(native / ("conpty.node" if plat == "win32" else "pty.node"))
         for path in self.outputs:
             if linked(path):
                 raise OSError(f"Linked generated artifact: {path}")
@@ -158,23 +188,45 @@ class SetupReuse:
         return digest.hexdigest()
 
     def ready(self):
-        try:
-            if os.environ.get("AIDIY_SETUP_FORCE_NODE") == "1" or linked(self.stamp.parent) or linked(self.stamp):
-                return False
-            stored = json.loads(self.stamp.read_text(encoding="utf-8"))
-            inputs = self.inputs()
-            return inputs[2] <= self.stamp.stat().st_mtime_ns and stored == [inputs, self.artifacts()]
-        except (OSError, ValueError, TypeError, KeyError):
+        self.reason = None
+        def normal(reason):
+            self.reason = reason
             return False
+        try:
+            if os.environ.get("AIDIY_SETUP_FORCE_NODE") == "1":
+                return normal("強制実行が指定されています")
+            if linked(self.stamp.parent) or linked(self.stamp):
+                return normal("依存フォルダまたは成功記録がリンクです")
+            stored = json.loads(self.stamp.read_text(encoding="utf-8"))
+            if not isinstance(stored, list) or len(stored) != 2:
+                return normal("前回の成功記録の形式が異なります")
+            inputs = self.inputs()
+            if inputs[2] > self.stamp.stat().st_mtime_ns:
+                return normal(f"前回成功時より新しいソース・設定があります ({self.newest_path})")
+            if stored[0] != inputs:
+                return normal("ソース・設定・Node.js/npm の構成が変わりました")
+            if stored[1] != self.artifacts():
+                return normal("依存または成果物の状態が変わりました")
+            return True
+        except FileNotFoundError as exc:
+            if exc.filename in (str(self.stamp), str(self.stamp.parent)):
+                return normal("前回の成功記録がありません")
+            return normal(f"必要なファイルがありません ({exc.filename})")
+        except OSError as exc:
+            return normal(f"ファイル確認に失敗しました ({exc})")
+        except (ValueError, TypeError, KeyError, AttributeError):
+            return normal("成功記録または依存情報を読み取れません")
 
     def begin(self):
+        if self.reason:
+            self.report("INFO", f"通常セットアップを実行します: {self.reason}")
         self.before = None
         try:
             if self.stamp.parent.exists() and not linked(self.stamp.parent):
                 self.stamp.unlink(missing_ok=True)
             self.before = self.inputs()
-        except (OSError, ValueError, TypeError, KeyError):
-            pass
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            self.report("WARN", f"高速化の事前確認ができませんでした ({exc})")
 
     def save(self):
         temporary = None
@@ -183,6 +235,7 @@ class SetupReuse:
                 return
             after = self.inputs()
             if after[0] != self.before[0]:
+                self.report("WARN", "セットアップ中にソースまたは設定が変わったため、成功記録は保存しません。")
                 return
             receipt = [after, self.artifacts()]
             with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.stamp.parent,
@@ -190,8 +243,10 @@ class SetupReuse:
                 temporary = Path(stream.name)
                 json.dump(receipt, stream)
             temporary.replace(self.stamp)
-        except (OSError, ValueError, TypeError, KeyError):
-            pass
+        except OSError as exc:
+            self.report("WARN", f"高速化の成功記録を保存できませんでした ({exc})")
+        except (ValueError, TypeError, KeyError, AttributeError):
+            self.report("WARN", "依存情報が不正なため、高速化の成功記録を保存できませんでした。")
         finally:
             if temporary is not None:
                 try:

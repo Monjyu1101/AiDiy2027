@@ -234,11 +234,16 @@ def setup(choices: dict | None = None) -> bool:
         print_error(f"{label}: npm が見つかりません。")
         return False
 
-    cache = SetupReuse(GEMINI_DIR, npm=npm, outputs=(GEMINI_DIR / "bundle",),
+    bundle = GEMINI_DIR / "bundle"
+    cache = SetupReuse(GEMINI_DIR, npm=npm, label=label,
+                       outputs=(bundle, bundle / "gemini.js"),
                        excludes=(*(path / "dist" for path in (GEMINI_DIR / "packages").glob("*")),
                                  *(GEMINI_DIR / "packages" / name / "src/generated/git-commit.ts"
                                    for name in ("cli", "core")),
-                                 GEMINI_DIR / "packages/devtools/src/_client-assets.ts"))
+                                 GEMINI_DIR / "packages/devtools/src/_client-assets.ts",
+                                 *(GEMINI_DIR / "packages" / name / "junit.xml"
+                                   for name in ("cli", "core", "test-utils")),
+                                 GEMINI_DIR / "evals/logs", GEMINI_DIR / "temp_agents"))
     if not force and cache.ready():
         print_info(MESSAGE)
         return install_standalone_launcher()
