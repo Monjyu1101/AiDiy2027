@@ -1803,22 +1803,27 @@ fn session_header_clamps_to_narrow_width() {
     let wide = cell.display_lines(/*width*/ 59);
     let compact = cell.display_lines(/*width*/ 58);
     assert_eq!(wide.len(), compact.len());
-    assert_eq!(wide[2..7].iter().map(line_width).max(), Some(59));
+    assert_eq!(wide[2..7].iter().map(line_width).max(), Some(53));
     assert_eq!(compact[2..7].iter().map(line_width).max(), Some(43));
-    for (lines, starts, glyph_width) in [(&wide, [10, 20], 4), (&compact, [9, 15], 1)] {
+    for (lines, starts, gaps) in [
+        (&wide, [10, 17], [9, 11, 16, 18]),
+        (&compact, [9, 15], [8, 10, 14, 16]),
+    ] {
         let logo = render_lines(&lines[2..7]);
         for (index, row) in logo.iter().enumerate() {
-            let want = usize::from(matches!(index, 1 | 3 | 4));
+            let want = if matches!(index, 1 | 3 | 4) { '█' } else { ' ' };
+            let cells = row.chars().collect::<Vec<_>>();
             for start in starts {
-                assert_eq!(
-                    row.chars()
-                        .skip(start)
-                        .take(glyph_width)
-                        .filter(|&character| character == '█')
-                        .count(),
-                    want
-                );
+                assert_eq!(cells[start], want);
             }
+            for gap in gaps {
+                assert_eq!(cells[gap], ' ');
+            }
+        }
+        for gap in gaps {
+            // 2行目は両隣の字形が空白に接し、字間が実際に1列と分かる。
+            let cells = logo[1].chars().collect::<Vec<_>>();
+            assert_eq!((cells[gap - 1], cells[gap + 1]), ('█', '█'));
         }
     }
     let narrow = render_lines(&cell.display_lines(/*width*/ 42));

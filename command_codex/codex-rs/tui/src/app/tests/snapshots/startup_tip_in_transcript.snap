@@ -5,11 +5,11 @@ expression: "normalize_snapshot_paths(normalize_agent_center_snapshot(snapshots.
 80 columns
 
   >_ AiDiy CODEX (v0.177.3)
-      ██       ███                  ███  ██  ███  ████ █  █
-     █  █  █   █  █  █   █  █      █    █  █ █  █ █    █  █
-     ████      █  █      █  █ ████ █    █  █ █  █ ███   ██
-     █  █  █   █  █  █    ██       █    █  █ █  █ █    █  █
-     █  █  █   ███   █   ██         ███  ██  ███  ████ █  █
+      ██    ███               ███  ██  ███  ████ █  █
+     █  █ █ █  █ █ █  █      █    █  █ █  █ █    █  █
+     ████   █  █   █  █ ████ █    █  █ █  █ ███   ██
+     █  █ █ █  █ █  ██       █    █  █ █  █ █    █  █
+     █  █ █ ███  █ ██         ███  ██  ███  ████ █  █
      /tmp/project
 
 • Conversation continues here.

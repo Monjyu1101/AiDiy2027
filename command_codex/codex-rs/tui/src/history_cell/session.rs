@@ -51,16 +51,16 @@ pub(crate) fn codex_title(version: &str) -> Vec<Span<'static>> {
     ]
 }
 
-// AiDiy: 5行のロゴ。黄金色の AiDiy、灰色のハイフン、白色の CODEX。
+// AiDiy: 5行のロゴ。小文字 i は1列幅、字形の間には空白を1列だけ入れる。
 fn aidiy_logo_lines(width: usize) -> [Line<'static>; 5] {
     let gold = Color::Rgb(255, 215, 0);
     let white = Color::Rgb(255, 255, 255);
     let gray = Color::Rgb(140, 140, 140);
     let wide = [
         ([" ██ ", "█  █", "████", "█  █", "█  █"], gold),
-        (["    ", " █  ", "    ", " █  ", " █  "], gold),
+        ([" ", "█", " ", "█", "█"], gold),
         (["███ ", "█  █", "█  █", "█  █", "███ "], gold),
-        (["    ", " █  ", "    ", " █  ", " █  "], gold),
+        ([" ", "█", " ", "█", "█"], gold),
         (["    ", "█  █", "█  █", " ██ ", "██  "], gold),
         (["    ", "    ", "████", "    ", "    "], gray),
         ([" ███", "█   ", "█   ", "█   ", " ███"], white),
