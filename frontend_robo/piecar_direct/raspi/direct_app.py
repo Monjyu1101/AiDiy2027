@@ -1,6 +1,12 @@
-"""車載アプリ。PCが送る版には BT と共通の monitor 関数が先頭に付く。"""
+"""車載アプリの入口。配布時に機器別の変換関数と結合する。"""
 import json
 import sys
+
+
+機器一覧 = {
+    "走行部": 走行部, "前方距離計": 前方距離計, "床面センサー": 床面センサー,
+    "車体": 車体, "車載カメラ": 車載カメラ, "液晶": 液晶,
+}
 
 
 def adjust(sensor, motion):
@@ -14,9 +20,14 @@ def adjust(sensor, motion):
 
 
 if __name__ == "__main__":
-    print(json.dumps({"api": 1, "fps": 15, "quality": 70}), flush=True)
+    print(json.dumps({"api": 2, "fps": 15, "quality": 70}), flush=True)
     for line in sys.stdin:
         request = json.loads(line)
+        if "device" in request:
+            translate = 機器一覧[request["device"]]
+            value = translate(request["command"], request["params"], request["sample"])
+            print(json.dumps({"data": value}, ensure_ascii=False, allow_nan=False), flush=True)
+            continue
         sensor, motion = request["sensor"], request["motion"]
         response = adjust(sensor, motion)
         if "lcd" in request and "monitor" in globals():

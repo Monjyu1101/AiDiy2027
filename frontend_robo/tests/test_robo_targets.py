@@ -123,7 +123,7 @@ class Targets(unittest.TestCase):
             self.assertIn(f"Robo (Tiny:bit / PieCar-BT / PieCar-Direct / esp32dsp) {operation}\n",
                           output.getvalue())
 
-    def test_apply_legacy_and_replace_routing(self):
+    def test_apply_and_replace_routing(self):
         for flag, expected, callback in (("--apply", "tinybit", 1), ("--replace-piecar", "piecar-bt", 2), ("--replace-piecar-direct", "piecar-direct", 3)):
             with patch.object(sys, "argv", ["_build.py", flag]), patch.object(common, "選択処理") as run:
                 runpy.run_path(str(ROBO / "_build.py"), run_name="__main__")
@@ -225,39 +225,42 @@ class PieCarWork(unittest.TestCase):
             common.cleanup_piecar(self.root)
         self.assertTrue(self.work.exists())
 
-    def test_build_forwards_overwrite_and_always_reopens(self):
+    def test_build_delegates_verification_without_second_full_read(self):
         self.make_owned()
         exe = common._python(self.work, self.root)
         exe.parent.mkdir(parents=True)
         exe.touch()
         builder = self.root / "_build.py"
         builder.touch()
-        with patch.object(subprocess, "run") as run:
-            common.build_piecar(True, self.root)
-        cmd, verify = [r.args[0] for r in run.call_args_list]
-        self.assertEqual(cmd[-2:], [builder, "--replace"])
-        self.assertEqual(verify[-2:], [builder, "--check"])
+        for replace in (False, True):
+            with patch.object(subprocess, "run") as run:
+                common.build_piecar(replace, self.root)
+            cmd = [exe, "-B", "-X", "utf8", builder] + (["--replace"] if replace else [])
+            run.assert_called_once_with(cmd, cwd=self.root, check=True)
 
 
 class IndependentPieCar(unittest.TestCase):
-    def test_direct_cleanup_does_not_change_bt_or_legacy_assets(self):
+    def test_cleanup_only_checks_and_removes_the_selected_environment(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            bt, direct, legacy = [root / name for name in ("piecar_bt", "piecar_direct", "piecar")]
-            for product, owner in ((bt, common.OWNER), (direct, "aidiy_piecar_direct_v1"), (legacy, common.OWNER)):
+            bt, direct, shared = [root / name for name in ("piecar_bt", "piecar_direct", "piecar")]
+            for product, owner in ((bt, common.OWNER), (direct, "aidiy_piecar_direct_v1"), (shared, common.OWNER)):
                 work = product / ".piecar"
                 work.mkdir(parents=True)
-                (work / ".owner").write_text(owner)
-                (work / "fixture").write_text("preserve")
-            with patch.object(common.launcher, "remove") as remove:
+                (work / ".owner").write_text(owner, encoding="utf-8")
+                (work / "fixture").write_text("preserve", encoding="utf-8")
+            with patch.object(common.launcher, "remove") as remove, \
+                    patch.object(common, "check_closed", wraps=common.check_closed) as check:
                 common.cleanup_piecar_direct(direct)
+                check.assert_called_once_with(direct / ".piecar", "PieCar-Direct")
                 remove.assert_called_once_with(direct, "aidiy_piecar_direct")
                 self.assertFalse((direct / ".piecar").exists())
                 self.assertTrue((bt / ".piecar/fixture").exists())
-                self.assertTrue((legacy / ".piecar/fixture").exists())
+                check.reset_mock()
                 common.cleanup_piecar(bt)
+                check.assert_called_once_with(bt / ".piecar", "PieCar-BT")
                 self.assertFalse((bt / ".piecar").exists())
-                self.assertTrue((legacy / ".piecar/fixture").exists())
+                self.assertTrue((shared / ".piecar/fixture").exists())
 
     def test_standalone_scripts_route_to_only_their_version(self):
         for product, suffix in (("piecar_bt",""),("piecar_direct","_direct")):
@@ -281,6 +284,8 @@ class esp32dsp(unittest.TestCase):
                 output.mkdir()
                 (output / "esp32dsp.ino.bin").touch()
             with patch.object(tools.electron, "check_closed"), \
+                 patch.object(tools, "prepare_fonts") as prepare_fonts, \
+                 patch.object(tools, "setup_usb") as prepare_usb, \
                  patch.object(tools.electron, "setup_reuse") as reuse, \
                  patch.object(tools.electron, "install_runtime") as runtime, \
                  patch.object(tools.launcher, "install") as install, \
@@ -291,6 +296,9 @@ class esp32dsp(unittest.TestCase):
                 reuse.return_value = (cache, "fixture")
                 cache.ready.return_value = False
                 tools.setup(root)
+                prepare_fonts.assert_called_once_with(root)
+                if sys.platform == "win32":
+                    prepare_usb.assert_called_once_with(work)
                 runtime.assert_called_once_with(work, "esp32dsp", "aidiy-esp32dsp-runtime")
                 install.assert_called_once_with(root, "aidiy_esp32dsp")
                 tools.build(root)
@@ -298,27 +306,3 @@ class esp32dsp(unittest.TestCase):
                 tools.cleanup(root)
                 remove.assert_called_once_with(root, "aidiy_esp32dsp")
                 self.assertFalse(work.exists())
-
-    def test_legacy_launcher_does_not_remove_another_checkout(self):
-        from _robo_launcher import _remove_legacy_esp32dev
-        from types import SimpleNamespace
-        with tempfile.TemporaryDirectory() as tmp:
-            home = Path(tmp).resolve()
-            root = home / "repo/frontend_robo/esp32dsp"
-            old_entry = root.with_name("esp32dev") / "aidiy_esp32dev/remote/launch.cjs"
-            helper = SimpleNamespace(
-                launcher_directory=lambda name: home / "repo/_AIDIY" / name / "bin",
-                launcher_owner_comment=lambda entry: f"AIDIY_OWNER {entry}",
-                remove_launcher_path=lambda *_: True,
-            )
-            name = "aidiy_esp32dev.cmd" if os.name == "nt" else "aidiy_esp32dev"
-            project = helper.launcher_directory("aidiy_esp32dev") / name
-            shared = home / ".local/bin" / name
-            project.parent.mkdir(parents=True)
-            shared.parent.mkdir(parents=True)
-            project.write_text(helper.launcher_owner_comment(old_entry), encoding="utf-8")
-            shared.write_text("owned by another checkout", encoding="utf-8")
-            with patch.object(Path, "home", return_value=home):
-                _remove_legacy_esp32dev(root, helper)
-            self.assertFalse(project.exists())
-            self.assertEqual(shared.read_text(encoding="utf-8"), "owned by another checkout")

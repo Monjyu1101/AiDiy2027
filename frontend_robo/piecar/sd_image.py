@@ -11,6 +11,7 @@ import re
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 from urllib.request import urlopen
 import zipfile
@@ -24,9 +25,37 @@ PRODUCTS = {"piecar_bt": "aidiy-piecar-sd-v4", "piecar_direct": "aidiy-piecar-di
 CHUNK = 2**20
 
 
+def direct_protocol():
+    """Direct 版だけが使用する。生成時と照合時で同じ通信仕様を参照する。"""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "protocol"))
+    try:
+        from robo_protocol import PROTOCOL, VERSION
+        return {"protocol": PROTOCOL, "version": VERSION}
+    finally:
+        sys.path.pop(0)
+
+
 def digest(path):
     with path.open("rb") as data:
         return hashlib.file_digest(data, "sha256").hexdigest()
+
+
+def source_digest(entry):
+    """OS に組み込むファイルと生成処理だけを、Windows / WSL 共通の相対名と内容で比較する。"""
+    from _build_sd import image_sources
+
+    entry = entry.resolve()
+    common = Path(__file__).resolve().parent
+    root = common.parents[1]
+    paths = [entry, entry.with_name("_build_sd.py"), common / "sd_image.py",
+             common / "_build_environment.py", common / "raspi/motor.sha256",
+             root / "LICENSE", *image_sources()]
+    files = {}
+    for path in paths:
+        if path.is_symlink() or not path.is_file() or path.resolve() != path:
+            raise ValueError(f"ビルド元を確認してください: {path}")
+        files[path.relative_to(root).as_posix()] = digest(path)
+    return hashlib.sha256(json.dumps(files, sort_keys=True).encode("utf-8")).hexdigest()
 
 
 def fetch(url, expected, directory):
@@ -171,7 +200,7 @@ def install_root(work, app, files, links, batch):
     command("e2fsck", "-fn", root)
 
 
-def publish(work, output, manifest, *, replace=False):
+def publish(work, output, manifest, *, sources, replace=False):
     output.parent.mkdir(parents=True, exist_ok=True)
     checksum = output.with_suffix(".img.sha256")
     with tempfile.TemporaryDirectory(dir=output.parent) as scratch:
@@ -188,6 +217,9 @@ def publish(work, output, manifest, *, replace=False):
         (Path(scratch) / checksum.name).write_text(f"{sha.hexdigest()}  {output.name}\n", encoding="ascii")
         info = json.loads(manifest.read_text(encoding="utf-8"))
         info["image_sha256"] = sha.hexdigest()
+        # 生成物に固有の記録は PC 側だけに置く。検証に失敗したら既存の記録も更新しない。
+        info["build"] = {"source_sha256": sources, "image_mtime_ns": tmp.stat().st_mtime_ns,
+                         "guide_sha256": digest(work / "PIECAR.TXT")}
         tmp.with_suffix(".manifest.json").write_text(
             json.dumps(info, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         shutil.copyfile(work / "PIECAR.TXT", tmp.with_suffix(".txt"))
@@ -222,13 +254,14 @@ def destination(aidiy, product):
     return aidiy / "bin" / product / (product + ".img")
 
 
-def metadata(image):
-    """書き込み前の簡易検査。イメージ本体の照合は開いたままのファイルで行う。"""
+def checked_manifest(image):
+    """再利用、全体照合、SD 書き込みで共通の機種・プロトコル検査。"""
     checksum = image.with_suffix(".img.sha256")
     manifest = image.with_suffix(".manifest.json")
     for file in (image, checksum, manifest):
         if file.is_symlink() or not file.is_file():
-            raise ValueError(f"{file.name} がありません。機種別の _build.py を実行してください。")
+            raise ValueError(f"{file.name} を確認できません。frontend_robo/{image.stem} で "
+                             "python _build.py を実行してください。")
     if image.stat().st_size != IMAGE_BYTES or checksum.stat().st_size > 256 or manifest.stat().st_size > 65536:
         raise ValueError("起動イメージまたは照合ファイルのサイズが不正です。")
     try:
@@ -243,13 +276,40 @@ def metadata(image):
             or not isinstance(sha, str) or not re.fullmatch("[a-f0-9]{64}", sha)
             or checksum.read_text(encoding="utf-8").strip() != f"{sha}  {image.name}"):
         raise ValueError("イメージの機種または照合情報が一致しません。")
-    return sha
+    if image.stem == "piecar_direct":
+        expected = direct_protocol()
+        if any(info.get(k) != v for k, v in expected.items()):
+            reason = ("プロトコル情報がありません" if not expected.keys() <= info.keys()
+                      else "プロトコルが一致しません")
+            raise ValueError(
+                f"既存の Direct 起動イメージの{reason}。必要な仕様は {expected['protocol']} {expected['version']} です。"
+                "frontend_robo で python _build.py --target piecar-direct を実行してください。"
+            )
+    return info
 
 
-def verify(image):
-    expected = metadata(image)
+def metadata(image):
+    """書き込み時は媒体を開く前に、この照合値とイメージ本体の全バイトを比較する。"""
+    return checked_manifest(image)["image_sha256"]
+
+
+def verify(image, *, sources=None, quick=False):
+    info = checked_manifest(image)
+    expected = info["image_sha256"]
+    if sources is not None:
+        record = info.get("build")
+        if not isinstance(record, dict) or record.get("source_sha256") != sources:
+            raise ValueError("ソースが変更されたか、ビルドの成功記録がありません。")
+        guide = image.with_suffix(".txt")
+        if (not guide.is_file() or guide.is_symlink() or digest(guide) != record.get("guide_sha256")):
+            raise ValueError("起動イメージの説明ファイルが不足または変更されています。")
+        if quick and image.stat().st_mtime_ns != record.get("image_mtime_ns"):
+            raise ValueError("起動イメージの更新日時が変わりました。")
     with image.open("rb") as src:
         check_header(src.read(512))
+        if quick:
+            print(f"[OK] ソース変更なし。検証済みの起動イメージを再利用します: {image}")
+            return
         src.seek(0)
         if hashlib.file_digest(src, "sha256").hexdigest() != expected:
             raise ValueError("起動イメージの SHA-256 が一致しません。")
@@ -280,15 +340,30 @@ def prepare_tools(work, cache):
 
 def build(entry, aidiy, product, *, check=False, replace=False):
     output = destination(aidiy, product)
+    if output.parent.resolve() != output.parent.absolute():
+        raise ValueError(f"起動イメージの出力先にリンクがあります: {output.parent}")
+    existing = False
     for ext in (".img", ".img.sha256", ".manifest.json", ".txt"):
         file = output.with_suffix(ext)
         if file.is_symlink() or (file.exists() and not file.is_file()):
             raise ValueError(f"出力先が通常ファイルではありません: {file}")
-    if check or (output.exists() and not replace):
-        verify(output)
+        existing |= file.exists()
+    sources = source_digest(entry)
+    if check:
+        verify(output, sources=sources)
         return
-    if not replace and any(output.with_suffix(ext).exists() for ext in (".img.sha256", ".manifest.json", ".txt")):
-        raise FileExistsError("照合ファイルが既にあります。作り直す場合は --replace を指定してください。")
+    if existing and not replace:
+        try:
+            verify(output, sources=sources, quick=True)
+            return
+        except (ValueError, FileNotFoundError) as exc:
+            reason = str(exc).split("。", 1)[0]
+            print(f"[INFO] {reason}。{product} の起動イメージを再作成します。", flush=True)
+    create_image(entry, aidiy, output, sources, replace=existing)
+
+
+def create_image(entry, aidiy, output, sources, *, replace):
+    product = output.stem
     if os.name == "nt":
         if not shutil.which("wsl.exe"):
             raise RuntimeError("wsl.exe がありません。起動用 SD イメージの新規作成には WSL と Linux ディストリビューションが必要です。")
@@ -300,6 +375,7 @@ def build(entry, aidiy, product, *, check=False, replace=False):
         if replace:
             args.append("--replace")
         subprocess.run(args, check=True)
+        verify(output, sources=sources)
         return
     from _build_sd import prepare
     cache = aidiy / "chache"
@@ -311,7 +387,9 @@ def build(entry, aidiy, product, *, check=False, replace=False):
         unpack_os(source, work)
         print("ブート・Linux 領域を作成し、ファイルを照合しています。", flush=True)
         manifest = prepare(work, cache / "piecar-sd")
+        if source_digest(entry) != sources:
+            raise ValueError("ビルド中にソースが変更されました。もう一度実行してください。")
         print("起動イメージを出力し、読み戻しています。", flush=True)
-        publish(work, output, manifest, replace=replace)
+        publish(work, output, manifest, sources=sources, replace=replace)
 
 

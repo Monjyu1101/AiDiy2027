@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bluetooth の接続を確かめる ｜ PieCar</title>
+  <link rel="stylesheet" href="../../piecar/guide.css">
+</head>
+<body>
+<main id="top">
+  <header><a href="../../piecar/_index.html">← PieCar 総合ガイド</a><b>PieCar BT　｜　1　通信</b></header>
+  <h1>Bluetooth の接続を確かめる</h1>
+  <p class="lead">リモコンの右上にある「PC環境」で、パソコンの無線、車体の登録、通信の順に確認します。<a href="../aidiy_piecar_bt/_index.html#connect">初回の接続方法はこちら</a>です。</p>
+  <nav aria-label="このページの目次">
+    <a href="#pc">PC 環境</a>
+    <a href="#pair">機器の登録</a>
+    <a href="#log">起動ログ</a>
+    <a href="#commands">通信のしくみ</a>
+  </nav>
+
+  <section id="pc">
+    <div class="tag">確認 1　｜　検索できるか</div>
+    <h2>「PC環境」で Bluetooth LE を確認する</h2>
+    <p>車体と切断した状態で「再確認」を押します。新しいターミナルで次のコマンドを入力しても、車体につながずに PC の状態を調べられます。</p>
+    <pre><code>aidiy_piecar_bt --diagnostics</code></pre>
+    <table>
+      <thead><tr><th scope="col">bluetooth_le</th><th scope="col">次にすること</th></tr></thead>
+      <tbody>
+        <tr><th scope="row"><code>ready</code></th><td>検索できます。次にペアリングと車体からの応答を確認します。</td></tr>
+        <tr><th scope="row"><code>off</code> / <code>absent</code></th><td>Windows の Bluetooth の電源やアダプターの接続を確認します。</td></tr>
+        <tr><th scope="row"><code>classic</code> / <code>no-central</code></th><td>Bluetooth LE で機器を探せるアダプターが必要です。</td></tr>
+        <tr><th scope="row"><code>unknown</code></th><td>自動判定できません。Windows の設定で機器一覧を開きます。</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="pair">
+    <div class="tag">確認 2　｜　名前は出るのに応答しない</div>
+    <h2>Windows に車体を登録する</h2>
+    <div role="note">車体を起動する場合は先に車輪を浮かせます。Bluetooth 版の実車用 SD では、PC とつながる前にタイヤが回ります。</div>
+    <ol>
+      <li>リモコンの「PC環境」から「Bluetooth 設定」を開き、<b>AiDiy PieCar BT</b> を探します。カードを書き直して古い登録が残っている場合だけ、該当する 1 台の登録を削除します。</li>
+      <li>未登録なら「デバイスの追加」→「Bluetooth」で <b>AiDiy PieCar BT</b> を選びます。候補に出ない場合は「すべてのデバイスを表示」も確認します。</li>
+      <li>登録が完了したら、リモコンに戻って「再確認」を押します。「PC環境」を閉じ、「Bluetooth で接続」で同じ車体を選びます。</li>
+    </ol>
+    <p>「接続済み」とモードが表示されたら、<a href="../aidiy_piecar_bt/_index.html#mode">センサーとモード</a>を確認します。</p>
+    <details>
+      <summary>ほかのパソコンから使いたいとき</summary>
+      <p>起動ごとに、最初に接続したペアリング済みの PC が操作を受け持ちます。<a href="../aidiy_piecar_bt/_index.html#shutdown">Pi を終了</a>し、前の PC の自動接続を止めてから車体を起動し直します。カードを作り直す必要はありません。</p>
+    </details>
+  </section>
+
+  <section id="log">
+    <div class="tag">確認 3　｜　起動と通信の記録</div>
+    <h2>どこまで進んだかログで調べる</h2>
+    <dl>
+      <dt>接続できる場合</dt>
+      <dd>車輪と映像を止めて「PC環境」→「Pi ログを取得」→「ログを保存」を選びます。起動用 SD v2 以降では、起動結果とセンサー値を読み取れます。</dd>
+      <dt>接続できない場合</dt>
+      <dd>「ログを保存」で PC 側の記録を残せます。Pi 側は OS の終了と電源オフを確認してからカードを PC に戻し、<code>bootfs/PIECAR.LOG</code> を読みます。フォーマットの要求はキャンセルします。</dd>
+    </dl>
+    <p>起動ログの <code>startup complete</code> は回転指令が完了した印です。実際の車輪が回ったかは目で確認します。<code>timing</code> は処理の遅れ、<code>interrupted</code> は中断を表します。</p>
+  </section>
+
+  <section id="commands">
+    <h2>通信のしくみ</h2>
+    <p>Pi は Bluetooth LE で待ち受け、PC が接続します。走行とセンサー値は Nordic UART サービス、車載画像は<a href="../2_映像_camera/_index.html#stream">別の画像サービス</a>でやり取りします。</p>
+    <details>
+      <summary>開発用　接続・停止・センサーの記録を読む</summary>
+      <table>
+        <thead><tr><th scope="col">記録</th><th scope="col">意味</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><code>?#</code></th><td>PC が機種と使える機能を問い合わせます。</td></tr>
+          <tr><th scope="row"><code>C3#</code> <code>C4#</code> <code>C5#</code></th><td>走行形式、長押し、出力率指定に対応しています。</td></tr>
+          <tr><th scope="row"><code>PC1#</code> <code>V3#</code></th><td>機種の識別後、両側で走行形式が一致したことを確認します。</td></tr>
+          <tr><th scope="row"><code>R#</code> / <code>0#</code></th><td>押下中の走行の延長と停止です。通常の通信確認 <code>H#</code> では走行を延長しません。</td></tr>
+          <tr><th scope="row"><code>S2.00,01000#</code></th><td>前方 2.00 cm、左から 2 点目だけが黒です。後退以外は停止します。</td></tr>
+        </tbody>
+      </table>
+      <p>識別応答とペアリングは別々に確認します。<a href="../aidiy_piecar_bt/raspi/piecar_ble.py">Pi の通信処理</a>と<a href="../../piecar/raspi/piecar_control.py">共通の停止判定</a>を参照できます。</p>
+    </details>
+  </section>
+  <footer>
+    <a href="../../piecar/_index.html">← PieCar 総合ガイド</a>
+    <a href="../aidiy_piecar_bt/_index.html">Bluetooth リモコンへ</a>
+    <a href="#top">ページ上部へ ↑</a>
+  </footer>
+</main>
+</body>
+</html>

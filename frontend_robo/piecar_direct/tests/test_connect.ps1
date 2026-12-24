@@ -5,7 +5,7 @@ $path = Join-Path $PSScriptRoot '../aidiy_piecar_direct/remote/connect.ps1'
 $source = Get-Content -LiteralPath $path -Raw -Encoding UTF8
 $ast = [System.Management.Automation.Language.Parser]::ParseInput($source, [ref]$tokens, [ref]$errors)
 if ($errors.Count) { throw ($errors -join '; ') }
-foreach ($name in 'Select-WfdTarget', 'Confirm-WfdTarget', 'New-WfdClientParameters', 'Get-WfdPairingType') {
+foreach ($name in 'Select-WfdTarget', 'Find-WfdTarget', 'Confirm-WfdTarget', 'New-WfdClientParameters', 'Get-WfdPairingType') {
     $fn = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $false)
     if ($null -eq $fn) { throw "Missing helper: $name" }
     . ([scriptblock]::Create($fn.Extent.Text))
@@ -39,10 +39,47 @@ $peer = New-Peer 'PieCar' $true $false 'Failed'
 if ((Select-WfdTarget @($peer, (New-Peer 'piecar' $true $true 'Paired')) 'PieCar') -ne $peer) {throw 'Wrong peer'}
 Expect-Failure {Select-WfdTarget @($peer) 'missing'} 'WFD_NOT_FOUND'
 Expect-Failure {Select-WfdTarget @($peer, $peer) 'PieCar'} 'WFD_MULTIPLE_MATCHES'
+# Windows の無線は使わず、起動待ち・検索時間切れ・重複機器を再現する。
+function Start-Sleep([int]$Milliseconds) {
+    if ($Milliseconds -ne 750) { throw 'Unexpected scan interval' }
+}
+function Write-WfdStage($stage,$attempt,$limit) {
+    if ($stage -ne 'search' -or $attempt -ne ($script:scans + 1) -or $limit -ne 8) { throw 'Unexpected progress' }
+}
+function Get-WfdScan($timeout) {
+    $script:scans++
+    if ($timeout -lt 1000 -or $timeout -gt 18000) { throw 'Bad scan timeout' }
+    switch ($script:scenario) {
+        'boot' {
+            if ($script:scans -eq 1) { throw 'WFD_SCAN_TIMEOUT' }
+            if ($script:scans -eq 2) { return New-Peer 'other' $true $false 'Paired' }
+            return $peer
+        }
+        'multiple' { return @($peer,$peer) }
+        'failed' { throw 'adapter unavailable' }
+        'timeout' { throw 'WFD_SCAN_TIMEOUT' }
+        'empty' { return @() }
+        'ready' { return $peer }
+    }
+}
+foreach ($scenario in 'ready','boot','multiple','failed','timeout','empty') {
+    $script:scans=0
+    switch ($scenario) {
+        'ready' { if ((Find-WfdTarget 'PieCar') -ne $peer -or $scans -ne 1) { throw 'First scan' } }
+        'boot' { if ((Find-WfdTarget 'PieCar') -ne $peer -or $scans -ne 3) { throw 'Discovery during boot' } }
+        'multiple' { Expect-Failure { Find-WfdTarget 'PieCar' } 'WFD_MULTIPLE_MATCHES' }
+        'failed' { Expect-Failure { Find-WfdTarget 'PieCar' } 'adapter unavailable' }
+        'timeout' { Expect-Failure { Find-WfdTarget 'PieCar' } 'WFD_SCAN_TIMEOUT' }
+        'empty' { Expect-Failure { Find-WfdTarget 'PieCar' } 'WFD_NOT_FOUND' }
+    }
+    if ($scenario -in 'multiple','failed' -and $scans -ne 1) { throw 'Unsafe retry' }
+    if ($scenario -in 'timeout','empty' -and $scans -ne 8) { throw 'Missing search limit' }
+    if ($peer.Pairing.Calls) { throw 'Discovery started pairing' }
+}
 Confirm-WfdTarget $peer ([object])
 if ($peer.Pairing.Calls) {throw 'Re-pairing registered peer'}
 $peer.Pairing.IsPaired = $false
-Expect-Failure {Confirm-WfdTarget $peer ([object])} 'WFD_PAIRING_REQUIRED'
+Expect-Failure {Confirm-WfdTarget $peer ([object])} 'WFD_NOT_PAIRABLE'
 if ($peer.Pairing.Calls) {throw 'Tried pairing unsupported peer'}
 $client = [pscustomobject]@{GroupOwnerIntent=0}
 foreach ($status in 'Paired', 'AlreadyPaired', 'PairingCanceled', 'Failed', 'timeout', 'AuthenticationTimeout',
@@ -51,7 +88,7 @@ foreach ($status in 'Paired', 'AlreadyPaired', 'PairingCanceled', 'Failed', 'tim
     $attempt = {Confirm-WfdTarget $p ([object]) $client}
     switch ($status) {
         'PairingCanceled' { Expect-Failure $attempt 'WFD_PAIRING_CANCELED' }
-        'Failed' { Expect-Failure $attempt 'WFD_PAIRING_REQUIRED' }
+        'Failed' { Expect-Failure $attempt 'WFD_PAIRING_RESULT_Failed' }
         'timeout' { Expect-Failure $attempt 'WFD_PAIRING_TIMEOUT' }
         'AuthenticationTimeout' { Expect-Failure $attempt 'WFD_PAIRING_TIMEOUT' }
         'OperationAlreadyInProgress' { Expect-Failure $attempt 'WFD_PAIRING_BUSY' }

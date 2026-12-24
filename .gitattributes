@@ -22,3 +22,11 @@
 /frontend_robo/tinybit/**/*.hex -text
 /frontend_robo/tinybit/aidiy_tinybit/firmware/tinybit-plus-ble.hex -diff
 /frontend_robo/aidiy_tinybit text eol=lf
+
+# esp32dsp 付属microSDの案内原文は末尾の CRLF を含めて保存する。
+/frontend_robo/esp32dsp/0_hardware/Document.txt -text whitespace=cr-at-eol
+# メーカーの配布物はダウンロード時の改行と照合値を維持する。
+/frontend_robo/esp32dsp/2_表示デモ/メーカーサンプル/** -text whitespace=cr-at-eol
+/frontend_robo/esp32dsp/3_プログラムガイド/ライセンス/** -text whitespace=cr-at-eol
+/frontend_robo/esp32dsp/1_通信_bluetooth/*.cmd text eol=crlf
+/frontend_robo/esp32dsp/0_hardware/*.cmd text eol=crlf

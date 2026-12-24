@@ -12,6 +12,7 @@ function validate(value){
   if(version!==1||!scene||!frame||!['portrait','landscape'].includes(scene.orientation)||
       typeof scene.text!=='string'||scene.text.length>240||!color(scene.background)||!color(scene.foreground)||
       !Number.isInteger(scene.fontSize)||scene.fontSize<12||scene.fontSize>96||
+      (scene.face!==undefined&&![0,1,2].includes(scene.face))||
       typeof scene.imageName!=='string'||scene.imageName.length>255||
       (scene.image!==null&&(typeof scene.image!=='string'||scene.image.length>MAX_IMAGE||!base64(scene.image))))throw Error('表示設定が不正です。')
   if(scene.image){
@@ -26,26 +27,22 @@ function validate(value){
       frame.bytes.length!==Math.ceil(expected.length/3)*4||!base64(frame.bytes)||
       Buffer.from(frame.bytes,'base64').length!==expected.length)throw Error('送信結果が不正です。')
   return {version,scene:{orientation:scene.orientation,text:scene.text,background:scene.background,
-    foreground:scene.foreground,fontSize:scene.fontSize,image:scene.image,imageName:scene.imageName},
+    foreground:scene.foreground,fontSize:scene.fontSize,...(scene.face===undefined?{}:{face:scene.face}),
+    image:scene.image,imageName:scene.imageName},
     frame:{mode:frame.mode,bytes:frame.bytes}}
 }
 function createStore(home=os.homedir()){
   const directory=path.join(home,'.aidiy','frontend_robo')
   const file=path.join(directory,'esp32dsp-last-sent.json')
-  const legacy=path.join(directory,'esp32dev-last-sent.json')
-  async function loadFile(source){
-    const info=await fs.lstat(source)
-    if(!info.isFile()||info.size>MAX_FILE)throw Error('保存済みの表示設定が不正です。')
-    return validate(JSON.parse(await fs.readFile(source,'utf8')))
-  }
   return {
     async load(){
-      try{return await loadFile(file)}
-      catch(error){
-        if(error.code!=='ENOENT')throw error
-        // 旧版の送信結果は読み取り専用。次の手動送信成功時に新名で保存する。
-        try{return await loadFile(legacy)}
-        catch(oldError){if(oldError.code==='ENOENT')return null;throw oldError}
+      try{
+        const info=await fs.lstat(file)
+        if(!info.isFile()||info.size>MAX_FILE)throw Error('保存済みの表示設定が不正です。')
+        return validate(JSON.parse(await fs.readFile(file,'utf8')))
+      }catch(error){
+        if(error.code==='ENOENT')return null
+        throw error
       }
     },
     async save(value){

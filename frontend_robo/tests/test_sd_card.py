@@ -172,13 +172,9 @@ class DirectSetup(unittest.TestCase):
                 patch.object(win, "media_number", return_value=self.before["change"]):
             card.setup_direct(self.before, setup, {}, peers, report)
             setup.prepare.assert_called_once_with(Path(self.volume), setup.PC, peers, "JP",
-                                                  drive=False, channel=11, archive_existing=True)
+                                                  channel=11, archive_existing=True)
             setup.windows_info.assert_called_once_with("F", expected_disk=3)
             self.assertEqual([c.args[0] for c in report.call_args_list], ["mount", "setup"])
-            setup.prepare.reset_mock()
-            card.setup_direct(self.before, setup, {}, peers, report, drive=True)
-            setup.prepare.assert_called_once_with(Path(self.volume), setup.PC, peers, "JP",
-                                                  drive=True, channel=11, archive_existing=True)
             setup.prepare.reset_mock()
             number.return_value = 4
             with self.assertRaises(ValueError):
@@ -204,6 +200,29 @@ class DirectSetup(unittest.TestCase):
             prepare.side_effect = OSError("no mount")
             with self.assertRaisesRegex(ValueError, "イメージ照合済み.*初回設定"):
                 card.write_and_setup("piecar_direct", "a", "b", Mock())
+
+    def test_direct_only_accepts_provisioned_manual_drive(self):
+        identity, sha = "a" * 64, "b" * 64
+        with patch.object(card, "os") as system, patch.object(card, "elevated") as raw, \
+                patch.object(card, "write_and_setup") as setup, patch.object(card, "emit") as emit:
+            system.name = "nt"
+            for action, product in (("write", "piecar_direct"), ("write-setup", "piecar_direct"),
+                                    ("write-setup-drive", "piecar_bt")):
+                self.assertEqual(card.main([action, product, identity, sha]), 2)
+            raw.assert_not_called()
+            setup.assert_not_called()
+            emit.assert_not_called()
+            self.assertEqual(card.main(["write-setup-drive", "piecar_direct", identity, sha]), 0)
+            setup.assert_called_once()
+            self.assertEqual(setup.call_args.args[:3], ("piecar_direct", identity, sha))
+            emit.assert_called_once_with(done=True, configured=True, drive=True)
+            raw.assert_not_called()
+            setup.reset_mock()
+            emit.reset_mock()
+            self.assertEqual(card.main(["write", "piecar_bt", identity, sha]), 0)
+            raw.assert_called_once()
+            setup.assert_not_called()
+            emit.assert_called_once_with(done=True)
 
 
 class FakeCard(BytesIO):
@@ -345,12 +364,75 @@ class ImageAndWrite(unittest.TestCase):
             image = sd.destination(folder, product)
             image.parent.mkdir(parents=True)
             (image.parent / "old-version.img").write_bytes(b"old")
-            with patch.object(sd, "fetch") as fetch, self.assertRaises(ValueError):
+            with patch.object(sd, "source_digest", return_value="a" * 64), patch.object(sd, "fetch") as fetch, \
+                    self.assertRaises(ValueError) as missing:
                 sd.build(Path("_build.py"), folder, product, check=True)
+            self.assertIn(f"frontend_robo/{product} で python _build.py ", str(missing.exception))
+            self.assertNotIn("--replace", str(missing.exception))
             fetch.assert_not_called()
             image.write_bytes(b"FAT32")
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "python _build.py"):
                 sd.verify(image)
+
+    def test_direct_requires_matching_protocol_before_opening_target(self):
+        image = sd.destination(self.home, "piecar_direct")
+        image.parent.mkdir(parents=True)
+        image.write_bytes(self.content)
+        image.with_suffix(".img.sha256").write_text(f"{self.sha}  {image.name}\n", encoding="utf-8")
+        manifest = image.with_suffix(".manifest.json")
+        info = dict(self.info, product="piecar_direct", format=sd.PRODUCTS["piecar_direct"])
+        current = dict(info, protocol="aidiy.robo", version="0.10.0")
+        with patch.object(win, "locked_card") as lock:
+            for data in (info, dict(current, protocol="other"), dict(current, version="0.9.0")):
+                manifest.write_text(json.dumps(data), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "プロトコル") as failure:
+                    card.write_card(image, "id", self.sha, Mock())
+                message = str(failure.exception)
+                self.assertIn("情報がありません" if data is info else "一致しません", message)
+                self.assertIn("aidiy.robo 0.10.0", message)
+                self.assertIn("python _build.py --target piecar-direct", message)
+                self.assertNotIn("--replace", message)
+            lock.assert_not_called()
+        manifest.write_text(json.dumps(current), encoding="utf-8")
+        self.assertEqual(sd.metadata(image), self.sha)
+
+    def test_direct_rebuild_replaces_only_after_protocol_verification(self):
+        image = sd.destination(self.home, "piecar_direct")
+        image.parent.mkdir(parents=True)
+        image.write_bytes(self.content)
+        image.with_suffix(".img.sha256").write_text(f"{self.sha}  {image.name}\n", encoding="utf-8")
+        info = dict(self.info, product=image.stem, format=sd.PRODUCTS[image.stem])
+        image.with_suffix(".manifest.json").write_text(json.dumps(info), encoding="utf-8")
+        before = {p: p.read_bytes() for p in image.parent.iterdir()}
+        entry = ROBO / "piecar_direct/_build.py"
+        sources = "a" * 64
+        self.enterContext(patch.object(sd, "source_digest", return_value=sources))
+        with patch.object(sd, "create_image") as create:
+            with self.assertRaisesRegex(ValueError, "--target piecar-direct"):
+                sd.build(entry, self.home, image.stem, check=True)
+            create.assert_not_called()
+            sd.build(entry, self.home, image.stem)
+            create.assert_called_once_with(entry, self.home, image, sources, replace=True)
+
+        # 旧イメージが残った状態で、新しいイメージ側の照合に失敗しても置換しない。
+        (self.home / "header").write_bytes(self.content[:512])
+        (self.home / "boot").write_bytes(b"B" * 512)
+        (self.home / "root").write_bytes(b"R" * 512)
+        (self.home / "PIECAR.TXT").write_bytes(b"guide")
+        manifest = self.home / "manifest.json"
+        manifest.write_text(json.dumps(info), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "プロトコル"):
+            sd.publish(self.home, image, manifest, sources=sources, replace=True)
+        self.assertEqual({p: p.read_bytes() for p in image.parent.iterdir()}, before)
+
+        manifest.write_text(json.dumps(dict(info, **sd.direct_protocol())), encoding="utf-8")
+        sd.publish(self.home, image, manifest, sources=sources, replace=True)
+        self.assertNotEqual(sd.digest(image), self.sha)
+        with patch.object(sd, "create_image") as create:
+            sd.build(entry, self.home, image.stem)
+            create.assert_not_called()
+        sd.build(entry, self.home, image.stem, check=True)
+        self.assertEqual(self.image.read_bytes(), self.content)
 
 
 if __name__ == "__main__":

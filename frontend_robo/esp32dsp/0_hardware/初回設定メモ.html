@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' data:; base-uri 'none'">
+<title>初回設定メモ ｜ AiDiy ESP32 Display Control</title>
+<link rel="stylesheet" href="../guide.css">
+</head>
+<body>
+<header><div><a class="brand" href="../_index.html">AiDiy <b>ESP32 Display</b> Control</a>
+<nav aria-label="資料一覧">
+<a href="../_index.html">総合ガイド</a>
+<a href="../0_hardware/_index.html" aria-current="page">本体とSD</a>
+<a href="../1_通信_bluetooth/_index.html">Bluetooth</a>
+<a href="../2_表示デモ/_index.html">表示デモ</a>
+<a href="../3_プログラムガイド/_index.html">プログラム転送</a>
+<a href="../aidiy_esp32dsp/_index.html">リモコン</a>
+</nav></div></header>
+<main id="top">
+<p class="eyebrow">IDEASPARK　/　2.8″ TOUCH</p>
+<h1>初回設定メモ</h1>
+<p>2026年12月24日に確認した本体の記録です。別のPCや別の基板では、COM番号やフラッシュ容量が変わることがあります。</p>
+<nav class="contents" aria-label="このページの目次">
+  <a href="#backup">出荷時の控え</a><a href="#board">本体とUSB</a><a href="#display">動作の確認</a><a href="#manual">メーカー資料</a>
+</nav>
+
+<h2 id="backup">出荷時のバックアップ</h2>
+<p>メーカーのデモが入った状態で、フラッシュ全体をUSBから読み出しました。115200 baudで128 / 128区間、合計16,777,216バイトです。保存後に本体と照合し、付属microSDとPCのコピーも読み直して確認しました。</p>
+<dl>
+  <dt>付属microSD</dt><dd>カード直下の <code>ESP32_出荷時バックアップ\</code>。保存時はEドライブでした。元の <a href="Document.txt">Document.txt</a>（81バイト）は変更していません。</dd>
+  <dt>PCのコピー</dt><dd><code>frontend_robo\esp32dsp\0_hardware\出荷時バックアップ\</code>。Git管理の対象外です。</dd>
+  <dt>PCの原本</dt><dd><code>%USERPROFILE%\.aidiy\frontend_robo\esp32dsp\backups\20261224-213918-yzzqaoac\</code></dd>
+  <dt>保管する2ファイル</dt><dd><code>flash.bin</code>（16 MiB）と <code>flash.sha256</code>（照合用）</dd>
+  <dt>flash.bin のSHA-256</dt><dd><code>CCB62DD3FFB693432C733AD5A5E1C6200FA6CA2AAB41FE05B658D66DB0BE69F1</code></dd>
+</dl>
+<aside>SDカードに挿し替えても自動で復元されません。2ファイルを一緒に保管し、更新後のバックアップで上書きしないでください。本体固有の設定を含むので公開は避けてください。</aside>
+<details>
+  <summary>Windowsで保存したファイルを確認する</summary>
+  <p>2ファイルがあるフォルダでPowerShellを開いて実行します。上のSHA-256と同じ64文字なら、この本体から保存した出荷時のデータと一致します。</p>
+  <pre><code>Get-FileHash -Algorithm SHA256 -LiteralPath .\flash.bin</code></pre>
+  <p>途中で止まった <code>.partial</code> ファイルは復元に使えません。復元は本体を書き換える別作業です。対象の本体と容量を確認してください。<a href="https://docs.espressif.com/projects/esptool/en/latest/esp32/esptool/basic-commands.html">Espressifの読み書き手順 ↗</a></p>
+</details>
+
+<h2 id="board">本体とUSB</h2>
+<dl>
+  <dt>対象機種</dt><dd>ideaspark ESP32 2.8インチ IPS Touch版の設定を使用。USB給電時にメーカーのデモが点灯しました。タッチ操作は未確認です。</dd>
+  <dt>チップ</dt><dd>ESP32-D0WD revision v1.1、2コア、240 MHz、40 MHz水晶</dd>
+  <dt>USBシリアル</dt><dd><code>USB-SERIAL CH340 (COM4)</code>、<code>USB\VID_1A86&amp;PID_7523</code></dd>
+  <dt>Windows</dt><dd>Windows 11 x64、WCHの <code>CH341SER.INF</code> 3.9.2024.9。コード43を経てCOM4で通信できました。PCの再起動は不要でした。</dd>
+  <dt>フラッシュ</dt><dd>16 MB、メーカーID <code>c8</code>、デバイスID <code>4018</code>。説明書の4 MBはサンプル用のビルド設定です。</dd>
+  <dt>アプリ領域</dt><dd>出荷時のパーティション表と同梱版が一致。<code>0x10000</code> から <code>0x300000</code> バイト（Huge APP）を使用します。</dd>
+</dl>
+
+<h2 id="display">セットアップ後の確認</h2>
+<p>2026年12月24日、COM4で3書体・タッチ補正・ゲーム入りのAiDiy版を <b>107 / 107区間</b> 転送し、4領域の照合に成功しました。再起動後に <code>AiDiy ESP32 Display READY</code> を確認し、約11秒間の起動ログで再起動の繰り返しやエラーはありませんでした。PCでも機器名と専用BLEサービスを同じ本体で検出しました。</p>
+<details><summary>この日に転送したアプリの照合値</summary><p>アプリ単体は3,025,984バイト、送信量は圧縮後1,748,111バイトです。アプリのSHA-256は <code>AE99CBEC6AC41462E06C619540790CCE4B0FBB81680F2B25B6AFE285D671EEE5</code> です。出荷時の16 MB全体の照合には、上の「出荷時バックアップ」の値を使います。</p></details>
+<ol>
+  <li><a href="_index.html#usb">USBの確認手順</a>に沿って、CH340のCOM番号を確認します。</li>
+  <li>本体の待受画面で <b>AiDiy ESP32 Display</b> と「Bluetooth ready」を確認します。リモコンのタイトルは <b>AiDiy ESP32 Display Control</b> です。</li>
+  <li>本体を3回タップし、<a href="../aidiy_esp32dsp/_index.html#touch">タッチ補正とゲーム</a>を試します。Bluetoothに接続する前でも使えます。</li>
+  <li><a href="../1_通信_bluetooth/_index.html">Bluetoothで接続</a>し、<a href="../2_表示デモ/_index.html">表示デモ</a>で向き、黒背景と白文字、赤と青の順を確認します。</li>
+</ol>
+<h2 id="manual">メーカー資料</h2>
+<p><a href="../3_プログラムガイド/メーカー資料/チュートリアル - はじめに.pdf">日本語マニュアル R1.0</a> の3ページはCH340、7ページは書き込み、9ページは色とタッチ補正、10ページはトラブル対応です。</p>
+<p class="links"><a href="_index.html">本体とSDに戻る</a><a href="メーカー資料/ピン参照.pdf">ピン参照</a><a href="https://github.com/GJKJ/ESP3228LCD/tree/fc04ad3903b69aacda309ecbbac3ef459c51a22f">配布資料の確認版 ↗</a></p>
+</main>
+<footer><a href="#top">ページの先頭へ ↑</a><a href="https://github.com/GJKJ/ESP3228LCD">www.github.com/GJKJ/ESP3228LCD ↗</a></footer>
+</body>
+</html>

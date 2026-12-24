@@ -4,7 +4,6 @@ const piecarUUID = n => `6e40000${n}-b5a3-f393-e0a9-e50e24dcca9e`;
 const piecarName = "AiDiy PieCar BT";
 const holdFactory = typeof module === "undefined" ? createRoboHold : require("../../../desktop/drive-hold.js").createRoboHold;
 const motionTimer = typeof module === "undefined" ? createRoboMotionTimer : require("../../../desktop/drive-hold.js").createRoboMotionTimer;
-const stepFactory = typeof module === "undefined" ? createPieCarSteps : require("./steps.js").createPieCarSteps;
 const bluetoothProblem = typeof module === "undefined" ? roboBluetoothProblem : require("../../../desktop/device-picker.js").roboBluetoothProblem;
 
 function describeBoot(text) {
@@ -36,10 +35,9 @@ function errorKind(error) {
   return /^[a-zA-Z]{1,32}Error$/.test(error?.name) ? error.name : "Error";
 }
 const directionLabel = {A:"前進",B:"後退",C:"左折",D:"右折",E:"左回転",F:"右回転"};
-const standardDirection = {PF1:"A",PB1:"B",PT1:"C",PU1:"D",PL1:"E",PR1:"F"};
 const driveKeys = {
-  ArrowUp: "PF1#", ArrowDown: "PB1#", ArrowLeft: "PT1#", ArrowRight: "PU1#",
-  KeyW: "PF1#", KeyS: "PB1#", KeyA: "PT1#", KeyD: "PU1#", KeyQ: "PL1#", KeyE: "PR1#",
+  ArrowUp:"A", ArrowDown:"B", ArrowLeft:"C", ArrowRight:"D",
+  KeyW:"A", KeyS:"B", KeyA:"C", KeyD:"D", KeyQ:"E", KeyE:"F",
 };
 const stopLabels = {
   XL: "停止：黒い停止線", XO: "停止：前方2cm以下", XT: "停止：操作時間終了",
@@ -48,7 +46,6 @@ const stopLabels = {
 
 function parseFrame(frame) {
   if (frame === "PC1#") return {type: "hello"};
-  if (frame === "C2#") return {type: "turns"};
   if (frame === "C3#") return {type: "standard-capable"};
   if (frame === "C4#") return {type: "hold-capable"};
   if (frame === "C5#") return {type: "pwm-capable"};
@@ -106,7 +103,7 @@ async function liveReceiver(onImage, onError, crypto = globalThis.crypto) {
 function controlBytes(command, number) {
   if (typeof command !== "string") return command;
   const data = new TextEncoder().encode(command);
-  if (!number || !(command === "H#" || command === "R#" || /^[PG][A-F][123]#$/.test(command))) return data;
+  if (!number || !(command === "H#" || command === "R#" || /^[PG][A-F](?:0[1-9]|[12][0-9]|3[01])#$/.test(command))) return data;
   const out = new Uint8Array(data.length+4);
   out.set(data);
   new DataView(out.buffer).setUint32(data.length-1,number,true);
@@ -141,7 +138,7 @@ async function readPhoto(camera, {signal, progress = () => {}, wait = pause, can
     if (!meta || meta.getUint8(1) !== 2) throw new Error("カメラの応答がありません");
     const id = meta.getUint32(2, true), size = meta.getUint32(6, true);
     const expected = meta.getUint32(10, true);
-    if (size < 4 || size > 96 * 1024 || !id) throw new Error("画像のサイズ情報が無効です");
+    if (size < 4 || size > 8 * 1024 || !id) throw new Error("画像のサイズ情報が無効です");
     let limit = meta.getUint16(14, true);
     if (!limit || limit > 480) throw new Error("画像の分割サイズが無効です");
     const image = new Uint8Array(size);
@@ -175,7 +172,7 @@ async function readPhoto(camera, {signal, progress = () => {}, wait = pause, can
 
 function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.requestDevice(options), checkBluetooth, checkPairing, pairSelected, cancelPairing, readMotorPower, record = () => {}, saveLog, openSettings, staleMs = 3500, frameGapMs = 300, retryMs = 1500, serviceTimeoutMs = 20000, media = globalThis.navigator?.mediaDevices, events = doc.defaultView} = {}) {
   const get = id => doc.getElementById(id);
-  const buttons = [...doc.querySelectorAll("[data-command]")];
+  const buttons = [...doc.querySelectorAll("[data-dir]")];
   const speedButtons = [...doc.querySelectorAll("[data-speed]")].filter(button => button.dataset?.speed);
   let speed = "1";
   const connect = get("connect"), disconnect = get("disconnect");
@@ -347,44 +344,26 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
   // Tiny:bit と同様、折り畳み中・別ウィンドウ・非表示では走行を受け付けない。
   const manualAvailable = () => !doc.hidden && doc.hasFocus?.() !== false &&
     !doc.querySelector?.("main")?.inert && !get("select")?.open && !powerDialog?.open && !pcReport?.open && !connection?.readingLog;
-  const canChooseSettings = () => !connection?.ready || !!connection.standard;
   const drive = motionTimer({
     send(dir,first) {
       const c=connection;
-      if (!c?.ready || !c.standard || !c.canHold || !manualAvailable() || c.pendingStop) return false;
+      if (!c?.ready || !manualAvailable() || c.pendingStop) return false;
       if (!motorSlot(c)) return "busy";
-      const output = c.canPwm && c.power ? c.power[Number(speed)-1] : speed;
+      const output = c.power[Number(speed)-1];
       return write(c,first ? "G"+dir+output+"#" : "R#");
     },
     onFailure:stop,
   });
   const held = holdFactory({events, start:command, stop});
-  const driving = () => steps.active || !!drive.active;
-  const steps = stepFactory({
-    send(frame) {
-      const c = connection;
-      if (!c?.ready || !manualAvailable() || c.pendingStop || !motorSlot(c)) return false;
-      void write(c,frame);
-      return true;
-    },
-    state(plan) {
-      const activity = get("activity");
-      const dir = plan?.direction;
-      const resting = plan?.phase === "rest";
-      if (activity) activity.textContent = plan
-        ? resting ? "休止" : directionLabel[dir]
-        : connection?.ready ? "停止中" : "待機中";
-      for (const button of buttons) button.classList?.toggle("pressed", !!dir && !resting && button.dataset.dir === dir);
-      redraw();
-    },
-    halt(reason) {
-      stop();
-      status(reason);
-    },
-  });
+  const driving = () => !!drive.active;
+  function idle() {
+    if (get("activity")) get("activity").textContent = connection?.ready ? "停止中" : "待機中";
+    for (const button of buttons) button.classList?.toggle("pressed",false);
+    redraw();
+  }
   const canPan = c => c === connection && !!c?.camera?.pan && cameraSelected() && !!photoUrl && !photoFrozen &&
     !doc.hidden && doc.hasFocus?.() !== false && !doc.querySelector?.("main")?.inert && !get("select")?.open;
-  const canPowerOff = () => connection?.sd && connection.ready && connection.standard &&
+  const canPowerOff = () => connection?.sd && connection.ready &&
     videoStopped() && !driving() && !connection.photo && !connection.pendingStop;
   const redraw = () => {
     if (get("pcRetry")) get("pcRetry").disabled = checking || !!connection;
@@ -429,21 +408,16 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
     if (get("transfer")) get("transfer").disabled = !!connection;
     disconnect.textContent = connection && (!connection.device || connection.authorizing) ? "接続を中止" : "Bluetooth を切断";
     if (poweroff) {
-      poweroff.hidden = !connection?.sd || !connection.standard;
+      poweroff.hidden = !connection?.sd || !connection.ready;
       poweroff.disabled = !canPowerOff();
       poweroff.title = videoOff ? "車体を停止してから Pi を終了します" : "先に映像を停止してください";
     }
     for (const button of speedButtons) {
-      const selectable = canChooseSettings();
-      button.disabled = !selectable;
-      const selected = button.dataset.speed === (selectable ? speed : "1");
+      button.disabled = false;
+      const selected = button.dataset.speed === speed;
       button.setAttribute("aria-pressed",String(selected));
     }
-    for (const button of buttons) {
-      const isTurn = button.dataset.turn !== undefined;
-      button.disabled = !connection?.ready || (isTurn && !connection.turns);
-      if (isTurn) button.title = connection?.ready && !connection.turns ? "Pi側を更新すると左折・右折が使えます" : "";
-    }
+    for (const button of buttons) button.disabled = !connection?.ready;
   };
 
   function close(label = "未接続", detail = label) {
@@ -452,7 +426,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
     if (powerDialog?.open) powerDialog.close();
     held.clear();
     drive.cancel();
-    steps.cancel();
+    idle();
     clearTimeout(nextFrame);
     closeExternal("Bluetooth未接続");
     if (c) {
@@ -608,10 +582,8 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
       c.cancelPicker = null;
       if (!stillHere()) return;
       stage("device_selected");
-      if (readMotorPower) {
-        c.power = await readMotorPower();
-        if (!stillHere()) return;
-      }
+      c.power = await readMotorPower();
+      if (!stillHere()) return;
       if (pairSelected) {
         c.authorizing = true;
         status("認証を確認中…");
@@ -675,7 +647,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
             data: await pictures.getCharacteristic(photoUUID(2)),
           };
           try { c.camera.pan = await pictures.getCharacteristic(photoUUID(5)); }
-          catch { /* Old software and fixed cameras can still show JPEGs. */ }
+          catch { /* 固定カメラには左右操作用の特性がない。 */ }
         } catch (error) {
           c.camera = null; // This Pi may have been started without --camera.
           if (stillHere()) record("camera","service_missing "+errorKind(error));
@@ -687,16 +659,15 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
       function connected() {
         c.ready = true;
         stage("ready");
-        record("protocol", c.standard ? "V3" : "PC1");
+        record("protocol", "V3");
         show("pairResult","この PC から Pi に接続できました");
         if (paused) show("pc-status","映像を停止中");
         pcCheck?.classList.remove("warn");
         pcCheck?.classList.add("ready");
         c.lastRx = Date.now();
-        c.connectedLabel = c.sd ? `接続済み · ${c.sd}` :
-          c.standard && c.canHold ? "接続済み · 押して走行" : c.standard ? "接続済み · 旧Pi（短い動作を反復）" : "接続済み · 旧Pi（低速）";
+        c.connectedLabel = c.sd ? `接続済み · ${c.sd}` : "接続済み · 押して走行";
         status(c.connectedLabel);
-        steps.cancel(); // Refresh the connected, stationary state after negotiation.
+        idle();
         if (!c.photo) { schedulePhoto(); void syncExternal(); }
       }
       function negotiate() {
@@ -722,16 +693,12 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
         if (frame?.type === "camera-independent") {
           c.cameraIndependent = true;
         } else if (frame?.type === "live-capable") {
-          // Older Pi firmware gated driving on a live frame. Use its still mode instead.
-          c.canLive = !!c.camera && c.cameraIndependent && !!globalThis.crypto?.subtle;
+          c.canLive = !!c.camera;
         } else if (frame?.type === "live-error") {
           if (c.live) failLive(c);
         } else if (frame?.type === "sd-capable") {
           c.sd = frame.mode;
           record("protocol",input.slice(0,-1));
-        } else if (frame?.type === "turns") {
-          c.turns = true;
-          redraw();
         } else if (frame?.type === "standard-capable") {
           if (!c.ready) c.canStandard = true;
         } else if (frame?.type === "hold-capable") {
@@ -741,17 +708,17 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
         } else if (frame?.type === "hello") {
           if (c.ready || c.switching) return;
           record("notify","PC1");
-          if (c.canStandard) {
-            c.switching = Date.now();
-            c.v3Sent = false;
-            queueMicrotask(negotiate);
-          } else connected();
+          if (!c.canStandard || !c.canHold || !c.canPwm ||
+              (c.camera && !c.cameraIndependent) || (c.canLive && !globalThis.crypto?.subtle)) {
+            close("Pi 側の通信仕様が一致しません。走行を開始できません。");
+            return;
+          }
+          c.switching = Date.now();
+          c.v3Sent = false;
+          queueMicrotask(negotiate);
         } else if (frame?.type === "standard-ready" && c.switching && c.v3Sent) {
           c.switching = 0;
-          c.standard = c.turns = true;
           connected();
-        } else if (frame?.type === "ok") {
-          steps.report("OK");
         } else if (frame?.type === "sample") {
           c.lastRx = Date.now();
           // 現在の停止条件を表示する。最終的な走行可否は Pi が指令受信時に判定する。
@@ -772,8 +739,6 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
         } else if (frame?.type === "status") {
           if (frame.expired) {
             close(frame.label);
-          } else if (steps.active && frame.code === "XT") {
-            steps.report("XT");
           } else {
             if (driving()) stop();
             c.lastRejection = ["XL","XO"].includes(frame.code) ? frame.code : null;
@@ -790,7 +755,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
         if (c.switching) {
           if (Date.now()-c.switching > 1000) {
             record("error","V3_timeout");
-            close("速度・ステップ設定の接続確認ができませんでした");
+            close("走行機能の接続確認ができませんでした");
           }
           else negotiate();
           return;
@@ -820,12 +785,9 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
   // ペアリングの名前照合が失敗しても、いつもの接続ボタンで機器を選べる。
   connect.addEventListener("click", connectDevice);
 
-  function command(frame) {
+  function command(dir) {
     const c = connection;
     if (!c?.ready || !manualAvailable()) return false;
-    if ((frame === "PT1#" || frame === "PU1#") && !c.turns) return false;
-    const dir=standardDirection[frame.slice(0,-1)];
-    if (!c.standard || !c.canHold) return steps.hold(dir,speed,!c.standard);
     if (c.pendingStop || !drive.start(dir)) return false;
     if (get("activity")) get("activity").textContent=directionLabel[dir];
     for (const b of buttons) b.classList?.toggle("pressed",b.dataset.dir===dir);
@@ -833,11 +795,10 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
     return true;
   }
   for (const button of buttons) {
-    if (button.dataset.command === "0#") button.addEventListener("click",stop);
-    else held.pointer(button,button.dataset.command);
+    if (button.dataset.dir === "0") button.addEventListener("click",stop);
+    else held.pointer(button,button.dataset.dir);
   }
   for (const button of speedButtons) button.addEventListener("click", () => {
-    if (!canChooseSettings()) return;
     if (driving()) stop();
     speed = button.dataset.speed;
     redraw();
@@ -846,7 +807,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
     if (get("select")?.open || powerDialog?.open || event.isComposing || event.defaultPrevented) return;
     const editable = event.target?.closest?.("input,textarea,select,[contenteditable]");
     if (event.code === "Escape" || (event.code === "Space" && !editable &&
-        !event.target?.closest?.("button:not([data-command]),a"))) {
+        !event.target?.closest?.("button:not([data-dir]),a"))) {
       if (!connection?.ready) return;
       event.preventDefault();
       if (!event.repeat) stop();
@@ -893,7 +854,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
   function schedulePhoto(delay = 0) {
     clearTimeout(nextFrame);
     if (canAcquire(connection)) {
-      nextFrame = setTimeout(connection.canLive && connection.standard ? startLive : takePhoto, delay);
+      nextFrame = setTimeout(connection.canLive ? startLive : takePhoto, delay);
     }
   }
 
@@ -915,8 +876,14 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
     record("camera","live_failed");
     endLive(c);
     c.liveFailures=(c.liveFailures||0)+1;
-    if (c.liveFailures>=2) c.canLive=false;
-    photoStatus.textContent = c.canLive ? "映像の再接続を待っています" : "画像を順次取得します";
+    if (c.liveFailures>=2) {
+      paused=true;
+      pauseVideo.textContent="映像を再開";
+      photoStatus.textContent="連続映像の取得失敗";
+      redraw();
+      return;
+    }
+    photoStatus.textContent = "映像の再接続を待っています";
     schedulePhoto(retryMs);
   }
 
@@ -1078,6 +1045,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
       photoStatus.textContent = "映像を停止中";
     } else {
       const c = connection;
+      if (c) c.liveFailures=0;
       photoStatus.textContent = !c ? "Bluetooth未接続" : c.camera
         ? "画像待ち…" : "車載カメラ無効";
       if (pcStatus) pcStatus.textContent = c ? "外部カメラ待機中" : "Bluetooth未接続";
@@ -1170,12 +1138,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
     held.clear();
     const moving = !!drive.active;
     drive.cancel();
-    if (steps.active) steps.cancel();
-    if (moving) {
-      if (get("activity")) get("activity").textContent = "停止中";
-      for (const b of buttons) b.classList?.toggle("pressed",false);
-      redraw();
-    }
+    if (moving) idle();
     const c = connection;
     if (!c?.ready) return;
     c.motionWaiting=false;

@@ -95,14 +95,11 @@
       if (!result?.done) throw Error(result?.error || 'ドライブを選び直してください。')
       let detail = 'Windows で安全に取り外してください。'
       if (result.configured === true) {
-        const mode = result.drive ? '実車・センサーと手動走行' : '模擬・走行なし'
-        detail = '初回設定済み（日本・11ch・' + mode + '）。' + detail +
-          '\n車輪を浮かせて起動し、自動再起動後にリモコンから接続してください。'
-      } else if (result.configured === false) {
-        detail = '初回設定は未実施です。このままでは接続できません。「使い方」の初回設定を行ってください。'
+        detail = '初回設定済み（実車・手動走行／日本・11ch）\n' + detail +
+          '\n車輪を浮かせて起動し、自動再起動後に「Wi-Fi Direct で接続」を押してください。'
       }
       message('書き込みと読み戻し照合が完了しました。\n' + detail +
-        '\nフォーマットを求められたらキャンセルします。', result.configured === false ? 'warn' : 'ok')
+        '\nフォーマットを求められたらキャンセルします。', 'ok')
     } catch (error) {
       message(error.message,'error')
     } finally {

@@ -36,16 +36,9 @@ async function ensureProfile(base = root) {
   const existing = await readSettings(file);
   if (existing) return existing;
 
-  // 旧配置の設定があるときは参照先だけを引き継ぐ。認証ファイルは移動・複製しない。
-  const previous = await readSettings(path.join(base, filename));
-  const settings = previous ? {
-    ...previous,
-    certificate: path.resolve(base, previous.certificate),
-    tokenFile: path.resolve(base, previous.tokenFile),
-  } : defaults;
   try {
     await fs.mkdir(dir, {recursive:true, mode:0o700});
-    await fs.writeFile(file, JSON.stringify(settings, null, 2) + "\n", {encoding:"utf8", flag:"wx", mode:0o600});
+    await fs.writeFile(file, JSON.stringify(defaults, null, 2) + "\n", {encoding:"utf8", flag:"wx", mode:0o600});
   } catch (error) {
     if (error.code === "EEXIST") {
       const other = await readSettings(file);
@@ -53,7 +46,7 @@ async function ensureProfile(base = root) {
     }
     throw Error(".aidiy\\frontend_robo に接続設定を作成できません。書き込み権限を確認してください。");
   }
-  return settings;
+  return {...defaults};
 }
 
 async function config(base = root) {

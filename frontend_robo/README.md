@@ -1,8 +1,14 @@
 # frontend_robo：Tiny:bit / PieCar-BT / PieCar-Direct / esp32dsp（実験的機能）
 
+**図入りの日本語ガイド**　[Tiny:bit](./tinybit/_index.html) ／ [PieCar](./piecar/_index.html) ／ [ESP32 Display](./esp32dsp/_index.html)　各フォルダの `_index.html` をブラウザーで開けます。
+
 `frontend_robo` は、micro:bit V2 搭載の Tiny:bit / Tiny:bit Plus 用に、PC リモコン、複合ファームウェア、使い方をまとめた実験的機能です。AiDiy の標準セットアップ・一括起動には含まれません。実装の入口は [AGENTS.md](./AGENTS.md)、実機なしの確認は [セルフテスト](../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_tinybit,実験的機能編.md) を参照してください。
 
-[esp32dsp（実験的機能）](./esp32dsp/README.md) は、ideaspark 2.8インチへBLEで画像とメッセージを表示します。PC起動は `aidiy_esp32dsp`。セットアップ・ビルド・クリーンアップの対象は `--target esp32dsp` です。
+[ESP32 Display（実験的機能）](./esp32dsp/_index.html) は、ideaspark 2.8インチへBLEで画像とメッセージを表示します。[リモコンの使い方](./esp32dsp/aidiy_esp32dsp/_index.html) を参照してください。PC起動は `aidiy_esp32dsp`。セットアップ・ビルド・クリーンアップの対象は `--target esp32dsp` です。
+
+## 共通プロトコルの設計
+
+[AiDiy Robo 0.10.0](./protocol/README.md) に、機器の発見、命令・引数の定義、動作の確認と停止をまとめています。人型ロボットなどの通信例と [PieCar Direct への適用](./piecar_direct/プロトコル.md) を含みます。各製品の現行の操作手順は以下を参照してください。
 
 ## 共通の準備・ビルド・片付け
 
@@ -17,14 +23,16 @@
 
 自動実行では `--auto` または `--target all` で全対象、`--target tinybit` / `--target piecar-bt` / `--target piecar-direct` / `--target esp32dsp` で個別を確認なしで実行します。AiDiy本体の標準setupとは独立しています。本体ルートの `_cleanup.py` は専用作業環境がある場合に限り Robo の削除選択を表示し、`--auto` では既存の Robo クリーンアップを実行します。共有の `~/.aidiy` や配布用イメージは残します。
 
-| 対象 | 準備・生成 | 明示的に配布物を更新 |
+| 対象 | 準備・生成 | ビルド操作 |
 | --- | --- | --- |
-| Tiny:bit | Python・Electron・MakeCode、複合HEXのビルド | `python _build.py --apply` |
-| [PieCar BT](./piecar_bt/README.md) | 独立Electron、Python、起動用 `piecar_bt.img` | `python _build.py --replace-piecar` |
-| [PieCar Direct](./piecar_direct/README.md) | 独立Electron、Python、起動用 `piecar_direct.img` | `python _build.py --replace-piecar-direct` |
-| [esp32dsp](./esp32dsp/README.md) | 独立Electron、Arduinoファームウェア | `python _build.py --target esp32dsp`（USB書き込みは別） |
+| Tiny:bit | Python・Electron・MakeCode、複合HEXのビルド | `python _build.py --target tinybit`（転送用への反映は `--apply`） |
+| [PieCar BT](./piecar_bt/README.md) | 独立Electron、Python、起動用 `piecar_bt.img` | `python _build.py --target piecar-bt` |
+| [PieCar Direct](./piecar_direct/README.md) | 独立Electron、Python、起動用 `piecar_direct.img` | `python _build.py --target piecar-direct` |
+| [esp32dsp](./esp32dsp/_index.html) | 独立Electron、Arduinoファームウェア | `python _build.py --target esp32dsp`（USB書き込みは別） |
 
-PieCar の各フォルダで `python _build.py` を実行すると起動用イメージを作成します。既存ファイルは照合のみで、更新は `--replace` を付けたときだけ行います。上位から両版を作り直すには `python _build.py --target piecar --replace-piecar --replace-piecar-direct` を実行します。セットアップ・ビルド・クリーンアップではSDカードに書き込みません。クリーンアップは生成済みイメージと公式OSキャッシュを残します。
+PieCar は `python _build.py --target piecar` で BT と Direct の両版を確認し、ソースの変更や生成物の不足がある版だけを作り直します。各機種のフォルダでは `python _build.py` で同じ処理を行います。変更がなくても作り直す場合は、上位から BT は `python _build.py --replace-piecar`、Direct は `python _build.py --replace-piecar-direct` を実行します。
+
+セットアップ・ビルド・クリーンアップでは SD カードに書き込みません。クリーンアップは生成済みイメージと公式 OS キャッシュを残します。
 
 Windows の両リモコンで、車体から切断して右下の「SD書き込み」を開きます。起動イメージは機種ごとに固定です。対象ドライブを選んで書き込むと **カード全体のデータが消えます**。[生成先、書き込みと照合の手順](./piecar/README.md#起動用sdの作成) を参照してください。
 
@@ -41,7 +49,7 @@ Windows の両リモコンで、車体から切断して右下の「SD書き込�
 | 車体に接続せず診断 | `aidiy_tinybit --diagnostics` | `aidiy_piecar_bt --diagnostics` |
 | 車体側 | micro:bit V2 に TB9 の HEX を USB 転送 | Raspberry Pi 3B に OS 入りの microSD |
 | 初回の接続 | リモコンで micro:bit を選択 | Windows で AiDiy PieCar BT を追加し、リモコンで選択 |
-| 起動モーション | 同梱の TB9 は光と音の後、距離・黒線に関係なく左右へ短く回転 | 実機版 v3 は距離・ラインに関係なく左右へ短く回転 |
+| 起動モーション | 同梱の TB9 は光と音の後、距離・黒線に関係なく左右へ短く回転 | [Bluetooth 版 SD v4](./piecar_bt/_index.html#start) の実車初期設定では距離・ラインに関係なく左右へ短く回転し、超音波センサーが首振り |
 | 車載映像 | Wi-Fi、対応版は顔追跡あり | Bluetooth で自動更新。走行操作中は一時停止し、停止指令の送信後に再開 |
 | 距離とライン | 条件により停止後に短く後退 | 全点黒や前方接近で停止。自動後退なし |
 | 終了 | 車体停止と切断を確認 | 車体と映像を止めて「Pi を終了」。OS の終了を待つ |
@@ -50,13 +58,15 @@ Windows の両リモコンで、車体から切断して右下の「SD書き込�
 
 ## PieCar の構成と起動
 
+初めての方は [PieCar 総合ガイド](./piecar/_index.html) で車体と起動用 SD を確認してください。準備済みなら [Bluetooth 版の操作](./piecar_bt/aidiy_piecar_bt/_index.html) ／ [Wi-Fi Direct 版の操作](./piecar_direct/aidiy_piecar_direct/_index.html) を開きます。
+
 - [`piecar/`](./piecar/README.md)：メーカー情報・共通素材・共通車体モジュール
 - [`piecar_bt/`](./piecar_bt/README.md)：Bluetooth版・SDビルド
 - [`piecar_direct/`](./piecar_direct/README.md)：Windows Wi-Fi Direct版
 
 以下はBluetooth版の手順です。Direct版は独立した [setup／build／cleanup](./piecar_direct/README.md#Windows) を使用します。
 
-Bluetooth版の起動名は `aidiy_piecar_bt` です。更新後は `python _setup.py --target piecar-bt` を実行し直してください。このチェックアウトが作った旧ランチャーだけを解除します。Bluetooth の機器名は「AiDiy PieCar BT」です。旧名「AiDiy PieCar」で動いているSDは車体側の更新も必要です。[Bluetooth版の手順](./piecar_bt/aidiy_piecar_bt/README.md)を確認してください。Wi-Fi Direct 版は「AiDiy PieCar Wi-Fi」です。
+Bluetooth版の起動名は `aidiy_piecar_bt`、機器名は「AiDiy PieCar BT」です。[Bluetooth版の手順](./piecar_bt/aidiy_piecar_bt/README.md)を確認してください。Wi-Fi Direct版の起動名は `aidiy_piecar_direct`、機器名は「AiDiy PieCar Wi-Fi」です。
 
 Pi の電源投入だけで使う場合は [OS 入り起動用イメージ](./piecar_bt/aidiy_piecar_bt/README.md#画面なしで起動する) を使います。OSOYOO V4.0 の Model X ＋ PWM HAT V1.0 用の `piecar_bt.img` は起動時にセンサー値に関係なく左右に短く回転します。初回は車輪を浮かせてください。PC から Bluetooth で接続し、起動ごとに最初に接続したペアリング済みの1台が操作できます。`piecar-fat32.img` は配布専用です。
 
@@ -87,8 +97,6 @@ MakeCode のネイティブ HEX をまだ取得していない環境では、ビ
 Electron は AiDiy 共通のセットアップ処理で、同じバージョンと OS・CPU に対応した `~/.aidiy/cache/electron` の ZIP を再利用します。展開先は `tinybit/.tinybit` です。`_cleanup.py` は共有 ZIP を残します。`frontend_robo` のみを別の PC にコピーし、共通スクリプトがない場合は Electron 標準のインストーラーを使います。
 
 ## tinybit の構成
-
-旧配置から更新した場合は、リモコンを閉じてからこのフォルダの一つ上の `frontend_robo` で `python _setup.py --target tinybit` を実行してください。新しい専用環境とランチャーを作り直します。旧フォルダに残った専用環境は自動で削除しません。
 
 | 保存先 | 内容 |
 | --- | --- |
@@ -135,4 +143,4 @@ Yahboom のロボットカー Tiny:bit を Bluetooth で操作するための資
 
 V2 用ファイルの SHA-256 は `BAE5CA0DFCE3364835A6B96F5FA4357D6B24270C43858CA2ED7E5A3D5F9399DD` です。
 
-Windows内蔵無線の [Wi-Fi Direct版 aidiy_piecar_direct](./piecar_direct/README.md) は別の実験機能です。Bluetooth版の `aidiy_piecar_bt` とは別に準備します。[aidiy_piecar.cmd](./aidiy_piecar.cmd) は Direct 版を起動します。
+Windows内蔵無線の [Wi-Fi Direct版 aidiy_piecar_direct](./piecar_direct/README.md) は別の実験機能です。Bluetooth版の `aidiy_piecar_bt` とは別に準備します。[aidiy_piecar_direct.cmd](./aidiy_piecar_direct.cmd) で Direct 版を起動します。

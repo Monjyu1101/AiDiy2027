@@ -1,6 +1,6 @@
 const {test}=require("node:test");
 const assert=require("node:assert/strict");
-const {endpoint,parseFrames}=require("../aidiy_piecar_direct/remote/transport.cjs");
+const {endpoint,parseFrames,discoveryMessages}=require("../aidiy_piecar_direct/remote/transport.cjs");
 function packet(n){
   const b=Buffer.from([0,0,0,0,0,0,0,4,255,216,255,217]);b.writeUInt32BE(n);return b;
 }
@@ -20,6 +20,22 @@ test("requires one exact native endpoint pair",()=>{
    assert.throws(()=>endpoint(bad,good.remote));
  }
 });
+test("Windowsの分割・連結された検索進捗と最終アドレスを分け、識別情報は出さない",()=>{
+ const stages=[];
+ const parse=discoveryMessages(text=>stages.push(text));
+ assert.equal(parse('{"stage":"sea'),undefined);
+ const pairs=[{local:"172.31.250.20",remote:"172.31.250.1"}];
+ assert.deepEqual(parse('rch","attempt":2,"limit":8}\r\n{"stage":"pairing","private":"private-name"}\n'+
+   '{"stage":"link"}\n{"stage":"ip"}\r\n'+JSON.stringify(pairs)+'\r\n'),pairs);
+ assert.match(stages[0],/自動検索中.*2 \/ 8/);
+ assert.match(stages[1],/ペアリング/);
+ assert.match(stages[2],/接続中/);
+ assert.match(stages[3],/アドレス/);
+ assert.doesNotMatch(stages.join(" "),/private-name|172\.31/);
+ for (const line of ['{}','null','bad','{"stage":"search","attempt":9,"limit":8}','x'.repeat(8200)]) {
+   assert.throws(()=>discoveryMessages(()=>assert.fail())(line+'\n'),/Wi-Fi Direct/);
+ }
+});
 test("fragmented and combined TLS chunks keep video frames in order",()=>{
  const frames=[];const parse=parseFrames((id,buf)=>frames.push([id,buf.length]));
  const combined=Buffer.concat([packet(1),packet(2)]);
@@ -31,12 +47,28 @@ test("invalid size or JPEG rejected",()=>{
  const sanitized=packet(1);sanitized[11]=0;assert.throws(()=>parseFrames(()=>{})(sanitized));
 });
 
-const {waitForTransport,radioHint,connectionMessage,openTransport}=require("../aidiy_piecar_direct/remote/transport.cjs");
+const {waitForTransport,radioHint,connectionMessage,openTransport,registrationError}=require("../aidiy_piecar_direct/remote/transport.cjs");
+
+test("検出後の登録失敗は検索失敗と区別し、原因を断定せずチャンネルを示す",async()=>{
+ const failure=status=>registrationError("WFD_PAIRING_RESULT_"+status);
+ const hint=async()=>"PCは5GHz・36ch、SDの標準は11chです。";
+ const message=await connectionMessage(failure("Failed"),hint);
+ assert.match(message.message,/車体を検出.*登録に失敗.*36ch.*11ch/);
+ assert.doesNotMatch(message.message,/デバイスの追加|見つかりません/);
+ for (const reason of ["AccessDenied","RemoteDeviceHasAssociation","TooManyConnections","NotReadyToPair"]) {
+   const error=failure(reason);
+   assert.equal(await connectionMessage(error,()=>assert.fail()),error);
+   assert.match(error.message,/車体を検出/);
+ }
+ assert.doesNotMatch(failure("private-name").message,/private-name/);
+ assert.match((await connectionMessage(failure("Failed"),async()=>"")).message,/SDの登録PC/);
+});
 
 test("一つの無線で同時1チャンネルかつ5GHzの場合のみ3B向けの注意を表示する",()=>{
  const bands="    SSID : private-network\r\n    Band : 5 GHz\r\n    Channel : 36\r\n";
  const caps="    Number of Concurrent Channels Supported     : 1\r\n";
  assert.match(radioHint(bands,caps),/5GHz.*1チャンネル.*3B/);
+ assert.match(radioHint(bands,caps),/36ch.*11ch/);
  assert.doesNotMatch(radioHint(bands,caps),/private-network/);
  assert.equal(radioHint(bands.replace("5 GHz","2.4 GHz"),caps),"");
  assert.equal(radioHint(bands,caps.replace("1","2")),"");

@@ -119,6 +119,8 @@ def setup_reuse(root, work, *, outputs=()):
 
     inputs = (root, ROBO / "desktop", *sorted(ROBO.glob("_*.py")),
               ROBO / "tinybit/package.json", ROBO / "tinybit/package-lock.json")
+    if root.name == "piecar_direct":
+        inputs += (ROBO / "protocol",)
     cache = SetupReuse(work, sources=inputs, required_packages=False,
                        outputs=(work / "package.json", *electron_files(work), *outputs))
     return cache, MESSAGE

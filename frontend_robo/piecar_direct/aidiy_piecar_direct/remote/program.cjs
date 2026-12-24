@@ -5,11 +5,11 @@ const path = require("node:path");
 const os = require("node:os");
 const {createHash,createPrivateKey,sign,verify,randomUUID}=require("node:crypto");
 const base=path.join(os.homedir(),".aidiy","frontend_robo");
-const queue="piecar-direct-update.json";
-const initial="piecar-direct-monitor.json";
+const queue="piecar-direct-update-v2.json";
+const initial="piecar-direct-monitor-v2.json";
 const app=path.resolve(__dirname,"../../raspi/direct_app.py");
 const monitor=path.resolve(__dirname,"../../../piecar/raspi/piecar_monitor.py");
-const format="piecar-direct-app-v1";
+const format="piecar-direct-app-v2";
 const hash=data=>createHash("sha256").update(data).digest("hex");
 const device=ca=>hash(ca.toString("ascii").replace(/\r\n/g,"\n"));
 const message=(id,info)=>Buffer.from([format,id,info.v,info.sha,""].join("\n"),"ascii");
@@ -42,12 +42,27 @@ async function staged(ca,dir=base) {
   return await readProgram(ca,dir,queue) ?? await readProgram(ca,dir,initial);
 }
 
+// SD 初回準備の device_bundle.py と同じ並びで一式を署名する。
+async function application(read) {
+  const root=path.dirname(app), folder=path.join(root,"機器");
+  const names=Object.keys(JSON.parse(await read(path.join(root,"commands.json"))));
+  const files=(await fs.readdir(folder)).filter(name=>name.endsWith(".py"));
+  if ((await fs.lstat(folder)).isSymbolicLink() || files.length!==names.length ||
+      names.some(name=>!/^\p{ID_Start}\p{ID_Continue}*$/u.test(name) || !files.includes(name+".py"))) {
+    throw Error("機器名と命令定義が一致しません。");
+  }
+  const parts=[await read(monitor)];
+  for(const name of names) parts.push("# "+name+".py\n"+await read(path.join(folder,name+".py")));
+  parts.push(await read(app));
+  return parts.join("\n");
+}
+
 async function stage(dir=base,sourceFile=null) {
   const ca=await file(path.join(dir,"piecar-direct-cert.pem"),16384);
   const key=createPrivateKey(await file(path.join(dir,"piecar-direct-signing.pem"),4096));
   if(key.asymmetricKeyType!=="ed25519") throw Error("署名鍵を確認してください。");
   const read=async name=>new TextDecoder("utf-8",{fatal:true}).decode(await file(name,32768)).replace(/\r\n/g,"\n");
-  const source=Buffer.from(sourceFile ? await read(sourceFile) : await read(monitor)+"\n"+await read(app));
+  const source=Buffer.from(sourceFile ? await read(sourceFile) : await application(read));
   if(source.length>32768) throw Error("車体アプリは表示プログラム込みで32 KiBまでです。");
   const id=device(ca), info={v:Date.now(),sha:hash(source),size:source.length};
   const signed=sign(null,message(id,info),key);

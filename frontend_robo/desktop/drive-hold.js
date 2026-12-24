@@ -42,7 +42,7 @@ if (typeof module !== "undefined") module.exports = {createRoboHold};
 
 // At most one outstanding write. A late timer must never replay an old operation.
 function createRoboMotionTimer({send, onFailure, period=1000, clock=()=>performance.now(),
-  defer=setTimeout, clear=clearTimeout}) {
+  directions=new Set("ABCDEF"), defer=setTimeout, clear=clearTimeout}) {
   let run=null, timer;
   function cancel() { run=null; clear(timer); }
   function fail(current) {
@@ -71,7 +71,7 @@ function createRoboMotionTimer({send, onFailure, period=1000, clock=()=>performa
     cancel,
     get active() { return run?.direction; },
     start(direction) {
-      if (run || !/^[A-F]$/.test(direction)) return false;
+      if (run || !directions.has(direction)) return false;
       run={direction,first:true};
       void pulse(run,clock());
       return true;

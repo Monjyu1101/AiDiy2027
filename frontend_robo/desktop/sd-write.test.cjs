@@ -13,8 +13,7 @@ function setup(kind = 'piecar', options = {}) {
     win:{isDestroyed:()=>false,setProgressBar:n=>records.bars.push(n)},
     dialog:{showMessageBox:async (win, settings)=>{
       records.prompts.push(settings)
-      const mode = settings.title === 'Wi-Fi Direct の初回設定'
-      return {response:(mode ? records.mode : undefined) ?? records.response ?? settings.cancelId}
+      return {response:records.response ?? settings.cancelId}
     }},
     shell:{openExternal:async url=>records.opened.push(url)},
     run:async (env,args,progress)=>{
@@ -24,8 +23,8 @@ function setup(kind = 'piecar', options = {}) {
       assert.equal(writer.writing,true)
       progress({phase:'write',percent:53})
       if (records.fail) throw Error('読み戻し失敗')
-      return args[0].startsWith('write-setup') && !records.missingSetup ?
-        {done:true,configured:true,drive:records.ack ?? (args[0]==='write-setup-drive')} : {done:true}
+      return args[0]==='write-setup-drive' && !records.missingSetup ?
+        {done:true,configured:true,drive:records.ack ?? true} : {done:true}
     },...options})
   return {writer,records,data,product}
 }
@@ -53,53 +52,58 @@ for (const kind of ['piecar','piecar-direct']) {
     assert.match(prompt.message,/E: bootfs.*カード全体を消去/)
     assert.match(prompt.detail,/ディスク 2.*USB SD Reader.*32\.23 GB/)
     assert.ok(prompt.detail.includes(product+'.img'))
-    assert.match(prompt.detail,kind==='piecar'?/車輪を浮かせて/ : /初回設定/)
+    assert.match(prompt.detail,kind==='piecar'?/車輪を浮かせて/ : /ペアリング.*認証情報/)
     records.response=1
     const writing=writer.write(key)
     assert.equal(await writer.write(key),false)
     assert.equal(await writer.list(),false)
-    assert.deepEqual(await writing,kind === 'piecar-direct' ? {done:true,configured:true,drive:false} : {done:true})
+    assert.deepEqual(await writing,kind === 'piecar-direct' ? {done:true,configured:true,drive:true} : {done:true})
     assert.deepEqual(records.progress,[['PieCarSD進捗',{phase:'write',percent:53}]])
     assert.equal(records.bars.at(-1),-1)
     assert.equal(writer.writing,false)
     assert.equal(await writer.write(key),false)
-    assert.deepEqual(records.args[1],[kind === 'piecar-direct' ? 'write-setup' : 'write',product,data.cards[0].id,data.sha])
+    assert.deepEqual(records.args[1],[kind === 'piecar-direct' ? 'write-setup-drive' : 'write',product,data.cards[0].id,data.sha])
     assert.equal(records.args.length,2)
   })
 }
 
-test('Direct の初回設定とイメージのみを区別し、設定の完了通知がない場合は成功にしない',async()=>{
+test('Direct は一度の消去確認でこのPCとのペアリング設定と実車の手動走行を準備する',async()=>{
   const {writer,records}=setup('piecar-direct')
-  records.response=2
-  const list=await writer.list()
-  assert.match(list.note,/日本.*11ch.*模擬.*退避/)
-  assert.deepEqual(await writer.write(list.cards[0].key),{done:true,configured:false,drive:false})
-  assert.equal(records.args[1][0],'write')
-  assert.match(records.prompts[0].buttons[2],/イメージのみ/)
   records.response=1
-  records.missingSetup=true
-  assert.match((await writer.write((await writer.list()).cards[0].key)).error,/初回設定の完了/)
-  const bt=setup()
-  bt.records.response=2
-  assert.deepEqual(await bt.writer.write((await bt.writer.list()).cards[0].key),{cancelled:true})
-  assert.equal(bt.records.args.length,1)
+  const list=await writer.list()
+  assert.match(list.note,/このPC.*ペアリング.*日本.*11ch.*実車.*手動走行.*起動・接続時は停止/)
+  assert.doesNotMatch(list.note,/模擬|イメージのみ/)
+  assert.deepEqual(await writer.write(list.cards[0].key),{done:true,configured:true,drive:true})
+  assert.equal(records.args[1][0],'write-setup-drive')
+  assert.equal(records.prompts.length,1)
+  const [prompt]=records.prompts
+  assert.deepEqual(prompt.buttons,['キャンセル','消去して書き込む'])
+  assert.equal(prompt.defaultId,0)
+  assert.equal(prompt.cancelId,0)
+  assert.match(prompt.detail,/全パーティション.*元に戻せません/)
+  assert.match(prompt.detail,/認証情報.*退避/)
+  assert.match(prompt.detail,/手動走行.*起動・接続時は停止/)
+  assert.match(prompt.detail,/車輪を浮かせて/)
 })
 
-test('Direct の実車モードを明示的に選んだ場合だけ有効にして完了通知も照合する', async()=>{
-  const {writer,records}=setup('piecar-direct')
-  records.response=1
-  records.mode=0
-  const key=(await writer.list()).cards[0].key
-  assert.deepEqual(await writer.write(key),{cancelled:true})
-  assert.equal(records.args.length,1)
-  const mode=records.prompts.at(-1)
-  assert.equal(mode.defaultId,mode.cancelId)
-  assert.match(mode.buttons[2],/実車.*センサー.*手動走行/)
-  records.mode=2
-  assert.deepEqual(await writer.write(key),{done:true,configured:true,drive:true})
-  assert.equal(records.args.at(-1)[0],'write-setup-drive')
-  records.ack=false
-  assert.match((await writer.write((await writer.list()).cards[0].key)).error,/初回設定の完了/)
+test('Direct は初回設定の未完了や実車設定の不一致を成功にしない',async()=>{
+  for (const result of [{missingSetup:true},{ack:false}]) {
+    const {writer,records}=setup('piecar-direct')
+    Object.assign(records,result,{response:1})
+    assert.match((await writer.write((await writer.list()).cards[0].key)).error,/初回設定の完了/)
+    assert.deepEqual(records.args.map(([op])=>op),['list','write-setup-drive'])
+  }
+})
+
+test('BT も Direct も確認以外の応答では書き込まない',async()=>{
+  for (const kind of ['piecar','piecar-direct']) {
+    for (const response of [2,3,-1]) {
+      const {writer,records}=setup(kind)
+      records.response=response
+      assert.deepEqual(await writer.write((await writer.list()).cards[0].key),{cancelled:true})
+      assert.equal(records.args.length,1)
+    }
+  }
 })
 
 test('一覧更新・接続開始・照合不良では書き込みを行わない', async()=>{
@@ -117,11 +121,14 @@ test('一覧更新・接続開始・照合不良では書き込みを行わな�
   data.image='piecar_bt.img'
   assert.match((await writer.list()).error,/確認できません/)
   data.image='piecar_direct.img'
-  data.error='イメージがありません'
-  assert.match((await writer.list()).error,/piecar_direct.*_build\.py/)
+  data.error='piecar_direct.img を確認できません。frontend_robo/piecar_direct で python _build.py を実行してください。'
+  assert.equal((await writer.list()).error,data.error)
+  data.error='プロトコルが一致しません。frontend_robo で python _build.py --target piecar-direct を実行してください。'
+  assert.equal((await writer.list()).error,data.error)
+  assert.equal(await writer.write(second.cards[0].key),false)
   delete data.error
   data.sha=''
-  assert.match((await writer.list()).error,/_build\.py/)
+  assert.match((await writer.list()).error,/_build\.py --check/)
   assert.ok(records.args.every(([op])=>op==='list'))
 })
 
@@ -137,6 +144,12 @@ test('読み戻しエラーは失敗として返す。再試行は一覧の更�
 })
 
 test('Windows 以外では手動手順。選択なし・未対応製品では書き込まない',async()=>{
+  const direct=setup('piecar-direct',{platform:'linux'})
+  assert.equal(await direct.writer.list(),false)
+  assert.deepEqual(direct.records.prompts[0].buttons,['閉じる'])
+  assert.match(direct.records.prompts[0].message,/Windows PC/)
+  assert.equal(direct.records.opened.length,0)
+  assert.equal(direct.records.args.length,0)
   const {writer,records}=setup('piecar',{platform:'linux'})
   assert.equal(await writer.list(),false)
   assert.equal(await writer.write('anything'),false)

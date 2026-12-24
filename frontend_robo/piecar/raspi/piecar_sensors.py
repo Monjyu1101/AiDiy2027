@@ -71,9 +71,10 @@ class OsoyooSensors:
             except OSError:
                 lines.append("-")
         with self.lock:
-            distance = (self.last[1] if self.last is not None
-                        and self.clock() - self.last[0] <= STALE else None)
-        return Reading(distance, "".join(lines))
+            age = self.clock() - self.last[0] if self.last is not None else None
+            fresh = age is not None and 0 <= age <= STALE
+            distance = self.last[1] if fresh else None
+        return Reading(distance, "".join(lines), round(age * 1000) if fresh else None)
 
     def close(self):
         self.cleanup.close()

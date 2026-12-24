@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' data:; base-uri 'none'">
+<title>プログラム転送 ｜ AiDiy ESP32 Display Control</title>
+<link rel="stylesheet" href="../guide.css">
+</head>
+<body>
+<header><div><a class="brand" href="../_index.html">AiDiy <b>ESP32 Display</b> Control</a>
+<nav aria-label="資料一覧">
+<a href="../_index.html">総合ガイド</a>
+<a href="../0_hardware/_index.html">本体とSD</a>
+<a href="../1_通信_bluetooth/_index.html">Bluetooth</a>
+<a href="../2_表示デモ/_index.html">表示デモ</a>
+<a href="../3_プログラムガイド/_index.html" aria-current="page">プログラム転送</a>
+<a href="../aidiy_esp32dsp/_index.html">リモコン</a>
+</nav></div></header>
+<main id="top">
+<p class="eyebrow">IDEASPARK　/　2.8″ TOUCH　 ·　 03</p>
+<h1>USBでプログラムを転送する</h1>
+<p>初めてAiDiy版を入れるときと、ファームウェアを更新するときに使います。文字や写真を変えるときは、<a href="../aidiy_esp32dsp/_index.html#edit">リモコンの「本体に表示」</a>を使います。</p>
+<aside><b>「プログラム転送」は書き込みと照合だけを行います。</b> 自動バックアップはありません。この本体の<a href="../0_hardware/初回設定メモ.html#backup">出荷時の控え</a>はPCと付属microSDに保存済みです。</aside>
+<nav class="contents" aria-label="このページの目次">
+  <a href="#transfer">転送する</a><a href="#progress">進捗の見方</a><a href="#trouble">困ったとき</a><a href="#backup">手動バックアップ</a><a href="#build">開発者向け</a>
+</nav>
+
+<h2 id="transfer">Windowsのリモコンから転送する</h2>
+<ol>
+  <li>初めてのPCでは<a href="../aidiy_esp32dsp/_index.html#pc">セットアップ</a>を済ませます。<a href="../0_hardware/_index.html">ideaspark 2.8インチ Touch版</a>をデータ通信対応のUSBケーブルでPCに直接つなぎます。通常はSDカードやボタン操作は不要です。</li>
+  <li>シリアルモニターを閉じ、Bluetooth接続中なら切断します。<code>frontend_robo\aidiy_esp32dsp.cmd</code> を開きます。</li>
+  <li>画面下の「USB 接続」に <b>COM番号 · CH340</b> が出るのを確認します。複数の機器がある場合は、本体のCOM番号を選びます。</li>
+  <li>右下の<b>「プログラム転送」</b>を押します。確認画面でCOM番号を確かめ、<b>「転送する」</b>を押します。現在のプログラムがAiDiy版に置き換わります。</li>
+  <li>「転送・照合完了」が出るまでUSBを抜かずに待ちます。本体の再起動後、液晶に <b>AiDiy ESP32 Display</b> と「Bluetooth ready」が出たら、<a href="../1_通信_bluetooth/_index.html">Bluetoothで接続</a>します。</li>
+</ol>
+
+<h2 id="progress">進捗の見方</h2>
+<figure class="examples">
+  <a href="書き込み.png"><img src="書き込み.png" width="1224" height="102" alt="書き込み中の画面例。56 / 107区間を転送し、送信量は約52%。"></a>
+  <figcaption>書き込み中の例です。区間数は更新する領域と圧縮後のデータ量で変わります。</figcaption>
+</figure>
+<dl>
+  <dt>変更箇所を確認中</dt><dd>アプリの先頭4 KiBで対象を確認し、本体と転送ファイルを比較します。内容が等しい領域の書き込みは省略します。</dd>
+  <dt>書き込み中</dt><dd>「送信済みの区間数 / 全区間数」、送信量と％で進み具合を確認できます。</dd>
+  <dt>書き込みを照合中</dt><dd>送信が100%になった後に4領域すべてを照合します。変更箇所がない場合は、書き込みを省いて照合に進みます。</dd>
+  <dt>転送・照合完了</dt><dd>本体に書き込まれたデータが転送ファイルと一致しました。起動とBluetooth接続は本体の表示で確認します。</dd>
+</dl>
+<p class="links"><a href="../1_通信_bluetooth/_index.html">Bluetoothで接続する →</a><a href="../2_表示デモ/_index.html">色と向きを試す</a></p>
+
+<h2 id="trouble">進めないとき</h2>
+<dl>
+  <dt>USBが未検出</dt><dd>エクスプローラーにはドライブとして現れません。デバイス マネージャーの「ポート (COM と LPT)」を確認します。<a href="../0_hardware/_index.html#usb">USBの状態別の対処</a></dd>
+  <dt>転送ボタンが灰色</dt><dd>Bluetooth接続を切り、USB欄の丸い矢印で再確認します。複数の候補があればCOM番号を選びます。</dd>
+  <dt>COMが出ても書けない</dt><dd>同じポートを使う別のアプリを閉じます。<a href="メーカー資料/チュートリアル - はじめに.pdf#page=10">メーカー説明書10ページ</a>には、低速でも書き込みを開始できないときにBOOTを使う手順があります。</dd>
+  <dt>本体を識別できない</dt><dd>別製品への書き込みを防ぐため処理が止まります。本体の型番とCOM番号、現在のファームウェアを確認します。</dd>
+  <dt>起動を繰り返す</dt><dd>「Bluetooth ready」が出ない場合は、シリアル出力を115200 baudで確認します。<code>npl_freertos_mutex_pend</code> が出るときは下のBLE初期化の項を参照してください。転送前にシリアルモニターを閉じます。</dd>
+</dl>
+
+<h2 id="backup">必要なときだけバックアップを取る</h2>
+<p>転送とは独立した操作です。現在の本体全体を別に残したい場合だけ実行します。出荷時の控えを確認するには、<a href="../0_hardware/初回設定メモ.html#backup">初回設定メモ</a>を開きます。</p>
+<details>
+  <summary>WindowsのPowerShellで読み出す手順</summary>
+  <p>リモコンの転送処理とシリアルモニターを終了します。<code>frontend_robo</code> フォルダで次の2行を実行し、対象のポートを確認します。</p>
+  <pre><code>$python = '.\esp32dsp\.esp32dsp\venv\Scripts\python.exe'
+&amp; $python -I -B -X utf8 .\esp32dsp\usb_transfer.py list</code></pre>
+  <p>次の <code>COM4</code> を本体のポートに合わせます。この操作では本体に書き込みません。</p>
+  <pre><code>&amp; $python -I -B -X utf8 .\esp32dsp\usb_transfer.py backup --port COM4 --baud 115200</code></pre>
+  <p>保存先は <code>%USERPROFILE%\.aidiy\frontend_robo\esp32dsp\backups\</code> の日時別フォルダです。16 MBの初回読み出しは128区間で約25〜30分です。完了した <code>flash.bin</code> と <code>flash.sha256</code> を一緒に保管します。</p>
+</details>
+
+<h2 id="build">開発者向けの再ビルド</h2>
+<p>通常の転送では、リモコンが同梱の <code>esp32dsp-USB.zip</code> を直接検証します。解凍やSDへのコピーは不要です。</p>
+<details>
+  <summary>スケッチを変更して転送用ZIPを作り直す</summary>
+  <p><a href="../aidiy_esp32dsp/firmware/esp32dsp/esp32dsp.ino">AiDiyスケッチ</a>と<a href="../aidiy_esp32dsp/firmware/esp32dsp/build_opt.h">液晶の設定</a>を確認します。ビルド確認済みの構成はESP32 Dev Module、Huge APP、Arduino-ESP32 3.3.13、NimBLE-Arduino 2.3.7、TFT_eSPI 2.5.43です。</p>
+  <p>Arduino CLIとライブラリを用意し、リモコンを閉じて <code>frontend_robo</code> から実行します。セットアップで3書体を <code>~/.aidiy/chache/fonts/</code> に保存します。ビルドは同じ場所の字形表を本体に組み込みます。以下の処理ではUSBへの書き込みは行いません。</p>
+  <pre><code>python _setup.py --target esp32dsp
+python _build.py --target esp32dsp
+python esp32dsp/usb_transfer.py package</code></pre>
+  <p>転送対象はブートローダー（0x1000）、パーティション表（0x8000）、起動情報（0xE000）、アプリ（0x10000）です。転送対象外の領域は消去しません。</p>
+  <p>ZIPの <code>licenses/</code> に、Arduino-ESP32、NimBLE-Arduino、TFT_eSPIと3書体のライセンス・告知を同梱しています。</p>
+</details>
+<details>
+  <summary>Bluetooth初期化と起動時の確認</summary>
+  <p>この構成では <a href="https://github.com/espressif/arduino-esp32/blob/3.3.13/cores/esp32/esp32-hal-alloc-ble-mem.h">esp32-hal-alloc-ble-mem.h</a> で起動時にBLE用のメモリを保持します。初期化に成功したときだけMTUを設定し、広告を開始するとシリアルに <code>AiDiy ESP32 Display READY</code> を出力します。</p>
+</details>
+<p class="links"><a href="メーカー資料/チュートリアル - はじめに.pdf">メーカーの日本語説明書</a><a href="../aidiy_esp32dsp/_index.html">リモコンの操作へ</a></p>
+</main>
+<footer><a href="#top">ページの先頭へ ↑</a><a href="https://github.com/GJKJ/ESP3228LCD">www.github.com/GJKJ/ESP3228LCD ↗</a></footer>
+</body>
+</html>

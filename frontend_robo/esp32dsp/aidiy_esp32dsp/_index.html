@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' data:; base-uri 'none'">
+<title>リモコンの使い方 ｜ AiDiy ESP32 Display Control</title>
+<link rel="stylesheet" href="../guide.css">
+</head>
+<body>
+<header><div><a class="brand" href="../_index.html">AiDiy <b>ESP32 Display</b> Control</a>
+<nav aria-label="資料一覧">
+<a href="../_index.html">総合ガイド</a>
+<a href="../0_hardware/_index.html">本体とSD</a>
+<a href="../1_通信_bluetooth/_index.html">Bluetooth</a>
+<a href="../2_表示デモ/_index.html">表示デモ</a>
+<a href="../3_プログラムガイド/_index.html">プログラム転送</a>
+<a href="../aidiy_esp32dsp/_index.html" aria-current="page">リモコン</a>
+</nav></div></header>
+<main id="top">
+<p class="eyebrow">AIDIY　/　PC リモコン</p>
+<h1>リモコンの使い方</h1>
+<p>起動する画面は <b>AiDiy ESP32 Display Control</b>、Bluetoothで選ぶ機器名は <b>AiDiy ESP32 Display</b> です。初回に本体の準備を済ませれば、次からは接続して表示するだけです。</p>
+<nav class="contents" aria-label="このページの目次">
+  <a href="#pc">初回の準備</a><a href="#screen">画面の見方</a><a href="#connect">接続</a><a href="#edit">文字と画像</a><a href="#save">保存</a><a href="#touch">本体メニュー</a><a href="#trouble">困ったとき</a>
+</nav>
+
+<section class="step" id="pc">
+  <p class="eyebrow">初回のみ</p>
+  <h2>パソコンと本体を準備する</h2>
+  <ol>
+    <li>パソコンにPythonとNode.js 24を用意します。<code>frontend_robo</code> フォルダでターミナルを開き、次のコマンドを実行します。<pre><code>python _setup.py --target esp32dsp</code></pre></li>
+    <li>Windowsでは同じフォルダの <code>aidiy_esp32dsp.cmd</code> をダブルクリックします。コマンドでの起動は <code>aidiy_esp32dsp</code> です。</li>
+    <li>データ通信対応のUSBケーブルで本体をPCにつなぎます。右下の「プログラム転送」を押し、COM番号を確認して「転送する」を押します。<a href="../3_プログラムガイド/_index.html">USB転送の手順と進捗表示</a></li>
+  </ol>
+  <aside>セットアップだけでは本体は書き換わりません。USBでのプログラム転送はWindows版にあります。同梱の転送用ZIPを使う場合、Arduino IDEやSDカードの準備は不要です。</aside>
+</section>
+
+<section class="step" id="screen">
+  <p class="eyebrow">画面の見方</p>
+  <h2>上の2つの枠で送信前と送信後を見比べる</h2>
+  <figure class="screenshot">
+    <a href="リモコン.png"><img src="リモコン.png" width="1260" height="1290" alt="画面上部の左が入力プレビュー、右が表示中の内容とBluetooth接続。下部に編集欄、本体に表示、USBのプログラム転送があります。"></a>
+    <figcaption>Windows版の接続前の表示例です。画像を押すと拡大できます。COM番号はPCによって変わります。</figcaption>
+  </figure>
+  <dl>
+    <dt>左上の入力プレビュー</dt><dd>入力した文字、背景、向きをすぐに確認できます。本体がないときでも使えます。</dd>
+    <dt>右上の表示中の内容</dt><dd>本体から描画完了の応答が届くと切り替わります。接続前と切断後は製品イラストが表示されます。</dd>
+    <dt>本体に表示</dt><dd>編集中の文字や画像をBluetoothで本体に送ります。表示を変えるたびに使うボタンです。</dd>
+    <dt>プログラム転送</dt><dd>初回とファームウェア更新時に使います。変更のある領域を書き込み、照合します。バックアップは作成しません。</dd>
+  </dl>
+</section>
+
+<section class="step" id="connect">
+  <p class="eyebrow">手順 1</p>
+  <h2>「Bluetooth で接続」を押す</h2>
+  <ol>
+    <li>USBで給電し、液晶に「Bluetooth ready」が出たら、PCのBluetoothをオンにします。</li>
+    <li>右の枠の下で「Bluetooth で接続」を押し、<b>AiDiy ESP32 Display</b> を選びます。</li>
+    <li>番号の入力は不要です。OSの確認が出た場合は機器名を確認して許可します。初回の番号照合がないため、手元の本体を区別できる環境で接続します。</li>
+    <li>接続時には現在の入力が自動で送られます。初期設定は横表示で「Hello World!」です。右の枠と液晶を見比べます。</li>
+  </ol>
+  <p class="links"><a href="../1_通信_bluetooth/_index.html">機器が見つからないとき →</a></p>
+</section>
+
+<section class="step" id="edit">
+  <p class="eyebrow">手順 2</p>
+  <h2>文字と画像を整えて「本体に表示」を押す</h2>
+  <ol>
+    <li>「画面の向き」で横表示（320 × 240）か縦表示（240 × 320）を選びます。</li>
+    <li>「表示テキスト」に文字を入力します。日本語と改行が使えます。文字サイズは12〜96 pxで、初期値は28 pxです。末尾が「…」になるときは文字を減らすか小さくします。</li>
+    <li>「書体」からBIZ UDゴシック、BIZ UD明朝、Zen 丸ゴシックを選びます。書体の右に送信方式とデータ量が表示されます。</li>
+    <li>「配色」で背景色と文字色を選びます。画像を使う場合は「背景画像」の「選択」からPNG・JPEG・WebP（10 MBまで）を開きます。「解除」で単色に戻ります。</li>
+    <li>左のプレビューで確認して「本体に表示」を押します。画像だけを表示する場合は文字欄を空にします。送信中に編集した内容は次の送信で反映されます。</li>
+  </ol>
+  <dl>
+    <dt>高速文字</dt><dd>背景画像を「解除」すると、本体に収録された文字は本体の書体で描画します。「こんにちは」は16 B、「Hello World!」は30 Bです。</dd>
+    <dt>文字画像</dt><dd>本体に収録されていない文字が含まれる場合は、PCで描画して9,604 Bを送ります。送信前にプレビューを確認してください。</dd>
+    <dt>背景画像</dt><dd>写真や図を中央で切り抜き、縮小して256色に変換します。文字と合わせて28,802 Bです。</dd>
+  </dl>
+  <details><summary>書体の保存場所と利用条件</summary>
+    <p>セットアップで3書体を <code>~/.aidiy/chache/fonts/</code> に保存します。次回は内容を照合して再利用します。通常の表示にはインターネット接続もOSへのフォント登録も不要です。</p>
+    <p>SIL Open Font License 1.1　<a href="firmware/BIZUDGothic-Bold-OFL.txt">BIZ UDゴシック</a>・<a href="firmware/BIZUDMincho-Regular-OFL.txt">BIZ UD明朝</a>・<a href="firmware/ZenMaruGothic-Bold-OFL.txt">Zen 丸ゴシック</a></p>
+  </details>
+  <p class="links"><a href="../2_表示デモ/_index.html">縦・横のテスト画像を使う →</a></p>
+</section>
+
+<section class="step" id="save">
+  <p class="eyebrow">手順 3</p>
+  <h2>最後に送った内容を次回も使う</h2>
+  <p>「本体に表示」で送信に成功すると、そのときの入力内容がPCに保存されます。次の起動時に左の枠と入力欄に復元され、接続時に自動で送られます。</p>
+  <p>接続時の自動送信、失敗した送信、まだ送っていない編集内容で保存データは変わりません。元の画像やプレビューの枠は本体には保存されません。</p>
+  <details><summary>PCの保存場所</summary><p><code>~/.aidiy/frontend_robo/esp32dsp-last-sent.json</code> に最後に手動送信した表示設定と画像データを保存します。USBで保存した本体のバックアップは<a href="../0_hardware/初回設定メモ.html#backup">別のフォルダ</a>です。</p></details>
+</section>
+
+<section class="step" id="touch">
+  <p class="eyebrow">本体のタッチ操作</p>
+  <h2>同じ場所を素早く3回タップ</h2>
+  <p>本体の液晶にメッセージや待受が出ているときに操作します。指か付属のスタイラスを毎回離してタップします。メニューとゲームは横向きです。Bluetoothとの接続やSDカードは不要です。</p>
+  <figure><img width="320" height="240" src="../2_表示デモ/ui-menu.png" alt="本体のタッチメニュー。上がキャリブレーション、下がインベーダー。"><img width="320" height="240" src="../2_表示デモ/ui-game.png" alt="下の自機から上の敵にミサイルを発射するゲーム画面。"></figure>
+  <dl>
+    <dt>キャリブレーション</dt><dd>上のボタンをタップします。位置がずれるときはメニューを約1秒長押ししても開始できます。<b>左上 → 右上 → 右下 → 左下 → 中央</b>の順に、十字の中心を1回ずつ押します。「本体に保存しました」と出たら次回の起動でも有効です。<a href="../2_表示デモ/_index.html#touch">補正画面の例</a></dd>
+    <dt>インベーダー</dt><dd>下のボタンで開始。左右にドラッグすると自機が移動し、短くタップすると上へミサイルを発射します。すべての敵を倒すと次のウェーブへ進みます。残機がなくなるか、敵が自機の高さに達すると終了です。画面をタップすると再開できます。</dd>
+    <dt>表示に戻る</dt><dd>途中でも同じ場所を素早く3回タップします。最後に表示したメッセージと向きが復元されます。まだ送信していない場合は待受に戻ります。</dd>
+    <dt>Bluetooth切断時</dt><dd>電源が入っていれば、未接続でも、途中で切断しても、補正とゲームを使えます。電源を切るとメッセージとゲームの進行状況は消え、保存した補正値は残ります。</dd>
+  </dl>
+  <aside>メニュー・補正・ゲーム中はPCからの送信を受け付けません。本体を3回タップして表示に戻り、リモコンで「本体に表示」をもう一度押します。</aside>
+</section>
+<h2 id="trouble">困ったとき</h2>
+<dl>
+  <dt>番号の入力を求められる</dt><dd>旧版のリモコンを閉じて起動し直し、USBで「プログラム転送」を行います。接続できない場合に限り、OSのBluetooth設定でこの本体の古い登録を削除して選び直します。</dd>
+  <dt>転送ボタンが灰色</dt><dd>Bluetoothを切断し、画面下のUSB欄でCH340のCOM番号を確認します。<a href="../0_hardware/_index.html#usb">USBの確認手順</a></dd>
+  <dt>名前が出ない</dt><dd>本体の待受画面とPCのBluetoothを確認します。<a href="../1_通信_bluetooth/_index.html#check">Bluetoothの切り分け</a></dd>
+  <dt>液晶が何度も再起動する</dt><dd>転送後に「Bluetooth ready」が出ないときは、<a href="../3_プログラムガイド/_index.html#trouble">起動時の確認方法</a>を参照してください。</dd>
+  <dt>右側の表示が変わらない</dt><dd>下部のメッセージを確認します。本体が応答するまで待ち、接続が切れたときは再接続してから送信します。</dd>
+</dl>
+<p class="links"><a href="../_index.html">総合ガイドへ</a><a href="../3_プログラムガイド/_index.html#build">開発者向けの再ビルド</a></p>
+</main>
+<footer><a href="#top">ページの先頭へ ↑</a><a href="https://github.com/GJKJ/ESP3228LCD">www.github.com/GJKJ/ESP3228LCD ↗</a></footer>
+</body>
+</html>

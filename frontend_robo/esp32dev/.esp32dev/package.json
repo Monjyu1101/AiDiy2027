@@ -1,7 +1,0 @@
-{
-  "name": "aidiy-esp32dev-runtime",
-  "private": true,
-  "devDependencies": {
-    "electron": "^44.7.0"
-  }
-}

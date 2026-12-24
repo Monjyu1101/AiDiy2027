@@ -66,7 +66,7 @@ class Streaming(unittest.IsolatedAsyncioTestCase):
         tx.send.assert_any_call(b"CI#")
         tx.send.assert_any_call(b"CJ#")
         send(b"V3#")
-        send(b"GA1#")
+        send(b"GA25#")
         send(b"\xf0"+bytes(16))  # Start streaming while moving.
         self.assertEqual(motor.motion,(1,1))
         # Do not acknowledge the frame; renew the motor without an image.

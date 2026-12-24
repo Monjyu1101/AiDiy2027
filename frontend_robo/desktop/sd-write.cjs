@@ -35,7 +35,7 @@ function createSdWriter({kind, environment, win, dialog, shell, send, canPrepare
   if (!direct && kind !== 'piecar') throw Error('PieCar 専用です。')
   const product = direct ? 'piecar_direct' : 'piecar_bt'
   const image = product + '.img'
-  const note = direct ? 'イメージだけでは接続できません。初回設定は日本（JP）・11chで、模擬か実車を選べます。以前のPC認証情報は退避し、新しいカード用に切り替えます。' :
+  const note = direct ? 'このPCとのペアリングに必要な設定と認証情報を書き込みます（日本・11ch）。実車のセンサーと手動走行が有効になります。起動・接続時は停止します。' :
     '実機版は Pi の起動時に車輪が回ります。初回は車輪を浮かせてください。'
   const choices = new Map()
   let pending = false
@@ -52,6 +52,13 @@ function createSdWriter({kind, environment, win, dialog, shell, send, canPrepare
     pending = true
     try {
       if (platform !== 'win32') {
+        if (direct) {
+          await dialog.showMessageBox(win, {
+            type:'info', title:'SD書き込み', message:'接続に使う Windows PC で SD を作成してください。',
+            detail:note, buttons:['閉じる'], defaultId:0, cancelId:0,
+          })
+          return false
+        }
         const {response} = await dialog.showMessageBox(win, {
           type:'info', title:'SD書き込み', message:'リモコンからのSD書き込みは Windows 用です。',
           detail:'Raspberry Pi Imager で ~/.aidiy/bin/' + product + '/' + image + ' を選んでください。\n' + note,
@@ -62,9 +69,11 @@ function createSdWriter({kind, environment, win, dialog, shell, send, canPrepare
       }
       const data = await run(environment, ['list', product])
       if (data.image !== image || !Number.isSafeInteger(data.bytes) || data.bytes <= 0) throw Error('起動イメージを確認できません。')
-      if (data.error || !SHA.test(data.sha)) {
-        return {image, note, error:(data.error || '起動イメージを確認できません。') +
-          '\nfrontend_robo/' + product + ' で python _build.py を実行してください。'}
+      // 作成と再作成は別の操作。照合側の案内に通常ビルドの指示を重ねない。
+      if (data.error) return {image, note, error:data.error}
+      if (!SHA.test(data.sha)) {
+        return {image, note, error:'起動イメージを確認できません。\nfrontend_robo/' + product +
+          ' で python _build.py --check を実行してください。'}
       }
       const cards = data.cards.map(card => {
         if (!SHA.test(card.id) || !Number.isSafeInteger(card.bytes) || card.bytes <= 0 ||
@@ -91,32 +100,19 @@ function createSdWriter({kind, environment, win, dialog, shell, send, canPrepare
         type:'warning', title:'SD書き込みの最終確認', noLink:true,
         message:card.drives + ' のカード全体を消去して書き込みますか？',
         detail:'ディスク ' + card.number + '　' + card.name + '　' + card.size + '\n' +
-          '書き込むイメージ　' + image + '\n\n全パーティションのデータが失われます。元に戻せません。\n' + note,
-        buttons:direct ? ['キャンセル','消去して初回設定まで行う','消去してイメージのみ書き込む'] :
-          ['キャンセル','消去して書き込む'], defaultId:0, cancelId:0,
+          '書き込むイメージ　' + image + '\n\n全パーティションのデータが失われます。元に戻せません。\n' + note +
+          (direct ? '\n以前のPC認証情報を退避し、新しいカード用に切り替えます。\n' +
+            'OSOYOO V4.0（Model X ＋ PWM HAT V1.0）専用です。初回は車輪を浮かせてください。' : ''),
+        buttons:['キャンセル','消去して書き込む'], defaultId:0, cancelId:0,
       })
-      if (!(response === 1 || (direct && response === 2)) || !available()) return {cancelled:true}
-      const setup = direct && response === 1
-      let drive = false
-      if (setup) {
-        const choice = await dialog.showMessageBox(win, {
-          type:'warning', title:'Wi-Fi Direct の初回設定', noLink:true,
-          message:'センサーと走行のモードを選んでください',
-          detail:card.drives + ' のカード全体を消去して設定します。起動・接続時は停止します。\n\n' +
-            '実車は OSOYOO V4.0（Model X ＋ PWM HAT V1.0）専用です。配線とセンサーを確認し、初回は車輪を浮かせてください。\n' +
-            '模擬では車載カメラと通信だけを確認でき、車輪は回りません。',
-          buttons:['キャンセル','模擬・走行なし','実車・センサーと手動走行'],defaultId:0,cancelId:0,
-        })
-        if (![1,2].includes(choice.response) || !available()) return {cancelled:true}
-        drive = choice.response === 2
-      }
+      if (response !== 1 || !available()) return {cancelled:true}
       choices.clear()
       writing = true
-      const action = drive ? 'write-setup-drive' : setup ? 'write-setup' : 'write'
+      const action = direct ? 'write-setup-drive' : 'write'
       const result = await run(environment, [action,product,card.id,card.sha], progress)
       if (result.done !== true) throw Error('読み戻しの完了を確認できません。')
-      if (setup && (result.configured !== true || result.drive !== drive)) throw Error('初回設定の完了を確認できません。SDを再消去せずに「使い方」を確認してください。')
-      return direct ? {done:true, configured:setup, drive} : {done:true}
+      if (direct && (result.configured !== true || result.drive !== true)) throw Error('実車用の初回設定の完了を確認できません。再消去や起動をせず「使い方」の初回設定を確認してください。')
+      return direct ? {done:true, configured:true, drive:true} : {done:true}
     } catch (error) {
       choices.clear()
       return {error:error.message}

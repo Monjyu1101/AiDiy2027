@@ -45,21 +45,26 @@ test('応答が分割されても接続し、滞留している移動指令よ�
   const tx = {properties:{write:true},async writeValueWithResponse(data){
     sent.push(new TextDecoder().decode(data))
     if (sent.length === 1) {
-      car.受信(Buffer.from('TB'))
-      car.受信(Buffer.from('3#OK#'))
-    } else if (sent.length === 2) await new Promise(done => { unblock = done })
+      car.受信(Buffer.from('H'))
+      car.受信(Buffer.from('G#TB'))
+      car.受信(Buffer.from('9#VO'))
+      car.受信(Buffer.from('1#OK#'))
+    } else if (sent.length === 2) car.受信(Buffer.from('XK#'))
+    else if (sent.length === 3) await new Promise(done => { unblock = done })
   }}
   const gatt = {async connect(){return this},async getPrimaryService(){return this},async getCharacteristics(){return [rx,tx]}}
   try {
     assert.equal(car.送る('PA1#'),false)
     await car.接続({gatt,addEventListener(){}})
     assert.equal(car.送る('A1#'),false)
+    assert.equal(car.送る('L#'),false)
+    assert.equal(car.送る('M#'),false)
     assert.equal(car.送る('PA1#'),true)
     assert.equal(car.送る('PC2#'),false)
     car.送る('0#')
     unblock()
     await new Promise(done => setImmediate(done))
-    assert.deepEqual(sent,['?#','PA1#','0#'])
+    assert.deepEqual(sent,['?#','K1#','PA1#','0#'])
   } finally { car.終了() }
 })
 
@@ -168,7 +173,7 @@ test('車体は旧命令を拒否し、移動中の連打で期限を延ばさ�
   b.send('PA3')
   assert.deepEqual(b.motor(),stop)
   b.send('?')
-  assert.deepEqual(b.response.slice(0,2),['HG#','TB9#'])
+  assert.deepEqual(b.response.slice(0,3),['HG#','TB9#','VO1#'])
   b.send('A1')
   assert.deepEqual(b.motor(),stop)
   b.send('PA1')
@@ -425,14 +430,14 @@ test('AI 用の演出は許可した形式だけ。文字入力に走行指令�
   }
 })
 
-test('TB4 の接続時に左右を補正し、設定応答を受けるまで走行を許可しない',async()=>{
+test('TB9 の接続時に左右を確認し、設定応答を受けるまで走行を許可しない',async()=>{
   const car=new 車体(assert.fail)
   const sent=[]
   const rx={properties:{indicate:true},addEventListener(){},async startNotifications(){}}
   const tx={properties:{write:true},async writeValueWithResponse(data){
     const cmd=new TextDecoder().decode(data)
     sent.push(cmd)
-    if (cmd==='?#') car.受信(Buffer.from('TB4#OK#'))
+    if (cmd==='?#') car.受信(Buffer.from('HG#TB9#VO1#OK#'))
     if (cmd==='K1#') {
       assert.equal(car.送る('PF1#'),false)
       car.受信(Buffer.from('X'))
@@ -485,13 +490,31 @@ test('通信監視は接続維持中の白点灯を保ち、切断通知がな�
   b.send('PF1'); b.wait(10)
   assert.deepEqual(b.motor(),[0,0,0,0])
 })
-for(const version of ['TB5','TB6','TB7','TB8','TB9']) test(version+' は消灯の応答を受けてから GATT を切断する',async()=>{
+for (const response of ['TB2#','TB3#','TB4#','TB5#','TB6#','TB7#','TB8#','TB9#VO1#','HG#TB8#VO1#','HG#TB9#VO2#']) {
+  test('識別応答の不一致で操作を開始しない '+response,async()=>{
+    const car=new 車体(assert.fail), sent=[]
+    const rx={properties:{notify:true},addEventListener(){},async startNotifications(){}}
+    const tx={properties:{write:true},async writeValueWithResponse(bytes){
+      sent.push(new TextDecoder().decode(bytes))
+      car.受信(Buffer.from(response))
+    }}
+    const gatt={async connect(){return this},async getPrimaryService(){return this},async getCharacteristics(){return [tx,rx]}}
+    try {
+      await assert.rejects(car.接続({gatt,addEventListener(){}}),/識別応答/)
+      assert.equal(car.接続済,false)
+      for (const cmd of ['GA1#','R#','PA1#']) assert.equal(car.送る(cmd),false)
+      assert.deepEqual(sent,['?#'])
+    } finally {car.終了()}
+  })
+}
+
+test('TB9 は消灯の応答を受けてから GATT を切断する',async()=>{
   const car=new 車体(assert.fail)
   const sent=[]
   const tx={properties:{write:true},async writeValueWithResponse(bytes){
     const cmd=new TextDecoder().decode(bytes)
     sent.push(cmd)
-    if(cmd==='?#') car.受信(Buffer.from(version+'#OK#'))
+    if(cmd==='?#') car.受信(Buffer.from('HG#TB9#VO1#OK#'))
     if(cmd==='K1#') car.受信(Buffer.from('XK#'))
     if(cmd==='!#') setImmediate(()=>car.受信(Buffer.from('OFF#')))
   }}
@@ -499,13 +522,13 @@ for(const version of ['TB5','TB6','TB7','TB8','TB9']) test(version+' は消灯�
   const gatt={connected:true,disconnect(){sent.push('切断')},async connect(){return this},async getPrimaryService(){return this},async getCharacteristics(){return [tx,rx]}}
   await car.接続({gatt,addEventListener(){}})
   car.受信(Buffer.from('F2#'))
-  assert.equal(car.顔状態,version!=='TB5'?2:undefined)
+  assert.equal(car.顔状態,2)
   assert.equal(car.送る('0#',true),true)
   await new Promise(resolve=>setImmediate(resolve))
   const end=car.切断する()
   assert.equal(car.送る('PE1#'),false)
   assert.equal(await end,true)
-  assert.deepEqual(sent,['?#','K1#',version!=='TB5'?'N#':'0#','0#','!#','切断'])
+  assert.deepEqual(sent,['?#','K1#','N#','0#','!#','切断'])
 })
 
 const 左枠 = '$020,050,080,130,#', 右枠 = '$210,050,290,130,#', 中央枠 = '$120,040,200,150,#'
@@ -698,7 +721,6 @@ test('Bluetooth がなくても顔追跡の旋回中だけ境界を監視し、�
 test('EDGE 通知で 5 回の予約を取り消し、退避を妨げる追加の停止を送らない',t=>{
   const {control,sent,進める}=模擬操作(t)
   const car=new 車体(assert.fail,()=>{},()=>control.境界で中断())
-  car.顔対応=true
   control.実行('A','1',5)
   進める(50)
   car.受信(Buffer.from('ED')); car.受信(Buffer.from('GE#'))
@@ -927,11 +949,11 @@ test('緊急停止・明示停止・黒線検出・切断の遅延後は自動�
   }
 })
 
-test('通常切断の追跡継続は TB9 だけが使用し、明示停止の送信中は予約を上書きしない',async()=>{
-  for(const mode of ['new','old','busy']){
+test('通常切断では追跡を継続し、明示停止の送信中は予約を上書きしない',async()=>{
+  for(const mode of ['idle','busy']){
     const car=new 車体(assert.fail)
     const sent=[]
-    car.接続済=true; car.消灯対応=true; car.自動追跡=mode!=='old'
+    car.接続済=true
     car.tx={properties:{write:true},async writeValueWithResponse(bytes){
       const s=new TextDecoder().decode(bytes)
       sent.push(s)
@@ -939,7 +961,7 @@ test('通常切断の追跡継続は TB9 だけが使用し、明示停止の送
     }}
     if(mode==='busy') car.送る('0#')
     assert.equal(await car.切断する(true),true)
-    assert.deepEqual(sent,mode==='new'?['!F#']:mode==='old'?['0#','!#']:['0#','0#','!#'])
+    assert.deepEqual(sent,mode==='idle'?['!F#']:['0#','0#','!#'])
   }
 })
 
@@ -950,7 +972,7 @@ test('Windows のサービス取得中に切れた場合のみ一度つなぎ直
   const tx={properties:{write:true}, async writeValueWithResponse(bytes){
     const cmd=new TextDecoder().decode(bytes)
     sent.push(cmd)
-    car.受信(Buffer.from(cmd==='?#'?'TB9#OK#':'XK#'))
+    car.受信(Buffer.from(cmd==='?#'?'HG#TB9#VO1#OK#':'XK#'))
   }}
   const rx={properties:{notify:true},addEventListener(){},async startNotifications(){}}
   const gatt={
@@ -988,7 +1010,7 @@ test('同じ端末への再接続を待つ間に取り消した場合は接続�
 test('消灯通知が先に来ても、最後の GATT 書き込みの完了まで切断しない',async()=>{
   const car=new 車体(assert.fail)
   const 順序=[]
-  car.接続済=car.消灯対応=true
+  car.接続済=true
   car.device={gatt:{connected:true,disconnect(){順序.push('切断')}}}
   car.tx={properties:{write:true},async writeValueWithResponse(bytes){
     if(new TextDecoder().decode(bytes)!=='!#')return
@@ -1078,7 +1100,6 @@ test('接近通知で残りのステップを取り消し、直後の黒線通�
   const {control,sent,進める}=模擬操作(t)
   const 原因=[]
   const car=new 車体(assert.fail,()=>{},reason=>{原因.push(reason);control.境界で中断()})
-  car.顔対応=true
   control.実行('A','1',5);進める(55)
   car.受信(Buffer.from('NEAR#ED'));car.受信(Buffer.from('GE#'))
   進める(5000)
@@ -1113,7 +1134,6 @@ function 音声接続() {
   const b=基板(), sent=[]
   const c=new 車体(assert.fail)
   c.接続済=true
-  c.確認=()=>{}
   b.event.connect()
   const flush=()=>c.受信(new TextEncoder().encode(b.response.splice(0).join('')))
   b.send('?');flush()
@@ -1340,7 +1360,7 @@ function 模擬リモコン(転送対応, 機体あり=true) {
     vm.runInContext(readFileSync(join(__dirname,name),'utf8'),context,{filename:name})
   }
   if (機体あり) vm.runInContext(`本体 = new 車体(msg=>{throw Error(msg)})
-    Object.assign(本体,{接続済:true,拡張:true,顔対応:true,自動追跡:true,音声対応:true,顔状態:2,
+    Object.assign(本体,{接続済:true,顔状態:2,
       tx:{properties:{write:true},writeValueWithResponse(data){write(new TextDecoder().decode(data))}}})`,context)
   return {
     b,el,送信,転送画面:()=>転送画面,映像要求,
@@ -1508,7 +1528,6 @@ test('更新オンは約2秒で失効し、通信監視と遅いオンでは再�
 
 test('Tiny:bitの矢印キー操作は走行開始、オン更新、離して停止の順',async()=>{
   const m=模擬リモコン()
-  m.evaluate('本体.押下対応=true')
   m.キー('ArrowUp')
   await Promise.resolve()
   assert.equal(m.送信.at(-1),'GA1#')

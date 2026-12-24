@@ -32,17 +32,20 @@ def child_output(exc):
 def run_build(entry, product, data_name, build_data, verify_data):
     import sd_image
 
-    parser = argparse.ArgumentParser(description=f"{product} の起動用SDイメージを作成します。実機には書き込みません。")
+    parser = argparse.ArgumentParser(description=f"{product} の起動用SDイメージを作成します。"
+                                     "ソースと生成物に変更がなければ再利用します。実機には書き込みません。")
     parser.add_argument("--aidiy", type=Path, default=Path.home() / ".aidiy", help="キャッシュと生成先の基準フォルダ")
     parser.add_argument("--fat32", action="store_true", help="OSなしの配布用FAT32だけを作成（起動不可）")
-    parser.add_argument("--output", type=Path, help="旧形式の配布用FAT32の出力先（--fat32 を兼ねる）")
+    parser.add_argument("--output", type=Path, help="--fat32 で生成する配布イメージの出力先")
     group = parser.add_mutually_exclusive_group()
-    group.add_argument("--replace", action="store_true", help="検証後に既存イメージを更新")
-    group.add_argument("--check", action="store_true", help="既存イメージの照合のみ")
+    group.add_argument("--replace", action="store_true", help="変更がなくても作り直し、検証後に置換")
+    group.add_argument("--check", action="store_true", help="既存イメージを全体照合するだけで、作成・更新しない")
     args = parser.parse_args()
+    if args.output and not args.fat32:
+        parser.error("--output は配布用の --fat32 と一緒に指定してください。")
     aidiy = args.aidiy.absolute()
     try:
-        if not (args.fat32 or args.output):
+        if not args.fat32:
             sd_image.build(entry.resolve(), aidiy, product, check=args.check, replace=args.replace)
             return 0
         delegated = use_prepared_python(entry)
@@ -53,6 +56,14 @@ def run_build(entry, product, data_name, build_data, verify_data):
             parser.error("起動用のファイル名には FAT32 配布データを出力できません。")
         if args.check:
             verify_data(output)
+        elif not args.output and not args.replace and output.is_file() and not output.is_symlink():
+            # 配布用は小さいので、収録ファイルを作成元と直接比較できる。
+            try:
+                verify_data(output)
+            except ValueError:
+                build_data(output, replace=True)
+            else:
+                print("[OK] 配布内容に変更がないため既存の FAT32 を再利用します。")
         else:
             build_data(output, replace=args.replace)
         print(f"[OK] 配布用 FAT32（起動不可）: {output}\nSHA-256: {sd_image.digest(output)}")

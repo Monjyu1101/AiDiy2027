@@ -1,0 +1,397 @@
+{
+  "右腕": {
+    "停止": {
+      "kind": "stop",
+      "summary": "右腕を支えながら肩と肘の動作を終了します。",
+      "params": {"type":"object","properties":{},"required":[],"additionalProperties":false},
+      "returns": {"type":"object","properties":{},"required":[],"additionalProperties":false},
+      "uses": ["右肩","右肘"],
+      "scope": "device",
+      "lock": false,
+      "conditions": "同期番号や動作番号は不要です。停止中も受け付けます。"
+    },
+    "上げる": {
+      "kind": "action",
+      "summary": "本体自身の右腕を登録済みの挙手姿勢まで上げます。",
+      "params": {"type":"object","properties":{},"required":[],"additionalProperties":false},
+      "returns": {"type":"object","properties":{},"required":[],"additionalProperties":false},
+      "uses": ["右肩","右肘"],
+      "conditions": "挙手姿勢が登録済みで、姿勢維持と周囲の確認が成立していること。",
+      "autoStopMs": 400,
+      "onStop": "補間を中断し、機器で定めた支持状態へ移ります。",
+      "renewable": false
+    }
+  },
+  "左腕": {
+    "姿勢を変更": {
+      "kind": "action",
+      "summary": "本体自身の左腕の肩と肘を同時に動かします。",
+      "params": {
+        "type": "object",
+        "properties": {
+          "関節角度": {
+            "type": "object",
+            "properties": {
+              "肩": {"type":"number","minimum":-45,"maximum":90,"x-unit":"deg","description":"本体の直立姿勢で腕を下ろした位置が0。前方が正。"},
+              "肘": {"type":"number","minimum":0,"maximum":135,"x-unit":"deg","description":"伸ばした位置が0。曲げる向きが正。"}
+            },
+            "required": ["肩","肘"],
+            "additionalProperties": false
+          },
+          "所要時間": {"type":"integer","minimum":100,"maximum":3000,"x-unit":"ms"}
+        },
+        "required": ["関節角度","所要時間"],
+        "additionalProperties": false
+      },
+      "returns": {
+        "type": "object",
+        "properties": {"実行時間":{"type":"integer","minimum":0,"maximum":60000,"x-unit":"ms"}},
+        "required": ["実行時間"],
+        "additionalProperties": false
+      },
+      "uses": ["左肩","左肘"],
+      "conditions": "全関節を一括指定。経路全体で干渉、負荷、速度を検査できること。",
+      "autoStopMs": 400,
+      "onStop": "補間を中断し、機器で定めた支持状態へ移ります。",
+      "renewable": true
+    },
+    "姿勢を取得": {
+      "kind": "read",
+      "summary": "本体自身の左腕の実測角度を返します。",
+      "params": {"type":"object","properties":{},"required":[],"additionalProperties":false},
+      "returns": {
+        "type": "object",
+        "properties": {
+          "実測角度": {
+            "type": "object",
+            "properties": {
+              "肩": {"type":["number","null"],"minimum":-45,"maximum":90,"x-unit":"deg","description":"本体の直立姿勢で腕を下ろした位置が0。前方が正。"},
+              "肘": {"type":["number","null"],"minimum":0,"maximum":135,"x-unit":"deg","description":"伸ばした位置が0。曲げる向きが正。"}
+            },
+            "required": ["肩","肘"],
+            "additionalProperties": false
+          },
+          "経過時間": {"type":["integer","null"],"minimum":0,"maximum":100,"x-unit":"ms"}
+        },
+        "required": ["実測角度","経過時間"],
+        "additionalProperties": false
+      },
+      "uses": [],
+      "conditions": "100ミリ秒を超えた測定は欠測。関節ごとに取得できない値も欠測です。"
+    }
+  },
+  "右手": {
+    "物を保持": {
+      "kind": "action",
+      "summary": "柔らかい指の目標把持力と硬さを指定して保持します。",
+      "params": {
+        "type": "object",
+        "properties": {"把持力":{"type":"number","minimum":0.5,"maximum":12,"x-unit":"N"},"硬さ":{"type":"number","minimum":0.1,"maximum":2,"x-unit":"N/mm"}},
+        "required": ["把持力","硬さ"],
+        "additionalProperties": false
+      },
+      "returns": {"type":"object","properties":{},"required":[],"additionalProperties":false},
+      "uses": ["右指"],
+      "conditions": "荷重の支持を確認でき、物体と指の条件が合うこと。",
+      "autoStopMs": 500,
+      "onStop": "把持力の変更を止め、落下を防ぐための機器内の終了処理へ移ります。",
+      "renewable": true
+    },
+    "把持状態を取得": {
+      "kind": "read",
+      "summary": "測定した力と滑りの有無を返します。",
+      "params": {"type":"object","properties":{},"required":[],"additionalProperties":false},
+      "returns": {
+        "type": "object",
+        "properties": {
+          "実測把持力": {"type":["number","null"],"minimum":0,"maximum":20,"x-unit":"N"},
+          "滑り": {"type":["boolean","null"]},
+          "経過時間": {"type":["integer","null"],"minimum":0,"maximum":100,"x-unit":"ms"}
+        },
+        "required": ["実測把持力","滑り","経過時間"],
+        "additionalProperties": false
+      },
+      "uses": [],
+      "conditions": "100ミリ秒を超えた測定は欠測です。"
+    }
+  },
+  "全身": {
+    "全体停止": {
+      "kind": "stop",
+      "summary": "姿勢を支えながら全身の動作を終了します。",
+      "params": {"type":"object","properties":{},"required":[],"additionalProperties":false},
+      "returns": {"type":"object","properties":{},"required":[],"additionalProperties":false},
+      "uses": [],
+      "scope": "all",
+      "lock": false,
+      "conditions": "同期番号や動作番号は不要です。停止中も受け付けます。"
+    },
+    "強制停止": {
+      "kind": "stop",
+      "summary": "姿勢を支えながら全身の動作を終了し、この接続での再始動を禁止します。",
+      "params": {"type":"object","properties":{},"required":[],"additionalProperties":false},
+      "returns": {"type":"object","properties":{},"required":[],"additionalProperties":false},
+      "uses": [],
+      "scope": "all",
+      "lock": true,
+      "conditions": "同期番号や動作番号は不要です。停止中も受け付けます。"
+    },
+    "姿勢を再生": {
+      "kind": "action",
+      "summary": "登録済みの両腕と体幹の姿勢を一括で再生します。",
+      "params": {
+        "type": "object",
+        "properties": {"姿勢":{"type":"string","enum":["正面","礼"]},"所要時間":{"type":"integer","minimum":500,"maximum":5000,"x-unit":"ms"}},
+        "required": ["姿勢","所要時間"],
+        "additionalProperties": false
+      },
+      "returns": {"type":"object","properties":{},"required":[],"additionalProperties":false},
+      "uses": ["左肩","左肘","右肩","右肘","体幹"],
+      "conditions": "対象の全関節を同時に確保し、姿勢維持が可能なこと。",
+      "autoStopMs": 400,
+      "onStop": "再生を中止し、本体で姿勢を維持する処理へ移ります。",
+      "renewable": true
+    }
+  },
+  "左距離計": {
+    "距離を取得": {
+      "kind": "read",
+      "summary": "測距面から正面の反射点までの距離を返します。",
+      "params": {"type":"object","properties":{},"required":[],"additionalProperties":false},
+      "returns": {
+        "type": "object",
+        "properties": {
+          "距離": {"type":["number","null"],"minimum":0,"maximum":500,"x-unit":"cm"},
+          "経過時間": {"type":["integer","null"],"minimum":0,"maximum":250,"x-unit":"ms"}
+        },
+        "required": ["距離","経過時間"],
+        "additionalProperties": false
+      },
+      "uses": [],
+      "conditions": "測定から250ミリ秒を超えたときは両方とも欠測です。"
+    }
+  },
+  "右距離計": {
+    "距離を取得": {
+      "kind": "read",
+      "summary": "測距面から正面の反射点までの距離を返します。",
+      "params": {"type":"object","properties":{},"required":[],"additionalProperties":false},
+      "returns": {
+        "type": "object",
+        "properties": {
+          "距離": {"type":["number","null"],"minimum":0,"maximum":500,"x-unit":"cm"},
+          "経過時間": {"type":["integer","null"],"minimum":0,"maximum":250,"x-unit":"ms"}
+        },
+        "required": ["距離","経過時間"],
+        "additionalProperties": false
+      },
+      "uses": [],
+      "conditions": "測定から250ミリ秒を超えたときは両方とも欠測です。"
+    }
+  },
+  "前面表示器": {
+    "表示を設定": {
+      "kind": "set",
+      "summary": "表示する文字と明るさを置き換えます。",
+      "params": {
+        "type": "object",
+        "properties": {"文字":{"type":"string","minLength":0,"maxLength":20},"明るさ":{"type":"integer","minimum":0,"maximum":100,"x-unit":"%"}},
+        "required": ["文字","明るさ"],
+        "additionalProperties": false
+      },
+      "returns": {
+        "type": "object",
+        "properties": {"文字":{"type":"string","minLength":0,"maxLength":20},"明るさ":{"type":"integer","minimum":0,"maximum":100,"x-unit":"%"}},
+        "required": ["文字","明るさ"],
+        "additionalProperties": false
+      },
+      "uses": ["前面パネル"],
+      "conditions": "全項目を一括で置き換えます。"
+    }
+  },
+  "手のひら": {
+    "接触を監視": {
+      "kind": "action",
+      "summary": "圧力が指定値以上の状態が指定時間続いた接触を記録します。",
+      "params": {
+        "type": "object",
+        "properties": {"圧力しきい値":{"type":"number","minimum":0.1,"maximum":40,"x-unit":"kPa"},"継続時間":{"type":"integer","minimum":1,"maximum":500,"x-unit":"ms"}},
+        "required": ["圧力しきい値","継続時間"],
+        "additionalProperties": false
+      },
+      "returns": {"type":"object","properties":{},"required":[],"additionalProperties":false},
+      "uses": ["接触記録器"],
+      "conditions": "監視中も履歴を取得できます。",
+      "autoStopMs": 1000,
+      "onStop": "記録を止め、次の監視開始まで直近の履歴を保持します。",
+      "renewable": true
+    },
+    "接触履歴を取得": {
+      "kind": "read",
+      "summary": "指定した動作中に記録した接触を古い順に返します。",
+      "params": {
+        "type": "object",
+        "properties": {
+          "監視番号": {"type":"integer","minimum":1,"maximum":9007199254740991,"x-unit":"1"},
+          "取得済み番号": {"type":"integer","minimum":0,"maximum":9007199254740991,"x-unit":"1"}
+        },
+        "required": ["監視番号","取得済み番号"],
+        "additionalProperties": false
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "接触": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "番号": {"type":"integer","minimum":1,"maximum":9007199254740991,"x-unit":"1"},
+                "部位": {"type":"string","enum":["親指","人差し指","中央"]},
+                "最大圧力": {"type":"number","minimum":0,"maximum":100,"x-unit":"kPa"}
+              },
+              "required": ["番号","部位","最大圧力"],
+              "additionalProperties": false
+            },
+            "minItems": 0,
+            "maxItems": 16,
+            "description": "番号の昇順。"
+          },
+          "欠落件数": {"type":"integer","minimum":0,"maximum":9007199254740991,"x-unit":"1"},
+          "続きあり": {"type":"boolean"}
+        },
+        "required": ["接触","欠落件数","続きあり"],
+        "additionalProperties": false
+      },
+      "uses": [],
+      "conditions": "同じ監視の直近16件を保存。次回は最後に受け取った番号を指定します。"
+    },
+    "分布の仕様を取得": {
+      "kind": "read",
+      "summary": "圧力分布のデータ形式を返します。",
+      "params": {"type":"object","properties":{},"required":[],"additionalProperties":false},
+      "returns": {
+        "type": "object",
+        "properties": {
+          "列数": {"type":"integer","minimum":1,"maximum":1024,"x-unit":"1"},
+          "行数": {"type":"integer","minimum":1,"maximum":1024,"x-unit":"1"},
+          "毎秒枚数": {"type":"integer","minimum":1,"maximum":1000,"x-unit":"1/s"},
+          "形式": {"type":"string","enum":["圧力分布一版"]}
+        },
+        "required": ["列数","行数","毎秒枚数","形式"],
+        "additionalProperties": false
+      },
+      "uses": [],
+      "conditions": "別経路で圧力分布一版を受け取れる場合だけ転送を開始します。"
+    },
+    "分布の転送を開始": {
+      "kind": "action",
+      "summary": "指定した毎秒枚数で分布を別経路に送ります。",
+      "params": {
+        "type": "object",
+        "properties": {"毎秒枚数":{"type":"integer","minimum":1,"maximum":100,"x-unit":"1/s"}},
+        "required": ["毎秒枚数"],
+        "additionalProperties": false
+      },
+      "returns": {"type":"object","properties":{},"required":[],"additionalProperties":false},
+      "uses": ["分布転送器"],
+      "conditions": "認証済みのデータ経路が必要です。",
+      "autoStopMs": 1000,
+      "onStop": "転送を止めます。",
+      "renewable": true
+    }
+  },
+  "足元": {
+    "一歩進む": {
+      "kind": "action",
+      "summary": "本体基準で登録済みの短い一歩だけを依頼します。",
+      "params": {"type":"object","properties":{"向き":{"type":"string","enum":["前","左","右"]}},"required":["向き"],"additionalProperties":false},
+      "returns": {"type":"object","properties":{"接地確認":{"type":"boolean"}},"required":["接地確認"],"additionalProperties":false},
+      "uses": ["左脚","右脚","体幹"],
+      "conditions": "支持状態と着地点を機器が判定できること。",
+      "autoStopMs": 1200,
+      "onStop": "姿勢維持を優先して機器側で中断します。",
+      "renewable": false
+    }
+  },
+  "変形面": {
+    "形状を変更": {
+      "kind": "action",
+      "summary": "作業台を登録済みの形状に変えます。",
+      "params": {
+        "type": "object",
+        "properties": {"形状":{"type":"string","enum":["平面","浅いくぼみ"]},"所要時間":{"type":"integer","minimum":500,"maximum":3000,"x-unit":"ms"}},
+        "required": ["形状","所要時間"],
+        "additionalProperties": false
+      },
+      "returns": {"type":"object","properties":{},"required":[],"additionalProperties":false},
+      "uses": ["変形面全体"],
+      "conditions": "荷重と干渉を機器側で検査します。",
+      "autoStopMs": 500,
+      "onStop": "変形を中断し、現在の荷重を支持します。",
+      "renewable": true
+    }
+  },
+  "環境計": {
+    "環境を取得": {
+      "kind": "read",
+      "summary": "温度と湿度を個別に取得します。",
+      "params": {"type":"object","properties":{},"required":[],"additionalProperties":false},
+      "returns": {
+        "type": "object",
+        "properties": {
+          "温度": {"type":["number","null"],"minimum":-40,"maximum":85,"x-unit":"°C"},
+          "相対湿度": {"type":["number","null"],"minimum":0,"maximum":100,"x-unit":"%"},
+          "経過時間": {"type":["integer","null"],"minimum":0,"maximum":3000,"x-unit":"ms"}
+        },
+        "required": ["温度","相対湿度","経過時間"],
+        "additionalProperties": false
+      },
+      "uses": [],
+      "conditions": "3000ミリ秒を超えた測定は欠測です。"
+    }
+  },
+  "電源": {
+    "残量を取得": {
+      "kind": "read",
+      "summary": "推定残量を取得します。",
+      "params": {"type":"object","properties":{},"required":[],"additionalProperties":false},
+      "returns": {
+        "type": "object",
+        "properties": {"残量":{"type":["integer","null"],"minimum":0,"maximum":100,"x-unit":"%"},"充電中":{"type":"boolean"}},
+        "required": ["残量","充電中"],
+        "additionalProperties": false
+      },
+      "uses": [],
+      "conditions": "推定不能のときは残量を欠測とします。"
+    }
+  },
+  "Right arm": {
+    "Raise": {
+      "kind": "action",
+      "summary": "Raise the robot's right arm to its taught pose.",
+      "params": {"type":"object","properties":{},"required":[],"additionalProperties":false},
+      "returns": {"type":"object","properties":{},"required":[],"additionalProperties":false},
+      "uses": ["Right shoulder","Right elbow"],
+      "conditions": "A taught pose and local clearance checks are required.",
+      "autoStopMs": 400,
+      "onStop": "Enter the local support state.",
+      "renewable": false
+    }
+  },
+  "交換工具": {
+    "接続状態を取得": {
+      "kind": "read",
+      "summary": "接続されている工具の種類と固定状態を返します。",
+      "params": {"type":"object","properties":{},"required":[],"additionalProperties":false},
+      "returns": {
+        "type": "object",
+        "properties": {"工具":{"type":"string","enum":["柔らかい手","測距器","なし"]},"固定済み":{"type":"boolean"}},
+        "required": ["工具","固定済み"],
+        "additionalProperties": false
+      },
+      "uses": [],
+      "conditions": "工具の交換時は旧接続を閉じ、再発見します。"
+    }
+  }
+}

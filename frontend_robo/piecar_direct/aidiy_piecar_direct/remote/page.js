@@ -2,7 +2,7 @@
 const api=window.piecar;
 const desktop=window.リモコン;
 const get=id=>document.getElementById(id);
-const buttons=[...document.querySelectorAll(".pad [data-dir]:not([data-dir=\"0\"])")];
+const buttons=[...document.querySelectorAll(".pad [data-dir]:not([data-dir=\"停止\"])")];
 const speeds=[...document.querySelectorAll("[data-speed]")];
 const photo=get("product-photo"), illustration=get("product-illustration");
 function productPreview() {
@@ -25,31 +25,32 @@ const pcCamera = createExternalCamera({
 });
 const onboardReady = () => !!url && !stale && performance.now()-accepted < videoTimeout;
 const videoReady = () => onboardReady() && (!external || pcCamera.fresh());
-const motionKeys={ArrowUp:"A",ArrowDown:"B",ArrowLeft:"C",ArrowRight:"D",
-  KeyW:"A",KeyS:"B",KeyA:"C",KeyD:"D",KeyQ:"E",KeyE:"F"};
-const motions={F:"前進",B:"後退",T:"左折",U:"右折",L:"左回転",R:"右回転",stop:"停止"};
-const reasons={"XO#":"前方2cm以内","XL#":"ライン全点黒","XT#":"走行オンの期限切れ","XC#":"通信期限切れ",
-  "XA#":"車体アプリの停止条件","XB#":"映像・停止状態を確認","video":"車載映像の更新なし"};
+const motionKeys={ArrowUp:"前進",ArrowDown:"後退",ArrowLeft:"左折",ArrowRight:"右折",
+  KeyW:"前進",KeyS:"後退",KeyA:"左折",KeyD:"右折",KeyQ:"左回転",KeyE:"右回転"};
 const programs={testing:"車体アプリ確認中・停止",updated:"車体アプリ更新済み",same:"車体アプリ一致",
-  current:"車体アプリ",rollback:"更新失敗・以前の版で接続",skipped:"旧版または再試行のため更新保留",
-  unsupported:"車体アプリ更新未対応・SDの更新が必要"};
+  current:"車体アプリ",rollback:"更新失敗・確定済みの内容に復旧",skipped:"更新保留"};
 let testing=false, driveMode=false, warning="", warningUntil=0, appNote="";
-const canDrive=()=>connected && !testing && !document.hidden && document.hasFocus() && !document.querySelector("main").inert &&
+const canDrive=()=>connected && !locked && !testing && !document.hidden && document.hasFocus() && !document.querySelector("main").inert &&
   videoReady();
-let seenReply=0, holdSupported=false, power=null, mock=false;
+let seenReply=0, power, renewMs, mock=false, locked=false;
 const drive=createRoboMotionTimer({
-  period:()=>holdSupported ? 1000 : 430,
+  directions:new Set(Object.values(motionKeys)),
+  period:()=>renewMs,
   send:(dir,first)=>{
-    const value=power?.[speed-1] ?? speed;
-    return canDrive() && api.command(holdSupported ? (first ? "G"+dir+value+"#" : "R#") : "P"+dir+value+"#");
+    return canDrive() && api.command(first ?
+      {操作:"開始",方向:dir,出力率:power[speed-1]} : {操作:"継続"});
   },
   onFailure:()=>stop(),
 });
 const held=createRoboHold({events:window, start:dir=>canDrive() && drive.start(dir), stop});
-function stop() {
+function stop(scope) {
   held.clear();
   drive.cancel();
-  if(connected) void api.command("stop").catch(()=>{});
+  if(connected) {
+    const 操作=scope==="全体停止" || scope==="強制停止" ? scope : "停止";
+    if(操作==="強制停止") locked=true;
+    void api.command({操作}).catch(()=>{});
+  }
   render();
 }
 function clear() {
@@ -78,11 +79,12 @@ get("pc-device").onchange=()=>{
   void pcCamera.open();
 };
 function render() {
-  const ready = connected && !testing && videoReady();
+  const ready = connected && !locked && !testing && videoReady();
   get("camera-panel").hidden = external && !onboardReady();
   get("connect").disabled=connected||busy;
   get("disconnect").disabled=!connected&&!busy;
-  document.querySelector('[data-dir="0"]').disabled=!connected;
+  get("disconnect").textContent=busy&&!connected ? "接続を中止" : "Wi‑Fi Direct を切断";
+  document.querySelector('[data-dir="停止"]').disabled=!connected;
   get("transfer").disabled=connected||busy;
   buttons.forEach(b=>{
     b.disabled=!ready;
@@ -91,9 +93,10 @@ function render() {
   speeds.forEach(b=>{b.disabled=!connected; b.setAttribute("aria-pressed",String(Number(b.dataset.speed)===speed));});
   get("photo-status").textContent=!connected ? "未接続" : url&&!stale ? "映像受信中" : "映像待ち";
   get("activity").textContent=connected ? "Wi‑Fi Direct 接続中" : busy ? "接続確認中" : "待機中";
-  get("drive-hint").classList.toggle("warn",connected && (!!warning || !!appNote));
+  get("drive-hint").classList.toggle("warn",connected && (locked || !!warning || !!appNote));
   const message=warning || appNote;
   get("drive-hint").textContent=!connected ? "接続後、映像とセンサーを確認してください" :
+    locked ? "強制停止中。周囲を確認し、再開時は切断して再接続してください" :
     testing ? "車体アプリの動作と映像を確認中・走行停止" :
     message ? message :
     mock ? "模擬モード・走行なし・実センサー未使用" :
@@ -102,32 +105,35 @@ function render() {
     external ? "外部カメラと車載映像を確認してください" : "映像とセンサーを確認してください";
 }
 function showStatus(status) {
+  if(status.locked) locked=true;
   testing=status.program==="testing";
-  const sample=/^S(--|\d{1,3}\.\d{2}),([01-]{5})#$/.exec(status.telemetry || "");
-  const near=!!sample && Number(sample[1])>0 && Number(sample[1])<=2;
-  const black=sample?.[2]==="11111";
-  get("range").textContent=sample && sample[1]!=="--" ? sample[1]+" cm" : "未取得";
-  get("lines").textContent=sample?.[2] || "-----";
+  const distance=status.telemetry?.距離;
+  const lines=status.telemetry?.ライン.map(v=>v??"-").join("") ?? "-----";
+  const near=Number.isFinite(distance) && distance<=2;
+  const black=lines==="11111";
+  get("range").textContent=Number.isFinite(distance) ? distance.toFixed(2)+" cm" : "未取得";
+  get("lines").textContent=lines;
   get("range").classList.toggle("warn",near);
   get("lines").classList.toggle("warn",black);
-  get("motion").textContent=motions[status.motion] || "応答待ち";
+  get("motion").textContent=status.motion || "応答待ち";
   get("onboard-source").textContent=status.video ?
     "Wi-Fi Direct　"+status.video.mbps+" Mbps · "+status.video.fps+" fps" : "Wi-Fi Direct";
   const caption=programs[status.program];
-  const version=status.version ? "  "+status.version : "";
+  const digest=status.programHash ? "  "+status.programHash : "";
   const limit=status.limit && status.limit<31 ? "　出力上限 "+status.limit+"%" : "";
-  get("program").textContent=caption ? caption+version+limit : "PieCar 専用・手動操作";
-  get("program").classList.toggle("warn",["rollback","skipped","unsupported"].includes(status.program));
+  get("program").textContent=caption ? caption+digest+limit : "PieCar 専用・手動操作";
+  get("program").title="AiDiy Robo "+status.version;
+  get("program").classList.toggle("warn",["rollback","skipped"].includes(status.program));
   get("status").textContent=mock ? "接続中・模擬（走行なし）" : driveMode ? "実車・接続中" : "Wi-Fi Direct 接続中";
-  const rejected=status.replySeq!==seenReply && status.reply?.startsWith("X");
+  const rejected=status.replySeq!==seenReply && status.rejection;
   seenReply=status.replySeq;
-  const danger=black || (near && drive.active!=="B");
-  const reason=status.blocked || (rejected && status.reply) || (drive.active && danger && (black ? "XL#" : "XO#"));
+  const danger=black || (near && drive.active!=="後退");
+  const reason=status.blocked || rejected || (drive.active && danger && (black ? "ライン全点黒" : "前方2cm以内"));
   if(reason) {
-    warning="停止・"+(reasons[reason] || "操作を確認してください");
+    warning="停止・"+reason;
     warningUntil=performance.now()+2200;
     if(drive.active) stop();
-  } else if(performance.now()>=warningUntil || status.motion && status.motion!=="stop") {
+  } else if(performance.now()>=warningUntil || status.motion && status.motion!=="停止") {
     warning="";
   }
   appNote=status.note || "";
@@ -180,22 +186,27 @@ async function reset(message) {
   get("motion").textContent="未接続";
   get("onboard-source").textContent="Wi-Fi Direct";
   get("program").textContent="PieCar 専用・手動操作";
+  get("program").title="";
   for(const id of ["range","lines","program"]) get(id).classList.toggle("warn",false);
   get("status").textContent=message;
   try { await api.disconnect(); }
   finally { if (seq===generation) { busy=false; render(); } }
 }
+api.接続進捗(message=>{
+  if(busy&&!connected) get("status").textContent=message;
+});
 get("connect").onclick=async()=>{
   if(busy||connected)return;
-  busy=true;const seq=++generation;render();get("status").textContent="Wi-Fi Direct 接続確認中… Windowsに確認が出た場合は承認してください。";
+  busy=true;const seq=++generation;render();get("status").textContent="Wi-Fi Direct の設定を確認中…";
   try {
     const result=await api.connect();
     if(seq!==generation)return;
-    holdSupported=result?.hold===true;
     mock=result?.mode==="mock";
     driveMode=result?.mode==="drive-v4";
     testing=result?.program==="testing";
-    power=result?.power ?? null;
+    power=result.power;
+    renewMs=result.renewMs;
+    locked=false;
     connected=true;frame=accepted=seenReply=0;stale=false;
     if (external) void pcCamera.open();
     void loop(seq);
@@ -204,8 +215,8 @@ get("connect").onclick=async()=>{
   }
   finally {if(seq===generation){busy=false;render();}}
 };
-get("disconnect").onclick=()=>reset("切断しました");
-document.querySelector('[data-dir="0"]').onclick=stop;
+get("disconnect").onclick=()=>reset(connected ? "切断しました" : "接続を中止しました");
+document.querySelector('[data-dir="停止"]').onclick=stop;
 for(const button of speeds) button.onclick=()=>{if(drive.active) stop();speed=Number(button.dataset.speed);render();};
 for(const button of buttons) held.pointer(button,button.dataset.dir);
 document.querySelectorAll("[data-window]").forEach(button=>
@@ -217,7 +228,7 @@ window.addEventListener("keydown",e=>{
   const editable=e.target?.closest?.("input,textarea,select,[contenteditable]");
   if (e.code==="Escape" || (e.code==="Space" && !editable && !e.target?.closest?.("button:not([data-dir]),a"))) {
     e.preventDefault();
-    if (!e.repeat) stop();
+    if (!e.repeat) stop(e.code==="Escape" ? (e.shiftKey ? "強制停止" : "全体停止") : "停止");
     return;
   }
   if (!canDrive() || editable || e.ctrlKey || e.altKey || e.metaKey || !Object.hasOwn(motionKeys,e.code)) return;

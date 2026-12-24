@@ -13,6 +13,7 @@ if str(ROBO) not in sys.path:
 
 import _robo_electron as electron
 import _robo_launcher as launcher
+from esp32dsp.font_cache import prepare_fonts, font_directory
 from _robo_messages import info, ok, warn
 
 PROGRAM = "aidiy_esp32dsp"
@@ -51,6 +52,7 @@ def workspace(root, create=False, *, allow_running=False):
 
 def setup(root=ROOT):
     with workspace(root, create=True, allow_running=True) as work:
+        prepare_fonts(root)
         cache, message = electron.setup_reuse(root, work)
         reused = cache.ready()
         if reused:
@@ -59,17 +61,37 @@ def setup(root=ROOT):
             electron.check_closed(work, "esp32dsp")
             cache.begin()
             electron.install_runtime(work, "esp32dsp", "aidiy-esp32dsp-runtime")
+        if sys.platform == "win32":
+            setup_usb(work)
         launcher.install(root, PROGRAM)
         if not reused:
             cache.save()
-        info("本体用のArduino環境はREADMEを参照してください。USB書き込みは行いません。")
+        info("Windowsではリモコンの「プログラム転送」からUSB書き込みができます。セットアップ中は書き込みません。")
+
+
+def setup_usb(work):
+    """転送に必要なPythonは本製品の専用環境内に用意する。"""
+    venv = checked(work / "venv")
+    python = checked(venv / "Scripts" / "python.exe")
+    if not python.is_file():
+        subprocess.run([sys.executable, "-I", "-m", "venv", str(venv)], check=True)
+    verify = [str(python), "-I", "-B", "-c",
+              "import esptool,serial,sys;sys.exit((esptool.__version__,serial.VERSION)!=('5.3.1','3.5'))"]
+    if subprocess.run(verify, stderr=subprocess.DEVNULL).returncode:
+        subprocess.run([str(python), "-I", "-m", "pip", "--isolated", "install",
+                        "--disable-pip-version-check", "--no-input", "esptool==5.3.1", "pyserial==3.5"], check=True)
+        subprocess.run(verify, check=True)
 
 
 def build(root=ROOT, *, optional=False):
     with workspace(root) as work:
-        cli = shutil.which("arduino-cli")
+        arduino = checked(work / "arduino")
+        local_cli = checked(arduino / "bin" / "arduino-cli.exe")
+        config = checked(arduino / "arduino-cli.yaml")
+        local = sys.platform == "win32" and local_cli.is_file() and config.is_file()
+        cli = str(local_cli) if local else shutil.which("arduino-cli")
         if not cli:
-            message = "Arduino CLI とideaspark付属のTFT設定が必要です。READMEを参照してください。"
+            message = "Arduino CLI が見つかりません。TFT_eSPI の設定は 0_hardware/README.md を参照してください。"
             if optional:
                 info("esp32dsp ファームウェアのビルドをスキップ: " + message)
                 return
@@ -78,13 +100,16 @@ def build(root=ROOT, *, optional=False):
             raise ValueError("先に python _setup.py --target esp32dsp を実行してください。")
         sketch = root / PROGRAM / "firmware/esp32dsp"
         output = checked(work / "firmware")
-        command = [cli, "compile", "--fqbn", "esp32:esp32:esp32:PartitionScheme=huge_app",
+        settings = ["--config-file", str(config), "--build-path", str(checked(arduino / "build")), "--jobs", "3"] if local else []
+        command = [cli, "compile", *settings, "--fqbn", "esp32:esp32:esp32:PartitionScheme=huge_app",
+                   "--build-property", f'compiler.S.extra_flags="-Wa,-I{font_directory().as_posix()}"',
                    "--output-dir", str(output), str(sketch)]
         info("実行中: " + subprocess.list2cmdline(command))
         subprocess.run(command, cwd=root, check=True)
         if not (output / "esp32dsp.ino.bin").is_file():
             raise ValueError("本体用バイナリが生成されませんでした。")
         ok(f"本体用ファームウェア: {output}")
+        info("リモコン用の配布ZIPを更新する場合は esp32dsp で python usb_transfer.py package を実行してください。")
 
 
 def cleanup(root=ROOT):

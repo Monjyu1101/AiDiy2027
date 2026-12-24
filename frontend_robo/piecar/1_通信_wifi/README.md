@@ -1,5 +1,7 @@
 # メーカー提供の Wi-Fi / UDP
 
+[スマホと PC の接続方式を比較する（HTML）](./_index.html)
+
 ここはOSOYOO純正の参考情報です。AiDiyの [Bluetooth版](../../piecar_bt/README.md) と [Wi-Fi Direct（P2P）版](../../piecar_direct/README.md) の実装手順とは別です。
 
 ## 純正の確認

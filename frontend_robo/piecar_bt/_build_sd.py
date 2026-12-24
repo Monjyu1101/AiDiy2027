@@ -17,11 +17,27 @@ LOG_SERVICE = "aidiy-piecar-log.service"
 APP = "opt/aidiy-piecar"
 MODULES = ("piecar_ble.py", "piecar_camera.py", "piecar_check.py", *COMMON_FILES,
            "piecar_stream.py", "requirements-runtime.txt")
+SETTINGS = (SERVICE, LOG_SERVICE, "piecar.toml", "PIECAR.TXT", "PIECAR.LOG")
+
+
+def program_paths():
+    for name in MODULES:
+        yield (COMMON if name in COMMON_FILES else PI) / name
+    yield from (SD / name for name in ("piecar_boot.py", "piecar_log.py", "ready-led.sh"))
+
+
+def boot_path(name):
+    return SD / ("PIECAR.LOG.template" if name == "PIECAR.LOG" else name)
+
+
+def image_sources():
+    yield from program_paths()
+    yield SD / "packages.sha256"
+    yield from map(boot_path, SETTINGS)
 
 
 def boot_data(name):
-    path = SD / ("PIECAR.LOG.template" if name == "PIECAR.LOG" else name)
-    data = path.read_bytes().replace(b"\r\n", b"\n")
+    data = boot_path(name).read_bytes().replace(b"\r\n", b"\n")
     if name == "piecar.toml":
         for old, new in ((b'mode = "mock"', b'mode = "drive-v4"'),
                          (b"startup_motion = false", b"startup_motion = true"),
@@ -36,14 +52,12 @@ def boot_data(name):
 def stage(directory, cache):
     app = directory / APP
     install_packages(app, cache, SD / "packages.sha256")
-    for src in [*((COMMON if name in COMMON_FILES else PI) / name for name in MODULES), SD / "piecar_boot.py", SD / "piecar_log.py", SD / "ready-led.sh",
-                HERE.parents[1] / "LICENSE"]:
+    for src in [*program_paths(), HERE.parents[1] / "LICENSE"]:
         if src.is_symlink() or not src.is_file():
             raise ValueError(f"配布ファイルを確認してください: {src}")
         (app / src.name).write_bytes(src.read_bytes().replace(b"\r\n", b"\n"))
     manifest = {file.name: digest(file) for file in app.iterdir() if file.is_file()}
-    boot_settings = {name: hashlib.sha256(boot_data(name)).hexdigest()
-                     for name in (SERVICE, LOG_SERVICE, "piecar.toml", "PIECAR.TXT", "PIECAR.LOG")}
+    boot_settings = {name: hashlib.sha256(boot_data(name)).hexdigest() for name in SETTINGS}
     (app / "manifest.json").write_text(json.dumps({
         "product": "piecar_bt", "format": PRODUCTS["piecar_bt"], "base": NAME, "base_sha256": SHA,
         "target": "Raspberry Pi 3B/4B / Bluetooth LE",

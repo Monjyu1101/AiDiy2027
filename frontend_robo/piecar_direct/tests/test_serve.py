@@ -12,6 +12,9 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "raspi"))
 from serve import LEASE, Session, handler, bound_address
 from piecar_control import Control, HOLD_SECONDS, MockMotor, Reading
+from robo_protocol import MAX_LINE, PROTOCOL, VERSION
+
+WIRE = dict(protocol=PROTOCOL, version=VERSION)
 
 JPEG = b"\xff\xd8fake\xff\xd9"
 TOKEN = "a" * 43
@@ -29,75 +32,75 @@ class TestSession(unittest.TestCase):
     def fresh(self, ident):
         self.session.publish(JPEG)
         self.session.sent_frame(ident, self.session.serial, self.now)
-        self.session.dispatch(ident, self.session.serial)
+        self.session.synchronize(ident, self.session.serial)
 
     def test_startup_and_auth_never_drive(self):
         ident = self.session.open("pc")
         self.assertEqual(self.motor.motion, (0, 0))
-        self.assertEqual(self.session.dispatch(ident, "PA1#"), "XB#")
+        self.assertFalse(self.session.drive(ident, "前進", 25))
         with self.assertRaises(ValueError):
             self.session.open("other")
 
     def test_sensor_frames_and_all_six_buttons(self):
         i = self.session.open("pc")
         self.fresh(i)
-        self.assertEqual(self.session.dispatch(i, 0), "S15.00,01010#")
+        self.assertEqual(self.session.control.read().frame().decode(), "S15.00,01010#")
         self.distance = None
-        self.assertEqual(self.session.dispatch(i, 0), "S--,01010#")
+        self.assertEqual(self.session.control.read().frame().decode(), "S--,01010#")
         self.distance, self.lines = 24.68, "-----"
-        self.assertEqual(self.session.dispatch(i, 0), "S24.68,-----#")
-        for key, motion in zip("ABCDEF", [(1, 1), (-1, -1), (0, 1), (1, 0), (-1, 1), (1, -1)]):
+        self.assertEqual(self.session.control.read().frame().decode(), "S24.68,-----#")
+        for key, motion in zip(("前進", "後退", "左折", "右折", "左回転", "右回転"), [(1, 1), (-1, -1), (0, 1), (1, 0), (-1, 1), (1, -1)]):
             for pwm in (25, 28, 31):
                 self.now += .16
                 self.fresh(i)
-                self.assertEqual(self.session.dispatch(i, f"G{key}{pwm}#"), "OK#")
+                self.assertTrue(self.session.drive(i, key, pwm))
                 self.assertEqual((self.motor.motion, self.motor.pwm_percent), (motion, pwm))
-                self.assertEqual(self.session.dispatch(i, "stop"), "OK#")
+                self.session.stop(i)
                 self.assertEqual(self.motor.motion, (0, 0))
 
     def test_one_second_renewals_then_heartbeat_only_does_not_extend_two_seconds(self):
         i = self.session.open("pc")
         self.fresh(i)
-        self.assertEqual(self.session.dispatch(i, "GA25#"), "OK#")
+        self.assertTrue(self.session.drive(i, "前進", 25))
         for t in range(1, 16):
             self.now += .25
             self.fresh(i)
             self.assertEqual(self.motor.motion, (1, 1))
             if t in (4, 8):
-                self.assertEqual(self.session.dispatch(i, "R#"), "OK#")
+                self.assertTrue(self.session.renew(i))
         self.now = 103.94
         self.fresh(i)
         self.assertEqual(self.motor.motion, (1, 1))
         self.now = 104.0
         self.fresh(i)
         self.assertEqual(self.motor.motion, (0, 0))
-        self.assertEqual(self.session.blocked, "XT#")
+        self.assertEqual(self.session.blocked, "走行期限切れ")
         self.now += .2
-        self.assertEqual(self.session.dispatch(i, "R#"), "XB#")
-        self.assertEqual(self.session.dispatch(i, "GA25#"), "XB#")
-        self.assertEqual(self.session.dispatch(i, "stop"), "OK#")
-        self.assertEqual(self.session.dispatch(i, "GA25#"), "OK#")
-        self.assertEqual(self.session.dispatch(i, "stop"), "OK#")
+        self.assertFalse(self.session.renew(i))
+        self.assertFalse(self.session.drive(i, "前進", 25))
+        self.session.stop(i)
+        self.assertTrue(self.session.drive(i, "前進", 25))
+        self.session.stop(i)
         self.assertEqual(self.motor.motion, (0, 0))
 
     def test_line_stop_and_distance_stop_latch_and_require_release(self):
         i = self.session.open("pc")
         self.fresh(i)
-        self.session.dispatch(i, "GA25#")
+        self.session.drive(i, "前進", 25)
         self.distance = 2
         self.session.tick()
-        self.assertEqual(self.session.blocked, "XO#")
+        self.assertEqual(self.session.blocked, "前方2cm以内")
         self.assertEqual(self.motor.motion, (0, 0))
-        self.session.dispatch(i, "stop")
+        self.session.stop(i)
         self.now += .2
-        self.assertEqual(self.session.dispatch(i, "GB25#"), "OK#")
+        self.assertTrue(self.session.drive(i, "後退", 25))
         self.lines = "11111"
         self.session.tick()
         self.assertEqual(self.motor.motion, (0, 0))
-        self.assertEqual(self.session.blocked, "XL#")
+        self.assertEqual(self.session.blocked, "ライン全点黒")
         self.lines = "00000"
         self.now += .2
-        self.assertEqual(self.session.dispatch(i, "R#"), "XB#")
+        self.assertFalse(self.session.renew(i))
         self.assertEqual(self.motor.motion, (0, 0))
 
     def test_application_can_only_lower_power_or_add_stops(self):
@@ -105,26 +108,26 @@ class TestSession(unittest.TestCase):
         self.fresh(i)
         self.session.policy = dict(pwm=20, block="", note="")
         self.session.trial = True
-        self.assertEqual(self.session.dispatch(i, "GA31#"), "XB#")
+        self.assertFalse(self.session.drive(i, "前進", 31))
         self.session.trial = False
-        self.assertEqual(self.session.dispatch(i, "GA31#"), "OK#")
+        self.assertTrue(self.session.drive(i, "前進", 31))
         self.assertEqual(self.motor.pwm_percent, 20)
         self.session.policy["pwm"] = 19
         self.session.tick()
-        self.assertEqual(self.session.blocked, "XA#")
+        self.assertEqual(self.session.blocked, "車体アプリの停止条件")
         self.assertEqual(self.motor.motion, (0, 0))
-        self.session.dispatch(i, "stop")
+        self.session.stop(i)
         self.now += .2
         self.session.policy["block"] = "F"
-        self.assertEqual(self.session.dispatch(i, "GA25#"), "XA#")
+        self.assertFalse(self.session.drive(i, "前進", 25))
         self.session.policy.update(block="", pwm=31)
-        self.assertEqual(self.session.dispatch(i, "R#"), "XB#")
+        self.assertFalse(self.session.renew(i))
         self.assertEqual(self.motor.motion, (0, 0))
 
     def test_disconnect_and_expiry_do_not_replay(self):
         i = self.session.open("pc")
         self.fresh(i)
-        self.assertEqual(self.session.dispatch(i, "PA1#"), "OK#")
+        self.assertTrue(self.session.drive(i, "前進", 25))
         self.assertEqual(self.motor.motion, (1, 1))
         self.now += LEASE + .01
         self.session.tick()
@@ -132,18 +135,18 @@ class TestSession(unittest.TestCase):
         j = self.session.open("pc")
         self.assertNotEqual(i, j)
         with self.assertRaises(ValueError):
-            self.session.dispatch(i, "PA1#")
-        self.assertEqual(self.session.dispatch(j, "PA1#"), "XB#")
+            self.session.drive(i, "前進", 25)
+        self.assertFalse(self.session.drive(j, "前進", 25))
 
     def test_numeric_control_needs_fresh_video_and_keeps_limits_and_stop_timer(self):
         ident = self.session.open("pc")
-        self.assertEqual(self.session.dispatch(ident, "PA25#"), "XB#")
+        self.assertFalse(self.session.drive(ident, "前進", 25))
         self.fresh(ident)
-        for invalid in ("PA00#", "GA32#", "GA99#", "GA-1#", "GA２５#", "PA005#"):
+        for invalid in (0, 32, 99, -1, "２５", "25", True, 25.5):
             with self.assertRaises(ValueError):
-                self.session.dispatch(ident, invalid)
+                self.session.drive(ident, "前進", invalid)
             self.assertEqual(self.motor.motion, (0, 0))
-        self.assertEqual(self.session.dispatch(ident, "PA25#"), "OK#")
+        self.assertTrue(self.session.drive(ident, "前進", 25, .2))
         self.assertEqual((self.motor.motion, self.motor.pwm_percent), ((1, 1), 25))
         self.now += .21
         self.session.tick()
@@ -151,56 +154,56 @@ class TestSession(unittest.TestCase):
         self.now += .2
         self.fresh(ident)
         self.distance = 1
-        self.assertEqual(self.session.dispatch(ident, "GA31#"), "XO#")
+        self.assertFalse(self.session.drive(ident, "前進", 31))
         self.assertEqual(self.motor.motion, (0, 0))
 
     def test_stale_frame_repetition_and_sensor_stop(self):
         i = self.session.open("pc")
         self.fresh(i)
         self.distance = 2
-        self.assertEqual(self.session.dispatch(i, "PA1#"), "XO#")
+        self.assertFalse(self.session.drive(i, "前進", 25))
         self.distance = 20
         self.now += .55
-        self.session.dispatch(i, self.session.serial)
+        self.session.synchronize(i, self.session.serial)
         self.now += .49
         self.session.tick()
-        self.assertEqual(self.session.dispatch(i, "PA1#"), "XB#")
+        self.assertFalse(self.session.drive(i, "前進", 25))
 
     def test_unsent_or_buffered_frame_does_not_rearm(self):
         ident = self.session.open("pc")
         self.session.publish(JPEG)
         number, at, _ = self.session.latest
-        self.session.dispatch(ident, number)  # A guessed serial isn't a transmitted frame.
-        self.assertEqual(self.session.dispatch(ident, "PA1#"), "XB#")
+        self.session.synchronize(ident, number)  # A guessed serial isn't a transmitted frame.
+        self.assertFalse(self.session.drive(ident, "前進", 25))
         self.session.sent_frame(ident, number, at)
         self.now += .6
-        self.session.dispatch(ident, number)
+        self.session.synchronize(ident, number)
         self.now += .41
         self.session.publish(JPEG)  # The camera is active, but the displayed frame is old.
-        self.assertEqual(self.session.dispatch(ident, "PA1#"), "XB#")
+        self.assertFalse(self.session.drive(ident, "前進", 25))
 
     def test_hold_does_not_resume_after_lost_frames_or_expired_on(self):
         ident = self.session.open("pc")
         self.fresh(ident)
-        self.assertEqual(self.session.dispatch(ident, "GA1#"), "OK#")
+        self.assertTrue(self.session.drive(ident, "前進", 25))
         for _ in range(3):
             self.now += .4
             self.fresh(ident)
-        self.assertEqual(self.session.dispatch(ident, "R#"), "OK#")
+        self.assertTrue(self.session.renew(ident))
         for _ in range(5):
             self.now += HOLD_SECONDS / 5 + .01
             self.fresh(ident)
         self.assertEqual(self.motor.motion, (0,0))
-        self.assertEqual(self.session.dispatch(ident, "R#"), "XB#")
-        self.assertEqual(self.session.dispatch(ident, "GA1#"), "XB#")
-        self.session.dispatch(ident, "stop")
+        self.assertFalse(self.session.renew(ident))
+        self.assertFalse(self.session.drive(ident, "前進", 25))
+        self.session.stop(ident)
         self.now += .16
         self.fresh(ident)
-        self.assertEqual(self.session.dispatch(ident, "GA1#"), "OK#")
+        self.assertTrue(self.session.drive(ident, "前進", 25))
         self.now += .6
-        self.session.dispatch(ident, 0)
+        self.session.synchronize(ident, 0)
         self.now += .41
-        self.assertEqual(self.session.dispatch(ident, "R#"), "XB#")
+        self.assertFalse(self.session.renew(ident))
         self.assertEqual(self.motor.motion, (0,0))
 
     def test_plain_AP_rejected(self):
@@ -226,12 +229,34 @@ class TestWire(unittest.IsolatedAsyncioTestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
+    async def test_protocol_must_match_exactly_before_any_session_or_upload(self):
+        motor = MockMotor()
+        state = Session(Control(motor))
+        srv = await asyncio.start_server(handler(state, TOKEN), "127.0.0.1", 0,
+                                         ssl=self.server_tls, limit=MAX_LINE)
+        port = srv.sockets[0].getsockname()[1]
+        async with srv:
+            for role in ("control", "video"):
+                for info in ({}, dict(WIRE, version="0.10"), dict(WIRE, version="0.9.0"),
+                             dict(WIRE, version=.1), dict(WIRE, protocol="other")):
+                    reader, writer = await asyncio.open_connection("127.0.0.1", port,
+                                        ssl=self.client_tls, server_hostname="aidiy-piecar")
+                    try:
+                        writer.write(json.dumps(dict(role=role, token=TOKEN, **info)).encode() + b"\n")
+                        await writer.drain()
+                        reply = json.loads(await asyncio.wait_for(reader.readline(), 1))
+                        self.assertEqual(reply, {"error": "protocol"})
+                        self.assertIsNone(state.id)
+                        self.assertEqual(motor.motion, (0, 0))
+                    finally:
+                        await self.finish(writer)
+
     async def test_tls_control_and_independent_video(self):
         motor = MockMotor()
         state = Session(Control(motor))
         events = []
         srv = await asyncio.start_server(handler(state, TOKEN, events.append), "127.0.0.1", 0,
-                                         ssl=self.server_tls, limit=512)
+                                         ssl=self.server_tls, limit=MAX_LINE)
         port = srv.sockets[0].getsockname()[1]
 
         async def dial():
@@ -251,25 +276,28 @@ class TestWire(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(await asyncio.wait_for(bad.read(), 1), b"")
             self.assertIsNone(state.id)
             reader, control = await dial()
-            await send(control, {"role":"control", "token":TOKEN})
+            await send(control, {"role":"control", "token":TOKEN, **WIRE})
             ident = json.loads(await reader.readline())["session"]
             vidread, vid = await dial()
-            await send(vid, {"role":"video", "token":TOKEN, "session":ident})
+            await send(vid, {"role":"video", "token":TOKEN, "session":ident, "device":"車載カメラ", **WIRE})
             state.publish(JPEG)
             number, size = struct.unpack(">II", await asyncio.wait_for(vidread.readexactly(8), 1))
             self.assertEqual(await vidread.readexactly(size), JPEG)
-            await send(control,number)
-            self.assertTrue(json.loads(await reader.readline())["reply"].startswith("S"))
-            await send(control,"PF3#")
-            self.assertEqual(json.loads(await reader.readline())["reply"], "OK#")
+            await send(control, dict(id=1, method="listDevices"))
+            self.assertEqual(json.loads(await reader.readline())["data"]["version"], VERSION)
+            await send(control, dict(id=2, method="heartbeat", seen={"車載カメラ": number}))
+            sync = json.loads(await reader.readline())["data"]["sync"]
+            await send(control, dict(id=3, method="executeCommand", device="走行部", command="走行を保持",
+                                     params={"方向": "右回転", "出力率": 31}, sync=sync))
+            self.assertEqual(json.loads(await reader.readline())["data"]["state"], "running")
             self.assertEqual(motor.motion, (1,-1))
             # The video socket can receive another image without acknowledging the previous image.
             state.publish(JPEG)
             second,size = struct.unpack(">II", await vidread.readexactly(8))
             self.assertGreater(second,number)
             self.assertEqual(await vidread.readexactly(size), JPEG)
-            await send(control,"stop")
-            self.assertEqual(json.loads(await reader.readline())["reply"], "OK#")
+            await send(control, dict(id=4, method="executeCommand", device="走行部", command="停止", params={}))
+            self.assertEqual(json.loads(await reader.readline())["data"], {})
             self.assertEqual(motor.motion,(0,0))
             await self.finish(control)
             await asyncio.sleep(.05)
@@ -288,7 +316,7 @@ class TestWire(unittest.IsolatedAsyncioTestCase):
         motor = MockMotor()
         state = Session(Control(motor, lambda: Reading(18.25, "01010")))
         srv = await asyncio.start_server(handler(state, TOKEN), "127.0.0.1", 0,
-                                         ssl=self.server_tls, limit=512)
+                                         ssl=self.server_tls, limit=MAX_LINE)
         port = srv.sockets[0].getsockname()[1]
         cert = Path(self.tmp.name) / "cert"
         js = Path(__file__).resolve().parents[1] / "aidiy_piecar_direct/remote/transport.cjs"
@@ -299,32 +327,55 @@ const {openTransport}=require(process.argv[1]);
  const t=await openTransport({remote:"127.0.0.1",local:"127.0.0.1"},
    {port:Number(process.argv[2]),ca:fs.readFileSync(process.argv[3]),token:"a".repeat(43)});
  const wait=ms=>new Promise(r=>setTimeout(r,ms));
- try {
-   let last=0, frames=0;
-   for(let i=0;i<20 && frames<3;i++){
-     const frame=t.frame(last);
-     if(frame){ last=frame.id;frames++;t.acknowledge(last); }
-     await wait(35);
+ const until=async (check,label)=>{
+   const end=performance.now()+1800;
+   while(performance.now()<end) {
+     const value=check();
+     if(value) return value;
+     await wait(10);
    }
-   assert.equal(frames,3);
-   await wait(180);
-   assert.equal(t.status().hold,true);
-   assert.equal(t.status().pwmMax,31);
+   assert.fail(label+" "+JSON.stringify(t.status()));
+ };
+ // 映像を表示し続ける PC を模擬する。操作自体は再送しない。
+ let last=0, frames=0;
+ const display=setInterval(()=>{
+   const frame=t.frame(last);
+   if(frame){last=frame.id;frames++;t.acknowledge(last);}
+ },30);
+ try {
+   await until(()=>frames>=3 && t.status().telemetry?.映像確認,"映像確認");
    assert.equal(t.status().mode,"mock");
-   assert.equal(t.status().telemetry,"S18.25,01010#");
-   const command=async(cmd,reply,motion)=>{
-     const seq=t.status().replySeq;
-     assert.ok(t.command(cmd));
-     for(let i=0;i<50 && t.status().replySeq===seq;i++)await wait(10);
-     assert.equal(t.status().replySeq,seq+1);
-     assert.equal(t.status().reply,reply);
-     assert.equal(t.status().motion,motion);
+   assert.equal(t.status().telemetry.距離,18.25);
+   assert.deepEqual(t.status().telemetry.ライン,[0,1,0,1,0]);
+   const command=async(cmd,motion)=>{
+     assert.equal(await t.command(cmd),true,JSON.stringify({cmd,status:t.status()}));
+     await until(()=>t.status().motion===motion,motion);
    };
-   await command("GA25#","OK#","F");
-   await command("R#","OK#","F");
-   await command("stop","OK#","stop");
-   await command("R#","XB#","stop");
- } finally { t.close(); }
+   await command({操作:"開始",方向:"前進",出力率:25},"前進");
+   await command({操作:"継続"},"前進");
+   await command({操作:"停止"},"停止");
+   assert.equal(await t.command({操作:"継続"}),false);
+   const stoppedAt=last;
+   await wait(160); // 停止後の休止 150 ms を確保
+   const pilot=await until(()=>{
+     const current=t.observe();
+     return current.観測?.映像番号>stoppedAt && current.候補.includes("後退") && current;
+   },"停止後の新しい観測");
+   assert.equal(pilot.観測.前方距離,18.25);
+   assert.equal(pilot.観測.後方距離,null);
+   assert.ok(pilot.候補.includes("後退"));
+   const move={命令:"後退",走行秒数:0.4,速度倍率:0.5};
+   assert.equal(await pilot.実行(move),true);
+   assert.equal(await pilot.実行(move),false);
+   await until(()=>t.status().motion==="後退","時間指定の後退");
+   assert.equal(t.status().telemetry.出力率,13);
+   await until(()=>t.status().motion==="停止","時間指定の終了");
+   await command({操作:"全体停止"},"停止");
+   await command({操作:"強制停止"},"停止");
+   assert.equal(t.status().locked,true);
+   await until(()=>t.status().telemetry?.強制停止中,"強制停止の確認");
+   assert.equal(await t.command({操作:"開始",方向:"後退",出力率:25}),false);
+ } finally { clearInterval(display); t.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});
 """
         async def produce():
@@ -340,7 +391,7 @@ const {openTransport}=require(process.argv[1]);
                                                           stdout=asyncio.subprocess.PIPE,
                                                           stderr=asyncio.subprocess.PIPE)
                 try:
-                    out, err = await asyncio.wait_for(node.communicate(), 6)
+                    out, err = await asyncio.wait_for(node.communicate(), 12)
                     self.assertEqual(node.returncode, 0, (out, err))
                     self.assertEqual(motor.motion, (0, 0))
                 finally:

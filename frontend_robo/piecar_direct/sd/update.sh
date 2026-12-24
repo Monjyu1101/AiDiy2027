@@ -1,5 +1,5 @@
 #!/bin/sh
-# 登録済みカードの更新。明示された場合にだけ走行モードを変更する。
+# 登録済みカードの更新。明示された場合にだけ実車制御を有効にする。
 set -eu
 umask 077
 boot=/boot/firmware
@@ -18,8 +18,10 @@ sh -n direct-ip.sh
 sh -n pair-p2p.sh
 python3 -B - "$cfg" "$unit" <<'PY'
 from pathlib import Path
-import re, sys
+import json, re, sys
+json.loads(Path("commands.json").read_text(encoding="utf-8"))
 for name in ("start-direct.py", "direct_radio.py", "direct_program.py", "direct_app.py", "serve.py",
+             "robo_protocol.py", "direct_methods.py",
              "piecar_control.py", "piecar_motor.py", "piecar_sensors.py", "piecar_lcd.py"):
     compile(Path(name).read_bytes(), name, "exec")
 checked = {entry.split("  ", 1)[1] for entry in Path("FILES.SHA").read_text(encoding="ascii").splitlines()}
@@ -35,9 +37,9 @@ if (cfg / "update.pub").exists() and (cfg / "update.pub").read_bytes() != public
 if Path("direct.conf").is_file():
     old = Path(sys.argv[2]).read_bytes()
     base = old.removesuffix(b"\n").removesuffix(b" --drive")
-    choices = (base + b"\n", base + b" --drive\n")
     if (not base.endswith(b"--token-file /etc/aidiy/piecar-direct/token.txt")
-            or old not in choices or Path("direct.conf").read_bytes() not in choices):
+            or old not in (base + b"\n", base + b" --drive\n")
+            or Path("direct.conf").read_bytes() != base + b" --drive\n"):
         raise ValueError("unexpected service changes")
 # チャンネルを明示したときだけ変更する。登録済みグループ・鍵を含む設定はPi内だけで扱う。
 channel = Path("CHANNEL.CFG")
@@ -53,7 +55,7 @@ if channel.is_file():
     if target.read_bytes() != requested + keep:
         raise OSError("radio settings")
 PY
-set -- start-direct.py direct_radio.py direct_program.py direct_app.py direct-ip.sh pair-p2p.sh serve.py piecar_control.py piecar_motor.py piecar_sensors.py piecar_lcd.py PIECAR.TXT
+set -- start-direct.py direct_radio.py direct_program.py direct_app.py direct_methods.py robo_protocol.py commands.json direct-ip.sh pair-p2p.sh serve.py piecar_control.py piecar_motor.py piecar_sensors.py piecar_lcd.py PIECAR.TXT
 for file do
     install -m 644 "$file" "$app/$file.new"
     cmp -s "$file" "$app/$file.new"
@@ -66,12 +68,6 @@ if [ -f direct.conf ]; then
 fi
 cp PIECAR.TXT "$boot/PIECAR.NEW"
 cmp -s PIECAR.TXT "$boot/PIECAR.NEW"
-if grep -Fq '  SPI.NEW' FILES.SHA && ! cmp -s SPI.NEW "$boot/config.txt"; then
-    cmp -s SPI.OLD "$boot/config.txt"
-    cp SPI.NEW SPI.TMP
-    cmp -s SPI.NEW SPI.TMP
-    mv -f SPI.TMP "$boot/config.txt"
-fi
 sync
 for file do
     mv -f "$app/$file.new" "$app/$file"
@@ -80,11 +76,7 @@ mv -f "$boot/PIECAR.NEW" "$boot/PIECAR.TXT"
 mv -f "$cfg/update.pub.new" "$cfg/update.pub"
 if [ -f direct.conf ]; then
     mv -f "$unit.new" "$unit"
-    if grep -q ' --drive$' direct.conf; then
-        printf 'Direct mode drive-v4\n' >>"$boot/PIECAR.LOG"
-    else
-        printf 'Direct mode mock\n' >>"$boot/PIECAR.LOG"
-    fi
+    printf 'Direct mode drive-v4\n' >>"$boot/PIECAR.LOG"
 fi
 if [ -f CHANNEL.CFG ]; then
     mv -f "$cfg/wpa.conf.new" "$cfg/wpa.conf"

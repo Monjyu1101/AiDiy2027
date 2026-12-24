@@ -33,7 +33,7 @@ int main(){
   frame[2+aidiy::IMAGE_BYTES]=32; // 横画面2行目の背景と第3ピクセルの文字
   assert(aidiy::pixel(frame,4,0,0)==0x07e0 && aidiy::pixel(frame,4,0,2)==0xf800);
   assert(aidiy::pixel(frame,4,2,0)==0xf800 && aidiy::pixel(frame,4,3,0)==0x001f);
-  uint8_t response[4];r.status(response);assert(response[0]==2);
+  uint8_t response[4];r.status(response);assert(response[0]==3);
   r.reset();uint8_t bad[]={1,2,1,0,0,0,0,0};r.accept(bad,8,0);assert(r.state==aidiy::Invalid);
   uint8_t header[]={1,2,132,37,0,0,0,0};r.accept(header,8,10);assert(r.state==aidiy::Receiving);
   uint8_t wrongOffset[]={2,1,0,0};r.accept(wrongOffset,4,11);assert(r.state==aidiy::Invalid);

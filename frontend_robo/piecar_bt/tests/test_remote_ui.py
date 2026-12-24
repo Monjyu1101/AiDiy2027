@@ -49,7 +49,7 @@ class Shell(HTMLParser):
             self.speeds.append(attrs)
         if "data-count" in attrs:
             self.counts.append(attrs)
-        if "data-command" in attrs:
+        if "data-dir" in attrs:
             self.commands.append(attrs)
 
 
@@ -93,13 +93,8 @@ class RemoteUI(unittest.TestCase):
         self.assertEqual(pie.by_id["pc-tab"]["aria-pressed"], "false")
         self.assertNotIn("drive-tab", pie.by_id)
         self.assertIn("pause-video", pie.by_id)
-        self.assertEqual(
-            [(attrs["data-dir"], attrs["data-command"]) for attrs in pie.commands],
-            [("E", "PL1#"), ("A", "PF1#"), ("F", "PR1#"), ("C", "PT1#"),
-             ("0", "0#"), ("D", "PU1#"), ("B", "PB1#")],
-        )
-        self.assertEqual({attrs["data-command"] for attrs in pie.commands if "data-turn" in attrs},
-                         {"PT1#", "PU1#"})
+        self.assertEqual([attrs["data-dir"] for attrs in pie.commands], list("EAFC0DB"))
+        self.assertTrue(all("data-command" not in attrs for attrs in pie.commands))
         self.assertTrue(all("disabled" in attrs for attrs in pie.commands))
         tiny = Shell((TINY / "index.html").read_text(encoding="utf-8"))
         for key, pie_settings, tiny_settings in [("data-speed", pie.speeds, tiny.speeds),

@@ -52,21 +52,11 @@ class Launcher(unittest.TestCase):
                 (runtime / "path.txt").write_text("mock-electron", encoding="utf-8")
                 (runtime / "package.json").write_text('{"version":"44.13.2"}', encoding="utf-8")
 
-            legacy = "aidiy_piecar"
-            legacy_project = helper.launcher_directory(legacy) / legacy
-            legacy_shared = home / ".local/bin" / legacy
-            for path, source in ((legacy_project, home / "piecar"), (legacy_shared, home / "別のコピー")):
-                path.parent.mkdir(parents=True, exist_ok=True)
-                entry = source / legacy / "remote/launch.cjs"
-                path.write_text(launcher._content(entry, helper, windows=False), encoding="utf-8")
-
             with patch.object(Path, "home", return_value=home), patch.object(launcher, "_helper", return_value=helper):
                 with patch.object(subprocess, "run", side_effect=mocked_pip), \
                         patch.object(common, "install_piecar", side_effect=mock_electron), \
                         patch.object(common, "prepare_piecar_photo", return_value=False):
                     common.setup_piecar(root)
-                self.assertFalse(legacy_project.exists())
-                self.assertTrue(legacy_shared.exists())
                 shared = home / ".local/bin/aidiy_piecar_bt"
                 project = helper.launcher_directory("aidiy_piecar_bt") / "aidiy_piecar_bt"
                 for path in (project, shared):
@@ -80,7 +70,6 @@ class Launcher(unittest.TestCase):
                 self.assertFalse(project.exists())
                 self.assertTrue(shared.exists())
                 self.assertFalse(work.exists())
-                self.assertTrue(legacy_shared.exists())
 
     def test_tinybit_repo_launchers_use_renamed_directory(self):
         batch = (ROBO / "aidiy_tinybit.cmd").read_text(encoding="utf-8")
@@ -102,30 +91,39 @@ class Launcher(unittest.TestCase):
             self.assertIn(" %*\nexit /b %errorlevel%", content)
 
     @unittest.skipUnless(shutil.which("node"), "Node.js required")
-    def test_both_programs_share_the_installer_and_diagnostics(self):
+    def test_bluetooth_programs_share_the_installer_and_diagnostics(self):
         with tempfile.TemporaryDirectory(prefix="AiDiy 起動 確認 ") as folder:
             home = Path(folder).resolve()
             helper = launcher._helper()
-            helper.launcher_directory = lambda name: home / "_AIDIY" / name / "bin"
+            helper.launcher_directory = Mock(side_effect=lambda name: home / "_AIDIY" / name / "bin")
             helper.ensure_launcher_path = Mock(return_value=True)
             helper.remove_launcher_path = Mock(return_value=True)
             shutil.copytree(ROBO / "desktop", home / "desktop")
             with patch.object(Path, "home", return_value=home):
                 for program, product, env in (("aidiy_tinybit","tinybit",".tinybit"),
-                                              ("aidiy_piecar_bt","piecar_bt",".piecar")):
+                                              ("aidiy_piecar_bt","piecar_bt",".piecar"),
+                                              ("aidiy_esp32dsp","esp32dsp",".esp32dsp")):
                     root = home / product
                     shutil.copytree(ROBO / product / program / "remote", root / program / "remote")
                     if program == "aidiy_piecar_bt":
                         shutil.copytree(ROBO / "piecar/assets", home / "piecar/assets")
                         shutil.copy(ROBO / "piecar/sd_image.py", home / "piecar")
+                    if program == "aidiy_esp32dsp":
+                        for rel in ("usb_transfer.py", "guide.css", "_index.html",
+                                    "aidiy_esp32dsp/firmware/fonts.json",
+                                    "aidiy_esp32dsp/_index.html", "3_プログラムガイド/_index.html"):
+                            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                            shutil.copy(ROBO / product / rel, root / rel)
                     runtime = root / env / "node_modules/electron"
                     (runtime / "dist").mkdir(parents=True)
                     (runtime / "dist/mock-electron").touch()
                     (runtime / "path.txt").write_text("mock-electron", encoding="utf-8")
                     (runtime / "package.json").write_text('{"version":"44.13.2"}', encoding="utf-8")
+                    helper.launcher_directory.reset_mock()
                     launcher.install(root, program, helper=helper)
+                    helper.launcher_directory.assert_called_once_with(program)
                     name = program + (".cmd" if os.name == "nt" else "")
-                    project = helper.launcher_directory(program) / name
+                    project = home / "_AIDIY" / program / "bin" / name
                     shared = home / ".local/bin" / name
                     self.assertEqual(shared.read_bytes(), project.read_bytes())
                     def invoke(*args):
@@ -142,10 +140,14 @@ class Launcher(unittest.TestCase):
                     self.assertEqual(invoke("--invalid").returncode, 2)
                     launcher.remove(home / "different", program, helper=helper)
                     self.assertTrue(project.exists() and shared.exists())
-                    shared.write_text("別の配置元",encoding="utf-8")
+                    other_entry = launcher._entry(home / "piecar", program)
+                    other = launcher._content(other_entry, helper, windows=os.name == "nt")
+                    shared.write_text(other, encoding="utf-8")
+                    helper.launcher_directory.reset_mock()
                     launcher.remove(root, program, helper=helper)
+                    helper.launcher_directory.assert_called_once_with(program)
                     self.assertFalse(project.exists())
-                    self.assertEqual(shared.read_text(encoding="utf-8"), "別の配置元")
+                    self.assertEqual(shared.read_text(encoding="utf-8"), other)
             self.assertFalse(any(c.args[0] == home / ".local/bin" for c in helper.remove_launcher_path.call_args_list))
 
     def test_pc_launch_only_calls_the_local_remote(self):

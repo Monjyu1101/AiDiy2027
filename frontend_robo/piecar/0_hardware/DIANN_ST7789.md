@@ -1,5 +1,7 @@
 # PieCar の液晶モニター　DIANN 1.54型 ST7789V
 
+[配線図と表示例をブラウザーで開く](./DIANN_ST7789.html)
+
 **購入予定・実機未確認**。OSOYOO V4.0 の Model X、PWM HAT V1.0、Raspberry Pi 3B を想定した配線案です。BT 版と Wi-Fi Direct 版で共通です。
 
 [配線図を拡大する](./DIANN_ST7789_PWM_HAT配線図.svg)　｜　[購入候補の Amazon 商品ページ](https://www.amazon.co.jp/dp/B0HSC1H8LF)　｜　[商品情報のスクリーンショット](./DIANN_ST7789_購入候補.png)

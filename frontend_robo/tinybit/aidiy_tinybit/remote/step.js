@@ -33,7 +33,7 @@ class ステップ操作 {
     this.停止()
   }
 
-  実行(dir, 速度, 回数 = 1, 押下中 = false) {
+  実行(dir, 速度, 回数 = 1) {
     if (this.実行中 || this.時計() < this.再開時刻) return false
     if (!Number.isInteger(回数) || 回数 < 1 || 回数 > 5) return false
     if (!['A','B','C','D','E','F'].includes(dir) || !['1','2','3'].includes(速度)) return false
@@ -55,7 +55,7 @@ class ステップ操作 {
       if (this.実行中 !== 計画) return
       計画.完了++
       if (this.時計() - 計画.停止予定 > 150) return this.停止()
-      if (!押下中 && 計画.完了 === 回数) return this.停止(false, true)
+      if (計画.完了 === 回数) return this.停止(false, true)
       if (!this.送る('0#', true)) return this.停止()
       this.状態変更(dir, 計画.完了, 回数, true)
       const 再開予定 = this.時計() + 休止時間

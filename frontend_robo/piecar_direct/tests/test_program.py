@@ -12,16 +12,17 @@ import unittest
 
 DIRECT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(DIRECT / "raspi"), str(DIRECT / "sd")]
-from direct_program import FACTORY, FORMAT, MAX_SOURCE, Programs, Worker, digest, header
+from direct_program import FORMAT, MAX_SOURCE, Programs, Worker, digest, factory_source, header
 from prepare_card import CERT, SIGNER, MONITOR, prepare_monitor, update_public_key
 from serve import Session, handler
 from piecar_control import Control, MockMotor, Reading
+from robo_protocol import MAX_LINE, PROTOCOL, VERSION, encode
 from piecar_monitor import monitor
 from piecar_lcd import render
 
 ROOT = DIRECT / "aidiy_piecar_direct/remote"
 TOKEN = "a" * 43
-SOURCE = FACTORY.read_bytes().replace(b"\r\n", b"\n")
+SOURCE = factory_source()
 MONITOR_SOURCE = (DIRECT.parent / "piecar/raspi/piecar_monitor.py").read_bytes().replace(b"\r\n", b"\n")
 
 
@@ -180,7 +181,7 @@ class Transmission(Fixture, unittest.IsolatedAsyncioTestCase):
         self.client = ssl.create_default_context(cafile=str(self.cert))
         self.stages = []
         self.server = await asyncio.start_server(handler(self.state, TOKEN, self.stages.append, self.store),
-                                                 "127.0.0.1", 0, ssl=tls, limit=512)
+                                                 "127.0.0.1", 0, ssl=tls, limit=MAX_LINE)
         self.port = self.server.sockets[0].getsockname()[1]
 
     async def asyncTearDown(self):
@@ -196,9 +197,23 @@ class Transmission(Fixture, unittest.IsolatedAsyncioTestCase):
     async def dial(self, info=None, token=TOKEN):
         reader, writer = await asyncio.open_connection("127.0.0.1", self.port, ssl=self.client,
                                                        server_hostname="aidiy-piecar")
-        writer.write(json.dumps(dict(role="control", token=token, program=info)).encode() + b"\n")
+        writer.write(json.dumps(dict(role="control", token=token, program=info, protocol=PROTOCOL, version=VERSION)).encode() + b"\n")
         await writer.drain()
         return reader, writer
+
+    async def command(self, reader, writer, n, method, **fields):
+        writer.write(encode(dict(id=n, method=method, **fields)))
+        await writer.drain()
+        reply = json.loads(await asyncio.wait_for(reader.readline(), 2))
+        self.assertEqual(reply["id"], n)
+        return reply
+
+    async def hold(self, reader, writer, *, displayed=True):
+        await self.command(reader, writer, 1, "listDevices")
+        seen = {"車載カメラ": self.state.serial} if displayed else {}
+        reply = await self.command(reader, writer, 2, "heartbeat", seen=seen)
+        return await self.command(reader, writer, 3, "executeCommand", device="走行部", command="走行を保持",
+                                  sync=reply["data"]["sync"], params={"方向": "前進", "出力率": 25})
 
     async def test_prepared_monitor_uploads_once_and_clears_when_disconnected(self):
         prepare_monitor(self.pc, self.cert.read_bytes())
@@ -208,15 +223,15 @@ class Transmission(Fixture, unittest.IsolatedAsyncioTestCase):
         frames = asyncio.Queue()
         self.state.lcd = type("LCD", (), {"submit": staticmethod(frames.put_nowait)})()
         reader, writer = await self.dial(record["info"])
-        self.assertEqual(json.loads(await reader.readline()), {"upload": FORMAT})
+        self.assertEqual(json.loads(await reader.readline()), {"upload": FORMAT, "protocol": PROTOCOL, "version": VERSION})
         writer.write(source)
         hello = json.loads(await reader.readline())
         self.assertEqual(hello["program"], "testing")
         self.state.publish(b"\xff\xd8test\xff\xd9")
         self.state.sent_frame(hello["session"], self.state.serial, self.state.clock())
-        writer.write(f'{self.state.serial}\n"GA25#"\n'.encode())
-        self.assertEqual(json.loads(await reader.readline())["program"], "updated")
-        self.assertEqual(json.loads(await reader.readline())["motion"], "F")
+        self.assertEqual((await self.hold(reader, writer))["data"]["state"], "running")
+        self.assertIn("program confirmed", self.stages)
+        self.assertEqual(self.state.control.direction, "F")
         # 最初のサンプルが走行直前の場合もある。接続中の実際の出力率を待つ。
         expected = monitor("S15.25,00100#", "F", 25, "mock")
         for _ in range(4):
@@ -258,7 +273,7 @@ class Transmission(Fixture, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await other.read(), b"")
         second.close()
         with self.assertRaises(ValueError):
-            self.state.dispatch(self.state.id, "GA25#")
+            self.state.drive(self.state.id, "前進", 25)
         writer.close()
         await writer.wait_closed()
         self.assertFalse(self.store.state.exists())
@@ -270,8 +285,9 @@ class Transmission(Fixture, unittest.IsolatedAsyncioTestCase):
         writer.write(source)
         welcome = json.loads(await reader.readline())
         self.assertEqual(welcome["program"], "testing")
-        writer.write(b'"GA25#"\n')
-        self.assertEqual(json.loads(await reader.readline())["reply"], "XB#")
+        rejected = await self.hold(reader, writer, displayed=False)
+        self.assertEqual(rejected["error"]["code"], "PRECONDITION")
+        self.assertEqual(self.motor.motion, (0, 0))
         writer.close()
         await writer.wait_closed()
         self.assertEqual(Programs(self.cert).source(), SOURCE)
@@ -288,6 +304,20 @@ class Transmission(Fixture, unittest.IsolatedAsyncioTestCase):
         writer.close()
         await writer.wait_closed()
 
+    async def test_reversed_translation_rejected_before_trial_without_moving(self):
+        source = SOURCE.replace('"前進": (1, 1)'.encode(), '"前進": (-1, -1)'.encode())
+        self.assertNotEqual(source, SOURCE)
+        reader, writer = await self.dial(self.sign(source))
+        self.assertEqual(json.loads(await reader.readline())["upload"], FORMAT)
+        writer.write(source)
+        welcome = json.loads(await reader.readline())
+        self.assertEqual(welcome["program"], "rollback")
+        self.assertEqual(welcome["sha"], digest(SOURCE))
+        self.assertEqual(self.motor.motion, (0, 0))
+        self.assertIsNone(self.store.active)
+        writer.close()
+        await writer.wait_closed()
+
     async def test_running_worker_loss_stops_and_rolls_back_to_factory(self):
         source = SOURCE.replace(b"    distance, lines =", b'    if motion == "F" and sensor == "S15.25,00100#":\n'
                                 b'        raise SystemExit(1)\n    distance, lines =')
@@ -297,9 +327,8 @@ class Transmission(Fixture, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(welcome["sha"], digest(source))
         self.state.publish(b"\xff\xd8test\xff\xd9")
         self.state.sent_frame(welcome["session"], self.state.serial, self.state.clock())
-        writer.write(f'{self.state.serial}\n"GA25#"\n'.encode())
-        self.assertEqual(json.loads(await reader.readline())["reply"], "S15.25,00100#")
-        self.assertEqual(json.loads(await reader.readline())["motion"], "F")
+        self.assertEqual((await self.hold(reader, writer))["data"]["state"], "running")
+        self.assertEqual(self.state.control.direction, "F")
         for _ in range(50):
             if self.state.id is None:
                 break
@@ -334,22 +363,25 @@ const dir=process.argv[2], wait=ms=>new Promise(r=>setTimeout(r,ms));
  const t=await openTransport(pair,cfg);
  try {
    assert.equal(t.status().program,"testing");
-   assert.equal(t.status().version,sha.slice(0,8));
-   assert.equal(t.command("GA25#"),false);
+   assert.equal(t.status().protocol,"aidiy.robo");
+   assert.equal(t.status().version,"0.10.0");
+   assert.equal(t.status().programHash,sha.slice(0,8));
+   assert.equal(await t.command({操作:"開始",方向:"前進",出力率:25}),false);
    for(let i=0;i<100 && !t.frame(0);i++) await wait(20);
    assert.ok(t.frame(0));
    t.acknowledge(t.frame(0).id);
    for(let i=0;i<100 && t.status().program==="testing";i++) await wait(20);
    assert.equal(t.status().program,"updated");
-   assert.equal(t.status().motion,"stop");
+   assert.equal(t.status().motion,"停止");
    assert.equal(t.status().limit,20);
-   assert.equal(t.status().telemetry,"S15.25,00100#");
-   assert.ok(t.command("GA25#"));
-   for(let i=0;i<30 && t.status().motion!=="F";i++) await wait(10);
-   assert.equal(t.status().motion,"F");
-   assert.ok(t.command("stop"));
-   for(let i=0;i<30 && t.status().motion!=="stop";i++) await wait(10);
-   assert.equal(t.status().motion,"stop");
+   assert.equal(t.status().telemetry.距離,15.25);
+   assert.deepEqual(t.status().telemetry.ライン,[0,0,1,0,0]);
+   assert.ok(await t.command({操作:"開始",方向:"前進",出力率:25}));
+   for(let i=0;i<30 && t.status().motion!=="前進";i++) await wait(10);
+   assert.equal(t.status().motion,"前進");
+   assert.ok(await t.command({操作:"停止"}));
+   for(let i=0;i<30 && t.status().motion!=="停止";i++) await wait(10);
+   assert.equal(t.status().motion,"停止");
  } finally {t.close();}
  await wait(350);
  const next=await openTransport(pair,cfg);

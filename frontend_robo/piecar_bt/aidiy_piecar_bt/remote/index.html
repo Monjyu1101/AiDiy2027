@@ -13,7 +13,6 @@
 <script defer src="../../../desktop/device-picker.js"></script>
 <script defer src="../../../desktop/drive-hold.js"></script>
 <script defer src="../../../desktop/sd-dialog.js"></script>
-<script defer src="steps.js"></script>
 <script defer src="remote.js"></script>
 <script defer src="title.js"></script>
 </head>
@@ -106,13 +105,13 @@
     </div>
     <div class="speed"><span>速度</span><div><button type="button" disabled data-speed="1" aria-pressed="true">低速</button><button type="button" disabled data-speed="2" aria-pressed="false">中速</button><button type="button" disabled data-speed="3" aria-pressed="false">高速</button></div></div>
     <div class="pad" role="group" aria-label="方向と停止">
-      <button type="button" data-command="PL1#" data-dir="E" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10a8 8 0 1 1 2 8M5 4v6h6"/></svg>左回転<small>Q</small></button>
-      <button type="button" data-command="PF1#" data-dir="A" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"/></svg>前進<small>↑</small></button>
-      <button type="button" data-command="PR1#" data-dir="F" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 10a8 8 0 1 0-2 8M19 4v6h-6"/></svg>右回転<small>E</small></button>
-      <button type="button" data-command="PT1#" data-turn title="Pi側の新しいプログラムが必要です" data-dir="C" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4l7-7M4 12l7 7"/></svg>左折<small>←</small></button>
-      <button type="button" data-command="0#" data-dir="0" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg>停止</button>
-      <button type="button" data-command="PU1#" data-turn title="Pi側の新しいプログラムが必要です" data-dir="D" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16l-7-7M20 12l-7 7"/></svg>右折<small>→</small></button>
-      <button type="button" data-command="PB1#" data-dir="B" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16l-7-7M12 20l7-7"/></svg>後退<small>↓</small></button>
+      <button type="button" data-dir="E" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10a8 8 0 1 1 2 8M5 4v6h6"/></svg>左回転<small>Q</small></button>
+      <button type="button" data-dir="A" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"/></svg>前進<small>↑</small></button>
+      <button type="button" data-dir="F" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 10a8 8 0 1 0-2 8M19 4v6h-6"/></svg>右回転<small>E</small></button>
+      <button type="button" data-dir="C" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4l7-7M4 12l7 7"/></svg>左折<small>←</small></button>
+      <button type="button" data-dir="0" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg>停止</button>
+      <button type="button" data-dir="D" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16l-7-7M20 12l-7 7"/></svg>右折<small>→</small></button>
+      <button type="button" data-dir="B" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16l-7-7M12 20l7-7"/></svg>後退<small>↓</small></button>
     </div>
     <div class="keys"><button type="button" id="pause-video" class="preview-toggle">映像を停止</button><span id="drive-hint" role="status">接続後、映像とセンサーを確認してください</span>押している間だけ走行・離すと停止　<kbd>Space</kbd> で停止</div>
   </section>

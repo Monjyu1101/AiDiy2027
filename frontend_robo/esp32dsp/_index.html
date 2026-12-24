@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' data:; base-uri 'none'">
+<title>総合ガイド ｜ AiDiy ESP32 Display Control</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<header><div><a class="brand" href="_index.html">AiDiy <b>ESP32 Display</b> Control</a>
+<nav aria-label="資料一覧">
+<a href="_index.html" aria-current="page">総合ガイド</a>
+<a href="0_hardware/_index.html">本体とSD</a>
+<a href="1_通信_bluetooth/_index.html">Bluetooth</a>
+<a href="2_表示デモ/_index.html">表示デモ</a>
+<a href="3_プログラムガイド/_index.html">プログラム転送</a>
+<a href="aidiy_esp32dsp/_index.html">リモコン</a>
+</nav></div></header>
+<main id="top" class="overview">
+<section class="hero" aria-labelledby="intro">
+  <div>
+    <p class="eyebrow">日本語スタートガイド</p>
+    <h1 id="intro">ESP32 <span>Display</span></h1>
+    <h2>手元の液晶に文字と画像を表示する</h2>
+    <p>初回はUSBで本体にAiDiy版を書き込みます。準備ができたら、Bluetoothでパソコンから好きな文字や写真を送れます。</p>
+    <div class="links">
+      <a href="aidiy_esp32dsp/_index.html#pc">初回の準備を始める →</a>
+      <a href="aidiy_esp32dsp/_index.html#connect">接続して表示する</a>
+    </div>
+  </div>
+  <figure class="device">
+    <img src="aidiy_esp32dsp/remote/assets/ideaspark-esp32-touch.svg" width="300" height="216" alt="ideaspark ESP32 2.8インチ Touch版。縦向きの下側にUSB端子があります。">
+    <figcaption>240 × 320 px　/　Bluetooth LE</figcaption>
+  </figure>
+</section>
+
+<h2 id="guides">目的から選ぶ</h2>
+<div class="topics">
+  <a href="0_hardware/_index.html"><span>0　HARDWARE</span><b>本体とSDカード</b><small>USB端子、CH340、配線図と出荷時の控えを確認します。</small></a>
+  <a href="1_通信_bluetooth/_index.html"><span>1　BLUETOOTH</span><b>Bluetooth接続</b><small>機器名を選んで接続します。番号の入力は不要です。</small></a>
+  <a href="2_表示デモ/_index.html"><span>2　DISPLAY</span><b>表示とタッチ操作</b><small>色・向きの確認、5点のタッチ補正とゲームを試せます。</small></a>
+  <a href="3_プログラムガイド/_index.html"><span>3　PROGRAM</span><b>プログラム転送</b><small>USBでAiDiy版を書き込み、転送結果を照合します。</small></a>
+</div>
+
+<section class="remote-link" id="remote">
+  <div>
+    <h2>AiDiy リモコンの使い方</h2>
+    <p>Windowsでは <code>frontend_robo\aidiy_esp32dsp.cmd</code> で起動します。左で仕上がりを確認し、右で本体に送った内容を確認できます。</p>
+    <p>本体を3回タップすると、補正とゲームを選べます。もう一度3回タップすると直前の表示に戻ります。</p>
+    <p class="links"><a href="aidiy_esp32dsp/_index.html">リモコンの使い方</a><a href="aidiy_esp32dsp/_index.html#touch">本体メニュー</a></p>
+  </div>
+  <a href="aidiy_esp32dsp/_index.html#screen"><img src="aidiy_esp32dsp/リモコン.png" width="1260" height="1290" alt="リモコンの画面とボタンの説明へ"></a>
+</section>
+
+<h2>初回に確認しておくこと</h2>
+<dl>
+  <dt>USBで認識できない</dt><dd>電源が入っていても通信できない場合があります。<a href="0_hardware/_index.html#usb">Windowsの表示別に確認する</a></dd>
+  <dt>出荷時に戻す備え</dt><dd>最初のバックアップを付属microSDとPCに保管しています。<a href="0_hardware/初回設定メモ.html#backup">保存先と照合値を見る</a></dd>
+  <dt>メーカーの資料</dt><dd><a href="3_プログラムガイド/メーカー資料/チュートリアル - はじめに.pdf">日本語説明書</a>　<a href="0_hardware/メーカー資料/ピン参照.pdf">ピン参照</a>　<a href="2_表示デモ/_index.html#samples">メーカーのサンプル</a></dd>
+</dl>
+</main>
+<footer><a href="#top">ページの先頭へ ↑</a><a href="https://github.com/GJKJ/ESP3228LCD">www.github.com/GJKJ/ESP3228LCD ↗</a></footer>
+</body>
+</html>

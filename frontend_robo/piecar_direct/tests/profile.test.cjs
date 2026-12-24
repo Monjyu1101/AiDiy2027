@@ -62,21 +62,16 @@ test("不正な既存設定は書き換えず、内容をエラーに出さな�
   }
 });
 
-test("旧配置は認証ファイルの参照先を維持し、既存のファイルや余分な項目を複製しない", async t => {
+test("親フォルダの同名ファイルを参照せず、frontend_robo に初期設定を作る", async t => {
   const {base, dir, file} = await workspace(t);
   await fs.mkdir(base);
-  const legacy = path.join(base,"piecar_direct.json");
-  const saved = JSON.stringify({name:"登録済み", address:"172.31.250.1",
-    certificate:"cert.pem", tokenFile:"sub/token.txt", unrelated:"ignored"});
-  await fs.writeFile(legacy, saved);
-  await ensureProfile(base);
-  const current = JSON.parse(await fs.readFile(file, "utf8"));
-  assert.equal(current.name, "登録済み");
-  assert.equal(current.certificate, path.join(base, "cert.pem"));
-  assert.equal(current.tokenFile, path.join(base, "sub", "token.txt"));
-  assert.equal(current.unrelated, undefined);
+  const other = path.join(base, "piecar_direct.json");
+  await fs.writeFile(other, "not JSON");
+  const current = await ensureProfile(base);
+  assert.equal(current.name, "AiDiy PieCar Wi-Fi");
+  assert.equal(current.certificate, "piecar-direct-cert.pem");
+  assert.equal(current.tokenFile, "piecar-direct-token.txt");
+  assert.deepEqual(JSON.parse(await fs.readFile(file, "utf8")), current);
   assert.deepEqual(await fs.readdir(dir), ["piecar_direct.json"]);
-  assert.equal(await fs.readFile(legacy, "utf8"), saved);
-  await fs.writeFile(legacy, "{}");
-  assert.deepEqual(await ensureProfile(base), current);
+  assert.equal(await fs.readFile(other, "utf8"), "not JSON");
 });

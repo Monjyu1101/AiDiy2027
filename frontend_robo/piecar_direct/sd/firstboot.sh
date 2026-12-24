@@ -14,6 +14,9 @@ grep -q '^AiDiy PieCar Wi-Fi Direct' "$boot/PIECAR.TXT"
 printf 'Direct setup started\n' >"$boot/PIECAR.LOG"
 trap 'printf "setup failed\n" >>"$boot/PIECAR.LOG"; sync' EXIT
 sha256sum --check --status FILES.SHA
+grep -q ' --drive$' direct.conf
+cp PIECAR.TXT "$boot/PIECAR.NEW"
+cmp -s PIECAR.TXT "$boot/PIECAR.NEW"
 install -d -m 700 "$cfg"
 for file in cert.pem key.pem token.txt peers.txt wpa.conf update.pub; do
     if [ -f "$cfg/$file" ]; then
@@ -22,7 +25,7 @@ for file in cert.pem key.pem token.txt peers.txt wpa.conf update.pub; do
         install -m 600 "$file" "$cfg/$file"
     fi
 done
-for file in serve.py start-direct.py direct_radio.py direct_program.py direct_app.py direct-ip.sh pair-p2p.sh piecar_control.py piecar_motor.py piecar_sensors.py piecar_lcd.py; do
+for file in serve.py start-direct.py direct_radio.py direct_program.py direct_app.py direct_methods.py robo_protocol.py commands.json direct-ip.sh pair-p2p.sh piecar_control.py piecar_motor.py piecar_sensors.py piecar_lcd.py PIECAR.TXT; do
     install -m 644 "$file" "$app/$file"
 done
 python3 -B - "$cfg" "$boot" <<'PY'
@@ -61,23 +64,14 @@ install -d -m 755 /etc/NetworkManager/conf.d "/etc/systemd/system/$unit.d"
 printf '[keyfile]\nunmanaged-devices=interface-name:wlan0;interface-name:p2p-dev-wlan0;interface-name:p2p-wlan0-*\n' \
     >/etc/NetworkManager/conf.d/91-aidiy-direct.conf
 install -m 644 direct.conf "/etc/systemd/system/$unit.d/10-pc.conf"
-if grep -q ' --drive$' direct.conf; then
-    printf 'Direct mode drive-v4\n' >>"$boot/PIECAR.LOG"
-else
-    printf 'Direct mode mock\n' >>"$boot/PIECAR.LOG"
-fi
+printf 'Direct mode drive-v4\n' >>"$boot/PIECAR.LOG"
 ln -sfn "../$unit" "/etc/systemd/system/multi-user.target.wants/$unit"
 # 専用の無人端末。アカウントのパスワードやSSHは設定しない。
 ln -sfn /dev/null /etc/systemd/system/userconfig.service
 install -d /etc/cloud
 touch /etc/cloud/cloud-init.disabled
-if grep -Fq '  SPI.NEW' FILES.SHA && ! cmp -s SPI.NEW "$boot/config.txt"; then
-    cmp -s SPI.OLD "$boot/config.txt"
-    cp SPI.NEW SPI.TMP
-    cmp -s SPI.NEW SPI.TMP
-    mv -f SPI.TMP "$boot/config.txt"
-fi
 sync
+mv -f "$boot/PIECAR.NEW" "$boot/PIECAR.TXT"
 mv -f "$boot/cmdline.new" "$boot/cmdline.txt"
 sync
 rm -f key.pem token.txt peers.txt

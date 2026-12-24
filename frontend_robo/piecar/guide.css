@@ -1,0 +1,136 @@
+/* COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors. See LICENSE. */
+:root {
+  --ink: #142e49;
+  --muted: #435b70;
+  --blue: #1255ac;
+  --border: #d7e2ed;
+  color: var(--ink);
+  background: #f4f7fb;
+  font: 16px/1.8 "Yu Gothic UI", Meiryo, sans-serif;
+  overflow-wrap: anywhere;
+}
+* { box-sizing: border-box }
+body, figure, dd { margin: 0 }
+main { width: min(800px, 92%); margin: auto; padding: 22px 0 40px }
+a { color: var(--blue); text-underline-offset: 4px }
+a:hover { color: #0b3876 }
+:focus-visible { outline: 3px solid #d37900; outline-offset: 4px }
+:target { scroll-margin-top: 16px }
+header, nav, footer, .links {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 20px;
+}
+header, footer { justify-content: space-between; font-size: 14px }
+header b, .tag { color: var(--blue); font-weight: 700; letter-spacing: .05em }
+footer { border-top: 1px solid var(--border); padding-top: 16px; margin-top: 24px; color: var(--muted) }
+h1, h2, h3 { line-height: 1.45; text-wrap: pretty }
+h1 { font-size: clamp(25px, 4.8vw, 36px); margin: 28px 0 8px }
+h2 { font-size: 22px; margin: 0 0 12px }
+h3 { font-size: 17px; margin: 21px 0 6px }
+p { margin: 10px 0 }
+.lead { color: var(--muted); margin: 8px 0 16px }
+.tag, .links, nav, .note, figcaption { font-size: 14px }
+.tag { margin-bottom: 4px }
+nav { font-weight: bold; padding-block: 4px }
+section, .hero, .card {
+  background: white; border: 1px solid var(--border); border-radius: 14px;
+}
+section { padding: clamp(16px, 3vw, 26px); margin: 20px 0 }
+section > :first-child { margin-top: 0 }
+section > :last-child { margin-bottom: 0 }
+[role="note"] { background: #fff3dc; color: #703e07; padding: 13px 16px; margin: 16px 0; border-left: 4px solid #db8b20; border-radius: 5px }
+[role="note"].info { background: #e8f2ff; border-color: #2764aa; color: #153e6a }
+ul, ol { padding-left: 1.5em; margin: 12px 0 }
+li + li { margin-top: 9px }
+li::marker { color: var(--blue); font-weight: bold }
+dt { margin-top: 14px; font-weight: bold }
+details { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 16px }
+summary { cursor: pointer; font-weight: bold; color: var(--blue) }
+code, kbd { background: #edf3fa; border-radius: 4px; padding: 2px 5px; font: .95em/1.6 Consolas, Meiryo, monospace }
+kbd { display: inline-block; border: 1px solid var(--border); border-bottom-width: 2px; padding: 0 7px }
+pre {
+  margin: 12px 0; padding: 14px 16px; color: #f1f7ff; background: #132b46;
+  border-radius: 9px; white-space: pre-wrap; user-select: all;
+}
+pre code { padding: 0; background: none; font-size: 15px }
+table { width: 100%; border-collapse: collapse; font-size: 15px; margin: 12px 0 }
+th, td { text-align: left; vertical-align: top; padding: 10px; border-bottom: 1px solid var(--border) }
+th { background: #f3f7fb }
+th[scope="row"] { width: 26% }
+figure { margin: 18px 0 }
+img { display: block; max-width: 100%; height: auto; margin: auto; border-radius: 8px }
+figure a { display: block }
+figcaption { text-align: center; color: var(--muted); margin-top: 8px }
+.note { color: var(--muted) }
+.product img { width: min(100%, 360px); aspect-ratio: 1; object-fit: contain }
+.product img[src$=".svg"] { aspect-ratio: 10/7 }
+.primary {
+  display: inline-block; background: var(--blue); color: white; font-weight: bold;
+  border-radius: 9px; padding: 10px 18px; text-decoration: none;
+}
+.primary:hover { color: white; background: #0c4089 }
+.next { margin-top: 20px; gap: 12px 22px; font-size: 15px }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px }
+.card { display: flex; flex-direction: column; padding: 18px 20px; text-decoration: none; gap: 6px }
+.card:hover, .card:focus-visible { border-color: #2766b3; box-shadow: 0 4px 14px #174da015 }
+.card strong { color: var(--ink); font-size: 18px }
+.card small { color: var(--muted); font-size: 14px }
+.card span { display: flex; align-items: center; gap: 8px; font: 700 15px/1.5 "Segoe UI", sans-serif; letter-spacing: .04em }
+.card span::after { content: "→"; font-size: 20px; margin-left: auto }
+
+/* Tiny:bit と同じ順に、車体、使い方の選択、目的別の入口を並べる。 */
+.home { width: min(1100px, 92%); padding-top: 18px }
+.home header b { color: var(--ink); font: bold 15px/1.6 Arial, sans-serif; letter-spacing: .07em }
+.hero {
+  display: grid; grid-template-columns: 1.3fr 1fr; align-items: center;
+  border-radius: 22px; padding: 15px 5% 20px; gap: 16px; margin-top: 16px;
+}
+.hero h1 { font: bold clamp(46px, 6vw, 68px)/1.1 Arial, sans-serif; letter-spacing: -.045em; margin: 6px 0 }
+.hero h1 span { color: #1660c6 }
+.hero h2 { font-size: clamp(18px, 2.2vw, 25px); margin: 8px 0 }
+.hero figure { margin: 0 }
+.hero img { width: min(100%, 310px) }
+.hero figcaption { font-size: 13px; margin-top: 0 }
+.home > h2 { margin-top: 22px }
+.home .pair .card { display: grid; grid-template-columns: 48px 1fr; align-items: center; gap: 3px 16px }
+.card svg { grid-row: span 2; width: 48px; height: 48px; padding: 10px; border-radius: 12px; background: #e9f2ff }
+.card.direct svg { color: #006d66; background: #e0f3f0 }
+.home .pair span { font-size: 20px; letter-spacing: 0; color: var(--ink) }
+.topics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px }
+.topics .card { padding: 14px 17px }
+.quick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; background: #e1edfa; border-radius: 12px; padding: 13px 20px; font-size: 15px; margin-top: 16px }
+@media (max-width: 900px) {
+  .topics { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .hero { padding: 20px 4% }
+  .home .pair .card { grid-template-columns: 38px 1fr; column-gap: 10px; padding: 14px }
+  .card svg { width: 38px; height: 38px; padding: 7px; grid-row: 1 }
+  .home .pair small { grid-column: 1 / -1 }
+}
+@media (max-width: 670px) {
+  .hero, .pair { grid-template-columns: minmax(0, 1fr); gap: 12px }
+  .hero figure { grid-row: 1 }
+  .hero img { width: min(68%, 220px) }
+  .hero p { font-size: 15px }
+  header, nav, .links, .quick { gap: 6px 14px }
+  .quick b { flex-basis: 100% }
+  .topics { gap: 9px }
+  .topics .card { padding: 12px }
+  .card strong { font-size: 16px }
+  .home .pair span { font-size: 18px }
+  h2 { font-size: 20px }
+  table { font-size: 14px }
+  th, td { padding: 8px 5px }
+  th[scope="row"] { width: 30% }
+  pre { padding: 12px }
+  pre code { font-size: 14px }
+}
+@media (max-width: 375px) { .topics { grid-template-columns: 1fr } }
+@media print {
+  :root { background: white; color: black; font-size: 11pt }
+  main, .home { width: 100%; padding: 0 }
+  header, nav, .next, footer { display: none }
+  section { border: 0; padding: 0 }
+  .hero, .card, [role="note"], figure, tr, pre { break-inside: avoid }
+  h1, h2, h3, .tag, summary { break-after: avoid }
+  pre, .primary, code, kbd { color: black; background: none; border: 1px solid #ccc }
+  pre code { border: 0 }
+}

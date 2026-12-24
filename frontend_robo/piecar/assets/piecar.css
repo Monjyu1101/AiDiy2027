@@ -26,7 +26,7 @@
 #poweroff-confirm{color:#ffd7c6;border-color:#ae735d}
 .piecar .connection:has(#disconnect:not(:disabled)) #connect,
 .piecar #disconnect:disabled{display:none}
-.piecar .pad [data-dir="B"]{grid-area:3 / 2}
+.piecar .pad :is([data-dir="B"],[data-dir="後退"]){grid-area:3 / 2}
 .piecar .pad button:disabled{opacity:.7}
 .piecar .pad button.pressed:disabled{opacity:1;background:var(--cyan);color:#092429}
 .piecar #status{justify-content:flex-end;text-align:right;overflow-wrap:anywhere}

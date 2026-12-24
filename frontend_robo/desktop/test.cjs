@@ -15,7 +15,7 @@ function load(name, intercept, globals = {}) {
   return module.exports
 }
 
-for (const kind of ['tinybit','piecar']) test(kind+' uses the shared window, chooser and video-only permission rules',async()=>{
+for (const kind of ['tinybit','piecar','esp32dsp']) test(kind+' uses the shared window, chooser and video-only permission rules',async()=>{
   const app = new EventEmitter()
   const ipcMain = new EventEmitter()
   ipcMain.handle = (name,fn) => ipcMain[name] = fn
@@ -57,12 +57,13 @@ for (const kind of ['tinybit','piecar']) test(kind+' uses the shared window, cho
     [prefix+'パネル折り畳み.cjs']:{createPanelCollapse:()=>()=>({ok:true})},
     [prefix+'code-drag.cjs']:{createCodeDrag:()=>({forRecord:()=>({})})}
   },{setTimeout:fn=>fn(),AbortController,process:launcher})
-  const deviceName = kind==='tinybit' ? 'BBC micro:bit' : 'AiDiy PieCar BT'
-  let assemblyGuide
-  if (kind==='piecar') load('../piecar_bt/aidiy_piecar_bt/remote/main.cjs',{
-    '../../../desktop/main.cjs':{startDesktop:options=>{assemblyGuide=options.assemblyGuide}}
+  const deviceName = {tinybit:'BBC micro:bit',piecar:'AiDiy PieCar BT',esp32dsp:'AiDiy ESP32 Display'}[kind]
+  const product = {piecar:'piecar_bt',esp32dsp:'esp32dsp'}[kind]
+  let guides = {}
+  if (product) load(`../${product}/aidiy_${product}/remote/main.cjs`,{
+    '../../../desktop/main.cjs':{startDesktop:({assemblyGuide,manufacturerGuide})=>{guides={assemblyGuide,manufacturerGuide}}}
   })
-  startDesktop({kind,title:kind,appDir:__dirname,environment:path.join(__dirname,kind),guide:'guide',assemblyGuide,deviceMatches:d=>d.deviceName===deviceName})
+  startDesktop({kind,title:kind,appDir:__dirname,environment:path.join(__dirname,kind),guide:'guide',...guides,deviceMatches:d=>d.deviceName===deviceName})
   await new Promise(resolve=>setImmediate(resolve))
   const window=records.created, web=window.webContents
   assert.equal(records.launchMessage,undefined)
@@ -96,13 +97,17 @@ for (const kind of ['tinybit','piecar']) test(kind+' uses the shared window, cho
     assert.equal(await ipcMain['PieCar登録確認'](sender),'unpaired')
   } else assert.equal(ipcMain['PieCar登録確認'],undefined)
   ipcMain.emit('窓',rogue,'組み立て')
+  ipcMain.emit('窓',rogue,'メーカー資料')
   ipcMain.emit('窓',sender,'https://example.invalid')
   assert.deepEqual(records.opened,[])
   ipcMain.emit('窓',sender,'説明')
   ipcMain.emit('窓',sender,'組み立て','https://example.invalid')
-  assert.deepEqual(records.opened,kind==='piecar'
-    ? ['guide','https://osoyoo.com/2023/03/09/raspberry-pi-robot-car-v4-0-lesson-1-basic-installation-and-movement/']
-    : ['guide'])
+  ipcMain.emit('窓',sender,'メーカー資料','https://example.invalid')
+  assert.deepEqual(records.opened,{
+    tinybit:['guide'],
+    piecar:['guide','https://osoyoo.com/2023/03/09/raspberry-pi-robot-car-v4-0-lesson-1-basic-installation-and-movement/'],
+    esp32dsp:['guide','https://github.com/GJKJ/ESP3228LCD'],
+  }[kind])
   const opened=records.opened.length
   ipcMain.emit('窓',rogue,'Bluetooth設定')
   assert.equal(records.opened.length,opened)

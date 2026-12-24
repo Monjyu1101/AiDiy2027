@@ -4,8 +4,11 @@ const $=id=>document.getElementById(id)
 const chooseDevice=setupRoboPicker(document,api)
 const source=document.createElement('canvas'),mask=source.getContext('2d',{willReadFrequently:true})
 const imageSource=document.createElement('canvas'),photoCtx=imageSource.getContext('2d',{willReadFrequently:true})
-let bitmap=null,imageData=null,filename='',imageRun=0,imageLoading=false,imagePending,draft,device,writer,status,connecting=false,sending,pairingId,restoring=true
+let bitmap=null,imageData=null,filename='',imageRun=0,imageLoading=false,imagePending,draft,device,writer,status,connecting=false,sending,restoring=true
+let fonts,updateRequired=false
+const updateHint='本体の更新が必要です。USBでつないで「プログラム転送」を押してください。'
 const report=text=>{$('detail').textContent=text}
+let usbBusy=false,usbChecking=false,usbReady=false,usbTimer
 const graphemes=new Intl.Segmenter('ja',{granularity:'grapheme'})
 function withDeadline(promise,ms,message){
   let timer
@@ -13,8 +16,12 @@ function withDeadline(promise,ms,message){
 }
 function labels(){
   $('status').textContent=sending?'送信中':writer?'接続中':connecting?'接続処理中':'未接続'
+  $('status').hidden=!sending&&!writer&&!connecting
   $('connect').textContent=writer?'接続を切る':'Bluetooth で接続'
-  $('connect').disabled=connecting||restoring||(!writer&&!!sending)
+  $('connect').disabled=usbBusy||connecting||restoring||(!writer&&!!sending)
+  $('transfer').disabled=!usbReady||usbBusy||usbChecking||connecting||!!writer||!!sending
+  $('usb-refresh').disabled=$('usb-port').disabled=usbBusy||usbChecking
+  $('transfer').title=writer?'先にBluetooth接続を切ってください。':'USBでAiDiy版を本体に転送します。'
   $('send').disabled=!writer||!!sending||!draft||imageLoading
   $('clear-image').disabled=!bitmap&&!imageLoading
   $('background').disabled=!!bitmap
@@ -41,9 +48,10 @@ function wrap(text,width){
   }
   return lines
 }
-function textLayer(text,width,height,fontSize){
+function textLayer(text,width,height,fontSize,face){
   source.width=width;source.height=height
-  mask.fillStyle='#fff';mask.font='bold '+fontSize+'px sans-serif';mask.textAlign='center';mask.textBaseline='alphabetic'
+  mask.fillStyle='#fff';mask.font=fonts?fontSize+'px "AiDiyFace'+face+'", sans-serif':'bold '+fontSize+'px sans-serif'
+  mask.textAlign='center';mask.textBaseline='alphabetic'
   const lines=wrap(text,width-24), lineHeight=Math.ceil(fontSize*1.24)
   const metrics=mask.measureText('あAg'), ascent=metrics.fontBoundingBoxAscent||fontSize*.8,descent=metrics.fontBoundingBoxDescent||fontSize*.2
   const count=Math.max(1,Math.floor((height-24-ascent-descent)/lineHeight)+1)
@@ -73,13 +81,21 @@ function update(){
     photoCtx.drawImage(bitmap,(w-dw)/2,(h-dh)/2,dw,dh)
     photo=photoCtx.getImageData(0,0,w,h).data
   }
-  const text=$('message').value
-  draft={...protocol.compose({landscape,background,foreground,mask:textLayer(text,width,height,fontSize),photo}),
-    scene:{orientation,text,fontSize,background:$('background').value,foreground:$('foreground').value,
+  const text=$('message').value,face=Number($('typeface').value)||0
+  $('text-count').textContent=text.length+' / 240'
+  const layout=!photo&&fonts&&esp32dsp_text.layout(fonts,{text,face,fontSize,width,height})
+  if(layout)$('fit-note').textContent=layout.truncated?'画面に収まらない末尾は「…」で表示します。':''
+  const frame=protocol.compose({landscape,background,foreground,mask:layout?layout.mask:textLayer(text,width,height,fontSize,face),photo})
+  const transfer=layout?esp32dsp_text.command(frame,layout):frame
+  $('payload').textContent=(layout?'高速文字':photo?'背景画像':'文字画像')+' · '+transfer.bytes.length.toLocaleString('ja-JP')+' B'
+  $('payload').dataset.fast=String(!!layout)
+  $('payload').title=layout?'本体の書体で描画します。':photo?'画像と文字を送信します。':'本体の書体にない文字などをPCで描画します。'
+  draft={...frame,transfer,
+    scene:{orientation,text,fontSize,face,background:$('background').value,foreground:$('foreground').value,
       image:imageData,imageName:filename}}
   display($('preview'),draft);$('draft-size').textContent=describe(draft);labels()
 }
-for(const field of document.querySelectorAll('#message,#background,#foreground,#font-size,[name="orientation"]')){
+for(const field of document.querySelectorAll('#message,#background,#foreground,#font-size,#typeface,[name="orientation"]')){
   field.addEventListener('input',update)
 }
 $('font-size').addEventListener('change',()=>{
@@ -88,6 +104,7 @@ $('font-size').addEventListener('change',()=>{
 })
 $('clear-image').onclick=()=>{
   imageRun++;imageLoading=false;bitmap?.close();bitmap=null;imageData=null;filename='';$('image').value='';update()
+  report('背景画像を解除しました。')
 }
 function decode(value){return Uint8Array.from(atob(value),c=>c.charCodeAt(0))}
 function encode(bytes){return btoa(Array.from(bytes,b=>String.fromCharCode(b)).join(''))}
@@ -126,6 +143,17 @@ function showSent(frame){
   $('sent-size').textContent=describe(frame)
 }
 async function restore(){
+  if(api.内蔵フォント){
+    try{
+      const data=await api.内蔵フォント()
+      const faces=await Promise.all(data.sources.map((source,i)=>new FontFace('AiDiyFace'+i,source).load()))
+      for(const face of faces)document.fonts.add(face)
+      fonts=esp32dsp_text.load(data.bitmap)
+    }catch{
+      $('typeface').disabled=true
+      report('画像方式で送信します。高速文字を使うにはesp32dspのセットアップを実行してください。')
+    }
+  }
   try{
     const saved=await api.表示復元()
     if(!saved)return
@@ -134,6 +162,7 @@ async function restore(){
     imageData=scene.image;filename=scene.imageName
     for(const input of document.querySelectorAll('[name="orientation"]'))input.checked=input.value===scene.orientation
     $('message').value=scene.text
+    $('typeface').value=String(scene.face??0)
     $('font-size').value=String(scene.fontSize)
     $('background').value=scene.background
     $('foreground').value=scene.foreground
@@ -152,9 +181,9 @@ function disconnect(message='Bluetooth 接続を切りました。'){
 }
 $('connect').onclick=async()=>{
   if(writer){disconnect();return}
-  if(connecting||restoring||sending)return
+  if(usbBusy||connecting||restoring||sending)return
   if(!navigator.bluetooth){report('このPCで Bluetooth LE が利用できません。');return}
-  connecting=true;labels()
+  connecting=true;updateRequired=false;labels()
   try{
     const selected=await chooseDevice(navigator.bluetooth,{filters:[{services:[protocol.SERVICE]}]})
     device=selected
@@ -166,15 +195,15 @@ $('connect').onclick=async()=>{
       const w=await service.getCharacteristic(protocol.WRITE),s=await service.getCharacteristic(protocol.STATUS)
       const version=await s.readValue()
       if(device!==selected||!server.connected)throw Error('本体との接続が切れました。')
-      if(version.byteLength!==4||version.getUint8(0)!==protocol.VERSION)throw Error('本体のファームウェアをPC側と同じ版に更新してください。')
+      if(version.byteLength!==4||version.getUint8(0)!==protocol.VERSION){updateRequired=true;throw Error(updateHint)}
       return {w,s}
     })(),45000,'接続の確認が時間切れになりました。')
     while(imageLoading)await imagePending
     if(device!==selected||!selected.gatt.connected)throw Error('本体との接続が切れました。')
     writer=w;status=s;connecting=false;$('sent-size').textContent='表示確認中'
     await sendDisplay(false)
-  }catch(error){disconnect(error.name==='NotFoundError'?'機器選択をキャンセルしました。':'接続できません。'+(error.message||'ESP32の起動とペアリングを確認してください。'))}
-  finally{connecting=false;labels()}
+  }catch(error){disconnect(updateRequired?updateHint:error.name==='NotFoundError'?'機器選択をキャンセルしました。':'接続できません。'+(error.message||'ESP32の起動とペアリングを確認してください。'))}
+  finally{api.接続確認終了?.();connecting=false;labels()}
 }
 $('send').onclick=()=>sendDisplay(true)
 async function sendDisplay(remember){
@@ -184,7 +213,7 @@ async function sendDisplay(remember){
   report('転送を開始しました。')
   const deadline='送信が時間切れになりました。'
   try{
-    await withDeadline(protocol.send({writer,status,mode:sent.mode,bytes:sent.bytes,signal:transaction.signal,progress:(n,total)=>{$('progress').value=n/total}}),180000,deadline)
+    await withDeadline(protocol.send({writer,status,mode:sent.transfer.mode,bytes:sent.transfer.bytes,signal:transaction.signal,progress:(n,total)=>{$('progress').value=n/total}}),180000,deadline)
     showSent(sent)
     if(remember){
       try{
@@ -197,16 +226,79 @@ async function sendDisplay(remember){
     else if(!transaction.signal.aborted)report('送信できませんでした。'+error.message)
   }finally{sending=null;$('progress').hidden=true;labels()}
 }
-function pairAnswer(pin){
-  if(pairingId==null)return
-  const id=pairingId;pairingId=null;$('pinCode').value='';$('pair').close();api.ペアリング応答(id,pin)
-}
-api.ペアリング開始(id=>{pairingId=id;$('pinCode').value='';if(!$('pair').open)$('pair').showModal();$('pinCode').focus()})
-api.ペアリング終了(id=>{if(id===pairingId){pairingId=null;$('pinCode').value='';$('pair').close()}})
-$('pairForm').onsubmit=event=>{event.preventDefault();pairAnswer($('pinCode').value)}
-$('cancelPin').onclick=()=>pairAnswer(null)
-$('pair').addEventListener('cancel',event=>{event.preventDefault();pairAnswer(null)})
-api.終了前(()=>{pairAnswer(null);disconnect()})
+api.本体更新案内?.(()=>{updateRequired=true;report(updateHint)})
+api.終了前(()=>disconnect())
 for(const button of document.querySelectorAll('[data-window]'))button.onclick=()=>api.窓(button.dataset.window)
+function usbState(state,label,note){
+  $('usb-status').textContent=label
+  $('usb-status').dataset.state=state
+  $('usb-note').textContent=note
+  $('usb-note').title=note
+  $('usb-progress').hidden=true
+}
+async function checkUsb(){
+  if(usbBusy||usbChecking)return
+  usbChecking=true;labels()
+  const select=$('usb-port'),previous=select.value
+  try{
+    const result=await api.USB一覧()
+    if(!result||result.error)throw Error(result?.error||'USBを再確認してください。')
+    const {ports,hint,label}=result
+    select.replaceChildren(...ports.map(port=>new Option(port,port)))
+    select.hidden=ports.length<2
+    if(ports.length>1){
+      const choose=new Option('COMを選択','',true,true)
+      choose.disabled=true;select.prepend(choose)
+    }
+    if(ports.includes(previous))select.value=previous
+    select.onchange=()=>{
+      usbReady=ports.includes(select.value)
+      if(usbReady)usbState('ready',select.value+' · CH340',
+        '「プログラム転送」でAiDiy版を書き込み、転送結果を照合します。')
+      else if(ports.length)usbState('missing','CH340 × '+ports.length,'転送する本体のCOMポートを選んでください。')
+      else usbState(label&&label!=='未検出'?'error':'missing',label||'未検出',hint)
+      labels()
+    }
+    select.onchange()
+  }catch(error){
+    usbReady=false;select.hidden=true;usbState('error','確認できません',error.message)
+  }finally{usbChecking=false;labels()}
+}
+if(api.USB一覧){
+  $('usb-refresh').onclick=checkUsb
+  api.USB変更(()=>{
+    clearTimeout(usbTimer)
+    if(!usbBusy)usbTimer=setTimeout(checkUsb,1200)
+  })
+  api.USB進捗((phase,received,size,current,total)=>{
+    const label={connect:'本体を確認中',compare:'変更箇所を確認中',write:'書き込み中',verify:'書き込みを照合中'}[phase]
+    if(!label||!usbBusy)return
+    if(phase==='write'&&size>0&&received>=0){
+      const progress=$('usb-progress')
+      const count=total>0?current+' / '+total+'　':''
+      const amount='送信 '+(received/1024).toFixed(1)+' / '+(size/1024).toFixed(1)+' KiB'
+      const status=label+'　'+count+Math.floor(100*received/size)+'%'
+      usbState('busy',status,amount+'　完了までUSBを抜かないでください。')
+      progress.setAttribute('aria-valuetext',status)
+      progress.value=received/size;progress.hidden=false
+    }else usbState('busy',label,'完了までUSBケーブルを抜かないでください。')
+  })
+  $('transfer').onclick=async()=>{
+    if($('transfer').disabled)return
+    clearTimeout(usbTimer)
+    usbBusy=true;labels()
+    try{
+      const result=await api.プログラム転送($('usb-port').value)
+      if(result?.cancelled)return
+      if(!result?.ok)throw Error(result?.error||'USBを再確認してください。')
+      usbState('done','転送・照合完了','本体に「Bluetooth ready」が出たら「Bluetooth で接続」を押してください。')
+    }catch(error){
+      usbState('error','転送できません',error.message)
+    }finally{usbBusy=false;labels()}
+  }
+  checkUsb()
+}else{
+  $('usb-bar').hidden=true
+}
 update()
 restore()

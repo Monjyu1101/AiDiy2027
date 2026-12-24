@@ -45,14 +45,16 @@ class BuildSD(unittest.TestCase):
             sd.unpack_os(dummy, self.work)
         self.assertFalse((self.work / "root").exists())
 
-    def test_existing_image_or_sidecar_never_replaced(self):
+    def test_incomplete_output_rebuild_failure_preserves_remaining_file(self):
         self.output.parent.mkdir(parents=True)
         for suffix in (".img", ".img.sha256", ".manifest.json", ".txt"):
             path = self.output.with_suffix(suffix)
             path.write_bytes(b"keep me")
-            with self.assertRaises((ValueError, FileExistsError)), patch.object(sd, "fetch") as fetch:
-                sd.build(Path("_build.py"), self.work, "piecar_bt")
-            fetch.assert_not_called()
+            with patch.object(sd, "create_image", side_effect=RuntimeError("失敗")) as create:
+                with self.assertRaisesRegex(RuntimeError, "失敗"):
+                    sd.build(Path(__file__).resolve().parents[1] / "_build.py", self.work, "piecar_bt")
+                create.assert_called_once()
+                self.assertTrue(create.call_args.kwargs["replace"])
             self.assertEqual(path.read_bytes(), b"keep me")
             path.unlink()
 
@@ -68,7 +70,7 @@ class BuildSD(unittest.TestCase):
             "product": "piecar_bt", "format": sd.PRODUCTS["piecar_bt"], "base_sha256": sd.SHA,
         }), encoding="utf-8")
         with patch.object(sd, "IMAGE_BYTES", len(contents)):
-            sd.publish(self.work, self.output, app / "manifest.json")
+            sd.publish(self.work, self.output, app / "manifest.json", sources="a" * 64)
         self.assertEqual(self.output.read_bytes(), contents)
         self.assertEqual(self.output.with_suffix(".img.sha256").read_text(encoding="ascii"),
                          sha256(contents).hexdigest() + "  piecar_bt.img\n")
@@ -95,7 +97,7 @@ class BuildSD(unittest.TestCase):
 
         with patch.object(sd, "IMAGE_BYTES", 9), patch.object(os, "replace", side_effect=locked), \
                 self.assertRaisesRegex(PermissionError, "in use"):
-            sd.publish(self.work, self.output, manifest, replace=True)
+            sd.publish(self.work, self.output, manifest, sources="a" * 64, replace=True)
         self.assertFalse(self.output.with_suffix(".txt").exists())
         for suffix in (".img", ".img.sha256", ".manifest.json"):
             self.assertEqual(self.output.with_suffix(suffix).read_bytes(), b"original")

@@ -1,27 +1,26 @@
 // COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors. See LICENSE.
 function install({win,web,ipcMain,send,trusted}){
   if(!['win32','linux'].includes(process.platform)||!web.session.setBluetoothPairingHandler)return {}
-  let current,sequence=0
-  function answer(confirmed,pin){
-    if(!current)return
-    const {callback,id,timer}=current
-    current=null;clearTimeout(timer)
-    callback(confirmed?{confirmed:true,pin}:{confirmed:false})
-    send('esp32dspペアリング終了',id)
-  }
+  let selected
+  function clear(){selected=null}
+  ipcMain.on('esp32dsp接続確認終了',event=>{if(trusted(event))clear()})
   web.session.setBluetoothPairingHandler((details,callback)=>{
-    if(details.pairingKind!=='providePin'||win.isDestroyed()||!web.getURL().startsWith('file:')||('frame' in details&&details.frame!==web.mainFrame)){
-      callback({confirmed:false});return
-    }
-    answer(false)
-    const id=++sequence
-    current={id,callback,timer:setTimeout(()=>answer(false),30000)}
-    send('esp32dspペアリング開始',id)
+    // Chromiumはここで選択一覧のIDではなく表示名を渡すことがある。
+    const id=String(details.deviceId||'').replace(/^[\u200e\u200f\u202a\u2066-\u2068]|[\u200e\u200f\u202c\u2069]$/g,'')
+    const match=selected&&Date.now()<=selected.until&&!win.isDestroyed()&&details.frame&&
+      trusted({sender:web,senderFrame:details.frame})&&(id===selected.id||id===selected.name)
+    if(!match){callback({confirmed:false});return}
+    clear()
+    // 一覧で選んだ直後のJust Worksだけを1回許可。旧版の番号入力や照合要求には応答しない。
+    const confirmed=details.pairingKind==='confirm'&&details.pin==null
+    if(!confirmed)send('esp32dsp本体更新案内')
+    callback({confirmed})
   })
-  ipcMain.on('esp32dspペアリング応答',(event,id,pin)=>{
-    if(!trusted(event)||current?.id!==id)return
-    answer(typeof pin==='string'&&/^\d{6}$/.test(pin),pin)
-  })
-  return {dispose:()=>answer(false)}
+  return {
+    onBluetoothChoice(device){
+      selected=device?.deviceId?{id:device.deviceId,name:device.deviceName,until:Date.now()+45000}:null
+    },
+    dispose:clear
+  }
 }
 module.exports={install}

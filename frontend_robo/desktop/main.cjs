@@ -10,7 +10,7 @@ const {attachNativeWindowMove} = require(desktop+'/長押し窓移動.cjs')
 const {createPanelCollapse} = require(desktop+'/パネル折り畳み.cjs')
 const {createCodeDrag} = require(desktop+'/code-drag.cjs')
 
-function startDesktop({title, kind, environment, appDir, guide, assemblyGuide, deviceMatches, query, windowSize, features = () => ({})}) {
+function startDesktop({title, kind, environment, appDir, guide, assemblyGuide, manufacturerGuide, deviceMatches, query, windowSize, features = () => ({})}) {
   const direct = kind === "piecar-direct"
   app.setName(title)
   const running = path.join(environment,'running')
@@ -141,13 +141,14 @@ function startDesktop({title, kind, environment, appDir, guide, assemblyGuide, d
     function choose(id) {
       const callback = select
       select = null
-      const allowed = candidates.some(device => device.deviceId === id)
+      const selected = candidates.find(device => device.deviceId === id)
       candidates = []
       if (kind === 'piecar' && callback) {
         cancelPairing()
-        if (allowed && id) chosenPiecar = {id,at:Date.now()}
+        if (selected && id) chosenPiecar = {id,at:Date.now()}
       }
-      callback?.(allowed ? id : '')
+      if (callback) product.onBluetoothChoice?.(selected)
+      callback?.(selected ? id : '')
     }
     web.on('select-bluetooth-device',(e,devices,callback) => {
       e.preventDefault()
@@ -185,9 +186,11 @@ function startDesktop({title, kind, environment, appDir, guide, assemblyGuide, d
           dialog.showErrorBox('設定を開けませんでした', 'Windows の設定から「Bluetooth とデバイス」を開いてください。'))
       }
       // リンク先は機種ごとの固定値だけを使い、画面から URL を受け取らない。
-      if (action === '組み立て' && assemblyGuide) {
-        shell.openExternal(assemblyGuide).catch(() =>
-          dialog.showErrorBox('組み立てガイドを開けませんでした', 'ブラウザーで次のページを開いてください。\n'+assemblyGuide))
+      const url = action === '組み立て' ? assemblyGuide : action === 'メーカー資料' ? manufacturerGuide : null
+      if (url) {
+        const name = action === '組み立て' ? '組み立てガイド' : 'メーカー資料'
+        shell.openExternal(url).catch(() =>
+          dialog.showErrorBox(name+'を開けませんでした', 'ブラウザーで次のページを開いてください。\n'+url))
       }
     })
     if (kind === 'piecar' || direct) {

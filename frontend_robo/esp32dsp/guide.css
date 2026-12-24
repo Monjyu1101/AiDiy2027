@@ -1,0 +1,117 @@
+/* COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors. See LICENSE. */
+:root{font:16px/1.8 "Yu Gothic UI","Meiryo",sans-serif;color:#172d43;background:#f6f8fa;overflow-wrap:anywhere}
+*{box-sizing:border-box}
+body,h1,h2,p,ul,ol{margin:0}
+header{background:#102338;color:white}
+header>div,main,footer{width:min(960px,92%);margin:auto}
+header>div,nav,.links{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+header>div{padding:16px 0;justify-content:space-between}
+.brand,.brand:hover{color:#fff;font-size:21px;letter-spacing:-.4px;text-decoration:none;font-weight:700}.brand b{color:#73e4cf}
+nav a,.links a{padding:7px 12px;font-size:14px;font-weight:bold;text-decoration:none;border-radius:7px}
+header nav a{color:#d4e1ee}
+header nav a[aria-current],header nav a:hover{background:#21465b;color:#8cf4da}
+main{padding:42px 0 26px}
+.eyebrow{font:700 12px/1.6 "Segoe UI",sans-serif;letter-spacing:1.1px;color:#137569}
+h1{font-size:clamp(24px,4.5vw,36px);letter-spacing:.01em;line-height:1.45;margin:8px 0 12px}
+h2{font-size:21px;line-height:1.55;margin:28px 0 10px}
+p+p{margin-top:10px}
+[id]{scroll-margin-top:18px}
+ol,ul{padding-left:1.6em}li{padding:4px 0 4px 5px}
+ol li::marker{color:#007465;font-weight:bold}
+a{color:#006860;text-underline-offset:3px}
+a:hover{color:#164f93}
+a:focus-visible{outline:3px solid #e69213;outline-offset:2px}
+.links{margin:16px 0;gap:10px}
+.links a{background:white;border:1px solid #b6cccf}
+.links a:first-child,.links a:hover{background:#006960;color:white;border-color:#006960}
+aside{margin:18px 0;padding:14px 18px;background:#e3f4ef;border-left:4px solid #087869}
+.caution{background:#fff2df;border-color:#b46817}
+code{background:#e5ebf2;border-radius:4px;padding:.1em .32em;font: .94em/1.6 Consolas,monospace}
+pre{background:#102338;color:#e9faf9;padding:12px 16px;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0}
+pre code{background:transparent;padding:0;font-size:14px}
+details{margin:14px 0;padding:12px 16px;background:white;border:1px solid #d3dce4;border-radius:10px}
+summary{cursor:pointer;font-weight:700;color:#006960}
+details[open] summary{margin-bottom:10px}
+dl{margin:0;background:white;border:1px solid #d3dce4;border-radius:12px;display:grid;grid-template-columns:minmax(130px,25%) minmax(0,1fr)}
+dt,dd{margin:0;padding:12px 16px;border-bottom:1px solid #e5ebf0}
+dt{font-weight:bold}dt:last-of-type,dd:last-child{border:0}
+figure{margin:15px 0;padding:18px;background:white;border:1px solid #d3dce4;border-radius:12px;display:flex;align-items:center;justify-content:center;gap:24px;flex-wrap:wrap}
+img{max-width:100%;height:auto}
+figcaption{color:#4d6174;font-size:14px}
+footer{padding:18px 0 36px;color:#4d6174;border-top:1px solid #d3dce4;font-size:14px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.contents{margin:20px 0 26px;gap:8px}
+.contents a{background:#e1efef;border:1px solid #cee2e2}
+.contents a:hover{color:white;background:#006960}
+.step{margin:22px 0;padding:clamp(18px,3vw,28px);background:#fff;border:1px solid #d3dce4;border-radius:14px}
+.step h2{margin-top:4px}
+.step>:last-child{margin-bottom:0}
+.screenshot{display:block;background:transparent;text-align:center;border:0;padding:0}
+.screenshot a{display:block;max-width:700px;margin:auto}
+.screenshot img,.remote-link img{display:block;border-radius:10px}
+.screenshot figcaption{margin-top:10px}
+.examples{display:grid;gap:14px}
+.examples img{display:block;border-radius:9px}
+.overview{padding-top:28px}
+.hero{display:grid;grid-template-columns:1.35fr 1fr;gap:28px;align-items:center;padding:clamp(20px,3.4vw,36px);background:white;border:1px solid #d3dce4;border-radius:20px}
+.hero h1{font:750 clamp(40px,5vw,59px)/1.1 "Segoe UI",sans-serif;letter-spacing:-.045em;color:#102338}
+.hero h1 span{color:#007365}
+.hero h2{margin:12px 0 8px;font-size:clamp(18px,2.1vw,22px)}
+.hero p:not(.eyebrow),.remote-link p{color:#435b70}
+.hero .links{margin:19px 0 0}
+.device{margin:0;background:radial-gradient(#244359 1px,transparent 1.25px) 0 0/18px 18px,#102338;border:0;border-radius:14px;gap:6px;padding:19px 14px}
+.device img{width:100%;max-width:345px}
+.device figcaption{color:#b7d9e4;font:500 14px/1.6 "Segoe UI",sans-serif;letter-spacing:.05em}
+.topics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}
+.topics a{display:flex;flex-direction:column;gap:7px;border:1px solid #d3dce4;border-radius:13px;background:white;padding:17px 18px;text-decoration:none}
+.topics a:hover,.topics a:focus-visible{border-color:#007365;box-shadow:0 4px 12px #1023380e}
+.topics span{font:700 13px/1.6 "Segoe UI",sans-serif;letter-spacing:.05em;color:#007365}
+.topics span::after{content:"→";float:right}
+.topics b{font-size:18px;line-height:1.6;color:#102338}
+.topics small{font-size:14px;color:#435b70}
+.remote-link{margin:22px 0;background:#e2f3ef;padding:22px 28px;display:grid;grid-template-columns:1fr 156px;align-items:center;gap:32px;border-radius:16px}
+.remote-link h2{margin:0 0 6px}
+.remote-link p{margin-bottom:10px}
+.remote-link code{background:#fff}
+.remote-link a{font-weight:700}
+@media(max-width:930px){
+  header>div{gap:10px}
+  .topics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .hero{gap:20px}
+}
+@media(max-width:720px){
+  .hero{grid-template-columns:1fr}
+  .device{padding:12px;flex-direction:column}
+  .device img{max-width:255px}
+  .remote-link{grid-template-columns:1fr 120px;padding:18px;gap:14px}
+}
+@media(max-width:600px){
+  main,.overview{padding-top:22px}
+  .brand{font-size:19px}
+  nav a{font-size:13px;padding:5px 7px}
+  header nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;text-align:center;gap:3px}
+  header nav a{padding-inline:0}
+  dl{display:block}dt{border:0;padding-bottom:0}dd{padding-top:4px}
+  h2{font-size:19px}
+  .topics{gap:9px}
+  .topics a{padding:14px}
+  .topics b{font-size:16px}
+  .remote-link{grid-template-columns:1fr}
+  .remote-link img{width:180px;margin:auto}
+  .examples{padding:10px}
+}
+@media(max-width:390px){
+  .topics{grid-template-columns:1fr}
+  .hero h1{font-size:clamp(30px,9.8vw,38px)}
+  .hero .links a{width:100%;text-align:center}
+  .device figcaption{font-size:12px}
+}
+@media print{
+  header,footer,.contents{display:none}
+  :root{color:#102338;background:#fff;font-size:11pt}
+  main{padding:0;width:100%}
+  h1,h2,summary{break-after:avoid}
+  figure,.topics a,li,pre{break-inside:avoid}
+  .screenshot img{width:auto;max-height:15cm;margin:auto}
+  .step{border:0;padding:0}
+  pre,code{color:inherit;background:#fff}
+}

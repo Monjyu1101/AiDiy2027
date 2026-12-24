@@ -12,10 +12,18 @@ import sys
 import tempfile
 
 
-FORMAT = "piecar-direct-app-v1"
+FORMAT = "piecar-direct-app-v2"
 MAX_SOURCE = 32768
 FACTORY = Path(__file__).with_name("direct_app.py")
 ERRORS = (ValueError, OSError, subprocess.SubprocessError, RuntimeError)
+
+
+def factory_source():
+    # 開発ツリーでは機器ごとのソース、SD では同じ内容を結合した配布物。
+    if FACTORY.parent.name == "raspi" and FACTORY.parents[1].name == "piecar_direct":
+        from device_bundle import build_application
+        return build_application()
+    return FACTORY.read_bytes()
 
 
 def digest(data):
@@ -50,9 +58,9 @@ class Programs:
 
     def __init__(self, cert):
         self.public = cert.with_name("update.pub")
-        self.state = cert.with_name("program.json")
+        self.state = cert.with_name("program-v2.json")
         self.device = digest(cert.read_bytes().replace(b"\r\n", b"\n"))
-        self.factory = FACTORY.read_bytes().replace(b"\r\n", b"\n")
+        self.factory = factory_source()
         self.highest = 0
         self.active = self.previous = None
         self.recovered = False
@@ -154,6 +162,7 @@ class Worker:
     def __init__(self):
         self.process = self.directory = None
         self.fps, self.quality = 15, 70
+        self.lock = asyncio.Lock()
 
     async def close(self):
         if self.process:
@@ -178,6 +187,8 @@ class Worker:
         return value
 
     async def start(self, source, *, installed=False):
+        from direct_methods import validate_translations
+
         self.directory = tempfile.TemporaryDirectory(prefix="piecar-app-")
         folder = Path(self.directory.name)
         script = folder / "direct_app.py"
@@ -203,7 +214,7 @@ class Worker:
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL, limit=2048, **options)
         settings = await self.read(3)
-        if (set(settings) != {"api", "fps", "quality"} or not integer(settings["api"], 1, 1)
+        if (set(settings) != {"api", "fps", "quality"} or not integer(settings["api"], 2, 2)
                 or not integer(settings["fps"], 5, 20) or not integer(settings["quality"], 35, 85)):
             raise ValueError("invalid camera settings")
         self.fps, self.quality = settings["fps"], settings["quality"]
@@ -211,14 +222,26 @@ class Worker:
         await self.sample("S--,-----#", "stop", lcd=(0, "mock"))
         await self.sample("S1.50,11111#", "F", lcd=(25, "drive-v4"))
         await self.sample("S12.50,00100#", "stop", lcd=(0, "drive-v4"))
+        await validate_translations(self)
+
+    async def exchange(self, request):
+        # 定期監視と機器ごとの変換が別の応答を読まないようにする。
+        async with self.lock:
+            self.process.stdin.write((json.dumps(request, ensure_ascii=False, allow_nan=False) + "\n").encode())
+            await asyncio.wait_for(self.process.stdin.drain(), .2)
+            return await self.read(.3)
+
+    async def translate(self, device, command, params, sample):
+        reply = await self.exchange(dict(device=device, command=command, params=params, sample=sample))
+        if reply.keys() != {"data"} or not isinstance(reply["data"], dict):
+            raise ValueError("invalid translation")
+        return reply["data"]
 
     async def sample(self, sensor, motion, *, lcd=None):
         request = {"sensor": sensor, "motion": motion}
         if lcd is not None:
             request["lcd"] = lcd
-        self.process.stdin.write((json.dumps(request) + "\n").encode("ascii"))
-        await asyncio.wait_for(self.process.stdin.drain(), .2)
-        result = await self.read(.3)
+        result = await self.exchange(request)
         fields = {"block", "pwm", "note"}
         if lcd is not None and "lcd" in result:
             from piecar_lcd import validate as validate_lcd
@@ -242,11 +265,11 @@ class Application:
         self.status = "current"
         self.failed = False
 
-    async def negotiate(self, info, reader, writer, session):
+    async def negotiate(self, info, reader, writer, session, *, protocol, version):
         store = self.programs
         self.status = await asyncio.to_thread(store.offer, info)
         if self.status == "send":
-            writer.write(b'{"upload":"piecar-direct-app-v1"}\n')
+            writer.write((json.dumps({"upload": FORMAT, "protocol": protocol, "version": version}) + "\n").encode())
             await asyncio.wait_for(writer.drain(), .5)
             data = await asyncio.wait_for(reader.readexactly(info["size"]), 5)
             self.trial = await asyncio.to_thread(store.stage, info, data)

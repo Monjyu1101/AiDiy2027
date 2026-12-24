@@ -189,7 +189,7 @@ def direct_partition(before, disks):
     return parts[0]["letter"], volumes[0]
 
 
-def setup_direct(before, card, previous, peers, report, *, drive=False):
+def setup_direct(before, card, previous, peers, report):
     report("mount", 0)
     deadline = time.monotonic() + 40
     while True:
@@ -211,10 +211,10 @@ def setup_direct(before, card, previous, peers, report, *, drive=False):
                     or win.media_number(physical) != before["change"]):
                 raise ValueError("カードが取り外されました。")
             report("setup", 0)
-            card.prepare(Path(volume), card.PC, peers, "JP", drive=drive, channel=11, archive_existing=True)
+            card.prepare(Path(volume), card.PC, peers, "JP", channel=11, archive_existing=True)
 
 
-def write_and_setup(product, identity, sha, report, *, drive=False):
+def write_and_setup(product, identity, sha, report):
     # 初回設定は利用者のPCに紐付く。昇格するのは従来の物理書き込み・読み戻しのみ。
     if product != "piecar_direct":
         raise ValueError("Direct版専用の初回設定です。")
@@ -227,7 +227,7 @@ def write_and_setup(product, identity, sha, report, *, drive=False):
     card.update_public_key(card.PC)
     elevated(product, identity, sha, report)
     try:
-        setup_direct(before, card, previous, peers, report, drive=drive)
+        setup_direct(before, card, previous, peers, report)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         detail = str(exc) if isinstance(exc, (OSError, ValueError)) else "Windowsの確認または証明書作成に失敗しました。"
         raise ValueError("イメージ照合済み。初回設定は未確認です。再消去や起動をせず「使い方」の初回設定を確認してください。\n" + detail) from exc
@@ -249,11 +249,10 @@ def main(args):
         return 2
     def report(phase, percent):
         emit(phase=phase, percent=percent)
-    if action in ("write-setup", "write-setup-drive") and product == "piecar_direct":
-        drive = action == "write-setup-drive"
-        write_and_setup(product, *values, report, drive=drive)
-        emit(done=True, configured=True, drive=drive)
-    elif action == "write":
+    if action == "write-setup-drive" and product == "piecar_direct":
+        write_and_setup(product, *values, report)
+        emit(done=True, configured=True, drive=True)
+    elif action == "write" and product == "piecar_bt":
         elevated(product, *values, report)
         emit(done=True)
     else:

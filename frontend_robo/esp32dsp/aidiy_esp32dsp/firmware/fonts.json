@@ -1,0 +1,27 @@
+{
+  "bitmap": "esp32dsp-jp-v1.bin",
+  "sha256": "a7081964e0a07375f45ca0882061d2597cbf03ffdb2bdc35369e1bb036cd395f",
+  "fonts": [
+    {
+      "name": "BIZUDGothic-Bold",
+      "label": "BIZ UDゴシック",
+      "url": "https://raw.githubusercontent.com/googlefonts/morisawa-biz-ud-gothic/38953aa0afd6937b9caa899e18f4550db7298d69/fonts/ttf/BIZUDGothic-Bold.ttf",
+      "sha256": "98a528b6b638463041968783cc0f63adaf4cdc26f5398afed68bab712d1113f3",
+      "size": 28
+    },
+    {
+      "name": "BIZUDMincho-Regular",
+      "label": "BIZ UD明朝",
+      "url": "https://raw.githubusercontent.com/googlefonts/morisawa-biz-ud-mincho/c30a6221b1f3d09afae9137ffe73c7cbec649947/fonts/ttf/BIZUDMincho-Regular.ttf",
+      "sha256": "468ee6d9b149ca144809e03841bf18740ecf014e055a00da6ecaf1aaf4165af2",
+      "size": 26
+    },
+    {
+      "name": "ZenMaruGothic-Bold",
+      "label": "Zen 丸ゴシック",
+      "url": "https://raw.githubusercontent.com/googlefonts/zen-marugothic/553c872b216d1290e2902a466edcdc9682f0df6a/fonts/ttf/ZenMaruGothic-Bold.ttf",
+      "sha256": "fe24426b9c8b5523a0146a8235c8674eccf0493af354a53ec895c3596d9eb745",
+      "size": 26
+    }
+  ]
+}

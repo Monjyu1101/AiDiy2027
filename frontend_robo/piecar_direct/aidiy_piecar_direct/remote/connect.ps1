@@ -34,6 +34,35 @@ function Select-WfdTarget($rows, [string]$name) {
     if ($candidates.Count -ne 1) { throw 'WFD_MULTIPLE_MATCHES' }
     $candidates[0]
 }
+function Write-WfdStage([string]$stage, [int]$attempt=0, [int]$limit=0) {
+    [Console]::Out.WriteLine((ConvertTo-Json -Compress -InputObject @{stage=$stage; attempt=$attempt; limit=$limit}))
+}
+function Get-WfdScan([int]$timeout) {
+    $selector = $wfd::GetDeviceSelector($selectorType::AssociationEndpoint)
+    $props = [string[]]@('System.Devices.Aep.IsPaired', 'System.Devices.Aep.CanPair')
+    Wait-Wfd ($info::FindAllAsync($selector, $props, $kind::AssociationEndpoint)) $collection $timeout 'WFD_SCAN_TIMEOUT'
+}
+function Find-WfdTarget([string]$name) {
+    # 初回起動・自動再起動をまたいで探索。毎回、同じ名前の機器が一台だけか照合する。
+    # ペアリングや認証をこのループに入れない。中止時は親がこのプロセスを終了する。
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $limit = 8
+    $reason = 'WFD_NOT_FOUND'
+    for ($attempt = 1; $attempt -le $limit; $attempt++) {
+        if ($attempt -gt 1) { Start-Sleep -Milliseconds 750 }
+        $remaining = 90000 - [int]$clock.ElapsedMilliseconds
+        if ($remaining -lt 1000) { break }
+        Write-WfdStage 'search' $attempt $limit
+        try {
+            $rows = @(Get-WfdScan ([Math]::Min(18000, $remaining)))
+            return Select-WfdTarget $rows $name
+        } catch {
+            if ($_.Exception.Message -cnotin 'WFD_NOT_FOUND','WFD_SCAN_TIMEOUT') { throw }
+            $reason = $_.Exception.Message
+        }
+    }
+    throw $reason
+}
 function New-WfdClientParameters {
     # 初回ペアリングの時点で、Pi をグループオーナーにする交渉を指定する。
     # Windows 側でグループを作る Invitation では Pi の DHCP を利用できない。
@@ -88,7 +117,7 @@ public sealed class PieCarPairing : IDisposable {
     $compiler = New-Object Microsoft.CSharp.CSharpCodeProvider
     try { $result = $compiler.CompileAssemblyFromSource($options, $code) }
     finally { $compiler.Dispose() }
-    if ($result.Errors.HasErrors) { throw 'WFD_PAIRING_REQUIRED' }
+    if ($result.Errors.HasErrors) { throw 'WFD_PAIRING_HANDLER' }
     return $result.CompiledAssembly.GetType('PieCarPairing')
 }
 function New-WfdPairing($target) {
@@ -97,7 +126,7 @@ function New-WfdPairing($target) {
 }
 function Confirm-WfdTarget($target, [Type]$resultType, $parameters) {
     if ($target.Pairing.IsPaired) { return }
-    if (-not $target.Pairing.CanPair) { throw 'WFD_PAIRING_REQUIRED' }
+    if (-not $target.Pairing.CanPair) { throw 'WFD_NOT_PAIRABLE' }
     $custom = New-WfdPairing $target
     try { $result = Wait-Wfd ($custom.Start($parameters)) $resultType 70000 'WFD_PAIRING_TIMEOUT' }
     finally { $custom.Dispose() }
@@ -111,22 +140,22 @@ function Confirm-WfdTarget($target, [Type]$resultType, $parameters) {
         'OperationAlreadyInProgress' { throw 'WFD_PAIRING_BUSY' }
         'ConnectionRejected' { throw 'WFD_PAIRING_REJECTED' }
         'AuthenticationFailure' { throw 'WFD_PAIRING_REJECTED' }
-        default { throw 'WFD_PAIRING_REQUIRED' }
+        default { throw ('WFD_PAIRING_RESULT_' + $status) }
     }
 }
 $device = $null
 try {
     $name = [Console]::ReadLine()
     $expected = [Console]::ReadLine()
-    $selector = $wfd::GetDeviceSelector($selectorType::AssociationEndpoint)
-    $props = [string[]]@('System.Devices.Aep.IsPaired', 'System.Devices.Aep.CanPair')
-    $rows = @(Wait-Wfd ($info::FindAllAsync($selector, $props, $kind::AssociationEndpoint)) $collection 18000 'WindowsのWi-Fi Direct機器の検索がタイムアウトしました。')
-    $target = Select-WfdTarget $rows $name
+    $target = Find-WfdTarget $name
     $pairingResult = [Windows.Devices.Enumeration.DevicePairingResult,Windows.Devices.Enumeration,ContentType=WindowsRuntime]
     $parameters = New-WfdClientParameters
+    if (-not $target.Pairing.IsPaired) { Write-WfdStage 'pairing' }
     Confirm-WfdTarget $target $pairingResult $parameters
+    Write-WfdStage 'link'
     $device = Wait-Wfd ($wfd::FromIdAsync($target.Id, $parameters)) $wfd 38000 'Wi-Fi Directの接続がタイムアウトしました。車体の待機状態とDHCPを確認してください。'
     if ($null -eq $device) { throw 'Wi-Fi Directの接続を確立できません。車体の待機状態とDHCPを確認してください。' }
+    Write-WfdStage 'ip'
     $deadline = [DateTime]::UtcNow.AddSeconds(18)
     do {
         $pairs = @($device.GetConnectionEndpointPairs() | ForEach-Object {

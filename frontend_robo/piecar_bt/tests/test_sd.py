@@ -87,7 +87,7 @@ class Headless(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(notices, [b"CSD#"])
         self.assertEqual(control.receive(b"OFF#"), b"XC#")
         self.assertEqual(control.receive(b"V3#"), b"V3#")
-        self.assertEqual(control.receive(b"PA1#"), b"OK#")
+        self.assertEqual(control.receive(b"PA25#"), b"OK#")
         self.assertEqual(control.receive(b"OFF#"), b"XB#")
         self.assertFalse(control.poweroff.is_set())
         self.assertEqual(motor.motion, (0, 0))
@@ -101,7 +101,7 @@ class Headless(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(control.receive(b"OFF#"), b"OFF#")
         self.assertTrue(control.poweroff.is_set())
         self.assertIsNone(control.session)
-        for frame in (b"?#", b"V3#", b"PA1#"):
+        for frame in (b"?#", b"V3#", b"PA25#"):
             self.assertEqual(control.receive(frame), b"OFF#")
         self.assertEqual(motor.motion, (0, 0))
 
@@ -116,14 +116,15 @@ class Headless(unittest.IsolatedAsyncioTestCase):
         await refresh_peer(objects, boot.ADAPTER, PC, rx)
         self.assertIsNotNone(rx.peer_path)
         self.assertEqual(control.receive(b"?#"), b"PC1#")
-        self.assertEqual(control.receive(b"PF1#"), b"OK#")
+        self.assertEqual(control.receive(b"V3#"), b"V3#")
+        self.assertEqual(control.receive(b"PA25#"), b"OK#")
         self.assertEqual(motor.motion, (1, 1))
         await refresh_peer(objects, boot.ADAPTER, PC, rx)
         self.assertIsNone(rx.peer_path)
         self.assertEqual(motor.motion, (0, 0))
         await refresh_peer(objects, boot.ADAPTER, PC, rx)
         self.assertIsNotNone(rx.peer_path)
-        self.assertEqual(control.receive(b"PF1#"), b"XC#")
+        self.assertEqual(control.receive(b"PA25#"), b"XC#")
         self.assertEqual(motor.motion, (0, 0))
 
     def test_motion_requires_explicit_v4_settings_and_runs_once_per_boot(self):

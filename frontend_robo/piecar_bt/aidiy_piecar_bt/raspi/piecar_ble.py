@@ -189,9 +189,9 @@ class Rx(Characteristic):
                     self.tx.send(b"XJ#")
                 return
             if self.live.active:
-                if len(value) in (6, 8) and value[-1:] == b"#" and (
+                if len(value) in (6, 9) and value[-1:] == b"#" and (
                         (len(value) == 6 and value[:1] in (b"H", b"R")) or
-                        (len(value) == 8 and value[:1] in (b"P", b"G"))):
+                        (len(value) == 9 and value[:1] in (b"P", b"G"))):
                     self.live.confirm(unpack("<I", value[-5:-1])[0])
                     value = value[:-5] + b"#"
         if value == b"?#":
@@ -201,8 +201,6 @@ class Rx(Characteristic):
         else:
             reply = self.control.receive(value, self.tx.send)
             if reply == b"PC1#":
-                # 古いリモコンは追加通知を無視し、従来どおり PC1# で接続する。
-                self.tx.send(b"C2#")
                 self.tx.send(b"C3#")
                 self.tx.send(b"C4#")
                 self.tx.send(b"C5#")  # PCから2桁のモーター出力率を受け取れる。

@@ -1,5 +1,7 @@
 # PieCar for OSOYOO V4.0 の Model X ＋ PWM HAT V1.0 用
 
+[リモコンの使い方をブラウザーで開く](./_index.html) ／ [パソコンと SD の準備](../_index.html)
+
 ## SD v4 の実機構成
 
 固定 CSI カメラと PWM HAT 15 番の超音波用サーボを使います。初回は車輪を浮かせます。車輪の左右回転後に超音波だけを小さく左右に振り、正面に戻す指令を送ります。正面に戻ったことを目視してください。`startup_sonar = false` で首振りだけを止められます。
@@ -25,7 +27,7 @@ Wi-Fi や IP 設定は不要です。新しい Pi は最大160×100のカラーJ
 ## 画面なしで起動する
 
 1. [Raspberry Pi 3 Model B](https://www.raspberrypi.com/products/raspberry-pi-3-model-b/) と [V4.0 の車体・配線・電圧](../../piecar/0_hardware/写真と基板の見分け方.md)を照合します。**初回は車輪を浮かせ、手や配線を離し、すぐ電源を切れる場所で試してください。** Pi は内蔵 Bluetooth LE を使います。操作する PC にも Bluetooth LE が必要です。
-2. 車体の広告名とWindowsの検索名は **AiDiy PieCar BT** です。旧名「AiDiy PieCar」を送信するカードは、車体側の更新が必要です。新しい起動イメージを作る場合は `frontend_robo/piecar_bt` で `python _build.py --replace` を使います。カードの作成は次のいずれかで行います。**選択したカードのデータは消えます。** Windows が Linux 領域のフォーマットを求めた場合はキャンセルします。
+2. 車体の広告名とWindowsの検索名は **AiDiy PieCar BT** です。[通信仕様](../1_通信_bluetooth/README.md) の必須機能が揃った車体を使います。起動イメージの作成・更新は `frontend_robo/piecar_bt` で `python _build.py` を実行します。カードの作成は次のいずれかで行います。**選択したカードのデータは消えます。** Windows が Linux 領域のフォーマットを求めた場合はキャンセルします。
    - Windows の `aidiy_piecar_bt` では右下の「SD書き込み」から[対象ドライブを選び、書き込みと照合](../../piecar/README.md#windows-での書き込み)を行います。
    - [Raspberry Pi Imager](https://www.raspberrypi.com/software/) でカスタムイメージと書き込み先の microSD を選び、OS カスタマイズをスキップして書き込み・検証します。
    - [Win32 Disk Imager 1.0](https://sourceforge.net/projects/win32diskimager/) では「Image File」に上記の起動用 `.img` を指定します。「Device」が対象の microSD であることを確認して「Write」を押し、完了後に「Verify Only」で照合します。「Read」はカードからファイルに読み出す操作です。
@@ -89,7 +91,7 @@ Windows では `aidiy_piecar_bt --diagnostics` の `bluetooth_le` で PC 側だ�
 
 - 「車体初期化失敗・模擬」なら、Pi を終了してから PWM HAT の取り付けと電源・配線を確認します。
 - `startup disabled` なら `piecar.toml` の実機設定を確認します。`timing` は処理遅延、`interrupted` は中断です。`startup complete` で動かない場合は、電源を切ってモーター用電源や Model X の端子、PWM HAT の配線を確認します。
-- `startup before all_black`、`no_distance`、`distance_le_15cm`、`invalid_lines` は旧版の起動条件です。v3 は起動時にこれらを判定しません。通常走行ではラインが `11111` なら全方向、距離が 2 cm 以下なら後退以外を停止します。
+- 起動時の動作では距離やラインを判定しません。通常走行ではラインが `11111` なら全方向、距離が 2 cm 以下なら後退以外を停止します。
 - 同じ起動中には繰り返しません。再度起動動作を確認するときは「Pi を終了」で OS の終了を待ってから電源を入れ直します。
 
 ### 実機への切り替え
@@ -106,7 +108,7 @@ Pi を終了してからカードを PC に戻し、`bootfs` の `piecar.toml` �
 
 ### OS 入りイメージを作り直す場合
 
-`frontend_robo/piecar_bt` で初回は `python _build.py`、既存のイメージを更新するときだけ `python _build.py --replace` を実行します。Windows からは WSL を使用します。検証だけなら `python _build.py --check` です。[ビルド要件・キャッシュ・出力ファイル](../../piecar/README.md#イメージの生成) を参照してください。
+`frontend_robo/piecar_bt` で `python _build.py` を実行します。ソースと生成物に変更がなければ再利用します。Windows からは作成時だけ WSL を使用します。強制再作成は `python _build.py --replace`、全体照合だけなら `python _build.py --check` です。[ビルド要件・キャッシュ・出力ファイル](../../piecar/README.md#イメージの生成) を参照してください。
 
 自動起動は `aidiy-piecar.service`、実行ファイルは `/opt/aidiy-piecar/` です。操作 PC と起動動作の実行済み情報は `/run/aidiy-piecar/` に置き、サービスの再起動では保持、Pi の再起動で解除します。ペアリング履歴は BlueZ が管理します。専用イメージでは対話式ユーザー作成と cloud-init を無効にし、OS のアカウントはロック状態を維持します。手動でログインして開発する場合は公式 OS と配布用ファイルを使います。
 
@@ -139,7 +141,7 @@ python3 -m venv --system-site-packages .venv
 
 公式カメラ構成では、同じサーボ台を使う超音波センサーを取り外します。この場合は `camera-only` のまま **走行を有効にしません**。超音波センサーを別の台に正面固定している場合に限り、`fixed-distance` と `--sensors osoyoo-v4` を組み合わせられます。カメラと超音波センサーの共回りは禁止です。サーボがない・構成が不明な場合は、方向操作のオプションを付けず `--camera` だけで使用します。
 
-PiとPCを更新し、車載画像が表示されると左右の半透明ボタンが出ます。1押しで左・正面・右の隣の位置へ進み、その後の画像を表示します。外部カメラ、映像停止、切断、画像失効時には出ません。旧版・固定カメラでは従来どおり静止画だけが使えます。上下・斜めには対応しません。
+PiとPCを更新し、車載画像が表示されると左右の半透明ボタンが出ます。1押しで左・正面・右の隣の位置へ進み、その後の画像を表示します。外部カメラ、映像停止、切断、画像失効時には出ません。固定カメラでは左右操作のボタンを表示しません。上下・斜めには対応しません。
 
 ## Raspberry Pi OSの元イメージ
 

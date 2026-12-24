@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>車体と配線を確認する ｜ PieCar</title>
+  <link rel="stylesheet" href="../guide.css">
+  <script defer src="../product.js"></script>
+</head>
+<body>
+<main id="top">
+  <header><a href="../_index.html">← PieCar 総合ガイド</a><b>OSOYOO V4.0　｜　ハードウェア</b></header>
+  <h1>車体と配線を確認する</h1>
+  <p class="lead">パソコンにつなぐ前に、車体の上下にある基板とセンサーを見てみましょう。ここでは電源を入れず、バッテリーと USB 給電を外しておきます。</p>
+  <nav aria-label="このページの目次">
+    <a href="#boards">基板の見分け方</a>
+    <a href="#sensors">センサーとカメラ</a>
+    <a href="#pins">端子一覧</a>
+    <a href="#next">次の準備</a>
+  </nav>
+
+  <section id="boards">
+    <div class="tag">手順 1</div>
+    <h2>上下 2 枚の基板の名前を読む</h2>
+    <figure class="product">
+      <a href="../assets/piecar-product.svg"><img src="../assets/piecar-product.svg" alt="上にカメラと基板を載せた 2 段の PieCar のイラスト"></a>
+      <figcaption>PieCar のイラスト（クリックで拡大）</figcaption>
+    </figure>
+    <p class="note"><a href="https://osoyoo.com/picture/pie_car_V4/1.jpg">OSOYOO 公式の完成写真 ↗</a> はカメラ付きの一例です。手元の車体とはセンサーの配置が違うことがあります。</p>
+    <dl>
+      <dt>上段　Raspberry Pi と PWM HAT V1.0</dt>
+      <dd>USB 端子が並ぶ Raspberry Pi の型番が 3B または 4B かを確認します。その上の黒い拡張基板に「OSOYOO PWM HAT V1.0」と印刷されています。<a href="https://osoyoo.com/picture/pie_car_V4/3.jpg">拡張基板の写真 ↗</a></dd>
+      <dt>下段　Model X</dt>
+      <dd>モーターの配線をたどると、左右の車輪を動かす青い基板があります。<a href="https://osoyoo.com/picture/Arduino_robot_car/Parts/ModelX.jpg">Model X の写真 ↗</a> と印字・端子の並びを照合します。</dd>
+    </dl>
+    <div role="note"><strong>モデル番号だけでは版を見分けられません。</strong> V2.1 と V4.0 の資料には同じ番号が登場します。Model Pi や別体の PCA9685 を使う車体、基板の版が不明な車体では、AiDiy の実車モードを使わないでください。</div>
+    <p><a href="https://osoyoo.com/2023/03/09/raspberry-pi-robot-car-v4-0-lesson-1-basic-installation-and-movement/">OSOYOO 公式の組み立て・配線図（Lesson 1）↗</a> で下段の取り付け向きは第 III 章の手順 4、基板間の接続は第 IV 章の手順 3 を確認します。</p>
+  </section>
+
+  <section id="sensors">
+    <div class="tag">手順 2</div>
+    <h2>車体の前と下を確認する</h2>
+    <dl>
+      <dt>正面の銀色の筒が 2 つある部品</dt>
+      <dd><a href="https://osoyoo.com/2023/03/30/osoyoo-raspberry-pi-v4-0-car-lesson-3-obstacle-avoidance/">超音波センサー ↗</a> で正面の物までの距離を測ります。手動走行では正面を向けます。後方は測れません。</dd>
+      <dt>前端の下に並ぶ 5 つの点</dt>
+      <dd><a href="https://osoyoo.com/2023/03/30/osoyoo-raspberry-pi-v4-0-car-lesson-2-line-tracking-python/">ラインセンサー ↗</a> が床の黒と白を読みます。車体の後ろから進行方向を見て、左端がリモコンの 1 桁目です。</dd>
+      <dt>レンズと薄い帯状のケーブル</dt>
+      <dd>車載カメラは Pi のカメラ端子（CSI）につなぎます。端子とケーブルの型番・向きを確認します。Bluetooth 版の標準構成はカメラが固定で、起動時に左右を向くのは超音波センサーです。</dd>
+    </dl>
+    <div role="note">超音波の ECHO 信号は Pi の入力で 3.3 V 以下になることを確認します。5 V の信号を GPIO に直結すると Pi が故障するおそれがあります。<a href="https://gpiozero.readthedocs.io/en/stable/api_input.html#distancesensor-hc-sr04">GPIO Zero の電圧に関する注意 ↗</a></div>
+  </section>
+
+  <section id="pins">
+    <div class="tag">配線の照合用</div>
+    <h2>端子一覧</h2>
+    <p>現行実装で使う番号です。GPIO は BCM 番号で、Pi の物理ピン番号や PWM HAT のチャンネル番号とは別です。</p>
+    <table>
+      <thead><tr><th scope="col">部品</th><th scope="col">Pi と HAT の接続先</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">左右輪の方向</th><td>GPIO 23・24・27・22</td></tr>
+        <tr><th scope="row">左右輪の出力</th><td>I²C の GPIO 2・3 経由で PCA9685 の 0・1 番</td></tr>
+        <tr><th scope="row">ライン 5 点</th><td>左から GPIO 5・6・13・19・26</td></tr>
+        <tr><th scope="row">超音波</th><td>TRIG（送信）は GPIO 20、ECHO（受信）は GPIO 21</td></tr>
+        <tr><th scope="row">超音波の首振り</th><td>Bluetooth 版の起動用 SD では PWM HAT の 15 番</td></tr>
+        <tr><th scope="row">カメラ</th><td>CSI 端子</td></tr>
+        <tr><th scope="row">追加の液晶</th><td>SPI0 と GPIO 17・25。<a href="DIANN_ST7789.html">DIANN の配線案と表示例</a>（実機未確認）</td></tr>
+      </tbody>
+    </table>
+    <div class="links"><a href="https://osoyoo.com/2023/03/14/osoyoo-pwm-hat-v1-0/">PWM HAT の仕様 ↗</a><a href="../raspi/piecar_motor.py">モーターの実装</a><a href="../raspi/piecar_sensors.py">センサーの実装</a></div>
+  </section>
+
+  <section id="next">
+    <div class="tag">手順 3</div>
+    <h2>起動用の microSD カードを用意する</h2>
+    <p>パソコンのリモコンとカードの種類をそろえます。両方を試す場合は、カードに版の名前を書いておくと見分けられます。</p>
+    <div class="links next">
+      <a class="primary" href="../../piecar_bt/_index.html">Bluetooth 版の準備 →</a>
+      <a class="primary" href="../../piecar_direct/_index.html">Wi-Fi Direct 版の準備 →</a>
+    </div>
+  </section>
+  <footer>
+    <a href="../_index.html">← PieCar 総合ガイド</a>
+    <a href="../1_通信_wifi/_index.html">メーカー純正のスマホ操作</a>
+    <a href="#top">ページ上部へ ↑</a>
+  </footer>
+</main>
+</body>
+</html>

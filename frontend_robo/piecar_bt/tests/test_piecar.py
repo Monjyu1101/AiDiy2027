@@ -108,23 +108,25 @@ class Motion(unittest.TestCase):
 
     def test_six_manual_directions_match_both_wheels(self):
         for frame, expected in [
-            (b"PF1#", (1, 1)), (b"PB1#", (-1, -1)),
-            (b"PT1#", (0, 1)), (b"PU1#", (1, 0)),
-            (b"PL1#", (-1, 1)), (b"PR1#", (1, -1)),
+            (b"PA25#", (1, 1)), (b"PB25#", (-1, -1)),
+            (b"PC25#", (0, 1)), (b"PD25#", (1, 0)),
+            (b"PE25#", (-1, 1)), (b"PF25#", (1, -1)),
         ]:
             with self.subTest(frame=frame):
                 self.control.reset()
                 self.control.receive(b"?#")
+                self.control.receive(b"V3#")
                 self.assertEqual(self.control.receive(frame), b"OK#")
                 self.assertEqual(self.motor.motion, expected)
                 self.assertEqual(self.control.receive(b"0#"), b"OK#")
                 self.assertEqual(self.motor.motion, (0, 0))
 
     def test_turns_and_spins_keep_the_same_obstacle_guards(self):
-        for frame in (b"PT1#", b"PU1#", b"PL1#", b"PR1#"):
+        for frame in (b"PC25#", b"PD25#", b"PE25#", b"PF25#"):
             with self.subTest(frame=frame):
                 self.control.reset()
                 self.control.receive(b"?#")
+                self.control.receive(b"V3#")
                 self.sample = Reading(2)
                 self.assertEqual(self.control.receive(frame), b"XO#")
                 self.sample = Reading(None, "11111")
@@ -136,38 +138,34 @@ class Motion(unittest.TestCase):
                 self.assertEqual(self.control.tick(), b"XT#")
                 self.assertEqual(self.motor.motion, (0, 0))
 
-    def test_negotiated_commands_match_tinybit_directions_and_speeds(self):
+    def test_negotiated_directions_and_power(self):
         for direction, wheels in zip("ABCDEF", [(1, 1), (-1, -1), (0, 1), (1, 0), (-1, 1), (1, -1)]):
-            for speed in (1, 2, 3):
+            for speed in (1, 25, 28, 31):
                 with self.subTest(direction=direction, speed=speed):
                     self.control.reset()
                     self.control.receive(b"?#")
                     self.assertEqual(self.control.receive(b"V3#"), b"V3#")
-                    self.assertEqual(self.control.receive(f"P{direction}{speed}#".encode()), b"OK#")
+                    self.assertEqual(self.control.receive(f"P{direction}{speed:02d}#".encode()), b"OK#")
                     self.assertEqual(self.motor.motion, wheels)
-                    self.assertEqual(self.motor.speed, speed)
+                    self.assertEqual(self.motor.pwm_percent, speed)
                     self.assertEqual(self.control.receive(b"N#"), b"OK#")
                     self.assertEqual(self.motor.motion, (0, 0))
 
-    def test_legacy_forward_and_standard_right_spin_never_mix(self):
-        self.control.receive(b"?#")
-        self.assertEqual(self.control.receive(b"PF1#"), b"OK#")
-        self.assertEqual(self.motor.motion, (1, 1))
-        self.assertEqual(self.control.receive(b"V3#"), b"XB#")
-        self.control.receive(b"0#")
-        self.now += .2
-        self.assertEqual(self.control.receive(b"V3#"), b"V3#")
-        self.assertEqual(self.control.receive(b"PF1#"), b"OK#")
-        self.assertEqual(self.motor.motion, (1, -1))
-        self.control.reset()
-        self.control.receive(b"?#")
-        self.assertEqual(self.control.receive(b"PF1#"), b"OK#")
-        self.assertEqual(self.motor.motion, (1, 1))
+    def test_no_motion_with_missing_negotiation_or_one_digit_speed(self):
+        for frame in (b"PF1#", b"GA1#", b"PA25#", b"GA25#"):
+            self.control.receive(b"?#")
+            self.assertEqual(self.control.receive(frame), b"XE#")
+            self.assertEqual(self.motor.motion, (0, 0))
+        for frame in (b"PF1#", b"GA1#", b"PT1#"):
+            self.control.receive(b"?#")
+            self.control.receive(b"V3#")
+            self.assertEqual(self.control.receive(frame), b"XE#")
+            self.assertEqual(self.motor.motion, (0, 0))
 
     def test_heartbeat_delivers_stop_even_when_it_arrives_on_step_deadline(self):
         self.control.receive(b"?#")
         self.control.receive(b"V3#")
-        self.control.receive(b"PA3#")
+        self.control.receive(b"PA31#")
         self.now += .198
         self.assertIsNone(self.control.tick())
         self.now += .004
@@ -175,12 +173,12 @@ class Motion(unittest.TestCase):
         self.assertTrue(self.control.receive(b"H#", reports.append).startswith(b"S"))
         self.assertEqual(reports, [b"XT#"])
         self.assertEqual(self.motor.motion, (0, 0))
-        self.assertEqual(self.control.receive(b"PA3#"), b"XB#")
+        self.assertEqual(self.control.receive(b"PA31#"), b"XB#")
 
     def test_continuous_on_lease_not_renewed_by_normal_heartbeat(self):
         self.control.receive(b"?#")
         self.control.receive(b"V3#")
-        self.assertEqual(self.control.receive(b"GA2#"), b"OK#")
+        self.assertEqual(self.control.receive(b"GA28#"), b"OK#")
         self.now += 1
         self.control.receive(b"H#")
         self.assertEqual(self.control.receive(b"R#"), b"OK#")
@@ -192,7 +190,7 @@ class Motion(unittest.TestCase):
         self.assertEqual(self.control.receive(b"R#"), b"XB#")
         self.assertEqual(self.motor.motion, (0,0))
         self.now += .2
-        self.assertEqual(self.control.receive(b"GF1#"), b"OK#")
+        self.assertEqual(self.control.receive(b"GF25#"), b"OK#")
         self.control.receive(b"0#")
         self.assertEqual(self.control.receive(b"R#"), b"XB#")
         self.assertEqual(self.motor.motion, (0,0))
@@ -220,27 +218,30 @@ class Motion(unittest.TestCase):
 
     def test_hold_and_heartbeat_do_not_extend_and_no_reverse(self):
         self.control.receive(b"?#")
-        self.assertEqual(self.control.receive(b"PF1#"), b"OK#")
+        self.control.receive(b"V3#")
+        self.assertEqual(self.control.receive(b"PA25#"), b"OK#")
         self.now += 0.1
-        self.assertEqual(self.control.receive(b"PB1#"), b"XB#")
+        self.assertEqual(self.control.receive(b"PB25#"), b"XB#")
         self.assertTrue(self.control.receive(b"H#").startswith(b"S"))
         self.assertEqual(self.motor.motion, (1, 1))
         self.now += 0.15
         self.assertEqual(self.control.tick(), b"XT#")
         self.assertEqual(self.motor.motion, (0, 0))
-        self.assertEqual(self.control.receive(b"PF1#"), b"XB#")
+        self.assertEqual(self.control.receive(b"PA25#"), b"XB#")
 
     def test_expired_session_and_manual_stop(self):
         self.control.receive(b"?#")
-        self.control.receive(b"PR1#")
+        self.control.receive(b"V3#")
+        self.control.receive(b"PF25#")
         self.assertEqual(self.control.receive(b"0#"), b"OK#")
         self.assertEqual(self.motor.motion, (0, 0))
         self.now += 2
-        self.assertEqual(self.control.receive(b"PB1#"), b"XC#")
+        self.assertEqual(self.control.receive(b"PB25#"), b"XC#")
 
     def test_disconnect_and_reconnect_no_auto_resume(self):
         self.control.receive(b"?#")
-        self.control.receive(b"PR1#")
+        self.control.receive(b"V3#")
+        self.control.receive(b"PF25#")
         self.control.reset()
         self.assertEqual(self.motor.motion, (0, 0))
         self.assertEqual(self.control.receive(b"?#"), b"PC1#")
@@ -265,14 +266,16 @@ class Motion(unittest.TestCase):
 
     def test_stop_on_sensor_change_during_motion(self):
         self.control.receive(b"?#")
-        self.control.receive(b"PF1#")
+        self.control.receive(b"V3#")
+        self.control.receive(b"PA25#")
         self.sample = Reading(2.0)
         self.assertEqual(self.control.tick(), b"XO#")
         self.assertEqual(self.motor.motion, (0, 0))
 
     def test_reject_partial_combined_or_unsupported_packets(self):
-        for frame in (b"P", b"PF1#PB1#", b"PF2#", b"foo"):
+        for frame in (b"P", b"PA25#PB25#", b"PF2#", b"foo"):
             self.control.receive(b"?#")
+            self.control.receive(b"V3#")
             self.assertEqual(self.control.receive(frame), b"XE#")
             self.assertEqual(self.motor.motion, (0, 0))
 
@@ -339,7 +342,8 @@ class Bluetooth(unittest.TestCase):
         self.tx.active = True
         self.rx.update_peer(self.peer)
         self.control.receive(b"?#")
-        self.control.receive(b"PF1#")
+        self.control.receive(b"V3#")
+        self.control.receive(b"PA25#")
         self.rx.update_peer(None)
         self.assertEqual(self.motor.motion, (0, 0))
 
@@ -378,7 +382,7 @@ class Bluetooth(unittest.TestCase):
                 proxy = client.get_proxy_object(service, char, await client.introspect(service, char))
                 api = proxy.get_interface("org.bluez.GattCharacteristic1")
                 with self.assertRaisesRegex(DBusError, "Paired and trusted"):
-                    await api.call_write_value(b"PF1#", self.options)
+                    await api.call_write_value(b"PA25#", self.options)
                 notify = SERVICE + "/tx"
                 proxy_tx = client.get_proxy_object(service, notify, await client.introspect(service, notify))
                 notify_api = proxy_tx.get_interface("org.bluez.GattCharacteristic1")
@@ -403,16 +407,17 @@ class Bluetooth(unittest.TestCase):
                 notify_obj.get_interface("org.freedesktop.DBus.Properties").on_properties_changed(record)
                 await api.call_write_value(b"?#", self.options)
                 self.assertEqual(self.tx.value, b"PC1#")
-                self.assertEqual(advertised, [b"C2#", b"C3#", b"C4#", b"C5#", b"CI#", b"PC1#"])
+                self.assertEqual(advertised, [b"C3#", b"C4#", b"C5#", b"CI#", b"PC1#"])
                 await api.call_write_value(b"V3#", self.options)
                 self.assertEqual(self.tx.value, b"V3#")
-                await api.call_write_value(b"PF3#", self.options)
+                await api.call_write_value(b"PF31#", self.options)
                 self.assertEqual(self.motor.motion, (1, -1))
-                self.assertEqual(self.motor.speed, 3)
+                self.assertEqual(self.motor.pwm_percent, 31)
                 await api.call_write_value(b"0#", self.options)
                 self.assertEqual(self.motor.motion, (0, 0))
                 await asyncio.sleep(.17)  # The stop-to-restart guard also covers a new handshake.
                 await api.call_write_value(b"?#", self.options)
+                await api.call_write_value(b"V3#", self.options)
                 def proxy(path):
                     async def cache():
                         interface = client.get_proxy_object(service, path, await client.introspect(service, path))
@@ -429,7 +434,7 @@ class Bluetooth(unittest.TestCase):
                         await pan.call_write_value(val, opts)
                 await pan.call_write_value(b"L", self.options)
                 self.assertEqual(self.rx.pan.position, 0)
-                await api.call_write_value(b"PF1#", self.options)
+                await api.call_write_value(b"PA25#", self.options)
                 self.assertEqual(self.motor.motion, (0, 0))
                 pan_clock[0] = 1
                 await pan.call_write_value(b"R", self.options)
@@ -439,7 +444,7 @@ class Bluetooth(unittest.TestCase):
                 await started.wait()
                 with self.assertRaisesRegex(DBusError, "wait for the camera"):
                     await pan.call_write_value(b"R", self.options)
-                await api.call_write_value(b"PF1#", self.options)
+                await api.call_write_value(b"PA25#", self.options)
                 self.assertEqual(self.motor.motion, (1, 1))
                 await api.call_write_value(b"0#", self.options)
                 self.assertEqual(self.motor.motion, (0, 0))
@@ -453,7 +458,7 @@ class Bluetooth(unittest.TestCase):
                                  jpeg[14:])
                 await photo.call_write_value(b"\x03", self.options)
                 await asyncio.sleep(.16)
-                await api.call_write_value(b"PF1#", self.options)
+                await api.call_write_value(b"PA25#", self.options)
                 self.assertEqual(self.motor.motion, (1, 1))
                 with self.assertRaisesRegex(DBusError, "Stop the vehicle"):
                     await pan.call_write_value(b"R", self.options)

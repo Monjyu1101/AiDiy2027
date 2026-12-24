@@ -1,17 +1,33 @@
 """Wi-Fi Direct 版のプログラムを Raspberry Pi OS に組み込む。入口は _build.py。"""
 import json
-from _build import COMMON, COMMON_FILES, FILES, PAYLOAD
-from sd_image import NAME, PRODUCTS, SHA, boot_files, command, digest, install_packages, install_root
+from _build import PAYLOAD, programs
+from device_bundle import program_paths
+from direct_program import FORMAT
+from sd_image import NAME, PRODUCTS, SHA, boot_files, command, digest, direct_protocol, install_packages, install_root
 
 SD = PAYLOAD.parent / "sd"
 SERVICE = "aidiy-piecar-direct.service"
 
 
+def image_sources():
+    yield from program_paths()
+    yield PAYLOAD / "device_bundle.py"
+    yield PAYLOAD / "direct_app.py"
+    yield from (PAYLOAD / "機器").glob("*.py")
+    yield SD / SERVICE
+    yield SD / "PIECAR.TXT"
+    yield SD / "issue.txt"
+
+
 def prepare(work, cache):
+    # 初回設定で照合する OS の識別情報。利用案内の文面には依存させない。
+    if command("mtype", "-i", work / "boot", "::issue.txt") != (SD / "issue.txt").read_bytes().replace(b"\r\n", b"\n"):
+        raise ValueError("Direct 版の起動領域の OS 識別情報が一致しません。")
     app = work / "stage/opt/aidiy/piecar-direct"
     install_packages(app, cache)
-    sources = [(COMMON if name in COMMON_FILES else PAYLOAD) / name for name in FILES if name != "README.TXT"]
-    for src in [*sources, SD / "PIECAR.TXT", PAYLOAD.parents[2] / "LICENSE"]:
+    for name, data in programs().items():
+        (app / name).write_bytes(data)
+    for src in [SD / "PIECAR.TXT", PAYLOAD.parents[2] / "LICENSE"]:
         if src.is_symlink() or not src.is_file():
             raise ValueError(f"配布ファイルを確認してください: {src}")
         (app / src.name).write_bytes(src.read_bytes().replace(b"\r\n", b"\n"))
@@ -25,14 +41,15 @@ def prepare(work, cache):
     manifest = app / "manifest.json"
     manifest.write_text(json.dumps({
         "product": "piecar_direct", "format": PRODUCTS["piecar_direct"],
+        **direct_protocol(),
         "base": NAME, "base_sha256": SHA, "target": "Raspberry Pi 3B/4B / Wi-Fi Direct",
-        "mode": "mock", "startup_motion": False, "autostart": False,
-        "supported_modes": ["mock", "drive-v4"], "application_update": "piecar-direct-app-v1",
+        "mode": "drive-v4", "startup_motion": False, "autostart": False,
+        "supported_modes": ["drive-v4"], "application_update": FORMAT,
         "lcd": "ST7789V 240x240 / SPI0 CE0 / PC-signed program",
         "files": {file.name: digest(file) for file in app.iterdir() if file.is_file()},
     }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     # 公式 OS の初回設定を保つ。認証ファイルや PC 固有の情報は収録しない。
-    # ペアリング・認証設定・模擬起動の確認後に利用者がサービスを有効化する。
+    # PC がカードを個別に設定し、初回起動時に認証情報を検証してサービスを有効化する。
     install_root(work, app, {
         f"etc/systemd/system/{SERVICE}": (SD / SERVICE).read_bytes().replace(b"\r\n", b"\n"),
         "etc/modules-load.d/aidiy-piecar-direct.conf": b"i2c-dev\n",

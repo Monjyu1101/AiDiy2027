@@ -41,7 +41,7 @@ $('transfer').onclick = async () => {
 
 const 顔表示 = ['顔追跡オフ','5秒後に顔確認','顔を確認中','顔は左側','顔は中央','顔は右側']
 function センサー表示() {
-  const 状態 = 本体?.接続済 && 本体.顔対応 ? 顔表示[本体.顔状態] : null
+  const 状態 = 本体?.接続済 ? 顔表示[本体.顔状態] : null
   $('faceState').textContent = 状態 ? (外部選択 ? '車載・' : '') + 状態 : ''
   $('faceState').hidden = !状態
   $('activity').textContent = 走行 || (本体?.接続済 ? (本体.顔状態 >= 2 ? '顔追跡中' : '停止中') : '待機中')
@@ -80,7 +80,7 @@ function 結果表示(text,error=false) {
   if (!$('effects').open) 案内(text,error)
 }
 function 演出送信(指定) {
-  if (走行 || !本体?.拡張 || !本体.接続済 || 応答待ち || !document.hasFocus()) return false
+  if (走行 || !本体?.接続済 || 応答待ち || !document.hasFocus()) return false
   const cmd = 演出命令(指定)
   if (!cmd) {
     結果表示('入力内容を確認してください。',true)
@@ -114,11 +114,9 @@ function 演出確認(先頭) {
   結果表示('車体が受け付けました。'+(指定.モード || 指定.種類))
 }
 $('effectsOpen').onclick = () => {
-  if (!本体?.拡張 || 走行) return
+  if (!本体?.接続済 || 走行) return
   停止(true)
   $('fxResult').textContent = '設定は接続中のみ有効です。'
-  $('voicePanel').hidden = !本体.音声対応
-  $('voiceOld').hidden = !!本体.音声対応
   音声状態(null,本体.起動音確認 === false ? '起動時の再生を確認できませんでした。「起動」を押してお試しください。' : '定型の声はすぐに鳴ります。')
   $('effects').showModal()
 }
@@ -167,13 +165,8 @@ function 表示更新() {
   $('connect').classList.toggle('active', ready)
   $('connect').querySelector('span').textContent = ready ? 'Bluetooth を切断' : (本体 || 選択中) ? '接続を中止' :
     無線確認中 ? 'Bluetooth を確認中…' : 無線の問題 ? 'Bluetooth を再確認' : 'Bluetooth で接続'
-  const 拡張画面 = !ready || 本体.拡張
   for (const id of ['effectsStop','pcStop']) $(id).disabled = !ready
-  for (const id of ['effectsOpen','hazard']) {
-    $(id).hidden = !拡張画面
-    $(id).disabled = !ready || !!走行
-  }
-  for (const b of 操作) if (['L','M'].includes(b.dataset.dir)) b.hidden = 拡張画面
+  for (const id of ['effectsOpen','hazard']) $(id).disabled = !ready || !!走行
   操作.forEach(b => b.disabled = !ready)
 }
 
@@ -192,7 +185,7 @@ $('effects').addEventListener('close',()=>{ if (音声処理) 音声中止() })
 
 async function 話す(指定) {
   const 車 = 本体
-  if (音声処理 || 走行 || !車?.接続済 || !車.音声対応 || 応答待ち || !document.hasFocus()) return
+  if (音声処理 || 走行 || !車?.接続済 || 応答待ち || !document.hasFocus()) return
   const 処理 = {}
   音声状態(処理,指定 === null ? '音声ファイルを選んでください。' : '音声を準備中…')
   try {
@@ -254,8 +247,6 @@ function 停止(force=false) {
 function 開始(dir) {
   if (dir === '0') return 停止(true)
   if (!本体?.接続済 || !document.hasFocus() || 走行 || document.querySelector('main')?.inert) return false
-  if (dir === 'L' || dir === 'M') { 本体.送る(dir+'#'); return }
-  if (!本体.押下対応) return 運転.実行(dir,速さ,1,true)
   if (!保持運転.start(dir)) return false
   画像世代++
   運転.画像=運転.判断待ち=null
@@ -266,7 +257,7 @@ function 開始(dir) {
 }
 
 for (const btn of 操作) {
-  if ('0LM'.includes(btn.dataset.dir)) btn.onclick = () => 開始(btn.dataset.dir)
+  if (btn.dataset.dir === '0') btn.onclick = () => 開始(btn.dataset.dir)
   else 押下.pointer(btn,btn.dataset.dir)
 }
 for (const btn of 速度) btn.onclick = () => {
@@ -323,7 +314,7 @@ function 切断(text, error=false, 通常切断=false) {
   初期表示()
   $('swap').checked = false
   const old = 本体
-  const 追跡継続 = 通常切断 && old?.自動追跡 && !走行 && old.顔状態 > 0
+  const 追跡継続 = 通常切断 && old?.接続済 && !走行 && old.顔状態 > 0
   停止(!追跡継続)
   本体 = null
   映像解放()
@@ -381,8 +372,8 @@ $('connect').onclick = async () => {
   try {
     await この車.接続(device, msg => { if (本体 === この車) 案内(msg) })
     if (本体 !== この車) return
-    $('swap').checked = この車.拡張
-    案内(この車.顔対応 ? '5秒間操作がないと顔を確認し、顔の方向に短く回ります。自動回転を止めるには「停止」を押します。' : device.name + (この車.拡張 ? ' に接続しました。前照灯は自動点灯します。「光と音」で設定できます。' : ' に接続しました。光と音には新版の書き込みが必要です。'))
+    $('swap').checked = true
+    案内('5秒間操作がないと顔を確認し、顔の方向に短く回ります。自動回転を止めるには「停止」を押します。')
     表示更新()
     映像開始()
   } catch (e) {

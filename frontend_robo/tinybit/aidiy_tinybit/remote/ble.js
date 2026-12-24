@@ -32,10 +32,7 @@ class 車体 {
   constructor(異常, 演出応答 = () => {}, 境界検出 = () => {}, 保持終了 = () => {}) {
     this.境界検出 = 境界検出
     this.保持終了 = 保持終了
-    this.押下対応 = false
     this.演出応答 = 演出応答
-    this.拡張 = false
-    this.消灯対応 = false
     this.切断中 = false
     this.異常 = 異常
     this.有効 = true
@@ -91,28 +88,37 @@ class 車体 {
     device.addEventListener('gattserverdisconnected', this.切断通知, {once:true})
     進捗('リモコン複合版からの応答を待っています。')
     await new Promise((resolve,reject) => {
-      this.確認 = resolve
+      const 識別 = ['HG','TB9','VO1']
+      this.確認 = msg => {
+        if (msg !== 識別.shift()) {
+          clearTimeout(this.待ち)
+          this.確認 = null
+          return reject(Error('複合版の識別応答が一致しません。同梱のリモコン複合版を確認してください。'))
+        }
+        if (識別.length) return
+        clearTimeout(this.待ち)
+        this.確認 = null
+        this.最終応答 = performance.now()
+        resolve()
+      }
       this.中止 = reject
       this.待ち = setTimeout(() => reject(Error('複合版の応答がありません。本体に「リモコン複合版」を書き込んでください。')), 4500)
       this.送る('?#')
     })
     if (!this.有効) return
-    // 既に書き込まれた TB4 でも、先頭の LED を右側として接続ごとに指定する。
-    // K1 は反転の切り替えではなく絶対指定なので、補正済み基板でも二重反転しない。
-    if (this.拡張) {
-      await new Promise((resolve,reject) => {
-        this.方向確認 = resolve
-        this.中止 = reject
-        this.待ち = setTimeout(() => reject(Error('ウィンカーの設定に応答がありません。')), 2500)
-        this.予約 = [演出命令({種類:'左右反転',有効:true})]
-        this.書込()
-      })
-      if (!this.有効) return
-    }
+    // 先頭の LED を右側に指定し、機体の応答を受けるまで操作を受け付けない。
+    await new Promise((resolve,reject) => {
+      this.方向確認 = resolve
+      this.中止 = reject
+      this.待ち = setTimeout(() => reject(Error('ウィンカーの設定に応答がありません。')), 2500)
+      this.予約 = [演出命令({種類:'左右反転',有効:true})]
+      this.書込()
+    })
+    if (!this.有効) return
     this.接続済 = true
     let 前回 = -Infinity
     this.監視 = setInterval(() => {
-      if (this.消灯対応 && !this.音声 && !this.busy && performance.now()-前回 >= 850 && performance.now()-this.最終応答 < 1200) {
+      if (!this.音声 && !this.busy && performance.now()-前回 >= 850 && performance.now()-this.最終応答 < 1200) {
         前回 = performance.now()
         this.予約 = ['H#']
         this.書込()
@@ -145,18 +151,19 @@ class 車体 {
         }
         continue
       }
-      if (msg === 'HG') this.押下対応 = true
+      if (this.確認 && /^(?:HG|TB\d+|VO\d+)$/.test(msg)) {
+        this.確認(msg)
+        continue
+      }
       if (msg === 'HX') this.保持終了()
-      if (msg === 'VO1') this.音声対応 = true
       if (/^AUDIO[01]{2}$/.test(msg)) this.起動音確認 = msg === 'AUDIO01'
       if (['XU','XY','XQ','BAD'].includes(msg)) this.音声応答(msg)
-      if (this.顔対応 && msg === 'NEAR') this.接近通知 = true
-      if (this.顔対応 && msg === 'EDGE') {
+      if (msg === 'NEAR') this.接近通知 = true
+      if (msg === 'EDGE') {
         this.境界検出(this.接近通知 ? '前方接近' : '黒線')
         this.接近通知 = false
       }
       if (msg === 'LOCK') return this.失敗('本体の A ボタンで停止しました。接続し直してください。')
-      if (msg === 'TB2') return this.中止?.(Error('旧複合版です。「かんたん起動」で最新のリモコン複合版を書き込んでください。'))
       if (msg === 'XK' && this.方向確認) {
         clearTimeout(this.待ち)
         this.最終応答 = performance.now()
@@ -165,20 +172,8 @@ class 車体 {
         continue
       }
       if (/^X[IKDTZWV]$/.test(msg)) this.演出応答(msg[1])
-      if (this.顔対応 && /^F[0-5]$/.test(msg)) this.顔状態 = Number(msg[1])
+      if (/^F[0-5]$/.test(msg)) this.顔状態 = Number(msg[1])
       if (msg === 'OK') this.最終応答 = performance.now()
-      if (['TB3','TB4','TB5','TB6','TB7','TB8','TB9'].includes(msg) && this.確認) {
-        this.最終応答 = performance.now()
-        this.拡張 = msg !== 'TB3'
-        this.自動追跡 = msg === 'TB9'
-        this.顔対応 = ['TB6','TB7','TB8','TB9'].includes(msg)
-        this.消灯対応 = msg === 'TB5' || this.顔対応
-        clearTimeout(this.待ち)
-        this.確認()
-        this.確認 = null
-      } else if (this.確認 && /^TB[0-9]+$/.test(msg)) {
-        this.中止?.(Error('複合版 '+msg+' に対応していません。最新版のリモコンを開き直してください。'))
-      }
     }
   }
 
@@ -195,7 +190,7 @@ class 車体 {
 
   音声再生(指定, 進捗 = () => {}) {
     return new Promise((resolve,reject) => {
-      if (!this.音声対応 || !this.接続済 || !this.有効 || this.切断中) throw Error('音声対応版で接続してください。')
+      if (!this.接続済 || !this.有効 || this.切断中) throw Error('機体に接続してください。')
       if (this.音声 || this.予約.length) throw Error('送信中です。少し待ってください。')
       const 定型 = Number.isInteger(指定) && 指定 >= 0 && 指定 <= 4
       if (!定型 && (typeof 指定 !== 'string' || !指定.length || 指定.length > 6400 ||
@@ -236,7 +231,7 @@ class 車体 {
   }
 
   演出を反映(指定) {
-    if (!this.拡張 || !this.接続済 || !this.有効 || this.busy || this.音声) return false
+    if (!this.接続済 || !this.有効 || this.busy || this.音声) return false
     const cmd = 演出命令(指定)
     if (!cmd) return false
     this.予約 = [cmd]
@@ -246,12 +241,11 @@ class 車体 {
 
   送る(cmd, 正常終了 = false) {
     if (!this.有効 || this.切断中 || (!this.接続済 && cmd !== '?#')) return false
-    if (typeof cmd !== 'string' || !/^(?:[?0LMR]|[PG][A-F][123])#$/.test(cmd)) return false
-    if ((cmd[0] === 'G' || cmd === 'R#') && !this.押下対応) return false
+    if (typeof cmd !== 'string' || !/^(?:[?0R]|[PG][A-F][123])#$/.test(cmd)) return false
     // 走行は予約しない。送信中に受け付けるのは停止だけ。
     if ((this.busy || this.音声) && cmd !== '0#') return false
     if (cmd === '0#') this.音声終了('転送を中止しました。')
-    this.予約 = [cmd === '0#' && 正常終了 && this.顔対応 ? 'N#' : cmd]
+    this.予約 = [cmd === '0#' && 正常終了 ? 'N#' : cmd]
     this.書込()
     return true
   }
@@ -293,9 +287,8 @@ class 車体 {
     try {
       return await new Promise(resolve => {
         this.消灯結果 = resolve
-        timer = setTimeout(()=>resolve(this.消灯対応 ? false : null),this.消灯対応 ? 900 : 180)
-        this.予約 = 追跡継続 && this.自動追跡 && !this.busy ? ['!F#'] :
-          this.消灯対応 ? ['0#','!#'] : ['0#']
+        timer = setTimeout(()=>resolve(false),900)
+        this.予約 = 追跡継続 && !this.busy ? ['!F#'] : ['0#','!#']
         this.書込()
       })
     } finally {

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' data:; base-uri 'none'">
+<title>表示デモ ｜ AiDiy ESP32 Display Control</title>
+<link rel="stylesheet" href="../guide.css">
+</head><body>
+<header><div><a class="brand" href="../_index.html">AiDiy <b>ESP32 Display</b> Control</a>
+<nav aria-label="資料一覧">
+<a href="../_index.html">総合ガイド</a>
+<a href="../0_hardware/_index.html">本体とSD</a>
+<a href="../1_通信_bluetooth/_index.html">Bluetooth</a>
+<a href="../2_表示デモ/_index.html" aria-current="page">表示デモ</a>
+<a href="../3_プログラムガイド/_index.html">プログラム転送</a>
+<a href="../aidiy_esp32dsp/_index.html">リモコン</a>
+</nav></div></header>
+<main id="top">
+<p class="eyebrow">IDEASPARK　/　2.8″ TOUCH　 ·　 02</p>
+<h1>液晶の向きと色を確かめる</h1>
+<p>AiDiy版の動作確認には下の2枚のPNGを使います。PCの「入力プレビュー」は本体なしでも試せます。</p>
+<figure><img width="320" height="240" src="横表示.png" alt="横表示の確認用画像。左上は赤、右上は緑、左下は黄、右下は青。"><img width="240" height="320" src="縦表示.png" alt="縦表示の確認用画像。上端に白い三角、下端に明暗の異なる帯。"></figure>
+<p class="links"><a href="横表示.png" download>横 320 × 240</a><a href="縦表示.png" download>縦 240 × 320</a><a href="#check">セルフテスト手順</a></p>
+<ol>
+<li>リモコンの「画面の向き」を選び、「背景画像」の「選択」でこのフォルダの同じ向きのPNGを開きます。</li>
+<li>文字サイズを28 px、文字色を白にして「表示テスト」と入力します。左のプレビューで上向きの三角と四隅を確認します。</li>
+<li>本体にAiDiy版を導入後、<a href="../1_通信_bluetooth/_index.html">Bluetoothで接続</a>します。接続時は入力が自動で送られます。変更後は「本体に表示」を押してください。</li>
+<li>右の表示と液晶で、上の三角、左上の赤、右下の青、下端の白黒の帯を見比べます。背景は縮小・減色されるため、端の色や細部は若干変わります。</li>
+</ol>
+<h2 id="touch">タッチ補正とゲームを試す</h2>
+<p>本体で同じ場所を3回タップするとメニューが開きます。図は本体用の描画コードで生成した画面例です。</p>
+<figure><img width="320" height="240" src="ui-menu.png" alt="タッチメニュー。上のボタンで5点補正を開始。"><img width="320" height="240" src="ui-game.png" alt="ゲーム画面。下に自機、上に3種類の敵。"></figure>
+<ol>
+  <li>「キャリブレーション」を押します。正しい位置を押せない場合はメニュー内を約1秒長押しします。</li>
+  <li>左上、右上、右下、左下、最後に中央の十字を押します。ずれが大きい場合は前回の補正を残します。画面をタップして左上から再開してください。</li>
+  <li>補正後、同じ場所を3回タップして元の画面に戻ります。もう一度3回タップするとメニューが開きます。</li>
+  <li>「インベーダー」でゲーム開始。左右にドラッグして移動し、タップで発射します。ゲーム中の3回タップで直前のメッセージに戻ります。</li>
+</ol>
+<figure><img width="320" height="240" src="ui-corner.png" alt="1点目は左上の十字をタップ。"><img width="320" height="240" src="ui-center.png" alt="5点目は中央の十字をタップ。"></figure>
+<p class="links"><a href="../aidiy_esp32dsp/_index.html#touch">本体メニューの使い方</a></p>
+<h2 id="check">送信と再接続を試す</h2>
+<ol>
+<li>「縦表示」で背景画像を解除し、紺の背景に白い文字で「表示テスト」を送ります。本体と右の表示が一致することを確認します。</li>
+<li>「横表示」に変え、背景画像を選びます。「本体に表示」を押すまでは、左のプレビューだけが変わります。</li>
+<li>送信後にリモコンを開き直すと、最後に手動で送った内容が左に復元されます。再接続すると自動で送信され、右の枠も更新されます。<a href="../aidiy_esp32dsp/_index.html#save">保存の仕組み</a></li>
+</ol>
+<h2 id="samples">メーカーのサンプルを調べる</h2>
+<aside class="caution"><b>以下は別のファームです。</b> Arduinoで書き込むと本体のプログラムが置き換わります。先に元のフラッシュを保存してください。総合デモとSDテストはカードの <code>/Document.txt</code> を書き直します。</aside>
+<dl>
+<dt><a href="メーカーサンプル/testScreen/testScreen.ino">testScreen</a></dt><dd>液晶だけをテストします。メーカーの手順では、最初にこのスケッチで色の反転を確認します。</dd>
+<dt><a href="メーカーサンプル/testTouch/testTouch.ino">testTouch</a></dt><dd>抵抗膜式タッチの確認用です。Touch版でスタイラスを使います。</dd>
+<dt><a href="メーカーサンプル/testSDCard/testSDCard.ino">testSDCard</a></dt><dd>microSDの読み書きを確認します。結果はシリアルモニターの115200 baudで確認します。</dd>
+<dt><a href="メーカーサンプル/ESP32_28LCD_TOUCH_SDCard/ESP32_28LCD_TOUCH_SDCard.ino">総合デモ</a></dt><dd>液晶、SD、タッチ補正を試します。付属のヘッダーとソースを同じフォルダのまま使用します。</dd>
+</dl>
+<p class="links"><a href="メーカーサンプル/Tutorial-Steps.pdf">メーカー設定図</a><a href="../3_プログラムガイド/メーカー資料/チュートリアル - はじめに.pdf#page=7">日本語の説明 · 7ページ</a><a href="https://github.com/GJKJ/ESP3228LCD/tree/fc04ad3903b69aacda309ecbbac3ef459c51a22f/Sample%20Code">配布元の版 ↗</a></p>
+</main>
+<footer><a href="#top">ページの先頭へ ↑</a><a href="https://github.com/GJKJ/ESP3228LCD">www.github.com/GJKJ/ESP3228LCD ↗</a></footer>
+</body></html>

@@ -1,18 +1,18 @@
 <!doctype html><html lang="ja"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; img-src 'self' blob:; connect-src 'none'">
-<title>aidiy esp32dsp</title>
+<title>AiDiy ESP32 Display Control</title>
 <link rel="stylesheet" href="../../../tinybit/aidiy_tinybit/remote/style.css">
 <link rel="stylesheet" href="style.css">
 <script defer src="../../../desktop/device-picker.js"></script>
 <script defer src="../../../tinybit/aidiy_tinybit/remote/デスクトップ/窓操作.js"></script>
 <script defer src="../../../tinybit/aidiy_tinybit/remote/デスクトップ/パネル切替ドラッグ.js"></script>
 <script defer src="../../../desktop/title.js"></script>
-<script defer src="ble.js"></script><script defer src="remote.js"></script><script defer src="title.js"></script>
+<script defer src="text.js"></script><script defer src="ble.js"></script><script defer src="remote.js"></script><script defer src="title.js"></script>
 </head><body>
 <header>
   <button type="button" id="fold" data-aidiy-no-window-move aria-expanded="true" aria-label="パネル内容を非表示"><span aria-hidden="true">▽</span></button>
-  <strong>aidiy <b>esp32dsp</b></strong>
+  <strong>AiDiy <b>ESP32 Display</b> Control</strong>
   <button data-window="説明" class="guide">使い方</button>
   <button data-window="最小" aria-label="最小化"><span class="minIcon" aria-hidden="true"></span></button>
   <button data-window="最大" aria-label="最大化"><span class="maxIcon" aria-hidden="true"></span></button>
@@ -24,6 +24,10 @@
     <div class="display-pane draft-view" aria-labelledby="draft-title">
       <div class="row"><h2 id="draft-title">入力プレビュー</h2><span class="state" id="draft-size">横 · 320 × 240</span></div>
       <div class="monitor esp-monitor"><canvas id="preview" width="320" height="240" aria-label="編集内容の入力プレビュー"></canvas></div>
+      <button type="button" class="maker-guide" data-window="メーカー資料" title="説明書・配線表・サンプルをブラウザーで開く">
+        <span>メーカー資料</span>
+        <span>www.github.com/GJKJ/ESP3228LCD<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4 9 15M10 5H4v15h15v-6"/></svg></span>
+      </button>
     </div>
     <div class="display-pane sent-view" aria-labelledby="sent-title">
       <div class="row"><h2 id="sent-title">表示中の内容</h2><span class="state" id="sent-size">未接続</span></div>
@@ -32,33 +36,45 @@
         <canvas id="sent" hidden aria-label="最後にESP32が表示済みと応答した画面"></canvas>
       </div>
       <div class="connection-bar">
+        <span id="status" role="status">未接続</span>
         <button type="button" id="connect" disabled>Bluetooth で接続</button>
-        <span class="state" id="status" role="status">未接続</span>
       </div>
     </div>
   </section>
   <section class="esp-editor" aria-label="入力欄">
     <div class="edit-fields" id="editor-controls" inert>
       <div class="text-settings">
-        <label class="field-label" for="message">表示テキスト</label>
-        <textarea id="message" rows="3" maxlength="240" placeholder="入力した文字を画面中央に表示">Hello World!</textarea>
+        <div class="row"><label class="field-label" for="message">表示テキスト</label><span id="text-count">12 / 240</span></div>
+        <textarea id="message" rows="3" maxlength="240" spellcheck="false" placeholder="入力した文字を画面中央に表示">Hello World!</textarea>
+        <div class="type-row">
+          <label for="typeface">書体</label>
+          <select id="typeface">
+            <option value="0">BIZ UDゴシック</option>
+            <option value="1">BIZ UD明朝</option>
+            <option value="2">Zen 丸ゴシック</option>
+          </select>
+          <span id="payload" title="Bluetoothで送る内容のサイズ"></span>
+        </div>
         <p class="fit-note" id="fit-note"></p>
       </div>
       <div class="appearance">
-        <fieldset><legend>縦横表示</legend>
-          <label><input type="radio" name="orientation" value="landscape" checked> 横表示</label>
-          <label><input type="radio" name="orientation" value="portrait"> 縦表示</label>
-        </fieldset>
-        <label class="font-control" for="font-size">フォントサイズ <input type="number" id="font-size" min="12" max="96" step="1" value="28"> px</label>
+        <span id="orientation-label">画面の向き</span>
+        <div class="orientation" role="radiogroup" aria-labelledby="orientation-label">
+          <label><input type="radio" name="orientation" value="landscape" checked><span>横表示</span></label>
+          <label><input type="radio" name="orientation" value="portrait"><span>縦表示</span></label>
+        </div>
+        <label for="font-size">文字サイズ</label>
+        <div class="font-control"><input type="number" id="font-size" min="12" max="96" step="1" value="28"> px</div>
         <div class="field-label" id="image-label">背景画像</div>
         <div class="image-actions">
           <label class="file-choose"><input id="image" aria-labelledby="image-label" type="file" accept="image/png,image/jpeg,image/webp"><span>選択</span></label>
           <button type="button" id="clear-image" disabled>解除</button>
           <span class="file-name" id="image-name">画像なし</span>
         </div>
+        <span>配色</span>
         <div class="colors">
-          <label>背景色 <input type="color" id="background" value="#000000"></label>
-          <label>文字色 <input type="color" id="foreground" value="#ffffff"></label>
+          <label><input type="color" id="background" value="#000000">背景色</label>
+          <label><input type="color" id="foreground" value="#ffffff">文字色</label>
         </div>
       </div>
     </div>
@@ -68,8 +84,26 @@
       <p id="detail" aria-live="polite">Bluetooth接続時に、現在の表示設定を送信します。</p>
     </div>
   </section>
+  <section class="usb-bar" id="usb-bar" aria-label="USBで本体をセットアップ">
+    <div class="usb-info">
+      <div class="usb-heading"><h2>USB 接続</h2><span class="state" id="usb-status" role="status">確認中</span>
+        <progress id="usb-progress" hidden max="1" value="0" aria-label="USB転送の進捗"></progress>
+      </div>
+      <p id="usb-note" aria-live="polite">初回はUSBでプログラムを転送します。</p>
+    </div>
+    <select id="usb-port" aria-label="転送先のUSBポート" hidden></select>
+    <button type="button" id="usb-refresh" aria-label="USBを再確認" title="USBを再確認">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0 0 5M20 4v6h-6"/></svg>
+    </button>
+    <button type="button" id="transfer" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>プログラム転送
+    </button>
+  </section>
 </main>
-<dialog id="select"><h2>Bluetooth 機器を選択</h2><div id="devices"></div><button type="button" id="cancel">キャンセル</button></dialog>
-<dialog id="pair"><form id="pairForm"><h2>初回ペアリング</h2><p>ESP32の画面に出た6桁の数字を入力してください。</p><label for="pinCode">確認コード</label>
-<input id="pinCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required><button type="submit">接続する</button><button type="button" id="cancelPin">キャンセル</button></form></dialog>
+<dialog id="select" aria-labelledby="select-title">
+  <h2 id="select-title">接続するディスプレイを選択</h2>
+  <p>本体を選ぶと接続します。番号の入力は不要です。</p>
+  <div id="devices" aria-live="polite"></div>
+  <button type="button" id="cancel">キャンセル</button>
+</dialog>
 </body></html>

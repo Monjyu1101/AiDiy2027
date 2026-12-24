@@ -3,22 +3,22 @@ from dataclasses import dataclass
 from math import isfinite
 from time import monotonic
 
-from piecar_motor import OsoyooV4
-
 # 左右の車輪。既存の L/R はその場回転、T/U は内輪停止の左折・右折。
 MOTION = {"F": (1, 1), "B": (-1, -1), "L": (-1, 1), "R": (1, -1),
           "T": (0, 1), "U": (1, 0)}
 STANDARD = dict(zip("ABCDEF", ("F", "B", "T", "U", "L", "R")))
-STEP_SECONDS = 0.25
-STANDARD_STEP_SECONDS = 0.20
+STEP_SECONDS = 0.20
 SESSION_SECONDS = 1.5
 REST_SECONDS = 0.15
 HOLD_SECONDS = 1.95  # Allow time for the independent Pi watchdog tick.
 MAX_PWM_PERCENT = 31  # 従来の高速 (0x4FFF) を超えない整数のデューティ比。
+SENSOR_STOP = {"L": "ライン全点黒", "O": "前方2cm以内"}
+BT_REPORT = {"通信期限切れ": b"XC#", "走行期限切れ": b"XT#", "走行中または休止中": b"XB#",
+             "ライン全点黒": b"XL#", "前方2cm以内": b"XO#"}
 
 
 def pwm_request(data):
-    """標準方向の後ろに10進2桁の出力率。従来の1桁の速度段階とは区別する。"""
+    """BLE の方向に続く出力率は必ず10進2桁。"""
     return (len(data) == 5 and data[:1] in (b"G", b"P") and chr(data[1]) in STANDARD
             and data[-1:] == b"#" and data[2:4].isdigit() and 1 <= int(data[2:4]) <= MAX_PWM_PERCENT)
 
@@ -27,6 +27,7 @@ def pwm_request(data):
 class Reading:
     distance: float | None = None
     lines: str = "-----"  # 1=黒、0=白、-=取得不可
+    age_ms: int | None = None  # 取得時刻が分かる距離測定のみ。BLE のフレーム形式は維持。
 
     def block(self, direction):
         if self.lines == "11111":
@@ -58,24 +59,58 @@ class Control:
 
     def halt(self, now):
         if self.direction is not None:
+            self.motor.stop()
             self.direction, self.until, self.holding = None, None, False
             self.pwm_percent = 0
             self.rest = now + REST_SECONDS
-            self.motor.stop()
 
-    def tick(self):
+    def monitor(self):
+        """車体の停止判定。Direct と Bluetooth はそれぞれの通信側で応答を組み立てる。"""
         now = self.clock()
         if self.session is not None and now >= self.session:
             self.session = None
             self.standard = False
             self.halt(now)
-            return b"XC#"
+            return "通信期限切れ"
         if self.direction is not None:
             reason = self.read().block(self.direction)
             if reason is not None or now >= self.until:
                 self.halt(now)
-                return f"X{reason or 'T'}#".encode("ascii")
+                return SENSOR_STOP[reason] if reason else "走行期限切れ"
         return None
+
+    def start_motion(self, direction, *, pwm_percent, seconds=None):
+        """駆動を開始する。指定秒数がなければ長押しとし、どちらにも期限を設ける。"""
+        if (direction not in MOTION
+                or type(pwm_percent) is not int or not 1 <= pwm_percent <= MAX_PWM_PERCENT
+                or (seconds is not None and (type(seconds) not in (int, float) or not 0 < seconds <= HOLD_SECONDS))):
+            raise ValueError("invalid motor request")
+        now = self.clock()
+        if self.direction is not None or (self.rest is not None and now < self.rest):
+            return "走行中または休止中"
+        reason = self.read().block(direction)
+        if reason is not None:
+            return SENSOR_STOP[reason]
+        self.direction = direction
+        self.holding = seconds is None
+        self.until = now + (HOLD_SECONDS if self.holding else seconds)
+        try:
+            self.motor.drive(*MOTION[direction], pwm_percent=pwm_percent)
+            self.pwm_percent = pwm_percent
+        except Exception:
+            self.reset()
+            raise
+        return None
+
+    def renew_motion(self):
+        now = self.clock()
+        if not self.holding or self.direction is None or now >= self.until:
+            return False
+        self.until = now + HOLD_SECONDS
+        return True
+
+    def tick(self):
+        return BT_REPORT.get(self.monitor())
 
     def receive(self, data, notify=None):
         now = self.clock()
@@ -96,45 +131,19 @@ class Control:
             self.session = now + SESSION_SECONDS
             return self.read().frame()
         if data == b"R#" and self.standard:
-            if not self.holding or self.direction is None:
-                return b"XB#"
-            self.until = now + HOLD_SECONDS
-            return b"OK#"
+            return b"OK#" if self.renew_motion() else b"XB#"
         if data == b"V3#":
             if self.direction is not None:
                 return b"XB#"
             self.standard = True
             return b"V3#"
-        table = STANDARD if self.standard else MOTION
-        speeds = b"123" if self.standard else b"1"
-        hold = self.standard and data[:1] == b"G"
-        percent = self.standard and pwm_request(data)
-        if not percent and (len(data) != 4 or (data[:1] != b"P" and not hold) or data[3:] != b"#"
-                            or data[2] not in speeds or chr(data[1]) not in table):
+        if not self.standard or not pwm_request(data):
             self.reset()
             return b"XE#"
-        # 走行中の連打・逆転・休止中の予約を受け付けない。
-        if self.direction is not None or (self.rest is not None and now < self.rest):
-            return b"XB#"
-        code = chr(data[1])
-        direction = STANDARD[code] if self.standard else code
-        speed = int(data[2:-1])
-        reason = self.read().block(direction)
-        if reason is not None:
-            return f"X{reason}#".encode("ascii")
-        duration = HOLD_SECONDS if hold else STANDARD_STEP_SECONDS if self.standard else STEP_SECONDS
-        self.direction, self.until, self.holding = direction, now + duration, hold
-        try:
-            if percent:
-                self.motor.drive(*MOTION[direction], pwm_percent=speed)
-                self.pwm_percent = speed
-            else:
-                self.motor.drive(*MOTION[direction], speed=speed)
-                self.pwm_percent = round(OsoyooV4.DUTY[speed] * 100 / 65535)
-        except Exception:
-            self.reset()
-            raise
-        return b"OK#"
+        direction = STANDARD[chr(data[1])]
+        seconds = None if data[:1] == b"G" else STEP_SECONDS
+        reason = self.start_motion(direction, pwm_percent=int(data[2:4]), seconds=seconds)
+        return BT_REPORT[reason] if reason else b"OK#"
 
 
 class MockMotor:

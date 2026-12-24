@@ -4,6 +4,8 @@ const {ensureProfile, config} = require("./profile.cjs");
 const {staged} = require("./program.cjs");
 const {readMotorPower} = require("../../../desktop/piecar-speed.cjs");
 const {windowsLink,waitForTransport,connectionMessage} = require("./transport.cjs");
+const {directions}=require("./controller.cjs");
+const {keys}=require("../../../protocol/robo_protocol.cjs");
 
 let current, stopped="";
 function disconnect(job=current, reason="") {
@@ -14,7 +16,7 @@ function disconnect(job=current, reason="") {
   job.link?.close();
   job.abort.abort();
 }
-function directFeatures({win,ipcMain,trusted,sdBusy}) {
+function directFeatures({win,ipcMain,send,trusted,sdBusy}) {
   // 起動時は設定のみ作成。失敗してもSD作成を妨げず、接続時に再試行して画面に理由を出す。
   const prepared = ensureProfile().catch(() => {});
   function receive(name, fn) {
@@ -34,21 +36,23 @@ function directFeatures({win,ipcMain,trusted,sdBusy}) {
       cfg.program=await staged(cfg.ca);
       const power=await readMotorPower();
       if (current!==job) throw Error("Canceled");
-      job.link=await windowsLink(cfg.name,cfg.address,job.abort.signal);
+      const progress=message=>{if(current===job) send("wifi:progress",message);};
+      job.link=await windowsLink(cfg.name,cfg.address,job.abort.signal,progress);
       if (current!==job) { job.link.close(); throw Error("Canceled"); }
       job.link.child.once("exit",()=>disconnect(job,"Wi-Fi Direct終了・停止"));
       if (job.link.child.exitCode !== null || job.link.child.signalCode !== null) {
         throw Error("WindowsのWi-Fi Direct接続が終了しました。");
       }
+      progress("車体の認証と通信仕様を確認中…");
       const t=await waitForTransport(job.link.pair,cfg,reason=>disconnect(job,reason),{signal:job.abort.signal});
       if (current!==job) {t.close();throw Error("Canceled");}
       job.transport=t;
-      const {hold,pwmMax,mode,program}=t.status();
-      job.power = pwmMax ? power : null;
-      return {hold,power:job.power,mode,program};
+      const {mode,program,renewMs}=t.status();
+      job.power = power.map(Number);
+      return {power:job.power,mode,program,renewMs};
     } catch(e) {
       disconnect(job);
-      throw job.link ? await connectionMessage(e) : e;
+      throw job.link || e.code==="WFD_REGISTRATION_FAILED" ? await connectionMessage(e) : e;
     }
   });
   receive("wifi:disconnect",()=>disconnect());
@@ -63,13 +67,16 @@ function directFeatures({win,ipcMain,trusted,sdBusy}) {
   receive("wifi:shown", id=>current?.transport?.acknowledge(id));
   receive("wifi:status",()=>({connected:!!current?.transport,stopped,...current?.transport?.status()}));
   receive("wifi:command",cmd=>{
-    const numeric = typeof cmd==="string" && /^[PG][A-F][0-9]{2}#$/.test(cmd) && current?.power?.includes(cmd.slice(2,4));
-    if (cmd==="stop" || (win.isFocused() && typeof cmd==="string" && (cmd==="R#" || numeric || /^[PG][A-F][1-3]#$/.test(cmd)))) {
+    const simple=keys(cmd,["操作"]);
+    const start=keys(cmd,["操作","方向","出力率"]) && cmd.操作==="開始" &&
+      current?.power?.includes(cmd.出力率) && directions.includes(cmd.方向);
+    if ((simple && ["停止","全体停止","強制停止"].includes(cmd.操作)) ||
+        (win.isFocused() && (start || (simple && cmd.操作==="継続")))) {
       return current?.transport?.command(cmd) ?? false;
     }
     return false;
   });
-  win.on("blur",()=>current?.transport?.command("stop"));
+  win.on("blur",()=>current?.transport?.command({操作:"停止"}));
   // Close and crash must stop even if the renderer cannot send an IPC message.
   win.on("closed",()=>disconnect());
   return {dispose: disconnect, canPrepareSd: () => !current};
@@ -77,7 +84,7 @@ function directFeatures({win,ipcMain,trusted,sdBusy}) {
 startDesktop({
   title: "AiDiy PieCar · Wi-Fi Direct", kind: "piecar-direct",
   appDir: __dirname, environment: path.resolve(__dirname,"../../.piecar"),
-  guide: path.resolve(__dirname,"../../README.md"),
+  guide: path.resolve(__dirname,"../_index.html"),
   assemblyGuide: 'https://osoyoo.com/2023/03/09/raspberry-pi-robot-car-v4-0-lesson-1-basic-installation-and-movement/',
   features: directFeatures,
 });

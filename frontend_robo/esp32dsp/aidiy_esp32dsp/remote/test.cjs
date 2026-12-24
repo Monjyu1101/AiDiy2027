@@ -11,6 +11,10 @@ function simulated({cap=128, corrupt=false, afterWrite=()=>{},lostAck=false}={})
     if(raw[0]===2){const offset=view.getUint16(1,true);assert.equal(offset,pos);assert.equal(state,1);buffer.set(raw.subarray(3),pos);pos+=raw.length-3;offsets.push(offset);if(lostAck&&offset===0)throw Error('late response')}
     if(raw[0]===3){assert.equal(pos,size);state=corrupt||p.crc32(buffer)!==crc?4:3}
     if(raw[0]===4){stops++;state=0}
+    if(raw[0]===5){
+      mode=raw[1];buffer=raw.slice(6);pos=buffer.length
+      state=corrupt||p.crc32(buffer)!==view.getUint32(2,true)?4:3
+    }
     afterWrite(raw)
   }}
   return {writer,status,offsets,result:()=>({pos,state,mode,stops,buffer})}
@@ -42,6 +46,32 @@ test('長い書き込みのACKだけ落ちても、確定済みバイトを重�
   await p.send({...mock,mode:2,bytes:new Uint8Array(9604)})
   assert.deepEqual(mock.offsets.slice(0,2),[0,125])
 })
+test('6〜526バイトの高速文字、短文1回、長文と小MTUの分割、描画確認とCRCエラー',async()=>{
+  for(const cap of [20,128])for(const n of [6,14,16,30,122,124,126,526]){
+    const writes=[],steps=[],mock=simulated({cap,afterWrite:raw=>writes.push(raw[0])})
+    const bytes=Uint8Array.from({length:n},(_,i)=>i%251)
+    await p.send({...mock,mode:6,bytes,progress:(done,total)=>steps.push([done,total])})
+    assert.deepEqual(mock.result().buffer,bytes)
+    assert.deepEqual(steps.at(-1),[n,n])
+    assert.equal(mock.result().state,3)
+    if(n+6<=cap)assert.deepEqual(writes,[5])
+    else{assert.equal(writes[0],1);assert.equal(writes.at(-1),3)}
+  }
+  await assert.rejects(p.send({...simulated({corrupt:true}),mode:5,bytes:new Uint8Array(16)}),/照合/)
+  for(const n of [0,5,7,527,528]){
+    await assert.rejects(p.send({...simulated(),mode:5,bytes:new Uint8Array(n)}),/サイズ/)
+  }
+})
+test('旧版のPIN入力フォームは持たず、暗号化した接続でのみ読み書きする',()=>{
+  const fs=require('node:fs'),path=require('node:path')
+  const html=fs.readFileSync(path.join(__dirname,'index.html'),'utf8')
+  assert.doesNotMatch(html,/pinCode|pairForm|確認コード/)
+  const ino=fs.readFileSync(path.join(__dirname,'../firmware/esp32dsp/esp32dsp.ino'),'utf8')
+  assert.doesNotMatch(ino,/onPassKeyDisplay|pinCode|isAuthenticated|_AUTHEN/)
+  for(const token of ['setSecurityAuth(true,false,true)','BLE_HS_IO_NO_INPUT_OUTPUT','info.isEncrypted()','WRITE_ENC','READ_ENC']){
+    assert.ok(ino.includes(token))
+  }
+})
 test('表示ACKが不正なら成功扱いにせず、途中切断で残りを送らない',async()=>{
   const failed=simulated({corrupt:true})
   await assert.rejects(p.send({...failed,mode:3,bytes:new Uint8Array(28802)}),/照合/)
@@ -56,23 +86,62 @@ test('合成前の旧ファームウェアを受け入れない',async()=>{
   await assert.rejects(p.send({...mock,status:old,mode:1,bytes:new Uint8Array(9604)}),/一致しません/)
   assert.equal(mock.offsets.length,0)
 })
-test('BLEペアリングは表示コードへの明示回答だけを許可する',()=>{
+test('タッチメニューとゲームの間は表示済みにせず、3回タップの案内を出す',async()=>{
+  const mock=simulated()
+  const busy={readValue:async()=>new DataView(Uint8Array.of(p.VERSION,5,0,0).buffer)}
+  for(const [mode,n] of [[5,16],[2,9604],[4,28802]]){
+    await assert.rejects(p.send({...mock,status:busy,mode,bytes:new Uint8Array(n)}),/3回タップ/)
+  }
+  assert.equal(mock.offsets.length,0)
+})
+test('Bluetoothの選択候補は本体の機器名と完全に一致するものだけ',()=>{
+  const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path')
+  let desktop
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'main.cjs'),'utf8'),{
+    __dirname,require:name=>name==='node:path'?path:{startDesktop:options=>{desktop=options}}
+  })
+  const name='AiDiy ESP32 Display'
+  const names=[name,'AiDiy ESP32',name+' 2',name.toLowerCase(),'AiDiy PieCar BT','']
+  assert.deepEqual(names.filter(deviceName=>desktop.deviceMatches({deviceName})),[name])
+  assert.equal(desktop.title,name+' Control')
+  assert.equal(desktop.guide,path.resolve(__dirname,'../_index.html'))
+  assert.ok(fs.existsSync(desktop.guide))
+  const html=fs.readFileSync(path.join(__dirname,'index.html'),'utf8')
+  assert.equal(html.match(/<title>(.*?)<\/title>/)[1],desktop.title)
+  assert.equal(html.match(/<strong>(.*?)<\/strong>/)[1].replace(/<\/?b>/g,''),desktop.title)
+  const ino=fs.readFileSync(path.join(__dirname,'../firmware/esp32dsp/esp32dsp.ino'),'utf8')
+  assert.ok(ino.includes('DEVICE_NAME[]="'+name+'"'))
+  assert.ok(ino.includes('#include <esp32-hal-alloc-ble-mem.h>'))
+  assert.ok(ino.includes('if(!NimBLEDevice::init(DEVICE_NAME))'))
+  assert.ok(ino.indexOf('NimBLEDevice::init(')<ino.indexOf('NimBLEDevice::setMTU('))
+  for(const method of ['NimBLEDevice::init','scanResponse.setName','tft.drawCentreString']){
+    assert.ok(ino.includes(method+'(DEVICE_NAME'))
+  }
+})
+test('自分の一覧で選んだ機器に限りJust Worksを1回許可し、PIN要求は断る',t=>{
   const {install}=require('./pairing.cjs')
   if(!['win32','linux'].includes(process.platform))return
   let handler,listener
   const sent=[],answers=[],frame={}
-  const feature=install({win:{isDestroyed:()=>false},web:{getURL:()=> 'file:///app/index.html',mainFrame:frame,session:{setBluetoothPairingHandler(fn){handler=fn}}},ipcMain:{on(_name,fn){listener=fn}},send:(...args)=>sent.push(args),trusted:event=>event==='trusted'})
-  const cb=answer=>answers.push(answer)
-  try{
-    handler({pairingKind:'confirm',frame},cb)
-    assert.deepEqual(answers,[{confirmed:false}])
-    handler({pairingKind:'providePin',frame},cb)
-    const id=sent.at(-1)[1];listener('other',id,'123456');listener('trusted',id-1,'123456')
-    assert.equal(answers.length,1)
-    listener('trusted',id,'123456');assert.deepEqual(answers.at(-1),{confirmed:true,pin:'123456'})
-    handler({pairingKind:'providePin',frame},cb);feature.dispose();feature.dispose()
-    assert.deepEqual(answers.at(-1),{confirmed:false});assert.equal(answers.length,3)
-  }finally{feature.dispose()}
+  const main={senderFrame:frame},device={deviceId:'chosen',deviceName:'AiDiy ESP32 Display'}
+  const feature=install({win:{isDestroyed:()=>false},web:{mainFrame:frame,session:{setBluetoothPairingHandler(fn){handler=fn}}},
+    ipcMain:{on(_name,fn){listener=fn}},send:(...args)=>sent.push(args),trusted:event=>event.senderFrame===frame})
+  const ask=(overrides,allowed=false)=>{
+    handler({pairingKind:'confirm',frame,deviceId:device.deviceId,...overrides},answer=>answers.push(answer))
+    assert.deepEqual(answers.pop(),{confirmed:allowed})
+  }
+  ask({})
+  feature.onBluetoothChoice(device);ask({frame:{}});ask({deviceId:'other'})
+  listener({});ask({deviceId:'\u2066'+device.deviceName+'\u2069'},true);ask({})
+  feature.onBluetoothChoice(device);ask({},true)
+  for(const pairingKind of ['providePin','confirmPin']){
+    feature.onBluetoothChoice(device);ask({pairingKind});ask({})
+  }
+  assert.deepEqual(sent,[['esp32dsp本体更新案内'],['esp32dsp本体更新案内']])
+  feature.onBluetoothChoice(device);listener(main);ask({})
+  feature.onBluetoothChoice(device);feature.dispose();ask({})
+  feature.onBluetoothChoice(device);feature.onBluetoothChoice(undefined);ask({})
+  const now=Date.now();feature.onBluetoothChoice(device);t.mock.method(Date,'now',()=>now+46000);ask({})
 })
 
 test('表示設定と送信フレームの保存・復元、無効な保存を拒否',async t=>{
@@ -81,24 +150,21 @@ test('表示設定と送信フレームの保存・復元、無効な保存を�
   const home=await fs.mkdtemp(path.join(os.tmpdir(),'esp32dsp-scene-'))
   t.after(()=>fs.rm(home,{recursive:true,force:true}))
   const store=createStore(home)
+  const file=path.join(home,'.aidiy','frontend_robo','esp32dsp-last-sent.json')
+  const lookup=t.mock.method(fs,'lstat')
   assert.equal(await store.load(),null)
+  assert.deepEqual(lookup.mock.calls.map(call=>call.arguments[0]),[file])
+  lookup.mock.restore()
   const scene={orientation:'landscape',text:'Hello World!',background:'#012345',foreground:'#ffffff',
     fontSize:32,image:null,imageName:''}
   const saved={version:1,scene,frame:{mode:2,bytes:Buffer.alloc(p.modeSize(2).length).toString('base64')}}
   await store.save(saved)
   assert.deepEqual(await createStore(home).load(),saved)
-  const file=path.join(home,'.aidiy','frontend_robo','esp32dsp-last-sent.json')
   assert.deepEqual(JSON.parse(await fs.readFile(file,'utf8')),saved)
-  const legacy=path.join(path.dirname(file),'esp32dev-last-sent.json')
-  await fs.rename(file,legacy)
-  assert.deepEqual(await createStore(home).load(),saved)
-  await assert.rejects(fs.stat(file),{code:'ENOENT'},'旧版の読み込みだけでは新名で書き込まない')
-  await store.save({...saved,scene:{...scene,text:'DSP'}})
-  assert.equal((await store.load()).scene.text,'DSP','新名の設定を優先する')
-  assert.deepEqual(JSON.parse(await fs.readFile(legacy,'utf8')),saved,'旧設定は変更しない')
-  await store.save(saved)
+  const updated={...saved,scene:{...scene,text:'DSP'}}
+  await store.save(updated)
   await assert.rejects(store.save({...saved,scene:{...scene,orientation:'portrait'}}))
-  assert.deepEqual(await store.load(),saved)
+  assert.deepEqual(await store.load(),updated)
   await fs.writeFile(file,'not JSON')
   await assert.rejects(store.load())
 })
@@ -121,7 +187,7 @@ test('画面初期値・接続時の自動送信・手動送信時点の保存�
   const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVQIHWP4DwABBAEAIKgedQAAAABJRU5ErkJggg=='
   const flush=async()=>{for(let n=0;n<12;n++)await Promise.resolve()}
   function boot(saved){
-    const control=(props={})=>({addEventListener(){},...props})
+    const control=(props={})=>({dataset:{},addEventListener(){},...props})
     const landscape=control({value:'landscape',checked:true}),portrait=control({value:'portrait',checked:false})
     const input=[landscape,portrait], fields=new Map(),canvases=[]
     function canvas(){
@@ -143,10 +209,10 @@ test('画面初期値・接続時の自動送信・手動送信時点の保存�
       createElement:()=>{const item=canvas();canvases.push(item);return item}}
     const writes=[],saves=[],gatt={connected:false,async connect(){this.connected=true;return this},
       disconnect(){this.connected=false},async getPrimaryService(){return {getCharacteristic:async()=>{
-        return {readValue:async()=>new DataView(Uint8Array.of(2,0,0,0).buffer)}
+        return {readValue:async()=>new DataView(Uint8Array.of(p.VERSION,0,0,0).buffer)}
       }}}}
     const options={wait:null,fail:false}
-    const api={ペアリング開始(){},ペアリング終了(){},終了前(){},表示復元:async()=>saved,表示保存:async value=>saves.push(value)}
+    const api={本体更新案内(){},終了前(){},表示復元:async()=>saved,表示保存:async value=>saves.push(value)}
     vm.runInNewContext(renderer,{document,window:{リモコン:api},navigator:{bluetooth:{}},
       setupRoboPicker:()=>async()=>({gatt,addEventListener(){}}),esp32dsp_protocol:{...p,send:async request=>{
         writes.push(request.mode)
@@ -206,4 +272,18 @@ test('入力プレビューと本体表示が上段、接続は右、編集欄�
   assert.ok(left>0&&left<right&&right<connect&&connect<editor)
   assert.match(html.slice(right,editor),/id="connect"[\s\S]*?<\/section>/)
   assert.match(html,/id="product-image".*?src="assets\/ideaspark-esp32-touch.svg"/)
+})
+
+test('付属カードのURLをPCのメーカー資料と本体の待受に残し、送信文には入れない',()=>{
+  const fs=require('node:fs'),path=require('node:path')
+  const read=name=>fs.readFileSync(path.join(__dirname,name),'utf8')
+  const url=read('../../0_hardware/Document.txt').trim().split(/\s+/).at(-1)
+  assert.equal(url,'www.github.com/GJKJ/ESP3228LCD')
+  const html=read('index.html')
+  const link=html.match(/<button[^>]+data-window="メーカー資料"[^>]*>([\s\S]*?)<\/button>/)
+  assert.ok(link?.[1].includes(url))
+  assert.match(html,/<textarea[^>]+id="message"[^>]*>Hello World!<\/textarea>/)
+  const sketch=read('../firmware/esp32dsp/esp32dsp.ino')
+  const idle=sketch.match(/static void idleScreen\([^)]*\)\s*\{([\s\S]*?)\n\}/)
+  assert.ok(idle?.[1].includes('drawCentreString("'+url+'"'))
 })

@@ -19,12 +19,15 @@ from time import monotonic
 _here = Path(__file__).resolve().parent
 if _here.parent.name == "piecar_direct" and _here.name == "raspi":
     sys.path.insert(0, str(_here.parents[1] / "piecar" / "raspi"))
-from piecar_control import Control, MAX_PWM_PERCENT, MockMotor, Reading, STANDARD, pwm_request
+    sys.path.insert(0, str(_here.parents[1] / "protocol"))
+from piecar_control import Control, MockMotor, Reading, MAX_PWM_PERCENT, HOLD_SECONDS
 from piecar_lcd import Display
-from direct_program import Application, ERRORS, Programs
+from direct_program import Application, ERRORS, Programs, Worker, factory_source
+from direct_methods import TIMING, DIRECTIONS, create_robot
+from robo_protocol import MAX_LINE, PROTOCOL, VERSION, Fault, decode, encode
 
 MAX_FRAME = 262144
-LEASE = 0.75
+LEASE = TIMING["timeoutMs"] / 1000
 FRESH = 1.0
 
 
@@ -37,20 +40,24 @@ class Session:
         self.serial = 0
         self.changed = asyncio.Event()
         self.sent = deque(maxlen=32)
+        self.robot = None
         self.end()
 
     def end(self):
+        robot, self.robot = self.robot, None
         self.id = self.peer = None
         self.received = 0.0
         self.shown = 0
+        self.last_step = 0
         self.shown_at = 0.0
         self.sent.clear()
         self.blocked = ""
         self.preparing = self.trial = False
         self.fps, self.quality = 15, 70
         self.policy = None
-        self.power = 0
         self.control.reset()
+        if robot:
+            robot.close()
         if self.lcd:
             self.lcd.submit(None)
 
@@ -65,8 +72,6 @@ class Session:
         return self.id
 
     def ready(self):
-        self.control.receive(b"?#")
-        self.control.receive(b"V3#")
         self.received = self.clock()
         self.min_frame = self.serial + 1
         self.preparing = False
@@ -86,67 +91,92 @@ class Session:
         return bool(self.shown and now - self.shown_at < FRESH
                     and self.latest and now - self.latest[1] < FRESH)
 
-    def record_stop(self, report):
-        if report in (b"XO#", b"XL#", b"XC#") or (report == b"XT#" and self.was_holding):
-            self.blocked = report.decode()
-
     def tick(self):
         if self.preparing:
             return
         if self.id and self.clock() - self.received >= LEASE:
             self.end()
+            return
         if self.require_video and not self.fresh() and self.control.direction is not None:
-            self.blocked = "video"
+            self.blocked = "車載映像の更新なし"
             self.control.halt(self.clock())
-        self.was_holding = self.control.holding
-        report = self.control.tick()
-        if report:
-            self.record_stop(report)
+        held = self.control.holding
+        reason = self.control.monitor()
+        if reason and (held or reason != "走行期限切れ"):
+            self.blocked = reason
         if (self.policy and self.control.direction and
-                (self.control.direction in self.policy["block"] or self.power > self.policy["pwm"])):
-            self.blocked = "XA#"
+                (self.control.direction in self.policy["block"] or self.control.pwm_percent > self.policy["pwm"])):
+            self.blocked = "車体アプリの停止条件"
             self.control.halt(self.clock())
+        if self.robot:
+            self.robot.tick()
 
-    def dispatch(self, ident, command):
+    def _check(self, ident):
         self.tick()
         if self.id != ident or not ident or self.preparing:
             raise ValueError("controller session expired")
-        if command == "stop":
+
+    def synchronize(self, ident, number):
+        self._check(ident)
+        # Only a newer, recent frame sent in this session may renew the video indication.
+        timestamp = next((at for num, at in self.sent if num == number), None)
+        if number > self.shown and timestamp is not None and self.clock() - timestamp < FRESH:
+            self.shown, self.shown_at = number, timestamp
+        self.received = self.clock()
+
+    def stop(self, ident):
+        if ident and self.id == ident:
+            self.control.halt(self.clock())
             self.blocked = ""
-            self.control.receive(b"0#")
-            return "OK#"
-        if type(command) is int:
-            # Only a newer, recent frame sent in this session may renew the video indication.
-            timestamp = next((at for num, at in self.sent if num == command), None)
-            if command > self.shown and timestamp is not None and self.clock() - timestamp < FRESH:
-                self.shown, self.shown_at = command, timestamp
-            self.received = self.clock()
-            return self.control.receive(b"H#", self.record_stop).decode()
-        if isinstance(command, str) and (command == "R#" or re.fullmatch(r"[PG][A-F][1-3]#", command)
-                                         or (command.isascii() and pwm_request(command.encode("ascii")))):
-            if self.trial or self.blocked or (self.require_video and not self.fresh()):
-                return "XB#"
-            if command != "R#" and self.policy:
-                if STANDARD[command[1]] in self.policy["block"]:
-                    self.blocked = "XA#"
-                    return self.blocked
-                requested = int(command[2:-1]) if len(command) == 5 else (18, 24, 31)[int(command[2]) - 1]
-                if requested > self.policy["pwm"]:
-                    command = command[:2] + f"{self.policy['pwm']:02d}#"
-            reply = self.control.receive(command.encode("ascii"), self.record_stop).decode()
-            if reply == "OK#" and self.policy and command != "R#":
-                self.power = min(requested, self.policy["pwm"])
-            if reply in ("XO#", "XL#"):
-                self.blocked = reply
-            return reply
-        raise ValueError("unknown command")
+
+    def can_drive(self, ident):
+        self._check(ident)
+        return not (self.trial or self.blocked or (self.robot and self.robot.locked)
+                    or (self.require_video and not self.fresh()))
+
+    def drive(self, ident, direction, power, seconds=None):
+        if (direction not in DIRECTIONS or type(power) is not int or not 1 <= power <= MAX_PWM_PERCENT
+                or (seconds is not None and (type(seconds) not in (int, float) or not .1 <= seconds <= HOLD_SECONDS))):
+            raise ValueError("invalid drive request")
+        if not self.can_drive(ident):
+            return False
+        motor = DIRECTIONS[direction]
+        if self.policy:
+            if motor in self.policy["block"]:
+                self.blocked = "車体アプリの停止条件"
+                return False
+            power = min(power, self.policy["pwm"])
+        reason = self.control.start_motion(motor, pwm_percent=power, seconds=seconds)
+        if reason and reason != "走行中または休止中":
+            self.blocked = reason
+        return reason is None
+
+    def renew(self, ident):
+        return self.can_drive(ident) and self.control.renew_motion()
 
 
 async def line(reader, timeout=2):
-    raw = await asyncio.wait_for(reader.readline(), timeout)
-    if not raw or len(raw) > 512:
-        raise ValueError("invalid request")
-    return json.loads(raw)
+    return decode(await asyncio.wait_for(reader.readline(), timeout))
+
+
+async def receive_requests(reader, queue, session, ident, robot):
+    """Stop and disconnect must not wait behind work in the isolated translator."""
+    try:
+        while session.id == ident:
+            request = await line(reader, LEASE)
+            if session.id != ident:
+                return
+            robot.preempt(request)
+            queue.put_nowait(request)
+    except (OSError, TimeoutError, ValueError, RecursionError, asyncio.QueueFull, Fault):
+        pass
+    finally:
+        try:
+            if session.id == ident:
+                session.end()
+        finally:
+            if not queue.full():
+                queue.put_nowait(None)
 
 
 def handler(session, token, report=None, programs=None):
@@ -158,7 +188,7 @@ def handler(session, token, report=None, programs=None):
     async def handle(reader, writer):
         nonlocal video, control_busy, warned_rejection
         ident = None
-        feed = app = None
+        feed = app = factory = receiver = None
         admitted = False
         try:
             if slots.locked():
@@ -176,45 +206,62 @@ def handler(session, token, report=None, programs=None):
                     report("token rejected")
                 return
             role = hello.get("role")
+            if (hello.get("protocol") != PROTOCOL or not isinstance(hello.get("version"), str)
+                    or hello["version"] != VERSION):
+                writer.write(encode({"error": "protocol"}))
+                await asyncio.wait_for(writer.drain(), .35)
+                return
             if role == "control" and not control_busy:
-                ident = session.open(peer, preparing=programs is not None)
+                ident = session.open(peer, preparing=True)
                 control_busy = True
                 if report:
                     report("control authenticated")
-                welcome = {"session": ident, "hold": True, "pwmMax": MAX_PWM_PERCENT, "mode": session.mode}
+                welcome = {"session": ident, "protocol": PROTOCOL, "version": VERSION, "mode": session.mode}
                 if programs:
                     app = Application(programs, report)
                     try:
-                        await asyncio.wait_for(app.negotiate(hello.get("program"), reader, writer, session), 18)
+                        await asyncio.wait_for(app.negotiate(hello.get("program"), reader, writer, session,
+                                                             protocol=PROTOCOL, version=VERSION), 18)
                     except ERRORS:
                         if report:
                             report("program rejected")
                         writer.write(b'{"error":"program"}\n')
                         await asyncio.wait_for(writer.drain(), .35)
                         return
-                    if reader.at_eof() or writer.is_closing() or session.id != ident:
-                        return
-                    session.ready()
                     welcome.update(program=app.status, sha=app.sha)
-                writer.write((json.dumps(welcome) + "\n").encode())
+                else:
+                    factory = Worker()
+                    await factory.start(factory_source())
+                if reader.at_eof() or writer.is_closing() or session.id != ident:
+                    return
+                robot = session.robot = create_robot(session, ident, app.worker if app else factory)
+                session.ready()
+                writer.write(encode(welcome))
                 await asyncio.wait_for(writer.drain(), .35)
                 displayed = False
+                queue = asyncio.Queue(maxsize=16)
+                receiver = asyncio.create_task(receive_requests(reader, queue, session, ident, robot))
                 while session.id == ident:
-                    reply = session.dispatch(ident, await line(reader, LEASE))
-                    if app and app.trial and session.shown:
+                    request = await queue.get()
+                    session.tick()
+                    if session.id != ident:
+                        return
+                    result = await robot.handle(request)
+                    if session.id != ident:
+                        return
+                    if app and app.trial and session.shown and request.get("method") == "heartbeat" and result["result"] == "OK":
                         await app.confirm(session, ident)
                         if session.id != ident:
                             return
                     if report and not displayed and session.shown:
                         displayed = True
                         report("frame acknowledged")
-                    result = {"reply": reply, "motion": session.control.direction or "stop",
-                              "blocked": session.blocked}
-                    if app:
-                        result.update(program=app.status, note=session.policy["note"], limit=session.policy["pwm"])
-                    writer.write((json.dumps(result) + "\n").encode())
+                    writer.write(encode(result))
                     await asyncio.wait_for(writer.drain(), .35)
+                    if robot.closed:
+                        return
             elif (role == "video" and not session.preparing and session.id and video != session.id
+                  and session.require_video and hello.get("device") == "車載カメラ"
                   and hello.get("session") == session.id
                   and peer == session.peer):
                 video = feed = session.id
@@ -252,8 +299,13 @@ def handler(session, token, report=None, programs=None):
             writer.close()
             if ident:
                 try:
+                    if receiver:
+                        receiver.cancel()
+                        await asyncio.gather(receiver, return_exceptions=True)
                     if app:
                         await app.close()
+                    if factory:
+                        await factory.close()
                 finally:
                     control_busy = False
                 if report:
@@ -321,7 +373,7 @@ async def run(args, ip, tls, token, control, sensors, lcd=None):
 
     programs = Programs(args.cert) if args.cert.with_name("update.pub").is_file() else None
     srv = await asyncio.start_server(handler(session, token, report, programs), ip, args.port, ssl=tls,
-                                     ssl_handshake_timeout=2, limit=512, backlog=8)
+                                     ssl_handshake_timeout=2, limit=MAX_LINE, backlog=8)
 
     async def watch():
         while True:

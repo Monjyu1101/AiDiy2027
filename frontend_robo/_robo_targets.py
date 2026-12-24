@@ -175,14 +175,6 @@ def _版情報(direct):
             "PieCar-BT", "aidiy_piecar_bt", OWNER)
 
 
-def _停止確認(work, root, direct):
-    label, _, _ = _版情報(direct)
-    check_closed(work, label)
-    # 旧配置で稼働中のウィンドウも確認。旧環境そのものには触れない。
-    legacy = root / ".piecar-direct" if direct else root.with_name("piecar") / ".piecar"
-    check_closed(legacy, label)
-
-
 def setup_piecar(root=PIECAR, *, direct=False):
     label, program, owner = _版情報(direct)
     with _排他(root) as work:
@@ -191,7 +183,6 @@ def setup_piecar(root=PIECAR, *, direct=False):
         if not requirements.is_file():
             raise ValueError("requirements-build.txt がありません。")
         if not _exists(work):
-            _停止確認(work, root, direct)
             work.mkdir()
             (work / ".owner").write_text(owner, encoding="utf-8")
         _環境確認(work, root, owner)
@@ -204,7 +195,7 @@ def setup_piecar(root=PIECAR, *, direct=False):
                 warn(message)
                 launcher.install(root, program)
             return
-        _停止確認(work, root, direct)
+        check_closed(work, label)
         cache.begin()
         if not python.is_file():
             venv.create(work / "venv", with_pip=True, symlinks=False)
@@ -243,9 +234,8 @@ def build_piecar(replace=False, root=PIECAR, *, direct=False):
         if replace:
             args.append("--replace")
         info(f"実行中: {builder}" + (" --replace" if replace else ""))
+        # 機種別ビルドで新規生成時に全体を照合し、変更なしのときは WSL と再読込を省く。
         subprocess.run(args, cwd=root, check=True)
-        info(f"実行中: {builder} --check")
-        subprocess.run([python, "-B", "-X", "utf8", builder, "--check"], cwd=root, check=True)
 
 
 def build_piecar_direct(replace=False, root=PIECAR_DIRECT):
@@ -255,7 +245,7 @@ def build_piecar_direct(replace=False, root=PIECAR_DIRECT):
 def cleanup_piecar(root=PIECAR, *, direct=False):
     label, program, owner = _版情報(direct)
     with _排他(root) as work:
-        _停止確認(work, root, direct)
+        check_closed(work, label)
         if not _exists(work):
             launcher.remove(root, program)
             info("削除する専用環境はありません。")

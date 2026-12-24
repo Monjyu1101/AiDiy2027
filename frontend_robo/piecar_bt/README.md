@@ -1,5 +1,7 @@
 # PieCar for OSOYOO V4.0 の Model X ＋ PWM HAT V1.0 用（実験的機能）
 
+**[Bluetooth 版の準備と SD 書き込み](./_index.html)** ／ **[リモコンの使い方](./aidiy_piecar_bt/_index.html)** ／ [PieCar 総合ガイド](../piecar/_index.html)
+
 [共通・メーカー資料](../piecar/README.md)／[Wi-Fi Direct版](../piecar_direct/README.md)
 
 ## SD v4 の実機構成
@@ -10,14 +12,14 @@
 
 **方向ボタンや走行キーを押すと、最後の車載画像を残して「操作中」と表示します。** 押している間は Bluetooth での画像取得を休みます。離すと車体に停止指令を送り、書き込み完了から約0.3秒後に取得を再開します。「映像を停止」を選んだ場合は「映像を再開」を押すまで停止したままです。走行中は車体と周囲を直接確認してください。
 
-Wi-Fi や IP 設定は不要です。新しい Pi は最大160×100のカラーJPEGを Bluetooth LE で送り、帯域に合わせてさらに縮小します。旧Piの静止画にも同じ一時停止が適用されます。[映像の仕様と確認方法](./2_映像_camera/README.md)を参照してください。
+Wi-Fi や IP 設定は不要です。Pi は最大160×100のカラーJPEGを Bluetooth LE で送り、帯域に合わせてさらに縮小します。画像方式は接続時に確認し、連続映像の取得失敗で静止画に切り替えません。[映像の仕様と確認方法](./2_映像_camera/README.md)を参照してください。
 
 [OSOYOOのRaspberry Pi用ロボットカーキット](https://www.amazon.co.jp/dp/B08M8TFPK8)向けの開発資料です。Tiny:bit Plusとは別管理とし、AiDiyの標準セットアップには組み込みません。
 
 | 資料 | 内容 |
 | --- | --- |
 | [0_hardware](../piecar/0_hardware/README.md) | 対象キット、基板と付属品の確認 |
-| [1_通信_bluetooth](./1_通信_bluetooth/README.md) | Tiny:bit互換BLE、停止条件、検証順 |
+| [1_通信_bluetooth](./1_通信_bluetooth/README.md) | PieCar 専用 BLE、停止条件、検証順 |
 | [Wi-Fi Direct版](../piecar_direct/README.md) | 別方式の実装と準備手順 |
 | [2_映像_camera](./2_映像_camera/README.md) | Pi側のBLE静止画、受信仕様と実機確認 |
 | [3_プログラムガイド](./3_プログラムガイド/README.md) | 実装・セルフテストの進め方 |
@@ -28,17 +30,18 @@ Wi-Fi や IP 設定は不要です。新しい Pi は最大160×100のカラーJ
 - **実機版 `piecar_bt.img`** は起動時に低速で左・停止・右・停止を1回行います。PC 接続前にタイヤが回るため、**初回は車輪を浮かせてください**。起動時の回転だけは、距離・ラインの値や欠測に関係なく行います。通常走行にはセンサー判定があります。起動結果は [「PC環境」またはカードの PIECAR.LOG](./aidiy_piecar_bt/README.md#接続と起動のログ) で確認できます。
 - 模擬で確認する場合は、起動前にカードの `bootfs` の `piecar.toml` を `mode = "mock"` にします。
 - 配置先は `~/.aidiy/bin/piecar_bt/` です。別の `piecar-fat32.img` は配布専用で起動できません。
-- 運転時の低速・中速・高速は[PC側の共通設定](../piecar/README.md#速度設定)で変更します。数値指定対応前のSDを使う場合、従来の速度段階で動作します。
+- 運転時の低速・中速・高速は[PC側の共通設定](../piecar/README.md#速度設定)で変更します。長押しと出力率の指定に対応したPiでだけ走行できます。必須機能を確認できない場合は接続を終了します。
 
 ## 写真付きガイドとセルフテスト
 
+- ブラウザーで読む [接続診断](./1_通信_bluetooth/_index.html) ／ [映像](./2_映像_camera/_index.html) ／ [プログラム入門](./3_プログラムガイド/_index.html)
 - [製品写真と基板の見分け方](../piecar/0_hardware/写真と基板の見分け方.md)
 - [導入・操作ガイド](./3_プログラムガイド/導入と操作.md)
 - [セルフテスト](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_piecar_bt,実験的機能編.md)
 
 ## PC の起動コマンド
 
-`frontend_robo` で `python _setup.py --target piecar-bt` を実行し、新しいターミナルで `aidiy_piecar_bt` を起動します。`--check` は起動ファイル確認、`--diagnostics` は環境診断のみ。旧SDの案内が `aidiy_piecar` でも、Bluetooth版は `aidiy_piecar_bt` で起動してください。通常起動は Tiny:bit と同じ Electron 共通構成です。未セットアップ時は起動準備が必要な旨を表示し、自動で診断へ切り替えません。
+`frontend_robo` で `python _setup.py --target piecar-bt` を実行し、新しいターミナルで `aidiy_piecar_bt` を起動します。`--check` は起動ファイル確認、`--diagnostics` は環境診断のみ。通常起動は Tiny:bit と同じ Electron 共通構成です。未セットアップ時は起動準備が必要な旨を表示し、自動で診断へ切り替えません。
 
 ### SD書き込みボタン
 
@@ -46,4 +49,4 @@ Windows では車体と切断し、右下の「SD書き込み」で対象のド�
 
 ## 独立した準備・生成・片付け
 
-このフォルダで `python _setup.py`、`python _build.py`、`python _cleanup.py` を個別に実行できます。上位からは `--target piecar-bt` です。`_build.py` は起動用の `piecar_bt.img` を作成し、既存のイメージは照合します。更新は `--replace`（上位では `--replace-piecar`）を指定します。配布専用のFAT32が必要な場合だけ `--fat32` を使います。
+このフォルダで `python _setup.py`、`python _build.py`、`python _cleanup.py` を個別に実行できます。上位からは `--target piecar-bt` です。通常のビルドで `piecar_bt.img` を作成し、ソースと生成物に変更がなければ再利用します。強制再作成は `--replace`（上位では `--replace-piecar`）、全体照合だけなら `python _build.py --check` です。配布専用の FAT32 が必要な場合だけ `--fat32` を使います。[再利用の条件](../piecar/README.md#イメージの生成)を参照してください。
