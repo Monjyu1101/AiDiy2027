@@ -84,7 +84,7 @@ def setup_usb(work):
 
 
 def build(root=ROOT, *, optional=False):
-    with workspace(root) as work:
+    with workspace(root, allow_running=True) as work:
         arduino = checked(work / "arduino")
         local_cli = checked(arduino / "bin" / "arduino-cli.exe")
         config = checked(arduino / "arduino-cli.yaml")
@@ -104,10 +104,25 @@ def build(root=ROOT, *, optional=False):
         command = [cli, "compile", *settings, "--fqbn", "esp32:esp32:esp32:PartitionScheme=huge_app",
                    "--build-property", f'compiler.S.extra_flags="-Wa,-I{font_directory().as_posix()}"',
                    "--output-dir", str(output), str(sketch)]
+        electron._shared_setup()
+        from _build_reuse import BuildReuse
+        sources = (Path(__file__), sketch, Path(cli).resolve(), font_directory())
+        if config.is_file():
+            sources += (config,)
+        objects = tuple(output / ("esp32dsp.ino" + ext)
+                        for ext in (".bin", ".bootloader.bin", ".partitions.bin"))
+        cache = BuildReuse(work / ".aidiy-build-firmware.json", sources=sources, outputs=objects,
+                           dated_outputs=objects[:1], options=command[2:])
+        if cache.ready():
+            warn("ソース変更無し、既存の esp32dsp ファームウェアを再利用します。")
+            return
+        electron.check_closed(work, "esp32dsp")
+        cache.begin()
         info("実行中: " + subprocess.list2cmdline(command))
         subprocess.run(command, cwd=root, check=True)
         if not (output / "esp32dsp.ino.bin").is_file():
             raise ValueError("本体用バイナリが生成されませんでした。")
+        cache.save()
         ok(f"本体用ファームウェア: {output}")
         info("リモコン用の配布ZIPを更新する場合は esp32dsp で python usb_transfer.py package を実行してください。")
 

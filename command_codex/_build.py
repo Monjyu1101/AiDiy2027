@@ -739,13 +739,43 @@ def ensure_prerequisites() -> tuple[dict | None, str | None]:
     return check_prerequisites()
 
 
+def compile_cache(env, target, release, low_memory):
+    scripts = PROJECT_ROOT / "scripts"
+    if str(scripts) not in sys.path:
+        sys.path.insert(0, str(scripts))
+    from _build_reuse import BuildReuse
+
+    output = INSTALL_DIR / f"{OBJECT_NAME}{EXE}"
+    host = INSTALL_DIR / f"codex-code-mode-host{EXE}"
+    objects = (output, host, INSTALL_DIR / "libunwind.dll") if IS_WINDOWS else (output, host)
+    inputs = [Path(__file__), WORKSPACE_DIR, CODEX_DIR / "aidiy"]
+    cargo_home = Path(env.get("CARGO_HOME", Path.home() / ".cargo"))
+    inputs.extend(path for name in ("config", "config.toml") if (path := cargo_home / name).is_file())
+    inputs.extend(Path(path).resolve() for tool in ("cargo", "rustc") if (path := shutil.which(tool, path=env["PATH"])))
+    flags = {key: val for key, val in env.items() if key in
+             {"RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "RUSTC", "RUSTC_WRAPPER", "RUSTUP_TOOLCHAIN", "CC", "CXX", "AR"}
+             or key.startswith(("CARGO_PROFILE_", "CARGO_TARGET_"))}
+    return BuildReuse(BUILD_DIR / ".aidiy-build-codex.json", sources=inputs, outputs=objects,
+                      dated_outputs=(output,), excludes=(WORKSPACE_DIR / "target",),
+                      options=[target, release, low_memory, flags]), output
+
+
 def compile_codex(release: bool = True, jobs: int | None = None, low_memory: bool = False) -> Path | None:
     """codex をビルドし、aidiy_codex(.exe) として配置したパスを返す。失敗時は None。"""
     if low_memory and not release:
         raise ValueError("--low-memory は release 専用です。--debug と同時には指定できません。")
+    if jobs is not None and jobs < 1:
+        raise ValueError("--jobs は 1 以上を指定してください。")
     env, target = ensure_prerequisites()
     if env is None:
         return None
+    cache, existing = compile_cache(env, target, release, low_memory)
+    if cache.ready():
+        if not prepare_install(target):
+            return None
+        print_warning("ソース変更無し、既存の aidiy_codex を再利用します。")
+        return existing
+    cache.begin()
 
     # rust-toolchain.toml の版を明示的に導入し、ターゲットの標準ライブラリを追加する（導入済みなら何もしない）。
     if shutil.which("rustup", path=env["PATH"]):
@@ -808,6 +838,12 @@ def compile_codex(release: bool = True, jobs: int | None = None, low_memory: boo
     output = install_object(built, target)
     if output is None:
         return None
+    # A successful Cargo run may reuse unchanged objects. Date the freshly installed copy.
+    try:
+        os.utime(output, None)
+        cache.save()
+    except OSError:
+        pass
     size_mb = output.stat().st_size / 1024 ** 2
     print_success(f"ビルドが完了しました（{minutes:.1f} 分）: {output}（{size_mb:.1f}MB）")
     return output

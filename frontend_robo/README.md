@@ -32,6 +32,8 @@
 
 PieCar は `python _build.py --target piecar` で BT と Direct の両版を確認し、ソースの変更や生成物の不足がある版だけを作り直します。各機種のフォルダでは `python _build.py` で同じ処理を行います。変更がなくても作り直す場合は、上位から BT は `python _build.py --replace-piecar`、Direct は `python _build.py --replace-piecar-direct` を実行します。
 
+Tiny:bit と esp32dsp はビルドの成功記録と成果物の日付を確認し、未変更なら再利用します。setupとbuildのソース監視は共通で、`package-lock.json` と一時フォルダは対象外です。強制作成は `AIDIY_FORCE_BUILD=1`、Tiny:bit の配布用更新は `--apply` です。
+
 セットアップ・ビルド・クリーンアップでは SD カードに書き込みません。クリーンアップは生成済みイメージと公式 OS キャッシュを残します。
 
 Windows の両リモコンで、車体から切断して右下の「SD書き込み」を開きます。起動イメージは機種ごとに固定です。対象ドライブを選んで書き込むと **カード全体のデータが消えます**。[生成先、書き込みと照合の手順](./piecar/README.md#起動用sdの作成) を参照してください。

@@ -44,9 +44,10 @@ def run_build(entry, product, data_name, build_data, verify_data):
     if args.output and not args.fat32:
         parser.error("--output は配布用の --fat32 と一緒に指定してください。")
     aidiy = args.aidiy.absolute()
+    replace = args.replace or (not args.check and os.environ.get("AIDIY_FORCE_BUILD") == "1")
     try:
         if not args.fat32:
-            sd_image.build(entry.resolve(), aidiy, product, check=args.check, replace=args.replace)
+            sd_image.build(entry.resolve(), aidiy, product, check=args.check, replace=replace)
             return 0
         delegated = use_prepared_python(entry)
         if delegated is not None:
@@ -56,7 +57,7 @@ def run_build(entry, product, data_name, build_data, verify_data):
             parser.error("起動用のファイル名には FAT32 配布データを出力できません。")
         if args.check:
             verify_data(output)
-        elif not args.output and not args.replace and output.is_file() and not output.is_symlink():
+        elif not args.output and not replace and output.is_file() and not output.is_symlink():
             # 配布用は小さいので、収録ファイルを作成元と直接比較できる。
             try:
                 verify_data(output)
@@ -65,7 +66,7 @@ def run_build(entry, product, data_name, build_data, verify_data):
             else:
                 print("[OK] 配布内容に変更がないため既存の FAT32 を再利用します。")
         else:
-            build_data(output, replace=args.replace)
+            build_data(output, replace=replace)
         print(f"[OK] 配布用 FAT32（起動不可）: {output}\nSHA-256: {sd_image.digest(output)}")
         return 0
     except subprocess.CalledProcessError as exc:

@@ -853,6 +853,64 @@ def check_refresh_node_runtime(version: str) -> bool:
         return True
 
 
+def node_refresh_caches(npm, desktop, host):
+    """通常 setup と同じソース判定で、依存同期とビルドを組にして省略する。"""
+    sys.path.insert(0, str(BASE_DIR / "scripts"))
+    from _setup_node_reuse import SetupReuse, aide_generated, electron_files
+
+    diag, web, avatar, aide = (BASE_DIR / name for name in
+                                ("frontend_diag", "frontend_web", "frontend_avatar", "frontend_aide"))
+    host_root, viewer = aide / "host", aide / "viewer"
+    vs_cli = host.find_vscode_cli()
+    extensions = [host.get_extension_metadata(root) for root in (host_root, host_root / "aidiy_live")] if vs_cli else []
+    groups = []
+
+    def manifests(folder):
+        return tuple(path for name in ("package.json", ".npmrc") if (path := folder / name).exists())
+
+    def add(labels, folder, *, outputs=(), dated=(), excludes=(), inputs=None, roots=()):
+        groups.append((labels, SetupReuse(
+            folder, name="node-refresh", sources=(Path(__file__), *(inputs or (folder,))),
+            outputs=outputs, excludes=excludes, dated_outputs=dated, npm=npm,
+            dependency_roots=roots, label=labels[-1], extra=[desktop, vs_cli if folder == host_root else None])))
+
+    add(("Diag: 依存",), diag, inputs=manifests(diag), outputs=electron_files(diag, binary=desktop))
+    runtime = tuple(diag / "runtime" / f"{name}.mjs" for name in
+                    ("transport_limit", "environment_proxy", "model_catalog", "model_probe", "model_runner"))
+    copied_icons = tuple(diag / "diag/ui/components/アプリ起動/アイコン" / f"AiDiy_{name}.png"
+                         for name in ("diag", "memo"))
+    diag_shared = tuple(aide / "src/components" / name for name in (
+        "コード/パネル表示切替.vue", "コード/パネル切替ドラッグ.js", "共通表示/パネル折り畳み.js",
+        "共通表示/モデル選択.vue", "共通表示/モデル選択.css"))
+    add(("Diag UI: 依存", "Diag UI: ビルド"), diag / "ui", outputs=(diag / "static", *runtime, *copied_icons),
+        dated=(diag / "static/build-manifest.json",),
+        inputs=(diag / "ui", diag / "diag/ui", diag / "memo/ui", diag / "shared/ui", diag / "runtime", diag / "icons",
+                diag / "diag/モデル情報/model_capabilities.mjs", diag / "memo/画像.mjs",
+                diag / "diag/モデル試行/defaults.mjs", BASE_DIR / "scripts/aidiy-model-effort.mjs",
+                BASE_DIR / "scripts/cli-effort-catalog.json", *diag_shared))
+    add(("Web: 依存", "Web: ビルド"), web, outputs=(web / "dist",), dated=(web / "dist/index.html",))
+    add(("Avatar: 依存", "Avatar: ビルド"), avatar,
+        outputs=(*electron_files(avatar, binary=desktop), avatar / "dist", avatar / "dist-electron"),
+        dated=(avatar / "dist/index.html", avatar / "dist-electron/main.js"))
+    shared, generated = aide_generated(aide)
+    code = tuple(host_root / path for path in (
+        "dist/extension.js", "dist/aidiy_code/server.cjs", "dist/aidiy_live/server.cjs", "aidiy_live/dist/extension.js"))
+    optional_vsix = tuple(item[2] for item in extensions if item)
+    add(("AIDE UI: 依存", "Code / Live: 依存", "Code / Live / AIDE: ビルド・配置"), host_root,
+        inputs=(aide,), roots=(aide,), dated=code,
+        outputs=(*electron_files(host_root, binary=desktop), *shared, *code, *optional_vsix),
+        excludes=(*generated, host_root / "aidiy_live/dist",
+                  *(viewer / name for name in ("LICENSE", "web/LICENSE.txt", "web/THIRD_PARTY_NOTICES.txt", "web/licenses.html"))))
+    add(("AIDE Viewer: 依存",), viewer, inputs=manifests(viewer),
+        outputs=electron_files(viewer, binary=desktop))
+    for label in ("Discord", "Slack"):
+        folder = BASE_DIR / "frontend_channels" / label.lower()
+        panel = tuple(folder / "panel" / name for name in ("view.js", "style.css", "build-manifest.json"))
+        add((f"{label}: 依存", f"{label}: ビルド"), folder, inputs=(folder, host_root / "src/arrival-effect.ts"),
+            outputs=(*electron_files(folder, binary=desktop), *panel), dated=(panel[-1],))
+    return groups, vs_cli, extensions
+
+
 def setup_node_refresh() -> list[str]:
     """依存同期・既存ビルド・ランチャー再配置のみ。初期設定や診断は実行しない。"""
     print_header("Node.js系の再ビルド")
@@ -889,6 +947,12 @@ def setup_node_refresh() -> list[str]:
     def build(folder, script="build"):
         return run_command([npm, "run", script], cwd=BASE_DIR / folder)
 
+    host = _load_folder_module("frontend_aide/host")
+    groups, vs_cli, extensions = node_refresh_caches(npm, desktop, host)
+    force = os.environ.get("AIDIY_FORCE_BUILD") == "1" or os.environ.get("AIDIY_SETUP_FORCE_NODE") == "1"
+    by_step = {label: (labels, cache) for labels, cache in groups for label in labels}
+    reused = set()
+
     # 項目ごとに失敗場所を残し、その後の配置を止める。
     steps = [
         ("Diag: 依存", lambda: dependencies("frontend_diag", electron=True)),
@@ -901,12 +965,12 @@ def setup_node_refresh() -> list[str]:
         ("Avatar: ビルド", lambda: build("frontend_avatar")),
         ("Avatar: aidiy_avatar", lambda: _load_folder_module("frontend_avatar").install_standalone_launcher()),
         # Pi は依存同期・モデルデータ・ランチャーを個別 setup がまとめて行う（ビルドなし）。
-        ("Pi: 依存 / aidiy_pi", lambda: _load_folder_module("command_pi").setup({"_force_node_setup": True})),
-        ("Gemini: 依存・ビルド / aidiy_gemini", lambda: _load_folder_module("command_gemini").setup({"_force_node_setup": True})),
+        ("Pi: 依存 / aidiy_pi", lambda: _load_folder_module("command_pi").setup({"_force_node_setup": force})),
+        ("Gemini: 依存・ビルド / aidiy_gemini", lambda: _load_folder_module("command_gemini").setup({"_force_node_setup": force})),
         ("AIDE UI: 依存", lambda: dependencies("frontend_aide")),
         ("Code / Live: 依存", lambda: dependencies("frontend_aide/host", electron=True)),
         # hostの既存compile/packageは共通Vueのビルドも行うため、二重ビルドしない。
-        ("Code / Live / AIDE: ビルド・配置", lambda: _load_folder_module("frontend_aide/host").setup_assets(npm, choices={"_defer_aide_launchers": True})),
+        ("Code / Live / AIDE: ビルド・配置", lambda: host.setup_assets(npm, choices={"_defer_aide_launchers": True})),
         ("AIDE Viewer: 依存", lambda: dependencies("frontend_aide/viewer", electron=True)),
         ("AIDE: aidiy_aide", lambda: _load_folder_module("frontend_aide/viewer").install_launcher(BASE_DIR / "frontend_aide/viewer")),
         ("Term: aidiy_term", lambda: _load_folder_module("frontend_aide/aidiy_term").setup()),
@@ -928,8 +992,25 @@ def setup_node_refresh() -> list[str]:
     for label, action in steps:
         print_info(label)
         try:
-            # install_launcherは成功時にNoneを返す既存APIもある。
+            group = by_step.get(label)
+            if group:
+                labels, cache = group
+                if label == labels[0]:
+                    if not force and cache.ready():
+                        reused.add(labels[0])
+                        print_warning(f"{labels[-1]}: ソース変更無し、既存の成果物を再利用します。")
+                    else:
+                        cache.begin()
+                if labels[0] in reused:
+                    if label == "Code / Live / AIDE: ビルド・配置" and vs_cli:
+                        if not all(extensions):
+                            return [label]
+                        if not host.installed_extensions_match_checkout(vs_cli, extensions) and not host.install_extensions(vs_cli):
+                            return [label]
+                    continue
             if action() is not False:
+                if group and label == labels[-1]:
+                    cache.save()
                 continue
         except (OSError, RuntimeError, ValueError, ImportError, subprocess.SubprocessError) as exc:
             print_error(f"{label}: {exc}")

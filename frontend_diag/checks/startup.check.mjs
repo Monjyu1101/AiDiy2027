@@ -38,6 +38,10 @@ test('LF and Windows CRLF checkouts verify without rebuilding; actual edits stil
   assert.deepEqual(Object.keys(lf), Object.keys(lf).sort());
   assert.ok(!Object.keys(lf).some(name => name.includes('/checks/')));
   await convert(path.dirname(root));assert.equal(await verify(ui),true);assert.deepEqual(await manifest(ui),lf);
+  const lock=path.join(ui,'package-lock.json'), original=await readFile(lock,'utf8');
+  await writeFile(lock,'not a source input');assert.equal(await verify(ui),true);
+  await rm(lock);assert.equal(await verify(ui),true);
+  await writeFile(lock,original);
   const manifestFile=path.join(root,'static/build-manifest.json');
   await writeFile(manifestFile,JSON.stringify(Object.fromEntries(Object.entries(lf).reverse())));assert.equal(await verify(ui),true);
   for(const relative of ['diag/ui/components/共通表示/シアンバー.css','diag/ui/App.vue','diag/ui/components/導入状況/導入状況パネル.vue','diag/ui/components/導入状況/導入状況状態.mjs','diag/ui/components/導入状況/導入状況表示.mjs','diag/ui/components/導入状況/導入状況.css','runtime/model_catalog.ts','runtime/model_probe.mjs','ui/tsconfig.runtime.json','ui/build.mjs','static/app.js','static/style.css','static/index.html','diag/ui/components/アプリ起動/CLIアイコン/copilot.svg','diag/ui/components/アプリ起動/CLIアイコン/LICENSE_ICONS.md','diag/ui/components/アプリ起動/CLIアイコン/upstream/antigravity-logo-mark.svg','static/LICENSE_ICONS.md','static/LICENSE-Octicons.txt']){

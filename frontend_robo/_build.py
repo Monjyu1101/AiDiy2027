@@ -2,12 +2,14 @@
 import argparse
 import hashlib
 import os
+from pathlib import Path
 import shutil
 import subprocess
 import sys
 
 sys.dont_write_bytecode = True
-from _robo_messages import ROBO_TITLE, error, header, info, ok
+from _robo_messages import ROBO_TITLE, error, header, info, ok, warn
+from _robo_electron import _shared_setup
 from esp32dsp.tools import build as build_esp32dsp
 from _robo_targets import 対象引数, 対象確認, 選択処理, build_piecar, build_piecar_direct
 from _setup import 専用か確認, 実行, モジュール, 環境, 製品
@@ -20,6 +22,21 @@ def build(反映=False):
     cli = モジュール / "pxt/cli.js"
     if not cli.is_file():
         raise ValueError("先に python _setup.py --target tinybit を実行してください。")
+    作業 = 環境 / "project"
+    作業.mkdir(exist_ok=True)
+    if 作業.resolve() != 作業:
+        raise ValueError("ビルド先のリンクを確認してください。")
+    出力 = 作業 / "built/binary.hex"
+    _shared_setup()
+    from _build_reuse import BuildReuse
+    inputs = (Path(__file__), *(原本 / name for name in ("main.ts", "voice.ts", "pxt.json")),
+              製品 / "package.json", cli, モジュール / "pxt-microbit/package.json")
+    inputs += tuple(Path(path).resolve() for tool in ("node", "npm") if (path := shutil.which(tool)))
+    cache = BuildReuse(作業 / ".aidiy-build-hex.json", sources=inputs, outputs=(出力,))
+    if not 反映 and cache.ready():
+        warn("ソース変更無し、既存の HEX を再利用します。")
+        return
+    cache.begin()
     if 反映:
         # 通常ビルドでは自己テストを実行しない。配布用の更新時だけ検証し、失敗時だけ出力を表示する。
         try:
@@ -28,13 +45,8 @@ def build(反映=False):
             if exc.output:
                 error(exc.output.decode("utf-8", errors="replace").rstrip())
             raise ValueError("Tiny:bit の自己テストに失敗したため、配布用 HEX は更新しません。") from exc
-    作業 = 環境 / "project"
-    作業.mkdir(exist_ok=True)
-    if 作業.resolve() != 作業:
-        raise ValueError("ビルド先のリンクを確認してください。")
     for name in ("main.ts", "voice.ts", "pxt.json"):
         shutil.copyfile(原本 / name, 作業 / name)
-    出力 = 作業 / "built/binary.hex"
     出力.unlink(missing_ok=True)
     # MakeCode は node:http / node:https を使用する。既存プロキシを PXT 子プロセスだけで有効にする。
     pxt_env = dict(os.environ)
@@ -57,6 +69,7 @@ def build(反映=False):
         ok("転送用の複合版を更新しました。実機への書き込みは行っていません。")
     else:
         info("転送用に採用する場合だけ python _build.py --apply を実行してください。")
+    cache.save()
 
 
 if __name__ == "__main__":

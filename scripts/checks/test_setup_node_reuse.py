@@ -105,8 +105,10 @@ class SetupReuseTest(unittest.TestCase):
         self.put("package-lock.json", '{"changed":true}')
         self.cache.save()
         self.assertTrue(self.cache.ready())
-        self.put("package-lock.json", '{"changed":false}')
-        self.assertFalse(self.cache.ready())
+        self.put("package-lock.json", "ignored even when malformed")
+        self.assertTrue(self.cache.ready())
+        (self.root / "package-lock.json").unlink()
+        self.assertTrue(self.cache.ready())
         self.cache.begin()
         self.put("src/new.js", "changed during setup")
         self.cache.save()
@@ -245,17 +247,23 @@ class SetupReuseTest(unittest.TestCase):
             self.put("ui/package-lock.json", '{"step":2}')
             self.assertTrue(module.setup_desktop(continue_on_error=True))
             self.assertEqual(calls, ["electron"])
-            self.assertEqual(run.call_count, 2)
+            self.assertEqual(run.call_count, 1)
             self.assertIn(f"Diag Electron: {MESSAGE}", output.getvalue())
             self.assertTrue(module.setup_desktop(continue_on_error=True))
-            self.assertEqual(run.call_count, 2)
+            self.assertEqual(run.call_count, 1)
             self.assertIn(f"Diag UI: {MESSAGE}", output.getvalue())
 
     def test_discord_and_slack_relink_without_rebuild(self):
         for name in ("discord", "slack"):
             with self.subTest(name=name), ExitStack() as stack:
                 module = load(f"frontend_channels/{name}")
-                stack.enter_context(patch.object(module, "THIS_DIR", self.root))
+                folder = self.root / "frontend_channels" / name
+                self.put("frontend_aide/host/src/arrival-effect.ts")
+                self.put(f"frontend_channels/{name}/package.json", "{}")
+                self.put(f"frontend_channels/{name}/node_modules/.package-lock.json",
+                         '{"packages":{"node_modules/dep":{"version":"1"}}}')
+                self.put(f"frontend_channels/{name}/node_modules/dep/package.json", '{"version":"1"}')
+                stack.enter_context(patch.object(module, "THIS_DIR", folder))
                 stack.enter_context(patch.object(module, "check_project_node_runtime", return_value=(True, "ok")))
                 running = stack.enter_context(patch.object(module, f"_{name}_in_use", return_value=False))
                 run = stack.enter_context(patch.object(module.subprocess, "run"))
@@ -263,10 +271,10 @@ class SetupReuseTest(unittest.TestCase):
                 launcher = stack.enter_context(patch.object(module, "install_launcher", return_value=True))
                 supplement = stack.enter_context(patch.object(module, "_supplement_config", return_value=True))
                 output = stack.enter_context(redirect_stdout(io.StringIO()))
-                for part in electron_files(self.root):
+                for part in electron_files(folder):
                     self.put(str(part.relative_to(self.root)))
-                self.put("panel/view.js")
-                self.put("panel/build-manifest.json")
+                self.put(f"frontend_channels/{name}/panel/view.js")
+                self.put(f"frontend_channels/{name}/panel/build-manifest.json")
                 self.cache.stamp.unlink(missing_ok=True)
                 self.assertTrue(module.setup(report=False))
                 self.assertEqual(run.call_count, 4)
@@ -277,11 +285,11 @@ class SetupReuseTest(unittest.TestCase):
                 self.assertEqual(supplement.call_count, 1)
                 self.assertEqual(launcher.call_count, 2)
                 self.assertIn(MESSAGE, output.getvalue())
-                (self.root / "panel/view.js").unlink()
+                (folder / "panel/view.js").unlink()
                 running.return_value = False
                 self.assertTrue(module.setup(report=False))
                 self.assertEqual(run.call_count, 8)
-                self.assertFalse(self.cache.stamp.is_file())
+                self.assertFalse((folder / "node_modules/.aidiy-setup-node.json").is_file())
 
     def test_gemini_uses_bundle_and_explicit_rebuild_bypasses_receipt(self):
         module = load("command_gemini")

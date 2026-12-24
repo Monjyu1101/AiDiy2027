@@ -148,6 +148,7 @@ class NodeRefreshTests(unittest.TestCase):
             "frontend_channels/slack": SimpleNamespace(install_launcher=Mock(return_value=None)),
         }
         self.enterContext(patch.object(setup, "_load_folder_module", side_effect=modules.__getitem__))
+        self.enterContext(patch.object(setup, "node_refresh_caches", return_value=([], None, [])))
         return run, prepare, modules
 
     def test_refresh_warns_and_continues_for_old_or_unparseable_node(self):
@@ -158,9 +159,9 @@ class NodeRefreshTests(unittest.TestCase):
                 self.assertIn('[WARN]', output.getvalue())
         self.assertGreater(run.call_count, 0)
 
-    def test_refresh_syncs_all_dependencies_and_always_builds_then_reinstalls_launchers(self):
+    def test_refresh_without_receipts_builds_then_reinstalls_launchers(self):
         run, prepare, modules = self.fixture()
-        # 2回目（依存導入済み）もsource変更を反映するため全ビルドを呼ぶ。
+        # 成功記録や成果物のない場合は毎回ビルドする。
         for _ in range(2):
             self.assertEqual(setup.setup_node_refresh(), [])
         commands = [call.args[0] for call in run.call_args_list]
@@ -178,13 +179,25 @@ class NodeRefreshTests(unittest.TestCase):
         self.assertEqual(prepare.call_count, 12)
         modules["frontend_diag"].setup.assert_called_with(desktop=False)
         self.assertEqual(modules["command_pi"].setup.call_count, 2)
-        modules["command_pi"].setup.assert_called_with({"_force_node_setup": True})
+        modules["command_pi"].setup.assert_called_with({"_force_node_setup": False})
         self.assertEqual(modules["command_gemini"].setup.call_count, 2)
-        modules["command_gemini"].setup.assert_called_with({"_force_node_setup": True})
+        modules["command_gemini"].setup.assert_called_with({"_force_node_setup": False})
         self.assertEqual(modules["frontend_aide/host"].setup_assets.call_count, 2)
         modules["frontend_aide/host"].setup_assets.assert_called_with("npm", choices={"_defer_aide_launchers": True})
         self.assertEqual(modules["frontend_channels/discord"].install_launcher.call_count, 2)
         self.assertEqual(modules["frontend_channels/slack"].install_launcher.call_count, 2)
+
+    def test_successful_web_refresh_skips_npm_but_continues_to_other_launchers(self):
+        run, _, modules = self.fixture()
+        receipt = Mock()
+        receipt.ready.return_value = True
+        groups = [(("Web: 依存", "Web: ビルド"), receipt)]
+        with patch.object(setup, "node_refresh_caches", return_value=(groups, None, [])):
+            self.assertEqual(setup.setup_node_refresh(), [])
+        self.assertFalse(any(call.kwargs["cwd"] == ROOT / "frontend_web" for call in run.call_args_list))
+        receipt.begin.assert_not_called()
+        receipt.save.assert_not_called()
+        modules["frontend_avatar"].install_standalone_launcher.assert_called_once()
 
     def test_refresh_registers_apps_in_canonical_order_after_assets(self):
         _, _, modules = self.fixture()

@@ -38,17 +38,15 @@ def 実行(*引数, cwd=環境, **kwargs):
 
 
 def prepare_makecode_dependencies(product, work, npm, run):
-    """配布 lock の世代で初期導入を判定し、Electron 更新後の作業 lock は維持する。"""
+    """package.json の世代で初期導入を判定する。lock は初回導入時だけコピーする。"""
     inputs = ("package.json", "package-lock.json")
-    source = [product.joinpath(name).read_bytes() for name in inputs]
+    manifest = (product / inputs[0]).read_bytes()
     stamp = work / ".dependency-source.json"
-    fingerprint = [hashlib.sha256(data).hexdigest() for data in source]
+    fingerprint = hashlib.sha256(manifest).hexdigest()
     modules = work / "node_modules"
     try:
         same = (json.loads(stamp.read_text(encoding="utf-8")) == fingerprint
-                and (work / inputs[0]).read_bytes() == source[0]
-                and json.loads((work / inputs[1]).read_text(encoding="utf-8"))["packages"][""]["devDependencies"]
-                == json.loads(source[0])["devDependencies"])
+                and (work / inputs[0]).read_bytes() == manifest)
     except (OSError, KeyError, ValueError, TypeError):
         same = False
     if not same or not all((modules / name).is_file() for name in (

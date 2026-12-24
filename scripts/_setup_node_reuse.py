@@ -13,6 +13,7 @@ MESSAGE = "ソース変更無し、リンクだけ再接続します。"
 # Match only exact temp directory names, not similarly named sources such as temp_helpers.
 TEMP_DIRS = {"temp", "_temp", ".temp", "tmp", "_tmp", ".tmp"}
 OS_METADATA = {"desktop.ini", "thumbs.db", ".ds_store"}
+NPM_LOCKS = {"package-lock.json", ".package-lock.json"}
 WORK = {
     ".git", "node_modules", "__pycache__", ".pytest_cache", ".mypy_cache",
     ".venv", "venv", ".cache", "coverage",
@@ -39,6 +40,11 @@ def linked(p):
     return stat.S_ISLNK(data.st_mode) or bool(getattr(data, "st_file_attributes", 0) & REPARSE)
 
 
+def ignored_source_name(name):
+    return name.casefold() in OS_METADATA | NPM_LOCKS or name.endswith(
+        (".pyc", ".tsbuildinfo", ".log", ".pid", ".pid.lock"))
+
+
 def files(root, excluded=(), *, sources=False):
     def inaccessible(error):
         raise error
@@ -51,11 +57,33 @@ def files(root, excluded=(), *, sources=False):
             raise OSError("Linked source or output directory")
         for name in sorted(names):
             path = root_path / name
-            if path not in excluded and not (sources and (
-                name.casefold() in OS_METADATA or
-                name.endswith((".pyc", ".tsbuildinfo", ".log", ".pid", ".pid.lock"))
-            )):
+            if path not in excluded and not (sources and ignored_source_name(name)):
                 yield path
+
+
+def source_state(sources, excluded=(), *, configuration=None):
+    """Shared setup/build source filter; only paths, dates and sizes are recorded."""
+    state = hashlib.sha256(json.dumps(configuration, sort_keys=True).encode())
+    newest, newest_path = 0, None
+    for source in map(Path, sources):
+        if source in excluded or ignored_source_name(source.name):
+            continue
+        if source.is_file():
+            entries = (source,)
+        elif source.is_dir() and not linked(source):
+            entries = files(source, excluded, sources=True)
+        else:
+            raise OSError(f"Missing or linked source: {source}")
+        for path in entries:
+            st = path.stat()
+            if not stat.S_ISREG(st.st_mode):
+                raise OSError("Source is not a regular file")
+            state.update(os.fsencode(str(path)) + b"\0" + str((st.st_size, st.st_mtime_ns)).encode())
+            if linked(path):
+                state.update(os.fsencode(os.readlink(path)) + b"\0")
+            if st.st_mtime_ns > newest:
+                newest, newest_path = st.st_mtime_ns, path
+    return [state.hexdigest(), newest], newest_path
 
 
 def electron_files(root, *, binary=True):
@@ -75,10 +103,11 @@ def electron_files(root, *, binary=True):
 
 class SetupReuse:
     def __init__(self, root, *, name="node", sources=None, excludes=(), outputs=(), extra=None,
-                 npm=None, required_packages=True, dependency_roots=(), label=None):
+                 npm=None, required_packages=True, dependency_roots=(), label=None, dated_outputs=()):
         self.root = Path(root)
         self.sources = tuple(sources or (root,))
         self.outputs = tuple(outputs)
+        self.dated_outputs = frozenset(dated_outputs)
         self.excludes = set(excludes).union(outputs)
         self.extra = extra
         self.npm = npm or ("npm.cmd" if sys.platform == "win32" else "npm")
@@ -93,8 +122,6 @@ class SetupReuse:
         print(f"[{level}] {self.label}: {message}")
 
     def inputs(self):
-        regular = hashlib.sha256()
-        locks = hashlib.sha256()
         tools = []
         for command in ("node", self.npm):
             executable = shutil.which(command)
@@ -103,36 +130,13 @@ class SetupReuse:
             path = Path(executable).resolve(strict=True)
             info = path.stat()
             tools.append((str(path), info.st_size, info.st_mtime_ns, info.st_ctime_ns))
-        regular.update(json.dumps((str(self.root.resolve()), sys.platform, platform.machine(),
-                                   tools, [os.environ.get(key) for key in FLAGS], self.extra)).encode())
-        newest = 0
-        self.newest_path = None
-
-        def include(path):
-            nonlocal newest
-            info = path.stat()
-            if not stat.S_ISREG(info.st_mode):
-                raise OSError("Source is not a regular file")
-            target = locks if path.name == "package-lock.json" else regular
-            target.update(os.fsencode(str(path)) + b"\0" + str((info.st_size, info.st_mtime_ns)).encode())
-            if linked(path):
-                target.update(os.fsencode(os.readlink(path)) + b"\0")
-            if info.st_mtime_ns > newest:
-                newest = info.st_mtime_ns
-                self.newest_path = path
-
+        configuration = (str(self.root.resolve()), sys.platform, platform.machine(),
+                         tools, [os.environ.get(key) for key in FLAGS], self.extra)
         shared = Path(__file__).resolve().parent
-        for name in ("_setup_node_reuse.py", "_setup_electron.py", "_setup_path.py", "_runtime_requirements.py"):
-            include(shared / name)
-        for source in self.sources:
-            if source.is_file():
-                include(source)
-            elif source.is_dir() and not linked(source):
-                for path in files(source, self.excludes, sources=True):
-                    include(path)
-            else:
-                raise OSError(f"Missing or linked source: {source}")
-        return [regular.hexdigest(), locks.hexdigest(), newest]
+        helpers = tuple(shared / name for name in
+                        ("_setup_node_reuse.py", "_setup_electron.py", "_setup_path.py", "_runtime_requirements.py"))
+        inputs, self.newest_path = source_state((*helpers, *self.sources), self.excludes, configuration=configuration)
+        return inputs
 
     def artifacts(self):
         digest = hashlib.sha256()
@@ -143,11 +147,14 @@ class SetupReuse:
             info = path.stat()
             if not stat.S_ISREG(info.st_mode) or not info.st_size:
                 raise OSError(f"Missing or empty artifact: {path}")
-            digest.update(os.fsencode(str(path)) + b"\0" + str((info.st_size, info.st_mtime_ns if date else 0)).encode())
+            if path.name not in NPM_LOCKS:
+                digest.update(os.fsencode(str(path)) + b"\0" + str((info.st_size, info.st_mtime_ns if date else 0)).encode())
 
         for root in self.dependency_roots:
             installed = root / "node_modules/.package-lock.json"
-            include(installed, date=True)
+            if linked(installed):
+                raise OSError("Linked npm dependency inventory")
+            # Read npm's installed inventory to check the actual packages, not to watch the lockfile.
             packages = json.loads(installed.read_text(encoding="utf-8"))["packages"]
             if not packages:
                 raise ValueError("npm dependency list is empty")
@@ -192,7 +199,7 @@ class SetupReuse:
                 for entry in entries:
                     include(entry)
             else:
-                include(path, date="node_modules" in path.parts)
+                include(path, date="node_modules" in path.parts or path in self.dated_outputs)
         return digest.hexdigest()
 
     def ready(self):
@@ -209,10 +216,12 @@ class SetupReuse:
             if not isinstance(stored, list) or len(stored) != 2:
                 return normal("前回の成功記録の形式が異なります")
             inputs = self.inputs()
-            if inputs[2] > self.stamp.stat().st_mtime_ns:
+            if inputs[1] > self.stamp.stat().st_mtime_ns:
                 return normal(f"前回成功時より新しいソース・設定があります ({self.newest_path})")
             if stored[0] != inputs:
                 return normal("ソース・設定・Node.js/npm の構成が変わりました")
+            if any(path.stat().st_mtime_ns < inputs[1] for path in self.dated_outputs):
+                return normal("ソースより古い成果物があります")
             if stored[1] != self.artifacts():
                 return normal("依存または成果物の状態が変わりました")
             return True

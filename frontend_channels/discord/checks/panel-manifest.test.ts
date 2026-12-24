@@ -38,7 +38,7 @@ test('他moduleのassetsが無い隔離環境でもビルド/manifest照合と�
     const lock = JSON.parse(await readFile(lockPath, 'utf8'));
     lock.packages['node_modules/electron'].license += '-setup-fixture';
     await writeFile(lockPath, JSON.stringify(lock, null, 2) + '\n');
-    assert.equal(run('verify-panel.mjs').status, 1, 'lock の更新だけでは古い manifest を承認しない');
+    assert.equal(run('verify-panel.mjs').status, 0, 'lock だけの変更で再ビルドを要求しない');
     const built = run('build-panel.mjs');
     assert.equal(built.status, 0, built.stderr);
     assert.equal(run('verify-panel.mjs').status, 0);

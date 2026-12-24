@@ -177,9 +177,12 @@ class MakeCodeDependenciesTests(unittest.TestCase):
             module.prepare_makecode_dependencies(product,work,"npm",run)
             self.assertEqual(len(calls),1)
             self.assertEqual(json.loads((product / "package-lock.json").read_text()),source_lock)
-            # 配布 lock が変わったときは旧作業環境のままにしない。
+            # 配布 lock の更新だけは無視し、package.json の変更で新規導入する。
             source_lock["packages"]["node_modules/electron"]["version"]="44.14.1"
             (product / "package-lock.json").write_text(json.dumps(source_lock))
+            module.prepare_makecode_dependencies(product,work,"npm",run)
+            self.assertEqual(len(calls),1)
+            (product / "package.json").write_text(json.dumps({"devDependencies": {**deps, "pxt":"0.5.2"}}))
             module.prepare_makecode_dependencies(product,work,"npm",run)
             self.assertEqual(len(calls),2)
 
