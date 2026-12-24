@@ -8,9 +8,12 @@
 
 `frontend_robo` で `python _setup.py`、`python _build.py`、`python _cleanup.py` を引数なしで実行すると、最初に実行するかを確認します。
 
-- `y`：Tinybit、PieCar-BT、PieCar-Direct、ESP32 Dev の順で選択。各機種で Enter は `Y`。
-- `n` または最初の確認で Enter：何も実行しません。
+- `y`：Tiny:bit、PieCar-BT、PieCar-Direct、ESP32 Dev の順で選択。各機種で Enter は `Y`。
+- `n`：何も実行しません。
 - `a`：機種選択を省いて全対象を実行。ビルド済みの配布物を強制上書きする指定ではありません。
+- 最初の確認で Enter：セットアップ・ビルドは `a`、クリーンアップは `n`。入力が閉じているときは実行しません。
+
+セットアップとビルドでは、各機種の処理前に「Tiny:bit ビルド」のような見出しを表示します。
 
 自動実行では `--auto` または `--target all` で全対象、`--target tinybit` / `--target piecar-bt` / `--target piecar-direct` / `--target esp32dev` で個別を確認なしで実行します。AiDiy本体の標準setupとは独立しています。本体ルートの `_cleanup.py` は専用作業環境がある場合に限り Robo の削除選択を表示し、`--auto` では既存の Robo クリーンアップを実行します。共有の `~/.aidiy` や配布用イメージは残します。
 
@@ -69,8 +72,8 @@ Pi の電源投入だけで使う場合は [OS 入り起動用イメージ](./pi
 | --- | --- |
 | 初回の準備 | Node.js 24（npm 付き）と Python 3.10 以上（Tkinter 付き）を用意し、`python _setup.py --target tinybit` |
 | リモコン起動 | 新しいターミナルで `aidiy_tinybit`、または [aidiy_tinybit.cmd](./aidiy_tinybit.cmd) をダブルクリック |
-| 実機を使わずテストし、複合版を作成 | `python _build.py --target tinybit` |
-| テスト後に転送用の複合版も更新 | `python _build.py --apply` |
+| テスト一覧を出さず、複合版を作成 | `python _build.py --target tinybit` |
+| 自己テスト成功後に転送用の複合版も更新 | `python _build.py --apply` |
 | 専用環境と一時ビルドの削除 | リモコンを閉じて `python _cleanup.py --target tinybit` |
 
 起動時に PC 環境を自動確認します。リモコンからの USB 自動転送は Windows 専用です。起動後 30 秒以内に右下の赤い「プログラム転送」を押し、USB の接続先と上書きを確認してから書き込みます。Bluetooth 接続や映像表示を始めるとボタンは消えます。ほかの OS では [メーカーの USB 転送手順](https://microbit.org/get-started/user-guide/transfer-code-to-the-microbit/) を参照してください。POSIX シェルの起動入口は `./aidiy_tinybit` です（実機での利用可否は OS・機器によります）。

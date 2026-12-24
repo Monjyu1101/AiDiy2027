@@ -290,6 +290,9 @@ def build(entry, aidiy, product, *, check=False, replace=False):
     if not replace and any(output.with_suffix(ext).exists() for ext in (".img.sha256", ".manifest.json", ".txt")):
         raise FileExistsError("照合ファイルが既にあります。作り直す場合は --replace を指定してください。")
     if os.name == "nt":
+        if not shutil.which("wsl.exe"):
+            raise RuntimeError("wsl.exe がありません。起動用 SD イメージの新規作成には WSL と Linux ディストリビューションが必要です。")
+
         def wslpath(file):
             return command("wsl.exe", "--exec", "wslpath", "-a", "-u", str(file)).decode("utf-8").strip()
 

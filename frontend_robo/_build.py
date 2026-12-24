@@ -20,7 +20,14 @@ def build(反映=False):
     cli = モジュール / "pxt/cli.js"
     if not cli.is_file():
         raise ValueError("先に python _setup.py --target tinybit を実行してください。")
-    実行("node", "--test", "test.cjs", cwd=リモコン)
+    if 反映:
+        # 通常ビルドでは自己テストを実行しない。配布用の更新時だけ検証し、失敗時だけ出力を表示する。
+        try:
+            実行("node", "--test", "test.cjs", cwd=リモコン, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        except subprocess.CalledProcessError as exc:
+            if exc.output:
+                error(exc.output.decode("utf-8", errors="replace").rstrip())
+            raise ValueError("Tiny:bit の自己テストに失敗したため、配布用 HEX は更新しません。") from exc
     作業 = 環境 / "project"
     作業.mkdir(exist_ok=True)
     if 作業.resolve() != 作業:
@@ -65,13 +72,13 @@ if __name__ == "__main__":
         parser.error("上書き指定と --target の対象が一致しません。")
     header("Robo (Tiny:bit / PieCar / ESP32 Dev) ビルド")
     if target is None:
-        target = 対象確認("ビルド")
+        target = 対象確認("ビルド", default="a")
     if target is None:
         info("対象が選択されていないため、何も実行しません。")
         sys.exit(0)
     try:
         選択処理(target, lambda: build(args.apply), lambda: build_piecar(args.replace_piecar), lambda: build_piecar_direct(args.replace_piecar_direct),
-             lambda: build_esp32dev(optional=target == "all"))
+             lambda: build_esp32dev(optional=target == "all"), operation="ビルド")
     except ValueError as 例外:
         error(f"ビルドに失敗しました: {例外}")
         sys.exit(1)

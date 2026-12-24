@@ -12,6 +12,23 @@ def use_prepared_python(entry):
     return None
 
 
+def child_output(exc):
+    parts = []
+    for data in (exc.stdout, exc.stderr):
+        if not data:
+            continue
+        if isinstance(data, bytes):
+            # wsl.exe 自体のエラーは UTF-16 の場合がある。Linux 側ツールは UTF-8。
+            if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+                data = data.decode("utf-16", "replace")
+            elif len(data) % 2 == 0 and b"\x00" in data:
+                data = data.decode("utf-16-le", "replace")
+            else:
+                data = data.decode("utf-8", "replace")
+        parts.append(data.strip())
+    return "\n".join(parts)[-1200:]
+
+
 def run_build(entry, product, data_name, build_data, verify_data):
     import sd_image
 
@@ -41,7 +58,10 @@ def run_build(entry, product, data_name, build_data, verify_data):
         print(f"[OK] 配布用 FAT32（起動不可）: {output}\nSHA-256: {sd_image.digest(output)}")
         return 0
     except subprocess.CalledProcessError as exc:
-        message = ((exc.stdout or b"") + (exc.stderr or b"")).decode("utf-8", "replace")[-1200:]
-        parser.exit(1, f"Linux / WSL のビルドに失敗しました: {exc}\n{message}\n")
+        message = child_output(exc)
+        cmd = exc.cmd[0] if isinstance(exc.cmd, (tuple, list)) else exc.cmd
+        if Path(cmd).name.lower() == "wsl.exe":
+            message += "\nWSL の既定ディストリビューションが起動し、python3 が使えるか確認してください。"
+        parser.exit(1, f"{product}: Linux / WSL のビルドに失敗しました（終了コード {exc.returncode}）。\n{message}\n")
     except (OSError, ValueError, RuntimeError, ImportError) as exc:
         parser.exit(1, f"{product} のイメージ作成・照合に失敗しました: {exc}\n")

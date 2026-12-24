@@ -37,7 +37,7 @@
 
 `_setup.py` は両機種とも `_robo_launcher.py` 経由で AiDiy 共通のランチャーを登録する。入口は各機種の `remote/launch.cjs`。クリーンアップは同じ配置元のコマンドだけを削除し、生成済みイメージは削除しない。PC リモコンは両機種とも Electron。共通の起動チェック、Bluetooth 診断、ウィンドウ、IPC、機器選択は `desktop/` を修正し、機種別に複製しない。Electron の宣言範囲は Diag 等と同じ `^44.7.0`、配布 lock の基準版も揃える。初回・ソース更新時・成果物不足時の setup では Electron npm パッケージを宣言範囲内の最新版へ更新してから、 `scripts/_setup_electron.py` の共通 ZIP キャッシュ（`~/.aidiy/cache/electron`）を参照し、同一 major の新しい正常な ZIP があれば npm パッケージもその版に揃えて再利用する。ソースに変更がなく成果物が揃う場合は起動リンクだけ再登録する。異なる OS・CPU・版のバイナリは混用せず、古い ZIP は削除しない。PieCar の作業領域は各版内の独立した `.piecar`、Tiny:bit は `.tinybit`。PC 診断と Pi 側の走行・配布処理を分離する。Pi 側は `piecar_bt/aidiy_piecar_bt/raspi/piecar_ble.py`、起動カード版は `piecar_bt/sd/piecar_boot.py` が入口。模擬駆動を既定とし、実機は確認したV4.0基板でのみ有効化する。実行期限と停止判定は Pi 側で保持する。
 
-共通3コマンドは引数なしの場合に実行確認を行い、`a` で全対象、`y` で製品別選択に進む。明示された `--target` または `--auto` は確認を省略する。書き換え用フラグは従来どおり明示指定が必要。
+共通3コマンドは引数なしの場合に実行確認を行い、`a` で全対象、`y` で製品別選択に進む。Enter の既定値はセットアップ・ビルドでは `a`、クリーンアップでは `n`。セットアップ・ビルドは対象ごとの見出しを付ける。明示された `--target` または `--auto` は確認を省略する。書き換え用フラグは従来どおり明示指定が必要。
 
 PieCar の各 `_build.py` は [共通処理](./piecar/sd_image.py) と各版の `_build_sd.py` で OS 入りイメージを作る。ビルドと物理カードへの書き込みを分離し、実媒体への書き込みは Windows リモコンでの選択・消去確認後だけ行う。[SD 作成手順](./piecar/README.md#起動用sdの作成) を参照。
 

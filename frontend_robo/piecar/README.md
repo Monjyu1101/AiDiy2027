@@ -33,7 +33,7 @@ OSOYOO Raspberry Pi Robot Car V4.0（Model X ＋ PWM HAT V1.0）向けです。�
 
 各フォルダで `python _setup.py` を済ませ、`python _build.py` を実行します。既に生成済みなら照合のみです。更新は `python _build.py --replace`、照合だけの場合は `python _build.py --check` です。生成物は同じ名前を使い、世代別に増やしません。照合用の `.img.sha256` と `.manifest.json` はイメージと一緒に保管します。
 
-OS の組み込みには Linux の Python 3.11 以上、dpkg、e2fsprogs、mtools、dosfstools を使います。Windows からの生成時は既定の WSL ディストリビューションに処理を引き継ぎます。Ubuntu x86-64 で FAT 用のツールが不足している場合は、ハッシュを照合したパッケージを一時展開します。公式 OS は `~/.aidiy/chache/`、依存ファイルはその下の `piecar-sd/` にキャッシュします。ビルドでは FAT と ext4 の内容を検査し、結合したファイルを読み戻します。生成済みイメージの書き込みには WSL は不要です。
+OS の組み込みには Linux の Python 3.11 以上、dpkg、e2fsprogs、mtools、dosfstools を使います。Windows からの生成時は既定の WSL ディストリビューションに処理を引き継ぎます。Ubuntu x86-64 で FAT 用のツールが不足している場合は、ハッシュを照合したパッケージを一時展開します。公式 OS は `~/.aidiy/chache/`、依存ファイルはその下の `piecar-sd/` にキャッシュします。ビルドでは FAT と ext4 の内容を検査し、結合したファイルを読み戻します。生成済みイメージの書き込みには WSL は不要です。 PieCar の PC セットアップは WSL を導入しません。Windows で新規作成に失敗したら、先に `wsl --list --verbose` と `wsl --exec python3 --version` で既定の Linux 環境を確認し、各機種の見出し直後に出るエラーを確認してください。
 
 従来の64 MiBの配布用FAT32は `python _build.py --fat32` で別途生成できます。`--output ファイル.img` も従来どおり配布用です。これらはOSを含まず、リモコンからの書き込み対象にはなりません。
 

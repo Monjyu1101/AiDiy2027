@@ -8,8 +8,8 @@
 |---|---|---|
 | リモコン・車体ロジックの確認 | `frontend_robo/tinybit/aidiy_tinybit/remote` で Node.js 24 の `node --test test.cjs` | テスト用の入出力で確認。USB・Bluetooth の実機は使わない |
 | 専用環境を用意 | `frontend_robo` で `python _setup.py` | Node.js / Python の前提を確認し、`tinybit/.tinybit/` に Python・Electron・MakeCode の依存を準備。USB には書き込まない |
-| ファームウェアをビルド | `frontend_robo` で `python _build.py` | テスト後に専用領域で HEX を生成・検査。配布用ファイルと実機は変更しない |
-| ビルド結果を配布用に採用 | `python _build.py --apply` | 成功時に配布用 HEX と SHA-256 の照合値を更新。実機への転送は行わない |
+| ファームウェアをビルド | `frontend_robo` で `python _build.py --target tinybit` | 自己テストは別実行。専用領域で HEX を生成・検査し、配布用ファイルと実機は変更しない |
+| ビルド結果を配布用に採用 | `python _build.py --apply` | 自己テストとビルドが成功したときだけ配布用 HEX と SHA-256 の照合値を更新。自己テストの詳細は失敗時のみ表示。実機への転送は行わない |
 | 専用環境の削除 | リモコンを閉じてから `python _cleanup.py` | この機能の専用環境・一時ビルドのみ。AiDiy と共用する Electron ZIP は残す |
 
 ## 確認記録

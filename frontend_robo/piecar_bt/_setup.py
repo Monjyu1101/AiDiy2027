@@ -10,7 +10,7 @@ from _robo_targets import setup_piecar, ERRORS
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.parse_args()
-    header("piecar_bt setup")
+    header("PieCar-BT セットアップ")
     try:
         setup_piecar()
     except ERRORS as exc:

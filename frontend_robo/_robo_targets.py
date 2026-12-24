@@ -11,7 +11,7 @@ import venv
 
 import _robo_launcher as launcher
 from _robo_electron import check_closed, install_piecar, setup_reuse
-from _robo_messages import info, ok, warn
+from _robo_messages import error, header, info, ok, warn
 
 PIECAR = Path(__file__).resolve().parent / "piecar_bt"
 PIECAR_DIRECT = PIECAR.with_name("piecar_direct")
@@ -42,14 +42,15 @@ def 確認入力(prompt, choices, default):
         info("表示されている選択肢を入力してください。")
 
 
-def 対象確認(operation):
-    mode = 確認入力(f"{operation}しますか？ y/n/[a]auto ? ", ("y", "n", "a"), "n")
+def 対象確認(operation, *, default="n"):
+    choices = "y/n/[a]auto" if default == "a" else "y/[n]/a(auto)"
+    mode = 確認入力(f"{operation}しますか？ {choices} ? ", ("y", "n", "a"), default)
     if mode == "a":
         return "all"
     if mode != "y":
         return None
     selected = []
-    for name, label in (("tinybit", "Tinybit"), ("piecar-bt", "PieCar-BT"), ("piecar-direct", "PieCar-Direct"), ("esp32dev", "ESP32 Dev")):
+    for name, label in (("tinybit", "Tiny:bit"), ("piecar-bt", "PieCar-BT"), ("piecar-direct", "PieCar-Direct"), ("esp32dev", "ESP32 Dev")):
         choice = 確認入力(f"{label} [Y]/n ? ", ("y", "n"), "y")
         if choice is None:
             return None
@@ -62,7 +63,7 @@ def 対象確認(operation):
     return selected[0] if len(selected) == 1 else tuple(selected) or None
 
 
-def 選択処理(target, tinybit, piecar_bt, piecar_direct, esp32dev):
+def 選択処理(target, tinybit, piecar_bt, piecar_direct, esp32dev, *, operation=None):
     failures = []
     selected = {"tinybit", "piecar-bt", "piecar-direct", "esp32dev"} if target == "all" else (
         {"piecar-bt", "piecar-direct"} if target == "piecar" else
@@ -74,12 +75,24 @@ def 選択処理(target, tinybit, piecar_bt, piecar_direct, esp32dev):
         ("esp32dev", "esp32dev", "ESP32 Dev", esp32dev),
     ):
         if name in selected:
-            info("対象: " + label)
+            if operation:
+                header(f"{label} {operation}")
+            else:
+                info("対象: " + label)
             info(f"作業ディレクトリ: {Path(__file__).resolve().parent / directory}")
             try:
                 run()
-            except ERRORS as error:
-                failures.append(f"{name}: {error}")
+            except ERRORS as exc:
+                if not operation:
+                    failures.append(f"{name}: {exc}")
+                    continue
+                if isinstance(exc, subprocess.CalledProcessError):
+                    cmd = exc.cmd
+                    program = Path(str(cmd[0] if isinstance(cmd, (list, tuple)) else cmd)).name
+                    error(f"{label}: {program} が異常終了しました（終了コード {exc.returncode}）。直前の出力を確認してください。")
+                else:
+                    error(f"{label}: {exc}")
+                failures.append(name)
     if failures:
         raise ValueError(" / ".join(failures))
 

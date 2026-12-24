@@ -105,12 +105,12 @@ if __name__ == "__main__":
     対象引数(parser)
     args = parser.parse_args()
     header("Robo (Tiny:bit / PieCar / ESP32 Dev) セットアップ")
-    target = args.target or ("all" if args.auto else 対象確認("セットアップ"))
+    target = args.target or ("all" if args.auto else 対象確認("セットアップ", default="a"))
     if target is None:
         info("対象が選択されていないため、何も実行しません。")
         sys.exit(0)
     try:
-        選択処理(target, setup, setup_piecar, setup_piecar_direct, setup_esp32dev)
+        選択処理(target, setup, setup_piecar, setup_piecar_direct, setup_esp32dev, operation="セットアップ")
     except ValueError as 例外:
         error(f"セットアップに失敗しました: {例外}")
         sys.exit(1)

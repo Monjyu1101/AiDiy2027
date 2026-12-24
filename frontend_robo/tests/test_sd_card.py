@@ -14,9 +14,11 @@ from unittest.mock import Mock, patch
 
 ROBO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROBO / "desktop"))
+sys.path.insert(0, str(ROBO / "piecar"))
 import sd_card as card
 import sd_image as sd
 import sd_windows as win
+from _build_environment import child_output
 
 
 def disk():
@@ -25,6 +27,17 @@ def disk():
                 media=True, online=True, loaded=True, sector=512, size=32_000_000_000, change="01000000",
                 count=1, parts=[dict(letter="E", label="bootfs", boot=False, system=False,
                                      paths=["E:\\", "\\\\?\\Volume{00000000-0000-0000-0000-000000000001}\\"])])
+
+
+class BuildOutput(unittest.TestCase):
+    def test_wsl_output_utf16_and_linux_output_utf8(self):
+        for encoding in ("utf-16", "utf-16-le"):
+            exc = subprocess.CalledProcessError(
+                1, ["wsl.exe", "--exec", "wslpath"],
+                output="WSL ディストリビューションが未登録です。".encode(encoding),
+                stderr="ファイルを開けません。".encode("utf-8"),
+            )
+            self.assertEqual(child_output(exc), "WSL ディストリビューションが未登録です。\nファイルを開けません。")
 
 
 class Candidates(unittest.TestCase):

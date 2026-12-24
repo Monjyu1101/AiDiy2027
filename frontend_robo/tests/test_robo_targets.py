@@ -12,6 +12,7 @@ from unittest.mock import patch
 ROBO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROBO))
 import _robo_targets as common
+import _build as tinybit_build
 
 
 class Targets(unittest.TestCase):
@@ -58,6 +59,9 @@ class Targets(unittest.TestCase):
         ]
         for filename, label in scripts.items():
             for answers, expected, count in options:
+                default_auto = filename != "_cleanup.py"
+                if answers == [""] and default_auto:
+                    expected = "all"
                 with self.subTest(filename=filename, answers=answers), contextlib.redirect_stdout(io.StringIO()):
                     with patch.object(sys, "argv", [filename]), patch("builtins.input", side_effect=answers) as ask, patch.object(common, "選択処理") as run:
                         if expected is None:
@@ -69,10 +73,41 @@ class Targets(unittest.TestCase):
                             runpy.run_path(str(ROBO / filename), run_name="__main__")
                             self.assertEqual(run.call_args.args[0], expected)
                         self.assertEqual(ask.call_count, count)
-                        self.assertEqual(ask.call_args_list[0].args[0], f"{label}しますか？ y/n/[a]auto ? ")
+                        self.assertEqual(ask.call_args_list[0].args[0], f"{label}しますか？ " + ("y/n/[a]auto ? " if default_auto else "y/[n]/a(auto) ? "))
                         if count == 5:
                             self.assertEqual([c.args[0] for c in ask.call_args_list[1:]],
-                                             ["Tinybit [Y]/n ? ", "PieCar-BT [Y]/n ? ", "PieCar-Direct [Y]/n ? ", "ESP32 Dev [Y]/n ? "])
+                                             ["Tiny:bit [Y]/n ? ", "PieCar-BT [Y]/n ? ", "PieCar-Direct [Y]/n ? ", "ESP32 Dev [Y]/n ? "])
+
+    def test_setup_and_build_display_each_heading_before_running_module(self):
+        for filename, operation in (("_setup.py", "セットアップ"), ("_build.py", "ビルド")):
+            for flags, labels in (([], ["Tiny:bit", "PieCar-BT", "PieCar-Direct", "ESP32 Dev"]),
+                                  (["--target", "piecar"], ["PieCar-BT", "PieCar-Direct"])):
+                actual_dispatch = common.選択処理
+                with self.subTest(filename=filename, flags=flags), contextlib.redirect_stdout(io.StringIO()) as output:
+                    with (
+                        patch.object(sys, "argv", [filename, *flags]),
+                        patch("builtins.input", return_value=""),
+                        patch.object(common, "setup_piecar", side_effect=lambda: print("処理: PieCar-BT")),
+                        patch.object(common, "setup_piecar_direct", side_effect=lambda: print("処理: PieCar-Direct")),
+                        patch.object(common, "build_piecar", side_effect=lambda *_: print("処理: PieCar-BT")),
+                        patch.object(common, "build_piecar_direct", side_effect=lambda *_: print("処理: PieCar-Direct")),
+                        patch("esp32dev.tools.setup"),
+                        patch("esp32dev.tools.build"),
+                        patch.object(common, "選択処理") as dispatch,
+                    ):
+                        # 親自身が定義している Tiny:bit の処理は起動せず、表示と振り分けだけを確認する。
+                        def simulate(target, tinybit, piecar_bt, piecar_direct, esp32dev, *, operation):
+                            actual_dispatch(target, lambda: print("処理: Tiny:bit"), piecar_bt,
+                                                 piecar_direct, lambda: print("処理: ESP32 Dev"), operation=operation)
+                        dispatch.side_effect = simulate
+                        runpy.run_path(str(ROBO / filename), run_name="__main__")
+                    log = output.getvalue()
+                    for label in labels:
+                        band = f'{"=" * 60}\n{label} {operation}\n{"=" * 60}'
+                        self.assertEqual(log.count(band), 1)
+                        self.assertLess(log.index(band), log.index(f"処理: {label}"))
+                    for omitted in {"Tiny:bit", "PieCar-BT", "PieCar-Direct", "ESP32 Dev"} - set(labels):
+                        self.assertNotIn(f"{omitted} {operation}\n", log)
 
     def test_apply_legacy_and_replace_routing(self):
         for flag, expected, callback in (("--apply", "tinybit", 1), ("--replace-piecar", "piecar-bt", 2), ("--replace-piecar-direct", "piecar-direct", 3)):
@@ -87,6 +122,47 @@ class Targets(unittest.TestCase):
                 with self.assertRaises(SystemExit) as error:
                     runpy.run_path(str(ROBO / "_build.py"), run_name="__main__")
                 self.assertEqual(error.exception.code, 2)
+
+
+class TinyBitBuild(unittest.TestCase):
+    def test_test_output_and_distribution_gate(self):
+        for apply, fail in ((False, False), (True, False), (True, True)):
+            with self.subTest(apply=apply, fail=fail), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp)
+                product = path / "tinybit"
+                work = product / ".tinybit"
+                modules = work / "node_modules"
+                cli = modules / "pxt/cli.js"
+                cli.parent.mkdir(parents=True)
+                cli.touch()
+                source = product / "aidiy_tinybit/firmware"
+                source.mkdir(parents=True)
+                for filename in ("main.ts", "voice.ts", "pxt.json"):
+                    (source / filename).touch()
+                hex_file = source / "tinybit-plus-ble.hex"
+                hex_file.write_bytes(b"original")
+                def run(*args, cwd, **kwargs):
+                    if "--test" in args and fail:
+                        raise subprocess.CalledProcessError(1, args, output=b"FAILED fixture")
+                    if args[-1] == "build":
+                        (cwd / "built").mkdir()
+                        (cwd / "built/binary.hex").write_bytes(b":" + b"0" * 100000 + b"\n:00000001FF\n")
+                with (
+                    patch.multiple(tinybit_build, 製品=product, 環境=work, モジュール=modules),
+                    patch.object(tinybit_build, "専用か確認"),
+                    patch.object(tinybit_build, "実行", side_effect=run) as execute,
+                    contextlib.redirect_stderr(io.StringIO()) as errors,
+                    contextlib.redirect_stdout(io.StringIO()),
+                ):
+                    if fail:
+                        with self.assertRaisesRegex(ValueError, "配布用 HEX は更新しません"):
+                            tinybit_build.build(apply)
+                    else:
+                        tinybit_build.build(apply)
+                self.assertEqual(any("--test" in c.args for c in execute.call_args_list), apply)
+                self.assertEqual(any("build" in c.args for c in execute.call_args_list), not fail)
+                self.assertEqual("FAILED fixture" in errors.getvalue(), fail)
+                self.assertEqual(hex_file.read_bytes() != b"original", apply and not fail)
 
 
 class PieCarWork(unittest.TestCase):
