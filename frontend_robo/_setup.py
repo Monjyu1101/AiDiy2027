@@ -12,7 +12,7 @@ import venv
 sys.dont_write_bytecode = True
 from _robo_electron import check_closed, node_tools, prepare, setup_reuse
 import _robo_launcher as launcher
-from _robo_messages import error, header, info, ok, warn
+from _robo_messages import ROBO_TITLE, error, header, info, ok, warn
 from esp32dev.tools import setup as setup_esp32dev
 from _robo_targets import 対象引数, 対象確認, 選択処理, setup_piecar, setup_piecar_direct
 製品 = Path(__file__).resolve().parent / "tinybit"
@@ -104,7 +104,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     対象引数(parser)
     args = parser.parse_args()
-    header("Robo (Tiny:bit / PieCar / ESP32 Dev) セットアップ")
+    header(f"{ROBO_TITLE} セットアップ")
     target = args.target or ("all" if args.auto else 対象確認("セットアップ", default="a"))
     if target is None:
         info("対象が選択されていないため、何も実行しません。")

@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 sys.dont_write_bytecode = True
-from _robo_messages import error, header, info, ok
+from _robo_messages import ROBO_TITLE, error, header, info, ok
 from esp32dev.tools import build as build_esp32dev
 from _robo_targets import 対象引数, 対象確認, 選択処理, build_piecar, build_piecar_direct
 from _setup import 専用か確認, 実行, モジュール, 環境, 製品
@@ -70,7 +70,7 @@ if __name__ == "__main__":
         {"piecar-bt","piecar-direct"} if target=="piecar" else {target} if isinstance(target,str) else set(target or ()))
     if requested and not set(requested).issubset(allowed):
         parser.error("上書き指定と --target の対象が一致しません。")
-    header("Robo (Tiny:bit / PieCar / ESP32 Dev) ビルド")
+    header(f"{ROBO_TITLE} ビルド")
     if target is None:
         target = 対象確認("ビルド", default="a")
     if target is None:

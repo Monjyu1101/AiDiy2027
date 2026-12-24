@@ -1,4 +1,4 @@
-# frontend_robo：Tiny:bit / PieCar / ESP32 Dev（実験的機能）
+# frontend_robo：Tiny:bit / PieCar-BT / PieCar-Direct / ESP32 Dev（実験的機能）
 
 `frontend_robo` は、micro:bit V2 搭載の Tiny:bit / Tiny:bit Plus 用に、PC リモコン、複合ファームウェア、使い方をまとめた実験的機能です。AiDiy の標準セットアップ・一括起動には含まれません。実装の入口は [AGENTS.md](./AGENTS.md)、実機なしの確認は [セルフテスト](../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_tinybit,実験的機能編.md) を参照してください。
 
@@ -13,7 +13,7 @@
 - `a`：機種選択を省いて全対象を実行。ビルド済みの配布物を強制上書きする指定ではありません。
 - 最初の確認で Enter：セットアップ・ビルドは `a`、クリーンアップは `n`。入力が閉じているときは実行しません。
 
-セットアップとビルドでは、各機種の処理前に「Tiny:bit ビルド」のような見出しを表示します。
+親メニューでは、同じ車体を使う PieCar-BT と PieCar-Direct を独立した2プロジェクトとして表示します。セットアップとビルドでは、各機種の処理前に「Tiny:bit ビルド」のような見出しを表示します。
 
 自動実行では `--auto` または `--target all` で全対象、`--target tinybit` / `--target piecar-bt` / `--target piecar-direct` / `--target esp32dev` で個別を確認なしで実行します。AiDiy本体の標準setupとは独立しています。本体ルートの `_cleanup.py` は専用作業環境がある場合に限り Robo の削除選択を表示し、`--auto` では既存の Robo クリーンアップを実行します。共有の `~/.aidiy` や配布用イメージは残します。
 

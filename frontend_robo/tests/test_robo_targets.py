@@ -109,6 +109,19 @@ class Targets(unittest.TestCase):
                     for omitted in {"Tiny:bit", "PieCar-BT", "PieCar-Direct", "ESP32 Dev"} - set(labels):
                         self.assertNotIn(f"{omitted} {operation}\n", log)
 
+    def test_parent_heading_lists_bt_and_direct_separately(self):
+        for filename, operation in (("_setup.py", "セットアップ"), ("_build.py", "ビルド"),
+                                    ("_cleanup.py", "クリーンアップ")):
+            with (
+                self.subTest(filename=filename),
+                patch.object(sys, "argv", [filename, "--auto"]),
+                patch.object(common, "選択処理"),
+                contextlib.redirect_stdout(io.StringIO()) as output,
+            ):
+                runpy.run_path(str(ROBO / filename), run_name="__main__")
+            self.assertIn(f"Robo (Tiny:bit / PieCar-BT / PieCar-Direct / ESP32 Dev) {operation}\n",
+                          output.getvalue())
+
     def test_apply_legacy_and_replace_routing(self):
         for flag, expected, callback in (("--apply", "tinybit", 1), ("--replace-piecar", "piecar-bt", 2), ("--replace-piecar-direct", "piecar-direct", 3)):
             with patch.object(sys, "argv", ["_build.py", flag]), patch.object(common, "選択処理") as run:

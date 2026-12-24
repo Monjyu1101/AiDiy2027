@@ -984,7 +984,7 @@ def execute_cleanup(base_dir: Path, choices: dict) -> bool:
     cleanup_errors.extend(cleanup_channels(choices))
 
     if choices.get("robo") and not cleanup_robo(base_dir):
-        cleanup_errors.append("Robo (Tiny:bit / PieCar / ESP32 Dev)")
+        cleanup_errors.append("Robo (Tiny:bit / PieCar-BT / PieCar-Direct / ESP32 Dev)")
 
     if not cleanup_codex_launcher_path(base_dir):
         cleanup_errors.append("aidiy_codex の削除済みランチャーの PATH 登録解除")

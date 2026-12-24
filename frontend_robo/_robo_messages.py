@@ -2,6 +2,8 @@
 import os
 import sys
 
+ROBO_TITLE = "Robo (Tiny:bit / PieCar-BT / PieCar-Direct / ESP32 Dev)"
+
 
 def _write(message, color, stream=None):
     stream = sys.stdout if stream is None else stream
