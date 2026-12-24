@@ -8,7 +8,7 @@ import sys
 
 sys.dont_write_bytecode = True
 from _robo_messages import ROBO_TITLE, error, header, info, ok
-from esp32dev.tools import build as build_esp32dev
+from esp32dsp.tools import build as build_esp32dsp
 from _robo_targets import 対象引数, 対象確認, 選択処理, build_piecar, build_piecar_direct
 from _setup import 専用か確認, 実行, モジュール, 環境, 製品
 
@@ -69,7 +69,7 @@ if __name__ == "__main__":
     requested = tuple(name for active,name in ((args.apply,"tinybit"),
         (args.replace_piecar,"piecar-bt"),(args.replace_piecar_direct,"piecar-direct")) if active)
     target = args.target or ("all" if args.auto else requested[0] if len(requested)==1 else requested or None)
-    allowed = {"tinybit","piecar-bt","piecar-direct","esp32dev"} if target=="all" else (
+    allowed = {"tinybit","piecar-bt","piecar-direct","esp32dsp"} if target=="all" else (
         {"piecar-bt","piecar-direct"} if target=="piecar" else {target} if isinstance(target,str) else set(target or ()))
     if requested and not set(requested).issubset(allowed):
         parser.error("上書き指定と --target の対象が一致しません。")
@@ -81,7 +81,7 @@ if __name__ == "__main__":
         sys.exit(0)
     try:
         選択処理(target, lambda: build(args.apply), lambda: build_piecar(args.replace_piecar), lambda: build_piecar_direct(args.replace_piecar_direct),
-             lambda: build_esp32dev(optional=target == "all"), operation="ビルド")
+             lambda: build_esp32dsp(optional=target == "all"), operation="ビルド")
     except ValueError as 例外:
         error(f"ビルドに失敗しました: {例外}")
         sys.exit(1)

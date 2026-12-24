@@ -24,7 +24,7 @@ ERRORS = (OSError, ValueError, subprocess.CalledProcessError)
 
 def 対象引数(parser):
     options = parser.add_mutually_exclusive_group()
-    options.add_argument("--target", choices=("all", "tinybit", "piecar-bt", "piecar-direct", "piecar", "esp32dev"),
+    options.add_argument("--target", choices=("all", "tinybit", "piecar-bt", "piecar-direct", "piecar", "esp32dsp"),
                          help="確認を省略して対象を指定")
     options.add_argument("--auto", action="store_true", help="確認を省略して全対象を実行")
 
@@ -50,7 +50,7 @@ def 対象確認(operation, *, default="n"):
     if mode != "y":
         return None
     selected = []
-    for name, label in (("tinybit", "Tiny:bit"), ("piecar-bt", "PieCar-BT"), ("piecar-direct", "PieCar-Direct"), ("esp32dev", "ESP32 Dev")):
+    for name, label in (("tinybit", "Tiny:bit"), ("piecar-bt", "PieCar-BT"), ("piecar-direct", "PieCar-Direct"), ("esp32dsp", "esp32dsp")):
         choice = 確認入力(f"{label} [Y]/n ? ", ("y", "n"), "y")
         if choice is None:
             return None
@@ -63,16 +63,16 @@ def 対象確認(operation, *, default="n"):
     return selected[0] if len(selected) == 1 else tuple(selected) or None
 
 
-def 選択処理(target, tinybit, piecar_bt, piecar_direct, esp32dev, *, operation=None):
+def 選択処理(target, tinybit, piecar_bt, piecar_direct, esp32dsp, *, operation=None):
     failures = []
-    selected = {"tinybit", "piecar-bt", "piecar-direct", "esp32dev"} if target == "all" else (
+    selected = {"tinybit", "piecar-bt", "piecar-direct", "esp32dsp"} if target == "all" else (
         {"piecar-bt", "piecar-direct"} if target == "piecar" else
         {target} if isinstance(target, str) else set(target or ()))
     for name, directory, label, run in (
         ("tinybit", "tinybit", "Tiny:bit", tinybit),
         ("piecar-bt", "piecar_bt", "PieCar-BT", piecar_bt),
         ("piecar-direct", "piecar_direct", "PieCar-Direct", piecar_direct),
-        ("esp32dev", "esp32dev", "ESP32 Dev", esp32dev),
+        ("esp32dsp", "esp32dsp", "esp32dsp", esp32dsp),
     ):
         if name in selected:
             if operation:

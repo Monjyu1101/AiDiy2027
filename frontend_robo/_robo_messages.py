@@ -2,7 +2,7 @@
 import os
 import sys
 
-ROBO_TITLE = "Robo (Tiny:bit / PieCar-BT / PieCar-Direct / ESP32 Dev)"
+ROBO_TITLE = "Robo (Tiny:bit / PieCar-BT / PieCar-Direct / esp32dsp)"
 
 
 def _write(message, color, stream=None):

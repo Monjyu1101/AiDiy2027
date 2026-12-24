@@ -23,10 +23,10 @@ class Targets(unittest.TestCase):
             order.append("tinybit")
             raise ValueError("Tiny:bit fixture")
         with self.assertRaisesRegex(ValueError, "Tiny:bit fixture"):
-            common.選択処理("all", fail, lambda: order.append("piecar-bt"), lambda: order.append("piecar-direct"), lambda: order.append("esp32dev"))
-        self.assertEqual(order, ["tinybit", "piecar-bt", "piecar-direct", "esp32dev"])
+            common.選択処理("all", fail, lambda: order.append("piecar-bt"), lambda: order.append("piecar-direct"), lambda: order.append("esp32dsp"))
+        self.assertEqual(order, ["tinybit", "piecar-bt", "piecar-direct", "esp32dsp"])
         order.clear()
-        common.選択処理("piecar", fail, lambda: order.append("piecar-bt"), lambda: order.append("piecar-direct"), lambda: order.append("esp32dev"))
+        common.選択処理("piecar", fail, lambda: order.append("piecar-bt"), lambda: order.append("piecar-direct"), lambda: order.append("esp32dsp"))
         self.assertEqual(order, ["piecar-bt", "piecar-direct"])
 
     def test_entrypoint_targets(self):
@@ -36,7 +36,7 @@ class Targets(unittest.TestCase):
                                        (["--target", "piecar"], "piecar"),
                                        (["--target", "piecar-bt"], "piecar-bt"),
                                        (["--target", "piecar-direct"], "piecar-direct"),
-                                       (["--target", "tinybit"], "tinybit"), (["--target", "esp32dev"], "esp32dev")):
+                                       (["--target", "tinybit"], "tinybit"), (["--target", "esp32dsp"], "esp32dsp")):
                     with patch.object(sys, "argv", [filename, *args]), patch.object(common, "選択処理") as run:
                         runpy.run_path(str(ROBO / filename), run_name="__main__")
                         self.assertEqual(run.call_args.args[0], expected)
@@ -50,7 +50,7 @@ class Targets(unittest.TestCase):
             (["Y", "n", "y", "n", "n"], "piecar-bt", 5),
             (["Y", "n", "n", "y", "n"], "piecar-direct", 5),
             (["y", "y", "n", "n", "n"], "tinybit", 5),
-            (["y", "n", "n", "n", "y"], "esp32dev", 5),
+            (["y", "n", "n", "n", "y"], "esp32dsp", 5),
             (["n"], None, 1),
             ([""], None, 1),
             (["y", "n", "n", "n", "n"], None, 5),
@@ -77,11 +77,11 @@ class Targets(unittest.TestCase):
                         self.assertEqual(ask.call_args_list[0].args[0], f"{label}しますか？ " + ("y/n/[a]auto ? " if default_auto else "y/[n]/a(auto) ? "))
                         if count == 5:
                             self.assertEqual([c.args[0] for c in ask.call_args_list[1:]],
-                                             ["Tiny:bit [Y]/n ? ", "PieCar-BT [Y]/n ? ", "PieCar-Direct [Y]/n ? ", "ESP32 Dev [Y]/n ? "])
+                                             ["Tiny:bit [Y]/n ? ", "PieCar-BT [Y]/n ? ", "PieCar-Direct [Y]/n ? ", "esp32dsp [Y]/n ? "])
 
     def test_setup_and_build_display_each_heading_before_running_module(self):
         for filename, operation in (("_setup.py", "セットアップ"), ("_build.py", "ビルド")):
-            for flags, labels in (([], ["Tiny:bit", "PieCar-BT", "PieCar-Direct", "ESP32 Dev"]),
+            for flags, labels in (([], ["Tiny:bit", "PieCar-BT", "PieCar-Direct", "esp32dsp"]),
                                   (["--target", "piecar"], ["PieCar-BT", "PieCar-Direct"])):
                 actual_dispatch = common.選択処理
                 with self.subTest(filename=filename, flags=flags), contextlib.redirect_stdout(io.StringIO()) as output:
@@ -92,14 +92,14 @@ class Targets(unittest.TestCase):
                         patch.object(common, "setup_piecar_direct", side_effect=lambda: print("処理: PieCar-Direct")),
                         patch.object(common, "build_piecar", side_effect=lambda *_: print("処理: PieCar-BT")),
                         patch.object(common, "build_piecar_direct", side_effect=lambda *_: print("処理: PieCar-Direct")),
-                        patch("esp32dev.tools.setup"),
-                        patch("esp32dev.tools.build"),
+                        patch("esp32dsp.tools.setup"),
+                        patch("esp32dsp.tools.build"),
                         patch.object(common, "選択処理") as dispatch,
                     ):
                         # 親自身が定義している Tiny:bit の処理は起動せず、表示と振り分けだけを確認する。
-                        def simulate(target, tinybit, piecar_bt, piecar_direct, esp32dev, *, operation):
+                        def simulate(target, tinybit, piecar_bt, piecar_direct, esp32dsp, *, operation):
                             actual_dispatch(target, lambda: print("処理: Tiny:bit"), piecar_bt,
-                                                 piecar_direct, lambda: print("処理: ESP32 Dev"), operation=operation)
+                                                 piecar_direct, lambda: print("処理: esp32dsp"), operation=operation)
                         dispatch.side_effect = simulate
                         runpy.run_path(str(ROBO / filename), run_name="__main__")
                     log = output.getvalue()
@@ -107,7 +107,7 @@ class Targets(unittest.TestCase):
                         band = f'{"=" * 60}\n{label} {operation}\n{"=" * 60}'
                         self.assertEqual(log.count(band), 1)
                         self.assertLess(log.index(band), log.index(f"処理: {label}"))
-                    for omitted in {"Tiny:bit", "PieCar-BT", "PieCar-Direct", "ESP32 Dev"} - set(labels):
+                    for omitted in {"Tiny:bit", "PieCar-BT", "PieCar-Direct", "esp32dsp"} - set(labels):
                         self.assertNotIn(f"{omitted} {operation}\n", log)
 
     def test_parent_heading_lists_bt_and_direct_separately(self):
@@ -120,7 +120,7 @@ class Targets(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()) as output,
             ):
                 runpy.run_path(str(ROBO / filename), run_name="__main__")
-            self.assertIn(f"Robo (Tiny:bit / PieCar-BT / PieCar-Direct / ESP32 Dev) {operation}\n",
+            self.assertIn(f"Robo (Tiny:bit / PieCar-BT / PieCar-Direct / esp32dsp) {operation}\n",
                           output.getvalue())
 
     def test_apply_legacy_and_replace_routing(self):
@@ -266,3 +266,59 @@ class IndependentPieCar(unittest.TestCase):
                      patch.object(common, action + "_piecar" + suffix) as run:
                     runpy.run_path(str(ROBO / product / f"_{action}.py"),run_name="__main__")
                     run.assert_called_once_with()
+
+
+class esp32dsp(unittest.TestCase):
+    def test_product_setup_build_cleanup_share_the_renamed_paths(self):
+        from esp32dsp import tools
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve() / "esp32dsp"
+            root.mkdir()
+            work = root / ".esp32dsp"
+            def compile_firmware(command, *, cwd, check):
+                self.assertEqual(command[-1], str(root / "aidiy_esp32dsp/firmware/esp32dsp"))
+                output = Path(command[command.index("--output-dir") + 1])
+                output.mkdir()
+                (output / "esp32dsp.ino.bin").touch()
+            with patch.object(tools.electron, "check_closed"), \
+                 patch.object(tools.electron, "setup_reuse") as reuse, \
+                 patch.object(tools.electron, "install_runtime") as runtime, \
+                 patch.object(tools.launcher, "install") as install, \
+                 patch.object(tools.launcher, "remove") as remove, \
+                 patch.object(tools.shutil, "which", return_value="arduino-cli"), \
+                 patch.object(tools.subprocess, "run", side_effect=compile_firmware):
+                cache = reuse.return_value[0]
+                reuse.return_value = (cache, "fixture")
+                cache.ready.return_value = False
+                tools.setup(root)
+                runtime.assert_called_once_with(work, "esp32dsp", "aidiy-esp32dsp-runtime")
+                install.assert_called_once_with(root, "aidiy_esp32dsp")
+                tools.build(root)
+                self.assertTrue((work / "firmware/esp32dsp.ino.bin").is_file())
+                tools.cleanup(root)
+                remove.assert_called_once_with(root, "aidiy_esp32dsp")
+                self.assertFalse(work.exists())
+
+    def test_legacy_launcher_does_not_remove_another_checkout(self):
+        from _robo_launcher import _remove_legacy_esp32dev
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve()
+            root = home / "repo/frontend_robo/esp32dsp"
+            old_entry = root.with_name("esp32dev") / "aidiy_esp32dev/remote/launch.cjs"
+            helper = SimpleNamespace(
+                launcher_directory=lambda name: home / "repo/_AIDIY" / name / "bin",
+                launcher_owner_comment=lambda entry: f"AIDIY_OWNER {entry}",
+                remove_launcher_path=lambda *_: True,
+            )
+            name = "aidiy_esp32dev.cmd" if os.name == "nt" else "aidiy_esp32dev"
+            project = helper.launcher_directory("aidiy_esp32dev") / name
+            shared = home / ".local/bin" / name
+            project.parent.mkdir(parents=True)
+            shared.parent.mkdir(parents=True)
+            project.write_text(helper.launcher_owner_comment(old_entry), encoding="utf-8")
+            shared.write_text("owned by another checkout", encoding="utf-8")
+            with patch.object(Path, "home", return_value=home):
+                _remove_legacy_esp32dev(root, helper)
+            self.assertFalse(project.exists())
+            self.assertEqual(shared.read_text(encoding="utf-8"), "owned by another checkout")

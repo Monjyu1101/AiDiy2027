@@ -19,11 +19,11 @@ contextBridge.exposeInMainWorld('リモコン', {
     映像: (id,ip) => ipcRenderer.send('カメラ',id,ip),
     画像: 受信('画像'), 映像エラー: 受信('映像エラー'),
   } : {}),
-  ...(process.argv.includes('--robo-product=esp32dev') ? {
-    ペアリング開始: 受信('ESP32ペアリング開始'),ペアリング終了: 受信('ESP32ペアリング終了'),
-    ペアリング応答: (id,pin) => ipcRenderer.send('ESP32ペアリング応答',id,pin),
-    表示復元: () => ipcRenderer.invoke('ESP32表示復元'),
-    表示保存: value => ipcRenderer.invoke('ESP32表示保存',value),
+  ...(process.argv.includes('--robo-product=esp32dsp') ? {
+    ペアリング開始: 受信('esp32dspペアリング開始'),ペアリング終了: 受信('esp32dspペアリング終了'),
+    ペアリング応答: (id,pin) => ipcRenderer.send('esp32dspペアリング応答',id,pin),
+    表示復元: () => ipcRenderer.invoke('esp32dsp表示復元'),
+    表示保存: value => ipcRenderer.invoke('esp32dsp表示保存',value),
   } : {}),
   窓: action => ipcRenderer.send('窓',action),
   Bluetooth確認: () => ipcRenderer.invoke('Bluetooth確認'),

@@ -6,7 +6,7 @@
 
 ## 概要
 
-`frontend_robo` は、micro:bit V2 搭載の Yahboom Tiny:bit / Tiny:bit Plus を試す**実験的機能**です。`aidiy_tinybit` の PC リモコン、MakeCode 複合ファームウェアと日本語ガイドを同梱します。AiDiy の標準セットアップ・一括起動・業務用サービスとは独立していて、Core / Apps や業務 DB を必要としません。[PieCar](./piecar/README.md) も独立した実験的機能です。[ESP32 Dev](./esp32dev/AGENTS.md) はBLE表示専用の独立した実験的機能です。
+`frontend_robo` は、micro:bit V2 搭載の Yahboom Tiny:bit / Tiny:bit Plus を試す**実験的機能**です。`aidiy_tinybit` の PC リモコン、MakeCode 複合ファームウェアと日本語ガイドを同梱します。AiDiy の標準セットアップ・一括起動・業務用サービスとは独立していて、Core / Apps や業務 DB を必要としません。[PieCar](./piecar/README.md) も独立した実験的機能です。[esp32dsp](./esp32dsp/AGENTS.md) はBLE表示専用の独立した実験的機能です。
 
 主な構成は Electron（リモコン）、Node.js（起動・検証）、Python（準備・USB 転送・音声）、MakeCode TypeScript（車体側）です。手動操作は Bluetooth、車載映像は Wi-Fi、外部カメラ映像は PC で扱います。外部 AI への画像送信や、外部 AI からの自動運転は現行実装に含みません。
 
@@ -14,7 +14,7 @@
 
 | パス | 役割 |
 |---|---|
-| `_setup.py` / `_build.py` / `_cleanup.py` | Tiny:bit・PieCar BT・PieCar Direct・ESP32 Devの共通入口。各版を個別選択、`--auto` は全対象 |
+| `_setup.py` / `_build.py` / `_cleanup.py` | Tiny:bit・PieCar BT・PieCar Direct・esp32dspの共通入口。各版を個別選択、`--auto` は全対象 |
 | `_robo_targets.py` / `piecar_bt/.piecar/` / `piecar_direct/.piecar/` | 対象振り分け・PieCar専用ビルド環境。配布ファイル、OSキャッシュと分離 |
 | `_robo_launcher.py` / `aidiy_tinybit` / `aidiy_piecar_bt` | 共通のランチャー登録と各機種の起動入口。Windows のローカル起動は同名の `.cmd`。リモコンからの USB 自動転送は Windows の Tiny:bit のみ |
 | `piecar/` / `piecar_bt/` / `piecar_direct/` | 共通・メーカー資料 / Bluetooth実装 / Wi-Fi Direct実装。両版の共通素材と車体モジュールは `piecar/` |
@@ -24,7 +24,7 @@
 | `tinybit/aidiy_tinybit/tinybit_plus.py` / `音声合成.py` | PC 側のファームウェア転送・音声処理 |
 | `tinybit/.tinybit/` | 専用の生成物。仮想環境、依存、Electron、ビルドの一時作業。ソース管理対象外 |
 | `tinybit/0_hardware/`〜`3_プログラムガイド/` | ハードウェア、メーカー提供のデモと参考資料。第三者の著作権表示と利用条件を保持する |
-| `esp32dev/0_hardware/`〜`3_プログラムガイド/` | ideaspark 2.8インチTouch版の販売元・付属資料、Bluetooth、表示デモ、AiDiyの導入と操作 |
+| `esp32dsp/0_hardware/`〜`3_プログラムガイド/` | ideaspark 2.8インチTouch版の販売元・付属資料、Bluetooth、表示デモ、AiDiyの導入と操作 |
 
 ## 変更時の確認
 

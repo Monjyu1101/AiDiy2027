@@ -1,2 +1,0 @@
-#!/usr/bin/env sh
-exec node "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/esp32dev/aidiy_esp32dev/remote/launch.cjs" "$@"

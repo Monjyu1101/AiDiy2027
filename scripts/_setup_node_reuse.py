@@ -17,7 +17,7 @@ WORK = {
     ".git", "node_modules", "__pycache__", ".pytest_cache", ".mypy_cache",
     ".venv", "venv", ".cache", "coverage",
     "_data", "_config", ".gemini-clipboard", ".vscode-test", ".integration-tests",
-    ".perf-tests", ".tinybit", ".piecar", ".piecar.lock", ".piecar-direct", ".esp32dev", ".esp32dev.lock",
+    ".perf-tests", ".tinybit", ".piecar", ".piecar.lock", ".piecar-direct", ".esp32dsp", ".esp32dsp.lock",
 }
 FLAGS = (
     "CODESPACES", "ELECTRON_SKIP_BINARY_DOWNLOAD", "NODE_ENV",
