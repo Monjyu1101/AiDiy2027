@@ -36,7 +36,7 @@ export function createCliSession(launch, project, spawnTerm, { outputLimit = 256
         if (terminal.onError) subscriptions.push(terminal.onError(fail));
       } catch (caught) { fail(caught.message); }
     },
-    snapshot: () => ({ state, output, exitCode, error, win32InputMode: inputMode.enabled, aiDiyPrompt: inputMode.aiDiyPrompt }),
+    snapshot: () => ({ state, output, exitCode, error, win32InputMode: inputMode.enabled, aiDiyPrompt: inputMode.aiDiyPrompt, externalCli: inputMode.externalCli }),
     subscribe(listener) { listeners.add(listener); return { dispose: () => listeners.delete(listener) }; },
     write(data) { if (state === 'running') terminal?.write(data); },
     resize(cols, rows) { if (state === 'running') terminal?.resize(cols, rows); },

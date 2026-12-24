@@ -155,13 +155,14 @@ test('CLI再接続: 保持上限を超えた後もモードを履歴再送の後
  try {
   current = await connect(app.url); current.start(); await until(() => current.messages.some(message => message.type === 'ready'));
   const closed = once(current.ws, 'close'); current.ws.close(); await closed;
-  data('\x1b[?9001h\x1b]133;P;AiDiyNewline=1\x07'); data('x'.repeat(300000));
+  data('\x1b[?9001h\x1b]133;P;AiDiyExternalCli=claude\x07\x1b]133;P;AiDiyNewline=1\x07'); data('x'.repeat(300000));
   current = await connect(app.url); current.start(); await until(() => current.messages.some(message => message.type === 'keyboard-mode'));
   const outputIndex = current.messages.findIndex(message => message.type === 'data');
   const modeIndex = current.messages.findIndex(message => message.type === 'keyboard-mode');
   assert.ok(outputIndex >= 0 && modeIndex > outputIndex);
   assert.equal(current.messages[outputIndex].data.includes('9001'), false);
   assert.equal(current.messages[modeIndex].win32InputMode, true);
+  assert.equal(current.messages[modeIndex].externalCli, 'claude');
   assert.equal(current.messages[modeIndex].aiDiyPrompt, true);
  } finally { current?.ws.terminate(); await app.close(); }
 }));

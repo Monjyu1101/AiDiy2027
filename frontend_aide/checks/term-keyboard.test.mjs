@@ -281,3 +281,44 @@ test('シェル内で起動したAiDiy CLIの改行モードを分割OSCと再�
  handle.marker('P;AiDiyNewline=1'); check('\n');
  handle.marker('P;AiDiyNewline=0'); check('\x1b[13;2u');
 });
+
+test('Term 外部CLI: 3種の修飾Enterをベンダーの改行キーに変換し、Enter単独は変えない', () => {
+ for (const id of ['claude', 'codex', 'agy', 'agy_exe', 'opencode', 'copilot', 'muse']) {
+  const shift = ['copilot', 'muse'].includes(id);
+  const sent = [], handle = termKeyHandler(data => sent.push(data), { currentCli: () => id });
+  for (const win32 of [false, true]) {
+   handle.restore(win32);
+   const newline = shift ? (win32 ? enterRecords(16) : '\x1b[13;2u')
+    : (win32 ? '\x1b[74;36;10;1;8;1_\x1b[74;36;10;0;8;1_' : '\n');
+   for (const modifier of ['shiftKey', 'ctrlKey', 'altKey']) {
+    for (const type of ['keydown', 'keypress', 'keyup']) {
+     assert.equal(handle(event('Enter', { [modifier]: true, type })), false, id);
+    }
+   }
+   assert.equal(handle(event('Enter')), true, id);
+   assert.equal(handle(event('Enter', { ctrlKey: true, keyCode: 229 })), true, id);
+   assert.equal(handle(event('Enter', { altKey: true, isComposing: true })), true, id);
+   assert.deepEqual(sent.splice(0), [newline, newline, newline], id);
+  }
+ }
+});
+
+test('Term 外部CLI: 手動起動のOSCを復元するが、未対応CLI・シェル・別のTermへ漏らさない', () => {
+ const mode = termInputMode(), sent = [], handle = termKeyHandler(data => sent.push(data));
+ const other = termKeyHandler(data => sent.push(data), { currentCli: () => 'grok' });
+ const alt = event('Enter', { altKey: true });
+ mode.write('\x1b]133;P;AiDiyExternal'); mode.write('Cli=agy.exe\x07');
+ assert.equal(mode.externalCli, 'agy_exe');
+ handle.restore(false, undefined, mode.externalCli);
+ handle(alt); other(alt);
+ assert.deepEqual(sent.splice(0), ['\n', '\x1b\r']);
+ handle.marker('P;AiDiyExternalCli=unsupported'); handle(alt);
+ assert.deepEqual(sent.splice(0), ['\n']);
+ handle.marker('D;1'); handle(alt);
+ assert.deepEqual(sent.splice(0), ['\x1b\r']);
+ mode.write('\x1b]133;D;1\x1b\\'); assert.equal(mode.externalCli, null);
+ handle.marker('P;AiDiyExternalCli=muse'); handle(alt);
+ assert.deepEqual(sent.splice(0), ['\x1b[13;2u']);
+ handle.reset(); handle(alt);
+ assert.deepEqual(sent.splice(0), ['\x1b\r']);
+});

@@ -1096,8 +1096,21 @@ Code / Live を基準に Term / Browser / Navi / Task / Team と Diagへ適用�
 
 ### Term の依頼入力キー
 
-`aidiy_hermes`・`aidiy_pi`・`aidiy_gemini`・`aidiy_codex` は **Shift / Ctrl / Alt + Enter で改行、Enter 単独で送信**。Pi の追加入力予約は既定で Ctrl+Q。aidiy_term の CLI 指定と、Term のシェルからコマンドを実行する場合の両方に適用します。通常のシェルと他社 CLI は従来どおりです。
+`aidiy_hermes`・`aidiy_pi`・`aidiy_gemini`・`aidiy_codex` は **Shift / Ctrl / Alt + Enter で改行、Enter 単独で送信**。Pi の追加入力予約は既定で Ctrl+Q。aidiy_term の CLI 指定と、Term のシェルからコマンドを実行する場合の両方に適用します。通常のシェルと、次節の対象外のCLIは従来どおりです。
 
 修飾 Enter は Term が Ctrl+J に統一し、PTY が Windows 入力レコードを要求していれば押下・解放の対で送ります。シェル内で起動した CLI は OSC 133 で入力モードの開始と終了を通知します。変換中の日本語入力には介入しません。
 
 検証では、送信前の文章に各キーで改行を入れ、最後の Enter で一度だけ送信されることを確認します。Windows では Pi が応答した後の次の依頼欄で、変換を Enter で確定しても送信されないことと、CLI 終了後にシェルの動作へ戻ることも確認します。別の端末アプリでは、端末自身が Alt+Enter を全画面切替に使う場合があります。
+
+### Term の外部CLIの改行キー
+
+Term の CLI 指定起動では、通常の依頼欄で Shift / Ctrl / Alt + Enter を下表の改行キーへ変換します。Enter 単独と日本語入力の変換確定には介入しません。外部CLIの実行ファイル・利用者のキー設定・承認設定は変更しません。
+
+| 外部CLI | Term が渡す改行キー |
+|---|---|
+| [Claude Code](https://code.claude.com/docs/en/keybindings)、[Codex](https://github.com/openai/codex)、[Antigravity CLI](https://antigravity.google/docs/cli/reference/)（agy / agy.exe）、[OpenCode](https://opencode.ai/docs/cli/keybinds/) | Ctrl+J |
+| [GitHub Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)、[Muse Code](https://dev.meta.ai/docs/muse-code/interactive) | Shift+Enter |
+
+Windowsでは Term 内の PowerShell から対象コマンドを単独起動した場合も適用し、シェルに戻ったら解除します。パイプ・リダイレクト・スクリプトや別名から起動した場合は推測しません。macOS / Linuxでは、外部CLIはランチャーから選択するか aidiy_term の --cli で指定してください。Copilot で改行キーが届かない端末設定の場合は、Copilot の /terminal-setup を確認してください。
+
+[Grok Build](https://docs.grok.com/build/keyboard-shortcuts) はマルチラインモードによって送信と改行が逆転するため対象外です。誤送信を避けるため既存動作を残します。

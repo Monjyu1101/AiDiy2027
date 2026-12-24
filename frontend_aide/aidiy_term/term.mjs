@@ -11,7 +11,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { cliCompletions } from '../src/components/ターミナル/コマンド補完.js';
 import { toolsTarget } from '../ファイル機能/ai-search.mjs';
 import { resolveCliLaunch, validateCliOptions } from './cli-launch.mjs';
-import { usesAiDiyPromptKeys } from './input-mode.mjs';
+import { externalPromptCommands, usesAiDiyPromptKeys } from './input-mode.mjs';
 import { createCliSession } from './cli-session.mjs';
 import { shellHistory } from './shell-history.mjs';
 
@@ -38,8 +38,9 @@ export async function startTerm(project, { spawnTerm, env = process.env, cli, cl
   if (history) project = history.project;
   const completionScript = fileURLToPath(new URL('./powershell-init.ps1', import.meta.url)).replaceAll("'", "''");
   const cliOptionsJson = JSON.stringify(Object.fromEntries(Object.entries(cliCompletions).map(([name, item]) => [name, item.options]))).replaceAll("'", "''");
+  const externalCommandsJson = JSON.stringify(externalPromptCommands).replaceAll("'", "''");
   const args = process.platform === 'win32'
-    ? ['-NoLogo', '-NoProfile', '-NoExit', '-Command', `. '${completionScript}' -CliOptionsJson '${cliOptionsJson}'`] : history?.args || [];
+    ? ['-NoLogo', '-NoProfile', '-NoExit', '-Command', `. '${completionScript}' -CliOptionsJson '${cliOptionsJson}' -ExternalCommandsJson '${externalCommandsJson}'`] : history?.args || [];
   const newShellSession = () => createCliSession({ executable: shell, args, env: shellEnv(history) }, project, spawnTerm);
   let shellSession = windowOwned && !cliLaunch ? newShellSession() : undefined;
   let shellReset;
@@ -158,7 +159,7 @@ export async function startTerm(project, { spawnTerm, env = process.env, cli, cl
             completion: !cliLaunch && process.platform === 'win32', toolsOnline, toolsEnabled, state: snapshot.state,
             ...(windowOwned ? { windowOwned: true } : {}) });
           if (snapshot.output) sendCli({ type: 'data', data: snapshot.output });
-          send({ type: 'keyboard-mode', win32InputMode: snapshot.win32InputMode, aiDiyPrompt: snapshot.aiDiyPrompt });
+          send({ type: 'keyboard-mode', win32InputMode: snapshot.win32InputMode, aiDiyPrompt: snapshot.aiDiyPrompt, externalCli: snapshot.externalCli });
           if (snapshot.error) send({ type: 'error', message: snapshot.error });
           if (snapshot.exitCode !== undefined) send({ type: 'exit', exitCode: snapshot.exitCode });
           retainedOutput = retained.subscribe(sendCli);

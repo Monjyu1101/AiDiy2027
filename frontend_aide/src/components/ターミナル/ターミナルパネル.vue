@@ -186,7 +186,7 @@ function connect(restart = false) {
     if (message.type === 'tools') { toolsOnline.value = !!message.online; toolsEnabled.value = !!message.enabled; toolsChanging.value = false; }
     if (message.type === 'data') terminal.write(message.data, () => { if (current === socket && current.readyState === WebSocket.OPEN) { current.send(JSON.stringify({ type: 'ack', length: message.data.length })); updateCompletion(); } });
     // 表示履歴の再生中にxtermが作った応答はPTYに送らない。再生後に最新モードを復元する。
-    if (message.type === 'keyboard-mode') terminal.write('', () => { if (current === socket && !disposed) { keyInput.restore(message.win32InputMode, message.aiDiyPrompt); replaying = false; } });
+    if (message.type === 'keyboard-mode') terminal.write('', () => { if (current === socket && !disposed) { keyInput.restore(message.win32InputMode, message.aiDiyPrompt, message.externalCli); replaying = false; } });
     if (message.type === 'exit') { ended.value = true; foldTone.shellExited(message.exitCode); connected.value = false; completion.value = ''; status.value = `終了 (${message.exitCode})`; terminal.writeln(`\r\n[${cli.value?.name || 'シェル'}が終了しました: ${message.exitCode}]`); }
     if (message.type === 'error') { if (cli.value || props.desktop) { ended.value = true; connected.value = false; } error.value = message.message; status.value = 'エラー'; }
   };

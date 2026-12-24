@@ -94,3 +94,16 @@ test('Term Windows実ConPTY: 3種の修飾EnterをCtrl+Jに統一する', { skip
  assert.deepEqual([...output.matchAll(/INPUT_KEY_\d+_\d+_\d+/g)].map(match => match[0]),
   ['INPUT_KEY_74_4_10', 'INPUT_KEY_74_4_10', 'INPUT_KEY_74_4_10', 'INPUT_KEY_13_0_13']);
 });
+
+test('Term 外部CLIのUnix実PTY: Ctrl+J方式とShift+Enter方式を別々に届ける', { skip: process.platform === 'win32', timeout: 20000 }, async () => {
+ for (const [id, newline] of [['claude', '\n'], ['copilot', '\x1b[13;2u']]) {
+  const expected = newline.repeat(3) + '\r';
+  const script = "process.stdin.setRawMode(true);process.stdin.resume();let buf=Buffer.alloc(0);process.stdin.on('data',data=>{buf=Buffer.concat([buf,data]);if(buf.length>=" + expected.length + "){console.log('INPUT_HEX_'+buf.toString('hex'));process.exit(0);}});console.log('INPUT_READY');";
+  await probe(process.execPath, ['-e', script], terminal => {
+   const handle = termKeyHandler(data => terminal.write(data), { currentCli: () => id });
+   for (const modifier of ['shiftKey', 'ctrlKey', 'altKey']) enter(handle, { [modifier]: true });
+   assert.equal(handle({ key: 'Enter', type: 'keydown' }), true);
+   terminal.write('\r');
+  }, output => output.includes('INPUT_HEX_' + Buffer.from(expected).toString('hex')));
+ }
+});

@@ -8,6 +8,21 @@
 const aiDiyPromptClis = new Set(['aidiy_hermes', 'aidiy_pi', 'aidiy_gemini', 'aidiy_codex']);
 export const usesAiDiyPromptKeys = id => aiDiyPromptClis.has(id);
 
+// ベンダー既定の「改行」専用キーだけを使う。Grokは入力モードによって
+// Shift+Enterが送信になるため、自動変換しない。
+const externalNewlineKeys = Object.freeze({
+ claude: 'ctrl-j', codex: 'ctrl-j', agy: 'ctrl-j', agy_exe: 'ctrl-j', opencode: 'ctrl-j',
+ copilot: 'shift-enter', muse: 'shift-enter',
+});
+export const externalNewlineKey = id => Object.hasOwn(externalNewlineKeys, id) ? externalNewlineKeys[id] : undefined;
+export const externalPromptCommands = Object.keys(externalNewlineKeys).map(id => id === 'agy_exe' ? 'agy.exe' : id);
+export function externalPromptMarker(value) {
+ if (value === 'D' || value.startsWith('D;')) return null;
+ const id = /^P;AiDiyExternalCli=([a-z_.]+)$/.exec(value)?.[1];
+ const cli = id === 'agy.exe' ? 'agy_exe' : id;
+ return externalNewlineKey(cli) ? cli : undefined;
+}
+
 // OSC 133;P は既存のシェル統合のプロパティ通知。D は通常シェルに戻った通知。
 export function aiDiyPromptMarker(value) {
  if (value === 'P;AiDiyNewline=1') return true;
@@ -17,9 +32,14 @@ export function aiDiyPromptMarker(value) {
 // 出力履歴の切詰めとは独立して、現在の入力モードを保持する。
 // ESC/C1 CSIの境界とC0を追跡し、分割されたDECSET/DECRSTとRISに対応する。
 export function termInputMode() {
- let state = '', parameters = '', enabled = false, aiDiyPrompt;
+ let state = '', parameters = '', enabled = false, aiDiyPrompt, externalCli;
  function endOsc() {
-  if (parameters.startsWith('133;')) aiDiyPrompt = aiDiyPromptMarker(parameters.slice(4)) ?? aiDiyPrompt;
+  if (parameters.startsWith('133;')) {
+   const marker = parameters.slice(4);
+   aiDiyPrompt = aiDiyPromptMarker(marker) ?? aiDiyPrompt;
+   const cli = externalPromptMarker(marker);
+   if (cli !== undefined) externalCli = cli;
+  }
   state = ''; parameters = '';
  }
  return {
@@ -44,7 +64,7 @@ export function termInputMode() {
     if (code === 0x18 || code === 0x1a || (code >= 0x80 && code < 0xa0)) { state = ''; continue; }
     if (code < 0x20 || code === 0x7f) continue;
     if (state === 'escape') {
-     if (character === 'c') { enabled = false; aiDiyPrompt = false; }
+     if (character === 'c') { enabled = false; aiDiyPrompt = false; externalCli = null; }
      state = character === '[' ? 'csi' : character === ']' ? 'osc' : ''; continue;
     }
     if (state !== 'csi') continue;
@@ -58,5 +78,6 @@ export function termInputMode() {
   },
   get enabled() { return enabled; },
   get aiDiyPrompt() { return aiDiyPrompt; },
+  get externalCli() { return externalCli; },
  };
 }

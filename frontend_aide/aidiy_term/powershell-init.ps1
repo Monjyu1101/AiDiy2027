@@ -3,7 +3,10 @@
 # Commercial use requires prior written consent from all copyright holders.
 # See LICENSE for full terms. Thank you for keeping the rules.
 # https://github.com/monjyu1101/AiDiy2027
-param([Parameter(Mandatory=$true)][string]$CliOptionsJson)
+param(
+    [Parameter(Mandatory=$true)][string]$CliOptionsJson,
+    [string]$ExternalCommandsJson = '[]'
+)
 
 # Only this terminal session is changed; the user's profile is not written.
 # Align the term and native-command pipeline with the ConPTY UTF-8 stream.
@@ -19,6 +22,28 @@ Set-PSReadLineOption -HistorySavePath $env:HISTFILE
 $global:AiDiyOsc = [string][char]27 + ']133;'
 $global:AiDiyBell = [string][char]7
 $global:AiDiyCommandPending = $false
+$global:AiDiyExternalCommands = @($ExternalCommandsJson | ConvertFrom-Json)
+function global:Get-AiDiyExternalPromptCommand([string]$Line) {
+    # Only a single foreground application from Term's fixed list. Do not inspect
+    # arbitrary output, invoke aliases, or apply the profile to a pipeline/script.
+    try {
+        $tokens = $null
+        $parseErrors = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseInput($Line, [ref]$tokens, [ref]$parseErrors)
+        if ($parseErrors.Count -or $ast.EndBlock.Statements.Count -ne 1) { return }
+        $pipeline = $ast.EndBlock.Statements[0]
+        if ($pipeline -isnot [System.Management.Automation.Language.PipelineAst] -or $pipeline.PipelineElements.Count -ne 1) { return }
+        $cmd = $pipeline.PipelineElements[0]
+        if ($cmd -isnot [System.Management.Automation.Language.CommandAst] -or $cmd.Redirections.Count) { return }
+        if ($cmd.InvocationOperator -ne [System.Management.Automation.Language.TokenKind]::Unknown) { return }
+        $name = $cmd.GetCommandName()
+        if (-not $name) { return }
+        $name = $name.ToLowerInvariant()
+        if ($global:AiDiyExternalCommands -cnotcontains $name) { return }
+        $resolved = Get-Command -Name $name -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($resolved -and $resolved.CommandType -eq 'Application') { $name }
+    } catch { } # Never interfere with ReadLine if identifying the program fails.
+}
 $global:AiDiyOriginalReadLine = $function:PSConsoleHostReadLine
 function global:PSConsoleHostReadLine {
     $line = & $global:AiDiyOriginalReadLine
@@ -26,6 +51,10 @@ function global:PSConsoleHostReadLine {
         $global:AiDiyCommandPending = $true
         $global:AiDiyExitBefore = $global:LASTEXITCODE
         [Console]::Write($global:AiDiyOsc + 'C' + $global:AiDiyBell)
+        $external = Get-AiDiyExternalPromptCommand $line
+        if ($external) {
+            [Console]::Write($global:AiDiyOsc + 'P;AiDiyExternalCli=' + $external + $global:AiDiyBell)
+        }
     }
     $line
 }
