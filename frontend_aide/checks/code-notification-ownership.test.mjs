@@ -15,7 +15,7 @@ const bundle=buildSync({entryPoints:[fileURLToPath(new URL('../src/components/ã‚
 function documentFixture(name){
  const doc=new EventTarget(),timers=new Map(),intervals=new Map(),animations=[];let id=0,clock=0;
  const win={setTimeout(fn,ms=0){timers.set(++id,{fn,at:clock+ms});return id;},clearTimeout(id){timers.delete(id);},setInterval(fn){intervals.set(++id,fn);return id;},clearInterval(id){intervals.delete(id);},requestAnimationFrame(fn){return win.setTimeout(fn,16);},cancelAnimationFrame(id){win.clearTimeout(id);}};
- Object.assign(doc,{name,hidden:false,defaultView:win,createElement:tag=>element(tag)});
+ Object.assign(doc,{name,hidden:false,defaultView:win,createElement:tag=>element(tag),createTextNode(text){const node=element('#text');node.textContent=text;node.appendData=value=>{node.textContent+=value;};return node;}});
  function element(tag){
   const node=new EventTarget();Object.assign(node,{tagName:tag.toUpperCase(),ownerDocument:doc,children:[],parentNode:null,className:'',style:{},textContent:'',scrollTop:0,scrollHeight:0,
    append(...children){for(const child of children){child.remove();child.parentNode=this;this.children.push(child);adopt(child,this.ownerDocument);}},

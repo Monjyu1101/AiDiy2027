@@ -24,8 +24,11 @@ function packet(content) {
   else {
     const line = visibleStreamContent(content);
     if (!line) return;
+    visible.value = true; title.value = line.slice(0, 160);
     if (!effect) start();
-    visible.value = true; title.value = line.slice(0, 160); effect.追加(line + '\n'); target = target ? target + '\n' + line : line;
+    target = target ? target + '\n' + line : line;
+    effect.追加(line + '\n');
+    return; // 受信時ではなく、複数行の描画が進んだ周期ごとにスクロールする。
   }
   scroll();
 }
