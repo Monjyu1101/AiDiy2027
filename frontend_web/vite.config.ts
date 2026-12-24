@@ -3,7 +3,7 @@
 // Commercial use requires prior written consent from all copyright holders.
 // See LICENSE for full terms. Thank you for keeping the rules.
 // https://github.com/monjyu1101/AiDiy2027
-import { defineConfig } from 'vite'
+import { defineConfig, searchForWorkspaceRoot } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { fileURLToPath, URL } from 'node:url'
 
@@ -28,6 +28,11 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     port: PORT_WEB,
+    fs: {
+      // Web配下の外にある共通演出は、この1ファイルだけを許可する。
+      allow: [searchForWorkspaceRoot(fileURLToPath(new URL('.', import.meta.url))),
+        fileURLToPath(new URL('../frontend_aide/host/src/arrival-effect.ts', import.meta.url))],
+    },
     proxy: {
       '/core': {
         target: `http://127.0.0.1:${PORT_CORE}`,

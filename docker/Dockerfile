@@ -30,6 +30,7 @@ RUN npm ci
 
 # Copy frontend source
 COPY frontend_web/ ./
+COPY frontend_aide/host/src/arrival-effect.ts /app/frontend_aide/host/src/arrival-effect.ts
 
 # Build frontend
 RUN npm run build

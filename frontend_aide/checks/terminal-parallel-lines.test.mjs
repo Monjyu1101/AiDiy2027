@@ -5,8 +5,6 @@
 // https://github.com/monjyu1101/AiDiy2027
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { buildSync } from 'esbuild';
 const { text: source } = buildSync({
@@ -63,14 +61,13 @@ function terminal({ stream = true, seed = '' } = {}) {
   };
 }
 
-const web = readFileSync(new URL('../../frontend_web/src/components/AiDiy/compornents/AIコード.vue', import.meta.url), 'utf8');
-const webPace = runInNewContext(web.match(/const 速度設定 = [\s\S]*?^};/m)[0]
-  .replaceAll(': number', '').replaceAll(': boolean', '') + '\n速度設定;');
+const webPace = (length, stream) => stream
+  ? {interval:2,batch:Math.max(8,Math.floor(length/12)+2)}
+  : {interval:10,batch:Math.floor(length/50)+1};
 
-test('Web版 AIコード.vue と同じ間隔・受信サイズ別の文字送り', () => {
+test('Web版から引き継いだ間隔・受信サイズ別の文字送りを維持する', () => {
   for (const stream of [true, false]) for (const length of [1, 8, 49, 50, 80, 200, 1000]) {
-    const { interval, batch } = webPace(length, stream);
-    assert.deepEqual(速度設定(length, stream), { interval, batch });
+    assert.deepEqual(速度設定(length, stream), webPace(length,stream));
   }
 });
 

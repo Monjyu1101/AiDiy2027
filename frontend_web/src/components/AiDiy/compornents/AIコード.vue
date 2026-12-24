@@ -17,6 +17,7 @@ import UpdateFilesDialog from '../dialog/更新ファイル一覧.vue';
 import FileContentDialog from '../dialog/ファイル内容表示.vue';
 import apiClient from '@/api/client';
 import { AIストリーム制御判定, AIストリーム表示内容 } from '@/utils/AIストリーム制御';
+import { 演出初期化 as 共通ターミナル演出, type ターミナル演出 } from '../../../../../frontend_aide/host/src/arrival-effect';
 
 const プロパティ = defineProps<{
   セッションID?: string;
@@ -253,145 +254,48 @@ const ファイルメッセージ追加 = (role: メッセージ['role'], fileNa
 };
 
 type 演出状態 = {
-  container: HTMLElement;
-  textSpan: HTMLElement;
-  cursorSpan: HTMLElement;
-  queue: string[];
-  running: boolean;
-  ready: boolean;
-  finalizeOnEmpty: boolean;
-  isStream: boolean;
-  blinkInterval: ReturnType<typeof setInterval>;
+  effect?: ターミナル演出;
+  描画前の受信: string[];
+  終了済み: boolean;
 };
 
 const 演出状態Map = new Map<string, 演出状態>();
 
-const 速度設定 = (文字数: number, isStream: boolean) => {
-  if (isStream) {
-    // output_streamは高速表示
-    const batch = Math.max(8, Math.floor(文字数 / 12) + 2);
-    return { interval: 2, batch };
-  }
-  // 通常メッセージは従来速度
-  const batch = Math.floor(文字数 / 50) + 1;
-  return { interval: 10, batch };
-};
-
-const 演出初期化 = (
-  メッセージID: string,
-  表示領域: HTMLElement,
-  カーソル色: string = '#00ff00',
-  isStream: boolean = false
-) => {
-  表示領域.innerHTML = '';
-  
-  // テキスト要素
-  const textSpan = document.createElement('span');
-  textSpan.className = 'terminal-text';
-  表示領域.appendChild(textSpan);
-  
-  // カーソル要素（テキストの後ろに兄弟要素として配置）
-  const cursorSpan = document.createElement('span');
-  cursorSpan.className = 'terminal-cursor';
-  cursorSpan.textContent = '\u0020';  // Unicode半角スペース
-  cursorSpan.style.display = 'inline-block';
-  cursorSpan.style.width = '8px';
-  cursorSpan.style.backgroundColor = カーソル色;
-  cursorSpan.style.color = '#000000';
-  表示領域.appendChild(cursorSpan);
-
-  // JavaScript で明滅制御（0.3秒周期）
-  let blinkVisible = true;
-  const blinkInterval = setInterval(() => {
-    if (blinkVisible) {
-      cursorSpan.style.backgroundColor = 'transparent';
-    } else {
-      cursorSpan.style.backgroundColor = カーソル色;
-    }
-    blinkVisible = !blinkVisible;
-  }, 300);
-
-  const state: 演出状態 = {
-    container: 表示領域,
-    textSpan,
-    cursorSpan,
-    queue: [],
-    running: false,
-    ready: false,
-    finalizeOnEmpty: false,
-    isStream,
-    blinkInterval
-  };
+const 演出準備 = (メッセージID: string, カーソル色: string, isStream: boolean) => {
+  // 最初のDOM描画を待っている間にもWebSocketの本文と終了を受け取れるよう、先に受け口を作る。
+  const state: 演出状態 = { 描画前の受信: [], 終了済み: false };
   演出状態Map.set(メッセージID, state);
-
-  最下部スクロール();
-
-  const 開始待機ms = isStream ? 30 : 500;
-  console.log(`[コード演出] ${メッセージID}: ${開始待機ms}ms待機開始（カーソル明滅中）カーソル色=${カーソル色}`);
-  window.setTimeout(() => {
-    state.ready = true;
-    console.log(`[コード演出] ${メッセージID}: ${開始待機ms}ms待機完了、テキスト表示開始`);
-    演出実行(メッセージID);
-  }, 開始待機ms);
-  
-  // 演出完了時にクリアできるように保存（型安全）
-  state.blinkInterval = blinkInterval;
+  nextTick(() => {
+    if (演出状態Map.get(メッセージID) !== state) return;
+    const area = コンテンツ領域.value?.querySelector<HTMLElement>(
+      `#${CSS.escape(メッセージID)} .content-area`);
+    if (!area) {
+      演出状態Map.delete(メッセージID);
+      return;
+    }
+    state.effect = 共通ターミナル演出(area, {
+      カーソル色, isStream, 表示更新: 最下部スクロール,
+      完了: () => {
+        if (演出状態Map.get(メッセージID) === state) 演出状態Map.delete(メッセージID);
+      },
+    });
+    for (const 受信文字列 of state.描画前の受信) state.effect.追加(受信文字列);
+    state.描画前の受信.length = 0;
+    if (state.終了済み) state.effect.追加('', true);
+  });
 };
 
 const 演出キュー追加 = (メッセージID: string, 文字列: string, finalize: boolean) => {
   const state = 演出状態Map.get(メッセージID);
-  if (!state) return;
-  if (文字列) {
-    state.queue.push(文字列);
-  }
-  if (finalize) {
-    state.finalizeOnEmpty = true;
-  }
-  演出実行(メッセージID);
+  if (!state || state.終了済み) return;
+  if (finalize) state.終了済み = true;
+  if (state.effect) state.effect.追加(文字列, finalize);
+  else if (文字列) state.描画前の受信.push(文字列);
 };
 
-const 演出実行 = (メッセージID: string) => {
-  const state = 演出状態Map.get(メッセージID);
-  if (!state || state.running || !state.ready) return;
-  if (state.queue.length === 0) {
-    if (state.finalizeOnEmpty) {
-      // カーソルを削除
-      if (state.cursorSpan && state.cursorSpan.parentNode) {
-        state.cursorSpan.remove();
-      }
-      // 明滅タイマーをクリア
-      if (state.blinkInterval) {
-        clearInterval(state.blinkInterval);
-      }
-      console.log(`[コード演出] ${メッセージID}: 完了（カーソル削除）`);
-      演出状態Map.delete(メッセージID);
-      最下部スクロール();
-    }
-    return;
-  }
-  state.running = true;
-  const chunk = state.queue.shift() ?? '';
-  const { interval, batch } = 速度設定(chunk.length, state.isStream);
-  let index = 0;
-
-  const tick = () => {
-    if (演出状態Map.get(メッセージID) !== state) return;
-    const end = Math.min(index + batch, chunk.length);
-    if (end > index) {
-      state.textSpan.textContent += chunk.slice(index, end);
-      index = end;
-      nextTick(() => 最下部スクロール());
-    }
-    if (index >= chunk.length) {
-      state.running = false;
-      nextTick(() => 最下部スクロール());
-      演出実行(メッセージID);
-      return;
-    }
-    window.setTimeout(tick, interval);
-  };
-
-  tick();
+const 全演出停止 = () => {
+  for (const state of 演出状態Map.values()) state.effect?.停止();
+  演出状態Map.clear();
 };
 
 const カーソル色取得 = (role: メッセージ['role']): string => {
@@ -414,16 +318,8 @@ const ターミナルメッセージ追加 = (role: メッセージ['role'], 内
     ...(追加オプション || {})
   });
 
-  const カーソル色 = カーソル色取得(role);
-
-  nextTick(() => {
-    const メッセージ要素 = document.getElementById(メッセージID);
-    if (!メッセージ要素) return;
-    const bubbleElement = メッセージ要素.querySelector('.content-area') as HTMLElement | null;
-    if (!bubbleElement) return;
-    演出初期化(メッセージID, bubbleElement, カーソル色, false);
-    演出キュー追加(メッセージID, 内容, finalize);
-  });
+  演出準備(メッセージID, カーソル色取得(role), false);
+  演出キュー追加(メッセージID, 内容, finalize);
 };
 
 // ターミナル風の出力を追加
@@ -463,10 +359,10 @@ const ウェルカム処理 = (受信データ: any) => {
   const 内容 = 受信内容文字列(受信データ);
   if (!内容) return;
   // 再接続で送られる履歴は置換し、復元だけではパネルを切り替えない。
-  for (const state of 演出状態Map.values()) clearInterval(state.blinkInterval);
-  演出状態Map.clear();
+  全演出停止();
   メッセージ一覧.value = [];
   ストリームメッセージID = null;
+  ストリーム受信中.value = false;
   ウェルカムテキスト受信済み.value = false;
   ウェルカム内容.value = 内容;
   ウェルカム表示有無.value = true;
@@ -543,80 +439,45 @@ const update_info受信処理 = (受信データ: any) => {
 // ストリーム表示用の一時メッセージID
 let ストリームメッセージID: string | null = null;
 
+const ストリーム演出開始 = () => {
+  const メッセージID = 新規メッセージID();
+  ストリームメッセージID = メッセージID;
+  ストリーム受信中.value = true;
+  メッセージ一覧.value.push({
+    role: 'output_text', content: '', id: メッセージID, kind: 'text',
+    render: 'effect', isStream: true,
+  });
+  演出準備(メッセージID, '#00ffff', true);
+  return メッセージID;
+};
+
+const ストリーム演出終了 = () => {
+  if (!ストリームメッセージID) return;
+  演出キュー追加(ストリームメッセージID, '', true);
+  const 対象 = メッセージ一覧.value.find(m => m.id === ストリームメッセージID);
+  if (対象) 対象.isCollapsed = true;
+  ストリームメッセージID = null;
+};
+
 const 出力ストリーム受信処理 = (受信データ: any) => {
   表示時アクティブ化();
   const 内容 = 受信内容文字列(受信データ);
   if (!内容) return;
   const 制御種別 = AIストリーム制御判定(内容);
-
-  // 処理開始
   if (制御種別 === '開始') {
-    const メッセージID = 新規メッセージID();
-    ストリームメッセージID = メッセージID;
-    ストリーム受信中.value = true;
-
-    メッセージ一覧.value.push({
-      role: 'output_text',
-      content: '',
-      id: メッセージID,
-      kind: 'text',
-      render: 'effect',
-      isStream: true
-    });
-
-    nextTick(() => {
-      const メッセージ要素 = document.getElementById(メッセージID);
-      if (!メッセージ要素) return;
-      const bubbleElement = メッセージ要素.querySelector('.content-area') as HTMLElement | null;
-      if (!bubbleElement) return;
-      演出初期化(メッセージID, bubbleElement, '#00ffff', true);
-    });
+    ストリーム演出終了();
+    ストリーム演出開始();
     return;
   }
-
-  // 処理終了・処理中断（制御コード自体は表示しない）
   if (制御種別 === '終了' || 制御種別 === '中断') {
-    if (ストリームメッセージID) {
-      演出キュー追加(ストリームメッセージID, '', true);
-      const 対象メッセージ = メッセージ一覧.value.find(m => m.id === ストリームメッセージID);
-      if (対象メッセージ) {
-        対象メッセージ.isCollapsed = true;
-      }
-    }
-    ストリームメッセージID = null;
+    ストリーム演出終了();
     ストリーム受信中.value = false;
     return;
   }
-
   const 表示内容 = AIストリーム表示内容(内容);
   if (!表示内容) return;
-
-  // ストリーム内容を追加
-  if (ストリームメッセージID) {
-    演出キュー追加(ストリームメッセージID, `${表示内容}\n`, false);
-  } else {
-    // ストリームメッセージIDが存在しない場合、新規にストリーム表示を開始
-    const メッセージID = 新規メッセージID();
-    ストリームメッセージID = メッセージID;
-
-    メッセージ一覧.value.push({
-      role: 'output_text',
-      content: '',
-      id: メッセージID,
-      kind: 'text',
-      render: 'effect',
-      isStream: true
-    });
-
-    nextTick(() => {
-      const メッセージ要素 = document.getElementById(メッセージID);
-      if (!メッセージ要素) return;
-      const bubbleElement = メッセージ要素.querySelector('.content-area') as HTMLElement | null;
-      if (!bubbleElement) return;
-      演出初期化(メッセージID, bubbleElement, '#00ffff', true);
-      演出キュー追加(メッセージID, `${表示内容}\n`, false);
-    });
-  }
+  const メッセージID = ストリームメッセージID ?? ストリーム演出開始();
+  演出キュー追加(メッセージID, `${表示内容}\n`, false);
 };
 
 // 折りたたみ/展開切り替え
@@ -788,13 +649,16 @@ const 出力ソケット接続 = async () => {
 
   const wsUrl = createWebSocketUrl('/core/ws/AIコア');
   出力WebSocket.value = new AIWebSocket(wsUrl, セッションID.value, チャンネル);
-  WSハンドラ登録(出力WebSocket.value);
+  const client = 出力WebSocket.value;
+  WSハンドラ登録(client);
 
   try {
-    await 出力WebSocket.value.connect();
+    await client.connect();
+    if (出力WebSocket.value !== client) return;
     出力接続済み.value = true;
     console.log(`[AIコード${チャンネル}] 出力ソケット接続完了`);
   } catch (error) {
+    if (出力WebSocket.value !== client) return;
     出力接続済み.value = false;
     console.error(`[AIコード${チャンネル}] 出力ソケット接続エラー:`, error);
   }
@@ -823,7 +687,10 @@ onMounted(() => {
 });
 
 watch(() => プロパティ.セッションID, (newId, oldId) => {
-  if (!newId || newId === oldId) return;
+  if (newId === oldId) return;
+  全演出停止();
+  ストリームメッセージID = null;
+  ストリーム受信中.value = false;
   ウェルカムテキスト受信済み.value = false;
   if (出力WebSocket.value) {
     WSハンドラ解除(出力WebSocket.value);
@@ -831,10 +698,11 @@ watch(() => プロパティ.セッションID, (newId, oldId) => {
     出力WebSocket.value = null;
     出力接続済み.value = false;
   }
-  出力ソケット接続();
+  if (newId) 出力ソケット接続();
 });
 
 onBeforeUnmount(() => {
+  全演出停止();
   window.removeEventListener('resize', テキストエリア自動調整);
   if (出力WebSocket.value) {
     WSハンドラ解除(出力WebSocket.value);
@@ -1170,30 +1038,11 @@ const 状態表示テキスト = () => {
   position: relative;
 }
 
-.terminal-text {
+.content-area :deep(.terminal-text) {
   display: inline;
   white-space: pre-wrap;
   font-family: 'Courier New', monospace;
   line-height: 1.1;
-}
-
-.terminal-text {
-  display: inline;
-  white-space: pre-wrap;
-  font-family: 'Courier New', monospace;
-  line-height: 1.1;
-}
-
-.terminal-text.typing::after {
-  content: '█';
-  color: #ffffff;
-  font-weight: bold;
-  margin-left: 0px;
-}
-
-@keyframes cursor-blink {
-  0%, 50% { opacity: 1; }
-  51%, 100% { opacity: 0; }
 }
 
 .terminal-line.input_text .line-content {
@@ -1332,25 +1181,6 @@ const 状態表示テキスト = () => {
 .file-thumbnail:hover {
   opacity: 0.8;
   transform: scale(1.02);
-}
-
-.terminal-cursor {
-  display: inline !important;
-  color: #000000 !important;
-  padding: 0 2px !important;
-  margin-left: 0 !important;
-  font-family: 'Courier New', monospace !important;
-  font-weight: bold !important;
-}
-
-.terminal-cursor-typing {
-  display: inline;
-  color: #ffffff !important;
-  font-family: 'Courier New', monospace;
-  font-size: inherit;
-  font-weight: bold;
-  opacity: 1 !important;
-  animation: none !important;
 }
 
 @keyframes blink {
