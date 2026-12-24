@@ -19,8 +19,9 @@
 
 // ターミナル演出。受信順に行のアンカーを置き、各行の文字送りは独立して進める。
 type 表示行 = {
-  content: string; shown: number; drawn: number; closed: boolean; breakCounted?: boolean; anchor?: HTMLElement; text?: Text; cursor?: HTMLElement;
+  number: number; content: string; shown: number; drawn: number; closed: boolean; breakCounted?: boolean; anchor?: HTMLElement; text?: Text; cursor?: HTMLElement;
 };
+const 演出対象行数 = 20;
 export type ターミナル演出 = { 追加: (文字列: string, finalize?: boolean) => void; 停止: () => void };
 export const 速度設定 = (文字数: number, isStream: boolean) => isStream
   ? { interval: 2, batch: Math.max(8, Math.floor(文字数 / 12) + 2) }
@@ -49,7 +50,7 @@ export const 演出初期化 = (表示領域: HTMLElement, options: {
   }, 300);
 
   const pending: (表示行 | undefined)[] = [], active: (表示行 | undefined)[] = [];
-  let activeHead = 0, preferPending = true;
+  let activeHead = 0, preferPending = true, 最新アンカー番号 = 0, 全文表示済み境界 = 0;
   const pacing: { remaining: number; batch: number }[] = [];
   let head = 0, paceHead = 0, tail: 表示行 | undefined;
   let ready = false, finalizeOnEmpty = false, stopped = false;
@@ -65,16 +66,31 @@ export const 演出初期化 = (表示領域: HTMLElement, options: {
   const schedule = (delay: number, fn: () => void) => {
     timer = win.setTimeout(() => { timer = undefined; fn(); }, delay);
   };
+  const アンカーを置く = (row: 表示行, animate: boolean) => {
+    const anchor = row.anchor = doc.createElement('span'); anchor.className = 'terminal-line';
+    anchor.setAttribute('data-anchor-number', String(row.number));
+    row.text = doc.createTextNode(''); anchor.append(row.text);
+    if (animate) {
+      row.cursor = カーソル作成();
+      anchor.append(row.cursor); cursors.add(row.cursor);
+    }
+    if (row.closed) anchor.append(doc.createTextNode('\n'));
+    textSpan.append(anchor);
+  };
+  const 次の予約行 = () => {
+    const row = pending[head]!; pending[head++] = undefined;
+    if (head === pending.length) { pending.length = 0; head = 0; }
+    else if (head >= 1024 && head * 2 >= pending.length) { pending.splice(0, head); head = 0; }
+    return row;
+  };
+  const カーソルを外す = (row: 表示行) => {
+    if (!row.cursor) return;
+    row.cursor.remove(); cursors.delete(row.cursor); row.cursor = undefined;
+  };
   const 次の表示行 = () => {
     if (head < pending.length && (preferPending || activeHead === active.length)) {
-      const row = pending[head]!; pending[head++] = undefined;
-      row.anchor = doc.createElement('span'); row.anchor.className = 'terminal-line';
-      row.text = doc.createTextNode(''); row.cursor = カーソル作成();
-      row.anchor.append(row.text, row.cursor);
-      if (row.closed) row.anchor.append(doc.createTextNode('\n'));
-      cursors.add(row.cursor); textSpan.append(row.anchor);
-      if (head === pending.length) { pending.length = 0; head = 0; }
-      else if (head >= 1024 && head * 2 >= pending.length) { pending.splice(0, head); head = 0; }
+      const row = 次の予約行();
+      アンカーを置く(row, true);
       preferPending = false;
       return row;
     }
@@ -88,14 +104,54 @@ export const 演出初期化 = (表示領域: HTMLElement, options: {
   const 表示境界 = (row: 表示行, index: number) =>
     index < row.content.length && /[\uD800-\uDBFF]/.test(row.content[index - 1]) && /[\uDC00-\uDFFF]/.test(row.content[index])
       ? index - 1 : index;
+  const ペースを整理 = () => {
+    if (paceHead === pacing.length) { pacing.length = 0; paceHead = 0; }
+    else if (paceHead >= 1024 && paceHead * 2 >= pacing.length) { pacing.splice(0, paceHead); paceHead = 0; }
+  };
+  const 古い行を全文表示 = () => {
+    const cutoff = 最新アンカー番号 - 演出対象行数;
+    if (cutoff <= 全文表示済み境界) return false;
+    全文表示済み境界 = cutoff;
+    let changed = false, advanced = 0;
+    const finish = (row: 表示行) => {
+      advanced += row.content.length - row.shown + Number(row.closed && !row.breakCounted);
+      if (!row.anchor) アンカーを置く(row, false);
+      row.text!.appendData(row.content.slice(row.drawn));
+      row.shown = row.drawn = row.content.length;
+      カーソルを外す(row);
+      changed = true;
+    };
+    // 描画済みのアンカーはその場で補完。未描画の古いアンカーは受信順のまま全文を置く。
+    let write = 0;
+    for (let i = activeHead; i < active.length; ++i) {
+      const row = active[i]!;
+      if (row.number <= cutoff) finish(row);
+      else active[write++] = row;
+    }
+    active.length = write; activeHead = 0;
+    while (head < pending.length && pending[head]!.number <= cutoff) finish(次の予約行());
+    // 一括表示した文字数分を受信順のペース枠から前倒しし、直近行に古い待ち時間を残さない。
+    while (advanced > 0 && paceHead < pacing.length) {
+      const pace = pacing[paceHead];
+      if (advanced >= pace.remaining) { advanced -= pace.remaining; paceHead++; }
+      else {
+        pace.remaining -= advanced;
+        pace.batch = 速度設定(pace.remaining, options.isStream).batch;
+        advanced = 0;
+      }
+    }
+    ペースを整理();
+    return changed;
+  };
   const tick = () => {
     if (stopped) return;
     // AIコード.vue と同じ受信チャンク単位の速度。行数を掛けず、同じ周期の枠を表示中の行で分ける。
+    let moved = 古い行を全文表示();
     const pace = pacing[paceHead];
     if (pace) {
       let budget = Math.min(pace.batch, pace.remaining);
       const changed = new Set<表示行>();
-      // 行数は制限せず、受信順に新しい行を始めながら、進行中の行にも文字送りの枠を配る。
+      // 直近の行を受信順に始め、残る行に文字送りの枠を配る。
       while (budget > 0) {
         const row = 次の表示行();
         if (!row) break;
@@ -108,7 +164,7 @@ export const 演出初期化 = (表示領域: HTMLElement, options: {
         row.shown += units; budget -= units + newline;
         pace.remaining -= units + newline;
         if (row.shown < row.content.length) active.push(row);
-        else if (row.closed) { row.cursor!.remove(); cursors.delete(row.cursor!); }
+        else if (row.closed) カーソルを外す(row);
       }
       for (const row of changed) {
         const to = 表示境界(row, Math.min(row.shown, row.content.length));
@@ -117,8 +173,10 @@ export const 演出初期化 = (表示領域: HTMLElement, options: {
         }
       }
       if (pace.remaining === 0) paceHead++;
-      if (paceHead === pacing.length) { pacing.length = 0; paceHead = 0; }
-      else if (paceHead >= 1024 && paceHead * 2 >= pacing.length) { pacing.splice(0, paceHead); paceHead = 0; }
+      ペースを整理();
+      moved ||= changed.size > 0;
+    }
+    if (moved) {
       waitingCursor.style.display = cursors.size ? 'none' : 'inline-block';
       表示更新(); // 並行した行をまとめて1回だけスクロールする。
     }
@@ -136,7 +194,7 @@ export const 演出初期化 = (表示領域: HTMLElement, options: {
       for (let i = 0; i < lines.length; i++) {
         const part = lines[i], closed = i + 1 < lines.length;
         if (!part && !closed) continue;
-        if (!tail) { tail = { content: '', shown: 0, drawn: 0, closed: false }; pending.push(tail); }
+        if (!tail) { tail = { number: ++最新アンカー番号, content: '', shown: 0, drawn: 0, closed: false }; pending.push(tail); }
         if (tail.anchor) {
           if (tail.shown === tail.content.length) active.push(tail);
           if (closed) tail.anchor.append(doc.createTextNode('\n'));

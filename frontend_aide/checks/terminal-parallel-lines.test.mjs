@@ -29,7 +29,7 @@ function terminal({ stream = true, seed = '' } = {}) {
     },
     createElement() {
       return {
-        style: {}, children: [], textContent: '', setAttribute() {},
+        style: {}, children: [], textContent: '', setAttribute(key,value) { this[key]=value; },
         append(...nodes) { this.children.push(...nodes); for (const node of nodes) node.parent = this; },
         replaceChildren(...nodes) { this.children.length = 0; this.append(...nodes); },
         remove() { this.parent.children.splice(this.parent.children.indexOf(this), 1); },
@@ -54,6 +54,9 @@ function terminal({ stream = true, seed = '' } = {}) {
   return {
     effect, until, rows: () => output.children[0].children.map(textOf), text: () => textOf(output.children[0]),
     updates: () => updates, done: () => completed,
+    anchorNumbers: () => output.children[0].children.map(row => +row["data-anchor-number"]),
+    animatedAnchors: () => output.children[0].children.filter(row =>
+      row.children.some(node => node.className === 'terminal-cursor')).map(row => +row["data-anchor-number"]),
     cursors: () => output.children[0].children.flatMap(row =>
       row.children.filter(node => node.className === 'terminal-cursor').map(node => node.style.backgroundColor)),
     idle: () => output.children.length === 1 && !timers.size && !intervals.size,
@@ -114,27 +117,69 @@ test('Live: 500ms待ち、並行したカーソルの点滅、Web版と同じ全
 test('小さな受信が連続しても、行数を掛けた速度で飛ばさない', () => {
   const s = terminal();
   const line = '短'.repeat(24) + '\n';
-  for (let i = 0; i < 30; i++) s.effect.追加(line);
+  for (let i = 0; i < 20; i++) s.effect.追加(line);
   s.effect.追加('', true);
   s.until(30);
   assert.equal(s.rows().length, 4);
   assert.equal(s.text().length, webPace(line.length, true).batch);
   assert.equal(s.cursors().length, 4);
-  s.until(600); assert.equal(s.text(), line.repeat(30)); assert.ok(s.idle());
+  s.until(600); assert.equal(s.text(), line.repeat(20)); assert.ok(s.idle());
 });
 
-test('同じ長さの50行を順に流し、50行目がそろう周期で完了する', () => {
+test('50行なら30番まで全文表示し、31〜50番ちょうど20行だけ演出する', () => {
   const s = terminal();
   const rows = Array.from({ length: 50 }, (_, i) => `${String(i + 1).padStart(2, '0')} ${'文'.repeat(36)}\n`);
   for (const row of rows) s.effect.追加(row);
   s.effect.追加('', true);
   const { interval, batch } = webPace(rows[0].length, true);
-  const doneAt = 30 + (Math.ceil(rows[0].length / batch) * rows.length - 1) * interval;
-  s.until(30); assert.equal(s.cursors().length, 4);
-  s.until(42); assert.ok(s.rows().length > 4 && s.rows().length < 50);
-  s.until(100); assert.equal(s.cursors().length, 50); assert.equal(s.done(), 0);
+  const doneAt = 30 + (Math.ceil(rows[0].length / batch) * 20 - 1) * interval;
+  s.until(30); assert.deepEqual(s.rows().slice(0, 30), rows.slice(0, 30));
+  assert.ok(s.animatedAnchors().every(id => id >= 31));
+  s.until(65); assert.deepEqual(s.animatedAnchors(), Array.from({ length: 20 }, (_, i) => i + 31));
+  assert.deepEqual(s.anchorNumbers(), Array.from({ length: 50 }, (_, i) => i + 1));
   s.until(doneAt - 1); assert.equal(s.done(), 0); assert.notEqual(s.rows().at(-1), rows.at(-1));
   s.until(doneAt); assert.deepEqual(s.rows(), rows); assert.equal(s.done(), 1); assert.ok(s.idle());
+});
+
+test('51番が追加されると31番は全文を出して退場し、32〜51番に入れ替わる', () => {
+  const s = terminal();
+  const body = '行'.repeat(80) + '\n';
+  for (let i=1; i<=50; i++) s.effect.追加(body);
+  s.until(65);
+  assert.deepEqual(s.animatedAnchors(), Array.from({ length: 20 }, (_, i) => i+31));
+  assert.notEqual(s.rows()[30], body);
+  s.effect.追加(body);
+  s.until(68);
+  assert.equal(s.rows()[30], body);
+  assert.deepEqual(s.animatedAnchors(), Array.from({ length: 20 }, (_, i) => i+32));
+  assert.notEqual(s.rows()[50], body);
+  s.effect.追加('', true); s.until(1000);
+  assert.equal(s.text(), body.repeat(51)); assert.equal(s.done(), 1);
+});
+
+test('最新番号との差19では継続、差20で即時に残りを表示してカーソルを解除', () => {
+  const s = terminal();
+  const long = '旧😀'.repeat(200);
+  s.effect.追加(long + '\n');
+  for (let i = 2; i <= 20; i++) s.effect.追加('行'.repeat(40) + '\n');
+  s.until(70);
+  assert.ok(s.animatedAnchors().includes(1)); assert.notEqual(s.rows()[0], long + '\n');
+  s.effect.追加('最新'.repeat(60) + '\n');
+  s.until(72);
+  assert.equal(s.rows()[0], long + '\n');
+  assert.ok(!s.animatedAnchors().includes(1)); assert.ok(s.animatedAnchors().length <= 20);
+  s.effect.追加('', true); s.until(4000);
+  assert.equal(s.text(), long + '\n' + ('行'.repeat(40) + '\n').repeat(19) + '最新'.repeat(60) + '\n');
+  assert.ok(s.idle());
+});
+
+test('巨大な1チャンクでも最新20行には旧行の文字数に比例した加速を残さない', () => {
+  const s = terminal(), early = ('古'.repeat(200) + '\n').repeat(90), recent = ('新'.repeat(24) + '\n').repeat(20);
+  s.effect.追加(early + recent, true); s.until(30);
+  assert.equal(s.rows().slice(0,90).join(''), early);
+  assert.equal(s.rows().slice(90).join('').length, webPace(recent.length,true).batch);
+  assert.ok(s.animatedAnchors().every(id=>id>90));
+  s.until(600); assert.equal(s.text(),early+recent); assert.ok(s.idle());
 });
 
 test('末尾の未改行チャンクは同じアンカーへ追記し、空行と絵文字を落とさない', () => {
@@ -149,12 +194,13 @@ test('末尾の未改行チャンクは同じアンカーへ追記し、空行�
   assert.equal(s.done(), 1); assert.ok(s.idle());
 });
 
-test('2,300行の同時到着でもアンカーを小分けに確保し、待ち行列の詰め直しで順序を壊さない', () => {
+test('2,300行の一括受信でも古い行の順序を保ち、最新20行だけが進む', () => {
   const s = terminal();
   const rows = Array.from({ length: 2300 }, (_, i) => `行 ${i} ${'文'.repeat(80)}\n`);
   rows.forEach(row => s.effect.追加(row));
   s.effect.追加('', true);
-  s.until(30); assert.ok(s.rows().length > 4 && s.rows().length < 2300); assert.equal(s.done(), 0);
+  s.until(30); assert.deepEqual(s.rows().slice(0,2280), rows.slice(0,2280));
+  assert.ok(s.rows().length < 2300); assert.ok(s.animatedAnchors().every(id=>id>2280)); assert.equal(s.done(), 0);
   s.until(60000);
   assert.deepEqual(s.rows(), rows); assert.equal(s.done(), 1); assert.ok(s.idle());
 });
