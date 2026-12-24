@@ -70,7 +70,7 @@ onBeforeUnmount(() => { 終了済み = true; ピン購読解除?.(); window.remo
     </div>
     <section id="stage" aria-label="最後のやり取り">
       <EscapingMark icon="AiDiy.png" />
-      <div id="stage-log" aria-live="polite"><div id="stage-idle" class="stage-entry" :hidden="画面.発言表示"><span class="stage-who">接続先</span><span class="stage-text">専用チャンネルに投稿、またはボイスチャンネルに参加。</span></div><div id="stage-message" class="stage-entry" :hidden="!画面.発言表示" :class="{ fading: 画面.発言消去中 }" :data-role="画面.発言役割"><span id="stage-who" class="stage-who">{{ 画面.発言者 }}</span><span id="stage-text" ref="本文" class="stage-text"><span>{{ 画面.発言本文 }}</span><span v-if="画面.文字表示中" class="terminal-cursor"></span></span></div></div>
+      <div id="stage-log" aria-live="polite"><div id="stage-idle" class="stage-entry" :hidden="画面.発言表示"><span class="stage-who">接続先</span><span class="stage-text">専用チャンネルに投稿、またはボイスチャンネルに参加。</span></div><div id="stage-message" class="stage-entry" :hidden="!画面.発言表示" :class="{ fading: 画面.発言消去中 }" :data-role="画面.発言役割"><span id="stage-who" class="stage-who">{{ 画面.発言者 }}</span><span id="stage-text" ref="本文" class="stage-text"></span></div></div>
     </section>
   </main>
   <footer id="model-bar"><button id="choose-model" type="button" :disabled="画面.モデル操作不可" title="モデルを設定（接続中は適用時に再接続）" @click="モデル押下"><span class="model-caption">モデル</span> <span class="model-chevron">▾</span></button><span id="model-label" :title="画面.モデル表示">{{ 画面.モデル表示 }}</span><button id="monitor" role="switch" :aria-checked="画面.モニター" :disabled="画面.モニター切替中" title="接続中の音声（入力・AI の声）をこのPCで聞く" @click="画面.モニター切替"><span class="monitor-label">モニター</span><span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span><span id="monitor-state">{{ 画面.モニター ? 'ON' : 'OFF' }}</span></button></footer>

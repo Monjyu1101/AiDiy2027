@@ -1,4 +1,5 @@
 {
+  "../../frontend_aide/host/src/arrival-effect.ts": "635a07e82dd4dfe845639e1b21694be6837c2dc39a1b5f52154f4cb8f8cc9ea1",
   "package-lock.json": "6f82fb73514ac329c1c31d7f16909a056dd3e2eb9fd1d2b1499c166810214163",
   "package.json": "77bbd6b2cafb248f5b41d3850e235d5d5077b851a2281446d9e2bf37e0944a3a",
   "panel/AiDiy.png": "3b580e91b8e91a2accd55675c07f2b2b8c3c9cf85677da804ef6b74ae8267042",
@@ -6,17 +7,17 @@
   "panel/AiDiy_discord.svg": "9b2625a735d3120f9379726fe141e6dacebf51b82927907f74ae05cefdace1e7",
   "panel/THIRD_PARTY_NOTICES.txt": "991f108cf9b45856e7f9864d918cb66c1f6f9ab41f18dd885f0c95bf8aa10d12",
   "panel/components/ライブ/音声表示.js": "cc8d3812cacf8493f8c41ce01eecee527b397a4fbe469ca03622034eab92a211",
-  "panel/components/接続/パネル状態.js": "76d2b2f1e01a1ad9103479c2c4edf6f1154ffa0dae6367a97be84a55b1d3019a",
-  "panel/components/接続/接続パネル.vue": "1e7b5be92c42b6b6e8fdb00eaf70536ccb0052a72b876f9a40a7c5b987ca7bdd",
+  "panel/components/接続/パネル状態.js": "3949831e7ca2d7ba492f201d3d518649f00335ffff3280bb52d122faf607d410",
+  "panel/components/接続/接続パネル.vue": "f5507d54accf0389cf181b72a6abe133004c3ffd4744e58aa9b24bd5d0d43246",
   "panel/components/接続/機能切替.vue": "2d9a368fef8e11b98cff072ade805e175eeb9beb0e4c0b5f12cbba889acf975b",
   "panel/components/接続/逃げるマーク.vue": "96a7fc27837d45e602566839e59761dd71858d496cac04b03f436ff907152f72",
   "panel/index.html": "e40ee51a212e95c5b7e92a923ffd509350c1920354ff281ebd2b24a94620b1a6",
   "panel/main.js": "bc9b7ea29c435bf7e1beacbb15091a0b272447e787e614509610831952b54c21",
-  "panel/style.css": "ba2218ed8f5a7ac432f84cd57c645fd597cbb51abe3f5480946ff4d6ee239eda",
+  "panel/style.css": "675c945a717f12da4c2724b4eb006a8d6ebd462eb8ebf8e275bbccffbdff95c8",
   "panel/titlebar.css": "5d61d68094a9ddfa5c5271a96d19808bcbb664965f88cb9b249bd07d58e1aeb0",
-  "panel/view.js": "8f2bfbc413f7917b578714163584406fc2da14ddfdb1e6336ef036deb94dac92",
+  "panel/view.js": "a93b85b3e7db2917af1f97b57dac3975879be554fed744fa8d96b0e905160b4d",
   "panel/visualizer.js": "f16f4bfc3b0bb249fc67060d02b341039119a0e4eecaba8f3f5fcecfc5fd343d",
   "scripts/build-panel.mjs": "9e2a1e2572043ecd026ed299fe8ed3b2d93ca200ba25d780cce6e28891bcfdef",
   "scripts/verify-lock.mjs": "dcb26b5b317175525bd8e8b251f8b2c8ed839839e4c73b43df533c5ce82b0359",
-  "scripts/verify-panel.mjs": "58a713915460a9b92ac926b43cda6ed428336035d152b1f6fd78840bd9fd21cf"
+  "scripts/verify-panel.mjs": "578f2c4fbca3740d4e6a1005c65684db948cc0635b7c23b13824255474c24c09"
 }

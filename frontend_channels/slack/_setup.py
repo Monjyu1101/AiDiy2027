@@ -82,7 +82,8 @@ def setup(choices=None, *, report=True) -> bool:
         print_header("Slack セットアップ")
     print_info(f"作業ディレクトリ: {THIS_DIR}")
     print_info("対象: Slack / Node.js / Vue 3 / TypeScript / Electron（HTTPS の定期取得、WebSocket 不使用）")
-    cache = SetupReuse(THIS_DIR, outputs=(*electron_files(THIS_DIR),
+    effect_source = THIS_DIR.parent.parent / "frontend_aide/host/src/arrival-effect.ts"
+    cache = SetupReuse(THIS_DIR, sources=(THIS_DIR, effect_source), outputs=(*electron_files(THIS_DIR),
                        THIS_DIR / "panel/view.js", THIS_DIR / "panel/build-manifest.json"))
     if cache.ready():
         print_reused()

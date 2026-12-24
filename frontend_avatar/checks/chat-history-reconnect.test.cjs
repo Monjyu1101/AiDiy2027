@@ -20,9 +20,9 @@ for (const [file, welcome] of [['AIチャット.vue','ウェルカム受信処�
     const names = new Set([welcome,'受信内容文字列','受信チャンネル一致','入力テキスト受信処理','出力テキスト受信処理','ウェルカムテキスト受信処理','表示時アクティブ化']);
     const body = ast.statements.filter(n => names.has(n.name?.text) || (ts.isVariableStatement(n) && n.declarationList.declarations.some(d=>names.has(d.name.text)))).map(n=>n.getText(ast)).join('\n');
     const rows={value:[]}, ready={value:false}, effects=new Map(), cleared=[], activated=[];
-    const context={メッセージ一覧:rows,ウェルカムテキスト受信済み:ready,演出状態Map:effects,
-      ウェルカム内容:{value:''},ウェルカム表示有無:{value:false},送信中:{value:false},ストリームメッセージID:null,プロパティ:{チャンネル:'0'},
-      clearInterval:id=>cleared.push(id),通知:event=>activated.push(event),console:{log(){}},
+    const context={メッセージ一覧:rows,ウェルカムテキスト受信済み:ready,全演出停止:()=>{ for (const id of effects.values()) cleared.push(id); effects.clear(); },
+      ウェルカム内容:{value:''},ウェルカム表示有無:{value:false},ストリーム受信中:{value:false},送信中:{value:false},ストリームメッセージID:null,プロパティ:{チャンネル:'0'},
+      通知:event=>activated.push(event),console:{log(){}},
       ターミナルメッセージ追加:(role,text)=>rows.value.push({role,text})};
     vm.createContext(context);
     vm.runInContext(ts.transpileModule(body,{compilerOptions:{target:ts.ScriptTarget.ES2020}}).outputText+`
@@ -34,7 +34,7 @@ for (const [file, welcome] of [['AIチャット.vue','ウェルカム受信処�
         if(type==='ready') ウェルカムテキスト受信処理(message);
       };`,context);
     for(let cycle=0;cycle<3;cycle++) {
-      effects.set('old',{blinkInterval:cycle});
+      effects.set('old',cycle);
       context.receive('welcome','会話情報');
       assert.equal(rows.value.length,0);
       assert.equal(effects.size,0);

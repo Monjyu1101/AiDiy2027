@@ -107,8 +107,6 @@ body.live-view #stage{display:flex;flex:1;min-height:0;flex-direction:column;ali
 .stage-text{--message-color:#00ff00;min-height:0;overflow:auto;padding:4px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--message-color);font:11px/1.5 Consolas,"Yu Gothic UI",monospace;border:1px solid color-mix(in srgb,var(--message-color) 16%,#242424);background:#000;text-shadow:0 1px 4px #000,0 0 8px #000}
 #stage-idle .stage-text{color:#9aa7b8;font-family:"Yu Gothic UI","Meiryo",sans-serif;border-color:#2c3342;background:#000}
 #stage-message[data-role=user] #stage-text{color:#fff;font-family:"Yu Gothic UI","Meiryo",sans-serif;border-color:color-mix(in srgb,#667eea 25%,#242424);background:#000}
-.terminal-cursor{display:inline-block;width:1ch;height:1em;margin-left:.1ch;vertical-align:text-bottom;background:currentColor;animation:live-cursor-blink .7s step-end infinite}
-@keyframes live-cursor-blink{0%,50%{opacity:1}51%,100%{opacity:0}}
 #audio-cloud{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;display:none}
 body{isolation:isolate}
 body.live-view #audio-cloud{display:block}

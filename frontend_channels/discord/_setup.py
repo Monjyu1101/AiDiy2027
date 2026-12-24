@@ -109,7 +109,8 @@ def setup(choices=None, *, report=True) -> bool:
     print_info("対象: Discord / Node.js / Vue 3 / TypeScript / Electron")
     if report:
         print_info("外部チャンネル: Discord / Slack")
-    cache = SetupReuse(THIS_DIR, outputs=(*electron_files(THIS_DIR),
+    effect_source = THIS_DIR.parent.parent / "frontend_aide/host/src/arrival-effect.ts"
+    cache = SetupReuse(THIS_DIR, sources=(THIS_DIR, effect_source), outputs=(*electron_files(THIS_DIR),
                        THIS_DIR / "panel/view.js", THIS_DIR / "panel/build-manifest.json"))
     if cache.ready():
         print_reused()

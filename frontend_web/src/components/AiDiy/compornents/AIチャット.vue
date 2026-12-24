@@ -11,6 +11,7 @@
 -->
 
 <script setup lang="ts">
+import { メッセージ演出管理 } from '../../../../../frontend_aide/host/src/arrival-effect'
 import { ref, onMounted, onBeforeUnmount, nextTick, computed, watch } from 'vue';
 import { AIWebSocket, createWebSocketUrl, type IWebSocketClient } from '@/api/websocket';
 import apiClient from '@/api/client';
@@ -163,133 +164,15 @@ const ファイルメッセージ追加 = (role: メッセージ['role'], fileNa
   最下部スクロール();
 };
 
-type 演出状態 = {
-  container: HTMLElement;
-  textSpan: HTMLElement;
-  cursorSpan: HTMLElement;
-  queue: string[];
-  running: boolean;
-  ready: boolean;
-  finalizeOnEmpty: boolean;
-};
-
-const 演出状態Map = new Map<string, 演出状態>();
-
-const 速度設定 = (文字数: number) => {
-  // 参考実装: int(文字列長/50) + 1 文字ずつ表示、10ms統一間隔
-  const batch = Math.floor(文字数 / 50) + 1;
-  return { interval: 10, batch };
-};
-
-const 演出初期化 = (メッセージID: string, 表示領域: HTMLElement, カーソル色: string = '#00ff00') => {
-  表示領域.innerHTML = '';
-  
-  // テキスト要素
-  const textSpan = document.createElement('span');
-  textSpan.className = 'terminal-text';
-  表示領域.appendChild(textSpan);
-  
-  // カーソル要素（テキストの後ろに兄弟要素として配置）
-  const cursorSpan = document.createElement('span');
-  cursorSpan.className = 'terminal-cursor';
-  cursorSpan.textContent = '\u0020';  // Unicode半角スペース
-  cursorSpan.style.display = 'inline-block';
-  cursorSpan.style.width = '8px';
-  cursorSpan.style.backgroundColor = カーソル色;
-  cursorSpan.style.color = '#000000';
-  表示領域.appendChild(cursorSpan);
-
-  // JavaScript で明滅制御（0.3秒周期）
-  let blinkVisible = true;
-  const blinkInterval = setInterval(() => {
-    if (blinkVisible) {
-      cursorSpan.style.backgroundColor = 'transparent';
-    } else {
-      cursorSpan.style.backgroundColor = カーソル色;
-    }
-    blinkVisible = !blinkVisible;
-  }, 300);
-
-  const state: 演出状態 = {
-    container: 表示領域,
-    textSpan,
-    cursorSpan,
-    queue: [],
-    running: false,
-    ready: false,
-    finalizeOnEmpty: false
-  };
-  演出状態Map.set(メッセージID, state);
-
-  最下部スクロール();
-
-  console.log(`[チャット演出] ${メッセージID}: 0.5秒待機開始（カーソル明滅中）カーソル色=${カーソル色}`);
-  // 表示開始まで0.5秒点滅（参考実装: 500ms）
-  window.setTimeout(() => {
-    state.ready = true;
-    console.log(`[チャット演出] ${メッセージID}: 0.5秒待機完了、テキスト表示開始`);
-    演出実行(メッセージID);
-  }, 500);
-  
-  // 演出完了時にクリアできるように保存
-  (state as any).blinkInterval = blinkInterval;
-};
-
-const 演出キュー追加 = (メッセージID: string, 文字列: string, finalize: boolean) => {
-  const state = 演出状態Map.get(メッセージID);
-  if (!state) return;
-  if (文字列) {
-    state.queue.push(文字列);
-  }
-  if (finalize) {
-    state.finalizeOnEmpty = true;
-  }
-  演出実行(メッセージID);
-};
-
-const 演出実行 = (メッセージID: string) => {
-  const state = 演出状態Map.get(メッセージID);
-  if (!state || state.running || !state.ready) return;
-  if (state.queue.length === 0) {
-    if (state.finalizeOnEmpty) {
-      // カーソルを削除
-      if (state.cursorSpan && state.cursorSpan.parentNode) {
-        state.cursorSpan.remove();
-      }
-      // 明滅タイマーをクリア
-      if ((state as any).blinkInterval) {
-        clearInterval((state as any).blinkInterval);
-      }
-      console.log(`[チャット演出] ${メッセージID}: 完了（カーソル削除）`);
-      演出状態Map.delete(メッセージID);
-      最下部スクロール();
-    }
-    return;
-  }
-  state.running = true;
-  const chunk = state.queue.shift() ?? '';
-  const { interval, batch } = 速度設定(chunk.length);
-  let index = 0;
-
-  const tick = () => {
-    if (演出状態Map.get(メッセージID) !== state) return;
-    const end = Math.min(index + batch, chunk.length);
-    if (end > index) {
-      state.textSpan.textContent += chunk.slice(index, end);
-      index = end;
-      nextTick(() => 最下部スクロール());
-    }
-    if (index >= chunk.length) {
-      state.running = false;
-      nextTick(() => 最下部スクロール());
-      演出実行(メッセージID);
-      return;
-    }
-    window.setTimeout(tick, interval);
-  };
-
-  tick();
-};
+// 本文を失わずに DOM 準備を待ち、描画時だけスクロールする。
+const 演出 = メッセージ演出管理({
+  描画後: fn => { void nextTick(fn) },
+  表示先: id => document.getElementById(id)?.querySelector<HTMLElement>('.bubble-content'),
+  表示更新: () => 最下部スクロール(),
+})
+const 演出準備 = 演出.準備
+const 演出キュー追加 = 演出.追加
+const 全演出停止 = 演出.停止
 
 const ターミナルメッセージ追加 = (role: メッセージ['role'], 内容: string, 追加オプション?: Partial<メッセージ>, finalize = true) => {
   const メッセージID = 新規メッセージID();
@@ -328,14 +211,8 @@ const ターミナルメッセージ追加 = (role: メッセージ['role'], 内
       break;
   }
 
-  nextTick(() => {
-    const メッセージ要素 = document.getElementById(メッセージID);
-    if (!メッセージ要素) return;
-    const bubbleElement = メッセージ要素.querySelector('.bubble-content') as HTMLElement | null;
-    if (!bubbleElement) return;
-    演出初期化(メッセージID, bubbleElement, カーソル色);
-    演出キュー追加(メッセージID, 内容, finalize);
-  });
+  演出準備(メッセージID, カーソル色, false)
+  演出キュー追加(メッセージID, 内容, finalize);
 };
 
 // WebSocketイベントハンドラ
@@ -368,8 +245,7 @@ const ウェルカム受信処理 = (受信データ: any) => {
   const 内容 = 受信内容文字列(受信データ);
   if (!内容) return;
   // 再接続で送られる履歴は置換し、復元だけではパネルを切り替えない。
-  for (const state of 演出状態Map.values()) clearInterval((state as any).blinkInterval);
-  演出状態Map.clear();
+  全演出停止()
   メッセージ一覧.value = [];
   ストリームメッセージID = null;
   ウェルカムテキスト受信済み.value = false;
@@ -470,60 +346,47 @@ const 音声出力受信処理 = (受信データ: any) => {
 // ストリーム表示用の一時メッセージID
 let ストリームメッセージID: string | null = null;
 
+function ストリーム演出終了() {
+  if (ストリームメッセージID) {
+    演出キュー追加(ストリームメッセージID, '', true)
+    const target = メッセージ一覧.value.find(msg => msg.id === ストリームメッセージID)
+    if (target) target.isCollapsed = true
+  }
+  ストリームメッセージID = null
+}
+
+function ストリーム演出開始() {
+  const id = `stream-${新規メッセージID()}`
+  ストリームメッセージID = id
+  メッセージ一覧.value.push({ role: 'output_text', content: '', id, kind: 'text', render: 'effect', isStream: true })
+  演出準備(id, '#00ff00', true)
+  return id
+}
+
 const 出力ストリーム受信処理 = (受信データ: any) => {
   表示時アクティブ化();
   const 内容 = 受信内容文字列(受信データ);
   if (!内容) return;
   const 制御種別 = AIストリーム制御判定(内容);
 
-  // 処理開始
   if (制御種別 === '開始') {
-    const メッセージID = `stream-${新規メッセージID()}`;
-    ストリームメッセージID = メッセージID;
-    メッセージ一覧.value.push({
-      role: 'output_text',
-      content: '',
-      id: メッセージID,
-      kind: 'text',
-      render: 'effect',
-      isStream: true
-    });
-    nextTick(() => {
-      const メッセージ要素 = document.getElementById(メッセージID);
-      if (!メッセージ要素) return;
-      const bubbleElement = メッセージ要素.querySelector('.bubble-content') as HTMLElement | null;
-      if (!bubbleElement) return;
-      演出初期化(メッセージID, bubbleElement);
-    });
-    return;
+    ストリーム演出終了()
+    ストリーム演出開始()
+    return
   }
 
-  // 処理終了・処理中断（制御コード自体は表示しない）
   if (制御種別 === '終了' || 制御種別 === '中断') {
-    const 対象メッセージ = メッセージ一覧.value.find(m => m.id === ストリームメッセージID);
-    if (対象メッセージ) {
-      対象メッセージ.isCollapsed = true;
-    }
-    if (ストリームメッセージID) {
-      演出キュー追加(ストリームメッセージID, '', true);
-    }
-    ストリームメッセージID = null;
-    最下部スクロール();
-    return;
+    ストリーム演出終了()
+    最下部スクロール()
+    return
   }
 
-  const 表示内容 = AIストリーム表示内容(内容);
-  if (!表示内容) return;
-
-  // ストリーム内容を追加
-  const 対象メッセージ = メッセージ一覧.value.find(m => m.id === ストリームメッセージID);
-  if (対象メッセージ) {
-    対象メッセージ.content += `${表示内容}\n`;
-    if (ストリームメッセージID) {
-      演出キュー追加(ストリームメッセージID, `${表示内容}\n`, false);
-    }
-    最下部スクロール();
-  }
+  const 表示内容 = AIストリーム表示内容(内容)
+  if (!表示内容) return
+  const id = ストリームメッセージID ?? ストリーム演出開始()
+  const target = メッセージ一覧.value.find(m => m.id === id)
+  if (target) target.content += `${表示内容}\n`
+  演出キュー追加(id, `${表示内容}\n`, false)
 };
 
 // 折りたたみ/展開切り替え
@@ -683,6 +546,7 @@ const WSハンドラ解除 = (クライアント?: IWebSocketClient | null) => {
   console.log(`[チャット] ハンドラー削除完了 (チャンネル=${ch})`);
 };
 
+let 出力状態購読解除: (() => void) | undefined;
 const 出力ソケット接続 = async () => {
   const チャンネル = プロパティ.チャンネル ?? '0';
   if (!セッションID.value) {
@@ -692,14 +556,23 @@ const 出力ソケット接続 = async () => {
 
   const wsUrl = createWebSocketUrl('/core/ws/AIコア');
   出力WebSocket.value = new AIWebSocket(wsUrl, セッションID.value, チャンネル);
-  WSハンドラ登録(出力WebSocket.value);
+  const client = 出力WebSocket.value;
+  WSハンドラ登録(client);
+  出力状態購読解除 = client.onStateChange(connected => {
+    if (出力WebSocket.value !== client) return;
+    出力接続済み.value = connected;
+    if (!connected) ストリーム演出終了();
+  });
 
   try {
-    await 出力WebSocket.value.connect();
+    await client.connect();
+    if (出力WebSocket.value !== client) return;
     出力接続済み.value = true;
     console.log(`[チャット] 出力ソケット接続完了 (チャンネル=${チャンネル})`);
   } catch (error) {
+    if (出力WebSocket.value !== client) return;
     出力接続済み.value = false;
+    ストリーム演出終了();
     console.error('[チャット] 出力ソケット接続エラー:', error);
   }
 };
@@ -721,15 +594,18 @@ onMounted(() => {
 });
 
 watch(() => プロパティ.セッションID, (新ID, 旧ID) => {
-  if (!新ID || 新ID === 旧ID) return;
+  if (新ID === 旧ID) return;
+  ストリーム演出終了()
   ウェルカムテキスト受信済み.value = false;
   if (出力WebSocket.value) {
     WSハンドラ解除(出力WebSocket.value);
+    出力状態購読解除?.();
+    出力状態購読解除 = undefined;
     出力WebSocket.value.disconnect();
     出力WebSocket.value = null;
     出力接続済み.value = false;
   }
-  出力ソケット接続();
+  if (新ID) 出力ソケット接続();
 });
 
 watch(
@@ -749,14 +625,13 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', テキストエリア自動調整);
   if (出力WebSocket.value) {
     WSハンドラ解除(出力WebSocket.value);
+    出力状態購読解除?.();
+    出力状態購読解除 = undefined;
     出力WebSocket.value.disconnect();
     出力WebSocket.value = null;
   }
   出力接続済み.value = false;
-  for (const state of 演出状態Map.values()) {
-    clearInterval((state as any).blinkInterval)
-  }
-  演出状態Map.clear();
+  全演出停止()
 });
 
 // メッセージ送信

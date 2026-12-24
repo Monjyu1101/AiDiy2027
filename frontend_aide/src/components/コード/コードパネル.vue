@@ -317,6 +317,9 @@ function receive(packet) {
     if (!packet.信頼済み || packet.実行中 || packet.モデル変更中 || state.接続世代 !== packet.接続世代) invalidateFiles();
     if (packet.実行中 && !state.実行中) { predictionReply = false; predictionFailed = false; cancelPrediction(); replyFold.started(); }
     else if (!packet.実行中 && state.実行中) replyFold.finished();
+    // ホストの終了状態を受け取れば、ストリーム終端が来なくても停止できる。
+    if (!packet.実行中 && state.実行中) stream.value?.finish();
+    if (packet.実行中 && !state.実行中 && !(packet.進捗 || []).length) stream.value?.sync('', true);
     const confirmed = confirmsConversationChange(packet);
     const previous = state.メッセージ.map(item => `${item.種別}:${item.本文}`);
     if (first || changed) { revision++; arrivals.reset(); }

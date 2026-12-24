@@ -28,6 +28,9 @@ test('他moduleのassetsが無い隔離環境でもビルド/manifest照合と�
     for (const entry of ['package.json', 'package-lock.json', 'scripts', 'panel']) {
       await cp(join(root, entry), join(folder, entry), { recursive: true });
     }
+    const sharedSource = 'frontend_aide/host/src/arrival-effect.ts';
+    await mkdir(join(repository, 'frontend_aide/host/src'), { recursive: true });
+    await cp(join(root, '../..', sharedSource), join(repository, sharedSource));
     await symlink(join(root, 'node_modules'), join(folder, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
     const run = (script: string) => spawnSync(process.execPath, [join(folder, 'scripts', script)], { cwd: folder, encoding: 'utf8' });
     assert.equal(run('verify-panel.mjs').status, 0);
@@ -40,7 +43,7 @@ test('他moduleのassetsが無い隔離環境でもビルド/manifest照合と�
     assert.equal(built.status, 0, built.stderr);
     assert.equal(run('verify-panel.mjs').status, 0);
     // 配布物と元ソースのどちらの変更も、再ビルド前には拒否する。
-    for (const entry of ['panel/view.js', 'panel/components/接続/接続パネル.vue', 'panel/titlebar.css']) {
+    for (const entry of ['panel/view.js', 'panel/components/接続/接続パネル.vue', 'panel/titlebar.css', '../../' + sharedSource]) {
       const path = join(folder, entry);
       const original = await readFile(path, 'utf8');
       await writeFile(path, original + '\n// changed fixture\n');

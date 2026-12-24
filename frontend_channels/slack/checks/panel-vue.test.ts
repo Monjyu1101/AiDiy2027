@@ -259,3 +259,28 @@ test('接続バーは起動・接続色変更・表示復帰で絶対時刻へ�
     assert.equal(restarts, 3, '終了後のイベントを解除する');
   } finally { f.window.Date.now = originalNow; if (!disposed) await f.dispose(); }
 });
+
+
+test('配布画面の発言は最新20行に制限し、切断で進行中の表示を取り消す', async () => {
+  const f = fixture();
+  try {
+    await flush();
+    await f.emit('State', { phase: 'connected' });
+    const rows = Array.from({ length: 51 }, (_, n) => `${n + 1} ${'本文😀'.repeat(12)}\n`);
+    const text = rows.join('');
+    await f.emit('Activity', { role: 'ai', who: 'AiDiy', text });
+    await f.tick(920);
+    const area = f.get('stage-text');
+    assert.deepEqual(Array.from(area.querySelectorAll('[data-anchor-number]'), (node: any) => +node.dataset.anchorNumber), Array.from({ length: 20 }, (_, i) => i + 32));
+    assert.equal(area.querySelector('.terminal-settled').textContent, rows.slice(0, 31).join(''));
+    await f.tick(1500);
+    assert.equal(area.textContent, text);
+    assert.equal(area.querySelectorAll('.terminal-cursor').length, 0);
+    await f.emit('Activity', { role: 'user', who: '利用者', text });
+    await f.tick(600);
+    await f.emit('State', { phase: 'idle' });
+    await f.tick(2000);
+    assert.equal(area.textContent, '');
+    assert.equal(f.get('stage-message').hidden, true);
+  } finally { await f.dispose(); }
+});

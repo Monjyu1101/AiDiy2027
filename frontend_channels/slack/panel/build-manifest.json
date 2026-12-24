@@ -1,19 +1,20 @@
 {
+  "../../frontend_aide/host/src/arrival-effect.ts": "635a07e82dd4dfe845639e1b21694be6837c2dc39a1b5f52154f4cb8f8cc9ea1",
   "package-lock.json": "002bd21ab15893cfe16e7e4ff12faf3bf8ca0b660800ad3b2386d737893d4e80",
   "package.json": "fcb98127180ebfa382e25a8a67953987933c47cfa951fca7e8caa50c1732f6e5",
   "panel/AiDiy.png": "3b580e91b8e91a2accd55675c07f2b2b8c3c9cf85677da804ef6b74ae8267042",
   "panel/AiDiy_slack.png": "3ad4201ea8da4c3770bae87f7e15028fc7242abfa505a1adcfde9ce09ac35dd4",
   "panel/AiDiy_slack.svg": "176b6346a66e39c7c1fca4ce8995d7c69feb535ecf0872881f6bc0482ea1de69",
   "panel/THIRD_PARTY_NOTICES.txt": "991f108cf9b45856e7f9864d918cb66c1f6f9ab41f18dd885f0c95bf8aa10d12",
-  "panel/components/接続/パネル状態.js": "c28488dc0dec10dd7dedfd5e3725fbd1999a962a06a1df9c3705d5d97bf14d40",
-  "panel/components/接続/接続パネル.vue": "aefa95c8af77ed88315162fad9f6f89457c8dafa7e381034018cf30cba05687b",
+  "panel/components/接続/パネル状態.js": "822053448fa1c95c5fee5ec2e8026c6ca59ef39e9c6af10cae7785802497765a",
+  "panel/components/接続/接続パネル.vue": "e6a25af519fe479d48da0acc89fbc086dab33042e286d6e2fb6e33a70546dc72",
   "panel/components/接続/機能切替.vue": "2d9a368fef8e11b98cff072ade805e175eeb9beb0e4c0b5f12cbba889acf975b",
   "panel/components/接続/逃げるマーク.vue": "96a7fc27837d45e602566839e59761dd71858d496cac04b03f436ff907152f72",
   "panel/index.html": "3dc10b8a20cd588e1f4a76473ae4d991988a75d41500614ae53b118b4e85f855",
   "panel/main.js": "bc9b7ea29c435bf7e1beacbb15091a0b272447e787e614509610831952b54c21",
-  "panel/style.css": "e5a8e5edda53fb58e29a63d08f8ca43c90704c5ad7b05f8b1dfc050d59d13328",
+  "panel/style.css": "cacec764be70b10cb1498311b78944c6259f46d03effea5930167ab6ae362039",
   "panel/titlebar.css": "5d61d68094a9ddfa5c5271a96d19808bcbb664965f88cb9b249bd07d58e1aeb0",
-  "panel/view.js": "08a3d3de248f7ba1bab6a07b2a07ca668492a78f62bb0aa0ba492cbabc5f74fe",
+  "panel/view.js": "6819c1c11cddfe2d4bb0e03f402d473d5c103bc8f811f28d31c2d02127939aa5",
   "scripts/build-panel.mjs": "9d787646a2a8207531123de3d19ad5f6c8fa8461775bdf7a89e129c2b1ee4995",
-  "scripts/verify-panel.mjs": "d3057955dc7e155caf8d61f5bd4c43889c72280bf7b732b241a8c922e3b77c95"
+  "scripts/verify-panel.mjs": "7ca49452beaf44a1f3d8706ef9cf87a0be023a5e77b73af7f2fb2f0b4d08adf8"
 }

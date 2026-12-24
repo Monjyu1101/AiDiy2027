@@ -10,6 +10,7 @@
  * -------------------------------------------------------------------------
  */
 
+import { メッセージ演出管理 } from '../../../../../frontend_aide/host/src/arrival-effect.ts';
 import { computed, reactive, watch, watchEffect, nextTick } from 'vue';
 import { 音声表示 } from '../ライブ/音声表示.js';
 
@@ -22,7 +23,7 @@ export function パネル状態作成(api) {
   const モデル一覧 = reactive({}), 音声一覧 = reactive({});
   let 設定 = {}, 保存待ち = Promise.resolve(), 候補世代 = 0;
   let 終了済み = false, 状態通知済み = false, 状態案内 = false, 描画, 本文要素, 詳細要素;
-  let 入力タイマー, 消去タイマー, 音声Context, 音声世代 = 0, 操作世代 = 0, 退避;
+  let 消去タイマー, 音声Context, 音声世代 = 0, 操作世代 = 0, 退避;
   let 再生時刻 = { input: 0, output: 0 };
   const 解除 = [];
   const 画面 = reactive({
@@ -31,7 +32,7 @@ export function パネル状態作成(api) {
     // コードは Hermes / Pi から選択。モデルは auto / same / openai_oauth/gpt-… などの1つの文字列（aidiy_code・Slack 版と同じ）。
     コードCLI: 'aidiy_hermes', コードモデル: '', コードモデル候補: [], コード候補: ['aidiy_hermes', 'aidiy_pi'], コード一覧: {}, コード既定値: {}, フォルダ: {},
     案内: 'Live・コードとも、最後に選んだモデルを次回も使用します。', 案内エラー: false,
-    発言表示: false, 発言消去中: false, 発言役割: 'ai', 発言者: '', 発言本文: '', 文字表示中: false,
+    発言表示: false, 発言消去中: false, 発言役割: 'ai', 発言者: '',
     モニター: false, モニター切替中: false, 設定表示: false,
     状態名: computed(() => !画面.読込済み && 画面.接続状態.phase === 'idle' ? '設定を読み込んでいます…' : 状態名[画面.接続状態.phase] || 画面.接続状態.phase),
     ライブ画面: computed(() => ['connected', 'reconnecting'].includes(画面.接続状態.phase)),
@@ -169,23 +170,22 @@ export function パネル状態作成(api) {
       }
     } catch { if (run === 候補世代) 案内表示('モデルの候補を取得できません。保存済みのモデルで接続できます。'); }
   }
+  const 発言演出 = メッセージ演出管理({
+    描画後: fn => { void nextTick(fn); },
+    表示先: () => 本文要素,
+    表示更新: () => { if (本文要素) 本文要素.scrollTop = 本文要素.scrollHeight; },
+  });
   function 発言消去() {
-    clearTimeout(入力タイマー); clearTimeout(消去タイマー);
-    画面.発言表示 = false; 画面.発言消去中 = false; 画面.文字表示中 = false;
+    発言演出.停止(); clearTimeout(消去タイマー);
+    if (本文要素) 本文要素.textContent = '';
+    画面.発言表示 = false; 画面.発言消去中 = false;
   }
   function 発言受信(value) {
     if (!画面.ライブ画面 || !value) return;
-    発言消去(); 画面.発言表示 = true; 画面.文字表示中 = true;
+    発言消去(); 画面.発言表示 = true;
     画面.発言役割 = value.role === 'user' ? 'user' : 'ai'; 画面.発言者 = value.who;
-    画面.発言本文 = '';
-    const text = String(value.text || ''), batch = Math.max(1, Math.floor(text.length / 50) + 1);
-    let index = 0;
-    const tick = () => {
-      index = Math.min(index + batch, text.length); 画面.発言本文 = text.slice(0, index);
-      void nextTick(() => { if (本文要素) 本文要素.scrollTop = 本文要素.scrollHeight; });
-      if (index < text.length) 入力タイマー = setTimeout(tick, 10); else 画面.文字表示中 = false;
-    };
-    入力タイマー = setTimeout(tick, 500);
+    発言演出.準備('stage', 画面.発言役割 === 'user' ? '#fff' : '#00ff00', false);
+    発言演出.追加('stage', String(value.text || ''), true);
     消去タイマー = setTimeout(() => { 画面.発言消去中 = true; 消去タイマー = setTimeout(発言消去, 600); }, 60_000);
   }
   function モニター停止() {

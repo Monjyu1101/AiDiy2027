@@ -11,16 +11,35 @@ defineProps({ running: Boolean, hidden: Boolean });
 const emit = defineEmits(['resize']);
 const output = ref(), visible = ref(false), open = ref(false), title = ref('実行状況');
 let effect, draining, target = '', active = false;
-const scroll = () => { if (output.value) output.value.scrollTop = output.value.scrollHeight; emit('resize'); };
-function reset() { effect?.停止(); draining?.停止(); effect = draining = undefined; active = false; }
+let frame, frameWindow;
+const scroll = () => {
+  if (frame !== undefined) return;
+  const win = output.value?.ownerDocument.defaultView;
+  if (!win) return;
+  frameWindow = win;
+  frame = win.requestAnimationFrame(() => {
+    frame = frameWindow = undefined;
+    if (output.value) output.value.scrollTop = output.value.scrollHeight;
+    emit('resize');
+  });
+};
+function reset() {
+  effect?.停止(); draining?.停止(); effect = draining = undefined; active = false;
+  if (frame !== undefined) frameWindow?.cancelAnimationFrame(frame);
+  frame = frameWindow = undefined;
+}
+function finish() {
+  open.value = false;
+  if (effect) { draining = effect; effect = undefined; draining.追加('', true); }
+}
 function start() {
   reset(); active = true;
   effect = 演出初期化(output.value, { カーソル色: '#00ffff', isStream: true, 初期文字列: target ? target + '\n' : '', 表示更新: scroll, 完了: () => { active = false; draining = undefined; } });
 }
 function packet(content) {
   const control = streamControlOf(content);
-  if (control === 'start') { visible.value = true; title.value = ''; open.value = true; start(); }
-  else if (control === 'end' || control === 'cancel') { open.value = false; if (effect) { draining = effect; effect = undefined; draining.追加('', true); } }
+  if (control === 'start') { visible.value = true; title.value = ''; open.value = true; target = ''; start(); }
+  else if (control === 'end' || control === 'cancel') finish();
   else {
     const line = visibleStreamContent(content);
     if (!line) return;
@@ -37,7 +56,7 @@ function sync(text, direct = false) {
   if (!direct && (active || text === target)) return;
   target = text; visible.value = !!text; title.value = text.split('\n').at(-1)?.slice(0, 160) || '実行中…'; output.value.textContent = text; scroll();
 }
-defineExpose({ packet, sync, reset, visible });
+defineExpose({ packet, sync, reset, finish, visible });
 onBeforeUnmount(reset);
 </script>
 <template>

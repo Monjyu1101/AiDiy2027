@@ -11,7 +11,7 @@ const { text: source } = buildSync({
   entryPoints: [fileURLToPath(new URL('../host/src/arrival-effect.ts', import.meta.url))],
   format: 'esm', write: false,
 }).outputFiles[0];
-const { 演出初期化, 速度設定 } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+const { 演出初期化, 速度設定, メッセージ演出管理 } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
 
 function terminal({ stream = true, seed = '' } = {}) {
   let clock = 0, id = 0, completed = 0, updates = 0;
@@ -24,6 +24,8 @@ function terminal({ stream = true, seed = '' } = {}) {
         timers.set(++id, { fn, at: clock + delay, period: delay }); intervals.add(id); return id;
       },
       clearInterval(key) { intervals.delete(key); timers.delete(key); },
+      requestAnimationFrame(fn) { return this.setTimeout(fn, 16); },
+      cancelAnimationFrame(key) { this.clearTimeout(key); },
     },
     createElement() {
       return {
@@ -33,7 +35,7 @@ function terminal({ stream = true, seed = '' } = {}) {
         remove() { this.parent.children.splice(this.parent.children.indexOf(this), 1); },
       };
     },
-    createTextNode(data) { return { textContent: data, appendData(part) { this.textContent += part; } }; },
+    createTextNode(data) { return { textContent: data, get length() { return this.textContent.length; }, appendData(part) { this.textContent += part; } }; },
   };
   const output = doc.createElement(); output.ownerDocument = doc;
   const effect = 演出初期化(output, { カーソル色: '#00ffff', isStream: stream, 初期文字列: seed,
@@ -49,14 +51,20 @@ function terminal({ stream = true, seed = '' } = {}) {
     clock = deadline;
   }
   const textOf = node => node.textContent + (node.children || []).map(textOf).join('');
+  function nodes() { return output.children[0]?.children || []; }
+  function anchors() { return nodes().filter(row => row.className === 'terminal-effect-line'); }
   return {
-    effect, until, rows: () => output.children[0].children.map(textOf), text: () => textOf(output.children[0]),
+    output, effect, until, rows: () => [
+      ...(textOf(nodes()[0]).slice(seed.length).match(/[^\n]*\n|[^\n]+$/g) || []),
+      ...anchors().map(textOf),
+    ], text: () => textOf(output.children[0]),
     updates: () => updates, done: () => completed,
-    anchorNumbers: () => output.children[0].children.map(row => +row["data-anchor-number"]),
-    animatedAnchors: () => output.children[0].children.filter(row =>
+    anchorNumbers: () => anchors().map(row => +row["data-anchor-number"]),
+    animatedAnchors: () => anchors().filter(row =>
       row.children.some(node => node.className === 'terminal-cursor')).map(row => +row["data-anchor-number"]),
-    cursors: () => output.children[0].children.flatMap(row =>
+    cursors: () => anchors().flatMap(row =>
       row.children.filter(node => node.className === 'terminal-cursor').map(node => node.style.backgroundColor)),
+    timerCount: () => timers.size,
     idle: () => output.children.length === 1 && !timers.size && !intervals.size,
   };
 }
@@ -133,7 +141,7 @@ test('50行なら30番まで全文表示し、31〜50番ちょうど20行だけ�
   s.until(30); assert.deepEqual(s.rows().slice(0, 30), rows.slice(0, 30));
   assert.ok(s.animatedAnchors().every(id => id >= 31));
   s.until(65); assert.deepEqual(s.animatedAnchors(), Array.from({ length: 20 }, (_, i) => i + 31));
-  assert.deepEqual(s.anchorNumbers(), Array.from({ length: 50 }, (_, i) => i + 1));
+  assert.deepEqual(s.anchorNumbers(), Array.from({ length: 20 }, (_, i) => i + 31));
   s.until(doneAt - 1); assert.equal(s.done(), 0); assert.notEqual(s.rows().at(-1), rows.at(-1));
   s.until(doneAt); assert.deepEqual(s.rows(), rows); assert.equal(s.done(), 1); assert.ok(s.idle());
 });
@@ -197,7 +205,7 @@ test('2,300行の一括受信でも古い行の順序を保ち、最新20行だ�
   rows.forEach(row => s.effect.追加(row));
   s.effect.追加('', true);
   s.until(30); assert.deepEqual(s.rows().slice(0,2280), rows.slice(0,2280));
-  assert.ok(s.rows().length < 2300); assert.ok(s.animatedAnchors().every(id=>id>2280)); assert.equal(s.done(), 0);
+  assert.ok(s.anchorNumbers().length <= 20); assert.ok(s.animatedAnchors().every(id=>id>2280)); assert.equal(s.done(), 0);
   s.until(60000);
   assert.deepEqual(s.rows(), rows); assert.equal(s.done(), 1); assert.ok(s.idle());
 });
@@ -210,4 +218,41 @@ test('会話切り替えで待機・並行描画・カーソルを止め、古�
   s.effect.追加('旧会話の続き\n');
   s.until(1000);
   assert.equal(s.text(), visible); assert.equal(s.done(), 0); assert.deepEqual(s.cursors(), []); assert.ok(s.idle());
+});
+
+test('細切れの1行と終端欠落でも描画と点滅が止まり、遅れて来た次の本文を表示できる', () => {
+  const s = terminal();
+  for (let i = 0; i < 1500; i++) s.effect.追加('文');
+  s.until(250);
+  assert.equal(s.text(), '文'.repeat(1500));
+  assert.equal(s.done(), 0);
+  assert.equal(s.timerCount(), 0);
+  s.effect.追加('😀の次\n', true);
+  s.until(500);
+  assert.equal(s.text(), '文'.repeat(1500) + '😀の次\n');
+  assert.equal(s.done(), 1);
+  assert.ok(s.idle());
+});
+
+test('描画前に届いた本文と終端を保ち、停止した発言は遅れても再生成しない', () => {
+  const s = terminal();
+  s.effect.停止();
+  let updates = 0;
+  const mounts = [];
+  const display = メッセージ演出管理({
+    描画後: fn => mounts.push(fn), 表示先: () => s.output, 表示更新: () => updates++,
+  });
+  display.準備('取消', '#fff', true);
+  display.追加('取消', '出してはいけない', false);
+  display.停止();
+  mounts.shift()();
+  assert.equal(s.timerCount(), 0);
+  display.準備('新規', '#fff', true);
+  display.追加('新規', '最初\n', false);
+  display.追加('新規', '最後', true);
+  mounts.shift()();
+  s.until(120);
+  assert.equal(s.text(), '最初\n最後');
+  assert.ok(updates > 0);
+  assert.ok(s.idle());
 });

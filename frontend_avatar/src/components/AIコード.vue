@@ -11,6 +11,7 @@
 -->
 
 <script setup lang="ts">
+import { メッセージ演出管理 } from '../../../frontend_aide/host/src/arrival-effect'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import apiClient from '@/api/client'
 import { AI_WS_ENDPOINT } from '@/api/config'
@@ -97,18 +98,15 @@ let 出力状態購読解除: (() => void) | null = null
 let メッセージID連番 = 0
 let ストリームメッセージID: string | null = null
 
-type 演出状態 = {
-  textSpan: HTMLElement
-  cursorSpan: HTMLElement
-  queue: string[]
-  running: boolean
-  ready: boolean
-  finalizeOnEmpty: boolean
-  isStream: boolean
-  blinkInterval: ReturnType<typeof setInterval>
-}
-
-const 演出状態Map = new Map<string, 演出状態>()
+// 本文を失わずに DOM 準備を待ち、描画時だけスクロールする。
+const 演出 = メッセージ演出管理({
+  描画後: fn => { void nextTick(fn) },
+  表示先: id => document.getElementById(id)?.querySelector<HTMLElement>('.content-area'),
+  表示更新: () => 最下部スクロール(),
+})
+const 演出準備 = 演出.準備
+const 演出キュー追加 = 演出.追加
+const 全演出停止 = 演出.停止
 
 function 最下部スクロール() {
   nextTick(() => {
@@ -122,13 +120,6 @@ function 新規メッセージID() {
   return `code-${プロパティ.チャンネル}-${プロパティ.セッションID || 'nosession'}-${メッセージID連番++}`
 }
 
-function 速度設定(文字数: number, isStream: boolean) {
-  if (isStream) {
-    return { interval: 2, batch: Math.max(8, Math.floor(文字数 / 12) + 2) }
-  }
-  return { interval: 10, batch: Math.floor(文字数 / 50) + 1 }
-}
-
 function カーソル色取得(role: 行種別) {
   switch (role) {
     case 'input_text':
@@ -140,99 +131,6 @@ function カーソル色取得(role: 行種別) {
     default:
       return '#00ff00'
   }
-}
-
-function 演出初期化(メッセージID: string, 表示領域: HTMLElement, カーソル色: string, isStream: boolean) {
-  表示領域.innerHTML = ''
-
-  const textSpan = document.createElement('span')
-  textSpan.className = 'terminal-text'
-  表示領域.appendChild(textSpan)
-
-  const cursorSpan = document.createElement('span')
-  cursorSpan.className = 'terminal-cursor'
-  cursorSpan.textContent = '\u0020'
-  cursorSpan.style.display = 'inline-block'
-  cursorSpan.style.width = '8px'
-  cursorSpan.style.backgroundColor = カーソル色
-  cursorSpan.style.color = '#000000'
-  表示領域.appendChild(cursorSpan)
-
-  let blinkVisible = true
-  const blinkInterval = setInterval(() => {
-    cursorSpan.style.backgroundColor = blinkVisible ? 'transparent' : カーソル色
-    blinkVisible = !blinkVisible
-  }, 300)
-
-  演出状態Map.set(メッセージID, {
-    textSpan,
-    cursorSpan,
-    queue: [],
-    running: false,
-    ready: false,
-    finalizeOnEmpty: false,
-    isStream,
-    blinkInterval,
-  })
-
-  最下部スクロール()
-
-  window.setTimeout(() => {
-    const state = 演出状態Map.get(メッセージID)
-    if (!state) return
-    state.ready = true
-    演出実行(メッセージID)
-  }, isStream ? 30 : 500)
-}
-
-function 演出キュー追加(メッセージID: string, 文字列: string, finalize: boolean) {
-  const state = 演出状態Map.get(メッセージID)
-  if (!state) return
-  if (文字列) {
-    state.queue.push(文字列)
-  }
-  if (finalize) {
-    state.finalizeOnEmpty = true
-  }
-  演出実行(メッセージID)
-}
-
-function 演出実行(メッセージID: string) {
-  const state = 演出状態Map.get(メッセージID)
-  if (!state || state.running || !state.ready) return
-
-  if (state.queue.length === 0) {
-    if (!state.finalizeOnEmpty) return
-    state.cursorSpan.remove()
-    clearInterval(state.blinkInterval)
-    演出状態Map.delete(メッセージID)
-    最下部スクロール()
-    return
-  }
-
-  state.running = true
-  const chunk = state.queue.shift() ?? ''
-  const { interval, batch } = 速度設定(chunk.length, state.isStream)
-  let index = 0
-
-  const tick = () => {
-    if (演出状態Map.get(メッセージID) !== state) return
-    const end = Math.min(index + batch, chunk.length)
-    if (end > index) {
-      state.textSpan.textContent += chunk.slice(index, end)
-      index = end
-      nextTick(最下部スクロール)
-    }
-    if (index >= chunk.length) {
-      state.running = false
-      nextTick(最下部スクロール)
-      演出実行(メッセージID)
-      return
-    }
-    window.setTimeout(tick, interval)
-  }
-
-  tick()
 }
 
 function ファイルメッセージ追加(role: 行種別, fileName?: string | null, thumbnail?: string | null) {
@@ -259,13 +157,8 @@ function ターミナルメッセージ追加(role: 行種別, 内容: string, �
     ...(追加オプション || {}),
   })
 
-  nextTick(() => {
-    const メッセージ要素 = document.getElementById(メッセージID)
-    const bubbleElement = メッセージ要素?.querySelector('.content-area') as HTMLElement | null
-    if (!bubbleElement) return
-    演出初期化(メッセージID, bubbleElement, カーソル色取得(role), Boolean(追加オプション?.isStream))
-    演出キュー追加(メッセージID, 内容, finalize)
-  })
+  演出準備(メッセージID, カーソル色取得(role), Boolean(追加オプション?.isStream))
+  演出キュー追加(メッセージID, 内容, finalize)
 }
 
 function 受信内容文字列(message: Record<string, unknown>) {
@@ -278,8 +171,7 @@ function ウェルカム処理(message: Record<string, unknown>) {
   const 内容 = 受信内容文字列(message)
   if (内容) {
     // 接続時に再送される履歴は置き換え、履歴だけではタブを切り替えない。
-    for (const state of 演出状態Map.values()) clearInterval(state.blinkInterval)
-    演出状態Map.clear()
+    全演出停止()
     メッセージ一覧.value = []
     ストリームメッセージID = null
     ウェルカムテキスト受信済み.value = false
@@ -334,6 +226,7 @@ function 出力ファイル受信処理(message: Record<string, unknown>) {
 }
 
 function cancel_run受信処理(message: Record<string, unknown>) {
+  ストリーム演出終了()
   表示時アクティブ化()
   const 内容 = 受信内容文字列(message)
   if (内容) {
@@ -360,6 +253,16 @@ function update_info受信処理(message: Record<string, unknown>) {
   更新ファイルダイアログ表示.value = true
 }
 
+function ストリーム演出終了() {
+  if (ストリームメッセージID) {
+    演出キュー追加(ストリームメッセージID, '', true)
+    const target = メッセージ一覧.value.find(msg => msg.id === ストリームメッセージID)
+    if (target) target.isCollapsed = true
+  }
+  ストリームメッセージID = null
+  ストリーム受信中.value = false
+}
+
 function 出力ストリーム受信処理(message: Record<string, unknown>) {
   表示時アクティブ化()
   const 内容 = 受信内容文字列(message)
@@ -367,6 +270,7 @@ function 出力ストリーム受信処理(message: Record<string, unknown>) {
   const 制御種別 = AIストリーム制御判定(内容)
 
   if (制御種別 === '開始') {
+    ストリーム演出終了()
     const メッセージID = 新規メッセージID()
     ストリームメッセージID = メッセージID
     ストリーム受信中.value = true
@@ -381,26 +285,14 @@ function 出力ストリーム受信処理(message: Record<string, unknown>) {
       isCollapsed: false,
     })
 
-    nextTick(() => {
-      const メッセージ要素 = document.getElementById(メッセージID)
-      const bubbleElement = メッセージ要素?.querySelector('.content-area') as HTMLElement | null
-      if (!bubbleElement) return
-      演出初期化(メッセージID, bubbleElement, '#00ffff', true)
-    })
+    演出準備(メッセージID, '#00ffff', true)
     return
   }
 
   if (制御種別 === '終了' || 制御種別 === '中断') {
-    if (ストリームメッセージID) {
-      演出キュー追加(ストリームメッセージID, '', true)
-      const target = メッセージ一覧.value.find((msg) => msg.id === ストリームメッセージID)
-      if (target) {
-        target.isCollapsed = true
-      }
-    }
-    ストリームメッセージID = null
-    ストリーム受信中.value = false
+    ストリーム演出終了()
     送信中.value = false
+    最下部スクロール()
     return
   }
 
@@ -425,13 +317,8 @@ function 出力ストリーム受信処理(message: Record<string, unknown>) {
     isCollapsed: false,
   })
 
-  nextTick(() => {
-    const メッセージ要素 = document.getElementById(メッセージID)
-    const bubbleElement = メッセージ要素?.querySelector('.content-area') as HTMLElement | null
-    if (!bubbleElement) return
-    演出初期化(メッセージID, bubbleElement, '#00ffff', true)
-    演出キュー追加(メッセージID, `${表示内容}\n`, false)
-  })
+  演出準備(メッセージID, '#00ffff', true)
+  演出キュー追加(メッセージID, `${表示内容}\n`, false)
 }
 
 function 表示時アクティブ化() {
@@ -478,6 +365,7 @@ async function 出力ソケット接続() {
   出力WebSocket.value = socket
   出力状態購読解除 = socket.onStateChange((connected) => {
     出力接続済み.value = connected
+    if (!connected) ストリーム演出終了()
   })
   WSハンドラ登録(socket)
   try {
@@ -714,6 +602,7 @@ watch(入力テキスト, () => {
 })
 
 watch(() => プロパティ.セッションID, (sessionId) => {
+  ストリーム演出終了()
   if (sessionId) {
     void 出力ソケット接続()
     return
@@ -754,10 +643,7 @@ onBeforeUnmount(() => {
     出力WebSocket.value = null
     出力状態購読解除 = null
   }
-  for (const state of 演出状態Map.values()) {
-    clearInterval(state.blinkInterval)
-  }
-  演出状態Map.clear()
+  全演出停止()
 })
 
 defineExpose({

@@ -17,7 +17,7 @@ import UpdateFilesDialog from '../dialog/更新ファイル一覧.vue';
 import FileContentDialog from '../dialog/ファイル内容表示.vue';
 import apiClient from '@/api/client';
 import { AIストリーム制御判定, AIストリーム表示内容 } from '@/utils/AIストリーム制御';
-import { 演出初期化 as 共通ターミナル演出, type ターミナル演出 } from '../../../../../frontend_aide/host/src/arrival-effect';
+import { メッセージ演出管理 } from '../../../../../frontend_aide/host/src/arrival-effect';
 
 const プロパティ = defineProps<{
   セッションID?: string;
@@ -253,50 +253,15 @@ const ファイルメッセージ追加 = (role: メッセージ['role'], fileNa
   最下部スクロール();
 };
 
-type 演出状態 = {
-  effect?: ターミナル演出;
-  描画前の受信: string[];
-  終了済み: boolean;
-};
-
-const 演出状態Map = new Map<string, 演出状態>();
-
-const 演出準備 = (メッセージID: string, カーソル色: string, isStream: boolean) => {
-  // 最初のDOM描画を待っている間にもWebSocketの本文と終了を受け取れるよう、先に受け口を作る。
-  const state: 演出状態 = { 描画前の受信: [], 終了済み: false };
-  演出状態Map.set(メッセージID, state);
-  nextTick(() => {
-    if (演出状態Map.get(メッセージID) !== state) return;
-    const area = コンテンツ領域.value?.querySelector<HTMLElement>(
-      `#${CSS.escape(メッセージID)} .content-area`);
-    if (!area) {
-      演出状態Map.delete(メッセージID);
-      return;
-    }
-    state.effect = 共通ターミナル演出(area, {
-      カーソル色, isStream, 表示更新: 最下部スクロール,
-      完了: () => {
-        if (演出状態Map.get(メッセージID) === state) 演出状態Map.delete(メッセージID);
-      },
-    });
-    for (const 受信文字列 of state.描画前の受信) state.effect.追加(受信文字列);
-    state.描画前の受信.length = 0;
-    if (state.終了済み) state.effect.追加('', true);
-  });
-};
-
-const 演出キュー追加 = (メッセージID: string, 文字列: string, finalize: boolean) => {
-  const state = 演出状態Map.get(メッセージID);
-  if (!state || state.終了済み) return;
-  if (finalize) state.終了済み = true;
-  if (state.effect) state.effect.追加(文字列, finalize);
-  else if (文字列) state.描画前の受信.push(文字列);
-};
-
-const 全演出停止 = () => {
-  for (const state of 演出状態Map.values()) state.effect?.停止();
-  演出状態Map.clear();
-};
+// 本文を失わずに DOM 準備を待ち、描画時だけスクロールする。
+const 演出 = メッセージ演出管理({
+  描画後: fn => { void nextTick(fn) },
+  表示先: id => document.getElementById(id)?.querySelector<HTMLElement>('.content-area'),
+  表示更新: () => 最下部スクロール(),
+})
+const 演出準備 = 演出.準備
+const 演出キュー追加 = 演出.追加
+const 全演出停止 = 演出.停止
 
 const カーソル色取得 = (role: メッセージ['role']): string => {
   switch (role) {
@@ -318,7 +283,7 @@ const ターミナルメッセージ追加 = (role: メッセージ['role'], 内
     ...(追加オプション || {})
   });
 
-  演出準備(メッセージID, カーソル色取得(role), false);
+  演出準備(メッセージID, カーソル色取得(role), Boolean(追加オプション?.isStream));
   演出キュー追加(メッセージID, 内容, finalize);
 };
 
@@ -328,6 +293,7 @@ const 行追加 = (text: string) => {
 };
 
 const cancel_run受信処理 = (受信データ: any) => {
+  ストリーム演出終了()
   表示時アクティブ化();
   const 内容 = 受信内容文字列(受信データ);
   if (!内容) return;
@@ -452,6 +418,7 @@ const ストリーム演出開始 = () => {
 };
 
 const ストリーム演出終了 = () => {
+  ストリーム受信中.value = false;
   if (!ストリームメッセージID) return;
   演出キュー追加(ストリームメッセージID, '', true);
   const 対象 = メッセージ一覧.value.find(m => m.id === ストリームメッセージID);
@@ -640,6 +607,7 @@ const WSハンドラ解除 = (client?: IWebSocketClient | null) => {
   console.log(`[AIコード${ch}] ハンドラ削除完了`);
 };
 
+let 出力状態購読解除: (() => void) | undefined;
 const 出力ソケット接続 = async () => {
   const チャンネル = プロパティ.チャンネル ?? '0';
   if (!セッションID.value) {
@@ -651,6 +619,11 @@ const 出力ソケット接続 = async () => {
   出力WebSocket.value = new AIWebSocket(wsUrl, セッションID.value, チャンネル);
   const client = 出力WebSocket.value;
   WSハンドラ登録(client);
+  出力状態購読解除 = client.onStateChange(connected => {
+    if (出力WebSocket.value !== client) return;
+    出力接続済み.value = connected;
+    if (!connected) ストリーム演出終了();
+  });
 
   try {
     await client.connect();
@@ -660,6 +633,7 @@ const 出力ソケット接続 = async () => {
   } catch (error) {
     if (出力WebSocket.value !== client) return;
     出力接続済み.value = false;
+    ストリーム演出終了();
     console.error(`[AIコード${チャンネル}] 出力ソケット接続エラー:`, error);
   }
 };
@@ -694,6 +668,8 @@ watch(() => プロパティ.セッションID, (newId, oldId) => {
   ウェルカムテキスト受信済み.value = false;
   if (出力WebSocket.value) {
     WSハンドラ解除(出力WebSocket.value);
+    出力状態購読解除?.();
+    出力状態購読解除 = undefined;
     出力WebSocket.value.disconnect();
     出力WebSocket.value = null;
     出力接続済み.value = false;
@@ -706,6 +682,8 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', テキストエリア自動調整);
   if (出力WebSocket.value) {
     WSハンドラ解除(出力WebSocket.value);
+    出力状態購読解除?.();
+    出力状態購読解除 = undefined;
     出力WebSocket.value.disconnect();
     出力WebSocket.value = null;
   }

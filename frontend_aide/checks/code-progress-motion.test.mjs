@@ -22,7 +22,7 @@ function fixture(provider = 'aidiy_hermes', host = false) {
   const script = compileScript(descriptor, { id: 'code', genDefaultAs: 'component' });
   const template = compileTemplate({ source: descriptor.template.content, filename: 'CodePanel.vue', id: 'code', compilerOptions: { bindingMetadata: script.bindings } });
   assert.deepEqual(template.errors, []);
-  const module = { exports: {} }, unmounted = [], calls = [], streamPackets = [];
+  const module = { exports: {} }, unmounted = [], calls = [], streamPackets = [], streamFinishes = [];
   let receive;
   const noop = () => {};
   vm.runInNewContext(transformSync(script.content + '\n' + template.code + '\ncomponent.render=render;module.exports=component;', { format: 'cjs' }).code, {
@@ -36,11 +36,11 @@ function fixture(provider = 'aidiy_hermes', host = false) {
   });
   const scope = vue.effectScope(), component = module.exports, props = { host };
   const data = scope.run(() => component.setup(props, { expose() {} }));
-  data.stream.value = { sync: noop, reset: noop, packet: text => streamPackets.push(text) };
+  data.stream.value = { sync: noop, reset: noop, finish: () => streamFinishes.push(true), packet: text => streamPackets.push(text) };
   let snapshot = { type: 'state', 会話ID: 'one', 作業フォルダ: { パス: '/project' }, 信頼済み: true, 接続済み: true, 実行中: false, 進捗: [], メッセージ: [], 履歴: [], provider };
   const walk = (node, predicate) => { if (predicate(node)) return node; for (const child of Array.isArray(node?.children) ? node.children : []) { const found = walk(child, predicate); if (found) return found; } };
   const rendered = () => component.render({ $slots: {} }, [], props, vue.proxyRefs(data), {}, {});
-  return { data, calls, streamPackets, receive,
+  return { data, calls, streamPackets, streamFinishes, receive,
     async state(change = {}) { snapshot = { ...snapshot, ...change }; receive(structuredClone(snapshot)); await flush(); },
     motion: () => walk(rendered(), node => node?.type === 'form').props.class.includes('running'),
     input: () => walk(rendered(), node => node?.type === 'textarea'),
@@ -124,5 +124,20 @@ test('Code: 本文後100件の空白でも切替を維持し、同じ描画周�
     f.receive({ メッセージ識別: 'output_stream', メッセージ内容: '前回の遅延本文' });
     assert.equal(f.motion(), true);
     await flush(); assert.equal(f.motion(), true);
+  } finally { f.dispose(); }
+});
+
+
+test('Code: 終端パケットなしでも、ホストの実行終了で文字送りを終える', async () => {
+  const f = fixture();
+  try {
+    await f.state();
+    await f.state({ 実行中: true });
+    f.receive({ type: 'stream', メッセージ内容: '進捗' });
+    assert.equal(f.streamFinishes.length, 0);
+    await f.state({ 実行中: false, 進捗: ['進捗'] });
+    assert.equal(f.streamFinishes.length, 1);
+    await f.state({ 実行中: false });
+    assert.equal(f.streamFinishes.length, 1);
   } finally { f.dispose(); }
 });

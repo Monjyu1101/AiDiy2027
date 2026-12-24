@@ -29,6 +29,7 @@ export default defineConfig(({ mode }) => ({
     },
   },
   server: {
+    fs: { allow: ['.', '../frontend_aide/host/src/arrival-effect.ts'] },
     host: '127.0.0.1',
     port: PORT_AVATAR,
     strictPort: true,

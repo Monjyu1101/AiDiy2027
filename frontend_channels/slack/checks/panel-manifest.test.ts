@@ -26,6 +26,9 @@ test('Discord 側が無い隔離環境でもビルド/manifest照合と改変検
   try {
     await mkdir(folder, { recursive: true });
     for (const entry of ['package.json', 'package-lock.json', 'scripts', 'panel']) await cp(join(root, entry), join(folder, entry), { recursive: true });
+    const sharedSource = 'frontend_aide/host/src/arrival-effect.ts';
+    await mkdir(join(repository, 'frontend_aide/host/src'), { recursive: true });
+    await cp(join(root, '../..', sharedSource), join(repository, sharedSource));
     await symlink(join(root, 'node_modules'), join(folder, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
     const run = (script: string) => spawnSync(process.execPath, [join(folder, 'scripts', script)], { cwd: folder, encoding: 'utf8' });
     assert.equal(run('verify-panel.mjs').status, 0);
