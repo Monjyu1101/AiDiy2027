@@ -30,7 +30,7 @@
 .install-action{flex:0 0 auto;height:20px;padding:0 5px;border-radius:4px;font-size:10px;line-height:1;white-space:nowrap}
 .install-action.install-delete{border-color:#925064;color:#ffbdc8}
 .install-unavailable{flex-basis:100%;font-size:11px;line-height:1.5;color:#c1cbd5;overflow-wrap:anywhere}
-/* Diag の外で動く処理（コンパイル等）の状況。実行中は目立つ色で示す。 */
+/* Diag の外で動く処理（ビルド等）の状況。実行中は目立つ色で示す。 */
 .install-status-note.running{color:#fde68a}
 .install-check{grid-area:check;min-width:0}
 .install-progress{display:flex;align-items:center;flex-wrap:wrap;gap:8px}

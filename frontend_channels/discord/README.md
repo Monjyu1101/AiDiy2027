@@ -163,7 +163,7 @@ Live は指定ユーザーが指定ボイスチャンネルへ入室すると自
 
 Electron とブラウザ版は同じ Vue 3 画面を使います。`panel/components/接続/接続パネル.vue` が画面、`機能切替.vue` が共通トグル、`panel/components/接続/パネル状態.js` が接続状態・モデル選択・コード・ライブの状態管理、`panel/components/ライブ/音声表示.js` が描画を担当します。画面内部は「接続状態」「コードモデル」「ライブAI」「ライブモデル」「音声」「ウィンドウ操作」などの日本語で追えます。IPC、`LIVE_*`、保存済み JSON のキーは互換性のため変更しません。
 
-`panel/view.js` は事前コンパイルした配布物としてリポジトリへ同梱します。通常起動ではビルドや CDN 接続は不要です。セットアップは `npm ci --include=dev`、Electron 更新、`build:panel`、`check:panel` を実行して配布物を揃えます。`index.html`、`view.js`、`visualizer.js`、`style.css` の公開 URL、Electron preload と WebSocket の API は維持しています。`visualizer.js` は互換 URL のための小さな入口で、描画本体は Vue バンドルに含まれます。
+`panel/view.js` は事前ビルドした配布物としてリポジトリへ同梱します。通常起動ではビルドや CDN 接続は不要です。セットアップは `npm ci --include=dev`、Electron 更新、`build:panel`、`check:panel` を実行して配布物を揃えます。`index.html`、`view.js`、`visualizer.js`、`style.css` の公開 URL、Electron preload と WebSocket の API は維持しています。`visualizer.js` は互換 URL のための小さな入口で、描画本体は Vue バンドルに含まれます。
 
 画面ソース・依存関係を変更して配布物を更新する場合だけ、次を実行します。
 

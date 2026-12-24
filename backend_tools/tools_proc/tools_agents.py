@@ -61,7 +61,7 @@ _AGENTS_METHODS = [
         "parameters": {
             "prompt": {"type": "string", "required": True, "description": "エージェントへの指示"},
             "project_path": {"type": "string", "required": False, "description": "作業ディレクトリの絶対パス"},
-            "ai_name": {"type": "string", "required": False, "default": "auto", "description": "auto / same は aidiy_hermes。aidiy_pi / aidiy_codex（コンパイル済みの場合） / claude_sdk / claude_cli / copilot_cli / codex_cli なども明示指定可"},
+            "ai_name": {"type": "string", "required": False, "default": "auto", "description": "auto / same は aidiy_hermes。aidiy_pi / aidiy_codex（ビルド済みの場合） / claude_sdk / claude_cli / copilot_cli / codex_cli なども明示指定可"},
             "ai_model": {"type": "string", "required": False, "default": "auto"},
             "max_turns": {"type": "integer", "required": False, "default": 999},
             "code_plan": {"type": "string", "required": False, "default": "auto"},

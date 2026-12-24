@@ -1121,7 +1121,7 @@ def print_command_cli_guidance() -> None:
         ("Hermes", "aidiy_hermes", launcher("aidiy_hermes"), "未導入（python _setup.py で導入）"),
         ("Pi", "aidiy_pi", launcher("aidiy_pi"), "未導入（python _setup.py で導入）"),
         ("Gemini", "aidiy_gemini", (BASE_DIR / "command_gemini/bundle/gemini.js").is_file() and launcher("aidiy_gemini"), "未導入（python command_gemini/_setup.py で導入）"),
-        ("Codex", "aidiy_codex", codex.is_file(), "未コンパイル（aidiy_diag の「コンパイル」または python command_codex/_build.py）"),
+        ("Codex", "aidiy_codex", codex.is_file(), "未ビルド（aidiy_diag の「ビルド」または python command_codex/_build.py）"),
     )
     print_info("コード支援 CLI（ここでは起動しません。作業フォルダのターミナルで実行してください）")
     for name, command, ready, missing in rows:

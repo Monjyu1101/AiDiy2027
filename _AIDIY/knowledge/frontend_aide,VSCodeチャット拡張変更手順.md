@@ -106,13 +106,13 @@ python _setup.py
 python frontend_aide/host/_setup.py
 ```
 
-`frontend_aide/host/_setup.py` は `npm install`、`npm update`、Electron の準備、`npm run package` による Code / Live の VSIX 生成、`code --install-extension --force` を順に実行し、最後に両拡張の ID とバージョンを再取得して配置を確認する。VS Code CLI が見つからない場合は単独画面だけをコンパイルする。最後に AiDiy 本体の `_AIDIY/aidiy_code/bin/aidiy_code.cmd`（Windows）または `_AIDIY/aidiy_code/bin/aidiy_code`（macOS / Linux）を作り、`aidiy_code/launch.mjs` を絶対パスで呼び出す。`code` が PATH に無い場合は、稼働中の Codespaces / AIDE Container / Remote SSH の Remote CLI と VS Code の標準配置先も探索する。単にファイルが存在するだけでなく、`--version` に成功した CLI だけを使う。
+`frontend_aide/host/_setup.py` は `npm install`、`npm update`、Electron の準備、`npm run package` による Code / Live の VSIX 生成、`code --install-extension --force` を順に実行し、最後に両拡張の ID とバージョンを再取得して配置を確認する。VS Code CLI が見つからない場合は単独画面だけをビルドする。最後に AiDiy 本体の `_AIDIY/aidiy_code/bin/aidiy_code.cmd`（Windows）または `_AIDIY/aidiy_code/bin/aidiy_code`（macOS / Linux）を作り、`aidiy_code/launch.mjs` を絶対パスで呼び出す。`code` が PATH に無い場合は、稼働中の Codespaces / AIDE Container / Remote SSH の Remote CLI と VS Code の標準配置先も探索する。単にファイルが存在するだけでなく、`--version` に成功した CLI だけを使う。
 
 同時に AiDiy 本体の `_AIDIY/aidiy_live/bin/` に `aidiy_live` のランチャーも作り、`aidiy_live/launch.mjs` を呼び出す。ランチャーだけの更新は `python frontend_aide/host/_setup.py --launchers-only` を使う。生成済み VSIX だけを配置する場合は `python frontend_aide/host/_setup.py --extensions-only` を使う。通常セットアップと `--extensions-only` は両 VSIX の存在を確認してから、拡張名が `aidiy-` で始まる既存拡張（`publisher.aidiy-*`）をすべて除去し、除去を確認した後に Code / Live を配置する。表示名は `AiDiy Code` / `AiDiy Live`、内部モジュール名・起動コマンドは `aidiy_code` / `aidiy_live` とする。拡張パッケージ名は `aidiy-code` / `aidiy-live`、拡張 ID は `aidiy.aidiy-code` / `aidiy.aidiy-live` とする。
 
 片方だけを無効にする場合は VS Code の拡張一覧で対象の歯車から「無効にする」または「無効にする（ワークスペース）」を選択する。必要に応じてウィンドウを再読み込みする。
 
-Electron は VSIX 生成・単独画面コンパイルより前に `scripts/_setup_electron.py` の共通処理で準備する。配置済みの実行ファイル・`version`・`path.txt` を照合し、未配置なら Avatar の同じバージョンのバイナリ、`~/.aidiy/cache/electron/`（利用者のホームの共有キャッシュ）の ZIP の順に再利用する。まだ取得されていない場合だけ Python で GitHub から取得する。npm の install / update / rebuild では Electron の自動取得をスキップし、同じ取得を繰り返さない。Electron を準備できない場合はセットアップを失敗扱いにする。詳細は [`共通,開発環境運用手順.md`](./共通,開発環境運用手順.md) の「Electron の共通セットアップ」を参照する。
+Electron は VSIX 生成・単独画面ビルドより前に `scripts/_setup_electron.py` の共通処理で準備する。配置済みの実行ファイル・`version`・`path.txt` を照合し、未配置なら Avatar の同じバージョンのバイナリ、`~/.aidiy/cache/electron/`（利用者のホームの共有キャッシュ）の ZIP の順に再利用する。まだ取得されていない場合だけ Python で GitHub から取得する。npm の install / update / rebuild では Electron の自動取得をスキップし、同じ取得を繰り返さない。Electron を準備できない場合はセットアップを失敗扱いにする。詳細は [`共通,開発環境運用手順.md`](./共通,開発環境運用手順.md) の「Electron の共通セットアップ」を参照する。
 
 単独画面は作業フォルダで `aidiy_code`、または `aidiy_code "C:\work\project"` のように明示して起動する。前者は起動時のカレントフォルダを使用する。フルパスか、セットアップが表示する現在のシェル限定の PATH 設定でプロジェクト内ランチャーを使う。Hermes の `~/.local/bin` とは別の保存先で、Code / Live のセットアップはシェル設定・レジストリを変更しない。Windows の `.cmd` と macOS / Linux のシェルランチャーは、どちらも `aidiy_code/launch.mjs` を直接呼ぶ。`launch-extension-dev.ps1` は Windows で Code / Live の両方を `--extensionDevelopmentPath` に指定した VS Code 拡張の開発ホストを起動する。
 
@@ -242,7 +242,7 @@ python -m unittest discover -s checks -p "test_*.py"
 
 `npm run check` は Code / Live の型チェック、`npm test` は Code 側の Node.js テスト（`checks/*.test.cjs`。専用ウィンドウの起動は Live も含む）、`npm run live:test` は Live の Node.js テスト（`aidiy_live/checks/`）を実行する。Python テストはセットアップ・Electron 準備・拡張解除・クリーンアップ・モデル候補をモックで検証する。いずれも AI API や実バックエンドを呼ばない。Code のAIコア中継は模擬WebSocket/APIと実HTTP/SSEを組み合わせて検証する。
 
-共有のモデル候補スクリプトを TypeScript から読み込む場合、`.mjs` と同じ場所の `.d.mts` も更新する。VS Code CLI がない環境でのセットアップは単独画面のコンパイルのみで、VSIX の prepublish 型チェックを通らないため、共有モジュールを変更したら `frontend_aide/host` で `npm run check` と `npm run package` を明示的に実行する。
+共有のモデル候補スクリプトを TypeScript から読み込む場合、`.mjs` と同じ場所の `.d.mts` も更新する。VS Code CLI がない環境でのセットアップは単独画面のビルドのみで、VSIX の prepublish 型チェックを通らないため、共有モジュールを変更したら `frontend_aide/host` で `npm run check` と `npm run package` を明示的に実行する。
 
 確認内容:
 

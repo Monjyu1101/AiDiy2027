@@ -34,7 +34,7 @@ export function 導入操作状態を作成({ api, 接続済み, 操作中 = ref
     取消要求済み.value = Boolean(latest && 取消.value[latest]);
   }
   function 解除() { version++; clearTimer(timer); timer = undefined; for (const controller of requests) controller.abort(); requests.clear(); pending = undefined; }
-  // Diag の外で動く処理（コンパイル等）がある間は、間隔を空けて状況を読み直す。
+  // Diag の外で動く処理（ビルド等）がある間は、間隔を空けて状況を読み直す。
   const 外部実行中あり = () => 項目.value.some(item => item.外部実行中);
   function 予約() { clearTimer(timer); timer = undefined; if (!enabled || disposed || !接続済み.value) return; if (操作中.value || uncertain) timer = setTimer(() => { void 読込(); }, 間隔); else if (外部実行中あり()) timer = setTimer(() => { void 読込(); }, 外部間隔); }
   // 並行する GET / POST / DELETE の応答は、送信順で新しいものだけを反映する。
@@ -96,7 +96,7 @@ export function 導入操作状態を作成({ api, 接続済み, 操作中 = ref
   function 確認文(id, action, name) {
     const capability = 能力(id);
     if (capability?.操作確認文) return capability.操作確認文;
-    // コンパイル等、サーバーが表示名を返す操作は確認文もその名前で表示する。
+    // ビルド等、サーバーが表示名を返す操作は確認文もその名前で表示する。
     const label = capability?.表示名?.[action] || action;
     const change = action === '削除' ? '対象パッケージを削除します。このプログラムは利用できなくなります。' : action === '再導入' ? (capability?.再導入説明 || '対象パッケージを削除してから、再度インストールします。再導入に失敗すると、このプログラムが利用できなくなる場合があります。') : '診断サーバーの環境へパッケージを導入します。';
     return `${name || id} を${label}しますか？\n対象パッケージ: ${capability?.パッケージ || id}\n\n${change}\n認証情報・利用者設定・会話履歴は削除しません。\n${[capability?.説明, capability?.確認説明].filter(Boolean).join('\n')}\n${capability?.関連項目?.length > 1 ? `一式の対象: ${capability.関連項目.join(' / ')}\n` : ''}${capability?.規約URL ? `提供元の案内・規約: ${capability.規約URL}\n` : ''}${action === '削除' ? 'パッケージ管理コマンドを実行します。' : 'ネットワークからパッケージを取得し、インストール処理を実行します。'}\n終了後に対象の各項目で「確認」ボタンと同じ処理を自動実行します。`;

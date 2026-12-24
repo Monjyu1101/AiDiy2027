@@ -280,7 +280,7 @@ AIチャット・AIコードの最終応答が空文字・空白だけ、また�
 
 ## 外部CLIの導入状況とモデル書込
 
-画面の「書込」とheadlessは共通の `writeModelsInfo()` で、書込時の `installedCodeClis()` の結果を使います。導入判定は固定catalogのPATH・既定配置に実行ファイルがあることです。モデル一覧の取得成功、以前の診断OK、保存済みプロバイダJSONの候補があることだけでは導入済みにしません。Piはsetup済み、aidiy_codexはコンパイル済みを別に確認します。
+画面の「書込」とheadlessは共通の `writeModelsInfo()` で、書込時の `installedCodeClis()` の結果を使います。導入判定は固定catalogのPATH・既定配置に実行ファイルがあることです。モデル一覧の取得成功、以前の診断OK、保存済みプロバイダJSONの候補があることだけでは導入済みにしません。Piはsetup済み、aidiy_codexはビルド済みを別に確認します。
 
 `code_models_info.json` は未導入CLIのトップレベル区分だけでなく、保存済み `aidiy_hermes` 等に残る `<CLI区分>/<モデル名>` も除外します。`aidiy_hermes_models_info.json`・`aidiy_pi_models_info.json`・`aidiy_codex_models_info.json` も同じ導入判定を適用します。API・OAuth候補はCLI導入状況とは独立です。導入済みCopilot・OpenCodeの取得失敗時の補完候補は維持します。モデル情報のファイルを手修正せず、Diagを再起動して取得・書込、またはheadlessで再生成してください。
 
@@ -290,7 +290,7 @@ AIチャット・AIコードの最終応答が空文字・空白だけ、また�
 
 `diag/モデル情報/codex_info.mjs` は `piModelsInfo()` と同じ入力から `aidiy_codex_models_info.json` を生成する。導入済みの `claude_cli` / `antigravity_cli` / `agy_cli` / `codex_cli` / `copilot_cli` / `opencode_cli` / `grok_cli` / `muse_cli` を含め、候補の順序・表示名・先頭の `same` を Pi と揃える。生成 JSON だけを編集せず、この生成処理を維持する。
 
-Code の `aidiy_codex` 候補は、コンパイル済みの場合に `<区分>/<モデル名>` として出す。`codex_cli/same`、`codex_cli/gpt-6-luna`、`opencode_cli/openai/gpt-6-luna` のように渡し、CLI の `same` は保持、`auto` は省く。これは本体側の CLI 委譲対応を前提とした入出力契約で、一覧への掲載だけで実行成功とは扱わない。Navi・入力予測では Pi と同様に外部 CLI 経路を除外する。
+Code の `aidiy_codex` 候補は、ビルド済みの場合に `<区分>/<モデル名>` として出す。`codex_cli/same`、`codex_cli/gpt-6-luna`、`opencode_cli/openai/gpt-6-luna` のように渡し、CLI の `same` は保持、`auto` は省く。これは本体側の CLI 委譲対応を前提とした入出力契約で、一覧への掲載だけで実行成功とは扱わない。Navi・入力予測では Pi と同様に外部 CLI 経路を除外する。
 
 確認は `node --test frontend_diag/checks/codex-info.check.mjs frontend_diag/checks/models-info.check.mjs frontend_diag/checks/pi-info.check.mjs frontend_diag/checks/headless.check.mjs`。通常のモデル一覧の書込・headless が同じ生成処理を使う。生成処理だけの変更では UI ビルドは不要で、起動中の Diag は次回起動から変更を読み込む。
 

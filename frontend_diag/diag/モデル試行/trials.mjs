@@ -217,8 +217,8 @@ export function createModelTrials({reader,statusFn=getToolsStatus,request=localR
     let provider=({claude_ollama:'claude_cli',codex_ollama:'codex_cli'})[row.プロバイダ]||row.プロバイダ;
     // Pi は command_pi の setup 済み判定（installed.aidiy_pi）で未導入を見分ける。
     if(provider==='aidiy_pi'&&installed.aidiy_pi===false)return {...row,状態:'未実施',説明:'aidiy_pi が未導入のため、テストをスキップしました。'};
-    // aidiy_codex は command_codex のコンパイル済み判定（installed.aidiy_codex）で見分ける。
-    if(provider==='aidiy_codex')return installed.aidiy_codex===false?{...row,状態:'未実施',説明:'aidiy_codex が未コンパイルのため、テストをスキップしました。'}:row;
+    // aidiy_codex は command_codex のビルド済み判定（installed.aidiy_codex）で見分ける。
+    if(provider==='aidiy_codex')return installed.aidiy_codex===false?{...row,状態:'未実施',説明:'aidiy_codex が未ビルドのため、テストをスキップしました。'}:row;
     if(['aidiy_hermes','aidiy_pi','auto','same'].includes(provider))provider=row.モデル.split('/')[0];
     return cliKeys.has(provider)&&installed[provider]===false
       ? {...row,状態:'未実施',説明:`${provider} が未導入のため、テストをスキップしました。`}:row;

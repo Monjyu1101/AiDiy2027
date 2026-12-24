@@ -226,7 +226,7 @@ Windows実機で `mouse_long_press_drag`（保持0.8秒、移動0.6秒。Browser
 
 ### ケース405の既存隔離テスト結果
 
-2026-11-03、既存手順のNodeテストランナーで `node --test --test-reporter=tap frontend_aide/checks/panel-recovery.test.mjs` の1ファイルだけを実行し、17件PASS・失敗0・skip0・終了コード0でした。Vue実部品をコンパイルしますが、API・モデル保存・ソケット・音声・fetchはメモリ内fixtureです。実サービスへの通信、AI送信、ユーザーデータ・設定・ソース変更、依存導入はありません。
+2026-11-03、既存手順のNodeテストランナーで `node --test --test-reporter=tap frontend_aide/checks/panel-recovery.test.mjs` の1ファイルだけを実行し、17件PASS・失敗0・skip0・終了コード0でした。Vue実部品をビルドしますが、API・モデル保存・ソケット・音声・fetchはメモリ内fixtureです。実サービスへの通信、AI送信、ユーザーデータ・設定・ソース変更、依存導入はありません。
 
 | TAP番号 | 確認できた条件 |
 |---|---|

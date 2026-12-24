@@ -451,7 +451,7 @@ class CodeAgent:
                     elif ai_name == "aidiy_pi":
                         tool = "aidiy_pi"
                     elif ai_name == "aidiy_codex":
-                        # コンパイル前（~/.aidiy/bin/codex に無い）も同じ案内になる。
+                        # ビルド前（~/.aidiy/bin/codex に無い）も同じ案内になる。
                         tool = "aidiy_codex"
                     elif ai_name == "opencode_cli":
                         tool = "opencode"

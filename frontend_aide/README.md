@@ -361,7 +361,7 @@ Avatar から移設した独立版を `aidiy_task` / `aidiy_team` で起動で�
 
 `ナビ万華鏡2D.vue` は動く色ガラスを鏡面ごとに反転して描き、形・配色・鏡面数の違う6種類の模様を滑らかに切り替えます。変化の幅は保ち、動きは従来の1/3の速さです（自動切替は約27秒ごと、移行は約6.6秒）。ポインターでガラスの位置を動かすと、拡大せず鏡像全体が組み替わります。クリック／Spaceで次の模様へ進みます。
 
-状態・選択の確認は `node --test checks/navigation-aquarium3d.test.mjs checks/navigation-kaleidoscope.test.mjs checks/navigation-scenery.test.mjs checks/navigation-scene-picker.test.mjs`。画面撮影は `node scripts/check-navigation-aquarium3d.mjs`、`node scripts/check-navigation-water3d.mjs`、`node scripts/check-navigation-scenery.mjs`、`node scripts/check-navigation-scene-picker.mjs --scenery-only` を使います。画像はそれぞれ `temp/` の対応する `navigation-*-check/` に保存します。ブラウザーなしのコンパイル確認は `--compile-only` を指定します。配布物を確認するときは、明示的なビルド後に `node scripts/check-navigation-scene-picker.mjs --dist --scenery-only` でdist実体の全9画面と両メニューを検証します。
+状態・選択の確認は `node --test checks/navigation-aquarium3d.test.mjs checks/navigation-kaleidoscope.test.mjs checks/navigation-scenery.test.mjs checks/navigation-scene-picker.test.mjs`。画面撮影は `node scripts/check-navigation-aquarium3d.mjs`、`node scripts/check-navigation-water3d.mjs`、`node scripts/check-navigation-scenery.mjs`、`node scripts/check-navigation-scene-picker.mjs --scenery-only` を使います。画像はそれぞれ `temp/` の対応する `navigation-*-check/` に保存します。ブラウザーなしのビルド確認は `--compile-only` を指定します。配布物を確認するときは、明示的なビルド後に `node scripts/check-navigation-scene-picker.mjs --dist --scenery-only` でdist実体の全9画面と両メニューを検証します。
 
 
 
@@ -373,7 +373,7 @@ Browserの「AI解析」を開き、「解析を実行」を押すと、現在�
 
 AIDEから起動したBrowserでは関連ソースのパスをクリックすると、起動元AIDEの既存ファイル選択を通してファイルビューアへ表示します。単独Browserは解析一覧の表示のみです。別AIDEや変更済みセッションへ送信せず、一覧外・プロジェクト外・内部認証ファイルは選択できません。全画面ヘッダーからも同じ解析画面を開けます。
 
-確認: `node --test checks/browser-analysis.test.mjs checks/browser-analysis-source.test.mjs checks/browser-analysis-ui.test.mjs`。画面の隔離確認は `node scripts/check-browser-analysis.mjs`、コンパイルのみは `--compile-only` を付けます。実AI・実Electronでの確認は模擬試験とは別に行ってください。
+確認: `node --test checks/browser-analysis.test.mjs checks/browser-analysis-source.test.mjs checks/browser-analysis-ui.test.mjs`。画面の隔離確認は `node scripts/check-browser-analysis.mjs`、ビルドのみは `--compile-only` を付けます。実AI・実Electronでの確認は模擬試験とは別に行ってください。
 
 
 ### プロジェクトごとの保存先

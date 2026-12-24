@@ -37,7 +37,7 @@ Code は `aidiy_hermes` / `aidiy_pi` CLI を選択して直接起動します。
 - モデルの選択は `プロジェクト/_AIDIY/aidiy_slack/aidiy_slack.json`（`code_name` / `code_model`）の1ファイルに保存する。`code_name` は `aidiy_hermes` / `aidiy_pi` の選択を保存する（ない・不正な保存は未保存として扱い、未対応の値では接続しない）。コードは aidiy_hermes / aidiy_pi から選択し、引数への変換は `src/コード/Hermesモデル.ts`（Discord 版と同一）。未保存時はHermesを選択し、エンジン別の初期値は `CODE_AIDIY_HERMES_MODEL` / `CODE_AIDIY_PI_MODEL` を使う。Piの起動引数とJSON出力処理は `frontend_aide/host/src/runner.ts` を共有する。接続中に閉じると `panel/desktop.cjs` が終了を確認し、切断中はそのまま終了する。単一起動ロックは 18096（Discord は 18095）。起動ログは配置先リポジトリの `temp/aidiy_slack/`。
 - パネルの回答者名は「AiDiy」、投稿者名は「あなた」（`users:read` 権限を求めない）。
 - 設定値や Slack API のエラーオブジェクト全体をログに出さない。案内には Slack のエラーコードだけを使う。
-- Vue 画面は事前コンパイル済み `panel/view.js` を同梱し、`scripts/verify-panel.mjs` でソースと配布物の一致を確認する。
+- Vue 画面は事前ビルド済み `panel/view.js` を同梱し、`scripts/verify-panel.mjs` でソースと配布物の一致を確認する。
 
 ## 双子の保守
 

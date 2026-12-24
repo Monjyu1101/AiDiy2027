@@ -980,7 +980,7 @@
   },
   {
     "id": "aidiy_codex",
-    "name": "AiDiy Codex（コンパイル版）",
+    "name": "AiDiy Codex（ビルド版）",
     "category": "AI CLI",
     "commands": [
       "aidiy_codex"
@@ -988,15 +988,15 @@
     "version_args": [
       "--version"
     ],
-    "description": "command_codex（Codex CLI エンジン）をコンパイルして利用する場合のみ必要",
+    "description": "command_codex（Codex CLI エンジン）をビルドして利用する場合のみ必要",
     "required_by": [
-      "command_codex（Codex CLI エンジン）をコンパイルして利用する場合のみ必要"
+      "command_codex（Codex CLI エンジン）をビルドして利用する場合のみ必要"
     ],
     "sources": [
       "command_codex/_build.py",
       "command_codex/codex-rs/cli/Cargo.toml"
     ],
-    "notes": "npm 版の OpenAI Codex CLI とは別に、同梱ソースをコンパイルした ~/.aidiy/bin/codex/aidiy_codex の有無で利用可否を判断します（プロジェクトの外に置くため、git clone やフォルダコピーの影響を受けません）。「コンパイル」「再コンパイル」ボタンで python command_codex/_build.py を独立プロセスとして開始し、Diag を閉じても続行します。コンパイル中は状況を表示し、完了すると自動で確認します。前提として開発環境等の Rust と llvm-mingw（Windows）が必要です。認証は本物の codex と同じ ~/.codex を使います。--version だけを実行し、認証・モデル呼出は行いません。",
+    "notes": "npm 版の OpenAI Codex CLI とは別に、同梱ソースをビルドした ~/.aidiy/bin/codex/aidiy_codex の有無で利用可否を判断します（プロジェクトの外に置くため、git clone やフォルダコピーの影響を受けません）。「ビルド」「再ビルド」ボタンで python command_codex/_build.py を独立プロセスとして開始し、Diag を閉じても続行します。ビルド中は状況を表示し、完了すると自動で確認します。前提として開発環境等の Rust と llvm-mingw（Windows）が必要です。認証は本物の codex と同じ ~/.codex を使います。--version だけを実行し、認証・モデル呼出は行いません。",
     "priority": 27,
     "wholeSystemRequired": false,
     "diagnosticsRequired": false,

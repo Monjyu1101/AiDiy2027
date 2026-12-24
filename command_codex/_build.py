@@ -8,7 +8,7 @@
 # https://github.com/monjyu1101/AiDiy2027
 # -------------------------------------------------------------------------
 
-"""Codex CLI エンジン（command_codex）コンパイルスクリプト
+"""Codex CLI エンジン（command_codex）ビルドスクリプト
 
 このフォルダ (command_codex) の `codex-rs/` に置いた OpenAI Codex の Rust ワークスペースから、
 CLI 本体 `codex` を cargo でビルドします。同梱元の LICENSE / NOTICE（Apache-2.0）は `codex-rs/` 内にそのまま保持します。
@@ -24,23 +24,23 @@ CLI 本体 `codex` を cargo でビルドします。同梱元の LICENSE / NOTI
   まず同じフォルダの `aidiy_codex_temp(.exe)` を完成させ、最後に本体と入れ替えます。
   入れ替え失敗時は一時ファイルを残すため、本体を終了して手動で入れ替えできます。
   Code Mode ホストも配置します。Windows は同じ版の公式 npm 配布物を SHA-512 検証して利用し、
-  Linux / macOS は同梱ソースから本体と一緒にコンパイルします。
+  Linux / macOS は同梱ソースから本体と一緒にビルドします。
   プロジェクトの外に置くため、git clone やフォルダのコピーの影響を受けません。
   release（既定）は thin LTO のため時間がかかります。動作確認だけなら `--debug` を使います。
-- 直接実行のビルド確認は [y]/n（Enter で開始）。全体 `_setup.py` のコンパイル選択は y/[n]（Enter でスキップ）のままです。
+- 直接実行のビルド確認は [y]/n（Enter で開始）。全体 `_setup.py` のビルド選択は y/[n]（Enter でスキップ）のままです。
 - 通常表示は処理の進捗・警告・結果に絞り、ツールの場所・ターゲット・空き容量は `--check` で確認します。
 - Cargo の出力行には端末のローカル時刻（HH:MM:SS）を付け、直接実行と Diag のログで確認できます。
 - 並列ジョブ数は Cargo の自動判定に任せます。制限したいときだけ `--jobs N` を指定します。
   ただし、ビルド先の空き容量が 15GB 未満の場合は、指定値にかかわらず自動で 1 に制限します。
 - ビルド中のメモリ確保・メタデータのマップ失敗を検出した場合は、終了時に `--jobs 1` での再実行を案内します。
   すでに1ジョブの release が失敗した場合は `--low-memory` を案内します。
-- `--low-memory` は release の本体だけ LTO とデバッグ情報生成を無効にし、1ジョブでコンパイルします。
+- `--low-memory` は release の本体だけ LTO とデバッグ情報生成を無効にし、1ジョブでビルドします。
   依存のビルド設定は変えず、既存キャッシュを再利用します。通常releaseより最適化が弱くなります。
   Linux / macOS の Code Mode ホストも同じ指定で個別にビルドします。空き容量・メモリ不足を必ず解消するものではありません。
 - `--detach` は独立プロセスで開始してすぐ戻ります（呼び出し元の Diag を閉じても続行）。
   状態は `~/.aidiy/cache/codex/aidiy_codex_compile.json`、ログは同じフォルダの `aidiy_codex_compile.log` に残ります。
 - ビルド作業フォルダ（cargo の target）は `~/.aidiy/cache/codex/target` に置き、clone・コピーした別環境とも共有します
-  （再コンパイルは差分だけで済みます）。
+  （再ビルドは差分だけで済みます）。
 
 使い方:
     python command_codex/_build.py            # [y]/n 確認後に release ビルド（Enter で開始）
@@ -49,8 +49,8 @@ CLI 本体 `codex` を cargo でビルドします。同梱元の LICENSE / NOTI
     python command_codex/_build.py --yes      # 確認なしで実行
     python command_codex/_build.py --yes --low-memory  # 1ジョブでもreleaseがメモリ不足になる場合
     python command_codex/_build.py --yes --detach  # 独立プロセスで開始（Diag のボタンと同じ）
-    python command_codex/_build.py --status   # コンパイル状態を表示
-    python command_codex/_build.py --cancel   # 実行中のコンパイルを中止（全体 cleanup でも実行）
+    python command_codex/_build.py --status   # ビルド状態を表示
+    python command_codex/_build.py --cancel   # 実行中のビルドを中止（全体 cleanup でも実行）
 
 公開 API:
     compile_codex(release=True, jobs=None, low_memory=False) -> Path | None
@@ -249,7 +249,7 @@ def replace_file(source: Path, output: Path, strip: Path | None = None) -> None:
 
 
 def install_standalone_launcher() -> bool:
-    """コンパイル不要で起動導線を先に作る。既存バイナリは変更しない。"""
+    """ビルド不要で起動導線を先に作る。既存バイナリは変更しない。"""
     try:
         helper = load_path_helper()
         launcher = helper.launcher_directory(OBJECT_NAME, PROJECT_ROOT) / (OBJECT_NAME + (".cmd" if IS_WINDOWS else ""))
@@ -271,7 +271,7 @@ def install_standalone_launcher() -> bool:
         if not helper.ensure_launcher_path(launcher.parent):
             return False
         print_success(f"aidiy_codex ランチャーを登録しました: {launcher}")
-        print_info("本体のコンパイル完了後に利用できます。")
+        print_info("本体のビルド完了後に利用できます。")
         return True
     except (OSError, ValueError) as exc:
         print_error(f"aidiy_codex ランチャーを登録できません: {exc}")
@@ -531,7 +531,7 @@ def run(command, env, label) -> bool:
 
 
 # ============================================================
-# 状態ファイル（Diag の「コンパイル中」表示・独立プロセスの確認用）
+# 状態ファイル（Diag の「ビルド中」表示・独立プロセスの確認用）
 # ============================================================
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -650,7 +650,7 @@ def compile_worker_matches(process: dict, status: dict, parse_arguments) -> bool
 
 
 def cancel_compile(reason: str = "クリーンアップ") -> bool:
-    """実行中のコンパイル（本スクリプトと配下の cargo / rustc）を中止する。
+    """実行中のビルド（本スクリプトと配下の cargo / rustc）を中止する。
 
     状態ファイルの pid がこのチェックアウトの _build.py（旧名 _compile.py を含む）を実行中の場合だけ終了する。
     PID が再利用された別プロセスは対象にしない。実行中でない・中止できた場合は True。
@@ -658,7 +658,7 @@ def cancel_compile(reason: str = "クリーンアップ") -> bool:
     """
     status = running_compile()
     if not status:
-        print_info("実行中の aidiy_codex のコンパイルはありません。")
+        print_info("実行中の aidiy_codex のビルドはありません。")
         return True
     pid = status["pid"]
     try:
@@ -672,10 +672,10 @@ def cancel_compile(reason: str = "クリーンアップ") -> bool:
             print_error(f"pid {pid} がこのチェックアウトの aidiy_codex ビルドだと確認できないため、中止していません。")
             return False
         if own_process:
-            print_warning(f"aidiy_codex のコンパイルが実行中です（pid {pid}、開始 {status.get('開始日時')}）。中止します。")
-        stopped = not own_process or helper.stop_matching(matches, print_info, print_error, "aidiy_codex のコンパイル")
+            print_warning(f"aidiy_codex のビルドが実行中です（pid {pid}、開始 {status.get('開始日時')}）。中止します。")
+        stopped = not own_process or helper.stop_matching(matches, print_info, print_error, "aidiy_codex のビルド")
     except Exception as e:  # 補助処理を読めない場合も、止めたことにはしない
-        print_error(f"aidiy_codex のコンパイルを中止できません: {e}")
+        print_error(f"aidiy_codex のビルドを中止できません: {e}")
         return False
     if not stopped:
         return False
@@ -683,8 +683,8 @@ def cancel_compile(reason: str = "クリーンアップ") -> bool:
     current = read_status()
     if current.get("状態") == "コンパイル中" and current.get("pid") == pid:
         write_status(**{**current, "状態": "中断", "終了日時": now_iso(), "成果物": None,
-                        "メッセージ": f"{reason}でコンパイルを中止しました。"})
-    print_success("aidiy_codex のコンパイルを中止しました。")
+                        "メッセージ": f"{reason}でビルドを中止しました。"})
+    print_success("aidiy_codex のビルドを中止しました。")
     return True
 
 
@@ -824,7 +824,7 @@ def compile_with_status(release: bool, jobs: int | None, low_memory: bool = Fals
     try:
         output = compile_codex(release=release, jobs=jobs, low_memory=low_memory)
         if output is not None:
-            state, message = "完了", "コンパイルが完了しました。"
+            state, message = "完了", "ビルドが完了しました。"
     except KeyboardInterrupt:
         state, message = "中断", "ビルドが中断されました。"
         raise
@@ -837,7 +837,7 @@ def start_detached(release: bool, jobs: int | None, low_memory: bool = False) ->
     """Diag 等から呼ぶ。ビルドを独立プロセスで開始してすぐ戻る（呼び出し元を閉じても続行する）。"""
     running = running_compile()
     if running:
-        print_warning(f"すでにコンパイル中です（pid {running['pid']}、開始 {running.get('開始日時')}）。")
+        print_warning(f"すでにビルド中です（pid {running['pid']}、開始 {running.get('開始日時')}）。")
         return 2
     BUILD_DIR.mkdir(parents=True, exist_ok=True)
     args = [sys.executable, "-X", "utf8", str(Path(__file__).resolve()), "--yes"]
@@ -862,10 +862,10 @@ def start_detached(release: bool, jobs: int | None, low_memory: bool = False) ->
             child = subprocess.Popen(args, start_new_session=True, **options)
     finally:
         log.close()
-    # 子が自分の状態を書く前でも、呼び出し元がすぐ「コンパイル中」と表示できるようにする。
+    # 子が自分の状態を書く前でも、呼び出し元がすぐ「ビルド中」と表示できるようにする。
     write_status(状態="コンパイル中", pid=child.pid, 種類="release" if release else "debug",
                  開始日時=now_iso(), ログ=str(LOG_FILE), 作業フォルダ=str(CODEX_DIR))
-    print_success(f"コンパイルを独立プロセスで開始しました（pid {child.pid}）。ログ: {LOG_FILE}")
+    print_success(f"ビルドを独立プロセスで開始しました（pid {child.pid}）。ログ: {LOG_FILE}")
     return 0
 
 
@@ -875,10 +875,10 @@ def main():
     parser.add_argument("--low-memory", action="store_true", help="release本体のLTO・デバッグ情報生成を無効化し、1ジョブで依存キャッシュを再利用")
     parser.add_argument("--jobs", type=int, default=None, help="並列ジョブ数（省略時は Cargo の自動判定。空き容量15GB未満は常に1）")
     parser.add_argument("--check", action="store_true", help="前提確認だけ行い、ビルドしない")
-    parser.add_argument("--status", action="store_true", help="コンパイル状態（状態ファイル）を表示する")
+    parser.add_argument("--status", action="store_true", help="ビルド状態（状態ファイル）を表示する")
     parser.add_argument("--detach", action="store_true", help="独立プロセスで開始してすぐ戻る（ログは ~/.aidiy/cache/codex に保存）")
     parser.add_argument("--yes", action="store_true", help="不足ツールの導入を含め、確認なしで実行する")
-    parser.add_argument("--cancel", action="store_true", help="実行中のコンパイルを中止する（全体 cleanup からも呼ばれる）")
+    parser.add_argument("--cancel", action="store_true", help="実行中のビルドを中止する（全体 cleanup からも呼ばれる）")
     args = parser.parse_args()
     if args.jobs is not None and args.jobs < 1:
         parser.error("--jobs は 1 以上を指定してください。")
@@ -895,7 +895,7 @@ def main():
         print(json.dumps(status, ensure_ascii=False, indent=2))
         return
 
-    print_header("Codex CLI コンパイル（aidiy_codex）")
+    print_header("Codex CLI ビルド（aidiy_codex）")
     if args.check:
         print_info(f"作業ディレクトリ: {WORKSPACE_DIR}")
         env, _ = check_prerequisites(details=True)
@@ -909,7 +909,7 @@ def main():
         sys.exit(start_detached(release=not args.debug, jobs=args.jobs, low_memory=args.low_memory))
     running = running_compile()
     if running and running.get("pid") != os.getpid():
-        print_error(f"別のコンパイルが実行中です（pid {running['pid']}）。完了を待ってください。")
+        print_error(f"別のビルドが実行中です（pid {running['pid']}）。完了を待ってください。")
         sys.exit(2)
     if not compile_with_status(release=not args.debug, jobs=args.jobs, low_memory=args.low_memory):
         sys.exit(1)

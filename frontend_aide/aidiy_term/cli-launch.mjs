@@ -31,7 +31,7 @@ export const CLI_LAUNCHERS = Object.freeze([
   ['aidiy_pi', 'AiDiy Pi', null, 'YOLO（Pi標準）'],
   // Gemini は CLI 内で YOLO を既定にし、組織ポリシーと信頼設定を守る。
   ['aidiy_gemini', 'AiDiy Gemini', null, 'YOLO（Gemini標準）'],
-  // command_codex をコンパイルした ~/.aidiy/bin/codex/aidiy_codex。Codex CLI と同じ承認・sandbox省略フラグ。
+  // command_codex をビルドした ~/.aidiy/bin/codex/aidiy_codex。Codex CLI と同じ承認・sandbox省略フラグ。
   ['aidiy_codex', 'AiDiy Codex', '--dangerously-bypass-approvals-and-sandbox', '承認・sandbox省略'],
 ].map(([id, name, flag, mode, autoApproveSupported = true]) => Object.freeze({ id, name, args: Object.freeze(flag ? [flag] : []), mode, autoApproveSupported })));
 // Windows の実ファイル用。Antigravity CLI と別の固定IDだが、承認モードは共通。
@@ -165,7 +165,7 @@ async function codexInvocation(home, platform) {
     const executable = await realpath(file);
     if (!validPath(executable)) throw Error('real path');
     return { executable, args: [] };
-  } catch { throw Error('AiDiy Codex: 起動先を確認できません。aidiy_diag の「コンパイル」または python command_codex/_build.py でコンパイルしてください。'); }
+  } catch { throw Error('AiDiy Codex: 起動先を確認できません。aidiy_diag の「ビルド」または python command_codex/_build.py でビルドしてください。'); }
 }
 
 // ファイルの存在と形式だけを検査する。--versionを含め、CLIやシェルは一切実行しない。

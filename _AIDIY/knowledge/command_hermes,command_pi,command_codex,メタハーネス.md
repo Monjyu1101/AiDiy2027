@@ -68,4 +68,4 @@ Codex の `/model` は現在の API 候補に Diag の CLI 候補を追加する
 
 単体検証は `backend_tools/checks/test_harness_cli.py`、`backend_server/checks/test_prediction_cli_readonly.py`、`test_prediction_hermes_adapter.py` を使う。実機試験では専用の一時フォルダに識別文字列を置き、子の読取結果・進捗イベント・終了コード・フォルダの変更有無を確認する。モデルが文章で「read-only」と回答するだけでは制限の検証にならないため、実引数と設定も確認する。
 
-Codex の Rust 変更は再コンパイルが必要。既存コンパイル中に編集した場合、今回の変更が含まれたと扱わず、終了後に再検証・再ビルドする。
+Codex の Rust 変更は再ビルドが必要。既存ビルド中に編集した場合、今回の変更が含まれたと扱わず、終了後に再検証・再ビルドする。

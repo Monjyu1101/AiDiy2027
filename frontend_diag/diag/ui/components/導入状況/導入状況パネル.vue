@@ -35,7 +35,7 @@ const 可能操作 = id => props.操作?.可能操作(id) || [];
 const 受付可能 = (id, action) => 可能操作(id).includes(action) || Boolean(能力(id)?.手動操作?.[action]);
 const 選択案内 = computed(() => 操作案内.value?.id === 選択ID.value && 能力(選択ID.value)?.手動操作?.[操作案内.value.action]);
 // CLI 群は導入済みでも更新の入口を残す。実行可否はサーバーの能力だけで判断する。
-// コンパイルで用意する項目（installAction:false）は導入ボタンを出さない。
+// ビルドで用意する項目（installAction:false）は導入ボタンを出さない。
 const 導入更新対象 = id => props.項目.some(item => item.id === id && item.menuGroup === 'CLI群' && item.installAction !== false);
 const 表示操作 = id => {
   if (id === 'agy-exe') return [];
@@ -43,7 +43,7 @@ const 表示操作 = id => {
   const actions = [...new Set([...可能操作(id), ...Object.keys(能力(id)?.手動操作 || {})])];
   return 導入更新対象(id) ? [actions.includes('再導入') ? '再導入' : '導入', ...actions.filter(action => action === '削除')] : actions;
 };
-// サーバーが操作の表示名（例: コンパイル／再コンパイル）を返す項目はそれを使う。
+// サーバーが操作の表示名（例: ビルド／再ビルド）を返す項目はそれを使う。
 const 操作表示名 = (id, action) => 能力(id)?.表示名?.[action] || (導入更新対象(id) && action !== '削除' ? '導入・更新' : action);
 const 操作不可理由 = id => 能力(id)?.理由 || (!props.接続済み ? '接続後に導入元を確認します。' : '導入元を確認しています。');
 const 導入更新不可 = id => 導入更新対象(id) && !['導入', '再導入'].some(action => 受付可能(id, action));

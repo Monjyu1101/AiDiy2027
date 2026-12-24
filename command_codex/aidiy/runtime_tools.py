@@ -29,7 +29,7 @@ def sha256(path):
 
 
 def install_windows_host(install_dir, cache_dir, version, target, source_root):
-    """MSVC 開発環境は不要。ホストだけ公式バイナリを使い、本体は gnullvm でコンパイルする。"""
+    """MSVC 開発環境は不要。ホストだけ公式バイナリを使い、本体は gnullvm でビルドする。"""
     arch = {"x86_64-pc-windows-gnullvm": "x64", "aarch64-pc-windows-gnullvm": "arm64"}.get(target)
     if not arch or not re.fullmatch(r"\d+\.\d+\.\d+", version):
         raise ValueError("Code Mode ホストの版またはターゲットが不正です。")

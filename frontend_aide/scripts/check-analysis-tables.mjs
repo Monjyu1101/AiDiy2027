@@ -3,7 +3,7 @@
 // Commercial use requires prior written consent from all copyright holders.
 // See LICENSE for full terms. Thank you for keeping the rules.
 // https://github.com/monjyu1101/AiDiy2027
-// 実Vue・コンパイル後のscoped CSS・模擬APIで表を検証。実AI・配布buildは使用しない。
+// 実Vue・ビルド後のscoped CSS・模擬APIで表を検証。実AI・配布buildは使用しない。
 import {readFileSync,mkdtempSync,mkdirSync,writeFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,dirname} from 'node:path';

@@ -5,7 +5,7 @@
 # See LICENSE for full terms. Thank you for keeping the rules.
 # https://github.com/monjyu1101/AiDiy2027
 
-"""aidiy_codex（command_codex をコンパイルした Codex）の Code 実行経路を合成fixtureだけで確認する。"""
+"""aidiy_codex（command_codex をビルドした Codex）の Code 実行経路を合成fixtureだけで確認する。"""
 
 import importlib.util
 import contextlib
@@ -212,7 +212,7 @@ class AiDiyCodexAvailabilityTest(unittest.TestCase):
                 patch.object(agents.subprocess, "run", side_effect=AssertionError("must not run")):
             info = target._probe_ai_version("aidiy_codex", {})
         self.assertFalse(info["ok"])
-        self.assertIn("未コンパイル", info["version"])
+        self.assertIn("未ビルド", info["version"])
 
 
 if __name__ == "__main__":

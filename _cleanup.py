@@ -153,7 +153,7 @@ def _load_folder_module(folder: str):
 
 
 def _load_codex_compile_module():
-    """aidiy_codex のコンパイル（command_codex/_build.py）。実行中の中止に使う。"""
+    """aidiy_codex のビルド（command_codex/_build.py）。実行中の中止に使う。"""
     name = "aidiy_command_codex_compile_for_cleanup"
     spec = importlib.util.spec_from_file_location(name, BASE_DIR / "command_codex" / "_build.py")
     mod = importlib.util.module_from_spec(spec)
@@ -338,10 +338,10 @@ def stop_all_services(
             print_warning(f"{description} の停止に失敗しました: {e}")
             failures.append(description)
 
-    # Diag の「コンパイル」や手動実行で動いている aidiy_codex のビルドを中止する。
-    # コンパイルの中間ファイル（~/.aidiy/cache/codex/target）は、再利用するため保持する。
-    print_info("aidiy_codex のコンパイル（実行中の場合）を中止します")
-    run_stop("aidiy_codex のコンパイル", lambda: _load_codex_compile_module().cancel_compile())
+    # Diag の「ビルド」や手動実行で動いている aidiy_codex のビルドを中止する。
+    # ビルドの中間ファイル（~/.aidiy/cache/codex/target）は、再利用するため保持する。
+    print_info("aidiy_codex のビルド（実行中の場合）を中止します")
+    run_stop("aidiy_codex のビルド", lambda: _load_codex_compile_module().cancel_compile())
 
     if not keep_diag:
         print_info("バックエンド(Diag) の本体・残留Electronを停止します")

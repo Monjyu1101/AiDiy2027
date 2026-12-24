@@ -10,7 +10,7 @@
 
 ## 始める前に
 
-`aidiy_codex` はApache-2.0のOpenAI CodexをAiDiyに同梱し、コンパイルしたCode CLIです。実行ファイルは `~/.aidiy/bin/codex/aidiy_codex.exe` に置かれます。未コンパイルの場合、Diagの「CODEX」は「未導入」と薄く表示されます。セットアップの「aidiy_codex のコンパイル」か `python command_codex/_build.py` で準備します（release版は時間がかかります）。
+`aidiy_codex` はApache-2.0のOpenAI CodexをAiDiyに同梱し、ビルドしたCode CLIです。実行ファイルは `~/.aidiy/bin/codex/aidiy_codex.exe` に置かれます。未ビルドの場合、Diagの「CODEX」は「未導入」と薄く表示されます。セットアップの「aidiy_codex のビルド」か `python command_codex/_build.py` で準備します（release版は時間がかかります）。
 
 Diagで作業フォルダを選びます。起動ボタンの場所は[ランチャー編](セルフテスト,aidiy_diag,ランチャー編.md)、端末共通の操作は[Term操作編](セルフテスト,aidiy_term,操作編.md)を参照してください。Diagからの起動は確認なしで変更を許可する「YOLO mode」です。信頼できるプロジェクトだけで使います。
 
@@ -88,7 +88,7 @@ AiDiyのモデルは接続区分とモデル名の組で選びます。OpenAIで
 
 ![図204 会話](images/セルフテスト,aidiy_codex,操作編/Codex_204_会話.png)
 
-AiDiy Codex の候補は、Diag のモデル一覧を書き込んでから確認します。`aidiy_codex_models_info.json` の `muse_cli` に `same` と Muse のモデル ID が並べば、カタログへの反映は成功です。11月29日のセルフテストはこの候補と自動試験までで、再コンパイルと実行ファイル経由の Muse 応答は未確認です。 [Muse CLI の実機結果（台帳冒頭）](./セルフテスト,共通,確認結果.md)
+AiDiy Codex の候補は、Diag のモデル一覧を書き込んでから確認します。`aidiy_codex_models_info.json` の `muse_cli` に `same` と Muse のモデル ID が並べば、カタログへの反映は成功です。11月29日のセルフテストはこの候補と自動試験までで、再ビルドと実行ファイル経由の Muse 応答は未確認です。 [Muse CLI の実機結果（台帳冒頭）](./セルフテスト,共通,確認結果.md)
 
 ## 3. 終了
 

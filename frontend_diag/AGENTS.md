@@ -13,7 +13,7 @@ Node.js 標準モジュールの診断・起動管理サーバーと Electron / 
 - `diag/導入管理/導入管理.mjs`: 明示操作専用の固定 npm / Windows WinGet / Antigravity / Grok Build 導入・再導入・削除。Muse Code は公式インストーラーの手順と、導入先を確認して行う削除手順を表示するだけで、Diag からは実行しません。導入元の照合、項目単位の排他（別項目は並行実行）、期限・中止・コンソールを管理し、終了後は個別確認と共通の probe・結果反映を使います。
 - `diag/ui/`: Vue 3 SFC。認証・上部タブの入口は `App.vue`、各機能の画面・状態・CSS・資産は `components/` の日本語機能フォルダ、AI設定再起動ダイアログは `dialog/AI設定再起動.vue` に分離します。複数画面の状態表示は `components/共通表示/状態バッジ.vue`、タイトルバーと Tools 接続は `components/ウィンドウ/` に集約します。
 - `diag/Tools/代表試験.mjs` / `diag/ui/components/Tools/`: Core認証後のTools管理と軽量な代表試験。個別・一括試験の結果は共通バッジで表示し、未実施と利用可否を区別する。
-- `ui/build.mjs` / `static/`: ローカルの Vue を事前コンパイルした配布 UI。起動時はビルド・ダウンロード不要で、ソースとの一致を検証します。
+- `ui/build.mjs` / `static/`: ローカルの Vue を事前ビルドした配布 UI。起動時はビルド・ダウンロード不要で、ソースとの一致を検証します。
 - `diag/モデル試行/audio_store.mjs`: Live が返した1秒以上の音声を専用一時領域に期限付きで保存し、認証付きの不透明IDで再生します。設定ファイル・モデル情報の保存とは分離します。
 - `diag/モデル試行/trials.mjs`: 明示操作専用の config 16役割・逐次会話試行。認証済み API から固定 loopback の MCP / Live アダプター / Prediction 内部RESTへ接続し、同じ設定の結果だけを実行内で共有します。
 - `diag/モデル情報/public_models.mjs`: 起動時の匿名公開モデル取得と、起動中メモリだけのキャッシュ。個別キーの試験結果とは分離します。

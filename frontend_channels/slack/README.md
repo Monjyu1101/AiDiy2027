@@ -92,7 +92,7 @@ Diag の Slack ボタン、ルート `_start.py` で Slack を Yes にした場�
 
 ## 接続パネルの Vue ソースと配布物
 
-`panel/components/接続/接続パネル.vue` が画面、`機能切替.vue` が共通トグル、`panel/components/接続/パネル状態.js` が状態管理です（Discord 版から Live・音声表示を除いた同じ構成）。`panel/view.js` は事前コンパイルした配布物として同梱します。
+`panel/components/接続/接続パネル.vue` が画面、`機能切替.vue` が共通トグル、`panel/components/接続/パネル状態.js` が状態管理です（Discord 版から Live・音声表示を除いた同じ構成）。`panel/view.js` は事前ビルドした配布物として同梱します。
 
 画面ソース・依存関係を変更した場合だけ、次を実行します。
 

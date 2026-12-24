@@ -26,7 +26,7 @@ AI CLI ツール導入）のみこのスクリプトが直接担当し、フォ�
 - command_hermes/_setup.py   コマンド(hermes)
 - command_pi/_setup.py       コマンド(pi)（Hermes の後に導入）
 - command_gemini/_setup.py   コマンド(gemini)（Pi の後に導入）
-- command_codex/_build.py  コマンド(aidiy_codex)（Gemini の後。既定は実行しない。独立プロセスでコンパイル）
+- command_codex/_build.py  コマンド(aidiy_codex)（Gemini の後。既定は実行しない。独立プロセスでビルド）
 - frontend_aide/_setup.py     AIDE群(AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / Git / CPU)
 - frontend_channels/discord/_setup.py / slack/_setup.py Channels (Discord / Slack、まとめて選択)
 
@@ -792,7 +792,7 @@ def collect_setup_choices(auto: bool = False) -> dict | None:
     choices["pi"] = ask_yes_no("Pi のセットアップを実行しますか？", default="y")
     choices["gemini"] = ask_yes_no("Gemini のセットアップを実行しますか？", default="y")
     # aidiy_codex は Rust / llvm-mingw が前提で、初回は1時間以上かかるため既定では実行しない。
-    choices["codex"] = ask_yes_no("aidiy_codex のコンパイルを実行しますか？（不足する Rust / Windows LLVM も公式配布元から導入。独立プロセスで実行）", default="n")
+    choices["codex"] = ask_yes_no("aidiy_codex のビルドを実行しますか？（不足する Rust / Windows LLVM も公式配布元から導入。独立プロセスで実行）", default="n")
     choices["aide"] = ask_yes_no("AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / Git / CPU のセットアップを実行しますか？", default="y")
     choices["channels"] = ask_yes_no("Channels (Discord / Slack) のセットアップを実行しますか？", default="y")
 
@@ -973,7 +973,7 @@ def setup_launchers_only() -> list[str]:
 
 
 def setup_codex_launcher() -> bool:
-    """コンパイルの選択にかかわらず、既存・将来の本体への導線を登録する。"""
+    """ビルドの選択にかかわらず、既存・将来の本体への導線を登録する。"""
     try:
         return _load_folder_module("command_codex", "_build.py").install_standalone_launcher()
     except Exception as exc:
@@ -982,11 +982,11 @@ def setup_codex_launcher() -> bool:
 
 
 def setup_codex() -> bool:
-    """aidiy_codex のコンパイルを独立プロセスで開始する（完了を待たない）。
+    """aidiy_codex のビルドを独立プロセスで開始する（完了を待たない）。
 
-    不足する Rust / Windows llvm-mingw は子プロセスで導入する。コンパイル中なら重ねて開始しない。
+    不足する Rust / Windows llvm-mingw は子プロセスで導入する。ビルド中なら重ねて開始しない。
     """
-    print_header("Codex (aidiy_codex) コンパイル")
+    print_header("Codex (aidiy_codex) ビルド")
     try:
         codex = _load_folder_module("command_codex", "_build.py")
     except Exception as exc:  # 読込失敗は他の項目を止めない
@@ -995,7 +995,7 @@ def setup_codex() -> bool:
     print_info("  不足する Rust / Windows llvm-mingw は公式配布元から導入します。既存ツールは更新しません。")
     result = codex.start_detached(release=True, jobs=None)
     if result == 2:
-        print_info("aidiy_codex: すでにコンパイル中です。完了を待ってください。")
+        print_info("aidiy_codex: すでにビルド中です。完了を待ってください。")
         return True
     if result != 0:
         return False
@@ -1012,7 +1012,7 @@ def print_app_launch_commands():
         ('Hermes', 'aidiy_hermes'),
         ('Pi', 'aidiy_pi'),
         ('Gemini', 'aidiy_gemini'),
-        ('Codex', 'aidiy_codex （コンパイル後。~/.aidiy/bin/codex）'),
+        ('Codex', 'aidiy_codex （ビルド後。~/.aidiy/bin/codex）'),
         ('AIDE', 'aidiy_aide'),
         ('Term', 'aidiy_term'),
         ('Browser', 'aidiy_browser'),
@@ -1052,7 +1052,7 @@ def main():
     print_info("  8. Hermes")
     print_info("  9. Pi")
     print_info(" 10. Gemini")
-    print_info(" 11. Codex (aidiy_codex コンパイル)")
+    print_info(" 11. Codex (aidiy_codex ビルド)")
     print_info(" 12. AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / Git / CPU")
     print_info(" 13. Channels (Discord / Slack)")
     print()
@@ -1271,7 +1271,7 @@ def main():
                 print_setup_summary(error_locations)
                 sys.exit(1)
     else:
-        print_warning("aidiy_codex のコンパイルをスキップしました（aidiy_diag の「コンパイル」または python command_codex/_build.py で後から実行できます）。")
+        print_warning("aidiy_codex のビルドをスキップしました（aidiy_diag の「ビルド」または python command_codex/_build.py で後から実行できます）。")
 
     print()
     if choices.get("aide"):

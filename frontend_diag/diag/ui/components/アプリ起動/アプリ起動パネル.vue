@@ -14,7 +14,7 @@ const folderInput=ref();
 watch(()=>!!props.state.一覧.value,async value=>{if(value){await nextTick();folderInput.value?.focus();}});
 watch(()=>props.online&&props.visible,value=>{if(value){void props.state.読込();void props.cliState?.読込();}},{immediate:true});
 const descriptions={navi:'プロジェクトの開発案内と評価を開きます。',hub:'プロジェクトのHUBを開き、同じプロジェクトのCode・Naviを連携します。',memo:'新しい付箋メモを開きます。プロジェクト未選択時は起動フォルダに保存します。',cpu:'CPU / GPU / RAMの使用率を小型ウィンドウで表示します。',avatar:'AIコアのアバター画面を開きます。',task:'タスク要求・フロー図・明細を開きます。',team:'チーム活動画面を開きます。',git:'選択中のGitプロジェクトを開きます。',aide:'プロジェクトの開発スペースを開きます。',term:'プロジェクトでターミナルを開きます。',code:'プロジェクトのコード支援画面を開きます。',live:'プロジェクトのライブ会話画面を開きます。',discord:'プロジェクトのDiscord接続パネルを開きます。',slack:'プロジェクトのSlack接続パネルを開きます。',chrome:'システム起動の「手動で開く」と同じChromeで http://localhost:8090/ を開きます。',browser:'AIDE内のBrowserを単独ウィンドウで開きます（chrome_devtools対応）。'};
-// 標準パネルは未導入・未コンパイルの CLI も灰色（押せない）で並べる。ミニ・アイコンランチャーは利用可能な CLI だけ。
+// 標準パネルは未導入・未ビルドの CLI も灰色（押せない）で並べる。ミニ・アイコンランチャーは利用可能な CLI だけ。
 const 起動一覧=computed(()=>起動項目を整列([...props.state.項目.value.map(item=>({...item,kind:'app'})),...(props.cliState?.全項目?.value||props.cliState?.項目?.value||[]).map(item=>({...item,kind:'cli'}))]));
 // ミニ表示と同じ分類で、ChromeはCLI・外部アプリ段の末尾へ置く。
 const 起動段=computed(()=>[

@@ -95,7 +95,7 @@ test('CLI許可リスト: 各 CLI の固定argv、モデル指定なし、通常
   await executable(path.join(directory, 'aidiy_codex' + exe));
   const home = path.join(directory, 'home'), installed = path.join(home, '.aidiy', 'bin', 'codex', 'aidiy_codex' + exe);
   const homeEnv = { PATH: directory, [process.platform === 'win32' ? 'USERPROFILE' : 'HOME']: home };
-  await assert.rejects(resolveCliLaunch('aidiy_codex', { env: homeEnv, platform: process.platform }), /aidiy_codex|コンパイル/);
+  await assert.rejects(resolveCliLaunch('aidiy_codex', { env: homeEnv, platform: process.platform }), /aidiy_codex|ビルド/);
   await mkdir(path.dirname(installed), { recursive: true }); await executable(installed);
   const normal = await resolveCliLaunch('aidiy_codex', { env: homeEnv, platform: process.platform });
   const automatic = await resolveCliLaunch('aidiy_codex', { env: homeEnv, platform: process.platform, autoApprove: true });

@@ -3,7 +3,7 @@
 // Commercial use requires prior written consent from all copyright holders.
 // See LICENSE for full terms. Thank you for keeping the rules.
 // https://github.com/monjyu1101/AiDiy2027
-// Web / Avatar の実SFCをコンパイルし、通信をモックして取得・編集・保存を検証する。
+// Web / Avatar の実SFCをビルドし、通信をモックして取得・編集・保存を検証する。
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

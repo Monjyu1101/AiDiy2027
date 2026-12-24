@@ -45,7 +45,7 @@ Code は `aidiy_hermes` / `aidiy_pi` CLI を選択して直接起動し、Live �
 - 専用テキストチャンネルの通常投稿を選択したエンジンに渡し、同じ会話の連続投稿は送信順に処理する。接頭辞やメンションを必須にしない。
 - Live はサーバーにつき1接続。許可ユーザーの入退室に合わせて自動接続・終了し、Bot 起動時にも参加状態を確認する。音声は許可された参加者のみを取り込み、切断時は関連リソースをすべて終了する。
 - 設定値や Discord API エラーオブジェクト全体をログに出さない。
-- Bot は `tsx` で起動し、VSIX を必要としない。Vue 画面は事前コンパイル済み `panel/view.js` を同梱し、通常起動時のビルドを前提にしない。ソースと配布物の一致は `scripts/verify-panel.mjs` で確認する。
+- Bot は `tsx` で起動し、VSIX を必要としない。Vue 画面は事前ビルド済み `panel/view.js` を同梱し、通常起動時のビルドを前提にしない。ソースと配布物の一致は `scripts/verify-panel.mjs` で確認する。
 - `aidiy_discord` は画面中央上部に小さなパネルを開き、前回のモデルで自動接続する（`--no-connect` で未接続）。初回（`aidiy_discord.json` が未保存）は自動接続せずモデル設定画面から始め、Live の初期値は OFF（`パネル操作.ts` の `設定済み` / `自動開始`、起動時の要求は `auto-start`）。切断・接続失敗ではモデル選択の画面に戻る。ルート `_start.py` の Discord 選択は既定 No とし、Yes の場合も同じく自動接続する。停止・終了はパネルから操作できる。
 - 画面下部は aidiy_code / aidiy_live と同じ「モデル ▾」と現在のモデル表示。接続中に押すと設定を開き、「適用して再接続」で切断・保存・再接続する（`panel/components/接続/パネル状態.js` の `モデル設定` / `設定適用` / `設定取消`）。
 - パネルの選択は `プロジェクト/_AIDIY/aidiy_discord/aidiy_discord.json` の1ファイル（`live` / `live_models` / `code_name` / `code_model`）に保存し、両方の起動方法で共通設定より優先する（`src/接続パネル/パネル設定.ts`）。Slack 版の `aidiy_slack.json` と同じ作り。`code_name` は `aidiy_hermes` / `aidiy_pi` の選択を保存する（ない・不正な保存は未保存として扱い、未対応の値では接続しない）。

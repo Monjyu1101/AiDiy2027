@@ -8,7 +8,7 @@
 # https://github.com/monjyu1101/AiDiy2027
 # -------------------------------------------------------------------------
 
-"""aidiy_codex のコンパイル中止（_build.py --cancel / 全体 cleanup）。実プロセスは操作しない。"""
+"""aidiy_codex のビルド中止（_build.py --cancel / 全体 cleanup）。実プロセスは操作しない。"""
 
 import contextlib
 import importlib.util
@@ -191,7 +191,7 @@ class RootCleanupTests(unittest.TestCase):
         with patch.object(self.cleanup, "_load_codex_compile_module", return_value=codex):
             with self.assertRaises(RuntimeError) as raised:
                 self.cleanup.stop_all_services(keep_diag=False)
-            self.assertIn("aidiy_codex のコンパイル", str(raised.exception))
+            self.assertIn("aidiy_codex のビルド", str(raised.exception))
             self.assertFalse(self.cleanup.stop_all_services(keep_diag=False, strict=False))
 
 

@@ -81,7 +81,7 @@ test('新演出は黒背景、Spaceの長押し重複を除き、所有窓の描
  }
 });
 
-test('3演出と既存2演出・NaviのVue script/templateをコンパイルする',async()=>{
+test('3演出と既存2演出・NaviのVue script/templateをビルドする',async()=>{
  const {parse,compileScript,compileTemplate}=await import('@vue/compiler-sfc');
  for(const name of ['ナビ万華鏡2D.vue','ナビアクアリウム3D.vue','ナビ水面波紋3D.vue','ナビ羽衣ライディング3D.vue','ナビ花火3D.vue','Naviパネル.vue']){
   const source=readFileSync(new URL('../src/components/開発スペース/'+name,import.meta.url),'utf8').replace(/\r\n/g,'\n');

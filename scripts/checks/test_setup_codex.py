@@ -8,7 +8,7 @@
 # https://github.com/monjyu1101/AiDiy2027
 # -------------------------------------------------------------------------
 
-"""aidiy_codex の setup（既定 n・独立プロセスでコンパイル）と start（起動せず案内のみ）。"""
+"""aidiy_codex の setup（既定 n・独立プロセスでビルド）と start（起動せず案内のみ）。"""
 
 import contextlib
 import os
@@ -51,7 +51,7 @@ class SetupCodexTests(unittest.TestCase):
              contextlib.redirect_stdout(output):
             choices = setup.collect_setup_choices()
         self.assertFalse(choices["codex"])
-        line = next(line for line in output.getvalue().splitlines() if "aidiy_codex のコンパイル" in line)
+        line = next(line for line in output.getvalue().splitlines() if "aidiy_codex のビルド" in line)
         self.assertIn("(y/[n])", line)
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertFalse(setup.collect_setup_choices(auto=True)["codex"])
@@ -89,7 +89,7 @@ class CodexLauncherTests(unittest.TestCase):
                      patch.object(Path, "home", return_value=root), \
                      contextlib.redirect_stdout(io.StringIO()) as output:
                     self.assertTrue(module.install_standalone_launcher())
-                    self.assertIn("本体のコンパイル完了後に利用できます。", output.getvalue())
+                    self.assertIn("本体のビルド完了後に利用できます。", output.getvalue())
                     self.assertNotIn("開き直して", output.getvalue())
                     name = "aidiy_codex.cmd" if windows else "aidiy_codex"
                     local = root / "project/_AIDIY/aidiy_codex/bin" / name

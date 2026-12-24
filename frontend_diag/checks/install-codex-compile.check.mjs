@@ -3,7 +3,7 @@
 // Commercial use requires prior written consent from all copyright holders.
 // See LICENSE for full terms. Thank you for keeping the rules.
 // https://github.com/monjyu1101/AiDiy2027
-// aidiy_codex のコンパイル／再コンパイル（独立プロセス）。実際のコンパイル・ネットワークは行わない。
+// aidiy_codex のビルド／再ビルド（独立プロセス）。実際のビルド・ネットワークは行わない。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -64,14 +64,14 @@ test('Linux bootstrap only needs Python at inspection time, not Windows LLVM',as
   assert.equal(item.操作.length,1);assert.match(item.状況,/Rust/);assert.doesNotMatch(item.状況,/llvm-mingw/);
 });
 
-test('labels are コンパイル / 再コンパイル; a running compile shows its progress and blocks a second start',async()=>{
+test('labels are ビルド / 再ビルド; a running compile shows its progress and blocks a second start',async()=>{
   const {item}=await inspectCodexCompile(entry,{env,platform:'win32',arch:'x64',resolve:found(ready),statusReader:idle,logReader:noLog});
-  assert.equal(item.表示名.導入,'コンパイル');assert.equal(item.表示名.再導入,'再コンパイル');
+  assert.equal(item.表示名.導入,'ビルド');assert.equal(item.表示名.再導入,'再ビルド');
   assert.equal(item.操作.length,1);assert.ok(['導入','再導入'].includes(item.操作[0]));assert.equal(item.外部実行中,undefined);
   const running=await inspectCodexCompile(entry,{env,platform:'win32',arch:'x64',resolve:found(ready),
     statusReader:async()=>({状態:'コンパイル中',pid:1,開始日時:'2026-11-14T00:00:00+00:00',ログ:'x'}),logReader:async()=>'Compiling v8 v152.2.0'});
   assert.deepEqual(running.item.操作,[]);assert.equal(running.item.外部実行中,true);
-  assert.match(running.item.状況,/コンパイル中/);assert.match(running.item.状況,/Diag を閉じても続行/);assert.match(running.item.状況,/Compiling v8/);
+  assert.match(running.item.状況,/ビルド中/);assert.match(running.item.状況,/Diag を閉じても続行/);assert.match(running.item.状況,/Compiling v8/);
   const failed=await inspectCodexCompile(entry,{env,platform:'win32',arch:'x64',resolve:found(ready),statusReader:async()=>({状態:'失敗',終了日時:'2026-11-14T00:00:00+00:00'}),logReader:noLog});
   assert.match(failed.item.状況,/失敗/);assert.equal(failed.item.操作.length,1);
 });
@@ -86,7 +86,7 @@ test('the button only starts the fixed _build.py --yes --detach and returns with
   assert.deepEqual(calls[0].args,['-X','utf8',COMPILE_SCRIPT,'--yes','--detach']);assert.equal(calls[0].cwd,CODEX_DIR);
   assert.ok(calls[0].timeout<=60*1000);
   const action=(await inspectCodexCompile(entry,{env,platform:'win32',arch:'x64',resolve:found(ready),statusReader:idle,logReader:noLog})).item.操作[0];
-  await assert.rejects(executeCodexCompile(entry,action,{},{env,platform:'win32',arch:'x64',resolve:found(ready),run:async()=>({code:2}),statusReader:idle,logReader:noLog}),/すでにコンパイル中/);
+  await assert.rejects(executeCodexCompile(entry,action,{},{env,platform:'win32',arch:'x64',resolve:found(ready),run:async()=>({code:2}),statusReader:idle,logReader:noLog}),/すでにビルド中/);
   await assert.rejects(executeCodexCompile(entry,'削除',{},{env,platform:'win32',run}),/未対応/);
 });
 
@@ -94,8 +94,8 @@ test('install manager: a detached start completes the job without failing the po
   let running=false,probes=0;const recorded=[];
   const manager=createInstallManager({entries:[entry],platform:'win32',
     probeFn:async()=>{probes++;return {id:CODEX_COMPILE_ID,状態:running?'未検出':'OK'};},onResult:result=>{recorded.push(result.状態);return {};},
-    inspectCodexCompileFn:async()=>running?{item:{id:CODEX_COMPILE_ID,操作:[],外部実行中:true,状況:'コンパイル中'},context:{lockKey:'C:\\fixture\\target'}}
-      :{item:{id:CODEX_COMPILE_ID,操作:['導入'],表示名:{導入:'コンパイル',再導入:'再コンパイル'}},context:{lockKey:'C:\\fixture\\target'}},
+    inspectCodexCompileFn:async()=>running?{item:{id:CODEX_COMPILE_ID,操作:[],外部実行中:true,状況:'ビルド中'},context:{lockKey:'C:\\fixture\\target'}}
+      :{item:{id:CODEX_COMPILE_ID,操作:['導入'],表示名:{導入:'ビルド',再導入:'再ビルド'}},context:{lockKey:'C:\\fixture\\target'}},
     executeCodexCompileFn:async()=>{running=true;return {code:0,非同期:true,メッセージ:'開始しました'};},acquireLock:async()=>async()=>{}});
   try{
     const started=await manager.start(CODEX_COMPILE_ID,'導入');assert.equal(started.実行.状態,'実行中');
@@ -111,11 +111,11 @@ test('install manager: a detached start completes the job without failing the po
 test('while compiling, a new compile is refused at request time with 409 and nothing is executed',async()=>{
   let executed=0;
   const manager=createInstallManager({entries:[entry],platform:'win32',probeFn:async()=>({id:CODEX_COMPILE_ID,状態:'未検出'}),
-    inspectCodexCompileFn:async()=>({item:{id:CODEX_COMPILE_ID,操作:[],外部実行中:true,状況:'コンパイル中',理由:'コンパイル中です。完了すると自動で確認します。'},context:{lockKey:'C:\fixture\target'}}),
+    inspectCodexCompileFn:async()=>({item:{id:CODEX_COMPILE_ID,操作:[],外部実行中:true,状況:'ビルド中',理由:'ビルド中です。完了すると自動で確認します。'},context:{lockKey:'C:\fixture\target'}}),
     executeCodexCompileFn:async()=>{executed++;return {code:0,非同期:true};},acquireLock:async()=>async()=>{}});
   try{
     for(const action of ['導入','再導入']){
-      await assert.rejects(manager.start(CODEX_COMPILE_ID,action),error=>error.status===409&&/コンパイル中/.test(error.message));
+      await assert.rejects(manager.start(CODEX_COMPILE_ID,action),error=>error.status===409&&/ビルド中/.test(error.message));
     }
     assert.equal(executed,0);assert.equal((await manager.snapshot()).実行一覧.length,0);
   }finally{await manager.close();}

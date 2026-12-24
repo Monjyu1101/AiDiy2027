@@ -151,7 +151,7 @@ class CodeAgents:
             if name and name not in candidates:
                 candidates.append(name)
         # 同梱エージェントは CODE_AI* の登録有無にかかわらず確認する。
-        # aidiy_codex はコンパイル済み（~/.aidiy/bin/codex/aidiy_codex）のときだけ利用可になる。
+        # aidiy_codex はビルド済み（~/.aidiy/bin/codex/aidiy_codex）のときだけ利用可になる。
         for name in ("aidiy_hermes", "aidiy_pi", "aidiy_gemini", "aidiy_codex"):
             if name not in candidates:
                 candidates.append(name)
@@ -202,8 +202,8 @@ class CodeAgents:
                 if ai_name == "agy_cli" and not cmd_path:
                     return {**info, "version": "コマンドが見つかりません"}
                 if ai_name == "aidiy_codex" and not os.path.isfile(cmd_path):
-                    # 未コンパイルの環境では実行せず、利用不可として返す。
-                    return {"ok": False, "version": "未コンパイル（python command_codex/_build.py）", "cmd": cmd_path}
+                    # 未ビルドの環境では実行せず、利用不可として返す。
+                    return {"ok": False, "version": "未ビルド（python command_codex/_build.py）", "cmd": cmd_path}
 
                 if ai_name == "aidiy_hermes":
                     base = dummy._hermes直接実行コマンド()

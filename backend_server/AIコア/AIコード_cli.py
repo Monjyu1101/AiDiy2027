@@ -52,7 +52,7 @@ _STDERR_STREAM_STDOUT_FINAL_AI = frozenset({
 })
 
 
-# Codex 系の CLI。aidiy_codex は command_codex をコンパイルした Codex で、codex_cli と同じ引数で動く。
+# Codex 系の CLI。aidiy_codex は command_codex をビルドした Codex で、codex_cli と同じ引数で動く。
 # モデルは `<区分>/<モデル名>` のまま渡す（aidiy_codex 側で区分ごとの接続先を決め、区分名を外す）。
 _CODEX系AI = frozenset({"codex_cli", "aidiy_codex"})
 # 会話全文は argv に載せない。Pi / Hermes と同じ UTF-8 stdin 経路で渡す。
@@ -471,7 +471,7 @@ class CodeAI:
             return str(launcher) if launcher.is_file() else "aidiy_pi"
         if self.code_ai == "aidiy_codex":
             # command_codex/_build.py が配置する実行ファイルだけを使う（PATH 上の同名は使わない）。
-            # 未コンパイルなら起動に失敗し、「利用できません」として扱われる。
+            # 未ビルドなら起動に失敗し、「利用できません」として扱われる。
             return _aidiy_codex実行ファイル()
         if self.code_ai == "opencode_cli":
             if os.name == 'nt':
@@ -1027,7 +1027,7 @@ class CodeAI:
                 return common + ["-p", プロンプト, "-c"]
 
         elif self.code_ai in _CODEX系AI:
-            # OpenAI Codex CLI / aidiy_codex（同梱 Codex をコンパイルしたもの）
+            # OpenAI Codex CLI / aidiy_codex（同梱 Codex をビルドしたもの）
             # 明示された承認モードを引き継ぐ。none を YOLO に昇格させない。
             base_args = base + ["exec", "--skip-git-repo-check"]
             if self.code_permissions != "none":

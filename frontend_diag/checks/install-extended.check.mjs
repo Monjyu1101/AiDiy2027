@@ -126,7 +126,7 @@ test('Rust と LLVM の並行導入は Codex の前提表示を新しい確認�
   assert.equal(state.項目[2].状況,'2');
 });
 
-test('外部コンパイルの進捗確認中は無関係な導入元を再照会しない',async t=>{
+test('外部ビルドの進捗確認中は無関係な導入元を再照会しない',async t=>{
   let running=true,otherChecks=0;
   const {manager,probes}=fixture(t,{
     entries:['aidiy_codex','sumatra-pdf'].map(id=>({id,name:id})),

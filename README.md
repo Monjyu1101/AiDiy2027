@@ -40,7 +40,7 @@
 - Command Hermes: `command_hermes` / `aidiy_hermes`（`0.23.6+aidiy`。上流のCLI向け修正を選んで取り込み）
 - Command Gemini: `command_gemini` / `aidiy_gemini`（`0.75.0+aidiy`）。本家 Gemini CLI の nightly が土台。Diag が Pi と同じ候補から生成する専用のモデル一覧で、Google API／FreeAI、OpenAI OAuth などを切り替えます。Google OAuth は一覧に含めず、認証済み agy.exe を使う場合は別経路です。[導入・認証・MCP](./_AIDIY/knowledge/command_gemini,AiDiy連携.md)
 - Command Pi: `command_pi` / `aidiy_pi`（`1.8.0+aidiy`。MIT の Pi に AiDiy のモデル一覧・キー・OAuth・MCP を連携）
-- Command Codex: `command_codex` / `aidiy_codex`（OpenAI Codex 0.177.3 が土台の `0.177.3+aidiy`。Rust でコンパイルし `~/.aidiy/bin/codex` に配置）
+- Command Codex: `command_codex` / `aidiy_codex`（OpenAI Codex 0.177.3 が土台の `0.177.3+aidiy`。Rust でビルドし `~/.aidiy/bin/codex` に配置）
 - Diagの「モデル一覧」を再取得・書込すると、対応モデルのコンテキスト上限と選択可能なエフォートを各CLIで利用できます。Hermes／Piは対応するAPI／OAuthモデルでも `/model` から選択できます。
 - フロントエンド Diag / Memo: `aidiy_diag` の環境診断・設定・起動管理と、`aidiy_memo` の付箋メモ（Node.js + Vue 3 + Electron / Web）
 - バックエンド Tools: FastAPI + Python MCP SDK。MCP サーバーは Windows で22、Linux / macOS で21。SSE / Streamable HTTP と stdio bridge に対応し、OpenAI / Ollama 互換の Chat Completions も提供します。全サーバーの一覧は [backend_tools/AGENTS.md](./backend_tools/AGENTS.md) を参照してください。
@@ -61,7 +61,7 @@
   - `local_main.py` : `8096`（`_start.py` のデフォルトは起動しない）
   - `taskteam_main.py` : `8093`（`/task/*` と `/team/*`）
 - 補助 CLI として `command_hermes` / `command_pi` / `command_codex` を統合
-  - `aidiy_hermes` / `aidiy_pi` / `aidiy_codex` : on-demand 実行のコードエージェント CLI（`aidiy_codex` はコンパイル後に利用可能）
+  - `aidiy_hermes` / `aidiy_pi` / `aidiy_codex` : on-demand 実行のコードエージェント CLI（`aidiy_codex` はビルド後に利用可能）
 - Web フロントは `8090`
 - Avatar フロントは `8092`
 
@@ -73,7 +73,7 @@
 - **ファイリング管理（上部メニュー → F文書）** — F文書分類で分類を管理し、F文書内容で開発資料・領収書などの原本と改訂を保管・検索します。カメラ画像や取引先PDFから分類・日付・取引先・伝票番号・金額の入力候補を作り、確認して登録できます。新規DB作成時は原本から索引を復元し、発行・印刷履歴は復元しません。[F文書 操作編](./docs/セルフテスト、操作ガイド/セルフテスト,frontend_web,F文書編.md)
 - **印刷スプーリング制御** — 保存済みの売上伝票をF文書発行でPDF化。F文書印刷は停止状態から始まり、開始後に分類別（未指定なら既定）のプリンターへ、待機依頼を1件ずつ送ります。ブラウザー手動印刷はサーバーのキューやSumatra PDFを使いません。受付と印刷完了を分け、F文書内容・印刷で文書ごとの確認を共用します。 [運用手順](./_AIDIY/knowledge/共通,文書ファイリング.md)
 - **商品売上・仕入の税額** — 商品と取引先の設定から、標準・軽減・非課税を区分して伝票単位で集計。編集画面の「内容」タブで、見出しの右側（狭い画面では下）に入力中の試算を表示します。
-- **マルチ Code CLI 対応** — `claude_sdk` / `claude_cli` / `copilot_cli` / `codex_cli` / `antigravity_cli` / `agy_cli` / `grok_cli` / `muse_cli` / `opencode_cli` / `aidiy_hermes` / `aidiy_pi` / `aidiy_gemini` / `aidiy_codex`（コンパイル済みの場合）を切り替えて、`code1`〜`code6` の6コードパネルで同時並走
+- **マルチ Code CLI 対応** — `claude_sdk` / `claude_cli` / `copilot_cli` / `codex_cli` / `antigravity_cli` / `agy_cli` / `grok_cli` / `muse_cli` / `opencode_cli` / `aidiy_hermes` / `aidiy_pi` / `aidiy_gemini` / `aidiy_codex`（ビルド済みの場合）を切り替えて、`code1`〜`code6` の6コードパネルで同時並走
 - **Antigravity / Agy** — Windows の実行ファイルは `agy.exe`。従来の Code AI は `antigravity_cli`、保存済み Google ログインを使う場合はコードで `agy_cli`、テキストチャットで `google_agy` を選びます。Diag の「導入状況」では「Antigravity CLI」が標準配置を管理し、「agy.exe」が PATH・標準配置・VS Code 拡張の検出結果を表示します。[Agy の運用手順](./_AIDIY/knowledge/backend_server,AGY-Googleログイン運用.md)
 - **AIタスク自動実行** — 要求を登録すると AI が明細タスクへ分解し、`backend_taskteam` が Code CLI で実行。カンバン方式でも垂直の流れ作業だけでもなく、先行SEQ（複数指定可）で水平の並行分岐を含む**自由なタスクフロー**を定義でき、**クリティカルパス**基準のフロー図で可視化・実行（単独アプリ aidiy_task から操作）
 - **自己改善機構** — コードエージェントが修正後に変更を検出した場合、`_AIDIY/knowledge/` への知見整理を続け、次の作業で参照できるようにする
@@ -128,7 +128,7 @@ python _setup.py
 8. `frontend_avatar` の依存・Electron・ランチャーの準備
 9. `command_hermes` の `.venv` 作成 / `uv sync --upgrade` / `aidiy_hermes` 登録試行
 10. `command_pi` の `npm ci --ignore-scripts`、モデルデータ準備、`aidiy_pi` ランチャー登録（ソースから起動）
-11. `command_codex` の `aidiy_codex` コンパイル（既定 No。Rust・llvm-mingw が前提で、独立プロセスで実行し完了を待たない。release は 1 時間以上）
+11. `command_codex` の `aidiy_codex` ビルド（既定 No。Rust・llvm-mingw が前提で、独立プロセスで実行し完了を待たない。release は 1 時間以上）
 12. `frontend_aide` の共通 Vue 依存、AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / Git / CPU のセットアップ、ランチャー登録、VS Code CLI がある場合の Code / Live 拡張配置
 13. Channels (Discord / Slack) を一括選択し、`frontend_channels/discord` と `frontend_channels/slack` の依存・パネル・ランチャーを準備
 
@@ -170,7 +170,7 @@ Diag を No にした場合は、以下を個別に選びます。
 
 Diag の選択にかかわらず、この配置先の既存プロセスを照合して停止対象を整理します。Diag を使う場合はその後に画面を開き、使わない場合は選択したサービスを順に起動します。Code / AIDE / Discord / Slack は通常の全体停止対象から除外されます。既定値は `scripts/起動対象.json` と `_start.py` の `collect_startup_choices()` を参照してください。
 
-`aidiy_hermes` / `aidiy_pi` / `aidiy_gemini` / `aidiy_codex` は、AIコードパネルまたは端末から必要に応じて起動する CLI です。`aidiy_codex` はコンパイル後に利用できます。
+`aidiy_hermes` / `aidiy_pi` / `aidiy_gemini` / `aidiy_codex` は、AIコードパネルまたは端末から必要に応じて起動する CLI です。`aidiy_codex` はビルド後に利用できます。
 Code / Live は全体起動の個別選択のほか、VS Code のコマンドパレットの **AiDiy Code: チャットを開く** / **AiDiy Live: ライブ会話を開く**、または `aidiy_code` / `aidiy_live` で起動できます。Code のオンライン利用と Live は `backend_server`（8091）が必要です。Code は AIコア未接続時に Hermes / Pi / Gemini を選択して直接実行でき、選んだ AI サービスの認証・通信は別途必要です。
 
 `frontend_channels/` は外部接続チャンネル群の親ディレクトリです。`discord/` と `slack/` は同じ階層の独立モジュールで、将来のチャンネルもここへ追加します。構成と共通方針は [Channels README](./frontend_channels/README.md) を参照してください。
@@ -222,7 +222,7 @@ aidiy_hermes
 # Command Pi（登録済みランチャー。実行時のフォルダが作業場所）
 aidiy_pi
 
-# Command Codex（コンパイル後。~/.aidiy/bin/codex に配置。進み具合は python command_codex/_build.py --status）
+# Command Codex（ビルド後。~/.aidiy/bin/codex に配置。進み具合は python command_codex/_build.py --status）
 aidiy_codex --model openai_oauth/gpt-6-luna
 
 # 付箋メモ（配置元のシステム付箋を表示）
@@ -326,7 +326,7 @@ python _cleanup.py
 `command_gemini` はランチャー・PATH と、選択した場合のみ依存・バンドルを削除します。Google の認証・設定とソースは保持します。
 
 `command_pi` はランチャー / PATH、依存物と生成モデルデータを解除・削除し、利用者の `~/.pi/agent` の設定・認証・セッションは保持します。Diag の cleanup は `aidiy_memo` のランチャーも解除しますが、保存済み付箋は保持します。
-`command_codex` は実行中のコンパイルを最初に中止し、選択に応じてコンパイル中間ファイル `~/.aidiy/cache/codex/target` を削除します（配置済みの `aidiy_codex`・設定・状態・ログは保持）。Electron の共有キャッシュ `~/.aidiy/cache/electron` も選択に応じて削除します。
+`command_codex` は実行中のビルドを最初に中止し、選択に応じてビルド中間ファイル `~/.aidiy/cache/codex/target` を削除します（配置済みの `aidiy_codex`・設定・状態・ログは保持）。Electron の共有キャッシュ `~/.aidiy/cache/electron` も選択に応じて削除します。
 Channels (Discord / Slack) は1項目として一括選択します（既定 Yes）。`frontend_channels/discord` と `frontend_channels/slack` の依存物・生成物・キャッシュが対象です。削除前に両方の実行パスを照合して Bot を停止し、全体監視の自動再起動も止めます。共通 `AiDiy_key.json` の Discord / Slack 設定は保持します。各フォルダの `_setup.py` / `_cleanup.py` を直接実行する場合は、その機能だけが対象です。
 
 AIDE 群は全体クリーンアップで一括選択します（既定 Yes）。この配置先の各アプリの停止・ランチャー解除、Code / Live 拡張の解除、共有依存物の削除を行います。対象には `aidiy_git` も含みます。[クリーンアップ手順](./_AIDIY/knowledge/共通,クリーンアップ手順.md)
@@ -344,7 +344,7 @@ cleanup のために新しい Python / Node.js や対象仮想環境は要求し
 - Claude 系のブラウザ自動操作を使う場合は `backend_tools` も起動してください。
 - `_start.py` 起動時のバックエンドは `uvicorn --reload` なしです。コード変更を即反映したい場合は個別起動か reboot 機構を使います。
 - `command_gemini` は常駐しません。全体 setup または `python command_gemini/_setup.py` で導入し、Diag の Pi の隣または `aidiy_gemini` から起動します。Windows の選択メニューは `scripts/cli_bat/_gemini_cli.bat` です。[Gemini 操作編](./docs/セルフテスト、操作ガイド/セルフテスト,aidiy_gemini,操作編.md)
-- `command_hermes` / `command_pi` / `command_codex` は `_start.py` では起動しません。`python _setup.py` で導入（Codex はコンパイル）し、`aidiy_hermes` / `aidiy_pi` / `aidiy_codex` を必要時に実行します。
+- `command_hermes` / `command_pi` / `command_codex` は `_start.py` では起動しません。`python _setup.py` で導入（Codex はビルド）し、`aidiy_hermes` / `aidiy_pi` / `aidiy_codex` を必要時に実行します。
 - Code / Live の単独画面は `_start.py` の個別起動対象です。VS Code 拡張自体は VS Code から開きます。拡張の設定や対応範囲は Code が `frontend_aide/host/README.md`、Live が `frontend_aide/host/aidiy_live/README.md` を参照してください。
 - Web フロントの AI 画面ルートは **`/AiDiy`** です。
 - Avatar は Electron と Web の両モードがあります。Web モードでは認証情報を `sessionStorage` に保持します。

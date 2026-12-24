@@ -4,7 +4,7 @@
 // See LICENSE for full terms. Thank you for keeping the rules.
 // https://github.com/monjyu1101/AiDiy2027
 import { componentPaths, componentName } from './component-paths.mjs';
-// 実際のVue SFCをコンパイルし、通信と画面資源だけを置き換えて失敗時の状態を確認する。
+// 実際のVue SFCをビルドし、通信と画面資源だけを置き換えて失敗時の状態を確認する。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

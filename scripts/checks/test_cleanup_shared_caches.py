@@ -45,7 +45,7 @@ class SharedCachePreservationTests(unittest.TestCase):
                     choices = self.cleanup.collect_cleanup_choices(Path(base), auto=auto)
                 self.assertNotIn("electron_cache", choices)
                 self.assertNotIn("codex_intermediate", choices)
-                self.assertFalse(any("共有キャッシュ" in p or "コンパイル中間" in p for p in prompts))
+                self.assertFalse(any("共有キャッシュ" in p or "ビルド中間" in p for p in prompts))
 
     def test_execution_preserves_cache_even_with_old_choice_keys(self):
         base = Path(self.enterContext(tempfile.TemporaryDirectory()))

@@ -135,7 +135,7 @@ npm test
 npm run package
 ```
 
-Windows の実 VS Code で登録・起動を確認する場合は、コンパイル後に `./scripts/test-extension-host.ps1 -Scenario Code` を実行します。専用の一時プロファイルで Code の登録・起動を確認します。
+Windows の実 VS Code で登録・起動を確認する場合は、ビルド後に `./scripts/test-extension-host.ps1 -Scenario Code` を実行します。専用の一時プロファイルで Code の登録・起動を確認します。
 
 `dist/aidiy-code-0.1.0.vsix` が生成されます。共通セットアップで生成済み VSIX を配置する場合は、ルートから `python frontend_aide/host/_setup.py --extensions-only` を実行します。セットアップは配置対象の VSIX の存在を確認し、拡張名が `aidiy-` で始まる既存拡張（`publisher.aidiy-*`）をすべて除去してから拡張を配置します。クリーンアップも同じ判定で除去し、解除を確認できない場合はランチャー・生成物の削除を中止します。生成物を削除する前に、この作業コピーの単独実行と専用ブラウザも強制終了し、終了を確認します。手動では各 VSIX を個別にインストールできます。`npm test` はモック CLI による検証で、AI API を呼びません。
 

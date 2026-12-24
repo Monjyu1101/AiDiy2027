@@ -29,7 +29,7 @@ import {splitModelEffort} from '../../../scripts/aidiy-model-effort.mjs';
 const CODE_CLIS = Object.freeze({copilot_cli:'copilot', claude_cli:'claude', codex_cli:'codex',
   antigravity_cli:'agy', grok_cli:'grok', muse_cli:'muse', opencode_cli:'opencode'});
 // aidiy_pi は外部CLIではなく command_pi の setup 済み判定（piInstalled）で加える。
-// aidiy_codex は command_codex のコンパイル済み判定（codexInstalled）で加える。
+// aidiy_codex は command_codex のビルド済み判定（codexInstalled）で加える。
 export async function installedCodeClis({loadEntries = catalog, resolve = resolveProgram, piCheck = piInstalled, codexCheck = codexInstalled, geminiCheck = aidiyGeminiInstalled, platform = process.platform} = {}) {
   const entries = await loadEntries();
   const clis = Object.fromEntries(await Promise.all(Object.entries(CODE_CLIS).map(async ([key, id]) => {
@@ -427,7 +427,7 @@ async function writeMergedModelsInfo(directory, installedClis, providers, result
       nonempty.aidiy_hermes = {models:{auto:'仮設定（未検証） - auto'}};
     }
     if (group === 'code') {
-      // aidiy_codex_models_info.json を正本にし、Code の aidiy_codex 区分はそこから作る（コンパイル済みのときだけ）。
+      // aidiy_codex_models_info.json を正本にし、Code の aidiy_codex 区分はそこから作る（ビルド済みのときだけ）。
       // 入力予測・Navi は Code から派生し、各生成処理で外部CLIへの委譲候補を除外する。
       geminiInfo=aidiyGeminiModelsInfo({chatModels:selections.chat,codeModels:nonempty,
         providerInfos:hermesInfos,installedClis});

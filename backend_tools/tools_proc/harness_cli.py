@@ -43,7 +43,7 @@ async def run(request):
         raise ValueError("未対応の外部CLIです。")
     # 旧バイナリの委譲要求だけを受け付ける。旧推論要求は権限の異なる委譲へ置き換えない。
     if request.get("cli_mode", "passthrough") != "passthrough" or "engine_prompt" in request:
-        raise ValueError("旧CLIチャット方式は廃止されました。AiDiyを更新し、aidiy_codexは再コンパイルしてください。")
+        raise ValueError("旧CLIチャット方式は廃止されました。AiDiyを更新し、aidiy_codexは再ビルドしてください。")
     model, prompt, project = (request.get(key) for key in ("model", "prompt", "project"))
     if not all(isinstance(value, str) and value.strip() for value in (model, prompt, project)):
         raise ValueError("外部CLIへの入力が不正です。")

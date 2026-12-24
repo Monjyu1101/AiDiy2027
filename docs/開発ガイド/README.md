@@ -45,7 +45,7 @@ AiDiy2027/
 ├── backend_local/             # ローカル Gemma 推論
 ├── command_hermes/            # aidiy_hermes CLI
 ├── command_pi/                # aidiy_pi CLI
-├── command_codex/             # aidiy_codex CLI のソース・コンパイル
+├── command_codex/             # aidiy_codex CLI のソース・ビルド
 ├── backend_tools/
 │   ├── tools_main.py
 │   ├── tools_proc/

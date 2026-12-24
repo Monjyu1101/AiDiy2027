@@ -301,7 +301,7 @@ export function createInstallManager({entries,probeFn=probe,onResult=()=>({}),en
     const readProcesses=createInstallProcessReader(()=>readWindowsInstallProcesses({env:installEnvironment(env),trackingOnly:true}));
     run=command=>runInstallCommand({...command,readProcesses});
   }
-  // Diag の外で動く独立プロセス（aidiy_codex のコンパイル）の終了を検知し、自動で確認するための記録。
+  // Diag の外で動く独立プロセス（aidiy_codex のビルド）の終了を検知し、自動で確認するための記録。
   let externalRunning=false,externalChecked=false;
   const active=job=>Boolean(job?.実行中);
   const busy=()=>jobs.some(active);
@@ -328,7 +328,7 @@ export function createInstallManager({entries,probeFn=probe,onResult=()=>({}),en
     if(grokEntry)checks.push(async()=>{try{grok=await inspectGrokFn(grokEntry,{env:installEnvironment(env),platform,run});}catch{grok={item:{id:'grok',操作:[],理由:'Grok Build の導入元を確認できません。'}};}});
     if(rustEntry)checks.push(async()=>{try{rust=await inspectRustFn(rustEntry,{env:installEnvironment(env),platform,run});}catch{rust={item:{id:'rust',操作:[],理由:'Rust の導入元を確認できません。'}};}});
     if(llvmEntry)checks.push(async()=>{try{llvmMingw=await inspectLlvmMingwFn(llvmEntry,{env:installEnvironment(env),platform,run});}catch{llvmMingw={item:{id:'llvm-mingw',操作:[],理由:'llvm-mingw の導入元を確認できません。'}};}});
-    if(codexEntry)checks.push(async()=>{try{codexCompile=await inspectCodexCompileFn(codexEntry,{env:installEnvironment(env),platform,run});}catch{codexCompile={item:{id:CODEX_COMPILE_ID,操作:[],理由:'コンパイルの前提を確認できません。'}};}});
+    if(codexEntry)checks.push(async()=>{try{codexCompile=await inspectCodexCompileFn(codexEntry,{env:installEnvironment(env),platform,run});}catch{codexCompile={item:{id:CODEX_COMPILE_ID,操作:[],理由:'ビルドの前提を確認できません。'}};}});
     await scan(checks,check=>check(),platform==='win32'?2:checks.length);
     const items=await Promise.all(targets.map(async entry=>{
       const provider=providerFor(entry.id);
@@ -368,7 +368,7 @@ export function createInstallManager({entries,probeFn=probe,onResult=()=>({}),en
       if(!npm)return {id:entry.id,パッケージ:NPM_PACKAGES[entry.id],操作:[],理由:reason};
       try{return await capabilityFn(entry,npm,{env,platform});}catch{return {id:entry.id,操作:[],理由:'導入元を確認できません。'};}
     }));
-    // 独立プロセスのコンパイルが終わったら（起動直後は完了済みの状態を一度だけ）、確認ボタンと同じ処理で再確認する。
+    // 独立プロセスのビルドが終わったら（起動直後は完了済みの状態を一度だけ）、確認ボタンと同じ処理で再確認する。
     const codexItem=items.find(item=>item.id===codexEntry?.id),nowRunning=Boolean(codexItem?.外部実行中);
     if(codexItem&&((externalRunning&&!nowRunning)||(!externalChecked&&codexCompile?.context?.status?.状態==='完了'))){
       try{const result=await probeFn(codexEntry);onResult(result);codexItem.最終確認=result;}catch{}
@@ -376,7 +376,7 @@ export function createInstallManager({entries,probeFn=probe,onResult=()=>({}),en
     if(codexItem){externalRunning=nowRunning;externalChecked=true;}
     return {npm,winget:winget?.context,desktop:desktop?.context,antigravity:antigravity?.context,grok:grok?.context,rust:rust?.context,llvmMingw:llvmMingw?.context,codexCompile:codexCompile?.context,sumatra:sumatra?.context,ffmpeg:ffmpeg?.context,items};
   }
-  // コンパイルは不足するツールも導入し、ツールの導入・削除は Codex の前提表示を変える。
+  // ビルドは不足するツールも導入し、ツールの導入・削除は Codex の前提表示を変える。
   function 更新対象(id){
     if(id===CODEX_COMPILE_ID)return [id,'rust','llvm-mingw'];
     if(id==='rust'||id==='llvm-mingw')return [id,CODEX_COMPILE_ID];
@@ -565,10 +565,10 @@ ${result.説明||''}
     if(!entry||!providerFor(id)||!ACTIONS.includes(action))throw failure('未対応の導入操作です。',404);
     if(closed)throw failure('導入操作は終了しています。',409);
     if(jobs.some(job=>active(job)&&overlaps(job.対象,id)))throw failure('この項目の導入操作を実行中です。完了後に再試行してください。',409);
-    // Diag の外で動くコンパイル中は、新しいコンパイルを受け付けない（状態ファイルをその場で読み直す）。
+    // Diag の外で動くビルド中は、新しいビルドを受け付けない（状態ファイルをその場で読み直す）。
     if(providerFor(id)==='codexCompile'){
       const current=await inspectCodexCompileFn(entry,{env:installEnvironment(env),platform,run}).catch(()=>null);
-      if(current?.item?.外部実行中)throw failure(current.item.理由||'コンパイル中です。完了を待ってください。',409);
+      if(current?.item?.外部実行中)throw failure(current.item.理由||'ビルド中です。完了を待ってください。',409);
     }
     const job={実行ID:randomUUID(),対象:id,関連項目:affectedIds(id),操作:action,状態:'実行中',実行中:true,開始日時:new Date().toISOString(),終了日時:null,raw:`${entry.name||id}: ${action}\n導入元を確認しています。\n`,controller:new AbortController()};
     jobs.push(job);prune();

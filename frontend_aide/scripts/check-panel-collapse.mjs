@@ -3,7 +3,7 @@
 // Commercial use requires prior written consent from all copyright holders.
 // See LICENSE for full terms. Thank you for keeping the rules.
 // https://github.com/monjyu1101/AiDiy2027
-// Code/Liveをコンパイルし、共通開閉部品のアニメーションと入力保持を実Vueで確認する。
+// Code/Liveをビルドし、共通開閉部品のアニメーションと入力保持を実Vueで確認する。
 import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';

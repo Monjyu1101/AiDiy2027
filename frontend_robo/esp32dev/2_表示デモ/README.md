@@ -19,4 +19,4 @@ g++ -std=c++11 -Wall -Wextra -Werror esp32dev/checks/receiver.cpp -o /tmp/aidiy-
 /tmp/aidiy-esp32dev-test
 ```
 
-PCのセットアップ・起動ファイル検査、Chromiumの模擬BLE送受信、受信ロジックのC++試験は確認済みです。メーカー設定を用いた本体用のコンパイル、USB書き込み、実機の画面とWindowsのBluetoothペアリングは未確認です。
+PCのセットアップ・起動ファイル検査、Chromiumの模擬BLE送受信、受信ロジックのC++試験は確認済みです。メーカー設定を用いた本体用のビルド、USB書き込み、実機の画面とWindowsのBluetoothペアリングは未確認です。

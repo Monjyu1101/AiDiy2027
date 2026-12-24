@@ -88,7 +88,7 @@ Avatar を基準に、Diag → AIDE 共通画面 → Discord → Slack の順で
 2. 相対 import、動的 import、CSS の `url` / `@import`、素材読込、TypeScript alias / include、ビルド・manifest・検証スクリプトの直接参照を更新する。履歴・固定版の引用は機械的に書き換えない。
 3. 各モジュールの静的検査と回帰テストを実行する。配布物を同梱するモジュールでは、ソース移動で manifest が変わるため、理由を明示して対象 bundle を再生成し、配布物の一致も確認する（通常確認として無条件に build しない）。
 4. 全モジュールの修正後、もう一度この判断基準・所有境界と照合し、現行 AGENTS / README / ナレッジの参照先を確認する。
-5. 自動テスト・コンパイルの合格と、Electron / Web / VS Code の実画面・OS 固有動作の合格を区別する。資格情報や外部 AI を必要とする試験を構成整理だけで勝手に実行しない。
+5. 自動テスト・ビルドの合格と、Electron / Web / VS Code の実画面・OS 固有動作の合格を区別する。資格情報や外部 AI を必要とする試験を構成整理だけで勝手に実行しない。
 
 構成そのものの回帰確認は、ルートで `node --test scripts/checks/electron-renderer-layout.test.cjs` を実行する。5 系統の配置、旧配置の不在、Task / Team の別 bundle 境界、Bot / main / host の分離を読み取りだけで確認する。これは実画面の合格判定ではない。
 
@@ -147,7 +147,7 @@ Diag は3表示で同じ透明窓・Vue状態を共有する。Windowsの透明�
 - AIDE・Explorer・Viewer・Browser・検索／履歴は `frontend_aide/src/components/共通表示/再読込ボタン.vue`、Avatar は `frontend_avatar/src/components/再読込ボタン.vue`、Diag は `frontend_diag/diag/ui/components/共通表示/再取得ボタン.css` を使う。2D・別窓のテーマや本文の文字サイズで色・記号の大きさを上書きしない。
 - 記号は `aria-hidden` とし、ボタンには操作名を付ける。既存の読込中・未接続・編集中などの無効条件と実行処理は維持する。Browser は読み込み中に停止操作へ切り替わり、停止を無効化しない。
 - 再起動・再接続・再導入・ループ設定・画面切替は再取得と区別する。操作がない画面へ追加せず、削除済みのDiagミニCLI・Explorer右クリックの再取得も復活させない。ピン・閉じる・時刻検索の配置は変えない。
-- 変更後は各Vueのコンパイルと配布物の一致に加え、通常・hover・disabled、繰り返し操作、Browserの停止切替、2D・別窓の表示を確認する。コンパイルや合成状態の検査を実画面の確認として扱わない。
+- 変更後は各Vueのビルドと配布物の一致に加え、通常・hover・disabled、繰り返し操作、Browserの停止切替、2D・別窓の表示を確認する。ビルドや合成状態の検査を実画面の確認として扱わない。
 
 ## 0.5秒長押しドラッグ
 
@@ -233,7 +233,7 @@ BrowserはURL・タイトル・タブ・ナビゲーションとDOM内容の変�
 ### 幅・タイトル位置・終了処理の注意点
 
 - アニメーションの幅は開始時のDIP値で固定する。毎フレームの `getBounds().width` を次の指定幅へ戻すと、Windowsの外枠や端数DPIの読戻し差が蓄積する。既存の `setWindowBounds` で補正し、`setResizable` を元へ戻した後も保存寸法を適用する。
-- 開閉ボタンと接続表示は共通CSSで横並びにする。Codeだけへ指定するとLiveや後から追加した画面でボタンと文字が縦に積まれる。Code / Live / Term / Task / Team / Naviは31pxのタイトル行と上下余白を合わせる。UI試験でも `会話表示.css` を読み、Vueのscoped CSSを実コンパイルして比較する。
+- 開閉ボタンと接続表示は共通CSSで横並びにする。Codeだけへ指定するとLiveや後から追加した画面でボタンと文字が縦に積まれる。Code / Live / Term / Task / Team / Naviは31pxのタイトル行と上下余白を合わせる。UI試験でも `会話表示.css` を読み、Vueのscoped CSSを実ビルドして比較する。
 - `closed` 後に `BrowserWindow.webContents` を再取得しない。生存中に保存した参照でリスナーを解除し、破棄済み窓への表示更新を止める。畳む途中・非表示・開く途中の各段階で閉じる試験と、開閉を30回繰り返す幅維持試験を全対象へ行う。
 
 ### 適用範囲と固有の注意点
@@ -261,7 +261,7 @@ Avatar、その他の独立パネルとDiscord/Slackは、この追加適用に�
 
 Diagでは折り畳み後に接続バーの色を黒くするだけでなく領域自体が消えること、ランチャー・アイコンへの移行後に内容とトグル状態が一致することを確認する。CPUでは通常／透過の往復と計測の継続を確認する。
 
-画面試験では展開→途中寸法→タイトルだけ→移動→復元、連打、拒否後の表示、入力・接続保持とシアンバー非表示を確認する。Chromiumがsocket制限等で起動できない環境ではコンパイル合格を目視合格に数えない。OSの最小寸法、最大化復元、DPIを跨ぐ移動は実Electron/実機で別途確認する。
+画面試験では展開→途中寸法→タイトルだけ→移動→復元、連打、拒否後の表示、入力・接続保持とシアンバー非表示を確認する。Chromiumがsocket制限等で起動できない環境ではビルド合格を目視合格に数えない。OSの最小寸法、最大化復元、DPIを跨ぐ移動は実Electron/実機で別途確認する。
 
 ## アプリごとの保存先と排他
 
@@ -305,7 +305,7 @@ AIDEタイトル操作の検証は `node frontend_aide/scripts/check-aide-modes.
 
 対象はAIDE本体、Code、Live、Term、Browser、Navi単独／別窓、Task／Team、Explorer、別窓／独立Viewer、Diag標準／ミニ。CPUの▷は背景透過切替であり本文折畳みではない。Browser全画面ヘッダー・Diagアイコン表示など別モードも混同しない。
 
-`collapsed-status-bar.test.mjs`はバーのinline非表示と各呼出し、`panel-collapse.test.cjs`は全窓種の端数zoom・DPI丸めと反復復元を確認する。画面試験では本番scoped CSSをコンパイルし、試験だけの全体隠蔽CSSを追加しない。タイトル・rootの高さ、バーの`display`と実寸0、外周border、3回以上の開閉復帰を測る。headless Electronの固定寸法iframe内での実Vue測定はCSS描画検証であり、Windows実窓・DPI画面・画像目視の代わりにはしない。
+`collapsed-status-bar.test.mjs`はバーのinline非表示と各呼出し、`panel-collapse.test.cjs`は全窓種の端数zoom・DPI丸めと反復復元を確認する。画面試験では本番scoped CSSをビルドし、試験だけの全体隠蔽CSSを追加しない。タイトル・rootの高さ、バーの`display`と実寸0、外周border、3回以上の開閉復帰を測る。headless Electronの固定寸法iframe内での実Vue測定はCSS描画検証であり、Windows実窓・DPI画面・画像目視の代わりにはしない。
 
 再実行は `ELECTRON_PATH=<Electron実行ファイル> node frontend_aide/scripts/check-titlebar-only-electron.mjs`（共通6画面、`--baseline`でmain比較）、`node frontend_aide/scripts/check-detached-titlebar.mjs` → Electronで `frontend_aide/scripts/check-detached-titlebar-render.cjs`（Explorer／Viewer／Navi別窓）、Electronで `frontend_diag/checks/collapsed-title-render.cjs`（Diag標準／ミニ）。headless実行には `--headless --no-sandbox --disable-gpu` を使う。Task／Teamの描画ページは `node frontend_aide/scripts/check-taskteam-titlebar.mjs --write-page` で生成する。
 

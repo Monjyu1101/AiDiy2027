@@ -617,7 +617,7 @@ async function mountedPages(globals = {}) {
   vm.runInNewContext(transformSync(refreshScript.content + '\nmodule.exports=component;', { format: 'cjs' }).code, {
     module: refreshModule, require: id => id.endsWith('/aidiy-model-effort.mjs') ? modelEffort : id === 'vue' ? vue : assert.fail(id),
   });
-  // アイコンも実際のSFCをコンパイルし、旧ページ・経由ページを含む表示を検証する。
+  // アイコンも実際のSFCをビルドし、旧ページ・経由ページを含む表示を検証する。
   const iconSource = parse(readFileSync(new URL('../src/components/ファイル閲覧/ファイル種別アイコン.vue', import.meta.url), 'utf8')).descriptor;
   const iconScript = compileScript(iconSource, { id: 'mounted-icon', genDefaultAs: 'component', inlineTemplate: true });
   const iconModule = { exports: {} };

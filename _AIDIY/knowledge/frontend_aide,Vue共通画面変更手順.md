@@ -229,7 +229,7 @@ Browserの既存起動APIには省略可能な表示URLを追加します。Web�
 
 Code / Live / AIDE / Browserの接続バーは `状態バー.vue` のclockPulseを有効にし、Webの `_TopBar.vue` と同じ `round(255 * abs(sin(2πt / 9)))` を実時刻から50msごとに計算します。明滅は4.5秒周期で、接続試行ON（オンライン）では接続済みがシアン、未接続・再接続待ちが純赤（#ff0000）です。Codeの自動接続OFF・AIDEのオフライン時は静的な黒で、50msタイマーも停止します。Task / Teamは明示的に `mode="online"` を渡し、未接続も赤脈動にします。Liveだけは `connected || busy` の間をonlineとし、接続成立はシアン、実際の接続・再接続試行中だけ赤、初期待機・手動切断後・失敗して試行終了後は静的黒にします。Liveの予期しない切断後は自動再試行せず、接続ボタンで再開します。モデル変更の再接続失敗は会話・下書きを保持したまま黒へ戻します。CSSのopacityアニメーションを重ねず、背景色だけを変えます。 CSS経路も4.5秒のsin近似を使い、負のanimation-delayで実時刻の位相を揃えます。接続色シアンのまま、切断色は純赤にします。Discord / Slackの切断色（赤橙）とは区別します。
 
-接続バーの回帰確認は `node --test frontend_aide/checks/monitoring.test.mjs frontend_aide/checks/live-visibility.test.mjs`。`node frontend_aide/scripts/check-connection-bar.mjs` は隔離Chromiumでシアン・赤の時間変化、OFF黒の固定、connectedが残ったOFF、反復切替、CSS側の表示を確認し、`frontend_aide/temp/connection-bar-check/` に撮影します。`--compile-only` は配布物を作らず実VueとAppのコンパイルだけ確認します。
+接続バーの回帰確認は `node --test frontend_aide/checks/monitoring.test.mjs frontend_aide/checks/live-visibility.test.mjs`。`node frontend_aide/scripts/check-connection-bar.mjs` は隔離Chromiumでシアン・赤の時間変化、OFF黒の固定、connectedが残ったOFF、反復切替、CSS側の表示を確認し、`frontend_aide/temp/connection-bar-check/` に撮影します。`--compile-only` は配布物を作らず実VueとAppのビルドだけ確認します。
 
 ポートは自動割り当てです。aidiy_code / aidiy_live / aidiy_aideからVue版を起動します。cleanupのプロセス照合は起動スクリプトの完全一致とアプリ種別で行い、AIDE群の解除が成功してから共通Vue生成物を削除します。
 
@@ -265,7 +265,7 @@ Browserの画面は `src/components/ブラウザ/ブラウザパネル.vue`、We
 
 通常窓とF11ヘッダーは、撮影ボタンと「保存済み」を同じ折り返し単位にして隣接表示します。撮影IPCの成功と保存パスを確認してから表示し、保存先はツールチップに残します。再撮影中・失敗・保存パスのない応答では表示せず、以前と同じ保存パスの状態通知でも成功表示を戻しません。別rendererで完了した新しい保存パスは状態通知から反映します。メインフレームのページ移動・履歴移動・クエリやハッシュ変更・再読み込みで撮影パスと表示をリセットし、iframe内の移動やF11の表示切替では維持します。移動前に撮影・保存を始めていた場合は、同じURLへ戻っていても遷移番号で失効させ、古い完了通知を表示や下書きの画像添付に戻しません。保存済みの画像ファイル自体は削除しません。
 
-`node --test frontend_aide/checks/browser-capture*.test.mjs` は成功・失敗・連打・古い状態通知・再試行・破棄・ページ移動と撮影／保存の競合を通常窓とF11ヘッダーで確認します。`node frontend_aide/scripts/check-browser-capture.mjs` は実Vue・模擬IPCを使い、幅1200px / 520pxでボタンとの隣接・撮影中・保存成功・失敗・再試行・移動時のリセット・同じURLへ戻った後の古い成功応答を確認し、`frontend_aide/temp/browser-capture-check/` に画像を保存します。配布buildと実プロジェクトへの保存は行いません。Chromiumを起動できる環境が必要です。`--compile-only` は画面コンパイルだけを確認します。
+`node --test frontend_aide/checks/browser-capture*.test.mjs` は成功・失敗・連打・古い状態通知・再試行・破棄・ページ移動と撮影／保存の競合を通常窓とF11ヘッダーで確認します。`node frontend_aide/scripts/check-browser-capture.mjs` は実Vue・模擬IPCを使い、幅1200px / 520pxでボタンとの隣接・撮影中・保存成功・失敗・再試行・移動時のリセット・同じURLへ戻った後の古い成功応答を確認し、`frontend_aide/temp/browser-capture-check/` に画像を保存します。配布buildと実プロジェクトへの保存は行いません。Chromiumを起動できる環境が必要です。`--compile-only` は画面ビルドだけを確認します。
 
 ### Browserの要素連携
 
@@ -376,7 +376,7 @@ Termの最小高さは `デスクトップ/window-layout.cjs` の `windowMinimum
 
 ブラウザーのOSやCLI名で形式を固定しないでください。要求がない端末では従来のCSI-u / ESC+CRを保ち、通常Enter・IME・Meta・コピー・貼付けは変更しません。parserハンドラーはfalseを返して同じCSI内のカーソル・bracketed paste等をxtermへ渡します。表示クリアでは入力モードを保持し、再接続・RIS（`ESC c`）では解除、破棄時は購読を解放します。再接続では旧接続の追加出力を捨て、xtermに残る未解析出力を空writeの完了で排出してからリセットしてPTYを開始または再接続します。`terminal.reset()`だけでは未解析の9001要求が後から復活するため、連続再接続と破棄の確認も必要です。保持型Termの再接続は同じPTYを保つため、サーバーの `input-mode.mjs` でもモードを出力履歴とは別に保存し、末尾256KiBの履歴を再生した後に `keyboard-mode` 通知で復元します。起動時の9001要求が履歴から消えても維持します。Kitty / modifyOtherKeysの完全対応を宣言する応答は追加しません。
 
-修飾Enterの確認は `node --test frontend_aide/checks/term-keyboard.test.mjs frontend_aide/checks/term-size.test.mjs frontend_aide/checks/term-enter-pty.test.mjs`。実xtermの分割・複合CSI解析、既存モードの保持、再接続・破棄、Unix実PTYのバイト列を確認します。Windowsでは同じPTYテストがPowerShellの `Term.ReadKey` でEnter・全7組の修飾・KeyChar（Ctrl付きLF／それ以外CR）を確認し、他OSではこの1件をskipします。`node frontend_aide/scripts/check-term-keyboard.mjs` は現行Vueソースを一時コンパイルし、隔離Chromiumと模擬WebSocketでブラウザー入力・クリア・再起動を検証して撮影します。`--compile-only` はブラウザーを起動しません。Windowsの実Codexで改行・通常Enter送信・日本語IMEを確認する試験と、WSL / SSH先でのConPTY変換確認は別途必要です。
+修飾Enterの確認は `node --test frontend_aide/checks/term-keyboard.test.mjs frontend_aide/checks/term-size.test.mjs frontend_aide/checks/term-enter-pty.test.mjs`。実xtermの分割・複合CSI解析、既存モードの保持、再接続・破棄、Unix実PTYのバイト列を確認します。Windowsでは同じPTYテストがPowerShellの `Term.ReadKey` でEnter・全7組の修飾・KeyChar（Ctrl付きLF／それ以外CR）を確認し、他OSではこの1件をskipします。`node frontend_aide/scripts/check-term-keyboard.mjs` は現行Vueソースを一時ビルドし、隔離Chromiumと模擬WebSocketでブラウザー入力・クリア・再起動を検証して撮影します。`--compile-only` はブラウザーを起動しません。Windowsの実Codexで改行・通常Enter送信・日本語IMEを確認する試験と、WSL / SSH先でのConPTY変換確認は別途必要です。
 
 Win32のCtrl+Enterと、拡張プロトコルの独立したCtrl+Enterは、文字入力のCLIでは同じ動作になるとは限りません。Claude CodeではLF（Ctrl+J）とAlt+Enterは改行ですが、CSI-u等で区別されたCtrl+Enterはv2.1.275以降、既定で `chat:sendNow`（即時送信）です。Term側で全形式を改行へ置き換えたり、Claudeのキー設定を変更したりしません。CLIの版・キー設定・Windowsの入力方式を確認し、転送したバイトの正しさと実CLIの動作確認を分けてください。Windows実機での未実施試験を、Linuxの単体・ブラウザー試験で合格扱いにしません。
 
@@ -388,7 +388,7 @@ ElectronのTerm（単独・AIDE子窓）は、CLI・通常シェルのPTYを画�
 
 Termの入力フォーカス復帰は `src/components/ターミナル/入力フォーカス.js` が担当します。窓・ブラウザータブの復帰とTerm内の通常の余白クリックで、接続済み・表示中の同じxtermへ戻します。窓自体の前面化、入力の合成、シェルのカーソル移動はしません。ボタン・入力欄・リンク・文字選択・端末内部の操作を優先し、非表示・切断・破棄時は復帰しません。WebのTermタブを明示的に開いた時は従来どおり入力先を戻しますが、その後の新しいクリックやフォーカス移動を優先します。購読と復帰待ちタイマーは破棄時に解除します。
 
-フォーカス境界の単体・実Vue setup検証は `node --test checks/term-focus.test.mjs checks/term-size.test.mjs checks/term-window-title.test.mjs`。`node scripts/check-term-focus.mjs --compile-only` は配布用buildなしでVue・xterm・scoped CSSをコンパイルします。`node scripts/check-term-focus.mjs` は隔離Chromiumと模擬WebSocketで、余白クリック直後の日本語入力・再復帰・ボタン・選択保持・タブ・再起動・破棄を確認して `temp/term-focus-check/` に撮影します。実行にはChromiumのローカルソケット権限が必要です。この試験の窓focus通知は模擬のため、実Windows/macOSの非アクティブ窓のクリック、Alt+Tab、最小化からの復元、IMEの変換途中の復帰は別途実機で確認してください。
+フォーカス境界の単体・実Vue setup検証は `node --test checks/term-focus.test.mjs checks/term-size.test.mjs checks/term-window-title.test.mjs`。`node scripts/check-term-focus.mjs --compile-only` は配布用buildなしでVue・xterm・scoped CSSをビルドします。`node scripts/check-term-focus.mjs` は隔離Chromiumと模擬WebSocketで、余白クリック直後の日本語入力・再復帰・ボタン・選択保持・タブ・再起動・破棄を確認して `temp/term-focus-check/` に撮影します。実行にはChromiumのローカルソケット権限が必要です。この試験の窓focus通知は模擬のため、実Windows/macOSの非アクティブ窓のクリック、Alt+Tab、最小化からの復元、IMEの変換途中の復帰は別途実機で確認してください。
 
 Termの入力前はCodeと同じ `開始表示.vue` とアイコンを使い、実PTYの入力欄を下部へ小さく配置します。xtermの `onKey` とDOMの `input` / `paste` で初回操作を検出し、同じ端末要素を拡張・再fitします。シェルや端末を作り直さず、初回の文字・日本語IME・貼り付けを失わないようにしてください。シェルが自動送信する制御応答を入力開始と誤認しないよう、`onData` だけで判定しません。再起動時は初期表示へ戻し、タブ切替では表示状態を保持します。
 
@@ -514,7 +514,7 @@ FileExplorerは検索明細をrouteイベントの `records` として送り、S
 
 呼出し元のViewer要素の `ownerDocument` へ表示し、ピン留めされた別窓から操作した場合もその窓内に出します。下書きは再度ボタンを押した時点のファイル・選択範囲で候補を取得し直し、古い応答は取り込みません。解析表示中に別ファイルのAI解析を押した場合は、現在の指示の保存・閉鎖が成功してから切り替えます。保存失敗時は元の入力を保持します。解析画面を閉じてもサーバー側ジョブは自動継続し、継続専用ボタンは不要です。
 
-`checks/floating-dialog.test.mjs`、`checks/draft-target-selection.test.mjs`、`checks/file-analysis-monitor-ui.test.mjs` で配置・移動・Esc・縮小・購読解除・保存保護・背景解析継続を確認します。`node frontend_aide/scripts/check-viewer-floating.mjs --compile-only` は実App・Viewer・両ダイアログの隔離コンパイルを確認し、引数なしは模擬APIとChromiumで実画面を確認します。後者はローカルソケットを利用できる環境が必要です。配布buildや実AIは起動しません。
+`checks/floating-dialog.test.mjs`、`checks/draft-target-selection.test.mjs`、`checks/file-analysis-monitor-ui.test.mjs` で配置・移動・Esc・縮小・購読解除・保存保護・背景解析継続を確認します。`node frontend_aide/scripts/check-viewer-floating.mjs --compile-only` は実App・Viewer・両ダイアログの隔離ビルドを確認し、引数なしは模擬APIとChromiumで実画面を確認します。後者はローカルソケットを利用できる環境が必要です。配布buildや実AIは起動しません。
 
 ## 下書き連携先の再選択とCode番号
 
@@ -527,7 +527,7 @@ AIDE連携CodeのOSタイトルは、既存の窓配置番号 `record.slot + 1` 
 
 AIDEから開いたTermは、既存の `reserveTermSlot()` が確保した配置番号 `record.slot + 1` を使って `AiDiy AIDE / Term n` と表示します。OSタイトルと `ターミナルパネル.vue` の見出しは、Codeと同じ限定 `title()` IPCで一致させます。番号用の別カウンターは追加しません。配置slotは単独Termや別AIDEとも共有するため、使用中のslotがあれば番号は1から始まらない場合があります。閉鎖されたslotは再利用し、単独TermとWeb内Termの表示、初期サイズ・位置は維持します。
 
-`node --test frontend_aide/checks/code-window-title.test.mjs frontend_aide/checks/term-window-title.test.mjs frontend_aide/checks/window-layout.test.mjs` で、複数起動、単独Termとのslot共有、閉鎖・再起動、OSタイトルの維持、送信元照合、Vue見出しへの反映、取得失敗、破棄後の遅延応答、配置の回帰を確認します。Electronと端末接続は模擬環境、Vueは実setup・実テンプレートをコンパイルして検証します。実OSでのタイトル表示やDPIは別途実画面で確認してください。
+`node --test frontend_aide/checks/code-window-title.test.mjs frontend_aide/checks/term-window-title.test.mjs frontend_aide/checks/window-layout.test.mjs` で、複数起動、単独Termとのslot共有、閉鎖・再起動、OSタイトルの維持、送信元照合、Vue見出しへの反映、取得失敗、破棄後の遅延応答、配置の回帰を確認します。Electronと端末接続は模擬環境、Vueは実setup・実テンプレートをビルドして検証します。実OSでのタイトル表示やDPIは別途実画面で確認してください。
 
 ## Codeの入力枠モーションとストリーム表示
 
@@ -747,7 +747,7 @@ BrowserのURL欄の下にはページ名・識別情報・エラーの常設行�
 
 `ブラウザ解析ダイアログ.vue` が結果を一覧表示します。`デスクトップ/ブラウザ解析連携.cjs` はソースクリック時に保存済み結果ID・一覧所属・現在URL・起動元AIDEセッションを再確認し、AIDEへ通知します。`開発スペース.vue` は通知を既存 `selectExplorer` へ渡し、ファイルビューアで開きます。単独起動ではソースクリックを無効にします。解析画面は `デスクトップ/ブラウザ解析窓.cjs` が管理するBrowserの子ウィンドウで開き、native本文と全画面ヘッダーの表示・寸法を変えません。連続操作は同じ解析窓を前面に戻し、開いた時点の解析対象を保持します。親窓の終了・読込失敗で子窓とIPC権限を片付けます。解析窓のIPCは対象取得・閉鎖・関連ソース選択だけを許可します。通常のCode / Live連携と要素連携も `デスクトップ/ブラウザ補助窓.cjs` の専用子窓を使い、背景のWeb本文を表示したまま宛先を選びます。
 
-Browserの下書き子窓でドラッグできるのは見出しだけです。本文・連携先・追加・キャンセルを含むダイアログ本体は `-webkit-app-region:no-drag` にします。scoped CSSの `:global(.draft-native-window)>h3` はVue変換で `>h3` が失われ、窓全面がドラッグ領域になるため使いません。子セレクターも括弧内に含めた `:global(.draft-native-window>h3)` を使い、`checks/browser-draft-style.test.mjs` でコンパイル後のCSSを検証します。ソース文字列やクリックハンドラーだけの検証では、このヒットテストの不具合を検出できません。
+Browserの下書き子窓でドラッグできるのは見出しだけです。本文・連携先・追加・キャンセルを含むダイアログ本体は `-webkit-app-region:no-drag` にします。scoped CSSの `:global(.draft-native-window)>h3` はVue変換で `>h3` が失われ、窓全面がドラッグ領域になるため使いません。子セレクターも括弧内に含めた `:global(.draft-native-window>h3)` を使い、`checks/browser-draft-style.test.mjs` でビルド後のCSSを検証します。ソース文字列やクリックハンドラーだけの検証では、このヒットテストの不具合を検出できません。
 
 要素選択を確定したら、`Overlay.setInspectMode(mode:none)`・`Overlay.hideHighlight` に加えて `Overlay.disable` の完了を待ち、検査用の入力面を破棄してから連携先の子窓を開きます。終了に失敗した場合は選択を破棄してエラーを表示し、下書き窓を開きません。共有のCDP接続とDOMは解除しません。Overlayの再有効化も同じキューに入れ、取消直後の再開始を古い終了処理で無効化しないようにします。`checks/browser-element-link.test.mjs` は終了待ち・終了失敗・取消後の再開始を、`scripts/check-browser-element.mjs` は確定後の通常クリック復帰を確認します。後者は実Chromiumであり、Electron子窓のヒットテストとは別です。実機では通常窓・F11の両方で項目を選び、マウスで「キャンセル」、再選択後に「下書きへ追加」を押し、終了・一度だけ追記・自動送信なしを確認してください。
 
@@ -759,7 +759,7 @@ Browserの下書き子窓でドラッグできるのは見出しだけです。�
 
 Browserの関連ソース表も表内スクロール・固定見出し・交互の行背景を使います。狭幅では列を潰さず横スクロールし、概要列の幅を優先します。ソース欄はファイル名とフォルダを分けて表示し、ツールチップ・アクセシブル名・AIDEへの通知には元の全パスを保持します。パネルは角丸なしです。
 
-`checks/analysis-table-style.test.mjs` はVue変換後のCSSを確認します。実画面は `node frontend_aide/scripts/check-analysis-tables.mjs` で、実Vueと模擬APIを使い、1200px／390px、表内だけの横スクロール、固定見出し、列揃え、保存原本、AIDE連携／単独表示、閉じる・再表示・破棄を確認します。撮影は `frontend_aide/temp/analysis-tables-check/` に日本時間の日時・連番付きで保存します。`--compile-only` はブラウザーを起動せず、両ダイアログとscoped CSSのコンパイルだけを確認します。実AI・Electron実窓・配布buildとは別の検証です。
+`checks/analysis-table-style.test.mjs` はVue変換後のCSSを確認します。実画面は `node frontend_aide/scripts/check-analysis-tables.mjs` で、実Vueと模擬APIを使い、1200px／390px、表内だけの横スクロール、固定見出し、列揃え、保存原本、AIDE連携／単独表示、閉じる・再表示・破棄を確認します。撮影は `frontend_aide/temp/analysis-tables-check/` に日本時間の日時・連番付きで保存します。`--compile-only` はブラウザーを起動せず、両ダイアログとscoped CSSのビルドだけを確認します。実AI・Electron実窓・配布buildとは別の検証です。
 
 ## Browserの日本語URL表示
 
@@ -868,7 +868,7 @@ NaviはTermのPTY、シェル自動承認、CLI補完、端末入力中継を使
 
 
 
-Naviの入力欄は「目標」と表示します。総合評価は明細のスクロール外に置き、パネル下部の「おすすめプロンプト(案)」の上へ固定します。長い総合根拠と次のプロンプトは各領域内でスクロールし、履歴一覧や新規状態では結果の下部欄を隠します。`checks/navigation-layout.test.mjs` でVueのコンパイル、下部欄の配置と数値のアクセシビリティ属性を確認します。実画面では縮小窓、長文、明細スクロール、履歴への往復、新規作成を確認してください。
+Naviの入力欄は「目標」と表示します。総合評価は明細のスクロール外に置き、パネル下部の「おすすめプロンプト(案)」の上へ固定します。長い総合根拠と次のプロンプトは各領域内でスクロールし、履歴一覧や新規状態では結果の下部欄を隠します。`checks/navigation-layout.test.mjs` でVueのビルド、下部欄の配置と数値のアクセシビリティ属性を確認します。実画面では縮小窓、長文、明細スクロール、履歴への往復、新規作成を確認してください。
 
 総合評価と明細は共通のコンパクトな進捗行を使い、行内の余白は上下6px・左右10px、明細の間隔は4pxとします。総合評価の外側の上下余白は5pxです。理由と工数比率の開閉は維持します。
 
@@ -892,7 +892,7 @@ NaviはまずAIの返答全体をJSONとして解析します。前後に説明�
 
 目標入力欄は4行で表示します。ナビボタンはCodeと同じ `sending.png` の手紙アイコンと「ナビ」の文字を表示し、再評価ボタンと同じ40.6px四方の角丸なしにします。左側は読取専用の説明、保存済み目標との差異説明、モデル選択の縦3段、その右側にナビ・再評価を並べ、モデル表示とボタンの下端を揃えます。差異説明は保存済み結果があり入力目標が異なる場合だけ表示し、該当しない場合は行を出しません。ナビの手紙画像は35pxにし、背景付きの文字を画像に重ねて読みやすくします。左側は残り幅に合わせて折り返し、ボタン寸法を縮めません。ナビボタン下と総合評価上の区切線はタイトルバーと同じ色の1pxです。明細・総合評価の枠、目標入力・おすすめ本文の枠も角丸なしです。目標入力とおすすめ本文は黒背景・文字色・枠・余白・行間を共通にし、目標は編集可能、おすすめ本文は閲覧・選択のみのままにします。
 
-CodeとNaviの `sending.png` は `scripts/build.mjs` が `host/media` からビルド後に配布する画像です。Vueテンプレートでは実行時に解決したURLを `:src` へ渡し、静的な `src="/development/sending.png"` を書かないでください。静的srcはViteの画像importに変換され、配布前の絶対パスが解決できずproduction buildに失敗します。画像参照変更時はVueコンパイルに加えて `frontend_aide` の `npm run build` を実行してください。
+CodeとNaviの `sending.png` は `scripts/build.mjs` が `host/media` からビルド後に配布する画像です。Vueテンプレートでは実行時に解決したURLを `:src` へ渡し、静的な `src="/development/sending.png"` を書かないでください。静的srcはViteの画像importに変換され、配布前の絶対パスが解決できずproduction buildに失敗します。画像参照変更時はVueビルドに加えて `frontend_aide` の `npm run build` を実行してください。
 
 
 ### Navi の埋込Codeと自動航行（Navi Cruise）
@@ -940,7 +940,7 @@ Codeのモデル・権限・承認方式・検証回数は既存設定を使い�
 
 `ナビ実行ボタン.vue` と `ナビボタン入力.js` は通常クリックと右クリック／メニューキーを振り分けます。長押しタイマーやポインター捕捉はありません。`ナビ画面メニュー.vue`／`.js` は10候補を「3D」（羽衣ライディング3D・花火3D・アクアリウム3D・水面波紋3D・迷路3D・依頼文3D・折り紙3D・夜間飛行3D）と「2D」（万華鏡2D・時計2D）に分け、2Dを上、3Dを下に表示します。ランダム選択に含めない「夜間飛行3D」は3Dグループ末尾にして1pxのヘアライン（`navigation-scene-separator`）で区切り、現在のパネル内に位置を収めます。購読とフォーカスは現在のownerDocumentを使い、閉じる時に解除するため、別窓や複数Naviでも干渉しません。
 
-入力・メニュー・実行の検証は `node --test frontend_aide/checks/navigation-button-input.test.mjs frontend_aide/checks/navigation-scene-menu.test.mjs frontend_aide/checks/navigation-scene-picker.test.mjs`。実Vue・模擬APIの画面ハーネスは `node frontend_aide/scripts/check-navigation-scene-picker.mjs`、ブラウザーなしのコンパイル検証は同じコマンドに `--compile-only` を付けます。配布用buildや実AIは使わず、画面検証にはChromiumのローカルソケット権限が必要です。画像は `frontend_aide/temp/navigation-scene-picker-check/` に出力します。
+入力・メニュー・実行の検証は `node --test frontend_aide/checks/navigation-button-input.test.mjs frontend_aide/checks/navigation-scene-menu.test.mjs frontend_aide/checks/navigation-scene-picker.test.mjs`。実Vue・模擬APIの画面ハーネスは `node frontend_aide/scripts/check-navigation-scene-picker.mjs`、ブラウザーなしのビルド検証は同じコマンドに `--compile-only` を付けます。配布用buildや実AIは使わず、画面検証にはChromiumのローカルソケット権限が必要です。画像は `frontend_aide/temp/navigation-scene-picker-check/` に出力します。
 
 羽衣ライディングは `ナビ羽衣ライディング3D.vue` が描画します。画面名・選択値・Vue名はすべて `ナビ羽衣ライディング3D` です。自動航行（Navi Cruise）とは別の待機演出です。
 
@@ -972,7 +972,7 @@ Codeのモデル・権限・承認方式・検証回数は既存設定を使い�
 
 `ナビ入力.js` はDOMの現在の `ownerDocument` にキーを登録し、別窓化・復帰で購読先を切り替えます。realmが異なるため `instanceof Element` は使いません。input、textarea、select、contenteditable（空属性／plaintext-onlyを含む）、標準ボタン等とIME入力を奪わず、blur／移動時に押下状態を解除します。破棄時はキー購読・移動検知タイマー・描画を解除します。
 
-単体検証は `node --test frontend_aide/checks/navigation-scenery.test.mjs frontend_aide/checks/navigation-aquarium3d.test.mjs frontend_aide/checks/navigation-kaleidoscope.test.mjs frontend_aide/checks/navigation-scene-picker.test.mjs frontend_aide/checks/navigation-scene-menu.test.mjs`。実画面は次を使用します。いずれも `--compile-only` でコンパイルだけにできます。配布物確認が必要なときは明示的にビルドし、`node frontend_aide/scripts/check-navigation-scene-picker.mjs --dist --scenery-only` でdist実体の全9画面・両メニューを検証します。
+単体検証は `node --test frontend_aide/checks/navigation-scenery.test.mjs frontend_aide/checks/navigation-aquarium3d.test.mjs frontend_aide/checks/navigation-kaleidoscope.test.mjs frontend_aide/checks/navigation-scene-picker.test.mjs frontend_aide/checks/navigation-scene-menu.test.mjs`。実画面は次を使用します。いずれも `--compile-only` でビルドだけにできます。配布物確認が必要なときは明示的にビルドし、`node frontend_aide/scripts/check-navigation-scene-picker.mjs --dist --scenery-only` でdist実体の全9画面・両メニューを検証します。
 
 - `node frontend_aide/scripts/check-navigation-aquarium3d.mjs`: 3D魚・餌・気泡・キー・小型表示・DPR・別Document移動・非対応通知・終了時解放。画像は `frontend_aide/temp/navigation-aquarium3d-check/`。
 - `node frontend_aide/scripts/check-navigation-water3d.mjs`: 水面変位と反射・ポインター投影・クリック・Space・波紋上限・非表示・移動・終了処理。画像は `frontend_aide/temp/navigation-water3d-check/`。
@@ -1054,7 +1054,7 @@ Windowsの生CPU時間APIが高負荷を過小表示する[PresentMonの修正�
 
 Webブラウザは選択したFileの完全なパスを公開しないため、プロジェクト内外を推測せずローカル表示として扱う。Office表示は同一オリジンのblob URLのみ受け付ける。
 
-検証: `node --test frontend_aide/checks/viewer-browse.test.mjs frontend_aide/checks/preview-actions.test.mjs`。画面確認は `node frontend_aide/scripts/check-viewer-floating.mjs` で、参照後の表示・キャンセル・再選択・プロジェクト内への切替も確認する。`--compile-only` は実App/Viewerのコンパイルだけを行う。
+検証: `node --test frontend_aide/checks/viewer-browse.test.mjs frontend_aide/checks/preview-actions.test.mjs`。画面確認は `node frontend_aide/scripts/check-viewer-floating.mjs` で、参照後の表示・キャンセル・再選択・プロジェクト内への切替も確認する。`--compile-only` は実App/Viewerのビルドだけを行う。
 
 
 ### タイトルバーの折り畳み

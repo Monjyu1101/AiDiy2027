@@ -110,7 +110,7 @@ class RootIntegrationTests(unittest.TestCase):
             '3. Tools','4. Core / Apps',
             '5. TASK / TEAM','6. Web',
             '7. Avatar','8. Hermes',
-            '9. Pi','10. Gemini','11. Codex (aidiy_codex コンパイル)',
+            '9. Pi','10. Gemini','11. Codex (aidiy_codex ビルド)',
             '12. AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / Git / CPU','13. Channels (Discord / Slack)',
         ])
     def test_cleanup_auto_includes_diag_first(self):

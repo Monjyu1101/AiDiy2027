@@ -3,7 +3,7 @@
 // Commercial use requires prior written consent from all copyright holders.
 // See LICENSE for full terms. Thank you for keeping the rules.
 // https://github.com/monjyu1101/AiDiy2027
-// aidiy_codex（command_codex をコンパイルした ~/.aidiy/bin/codex/aidiy_codex）用のモデル一覧。
+// aidiy_codex（command_codex をビルドした ~/.aidiy/bin/codex/aidiy_codex）用のモデル一覧。
 // Pi 一覧（pi_info.mjs）と同じ入力・区分・モデルで作り、外部 Code CLI（*_cli）も保存する。
 // Code の候補にも CLI 区分を渡す。本体側のCLI委譲は同じ <区分>/<モデル名> を受け取る。
 // この一覧が aidiy_codex の候補の正本（Code / 入力予測 / Navi の aidiy_codex 区分もここから作る）。
@@ -14,7 +14,7 @@ import {codexBinaries} from '../導入管理/codex_compile.mjs';
 
 // npm 版 codex（codex_cli）・code_models_info.json と区別するため、AiDiy の名前で保存する。
 export const CODEX_MODELS_FILE = 'aidiy_codex_models_info.json';
-// code_models_info.json の区分名。コンパイル済み（~/.aidiy/bin/codex/aidiy_codex がある）のときだけ Code 選択に加える。
+// code_models_info.json の区分名。ビルド済み（~/.aidiy/bin/codex/aidiy_codex がある）のときだけ Code 選択に加える。
 export const CODEX_CODE_PROVIDER = 'aidiy_codex';
 // 候補の先頭に置く区分（aidiy_codex の既定の接続先）。
 export const CODEX_SUPPORTED_SECTION = 'openai_oauth';
@@ -51,7 +51,7 @@ export function codexCodeModels(info = {}) {
   return Object.keys(models).length ? models : {...CODEX_PROVISIONAL_MODELS};
 }
 
-// command_codex/_build.py が配置した aidiy_codex(.exe) があるか。CLI は実行しない（未コンパイルなら無効）。
+// command_codex/_build.py が配置した aidiy_codex(.exe) があるか。CLI は実行しない（未ビルドなら無効）。
 export async function codexInstalled({binaries = codexBinaries} = {}) {
   for (const file of binaries()) {
     try { await access(file); return true; } catch { /* 次の候補 */ }

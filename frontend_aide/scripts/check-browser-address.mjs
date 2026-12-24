@@ -39,7 +39,7 @@ const app=createApp(Panel,{standalone:true,headerOnly});app.mount('#app');window
    return{contents:compiled.content+`\ncomponent.__scopeId=${JSON.stringify(id)};export default component;const style=document.createElement('style');style.textContent=${JSON.stringify(css)};document.head.append(style);`,resolveDir:dirname(args.path)};
   });}}],
  });
- if(process.argv.includes('--compile-only'))console.log('PASS: Browser URL入力のVue・スタイルをコンパイルしました。');
+ if(process.argv.includes('--compile-only'))console.log('PASS: Browser URL入力のVue・スタイルをビルドしました。');
  else{
   server=createServer(async(req,res)=>{
    const request=new URL(req.url,'http://127.0.0.1');

@@ -23,7 +23,7 @@ test('個別テスト・確認の5パネルだけに共通ボタンを適用す�
     assert.match(single[0], /:disabled=/, name);
     assert.match(single[0], /@click=/, name);
     assert.doesNotMatch(single[0], /check-next|write-next/, name);
-    component(name); // Vue コンパイルも確認する。
+    component(name); // Vue ビルドも確認する。
   }
   assert.match(source('main.js'), /import '\.\/components\/共通表示\/単体テストボタン\.css';/);
 });

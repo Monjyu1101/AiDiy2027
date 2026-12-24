@@ -14,7 +14,7 @@ export const cliCompletions = Object.freeze({
   grok: { options: '--yolo', description: '自動承認' },
   muse: { options: '--yolo', description: '自動承認' },
   aidiy_hermes: { options: '--yolo', description: '自動承認' },
-  // aidiy_codex は同梱 Codex をコンパイルしたもの。Codex CLI と同じ承認・サンドボックス省略。
+  // aidiy_codex は同梱 Codex をビルドしたもの。Codex CLI と同じ承認・サンドボックス省略。
   aidiy_codex: { options: '--dangerously-bypass-approvals-and-sandbox', description: '承認・サンドボックスなし' },
   // aidiy_pi は許可確認を持たず、承認省略に当たるオプションがないため補完しない（モデルは最後に選んだものを使う）。
 });

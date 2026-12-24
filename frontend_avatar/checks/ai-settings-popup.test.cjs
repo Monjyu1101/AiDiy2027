@@ -35,7 +35,7 @@ function fixture(project) {
     decision_models: Object.fromEntries(['openai_decisions', 'openai_oauth', 'google_agy', 'google_chat', 'freeai_chat'].map(id => [id, {'decision-one': 'One', 'decision-two': 'Two'}])),
   };
   const calls = [], emitted = [], module = {exports: {}}, props = { isOpen: false, sessionId: 'fixture' };
-  // 共通のモデル選択も実物をコンパイルし、子のchangeと親のv-modelを一緒に検証する。
+  // 共通のモデル選択も実物をビルドし、子のchangeと親のv-modelを一緒に検証する。
   const pickerFile = path.join(root, 'frontend_aide/src/components/共通表示/モデル選択.vue');
   const picker = compileScript(parse(fs.readFileSync(pickerFile, 'utf8')).descriptor,
     {id:'model-picker-test', inlineTemplate:true, genDefaultAs:'picker'});

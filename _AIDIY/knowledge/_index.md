@@ -104,7 +104,7 @@ Pi・Hermes・Codex の土台更新や独自機能の再移植は、下の [再�
 |-----------|------------------|
 | aidiy_gemini の導入・モデル・OAuth・MCP・Code / Navi 連携 | [AiDiy Gemini の導入と連携](./command_gemini,AiDiy連携.md) |
 | aidiy_pi の導入・モデル・OAuth・MCP・Code / Navi / Channels 連携 | [`command_pi,AiDiy連携.md`](./command_pi,AiDiy連携.md) |
-| aidiy_codex のコンパイル・区分別接続・設定 JSON、同梱 Codex の変更記録 | [`command_codex/AGENTS.md`](../../command_codex/AGENTS.md)、[`変更点と最新版再移行要点.md`](../../command_codex/変更点と最新版再移行要点.md) |
+| aidiy_codex のビルド・区分別接続・設定 JSON、同梱 Codex の変更記録 | [`command_codex/AGENTS.md`](../../command_codex/AGENTS.md)、[`変更点と最新版再移行要点.md`](../../command_codex/変更点と最新版再移行要点.md) |
 | aidiy_memo の単体起動・保存先・画像・期限・プロジェクト切替・ゴミ箱 | [`frontend_diag,環境診断運用.md`](./frontend_diag,環境診断運用.md#aidiy_memo付箋メモ) |
 | Electronのタイトルバー開閉標準、0.5秒長押し移動、表示開始ズーム | [`共通,Electronウィンドウ基本方針.md`](./共通,Electronウィンドウ基本方針.md) |
 | 今後の改善提案を比較し、採用条件を検討する | [`共通,明日のために,改善提案.md`](./共通,明日のために,改善提案.md) |
