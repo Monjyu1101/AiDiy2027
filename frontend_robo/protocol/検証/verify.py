@@ -93,11 +93,17 @@ def check(path, devices, counts, covered):
                 "listDevices": set(), "describeCommand": {"device", "command"}, "heartbeat": set(),
                 "executeCommand": {"device", "command", "params"}, "getActionStatus": {"device", "action"},
                 "renewAction": {"device", "action", "sync"}, "cancelAction": {"device", "action"},
+                "init": {"device", "sync"},
             }[method]
             if method == "heartbeat" and "seen" in msg:
                 fields.add("seen")
             if method == "listDevices" and "page" in msg:
                 fields.add("page")
+            if method == "listDevices" and "includeInit" in msg:
+                assert type(msg["includeInit"]) is bool
+                fields.add("includeInit")
+            if method == "init":
+                assert msg["device"] in devices
             if method in ("describeCommand", "executeCommand"):
                 spec = devices[msg["device"]][msg["command"]]
                 if method == "executeCommand" and Schema(spec["params"]).is_valid(msg["params"]):
@@ -150,6 +156,14 @@ def check(path, devices, counts, covered):
             for dev, item in data["devices"].items():
                 assert len(item["commands"]) == len(set(item["commands"]))
                 assert set(item["commands"]) <= devices[dev].keys()
+                if "init" in item:
+                    assert req.get("includeInit") is True and item["init"] is True
+        elif method == "init":
+            assert data.keys() == {"devices"} and data["devices"].keys() <= devices.keys()
+            assert data["devices"]
+            for item in data["devices"].values():
+                assert item.keys() == {"result", "message"}
+                assert item["result"] in ("OK", "NG") and isinstance(item["message"], str)
         elif method == "describeCommand":
             assert data == devices[req["device"]][req["command"]], req
         elif method == "executeCommand" and spec["kind"] != "action":
@@ -204,7 +218,7 @@ def main():
     expected = {(name, cmd) for name, commands in devices.items() for cmd in commands}
     assert expected == covered, sorted(expected - covered)
     counts["commands"] = len(covered)
-    assert all(counts[name] for name in "listDevices describeCommand heartbeat executeCommand getActionStatus renewAction cancelAction stops".split())
+    assert all(counts[name] for name in "listDevices describeCommand heartbeat executeCommand getActionStatus renewAction cancelAction init stops".split())
     print(dict(counts))
 
 

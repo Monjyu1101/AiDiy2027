@@ -119,11 +119,19 @@ function validName(s) {
     s.normalize("NFC")===s && s.trim()===s && !/\p{Cc}/u.test(s);
 }
 
-async function discover(rpc,onFirstPage) {
+async function discover(rpc,onFirstPage,{includeInit=false}={}) {
   const devices=Object.create(null), pages=new Set([1]);
   let info, page;
   do {
-    const data=await rpc.request("listDevices",page ? {page} : {});
+    const fields=page ? {page} : {};
+    let data;
+    try {
+      data=await rpc.request("listDevices",includeInit ? {...fields,includeInit:true} : fields);
+    } catch(error) {
+      if(page || !includeInit || !(error instanceof Rejected) || error.code!=="INVALID_REQUEST") throw error;
+      includeInit=false; // 未対応のカードは、従来の要求だけで接続を続ける。
+      data=await rpc.request("listDevices",fields);
+    }
     const timing=data.timing;
     if(!keys(data,["protocol","version","profile","timing","devices","next"]) ||
         data.protocol!==protocol || data.version!==version || !isObject(data.devices) ||
@@ -137,7 +145,7 @@ async function discover(rpc,onFirstPage) {
       throw Error("取得中に構成が変わりました。");
     }
     for(const [name,item] of Object.entries(data.devices)) {
-      if(!validName(name) || Object.hasOwn(devices,name) || !keys(item,["language","commands"]) ||
+      if(!validName(name) || Object.hasOwn(devices,name) || !(keys(item,["language","commands"]) || (includeInit && item?.init===true && keys(item,["language","commands","init"]))) ||
          !validName(item.language) ||
          !Array.isArray(item.commands) || !item.commands.length || !item.commands.every(validName) ||
          new Set(item.commands).size!==item.commands.length) throw Error("機器の定義が不正です。");

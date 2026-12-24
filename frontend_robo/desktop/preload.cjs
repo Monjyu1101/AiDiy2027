@@ -5,6 +5,7 @@ if (direct) contextBridge.exposeInMainWorld('piecar', {
   connect: () => ipcRenderer.invoke('wifi:connect'), disconnect: () => ipcRenderer.invoke('wifi:disconnect'),
   接続進捗: 受信('wifi:progress'),
   frame: after => ipcRenderer.invoke('wifi:frame', after), shown: id => ipcRenderer.invoke('wifi:shown', id),
+  initialize: () => ipcRenderer.invoke('wifi:initialize'),
   status: () => ipcRenderer.invoke('wifi:status'), command: cmd => ipcRenderer.invoke('wifi:command', cmd),
 })
 contextBridge.exposeInMainWorld('リモコン', {

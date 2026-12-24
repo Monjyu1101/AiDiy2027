@@ -10,7 +10,7 @@ const step={命令:"前進",速度倍率:0.5,走行秒数:0.5};
 const start={操作:"開始",方向:"前進",出力率:25};
 const flush=()=>new Promise(setImmediate);
 
-function fixture(t) {
+function fixture(t,{program,expectedFailures=[]}={}) {
   let now=10, seq=0;
   const log=[], failures=[];
   const sample={方向:"停止",出力率:0,停止理由:"",距離:18.5,経過時間:14,ライン:[0,1,0,1,0],
@@ -36,8 +36,8 @@ function fixture(t) {
       throw Error("unexpected request");
     }
   };
-  const use=controller(rpc,{clock:()=>now,close:reason=>failures.push(reason)});
-  t.after(()=>{use.dispose();assert.deepEqual(failures,[]);});
+  const use=controller(rpc,{program,clock:()=>now,close:reason=>failures.push(reason)});
+  t.after(()=>{use.dispose();assert.deepEqual(failures,expectedFailures);});
   return {use,rpc,log,sample,devices,advance:ms=>{now+=ms;}};
 }
 
@@ -166,5 +166,99 @@ test("複数ページと別言語。循環、重複、版違い、正規化さ�
                     {...b,devices:{右手:{language:"ja",commands:["読む"],alias:"right"}}},
                     {...b,devices:{["か\u3099"]:{language:"ja",commands:["読む"]}}}]) {
     await assert.rejects(get(bad));
+  }
+});
+
+test("車体リセットは全体停止後に新同期で1回だけ行い、観測から呼べない",async t=>{
+  const {use,rpc,devices,log}=fixture(t);
+  devices.車体.init=devices.走行部.init=true;
+  const request=rpc.request;
+  rpc.request=async(method,fields,priority)=>{
+    if(method==="init"){
+      log.push({method,...fields});
+      return {devices:{走行部:{result:"OK",message:"初期化しました"}}};
+    }
+    return request(method,fields,priority);
+  };
+  await use.start();
+  assert.equal(log[0].includeInit,true);
+  assert.equal(use.status().initAvailable,true);
+  assert.equal(use.observe().initialize,undefined);
+  assert.equal(await use.command(start),true);
+  const from=log.length;
+  assert.deepEqual(await use.initialize(),[{device:"走行部",result:"OK",message:"初期化しました"}]);
+  assert.deepEqual(log.slice(from,from+3),[
+    {method:"executeCommand",device:"車体",command:"全体停止",params:{},priority:true},
+    {method:"heartbeat",priority:false},
+    {method:"init",device:"車体",sync:2},
+  ]);
+  assert.equal(await use.command({操作:"継続"}),false);
+});
+
+test("旧カードでは一覧だけを従来形式で再取得し、初期化を公開しない",async t=>{
+  const {use,rpc,log}=fixture(t);
+  const request=rpc.request;
+  rpc.request=async(method,fields,priority)=>{
+    if(method==="listDevices"&&fields?.includeInit){
+      log.push({method,...fields});
+      throw new robo.Rejected({message:"旧形式のみ",error:{code:"INVALID_REQUEST"}});
+    }
+    return request(method,fields,priority);
+  };
+  await use.start();
+  assert.deepEqual(log.slice(0,2),[{method:"listDevices",includeInit:true},{method:"listDevices",priority:false}]);
+  assert.equal(use.status().initAvailable,false);
+  assert.equal(await use.initialize(),null);
+  assert.equal(await use.command(start),true);
+});
+
+test("初期化失敗後に同一接続で走行を再開しない",async t=>{
+  const {use,rpc,devices}=fixture(t);
+  devices.車体.init=devices.走行部.init=true;
+  const request=rpc.request;
+  rpc.request=(method,...args)=>method==="init" ?
+    Promise.resolve({devices:{走行部:{result:"NG",message:"未確認"}}}) : request(method,...args);
+  await use.start();
+  assert.equal((await use.initialize())[0].result,"NG");
+  await flush();
+  assert.equal(use.status().locked,true);
+  assert.equal(await use.command(start),false);
+});
+
+test("試用中は車体リセットの要求を送らない",async t=>{
+  const {use,devices,sample,log}=fixture(t,{program:"testing"});
+  devices.車体.init=devices.走行部.init=true;
+  sample.試用中=true;
+  await use.start();
+  const first=log.length;
+  assert.equal(await use.initialize(),null);
+  assert.equal(log.length,first);
+});
+
+test("広告された機器の個別結果が欠けていたら未確認で切断する",async t=>{
+  const {use,devices,rpc}=fixture(t,{expectedFailures:["初期化を確認できないため切断しました"]});
+  devices.車体.init=devices.走行部.init=devices.車載カメラ.init=true;
+  const request=rpc.request;
+  rpc.request=(method,...args)=>method==="init" ?
+    Promise.resolve({devices:{走行部:{result:"OK",message:""}}}) : request(method,...args);
+  await use.start();
+  assert.equal(await use.initialize(),null);
+});
+
+test("初期化応答待ちの停止・切断後に以前の応答を採用しない",async t=>{
+  for(const ending of ["stop","dispose"]){
+    const {use,devices,rpc,log}=fixture(t);
+    devices.車体.init=devices.走行部.init=true;
+    const request=rpc.request;
+    let finish;
+    rpc.request=(method,...args)=>method==="init" ?
+      new Promise(resolve=>{finish=resolve;}) : request(method,...args);
+    await use.start();
+    const reset=use.initialize();await flush();
+    if(ending==="stop") await use.command({操作:"強制停止"}); else use.dispose();
+    const length=log.length;
+    finish({devices:{走行部:{result:"OK",message:""}}});
+    assert.equal(await reset,null);
+    if(ending==="dispose") assert.equal(log.length,length);
   }
 });

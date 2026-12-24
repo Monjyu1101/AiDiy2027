@@ -214,7 +214,7 @@ async function openTransport(pair, config, onClose, signal) {
   const opts = {host:pair.remote, port:config.port, localAddress:pair.local,
     servername:"aidiy-piecar", ca:config.ca, rejectUnauthorized:true, minVersion:"TLSv1.2"};
   let ctrl, vid, controls, active=true, latest=null, session, ready=false;
-  let mode, program="", programHash="", uploading=false;
+  let mode, program="", programHash="", uploading=false, resetting=false;
   function close(reason) {
     if (!active) return;
     active = false;
@@ -294,7 +294,7 @@ async function openTransport(pair, config, onClose, signal) {
     attach(vid,"映像");
     vid.setTimeout(3500,()=>close("映像の応答なし・停止"));
     const meter=videoMeter();
-    const receive = parseFrames((id,frame)=>{ meter.add(frame.length); latest={id,frame,at:performance.now()}; });
+    const receive = parseFrames((id,frame)=>{ meter.add(frame.length); if(!resetting) latest={id,frame,at:performance.now()}; });
     vid.on("data",data=>{ try { receive(data); } catch {close("映像データが不正・停止");} });
     await secure(vid,"映像側のTLS接続に失敗しました。");
     if (!active) throw Error("接続を終了しました。");
@@ -303,6 +303,13 @@ async function openTransport(pair, config, onClose, signal) {
     ready=true;
     return {
       close, command:controls.command, observe:controls.observe,
+      async initialize(){
+        if(resetting) return null;
+        resetting=true;
+        latest=null;
+        try { return await controls.initialize(); }
+        finally { resetting=false; }
+      },
       acknowledge:id=>{
         if (Number.isInteger(id) && id <= (latest?.id ?? 0)) controls.acknowledge(id);
       },

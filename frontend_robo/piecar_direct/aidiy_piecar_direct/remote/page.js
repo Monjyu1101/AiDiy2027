@@ -30,7 +30,8 @@ const motionKeys={ArrowUp:"前進",ArrowDown:"後退",ArrowLeft:"左折",ArrowRi
 const programs={testing:"車体アプリ確認中・停止",updated:"車体アプリ更新済み",same:"車体アプリ一致",
   current:"車体アプリ",rollback:"更新失敗・確定済みの内容に復旧",skipped:"更新保留"};
 let testing=false, driveMode=false, warning="", warningUntil=0, appNote="";
-const canDrive=()=>connected && !locked && !testing && !document.hidden && document.hasFocus() && !document.querySelector("main").inert &&
+let initAvailable=false, initializing=false, initReport="";
+const canDrive=()=>connected && !initializing && !locked && !testing && !document.hidden && document.hasFocus() && !document.querySelector("main").inert &&
   videoReady();
 let seenReply=0, power, renewMs, mock=false, locked=false;
 const drive=createRoboMotionTimer({
@@ -79,11 +80,13 @@ get("pc-device").onchange=()=>{
   void pcCamera.open();
 };
 function render() {
-  const ready = connected && !locked && !testing && videoReady();
+  const ready = connected && !initializing && !locked && !testing && videoReady();
   get("camera-panel").hidden = external && !onboardReady();
   get("connect").disabled=connected||busy;
   get("disconnect").disabled=!connected&&!busy;
   get("disconnect").textContent=busy&&!connected ? "接続を中止" : "Wi‑Fi Direct を切断";
+  get("initialize").hidden=!initAvailable;
+  get("initialize").disabled=!connected || initializing || locked || testing;
   document.querySelector('[data-dir="停止"]').disabled=!connected;
   get("transfer").disabled=connected||busy;
   buttons.forEach(b=>{
@@ -94,9 +97,10 @@ function render() {
   get("photo-status").textContent=!connected ? "未接続" : url&&!stale ? "映像受信中" : "映像待ち";
   get("activity").textContent=connected ? "Wi‑Fi Direct 接続中" : busy ? "接続確認中" : "待機中";
   get("drive-hint").classList.toggle("warn",connected && (locked || !!warning || !!appNote));
-  const message=warning || appNote;
+  const message=warning || (initializing ? "車体を初期化中・停止" : initReport) || appNote;
   get("drive-hint").textContent=!connected ? "接続後、映像とセンサーを確認してください" :
-    locked ? "強制停止中。周囲を確認し、再開時は切断して再接続してください" :
+    locked ? (initReport ? initReport+"。走行停止中。周囲を確認し、再開時は切断して再接続してください" :
+      "強制停止中。周囲を確認し、再開時は切断して再接続してください") :
     testing ? "車体アプリの動作と映像を確認中・走行停止" :
     message ? message :
     mock ? "模擬モード・走行なし・実センサー未使用" :
@@ -106,6 +110,7 @@ function render() {
 }
 function showStatus(status) {
   if(status.locked) locked=true;
+  initAvailable=status.initAvailable===true;
   testing=status.program==="testing";
   const distance=status.telemetry?.距離;
   const lines=status.telemetry?.ライン.map(v=>v??"-").join("") ?? "-----";
@@ -178,7 +183,7 @@ async function loop(seq) {
 async function reset(message) {
   const seq=++generation;
   clearTimeout(timer);held.clear();drive.cancel();connected=false;busy=true;clear();
-  warning=appNote=""; testing=false;
+  warning=appNote=initReport=""; testing=initAvailable=initializing=false;
   if (external) pcCamera.close();
   render();
   get("range").textContent="未取得";
@@ -214,6 +219,24 @@ get("connect").onclick=async()=>{
     if(seq===generation) get("status").textContent=e.message.replace(/^Error invoking remote method 'wifi:connect': (?:Error: )?/,"");
   }
   finally {if(seq===generation){busy=false;render();}}
+};
+get("initialize").onclick=async event=>{
+  if(!event.isTrusted || !connected || !initAvailable || initializing || locked || testing || !document.hasFocus()) return;
+  const seq=++generation;
+  clearTimeout(timer);
+  held.clear();drive.cancel();clear();accepted=0;
+  initializing=true;
+  initReport="";
+  render();
+  try {
+    const result=await api.initialize();
+    if(seq!==generation) return;
+    initReport=result?.length ? result.map(item=>item.device+" "+item.result).join(" / ") : "車体リセットを確認できませんでした";
+  } catch {
+    if(seq===generation) initReport="車体リセットを確認できませんでした";
+  } finally {
+    if(seq===generation) { initializing=false; render(); void loop(seq); }
+  }
 };
 get("disconnect").onclick=()=>reset(connected ? "切断しました" : "接続を中止しました");
 document.querySelector('[data-dir="停止"]').onclick=stop;

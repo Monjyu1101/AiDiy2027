@@ -30,11 +30,11 @@ function controller(rpc,{program,close,clock=()=>performance.now()}) {
   let active=true, timer, shown=0, lastReply=clock(), lastPing=clock(), lastSample=-Infinity;
   let token=0, tokenAt=0, generation=0, observation=0, sampledFrame=0, lastFrame=0;
   let action=null, sample, replySeq=0, rejection="", stopping=false, delayed=false, locked=false;
-  let renewMs, listed=false;
+  let renewMs, listed=false, resetting=false, initDevices=[];
   const read=()=>rpc.request("executeCommand",{device:"車体",command:"状態を取得",params:{}});
   const fresh=()=> active && clock()-lastSample<timing.timeoutMs;
   const armed=()=>fresh() && sample?.映像確認 && !sample.試用中 && !sample.停止理由 &&
-    !locked && !stopping && token && clock()-tokenAt<timing.validMs;
+    !locked && !stopping && !resetting && token && clock()-tokenAt<timing.validMs;
   function reject(reason) {
     rejection=reason;
     replySeq++;
@@ -48,6 +48,7 @@ function controller(rpc,{program,close,clock=()=>performance.now()}) {
     rpc.close();
   }
   async function heartbeat() {
+    if(resetting) return;
     const before=generation, sent=clock(), frame=shown;
     try {
       const value=await rpc.request("heartbeat",frame ? {seen:{"車載カメラ":frame}} : {});
@@ -84,7 +85,8 @@ function controller(rpc,{program,close,clock=()=>performance.now()}) {
         if(delayed || now-lastReply>=timing.timeoutMs) return close("制御の応答なし・停止");
         void heartbeat();
       },timing.syncMs);
-    });
+    },{includeInit:true});
+    initDevices=Object.keys(info.devices).filter(name=>info.devices[name].init===true);
     // Only require the commands this controller actually uses. Extra devices are independent.
     const required={
       車体:["状態を取得","全体停止","強制停止"],
@@ -127,6 +129,43 @@ function controller(rpc,{program,close,clock=()=>performance.now()}) {
     } catch {
       if(active) close("停止を確認できないため切断しました");
       return false;
+    }
+  }
+  async function initialize() {
+    if(!active || locked || resetting || stopping || program==="testing" || sample?.試用中 || !initDevices.includes("車体")) return null;
+    resetting=true;
+    shown=sampledFrame=0;
+    lastSample=-Infinity;
+    sample=undefined;
+    let epoch;
+    try {
+      if(!await stop("全体停止")) return null;
+      epoch=generation;
+      const data=await rpc.request("heartbeat");
+      if(!active || locked || generation!==epoch) return null;
+      if(!keys(data,["sync"]) || !isId(data.sync)) throw Error("Invalid sync");
+      lastReply=clock();
+      const result=await rpc.request("init",{device:"車体",sync:data.sync});
+      if(!active || locked || generation!==epoch) return null;
+      if(!keys(result,["devices"]) || !keys(result.devices,initDevices.filter(device=>device!=="車体"))) throw Error("Invalid init");
+      const results=Object.entries(result.devices).map(([device,item])=>{
+        if(!device || !keys(item,["result","message"]) || !["OK","NG"].includes(item.result) || typeof item.message!=="string") throw Error("Invalid init device");
+        return {device,...item};
+      });
+      if(!results.length) throw Error("Empty init");
+      if(results.some(item=>item.result==="NG")) locked=true;
+      return results;
+    } catch(error) {
+      if(!active || (epoch!==undefined && generation!==epoch)) return null;
+      if(error instanceof Rejected) {
+        locked=true;
+        return [{device:"車体",result:"NG",message:error.message}];
+      }
+      if(active) close("初期化を確認できないため切断しました");
+      return null;
+    } finally {
+      resetting=false;
+      if(active) void heartbeat();
     }
   }
   async function motion(kind, command, params, sync=token) {
@@ -204,16 +243,16 @@ function controller(rpc,{program,close,clock=()=>performance.now()}) {
   }
 
   return {
-    start,dispose,command,observe,
+    start,dispose,command,observe,initialize,
     get delayed(){return delayed || (lastPing && clock()-lastPing>=timing.timeoutMs);},
     acknowledge(id) {
-      if(!active || !isId(id) || id<=shown) return;
+      if(!active || resetting || !isId(id) || id<=shown) return;
       const first=!shown;
       shown=id;
       if(first) void heartbeat();
     },
     status:()=>({
-      program,replySeq,rejection,renewMs,locked,telemetry:fresh()?sample:undefined,
+      program,replySeq,rejection,renewMs,locked,initAvailable:initDevices.includes("車体"),telemetry:fresh()?sample:undefined,
       motion:fresh()?sample?.方向:undefined,blocked:sample?.停止理由,
       note:sample?.通知,limit:sample?.出力上限,
     }),

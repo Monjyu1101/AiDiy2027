@@ -32,10 +32,12 @@ FRESH = 1.0
 
 
 class Session:
-    def __init__(self, control, require_video=True, clock=monotonic, *, lcd=None):
+    def __init__(self, control, require_video=True, clock=monotonic, *, lcd=None, sensors=None):
         self.control, self.require_video, self.clock = control, require_video, clock
         self.mode = "mock" if isinstance(control.motor, MockMotor) else "drive-v4"
-        self.lcd = lcd
+        self.lcd, self.sensors = lcd, sensors
+        self.camera_process = None
+        self.camera_generation = 0
         self.latest = None
         self.serial = 0
         self.changed = asyncio.Event()
@@ -52,6 +54,7 @@ class Session:
         self.shown_at = 0.0
         self.sent.clear()
         self.blocked = ""
+        self.init_failed = False
         self.preparing = self.trial = False
         self.fps, self.quality = 15, 70
         self.policy = None
@@ -124,6 +127,38 @@ class Session:
             self.shown, self.shown_at = number, timestamp
         self.received = self.clock()
 
+    def invalidate_frames(self):
+        self.latest = None
+        self.sent.clear()
+        self.min_frame = self.serial + 1
+        self.shown = self.last_step = 0
+        self.shown_at = 0.0
+        self.changed.set()
+
+    def reset_wheels(self):
+        rest = self.control.rest
+        self.control.reset()
+        self.control.rest = rest
+
+    def restart_camera(self):
+        self.camera_generation += 1
+        process = self.camera_process
+        if process is not None and process.returncode is None:
+            try:
+                process.kill()
+            except ProcessLookupError:
+                pass
+
+    def reset_line_sensor(self):
+        reading = self.sensors.read()
+        if len(reading.lines) != 5 or any(value not in "01" for value in reading.lines):
+            raise OSError("line sensor unavailable")
+
+    def reset_lcd(self):
+        if self.lcd.closed:
+            raise OSError("LCD unavailable")
+        self.lcd.submit(None)
+
     def stop(self, ident):
         if ident and self.id == ident:
             self.control.halt(self.clock())
@@ -131,7 +166,7 @@ class Session:
 
     def can_drive(self, ident):
         self._check(ident)
-        return not (self.trial or self.blocked or (self.robot and self.robot.locked)
+        return not (self.trial or self.init_failed or self.blocked or (self.robot and self.robot.locked)
                     or (self.require_video and not self.fresh()))
 
     def drive(self, ident, direction, power, seconds=None):
@@ -323,17 +358,18 @@ async def camera(session):
         if not session.id or session.preparing:
             await asyncio.sleep(.1)
             continue
-        ident = session.id
+        ident, generation = session.id, session.camera_generation
         process = await asyncio.create_subprocess_exec(
             "rpicam-vid", "-n", "-t", "0", "--codec", "mjpeg", "--width", "640", "--height", "400",
             "--framerate", str(session.fps), "--quality", str(session.quality),
             "--flush", "-o", "-", stdout=asyncio.subprocess.PIPE,
             limit=MAX_FRAME, stderr=asyncio.subprocess.DEVNULL,
         )
+        session.camera_process = process
         try:
-            while session.id == ident:
+            while session.id == ident and session.camera_generation == generation:
                 frame = await asyncio.wait_for(process.stdout.readuntil(b"\xff\xd9"), 2)
-                if session.id == ident:
+                if session.id == ident and session.camera_generation == generation:
                     session.publish(frame)
         except (asyncio.IncompleteReadError, asyncio.LimitOverrunError, TimeoutError):
             session.latest = None
@@ -344,7 +380,9 @@ async def camera(session):
                 except ProcessLookupError:
                     pass
             await process.communicate()
-        await asyncio.sleep(1)
+            session.camera_process = None
+        if session.camera_generation == generation:
+            await asyncio.sleep(1)
 
 
 def bound_address(interface):
@@ -366,7 +404,7 @@ async def run(args, ip, tls, token, control, sensors, lcd=None):
     stop = asyncio.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         asyncio.get_running_loop().add_signal_handler(sig, stop.set)
-    session = Session(control, require_video=not args.no_camera, lcd=lcd)
+    session = Session(control, require_video=not args.no_camera, lcd=lcd, sensors=sensors)
     # The supervisor writes only these stage names to the SD, outside the motor watchdog loop.
     def report(stage):
         print("[Direct]", stage, flush=True)

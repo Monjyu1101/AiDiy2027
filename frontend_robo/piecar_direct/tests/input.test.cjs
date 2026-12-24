@@ -308,3 +308,24 @@ test("外部カメラの拒否・遅い応答・抜き差し・切断で古い�
   assert.equal(get("pc-image").srcObject,null);
   assert.equal(forward.disabled,true);
 });
+
+test("車体リセットは対応車体の実クリックだけで呼び出し、古い映像を隠す",async()=>{
+ const {get,win,flush,sendFrames}=remote();
+ let calls=0, finish;
+ win.piecar.status=async()=>({connected:true,initAvailable:true,replySeq:0});
+ win.piecar.initialize=()=>{calls++;return new Promise(resolve=>{finish=resolve;});};
+ await get("connect").onclick();await flush();
+ assert.equal(get("initialize").hidden,false);
+ await get("initialize").onclick({isTrusted:false});
+ assert.equal(calls,0);
+ sendFrames(false);
+ const reset=get("initialize").onclick({isTrusted:true});
+ assert.equal(get("initialize").disabled,true);
+ assert.equal(get("photo-image").hidden,true);
+ await get("initialize").onclick({isTrusted:true});
+ assert.equal(calls,1);
+ win.piecar.status=async()=>({connected:true,initAvailable:true,locked:true,replySeq:0});
+ finish([{device:"走行部",result:"OK"},{device:"液晶",result:"NG"}]);await reset;await flush();
+ assert.match(get("drive-hint").textContent,/走行停止中/);
+ assert.match(get("drive-hint").textContent,/走行部 OK \/ 液晶 NG/);
+});

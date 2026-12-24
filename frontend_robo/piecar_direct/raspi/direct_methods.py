@@ -13,7 +13,7 @@ DIRECTIONS = {"前進": "F", "後退": "B", "左折": "T", "右折": "U", "左�
 
 def snapshot(session):
     reading = session.control.read()
-    return dict(車輪指令=session.control.direction, 出力率=session.control.pwm_percent, 停止理由=session.blocked,
+    return dict(車輪指令=session.control.direction, 出力率=session.control.pwm_percent, 停止理由=session.blocked or ("機器初期化失敗" if session.init_failed else ""),
                 距離=reading.distance if reading.valid_distance else None,
                 経過時間=reading.age_ms if reading.valid_distance else None, ライン=reading.lines,
                 試用中=session.trial, 強制停止中=bool(session.robot and session.robot.locked),
@@ -121,5 +121,31 @@ def create_robot(session, ident, worker):
 
         return Operation(halt, poll, renew if seconds is None else None, lambda: control.until)
 
+    resets = {"走行部": session.reset_wheels}
+    if session.require_video:
+        resets["車載カメラ"] = session.restart_camera
+    if session.sensors:
+        resets["前方距離計"] = session.sensors.reset_distance
+        resets["床面センサー"] = session.reset_line_sensor
+    if session.lcd:
+        resets["液晶"] = session.reset_lcd
+
+    def initialize(names):
+        if session.trial:
+            raise Fault("PRECONDITION", "車体アプリの試用中は初期化できません")
+        session.invalidate_frames()
+        results = {}
+        for name in names:
+            try:
+                resets[name]()
+                results[name] = dict(result="OK", message="")
+            except Exception:
+                session.init_failed = True
+                results[name] = dict(result="NG", message="機器を初期化できません")
+        return dict(devices=results)
+
+    initializers = {name: (lambda name=name: initialize((name,))) for name in resets}
+    initializers["車体"] = lambda: initialize(resets)
+
     return Robot("PieCar Direct", devices, translate=translate, apply=apply, sync=sync,
-                 stop=stop, timing=TIMING, clock=session.clock)
+                 stop=stop, timing=TIMING, clock=session.clock, initializers=initializers)

@@ -22,6 +22,7 @@ class OsoyooSensors:
         self.clock = clock
         self.lock = Lock()
         self.triggered = self.rise = self.last = None
+        self.ping_aborted = False
         with ExitStack() as scope:
             self.lines = [scope.enter_context(DigitalInputDevice(pin, pull_up=False)) for pin in LINE_GPIO]
             self.trig = scope.enter_context(OutputDevice(20, initial_value=False))
@@ -33,7 +34,7 @@ class OsoyooSensors:
     def _rise(self):
         with self.lock:
             now = self.clock()
-            if self.triggered is not None and now - self.triggered <= ECHO_WINDOW:
+            if not self.ping_aborted and self.triggered is not None and now - self.triggered <= ECHO_WINDOW:
                 self.rise = now
 
     def _fall(self):
@@ -53,6 +54,7 @@ class OsoyooSensors:
             if self.last is not None and self.triggered is not None and self.last[0] < self.triggered:
                 self.last = None
             self.triggered, self.rise = now, None
+            self.ping_aborted = False
         try:
             self.trig.on()
             try:
@@ -75,6 +77,13 @@ class OsoyooSensors:
             fresh = age is not None and 0 <= age <= STALE
             distance = self.last[1] if fresh else None
         return Reading(distance, "".join(lines), round(age * 1000) if fresh else None)
+
+    def reset_distance(self):
+        with self.lock:
+            # 中断したパルスの応答は無視し、次の測定までの間隔は維持する。
+            self.rise = self.last = None
+            self.ping_aborted = True
+            self.trig.off()
 
     def close(self):
         self.cleanup.close()

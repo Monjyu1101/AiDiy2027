@@ -55,6 +55,7 @@ function directFeatures({win,ipcMain,send,trusted,sdBusy}) {
       throw job.link || e.code==="WFD_REGISTRATION_FAILED" ? await connectionMessage(e) : e;
     }
   });
+  receive("wifi:initialize",()=>win.isFocused() ? current?.transport?.initialize() ?? null : null);
   receive("wifi:disconnect",()=>disconnect());
   receive("wifi:frame", after=>{
     if (!Number.isInteger(after)) return null;

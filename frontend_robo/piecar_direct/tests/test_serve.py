@@ -401,3 +401,96 @@ const {openTransport}=require(process.argv[1]);
             finally:
                 p.cancel()
                 await asyncio.gather(p,return_exceptions=True)
+
+class TestInit(unittest.IsolatedAsyncioTestCase):
+    async def test_init_is_opt_in_stops_and_drops_stale_sync_and_frames(self):
+        from direct_methods import create_robot
+        motor = MockMotor()
+        session = Session(Control(motor, lambda: Reading(20, "01010")))
+        ident = session.open("pc")
+        robot = session.robot = create_robot(session, ident, None)
+        async def send(method, **fields):
+            send.seq += 1
+            return await robot.handle(dict(id=send.seq, method=method, **fields))
+        send.seq = 0
+
+        original = await send("listDevices")
+        self.assertNotIn("init", original["data"]["devices"]["走行部"])
+        session.publish(JPEG)
+        serial = session.serial
+        session.sent_frame(ident, serial, session.clock())
+        beat = await send("heartbeat", seen={"車載カメラ": serial})
+        key = beat["data"]["sync"]
+        denied = await send("init", device="走行部", sync=key)
+        self.assertEqual(denied["error"]["code"], "UNKNOWN_METHOD")
+        catalog = (await send("listDevices", includeInit=True))["data"]["devices"]
+        self.assertEqual({name for name, info in catalog.items() if info.get("init")},
+                         {"車体", "走行部", "車載カメラ"})
+        self.assertTrue(session.drive(ident, "前進", 25))
+        reset = await send("init", device="車体", sync=key)
+        self.assertEqual(reset["data"]["devices"], {name: dict(result="OK", message="")
+                                                     for name in ("走行部", "車載カメラ")})
+        self.assertEqual(motor.motion, (0, 0))
+        self.assertEqual(session.id, ident)
+        self.assertIsNone(session.latest)
+        self.assertFalse(session.fresh())
+        denied = await send("init", device="車載カメラ", sync=key)
+        self.assertEqual(denied["error"]["code"], "STALE_SYNC")
+        key = (await send("heartbeat", seen={"車載カメラ": serial}))["data"]["sync"]
+        self.assertFalse(session.fresh())
+        self.assertEqual((await send("init", device="液晶", sync=key))["error"]["code"], "UNKNOWN_DEVICE")
+        self.assertEqual((await send("init", device="車載カメラ", sync=key))["result"], "OK")
+        self.assertEqual(session.camera_generation, 2)
+        await send("executeCommand", device="車体", command="強制停止", params={})
+        key = (await send("heartbeat"))["data"]["sync"]
+        self.assertEqual((await send("init", device="走行部", sync=key))["error"]["code"], "STOP_LOCKED")
+        self.assertTrue(robot.locked)
+
+    async def test_aggregate_mounted_devices_and_failure_lockout(self):
+        from types import SimpleNamespace
+        from direct_methods import create_robot
+        order = []
+        motor = MockMotor()
+        class LCD:
+            closed = False
+            def submit(self, draw):
+                order.append(("lcd", draw, motor.motion))
+        def reset_distance():
+            order.append(("distance", motor.motion))
+            raise OSError("mock missing measurement")
+        sensors = SimpleNamespace(reset_distance=reset_distance,
+                                  read=lambda: Reading(20, "01010"))
+        session = Session(Control(motor, sensors.read), require_video=False, sensors=sensors, lcd=LCD())
+        ident = session.open("pc")
+        robot = session.robot = create_robot(session, ident, None)
+        self.assertTrue(session.drive(ident, "前進", 25))
+        await robot.handle(dict(id=1, method="listDevices", includeInit=True))
+        sync = (await robot.handle(dict(id=2, method="heartbeat")))["data"]["sync"]
+        reply = await robot.handle(dict(id=3, method="init", device="車体", sync=sync))
+        results = reply["data"]["devices"]
+        self.assertEqual(list(results), ["走行部", "前方距離計", "床面センサー", "液晶"])
+        self.assertEqual(results["前方距離計"]["result"], "NG")
+        self.assertEqual(results["床面センサー"]["result"], "OK")
+        self.assertEqual(results["液晶"]["result"], "OK")
+        self.assertEqual(order[-2:], [("distance", (0, 0)), ("lcd", None, (0, 0))])
+        self.assertTrue(session.init_failed)
+        self.assertFalse(session.can_drive(ident))
+
+    async def test_trial_rejects_init_after_stopping_without_changing_trial(self):
+        from direct_methods import create_robot
+        motor = MockMotor()
+        session = Session(Control(motor, lambda: Reading(20, "01010")), require_video=False)
+        ident = session.open("pc")
+        robot = session.robot = create_robot(session, ident, None)
+        self.assertTrue(session.drive(ident, "前進", 25))
+        session.trial = True
+        await robot.handle(dict(id=1, method="listDevices", includeInit=True))
+        sync = (await robot.handle(dict(id=2, method="heartbeat")))["data"]["sync"]
+        reply = await robot.handle(dict(id=3, method="init", device="車体", sync=sync))
+        self.assertEqual(reply["error"]["code"], "PRECONDITION")
+        self.assertEqual(motor.motion, (0, 0))
+        self.assertTrue(session.trial)
+        self.assertFalse(session.init_failed)
+        session.trial = False
+        reply = await robot.handle(dict(id=4, method="init", device="車体", sync=sync))
+        self.assertEqual(reply["error"]["code"], "STALE_SYNC")

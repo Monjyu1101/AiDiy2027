@@ -59,6 +59,33 @@ class DriveTest(unittest.TestCase):
         self.id = self.state.open("controller")
         self.set_lines("00100")
 
+    def test_reset_distance_discards_echo_without_shortening_ping_interval(self):
+        sensor = self.sensors
+        sensor.update()
+        original = sensor.triggered
+        self.now += .001
+        sensor._rise()
+        self.now += .001
+        sensor._fall()
+        self.assertTrue(sensor.read().valid_distance)
+        sensor.reset_distance()
+        self.assertFalse(sensor.read().valid_distance)
+        self.now += .001
+        sensor.update()
+        self.assertEqual(sensor.triggered, original)
+        sensor._rise()
+        self.now += .001
+        sensor._fall()
+        self.assertFalse(sensor.read().valid_distance)
+        self.now = original + .09
+        sensor.update()
+        self.assertGreater(sensor.triggered, original)
+        self.now += .001
+        sensor._rise()
+        self.now += .001
+        sensor._fall()
+        self.assertTrue(sensor.read().valid_distance)
+
     def set_lines(self, bits):
         for number, value in zip(LINE_GPIO, bits):
             self.pins[number].is_active = value == "0"

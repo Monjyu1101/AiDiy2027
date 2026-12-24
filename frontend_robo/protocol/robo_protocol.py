@@ -214,7 +214,7 @@ class _Action:
 class Robot:
     """The translator may only prepare data. The trusted apply callback owns all effects."""
 
-    def __init__(self, profile, devices, *, translate, apply, sync, stop, timing, clock=monotonic):
+    def __init__(self, profile, devices, *, translate, apply, sync, stop, timing, clock=monotonic, initializers=None):
         if (timing.keys() != {"syncMs", "validMs", "timeoutMs"} or not all(map(identifier, timing.values()))
                 or not timing["syncMs"] < timing["validMs"] <= timing["timeoutMs"] <= 60000):
             raise ValueError("invalid timing")
@@ -227,9 +227,12 @@ class Robot:
         self._seq = 0
         self.closed = False
         self.locked = False
+        self.init_opt_in = False
+        self.initializers = initializers or {}
         self.pages = self._pages()
+        self.init_pages = self._pages(include_init=True)
 
-    def _pages(self):
+    def _pages(self, include_init=False):
         pages = []
         info = dict(protocol=PROTOCOL, version=VERSION, profile=self.profile, timing=self.timing)
         page = {}
@@ -239,6 +242,8 @@ class Robot:
             for spec in commands.values():
                 validate_definition(spec)
             entry = dict(language=language, commands=list(commands))
+            if include_init and device in self.initializers:
+                entry["init"] = True
             candidate = dict(info, devices={**page, device: entry}, next=MAX_ID)
             if len(json.dumps(candidate, ensure_ascii=False).encode()) > MAX_LINE - 256:
                 if not page:
@@ -399,11 +404,31 @@ class Robot:
             raise ValueError("expired session")
         if method == "listDevices":
             page = req.get("page", 1)
-            _require(not req.keys() - {"page"} and identifier(page) and page <= len(self.pages))
+            include_init = req.get("includeInit", False)
+            pages = self.init_pages if include_init else self.pages
+            _require(not req.keys() - {"page", "includeInit"} and isinstance(include_init, bool)
+                     and identifier(page) and page <= len(pages))
             if self._until is None:
                 self._until = self.clock() + self.timing["timeoutMs"] / 1000
-            return self.pages[page - 1]
+            if include_init:
+                self.init_opt_in = True
+            return pages[page - 1]
         _require(self._until is not None or method == "executeCommand")
+        if method == "init":
+            _require(req.keys() == {"device", "sync"} and name(req["device"]))
+            device = req["device"]
+            if not self.init_opt_in:
+                raise Fault("UNKNOWN_METHOD", "初期化対応を取得してください")
+            if device not in self.initializers:
+                raise Fault("UNKNOWN_DEVICE", "初期化できる機器がありません")
+            self._fresh(req["sync"], device, {"uses": ()})
+            self.stop_now()
+            try:
+                return self.initializers[device]()
+            except Fault:
+                raise
+            except Exception as exc:
+                raise Fault("INIT_FAILED", "機器を初期化できません") from exc
         if method == "heartbeat":
             return self._heartbeat(req)
         if method in ("renewAction", "getActionStatus", "cancelAction"):
