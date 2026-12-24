@@ -11,6 +11,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { cliCompletions } from '../src/components/ターミナル/コマンド補完.js';
 import { toolsTarget } from '../ファイル機能/ai-search.mjs';
 import { resolveCliLaunch, validateCliOptions } from './cli-launch.mjs';
+import { usesAiDiyPromptKeys } from './input-mode.mjs';
 import { createCliSession } from './cli-session.mjs';
 import { shellHistory } from './shell-history.mjs';
 
@@ -27,7 +28,10 @@ export async function startTerm(project, { spawnTerm, env = process.env, cli, cl
     return result.status === 'ok' && result.name === 'aidiy_code_agents';
   };
   spawnTerm ??= (await import('./term-process.mjs')).spawnTerm;
-  const cliSession = cliLaunch ? createCliSession(cliLaunch, project, spawnTerm) : undefined;
+  const shellEnv = history => ({ ...history.env, AIDIY_TERM_INPUT: '1' });
+  const cliSession = cliLaunch ? createCliSession(usesAiDiyPromptKeys(cliLaunch.id)
+    ? { ...cliLaunch, env: { ...cliLaunch.env, AIDIY_TERM_INPUT: '1' } }
+    : cliLaunch, project, spawnTerm) : undefined;
   const cliInfo = cliLaunch ? { id: cliLaunch.id, name: cliLaunch.name, mode: cliLaunch.mode, autoApprove: cliLaunch.autoApprove } : undefined;
   const history = cliLaunch ? undefined : await shellHistory(project, env);
   const shell = history?.shell || cliLaunch.executable;
@@ -36,7 +40,7 @@ export async function startTerm(project, { spawnTerm, env = process.env, cli, cl
   const cliOptionsJson = JSON.stringify(Object.fromEntries(Object.entries(cliCompletions).map(([name, item]) => [name, item.options]))).replaceAll("'", "''");
   const args = process.platform === 'win32'
     ? ['-NoLogo', '-NoProfile', '-NoExit', '-Command', `. '${completionScript}' -CliOptionsJson '${cliOptionsJson}'`] : history?.args || [];
-  const newShellSession = () => createCliSession({ executable: shell, args, env: history.env }, project, spawnTerm);
+  const newShellSession = () => createCliSession({ executable: shell, args, env: shellEnv(history) }, project, spawnTerm);
   let shellSession = windowOwned && !cliLaunch ? newShellSession() : undefined;
   let shellReset;
   const prefix = `/${randomBytes(24).toString('hex')}/`;
@@ -154,7 +158,7 @@ export async function startTerm(project, { spawnTerm, env = process.env, cli, cl
             completion: !cliLaunch && process.platform === 'win32', toolsOnline, toolsEnabled, state: snapshot.state,
             ...(windowOwned ? { windowOwned: true } : {}) });
           if (snapshot.output) sendCli({ type: 'data', data: snapshot.output });
-          send({ type: 'keyboard-mode', win32InputMode: snapshot.win32InputMode });
+          send({ type: 'keyboard-mode', win32InputMode: snapshot.win32InputMode, aiDiyPrompt: snapshot.aiDiyPrompt });
           if (snapshot.error) send({ type: 'error', message: snapshot.error });
           if (snapshot.exitCode !== undefined) send({ type: 'exit', exitCode: snapshot.exitCode });
           retainedOutput = retained.subscribe(sendCli);
@@ -162,7 +166,7 @@ export async function startTerm(project, { spawnTerm, env = process.env, cli, cl
         } else if (message.type === 'start' && !terminal) {
           size(); clearTimeout(initializing);
           terminal = spawnTerm(shell, args, { name: 'xterm-256color', cols: message.cols, rows: message.rows,
-            cwd: project, env: { ...history.env, TERM: 'xterm-256color' } });
+            cwd: project, env: { ...shellEnv(history), TERM: 'xterm-256color' } });
           output = terminal.onData(data => {
             unacknowledged += data.length;
             if (unacknowledged > 128 * 1024) terminal.pause();

@@ -2088,7 +2088,8 @@ impl RuntimeKeymap {
                     ctrl(KeyCode::Char('m')),
                     plain(KeyCode::Enter),
                     shift(KeyCode::Enter),
-                    alt(KeyCode::Enter)
+                    alt(KeyCode::Enter),
+                    ctrl(KeyCode::Enter)
                 ],
                 move_left: default_bindings![plain(KeyCode::Left), ctrl(KeyCode::Char('b'))],
                 move_right: default_bindings![plain(KeyCode::Right), ctrl(KeyCode::Char('f'))],
@@ -4815,6 +4816,7 @@ mod tests {
                 key_hint::plain(KeyCode::Enter),
                 key_hint::shift(KeyCode::Enter),
                 key_hint::alt(KeyCode::Enter),
+                key_hint::ctrl(KeyCode::Enter),
             ]
         );
     }

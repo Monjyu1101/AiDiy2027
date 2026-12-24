@@ -168,7 +168,8 @@ test('Term OS判定: 引数省略時は入力元navigator.platformを使う',()=
  const source=readFileSync(new URL('../src/components/ターミナル/キー入力.js',import.meta.url),'utf8');
  for(const platform of ['MacIntel','Win32','Linux x86_64']){
   const module={exports:{}};
-  vm.runInNewContext(transformSync(source,{format:'cjs'}).code,{module,navigator:{platform}});
+  const sourceRequire=createRequire(new URL('../src/components/ターミナル/キー入力.js',import.meta.url));
+  vm.runInNewContext(transformSync(source,{format:'cjs'}).code,{module,require:sourceRequire,navigator:{platform}});
   const sent=[],handle=module.exports.termKeyHandler(data=>sent.push(data)),e=event('@',{altKey:true});
   assert.equal(handle(e),platform==='MacIntel');
   assert.deepEqual(sent,platform==='MacIntel'?[]:['\x1b@']);
@@ -237,4 +238,46 @@ test('Termモード保存: 分割・制御中断・文字列内ESCの解釈を�
    }
   }
  } finally { handle.dispose(); terminal.dispose(); }
+});
+
+test('AiDiy CLIの修飾Enterは1回の改行、通常EnterとIME確定はxtermのまま', () => {
+ for (const id of ['aidiy_hermes', 'aidiy_pi', 'aidiy_gemini', 'aidiy_codex']) {
+  const sent = [], handle = termKeyHandler(data => sent.push(data), { currentCli: () => id });
+  for (const modifier of ['shiftKey', 'ctrlKey', 'altKey']) {
+   for (const type of ['keydown', 'keypress', 'keyup']) {
+    assert.equal(handle(event('Enter', { [modifier]: true, type })), false);
+   }
+  }
+  assert.deepEqual(sent.splice(0), ['\n', '\n', '\n']);
+  for (const extra of [{}, { shiftKey: true, isComposing: true }, { keyCode: 229 },
+   { ctrlKey: true, altKey: true, getModifierState: name => name === 'AltGraph' }]) {
+   assert.equal(handle(event('Enter', extra)), true);
+  }
+  assert.deepEqual(sent, []);
+  handle.restore(true);
+  handle(event('Enter', { altKey: true }));
+  assert.deepEqual(sent.splice(0), ['\x1b[74;36;10;1;8;1_\x1b[74;36;10;0;8;1_']);
+  handle.marker('P;AiDiyNewline=0'); // CLIが外部エディターへ端末を譲った。
+  handle(event('Enter', { altKey: true }));
+  assert.deepEqual(sent, [enterRecords(2)]);
+ }
+});
+
+test('シェル内で起動したAiDiy CLIの改行モードを分割OSCと再接続から復元する', () => {
+ const mode = termInputMode(), sent = [], handle = termKeyHandler(data => sent.push(data));
+ const check = expected => {
+  handle(event('Enter', { shiftKey: true }));
+  assert.deepEqual(sent.splice(0), [expected]);
+ };
+ check('\x1b[13;2u');
+ mode.write('\x1b]133;P;AiDiyNew'); mode.write('line=1'); mode.write('\x1b');
+ assert.equal(mode.aiDiyPrompt, undefined);
+ mode.write('\\'); handle.restore(mode.enabled, mode.aiDiyPrompt); check('\n');
+ mode.write('\x1b]133;P;Other=0\x07'); assert.equal(mode.aiDiyPrompt, true);
+ handle.marker('D;0'); check('\x1b[13;2u');
+ mode.write('\x1b]133;D;0\x07'); assert.equal(mode.aiDiyPrompt, false);
+ mode.write('\x9d133;P;AiDiyNewline=1\x9c'); assert.equal(mode.aiDiyPrompt, true);
+ mode.write('\x1bc'); assert.equal(mode.aiDiyPrompt, false);
+ handle.marker('P;AiDiyNewline=1'); check('\n');
+ handle.marker('P;AiDiyNewline=0'); check('\x1b[13;2u');
 });

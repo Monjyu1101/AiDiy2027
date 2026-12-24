@@ -258,6 +258,18 @@ mod tests {
     }
 }
 
+pub(crate) fn in_aidiy_term() -> bool {
+    std::env::var_os("AIDIY_TERM_INPUT").as_deref() == Some(std::ffi::OsStr::new("1"))
+}
+
+fn announce_aidiy_prompt_mode(active: bool) {
+    if in_aidiy_term() {
+        let mut out = stdout().lock();
+        let _ = write!(out, "\x1b]133;P;AiDiyNewline={}\x07", u8::from(active));
+        let _ = out.flush();
+    }
+}
+
 fn set_modes() -> Result<terminal_capabilities::SessionCapabilities> {
     ensure_virtual_terminal_processing()?;
 
@@ -278,6 +290,7 @@ fn set_modes() -> Result<terminal_capabilities::SessionCapabilities> {
     let _ = execute!(stdout(), EnableFocusChange);
     #[cfg(windows)]
     let _ = execute!(stdout(), DisableFocusChange);
+    announce_aidiy_prompt_mode(true);
     Ok(options)
 }
 
@@ -350,6 +363,7 @@ fn restore_common(
     handoff: TerminalHandoff,
 ) -> Result<()> {
     let mut first_error = ensure_virtual_terminal_processing().err();
+    announce_aidiy_prompt_mode(false);
     #[cfg(unix)]
     let mouse_was_active = ALTERNATE_SCREEN.is_mouse_active();
 

@@ -76,6 +76,30 @@ describe('KeypressContext', () => {
   });
 
   describe('Enter key handling', () => {
+    it('keeps AiDiy Term Ctrl+J, quick Enter, and bracketed paste distinct', async () => {
+      vi.stubEnv('AIDIY_TERM_INPUT', '1');
+      try {
+        const { keyHandler } = await setupKeypressTest();
+        act(() => stdin.write('\\\r'));
+        expect(keyHandler.mock.calls.map(([key]) => key.name)).toEqual([
+          '\\',
+          'enter',
+        ]);
+        keyHandler.mockClear();
+        act(() => stdin.write('\n'));
+        expect(keyHandler).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ name: 'j', ctrl: true }),
+        );
+        keyHandler.mockClear();
+        act(() => stdin.write(PASTE_START + '一行目\n二行目' + PASTE_END));
+        expect(keyHandler).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ name: 'paste', sequence: '一行目\n二行目' }),
+        );
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
     it.each([
       {
         name: 'regular enter key (keycode 13)',

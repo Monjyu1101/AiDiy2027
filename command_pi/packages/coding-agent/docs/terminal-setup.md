@@ -9,7 +9,7 @@ Pi uses extended-key protocols so terminals can distinguish combinations such as
 | Symptom | Start here |
 |---|---|
 | `Shift+Enter` submits instead of inserting a line | Your terminal's section below; for tmux, see [Run Pi in tmux](tmux.md) |
-| `Alt+Enter` does not queue a follow-up | [WezTerm](#wezterm), [Alacritty](#alacritty), or [Windows Terminal](#windows-terminal) |
+| `Alt+Enter` does not insert a newline | [WezTerm](#wezterm), [Alacritty](#alacritty), or [Windows Terminal](#windows-terminal) |
 | Fullscreen scrolling is unusually slow | [iTerm2](#iterm2) |
 | Links work but show no hover preview | [Ghostty](#ghostty) |
 | Inline images or colors are not detected | [Override detected capabilities](#override-detected-capabilities) |
@@ -183,11 +183,9 @@ Open Windows Terminal's `settings.json` with `Ctrl+Shift+,` or **Settings > Open
 
 Fully close and reopen Windows Terminal, then verify that `Shift+Enter` inserts a new line in Pi.
 
-### Use Alt+Enter for follow-ups
+### Forward Alt+Enter for a newline
 
-Windows Terminal binds `Alt+Enter` to fullscreen by default. Pi therefore uses `Ctrl+Q` for follow-ups on Windows and WSL.
-
-To use `Alt+Enter` instead, configure Windows Terminal to forward the key and bind `app.message.followUp` to `alt+enter` in Pi's `keybindings.json`. See [Keybindings](keybindings.md#assign-keybindings).
+Windows Terminal binds `Alt+Enter` to fullscreen by default. Use AiDiy Term or configure Windows Terminal to forward Alt+Enter for a newline. In AiDiy Pi, `Ctrl+Q` queues a follow-up by default.
 
 ## xfce4-terminal and Terminator
 

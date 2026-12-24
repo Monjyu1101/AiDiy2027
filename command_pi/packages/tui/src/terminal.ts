@@ -161,6 +161,12 @@ export function resolveEscapeTimeoutMs(env: NodeJS.ProcessEnv = process.env): nu
 /**
  * Real terminal using process.stdin/stdout
  */
+function aiDiyTermPromptMarker(active: boolean): string {
+	return process.env.AIDIY_TERM_INPUT === "1" && process.stdout.isTTY
+		? '\x1b]133;P;AiDiyNewline=' + (active ? '1' : '0') + '\x07'
+		: '';
+}
+
 export class ProcessTerminal implements Terminal {
 	private wasRaw = false;
 	private inputHandler?: (data: string) => void;
@@ -217,7 +223,7 @@ export class ProcessTerminal implements Terminal {
 		process.stdin.resume();
 
 		// Enable bracketed paste mode - terminal will wrap pastes in \x1b[200~ ... \x1b[201~
-		process.stdout.write("\x1b[?2004h");
+		process.stdout.write("\x1b[?2004h" + aiDiyTermPromptMarker(true));
 
 		// Set up resize handler immediately
 		process.stdout.on("resize", this.resizeHandler);
@@ -490,7 +496,7 @@ export class ProcessTerminal implements Terminal {
 		this.programStatusQueryPending = false;
 
 		// Disable bracketed paste mode
-		process.stdout.write("\x1b[?2004l");
+		process.stdout.write(aiDiyTermPromptMarker(false) + "\x1b[?2004l");
 
 		const shouldDisableKittyProtocol = this.keyboardProtocolPushed || this._kittyProtocolActive;
 		this.clearKeyboardProtocolNegotiationBuffer();
@@ -535,7 +541,7 @@ export class ProcessTerminal implements Terminal {
 	restoreOnExit(before: string, after: string): void {
 		let sequence = before;
 		if (this.progressInterval) sequence += TERMINAL_PROGRESS_CLEAR_SEQUENCE;
-		sequence += "\x1b[?2004l";
+		sequence += aiDiyTermPromptMarker(false) + "\x1b[?2004l";
 		if (this.keyboardProtocolPushed || this._kittyProtocolActive) sequence += "\x1b[<u";
 		if (this._modifyOtherKeysActive) sequence += "\x1b[>4;0m";
 		sequence += after;

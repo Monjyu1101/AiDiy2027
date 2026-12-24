@@ -879,11 +879,16 @@ export function KeypressProvider({
 
     stdin.setEncoding?.('utf8'); // Make data events emit strings
 
+    const aiDiyTerm = process.env['AIDIY_TERM_INPUT'] === '1';
     let processor = nonKeyboardEventFilter(broadcast);
-    if (!terminalCapabilityManager.isKittyProtocolEnabled()) {
-      processor = bufferFastReturn(processor);
+    // AiDiy Term sends CR for submit, Ctrl+J for newline, and brackets paste.
+    // Timing/backslash heuristics would incorrectly rewrite a real plain Enter.
+    if (!aiDiyTerm) {
+      if (!terminalCapabilityManager.isKittyProtocolEnabled()) {
+        processor = bufferFastReturn(processor);
+      }
+      processor = bufferBackslashEnter(processor);
     }
-    processor = bufferBackslashEnter(processor);
     processor = bufferPaste(processor);
     let dataListener = createDataListener(processor);
 
@@ -898,8 +903,11 @@ export function KeypressProvider({
     }
 
     stdin.on('data', dataListener);
+    const announce = aiDiyTerm && process.stdout.isTTY;
+    if (announce) process.stdout.write('\x1b]133;P;AiDiyNewline=1\x07');
     stdin.resume?.();
     return () => {
+      if (announce) process.stdout.write('\x1b]133;P;AiDiyNewline=0\x07');
       stdin.removeListener('data', dataListener);
       if (wasRaw === false) {
         setRawMode(false);

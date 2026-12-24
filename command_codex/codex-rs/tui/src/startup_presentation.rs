@@ -72,7 +72,9 @@ pub(super) async fn load(
         .as_ref()
         .is_none_or(|items| !items.is_empty());
     let keymap = RuntimeKeymap::from_config(&settings.keymap).map_err(io::Error::other)?;
-    let disable_paste_burst = settings.disable_paste_burst.unwrap_or(false);
+    // AiDiy Term brackets paste; a fast Enter is an explicit send.
+    let disable_paste_burst =
+        crate::tui::in_aidiy_term() || settings.disable_paste_burst.unwrap_or(false);
     let max_conversation_width = settings.max_conversation_width;
     let welcome_motion = crate::motion::MotionMode::from_animations_enabled(
         settings.animations && settings.effects.welcome,

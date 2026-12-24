@@ -156,7 +156,7 @@ function connect(restart = false) {
   cancelReconnect(); 貼り付けを取り消す(); replaying = false;
   if (restart) ended.value = false;
   if (restart || !props.desktop) inputStarted.value = false;
-  socketReady.value = false; toolsChanging.value = false;
+  socketReady.value = false; toolsChanging.value = false; cli.value = null;
   const previous = socket; socket = undefined; previous?.close();
   completion.value = ''; completionEnabled = false; connected.value = false; error.value = ''; status.value = '起動中'; foldTone.reset();
   const url = new URL(props.base + 'socket', location.href); url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -186,7 +186,7 @@ function connect(restart = false) {
     if (message.type === 'tools') { toolsOnline.value = !!message.online; toolsEnabled.value = !!message.enabled; toolsChanging.value = false; }
     if (message.type === 'data') terminal.write(message.data, () => { if (current === socket && current.readyState === WebSocket.OPEN) { current.send(JSON.stringify({ type: 'ack', length: message.data.length })); updateCompletion(); } });
     // 表示履歴の再生中にxtermが作った応答はPTYに送らない。再生後に最新モードを復元する。
-    if (message.type === 'keyboard-mode') terminal.write('', () => { if (current === socket && !disposed) { keyInput.restore(message.win32InputMode); replaying = false; } });
+    if (message.type === 'keyboard-mode') terminal.write('', () => { if (current === socket && !disposed) { keyInput.restore(message.win32InputMode, message.aiDiyPrompt); replaying = false; } });
     if (message.type === 'exit') { ended.value = true; foldTone.shellExited(message.exitCode); connected.value = false; completion.value = ''; status.value = `終了 (${message.exitCode})`; terminal.writeln(`\r\n[${cli.value?.name || 'シェル'}が終了しました: ${message.exitCode}]`); }
     if (message.type === 'error') { if (cli.value || props.desktop) { ended.value = true; connected.value = false; } error.value = message.message; status.value = 'エラー'; }
   };
@@ -202,13 +202,16 @@ onMounted(() => {
   fit = new FitAddon(); terminal.loadAddon(fit); terminal.open(container.value); fontFit = createTermFontFit(terminal, fit); fitTerminal();
   imeAnchor = termImeAnchor(terminal);
   inputFocus = termInputFocus({ panel: panel.value, terminal, available: () => !panelCollapsed.value && props.visible && connected.value });
-  keyInput = termKeyHandler(data => { startInput(); sendInput(data); }, { terminal });
+  keyInput = termKeyHandler(data => { startInput(); sendInput(data); }, { terminal, currentCli: () => cli.value?.id });
   terminal.attachCustomKeyEventHandler(keyInput);
   input = terminal.onData(sendInput);
   key = terminal.onKey(startInput);
   container.value.addEventListener('input', startInput, true);
   container.value.addEventListener('paste', startInput, true);
-  osc = terminal.parser.registerOscHandler(133, foldTone.marker);
+  osc = terminal.parser.registerOscHandler(133, marker => {
+    keyInput.marker(marker);
+    return foldTone.marker(marker);
+  });
   resize = terminal.onResize(({ cols, rows }) => { if (connected.value) send({ type: 'resize', cols, rows }); });
   cursor = terminal.onCursorMove(updateCompletion);
   scroll = terminal.onScroll(updateCompletion);

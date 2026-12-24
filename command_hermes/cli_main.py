@@ -4541,6 +4541,16 @@ def _apply_backslash_line_continuation(text: str) -> str:
     return _BACKSLASH_LINE_CONTINUATION_RE.sub("", text or "") + "\n"
 
 
+def _aidiy_term_prompt_mode(output, active: bool) -> None:
+    """Tell an enclosing AiDiy Term when the interactive prompt owns input."""
+    if os.environ.get("AIDIY_TERM_INPUT") == "1":
+        try:
+            output.write_raw(f"\x1b]133;P;AiDiyNewline={int(active)}\x07")
+            output.flush()
+        except (AttributeError, OSError):
+            pass
+
+
 def _preserve_ctrl_enter_newline() -> bool:
     """Detect environments where Ctrl+Enter must produce a newline, not submit.
 
@@ -4554,7 +4564,7 @@ def _preserve_ctrl_enter_newline() -> bool:
 
     See issue #22379.
     """
-    if sys.platform == "win32":
+    if os.environ.get("AIDIY_TERM_INPUT") == "1" or sys.platform == "win32":
         return True
     if any(os.environ.get(v) for v in ("SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY")):
         return True
@@ -4607,6 +4617,16 @@ def _bind_prompt_submit_keys(
         and not _preserve_ctrl_enter_newline()
     ):
         kb.add("c-j")(handler)
+
+
+def _bind_prompt_newline_keys(kb, *, multiline_shortcuts_enabled: bool) -> None:
+    def insert_newline(event):
+        event.current_buffer.insert_text('\n')
+
+    # Extended Shift/Alt+Enter aliases are decoded as ESC + Enter by prompt_toolkit.
+    kb.add('escape', 'enter')(insert_newline)
+    if multiline_shortcuts_enabled or _preserve_ctrl_enter_newline():
+        kb.add('c-j')(insert_newline)
 
 
 def _disable_prompt_toolkit_cpr_warning(app) -> None:
@@ -19700,6 +19720,7 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
             if (
                 _multiline_shortcuts_enabled
                 and event.app.current_buffer.cursor_position == len(raw_text)
+                and os.environ.get("AIDIY_TERM_INPUT") != "1"
                 and _is_backslash_line_continuation(raw_text)
             ):
                 continued = _apply_backslash_line_continuation(raw_text)
@@ -19867,30 +19888,7 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
             multiline_shortcuts_enabled=_multiline_shortcuts_enabled,
         )
         
-        @kb.add('escape', 'enter')
-        def handle_alt_enter(event):
-            """Alt+Enter inserts a newline for multi-line input.
-
-            Works on mac/Linux/WSL. On Windows Terminal this keystroke is
-            intercepted at the terminal layer (toggles fullscreen) and never
-            reaches here — Windows users get newline via Ctrl+Enter instead
-            (bound below as c-j, since WT delivers Ctrl+Enter as LF).
-            """
-            event.current_buffer.insert_text('\n')
-
-        if _multiline_shortcuts_enabled or _preserve_ctrl_enter_newline():
-            @kb.add('c-j')
-            def handle_ctrl_enter_newline(event):
-                """Ctrl+J inserts a newline for multi-line input.
-
-                This is enabled by default to match Claude Code / Codex /
-                OpenCode behavior. On Windows Terminal and similar environments,
-                Ctrl+Enter is delivered as the same c-j key code, so this also
-                covers Ctrl+Enter there. Set display.cli_multiline_shortcuts:
-                false to restore legacy c-j submit behavior on unusual POSIX
-                PTYs where plain Enter arrives as LF.
-                """
-                event.current_buffer.insert_text('\n')
+        _bind_prompt_newline_keys(kb, multiline_shortcuts_enabled=_multiline_shortcuts_enabled)
 
         # VSCode/Cursor bind Ctrl+G to "Find Next" at the editor level, so
         # the keystroke never reaches the embedded terminal. Alt+G is unbound
@@ -22566,7 +22564,11 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin):
                     _enable_extended_enter_keys(app.output)
                 # Drive the petdex mascot animation (no-op when no pet enabled).
                 self._pet_start_anim()
-                app.run()
+                _aidiy_term_prompt_mode(app.output, True)
+                try:
+                    app.run()
+                finally:
+                    _aidiy_term_prompt_mode(app.output, False)
         except (EOFError, KeyboardInterrupt, BrokenPipeError):
             pass
         except (KeyError, OSError) as _stdin_err:

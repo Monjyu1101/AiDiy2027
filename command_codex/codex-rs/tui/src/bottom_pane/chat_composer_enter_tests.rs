@@ -112,3 +112,31 @@ fn plain_enter_submits_expired_vim_insert_input() {
         },
     );
 }
+
+#[test]
+fn modified_enter_inserts_newline_and_plain_enter_submits() {
+    for key in [
+        KeyEvent::new(KeyCode::Enter, KeyModifiers::SHIFT),
+        KeyEvent::new(KeyCode::Enter, KeyModifiers::CONTROL),
+        KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT),
+        KeyEvent::new(KeyCode::Char('j'), KeyModifiers::CONTROL),
+    ] {
+        let (mut composer, _rx) = new_test_composer();
+        composer.set_disable_paste_burst(/*disabled*/ true);
+        for ch in "一行目".chars() {
+            composer.handle_key_event(KeyCode::Char(ch).into());
+        }
+        assert_eq!(composer.handle_key_event(key).0, InputResult::None);
+        assert_eq!(composer.current_text(), "一行目\n");
+        for ch in "二行目".chars() {
+            composer.handle_key_event(KeyCode::Char(ch).into());
+        }
+        assert_eq!(
+            composer.handle_key_event(KeyCode::Enter.into()).0,
+            InputResult::Submitted {
+                text: "一行目\n二行目".to_owned(),
+                text_elements: Vec::new(),
+            }
+        );
+    }
+}

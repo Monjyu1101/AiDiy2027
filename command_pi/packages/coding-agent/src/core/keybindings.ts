@@ -65,7 +65,7 @@ const APP_KEYBINDINGS = {
 		description: "Copy selection or last assistant message",
 	},
 	"app.message.followUp": {
-		defaultKeys: windowsKeybindings ? "ctrl+q" : "alt+enter",
+		defaultKeys: "ctrl+q",
 		description: "Queue follow-up message",
 	},
 	"app.message.dequeue": {

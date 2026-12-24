@@ -922,7 +922,11 @@ export class Editor implements Component, Focusable {
 			// Workaround for terminals without Shift+Enter support:
 			// If char before cursor is \, delete it and insert newline instead of submitting.
 			const currentLine = this.state.lines[this.state.cursorLine] || "";
-			if (this.state.cursorCol > 0 && currentLine[this.state.cursorCol - 1] === "\\") {
+			if (
+				process.env.AIDIY_TERM_INPUT !== "1" &&
+				this.state.cursorCol > 0 &&
+				currentLine[this.state.cursorCol - 1] === "\\"
+			) {
 				this.handleBackspace();
 				this.addNewLine();
 				return;
@@ -1361,7 +1365,7 @@ export class Editor implements Component, Focusable {
 	}
 
 	private shouldSubmitOnBackslashEnter(data: string, kb: ReturnType<typeof getKeybindings>): boolean {
-		if (this.disableSubmit) return false;
+		if (this.disableSubmit || process.env.AIDIY_TERM_INPUT === "1") return false;
 		if (!matchesKey(data, "enter")) return false;
 		const submitKeys = kb.getKeys("tui.input.submit");
 		const hasShiftEnter = submitKeys.includes("shift+enter") || submitKeys.includes("shift+return");

@@ -68,3 +68,29 @@ test('Term Windows実ConPTY: 修飾EnterのKeyCharと全7組のModifiersを保�
  }, output => expected.every(line => output.includes(line)));
  assert.deepEqual([...output.matchAll(/INPUT_KEY_13_\d+_\d+/g)].map(match => match[0]), expected);
 });
+
+test('Term Unix実PTY: 修飾Enter 3種はLF、通常EnterはCR', { skip: process.platform === 'win32', timeout: 20000 }, async () => {
+ const script = "process.stdin.setRawMode(true);process.stdin.resume();let buf=Buffer.alloc(0);process.stdin.on('data',data=>{buf=Buffer.concat([buf,data]);if(buf.length>=4){console.log('INPUT_HEX_'+buf.toString('hex'));process.exit(0);}});console.log('INPUT_READY');";
+ await probe(process.execPath, ['-e', script], terminal => {
+  const handle = termKeyHandler(data => terminal.write(data), { currentCli: () => 'aidiy_pi' });
+  for (const modifier of ['shiftKey', 'ctrlKey', 'altKey']) enter(handle, { [modifier]: true });
+  // This is the default xterm encoding for unmodified Enter.
+  assert.equal(handle({ key: 'Enter', type: 'keydown' }), true);
+  terminal.write('\r');
+ }, output => output.includes('INPUT_HEX_0a0a0a0d'));
+});
+
+test('Term Windows実ConPTY: 3種の修飾EnterをCtrl+Jに統一する', { skip: process.platform !== 'win32', timeout: 20000 }, async () => {
+ const shell = join(process.env.SystemRoot || 'C:\\Windows', 'System32/WindowsPowerShell/v1.0/powershell.exe');
+ const command = "[Console]::WriteLine('INPUT_READY'); for ($i=0; $i -lt 4; $i++) { $k=[Console]::ReadKey($true); [Console]::WriteLine('INPUT_KEY_'+[int]$k.Key+'_'+[int]$k.Modifiers+'_'+[int]$k.KeyChar) }";
+ const output = await probe(shell, ['-NoLogo', '-NoProfile', '-Command', command], (terminal, output) => {
+  assert.match(output, /\x1b\[\?9001h/);
+  const handle = termKeyHandler(data => terminal.write(data), { currentCli: () => 'aidiy_codex' });
+  handle.restore(true);
+  for (const modifier of ['shiftKey', 'ctrlKey', 'altKey']) enter(handle, { [modifier]: true });
+  assert.equal(handle({ key: 'Enter', type: 'keydown' }), true);
+  terminal.write('\r');
+ }, output => output.includes('INPUT_KEY_13_0_13'));
+ assert.deepEqual([...output.matchAll(/INPUT_KEY_\d+_\d+_\d+/g)].map(match => match[0]),
+  ['INPUT_KEY_74_4_10', 'INPUT_KEY_74_4_10', 'INPUT_KEY_74_4_10', 'INPUT_KEY_13_0_13']);
+});

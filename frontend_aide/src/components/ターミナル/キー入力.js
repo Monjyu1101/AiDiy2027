@@ -4,12 +4,14 @@
 // See LICENSE for full terms. Thank you for keeping the rules.
 // https://github.com/monjyu1101/AiDiy2027
 
+import { aiDiyPromptMarker, usesAiDiyPromptKeys } from '../../../aidiy_term/input-mode.mjs';
+
 // falseはxtermの変換だけを止める。コピー・貼付けはブラウザーの既定動作と
 // xtermのcopy/pasteイベントへ任せ、権限付きClipboard APIや二重貼付けを避ける。
-export function termKeyHandler(send, { platform = globalThis.navigator?.platform || '', terminal } = {}) {
+export function termKeyHandler(send, { platform = globalThis.navigator?.platform || '', terminal, currentCli = () => null } = {}) {
   const isMac = ['Macintosh', 'MacIntel', 'MacPPC', 'Mac68K'].includes(platform);
-  let win32InputMode = false;
-  const reset = () => { win32InputMode = false; };
+  let win32InputMode = false, aiDiyPrompt;
+  const reset = () => { win32InputMode = false; aiDiyPrompt = undefined; };
   // ConPTYの要求に従う。ブラウザーのOSでは接続先PTYの入力形式を判断できない。
   // xterm 6が未対応の9001だけを記憶し、同じCSIに含まれる既存モードは奪わない。
   const subscriptions = terminal ? [
@@ -27,7 +29,10 @@ export function termKeyHandler(send, { platform = globalThis.navigator?.platform
     const modifiers = 1 + (event.shiftKey ? 1 : 0) + (event.altKey ? 2 : 0) + (event.ctrlKey ? 4 : 0);
     let data;
     if (key === 'enter' && modifiers > 1) {
-      if (win32InputMode) {
+      if (aiDiyPrompt ?? usesAiDiyPromptKeys(currentCli())) {
+        // AiDiyのCLIは Ctrl+J を改行として扱う。ConPTYでは文字だけでなくキーの押下・解放を渡す。
+        data = win32InputMode ? '\x1b[74;36;10;1;8;1_\x1b[74;36;10;0;8;1_' : '\n';
+      } else if (win32InputMode) {
         // WindowsのCodex等は文字列ではなくKEY_EVENT_RECORDを読む。
         // Vk;Sc;Uc;Kd;Cs;Rc。Ucも実キー入力に合わせ、Ctrl+EnterはLFにする。
         // Node/libuv等の文字ストリーム入力はUcを読む。CR固定ではCtrlを失う。
@@ -75,7 +80,11 @@ export function termKeyHandler(send, { platform = globalThis.navigator?.platform
     return true;
   };
   handle.reset = reset;
-  handle.restore = enabled => { if (typeof enabled === 'boolean') win32InputMode = enabled; };
+  handle.marker = value => { aiDiyPrompt = aiDiyPromptMarker(value) ?? aiDiyPrompt; };
+  handle.restore = (enabled, prompt) => {
+    if (typeof enabled === 'boolean') win32InputMode = enabled;
+    if (typeof prompt === 'boolean') aiDiyPrompt = prompt;
+  };
   handle.dispose = () => { reset(); for (const subscription of subscriptions) subscription.dispose(); };
   return handle;
 }

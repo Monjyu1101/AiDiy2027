@@ -1093,3 +1093,11 @@ Code / Live を基準に Term / Browser / Navi / Task / Team と Diagへ適用�
 [upstream xterm #5759](https://github.com/xtermjs/xterm.js/pull/5759) と同じ順で、compositionstartのcapture時に実カーソルへtextareaを同期し、本体のcompositionstart処理後に変換表示も同期する。入力値・selection・キー送信・Piのカーソル設定を変更しない。現行6.0.0の内部APIは存在確認して使い、xterm更新時は本体への修正取り込みを確認してこの互換処理を外す。Pi専用ウィンドウと通常Term内のPiは同じ部品を通る。他CLIも同じIME開始処理を使い、通常キー送信には介入しない。
 
 `node --test checks/term-ime.test.mjs checks/term-keyboard.test.mjs checks/term-focus.test.mjs` で確認する。IME試験は実xterm Core・CompositionHelperで模擬応答後の実カーソルと古いtextareaアンカーを分け、開始時の同期、日本語確定1回、解除・未対応APIを検証する。DOM測定はfixtureで、Windows実IME・ConPTYそのものの再現試験ではない。任意の追加確認として、隔離先へ `jsdom@26.1.0` を導入し、その `lib/api.js` のfile URLを `AIDIY_TEST_JSDOM` に指定すると本物のHTMLTextAreaElementとDOMイベント順でも同じ試験を実行できる。native IMEやブラウザー描画の確認は別途必要。配布画面は `dist/app.js` なので変更後に `npm run build` を実行する。
+
+### Term の依頼入力キー
+
+`aidiy_hermes`・`aidiy_pi`・`aidiy_gemini`・`aidiy_codex` は **Shift / Ctrl / Alt + Enter で改行、Enter 単独で送信**。Pi の追加入力予約は既定で Ctrl+Q。aidiy_term の CLI 指定と、Term のシェルからコマンドを実行する場合の両方に適用します。通常のシェルと他社 CLI は従来どおりです。
+
+修飾 Enter は Term が Ctrl+J に統一し、PTY が Windows 入力レコードを要求していれば押下・解放の対で送ります。シェル内で起動した CLI は OSC 133 で入力モードの開始と終了を通知します。変換中の日本語入力には介入しません。
+
+検証では、送信前の文章に各キーで改行を入れ、最後の Enter で一度だけ送信されることを確認します。Windows では Pi が応答した後の次の依頼欄で、変換を Enter で確定しても送信されないことと、CLI 終了後にシェルの動作へ戻ることも確認します。別の端末アプリでは、端末自身が Alt+Enter を全画面切替に使う場合があります。
