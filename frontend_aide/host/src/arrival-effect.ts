@@ -18,8 +18,9 @@
 // Code / Live 共通の Vue 画面の frontend_aide/src/components/共通表示/会話表示.css に定義する。
 
 // ターミナル演出。受信順に行のアンカーを置き、各行の文字送りは独立して進める。
-type 表示行 = { content: string; shown: number; closed: boolean; anchor?: HTMLElement; text?: Text; breakAdded?: boolean };
-const ANCHORS_PER_TICK = 64;
+type 表示行 = {
+  content: string; shown: number; drawn: number; closed: boolean; breakCounted?: boolean; anchor?: HTMLElement; text?: Text; cursor?: HTMLElement;
+};
 export type ターミナル演出 = { 追加: (文字列: string, finalize?: boolean) => void; 停止: () => void };
 export const 速度設定 = (文字数: number, isStream: boolean) => isStream
   ? { interval: 2, batch: Math.max(8, Math.floor(文字数 / 12) + 2) }
@@ -28,58 +29,101 @@ export const 演出初期化 = (表示領域: HTMLElement, options: {
   カーソル色: string; isStream: boolean; 初期文字列?: string; 表示更新?: () => void; 完了?: () => void;
 }): ターミナル演出 => {
   const doc = 表示領域.ownerDocument, win = doc.defaultView!;
-  const textSpan = doc.createElement('span'); textSpan.className = 'terminal-text'; textSpan.textContent = options.初期文字列 ?? '';
-  const cursorSpan = doc.createElement('span'); cursorSpan.className = 'terminal-cursor'; cursorSpan.textContent = ' ';
-  Object.assign(cursorSpan.style, { display: 'inline-block', width: '8px', backgroundColor: options.カーソル色, color: '#000000' });
-  表示領域.replaceChildren(textSpan, cursorSpan);
   let blinkVisible = true;
+  const カーソル作成 = () => {
+    const cursor = doc.createElement('span'); cursor.className = 'terminal-cursor';
+    cursor.setAttribute('aria-hidden', 'true');
+    Object.assign(cursor.style, { display: 'inline-block', width: '8px', height: '1em', verticalAlign: 'text-bottom', userSelect: 'none',
+      backgroundColor: blinkVisible ? options.カーソル色 : 'transparent', color: '#000000' });
+    return cursor;
+  };
+  const textSpan = doc.createElement('span'); textSpan.className = 'terminal-text'; textSpan.textContent = options.初期文字列 ?? '';
+  const waitingCursor = カーソル作成();
+  const cursors = new Set<HTMLElement>();
+  表示領域.replaceChildren(textSpan, waitingCursor);
   const blinkInterval = win.setInterval(() => {
-    cursorSpan.style.backgroundColor = blinkVisible ? 'transparent' : options.カーソル色;
     blinkVisible = !blinkVisible;
+    const color = blinkVisible ? options.カーソル色 : 'transparent';
+    waitingCursor.style.backgroundColor = color;
+    for (const cursor of cursors) cursor.style.backgroundColor = color;
   }, 300);
-  const pending: (表示行 | undefined)[] = [];
-  const active = new Set<表示行>();
-  let head = 0, tail: 表示行 | undefined;
+
+  const pending: (表示行 | undefined)[] = [], active: (表示行 | undefined)[] = [];
+  let activeHead = 0, preferPending = true;
+  const pacing: { remaining: number; batch: number }[] = [];
+  let head = 0, paceHead = 0, tail: 表示行 | undefined;
   let ready = false, finalizeOnEmpty = false, stopped = false;
   let timer: number | undefined;
   const interval = 速度設定(0, options.isStream).interval;
   const 表示更新 = () => options.表示更新?.();
   const 停止 = () => {
-    stopped = true; pending.length = 0; active.clear(); tail = undefined;
-    win.clearTimeout(timer); win.clearInterval(blinkInterval); cursorSpan.remove();
+    stopped = true; pending.length = 0; pacing.length = 0; active.length = 0; tail = undefined;
+    win.clearTimeout(timer); win.clearInterval(blinkInterval);
+    for (const cursor of cursors) cursor.remove();
+    cursors.clear(); waitingCursor.remove();
   };
   const schedule = (delay: number, fn: () => void) => {
     timer = win.setTimeout(() => { timer = undefined; fn(); }, delay);
   };
+  const 次の表示行 = () => {
+    if (head < pending.length && (preferPending || activeHead === active.length)) {
+      const row = pending[head]!; pending[head++] = undefined;
+      row.anchor = doc.createElement('span'); row.anchor.className = 'terminal-line';
+      row.text = doc.createTextNode(''); row.cursor = カーソル作成();
+      row.anchor.append(row.text, row.cursor);
+      if (row.closed) row.anchor.append(doc.createTextNode('\n'));
+      cursors.add(row.cursor); textSpan.append(row.anchor);
+      if (head === pending.length) { pending.length = 0; head = 0; }
+      else if (head >= 1024 && head * 2 >= pending.length) { pending.splice(0, head); head = 0; }
+      preferPending = false;
+      return row;
+    }
+    if (activeHead === active.length) return;
+    const row = active[activeHead]!; active[activeHead++] = undefined;
+    if (activeHead === active.length) { active.length = 0; activeHead = 0; }
+    else if (activeHead >= 1024 && activeHead * 2 >= active.length) { active.splice(0, activeHead); activeHead = 0; }
+    preferPending = true;
+    return row;
+  };
+  const 表示境界 = (row: 表示行, index: number) =>
+    index < row.content.length && /[\uD800-\uDBFF]/.test(row.content[index - 1]) && /[\uDC00-\uDFFF]/.test(row.content[index])
+      ? index - 1 : index;
   const tick = () => {
     if (stopped) return;
-    let changed = false;
-    // 予約したアンカーを受信順に置く。長い先行行の完了を待たず、後続行も同じ周期で進める。
-    const end = Math.min(pending.length, head + ANCHORS_PER_TICK);
-    for (; head < end; head++) {
-      const row = pending[head]!; pending[head] = undefined;
-      row.anchor = doc.createElement('span'); row.anchor.className = 'terminal-line';
-      row.text = doc.createTextNode(''); row.anchor.append(row.text); textSpan.append(row.anchor);
-      active.add(row);
-    }
-    if (head === pending.length) { pending.length = 0; head = 0; }
-    else if (head >= 1024 && head * 2 >= pending.length) { pending.splice(0, head); head = 0; }
-    for (const row of active) {
-      const { batch } = 速度設定(row.content.length, options.isStream);
-      let next = Math.min(row.shown + batch, row.content.length);
-      // 絵文字の UTF-16 サロゲート対の途中を1フレームだけ表示しない。
-      if (next < row.content.length && /[\uD800-\uDBFF]/.test(row.content[next - 1]) && /[\uDC00-\uDFFF]/.test(row.content[next])) next++;
-      if (next > row.shown) {
-        row.text!.appendData(row.content.slice(row.shown, next)); row.shown = next; changed = true;
+    // AIコード.vue と同じ受信チャンク単位の速度。行数を掛けず、同じ周期の枠を表示中の行で分ける。
+    const pace = pacing[paceHead];
+    if (pace) {
+      let budget = Math.min(pace.batch, pace.remaining);
+      const changed = new Set<表示行>();
+      // 行数は制限せず、受信順に新しい行を始めながら、進行中の行にも文字送りの枠を配る。
+      while (budget > 0) {
+        const row = 次の表示行();
+        if (!row) break;
+        changed.add(row);
+        const allowanceForRow = activeHead < active.length || head < pending.length ? 1 : budget;
+        // アンカーに表示済みの改行も、Web版と同じく1文字として最初に枠から引く。
+        const newline = Number(row.closed && !row.breakCounted);
+        if (newline) row.breakCounted = true;
+        const units = Math.min(allowanceForRow - newline, row.content.length - row.shown);
+        row.shown += units; budget -= units + newline;
+        pace.remaining -= units + newline;
+        if (row.shown < row.content.length) active.push(row);
+        else if (row.closed) { row.cursor!.remove(); cursors.delete(row.cursor!); }
       }
-      if (row.closed && !row.breakAdded) {
-        row.anchor!.append(doc.createTextNode('\n')); row.breakAdded = true; changed = true;
+      for (const row of changed) {
+        const to = 表示境界(row, Math.min(row.shown, row.content.length));
+        if (to > row.drawn) {
+          row.text!.appendData(row.content.slice(row.drawn, to)); row.drawn = to;
+        }
       }
-      if (row.shown === row.content.length) active.delete(row);
+      if (pace.remaining === 0) paceHead++;
+      if (paceHead === pacing.length) { pacing.length = 0; paceHead = 0; }
+      else if (paceHead >= 1024 && paceHead * 2 >= pacing.length) { pacing.splice(0, paceHead); paceHead = 0; }
+      waitingCursor.style.display = cursors.size ? 'none' : 'inline-block';
+      表示更新(); // 並行した行をまとめて1回だけスクロールする。
     }
-    if (changed) 表示更新(); // 同じ周期に進めた複数行を1回だけスクロールする。
     if (stopped || timer !== undefined) return;
-    if (pending.length || active.size) schedule(interval, tick);
+    if (pacing.length) schedule(interval, tick);
     else if (finalizeOnEmpty) { 停止(); 表示更新(); options.完了?.(); }
   };
   schedule(options.isStream ? 30 : 500, () => { ready = true; tick(); });
@@ -87,18 +131,22 @@ export const 演出初期化 = (表示領域: HTMLElement, options: {
   return {
     追加: (文字列, finalize = false) => {
       if (stopped) return;
+      if (文字列) pacing.push({ remaining: 文字列.length, batch: 速度設定(文字列.length, options.isStream).batch });
       const lines = 文字列.split('\n');
       for (let i = 0; i < lines.length; i++) {
         const part = lines[i], closed = i + 1 < lines.length;
         if (!part && !closed) continue;
-        if (!tail) { tail = { content: '', shown: 0, closed: false }; pending.push(tail); }
+        if (!tail) { tail = { content: '', shown: 0, drawn: 0, closed: false }; pending.push(tail); }
+        if (tail.anchor) {
+          if (tail.shown === tail.content.length) active.push(tail);
+          if (closed) tail.anchor.append(doc.createTextNode('\n'));
+        }
         tail.content += part;
         tail.closed = closed;
-        if (tail.anchor) active.add(tail);
         if (closed) tail = undefined;
       }
       if (finalize) finalizeOnEmpty = true;
-      if (ready && timer === undefined) schedule(interval, tick);
+      if (ready && timer === undefined && (pacing.length || finalizeOnEmpty)) schedule(interval, tick);
     },
     停止,
   };
