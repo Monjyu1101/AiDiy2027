@@ -76,6 +76,8 @@ Pi の電源投入だけで使う場合は [OS 入り起動用イメージ](./pi
 | 自己テスト成功後に転送用の複合版も更新 | `python _build.py --apply` |
 | 専用環境と一時ビルドの削除 | リモコンを閉じて `python _cleanup.py --target tinybit` |
 
+MakeCode のネイティブ HEX をまだ取得していない環境では、ビルド時に外部接続が必要です。接続がタイムアウトする場合は、Node.js 24.5 以上を使い、必要な環境ではシェルに組織指定の `HTTPS_PROXY` と `NO_PROXY` を設定してください。ビルドは既存のプロキシ設定を子プロセスに渡します。同梱済みの転送用 HEX をそのまま使う場合は再ビルド不要です。
+
 起動時に PC 環境を自動確認します。リモコンからの USB 自動転送は Windows 専用です。起動後 30 秒以内に右下の赤い「プログラム転送」を押し、USB の接続先と上書きを確認してから書き込みます。Bluetooth 接続や映像表示を始めるとボタンは消えます。ほかの OS では [メーカーの USB 転送手順](https://microbit.org/get-started/user-guide/transfer-code-to-the-microbit/) を参照してください。POSIX シェルの起動入口は `./aidiy_tinybit` です（実機での利用可否は OS・機器によります）。
 
 **初めての方へ**　[写真付きの日本語ガイド](./tinybit/_index.html)を開いてください。Windows では [かんたん起動.cmd](./tinybit/aidiy_tinybit/かんたん起動.cmd) をダブルクリックすると、接続確認と書き込みができます。カメラ付きの Tiny:bit Plus にも対応しています。

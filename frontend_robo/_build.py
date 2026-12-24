@@ -36,8 +36,11 @@ def build(反映=False):
         shutil.copyfile(原本 / name, 作業 / name)
     出力 = 作業 / "built/binary.hex"
     出力.unlink(missing_ok=True)
-    実行("node", cli, "install", cwd=作業)
-    実行("node", cli, "build", cwd=作業, env={**os.environ, "PXT_COMPILE_SWITCHES": "csv-mbcodal"})
+    # MakeCode は node:http / node:https を使用する。既存プロキシを PXT 子プロセスだけで有効にする。
+    pxt_env = dict(os.environ)
+    pxt_env.setdefault("NODE_USE_ENV_PROXY", "1")
+    実行("node", cli, "install", cwd=作業, env=pxt_env)
+    実行("node", cli, "build", cwd=作業, env={**pxt_env, "PXT_COMPILE_SWITCHES": "csv-mbcodal"})
     # 配布用の複合版は OS にかかわらず既存の CRLF 形式で照合・保存する。
     内容 = 出力.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
     if not 内容.startswith(b":") or b":00000001FF" not in 内容 or len(内容) < 100000:

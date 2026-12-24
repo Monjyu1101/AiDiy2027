@@ -1,6 +1,7 @@
 """Run from frontend_robo: python -m unittest discover -s tests."""
 import contextlib
 import io
+import os
 from pathlib import Path
 import runpy
 import subprocess
@@ -163,6 +164,7 @@ class TinyBitBuild(unittest.TestCase):
                 with (
                     patch.multiple(tinybit_build, 製品=product, 環境=work, モジュール=modules),
                     patch.object(tinybit_build, "専用か確認"),
+                    patch.dict(os.environ, {"HTTPS_PROXY": "http://proxy.invalid:8080", "NO_PROXY": "localhost"}, clear=True),
                     patch.object(tinybit_build, "実行", side_effect=run) as execute,
                     contextlib.redirect_stderr(io.StringIO()) as errors,
                     contextlib.redirect_stdout(io.StringIO()),
@@ -176,6 +178,12 @@ class TinyBitBuild(unittest.TestCase):
                 self.assertEqual(any("build" in c.args for c in execute.call_args_list), not fail)
                 self.assertEqual("FAILED fixture" in errors.getvalue(), fail)
                 self.assertEqual(hex_file.read_bytes() != b"original", apply and not fail)
+                for call in execute.call_args_list:
+                    if call.args[-1] in ("install", "build"):
+                        env = call.kwargs["env"]
+                        self.assertEqual(env["NODE_USE_ENV_PROXY"], "1")
+                        self.assertEqual(env["HTTPS_PROXY"], "http://proxy.invalid:8080")
+                        self.assertEqual(env["NO_PROXY"], "localhost")
 
 
 class PieCarWork(unittest.TestCase):
