@@ -3,11 +3,14 @@ import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
 from pathlib import Path
+import ssl
+import subprocess
 import sys
 import tempfile
 from threading import Thread
 import unittest
 from unittest.mock import patch
+from urllib.error import URLError
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,6 +19,63 @@ from esp32dsp import font_cache as cache
 
 
 class Fonts(unittest.TestCase):
+    def test_windows_fallback_is_limited_to_proxy_certificate_chain_errors(self):
+        for platform, code, bypass, fallback in (("win32", 20, False, True), ("win32", 10, False, False),
+                                                  ("win32", 62, False, False), ("win32", 20, True, False),
+                                                  ("linux", 20, False, False)):
+            reason = ssl.SSLCertVerificationError("fixture-secret")
+            reason.verify_code = code
+            url = "https://fonts.invalid/font.ttf"
+            proxy = "http://proxy.invalid:8080"
+            with self.subTest(platform=platform, code=code, bypass=bypass), \
+                 patch.object(cache.sys, "platform", platform), \
+                 patch.object(cache, "getproxies", return_value={"https": proxy}), \
+                 patch.object(cache, "proxy_bypass", return_value=bypass), \
+                 patch.object(cache, "build_opener", side_effect=URLError(reason)), \
+                 patch.object(cache, "download_windows", return_value=b"fixture") as curl:
+                if fallback:
+                    self.assertEqual(cache.download(url), b"fixture")
+                    curl.assert_called_once_with(url, proxy)
+                else:
+                    with self.assertRaisesRegex(ValueError, f"検証コード {code}") as error:
+                        cache.download(url)
+                    self.assertNotIn("fixture-secret", str(error.exception))
+                    curl.assert_not_called()
+
+    def test_system_curl_keeps_verification_and_never_publishes_an_unmatched_font(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            curl = root / "System32/curl.exe"
+            curl.parent.mkdir()
+            curl.touch()
+            proxy = "http://fixture-user:fixture-secret@proxy.invalid:8080"
+            url = "https://fonts.invalid/example.ttf"
+
+            def run(argv, **kwargs):
+                self.assertEqual(argv[:2], [str(curl), "--disable"])
+                self.assertNotIn(proxy, argv)
+                for flag in ("-k", "--insecure", "--proxy-insecure", "--ssl-no-revoke"):
+                    self.assertNotIn(flag, argv)
+                self.assertEqual(argv[argv.index("--proto") + 1], "=https")
+                self.assertEqual(argv[argv.index("--proto-redir") + 1], "=https")
+                self.assertEqual(kwargs["env"]["HTTPS_PROXY"], proxy)
+                self.assertEqual(kwargs["env"]["NO_PROXY"], "localhost,127.0.0.1")
+                self.assertEqual(kwargs["env"]["CURL_SSL_BACKEND"], "schannel")
+                Path(argv[argv.index("--output") + 1]).write_bytes(b"wrong font")
+                return subprocess.CompletedProcess(argv, 0)
+
+            with patch.dict(os.environ, {"SystemRoot": str(root), "NO_PROXY": "localhost,127.0.0.1"}, clear=True), \
+                 patch.object(cache.subprocess, "run", side_effect=run):
+                font = root / "font.ttf"
+                font.write_bytes(b"existing")
+                with self.assertRaisesRegex(ValueError, "SHA-256"):
+                    cache.cache_file(font, cache.sha256(b"correct font"), lambda: cache.download_windows(url, proxy))
+                self.assertEqual(font.read_bytes(), b"existing")
+            with patch.dict(os.environ, {"SystemRoot": str(root)}, clear=True), \
+                 patch.object(cache.subprocess, "run", return_value=subprocess.CompletedProcess([], 60)):
+                with self.assertRaisesRegex(ValueError, "WindowsでもTLS証明書"):
+                    cache.download_windows(url, proxy)
+
     def test_malformed_proxy_error_does_not_echo_raw_configuration(self):
         with patch.object(cache, "build_opener", side_effect=ValueError("fixture-secret")), \
              self.assertRaisesRegex(ValueError, "接続設定の形式が不正") as problem:

@@ -7,6 +7,8 @@ from pathlib import Path
 import re
 import socket
 import ssl
+import subprocess
+import sys
 import tempfile
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
@@ -16,6 +18,9 @@ import zipfile
 from _robo_messages import info
 
 LIMIT = 8 * 1024 * 1024
+# OpenSSL: 自己署名、発行元・チェーンを確認できない、または信頼されていない証明書。
+# 期限切れ、ホスト名不一致、失効では別経路を試さない。
+UNTRUSTED_CHAIN = frozenset((2, 18, 19, 20, 21, 27))
 
 
 def font_directory():
@@ -24,6 +29,43 @@ def font_directory():
 
 def sha256(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def download_windows(url, proxy):
+    """Windows 標準の curl / Schannel で、管理済み CA を使って同じ経路を再検証する。"""
+    windows = Path(os.environ.get("SystemRoot", ""))
+    curl = windows / "System32" / "curl.exe"
+    if not windows.is_absolute() or not curl.is_file():
+        raise ValueError("Windows 標準の curl.exe を確認できません。")
+    env = {key: value for key, value in os.environ.items() if key.upper() not in
+           {"CURL_SSL_BACKEND", "HTTPS_PROXY"}}
+    env["CURL_SSL_BACKEND"] = "schannel"
+    if proxy:
+        # urllib が選んだプロキシを渡す。値はコマンドラインやログに載せない。
+        env["HTTPS_PROXY"] = proxy
+    with tempfile.TemporaryDirectory(prefix="aidiy-font-") as folder:
+        target = Path(folder) / "font.ttf"
+        try:
+            result = subprocess.run(
+                [str(curl), "--disable", "--fail", "--silent", "--location",
+                 "--proto", "=https", "--proto-redir", "=https", "--max-redirs", "4",
+                 "--connect-timeout", "15", "--max-time", "45", "--max-filesize", str(LIMIT),
+                 "--output", str(target), "--", url],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                env=env, timeout=50,
+            )
+            if result.returncode in (51, 60, 77):
+                raise ValueError("WindowsでもTLS証明書を検証できません。組織指定のCAと端末の時刻を確認してください。")
+            if result.returncode == 63:
+                raise ValueError("フォントが想定サイズを超えています。")
+            if result.returncode:
+                raise ValueError(f"Windowsの取得処理に失敗しました（curl 終了コード {result.returncode}）。")
+            with target.open("rb") as content:
+                return content.read(LIMIT + 1)
+        except subprocess.TimeoutExpired as exc:
+            raise ValueError("Windowsの取得処理がタイムアウトしました。") from exc
+        except OSError as exc:
+            raise ValueError("Windows標準のcurlで取得結果を確認できません。") from exc
 
 
 def download(url):
@@ -37,7 +79,17 @@ def download(url):
             data = response.read(LIMIT + 1)
     except OSError as exc:
         # プロキシURL・認証情報など、生の例外文字列はログに出さない。
-        raise ValueError(f"{endpoint.hostname}、{route}：{download_error(exc)}") from exc
+        reason = exc.reason if isinstance(exc, URLError) else exc
+        if (sys.platform == "win32" and endpoint.scheme == "https" and via_proxy
+                and isinstance(reason, ssl.SSLCertVerificationError)
+                and getattr(reason, "verify_code", None) in UNTRUSTED_CHAIN):
+            info("Pythonで証明書の信頼チェーンを確認できないため、Windows標準の証明書検証で再試行します。")
+            try:
+                data = download_windows(url, proxies["https"])
+            except ValueError as fallback:
+                raise ValueError(f"{endpoint.hostname}、{route}：{fallback}") from fallback
+        else:
+            raise ValueError(f"{endpoint.hostname}、{route}：{download_error(exc)}") from exc
     except ValueError as exc:
         raise ValueError(f"{endpoint.hostname}、{route}：接続設定の形式が不正です。") from exc
     if len(data) > LIMIT:
@@ -50,7 +102,9 @@ def download_error(exc):
         return "プロキシ認証が必要です（HTTP 407）。" if exc.code == 407 else f"HTTP {exc.code}"
     reason = exc.reason if isinstance(exc, URLError) else exc
     if isinstance(reason, ssl.SSLCertVerificationError):
-        return "TLS証明書を検証できません。信頼済みCAを確認してください。"
+        code = getattr(reason, "verify_code", None)
+        suffix = f"（検証コード {code}）" if isinstance(code, int) else ""
+        return f"TLS証明書を検証できません{suffix}。信頼済みCAと端末の時刻を確認してください。"
     if isinstance(reason, TimeoutError):
         return "接続または受信がタイムアウトしました。"
     if isinstance(reason, socket.gaierror):
