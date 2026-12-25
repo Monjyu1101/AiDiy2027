@@ -3,6 +3,7 @@ import os
 import sys
 
 ROBO_TITLE = "Robo (Tiny:bit / PieCar-BT / PieCar-Direct / esp32dsp)"
+USB_PROGRAM_INFO = "Windowsでは「プログラム転送」からUSB書き込みができます。"
 
 
 def _write(message, color, stream=None):

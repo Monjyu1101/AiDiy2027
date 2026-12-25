@@ -12,7 +12,7 @@ import venv
 sys.dont_write_bytecode = True
 from _robo_electron import check_closed, node_tools, prepare, setup_reuse
 import _robo_launcher as launcher
-from _robo_messages import ROBO_TITLE, error, header, info, ok, warn
+from _robo_messages import ROBO_TITLE, USB_PROGRAM_INFO, error, header, info, ok, warn
 from esp32dsp.tools import setup as setup_esp32dsp
 from _robo_targets import 対象引数, 対象確認, 選択処理, setup_piecar, setup_piecar_direct
 製品 = Path(__file__).resolve().parent / "tinybit"
@@ -82,6 +82,7 @@ def setup():
     if 専用Python.is_file() and cache.ready():
         warn(message)
         launcher.install(製品, "aidiy_tinybit")
+        info(USB_PROGRAM_INFO)
         return
     停止を確認()
     cache.begin()
@@ -96,6 +97,7 @@ def setup():
     info("3/3 aidiy_tinybit の起動確認とランチャー登録を実行します。")
     launcher.install(製品, "aidiy_tinybit")
     cache.save()
+    info(USB_PROGRAM_INFO)
 
 
 if __name__ == "__main__":

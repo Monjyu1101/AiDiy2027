@@ -15,7 +15,7 @@ if str(ROBO) not in sys.path:
 
 import _robo_electron as electron
 import _robo_launcher as launcher
-from _robo_messages import info, ok, warn
+from _robo_messages import USB_PROGRAM_INFO, info, ok, warn
 
 PROGRAM = "aidiy_esp32dsp"
 OWNER = PROGRAM + "_v1"
@@ -66,7 +66,7 @@ def setup(root=ROOT):
         launcher.install(root, PROGRAM)
         if not reused:
             cache.save()
-        info("Windowsでは「プログラム転送」からUSB書き込みができます。")
+        info(USB_PROGRAM_INFO)
 
 
 def setup_usb(work):
