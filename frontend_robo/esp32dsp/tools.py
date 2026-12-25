@@ -66,7 +66,7 @@ def setup(root=ROOT):
         launcher.install(root, PROGRAM)
         if not reused:
             cache.save()
-        info("Windowsではリモコンの「プログラム転送」からUSB書き込みができます。セットアップ中は書き込みません。")
+        info("Windowsでは「プログラム転送」からUSB書き込みができます。")
 
 
 def setup_usb(work):
