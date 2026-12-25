@@ -19,6 +19,8 @@ CLI 本体 `codex` を cargo でビルドします。同梱元の LICENSE / NOTI
 - Linux / macOS は rustup の既定ホストでビルドします。
 - Rust の版は `rust-toolchain.toml` に従い、未導入なら初回に rustup が自動取得します（ネットワーク使用）。
 - 依存は `Cargo.lock` に固定（`--locked`）。初回は crates.io / git から依存を取得します。
+- ソースとビルド条件が変わらず、配置済みの成果物と成功記録がそろっていれば、
+  Rust / llvm-mingw の確認・導入や Cargo の起動をせず再利用します。`AIDIY_FORCE_BUILD=1` で再ビルドします。
 - cargo の成果物 `target/<ターゲット>/<release|debug>/codex(.exe)` を、AiDiy 用の名前で
   `~/.aidiy/bin/codex/aidiy_codex(.exe)` に配置し、起動用ランチャーを PATH に登録します。
   まず同じフォルダの `aidiy_codex_temp(.exe)` を完成させ、最後に本体と入れ替えます。
@@ -739,7 +741,8 @@ def ensure_prerequisites() -> tuple[dict | None, str | None]:
     return check_prerequisites()
 
 
-def compile_cache(env, target, release, low_memory):
+def compile_cache(target, release, low_memory):
+    """開発ツールの有無や自動導入後の PATH に依存せず、同じ条件で判定・記録する。"""
     scripts = PROJECT_ROOT / "scripts"
     if str(scripts) not in sys.path:
         sys.path.insert(0, str(scripts))
@@ -749,15 +752,15 @@ def compile_cache(env, target, release, low_memory):
     host = INSTALL_DIR / f"codex-code-mode-host{EXE}"
     objects = (output, host, INSTALL_DIR / "libunwind.dll") if IS_WINDOWS else (output, host)
     inputs = [Path(__file__), WORKSPACE_DIR, CODEX_DIR / "aidiy"]
-    cargo_home = Path(env.get("CARGO_HOME", Path.home() / ".cargo"))
+    cargo_home = Path(os.environ.get("CARGO_HOME") or Path.home() / ".cargo")
     inputs.extend(path for name in ("config", "config.toml") if (path := cargo_home / name).is_file())
-    inputs.extend(Path(path).resolve() for tool in ("cargo", "rustc") if (path := shutil.which(tool, path=env["PATH"])))
-    flags = {key: val for key, val in env.items() if key in
-             {"RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "RUSTC", "RUSTC_WRAPPER", "RUSTUP_TOOLCHAIN", "CC", "CXX", "AR"}
-             or key.startswith(("CARGO_PROFILE_", "CARGO_TARGET_"))}
+    flags = {key: val for key, val in os.environ.items() if key in
+             {"RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "RUSTC", "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER",
+              "RUSTUP_TOOLCHAIN", "CC", "CXX", "AR", "RC_PATH", "WINDRES", "CARGO_BUILD_TARGET", "CARGO_BUILD_RUSTFLAGS"}
+             or key.startswith(("CARGO_PROFILE_", "CARGO_TARGET_", "CC_", "CXX_", "AR_"))}
     return BuildReuse(BUILD_DIR / ".aidiy-build-codex.json", sources=inputs, outputs=objects,
                       dated_outputs=(output,), excludes=(WORKSPACE_DIR / "target",),
-                      options=[target, release, low_memory, flags]), output
+                      options=[target, release, low_memory, str(cargo_home), flags]), output
 
 
 def compile_codex(release: bool = True, jobs: int | None = None, low_memory: bool = False) -> Path | None:
@@ -766,15 +769,17 @@ def compile_codex(release: bool = True, jobs: int | None = None, low_memory: boo
         raise ValueError("--low-memory は release 専用です。--debug と同時には指定できません。")
     if jobs is not None and jobs < 1:
         raise ValueError("--jobs は 1 以上を指定してください。")
+    cache, existing = compile_cache(windows_target() if IS_WINDOWS else None, release, low_memory)
+    if cache.ready():
+        # Windows のホストと DLL も検証済み。prepare_install はツール探索・取得を行うため呼ばない。
+        if not install_standalone_launcher():
+            return None
+        write_settings_file(INSTALL_DIR, PROJECT_ROOT)
+        print_warning("ソース変更無し、既存の aidiy_codex を再利用します。")
+        return existing
     env, target = ensure_prerequisites()
     if env is None:
         return None
-    cache, existing = compile_cache(env, target, release, low_memory)
-    if cache.ready():
-        if not prepare_install(target):
-            return None
-        print_warning("ソース変更無し、既存の aidiy_codex を再利用します。")
-        return existing
     cache.begin()
 
     # rust-toolchain.toml の版を明示的に導入し、ターゲットの標準ライブラリを追加する（導入済みなら何もしない）。

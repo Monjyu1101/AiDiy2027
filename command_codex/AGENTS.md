@@ -88,6 +88,7 @@ Hermes / Pi と同じく、AI コア（Code）・AIタスク・入力予測・Na
 - サーバーはクライアントの版でモデルを出し分ける（例: `gpt-6-luna` は `0.155.0` 以上）。送る版は実行ファイルと同じフォルダの `~/.aidiy/bin/codex/aidiy_codex_settings.json` の `client_version` に外出ししてある（`codex-rs/login/src/aidiy_settings.rs`）。通常は `_build.py` が配置時に書き出し、設定ファイル自体が無ければ初回起動時に `{"client_version": "0.177.3"}` で書き出し、手修正されていればその値を送る（再ビルド不要。不正な内容ならビルドに対応する既定 `0.177.3` を使い、ファイルは上書きしない）。使うのは User-Agent とモデル一覧取得の `client_version`。
 - 現在の土台は本家タグ `rust-v0.177.3`。`codex-rs/Cargo.toml` の `[workspace.package] version` と `Cargo.lock` のワークスペース分は `0.177.3`、CLI の `--version` は `0.177.3+aidiy` とする。既存の `client_version` は送信用設定なので、過去の `0.169.0` などが残っていても自動上書きしない。
 - 依存は `Cargo.lock` に従い `--locked` でビルドする。lockfile や toolchain の版を検証目的で勝手に更新しない。
+- 通常実行・全体 setup・Diag では、共通の更新日時チェックを Rust / llvm-mingw の確認・導入より先に実施する。ソース・ビルド条件が同じで、成功記録と本体・Code Mode ホスト（Windows は DLL も）がそろえば既存成果物を使い、ランチャーを再登録する。成功記録が無い、ソースが変わった、成果物が足りない場合は通常ビルドする。`AIDIY_FORCE_BUILD=1` で強制でき、`--check` は従来どおり前提ツールの診断のみを行う。
 - `_build.py` は `~/.aidiy/bin/codex`、Windows の公式同版 Code Mode ホスト（配布物のハッシュ検証付き）、`libunwind.dll`、設定 JSON、PATH をビルド前に準備する。Linux / macOS はホストも同時にビルド・配置する。本体は `aidiy_codex_temp(.exe)` を完成させて最後に入れ替え、交換失敗時は手動配置用に残す。ビルド後の起動確認（`--version`）は行わない。
 - release ビルドは thin LTO で時間がかかる。日常の確認は `--check` / `--status` / `--debug` を優先し、release ビルドは理由が明確な場合だけ行う。
 - AiDiy の起動導線（Diag の診断カタログ・アプリ起動、`_setup.py`、`_start.py`、`scripts/checks/test_setup_codex.py`）と成果物名・配置先をそろえて変更する。

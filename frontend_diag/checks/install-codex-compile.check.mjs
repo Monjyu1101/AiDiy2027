@@ -8,7 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import os from 'node:os';
-import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {mkdir,mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {CODEX_COMPILE_ID,COMPILE_SCRIPT,CODEX_DIR,codexBinaries,pidAlive,readCompileStatus,lastLogLine,inspectCodexCompile,executeCodexCompile} from '../diag/導入管理/codex_compile.mjs';
 import {createInstallManager} from '../diag/導入管理/導入管理.mjs';
 
@@ -57,6 +57,18 @@ test('unsupported Windows bootstrap arch is blocked, existing tools remain usabl
   assert.deepEqual(missing.item.操作,[]);assert.match(missing.item.理由,/CPU/);
   const installed=await inspectCodexCompile(entry,{...base,resolve:found(ready)});
   assert.equal(installed.item.操作.length,1);
+});
+
+test('an existing binary can reach the Python reuse check without Rust, LLVM or Node',async()=>{
+  const home=await mkdtemp(path.join(os.tmpdir(),'aidiy-codex-reuse-'));
+  try{
+    const file=codexBinaries('win32',home)[0];
+    await mkdir(path.dirname(file),{recursive:true});
+    await writeFile(file,'fixture');
+    const {item}=await inspectCodexCompile(entry,{env:{USERPROFILE:home},platform:'win32',arch:'arm64',
+      statusReader:idle,logReader:noLog,resolve:async({id})=>{assert.equal(id,'python');return 'python';}});
+    assert.deepEqual(item.操作,['再導入']);
+  }finally{await rm(home,{recursive:true,force:true});}
 });
 
 test('Linux bootstrap only needs Python at inspection time, not Windows LLVM',async()=>{

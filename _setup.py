@@ -1073,7 +1073,7 @@ def setup_codex() -> bool:
     except Exception as exc:  # 読込失敗は他の項目を止めない
         print_error(f"aidiy_codex: _build.py を読み込めません: {exc}")
         return False
-    print_info("  不足する Rust / Windows llvm-mingw は公式配布元から導入します。既存ツールは更新しません。")
+    print_info("  既存の成果物を先に確認し、ビルドが必要な場合だけ不足する Rust / Windows llvm-mingw を公式配布元から導入します。")
     result = codex.start_detached(release=True, jobs=None)
     if result == 2:
         print_info("aidiy_codex: すでにビルド中です。完了を待ってください。")

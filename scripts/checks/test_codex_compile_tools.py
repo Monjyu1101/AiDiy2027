@@ -3,6 +3,7 @@ import contextlib
 import hashlib
 import importlib.util
 import io
+import os
 import re
 from datetime import datetime
 from pathlib import Path
@@ -58,6 +59,58 @@ class CompilePromptTests(unittest.TestCase):
             compile.main()
             prompt.assert_not_called()
             build.assert_called_once()
+
+
+class ReuseTests(unittest.TestCase):
+    def test_reuse_precedes_all_build_tool_checks_and_requires_valid_artifacts(self):
+        for windows in (False, True):
+            with self.subTest(windows=windows), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                workspace = root / "codex-rs"
+                workspace.mkdir()
+                source = workspace / "Cargo.lock"
+                source.write_text("locked", encoding="utf-8")
+                (root / "aidiy").mkdir()
+                install = root / "bin"
+                install.mkdir()
+                exe = ".exe" if windows else ""
+                with patch.multiple(compile, CODEX_DIR=root, WORKSPACE_DIR=workspace, INSTALL_DIR=install,
+                                    BUILD_DIR=root / "build", IS_WINDOWS=windows, EXE=exe), \
+                     patch.dict(os.environ, {"PATH": "", "CARGO_HOME": str(root / "no-cargo"),
+                                             "AIDIY_FORCE_BUILD": "0"}), \
+                     patch.object(compile, "ensure_prerequisites", return_value=(None, None)) as prerequisites, \
+                     patch.object(compile, "prepare_install") as setup_runtime, \
+                     patch.object(compile, "install_standalone_launcher", return_value=True) as launcher, \
+                     patch.object(compile, "run") as run, contextlib.redirect_stdout(io.StringIO()) as log:
+                    target = compile.windows_target() if windows else None
+                    cache, output = compile.compile_cache(target, True, False)
+                    cache.begin()
+                    for artifact in cache.outputs:
+                        artifact.write_bytes(b"installed")
+                    cache.save()
+                    self.assertTrue(cache.ready())
+                    self.assertEqual(compile.compile_codex(), output)
+                    self.assertIn("ソース変更無し", log.getvalue())
+                    prerequisites.assert_not_called()
+                    setup_runtime.assert_not_called()
+                    run.assert_not_called()
+                    launcher.assert_called_once()
+                    self.assertEqual(output.read_bytes(), b"installed")
+
+                    # Explicit rebuild, profile mismatch, absent support artifact, and changed
+                    # sources all take the normal prerequisite path rather than returning success.
+                    with patch.dict(os.environ, {"AIDIY_FORCE_BUILD": "1"}):
+                        self.assertIsNone(compile.compile_codex())
+                    self.assertIsNone(compile.compile_codex(release=False))
+                    cache.outputs[-1].unlink()
+                    self.assertIsNone(compile.compile_codex())
+                    cache.begin()
+                    for artifact in cache.outputs:
+                        artifact.write_bytes(b"installed")
+                    cache.save()
+                    source.write_text("changed", encoding="utf-8")
+                    self.assertIsNone(compile.compile_codex())
+                    self.assertEqual(prerequisites.call_count, 4)
 
 
 class BootstrapTests(unittest.TestCase):

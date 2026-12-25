@@ -74,7 +74,7 @@ const time=value=>{const date=new Date(value||'');return Number.isNaN(date.getTi
 export async function inspectCodexCompile(entry,{env=process.env,platform=process.platform,arch=process.arch,resolve=resolveProgram,statusReader=readCompileStatus,logReader=lastLogLine}={}) {
   const item={id:entry.id,パッケージ:'command_codex（Codex CLI エンジン）→ aidiy_codex',表示名:LABELS,
     説明:'同梱の OpenAI Codex ソース（Apache-2.0）から python command_codex/_build.py で aidiy_codex をビルドします。',
-    再導入説明:'_build.py をもう一度実行し、変更のあったクレートだけを再ビルドします。不足する Rust / Windows llvm-mingw は導入しますが、既存ツールは更新しません。',
+    再導入説明:'ソースと成果物を先に確認し、変更がなければ既存の aidiy_codex を再利用します。ビルドが必要な場合だけ、不足する Rust / Windows llvm-mingw を導入します。',
     確認説明:'独立したプロセスで aidiy_codex をビルドし、~/.aidiy/bin/codex に配置して起動用ランチャーを PATH に登録します（Windows は MSVC 不要の gnullvm＋llvm-mingw）。Diag を閉じてもビルドは続きます。不足する Rust / Windows llvm-mingw も公式配布元から利用者領域へ導入します（Windows 自動導入は x64）。既存ツールは更新せず、Linux / macOS の OS 開発ツールが不足する場合は手順を案内して停止します。初回は Rust の固定版・依存（V8 のサブモジュールを含む）を取得し、数十分〜1時間程度かかります。認証・設定・会話履歴は変更しません。',操作:[]};
   let context=null;
   try{
@@ -92,6 +92,13 @@ export async function inspectCodexCompile(entry,{env=process.env,platform=proces
     const python=await resolve({id:'python',commands:['python','python3']},{env,platform});
     if(!python)throw failure('Python が見つかりません。Python を導入してから再確認してください。');
     const home=envValue(env,'USERPROFILE')||envValue(env,'HOME');
+    const binary=await firstExisting(codexBinaries(platform,home||os.homedir()));
+    // Python 側で成功記録と全成果物を検証する。既存本体がある場合の再利用をツール不足で妨げない。
+    if(binary){
+      context={prefix:BUILD_DIR,lockKey:BUILD_DIR,python,binary,status};
+      item.操作=['再導入'];
+      return {item,context};
+    }
     const cargo=await resolve({id:'cargo',commands:['cargo'],paths:{[platform]:[path.join(home||'',`.cargo/bin/cargo${platform==='win32'?'.exe':''}`)]}},{env,platform});
     const missing=cargo?[]:['Rust'];
     if(platform==='win32'){
@@ -103,9 +110,8 @@ export async function inspectCodexCompile(entry,{env=process.env,platform=proces
       if(missing.length&&!await resolve({id:'node',commands:['node']},{env,platform}))throw failure('不足する Rust / llvm-mingw の自動導入には Node.js が必要です。');
     }
     if(missing.length)item.状況=`ビルド開始時に ${missing.join(' / ')} を導入します。`;
-    const binary=await firstExisting(codexBinaries(platform,home||os.homedir()));
     context={prefix:BUILD_DIR,lockKey:BUILD_DIR,python,binary,status};
-    item.操作=[binary?'再導入':'導入'];
+    item.操作=['導入'];
     return {item,context};
   }catch(error){item.理由=error.status?error.message:'ビルドの前提を確認できません。';return {item,context};}
 }
