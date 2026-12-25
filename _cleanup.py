@@ -85,7 +85,7 @@ COMMAND_GEMINI_PATH = "command_gemini"
 ROBO_WORK_DIRS = (
     "frontend_robo/tinybit/.tinybit",
     "frontend_robo/piecar_bt/.piecar",
-    "frontend_robo/piecar_direct/.piecar",
+    "frontend_robo/piecar_wifi/.piecar",
     "frontend_robo/esp32dsp/.esp32dsp",
 )
 BACKUP_PATH = ".aidiy_backup"
@@ -984,7 +984,7 @@ def execute_cleanup(base_dir: Path, choices: dict) -> bool:
     cleanup_errors.extend(cleanup_channels(choices))
 
     if choices.get("robo") and not cleanup_robo(base_dir):
-        cleanup_errors.append("Robo (Tiny:bit / PieCar-BT / PieCar-Direct / esp32dsp)")
+        cleanup_errors.append("Robo (Tiny:bit / PieCar-BT / PieCar-WiFi / esp32dsp)")
 
     if not cleanup_codex_launcher_path(base_dir):
         cleanup_errors.append("aidiy_codex の削除済みランチャーの PATH 登録解除")

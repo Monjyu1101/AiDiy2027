@@ -37,7 +37,7 @@ class BuildReuse(unittest.TestCase):
     def publish(self, product):
         image = sd.destination(self.home, product)
         info = dict(product=product, format=sd.PRODUCTS[product], base_sha256=sd.SHA)
-        if product == "piecar_direct":
+        if product == "piecar_wifi":
             info.update(sd.direct_protocol())
         manifest = self.home / "manifest.json"
         manifest.write_text(json.dumps(info), encoding="utf-8")
@@ -130,10 +130,10 @@ print(json.dumps([value, files]))
             self.assertIn("LICENSE", files)
             self.assertFalse(any("remote/" in name or "/tests/" in name for name in files))
             inputs[product] = set(files)
-        direct, bt = inputs["piecar_direct"], inputs["piecar_bt"]
-        self.assertTrue({"protocol/robo_protocol.py", "piecar_direct/raspi/機器/走行部.py",
-                         "piecar_direct/raspi/commands.json"} <= direct - bt)
+        direct, bt = inputs["piecar_wifi"], inputs["piecar_bt"]
+        self.assertTrue({"protocol/robo_protocol.py", "piecar_wifi/raspi/機器/走行部.py",
+                         "piecar_wifi/raspi/commands.json"} <= direct - bt)
         self.assertTrue({"piecar_bt/aidiy_piecar_bt/raspi/piecar_ble.py", "piecar_bt/sd/packages.sha256",
                          "piecar_bt/sd/piecar.toml", "piecar/raspi/piecar_monitor.py"} <= bt - direct)
-        self.assertFalse(any(name.startswith("piecar_direct/") for name in bt))
+        self.assertFalse(any(name.startswith("piecar_wifi/") for name in bt))
         self.assertFalse(any(name.startswith("piecar_bt/") for name in direct))

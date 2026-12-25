@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' data:; base-uri 'none'">
+<title>Bluetooth ｜ AiDiy ESP32 Display Control</title>
+<link rel="stylesheet" href="../guide.css">
+</head><body>
+<header><div><a class="brand" href="../_index.html">AiDiy <b>ESP32 Display</b> Control</a>
+<nav aria-label="資料一覧">
+<a href="../_index.html">総合ガイド</a>
+<a href="../0_hardware/_index.html">本体とSD</a>
+<a href="_index.html" aria-current="page">Bluetooth</a>
+<a href="../2_デモ_display/_index.html">表示デモ</a>
+<a href="../3_プログラムガイド/_index.html">プログラムガイド</a>
+<a href="../aidiy_esp32dsp/_index.html">リモコン</a>
+</nav></div></header>
+<main id="top">
+<p class="eyebrow">IDEASPARK　/　2.8″ TOUCH　 ·　 01</p>
+<h1>Bluetoothで本体につなぐ</h1>
+<p>初めての方は<a href="../aidiy_esp32dsp/_index.html#pc">PCの準備</a>を済ませます。本体でメーカーのデモが動いている場合は、先に<a href="../3_プログラムガイド/_index.html#transfer">USBでAiDiy版を転送</a>します。</p>
+<h2>接続と初回ペアリング</h2>
+<ol>
+<li>本体に給電し、液晶に <code>AiDiy ESP32 Display</code> と「Bluetooth ready」が出るのを確認します。</li>
+<li>WindowsでBluetoothをオンにし、<code>frontend_robo</code> の <code>aidiy_esp32dsp.cmd</code> を開きます。左の入力プレビューを確認してください。接続時にこの内容が自動で送られます。</li>
+<li>右上の表示枠の下から「Bluetooth で接続」を押し、手元の <code>AiDiy ESP32 Display</code> を選びます。</li>
+<li>番号の入力は不要です。OSが接続の許可を求めたときは機器名を確認します。旧版で番号の入力を求められたら、先に<a href="../3_プログラムガイド/_index.html">USBで本体を更新</a>します。</li>
+<li>描画完了後、右の「表示中の内容」が本体と同じ向きになります。</li>
+</ol>
+<h2 id="demo">最初のメッセージを送る</h2>
+<p>「背景画像」を解除し、「表示テキスト」に <b>こんにちは</b> と入力します。左のプレビューが変わったら「本体に表示」を押します。右の枠と本体の両方に「こんにちは」と出たら成功です。</p>
+<p>手動で送信に成功した内容は、<a href="../aidiy_esp32dsp/_index.html#save">次の起動時にも使われます</a>。本体のメニューが開いているときは、同じ場所を3回タップして表示に戻ってから送ります。</p>
+<p class="links"><a href="../2_デモ_display/_index.html">表示デモへ →</a><a href="../aidiy_esp32dsp/_index.html#screen">リモコンの画面を見る</a><a href="#protocol">通信仕様</a></p>
+<h2 id="check">PCの受信環境を調べる</h2>
+<p>このフォルダの <code>Bluetooth確認.cmd</code> をダブルクリックします。Node.js が必要です。WindowsでBLE機器の検索が可能かを調べます。機器の操作やペアリングは行いません。</p>
+<dl>
+<dt>利用可能</dt><dd>PC側の準備ができています。本体の電源と待受画面を確認します。</dd>
+<dt>検索できない</dt><dd>Bluetoothのオン／オフ、BLE対応機器の有無、他のPCとの接続を確認します。</dd>
+<dt>描画が更新されない</dt><dd>USBで入れたファームとリモコンの版をそろえ、「本体に表示」を押します。右の枠は描画完了の応答を受けた内容です。</dd>
+</dl>
+<aside>通信は暗号化し、ペアリング情報を保存します。初回の番号照合がないため、周囲に知らない機器がない場所で手元の本体を選びます。同じ名前の機器がある場合は、対象だけに給電して接続します。</aside>
+<h2 id="protocol">通信仕様</h2>
+<p>表示専用のBLEサービスを使います。PCと本体の通信形式をそろえ、暗号化した接続で文字と画像を送信します。初回のペアリングはJust Works方式です。</p>
+<dl>
+<dt>機器名</dt><dd>AiDiy ESP32 Display</dd>
+<dt>通信形式</dt><dd>版3。背景画像がなく本体の書体に収録された文字なら、文字列・色・サイズ・書体を送ります。画像あり、または未収録文字ならPCで合成します。</dd>
+<dt>高速文字</dt><dd>「こんにちは」は16バイト。管理情報を加えた22バイトを1回で送れる接続では、書き込みは1回です。長文や通信サイズが小さい場合は分割します。</dd>
+<dt>受信の確認</dt><dd>本体が順序、長さ、CRC32を検査し、画面の描画完了を返します。</dd>
+<dt>サービスUUID</dt><dd><code>84f434a0-7a7d-4bcf-b5b4-fd0d1d55d601</code></dd>
+<dt>書き込み / 状態</dt><dd><code>84f434a0-7a7d-4bcf-b5b4-fd0d1d55d602</code><br><code>84f434a0-7a7d-4bcf-b5b4-fd0d1d55d603</code></dd>
+</dl>
+</main>
+<footer><a href="#top">ページの先頭へ ↑</a><a href="https://github.com/GJKJ/ESP3228LCD">www.github.com/GJKJ/ESP3228LCD ↗</a></footer>
+</body></html>

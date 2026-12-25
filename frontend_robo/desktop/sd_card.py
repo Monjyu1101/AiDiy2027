@@ -211,14 +211,14 @@ def setup_direct(before, card, previous, peers, report):
                     or win.media_number(physical) != before["change"]):
                 raise ValueError("カードが取り外されました。")
             report("setup", 0)
-            card.prepare(Path(volume), card.PC, peers, "JP", channel=11, archive_existing=True)
+            card.prepare(Path(volume), card.PC, peers, "JP", archive_existing=True)
 
 
 def write_and_setup(product, identity, sha, report):
     # 初回設定は利用者のPCに紐付く。昇格するのは従来の物理書き込み・読み戻しのみ。
-    if product != "piecar_direct":
+    if product != "piecar_wifi":
         raise ValueError("Direct版専用の初回設定です。")
-    sys.path.insert(0, str(HERE.parent / "piecar_direct" / "sd"))
+    sys.path.insert(0, str(HERE.parent / "piecar_wifi" / "sd"))
     import prepare_card as card
     card.find_openssl()
     previous = card.pc_identity(card.PC, True)
@@ -249,7 +249,7 @@ def main(args):
         return 2
     def report(phase, percent):
         emit(phase=phase, percent=percent)
-    if action == "write-setup-drive" and product == "piecar_direct":
+    if action == "write-setup-drive" and product == "piecar_wifi":
         write_and_setup(product, *values, report)
         emit(done=True, configured=True, drive=True)
     elif action == "write" and product == "piecar_bt":

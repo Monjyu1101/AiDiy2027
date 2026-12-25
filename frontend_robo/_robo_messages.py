@@ -2,7 +2,7 @@
 import os
 import sys
 
-ROBO_TITLE = "Robo (Tiny:bit / PieCar-BT / PieCar-Direct / esp32dsp)"
+ROBO_TITLE = "Robo (Tiny:bit / PieCar-BT / PieCar-WiFi / esp32dsp)"
 USB_PROGRAM_INFO = "Windowsでは「プログラム転送」からUSB書き込みができます。"
 
 

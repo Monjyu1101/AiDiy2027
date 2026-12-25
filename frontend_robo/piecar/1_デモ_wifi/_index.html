@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wi-Fi Direct と純正のスマホ操作 ｜ PieCar</title>
+  <link rel="stylesheet" href="../guide.css">
+</head>
+<body>
+<main id="top">
+  <header><a href="../_index.html">← PieCar 総合ガイド</a><b>PieCar　｜　1B　Wi-Fi</b></header>
+  <h1>Wi-Fi で車体につなぐ</h1>
+  <p class="lead">Windows の AiDiy リモコンは Wi-Fi Direct で車体と直接つながります。OSOYOO のスマホアプリはスマホと Raspberry Pi を同じ Wi-Fi につなぎます。</p>
+  <nav aria-label="このページの目次">
+    <a href="#direct">PC で映像を確認する</a>
+    <a href="#osoyoo">スマホで純正デモを試す</a>
+    <a href="../1_デモ_bluetooth/_index.html">1A　Bluetooth でつなぐ</a>
+  </nav>
+
+  <section>
+    <h2>使うアプリと接続先を確かめる</h2>
+    <table>
+      <thead><tr><th scope="col">操作する機器</th><th scope="col">使うアプリとつなぎ方</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Windows PC</th><td><a href="../../piecar_wifi/_index.html">AiDiy Wi-Fi Direct 版</a>。リモコンから「AiDiy PieCar Wi-Fi」に直接つなぎます。</td></tr>
+        <tr><th scope="row">スマホ</th><td><a href="#osoyoo">OSOYOO 純正アプリ</a>。Pi と同じ Wi-Fi に参加し、Pi の IP アドレスを指定します。</td></tr>
+      </tbody>
+    </table>
+    <div role="note">純正と AiDiy では Pi に入れるプログラムが違います。両方の制御プログラムを同時に動かさないでください。すぐに電源を切れる状態で確認します。</div>
+  </section>
+
+  <section id="direct">
+    <div class="tag">AiDiy　｜　Windows</div>
+    <h2>Wi-Fi Direct で車載映像を確かめる</h2>
+    <div role="note"><b>ブート確認の一環で、車両ブート時に少し車輪が動きます。</b> タイヤから手と配線を離し、動きが止まってから接続してください。</div>
+    <ol>
+      <li>接続に使う PC で<a href="../../piecar_wifi/_index.html#initial">専用 SD の初回設定</a>を確認します。すでに登録してある場合は、その PC とカードの組み合わせを使います。</li>
+      <li><a href="../../piecar_wifi/_index.html#start">車体を起動</a>して車輪が止まるのを待ち、<code>aidiy_piecar_wifi.cmd</code> を開きます。Windows の「デバイスの追加」は閉じておきます。</li>
+      <li>「Wi-Fi Direct で接続」を押します。初回は Windows の確認画面で <b>AiDiy PieCar Wi-Fi</b> を選びます。</li>
+      <li>方向ボタンに触れずに「映像受信中」が続くことを確認します。レンズの前で物を動かし、<a href="../../piecar_wifi/aidiy_piecar_wifi/_index.html#camera">映像とセンサー値</a>を見比べます。</li>
+    </ol>
+    <div class="links next"><a class="primary" href="../2_デモ_camera/_index.html">2　カメラを切り替える →</a><a href="../../piecar_wifi/aidiy_piecar_wifi/_index.html#trouble">接続できないとき</a></div>
+  </section>
+
+  <section id="osoyoo">
+    <div class="tag">OSOYOO V4.0　｜　Lesson 4</div>
+    <h2>スマホから Wi-Fi と UDP で操作する</h2>
+    <ol>
+      <li><a href="../0_hardware/_index.html#boards">車体の基板</a>で版を確かめます。V4.0 の組み立てと配線は <a href="https://osoyoo.com/2023/03/09/raspberry-pi-robot-car-v4-0-lesson-1-basic-installation-and-movement/">Lesson 1 ↗</a> を参照します。</li>
+      <li>下の Lesson 4 で、Pi 側のサンプルとスマホのアプリを確認します。純正の確認には専用のカードを用意すると AiDiy の設定を残せます。</li>
+      <li>同じ Wi-Fi に接続してから、教材の設定画面で Pi の IP アドレスとポート <code>8888</code> を照合します。操作前に一時停止ボタンの位置を確かめましょう。</li>
+    </ol>
+    <div class="links next">
+      <a class="primary" href="https://osoyoo.com/2023/03/30/osoyoo-raspberry-pi-v2-0-car-lesson-4-use-mobile-app-to-control-with-udppython/">V4.0 公式の Lesson 4 ↗</a>
+      <a href="https://osoyoo.com/2022/07/22/osoyoo-raspberry-pi-v2-1-car-lesson-4-use-mobile-app-to-control-with-udppython/">V2.1 の場合はこちら ↗</a>
+    </div>
+    <p class="note">教材・写真・サンプルプログラムの権利と利用条件は OSOYOO の配布元に従ってください。</p>
+  </section>
+  <footer>
+    <a href="../_index.html">← PieCar 総合ガイド</a>
+    <a href="../0_hardware/_index.html">車体と配線</a>
+    <a href="#top">ページ上部へ ↑</a>
+  </footer>
+</main>
+</body>
+</html>

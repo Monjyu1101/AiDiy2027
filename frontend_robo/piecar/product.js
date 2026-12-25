@@ -1,7 +1,7 @@
 // セットアップで保存した公式写真があれば表示する。なければ同梱の図を残す。
 const product = document.querySelector(".product");
 const photo = new Image();
-const folders = ["piecar_bt", "piecar_direct"];
+const folders = ["piecar_bt", "piecar_wifi"];
 const root = new URL("../", document.currentScript.src);
 function showProduct() {
   if (folders.length) photo.src = new URL(folders.shift() + "/.piecar/assets/piecar-product.jpg", root);

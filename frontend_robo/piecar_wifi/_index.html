@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wi-Fi Direct 版を準備する ｜ PieCar</title>
+  <link rel="stylesheet" href="../piecar/guide.css">
+</head>
+<body>
+<main id="top">
+  <header><a href="../piecar/_index.html">← PieCar 総合ガイド</a><b>PieCar Wi-Fi　｜　初回の準備と更新</b></header>
+  <h1>Wi-Fi Direct 版を準備する</h1>
+  <p class="lead">Windows のパソコンと Raspberry Pi を直接つなぎます。4B を推奨します。5 は実機検証前です。<a href="../piecar/0_hardware/_index.html">車体とカメラ</a>を確認し、使う PC で専用のカードを準備します。<a href="aidiy_piecar_wifi/_index.html">設定済みならリモコンの使い方へ →</a></p>
+  <nav aria-label="このページの目次">
+    <a href="#pc">パソコンの準備</a>
+    <a href="#sd">新しい SD</a>
+    <a href="#initial">初回設定</a>
+    <a href="#start">最初の起動</a>
+    <a href="#update">設定済み SD の更新</a>
+  </nav>
+
+  <div role="note" class="info"><strong>すでに登録済みのカードをお持ちですか？</strong> プログラムの更新や実車用への切り替えは、<a href="#update">登録を残して更新する手順</a>へ進みます。</div>
+  <section id="pc">
+    <div class="tag">手順 1　｜　Windows</div>
+    <h2>リモコンと起動イメージを用意する</h2>
+    <p>Wi-Fi Direct 対応の Windows PC に Python、Node.js 24 以上（npm 付き）、初回設定用の OpenSSL を用意します。Windows 版 Git 付属の OpenSSL も使えます。</p>
+    <p>起動イメージを新規に作る場合は WSL と Linux 環境も必要です。エクスプローラーで <b>frontend_robo</b> を開き、空いているところを右クリックして「ターミナルで開く」を選びます。インターネットにつないで 1 行ずつ実行します。</p>
+    <pre><code>python _setup.py --target piecar-wifi
+python _build.py --target piecar-wifi</code></pre>
+    <p>1 行目でリモコンを準備し、2 行目で起動イメージを作ります。この段階ではカードに書き込みません。<b>aidiy_piecar_wifi.cmd</b> をダブルクリックしてリモコンを開きます。</p>
+    <details>
+      <summary>起動イメージの場所と WSL の確認</summary>
+      <p>作成先は <code>~/.aidiy/bin/piecar_wifi/piecar_wifi.img</code> です。Bluetooth 版のカードや OS の入っていない <code>piecar-wifi-fat32.img</code> は使えません。</p>
+      <p>Windows で新規作成するときは WSL が必要です。<code>wsl --list --verbose</code> と <code>wsl --exec python3 --version</code> で既定の Linux 環境と Python 3.11 以上を確認します。Linux 側で dpkg、e2fsprogs、mtools、dosfstools を使います。生成済みのイメージの書き込みには WSL は不要です。</p>
+    </details>
+  </section>
+
+  <section id="sd">
+    <div class="tag">手順 2　｜　新しい microSD</div>
+    <h2>Wi-Fi 版の SD を書き込む</h2>
+    <p>リモコンの「SD書き込み」は、<b>OSOYOO V4.0（Model X ＋ PWM HAT V1.0）専用</b>です。この PC と接続するための初回設定（日本・チャンネル自動）も行い、実車のセンサーと手動走行を有効にします。</p>
+    <div role="note"><strong>カード全体のデータ、車体の秘密鍵、無線登録が消えます。</strong> 必要なデータは退避します。USB メモリも候補に出るため、対象を特定できない場合は中止してください。</div>
+    <figure>
+      <a href="SD書き込み.png"><img src="SD書き込み.png" width="536" height="498" alt="起動イメージは piecar_wifi.img。例では E の SD カードを選択し、F の USB メモリは選択していない"></a>
+      <figcaption>模擬データでの表示例。上の 2.82 GB はファイルの大きさです。カードの容量は各行の右端で確認します。</figcaption>
+    </figure>
+    <ol>
+      <li>車体から切断してリモコン右下の<b>「SD書き込み」</b>を開き、<code>piecar_wifi.img</code> と表示されていることを確認します。</li>
+      <li>カードを挿して「一覧を更新」を押します。追加された行のドライブ文字・機器名・カード全体の容量を照合し、対象を 1 つ選んで「書き込む」を押します。ドライブ文字は PC によって異なります。</li>
+      <li>最終確認でディスク番号・機器名・容量をもう一度確認します。<b>「消去して書き込む」</b>を押すと、以前の PC 側の認証情報を退避して新しいカード用に切り替えます。</li>
+      <li>Windows の管理者確認に応じます。書き込み、読み戻し照合、初回設定が終わるまで待ちます。フォーマットを求められたらキャンセルします。</li>
+    </ol>
+  </section>
+
+  <section id="initial">
+    <div class="tag">手順 3　｜　完了表示の確認</div>
+    <h2>初回設定が済んだか確認する</h2>
+    <dl>
+      <dt>「初回設定済み（実車・手動走行／日本・チャンネル自動）」と出た</dt>
+      <dd>カードの準備は完了です。手動設定は不要です。<a href="#start">最初の起動</a>へ進みます。</dd>
+      <dt>「イメージ照合済み。初回設定は未確認」と出た</dt>
+      <dd><b>再消去や起動をせず</b>、対象の <code>bootfs</code> を確認します。<code>AIDIYDIR</code> がなければ下の手動設定を使えます。すでにある場合は上書きせず、<code>cmdline.txt</code> の初回設定の指定と <code>FILES.SHA</code>、PC 側の登録との一致を確認します。</dd>
+    </dl>
+    <details id="manual">
+      <summary>イメージだけが書き込まれたカードを手動で初回設定する</summary>
+      <p>リモコンを一度開いてから、<b>frontend_robo/piecar_wifi</b> で実行します。下はリモコンと同じ実車用（日本・チャンネル自動）の例です。<b>E は対象の bootfs のドライブ文字</b>、JP は使用地の国コードに置き換えます。</p>
+      <pre><code>python sd/prepare_card.py --drive-letter E --country JP --drive</code></pre>
+      <p>未設定のままではペアリングできません。カードを消去せずに設定を追加できます。対応基板と配線を確認してください。手動の初回設定には実車制御を確認する <code>--drive</code> が必要です。チャンネルは自動選択です。診断で固定する場合だけ 1・6・11 から選べます。以前の登録を退避して新しいカードへ切り替える場合だけ <code>--archive-existing</code> を追加します。</p>
+    </details>
+    <div role="note">初回設定後のカードには車体固有の秘密鍵やトークンがあります。カードを共有したり、認証情報の中身を画面やログに出したりしないでください。</div>
+  </section>
+
+  <section id="start">
+    <div class="tag">手順 4</div>
+    <h2>最初の起動と再起動を待つ</h2>
+    <ol>
+      <li>カードを Windows で安全に取り外し、電源を切った Pi に挿します。タイヤから手とケーブルを離して起動します。</li>
+      <li>初回設定を反映すると Pi が 1 回再起動します。途中で電源を切らないでください。ブート確認の一環で、車両ブート時に少し車輪が動きます。微動が終わると接続を受け付けます。</li>
+      <li>Windows の「デバイスの追加」は閉じたまま、リモコンから接続します。</li>
+    </ol>
+    <div class="links next"><a class="primary" href="aidiy_piecar_wifi/_index.html#connect">Wi-Fi Direct で接続する →</a><a href="aidiy_piecar_wifi/_index.html#trouble">接続できないとき</a></div>
+  </section>
+
+  <section id="update">
+    <div class="tag">設定済みのカードを使う方へ</div>
+    <h2>登録を残してプログラムを更新する</h2>
+    <p>この PC で設定した <code>piecar_wifi.img</code> のカードが対象です。機器更新の受信機能や左右推力の走行命令など、固定プログラムを入れ替えるときに使います。改名前のカードは対象外です。登録を残す操作ではリモコンの「SD書き込み」は使いません。</p>
+    <ol>
+      <li>車体を停止し、Pi の OS を安全に終了します。電源を切ってカードを登録済みの PC に戻します。</li>
+      <li><b>frontend_robo/piecar_wifi</b> を開き、下の <b>E</b> を確認済みのドライブ文字に置き換えます。</li>
+    </ol>
+    <pre><code>python sd/prepare_card.py --drive-letter E --update-connection</code></pre>
+    <p>通常の更新では走行設定を維持します。実車制御が無効なカードで実センサーと手動走行を有効にするときだけ、対応基板と配線を確認して <code>--drive</code> を追加します。</p>
+    <p>完了後は安全に取り外して車体へ戻します。次の起動で更新され、1 回再起動します。更新結果は <code>bootfs/PIECAR.LOG</code> で確認できます。</p>
+    <a href="aidiy_piecar_wifi/_index.html#app">接続時に送る車体アプリとの違い →</a>
+  </section>
+  <footer>
+    <a href="../piecar/_index.html">← PieCar 総合ガイド</a>
+    <a href="../piecar_bt/_index.html">Bluetooth 版の準備</a>
+    <a href="#top">ページ上部へ ↑</a>
+  </footer>
+</main>
+</body>
+</html>

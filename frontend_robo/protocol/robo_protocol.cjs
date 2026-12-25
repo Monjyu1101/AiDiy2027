@@ -119,18 +119,24 @@ function validName(s) {
     s.normalize("NFC")===s && s.trim()===s && !/\p{Cc}/u.test(s);
 }
 
-async function discover(rpc,onFirstPage,{includeInit=false}={}) {
+async function discover(rpc,onFirstPage,{includeInit=false,includeModules=false}={}) {
   const devices=Object.create(null), pages=new Set([1]);
   let info, page;
   do {
     const fields=page ? {page} : {};
     let data;
-    try {
-      data=await rpc.request("listDevices",includeInit ? {...fields,includeInit:true} : fields);
-    } catch(error) {
-      if(page || !includeInit || !(error instanceof Rejected) || error.code!=="INVALID_REQUEST") throw error;
-      includeInit=false; // 未対応のカードは、従来の要求だけで接続を続ける。
-      data=await rpc.request("listDevices",fields);
+    for(;;) {
+      try {
+        data=await rpc.request("listDevices",{...fields,...(includeInit?{includeInit:true}:{}),
+          ...(includeModules?{includeModules:true}:{})});
+        break;
+      } catch(error) {
+        // 一覧の未対応項目だけを外す。更新要求の再送や署名方式の切替はしない。
+        if(page || !(error instanceof Rejected) || error.code!=="INVALID_REQUEST") throw error;
+        if(includeModules) includeModules=false;
+        else if(includeInit) includeInit=false;
+        else throw error;
+      }
     }
     const timing=data.timing;
     if(!keys(data,["protocol","version","profile","timing","devices","next"]) ||
@@ -145,7 +151,10 @@ async function discover(rpc,onFirstPage,{includeInit=false}={}) {
       throw Error("取得中に構成が変わりました。");
     }
     for(const [name,item] of Object.entries(data.devices)) {
-      if(!validName(name) || Object.hasOwn(devices,name) || !(keys(item,["language","commands"]) || (includeInit && item?.init===true && keys(item,["language","commands","init"]))) ||
+      const expected=["language","commands"];
+      if(includeInit && item?.init===true) expected.push("init");
+      if(includeModules && item?.module===true) expected.push("module");
+      if(!validName(name) || Object.hasOwn(devices,name) || !keys(item,expected) ||
          !validName(item.language) ||
          !Array.isArray(item.commands) || !item.commands.length || !item.commands.every(validName) ||
          new Set(item.commands).size!==item.commands.length) throw Error("機器の定義が不正です。");
@@ -158,4 +167,4 @@ async function discover(rpc,onFirstPage,{includeInit=false}={}) {
   return info;
 }
 
-module.exports={protocol,version,encode,lines,client,discover,isId,keys,Rejected};
+module.exports={protocol,version,encode,lines,client,discover,isId,keys,validName,Rejected};

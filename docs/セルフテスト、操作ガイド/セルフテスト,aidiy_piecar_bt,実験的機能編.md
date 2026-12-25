@@ -2,7 +2,7 @@
 
 > 実験的機能です。クラウド試験とWindows・Pi・実車での確認を分けて記録します。
 
-[写真付き導入・操作ガイド](../../frontend_robo/piecar_bt/3_プログラムガイド/導入と操作.md)／[Pi・配布イメージの準備](../../frontend_robo/piecar_bt/aidiy_piecar_bt/README.md)。Tiny:bitと同様、**模擬・配布物・車体実機の合否は別記録**にします。
+[写真付き導入・操作ガイド](../../frontend_robo/piecar_bt/aidiy_piecar_bt/導入と操作.md)／[Pi・配布イメージの準備](../../frontend_robo/piecar_bt/aidiy_piecar_bt/README.md)。Tiny:bitと同様、**模擬・配布物・車体実機の合否は別記録**にします。
 
 ## 実機を使わない確認
 

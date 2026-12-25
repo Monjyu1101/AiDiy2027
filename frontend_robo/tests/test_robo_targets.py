@@ -23,11 +23,11 @@ class Targets(unittest.TestCase):
             order.append("tinybit")
             raise ValueError("Tiny:bit fixture")
         with self.assertRaisesRegex(ValueError, "Tiny:bit fixture"):
-            common.選択処理("all", fail, lambda: order.append("piecar-bt"), lambda: order.append("piecar-direct"), lambda: order.append("esp32dsp"))
-        self.assertEqual(order, ["tinybit", "piecar-bt", "piecar-direct", "esp32dsp"])
+            common.選択処理("all", fail, lambda: order.append("piecar-bt"), lambda: order.append("piecar-wifi"), lambda: order.append("esp32dsp"))
+        self.assertEqual(order, ["tinybit", "piecar-bt", "piecar-wifi", "esp32dsp"])
         order.clear()
-        common.選択処理("piecar", fail, lambda: order.append("piecar-bt"), lambda: order.append("piecar-direct"), lambda: order.append("esp32dsp"))
-        self.assertEqual(order, ["piecar-bt", "piecar-direct"])
+        common.選択処理("piecar", fail, lambda: order.append("piecar-bt"), lambda: order.append("piecar-wifi"), lambda: order.append("esp32dsp"))
+        self.assertEqual(order, ["piecar-bt", "piecar-wifi"])
 
     def test_entrypoint_targets(self):
         for filename in ("_setup.py", "_build.py", "_cleanup.py"):
@@ -35,7 +35,7 @@ class Targets(unittest.TestCase):
                 for args, expected in ((["--auto"], "all"), (["--target", "all"], "all"),
                                        (["--target", "piecar"], "piecar"),
                                        (["--target", "piecar-bt"], "piecar-bt"),
-                                       (["--target", "piecar-direct"], "piecar-direct"),
+                                       (["--target", "piecar-wifi"], "piecar-wifi"),
                                        (["--target", "tinybit"], "tinybit"), (["--target", "esp32dsp"], "esp32dsp")):
                     with patch.object(sys, "argv", [filename, *args]), patch.object(common, "選択処理") as run:
                         runpy.run_path(str(ROBO / filename), run_name="__main__")
@@ -48,7 +48,7 @@ class Targets(unittest.TestCase):
             (["y", "", "", "", ""], "all", 5),
             (["Y", "n", "y", "y", "n"], "piecar", 5),
             (["Y", "n", "y", "n", "n"], "piecar-bt", 5),
-            (["Y", "n", "n", "y", "n"], "piecar-direct", 5),
+            (["Y", "n", "n", "y", "n"], "piecar-wifi", 5),
             (["y", "y", "n", "n", "n"], "tinybit", 5),
             (["y", "n", "n", "n", "y"], "esp32dsp", 5),
             (["n"], None, 1),
@@ -77,29 +77,29 @@ class Targets(unittest.TestCase):
                         self.assertEqual(ask.call_args_list[0].args[0], f"{label}しますか？ " + ("y/n/[a]auto ? " if default_auto else "y/[n]/a(auto) ? "))
                         if count == 5:
                             self.assertEqual([c.args[0] for c in ask.call_args_list[1:]],
-                                             ["Tiny:bit [Y]/n ? ", "PieCar-BT [Y]/n ? ", "PieCar-Direct [Y]/n ? ", "esp32dsp [Y]/n ? "])
+                                             ["Tiny:bit [Y]/n ? ", "PieCar-BT [Y]/n ? ", "PieCar-WiFi [Y]/n ? ", "esp32dsp [Y]/n ? "])
 
     def test_setup_and_build_display_each_heading_before_running_module(self):
         for filename, operation in (("_setup.py", "セットアップ"), ("_build.py", "ビルド")):
-            for flags, labels in (([], ["Tiny:bit", "PieCar-BT", "PieCar-Direct", "esp32dsp"]),
-                                  (["--target", "piecar"], ["PieCar-BT", "PieCar-Direct"])):
+            for flags, labels in (([], ["Tiny:bit", "PieCar-BT", "PieCar-WiFi", "esp32dsp"]),
+                                  (["--target", "piecar"], ["PieCar-BT", "PieCar-WiFi"])):
                 actual_dispatch = common.選択処理
                 with self.subTest(filename=filename, flags=flags), contextlib.redirect_stdout(io.StringIO()) as output:
                     with (
                         patch.object(sys, "argv", [filename, *flags]),
                         patch("builtins.input", return_value=""),
                         patch.object(common, "setup_piecar", side_effect=lambda: print("処理: PieCar-BT")),
-                        patch.object(common, "setup_piecar_direct", side_effect=lambda: print("処理: PieCar-Direct")),
+                        patch.object(common, "setup_piecar_wifi", side_effect=lambda: print("処理: PieCar-WiFi")),
                         patch.object(common, "build_piecar", side_effect=lambda *_: print("処理: PieCar-BT")),
-                        patch.object(common, "build_piecar_direct", side_effect=lambda *_: print("処理: PieCar-Direct")),
+                        patch.object(common, "build_piecar_wifi", side_effect=lambda *_: print("処理: PieCar-WiFi")),
                         patch("esp32dsp.tools.setup"),
                         patch("esp32dsp.tools.build"),
                         patch.object(common, "選択処理") as dispatch,
                     ):
                         # 親自身が定義している Tiny:bit の処理は起動せず、表示と振り分けだけを確認する。
-                        def simulate(target, tinybit, piecar_bt, piecar_direct, esp32dsp, *, operation):
+                        def simulate(target, tinybit, piecar_bt, piecar_wifi, esp32dsp, *, operation):
                             actual_dispatch(target, lambda: print("処理: Tiny:bit"), piecar_bt,
-                                                 piecar_direct, lambda: print("処理: esp32dsp"), operation=operation)
+                                                 piecar_wifi, lambda: print("処理: esp32dsp"), operation=operation)
                         dispatch.side_effect = simulate
                         runpy.run_path(str(ROBO / filename), run_name="__main__")
                     log = output.getvalue()
@@ -107,7 +107,7 @@ class Targets(unittest.TestCase):
                         band = f'{"=" * 60}\n{label} {operation}\n{"=" * 60}'
                         self.assertEqual(log.count(band), 1)
                         self.assertLess(log.index(band), log.index(f"処理: {label}"))
-                    for omitted in {"Tiny:bit", "PieCar-BT", "PieCar-Direct", "esp32dsp"} - set(labels):
+                    for omitted in {"Tiny:bit", "PieCar-BT", "PieCar-WiFi", "esp32dsp"} - set(labels):
                         self.assertNotIn(f"{omitted} {operation}\n", log)
 
     def test_parent_heading_lists_bt_and_direct_separately(self):
@@ -120,11 +120,11 @@ class Targets(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()) as output,
             ):
                 runpy.run_path(str(ROBO / filename), run_name="__main__")
-            self.assertIn(f"Robo (Tiny:bit / PieCar-BT / PieCar-Direct / esp32dsp) {operation}\n",
+            self.assertIn(f"Robo (Tiny:bit / PieCar-BT / PieCar-WiFi / esp32dsp) {operation}\n",
                           output.getvalue())
 
     def test_apply_and_replace_routing(self):
-        for flag, expected, callback in (("--apply", "tinybit", 1), ("--replace-piecar", "piecar-bt", 2), ("--replace-piecar-direct", "piecar-direct", 3)):
+        for flag, expected, callback in (("--apply", "tinybit", 1), ("--replace-piecar", "piecar-bt", 2), ("--replace-piecar-wifi", "piecar-wifi", 3)):
             with patch.object(sys, "argv", ["_build.py", flag]), patch.object(common, "選択処理") as run:
                 runpy.run_path(str(ROBO / "_build.py"), run_name="__main__")
                 self.assertEqual(run.call_args.args[0], expected)
@@ -143,7 +143,7 @@ class Targets(unittest.TestCase):
             patch.object(sys, "argv", ["_build.py", "--auto"]),
             patch.object(common, "build_piecar", side_effect=ValueError(
                 "Linux / WSL のビルドに失敗しました。\nディストリビューションがインストールされていません。\n追加詳細")),
-            patch.object(common, "build_piecar_direct", side_effect=ValueError("起動用イメージを検証できません。")),
+            patch.object(common, "build_piecar_wifi", side_effect=ValueError("起動用イメージを検証できません。")),
             patch.object(esp32, "build", side_effect=_optional_skip),
             # The script defines Tiny:bit's build locally; bypass only that callback.
             patch.object(common, "選択処理", wraps=lambda target, tiny, bt, direct, esp, **kw:
@@ -158,7 +158,7 @@ class Targets(unittest.TestCase):
         summary = output.getvalue().split("[NG] Robo ビルド結果: 失敗した製品\n", 1)[1]
         self.assertEqual(summary.splitlines(), [
             "[NG] PieCar-BT: Linux / WSL のビルドに失敗しました。 ディストリビューションがインストールされていません。",
-            "[NG] PieCar-Direct: 起動用イメージを検証できません。",
+            "[NG] PieCar-WiFi: 起動用イメージを検証できません。",
         ])
         self.assertIn("追加詳細", output.getvalue())
 
@@ -287,17 +287,17 @@ class IndependentPieCar(unittest.TestCase):
     def test_cleanup_only_checks_and_removes_the_selected_environment(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            bt, direct, shared = [root / name for name in ("piecar_bt", "piecar_direct", "piecar")]
-            for product, owner in ((bt, common.OWNER), (direct, "aidiy_piecar_direct_v1"), (shared, common.OWNER)):
+            bt, direct, shared = [root / name for name in ("piecar_bt", "piecar_wifi", "piecar")]
+            for product, owner in ((bt, common.OWNER), (direct, "aidiy_piecar_wifi_v1"), (shared, common.OWNER)):
                 work = product / ".piecar"
                 work.mkdir(parents=True)
                 (work / ".owner").write_text(owner, encoding="utf-8")
                 (work / "fixture").write_text("preserve", encoding="utf-8")
             with patch.object(common.launcher, "remove") as remove, \
                     patch.object(common, "check_closed", wraps=common.check_closed) as check:
-                common.cleanup_piecar_direct(direct)
-                check.assert_called_once_with(direct / ".piecar", "PieCar-Direct")
-                remove.assert_called_once_with(direct, "aidiy_piecar_direct")
+                common.cleanup_piecar_wifi(direct)
+                check.assert_called_once_with(direct / ".piecar", "PieCar-WiFi")
+                remove.assert_called_once_with(direct, "aidiy_piecar_wifi")
                 self.assertFalse((direct / ".piecar").exists())
                 self.assertTrue((bt / ".piecar/fixture").exists())
                 check.reset_mock()
@@ -307,7 +307,7 @@ class IndependentPieCar(unittest.TestCase):
                 self.assertTrue((shared / ".piecar/fixture").exists())
 
     def test_standalone_scripts_route_to_only_their_version(self):
-        for product, suffix in (("piecar_bt",""),("piecar_direct","_direct")):
+        for product, suffix in (("piecar_bt",""),("piecar_wifi","_wifi")):
             for action in ("setup","cleanup"):
                 with self.subTest(product=product, action=action), patch.object(sys,"argv",[f"_{action}.py"]), \
                      patch.object(common, action + "_piecar" + suffix) as run:

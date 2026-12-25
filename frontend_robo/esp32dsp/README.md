@@ -1,18 +1,18 @@
 # AiDiy ESP32 Display Control（実験的機能）
 
-[ideaspark ESP32 2.8インチ Touch版（ASIN B0HHSHFZ8Q）](https://www.amazon.co.jp/dp/B0HHSHFZ8Q) に、PCからBluetoothで画像・メッセージを表示します。Wi-Fi・クラウド・業務DBは不要です。タッチ入力、動画、車体制御は対象外です。
+[ideaspark ESP32 2.8インチ Touch版（ASIN B0HHSHFZ8Q）](https://www.amazon.co.jp/dp/B0HHSHFZ8Q) に、PCからBluetoothで画像・メッセージを表示します。現行実装では本体のタッチ操作で補正とゲームを利用できます。Wi-Fi・クラウド・業務DBは不要です。動画と車体制御は対象外です。
 
 ## 資料とソース
 
-ブラウザーで [総合ガイド](./_index.html) または [リモコンの使い方](./aidiy_esp32dsp/_index.html) を開いてください。初回は [PCの準備](./aidiy_esp32dsp/_index.html#pc) から始めます。
+ブラウザーで [総合ガイド](./_index.html) を開きます。初回は 0 で本体を確認し、[PCの準備](./aidiy_esp32dsp/_index.html#pc)と 3 の USB 転送を済ませます。AiDiy 版が入っていれば、1 から接続と表示を試せます。
 
-| フォルダ | 内容 |
-| --- | --- |
-| [`0_hardware/`](./0_hardware/README.md) | 付属microSDの[案内原文](./0_hardware/Document.txt)、[メーカー資料](https://github.com/GJKJ/ESP3228LCD)、配線表、初回に控える設定 |
-| [`1_通信_bluetooth/`](./1_通信_bluetooth/README.md) | AiDiyのペアリング、診断と通信 |
-| [`2_表示デモ/`](./2_表示デモ/README.md) | 初回の表示デモと実機・模擬の確認手順 |
-| [`3_プログラムガイド/`](./3_プログラムガイド/導入と操作.md) | PCの準備、USB書き込み、画面操作、故障切り分け |
-| [`aidiy_esp32dsp/`](./aidiy_esp32dsp/README.md) | AiDiy独自のElectron・ESP32コードの入口 |
+| フォルダ | ブラウザーで開く | 関連資料 |
+| --- | --- | --- |
+| `0_hardware/` | [本体・USB・付属のmicroSD](./0_hardware/_index.html) | [配線表とメーカー資料](./0_hardware/README.md)、[付属カードの原文](./0_hardware/Document.txt)、[初回設定メモ](./0_hardware/初回設定メモ.md) |
+| `1_デモ_bluetooth/` | [接続して「こんにちは」を送る](./1_デモ_bluetooth/_index.html) | [BLEの診断と通信仕様](./1_デモ_bluetooth/README.md) |
+| `2_デモ_display/` | [縦横の表示とタッチ操作](./2_デモ_display/_index.html) | [メーカーサンプル](./2_デモ_display/_index.html#samples)、[セルフテスト](./2_デモ_display/README.md) |
+| `3_プログラムガイド/` | [USB転送と再ビルド](./3_プログラムガイド/_index.html) | [PCだけで画像のデータ量を調べる](./3_プログラムガイド/_index.html#practice)、[導入と操作](./3_プログラムガイド/導入と操作.md) |
+| `aidiy_esp32dsp/` | [リモコンの使い方](./aidiy_esp32dsp/_index.html) | [Electron と ESP32 の実装](./aidiy_esp32dsp/README.md) |
 
 ## すぐ使う
 

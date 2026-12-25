@@ -28,11 +28,11 @@ function fixture(command,args=[],response={windowShown:true}) {
       return require(name)
     }
   })
-  const result=module.exports.launch({command,appDir:'/app',environment:'/runtime',allowDiagnostics:command!=='aidiy_piecar_direct'})
+  const result=module.exports.launch({command,appDir:'/app',environment:'/runtime',allowDiagnostics:command!=='aidiy_piecar_wifi'})
   return {result,proc,logs,errors,get child(){return child},get options(){return options}}
 }
 
-for (const command of ['aidiy_tinybit','aidiy_piecar_bt','aidiy_piecar_direct']) {
+for (const command of ['aidiy_tinybit','aidiy_piecar_bt','aidiy_piecar_wifi']) {
   test(command+' waits for window, then releases the caller and IPC',async()=>{
     const f=fixture(command,[],null)
     const child=f.child
@@ -63,7 +63,7 @@ test('existing instance is successful; startup failure and early exit are not',a
   assert.equal(failed.child.killed,true)
   assert.equal(failed.proc.exitCode,1)
   assert.match(failed.errors[0],/fixture error/)
-  const exit=fixture('aidiy_piecar_direct',[],null)
+  const exit=fixture('aidiy_piecar_wifi',[],null)
   exit.child.emit('exit',9)
   await exit.result
   assert.equal(exit.proc.exitCode,1)
@@ -76,7 +76,7 @@ test('existing instance is successful; startup failure and early exit are not',a
 
 test('foreground and wait retain the caller; check/help do not start Electron',()=>{
   for (const flag of ['--foreground','--wait']) {
-    const f=fixture('aidiy_piecar_direct',[flag],null)
+    const f=fixture('aidiy_piecar_wifi',[flag],null)
     assert.equal(f.options.stdio,'inherit')
     assert.equal(f.options.detached,undefined)
     f.child.emit('exit',7)
@@ -84,7 +84,7 @@ test('foreground and wait retain the caller; check/help do not start Electron',(
     assert.equal(f.child.unreferenced,undefined)
   }
   for (const flag of ['--check','--help']) {
-    const f=fixture('aidiy_piecar_direct',[flag])
+    const f=fixture('aidiy_piecar_wifi',[flag])
     assert.equal(f.child,undefined)
     assert.equal(f.proc.exitCode,0)
   }

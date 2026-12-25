@@ -9,8 +9,9 @@ from tempfile import NamedTemporaryFile
 from _robo_messages import info, ok, warn
 
 PIECAR_BT = "aidiy_piecar_bt"
-PIECAR_DIRECT = "aidiy_piecar_direct"
-PROGRAMS = (PIECAR_BT, "aidiy_tinybit", PIECAR_DIRECT, "aidiy_esp32dsp")
+PIECAR_WIFI = "aidiy_piecar_wifi"
+PIECAR_ALIAS = "aidiy_piecar"
+PROGRAMS = (PIECAR_BT, "aidiy_tinybit", PIECAR_WIFI, "aidiy_esp32dsp")
 PROJECT = Path(__file__).resolve().parents[1]
 
 
@@ -30,6 +31,10 @@ def _entry(root, program):
     return root / program / "remote/launch.cjs"
 
 
+def _names(program):
+    return (program, PIECAR_ALIAS) if program == PIECAR_WIFI else (program,)
+
+
 def _content(entry, helper, *, windows):
     owner = helper.launcher_owner_comment(entry)
     if windows:
@@ -46,6 +51,11 @@ def install(root, program, *, helper=None):
     if helper is None:
         warn(f'単独配置のため PATH には登録しません。直接起動: node "{entry}"')
         return
+    for name in _names(program):
+        _install_command(entry, name, helper)
+
+
+def _install_command(entry, program, helper):
     windows = os.name == "nt"
     target = helper.launcher_directory(program) / (program + ".cmd" if windows else program)
     content = _content(entry, helper, windows=windows)
@@ -76,6 +86,11 @@ def remove(root, program, *, helper=None):
     if helper is None:
         return
     entry = _entry(root, program)
+    for command in _names(program):
+        _remove_command(entry, command, helper)
+
+
+def _remove_command(entry, program, helper):
     name = program + ".cmd" if os.name == "nt" else program
     owner = helper.launcher_owner_comment(entry)
     if os.name != "nt":

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' data:; base-uri 'none'">
-<title>プログラム転送 ｜ AiDiy ESP32 Display Control</title>
+<title>プログラムガイド ｜ AiDiy ESP32 Display Control</title>
 <link rel="stylesheet" href="../guide.css">
 </head>
 <body>
@@ -12,27 +12,27 @@
 <nav aria-label="資料一覧">
 <a href="../_index.html">総合ガイド</a>
 <a href="../0_hardware/_index.html">本体とSD</a>
-<a href="../1_通信_bluetooth/_index.html">Bluetooth</a>
-<a href="../2_表示デモ/_index.html">表示デモ</a>
-<a href="../3_プログラムガイド/_index.html" aria-current="page">プログラム転送</a>
+<a href="../1_デモ_bluetooth/_index.html">Bluetooth</a>
+<a href="../2_デモ_display/_index.html">表示デモ</a>
+<a href="../3_プログラムガイド/_index.html" aria-current="page">プログラムガイド</a>
 <a href="../aidiy_esp32dsp/_index.html">リモコン</a>
 </nav></div></header>
 <main id="top">
 <p class="eyebrow">IDEASPARK　/　2.8″ TOUCH　 ·　 03</p>
-<h1>USBでプログラムを転送する</h1>
-<p>初めてAiDiy版を入れるときと、ファームウェアを更新するときに使います。文字や写真を変えるときは、<a href="../aidiy_esp32dsp/_index.html#edit">リモコンの「本体に表示」</a>を使います。</p>
-<aside><b>「プログラム転送」は書き込みと照合だけを行います。</b> 自動バックアップはありません。この本体の<a href="../0_hardware/初回設定メモ.html#backup">出荷時の控え</a>はPCと付属microSDに保存済みです。</aside>
+<h1>プログラムガイド</h1>
+<p>初めてAiDiy版を入れるときや更新時は、USBでプログラムを転送します。文字や写真を変えるときは、<a href="../aidiy_esp32dsp/_index.html#edit">リモコンの「本体に表示」</a>を使います。プログラムの仕組みを知りたい方は<a href="#practice">PCだけでできる練習</a>へ進んでください。</p>
 <nav class="contents" aria-label="このページの目次">
-  <a href="#transfer">転送する</a><a href="#progress">進捗の見方</a><a href="#trouble">困ったとき</a><a href="#backup">手動バックアップ</a><a href="#build">開発者向け</a>
+  <a href="#transfer">USB転送</a><a href="#progress">進捗の見方</a><a href="#trouble">困ったとき</a><a href="#backup">手動バックアップ</a><a href="#practice">PCで練習</a><a href="#build">再ビルド</a>
 </nav>
 
-<h2 id="transfer">Windowsのリモコンから転送する</h2>
+<h2 id="transfer">WindowsのリモコンからUSBで転送する</h2>
+<aside class="caution"><b>本体のプログラムが置き換わります。</b> 自動バックアップはありません。元に戻したい場合は、転送前に<a href="#backup">手元の本体のバックアップ</a>を取ります。<a href="../0_hardware/初回設定メモ.html#backup">出荷時の控え</a>は記録した個体専用です。</aside>
 <ol>
   <li>初めてのPCでは<a href="../aidiy_esp32dsp/_index.html#pc">セットアップ</a>を済ませます。<a href="../0_hardware/_index.html">ideaspark 2.8インチ Touch版</a>をデータ通信対応のUSBケーブルでPCに直接つなぎます。通常はSDカードやボタン操作は不要です。</li>
   <li>シリアルモニターを閉じ、Bluetooth接続中なら切断します。<code>frontend_robo\aidiy_esp32dsp.cmd</code> を開きます。</li>
   <li>画面下の「USB 接続」に <b>COM番号 · CH340</b> が出るのを確認します。複数の機器がある場合は、本体のCOM番号を選びます。</li>
   <li>右下の<b>「プログラム転送」</b>を押します。確認画面でCOM番号を確かめ、<b>「転送する」</b>を押します。現在のプログラムがAiDiy版に置き換わります。</li>
-  <li>「転送・照合完了」が出るまでUSBを抜かずに待ちます。本体の再起動後、液晶に <b>AiDiy ESP32 Display</b> と「Bluetooth ready」が出たら、<a href="../1_通信_bluetooth/_index.html">Bluetoothで接続</a>します。</li>
+  <li>「転送・照合完了」が出るまでUSBを抜かずに待ちます。本体の再起動後、液晶に <b>AiDiy ESP32 Display</b> と「Bluetooth ready」が出たら、<a href="../1_デモ_bluetooth/_index.html">Bluetoothで接続</a>します。</li>
 </ol>
 
 <h2 id="progress">進捗の見方</h2>
@@ -46,7 +46,7 @@
   <dt>書き込みを照合中</dt><dd>送信が100%になった後に4領域すべてを照合します。変更箇所がない場合は、書き込みを省いて照合に進みます。</dd>
   <dt>転送・照合完了</dt><dd>本体に書き込まれたデータが転送ファイルと一致しました。起動とBluetooth接続は本体の表示で確認します。</dd>
 </dl>
-<p class="links"><a href="../1_通信_bluetooth/_index.html">Bluetoothで接続する →</a><a href="../2_表示デモ/_index.html">色と向きを試す</a></p>
+<p class="links"><a href="../1_デモ_bluetooth/_index.html">Bluetoothで接続する →</a><a href="../2_デモ_display/_index.html">色と向きを試す</a></p>
 
 <h2 id="trouble">進めないとき</h2>
 <dl>
@@ -68,6 +68,22 @@
   <pre><code>&amp; $python -I -B -X utf8 .\esp32dsp\usb_transfer.py backup --port COM4 --baud 115200</code></pre>
   <p>保存先は <code>%USERPROFILE%\.aidiy\frontend_robo\esp32dsp\backups\</code> の日時別フォルダです。16 MBの初回読み出しは128区間で約25〜30分です。完了した <code>flash.bin</code> と <code>flash.sha256</code> を一緒に保管します。</p>
 </details>
+
+<section class="step" id="practice">
+  <p class="eyebrow">練習　/　PCのみ</p>
+  <h2>縦横の向きと画像のデータ量を調べる</h2>
+  <p>リモコンの<a href="../aidiy_esp32dsp/remote/ble.js">画像サイズを計算する関数</a>を呼びます。本体への接続や書き込みはありません。Node.js 24 を用意し、<code>frontend_robo</code> フォルダで PowerShell を開いて実行します。</p>
+  <pre><code>node -p "require('./esp32dsp/aidiy_esp32dsp/remote/ble.js').modeSize(2)"</code></pre>
+  <p>横向きの文字画像では、次のように幅 320、高さ 240、本文の長さ 9,604 バイトが表示されます。</p>
+  <pre><code>{ width: 320, height: 240, mode: 2, length: 9604 }</code></pre>
+  <p>最後の <code>2</code> を <code>1</code> に変えると縦向きに、<code>4</code> に変えると横向きで背景画像付きになります。どちらで <code>length</code> が増えるでしょうか。</p>
+  <details>
+    <summary>結果と計算の仕組みを見る</summary>
+    <p>縦向きでは幅と高さが入れ替わり、画素数は同じです。文字の形を1画素1ビットで表すと、320 × 240 ÷ 8 = 9,600 バイト。文字色と背景色の4バイトを加えて 9,604 バイトです。</p>
+    <p>背景画像付きは文字の形に、160 × 120 の画像と文字色の2バイトが加わり、28,802 バイトになります。<a href="../2_デモ_display/_index.html">テスト画像</a>をリモコンで選び、データ量を比べてみましょう。</p>
+    <p>背景画像なしで本体に収録された文字を使うと、<a href="../1_デモ_bluetooth/_index.html#protocol">高速文字</a>で送信します。そのときのデータ量は文字列によって変わります。</p>
+  </details>
+</section>
 
 <h2 id="build">開発者向けの再ビルド</h2>
 <p>通常の転送では、リモコンが同梱の <code>esp32dsp-USB.zip</code> を直接検証します。解凍やSDへのコピーは不要です。</p>

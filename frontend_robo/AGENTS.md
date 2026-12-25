@@ -12,23 +12,24 @@
 
 ## 機器に通じる言葉を選ぶ
 
-利用者が AI に「右腕を上げて」と言うとき、機器名も「右腕」なら、翻訳や別名への置き換えによる取り違えを減らせます。AiDiy ではこの理由から機器名・命令・引数・戻り値に日本語を推奨します。言語は自由です。左右の基準や可動範囲は機器の定義で確かめます。[共通プロトコル](./protocol/README.md) は共通メソッドと応答形式を英語で統一します。AiDiy の個別機器の命令は、停止も含め日本語で定義します。たとえば `executeCommand` で「走行部」に「停止」を渡します。機器の命令に略号や専用の英語メソッドを足しません。言語の規則は [共通仕様](./protocol/共通仕様.md)、車体への適用は [PieCar Direct](./piecar_direct/プロトコル.md) にまとめています。
+利用者が AI に「右腕を上げて」と言うとき、機器名も「右腕」なら、翻訳や別名への置き換えによる取り違えを減らせます。AiDiy ではこの理由から機器名・命令・引数・戻り値に日本語を推奨します。言語は自由です。左右の基準や可動範囲は機器の定義で確かめます。[共通プロトコル](./protocol/README.md) は共通メソッドと応答形式を英語で統一します。AiDiy の個別機器の命令は、停止も含め日本語で定義します。たとえば `executeCommand` で「走行部」に「停止」を渡します。機器の命令に略号や専用の英語メソッドを足しません。言語の規則は [共通仕様](./protocol/共通仕様.md)、車体への適用は [PieCar Wi-Fi](./piecar_wifi/プロトコル.md) にまとめています。
 
 ## ファイル構成
 
 | パス | 役割 |
 |---|---|
-| `_setup.py` / `_build.py` / `_cleanup.py` | Tiny:bit・PieCar BT・PieCar Direct・esp32dspの共通入口。各版を個別選択、`--auto` は全対象 |
-| `_robo_targets.py` / `piecar_bt/.piecar/` / `piecar_direct/.piecar/` | 対象振り分け・PieCar専用ビルド環境。配布ファイル、OSキャッシュと分離 |
-| `_robo_launcher.py` / `aidiy_tinybit` / `aidiy_piecar_bt` / `aidiy_piecar_direct` / `aidiy_esp32dsp` | 共通のランチャー登録と各機種の起動入口。Windows のローカル起動は同名の `.cmd`。Windows のリモコンから Tiny:bit と esp32dsp に USB 転送可能。esp32dsp は変更された領域だけを書き込み、4領域を照合する。全体バックアップは独立した操作 |
-| `piecar/` / `piecar_bt/` / `piecar_direct/` | 共通・メーカー資料 / Bluetooth実装 / Wi-Fi Direct実装。両版の共通素材と車体モジュールは `piecar/` |
+| `_setup.py` / `_build.py` / `_cleanup.py` | Tiny:bit・PieCar BT・PieCar Wi-Fi・esp32dspの共通入口。各版を個別選択、`--auto` は全対象 |
+| `_robo_targets.py` / `piecar_bt/.piecar/` / `piecar_wifi/.piecar/` | 対象振り分け・PieCar専用ビルド環境。配布ファイル、OSキャッシュと分離 |
+| `_robo_launcher.py` / `aidiy_tinybit` / `aidiy_piecar_bt` / `aidiy_piecar_wifi` / `aidiy_esp32dsp` | 共通のランチャー登録と各機種の起動入口。Windows のローカル起動は同名の `.cmd`。Windows のリモコンから Tiny:bit と esp32dsp に USB 転送可能。esp32dsp は変更された領域だけを書き込み、4領域を照合する。全体バックアップは独立した操作 |
+| `piecar/` / `piecar_bt/` / `piecar_wifi/` | 共通・メーカー資料 / Bluetooth実装 / Wi-Fi Direct実装。両版の共通素材と車体モジュールは `piecar/` |
 | `desktop/`, `_robo_electron.py` | 共通の Electron 起動・IPC・ウィンドウ操作・Bluetooth 選択・PieCar の SD 書き込み・Electron 配布 |
 | `tinybit/aidiy_tinybit/remote/`, `piecar_bt/aidiy_piecar_bt/remote/` | 同じ名前の `launch.cjs`、`main.cjs`、`index.html`、`remote.js`、`title.js` を持つ。車体・センサー・映像の機種別処理 |
 | `tinybit/aidiy_tinybit/firmware/` | 車体側 TypeScript と配布用 HEX、照合値。照合対象の HEX は Git の改行変換なしで保持する |
 | `tinybit/aidiy_tinybit/tinybit_plus.py` / `音声合成.py` | PC 側のファームウェア転送・音声処理 |
 | `tinybit/.tinybit/` | 専用の生成物。仮想環境、依存、Electron、ビルドの一時作業。ソース管理対象外 |
 | `tinybit/0_hardware/`〜`3_プログラムガイド/` | ハードウェア、メーカー提供のデモと参考資料。第三者の著作権表示と利用条件を保持する |
-| `esp32dsp/0_hardware/`〜`3_プログラムガイド/` | ideaspark 2.8インチTouch版の販売元・付属資料、Bluetooth、表示デモ、AiDiyの導入と操作 |
+| [`piecar/0_hardware/`〜`3_プログラムガイド/`](./piecar/_index.html) | 車体、接続デモ（1A Bluetooth・1B Wi-Fi）、カメラ、運転と停止・Python。版別の準備と操作は `piecar_bt/`・`piecar_wifi/` |
+| [`esp32dsp/0_hardware/`〜`3_プログラムガイド/`](./esp32dsp/_index.html) | ideaspark 2.8インチTouch版の販売元・付属資料、Bluetooth、表示とタッチのデモ、USB転送とプログラムの練習 |
 
 ## 変更時の確認
 
@@ -47,6 +48,6 @@ PC リモコンは各機種とも Electron。共通の起動チェック、Bluet
 
 PieCar BT / Direct の通常ビルドは [共通処理](./piecar/sd_image.py) で入力と生成物を機種別に確認し、変更・不足時だけ起動イメージを作り直す。組み込みファイルを追加する場合は各版の `_build_sd.py` の `image_sources()` にも含める。`--replace` は強制再作成、`--check` は全体照合のみ。実媒体への書き込みは Windows リモコンでの選択・消去確認後だけ行う。[SD 作成手順](./piecar/README.md#起動用sdの作成) を参照。
 
-3機種の押下入力は `desktop/drive-hold.js` を共用する。Direct は「走行部／走行を保持」、同じ動作の `renewAction`、「走行部／停止」を分離する。Bluetooth の機種の短い指令は Direct に流用しない。通信確認だけで走行期限を延長せず、約2秒の期限後に届いた更新で発進させない。
+3機種の押下入力は `desktop/drive-hold.js` を共用する。PieCar Wi-Fi のリモコンと AI は同じ「走行部／走行」に左輪推力・右輪推力・走行秒数を渡す。ボタンは引数の組を選ぶだけとし、リモコン専用の命令は設けない。継続には共通の `renewAction`、停止には「走行部／停止」を使う。Bluetooth の短い指令は Wi-Fi 版に流用しない。通信確認だけで走行期限を延長せず、約2秒の期限後に届いた更新で発進させない。
 
 通常のリモコン起動は AIDE / Code と同じく Electron の画面表示完了後にコマンドラインへ戻る。明示的に終了まで待つときだけ `--foreground` / `--wait` を指定する。

@@ -17,33 +17,40 @@ def cm_from_pulse(seconds):
 
 class OsoyooSensors:
     def __init__(self, clock=monotonic):
-        from gpiozero import DigitalInputDevice, OutputDevice
+        from gpiozero import DigitalInputDevice, InputDevice, OutputDevice
 
         self.clock = clock
         self.lock = Lock()
-        self.triggered = self.rise = self.last = None
-        self.ping_aborted = False
+        self.triggered = self.start_tick = self.rise = self.last = None
         with ExitStack() as scope:
             self.lines = [scope.enter_context(DigitalInputDevice(pin, pull_up=False)) for pin in LINE_GPIO]
             self.trig = scope.enter_context(OutputDevice(20, initial_value=False))
-            self.echo = scope.enter_context(DigitalInputDevice(21, pull_up=False))
-            self.echo.when_activated = self._rise
-            self.echo.when_deactivated = self._fall
+            self.echo = scope.enter_context(InputDevice(21, pull_up=False))
+            self.echo.pin.bounce = None
+            self.echo.pin.edges = "both"
+            self.echo.pin.when_changed = self._echo_changed
             self.cleanup = scope.pop_all()
 
-    def _rise(self):
+    def _echo_changed(self, ticks, level):
+        # lgpio がまとめて通知した場合も、信号の幅は GPIO の時刻同士で測る。
         with self.lock:
-            now = self.clock()
-            if not self.ping_aborted and self.triggered is not None and now - self.triggered <= ECHO_WINDOW:
-                self.rise = now
-
-    def _fall(self):
-        with self.lock:
-            now = self.clock()
-            if self.rise is not None and now - self.triggered <= ECHO_WINDOW:
-                distance = cm_from_pulse(now - self.rise)
-                self.last = (now, distance) if distance is not None else None
-            self.rise = None
+            if self.start_tick is None:
+                return
+            diff = self.echo.pin_factory.ticks_diff
+            elapsed = diff(ticks, self.start_tick)
+            if not 0 <= elapsed <= ECHO_WINDOW:
+                return
+            if level == 1 and self.rise is None:
+                self.rise = ticks
+                return
+            if level == 0 and self.rise is not None:
+                width = diff(ticks, self.rise)
+                distance = cm_from_pulse(width)
+                # 遅延した通知の受信時刻で測定の有効期間を延ばさない。
+                if distance is not None:
+                    self.last = (self.triggered + elapsed, distance, width * 1_000_000)
+            # 1 回の送信に 1 組。二重の立ち上がりや不完全な応答もここで打ち切る。
+            self.start_tick = self.rise = None
 
     def update(self):
         now = self.clock()
@@ -54,7 +61,7 @@ class OsoyooSensors:
             if self.last is not None and self.triggered is not None and self.last[0] < self.triggered:
                 self.last = None
             self.triggered, self.rise = now, None
-            self.ping_aborted = False
+            self.start_tick = self.echo.pin_factory.ticks()
         try:
             self.trig.on()
             try:
@@ -63,7 +70,7 @@ class OsoyooSensors:
                 self.trig.off()
         except OSError:
             with self.lock:
-                self.last = None
+                self.start_tick = self.rise = self.last = None
 
     def read(self):
         lines = []
@@ -76,13 +83,13 @@ class OsoyooSensors:
             age = self.clock() - self.last[0] if self.last is not None else None
             fresh = age is not None and 0 <= age <= STALE
             distance = self.last[1] if fresh else None
-        return Reading(distance, "".join(lines), round(age * 1000) if fresh else None)
+            echo_us = self.last[2] if fresh and len(self.last) == 3 else None
+        return Reading(distance, "".join(lines), round(age * 1000) if fresh else None, echo_us)
 
     def reset_distance(self):
         with self.lock:
             # 中断したパルスの応答は無視し、次の測定までの間隔は維持する。
-            self.rise = self.last = None
-            self.ping_aborted = True
+            self.start_tick = self.rise = self.last = None
             self.trig.off()
 
     def close(self):

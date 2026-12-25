@@ -12,9 +12,9 @@
 <nav aria-label="資料一覧">
 <a href="_index.html" aria-current="page">総合ガイド</a>
 <a href="0_hardware/_index.html">本体とSD</a>
-<a href="1_通信_bluetooth/_index.html">Bluetooth</a>
-<a href="2_表示デモ/_index.html">表示デモ</a>
-<a href="3_プログラムガイド/_index.html">プログラム転送</a>
+<a href="1_デモ_bluetooth/_index.html">Bluetooth</a>
+<a href="2_デモ_display/_index.html">表示デモ</a>
+<a href="3_プログラムガイド/_index.html">プログラムガイド</a>
 <a href="aidiy_esp32dsp/_index.html">リモコン</a>
 </nav></div></header>
 <main id="top" class="overview">
@@ -23,10 +23,10 @@
     <p class="eyebrow">日本語スタートガイド</p>
     <h1 id="intro">ESP32 <span>Display</span></h1>
     <h2>手元の液晶に文字と画像を表示する</h2>
-    <p>初回はUSBで本体にAiDiy版を書き込みます。準備ができたら、Bluetoothでパソコンから好きな文字や写真を送れます。</p>
+    <p>ideaspark 2.8インチ Touch版で、パソコンから送った文字や写真を表示します。本体が手元にないときは、リモコンの入力プレビューで色や向きを試せます。</p>
     <div class="links">
-      <a href="aidiy_esp32dsp/_index.html#pc">初回の準備を始める →</a>
-      <a href="aidiy_esp32dsp/_index.html#connect">接続して表示する</a>
+      <a href="0_hardware/_index.html">本体とUSBを確認する →</a>
+      <a href="1_デモ_bluetooth/_index.html">接続して表示する</a>
     </div>
   </div>
   <figure class="device">
@@ -35,13 +35,14 @@
   </figure>
 </section>
 
-<h2 id="guides">目的から選ぶ</h2>
+<h2 id="guides">ESP32 Display の日本語ガイド</h2>
 <div class="topics">
   <a href="0_hardware/_index.html"><span>0　HARDWARE</span><b>本体とSDカード</b><small>USB端子、CH340、配線図と出荷時の控えを確認します。</small></a>
-  <a href="1_通信_bluetooth/_index.html"><span>1　BLUETOOTH</span><b>Bluetooth接続</b><small>機器名を選んで接続します。番号の入力は不要です。</small></a>
-  <a href="2_表示デモ/_index.html"><span>2　DISPLAY</span><b>表示とタッチ操作</b><small>色・向きの確認、5点のタッチ補正とゲームを試せます。</small></a>
-  <a href="3_プログラムガイド/_index.html"><span>3　PROGRAM</span><b>プログラム転送</b><small>USBでAiDiy版を書き込み、転送結果を照合します。</small></a>
+  <a href="1_デモ_bluetooth/_index.html"><span>1　BLUETOOTH</span><b>Bluetooth接続</b><small>本体を選び、短いメッセージを液晶に表示します。</small></a>
+  <a href="2_デモ_display/_index.html"><span>2　DISPLAY</span><b>表示とタッチ操作</b><small>色・向きの確認、5点のタッチ補正とゲームを試せます。</small></a>
+  <a href="3_プログラムガイド/_index.html"><span>3　PROGRAM</span><b>プログラムガイド</b><small>USB転送の手順と、PCだけで試せる送信データの練習です。</small></a>
 </div>
+<p><b>初回は</b> 0 で本体を確認し、<a href="aidiy_esp32dsp/_index.html#pc">PCを準備</a>します。メーカーのデモが動いている場合は <a href="3_プログラムガイド/_index.html#transfer">3 のUSB転送</a>を済ませてから 1 と 2 に進みます。</p>
 
 <section class="remote-link" id="remote">
   <div>
@@ -56,8 +57,8 @@
 <h2>初回に確認しておくこと</h2>
 <dl>
   <dt>USBで認識できない</dt><dd>電源が入っていても通信できない場合があります。<a href="0_hardware/_index.html#usb">Windowsの表示別に確認する</a></dd>
-  <dt>出荷時に戻す備え</dt><dd>最初のバックアップを付属microSDとPCに保管しています。<a href="0_hardware/初回設定メモ.html#backup">保存先と照合値を見る</a></dd>
-  <dt>メーカーの資料</dt><dd><a href="3_プログラムガイド/メーカー資料/チュートリアル - はじめに.pdf">日本語説明書</a>　<a href="0_hardware/メーカー資料/ピン参照.pdf">ピン参照</a>　<a href="2_表示デモ/_index.html#samples">メーカーのサンプル</a></dd>
+  <dt>出荷時に戻す備え</dt><dd>転送前に<a href="3_プログラムガイド/_index.html#backup">本体のバックアップ</a>を取ります。<a href="0_hardware/初回設定メモ.html#backup">確認した個体の保存例と照合値</a></dd>
+  <dt>メーカーの資料</dt><dd><a href="3_プログラムガイド/メーカー資料/チュートリアル - はじめに.pdf">日本語説明書</a>　<a href="0_hardware/メーカー資料/ピン参照.pdf">ピン参照</a>　<a href="2_デモ_display/_index.html#samples">メーカーのサンプル</a></dd>
 </dl>
 </main>
 <footer><a href="#top">ページの先頭へ ↑</a><a href="https://github.com/GJKJ/ESP3228LCD">www.github.com/GJKJ/ESP3228LCD ↗</a></footer>

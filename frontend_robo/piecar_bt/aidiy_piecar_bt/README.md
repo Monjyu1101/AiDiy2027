@@ -27,7 +27,7 @@ Wi-Fi や IP 設定は不要です。新しい Pi は最大160×100のカラーJ
 ## 画面なしで起動する
 
 1. [Raspberry Pi 3 Model B](https://www.raspberrypi.com/products/raspberry-pi-3-model-b/) と [V4.0 の車体・配線・電圧](../../piecar/0_hardware/写真と基板の見分け方.md)を照合します。**初回は車輪を浮かせ、手や配線を離し、すぐ電源を切れる場所で試してください。** Pi は内蔵 Bluetooth LE を使います。操作する PC にも Bluetooth LE が必要です。
-2. 車体の広告名とWindowsの検索名は **AiDiy PieCar BT** です。[通信仕様](../1_通信_bluetooth/README.md) の必須機能が揃った車体を使います。起動イメージの作成・更新は `frontend_robo/piecar_bt` で `python _build.py` を実行します。カードの作成は次のいずれかで行います。**選択したカードのデータは消えます。** Windows が Linux 領域のフォーマットを求めた場合はキャンセルします。
+2. 車体の広告名とWindowsの検索名は **AiDiy PieCar BT** です。[通信仕様](../../piecar/1_デモ_bluetooth/README.md) の必須機能が揃った車体を使います。起動イメージの作成・更新は `frontend_robo/piecar_bt` で `python _build.py` を実行します。カードの作成は次のいずれかで行います。**選択したカードのデータは消えます。** Windows が Linux 領域のフォーマットを求めた場合はキャンセルします。
    - Windows の `aidiy_piecar_bt` では右下の「SD書き込み」から[対象ドライブを選び、書き込みと照合](../../piecar/README.md#windows-での書き込み)を行います。
    - [Raspberry Pi Imager](https://www.raspberrypi.com/software/) でカスタムイメージと書き込み先の microSD を選び、OS カスタマイズをスキップして書き込み・検証します。
    - [Win32 Disk Imager 1.0](https://sourceforge.net/projects/win32diskimager/) では「Image File」に上記の起動用 `.img` を指定します。「Device」が対象の microSD であることを確認して「Write」を押し、完了後に「Verify Only」で照合します。「Read」はカードからファイルに読み出す操作です。
@@ -133,7 +133,7 @@ python3 -m venv --system-site-packages .venv
 .venv/bin/python piecar_ble.py --pairing
 ```
 
-続きは[写真付き導入・操作ガイド](../3_プログラムガイド/導入と操作.md)へ。走行は既定で模擬、GPIOは明示指定のときだけ使用します。イメージは起動用ではなく、公式OSも既存SDも書き換えません。
+続きは[写真付き導入・操作ガイド](./導入と操作.md)へ。走行は既定で模擬、GPIOは明示指定のときだけ使用します。イメージは起動用ではなく、公式OSも既存SDも書き換えません。
 
 ### 車載カメラの左右操作（任意）
 

@@ -21,7 +21,7 @@ BASE = "https://downloads.raspberrypi.com/raspios_lite_armhf/images/raspios_lite
 SHA = "e6cf74d7dc6eed69aa6a5f4761296c33af87a4cbe4865ee2bf61e98d54c13d7a"
 PARTITIONS = ((0x0C, 16384, 1048576), (0x83, 1064960, 4440064))
 IMAGE_BYTES = (PARTITIONS[1][1] + PARTITIONS[1][2]) * 512
-PRODUCTS = {"piecar_bt": "aidiy-piecar-sd-v4", "piecar_direct": "aidiy-piecar-direct-sd-v1"}
+PRODUCTS = {"piecar_bt": "aidiy-piecar-sd-v4", "piecar_wifi": "aidiy-piecar-wifi-sd-v1"}
 CHUNK = 2**20
 
 
@@ -276,14 +276,14 @@ def checked_manifest(image):
             or not isinstance(sha, str) or not re.fullmatch("[a-f0-9]{64}", sha)
             or checksum.read_text(encoding="utf-8").strip() != f"{sha}  {image.name}"):
         raise ValueError("イメージの機種または照合情報が一致しません。")
-    if image.stem == "piecar_direct":
+    if image.stem == "piecar_wifi":
         expected = direct_protocol()
         if any(info.get(k) != v for k, v in expected.items()):
             reason = ("プロトコル情報がありません" if not expected.keys() <= info.keys()
                       else "プロトコルが一致しません")
             raise ValueError(
                 f"既存の Direct 起動イメージの{reason}。必要な仕様は {expected['protocol']} {expected['version']} です。"
-                "frontend_robo で python _build.py --target piecar-direct を実行してください。"
+                "frontend_robo で python _build.py --target piecar-wifi を実行してください。"
             )
     return info
 

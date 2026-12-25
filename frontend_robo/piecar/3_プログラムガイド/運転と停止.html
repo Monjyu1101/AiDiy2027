@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>運転と停止のしくみ ｜ PieCar</title>
+  <link rel="stylesheet" href="../guide.css">
+  <style>
+    .pad, .line { display: grid; gap: 8px; text-align: center }
+    .pad { grid-template-columns: repeat(3, 1fr); max-width: 460px; margin: 18px auto }
+    .pad div { padding: 9px 3px; border-radius: 8px; background: #edf4fc }
+    .pad div:last-child { grid-column: 2 }
+    .pad b { display: block }
+    .pad .stop { color: #942d23; background: #ffede8 }
+    .pad kbd { background: white; font-size: 14px; padding: 0 4px }
+    #demo { background: #edf4fc; padding: clamp(12px, 3vw, 20px); border-radius: 12px }
+    #demo p { margin-top: 0 }
+    #demo label, button { cursor: pointer }
+    #demo input { accent-color: var(--blue) }
+    #distance { flex: 1; min-width: 110px; height: 28px }
+    #value, #reading { font: bold 18px/1.7 Consolas, Meiryo, monospace }
+    #value { min-width: 8ch; text-align: right }
+    .line { grid-template-columns: repeat(5, 1fr); margin: 10px 0 16px }
+    button { font: inherit; font-weight: bold; font-size: 14px; min-height: 42px;
+      border: 1px solid #9cb5cf; border-radius: 8px; background: white; color: var(--blue); padding: 7px 12px }
+    button:hover { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue) }
+    .line button { color: var(--ink); padding: 6px 2px }
+    .line button[data-value="1"] { background: #12263c; color: white }
+    .line button[data-value="-"] { background: #dce5ee; border-style: dashed }
+    .line b { display: block; font: bold 20px/1.5 Consolas, Meiryo, monospace }
+    #result { display: block; background: white; border-left: 4px solid var(--blue); margin-top: 14px; padding: 10px 14px }
+    #result.blocked { background: #fff3dc; border-color: #db8b20; color: #703e07 }
+    #reading { display: block; letter-spacing: .12em }
+    @media (max-width: 500px) {
+      .pad, .line { gap: 5px }
+      .pad div, .line button { font-size: 13px }
+      #demo .links { gap: 8px }
+    }
+    @media print { #demo { display: none } }
+  </style>
+</head>
+<body>
+<main id="top">
+  <header><a href="../_index.html">← PieCar 総合ガイド</a><b>Bluetooth・Direct 共通　｜　運転</b></header>
+  <h1>運転と停止のしくみ</h1>
+  <p class="lead">左折と左回転は、左の車輪の動きが違います。キーの配置を見ながら確かめましょう。下の練習では、車体につながずに距離と黒線の値を変えられます。</p>
+  <nav aria-label="このページの目次">
+    <a href="#remote">キーの配置</a>
+    <a href="#sensors">停止条件を試す</a>
+    <a href="#stop">停止操作</a>
+    <a href="#speed">速度設定</a>
+  </nav>
+
+  <section id="remote">
+    <h2>方向ボタンとキーの配置</h2>
+    <p>リモコンではボタンやキーを押している間だけ走り、離すと止まります。タイヤから手や配線を離し、最初は低速で確認してください。</p>
+    <div class="pad" role="group" aria-label="リモコンのキー配置図">
+      <div><b>左回転</b><kbd>Q</kbd></div>
+      <div><b>前進</b><kbd>↑</kbd> <kbd>W</kbd></div>
+      <div><b>右回転</b><kbd>E</kbd></div>
+      <div><b>左折</b><kbd>←</kbd> <kbd>A</kbd></div>
+      <div class="stop"><b>停止</b><kbd>Space</kbd></div>
+      <div><b>右折</b><kbd>→</kbd> <kbd>D</kbd></div>
+      <div><b>後退</b><kbd>↓</kbd> <kbd>S</kbd></div>
+    </div>
+    <p><b>左折</b>は左輪を止め、右輪だけを前に回して曲がります。<b>左回転</b>は左輪を後ろ、右輪を前に回し、車体の中心付近で向きを変えます。右側は左右が逆になります。</p>
+  </section>
+
+  <section id="sensors">
+    <div class="tag">練習　｜　実機不要</div>
+    <h2>どんなときに止まる？</h2>
+    <p>ラインセンサーは車体の後ろから進行方向に向かって左から 5 点。黒は <b>1</b>、白は <b>0</b>、読めない点は <b>−</b> です。</p>
+    <div id="demo" hidden>
+      <p>距離を 2 cm に近づけたり、5 点すべてを黒にしたりしてみましょう。ここで変わるのは説明の表示だけです。</p>
+      <div class="links">
+        <label for="distance"><b>前方距離</b></label>
+        <input id="distance" type="range" min="1" max="20" step="0.5" value="12">
+        <output id="value" for="distance"></output>
+        <label><input id="unknown" type="checkbox"> 未取得</label>
+      </div>
+      <h3>ラインの色を変える</h3>
+      <div id="line" class="line" role="group" aria-label="左から順に 5 点。押すたびに白、黒、未取得と切り替え"></div>
+      <div class="links">
+        <button type="button" id="black">全点を黒に</button>
+        <button type="button" id="reset">初期値に戻す</button>
+        <span>各点を押すと白 → 黒 → 未取得の順に変わります。</span>
+      </div>
+      <output id="result" aria-live="polite" aria-atomic="true"><b id="reading"></b><span id="reason"></span></output>
+    </div>
+    <table>
+      <thead><tr><th scope="col">センサーの値</th><th scope="col">通常走行での停止判定</th></tr></thead>
+      <tbody>
+        <tr><th scope="row"><code>11111</code></th><td>全点が黒。後退も含めて全方向が止まります。</td></tr>
+        <tr><th scope="row">前方 2 cm 以内</th><td>全点黒でなければ後退以外が止まります。後方の距離は測っていません。</td></tr>
+        <tr><th scope="row">未取得</th><td>Wi-Fi 版は距離かラインの読み取りが欠けると走行を止めます。Bluetooth 版は取得できた値で判定します。</td></tr>
+      </tbody>
+    </table>
+    <div role="note">センサーは接触や転落を確実に防ぐ装置ではありません。実車用 SD では、車両ブート時に少し車輪が動きます。この起動確認にはセンサーの判定を使いません。</div>
+  </section>
+
+  <section id="stop">
+    <h2>停止操作を使い分ける</h2>
+    <p>どちらの版でも指を離すか「停止」を押します。走行中は約 1 秒ごとに押下状態を送り、更新が途切れると Pi 側で約 2 秒以内に停止するしくみです。通信確認だけで走行時間は延びません。</p>
+    <dl>
+      <dt>Bluetooth 版</dt>
+      <dd><kbd>Space</kbd> と <kbd>Esc</kbd> で走行を停止します。車載映像は押している間止まるため、車体と周囲を直接確認します。</dd>
+      <dt>Wi-Fi Direct 版</dt>
+      <dd><kbd>Space</kbd> は走行停止、<kbd>Esc</kbd> は全体停止、<kbd>Shift</kbd> ＋ <kbd>Esc</kbd> は強制停止です。強制停止した接続では再発進できません。映像や操作通信が途切れても停止します。</dd>
+    </dl>
+    <p>停止後は原因を確認してから押し直します。車輪の動きを目で確かめ、いつでも電源を切れる状態にしてください。</p>
+  </section>
+
+  <section id="speed">
+    <h2>低速・中速・高速の設定</h2>
+    <p>初期値は低速 25%、中速 28%、高速 31% です。これはモーターに送る出力率（PWM）です。電池や路面で実際の速さは変わり、初期値は実走行では未調整です。</p>
+    <details>
+      <summary>出力率を変更する場合</summary>
+      <p>BT と Direct の両方が接続時に <code>~/.aidiy/frontend_robo/piecar_speed.json</code> を読み込みます。初回は次の内容で作成されます。</p>
+      <pre><code>{
+  "低速": 25,
+  "中速": 28,
+  "高速": 31
+}</code></pre>
+      <p>停止して切断後に、1 から 31 の整数で低速から順に大きくなるよう指定し、再接続します。値が重複するなど設定に誤りがあると接続は中止されます。両版ともリモコンでの走行に使い、接続前の起動動作には使いません。</p>
+    </details>
+  </section>
+
+  <div class="links next">
+    <a href="../../piecar_bt/aidiy_piecar_bt/_index.html">Bluetooth リモコンへ</a>
+    <a href="../../piecar_wifi/aidiy_piecar_wifi/_index.html">Wi-Fi Direct リモコンへ</a>
+  </div>
+  <script>
+    // 解説用。車体やリモコンには接続しない。
+    const get = id => document.getElementById(id);
+    const distance = get("distance");
+    const unknown = get("unknown");
+    const initial = "00100";
+    const points = Array.from(initial);
+    const colors = { "0": "白", "1": "黒", "-": "未取得" };
+    const buttons = ["左端", "左", "中央", "右", "右端"].map((name, i) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.append(name, document.createElement("b"));
+      button.onclick = () => {
+        points[i] = { "0": "1", "1": "-", "-": "0" }[points[i]];
+        update();
+      };
+      get("line").append(button);
+      return button;
+    });
+
+    function update() {
+      const lines = points.join("");
+      const black = lines === "11111";
+      const near = !unknown.checked && distance.valueAsNumber <= 2;
+      distance.disabled = unknown.checked;
+      get("value").textContent = unknown.checked ? "未取得" : distance.valueAsNumber.toFixed(1) + " cm";
+      points.forEach((value, i) => {
+        const button = buttons[i];
+        button.dataset.value = value;
+        button.lastChild.textContent = value;
+        button.setAttribute("aria-label", button.firstChild.data + " " + value + "　" + colors[value]);
+      });
+      get("reading").textContent = lines;
+      const missing = unknown.checked || lines.includes("-");
+      get("result").classList.toggle("blocked", black || near || missing);
+      get("reason").textContent = black ? "全点が黒のため、全方向で停止します。" :
+        missing ? "未取得の値があります。Wi-Fi 版は停止し、Bluetooth 版は取得できた値で判定します。" :
+        near ? "前方 2 cm 以内のため、後退以外は停止します。" :
+        "距離とラインによる停止条件には該当しません。";
+    }
+    distance.oninput = unknown.onchange = update;
+    get("black").onclick = () => { points.fill("1"); update(); };
+    get("reset").onclick = () => {
+      points.splice(0, points.length, ...initial);
+      distance.value = distance.defaultValue;
+      unknown.checked = false;
+      update();
+    };
+    update();
+    get("demo").hidden = false;
+  </script>
+  <footer>
+    <a href="../_index.html">← PieCar 総合ガイド</a>
+    <a href="_index.html">Python で確かめる</a>
+    <a href="#top">ページ上部へ ↑</a>
+  </footer>
+</main>
+</body>
+</html>

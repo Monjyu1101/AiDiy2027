@@ -14,7 +14,7 @@ from _robo_electron import check_closed, node_tools, prepare, setup_reuse
 import _robo_launcher as launcher
 from _robo_messages import ROBO_TITLE, USB_PROGRAM_INFO, error, header, info, ok, warn
 from esp32dsp.tools import setup as setup_esp32dsp
-from _robo_targets import 対象引数, 対象確認, 選択処理, setup_piecar, setup_piecar_direct
+from _robo_targets import 対象引数, 対象確認, 選択処理, setup_piecar, setup_piecar_wifi
 製品 = Path(__file__).resolve().parent / "tinybit"
 環境 = 製品 / ".tinybit"
 所有印 = 環境 / ".owner"
@@ -110,7 +110,7 @@ if __name__ == "__main__":
         info("対象が選択されていないため、何も実行しません。")
         sys.exit(0)
     try:
-        選択処理(target, setup, setup_piecar, setup_piecar_direct, setup_esp32dsp, operation="セットアップ")
+        選択処理(target, setup, setup_piecar, setup_piecar_wifi, setup_esp32dsp, operation="セットアップ")
     except ValueError as 例外:
         error(f"セットアップに失敗しました: {例外}")
         sys.exit(1)

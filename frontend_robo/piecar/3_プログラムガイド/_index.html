@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Python で停止条件を調べる ｜ PieCar</title>
+  <link rel="stylesheet" href="../guide.css">
+</head>
+<body>
+<main id="top">
+  <header><a href="../_index.html">← PieCar 総合ガイド</a><b>PieCar　｜　3　プログラム</b></header>
+  <h1>Python で停止条件を調べる</h1>
+  <p class="lead">パソコンだけで、距離やラインの値を変えて停止判定を確かめます。実際の車輪や無線は使いません。<a href="運転と停止.html#sensors">先に画面で試す →</a></p>
+  <nav aria-label="このページの目次">
+    <a href="#start">準備</a>
+    <a href="#experiment">入力例</a>
+    <a href="#files">プログラムの場所</a>
+    <a href="#official">公式教材</a>
+  </nav>
+
+  <section id="start">
+    <div class="tag">手順 1</div>
+    <h2>共通の車体プログラムを読み込む</h2>
+    <p>Python 3.10 以上で試せます。エクスプローラーで <b>frontend_robo/piecar/raspi</b> を開き、「ターミナルで開く」を選んで次のコマンドを入力します。</p>
+    <pre><code>python -B</code></pre>
+    <p><code>&gt;&gt;&gt;</code> が出たら次の 1 行を入力します。<code>Reading</code> は、1 回分のセンサー値を表します。</p>
+    <pre><code>from piecar_control import Reading, SENSOR_STOP</code></pre>
+    <p class="note">モジュールが見つからない場合は、<a href="../raspi/piecar_control.py">piecar_control.py</a> があるフォルダでターミナルを開いたか確認します。</p>
+  </section>
+
+  <section id="experiment">
+    <div class="tag">手順 2</div>
+    <h2>前に物があるときと、黒線の上を比べる</h2>
+    <p>次は前方 1.5 cm に物があり、中央の 1 点だけが黒の例です。<code>block</code> は指定した向きで停止する理由を返します。ここで使う F は前進、B は後退を表すプログラム内部の記号です。</p>
+    <pre><code>値 = Reading(distance=1.5, lines="00100")
+print(SENSOR_STOP.get(値.block("F"), "該当なし"))
+print(SENSOR_STOP.get(値.block("B"), "該当なし"))</code></pre>
+    <p><b>結果</b>　1 行目は「前方2cm以内」、2 行目は「該当なし」です。後退のときは前方距離で止めないためです。後ろに何があるかは測っていません。</p>
+    <h3>次は 5 点すべてを黒にします</h3>
+    <pre><code>値 = Reading(distance=1.5, lines="11111")
+print(SENSOR_STOP.get(値.block("B"), "該当なし"))</code></pre>
+    <p><b>結果</b>　今度は後退でも「ライン全点黒」と出ます。距離を 10 cm に変えても、全点黒なら同じ結果になります。</p>
+    <details>
+      <summary>練習問題　距離がちょうど 2 cm なら？</summary>
+      <p><code>lines="00100"</code> に戻し、<code>distance=2.0</code> と <code>distance=2.1</code> で前進の判定を比べます。2.0 は停止の対象です。2.1 ではこの距離条件には該当しません。</p>
+    </details>
+    <p>終了するときは <code>exit()</code> と入力します。</p>
+  </section>
+
+  <section id="files">
+    <h2>プログラムの場所</h2>
+    <table>
+      <thead><tr><th scope="col">役割</th><th scope="col">参照先</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">両版共通</th><td><a href="../raspi/piecar_sensors.py">距離とラインの測定</a>、<a href="../raspi/piecar_control.py">停止判定</a>、<a href="../raspi/piecar_monitor.py">液晶の描画</a></td></tr>
+        <tr><th scope="row">Bluetooth</th><td><a href="../../piecar_bt/aidiy_piecar_bt/raspi/piecar_ble.py">Pi の Bluetooth 処理</a>、<a href="../1_デモ_bluetooth/_index.html#commands">通信記録の読み方</a>、<a href="../../piecar_bt/sd/piecar_boot.py">起動処理</a></td></tr>
+        <tr><th scope="row">Wi-Fi Direct</th><td><a href="../../piecar_wifi/raspi/commands.json">機器と命令の定義</a>、<a href="../../piecar_wifi/raspi/機器/走行部.py">走行部の変換</a>、<a href="../../piecar_wifi/raspi/direct_methods.py">指示の照合</a></td></tr>
+      </tbody>
+    </table>
+    <details>
+      <summary>Direct 版の停止命令を読む</summary>
+      <p>AiDiy Robo 0.10.0 では操作する機器、命令、引数を分けます。例えば走行部に停止を指示するときは次の形です。下は通信内容の例で、画面からは送信しません。</p>
+      <pre><code>{"id":14,"method":"executeCommand","device":"走行部","command":"停止","params":{}}</code></pre>
+      <p>リモコンも AI も「走行部」の「走行」に左右の推力と時間を渡します。例えば、左 0.50、右 0.45 なら緩く右に曲がります。左右を入れ替えると左カーブです。</p>
+      <pre><code>{"id":15,"method":"executeCommand","device":"走行部","command":"走行","sync":31,"params":{"左輪推力":0.5,"右輪推力":0.45,"走行秒数":0.5}}</code></pre>
+      <p>上の同期番号は説明用です。実際の操作では、直近の映像を確認した制御プログラムが車両から受け取ります。</p>
+      <p>「走行部」の「停止」、「車体」の「全体停止」、「車体」の「強制停止」では対象と再開の条件が変わります。<a href="../../piecar_wifi/aidiy_piecar_wifi/_index.html#remote">リモコンのキーとの対応</a>を確認できます。</p>
+    </details>
+    <div role="note" class="info">この練習で確認できるのはプログラムの判定です。実センサーの向きや車輪の回転は別に確認します。</div>
+  </section>
+
+  <section id="official">
+    <h2>メーカーのサンプルを読む</h2>
+    <p><a href="../0_hardware/_index.html#boards">基板の版を照合</a>してから、対応する公式教材を選びます。V4.0 の基本走行の例は <code>picar-basic4.py</code> です。純正サンプルと AiDiy を同時に起動しないでください。</p>
+    <div class="links">
+      <a href="https://osoyoo.com/2023/03/09/raspberry-pi-robot-car-v4-0-lesson-1-basic-installation-and-movement/">V4.0 の基本走行 ↗</a>
+      <a href="https://osoyoo.com/2022/07/21/osoyoo-raspberry-pi-car-v2-1-lesson-1-basic-install-and-coding-gpio-pca9685-python/">V2.1 の基本走行 ↗</a>
+      <a href="../1_デモ_wifi/_index.html#osoyoo">純正のスマホ操作</a>
+    </div>
+  </section>
+  <footer>
+    <a href="../_index.html">← PieCar 総合ガイド</a>
+    <a href="../../piecar_bt/aidiy_piecar_bt/_index.html">Bluetooth 版の操作</a><a href="../../piecar_wifi/aidiy_piecar_wifi/_index.html">Direct 版の操作</a>
+    <a href="#top">ページ上部へ ↑</a>
+  </footer>
+</main>
+</body>
+</html>

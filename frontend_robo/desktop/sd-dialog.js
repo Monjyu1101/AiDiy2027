@@ -95,8 +95,8 @@
       if (!result?.done) throw Error(result?.error || 'ドライブを選び直してください。')
       let detail = 'Windows で安全に取り外してください。'
       if (result.configured === true) {
-        detail = '初回設定済み（実車・手動走行／日本・11ch）\n' + detail +
-          '\n車輪を浮かせて起動し、自動再起動後に「Wi-Fi Direct で接続」を押してください。'
+        detail = '初回設定済み（実車・手動走行／日本・チャンネル自動）\n' + detail +
+          '\n車両ブート時に少し車輪が動きます。自動再起動後に「Wi-Fi Direct で接続」を押してください。'
       }
       message('書き込みと読み戻し照合が完了しました。\n' + detail +
         '\nフォーマットを求められたらキャンセルします。', 'ok')

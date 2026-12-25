@@ -1,37 +1,43 @@
 # PieCar 共通・メーカー資料（実験的機能）
 
-**[写真付きの日本語スタートガイドを開く](./_index.html)**　ブラウザーで読める HTML です。セットアップ前でも車体の確認や [停止条件の練習](./運転と停止.html#sensors) ができます。
+**[日本語スタートガイドを開く](./_index.html)**　OSOYOO Raspberry Pi Robot Car V4.0（Model X ＋ PWM HAT V1.0）向けです。セットアップ前でもブラウザーで [停止条件の練習](./3_プログラムガイド/運転と停止.html#sensors) ができます。
 
-[車体と配線](./0_hardware/_index.html) ／ [液晶の配線と表示](./0_hardware/DIANN_ST7789.html) ／ [Bluetooth 版の準備](../piecar_bt/_index.html) ／ [Wi-Fi Direct 版の準備](../piecar_direct/_index.html) ／ [メーカー純正のスマホ操作](./1_通信_wifi/_index.html)
+## 資料の読み方
 
-OSOYOO Raspberry Pi Robot Car V4.0（Model X ＋ PWM HAT V1.0）向けです。使う通信方式に応じて、隣のフォルダの手順に進んでください。
+0 で車体と配線を確認します。1 は接続方法に応じて **1A（Bluetooth）か 1B（Wi-Fi）** を選びます。2 と 3 は両版共通です。
+
+| フォルダ | ブラウザーで開く | 関連資料 |
+| --- | --- | --- |
+| `0_hardware/` | [車体と配線](./0_hardware/_index.html) | [製品・組み立て](./0_hardware/README.md)、[写真と基板の見分け方](./0_hardware/写真と基板の見分け方.md)、[液晶の配線と表示](./0_hardware/DIANN_ST7789.html) |
+| `1_デモ_bluetooth/` | [1A　模擬モードで接続と停止を試す](./1_デモ_bluetooth/_index.html) | [BLE の通信仕様](./1_デモ_bluetooth/README.md)、[起動ログの読み方](./1_デモ_bluetooth/_index.html#log) |
+| `1_デモ_wifi/` | [1B　Wi-Fi Direct で映像を確認する](./1_デモ_wifi/_index.html) | [メーカー純正のスマホ操作](./1_デモ_wifi/_index.html#osoyoo)、[接続方式の違い](./1_デモ_wifi/README.md) |
+| `2_デモ_camera/` | [車載カメラと外部カメラ](./2_デモ_camera/_index.html) | [映像の受信仕様と確認方法](./2_デモ_camera/README.md) |
+| `3_プログラムガイド/` | [Python で停止条件を調べる](./3_プログラムガイド/_index.html) | [運転と停止](./3_プログラムガイド/運転と停止.html)、[実装とセルフテスト](./3_プログラムガイド/README.md) |
+
+## リモコンと起動用 SD
+
+**実車用 SD では、車両ブート時に少し車輪が動きます。** 起動確認の動きが止まったら接続します。準備とリモコンの操作は、使う版のガイドを開きます。
 
 | フォルダ | 内容・起動コマンド |
 | --- | --- |
-| `piecar/`（ここ） | メーカー情報、製品写真・基板の確認、両版共通の画面素材と車体制御。単独の起動コマンドはありません |
-| [`piecar_bt/`](../piecar_bt/README.md) | Bluetooth版。起動は `aidiy_piecar_bt`。起動用SDイメージとFAT32配布データの生成もこちら |
-| [`piecar_direct/`](../piecar_direct/README.md) | Windows Wi-Fi Direct（P2P）版。起動は `aidiy_piecar_direct`。BT版のSDイメージは使いません |
-
-- [製品・組み立て・配線の確認](./0_hardware/README.md)
-- [DIANN 液晶モニターの仕様と表示内容](./0_hardware/DIANN_ST7789.md) ／ [PWM HAT V1.0 配線図](./0_hardware/DIANN_ST7789_PWM_HAT配線図.svg)
-- [製品写真と基板の見分け方](./0_hardware/写真と基板の見分け方.md)
-- [メーカー純正の Wi-Fi / UDP 参考資料](./1_通信_wifi/README.md)。AiDiyのWi-Fi Directとは別方式です。
+| [`piecar_bt/`](../piecar_bt/README.md) | [Bluetooth 版の準備](../piecar_bt/_index.html) ／ [リモコンの操作](../piecar_bt/aidiy_piecar_bt/_index.html)　起動は `aidiy_piecar_bt` |
+| [`piecar_wifi/`](../piecar_wifi/README.md) | [Wi-Fi Direct 版の準備](../piecar_wifi/_index.html) ／ [リモコンの操作](../piecar_wifi/aidiy_piecar_wifi/_index.html)　Windows で `aidiy_piecar_wifi` または `aidiy_piecar` |
 
 共通素材は `assets/`、Piの共通車体モジュールは `raspi/` にあります。Electron環境と製品写真は各版の `.piecar/` に置きます。起動イメージの共通処理は `sd_image.py`、機種別の処理とコマンドは次の各フォルダにあります。
 
-各プロジェクトのスクリプト（直接実行可）:
+各版のフォルダから次のスクリプトを直接実行できます。
 
 | 版 | setup | build | cleanup |
 | --- | --- | --- | --- |
 | BT | [_setup.py](../piecar_bt/_setup.py) | [_build.py](../piecar_bt/_build.py) | [_cleanup.py](../piecar_bt/_cleanup.py) |
-| Direct | [_setup.py](../piecar_direct/_setup.py) | [_build.py](../piecar_direct/_build.py) | [_cleanup.py](../piecar_direct/_cleanup.py) |
+| Direct | [_setup.py](../piecar_wifi/_setup.py) | [_build.py](../piecar_wifi/_build.py) | [_cleanup.py](../piecar_wifi/_cleanup.py) |
 
 ## 起動用SDの作成
 
 | リモコン | 実行フォルダ | 自動で使用する起動イメージ |
 | --- | --- | --- |
 | `aidiy_piecar_bt` | `frontend_robo/piecar_bt` | `~/.aidiy/bin/piecar_bt/piecar_bt.img` |
-| `aidiy_piecar_direct` | `frontend_robo/piecar_direct` | `~/.aidiy/bin/piecar_direct/piecar_direct.img` |
+| `aidiy_piecar_wifi` | `frontend_robo/piecar_wifi` | `~/.aidiy/bin/piecar_wifi/piecar_wifi.img` |
 
 ### イメージの生成
 
@@ -55,9 +61,9 @@ OS の組み込みには Linux の Python 3.11 以上、dpkg、e2fsprogs、mtool
 
 1. 残したいデータを退避し、車体と切断した状態で右下の「SD書き込み」を開きます。イメージやバージョンを選ぶ操作はありません。
 2. カードを挿して「一覧を更新」し、ドライブ文字・機器名・カード全体の容量を照合して1台を選びます。USBメモリも候補になり得ます。判別できないときは書き込まず、取り外して一覧の変化を確認します。
-3. 「書き込む」を押し、対象を再確認します。**「消去して書き込む」を選ぶと、選んだディスク上の全パーティションのデータが失われます。** Direct 版は接続する PC で作成します。現行実装ではペアリングの準備と実車用の初回設定（日本・11ch）も行います。Windows の管理者確認に応じます。
+3. 「書き込む」を押し、対象を再確認します。**「消去して書き込む」を選ぶと、選んだディスク上の全パーティションのデータが失われます。** Direct 版は接続する PC で作成します。現行実装ではペアリングの準備と実車用の初回設定（日本・チャンネル自動）も行います。Windows の管理者確認に応じます。
 4. イメージの SHA-256、選択した媒体、容量と排他状態を確認してから書き込み、書き込んだ範囲をすべて読み戻して照合します。完了表示を待って安全に取り外します。Windows のフォーマット要求はキャンセルしてください。
-5. 初回は車輪を浮かせます。[BT 版](../piecar_bt/_index.html#start) は起動時に車輪が回ります。Direct 版で「初回設定済み」を確認できない場合は、再消去や起動をせず [初回設定の確認](../piecar_direct/_index.html#initial) に進みます。登録済み Direct カードのプログラムだけを更新する場合は、[設定を維持する手順](../piecar_direct/README.md#設定済みカードの更新)を使います。
+5. 電源を入れる前に [BT 版の動作モード](../piecar_bt/_index.html#mode) または [Direct 版の初回設定](../piecar_wifi/_index.html#initial) を確認します。Direct 版で「初回設定済み」を確認できない場合は、再消去や起動をせず初回設定を確認してください。登録済み Direct カードのプログラムだけを更新する場合は、[設定を維持する手順](../piecar_wifi/README.md#設定済みカードの更新)を使います。
 
 候補は Windows から認識できる SD やリムーバブル USB・MMC のうち、書き込み可能で論理セクターが512バイトの媒体です。起動用、システム用、オフラインのディスクは対象外です。排他に失敗した場合はカードを参照しているアプリを閉じ、再度一覧を更新します。書き込みや照合に失敗したカードはそのまま起動に使わず、原因を解消してから再作成してください。
 
@@ -75,4 +81,4 @@ BT版とDirect版は、接続時に `~/.aidiy/frontend_robo/piecar_speed.json` �
 
 - 値はモーターのPWM出力率（%）です。車速は電池や路面によって変わります。初期値は実走行で未調整です。
 - 低速から順に、1～31の整数を小さい順に重複なく指定します。形式や範囲に誤りがあれば接続を中止し、設定は上書きしません。変更後は停止状態で切断し、再接続します。
-- [Direct版](../piecar_direct/プロトコル.md) の手動操作では「走行を保持」の `出力率` に整数で指定します。時間指定の `速度倍率` はこの設定から独立です。BT版では数値指定の出力率を2桁で送ります。BT版の起動時の回転はPC接続前なので、この設定の対象外です。
+- [Wi-Fi 版](../piecar_wifi/プロトコル.md) では設定値を 31 で割り、各ボタンに応じて左右の符号と片輪停止を決めます。リモコンも AI も「走行」に左右の推力と秒数を渡します。BT版では数値指定の出力率を2桁で送ります。BT版の起動時の回転はPC接続前なので、この設定の対象外です。

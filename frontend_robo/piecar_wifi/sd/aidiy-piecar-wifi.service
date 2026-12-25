@@ -1,0 +1,16 @@
+[Unit]
+Description=AiDiy PieCar Wi-Fi Direct
+After=wpa_supplicant.service
+ConditionPathExists=/etc/aidiy/piecar-wifi/cert.pem
+ConditionPathExists=/etc/aidiy/piecar-wifi/key.pem
+ConditionPathExists=/etc/aidiy/piecar-wifi/token.txt
+
+[Service]
+Environment=PYTHONPATH=/opt/aidiy/piecar-wifi/vendor/usr/lib/python3/dist-packages
+ExecStart=/usr/bin/python3 -B /opt/aidiy/piecar-wifi/start-direct.py --radio wlan0 --cert /etc/aidiy/piecar-wifi/cert.pem --key /etc/aidiy/piecar-wifi/key.pem --token-file /etc/aidiy/piecar-wifi/token.txt
+KillMode=mixed
+TimeoutStopSec=12
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

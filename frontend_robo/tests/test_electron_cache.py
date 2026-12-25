@@ -45,7 +45,7 @@ class SharedCacheTests(unittest.TestCase):
     def test_all_three_use_newer_cache_and_matching_package(self):
         old = self.archive("44.13.2")
         new = self.archive("44.13.3")
-        for name in ("tinybit/.tinybit", "piecar_bt/.piecar", "piecar_direct/.piecar"):
+        for name in ("tinybit/.tinybit", "piecar_bt/.piecar", "piecar_wifi/.piecar"):
             work = self.root / name
             self.package(work, "44.13.2")
             with self.subTest(name=name), patch.object(robo.subprocess, "run") as run:

@@ -12,9 +12,9 @@
 <nav aria-label="資料一覧">
 <a href="../_index.html">総合ガイド</a>
 <a href="../0_hardware/_index.html">本体とSD</a>
-<a href="../1_通信_bluetooth/_index.html">Bluetooth</a>
-<a href="../2_表示デモ/_index.html">表示デモ</a>
-<a href="../3_プログラムガイド/_index.html">プログラム転送</a>
+<a href="../1_デモ_bluetooth/_index.html">Bluetooth</a>
+<a href="../2_デモ_display/_index.html">表示デモ</a>
+<a href="../3_プログラムガイド/_index.html">プログラムガイド</a>
 <a href="../aidiy_esp32dsp/_index.html" aria-current="page">リモコン</a>
 </nav></div></header>
 <main id="top">
@@ -60,7 +60,7 @@
     <li>番号の入力は不要です。OSの確認が出た場合は機器名を確認して許可します。初回の番号照合がないため、手元の本体を区別できる環境で接続します。</li>
     <li>接続時には現在の入力が自動で送られます。初期設定は横表示で「Hello World!」です。右の枠と液晶を見比べます。</li>
   </ol>
-  <p class="links"><a href="../1_通信_bluetooth/_index.html">機器が見つからないとき →</a></p>
+  <p class="links"><a href="../1_デモ_bluetooth/_index.html">機器が見つからないとき →</a></p>
 </section>
 
 <section class="step" id="edit">
@@ -82,7 +82,7 @@
     <p><code>frontend_robo/fonts/</code> に同梱された3書体と字形表を照合し、直接使用します。セットアップでフォントの取得やコピーは行いません。通常の表示にはインターネット接続もOSへのフォント登録も不要です。</p>
     <p>SIL Open Font License 1.1　<a href="../../fonts/BIZUDGothic-Bold-OFL.txt">BIZ UDゴシック</a>・<a href="../../fonts/BIZUDMincho-Regular-OFL.txt">BIZ UD明朝</a>・<a href="../../fonts/ZenMaruGothic-Bold-OFL.txt">Zen 丸ゴシック</a></p>
   </details>
-  <p class="links"><a href="../2_表示デモ/_index.html">縦・横のテスト画像を使う →</a></p>
+  <p class="links"><a href="../2_デモ_display/_index.html">縦・横のテスト画像を使う →</a></p>
 </section>
 
 <section class="step" id="save">
@@ -97,9 +97,9 @@
   <p class="eyebrow">本体のタッチ操作</p>
   <h2>同じ場所を素早く3回タップ</h2>
   <p>本体の液晶にメッセージや待受が出ているときに操作します。指か付属のスタイラスを毎回離してタップします。メニューとゲームは横向きです。Bluetoothとの接続やSDカードは不要です。</p>
-  <figure><img width="320" height="240" src="../2_表示デモ/ui-menu.png" alt="本体のタッチメニュー。上がキャリブレーション、下がインベーダー。"><img width="320" height="240" src="../2_表示デモ/ui-game.png" alt="下の自機から上の敵にミサイルを発射するゲーム画面。"></figure>
+  <figure><img width="320" height="240" src="../2_デモ_display/ui-menu.png" alt="本体のタッチメニュー。上がキャリブレーション、下がインベーダー。"><img width="320" height="240" src="../2_デモ_display/ui-game.png" alt="下の自機から上の敵にミサイルを発射するゲーム画面。"></figure>
   <dl>
-    <dt>キャリブレーション</dt><dd>上のボタンをタップします。位置がずれるときはメニューを約1秒長押ししても開始できます。<b>左上 → 右上 → 右下 → 左下 → 中央</b>の順に、十字の中心を1回ずつ押します。「本体に保存しました」と出たら次回の起動でも有効です。<a href="../2_表示デモ/_index.html#touch">補正画面の例</a></dd>
+    <dt>キャリブレーション</dt><dd>上のボタンをタップします。位置がずれるときはメニューを約1秒長押ししても開始できます。<b>左上 → 右上 → 右下 → 左下 → 中央</b>の順に、十字の中心を1回ずつ押します。「本体に保存しました」と出たら次回の起動でも有効です。<a href="../2_デモ_display/_index.html#touch">補正画面の例</a></dd>
     <dt>インベーダー</dt><dd>下のボタンで開始。左右にドラッグすると自機が移動し、短くタップすると上へミサイルを発射します。すべての敵を倒すと次のウェーブへ進みます。残機がなくなるか、敵が自機の高さに達すると終了です。画面をタップすると再開できます。</dd>
     <dt>表示に戻る</dt><dd>途中でも同じ場所を素早く3回タップします。最後に表示したメッセージと向きが復元されます。まだ送信していない場合は待受に戻ります。</dd>
     <dt>Bluetooth切断時</dt><dd>電源が入っていれば、未接続でも、途中で切断しても、補正とゲームを使えます。電源を切るとメッセージとゲームの進行状況は消え、保存した補正値は残ります。</dd>
@@ -110,7 +110,7 @@
 <dl>
   <dt>番号の入力を求められる</dt><dd>旧版のリモコンを閉じて起動し直し、USBで「プログラム転送」を行います。接続できない場合に限り、OSのBluetooth設定でこの本体の古い登録を削除して選び直します。</dd>
   <dt>転送ボタンが灰色</dt><dd>Bluetoothを切断し、画面下のUSB欄でCH340のCOM番号を確認します。<a href="../0_hardware/_index.html#usb">USBの確認手順</a></dd>
-  <dt>名前が出ない</dt><dd>本体の待受画面とPCのBluetoothを確認します。<a href="../1_通信_bluetooth/_index.html#check">Bluetoothの切り分け</a></dd>
+  <dt>名前が出ない</dt><dd>本体の待受画面とPCのBluetoothを確認します。<a href="../1_デモ_bluetooth/_index.html#check">Bluetoothの切り分け</a></dd>
   <dt>液晶が何度も再起動する</dt><dd>転送後に「Bluetooth ready」が出ないときは、<a href="../3_プログラムガイド/_index.html#trouble">起動時の確認方法</a>を参照してください。</dd>
   <dt>右側の表示が変わらない</dt><dd>下部のメッセージを確認します。本体が応答するまで待ち、接続が切れたときは再接続してから送信します。</dd>
 </dl>

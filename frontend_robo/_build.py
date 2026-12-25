@@ -11,7 +11,7 @@ sys.dont_write_bytecode = True
 from _robo_messages import ROBO_TITLE, error, header, info, ok, warn
 from _robo_electron import _shared_setup
 from esp32dsp.tools import build as build_esp32dsp
-from _robo_targets import 対象引数, 対象確認, 選択処理, build_piecar, build_piecar_direct
+from _robo_targets import 対象引数, 対象確認, 選択処理, build_piecar, build_piecar_wifi
 from _setup import 専用か確認, 実行, モジュール, 環境, 製品
 
 
@@ -77,13 +77,13 @@ if __name__ == "__main__":
     対象引数(parser)
     parser.add_argument("--apply", action="store_true", help="Tiny:bit の転送用HEXと照合値を更新")
     parser.add_argument("--replace-piecar", action="store_true", help="変更がなくても piecar_bt.img を再作成")
-    parser.add_argument("--replace-piecar-direct", action="store_true", help="変更がなくても piecar_direct.img を再作成")
+    parser.add_argument("--replace-piecar-wifi", action="store_true", help="変更がなくても piecar_wifi.img を再作成")
     args = parser.parse_args()
     requested = tuple(name for active,name in ((args.apply,"tinybit"),
-        (args.replace_piecar,"piecar-bt"),(args.replace_piecar_direct,"piecar-direct")) if active)
+        (args.replace_piecar,"piecar-bt"),(args.replace_piecar_wifi,"piecar-wifi")) if active)
     target = args.target or ("all" if args.auto else requested[0] if len(requested)==1 else requested or None)
-    allowed = {"tinybit","piecar-bt","piecar-direct","esp32dsp"} if target=="all" else (
-        {"piecar-bt","piecar-direct"} if target=="piecar" else {target} if isinstance(target,str) else set(target or ()))
+    allowed = {"tinybit","piecar-bt","piecar-wifi","esp32dsp"} if target=="all" else (
+        {"piecar-bt","piecar-wifi"} if target=="piecar" else {target} if isinstance(target,str) else set(target or ()))
     if requested and not set(requested).issubset(allowed):
         parser.error("上書き指定と --target の対象が一致しません。")
     header(f"{ROBO_TITLE} ビルド")
@@ -93,7 +93,7 @@ if __name__ == "__main__":
         info("対象が選択されていないため、何も実行しません。")
         sys.exit(0)
     try:
-        選択処理(target, lambda: build(args.apply), lambda: build_piecar(args.replace_piecar), lambda: build_piecar_direct(args.replace_piecar_direct),
+        選択処理(target, lambda: build(args.apply), lambda: build_piecar(args.replace_piecar), lambda: build_piecar_wifi(args.replace_piecar_wifi),
              lambda: build_esp32dsp(optional=target == "all"), operation="ビルド")
     except ValueError as 例外:
         error("Robo ビルド結果: 失敗した製品")

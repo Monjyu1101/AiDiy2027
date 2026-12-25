@@ -2,7 +2,7 @@
 
 **[Bluetooth 版の準備と SD 書き込み](./_index.html)** ／ **[リモコンの使い方](./aidiy_piecar_bt/_index.html)** ／ [PieCar 総合ガイド](../piecar/_index.html)
 
-[共通・メーカー資料](../piecar/README.md)／[Wi-Fi Direct版](../piecar_direct/README.md)
+[共通・メーカー資料](../piecar/README.md)／[Wi-Fi Direct版](../piecar_wifi/README.md)
 
 ## SD v4 の実機構成
 
@@ -12,17 +12,17 @@
 
 **方向ボタンや走行キーを押すと、最後の車載画像を残して「操作中」と表示します。** 押している間は Bluetooth での画像取得を休みます。離すと車体に停止指令を送り、書き込み完了から約0.3秒後に取得を再開します。「映像を停止」を選んだ場合は「映像を再開」を押すまで停止したままです。走行中は車体と周囲を直接確認してください。
 
-Wi-Fi や IP 設定は不要です。Pi は最大160×100のカラーJPEGを Bluetooth LE で送り、帯域に合わせてさらに縮小します。画像方式は接続時に確認し、連続映像の取得失敗で静止画に切り替えません。[映像の仕様と確認方法](./2_映像_camera/README.md)を参照してください。
+Wi-Fi や IP 設定は不要です。Pi は最大160×100のカラーJPEGを Bluetooth LE で送り、帯域に合わせてさらに縮小します。画像方式は接続時に確認し、連続映像の取得失敗で静止画に切り替えません。[映像の仕様と確認方法](../piecar/2_デモ_camera/README.md)を参照してください。
 
 [OSOYOOのRaspberry Pi用ロボットカーキット](https://www.amazon.co.jp/dp/B08M8TFPK8)向けの開発資料です。Tiny:bit Plusとは別管理とし、AiDiyの標準セットアップには組み込みません。
 
 | 資料 | 内容 |
 | --- | --- |
 | [0_hardware](../piecar/0_hardware/README.md) | 対象キット、基板と付属品の確認 |
-| [1_通信_bluetooth](./1_通信_bluetooth/README.md) | PieCar 専用 BLE、停止条件、検証順 |
-| [Wi-Fi Direct版](../piecar_direct/README.md) | 別方式の実装と準備手順 |
-| [2_映像_camera](./2_映像_camera/README.md) | Pi側のBLE静止画、受信仕様と実機確認 |
-| [3_プログラムガイド](./3_プログラムガイド/README.md) | 実装・セルフテストの進め方 |
+| [1_デモ_bluetooth](../piecar/1_デモ_bluetooth/README.md) | PieCar 専用 BLE、停止条件、検証順 |
+| [1_デモ_wifi](../piecar/1_デモ_wifi/README.md) | Wi-Fi Direct 版とメーカー純正のスマホ操作 |
+| [2_デモ_camera](../piecar/2_デモ_camera/README.md) | 車載・外部カメラの切り替えと BLE の受信仕様 |
+| [3_プログラムガイド](../piecar/3_プログラムガイド/README.md) | 実装・セルフテストの進め方 |
 | [aidiy_piecar_bt](./aidiy_piecar_bt/README.md) | Raspberry Pi向けイメージの配置と配布 |
 
 電源を入れるだけで Pi 側を起動する場合は **[Raspberry Pi 3B/4B 用の OS 入り起動イメージ](./aidiy_piecar_bt/README.md#画面なしで起動する)** を使います。モニター・キーボード・Wi-Fi・SSH は不要です。PC から Bluetooth で接続し、Pi の起動後に最初につながった1台だけが次の起動まで操作できます。
@@ -34,9 +34,9 @@ Wi-Fi や IP 設定は不要です。Pi は最大160×100のカラーJPEGを Blu
 
 ## 写真付きガイドとセルフテスト
 
-- ブラウザーで読む [接続診断](./1_通信_bluetooth/_index.html) ／ [映像](./2_映像_camera/_index.html) ／ [プログラム入門](./3_プログラムガイド/_index.html)
+- ブラウザーで読む [接続診断](../piecar/1_デモ_bluetooth/_index.html) ／ [映像](../piecar/2_デモ_camera/_index.html) ／ [プログラム入門](../piecar/3_プログラムガイド/_index.html)
 - [製品写真と基板の見分け方](../piecar/0_hardware/写真と基板の見分け方.md)
-- [導入・操作ガイド](./3_プログラムガイド/導入と操作.md)
+- [導入・操作ガイド](./aidiy_piecar_bt/導入と操作.md)
 - [セルフテスト](../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_piecar_bt,実験的機能編.md)
 
 ## PC の起動コマンド

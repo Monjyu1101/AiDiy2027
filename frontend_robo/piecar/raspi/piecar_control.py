@@ -1,6 +1,6 @@
 """小型 PieCar の手動操作。入出力と時刻を注入して実機なしで検証できる。"""
 from dataclasses import dataclass
-from math import isfinite
+from math import ceil, isfinite
 from time import monotonic
 
 # 左右の車輪。既存の L/R はその場回転、T/U は内輪停止の左折・右折。
@@ -23,11 +23,25 @@ def pwm_request(data):
             and data[-1:] == b"#" and data[2:4].isdigit() and 1 <= int(data[2:4]) <= MAX_PWM_PERCENT)
 
 
+def thrust_direction(thrust):
+    """左右の符号と差から表示・停止判定用の方向を求める。停止は独立した命令。"""
+    if (type(thrust) is not tuple or len(thrust) != 2
+            or any(type(v) not in (int, float) or not -1 <= v <= 1 for v in thrust) or not any(thrust)):
+        raise ValueError("invalid wheel thrust")
+    left, right = thrust
+    if max(thrust) <= 0:
+        return "B"
+    if min(thrust) < 0:
+        return "L" if left < 0 else "R"
+    return "F" if left == right else "T" if left < right else "U"
+
+
 @dataclass(frozen=True)
 class Reading:
     distance: float | None = None
     lines: str = "-----"  # 1=黒、0=白、-=取得不可
     age_ms: int | None = None  # 取得時刻が分かる距離測定のみ。BLE のフレーム形式は維持。
+    echo_us: float | None = None  # GPIO で測定したパルス幅。未測定時は推定しない。
 
     def block(self, direction):
         if self.lines == "11111":
@@ -54,6 +68,9 @@ class Control:
         self.session = self.until = self.rest = None
         self.direction = None
         self.pwm_percent = 0
+        self.wheel_outputs = (0, 0)
+        self.thrust = None
+        self.duration = None
         self.standard = self.holding = False
         self.motor.stop()
 
@@ -62,6 +79,9 @@ class Control:
             self.motor.stop()
             self.direction, self.until, self.holding = None, None, False
             self.pwm_percent = 0
+            self.wheel_outputs = (0, 0)
+            self.thrust = None
+            self.duration = None
             self.rest = now + REST_SECONDS
 
     def monitor(self):
@@ -79,9 +99,10 @@ class Control:
                 return SENSOR_STOP[reason] if reason else "走行期限切れ"
         return None
 
-    def start_motion(self, direction, *, pwm_percent, seconds=None):
+    def start_motion(self, direction, *, pwm_percent, seconds=None, thrust=None):
         """駆動を開始する。指定秒数がなければ長押しとし、どちらにも期限を設ける。"""
         if (direction not in MOTION
+                or thrust is not None and (seconds is None or thrust_direction(thrust) != direction)
                 or type(pwm_percent) is not int or not 1 <= pwm_percent <= MAX_PWM_PERCENT
                 or (seconds is not None and (type(seconds) not in (int, float) or not 0 < seconds <= HOLD_SECONDS))):
             raise ValueError("invalid motor request")
@@ -93,10 +114,19 @@ class Control:
             return SENSOR_STOP[reason]
         self.direction = direction
         self.holding = seconds is None
-        self.until = now + (HOLD_SECONDS if self.holding else seconds)
+        self.duration = HOLD_SECONDS if self.holding else seconds
+        self.until = now + self.duration
         try:
-            self.motor.drive(*MOTION[direction], pwm_percent=pwm_percent)
-            self.pwm_percent = pwm_percent
+            if thrust is None:
+                wheels = MOTION[direction]
+                self.motor.drive(*wheels, pwm_percent=pwm_percent)
+                self.wheel_outputs = tuple(sign * pwm_percent for sign in wheels)
+            else:
+                # 共通の上限を掛けることで、アプリの制限下でも両輪の比を保つ。
+                self.wheel_outputs = tuple(value * pwm_percent for value in thrust)
+                self.motor.drive_pair(*self.wheel_outputs)
+                self.thrust = thrust
+            self.pwm_percent = ceil(max(map(abs, self.wheel_outputs)))
         except Exception:
             self.reset()
             raise
@@ -104,9 +134,10 @@ class Control:
 
     def renew_motion(self):
         now = self.clock()
-        if not self.holding or self.direction is None or now >= self.until:
+        if (not self.holding and self.thrust is None) or self.direction is None or now >= self.until:
             return False
-        self.until = now + HOLD_SECONDS
+        self.holding = True
+        self.until = now + self.duration
         return True
 
     def tick(self):
@@ -154,6 +185,11 @@ class MockMotor:
         self.motion = left, right
         self.speed = speed
         self.pwm_percent = pwm_percent
+
+    def drive_pair(self, left, right):
+        self.motion = tuple((v > 0) - (v < 0) for v in (left, right))
+        self.pwm_percent = ceil(max(abs(left), abs(right)))
+        self.speed = None
 
     def stop(self):
         self.motion = (0, 0)

@@ -55,7 +55,7 @@ class Shell(HTMLParser):
 
 class RemoteUI(unittest.TestCase):
     def test_direct_layout_uses_shared_assets_and_sd_footer(self):
-        direct = ROBO / "piecar_direct/aidiy_piecar_direct/remote"
+        direct = ROBO / "piecar_wifi/aidiy_piecar_wifi/remote"
         for app in (PIE, direct):
             with self.subTest(app=app):
                 page = (app / "index.html").read_text(encoding="utf-8")

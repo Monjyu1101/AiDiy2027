@@ -15,7 +15,7 @@ from _robo_electron import check_closed, install_piecar, setup_reuse
 from _robo_messages import error, header, info, ok, warn
 
 PIECAR = Path(__file__).resolve().parent / "piecar_bt"
-PIECAR_DIRECT = PIECAR.with_name("piecar_direct")
+PIECAR_WIFI = PIECAR.with_name("piecar_wifi")
 OWNER = "aidiy_piecar_v1"
 PIECAR_PHOTO_URL = "https://osoyoo.com/picture/pie_car_V4/1.jpg"
 PIECAR_PHOTO_SHA256 = "72e38584c725d458f336faca576e9ad80bba9928504eb83dae72cbfe91ab045b"
@@ -25,7 +25,7 @@ ERRORS = (OSError, ValueError, subprocess.CalledProcessError)
 
 def 対象引数(parser):
     options = parser.add_mutually_exclusive_group()
-    options.add_argument("--target", choices=("all", "tinybit", "piecar-bt", "piecar-direct", "piecar", "esp32dsp"),
+    options.add_argument("--target", choices=("all", "tinybit", "piecar-bt", "piecar-wifi", "piecar", "esp32dsp"),
                          help="確認を省略して対象を指定")
     options.add_argument("--auto", action="store_true", help="確認を省略して全対象を実行")
 
@@ -51,7 +51,7 @@ def 対象確認(operation, *, default="n"):
     if mode != "y":
         return None
     selected = []
-    for name, label in (("tinybit", "Tiny:bit"), ("piecar-bt", "PieCar-BT"), ("piecar-direct", "PieCar-Direct"), ("esp32dsp", "esp32dsp")):
+    for name, label in (("tinybit", "Tiny:bit"), ("piecar-bt", "PieCar-BT"), ("piecar-wifi", "PieCar-WiFi"), ("esp32dsp", "esp32dsp")):
         choice = 確認入力(f"{label} [Y]/n ? ", ("y", "n"), "y")
         if choice is None:
             return None
@@ -59,20 +59,20 @@ def 対象確認(operation, *, default="n"):
             selected.append(name)
     if len(selected) == 4:
         return "all"
-    if selected == ["piecar-bt", "piecar-direct"]:
+    if selected == ["piecar-bt", "piecar-wifi"]:
         return "piecar"
     return selected[0] if len(selected) == 1 else tuple(selected) or None
 
 
-def 選択処理(target, tinybit, piecar_bt, piecar_direct, esp32dsp, *, operation=None):
+def 選択処理(target, tinybit, piecar_bt, piecar_wifi, esp32dsp, *, operation=None):
     failures = []
-    selected = {"tinybit", "piecar-bt", "piecar-direct", "esp32dsp"} if target == "all" else (
-        {"piecar-bt", "piecar-direct"} if target == "piecar" else
+    selected = {"tinybit", "piecar-bt", "piecar-wifi", "esp32dsp"} if target == "all" else (
+        {"piecar-bt", "piecar-wifi"} if target == "piecar" else
         {target} if isinstance(target, str) else set(target or ()))
     for name, directory, label, run in (
         ("tinybit", "tinybit", "Tiny:bit", tinybit),
         ("piecar-bt", "piecar_bt", "PieCar-BT", piecar_bt),
-        ("piecar-direct", "piecar_direct", "PieCar-Direct", piecar_direct),
+        ("piecar-wifi", "piecar_wifi", "PieCar-WiFi", piecar_wifi),
         ("esp32dsp", "esp32dsp", "esp32dsp", esp32dsp),
     ):
         if name in selected:
@@ -180,7 +180,7 @@ def prepare_piecar_photo(work, root):
 
 
 def _版情報(direct):
-    return ("PieCar-Direct", "aidiy_piecar_direct", "aidiy_piecar_direct_v1") if direct else (
+    return ("PieCar-WiFi", "aidiy_piecar_wifi", "aidiy_piecar_wifi_v1") if direct else (
             "PieCar-BT", "aidiy_piecar_bt", OWNER)
 
 
@@ -224,7 +224,7 @@ def setup_piecar(root=PIECAR, *, direct=False):
         cache.save()
 
 
-def setup_piecar_direct(root=PIECAR_DIRECT):
+def setup_piecar_wifi(root=PIECAR_WIFI):
     return setup_piecar(root, direct=True)
 
 
@@ -256,7 +256,7 @@ def build_piecar(replace=False, root=PIECAR, *, direct=False):
             print(detail, file=sys.stderr, flush=True)
 
 
-def build_piecar_direct(replace=False, root=PIECAR_DIRECT):
+def build_piecar_wifi(replace=False, root=PIECAR_WIFI):
     return build_piecar(replace, root, direct=True)
 
 
@@ -283,5 +283,5 @@ def cleanup_piecar(root=PIECAR, *, direct=False):
         ok(f"{label} 専用環境を削除しました。生成済みイメージとOSキャッシュは残しています。")
 
 
-def cleanup_piecar_direct(root=PIECAR_DIRECT):
+def cleanup_piecar_wifi(root=PIECAR_WIFI):
     return cleanup_piecar(root, direct=True)

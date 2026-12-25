@@ -31,11 +31,11 @@ function runHelper(environment, args, progress) {
 }
 
 function createSdWriter({kind, environment, win, dialog, shell, send, canPrepare, platform = process.platform, run = runHelper}) {
-  const direct = kind === 'piecar-direct'
+  const direct = kind === 'piecar-wifi'
   if (!direct && kind !== 'piecar') throw Error('PieCar 専用です。')
-  const product = direct ? 'piecar_direct' : 'piecar_bt'
+  const product = direct ? 'piecar_wifi' : 'piecar_bt'
   const image = product + '.img'
-  const note = direct ? 'このPCとのペアリングに必要な設定と認証情報を書き込みます（日本・11ch）。実車のセンサーと手動走行が有効になります。起動・接続時は停止します。' :
+  const note = direct ? 'このPCとのペアリングに必要な設定と認証情報を書き込みます（日本・チャンネル自動）。実車のセンサーと手動走行が有効になります。車両ブート時に少し車輪が動きます。接続時は停止します。' :
     '実機版は Pi の起動時に車輪が回ります。初回は車輪を浮かせてください。'
   const choices = new Map()
   let pending = false
@@ -102,7 +102,7 @@ function createSdWriter({kind, environment, win, dialog, shell, send, canPrepare
         detail:'ディスク ' + card.number + '　' + card.name + '　' + card.size + '\n' +
           '書き込むイメージ　' + image + '\n\n全パーティションのデータが失われます。元に戻せません。\n' + note +
           (direct ? '\n以前のPC認証情報を退避し、新しいカード用に切り替えます。\n' +
-            'OSOYOO V4.0（Model X ＋ PWM HAT V1.0）専用です。初回は車輪を浮かせてください。' : ''),
+            'OSOYOO V4.0（Model X ＋ PWM HAT V1.0）専用です。タイヤから手や配線を離してください。' : ''),
         buttons:['キャンセル','消去して書き込む'], defaultId:0, cancelId:0,
       })
       if (response !== 1 || !available()) return {cancelled:true}

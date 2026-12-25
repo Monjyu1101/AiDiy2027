@@ -52,10 +52,22 @@ class OsoyooV4:
             if type(pwm_percent) is not int or not 1 <= pwm_percent <= self.DUTY[3] * 100 // 65535:
                 raise ValueError("モーター出力が範囲外です")
             duty = round(pwm_percent * 65535 / 100)
-        for index, movement in enumerate((left, right)):
+        self._apply((left, right), (duty, duty))
+
+    def drive_pair(self, left, right):
+        """符号を方向、絶対値を PWM 指令 % とし、整数 % に丸めず個別に変換する。"""
+        self.stop()
+        values = left, right
+        if any(type(v) not in (int, float) or not abs(v) <= self.DUTY[3] * 100 // 65535 for v in values):
+            raise ValueError("左右のモーター出力が範囲外です")
+        duties = tuple(round(abs(v) * 65535 / 100) for v in values)
+        self._apply(tuple(((v > 0) - (v < 0)) if d else 0 for v, d in zip(values, duties)), duties)
+
+    def _apply(self, wheels, duties):
+        for index, movement in enumerate(wheels):
             if movement:
                 self.pins[index * 2 + (movement > 0)].on()
-                self.pwm.channels[self.PWM[index]].duty_cycle = duty
+                self.pwm.channels[self.PWM[index]].duty_cycle = duties[index]
 
     def close(self):
         self.cleanup.close()

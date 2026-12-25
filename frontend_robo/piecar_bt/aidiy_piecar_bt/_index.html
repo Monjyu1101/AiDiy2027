@@ -31,7 +31,7 @@
     <ol>
       <li><a href="../_index.html#start">車体を起動</a>し、超音波センサーが正面を向いていることを確認します。</li>
       <li>リモコン右側の<b>「Bluetooth で接続」</b>を押して、<b>AiDiy PieCar BT</b> を選びます。初回は Windows の確認で機器名を確かめて承認します。</li>
-      <li>「接続済み」とモードが出たら、まず左下の前方距離とラインを確認します。<a href="../1_通信_bluetooth/_index.html">一覧に出ない、応答がないとき →</a></li>
+      <li>「接続済み」とモードが出たら、まず左下の前方距離とラインを確認します。<a href="../../piecar/1_デモ_bluetooth/_index.html">一覧に出ない、応答がないとき →</a></li>
     </ol>
     <p class="note">起動用 SD では、起動後に最初に接続したペアリング済みの PC だけが操作できます。同じ PC なら切断後も再接続できます。</p>
   </section>
@@ -45,7 +45,7 @@
         <tr><th scope="row">模擬</th><td>走行ボタンの押下と解放、停止表示を試します。実際の車輪は動きません。</td></tr>
         <tr><th scope="row">センサー確認</th><td>車輪は動きません。前方の物を動かし、ラインセンサーに白と黒を 1 点ずつ当てて表示を確認します。</td></tr>
         <tr><th scope="row">V4.0 実機</th><td>車輪が動く状態です。距離と 5 点のラインが更新されてから、低速を選びます。</td></tr>
-        <tr><th scope="row">車体初期化失敗・模擬</th><td>運転を見合わせ、<a href="../1_通信_bluetooth/_index.html#log">Pi の起動結果</a>を確認します。電源を切ってから基板と配線を点検します。</td></tr>
+        <tr><th scope="row">車体初期化失敗・模擬</th><td>運転を見合わせ、<a href="../../piecar/1_デモ_bluetooth/_index.html#log">Pi の起動結果</a>を確認します。電源を切ってから基板と配線を点検します。</td></tr>
       </tbody>
     </table>
     <p>ラインは進行方向に向かって左から <b>1 が黒、0 が白、− が未取得</b> です。距離の「未取得」は前方に物がないことを示すものではありません。</p>
@@ -60,14 +60,14 @@
       <li>前後左右は矢印キーか <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>、その場の回転は <kbd>Q</kbd> と <kbd>E</kbd> です。「停止」、<kbd>Space</kbd>、<kbd>Esc</kbd> でも止められます。</li>
     </ol>
     <p>通常走行では 5 点すべてが黒なら全方向、前方 2 cm 以内なら後退以外が停止します。自動で後退しません。センサーだけでは接触や転落を防げません。</p>
-    <a href="../../piecar/運転と停止.html">キー配置と停止条件を図で見る →</a>
+    <a href="../../piecar/3_プログラムガイド/運転と停止.html">キー配置と停止条件を図で見る →</a>
   </section>
 
   <section id="camera">
     <h2>車載映像に「操作中」と出たら</h2>
     <p>走行指令を優先するため、押している間は最後の車載画像を表示します。実際の車体と周囲を直接見てください。指を離して停止指令の送信が終わると、約 0.3 秒後に画像の取得を再開します。</p>
     <p>自分で「映像を停止」を押した場合は「映像を再開」を押します。走行中に外から見たいときは、左上の「外部カメラ」で PC のカメラを選べます。</p>
-    <a href="../2_映像_camera/_index.html">カメラの切り替えと映らないときの確認 →</a>
+    <a href="../../piecar/2_デモ_camera/_index.html">カメラの切り替えと映らないときの確認 →</a>
   </section>
 
   <section id="shutdown">
@@ -84,11 +84,11 @@
   <section id="trouble">
     <h2>困ったとき</h2>
     <div class="links">
-      <a href="../1_通信_bluetooth/_index.html#pair">Windows に登録し直す</a>
-      <a href="../1_通信_bluetooth/_index.html#log">起動ログを読む</a>
+      <a href="../../piecar/1_デモ_bluetooth/_index.html#pair">Windows に登録し直す</a>
+      <a href="../../piecar/1_デモ_bluetooth/_index.html#log">起動ログを読む</a>
       <a href="../_index.html#sd">SD 書き込み</a>
-      <a href="../../piecar/運転と停止.html#speed">速度設定</a>
-      <a href="../3_プログラムガイド/_index.html">プログラムの確認</a>
+      <a href="../../piecar/3_プログラムガイド/運転と停止.html#speed">速度設定</a>
+      <a href="../../piecar/3_プログラムガイド/_index.html">プログラムの確認</a>
     </div>
   </section>
   <footer>

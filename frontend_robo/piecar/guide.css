@@ -77,7 +77,7 @@ figcaption { text-align: center; color: var(--muted); margin-top: 8px }
 .card span { display: flex; align-items: center; gap: 8px; font: 700 15px/1.5 "Segoe UI", sans-serif; letter-spacing: .04em }
 .card span::after { content: "→"; font-size: 20px; margin-left: auto }
 
-/* Tiny:bit と同じ順に、車体、使い方の選択、目的別の入口を並べる。 */
+/* 第1章は Bluetooth と Wi-Fi のどちらかを選ぶ。 */
 .home { width: min(1100px, 92%); padding-top: 18px }
 .home header b { color: var(--ink); font: bold 15px/1.6 Arial, sans-serif; letter-spacing: .07em }
 .hero {
@@ -95,11 +95,15 @@ figcaption { text-align: center; color: var(--muted); margin-top: 8px }
 .card svg { grid-row: span 2; width: 48px; height: 48px; padding: 10px; border-radius: 12px; background: #e9f2ff }
 .card.direct svg { color: #006d66; background: #e0f3f0 }
 .home .pair span { font-size: 20px; letter-spacing: 0; color: var(--ink) }
-.topics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px }
-.topics .card { padding: 14px 17px }
+.topics { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 13px }
+.topics .card { padding: 14px 16px }
+.topics span { font-size: 14px }
 .quick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; background: #e1edfa; border-radius: 12px; padding: 13px 20px; font-size: 15px; margin-top: 16px }
-@media (max-width: 900px) {
+@media (max-width: 1060px) {
   .topics { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .topics .card:first-child { grid-column: 1 / -1 }
+}
+@media (max-width: 900px) {
   .hero { padding: 20px 4% }
   .home .pair .card { grid-template-columns: 38px 1fr; column-gap: 10px; padding: 14px }
   .card svg { width: 38px; height: 38px; padding: 7px; grid-row: 1 }
@@ -123,7 +127,7 @@ figcaption { text-align: center; color: var(--muted); margin-top: 8px }
   pre { padding: 12px }
   pre code { font-size: 14px }
 }
-@media (max-width: 375px) { .topics { grid-template-columns: 1fr } }
+@media (max-width: 405px) { .topics { grid-template-columns: 1fr } }
 @media print {
   :root { background: white; color: black; font-size: 11pt }
   main, .home { width: 100%; padding: 0 }

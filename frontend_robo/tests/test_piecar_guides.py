@@ -29,7 +29,7 @@ class PieCarGuides(unittest.TestCase):
     def test_chapters_and_local_links(self):
         # リモコン本体の remote/index.html と生成物の .piecar は対象外。
         pages = {file.resolve(): Guide(file)
-                 for folder in ("piecar", "piecar_bt", "piecar_direct")
+                 for folder in ("piecar", "piecar_bt", "piecar_wifi")
                  for pattern in ("*.html", "*/*.html")
                  for file in (ROBO / folder).glob(pattern)
                  if file.parent.name != ".piecar"}

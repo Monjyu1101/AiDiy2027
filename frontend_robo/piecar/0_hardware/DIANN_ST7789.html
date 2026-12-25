@@ -27,7 +27,7 @@
     </figure>
     <p>上段は動作モード、中央の数字は前方距離です。5 つのマスは左から順に、黒が <b>1</b>、白が <b>0</b>、未取得が <b>−</b> です。距離を読めないときは <code>--</code> が出ます。</p>
     <p>前方 2 cm 以内と全点黒をオレンジ色で知らせます。下段の PWM はモーターに指示した出力率で、停止時は 0% です。実際の車速は測っていません。</p>
-    <a href="../運転と停止.html#sensors">画面で停止条件を試す →</a>
+    <a href="../3_プログラムガイド/運転と停止.html#sensors">画面で停止条件を試す →</a>
   </section>
 
   <section id="wiring">
@@ -62,8 +62,8 @@
   <section id="check">
     <h2>点灯と更新を確認する</h2>
     <ol>
-      <li>はんだと電源の向きを点検し、配線をタイヤやサーボから離します。車輪を浮かせてから電源を入れます。Bluetooth 実車版は起動時に車輪が回ります。</li>
-      <li><a href="../../piecar_bt/aidiy_piecar_bt/_index.html">Bluetooth 版</a>は待ち受け開始後に表示します。<a href="../../piecar_direct/aidiy_piecar_direct/_index.html#app">Direct 版</a>は接続時に PC から表示プログラムを送り、切断時に画面を消します。</li>
+      <li>はんだと電源の向きを点検し、配線をタイヤやサーボから離します。実車用では車両ブート時に少し車輪が動きます。動きが止まってから接続します。</li>
+      <li><a href="../../piecar_bt/aidiy_piecar_bt/_index.html">Bluetooth 版</a>は待ち受け開始後に表示します。<a href="../../piecar_wifi/aidiy_piecar_wifi/_index.html#app">Direct 版</a>は接続時に PC から表示プログラムを送り、切断時に画面を消します。</li>
       <li>停止中に距離とラインを 1 点ずつ変え、PC の表示と比べます。書き込み専用の液晶なので、プログラムの転送に成功しても点灯は目視で確かめます。</li>
     </ol>
     <details>

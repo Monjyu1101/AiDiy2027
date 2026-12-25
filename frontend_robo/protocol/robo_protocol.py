@@ -214,7 +214,8 @@ class _Action:
 class Robot:
     """The translator may only prepare data. The trusted apply callback owns all effects."""
 
-    def __init__(self, profile, devices, *, translate, apply, sync, stop, timing, clock=monotonic, initializers=None):
+    def __init__(self, profile, devices, *, translate, apply, sync, stop, timing, clock=monotonic,
+                 initializers=None, modules=None):
         if (timing.keys() != {"syncMs", "validMs", "timeoutMs"} or not all(map(identifier, timing.values()))
                 or not timing["syncMs"] < timing["validMs"] <= timing["timeoutMs"] <= 60000):
             raise ValueError("invalid timing")
@@ -229,10 +230,15 @@ class Robot:
         self.locked = False
         self.init_opt_in = False
         self.initializers = initializers or {}
+        self.module_opt_in = False
+        self.modules = modules
+        if modules and not modules.targets.keys() <= devices.keys():
+            raise ValueError("unknown module target")
         self.pages = self._pages()
         self.init_pages = self._pages(include_init=True)
+        self.module_pages = {}
 
-    def _pages(self, include_init=False):
+    def _pages(self, include_init=False, include_modules=False):
         pages = []
         info = dict(protocol=PROTOCOL, version=VERSION, profile=self.profile, timing=self.timing)
         page = {}
@@ -244,6 +250,8 @@ class Robot:
             entry = dict(language=language, commands=list(commands))
             if include_init and device in self.initializers:
                 entry["init"] = True
+            if include_modules and self.modules and device in self.modules.targets:
+                entry["module"] = True
             candidate = dict(info, devices={**page, device: entry}, next=MAX_ID)
             if len(json.dumps(candidate, ensure_ascii=False).encode()) > MAX_LINE - 256:
                 if not page:
@@ -273,6 +281,9 @@ class Robot:
     def stop_now(self, device=None, uses=()):
         """Stop without waiting for a translated command or its action number."""
         reason = "機器停止"
+        if self.modules and self.modules.pending:
+            self._tokens.clear()
+            self.modules.cancel()
         if device is None:
             self._tokens.clear()
             reason = "強制停止" if self.locked else "全体停止"
@@ -328,6 +339,8 @@ class Robot:
         if self._until is not None and now >= self._until:
             self.close()
             return
+        if self.modules and self.modules.tick():
+            self._tokens.clear()
         for action in self._actions.values():
             if action.state != "running":
                 continue
@@ -388,10 +401,23 @@ class Robot:
             action.deadline = action.op.expires(self.clock(), action.spec)
         return action.receipt(self.clock())
 
+    def _authorize_update(self, device, token):
+        self._fresh(token, device, {"uses": ()})
+        if any(action.state == "running" for action in self._actions.values()):
+            raise Fault("BUSY", "全動作を停止してから更新してください")
+        self.modules.targets[device].check_ready()
+        if not self.modules.pending:
+            self.stop_now()
+
+    def _check_updating(self):
+        if self.modules and self.modules.pending:
+            raise Fault("BUSY", "モジュール更新中は操作できません")
+
     def _allowed(self, device, spec, req):
         if self.closed:
             raise ValueError("expired session")
         if spec["kind"] != "read":
+            self._check_updating()
             self._fresh(req["sync"], device, spec)
             for key, action in self._actions.items():
                 if action.state == "running" and (
@@ -405,17 +431,33 @@ class Robot:
         if method == "listDevices":
             page = req.get("page", 1)
             include_init = req.get("includeInit", False)
+            include_modules = req.get("includeModules", False)
+            _require(not req.keys() - {"page", "includeInit", "includeModules"}
+                     and isinstance(include_init, bool) and isinstance(include_modules, bool))
             pages = self.init_pages if include_init else self.pages
-            _require(not req.keys() - {"page", "includeInit"} and isinstance(include_init, bool)
-                     and identifier(page) and page <= len(pages))
+            if include_modules and self.modules:
+                if include_init not in self.module_pages:
+                    self.module_pages[include_init] = self._pages(include_init, True)
+                pages = self.module_pages[include_init]
+            _require(identifier(page) and page <= len(pages))
             if self._until is None:
                 self._until = self.clock() + self.timing["timeoutMs"] / 1000
             if include_init:
                 self.init_opt_in = True
+            if include_modules and self.modules:
+                self.module_opt_in = True
             return pages[page - 1]
         _require(self._until is not None or method == "executeCommand")
+        if self.module_opt_in and method in self.modules.methods:
+            was_busy = self.modules.pending is not None
+            try:
+                return self.modules.invoke(method, req, self._authorize_update)
+            finally:
+                if was_busy and not self.modules.pending:
+                    self._tokens.clear()
         if method == "init":
             _require(req.keys() == {"device", "sync"} and name(req["device"]))
+            self._check_updating()
             device = req["device"]
             if not self.init_opt_in:
                 raise Fault("UNKNOWN_METHOD", "初期化対応を取得してください")
@@ -432,6 +474,8 @@ class Robot:
         if method == "heartbeat":
             return self._heartbeat(req)
         if method in ("renewAction", "getActionStatus", "cancelAction"):
+            if method == "renewAction":
+                self._check_updating()
             return self._manage(method, req)
         if method not in ("describeCommand", "executeCommand"):
             raise Fault("UNKNOWN_METHOD", "共通メソッドがありません")

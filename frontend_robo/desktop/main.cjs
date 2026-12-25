@@ -11,7 +11,7 @@ const {createPanelCollapse} = require(desktop+'/パネル折り畳み.cjs')
 const {createCodeDrag} = require(desktop+'/code-drag.cjs')
 
 function startDesktop({title, kind, environment, appDir, guide, assemblyGuide, manufacturerGuide, deviceMatches, query, windowSize, features = () => ({})}) {
-  const direct = kind === "piecar-direct"
+  const direct = kind === "piecar-wifi"
   app.setName(title)
   const running = path.join(environment,'running')
   const profile = path.join(environment,'profile')

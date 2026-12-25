@@ -8,9 +8,10 @@ import sys
 from jsonschema import Draft202012Validator as Schema
 
 ROOT = Path(__file__).resolve().parents[1]
-CAR = ROOT.parent / "piecar_direct"
+CAR = ROOT.parent / "piecar_wifi"
 sys.path.insert(0, str(ROOT))
 from robo_protocol import MAX_ID as ID_LIMIT, check as check_value, validate_definition, Fault
+from robo_modules import CHUNK, MAX_BYTES, METHODS, manifest, unbase64
 
 
 def unique(pairs):
@@ -94,6 +95,11 @@ def check(path, devices, counts, covered):
                 "executeCommand": {"device", "command", "params"}, "getActionStatus": {"device", "action"},
                 "renewAction": {"device", "action", "sync"}, "cancelAction": {"device", "action"},
                 "init": {"device", "sync"},
+                "getModuleStatus": {"device"},
+                "beginModuleUpdate": {"device", "info", "sync"},
+                "writeModuleChunk": {"device", "update", "offset", "data"},
+                "commitModuleUpdate": {"device", "update", "sync"},
+                "cancelModuleUpdate": {"device", "update"},
             }[method]
             if method == "heartbeat" and "seen" in msg:
                 fields.add("seen")
@@ -102,8 +108,16 @@ def check(path, devices, counts, covered):
             if method == "listDevices" and "includeInit" in msg:
                 assert type(msg["includeInit"]) is bool
                 fields.add("includeInit")
-            if method == "init":
+            if method == "listDevices" and "includeModules" in msg:
+                assert type(msg["includeModules"]) is bool
+                fields.add("includeModules")
+            if method == "init" or method in METHODS:
                 assert msg["device"] in devices
+            if method == "beginModuleUpdate":
+                manifest(msg["info"], MAX_BYTES)
+            if method == "writeModuleChunk":
+                assert type(msg["offset"]) is int and 0 <= msg["offset"] < MAX_BYTES
+                unbase64(msg["data"], CHUNK)
             if method in ("describeCommand", "executeCommand"):
                 spec = devices[msg["device"]][msg["command"]]
                 if method == "executeCommand" and Schema(spec["params"]).is_valid(msg["params"]):
@@ -114,7 +128,7 @@ def check(path, devices, counts, covered):
                     assert msg["params"] == {}
                     counts["stops"] += 1
             assert msg.keys() == fields | {"id", "method"}, msg
-            for key in ("sync", "action", "page"):
+            for key in ("sync", "action", "page", "update"):
                 if key in msg:
                     assert type(msg[key]) is int and 0 < msg[key] <= ID_LIMIT
             if ident in pending:
@@ -158,6 +172,15 @@ def check(path, devices, counts, covered):
                 assert set(item["commands"]) <= devices[dev].keys()
                 if "init" in item:
                     assert req.get("includeInit") is True and item["init"] is True
+                if "module" in item:
+                    assert req.get("includeModules") is True and item["module"] is True
+        elif method in METHODS:
+            assert data.keys() == {"format", "maxBytes", "chunkBytes", "version", "sha", "highestVersion",
+                                   "state", "update", "received"}
+            assert 0 < data["maxBytes"] <= MAX_BYTES and data["chunkBytes"] == CHUNK
+            assert 0 <= data["version"] <= data["highestVersion"] <= ID_LIMIT
+            assert re.fullmatch("[a-f0-9]{64}", data["sha"])
+            assert 0 <= data["received"] <= data["maxBytes"]
         elif method == "init":
             assert data.keys() == {"devices"} and data["devices"].keys() <= devices.keys()
             assert data["devices"]
@@ -218,6 +241,7 @@ def main():
     expected = {(name, cmd) for name, commands in devices.items() for cmd in commands}
     assert expected == covered, sorted(expected - covered)
     counts["commands"] = len(covered)
+    assert all(counts[name] for name in METHODS)
     assert all(counts[name] for name in "listDevices describeCommand heartbeat executeCommand getActionStatus renewAction cancelAction init stops".split())
     print(dict(counts))
 
