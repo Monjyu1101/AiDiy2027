@@ -3,7 +3,10 @@ const path=require('node:path')
 const fs=require('node:fs/promises')
 const {createHash}=require('node:crypto')
 const manifest=require('../firmware/fonts.json')
-async function load(directory=path.join(require('node:os').homedir(),'.aidiy','chache','fonts')){
+const directory=path.join(__dirname,'../../../fonts')
+const fontFiles=[manifest.bitmap,...manifest.fonts.map(font=>font.name+'.ttf')]
+  .map(file=>path.join(directory,file))
+async function load(){
   async function read(file,expected){
     const target=path.join(directory,file)
     const stat=await fs.lstat(target)
@@ -16,4 +19,4 @@ async function load(directory=path.join(require('node:os').homedir(),'.aidiy','c
   const sources=await Promise.all(manifest.fonts.map(font=>read(font.name+'.ttf',font.sha256)))
   return {bitmap,sources}
 }
-module.exports={load}
+module.exports={load,fontFiles}

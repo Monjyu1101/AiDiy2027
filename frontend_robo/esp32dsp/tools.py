@@ -1,5 +1,7 @@
 """esp32dsp 専用のセットアップ・成果物生成。USB書き込みは行わない。"""
 import contextlib
+import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -13,7 +15,6 @@ if str(ROBO) not in sys.path:
 
 import _robo_electron as electron
 import _robo_launcher as launcher
-from esp32dsp.font_cache import prepare_fonts, font_directory
 from _robo_messages import info, ok, warn
 
 PROGRAM = "aidiy_esp32dsp"
@@ -52,7 +53,6 @@ def workspace(root, create=False, *, allow_running=False):
 
 def setup(root=ROOT):
     with workspace(root, create=True, allow_running=True) as work:
-        prepare_fonts(root)
         cache, message = electron.setup_reuse(root, work)
         reused = cache.ready()
         if reused:
@@ -83,6 +83,17 @@ def setup_usb(work):
         subprocess.run(verify, check=True)
 
 
+def firmware_font(root):
+    """ビルドに使う同梱字形表と、その照合値を持つファイル。"""
+    manifest = root / PROGRAM / "firmware/fonts.json"
+    font = json.loads(manifest.read_text(encoding="utf-8"))
+    bitmap = checked(root.parent / "fonts" / font["bitmap"])
+    if (not bitmap.is_file() or bitmap.stat().st_size > 0x300000
+            or hashlib.sha256(bitmap.read_bytes()).hexdigest() != font["sha256"]):
+        raise ValueError("同梱字形表が見つからないか、SHA-256が一致しません。frontend_robo/fonts を確認してください。")
+    return manifest, bitmap
+
+
 def build(root=ROOT, *, optional=False):
     with workspace(root, allow_running=True) as work:
         arduino = checked(work / "arduino")
@@ -100,13 +111,14 @@ def build(root=ROOT, *, optional=False):
             raise ValueError("先に python _setup.py --target esp32dsp を実行してください。")
         sketch = root / PROGRAM / "firmware/esp32dsp"
         output = checked(work / "firmware")
+        font_manifest, bitmap = firmware_font(root)
         settings = ["--config-file", str(config), "--build-path", str(checked(arduino / "build")), "--jobs", "3"] if local else []
         command = [cli, "compile", *settings, "--fqbn", "esp32:esp32:esp32:PartitionScheme=huge_app",
-                   "--build-property", f'compiler.S.extra_flags="-Wa,-I{font_directory().as_posix()}"',
+                   "--build-property", f'compiler.S.extra_flags="-Wa,-I{bitmap.parent.as_posix()}"',
                    "--output-dir", str(output), str(sketch)]
         electron._shared_setup()
         from _build_reuse import BuildReuse
-        sources = (Path(__file__), sketch, Path(cli).resolve(), font_directory())
+        sources = (Path(__file__), sketch, Path(cli).resolve(), font_manifest, bitmap)
         if config.is_file():
             sources += (config,)
         objects = tuple(output / ("esp32dsp.ino" + ext)

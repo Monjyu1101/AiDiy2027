@@ -18,7 +18,7 @@ function labels(){
   $('status').textContent=sending?'送信中':writer?'接続中':connecting?'接続処理中':'未接続'
   $('status').hidden=!sending&&!writer&&!connecting
   $('connect').textContent=writer?'接続を切る':'Bluetooth で接続'
-  $('connect').disabled=usbBusy||connecting||restoring||(!writer&&!!sending)
+  $('connect').disabled=usbBusy||connecting||restoring||(!writer&&(!fonts||!!sending))
   $('transfer').disabled=!usbReady||usbBusy||usbChecking||connecting||!!writer||!!sending
   $('usb-refresh').disabled=$('usb-port').disabled=usbBusy||usbChecking
   $('transfer').title=writer?'先にBluetooth接続を切ってください。':'USBでAiDiy版を本体に転送します。'
@@ -50,7 +50,7 @@ function wrap(text,width){
 }
 function textLayer(text,width,height,fontSize,face){
   source.width=width;source.height=height
-  mask.fillStyle='#fff';mask.font=fonts?fontSize+'px "AiDiyFace'+face+'", sans-serif':'bold '+fontSize+'px sans-serif'
+  mask.fillStyle='#fff';mask.font=fontSize+'px "AiDiyFace'+face+'", sans-serif'
   mask.textAlign='center';mask.textBaseline='alphabetic'
   const lines=wrap(text,width-24), lineHeight=Math.ceil(fontSize*1.24)
   const metrics=mask.measureText('あAg'), ascent=metrics.fontBoundingBoxAscent||fontSize*.8,descent=metrics.fontBoundingBoxDescent||fontSize*.2
@@ -67,6 +67,7 @@ function textLayer(text,width,height,fontSize,face){
   return mask.getImageData(0,0,width,height).data
 }
 function update(){
+  if(!fonts){draft=null;labels();return}
   const orientation=document.querySelector('[name="orientation"]:checked').value
   const landscape=orientation==='landscape'
   const width=landscape?320:240,height=landscape?240:320
@@ -143,16 +144,16 @@ function showSent(frame){
   $('sent-size').textContent=describe(frame)
 }
 async function restore(){
-  if(api.内蔵フォント){
-    try{
-      const data=await api.内蔵フォント()
-      const faces=await Promise.all(data.sources.map((source,i)=>new FontFace('AiDiyFace'+i,source).load()))
-      for(const face of faces)document.fonts.add(face)
-      fonts=esp32dsp_text.load(data.bitmap)
-    }catch{
-      $('typeface').disabled=true
-      report('画像方式で送信します。高速文字を使うにはesp32dspのセットアップを実行してください。')
-    }
+  try{
+    const data=await api.内蔵フォント()
+    const faces=await Promise.all(data.sources.map((source,i)=>new FontFace('AiDiyFace'+i,source).load()))
+    for(const face of faces)document.fonts.add(face)
+    fonts=esp32dsp_text.load(data.bitmap)
+  }catch{
+    restoring=false
+    report('同梱フォントを確認できません。frontend_robo/fonts を確認してください。')
+    labels()
+    return
   }
   try{
     const saved=await api.表示復元()
@@ -181,7 +182,7 @@ function disconnect(message='Bluetooth 接続を切りました。'){
 }
 $('connect').onclick=async()=>{
   if(writer){disconnect();return}
-  if(usbBusy||connecting||restoring||sending)return
+  if(usbBusy||connecting||restoring||sending||!fonts)return
   if(!navigator.bluetooth){report('このPCで Bluetooth LE が利用できません。');return}
   connecting=true;updateRequired=false;labels()
   try{

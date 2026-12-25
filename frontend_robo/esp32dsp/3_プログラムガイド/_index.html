@@ -74,7 +74,7 @@
 <details>
   <summary>スケッチを変更して転送用ZIPを作り直す</summary>
   <p><a href="../aidiy_esp32dsp/firmware/esp32dsp/esp32dsp.ino">AiDiyスケッチ</a>と<a href="../aidiy_esp32dsp/firmware/esp32dsp/build_opt.h">液晶の設定</a>を確認します。ビルド確認済みの構成はESP32 Dev Module、Huge APP、Arduino-ESP32 3.3.13、NimBLE-Arduino 2.3.7、TFT_eSPI 2.5.43です。</p>
-  <p>Arduino CLIとライブラリを用意し、リモコンを閉じて <code>frontend_robo</code> から実行します。セットアップで同梱の3書体を照合して <code>~/.aidiy/chache/fonts/</code> に保存します。ビルドは同じ場所の字形表を本体に組み込みます。以下の処理ではUSBへの書き込みは行いません。</p>
+  <p>Arduino CLIとライブラリを用意し、リモコンを閉じて <code>frontend_robo</code> から実行します。ビルドは <code>frontend_robo/fonts/</code> に同梱された字形表を検証して本体に組み込みます。以下の処理ではUSBへの書き込みは行いません。</p>
   <pre><code>python _setup.py --target esp32dsp
 python _build.py --target esp32dsp
 python esp32dsp/usb_transfer.py package</code></pre>

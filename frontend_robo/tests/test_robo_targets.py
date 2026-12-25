@@ -278,13 +278,15 @@ class esp32dsp(unittest.TestCase):
             root = Path(tmp).resolve() / "esp32dsp"
             root.mkdir()
             work = root / ".esp32dsp"
+            bundled = root.parent / "fonts" / "esp32dsp-jp-v1.bin"
             def compile_firmware(command, *, cwd, check):
                 self.assertEqual(command[-1], str(root / "aidiy_esp32dsp/firmware/esp32dsp"))
+                self.assertIn(f'compiler.S.extra_flags="-Wa,-I{bundled.parent.as_posix()}"', command)
                 output = Path(command[command.index("--output-dir") + 1])
                 output.mkdir()
                 (output / "esp32dsp.ino.bin").touch()
             with patch.object(tools.electron, "check_closed"), \
-                 patch.object(tools, "prepare_fonts") as prepare_fonts, \
+                 patch.object(tools, "firmware_font", return_value=(root / "fonts.json", bundled)) as font, \
                  patch.object(tools, "setup_usb") as prepare_usb, \
                  patch.object(tools.electron, "setup_reuse") as reuse, \
                  patch.object(tools.electron, "install_runtime") as runtime, \
@@ -296,12 +298,13 @@ class esp32dsp(unittest.TestCase):
                 reuse.return_value = (cache, "fixture")
                 cache.ready.return_value = False
                 tools.setup(root)
-                prepare_fonts.assert_called_once_with(root)
+                font.assert_not_called()
                 if sys.platform == "win32":
                     prepare_usb.assert_called_once_with(work)
                 runtime.assert_called_once_with(work, "esp32dsp", "aidiy-esp32dsp-runtime")
                 install.assert_called_once_with(root, "aidiy_esp32dsp")
                 tools.build(root)
+                font.assert_called_once_with(root)
                 self.assertTrue((work / "firmware/esp32dsp.ino.bin").is_file())
                 tools.cleanup(root)
                 remove.assert_called_once_with(root, "aidiy_esp32dsp")

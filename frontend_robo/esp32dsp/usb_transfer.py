@@ -150,7 +150,7 @@ def package_build(output=BUILD, package=PACKAGE):
         parts.append((address, data))
     verify_parts(parts)
     font = json.loads((SKETCH.parent / "fonts.json").read_text(encoding="utf-8"))
-    bitmap = (Path.home() / ".aidiy" / "chache" / "fonts" / font["bitmap"]).read_bytes()
+    bitmap = (ROOT.parent / "fonts" / font["bitmap"]).read_bytes()
     if digest(bitmap) != font["sha256"] or bitmap not in parts[-1][1]:
         raise Problem("本体とPCの日本語フォントが一致しません。セットアップと再ビルドを行ってください。")
     meta = {"source": source_id(), "sha256": {name: digest(data) for (_, name, _), (_, data) in zip(PARTS, parts)}}

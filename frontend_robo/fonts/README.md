@@ -8,4 +8,4 @@ esp32dsp のPC側プレビューと画像合成に使用する、改変してい
 | BIZ UD明朝 Regular | [Morisawa BIZ UD Mincho](https://github.com/googlefonts/morisawa-biz-ud-mincho/blob/c30a6221b1f3d09afae9137ffe73c7cbec649947/fonts/ttf/BIZUDMincho-Regular.ttf) | [OFL](BIZUDMincho-Regular-OFL.txt) |
 | Zen 丸ゴシック Bold | [Zen Maru Gothic](https://github.com/googlefonts/zen-marugothic/blob/553c872b216d1290e2902a466edcdc9682f0df6a/fonts/ttf/ZenMaruGothic-Bold.ttf) | [OFL](ZenMaruGothic-Bold-OFL.txt) |
 
-各TTFのSHA-256の正本は [fonts.json](../esp32dsp/aidiy_esp32dsp/firmware/fonts.json) です。セットアップは合致する同梱ファイルを `~/.aidiy/chache/fonts/` に配置し、検証済みのキャッシュは再利用します。フォントを外部から取得したり、OSへ登録したりしません。
+TTFと字形表 `esp32dsp-jp-v1.bin` のSHA-256の正本は [fonts.json](../esp32dsp/aidiy_esp32dsp/firmware/fonts.json) です。リモコンとファームウェアのビルドはこのフォルダのファイルを直接使います。字形表は既存USB配布版に組み込まれているものと同じです。セットアップでコピー、取得、OSへの登録は行いません。

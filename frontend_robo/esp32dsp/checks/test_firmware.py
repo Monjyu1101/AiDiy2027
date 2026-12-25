@@ -1,5 +1,5 @@
 # COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors. See LICENSE.
-"""実機なしでUSB配布版のフォントを使い、JavaScriptと本体のC++を照合する。"""
+"""実機なしで同梱フォントを使い、JavaScriptと本体のC++を照合する。"""
 from pathlib import Path
 import json
 import shutil
@@ -7,12 +7,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
-import zipfile
 
 CHECKS = Path(__file__).resolve().parent
 ROOT = CHECKS.parent
 sys.path.insert(0, str(ROOT.parent))
-from esp32dsp.font_cache import embedded_font
 
 
 @unittest.skipUnless(shutil.which("g++") and shutil.which("node"), "g++ と Node.js が必要です。")
@@ -22,10 +20,8 @@ class Firmware(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(tmp.cleanup)
         cls.out = Path(tmp.name)
-        cls.font = cls.out / "display.bin"
         spec = json.loads((ROOT / "aidiy_esp32dsp/firmware/fonts.json").read_text(encoding="utf-8"))
-        with zipfile.ZipFile(ROOT / "3_プログラムガイド/esp32dsp-USB.zip") as z:
-            cls.font.write_bytes(embedded_font(z.read("esp32dsp.ino.bin"), spec["sha256"]))
+        cls.font = ROOT.parent / "fonts" / spec["bitmap"]
 
     def execute(self, *args):
         result = subprocess.run(args, cwd=self.out, timeout=180, capture_output=True)
