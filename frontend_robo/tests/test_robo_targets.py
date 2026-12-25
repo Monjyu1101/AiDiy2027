@@ -130,6 +130,38 @@ class Targets(unittest.TestCase):
                 self.assertEqual(run.call_args.args[0], expected)
                 self.assertTrue(callable(run.call_args.args[callback]))
 
+    def test_build_summary_separates_failed_products_from_optional_skip(self):
+        from esp32dsp import tools as esp32
+
+        dispatch = common.選択処理
+
+        def _optional_skip(*, optional):
+            self.assertTrue(optional)
+            common.info("esp32dsp ファームウェアのビルドをスキップ: Arduino CLI が見つかりません。")
+
+        with (
+            patch.object(sys, "argv", ["_build.py", "--auto"]),
+            patch.object(common, "build_piecar", side_effect=ValueError(
+                "Linux / WSL のビルドに失敗しました。\nディストリビューションがインストールされていません。\n追加詳細")),
+            patch.object(common, "build_piecar_direct", side_effect=ValueError("起動用イメージを検証できません。")),
+            patch.object(esp32, "build", side_effect=_optional_skip),
+            # The script defines Tiny:bit's build locally; bypass only that callback.
+            patch.object(common, "選択処理", wraps=lambda target, tiny, bt, direct, esp, **kw:
+                         dispatch(target, lambda: None, bt, direct, esp, **kw)),
+            contextlib.redirect_stdout(io.StringIO()) as progress,
+            contextlib.redirect_stderr(io.StringIO()) as output,
+        ):
+            with self.assertRaises(SystemExit) as caught:
+                runpy.run_path(str(ROBO / "_build.py"), run_name="__main__")
+        self.assertEqual(caught.exception.code, 1)
+        self.assertIn("esp32dsp ファームウェアのビルドをスキップ", progress.getvalue())
+        summary = output.getvalue().split("[NG] Robo ビルド結果: 失敗した製品\n", 1)[1]
+        self.assertEqual(summary.splitlines(), [
+            "[NG] PieCar-BT: Linux / WSL のビルドに失敗しました。 ディストリビューションがインストールされていません。",
+            "[NG] PieCar-Direct: 起動用イメージを検証できません。",
+        ])
+        self.assertIn("追加詳細", output.getvalue())
+
     def test_reject_incompatible_target(self):
         for args in (("--target", "tinybit", "--replace-piecar"), ("--target", "piecar", "--apply")):
             with patch.object(sys, "argv", ["_build.py", *args]), contextlib.redirect_stderr(io.StringIO()):
@@ -233,10 +265,22 @@ class PieCarWork(unittest.TestCase):
         builder = self.root / "_build.py"
         builder.touch()
         for replace in (False, True):
-            with patch.object(subprocess, "run") as run:
-                common.build_piecar(replace, self.root)
             cmd = [exe, "-B", "-X", "utf8", builder] + (["--replace"] if replace else [])
-            run.assert_called_once_with(cmd, cwd=self.root, check=True)
+            result = subprocess.CompletedProcess(cmd, 0, stderr="")
+            with patch.object(subprocess, "run", return_value=result) as run:
+                common.build_piecar(replace, self.root)
+            run.assert_called_once_with(cmd, cwd=self.root, stderr=subprocess.PIPE, encoding="utf-8", errors="replace")
+
+    def test_build_passes_child_stderr_to_caller(self):
+        self.make_owned()
+        exe = common._python(self.work, self.root)
+        exe.parent.mkdir(parents=True)
+        exe.touch()
+        (self.root / "_build.py").touch()
+        result = subprocess.CompletedProcess([], 1, stderr="piecar_bt: Linux / WSL のビルドに失敗しました。\nディストリビューションがインストールされていません。\n")
+        with patch.object(subprocess, "run", return_value=result):
+            with self.assertRaisesRegex(ValueError, "^Linux / WSL"):
+                common.build_piecar(root=self.root)
 
 
 class IndependentPieCar(unittest.TestCase):

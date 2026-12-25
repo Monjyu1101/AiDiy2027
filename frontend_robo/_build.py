@@ -96,6 +96,8 @@ if __name__ == "__main__":
         選択処理(target, lambda: build(args.apply), lambda: build_piecar(args.replace_piecar), lambda: build_piecar_direct(args.replace_piecar_direct),
              lambda: build_esp32dsp(optional=target == "all"), operation="ビルド")
     except ValueError as 例外:
-        error(f"ビルドに失敗しました: {例外}")
+        error("Robo ビルド結果: 失敗した製品")
+        for failure in str(例外).splitlines():
+            error(failure)
         sys.exit(1)
     ok("Robo ビルドが完了しました。")

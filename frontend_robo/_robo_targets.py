@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 from tempfile import NamedTemporaryFile
 from urllib.request import Request, urlopen
 import venv
@@ -89,12 +90,20 @@ def 選択処理(target, tinybit, piecar_bt, piecar_direct, esp32dsp, *, operati
                 if isinstance(exc, subprocess.CalledProcessError):
                     cmd = exc.cmd
                     program = Path(str(cmd[0] if isinstance(cmd, (list, tuple)) else cmd)).name
-                    error(f"{label}: {program} が異常終了しました（終了コード {exc.returncode}）。直前の出力を確認してください。")
+                    detail = f"{program} が異常終了しました（終了コード {exc.returncode}）。「{label} {operation}」の出力を確認してください。"
                 else:
-                    error(f"{label}: {exc}")
-                failures.append(name)
+                    detail = str(exc)
+                error(f"{label}: {detail}")
+                if operation == "ビルド":
+                    lines = [line.strip() for line in detail.splitlines() if line.strip()]
+                    summary = " ".join(lines[:2]) or "原因は製品別ログを確認してください。"
+                    if len(summary) > 240:
+                        summary = summary[:239] + "…"
+                    failures.append(f"{label}: {summary}")
+                else:
+                    failures.append(name)
     if failures:
-        raise ValueError(" / ".join(failures))
+        raise ValueError(("\n" if operation == "ビルド" else " / ").join(failures))
 
 
 def _exists(path):
@@ -235,7 +244,16 @@ def build_piecar(replace=False, root=PIECAR, *, direct=False):
             args.append("--replace")
         info(f"実行中: {builder}" + (" --replace" if replace else ""))
         # 機種別ビルドで新規生成時に全体を照合し、変更なしのときは WSL と再読込を省く。
-        subprocess.run(args, cwd=root, check=True)
+        result = subprocess.run(args, cwd=root, stderr=subprocess.PIPE, encoding="utf-8", errors="replace")
+        detail = result.stderr.strip()
+        if result.returncode:
+            # 子の stdout は通常どおり表示し、stderr の原因を親のビルド結果にも引き継ぐ。
+            if detail:
+                prefix = root.name + ": "
+                raise ValueError(detail.removeprefix(prefix))
+            result.check_returncode()
+        if detail:
+            print(detail, file=sys.stderr, flush=True)
 
 
 def build_piecar_direct(replace=False, root=PIECAR_DIRECT):

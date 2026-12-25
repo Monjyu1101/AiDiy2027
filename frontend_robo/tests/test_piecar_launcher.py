@@ -109,6 +109,7 @@ class Launcher(unittest.TestCase):
                         shutil.copytree(ROBO / "piecar/assets", home / "piecar/assets")
                         shutil.copy(ROBO / "piecar/sd_image.py", home / "piecar")
                     if program == "aidiy_esp32dsp":
+                        shutil.copytree(ROBO / "fonts", home / "fonts")
                         for rel in ("usb_transfer.py", "guide.css", "_index.html",
                                     "aidiy_esp32dsp/firmware/fonts.json",
                                     "aidiy_esp32dsp/_index.html", "3_プログラムガイド/_index.html"):
