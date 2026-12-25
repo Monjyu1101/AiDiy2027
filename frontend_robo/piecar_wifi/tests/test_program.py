@@ -1,6 +1,7 @@
 """一時鍵とループバックTLSで車載アプリの送受信・確定・復旧を確認する。"""
 import asyncio
 import base64
+from datetime import datetime
 import json
 from pathlib import Path
 import shutil
@@ -62,7 +63,7 @@ const {stage, staged} = require(process.argv[1] + "/program.cjs");
 const dir = process.argv[2], ca = require("node:fs").readFileSync(dir+"/piecar-wifi-cert.pem");
 (async()=>{
   const first = await staged(ca,dir);
-  assert.equal(first.info.v,1);
+  assert.equal(first.info.v,2);
   assert.equal(await staged(Buffer.from("other car"),dir),null);
   await stage(dir);
   const next = await staged(ca,dir);
@@ -127,7 +128,7 @@ class ApplicationProtocol(unittest.IsolatedAsyncioTestCase):
     async def test_lcd_is_graphics_only_and_uses_both_sensor_and_motor_state(self):
         worker = Worker()
         self.addAsyncCleanup(worker.close)
-        await worker.start(MONITOR_SOURCE + b"\n" + SOURCE, installed=True)
+        await worker.start(SOURCE, installed=True)
         for data, direction, power, mode in (("S--,-----#", "stop", 0, "mock"),
                                             ("S45.10,10-01#", "L", 28, "drive-v4"),
                                             ("S1.50,11111#", "stop", 0, "drive-v4")):
@@ -137,7 +138,7 @@ class ApplicationProtocol(unittest.IsolatedAsyncioTestCase):
         bad = Worker()
         self.addAsyncCleanup(bad.close)
         with self.assertRaisesRegex(ValueError, "LCD"):
-            await bad.start(b"def monitor(*args): return [['gpio',17,0,0,0,0]]\n" + SOURCE)
+            await bad.start(SOURCE.replace(b"    return draw", b"    return [['gpio',17,0,0,0,0]]"))
 
     async def test_factory_worker_handles_missing_and_real_samples(self):
         worker = Worker()
@@ -180,7 +181,10 @@ class Transmission(Fixture, unittest.IsolatedAsyncioTestCase):
         tls.load_cert_chain(self.cert, self.key)
         self.client = ssl.create_default_context(cafile=str(self.cert))
         self.stages = []
-        self.server = await asyncio.start_server(handler(self.state, TOKEN, self.stages.append, self.store),
+        def load():
+            self.stages.append("load")
+            return self.store
+        self.server = await asyncio.start_server(handler(self.state, TOKEN, self.stages.append, load),
                                                  "127.0.0.1", 0, ssl=tls, limit=MAX_LINE)
         self.port = self.server.sockets[0].getsockname()[1]
 
@@ -194,12 +198,83 @@ class Transmission(Fixture, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.motor.motion, (0, 0))
         self.assertEqual(self.stages.count("control authenticated"), self.stages.count("control closed"))
 
-    async def dial(self, info=None, token=TOKEN):
+    async def dial(self, info=None, token=TOKEN, **fields):
         reader, writer = await asyncio.open_connection("127.0.0.1", self.port, ssl=self.client,
                                                        server_hostname="aidiy-piecar")
-        writer.write(json.dumps(dict(role="control", token=token, program=info, protocol=PROTOCOL, version=VERSION)).encode() + b"\n")
+        writer.write(json.dumps(dict(role="control", token=token, program=info, protocol=PROTOCOL, version=VERSION, **fields)).encode() + b"\n")
         await writer.drain()
         return reader, writer
+
+    async def test_authenticated_init_before_saved_app_and_upload_and_only_for_control(self):
+        from unittest.mock import Mock, patch
+        self.state.mode = "drive-v4"
+        self.state.sensors = Mock()
+        self.state.lcd = Mock(closed=False)
+        self.state.standby()
+        self.state.lcd.submit.assert_called_once_with(monitor("S15.25,00100#", "stop", 0, "idle"))
+        gate, started = asyncio.Event(), asyncio.Event()
+        async def sweep(motor, sensors):
+            self.assertIs(motor, self.motor)
+            self.assertIs(sensors, self.state.sensors)
+            started.set()
+            await gate.wait()
+        with patch("serve.connect_sonar", side_effect=sweep) as motion:
+            bad, w = await self.dial(token="bad")
+            self.assertEqual(await bad.read(), b"")
+            w.close()
+            await w.wait_closed()
+            invalid, w = await self.dial(localTime=dict(unixMs=1, offsetMinutes=1024))
+            self.assertEqual(await invalid.read(), b"")
+            w.close()
+            await w.wait_closed()
+            motion.assert_not_called()
+            source = SOURCE + b"\n# test app"
+            reader, writer = await self.dial(self.sign(source), localTime=dict(unixMs=1798186500000, offsetMinutes=540))
+            await asyncio.wait_for(started.wait(), 2)
+            self.assertTrue(self.state.preparing and self.state.aligning)
+            self.assertIsNone(self.state.robot)
+            self.assertIsNone(self.state.policy)
+            self.assertNotIn("load", self.stages)
+            self.assertEqual(self.motor.motion, (0, 0))
+            self.assertIn("+09:00", self.state.history.store.recent[-1])
+            extra, w = await self.dial()
+            self.assertEqual(await extra.read(), b"")
+            w.close()
+            await w.wait_closed()
+            gate.set()
+            self.assertEqual(json.loads(await reader.readline())["upload"], FORMAT)
+            self.assertLess(self.stages.index("sonar centered"), self.stages.index("load"))
+            writer.write(source)
+            welcome = json.loads(await reader.readline())
+            self.assertEqual(welcome["program"], "testing")
+            self.assertFalse(self.state.preparing)
+            self.state.lcd.submit.reset_mock()
+            self.state.standby()
+            self.state.lcd.submit.assert_not_called()
+            self.assertEqual(motion.await_count, 1)
+            writer.close()
+            await writer.wait_closed()
+
+    async def test_disconnect_during_sweep_never_opens_an_application(self):
+        from unittest.mock import patch
+        self.state.mode = "drive-v4"
+        started, gate = asyncio.Event(), asyncio.Event()
+        async def sweep(*_):
+            started.set()
+            await gate.wait()
+        with patch("serve.connect_sonar", side_effect=sweep):
+            reader, writer = await self.dial()
+            await asyncio.wait_for(started.wait(), 2)
+            writer.close()
+            await writer.wait_closed()
+            gate.set()
+            async with asyncio.timeout(2):
+                while "control closed" not in self.stages:
+                    await asyncio.sleep(.01)
+        self.assertNotIn("load", self.stages)
+        self.assertIsNone(self.state.id)
+        self.assertFalse(self.state.aligning)
+        self.assertEqual(self.motor.motion, (0, 0))
 
     async def command(self, reader, writer, n, method, **fields):
         writer.write(encode(dict(id=n, method=method, **fields)))
@@ -282,6 +357,15 @@ const pair={remote:"127.0.0.1",local:"127.0.0.1"};
                     process.kill()
                     await process.wait()
             self.assertEqual(self.stages.count("control authenticated"), 2)
+            events = [json.loads(row) for row in self.state.history.store.events]
+            sessions = [row for row in events if row["イベント"] == "接続初期化"]
+            # 実際の Node クライアントで 2 回接続。映像の購読や部品交換では再同期しない。
+            self.assertEqual(len(sessions), 2)
+            for row in sessions:
+                self.assertTrue(row["日時同期"])
+                self.assertEqual(row["通信"], "Wi-Fi")
+                self.assertIsNotNone(datetime.fromisoformat(row["時刻"]).utcoffset())
+            self.assertLess(sessions[0]["起動秒"], sessions[1]["起動秒"])
             self.assertEqual(len(list(self.pi.glob("module-v1-*.json"))), 6)
             self.assertFalse(self.store.state.exists())
         finally:
@@ -295,7 +379,10 @@ const pair={remote:"127.0.0.1",local:"127.0.0.1"};
         prepare_monitor(self.pc, self.cert.read_bytes())
         record = json.loads((self.pc / MONITOR).read_text(encoding="utf-8"))
         source = base64.b64decode(record["data"])
-        self.assertEqual(source, MONITOR_SOURCE + b"\n" + SOURCE)
+        # 未更新の工場版から PC 版へ実際に転送する場合も検証する。
+        self.store.factory = SOURCE + b"\n# prior factory\n"
+        self.assertTrue(source.startswith(MONITOR_SOURCE))
+        self.assertEqual(source, SOURCE)
         frames = asyncio.Queue()
         self.state.lcd = type("LCD", (), {"submit": staticmethod(frames.put_nowait)})()
         reader, writer = await self.dial(record["info"])

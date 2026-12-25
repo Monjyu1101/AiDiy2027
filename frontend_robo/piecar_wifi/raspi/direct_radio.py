@@ -1,5 +1,7 @@
 """専用SDの無線待ち受け。カード作成時に登録したPCだけをPBCの対象にする。"""
 from contextlib import contextmanager
+from hashlib import sha256
+import json
 import os
 from pathlib import Path
 import re
@@ -10,6 +12,30 @@ from time import monotonic, sleep
 RUN = Path("/run/aidiy-direct-wpa")
 LOG = Path("/boot/firmware/PIECAR.LOG")
 MAC = r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}"
+PC2 = LOG.parent / "AIDIYDIR" / "PC2.JSON"
+
+
+def second_controller(cert, path=PC2):
+    """電源を切って SD を渡した追加 PC の登録。トークン本体は PC だけに置く。"""
+    if not path.exists():
+        return None
+    try:
+        if not path.is_file() or path.is_symlink() or path.stat().st_size > 4096:
+            raise ValueError
+        entry = json.loads(path.read_text(encoding="utf-8"))
+        if (type(entry) is not dict or set(entry) != {"車体", "無線", "照合値", "優先チャンネル"}
+                or entry["車体"] != sha256(cert.read_bytes()).hexdigest()
+                or not isinstance(entry["照合値"], str) or not re.fullmatch("[0-9a-f]{64}", entry["照合値"])
+                or not isinstance(entry["無線"], list) or not 1 <= len(entry["無線"]) <= 32
+                or not all(isinstance(peer, str) and re.fullmatch(MAC, peer) for peer in entry["無線"])):
+            raise ValueError
+        channel = entry["優先チャンネル"]
+        if channel is not None and (type(channel) is not int or channel not in (*range(1, 12), 36, 40, 44, 48)):
+            raise ValueError
+        return entry
+    except (OSError, ValueError, RecursionError):
+        mark("second PC registration invalid")
+        return None
 
 
 def mark(stage):
@@ -85,10 +111,25 @@ def approval(event, peers):
 
 
 class Radio:
-    def __init__(self, process, iface, peers, monitor):
+    def __init__(self, process, iface, peers, monitor, *, second=None, preferred=""):
         self.process, self.iface, self.peers, self.monitor = process, iface, peers, monitor
         self.last = None
         self.group = None
+        self.serving = False
+        self.second = second
+        self.preferred = preferred
+        self.choice = preferred
+
+    def prefer(self, peer):
+        """待機中だけ通信候補を選ぶ。決定済みグループの周波数は変更しない。"""
+        if not self.second or self.serving or self.group:
+            return
+        choice = self.preferred
+        if peer in self.second["無線"]:
+            channel = self.second["優先チャンネル"]
+            choice = f"{81 if channel <= 11 else 115}:{channel}" if channel else ""
+        if choice != self.choice and self.command("set", "p2p_pref_chan", choice) == "OK":
+            self.choice = choice
 
     def command(self, *args):
         return subprocess.check_output(["wpa_cli", "-p", str(RUN), "-i", self.iface, *args],
@@ -117,6 +158,10 @@ class Radio:
                 self.group = group[2] if group[1] == "STARTED" else None
             args = approval(event, self.peers)
             if args:
+                if self.serving or self.group:
+                    # 今のグループに別の PC を追加したり、チャネルの再交渉を始めたりしない。
+                    continue
+                self.prefer(args[1])
                 ok = self.command(*args) == "OK"
                 mark("pbc accepted" if ok else "pbc unavailable")
             elif "P2P-PROV-DISC-PBC-REQ " in event or "P2P-GO-NEG-REQUEST " in event:
@@ -136,6 +181,13 @@ def managed_radio(radio, folder):
     peers = set((folder / "peers.txt").read_text(encoding="ascii").lower().splitlines())
     if not peers or any(not re.fullmatch(MAC, peer) for peer in peers):
         raise ValueError("操作PCの登録を確認してください")
+    second = second_controller(folder / "cert.pem")
+    if second:
+        peers.update(second["無線"])
+    pref_file = folder / "preferred.txt"
+    preferred = pref_file.read_text(encoding="ascii").strip() if pref_file.is_file() else ""
+    if preferred and not re.fullmatch(r"81:(?:[1-9]|10|11)|115:(?:36|40|44|48)", preferred):
+        raise ValueError("優先チャンネルの指定が不正です")
     RUN.mkdir(mode=0o700, exist_ok=True)
     mark("radio startup")
     subprocess.run(["rfkill", "unblock", "wifi"], check=True, timeout=5)
@@ -159,7 +211,9 @@ def managed_radio(radio, folder):
                 raise RuntimeError("Wi-Fi Directの通知を開始できません")
             monitor.setblocking(False)
             mark("radio attached")
-            controller = Radio(proc, iface, peers, monitor)
+            controller = Radio(proc, iface, peers, monitor, second=second, preferred=preferred)
+            if preferred:
+                controller.command("set", "p2p_pref_chan", preferred)
             controller.address_pool()
             yield controller
     finally:

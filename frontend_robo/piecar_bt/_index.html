@@ -18,7 +18,7 @@
     <a href="#start">初めての起動</a>
   </nav>
 
-  <div role="note"><strong>電源を入れる前に車輪を浮かせてください。</strong> 起動用 SD の初期設定では、PC につながる前に左右の車輪が回ります。車輪を動かさずに試すには、書き込み後に<a href="#mode">模擬モード</a>を選びます。</div>
+  <div role="note"><strong>車両ブート時に少し車輪が動きます。</strong> 微動が止まってから接続してください。車輪を動かさずに試すには、書き込み後に<a href="#mode">模擬モード</a>を選びます。</div>
   <section id="pc">
     <div class="tag">手順 1　｜　Windows</div>
     <h2>リモコンと起動イメージを用意する</h2>
@@ -65,17 +65,17 @@
         <tr><th scope="row"><code>drive-v4</code></th><td>実センサーと車輪。<b>生成した起動用 SD の初期値</b>です。対応基板と配線を確認した場合だけ使います。</td></tr>
       </tbody>
     </table>
-    <p>実車で起動動作を止めるには <code>startup_motion = false</code> にします。超音波センサーの首振りだけを止めるには <code>startup_sonar = false</code>、CSI カメラを使わない場合は <code>camera = false</code> にします。</p>
+    <p>実車で起動動作を止めるには <code>startup_motion = false</code> にします。超音波センサーの首振りだけを止めるには <code>connect_sonar = false</code>、CSI カメラを使わない場合は <code>camera = false</code> にします。</p>
     <p class="note">後からモードを変えるときは、<a href="aidiy_piecar_bt/_index.html#shutdown">Pi を終了</a>して電源を切り、カードを PC に戻して同じ設定を編集します。カードの書き直しは不要です。</p>
   </section>
 
   <section id="start">
     <div class="tag">手順 4</div>
-    <h2>車輪を浮かせて電源を入れる</h2>
+    <h2>電源を入れてブートを確認する</h2>
     <ol>
       <li>カードを Windows で安全に取り外し、電源を切った Pi に挿します。車体を安定した台で支え、タイヤとサーボから手やケーブルを離します。</li>
       <li>すぐ電源を切れる状態にして起動します。初回は領域の拡張が終わるまで待ちます。モニターやキーボードは不要です。</li>
-      <li>実車の初期設定では、距離・ラインの値に関係なく左回転、停止、右回転、停止の順に 1 回動きます。続いて超音波センサーが左右に動きます。正面に戻ったことを目で確かめます。</li>
+      <li>実車の初期設定では、距離・ラインの値に関係なく左回転、停止、右回転、停止の順に 1 回動きます。微動が止まると接続待機に入ります。接続時には超音波センサーが左、右、中央の順に動きます。</li>
     </ol>
     <div class="links next"><a class="primary" href="aidiy_piecar_bt/_index.html#connect">Bluetooth で接続する →</a><a href="../piecar/1_デモ_bluetooth/_index.html">接続できないとき</a></div>
   </section>

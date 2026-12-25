@@ -1,4 +1,5 @@
 import asyncio
+from hashlib import sha256
 import json
 from pathlib import Path
 import ssl
@@ -7,9 +8,11 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "raspi"))
+import serve
 from serve import LEASE, Session, handler, bound_address
 from piecar_control import Control, HOLD_SECONDS, MockMotor, Reading
 from robo_protocol import MAX_LINE, PROTOCOL, VERSION
@@ -229,6 +232,56 @@ class TestWire(unittest.IsolatedAsyncioTestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
+    async def test_managed_controller_handoff_and_unauthenticated_timeout(self):
+        # 同じローカル IP に見える二つの TLS クライアントでも認証と映像を混ぜない。
+        token_b = "b" * 43
+        second = {"照合値": sha256(token_b.encode()).hexdigest()}
+        motor = MockMotor()
+        args = SimpleNamespace(one_session=True, drive=False, no_camera=False, cert=Path(self.tmp.name) / "cert", port=0)
+        start_server = asyncio.start_server
+        loop = asyncio.get_running_loop()
+
+        async def start(*args, **kwargs):
+            srv = await start_server(*args, **kwargs)
+            ready.set_result(srv.sockets[0].getsockname()[1])
+            return srv
+
+        async def dial(token, **params):
+            reader, writer = await asyncio.open_connection("127.0.0.1", port, ssl=self.client_tls,
+                                                           server_hostname="aidiy-piecar")
+            self.addAsyncCleanup(self.finish, writer)
+            writer.write(json.dumps(dict(WIRE, token=token, **params)).encode() + b"\n")
+            await writer.drain()
+            return await asyncio.wait_for(reader.readline(), 3), writer
+
+        async def camera(_session):
+            await asyncio.Event().wait()
+
+        with patch.object(loop, "add_signal_handler"), patch("direct_radio.second_controller", return_value=second), \
+             patch.object(serve, "camera", camera), \
+             patch.object(asyncio, "start_server", start), patch.object(serve, "WAIT_CONTROL", .6):
+            for owner, other in [(TOKEN, token_b), (token_b, TOKEN), (None, None)]:
+                ready = loop.create_future()
+                server = asyncio.create_task(serve.run(args, "127.0.0.1", self.server_tls, TOKEN,
+                                                      Control(motor, lambda: Reading(15, "01010")), None))
+                try:
+                    port = await asyncio.wait_for(ready, 2)
+                    if owner:
+                        reply, ctrl = await dial(owner, role="control")
+                        ident = json.loads(reply)["session"]
+                        self.assertEqual((await dial(other, role="control"))[0], b"")
+                        self.assertEqual((await dial(other, role="video", device="車載カメラ", session=ident))[0], b"")
+                        self.assertFalse(server.done())
+                        await self.finish(ctrl)
+                    else:
+                        self.assertEqual((await dial("unregistered", role="control"))[0], b"")
+                    await asyncio.wait_for(server, 3)
+                    self.assertEqual(motor.motion, (0, 0))
+                finally:
+                    if not server.done():
+                        server.cancel()
+                    await asyncio.gather(server, return_exceptions=True)
+
     async def test_protocol_must_match_exactly_before_any_session_or_upload(self):
         motor = MockMotor()
         state = Session(Control(motor, lambda: Reading(15, "01010")))
@@ -254,8 +307,12 @@ class TestWire(unittest.IsolatedAsyncioTestCase):
     async def test_tls_control_and_independent_video(self):
         motor = MockMotor()
         state = Session(Control(motor, lambda: Reading(15, "01010")))
-        events = []
-        srv = await asyncio.start_server(handler(state, TOKEN, events.append), "127.0.0.1", 0,
+        events, closed = [], asyncio.Event()
+        def report(stage):
+            events.append(stage)
+            if stage == "control closed":
+                closed.set()
+        srv = await asyncio.start_server(handler(state, TOKEN, report), "127.0.0.1", 0,
                                          ssl=self.server_tls, limit=MAX_LINE)
         port = srv.sockets[0].getsockname()[1]
 
@@ -300,7 +357,7 @@ class TestWire(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(json.loads(await reader.readline())["data"], {})
             self.assertEqual(motor.motion,(0,0))
             await self.finish(control)
-            await asyncio.sleep(.05)
+            await asyncio.wait_for(closed.wait(), 3)
             self.assertIsNone(state.id)
             self.assertEqual(events, ["TLS connected", "token rejected", "TLS connected", "TLS connected",
                                       "control authenticated", "TLS connected",

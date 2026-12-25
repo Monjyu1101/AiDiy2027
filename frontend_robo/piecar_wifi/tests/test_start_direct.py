@@ -1,5 +1,6 @@
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
+import logging
 import importlib.util
 from pathlib import Path
 from types import SimpleNamespace
@@ -34,7 +35,9 @@ class Startup(unittest.TestCase):
             events.append("radio")
             yield object()
         args = argparse.Namespace(managed_radio=True, drive=True, radio="wlan0", cert=PATH)
-        with patch.dict("sys.modules", {"piecar_motor": SimpleNamespace(OsoyooV4=factory),
+        device = SimpleNamespace(pin_factory=SimpleNamespace(close=lambda: events.append("GPIO closed")))
+        with patch.dict("sys.modules", {"gpiozero": SimpleNamespace(Device=device),
+                                        "piecar_motor": SimpleNamespace(OsoyooV4=factory),
                                         "direct_radio": SimpleNamespace(managed_radio=radio, mark=events.append)}), \
              patch.object(start, "boot_motion", side_effect=lambda _: events.append("boot") or True), \
              patch.object(start, "supervise", side_effect=lambda *_: events.append("listen")):
@@ -43,7 +46,27 @@ class Startup(unittest.TestCase):
             start.start_radio(args)
             args.managed_radio, args.drive = False, True
             start.start_radio(args)
-        self.assertEqual(events, ["boot", "boot motion stopped", "radio", "listen", "radio", "listen", "listen"])
+        self.assertIsNone(device.pin_factory)
+        self.assertEqual(events, ["boot", "GPIO closed", "boot motion stopped", "radio", "listen",
+                                  "radio", "listen", "listen"])
+
+    def test_boot_error_releases_gpio_without_starting_radio(self):
+        args = argparse.Namespace(managed_radio=True, drive=True)
+        factory = Mock()
+        device = SimpleNamespace(pin_factory=factory)
+        radio = Mock()
+        history = Mock()
+        with patch.dict("sys.modules", {"gpiozero": SimpleNamespace(Device=device),
+                                        "piecar_motor": SimpleNamespace(OsoyooV4=Mock()),
+                                        "direct_radio": radio}), \
+             patch.object(start, "log_export", return_value=nullcontext(history)), \
+             patch.object(start, "boot_motion", side_effect=RuntimeError("interrupted")), \
+             self.assertRaisesRegex(RuntimeError, "interrupted"):
+            start.start_radio(args)
+        history.event.assert_called_with("走行部", "ブート確認失敗", level=logging.ERROR)
+        factory.close.assert_called_once_with()
+        self.assertIsNone(device.pin_factory)
+        radio.managed_radio.assert_not_called()
 
     def test_interrupted_motion_stops_without_automatic_retry(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -63,6 +86,55 @@ class Startup(unittest.TestCase):
         self.assertEqual(start.group_interface(noise, "wlan0", "p2p-wlan1-0"), "p2p-wlan1-0")
         with self.assertRaises(ValueError):
             start.group_interface(GO + GO.replace("-0", "-1"), "wlan0")
+
+    def test_managed_disconnect_stops_server_then_ip_then_group_and_listens_again(self):
+        iface = "p2p-wlan0-0"
+        events = []
+        managed = Mock(group=None, serving=False)
+
+        def command(*args):
+            events.append(args[0])
+            if args[0] == "p2p_listen":
+                self.assertFalse(managed.serving)
+                if events.count("p2p_listen") == 2:
+                    raise KeyboardInterrupt
+                managed.group = iface
+            elif args[0] == "p2p_group_remove":
+                self.assertEqual(args, ("p2p_group_remove", iface))
+                managed.group = None
+            return "OK"
+
+        def output(*args):
+            if args[:2] == ("iw", "dev"):
+                return GO if managed.group else ""
+            return "inet 172.31.250.1/24"
+
+        @contextmanager
+        def child(*args, monitor):
+            if monitor == "service":
+                self.assertIn("--one-session", args)
+            events.append("start-" + monitor)
+            proc = Mock()
+            proc.poll.return_value = 0 if monitor == "service" else None
+            yield proc
+            events.append("stop-" + monitor)
+
+        managed.command.side_effect = command
+        args = argparse.Namespace(radio="wlan0", group_interface=None, cert="cert", key="key",
+                                  token_file="token", drive=False, no_camera=False)
+        with patch.dict("sys.modules", direct_radio=Mock()), patch.object(start, "output", output), \
+             patch.object(start, "child", child), patch.object(start, "sleep"), self.assertRaises(KeyboardInterrupt):
+            start.supervise(args, managed)
+        self.assertEqual(events, ["p2p_listen", "start-network", "start-service", "stop-service",
+                                  "stop-network", "p2p_group_remove", "p2p_listen"])
+
+    def test_release_never_selects_a_different_group_or_reuses_a_stuck_one(self):
+        remove = Mock()
+        start.release_group("p2p-wlan0-0", lambda: "p2p-wlan0-1", remove)
+        remove.assert_not_called()
+        with patch.object(start, "monotonic", side_effect=[0, 5]), self.assertRaises(RuntimeError):
+            start.release_group("p2p-wlan0-0", lambda: "p2p-wlan0-0", remove)
+        remove.assert_called_once_with("p2p_group_remove", "p2p-wlan0-0")
 
     def test_listen_start_fresh_group_and_stop_in_reverse_order(self):
         events = []

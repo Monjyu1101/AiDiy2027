@@ -46,14 +46,16 @@ async function staged(ca,dir=base) {
 
 // 画面からは公開済みの機器名のみ受ける。パス、ソース、署名内容は指定させない。
 async function prepareModule(ca,name,current,dir=base) {
-  const names=Object.keys(require("../../raspi/commands.json"));
+  const names=Object.keys(require("../../../piecar/raspi/commands.json"));
   if(!names.includes(name) || !/^\p{ID_Start}\p{ID_Continue}*$/u.test(name) || current.format!==moduleFormat) {
     throw Error("未対応の機器です。");
   }
-  const folder=path.join(path.dirname(app),"機器");
+  const folder=path.join(path.dirname(monitor),"機器");
   if(!(await fs.lstat(folder)).isDirectory()) throw Error("機器の配置を確認してください。");
   const input=await file(path.join(folder,name+".py"),Math.min(current.maxBytes,32768));
-  const source=Buffer.from(new TextDecoder("utf-8",{fatal:true}).decode(input).replace(/\r\n/g,"\n"));
+  const decode=data=>new TextDecoder("utf-8",{fatal:true}).decode(data).replace(/\r\n/g,"\n");
+  const source=Buffer.from((name==="液晶" ? decode(await file(monitor,32768))+"\n" : "") + decode(input));
+  if(source.length>Math.min(current.maxBytes,32768)) throw Error("機器のプログラムが大きすぎます。");
   const registered=await file(path.join(dir,"piecar-wifi-cert.pem"),16384);
   if(device(registered)!==device(ca)) throw Error("登録した車体が一致しません。");
   const key=createPrivateKey(await file(path.join(dir,"piecar-wifi-signing.pem"),4096));
@@ -69,7 +71,7 @@ async function prepareModule(ca,name,current,dir=base) {
 
 // SD 初回準備の device_bundle.py と同じ並びで一式を署名する。
 async function application(read) {
-  const root=path.dirname(app), folder=path.join(root,"機器");
+  const root=path.dirname(monitor), folder=path.join(root,"機器");
   const names=Object.keys(JSON.parse(await read(path.join(root,"commands.json"))));
   const files=(await fs.readdir(folder)).filter(name=>name.endsWith(".py"));
   if ((await fs.lstat(folder)).isSymbolicLink() || files.length!==names.length ||

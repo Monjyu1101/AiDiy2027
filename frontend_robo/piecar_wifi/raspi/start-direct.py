@@ -1,6 +1,7 @@
 """Start Pi-side Wi-Fi Direct DHCP and the application when the P2P group is ready."""
 import argparse
-from contextlib import contextmanager
+import logging
+from contextlib import contextmanager, ExitStack
 import os
 from pathlib import Path
 import re
@@ -8,13 +9,16 @@ import signal
 import ssl
 import subprocess
 import sys
-from threading import Thread
+from threading import Event, Thread
 from time import monotonic, sleep
 
 HERE = Path(__file__).resolve().parent
+if HERE.parent.name == "piecar_wifi" and HERE.name == "raspi":
+    sys.path.insert(0, str(HERE.parents[1] / "piecar" / "raspi"))
+from piecar_motor import BOOT_PAUSE, BOOT_PULSE, BOOT_TURNS
+
 IP = "172.31.250.1"
 BOOT_MARKER = Path("/run/aidiy-piecar-wifi-motion")
-BOOT_PULSE = .080
 
 
 def boot_motion(motor_factory, marker=BOOT_MARKER):
@@ -28,9 +32,9 @@ def boot_motion(motor_factory, marker=BOOT_MARKER):
         motor.stop()
         # 通信やセンサーを待たずに停止できるよう、出力中は短い待ち時間だけを置く。
         marker.touch(mode=0o600, exist_ok=False)
-        for left, right in ((-1, 1), (1, -1)):
-            if left == 1:
-                sleep(.15)
+        for index, (left, right) in enumerate(BOOT_TURNS):
+            if index:
+                sleep(BOOT_PAUSE)
             try:
                 motor.drive(left, right, speed=1)
                 sleep(BOOT_PULSE)
@@ -47,12 +51,67 @@ def start_radio(args):
         supervise(args)
         return
     from direct_radio import managed_radio, mark
-    if args.drive:
-        from piecar_motor import OsoyooV4
-        if boot_motion(OsoyooV4):
-            mark("boot motion stopped")
-    with managed_radio(args.radio, args.cert.parent) as radio:
-        supervise(args, radio)
+    with log_export(args.drive) as history:
+        if args.drive:
+            if history:
+                history.event("車体", "サービス再開" if BOOT_MARKER.exists() else "起動", 通信="Wi-Fi")
+            try:
+                moved = check_motors()
+            except Exception:
+                if history:
+                    history.event("走行部", "ブート確認失敗", level=logging.ERROR)
+                raise
+            if moved:
+                mark("boot motion stopped")
+                if history:
+                    history.event("車体", "ブート確認済み", 通信="Wi-Fi")
+        with managed_radio(args.radio, args.cert.parent) as radio:
+            supervise(args, radio)
+
+
+def check_motors():
+    from gpiozero import Device
+    from piecar_motor import OsoyooV4
+    # lgpio ではピン単体の close 後も入力として確保される。待ち受けを
+    # 続ける親プロセスから GPIO チップを解放し、serve.py に引き渡す。
+    try:
+        return boot_motion(OsoyooV4)
+    finally:
+        if Device.pin_factory is not None:
+            Device.pin_factory.close()
+            Device.pin_factory = None
+
+
+@contextmanager
+def log_export(enabled):
+    """親が SD への書き出しを受け持つ。serve.py は /run の短い履歴だけ更新する。"""
+    boot = Path("/boot/firmware")
+    if not enabled or not boot.is_dir():
+        yield
+        return
+    from piecar_history import History, WIFI_EVENTS
+    from robo_log import export_events
+    history = History(WIFI_EVENTS)
+    try:
+        fd = os.open(boot / "ROBO.LOG", os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    except OSError:
+        yield history
+        return
+    stop = Event()
+
+    def save():
+        try:
+            export_events(fd, WIFI_EVENTS, stop)
+        finally:
+            os.close(fd)
+
+    thread = Thread(target=save, daemon=True, name="PieCar-Log")
+    thread.start()
+    try:
+        yield history
+    finally:
+        stop.set()
+        thread.join(1)
 
 
 def group_interface(output, radio, exact=None):
@@ -94,8 +153,10 @@ def service_log(stream):
     from direct_radio import mark
     allowed = {b"server ready", b"TLS connected", b"control authenticated", b"video authenticated",
                b"first frame sent", b"frame acknowledged", b"control closed", b"token rejected",
-               b"hardware ready", b"hardware initialization failed", b"program verified",
-               b"program confirmed", b"program rollback", b"program rejected"}
+               b"waiting for control expired", b"hardware ready", b"hardware initialization failed",
+               b"sensor initialization failed", b"motor initialization failed", b"program verified",
+               b"program confirmed", b"program rollback", b"program rejected",
+               b"sonar sweep", b"sonar centered", b"sonar failed"}
     with stream:
         for line in stream:
             prefix, _, stage = line.strip().partition(b" ")
@@ -123,9 +184,52 @@ def child(*args, monitor=False):
                 process.wait()
 
 
-def need_running(proc, label):
-    if proc.poll() is not None:
-        raise RuntimeError(f"{label} が終了しました (exit={proc.returncode})。上のログを確認してください。")
+def need_running(proc, label, *, allow_finish=False):
+    code = proc.poll()
+    if code is None:
+        return True
+    if allow_finish and code == 0:
+        return False
+    raise RuntimeError(f"{label} が終了しました (exit={code})。上のログを確認してください。")
+
+
+def release_group(iface, group, wpa):
+    """車体サーバーと DHCP を停止した後、今回の GO だけを終了する。登録は維持。"""
+    if group() != iface:
+        return
+    wpa("p2p_group_remove", iface)
+    deadline = monotonic() + 4
+    while group() == iface:
+        if monotonic() >= deadline:
+            # 無線サービスの再起動に任せ、古いグループでサーバーを再開しない。
+            raise RuntimeError("Wi-Fi Direct の接続グループを終了できません。")
+        sleep(.1)
+
+
+def standby_lcd():
+    """接続待機中だけの別プロセス。終了時に SPI と測定用 GPIO をまとめて解放する。"""
+    from piecar_control import Reading
+    from piecar_lcd import Display
+    from piecar_monitor import monitor
+    from piecar_sensors import OsoyooSensors
+
+    stopped = Event()
+    signal.signal(signal.SIGTERM, lambda *_: stopped.set())
+    with ExitStack() as scope:
+        screen = Display()
+        scope.callback(screen.close)
+        sample = None
+        try:
+            sample = OsoyooSensors()
+            scope.callback(sample.close)
+        except Exception:
+            print("[LCD] 待機中の測定を開始できませんでした", flush=True)
+        while not stopped.is_set() and not screen.closed:
+            if sample:
+                sample.update()
+            reading = sample.read() if sample else Reading()
+            screen.submit(monitor(reading.frame().decode("ascii"), "stop", 0, "idle"))
+            stopped.wait(.10)
 
 
 def supervise(args, managed=None):
@@ -149,10 +253,27 @@ def supervise(args, managed=None):
     deadline = 0
     listening = False
     failures = 0
+    standby = ExitStack()
+    waiting = False
+    display = managed and args.drive and Path("/dev/spidev0.0").exists()
+    record = managed and args.drive and Path("/boot/firmware").is_dir()
+    if record:
+        from piecar_history import History, WIFI_EVENTS
     try:
         while True:
+            if record and not waiting:
+                # 車体サーバーが終了済みのときだけ親が追記する。
+                History(WIFI_EVENTS).event("車体", "接続待機", 通信="Wi-Fi")
+            if display and not waiting:
+                try:
+                    standby.enter_context(child(sys.executable, "-B", str(HERE / "start-direct.py"), "--standby-lcd"))
+                except OSError:
+                    print("[LCD] 待機画面を開始できませんでした", flush=True)
+            waiting = True
             iface = group()
             if not iface:
+                if managed:
+                    managed.serving = False
                 if monotonic() >= deadline:
                     try:
                         ready = wpa("p2p_listen", "45") == "OK"
@@ -185,6 +306,7 @@ def supervise(args, managed=None):
                         break
                 if group() != iface:
                     continue
+                managed.serving = True
                 mark("group ready" if managed.group == iface else "GO detected without event")
             options = {"monitor": "network"} if managed else {}
             with child("sh", str(HERE / "direct-ip.sh"), iface, **options) as network:
@@ -206,7 +328,13 @@ def supervise(args, managed=None):
                 if args.no_camera:
                     command.append("--no-camera")
                 if managed:
+                    command.append("--one-session")
                     mark("server starting")
+                # 子プロセスの終了を待つ。GPIO を確保したまま制御側を起動しない。
+                standby.close()
+                waiting = False
+                if record:
+                    History(WIFI_EVENTS).event("車体", "無線グループ成立", 通信="Wi-Fi")
                 with child(*command, **({"monitor": "service"} if managed else {})) as server:
                     if managed:
                         from direct_radio import LinkStatus
@@ -214,8 +342,9 @@ def supervise(args, managed=None):
                         link.poll()
                     address_check = monotonic() + 1
                     while group() == iface:
+                        if not need_running(server, "PieCar Wi-Fi", allow_finish=bool(managed)):
+                            break
                         need_running(network, "P2P IP/DHCP")
-                        need_running(server, "PieCar Wi-Fi")
                         if managed and monotonic() >= address_check:
                             if not has_address(iface):
                                 mark("GO address lost")
@@ -223,8 +352,13 @@ def supervise(args, managed=None):
                             link.poll()
                             address_check = monotonic() + 2
                         sleep(.5)
+            if managed:
+                release_group(iface, group, wpa)
+                managed.serving = False
+                managed.group = None
             print("[INFO] P2P切断。車体停止後、次の接続を待ちます。", flush=True)
     finally:
+        standby.close()
         if listening:
             try:
                 wpa("p2p_stop_find")
@@ -271,4 +405,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--standby-lcd"]:
+        standby_lcd()
+    else:
+        main()

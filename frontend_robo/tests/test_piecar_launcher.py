@@ -107,6 +107,8 @@ class Launcher(unittest.TestCase):
                     shutil.copytree(ROBO / product / program / "remote", root / program / "remote")
                     if program == "aidiy_piecar_bt":
                         shutil.copytree(ROBO / "piecar/assets", home / "piecar/assets")
+                        (home / "protocol").mkdir()
+                        shutil.copy(ROBO / "protocol/robo_time.js", home / "protocol")
                         shutil.copy(ROBO / "piecar/sd_image.py", home / "piecar")
                     if program == "aidiy_esp32dsp":
                         shutil.copytree(ROBO / "fonts", home / "fonts")

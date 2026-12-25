@@ -64,7 +64,7 @@ Windows の両リモコンで、車体から切断して右下の「SD書き込�
 | 距離とライン | 条件により停止後に短く後退 | 全点黒や前方接近で停止。自動後退なし |
 | 終了 | 車体停止と切断を確認 | 車体と映像を止めて「Pi を終了」。OS の終了を待つ |
 
-どちらも「PC環境」で Bluetooth を確認できます。3機種の走行は速度3段階。方向ボタン・矢印キー等を押している間だけ走行し、離すと停止します。W/A/S/Dも使え、Q/Eは左右回転、Space/Escは停止です。新しい車体プログラムは約1秒ごとの走行オン更新が途絶えると車体側で約2秒以内に停止します。最初は車輪を浮かせてください。診断の `bluetooth_le` が `ready` でも、ペアリングや実機からの応答は別に確認します。[PieCar のログの読み方](./piecar_bt/aidiy_piecar_bt/README.md#接続と起動のログ)も参照してください。
+どちらも「PC環境」で Bluetooth を確認できます。3機種の走行は速度3段階。方向ボタン・矢印キー等を押している間だけ走行し、離すと停止します。W/A/S/Dも使え、Q/Eは左右回転、Space/Escは停止です。新しい車体プログラムは約1秒ごとの走行オン更新が途絶えると車体側で約2秒以内に停止します。診断の `bluetooth_le` が `ready` でも、ペアリングや実機からの応答は別に確認します。[PieCar のログの読み方](./piecar_bt/aidiy_piecar_bt/README.md#接続と起動のログ)も参照してください。
 
 ## PieCar の構成と起動
 
@@ -78,7 +78,9 @@ Windows の両リモコンで、車体から切断して右下の「SD書き込�
 
 Bluetooth版の起動名は `aidiy_piecar_bt`、機器名は「AiDiy PieCar BT」です。[Bluetooth版の手順](./piecar_bt/aidiy_piecar_bt/README.md)を確認してください。Wi-Fi Direct版の起動名は `aidiy_piecar_wifi`、機器名は「AiDiy PieCar Wi-Fi」です。
 
-Pi の電源投入だけで使う場合は [OS 入り起動用イメージ](./piecar_bt/aidiy_piecar_bt/README.md#画面なしで起動する) を使います。OSOYOO V4.0 の Model X ＋ PWM HAT V1.0 用の `piecar_bt.img` は起動時にセンサー値に関係なく左右に短く回転します。初回は車輪を浮かせてください。PC から Bluetooth で接続し、起動ごとに最初に接続したペアリング済みの1台が操作できます。`piecar-fat32.img` は配布専用です。
+Pi の電源投入だけで使う場合は [OS 入り起動用イメージ](./piecar_bt/aidiy_piecar_bt/README.md#画面なしで起動する) を使います。OSOYOO V4.0 の Model X ＋ PWM HAT V1.0 用の `piecar_bt.img`  を使います。車両ブート時に少し車輪が動きます。微動が止まってから接続してください。PC から Bluetooth で接続し、起動ごとに最初に接続したペアリング済みの1台が操作できます。`piecar-fat32.img` は配布専用です。
+
+BT 版も Wi-Fi 版も、接続時に前方距離計を左、右、中央に動かしてから同じ部品を読み込みます。起動用 SD の `ROBO.LOG` には接続した PC の現地日時でイベントを記録します。[接続前のログの検索例と機器間の状態共有](./protocol/機器間の状態共有とログ.md) も参照してください。
 
 `python _setup.py --target piecar-bt` で Electron と FAT32 ビルド環境を準備し、`aidiy_piecar_bt` を登録します。Windows は新しいターミナルで起動してください。POSIX は `~/.local/bin` を PATH に含めます。起動確認は `aidiy_piecar_bt --check`、診断のみは `aidiy_piecar_bt --diagnostics` です。通常起動で Tiny:bit と同じ構成の Electron ウィンドウを開きます。外部ブラウザーや HTTP サーバーは起動せず、実車には自動接続しません。[Pi側の準備と対応範囲](./piecar_bt/README.md)を参照してください。
 

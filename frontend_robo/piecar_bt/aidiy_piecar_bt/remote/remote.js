@@ -100,8 +100,16 @@ async function liveReceiver(onImage, onError, crypto = globalThis.crypto) {
   return {request,accept};
 }
 
+const localTime = typeof module === "undefined" ? roboLocalTime : require("../../../protocol/robo_time.js").roboLocalTime;
+
 function controlBytes(command, number) {
   if (typeof command !== "string") return command;
+  if (command === "?#") {
+    const {unixMs,offsetMinutes}=localTime();
+    // 既定 ATT MTU でも一度に届く 19 バイトの接続ヘッダー。
+    command="?"+String(unixMs).padStart(13,"0")+(offsetMinutes<0?"-":"+")+
+      String(Math.abs(offsetMinutes)).padStart(3,"0")+"#";
+  }
   const data = new TextEncoder().encode(command);
   if (!number || !(command === "H#" || command === "R#" || /^[PG][A-F](?:0[1-9]|[12][0-9]|3[01])#$/.test(command))) return data;
   const out = new Uint8Array(data.length+4);
@@ -395,7 +403,7 @@ function setupPage(doc, bluetooth, {requestDevice = options => bluetooth.request
           mode !== "V4.0 実機" ? "モーターは模擬動作です。\n実際の車輪は動きません。" :
           lineStop ? "底面の5点がすべて黒判定です。\n白い面でセンサーの反応を確認してください。" :
           nearStop ? "前方の障害物を確認してください。\n後退以外の動きは停止します。" :
-          "初回は車輪を浮かせて、\n低速・短い押下で確認してください。";
+          "車両ブート時に少し車輪が動きます。\n微動が止まってから接続してください。";
       }
     }
     if (panPanel) panPanel.hidden = !(connection?.camera?.pan && cameraSelected() && photoUrl && !photoFrozen);

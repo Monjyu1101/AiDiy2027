@@ -1,6 +1,7 @@
 """Pi用：BlueZ に PieCar 専用の BLE リモコンを登録する。既定はモーター模擬。"""
 import argparse
 import asyncio
+import logging
 from contextlib import ExitStack
 from pathlib import Path
 import re
@@ -21,8 +22,8 @@ if _here.parent.name == "aidiy_piecar_bt" and _here.parent.parent.name == "pieca
 
 from piecar_control import Control, MockMotor, Reading
 from piecar_camera import Snapshot, capture_jpeg
-from piecar_stream import LiveStream
-from piecar_motor import CameraPan, camera_pan
+from piecar_stream import LiveStream, camera_frames
+from piecar_motor import CameraPan, camera_pan, connect_sonar
 from piecar_lcd import Display
 from piecar_monitor import monitor
 
@@ -138,19 +139,55 @@ class Tx(Characteristic):
 
 
 class Rx(Characteristic):
-    def __init__(self, control, tx, snapshot=None, pan=None, live=None):
+    def __init__(self, control, tx, snapshot=None, pan=None, live=None, *, sonar=None):
         super().__init__(2, ["write", "encrypt-write"])
         self.control, self.tx, self.peer_path = control, tx, None
         self.snapshot, self.pan = snapshot, pan
         self.live = live
+        self.sonar = sonar
+        self.sweep = None
+        self.session_started = False
+        self.prepared = sonar is None
+        self.failed = False
+
+    @property
+    def aligning(self):
+        return self.sweep is not None and not self.sweep.done()
+
+    def disconnect(self):
+        self.control.reset()
+        if self.control.devices:
+            self.control.devices.board.clear()
+            self.control.devices = None
+        if self.session_started:
+            self.session_started = False
+            self.control.history.event("車体", "切断")
+            self.tx.log("session", "closed")
+        self.prepared = self.sonar is None
+        self.failed = False
+        if self.aligning and not self.sweep.cancelling():
+            self.sweep.cancel()
+        if self.live:
+            self.live.stop()
+
+    async def prepare(self):
+        self.tx.log("sonar", "sweep")
+        try:
+            await connect_sonar(self.control.motor, self.sonar)
+        except Exception:
+            self.failed = True
+            self.tx.log("sonar", "failed")
+            self.control.history.event("前方距離計", "初期化失敗", level=logging.ERROR)
+            return
+        self.tx.log("sonar", "center_command_complete")
+        self.control.history.event("前方距離計", "中央指令完了")
+        self.reply(b"?#")
 
     def update_peer(self, path):
         if self.peer_path != path:
-            self.control.reset()
+            self.disconnect()
             if self.snapshot:
                 self.snapshot.clear()
-            if self.live:
-                self.live.stop()
             self.peer_path = path
             self.tx.log("peer", "authorized" if path else "released")
 
@@ -172,6 +209,41 @@ class Rx(Characteristic):
         if rejection:
             raise DBusError(*rejection)
         value = bytes(value)
+        # アドレスと暗号化済み書込みの確認後だけ。再送で時計や準備をリセットしない。
+        timed = re.fullmatch(rb"\?(\d{13})([+-]\d{3})#", value)
+        if timed or value == b"?#":
+            if self.control.devices is None and not self.aligning and not self.failed:
+                stamp = dict(unixMs=int(timed[1]), offsetMinutes=int(timed[2])) if timed else None
+                try:
+                    self.control.history.begin("BT", stamp)
+                    self.session_started = True
+                except ValueError:
+                    self.tx.send(b"XE#")
+                    return
+            value = b"?#"
+        # 初回の正規の接続要求だけで開始。再送と走行要求は保留・再生しない。
+        if not self.prepared:
+            if value == b"?#" and not self.aligning and not self.failed:
+                self.sweep = asyncio.create_task(self.prepare())
+            return
+        self.reply(value, options)
+
+    def reply(self, value, options=None):
+        if value == b"?#" and self.control.devices is None:
+            # 認証済みの制御接続だけ。再送や画像の購読ではロードし直さない。
+            from piecar_devices import FixedDevices
+            mode = getattr(self.control, "mode", "mock" if isinstance(self.control.motor, MockMotor) else "drive-v4")
+            try:
+                self.control.devices = FixedDevices(self.control, mode)
+            except Exception:
+                self.control.reset()
+                self.prepared, self.failed = False, True
+                self.tx.log("session", "load_failed")
+                self.control.history.event("車体", "部品ロード失敗", level=logging.ERROR)
+                return
+            self.prepared = True
+            self.control.history.event("車体", "部品ロード完了", 方式="固定")
+            self.tx.log("session", "parts_loaded")
         if self.live:
             if value == b"\xf1":
                 self.live.stop()
@@ -212,6 +284,8 @@ class Rx(Characteristic):
 
     def tick(self):
         reply = self.control.tick()
+        if self.control.devices and self.control.session is None:
+            self.disconnect()
         if self.live and self.live.active and self.control.session is None:
             self.live.stop()
         self.tx.send(reply)
@@ -397,6 +471,8 @@ def export_gatt(bus, rx, tx, snapshot=None, diagnostics=None):
 
 
 def lcd_frame(control, mode):
+    if control.devices and control.session is not None:
+        return control.devices.display()
     return monitor(control.read().frame().decode("ascii"), control.direction or "stop",
                    control.pwm_percent, mode if control.session is not None else "idle")
 
@@ -424,6 +500,7 @@ async def run(args, control, sample, pan=None, *, on_ready=None, diagnostics=Non
     bus = await asyncio.wait_for(MessageBus(bus_type=BusType.SYSTEM).connect(), 5)
     tasks = []
     lcd = None
+    rx = None
     async def capture():
         if pan and pan.moving:
             await asyncio.sleep(max(0, pan.until - pan.clock()))
@@ -447,15 +524,11 @@ async def run(args, control, sample, pan=None, *, on_ready=None, diagnostics=Non
         adapter_obj = bus.get_proxy_object(BLUEZ, adapter, await asyncio.wait_for(bus.introspect(BLUEZ, adapter), 5))
         gatt = adapter_obj.get_interface("org.bluez.GattManager1")
         advertising = adapter_obj.get_interface("org.bluez.LEAdvertisingManager1")
-        def reset():
-            control.reset()
-            if live:
-                live.stop()
-
-        tx = Tx(reset, diagnostics)
+        tx = Tx(lambda: rx.disconnect(), diagnostics)
         if snapshot:
-            live = LiveStream(tx)
-        rx = Rx(control, tx, snapshot, pan, live)
+            live = LiveStream(tx, source=lambda queue: camera_frames(queue, control.devices.camera))
+        sonar = sample if args.drive and getattr(args, "sonar", True) and pan is None else None
+        rx = Rx(control, tx, snapshot, pan, live, sonar=sonar)
         export_gatt(bus, rx, tx, snapshot, diagnostics)
         bus.export(ADV, Advertisement(stop))
         await asyncio.wait_for(gatt.call_register_application(APP, {}), 5)
@@ -488,7 +561,7 @@ async def run(args, control, sample, pan=None, *, on_ready=None, diagnostics=Non
 
         async def watchdog():
             while not stop.is_set():
-                if sample:
+                if sample and not rx.aligning:
                     sample.update()
                 rx.tick()
                 if snapshot is not None:
@@ -514,12 +587,17 @@ async def run(args, control, sample, pan=None, *, on_ready=None, diagnostics=Non
             task.result()
     finally:
         try:
-            control.reset()
+            if rx is None:
+                control.reset()
+            else:
+                rx.disconnect()
         finally:
             if lcd:
                 tasks.append(lcd)
             for task in tasks:
                 task.cancel()
+            if rx is not None and rx.sweep is not None:
+                tasks.append(rx.sweep)  # 中央に戻す処理を待ってから PWM HAT を解放する。
             if live:
                 await live.close()
             if snapshot is not None:

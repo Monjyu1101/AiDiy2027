@@ -131,9 +131,11 @@ print(json.dumps([value, files]))
             self.assertFalse(any("remote/" in name or "/tests/" in name for name in files))
             inputs[product] = set(files)
         direct, bt = inputs["piecar_wifi"], inputs["piecar_bt"]
-        self.assertTrue({"protocol/robo_protocol.py", "piecar_wifi/raspi/機器/走行部.py",
-                         "piecar_wifi/raspi/commands.json"} <= direct - bt)
+        self.assertTrue({"protocol/robo_protocol.py", "protocol/robo_log.py", "piecar/raspi/機器/走行部.py",
+                         "piecar/raspi/commands.json", "piecar/raspi/piecar_monitor.py", "piecar/raspi/piecar_devices.py",
+                         "piecar/raspi/機器/液晶.py", "piecar/raspi/piecar_history.py"} <= direct & bt)
         self.assertTrue({"piecar_bt/aidiy_piecar_bt/raspi/piecar_ble.py", "piecar_bt/sd/packages.sha256",
-                         "piecar_bt/sd/piecar.toml", "piecar/raspi/piecar_monitor.py"} <= bt - direct)
+                         "piecar_bt/sd/piecar.toml", "piecar_bt/sd/aidiy-piecar-events.service"} <= bt - direct)
+        self.assertIn("piecar_wifi/raspi/direct_app.py", direct - bt)
         self.assertFalse(any(name.startswith("piecar_wifi/") for name in bt))
         self.assertFalse(any(name.startswith("piecar_bt/") for name in direct))

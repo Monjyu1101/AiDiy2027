@@ -220,7 +220,7 @@ def main():
     if not __debug__:
         raise RuntimeError("検査には通常モードの Python が必要です")
     future = parse((ROOT / "検証/命令定義例.json").read_text(encoding="utf-8"))
-    car = parse((CAR / "raspi/commands.json").read_text(encoding="utf-8"))
+    car = parse((ROOT.parent / "piecar/raspi/commands.json").read_text(encoding="utf-8"))
     assert not future.keys() & car.keys()
     devices = {**future, **car}
     check_vocabulary(devices)

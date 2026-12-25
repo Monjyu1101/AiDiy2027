@@ -1,4 +1,13 @@
 const assert = require("node:assert/strict");
+function readCommand(data) {
+  const text=new TextDecoder().decode(data);
+  if (text.startsWith("?")) {
+    assert.match(text,/^\?\d{13}[+-]\d{3}#$/);
+    return "?#";
+  }
+  return text;
+}
+
 const {test} = require("node:test");
 const {parseFrame, setupPage: createPage, setupProductPreview, describeBoot, errorKind} = require("../aidiy_piecar_bt/remote/remote.js");
 
@@ -94,7 +103,7 @@ test("UI cannot issue movement before handshake; clears on screen exit", async (
   const tx = new Element();
   tx.startNotifications = async () => {};
   const written = [];
-  const rx = {writeValueWithResponse: async bytes => {written.push(new TextDecoder().decode(bytes));}};
+  const rx = {writeValueWithResponse: async bytes => {written.push(readCommand(bytes));}};
   const service = {getCharacteristic: async uuid => uuid.startsWith("6e400002") ? rx : tx};
   const device = new Element();
   device.gatt = {connect: async () => ({getPrimaryService: async () => service}), disconnect() {}};
@@ -192,7 +201,7 @@ test("Pi log retrieval only reads the authenticated characteristic and blocks dr
   let saved=0, reads=0, settings=0, picks=0, pairing="unpaired";
   const frame = value => tx.fire("characteristicvaluechanged",{target:{value:new TextEncoder().encode(value)}});
   tx.startNotifications = async () => {};
-  const rx = {writeValueWithResponse:async bytes => written.push(new TextDecoder().decode(bytes))};
+  const rx = {writeValueWithResponse:async bytes => written.push(readCommand(bytes))};
   const reader = {readValue:async () => {
     reads++;
     return new TextEncoder().encode("PIECAR-LOG/1\nmode drive-v4\nstartup before all_black\n");
@@ -255,7 +264,7 @@ test("a rejected hello stops immediately even when Windows pairing detection is 
   let disconnected=0;
   tx.startNotifications = async () => {};
   const rx = {writeValueWithResponse:async data=>{
-    written.push(new TextDecoder().decode(data));
+    written.push(readCommand(data));
     throw new Error("Not paired");
   }};
   const service = {getCharacteristic:async uuid=>uuid.startsWith("6e400002") ? rx : tx};
@@ -284,7 +293,7 @@ test("Windows selects once then authenticates only that device, and cancels befo
     doc.getElementById=id=>fields[id];
     doc.querySelectorAll=()=>[];
     let finish;
-    const rx={writeValueWithResponse:async bytes=>order.push(new TextDecoder().decode(bytes))};
+    const rx={writeValueWithResponse:async bytes=>order.push(readCommand(bytes))};
     tx.startNotifications=async()=>{};
     device.gatt={connect:async()=>{
       order.push("gatt");
@@ -320,7 +329,7 @@ test("SD 再作成後の接続失敗、サービス検索の時間切れ、映�
   doc.getElementById=id=>fields[id];
   doc.querySelectorAll=()=>[];
   tx.startNotifications=async()=>{};
-  const rx={writeValueWithResponse:async data=>writes.push(new TextDecoder().decode(data))};
+  const rx={writeValueWithResponse:async data=>writes.push(readCommand(data))};
   let attempts=0,closed=0,late;
   const service={getCharacteristic:async id=>id.startsWith("6e400002")?rx:tx};
   device.gatt={
@@ -365,7 +374,7 @@ test("no camera service allows manual controls, and sensor stop messages follow 
   doc.getElementById=id=>fields[id];
   doc.querySelectorAll=selector=>selector==="[data-dir]"?[forward]:[];
   tx.startNotifications=async()=>{};
-  const rx={writeValueWithResponse:async bytes=>written.push(new TextDecoder().decode(bytes))};
+  const rx={writeValueWithResponse:async bytes=>written.push(readCommand(bytes))};
   device.gatt={connect:async()=>({getPrimaryService:async uuid=>{
     if (!uuid.startsWith("6e4000")) throw Error("no camera");
     return {getCharacteristic:async id=>id.startsWith("6e400002")?rx:tx};
@@ -436,7 +445,7 @@ test("SD shutdown requires a stopped vehicle and explicit confirmation", async (
   doc.querySelectorAll = () => [];
   tx.startNotifications = async () => {};
   const written = [];
-  const rx = {writeValueWithResponse: async bytes => {written.push(new TextDecoder().decode(bytes));}};
+  const rx = {writeValueWithResponse: async bytes => {written.push(readCommand(bytes));}};
   const service = {getCharacteristic: async uuid => uuid.startsWith("6e400002") ? rx : tx};
   device.gatt = {connect: async () => ({getPrimaryService: async () => service}), disconnect() {}};
   const page = setupPage(doc, {requestDevice: async () => device}, {events});
@@ -543,7 +552,7 @@ function liveRemote(onWrite, frameGapMs=40, {power=["25","28","31"], features=ca
   const writes=[];
   let request;
   const rx={async writeValueWithResponse(data){
-    const command=data[0]===0xf0 ? "start" : data[0]===0xf1 ? "end" : new TextDecoder().decode(data);
+    const command=data[0]===0xf0 ? "start" : data[0]===0xf1 ? "end" : readCommand(data);
     writes.push(command);
     if(command==="start") request=data.slice();
     if (onWrite) await onWrite(command);
@@ -755,7 +764,7 @@ for (const ending of ["hold", "switch", "disconnect", "hide", "pan", "fixed"]) t
   const notify = frame => tx.fire("characteristicvaluechanged", {target: {value: new TextEncoder().encode(frame)}});
   tx.startNotifications = async () => {};
   const rx = {async writeValueWithResponse(data) {
-    const command = new TextDecoder().decode(data);
+    const command = readCommand(data);
     wire.push(command);
     if (command === "?#") {
       for(const feature of capabilities) await notify(feature);
@@ -803,7 +812,7 @@ for (const ending of ["hold", "switch", "disconnect", "hide", "pan", "fixed"]) t
           if (ch.startsWith("d8591005")) {
             if (ending !== "pan") throw new Error("not present");
             return {async writeValueWithResponse(value) {
-              const side = new TextDecoder().decode(value);
+              const side = readCommand(value);
               panWrites.push(side);
               wire.push(side);
             }};
@@ -922,7 +931,7 @@ test("external camera follows tab and BLE; slow or stale frames cannot leak into
     return Promise.resolve(stream);
   }};
   const rx = {async writeValueWithResponse(data){
-    const message=new TextDecoder().decode(data);
+    const message=readCommand(data);
     for(const frame of message==="?#" ? [...capabilities,"PC1#"] : message==="V3#" ? ["V3#"] : [])
       await tx.fire("characteristicvaluechanged",{target:{value:new TextEncoder().encode(frame)}});
   }};
@@ -988,7 +997,7 @@ test("renderer requires V3 before sending a direction and two-digit power", asyn
   const bt=new Element(), writes=[];
   bt.startNotifications=async()=>{};
   const notice=value=>bt.fire("characteristicvaluechanged",{target:{value:new TextEncoder().encode(value)}});
-  const rx={writeValueWithResponse:async bytes=>writes.push(new TextDecoder().decode(bytes))};
+  const rx={writeValueWithResponse:async bytes=>writes.push(readCommand(bytes))};
   const service={getCharacteristic:async uuid=>uuid.startsWith("6e400002") ? rx : bt};
   const device=new Element();
   device.gatt={connect:async()=>({getPrimaryService:async()=>service}),disconnect(){}};

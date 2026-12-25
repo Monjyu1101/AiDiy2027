@@ -1,6 +1,6 @@
 [Unit]
 Description=AiDiy PieCar Bluetooth LE remote
-Wants=bluetooth.service aidiy-piecar-log.service
+Wants=bluetooth.service aidiy-piecar-log.service aidiy-piecar-events.service
 After=bluetooth.service systemd-rfkill.service systemd-sysusers.service
 RequiresMountsFor=/boot/firmware
 StartLimitIntervalSec=0

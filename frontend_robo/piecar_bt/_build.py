@@ -8,17 +8,21 @@ from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "piecar"))
 import fat32
+from parts_bundle import parts_source
 
 PAYLOAD = Path(__file__).resolve().parent / "aidiy_piecar_bt" / "raspi"
 COMMON = PAYLOAD.parents[2] / "piecar" / "raspi"
-COMMON_FILES = ("piecar_control.py", "piecar_motor.py", "piecar_sensors.py", "piecar_lcd.py", "piecar_monitor.py")
+COMMON_FILES = ("piecar_control.py", "piecar_motor.py", "piecar_sensors.py", "piecar_lcd.py", "piecar_monitor.py",
+                "commands.json", "piecar_devices.py", "piecar_history.py")
 IMAGE_BYTES = fat32.IMAGE_BYTES
 FILES = ("README.TXT", "piecar_check.py", "piecar_ble.py", *COMMON_FILES, "piecar_camera.py", "piecar_stream.py",
          "requirements-runtime.txt")
 
 
 def payload_files() -> dict[str, bytes]:
-    files = {}
+    files = {"piecar_parts.py": parts_source(),
+             "robo_log.py": (COMMON.parents[1] / "protocol/robo_log.py").read_bytes(),
+             "robo_protocol.py": (COMMON.parents[1] / "protocol/robo_protocol.py").read_bytes()}
     for name in FILES:
         source = COMMON if name in COMMON_FILES else PAYLOAD
         path = source / name

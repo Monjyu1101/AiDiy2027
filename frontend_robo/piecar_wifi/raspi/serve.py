@@ -3,8 +3,10 @@ import argparse
 import asyncio
 from collections import deque
 from contextlib import ExitStack
+from hashlib import sha256
 from ipaddress import IPv4Address
 import json
+import logging
 from pathlib import Path
 import re
 import secrets
@@ -22,6 +24,9 @@ if _here.parent.name == "piecar_wifi" and _here.name == "raspi":
     sys.path.insert(0, str(_here.parents[1] / "protocol"))
 from piecar_control import Control, MockMotor, Reading, MAX_PWM_PERCENT, HOLD_SECONDS, thrust_direction
 from piecar_lcd import Display
+from piecar_monitor import monitor
+from piecar_motor import connect_sonar
+from piecar_history import History, WIFI_EVENTS
 from direct_program import Application, ERRORS, Programs, Worker, factory_source
 from direct_methods import TIMING, create_robot
 from direct_modules import Devices
@@ -30,6 +35,7 @@ from robo_protocol import MAX_LINE, PROTOCOL, VERSION, Fault, decode, encode
 MAX_FRAME = 262144
 LEASE = TIMING["timeoutMs"] / 1000
 FRESH = 1.0
+WAIT_CONTROL = 60
 
 
 class Session:
@@ -37,6 +43,8 @@ class Session:
         self.control, self.require_video, self.clock = control, require_video, clock
         self.mode = "mock" if isinstance(control.motor, MockMotor) else "drive-v4"
         self.lcd, self.sensors = lcd, sensors
+        self.aligning = False
+        self.history = control.history
         self.camera_process = None
         self.camera_generation = 0
         self.latest = None
@@ -48,6 +56,7 @@ class Session:
 
     def end(self):
         robot, self.robot = self.robot, None
+        connected = getattr(self, "id", None) is not None
         self.id = self.peer = None
         self.received = 0.0
         self.shown = 0
@@ -60,15 +69,18 @@ class Session:
         self.fps, self.quality = 15, 70
         self.policy = None
         self.control.reset()
+        if connected:
+            self.history.event("車体", "切断")
         if robot:
             robot.close()
         if self.lcd:
             self.lcd.submit(None)
 
-    def open(self, peer, preparing=False):
+    def open(self, peer, preparing=False, *, local_time=None):
         self.tick()
         if self.id:
             raise ValueError("controller already connected")
+        self.history.begin("Wi-Fi", local_time)
         self.id, self.peer = secrets.token_urlsafe(24), peer
         self.preparing = preparing
         if not preparing:
@@ -79,6 +91,31 @@ class Session:
         self.received = self.clock()
         self.min_frame = self.serial + 1
         self.preparing = False
+
+    def standby(self):
+        # 引き渡し後は、ロードしたアプリが表示を消したときも上書きしない。
+        if self.lcd and (not self.id or self.preparing):
+            reading = self.control.read()
+            self.lcd.submit(monitor(reading.frame().decode("ascii"), "stop", 0, "idle"))
+
+    async def align(self, report):
+        if self.mode != "drive-v4":
+            return
+        self.aligning = True
+        try:
+            if report:
+                report("sonar sweep")
+            await connect_sonar(self.control.motor, self.sensors)
+            self.history.event("前方距離計", "中央指令完了")
+            if report:
+                report("sonar centered")
+        except Exception:
+            self.history.event("前方距離計", "初期化失敗", level=logging.ERROR)
+            if report:
+                report("sonar failed")
+            raise
+        finally:
+            self.aligning = False
 
     def publish(self, jpeg):
         if 4 <= len(jpeg) <= MAX_FRAME and jpeg.startswith(b"\xff\xd8") and jpeg.endswith(b"\xff\xd9"):
@@ -99,11 +136,12 @@ class Session:
         if self.preparing:
             return
         if self.id and self.clock() - self.received >= LEASE:
+            self.control.halt(self.clock(), "通信期限切れ")
             self.end()
             return
         if self.require_video and not self.fresh() and self.control.direction is not None:
             self.blocked = "車載映像の更新なし"
-            self.control.halt(self.clock())
+            self.control.halt(self.clock(), self.blocked)
         held = self.control.holding
         reason = self.control.monitor()
         if reason and (held or reason != "走行期限切れ"):
@@ -115,7 +153,7 @@ class Session:
                     if pair else self.control.pwm_percent > limit)
             if over or self.forbidden(self.control.direction, pair):
                 self.blocked = "車体アプリの停止条件"
-                self.control.halt(self.clock())
+                self.control.halt(self.clock(), self.blocked)
         if self.robot:
             self.robot.tick()
 
@@ -227,14 +265,18 @@ async def receive_requests(reader, queue, session, ident, robot):
                 queue.put_nowait(None)
 
 
-def handler(session, token, report=None, programs=None):
+def handler(session, token, report=None, open_programs=None, *, one_session=False, second=None):
     slots = asyncio.Semaphore(6)
     video = None
     control_busy = False
     warned_rejection = False
+    controller = None
+    allowed = [sha256(token.encode()).digest()]
+    if second:
+        allowed.append(bytes.fromhex(second["照合値"]))
 
     async def handle(reader, writer):
-        nonlocal video, control_busy, warned_rejection
+        nonlocal video, control_busy, warned_rejection, controller
         ident = None
         feed = app = factory = receiver = modules = None
         admitted = False
@@ -247,11 +289,14 @@ def handler(session, token, report=None, programs=None):
                 report("TLS connected")
             peer = writer.get_extra_info("peername")[0]
             hello = await line(reader)
-            if not isinstance(hello, dict) or not isinstance(hello.get("token"), str) or not secrets.compare_digest(
-                    hello["token"].encode(), token.encode()):
-                if report and not warned_rejection:
+            credential = hello.get("token") if isinstance(hello, dict) else None
+            identity = sha256(credential.encode()).digest() if isinstance(credential, str) else None
+            if identity is None or not any(secrets.compare_digest(identity, expected) for expected in allowed):
+                if not warned_rejection:
                     warned_rejection = True
-                    report("token rejected")
+                    session.history.event("車体", "認証失敗", level=logging.WARNING)
+                    if report:
+                        report("token rejected")
                 return
             role = hello.get("role")
             if (hello.get("protocol") != PROTOCOL or not isinstance(hello.get("version"), str)
@@ -260,20 +305,26 @@ def handler(session, token, report=None, programs=None):
                 await asyncio.wait_for(writer.drain(), .35)
                 return
             if role == "control" and not control_busy:
-                ident = session.open(peer, preparing=True)
+                ident = session.open(peer, preparing=True, local_time=hello.get("localTime"))
                 control_busy = True
+                controller = identity
                 if report:
                     report("control authenticated")
+                # 固定動作を終えてから保存版を開く。転送要求、差し替え、映像受付はその後。
+                await session.align(report)
+                if reader.at_eof() or writer.is_closing() or session.id != ident:
+                    return
                 welcome = {"session": ident, "protocol": PROTOCOL, "version": VERSION, "mode": session.mode}
-                if programs:
-                    app = Application(programs, report)
+                if open_programs:
                     try:
                         async with asyncio.timeout(18):
+                            app = Application(await asyncio.to_thread(open_programs), report)
                             await app.negotiate(hello.get("program"), reader, writer, session,
                                                 protocol=PROTOCOL, version=VERSION)
                             modules = Devices(app, session)
                             await modules.start()
                     except ERRORS:
+                        session.history.event("車体", "部品ロード失敗", level=logging.ERROR)
                         if report:
                             report("program rejected")
                         writer.write(b'{"error":"program"}\n')
@@ -287,6 +338,9 @@ def handler(session, token, report=None, programs=None):
                     return
                 robot = session.robot = create_robot(session, ident, modules or factory, modules=modules)
                 session.ready()
+                session.history.event("車体", "部品ロード完了", 機器=list(modules.targets) if modules else list(robot.devices))
+                if app:
+                    app.task = asyncio.create_task(app.monitor(session, ident))
                 writer.write(encode(welcome))
                 await asyncio.wait_for(writer.drain(), .35)
                 displayed = False
@@ -314,7 +368,7 @@ def handler(session, token, report=None, programs=None):
             elif (role == "video" and not session.preparing and session.id and video != session.id
                   and session.require_video and hello.get("device") == "車載カメラ"
                   and hello.get("session") == session.id
-                  and peer == session.peer):
+                  and peer == session.peer and controller is not None and secrets.compare_digest(identity, controller)):
                 video = feed = session.id
                 if report:
                     report("video authenticated")
@@ -353,16 +407,20 @@ def handler(session, token, report=None, programs=None):
                     if receiver:
                         receiver.cancel()
                         await asyncio.gather(receiver, return_exceptions=True)
-                    if modules:
-                        await modules.close()
-                    if app:
-                        await app.close()
+                    try:
+                        if app:
+                            await app.close()
+                    finally:
+                        if modules:
+                            await modules.close()
                     if factory:
                         await factory.close()
                 finally:
-                    control_busy = False
-                if report:
-                    report("control closed")
+                    # 専用 SD はグループごとに一人。終了処理中の再接続は受け付けない。
+                    control_busy = one_session
+                    controller = None
+                    if report:
+                        report("control closed")
             try:
                 await asyncio.wait_for(writer.wait_closed(), .35)
             except (OSError, TimeoutError):
@@ -422,20 +480,47 @@ async def run(args, ip, tls, token, control, sensors, lcd=None):
     stop = asyncio.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         asyncio.get_running_loop().add_signal_handler(sig, stop.set)
+    if args.one_session and args.drive:
+        control.history = History(WIFI_EVENTS)
     session = Session(control, require_video=not args.no_camera, lcd=lcd, sensors=sensors)
+    # 初回の Windows 登録では一度切れてから再参加する。制御認証がない
+    # グループだけに期限を設け、接続中のチャンネルとセッションは維持する。
+    def expire():
+        session.history.event("車体", "制御接続待ち期限切れ", level=logging.WARNING)
+        report("waiting for control expired")
+        stop.set()
+
+    expiry = None
+
     # The supervisor writes only these stage names to the SD, outside the motor watchdog loop.
     def report(stage):
+        if args.one_session:
+            if stage == "control authenticated" and expiry:
+                expiry.cancel()
+            elif stage == "control closed":
+                stop.set()
         print("[Direct]", stage, flush=True)
 
-    programs = Programs(args.cert) if args.cert.with_name("update.pub").is_file() else None
-    srv = await asyncio.start_server(handler(session, token, report, programs), ip, args.port, ssl=tls,
-                                     ssl_handshake_timeout=2, limit=MAX_LINE, backlog=8)
+    def open_programs():
+        return Programs(args.cert)
+
+    load = open_programs if args.cert.with_name("update.pub").is_file() else None
+    from direct_radio import second_controller
+    second = second_controller(args.cert) if args.one_session else None
+    srv = await asyncio.start_server(handler(session, token, report, load,
+                                             one_session=args.one_session, second=second),
+                                     ip, args.port, ssl=tls,
+                                     ssl_handshake_timeout=2, limit=MAX_LINE, backlog=8, start_serving=False)
 
     async def watch():
+        next_frame = 0
         while True:
-            if sensors:
+            if sensors and not session.aligning:
                 sensors.update()
             session.tick()
+            if lcd and monotonic() >= next_frame:
+                session.standby()
+                next_frame = monotonic() + .10
             await asyncio.sleep(.02)
 
     tasks = [asyncio.create_task(watch()), asyncio.create_task(stop.wait())]
@@ -443,12 +528,17 @@ async def run(args, ip, tls, token, control, sensors, lcd=None):
         tasks.append(asyncio.create_task(camera(session)))
     try:
         async with srv:
+            if args.one_session:
+                expiry = asyncio.get_running_loop().call_later(WAIT_CONTROL, expire)
+            await srv.start_serving()
             report("server ready")
             print(f"PieCar Wi-Fi Direct: {ip}:{args.port} / {'実機' if args.drive else '模擬'}", flush=True)
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             for t in done:
                 t.result()
     finally:
+        if expiry:
+            expiry.cancel()
         session.end()
         for t in tasks:
             t.cancel()
@@ -464,6 +554,7 @@ def main():
     parser.add_argument("--token-file", type=Path, required=True)
     parser.add_argument("--drive", action="store_true", help="V4 Model X + HAT V1.0 専用。既定は模擬")
     parser.add_argument("--no-camera", action="store_true", help="模擬でのみ許可")
+    parser.add_argument("--one-session", action="store_true", help="制御切断後は親に戻り、接続待機をやり直す")
     args = parser.parse_args()
     try:
         if (args.no_camera and args.drive) or not 1024 <= args.port <= 65535:
@@ -480,11 +571,17 @@ def main():
             if args.drive:
                 from piecar_motor import OsoyooV4
                 from piecar_sensors import OsoyooSensors
+                component = "sensor"
                 try:
                     sensors = OsoyooSensors()
                     cleanup.callback(sensors.close)
+                    component = "motor"
                     motor = OsoyooV4()
                 except Exception:
+                    if args.one_session:
+                        History(WIFI_EVENTS).event("走行部" if component == "motor" else "車体",
+                                                   "機器初期化失敗", level=logging.ERROR, 対象=component)
+                    print(f"[Direct] {component} initialization failed", flush=True)
                     print("[Direct] hardware initialization failed", flush=True)
                     raise
                 print("[Direct] hardware ready", flush=True)

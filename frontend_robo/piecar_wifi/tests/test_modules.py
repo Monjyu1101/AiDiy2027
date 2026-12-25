@@ -17,7 +17,7 @@ from serve import Session
 
 FRONT = "前方距離計"
 LINE = "床面センサー"
-SOURCE = (DIRECT / "raspi/機器/前方距離計.py").read_bytes().replace(b"\r\n", b"\n")
+SOURCE = (DIRECT.parent / "piecar/raspi/機器/前方距離計.py").read_bytes().replace(b"\r\n", b"\n")
 # 実車に送信しない試験用の校正。至近距離と欠測時の処理は維持する。
 CALIBRATED = SOURCE.replace(b"0.01715", b"0.01650")
 
@@ -33,9 +33,9 @@ class LiveModules(Fixture, unittest.IsolatedAsyncioTestCase):
         self.app = SimpleNamespace(worker=self.worker, programs=self.store, sha=digest(self.store.factory))
         await self.connect()
 
-    async def connect(self):
+    async def connect(self, lcd=None):
         clock = lambda: self.now
-        self.session = Session(Control(self.motor, lambda: self.sample, clock), require_video=False, clock=clock)
+        self.session = Session(Control(self.motor, lambda: self.sample, clock), require_video=False, clock=clock, lcd=lcd)
         ident = self.session.open("test")
         self.devices = Devices(self.app, self.session)
         self.addAsyncCleanup(self.devices.close)
@@ -109,7 +109,7 @@ class LiveModules(Fixture, unittest.IsolatedAsyncioTestCase):
     async def test_only_selected_component_replaced_and_persists(self):
         ident = self.session.id
         old = self.worker.process.pid
-        other = (DIRECT / "raspi/機器/床面センサー.py").read_bytes()
+        other = (DIRECT.parent / "piecar/raspi/機器/床面センサー.py").read_bytes()
         await self.commit(await self.stage(other, device=LINE))
         line_worker = self.devices.targets[LINE].worker
         source = CALIBRATED + b"\n#" + b" " * (2 * CHUNK)
@@ -136,8 +136,41 @@ class LiveModules(Fixture, unittest.IsolatedAsyncioTestCase):
         await self.devices.close()
         await self.connect()
         self.assertAlmostEqual((await self.car())["距離"], 16.5)
-        await self.commit(await self.stage((DIRECT / "raspi/機器/車体.py").read_bytes(), device="車体"))
+        await self.commit(await self.stage((DIRECT.parent / "piecar/raspi/機器/車体.py").read_bytes(), device="車体"))
         self.assertAlmostEqual((await self.car())["距離"], 16.5)
+
+    async def test_vehicle_lcd_and_live_display_share_the_calibrated_board(self):
+        from unittest.mock import Mock
+        from piecar_monitor import monitor
+        self.session.end()
+        await self.devices.close()
+        await self.connect(lcd=Mock())
+        before, output = await self.devices.sample()
+        self.assertEqual(output["lcd"], monitor("S17.15,00110#", "stop", 0, "mock"))
+        self.assertIsNone(before["掲示板"]["走行部"]["車速"])
+        await self.commit(await self.stage(CALIBRATED))
+        self.assertIsNone(self.devices.board.read())
+        data, output = await self.devices.sample()
+        self.assertGreater(data["更新番号"], before["更新番号"])
+        self.assertEqual(data["掲示板"]["前方距離計"]["距離"], (await self.car())["距離"])
+        self.assertEqual(output["lcd"], monitor("S16.50,00110#", "stop", 0, "mock"))
+        lcd = (DIRECT.parent / "piecar/raspi/機器/液晶.py").read_bytes()
+        custom = 'def monitor(*args): return []\n'.encode() + lcd + """
+def 描画(掲示板, モード, monitor):
+    cm = 掲示板["前方距離計"]["距離"]
+    return [["t",10,10,2,3,"--" if cm is None else f"{cm:.1f}"]]
+""".encode()
+        await self.commit(await self.stage(custom, device="液晶"))
+        data, output = await self.devices.sample()
+        self.assertEqual(output["lcd"], [["t",10,10,2,3,"16.5"]])
+        self.sample = Reading()
+        data, output = await self.devices.sample()
+        self.assertIsNone(data["掲示板"]["前方距離計"]["距離"])
+        self.assertEqual(output["lcd"][0][-1], "--")
+        self.assertEqual(data["掲示板"]["床面センサー"]["ライン"], [None]*5)
+        events = [json.loads(row) for row in self.session.history.store.events]
+        self.assertIn(("前方距離計", "欠測"), [(v["機器名"], v["イベント"]) for v in events])
+        self.assertEqual(self.motor.motion, (0, 0))
 
     async def test_chunk_order_and_stop_cancel_timeout_disconnect(self):
         source = CALIBRATED
@@ -209,7 +242,7 @@ class LiveModules(Fixture, unittest.IsolatedAsyncioTestCase):
 
     async def test_live_drive_limit_preserves_the_two_thrust_values(self):
         drive = "走行部"
-        source = (DIRECT / "raspi/機器/走行部.py").read_bytes()
+        source = (DIRECT.parent / "piecar/raspi/機器/走行部.py").read_bytes()
         tuned = source.replace('"出力上限": 31'.encode(), '"出力上限": 20'.encode())
         self.assertNotEqual(tuned, source)
         await self.commit(await self.stage(tuned, device=drive))

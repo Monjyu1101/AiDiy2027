@@ -7,6 +7,7 @@ const {once} = require("node:events");
 const {setTimeout:delay} = require("node:timers/promises");
 const {format,prepareModule} = require("./program.cjs");
 const robo = require("../../../protocol/robo_protocol.cjs");
+const {roboLocalTime}=require("../../../protocol/robo_time.js");
 const {controller} = require("./controller.cjs");
 
 const RETRYABLE = new Set(["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "ETIMEDOUT"]);
@@ -15,10 +16,10 @@ const RETRYABLE = new Set(["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "ETIME
 function radioHint(interfaces, capabilities) {
   const bands=[...interfaces.matchAll(/^\s*(?:Band|バンド|周波数帯)\s*[:：]\s*([\d.]+)\s*GHz\s*$/gmi)];
   const limits=[...capabilities.matchAll(/^\s*(?:Number of Concurrent Channels Supported|サポートされる同時チャネル数)\s*[:：]\s*(\d+)\s*$/gmi)];
-  if (bands.length!==1 || limits.length!==1 || limits[0][1]!=="1" || !["5","6"].includes(bands[0][1])) return "";
+  if (bands.length!==1 || limits.length!==1 || limits[0][1]!=="1" || !["2.4","5","6"].includes(bands[0][1])) return "";
   const channels=[...interfaces.matchAll(/^\s*(?:Channel|チャネル|チャンネル)\s*[:：]\s*(\d{1,3})\s*$/gmi)];
   const channel=channels.length===1 ? "・"+channels[0][1]+"ch" : "";
-  return `PCは${bands[0][1]}GHz${channel}・同時1チャンネルです。車体はチャンネル自動選択です。PCと車体が共通に使える周波数帯を確認してください。`;
+  return `PCは${bands[0][1]}GHz${channel}・同時1チャンネルです。`;
 }
 
 async function currentRadioHint() {
@@ -40,10 +41,11 @@ async function connectionMessage(error, readHint=currentRadioHint) {
     const hint=await readHint();
     return Error(error.message+" "+(hint || "SDの登録PCと車体の無線待ち受けを確認してください。"));
   }
+  if (error?.code==="EADDRNOTAVAIL") return Error("ペアリング済み。Wi-Fi Direct のアドレスが失われました。約1分後に再接続してください。");
   if (!RETRYABLE.has(error?.code)) return error;
-  if (error.code==="ECONNREFUSED") return Error("車体のIP取得済み。Pi側の待ち受けを確認してください。");
+  if (error.code==="ECONNREFUSED") return Error("ペアリング済み。車体のIP取得済み。Pi側の待ち受けを確認してください。");
   const hint=await readHint();
-  return Error("IP取得後に応答なし。"+(hint || "PCと車体の無線チャンネル、Piの通信ログを確認してください。"));
+  return Error("ペアリング済み。IP取得後に応答なし。約1分後に再接続してください。"+(hint || ""));
 }
 
 function registrationError(message) {
@@ -104,7 +106,7 @@ function discoveryMessages(progress) {
           state.attempt>=1 && state.attempt<=state.limit && state.limit<=99) {
         progress("車体を自動検索中（"+state.attempt+" / "+state.limit+"）");
       } else if (state?.stage==="pairing") progress("車体を検出。Windows のペアリングを確認してください。");
-      else if (state?.stage==="link") progress("車体を検出。Wi-Fi Direct で接続中…");
+      else if (state?.stage==="link") progress("ペアリング済み。Wi-Fi Direct で接続中…");
       else if (state?.stage==="ip") progress("車体からアドレスを取得中…");
       else throw Error("Wi-Fi Direct の接続段階を確認できません。");
     }
@@ -249,7 +251,7 @@ async function openTransport(pair, config, onClose, signal) {
     afterHandshake = true;
     ctrl.off("timeout",onTimeout);
     ctrl.setTimeout(20000, ()=>close("制御の応答なし・停止"));
-    ctrl.write(robo.encode({role:"control",token:config.token,protocol:robo.protocol,version:robo.version,
+    ctrl.write(robo.encode({role:"control",token:config.token,protocol:robo.protocol,version:robo.version,localTime:roboLocalTime(),
       ...(config.program?{program:config.program.info}:{})}));
     const rpc=robo.client(line=>{
       if(!active || ctrl.writableLength>16384) throw Error("送信待ち");

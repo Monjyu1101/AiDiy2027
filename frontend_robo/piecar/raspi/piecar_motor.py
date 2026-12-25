@@ -1,6 +1,41 @@
 """OSOYOO V4.0 Model X + PWM HAT V1.0 ドライバー。"""
+import asyncio
 from contextlib import ExitStack, contextmanager
 from time import monotonic
+
+
+# BT と Wi-Fi の固定側で共有。OS 起動時だけ、最低速で左回転・停止・右回転・停止。
+BOOT_TURNS = ((-1, 1), (1, -1))
+BOOT_PULSE = .080
+BOOT_PAUSE = .150
+
+
+async def connect_sonar(motor, sensors, sleep=asyncio.sleep):
+    """認証済みの制御接続で一度だけ。Lesson 3 の超音波用 SG90、PWM15 / 50 Hz。"""
+    motor.stop()
+    channel = motor.pwm.channels[15]
+
+    def pulse(us):
+        channel.duty_cycle = round(us * 65535 / 20_000)
+
+    # 呼び出し側は完了まで測距と走行受付を休止。横向きの値や遅着エコーを持ち越さない。
+    sensors.reset_distance()
+    try:
+        for us in (1650, 1350):  # 左、右
+            pulse(us)
+            await sleep(.35)
+    finally:
+        try:
+            pulse(1500)  # 中断した場合も中央に戻してから PWM を切る。
+            try:
+                await sleep(.45)
+            except asyncio.CancelledError:
+                # ちょうど中央へ戻している途中の切断でも、このパルスは保持する。
+                await sleep(.45)
+                raise
+        finally:
+            channel.duty_cycle = 0
+            sensors.reset_distance()
 
 
 class OsoyooV4:

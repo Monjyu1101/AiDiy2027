@@ -4,7 +4,7 @@ const assert=require("node:assert/strict");
 const robo=require("../../protocol/robo_protocol.cjs");
 const {controller}=require("../aidiy_piecar_wifi/remote/controller.cjs");
 const {preset,matchesPreset}=require("../aidiy_piecar_wifi/remote/wheels.js");
-const commands=require("../raspi/commands.json");
+const commands=require("../../piecar/raspi/commands.json");
 const timing={syncMs:150,timeoutMs:750,validMs:450};
 const info={protocol:"aidiy.robo",version:"0.10.0",profile:"PieCar Wi-Fi",timing,next:null};
 const step={命令:"走行",左輪推力:0.5,右輪推力:0.45,走行秒数:0.5};
@@ -43,6 +43,8 @@ function fixture(t,{program,expectedFailures=[]}={}) {
 }
 
 test("全ボタンとAIは同じ左右推力・時間なら通信内容も同一",async t=>{
+  // 両者の仮想時計に合わせ、実行負荷で片方だけ定期送信が進むのを防ぐ。
+  t.mock.timers.enable({apis:["setInterval"]});
   const signs={前進:[1,1],後退:[-1,-1],左折:[0,1],右折:[1,0],左回転:[-1,1],右回転:[1,-1]};
   const powers=[25,28,31];
   assert.deepEqual(Object.keys(commands.走行部).filter(k=>commands.走行部[k].kind==="action"),["走行"]);
@@ -53,13 +55,20 @@ test("全ボタンとAIは同じ左右推力・時間なら通信内容も同一
     remote.use.acknowledge(1);
     ai.use.acknowledge(1);
     await flush();
+    const cycles=powers.indexOf(pwm);
+    for(let i=0;i<cycles;i++) {
+      remote.advance(timing.syncMs);
+      ai.advance(timing.syncMs);
+      t.mock.timers.tick(timing.syncMs);
+      await flush();
+    }
     const input=preset(dir,pwm);
     const params={左輪推力:left*pwm/31,右輪推力:right*pwm/31,走行秒数:1.95};
     assert.equal(matchesPreset(input,powers),true);
     assert.equal(await remote.use.command(input),true);
     assert.equal(await ai.use.observe().実行({命令:"走行",...params}),true);
     assert.deepEqual(remote.log.at(-1),ai.log.at(-1));
-    assert.deepEqual(remote.log.at(-1),{method:"executeCommand",device:"走行部",command:"走行",sync:2,params,priority:false});
+    assert.deepEqual(remote.log.at(-1),{method:"executeCommand",device:"走行部",command:"走行",sync:2+cycles,params,priority:false});
     assert.equal(await ai.use.command({method:"renewAction"}),false);
     remote.use.dispose(); ai.use.dispose();
   }

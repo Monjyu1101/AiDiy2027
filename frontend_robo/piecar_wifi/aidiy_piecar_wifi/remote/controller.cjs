@@ -2,7 +2,7 @@
 const {discover,keys,isId,Rejected}=require("../../../protocol/robo_protocol.cjs");
 const modules=require("../../../protocol/robo_modules.cjs");
 const {isDeepStrictEqual}=require("node:util");
-const definitions=require("../../raspi/commands.json");
+const definitions=require("../../../piecar/raspi/commands.json");
 
 const {directions}=require("./wheels.js");
 const drive="走行部";

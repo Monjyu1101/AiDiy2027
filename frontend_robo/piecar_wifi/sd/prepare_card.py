@@ -96,17 +96,17 @@ def prepare_monitor(pc, certificate, openssl=None):
         raise ValueError("標準表示プログラムの配置を確認してください")
     source = build_application(monitor=True)
     digest = sha256(source).hexdigest()
-    # 初回配布は版1。別途 --stage で導入済みの新しい版を巻き戻さない。
+    # 掲示板対応の標準版は版2。別途 --stage で導入済みの新しい版を巻き戻さない。
     with tempfile.TemporaryDirectory(dir=pc) as tmp:
         message = Path(tmp) / "message"
-        exclusive(message, f"{fmt}\n{device}\n1\n{digest}\n".encode("ascii"))
+        exclusive(message, f"{fmt}\n{device}\n2\n{digest}\n".encode("ascii"))
         signature = subprocess.run(
             [tool, "pkeyutl", "-sign", "-rawin", "-inkey", pc / SIGNER, "-in", message],
             capture_output=True, check=True, timeout=15, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
         ).stdout
         if len(signature) != 64:
             raise ValueError("標準表示プログラムの署名に失敗しました")
-        info = dict(v=1, sha=digest, size=len(source), sig=base64.b64encode(signature).decode("ascii"))
+        info = dict(v=2, sha=digest, size=len(source), sig=base64.b64encode(signature).decode("ascii"))
         record = dict(format=fmt, device=device, info=info, data=base64.b64encode(source).decode("ascii"))
         target = pc / MONITOR
         if target.is_symlink():
@@ -128,9 +128,45 @@ def schedule(boot, stage, original, line, args):
         raise OSError("起動設定の読み戻しが一致しません。SDを取り外さずに確認してください")
 
 
-def channel_config(channel):
+def connected_channel(interfaces):
+    """SSID やアドレスは使わない。接続中のバンドとチャンネルが一意のときだけ採用する。"""
+    def fields(names, value):
+        return re.findall(rf"^[ \t]*(?:{names})[ \t]*[:：][ \t]*{value}[ \t]*\r?$",
+                          interfaces, re.MULTILINE | re.IGNORECASE)
+
+    bands = fields("Band|バンド|周波数帯", r"([0-9.]+)[ \t]*GHz")
+    channels = fields("Channel|チャネル|チャンネル", r"([0-9]{1,3})")
+    if len(bands) == len(channels) == 1:
+        channel = int(channels[0])
+        if ((bands[0] == "2.4" and 1 <= channel <= 11)
+                or (bands[0] == "5" and channel in (36, 40, 44, 48))):
+            return channel
+    return None
+
+
+def windows_channel():
+    if sys.platform != "win32":
+        return None
+    try:
+        result = subprocess.run(["netsh.exe", "wlan", "show", "interfaces"], timeout=6,
+                                capture_output=True, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        try:
+            text = result.stdout.decode("utf-8")
+        except UnicodeDecodeError:
+            text = result.stdout.decode("cp932", errors="replace")
+        return connected_channel(text)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def channel_config(channel, preferred=None):
     if channel is None:
-        return b""
+        if preferred is None:
+            return b""
+        if type(preferred) is not int or preferred not in (*range(1, 12), 36, 40, 44, 48):
+            raise ValueError("PCの優先チャンネルを確認してください")
+        # 探索用の listen チャンネルと通信時の優先候補は別。候補外でも交渉できる。
+        return f"p2p_pref_chan={81 if preferred <= 11 else 115}:{preferred}\n".encode("ascii")
     if type(channel) is not int or channel not in (1, 6, 11):
         raise ValueError("Wi-Fi Directのチャンネルは1、6、11のいずれかを指定してください")
     return (f"p2p_listen_reg_class=81\np2p_listen_channel={channel}\n"
@@ -147,10 +183,10 @@ def service_config():
     ).encode("ascii")
 
 
-def update_connection(boot, pc, channel=None, *, drive=False):
+def update_connection(boot, pc, channel=None, *, drive=False, preferred=None):
     """認証済みカードを更新。実車制御の有効化には明示的な指定が必要。"""
     original, line = boot_line(boot)
-    radio = channel_config(channel)
+    radio = channel_config(channel, preferred)
     if type(drive) is not bool:
         raise ValueError("走行設定が不正です")
     first = boot / "AIDIYDIR"
@@ -164,7 +200,11 @@ def update_connection(boot, pc, channel=None, *, drive=False):
     stage = next((p for i in range(1, 100) if not (p := boot / f"AIDIYU{i:02d}").exists()), None)
     if stage is None:
         raise FileExistsError("更新用フォルダを作成できません")
+    if not (pc / SIGNER).is_file():
+        raise ValueError("車体の更新は初回設定に使ったPCで行ってください")
     key = update_public_key(pc)
+    if (first / "update.pub").read_bytes() != key:
+        raise ValueError("初回設定時と更新用の署名鍵が異なります")
     stage.mkdir()
     exclusive(stage / "update.pub", key)
     for name, data in programs().items():
@@ -273,7 +313,58 @@ def activate_identity(pc, previous, stage):
             raise
 
 
-def prepare(boot, pc, peers, country, *, openssl=None, channel=None, archive_existing=False):
+def add_pc(boot, pc, peers, preferred=None):
+    """電源を切った車体の設定済み SD を、所有者が信頼する2台目のPCに挿して実行。"""
+    from direct_radio import second_controller
+    original, _ = boot_line(boot)
+    check_peers(peers)
+    channel_config(None, preferred)
+    first = boot / "AIDIYDIR"
+    target, pending = first / "PC2.JSON", first / "PC2.NEW"
+    if (first.is_symlink() or (first / "cert.pem").is_symlink()
+            or any((first / name).exists() for name in ("key.pem", "token.txt", "peers.txt"))
+            or "Direct setup complete" not in (boot / "PIECAR.LOG").read_text(encoding="ascii").splitlines()
+            or "--add-pc" not in (boot / "PIECAR.TXT").read_text(encoding="utf-8")
+            or (boot / "cmdline.new").exists() or (boot / "PIECAR.NEW").exists()):
+        raise ValueError("2台目に対応した設定済みカードを確認してください")
+    if target.exists() or pending.exists() or target.is_symlink() or pending.is_symlink():
+        raise FileExistsError("2台目の登録があります。上書きしません")
+    previous = pc_identity(pc, False)
+    cert = (first / "cert.pem").read_bytes()
+    if not cert.startswith(b"-----BEGIN CERTIFICATE-----") or len(cert) > 16384:
+        raise ValueError("車体の公開証明書を確認してください")
+    ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT).load_verify_locations(cadata=cert.decode("ascii"))
+    token = secrets.token_urlsafe(32).encode("ascii")
+    entry = {"車体": sha256(cert).hexdigest(), "無線": sorted(peers),
+             "照合値": sha256(token).hexdigest(), "優先チャンネル": preferred}
+    data = (json.dumps(entry, ensure_ascii=False) + "\n").encode("utf-8")
+    # トークンを一時的にもカードへ書き込まない。署名鍵と1台目の設定は変更しない。
+    with tempfile.TemporaryDirectory(dir=pc) as tmp:
+        stage = Path(tmp)
+        exclusive(stage / "cert.pem", cert)
+        exclusive(stage / "token.txt", token + b"\n")
+        exclusive(pending, data)
+        try:
+            if (second_controller(stage / "cert.pem", pending) != entry
+                    or (first / "cert.pem").read_bytes() != cert
+                    or (boot / "cmdline.txt").read_bytes() != original):
+                raise ValueError("2台目の登録を照合できません")
+            activate_identity(pc, previous, stage)
+            try:
+                pending.rename(target)
+            except OSError:
+                for name, expected in ((TOKEN, token + b"\n"), (CERT, cert)):
+                    if (pc / name).read_bytes() == expected:
+                        (pc / name).unlink()
+                raise
+        finally:
+            if pending.exists() and pending.read_bytes() == data:
+                pending.unlink()
+    if target.read_bytes() != data:
+        raise OSError("2台目の登録の読み戻しが一致しません")
+
+
+def prepare(boot, pc, peers, country, *, openssl=None, channel=None, preferred=None, archive_existing=False):
     original, line = boot_line(boot)
     check_peers(peers)
     if not re.fullmatch(r"[A-Z]{2}", country):
@@ -291,7 +382,7 @@ def prepare(boot, pc, peers, country, *, openssl=None, channel=None, archive_exi
         f"country={country}\ndevice_name=AiDiy PieCar Wi-Fi\ndevice_type=1-0050F204-1\n"
         "config_methods=virtual_push_button physical_push_button\n"
         "p2p_go_intent=15\npersistent_reconnect=1\n"
-    ).encode("ascii") + channel_config(channel)
+    ).encode("ascii") + channel_config(channel, preferred)
     files["peers.txt"] = ("\n".join(sorted(peers)) + "\n").encode("ascii")
     files["direct.conf"] = service_config()
     public = update_public_key(pc, openssl)
@@ -321,23 +412,33 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--country", help="初回設定の国コード。実車用の --drive と一緒に指定")
     mode.add_argument("--update-connection", action="store_true", help="登録と認証を維持して更新。走行設定は指定時のみ変更")
+    mode.add_argument("--add-pc", action="store_true", help="設定済みSDで、このPCを2台目の操作PCとして登録")
     parser.add_argument("--channel", type=int, choices=(1, 6, 11), help="2.4 GHz に固定する試験用。通常は省略して自動選択")
     parser.add_argument("--drive", action="store_true", help="V4.0のブート確認・実センサー・手動走行を有効にする。初回設定では必須")
     parser.add_argument("--archive-existing", action="store_true", help="PCの以前の認証情報を退避し、新しいカードに切り替える")
     args = parser.parse_args()
     try:
-        if not args.update_connection and not args.drive:
+        if args.add_pc and (args.drive or args.archive_existing or args.channel is not None):
+            parser.error("2台目の登録時に車体設定や既存の認証情報は変更できません")
+        if not args.update_connection and not args.add_pc and not args.drive:
             parser.error("初回設定は実車用です。V4.0 の基板と配線を確認し、--drive を指定してください。")
         if args.update_connection and args.archive_existing:
             parser.error("更新時は認証情報を変更できません")
         peers = windows_info(args.drive_letter)
         boot = Path(args.drive_letter + ":/")
-        if args.update_connection:
-            update_connection(boot, PC, args.channel, drive=args.drive)
+        preferred = windows_channel() if args.channel is None else None
+        if args.add_pc:
+            add_pc(boot, PC, peers, preferred)
+            print("[OK] このPCを2台目に登録しました。車体を起動し、リモコンから接続してください。")
+        elif args.update_connection:
+            update_connection(boot, PC, args.channel, drive=args.drive, preferred=preferred)
             print("[OK] 登録を維持してDirect版の更新を準備しました。")
         else:
-            prepare(boot, PC, peers, args.country, channel=args.channel, archive_existing=args.archive_existing)
+            prepare(boot, PC, peers, args.country, channel=args.channel, preferred=preferred,
+                    archive_existing=args.archive_existing)
             print("[OK] Direct用の接続設定・認証情報・起動設定を配置しました。")
+        if preferred is not None:
+            print(f"接続交渉ではこのPCの {preferred}ch を優先します。")
         if args.drive:
             print("実車用です。車両ブート時に少し車輪が動きます。車載映像・センサー・停止動作を確認してください。")
     except (ValueError, OSError, subprocess.SubprocessError) as exc:

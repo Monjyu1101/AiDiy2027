@@ -29,7 +29,7 @@ test("Windowsの分割・連結された検索進捗と最終アドレスを分�
    '{"stage":"link"}\n{"stage":"ip"}\r\n'+JSON.stringify(pairs)+'\r\n'),pairs);
  assert.match(stages[0],/自動検索中.*2 \/ 8/);
  assert.match(stages[1],/ペアリング/);
- assert.match(stages[2],/接続中/);
+ assert.match(stages[2],/ペアリング済み.*接続中/);
  assert.match(stages[3],/アドレス/);
  assert.doesNotMatch(stages.join(" "),/private-name|172\.31/);
  for (const line of ['{}','null','bad','{"stage":"search","attempt":9,"limit":8}','x'.repeat(8200)]) {
@@ -64,16 +64,27 @@ test("検出後の登録失敗は検索失敗と区別し、原因を断定せ�
  assert.match((await connectionMessage(failure("Failed"),async()=>"")).message,/SDの登録PC/);
 });
 
-test("一つの無線で同時1チャンネルかつ5GHzの場合のみ同時接続の注意を表示する",()=>{
+test("同時1チャンネルのPCでは通常Wi-Fiのバンドとチャンネルだけを示す",()=>{
  const bands="    SSID : private-network\r\n    Band : 5 GHz\r\n    Channel : 36\r\n";
  const caps="    Number of Concurrent Channels Supported     : 1\r\n";
- assert.match(radioHint(bands,caps),/5GHz.*1チャンネル.*自動選択/);
- assert.match(radioHint(bands,caps),/36ch.*自動選択/);
+ assert.match(radioHint(bands,caps),/5GHz.*36ch.*1チャンネル/);
  assert.doesNotMatch(radioHint(bands,caps),/private-network/);
- assert.equal(radioHint(bands.replace("5 GHz","2.4 GHz"),caps),"");
+ assert.match(radioHint(bands.replace("5 GHz","2.4 GHz").replace("36","6"),caps),/2\.4GHz.*6ch/);
+ assert.match(radioHint("バンド：2.4 GHz\nチャネル : 11\n","サポートされる同時チャネル数 : 1\n"),/2\.4GHz.*11ch/);
  assert.equal(radioHint(bands,caps.replace("1","2")),"");
  assert.equal(radioHint(bands,caps+caps),"");
  assert.equal(radioHint("",caps),"");
+});
+
+test("登録後の無応答とアドレス消失では登録を維持し再接続を案内する",async()=>{
+ for (const code of ["ETIMEDOUT","EHOSTUNREACH","ENETUNREACH","EADDRNOTAVAIL"]) {
+   const error=Object.assign(Error("private address"),{code});
+   const msg=await connectionMessage(error,async()=>"PCは5GHz・36ch・同時1チャンネルです。");
+   assert.match(msg.message,/ペアリング済み.*1分後に再接続/);
+   assert.doesNotMatch(msg.message,/削除|登録に失敗|private address/);
+   if(code!=="EADDRNOTAVAIL")assert.match(msg.message,/IP取得後に応答なし.*36ch/);
+ }
+ assert.match((await connectionMessage({code:"ECONNREFUSED"})).message,/ペアリング済み.*待ち受け/);
 });
 
 test("TCPの無応答とTLS開始後の無応答を区別し、認証後に通信が切れても再認証しない",async t=>{

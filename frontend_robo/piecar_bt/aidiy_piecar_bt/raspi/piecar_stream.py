@@ -30,11 +30,14 @@ def compact_jpeg(source, budget):
     raise ValueError("Preview exceeds BLE budget")
 
 
-async def camera_frames(queue):
+async def camera_frames(queue, spec=None):
     """1回の起動で連続撮影。送信を待つ間もパイプを空にし、最新の1枚だけ保持。"""
+    spec = spec or {"幅": LIVE_WIDTH, "高さ": LIVE_HEIGHT, "毎秒枚数": 6, "形式": "JPEG"}
+    if spec != {"幅": LIVE_WIDTH, "高さ": LIVE_HEIGHT, "毎秒枚数": 6, "形式": "JPEG"}:
+        raise ValueError("BLE camera format")
     process = await asyncio.create_subprocess_exec(
         "rpicam-vid", "--nopreview", "--timeout", "0", "--codec", "mjpeg",
-        "--width", str(LIVE_WIDTH), "--height", str(LIVE_HEIGHT), "--framerate", "6",
+        "--width", str(spec["幅"]), "--height", str(spec["高さ"]), "--framerate", str(spec["毎秒枚数"]),
         "--quality", "40", "--output", "-", "--flush",
         stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.DEVNULL, limit=RAW_LIMIT,

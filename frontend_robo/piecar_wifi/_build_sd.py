@@ -1,5 +1,6 @@
 """Wi-Fi Direct 版のプログラムを Raspberry Pi OS に組み込む。入口は _build.py。"""
 import json
+from pathlib import Path
 from _build import PAYLOAD, programs
 from device_bundle import program_paths
 from direct_program import FORMAT
@@ -13,7 +14,9 @@ def image_sources():
     yield from program_paths()
     yield PAYLOAD / "device_bundle.py"
     yield PAYLOAD / "direct_app.py"
-    yield from (PAYLOAD / "機器").glob("*.py")
+    from parts_bundle import part_paths
+    yield Path(__file__).resolve().parent.parent / "piecar/parts_bundle.py"
+    yield from part_paths()
     yield SD / SERVICE
     yield SD / "PIECAR.TXT"
     yield SD / "issue.txt"
@@ -46,9 +49,10 @@ def prepare(work, cache):
         "product": "piecar_wifi", "format": PRODUCTS["piecar_wifi"],
         **direct_protocol(),
         "base": NAME, "base_sha256": SHA, "target": "Raspberry Pi 4B / 5 (experimental) / Wi-Fi Direct",
-        "mode": "drive-v4", "startup_motion": True, "autostart": False,
+        "mode": "drive-v4", "startup_motion": True, "startup_sensor_gate": False,
+        "connect_sonar": True, "autostart": False,
         "supported_modes": ["drive-v4"], "application_update": FORMAT,
-        "lcd": "ST7789V 240x240 / SPI0 CE0 / PC-signed program",
+        "lcd": "ST7789V 240x240 / SPI0 CE0 / standby + PC-signed program",
         "files": {file.name: digest(file) for file in app.iterdir() if file.is_file()},
     }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     # 公式 OS の初回設定を保つ。認証ファイルや PC 固有の情報は収録しない。

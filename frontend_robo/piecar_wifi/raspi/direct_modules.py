@@ -7,44 +7,26 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from direct_methods import (COMMANDS, DIRECTIONS, available_devices, check_plan, snapshot,
+from direct_methods import (COMMANDS, available_devices, check_plan, snapshot,
                             validate_translations)
 from direct_program import Worker, digest
 from robo_modules import MAX_BYTES, ModuleUpdates, manifest, signed_message, unbase64
 from robo_protocol import Fault, check, identifier
+from piecar_devices import PARTS, publish, sensor_frame, state_board, test_frame, validate_read
 
 FORMAT = "piecar-wifi-device-v1"
-PARTS = {"走行部": "走行状態を取得", "前方距離計": "距離を取得", "床面センサー": "ラインを取得"}
+
 # 公開した機器の関数だけを呼ぶ。通常の車体アプリや別の機器とは名前空間もプロセスも共有しない。
-RUNNER = b"""
+RUNNER = """
 import json, sys
 for line in sys.stdin:
     request = json.loads(line)
-    result = translate(request["command"], request["params"], request["sample"])
-    print(json.dumps({"data":result}, ensure_ascii=False, allow_nan=False), flush=True)
-"""
-
-
-def validate_read(device, sample, result):
-    # 確定後も欠測、近接、測定時刻、停止理由を翻訳側で隠させない。
-    if device == "前方距離計":
-        raw, distance = sample["距離"], result["距離"]
-        if ((raw is None) != (distance is None) or result["経過時間"] != sample["経過時間"]
-                or raw is not None and (distance <= 0 or raw <= 2 < distance)):
-            raise ValueError("unsafe distance")
-    elif device == "床面センサー":
-        if any((bit == "-") != (value is None) for bit, value in zip(sample["ライン"], result["ライン"])) or (
-                sample["ライン"] == "11111" and result["ライン"] != [1] * 5):
-            raise ValueError("unsafe lines")
-    elif device == "走行部":
-        if (DIRECTIONS.get(result["方向"]) != sample["車輪指令"] or result["出力率"] != sample["出力率"]
-                or any(result[k] != sample[k] for k in ("左輪出力率", "右輪出力率", "停止理由"))):
-            raise ValueError("unsafe drive status")
-    elif device == "車体":
-        fixed = {**sample["個別"], **{k: sample[k] for k in ("試用中", "強制停止中", "映像確認", "出力上限")},
-                 "モード": {"drive-v4": "実車", "mock": "模擬"}[sample["モード"]]}
-        if any(result[k] != v for k, v in fixed.items()):
-            raise ValueError("unsafe vehicle status")
+    if "draw" in request:
+        reply = {"lcd": 描画(request["draw"]["掲示板"], request["mode"], monitor)}
+    else:
+        reply = {"data": translate(request["command"], request["params"], request["sample"])}
+    print(json.dumps(reply, ensure_ascii=False, allow_nan=False), flush=True)
+""".encode("utf-8")
 
 
 class Component(Worker):
@@ -59,12 +41,20 @@ class Component(Worker):
         for observation in (sample, dict(sample, 距離=None, 経過時間=None, 反射マイクロ秒=None, ライン="-----"),
                             dict(sample, 距離=1.715, 経過時間=1, 反射マイクロ秒=100, ライン="11111")):
             await self.translate(device, command, {}, observation)
+            if device == "液晶":
+                await self.draw(test_frame(observation), session.mode)
+
+    async def draw(self, frame, mode):
+        from piecar_lcd import validate
+        reply = await self.exchange({"draw": frame, "mode": mode})
+        if reply.keys() != {"lcd"}:
+            raise ValueError("invalid LCD response")
+        validate(reply["lcd"])
+        return reply["lcd"]
 
     async def translate(self, device, command, params, sample):
-        if device == "車体" and "個別" not in sample:  # 単体試験用
-            sample = dict(sample, 個別=dict(方向="停止", 出力率=0, 左輪出力率=0, 右輪出力率=0, 停止理由=sample["停止理由"],
-                                        距離=sample["距離"], 経過時間=sample["経過時間"],
-                                        ライン=[None if c == "-" else int(c) for c in sample["ライン"]]))
+        if device == "車体" and "掲示板" not in sample:
+            sample = {**sample, **test_frame(sample)}
         value = await super().translate(device, command, params, sample)
         spec = COMMANDS[device][command]
         if spec["kind"] == "read":
@@ -161,6 +151,7 @@ class Target:
 
     async def rollback(self):
         self.owner.results[self.device] = "rollback"
+        self.owner.changed(self.device, "rollback")
         if self.worker:
             self.owner.retire(self.worker)
             self.worker = None
@@ -203,6 +194,7 @@ class Target:
             raise ValueError("stale candidate")
         os.replace(Path(folder.name) / "candidate.json", self.path)
         old, self.worker = self.worker, worker
+        self.owner.changed(self.device, "updated")
         self.highest, self.previous, self.active = info["version"], self.active, release
         if old:
             self.owner.retire(old)
@@ -215,7 +207,15 @@ class Devices(ModuleUpdates):
     def __init__(self, app, session):
         self.app, self.session, self.ident = app, session, session.id
         self.closing = set()
+        self.board = state_board(session.clock)
+        self.sampling = asyncio.Lock()
         super().__init__({k: Target(self, k) for k in available_devices(session)}, session.clock)
+
+    def changed(self, device, state):
+        self.board.clear()
+        if self.session.lcd:
+            self.session.lcd.submit(None)
+        self.session.history.module(device, state)
 
     async def start(self):
         for target in self.targets.values():
@@ -228,6 +228,7 @@ class Devices(ModuleUpdates):
         task.add_done_callback(self.closing.discard)
 
     async def close(self):
+        self.board.clear()
         await super().close()
         for target in self.targets.values():
             if target.worker:
@@ -236,11 +237,14 @@ class Devices(ModuleUpdates):
 
     async def one(self, device, command, params, sample):
         target = self.targets[device]
-        if not target.worker:
+        worker = target.worker
+        if not worker:
             return await self.app.worker.translate(device, command, params, sample)
         try:
-            return await target.worker.translate(device, command, params, sample)
+            return await worker.translate(device, command, params, sample)
         except Exception as exc:
+            if target.worker is not worker:
+                raise Fault("MODULE_CONFLICT", "部品が切り替わりました") from exc
             if self.session.robot:
                 self.session.robot.stop_now()
             await target.rollback()
@@ -249,16 +253,55 @@ class Devices(ModuleUpdates):
                 raise Fault("MODULE_INVALID", "機器を停止し、直前の版に戻しました") from exc
             return await self.one(device, command, params, sample)
 
+    async def collect(self):
+        # 1 回の物理観測を全機器で共有する。通信時の個別取得と定期表示の完了順をそろえる。
+        async with self.sampling:
+            for _ in range(2):
+                ticket = self.board.begin()
+                sample = snapshot(self.session)
+                try:
+                    values = {name: await self.one(name, command, {}, sample) for name, command in PARTS.items()}
+                except Fault as exc:
+                    if ticket[0] != self.board.generation and exc.error["code"] == "MODULE_CONFLICT":
+                        continue
+                    raise
+                if self.session.id != self.ident:
+                    raise RuntimeError("closed control session")
+                frame = publish(self.board, ticket, sample, values)
+                if frame:
+                    self.session.history.observe(frame)
+                    return {**sample, **frame}
+                # 試用失敗からの復旧など。異なる世代の値は一緒に渡さない。
+            raise RuntimeError("stale device samples")
+
+    async def sample(self):
+        data = await self.collect()
+        frame = {k: data[k] for k in ("掲示板", "更新番号")}
+        target = self.targets.get("液晶")
+        screen = target.worker if target else None
+        policy = await self.app.worker.sample(sensor_frame(data).decode("ascii"), data["車輪指令"] or "stop",
+                    lcd=(data["出力率"], data["モード"]) if target and not screen else None, board=frame)
+        if screen:
+            try:
+                policy["lcd"] = await screen.draw(frame, data["モード"])
+            except Exception:
+                if target.worker is screen:
+                    if self.session.robot:
+                        self.session.robot.stop_now()
+                    await target.rollback()
+                    await target.start()
+                policy.pop("lcd", None)
+        return data, policy
+
     async def translate(self, device, command, params, sample):
-        if device != "車体":
-            return await self.one(device, command, params, sample)
-        base = await self.app.worker.translate(device, command, params, sample)
-        parts = {}
-        for name, read in PARTS.items():
-            if self.targets[name].worker:
-                parts.update(await self.one(name, read, {}, sample))
-            else:
-                parts.update({k: base[k] for k in COMMANDS[name][read]["returns"]["required"]})
-        if self.targets[device].worker:
-            return await self.one(device, command, params, dict(sample, 個別=parts))
-        return {**base, **parts}
+        if COMMANDS[device][command]["kind"] == "read":
+            sample = await self.collect()
+            if device in PARTS:
+                return {k: sample["掲示板"][device][k] for k in COMMANDS[device][command]["returns"]["required"]}
+        else:
+            # 走行と停止は掲示板の更新を待たない。過去の値だけで走行許可を出さない。
+            sample = {**sample, **(self.board.read() or {"更新番号": 0, "掲示板": {}})}
+        result = await self.one(device, command, params, sample)
+        if device == "車体":
+            validate_read(device, sample, result)
+        return result

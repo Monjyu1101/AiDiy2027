@@ -1,5 +1,6 @@
 """起動用SDの初回登録・再起動・安全側への停止を、実機やOSの無線を使わず確認。"""
 import asyncio
+import json
 from contextlib import ExitStack
 from pathlib import Path
 import sys
@@ -9,6 +10,7 @@ import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
 from dbus_next import Variant
+from dbus_next.errors import DBusError
 
 PIECAR = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(PIECAR / "sd"), str(PIECAR / "aidiy_piecar_bt/raspi"),
@@ -17,6 +19,7 @@ import piecar_boot as boot
 from piecar_log import Diagnostics, export_latest
 from piecar_ble import Advertisement, Rx, Tx, authorized_path, refresh_peer
 from piecar_control import Control, MockMotor, Reading
+from piecar_motor import connect_sonar
 
 sys.path.insert(0, str(PIECAR))
 import _build_sd as builder
@@ -158,9 +161,9 @@ class Headless(unittest.IsolatedAsyncioTestCase):
 
         async def sleep(delay):
             now[0] += delay
-            if late and now[0] >= 1.05:
+            if late and now[0] >= .05:
                 now[0] += 0.2
-            if cancel and now[0] >= 1.05:
+            if cancel and now[0] >= .05:
                 raise asyncio.CancelledError
 
         class Wheels(MockMotor):
@@ -174,46 +177,29 @@ class Headless(unittest.IsolatedAsyncioTestCase):
                 super().stop()
 
         motor, events, now, cancel, late = Wheels(), [], [0.0], False, False
-        expected = [(1, (-1, 1), 1), (1.12, (0, 0), 0),
-                    (1.52, (1, -1), 1), (1.64, (0, 0), 0)]
-        sample = Mock()
-        samples_at = []
-        sample.update.side_effect = lambda: samples_at.append((clock(), motor.motion))
-        for reading in (Reading(), Reading(1, "11111"), Reading(40, "00-00"), Reading(43.8, "11111")):
-            with self.subTest(reading=reading):
-                events.clear()
-                samples_at.clear()
-                now[0] = 0
-                sample.read.return_value = reading
-                self.assertTrue(await boot.startup_motion(motor, sample, lambda: now[0], sleep))
-                self.assertEqual(events, expected)
-                self.assertEqual(samples_at, [(1.64, (0, 0))])
-                self.assertEqual(self.trace.summary["startup"], "complete")
-        self.assertIn(b"sensors cm=43.80 lines=11111", self.trace.snapshot())
-        events.clear()
-        now[0] = 0
-        sample.read.side_effect = OSError
-        self.assertTrue(await boot.startup_motion(motor, sample, lambda: now[0], sleep))
+        expected = [(0, (-1, 1), 1), (.08, (0, 0), 0),
+                    (.23, (1, -1), 1), (.31, (0, 0), 0)]
+        self.assertTrue(await boot.startup_motion(motor, lambda: now[0], sleep))
         self.assertEqual(events, expected)
-        self.assertEqual(self.trace.summary["error"], "startup_sample OSError")
+        self.assertEqual(self.trace.summary["startup"], "complete")
         events.clear()
         now[0], late = 0, True
-        self.assertFalse(await boot.startup_motion(motor, sample, lambda: now[0], sleep))
+        self.assertFalse(await boot.startup_motion(motor, lambda: now[0], sleep))
         self.assertEqual(motor.motion, (0, 0))
         self.assertEqual(len(events), 2)
         self.assertEqual(self.trace.summary["startup"], "left timing")
         now[0], cancel, late = 0, True, False
         with self.assertRaises(asyncio.CancelledError):
-            await boot.startup_motion(motor, sample, lambda: now[0], sleep)
+            await boot.startup_motion(motor, lambda: now[0], sleep)
         self.assertEqual(motor.motion, (0, 0))
         self.assertEqual(self.trace.summary["startup"], "left interrupted")
         now[0], cancel = 0, False
         with patch.object(motor, "drive", side_effect=OSError), patch.object(motor, "stop", wraps=motor.stop) as stop:
             with self.assertRaises(OSError):
-                await boot.startup_motion(motor, sample, lambda: now[0], sleep)
+                await boot.startup_motion(motor, lambda: now[0], sleep)
             self.assertEqual(stop.call_count, 2)
 
-    async def test_sonar_sweeps_after_wheels_and_returns_to_center_even_on_cancel(self):
+    async def test_connect_sonar_returns_to_center_even_on_cancel(self):
         motor = MockMotor()
         writes = []
         class Servo:
@@ -224,26 +210,107 @@ class Headless(unittest.IsolatedAsyncioTestCase):
             def duty_cycle(self, value):
                 writes.append((value, motor.motion))
         motor.pwm = Mock(channels={15: Servo()})
-        now = [0.0]
+        waits, sample = [], Mock()
         async def sleep(delay):
-            now[0] += delay
-        self.assertTrue(await boot.startup_motion(motor, None, lambda:now[0], sleep, sonar=True))
-        self.assertEqual(writes, [(round(n * 65535 / 20000), (0, 0)) for n in (1500,1650,1350,1500,0)])
+            waits.append(delay)
+        await connect_sonar(motor, sample, sleep)
+        self.assertEqual(writes, [(round(n * 65535 / 20000), (0, 0)) for n in (1650,1350,1500,0)])
+        self.assertEqual(waits, [.35,.35,.45])
+        self.assertEqual(sample.reset_distance.call_count, 2)
         writes.clear()
         async def interrupter(delay):
             if len(writes) == 2:
                 raise asyncio.CancelledError
         with self.assertRaises(asyncio.CancelledError):
-            await boot.startup_sonar(motor, interrupter)
+            await connect_sonar(motor, sample, interrupter)
         self.assertEqual(writes[-2:], [(4915, (0, 0)), (0, (0, 0))])
 
-    def test_hardware_failure_is_visible_and_disables_motor(self):
+    async def test_motion_precedes_sensor_initialization_and_has_an_independent_switch(self):
+        self.config.write_bytes(builder.boot_data("piecar.toml"))
+        args = boot.settings(self.config, self.peer)
+        events = []
+        motor, sample = Mock(), Mock()
+
+        async def animate(_):
+            events.append("wheels stopped")
+            return True
+
+        with ExitStack() as scope, patch("piecar_motor.OsoyooV4", return_value=motor), \
+                patch("piecar_sensors.OsoyooSensors", side_effect=lambda: events.append("sensors") or sample), \
+                patch.object(boot, "startup_motion", animate), patch.object(boot.asyncio, "get_running_loop", return_value=Mock()):
+            self.assertEqual(await boot.hardware(args, scope, animate=True), (motor, sample))
+            self.assertEqual(events, ["wheels stopped", "sensors"])
+            sample.read.assert_not_called()
+        self.config.write_bytes(builder.boot_data("piecar.toml").replace(b"startup_motion = true", b"startup_motion = false"))
+        args = boot.settings(self.config, self.peer)
+        self.assertTrue(args.sonar)
+        self.assertFalse(args.startup)
+
+    async def test_only_trusted_control_hello_sweeps_once_and_gates_motion_until_centered(self):
+        motor, sample, tx = MockMotor(), Mock(), Mock(active=True)
+        control = boot.SdControl(motor, mode="drive-v4")
+        rx = Rx(control, tx, sonar=sample)
+        rx.update_peer("/pc")
+        gate = asyncio.Event()
+
+        def send(data, peer="/pc"):
+            Rx.WriteValue.__wrapped__(rx, data, {"device": Variant("o", peer)})
+
+        async def sweep(m, s):
+            self.assertIs(m, motor)
+            self.assertIs(s, sample)
+            await gate.wait()
+
+        with patch("piecar_ble.connect_sonar", side_effect=sweep) as action:
+            with self.assertRaises(DBusError):
+                send(b"?#", "/other")
+            send(b"GA25#")
+            self.assertIsNone(rx.sweep)
+            send(b"?1798186500000+900#")
+            self.assertIsNone(rx.sweep)
+            tx.send.reset_mock()
+            send(b"?1798186500000+540#")
+            await asyncio.sleep(0)
+            rx.update_peer("/pc")
+            self.assertTrue(json.loads(control.history.store.events[0])["時刻"].endswith("+09:00"))
+            for frame in (b"?1798186599000-300#", b"?#", b"V3#", b"GA25#", b"H#"):
+                send(frame)
+            self.assertTrue(rx.aligning)
+            self.assertIsNone(control.session)
+            self.assertEqual(motor.motion, (0, 0))
+            tx.send.assert_not_called()
+            gate.set()
+            await rx.sweep
+            tx.send.assert_any_call(b"PC1#")
+            send(b"?#")
+            send(b"V3#")
+            self.assertTrue(control.standard)
+            self.assertEqual(sum(json.loads(row)["イベント"] == "接続初期化"
+                                 for row in control.history.store.events), 1)
+            self.assertEqual(action.await_count, 1)
+            rx.disconnect()
+            gate.clear()
+            send(b"?#")
+            await asyncio.sleep(0)
+            rx.update_peer(None)
+            with self.assertRaises(asyncio.CancelledError):
+                await rx.sweep
+            self.assertIsNone(control.session)
+            self.assertFalse(rx.prepared)
+            gate.set()
+            rx.update_peer("/pc")
+            send(b"?#")
+            await rx.sweep
+            self.assertEqual(action.await_count, 3)
+            self.assertEqual(motor.motion, (0, 0))
+
+    async def test_hardware_failure_is_visible_and_disables_motor(self):
         self.config.write_bytes(builder.boot_data("piecar.toml"))
         args = boot.settings(self.config, self.peer)
         with ExitStack() as scope, patch("piecar_sensors.OsoyooSensors") as sensors, \
                 patch("piecar_motor.OsoyooV4", side_effect=OSError):
-            motor, sample = boot.hardware(args, scope)
-            sensors.return_value.close.assert_called_once()
+            motor, sample = await boot.hardware(args, scope)
+            sensors.assert_not_called()
             self.assertIsNone(sample)
             self.assertIsInstance(motor, MockMotor)
             self.assertFalse(args.drive or args.sensors)

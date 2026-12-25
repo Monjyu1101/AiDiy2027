@@ -1,6 +1,7 @@
 from hashlib import sha256
 import importlib.util
 from io import BytesIO
+import json
 from pathlib import Path
 import subprocess
 import ssl
@@ -58,7 +59,7 @@ class Card(unittest.TestCase):
         self.verify(first)
         self.assertTrue((self.pc / card.MONITOR).is_file())
         self.assertTrue((first / "piecar_lcd.py").is_file())
-        self.assertFalse(list(self.boot.rglob("piecar_monitor.py")))
+        self.assertTrue((first / "piecar_monitor.py").is_file())
         self.assertFalse(list(self.boot.rglob(card.MONITOR)))
         self.assertFalse((self.pc / "key.pem").exists())
         ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER).load_cert_chain(first / "cert.pem", first / "key.pem")
@@ -92,6 +93,67 @@ class Card(unittest.TestCase):
         self.assertIn(update.name + "/update.sh", (self.boot / "cmdline.txt").read_text(encoding="ascii"))
         self.assertEqual((self.pc / "piecar-wifi-token.txt").read_bytes(), token)
         self.assertEqual((self.pc / "piecar-wifi-cert.pem").read_bytes(), public)
+
+    def test_windows_selects_a_common_channel_only_when_unambiguous(self):
+        text = "  SSID : private-name\r\n    Band : 5 GHz\r\n    Channel : 36\r\n"
+        self.assertEqual(card.connected_channel(text), 36)
+        self.assertEqual(card.connected_channel("バンド：2.4 GHz\nチャネル : 6\n"), 6)
+        self.assertEqual(card.connected_channel("周波数帯 : 5 GHz\nチャンネル : 44\n"), 44)
+        for invalid in (text * 2, text.replace("36", "100"), text.replace("36", "11"),
+                        text.replace("5 GHz", "6 GHz"), text.replace("Band", "SSID"), ""):
+            self.assertIsNone(card.connected_channel(invalid))
+        for preferred in ("36", True, 0, 12, 52, 100, "36\ncountry=XX"):
+            with self.assertRaises(ValueError):
+                card.channel_config(None, preferred)
+        self.assertEqual(card.channel_config(None, 6), b"p2p_pref_chan=81:6\n")
+        self.assertEqual(card.channel_config(None, 36), b"p2p_pref_chan=115:36\n")
+        self.assertEqual(card.channel_config(1, 36), card.channel_config(1))
+
+    def test_second_pc_keeps_first_credentials_and_has_no_signing_key(self):
+        card.prepare(self.boot, self.pc, {PEER}, "JP", preferred=36)
+        first = self.boot / "AIDIYDIR"
+        settings = (first / "wpa.conf").read_bytes()
+        self.assertIn(b"p2p_pref_chan=115:36\n", settings)
+        self.assertNotIn(b"p2p_oper_channel", settings)
+        pc2 = self.pc.parent / "pc2"
+        pc2.mkdir()
+        (pc2 / card.PROFILE).write_bytes((self.pc / card.PROFILE).read_bytes())
+        other = {"02:aa:bb:cc:dd:11"}
+        with self.assertRaises(ValueError):
+            card.add_pc(self.boot, pc2, other)
+        for name in ("key.pem", "token.txt", "peers.txt"):
+            (first / name).unlink()
+        (self.boot / "cmdline.txt").write_bytes(self.original)
+        (self.boot / "PIECAR.LOG").write_bytes(b"Direct setup complete\n")
+        previous = {n: (self.pc / n).read_bytes() for n in (card.TOKEN, card.CERT, card.SIGNER)}
+        with self.assertRaises(FileExistsError):
+            card.add_pc(self.boot, self.pc, other)
+        card.add_pc(self.boot, pc2, other, 6)
+        self.assertFalse((pc2 / card.SIGNER).exists())
+        self.assertEqual((pc2 / card.CERT).read_bytes(), previous[card.CERT])
+        with self.assertRaisesRegex(ValueError, "初回設定に使ったPC"):
+            card.update_connection(self.boot, pc2)
+        self.assertFalse((pc2 / card.SIGNER).exists())
+        token = (pc2 / card.TOKEN).read_bytes().strip()
+        self.assertNotEqual(token, previous[card.TOKEN].strip())
+        for name, value in previous.items():
+            self.assertEqual((self.pc / name).read_bytes(), value)
+        path = first / "PC2.JSON"
+        self.assertFalse((first / "PC2.NEW").exists())
+        self.assertNotIn(token, path.read_bytes())
+        self.assertNotIn(previous[card.TOKEN].strip(), path.read_bytes())
+        self.assertEqual((self.boot / "cmdline.txt").read_bytes(), self.original)
+        self.assertEqual((first / "wpa.conf").read_bytes(), settings)
+        record = radio.second_controller(first / "cert.pem", path)
+        self.assertEqual(record["照合値"], sha256(token).hexdigest())
+        self.assertEqual(record["無線"], sorted(other))
+        self.assertEqual(record["優先チャンネル"], 6)
+        with self.assertRaises(FileExistsError):
+            card.add_pc(self.boot, pc2, other)
+        for bad in ({"車体": "other"}, {"無線": []}, {"照合値": "bad"}, {"優先チャンネル": True}):
+            path.write_text(json.dumps(record | bad), encoding="utf-8")
+            with patch.object(radio, "mark"):
+                self.assertIsNone(radio.second_controller(first / "cert.pem", path))
 
     def test_channel_choice_is_restricted_and_optional(self):
         for invalid in (1, 0, "false", None):
@@ -236,6 +298,10 @@ class Card(unittest.TestCase):
         self.run_update(11)
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "requires Linux shell tools")
+    def test_update_preferred_channel_and_remove_old_hint(self):
+        self.run_update(None, preferred=36)
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "requires Linux shell tools")
     def test_update_selects_drive_only_when_requested(self):
         self.run_update(11, True)
 
@@ -248,7 +314,7 @@ class Card(unittest.TestCase):
             self.assertEqual(result.returncode, 2, result.stderr)
             self.assertIn("--drive", result.stderr)
 
-    def run_update(self, channel, drive=False):
+    def run_update(self, channel, drive=False, preferred=None):
         first = self.boot / "AIDIYDIR"
         app, cfg = self.pc / "app", self.pc / "cfg"
         first.mkdir()
@@ -258,8 +324,9 @@ class Card(unittest.TestCase):
         for folder in (first, cfg):
             (folder / "cert.pem").write_bytes(public)
         settings = b"country=JP\nnetwork={\n\tssid=fixture\n\tdisabled=2\n}\n"
-        (cfg / "wpa.conf").write_bytes(card.channel_config(1) + settings)
+        (cfg / "wpa.conf").write_bytes(card.channel_config(1) + b"p2p_pref_chan=81:11\n" + settings)
         (self.pc / "piecar-wifi-cert.pem").write_bytes(public)
+        (first / "update.pub").write_bytes(card.update_public_key(self.pc))
         (self.boot / "PIECAR.LOG").write_text("Direct setup complete\n", encoding="ascii")
         (app / "serve.py").write_bytes(b"old")
         unit = self.pc / "10-pc.conf"
@@ -270,9 +337,9 @@ class Card(unittest.TestCase):
         unit.write_bytes(original_config)
         config = self.boot / "config.txt"
         config.write_bytes(b"dtparam=i2c_arm=on\n#dtparam=spi=on\n")
-        stage = card.update_connection(self.boot, self.pc, channel=channel, drive=drive)
+        stage = card.update_connection(self.boot, self.pc, channel=channel, drive=drive, preferred=preferred)
         self.assertEqual((stage / "direct.conf").exists(), drive)
-        self.assertEqual((stage / "CHANNEL.CFG").exists(), channel is not None)
+        self.assertEqual((stage / "CHANNEL.CFG").exists(), channel is not None or preferred is not None)
         # All filesystem writes, including the optional systemd change, stay inside this test tree.
         script = (stage / "update.sh").read_text(encoding="utf-8")
         for old, new in (("/boot/firmware", self.boot), ("/etc/aidiy/piecar-wifi", cfg),
@@ -305,8 +372,11 @@ class Card(unittest.TestCase):
         self.assertEqual(config.read_bytes(), b"dtparam=i2c_arm=on\n#dtparam=spi=on\n")
         self.assertEqual((self.boot / "cmdline.txt").read_bytes(), self.original)
         self.assertIn("Direct update complete", (self.boot / "PIECAR.LOG").read_text(encoding="ascii"))
-        self.assertEqual((cfg / "wpa.conf").read_bytes(), card.channel_config(channel) + settings)
-        if channel is None:
+        self.assertEqual((cfg / "wpa.conf").read_bytes(), card.channel_config(channel, preferred) + settings)
+        self.assertEqual((cfg / "preferred.txt").read_bytes(), b"115:36\n" if preferred else b"")
+        if preferred:
+            self.assertIn("Direct channel preferred", (self.boot / "PIECAR.LOG").read_text(encoding="ascii"))
+        elif channel is None:
             self.assertIn("Direct channel automatic", (self.boot / "PIECAR.LOG").read_text(encoding="ascii"))
         self.assertEqual(unit.read_bytes(), card.service_config() if drive else original_config)
         self.assertEqual((cfg / "update.pub").read_bytes(), card.update_public_key(self.pc))
@@ -341,6 +411,28 @@ class Card(unittest.TestCase):
 
 
 class Radio(unittest.TestCase):
+    def test_pc_switch_only_after_group_removed(self):
+        other = "02:aa:bb:cc:dd:11"
+        process, monitor = Mock(), Mock()
+        process.poll.return_value = None
+        request = f"<3>P2P-PROV-DISC-PBC-REQ {other}".encode()
+        monitor.recv.side_effect = [request, BlockingIOError(), request, BlockingIOError(),
+                                    request.replace(other.encode(), PEER.encode()), BlockingIOError()]
+        device = radio.Radio(process, "wlan0", {PEER, other}, monitor, preferred="115:36",
+                             second={"無線": [other], "優先チャンネル": 6})
+        device.command = Mock(return_value="OK")
+        with patch.object(radio, "mark"):
+            device.serving = True
+            device.poll()
+            device.command.assert_not_called()
+            device.serving = False
+            device.poll()
+            self.assertEqual(device.command.call_args_list[0].args, ("set", "p2p_pref_chan", "81:6"))
+            self.assertEqual(device.command.call_args.args[1], other)
+            device.poll()
+            self.assertEqual(device.command.call_args_list[2].args, ("set", "p2p_pref_chan", "115:36"))
+            self.assertEqual(device.command.call_args.args[1], PEER)
+
     def test_counters_mark_activity_only_when_it_changes(self):
         device = radio.LinkStatus("p2p-wlan0-2")
         def station(rx, tx):

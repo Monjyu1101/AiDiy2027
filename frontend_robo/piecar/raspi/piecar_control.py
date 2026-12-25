@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from math import ceil, isfinite
 from time import monotonic
+from piecar_history import History
 
 # 左右の車輪。既存の L/R はその場回転、T/U は内輪停止の左折・右折。
 MOTION = {"F": (1, 1), "B": (-1, -1), "L": (-1, 1), "R": (1, -1),
@@ -62,9 +63,12 @@ class Reading:
 class Control:
     def __init__(self, motor, read=Reading, clock=monotonic):
         self.motor, self.read, self.clock = motor, read, clock
+        self.devices = None
+        self.history = History(clock=clock)
         self.reset()
 
     def reset(self):
+        active = getattr(self, "direction", None)
         self.session = self.until = self.rest = None
         self.direction = None
         self.pwm_percent = 0
@@ -73,8 +77,10 @@ class Control:
         self.duration = None
         self.standard = self.holding = False
         self.motor.stop()
+        if active:
+            self.history.event("走行部", "停止", 理由="接続解除・初期化")
 
-    def halt(self, now):
+    def halt(self, now, reason="停止指令"):
         if self.direction is not None:
             self.motor.stop()
             self.direction, self.until, self.holding = None, None, False
@@ -83,6 +89,7 @@ class Control:
             self.thrust = None
             self.duration = None
             self.rest = now + REST_SECONDS
+            self.history.event("走行部", "停止", 理由=reason)
 
     def monitor(self):
         """車体の停止判定。Direct と Bluetooth はそれぞれの通信側で応答を組み立てる。"""
@@ -90,13 +97,14 @@ class Control:
         if self.session is not None and now >= self.session:
             self.session = None
             self.standard = False
-            self.halt(now)
+            self.halt(now, "通信期限切れ")
             return "通信期限切れ"
         if self.direction is not None:
             reason = self.read().block(self.direction)
             if reason is not None or now >= self.until:
-                self.halt(now)
-                return SENSOR_STOP[reason] if reason else "走行期限切れ"
+                cause = SENSOR_STOP[reason] if reason else "走行期限切れ"
+                self.halt(now, cause)
+                return cause
         return None
 
     def start_motion(self, direction, *, pwm_percent, seconds=None, thrust=None):
@@ -127,6 +135,8 @@ class Control:
                 self.motor.drive_pair(*self.wheel_outputs)
                 self.thrust = thrust
             self.pwm_percent = ceil(max(map(abs, self.wheel_outputs)))
+            self.history.event("走行部", "走行開始", 左輪出力率=self.wheel_outputs[0], 右輪出力率=self.wheel_outputs[1],
+                               走行秒数=self.duration)
         except Exception:
             self.reset()
             raise
@@ -160,9 +170,9 @@ class Control:
             return b"XC#"
         if data == b"H#":
             self.session = now + SESSION_SECONDS
-            return self.read().frame()
+            return self.devices.telemetry() if self.devices else self.read().frame()
         if data == b"R#" and self.standard:
-            return b"OK#" if self.renew_motion() else b"XB#"
+            return b"OK#" if self.holding and self.renew_motion() else b"XB#"
         if data == b"V3#":
             if self.direction is not None:
                 return b"XB#"
@@ -173,7 +183,14 @@ class Control:
             return b"XE#"
         direction = STANDARD[chr(data[1])]
         seconds = None if data[:1] == b"G" else STEP_SECONDS
-        reason = self.start_motion(direction, pwm_percent=int(data[2:4]), seconds=seconds)
+        percent = int(data[2:4])
+        if self.devices:
+            thrust, duration, limit = self.devices.drive(direction, percent, seconds)
+            reason = self.start_motion(direction, pwm_percent=limit, seconds=duration, thrust=thrust)
+            if reason is None:
+                self.holding = seconds is None
+        else:
+            reason = self.start_motion(direction, pwm_percent=percent, seconds=seconds)
         return BT_REPORT[reason] if reason else b"OK#"
 
 

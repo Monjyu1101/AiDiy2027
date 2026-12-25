@@ -43,7 +43,7 @@ function directFeatures({win,ipcMain,send,trusted,sdBusy}) {
       if (job.link.child.exitCode !== null || job.link.child.signalCode !== null) {
         throw Error("WindowsのWi-Fi Direct接続が終了しました。");
       }
-      progress("車体の認証と通信仕様を確認中…");
+      progress("IP取得済み。車体の応答と認証を確認中…");
       const t=await waitForTransport(job.link.pair,cfg,reason=>disconnect(job,reason),{signal:job.abort.signal});
       if (current!==job) {t.close();throw Error("Canceled");}
       job.transport=t;

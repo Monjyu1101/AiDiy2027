@@ -172,6 +172,58 @@ def check(value, schema, path=()):
     raise Fault("INVALID_PARAMS", "型、範囲または選択肢を確認してください", path)
 
 
+class StateBoard:
+    """セッション内の機器間掲示板。1 観測分を検査後にまとめて公開する。"""
+
+    def __init__(self, schemas, *, valid_ms, clock=monotonic, constants=None):
+        if not schemas or not all(map(name, schemas)) or not identifier(valid_ms):
+            raise ValueError("invalid state board")
+        for schema in schemas.values():
+            _schema(schema, output=True)
+        self.schemas = schemas
+        self.constants = decode(encode(constants or {}))
+        for source, fixed in self.constants.items():
+            if (source not in schemas or not isinstance(fixed, dict) or not all(map(name, fixed))
+                    or schemas[source]["type"] != "object"
+                    or fixed.keys() & schemas[source]["properties"].keys()):
+                raise ValueError("invalid board constants")
+        self.clock, self.valid_ms = clock, valid_ms
+        self.sequence = self.generation = 0
+        self.latest = None
+
+    def clear(self):
+        # 初期化や部品交換より前に開始した処理は、遅れて戻っても公開しない。
+        self.generation += 1
+        self.latest = None
+
+    def begin(self):
+        self.sequence += 1
+        return self.generation, self.sequence, self.clock()
+
+    def publish(self, ticket, values):
+        generation, number, started = ticket
+        if (generation != self.generation or not 1 <= number <= self.sequence
+                or self.latest and number <= self.latest[0]
+                or not 0 <= self.clock() - started < self.valid_ms / 1000):
+            return None
+        if not isinstance(values, dict) or values.keys() != self.schemas.keys():
+            raise ValueError("incomplete state board")
+        for source, schema in self.schemas.items():
+            check(values[source], schema, (source,))
+        # JSON 境界でコピーし、入力や他の読者の変更を持ち越さない。サイズ制限も共通。
+        payload = dict(values)
+        for source, fixed in self.constants.items():
+            payload[source] = {**payload[source], **fixed}
+        data = encode({"更新番号": number, "掲示板": payload})
+        self.latest = number, started, data
+        return self.read()
+
+    def read(self):
+        if self.latest and 0 <= self.clock() - self.latest[1] < self.valid_ms / 1000:
+            return decode(self.latest[2])
+        return None
+
+
 def _require(ok):
     if not ok:
         raise Fault("INVALID_REQUEST", "要求の項目を確認してください")

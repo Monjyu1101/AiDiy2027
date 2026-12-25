@@ -1,0 +1,140 @@
+"""PieCar の共通部品の入出力。モーター停止と GPIO は固定側で管理する。"""
+import json
+from pathlib import Path
+import sys
+
+_here = Path(__file__).resolve().parent
+if _here.name == "raspi" and _here.parent.name == "piecar":
+    sys.path.insert(0, str(_here.parents[1] / "protocol"))
+
+from piecar_control import HOLD_SECONDS, MAX_PWM_PERCENT, MOTION, Reading, thrust_direction
+from robo_protocol import StateBoard, check
+
+COMMANDS = json.loads(_here.joinpath("commands.json").read_text(encoding="utf-8"))
+PARTS = {"走行部": "走行状態を取得", "前方距離計": "距離を取得", "床面センサー": "ラインを取得"}
+DIRECTIONS = {"前進": "F", "後退": "B", "左折": "T", "右折": "U", "左回転": "L", "右回転": "R"}
+MODES = {"drive-v4": "実車", "mock": "模擬", "sensors-v4": "計測", "unavailable": "異常"}
+
+
+def observation(control, reading):
+    left, right = control.thrust or tuple(v / MAX_PWM_PERCENT for v in control.wheel_outputs)
+    return dict(車輪指令=control.direction, 出力率=control.pwm_percent, 左輪推力=left, 右輪推力=right,
+                左輪出力率=control.wheel_outputs[0], 右輪出力率=control.wheel_outputs[1],
+                距離=reading.distance if reading.valid_distance else None, 反射マイクロ秒=reading.echo_us,
+                経過時間=reading.age_ms if reading.valid_distance else None, ライン=reading.lines)
+
+
+def state_board(clock):
+    # 掲示板だけに指令と実測値の区別を加える。通信上の既存の読み出し項目は変えない。
+    schemas = {name: COMMANDS[name][cmd]["returns"] for name, cmd in PARTS.items()}
+    drive = schemas["走行部"]
+    params = COMMANDS["走行部"]["走行"]["params"]["properties"]
+    props = {**drive["properties"], "左輪推力": params["左輪推力"], "右輪推力": params["右輪推力"]}
+    schemas["走行部"] = {**drive, "properties": props, "required": list(props)}
+    # 標準 V4.0 は車速計なし。将来計測できる車体では計測用の定義にする。
+    return StateBoard(schemas, valid_ms=250, clock=clock, constants={"走行部": {"車速": None}})
+
+
+def combined(board):
+    return {key: board[name][key] for name, cmd in PARTS.items()
+            for key in COMMANDS[name][cmd]["returns"]["required"]}
+
+
+def publish(board, ticket, sample, parts):
+    for name, command in PARTS.items():
+        check(parts[name], COMMANDS[name][command]["returns"])
+        validate_read(name, sample, parts[name])
+    drive = dict(parts["走行部"], 左輪推力=sample["左輪推力"], 右輪推力=sample["右輪推力"])
+    return board.publish(ticket, {**parts, "走行部": drive})
+
+
+def sensor_frame(values):
+    lines = "".join("-" if x is None else str(x) for x in values["ライン"])
+    return Reading(values["距離"], lines).frame()
+
+
+def test_frame(sample):
+    """部品の単体検査用。実際の掲示板に書き込まない。"""
+    direction = next((k for k, v in DIRECTIONS.items() if v == sample["車輪指令"]), "停止")
+    drive = {key: sample.get(key, 0) for key in ("出力率", "左輪出力率", "右輪出力率", "左輪推力", "右輪推力")}
+    return {"更新番号": 1, "掲示板": {
+        "走行部": dict(drive, 方向=direction, 停止理由=sample["停止理由"], 車速=None),
+        "前方距離計": dict(距離=sample["距離"], 経過時間=sample["経過時間"]),
+        "床面センサー": dict(ライン=[None if c == "-" else int(c) for c in sample["ライン"]])}}
+
+
+def check_plan(device, command, params, plan):
+    if (device != "走行部" or command != "走行" or not isinstance(plan, dict)
+            or plan.keys() != {"左輪推力", "右輪推力", "走行秒数", "出力上限"}):
+        raise ValueError("invalid motor translation")
+    thrust = plan["左輪推力"], plan["右輪推力"]
+    thrust_direction(thrust)
+    limit, seconds = plan["出力上限"], plan["走行秒数"]
+    if (type(limit) is not int or not 1 <= limit <= MAX_PWM_PERCENT
+            or type(seconds) not in (int, float) or not .1 <= seconds <= HOLD_SECONDS
+            or any(plan[field] != params[field] for field in ("左輪推力", "右輪推力", "走行秒数"))):
+        raise ValueError("motor translation violates request")
+    return thrust, seconds, limit
+
+
+def validate_read(device, sample, result):
+    # 確定後も欠測、近接、測定時刻、停止理由を翻訳側で隠させない。
+    if device == "前方距離計":
+        raw, distance = sample["距離"], result["距離"]
+        if ((raw is None) != (distance is None) or result["経過時間"] != sample["経過時間"]
+                or raw is not None and (distance <= 0 or raw <= 2 < distance)):
+            raise ValueError("unsafe distance")
+    elif device == "床面センサー":
+        if any((bit == "-") != (value is None) for bit, value in zip(sample["ライン"], result["ライン"])) or (
+                sample["ライン"] == "11111" and result["ライン"] != [1] * 5):
+            raise ValueError("unsafe lines")
+    elif device == "走行部":
+        if (DIRECTIONS.get(result["方向"]) != sample["車輪指令"] or result["出力率"] != sample["出力率"]
+                or any(result[k] != sample[k] for k in ("左輪出力率", "右輪出力率", "停止理由"))):
+            raise ValueError("unsafe drive status")
+    elif device == "車体":
+        fixed = {**combined(sample["掲示板"]), **{k: sample[k] for k in ("試用中", "強制停止中", "映像確認", "出力上限")},
+                 "モード": MODES[sample["モード"]]}
+        if any(result[k] != v for k, v in fixed.items()):
+            raise ValueError("unsafe vehicle status")
+
+
+class FixedDevices:
+    """BT は SD に同梱した部品を接続時にロードする。無線からの差し替えは受け付けない。"""
+
+    def __init__(self, control, mode):
+        import piecar_parts
+        self.parts, self.control, self.mode = piecar_parts, control, mode
+        self.board = state_board(control.clock)
+        self.camera = piecar_parts.車載カメラ("映像仕様を取得", {}, {"毎秒枚数": 6, "幅": 160, "高さ": 100})
+        self.screen = piecar_parts.液晶("表示仕様を取得", {}, {})
+        check(self.screen, COMMANDS["液晶"]["表示仕様を取得"]["returns"])
+        self.acquire()
+
+    def acquire(self):
+        ticket = self.board.begin()
+        sample = dict(observation(self.control, self.control.read()), 停止理由="", モード=self.mode,
+                      毎秒枚数=self.camera["毎秒枚数"], 試用中=False, 映像確認=False,
+                      強制停止中=False, 通知="", 出力上限=MAX_PWM_PERCENT)
+        values = {name: getattr(self.parts, name)(command, {}, sample.copy()) for name, command in PARTS.items()}
+        frame = publish(self.board, ticket, sample, values)
+        if not frame:
+            raise RuntimeError("機器状態の取得が遅れました")
+        self.control.history.observe(frame)
+        return {**sample, **frame}
+
+    def telemetry(self):
+        sample = self.acquire()
+        result = self.parts.車体("状態を取得", {}, sample)
+        validate_read("車体", sample, result)
+        return sensor_frame(result)
+
+    def display(self):
+        return self.parts.描画(self.acquire()["掲示板"], self.mode, self.parts.monitor)
+
+    def drive(self, direction, percent, seconds):
+        left, right = MOTION[direction]
+        params = dict(左輪推力=left * percent / MAX_PWM_PERCENT, 右輪推力=right * percent / MAX_PWM_PERCENT,
+                      走行秒数=seconds if seconds is not None else HOLD_SECONDS)
+        plan = self.parts.走行部("走行", params.copy(), self.acquire())
+        return check_plan("走行部", "走行", params, plan)

@@ -22,7 +22,7 @@ def factory_source():
     # 開発ツリーでは機器ごとのソース、SD では同じ内容を結合した配布物。
     if FACTORY.parent.name == "raspi" and FACTORY.parents[1].name == "piecar_wifi":
         from device_bundle import build_application
-        return build_application()
+        return build_application(monitor=True)
     return FACTORY.read_bytes()
 
 
@@ -243,8 +243,10 @@ class Worker:
             raise ValueError("invalid translation")
         return reply["data"]
 
-    async def sample(self, sensor, motion, *, lcd=None):
+    async def sample(self, sensor, motion, *, lcd=None, board=None):
         request = {"sensor": sensor, "motion": motion}
+        if board is not None:
+            request.update(board)
         if lcd is not None:
             request["lcd"] = lcd
         result = await self.exchange(request)
@@ -301,7 +303,6 @@ class Application:
         self.sha = digest(source)
         session.fps, session.quality = self.worker.fps, self.worker.quality
         session.trial = self.trial is not None
-        self.task = asyncio.create_task(self.monitor(session, session.id))
 
     async def monitor(self, session, ident):
         try:
@@ -310,16 +311,19 @@ class Application:
                 if session.id != ident:
                     return
                 control = session.control
-                motion, power = control.direction, control.pwm_percent
-                policy = await self.worker.sample(control.read().frame().decode(), motion or "stop",
-                                                  lcd=(power, session.mode) if session.lcd else None)
+                devices = session.robot.modules
+                generation = devices.board.generation
+                data, policy = await devices.sample()
                 if session.id == ident:
+                    if generation != devices.board.generation:
+                        continue
                     frame = policy.pop("lcd", None)
                     session.policy = policy
                     session.tick()
                     # 待機中に停止・切断した場合、古い駆動表示を復活させない。
                     if session.lcd and session.id == ident:
-                        current = (motion, power) == (control.direction, control.pwm_percent)
+                        current = ((data["車輪指令"], data["左輪出力率"], data["右輪出力率"]) ==
+                                   (control.direction, *control.wheel_outputs))
                         session.lcd.submit(frame if current else None)
         except Exception:
             # 応答の停止や異常で監視タスクだけが終了して走行が続くことを防ぐ。

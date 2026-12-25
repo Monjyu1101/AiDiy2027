@@ -211,7 +211,8 @@ def setup_direct(before, card, previous, peers, report):
                     or win.media_number(physical) != before["change"]):
                 raise ValueError("カードが取り外されました。")
             report("setup", 0)
-            card.prepare(Path(volume), card.PC, peers, "JP", archive_existing=True)
+            card.prepare(Path(volume), card.PC, peers, "JP", preferred=card.windows_channel(),
+                         archive_existing=True)
 
 
 def write_and_setup(product, identity, sha, report):

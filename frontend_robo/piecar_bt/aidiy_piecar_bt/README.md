@@ -4,7 +4,7 @@
 
 ## SD v4 の実機構成
 
-固定 CSI カメラと PWM HAT 15 番の超音波用サーボを使います。初回は車輪を浮かせます。車輪の左右回転後に超音波だけを小さく左右に振り、正面に戻す指令を送ります。正面に戻ったことを目視してください。`startup_sonar = false` で首振りだけを止められます。
+車両ブート時に少し車輪が動きます。微動が止まってから接続してください。制御接続ごとに PWM HAT 15 番の超音波センサーが左、右、中央の順に動き、その後に SD 同梱の部品を読み込みます。カメラは固定です。首振りを止めるには `connect_sonar = false` にします。
 
 **方向ボタンや走行キーを押すと、最後の車載画像を残して「操作中」と表示します。** 押している間は Bluetooth での画像取得を休みます。離すと車体に停止指令を送り、書き込み完了から約0.3秒後に取得を再開します。「映像を停止」を選んだ場合は「映像を再開」を押すまで停止したままです。走行中は車体と周囲を直接確認してください。
 
@@ -26,12 +26,12 @@ Wi-Fi や IP 設定は不要です。新しい Pi は最大160×100のカラーJ
 
 ## 画面なしで起動する
 
-1. [Raspberry Pi 3 Model B](https://www.raspberrypi.com/products/raspberry-pi-3-model-b/) と [V4.0 の車体・配線・電圧](../../piecar/0_hardware/写真と基板の見分け方.md)を照合します。**初回は車輪を浮かせ、手や配線を離し、すぐ電源を切れる場所で試してください。** Pi は内蔵 Bluetooth LE を使います。操作する PC にも Bluetooth LE が必要です。
+1. [Raspberry Pi 3 Model B](https://www.raspberrypi.com/products/raspberry-pi-3-model-b/) と [V4.0 の車体・配線・電圧](../../piecar/0_hardware/写真と基板の見分け方.md)を照合します。手や配線を離し、周囲を確認します。 Pi は内蔵 Bluetooth LE を使います。操作する PC にも Bluetooth LE が必要です。
 2. 車体の広告名とWindowsの検索名は **AiDiy PieCar BT** です。[通信仕様](../../piecar/1_デモ_bluetooth/README.md) の必須機能が揃った車体を使います。起動イメージの作成・更新は `frontend_robo/piecar_bt` で `python _build.py` を実行します。カードの作成は次のいずれかで行います。**選択したカードのデータは消えます。** Windows が Linux 領域のフォーマットを求めた場合はキャンセルします。
    - Windows の `aidiy_piecar_bt` では右下の「SD書き込み」から[対象ドライブを選び、書き込みと照合](../../piecar/README.md#windows-での書き込み)を行います。
    - [Raspberry Pi Imager](https://www.raspberrypi.com/software/) でカスタムイメージと書き込み先の microSD を選び、OS カスタマイズをスキップして書き込み・検証します。
    - [Win32 Disk Imager 1.0](https://sourceforge.net/projects/win32diskimager/) では「Image File」に上記の起動用 `.img` を指定します。「Device」が対象の microSD であることを確認して「Write」を押し、完了後に「Verify Only」で照合します。「Read」はカードからファイルに読み出す操作です。
-3. カードを Pi に入れて電源を入れます。初回は領域拡張があるため待ちます。実機版 v4 は **左回転 約0.12秒 → 停止 約0.4秒 → 右回転 約0.12秒 → 停止**を1回行います。**起動時の回転だけは、前方接近、全点黒、測定値なしでも行います。** 走行時のセンサー判定は有効です。初期化失敗や処理の遅れで中止した場合は再試行しません。待受開始時に対応する Pi の ACT ランプが短く3回点滅します。モニター・キーボード・Wi-Fi・SSH は不要です。
+3. カードを Pi に入れて電源を入れます。初回は領域拡張があるため待ちます。実機版 v4 は **左回転 約80 ms → 停止 約150 ms → 右回転 約80 ms → 停止**を1回行います。**起動時の回転だけは、前方接近、全点黒、測定値なしでも行います。** 走行時のセンサー判定は有効です。初期化失敗や処理の遅れで中止した場合は再試行しません。待受開始時に対応する Pi の ACT ランプが短く3回点滅します。モニター・キーボード・Wi-Fi・SSH は不要です。
 4. PC で `aidiy_piecar_bt` を起動します。未導入なら先に `frontend_robo` で `python _setup.py --target piecar-bt` を実行します。初回はほかの機器が先に接続しない場所で操作します。
 5. **「Bluetooth で接続」→「AiDiy PieCar BT」** を選びます。初回は Windows の確認が出たら承認します。登録済みの PC でも同じ手順です。
 6. 実機は「V4.0 実機」とセンサー値を確認し、画像が更新されている状態で低速で短く押して方向、解放で停止、切断を試します。「車体初期化失敗・模擬」と出たら、終了後に基板と配線を確認します。
@@ -45,7 +45,7 @@ PC を替えるときは Pi を終了し、前の PC が自動接続しないよ
 
 ### SDを書き直した後に接続できないとき
 
-Windows に以前の登録が残ると、機器を選べても接続に失敗することがあります。車体の電源と距離を確認し、車輪を浮かせた状態で進めます。
+Windows に以前の登録が残ると、機器を選べても接続に失敗することがあります。車体の電源と距離を確認します。
 
 1. リモコンの「PC環境」→「Bluetooth 設定」を開き、対象の **AiDiy PieCar BT** に古い登録が残っていれば、その1台だけを削除します。
 2. 「デバイスの追加」→「Bluetooth」で **AiDiy PieCar BT** を選びます。候補に出なければ「すべてのデバイスを表示」を押します。リモコンからの初回認証が失敗した場合も、この方法で登録できます。
@@ -68,7 +68,7 @@ Windows では `aidiy_piecar_bt --diagnostics` の `bluetooth_le` で PC 側だ�
 ### 接続と起動のログ
 
 1. リモコンの **「PC環境」** を開きます。Windows で未登録なら **「Bluetooth 設定」→「デバイスの追加」→「Bluetooth」** で **AiDiy PieCar BT** を選び、アプリに戻って「再確認」を押します。カードを書き直した後で古い登録が残っている場合は、その登録を削除して追加し直します。`--diagnostics` の `piecar_pairing` は Windows に同名の登録があるかを示します。機器一覧に名前が出るだけでは登録は完了していません。
-2. リモコンで接続したら **「PC環境」→「Pi ログを取得」→「ログを保存」** を押します。操作中の PC だけが起動結果とセンサー値を読み取れます。Pi ログには SD v2 以降が必要です。
+2. リモコンで接続したら **「PC環境」→「Pi ログを取得」→「ログを保存」** を押します。操作中の PC だけが起動結果を読み取れます。Pi ログには SD v2 以降が必要です。
 3. 接続できない場合も **「ログを保存」** で PC の記録を保存できます。自動保存先は `~/.aidiy/logs/piecar/PieCar-PC-*.log` です。時刻は UTC です。最後に成功した処理と最初のエラーを確認します。
 4. **Pi の終了後**、カードの Windows から見える領域（bootfs）にある **`PIECAR.LOG`** をコピーします。Pi の再起動で更新されます。時刻は起動後の秒数です。最初の案内文だけなら、ログの出力まで進まなかったか、カードに書き込めていません。
 
@@ -78,10 +78,12 @@ Windows では `aidiy_piecar_bt --diagnostics` の `bluetooth_le` で PC 側だ�
 | PC | `write_hello authentication` / `hello_rejected` | 初回の送信で認証エラー、または書き込み失敗。Windows の登録と、先に接続した PC を確認 |
 | PC | `hello_accepted` → `hello_no_reply` | 書き込み成功後、Pi の接続応答を確認できなかった |
 | Pi | `error sensor_init` / `error motor_init` | センサー初期化、またはモーター基板の初期化に失敗。例外名と電源・配線を確認 |
-| Pi | `startup rotation_only` → `startup complete` → `sensors cm=... lines=...` | v3 の左右回転開始、駆動指示完了、停止後の距離・ラインの記録。`error startup_sample` は停止後の診断値取得失敗 |
+| Pi | `startup rotation_only` → `startup complete` | 起動確認の開始と停止。接続時の首振りは `sonar center_command_complete` を確認します |
 | Pi | `bluetooth advertising` / `pairing waiting` | 機器名の送信開始、ペアリング待ち |
 | Pi | `paired=0` / `first_pc_trusted` | まだ未登録、または操作する PC を決定済み |
 | Pi | `rx hello_received` / `protocol V3` | 最初の通信を受信、または標準操作の接続確認完了 |
+
+共通ログは bootfs の `ROBO.LOG` に 1 行 1 件の JSON で残ります。接続時に PC のローカル日時と時差を受け取り、接続前の起動秒にも日時を補います。[書式と読み方](../../protocol/機器間の状態共有とログ.md)を参照してください。
 
 ログは端末内に保存します。Bluetooth アドレス、認証情報、画像は記録しません。`startup complete` は左右の駆動指示が完了したことを示します。車輪の回転を計測する機能はありません。
 
@@ -104,6 +106,7 @@ Pi を終了してからカードを PC に戻し、`bootfs` の `piecar.toml` �
 | `mode = "sensors-v4"` | 正面固定の超音波と5点ラインセンサーのみ。モーターは模擬 |
 | `mode = "drive-v4"` | 確認済みの Model X ＋ PWM HAT V1.0、実センサーとモーターを使用。実機版の初期設定 |
 | `startup_motion = true` | `drive-v4` の場合のみ起動時に左右に短く回転。実機版で有効。**回転だけを止めるには `false`** |
+| `connect_sonar = true` | 実機版の制御接続時に超音波センサーを左、右、中央へ動かします。起動時の微動とは独立して設定できます |
 | `camera = true` | 実機版の初期設定。対応する CSI カメラを使わない場合は `false`。静止画は操作 PC の要求時だけ取得 |
 
 ### OS 入りイメージを作り直す場合

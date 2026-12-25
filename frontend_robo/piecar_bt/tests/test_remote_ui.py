@@ -147,6 +147,8 @@ class RemoteUI(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             shutil.copytree(ROBO / "desktop", root / "desktop")
+            (root / "protocol").mkdir()
+            shutil.copy(ROBO / "protocol/robo_time.js", root / "protocol")
             shutil.copytree(ASSETS, root / "piecar/assets")
             shutil.copy(ROBO / "piecar/sd_image.py", root / "piecar")
             for app, env, command in ((TINY, ".tinybit", "aidiy_tinybit"), (PIE, ".piecar", "aidiy_piecar_bt")):

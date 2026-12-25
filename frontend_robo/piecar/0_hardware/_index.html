@@ -46,7 +46,7 @@
       <dt>前端の下に並ぶ 5 つの点</dt>
       <dd><a href="https://osoyoo.com/2023/03/30/osoyoo-raspberry-pi-v4-0-car-lesson-2-line-tracking-python/">ラインセンサー ↗</a> が床の黒と白を読みます。車体の後ろから進行方向を見て、左端がリモコンの 1 桁目です。</dd>
       <dt>レンズと薄い帯状のケーブル</dt>
-      <dd>車載カメラは Pi のカメラ端子（CSI）につなぎます。端子とケーブルの型番・向きを確認します。Bluetooth 版の標準構成はカメラが固定で、起動時に左右を向くのは超音波センサーです。</dd>
+      <dd>車載カメラは Pi のカメラ端子（CSI）につなぎます。端子とケーブルの型番・向きを確認します。両版ともカメラは固定です。接続時に超音波センサーが左、右、中央の順に動きます。</dd>
     </dl>
     <div role="note">超音波の ECHO 信号は Pi の入力で 3.3 V 以下になることを確認します。5 V の信号を GPIO に直結すると Pi が故障するおそれがあります。<a href="https://gpiozero.readthedocs.io/en/stable/api_input.html#distancesensor-hc-sr04">GPIO Zero の電圧に関する注意 ↗</a></div>
   </section>
@@ -62,7 +62,7 @@
         <tr><th scope="row">左右輪の出力</th><td>I²C の GPIO 2・3 経由で PCA9685 の 0・1 番</td></tr>
         <tr><th scope="row">ライン 5 点</th><td>左から GPIO 5・6・13・19・26</td></tr>
         <tr><th scope="row">超音波</th><td>TRIG（送信）は GPIO 20、ECHO（受信）は GPIO 21</td></tr>
-        <tr><th scope="row">超音波の首振り</th><td>Bluetooth 版の起動用 SD では PWM HAT の 15 番</td></tr>
+        <tr><th scope="row">超音波の首振り</th><td>両版とも PWM HAT の 15 番</td></tr>
         <tr><th scope="row">カメラ</th><td>CSI 端子</td></tr>
         <tr><th scope="row">追加の液晶</th><td>SPI0 と GPIO 17・25。<a href="DIANN_ST7789.html">DIANN の配線案と表示例</a>（実機未確認）</td></tr>
       </tbody>

@@ -1,5 +1,6 @@
 """画面のないPi用。起動後最初にBLE接続が成立した1台だけに操作を許可する。"""
 import asyncio
+import logging
 from contextlib import ExitStack
 import os
 from pathlib import Path
@@ -21,7 +22,9 @@ from dbus_next.errors import DBusError
 from dbus_next.service import ServiceInterface, method
 
 from piecar_ble import BLUEZ, DEVICE_NAME, run
-from piecar_control import Control, MockMotor, MOTION, Reading
+from piecar_control import Control, MockMotor, Reading
+from piecar_history import BT_EVENTS, History
+from piecar_motor import BOOT_PAUSE, BOOT_PULSE, BOOT_TURNS
 
 ADAPTER = "/org/bluez/hci0"
 AGENT = "/org/aidiy/piecar_agent"
@@ -67,9 +70,9 @@ class SdControl(Control):
 
 def settings(config=CONFIG, state=PEER):
     data = tomllib.loads(config.read_text(encoding="utf-8-sig"))
-    data.setdefault("startup_sonar", False)
-    if (set(data) != {"mode", "camera", "startup_motion", "startup_sonar"}
-            or type(data["startup_sonar"]) is not bool
+    data.setdefault("connect_sonar", False)
+    if (set(data) != {"mode", "camera", "startup_motion", "connect_sonar"}
+            or type(data["connect_sonar"]) is not bool
             or data["mode"] not in ("mock", "sensors-v4", "drive-v4")
             or type(data["camera"]) is not bool or type(data["startup_motion"]) is not bool):
         raise ValueError("piecar.toml の設定を確認してください。")
@@ -79,7 +82,7 @@ def settings(config=CONFIG, state=PEER):
     return SimpleNamespace(adapter="hci0", peer=peer, pairing=peer is None, camera=data["camera"],
                            lcd=Path("/dev/spidev0.0").exists(),
                            mode=data["mode"], startup=data["mode"] == "drive-v4" and data["startup_motion"],
-                           sonar=data["mode"] == "drive-v4" and data["startup_motion"] and data["startup_sonar"],
+                           sonar=data["mode"] == "drive-v4" and data["connect_sonar"],
                            sensors=data["mode"] != "mock", drive=data["mode"] == "drive-v4")
 
 
@@ -92,29 +95,8 @@ def first_start(args, marker=STARTUP):
     return args.startup and args.peer is None
 
 
-async def startup_sonar(motor, sleep):
-    """Lesson 3 の超音波用 SG90。走行用 PWM 0/1 と同じ 50 Hz の 15 番。"""
-    motor.stop()
-    channel = motor.pwm.channels[15]
-    def pulse(us):
-        channel.duty_cycle = round(us * 65535 / 20000)
-
-    trace("sonar", "centering")
-    try:
-        for us in (1500, 1650, 1350):
-            pulse(us)
-            await sleep(0.35)
-    finally:
-        try:
-            pulse(1500)
-            await sleep(0.45)
-        finally:
-            channel.duty_cycle = 0
-    trace("sonar", "center_command_complete")
-
-
-async def startup_motion(motor, sample, clock=time.monotonic, sleep=asyncio.sleep, *, sonar=False):
-    """起動時の定位置回転だけはセンサー判定を行わず、停止後に診断値を記録する。"""
+async def startup_motion(motor, clock=time.monotonic, sleep=asyncio.sleep):
+    """通信や測定を始める前のブート確認。途中で遅れや中断があれば停止する。"""
     reason = "interrupted"
 
     async def wait(seconds):
@@ -129,54 +111,48 @@ async def startup_motion(motor, sample, clock=time.monotonic, sleep=asyncio.slee
                 return True
             await sleep(min(remaining, 0.01))
 
-    trace("startup", "rotation_sonar" if sonar else "rotation_only")
+    trace("startup", "rotation_only")
     motor.stop()
     phase = "before"
     try:
-        if not await wait(1.0):
-            return False
-        for direction in ("L", "R"):
-            if direction == "R" and not await wait(0.40):
+        for index, wheels in enumerate(BOOT_TURNS):
+            if index and not await wait(BOOT_PAUSE):
                 return False
-            phase = "left" if direction == "L" else "right"
-            motor.drive(*MOTION[direction], speed=1)
-            if not await wait(0.12):
+            phase = "right" if index else "left"
+            motor.drive(*wheels, speed=1)
+            if not await wait(BOOT_PULSE):
                 return False
             motor.stop()
             phase = "pause"
-        if sonar:
-            phase = "sonar"
-            await startup_sonar(motor, sleep)
         phase = "complete"
     finally:
         motor.stop()
         trace("startup", "complete" if phase == "complete" else f"{phase} {reason}")
-
-    # 超音波の応答待ちや読み取りエラーで駆動時間を延ばさない。
-    if sample is not None:
-        try:
-            sample.update()
-            await sleep(0.05)
-            reading = sample.read()
-            distance = f"{reading.distance:.2f}" if reading.valid_distance else "--"
-            trace("sensors", f"cm={distance} lines={reading.lines}")
-        except Exception as exc:
-            trace.error("startup_sample", exc)
     return True
 
 
-def hardware(args, scope):
+async def hardware(args, scope, *, animate=False):
     if args.sensors:
-        stage = "sensor_init"
+        stage = "motor_init"
         try:
-            from piecar_sensors import OsoyooSensors
             from piecar_motor import OsoyooV4
+            motor = OsoyooV4() if args.drive else MockMotor()
+            scope.callback(motor.close)
+            trace("hardware", "motor_ready" if args.drive else "sensors_only")
+            if animate and args.drive:
+                stage = "startup"
+                loop = asyncio.get_running_loop()
+                loop.add_signal_handler(signal.SIGTERM, asyncio.current_task().cancel)
+                try:
+                    if not await startup_motion(motor):
+                        print("[INFO] 処理の遅れにより起動動作を中止しました。", flush=True)
+                finally:
+                    loop.remove_signal_handler(signal.SIGTERM)
+            stage = "sensor_init"
+            from piecar_sensors import OsoyooSensors
             sample = OsoyooSensors()
             scope.callback(sample.close)
             trace("hardware", "sensors_ready")
-            stage = "motor_init"
-            motor = OsoyooV4() if args.drive else MockMotor()
-            trace("hardware", "motor_ready" if args.drive else "sensors_only")
             return motor, sample
         except Exception as exc:
             # 基板なしでPi単体を起動しても、PCから接続して終了できるようにする。
@@ -184,7 +160,7 @@ def hardware(args, scope):
             trace.error(stage, exc)
             trace("hardware", "unavailable")
             print(f"[NG] 車体初期化失敗。模擬に切り替えます ({type(exc).__name__})", flush=True)
-            args.mode, args.drive, args.sensors = "unavailable", False, False
+            args.mode, args.drive, args.sensors, args.sonar = "unavailable", False, False, False
     return MockMotor(), None
 
 
@@ -354,7 +330,9 @@ async def main():
         trace.error("config", error)
         print(f"[NG] {error}", flush=True)
         return 78
+    history = History(BT_EVENTS)
     animate = first_start(args)
+    history.event("車体", "起動" if animate else "サービス開始", 通信="BT")
     trace("mode", args.mode)
     if not animate:
         trace("startup", "already_checked" if args.startup else "disabled")
@@ -370,19 +348,14 @@ async def main():
         await asyncio.sleep(0.6)  # 終了受付の通知をPCへ返してから切断する。
 
     with ExitStack() as scope:
-        motor, sample = hardware(args, scope)
-        scope.callback(motor.close)
+        motor, sample = await hardware(args, scope, animate=animate)
         control = SdControl(motor, sample.read if sample else Reading, args.mode)
+        control.history = history
+        if args.mode == "unavailable":
+            history.event("車体", "機器初期化失敗", level=logging.ERROR)
+        history.event("車体", "接続待機", モード=args.mode)
         if animate and not args.drive:
             trace("startup", "hardware_unavailable")
-        if animate and args.drive:
-            loop = asyncio.get_running_loop()
-            loop.add_signal_handler(signal.SIGTERM, asyncio.current_task().cancel)
-            try:
-                if not await startup_motion(motor, sample, sonar=args.sonar):
-                    print("[INFO] 処理の遅れにより起動動作を中止しました。", flush=True)
-            finally:
-                loop.remove_signal_handler(signal.SIGTERM)
         trace("bluetooth", "preparing")
         await prepare(args)
         trace("bluetooth", "adapter_ready")

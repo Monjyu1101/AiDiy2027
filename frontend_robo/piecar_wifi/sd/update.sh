@@ -22,7 +22,7 @@ import json, re, sys
 json.loads(Path("commands.json").read_text(encoding="utf-8"))
 for name in ("start-direct.py", "direct_radio.py", "direct_program.py", "direct_app.py", "serve.py",
              "robo_protocol.py", "robo_modules.py", "direct_methods.py", "direct_modules.py",
-             "piecar_control.py", "piecar_motor.py", "piecar_sensors.py", "piecar_lcd.py"):
+             "piecar_control.py", "piecar_motor.py", "piecar_sensors.py", "piecar_lcd.py", "piecar_monitor.py", "piecar_devices.py", "piecar_history.py", "robo_log.py"):
     compile(Path(name).read_bytes(), name, "exec")
 checked = {entry.split("  ", 1)[1] for entry in Path("FILES.SHA").read_text(encoding="ascii").splitlines()}
 for name in ("CHANNEL.CFG", "direct.conf", "update.pub"):
@@ -41,22 +41,24 @@ if Path("direct.conf").is_file():
             or old not in (base + b"\n", base + b" --drive\n")
             or Path("direct.conf").read_bytes() != base + b" --drive\n"):
         raise ValueError("unexpected service changes")
-# 指定しなければ固定を解除。登録済みグループ・鍵を含む設定は Pi 内だけで扱う。
+# 登録済みグループと鍵を残し、接続時の優先候補または試験用の固定指定だけを入れ替える。
 channel = Path("CHANNEL.CFG")
 requested = b""
 if channel.is_file():
     requested = channel.read_bytes()
-    if not re.fullmatch(rb"p2p_listen_reg_class=81\np2p_listen_channel=(1|6|11)\n"
-                        rb"p2p_oper_reg_class=81\np2p_oper_channel=\1\n", requested):
+    if not (re.fullmatch(rb"p2p_pref_chan=(?:81:(?:[1-9]|10|11)|115:(?:36|40|44|48))\n", requested)
+            or re.fullmatch(rb"p2p_listen_reg_class=81\np2p_listen_channel=(1|6|11)\n"
+                            rb"p2p_oper_reg_class=81\np2p_oper_channel=\1\n", requested)):
         raise ValueError("invalid channel")
 source = (cfg / "wpa.conf").read_bytes()
-keep = re.sub(rb"(?m)^p2p_(?:listen|oper)_(?:reg_class|channel)=[^\n]*\n?", b"", source)
+keep = re.sub(rb"(?m)^p2p_(?:(?:listen|oper)_(?:reg_class|channel)|pref_chan)=[^\n]*\n?", b"", source)
 target = cfg / "wpa.conf.new"
 target.write_bytes(requested + keep)
 if target.read_bytes() != requested + keep:
     raise OSError("radio settings")
 PY
-set -- start-direct.py direct_radio.py direct_program.py direct_app.py direct_methods.py direct_modules.py robo_protocol.py robo_modules.py commands.json direct-ip.sh pair-p2p.sh serve.py piecar_control.py piecar_motor.py piecar_sensors.py piecar_lcd.py PIECAR.TXT
+sed -n 's/^p2p_pref_chan=//p' "$cfg/wpa.conf.new" >"$cfg/preferred.txt.new"
+set -- start-direct.py direct_radio.py direct_program.py direct_app.py direct_methods.py direct_modules.py robo_protocol.py robo_modules.py commands.json direct-ip.sh pair-p2p.sh serve.py piecar_control.py piecar_motor.py piecar_sensors.py piecar_lcd.py piecar_monitor.py piecar_devices.py piecar_history.py robo_log.py PIECAR.TXT
 for file do
     install -m 644 "$file" "$app/$file.new"
     cmp -s "$file" "$app/$file.new"
@@ -80,7 +82,10 @@ if [ -f direct.conf ]; then
     printf 'Direct mode drive-v4\n' >>"$boot/PIECAR.LOG"
 fi
 mv -f "$cfg/wpa.conf.new" "$cfg/wpa.conf"
-if [ -f CHANNEL.CFG ]; then
+mv -f "$cfg/preferred.txt.new" "$cfg/preferred.txt"
+if [ -f CHANNEL.CFG ] && grep -q '^p2p_pref_chan=' CHANNEL.CFG; then
+    printf 'Direct channel preferred\n' >>"$boot/PIECAR.LOG"
+elif [ -f CHANNEL.CFG ]; then
     printf 'Direct channel configured\n' >>"$boot/PIECAR.LOG"
 else
     printf 'Direct channel automatic\n' >>"$boot/PIECAR.LOG"

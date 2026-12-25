@@ -31,5 +31,8 @@ if __name__ == "__main__":
         sensor, motion = request["sensor"], request["motion"]
         response = adjust(sensor, motion)
         if "lcd" in request and "monitor" in globals():
-            response["lcd"] = monitor(sensor, motion, *request["lcd"])
+            if "掲示板" in request:
+                response["lcd"] = 描画(request["掲示板"], request["lcd"][1], monitor)
+            else:
+                response["lcd"] = monitor(sensor, motion, *request["lcd"])
         print(json.dumps(response, separators=(",", ":")), flush=True)

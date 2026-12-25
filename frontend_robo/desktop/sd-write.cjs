@@ -35,8 +35,8 @@ function createSdWriter({kind, environment, win, dialog, shell, send, canPrepare
   if (!direct && kind !== 'piecar') throw Error('PieCar 専用です。')
   const product = direct ? 'piecar_wifi' : 'piecar_bt'
   const image = product + '.img'
-  const note = direct ? 'このPCとのペアリングに必要な設定と認証情報を書き込みます（日本・チャンネル自動）。実車のセンサーと手動走行が有効になります。車両ブート時に少し車輪が動きます。接続時は停止します。' :
-    '実機版は Pi の起動時に車輪が回ります。初回は車輪を浮かせてください。'
+  const note = (direct ? 'このPCとのペアリングに必要な設定と認証情報を書き込みます（日本・チャンネル自動）。実車のセンサーと手動走行が有効になります。' : '') +
+    '車両ブート時に少し車輪が動きます。微動が止まってから接続してください。接続時は車輪を停止したまま、前方距離計が左、右、中央に動きます。'
   const choices = new Map()
   let pending = false
   let writing = false

@@ -67,7 +67,7 @@ python _build.py --target piecar-wifi</code></pre>
       <pre><code>python sd/prepare_card.py --drive-letter E --country JP --drive</code></pre>
       <p>未設定のままではペアリングできません。カードを消去せずに設定を追加できます。対応基板と配線を確認してください。手動の初回設定には実車制御を確認する <code>--drive</code> が必要です。チャンネルは自動選択です。診断で固定する場合だけ 1・6・11 から選べます。以前の登録を退避して新しいカードへ切り替える場合だけ <code>--archive-existing</code> を追加します。</p>
     </details>
-    <div role="note">初回設定後のカードには車体固有の秘密鍵やトークンがあります。カードを共有したり、認証情報の中身を画面やログに出したりしないでください。</div>
+    <div role="note">初回設定後のカードには車体固有の秘密鍵やトークンがあります。所有者の管理下で扱い、認証情報の中身を画面やログに出さないでください。</div>
   </section>
 
   <section id="start">
@@ -93,6 +93,17 @@ python _build.py --target piecar-wifi</code></pre>
     <p>通常の更新では走行設定を維持します。実車制御が無効なカードで実センサーと手動走行を有効にするときだけ、対応基板と配線を確認して <code>--drive</code> を追加します。</p>
     <p>完了後は安全に取り外して車体へ戻します。次の起動で更新され、1 回再起動します。更新結果は <code>bootfs/PIECAR.LOG</code> で確認できます。</p>
     <a href="aidiy_piecar_wifi/_index.html#app">接続時に送る車体アプリとの違い →</a>
+  </section>
+  <section id="second-pc">
+    <h2>2 台の PC で交代する</h2>
+    <p>初回設定した PC A のほかに、信頼する PC B を 1 台登録できます。接続中は 1 台だけが操作でき、プログラムの署名鍵は PC A に残ります。</p>
+    <ol>
+      <li>カードの初回設定か更新が終わったら、Pi を安全に終了して電源を切ります。PC B でリモコンを一度開きます。</li>
+      <li>PC B にカードを挿し、Windows のフォーマット要求はキャンセルします。<code>bootfs</code> の <code>PIECAR.TXT</code> に <code>--add-pc</code> の説明があることを確認します。</li>
+      <li>PC B の <code>frontend_robo/piecar_wifi</code> で次のコマンドを実行します。E は実際のドライブ文字に合わせます。PC B に登録がある場合は上書きしません。</li>
+    </ol>
+    <pre><code>python sd/prepare_card.py --drive-letter E --add-pc</code></pre>
+    <p>カードを安全に取り外して車体に戻し、起動時の微動が止まったらリモコンから接続します。以降は使用中の PC で切断してから、もう一方のリモコンで接続します。交代のたびに SD を差し替える必要はありません。</p>
   </section>
   <footer>
     <a href="../piecar/_index.html">← PieCar 総合ガイド</a>

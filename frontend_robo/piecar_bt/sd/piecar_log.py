@@ -69,7 +69,7 @@ class Diagnostics:
         # GATT の 1 属性で読み取れるサイズに制限する。起動時の判定を優先する。
         result = "PIECAR-LOG/1\n"
         for key in ("mode", "hardware", "sensors", "startup", "error", "bluetooth", "link",
-                    "pairing", "peer", "notify", "rx", "protocol", "service"):
+                    "pairing", "peer", "notify", "rx", "sonar", "protocol", "service"):
             if key in self.summary:
                 row = f"{key} {self.summary[key]}\n"
                 if len(result) + len(row) <= 480:

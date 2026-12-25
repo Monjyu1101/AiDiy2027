@@ -25,7 +25,8 @@ for file in cert.pem key.pem token.txt peers.txt wpa.conf update.pub; do
         install -m 600 "$file" "$cfg/$file"
     fi
 done
-for file in serve.py start-direct.py direct_radio.py direct_program.py direct_app.py direct_methods.py direct_modules.py robo_protocol.py robo_modules.py commands.json direct-ip.sh pair-p2p.sh piecar_control.py piecar_motor.py piecar_sensors.py piecar_lcd.py PIECAR.TXT; do
+sed -n 's/^p2p_pref_chan=//p' wpa.conf >"$cfg/preferred.txt"
+for file in serve.py start-direct.py direct_radio.py direct_program.py direct_app.py direct_methods.py direct_modules.py robo_protocol.py robo_modules.py commands.json direct-ip.sh pair-p2p.sh piecar_control.py piecar_motor.py piecar_sensors.py piecar_lcd.py piecar_monitor.py piecar_devices.py piecar_history.py robo_log.py PIECAR.TXT; do
     install -m 644 "$file" "$app/$file"
 done
 python3 -B - "$cfg" "$boot" <<'PY'

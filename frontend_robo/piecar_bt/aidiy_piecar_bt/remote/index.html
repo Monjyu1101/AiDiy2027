@@ -13,6 +13,7 @@
 <script defer src="../../../desktop/device-picker.js"></script>
 <script defer src="../../../desktop/drive-hold.js"></script>
 <script defer src="../../../desktop/sd-dialog.js"></script>
+<script defer src="../../../protocol/robo_time.js"></script>
 <script defer src="remote.js"></script>
 <script defer src="title.js"></script>
 </head>
@@ -62,7 +63,7 @@
           </figure>
           <div class="cameraHelp" id="connection-help">
             <strong id="connection-tip">PC から Bluetooth で接続</strong>
-            <p id="photo-hint">起動時は距離・黒線に関係なく左右に回転します。<br>初回は車輪を浮かせてください。</p>
+            <p id="photo-hint">車両ブート時に少し車輪が動きます。<br>接続時はセンサーが左、右、中央へ動きます。</p>
           </div>
           <div class="cameraHelp" id="sd-help" hidden>
             <strong id="sd-mode"></strong>
@@ -151,7 +152,7 @@
 </dialog>
 <dialog id="select">
   <h2>AiDiy PieCar BT を選択</h2>
-  <p>車輪を浮かせてください。初回は機器を選ぶと Windows の認証に進みます。</p>
+  <p>微動が止まってから接続してください。初回は機器を選ぶと Windows の認証に進みます。</p>
   <div id="devices">近くの PieCar を探しています…</div>
   <button id="cancel">キャンセル</button>
 </dialog>

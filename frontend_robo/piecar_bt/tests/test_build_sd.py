@@ -30,6 +30,27 @@ class BuildSD(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertIn("--pairing", run.stdout)
 
+    def test_installed_parts_can_run_in_isolation(self):
+        for name, data in payload_files().items():
+            (self.work / name).write_bytes(data)
+        code = """
+import sys
+sys.path.insert(0, ".")
+from piecar_devices import FixedDevices
+from piecar_control import Control, MockMotor, Reading
+from piecar_monitor import monitor
+control = Control(MockMotor(), lambda: Reading(17.15, "00110", 10, 1000), clock=lambda: 5.)
+control.history.begin("BT", dict(unixMs=1798190100000, offsetMinutes=540))
+devices = FixedDevices(control, "drive-v4")
+assert devices.telemetry() == b"S17.15,00110#"
+assert devices.display() == monitor("S17.15,00110#", "stop", 0, "drive-v4")
+assert devices.board.read()["掲示板"]["走行部"]["車速"] is None
+assert "2026-12-25T18:15:00.000+09:00" in control.history.store.recent[0]
+"""
+        run = subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", "-c", code],
+                             cwd=self.work, capture_output=True, encoding="utf-8", timeout=10)
+        self.assertEqual(run.returncode, 0, run.stderr)
+
     def test_bad_cache_is_not_modified_or_used(self):
         cache = self.work / sd.NAME
         cache.write_bytes(b"broken")

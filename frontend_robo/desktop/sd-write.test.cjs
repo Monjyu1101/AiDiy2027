@@ -52,7 +52,8 @@ for (const kind of ['piecar','piecar-wifi']) {
     assert.match(prompt.message,/E: bootfs.*カード全体を消去/)
     assert.match(prompt.detail,/ディスク 2.*USB SD Reader.*32\.23 GB/)
     assert.ok(prompt.detail.includes(product+'.img'))
-    assert.match(prompt.detail,kind==='piecar'?/車輪を浮かせて/ : /ペアリング.*認証情報/)
+    assert.match(prompt.detail,/車両ブート時に少し車輪が動きます。.*接続時は車輪を停止したまま、前方距離計が左、右、中央/)
+    if(kind==='piecar-wifi') assert.match(prompt.detail,/ペアリング.*認証情報/)
     records.response=1
     const writing=writer.write(key)
     assert.equal(await writer.write(key),false)
@@ -71,7 +72,7 @@ test('Direct は一度の消去確認でこのPCとのペアリング設定と�
   const {writer,records}=setup('piecar-wifi')
   records.response=1
   const list=await writer.list()
-  assert.match(list.note,/このPC.*ペアリング.*日本.*チャンネル自動.*実車.*手動走行.*車両ブート時に少し車輪が動きます。接続時は停止/)
+  assert.match(list.note,/このPC.*ペアリング.*日本.*チャンネル自動.*実車.*手動走行.*車両ブート時に少し車輪が動きます。微動が止まってから接続してください。接続時は車輪を停止/)
   assert.doesNotMatch(list.note,/模擬|イメージのみ/)
   assert.deepEqual(await writer.write(list.cards[0].key),{done:true,configured:true,drive:true})
   assert.equal(records.args[1][0],'write-setup-drive')
@@ -82,7 +83,7 @@ test('Direct は一度の消去確認でこのPCとのペアリング設定と�
   assert.equal(prompt.cancelId,0)
   assert.match(prompt.detail,/全パーティション.*元に戻せません/)
   assert.match(prompt.detail,/認証情報.*退避/)
-  assert.match(prompt.detail,/手動走行.*車両ブート時に少し車輪が動きます。接続時は停止/)
+  assert.match(prompt.detail,/手動走行.*車両ブート時に少し車輪が動きます。微動が止まってから接続してください。接続時は車輪を停止/)
   assert.match(prompt.detail,/タイヤから手や配線を離して/)
 })
 
