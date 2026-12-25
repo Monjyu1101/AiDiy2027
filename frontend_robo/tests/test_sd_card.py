@@ -30,6 +30,23 @@ def disk():
 
 
 class BuildOutput(unittest.TestCase):
+    def test_wsl_image_build_inherits_proxy_variables_only_in_child_environment(self):
+        supplied = {"HTTPS_PROXY": "http://proxy.invalid:8080", "NO_PROXY": "localhost,127.0.0.1",
+                    "WSLENV": "AIDIY_OTHER/p:HTTPS_PROXY/p"}
+        with patch.dict(os.environ, supplied, clear=True), patch.object(sd.os, "name", "nt"), \
+             patch.object(sd.shutil, "which", return_value="wsl.exe"), \
+             patch.object(sd, "command", side_effect=[b"/repo/_build_sd.py\n", b"/aidiy\n"]), \
+             patch.object(sd.subprocess, "run") as execute, patch.object(sd, "verify"):
+            class Image:
+                stem = "piecar_direct"
+            sd.create_image("/repo/_build_sd.py", "/aidiy", Image(), "sources", replace=False)
+            child = execute.call_args.kwargs["env"]
+            self.assertEqual(child["WSLENV"], "AIDIY_OTHER/p:HTTPS_PROXY/u:NO_PROXY/u")
+            self.assertEqual(child["HTTPS_PROXY"], supplied["HTTPS_PROXY"])
+            self.assertEqual(child["NO_PROXY"], supplied["NO_PROXY"])
+            self.assertNotIn(supplied["HTTPS_PROXY"], execute.call_args.args[0])
+            self.assertEqual(os.environ["WSLENV"], supplied["WSLENV"])
+
     def test_wsl_output_utf16_and_linux_output_utf8(self):
         for encoding in ("utf-16", "utf-16-le"):
             exc = subprocess.CalledProcessError(

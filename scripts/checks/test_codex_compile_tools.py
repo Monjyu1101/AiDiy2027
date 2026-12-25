@@ -114,6 +114,17 @@ class ReuseTests(unittest.TestCase):
 
 
 class BootstrapTests(unittest.TestCase):
+    def test_unix_rustup_inherits_proxy_case_and_keeps_unrelated_secrets_out(self):
+        env = {"https_proxy": "http://proxy.invalid:8080", "no_proxy": "localized.invalid",
+               "HTTP_PROXY": "http://fallback.invalid:8080", "SSL_CERT_FILE": "/fixture.pem",
+               "API_KEY": "not-for-rustup", "RUSTUP_DIST_SERVER": "https://untrusted.invalid"}
+        with patch.dict(os.environ, env, clear=True):
+            child = helper.tool_environment()
+        for name in ("https_proxy", "no_proxy", "HTTP_PROXY", "SSL_CERT_FILE"):
+            self.assertEqual(child[name], env[name])
+        self.assertNotIn("API_KEY", child)
+        self.assertNotIn("RUSTUP_DIST_SERVER", child)
+
     def test_low_memory_only_changes_final_targets_and_keeps_dependency_environment(self):
         for windows in (True, False):
             env = {'PATH': '', 'RUSTFLAGS': '-C link-arg=fixture'}

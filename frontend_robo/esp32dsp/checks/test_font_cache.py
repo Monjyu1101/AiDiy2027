@@ -1,8 +1,11 @@
 # COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors. See LICENSE.
 import json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import os
 from pathlib import Path
 import sys
 import tempfile
+from threading import Thread
 import unittest
 from unittest.mock import patch
 import zipfile
@@ -13,6 +16,48 @@ from esp32dsp import font_cache as cache
 
 
 class Fonts(unittest.TestCase):
+    def test_malformed_proxy_error_does_not_echo_raw_configuration(self):
+        with patch.object(cache, "build_opener", side_effect=ValueError("fixture-secret")), \
+             self.assertRaisesRegex(ValueError, "接続設定の形式が不正") as problem:
+            cache.download("https://fonts.invalid/example.ttf")
+        self.assertNotIn("fixture-secret", str(problem.exception))
+
+    def test_http_connect_and_no_proxy_are_honored_without_printing_credentials(self):
+        requests = []
+
+        class Host(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_CONNECT(self):
+                requests.append(("CONNECT", self.path))
+                self.send_response(407, "Proxy Authentication Required")
+                self.end_headers()
+
+            def do_GET(self):
+                requests.append(("GET", self.path))
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"local fixture")
+
+        with ThreadingHTTPServer(("127.0.0.1", 0), Host) as server:
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                port = server.server_port
+                proxy = f"http://fixture-user:fixture-secret@127.0.0.1:{port}"
+                with patch.dict(os.environ, {"HTTPS_PROXY": proxy, "HTTP_PROXY": proxy,
+                                             "NO_PROXY": "localhost,127.0.0.1"}, clear=True):
+                    # 初回の取得前だけでなく、その時点での環境を使う。
+                    with self.assertRaisesRegex(ValueError, r"プロキシ経由.*407") as problem:
+                        cache.download("https://fonts.invalid/example.ttf")
+                    self.assertNotIn("fixture-secret", str(problem.exception))
+                    self.assertEqual(cache.download(f"http://127.0.0.1:{port}/local"), b"local fixture")
+            finally:
+                server.shutdown()
+                thread.join()
+        self.assertEqual(requests, [("CONNECT", "fonts.invalid:443"), ("GET", "/local")])
+
     def test_actual_package_and_three_downloads(self):
         spec = json.loads((ROOT / "aidiy_esp32dsp/firmware/fonts.json").read_text(encoding="utf-8"))
         self.assertEqual(cache.font_directory(), Path.home() / ".aidiy/chache/fonts")

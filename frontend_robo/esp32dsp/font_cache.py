@@ -4,8 +4,13 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
+import socket
+import ssl
 import tempfile
-from urllib.request import urlopen
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
+from urllib.request import ProxyHandler, build_opener, getproxies, proxy_bypass
 import zipfile
 
 from _robo_messages import info
@@ -22,11 +27,41 @@ def sha256(data):
 
 
 def download(url):
-    with urlopen(url, timeout=45) as response:
-        data = response.read(LIMIT + 1)
+    # この取得時点の設定を使う。他処理のグローバル opener に依存しない。
+    proxies = getproxies()
+    endpoint = urlsplit(url)
+    via_proxy = bool(proxies.get(endpoint.scheme)) and not proxy_bypass(endpoint.netloc)
+    route = "プロキシ経由" if via_proxy else "直接接続"
+    try:
+        with build_opener(ProxyHandler(proxies)).open(url, timeout=45) as response:
+            data = response.read(LIMIT + 1)
+    except OSError as exc:
+        # プロキシURL・認証情報など、生の例外文字列はログに出さない。
+        raise ValueError(f"{endpoint.hostname}、{route}：{download_error(exc)}") from exc
+    except ValueError as exc:
+        raise ValueError(f"{endpoint.hostname}、{route}：接続設定の形式が不正です。") from exc
     if len(data) > LIMIT:
         raise ValueError("フォントが想定サイズを超えています。")
     return data
+
+
+def download_error(exc):
+    if isinstance(exc, HTTPError):
+        return "プロキシ認証が必要です（HTTP 407）。" if exc.code == 407 else f"HTTP {exc.code}"
+    reason = exc.reason if isinstance(exc, URLError) else exc
+    if isinstance(reason, ssl.SSLCertVerificationError):
+        return "TLS証明書を検証できません。信頼済みCAを確認してください。"
+    if isinstance(reason, TimeoutError):
+        return "接続または受信がタイムアウトしました。"
+    if isinstance(reason, socket.gaierror):
+        return "接続先の名前を解決できません。"
+    tunnel = re.match(r"Tunnel connection failed: ([1-5][0-9]{2})\b", str(reason))
+    if tunnel:
+        status = tunnel[1]
+        return "プロキシ認証が必要です（HTTP 407）。" if status == "407" else f"プロキシのCONNECTが拒否されました（HTTP {status}）。"
+    if isinstance(reason, ConnectionRefusedError):
+        return "接続が拒否されました。"
+    return "通信に失敗しました。"
 
 
 def cache_file(path, expected, fetch):
@@ -70,10 +105,13 @@ def prepare_fonts(root, *, directory=None):
         license_file = firmware / (font["name"] + "-OFL.txt")
         cache_file(directory / license_file.name, sha256(license_file.read_bytes()), license_file.read_bytes)
         path = directory / (font["name"] + ".ttf")
-        try:
-            fetched = cache_file(path, font["sha256"], lambda: download(font["url"]))
-        except OSError as exc:
-            raise ValueError(f"{font['label']} の取得に失敗しました。接続を確認して再度セットアップしてください。") from exc
+        def fetch_font():
+            try:
+                return download(font["url"])
+            except ValueError as exc:
+                raise ValueError(f"{font['label']} の取得に失敗しました。{exc}") from exc
+
+        fetched = cache_file(path, font["sha256"], fetch_font)
         info(f"{font['label']} を{'取得' if fetched else '再利用'}しました。")
 
     def from_package():

@@ -59,8 +59,10 @@ def download_verified(url, destination):
 
 def tool_environment():
     # 資格情報やAPIキーをインストーラーへ渡さない。rustupの非公式mirror指定も継承しない。
-    keys = {"PATH", "HOME", "USERPROFILE", "TMPDIR", "TEMP", "TMP", "HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "NO_PROXY", "LANG", "LC_ALL"}
-    return {**{k: v for k, v in os.environ.items() if k in keys}, "RUSTUP_INIT_SKIP_PATH_CHECK": "yes"}
+    keys = {"PATH", "HOME", "USERPROFILE", "TMPDIR", "TEMP", "TMP", "LANG", "LC_ALL", "SSL_CERT_FILE", "SSL_CERT_DIR"}
+    proxies = {"HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "NO_PROXY"}
+    return {**{k: v for k, v in os.environ.items() if k in keys or k.upper() in proxies},
+            "RUSTUP_INIT_SKIP_PATH_CHECK": "yes"}
 
 
 def install_unix_rust():

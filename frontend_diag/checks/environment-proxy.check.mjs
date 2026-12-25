@@ -40,7 +40,8 @@ async function listen(server){
 }
 async function client(options,env={},trusted=true){
  const childEnv={...process.env};
- for(const name of Object.keys(childEnv))if(/^(https?_proxy|all_proxy|no_proxy|NODE_OPTIONS|NODE_EXTRA_CA_CERTS|NODE_TLS_REJECT_UNAUTHORIZED)$/i.test(name))delete childEnv[name];
+ // Diag 自前の経路を検証する。Node の起動時 proxy 初期化に、意図的な不正設定を渡さない。
+ for(const name of Object.keys(childEnv))if(/^(https?_proxy|all_proxy|no_proxy|NODE_OPTIONS|NODE_USE_ENV_PROXY|NODE_EXTRA_CA_CERTS|NODE_TLS_REJECT_UNAUTHORIZED)$/i.test(name))delete childEnv[name];
  Object.assign(childEnv,env);if(trusted)childEnv.NODE_EXTRA_CA_CERTS=fileURLToPath(new URL('test-only-cert.fixture',fixtures));
  const child=spawn(process.execPath,[fileURLToPath(new URL('client.mjs',fixtures)),JSON.stringify(options)],{env:childEnv,stdio:['ignore','pipe','pipe'],windowsHide:true});
  let stdout='',stderr='';child.stdout.on('data',chunk=>stdout+=chunk);child.stderr.on('data',chunk=>stderr+=chunk);

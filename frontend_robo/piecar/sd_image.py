@@ -362,6 +362,18 @@ def build(entry, aidiy, product, *, check=False, replace=False):
     create_image(entry, aidiy, output, sources, replace=existing)
 
 
+def wsl_download_environment():
+    """Windows のプロキシをこの WSL 子プロセスにだけ渡す。URL は引数やログに出さない。"""
+    env = dict(os.environ)
+    names = [key for key in env if key.upper() in {"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY"}]
+    if names:
+        selected = {key.casefold() for key in names}
+        entries = [entry for entry in env.get("WSLENV", "").split(":")
+                   if entry and entry.split("/", 1)[0].casefold() not in selected]
+        env["WSLENV"] = ":".join(entries + [f"{key}/u" for key in names])
+    return env
+
+
 def create_image(entry, aidiy, output, sources, *, replace):
     product = output.stem
     if os.name == "nt":
@@ -374,7 +386,7 @@ def create_image(entry, aidiy, output, sources, *, replace):
         args = ["wsl.exe", "--exec", "python3", "-B", "-X", "utf8", wslpath(entry), "--aidiy", wslpath(aidiy)]
         if replace:
             args.append("--replace")
-        subprocess.run(args, check=True)
+        subprocess.run(args, check=True, env=wsl_download_environment())
         verify(output, sources=sources)
         return
     from _build_sd import prepare
