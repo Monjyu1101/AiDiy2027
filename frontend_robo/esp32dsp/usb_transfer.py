@@ -36,7 +36,7 @@ NOTICES = {
     "licenses/NimBLE-Arduino/LICENSE": PACKAGE.parent / "ライセンス/NimBLE-Arduino/LICENSE",
     "licenses/NimBLE-Arduino/NOTICE": PACKAGE.parent / "ライセンス/NimBLE-Arduino/NOTICE",
     "licenses/TFT_eSPI/license.txt": PACKAGE.parent / "ライセンス/TFT_eSPI/license.txt",
-    **{f"licenses/fonts/{name}-OFL.txt": SKETCH.parent / f"{name}-OFL.txt"
+    **{f"licenses/fonts/{name}-OFL.txt": ROOT.parent / "fonts" / f"{name}-OFL.txt"
        for name in ("BIZUDGothic-Bold", "BIZUDMincho-Regular", "ZenMaruGothic-Bold")},
 }
 
