@@ -9,8 +9,8 @@ const {test} = require('node:test')
 function load(name, intercept, globals = {}) {
   const module = {exports:{}}
   vm.runInNewContext(readFileSync(path.join(__dirname,name),'utf8'),{
-    require:key => Object.hasOwn(intercept,key) ? intercept[key] : require(key),
-    module, __dirname, process, URL, console, ...globals
+    require:key => Object.hasOwn(intercept,key) ? intercept[key] : key.startsWith('.') ? require(path.resolve(__dirname,path.dirname(name),key)) : require(key),
+    module, __dirname:path.dirname(path.join(__dirname,name)), process, URL, console, ...globals
   },{filename:name})
   return module.exports
 }
@@ -58,12 +58,12 @@ for (const kind of ['tinybit','piecar','esp32dsp']) test(kind+' uses the shared 
     [prefix+'code-drag.cjs']:{createCodeDrag:()=>({forRecord:()=>({})})}
   },{setTimeout:fn=>fn(),AbortController,process:launcher})
   const deviceName = {tinybit:'BBC micro:bit',piecar:'AiDiy PieCar BT',esp32dsp:'AiDiy ESP32 Display'}[kind]
-  const product = {piecar:'piecar_bt',esp32dsp:'esp32dsp'}[kind]
+  const product = {piecar:'piecar',esp32dsp:'esp32dsp'}[kind]
   let guides = {}
   if (product) load(`../${product}/aidiy_${product}/remote/main.cjs`,{
     '../../../desktop/main.cjs':{startDesktop:({assemblyGuide,manufacturerGuide})=>{guides={assemblyGuide,manufacturerGuide}}}
   })
-  startDesktop({kind,title:kind,appDir:__dirname,environment:path.join(__dirname,kind),guide:'guide',...guides,deviceMatches:d=>d.deviceName===deviceName})
+  startDesktop({kind,title:kind,appDir:__dirname,environment:path.join(__dirname,kind),guide:'guide',...guides,features:()=>({beginBluetooth:()=>true,endBluetooth(){},canPrepareSd:()=>true}),deviceMatches:d=>d.deviceName===deviceName})
   await new Promise(resolve=>setImmediate(resolve))
   const window=records.created, web=window.webContents
   assert.equal(records.launchMessage,undefined)
@@ -159,18 +159,18 @@ for (const kind of ['tinybit','piecar','esp32dsp']) test(kind+' uses the shared 
 
 test('shared preload only exposes Tiny:bit hardware-specific IPC in Tiny:bit',()=>{
   for (const kind of ['tinybit','piecar']) {
-    let exposed
+    let exposed, wifi
     load('preload.cjs',{electron:{
-      contextBridge:{exposeInMainWorld:(name,api)=>{assert.equal(name,'リモコン');exposed=api}},
+      contextBridge:{exposeInMainWorld:(name,api)=>{if(name==='piecar')wifi=api;else{assert.equal(name,'リモコン');exposed=api}}},
       ipcRenderer:{}
     }},{process:{platform:'win32',argv:[`--robo-product=${kind}`]}})
     assert.equal(typeof exposed.機器一覧,'function')
     assert.equal(typeof exposed.Bluetooth確認,'function')
-    assert.equal('PieCarログ保存' in exposed,kind==='piecar')
+    assert.equal(typeof wifi?.connect,kind==='piecar'?'function':'undefined')
     assert.equal('SDドライブ' in exposed,kind==='piecar')
     assert.equal('SD書き込み' in exposed,kind==='piecar')
     assert.equal('SD進捗' in exposed,kind==='piecar')
-    assert.equal('PieCar記録' in exposed,kind==='piecar')
+    assert.equal('PieCarBT終了' in exposed,kind==='piecar')
     assert.equal('PieCar登録確認' in exposed,kind==='piecar')
     assert.equal('PieCar認証' in exposed,kind==='piecar')
     assert.equal('PieCar認証中止' in exposed,kind==='piecar')

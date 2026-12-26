@@ -9,93 +9,52 @@
 <body>
 <main id="top">
   <header><a href="../_index.html">← PieCar 総合ガイド</a><b>PieCar　｜　1A　Bluetooth</b></header>
-  <h1>Bluetooth の接続を確かめる</h1>
-  <p class="lead">まず PC だけで Bluetooth LE を確認します。車体があれば、模擬モードで接続と停止表示を試せます。Wi-Fi でつなぐ方は <a href="../1_デモ_wifi/_index.html">1B へ</a>進んでください。</p>
+  <h1>Bluetooth で接続を確かめる</h1>
+  <p class="lead">Windows の <b>AiDiy PieCar Control</b> で車体に接続し、保存済みのプログラムで映像とセンサーを確認します。更新元の PC からプログラムを送るときは <a href="../1_デモ_wifi/_index.html#direct">1B　Wi-Fi Direct</a> を使います。</p>
   <nav aria-label="このページの目次">
-    <a href="#pc">PC 環境</a>
-    <a href="#demo">模擬モードで試す</a>
-    <a href="#pair">機器の登録</a>
-    <a href="#log">起動ログ</a>
-    <a href="#commands">通信のしくみ</a>
+    <a href="#pc">PC の確認</a><a href="#pair">機器の登録</a><a href="#demo">接続の確認</a><a href="#log">ログ</a><a href="#commands">通信のしくみ</a>
   </nav>
-
   <section id="pc">
-    <div class="tag">確認 1　｜　検索できるか</div>
-    <h2>「PC環境」で Bluetooth LE を確認する</h2>
-    <p><a href="../../piecar_bt/_index.html#pc">PC の準備</a>を済ませ、<code>aidiy_piecar_bt.cmd</code> を開きます。車体と切断した状態で右上の「PC環境」から「再確認」を押します。新しいターミナルで次のコマンドを入力しても、車体につながずに PC の状態を調べられます。</p>
-    <pre><code>aidiy_piecar_bt --diagnostics</code></pre>
+    <h2>PC だけで確認する</h2>
+    <p><a href="../準備と更新.html#pc">PC の準備</a>を済ませ、新しいターミナルで実行します。どちらのコマンドも車体に接続しません。</p>
+    <pre><code>aidiy_piecar --check
+aidiy_piecar --diagnostics</code></pre>
+    <p>起動の確認で Electron の版が表示されます。診断で Bluetooth LE が使用できることを確認します。車体との通信は次の手順で確認します。</p>
+  </section>
+  <section id="pair">
+    <h2>リモコンから接続する</h2>
+    <ol>
+      <li>この PC を登録した <a href="../準備と更新.html#start">専用 SD</a> で起動します。<b>車両ブート時に少し車輪が動きます。</b> 動きが止まると接続待機になります。</li>
+      <li><code>aidiy_piecar</code> を開き、右上で「Bluetooth」を選び「接続」を押します。初回に Windows の確認が出たら、名前が <b>AiDiy PieCar BT</b> であることを確認します。</li>
+      <li>認証後、前方距離計が左、右、中央に動きます。車体は前回確定した部品を読み込みます。</li>
+    </ol>
+    <p>すでに別の PC または Wi-Fi Direct で接続中なら、そちらで停止して切断します。<a href="../準備と更新.html#second-pc">追加登録した PC</a> との交代にも同じ操作を使います。</p>
+  </section>
+  <section id="demo">
+    <h2>車体を止めたまま確かめる</h2>
+    <p>リモコンに車載映像、センサーの角度、距離、ライン 5 点が表示されることを確認します。左下の「0°」は距離計を正面に戻します。</p>
+    <p>Bluetooth では走行指令の送信を優先し、操作中は車載映像の更新を休みます。停止後に映像の更新を再開します。</p>
+    <div class="links next"><a class="primary" href="../2_デモ_camera/_index.html">2　カメラを試す →</a><a href="../aidiy_piecar/_index.html#remote">運転と停止</a></div>
+  </section>
+  <section id="log">
+    <h2>接続後の記録を読む</h2>
+    <p>停止して「Pi ログを取得」を開きます。Bluetooth では起動・認証・部品ロードを優先します。「JSONL で保存」で PC に保存できます。測定の詳細を調べる場合は切断後に Wi-Fi Direct を選び直します。</p>
+    <a href="../aidiy_piecar/_index.html#logs">ログと車体リセット →</a>
+  </section>
+  <section id="commands">
+    <h2>通信のしくみ</h2>
+    <p><a href="../raspi/piecar_gatt.py">GATT サービス</a>と<a href="../raspi/direct_bluetooth.py">Bluetooth の変換処理</a>が、認証済みの操作を車体の共通命令に渡します。</p>
     <table>
-      <thead><tr><th scope="col">bluetooth_le</th><th scope="col">次にすること</th></tr></thead>
+      <thead><tr><th scope="col">通信の例</th><th scope="col">意味</th></tr></thead>
       <tbody>
-        <tr><th scope="row"><code>ready</code></th><td>検索できます。次にペアリングと車体からの応答を確認します。</td></tr>
-        <tr><th scope="row"><code>off</code> / <code>absent</code></th><td>Windows の Bluetooth の電源やアダプターの接続を確認します。</td></tr>
-        <tr><th scope="row"><code>classic</code> / <code>no-central</code></th><td>Bluetooth LE で機器を探せるアダプターが必要です。</td></tr>
-        <tr><th scope="row"><code>unknown</code></th><td>自動判定できません。Windows の設定で機器一覧を開きます。</td></tr>
+        <tr><th scope="row"><code>?1798190100000+540#</code></th><td>PC の時計と日本時間の時差を送ります。認証後の識別応答と <code>V3#</code> で通信形式を確認します。</td></tr>
+        <tr><th scope="row"><code>R#</code> ／ <code>0#</code></th><td>長押し中の更新と停止です。通信確認 <code>H#</code> だけでは走行は延長されません。</td></tr>
+        <tr><th scope="row"><code>J+15#</code></th><td>停止中に前方距離計を右 15 度に向けます。左は負の角度です。</td></tr>
+        <tr><th scope="row"><code>I#</code></th><td>停止して機器を初期化します。結果は <code>I1#</code> または <code>I0#</code> です。</td></tr>
       </tbody>
     </table>
   </section>
-
-  <section id="demo">
-    <h2>模擬モードで前進と停止を試す</h2>
-    <div role="note"><b>車両ブート時に少し車輪が動きます。</b> 微動が止まってから接続してください。接続時は超音波センサーが左、右、中央へ動きます。</div>
-    <ol>
-      <li><a href="../../piecar_bt/_index.html#mode">Bluetooth 版の起動用 SD</a> で <code>mode = "mock"</code> に設定し、<a href="../../piecar_bt/_index.html#start">車体を起動</a>します。</li>
-      <li>リモコンの「Bluetooth で接続」で <b>AiDiy PieCar BT</b> を選びます。<a href="../../piecar_bt/aidiy_piecar_bt/_index.html#mode">モード欄</a>が「模擬」になっていることを確認します。表示が異なる場合は走行ボタンを押さずに設定を確認します。</li>
-      <li>「前進」を短く押して離し、走行表示が停止に戻ることを確認します。模擬モードでは実際の車輪は回りません。</li>
-    </ol>
-    <div class="links next"><a class="primary" href="../2_デモ_camera/_index.html">2　カメラを試す →</a><a href="../../piecar_bt/aidiy_piecar_bt/_index.html#shutdown">Pi を終了する</a></div>
-  </section>
-
-  <section id="pair">
-    <div class="tag">確認 2　｜　名前は出るのに応答しない</div>
-    <h2>Windows に車体を登録する</h2>
-    <ol>
-      <li>リモコンの「PC環境」から「Bluetooth 設定」を開き、<b>AiDiy PieCar BT</b> を探します。カードを書き直して古い登録が残っている場合だけ、該当する 1 台の登録を削除します。</li>
-      <li>未登録なら「デバイスの追加」→「Bluetooth」で <b>AiDiy PieCar BT</b> を選びます。候補に出ない場合は「すべてのデバイスを表示」も確認します。</li>
-      <li>登録が完了したら、リモコンに戻って「再確認」を押します。「PC環境」を閉じ、「Bluetooth で接続」で同じ車体を選びます。</li>
-    </ol>
-    <p>「接続済み」とモードが表示されたら、<a href="../../piecar_bt/aidiy_piecar_bt/_index.html#mode">センサーとモード</a>を確認します。</p>
-    <details>
-      <summary>ほかのパソコンから使いたいとき</summary>
-      <p>起動ごとに、最初に接続したペアリング済みの PC が操作を受け持ちます。<a href="../../piecar_bt/aidiy_piecar_bt/_index.html#shutdown">Pi を終了</a>し、前の PC の自動接続を止めてから車体を起動し直します。カードを作り直す必要はありません。</p>
-    </details>
-  </section>
-
-  <section id="log">
-    <div class="tag">確認 3　｜　起動と通信の記録</div>
-    <h2>どこまで進んだかログで調べる</h2>
-    <dl>
-      <dt>接続できる場合</dt>
-      <dd>車輪と映像を止めて「PC環境」→「Pi ログを取得」→「ログを保存」を選びます。起動用 SD v2 以降では、起動結果とセンサー値を読み取れます。</dd>
-      <dt>接続できない場合</dt>
-      <dd>「ログを保存」で PC 側の記録を残せます。Pi 側は OS の終了と電源オフを確認してからカードを PC に戻し、<code>bootfs/PIECAR.LOG</code> と、接続前後の日時を記録した <code>bootfs/ROBO.LOG</code> を読みます。フォーマットの要求はキャンセルします。</dd>
-    </dl>
-    <p>起動ログの <code>startup complete</code> は回転指令が完了した印です。実際の車輪が回ったかは目で確認します。<code>timing</code> は処理の遅れ、<code>interrupted</code> は中断を表します。</p>
-  </section>
-
-  <section id="commands">
-    <h2>通信のしくみ</h2>
-    <p>Pi は Bluetooth LE で待ち受け、PC が接続します。走行とセンサー値は Nordic UART サービス、車載画像は<a href="../2_デモ_camera/_index.html#stream">別の画像サービス</a>でやり取りします。</p>
-    <details>
-      <summary>開発用　接続・停止・センサーの記録を読む</summary>
-      <table>
-        <thead><tr><th scope="col">記録</th><th scope="col">意味</th></tr></thead>
-        <tbody>
-          <tr><th scope="row"><code>?1798190100000+540#</code></th><td>PC が日時と時差を送り、機種と使える機能を問い合わせます。日時を省く場合は <code>?#</code> です。</td></tr>
-          <tr><th scope="row"><code>C3#</code> <code>C4#</code> <code>C5#</code></th><td>走行形式、長押し、出力率指定に対応しています。</td></tr>
-          <tr><th scope="row"><code>PC1#</code> <code>V3#</code></th><td>機種の識別後、両側で走行形式が一致したことを確認します。</td></tr>
-          <tr><th scope="row"><code>R#</code> / <code>0#</code></th><td>押下中の走行の延長と停止です。通常の通信確認 <code>H#</code> では走行を延長しません。</td></tr>
-          <tr><th scope="row"><code>S2.00,01000#</code></th><td>前方 2.00 cm、左から 2 点目だけが黒です。後退以外は停止します。</td></tr>
-        </tbody>
-      </table>
-      <p>識別応答とペアリングは別々に確認します。<a href="../../piecar_bt/aidiy_piecar_bt/raspi/piecar_ble.py">Pi の通信処理</a>と<a href="../raspi/piecar_control.py">共通の停止判定</a>を参照できます。</p>
-    </details>
-  </section>
-  <footer>
-    <a href="../_index.html">← PieCar 総合ガイド</a>
-    <a href="../../piecar_bt/aidiy_piecar_bt/_index.html">Bluetooth リモコンへ</a>
-    <a href="#top">ページ上部へ ↑</a>
-  </footer>
+  <footer><a href="../_index.html">← PieCar 総合ガイド</a><a href="../1_デモ_wifi/_index.html">1B　Wi-Fi Direct</a><a href="#top">ページ上部へ ↑</a></footer>
 </main>
 </body>
 </html>

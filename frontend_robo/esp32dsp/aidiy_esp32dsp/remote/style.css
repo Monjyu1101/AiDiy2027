@@ -22,9 +22,10 @@ main section{padding:14px 16px;gap:12px;border-radius:12px}
 /* 余白ではなく液晶の実寸比に枠を合わせる。枠はPC画面にのみ描画する。 */
 .esp-monitor canvas{--screen-ratio:calc(4 / 3);display:block;width:min(100cqw,calc(100cqh * var(--screen-ratio)));height:auto;outline:2px solid #9bb4cf;box-shadow:0 0 0 3px #080d15}
 .esp-monitor canvas[width="240"]{--screen-ratio:calc(3 / 4)}
-#product-image{position:absolute;inset:10%;width:80%;height:80%;object-fit:contain}
-.esp-monitor:has(#product-image:not([hidden]))::before,.esp-monitor:has(#product-image:not([hidden]))::after{display:none}
-.maker-guide{justify-self:start;justify-content:flex-start;flex-wrap:wrap;gap:2px 8px;max-width:100%;min-height:42px;padding:2px 4px;background:transparent;border:0;color:var(--dim);font-size:13px}
+#product-view{position:absolute;inset:8px;display:grid;grid-template-rows:minmax(0,1fr) auto;justify-items:center;gap:4px}
+#product-image{width:100%;height:100%;min-height:0;object-fit:contain}
+.esp-monitor:has(#product-view:not([hidden]))::before,.esp-monitor:has(#product-view:not([hidden]))::after{display:none}
+.maker-guide{flex-wrap:wrap;gap:2px 8px;max-width:100%;min-height:28px;padding:2px 4px;background:transparent;border:0;color:var(--dim);font-size:13px}
 .maker-guide span:last-child{display:flex;align-items:center;gap:4px;color:var(--cyan);overflow-wrap:anywhere;text-decoration:underline;text-underline-offset:3px}
 .maker-guide svg{width:14px;height:14px}
 .esp-editor{grid-template-rows:minmax(0,1fr) auto;min-width:0}
@@ -65,6 +66,7 @@ main section{padding:14px 16px;gap:12px;border-radius:12px}
 .fit-note{color:#f4ce84;font-size:12px;line-height:1.25;margin:0}
 .fit-note:empty{display:none}
 .send-bar{border-top:1px solid var(--border);padding-top:10px}
+.send-bar #detail{flex:1;min-width:0}
 .send-bar #send{height:40px;margin:0;flex:none;padding:6px 20px}
 #detail,#usb-note{margin:0;overflow-wrap:anywhere;font-size:13px;line-height:1.45}
 #progress{width:min(14vw,144px);accent-color:var(--cyan)}
@@ -102,7 +104,7 @@ main section{padding:14px 16px;gap:12px;border-radius:12px}
   #usb-note,#detail{font-size:12px}
 }
 @media(max-width:610px){
-  main{grid-template-rows:auto auto auto}
+  main{grid-template-rows:repeat(3,max-content)}
   .esp-displays,.edit-fields{grid-template-columns:minmax(0,1fr);gap:12px}
   .display-pane{grid-template-rows:auto 220px auto;padding:0}
   .display-pane+.display-pane{border:0;padding:0}

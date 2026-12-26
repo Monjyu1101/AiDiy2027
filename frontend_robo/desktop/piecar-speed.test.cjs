@@ -11,14 +11,14 @@ async function configDir(t) {
   return path.join(folder,"frontend_robo");
 }
 
-test("PC共通設定を初回作成し、数値を二桁で渡す。利用者の変更は接続ごとに読む",async t=>{
+test("PC共通設定を初回作成し、数値を01～100で渡す。利用者の変更は接続ごとに読む",async t=>{
   const dir=await configDir(t);
-  assert.deepEqual(await readMotorPower(dir),["25","28","31"]);
+  assert.deepEqual(await readMotorPower(dir),["30","60","90"]);
   const file=path.join(dir,"piecar_speed.json");
-  assert.deepEqual(JSON.parse(await fs.readFile(file,"utf8")),{"低速":25,"中速":28,"高速":31});
-  const custom='\uFEFF{"低速":8,"中速":23,"高速":30}\r\n';
+  assert.deepEqual(JSON.parse(await fs.readFile(file,"utf8")),{"低速":30,"中速":60,"高速":90});
+  const custom='\uFEFF{"低速":8,"中速":23,"高速":100}\r\n';
   await fs.writeFile(file,custom);
-  assert.deepEqual(await readMotorPower(dir),["08","23","30"]);
+  assert.deepEqual(await readMotorPower(dir),["08","23","100"]);
   assert.equal(await fs.readFile(file,"utf8"),custom);
 });
 
@@ -26,10 +26,10 @@ test("不正な速度設定は書き換えずに接続を止める",async t=>{
   const dir=await configDir(t);
   await fs.mkdir(dir);
   const file=path.join(dir,"piecar_speed.json");
-  for(const [低速,中速,高速] of [[0,2,3],[1,2,32],[1,1,3],[1,3,2],["2",3,4],[1,2.5,3],[1,2]]) {
+  for(const [低速,中速,高速] of [[0,2,3],[1,2,101],[1,1,3],[1,3,2],["2",3,4],[1,2.5,3],[1,2]]) {
     const raw=JSON.stringify({低速,中速,高速});
     await fs.writeFile(file,raw);
-    await assert.rejects(readMotorPower(dir),/1～31/);
+    await assert.rejects(readMotorPower(dir),/1～100/);
     assert.equal(await fs.readFile(file,"utf8"),raw);
   }
   await fs.writeFile(file,"{");

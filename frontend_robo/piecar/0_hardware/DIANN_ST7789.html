@@ -5,34 +5,79 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>液晶モニターの配線と表示 ｜ PieCar</title>
   <link rel="stylesheet" href="../guide.css">
+  <link rel="stylesheet" href="lcd-wiring.css">
+  <script defer src="lcd-wiring.js"></script>
 </head>
 <body>
 <main id="top">
   <header><a href="../_index.html">← PieCar 総合ガイド</a><b>PieCar　｜　追加の液晶</b></header>
   <h1>液晶モニターの配線と表示</h1>
-  <p class="lead">DIANN 1.54 型 ST7789V（240 × 240）を Raspberry Pi 3B と PWM HAT V1.0 に追加する案です。液晶は任意で、パソコンのリモコンだけでもセンサー値を確認できます。</p>
+  <p class="lead">DIANN 1.54 型 ST7789V（240 × 240）を追加します。HAT の印字を確認し、該当する版の図を使ってください。Bluetooth と Wi-Fi Direct の配線は共通です。</p>
   <nav aria-label="このページの目次">
+    <a href="#v2">V2.0 の配線図</a>
+    <a href="#v2-pins">V2.0 の端子表</a>
+    <a href="#v1">V1.0 の配線図</a>
     <a href="#display">表示の見方</a>
-    <a href="#wiring">配線図</a>
-    <a href="#pins">8 本の端子</a>
     <a href="#check">点灯の確認</a>
   </nav>
 
-  <div role="note"><strong>この配線案は実機未確認です。</strong> 現物の型番・端子・電源仕様を確認してください。配線を触る前にバッテリーと USB 給電を両方外します。</div>
+  <div role="note">配線を変える前に Pi を安全に終了し、車体の電源を切ってバッテリーと USB 給電を両方外します。液晶基板の型番と各端子の印字を照合してください。</div>
+  <section id="v2" aria-labelledby="v2-title">
+    <h2 id="v2-title">PWM HAT V2.0　上辺の 40 ピンにまとめる</h2>
+    <p>HAT は青いねじ端子を<strong>左下</strong>にして上から見ます。液晶は端子を上にしたまま左右に裏返し、<strong>裏面を手前</strong>にします。左端の BL が白線、右端の GND が黒線です。</p>
+    <div role="note"><strong>バックライトの点灯試験　白 BL → 1 kΩ 抵抗 → 物理 17 番（3.3 V）</strong><br>HAT 上辺の下段、左から 9 本目。青い SDA のすぐ左です。白線に抵抗を 1 本直列に入れ、金属部分は絶縁します。抵抗がない場合は白線を外しておきます。5 V にはつなぎません。</div>
+    <div id="wire-picker" hidden>
+      <div role="group" aria-label="図で強調する液晶端子"></div>
+      <output aria-live="polite" aria-atomic="true"></output>
+    </div>
+    <figure>
+      <a id="wire-link" href="DIANN_ST7789_PWM_HAT_V2.0配線図.svg"><img id="wire-map" src="DIANN_ST7789_PWM_HAT_V2.0配線図.svg" width="1800" height="1470" alt="PWM HAT V2.0 上面と液晶の裏面。液晶は左から BL・CS・DC・RST・SDA・SCL・VCC・GND。各端子の線色と接続先は次の表に記載"></a>
+      <figcaption>図を押すと拡大できます。HAT は物理ピン番号、液晶は裏面から見て左から 8 番 → 1 番です。線の交点は接続しません。</figcaption>
+    </figure>
+    <div role="note"><strong>赤線は下段の左端、物理 1 番（3.3 V）です。</strong> 真上の 2 番は 5 V です。下端の青・赤・黒の 3 列は PWM 信号・5 V・GND で、液晶には使いません。</div>
+    <h3 id="v2-pins">V2.0 の端子表　液晶の裏面を左から読む</h3>
+    <p>HAT は左から数えます。上段は偶数、下段は奇数です。黒線は下段の左から 5 本目（物理 9 番）です。物理 5 番は I²C 用です。線色はこの図での割り当てです。</p>
+    <table id="v2-table">
+      <thead><tr><th scope="col">液晶裏面</th><th scope="col">色</th><th scope="col">HAT 左から</th><th scope="col">物理</th><th scope="col">信号・BCM</th></tr></thead>
+      <tbody>
+        <tr data-wire="BL" style="--wire:#ffffff"><th scope="row">8 BL</th><td>白</td><td>下段 9 本目</td><td>17</td><td>1 kΩ 直列 → 3.3 V</td></tr>
+        <tr data-wire="CS" style="--wire:#9da9b5"><th scope="row">7 CS</th><td>灰</td><td>上段 12 本目</td><td>24</td><td>CE0 / GPIO 8</td></tr>
+        <tr data-wire="DC" style="--wire:#04845e"><th scope="row">6 DC</th><td>緑</td><td>上段 11 本目</td><td>22</td><td>GPIO 25</td></tr>
+        <tr data-wire="RST" style="--wire:#e96512"><th scope="row">5 RST</th><td>橙</td><td>下段 6 本目</td><td>11</td><td>GPIO 17</td></tr>
+        <tr data-wire="SDA" style="--wire:#1768d2"><th scope="row">4 SDA</th><td>青</td><td>下段 10 本目</td><td>19</td><td>MOSI / GPIO 10</td></tr>
+        <tr data-wire="SCL" style="--wire:#efc423"><th scope="row">3 SCL</th><td>黄</td><td>下段 12 本目</td><td>23</td><td>SCLK / GPIO 11</td></tr>
+        <tr data-wire="VCC" style="--wire:#d12738"><th scope="row">2 VCC</th><td>赤</td><td>下段 1 本目</td><td>1</td><td>3.3 V</td></tr>
+        <tr data-wire="GND" style="--wire:#182333"><th scope="row">1 GND</th><td>黒</td><td>下段 5 本目</td><td>9</td><td>GND</td></tr>
+      </tbody>
+    </table>
+    <p>SCL と SDA は SPI0 のクロックとデータです。V2.0 の右上にある試作用の穴、I²C の物理 3・5 番、MISO、CE1 はこの液晶には使いません。RST 用の GPIO 17 は物理 11 番です。GPIO 27 は車輪に使います。</p>
+    <p>現行の液晶ドライバーは BL を制御しません。BL を開放すると真っ暗になる基板があります。1 kΩ は白線に流れる電流を抑えるための試験値です。抵抗に 3.3 V がかかったときの計算値は約 3.3 mA です。基板の BL の定格と内部回路は未確認です。暗い場合も 5 V や GPIO に直結せず、基板の仕様を確認してください。</p>
+    <div class="links">
+      <a href="DIANN_ST7789_PWM_HAT_V2.0配線図.svg">全配線を拡大（SVG）</a>
+      <a href="DIANN_ST7789_PWM_HAT_V2.0配線図.png">画像を開く（PNG）</a>
+      <a href="https://osoyoo.com/2025/09/11/osoyoo-pwm-hat-v2-0/">V2.0 公式資料 ↗</a>
+      <a href="https://osoyoo.com/picture/single_board/2021002800_pwm_hat/2021002800-V2-4.jpg">基板の写真 ↗</a>
+      <a href="https://www.osoyoo.com/driver/SCH_OSOYOO_PWM_HAT_V2.0.png">回路図 ↗</a>
+      <a href="https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#gpio">Pi の端子表 ↗</a>
+    </div>
+  </section>
+
   <section id="display">
     <h2>距離とラインを読み取る</h2>
     <figure>
-      <a href="DIANN_ST7789_表示例.png"><img src="DIANN_ST7789_表示例.png" width="744" height="240" alt="左は模擬で停止、中央は前方 18.2 cm で前進、右は 1.5 cm で停止した表示例"></a>
-      <figcaption>共通の表示プログラムにテスト用の値を入れた例です。</figcaption>
+      <a href="DIANN_ST7789_表示例.png"><img src="DIANN_ST7789_表示例.png" width="744" height="240" alt="左は灰色の AiDiy PieCar 待機画面、中央は前方 18.2 cm で前進、右は 1.5 cm で停止した表示例"></a>
+      <figcaption>左から接続待機、前進中（PWM 30%）、近距離で停止中です。共通の表示プログラムを使って描画しました。</figcaption>
     </figure>
     <p>上段は動作モード、中央の数字は前方距離です。5 つのマスは左から順に、黒が <b>1</b>、白が <b>0</b>、未取得が <b>−</b> です。距離を読めないときは <code>--</code> が出ます。</p>
     <p>前方 2 cm 以内と全点黒をオレンジ色で知らせます。下段の PWM はモーターに指示した出力率で、停止時は 0% です。実際の車速は測っていません。</p>
     <a href="../3_プログラムガイド/運転と停止.html#sensors">画面で停止条件を試す →</a>
   </section>
 
+  <details id="v1">
+    <summary>PWM HAT V1.0 用の配線図と端子表を開く</summary>
   <section id="wiring">
-    <h2>配線図と同じ向きに置く</h2>
-    <p>HAT の青いねじ端子を左下に置きます。液晶は画面を手前、8 つの穴を上にして、左端の四角いパッドから数えます。</p>
+    <h2>PWM HAT V1.0　専用 SPI 端子を使う</h2>
+    <p>こちらは V1.0 の旧図です。青いねじ端子を左下に置き、液晶は<strong>正面（画面側）</strong>から見ます。8 つの穴を上にして、左端の GND から数えます。</p>
     <figure>
       <a href="DIANN_ST7789_PWM_HAT配線図.svg"><img src="DIANN_ST7789_PWM_HAT配線図.svg" width="1600" height="1230" alt="HAT の上辺 A、SPI 端子 B、右上の電源 C と液晶端子の対応。下の表でも確認できます"></a>
       <figcaption>配線図を押すと拡大できます。丸数字が液晶の端子番号です。</figcaption>
@@ -41,7 +86,7 @@
   </section>
 
   <section id="pins">
-    <h2>液晶の左端から 1 本ずつ照合する</h2>
+    <h2>V1.0 の端子を照合する</h2>
     <table>
       <thead><tr><th scope="col">液晶</th><th scope="col">HAT 上の位置</th><th scope="col">GPIO<br>（BCM）</th></tr></thead>
       <tbody>
@@ -58,17 +103,20 @@
     <div role="note">電源と信号は 3.3 V です。赤い 5 V 列、VIN、サーボ用の列にはつなぎません。GPIO 27 はモーター用です。BL を電源や GPIO に直結しないでください。</div>
     <p>この液晶の SCL と SDA は SPI の信号です。B に挿した配線を A にもつなぐ必要はありません。MISO と CE1 は空けておきます。</p>
   </section>
+  </details>
 
   <section id="check">
     <h2>点灯と更新を確認する</h2>
     <ol>
       <li>はんだと電源の向きを点検し、配線をタイヤやサーボから離します。実車用では車両ブート時に少し車輪が動きます。動きが止まってから接続します。</li>
-      <li><a href="../../piecar_bt/aidiy_piecar_bt/_index.html">Bluetooth 版</a>は待ち受け開始後に表示します。<a href="../../piecar_wifi/aidiy_piecar_wifi/_index.html#app">Wi-Fi 版</a>も待機中から表示し、接続時にアプリへ引き渡します。切断後は待機画面に戻ります。</li>
+      <li>待機中は灰色の「AiDiy PieCar／待機」を表示し、超音波の送信・ラインの読み取り・撮影を休止します。電源に直結した BL の明るさは変わりません。</li>
+      <li>接続すると<a href="../aidiy_piecar/_index.html#app">車体に読み込んだ液晶部品</a>が描画を引き継ぎます。Bluetooth では前回の確定版を使います。切断後は待機画面に戻ります。</li>
       <li>停止中に距離とラインを 1 点ずつ変え、PC の表示と比べます。書き込み専用の液晶なので、プログラムの転送に成功しても点灯は目視で確かめます。</li>
     </ol>
     <details>
       <summary>画面が暗いとき</summary>
-      <p>BL の仕様、SPI0 の有効化、CE0 の空きと <code>/dev/spidev0.0</code> の権限を確認します。配線を見直す場合は給電を外し、DC と RST、SCL と SDA を確認します。</p>
+      <p><strong>端まで真っ暗な場合</strong>は電源を外し、赤の VCC、黒の GND、白の BL と抵抗、端子のはんだを確認します。点灯しても BL の許容電圧は判定できません。</p>
+      <p><strong>光るのに文字が出ない場合</strong>は電源を外し、CS、DC、RST、SCL、SDA の位置を確認します。Pi 側は SPI0 の有効化、CE0 の空きと <code>/dev/spidev0.0</code> の権限を確認します。</p>
     </details>
   </section>
   <footer>

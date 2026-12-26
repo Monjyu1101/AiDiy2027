@@ -1,5 +1,0 @@
-dbus-next==0.2.3
-gpiozero==2.0.1
-adafruit-circuitpython-pca9685
-adafruit-blinka
-Pillow

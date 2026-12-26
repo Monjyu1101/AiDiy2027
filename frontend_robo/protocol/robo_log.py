@@ -79,9 +79,10 @@ def log_event(logger, level, device, event, *, clock=monotonic, **fields):
 class RecentLog(logging.Handler):
     """DEBUG を含む直近分はメモリ、INFO 以上の変化だけを /run に記録する。"""
 
-    def __init__(self, path=None):
+    def __init__(self, path=None, *, keep=()):
         super().__init__()
         self.path = path
+        self.keep = frozenset(keep)
         self.recent = deque(maxlen=120)
         self.events = deque(maxlen=128)
         if path is not None:
@@ -115,9 +116,19 @@ class RecentLog(logging.Handler):
         self.recent.append(text)
         if record.levelno < logging.INFO:
             return
-        self.events.append((text + "\n").encode("utf-8"))
-        while sum(map(len, self.events)) > MAX_FILE:
-            self.events.popleft()
+        line = (text + "\n").encode("utf-8")
+        size = sum(map(len, self.events)) + len(line)
+        while len(self.events) >= self.events.maxlen or size > MAX_FILE:
+            # 反復する測定ログで接続・確定時刻が流れないよう、先頭の最大24件を優先して残す。
+            index = 0
+            if self.keep:
+                while index < min(len(self.events), 24) and json.loads(self.events[index])["イベント"] in self.keep:
+                    index += 1
+                if index == min(len(self.events), 24):
+                    index = 0
+            size -= len(self.events[index])
+            del self.events[index]
+        self.events.append(line)
         if self.path is not None:
             try:
                 temporary = self.path.with_suffix(".new")
@@ -125,6 +136,42 @@ class RecentLog(logging.Handler):
                 temporary.replace(self.path)
             except OSError:
                 pass  # 診断不能でも制御を継続する。
+
+
+class LogReader:
+    """接続ごとの読み取り専用スナップショット。ページ途中の追記で件数をずらさない。"""
+
+    def __init__(self, snapshot, *, page_bytes=12000):
+        if not 256 <= page_bytes <= 12000:
+            raise ValueError("log page size")
+        self.snapshot, self.limit = snapshot, page_bytes
+        self.pages = []
+
+    def read(self, page):
+        if type(page) is not int or page < 1:
+            raise ValueError("log page")
+        if page == 1:
+            self.pages = []
+            pages, entries, size, total = [], [], 0, 0
+            for row in self.snapshot():
+                if not isinstance(row, dict) or tuple(row)[:4] != FIELDS:
+                    raise ValueError("log entry")
+                n = len(json.dumps(row, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()) + 1
+                total += n
+                if n > min(MAX_ENTRY + 1, self.limit - 48) or total > 2 * MAX_FILE:
+                    raise ValueError("log size")
+                if size + n > self.limit - 48:
+                    pages.append(entries)
+                    entries, size = [], 0
+                entries.append(row)
+                size += n
+            pages.append(entries)
+            if len(pages) > 64:
+                raise ValueError("too many pages")
+            self.pages = pages
+        if page > len(self.pages):
+            raise ValueError("missing log page")
+        return dict(page=page, entries=self.pages[page - 1], next=page + 1 if page < len(self.pages) else None)
 
 
 def read_events(path):

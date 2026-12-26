@@ -12,12 +12,12 @@
 
 **メーカー資料：[www.github.com/GJKJ/ESP3228LCD](https://github.com/GJKJ/ESP3228LCD)**
 
-入手時のカードの製品ファイルは、配布URLを記した [Document.txt](./Document.txt)（81バイト）1件です。説明書とサンプルはリンク先から入手します。PCの「メーカー資料」から同じページを開けます。AiDiy版の本体も起動時の待受画面にURLを表示します。
+入手時のカードの製品ファイルは、配布URLを記した [Document.txt](./Document.txt)（81バイト）1件です。説明書とサンプルはリンク先から入手します。PCのリモコンでは未接続時に右側の製品イラストの下にある「メーカー資料」から同じページを開けます。AiDiy版の本体も起動時の待受画面にURLを表示します。
 
 - [日本語のチュートリアルとピン参照](https://github.com/GJKJ/ESP3228LCD/tree/main/Pin%20Reference%20%2B%20Tutorial%20%28English%2C%20Spanish%2C%20Arabic%2C%20Portuguese%2C%20Russian%2C%20Japanese%2C%20French%2C%20German%2C%20Korean%29/%E6%97%A5%E6%9C%AC%E8%AA%9E) は Touch 版と Non-Touch 版の両方を扱います。カードのURLだけでは実機の版を判別できません。
 - メーカーの [Sample Code](https://github.com/GJKJ/ESP3228LCD/tree/main/Sample%20Code) から、液晶単独の `testScreen`、タッチの `testTouch`、SDの `testSDCard`、総合デモの `ESP32_28LCD_TOUCH_SDCard` と設定図を[表示デモのメーカーサンプル](../2_デモ_display/_index.html#samples)に保管しました。PDFとサンプルの出典は [GJKJ/ESP3228LCD の確認版](https://github.com/GJKJ/ESP3228LCD/tree/fc04ad3903b69aacda309ecbbac3ef459c51a22f) です。作者の表示を維持し、第三者資料を再配布する際には配布元の利用条件を確認してください。
 - 説明書の1・10ページは資料をカードに収録した構成を説明しています。今回のカードで確認したファイルはURLの案内です。保存した原文のSHA-256は `8422E23BA93CD6A833FAE81BAC0D78081A3DB169B1C1D891169A58CED84F6757` です。
-- 総合デモとSDテストは起動時にカードの `/Document.txt` を書き直します。原本を保管し、SDのテストには別のカードを使います。AiDiy版の表示にカードは不要です。
+- 総合デモとSDテストは起動時にカードの `/Document.txt` を書き直します。原本を保管し、SDのテストには別のカードを使います。AiDiy版でカードを使うのは[フォトスタンド](../2_デモ_display/_index.html#photo)です。写真を読み取るだけで、カードの初期化やファイルの書き込みは行いません。
 - 出荷時のデモに戻したい場合は、最初のUSB書き込み前に本体のフラッシュ全体をPCに保存します。カードのコピーには本体のプログラムやタッチ補正値は含まれません。[Espressifの読み出し手順](https://docs.espressif.com/projects/esptool/en/latest/esp32/esptool/basic-commands.html#read-flash-contents-read-flash)
 
 ## メーカー・販売元資料
@@ -46,13 +46,48 @@
 
 今回の本体はUSBで `ESP32-D0WD revision v1.1`、フラッシュは **16 MB** と読み取れました。下表の4 MBはArduinoの設定です。本体全体のバックアップは16,777,216バイト必要です。カードの内容は含まれません。
 
+### 16 MBの使い分け
+
+実機と配布ZIPで照合したパーティション構成です。1 MiB は1,048,576バイトです。
+
+| 開始アドレス | 容量 | 用途 |
+| --- | ---: | --- |
+| `0x000000` | 64 KiB | ブートローダー、パーティション表、NVS（タッチ補正・ペアリング情報）、起動情報など |
+| `0x010000` | 3 MiB | アプリ。圧縮した3書体、待受・メニュー用字形、アイコン、顔検出データもここに含む |
+| `0x310000` | 896 KiB | データ用（SPIFFS） |
+| `0x3F0000` | 64 KiB | 障害時の記録用（コアダンプ） |
+| `0x400000` | 12 MiB | 未割り当て。現行のアプリ領域には含まれない |
+
+アプリに追加できる容量は、3,145,728バイトから転送用の `esp32dsp.ino.bin` のバイト数を引いて確認します。USBで送る圧縮後のサイズとは異なります。追加のフォントや画像に末尾の12 MiBを使う場合は、ビルドのフラッシュ容量設定、パーティション表、転送時の書き込み範囲と照合処理を合わせて見直します。
+
+本体では同じ場所を3回タップし、一覧を下まで送って[⑧ 機器状況](../2_デモ_display/ui-info.png)を開きます。「うちフォント」は「使用中」に含まれます。フォトスタンドを含む版の内訳です。PC側の字形表は2,388,829バイトで、本体には16字ずつ可逆圧縮して格納します。写真の表示と先読みに使う作業用RAMは、下表のフラッシュとは別です。
+
+| 内容 | バイト |
+| --- | ---: |
+| 通常メッセージ用の3書体（圧縮後） | 1,576,637 |
+| 待受・タッチ画面用の16階調字形 | 69,914 |
+| フォント合計 | 1,646,551 |
+| 左の64×64アイコン | 8,192 |
+| 顔検出用の判定データ | 239,632 |
+| アプリ全体（フォント、アイコン、コード等を含む） | 2,644,080 |
+| アプリ領域の空き | 501,648 |
+| 変更されたアプリのUSB転送量（圧縮後） | 2,318,591 |
+
+### ボードと液晶の設定
+
 | 確認項目 | メーカーの液晶サンプル | AiDiy版 |
 | --- | --- | --- |
 | ボードとパーティション | ESP32 Dev Module、Default 4MB with spiffs | ESP32 Dev Module、Huge APP |
 | 表示ライブラリ | Adafruit GFX、Adafruit ST7735 and ST7789 Library | TFT_eSPI。上表の配線に合わせ、フォント2と4を有効にする |
-| 向き・色 | [testScreen.ino](https://github.com/GJKJ/ESP3228LCD/blob/main/Sample%20Code/testScreen/testScreen.ino) は回転2、反転設定の初期値は `true`。白黒が逆なら `false` を試す | 待受は回転0、横表示は回転1。実機の上下・黒背景・文字色を確認する |
+| 向き・色 | [testScreen.ino](https://github.com/GJKJ/ESP3228LCD/blob/main/Sample%20Code/testScreen/testScreen.ino) は回転2、反転設定の初期値は `true`。白黒が逆なら `false` を試す | 待受・メニュー・横表示は回転1（320×240）、縦表示は回転0（240×320）。実機の上下・背景・文字色を確認する |
 
-AiDiy版は [build_opt.h](../aidiy_esp32dsp/firmware/esp32dsp/build_opt.h) にTouch版の配線、フォント、RGB、反転有効をまとめました。共用ライブラリの設定変更は不要です。メーカーの説明書9ページでは、黒い背景に明るい文字が正しい設定です。反転が必要な別のパネルでは設定を変更して再ビルドします。基板の版、COM番号、液晶の向きと色、最初のバックアップの所在を控えます。
+AiDiy版は [build_opt.h](../aidiy_esp32dsp/firmware/esp32dsp/build_opt.h) にTouch版の配線、フォント、色順の初期値（BGR）、反転有効をまとめました。共用ライブラリの設定変更は不要です。
+
+#### 赤と青が逆に見える場合
+
+待受のアイコンが茶色で「Bluetooth ready」が黄色に見えたら、[比較例の右側](../2_デモ_display/ui-color-order.png)の青いアイコンと青緑の文字が目印です。本体の⑧「機器状況」で、下の見本が左から赤・緑・青になる方を選びます。BGRが初期値で、RGBにも切り替えられます。変更はすぐに反映し、NVSの `aidiy-display/colorBgr` に保存します。「未保存」が出たときは再起動すると以前の設定に戻ります。
+
+色順は液晶コントローラーで切り替えます。ロゴのRGB565、Bluetoothの送受信データ、PCのプレビューは共通のままです。白と黒まで逆になる場合は別の症状です。メーカーの説明書9ページを参照し、パネルに合わせて反転設定を変更して再ビルドします。
 
 ## USBとドライバー
 

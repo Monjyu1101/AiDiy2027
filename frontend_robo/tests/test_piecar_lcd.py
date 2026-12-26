@@ -64,13 +64,13 @@ class Monitor(unittest.TestCase):
         try:
             for cmd in (b"?#", b"V3#", b"GA25#"):
                 control.receive(cmd)
-            self.assertEqual(control.pwm_percent, 25)
-            screen.submit(monitor("S12.50,00100#", "F", 25, "drive-v4"))
+            self.assertEqual(control.pwm_percent, 20)
+            screen.submit(monitor("S12.50,00100#", "F", 20, "drive-v4"))
             self.assertTrue(started.wait(1))
             clock[0] = 1.
             control.receive(b"H#")
             for _ in range(20):
-                screen.submit(monitor("S12.50,00100#", "F", 25, "drive-v4"))
+                screen.submit(monitor("S12.50,00100#", "F", 20, "drive-v4"))
             clock[0] = HOLD_SECONDS
             self.assertEqual(control.tick(), b"XT#")
             self.assertEqual((control.direction, control.pwm_percent, control.motor.motion), (None, 0, (0, 0)))

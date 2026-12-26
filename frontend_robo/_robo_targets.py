@@ -14,8 +14,7 @@ import _robo_launcher as launcher
 from _robo_electron import check_closed, install_piecar, setup_reuse
 from _robo_messages import error, header, info, ok, warn
 
-PIECAR = Path(__file__).resolve().parent / "piecar_bt"
-PIECAR_WIFI = PIECAR.with_name("piecar_wifi")
+PIECAR = Path(__file__).resolve().parent / "piecar"
 OWNER = "aidiy_piecar_v1"
 PIECAR_PHOTO_URL = "https://osoyoo.com/picture/pie_car_V4/1.jpg"
 PIECAR_PHOTO_SHA256 = "72e38584c725d458f336faca576e9ad80bba9928504eb83dae72cbfe91ab045b"
@@ -25,7 +24,7 @@ ERRORS = (OSError, ValueError, subprocess.CalledProcessError)
 
 def 対象引数(parser):
     options = parser.add_mutually_exclusive_group()
-    options.add_argument("--target", choices=("all", "tinybit", "piecar-bt", "piecar-wifi", "piecar", "esp32dsp"),
+    options.add_argument("--target", choices=("all", "tinybit", "piecar", "esp32dsp"),
                          help="確認を省略して対象を指定")
     options.add_argument("--auto", action="store_true", help="確認を省略して全対象を実行")
 
@@ -51,28 +50,24 @@ def 対象確認(operation, *, default="n"):
     if mode != "y":
         return None
     selected = []
-    for name, label in (("tinybit", "Tiny:bit"), ("piecar-bt", "PieCar-BT"), ("piecar-wifi", "PieCar-WiFi"), ("esp32dsp", "esp32dsp")):
+    for name, label in (("tinybit", "Tiny:bit"), ("piecar", "PieCar"), ("esp32dsp", "esp32dsp")):
         choice = 確認入力(f"{label} [Y]/n ? ", ("y", "n"), "y")
         if choice is None:
             return None
         if choice == "y":
             selected.append(name)
-    if len(selected) == 4:
+    if len(selected) == 3:
         return "all"
-    if selected == ["piecar-bt", "piecar-wifi"]:
-        return "piecar"
     return selected[0] if len(selected) == 1 else tuple(selected) or None
 
 
-def 選択処理(target, tinybit, piecar_bt, piecar_wifi, esp32dsp, *, operation=None):
+def 選択処理(target, tinybit, piecar, esp32dsp, *, operation=None):
     failures = []
-    selected = {"tinybit", "piecar-bt", "piecar-wifi", "esp32dsp"} if target == "all" else (
-        {"piecar-bt", "piecar-wifi"} if target == "piecar" else
+    selected = {"tinybit", "piecar", "esp32dsp"} if target == "all" else (
         {target} if isinstance(target, str) else set(target or ()))
     for name, directory, label, run in (
         ("tinybit", "tinybit", "Tiny:bit", tinybit),
-        ("piecar-bt", "piecar_bt", "PieCar-BT", piecar_bt),
-        ("piecar-wifi", "piecar_wifi", "PieCar-WiFi", piecar_wifi),
+        ("piecar", "piecar", "PieCar", piecar),
         ("esp32dsp", "esp32dsp", "esp32dsp", esp32dsp),
     ):
         if name in selected:
@@ -179,13 +174,8 @@ def prepare_piecar_photo(work, root):
         return False
 
 
-def _版情報(direct):
-    return ("PieCar-WiFi", "aidiy_piecar_wifi", "aidiy_piecar_wifi_v1") if direct else (
-            "PieCar-BT", "aidiy_piecar_bt", OWNER)
-
-
-def setup_piecar(root=PIECAR, *, direct=False):
-    label, program, owner = _版情報(direct)
+def setup_piecar(root=PIECAR):
+    label, program, owner = "PieCar", launcher.PIECAR, OWNER
     with _排他(root) as work:
         requirements = root / "requirements-build.txt"
         _確認(requirements, root=root)
@@ -198,11 +188,8 @@ def setup_piecar(root=PIECAR, *, direct=False):
         python = _python(work, root)
         cache, message = setup_reuse(root, work, outputs=(work / "venv/pyvenv.cfg",))
         if python.is_file() and cache.ready():
-            if direct and os.name != "nt":
-                warn("ソース変更無し、Direct版のビルド環境を再利用します。")
-            else:
-                warn(message)
-                launcher.install(root, program)
+            warn(message)
+            launcher.install(root, program)
             return
         check_closed(work, label)
         cache.begin()
@@ -216,20 +203,12 @@ def setup_piecar(root=PIECAR, *, direct=False):
         install_piecar(work)
         if prepare_piecar_photo(work, root):
             ok(f"{label} の製品写真をローカルに準備しました。")
-        if direct and os.name != "nt":
-            subprocess.run(["node", root / program / "remote/launch.cjs", "--check"], cwd=root, check=True)
-            info("Direct版のPC無線接続はWindows専用です。ここではビルド環境のみ登録しました。")
-        else:
-            launcher.install(root, program)
+        launcher.install(root, program)
         cache.save()
 
 
-def setup_piecar_wifi(root=PIECAR_WIFI):
-    return setup_piecar(root, direct=True)
-
-
-def build_piecar(replace=False, root=PIECAR, *, direct=False):
-    label, _, owner = _版情報(direct)
+def build_piecar(replace=False, root=PIECAR):
+    label, owner = "PieCar", OWNER
     with _排他(root) as work:
         if not _exists(work):
             raise ValueError(f"先に {label} の _setup.py を実行してください。")
@@ -256,12 +235,8 @@ def build_piecar(replace=False, root=PIECAR, *, direct=False):
             print(detail, file=sys.stderr, flush=True)
 
 
-def build_piecar_wifi(replace=False, root=PIECAR_WIFI):
-    return build_piecar(replace, root, direct=True)
-
-
-def cleanup_piecar(root=PIECAR, *, direct=False):
-    label, program, owner = _版情報(direct)
+def cleanup_piecar(root=PIECAR):
+    label, program, owner = "PieCar", launcher.PIECAR, OWNER
     with _排他(root) as work:
         check_closed(work, label)
         if not _exists(work):
@@ -281,7 +256,3 @@ def cleanup_piecar(root=PIECAR, *, direct=False):
         work.rmdir()
         launcher.remove(root, program)
         ok(f"{label} 専用環境を削除しました。生成済みイメージとOSキャッシュは残しています。")
-
-
-def cleanup_piecar_wifi(root=PIECAR_WIFI):
-    return cleanup_piecar(root, direct=True)

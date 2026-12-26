@@ -2,7 +2,7 @@
 
 **呼び出し方は共通。機器に何をさせるかは、使う人の言葉で書く。** AiDiy では画面、送信する JSON、受信側の検査で「左腕」「姿勢を変更」「関節角度」という同じ日本語を使います。
 
-[PieCar Wi-Fi](../piecar_wifi/プロトコル.md) が今回の実装です。人型ロボットや将来の周辺機器は通信の設計例で、実機用の処理は含みません。
+[PieCar](../piecar/プロトコル.md) が今回の実装です。人型ロボットや将来の周辺機器は通信の設計例で、実機用の処理は含みません。
 
 ## 「右腕を上げて」
 
@@ -63,7 +63,7 @@ AiDiy が日本語を推奨するのは、人と AI と機器が同じ言葉で�
 
 | やりたいこと | `method` | 渡すもの（`id` と `method` を除く） | 受け取るもの |
 |---|---|---|---|
-| 機器を探す | `listDevices` | 必要なら `includeInit:true`、`includeModules:true`。続きは `page` | 機器名、言語、命令一覧、通信条件 |
+| 機器を探す | `listDevices` | 必要なら `includeInit:true`、`includeLifecycle:true`、`includeModules:true`。続きは `page` | 機器名、言語、命令一覧、通信条件 |
 | 命令を調べる | `describeCommand` | `device`、`command` | 引数、戻り値、実行条件の定義 |
 | 通信を確認する | `heartbeat` | 処理済みの映像などがあれば `seen` | 新しい `sync` |
 | 命令を呼ぶ | `executeCommand` | `device`、`command`、`params`。設定・動作だけ `sync` | 読み値、設定結果、動作番号と状態、停止完了の応答 |
@@ -71,6 +71,8 @@ AiDiy が日本語を推奨するのは、人と AI と機器が同じ言葉で�
 | 動作を継続する | `renewAction` | `device`、`action`、`sync` | 更新後の残り時間 |
 | 一つの動作を中断する | `cancelAction` | `device`、`action` | 指定した動作の状態 |
 | 停止して初期化する | `init` | 対応する `device`、`sync` | 機器別の `OK` / `NG` |
+| 機器の稼働を再開する | `start` | 対応する `device`、新しい `sync` | 機器別の `OK` / `NG` |
+| 機器を休止する | `stop` | 対応する `device` | 機器別の `OK` / `NG` |
 | [機器のプログラムを確認する](./機器別モジュール更新.md) | `getModuleStatus` | `device` | 現在の版、形式、更新状況 |
 | 更新を開始する | `beginModuleUpdate` | `device`、`sync`、`info` | 更新番号 |
 | モジュールを転送する | `writeModuleChunk` | `device`、`update`、`offset`、`data` | 受領済みバイト数と検証状況 |
@@ -90,6 +92,8 @@ AiDiy が日本語を推奨するのは、人と AI と機器が同じ言葉で�
 {"id":81,"method":"init","device":"車体","sync":31}
 {"id":81,"result":"OK","message":"","data":{"devices":{"走行部":{"result":"OK","message":""},"車載カメラ":{"result":"OK","message":""}}}}
 ```
+
+**機器を休止して再開する場合**は、一覧で `start:true` と `stop:true` を確認します。例えばカメラの撮影を休止するには `{"id":82,"method":"stop","device":"車載カメラ"}` を送ります。`start` で再開するときは新しい同期番号を取得します。[共通仕様の稼働と休止](./共通仕様.md#稼働と休止) も参照してください。
 
 ## 機器が変わると何を渡すか
 
@@ -122,6 +126,6 @@ AiDiy が日本語を推奨するのは、人と AI と機器が同じ言葉で�
 | [人型ロボットの通信例](./人型ロボットの通信例.md) | 機器の発見、左右の独立操作、全身との競合、完了、実測、停止を順に追う |
 | [周辺機器とメソッドの設計例](./周辺機器とメソッドの設計例.md) | 計測、触覚、歩行、交換工具、変形する機器、大容量データへの適用 |
 | [設計の検証](./設計の検証.md) | 反例、境界値、機械検査で確認した範囲、実装後に残る試験 |
-| [PieCar Wi-Fi への適用](../piecar_wifi/プロトコル.md) | 今回の車に割り当てる日本語の命令、時間指定、長押し、停止の使い分け |
+| [PieCar への適用](../piecar/プロトコル.md) | 今回の車に割り当てる日本語の命令、時間指定、長押し、停止の使い分け |
 
 要求番号による照合には [JSON-RPC 2.0](https://www.jsonrpc.org/specification) を、操作と入出力の公開には [W3C Web of Things Thing Description](https://www.w3.org/TR/wot-thing-description11/) を参考にしました。型の定義は [JSON Schema 2020-12](https://json-schema.org/draft/2020-12) の一部を使います。通信形式とメソッドは AiDiy 独自の標準で、JSON-RPC や WoT との直接の通信互換性はありません。

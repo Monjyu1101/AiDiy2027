@@ -267,7 +267,7 @@ class Robot:
     """The translator may only prepare data. The trusted apply callback owns all effects."""
 
     def __init__(self, profile, devices, *, translate, apply, sync, stop, timing, clock=monotonic,
-                 initializers=None, modules=None):
+                 initializers=None, modules=None, logs=None, lifecycle=None):
         if (timing.keys() != {"syncMs", "validMs", "timeoutMs"} or not all(map(identifier, timing.values()))
                 or not timing["syncMs"] < timing["validMs"] <= timing["timeoutMs"] <= 60000):
             raise ValueError("invalid timing")
@@ -282,15 +282,18 @@ class Robot:
         self.locked = False
         self.init_opt_in = False
         self.initializers = initializers or {}
+        self.lifecycle_opt_in = False
+        self.lifecycle = lifecycle or {}
+        if not self.lifecycle.keys() <= devices.keys() or not all(map(callable, self.lifecycle.values())):
+            raise ValueError("invalid lifecycle target")
         self.module_opt_in = False
         self.modules = modules
+        self.logs = logs
         if modules and not modules.targets.keys() <= devices.keys():
             raise ValueError("unknown module target")
-        self.pages = self._pages()
-        self.init_pages = self._pages(include_init=True)
-        self.module_pages = {}
+        self._catalogs = {(False, False, False): self._pages()}
 
-    def _pages(self, include_init=False, include_modules=False):
+    def _pages(self, include_init=False, include_modules=False, include_lifecycle=False):
         pages = []
         info = dict(protocol=PROTOCOL, version=VERSION, profile=self.profile, timing=self.timing)
         page = {}
@@ -302,6 +305,8 @@ class Robot:
             entry = dict(language=language, commands=list(commands))
             if include_init and device in self.initializers:
                 entry["init"] = True
+            if include_lifecycle and device in self.lifecycle:
+                entry.update(start=True, stop=True)
             if include_modules and self.modules and device in self.modules.targets:
                 entry["module"] = True
             candidate = dict(info, devices={**page, device: entry}, next=MAX_ID)
@@ -370,6 +375,12 @@ class Robot:
     def preempt(self, request):
         """Apply the stop immediately. The ordered handler will also acknowledge it."""
         if not isinstance(request, dict) or not identifier(request.get("id")):
+            return
+        if (request.get("method") == "stop" and self.lifecycle_opt_in
+                and request.keys() == {"id", "method", "device"}
+                and name(request["device"]) and request["device"] in self.lifecycle):
+            # 先行する翻訳を直ちに無効にする。機器の休止処理は順序どおり一度だけ呼ぶ。
+            self.stop_now()
             return
         if (request.get("method") == "executeCommand" and request.get("params") == {}
                 and request.keys() == {"id", "method", "device", "command", "params"}):
@@ -476,6 +487,20 @@ class Robot:
                         key == device or not set(action.spec["uses"]).isdisjoint(spec["uses"])):
                     raise Fault("BUSY", "機器または使用箇所が動作中です")
 
+    def read_logs(self, page):
+        # 診断は認証済みの接続にひも付ける。同期・操作の期限は延ばさない。
+        self.tick()
+        _require(not self.closed and self._until is not None and identifier(page))
+        if self.logs is None:
+            raise Fault("UNKNOWN_METHOD", "ログ取得は未対応です")
+        self._check_updating()
+        if any(action.state == "running" for action in self._actions.values()):
+            raise Fault("PRECONDITION", "停止中にログを取得してください")
+        try:
+            return self.logs.read(page)
+        except (ValueError, TypeError, OverflowError, OSError) as exc:
+            raise Fault("INVALID_REQUEST", "ログを先頭から取得してください") from exc
+
     async def _invoke(self, method, req):
         self.tick()
         if self.closed:
@@ -484,22 +509,27 @@ class Robot:
             page = req.get("page", 1)
             include_init = req.get("includeInit", False)
             include_modules = req.get("includeModules", False)
-            _require(not req.keys() - {"page", "includeInit", "includeModules"}
-                     and isinstance(include_init, bool) and isinstance(include_modules, bool))
-            pages = self.init_pages if include_init else self.pages
-            if include_modules and self.modules:
-                if include_init not in self.module_pages:
-                    self.module_pages[include_init] = self._pages(include_init, True)
-                pages = self.module_pages[include_init]
+            include_lifecycle = req.get("includeLifecycle", False)
+            options = (include_init, include_modules, include_lifecycle)
+            _require(not req.keys() - {"page", "includeInit", "includeModules", "includeLifecycle"}
+                     and all(isinstance(flag, bool) for flag in options))
+            if options not in self._catalogs:
+                self._catalogs[options] = self._pages(*options)
+            pages = self._catalogs[options]
             _require(identifier(page) and page <= len(pages))
             if self._until is None:
                 self._until = self.clock() + self.timing["timeoutMs"] / 1000
             if include_init:
                 self.init_opt_in = True
+            if include_lifecycle:
+                self.lifecycle_opt_in = True
             if include_modules and self.modules:
                 self.module_opt_in = True
             return pages[page - 1]
         _require(self._until is not None or method == "executeCommand")
+        if method == "getLogs":
+            _require(not req.keys() - {"page"})
+            return self.read_logs(req.get("page", 1))
         if self.module_opt_in and method in self.modules.methods:
             was_busy = self.modules.pending is not None
             try:
@@ -507,6 +537,25 @@ class Robot:
             finally:
                 if was_busy and not self.modules.pending:
                     self._tokens.clear()
+        if method in ("start", "stop"):
+            starting = method == "start"
+            fields = {"device", "sync"} if starting else {"device"}
+            _require(req.keys() == fields and name(req["device"]))
+            device = req["device"]
+            if not self.lifecycle_opt_in:
+                raise Fault("UNKNOWN_METHOD", "機器の稼働・休止への対応を取得してください")
+            if device not in self.lifecycle:
+                raise Fault("UNKNOWN_DEVICE", "稼働・休止に対応する機器がありません")
+            if starting:
+                self._check_updating()
+                self._fresh(req["sync"], device, {"uses": ()})
+            self.stop_now()
+            try:
+                return self.lifecycle[device](starting)
+            except Fault:
+                raise
+            except Exception as exc:
+                raise Fault("DEVICE_FAULT", "機器の稼働状態を確認できません") from exc
         if method == "init":
             _require(req.keys() == {"device", "sync"} and name(req["device"]))
             self._check_updating()

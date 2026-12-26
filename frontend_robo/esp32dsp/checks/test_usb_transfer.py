@@ -47,7 +47,7 @@ class TransferTests(unittest.TestCase):
             self.assertTrue(set(usb.NOTICES).issubset(archive.namelist()))
             self.assertEqual(sum(name.endswith("-OFL.txt") for name in archive.namelist()), 3)
         self.assertEqual([address for address, data in self.parts], [4096, 32768, 57344, 65536])
-        self.assertIn(b"www.github.com/GJKJ/ESP3228LCD", self.parts[-1][1])
+        self.assertIn(b"https://github.com/Monjyu1101/AiDiy2027", self.parts[-1][1])
         self.assertIn(b"AiDiy ESP32 Display", self.parts[-1][1])
         with patch.object(usb, "source_id", return_value="stale"):
             with self.assertRaisesRegex(usb.Problem, "版"):
@@ -71,6 +71,15 @@ class TransferTests(unittest.TestCase):
                     dest.writestr("extra.bin", b"data")
             with self.assertRaises(usb.Problem):
                 usb.load_package(invalid)
+
+    def test_boot_assets_must_be_in_the_app(self):
+        address, app = self.parts[-1]
+        for asset in (usb.BOOT_LOGO, usb.UI_FONT, usb.FACE_MODEL):
+            data = asset.read_bytes()
+            self.assertIn(data, app)
+            damaged = app.replace(data, bytes(len(data)), 1)
+            with self.assertRaisesRegex(usb.Problem, "顔検出" if asset == usb.FACE_MODEL else "待受"):
+                usb.verify_parts([*self.parts[:-1], (address, damaged)])
 
     def test_transfer_only_probes_header_and_verifies_segments_without_backup(self):
         events = []

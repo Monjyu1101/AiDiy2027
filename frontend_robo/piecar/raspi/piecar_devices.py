@@ -18,9 +18,14 @@ MODES = {"drive-v4": "実車", "mock": "模擬", "sensors-v4": "計測", "unavai
 
 def observation(control, reading):
     left, right = control.thrust or tuple(v / MAX_PWM_PERCENT for v in control.wheel_outputs)
-    return dict(車輪指令=control.direction, 出力率=control.pwm_percent, 左輪推力=left, 右輪推力=right,
+    angle = control.sonar.angle if control.sonar else 0
+    if angle is None:
+        reading = Reading(None, reading.lines)
+    return dict(角度=angle, 角度変更中=bool(control.sonar and control.sonar.moving),
+                車輪指令=control.direction, 出力率=control.pwm_percent, 左輪推力=left, 右輪推力=right,
                 左輪出力率=control.wheel_outputs[0], 右輪出力率=control.wheel_outputs[1],
                 距離=reading.distance if reading.valid_distance else None, 反射マイクロ秒=reading.echo_us,
+                反射履歴=reading.echoes, 近接=reading.valid_distance and reading.distance <= 2,
                 経過時間=reading.age_ms if reading.valid_distance else None, ライン=reading.lines)
 
 
@@ -53,17 +58,33 @@ def sensor_frame(values):
     return Reading(values["距離"], lines).frame()
 
 
+def bluetooth_frame(values, enabled):
+    frame = sensor_frame(values)
+    if not enabled:
+        return frame
+    angle = values["角度"]
+    field = "***" if values["角度変更中"] else "???" if angle is None else f"{angle:+03d}"
+    alert = "!" if values["近接"] else ""
+    return frame[:-1] + f",{field}{alert}#".encode("ascii")
+
+
 def test_frame(sample):
     """部品の単体検査用。実際の掲示板に書き込まない。"""
     direction = next((k for k, v in DIRECTIONS.items() if v == sample["車輪指令"]), "停止")
     drive = {key: sample.get(key, 0) for key in ("出力率", "左輪出力率", "右輪出力率", "左輪推力", "右輪推力")}
     return {"更新番号": 1, "掲示板": {
         "走行部": dict(drive, 方向=direction, 停止理由=sample["停止理由"], 車速=None),
-        "前方距離計": dict(距離=sample["距離"], 経過時間=sample["経過時間"]),
+        "前方距離計": dict(距離=sample["距離"], 経過時間=sample["経過時間"],
+                     近接=sample["距離"] is not None and sample["距離"] <= 2, 角度=sample.get("角度", 0), 角度変更中=sample.get("角度変更中", False)),
         "床面センサー": dict(ライン=[None if c == "-" else int(c) for c in sample["ライン"]])}}
 
 
 def check_plan(device, command, params, plan):
+    if device == "前方距離計" and command == "角度を指定":
+        if (not isinstance(plan, dict) or plan.keys() != {"角度"} or type(plan["角度"]) is not int
+                or not -45 <= plan["角度"] <= 45 or plan["角度"] != params["角度"]):
+            raise ValueError("invalid sonar angle")
+        return plan["角度"]
     if (device != "走行部" or command != "走行" or not isinstance(plan, dict)
             or plan.keys() != {"左輪推力", "右輪推力", "走行秒数", "出力上限"}):
         raise ValueError("invalid motor translation")
@@ -81,8 +102,14 @@ def validate_read(device, sample, result):
     # 確定後も欠測、近接、測定時刻、停止理由を翻訳側で隠させない。
     if device == "前方距離計":
         raw, distance = sample["距離"], result["距離"]
-        if ((raw is None) != (distance is None) or result["経過時間"] != sample["経過時間"]
-                or raw is not None and (distance <= 0 or raw <= 2 < distance)):
+        if (result["角度"] != sample.get("角度", 0)
+                or result["角度変更中"] != sample.get("角度変更中", False)
+                or (raw is None) != (distance is None) or result["経過時間"] != sample["経過時間"]
+                or result["近接"] != (raw is not None and raw <= 2)
+                or raw is not None and distance <= 0
+                # 単独の近接値を校正で遠方へ移さない。複数回平均でも近接フラグは必須。
+                or raw is not None and raw <= 2 < distance
+                and not any(us is not None and us * .01715 > 2 for us in sample.get("反射履歴", ()))):
             raise ValueError("unsafe distance")
     elif device == "床面センサー":
         if any((bit == "-") != (value is None) for bit, value in zip(sample["ライン"], result["ライン"])) or (
@@ -127,7 +154,15 @@ class FixedDevices:
         sample = self.acquire()
         result = self.parts.車体("状態を取得", {}, sample)
         validate_read("車体", sample, result)
-        return sensor_frame(result)
+        return bluetooth_frame(result, self.control.sonar is not None)
+
+    def point(self, angle):
+        params = {"角度": angle}
+        plan = self.parts.前方距離計("角度を指定", params.copy(), self.acquire())
+        target = check_plan("前方距離計", "角度を指定", params, plan)
+        self.board.clear()
+        self.control.sonar.start(target)
+        self.control.history.event("前方距離計", "角度を指定", 角度=target)
 
     def display(self):
         return self.parts.描画(self.acquire()["掲示板"], self.mode, self.parts.monitor)

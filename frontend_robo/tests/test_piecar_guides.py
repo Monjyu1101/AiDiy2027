@@ -1,6 +1,7 @@
 """PieCar の日本語ガイドをセットアップ・通信・実機なしで検査する。"""
 from html.parser import HTMLParser
 from pathlib import Path
+import re
 import unittest
 from urllib.parse import unquote, urlsplit
 
@@ -29,9 +30,8 @@ class PieCarGuides(unittest.TestCase):
     def test_chapters_and_local_links(self):
         # リモコン本体の remote/index.html と生成物の .piecar は対象外。
         pages = {file.resolve(): Guide(file)
-                 for folder in ("piecar", "piecar_bt", "piecar_wifi")
                  for pattern in ("*.html", "*/*.html")
-                 for file in (ROBO / folder).glob(pattern)
+                 for file in HOME.parent.glob(pattern)
                  if file.parent.name != ".piecar"}
         pending = [HOME]
         visited = set()
@@ -56,3 +56,32 @@ class PieCarGuides(unittest.TestCase):
                             self.assertIn(unquote(ref.fragment), pages[target].ids)
                         pending.append(target)
         self.assertEqual(visited, set(pages), "総合ガイドから開けない章があります")
+
+    def test_remote_assets(self):
+        remote = HOME.parent / "aidiy_piecar/remote/index.html"
+        for tag, link in Guide(remote).links:
+            if tag not in {"link", "script", "img"}:
+                continue
+            with self.subTest(link=link):
+                target = (remote.parent / unquote(link)).resolve()
+                self.assertTrue(target.is_relative_to(ROBO) and target.is_file(), target)
+
+    def test_document_links(self):
+        # 相対リンクはガイドを書いた場所を基準に検査する。単独配布時のリポジトリ外は除く。
+        paths = [ROBO / "README.md", ROBO / "AGENTS.md"]
+        for base in (HOME.parent, ROBO / "protocol"):
+            for pattern in ("*.md", "*/*.md"):
+                paths.extend(p for p in base.glob(pattern) if ".piecar" not in p.parts)
+        for page in paths:
+            links = re.findall(r"\]\((<[^>]+>|[^)\s]+)\)", page.read_text(encoding="utf-8"))
+            for link in links:
+                ref = urlsplit(link.strip("<>"))
+                if ref.scheme or ref.netloc:
+                    continue
+                target = (page.parent / unquote(ref.path)).resolve() if ref.path else page
+                if not target.is_relative_to(ROBO):
+                    continue
+                with self.subTest(page=page.relative_to(ROBO), link=link):
+                    self.assertTrue(target.exists(), target)
+                    if target.suffix == ".html" and ref.fragment:
+                        self.assertIn(unquote(ref.fragment), Guide(target).ids)

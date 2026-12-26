@@ -7,7 +7,7 @@ const os = require('node:os')
 async function diagnostics(command) {
   const {checkBluetooth,checkPiecarPairing} = require('./bluetooth.cjs')
   const [bluetooth_le,pairing] = await Promise.all([
-    checkBluetooth(), command === 'aidiy_piecar_bt' && process.platform === 'win32' ? checkPiecarPairing() : undefined
+    checkBluetooth(), command === 'aidiy_piecar' && process.platform === 'win32' ? checkPiecarPairing() : undefined
   ])
   let bluetooth_adapters = []
   if (process.platform === 'linux') {
@@ -78,7 +78,7 @@ function launch({appDir, environment, command, checkFiles = [], appFiles = ["pac
     if (!entry || path.isAbsolute(entry) || entry.split(/[\\/]/).includes('..') ||
         ![electron, ...appFiles.map(file => path.join(appDir,file)),
           ...['main.cjs','preload.cjs','title.js','device-picker.js','bluetooth.cjs',
-            ...(command.startsWith('aidiy_piecar_') ?
+            ...(command === 'aidiy_piecar' ?
               ['piecar-speed.cjs','sd-write.cjs','sd-dialog.js','sd_card.py','sd_windows.py','../piecar/sd_image.py'] : [])
           ].map(file => path.join(__dirname,file)),
           ...checkFiles].every(file => fs.statSync(file).isFile())) {

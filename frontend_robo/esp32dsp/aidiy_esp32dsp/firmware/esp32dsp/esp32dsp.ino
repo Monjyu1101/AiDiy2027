@@ -7,17 +7,26 @@
 #include <esp32-hal-alloc-ble-mem.h>
 #endif
 #include <NimBLEDevice.h>
+#include <nimble/nimble/host/services/gap/include/services/gap/ble_svc_gap.h>
 #include <TFT_eSPI.h>
 #include <Preferences.h>
+#include <esp_ota_ops.h>
+#include <SD.h>
+#include "photo_decode.h"
 #include "receiver.h"
 #include "text.h"
 #include "ui_device.h"
+#include "boot.h"
 extern "C" const uint8_t aidiy_display_font[],aidiy_display_font_end[];
+extern "C" const uint16_t aidiy_boot_logo[64*64];
+extern "C" const uint8_t aidiy_ui_font[],aidiy_ui_font_end[];
+extern "C" const uint8_t aidiy_faces[],aidiy_faces_end[];
 #if !defined(ST7789_DRIVER) && !defined(ST7789_2_DRIVER)
 #error Compile with the ideaspark 2.8-inch build_opt.h in the sketch folder.
 #endif
 
 static constexpr char DEVICE_NAME[]="AiDiy ESP32 Display";
+static constexpr uint16_t DISPLAY_APPEARANCE=0x0140; // Bluetooth SIG Generic Display
 static constexpr char SERVICE_UUID[]="84f434a0-7a7d-4bcf-b5b4-fd0d1d55d601";
 static constexpr char WRITE_UUID[]="84f434a0-7a7d-4bcf-b5b4-fd0d1d55d602";
 static constexpr char STATUS_UUID[]="84f434a0-7a7d-4bcf-b5b4-fd0d1d55d603";
@@ -25,42 +34,77 @@ static TFT_eSPI tft;
 static aidiy::Receiver receiver;
 static displayui::Device panel;
 // 受信途中の切断・破損フレームがあっても、戻り先は最後に描画できたメッセージ。
-static uint8_t shown[sizeof(receiver.pixels)],shownMode=0;
+alignas(8) static uint8_t shown[sizeof(receiver.pixels)];
+static uint8_t shownMode=0;
 static bool localScreen=false;
 static SemaphoreHandle_t mutex;
-static uint16_t active=BLE_HS_CONN_HANDLE_NONE;
+static_assert(aidiy::DisplayLink::none==BLE_HS_CONN_HANDLE_NONE,"Invalid NimBLE handle");
+static aidiy::DisplayLink displayLink;
+static bool bleReady=false;
 static bool locked(){return xSemaphoreTake(mutex,portMAX_DELAY)==pdTRUE;}
 static void unlock(){xSemaphoreGive(mutex);}
-static bool authorized(const NimBLEConnInfo &info){return info.getConnHandle()==active&&info.isEncrypted();}
-static void idleScreen(const char* status="Bluetooth ready"){
-  tft.setRotation(0);tft.fillScreen(TFT_BLACK);tft.setTextColor(TFT_WHITE,TFT_BLACK);
-  tft.drawCentreString(DEVICE_NAME,120,120,4);
-  tft.drawCentreString(status,120,160,2);
-  tft.setTextColor(TFT_LIGHTGREY,TFT_BLACK);
-  if(panel.enabled)tft.drawCentreString("Triple tap for menu",120,194,2);
-  tft.drawCentreString("ideaspark docs & code",120,242,2);
-  tft.setTextColor(TFT_CYAN,TFT_BLACK);
-  tft.drawCentreString("www.github.com/GJKJ/ESP3228LCD",120,264,2);
+static bool authorized(const NimBLEConnInfo &info){return displayLink.authorized(info.getConnHandle(),info.isEncrypted());}
+// PCの登録情報やアドレス、表示内容は記録せず、接続のどこまで進んだかだけを出す。
+static int gapStatus(ble_gap_event *event,void*){
+  if(event->type==BLE_GAP_EVENT_ENC_CHANGE)Serial.printf("BLE AUTH status=%d\n",event->enc_change.status);
+  // NimBLEServer 2.3.7 は BLE_ERR_UNSUPP_REM_FEATURE を接続成功として扱う。
+  if(event->type==BLE_GAP_EVENT_CONNECT&&event->connect.status&&event->connect.status!=BLE_ERR_UNSUPP_REM_FEATURE)
+    Serial.printf("BLE CONNECT failed=%d\n",event->connect.status);
+  if(event->type==BLE_GAP_EVENT_ADV_COMPLETE)Serial.printf("BLE ADVERTISING end=%d\n",event->adv_complete.reason);
+  return 0;
+}
+static void checkAdvertising(uint32_t now){
+  static uint32_t checked=0;
+  if(!bleReady||uint32_t(now-checked)<2000)return;
+  checked=now;
+  auto ads=NimBLEDevice::getAdvertising();
+  if(ads->isAdvertising()||!locked())return;
+  const bool idle=displayLink.idle();
+  unlock();
+  // 接続の失敗時や切断直後に広告再開が失敗しても、次の検査で再試行する。
+  if(idle&&!NimBLEDevice::getServer()->getConnectedCount())
+    Serial.printf("BLE ADVERTISING retry=%d\n",ads->start());
+}
+static void idleScreen(const char* status="Bluetooth ready",const char16_t* photos=nullptr,bool problem=false){
+  // SDの状態が変わったときは、ロゴ下の3帯だけを更新する。
+  if(!photos)panel.orient(tft,true);
+  if(!panel.enabled){
+    if(photos)return;
+    // 字形表の初期化に失敗しても、接続状態と機器名は読めるようにする。
+    tft.fillScreen(TFT_BLACK);tft.setTextColor(TFT_WHITE,TFT_BLACK);
+    tft.drawCentreString(DEVICE_NAME,160,88,4);
+    tft.drawCentreString(status,160,132,2);
+    return;
+  }
+  using displayui::View;
+  tft.startWrite();
+  for(int y=photos?152:0;y<(photos?176:View::H);y+=View::Rows){
+    displayui::drawBoot(panel.view,y,aidiy_boot_logo,DEVICE_NAME,status,photos,problem);
+    tft.pushImage(0,y,View::W,View::Rows,panel.view.pixels);
+  }
+  tft.endWrite();
 }
 class ServerCallbacks : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer *server,NimBLEConnInfo &info) override {
     if(!locked())return;
-    const bool accept=active==BLE_HS_CONN_HANDLE_NONE;
-    if(accept)active=info.getConnHandle();
+    const bool accept=displayLink.connect(info.getConnHandle());
     unlock();
+    Serial.printf("BLE CONNECTED accepted=%d\n",accept);
     if(!accept)server->disconnect(info.getConnHandle());
   }
-  void onDisconnect(NimBLEServer*,NimBLEConnInfo &info,int) override {
+  void onDisconnect(NimBLEServer*,NimBLEConnInfo &info,int reason) override {
     if(!locked())return;
-    if(info.getConnHandle()==active){active=BLE_HS_CONN_HANDLE_NONE;receiver.reset();}
-    const bool idle=active==BLE_HS_CONN_HANDLE_NONE;unlock();
+    if(displayLink.disconnect(info.getConnHandle()))receiver.reset();
+    const bool idle=displayLink.idle();unlock();
     // 未承認の2台目が切断された場合は広告を再開しない。
-    if(idle)NimBLEDevice::startAdvertising();
+    const bool advertising=idle&&NimBLEDevice::startAdvertising();
+    Serial.printf("BLE DISCONNECTED reason=%d advertising=%d\n",reason,advertising);
   }
   void onAuthenticationComplete(NimBLEConnInfo &info) override {
     if(!locked())return;
-    const bool allowed=authorized(info);
+    const bool allowed=displayLink.authenticate(info.getConnHandle(),info.isEncrypted());
     unlock();
+    Serial.printf("BLE AUTH encrypted=%d bonded=%d\n",info.isEncrypted(),info.isBonded());
     if(!allowed)NimBLEDevice::getServer()->disconnect(info.getConnHandle());
   }
 };
@@ -83,31 +127,84 @@ class Characteristics : public NimBLECharacteristicCallbacks {
 };
 static ServerCallbacks serverCallbacks;
 static Characteristics callbacks;
-static void paint(){
+static void paintRows(const uint8_t *pixels,uint8_t mode,unsigned first,unsigned end){
   static uint16_t line[320];
-  const bool sideways=aidiy::landscape(shownMode);
-  const unsigned width=sideways?320:240,height=sideways?240:320;
-  tft.setRotation(sideways?1:0);
+  const unsigned width=aidiy::landscape(mode)?320:240;
   tft.startWrite();
-  for(unsigned y=0;y<height;y++){
-    for(unsigned x=0;x<width;x++)line[x]=aidiy::pixel(shown,shownMode,x,y);
+  for(unsigned y=first;y<end;y++){
+    for(unsigned x=0;x<width;x++)line[x]=aidiy::pixel(pixels,mode,x,y);
     tft.pushImage(0,y,width,1,line);
   }
   tft.endWrite();
 }
+static void restoreScreen(){
+  if(!shownMode){idleScreen();return;}
+  const bool sideways=aidiy::landscape(shownMode);
+  panel.orient(tft,sideways);
+  paintRows(shown,shownMode,0,sideways?240:320);
+}
+static void receiveScreen(){
+  receiver.expire(millis());
+  if(receiver.restorePending){
+    receiver.restorePending=false;
+    restoreScreen();
+    Serial.println("LCD image restored");
+  }
+  const uint16_t rows=receiver.drawableRows();
+  if(rows>receiver.drawn){
+    const bool sideways=aidiy::landscape(receiver.mode);
+    const unsigned height=sideways?240:320;
+    if(!receiver.drawn){
+      panel.orient(tft,sideways);
+      // 同じ向きなら直前の画像の上に描く。待受や異なる向きの内容は残さない。
+      if(!shownMode||aidiy::landscape(shownMode)!=sideways)tft.fillScreen(TFT_BLACK);
+    }
+    paintRows(receiver.pixels,receiver.mode,receiver.drawn,rows);
+    if(!receiver.drawn||(receiver.drawn<height/2&&rows>=height/2)||rows==height)
+      Serial.printf("LCD image rows=%u/%u\n",unsigned(rows),height);
+    receiver.drawn=rows;
+  }
+  if(receiver.state!=aidiy::Ready)return;
+  if(aidiy::withText(receiver.mode)&&
+      !aidiy::expandText(receiver,aidiy_display_font,aidiy_display_font_end-aidiy_display_font)){
+    receiver.reject();return;
+  }
+  shownMode=receiver.mode;
+  memcpy(shown,receiver.pixels,aidiy::withImage(shownMode)?sizeof(shown):4+aidiy::MASK_BYTES);
+  if(!aidiy::progressive(shownMode))restoreScreen();
+  receiver.drawn=0;
+  receiver.state=aidiy::Shown;
+}
+// SDの先読み中も待受の案内は押せる。接続中・受信済み画面・写真の表示中は3回タップのみ。
+static void pollTouch(uint32_t now,bool showingPhoto){
+  bool standby=false;
+  if(!localScreen&&!showingPhoto&&!shownMode&&mutex&&locked()){
+    standby=displayLink.idle()&&!receiver.drawn&&!receiver.restorePending;
+    unlock();
+  }
+  panel.poll(tft,now,standby);
+}
+#include "photo_player.h"
 void setup(){
   Serial.begin(115200);
-  // ideaspark 2.8 Touch の共用SPI。液晶の初期化前にSDとタッチの選択を解除する。
-  constexpr uint8_t sdCS=13,touchCS=TOUCH_CS;
-  pinMode(sdCS,OUTPUT);digitalWrite(sdCS,HIGH);
-  pinMode(touchCS,OUTPUT);digitalWrite(touchCS,HIGH);
+  // 同じ配線で液晶とタッチへコマンドを送る前にSDをSPIモードにする。
+  album::photos.card.boot();
   pinMode(TFT_BL,OUTPUT);digitalWrite(TFT_BL,TFT_BACKLIGHT_ON);
   mutex=xSemaphoreCreateMutex();
   if(!mutex){Serial.println("esp32dsp: BLE mutex unavailable");return;}
   tft.init();tft.setRotation(0);tft.setSwapBytes(true);
   if(tft.width()!=240||tft.height()!=320){Serial.println("esp32dsp: configure vendor TFT_eSPI pins and 240x320 portrait");return;}
-  panel.begin(tft,aidiy_display_font,aidiy_display_font_end-aidiy_display_font);
+  panel.begin(tft,aidiy_ui_font,aidiy_ui_font_end-aidiy_ui_font);
   idleScreen("Starting Bluetooth...");
+  auto &info=panel.ui.info;
+  info.name=DEVICE_NAME;
+  info.flash=ESP.getFlashChipSize();
+  const auto partition=esp_ota_get_running_partition();
+  if(partition)info.capacity=partition->size;
+  info.used=ESP.getSketchSize();
+  info.fonts=(aidiy_display_font_end-aidiy_display_font)+(aidiy_ui_font_end-aidiy_ui_font);
+  Serial.printf("Flash=%u App=%u/%u Fonts=%u\n",info.flash,info.used,info.capacity,info.fonts);
+  Serial.printf("Photo model=%u\n",unsigned(aidiy_faces_end-aidiy_faces));
   if(!NimBLEDevice::init(DEVICE_NAME)){
     idleScreen("Bluetooth init failed");
     Serial.println("esp32dsp: BLE init failed");return;
@@ -119,6 +216,7 @@ void setup(){
   // Just Works。ボンディングとSecure Connectionsを有効にし、通信の暗号化を必須にする。
   NimBLEDevice::setSecurityAuth(true,false,true);
   NimBLEDevice::setSecurityIOCap(BLE_HS_IO_NO_INPUT_OUTPUT);
+  NimBLEDevice::setCustomGapHandler(gapStatus);
   auto server=NimBLEDevice::createServer();
   server->setCallbacks(&serverCallbacks,false);
   server->advertiseOnDisconnect(false);
@@ -129,38 +227,45 @@ void setup(){
   auto ads=NimBLEDevice::getAdvertising();
   NimBLEAdvertisementData scanResponse;
   ads->enableScanResponse(true);
-  if(ads->addServiceUUID(SERVICE_UUID)&&scanResponse.setName(DEVICE_NAME)&&
+  // 接続後に読めるGAPの機器種別と広告をそろえる。広告はフラグ・種別・UUIDで25バイト、名前はスキャン応答に置く。
+  if(ble_svc_gap_device_appearance_set(DISPLAY_APPEARANCE)==0&&
+      ads->setConnectableMode(BLE_GAP_CONN_MODE_UND)&&
+      ads->setDiscoverableMode(BLE_GAP_DISC_MODE_GEN)&&
+      ads->setAppearance(DISPLAY_APPEARANCE)&&ads->addServiceUUID(SERVICE_UUID)&&
+      scanResponse.setName(DEVICE_NAME)&&
       ads->setScanResponseData(scanResponse)&&ads->start()){
+    bleReady=true;
     idleScreen();
     Serial.print(DEVICE_NAME);Serial.println(" READY");
+    Serial.printf("PHOTO heap=%u largest=%u PSRAM=%u\n",ESP.getFreeHeap(),ESP.getMaxAllocHeap(),ESP.getPsramSize());
+    album::photos.timer.reset(millis());
   }else{
     idleScreen("Bluetooth start failed");
     Serial.println("esp32dsp: BLE advertising failed");
   }
 }
 void loop(){
-  panel.poll(tft,millis());
+  checkAdvertising(millis());
+  pollTouch(millis(),album::photos.painting);
+  album::photos.tick();
   if(panel.ui.local()!=localScreen&&mutex&&locked()){
     localScreen=panel.ui.local();
     receiver.reset();
-    if(localScreen)tft.setRotation(1);
-    else if(shownMode)paint();
-    else idleScreen();
+    receiver.restorePending=false; // メニューを閉じるときに確定済みの表示を描き直す
+    if(localScreen)panel.orient(tft,true);
+    else restoreScreen();
     unlock();
   }
-  if(localScreen){panel.render(tft,millis());return;}
-  if(mutex&&locked()){
-    receiver.expire(millis());
-    if(receiver.state==aidiy::Ready){
-      if(aidiy::withText(receiver.mode)&&
-          !aidiy::expandText(receiver,aidiy_display_font,aidiy_display_font_end-aidiy_display_font)){
-        receiver.state=aidiy::Invalid;
-      }else{
-        shownMode=receiver.mode;
-        memcpy(shown,receiver.pixels,aidiy::withImage(shownMode)?sizeof(shown):4+aidiy::MASK_BYTES);
-        paint();receiver.state=aidiy::Shown;
-      }
+  if(localScreen){
+    if(panel.ui.page==displayui::Page::Info&&locked()){
+      const bool connected=!displayLink.idle();
+      if(panel.ui.info.connected!=connected){panel.ui.info.connected=connected;panel.ui.dirty=true;}
+      unlock();
     }
+    panel.render(tft,millis());return;
+  }
+  if(mutex&&locked()){
+    receiveScreen();
     unlock();
   }
   delay(4);

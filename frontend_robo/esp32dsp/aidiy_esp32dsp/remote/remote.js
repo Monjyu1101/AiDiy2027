@@ -5,7 +5,7 @@ const chooseDevice=setupRoboPicker(document,api)
 const source=document.createElement('canvas'),mask=source.getContext('2d',{willReadFrequently:true})
 const imageSource=document.createElement('canvas'),photoCtx=imageSource.getContext('2d',{willReadFrequently:true})
 let bitmap=null,imageData=null,filename='',imageRun=0,imageLoading=false,imagePending,draft,device,writer,status,connecting=false,sending,restoring=true
-let fonts,updateRequired=false
+let fonts,shownFrame=null,updateRequired=false
 const updateHint='本体の更新が必要です。USBでつないで「プログラム転送」を押してください。'
 const report=text=>{$('detail').textContent=text}
 let usbBusy=false,usbChecking=false,usbReady=false,usbTimer
@@ -140,8 +140,33 @@ $('image').onchange=()=>{
   })()
 }
 function showSent(frame){
-  display($('sent'),frame);$('sent').hidden=false;$('product-image').hidden=true
-  $('sent-size').textContent=describe(frame)
+  shownFrame=frame
+  if(frame)display($('sent'),frame)
+  $('sent').hidden=!frame;$('product-view').hidden=!!frame
+  $('sent-size').textContent=frame?describe(frame):writer?'未表示':'未接続'
+}
+// PC側の右枠は書き込み応答を受けた範囲の仮表示。途中で失敗したら確定済みの表示に戻す。
+function transferPreview(frame){
+  let data,drawn=0
+  return {
+    update(n,total,rows){
+      $('progress').value=n/total
+      if(!rows||rows<=drawn)return
+      const canvas=$('sent'),ctx=canvas.getContext('2d')
+      if(!drawn){
+        data=new ImageData(protocol.pixels(frame),frame.width,frame.height)
+        if(shownFrame?.width!==frame.width){
+          canvas.width=frame.width;canvas.height=frame.height
+          ctx.fillStyle='#000';ctx.fillRect(0,0,frame.width,frame.height)
+        }
+        canvas.hidden=false;$('product-view').hidden=true
+      }
+      ctx.putImageData(data,0,0,0,drawn,frame.width,rows-drawn)
+      drawn=rows
+      $('sent-size').textContent='転送中 · '+Math.floor(100*rows/frame.height)+'%'
+    },
+    restore(){if(drawn)showSent(shownFrame)}
+  }
 }
 async function restore(){
   try{
@@ -161,7 +186,7 @@ async function restore(){
     const {scene}=saved
     if(scene.image)bitmap=await createImageBitmap(new Blob([decode(scene.image)],{type:'image/png'}))
     imageData=scene.image;filename=scene.imageName
-    for(const input of document.querySelectorAll('[name="orientation"]'))input.checked=input.value===scene.orientation
+    // 前回の送信方向は記録に残し、起動時は横表示の初期値で内容を配置し直す。
     $('message').value=scene.text
     $('typeface').value=String(scene.face??0)
     $('font-size').value=String(scene.fontSize)
@@ -176,7 +201,7 @@ async function restore(){
 function disconnect(message='Bluetooth 接続を切りました。'){
   sending?.abort()
   const current=device;device=null;writer=status=null
-  $('sent').hidden=true;$('product-image').hidden=false;$('sent-size').textContent='未接続'
+  showSent(null)
   current?.gatt?.disconnect()
   labels();report(message)
 }
@@ -210,11 +235,12 @@ $('send').onclick=()=>sendDisplay(true)
 async function sendDisplay(remember){
   if(!writer||sending||imageLoading||!draft)return
   const sent=draft,transaction=new AbortController()
+  const preview=transferPreview(sent)
   sending=transaction;labels();$('progress').hidden=false;$('progress').value=0
   report('転送を開始しました。')
   const deadline='送信が時間切れになりました。'
   try{
-    await withDeadline(protocol.send({writer,status,mode:sent.transfer.mode,bytes:sent.transfer.bytes,signal:transaction.signal,progress:(n,total)=>{$('progress').value=n/total}}),180000,deadline)
+    await withDeadline(protocol.send({writer,status,mode:sent.transfer.mode,bytes:sent.transfer.bytes,signal:transaction.signal,progress:preview.update}),180000,deadline)
     showSent(sent)
     if(remember){
       try{
@@ -224,7 +250,7 @@ async function sendDisplay(remember){
     if(writer)report('ESP32に表示しました。')
   }catch(error){
     if(error.message===deadline)disconnect(deadline)
-    else if(!transaction.signal.aborted)report('送信できませんでした。'+error.message)
+    else if(!transaction.signal.aborted){preview.restore();report('送信できませんでした。'+error.message)}
   }finally{sending=null;$('progress').hidden=true;labels()}
 }
 api.本体更新案内?.(()=>{updateRequired=true;report(updateHint)})

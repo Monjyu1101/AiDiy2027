@@ -24,15 +24,17 @@
     <div class="display-pane draft-view" aria-labelledby="draft-title">
       <div class="row"><h2 id="draft-title">入力プレビュー</h2><span class="state" id="draft-size">横 · 320 × 240</span></div>
       <div class="monitor esp-monitor"><canvas id="preview" width="320" height="240" aria-label="編集内容の入力プレビュー"></canvas></div>
-      <button type="button" class="maker-guide" data-window="メーカー資料" title="説明書・配線表・サンプルをブラウザーで開く">
-        <span>メーカー資料</span>
-        <span>www.github.com/GJKJ/ESP3228LCD<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4 9 15M10 5H4v15h15v-6"/></svg></span>
-      </button>
     </div>
     <div class="display-pane sent-view" aria-labelledby="sent-title">
       <div class="row"><h2 id="sent-title">表示中の内容</h2><span class="state" id="sent-size">未接続</span></div>
       <div class="monitor esp-monitor">
-        <img id="product-image" src="assets/ideaspark-esp32-touch.svg" alt="ideaspark ESP32 2.8インチ Touch の製品イラスト">
+        <div id="product-view">
+          <img id="product-image" src="assets/ideaspark-esp32-touch.svg" alt="ideaspark ESP32 2.8インチ Touch の製品イラスト">
+          <button type="button" class="maker-guide" data-window="メーカー資料" title="説明書・配線表・サンプルをブラウザーで開く">
+            <span>メーカー資料</span>
+            <span>www.github.com/GJKJ/ESP3228LCD<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4 9 15M10 5H4v15h15v-6"/></svg></span>
+          </button>
+        </div>
         <canvas id="sent" hidden aria-label="最後にESP32が表示済みと応答した画面"></canvas>
       </div>
       <div class="connection-bar">
@@ -79,9 +81,9 @@
       </div>
     </div>
     <div class="send-bar">
-      <button type="button" class="primary" id="send" disabled>本体に表示</button>
-      <progress id="progress" hidden max="1" value="0" aria-label="転送の進捗"></progress>
       <p id="detail" aria-live="polite">Bluetooth接続時に、現在の表示設定を送信します。</p>
+      <progress id="progress" hidden max="1" value="0" aria-label="転送の進捗"></progress>
+      <button type="button" class="primary" id="send" disabled>本体に表示</button>
     </div>
   </section>
   <section class="usb-bar" id="usb-bar" aria-label="USBで本体をセットアップ">

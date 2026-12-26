@@ -2,12 +2,14 @@
 from contextlib import contextmanager, ExitStack
 from threading import Event, Thread
 from time import monotonic, sleep
+from piecar_monitor import STANDBY
 
 SIDE = 240
 RST, DC = 17, 25  # BCM。SPI0 は MOSI=10、SCLK=11、CE0=8。BL には触れない。
 SPI_HZ = 16_000_000
 COLORS = tuple(n.to_bytes(2, "big") for n in
-               (0x08E4, 0x1968, 0x9D97, 0xF7BF, 0x4F17, 0xFD87, 0x0000))
+               (0x08E4, 0x1968, 0x9D97, 0xF7BF, 0x4F17, 0xFD87, 0x0000,
+                0x1082, 0x528A, 0xAD55))  # 待機画面の背景・区切り・文字
 # 文字の各行を左から上位ビットで表す。追加フォントのない OS Lite 用の自作字形。
 LATIN = {
     "0": (14, 17, 19, 21, 25, 17, 14), "1": (4, 12, 4, 4, 4, 4, 14),
@@ -166,6 +168,8 @@ class Display:
 
     def submit(self, draw):
         if not self.closed:
+            if draw is STANDBY and self.latest and self.latest[1] is STANDBY:
+                return
             self.latest = (monotonic(), draw) if draw else None
             self.changed.set()
 
@@ -180,14 +184,15 @@ class Display:
             with output() as show:
                 previous = None
                 while not self.closed:
-                    self.changed.wait(.10)
+                    # 固定側の待機画面だけは次の指示まで保持。転送された絵には必ず期限を設ける。
+                    self.changed.wait(None if previous is STANDBY else .10)
                     self.changed.clear()
                     item = self.latest
                     # 切断時や表示プログラムが止まったときは古い走行状態を消す。
-                    draw = item[1] if item and monotonic() - item[0] < .50 else None
-                    if draw != previous and not self.closed:
+                    draw = item[1] if item and (item[1] is STANDBY or monotonic() - item[0] < .50) else None
+                    if not self.closed and draw != previous:
                         show(render(draw) if draw else blank)
-                        previous = draw
+                    previous = draw
         except Exception as error:
             print(f"[LCD] 表示を停止しました ({type(error).__name__})", flush=True)
         finally:

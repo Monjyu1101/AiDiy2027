@@ -1,0 +1,8 @@
+pyfatfs==1.1.0
+# fs 2.4 imports pkg_resources.
+setuptools==80.9.0
+# BLE の接続試験用。SD の実行環境は共通ハッシュ一覧から構成。
+dbus-next==0.2.3
+# BT の JPEG 処理・通知のループバック試験用。
+Pillow==13.0.0
+cryptography==51.0.1

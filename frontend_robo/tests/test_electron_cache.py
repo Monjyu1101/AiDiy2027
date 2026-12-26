@@ -45,7 +45,7 @@ class SharedCacheTests(unittest.TestCase):
     def test_all_three_use_newer_cache_and_matching_package(self):
         old = self.archive("44.13.2")
         new = self.archive("44.13.3")
-        for name in ("tinybit/.tinybit", "piecar_bt/.piecar", "piecar_wifi/.piecar"):
+        for name in ("tinybit/.tinybit", "piecar/.piecar"):
             work = self.root / name
             self.package(work, "44.13.2")
             with self.subTest(name=name), patch.object(robo.subprocess, "run") as run:
@@ -114,7 +114,7 @@ class SharedCacheTests(unittest.TestCase):
         self.down.assert_not_called()
 
     def test_peer_dist_is_reused_across_normal_and_robo_paths(self):
-        work = self.root / "frontend_robo/piecar_bt/.piecar"
+        work = self.root / "frontend_robo/piecar/.piecar"
         self.package(work, "44.13.3")
         peer = self.root / "frontend_diag"
         self.package(peer, "44.13.3")

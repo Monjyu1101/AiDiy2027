@@ -1,0 +1,227 @@
+"""専用テスト証明書で、接続時の自動転送から試用・映像確認・復旧までを検査する。"""
+import asyncio
+import base64
+import json
+import shutil
+import ssl
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+from test_program import Fixture, SOURCE, TOKEN, ROOT
+from device_bundle import programs
+from direct_program import digest
+from direct_runtime import FORMAT, Runtime, packed, signed_message
+from piecar_control import Control, MockMotor, Reading
+from robo_protocol import MAX_LINE, PROTOCOL, VERSION, encode
+from serve import Session, handler
+
+
+class Installed(Fixture):
+    def setUp(self):
+        super().setUp()
+        self.base = self.pi / "factory"
+        self.base.mkdir()
+        for name, body in programs().items():
+            (self.base / name).write_bytes(body)
+        self.runtime = Runtime(self.cert, self.base)
+        self.files = {name: (self.base / name).read_text(encoding="utf-8") for name in self.runtime.names}
+        self.files["piecar_sensors.py"] += "\n# 検証用の版\n"
+
+    def sign_files(self, files, nonce="0" * 64, app=digest(SOURCE)):
+        raw = packed(files)
+        parts = {name: "f" * 64 for name in json.loads(self.files["commands.json"])}
+        info = dict(bootstrap=self.runtime.bootstrap, current=self.runtime.sha, runtime=digest(raw),
+                    nonce=nonce, app=app, parts=parts)
+        message = self.pc / "message"
+        message.write_bytes(signed_message(self.store.device, info))
+        sig = subprocess.run(["openssl", "pkeyutl", "-sign", "-inkey", self.pc / "piecar-wifi-signing.pem",
+                              "-rawin", "-in", message], capture_output=True, check=True).stdout
+        info["sig"] = base64.b64encode(sig).decode("ascii")
+        return info, raw
+
+
+class RuntimeTests(Installed, unittest.TestCase):
+    def test_signed_trial_single_use_and_commit_across_processes(self):
+        info, raw = self.sign_files(self.files)
+        self.runtime.stage(info, raw, self.store)
+        pending = Runtime(self.cert, self.base)
+        with pending.installed():
+            self.assertTrue(pending.trial)
+            self.assertEqual(pending.sha, digest(raw))
+            self.assertEqual((Path(sys.path[0]) / "piecar_sensors.py").read_text(encoding="utf-8"),
+                             self.files["piecar_sensors.py"])
+            self.assertFalse((Path(sys.path[0]) / "direct_program.py").exists())
+            self.assertNotEqual(pending.programs().state, self.store.state)
+            reboot = Runtime(self.cert, self.base)
+            self.assertIsNone(reboot.select())
+            self.assertEqual(reboot.sha, self.runtime.factory)
+            with self.assertRaises(ValueError):
+                pending.confirm("f" * 64)
+            pending.confirm(digest(SOURCE))
+        stable = Runtime(self.cert, self.base)
+        self.assertEqual(stable.select(), self.files)
+        self.assertFalse(stable.trial)
+        self.assertEqual(stable.sha, info["runtime"])
+        self.runtime = stable
+        candidate = {**self.files, "piecar_motor.py": self.files["piecar_motor.py"] + "\n"}
+        info2, data = self.sign_files(candidate)
+        stable.stage(info2, data, stable.programs())
+        second = Runtime(self.cert, self.base)
+        self.assertEqual(second.select(), candidate)
+        self.assertNotEqual(second.programs().state, stable.programs().state)
+        self.assertEqual(Runtime(self.cert, self.base).select(), self.files)
+        # 新しい SD の配布物は、上書き前の無線版より優先。
+        (self.base / "commands.json").write_bytes((self.base / "commands.json").read_bytes() + b"\n")
+        self.assertIsNone(Runtime(self.cert, self.base).select())
+
+    def test_signature_and_exact_files_checked_before_activation(self):
+        info, raw = self.sign_files(self.files)
+        for changed, data in [(dict(info, app="e" * 64), raw), (info, raw + b" "),
+                              self.sign_files(dict(self.files, **{"../boot": "x"})),
+                              self.sign_files(dict(self.files, **{"direct_runtime.py": "x"})),
+                              self.sign_files(dict(self.files, **{"piecar_motor.py": "??\n"}))]:
+            with self.assertRaises((ValueError, SyntaxError, subprocess.CalledProcessError)):
+                self.runtime.stage(changed, data, self.store)
+            self.assertFalse(self.runtime.path.exists())
+        self.runtime.stage(info, raw, self.store)
+        saved = json.loads(self.runtime.path.read_bytes())
+        saved["pending"]["data"] = base64.b64encode(raw + b" ").decode("ascii")
+        self.runtime.path.write_bytes(packed(saved))
+        with self.runtime.installed():
+            self.assertEqual(self.runtime.sha, self.runtime.factory)
+            self.assertTrue(self.runtime.recovered)
+            self.assertFalse(self.runtime.trial)
+
+
+class Connection(Installed, unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.motor = MockMotor()
+        self.session = Session(Control(self.motor, lambda: Reading(42, "00000", 5, 2450)))
+        self.session.runtime = self.runtime
+        self.stages = []
+        self.second = "B" * 43
+        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        tls.load_cert_chain(self.cert, self.key)
+        self.server = await asyncio.start_server(
+            handler(self.session, TOKEN, self.stages.append, lambda: self.session.runtime.programs(),
+                    second={"照合値": digest(self.second.encode())}), "127.0.0.1", 0, ssl=tls, limit=MAX_LINE)
+        self.port = self.server.sockets[0].getsockname()[1]
+        self.addAsyncCleanup(self.shutdown)
+
+    async def shutdown(self):
+        self.server.close()
+        await self.server.wait_closed()
+        for _ in range(100):
+            if self.stages.count("control authenticated") == self.stages.count("control closed"):
+                break
+            await asyncio.sleep(.02)
+        self.assertEqual(self.stages.count("control authenticated"), self.stages.count("control closed"))
+        self.assertEqual(self.motor.motion, (0, 0))
+
+    async def hello(self, token=TOKEN):
+        tls = ssl.create_default_context(cafile=str(self.cert))
+        reader, writer = await asyncio.open_connection("127.0.0.1", self.port, ssl=tls,
+                                                       server_hostname="aidiy-piecar")
+        writer.write(encode(dict(role="control", token=token, protocol=PROTOCOL, version=VERSION, sync=FORMAT)))
+        return reader, writer, json.loads(await asyncio.wait_for(reader.readline(), 3))
+
+    async def test_pc_b_and_wrong_nonce_are_rejected(self):
+        _, writer, response = await self.hello(self.second)
+        self.assertEqual(response, {"error": "sync"})
+        writer.close()
+        await writer.wait_closed()
+        reader, writer, response = await self.hello()
+        info, raw = self.sign_files(self.files)
+        self.assertNotEqual(response["nonce"], info["nonce"])
+        writer.write(encode(dict(proof=info, program=None, size=len(raw))))
+        self.assertEqual(json.loads(await reader.readline()), {"error": "sync"})
+        writer.close()
+        await writer.wait_closed()
+        self.assertFalse(self.runtime.path.exists())
+        self.assertFalse(self.runtime.restart.is_set())
+
+    @unittest.skipUnless(shutil.which("node"), "requires Node.js")
+    async def test_windows_client_updates_without_staging_reconnects_once_and_uses_confirmed_app(self):
+        # 旧ドライバー・旧アプリを実車の代わりに用意し、PC の送信予約ファイルは作らない。
+        (self.base / "piecar_sensors.py").write_text(self.files["piecar_sensors.py"], encoding="utf-8")
+        self.runtime = self.session.runtime = Runtime(self.cert, self.base)
+        old = SOURCE + b"\n# old\n"
+        self.store.confirm(self.store.stage(self.sign(old, 3), old))
+        async def watch():
+            while True:
+                self.session.tick()
+                self.assertEqual(self.motor.motion, (0, 0))
+                if not self.session.preparing:
+                    self.session.publish(b"\xff\xd8test\xff\xd9")
+                if self.session.runtime.restart.is_set() and "control closed" in self.stages:
+                    rt = Runtime(self.cert, self.base)
+                    files = await asyncio.to_thread(rt.select)
+                    self.assertEqual(files["piecar_sensors.py"], self.files["piecar_sensors.py"].split("\n# 検証用")[0])
+                    self.assertTrue(rt.trial)
+                    self.session.runtime = rt
+                await asyncio.sleep(.02)
+
+        js = r"""
+const assert=require("node:assert/strict"),fs=require("node:fs"),events=require("node:events");
+const {latest}=require(process.argv[1]+"/program.cjs");
+const {connectRegistered,openTransport}=require(process.argv[1]+"/transport.cjs");
+const dir=process.argv[2],wait=ms=>new Promise(r=>setTimeout(r,ms));
+const pair={remote:"127.0.0.1",local:"127.0.0.1"};
+(async()=>{
+ const ca=fs.readFileSync(dir+"/piecar-wifi-cert.pem");
+ const cfg={ca,token:"a".repeat(43),port:Number(process.argv[3]),latest:await latest(ca,dir)};
+ assert.ok(cfg.latest);
+ const stages=[],job={abort:new AbortController()};
+ let searches=0,retired=0;
+ const t=await connectRegistered(job,cfg,msg=>stages.push(msg),()=>job.abort.abort(),{
+   link:async()=>{
+     searches++;
+     const child=Object.assign(new events.EventEmitter(),{exitCode:null,signalCode:null});
+     return {pair,child,close(){retired++;child.emit("exit");}};
+   },
+   pause:()=>wait(850)
+ });
+ try {
+   assert.equal(searches,2);
+   assert.equal(retired,1);
+   assert.ok(stages.some(m=>m.includes("自動で再接続")));
+   assert.equal(t.status().program,"testing");
+   assert.equal(t.status().runtimeHash,cfg.latest.runtime.slice(0,8));
+   for(let i=0;i<150 && t.status().program!=="updated";i++){
+     const frame=t.frame(0); if(frame) t.acknowledge(frame.id);
+     await wait(20);
+   }
+   assert.equal(t.status().program,"updated");
+   assert.equal(t.status().motion,"停止");
+   const logs=await t.getLogs();
+   assert.ok(logs.some(row=>row.イベント==="更新確定"));
+   assert.ok(logs.some(row=>row.イベント==="接続初期化"));
+   assert.equal(t.status().motion,"停止");
+ } finally {t.close();}
+ await wait(450);
+ const next=await openTransport(pair,cfg);
+ try {assert.equal(next.status().program,"same");} finally {next.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});
+"""
+        watcher = asyncio.create_task(watch())
+        proc = await asyncio.create_subprocess_exec("node", "-e", js, ROOT, self.pc, str(self.port),
+                                                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+        try:
+            _, error = await asyncio.wait_for(proc.communicate(), 22)
+            if watcher.done():
+                watcher.result()
+            self.assertEqual(proc.returncode, 0, error.decode("utf-8", "replace"))
+        finally:
+            watcher.cancel()
+            await asyncio.gather(watcher, return_exceptions=True)
+            if proc.returncode is None:
+                proc.kill()
+                await proc.wait()
+        self.assertEqual(self.stages.count("runtime confirmed"), 1)
+        self.assertEqual(self.stages.count("program confirmed"), 1)
+        self.assertEqual(self.stages.count("program verified"), 1)
+        self.assertLess(self.stages.index("video authenticated"), self.stages.index("runtime confirmed"))
+        self.assertEqual(self.session.runtime.programs().source(), SOURCE)
+        self.assertEqual(self.store.source(), old)

@@ -94,6 +94,21 @@ class Logs(unittest.TestCase):
             path.write_text("broken\n", encoding="utf-8")
             self.lookup(path, "2026-12-25T18:15", 2, code=2)
 
+    def test_repeated_sensor_transitions_retain_session_and_release(self):
+        history = History(clock=lambda: 18.)
+        history.event("車体", "起動")
+        history.begin("Wi-Fi", dict(unixMs=1798190100000, offsetMinutes=540))
+        history.event("車体", "更新確定", アプリ="12345678")
+        for n in range(300):
+            history.event("前方距離計", "欠測" if n % 2 else "測定復帰", 番号=n)
+        history.event("車体", "切断")
+        rows = [json.loads(line) for line in history.store.events]
+        self.assertEqual([entry["イベント"] for entry in rows[:3]], ["起動", "接続初期化", "更新確定"])
+        self.assertEqual(rows[-2]["番号"], 299)
+        self.assertEqual(rows[-1]["イベント"], "切断")
+        self.assertEqual(len(rows), 128)
+        self.assertLessEqual(len(b"".join(history.store.events)), MAX_FILE)
+
     def test_broken_clock_values_do_not_block_a_fresh_session(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "events.jsonl"
@@ -185,10 +200,10 @@ class Board(unittest.TestCase):
         self.assertEqual(c.receive(b"PA25#"), b"OK#")
         self.assertEqual(c.receive(b"R#"), b"XB#")
         self.assertEqual(c.receive(b"H#"), b"S18.50,01010#")
-        self.assertEqual(c.devices.display(), monitor("S18.50,01010#", "F", 25, "drive-v4"))
+        self.assertEqual(c.devices.display(), monitor("S18.50,01010#", "F", 20, "drive-v4"))
         drive = c.devices.board.read()["掲示板"]["走行部"]
-        self.assertEqual(drive["右輪出力率"], 25)
-        self.assertAlmostEqual(drive["左輪推力"], 25/31)
+        self.assertEqual(drive["右輪出力率"], 20)
+        self.assertAlmostEqual(drive["左輪推力"], 25/100)
         self.assertIsNone(drive["車速"])
         sample = Reading()
         self.assertEqual(c.receive(b"H#"), b"S--,-----#")

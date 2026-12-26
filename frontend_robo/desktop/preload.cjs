@@ -1,17 +1,20 @@
 const { contextBridge, ipcRenderer } = require('electron')
 const 受信 = key => fn => ipcRenderer.on(key, (_, ...args) => fn(...args))
-const direct = process.argv.includes('--robo-product=piecar-wifi')
-if (direct) contextBridge.exposeInMainWorld('piecar', {
+const piecar = process.argv.includes('--robo-product=piecar')
+if (piecar) contextBridge.exposeInMainWorld('piecar', {
   connect: () => ipcRenderer.invoke('wifi:connect'), disconnect: () => ipcRenderer.invoke('wifi:disconnect'),
   接続進捗: 受信('wifi:progress'),
+  btProof: challenge => ipcRenderer.invoke('wifi:btProof',challenge),
   frame: after => ipcRenderer.invoke('wifi:frame', after), shown: id => ipcRenderer.invoke('wifi:shown', id),
+  getLogs: () => ipcRenderer.invoke('wifi:getLogs'),
+  saveLogs: rows => ipcRenderer.invoke('piecar:saveLogs',rows),
   initialize: () => ipcRenderer.invoke('wifi:initialize'),
   moduleStatus: device => ipcRenderer.invoke('wifi:moduleStatus',device),
   updateModule: device => ipcRenderer.invoke('wifi:updateModule',device),
   status: () => ipcRenderer.invoke('wifi:status'), command: cmd => ipcRenderer.invoke('wifi:command', cmd),
 })
 contextBridge.exposeInMainWorld('リモコン', {
-  ...(direct || process.argv.includes('--robo-product=piecar') ? {
+  ...(piecar ? {
     SDドライブ: () => ipcRenderer.invoke('PieCarSDドライブ'),
     SD書き込み: key => ipcRenderer.invoke('PieCarSD書き込み',key),
     SD進捗: 受信('PieCarSD進捗'),
@@ -39,15 +42,14 @@ contextBridge.exposeInMainWorld('リモコン', {
   窓: action => ipcRenderer.send('窓',action),
   Bluetooth確認: () => ipcRenderer.invoke('Bluetooth確認'),
   ...(process.platform === 'win32' ? {Bluetooth設定: () => ipcRenderer.send('窓','Bluetooth設定')} : {}),
-  ...(process.argv.includes('--robo-product=piecar') ? {
+  ...(piecar ? {
     PieCar速度: () => ipcRenderer.invoke('PieCar速度'),
     PieCar登録確認: () => ipcRenderer.invoke('PieCar登録確認'),
     ...(process.platform === 'win32' ? {
       PieCar認証: () => ipcRenderer.invoke('PieCar認証'),
       PieCar認証中止: () => ipcRenderer.send('PieCar認証中止')
     } : {}),
-    PieCar記録: (topic,value) => ipcRenderer.send('PieCar記録',topic,value),
-    PieCarログ保存: () => ipcRenderer.invoke('PieCarログ保存')
+    PieCarBT終了: () => ipcRenderer.send('PieCarBT終了'),
   } : {}),
   機器選択: id => ipcRenderer.send('決定',id),
   機器一覧: 受信('機器'),

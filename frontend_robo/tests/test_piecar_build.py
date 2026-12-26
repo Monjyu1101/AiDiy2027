@@ -37,8 +37,7 @@ class BuildReuse(unittest.TestCase):
     def publish(self, product):
         image = sd.destination(self.home, product)
         info = dict(product=product, format=sd.PRODUCTS[product], base_sha256=sd.SHA)
-        if product == "piecar_wifi":
-            info.update(sd.direct_protocol())
+        info.update(sd.direct_protocol())
         manifest = self.home / "manifest.json"
         manifest.write_text(json.dumps(info), encoding="utf-8")
         sd.publish(self.home, image, manifest, sources=self.sources.return_value, replace=True)
@@ -100,7 +99,7 @@ class BuildReuse(unittest.TestCase):
 
 
 class ProductSources(unittest.TestCase):
-    def test_product_inputs_are_isolated_and_common_inputs_are_shared(self):
+    def test_single_image_contains_both_transports_and_signed_updater(self):
         # _build と _build_sd は各機種が同じ名前で持つ。実際のビルドと同じく別プロセスで読む。
         code = """
 import json
@@ -130,12 +129,13 @@ print(json.dumps([value, files]))
             self.assertIn("LICENSE", files)
             self.assertFalse(any("remote/" in name or "/tests/" in name for name in files))
             inputs[product] = set(files)
-        direct, bt = inputs["piecar_wifi"], inputs["piecar_bt"]
+        self.assertEqual(set(inputs), {"piecar"})
+        payload = inputs["piecar"]
         self.assertTrue({"protocol/robo_protocol.py", "protocol/robo_log.py", "piecar/raspi/機器/走行部.py",
                          "piecar/raspi/commands.json", "piecar/raspi/piecar_monitor.py", "piecar/raspi/piecar_devices.py",
-                         "piecar/raspi/機器/液晶.py", "piecar/raspi/piecar_history.py"} <= direct & bt)
-        self.assertTrue({"piecar_bt/aidiy_piecar_bt/raspi/piecar_ble.py", "piecar_bt/sd/packages.sha256",
-                         "piecar_bt/sd/piecar.toml", "piecar_bt/sd/aidiy-piecar-events.service"} <= bt - direct)
-        self.assertIn("piecar_wifi/raspi/direct_app.py", direct - bt)
-        self.assertFalse(any(name.startswith("piecar_wifi/") for name in bt))
-        self.assertFalse(any(name.startswith("piecar_bt/") for name in direct))
+                         "piecar/raspi/機器/液晶.py", "piecar/raspi/piecar_history.py", "piecar/raspi/bluetooth.sha256",
+                         "piecar/raspi/piecar_gatt.py", "piecar/raspi/piecar_pairing.py",
+                         "piecar/raspi/piecar_camera.py", "piecar/raspi/piecar_stream.py"} <= payload)
+        self.assertTrue({"piecar/raspi/direct_app.py", "piecar/raspi/direct_dual.py",
+                         "piecar/raspi/direct_bluetooth.py", "piecar/raspi/direct_runtime.py",
+                         "piecar/raspi/runtime.json", "piecar/raspi/serve.py"} <= payload)

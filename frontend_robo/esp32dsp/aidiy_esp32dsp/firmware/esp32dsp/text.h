@@ -1,23 +1,59 @@
 // COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors. See LICENSE.
 #pragma once
 #include "receiver.h"
+#if defined(ARDUINO_ARCH_ESP32) || defined(AIDIY_TEST_TINFL)
+#define MINIZ_NO_ZLIB_COMPATIBLE_NAMES
+#include <miniz.h>
+#endif
 
 namespace aidiy {
 // フラッシュ中の字形を直接参照する。字形の並びは文字コードの昇順。
 struct Font {
   const uint8_t *index,*bits;
   unsigned side,count,stride;
+  size_t remaining=0;
+  bool packed=false;
+  unsigned loaded=~0u;
 
   bool open(const uint8_t *data,size_t length,unsigned face){
-    if(face>=3||length<16||memcmp(data,"ADJ1",4)!=0)return false;
+    if(face>=3||length<16)return false;
+    packed=memcmp(data,"ADZ1",4)==0;
+    if(!packed&&memcmp(data,"ADJ1",4)!=0)return false;
     const size_t offset=le32(data+4+face*4);
     if(offset<16||offset>length-4)return false;
     side=le16(data+offset);count=le16(data+offset+2);
     if(side<12||side>32||!count)return false;
     stride=(side*side+7)/8;
-    if(count>(length-offset-4)/(stride+3))return false;
+    if(count>(length-offset-4)/3)return false;
     index=data+offset+4;bits=index+3*count;
-    return true;
+    remaining=length-(bits-data);
+    return packed?4*((count+15)/16+1)<=remaining:count*stride<=remaining;
+  }
+  const uint8_t *glyph(unsigned id,Receiver &r){
+    if(id>=count)return nullptr;
+    if(!packed)return bits+id*stride;
+#if defined(ARDUINO_ARCH_ESP32) || defined(AIDIY_TEST_TINFL)
+    // 文字専用パケットでは画像用バッファの後半が空く。デコーダをスタックに載せない。
+    constexpr unsigned work=10240;
+    static_assert(work+4+sizeof(tinfl_decompressor)+16*128<=sizeof(r.pixels),"font work area");
+    auto inflater=reinterpret_cast<tinfl_decompressor*>((uintptr_t(r.pixels+work)+3)&~uintptr_t(3));
+    auto block=reinterpret_cast<uint8_t*>(inflater+1);
+    const unsigned group=id/16;
+    if(group!=loaded){
+      const auto a=le32(bits+group*4),b=le32(bits+group*4+4);
+      if(a>=b||b>remaining)return nullptr;
+      size_t n=b-a,expected=stride*(count-group*16<16?count-group*16:16),out=expected;
+      tinfl_init(inflater);
+      if(tinfl_decompress(inflater,bits+a,&n,block,block,&out,
+          TINFL_FLAG_PARSE_ZLIB_HEADER|TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF)!=TINFL_STATUS_DONE||
+          out!=expected||n!=b-a)return nullptr;
+      loaded=group;
+    }
+    return block+(id%16)*stride;
+#else
+    (void)r;
+    return nullptr;
+#endif
   }
   unsigned find(uint16_t code) const {
     unsigned left=0,right=count;
@@ -67,7 +103,8 @@ inline bool expandText(Receiver &r,const uint8_t *data,size_t length){
     for(unsigned i=begin;i<end;i++){
       const unsigned id=font.find(le16(text+2*i));
       const unsigned advance=font.advance(id,size);
-      const auto glyph=font.bits+id*font.stride;
+      const auto glyph=font.glyph(id,r);
+      if(!glyph)return false;
       for(unsigned y=0;y<size;y++){
         const unsigned row=((2*y+1)*font.side/(2*size))*font.side;
         for(unsigned x=0;x<advance;x++){

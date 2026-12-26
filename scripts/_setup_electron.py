@@ -265,7 +265,7 @@ def prepare_electron_binary(frontend_dir: Path, label: str, *, allow_download: b
             project_root = robo_root.parent
         for name in ("frontend_diag", "frontend_avatar", "frontend_aide/host", "frontend_aide/viewer",
                      "frontend_channels/discord", "frontend_channels/slack", "frontend_robo/tinybit/.tinybit",
-                     "frontend_robo/piecar_bt/.piecar", "frontend_robo/piecar_wifi/.piecar"):
+                     "frontend_robo/piecar/.piecar"):
             peer = project_root / name
             if peer.resolve() == frontend_dir.resolve():
                 continue

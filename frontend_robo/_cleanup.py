@@ -6,7 +6,7 @@ import sys
 sys.dont_write_bytecode = True
 from _robo_messages import ROBO_TITLE, error, header, info, ok
 from esp32dsp.tools import cleanup as cleanup_esp32dsp
-from _robo_targets import 対象引数, 対象確認, 選択処理, cleanup_piecar, cleanup_piecar_wifi
+from _robo_targets import 対象引数, 対象確認, 選択処理, cleanup_piecar
 from _setup import 製品, 環境, 専用か確認, 停止を確認, 所有印
 import _robo_launcher as launcher
 
@@ -46,7 +46,7 @@ if __name__ == "__main__":
         info("対象が選択されていないため、何も実行しません。")
         sys.exit(0)
     try:
-        選択処理(target, cleanup, cleanup_piecar, cleanup_piecar_wifi, cleanup_esp32dsp)
+        選択処理(target, cleanup, cleanup_piecar, cleanup_esp32dsp)
     except ValueError as 例外:
         error(f"クリーンアップに失敗しました: {例外}")
         sys.exit(1)

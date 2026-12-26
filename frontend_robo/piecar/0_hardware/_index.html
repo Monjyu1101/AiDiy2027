@@ -16,6 +16,7 @@
     <a href="#boards">基板の見分け方</a>
     <a href="#sensors">センサーとカメラ</a>
     <a href="#pins">端子一覧</a>
+    <a href="#lcd-v2">V2.0 液晶配線図</a>
     <a href="#next">次の準備</a>
   </nav>
 
@@ -28,8 +29,8 @@
     </figure>
     <p class="note"><a href="https://osoyoo.com/picture/pie_car_V4/1.jpg">OSOYOO 公式の完成写真 ↗</a> はカメラ付きの一例です。手元の車体とはセンサーの配置が違うことがあります。</p>
     <dl>
-      <dt>上段　Raspberry Pi と PWM HAT V1.0</dt>
-      <dd>USB 端子が並ぶ Raspberry Pi の型番を確認します。Wi-Fi 版は 4B 推奨で、5 は実機検証前です。その上の黒い拡張基板に「OSOYOO PWM HAT V1.0」と印刷されています。<a href="https://osoyoo.com/picture/pie_car_V4/3.jpg">拡張基板の写真 ↗</a></dd>
+      <dt>上段　Raspberry Pi と OSOYOO PWM HAT</dt>
+      <dd>Raspberry Pi は 4B 推奨で、5 は実機検証前です。拡張基板の印字と端子の配置を確認します。<a href="https://osoyoo.com/picture/single_board/2021002800_pwm_hat/2021002800-V2-4.jpg">V2.0 の公式写真 ↗</a>では右上に試作用の穴が並び、<a href="https://osoyoo.com/picture/pie_car_V4/3.jpg">V1.0 の公式写真 ↗</a>では専用の SPI 端子があります。</dd>
       <dt>下段　Model X</dt>
       <dd>モーターの配線をたどると、左右の車輪を動かす青い基板があります。<a href="https://osoyoo.com/picture/Arduino_robot_car/Parts/ModelX.jpg">Model X の写真 ↗</a> と印字・端子の並びを照合します。</dd>
     </dl>
@@ -46,7 +47,7 @@
       <dt>前端の下に並ぶ 5 つの点</dt>
       <dd><a href="https://osoyoo.com/2023/03/30/osoyoo-raspberry-pi-v4-0-car-lesson-2-line-tracking-python/">ラインセンサー ↗</a> が床の黒と白を読みます。車体の後ろから進行方向を見て、左端がリモコンの 1 桁目です。</dd>
       <dt>レンズと薄い帯状のケーブル</dt>
-      <dd>車載カメラは Pi のカメラ端子（CSI）につなぎます。端子とケーブルの型番・向きを確認します。両版ともカメラは固定です。接続時に超音波センサーが左、右、中央の順に動きます。</dd>
+      <dd>車載カメラは Pi のカメラ端子（CSI）につなぎます。端子とケーブルの型番・向きを確認します。カメラは固定です。接続時に超音波センサーが左、右、中央の順に動きます。</dd>
     </dl>
     <div role="note">超音波の ECHO 信号は Pi の入力で 3.3 V 以下になることを確認します。5 V の信号を GPIO に直結すると Pi が故障するおそれがあります。<a href="https://gpiozero.readthedocs.io/en/stable/api_input.html#distancesensor-hc-sr04">GPIO Zero の電圧に関する注意 ↗</a></div>
   </section>
@@ -62,12 +63,24 @@
         <tr><th scope="row">左右輪の出力</th><td>I²C の GPIO 2・3 経由で PCA9685 の 0・1 番</td></tr>
         <tr><th scope="row">ライン 5 点</th><td>左から GPIO 5・6・13・19・26</td></tr>
         <tr><th scope="row">超音波</th><td>TRIG（送信）は GPIO 20、ECHO（受信）は GPIO 21</td></tr>
-        <tr><th scope="row">超音波の首振り</th><td>両版とも PWM HAT の 15 番</td></tr>
+        <tr><th scope="row">超音波の首振り</th><td>PWM HAT の 15 番</td></tr>
         <tr><th scope="row">カメラ</th><td>CSI 端子</td></tr>
-        <tr><th scope="row">追加の液晶</th><td>SPI0 と GPIO 17・25。<a href="DIANN_ST7789.html">DIANN の配線案と表示例</a>（実機未確認）</td></tr>
+        <tr><th scope="row">追加の液晶</th><td>SPI0 と GPIO 17・25。<a href="#lcd-v2">V2.0 の配線図</a> ／ <a href="DIANN_ST7789.html#v1">V1.0 の配線図</a>（実機未確認）</td></tr>
       </tbody>
     </table>
-    <div class="links"><a href="https://osoyoo.com/2023/03/14/osoyoo-pwm-hat-v1-0/">PWM HAT の仕様 ↗</a><a href="../raspi/piecar_motor.py">モーターの実装</a><a href="../raspi/piecar_sensors.py">センサーの実装</a></div>
+    <div class="links"><a href="https://osoyoo.com/2025/09/11/osoyoo-pwm-hat-v2-0/">PWM HAT V2.0 ↗</a><a href="https://osoyoo.com/2023/03/14/osoyoo-pwm-hat-v1-0/">V1.0 ↗</a><a href="../raspi/piecar_motor.py">モーターの実装</a><a href="../raspi/piecar_sensors.py">センサーの実装</a></div>
+  </section>
+
+  <section id="lcd-v2">
+    <div class="tag">追加の液晶　｜　配線と点灯試験</div>
+    <h2>PWM HAT V2.0 と ST7789V の配線</h2>
+    <p>Pi を安全に終了して車体の電源を切り、バッテリーと USB 給電を外します。HAT は青いねじ端子を左下に置きます。液晶は<strong>裏面を手前にして端子を上</strong>にします。左端が白の BL、右端が黒の GND です。</p>
+    <figure>
+      <a href="DIANN_ST7789_PWM_HAT_V2.0配線図.svg"><img src="DIANN_ST7789_PWM_HAT_V2.0配線図.svg" width="1800" height="1470" loading="lazy" alt="V2.0 の上辺 40 ピンから液晶の裏面に 8 本を接続する点灯試験の図。白い BL は 1 kΩ 抵抗を通して物理 17 番へ。灰色の CS と緑の DC のみ上段。"></a>
+      <figcaption>図を押すと拡大できます。上段は灰の CS と緑の DC、下段は白の BL を含む 6 本です。</figcaption>
+    </figure>
+    <div role="note"><strong>点灯試験では白の BL に 1 kΩ の抵抗を直列に入れ、下段左から 9 本目の物理 17 番（3.3 V）へ。</strong> 青の SDA のすぐ左です。抵抗がなければ白線は外します。5 V にはつなぎません。赤線は物理 1 番（3.3 V）、黒線は物理 9 番（GND）です。下端の PWM 端子は使いません。</div>
+    <div class="links"><a class="primary" href="DIANN_ST7789.html#v2">配線を 1 本ずつ確認する →</a><a href="DIANN_ST7789.html#v2-pins">端子表</a><a href="DIANN_ST7789.html#v1">V1.0 用の図</a></div>
   </section>
 
   <section id="next">
@@ -75,8 +88,7 @@
     <h2>起動用の microSD カードを用意する</h2>
     <p>パソコンのリモコンとカードの種類をそろえます。両方を試す場合は、カードに版の名前を書いておくと見分けられます。</p>
     <div class="links next">
-      <a class="primary" href="../../piecar_bt/_index.html">Bluetooth 版の準備 →</a>
-      <a class="primary" href="../../piecar_wifi/_index.html">Wi-Fi Direct 版の準備 →</a>
+      <a class="primary" href="../準備と更新.html">PC と SD の準備 →</a>
     </div>
     <p>準備済みの方は <a href="../1_デモ_bluetooth/_index.html">1A　Bluetooth</a> または <a href="../1_デモ_wifi/_index.html">1B　Wi-Fi</a> の接続デモへ進みます。</p>
   </section>

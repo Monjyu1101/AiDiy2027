@@ -8,9 +8,10 @@ import sys
 from jsonschema import Draft202012Validator as Schema
 
 ROOT = Path(__file__).resolve().parents[1]
-CAR = ROOT.parent / "piecar_wifi"
+CAR = ROOT.parent / "piecar"
 sys.path.insert(0, str(ROOT))
 from robo_protocol import MAX_ID as ID_LIMIT, check as check_value, validate_definition, Fault
+from robo_log import FIELDS, LogReader
 from robo_modules import CHUNK, MAX_BYTES, METHODS, manifest, unbase64
 
 
@@ -94,7 +95,8 @@ def check(path, devices, counts, covered):
                 "listDevices": set(), "describeCommand": {"device", "command"}, "heartbeat": set(),
                 "executeCommand": {"device", "command", "params"}, "getActionStatus": {"device", "action"},
                 "renewAction": {"device", "action", "sync"}, "cancelAction": {"device", "action"},
-                "init": {"device", "sync"},
+                "init": {"device", "sync"}, "getLogs": set(),
+                "start": {"device", "sync"}, "stop": {"device"},
                 "getModuleStatus": {"device"},
                 "beginModuleUpdate": {"device", "info", "sync"},
                 "writeModuleChunk": {"device", "update", "offset", "data"},
@@ -103,15 +105,14 @@ def check(path, devices, counts, covered):
             }[method]
             if method == "heartbeat" and "seen" in msg:
                 fields.add("seen")
-            if method == "listDevices" and "page" in msg:
+            if method in ("listDevices", "getLogs") and "page" in msg:
                 fields.add("page")
-            if method == "listDevices" and "includeInit" in msg:
-                assert type(msg["includeInit"]) is bool
-                fields.add("includeInit")
-            if method == "listDevices" and "includeModules" in msg:
-                assert type(msg["includeModules"]) is bool
-                fields.add("includeModules")
-            if method == "init" or method in METHODS:
+            if method == "listDevices":
+                for key in ("includeInit", "includeModules", "includeLifecycle"):
+                    if key in msg:
+                        assert type(msg[key]) is bool
+                        fields.add(key)
+            if method in ("init", "start", "stop") or method in METHODS:
                 assert msg["device"] in devices
             if method == "beginModuleUpdate":
                 manifest(msg["info"], MAX_BYTES)
@@ -172,8 +173,20 @@ def check(path, devices, counts, covered):
                 assert set(item["commands"]) <= devices[dev].keys()
                 if "init" in item:
                     assert req.get("includeInit") is True and item["init"] is True
+                if "start" in item or "stop" in item:
+                    assert req.get("includeLifecycle") is True and item["start"] is True and item["stop"] is True
                 if "module" in item:
                     assert req.get("includeModules") is True and item["module"] is True
+        elif method == "getLogs":
+            assert data.keys() == {"page", "entries", "next"}
+            assert type(data["page"]) is int and data["page"] == req.get("page", 1)
+            assert 1 <= data["page"] <= 64 and isinstance(data["entries"], list)
+            assert data["next"] is None or (data["entries"] and data["next"] == data["page"] + 1 <= 64)
+            for row in data["entries"]:
+                assert tuple(row)[:4] == FIELDS
+                assert row["レベル"] in ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
+                assert all(isinstance(row[k], str) and 0 < len(row[k]) <= 64 for k in ("機器名", "イベント"))
+            assert LogReader(lambda: data["entries"]).read(1)["entries"] == data["entries"]
         elif method in METHODS:
             assert data.keys() == {"format", "maxBytes", "chunkBytes", "version", "sha", "highestVersion",
                                    "state", "update", "received"}
@@ -181,7 +194,7 @@ def check(path, devices, counts, covered):
             assert 0 <= data["version"] <= data["highestVersion"] <= ID_LIMIT
             assert re.fullmatch("[a-f0-9]{64}", data["sha"])
             assert 0 <= data["received"] <= data["maxBytes"]
-        elif method == "init":
+        elif method in ("init", "start", "stop"):
             assert data.keys() == {"devices"} and data["devices"].keys() <= devices.keys()
             assert data["devices"]
             for item in data["devices"].values():
@@ -220,7 +233,7 @@ def main():
     if not __debug__:
         raise RuntimeError("検査には通常モードの Python が必要です")
     future = parse((ROOT / "検証/命令定義例.json").read_text(encoding="utf-8"))
-    car = parse((ROOT.parent / "piecar/raspi/commands.json").read_text(encoding="utf-8"))
+    car = parse((CAR / "raspi/commands.json").read_text(encoding="utf-8"))
     assert not future.keys() & car.keys()
     devices = {**future, **car}
     check_vocabulary(devices)
@@ -242,7 +255,7 @@ def main():
     assert expected == covered, sorted(expected - covered)
     counts["commands"] = len(covered)
     assert all(counts[name] for name in METHODS)
-    assert all(counts[name] for name in "listDevices describeCommand heartbeat executeCommand getActionStatus renewAction cancelAction init stops".split())
+    assert all(counts[name] for name in "listDevices describeCommand heartbeat executeCommand getActionStatus renewAction cancelAction init start stop getLogs stops".split())
     print(dict(counts))
 
 

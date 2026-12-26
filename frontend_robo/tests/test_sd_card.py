@@ -38,7 +38,7 @@ class BuildOutput(unittest.TestCase):
              patch.object(sd, "command", side_effect=[b"/repo/_build_sd.py\n", b"/aidiy\n"]), \
              patch.object(sd.subprocess, "run") as execute, patch.object(sd, "verify"):
             class Image:
-                stem = "piecar_wifi"
+                stem = "piecar"
             sd.create_image("/repo/_build_sd.py", "/aidiy", Image(), "sources", replace=False)
             child = execute.call_args.kwargs["env"]
             self.assertEqual(child["WSLENV"], "AIDIY_OTHER/p:HTTPS_PROXY/u:NO_PROXY/u")
@@ -101,7 +101,7 @@ class Candidates(unittest.TestCase):
         drive = disk()
         drive["parts"].append(dict(letter="F", label="other"))
         with patch.object(win, "cards", return_value=[drive]), patch.object(sd, "metadata", return_value="a"*64):
-            result = card.list_cards(Path("piecar_wifi.img"))
+            result = card.list_cards(Path("piecar.img"))
         self.assertEqual(len(result["cards"]), 1)
         self.assertEqual(result["cards"][0]["drives"], "E: bootfs / F: other")
         self.assertNotIn("reader-path", json.dumps(result))
@@ -205,43 +205,40 @@ class DirectSetup(unittest.TestCase):
         with patch.dict(sys.modules, prepare_card=setup), patch.object(win, "selected", return_value=self.before), \
                 patch.object(card, "elevated") as write, patch.object(card, "setup_direct") as prepare:
             with self.assertRaises(ValueError):
-                card.write_and_setup("piecar_bt", "a", "b", Mock())
+                card.write_and_setup("other", "a", "b", Mock())
             setup.find_openssl.side_effect = FileNotFoundError()
             with self.assertRaises(FileNotFoundError):
-                card.write_and_setup("piecar_wifi", "a", "b", Mock())
+                card.write_and_setup("piecar", "a", "b", Mock())
             write.assert_not_called()
             setup.find_openssl.side_effect = None
             write.side_effect = ValueError("bad readback")
             with self.assertRaisesRegex(ValueError, "bad readback"):
-                card.write_and_setup("piecar_wifi", "a", "b", Mock())
+                card.write_and_setup("piecar", "a", "b", Mock())
             prepare.assert_not_called()
             write.side_effect = None
             prepare.side_effect = OSError("no mount")
             with self.assertRaisesRegex(ValueError, "イメージ照合済み.*初回設定"):
-                card.write_and_setup("piecar_wifi", "a", "b", Mock())
+                card.write_and_setup("piecar", "a", "b", Mock())
 
     def test_direct_only_accepts_provisioned_manual_drive(self):
         identity, sha = "a" * 64, "b" * 64
         with patch.object(card, "os") as system, patch.object(card, "elevated") as raw, \
                 patch.object(card, "write_and_setup") as setup, patch.object(card, "emit") as emit:
             system.name = "nt"
-            for action, product in (("write", "piecar_wifi"), ("write-setup", "piecar_wifi"),
-                                    ("write-setup-drive", "piecar_bt")):
+            for action, product in (("write", "piecar"), ("write-setup", "piecar"),
+                                    ("write-image", "piecar")):
                 self.assertEqual(card.main([action, product, identity, sha]), 2)
             raw.assert_not_called()
             setup.assert_not_called()
             emit.assert_not_called()
-            self.assertEqual(card.main(["write-setup-drive", "piecar_wifi", identity, sha]), 0)
+            self.assertEqual(card.main(["write-setup-drive", "piecar", identity, sha]), 0)
             setup.assert_called_once()
-            self.assertEqual(setup.call_args.args[:3], ("piecar_wifi", identity, sha))
+            self.assertEqual(setup.call_args.args[:3], ("piecar", identity, sha))
             emit.assert_called_once_with(done=True, configured=True, drive=True)
             raw.assert_not_called()
-            setup.reset_mock()
-            emit.reset_mock()
-            self.assertEqual(card.main(["write", "piecar_bt", identity, sha]), 0)
-            raw.assert_called_once()
-            setup.assert_not_called()
-            emit.assert_called_once_with(done=True)
+            with self.assertRaisesRegex(ValueError, "機種"):
+                card.main(["write-setup-drive", "other", identity, sha])
+            raw.assert_not_called()
 
 
 class FakeCard(BytesIO):
@@ -269,7 +266,7 @@ class Approval(unittest.TestCase):
         self.events = []
 
     def launch(self):
-        card.elevated("piecar_wifi", "a" * 64, "b" * 64, lambda *event: self.events.append(event))
+        card.elevated("piecar", "a" * 64, "b" * 64, lambda *event: self.events.append(event))
 
     def test_cancelled_approval_does_not_open_media(self):
         self.shell.ShellExecuteExW.return_value = False
@@ -312,10 +309,9 @@ class ImageAndWrite(unittest.TestCase):
         temporary = TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.home = Path(temporary.name).resolve()
-        self.image = sd.destination(self.home, "piecar_bt")
+        self.image = sd.destination(self.home, "piecar")
         self.image.parent.mkdir(parents=True)
-        self.assertEqual(self.image, self.home / "bin/piecar_bt/piecar_bt.img")
-        self.assertEqual(sd.destination(self.home, "piecar_wifi"), self.home / "bin/piecar_wifi/piecar_wifi.img")
+        self.assertEqual(self.image, self.home / "bin/piecar/piecar.img")
         header = bytearray(512)
         header[-2:] = b"\x55\xaa"
         for i, part in enumerate(sd.PARTITIONS):
@@ -324,7 +320,7 @@ class ImageAndWrite(unittest.TestCase):
         self.sha = sha256(self.content).hexdigest()
         self.image.write_bytes(self.content)
         self.manifest = self.image.with_suffix(".manifest.json")
-        self.info = dict(product="piecar_bt", format=sd.PRODUCTS["piecar_bt"], base_sha256=sd.SHA, image_sha256=self.sha)
+        self.info = dict(product="piecar", format=sd.PRODUCTS["piecar"], **sd.direct_protocol(), base_sha256=sd.SHA, image_sha256=self.sha)
         self.manifest.write_text(json.dumps(self.info), encoding="utf-8")
         self.image.with_suffix(".img.sha256").write_text(f"{self.sha}  {self.image.name}\n", encoding="utf-8")
         self.enterContext(patch.object(sd, "IMAGE_BYTES", len(self.content)))
@@ -351,7 +347,7 @@ class ImageAndWrite(unittest.TestCase):
             self.image.write_bytes(bytes(len(self.content)))
             with self.assertRaisesRegex(ValueError, "パーティション"):
                 card.write_card(self.image, "id", self.sha, Mock())
-            self.manifest.write_text(json.dumps(dict(self.info, product="piecar_wifi")), encoding="utf-8")
+            self.manifest.write_text(json.dumps(dict(self.info, product="other")), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "機種"):
                 card.write_card(self.image, "id", self.sha, Mock())
             lock.assert_not_called()
@@ -394,12 +390,9 @@ class ImageAndWrite(unittest.TestCase):
                 sd.verify(image)
 
     def test_direct_requires_matching_protocol_before_opening_target(self):
-        image = sd.destination(self.home, "piecar_wifi")
-        image.parent.mkdir(parents=True)
-        image.write_bytes(self.content)
-        image.with_suffix(".img.sha256").write_text(f"{self.sha}  {image.name}\n", encoding="utf-8")
+        image = self.image
         manifest = image.with_suffix(".manifest.json")
-        info = dict(self.info, product="piecar_wifi", format=sd.PRODUCTS["piecar_wifi"])
+        info = {k: v for k, v in self.info.items() if k not in ("protocol", "version")}
         current = dict(info, protocol="aidiy.robo", version="0.10.0")
         with patch.object(win, "locked_card") as lock:
             for data in (info, dict(current, protocol="other"), dict(current, version="0.9.0")):
@@ -409,25 +402,22 @@ class ImageAndWrite(unittest.TestCase):
                 message = str(failure.exception)
                 self.assertIn("情報がありません" if data is info else "一致しません", message)
                 self.assertIn("aidiy.robo 0.10.0", message)
-                self.assertIn("python _build.py --target piecar-wifi", message)
+                self.assertIn("python _build.py --target piecar", message)
                 self.assertNotIn("--replace", message)
             lock.assert_not_called()
         manifest.write_text(json.dumps(current), encoding="utf-8")
         self.assertEqual(sd.metadata(image), self.sha)
 
     def test_direct_rebuild_replaces_only_after_protocol_verification(self):
-        image = sd.destination(self.home, "piecar_wifi")
-        image.parent.mkdir(parents=True)
-        image.write_bytes(self.content)
-        image.with_suffix(".img.sha256").write_text(f"{self.sha}  {image.name}\n", encoding="utf-8")
-        info = dict(self.info, product=image.stem, format=sd.PRODUCTS[image.stem])
+        image = self.image
+        info = {k: v for k, v in self.info.items() if k not in ("protocol", "version")}
         image.with_suffix(".manifest.json").write_text(json.dumps(info), encoding="utf-8")
         before = {p: p.read_bytes() for p in image.parent.iterdir()}
-        entry = ROBO / "piecar_wifi/_build.py"
+        entry = ROBO / "piecar/_build.py"
         sources = "a" * 64
         self.enterContext(patch.object(sd, "source_digest", return_value=sources))
         with patch.object(sd, "create_image") as create:
-            with self.assertRaisesRegex(ValueError, "--target piecar-wifi"):
+            with self.assertRaisesRegex(ValueError, "--target piecar"):
                 sd.build(entry, self.home, image.stem, check=True)
             create.assert_not_called()
             sd.build(entry, self.home, image.stem)
@@ -451,7 +441,7 @@ class ImageAndWrite(unittest.TestCase):
             sd.build(entry, self.home, image.stem)
             create.assert_not_called()
         sd.build(entry, self.home, image.stem, check=True)
-        self.assertEqual(self.image.read_bytes(), self.content)
+        self.assertEqual(image.read_bytes(), self.content[:512] + b"B" * 512 + b"R" * 512)
 
 
 if __name__ == "__main__":

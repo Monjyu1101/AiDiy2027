@@ -20,7 +20,14 @@
 <h1>本体・USB・付属のmicroSD</h1>
 <p>対象は <b>ideaspark 2.8インチ IPS Touch版</b> です。付属カードの案内先にはタッチなしの資料もあるため、基板の印字と配線表を照合します。</p>
 <p class="links"><a href="メーカー資料/ピン参照.pdf">ピン参照 · 日本語PDF</a><a href="初回設定メモ.html">初回設定の控え</a><a href="Document.txt">付属SDの原文</a><a href="https://github.com/GJKJ/ESP3228LCD">メーカー配布ページ ↗</a></p>
-<aside>付属カードの <code>Document.txt</code> は配布先を示す81バイトの案内です。AiDiy版の起動・書き込みにSDカードは使いません。元のプログラムは本体のフラッシュにあります。</aside>
+<aside>付属カードの <code>Document.txt</code> は配布先を示す81バイトの案内です。AiDiy版では<a href="../2_デモ_display/_index.html#photo">フォトスタンド</a>で写真を読み取ります。通常の起動やUSB転送にカードは不要です。元のプログラムは本体のフラッシュにあります。</aside>
+<h2 id="flash">本体のフラッシュ容量</h2>
+<p>確認した本体は <b>16 MB（16,777,216バイト）</b> です。付属microSDとは別です。待受を3回タップして下へスクロールし、<a href="../2_デモ_display/ui-info.png">⑧ 機器状況</a>を開くと、現在のアプリとフォントの容量を確認できます。</p>
+<dl>
+<dt>アプリ 3 MiB</dt><dd>上限3,145,728バイト。圧縮した3書体、待受やタッチ画面の字形、アイコン、顔検出データを含みます。「アプリの空き」はここに追加できる容量です。</dd>
+<dt>その他 1 MiB</dt><dd>起動・設定用64 KiB、データ用896 KiB、障害時の記録用64 KiBです。</dd>
+<dt>未割り当て 12 MiB</dt><dd>現行の構成では未使用です。ここをアプリに使うには領域の配分と転送処理を変更する必要があります。</dd>
+</dl>
 <h2 id="backup">出荷時のバックアップ</h2>
 <p>手元の本体を出荷時の状態に戻したい場合は、初回の書き込み前に<a href="../3_プログラムガイド/_index.html#backup">フラッシュ全体を保存</a>します。バックアップは本体ごとに必要で、Git には含まれません。</p>
 <p>確認した個体では、付属microSDの <code>ESP32_出荷時バックアップ/</code> とPCの <code>0_hardware/出荷時バックアップ/</code> に <code>flash.bin</code> と照合用の <code>flash.sha256</code> を保管しています。<a href="初回設定メモ.html#backup">保存先と照合値を見る</a></p>
@@ -41,7 +48,8 @@
 </dl>
 <p class="links"><a href="../3_プログラムガイド/_index.html">転送手順へ →</a><a href="初回設定メモ.html#board">設定・出典</a><a href="../2_デモ_display/メーカーサンプル/ESP32_28LCD_TOUCH_SDCard/config.h">メーカーの配線定義</a></p>
 <details><summary>液晶の向きや色が合わないとき</summary>
-<p>AiDiy版はTFT_eSPIを使い、待受は回転0、横画面は回転1です。配線と色順、反転は <a href="../aidiy_esp32dsp/firmware/esp32dsp/build_opt.h">build_opt.h</a> にあります。<a href="../2_デモ_display/_index.html">テスト画像</a>で実機と見比べます。</p>
+<p>待受のアイコンが茶色く、Bluetooth ready が黄色なら、<a href="../2_デモ_display/_index.html#color">⑧「機器状況」の色見本</a>で赤と青を確認します。BGR（初期値）とRGBは本体で切り替えられます。</p>
+<p>AiDiy版はTFT_eSPIを使います。待受・メニュー・横表示は回転1（320×240）、縦表示は回転0（240×320）です。配線、色順の初期値、白黒の反転は <a href="../aidiy_esp32dsp/firmware/esp32dsp/build_opt.h">build_opt.h</a> にあります。<a href="../2_デモ_display/_index.html">テスト画像</a>で実機と見比べます。</p>
 <p>メーカーの液晶サンプルは回転2、初期の反転設定は有効です。メーカー版の色とタッチ補正は <a href="../3_プログラムガイド/メーカー資料/チュートリアル - はじめに.pdf#page=9">日本語説明書9ページ</a> を確認してください。AiDiy版は3回タップでメニューを開き、必要なときに<a href="../2_デモ_display/_index.html#touch">5点のタッチ補正</a>を行います。</p>
 </details>
 <aside class="caution">メーカーのSDテストと総合デモはカードの <code>/Document.txt</code> を書き直します。原本の控えを残し、試験には予備カードを使ってください。</aside>

@@ -1,13 +1,13 @@
 const test=require('node:test'), assert=require('node:assert/strict')
 const p=require('./ble.js')
-function simulated({cap=128, corrupt=false, afterWrite=()=>{},lostAck=false}={}){
+function simulated({cap=128, corrupt=false, afterWrite=()=>{},lostAck=false,legacy=false}={}){
   let size,mode,crc,state=0,pos=0,buffer,stops=0
   const offsets=[]
   const status={readValue:async()=>{const raw=new Uint8Array(4);raw[0]=p.VERSION;raw[1]=state;new DataView(raw.buffer).setUint16(2,pos,true);return new DataView(raw.buffer)}}
   const writer={writeValueWithResponse:async raw=>{
     if(raw.length>cap)throw Error('ATT MTU')
     const view=new DataView(raw.buffer,raw.byteOffset,raw.byteLength)
-    if(raw[0]===1){size=view.getUint16(2,true);crc=view.getUint32(4,true);mode=raw[1];state=1;pos=0;buffer=new Uint8Array(size)}
+    if(raw[0]===1){size=view.getUint16(2,true);crc=view.getUint32(4,true);mode=raw[1];state=legacy&&mode>6?4:1;pos=0;buffer=new Uint8Array(size)}
     if(raw[0]===2){const offset=view.getUint16(1,true);assert.equal(offset,pos);assert.equal(state,1);buffer.set(raw.subarray(3),pos);pos+=raw.length-3;offsets.push(offset);if(lostAck&&offset===0)throw Error('late response')}
     if(raw[0]===3){assert.equal(pos,size);state=corrupt||p.crc32(buffer)!==crc?4:3}
     if(raw[0]===4){stops++;state=0}
@@ -34,11 +34,43 @@ test('CRC32標準ベクトル、縦横・背景・文字色の合成が一致す
 })
 for(const cap of [20,128])test('縦横×単色/画像のBLE転送・表示ACK / GATT '+cap,async()=>{
   for(const mode of [1,2,3,4]){
-    const mock=simulated({cap}),bytes=Uint8Array.from({length:p.modeSize(mode).length},(_,i)=>i%251)
-    const progress=[];await p.send({...mock,mode,bytes,progress:(n,total)=>progress.push([n,total])})
+    const mock=simulated({cap,legacy:true}),bytes=Uint8Array.from({length:p.modeSize(mode).length},(_,i)=>i%251)
+    const progress=[];await p.send({...mock,mode,bytes,progress:(n,total,rows)=>{assert.equal(rows,0);progress.push([n,total])}})
     assert.deepEqual(mock.result().buffer,bytes);assert.equal(mock.result().state,3)
     assert.equal(mock.result().mode,mode)
     assert.deepEqual(progress.at(-1),[bytes.length,bytes.length]);assert.equal(new Set(mock.offsets).size,mock.offsets.length)
+  }
+})
+test('画像は2行ごとに背景と文字を合成でき、最後の2行は照合後に表示する',async()=>{
+  for(const cap of [20,128])for(const mode of [3,4]){
+    const {width,height,length}=p.modeSize(mode)
+    const bytes=Uint8Array.from({length},(_,i)=>(i*31+(i>>8))%256)
+    const original=bytes.slice(),mock=simulated({cap}),visible=[]
+    await p.send({...mock,mode,bytes,progress:(n,total,rows)=>{
+      assert.equal(total,length)
+      assert.equal(rows,Math.min(height-2,2*Math.floor((n-2)/(width*3/4))))
+      if(rows!==visible.at(-1))visible.push(rows)
+    }})
+    assert.deepEqual(visible,Array.from({length:height/2},(_,i)=>2*i))
+    const {buffer,mode:wire,state}=mock.result()
+    assert.equal(wire,mode+4);assert.equal(state,3);assert.equal(buffer.length,28802)
+    assert.deepEqual(bytes,original)
+    assert.deepEqual(buffer.slice(0,2),bytes.slice(0,2))
+    for(let i=0;i<height/2;i++){
+      const dst=2+i*width*3/4,photo=2+i*width/2,mask=19202+i*width/4
+      assert.deepEqual(buffer.slice(dst,dst+width/2),bytes.slice(photo,photo+width/2))
+      assert.deepEqual(buffer.slice(dst+width/2,dst+width*3/4),bytes.slice(mask,mask+width/4))
+    }
+  }
+})
+test('新しい画像方式を開始時に拒否された場合だけ従来の方式へ戻す',async()=>{
+  for(const legacy of [true,false]){
+    const starts=[]
+    const mock=simulated({legacy,corrupt:!legacy,afterWrite:raw=>{if(raw[0]===1)starts.push(raw[1])}})
+    const sending=p.send({...mock,mode:4,bytes:new Uint8Array(28802)})
+    if(legacy)await sending
+    else await assert.rejects(sending,/照合/)
+    assert.deepEqual(starts,legacy?[8,4]:[8])
   }
 })
 test('長い書き込みのACKだけ落ちても、確定済みバイトを重複送信しない',async()=>{
@@ -86,11 +118,11 @@ test('合成前の旧ファームウェアを受け入れない',async()=>{
   await assert.rejects(p.send({...mock,status:old,mode:1,bytes:new Uint8Array(9604)}),/一致しません/)
   assert.equal(mock.offsets.length,0)
 })
-test('タッチメニューとゲームの間は表示済みにせず、3回タップの案内を出す',async()=>{
+test('本体操作中は表示済みにせず、表示へ戻る方法を案内する',async()=>{
   const mock=simulated()
   const busy={readValue:async()=>new DataView(Uint8Array.of(p.VERSION,5,0,0).buffer)}
   for(const [mode,n] of [[5,16],[2,9604],[4,28802]]){
-    await assert.rejects(p.send({...mock,status:busy,mode,bytes:new Uint8Array(n)}),/3回タップ/)
+    await assert.rejects(p.send({...mock,status:busy,mode,bytes:new Uint8Array(n)}),/メニュー.*表示へ.*3回タップ/)
   }
   assert.equal(mock.offsets.length,0)
 })
@@ -117,6 +149,25 @@ test('Bluetoothの選択候補は本体の機器名と完全に一致するも�
   for(const method of ['NimBLEDevice::init','scanResponse.setName','tft.drawCentreString']){
     assert.ok(ino.includes(method+'(DEVICE_NAME'))
   }
+})
+test('BLE広告と接続後の種別はGeneric Displayで、PCの検索用UUIDと完全な機器名を維持する',()=>{
+  const fs=require('node:fs'),path=require('node:path')
+  const ino=fs.readFileSync(path.join(__dirname,'../firmware/esp32dsp/esp32dsp.ino'),'utf8')
+  assert.ok(ino.includes('SERVICE_UUID[]="'+p.SERVICE+'"'))
+  assert.match(ino,/DISPLAY_APPEARANCE\s*=\s*0x0140\s*;/)
+  const setup=ino.slice(ino.indexOf('void setup()'),ino.indexOf('void loop()'))
+  for(const call of ['ble_svc_gap_device_appearance_set(DISPLAY_APPEARANCE)',
+    'setConnectableMode(BLE_GAP_CONN_MODE_UND)','setDiscoverableMode(BLE_GAP_DISC_MODE_GEN)',
+    'ads->setAppearance(DISPLAY_APPEARANCE)','ads->addServiceUUID(SERVICE_UUID)',
+    'ads->enableScanResponse(true)','scanResponse.setName(DEVICE_NAME)','ads->setScanResponseData(scanResponse)','ads->start()']){
+    assert.ok(setup.includes(call),call)
+  }
+  const check=ino.match(/static void checkAdvertising\([^)]*\)\s*\{([\s\S]*?)\n\}/)[1]
+  assert.match(check,/!bleReady/)
+  assert.match(check,/ads->isAdvertising\(\)/)
+  assert.ok(check.includes('idle=displayLink.idle()'))
+  assert.match(check,/if\(idle&&!NimBLEDevice::getServer\(\)->getConnectedCount\(\)\)/)
+  assert.ok(ino.includes('checkAdvertising(millis())'))
 })
 test('自分の一覧で選んだ機器に限りJust Worksを1回許可し、PIN要求は断る',t=>{
   const {install}=require('./pairing.cjs')
@@ -181,17 +232,18 @@ test('表示保存・復元 IPC は製品のメイン画面だけに許可',()=>
   assert.deepEqual(calls,['load','saved'])
 })
 
-test('画面初期値・接続時の自動送信・手動送信時点の保存と再起動',async()=>{
+test('縦表示の手動送信後も、再起動時は内容を復元して横表示でプレビュー・自動送信する',async()=>{
   const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path')
   const renderer=fs.readFileSync(path.join(__dirname,'remote.js'),'utf8')
+  const fontData=await require('./fonts.cjs').load()
   const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVQIHWP4DwABBAEAIKgedQAAAABJRU5ErkJggg=='
-  const flush=async()=>{for(let n=0;n<12;n++)await Promise.resolve()}
+  const flush=()=>new Promise(resolve=>setImmediate(resolve))
   function boot(saved){
     const control=(props={})=>({dataset:{},addEventListener(){},...props})
     const landscape=control({value:'landscape',checked:true}),portrait=control({value:'portrait',checked:false})
-    const input=[landscape,portrait], fields=new Map(),canvases=[]
+    const input=[landscape,portrait], fields=new Map(),canvases=[],bands=[]
     function canvas(){
-      return control({getContext(){return {putImageData(data){this.shown=data},fillRect(){},fillText(){},
+      return control({getContext(){return {putImageData(data,...region){if(region.length===6)bands.push(region.slice(2))},fillRect(){},fillText(){},
         drawImage(){},measureText(text){return {width:text.length*8}},
         getImageData(_x,_y,w,h){return {data:new Uint8ClampedArray(w*h*4)}}}},toDataURL:()=>`data:image/png;base64,${png}`})
     }
@@ -204,7 +256,7 @@ test('画面初期値・接続時の自動送信・手動送信時点の保存�
     Object.assign(field('foreground'),{value:'#ffffff'})
     const font=field('font-size');Object.defineProperty(font,'valueAsNumber',{get(){return Number(font.value)}})
     font.value='28';field('sent').hidden=true
-    const document={getElementById:field,querySelector:()=>input.find(item=>item.checked),
+    const document={fonts:new Set(),getElementById:field,querySelector:()=>input.find(item=>item.checked),
       querySelectorAll:selector=>selector.includes('data-window')?[]:input,
       createElement:()=>{const item=canvas();canvases.push(item);return item}}
     const writes=[],saves=[],gatt={connected:false,async connect(){this.connected=true;return this},
@@ -212,22 +264,30 @@ test('画面初期値・接続時の自動送信・手動送信時点の保存�
         return {readValue:async()=>new DataView(Uint8Array.of(p.VERSION,0,0,0).buffer)}
       }}}}
     const options={wait:null,fail:false}
-    const api={本体更新案内(){},終了前(){},表示復元:async()=>saved,表示保存:async value=>saves.push(value)}
+    const api={本体更新案内(){},終了前(){},内蔵フォント:async()=>fontData,表示復元:async()=>saved,表示保存:async value=>saves.push(value)}
     vm.runInNewContext(renderer,{document,window:{リモコン:api},navigator:{bluetooth:{}},
-      setupRoboPicker:()=>async()=>({gatt,addEventListener(){}}),esp32dsp_protocol:{...p,send:async request=>{
+      FontFace:class{async load(){return this}},esp32dsp_text:require('./text.js'),
+      setupRoboPicker:()=>async(_,request)=>{
+        options.search=structuredClone(request)
+        return {gatt,addEventListener(){}}
+      },esp32dsp_protocol:{...p,send:async request=>{
         writes.push(request.mode)
+        options.progress?.(request.progress)
         if(options.wait)await options.wait
         if(options.fail)throw Error('fixture')
       }}, ImageData:class{constructor(data,w,h){Object.assign(this,{data,w,h})}},
       setTimeout,clearTimeout,AbortController,Blob,atob,btoa,
       createImageBitmap:async()=>({width:16,height:16,close(){}})})
-    return {field,landscape,portrait,writes,saves,options}
+    return {field,landscape,portrait,writes,saves,options,bands}
   }
   const app=boot(null)
   await flush()
   assert.equal(app.field('connect').disabled,false)
+  assert.equal(app.landscape.checked,true)
+  assert.equal(app.field('draft-size').textContent,'横 · 320 × 240')
   await app.field('connect').onclick()
-  assert.deepEqual(app.writes,[2]);assert.deepEqual(app.saves,[])
+  assert.deepEqual(app.options.search,{filters:[{services:[p.SERVICE]}]})
+  assert.deepEqual(app.writes,[6]);assert.deepEqual(app.saves,[])
   assert.match(app.field('sent-size').textContent,/320 × 240/)
   app.field('image').files=[{type:'image/png',name:'色.png',size:100}]
   app.field('image').onchange();await flush()
@@ -245,26 +305,55 @@ test('画面初期値・接続時の自動送信・手動送信時点の保存�
   assert.equal(app.saves[0].scene.text,'保存する文')
   assert.equal(app.saves[0].scene.image,png)
   assert.equal(app.saves[0].scene.fontSize,42)
+  assert.equal(app.saves[0].scene.orientation,'portrait')
   assert.equal(app.saves[0].frame.mode,3)
   app.options.fail=true
+  // 送信中は右枠の受信済みの行だけが変わり、照合エラー時に直前の縦表示へ戻る。
+  app.landscape.checked=true;app.portrait.checked=false
+  app.field('image').onchange();await flush()
+  app.options.progress=progress=>{
+    progress(125,28802,0)
+    assert.equal(app.field('sent').width,240)
+    progress(250,28802,2);progress(375,28802,2);progress(500,28802,4)
+    assert.deepEqual(app.bands,[[0,0,320,2],[0,2,320,2]])
+    assert.equal(app.field('sent').width,320)
+    assert.match(app.field('sent-size').textContent,/転送中/)
+  }
   await app.field('send').onclick()
+  assert.match(app.field('detail').textContent,/fixture/)
+  assert.equal(app.field('sent-size').textContent,'縦 · 240 × 320')
+  assert.equal(app.field('sent').width,240)
   assert.equal(app.saves.length,1)
   const restarted=boot(app.saves[0])
   await flush()
   assert.equal(restarted.field('message').value,'保存する文')
   assert.equal(restarted.field('image-name').textContent,'色.png')
-  assert.equal(restarted.portrait.checked,true)
+  assert.equal(restarted.field('font-size').value,'42')
+  assert.equal(restarted.landscape.checked,true)
+  assert.equal(restarted.portrait.checked,false)
+  assert.equal(restarted.field('draft-size').textContent,'横 · 320 × 240')
   assert.equal(restarted.field('sent').hidden,true)
+  const firstFailed=boot(app.saves[0])
+  await flush()
+  firstFailed.options.progress=progress=>progress(250,28802,2)
+  firstFailed.options.fail=true
+  await firstFailed.field('connect').onclick()
+  assert.equal(firstFailed.field('sent').hidden,true)
+  assert.equal(firstFailed.field('product-view').hidden,false)
+  assert.equal(firstFailed.field('sent-size').textContent,'未表示')
+  assert.deepEqual(firstFailed.saves,[])
   await restarted.field('connect').onclick()
-  assert.deepEqual(restarted.writes,[3])
-  assert.match(restarted.field('sent-size').textContent,/240 × 320/)
-  assert.equal(restarted.field('product-image').hidden,true)
+  assert.deepEqual(restarted.writes,[4])
+  assert.equal(restarted.field('sent-size').textContent,'横 · 320 × 240')
+  assert.deepEqual(restarted.saves,[])
+  assert.equal(app.saves[0].scene.orientation,'portrait')
+  assert.equal(restarted.field('product-view').hidden,true)
   await restarted.field('connect').onclick()
-  assert.equal(restarted.field('product-image').hidden,false)
+  assert.equal(restarted.field('product-view').hidden,false)
   assert.equal(restarted.field('sent').hidden,true)
 })
 
-test('入力プレビューと本体表示が上段、接続は右、編集欄は下段',()=>{
+test('入力プレビューと本体表示が上段、編集欄は下段、送信ボタンは案内と進捗の右端',()=>{
   const fs=require('node:fs'),path=require('node:path')
   const html=fs.readFileSync(path.join(__dirname,'index.html'),'utf8')
   const left=html.indexOf('id="preview"'),right=html.indexOf('id="sent"'),connect=html.indexOf('id="connect"')
@@ -272,18 +361,30 @@ test('入力プレビューと本体表示が上段、接続は右、編集欄�
   assert.ok(left>0&&left<right&&right<connect&&connect<editor)
   assert.match(html.slice(right,editor),/id="connect"[\s\S]*?<\/section>/)
   assert.match(html,/id="product-image".*?src="assets\/ideaspark-esp32-touch.svg"/)
+  assert.match(html,/<input[^>]*name="orientation"[^>]*value="landscape"[^>]*checked/)
+  assert.doesNotMatch(html,/<input[^>]*name="orientation"[^>]*value="portrait"[^>]*checked/)
+  const bar=html.match(/<div class="send-bar">([\s\S]*?)<\/div>/)
+  assert.deepEqual([...bar[1].matchAll(/id="([^"]+)"/g)].map(match=>match[1]),['detail','progress','send'])
 })
 
-test('付属カードのURLをPCのメーカー資料と本体の待受に残し、送信文には入れない',()=>{
+test('PCのメーカー資料は付属カードのURL、横向きの待受はAiDiyのURLとQR。送信文には入れない',()=>{
   const fs=require('node:fs'),path=require('node:path')
   const read=name=>fs.readFileSync(path.join(__dirname,name),'utf8')
   const url=read('../../0_hardware/Document.txt').trim().split(/\s+/).at(-1)
   assert.equal(url,'www.github.com/GJKJ/ESP3228LCD')
   const html=read('index.html')
+  const product=html.match(/<div id="product-view">([\s\S]*?)<\/div>/)
+  assert.ok(html.indexOf('id="sent-title"')<product.index)
+  assert.match(product[1],/id="product-image"[\s\S]*data-window="メーカー資料"/)
   const link=html.match(/<button[^>]+data-window="メーカー資料"[^>]*>([\s\S]*?)<\/button>/)
   assert.ok(link?.[1].includes(url))
   assert.match(html,/<textarea[^>]+id="message"[^>]*>Hello World!<\/textarea>/)
   const sketch=read('../firmware/esp32dsp/esp32dsp.ino')
   const idle=sketch.match(/static void idleScreen\([^)]*\)\s*\{([\s\S]*?)\n\}/)
-  assert.ok(idle?.[1].includes('drawCentreString("'+url+'"'))
+  assert.ok(idle?.[1].includes('panel.orient(tft,true)'))
+  assert.ok(idle?.[1].includes('drawBoot(panel.view,y,aidiy_boot_logo,DEVICE_NAME,status,photos,problem)'))
+  const boot=read('../firmware/esp32dsp/boot.h')
+  assert.ok(boot.includes('PROJECT_URL[]="https://github.com/Monjyu1101/AiDiy2027"'))
+  assert.ok(boot.includes('PROJECT_QR[29]'))
+  assert.ok(!boot.includes(url))
 })

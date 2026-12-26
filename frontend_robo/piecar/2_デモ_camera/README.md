@@ -7,11 +7,11 @@
 | [1A Bluetooth](../1_デモ_bluetooth/_index.html) | 直前の画像に「操作中」と表示 | PC の映像を表示 |
 | [1B Wi-Fi Direct](../1_デモ_wifi/_index.html#direct) | 走行中も更新 | PC の映像と車載映像の小窓を同時に表示 |
 
-## Wi-Fi Direct 版
+## Wi-Fi Direct 接続
 
-操作と映像は別の接続です。走行には新しい車載映像が必要です。外部カメラを選んだ場合は、両方の映像が届いていることを確認します。[受信状態の見方](../../piecar_wifi/aidiy_piecar_wifi/_index.html#camera) ／ [映像待ちの確認](../../piecar_wifi/aidiy_piecar_wifi/_index.html#trouble)
+操作と映像は別の接続です。走行には新しい車載映像が必要です。外部カメラを選んだ場合は、両方の映像が届いていることを確認します。[受信状態の見方](../aidiy_piecar/_index.html#camera) ／ [映像待ちの確認](../aidiy_piecar/_index.html#trouble)
 
-## Bluetooth 版の軽量プレビュー
+## Bluetooth 接続の軽量プレビュー
 
 Bluetooth接続中に「車載カメラ」を選ぶと、最大160×100のカラーJPEGをBLE通知で自動更新します。画像データは1枚最大1,500バイト（暗号化・分割の付加情報を除く）で、通信容量が小さいときはさらに縮小します。最後の表示から3.5秒で初期表示に戻り、次の画像が届くと表示を再開します。固定フレームレートではありません。
 
@@ -23,13 +23,7 @@ Bluetooth接続中に「外部カメラ」タブを選ぶと、PCのカメラを
 
 ### Piの準備
 
-公式 [Raspberry Pi OS カメラガイド](https://www.raspberrypi.com/documentation/accessories/camera-software.html) に従い、カメラ配線と `rpicam-vid` と `rpicam-still` の認識をモーター電源を切った状態で確認してください。手動導入時は [Pi 側の BLE プログラム](../../piecar_bt/aidiy_piecar_bt/raspi/piecar_ble.py) があるフォルダで、公式Pi OSのPython 3.11以上を使い、Pi側の仮想環境へ `requirements-runtime.txt` を入れてから起動します。
-
-```sh
-.venv/bin/python piecar_ble.py --peer AA:BB:CC:DD:EE:FF --camera
-```
-
-アドレスはPi側でペアリング・信頼設定した実際のPCのものに置き換えます。`--camera` なしでは画像サービスを公開しません。画像サービスがある場合、`CI#` を通知しない機体では操作を開始しません。`CJ#` と `CI#` を通知する構成では連続プレビューを使用します。失敗時は同じ方式で一度再試行し、続けて失敗したら映像を停止します。「映像を再開」で連続プレビューを再開できます。JPEGはディスクに保存しません。切断または映像停止で取得を終了します。
+公式 [Raspberry Pi OS カメラガイド](https://www.raspberrypi.com/documentation/accessories/camera-software.html) に従い、カメラ配線と `rpicam-vid` と `rpicam-still` の認識をモーター電源を切った状態で確認してください。[専用 SD](../準備と更新.html) では [Bluetooth の受信処理](../raspi/direct_bluetooth.py) と [GATT サービス](../raspi/piecar_gatt.py) を起動します。画像はディスクに保存しません。
 
 ### 静止画だけを提供する機器の受信側仕様
 

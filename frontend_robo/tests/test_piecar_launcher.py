@@ -13,10 +13,8 @@ from unittest.mock import Mock, patch
 
 ROBO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROBO))
-sys.path.insert(0, str(ROBO / "piecar_bt/aidiy_piecar_bt"))
 import _robo_launcher as launcher
 import _robo_targets as common
-import launch
 
 
 class Launcher(unittest.TestCase):
@@ -25,10 +23,10 @@ class Launcher(unittest.TestCase):
     def test_setup_installs_commands_and_cleanup_only_removes_owned(self):
         with tempfile.TemporaryDirectory(prefix="AiDiy テスト ") as directory:
             home = Path(directory).resolve()
-            root = home / "piecar_bt"
-            shutil.copytree(ROBO / "piecar", home / "piecar", ignore=shutil.ignore_patterns(".piecar", ".piecar.lock"))
+            root = home / "piecar"
+            shutil.copytree(ROBO / "protocol", home / "protocol")
             shutil.copytree(ROBO / "desktop", home / "desktop")
-            shutil.copytree(ROBO / "piecar_bt", home / "piecar_bt",
+            shutil.copytree(ROBO / "piecar", home / "piecar",
                             ignore=shutil.ignore_patterns(".piecar", ".piecar.lock", "__pycache__"))
             work = root / ".piecar"
             exe = common._python(work, root)
@@ -57,11 +55,11 @@ class Launcher(unittest.TestCase):
                         patch.object(common, "install_piecar", side_effect=mock_electron), \
                         patch.object(common, "prepare_piecar_photo", return_value=False):
                     common.setup_piecar(root)
-                shared = home / ".local/bin/aidiy_piecar_bt"
-                project = helper.launcher_directory("aidiy_piecar_bt") / "aidiy_piecar_bt"
+                shared = home / ".local/bin/aidiy_piecar"
+                project = helper.launcher_directory("aidiy_piecar") / "aidiy_piecar"
                 for path in (project, shared):
                     checked = real_run([path, "--check"], cwd=home, check=True, capture_output=True, text=True)
-                    self.assertEqual(checked.stdout.strip(), "aidiy_piecar_bt / Electron 44.13.2")
+                    self.assertEqual(checked.stdout.strip(), "aidiy_piecar / Electron 44.13.2")
                     result = real_run([path, "--diagnostics"], cwd=home, check=True, capture_output=True, text=True)
                     self.assertFalse(json.loads(result.stdout)["vehicle_control"])
                 # A command replaced by a different checkout must not be removed.
@@ -101,14 +99,14 @@ class Launcher(unittest.TestCase):
             shutil.copytree(ROBO / "desktop", home / "desktop")
             with patch.object(Path, "home", return_value=home):
                 for program, product, env in (("aidiy_tinybit","tinybit",".tinybit"),
-                                              ("aidiy_piecar_bt","piecar_bt",".piecar"),
+                                              ("aidiy_piecar","piecar",".piecar"),
                                               ("aidiy_esp32dsp","esp32dsp",".esp32dsp")):
                     root = home / product
                     shutil.copytree(ROBO / product / program / "remote", root / program / "remote")
-                    if program == "aidiy_piecar_bt":
+                    if program == "aidiy_piecar":
                         shutil.copytree(ROBO / "piecar/assets", home / "piecar/assets")
-                        (home / "protocol").mkdir()
-                        shutil.copy(ROBO / "protocol/robo_time.js", home / "protocol")
+                        shutil.copytree(ROBO / "protocol", home / "protocol")
+                        shutil.copytree(ROBO / "piecar/raspi", home / "piecar/raspi")
                         shutil.copy(ROBO / "piecar/sd_image.py", home / "piecar")
                     if program == "aidiy_esp32dsp":
                         shutil.copytree(ROBO / "fonts", home / "fonts")
@@ -143,7 +141,7 @@ class Launcher(unittest.TestCase):
                     self.assertEqual(invoke("--invalid").returncode, 2)
                     launcher.remove(home / "different", program, helper=helper)
                     self.assertTrue(project.exists() and shared.exists())
-                    other_entry = launcher._entry(home / "piecar", program)
+                    other_entry = launcher._entry(home / "other", program)
                     other = launcher._content(other_entry, helper, windows=os.name == "nt")
                     shared.write_text(other, encoding="utf-8")
                     helper.launcher_directory.reset_mock()
@@ -153,11 +151,8 @@ class Launcher(unittest.TestCase):
                     self.assertEqual(shared.read_text(encoding="utf-8"), other)
             self.assertFalse(any(c.args[0] == home / ".local/bin" for c in helper.remove_launcher_path.call_args_list))
 
-    def test_pc_launch_only_calls_the_local_remote(self):
-        # PC側はローカルのElectron。PiのBLE起動・ファイル配信・SD書き込みは行わない。
-        for flags in ([], ["--check"], ["--diagnostics"]):
-            with self.subTest(flags=flags), patch.object(sys, "argv", ["aidiy_piecar_bt", *flags]), \
-                    patch.object(shutil, "which", return_value="node"), \
-                    patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as run:
-                self.assertEqual(launch.main(), 0)
-                run.assert_called_once_with(["node", launch.ROOT / "remote/launch.cjs", *flags], check=False)
+    def test_single_pc_launcher_points_to_local_electron(self):
+        shell = (ROBO / "aidiy_piecar").read_text(encoding="utf-8")
+        self.assertIn(')/piecar/aidiy_piecar/remote/launch.cjs" "$@"', shell)
+        self.assertEqual([p for p in launcher.PROGRAMS if p.startswith("aidiy_piecar")], ["aidiy_piecar"])
+        self.assertTrue(launcher._entry(ROBO / "piecar", "aidiy_piecar").is_file())

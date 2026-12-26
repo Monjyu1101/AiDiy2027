@@ -41,12 +41,12 @@
 </head>
 <body>
 <main id="top">
-  <header><a href="../_index.html">← PieCar 総合ガイド</a><b>Bluetooth・Direct 共通　｜　運転</b></header>
+  <header><a href="../_index.html">← PieCar 総合ガイド</a><b>Bluetooth・Wi-Fi Direct 共通　｜　運転</b></header>
   <h1>運転と停止のしくみ</h1>
   <p class="lead">左折と左回転は、左の車輪の動きが違います。キーの配置を見ながら確かめましょう。下の練習では、車体につながずに距離と黒線の値を変えられます。</p>
   <nav aria-label="このページの目次">
     <a href="#remote">キーの配置</a>
-    <a href="#sensors">停止条件を試す</a>
+    <a href="#sensors">減速・停止を試す</a>
     <a href="#stop">停止操作</a>
     <a href="#speed">速度設定</a>
   </nav>
@@ -68,10 +68,10 @@
 
   <section id="sensors">
     <div class="tag">練習　｜　実機不要</div>
-    <h2>どんなときに止まる？</h2>
+    <h2>どんなときに減速・停止する？</h2>
     <p>ラインセンサーは車体の後ろから進行方向に向かって左から 5 点。黒は <b>1</b>、白は <b>0</b>、読めない点は <b>−</b> です。</p>
     <div id="demo" hidden>
-      <p>距離を 2 cm に近づけたり、5 点すべてを黒にしたりしてみましょう。ここで変わるのは説明の表示だけです。</p>
+      <p>距離を 2 cm に近づけたり、ラインの 1 点だけを黒にしたりしてみましょう。ここで変わるのは説明の表示だけです。</p>
       <div class="links">
         <label for="distance"><b>前方距離</b></label>
         <input id="distance" type="range" min="1" max="20" step="0.5" value="12">
@@ -88,11 +88,12 @@
       <output id="result" aria-live="polite" aria-atomic="true"><b id="reading"></b><span id="reason"></span></output>
     </div>
     <table>
-      <thead><tr><th scope="col">センサーの値</th><th scope="col">通常走行での停止判定</th></tr></thead>
+      <thead><tr><th scope="col">センサーの値</th><th scope="col">走行中の判定</th></tr></thead>
       <tbody>
-        <tr><th scope="row"><code>11111</code></th><td>全点が黒。後退も含めて全方向が止まります。</td></tr>
-        <tr><th scope="row">前方 2 cm 以内</th><td>全点黒でなければ後退以外が止まります。後方の距離は測っていません。</td></tr>
-        <tr><th scope="row">未取得</th><td>Wi-Fi 版は距離かラインの読み取りが欠けると走行を止めます。Bluetooth 版は取得できた値で判定します。</td></tr>
+        <tr><th scope="row">ラインに 1 がある</th><td>黒が 1 点でも 5 点でも、左右の推力の絶対値を最大 0.2 に抑えます。</td></tr>
+        <tr><th scope="row">前方 2 cm 以内</th><td>後退以外が止まります。後方の距離は測っていません。</td></tr>
+        <tr><th scope="row">距離が未取得</th><td>直近 5 回とも欠測なら推力を最大 0.2 に抑えます。</td></tr>
+        <tr><th scope="row">ラインが未取得</th><td>未取得の点があると走行を停止します。</td></tr>
       </tbody>
     </table>
     <div role="note">センサーは接触や転落を確実に防ぐ装置ではありません。実車用 SD では、車両ブート時に少し車輪が動きます。この起動確認にはセンサーの判定を使いません。</div>
@@ -100,41 +101,41 @@
 
   <section id="stop">
     <h2>停止操作を使い分ける</h2>
-    <p>どちらの版でも指を離すか「停止」を押します。走行中は約 1 秒ごとに押下状態を送り、更新が途切れると Pi 側で約 2 秒以内に停止するしくみです。通信確認だけで走行時間は延びません。</p>
+    <p>どちらの接続方式でも指を離すか「停止」を押します。走行中は約 1 秒ごとに押下状態を送り、更新が途切れると Pi 側で約 2 秒以内に停止するしくみです。通信確認だけで走行時間は延びません。</p>
     <dl>
-      <dt>Bluetooth 版</dt>
+      <dt>Bluetooth</dt>
       <dd><kbd>Space</kbd> と <kbd>Esc</kbd> で走行を停止します。車載映像は押している間止まるため、車体と周囲を直接確認します。</dd>
-      <dt>Wi-Fi Direct 版</dt>
+      <dt>Wi-Fi Direct</dt>
       <dd><kbd>Space</kbd> は走行停止、<kbd>Esc</kbd> は全体停止、<kbd>Shift</kbd> ＋ <kbd>Esc</kbd> は強制停止です。強制停止した接続では再発進できません。映像や操作通信が途切れても停止します。</dd>
     </dl>
     <p>停止後は原因を確認してから押し直します。車輪の動きを目で確かめ、いつでも電源を切れる状態にしてください。</p>
   </section>
 
   <section id="speed">
-    <h2>低速・中速・高速の設定</h2>
-    <p>初期値は低速 25%、中速 28%、高速 31% です。これはモーターに送る出力率（PWM）です。電池や路面で実際の速さは変わり、初期値は実走行では未調整です。</p>
+    <h2>前進速度の設定</h2>
+    <p>低速・中速・高速を選べるのは前進（↑・W）です。後退、左折、右折、左回転、右回転は低速に固定されます。減速・停止条件はどの速度でも優先されます。</p>
+    <p>初期値は低速 30%、中速 60%、高速 90% です。これはモーターに送る出力率（PWM）です。電池や路面で実際の速さは変わり、初期値は実走行では未調整です。</p>
     <details>
       <summary>出力率を変更する場合</summary>
       <p>BT と Direct の両方が接続時に <code>~/.aidiy/frontend_robo/piecar_speed.json</code> を読み込みます。初回は次の内容で作成されます。</p>
       <pre><code>{
-  "低速": 25,
-  "中速": 28,
-  "高速": 31
+  "低速": 30,
+  "中速": 60,
+  "高速": 90
 }</code></pre>
-      <p>停止して切断後に、1 から 31 の整数で低速から順に大きくなるよう指定し、再接続します。値が重複するなど設定に誤りがあると接続は中止されます。両版ともリモコンでの走行に使い、接続前の起動動作には使いません。</p>
+      <p>停止して切断後に、1 から 100 の整数で低速から順に大きくなるよう指定し、再接続します。値が重複するなど設定に誤りがあると接続は中止されます。ブート確認はどちらも固定の 30% です。</p>
     </details>
   </section>
 
   <div class="links next">
-    <a href="../../piecar_bt/aidiy_piecar_bt/_index.html">Bluetooth リモコンへ</a>
-    <a href="../../piecar_wifi/aidiy_piecar_wifi/_index.html">Wi-Fi Direct リモコンへ</a>
+    <a href="../aidiy_piecar/_index.html#remote">リモコンの操作へ</a>
   </div>
   <script>
     // 解説用。車体やリモコンには接続しない。
     const get = id => document.getElementById(id);
     const distance = get("distance");
     const unknown = get("unknown");
-    const initial = "00100";
+    const initial = "00000";
     const points = Array.from(initial);
     const colors = { "0": "白", "1": "黒", "-": "未取得" };
     const buttons = ["左端", "左", "中央", "右", "右端"].map((name, i) => {
@@ -151,7 +152,7 @@
 
     function update() {
       const lines = points.join("");
-      const black = lines === "11111";
+      const slow = unknown.checked || lines.includes("1");
       const near = !unknown.checked && distance.valueAsNumber <= 2;
       distance.disabled = unknown.checked;
       get("value").textContent = unknown.checked ? "未取得" : distance.valueAsNumber.toFixed(1) + " cm";
@@ -162,12 +163,12 @@
         button.setAttribute("aria-label", button.firstChild.data + " " + value + "　" + colors[value]);
       });
       get("reading").textContent = lines;
-      const missing = unknown.checked || lines.includes("-");
-      get("result").classList.toggle("blocked", black || near || missing);
-      get("reason").textContent = black ? "全点が黒のため、全方向で停止します。" :
-        missing ? "未取得の値があります。Wi-Fi 版は停止し、Bluetooth 版は取得できた値で判定します。" :
-        near ? "前方 2 cm 以内のため、後退以外は停止します。" :
-        "距離とラインによる停止条件には該当しません。";
+      const missing = lines.includes("-");
+      get("result").classList.toggle("blocked", slow || near || missing);
+      get("reason").textContent = missing ? "ラインに未取得の点があるため停止します。" :
+        near ? "前方 2 cm 以内のため、後退以外は停止します。" + (slow ? "後退の推力も最大 0.2 です。" : "") :
+        slow ? (unknown.checked ? "距離が未取得" : "ラインに黒を検出") + "のため、推力を最大 0.2 に抑えます。" :
+        "距離とラインによる減速・停止条件には該当しません。";
     }
     distance.oninput = unknown.onchange = update;
     get("black").onclick = () => { points.fill("1"); update(); };

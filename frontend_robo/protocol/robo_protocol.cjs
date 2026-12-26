@@ -87,7 +87,7 @@ function client(send, fail, timeout=750) {
     return new Promise((resolve,reject)=>{
       if(closed) throw Error("Session closed");
       if(!isObject(fields) || "id" in fields || "method" in fields) throw Error("Invalid fields");
-      if(next===Number.MAX_SAFE_INTEGER || pending.size>=(priority?16:15)) {
+      if(next===Number.MAX_SAFE_INTEGER || pending.size>=(priority || method==="stop" ? 16 : 15)) {
         abort("制御の送信待ち・停止");
         throw Error("Too many requests");
       }
@@ -119,7 +119,7 @@ function validName(s) {
     s.normalize("NFC")===s && s.trim()===s && !/\p{Cc}/u.test(s);
 }
 
-async function discover(rpc,onFirstPage,{includeInit=false,includeModules=false}={}) {
+async function discover(rpc,onFirstPage,{includeInit=false,includeModules=false,includeLifecycle=false}={}) {
   const devices=Object.create(null), pages=new Set([1]);
   let info, page;
   do {
@@ -128,12 +128,13 @@ async function discover(rpc,onFirstPage,{includeInit=false,includeModules=false}
     for(;;) {
       try {
         data=await rpc.request("listDevices",{...fields,...(includeInit?{includeInit:true}:{}),
-          ...(includeModules?{includeModules:true}:{})});
+          ...(includeModules?{includeModules:true}:{}),...(includeLifecycle?{includeLifecycle:true}:{})});
         break;
       } catch(error) {
         // 一覧の未対応項目だけを外す。更新要求の再送や署名方式の切替はしない。
         if(page || !(error instanceof Rejected) || error.code!=="INVALID_REQUEST") throw error;
-        if(includeModules) includeModules=false;
+        if(includeLifecycle) includeLifecycle=false;
+        else if(includeModules) includeModules=false;
         else if(includeInit) includeInit=false;
         else throw error;
       }
@@ -153,6 +154,7 @@ async function discover(rpc,onFirstPage,{includeInit=false,includeModules=false}
     for(const [name,item] of Object.entries(data.devices)) {
       const expected=["language","commands"];
       if(includeInit && item?.init===true) expected.push("init");
+      if(includeLifecycle && item?.start===true && item?.stop===true) expected.push("start","stop");
       if(includeModules && item?.module===true) expected.push("module");
       if(!validName(name) || Object.hasOwn(devices,name) || !keys(item,expected) ||
          !validName(item.language) ||

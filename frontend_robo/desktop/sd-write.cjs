@@ -3,7 +3,6 @@ const {randomUUID} = require('node:crypto')
 const path = require('node:path')
 const {createInterface} = require('node:readline')
 
-const IMAGER = 'https://www.raspberrypi.com/software/'
 const SHA = /^[a-f0-9]{64}$/
 const size = bytes => (bytes / 1e9).toFixed(2) + ' GB'
 const clean = value => String(value).replace(/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/g,' ').slice(0,100)
@@ -30,12 +29,11 @@ function runHelper(environment, args, progress) {
   })
 }
 
-function createSdWriter({kind, environment, win, dialog, shell, send, canPrepare, platform = process.platform, run = runHelper}) {
-  const direct = kind === 'piecar-wifi'
-  if (!direct && kind !== 'piecar') throw Error('PieCar 専用です。')
-  const product = direct ? 'piecar_wifi' : 'piecar_bt'
+function createSdWriter({kind, environment, win, dialog, send, canPrepare, platform = process.platform, run = runHelper}) {
+  if (kind !== 'piecar') throw Error('PieCar 専用です。')
+  const product = 'piecar'
   const image = product + '.img'
-  const note = (direct ? 'このPCとのペアリングに必要な設定と認証情報を書き込みます（日本・チャンネル自動）。実車のセンサーと手動走行が有効になります。' : '') +
+  const note = 'このPCとのペアリングに必要な設定と認証情報を書き込みます（日本・チャンネル自動）。実車のセンサーと手動走行が有効になります。' +
     '車両ブート時に少し車輪が動きます。微動が止まってから接続してください。接続時は車輪を停止したまま、前方距離計が左、右、中央に動きます。'
   const choices = new Map()
   let pending = false
@@ -52,19 +50,10 @@ function createSdWriter({kind, environment, win, dialog, shell, send, canPrepare
     pending = true
     try {
       if (platform !== 'win32') {
-        if (direct) {
-          await dialog.showMessageBox(win, {
-            type:'info', title:'SD書き込み', message:'接続に使う Windows PC で SD を作成してください。',
-            detail:note, buttons:['閉じる'], defaultId:0, cancelId:0,
-          })
-          return false
-        }
-        const {response} = await dialog.showMessageBox(win, {
-          type:'info', title:'SD書き込み', message:'リモコンからのSD書き込みは Windows 用です。',
-          detail:'Raspberry Pi Imager で ~/.aidiy/bin/' + product + '/' + image + ' を選んでください。\n' + note,
-          buttons:['公式 Imager のページを開く','閉じる'], defaultId:1, cancelId:1,
+        await dialog.showMessageBox(win, {
+          type:'info', title:'SD書き込み', message:'接続に使う Windows PC で SD を作成してください。',
+          detail:note, buttons:['閉じる'], defaultId:0, cancelId:0,
         })
-        if (response === 0) await shell.openExternal(IMAGER)
         return false
       }
       const data = await run(environment, ['list', product])
@@ -101,18 +90,18 @@ function createSdWriter({kind, environment, win, dialog, shell, send, canPrepare
         message:card.drives + ' のカード全体を消去して書き込みますか？',
         detail:'ディスク ' + card.number + '　' + card.name + '　' + card.size + '\n' +
           '書き込むイメージ　' + image + '\n\n全パーティションのデータが失われます。元に戻せません。\n' + note +
-          (direct ? '\n以前のPC認証情報を退避し、新しいカード用に切り替えます。\n' +
-            'OSOYOO V4.0（Model X ＋ PWM HAT V1.0）専用です。タイヤから手や配線を離してください。' : ''),
+          '\n以前のPC認証情報を退避し、新しいカード用に切り替えます。\n' +
+            'OSOYOO V4.0（Model X ＋ PWM HAT V1.0）専用です。タイヤから手や配線を離してください。',
         buttons:['キャンセル','消去して書き込む'], defaultId:0, cancelId:0,
       })
       if (response !== 1 || !available()) return {cancelled:true}
       choices.clear()
       writing = true
-      const action = direct ? 'write-setup-drive' : 'write'
+      const action = 'write-setup-drive'
       const result = await run(environment, [action,product,card.id,card.sha], progress)
       if (result.done !== true) throw Error('読み戻しの完了を確認できません。')
-      if (direct && (result.configured !== true || result.drive !== true)) throw Error('実車用の初回設定の完了を確認できません。再消去や起動をせず「使い方」の初回設定を確認してください。')
-      return direct ? {done:true, configured:true, drive:true} : {done:true}
+      if (result.configured !== true || result.drive !== true) throw Error('実車用の初回設定の完了を確認できません。再消去や起動をせず「使い方」の初回設定を確認してください。')
+      return {done:true, configured:true, drive:true}
     } catch (error) {
       choices.clear()
       return {error:error.message}

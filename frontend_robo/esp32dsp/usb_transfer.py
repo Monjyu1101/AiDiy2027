@@ -18,6 +18,9 @@ import zlib
 
 ROOT = Path(__file__).resolve().parent
 SKETCH = ROOT / "aidiy_esp32dsp/firmware/esp32dsp"
+BOOT_LOGO = SKETCH.parent / "assets/AiDiy_6464.rgb565"
+UI_FONT = SKETCH.parent / "assets/ui-font-v1.bin"
+FACE_MODEL = SKETCH.parent / "assets/facefinder.bin"
 BUILD = ROOT / ".esp32dsp/firmware"
 PACKAGE = ROOT / "3_プログラムガイド/esp32dsp-USB.zip"
 BACKUPS = Path.home() / ".aidiy/frontend_robo/esp32dsp/backups"
@@ -36,6 +39,8 @@ NOTICES = {
     "licenses/NimBLE-Arduino/LICENSE": PACKAGE.parent / "ライセンス/NimBLE-Arduino/LICENSE",
     "licenses/NimBLE-Arduino/NOTICE": PACKAGE.parent / "ライセンス/NimBLE-Arduino/NOTICE",
     "licenses/TFT_eSPI/license.txt": PACKAGE.parent / "ライセンス/TFT_eSPI/license.txt",
+    "licenses/JPEGDEC/LICENSE": PACKAGE.parent / "ライセンス/JPEGDEC/LICENSE",
+    "licenses/pico/LICENSE": PACKAGE.parent / "ライセンス/pico/LICENSE",
     **{f"licenses/fonts/{name}-OFL.txt": ROOT.parent / "fonts" / f"{name}-OFL.txt"
        for name in ("BIZUDGothic-Bold", "BIZUDMincho-Regular", "ZenMaruGothic-Bold")},
 }
@@ -58,10 +63,11 @@ def digest(data):
 
 
 def source_id():
-    return digest(b"\0".join((SKETCH / name).read_bytes().replace(b"\r\n", b"\n")
-                              for name in ("esp32dsp.ino", "receiver.h", "text.h", "display_font.S",
-                                           "shooter.h", "touch_ui.h", "ui_draw.h", "ui_device.h",
-                                           "build_opt.h", "../fonts.json")))
+    files = [p for p in SKETCH.rglob("*") if p.suffix in {".h", ".ino", ".S", ".cpp", ".inl"}]
+    files.extend([SKETCH.parent / "fonts.json", ROOT / "font_pack.py"])
+    sources = [p.read_bytes().replace(b"\r\n", b"\n") for p in sorted(files, key=lambda p: p.relative_to(ROOT).as_posix())]
+    # RGB565の画素値は改行変換しない。
+    return digest(b"\0".join([*sources, BOOT_LOGO.read_bytes(), UI_FONT.read_bytes(), FACE_MODEL.read_bytes()]))
 
 
 def ports():
@@ -101,6 +107,15 @@ def verify_parts(parts):
         if not 0 < len(data) <= limit:
             raise Problem("転送ファイルのサイズが不正です。")
     boot, table, ota, app = (data for _, data in parts)
+    logo = BOOT_LOGO.read_bytes()
+    if len(logo) != 64 * 64 * 2 or logo not in app:
+        raise Problem("本体用プログラムと待受アイコンが一致しません。再ビルドしてください。")
+    ui_font = UI_FONT.read_bytes()
+    if not ui_font.startswith(b"UIA1") or ui_font not in app:
+        raise Problem("本体用プログラムと待受・タッチ画面の字形表が一致しません。再ビルドしてください。")
+    model = FACE_MODEL.read_bytes()
+    if digest(model) != "d8014993e7298c7b1865d1f8b855d6dbf4ec5c808bf879e2091ab6837abf90cd" or model not in app:
+        raise Problem("本体用プログラムと顔検出データが一致しません。再ビルドしてください。")
     if (boot[:1] != b"\xe9" or app[:1] != b"\xe9" or b"AiDiy ESP32 Display" not in app
             or b"ideaspark" not in app[:APP_PROBE].lower() or b"esp3228lcd" not in app[:APP_PROBE].lower()
             or b"84f434a0-7a7d-4bcf-b5b4-fd0d1d55d601" not in app
@@ -151,8 +166,16 @@ def package_build(output=BUILD, package=PACKAGE):
     verify_parts(parts)
     font = json.loads((SKETCH.parent / "fonts.json").read_text(encoding="utf-8"))
     bitmap = (ROOT.parent / "fonts" / font["bitmap"]).read_bytes()
-    if digest(bitmap) != font["sha256"] or bitmap not in parts[-1][1]:
+    if digest(bitmap) != font["sha256"]:
         raise Problem("本体とPCの日本語フォントが一致しません。セットアップと再ビルドを行ってください。")
+    if __package__:
+        from .font_pack import check_image
+    else:
+        from font_pack import check_image
+    try:
+        check_image(parts[-1][1], bitmap)
+    except ValueError as exc:
+        raise Problem(str(exc)) from exc
     meta = {"source": source_id(), "sha256": {name: digest(data) for (_, name, _), (_, data) in zip(PARTS, parts)}}
     with tempfile.TemporaryDirectory(dir=package.parent) as temp:
         archive = Path(temp) / package.name

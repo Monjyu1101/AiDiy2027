@@ -1,4 +1,4 @@
-# frontend_robo：Tiny:bit / PieCar-BT / PieCar-WiFi / esp32dsp（実験的機能）
+# frontend_robo：Tiny:bit / PieCar / esp32dsp（実験的機能）
 
 **図入りの日本語ガイド**　[Tiny:bit](./tinybit/_index.html) ／ [PieCar](./piecar/_index.html) ／ [ESP32 Display](./esp32dsp/_index.html)　各フォルダの `_index.html` をブラウザーで開けます。
 
@@ -10,41 +10,40 @@
 | 1　接続デモ | [スマホの Bluetooth 操作](./tinybit/1_デモ_bluetooth/_index.html) | [1A Bluetooth](./piecar/1_デモ_bluetooth/_index.html) ／ [1B Wi-Fi](./piecar/1_デモ_wifi/_index.html) | [Bluetooth で文字を送る](./esp32dsp/1_デモ_bluetooth/_index.html) |
 | 2　映像・表示デモ | [Plus のカメラ](./tinybit/2_デモ_camera/_index.html) | [車載・外部カメラ](./piecar/2_デモ_camera/_index.html) | [液晶表示とタッチ操作](./esp32dsp/2_デモ_display/_index.html) |
 | 3　プログラムガイド | [MakeCode 入門](./tinybit/3_プログラムガイド/_index.html) | [Python で停止判定](./piecar/3_プログラムガイド/_index.html) | [USB 転送と画像のデータ量](./esp32dsp/3_プログラムガイド/_index.html) |
-| AiDiy リモコン | [設定と運転](./tinybit/aidiy_tinybit/_index.html) | [Bluetooth 版](./piecar_bt/aidiy_piecar_bt/_index.html) ／ [Wi-Fi Direct 版](./piecar_wifi/aidiy_piecar_wifi/_index.html) | [文字と写真の表示](./esp32dsp/aidiy_esp32dsp/_index.html) |
+| AiDiy リモコン | [設定と運転](./tinybit/aidiy_tinybit/_index.html) | [準備と更新](./piecar/準備と更新.html) ／ [リモコンの操作](./piecar/aidiy_piecar/_index.html) | [文字と写真の表示](./esp32dsp/aidiy_esp32dsp/_index.html) |
 
 [ESP32 Display（実験的機能）](./esp32dsp/_index.html) は、ideaspark 2.8インチへBLEで画像とメッセージを表示します。[リモコンの使い方](./esp32dsp/aidiy_esp32dsp/_index.html) を参照してください。PC起動は `aidiy_esp32dsp`。セットアップ・ビルド・クリーンアップの対象は `--target esp32dsp` です。
 
 ## 共通プロトコルの設計
 
-[AiDiy Robo 0.10.0](./protocol/README.md) に、機器の発見、命令・引数の定義、動作の確認と停止をまとめています。人型ロボットなどの通信例と [PieCar Wi-Fi への適用](./piecar_wifi/プロトコル.md) を含みます。各製品の現行の操作手順は以下を参照してください。
+[AiDiy Robo 0.10.0](./protocol/README.md) に、機器の発見、命令・引数の定義、動作の確認と停止をまとめています。人型ロボットなどの通信例と [PieCar への適用](./piecar/プロトコル.md) を含みます。各製品の現行の操作手順は以下を参照してください。
 
 ## 共通の準備・ビルド・片付け
 
 `frontend_robo` で `python _setup.py`、`python _build.py`、`python _cleanup.py` を引数なしで実行すると、最初に実行するかを確認します。
 
-- `y`：Tiny:bit、PieCar-BT、PieCar-WiFi、esp32dsp の順で選択。各機種で Enter は `Y`。
+- `y`：Tiny:bit、PieCar、esp32dsp の順で選択。各機種で Enter は `Y`。
 - `n`：何も実行しません。
 - `a`：機種選択を省いて全対象を実行。ビルド済みの配布物を強制上書きする指定ではありません。
 - 最初の確認で Enter：セットアップ・ビルドは `a`、クリーンアップは `n`。入力が閉じているときは実行しません。
 
-親メニューでは、同じ車体を使う PieCar-BT と PieCar-WiFi を独立した2プロジェクトとして表示します。セットアップとビルドでは、各機種の処理前に「Tiny:bit ビルド」のような見出しを表示します。
+PieCar のセットアップ、ビルド、クリーンアップは Bluetooth と Wi-Fi Direct で共通です。
 
-自動実行では `--auto` または `--target all` で全対象、`--target tinybit` / `--target piecar-bt` / `--target piecar-wifi` / `--target esp32dsp` で個別を確認なしで実行します。AiDiy本体の標準setupとは独立しています。本体ルートの `_cleanup.py` は専用作業環境がある場合に限り Robo の削除選択を表示し、`--auto` では既存の Robo クリーンアップを実行します。共有の `~/.aidiy` や配布用イメージは残します。
+自動実行では `--auto` または `--target all` で全対象、`--target tinybit` / `--target piecar` / `--target esp32dsp` で個別を確認なしで実行します。AiDiy本体の標準setupとは独立しています。本体ルートの `_cleanup.py` は専用作業環境がある場合に限り Robo の削除選択を表示し、`--auto` では既存の Robo クリーンアップを実行します。共有の `~/.aidiy` や配布用イメージは残します。
 
 | 対象 | 準備・生成 | ビルド操作 |
 | --- | --- | --- |
 | Tiny:bit | Python・Electron・MakeCode、複合HEXのビルド | `python _build.py --target tinybit`（転送用への反映は `--apply`） |
-| [PieCar BT](./piecar_bt/README.md) | 独立Electron、Python、起動用 `piecar_bt.img` | `python _build.py --target piecar-bt` |
-| [PieCar Wi-Fi](./piecar_wifi/README.md) | 独立Electron、Python、起動用 `piecar_wifi.img` | `python _build.py --target piecar-wifi` |
+| [PieCar](./piecar/README.md) | Electron、Python、両方式に対応した起動用 `piecar.img` | `python _build.py --target piecar` |
 | [esp32dsp](./esp32dsp/_index.html) | 独立Electron、Arduinoファームウェア | `python _build.py --target esp32dsp`（USB書き込みは別） |
 
-PieCar は `python _build.py --target piecar` で BT と Direct の両版を確認し、ソースの変更や生成物の不足がある版だけを作り直します。各機種のフォルダでは `python _build.py` で同じ処理を行います。変更がなくても作り直す場合は、上位から BT は `python _build.py --replace-piecar`、Direct は `python _build.py --replace-piecar-wifi` を実行します。
+PieCar は `python _build.py --target piecar` で入力と生成物を確認し、変更や不足があれば作り直します。`piecar` フォルダでの `python _build.py` も同じ処理です。強制再作成は `frontend_robo` で `python _build.py --target piecar --replace-piecar` を実行します。
 
 Tiny:bit と esp32dsp はビルドの成功記録と成果物の日付を確認し、未変更なら再利用します。setupとbuildのソース監視は共通で、`package-lock.json` と一時フォルダは対象外です。強制作成は `AIDIY_FORCE_BUILD=1`、Tiny:bit の配布用更新は `--apply` です。
 
 セットアップ・ビルド・クリーンアップでは SD カードに書き込みません。クリーンアップは生成済みイメージと公式 OS キャッシュを残します。
 
-Windows の両リモコンで、車体から切断して右下の「SD書き込み」を開きます。起動イメージは機種ごとに固定です。対象ドライブを選んで書き込むと **カード全体のデータが消えます**。[生成先、書き込みと照合の手順](./piecar/README.md#起動用sdの作成) を参照してください。
+Windows の PieCar リモコンで、車体から切断して「SD書き込み」を開きます。対象ドライブを選んで書き込むと **カード全体のデータが消えます**。[生成先、書き込みと照合の手順](./piecar/README.md#起動用sdの作成) を参照してください。
 
 ## PC リモコンの共通操作と機種別の違い
 
@@ -52,39 +51,29 @@ Windows の両リモコンで、車体から切断して右下の「SD書き込�
 
 | 操作 | Tiny:bit / Tiny:bit Plus | PieCar |
 | --- | --- | --- |
-| 片方だけ準備 | `python _setup.py --target tinybit` | `python _setup.py --target piecar-bt` |
-| 起動 | `aidiy_tinybit` | `aidiy_piecar_bt` |
-| Windows で直接起動 | [aidiy_tinybit.cmd](./aidiy_tinybit.cmd) | [aidiy_piecar_bt.cmd](./aidiy_piecar_bt.cmd) |
-| 起動ファイルの確認 | `aidiy_tinybit --check` | `aidiy_piecar_bt --check` |
-| 車体に接続せず診断 | `aidiy_tinybit --diagnostics` | `aidiy_piecar_bt --diagnostics` |
-| 車体側 | micro:bit V2 に TB9 の HEX を USB 転送 | Raspberry Pi 3B に OS 入りの microSD |
-| 初回の接続 | リモコンで micro:bit を選択 | Windows で AiDiy PieCar BT を追加し、リモコンで選択 |
-| 起動モーション | 同梱の TB9 は光と音の後、距離・黒線に関係なく左右へ短く回転 | [Bluetooth 版 SD v4](./piecar_bt/_index.html#start) の実車初期設定では距離・ラインに関係なく左右へ短く回転し、超音波センサーが首振り |
-| 車載映像 | Wi-Fi、対応版は顔追跡あり | Bluetooth で自動更新。走行操作中は一時停止し、停止指令の送信後に再開 |
-| 距離とライン | 条件により停止後に短く後退 | 全点黒や前方接近で停止。自動後退なし |
-| 終了 | 車体停止と切断を確認 | 車体と映像を止めて「Pi を終了」。OS の終了を待つ |
+| 片方だけ準備 | `python _setup.py --target tinybit` | `python _setup.py --target piecar` |
+| 起動 | `aidiy_tinybit` | `aidiy_piecar` |
+| Windows で直接起動 | [aidiy_tinybit.cmd](./aidiy_tinybit.cmd) | [aidiy_piecar.cmd](./aidiy_piecar.cmd) |
+| 起動ファイルの確認 | `aidiy_tinybit --check` | `aidiy_piecar --check` |
+| 車体に接続せず診断 | `aidiy_tinybit --diagnostics` | `aidiy_piecar --diagnostics` |
+| 車体側 | micro:bit V2 に TB9 の HEX を USB 転送 | Raspberry Pi 4B と [専用 microSD](./piecar/準備と更新.html#sd) |
+| 初回の接続 | リモコンで micro:bit を選択 | Bluetooth か Wi-Fi Direct を選び「接続」。Windows の承認画面が出たら機器名を確認 |
+| 起動モーション | 同梱の TB9 は光と音の後、距離・黒線に関係なく左右へ短く回転 | 車両ブート時に少し車輪が動きます。接続時に距離計が左・右・中央に動きます |
+| 車載映像 | Wi-Fi、対応版は顔追跡あり | Wi-Fi Direct では連続表示。Bluetooth では走行中に一時停止 |
+| 距離とライン | 条件により停止後に短く後退 | 距離未取得またはラインのいずれかが 1 なら推力を最大 0.2 に制限。前方の近接時は後退のみ |
+| 終了 | 車体停止と切断を確認 | 停止して「切断」。車体は両方式の接続待機に戻る |
 
-どちらも「PC環境」で Bluetooth を確認できます。3機種の走行は速度3段階。方向ボタン・矢印キー等を押している間だけ走行し、離すと停止します。W/A/S/Dも使え、Q/Eは左右回転、Space/Escは停止です。新しい車体プログラムは約1秒ごとの走行オン更新が途絶えると車体側で約2秒以内に停止します。診断の `bluetooth_le` が `ready` でも、ペアリングや実機からの応答は別に確認します。[PieCar のログの読み方](./piecar_bt/aidiy_piecar_bt/README.md#接続と起動のログ)も参照してください。
+方向ボタンや矢印キーを押している間だけ走行し、離すと停止します。走行継続の通信が途絶えると、車体側でも約2秒以内に停止します。診断の `bluetooth_le` が `ready` でも、ペアリングや実機からの応答は別に確認します。
 
 ## PieCar の構成と起動
 
-初めての方は [PieCar 総合ガイド](./piecar/_index.html) で車体と起動用 SD を確認してください。準備済みなら [Bluetooth 版の操作](./piecar_bt/aidiy_piecar_bt/_index.html) ／ [Wi-Fi Direct 版の操作](./piecar_wifi/aidiy_piecar_wifi/_index.html) を開きます。
+[車体と配線](./piecar/0_hardware/_index.html) → [準備と更新](./piecar/準備と更新.html) → [リモコンの操作](./piecar/aidiy_piecar/_index.html) の順で確認します。
 
-- [`piecar/`](./piecar/README.md)：両版の日本語ガイド（0〜3章）・メーカー情報・共通素材・共通車体モジュール
-- [`piecar_bt/`](./piecar_bt/README.md)：Bluetooth版・SDビルド
-- [`piecar_wifi/`](./piecar_wifi/README.md)：Windows Wi-Fi Direct版
+`aidiy_piecar` で **AiDiy PieCar Control** を開きます。Windows での機器名は「AiDiy PieCar BT」と「AiDiy PieCar Wi-Fi」です。どちらからも同じ車体を操作でき、接続中の制御は 1 台に限ります。
 
-以下はBluetooth版の手順です。Direct版は独立した [setup／build／cleanup](./piecar_wifi/README.md#Windows) を使用します。
+更新元の PC から Wi-Fi Direct で接続するとプログラムを照合します。Bluetooth 接続では車体に確定済みのプログラムを使います。[起動と接続の記録](./piecar/README.md#起動と接続の記録) は両方式で取得できます。
 
-Bluetooth版の起動名は `aidiy_piecar_bt`、機器名は「AiDiy PieCar BT」です。[Bluetooth版の手順](./piecar_bt/aidiy_piecar_bt/README.md)を確認してください。Wi-Fi Direct版の起動名は `aidiy_piecar_wifi`、機器名は「AiDiy PieCar Wi-Fi」です。
-
-Pi の電源投入だけで使う場合は [OS 入り起動用イメージ](./piecar_bt/aidiy_piecar_bt/README.md#画面なしで起動する) を使います。OSOYOO V4.0 の Model X ＋ PWM HAT V1.0 用の `piecar_bt.img`  を使います。車両ブート時に少し車輪が動きます。微動が止まってから接続してください。PC から Bluetooth で接続し、起動ごとに最初に接続したペアリング済みの1台が操作できます。`piecar-fat32.img` は配布専用です。
-
-BT 版も Wi-Fi 版も、接続時に前方距離計を左、右、中央に動かしてから同じ部品を読み込みます。起動用 SD の `ROBO.LOG` には接続した PC の現地日時でイベントを記録します。[接続前のログの検索例と機器間の状態共有](./protocol/機器間の状態共有とログ.md) も参照してください。
-
-`python _setup.py --target piecar-bt` で Electron と FAT32 ビルド環境を準備し、`aidiy_piecar_bt` を登録します。Windows は新しいターミナルで起動してください。POSIX は `~/.local/bin` を PATH に含めます。起動確認は `aidiy_piecar_bt --check`、診断のみは `aidiy_piecar_bt --diagnostics` です。通常起動で Tiny:bit と同じ構成の Electron ウィンドウを開きます。外部ブラウザーや HTTP サーバーは起動せず、実車には自動接続しません。[Pi側の準備と対応範囲](./piecar_bt/README.md)を参照してください。
-
-`python _cleanup.py --target piecar-bt` は、このチェックアウトが登録したコマンドと専用環境を削除し、配布イメージと公式OSキャッシュを残します。
+`python _cleanup.py --target piecar` は、このチェックアウトが登録したコマンドと専用環境を削除し、配布イメージと公式 OS キャッシュを残します。
 
 ## Tiny:bitリモコンの起動
 
@@ -155,5 +144,3 @@ Yahboom のロボットカー Tiny:bit を Bluetooth で操作するための資
 `tinybit/` には [YahboomTechnology/Tiny-bit の配布版](https://github.com/YahboomTechnology/Tiny-bit/tree/f9555f37892237654233fb59cd7d75913d0b3871)から、元のファイル名を保ち、用途別に整理して必要な資料を抜粋しました。第三者の著作権表示と利用条件は配布元に従ってください。[Yahboom 公式教材（英語）](https://www.yahboom.net/study/Tiny_bit)と[本家ページ（中国語）](https://www.yahboom.com/study/Tiny:bit)にも各機能の解説があります。
 
 V2 用ファイルの SHA-256 は `BAE5CA0DFCE3364835A6B96F5FA4357D6B24270C43858CA2ED7E5A3D5F9399DD` です。
-
-Windows内蔵無線の [Wi-Fi Direct版 aidiy_piecar_wifi](./piecar_wifi/README.md) は別の実験機能です。Bluetooth版の `aidiy_piecar_bt` とは別に準備します。[aidiy_piecar_wifi.cmd](./aidiy_piecar_wifi.cmd) で Direct 版を起動します。

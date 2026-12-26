@@ -1,2 +1,0 @@
-#!/usr/bin/env sh
-exec node "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/piecar_bt/aidiy_piecar_bt/remote/launch.cjs" "$@"

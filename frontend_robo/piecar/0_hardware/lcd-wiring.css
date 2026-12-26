@@ -1,0 +1,39 @@
+/* 図・選択ボタン・配線表で同じ線色と番号を使う。 */
+main { width: min(1030px, 94%) }
+#wire-picker { margin-top: 18px }
+#wire-picker [role="group"] { display: flex; flex-wrap: wrap; gap: 6px }
+#wire-picker button {
+  background: white; color: var(--ink); border: 1px solid #c4d0db;
+  border-radius: 8px; padding: 9px 11px; font: 700 15px/1.5 "Segoe UI", "Yu Gothic UI", sans-serif;
+  cursor: pointer; flex: auto; white-space: nowrap;
+}
+#wire-picker button[aria-pressed="true"] { background: #12314c; border-color: #12314c; color: white }
+#wire-picker button:hover { box-shadow: 0 0 0 2px #7aaabc }
+#wire-picker button:focus-visible { outline-offset: 2px }
+#wire-picker button:not(:first-child)::before, #v2-table td:first-of-type::before {
+  content: ""; display: inline-block; width: .78em; height: .78em; border-radius: 50%;
+  background: var(--wire); box-shadow: 0 0 0 1px #9aabb9; margin-right: .42em;
+}
+#wire-picker output {
+  display: block; padding: 9px 12px; border-radius: 8px; background: #eaf6f2;
+  color: #064d43; margin-top: 10px; font-weight: 700;
+}
+#v2-table .selected > * { background: #eaf6f2; font-weight: bold }
+#v2-table .selected th { box-shadow: inset 5px 0 var(--wire) }
+#v2-table th[scope="row"] { width: 16%; white-space: nowrap }
+#v2-table td:first-of-type { white-space: nowrap }
+#v2-table td:nth-child(4) { font-weight: 700; font-variant-numeric: tabular-nums }
+#v1 { padding: 16px; border-radius: 12px; border: 1px solid var(--border); background: white }
+#v1 > section { padding: 10px 0; margin: 12px 0 0; border: 0 }
+@media (max-width: 600px) {
+  #v2 { padding: 14px 10px }
+  #v2-table { font-size: 13px; line-height: 1.45 }
+  #v2-table :is(td,th) { padding: 9px 4px }
+  #wire-picker button { font-size: 14px; padding: 7px 9px; flex: 1 1 28% }
+  #wire-picker output { min-height: 4.9em; font-size: 14px }
+}
+@media print {
+  #wire-picker, #v2 .links { display: none }
+  #v2 img { max-height: 137mm; width: auto }
+  #v2-table :is(td,th) { padding-block: 3px }
+}

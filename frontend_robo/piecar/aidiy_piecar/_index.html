@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AiDiy PieCar Control ｜ 接続と操作</title>
+  <link rel="stylesheet" href="../guide.css">
+</head>
+<body>
+<main id="top">
+  <header><a href="../_index.html">← PieCar 総合ガイド</a><b>PieCar　｜　リモコン</b></header>
+  <h1>AiDiy PieCar Control</h1>
+  <p class="lead">Windows で <b>aidiy_piecar.cmd</b> を開きます。初めて使う方は <a href="../準備と更新.html">PC と SD の準備</a> から始めてください。</p>
+  <nav aria-label="このページの目次">
+    <a href="#connect">接続</a><a href="#camera">映像と距離計</a><a href="#remote">運転と停止</a>
+    <a href="#app">機器の更新</a><a href="#logs">ログとリセット</a><a href="#trouble">困ったとき</a>
+  </nav>
+  <section id="connect">
+    <div class="tag">手順 1　｜　車体が停止してから</div>
+    <h2>右上で接続方法を選ぶ</h2>
+    <p><b>車両ブート時に少し車輪が動きます。</b> 動きが止まると接続待機になります。Windows の「デバイスの追加」を閉じ、リモコンで接続方法を選んで「接続」を 1 回押します。</p>
+    <figure>
+      <a href="リモコン.png"><img src="リモコン.png" width="1050" height="694" alt="右上に Bluetooth、Wi-Fi Direct と接続ボタン。左下に距離計の角度、距離とライン"></a>
+      <figcaption>待機中の画面です。クリックで拡大できます。</figcaption>
+    </figure>
+    <table>
+      <thead><tr><th scope="col">選択</th><th scope="col">Windows の機器名と使い方</th></tr></thead>
+      <tbody>
+        <tr id="wifi"><th scope="row">Wi-Fi Direct</th><td><b>AiDiy PieCar Wi-Fi</b>。更新元の PC から接続するとプログラムを照合します。映像を連続表示できます。</td></tr>
+        <tr id="bluetooth"><th scope="row">Bluetooth</th><td><b>AiDiy PieCar BT</b>。車体で最後に確定したプログラムを使います。<a href="../1_デモ_bluetooth/_index.html">接続デモ</a></td></tr>
+      </tbody>
+    </table>
+    <p>接続中はボタン下に進み具合が出ます。初回に Windows の確認が出たら名前を照合して承認します。Wi-Fi Direct は見つからない間、最大 8 回、約 90 秒まで検索します。途中でやめる場合は「中止」を押します。</p>
+    <p>認証後に前方距離計が左、右、中央に動き、その後で部品を読み込みます。接続すると「接続」が「切断」に変わり、対応車体では進み具合と同じ位置に「車体リセット」が表示されます。</p>
+    <p>接続中の制御は 1 台だけです。Wi-Fi Direct のチャンネルは接続中は維持されます。停止して「切断」を押すと両方式の待ち受けに戻ります。<a href="../準備と更新.html#second-pc">別の登録済み PC</a> もここから接続できます。</p>
+  </section>
+  <section id="camera">
+    <div class="tag">手順 2　｜　停止中に確認</div>
+    <h2>車載映像と距離計を確かめる</h2>
+    <p>まず車載映像が更新されることを確認します。Wi-Fi Direct は走行中も映像を受信します。Bluetooth は走行操作中の転送を休み、停止後に再開します。<a href="../2_デモ_camera/_index.html#external">外部カメラの使い方 →</a></p>
+    <p>左下の矢印を押すと、距離計が 15 度ずつ左へ（負）、右へ（正）動きます。範囲は左右 45 度までです。走行前に「0°」で正面へ戻し、角度の変更が終わるのを待ちます。</p>
+    <p>距離は車体側で直近 5 回のうち有効な測定だけを平均します。1 回だけならその値、5 回とも欠測なら「未取得」です。角度を変えたら新しい方向で測り直します。</p>
+    <div role="note"><b>距離が未取得、またはライン 5 点のいずれかが 1 のときは赤表示。</b> 走行指令の推力を最大 0.2 に抑えます。押している途中でこの条件になったときも減速します。正面で 2 cm 以内の近接を検知した場合は後退だけが可能です。</div>
+  </section>
+
+  <section id="remote">
+    <div class="tag">手順 3　｜　接続確認が終わったら</div>
+    <h2>押して動かし、離して止める</h2>
+    <p>周囲を確認し、電源をすぐ切れる状態で「低速」を選びます。「前進」を短く押し、離したら両輪が止まることを確認します。前後左右には矢印キーや WASD、左右の回転には Q・E も使えます。</p>
+    <table>
+      <thead><tr><th scope="col">操作</th><th scope="col">何が止まるか</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">指を離す・停止・<kbd>Space</kbd></th><td>走行部を止めます。</td></tr>
+        <tr><th scope="row"><kbd>Esc</kbd></th><td>Wi-Fi Direct は全体停止、Bluetooth は走行停止です。</td></tr>
+        <tr><th scope="row"><kbd>Shift</kbd> ＋ <kbd>Esc</kbd></th><td>Wi-Fi Direct の強制停止。この接続での再発進を禁止します。周囲を確認し、再開するときだけ切断して手動で接続し直します。</td></tr>
+      </tbody>
+    </table>
+    <p>「前進速度」は前進ボタン、↑、W に適用します。初期値は低速 0.3、中速 0.6、高速 0.9 です。後退・左折・右折・左回転・右回転は低速に固定されます。距離やラインによる減速・停止を優先します。</p>
+    <p>ボタンと AI は同じ「走行」命令に左右輪の推力と秒数を渡します。前進は左右を同じ強さ、右折は右輪を 0、左折は左輪を 0 にします。AI は左右に小さな差を付けて緩いカーブも指定できます。</p>
+    <p>走行継続の通信が途切れると約 2 秒以内に停止します。Wi-Fi Direct で映像が途切れたときも停止します。発進し直すときは原因と周囲を確かめ、指を一度離してから操作します。<a href="../3_プログラムガイド/運転と停止.html#sensors">距離とラインによる減速・停止条件</a>も確認してください。</p>
+    <div role="note">停止の仕組みだけでは接触や転落を防げません。使い終わったら停止を確認し、「Wi-Fi Direct を切断」を押します。切断だけでは Pi の OS は終了しません。カードを抜く前に Pi を安全に終了し、電源を切ります。</div>
+  </section>
+
+  <section id="app">
+    <h2>Wi-Fi Direct でプログラムを更新する</h2>
+    <p>初回設定した PC から接続すると、車体側と PC 側のプログラムを照合します。変更があると停止したまま更新を試し、車載映像を確認して確定します。通信処理の再起動で自動再接続することがあります。起動部分を変更したときは <a href="../準備と更新.html#update">登録を残す SD 更新</a> を使います。</p>
+    <h3>機器を一つだけ更新するとき</h3>
+    <ol>
+      <li>車体を止めて「機器の更新」を開きます。走行ボタンの位置に更新パネルが出ます。</li>
+      <li>対象を選んで現在の版を確認します。「選択した機器を更新」を押すと PC が署名し、車体が試験します。</li>
+      <li>「照合済み」と識別子を確認し、「操作に戻る」を押します。液晶は <a href="../0_hardware/DIANN_ST7789.html">実際の表示</a> も確認します。</li>
+    </ol>
+    <figure><a href="機器の更新.png"><img src="機器の更新.png" width="306" height="381" alt="前方距離計の照合済みの版と距離の範囲、欠測回数"></a><figcaption>前方距離計の更新パネル。数値は模擬データです。</figcaption></figure>
+  </section>
+
+  <section id="logs">
+    <h2>Pi のログを見る・機器を初期化する</h2>
+    <p>接続して車体を停止し、下部の「Pi ログを取得」を押します。Wi-Fi Direct では「測定の詳細も表示」で測定の内訳を確認できます。Bluetooth は起動・接続の履歴を優先し、取得中だけ車載映像を一時停止します。手動で停止していた映像は再開しません。最新の記録は「再取得」、PC に残すときは「JSONL で保存」を使います。</p>
+    <figure><a href="ログ.png"><img src="ログ.png" width="850" height="590" alt="Pi のログ。日時、レベル、機器名、イベントと詳細の例"></a><figcaption>模擬ログの例。認証時に送った PC の日時を基準に、同じ起動の接続前の記録も追えます。</figcaption></figure>
+    <p>右上の「車体リセット」は接続を保ったまま車体を停止し、対応機器を初期化します。結果を確認してから操作を再開します。Pi の再起動やペアリング削除は行いません。</p>
+  </section>
+
+  <section id="trouble">
+    <h2>接続が進まないとき</h2>
+    <details>
+      <summary>SD を作り直した後に Bluetooth がつながらない</summary>
+      <p>Windows の「デバイスの追加」を閉じ、車体が待ち受けに戻ってからリモコンで Bluetooth を選びます。車体名が 2 件出ても、Bluetooth Classic と BLE が同じ車体を示す場合があります。</p>
+      <p>SD を新規作成し、以前の登録で接続に失敗する場合は、対象の車体を確認してから Windows でその車体の「AiDiy PieCar BT」だけを登録し直します。Wi-Fi の登録は残します。</p>
+    </details>
+    <details open>
+      <summary>車体が見つからない、確認が終わらない</summary>
+      <p>「車体を検出できません」と出た場合は、車体の電源と <a href="../準備と更新.html#initial">SD の初回設定</a>を確認します。<code>bootfs</code> に <code>AIDIYDIR</code> と <code>PIECAR.LOG</code> の両方がない場合は、カードを消去せずに初回設定を追加できます。</p>
+      <p>「車体を検出」と出た後で登録に失敗した場合は、Windows の「デバイスの追加」を閉じ、登録した PC と無線アダプターを確認します。設定時に PC のチャンネルが判別できれば、その番号を接続時の優先候補にします。実際の周波数帯は機器と無線環境によります。</p>
+      <p>「ペアリング済み。IP取得後に応答なし」と出たときは、登録を残したまま約 1 分待ち、リモコンから再接続してください。車体が応答を待つ時間を過ぎると、グループを解放して次の接続を待ちます。</p>
+    </details>
+    <details>
+      <summary>「公開証明書とトークンが未配置」と出た</summary>
+      <p><a href="../準備と更新.html#initial">専用 SD の初回設定</a>が完了したか、登録した PC とカードの組み合わせが合っているかを確認します。</p>
+      <p>PC の <code>~/.aidiy/frontend_robo/piecar.json</code> が参照するファイルは、標準では同じフォルダの <code>piecar-wifi-cert.pem</code> と <code>piecar-wifi-token.txt</code> です。中身は表示・共有せず、認証を無効にしないでください。</p>
+    </details>
+    <details>
+      <summary>接続したが映らない、ボタンが押せない</summary>
+      <p>「車載カメラ」に戻し、「映像受信中」になるまで待ちます。映像待ち、車体アプリの確認中、強制停止中は走行できません。外部カメラを使う場合は Windows のカメラ利用許可も確認します。</p>
+    </details>
+    <details>
+      <summary>Pi の記録から調べる</summary>
+      <p>接続できる場合は <a href="#logs">Pi のログ</a> を取得します。接続前に止まる場合は Pi を安全に終了し、電源を切ってカードを PC に戻します。<code>bootfs/PIECAR.LOG</code> で最新の <code>radio startup</code> 以降を確認します。Windows のフォーマット要求はキャンセルします。</p>
+      <ul>
+        <li>BT では <code>BT control authenticated</code> が登録 PC の認証、<code>BT parts ready</code> が部品の読み込み完了です。<code>ROBO.LOG</code> の「部品ロード完了」で使用したアプリと各部品を確認できます。</li>
+        <li>距離が「未取得」のときは <code>ROBO.LOG</code> の「前方距離計」「測定集計」を確認します。「立上りなし」と「立下りなし」で応答のどの段階が欠けたかを区別できます。</li>
+        <li><code>p2p listening</code> のままなら登録名と Windows 側の接続方法を確認します。</li>
+        <li><code>server ready</code> の後に <code>TLS connected</code> がなければ無線のチャンネルと同時接続への対応を調べます。</li>
+        <li><code>first frame sent</code> は Pi からの画像送信、<code>frame acknowledged</code> は PC が画像を表示して応答した印です。</li>
+      </ul>
+    </details>
+    <p class="note">推奨機種は Raspberry Pi 4B です。Pi 5 での実機動作は未確認です。</p>
+  </section>
+  <footer>
+    <a href="../_index.html">← PieCar 総合ガイド</a>
+    <a href="../準備と更新.html">PC と SD の準備と更新</a>
+    <a href="#top">ページ上部へ ↑</a>
+  </footer>
+</main>
+</body>
+</html>

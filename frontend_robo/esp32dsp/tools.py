@@ -16,6 +16,7 @@ if str(ROBO) not in sys.path:
 import _robo_electron as electron
 import _robo_launcher as launcher
 from _robo_messages import USB_PROGRAM_INFO, info, ok, warn
+from esp32dsp import font_pack
 
 PROGRAM = "aidiy_esp32dsp"
 OWNER = PROGRAM + "_v1"
@@ -94,6 +95,15 @@ def firmware_font(root):
     return manifest, bitmap
 
 
+def firmware_assets_changed(previous, assets):
+    # アセンブラの .incbin は Arduino CLI の依存一覧に入らない。
+    # 前回の本体イメージに今回の素材がない場合は、古いオブジェクトの再利用を避ける。
+    if not previous.is_file():
+        return False
+    image = previous.read_bytes()
+    return any(asset.read_bytes() not in image for asset in assets)
+
+
 def build(root=ROOT, *, optional=False):
     with workspace(root, allow_running=True) as work:
         arduino = checked(work / "arduino")
@@ -112,13 +122,29 @@ def build(root=ROOT, *, optional=False):
         sketch = root / PROGRAM / "firmware/esp32dsp"
         output = checked(work / "firmware")
         font_manifest, bitmap = firmware_font(root)
+        packed = checked(work / "esp32dsp-jp-z1.bin")
+        raw = bitmap.read_bytes()
+        data = font_pack.pack(raw)
+        font_pack.check_image(data, raw)
+        if not packed.is_file() or packed.read_bytes() != data:
+            packed.write_bytes(data)
+        detector = checked(sketch.parent / "assets/facefinder.bin")
+        if hashlib.sha256(detector.read_bytes()).hexdigest() != "d8014993e7298c7b1865d1f8b855d6dbf4ec5c808bf879e2091ab6837abf90cd":
+            raise ValueError("顔検出用のデータを確認できません。")
+        logo = checked(sketch.parent / "assets/AiDiy_6464.rgb565")
+        ui_font = checked(sketch.parent / "assets/ui-font-v1.bin")
+        if not logo.is_file() or logo.stat().st_size != 64 * 64 * 2:
+            raise ValueError("待受アイコンは64×64のRGB565画像が必要です。")
+        if not ui_font.is_file() or not ui_font.read_bytes().startswith(b"UIA1"):
+            raise ValueError("待受・タッチ画面用の字形表がありません。")
         settings = ["--config-file", str(config), "--build-path", str(checked(arduino / "build")), "--jobs", "3"] if local else []
         command = [cli, "compile", *settings, "--fqbn", "esp32:esp32:esp32:PartitionScheme=huge_app",
-                   "--build-property", f'compiler.S.extra_flags="-Wa,-I{bitmap.parent.as_posix()}"',
+                   "--build-property", f'compiler.S.extra_flags="-Wa,-I{packed.parent.as_posix()},-I{logo.parent.as_posix()}"',
                    "--output-dir", str(output), str(sketch)]
         electron._shared_setup()
         from _build_reuse import BuildReuse
-        sources = (Path(__file__), sketch, Path(cli).resolve(), font_manifest, bitmap)
+        sources = (Path(__file__), Path(font_pack.__file__), sketch, Path(cli).resolve(), font_manifest,
+                   bitmap, packed, logo, ui_font, detector)
         if config.is_file():
             sources += (config,)
         objects = tuple(output / ("esp32dsp.ino" + ext)
@@ -130,6 +156,8 @@ def build(root=ROOT, *, optional=False):
             return
         electron.check_closed(work, "esp32dsp")
         cache.begin()
+        if firmware_assets_changed(objects[0], (packed, logo, ui_font, detector)):
+            command.insert(2, "--clean")
         info("実行中: " + subprocess.list2cmdline(command))
         subprocess.run(command, cwd=root, check=True)
         if not (output / "esp32dsp.ino.bin").is_file():

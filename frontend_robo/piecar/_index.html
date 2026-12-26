@@ -21,7 +21,7 @@
       <div class="tag">日本語スタートガイド</div>
       <h1>Pie<span>Car</span></h1>
       <h2>パソコンでロボットカーを動かす</h2>
-      <p class="lead">まずは OSOYOO V4.0 の車体で、2 枚の基板の名前を確かめましょう。車体が手元にないときは、画面で<a href="3_プログラムガイド/運転と停止.html#sensors">距離や黒線による停止条件</a>を試せます。</p>
+      <p class="lead">まずは OSOYOO V4.0 の車体で、2 枚の基板の名前を確かめましょう。車体が手元にないときは、画面で<a href="3_プログラムガイド/運転と停止.html#sensors">距離と黒線による減速・停止条件</a>を試せます。</p>
       <a class="primary" href="0_hardware/_index.html">車体と配線を確認する　→</a>
     </div>
     <figure class="product">
@@ -32,7 +32,7 @@
   <h2>PieCar の日本語ガイド</h2>
   <div class="topics">
     <a class="card" href="0_hardware/_index.html"><span>0　HARDWARE</span><strong>車体と配線</strong><small>基板の印字と、センサーやカメラの接続先を確認します。</small></a>
-    <a class="card" href="1_デモ_bluetooth/_index.html"><span>1A　BLUETOOTH</span><strong>Bluetooth 接続</strong><small>模擬モードで接続し、前進と停止の表示を確かめます。</small></a>
+    <a class="card" href="1_デモ_bluetooth/_index.html"><span>1A　BLUETOOTH</span><strong>Bluetooth 接続</strong><small>リモコンで接続し、車体に保存されたプログラムと映像を確かめます。</small></a>
     <a class="card" href="1_デモ_wifi/_index.html"><span>1B　WI-FI</span><strong>Wi-Fi 接続</strong><small>PC の Wi-Fi Direct と純正のスマホ操作を紹介します。</small></a>
     <a class="card" href="2_デモ_camera/_index.html"><span>2　CAMERA</span><strong>カメラの切り替え</strong><small>車載カメラと PC のカメラを切り替え、映像を確認します。</small></a>
     <a class="card" href="3_プログラムガイド/_index.html"><span>3　PROGRAM</span><strong>プログラム入門</strong><small>Python でセンサーの値を変え、車体が止まる条件を調べます。</small></a>
@@ -40,27 +40,28 @@
   <h2>AiDiy リモコンと起動用 SD の準備</h2>
   <p class="lead">第 1 章は使う通信方式に合わせて 1A か 1B を選びます。<strong>実車用 SD では、車両ブート時に少し車輪が動きます。</strong> 起動確認の動きが止まったら接続します。</p>
   <div class="pair" id="setup">
-    <a class="card" href="../piecar_bt/_index.html">
-      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6l13 11-6 5V2l6 5L5 18"/></svg>
-      <span>Bluetooth 版の準備</span>
-      <small>Wi-Fi の設定は不要です。模擬モードでボタンを試せます。走行操作中は車載映像が止まります。</small>
+    <a class="card" href="準備と更新.html">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9l6-6h7a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1zM12 6v4m3-4v4M9 16h6"/></svg>
+      <span>PC と SD の準備</span>
+      <small>両方式で同じカードを使います。初回設定、登録を残す更新、2 台目の PC の追加を案内します。</small>
     </a>
-    <a class="card direct" href="../piecar_wifi/_index.html">
+    <a class="card direct" href="aidiy_piecar/_index.html">
       <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 8a15 15 0 0 1 20 0M5.5 12a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 20h.01"/></svg>
-      <span>Wi-Fi Direct 版の準備</span>
-      <small>Windows と車体を直接つなぎ、走行中も映像を見られます。接続に使う PC で実車用 SD を作ります。</small>
+      <span>リモコンの操作</span>
+      <small>AiDiy PieCar Control で Bluetooth と Wi-Fi Direct を選びます。運転前に映像とセンサーを確認します。</small>
     </a>
   </div>
   <div class="quick" id="remote">
-    <b>準備済みの方はリモコンの使い方へ</b>
-    <a href="../piecar_bt/aidiy_piecar_bt/_index.html">Bluetooth 版 →</a>
-    <a href="../piecar_wifi/aidiy_piecar_wifi/_index.html">Wi-Fi Direct 版 →</a>
+    <b>接続後の操作</b>
+    <a href="aidiy_piecar/_index.html#app">機器の更新 →</a>
+    <a href="aidiy_piecar/_index.html#logs">ログと車体リセット →</a>
   </div>
   <footer>
     <span>AiDiy 作成の日本語ガイド　｜　実験的機能</span>
     <div class="links">
       <a href="0_hardware/_index.html#pins">端子一覧</a>
-      <a href="0_hardware/DIANN_ST7789.html">液晶の配線と表示</a>
+      <a href="0_hardware/DIANN_ST7789.html#v2">液晶配線・HAT V2.0</a>
+      <a href="0_hardware/DIANN_ST7789.html#v1">HAT V1.0</a>
       <a href="3_プログラムガイド/運転と停止.html">運転と停止</a>
       <a href="1_デモ_wifi/_index.html#osoyoo">メーカー純正のスマホ操作</a>
     </div>

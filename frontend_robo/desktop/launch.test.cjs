@@ -28,11 +28,11 @@ function fixture(command,args=[],response={windowShown:true}) {
       return require(name)
     }
   })
-  const result=module.exports.launch({command,appDir:'/app',environment:'/runtime',allowDiagnostics:command!=='aidiy_piecar_wifi'})
+  const result=module.exports.launch({command,appDir:'/app',environment:'/runtime',allowDiagnostics:command!=='aidiy_piecar'})
   return {result,proc,logs,errors,get child(){return child},get options(){return options}}
 }
 
-for (const command of ['aidiy_tinybit','aidiy_piecar_bt','aidiy_piecar_wifi']) {
+for (const command of ['aidiy_tinybit','aidiy_piecar']) {
   test(command+' waits for window, then releases the caller and IPC',async()=>{
     const f=fixture(command,[],null)
     const child=f.child
@@ -58,12 +58,12 @@ test('existing instance is successful; startup failure and early exit are not',a
   await existing.result
   assert.equal(existing.child.unreferenced,true)
   assert.match(existing.logs[0],/すでに起動中/)
-  const failed=fixture('aidiy_piecar_bt',[],{launchError:'fixture error'})
+  const failed=fixture('aidiy_piecar',[],{launchError:'fixture error'})
   await failed.result
   assert.equal(failed.child.killed,true)
   assert.equal(failed.proc.exitCode,1)
   assert.match(failed.errors[0],/fixture error/)
-  const exit=fixture('aidiy_piecar_wifi',[],null)
+  const exit=fixture('aidiy_piecar',[],null)
   exit.child.emit('exit',9)
   await exit.result
   assert.equal(exit.proc.exitCode,1)
@@ -76,7 +76,7 @@ test('existing instance is successful; startup failure and early exit are not',a
 
 test('foreground and wait retain the caller; check/help do not start Electron',()=>{
   for (const flag of ['--foreground','--wait']) {
-    const f=fixture('aidiy_piecar_wifi',[flag],null)
+    const f=fixture('aidiy_piecar',[flag],null)
     assert.equal(f.options.stdio,'inherit')
     assert.equal(f.options.detached,undefined)
     f.child.emit('exit',7)
@@ -84,7 +84,7 @@ test('foreground and wait retain the caller; check/help do not start Electron',(
     assert.equal(f.child.unreferenced,undefined)
   }
   for (const flag of ['--check','--help']) {
-    const f=fixture('aidiy_piecar_wifi',[flag])
+    const f=fixture('aidiy_piecar',[flag])
     assert.equal(f.child,undefined)
     assert.equal(f.proc.exitCode,0)
   }

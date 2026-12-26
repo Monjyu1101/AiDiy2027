@@ -1,0 +1,28 @@
+{
+  "wifi": [
+    "serve.py",
+    "direct_methods.py",
+    "direct_modules.py",
+    "direct_dual.py",
+    "direct_bluetooth.py"
+  ],
+  "protocol": [
+    "robo_protocol.py",
+    "robo_modules.py",
+    "robo_log.py"
+  ],
+  "common": [
+    "piecar_control.py",
+    "piecar_motor.py",
+    "piecar_sensors.py",
+    "piecar_lcd.py",
+    "piecar_monitor.py",
+    "commands.json",
+    "piecar_devices.py",
+    "piecar_history.py",
+    "piecar_camera.py",
+    "piecar_stream.py",
+    "piecar_gatt.py",
+    "piecar_pairing.py"
+  ]
+}

@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const {createSdWriter} = require('./sd-write.cjs')
 
 function setup(kind = 'piecar', options = {}) {
-  const product = kind === 'piecar' ? 'piecar_bt' : 'piecar_wifi'
+  const product = 'piecar'
   const records = {args:[], prompts:[], progress:[], bars:[], opened:[], allowed:true}
   const data = {image:product+'.img', bytes:2818572288, sha:'a'.repeat(64),
     cards:[{id:'b'.repeat(64), drives:'E: bootfs', number:2, name:'USB SD Reader', bytes:32227983360},
@@ -29,9 +29,8 @@ function setup(kind = 'piecar', options = {}) {
   return {writer,records,data,product}
 }
 
-for (const kind of ['piecar','piecar-wifi']) {
-  test(kind+' は自機種の最新版を固定し、選択したカードだけを書き込み・照合する',async()=>{
-    const {writer,records,data,product} = setup(kind)
+test('PieCar は自機種の最新版を固定し、選択したカードだけを書き込み・照合する',async()=>{
+    const {writer,records,data,product} = setup()
     const list = await writer.list()
     assert.equal(list.image,product+'.img')
     assert.equal(list.size,'2.82 GB')
@@ -53,23 +52,22 @@ for (const kind of ['piecar','piecar-wifi']) {
     assert.match(prompt.detail,/ディスク 2.*USB SD Reader.*32\.23 GB/)
     assert.ok(prompt.detail.includes(product+'.img'))
     assert.match(prompt.detail,/車両ブート時に少し車輪が動きます。.*接続時は車輪を停止したまま、前方距離計が左、右、中央/)
-    if(kind==='piecar-wifi') assert.match(prompt.detail,/ペアリング.*認証情報/)
+    assert.match(prompt.detail,/ペアリング.*認証情報/)
     records.response=1
     const writing=writer.write(key)
     assert.equal(await writer.write(key),false)
     assert.equal(await writer.list(),false)
-    assert.deepEqual(await writing,kind === 'piecar-wifi' ? {done:true,configured:true,drive:true} : {done:true})
+    assert.deepEqual(await writing,{done:true,configured:true,drive:true})
     assert.deepEqual(records.progress,[['PieCarSD進捗',{phase:'write',percent:53}]])
     assert.equal(records.bars.at(-1),-1)
     assert.equal(writer.writing,false)
     assert.equal(await writer.write(key),false)
-    assert.deepEqual(records.args[1],[kind === 'piecar-wifi' ? 'write-setup-drive' : 'write',product,data.cards[0].id,data.sha])
+    assert.deepEqual(records.args[1],['write-setup-drive',product,data.cards[0].id,data.sha])
     assert.equal(records.args.length,2)
-  })
-}
+})
 
-test('Direct は一度の消去確認でこのPCとのペアリング設定と実車の手動走行を準備する',async()=>{
-  const {writer,records}=setup('piecar-wifi')
+test('PieCar は一度の消去確認でこのPCとのペアリング設定と実車の手動走行を準備する',async()=>{
+  const {writer,records}=setup('piecar')
   records.response=1
   const list=await writer.list()
   assert.match(list.note,/このPC.*ペアリング.*日本.*チャンネル自動.*実車.*手動走行.*車両ブート時に少し車輪が動きます。微動が止まってから接続してください。接続時は車輪を停止/)
@@ -87,28 +85,26 @@ test('Direct は一度の消去確認でこのPCとのペアリング設定と�
   assert.match(prompt.detail,/タイヤから手や配線を離して/)
 })
 
-test('Direct は初回設定の未完了や実車設定の不一致を成功にしない',async()=>{
+test('PieCar は初回設定の未完了や実車設定の不一致を成功にしない',async()=>{
   for (const result of [{missingSetup:true},{ack:false}]) {
-    const {writer,records}=setup('piecar-wifi')
+    const {writer,records}=setup('piecar')
     Object.assign(records,result,{response:1})
     assert.match((await writer.write((await writer.list()).cards[0].key)).error,/初回設定の完了/)
     assert.deepEqual(records.args.map(([op])=>op),['list','write-setup-drive'])
   }
 })
 
-test('BT も Direct も確認以外の応答では書き込まない',async()=>{
-  for (const kind of ['piecar','piecar-wifi']) {
-    for (const response of [2,3,-1]) {
-      const {writer,records}=setup(kind)
-      records.response=response
-      assert.deepEqual(await writer.write((await writer.list()).cards[0].key),{cancelled:true})
-      assert.equal(records.args.length,1)
-    }
+test('消去確認の承認以外では書き込まない',async()=>{
+  for (const response of [2,3,-1]) {
+    const {writer,records}=setup()
+    records.response=response
+    assert.deepEqual(await writer.write((await writer.list()).cards[0].key),{cancelled:true})
+    assert.equal(records.args.length,1)
   }
 })
 
 test('一覧更新・接続開始・照合不良では書き込みを行わない', async()=>{
-  const {writer,records,data} = setup('piecar-wifi')
+  const {writer,records,data} = setup('piecar')
   const first = await writer.list()
   const second = await writer.list()
   assert.equal(await writer.write(first.cards[0].key),false)
@@ -119,12 +115,12 @@ test('一覧更新・接続開始・照合不良では書き込みを行わな�
   assert.equal(await writer.list(),false)
   assert.equal(await writer.write(second.cards[0].key),false)
   records.allowed=true
-  data.image='piecar_bt.img'
+  data.image='other.img'
   assert.match((await writer.list()).error,/確認できません/)
-  data.image='piecar_wifi.img'
-  data.error='piecar_wifi.img を確認できません。frontend_robo/piecar_wifi で python _build.py を実行してください。'
+  data.image='piecar.img'
+  data.error='piecar.img を確認できません。frontend_robo/piecar で python _build.py を実行してください。'
   assert.equal((await writer.list()).error,data.error)
-  data.error='プロトコルが一致しません。frontend_robo で python _build.py --target piecar-wifi を実行してください。'
+  data.error='プロトコルが一致しません。frontend_robo で python _build.py --target piecar を実行してください。'
   assert.equal((await writer.list()).error,data.error)
   assert.equal(await writer.write(second.cards[0].key),false)
   delete data.error
@@ -144,21 +140,13 @@ test('読み戻しエラーは失敗として返す。再試行は一覧の更�
   assert.equal((await writer.list()).cards.length,2)
 })
 
-test('Windows 以外では手動手順。選択なし・未対応製品では書き込まない',async()=>{
-  const direct=setup('piecar-wifi',{platform:'linux'})
+test('Windows 以外では案内のみ。選択なし・未対応製品では書き込まない',async()=>{
+  const direct=setup('piecar',{platform:'linux'})
   assert.equal(await direct.writer.list(),false)
   assert.deepEqual(direct.records.prompts[0].buttons,['閉じる'])
   assert.match(direct.records.prompts[0].message,/Windows PC/)
   assert.equal(direct.records.opened.length,0)
   assert.equal(direct.records.args.length,0)
-  const {writer,records}=setup('piecar',{platform:'linux'})
-  assert.equal(await writer.list(),false)
-  assert.equal(await writer.write('anything'),false)
-  assert.deepEqual(records.opened,[])
-  assert.match(records.prompts[0].detail,/piecar_bt\/piecar_bt\.img/)
-  records.response=0
-  await writer.list()
-  assert.deepEqual(records.opened,['https://www.raspberrypi.com/software/'])
-  assert.deepEqual(records.args,[])
+  assert.equal(await direct.writer.write('anything'),false)
   assert.throws(()=>setup('tinybit'))
 })

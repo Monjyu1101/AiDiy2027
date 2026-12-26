@@ -15,7 +15,7 @@
       },
       "returns": {"type":"object","properties":{},"required":[],"additionalProperties":false},
       "uses": ["左右車輪"],
-      "conditions": "両輪0には停止を使用。新しい映像と距離・ラインの測定、停止後の休止が必要です。renewActionは同じ推力・秒数で期限を更新します。",
+      "conditions": "両輪0には停止を使用。正面の測距姿勢、新しい映像とラインの測定、停止後の休止が必要です。距離未取得またはラインに1があると推力上限0.2。renewActionは同じ推力・秒数で期限を更新します。",
       "onStop": "両輪の駆動を止め、停止後の指令を予約しません。",
       "renewable": true,
       "autoStopMs": 2000
@@ -28,9 +28,9 @@
         "type": "object",
         "properties": {
           "方向": {"type":"string","enum":["停止","前進","後退","左折","右折","左回転","右回転"]},
-          "出力率": {"type":"integer","minimum":0,"maximum":31,"x-unit":"%"},
-          "左輪出力率": {"type":"number","minimum":-31,"maximum":31,"x-unit":"%"},
-          "右輪出力率": {"type":"number","minimum":-31,"maximum":31,"x-unit":"%"},
+          "出力率": {"type":"integer","minimum":0,"maximum":100,"x-unit":"%"},
+          "左輪出力率": {"type":"number","minimum":-100,"maximum":100,"x-unit":"%"},
+          "右輪出力率": {"type":"number","minimum":-100,"maximum":100,"x-unit":"%"},
           "停止理由": {"type":"string","minLength":0,"maxLength":40}
         },
         "required": ["方向","出力率","左輪出力率","右輪出力率","停止理由"],
@@ -53,19 +53,43 @@
   "前方距離計": {
     "距離を取得": {
       "kind": "read",
-      "summary": "測距面から正面の反射点までの距離を返します。",
+      "summary": "センサーの向きの距離と、指令した角度を返します。左は負、正面は0、右は正です。",
       "params": {"type":"object","properties":{},"required":[],"additionalProperties":false},
       "returns": {
         "type": "object",
         "properties": {
           "距離": {"type":["number","null"],"minimum":0,"maximum":515,"x-unit":"cm"},
-          "経過時間": {"type":["integer","null"],"minimum":0,"maximum":250,"x-unit":"ms"}
+          "角度": {"type":["integer","null"],"minimum":-45,"maximum":45,"x-unit":"deg","description":"移動完了後の指令角度。変更中・中断時はnull。実測角度ではありません。"},
+          "角度変更中": {"type":"boolean"},
+          "近接": {"type":"boolean","description":"直近の有効な実測が2cm以内。平均とは独立して停止に使用。"},
+          "経過時間": {"type":["integer","null"],"minimum":0,"maximum":1250,"x-unit":"ms"}
         },
-        "required": ["距離","経過時間"],
+        "required": ["距離","角度","角度変更中","近接","経過時間"],
         "additionalProperties": false
       },
       "uses": [],
-      "conditions": "250ミリ秒を超えた距離は欠測です。測定時刻が不明なら経過時間は欠測です。"
+      "conditions": "直近5回のうち有効な計測の平均。5回連続欠測、計測の途絶、角度変更中・中断時は欠測です。経過時間は最新の有効な計測からの時間です。"
+    },
+    "角度を指定": {
+      "kind": "action",
+      "summary": "超音波センサーの向きを絶対角度で指定します。車体の左が負、正面が0、右が正です。",
+      "params": {"type":"object","properties":{"角度":{"type":"integer","minimum":-45,"maximum":45,"x-unit":"deg"}},"required":["角度"],"additionalProperties":false},
+      "returns": {"type":"object","properties":{"角度":{"type":"integer","minimum":-45,"maximum":45,"x-unit":"deg"}},"required":["角度"],"additionalProperties":false},
+      "uses": ["測距サーボ"],
+      "conditions": "車輪が停止中のみ。中断後は0度を指定してください。正面に戻すまで走行できません。",
+      "onStop": "サーボのパルスを切り、移動途中なら角度と距離を未取得にします。",
+      "renewable": false,
+      "autoStopMs": 650
+    },
+    "停止": {
+      "kind": "stop",
+      "summary": "測距サーボの移動を中断します。",
+      "params": {"type":"object","properties":{},"required":[],"additionalProperties":false},
+      "returns": {"type":"object","properties":{},"required":[],"additionalProperties":false},
+      "uses": ["測距サーボ"],
+      "scope": "device",
+      "lock": false,
+      "conditions": "同期番号や動作番号は不要です。"
     }
   },
   "床面センサー": {
@@ -120,12 +144,15 @@
         "type": "object",
         "properties": {
           "方向": {"type":"string","enum":["停止","前進","後退","左折","右折","左回転","右回転"]},
-          "出力率": {"type":"integer","minimum":0,"maximum":31,"x-unit":"%"},
-          "左輪出力率": {"type":"number","minimum":-31,"maximum":31,"x-unit":"%"},
-          "右輪出力率": {"type":"number","minimum":-31,"maximum":31,"x-unit":"%"},
+          "出力率": {"type":"integer","minimum":0,"maximum":100,"x-unit":"%"},
+          "左輪出力率": {"type":"number","minimum":-100,"maximum":100,"x-unit":"%"},
+          "右輪出力率": {"type":"number","minimum":-100,"maximum":100,"x-unit":"%"},
           "停止理由": {"type":"string","minLength":0,"maxLength":40},
           "距離": {"type":["number","null"],"minimum":0,"maximum":515,"x-unit":"cm"},
-          "経過時間": {"type":["integer","null"],"minimum":0,"maximum":250,"x-unit":"ms"},
+          "角度": {"type":["integer","null"],"minimum":-45,"maximum":45,"x-unit":"deg","description":"移動完了後の指令角度。変更中・中断時はnull。実測角度ではありません。"},
+          "角度変更中": {"type":"boolean"},
+          "近接": {"type":"boolean","description":"直近の有効な実測が2cm以内。平均とは独立して停止に使用。"},
+          "経過時間": {"type":["integer","null"],"minimum":0,"maximum":1250,"x-unit":"ms"},
           "ライン": {
             "type": "array",
             "items": {"type":["integer","null"],"minimum":0,"maximum":1,"x-unit":"1"},
@@ -136,11 +163,11 @@
           "映像確認": {"type":"boolean"},
           "試用中": {"type":"boolean"},
           "強制停止中": {"type":"boolean"},
-          "出力上限": {"type":"integer","minimum":1,"maximum":31,"x-unit":"%"},
+          "出力上限": {"type":"integer","minimum":1,"maximum":100,"x-unit":"%"},
           "通知": {"type":"string","minLength":0,"maxLength":20},
           "モード": {"type":"string","enum":["模擬","実車"]}
         },
-        "required": ["方向","出力率","左輪出力率","右輪出力率","停止理由","距離","経過時間","ライン","映像確認","試用中","強制停止中","出力上限","通知","モード"],
+        "required": ["方向","出力率","左輪出力率","右輪出力率","停止理由","距離","角度","角度変更中","近接","経過時間","ライン","映像確認","試用中","強制停止中","出力上限","通知","モード"],
         "additionalProperties": false
       },
       "uses": [],

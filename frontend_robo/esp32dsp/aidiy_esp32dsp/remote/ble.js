@@ -42,6 +42,16 @@ const esp32dsp_protocol=(()=>{
     }
     return data
   }
+  // 保存とプレビューは従来の並びを使う。転送時だけ、背景1行と文字マスク2行を交互に送る。
+  function imagePairs(bytes,width){
+    const row=width/2,mask=width/4,packed=new Uint8Array(bytes.length)
+    packed.set(bytes.subarray(0,2))
+    for(let src=2,bits=2+IMAGE_BYTES,dst=2;dst<bytes.length;src+=row,bits+=mask,dst+=row+mask){
+      packed.set(bytes.subarray(src,src+row),dst)
+      packed.set(bytes.subarray(bits,bits+mask),dst+row)
+    }
+    return packed
+  }
   async function send({writer,status,mode,bytes,signal,progress=()=>{},now=()=>performance.now(),sleep=ms=>new Promise(r=>setTimeout(r,ms))}){
     const text=mode===5||mode===6
     if(text?(bytes.length<6||bytes.length>526||bytes.length%2):bytes.length!==modeSize(mode)?.length)
@@ -52,7 +62,7 @@ const esp32dsp_protocol=(()=>{
     const read=async()=>{
       guard();const data=await status.readValue();guard()
       if(data.byteLength!==4||data.getUint8(0)!==VERSION)throw Error('ファームウェアの通信方式が一致しません。')
-      if(data.getUint8(1)===5)throw Error('本体を3回タップしてメッセージに戻り、もう一度送信してください。')
+      if(data.getUint8(1)===5)throw Error('本体の「メニュー」→「表示へ」で戻り、もう一度送信してください。補正中は同じ場所を3回タップします。')
       return {state:data.getUint8(1),received:data.getUint16(2,true)}
     }
     const waitShown=async()=>{
@@ -65,9 +75,17 @@ const esp32dsp_protocol=(()=>{
       }while(now()<deadline)
       throw Error('本体の表示確認が時間切れになりました。')
     }
-    const start=new Uint8Array(8),header=new DataView(start.buffer),crc=crc32(bytes)
-    start[0]=1;start[1]=mode;header.setUint16(2,bytes.length,true);header.setUint32(4,crc,true)
+    const photo=mode===3||mode===4
+    const width=photo?modeSize(mode).width:0
+    let payload=photo?imagePairs(bytes,width):bytes
+    const start=new Uint8Array(8),header=new DataView(start.buffer),crc=crc32(payload)
+    start[0]=1;start[1]=photo?mode+4:mode;header.setUint16(2,bytes.length,true);header.setUint32(4,crc,true)
     let sent=0,chunk=17
+    function report(){
+      // 1組分がそろうまで描かない。最後の2行は本体の描画完了応答を待つ。
+      const rows=photo&&payload!==bytes?2*Math.floor((Math.min(sent,bytes.length-1)-2)/(width*3/4)):0
+      progress(sent,bytes.length,rows)
+    }
     try{
       if(text&&bytes.length<=122){
         const packet=new Uint8Array(6+bytes.length)
@@ -82,9 +100,17 @@ const esp32dsp_protocol=(()=>{
         if(written){progress(bytes.length,bytes.length);await waitShown();return}
       }
       await write(start)
-      if((await read()).state!==1)throw Error('本体が受信を開始できませんでした。')
+      let reply=await read()
+      // 旧版の受信機は未知のモード7・8をデータ受信前に拒否する。この応答のときだけ旧形式で再開。
+      if(photo&&reply.state===4&&reply.received===0){
+        payload=bytes
+        start[1]=mode;header.setUint32(4,crc32(payload),true)
+        await write(start)
+        reply=await read()
+      }
+      if(reply.state!==1||reply.received!==0)throw Error('本体が受信を開始できませんでした。')
       function packet(offset,n){
-        const data=new Uint8Array(3+n);data[0]=2;new DataView(data.buffer).setUint16(1,offset,true);data.set(bytes.subarray(offset,offset+n),3);return data
+        const data=new Uint8Array(3+n);data[0]=2;new DataView(data.buffer).setUint16(1,offset,true);data.set(payload.subarray(offset,offset+n),3);return data
       }
       // 通信路が対応する時だけ長い書き込みを利用。一部受信の有無を照会してから短い転送へ戻す。
       if(bytes.length>17){
@@ -92,10 +118,10 @@ const esp32dsp_protocol=(()=>{
         try{await write(packet(0,probe))}catch{guard()}
         const initial=await read()
         if(initial.state!==1||![0,probe].includes(initial.received))throw Error('本体の受信位置が一致しません。')
-        if(initial.received===probe){chunk=probe;sent=probe;progress(sent,bytes.length)}
+        if(initial.received===probe){chunk=probe;sent=probe;report()}
       }
       while(sent<bytes.length){
-        const n=Math.min(chunk,bytes.length-sent);await write(packet(sent,n));sent+=n;progress(sent,bytes.length)
+        const n=Math.min(chunk,bytes.length-sent);await write(packet(sent,n));sent+=n;report()
       }
       const received=await read()
       if(received.state!==1||received.received!==bytes.length)throw Error('本体で全データを受信できませんでした。')
