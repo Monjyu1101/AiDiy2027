@@ -72,8 +72,11 @@ node "docs/セルフテスト、操作ガイド/_tools/総合テストPDF.mjs" "
 
 ## 実験的機能のセルフテスト
 
+[12月27日の Robo 3機種の確認記録](./evidence/20261227-robo-check.md)（クラウドのセットアップと模擬試験。実機は未使用）
+
 - [aidiy_tinybit：実験的機能編](./セルフテスト,aidiy_tinybit,実験的機能編.md)（Markdown。実機を使わない確認と実機確認を区別）
-- [aidiy_piecar：実験的機能編](./セルフテスト,aidiy_piecar,実験的機能編.md)（Bluetooth・Wi-Fi Direct 共通。模擬・配布物・実機を区別）
+- [aidiy_piecar：実験的機能編](./セルフテスト,aidiy_piecar,実験的機能編.md)（Bluetooth・Wi-Fi Direct 共通。模擬・配布物・実機を区別）。[Pi 4B の実機記録と未確認項目](../../frontend_robo/piecar/aidiy_piecar/実機テスト再開.md)
+- [aidiy_esp32dsp：BLEの診断と通信仕様](../../frontend_robo/esp32dsp/1_デモ_bluetooth/README.md) ／ [液晶・タッチ操作のセルフテスト](../../frontend_robo/esp32dsp/2_デモ_display/README.md) ／ [USB書き込みの実機記録](../../frontend_robo/esp32dsp/0_hardware/初回設定メモ.md)
 
 ## AIDE・エージェントハブ・オーケストレーション
 

@@ -158,7 +158,7 @@ AIコアは、テキスト、音声、画像、ファイル、コード支援を
 - `AIストリーミング処理`
 - `AI音声処理`
 - `AIチャット*`（`google_chat` / `freeai_chat` / `local_chat` / `ollama_chat` / `openrt_chat` / `openrt_free` / `openai_chat` / `openai_oauth` / `google_agy`。`google_chat` と `freeai_chat` は `AIチャット_google.py` が扱う）
-- `AI判断*`（`openai_decisions` / `openai_oauth` / `freeai_chat` / `google_chat` / `google_agy`。`openai_jsonchat` は `openai_oauth` の別名。共通の真偽確率・選択・段階評価）
+- `AI判断*`（自動選択は `openai_oauth` → `google_agy`〔テキストのみ〕→ `freeai_decisions` → `google_decisions` → `openai_decisions`。`freeai_chat` / `google_chat` は明示指定のみ。共通の真偽確率・選択・段階評価。[方式と設定](../_AIDIY/knowledge/backend_server,backend_tools,AI判断追加手順.md)）
 - `AIライブ*`（`google_live` / `freeai_live` / `openai_live`。`google_live` と `freeai_live` は `AIライブ_google.py` が扱う）
 - `AIコード*`（`AIコード_cli.py`、`AIコード_claude.py`）
 - `AI内部ツール`

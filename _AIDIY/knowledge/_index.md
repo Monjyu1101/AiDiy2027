@@ -13,6 +13,8 @@
 - AI に送信するテキストの伏せ字: [A保護](./共通,A保護.md)
 - ローカルモデル: [モデル準備と起動](./backend_local,モデル準備と起動.md)
 - 通常Code・Navi内蔵Codeの連携と自動分担: [AIDE・単独Code／Naviのエージェントハブ連携](./frontend_aide,エージェントハブ連携.md)
+- Robo 3機種の準備・ビルド・片付け: [frontend_robo の機種別案内](../../frontend_robo/README.md)
+- PieCar の Bluetooth / Wi-Fi Direct、専用SDと更新: [PieCar の準備・操作](../../frontend_robo/piecar/README.md)
 - esp32dsp の準備・BLE表示: [aidiy_esp32dsp 操作と検証](../../frontend_robo/esp32dsp/README.md)
 - アイコン: [原本と配布](./共通,アイコン原本と配布.md)
 

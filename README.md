@@ -48,7 +48,7 @@
 - バックエンド TaskTeam: `backend_taskteam`（ポート 8093、AIタスク実行 + 定期タスクと複数AIエージェントのチーム活動を統合した FastAPI）
 - フロントエンド Web: Node.js + Vue 3 + Vite + TypeScript + Pinia
 - フロントエンド Avatar: Node.js + Vue 3 + Vite + TypeScript + Electron
-- フロントエンド Robo（実験的機能）: `frontend_robo` の Tiny:bit / Tiny:bit Plus 用 PC リモコン `aidiy_tinybit`、複合ファームウェアと日本語ガイド。標準構成とは独立。[使い方](./frontend_robo/README.md)
+- フロントエンド Robo（実験的機能）: `frontend_robo` に Tiny:bit / Tiny:bit Plus・PieCar（Bluetooth / Wi-Fi Direct）・esp32dsp のPCリモコン、機器側プログラム、日本語ガイドを収録。標準構成とは独立。[使い方](./frontend_robo/README.md)
 - フロントエンド VS Code: Node.js + Vue 3 共通画面 + TypeScript + VS Code Extension API + Electron（AiDiy (Code) / AiDiy (Live) の 2 拡張と単独起動版。さらに開発スペース `aidiy_aide` の部品としても動作、常駐なし）
 - フロントエンド Slack: Node.js + Vue 3 接続パネル + Electron / Web + TypeScript（HTTPS定期取得によるHermes / Piチャット、音声なし）
 - フロントエンド Discord: Node.js + Vue 3 接続パネル + Electron / Web + TypeScript + discord.js（Hermes / Pi チャットと AIコア Live 音声接続、任意起動の Bot）
@@ -132,7 +132,7 @@ python _setup.py
 12. `frontend_aide` の共通 Vue 依存、AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / Git / CPU のセットアップ、ランチャー登録、VS Code CLI がある場合の Code / Live 拡張配置
 13. Channels (Discord / Slack) を一括選択し、`frontend_channels/discord` と `frontend_channels/slack` の依存・パネル・ランチャーを準備
 
-**Robo（実験的機能）は別セットアップです。** 必要な場合だけ `frontend_robo` で `python _setup.py` を実行します。AiDiy の標準セットアップ・一括起動には含まれません。[専用の準備と起動](./frontend_robo/README.md#実験用リモコンの起動)
+**Robo（実験的機能）は別セットアップです。** 必要な場合だけ `frontend_robo` で `python _setup.py` を実行します。AiDiy の標準セットアップ・一括起動には含まれません。[専用の準備と起動](./frontend_robo/README.md#共通の準備ビルド片付け)
 
 通常セットアップでは、Git 未管理の配置先に `.git_local` を準備します。変更履歴の用途と扱いは [ローカル Git 管理](./_AIDIY/knowledge/共通,ローカルGit管理.md) を参照してください。
 
@@ -140,7 +140,7 @@ python _setup.py
 
 最後に Diag の headless 診断で導入状況とモデル情報を書き込みます。外部連携の認証試験は headless 対象外ですが、モデル一覧の取得など外部通信を行う処理はあります。Diag UI の開発用依存は `frontend_diag/ui` で `npm ci` により導入します。
 
-依存導入はモジュールごとに異なり、Web・Code / Live などの `npm update` は宣言範囲内で依存を更新します。`package-lock.json` が変わる場合があるため、セットアップ前後の差分も確認してください。ランチャーだけの修復は `python _setup.py --launchers-only` です。確認なしで各項目を既定値のまま実行する場合は `python _setup.py --auto`（開始確認の `a=auto` と同じ）を使います。Node.js 系（Diag / Web / Avatar / Pi / AIDE 群 / Channels）の依存同期・再ビルド・ランチャー再配置だけを行う場合は `python _setup.py --build`（開始確認の `b=build` と同じ。Python 環境・モデル・共通設定・グローバル CLI は変更しない）を使います。
+依存導入はモジュールごとに異なり、Web・Code / Live などの `npm update` は宣言範囲内で依存を更新します。`package-lock.json` が変わる場合があるため、セットアップ前後の差分も確認してください。ランチャーだけの修復は `python _setup.py --launchers-only` です。確認なしで各項目を既定値のまま実行する場合は `python _setup.py --auto`（開始確認の `a=auto` と同じ）を使います。Node.js 系（Diag / Web / Avatar / Pi / Gemini / AIDE 群 / Channels）の依存同期・ビルド・ランチャー再配置だけを行う場合は `python _setup.py --build`（開始確認の `b=build` と同じ。Python 環境・モデル・共通設定・グローバル CLI は変更しない）を使います。ソースに変更がなく成果物が揃っていれば再利用します。`package-lock.json` 単独の変更は再実行の条件にしません。詳しくは [セットアップとビルドの再利用](./_AIDIY/knowledge/共通,開発環境運用手順.md#通常セットアップでの-nodejs-系の再利用) を参照してください。
 
 補足:
 
